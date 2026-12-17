@@ -9,7 +9,7 @@ import { zodiacFullUrl } from '../assets';
 /**
  * 그림 목록. 요괴·보스는 시아서바이벌의 SpriteCook 그림(public/art/e-*.png · b-*.png)을 그대로 쓰고,
  * 캐릭터는 공용 십이지 전신 그림(shared/images/zodiac/full) 한 장을 코드로 움직인다.
- * 바닥 무늬 4종 · 배치 칸 · 투사체 7종 · 터지는 이펙트는 SpriteCook 그림이고 (art/build.py 가 만든다),
+ * 바닥 무늬 4종 · 길가 꾸밈 16종 · 배치 칸 · 투사체 7종 · 터지는 이펙트는 SpriteCook 그림이고 (art/build.py 가 만든다),
  * 길·표지판·사거리·고리·광선·체력 바는 코드로 그린다 (DESIGN.md 색·외곽선 규칙).
  * 그림은 ASSETS.md 의 파일 이름으로 public/art/<이름>.png 에 넣고 ART_FILES 에 이름을 적으면
  * 그 그림을 먼저 쓰고, 못 불러올 때만 아래의 코드 그림으로 대신한다 (시아서바이벌과 같은 방식).
@@ -21,6 +21,7 @@ export const ART_FILES: readonly string[] = [
   'b-guardCaptain', 'b-yagwanggwi', 'b-imugi', 'b-reaper', 'b-gangcheori', 'b-yeomra',
   'tile-field', 'tile-bamboo', 'tile-palace', 'tile-underworld', 'slot', 'slotOn',
   'p-shuriken', 'p-cake', 'p-venom', 'p-arrow', 'p-stone', 'p-feather', 'p-puppy', 'fx-pop', 'fx-wool', 'fx-coin', 'fx-slash', 'fx-bell',
+  ...(['field', 'bamboo', 'palace', 'underworld'] as const).flatMap((bg) => [1, 2, 3, 4].map((n) => `deco-${bg}-${n}`)),
 ];
 /** 어느 판에서나 쓰는 그림 (바닥 무늬는 그 판의 배경 것만 따로 받는다) */
 export const COMMON_ART: readonly string[] = ['slot', 'slotOn', 'p-shuriken', 'p-cake', 'p-venom', 'p-arrow', 'p-stone', 'p-feather', 'p-puppy', 'fx-pop', 'fx-wool', 'fx-coin', 'fx-slash', 'fx-bell'];
@@ -31,6 +32,9 @@ export const zKey = (id: CharId) => `z-${id}`;
 export const enemyKey = (kind: number) => `e-${ENEMIES[kind].id}`;
 export const bossKey = (boss: number) => `b-${BOSSES[boss].id}`;
 export const tileKey = (bg: BgId) => `tile-${bg}`;
+/** 길가 꾸밈 4종 (배경마다 다르다. 코드 그림은 없다 — 못 받으면 꾸밈 없이 바닥만) */
+export const DECO_N = 4;
+export const decoKey = (bg: BgId, n: number) => `deco-${bg}-${n}`;
 /** 투사체 그림 (state.ts 의 PROJ 순서) */
 export const PROJ_KEYS = ['p-shuriken', 'p-cake', 'p-venom', 'p-arrow', 'p-stone', 'p-feather', 'p-puppy'];
 /** 강화 단계 표시 (별 1~3개) */

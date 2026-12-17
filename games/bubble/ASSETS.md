@@ -9,7 +9,8 @@
 | 간식 8 · 아이템 6 | `public/art/*.png` (이 게임 전용, 96×96) | Boot 에서 `ITEM_ART` 키로 | 판 위 30px, 정보판 28px |
 | 요괴 · 저승사자 · 대장 | 시아열두길 `games/twelve/public/art/e-*` · `b-*` | 빌드할 때 `import.meta.glob` | 46px / 대장은 몸 크기 × 1.3 |
 | 로비 카드 | `shared/images/card-bubble.png` (640×400) | 로비 | — |
-| 발판 · 거품 · 적 탄 · 하트 · 조각 | 코드 그림 | `makeCodeTextures` · `drawBoard` | — |
+| 발판 12지역 · 거품 · 적 탄 · 하트 · 십자가 · 다이아몬드 · 불꽃 | `public/art/*.webp` (이 게임 전용, SpriteCook 2026-12-17) | Boot 에서 `PLAY_ART` 키로, 아래 "판 그림" | 발판 20px · 거품 44px |
+| 흰 조각 (dot · star · ring · flare) · 글자 거품의 글자 · 레이저 · 물줄기 · 번개 | 코드 그림 | `makeCodeTextures` · `PlayScene` | — |
 
 ## 캐릭터 시트 (shared/images/side)
 
@@ -49,6 +50,25 @@
 | food-7 (대장 보물) | food-treasure | | | |
 
 - 96px 를 30px 로 줄여 그려도 (화면 배율 2 에서 60px) 충분히 선명해 2x(192px)는 복사하지 않았다. 원본 폴더의 여분(떡 · 약과 · 번개 · 하트)은 지금 쓰지 않는다.
+
+## 판 그림 (public/art/*.webp, 2026-12-17)
+
+원본(raw PNG)은 git 에 없다 — asset id 는 `spritecook-assets.json`, 굽기 `python art/spritecook/bubble/build.py <raw 폴더>`.
+
+| 키 (`PLAY_ART`) | 파일 | 크기 | 쓰는 곳 |
+| --- | --- | --- | --- |
+| tiles | tiles.webp | 256×768 (칸 64) | `drawBoard`: 세로 = 지역 1~12, 가로 = 윗면 A · 윗면 B · 속 A · 속 B. 위가 빈 칸은 윗면 블록, 위에 발판이 있으면(양옆 벽 등) 속 블록, A · B 는 칸 자리로 섞는다 |
+| art-bub | bub-empty.webp | 128 | 빈 거품 바탕 (굽을 때 속을 비치게 함). `makeCodeTextures` 가 캐릭터 색(`bub-<id>`) · 가둔 거품(`bub-trap`) · 경고(`bub-warn`) · 글자 거품(`bub-letter-n`, 글자는 코드)을 색 입혀 만든다 |
+| bub-water · bub-thunder · bub-fire | 같은 이름 | 128 | 특수 거품 |
+| shot-rock · shot-bottle · shot-orb | 같은 이름 | 64 | 적 탄 (돌 · 술병 · 구슬) |
+| shot-fire | shot-fire.webp | 192×64 | 불뿜기 (왼쪽이 뾰족, 왼쪽으로 쏘면 뒤집음) |
+| fireball | fireball.webp | 144×80 | 불십자가 불꽃 (오른쪽이 머리) |
+| heart | heart.webp | 72×66 | 정보판 목숨 (`HEART_W` × `HEART_H` 24×22 로 그림) |
+| item-fireCross · item-waterCross · item-thunderCross | item-cross-fire · -water · -thunder | 96 | 십자가 아이템 |
+| item-diamond | item-diamond.webp | 96 | 십자가 처치 간식 |
+
+- 지역 발판: 1 나무 상자 · 2 짚단 · 3 대나무 묶음 · 4 달 바위 · 5 바다 돌(조개 · 산호) · 6 동굴 바위(수정) · 7 풀 덮인 흙 · 8 구름 · 9 붉은 사원 나무 · 10 기와 · 11 밤 벽돌(창 · 등) · 12 궁궐 금장식.
+- 하나라도 못 불러오면 그것만 예전 코드 그림 (`makeCodeTextures` 의 `!loaded(key)` · `drawBoard` 의 색 블록 `REGIONS[].tile/top/edge`).
 
 ## pixelfx 효과 (2026-12-08)
 

@@ -6,10 +6,10 @@ import { ENEMIES } from '../data/enemies';
 import { sideUrl, zodiacFullUrl } from '../assets';
 
 /**
- * 그림 목록. 요괴 9종·보스 12종은 SpriteCook 으로 만든 그림(public/art)을 쓰고, 나머지는 코드로 그린 임시 그림이다 (DESIGN.md 색·외곽선 규칙).
- * 정식 그림은 ASSETS.md 의 파일 이름으로 public/art/<이름>.png 에 넣고, ART_FILES 에 이름을 적으면
+ * 그림 목록. 요괴 9종·보스 12종 · 바닥 타일 4종 · 투사체 · 필드 아이템 · 장애물은 SpriteCook 으로 만든 그림(public/art)을 쓰고,
+ * 범위 이펙트(disc · ring · slash · beam)와 못 불러온 그림은 코드로 그린다 (DESIGN.md 색·외곽선 규칙).
+ * 한 장짜리 그림은 ASSETS.md 의 파일 이름으로 public/art/<이름>.png 에 넣고, ART_FILES 에 이름을 적으면
  * 그 그림을 먼저 쓰고 못 불러올 때만 코드 그림으로 대신한다 (시아배구·시아레이스와 같은 방식).
- * 쓸 수 있는 이름: ASSETS.md 참고 (예: 'e-imp' 'b-bigDokkaebi' 'p-shuriken' 'i-coin' 'tile-field')
  * (파일이 없는 이름을 적어 두면 판마다 404 요청이 나가므로, 파일을 넣은 것만 적는다)
  */
 export const ART_FILES: readonly string[] = [
@@ -17,6 +17,17 @@ export const ART_FILES: readonly string[] = [
   'b-bigDokkaebi', 'b-dueoksini', 'b-bulgasal', 'b-jangsanbeom', 'b-centipede', 'b-gumiho',
   'b-guardCaptain', 'b-yagwanggwi', 'b-imugi', 'b-reaper', 'b-gangcheori', 'b-yeomra',
 ];
+
+/** 바닥 타일 그림이 있는 맵 (public/art/tile-<맵>.png, 512×512 이어 붙는 무늬). 그 판의 맵 것만 불러온다 */
+export const TILE_FILES: readonly string[] = ['field', 'bamboo', 'palace', 'underworld'];
+/**
+ * 판 위의 작은 그림 한 장 묶음 (public/art/atlas.png + atlas.json, art/build_sheets.py):
+ * 투사체 p-* 12종 · 필드 아이템 i-* 8종 · 장애물 ob-* 3종. 칸 이름은 코드 그림의 텍스처 이름과 같다.
+ * 적 · 투사체 · 구슬이 수백 개 떠도 텍스처가 한 장이라 그리기 묶음이 덜 끊긴다. 못 불러오면 이름마다 코드 그림.
+ */
+export const ATLAS = 'atlas';
+/** 이 이름의 그림이 묶음 안에 있나 */
+export const inAtlas = (scene: Phaser.Scene, key: string) => scene.textures.exists(ATLAS) && scene.textures.get(ATLAS).has(key);
 
 export const zKey = (id: CharId) => `z-${id}`;
 /** 공용 옆모습 동작 시트 (판에서 내 캐릭터를 그린다. 못 불러오면 zKey 전신 그림으로 대신한다) */
@@ -41,9 +52,11 @@ export const tileKey = (map: string) => `tile-${map}`;
 /** 피해 숫자 글꼴 (create 에서 숫자 그림으로 만든다) */
 export const NUM_FONT = 'nums';
 
-export function preloadArt(scene: Phaser.Scene, char: CharId) {
+export function preloadArt(scene: Phaser.Scene, char: CharId, map: string) {
   const base = import.meta.env.BASE_URL;
   for (const k of ART_FILES) if (!scene.textures.exists(k)) scene.load.image(k, `${base}art/${k}.png`);
+  if (TILE_FILES.includes(map) && !scene.textures.exists(tileKey(map))) scene.load.image(tileKey(map), `${base}art/${tileKey(map)}.png`);
+  if (!scene.textures.exists(ATLAS)) scene.load.atlas(ATLAS, `${base}art/${ATLAS}.png`, `${base}art/${ATLAS}.json`);
   if (!CHAR_IDS.includes(char)) return;
   if (!scene.textures.exists(sideKey(char))) scene.load.spritesheet(sideKey(char), sideUrl(char), { frameWidth: SIDE_CELL, frameHeight: SIDE_CELL });
   // 전신 그림은 옆모습 시트를 못 읽었을 때의 대체 그림 (작아서 함께 불러 둔다)
@@ -53,7 +66,7 @@ export function preloadArt(scene: Phaser.Scene, char: CharId) {
 type G = Phaser.GameObjects.Graphics;
 
 function make(scene: Phaser.Scene, key: string, w: number, h: number, draw: (g: G) => void) {
-  if (scene.textures.exists(key)) return;
+  if (scene.textures.exists(key) || inAtlas(scene, key)) return;
   const g = scene.make.graphics({ x: 0, y: 0 }, false);
   draw(g);
   g.generateTexture(key, w, h);
@@ -93,7 +106,7 @@ export const BOSS_DRAW = 2.4;
 /** 못 불러온 그림을 코드로 그려 채운다 (외곽선 + 단색, DESIGN.md 임시 그림 규칙) */
 export function ensureArt(scene: Phaser.Scene, char: CharId, map: string) {
   // ───── 바닥 타일: 들판 (풀밭 체크 무늬 + 풀포기·꽃) ─────
-  make(scene, tileKey('field'), 256, 256, (g) => {
+  if (map === 'field') make(scene, tileKey('field'), 256, 256, (g) => {
     g.fillStyle(TABLE.matgo, 1).fillRect(0, 0, 256, 256);
     g.fillStyle(MATGO.matLight, 1).fillRect(0, 0, 128, 128).fillRect(128, 128, 128, 128);
     g.lineStyle(4, MATGO.matDark, 1);
@@ -397,7 +410,7 @@ function ensureNumFont(scene: Phaser.Scene) {
 /** 맵별 바닥 타일과 장애물 (맵마다 분위기가 한눈에 다르게) */
 function ensureMapArt(scene: Phaser.Scene, map: string) {
   // 대나무 숲: 민트빛 흙바닥 + 떨어진 댓잎
-  make(scene, tileKey('bamboo'), 256, 256, (g) => {
+  if (map === 'bamboo') make(scene, tileKey('bamboo'), 256, 256, (g) => {
     g.fillStyle(TABLE.poker, 1).fillRect(0, 0, 256, 256);
     g.fillStyle(ROULETTE.autumn, 1);
     for (const [x, y, w] of [[20, 30, 90], [150, 80, 80], [60, 150, 110], [170, 200, 70], [10, 220, 60]]) g.fillRoundedRect(x, y, w, 26, 13);
@@ -408,7 +421,7 @@ function ensureMapArt(scene: Phaser.Scene, map: string) {
     }
   });
   // 달빛 궁궐: 푸른 밤의 돌바닥 (네모난 박석)
-  make(scene, tileKey('palace'), 256, 256, (g) => {
+  if (map === 'palace') make(scene, tileKey('palace'), 256, 256, (g) => {
     g.fillStyle(TABLE.blackjack, 1).fillRect(0, 0, 256, 256);
     g.fillStyle(ROULETTE.spring, 1);
     for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) g.fillRoundedRect(x * 128 + 8 + (y % 2) * 0, y * 128 + 8, 112, 112, 10);
@@ -416,7 +429,7 @@ function ensureMapArt(scene: Phaser.Scene, map: string) {
     g.lineStyle(3, COLOR.teamA, 0.6).lineBetween(30, 100, 60, 90).lineBetween(170, 60, 200, 72).lineBetween(150, 220, 186, 212);
   });
   // 황천길: 잿빛 길 + 금 간 자국 + 푸른 불빛
-  make(scene, tileKey('underworld'), 256, 256, (g) => {
+  if (map === 'underworld') make(scene, tileKey('underworld'), 256, 256, (g) => {
     g.fillStyle(ROULETTE.winter, 1).fillRect(0, 0, 256, 256);
     g.lineStyle(5, COLOR.draw, 1);
     g.lineBetween(20, 40, 70, 70).lineBetween(70, 70, 60, 120).lineBetween(180, 30, 210, 90).lineBetween(120, 170, 170, 200).lineBetween(170, 200, 150, 240).lineBetween(30, 200, 70, 190);

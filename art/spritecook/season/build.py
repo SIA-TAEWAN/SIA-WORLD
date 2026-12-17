@@ -10,11 +10,16 @@ OUT = ROOT / 'shared' / 'images' / 'season'
 NYANG = ROOT / 'games' / 'nyang' / 'public' / 'art' / 'world'
 OUT.mkdir(parents=True, exist_ok=True)
 
-# 4계절 + 기념일 (발렌타인데이 · 화이트데이 · 빼빼로데이 · 신년)
-for s in ['spring', 'summer', 'autumn', 'winter', 'valentine', 'white', 'pepero', 'newyear']:
-    # 로비 배너: 2048x1152 에서 y137 부터 2.5:1 (크리스마스 배너와 같은 자리) → 1200x480
+# 4계절 + 기념일 (발렌타인데이 · 화이트데이 · 빼빼로데이 · 신년 · 추석). raw 가 없는 것은 건너뛴다 (지금 그림 그대로)
+for s in ['spring', 'summer', 'autumn', 'winter', 'valentine', 'white', 'pepero', 'newyear', 'chuseok']:
+    if not (RAW / f'banner-{s}.png').exists() or not (RAW / f'prop-{s}.png').exists():
+        print('raw 없음, 건너뜀:', s)
+        continue
+    # 로비 배너: 16:9 원본에서 2.5:1 (2048x1152 기준 y137 부터 — 크리스마스 배너와 같은 자리, 다른 크기는 비율대로) → 1200x480
     im = Image.open(RAW / f'banner-{s}.png').convert('RGB')
-    im.crop((0, 137, 2048, 137 + 819)).resize((1200, 480), Image.LANCZOS).save(OUT / f'banner-{s}.webp', quality=85)
+    k = im.width / 2048
+    top = round(137 * k)
+    im.crop((0, top, im.width, top + round(819 * k))).resize((1200, 480), Image.LANCZOS).save(OUT / f'banner-{s}.webp', quality=85)
     # 소품: 투명 여백을 자르고 높이 512
     im = Image.open(RAW / f'prop-{s}.png').convert('RGBA')
     im = im.crop(im.getbbox())
@@ -22,6 +27,8 @@ for s in ['spring', 'summer', 'autumn', 'winter', 'valentine', 'white', 'pepero'
 
 for s in ['spring', 'summer', 'autumn']:
     for t in ['day', 'night']:
+        if not (RAW / f'view-{t}-{s}.png').exists():
+            continue
         # 시아집사 창밖 풍경 (겨울은 view-*-snow)
         Image.open(RAW / f'view-{t}-{s}.png').convert('RGB').resize((300, 300), Image.LANCZOS).save(NYANG / f'view-{t}-{s}.webp', quality=84)
 print('ok')

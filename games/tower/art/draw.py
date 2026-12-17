@@ -1,13 +1,13 @@
 """
-시아의탑 6~10구역 도트 그림 (Fable 5.2 손그림, 2026-11-25): 타일 시트 5장(tiles-thunder/galaxy/flower/storm/wish.png) · 적 34종 · 투사체 6종(proj/) · 엔딩 그림.
-SpriteCook 크레딧이 생기면 다시 그린다 (art/spritecook/REDRAW-QUEUE.md 7번).
+시아의탑 손그림 도트 (Fable 5.2, 2026-11-25). 2026-12-17 부터 게임에 들어가는 그림은 모두 SpriteCook 그림(art/build.py)이고, 이 파일에 남은 일은 둘이다:
+  1. public/art/manifest.json (불러올 파일 목록) 을 다시 쓴다 — 그림 파일은 하나도 덮어쓰지 않는다
+  2. build.py 가 몇몇 타일 칸(TILE_THEMES 의 'hand': 거울 · 구름 덩이)을 draw_tiles 에서 빌려 쓴다
 
-  python games/tower/art/draw.py            # 위 그림들과 manifest.json 을 다시 만든다
-  python games/tower/art/draw.py <폴더>      # 확인용 확대 그림(contact-*.png)도 그 폴더에 만든다
+  python games/tower/art/draw.py            # manifest.json 을 다시 쓴다
+  python games/tower/art/draw.py <폴더>      # 손그림 확인용 확대 그림(contact-*.png)도 그 폴더에 만든다 (예전 손그림을 보고 싶을 때)
 
-1~5구역(캐릭터 레이어 · 타일 5장 · 적 32종 · 구슬 아이콘)과 로비 카드는 SpriteCook 그림으로 바뀌었다 — art/build.py 가 만들고, 이 파일은 그 파일들을 쓰지 않는다
-(그리는 코드는 남아 있다: build.py 가 몇몇 타일 칸을 여기서 빌리고, 엔딩 그림과 확인용 그림이 예전 캐릭터 · 타일을 쓴다).
-규격은 games/tower/ASSETS.md, 칸 순서·자세는 src/art/sheets.ts 와 같다. 무작위가 없어 몇 번을 돌려도 같은 파일이 나온다.
+그리는 코드(캐릭터 · 타일 10장 · 적 66종 · 구슬 · 투사체 · 엔딩)는 그대로 남아 있다 — SpriteCook 시트를 다시 받을 때 틀(밑그림)로 쓴다.
+규격은 games/tower/ASSETS.md, 칸 순서·자세는 src/art/sheets.ts 와 같다. 무작위가 없어 몇 번을 돌려도 같은 결과가 나온다.
 색은 shared/theme.css 의 값만 쓴다 (살색 한 가지만 sheets.ts 의 임시 그림과 같은 값).
 """
 import json
@@ -3182,13 +3182,15 @@ def main():
         cv.im.save(path)
         files.append(rel)
 
-    spritecook_enemies = list(ENEMIES)[0:12] + ZONE3 + ZONE4 + ZONE5
-    SPRITECOOK = {f'enemy/{e}.png' for e in spritecook_enemies} | {f'orb/{o}.png' for o in ORBS} | {THEME_FILES[t] for t in ('stone', 'moss', 'frost', 'cloud', 'ember')}
+    # 2026-12-17 부터 6~10구역 · 투사체 · 엔딩도 SpriteCook 그림이다 — 이 파일은 manifest.json 만 다시 쓴다 (build.py 가 몇몇 타일 칸에 draw_tiles 를 빌려 쓴다)
+    SPRITECOOK = {f'enemy/{e}.png' for e in ENEMIES} | {f'orb/{o}.png' for o in ORBS} | set(THEME_FILES.values())
+    SPRITECOOK |= {f'proj/{n}.png' for n in ('web', 'crowfeather', 'pollen', 'petal', 'storm', 'shade')} | {'ending.png', 'ending-bg.png'}
     chars = draw_chars()
     SPRITECOOK |= {f'char/{n}.png' for n in chars}
     order = ['body_m', 'body_f'] + [f'face_{i}' for i in range(4)] + [f'outfit_{i}' for i in range(4)] + [f'hair_m{i}' for i in range(4)] + [f'hair_f{i}' for i in range(4)]
     for n in order:
         save(chars[n], f'char/{n}.png')
+    files += [f'char/{n}.png' for n in ('swordBack_m', 'swordBack_f', 'sword_m', 'sword_f')]      # 칼 레이어는 art/sword.py 가 만든다 — 목록에만 올린다
     tile_sheets = {t: draw_tiles(t) for t in THEME_FILES}
     for t, f in THEME_FILES.items():
         save(tile_sheets[t], f)
@@ -3207,7 +3209,7 @@ def main():
     save(draw_ending(chars, tile_sheets, False), 'ending-bg.png')
     # 로비 카드(shared/images/card-tower.png)는 SpriteCook 그림이다 — draw_card 는 부르지 않는다
     manifest = {
-        '_note': 'public/art/ 에 넣은 그림 파일 목록 (여기 적힌 것만 불러온다). 1~5구역은 games/tower/art/build.py(SpriteCook), 6~10구역은 art/draw.py(손그림)가 만든다. ASSETS.md 참고',
+        '_note': 'public/art/ 에 넣은 그림 파일 목록 (여기 적힌 것만 불러온다). 그림은 games/tower/art/build.py(SpriteCook 시트 → 1배 도트)가 만들고, 이 목록은 art/draw.py 가 쓴다. 칼 레이어(char/sword*.png)는 art/sword.py(손도트). ASSETS.md 참고',
         'files': files,
     }
     (ART / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')

@@ -3,8 +3,17 @@
  * 정식 그림을 만들면 public/art/icon-<종류>-<id>.png 로 넣고 ICON_FILES 에 이름을 적는다. 그러면 그 그림을 먼저 쓴다.
  *   종류: w 무기 · p 패시브 · u 강화   (예: 'icon-w-shuriken', 'icon-p-fan', 'icon-u-might')
  * (파일이 없는 이름을 적어 두면 화면마다 404 요청이 나가므로, 파일을 넣은 것만 적는다)
+ * 그림은 SpriteCook 시트에서 잘라 만든다 (art/build_sheets.py, 96×96). 물음표(x-unknown)만 SVG 로 남겼다.
  */
-export const ICON_FILES: readonly string[] = [];
+export const ICON_FILES: readonly string[] = [
+  'w-shuriken', 'w-shurikenEvo', 'w-bell', 'w-bellEvo', 'w-claw', 'w-clawEvo', 'w-mooncake', 'w-mooncakeEvo', 'w-pearl', 'w-pearlEvo',
+  'w-mist', 'w-hoof', 'w-hoofEvo', 'w-wool', 'w-staff', 'w-feather', 'w-puppy', 'w-piggy', 'w-piggyEvo',
+  'p-might', 'p-wind', 'p-shell', 'p-sleeve', 'p-fan', 'p-magnet', 'p-ginseng', 'p-knot', 'p-venom', 'p-spring', 'p-scroll', 'p-string',
+  'u-might', 'u-hp', 'u-armor', 'u-speed', 'u-xp', 'u-revive', 'u-reroll',
+  'x-cake', 'x-coin',
+].map((k) => `icon-${k}`);
+/** 같은 그림을 쓰는 아이콘 (파일을 두 번 넣지 않는다): 획득 범위 강화 = 자석, 엽전 강화 = 엽전 */
+const ICON_SAME: Record<string, string> = { 'u-pickup': 'p-magnet', 'u-coin': 'x-coin' };
 
 const O = 'stroke="var(--outline)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"';
 const C = { y: 'var(--primary)', yd: 'var(--primary-deep)', yl: 'var(--primary-light)', p: 'var(--pink)', b: 'var(--team-a)', bd: 'var(--sky-deep)', bl: 'var(--sky-mid)', g: 'var(--win)', r: 'var(--lose)', w: 'var(--white)', br: 'var(--ink-soft)', tan: 'var(--empty-line)', cream: 'var(--panel)', gray: 'var(--draw)', k: 'var(--outline)', skin: 'var(--sky-bottom)' };
@@ -84,7 +93,8 @@ const ART: Record<string, string> = {
  */
 export function icon(kind: 'w' | 'p' | 'u' | 'x', id: string): string {
   const key = `${kind}-${id}`;
-  if (ICON_FILES.includes(`icon-${key}`)) return `<img class="ico" src="${import.meta.env.BASE_URL}art/icon-${key}.png" alt="" />`;
+  const file = `icon-${ICON_SAME[key] ?? key}`;
+  if (ICON_FILES.includes(file)) return `<img class="ico" src="${import.meta.env.BASE_URL}art/${file}.png" alt="" draggable="false" />`;
   return `<svg class="ico" viewBox="0 0 48 48" aria-hidden="true">${ART[key] ?? ART['x-unknown']}</svg>`;
 }
 

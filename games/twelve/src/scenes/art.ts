@@ -3,7 +3,7 @@
  * 전용 그림을 public/art/<이름>.png 로 넣고 여기 ART_FILES 에 이름을 적으면 판이 그 그림을 쓰고, 없으면 코드 그림(또는 기존 그림)으로 그린다.
  * 파일을 넣지 않은 이름은 적지 않는다 (판마다 404 요청이 나간다).
  */
-import { BOSSES } from '../data/bosses';
+import { BOSSES, type BossId } from '../data/bosses';
 import { ENEMIES, type EnemyKind } from '../data/enemies';
 import { HERO_IDS, type HeroId } from '../data/heroes';
 import { bossIdOf, type MapDef } from '../data/maps';
@@ -27,6 +27,7 @@ export type OptionalArt =
   | 'chest' // 숨은 상자
   | 'exit' // 출구 (봉인 문) — 가로 2칸 (잠김 · 열림, 칸 EXIT_FRAME)
   | `fx-${'slash' | 'thrust' | 'spin' | 'rain' | 'wind' | 'poison' | 'bolt' | 'pool' | 'flame' | 'gust' | 'arrowfall' | 'claw' | 'shock'}` // 효과 (베기 · 찌르기 · 회전 · 화살 비 · 회오리 · 독안개 · 번개 · 독 웅덩이 · 불길 · 골바람 · 떨어지는 화살 · 할퀸 자국 · 충격 고리)
+  | `bfx-${BossFx}` // 보스 공격 효과 (예고가 끝나 터지는 순간 그 범위에 — BOSS_FX)
   | `p-${'arrow' | 'spear' | 'orb' | 'fire' | 'pollen' | 'burr' | 'foxorb'}` // 날아가는 것 (오른쪽을 본다)
   | `ic-${string}` // 장비 · 물약 · 스킬 아이콘 (ui/icons.ts)
   | 'main' // 메인 화면 그림
@@ -34,6 +35,9 @@ export type OptionalArt =
   | `ending-${1 | 2 | 3 | 4}` // 보통 모드 엔딩 그림 4장 (지금은 기존 그림을 모아 놓은 장면)
   | `finale-${1 | 2 | 3 | 4}` // 진짜 엔딩(어려움 최종보스) 그림 4장 (지금은 기존 그림을 모아 놓은 장면)
   | 'cat-scene'; // 고양이(13번째 대원) 등장 장면
+
+/** 보스 공격 효과 그림: 둥근 것 8 · 줄 6(오른쪽을 본다) · 부채꼴 2(오른쪽으로 볼록) */
+export type BossFx = 'crack' | 'mud' | 'paw' | 'arrows' | 'venom' | 'wisp' | 'dark' | 'seal' | 'spike' | 'legs' | 'wave' | 'breath' | 'dash' | 'beam' | 'scythe' | 'swipe';
 
 /** 지형 바닥 무늬의 이름 (1 → floor-r01) */
 export const floorArt = (region: number): OptionalArt => `floor-r${String(region).padStart(2, '0')}`;
@@ -66,6 +70,35 @@ const ELITE_KINDS: readonly EnemyKind[] = ['club', 'fox', 'water', 'bamboo', 'ly
 export const eliteArt = (kind: EnemyKind): string | null => (hasArt(`e-${kind}-elite`) ? `e-${kind}-elite` : null);
 /** 보스 공격 동작 시트의 이름 (없으면 null) */
 export const bossAtkArt = (art: string): string | null => (hasArt(`${art}-atk` as OptionalArt) ? `${art}-atk` : null);
+/**
+ * 보스마다의 공격 효과 그림 (화면만 — 규칙과 무관). 예고 범위의 모양으로 고른다:
+ * circle = 내려찍기 · 던지기 · 뛰어들기 …, line = 사방 줄 · 나란한 줄 · 물결 · 불숨 …, arc = 휩쓸기 · 돌려 베기.
+ * 적지 않은 모양은 BOSS_FX_BASE. 돌진(터진 뒤 그 자리로 달려드는 줄)은 누구나 dash
+ */
+export const BOSS_FX_BASE: Readonly<Record<'circle' | 'line' | 'arc' | 'dash', BossFx>> = { circle: 'crack', line: 'dash', arc: 'swipe', dash: 'dash' };
+export const BOSS_FX: Readonly<Partial<Record<BossId, Partial<Record<'circle' | 'line' | 'arc', BossFx>>>>> = {
+  dueoksini: { circle: 'mud' },
+  bulgasal: { line: 'spike' },
+  jangsanbeom: { circle: 'paw' },
+  centipede: { line: 'legs' },
+  gumiho: { circle: 'venom' },
+  guardCaptain: { circle: 'arrows' },
+  yagwanggwi: { circle: 'wisp' },
+  imugi: { line: 'wave' },
+  reaper: { arc: 'scythe' },
+  gangcheori: { line: 'breath' },
+  yeomra: { circle: 'seal' },
+  eoduksini: { circle: 'dark', line: 'beam' },
+};
+/** 줄을 따라 여러 장을 늘어놓는 효과 (나머지 줄 효과는 한 장을 길게 늘인다) */
+export const BOSS_FX_TILED: readonly BossFx[] = ['spike', 'legs', 'wave'];
+/** 이 보스의 공격 효과 그림 이름 (모양 → 이름. 파일이 없으면 null) */
+export const bossFxArt = (boss: BossId, kind: 'circle' | 'line' | 'arc' | 'dash'): string | null => {
+  const n: OptionalArt = `bfx-${(kind === 'dash' ? undefined : BOSS_FX[boss]?.[kind]) ?? BOSS_FX_BASE[kind]}`;
+  return hasArt(n) ? n : null;
+};
+const BOSS_FX_ALL: readonly BossFx[] = ['crack', 'mud', 'paw', 'arrows', 'venom', 'wisp', 'dark', 'seal', 'spike', 'legs', 'wave', 'breath', 'dash', 'beam', 'scythe', 'swipe'];
+
 /** 오토타일셋 · 장식 시트의 한 칸 (art/build.py 의 TS_CELL · DECO_CELL) */
 export const TILESET_CELL = 120;
 export const DECO_CELL = 128;
@@ -110,6 +143,9 @@ const WEAPON_ICONS = ['sword', 'spear', 'bow', 'fan'] as const;
 const ICON_ART: readonly OptionalArt[] = [
   ...DROP_ART,
   ...(['coin', 'roll', 'sk-triple', 'sk-dash', 'sk-spin', 'sk-throw', 'sk-rain', 'sk-fork', 'sk-tornado', 'sk-bolt'] as const).map((n): OptionalArt => `ic-${n}`),
+  // 쉼터 아이콘 (상점 · 대장간 · 가방 · 쉼터) · 갑옷 등급별 12
+  ...(['shop', 'forge', 'bag', 'camp'] as const).map((n): OptionalArt => `ic-${n}`),
+  ...Array.from({ length: 12 }, (_, t): OptionalArt => `ic-a-${t}`),
   // 고유 스킬 13 · 무기 등급별 4 × 12
   ...HERO_IDS.map((id): OptionalArt => `ic-u-${id}`),
   ...WEAPON_ICONS.flatMap((k) => Array.from({ length: 12 }, (_, t): OptionalArt => `ic-w-${k}-${t}`)),
@@ -138,6 +174,7 @@ export const ART_FILES: readonly OptionalArt[] = [
   ...TILE_ART,
   ...ELITE_KINDS.map((k): OptionalArt => `e-${k}-elite`),
   ...[...Object.values(BOSSES).map((b) => b.art)].map((a) => `${a}-atk` as OptionalArt),
+  ...BOSS_FX_ALL.map((n): OptionalArt => `bfx-${n}`),
 ];
 export const hasArt = (name: OptionalArt) => ART_FILES.includes(name);
 
@@ -183,6 +220,11 @@ export function artFor(map: MapDef): string[] {
   if (map.boss) {
     const b = BOSSES[bossIdOf(map)];
     names.push(b.art);
+    // 이 보스의 공격 효과 (모양마다 한 장 + 돌진)
+    for (const k of ['circle', 'line', 'arc', 'dash'] as const) {
+      const fx = bossFxArt(b.id, k);
+      if (fx) names.push(fx);
+    }
     kinds.add(b.summon.kind);
   }
   // 불러내는 요괴(뱃사공 망령)가 부르는 것의 그림도 받는다

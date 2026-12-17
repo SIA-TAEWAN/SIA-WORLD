@@ -1,0 +1,23 @@
+{
+  "note": "시아피구 전용 SpriteCook 그림 목록 (2026-12-17, 모두 gemini-nano-banana-2.1 · 1K · 장당 12 크레딧, 합계 216). 원본 PNG 는 git 에 없다 — 받아서 art/build.py <폴더> 로 src/art/*.webp 와 로비 카드를 만든다 (원본 파일 이름은 아래 raw). 요괴 주장 시트는 시아서바이벌의 요괴 그림(games/defense/spritecook-assets.json 의 id)을 reference 로 그렸다.",
+  "assets": [
+    { "asset_id": "051410ae-07a4-409e-bae1-af317a32686d", "raw": "card", "label": "로비 카드 → shared/images/card-dodge.png (16:10 가운데 자르기, 640x400)" },
+    { "asset_id": "2a82a59c-097d-437a-a5ee-e7ff67fe44bc", "raw": "gym", "label": "체육관 배경 → src/art/bg-gym.webp (1280x714, 벽·관중석 위 67% + 바닥)" },
+    { "asset_id": "921a7eb3-a766-4d23-a418-eeaf4ddc830b", "raw": "arena", "label": "요괴 경기장(결승) 배경 → src/art/bg-arena.webp (체육관 그림을 style 로)" },
+    { "asset_id": "f3bfa156-02f6-4933-b3fa-4e52128a6aa8", "raw": "ball", "label": "피구공 → src/art/ball.webp (128, 원 밖은 build.py 가 지움)" },
+    { "asset_id": "a4afd8be-1f72-43cb-9786-e1f6c4776a37", "raw": "cap-imp", "label": "꼬마 도깨비 동작 4칸 (달리기 2 · 던지기 · 맞음) → src/art/cap-imp.webp" },
+    { "asset_id": "a48491f7-0930-4dc3-8fdd-c2c01f6664ac", "raw": "cap-wisp", "label": "도깨비불 동작 4칸 → src/art/cap-wisp.webp" },
+    { "asset_id": "fcd66a54-c80a-42fc-aa46-cccdbe6c6188", "raw": "cap-water", "label": "물귀신 동작 4칸 → src/art/cap-water.webp" },
+    { "asset_id": "b17de660-27e1-4271-9f8d-4c86e7fd856e", "raw": "cap-fox", "label": "여우 요괴 동작 4칸 → src/art/cap-fox.webp" },
+    { "asset_id": "ade2e6f9-f561-4416-9fe2-06b659d9b202", "raw": "cap-skeleton", "label": "해골 병사 동작 4칸 → src/art/cap-skeleton.webp" },
+    { "asset_id": "19bfc5b7-5d55-4936-923e-78fa33310eb4", "raw": "cap-guard", "label": "수문장 동작 4칸 → src/art/cap-guard.webp" },
+    { "asset_id": "5e5d59ef-5b6a-4694-a875-c37907722796", "raw": "cap-gumiho", "label": "구미호 동작 4칸 (두 줄로 나와 윗줄만 씀) → src/art/cap-gumiho.webp" },
+    { "asset_id": "e13c8425-7310-4f72-92c2-60acdc51d97a", "raw": "cap-yeomra", "label": "염라대왕 동작 4칸 → src/art/cap-yeomra.webp" },
+    { "asset_id": "7f95cced-f370-49ae-b39f-08736c53564b", "raw": "icons", "label": "조작 버튼 아이콘 5개 (달리기 · 점프 · 던지기 · 패스 · 받기) → src/art/ic-*.webp (96)" },
+    { "asset_id": "6b548081-f951-4d46-9cf7-557aa265f57e", "raw": "trophy", "label": "결과 트로피 + MVP 별 → src/art/trophy.webp (192) · mvp.webp (96)" },
+    { "asset_id": "8841f61c-3a10-43ab-ab36-3055f5341c17", "raw": "cutin", "label": "컷인 집중선 (검정 바탕 흰 선) → src/art/cutin.webp" },
+    { "asset_id": "0c0f91e7-3f24-4a1d-8b98-e80086eb67e0", "raw": "fx1", "label": "필살슛 꼬리 3x3 (쥐 · 소 · 호랑이 · 토끼 걸음슛/점프슛, 용 걸음슛) → src/art/shotfx.webp 칸 0~8" },
+    { "asset_id": "aaf4a2d6-74f3-48be-bc93-128d94fd6ffe", "raw": "fx2", "label": "필살슛 꼬리 3x3 (용 점프슛, 뱀 · 말 · 양 · 원숭이) → shotfx.webp 칸 9~17" },
+    { "asset_id": "1620ea1d-f8f9-4c90-a117-db80bcb3458c", "raw": "fx3", "label": "필살슛 꼬리 3x3 (닭 · 개 · 돼지 · 고양이, 마지막 칸 = 요괴 공용 도깨비불) → shotfx.webp 칸 18~26" }
+  ]
+}

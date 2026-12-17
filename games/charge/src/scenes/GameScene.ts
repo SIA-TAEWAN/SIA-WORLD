@@ -95,6 +95,8 @@ export class GameScene extends Phaser.Scene {
   private road!: Phaser.GameObjects.Graphics;
   /** 길 바닥 그림 (road-<지역>.png 가 있을 때. 없으면 단색 길) */
   private roadTile: Phaser.GameObjects.TileSprite | null = null;
+  /** 길 테두리 그림 (왼쪽 · 오른쪽). 없으면 굵은 갈색 선 */
+  private edgeTiles: Phaser.GameObjects.TileSprite[] = [];
   private things!: Phaser.GameObjects.Graphics;
   private crowd: Phaser.GameObjects.Image[] = [];
   private leaderImg!: Phaser.GameObjects.Image;
@@ -162,6 +164,19 @@ export class GameScene extends Phaser.Scene {
     this.roadTile = hasArt(roadArt) && this.textures.exists(roadArt) ? this.add.tileSprite(CX, H / 2, ROAD_W, H, roadArt).setDepth(-15) : null;
     if (this.roadTile) this.roadTile.tileScaleX = this.roadTile.tileScaleY = 0.5;
     this.road = this.add.graphics().setDepth(-10);
+    // 길 테두리 그림: 길 바깥쪽(풀밭 쪽)으로만 놓는다 — 길 폭 · 판정은 그대로
+    this.edgeTiles = [];
+    const edgeArt: OptionalArt = `edge-${this.ground.name}`;
+    if (hasArt(edgeArt) && this.textures.exists(edgeArt)) {
+      const ew = ART_SIZE[edgeArt][0];
+      for (const side of [-1, 1]) {
+        const t = this.add.tileSprite(CX + side * (ROAD_W / 2 + ew / 2), H / 2, ew, H, edgeArt).setDepth(-11);
+        t.tileScaleX = ew / (this.textures.get(edgeArt).getSourceImage().width || ew * 2);
+        t.tileScaleY = 0.5;
+        t.setFlipX(side === 1);
+        this.edgeTiles.push(t);
+      }
+    }
     this.things = this.add.graphics().setDepth(900);
 
     // 대원 무리 (최대 DRAW_MAX 명만 그리고 나머지는 숫자로)
@@ -269,7 +284,13 @@ export class GameScene extends Phaser.Scene {
     const x0 = CX - ROAD_W / 2;
     if (this.roadTile) this.roadTile.tilePositionY = -s.z * 2;
     else g.fillStyle(this.ground.road, 1).fillRect(x0, 0, ROAD_W, H);
-    g.fillStyle(COLOR.outline, 1).fillRect(x0 - 8, 0, 8, H).fillRect(x0 + ROAD_W, 0, 8, H);
+    if (this.edgeTiles.length) {
+      // 테두리 그림 양옆에 가는 갈색 선 (길 끝이 또렷하게 · 잘라 쓴 그림의 옆면을 덮는다)
+      const ew = this.edgeTiles[0].width;
+      g.fillStyle(COLOR.outline, 1).fillRect(x0 - 3, 0, 3, H).fillRect(x0 + ROAD_W, 0, 3, H);
+      g.fillRect(x0 - ew - 3, 0, 3, H).fillRect(x0 + ROAD_W + ew, 0, 3, H);
+      for (const t of this.edgeTiles) t.tilePositionY = -s.z * 2;
+    } else g.fillStyle(COLOR.outline, 1).fillRect(x0 - 8, 0, 8, H).fillRect(x0 + ROAD_W, 0, 8, H);
     if (!this.roadTile) {
       // 단색 길일 때만 가운데 점선으로 달리는 느낌을 낸다 (그림 길은 바닥 무늬가 흐른다)
       g.fillStyle(COLOR.emptyLine, 0.6);
@@ -581,6 +602,11 @@ export class GameScene extends Phaser.Scene {
         this.band.fillStyle(COLOR.teamB, blink).fillRect(CX + bd[0], CROWD_Y - 120, bd[1] - bd[0], 300);
         this.band.lineStyle(5, COLOR.teamB, 0.9).strokeRect(CX + bd[0], CROWD_Y - 120, bd[1] - bd[0], 300);
       }
+      // 예고 표시 그림: 떨어질 자리 한가운데에서 두근두근 (그림을 못 받았으면 깜빡이는 띠만)
+      b.bands.forEach((bd, i) => {
+        const size = Math.min(ART_SIZE['fx-warn'][0], bd[1] - bd[0] - 12) * (1 + 0.1 * Math.sin(now * 18));
+        this.art('fx-warn', String(i), CX + (bd[0] + bd[1]) / 2, CROWD_Y + 30, 1890, size, size)?.setAlpha(0.9);
+      });
     }
   }
 

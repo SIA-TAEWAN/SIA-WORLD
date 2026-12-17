@@ -1,11 +1,17 @@
 /**
  * 알바 미니게임 4가지 (한 판 10 ~ 30초). 점수 0 ~ 100 을 돌려준다 (그만두면 null).
- * 그림은 이모지 · 코드 — PRD '미니게임 그림'(시아블록 · 시아팡팡 화면, 시아마을 특산품 아이콘)으로 바꿀 것은 ASSETS.md 목록에.
+ * 음식 · 물건 · 상자는 SpriteCook 아이콘 (src/art/food-<n> · goods-<n> · box, art/build.py). 못 불러오면 이모지 · 코드 그림.
  */
 import { MINIGAME_NAMES, type MiniGame } from '../../../../supabase/functions/_shared/openvillage/data.ts';
+import { ownArt } from './art';
 
 const FOODS = ['🍙', '🍜', '🥟', '🍡', '🍶', '🍵', '🍪', '🥐', '🍰', '🍱', '🍢', '🫓'];
 const GOODS: [string, number][] = [['🥛', 1200], ['🍞', 2500], ['🍎', 800], ['🧃', 1500], ['🍫', 1000], ['🥚', 3000], ['🧻', 4000], ['🍜', 900]];
+
+/** 이모지 → 아이콘 그림 (FOODS · GOODS 순서 = 시트 칸 순서). 그림이 없거나 못 불러오면 이모지 그대로 */
+const FOOD_ICON: Record<string, string | null> = Object.fromEntries(FOODS.map((f, i) => [f, ownArt(`food-${i}`)]));
+const GOODS_ICON: Record<string, string | null> = Object.fromEntries(GOODS.map(([g], i) => [g, ownArt(`goods-${i}`)]));
+const ico = (e: string, from = FOOD_ICON) => (from[e] ? `<img class="mg-ico" src="${from[e]}" alt="${e}" onerror="this.replaceWith(this.alt)" />` : e);
 
 const pick = <T>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
 const shuffle = <T>(a: T[]) => {
@@ -73,8 +79,8 @@ function order(c: Ctx) {
     want = shuffle([...FOODS]).slice(0, 3);
     got = 0;
     const opts = shuffle([...want, ...shuffle(FOODS.filter((f) => !want.includes(f))).slice(0, 5)]);
-    c.body.innerHTML = `<div class="mg-order">${want.map((f, i) => `<span data-i="${i}">${f}</span>`).join('')}</div>
-      <div class="mg-grid">${opts.map((f) => `<button class="mg-cell" data-f="${f}">${f}</button>`).join('')}</div>`;
+    c.body.innerHTML = `<div class="mg-order">${want.map((f, i) => `<span data-i="${i}">${ico(f)}</span>`).join('')}</div>
+      <div class="mg-grid">${opts.map((f) => `<button class="mg-cell" data-f="${f}">${ico(f)}</button>`).join('')}</div>`;
     drawInfo();
     c.body.querySelectorAll<HTMLButtonElement>('.mg-cell').forEach((b) =>
       b.addEventListener('click', () => {
@@ -109,7 +115,7 @@ function checkout(c: Ctx) {
     }
     const opts = shuffle([sum, ...wrong]);
     c.info.textContent = `손님 ${round + 1}/4 · 합계를 골라요`;
-    c.body.innerHTML = `<div class="mg-receipt">${items.map(([e, p]) => `<div>${e}<span>${p.toLocaleString()}원</span></div>`).join('')}</div>
+    c.body.innerHTML = `<div class="mg-receipt">${items.map(([e, p]) => `<div>${ico(e, GOODS_ICON)}<span>${p.toLocaleString()}원</span></div>`).join('')}</div>
       <div class="mg-opts">${opts.map((v) => `<button class="btn" data-v="${v}">${v.toLocaleString()}원</button>`).join('')}</div>`;
     c.body.querySelectorAll<HTMLButtonElement>('[data-v]').forEach((b) =>
       b.addEventListener('click', () => {
@@ -144,11 +150,24 @@ function stack(c: Ctx) {
     box(x, 360 - (placed.length + 1) * BOX - 10, w, true);
     raf = requestAnimationFrame(step);
   };
+  // 상자 그림: 폭에 맞춰 상자를 나란히 (잘린 폭은 그만큼만 보이게). 못 불러오면 색 칸
+  const boxImg = new Image();
+  const boxUrl = ownArt('box');
+  if (boxUrl) boxImg.src = boxUrl;
   const box = (bx: number, by: number, bw: number, moving = false) => {
     g.fillStyle = moving ? '#ffcc80' : '#c58b4e';
     g.strokeStyle = '#5a3b1c';
     g.lineWidth = 2;
     g.fillRect(bx, by, bw, BOX - 2);
+    if (boxImg.complete && boxImg.naturalWidth) {
+      g.save();
+      g.beginPath();
+      g.rect(bx, by, bw, BOX - 2);
+      g.clip();
+      if (moving) g.globalAlpha = 0.92;
+      for (let x0 = bx; x0 < bx + bw; x0 += BOX - 2) g.drawImage(boxImg, x0, by - 1, BOX - 2, BOX);
+      g.restore();
+    }
     g.strokeRect(bx, by, bw, BOX - 2);
   };
   const drop = () => {

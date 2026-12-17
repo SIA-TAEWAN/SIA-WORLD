@@ -18,7 +18,7 @@
 
 | 폴더 | 무엇 | 형식 |
 | --- | --- | --- |
-| `foe/` | 요괴 12종 시트 (goblin · thrower · shield · captain · club · winged · undead · caster · slime · shadow · wisp · statueFoe) + `rock.png` (돌던지기 돌) | `<kind>.png` + `<kind>.json` `{ fw, fh, foot, cx, cols, faces:'left', stand, cells: { 이름: [칸…] } }` — `stand` = 서 있는 칸의 키 (화면 키 = `ENEMY_LOOK.height`) |
+| `foe/` | 요괴 12종 시트 (goblin · thrower · shield · captain · club · winged · undead · caster · slime · shadow · wisp · statueFoe) + 변종 4종 시트 (rusher · bomber · wraith · brute, 2026-12-17) + `rock.png` (돌던지기 돌) | `<kind>.png` + `<kind>.json` `{ fw, fh, foot, cx, cols, faces:'left', stand, cells: { 이름: [칸…] } }` — `stand` = 서 있는 칸의 키 (화면 키 = `ENEMY_LOOK.height`) |
 | `boss/` | 보스 13 시트 + `rider` (말 탄 요괴 달리기 4칸) | 같은 형식 + `idleH` (서 있는 키), `moves` (엔진 기술 → 칸 이름) |
 | `prop/` | 보스방 문 (`door`) · 내려가는 계단 (`stairs-down`) · 계단 · 승강 발판 · 구름 발판 · 절벽 턱 · 굴 입구 · 문 (닫힘 / 열림) · 종 · 봉인 상자 (닫힘 / 열림) · 덫 상자 · 수레 · 나무통 · 울타리 · 미는 석상 · 불 뿜는 석상 · 돌 발판 (꺼짐 / 켜짐) | PNG 한 장씩 + `props.json` (크기 · 발 기준선) |
 | `icon/` | 반지 6 · 망치 · 기름병 · 독침 · 망토 · 큰 포션 · 단검, 주문 10 (`sp-<id>`), 부활 깃털 · 저주받은 무기 · 성검 | 96×96 PNG + `icons.json` |
@@ -69,20 +69,26 @@
 
 다시 만들기: `art/spritecook/dungeon/bg/raw/road-<theme>-raw.png` · `floors-d-raw.png` (커밋 안 함) 을 두고 `python art/spritecook/dungeon/bg/build.py road` (그 항목만 `bg.json` 에 넣고 옛 결과물은 건드리지 않음). 프롬프트 · 자산 id = `art/spritecook/dungeon/bg/roadprompts.py` (`write` 를 붙이면 `spritecook-assets.json` 의 `road` 부분을 씀). 이음매 확인 그림은 `art/spritecook/dungeon/bg/seam/road-*.jpg` · `floor-*.jpg`.
 
-### 규칙 19 — 빌린 그림 (2026-12-13 주인 요청, 17일 SpriteCook 목록 `art/spritecook/REDRAW-QUEUE.md` 24번)
+### 규칙 19 의 그림 (2026-12-13 빌린 그림으로 시작 → 2026-12-17 제 그림, `art/spritecook/REDRAW-QUEUE.md` 24번)
 
-새 그림 없이 있는 그림으로 먼저 넣었다. 17일에 그리면 아래 자리만 바꾸면 된다.
+규칙 19 는 새 그림 없이 있는 그림에 색만 입혀 먼저 넣었고, 12-17 에 SpriteCook 으로 그렸다 (164 크레딧, `spritecook-assets.json` 의 `variant`). **빌린 그림 + 색은 제 그림을 못 불러왔을 때의 대체로 남아 있다.** 있던 파일 (시트 칸 · json 이름) 은 그대로이고 전부 새 파일이다 — 시아요괴행이 빌려 쓰는 시트와 무관.
 
-| 무엇 | 지금 (빌린 그림) | 그릴 것 |
+| 무엇 | 제 그림 (지금) | 못 불러오면 (대체) |
 |---|---|---|
-| 돌진 도깨비 `rusher` | `foe/goblin` 시트 + 주황 색 (`ENEMY_LOOK.rusher.art/tint`) | 머리 숙이고 달려드는 도깨비 — 걷기 · 기 모으기(뒷발 긁기) · 돌진 · 맞음 · 쓰러짐 |
-| 불씨 도깨비 `bomber` | `foe/thrower` 시트 + 노란 색 | 불씨 셋을 부채꼴로 던지는 도깨비 |
-| 푸른 망령 `wraith` | `foe/undead` 시트 + 하늘색 | 사라졌다 뒤에 나타나는 반투명 망령 (사라짐 · 나타남 칸) |
-| 큰 방망이 도깨비 `brute` | `foe/club` 시트 + 붉은 색, 키 178 | 큰 몸집, 방망이로 땅 내리치기 (땅울림 칸) |
-| 보스 '떨어지는 것' `rain` | 코드 그림: 그림자 원 + 색 공 (`RAIN_COL` 바위 · 불 · 얼음 · 어둠) | 낙석 · 불덩이 · 고드름 · 그림자 조각 4종 (작은 시트, 떨어짐 · 깨짐) |
-| 구간별 배경 (`SECTION_LOOK` in `src/assets.ts`) | 공용 `r01–r12` · `b06` · `w-river` · 이 게임 `road-*` 에 구간마다 색(노을 · 달빛 · 물빛 · 붉은빛)을 입혀 씀 | 달토끼 사당(토끼 3구간) · 산호 동굴(용 2구간) · 버려진 잔치 마당(돼지 1구간) 길 배경 1920×960 + 바닥 띠 |
+| 돌진 도깨비 `rusher` | `foe/rusher.png + .json` — 머리띠 두른 붉은 졸개. 칸 `idle · walk×3 · ready(뒷발 긁기) · rush×2 · attack(멈춰 서기) · hit · down` | `foe/goblin` 시트 + 주황 색 (`ENEMY_LOOK.rusher.art/tint`) |
+| 불씨 도깨비 `bomber` | `foe/bomber` — 검은 앞치마 · 불씨 화로. `idle · walk×3 · ready(불씨 셋) · throw×3 · hit · down` | `foe/thrower` 시트 + 노란 색 |
+| 푸른 망령 `wraith` | `foe/wraith` — 두건 쓴 푸른 해골 유령. `idle · walk×2 · ready · attack×2 · vanish · hit · down · rise` | `foe/undead` 시트 + 하늘색 |
+| 큰 방망이 도깨비 `brute` | `foe/brute` — 검붉은 큰 몸, 쇠테 가시 방망이 (화면 키 178 그대로). `idle · walk×3 · grab · ready · attack×2(둘째 = 땅 내려찍기) · hit · down` | `foe/club` 시트 + 붉은 색 |
+| 보스 '떨어지는 것' `rain` | `prop/rain.png + .json` — 128 칸 4×2, 칸 = `look` 순서 (바위 `rock` · 불덩이 `fire` · 고드름 `ice` · 그림자 조각 `dark`), 윗줄 떨어짐 · 아랫줄 깨짐, 기준점 = 칸 아래 가운데 | 코드 그림: 색 공 (`RAIN_COL`). 바닥의 그림자 원 · 고리 · 터지는 입자는 늘 코드 |
+| 달토끼 사당 (토끼 3구간) | `bg/road-moon.webp` + `bg/floor-moon.webp` | 그 장의 공용 지역 그림 (`ch.bg`, 물들임 없음) |
+| 산호 동굴 (용 2구간) | `bg/road-coral.webp` + `bg/floor-coral.webp` | 〃 |
+| 버려진 잔치 마당 (돼지 1구간) | `bg/road-feast.webp` + `bg/floor-feast.webp` | 〃 |
 
-구간이 바뀌면 배경을 0.7초 동안 겹쳐 바꾼다 (`PlayScene.setBg` · `bgKeep`). 배경 하나를 새로 그리면 `REGION_LOOK` · `bg.json` 에 넣고 `SECTION_LOOK` 의 그 칸 `bg` 를 바꾸고 `tint` 를 지운다.
+- **변종 시트 쓰는 법** (`src/assets.ts`): `VARIANT_KINDS` 4종을 처음에 요괴 12종과 같이 불러온다. `sheetOf(kind)` = 제 시트가 올라와 있으면 그 종류, 아니면 `artOf(kind)` (빌린 종류) — `PlayScene` 은 `sheetOf` 로 그리고 **빌린 시트일 때만** `tint` 를 입힌다. 칸 고르는 법 (던지기 = `throw`, 잡기 = `grab` …) 은 늘 `artOf` (바탕 종류) 를 따르고, 새 칸 둘만 더 본다: 돌진 중 = `rush` (없으면 `walk`), 망령이 사라질 때 = `vanish` (없으면 `ready`). 형식은 다른 요괴 시트와 같다 (5칸 한 줄, 왼쪽 보기, `stand`).
+- **떨어지는 조각**: `RAIN_KEY` 스프라이트시트 (`queueArt`). 예고 끝 무렵 내려오는 것 = 윗줄 칸 (`drawBossWarn`), 땅에 닿는 `rain` 이벤트 = 아랫줄 칸이 0.38초 커지며 사라짐. 크기 = `radius / 80` 배 (최소 0.55).
+- **구간 배경**: `SECTION_LOOK` 의 그 칸이 `road-moon · road-coral · road-feast` (물들임 없음), `REGION_LOOK` (`groundAt` 700 · 730 · 711 / 960) · `FLOOR_MEAN` · `bg.json` 에 들어 있다. 다른 구간은 여전히 공용 그림 · `road-*` 4종에 색을 입혀 쓴다 — 하나 더 그리면 같은 식으로 `REGION_LOOK` · `bg.json` 에 넣고 `SECTION_LOOK` 의 `bg` 를 바꾸고 `tint` 를 지운다. 구간이 바뀌면 0.7초 동안 겹쳐 바꾼다 (`PlayScene.setBg` · `bgKeep`).
+- 다시 만들기: 원본을 `art/spritecook/dungeon/foe/raw/<rusher|bomber|wraith|brute|rain>.png` · `bg/raw/road-<moon|coral|feast>-raw.png` · `floors-e-raw.png` (커밋 안 함) 에 두고 `python art/spritecook/dungeon/foe/build.py rusher bomber wraith brute rain` · `python art/spritecook/dungeon/bg/build.py section`.
+- 아쉬운 것: 돌진 도깨비 `ready` · `attack` 칸에 작은 흙먼지 · 움직임 선이 남아 있다. 불씨 도깨비 `down` 칸은 앞치마 대신 호피 바지. 달토끼 사당은 석 장을 나란히 그려서 달이 화면에 둘 보일 때가 있다. 맞는 폭 `HIT_W` (규칙) 는 빌린 시트 때 값 그대로 — 새 시트의 몸 폭도 비슷하게 그렸다.
 
 ## 옛 그림 (대체용으로만 남음)
 

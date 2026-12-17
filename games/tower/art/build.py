@@ -1,15 +1,16 @@
 """
-시아의탑 1~5구역 그림 (SpriteCook, 2026-11-25): art/spritecook/*.png (SpriteCook 에서 받은 시트) → public/art/** 의 1배 도트.
+시아의탑 그림 (SpriteCook — 1~5구역 2026-11-25, 6~10구역 2026-12-17): art/spritecook/*.png (SpriteCook 에서 받은 시트) → public/art/** 의 1배 도트.
 
-  python games/tower/art/build.py            # 캐릭터 레이어 18장 · 타일 5장 · 적 32종 · 구슬 16개 · 로비 카드를 다시 만든다
+  python games/tower/art/build.py            # 캐릭터 레이어 18장 · 타일 10장 · 적 65종 · 구슬 16개 · 투사체 6종 · 엔딩 그림 · 로비 카드를 다시 만든다
   python games/tower/art/build.py <폴더>      # 확인용 확대 그림(contact-*.png)도 그 폴더에 만든다
 
 받은 시트는 모두 자홍(#ff00ff) 바탕이다. 여기서 하는 일: 배경 지우기 → 칸 나누기 → 칸 크기에 맞추기 → 색 다듬기(shared/theme.css 값에 가까운 색은 그 값으로)
 → 진한 갈색 1px 테두리. 캐릭터 레이어만 64×80 칸(화면에는 0.5배)이고 나머지는 1배 도트다. 무작위가 없어 몇 번을 돌려도 같은 파일이 나온다. Pillow · numpy 필요.
-6~10구역은 아직 손그림(draw.py)이다 — 같은 방식으로 넣으려면 시트를 art/spritecook/ 에 두고 ENEMY_SHEETS · TILE_THEMES 에 줄을 더하면 된다.
+손그림(draw.py)은 몇몇 타일 칸(TILE_THEMES 의 'hand')과 manifest.json 쓰기에만 남아 있다. 시트를 더하려면 art/spritecook/ 에 두고 ENEMY_SHEETS · TILE_THEMES 에 줄을 더한다.
 asset id 는 games/tower/spritecook-assets.json.
 """
 import json
+import re
 import sys
 from collections import deque
 from pathlib import Path
@@ -55,12 +56,14 @@ def load(path):
     return np.array(Image.open(path).convert('RGBA')).astype(np.int32)
 
 
-def key(im):
+def key(im, glow=0):
     """자홍 배경(과 그 번진 가장자리) → 투명"""
     im = im.copy()
     r, g, b = im[..., 0], im[..., 1], im[..., 2]
     m = (r > 110) & (b > 110) & (g < 0.5 * np.minimum(r, b)) & (abs(r - b) < 56)
     m |= im[..., 3] < 128
+    if glow:                                            # 빛나는 칸 둘레에 번진 분홍 띠(흰빛 + 자홍)도 배경으로
+        m |= (r > 180) & (b > 150) & (abs(r - b) < glow) & (g < np.minimum(r, b) - 30)
     im[m] = 0
     im[~m, 3] = 255
     return im
@@ -112,7 +115,7 @@ def lum(c):
     return 0.299 * c[..., 0] + 0.587 * c[..., 1] + 0.114 * c[..., 2]
 
 
-def snap(im, tol=None, dark=38, edge_dark=62, extra=()):
+def snap(im, tol=None, dark=38, edge_dark=62, extra=(), ink=None):
     """색을 theme.css 의 가장 가까운 값으로. tol 을 주면 그보다 먼 색(보라 · 짙은 빨강 …)은 8 단계로만 다듬어 둔다.
     아주 어두운 색과 가장자리의 어두운 색은 테두리색"""
     pal = np.array(THEME + list(extra), np.float64)
@@ -124,6 +127,8 @@ def snap(im, tol=None, dark=38, edge_dark=62, extra=()):
     if tol is not None:
         far = d.min(-1) > tol * tol
         out[far, :3] = (im[far, :3] // 8) * 8 + 4
+    if ink is not None:                                 # 먹빛 몸: 어두운 색을 한 가지 먹색으로 (8 단계로만 다듬으면 얼룩덜룩해진다)
+        out[lum(px) < 38, :3] = ink
     out[lum(px) < dark, :3] = OUT
     a = np.pad(im[..., 3] > 0, 1)
     edge = ~(a[:-2, 1:-1] & a[2:, 1:-1] & a[1:-1, :-2] & a[1:-1, 2:])
@@ -759,14 +764,39 @@ ENEMY_SHEETS = {
                   ('icecrystal', 16, 0, 108, 122), ('bat', 16, 1, 108, 120)],
     # 돌갑옷 무사만 24px 칸에 맞게 다시 그린 시트 (가로 4칸) — 여섯째 값 = 시트의 가로 칸 수
     'enemy-knight': [('knight', 24, 0, 55, 78, 4)],
+    # 6~10구역 (2026-12-17)
+    'enemy6': [('drumimp', 16, 0, 16, 32), ('thunderbird', 16, 1, 14, 30), ('raincloud', 16, 0, 50, 67), ('flagspirit', 16, 1, 48, 66),
+               ('drum', 16, 0, 84, 101), ('thunderGeneral', 24, 1, 76, 101), ('noegong', 32, 0, 105, 137)],
+    'enemy7': [('magpie', 16, 0, 13, 31), ('starslime', 16, 1, 12, 31), ('starlet', 16, 0, 50, 66), ('weaver', 16, 1, 50, 66),
+               ('crowKnight', 24, 1, 76, 101), ('crowKing', 32, 0, 106, 137)],
+    'enemy8': [('thornhand', 16, 0, 9, 32), ('butterfly', 16, 1, 11, 31), ('beetle', 16, 0, 44, 68), ('fairy', 16, 1, 47, 68),
+               ('peacock', 24, 0, 81, 104), ('ggotgamgwan', 32, 1, 72, 104)],
+    'enemy9': [('hailjar', 16, 1, 9, 34), ('jangseung', 24, 0, 75, 104), ('heukryong', 32, 1, 72, 104)],
+    # 16px 칸에 넘치던 것들을 작게 다시 그린 시트 (같은 적을 두 줄씩 그려 왔다 — 더 작게 나온 줄을 쓴다)
+    'enemy-fix2': [('comet', 16, 0, 41, 60), ('stormimp', 16, 1, 39, 60), ('starshard', 16, 0, 110, 128), ('hawk', 16, 1, 110, 126)],
+    # 어둑시니는 48px 칸 — 맨 아랫줄을 가로 4칸으로 통째로 쓴다
+    'enemy10': [('skysoldier', 16, 0, 9, 25), ('crane', 16, 1, 8, 25), ('lantern', 16, 0, 40, 61), ('jadelion', 16, 1, 43, 57),
+                ('wishlight', 16, 0, 69, 91), ('skygeneral', 24, 1, 64, 91), ('eodugsini', 48, 0, 97, 140, 4)],
 }
 # 구역마다의 적 (확인 그림의 순서)
 ZONES = [['slime', 'bat', 'spitter', 'goblin', 'knight', 'golem'], ['sprout', 'moth', 'lizard', 'toad', 'treant', 'imugi'],
          ['snowimp', 'icebat', 'frostjar', 'wisp', 'icecrystal', 'haetae', 'winterGeneral'], ['ram', 'kite', 'chick', 'scarecrow', 'geumgye', 'yeongdeung'],
-         ['bulgae', 'torchimp', 'wildcat', 'sparrow', 'iron', 'hwacha', 'bulgasari']]
+         ['bulgae', 'torchimp', 'wildcat', 'sparrow', 'iron', 'hwacha', 'bulgasari'],
+         ['drumimp', 'thunderbird', 'raincloud', 'flagspirit', 'drum', 'thunderGeneral', 'noegong'],
+         ['magpie', 'starslime', 'starlet', 'weaver', 'comet', 'crowKnight', 'crowKing'],
+         ['thornhand', 'butterfly', 'beetle', 'fairy', 'peacock', 'ggotgamgwan'],
+         ['stormimp', 'hailjar', 'starshard', 'hawk', 'jangseung', 'heukryong'],
+         ['skysoldier', 'crane', 'lantern', 'jadelion', 'wishlight', 'skygeneral', 'eodugsini']]
 
 
-def enemy_strip(im, size, half, y0, y1, cols=8):
+# 몸이 먹빛인 적: 어두운 색을 모두 테두리색으로 바꾸면 한 덩어리가 되므로 아주 어두운 점만 테두리색으로
+INKY = {'dark': 14, 'edge_dark': 24, 'ink': (30, 24, 44)}
+# 빛나는 칸 둘레에 분홍 띠가 번져 나온 시트: 값 = 띠로 볼 |빨강 - 파랑| 의 한계 (분홍 몸을 가진 적이 있는 시트는 좁게)
+GLOW_SHEETS = {'enemy6': 110, 'enemy7': 40, 'enemy8': 40, 'enemy9': 40, 'enemy10': 40, 'enemy-fix2': 40}
+INKY_ENEMIES = ('eodugsini', 'heukryong', 'crowKing', 'crowKnight', 'hailjar')
+
+
+def enemy_strip(im, size, half, y0, y1, cols=8, dark=None):
     W = im.shape[1]
     cw = W / cols
     out = np.zeros((size, size * 4, 4), np.int32)
@@ -803,7 +833,7 @@ def enemy_strip(im, size, half, y0, y1, cols=8):
         sf = max(min(s, size / max(g.shape[:2])), 0.8 * s)     # 준비 칸이 조금 크면 줄이고, 많이 크면 칸에서 잘린다
         if sf < 1:
             g = shrink(g, sf)
-        g = outline(np.pad(snap(g, tol=26), ((1, 1), (1, 1), (0, 0))))
+        g = outline(np.pad(snap(g, tol=26, **(dark or {})), ((1, 1), (1, 1), (0, 0))))
         ys, xs = np.where(g[..., 3] > 0)
         g = g[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
         h, w = g.shape[:2]
@@ -819,15 +849,16 @@ def enemy_strip(im, size, half, y0, y1, cols=8):
 def build_enemies():
     res = {}
     for sheet, lst in ENEMY_SHEETS.items():
-        im = key(load(SRC / f'{sheet}.png'))
+        im = key(load(SRC / f'{sheet}.png'), glow=GLOW_SHEETS.get(sheet, 0))
         for eid, size, *rest in lst:
-            res[eid] = enemy_strip(im, size, *rest)
+            res[eid] = enemy_strip(im, size, *rest, dark=INKY if eid in INKY_ENEMIES else None)
     return res
 
 
 # =====================================================================
 # 타일 (16×16, TILE_ORDER 순서로 가로 한 줄)
 # 시트는 12칸씩 4줄 = 43칸. skip = 앞에 덧그려진 칸 수, take = {칸: 가져올 곳} ('stone' = 1구역 시트의 같은 칸, 'hand' = 손그림 draw.py)
+# pick = 받은 그림의 칸 번호를 TILE_ORDER 순서로 (칸이 틀리게 나온 시트), navy = 벽 · 물의 어두운 파랑을 살린다, soft = {칸: 민바닥과 섞는 정도}
 # fix = (그 테마 그림을 다시 올려 몇 칸만 고쳐 그린 시트, [거기서 가져올 칸]), calm = 흰 점(돌 부스러기)을 바탕색으로 지울 칸
 # =====================================================================
 TILE_ORDER = ['floor', 'floor2', 'wallTop', 'wallFace', 'doorOpen', 'doorLocked', 'water', 'pillar', 'gate', 'rock', 'switch', 'switchOn',
@@ -836,6 +867,8 @@ TILE_ORDER = ['floor', 'floor2', 'wallTop', 'wallFace', 'doorOpen', 'doorLocked'
               'coldWater', 'ice', 'bell', 'bellOn', 'gong', 'gongOn', 'boulder', 'pit',
               'rod', 'rodOn', 'puff', 'bars', 'mirrorA', 'mirrorB', 'fog', 'wish']
 COLD = {'coldWater': 'stone', 'ice': 'stone'}      # 찬물 · 얼음은 테마와 상관없이 같은 그림
+MIRROR = {'mirrorA': 'hand', 'mirrorB': 'hand'}
+NAVY = ('wallTop', 'wallFace', 'water', 'switch', 'switchOn', 'vine')      # navy 테마에서 어두운 파랑을 살려 둘 칸 (벽 · 물 · 물 위의 칸)
 TILE_THEMES = {
     'stone': {'file': 'tiles.png', 'src': 'tiles-stone.png', 'fix': ('tiles-stone-fix.png', ['floor2', 'wallTop']), 'calm': ['floor']},
     'moss': {'file': 'tiles-moss.png', 'src': 'tiles-moss.png', 'skip': 12, 'take': {**COLD}},
@@ -844,10 +877,18 @@ TILE_THEMES = {
     'ember': {'file': 'tiles-ember.png', 'src': 'tiles-ember.png', 'skip': 12, 'take': {**COLD}, 'fix': ('tiles-ember-fix.png', ['floor2', 'brazier', 'pit']),
               # 바닥이 너무 붉어 붉은 적이 묻힌다 → 살구빛 바닥(--roulette-summer) · 주황 줄눈과 벽 윗면(--race-track)
               'recolor': [((232, 106, 90), hx('#f7c1a8'), 4), ((188, 32, 14), hx('#e08a4f'), 16), ((244, 82, 54), hx('#f9a873'), 16)]},
+    # 6~10구역 (2026-12-17). 거울이 비스듬한 막대로 나오지 않은 테마는 손그림 거울(draw.py)을 새 바닥 위에 얹는다
+    'thunder': {'file': 'tiles-thunder.png', 'src': 'tiles-thunder.png', 'navy': True, 'skip': 9, 'take': {**COLD}},
+    'galaxy': {'file': 'tiles-galaxy.png', 'src': 'tiles-galaxy.png', 'navy': True, 'skip': 8, 'take': {**COLD, **MIRROR}},
+    # 벽 윗면 칸이 꽃 핀 풀밭으로 나와, 위에 덧그려진 꽃 울타리 칸(1번)을 쓴다
+    'flower': {'file': 'tiles-flower.png', 'src': 'tiles-flower.png', 'pick': [4, 5, 1] + list(range(7, 47)), 'take': {**COLD, **MIRROR, 'puff': 'hand'}},
+    'storm': {'file': 'tiles-storm.png', 'src': 'tiles-storm.png', 'navy': True, 'skip': 8, 'take': {**COLD}, 'soft': {'floor2': 0.6}},
+    # 열린 문턱 칸이 벽으로 나와, 위에 덧그려진 민무늬 바닥 칸(1번)을 문턱으로 쓴다
+    'wish': {'file': 'tiles-wish.png', 'src': 'tiles-wish.png', 'pick': [8, 9, 10, 11, 1] + list(range(13, 51)), 'take': {**COLD}, 'soft': {'floor2': 0.45}},
 }
 
 
-def tile_cells(path, skip=0):
+def tile_cells(path, skip=0, pick=None, navy=False):
     im = key(load(path))
     _, comps = components(im[..., 3] > 0)
     comps = [c for c in comps if c['area'] >= 120 and c['y1'] - c['y0'] >= 10 and c['x1'] - c['x0'] >= 10]
@@ -858,11 +899,15 @@ def tile_cells(path, skip=0):
             rows[-1].append(c)
         else:
             rows.append([c])
-    cells = [c for row in rows for c in sorted(row, key=lambda c: c['x0'])][skip:]
+    cells = [c for row in rows for c in sorted(row, key=lambda c: c['x0'])]
+    if pick is None:
+        cells = cells[skip:]
+    else:                                               # 칸 순서가 틀리게 나온 시트: 받은 그림의 칸 번호를 TILE_ORDER 순서로 적어 준다
+        cells = [cells[i] for i in pick]
     if len(cells) != len(TILE_ORDER):
         raise SystemExit(f'{path.name}: 타일 {len(cells)}칸 (있어야 할 수 {len(TILE_ORDER)})')
     out = []
-    for c in cells:
+    for ci, c in enumerate(cells):
         g = im[c['y0']:c['y1'] + 1, c['x0']:c['x1'] + 1]
         tint = lambda line: (np.minimum(line[:, 0], line[:, 2]) - line[:, 1]).mean()
         for _ in range(2):                              # 가장자리에 번진 자홍 줄(안쪽 줄보다 자홍빛이 도는 줄)은 잘라 낸다
@@ -874,10 +919,18 @@ def tile_cells(path, skip=0):
                 g = g[:, 1:]
             if g.shape[1] > 14 and tint(g[:, -1]) - tint(g[:, -3]) > 7:
                 g = g[:, :-1]
-        g = to_img(g).resize((16, 16), Image.NEAREST)
+        fine = min(g.shape[:2]) >= 24                   # 2배쯤 촘촘하게 나온 시트는 점을 뽑지 않고 평균으로 줄인다 (무늬가 덜 깨진다)
+        if fine:
+            g = to_img(g).convert('RGB').resize((16, 16), Image.BOX).convert('RGBA')
+        else:
+            g = to_img(g).resize((16, 16), Image.NEAREST)
         a = np.array(g).astype(np.int32)
         a[..., 3] = 255
-        out.append(snap(a, tol=22, dark=30, edge_dark=0))
+        t = snap(a, tol=22, dark=58 if fine else 30, edge_dark=0)             # 평균을 내면 테두리가 옅어지므로 어두운 색을 넉넉히 테두리로
+        if navy and TILE_ORDER[ci] in NAVY:             # 밤하늘 · 남색 벽돌처럼 어두운 파랑은 테두리색으로 뭉개지 않는다
+            blue = (a[..., 2] - np.maximum(a[..., 0], a[..., 1]) > 10) & (t[..., :3] == OUTC).all(-1)
+            t[blue, :3] = np.maximum((a[blue, :3] // 8) * 8 + 4, np.array([20, 28, 60]))
+        out.append(t)
     return out
 
 
@@ -885,7 +938,7 @@ def build_tiles():
     made = {}
     hand = None
     for theme, cfg in TILE_THEMES.items():
-        cells = tile_cells(SRC / cfg['src'], cfg.get('skip', 0))
+        cells = tile_cells(SRC / cfg['src'], cfg.get('skip', 0), cfg.get('pick'), cfg.get('navy', False))
         if 'fix' in cfg:
             fixed = tile_cells(SRC / cfg['fix'][0], -len(TILE_ORDER))      # 위에 덧그려진 조각이 있으면 뒤의 43칸만
             for k in cfg['fix'][1]:
@@ -894,6 +947,9 @@ def build_tiles():
             t = cells[TILE_ORDER.index(k)]
             cols, cnt = np.unique(t[..., :3].reshape(-1, 3), axis=0, return_counts=True)
             t[lum(t[..., :3].astype(np.float64)) > lum(cols[cnt.argmax()].astype(np.float64)) + 12, :3] = cols[cnt.argmax()]
+        for k, w in cfg.get('soft', {}).items():        # 자주 깔리는 무늬 바닥이 어지러우면 민바닥 쪽으로 w 만큼 섞어 무늬를 옅게
+            i = TILE_ORDER.index(k)
+            cells[i][..., :3] = np.round(cells[i][..., :3] * (1 - w) + cells[0][..., :3] * w).astype(np.int32)
         for k, frm in cfg.get('take', {}).items():
             i = TILE_ORDER.index(k)
             if frm == 'hand':
@@ -913,6 +969,11 @@ def build_tiles():
             m = (np.abs(sh[..., :3] - np.array(src)).max(-1) <= tol)
             sh[m, :3] = dst
         made[theme] = sh
+    for theme, sh in made.items():                 # 상자 테두리가 테두리색이 아니면(짙은 남색 · 붉은 갈색) 가장 어두운 색들을 테두리색으로 — chest_open 이 테두리로 상자 모양을 읽는다
+        c = sh[:, 14 * 16:15 * 16]
+        if (c[..., :3] == OUTC).all(-1).sum() < 20:
+            L = lum(c[..., :3].astype(np.float64))
+            c[L <= np.sort(L.ravel())[59], :3] = OUT
     for theme, sh in made.items():                 # 연 상자 칸은 닫힌 상자 칸에서 다시 그린다 (받은 그림은 닫힌 상자처럼 보였다)
         made[theme] = np.array(chest_open.apply(to_img(sh))).astype(np.int32)
     return made
@@ -922,7 +983,8 @@ def build_tiles():
 # 구슬 아이콘 (16×16) · 로비 카드
 # =====================================================================
 def build_orbs():
-    ids = [o['id'] for o in json.loads((ROOT / 'games/tower/src/data/orbs.json').read_text(encoding='utf-8'))['orbs']]
+    # 구슬 목록은 규칙 데이터(예전 src/data/orbs.json)에서 — 줄 맨 앞의 {"id": "…" 만 구슬이다
+    ids = re.findall(r'^\s*\{"id": "(\w+)"', (ROOT / 'supabase/functions/_shared/tower/data/orbs.ts').read_text(encoding='utf-8'), re.M)
     im = key(load(SRC / 'orbs.png'))
     cells = grid_cells(im, 8, 2, min_area=40)
     out = {}
@@ -940,6 +1002,45 @@ def build_orbs():
         put(cell, g, (16 - g.shape[1]) // 2, (16 - g.shape[0]) // 2)
         out[oid] = cell
     return out
+
+
+# =====================================================================
+# 투사체 (proj/<이름>.png — GameScene 의 코드 그림과 같은 이름 · 크기) · 엔딩 그림
+# =====================================================================
+PROJ = [('web', 8, 8), ('crowfeather', 10, 6), ('pollen', 6, 6), ('petal', 8, 6), ('storm', 12, 12), ('shade', 10, 10)]      # 시트의 순서 (가로 3 × 세로 2)
+
+
+def build_proj():
+    im = key(load(SRC / 'proj.png'))
+    cells = grid_cells(im, 3, 2, min_area=4)
+    out = {}
+    for i, (name, w, h) in enumerate(PROJ):
+        x0, y0, x1, y1 = cells[(i // 3, i % 3)]
+        g = im[y0:y1 + 1, x0:x1 + 1]
+        s = min(1.0, (w - 2) / g.shape[1], (h - 2) / g.shape[0])          # 테두리 1px 자리를 남긴다
+        if s < 1:
+            g = shrink(g, s)
+        g = outline(np.pad(snap(g, tol=26, **INKY), ((1, 1), (1, 1), (0, 0))))
+        ys, xs = np.where(g[..., 3] > 0)
+        g = g[ys.min():ys.max() + 1, xs.min():xs.max() + 1][:h, :w]
+        cell = np.zeros((h, w, 4), np.int32)
+        put(cell, g, (w - g.shape[1]) // 2, (h - g.shape[0]) // 2)
+        out[name] = cell
+    return out
+
+
+def build_ending(chars):
+    """16:9 그림의 가운데를 4:3 으로 잘라 360×270 → (배경만, 기본 대원을 세운 것)"""
+    im = Image.open(SRC / 'ending.png').convert('RGBA')
+    w = round(im.height * 4 / 3)
+    x = (im.width - w) // 2
+    bg = im.crop((x, 0, x + w, im.height)).resize((360, 270), Image.NEAREST)
+    hero = blank()
+    for n in ('body_m', 'face_0', 'outfit_0', 'hair_m0'):
+        put(hero, chars[n][FH * 3:FH * 4, :FW], 0, 0)          # 구슬을 올려다보는 뒷모습
+    full = bg.copy()
+    full.alpha_composite(to_img(hero), ((360 - FW) // 2, 218 - FH))
+    return bg, full
 
 
 def build_card():
@@ -964,8 +1065,14 @@ def main():
     orbs = build_orbs()
     for o, cell in orbs.items():
         to_img(cell).save(ART / f'orb/{o}.png')
+    projs = build_proj()
+    for n, cell in projs.items():
+        to_img(cell).save(ART / f'proj/{n}.png')
+    ending_bg, ending = build_ending(chars)
+    ending_bg.save(ART / 'ending-bg.png', optimize=True)
+    ending.save(ART / 'ending.png', optimize=True)
     build_card().save(CARD, optimize=True)
-    print(f'char {len(chars)} · enemy {len(enemies)} · tiles {len(tiles)} · orb {len(orbs)} · {CARD.name}')
+    print(f'char {len(chars)} · enemy {len(enemies)} · tiles {len(tiles)} · orb {len(orbs)} · proj {len(projs)} · ending · {CARD.name}')
 
     if len(sys.argv) > 1:      # 확인용 확대 그림
         out = Path(sys.argv[1])
@@ -1018,16 +1125,23 @@ def main():
             x = 8
             for eid in ZONES[list(TILE_THEMES).index(theme)]:
                 size = enemies[eid].shape[0]
-                put(room, enemies[eid][:, :size], x, 80 - size)
+                put(room, enemies[eid][:, :size], x, max(0, 80 - size))
                 x += size + 6
             view(room, f'contact-room-{theme}.png', 5)
         for zi, ids in enumerate(ZONES):
-            en = np.zeros((sum(enemies[e].shape[0] for e in ids), 128, 4), np.int32)
+            en = np.zeros((sum(enemies[e].shape[0] for e in ids), max(128, max(enemies[e].shape[1] for e in ids)), 4), np.int32)
             y = 0
             for eid in ids:
                 put(en, enemies[eid], 0, y)
                 y += enemies[eid].shape[0]
             view(en, f'contact-enemies-{zi + 1}.png', 5)
+        pj = np.zeros((14, 70, 4), np.int32)
+        x = 1
+        for cell in projs.values():
+            put(pj, cell, x, 1)
+            x += cell.shape[1] + 2
+        view(pj, 'contact-proj.png', 8)
+        ending.convert('RGB').resize((720, 540), Image.NEAREST).save(out / 'contact-ending.png')
         ob = np.zeros((35, 137, 4), np.int32)
         for i, cell in enumerate(orbs.values()):
             put(ob, cell, 1 + (i % 8) * 17, 1 + (i // 8) * 17)

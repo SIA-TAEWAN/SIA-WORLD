@@ -49,7 +49,19 @@
   "fence-bamboo-low": "public/art/fence-bamboo-low.webp",
   "fence-bamboo-high": "public/art/fence-bamboo-high.webp",
   "fence-stone-low": "public/art/fence-stone-low.webp",
-  "fence-stone-high": "public/art/fence-stone-high.webp"
+  "fence-stone-high": "public/art/fence-stone-high.webp",
+  "yokai-wisp": "public/art/yokai-wisp.webp",
+  "yokai-acorn": "public/art/yokai-acorn.webp",
+  "yokai-bamboo": "public/art/yokai-bamboo.webp",
+  "yokai-spirit": "public/art/yokai-spirit.webp",
+  "yokai-water": "public/art/yokai-water.webp",
+  "yokai-toad": "public/art/yokai-toad.webp",
+  "yokai-fox": "public/art/yokai-fox.webp",
+  "yokai-cloud": "public/art/yokai-cloud.webp",
+  "yokai-club": "public/art/yokai-club.webp",
+  "yokai-bomber": "public/art/yokai-bomber.webp",
+  "yokai-shade": "public/art/yokai-shade.webp",
+  "yokai-imp": "public/art/yokai-imp.webp"
  },
  "assets": [
   {
@@ -126,5 +138,72 @@
    "checkpoint / checkpoint-on": "같은 그림, 깃 색만 분홍 / 금빛",
    "fence-*-high": "44 높이 울타리와 104 높이 담에 같은 그림을 크기만 바꿔 씀 (나무 울타리와 같음)"
   }
+ },
+ "yokai": {
+  "note": "3차 (2026-12-17, REDRAW-QUEUE 15): 요괴 옆모습 12종. 시아열두길 잡몹(e-*.png, 앞모습)을 같은 캐릭터의 옆모습 2칸(움직임 A · B)으로 다시 그림. 구름 목장만 새 요괴(먹구름 cloud). 원본 시트 · 자르는 도구(slice.py)는 저장소 밖 로컬 보관",
+  "generation": {
+   "model": "gemini-nano-banana-2.1",
+   "resolution": "2K 16:9 (2752x1536)",
+   "pixel": false,
+   "bg_mode": "transparent",
+   "smart_crop": false,
+   "style": "cute chibi cartoon sticker, thick dark brown outlines (#2A1A10), flat cel shading, soft highlights",
+   "layout": "한 장에 요괴 4마리 x 2줄 (윗줄 A, 아랫줄 B), 오른쪽 보기",
+   "style_asset_ids": "1차 3장: 공용 옆모습 시트 25cfeab2… + reference_asset_id = 열두길 요괴 앞모습 묶음(업로드). 2차 2장: 1차 시트 A · C"
+  },
+  "credits": {
+   "spent": 90,
+   "per_job": 18,
+   "jobs": 5
+  },
+  "output": "public/art/yokai-<이름>.webp — 288x144 (144px 칸 2개), 투명, webp 품질 88. 첫 칸 몸 넓이 sqrt(w*h)=104px 로 맞추고 두 칸의 아랫선을 맞춤, 가로는 알파 무게중심이 칸 가운데",
+  "assets": [
+   {
+    "asset_id": "17637b3c-6f99-4307-a3fe-22e10c2d5d49",
+    "label": "참고 업로드: 열두길 wisp · acorn · bamboo · spirit 앞모습",
+    "credits": 0
+   },
+   {
+    "asset_id": "d55836a0-686d-4dab-8c11-156161a4b4bb",
+    "label": "참고 업로드: 열두길 water · toad · fox 앞모습",
+    "credits": 0
+   },
+   {
+    "asset_id": "d755c00c-c9ce-4acc-86ad-d060f7aa58cb",
+    "label": "참고 업로드: 열두길 club · bomber · shade · imp 앞모습",
+    "credits": 0
+   },
+   {
+    "asset_id": "7c2748da-b1e0-4e90-b41b-8ad5516979d4",
+    "job_id": "ab2694c9-1b13-4273-87cd-07044e89adeb",
+    "label": "시트 A → yokai-acorn (2열). 도깨비불 · 죽순 · 유령은 앞모습이 섞여 시트 D 로 다시",
+    "credits": 18
+   },
+   {
+    "asset_id": "e1c7b2f7-7193-401e-ab92-91bb625df850",
+    "job_id": "ba233f45-8731-40b0-9e34-c38070e0cfe6",
+    "label": "시트 B → yokai-toad (2번째), yokai-cloud (5번째). 여우 · 물귀신은 시트 E 로 다시",
+    "credits": 18
+   },
+   {
+    "asset_id": "efa7ec1f-e429-4312-b753-194a84a1f7f8",
+    "job_id": "702edd15-4c93-4027-8bcd-74cc9d207668",
+    "label": "시트 C → yokai-bomber (2열). 몽둥이 · 그림자 · 꼬마 도깨비는 다시",
+    "credits": 18
+   },
+   {
+    "asset_id": "e1855f01-6467-4b0c-baa8-d2d8267f770d",
+    "job_id": "d5b14b97-27ce-4035-9051-ce69a54e246e",
+    "label": "시트 D (다시) → yokai-wisp (윗칸만 — 아랫칸이 앞모습이라 윗칸을 살짝 누른 것이 둘째 칸), yokai-bamboo, yokai-spirit, yokai-shade",
+    "credits": 18
+   },
+   {
+    "asset_id": "b6697f73-4c8d-4cf6-aeb7-2d3443479229",
+    "job_id": "aca8eea3-95f7-4f78-9029-36d5cbad66ea",
+    "label": "시트 E (다시) → yokai-club, yokai-imp, yokai-fox, yokai-water",
+    "credits": 18
+   }
+  ],
+  "left": "spirit(유령) · club(몽둥이 도깨비)은 두 번 그려도 얼굴이 반쯤 앞을 봄(눈 둘) — 몸 · 진행 방향은 오른쪽이라 그대로 씀"
  }
 }

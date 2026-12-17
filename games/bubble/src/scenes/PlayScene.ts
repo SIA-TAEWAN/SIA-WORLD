@@ -10,7 +10,7 @@ import {
 } from '../rules.ts';
 import {
   BOARD_H, BOARD_W, CHAR_INFO, HERO_ORIGIN_Y, LETTER_COLORS, REGIONS, RUN_CYCLE, SIDE, TILE_PX,
-  bgKey, bossKey, charRate, coverBg, drawBoard, enemyKey, itemKey, loadRegionBg,
+  bgKey, bossKey, charRate, coverBg, drawBoard, enemyKey, HEART_H, HEART_W, itemKey, loadRegionBg,
 } from '../assets.ts';
 import type { Inputs, Run, TickInfo } from '../game/run.ts';
 import { hiDpi } from '../ui/dpr.ts';
@@ -205,7 +205,7 @@ export class PlayScene extends Phaser.Scene {
       const face = keep(this.add.image(x0 + 72, 80, `hero-${p.character}`, SIDE.idle).setScale(0.4));
       t(x0 + 72, 146, '점수', 14, '#8a6a4a', 0);
       const score = t(x0 + 72, 170, '0', 26, '#ffd34d', 5);
-      keep(this.add.image(x0 + 50, 206, 'heart'));
+      keep(this.add.image(x0 + 50, 206, 'heart').setDisplaySize(HEART_W, HEART_H));
       const lives = t(x0 + 84, 206, '×2', 20, INK, 0);
       const letters = LETTERS.map((ch, k) => {
         const bg = keep(this.add.circle(letterX(x0, k), 244, 12, 0xeee2c8).setStrokeStyle(2, 0x2a1a10));
@@ -615,8 +615,8 @@ export class PlayScene extends Phaser.Scene {
     if (!H) return;
     const x0 = idx === 0 ? 8 : 808;
     const hx = x0 + 50, hy = 206;
-    const heart = this.add.image(hx, hy, 'heart').setDepth(17);
-    this.tweens.add({ targets: heart, scale: { from: 1, to: 3 }, alpha: { from: 1, to: 0 }, duration: 700, ease: 'Cubic.Out', onComplete: () => heart.destroy() });
+    const heart = this.add.image(hx, hy, 'heart').setDepth(17).setDisplaySize(HEART_W, HEART_H);
+    this.tweens.add({ targets: heart, scale: { from: heart.scaleX, to: heart.scaleX * 3 }, alpha: { from: 1, to: 0 }, duration: 700, ease: 'Cubic.Out', onComplete: () => heart.destroy() });
     this.tweens.add({ targets: H.lives, scale: { from: 1.8, to: 1 }, duration: 420, ease: 'Back.Out' });
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * Math.PI * 2;

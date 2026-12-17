@@ -11,7 +11,7 @@ import {
 import { HASH_EVERY, Lockstep, type HashMsg, type LsMsg } from '../net/lockstep.ts';
 import type { NetMsg } from '../net/channel.ts';
 import type { SoundModule } from '../net/world.ts';
-import { faceUrl } from '../assets.ts';
+import { artUrl, faceUrl } from '../assets.ts';
 import { clock } from '../progress.ts';
 import { FieldView, drawMinimap } from './draw.ts';
 import { $, confirmPop, toast } from './dom.ts';
@@ -115,8 +115,26 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       })
       .join('');
     const cardEls = [...cards.querySelectorAll<HTMLButtonElement>('.card')];
-    $('jarBtn').querySelector('.ico')!.innerHTML = JAR_SVG;
-    $('drumBtn').querySelector('.ico')!.innerHTML = DRUM_SVG;
+    // 단지(5단계) · 북 아이콘: 그림, 못 읽으면 예전 SVG
+    const icoArt = (el: Element, name: string, svg: string) => {
+      const url = artUrl(name);
+      if (!url) return void (el.innerHTML = svg);
+      const im = new Image();
+      im.alt = '';
+      im.draggable = false;
+      im.onerror = () => (el.innerHTML = svg);
+      im.src = url;
+      el.replaceChildren(im);
+    };
+    const jarIco = $('jarBtn').querySelector('.ico')!;
+    let jarShown = -1;
+    const showJar = (lv: number) => {
+      if (lv === jarShown) return;
+      jarShown = lv;
+      icoArt(jarIco, `jar-${Math.min(5, Math.max(1, lv))}`, JAR_SVG);
+    };
+    showJar(1);
+    icoArt($('drumBtn').querySelector('.ico')!, 'drum', DRUM_SVG);
     const names: [string, string] = mode.kind === 'pvp' ? mode.names : ['내 성', mode.kind === 'solo' ? '요괴 성' : `AI ${({ easy: '쉬움', normal: '보통', hard: '어려움' } as const)[mode.level]}`];
     const leftName = names[me];
     const rightName = names[(1 - me) as Side];
@@ -168,6 +186,7 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       setText('energyMax', `/${max}`);
       const jc = jarCost(sim, me);
       setText('jarLv', `단지 ${sim.jar[me] + 1}단계`);
+      showJar(sim.jar[me] + 1);
       setText('jarCost', jc ? `기운 ${jc}` : '최대');
       const jb = $('jarBtn') as HTMLButtonElement;
       setCls(jb, 'off', !jc || en < jc || sim.over);

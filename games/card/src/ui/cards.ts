@@ -4,7 +4,7 @@
  * 틀을 못 읽었으면 코드 카드(종류색 바탕 + 글자 그림). 그림 하나하나도 못 읽으면 글자로 바뀐다.
  */
 import { KIND_NAME, RARITY_NAME, cardCost, cardDef, cardName, cardText, keywordsOf, potionDef, relicDef } from '../game/rules';
-import { artState, artUrl, hasArt } from '../art';
+import { artState, artUrl, cardPic, hasArt } from '../art';
 import { COLOR, css } from '../theme';
 import { DESC_BOX, DESC_LINE, fitDesc } from './fit';
 
@@ -40,6 +40,15 @@ export function artImg(name: string | null | undefined, fallback: string, cls = 
   return `<span class="art-box ${cls}"><img src="${artUrl(name)}" alt="" draggable="false" onerror="this.parentNode.classList.add('noimg')"><i class="fb">${fallback}</i></span>`;
 }
 
+/** 카드 그림 칸: 삽화(c-<id>)가 있으면 칸을 꽉 채우고, 못 읽으면 예전 아이콘 → 글자 순으로 바뀐다 */
+function cardPicHtml(id: string, art: string, fallback: string): string {
+  const pic = cardPic(id);
+  if (!pic || !hasArt(pic)) return `<span class="gc-pic">${artImg(art, fallback)}</span>`;
+  const old = hasArt(art) ? artUrl(art) : '';
+  const onerr = `var p=this.closest('.gc-pic');if(p)p.classList.remove('full');if(this.dataset.old){this.src=this.dataset.old;this.dataset.old=''}else this.parentNode.classList.add('noimg')`;
+  return `<span class="gc-pic full"><span class="art-box"><img src="${artUrl(pic)}" data-old="${old}" alt="" draggable="false" onerror="${onerr}"><i class="fb">${fallback}</i></span></span>`;
+}
+
 export function cardHtml(id: string, up?: boolean, extra = ''): string {
   const d = cardDef(id);
   const cost = cardCost(id, up);
@@ -52,7 +61,7 @@ export function cardHtml(id: string, up?: boolean, extra = ''): string {
   if (artState.frame) {
     const frame = artUrl('card-frame');
     return `<div class="gcard framed${up ? ' up' : ''}${rar}" style="${style};--frame:url('${frame}')" ${extra}>
-      <span class="gc-pic">${artImg(d.art, KIND_GLYPH[d.kind])}</span>
+      ${cardPicHtml(id, d.art, KIND_GLYPH[d.kind])}
       <img class="gc-frame" src="${frame}" alt="" draggable="false">
       <span class="gc-tint"></span>
       <span class="gc-desc"></span>

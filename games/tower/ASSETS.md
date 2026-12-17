@@ -1,12 +1,11 @@
 # 시아의탑 — 그림 규격과 교체 방법
 
-**1~5구역(1~50층)은 SpriteCook 그림**(2026-11-25)이다: 캐릭터 레이어 18장 · 타일 시트 5장(`tiles.png` · `tiles-moss/frost/cloud/ember.png`) · 적 32종 · 구슬 아이콘 16개 · 로비 카드.
+**게임에 들어가는 그림은 모두 SpriteCook 그림**이다 (1~5구역 2026-11-25, 6~10구역 · 투사체 · 엔딩 2026-12-17): 캐릭터 레이어 18장 · 타일 시트 10장 · 적 65종 · 구슬 아이콘 16개 · 투사체 6종 · 엔딩 그림 · 로비 카드. (얼굴 · 턱 · 칼 레이어만 손도트 — 아래)
 SpriteCook 에서 받은 시트는 `games/tower/art/spritecook/*.png` 에 있고, `python games/tower/art/build.py` (저장소 어디서든, Pillow · numpy 필요) 가
 그 시트를 1배 도트 칸으로 잘라 `public/art/**` 와 `shared/images/card-tower.png` 를 만든다 (`python games/tower/art/build.py <폴더>` 는 확대한 확인용 그림도 그 폴더에 만든다).
 asset id 는 `games/tower/spritecook-assets.json`. 만드는 방법은 이 문서 끝의 "SpriteCook 으로 만든 방법".
 
-**6~10구역(51~100층)은 아직 Fable 5.2 손그림**이다: 타일 시트 5장(`tiles-thunder/galaxy/flower/storm/wish.png`) · 적 34종 · 투사체 6종(`proj/`) · 엔딩 그림(`ending.png`).
-`python games/tower/art/draw.py` 가 그린다 (1~5구역 파일과 로비 카드는 건드리지 않고 `manifest.json` 만 다시 쓴다). 다시 그릴 목록 `art/spritecook/REDRAW-QUEUE.md` 7번.
+`python games/tower/art/draw.py` (예전 손그림)는 이제 그림 파일을 쓰지 않고 `manifest.json` 만 다시 쓴다. 그리는 코드는 남아 있어 `build.py` 가 몇몇 타일 칸(거울 · 구름 덩이)을 빌려 쓰고, 시트를 다시 받을 때 틀(밑그림)로 쓴다.
 
 `src/art/sheets.ts` 의 **코드로 그린 임시 도트**는 파일을 못 읽을 때의 대비용으로 남아 있다. 같은 규격의 PNG 를 `public/art/` 에 넣고
 `public/art/manifest.json` 의 `files` 에 경로를 적으면 그 파일을 쓴다 (적힌 것만 불러온다 — 없는 파일을 불러 콘솔 오류가 나지 않게).
@@ -89,15 +88,17 @@ asset id 는 `games/tower/spritecook-assets.json`. 만드는 방법은 이 문�
 
 - 바닥 `--roulette-summer` + 줄눈 `--race-track-dark`, 금 간 바닥 자리는 재(`--draw`)와 불씨, 벽 윗면 `--race-track`, 벽 앞면 `--ink-soft` 벽돌에 달아오른 금, 물 = 용암(`--pink` + `--primary` 빛), 물건 칸에는 재 점.
 
-### 6~10구역 (51~100층, Fable 손그림 2026-11-25)
+### 6~10구역 (51~100층, SpriteCook 2026-12-17)
 
 - 6~10구역에서 붙은 8칸 (모두 43칸 = **688×16**, 열 시트 모두 같은 순서): `rod` 뇌석(돌기둥 + 쇠 갓) · `rodOn` 번개 감긴 뇌석 · `puff` 구름 덩이 · `bars` 쇠창살(밝은 쇠 — 철문과 다르다) · `mirrorA` / 거울 · `mirrorB` \ 거울 · `fog` 짙은 구름(칸 전체, 걸을 수 있다) · `wish` 받침 위 소원 구슬. 바탕은 그 테마의 바닥.
-- `tiles-thunder.png` 천둥 마루: 잿빛 돌바닥(`--draw`/`--ink-soft`) + 번개 무늬, 푸른 기와 벽 윗면(`--team-a`), `--sky-deep` 벽돌에 막새, 물 = 먹구름(`--ink-soft` + `--primary-light` 번개).
-- `tiles-galaxy.png` 은하 나루: 다리 널 바닥(`--empty-line`/`--ink-soft`) + 별 무늬, 하늘색 벽 윗면(`--sky-top`), `--sky-deep` 벽돌에 별, 물 = 은하수(`--outline` + 흰 별).
-- `tiles-flower.png` 서천 꽃밭: 풀빛 바닥(`--matgo-mat-light`/`--matgo-mat-dark`) + 분홍 꽃, 꽃 핀 울타리 윗면, 나무 울타리 벽(`--ink-soft`), 물 = 연못(`--sky-mid` + 연잎).
-- `tiles-storm.png` 칠성 폭풍단: 제단 돌바닥(`--line-soft`/`--draw`) + 북두칠성 무늬, `--sky-deep` 벽 윗면, 검은 벽돌에 별빛, 물 = 폭풍 구름(`--draw` + 흰 소용돌이).
-- `tiles-wish.png` 소원의 정상: 금빛 바닥(`--panel-strong`/`--primary`) + 연꽃 무늬, 흰 벽 윗면에 옥 무늬, 옥빛 벽(`--table-poker`), 물 = 금빛 구름(`--primary-light`).
-- 새 테마들은 벽·물·문턱을 같은 틀(`draw.py` 의 `mk_wall_top` · `mk_wall_face` · `mk_water` · `mk_door`)에 색만 바꿔 그렸고, 물건 칸은 1구역 그림 그대로다.
+- `tiles-thunder.png` 천둥 마루: 잿빛 돌판 바닥 + 번개 무늬, 벽 윗면 = 푸른 기와(위에서 본 골기와), 벽 앞면 = 남색 벽돌 + 막새, 물 = 먹구름(번개 한 점).
+- `tiles-galaxy.png` 은하 나루: 오작교 나무 널 바닥 + 별 무늬, 벽 윗면 = 하늘색 들보에 금빛 별 못, 벽 앞면 = 별 박힌 쪽빛 밤하늘, 물 = 은하수(짙은 남색에 별 띠), 기둥 = 다리 말뚝. 거울 두 칸은 손그림(`draw.py`)을 새 바닥에 얹은 것.
+- `tiles-flower.png` 서천 꽃밭: 풀밭 바닥 + 작은 분홍 꽃, 벽 윗면 = 꽃 핀 울타리 덤불, 벽 앞면 = 꽃 달린 흙 · 나무 울타리, 열린 문턱 = 디딤돌 길, 물 = 연못(연잎 · 연꽃), 기둥 = 석등. 거울 · 구름 덩이는 손그림을 얹은 것.
+- `tiles-storm.png` 칠성 폭풍단: 흰 제단 돌 바닥 + 북두칠성 새김(자주 깔려 어지러워 60% 옅게 — `soft`), 벽 = 은빛 별이 박힌 검푸른 벽돌, 물 = 폭풍 구름 소용돌이.
+- `tiles-wish.png` 소원의 정상: 금빛 바닥 + 연꽃 무늬(45% 옅게), 벽 윗면 = 옥 무늬 흰 대리석, 벽 앞면 = 단청 띠를 두른 옥빛 벽, 물 = 금빛 구름 바다, 기둥 = 금테 흰 기둥, 소원 구슬 = 무지갯빛 진주.
+- 다섯 테마 모두 벽 · 물 · 문턱 · 기둥 · 물건 칸이 테마마다 다른 그림이다. 찬물 · 얼음만 1구역 시트의 것 (`COLD`). 받은 시트가 틀리게 나온 곳은 `build.py` 의 `TILE_THEMES` 가 맞춘다:
+  `skip`(앞에 덧그려진 칸 수) · `pick`(칸 번호를 직접 — 꽃밭의 벽 윗면, 정상의 열린 문턱은 덧그려진 칸에서 가져옴) · `take: 'hand'`(손그림 칸) · `navy`(벽 · 물의 어두운 파랑을 테두리색으로 뭉개지 않음) · `soft`(무늬 바닥을 옅게).
+  천둥 마루 · 꽃밭 시트는 2배 촘촘하게(32px 칸) 와서 평균으로 줄인다.
 
 ## 적 (`public/art/enemy/<id>.png`)
 
@@ -109,16 +110,19 @@ asset id 는 `games/tower/spritecook-assets.json`. 만드는 방법은 이 문�
 - 4구역: 일반 16 — `ram` 솜털 숫양(준비 칸은 머리를 숙임) · `kite` 방패연 요괴(방구멍·꼬리·큰 눈, 준비 칸은 기울어짐) · `chick` 솜털 병아리(준비 칸은 납작하게 돌진) · `scarecrow` 허수아비(밀짚모자·십자 막대, 준비 칸은 팔을 벌리고 짚을 날림), 정예 24 — `geumgye` 금계 장수(금빛 수탉·붉은 볏·가슴 갑옷, 준비 칸은 날개를 펴고 웅크림), 보스 32 — `yeongdeung` 영등할미(흰 쪽머리·파란 치마·큰 부채·구름, 준비 칸은 부채를 뒤로 젖힘).
 - 5구역: 일반 16 — `bulgae` 불개(붉은 개·불꽃 갈기와 꼬리, 준비 칸은 낮게 웅크림) · `torchimp` 횃불 도깨비(붉은 도깨비·뿔 둘·횃불, 준비 칸은 횃불을 뒤로) · `wildcat` 얼룩 살쾡이(준비 칸은 웅크림) · `sparrow` 불씨 참새(날개 끝 불씨, 준비 칸은 돌진) · `iron` 쇠붙이(쇠 조각 더미, 맞은 칸은 튀어 오름), 정예 24 — `hwacha` 불화살 화차(바퀴 수레 + 화살 구멍 판, 준비 칸은 판에 불), 보스 32 — `bulgasari` 불가사리(곰 몸·코끼리 코·쇠 비늘·바늘 털·빛나는 눈, 준비 칸은 앞발을 듦).
 
-- 6구역 (Fable 손그림 2026-11-25): `drumimp` 북 도깨비(배에 북, 준비 칸은 북채를 듦) · `thunderbird` 뇌조 · `raincloud` 비구름 요괴(준비 칸은 하얗게 번쩍) · `flagspirit` 번개 깃발(준비 칸은 빛남) · `drum` 천둥 북(맞은 칸 = 울림) 16, `thunderGeneral` 뇌우 장수(먹구름 투구·쇠도리깨) 24, `noegong` 뇌공(푸른 얼굴·붉은 수염·등의 북 고리, 준비 칸은 두 팔로 북채) 32.
+- 6구역 (SpriteCook 2026-12-17, 6~10구역 모두): `drumimp` 북 도깨비(배에 북, 준비 칸은 북채를 듦) · `thunderbird` 뇌조 · `raincloud` 비구름 요괴(준비 칸은 하얗게 번쩍) · `flagspirit` 번개 깃발(준비 칸은 빛남) · `drum` 천둥 북(맞은 칸 = 울림) 16, `thunderGeneral` 뇌우 장수(먹구름 투구·쇠도리깨) 24, `noegong` 뇌공(푸른 얼굴·붉은 수염·등의 북 고리, 준비 칸은 두 팔로 북채) 32.
 - 7구역: `magpie` 까치 · `starslime` 별똥 슬라임(준비 칸은 부풂) · `starlet` 별 부스러기 · `weaver` 베틀 거미(등에 실꾸리, 준비 칸은 앞발을 듦) · `comet` 혜성 도깨비(불타는 꼬리) 16, `crowKnight` 까마귀 무사(부리 투구, 준비 칸은 날개를 폄) 24, `crowKing` 까마귀 대왕(세 발·금관·별빛 날개 끝, 준비 칸은 날개 활짝) 32 — `crowDecoy` 는 파일이 없고 `crowKing` 시트를 빌려 쓴다(`enemies.json` 의 `art`).
 - 8구역: `thornhand` 가시 넝쿨손(준비 칸은 손가락을 벌림) · `butterfly` 꽃나비 · `beetle` 풍뎅이 무사(준비 칸은 웅크림) · `fairy` 꽃 요정(준비 칸은 팔을 벌림) 16, `peacock` 금공작(준비 칸은 꼬리를 폄) 24, `ggotgamgwan` 꽃감관(꽃 갓·녹색 도포·꽃가지, 준비 칸은 휘두름) 32.
-- 9구역: `stormimp` 바람 도깨비(준비 칸은 바람 자루를 엶) · `hailjar` 우박 항아리(준비 칸은 우박이 튐) · `starshard` 별조각(준비 칸은 하얗게 커짐) · `hawk` 폭풍 매 16, `jangseung` 천하대장군 장승(준비 칸은 기울임) 24, `heukryong` 흑룡(검은 비늘·금빛 뿔, 준비 칸은 입을 벌림 — 이무기 뼈대에 색만 바꾼 것) 32.
-- 10구역: `skysoldier` 하늘 병사(준비 칸은 창을 겨눔) · `crane` 흰 학 · `lantern` 소원 등롱(준비 칸은 하얗게 빛남) · `jadelion` 옥 사자(준비 칸은 웅크림) · `wishlight` 소원 등불(연꽃 등, 맞은 칸 = 환하게 켜짐) 16, `skygeneral` 천상 장군(금 갑옷·흰 깃·번개 칼) 24, `eodugsini` 어둑시니(**48** — 192×48, 아래로 퍼지는 먹빛 그림자·하얀 눈 셋, 준비 칸은 손을 뻗음).
+- 9구역: `stormimp` 바람 도깨비(준비 칸은 바람 자루를 엶) · `hailjar` 우박 항아리(준비 칸은 우박이 튐) · `starshard` 별조각(준비 칸은 하얗게 커짐) · `hawk` 폭풍 매 16, `jangseung` 천하대장군 장승(준비 칸은 기울임) 24, `heukryong` 흑룡(검은 비늘·금빛 뿔, 준비 칸은 입을 벌리고 비구름을 부름 — 똬리를 틀고 엎드린 용) 32.
+- 10구역: `skysoldier` 하늘 병사(준비 칸은 창을 겨눔) · `crane` 흰 학 · `lantern` 소원 등롱(준비 칸은 하얗게 빛남) · `jadelion` 옥 사자(준비 칸은 웅크림) · `wishlight` 소원 등불(연꽃 등, 맞은 칸 = 환하게 켜짐) 16, `skygeneral` 천상 장군(금 갑옷·흰 깃·번개 칼) 24, `eodugsini` 어둑시니(**48** — 192×48, 아래로 퍼지는 먹빛 그림자·하얀 눈 셋, 준비 칸은 두 손을 들고 붉은 눈 · 이빨).
+- 6~10구역 시트(`art/spritecook/enemy6~10.png` · `enemy-fix2.png`)에서 알아 둘 것: 16px 적이 20~28px 로 크게 나와 `build.py` 가 칸에 맞게 줄인다 — 너무 뭉개진 넷(혜성 도깨비 · 바람 도깨비 · 별조각 · 폭풍 매)은 작게 다시 받았다(`enemy-fix2`, 같은 적을 두 줄씩 그려 와 작은 줄을 쓴다).
+  빛나는 준비 칸 둘레에 번진 분홍 띠는 `key(glow=…)` 로 지운다(`GLOW_SHEETS`). 몸이 먹빛인 적(어둑시니 · 흑룡 · 까마귀 둘 · 우박 항아리)은 어두운 색을 테두리색으로 뭉개지 않고 먹색 한 가지로 둔다(`INKY_ENEMIES`).
+  어둑시니는 시트 맨 아랫줄을 64px 간격 4칸으로 통째로 쓴다 (`ENEMY_SHEETS` 의 여섯째 값 4).
 
 ## 투사체 · 엔딩 그림
 
-- `public/art/proj/<이름>.png`: `web` 8×8 · `crowfeather` 10×6(오른쪽을 본다) · `pollen` 6×6 · `petal` 8×6 · `storm` 12×12 · `shade` 10×10 — `GameScene` 이 `mk()` 로 그리는 코드 그림과 같은 이름·크기. `load.ts` 의 `projImage` 로 읽어 코드 그림 텍스처 위에 덮는다 (크기가 다르면 코드 그림 그대로).
-- `public/art/ending.png` 120×90 (별 하늘 · 초승달 · 옥빛 궁궐 꼭대기 · 소원 구슬을 든 기본 대원), `ending-bg.png` 는 대원 없이 구슬만 떠 있는 배경. 엔딩 화면(`app.ts` `endingScreen`)은 `ending-bg.png` 를 `.ending-bg` 배경으로 깔고(`load.ts` 의 `endingBgUrl`, 없으면 CSS 별 하늘) 그 위에 내 캐릭터 캔버스를 올린다. `ending.png` 는 아직 쓰지 않는다.
+- `public/art/proj/<이름>.png`: `web` 8×8 · `crowfeather` 10×6(오른쪽을 본다) · `pollen` 6×6 · `petal` 8×6 · `storm` 12×12 · `shade` 10×10 — `GameScene` 이 `mk()` 로 그리는 코드 그림과 같은 이름·크기. `load.ts` 의 `projImage` 로 읽어 코드 그림 텍스처 위에 덮는다 (크기가 다르면 코드 그림 그대로). SpriteCook 시트 `art/spritecook/proj.png` (가로 3 × 세로 2) 에서 `build.py` 의 `build_proj` 가 그 크기에 맞춰 자른다.
+- `public/art/ending-bg.png` **360×270** (4:3 — 별 하늘 · 은하수 · 초승달 · 옥빛 기와 꼭대기 · 받침 위에 떠 있는 소원 구슬, 대원 없음): SpriteCook 그림 `art/spritecook/ending.png` (16:9) 의 가운데를 4:3 으로 자른 것 (`build_ending`). `ending.png` 는 거기에 기본 대원의 뒷모습을 세운 것. 엔딩 화면(`app.ts` `endingScreen`)은 `ending-bg.png` 를 `.ending-bg` 배경으로 깔고(`load.ts` 의 `endingBgUrl`, 없으면 CSS 별 하늘) 그 위에 내 캐릭터 캔버스를 올린다. `ending.png` 는 아직 쓰지 않는다.
 
 ## 구슬 아이콘 (`public/art/orb/<id>.png`)
 
@@ -141,7 +145,7 @@ asset id 는 `games/tower/spritecook-assets.json`. 만드는 방법은 이 문�
 `twelveRare`(구슬) · `tankBuild`(문 잠김·철문) · `toggle`(문 열림) · `tankBoom`(바위·영체 팔) · `boost`(초승달 참격) · `cutin`(각성) · `survBossWarn` · `survBossDown` ·
 `tankHeal`(물약·샘) · `newRecord`(부활) · `coin`(상점) · `goal`(층 돌파) · `lose`(쓰러짐) · `click`.
 
-## SpriteCook 으로 만든 방법 (1~5구역, 6~10구역도 같은 방법으로)
+## SpriteCook 으로 만든 방법 (1~10구역 같은 방법)
 
 1. **틀을 올린다**: 지금 그림(손그림)을 256×144 칸에 늘어놓고 자홍(#ff00ff) 바탕 · 8배(2048×1152)로 키워 SpriteCook 에 올린다 (캐릭터·적은 32px 칸 가로 8, 타일은 20px 간격 12칸씩).
 2. **고쳐 그리기**: `generate_game_art(edit_asset_id=틀, model=gemini-nano-banana-2.1, resolution=2K, aspect_ratio=16:9, width=256, height=144, bg_mode=include, smart_crop=false)` — 한 장 18크레딧.
@@ -151,7 +155,10 @@ asset id 는 `games/tower/spritecook-assets.json`. 만드는 방법은 이 문�
 
 알아 둘 것: 타일은 "더 잘 그려 달라" 만 하면 도트가 아닌 세밀한 그림과 덧칸이 나오고, "바꾸지 말라" 를 세게 쓰면 틀 그대로 나온다 — "칸은 그대로, 16×16 큰 도트, 재질마다 3~4색" 정도가 맞았다.
 모델이 줄을 하나 더 그려 넣기도 한다 (`skip`). 16px 적은 무기를 들면 칸을 넘으므로 "지금보다 크게 그리지 말 것" 을 적는다 (`enemy-fix.png`).
-손그림을 그대로 쓰는 타일 칸은 이제 없다. 찬물 · 얼음은 다섯 테마 모두 1구역 시트의 것.
+1~5구역에는 손그림을 그대로 쓰는 타일 칸이 없다 (6~10구역은 거울 · 구름 덩이 몇 칸). 찬물 · 얼음은 모든 테마가 1구역 시트의 것.
+6~10구역(2026-12-17)에서 더 알게 된 것: 화풍은 1~5구역 시트를 `style_asset_ids` 로 준다(적 = 3 · 5구역 적 시트, 타일 = 3 · 4구역 타일 시트). 빛나는 칸은 "no glow halos" 를 적지 않으면 자홍 바탕에 분홍 띠가 번진다.
+타일은 "글자 · 룬 금지" 를 적는다(칠성 폭풍단 첫 시도의 벽에 글자 같은 무늬가 나왔다). 모델이 맨 위에 한 줄을 덧그리는 일이 잦은데, 그 줄에 더 나은 칸이 있으면 `pick` 으로 가져다 쓴다.
+한 구역 적 6~7종을 한 장(256×144 틀: 32px 칸 가로 8 = 줄마다 두 마리)에 받으면 한 장 18크레딧이다 — 6~10구역 전부(적 6장 · 타일 6장 · 투사체 · 엔딩) 14장 252크레딧.
 고쳐 그리기(2026-11-25): 지금 그림을 다시 틀로 올려 "이 칸만 고치고 나머지는 그대로" 로 받은 시트가 `*-fix.png` · `char-hair2.png` · `char-faces2.png` · `enemy-knight.png` 다. `build.py` 는 거기서 정해 둔 칸만 가져온다 — 타일은 `TILE_THEMES` 의 `fix` (1구역 금 간 바닥 · 벽 윗면, 3구역 무늬 바닥 · 벽 윗면, 5구역 무늬 바닥 · 꺼진 화로 · 구덩이), 머리는 `HAIR2` (상투 · 양갈래 · 올림 머리), 얼굴은 옆모습 줄, 적은 돌갑옷 무사. 모델이 시키지 않은 칸도 바꾸므로(5구역 둥근 바위가 구멍이 됨) 시트를 통째로 바꾸지 않는다. 칸 위로 넘치는 머리 장식은 머리 위쪽 줄을 넘친 만큼 솎아 넣고(`align_ref` 의 `fit_top`), 1구역 바닥의 흰 점은 바탕색으로 지운다(`calm`).
 
 얼굴 손도트(2026-11-27): 얼굴 4종은 SpriteCook 시트(`char2-faces.png`)에서 잘라 쓰지 않고 `build.py` 의 `FACE_ART` 에 손으로 찍은 도트를 쓴다 (64×80 칸에서 얼굴은 16×10 남짓이라 잘라 온 눈은 크기 · 자리가 얼굴마다 달랐다). 알아 둘 것:

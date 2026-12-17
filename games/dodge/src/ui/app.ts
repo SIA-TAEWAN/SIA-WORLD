@@ -9,7 +9,7 @@ import { mvpOf, leftOf } from '../game/sim.ts';
 import { ApiError, friendly, type DodgeApi, type DodgeInfo, type FinishResult, type MatchStats } from '../net/api.ts';
 import { Room, RoomList, cleanRoomCode, newRoomCode, validRoomCode, type StartMsg } from '../net/pvp.ts';
 import { enterLandscape, type SoundModule } from '../net/world.ts';
-import { fullUrl, yokaiUrl } from '../assets.ts';
+import { artUrl, fullUrl, yokaiUrl } from '../assets.ts';
 import { MatchView, TOUCH_HINT, esc, type EndInfo } from './play.ts';
 
 export interface AppCtx {
@@ -393,7 +393,12 @@ export function startApp(ctx: AppCtx) {
     const won = e.winner === side;
     const draw = e.winner === -1;
     const mvp = mvpOf(m, side);
-    const rows = m.p.filter((q) => q.team === side).map((q) => `<tr class="${q === mvp ? 'mvp' : ''}"><td>${q === mvp ? '⭐ ' : ''}${playerDef(q.id).emoji} ${esc(nameOf(q.id))}${q.i % 4 === 3 ? (q.slot === 3 ? ' (외야)' : ' (외야→내야)') : q.slot === 3 ? ' (탈락→외야)' : ''}</td><td>${q.stats.hits}</td><td>${q.stats.catches}</td><td>${q.stats.specials}</td><td>${q.slot === 3 ? (q.i % 4 === 3 ? '-' : '탈락') : q.st === 'out' ? '탈락' : q.revived ? '되살아남' : '살아남음'}</td></tr>`).join('');
+    // 결과 그림 (src/art): MVP 별 · 이겼을 때 트로피. 그림이 없으면 예전 이모지
+    const mvpUrl = artUrl('mvp');
+    const mvpMark = mvpUrl ? `<img class="mvpic" src="${mvpUrl}" alt="MVP"> ` : '⭐ ';
+    const troUrl = artUrl('trophy');
+    const tro = (emoji: string) => (troUrl ? `<img class="troic" src="${troUrl}" alt=""> ` : `${emoji} `);
+    const rows = m.p.filter((q) => q.team === side).map((q) => `<tr class="${q === mvp ? 'mvp' : ''}"><td>${q === mvp ? mvpMark : ''}${playerDef(q.id).emoji} ${esc(nameOf(q.id))}${q.i % 4 === 3 ? (q.slot === 3 ? ' (외야)' : ' (외야→내야)') : q.slot === 3 ? ' (탈락→외야)' : ''}</td><td>${q.stats.hits}</td><td>${q.stats.catches}</td><td>${q.stats.specials}</td><td>${q.slot === 3 ? (q.i % 4 === 3 ? '-' : '탈락') : q.st === 'out' ? '탈락' : q.revived ? '되살아남' : '살아남음'}</td></tr>`).join('');
     const why = e.how === 'lost' ? '오래 자리를 비워서 진 것으로 처리됐어요' : e.how === 'oppQuit' ? '상대가 항복했어요' : e.how === 'left' ? '상대가 돌아오지 않았어요' : m.over?.why === 'time' ? '시간 끝! 남은 선수가 많은 쪽 승리' : m.over?.why === 'overtime' ? '연장전 한 방!' : m.over?.why === 'draw' ? '연장에서도 못 갈랐어요' : m.over?.why === 'ko' ? (won ? '상대 내야를 모두 맞혔어요!' : '우리 내야가 모두 탈락했어요') : '';
     const notes: string[] = [];
     // 진 까닭을 모르면 다시 하지 않는다 — 리그 · 연습에서 지면 한 줄 요령 (받기를 한 번도 못 했으면 받기부터)
@@ -421,7 +426,7 @@ export function startApp(ctx: AppCtx) {
     else notes.push('<span>연습은 기록하지 않아요</span>');
     // 이긴 리그 판은 기록 답을 기다리는 동안 다시하기를 잠근다 (방금 이긴 팀과 바로 다시 붙지 않게) — 답이 오면 다시 그려져 풀린다
     const hold = rc.kind === 'league' && rc.res === 'wait' && won;
-    const no = pop(`<div class="res"><h2 class="${won ? 'win' : draw ? '' : 'lose'}">${champ ? '👑 리그 우승!' : won ? '🎉 이겼어요!' : draw ? '무승부' : '😢 졌어요'}</h2>
+    const no = pop(`<div class="res"><h2 class="${won ? 'win' : draw ? '' : 'lose'}">${champ ? `${tro('👑')}리그 우승!` : won ? `${tro('🎉')}이겼어요!` : draw ? '무승부' : '😢 졌어요'}</h2>
       <p class="hint">${esc(why)}</p>${tip ? `<p class="hint tip">${esc(tip)}</p>` : ''}
       <table class="restab"><tr><th>선수</th><th>맞힘</th><th>받기</th><th>필살</th><th>상태</th></tr>${rows}</table>
       <div class="notes">${notes.join('')}</div>

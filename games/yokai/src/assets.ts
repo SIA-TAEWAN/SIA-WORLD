@@ -1,9 +1,11 @@
 /**
  * 시아요괴행 그림 이름 → 주소 (한 곳, ASSETS.md 표).
  * 캐릭터 옆모습 · 지역 배경 · 얼굴 · 전신은 HAPPY WORLD 공용 그림(shared/images, 실행 중 전체 주소)이다.
- * 요괴 · 보스 동작 시트와 아이템 그림은 다른 게임의 public/art 를 복사하지 않고 빌드할 때 가져온다 (import.meta.glob ?url).
- * 그림을 못 읽으면 그리는 쪽이 코드 도형으로 대신한다.
+ * 이 게임 그림 (public/art: 보스 12 · 요괴 9 시트, 맵 배경 · 지형 · 소품 · 이야기 — art/spritecook/yokai/build.py) 은 실행 중 주소 (ownArt).
+ * 나머지 요괴 시트와 아이템 그림은 다른 게임의 public/art 를 복사하지 않고 빌드할 때 가져온다 (import.meta.glob ?url).
+ * 이 게임 그림을 못 읽으면 (artFailed) 전에 빌려 쓰던 그림 → 그것도 없으면 그리는 쪽이 코드 도형으로 대신한다.
  */
+import OWN_META from './ui/art-meta.json';
 
 /** 시아던전 동작 시트 (같은 크기 칸 격자, 모두 왼쪽을 봄, 발 기준선 foot · 가운데 cx) */
 export interface FoeSheet {
@@ -31,8 +33,17 @@ const pick = <T>(m: Record<string, T>, tail: string): T | null => {
   return null;
 };
 
-/** 시아던전 시트 이름 (foe/<이름> · boss/<이름>) → { 주소, 칸 정보 } */
+/** 이 게임 그림 (public/art/<rel>) — 빌드는 base './' 라서 문서 주소 기준 전체 주소로 */
+export const ownArt = (rel: string) => new URL(`art/${rel}`, document.baseURI).href;
+const OWN_SHEETS = OWN_META as unknown as Record<string, FoeSheet>;
+
+/** 시트 이름 → { 주소, 칸 정보 }: 'own:boss/<id>' · 'own:foe/<id>' = 이 게임 시트, 그 밖은 시아던전 시트 이름 */
 export function sheetOf(name: string): { url: string; meta: FoeSheet } | null {
+  if (name.startsWith('own:')) {
+    const key = name.slice(4);
+    const m = OWN_SHEETS[key];
+    return m ? { url: ownArt(`${key}.webp`), meta: m } : null;
+  }
   const url = pick(SHEET_PNG, `/${name}.png`);
   const meta = pick(SHEET_JSON, `/${name}.json`);
   return url && meta ? { url, meta } : null;
@@ -58,10 +69,13 @@ export function img(url: string | null): HTMLImageElement | null {
   el.decoding = 'async';
   cache.set(url, el);
   el.onload = () => { for (const w of waiters) w(); };
-  el.onerror = () => cache.set(url, null);
+  // 실패도 알린다 — 기다리던 화면(도감 등)이 다시 그리며 대신 쓸 그림으로 넘어간다
+  el.onerror = () => { cache.set(url, null); for (const w of waiters) w(); };
   el.src = url;
   return null;
 }
+/** 읽다가 실패한 그림인가 (아직 읽는 중이면 false) — 대신 쓸 그림으로 넘어갈 때 */
+export const artFailed = (url: string | null): boolean => !!url && cache.get(url) === null;
 /** 그림이 새로 읽힐 때마다 */
 export function onArt(cb: () => void): () => void {
   waiters.add(cb);
@@ -80,7 +94,17 @@ export const sideUrl = (id: string) => new URL(`shared/images/side/${id}.png`, w
 /** 지역 배경 r01~r12 (1920×960, 좌우가 이어짐, 아래 약 20% 는 땅 색 띠) */
 export const regionUrl = (region: number) => new URL(`shared/images/regions/r${String(region).padStart(2, '0')}.webp`, worldRoot()).href;
 
-/** 이야기 · 엔딩 장면 그림 (시아던전 배경을 빌려 씀 — 전용 그림은 REDRAW-QUEUE) */
+/** 맵 배경 (테마 이름, 좌우가 이어짐 · 화면 높이를 꽉 채움) — 못 읽으면 regionUrl */
+export const bgUrl = (theme: string) => ownArt(`bg/${theme}.webp`);
+/** 지형: 테마 이름 = 384×432 (위 384 = 속 무늬 6칸 × 6칸, 아래 왼쪽 192×48 = 겉면 띠 3칸 · 걷는 면이 위에서 16), 조각 = plank · crumble · ladder · spike · ice · conv */
+export const tileUrl = (name: string) => ownArt(`tile/${name}.webp`);
+/** 소품 (항아리 · 궤짝 · 깃발 · 문 · 열쇠 · 구슬 · 바위 · 함정 밑동 · 발판) */
+export const propUrl = (name: string) => ownArt(`prop/${name}.webp`);
+/** 이야기 · 엔딩 그림 (1280×720) */
+export type OwnStory = 'story-1' | 'story-2' | 'story-3' | 'ending-1' | 'ending-2' | 'ending-3';
+export const ownStoryUrl = (k: OwnStory) => ownArt(`story/${k}.webp`);
+
+/** 이야기 · 엔딩 장면의 옛 그림 (시아던전 배경) — 이 게임 그림을 못 읽을 때만 보인다 */
 const STORY_ART = import.meta.glob(
   ['../../dungeon/public/art/bg/title.webp', '../../dungeon/public/art/bg/map.webp', '../../dungeon/public/art/bg/room.webp',
     '../../dungeon/public/art/bg/ending-moon-shrine.webp', '../../dungeon/public/art/bg/ending-moon-roof.webp'],

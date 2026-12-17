@@ -1,0 +1,398 @@
+{
+  "note": "시아요괴행 SpriteCook 그림 기록 (2026-12-17, REDRAW-QUEUE 20 · 21). generate_game_art: gemini-nano-banana-2.1 · pixel false · smart_crop false (2K 16:9 = 18 크레딧, 1K = 12). 원본 PNG 는 git 에 넣지 않는다 — art/spritecook/yokai/build.py 가 raw/<name>.png 를 잘라 shared/images/card-yokai.png 와 games/yokai/public/art/ 를 만든다 (name = 원본 파일 이름, sha12 = 원본 sha256 앞 12자).",
+  "style": "smooth chibi cartoon game illustration, very thick dark brown-black outline, flat cel shading with simple highlights, sticker-like, clean vector look, not pixel art (시트 · 소품은 transparent 배경, 오른쪽 보기로 받아 build.py 가 왼쪽 보기로 뒤집음). 배경 · 이야기 = 16:9 2K include, 지형 = 1:1 1K mode texture.",
+  "style_refs": "시아던전 보스 · 요괴 · 소품 시트, 공용 십이지 시트, 시아산책 카드. 배경 2~12 는 bg-graveyard, 지형 2~12 는 tile-graveyard 를 style_asset_ids 로.",
+  "credits_total": 840,
+  "card": {
+    "credits": 18,
+    "assets": [
+      {
+        "name": "card",
+        "asset_id": "8165d103-c29b-4d66-babd-599c57391d0d",
+        "sha12": "9b16a1275d2d",
+        "credits": 18,
+        "label": "로비 카드"
+      }
+    ]
+  },
+  "boss": {
+    "credits": 216,
+    "assets": [
+      {
+        "name": "boss-dokkaebi",
+        "asset_id": "54fde1b0-4b17-45d2-9ddd-ca3a4062e1ec",
+        "sha12": "9c177bdfec23",
+        "credits": 18,
+        "label": "큰 도깨비"
+      },
+      {
+        "name": "boss-dueoksini",
+        "asset_id": "e872f69e-ee49-4cca-89e7-89786490a0ef",
+        "sha12": "39a1c03d1b65",
+        "credits": 18,
+        "label": "두억시니"
+      },
+      {
+        "name": "boss-jangsanbeom",
+        "asset_id": "23e4c99f-1d38-407a-ac75-7123dbf138c1",
+        "sha12": "c338b3c55ac5",
+        "credits": 18,
+        "label": "장산범"
+      },
+      {
+        "name": "boss-gumiho",
+        "asset_id": "04ecd374-fa70-41b5-85d3-b6aa50fb848c",
+        "sha12": "54c684d58cec",
+        "credits": 18,
+        "label": "구미호"
+      },
+      {
+        "name": "boss-imugi",
+        "asset_id": "4d57275d-66bd-4367-be69-3cbd0de16676",
+        "sha12": "1cccc807a4b9",
+        "credits": 18,
+        "label": "이무기"
+      },
+      {
+        "name": "boss-jine",
+        "asset_id": "64a6df1a-5998-4efc-891b-1303a9ac769e",
+        "sha12": "3dbfe8dd295a",
+        "credits": 18,
+        "label": "왕지네"
+      },
+      {
+        "name": "boss-gangcheori",
+        "asset_id": "76318ce7-0128-412d-af55-ba6b5f02b032",
+        "sha12": "c49ad28d9cb1",
+        "credits": 18,
+        "label": "강철이"
+      },
+      {
+        "name": "boss-noegong",
+        "asset_id": "4ef46cf2-5e51-4ab8-ab8b-8445d18d0d02",
+        "sha12": "7a8cf0e1974f",
+        "credits": 18,
+        "label": "뇌공"
+      },
+      {
+        "name": "boss-sumunjang",
+        "asset_id": "94f29c32-c8db-4d37-a5b0-e4a6bd7e4b75",
+        "sha12": "bc231c718404",
+        "credits": 18,
+        "label": "수문장 대장"
+      },
+      {
+        "name": "boss-yagwanggwi",
+        "asset_id": "12914eed-40ac-485c-aea5-35ec31656b4b",
+        "sha12": "05af7a140ef2",
+        "credits": 18,
+        "label": "야광귀"
+      },
+      {
+        "name": "boss-saja",
+        "asset_id": "a55b7ef0-c244-4553-8a60-7d1b397b4df6",
+        "sha12": "c301f062413a",
+        "credits": 18,
+        "label": "저승사자"
+      },
+      {
+        "name": "boss-yeomra",
+        "asset_id": "5db81e61-1d22-458e-9af6-79f05f1a01be",
+        "sha12": "586fb7c41ce2",
+        "credits": 18,
+        "label": "염라대왕"
+      }
+    ]
+  },
+  "foe": {
+    "credits": 84,
+    "assets": [
+      {
+        "name": "foe-a",
+        "asset_id": "3b747874-9665-4fbc-9f02-5e7125140a2d",
+        "sha12": "69da42ba2e6a",
+        "credits": 18,
+        "label": "요괴 A: 두꺼비 · 게 요괴"
+      },
+      {
+        "name": "foe-b",
+        "asset_id": "6e720648-9d6b-44a0-aae4-b434ea1f7963",
+        "sha12": "17c9ae8be12a",
+        "credits": 18,
+        "label": "요괴 B: 새끼 이무기 · 종유석"
+      },
+      {
+        "name": "foe-c",
+        "asset_id": "ba3c21ec-b5ed-494e-9a4d-96ebac6b3bab",
+        "sha12": "aa00d3b9016e",
+        "credits": 18,
+        "label": "요괴 C: 까마귀 · 박쥐"
+      },
+      {
+        "name": "foe-d",
+        "asset_id": "8acc3607-d339-4f41-bffc-13f02b60ee5d",
+        "sha12": "0bacc357a263",
+        "credits": 18,
+        "label": "요괴 D: 눈귀신 · 여우불"
+      },
+      {
+        "name": "foe-e",
+        "asset_id": "8333538a-810c-4fb8-b45d-ea9600415bba",
+        "sha12": "58c6c671bb97",
+        "credits": 12,
+        "label": "요괴 E: 구름 요괴"
+      }
+    ]
+  },
+  "bg": {
+    "credits": 216,
+    "assets": [
+      {
+        "name": "bg-graveyard",
+        "asset_id": "f76eb991-3670-495f-b645-d4fad05bc3dd",
+        "sha12": "481c5302d147",
+        "credits": 18,
+        "label": "배경 1 무덤가"
+      },
+      {
+        "name": "bg-swamp",
+        "asset_id": "eba23a6c-6a25-4b11-be4c-936d3c56f413",
+        "sha12": "18a872fba1d5",
+        "credits": 18,
+        "label": "배경 2 늪"
+      },
+      {
+        "name": "bg-snow",
+        "asset_id": "14a742f8-c380-451a-a9b3-7b077cf27603",
+        "sha12": "f97fc775c15a",
+        "credits": 18,
+        "label": "배경 3 눈 고개"
+      },
+      {
+        "name": "bg-bamboo",
+        "asset_id": "1517db2c-c3fa-4308-97e1-cbc1bbcd9f46",
+        "sha12": "cb45260dbd92",
+        "credits": 18,
+        "label": "배경 4 대숲"
+      },
+      {
+        "name": "bg-waterfall",
+        "asset_id": "99c5c81e-31c7-4f26-b086-ccd847341fa6",
+        "sha12": "49207425ac51",
+        "credits": 18,
+        "label": "배경 5 폭포"
+      },
+      {
+        "name": "bg-cave",
+        "asset_id": "41f7102d-6d52-4d64-92c9-6f3d6dd202f1",
+        "sha12": "b50980c076f4",
+        "credits": 18,
+        "label": "배경 6 동굴"
+      },
+      {
+        "name": "bg-village",
+        "asset_id": "a6ebaa18-b32e-47cf-9251-4846855f774f",
+        "sha12": "3870a9227fc6",
+        "credits": 18,
+        "label": "배경 7 불타는 마을"
+      },
+      {
+        "name": "bg-sky",
+        "asset_id": "86ebc998-5fcc-4b07-93f9-985d4ffbf24b",
+        "sha12": "11fcd2aa7e46",
+        "credits": 18,
+        "label": "배경 8 구름다리"
+      },
+      {
+        "name": "bg-castle",
+        "asset_id": "8b5faef4-6382-46b2-8a47-e11d874d7724",
+        "sha12": "bd1452f46731",
+        "credits": 18,
+        "label": "배경 9 누각"
+      },
+      {
+        "name": "bg-ship",
+        "asset_id": "537aa481-8891-4886-bed1-84449780e4dd",
+        "sha12": "abd4459b93a4",
+        "credits": 18,
+        "label": "배경 10 새벽 바다"
+      },
+      {
+        "name": "bg-underworld",
+        "asset_id": "93573e23-53a8-4f67-98cc-2e536f354dc2",
+        "sha12": "2e5b67fb9eca",
+        "credits": 18,
+        "label": "배경 11 삼도천"
+      },
+      {
+        "name": "bg-palace",
+        "asset_id": "055bcefa-4164-4884-9ee1-6c387c23a4af",
+        "sha12": "6577e43d9a0b",
+        "credits": 18,
+        "label": "배경 12 염라전"
+      }
+    ]
+  },
+  "tile": {
+    "credits": 162,
+    "assets": [
+      {
+        "name": "tile-graveyard",
+        "asset_id": "3fcec06f-029e-4bf8-bb12-244db37333f2",
+        "sha12": "b9473d8fd1a8",
+        "credits": 12,
+        "label": "지형 1 무덤가"
+      },
+      {
+        "name": "tile-swamp",
+        "asset_id": "6ebf50a8-2510-4780-8b34-887050ba28a9",
+        "sha12": "eca0a239379d",
+        "credits": 12,
+        "label": "지형 2 늪"
+      },
+      {
+        "name": "tile-snow",
+        "asset_id": "71e47a36-7934-41ea-9738-f13c798c2096",
+        "sha12": "797cba898597",
+        "credits": 12,
+        "label": "지형 3 눈"
+      },
+      {
+        "name": "tile-bamboo",
+        "asset_id": "9b4faea7-ec8c-4ebd-9ac7-8e4750825363",
+        "sha12": "49684ffab487",
+        "credits": 12,
+        "label": "지형 4 대숲"
+      },
+      {
+        "name": "tile-waterfall",
+        "asset_id": "9f31241d-7cb4-442f-a5a5-734d4cfbd253",
+        "sha12": "ae2582f0d86c",
+        "credits": 12,
+        "label": "지형 5 폭포"
+      },
+      {
+        "name": "tile-cave",
+        "asset_id": "c90db829-49c7-4d63-a405-8fde042cedc3",
+        "sha12": "083a6b65a642",
+        "credits": 12,
+        "label": "지형 6 동굴"
+      },
+      {
+        "name": "tile-village",
+        "asset_id": "26019ed3-bf6a-46b6-9c1a-1c2ac62ed2dd",
+        "sha12": "45a2b04ed335",
+        "credits": 12,
+        "label": "지형 7 불타는 마을"
+      },
+      {
+        "name": "tile-sky",
+        "asset_id": "0c0c2be2-c660-4bff-8a08-f7c27a789d94",
+        "sha12": "6c27d1e2c150",
+        "credits": 12,
+        "label": "지형 8 구름"
+      },
+      {
+        "name": "tile-castle",
+        "asset_id": "807747ed-2395-42c3-91e5-9efc1853a7e8",
+        "sha12": "8fded65f4916",
+        "credits": 12,
+        "label": "지형 9 누각"
+      },
+      {
+        "name": "tile-ship",
+        "asset_id": "ba4a6513-cbb9-4f9d-b607-2c207a789826",
+        "sha12": "8c3ef49759f6",
+        "credits": 12,
+        "label": "지형 10 배"
+      },
+      {
+        "name": "tile-underworld",
+        "asset_id": "54824ee6-d8f9-4626-a618-3f789647e97c",
+        "sha12": "407b92576247",
+        "credits": 12,
+        "label": "지형 11 저승"
+      },
+      {
+        "name": "tile-palace",
+        "asset_id": "ecf0eb2a-ef93-4898-88a3-8c439bd065e4",
+        "sha12": "4f98c47ca3d7",
+        "credits": 12,
+        "label": "지형 12 염라전"
+      },
+      {
+        "name": "parts",
+        "asset_id": "c9a59942-7799-407a-8a11-6071c56f9db1",
+        "sha12": "497200551a10",
+        "credits": 18,
+        "label": "지형 조각: 발판 · 사다리 · 가시 · 무너지는 널 · 얼음 · 밀어내는 바닥"
+      }
+    ]
+  },
+  "prop": {
+    "credits": 36,
+    "assets": [
+      {
+        "name": "props1",
+        "asset_id": "b6bc8b19-b08f-49f9-9319-65a0acf46ccd",
+        "sha12": "f5669c6b884f",
+        "credits": 18,
+        "label": "소품 1: 항아리 · 궤짝 · 깃발 2 · 열쇠 · 문 2 · 구슬 2 · 바위"
+      },
+      {
+        "name": "props2",
+        "asset_id": "a1335be9-732a-4ab4-94c2-ec4980b27279",
+        "sha12": "5cb6dc70acfb",
+        "credits": 18,
+        "label": "소품 2: 바위 굴 · 화살 함정 · 불기둥 받침 · 물줄기 바위 · 발판 4"
+      }
+    ]
+  },
+  "story": {
+    "credits": 108,
+    "assets": [
+      {
+        "name": "story-1",
+        "asset_id": "b7e5ef49-885d-491e-9827-eabfd4338c59",
+        "sha12": "94009c020ca2",
+        "credits": 18,
+        "label": "이야기 1: 요괴 떼가 마을을 덮침"
+      },
+      {
+        "name": "story-2",
+        "asset_id": "0818ecdb-27bf-4613-a34a-91aa47265b99",
+        "sha12": "88f043cbb638",
+        "credits": 18,
+        "label": "이야기 2: 빈 마을과 요괴 땅 열두 곳"
+      },
+      {
+        "name": "story-3",
+        "asset_id": "244fe475-0675-4c2a-a34b-0bc9e94d1310",
+        "sha12": "a4f486a72689",
+        "credits": 18,
+        "label": "이야기 3: 험한 요괴 길"
+      },
+      {
+        "name": "ending-1",
+        "asset_id": "706436fa-ff36-448d-ad1b-6d66332e52e8",
+        "sha12": "8fdc41f98f77",
+        "credits": 18,
+        "label": "엔딩 1: 염라대왕이 쓰러짐"
+      },
+      {
+        "name": "ending-2",
+        "asset_id": "7e90e5e5-5312-4574-969c-ebb949bd5044",
+        "sha12": "8f6837e10323",
+        "credits": 18,
+        "label": "엔딩 2: 마을 사람들이 돌아옴"
+      },
+      {
+        "name": "ending-3",
+        "asset_id": "70f1f1a8-1457-4f27-b8aa-1e72cfce18ba",
+        "sha12": "4e2e30c49fd2",
+        "credits": 18,
+        "label": "엔딩 3: 해돋이를 보는 십이지"
+      }
+    ]
+  }
+}

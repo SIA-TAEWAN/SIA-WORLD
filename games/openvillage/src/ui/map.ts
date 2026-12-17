@@ -107,7 +107,7 @@ export function createMap(o: MapOpts): MapView {
       if (!d?.road) continue;
       const q = toScreen(p.x, p.y, r);
       if (q.x > r.width || q.y > r.height || q.x + s < 0 || q.y + s < 0) continue;
-      drawRoad(c, d, q.x, q.y, s, [roads.has(`${p.x},${p.y - 1}`), roads.has(`${p.x + 1},${p.y}`), roads.has(`${p.x},${p.y + 1}`), roads.has(`${p.x - 1},${p.y}`)]);
+      drawRoad(c, d, q.x, q.y, s, [roads.has(`${p.x},${p.y - 1}`), roads.has(`${p.x + 1},${p.y}`), roads.has(`${p.x},${p.y + 1}`), roads.has(`${p.x - 1},${p.y}`)], draw);
     }
     // 건물 · 장식: 아래쪽(앞)일수록 나중에
     const solid = items.filter((p) => !DECO_BY_ID[p.t]?.road).sort((p, q) => p.y + sizeOf(p) - (q.y + sizeOf(q)) || p.x - q.x);
@@ -122,7 +122,7 @@ export function createMap(o: MapOpts): MapView {
         // 재건축 중이면 새 건물 크기의 공사터
         const siteSize = building && p.job?.to ? (BUILDING_BY_ID[p.job.to]?.size ?? 1) * s : size;
         if (building) {
-          drawSite(c, q.x, q.y, siteSize, { mine: p.o === me });
+          drawSite(c, q.x, q.y, siteSize, { mine: p.o === me, cells: Math.round(siteSize / s), onLoad: draw });
           // 내 공사: 남은 시간을 터 아래에 (눌러 보지 않아도 언제 끝나는지 알게)
           if (p.o === me && p.job) timeTag(q.x + siteSize / 2, q.y + siteSize - Math.max(9, s * 0.2), Math.max(11, s * 0.3), p.job.end - t);
         }

@@ -88,11 +88,18 @@ SHEETS = {
     'eliteC': (2, 1, ['e-skeleton-elite', 'e-shade']),
     'fx2': (4, 4, ['fx-thrust', 'fx-spin', 'fx-rain', 'fx-wind', 'fx-poison', 'fx-bolt', 'p-spear', 'fx-pool',
                    'fx-flame', 'fx-gust', 'p-pollen', 'p-burr', 'fx-arrowfall', 'fx-claw', 'p-foxorb', 'fx-shock']),
+    # 갑옷 등급 아이콘 12 (나무 → 여의) + 쉼터 아이콘 4 (상점 · 대장간 · 가방 · 쉼터) — 2026-12-17
+    'armors': (4, 4, [f'ic-a-{t}' for t in range(12)] + ['ic-shop', 'ic-forge', 'ic-bag', 'ic-camp']),
+    # 보스 공격 효과 16 (예고가 끝나 터지는 순간 그 범위에 그린다 — art.ts 의 BOSS_FX): 둥근 것 8 · 줄 6 · 부채꼴 2
+    'bossfx': (4, 4, ['bfx-crack', 'bfx-mud', 'bfx-paw', 'bfx-arrows', 'bfx-venom', 'bfx-wisp', 'bfx-dark', 'bfx-seal',
+                      'bfx-spike', 'bfx-legs', 'bfx-wave', 'bfx-breath', 'bfx-dash', 'bfx-beam', 'bfx-scythe', 'bfx-swipe']),
     # 무기 등급 아이콘: 줄 = 칼 · 창 · 활 · 부채, 칸 = 등급 (시트마다 4등급)
     **{f'wtier{n + 1}': (4, 4, [f'ic-w-{k}-{n * 4 + t}' for k in WEAPON_KINDS for t in range(4)]) for n in range(3)},
 }
 # 칸 크기 (이름의 앞머리로 찾는다 — 위에서부터 먼저 맞는 것)
-CELL = [('e-', (192, 192)), ('fx-thrust', (192, 64)), ('fx-spin', (256, 256)), ('fx-rain', (160, 160)), ('fx-wind', (192, 192)),
+CELL = [('bfx-spike', (256, 96)), ('bfx-legs', (256, 96)), ('bfx-wave', (160, 128)), ('bfx-breath', (256, 112)), ('bfx-dash', (256, 80)), ('bfx-beam', (256, 96)),
+        ('bfx-scythe', (128, 192)), ('bfx-swipe', (128, 192)), ('bfx-', (192, 192)),
+        ('e-', (192, 192)), ('fx-thrust', (192, 64)), ('fx-spin', (256, 256)), ('fx-rain', (160, 160)), ('fx-wind', (192, 192)),
         ('fx-poison', (192, 192)), ('fx-bolt', (128, 64)), ('fx-pool', (160, 128)), ('fx-flame', (128, 128)), ('fx-gust', (160, 96)), ('p-pollen', (72, 72)),
         ('p-burr', (72, 72)), ('fx-arrowfall', (40, 128)), ('fx-claw', (128, 128)), ('p-foxorb', (112, 96)), ('fx-shock', (256, 256)), ('chest', (128, 128)), ('ic-', (96, 96)), ('exit', (180, 180)), ('p-arrow', (128, 40)), ('p-spear', (144, 40)),
         ('p-orb', (72, 72)), ('p-fire', (112, 72)), ('fx-slash', (192, 192))]
@@ -113,6 +120,12 @@ NOTE = {
     'fx-flame': '불길', 'fx-gust': '골바람 줄기', 'p-pollen': '졸음 꽃가루', 'p-burr': '밤송이', 'fx-arrowfall': '떨어지는 화살', 'fx-claw': '할퀸 자국', 'p-foxorb': '여우구슬',
     'fx-shock': '충격 고리 (고유 스킬 · 보스 내려치기)',
     **{f'ic-w-{k}-{t}': f'{w} {t + 1}등급' for k, w in zip(WEAPON_KINDS, ['칼', '창', '활', '부채']) for t in range(12)},
+    **{f'ic-a-{t}': f'갑옷 {t + 1}등급' for t in range(12)},
+    'ic-shop': '쉼터 상점 아이콘', 'ic-forge': '쉼터 대장간 아이콘', 'ic-bag': '가방 아이콘', 'ic-camp': '쉼터 아이콘',
+    'bfx-crack': '보스 내려찍기 (갈라진 땅)', 'bfx-mud': '두억시니 진흙 덩이', 'bfx-paw': '장산범 뛰어들기 (발자국)', 'bfx-arrows': '수문장 대장 화살 비',
+    'bfx-venom': '구미호 독불', 'bfx-wisp': '야광귀 도깨비불', 'bfx-dark': '어둑시니 어둠', 'bfx-seal': '염라대왕 판결 (깨지는 인장)',
+    'bfx-spike': '불가살 쇠가시 줄', 'bfx-legs': '왕지네 다리 훑기', 'bfx-wave': '이무기 물결', 'bfx-breath': '강철이 불숨', 'bfx-dash': '보스 돌진 자국',
+    'bfx-beam': '어둑시니 어둠 줄기', 'bfx-scythe': '저승사자 낫 베기', 'bfx-swipe': '보스 휩쓸기',
 }
 
 # 장면: 이름 → (원본, 너비, 높이, 가로 맞춤 0~1, 세로 맞춤 0~1, 설명). 원본을 이 비율로 잘라 줄인다

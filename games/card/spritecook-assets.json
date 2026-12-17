@@ -1,5 +1,5 @@
 {
-  "note": "시아카드배틀 전용 SpriteCook 그림 목록 (새 그림 5장, 2026-11-26). 나머지 그림(영웅·요괴·보스·아이콘·효과·배경)은 시아열두길·시아핑거·시아디펜스에서 복사한 것이고 asset id 는 games/twelve · games/finger · games/defense 의 spritecook-assets.json 에 있다. 크기·칸 규격과 복사한 그림의 원본 asset id 는 ASSETS.md.",
+  "note": "시아카드배틀 전용 SpriteCook 그림 목록 (새 그림 5장 2026-11-26 · 카드 삽화 63장 = 시트 11장 2026-12-17). 나머지 그림(영웅·요괴·보스·아이콘·효과·배경)은 시아열두길·시아핑거·시아디펜스에서 복사한 것이고 asset id 는 games/twelve · games/finger · games/defense 의 spritecook-assets.json 에 있다. 크기·칸 규격과 복사한 그림의 원본 asset id 는 ASSETS.md.",
   "assets": [
     {
       "asset_id": "b7fb98dd-6d74-46e6-b358-352c1afd7f49",
@@ -25,6 +25,50 @@
       "asset_id": "c4be16a0-5b20-417c-beb6-4ca19e5fefc7",
       "sha12": "f4c4e4120e87",
       "label": "card-card → shared/images/card-card.png (640x400) · 로비 카드: 카드를 든 어흥이·찍찍이와 부채꼴 카드 다섯 장, 놀란 큰 도깨비 (gemini-nano-banana-2.1 16:9 를 16:10 으로 자름 · 참고 card-twelve 5565d6c2-41e7-4760-bde6-7ebe13c8420a)"
+    },
+    {
+      "asset_id": "0e557006-b2ea-4f4e-90ca-58dcf475b34d",
+      "label": "카드 삽화 시트 1/11 → public/art/c-<카드 id>.webp (칸마다 400x322) · 3×2 칸, 왼쪽 위부터: slash guard arrowRain spin thrust doubleSlash · gemini-nano-banana-2.1 2K 16:9 (2752x1536), 배경 포함 · 화풍 참고 열두길 icons1 edf52e75-9ecb-4132-80d2-354dadd9d7ec"
+    },
+    {
+      "asset_id": "dde56e40-a859-469c-92d5-f2f529c14980",
+      "label": "카드 삽화 시트 2/11 → public/art/c-<카드 id>.webp (칸마다 400x322) · 3×2 칸, 왼쪽 위부터: smash rake (ember 안 씀 — 너무 작음) shieldUp crouch counter · gemini-nano-banana-2.1 2K 16:9 (2752x1536), 배경 포함 · 화풍 참고 열두길 icons1 edf52e75-9ecb-4132-80d2-354dadd9d7ec · 시트 1 0e557006-b2ea-4f4e-90ca-58dcf475b34d"
+    },
+    {
+      "asset_id": "8a14eabe-de48-4f2e-8ed5-37e0dbc3b24d",
+      "label": "카드 삽화 시트 3/11 → public/art/c-<카드 id>.webp (칸마다 400x322) · 3×2 칸, 왼쪽 위부터: poisonFog spearThrow bowShot windCut coinThrow sling · gemini-nano-banana-2.1 2K 16:9 (2752x1536), 배경 포함 · 화풍 참고 열두길 icons1 edf52e75-9ecb-4132-80d2-354dadd9d7ec · 시트 1 0e557006-b2ea-4f4e-90ca-58dcf475b34d"
+    },
+    {
+      "asset_id": "4189a912-5d36-4c30-bc2a-a340f5947b53",
+      "label": "카드 삽화 시트 4/11 → public/art/c-<카드 id>.webp (칸마다 400x322) · 3×2 칸, 왼쪽 위부터: tripleStab trident endure shadowStep stoneWall fanWind · gemini-nano-banana-2.1 2K 16:9 (2752x1536), 배경 포함 · 화풍 참고 열두길 icons1 edf52e75-9ecb-4132-80d2-354dadd9d7ec · 시트 1 0e557006-b2ea-4f4e-90ca-58dcf475b34d"
+    },
+    {
+      "asset_id": "e92f89af-0c73-4f5d-9e09-0ada3c23cc6c",
+      "label": "카드 삽화 시트 5/11 → public/art/c-<카드 id>.webp (칸마다 400x322) · 3×2 칸, 왼쪽 위부터: rainDrop herb aim stickyBurr pollen breathe · gemini-nano-banana-2.1 2K 16:9 (2752x1536), 배경 포함 · 화풍 참고 열두길 icons1 edf52e75-9ecb-4132-80d2-354dadd9d7ec · 시트 1 0e557006-b2ea-4f4e-90ca-58dcf475b34d"
+    },
+    {
+      "asset_id": "3e471704-3560-41ac-9ac3-c0c244967090",
+      "label": "카드 삽화 시트 6/11 → public/art/c-<카드 id>.webp (칸마다 400x322) · 3×2 칸, 왼쪽 위부터: fireTalisman ironWall temper gather boltTalisman whirlwind · gemini-nano-banana-2.1 2K 16:9 (2752x1536), 배경 포함 · 화풍 참고 열두길 icons1 edf52e75-9ecb-4132-80d2-354dadd9d7ec · 시트 1 0e557006-b2ea-4f4e-90ca-58dcf475b34d"
+    },
+    {
+      "asset_id": "653293cf-07d5-41ca-8364-f0fef3c37639",
+      "label": "카드 삽화 시트 7/11 → public/art/c-<카드 id>.webp (칸마다 400x322) · 3×2 칸, 왼쪽 위부터: arrowStorm shockwave poisonSpear vampSlash foxBead boneBreak · gemini-nano-banana-2.1 2K 16:9 (2752x1536), 배경 포함 · 화풍 참고 열두길 icons1 edf52e75-9ecb-4132-80d2-354dadd9d7ec · 시트 1 0e557006-b2ea-4f4e-90ca-58dcf475b34d"
+    },
+    {
+      "asset_id": "f32fa345-b367-4def-a57a-249db6c0459f",
+      "label": "카드 삽화 시트 8/11 → public/art/c-<카드 id>.webp (칸마다 400x322) · 3×2 칸, 왼쪽 위부터: roll mirrorFan wisdomOrb spreadPoison wildfire viperPath · gemini-nano-banana-2.1 2K 16:9 (2752x1536), 배경 포함 · 화풍 참고 열두길 icons1 edf52e75-9ecb-4132-80d2-354dadd9d7ec · 시트 1 0e557006-b2ea-4f4e-90ca-58dcf475b34d"
+    },
+    {
+      "asset_id": "32d441e5-ccad-45e1-b59f-6d0e8598280e",
+      "label": "카드 삽화 시트 9/11 → public/art/c-<카드 id>.webp (칸마다 400x322) · 3×2 칸, 왼쪽 위부터: swiftBody guardian cleanWater (diamond 안 씀 — 보석 모양) twelveArray thunderGeneral · gemini-nano-banana-2.1 2K 16:9 (2752x1536), 배경 포함 · 화풍 참고 열두길 icons1 edf52e75-9ecb-4132-80d2-354dadd9d7ec · 시트 1 0e557006-b2ea-4f4e-90ca-58dcf475b34d"
+    },
+    {
+      "asset_id": "52e98471-b5c6-4dc7-bae0-a34be0e4e36c",
+      "label": "카드 삽화 시트 10/11 → public/art/c-<카드 id>.webp (칸마다 400x322) · 3×2 칸, 왼쪽 위부터: dragonRise meteor infiniteFan myriadPoison timeStop phoenixFeather · gemini-nano-banana-2.1 2K 16:9 (2752x1536), 배경 포함 · 화풍 참고 열두길 icons1 edf52e75-9ecb-4132-80d2-354dadd9d7ec · 시트 1 0e557006-b2ea-4f4e-90ca-58dcf475b34d"
+    },
+    {
+      "asset_id": "5d1b50d3-8e30-485c-a1a5-eab68e750951",
+      "label": "카드 삽화 시트 11/11 → public/art/c-<카드 id>.webp (칸마다 400x322) · 3×2 칸, 왼쪽 위부터: haetae prank chain ember(숯불) diamond(수정 방패) (6번째 칸 불꽃은 안 씀) · gemini-nano-banana-2.1 2K 16:9 (2752x1536), 배경 포함 · 화풍 참고 열두길 icons1 edf52e75-9ecb-4132-80d2-354dadd9d7ec · 시트 1 0e557006-b2ea-4f4e-90ca-58dcf475b34d"
     }
   ]
 }

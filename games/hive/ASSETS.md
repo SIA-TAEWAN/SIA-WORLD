@@ -16,27 +16,17 @@
 
 그림을 못 불러오면 코드로 그린 모양으로 대신 그린다 (내 편 = 분홍 동그라미 + 띠 이모지, 요괴 = 뿔 달린 청록 얼굴, 도깨비불 = 푸른 불꽃, 돌장승 = 잿빛 돌기둥 얼굴, 벌집 칸 = 색 육각형 + 광택, 판 바탕 = 테마 색 한 가지, 바위 = 회색 돌 무더기, 베기 = 흰 호).
 
-## 이 게임 그림 (Fable 5.2 가 코드로 그림, 2026-12-08)
+## 이 게임 그림 (SpriteCook, 2026-12-17)
 
-SpriteCook 이 아니라 파이썬(PIL · numpy)으로 그린 그림이다. 다시 만들기: `python games/hive/art/build.py` (전부) 또는 `python games/hive/art/build.py hex|bg|totem` (pillow · numpy 필요, 몇 분 걸린다). 결과는 `games/hive/public/art/` (webp), `src/ui/art.ts` 가 `import.meta.env.BASE_URL + 'art/…'` 로 불러온다.
+REDRAW-QUEUE 23번으로 SpriteCook(`gemini-nano-banana-2.1`, 14장 168 크레딧)이 그린 그림이다. asset id 는 `spritecook-assets.json`, 원본 PNG 는 `art/raw/` (git 에 넣지 않는다). 다시 만들기: `python games/hive/art/build.py` (전부) 또는 `python games/hive/art/build.py hex|bg|totem|card` (pillow · numpy 필요, 몇 분 걸린다). 결과는 `games/hive/public/art/` (webp), `src/ui/art.ts` 가 `import.meta.env.BASE_URL + 'art/…'` 로 불러온다. `art/raw/` 에 원본이 없는 그림은 건너뛴다 (지금 그림 그대로); `--code` 를 붙이면 그 그림을 예전 방식(2026-12-08 Fable 5.2 가 짠 PIL · numpy 그림)으로 그린다.
 
 | 쓰는 곳 | 파일 | 모양 |
 | --- | --- | --- |
-| 벌집 칸 (테마 6종) | `hex-<basic·honey·jelly·gem·neon·xmas>.webp` | 가로 4칸 시트 (빈 칸 · 내 편 · 요괴 · 바위 바닥), 한 칸 200×216 안에 반지름 96 인 칸 (`HEX_SHEET`). 굵은 테두리 + 밝은 밀랍 벽 + 살짝 꺼진 바닥. 기본 = 크림 밀랍(빈 칸 안쪽은 반투명 → 밑에 장 바닥 그림이 비친다) · 꿀벌집 = 꿀 광택과 공기 방울 · 젤리 = 둥근 모서리와 굵은 광택 · 보석함 = 깎은 면과 금테 · 네온 = 빛나는 관 · 크리스마스 = 눈 모자 |
-| 판 바깥 바탕 (테마 6종) | `bg-<테마>.webp` | 이어 붙는 작은 벌집 무늬 444×576 (작은 칸 한 변 64 = `BG_CELL`, 화면에서는 판 칸의 0.4배). 테마 판 색 그대로에 옅은 벽 · 그늘만 (꿀벌집 = 꿀 찬 칸 몇 개, 보석함 · 크리스마스 = 반짝임, 네온 = 두 색 빛) |
-| 돌장승 | `totem.webp` | 192×192 두 칸 (보통 · 맞음). 벙거지 쓴 잿빛 화강암 장승, 찌푸린 왕방울 눈 · 주먹코 · 삐죽 나온 이 · 배에 모은 손 · 이끼 |
+| 벌집 칸 (테마 6종) | `hex-<basic·honey·jelly·gem·neon·xmas>.webp` | 가로 4칸 시트 (빈 칸 · 내 편 · 요괴 · 바위 바닥), 한 칸 200×216 안에 반지름 96 인 칸 (`HEX_SHEET`). 원본은 육각 칸 4개가 가로로 놓인 한 장 (기본 테마를 먼저 그리고 나머지는 그 그림을 edit 해 자리 · 크기가 같다) → build.py 가 칸마다 잘라 3% 크게 얹고 **정확한 육각 마스크**(젤리는 둥근 모서리)로 자른 뒤 테두리를 긋는다. 기본 = 크림 밀랍 (빈 칸 안쪽은 반투명 → 밑에 장 바닥 그림이 비친다) · 꿀벌집 = 꿀 광택과 공기 방울 · 젤리 = 굵은 광택 · 보석함 = 깎은 면 · 네온 = 빛나는 관 (바깥 번짐은 코드) · 크리스마스 = 눈 모자 (눈은 칸 밖으로 살짝 나온다) |
+| 판 바깥 바탕 (테마 6종) | `bg-<테마>.webp` | 이어 붙는 444×576 (작은 칸 한 변 64 = `BG_CELL`, 화면에서는 판 칸의 0.4배). SpriteCook 재질 그림 (나무 · 밀랍 · 젤리 · 벨벳 · 네온 바닥 · 펠트) 을 가장자리에서 섞어 이어 붙게 하고 평균 색을 테마 판 색에 맞춘 뒤, 작은 벌집 벽 · 그늘 · 반짝임은 코드로 얹는다 (무늬 주기가 정확해야 이어 붙어서) |
+| 돌장승 | `totem.webp` | 192×192 두 칸 (보통 · 맞음). 벙거지 쓴 잿빛 화강암 장승, 찌푸린 왕방울 눈 · 주먹코 · 삐죽 나온 이 · 배에 모은 손 · 이끼. 맞음 = 붉어진 돌 · 질끈 감은 눈 |
+| 로비 카드 | `shared/images/card-hive.png` (+ `.webp`) | 벌집 판 위에서 호랑이가 회오리 베기, 청록 도깨비 셋 (하나는 분홍으로 바뀌는 중) · 돌장승. 16:9 원본에서 16:10 가운데 640×400. PNG 를 바꾸면 `python scripts/make-webp.py shared/images/card-hive.png` |
 
-- 칸 색(내 편 분홍 · 요괴 청록 · 빈 칸)은 `src/ui/themes.ts` `THEMES` 와 `art/build.py` `THEMES` 가 같아야 한다 (그림을 못 불러올 때 코드가 같은 색으로 그린다). 색을 바꾸면 둘 다 고치고 그림을 다시 만든다.
+- 칸 색(내 편 분홍 · 요괴 청록 · 빈 칸)은 `src/ui/themes.ts` `THEMES` 와 `art/build.py` `THEMES` 가 같아야 한다 (그림을 못 불러올 때 코드가 같은 색으로 그리고, build.py 는 그 색으로 테두리 · 바탕 평균 색을 맞춘다). 색을 바꾸면 둘 다 고치고, 칸 그림은 그 색으로 다시 그린다.
 - 갈 수 있는 칸(초록 · 빨강) · 고른 칸 금테 · 막 바뀐 칸 반짝임은 그림 위에 코드로 그린다 (`app.ts` `drawBoard`, `themes.ts` `paintTile` 의 glow).
-- 나중에 SpriteCook 으로 다시 그릴 후보: `art/spritecook/REDRAW-QUEUE.md` 23번.
-
-## SpriteCook로 그릴 항목
-
-지금은 Fable 이 그렸거나 (위 표) 다른 그림을 빌려 쓰는 것. 크레딧이 생기면 SpriteCook 으로 그려 바꾼다 (그리기 전 미리 보기 승인). 같은 파일 이름 · 같은 칸 크기로 바꾸면 코드는 그대로다.
-
-| 항목 | 지금 모양 | 쓰이는 곳 | 크기 | 영어 프롬프트 | 파일 경로 |
-| --- | --- | --- | --- | --- | --- |
-| 돌장승 | Fable 이 그린 화강암 장승 (못 불러오면 코드 돌기둥) | 판 위 돌장승 칸 (4장부터) | 192×192 두 칸 (보통 · 맞음), 투명 배경 | cute chibi Korean stone jangseung totem pole with a grumpy carved face, grey granite, thick dark brown outline, soft cel shading, casual mobile game sprite, transparent background | `games/hive/public/art/totem.webp` |
-| 벌집 칸 (테마별 6종) | Fable 이 그린 칸 시트 (못 불러오면 코드 육각형) | 판의 모든 칸 | 200×216 한 칸 × 4칸, 투명 배경 | hexagon honeycomb floor tile, pointy top, cream / pink / teal variants, thick dark brown outline, cute casual puzzle game, transparent background | `games/hive/public/art/hex-<theme>.webp` |
-| 로비 카드 | `scripts/card.html` 로 칸 그림 + 빌린 그림을 찍음 | 로비 카드 | 640×400 | cute tiger hero spinning a sword whirlwind on a hexagon honeycomb board, slashing three cute teal goblins that turn pink, Korean folk fantasy, bright casual mobile game key art | `shared/images/card-hive.png` |
-| 판 바깥 바탕 | Fable 이 그린 벌집 무늬 (못 불러오면 테마 색 한 가지) | 판 뒤 | 444×576 이어 붙는 그림 | soft honeycomb pattern background, warm honey colors, subtle, casual mobile puzzle game | `games/hive/public/art/bg-<theme>.webp` |
+- `scripts/card.html` (게임 그림을 합성해 찍는 옛 로비 카드) 은 남겨 두었다 — 지금 카드는 SpriteCook 그림이다.

@@ -24,6 +24,15 @@
     { "asset_id": "0db263b3-0e95-43d0-8f17-979eed089828", "sha12": "fe96937d7e62", "label": "저승사자 → art/b-reaper.png → public/art/b-reaper.png (512)" },
     { "asset_id": "1981ae1f-a195-4918-9ade-5e0f61f4d4d8", "sha12": "f41c22fbb627", "label": "강철이 → art/b-gangcheori.png → public/art/b-gangcheori.png (640)" },
     { "asset_id": "80eb8231-bcc4-4799-898f-b7c62e04e4ea", "sha12": "45d40c5b00c5", "label": "염라대왕 → art/b-yeomra.png → public/art/b-yeomra.png (640)" },
-    { "asset_id": "c2d37810-2f8b-439b-930f-bbe058d305cb", "sha12": "9a4c1677ee33", "label": "로비 카드 (16:9, 요괴에 둘러싸인 어흥이) → art/card.png → shared/images/card-survival.png (가운데 16:10 자르기, 640x400)" }
+    { "asset_id": "c2d37810-2f8b-439b-930f-bbe058d305cb", "sha12": "9a4c1677ee33", "label": "로비 카드 (16:9, 요괴에 둘러싸인 어흥이) → art/card.png → shared/images/card-survival.png (가운데 16:10 자르기, 640x400)" },
+    { "asset_id": "82bd3a4a-98b0-4e6d-89e1-d63eca2b4a1a", "label": "바닥 타일 들판 (mode=texture 1024) → art/build_sheets.py → public/art/tile-field.png (512). 원본 이름 tile-field.png" },
+    { "asset_id": "a324ee62-d24a-4d53-83cc-073264a627eb", "label": "바닥 타일 대나무 숲 → public/art/tile-bamboo.png (512). 원본 이름 tile-bamboo.png" },
+    { "asset_id": "873c7144-a3f8-4ba6-83e5-75443d42ee1e", "label": "바닥 타일 달빛 궁궐 → public/art/tile-palace.png (512). 원본 이름 tile-palace.png" },
+    { "asset_id": "c467fafa-1fcc-4971-8737-ff08694150b3", "label": "바닥 타일 황천길 → public/art/tile-underworld.png (512). 원본 이름 tile-underworld.png" },
+    { "asset_id": "7bf94fc0-a4d4-4ac8-bc90-76048e058318", "label": "투사체 12종 시트 4×3 (표창 · 금 표창 · 달떡 · 보름달떡 / 여의주 · 용왕의 구슬 · 여우불 · 여우구슬 / 깃털 · 복돼지 · 황금 복돼지 · 강아지) → public/art/atlas.png 의 p-* 칸 + icon-w-* 10장. 원본 이름 sheet-proj.png. 아이콘 시트의 화풍 참고" },
+    { "asset_id": "54a8758f-ade3-4c0d-9fb7-5faf80257a4a", "label": "필드 아이템 8종 시트 4×2 (구슬 파랑 · 초록 · 분홍 · 엽전 / 떡 · 복주머니 · 부적 · 보물상자) → atlas.png 의 i-* 칸 + icon-x-cake · icon-x-coin. 원본 이름 sheet-items.png" },
+    { "asset_id": "6d38ef04-c090-41da-be0e-ad979e839583", "label": "장애물 3종 시트 3×1 (대나무 포기 · 궁궐 담 · 둥근 물) → atlas.png 의 ob-scatter · ob-walls · ob-pools 칸. 원본 이름 sheet-ob.png" },
+    { "asset_id": "07f8a261-ecd0-44fd-91be-e4966b1882bc", "label": "아이콘 16종 시트 4×4 (방울 · 범종 · 발톱 · 백호의 발톱 / 독안개 · 말발굽 · 천리마의 발굽 · 양털 구름 / 여의봉 · 힘의 부적 · 바람 · 등껍질 / 소매 · 부채 · 자석 · 인삼) → public/art/icon-*.png (96). 원본 이름 sheet-iconA.png" },
+    { "asset_id": "9d9cd605-5c81-43f5-ace7-26f31bb1eb6a", "label": "아이콘 12종 시트 4×3 (매듭 · 독주머니 · 약수 · 경전 / 활시위 · 강화 칼 · 하트 · 방패 / 신발 · 별 · 날개 · 카드) → public/art/icon-*.png (96). 원본 이름 sheet-iconB.png" }
   ]
 }

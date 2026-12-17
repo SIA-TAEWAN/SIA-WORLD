@@ -1,0 +1,189 @@
+{
+  "note": "시아집사(games/nyang) 고양이 무늬 그림 — 2026-12-17 (REDRAW-QUEUE 25번). 흰 고양이 자세(../poses/assets.json 의 asset)를 edit_asset_id 로 주어 털 색만 고친 그림. 받은 원본 PNG 는 git 에 넣지 않는다(_raw/ — 다시 만들 때 asset id 로 내려받아 _raw/<무늬>/<자세>.png 에 둔다). python art/pattern-build.py 가 흰 고양이 원본의 윤곽(알파)에 맞춰 public/art/cat/<무늬>/<자세>.webp 를 만든다.",
+  "credits": {
+    "limit": 600,
+    "used": 432,
+    "images": 36,
+    "per_image": 12
+  },
+  "common": {
+    "tool": "generate_game_art",
+    "model": "gemini-nano-banana-2.1",
+    "pixel": false,
+    "bg_mode": "transparent",
+    "width": 512,
+    "height": 512,
+    "resolution": "1K",
+    "style": "cute chibi mascot sticker, thick dark brown outline, flat bright colors, blush cheeks",
+    "style_asset_ids": "그 무늬의 sit (+ 옆모습 자세는 walk-1) — 얼룩 자리를 자세마다 같게"
+  },
+  "missing": "걷기 8칸(../walk/walk-a0~7) · 츄르 핥기 8칸(../churu/lick-0~7)의 무늬 그림은 아직 없다 — 화면은 걷기 4칸(walk-1 → 2 → 4 → 3) · 조르기(beg)로 대신한다 (src/ui/catart.ts patternPose)",
+  "patterns": {
+    "tuxedo": {
+      "name": "턱시도",
+      "prompt": "Keep this kitten exactly the same (pose, silhouette, outline, size, face, pink parts) — only change the fur colors into a TUXEDO cat: soft charcoal black (#5C5A68) on the top of the head, both ears, around the eyes, the back, the body sides, the upper legs and the tail; clean white on the muzzle with a white blaze up between the eyes, the chest, the belly, the paws (white socks) and the tail tip. Flat colors, same soft shading, no text.",
+      "poses": {
+        "sit": {
+          "asset_id": "a1d996eb-244a-4415-9760-0a0bbcacf14f",
+          "edit_asset_id": "0bba07ae-6c61-4835-a47b-9ccd8cc4f447"
+        },
+        "sit-blink": {
+          "asset_id": "d0c0154d-7582-4f2c-b02a-d7acab8698be",
+          "edit_asset_id": "82b06736-04ab-4c78-86de-461a4aedcf11"
+        },
+        "walk-1": {
+          "asset_id": "d5bd3187-b11c-414d-9467-0ed71ba18c5f",
+          "edit_asset_id": "2f52c6e6-f477-4bb3-b4de-390777fc7173"
+        },
+        "walk-2": {
+          "asset_id": "83ce1ce8-0ad8-41c0-9ea1-1c98ff078b5e",
+          "edit_asset_id": "fd8db068-c5df-470a-95e6-c07281e75e46"
+        },
+        "walk-3": {
+          "asset_id": "5ccee01b-609a-45ef-bffc-d82f1206e11e",
+          "edit_asset_id": "e9ff0485-07f8-49e3-9ec4-74280aaef50b"
+        },
+        "walk-4": {
+          "asset_id": "2b84f78a-ecdd-4a2b-9849-ff29c1a6f2e3",
+          "edit_asset_id": "bc7269cb-79fa-49bc-a878-9a17d36f56e3"
+        },
+        "loaf": {
+          "asset_id": "0ddb2839-22c3-4c3f-8f61-427c914feb43",
+          "edit_asset_id": "cdc2a81f-fbff-4857-b0b8-c852c946d2c1"
+        },
+        "sleep": {
+          "asset_id": "83d68e0b-c6b2-424f-ac42-327c1080c8f8",
+          "edit_asset_id": "436853fa-44d1-4d96-89ab-d2341ec24014"
+        },
+        "eat": {
+          "asset_id": "88a9f088-3c30-4070-9d4a-bbef4ee8793c",
+          "edit_asset_id": "2b850a0f-be76-41a4-8643-425c3bfa56f4"
+        },
+        "drink": {
+          "asset_id": "0ece30cc-a077-45d8-9f33-b0399aff4240",
+          "edit_asset_id": "4b269a00-f6ec-4227-b930-66b533796406"
+        },
+        "stretch": {
+          "asset_id": "81d8348f-5b89-4452-b904-699cbb0863db",
+          "edit_asset_id": "15ee9b64-72cf-4fcc-a951-0ad8630b36db"
+        },
+        "pounce": {
+          "asset_id": "0fa08ab5-bea1-495f-873b-f7f8997d900d",
+          "edit_asset_id": "6e7dd130-9c0e-45d5-b4d6-c3fc54495080"
+        },
+        "jump": {
+          "asset_id": "1eef51d4-4c5f-4cc6-a623-490622ca8bc4",
+          "edit_asset_id": "8ed2a871-2d24-4d04-bc88-8e775b5dd1d5"
+        },
+        "beg": {
+          "asset_id": "21290a03-f28d-485c-bdec-016d5befdcd6",
+          "edit_asset_id": "9cae1aea-6712-4fe5-addb-0fe762000b36"
+        },
+        "knead": {
+          "asset_id": "45612534-ad03-4881-8543-71c09008090f",
+          "edit_asset_id": "88018cc6-cabd-4a46-affe-ec7cae9af0be"
+        },
+        "belly": {
+          "asset_id": "ec82350f-acbc-4b3d-9f43-86c48f8344c3",
+          "edit_asset_id": "23b710db-cd79-4c3e-a6d3-3594a300b827"
+        },
+        "angry": {
+          "asset_id": "924d8424-3865-4980-aeb3-19fbba1c718e",
+          "edit_asset_id": "7169c3df-fa24-42f7-b866-796f4132ca81"
+        }
+      },
+      "rejected": [
+        {
+          "pose": "walk-4",
+          "asset_id": "860fc24b-fc45-423a-87de-54445bfafb33",
+          "why": "다리 모양이 원본과 다르게 나옴 (윤곽 겹침 0.970) — 한 번 다시 그림"
+        }
+      ]
+    },
+    "calico": {
+      "name": "삼색",
+      "prompt": "Keep this kitten exactly the same (pose, silhouette, outline, size, face, pink parts) — only change the fur into a CALICO cat: clean white base (face center, muzzle, chest, belly, legs, paws) with large flat patches: warm orange (#FFBA66) on one ear and that side of the forehead, soft charcoal black (#5C5A68) on the other ear and forehead, one orange and one charcoal patch on the body, tail charcoal with an orange patch. Flat colors, same soft shading, no text.",
+      "poses": {
+        "sit": {
+          "asset_id": "ed86761b-fe6c-430b-af0b-649f8f0ce7e9",
+          "edit_asset_id": "0bba07ae-6c61-4835-a47b-9ccd8cc4f447"
+        },
+        "sit-blink": {
+          "asset_id": "28512a3b-1617-4a56-b82e-c6ece884319f",
+          "edit_asset_id": "82b06736-04ab-4c78-86de-461a4aedcf11"
+        },
+        "walk-1": {
+          "asset_id": "791b4387-5654-499a-807b-536161db354b",
+          "edit_asset_id": "2f52c6e6-f477-4bb3-b4de-390777fc7173"
+        },
+        "walk-2": {
+          "asset_id": "340573a6-8610-4c80-b768-5602bab434f5",
+          "edit_asset_id": "fd8db068-c5df-470a-95e6-c07281e75e46"
+        },
+        "walk-3": {
+          "asset_id": "e6fd9462-3903-4c01-aaad-cecb5f486bf2",
+          "edit_asset_id": "e9ff0485-07f8-49e3-9ec4-74280aaef50b"
+        },
+        "walk-4": {
+          "asset_id": "808a98f5-bda9-4c62-9349-dafc37e8edce",
+          "edit_asset_id": "bc7269cb-79fa-49bc-a878-9a17d36f56e3"
+        },
+        "loaf": {
+          "asset_id": "aab8e57d-259f-40c7-b4fc-c6199bcb031e",
+          "edit_asset_id": "cdc2a81f-fbff-4857-b0b8-c852c946d2c1"
+        },
+        "sleep": {
+          "asset_id": "bcafe93a-7d6c-455d-9abf-3fc2dcf94784",
+          "edit_asset_id": "436853fa-44d1-4d96-89ab-d2341ec24014"
+        },
+        "eat": {
+          "asset_id": "76728721-4935-451f-b980-97532a15e857",
+          "edit_asset_id": "2b850a0f-be76-41a4-8643-425c3bfa56f4"
+        },
+        "drink": {
+          "asset_id": "e3df40f4-a9a2-45f7-ba45-f17fb8c4c8dd",
+          "edit_asset_id": "4b269a00-f6ec-4227-b930-66b533796406"
+        },
+        "stretch": {
+          "asset_id": "77b0efc5-acb6-44fe-baef-f8131bf8074c",
+          "edit_asset_id": "15ee9b64-72cf-4fcc-a951-0ad8630b36db"
+        },
+        "pounce": {
+          "asset_id": "6684acef-7255-4cd3-aa69-a7b88e6bd8a3",
+          "edit_asset_id": "6e7dd130-9c0e-45d5-b4d6-c3fc54495080"
+        },
+        "jump": {
+          "asset_id": "a02d0d8f-3ce1-4eb9-9ccc-60a4dd50c699",
+          "edit_asset_id": "8ed2a871-2d24-4d04-bc88-8e775b5dd1d5"
+        },
+        "beg": {
+          "asset_id": "b2f4026c-fe98-45e5-9718-d394a2c30f9d",
+          "edit_asset_id": "9cae1aea-6712-4fe5-addb-0fe762000b36"
+        },
+        "knead": {
+          "asset_id": "5ccdfaa1-274b-4f53-ad87-b6c5d95ae7c2",
+          "edit_asset_id": "88018cc6-cabd-4a46-affe-ec7cae9af0be"
+        },
+        "belly": {
+          "asset_id": "ab2cba4d-b34d-4c1a-a01c-a237141cc2c0",
+          "edit_asset_id": "23b710db-cd79-4c3e-a6d3-3594a300b827"
+        },
+        "angry": {
+          "asset_id": "6563f2b6-c45f-42be-961a-fafaa24feb43",
+          "edit_asset_id": "7169c3df-fa24-42f7-b866-796f4132ca81"
+        }
+      },
+      "patch_from_base": [
+        "walk-2"
+      ],
+      "patch_note": "walk-2 는 두 번 다 앞다리가 walk-1 처럼 나와서, 윤곽이 어긋난 다리 둘레만 흰 고양이 원본으로 덮었다 (그 자리는 삼색도 흰 털)",
+      "rejected": [
+        {
+          "pose": "walk-2",
+          "asset_id": "8f966dce-94dd-4cea-9167-5d6f6cc54674",
+          "why": "다리 모양이 원본과 다르게 나옴 (윤곽 겹침 0.970) — 한 번 다시 그림"
+        }
+      ]
+    }
+  }
+}

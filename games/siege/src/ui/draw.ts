@@ -2,11 +2,11 @@
  * 전장 그리기 (Canvas 2D). 기준 화면 높이 720 — 높이에 맞춰 늘이고 줄이며, 넓은 화면은 길을 더 넓게 보여 준다.
  * 게임 좌표(px, 길 0..2400)는 화면과 상관없다. 손님(1편)은 좌우를 뒤집어 그려 늘 내 성이 왼쪽이다 (mirror).
  *
- * 그림: 영웅 = 공용 옆모습 시트(hero.ts), 요괴 · 보스 = 시아디펜스 앞모습 그림(assets.ts foeUrl), 배경 = 공용 지역 배경 rNN.
+ * 그림: 영웅 = 공용 옆모습 시트(hero.ts), 요괴 · 보스 = 옆모습 그림(assets.ts foeSideUrl, 없으면 시아디펜스 앞모습), 성 · 부적 · 번개 = assets.ts artUrl, 배경 = 공용 지역 배경 rNN.
  * 성(십이지 성 · 요괴 성, 부서짐 3단계) · 땅 띠 · 투사체는 코드 그림 (ASSETS.md 'SpriteCook 으로 다시 그릴 것').
  * 천둥 북 번개 · 맞음 · 쓰러짐 · 성 폭발 · 얼음 · 땅울림 = pixelfx 효과 (shared/pixelfx.js, 못 읽으면 번개는 코드 그림).
  */
-import { bottomPad, foeUrl, img, pfxUrl, regionUrl } from '../assets.ts';
+import { artUrl, bottomPad, foeSideUrl, img, pfxUrl, preload, regionUrl } from '../assets.ts';
 import { PixelFx } from '../../../../shared/pixelfx.js';
 import { HERO, LANE_PX, SUB, type Side, type Sim, type SimEvent, type Unit } from '../rules.ts';
 import { FRAME, drawHero, heroArt } from './hero.ts';
@@ -108,7 +108,7 @@ export class FieldView {
   private puffs: Puff[] = [];
   private rings: Ring[] = [];
   private flash = 0;
-  private bolts: { x: number; born: number }[] = [];
+  private bolts: { x: number; born: number; art: number }[] = [];
   /** pixelfx 효과 (보기 좌표, 기준 px) */
   private pfx = new PixelFx(pfxUrl);
   private pfxLast = 0;
@@ -120,6 +120,8 @@ export class FieldView {
     this.cv = cv;
     this.ctx = cv.getContext('2d')!;
     this.pfx.load(['bolt', 'hit', 'poof', 'boom', 'frost', 'blunt']);
+    // 성 · 부적 · 번개 그림은 미리 (첫 프레임부터 그림 성이 보이게)
+    preload([...['a', 'b', 'y'].flatMap((k) => [0, 1, 2, 3].map((i) => artUrl(`castle-${k}-${i}`))), artUrl('seal'), artUrl('bolt-1'), artUrl('bolt-2'), artUrl('bolt-3')]);
   }
 
   /** 효과 하나 (한꺼번에 너무 많으면 건너뛴다 — 유닛이 많은 판에서 느려지지 않게) */
@@ -232,7 +234,8 @@ export class FieldView {
           for (let i = 0; i < 6; i++) {
             const bx = front + dir * (60 + i * 95 + Math.random() * 40);
             if (pfx) this.pfx.play('bolt', bx, GROUND_Y + 6, { scale: 2.2, delay: i * 0.06, flip: i % 2 === 1 });
-            else this.bolts.push({ x: bx, born: now + i * 40 });
+            // 그림 번개(bolt-1..3)는 픽셀 효과와 번갈아 한 줄 걸러, 픽셀 효과가 없으면 줄마다 (그림도 없으면 예전 코드 번개)
+            if (!pfx || i % 2 === 0) this.bolts.push({ x: bx, born: now + i * 40, art: 1 + (i % 3) });
           }
           this.shake = 12;
           break;
@@ -384,11 +387,78 @@ export class FieldView {
     c.stroke();
   }
 
-  // ---------- 성 (코드 그림) ----------
+  // ---------- 성 ----------
 
+  /**
+   * 성 그림 (castle-a 파란 지붕 = 화면 왼쪽 편 · castle-b 빨간 지붕 = 오른쪽 편 · castle-y 요괴 성, 부서짐 0..3).
+   * 그림은 성문이 오른쪽 → 화면 오른쪽 성은 뒤집는다. 아직 못 읽었으면 false (코드 그림으로).
+   */
+  private drawCastleArt(c: CanvasRenderingContext2D, sim: Sim, side: Side, now: number): boolean {
+    const kind = this.sides.castle[side];
+    const slot = this.screenSlot(side);
+    const ratio = sim.castleMax[side] > 0 ? Math.max(0, sim.castle[side]) / sim.castleMax[side] : 1;
+    const stage = ratio <= 0 ? 3 : ratio < 0.34 ? 2 : ratio < 0.67 ? 1 : 0;
+    const im = img(artUrl(`castle-${kind === 'yokai' ? 'y' : slot === 0 ? 'a' : 'b'}-${stage}`));
+    if (!im) return false;
+    const face = slot === 0 ? 1 : -1;
+    const hitT = now - this.castleHitAt[slot];
+    const W = 256;
+    const H = 320; // 그림 판 480×600 을 이 크기로
+    c.save();
+    c.translate(this.castleX(side), GROUND_Y + 10);
+    if (hitT < 160) c.translate((Math.random() - 0.5) * 6, 0);
+    c.save();
+    c.scale(face, 1);
+    c.drawImage(im, -W / 2, -H, W, H);
+    if (hitT < 140) {
+      const wh = whiteOf(im);
+      if (wh) {
+        c.globalAlpha = 0.45 * (1 - hitT / 140);
+        c.drawImage(wh, -W / 2, -H, W, H);
+      }
+    }
+    c.restore();
+    // 보스 성: 성문에 걸린 부적 · 결계 (보스를 쓰러뜨릴 때까지)
+    if (sim.boss && !sim.boss.killed && side === (this.mirror ? 0 : 1) && sim.mode === 'solo') {
+      const p = 0.75 + 0.25 * Math.sin(now / 200);
+      const gx = face * 66;
+      const seal = img(artUrl('seal'));
+      c.save();
+      c.globalAlpha = p;
+      if (seal) {
+        const sz = 92 + 4 * Math.sin(now / 200);
+        c.drawImage(seal, gx - sz / 2, -58 - sz / 2, sz, sz);
+      } else {
+        c.strokeStyle = '#B8A6FF';
+        c.lineWidth = 6;
+        c.beginPath();
+        c.arc(gx, -58, 40, 0, Math.PI * 2);
+        c.stroke();
+      }
+      c.restore();
+    }
+    // 연기 (많이 부서졌을 때)
+    if (stage >= 2) {
+      const top = stage >= 3 ? -90 : -210;
+      for (let i = 0; i < 3; i++) {
+        const t = (now / 1400 + i / 3) % 1;
+        c.globalAlpha = 0.5 * (1 - t);
+        c.fillStyle = '#9A8C7E';
+        c.beginPath();
+        c.arc(-20 + i * 24 + t * 10, top - t * 90, 14 + t * 18, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.globalAlpha = 1;
+    }
+    c.restore();
+    return true;
+  }
+
+  /** 성: 그림이 있으면 그림, 없으면 아래 코드 그림 */
   private drawCastle(c: CanvasRenderingContext2D, sim: Sim, side: Side, now: number) {
     const cx = this.castleX(side);
     if (cx < this.camX - 260 || cx > this.camX + this.viewW + 260) return;
+    if (this.drawCastleArt(c, sim, side, now)) return;
     const kind = this.sides.castle[side];
     const slot = this.screenSlot(side);
     const ratio = sim.castleMax[side] > 0 ? Math.max(0, sim.castle[side]) / sim.castleMax[side] : 1;
@@ -624,7 +694,7 @@ export class FieldView {
     let h: number;
     if (u.isFoe || u.isBoss) {
       h = u.isBoss ? BOSS_H : FOE_H;
-      const im = img(foeUrl(u.type, u.isBoss));
+      const im = img(foeSideUrl(u.type, u.isBoss));
       const bob = u.act === 'walk' ? Math.abs(Math.sin(now / 150 + u.id)) * 5 : 0;
       let sx = 1;
       let sy = 1;
@@ -720,7 +790,7 @@ export class FieldView {
       c.globalAlpha = 1 - t;
       if (d.u.isFoe || d.u.isBoss) {
         const h = d.u.isBoss ? BOSS_H : FOE_H;
-        const im = img(foeUrl(d.u.type, d.u.isBoss));
+        const im = img(foeSideUrl(d.u.type, d.u.isBoss));
         c.translate(d.x, y + (im ? bottomPad(im) * h : 0));
         c.scale((1 + t * 0.3) * (this.dirOnScreen(d.u.side) < 0 ? -1 : 1), 1 - t * 0.6);
         if (im) c.drawImage(im, -h / 2, -h, h, h);
@@ -786,6 +856,17 @@ export class FieldView {
     for (const b of this.bolts) {
       const t = (now - b.born) / 320;
       if (t < 0) continue;
+      const bim = img(artUrl(`bolt-${b.art}`));
+      if (bim) {
+        // 그림 번개: 하늘에서 땅까지 (그림 160×400), 처음에 살짝 크게
+        const bh = GROUND_Y + 10;
+        const bw = bh * 0.4 * (1 + 0.15 * (1 - t));
+        c.save();
+        c.globalAlpha = t < 0.5 ? 1 : 2 * (1 - t);
+        c.drawImage(bim, b.x - bw / 2, 0, bw, bh);
+        c.restore();
+        continue;
+      }
       c.save();
       c.globalAlpha = 1 - t;
       c.strokeStyle = '#FFE066';

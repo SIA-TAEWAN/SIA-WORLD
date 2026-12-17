@@ -1053,12 +1053,21 @@
       if (one) a.addEventListener('click', () => markSeen([games[0].id]));
       const pics = games.slice(0, 4);
       const collage = document.createElement('div');
-      collage.className = `collage n${pics.length}`;
-      collage.append(...pics.map((g) => {
+      const fill = () => {
+        collage.className = `collage n${pics.length}`;
+        collage.replaceChildren(...pics.map((g) => {
+          const img = document.createElement('img');
+          img.src = cardImage(g); img.onerror = () => { img.onerror = null; img.src = g.image; }; img.alt = ''; img.loading = 'lazy';
+          return img;
+        }));
+      };
+      if (c.image && !one) {
+        // 묶음 전용 그림 (GROUPS 의 image). 못 불러오면 아래 콜라주로
         const img = document.createElement('img');
-        img.src = cardImage(g); img.onerror = () => { img.onerror = null; img.src = g.image; }; img.alt = ''; img.loading = 'lazy';
-        return img;
-      }));
+        img.src = c.image; img.onerror = fill; img.alt = ''; img.loading = 'lazy';
+        collage.className = 'collage n1';
+        collage.append(img);
+      } else fill();
       const info = document.createElement('div');
       info.className = 'gi';
       const h = document.createElement('h3');
