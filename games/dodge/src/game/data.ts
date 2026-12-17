@@ -156,7 +156,8 @@ export const YOKAI: Record<string, PlayerDef> = {
   tiger2: Y('tiger2', '장산범', 'b-jangsanbeom', [5, 4, 3, 4], 6, sp('흰 털 회오리슛', 'spiral', 'none', '#F0F0F0', '', 1.15), sp('산울림슛', 'straight', 'freeze', '#D0D0E0', '', 1.2)),
 };
 
-export const playerDef = (id: string): PlayerDef => (CHARS as Record<string, PlayerDef>)[id] ?? YOKAI[id] ?? CHARS.tiger;
+// 제 것(own)만 본다: 상대 기기가 보낸 id 가 '__proto__' · 'constructor' 여도 호랑이로 (그리기가 멈추지 않게)
+export const playerDef = (id: string): PlayerDef => (Object.hasOwn(CHARS, id) ? (CHARS as Record<string, PlayerDef>)[id] : Object.hasOwn(YOKAI, id) ? YOKAI[id] : CHARS.tiger);
 
 // ---------------------------------------------------------------- AI 성향
 

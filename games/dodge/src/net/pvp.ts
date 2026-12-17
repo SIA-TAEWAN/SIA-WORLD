@@ -124,7 +124,10 @@ export class Room {
     ch.onPresence((list) => {
       const all = list.filter((m) => m.meta && typeof m.meta.id === 'string');
       // 상대 기기가 보낸 값은 모양을 맞춘 뒤에 쓴다 (팀이 배열이 아니면 방 카드 그리기가 멈춘다)
-      for (const m of all) m.meta.team = (Array.isArray(m.meta.team) ? m.meta.team : []).filter((t) => typeof t === 'string').slice(0, 4);
+      for (const m of all) {
+        m.meta.team = (Array.isArray(m.meta.team) ? m.meta.team : []).filter((t) => typeof t === 'string').slice(0, 4);
+        m.meta.name = String(m.meta.name ?? '').slice(0, 12); // 이름이 글자가 아니면 방 카드 그리기가 멈춘다
+      }
       all.sort((a, b) => (a.meta.at - b.meta.at) || (a.key < b.key ? -1 : 1));
       // 이미 둘이 정해진 방: 그 둘이 남아 있는 동안은 앞자리 (기기 시계가 이른 셋째가 들어와도 밀려나지 않는다)
       const here = this.pair.length === 2 && this.pair.every((id) => all.some((m) => m.meta.id === id));
@@ -142,6 +145,11 @@ export class Room {
         const s = msg as unknown as StartMsg;
         if (s.guest?.id !== this.meta.id || s.n === this.lastStart || s.v !== NET_V || this.players[0]?.id !== s.host?.id) return; // 내 방장이 아닌 사람의 시작도 // 판본이 다른 방장(옛 탭)의 시작은 받지 않는다
         this.lastStart = s.n;
+        // 방장 기기가 보낸 값도 모양을 맞춘다 (팀이 배열이 아니거나 이름이 글자가 아니면 경기 준비가 멈춘다)
+        for (const p of [s.host, s.guest]) {
+          p.name = String(p.name ?? '').slice(0, 12);
+          p.team = (Array.isArray(p.team) ? p.team : []).filter((t) => typeof t === 'string').slice(0, 4);
+        }
         this.startFns.forEach((f) => f(s));
         return;
       }

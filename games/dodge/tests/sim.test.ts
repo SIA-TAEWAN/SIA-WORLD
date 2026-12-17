@@ -459,3 +459,11 @@ describe('혼자 하는 판 도움 (첫 3분 검토)', () => {
     expect(run(false)).toBe(false);
   });
 });
+
+describe('선수 찾기 (playerDef)', () => {
+  it('모르는 id · 객체에 원래 있는 이름은 호랑이로', async () => {
+    const { playerDef, CHARS } = await import('../src/game/data.ts');
+    for (const id of ['__proto__', 'constructor', 'toString', 'nope']) expect(playerDef(id)).toBe(CHARS.tiger);
+    expect(playerDef('rat')).toBe(CHARS.rat);
+  });
+});
