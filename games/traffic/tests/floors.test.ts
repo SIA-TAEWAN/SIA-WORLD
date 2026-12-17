@@ -4,7 +4,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FLOOR_ORDER, FLOORS, floorOf, TOWER_FLOOR_INDEX, TOWER_TILE, urlOfFile } from '../src/ui/floors.ts';
 import { heroUrl } from '../src/ui/art.ts';
-import { VILLAGE_ART, villageUrl } from '../src/ui/themes.ts';
+import { PACK_PARTS, packUrl, VILLAGE_ART, villageUrl } from '../src/ui/themes.ts';
+import { THEME_IDS } from '../src/ui/theme-data.ts';
 import { BIG_FRIENDS, SMALL_FRIENDS } from '../src/rules.ts';
 
 const ROOT = resolve(__dirname, '../../..');
@@ -57,6 +58,15 @@ describe('가져다 쓰는 그림', () => {
     for (const n of VILLAGE_ART) {
       expect(existsSync(resolve(ROOT, `games/village/public/art/${n}.png`)), n).toBe(true);
       expect(villageUrl(n), n).toBeTruthy();
+    }
+  });
+});
+
+describe('파는 테마 그림', () => {
+  it('테마 5종마다 길 · 바위 2 · 장식 4 그림 파일이 있고 빌드 주소가 잡힌다', () => {
+    for (const id of THEME_IDS) for (const part of PACK_PARTS) {
+      expect(existsSync(resolve(__dirname, `../src/art/themes/${id}-${part}.webp`)), `${id}-${part}`).toBe(true);
+      expect(packUrl(id, part), `${id}-${part}`).toBeTruthy();
     }
   });
 });
