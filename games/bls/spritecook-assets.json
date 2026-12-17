@@ -1,0 +1,20 @@
+{
+  "_note": "시아블럭스와이프 그림 (2026-12-17). 모델: gemini-nano-banana-2.1 (1K · 16:9 · 도트 아님 · smart_crop 끔). 원본 PNG 는 저장소에 없다 — asset id 로 다시 받아 python scripts/art.py fluffs|card <파일> 로 만든다.",
+  "assets": [
+    {
+      "asset_id": "23a9b361-c1c6-41fd-8c2c-69abdc21b50b",
+      "sha12": "94b750f8bf4d",
+      "label": "솜뭉치 8색 시트 4×2 (투명 배경, 얼굴 없음 · 머리 장식 포함: 빨강 리본 · 주황 방울 · 노랑 잎 · 초록 새싹 / 하늘 구름 · 파랑 지느러미 · 보라 별 · 분홍 하트) → public/art/fluffs.webp (256×256 칸 4×2)"
+    },
+    {
+      "asset_id": "8564b7f4-f710-47f0-b85c-c36c2dfe44b3",
+      "sha12": "7464ccb9e6e9",
+      "label": "로비 카드 (배경 포함, 솜뭉치 시트를 참고 그림으로 · 아래 시안의 보라 솜뭉치를 둥글게 고친 것) → shared/images/card-bls.png · .webp (가운데 16:10 을 640×400 으로)"
+    },
+    {
+      "asset_id": "d001a88e-571e-40e5-950e-6463c52ccc9e",
+      "sha12": "aa243abdee3e",
+      "label": "(쓰지 않음) 로비 카드 첫 시안: 왼쪽 아래 보라 솜뭉치 몸이 별 모양이라 고쳐 그림"
+    }
+  ]
+}

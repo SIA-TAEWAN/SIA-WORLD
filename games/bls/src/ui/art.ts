@@ -1,4 +1,5 @@
-// 판 그림: 판 틀 · 바닥 · 솜뭉치 · 구덩이 · 문 · 상자 · 얼음 · 막대 · 가시. 모두 코드로 그린다 (색 · 얼굴은 모든 테마에서 같다).
+// 판 그림: 판 틀 · 바닥 · 솜뭉치 · 구덩이 · 문 · 상자 · 얼음 · 막대 · 가시. 솜뭉치 몸통만 그림 파일(public/art/fluffs.webp)이고
+// 나머지는 코드로 그린다 (색 · 얼굴은 모든 테마에서 같다). 그림을 못 불러오면 몸통도 코드 그림.
 import { santaHat } from '../../../../shared/season.js';
 import { FONT } from '../../../../shared/theme.js';
 import { SPIKE_DOWN, SPIKE_UP, spikeUp, WALL, type BlsState, type Board, type Dir, type PitDef } from '../rules.ts';
@@ -27,6 +28,18 @@ const rnd = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return 
 
 // ---------- 솜뭉치 ----------
 const bodies = new Map<string, HTMLCanvasElement>();
+/**
+ * 솜뭉치 몸통 그림 (SpriteCook, 얼굴 없음 · 머리 장식 포함): 256×256 칸 4×2, FLUFFS 순서.
+ * 칸은 코드 그림의 몸통 캔버스(130 단위)와 같은 자리 · 크기라 (scripts/art.py) 눈 · 입은 그대로 코드로 얹는다.
+ * 못 불러오면 null 인 채로 코드 그림을 쓴다.
+ */
+const SHEET_CELL = 256;
+let sheet: HTMLImageElement | null = null;
+if (typeof Image !== 'undefined') {
+  const im = new Image();
+  im.onload = () => { if (im.naturalWidth >= SHEET_CELL * 4 && im.naturalHeight >= SHEET_CELL * 2) { sheet = im; bodies.clear(); } };
+  im.src = new URL(`${import.meta.env.BASE_URL}art/fluffs.webp`, location.href).href;
+}
 /** 털 몸통 (얼굴 없이). 크기마다 한 번만 그려 둔다 */
 function body(color: number, px: number): HTMLCanvasElement {
   const key = `${color}:${px}`;
@@ -36,6 +49,13 @@ function body(color: number, px: number): HTMLCanvasElement {
   cv = document.createElement('canvas');
   cv.width = cv.height = Math.max(8, Math.round(px * 1.3));
   const x = cv.getContext('2d')!, f = fluffOf(color), s = px / 100;
+  if (sheet) {
+    const i = (color - 1 + FLUFFS.length) % FLUFFS.length;
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    x.drawImage(sheet, (i % 4) * SHEET_CELL, Math.floor(i / 4) * SHEET_CELL, SHEET_CELL, SHEET_CELL, 0, 0, cv.width, cv.height);
+    bodies.set(key, cv);
+    return cv;
+  }
   x.translate(cv.width / 2, cv.height / 2 + 4 * s); x.scale(s, s);
   x.lineCap = 'round'; x.lineJoin = 'round';
   deco(x, f.deco, f);
