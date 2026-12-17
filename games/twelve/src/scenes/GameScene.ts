@@ -14,8 +14,12 @@ import { phaserFx, phaserLoadFx } from '../../../../shared/pixelfx.js';
 /** pixelfx 효과 (shared/images/pixelfx, 실행 중 주소): 처치 · 폭발 · 치명타 */
 const pfxUrl = (n: string) => new URL(`shared/images/pixelfx/${n}.webp`, new URL('../../', document.baseURI)).href;
 const PFX_DEPTH = 56;
+/** 보스 공격 효과 · 든 무기가 보이는 시간(초) · 든 무기의 크기 (화면 px) */
+const BOSS_FX_T = 0.36;
+const WEAPON_T = 0.3;
+const WEAPON_SIZE = { sword: 66, spear: 78, bow: 56, fan: 56 } as const;
 import { H, W, dropIcon, dropName } from './view';
-import { BOSS_ATK_FRAME, ENEMY_TINT, EXIT_FRAME, HARD_BOSS_TINT, HERO_COLS, HERO_FRAME, HERO_FRAMES, HERO_ROLL_ORIGIN, HERO_ROWS, HERO_FEET, SIDE_FEET, SIDE_FRAMES, sideScale, DECO_CELL, DECO_SKIP, DUAL_FRAME, TILESET_CELL, artFor, bossAtkArt, decoArt, eliteArt, floorOf, groundOf, hasArt, slowArt, slowTiles, wallArt, wallTiles } from './art';
+import { BOSS_ATK_FRAME, ENEMY_TINT, EXIT_FRAME, HARD_BOSS_TINT, HERO_COLS, HERO_FRAME, HERO_FRAMES, HERO_ROLL_ORIGIN, HERO_ROWS, HERO_FEET, SIDE_FEET, SIDE_FRAMES, sideScale, DECO_CELL, DECO_SKIP, DUAL_FRAME, TILESET_CELL, BOSS_FX_TILED, artFor, bossAtkArt, bossFxArt, decoArt, eliteArt, floorOf, groundOf, hasArt, slowArt, slowTiles, wallArt, wallTiles, type OptionalArt } from './art';
 
 const WORLD_W = MAP_W * TILE;
 /** 대원 그림의 몸 반 폭 (꼬리 · 무기 빼고) · 벽 무늬가 칸 경계 밖으로 튀어나오는 정도 · 그림을 미는 최대 거리 (heroWallNudge) */
@@ -58,6 +62,8 @@ export interface SceneHooks {
   numbers(): boolean;
   /** 레어·열쇠가 떨어졌다 (진동) */
   rare(): void;
+  /** 든 무기의 아이콘 그림 이름 (ic-w-<종류>-<등급>). 휘두르는 순간 손에 든 무기로 그린다 — 없으면 그리지 않는다 */
+  weaponArt?(): string | null;
 }
 
 const isRare = (d: Drop) => d.t === 'key' || (d.t === 'item' && d.rare);
@@ -120,6 +126,13 @@ export class GameScene extends Phaser.Scene {
   /** 보스 공격 동작: 예고가 끝난 뒤 내려치기 칸을 보여 줄 시각 · 지난 프레임의 예고 여부 */
   private bossStrikeUntil = 0;
   private bossWasBusy = false;
+  /** 보스 공격 효과: 지난 프레임에 보이던 보스의 예고(→ 효과 그림 이름) · 터진 자리에 잠깐 남는 그림 */
+  private bossWarns = new Map<Warn, string>();
+  private bossFx: { key: string; w: Warn; t: number }[] = [];
+  /** 휘두르는 순간 손에 든 무기 (그림 이름 · 남은 시간 · 지난 프레임의 swing) */
+  private weaponKey: string | null = null;
+  private weaponT = 0;
+  private lastSwing = 0;
   private chunks = new Map<number, Phaser.GameObjects.Image>();
   private views = new Map<number, Phaser.GameObjects.Image>();
   private free: Phaser.GameObjects.Image[] = [];
@@ -164,6 +177,11 @@ export class GameScene extends Phaser.Scene {
     this.lastUniqueCd = 0;
     this.bossStrikeUntil = 0;
     this.bossWasBusy = false;
+    this.bossWarns.clear();
+    this.bossFx = [];
+    this.weaponKey = null;
+    this.weaponT = 0;
+    this.lastSwing = 0;
     this.exitImg = null;
     this.lastSound.clear();
   }
@@ -193,6 +211,10 @@ export class GameScene extends Phaser.Scene {
     this.load.once('complete', () => this.load.off('loaderror', onError));
     if (hasArt('exit')) this.load.spritesheet('exit', artUrl('exit'), { frameWidth: EXIT_FRAME, frameHeight: EXIT_FRAME });
     if (hasArt(`ic-u-${id}`)) this.load.image(`ic-u-${id}`, artUrl(`ic-u-${id}`));
+    // 든 무기 (등급 아이콘): 휘두르는 순간 손에 그린다
+    const wpn = this.hooks.weaponArt?.() ?? null;
+    if (wpn && hasArt(wpn as OptionalArt)) this.load.image(wpn, artUrl(wpn));
+    this.weaponKey = wpn;
     // 보스 공격 동작 (예고 · 내려치기 두 칸)
     const atk = this.run.map.boss ? bossAtkArt(BOSSES[bossIdOf(this.run.map)].art) : null;
     if (atk) this.load.spritesheet(atk, artUrl(atk), { frameWidth: BOSS_ATK_FRAME, frameHeight: BOSS_ATK_FRAME });
@@ -588,6 +610,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
     // 공격 예고 (빨간 범위: 옅은 전체 + 차오르는 안쪽)
+    this.bossFxStep(s, dt);
     for (const w of s.warns) {
       this.drawWarn(g, w);
       // 성벽 화살 (7지형): 예고 자리로 화살이 떨어진다
@@ -652,6 +675,7 @@ export class GameScene extends Phaser.Scene {
     if (p.hurt > 0) this.hero.setTint(COLOR.pink);
     else if (p.buff.atkT > 0 || p.buff.speedT > 0 || p.buff.guardT > 0 || p.buff.critT > 0) this.hero.setTint(COLOR.primaryLight);
     else this.hero.clearTint();
+    this.drawWeapon(p, dt, dead || rolling);
 
     // 고유 스킬을 쓴 순간: 머리 위에 스킬 그림이 떠오르고, 발밑에 충격 고리
     if (p.uniqueCd > this.lastUniqueCd + 0.5) {
@@ -941,6 +965,94 @@ export class GameScene extends Phaser.Scene {
     const elite = !e.bossDef && e.elite ? eliteArt(e.kind) : null;
     const key = e.bossDef ? e.bossDef.art : elite && this.textures.exists(elite) ? elite : e.def.art;
     return this.textures.exists(key) ? key : 'enemy-fallback';
+  }
+
+  /**
+   * 보스 공격 효과 (그림만 — 규칙과 무관): 보스가 낸 예고가 다 차서 사라진 순간(끊긴 것은 t 가 남아 있다) 그 범위에 보스마다의 그림을 잠깐 보여 준다.
+   * 둘레 전체를 치는 큰 원(r ≥ 200 · 구슬을 쏘는 것)은 충격 고리(boom)가 이미 그린다. 그림을 못 읽으면 아무것도 하지 않는다
+   */
+  private bossFxStep(s: RunState, dt: number) {
+    for (const [w, key] of this.bossWarns) {
+      if (s.warns.includes(w)) continue;
+      this.bossWarns.delete(w);
+      if (w.t <= 0 && w.delay <= 0 && this.bossFx.length < 24) this.bossFx.push({ key, w, t: BOSS_FX_T });
+    }
+    for (const w of s.warns) {
+      if (w.src < 0 || w.shape === 'none' || this.bossWarns.has(w)) continue;
+      const boss = s.enemies.find((e) => e.id === w.src)?.bossDef;
+      if (!boss || (w.shape === 'circle' && (w.r >= 200 || w.after === 'nova'))) continue;
+      const key = bossFxArt(boss.id, w.shape === 'line' && w.after === 'dash' ? 'dash' : w.shape);
+      if (key && this.textures.exists(key)) this.bossWarns.set(w, key);
+    }
+    for (let i = this.bossFx.length - 1; i >= 0; i--) {
+      const f = this.bossFx[i];
+      f.t -= dt;
+      if (f.t <= 0) {
+        this.bossFx.splice(i, 1);
+        continue;
+      }
+      const w = f.w;
+      const k = 1 - f.t / BOSS_FX_T; // 0 → 1
+      const grow = 0.7 + 0.3 * Math.min(1, k * 3);
+      const alpha = Math.min(1, (1 - k) * 2.2);
+      if (w.shape === 'circle') {
+        this.sprite(f.key, 9).setPosition(w.x, w.y).setDisplaySize(w.r * 2.2 * grow, w.r * 2.2 * grow).setAlpha(alpha);
+      } else if (w.shape === 'arc') {
+        // 오른쪽으로 볼록한 초승달을 치는 쪽으로 돌려 놓는다 (fx-slash 와 같은 방식)
+        const h = w.r * 1.5 * Math.min(1, w.half / 1.1);
+        this.sprite(f.key, 59).setPosition(w.x + Math.cos(w.ang) * w.r * 0.66, w.y + Math.sin(w.ang) * w.r * 0.66).setRotation(w.ang).setDisplaySize(h * 0.62 * grow, h).setAlpha(alpha);
+      } else {
+        const c = Math.cos(w.ang), sn = Math.sin(w.ang);
+        const tiled = BOSS_FX_TILED.some((n) => f.key === `bfx-${n}`);
+        if (!tiled) {
+          // 한 장을 줄 길이만큼: 앞으로 뻗어 나간다
+          const len = w.len * (0.55 + 0.45 * Math.min(1, k * 3));
+          this.sprite(f.key, 59).setPosition(w.x + (c * len) / 2, w.y + (sn * len) / 2).setRotation(w.ang).setDisplaySize(len, w.w * (f.key === 'bfx-dash' ? 0.8 : 1.3)).setAlpha(alpha * (f.key === 'bfx-dash' ? 0.85 : 1));
+          continue;
+        }
+        // 줄을 따라 늘어놓는다 (쇠가시 · 다리 · 물결): 앞에서부터 차례로 솟는다
+        const src = this.textures.get(f.key).getSourceImage();
+        const h = w.w * 1.25;
+        const each = Math.max(40, (h * src.width) / src.height);
+        const n = Math.max(1, Math.min(12, Math.round(w.len / each)));
+        for (let j = 0; j < n; j++) {
+          const up = Math.max(0, Math.min(1, k * 4 - (j / n) * 1.2));
+          if (up <= 0) continue;
+          const d = (w.len * (j + 0.5)) / n;
+          this.sprite(f.key, 59).setPosition(w.x + c * d, w.y + sn * d).setRotation(w.ang).setFlipY(c < 0).setDisplaySize(w.len / n, h * (0.6 + 0.4 * up)).setAlpha(alpha);
+        }
+      }
+    }
+  }
+
+  /**
+   * 든 무기 (그림만): 공격한 순간부터 잠깐, 손에 든 무기(등급 아이콘)를 바라보는 쪽으로 휘두른다 — 대원 그림은 빈손이라 무기를 따로 얹는다.
+   * 아이콘은 손잡이가 왼쪽 아래 · 끝이 오른쪽 위(-45도)를 본다. 칼 · 부채 = 휘두르기, 창 = 찌르기, 활 = 겨누기(화살 끝이 왼쪽 아래)
+   */
+  private drawWeapon(p: RunState['p'], dt: number, hide: boolean) {
+    const key = this.weaponKey;
+    if (p.swing > this.lastSwing + 0.01) this.weaponT = WEAPON_T;
+    this.lastSwing = p.swing;
+    if (this.weaponT <= 0) return;
+    this.weaponT -= dt;
+    if (hide || !key || !this.textures.exists(key)) return;
+    const k = Math.min(1, 1 - this.weaponT / WEAPON_T); // 0 → 1
+    const fa = Math.atan2(p.fy, p.fx);
+    const kind = this.run.weapon.kind;
+    const swing = Math.min(1, k * 2.2); // 앞 절반에 휘두르고 뒤 절반은 든 채로
+    const side = this.faceLeft ? -1 : 1;
+    let ang = fa;
+    let reach = 20;
+    if (kind === 'sword') ang = fa + side * (-1.15 + 2.3 * swing);
+    else if (kind === 'fan') ang = fa + side * (-0.6 + 1.2 * swing);
+    else if (kind === 'spear') reach = 6 + 26 * Math.sin(Math.min(1, k * 1.6) * Math.PI);
+    const hx = p.x + this.wallNudge + Math.cos(ang) * reach;
+    const hy = p.y - 8 + Math.sin(ang) * reach * 0.8;
+    // 위(뒤)를 볼 때는 몸 뒤에, 그 밖에는 몸과 휘두른 자국(59) 앞에
+    const v = this.sprite(key, Math.sin(fa) < -0.35 ? this.hero.depth - 0.000001 : 59.5);
+    if (kind === 'bow') v.setPosition(hx, hy).setRotation(fa - Math.PI * 0.75);
+    else v.setOrigin(0.18, 0.82).setPosition(hx, hy).setRotation(ang + Math.PI / 4);
+    v.setDisplaySize(WEAPON_SIZE[kind], WEAPON_SIZE[kind]).setAlpha(Math.min(1, (1 - k) * 4));
   }
 
   private drawWarn(g: Phaser.GameObjects.Graphics, w: Warn) {

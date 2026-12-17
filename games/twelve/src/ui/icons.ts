@@ -12,7 +12,7 @@ type IconName =
   | 'sword' | 'spear' | 'bow' | 'fan' | 'armor' | 'acc-mp' | 'acc-speed' | 'acc-crit' | 'acc-potion' | 'acc-coin' | 'star'
   | 'hp' | 'mp' | 'stone' | 'key' | 'coin'
   | 'sk-triple' | 'sk-dash' | 'sk-spin' | 'sk-throw' | 'sk-rain' | 'sk-fork' | 'sk-tornado' | 'sk-bolt'
-  | 'roll' | `u-${string}` | `w-${string}`;
+  | 'roll' | `u-${string}` | `w-${string}` | `a-${number}` | 'shop' | 'forge' | 'bag' | 'camp';
 
 /** 글자 그림 → 아이콘 이름. 자료에 적힌 글자를 그대로 읽어 짝을 짓는다 (글자를 바꿔도 따라간다) */
 const BY_EMOJI = new Map<string, IconName>();
@@ -42,8 +42,9 @@ export const icon = (emoji: string) => {
   return name ? img(name, emoji) : emoji;
 };
 
-/** 장비 아이콘: 무기는 등급마다 다른 그림(ic-w-<종류>-<등급>), 없으면 종류 그림 → 글자 그림 */
+/** 장비 아이콘: 무기 · 갑옷은 등급마다 다른 그림(ic-w-<종류>-<등급> · ic-a-<등급>), 없으면 종류 그림 → 글자 그림 */
 export const itemIcon = (d: ItemDef) => {
+  if (d.slot === 'armor' && hasArt(`ic-a-${d.tier}`)) return img(`a-${d.tier}`, d.icon);
   if (d.slot === 'weapon' && d.kind && hasArt(`ic-w-${d.kind}-${d.tier}`)) return img(`w-${d.kind}-${d.tier}`, d.icon);
   return icon(d.icon);
 };
@@ -56,4 +57,8 @@ export const IC = {
   hp: img('hp', '❤️'),
   mp: img('mp', '💧'),
   roll: img('roll', '🌀'),
+  shop: img('shop', '🛒'),
+  forge: img('forge', '⚒️'),
+  bag: img('bag', '🎒'),
+  camp: img('camp', '🏕️'),
 } as const;
