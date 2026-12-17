@@ -144,6 +144,22 @@ ok((await signUp('late1', '10.0.2.1')) === '', '있는 아이디 요청은 가�
 await age(48);
 
 // ---------- 4. 전체 제한 ----------
+// 한꺼번에 온 요청: 훅만 먼저 지나가고 계정은 아직 없어도 서로를 센다
+let burst = '';
+for (let i = 1; i <= 5; i++) burst += await hook(`burst${i}`, `10.8.0.${i}`);
+ok(burst === '', '한꺼번에 온 요청 5개 통과 (IP 모두 다름)');
+ok((await hook('burst6', '10.8.0.6')) === 'signup_hour_limit', '계정이 생기기 전이어도 6번째 → signup_hour_limit');
+ok((await hook('burst7', 'not-an-ip')) === 'signup_hour_limit', 'IP 를 못 읽는 요청도 마찬가지');
+await age(48);
+// 다른 IP 에서 먼저 실패한 요청에 남의 가입이 붙지 않는다
+await hook('moved1', '10.8.1.1');
+await db.exec(`update public.signup_log set at = at - interval '2 minutes' where login_id = 'moved1'`);
+await signUp('moved1', '10.8.1.2');
+ok((await signUp('movea', '10.8.1.1')) === '' && (await signUp('moveb', '10.8.1.1')) === '' && (await signUp('movec', '10.8.1.1')) === '', '실패했던 IP 는 남의 가입을 떠안지 않음 (3계정 그대로)');
+await age(48);
+await db.exec(`update public.app_settings set value = '1e30'::jsonb where key = 'signup_ip_day'`);
+ok((await one(`select public._signup_limit('signup_ip_day', 3) r`)) === 100000, '너무 큰 값은 잘라서 읽음 (예외로 제한이 꺼지지 않음)');
+await db.exec(`update public.app_settings set value = '3'::jsonb where key = 'signup_ip_day'`);
 for (let i = 1; i <= 5; i++) ok((await signUp(`hour${i}`, `10.1.0.${i}`)) === '', `1시간 안 ${i}번째 (IP 모두 다름)`);
 ok((await signUp('hour6', '10.1.0.6')) === 'signup_hour_limit', '1시간 6번째 → signup_hour_limit');
 ok((await signUp('hour6', null)) === 'signup_hour_limit', 'IP 를 몰라도 전체 제한은 걸림');

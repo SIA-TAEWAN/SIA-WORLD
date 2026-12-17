@@ -49,7 +49,7 @@ declare v jsonb;
 begin
   select value into v from public.app_settings where key = p_key;
   if v is null or jsonb_typeof(v) <> 'number' then return p_default; end if;
-  return greatest(0, least(100000, (v #>> '{}')::numeric::int));
+  return least(100000, greatest(0, (v #>> '{}')::numeric))::int;
 end $$;
 revoke all on function public._signup_limit(text, int) from public, anon, authenticated;
 
@@ -61,6 +61,7 @@ declare
   login text := lower(split_part(coalesce(p_email, ''), '@', 1));
   h text := public._signup_ip_hash(p_ip);
   n int;
+  pend int;
 begin
   if coalesce(p_email, '') !~* '^[a-z0-9]{4,16}@sia-world\.local$' then return 'signup_bad_email'; end if;
   perform pg_advisory_xact_lock(hashtext('sia-signup-guard'));
@@ -70,14 +71,21 @@ begin
     select count(distinct l.login_id) into n from public.signup_log l
      where l.ip_hash = h and l.at > now() - interval '24 hours' and l.login_id <> login
        and (l.at > now() - interval '60 seconds'
-         or exists (select 1 from public.profiles p where p.login_id = l.login_id and p.created_at >= l.at));
+         -- 그 아이디의 마지막 요청만 가입으로 센다 (먼저 실패한 다른 IP 의 요청에 남의 가입이 붙지 않게)
+         or (exists (select 1 from public.profiles p where p.login_id = l.login_id and p.created_at >= l.at)
+             and not exists (select 1 from public.signup_log l2 where l2.login_id = l.login_id and l2.id > l.id)));
     if n >= public._signup_limit('signup_ip_day', 3) then return 'signup_ip_limit'; end if;
   end if;
 
+  -- 훅은 지나갔지만 아직 계정이 안 생긴 요청(60초)도 더한다: 훅과 계정 만들기 사이에 한꺼번에 온 요청이
+  -- 서로를 못 보고 모두 지나가는 것을 막는다.
+  select count(distinct l.login_id) into pend from public.signup_log l
+   where l.at > now() - interval '60 seconds' and l.login_id <> login
+     and not exists (select 1 from public.profiles p where p.login_id = l.login_id);
   select count(*) into n from public.profiles p where p.created_at > now() - interval '1 hour';
-  if n >= public._signup_limit('signup_hour', 5) then return 'signup_hour_limit'; end if;
+  if n + pend >= public._signup_limit('signup_hour', 5) then return 'signup_hour_limit'; end if;
   select count(*) into n from public.profiles p where p.created_at > now() - interval '24 hours';
-  if n >= public._signup_limit('signup_day', 20) then return 'signup_day_limit'; end if;
+  if n + pend >= public._signup_limit('signup_day', 20) then return 'signup_day_limit'; end if;
 
   insert into public.signup_log (login_id, ip_hash) values (login, h);
   return null;
