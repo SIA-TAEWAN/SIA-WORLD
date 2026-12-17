@@ -49,9 +49,9 @@ try {
   ];
   const hash = (f) => crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'src', f))).digest('hex').slice(0, 10);
   const named = (f) => f.replace(/\.(\w+)$/, `-${hash(f)}.$1`);
-  for (const f of ['main.js', 'download.js', 'style.css', 'cover.webp']) fs.copyFileSync(path.join(ROOT, 'src', f), path.join(dist, 'assets', named(f)));
+  for (const f of ['main.js', 'download.js', 'fit.js', 'style.css', 'cover.webp']) fs.copyFileSync(path.join(ROOT, 'src', f), path.join(dist, 'assets', named(f)));
   let html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  for (const f of ['main.js', 'download.js', 'style.css', 'cover.webp']) html = html.replaceAll(`./src/${f}`, `./assets/${named(f)}`);
+  for (const f of ['main.js', 'download.js', 'fit.js', 'style.css', 'cover.webp']) html = html.replaceAll(`./src/${f}`, `./assets/${named(f)}`);
   html = html.replace('__GAME__', JSON.stringify({ exe: `assets/${name}`, files }));
   fs.writeFileSync(path.join(dist, 'index.html'), html);
 } finally {
