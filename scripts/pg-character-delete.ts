@@ -263,9 +263,13 @@ ok((await one(`select count(*)::int r from public.profiles where id = $1`, [A]))
 await q(`update public.game_rooms set status = 'waiting' where id = $1`, [room3]);
 
 // ---------- 4. 지우기 ----------
+// Supabase 로그인 표(auth.identities · auth.sessions …)도 auth.users 를 cascade 로 가리킨다 — 지우면 안 된다 (운영 DB 에 10개)
+await q(`create table auth.identities (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade)`);
+await q(`insert into auth.identities (user_id) values ($1)`, [A]);
 ok((await err(A, `select public.delete_my_character('secret1') r`)) === '', '본인 캐릭터 삭제');
 ok((await as(A, 'select public.my_profile() r')) == null, 'my_profile() → null');
 ok((await one(`select count(*)::int r from auth.users where id = $1`, [A])) === 1, '로그인(auth.users)은 남음');
+ok((await one(`select count(*)::int r from auth.identities where user_id = $1`, [A])) === 1, 'auth 스키마의 로그인 표(auth.identities)는 건드리지 않음');
 ok((await as(null, `select public.login_id_taken('victim01') r`, [], 'anon')) === true, '그 아이디로 새로 가입할 수 없음 (login_id_taken)');
 
 // 남은 곳 찾기: KEEP 에 적은 것만 허용

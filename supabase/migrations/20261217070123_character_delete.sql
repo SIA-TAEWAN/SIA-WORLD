@@ -14,7 +14,7 @@
 --      5. 시아배구 volleyball_matches.left_claim · right_claim(FK 없음) 이 나면 null (사람 열은 FK 가 set null 로 비운다)
 --      6. 오픈빌리지 ov_world.state(모두가 같이 쓰는 땅 JSON): 내 건물 · seen · joined · mail · net 을 빼고,
 --         남의 우편 · 소식(ov_profiles.state.news)의 by(나) 를 뺀다. world version 을 올려 오픈빌리지 함수가 다시 읽게
---      7. auth.users(id) 를 on delete cascade 로 가리키는 모든 열 (pg_constraint 에서 그때그때 찾는다 → 나중에 생긴 표도 지운다):
+--      7. auth.users(id) 를 on delete cascade 로 가리키는 public 표의 모든 열 (auth 스키마의 로그인 표는 건드리지 않는다) (pg_constraint 에서 그때그때 찾는다 → 나중에 생긴 표도 지운다):
 --         daily_scores · race_runs · race_weekly · race_ghosts · roulette_bets · bubble_diag_logs · village_fest_gifts …
 --         (profiles 와 character_resets 는 빼고, race_rounds 는 아래 8)
 --      8. race_rounds(created_by): 다른 사람이 달린 라운드는 남기고 created_by 를 그 사람으로, 나머지는 지운다.
@@ -117,7 +117,10 @@ begin
   for r in
     select c.conrelid::regclass as tbl, a.attname as col
     from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+      join pg_class k on k.oid = c.conrelid
+    -- public 표만: auth.identities · auth.sessions 같은 Supabase 로그인 표도 auth.users 를 cascade 로 가리키지만 로그인은 남긴다
     where c.contype = 'f' and c.confrelid = 'auth.users'::regclass and c.confdeltype = 'c' and array_length(c.conkey, 1) = 1
+      and k.relnamespace = 'public'::regnamespace
       and c.conrelid not in ('public.profiles'::regclass, 'public.character_resets'::regclass, 'public.race_rounds'::regclass)
   loop
     execute format('delete from %s where %I = $1', r.tbl, r.col) using p_user;
