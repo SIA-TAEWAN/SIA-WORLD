@@ -2,6 +2,8 @@
 // 판 바닥은 테마와 상관없이 floors.ts 대로 판마다 돌아가고, 캐릭터 그림 · 바라보는 방향은 모든 테마에서 그대로.
 // 바위는 어느 테마에서나 '회색 돌' 이 바탕이라 캐릭터와 헷갈리지 않는다.
 // 기본 '마을 마당' 은 시아마을 그림(tile-yard · n-rocks · n-tree · n-pine · n-flowers · n-bush)을 복사하지 않고 빌드 때 가져다 쓴다.
+// 파는 테마 5종은 SpriteCook 그림 src/art/themes/<id>-road · rock0 · rock1 · deco0~3.webp (scripts/theme-art.py 가 굽는다).
+// 그림을 못 불러오면 (또는 불러오기 전에는) 아래 코드 그림 · 이모지로 그린다. 판 테두리는 모든 테마가 코드 그림.
 import { drawSeason, drawSnow } from '../../../../shared/season.js';
 import { THEME_NAMES, type ThemeId } from './theme-data.ts';
 export { THEME_IDS, THEME_PRICE, type ThemeId } from './theme-data.ts';
@@ -38,6 +40,59 @@ function village(name: string): HTMLImageElement | null {
   return im.complete && im.naturalWidth ? im : null;
 }
 export const preloadThemeArt = () => { for (const n of VILLAGE_ART) village(n); };
+
+// ---------- 파는 테마 그림 (SpriteCook) ----------
+const PACK = import.meta.glob('../art/themes/*.webp', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+/** 테마 하나의 그림 이름: 길 무늬 · 바위 2 · 모서리 장식 4 (왼쪽 위 · 오른쪽 위 · 왼쪽 아래 · 오른쪽 아래) */
+export const PACK_PARTS = ['road', 'rock0', 'rock1', 'deco0', 'deco1', 'deco2', 'deco3'] as const;
+export const packUrl = (id: string, part: string): string | null => PACK[`../art/themes/${id}-${part}.webp`] ?? null;
+const pimg = new Map<string, HTMLImageElement>();
+function pack(id: string, part: string): HTMLImageElement | null {
+  const key = `${id}-${part}`;
+  let im = pimg.get(key);
+  if (!im) {
+    const url = packUrl(id, part);
+    if (!url || typeof Image === 'undefined') return null;
+    im = new Image();
+    im.onload = () => { version++; onArt?.(); };
+    im.src = url;
+    pimg.set(key, im);
+  }
+  return im.complete && im.naturalWidth ? im : null;
+}
+const preloadPack = (id: string) => { for (const part of PACK_PARTS) pack(id, part); };
+type Road = Theme['road']; type Rock = Theme['rock']; type Deco = Theme['deco'];
+/** 길: 무늬 그림을 칸 3개 폭으로 깔기 (없으면 코드 그림) */
+const packRoad = (id: string, fallback: Road): Road => (x, W, H, R, S) => {
+  const im = pack(id, 'road');
+  if (!im) { fallback(x, W, H, R, S); return; }
+  const T = Math.max(8, Math.round(S * 3));
+  for (let y = 0; y < H; y += T) for (let xx = 0; xx < W; xx += T) x.drawImage(im, xx, y, T + 0.5, T + 0.5);
+};
+/** 바위: 두 모양을 번갈아, 칸 안에 들어가게 (없으면 코드 그림) */
+const packRock = (id: string, fallback: Rock): Rock => (x, cx, cy, S, i) => {
+  const im = pack(id, i % 2 ? 'rock1' : 'rock0');
+  if (!im) { fallback(x, cx, cy, S, i); return; }
+  const k = Math.min(S * 0.9 / im.naturalWidth, S * 0.84 / im.naturalHeight);
+  const w = im.naturalWidth * k, h = im.naturalHeight * k, by = cy + S * 0.42;
+  x.fillStyle = 'rgba(0,0,0,.26)'; x.beginPath(); x.ellipse(cx, by - S * 0.04, w * 0.46, S * 0.09, 0, 0, PI2); x.fill();
+  x.drawImage(im, cx - w / 2, by - h, w, h);
+};
+/** 모서리 장식 넷: 길 모서리 칸(R × R)에 조금 넘치게 (하나라도 없으면 코드 그림) */
+const packDeco = (id: string, fallback: Deco): Deco => (x, W, H, R) => {
+  const ims = [0, 1, 2, 3].map(i => pack(id, `deco${i}`));
+  if (ims.some(im => !im)) { fallback(x, W, H, R); return; }
+  const at: [number, number][] = [[R / 2, R / 2], [W - R / 2, R / 2], [R / 2, H - R / 2], [W - R / 2, H - R / 2]];
+  const box = R * 1.12;
+  ims.forEach((im, i) => {
+    const k = Math.min(box / im!.naturalWidth, box / im!.naturalHeight);
+    const w = im!.naturalWidth * k, h = im!.naturalHeight * k;
+    // 캔버스 밖으로 잘리지 않게
+    const px = Math.max(1, Math.min(W - w - 1, at[i][0] - w / 2)), py = Math.max(1, Math.min(H - h - 1, at[i][1] - h / 2));
+    x.fillStyle = 'rgba(0,0,0,.2)'; x.beginPath(); x.ellipse(px + w / 2, py + h * 0.95, w * 0.4, h * 0.07, 0, 0, PI2); x.fill();
+    x.drawImage(im!, px, py, w, h);
+  });
+};
 
 export interface Theme {
   id: ThemeId;
@@ -204,19 +259,19 @@ export const THEMES: Theme[] = [
     road: roadBasic, edge: edgeLine('#5A3A1E', 0.07), rock: rockBasic, deco: decoBasic },
   { id: 'jelly', name: THEME_NAMES.jelly, icon: '🍬', desc: '말랑한 젤리 판 틀과 사탕 길',
     page: 'linear-gradient(180deg,#ffb8d9 0,#e7c8ff 300px,#ffe6f2 100%)',
-    road: roadJelly, edge: edgeLine('#F2649C', 0.12), rock: rockJelly, deco: decoEmoji(['🍭', '🍬', '🧁', '🍩']) },
+    road: packRoad('jelly', roadJelly), edge: edgeLine('#F2649C', 0.12), rock: packRock('jelly', rockJelly), deco: packDeco('jelly', decoEmoji(['🍭', '🍬', '🧁', '🍩'])) },
   { id: 'gem', name: THEME_NAMES.gem, icon: '💎', desc: '금테 판 틀과 벨벳 길, 보석 박힌 바위',
     page: 'linear-gradient(180deg,#2c2f6e 0,#5a3f8c 300px,#8a6bb0 100%)',
-    road: solidRoad('#4A1F5E', 'rgba(217,180,90,.55)'), edge: edgeGem, rock: rockGem, deco: decoEmoji(['💎', '👑', '💍', '✨']) },
+    road: packRoad('gem', solidRoad('#4A1F5E', 'rgba(217,180,90,.55)')), edge: edgeGem, rock: packRock('gem', rockGem), deco: packDeco('gem', decoEmoji(['💎', '👑', '💍', '✨'])) },
   { id: 'wood', name: THEME_NAMES.wood, icon: '🪵', desc: '나무 판자 길과 나무 블록 바위',
     page: 'linear-gradient(180deg,#8fcf8a 0,#cfe8c2 300px,#f3e2bf 100%)',
-    road: roadWood, edge: edgeLine('#4A2A12', 0.1), rock: rockWood, deco: decoEmoji(['🧸', '🪀', '🚂', '🪁']) },
+    road: packRoad('wood', roadWood), edge: edgeLine('#4A2A12', 0.1), rock: packRock('wood', rockWood), deco: packDeco('wood', decoEmoji(['🧸', '🪀', '🚂', '🪁'])) },
   { id: 'neon', name: THEME_NAMES.neon, icon: '🌃', desc: '깜깜한 길에 빛나는 네온 판 틀',
     page: 'linear-gradient(180deg,#0b0b1e 0,#22123c 300px,#3a1450 100%)',
-    road: solidRoad('#121232', 'rgba(255,123,224,.75)'), edge: edgeLine('#3CE0FF', 0.07, '#3CE0FF'), rock: rockNeon, deco: decoNeon, glow: '#3CE0FF' },
+    road: packRoad('neon', solidRoad('#121232', 'rgba(255,123,224,.75)')), edge: edgeLine('#3CE0FF', 0.07, '#3CE0FF'), rock: packRock('neon', rockNeon), deco: packDeco('neon', decoNeon), glow: '#3CE0FF' },
   { id: 'xmas', name: THEME_NAMES.xmas, icon: '🎄', desc: '눈 덮인 길과 바위, 사탕 지팡이 테두리, 내리는 눈',
     page: 'linear-gradient(180deg,#1b2a5c 0,#3a2a60 300px,#7a1f2e 100%)',
-    road: solidRoad('#F4F8FF', 'rgba(150,180,210,.6)'), edge: edgeLine('#1E7A3A', 0.09), rock: rockXmas, deco: decoEmoji(['🎄', '⛄', '🎁', '🔔']), candy: true, snow: true },
+    road: packRoad('xmas', solidRoad('#F4F8FF', 'rgba(150,180,210,.6)')), edge: edgeLine('#1E7A3A', 0.09), rock: packRock('xmas', rockXmas), deco: packDeco('xmas', decoEmoji(['🎄', '⛄', '🎁', '🔔'])), candy: true, snow: true },
 ];
 export const themeOf = (id: string | null | undefined): Theme => THEMES.find(t => t.id === id) ?? THEMES[0];
 export const isThemeId = (id: unknown): id is ThemeId => typeof id === 'string' && THEMES.some(t => t.id === id);
@@ -229,7 +284,7 @@ export const themeVersion = () => version;
 export function useTheme(id: string) {
   current = themeOf(id);
   version++;
-  if (current.id === 'basic') preloadThemeArt();
+  if (current.id === 'basic') preloadThemeArt(); else preloadPack(current.id);
   if (typeof document === 'undefined') return;
   document.body.style.background = current.page ? current.page + ' fixed' : '';
   document.body.dataset.theme = current.id;

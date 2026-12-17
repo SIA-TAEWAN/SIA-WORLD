@@ -1,0 +1,11 @@
+{
+  "note": "시아트래픽 테마 5종 그림 (2026-12-17, SpriteCook gemini-nano-banana-2.1, pixel=false). sheet = 2K 16:9 투명 바탕 3열 × 2줄 (바위 2 · 모서리 장식 4), road = 1K texture 모드 이어 붙는 길 무늬. 원본 PNG 는 git 에 없다 — 다시 받으면 `<id>-sheet.png` · `<id>-road.png` 로 한 폴더에 두고 `python scripts/theme-art.py <폴더>` → src/art/themes/*.webp",
+  "credits": 150,
+  "themes": {
+    "jelly": { "sheet": "a43f1559-1f1a-4538-a869-adc3f64223ab", "road": "69f56346-66b1-45ab-a595-bf8c3371af80" },
+    "gem": { "sheet": "e958f1bc-c0a7-4473-ab48-9a7fafbcecbf", "road": "8656632b-6c69-4982-9474-e430242abdb6" },
+    "wood": { "sheet": "6a001a71-1e61-4e03-9dd6-83c43ba74c19", "road": "7622727a-0583-488b-9095-b71cac404fad" },
+    "neon": { "sheet": "0950f459-1a25-40ec-ad9b-cad0aa0fedad", "road": "b7bfdb39-17ac-494f-b9f6-b7adcbf717c2" },
+    "xmas": { "sheet": "c812123c-cfad-4dff-99ac-5ffe8254b9ca", "road": "3712f5c9-c438-4691-888b-b638554bbe20" }
+  }
+}
