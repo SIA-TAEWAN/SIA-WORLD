@@ -13,7 +13,21 @@ const pick = (m: Record<string, string>, tail: string): string | null => {
   return null;
 };
 
-/** 요괴(e-<id>) · 보스(b-<id>) 앞모습 그림 */
+/**
+ * 시아공성전 전용 그림 (SpriteCook 2026-12-17, src/art/*.webp — 만드는 법 art/siege/build.py):
+ * 성 castle-a|b|y-0..3 (480×600, 성문이 오른쪽) · 단지 jar-1..5 · 북 drum · 번개 bolt-1..3 · 성문 부적 seal · 카드 틀 card-frame(CSS) ·
+ * 요괴 · 보스 옆모습 side/e-<id> · side/b-<id> (오른쪽 보기). 못 읽으면 그리는 쪽이 예전 코드 그림 / 앞모습으로 대신한다.
+ */
+const OWN_ART = import.meta.glob(['./art/*.webp', './art/side/*.webp'], {
+  query: '?url', import: 'default', eager: true,
+}) as Record<string, string>;
+/** 전용 그림 주소 (이름 = art/ 아래 경로, 확장자 없이). 없으면 null */
+export const artUrl = (name: string): string | null => pick(OWN_ART, `/art/${name}.webp`);
+/** 싸움터의 요괴 · 보스: 옆모습 그림, 없으면 앞모습 */
+export const foeSideUrl = (id: string, boss: boolean): string | null =>
+  artUrl(`side/${boss ? 'b' : 'e'}-${id}`) ?? foeUrl(id, boss);
+
+/** 요괴(e-<id>) · 보스(b-<id>) 앞모습 그림 (도감 · 출전 준비 · 지도) */
 export const foeUrl = (id: string, boss: boolean): string | null => pick(FOE_ART, `/${boss ? 'b' : 'e'}-${id}.png`);
 
 /** HAPPY WORLD 최상위 (games/siege/ 에서 두 단계 위) */

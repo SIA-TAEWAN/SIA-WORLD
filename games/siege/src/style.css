@@ -252,7 +252,8 @@ body:has(#result:not(.hidden)) .toast{bottom:auto;top:calc(8px + var(--safe-t))}
 .enum span{font-size:13px;margin-left:4px}
 .jar,.drum{position:relative;display:flex;align-items:center;gap:4px;background:var(--white);border:3px solid var(--ink);border-radius:16px;box-shadow:0 4px 0 var(--ink);cursor:pointer;padding:2px 10px 2px 4px}
 .jar .ico,.drum .ico{width:40px;height:40px;display:block}
-.jar .ico svg,.drum .ico svg{width:100%;height:100%}
+.jar .ico svg,.drum .ico svg,.jar .ico img,.drum .ico img{width:100%;height:100%}
+.jar .ico img,.drum .ico img{display:block;object-fit:contain}
 .jt{display:flex;flex-direction:column;align-items:flex-start;line-height:1.1}
 .jt b{font-weight:normal;font-size:14px}
 .jt small{font-size:12px;color:var(--ink-soft)}
@@ -262,7 +263,8 @@ body:has(#result:not(.hidden)) .toast{bottom:auto;top:calc(8px + var(--safe-t))}
 .jar:active,.drum:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
 .key{position:absolute;right:-6px;top:-8px;font-style:normal;font-size:11px;background:var(--ink);color:var(--white);border-radius:var(--radius-key);padding:0 5px;line-height:16px}
 .cards{display:flex;gap:clamp(4px,.8vw,8px);align-items:flex-end}
-.card{position:relative;width:clamp(56px,8.6vw,96px);aspect-ratio:.82;background:linear-gradient(var(--panel),var(--panel-strong));border:3px solid var(--ink);border-radius:14px;box-shadow:0 4px 0 var(--ink),inset 0 0 0 3px var(--primary);padding:2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:space-between;overflow:visible}
+/* 카드 틀 그림(art/card-frame.webp, 구름 무늬 모서리) — 못 읽으면 아래 판 색이 그대로 보인다 */
+.card{position:relative;width:clamp(56px,8.6vw,96px);aspect-ratio:.82;background:url(./art/card-frame.webp) center/100% 100% no-repeat,linear-gradient(var(--panel),var(--panel-strong));border:3px solid var(--ink);border-radius:14px;box-shadow:0 4px 0 var(--ink),inset 0 0 0 3px var(--primary);padding:2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:space-between;overflow:visible}
 .card img{width:78%;aspect-ratio:1;border-radius:50%;background:var(--white);border:2px solid var(--ink);margin-top:3px}
 .card .nm{font-size:clamp(11px,1.5vw,14px);line-height:1.1;white-space:nowrap}
 .card .key{right:-5px;top:-7px}
