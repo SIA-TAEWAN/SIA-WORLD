@@ -42,6 +42,22 @@ export interface MemberInfo extends PlayerMeta {
   id: string;
 }
 
+/** 상대 기기가 보낸 자리 정보는 모양을 맞춘 뒤에 쓴다 (이름이 글자가 아니면 방 화면 그리기가 멈춘다) */
+export function cleanMeta(m: PlayerMeta): PlayerMeta {
+  const out: PlayerMeta = {
+    name: String(m.name ?? '').slice(0, 12),
+    side: m.side === 0 || m.side === 1 ? m.side : -1,
+    general: typeof m.general === 'string' ? m.general.slice(0, 24) : '',
+    ready: m.ready === true,
+    at: +m.at,
+    away: m.away === true,
+    title: String(m.title ?? '').slice(0, 16),
+    busy: m.busy === true,
+  };
+  if (Number.isFinite(m.rules)) out.rules = m.rules;
+  return out;
+}
+
 export const cleanTitle = (raw: unknown) => String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 16);
 export const cleanRoomCode = (raw: string | null) => (raw ?? '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24);
 export const validRoomCode = (c: string) => /^[a-z0-9]{4,24}$/.test(c);
@@ -276,7 +292,7 @@ export class WarRoom {
 
   private onPresence(list: Member<PlayerMeta>[]): void {
     if (this.left) return;
-    const others = list.filter((m) => m.key !== this.me.id && m.meta && Number.isFinite(m.meta.at)).map((m) => ({ id: m.key, ...m.meta }));
+    const others = list.filter((m) => m.key !== this.me.id && m.meta && Number.isFinite(m.meta.at)).map((m) => ({ id: m.key, ...cleanMeta(m.meta) }));
     this.members = sortMembers([...others, { id: this.me.id, ...this.meta }]);
     this.present.clear();
     this.members.forEach((m) => this.present.add(m.id));

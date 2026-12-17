@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ROOM_VERSION, WarRoom, canStart, cleanStart, hostOf, roomsFrom, rulesGap, sideOwner, type MemberInfo, type StartMsg } from '../src/net/rooms.ts';
+import { ROOM_VERSION, WarRoom, canStart, cleanMeta, cleanStart, hostOf, roomsFrom, rulesGap, sideOwner, type MemberInfo, type StartMsg } from '../src/net/rooms.ts';
 import type { Channel, Member, NetMsg } from '../src/net/channel.ts';
 import { WAR_RULES } from '../src/rules.ts';
 import { createLocalApi, type Store } from '../src/net/api.ts';
@@ -255,5 +255,23 @@ describe('1:1 판은 서버가 연다 (178_war_pvp_match.sql)', () => {
     expect(a.mine.ready).toBe(false);
     expect(why[0]).toContain('내일');
     expect(sent.some(x => x.t === 'start')).toBe(false);
+  });
+});
+
+describe('상대 기기가 보낸 자리 정보 정리 (cleanMeta)', () => {
+  it('이름이 글자가 아니어도 글자로, 진영 · 준비는 아는 값만', () => {
+    const bad = { name: { a: 1 }, side: 7, general: 5, ready: 'yes', at: 10, away: 1, title: null, busy: 0, rules: 'x' } as unknown as Parameters<typeof cleanMeta>[0];
+    const m = cleanMeta(bad);
+    expect(typeof m.name).toBe('string');
+    expect(m.name.length).toBeLessThanOrEqual(12);
+    expect(m.side).toBe(-1);
+    expect(m.general).toBe('');
+    expect(m.ready).toBe(false);
+    expect(m.title).toBe('');
+    expect('rules' in m).toBe(false);
+  });
+  it('바른 값은 그대로', () => {
+    const ok = { name: '얀별', side: 1 as const, general: 'lee', ready: true, at: 5, away: false, title: '방', busy: false, rules: 601 };
+    expect(cleanMeta(ok)).toEqual(ok);
   });
 });
