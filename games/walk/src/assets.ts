@@ -1,15 +1,9 @@
 /**
  * 시아산책 그림 이름 → 주소 (한 곳, ASSETS.md 표).
  * 캐릭터 옆모습 · 지역 배경 · 친구 얼굴은 HAPPY WORLD 공용 그림(shared/images, 실행 중 전체 주소)이다.
- * 요괴 · 소품은 다른 게임의 public/art 를 복사하지 않고 빌드할 때 가져온다 (import.meta.glob ?url — 실행 중 ../other/ 주소는 배포 모양에 따라 깨진다).
+ * 요괴 옆모습은 이 게임의 public/art/yokai-*.webp (SpriteCook), 소품 몇 개는 다른 게임의 public/art 를 복사하지 않고 빌드할 때 가져온다 (import.meta.glob ?url — 실행 중 ../other/ 주소는 배포 모양에 따라 깨진다).
  * 그림을 못 읽으면 그리는 쪽이 코드 도형으로 대신한다.
  */
-const YOKAI = import.meta.glob(
-  ['../../twelve/public/art/e-wisp.png', '../../twelve/public/art/e-imp.png', '../../twelve/public/art/e-spirit.png', '../../twelve/public/art/e-fox.png',
-    '../../twelve/public/art/e-bamboo.png', '../../twelve/public/art/e-water.png', '../../twelve/public/art/e-skeleton.png', '../../twelve/public/art/e-club.png',
-    '../../twelve/public/art/e-toad.png', '../../twelve/public/art/e-shade.png', '../../twelve/public/art/e-acorn.png', '../../twelve/public/art/e-bomber.png'],
-  { query: '?url', import: 'default', eager: true },
-) as Record<string, string>;
 const PROPS = import.meta.glob(
   ['../../running/public/art/flag.png', '../../running/public/art/log.png', '../../defense/public/art/fx-bell.png', '../../ace/public/art/item-clock.png',
     '../../bubble/public/art/food-pouch.png', '../../bubble/public/art/food-treasure.png'],
@@ -26,9 +20,13 @@ const pick = (m: Record<string, string>, tail: string): string | null => {
   return null;
 };
 
-/** 꼬마 요괴 (시아열두길 잡몹 그림) */
-export type YokaiArt = 'wisp' | 'imp' | 'spirit' | 'fox' | 'bamboo' | 'water' | 'skeleton' | 'club' | 'toad' | 'shade' | 'acorn' | 'bomber';
-export const yokaiUrl = (k: YokaiArt): string | null => pick(YOKAI, `/e-${k}.png`);
+/**
+ * 꼬마 요괴 옆모습 (public/art/yokai-<이름>.webp, SpriteCook — spritecook-assets.json 의 yokai):
+ * 288×144 = 144px 칸 2개(움직임 A · B), 오른쪽 보기, 두 칸의 아랫선이 같다. 못 읽으면 그리는 쪽이 동그라미로 대신한다.
+ */
+export type YokaiArt = 'wisp' | 'imp' | 'spirit' | 'fox' | 'bamboo' | 'water' | 'cloud' | 'club' | 'toad' | 'shade' | 'acorn' | 'bomber';
+export const YOKAI_CELL = 144;
+export const yokaiUrl = (k: YokaiArt): string => new URL(`art/yokai-${k}.webp`, document.baseURI).href;
 
 /**
  * 소품: 결승 깃발 · 굴러오는 통나무(마구리) · 방울 · 모래시계(시계) · 주머니 · 금주머니(보글 복주머니 · 보물상자)

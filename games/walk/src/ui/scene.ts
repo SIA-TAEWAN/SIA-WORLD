@@ -7,7 +7,7 @@ import {
   BODY_H, CAMERA_LEAD, DEAD_TICKS, GROUND_Y, M_PX, MODE, RESULT, SIZES, STUMBLE_TICKS, SUB, VIEW_W, BIN,
   emittedAt, platAt, vineTip, yokaiAt, type Run, type WalkEvent, type World,
 } from '../rules.ts';
-import { DECO_CELL, GROUND_ART, VINE_KNOT, decoUrl, img, pfxUrl, propUrl, regionUrl, walkArt, yokaiUrl } from '../assets.ts';
+import { DECO_CELL, GROUND_ART, VINE_KNOT, YOKAI_CELL, decoUrl, img, pfxUrl, propUrl, regionUrl, walkArt, yokaiUrl } from '../assets.ts';
 import { FRAME, HANG_SCALE, HANG_Y, drawHero, heroArt } from './hero.ts';
 import { lookOf, type RegionLook } from './regions.ts';
 import { PixelFx } from '../../../../shared/pixelfx.js';
@@ -1141,21 +1141,23 @@ export class Scene {
     const q = yokaiAt(y, t + 2);
     const face = q.x < p.x ? -1 : 1;
     const im = img(yokaiUrl(this.look.yokai));
-    const sz = 52;
+    // 144px 칸 2개짜리 옆모습 시트 (오른쪽 보기): 몸(약 104px)이 예전 그림(52px)만 하게 → 칸은 60px. 0.2초마다 칸을 바꾼다
+    const sz = 60;
+    const cell = Math.floor((t + y.phase) / 12) % 2;
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(face, 1);
     if (im && this.look.night > 0) {
       // 밤 배경 그림이 어두워서 (그림자 요괴는 거의 같은 색) 뒤에 옅은 달빛 동그라미
-      const g = ctx.createRadialGradient(0, -2, 4, 0, -2, sz * 0.62);
+      const g = ctx.createRadialGradient(0, -2, 4, 0, -2, 32);
       g.addColorStop(0, 'rgba(255,244,214,0.75)');
       g.addColorStop(1, 'rgba(255,244,214,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(0, -2, sz * 0.62, 0, Math.PI * 2);
+      ctx.arc(0, -2, 32, 0, Math.PI * 2);
       ctx.fill();
     }
-    if (im) ctx.drawImage(im, -sz / 2, -sz / 2 - 2, sz, sz);
+    if (im) ctx.drawImage(im, im.naturalWidth >= YOKAI_CELL * 2 ? cell * YOKAI_CELL : 0, 0, YOKAI_CELL, YOKAI_CELL, -sz / 2, -sz / 2 - 2, sz, sz);
     else {
       ctx.fillStyle = '#9FD6FF';
       ctx.strokeStyle = INK;
