@@ -22,7 +22,25 @@ const P_ARTS = ['arrow', 'burr', 'fire', 'foxorb', 'orb', 'pollen', 'spear'] as 
 export const REGION_IDS = ['bamboo', 'field', 'palace', 'underworld'] as const;
 const EVENT_ARTS = ['jangseung', 'jumak', 'well', 'painter', 'seonang', 'ginseng', 'gut', 'monk', 'gatekeeper'] as const;
 
+/**
+ * 카드 삽화 c-<카드 id> (400×322 webp, 카드 틀 그림 칸 397×319 을 꽉 채움 — ASSETS.md '카드 삽화 63장').
+ * 영웅 전용 카드 26장은 없다 (ic-u-* · cut-* 그대로). 여기 없는 카드는 데이터의 art (아이콘) 로 그린다.
+ */
+export const CARD_PICS = [
+  'slash', 'guard',
+  'arrowRain', 'spin', 'thrust', 'doubleSlash', 'smash', 'rake', 'ember', 'shieldUp', 'crouch', 'counter', 'poisonFog', 'spearThrow', 'bowShot', 'windCut',
+  'coinThrow', 'sling', 'tripleStab', 'trident', 'endure', 'shadowStep', 'stoneWall', 'fanWind', 'rainDrop', 'herb', 'aim', 'stickyBurr', 'pollen', 'breathe',
+  'fireTalisman', 'ironWall', 'temper', 'gather', 'boltTalisman', 'whirlwind', 'arrowStorm', 'shockwave', 'poisonSpear', 'vampSlash', 'foxBead', 'boneBreak',
+  'roll', 'mirrorFan', 'wisdomOrb', 'spreadPoison', 'wildfire', 'viperPath', 'swiftBody', 'guardian', 'cleanWater',
+  'diamond', 'twelveArray', 'thunderGeneral', 'dragonRise', 'meteor', 'infiniteFan', 'myriadPoison', 'timeStop', 'phoenixFeather', 'haetae',
+  'prank', 'chain',
+] as const;
+const CARD_PIC_SET: ReadonlySet<string> = new Set<string>(CARD_PICS);
+/** 카드 삽화 이름 (없는 카드는 null — 데이터의 art 아이콘을 쓴다) */
+export const cardPic = (cardId: string): string | null => (CARD_PIC_SET.has(cardId) ? `c-${cardId}` : null);
+
 export const ART_FILES: ReadonlySet<string> = new Set<string>([
+  ...CARD_PICS.map((c) => `c-${c}`),
   ...HERO_IDS.flatMap((h) => [`hero-${h}`, `cut-${h}`, `ic-u-${h}`]),
   ...BOSS_ARTS.flatMap((b) => [`b-${b}`, `b-${b}-atk`, `b-${b}-hit`]),
   'b-final',
@@ -63,7 +81,7 @@ export const ART_FILES: ReadonlySet<string> = new Set<string>([
  * e-wisp-hit · e-club-hit (시아던전 assets.ts), e-acorn · e-lynx · e-firecart · e-catfish · e-ferryman · e-bomber · e-fox-elite
  * (열린마을 ui/art.ts · supabase/functions/_shared/openvillage/data.ts) 는 PNG 그대로 둔다.
  */
-const WEBP_RE = /^(bg|ev|ending|finale|tile)-/;
+const WEBP_RE = /^(bg|ev|ending|finale|tile|c)-/;
 const WEBP_NAMES: ReadonlySet<string> = new Set([
   'story-4', 'shop', 'forge', 'card-frame', 'map-nodes', 'intent',
   ...['water', 'skeleton', 'fox', 'bamboo', 'spirit', 'imp'].flatMap((e) => [`e-${e}`, `e-${e}-hit`]),

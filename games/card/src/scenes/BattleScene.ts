@@ -39,7 +39,7 @@ import {
   type SimEvent,
   type StatusId,
 } from '../game/rules';
-import { BOSS_ATK_FRAME, FRAME, FX_ARTS, HERO_ATTACK, HERO_FRAME, HERO_STAND, INTENT_FRAME, STATUS_ART, ST_CELL, ST_FULL, artUrl, fxForCard, hasArt } from '../art';
+import { BOSS_ATK_FRAME, FRAME, FX_ARTS, HERO_ATTACK, HERO_FRAME, HERO_STAND, INTENT_FRAME, STATUS_ART, ST_CELL, ST_FULL, artUrl, cardPic, fxForCard, hasArt } from '../art';
 import { COLOR, FONT, css } from '../theme';
 import { DESC_BOX, DESC_LINE, DESC_MIN, fitDesc } from '../ui/fit';
 
@@ -220,7 +220,11 @@ export class BattleScene extends Phaser.Scene {
     const cardIds = new Set(run.deck.map((c) => c.id));
     for (const pile of [b.hand, b.draw, b.discard, b.exhaust]) for (const c of pile) cardIds.add(c.id);
     for (const c of CARDS) if (c.kind === 'curse') cardIds.add(c.id);
-    for (const id of cardIds) img(cardDef(id).art);
+    for (const id of cardIds) {
+      img(cardDef(id).art);
+      const pic = cardPic(id);
+      if (pic) img(pic);
+    }
     for (const r of run.relics) img(relicDef(r).art);
     for (const p of POTIONS) img(p.art);
     for (const n of FX_ARTS) img(`fx-${n}`);
@@ -626,7 +630,11 @@ export class BattleScene extends Phaser.Scene {
       c.add(g);
       const px = L + (P.x + P.w / 2) * s;
       const py = T + (P.y + P.h / 2) * s;
-      if (this.textures.exists(d.art)) {
+      const pic = cardPic(card.id);
+      if (pic && this.textures.exists(pic)) {
+        // 카드 삽화: 그림 칸을 꽉 채운다 (틀이 가장자리를 덮는다). 못 읽었으면 아래 아이콘 → 코드 그림
+        c.add(this.add.image(px, py, pic).setDisplaySize(P.w * s, P.h * s));
+      } else if (this.textures.exists(d.art)) {
         const img = this.add.image(px, py, d.art);
         img.setScale(Math.min((P.w * s * 0.82) / img.width, (P.h * s * 0.86) / img.height));
         c.add(img);
