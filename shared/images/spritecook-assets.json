@@ -304,6 +304,33 @@
       "credits": 16,
       "settings": "1:1 transparent 1K medium, style_asset_ids=시아집사 furniture-a 시트(d96783dd-bc6c-46cd-b5d3-02eb8c37c187)",
       "date": "2026-12-07"
+    },
+    {
+      "asset_id": "a98dd7db-db9f-41e2-95de-b7343c17660d",
+      "sha12": "1c979bd2d25c",
+      "label": "기념일 꾸미기 추석 로비 배너 (보름달 · 기와집 마을 · 감나무 · 송편 상, 색동 한복 호랑이 · 토끼 · 용) → shared/images/season/banner-chuseok.webp (art/spritecook/season/build.py, sha12 = 원본 PNG 1376x768)",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "16:9 include 1K medium, style_asset_ids=신년 로비 배너(3fd44e72-6abd-4fca-80ef-e9307e656e66)",
+      "date": "2026-12-17"
+    },
+    {
+      "asset_id": "5c3f28cd-6463-4fc4-93f0-0e97979a5b5f",
+      "sha12": "7b6ad3873a9e",
+      "label": "기념일 꾸미기 추석 소품 송편 소반 + 보름달 등 → shared/images/season/prop-chuseok.webp (art/spritecook/season/build.py, sha12 = 원본 PNG)",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "1:1 transparent 1K medium, style_asset_ids=신년 소품 복주머니(d8610d12-8e2b-4fe3-b3ed-641adb3ec673)",
+      "date": "2026-12-17"
+    },
+    {
+      "asset_id": "614976f2-77f8-4680-8af6-c04b116f4b66",
+      "sha12": "4eddbe948cf7",
+      "label": "로비 묶음 카드 가로본능 (가로로 든 휴대폰 화면에서 탱크 호랑이 · 점프 토끼 · 비눗방울 용 · 칼 든 원숭이) → shared/images/group-landscape.webp (art/spritecook/lobby/build.py: 16:10 가운데 자르기 640x400 webp 88, sha12 = 원본 PNG). shared/games.js GROUPS 의 image",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "16:9 include 1K medium, style_asset_ids=로비 카드 시아탱크(4431bd2b-9d8c-4fdd-b34d-5e7a3d06f3c5) · 레이스(3f07cec9-461f-4db7-ad2c-c0461e79d226)",
+      "date": "2026-12-17"
     }
   ]
 }

@@ -1,0 +1,131 @@
+{
+  "note": "시아벌집 SpriteCook 그림 (2026-12-17, REDRAW-QUEUE 23번). 원본 PNG 는 art/raw/ (git 에 없음, sha12 = 원본 PNG sha1 앞 12자) → python games/hive/art/build.py 가 public/art 로 맞춘다. 합계 168 크레딧.",
+  "assets": [
+    {
+      "asset_id": "02a1ade1-6c50-42ca-ac5e-0207c84023b6",
+      "sha12": "66504acf974f",
+      "label": "로비 카드 (벌집 판 위 회오리 베기 호랑이 · 청록 도깨비 · 돌장승) → shared/images/card-hive.png (16:10 가운데 640x400 256색 PNG + webp)",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "16:9 include 1K, style_asset_ids=로비 카드 시아탱크 · 레이스",
+      "date": "2026-12-17"
+    },
+    {
+      "asset_id": "79eb960b-98d0-46ea-b677-d293195a1cb7",
+      "sha12": "f2ef7b6fdfef",
+      "label": "돌장승 둘 (보통 · 맞음) → public/art/totem.webp (192x192 두 칸)",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "16:9 transparent 1K, style_asset_ids=벌집 로비 카드",
+      "date": "2026-12-17"
+    },
+    {
+      "asset_id": "9be79d0b-dc1b-4d79-b921-c18e61d54a30",
+      "sha12": "1e980db606ab",
+      "label": "벌집 칸 기본 (크림 밀랍 · 분홍 · 청록 · 돌) → public/art/hex-basic.webp. 다른 테마 칸의 edit 원본",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "16:9 transparent 1K, 참고 그림 없음",
+      "date": "2026-12-17"
+    },
+    {
+      "asset_id": "c4112dd9-01f2-46c6-89b3-d3b440b5e0c2",
+      "sha12": "4fab6dfab86e",
+      "label": "벌집 칸 꿀벌집 → public/art/hex-honey.webp",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "16:9 transparent 1K, edit_asset_id=기본 칸",
+      "date": "2026-12-17"
+    },
+    {
+      "asset_id": "c79a3ab8-2f0b-402c-9938-146c05f23d5e",
+      "sha12": "4fa71d4c0056",
+      "label": "벌집 칸 젤리 → public/art/hex-jelly.webp",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "16:9 transparent 1K, edit_asset_id=기본 칸",
+      "date": "2026-12-17"
+    },
+    {
+      "asset_id": "01a042ae-aa2c-45c2-a57c-0380a5771a6a",
+      "sha12": "124fe57678d3",
+      "label": "벌집 칸 보석함 → public/art/hex-gem.webp",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "16:9 transparent 1K, edit_asset_id=기본 칸",
+      "date": "2026-12-17"
+    },
+    {
+      "asset_id": "7f3cd3ef-1c7c-483d-ae44-dfb1258b9622",
+      "sha12": "49f60b1919fc",
+      "label": "벌집 칸 크리스마스 (눈 모자) → public/art/hex-xmas.webp",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "16:9 transparent 1K, edit_asset_id=기본 칸",
+      "date": "2026-12-17"
+    },
+    {
+      "asset_id": "cee7fc10-55b4-458c-a284-c15bdf9d2027",
+      "sha12": "9a3a6e6cdb05",
+      "label": "벌집 칸 네온 → public/art/hex-neon.webp",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "16:9 transparent 1K, edit_asset_id=기본 칸",
+      "date": "2026-12-17"
+    },
+    {
+      "asset_id": "bfc8b14c-4827-4e72-87f9-0fb19eaf089d",
+      "sha12": "848999587c04",
+      "label": "판 바탕 재질 기본 (짙은 나무) → public/art/bg-basic.webp",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "1:1 include 1K, mode=texture",
+      "date": "2026-12-17"
+    },
+    {
+      "asset_id": "2fcea322-5db2-4521-b642-cc3ee4fd8512",
+      "sha12": "a7f811c61d9d",
+      "label": "판 바탕 재질 꿀벌집 (호박색 밀랍 — 그림에 든 벌집 무늬는 흐려서 재질로만 쓴다) → public/art/bg-honey.webp",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "1:1 include 1K, mode=texture",
+      "date": "2026-12-17"
+    },
+    {
+      "asset_id": "6e1d973d-39f5-4d18-8673-e61bbe5f81d4",
+      "sha12": "65a3c855d7be",
+      "label": "판 바탕 재질 젤리 (보라 젤리 · 사탕 뿌리개) → public/art/bg-jelly.webp",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "1:1 include 1K, mode=texture",
+      "date": "2026-12-17"
+    },
+    {
+      "asset_id": "e79b31d9-6b01-4518-9d6d-2a533f1c5daa",
+      "sha12": "be14edd22a52",
+      "label": "판 바탕 재질 보석함 (남보라 벨벳) → public/art/bg-gem.webp",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "1:1 include 1K, mode=texture",
+      "date": "2026-12-17"
+    },
+    {
+      "asset_id": "9887c51d-4bdd-46c7-ba8a-e2286f25b230",
+      "sha12": "d6c4356cc7d8",
+      "label": "판 바탕 재질 네온 (검푸른 바닥 · 빛 번짐) → public/art/bg-neon.webp",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "1:1 include 1K, mode=texture",
+      "date": "2026-12-17"
+    },
+    {
+      "asset_id": "88dd1973-74da-40bf-bb89-a03a151ce99a",
+      "sha12": "17b3ef70f2cb",
+      "label": "판 바탕 재질 크리스마스 (솔빛 펠트 · 눈송이) → public/art/bg-xmas.webp",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "1:1 include 1K, mode=texture",
+      "date": "2026-12-17"
+    }
+  ]
+}

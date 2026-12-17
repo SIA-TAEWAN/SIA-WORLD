@@ -1,6 +1,12 @@
-# 시아벌집 그림 만들기 (Fable 5.2 가 코드로 그린 그림 — SpriteCook 아님, art/spritecook/REDRAW-QUEUE.md 23번).
+# 시아벌집 그림 만들기 (art/spritecook/REDRAW-QUEUE.md 23번).
 #   python games/hive/art/build.py            전부
-#   python games/hive/art/build.py hex bg     고른 것만 (hex · bg · totem)
+#   python games/hive/art/build.py hex bg     고른 것만 (hex · bg · totem · card)
+# 2026-12-17 부터 SpriteCook 그림이 바탕이다: raw/ (원본 PNG, git 에 넣지 않음 — asset id 는 ../spritecook-assets.json) 를 읽어
+# 같은 파일 이름 · 칸 크기로 맞춘다. raw 에 그 그림이 없으면 건너뛴다 (지금 그림 그대로) — --code 를 붙이면 예전처럼 코드(Fable 5.2 가 짠 PIL · numpy 그림)로 그린다.
+#   raw/hex-<테마>.png   육각 칸 4개가 가로로 놓인 그림 (빈 칸 · 내 편 · 요괴 · 바위) → 칸마다 잘라 정확한 육각 마스크 + 테두리
+#   raw/bg-<테마>.png    판 바탕 재질 (이어 붙게 가장자리를 섞는다) → 그 위에 작은 벌집 벽 무늬를 코드로
+#   raw/totem.png        돌장승 둘 (보통 · 맞음) 이 가로로 놓인 그림
+#   raw/card.png         로비 카드 16:9 → shared/images/card-hive.png (16:10 가운데, 640×400. 그 뒤 python scripts/make-webp.py shared/images/card-hive.png)
 # 결과: games/hive/public/art/
 #   hex-<테마>.webp  벌집 칸 4칸 시트 (빈 칸 · 내 편 · 요괴 · 바위 바닥), 한 칸 200×216, 칸 반지름 R = 96 기준 (화면 최대 46 의 2배쯤)
 #   bg-<테마>.webp   판 바깥 바탕 (이어 붙는 벌집 무늬 444×576, 작은 칸 한 변 64)
@@ -14,7 +20,10 @@ import sys
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public', 'art')
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, '..', 'public', 'art')
+RAW = os.path.join(HERE, 'raw')
+CARD = os.path.join(HERE, '..', '..', '..', 'shared', 'images', 'card-hive.png')
 INK = (0x2A, 0x1A, 0x10)  # shared/theme.js COLOR.outline
 
 
@@ -233,11 +242,107 @@ def to_image(arr):
     return Image.fromarray(out, 'RGBA')
 
 
+CODE = '--code' in sys.argv   # raw 가 없는 그림을 예전처럼 코드로 그린다 (없으면 건너뛰어 지금 그림을 지킨다)
+
+
+def raw(name):
+    path = os.path.join(RAW, name)
+    return Image.open(path) if os.path.exists(path) else None
+
+
+def skip(name):
+    """raw 원본이 없을 때: --code 가 아니면 지금 그림을 그대로 둔다"""
+    if not CODE:
+        print(f'raw/{name} 없음 — 건너뜀 (코드 그림으로 만들려면 --code)')
+    return not CODE
+
+
+def spans(alpha, axis, n):
+    """알파가 있는 구간을 넓은 것부터 n 개 (왼쪽부터 순서대로) — 가로로 놓인 그림 n 개를 가른다"""
+    on = (alpha > 40).sum(axis=axis) > 3
+    out, start = [], None
+    for i, v in enumerate(list(on) + [False]):
+        if v and start is None:
+            start = i
+        elif not v and start is not None:
+            out.append((start, i)); start = None
+    out = sorted(sorted(out, key=lambda s: s[0] - s[1])[:n])
+    assert len(out) == n, f'그림 {n} 개를 찾지 못함: {out}'
+    return out
+
+
+def raw_boxes(im, n):
+    """가로로 놓인 그림 n 개의 (x0, y0, x1, y1)"""
+    a = np.array(im.convert('RGBA'))[..., 3]
+    out = []
+    for (x0, x1) in spans(a, 0, n):
+        (y0, y1), = spans(a[:, x0:x1], 1, 1)
+        out.append((x0, y0, x1, y1))
+    return out
+
+
+def tile_from_raw(theme, kind, im, box):
+    """SpriteCook 칸 그림 하나를 칸 틀(FW × FH)에 맞춘다: 그림을 칸보다 살짝 크게 얹고 정확한 육각 마스크로 자른 뒤 테두리를 긋는다"""
+    th = THEMES[theme]
+    line = rgb(th['empty'][1]) if kind == 'rock' else rgb(th[kind][1])
+    w, h = FW * SS, FH * SS
+    u = R_IMG * SS
+    yy, xx = np.mgrid[0:h, 0:w]
+    X = (xx + 0.5 - w / 2) / u
+    Y = (yy + 0.5 - h / 2) / u
+    r = 0.955
+    ap = r * math.sqrt(3) / 2
+    round_ = 0.16 if theme == 'jelly' else 0.1
+    d = hex_sdf(X, Y, ap, round_)
+    px = 1 / u
+    # 원본 칸 → 육각 틀 (가로 2·ap, 세로 2·r) 보다 3% 크게: 원본의 들쭉날쭉한 가장자리는 마스크 밖으로 나간다
+    grow_ = 1.03
+    tw, th_ = round(2 * ap * u * grow_), round(2 * r * u * grow_)
+    src = im.convert('RGBA').crop(box).resize((tw, th_), Image.LANCZOS)
+    cv = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    cv.alpha_composite(src, ((w - tw) // 2, (h - th_) // 2))
+    arr = np.array(cv).astype(np.float64)
+    img = np.zeros((h, w, 4))
+    img[..., :3] = arr[..., :3]
+    img[..., 3] = arr[..., 3] / 255
+    inside = smooth(px, -px, d)
+    if theme == 'xmas':
+        # 눈 모자는 칸 밖으로 살짝 나와도 된다 (밝은 눈만 남긴다)
+        lum = arr[..., :3].min(axis=2)
+        snow = smooth(200, 235, lum) * smooth(0.11, 0.07, d)
+        img[..., 3] *= np.maximum(inside, snow)
+    else:
+        # 마스크 안은 빈 곳 없이 채운다 (원본 모서리가 모자란 곳은 테두리 색)
+        fill = np.zeros((h, w, 4)); fill[..., :3] = mix(line, INK_F, 0.3); fill[..., 3] = inside
+        a = img[..., 3:4] * inside[..., None]
+        img[..., :3] = img[..., :3] * a + fill[..., :3] * (1 - a)
+        img[..., 3] = inside
+    # 테두리: 마스크 가장자리를 따라 또렷한 선 (네온은 빛나는 선 + 바깥 번짐)
+    if theme == 'neon':
+        k = 0.4 if kind == 'rock' else 1.0
+        over(img, line, np.exp(-np.abs(d) / 0.06) * 0.6 * k * smooth(0.16, 0.02, d) * (d > -0.02))
+        over(img, mix(line, INK_F, 0.55), smooth(-0.03, -0.012, d) * inside)
+    else:
+        edge = smooth(-0.045, -0.025, d) * inside
+        keep = np.maximum(inside, img[..., 3]) if theme == 'xmas' else inside
+        over(img, mix(line, INK_F, 0.42 if kind != 'rock' else 0.6), edge * (img[..., 3] > 0) * np.where(d < 0, 1, 0) * keep)
+    if theme == 'basic' and kind == 'empty':
+        # 기본 테마 빈 칸: 장 바닥 그림이 비쳐 보이게 안쪽을 반투명으로 (themes.ts paintTile 이 밑에 바닥 그림을 깐다)
+        inner = hex_sdf(X, Y, ap * 0.7, round_)
+        img[..., 3] *= 1 - 0.5 * smooth(0.02, -0.06, inner)
+    return img
+
+
 def build_hex():
     for theme in THEMES:
         sheet = Image.new('RGBA', (FW * len(KINDS), FH), (0, 0, 0, 0))
+        src = raw(f'hex-{theme}.png')
+        if not src and skip(f'hex-{theme}.png'):
+            continue
+        boxes = raw_boxes(src, len(KINDS)) if src else None
         for i, kind in enumerate(KINDS):
-            im = to_image(tile(theme, kind)).resize((FW, FH), Image.LANCZOS)
+            arr = tile_from_raw(theme, kind, src, boxes[i]) if src else tile(theme, kind)
+            im = to_image(arr).resize((FW, FH), Image.LANCZOS)
             sheet.paste(im, (i * FW, 0))
         save(sheet, f'hex-{theme}.webp', quality=92, alpha_quality=100)
 
@@ -252,6 +357,22 @@ def cell_hash(c, r, k=0):
     v = (c * 73856093) ^ (r * 19349663) ^ (k * 83492791)
     v = (v ^ (v >> 13)) * 1274126177 & 0xFFFFFFFF
     return ((v ^ (v >> 16)) & 0xFFFF) / 65535.0
+
+
+def bg_material(tex, base, w, h, blur=0):
+    """SpriteCook 재질 그림 → w × h, 이어 붙게 (반 칸 민 그림과 가장자리에서 섞는다), 테마 판 색에 가깝게 (칸 · 말이 잘 보이게 차분히)"""
+    im = tex.convert('RGB').resize((w, h), Image.LANCZOS)
+    if blur:
+        im = im.filter(ImageFilter.GaussianBlur(blur))
+    a = np.array(im).astype(np.float64)
+    yy, xx = np.mgrid[0:h, 0:w]
+    ex = np.minimum(xx, w - 1 - xx) / (w * 0.18)
+    ey = np.minimum(yy, h - 1 - yy) / (h * 0.18)
+    wgt = (smooth(0, 1, ex) * smooth(0, 1, ey))[..., None]
+    a = a * wgt + np.roll(a, (h // 2, w // 2), axis=(0, 1)) * (1 - wgt)
+    mean = a.reshape(-1, 3).mean(axis=0)
+    a = base + (a - mean) * 0.75          # 평균 색 = 테마 판 색, 무늬 대비는 조금 줄인다
+    return np.clip(a, 0, 255)
 
 
 def build_bg():
@@ -284,6 +405,12 @@ def build_bg():
     for theme, th in THEMES.items():
         base = rgb(th['board'])
         img = np.broadcast_to(base, (h, w, 3)).copy()
+        tex = raw(f'bg-{theme}.png')
+        if not tex and skip(f'bg-{theme}.png'):
+            continue
+        if tex:
+            img = bg_material(tex, base, w, h, blur=10 if theme == 'honey' else 0)
+        soft = 0.6 if tex else 1.0   # 재질 그림이 있으면 코드 무늬는 조금 약하게
 
         def put(col, a):
             nonlocal img
@@ -293,8 +420,8 @@ def build_bg():
         dark = theme in ('gem', 'neon', 'xmas')
         k = 1.5 if dark else 1.0
         # 칸마다 조금씩 다른 밝기
-        put(WHITE, (bid > 0.55) * (bid - 0.55) * 0.12 * k)
-        put(BLACK, (bid < 0.4) * (0.4 - bid) * 0.16)
+        put(WHITE, (bid > 0.55) * (bid - 0.55) * 0.12 * k * soft)
+        put(BLACK, (bid < 0.4) * (0.4 - bid) * 0.16 * soft)
         # 꺼진 칸: 위 벽 아래 그늘, 아래 벽 위 받는 빛
         near = np.exp(-edge / 9.0)
         put(BLACK, near * np.clip(lit, 0, 1) * 0.22)
@@ -305,7 +432,7 @@ def build_bg():
             'basic': mix(base, rgb('#C9A878'), 0.30), 'honey': mix(base, rgb('#FFC83A'), 0.34), 'jelly': mix(base, rgb('#F0B8FF'), 0.30),
             'gem': mix(base, rgb('#D9B45A'), 0.30), 'neon': mix(base, rgb('#5aa8ff'), 0.30), 'xmas': mix(base, rgb('#9FE0B8'), 0.22),
         }[theme]
-        put(wall_col, wall)
+        put(wall_col, wall * (0.8 if tex else 1.0))
         put(WHITE, smooth(2.2, 0.8, edge) * (0.05 * k))
         if theme == 'honey':
             # 꿀이 찬 칸 몇 개
@@ -338,6 +465,20 @@ TSS = 4
 
 def build_totem():
     sheet = Image.new('RGBA', (TS * 2, TS), (0, 0, 0, 0))
+    src = raw('totem.png')
+    if src:
+        # 두 그림을 같은 배율로 (보통 그림 키 = 180), 발밑 y = 188 · 가로 가운데 (art.ts drawTotem 이 칸 아래 0.955 에 발을 둔다)
+        src = src.convert('RGBA')
+        boxes = raw_boxes(src, 2)
+        k = 180 / (boxes[0][3] - boxes[0][1])
+        for i, box in enumerate(boxes):
+            im = src.crop(box)
+            im = im.resize((min(TS, round(im.width * k)), round(im.height * k)), Image.LANCZOS)
+            sheet.alpha_composite(im, (i * TS + (TS - im.width) // 2, 188 - im.height))
+        save(sheet, 'totem.webp', quality=92, alpha_quality=100)
+        return
+    if skip('totem.png'):
+        return
     for i, hit in enumerate([False, True]):
         sheet.paste(totem(hit), (i * TS, 0))
     save(sheet, 'totem.webp', quality=94, alpha_quality=100)
@@ -521,11 +662,27 @@ def save(im, name, **kw):
     print(f'{name}  {im.size[0]}x{im.size[1]}  {os.path.getsize(path) / 1024:.1f} KB')
 
 
+def build_card():
+    src = raw('card.png')
+    if not src:
+        print('raw/card.png 없음 — 로비 카드는 그대로 (scripts/card.html 로 찍은 합성 카드를 쓸 수도 있다)')
+        return
+    im = src.convert('RGB')
+    w = round(im.height * 1.6)
+    x = (im.width - w) // 2
+    im = im.crop((x, 0, x + w, im.height)).resize((640, 400), Image.LANCZOS)
+    # 다른 로비 카드처럼 256색 PNG (용량), webp 는 scripts/make-webp.py 가 만든다
+    im.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG).save(CARD, optimize=True)
+    print(f'card-hive.png  640x400  {os.path.getsize(CARD) / 1024:.1f} KB')
+
+
 if __name__ == '__main__':
-    want = sys.argv[1:] or ['hex', 'bg', 'totem']
+    want = [a for a in sys.argv[1:] if not a.startswith('--')] or ['hex', 'bg', 'totem', 'card']
     if 'hex' in want:
         build_hex()
     if 'bg' in want:
         build_bg()
     if 'totem' in want:
         build_totem()
+    if 'card' in want:
+        build_card()
