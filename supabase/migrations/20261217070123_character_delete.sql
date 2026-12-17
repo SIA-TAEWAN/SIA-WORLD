@@ -9,8 +9,8 @@
 --      2. 게임 중인 카드 방(맞고·카지노, 다른 사람이 같이 있는 판)이 있으면 'in game' (판 정산 중에 자리가 사라지지 않게)
 --         기다리는 방 · 룰렛은 나가기(_leave)처럼 비우고, 사람이 아무도 안 남은 방은 지운다
 --      3. 다른 방의 'AI <나>' 자리는 띠 이름 AI 로 (돈은 그대로 — 진행 중인 판의 돈이 바뀌지 않게), ai_used 에서 뺀다
---      4. 시아탱크 대기실(rooms: host_id text · players jsonb, FK 없음) — 내가 방장인 방은 지우고, 아니면 나만 빼고, 빈 방은 지운다
---         tank_matches(players · claims · paid, FK 없음, 3일 뒤 지워지는 확인용 기록)에서 내가 있던 판은 지운다
+--      4. 시아탱크 대기실(rooms: host_id text · players jsonb · gone, FK 없음) — 나만 빼고(방장이면 남은 첫 사람에게 넘김), 빈 방은 지운다
+--         tank_matches(players · claims · paid, FK 없음)도 나만 빼고 줄은 남긴다 (같이 한 사람의 결과 · 코인이 사라지지 않게)
 --      5. 시아배구 volleyball_matches.left_claim · right_claim(FK 없음) 이 나면 null (사람 열은 FK 가 set null 로 비운다)
 --      6. 오픈빌리지 ov_world.state(모두가 같이 쓰는 땅 JSON): 내 건물 · seen · joined · mail · net 을 빼고,
 --         남의 우편 · 소식(ov_profiles.state.news)의 by(나) 를 뺀다. world version 을 올려 오픈빌리지 함수가 다시 읽게
@@ -34,6 +34,13 @@ create table if not exists public.character_resets (
 );
 alter table public.character_resets enable row level security;
 revoke all on public.character_resets from public, anon, authenticated;
+
+-- 오늘의 도전 1위 보상 기록: 받은 사람이 캐릭터를 지워도 (게임, 날) 줄은 남긴다 (user_id 만 비운다).
+-- 줄이 사라지면 _daily_top_settle 이 '아직 안 준 날'로 보고 사흘 안에 다음 사람에게 또 준다 (같은 날 보상이 두 번).
+alter table public.daily_top_rewards alter column user_id drop not null;
+alter table public.daily_top_rewards drop constraint if exists daily_top_rewards_user_id_fkey;
+alter table public.daily_top_rewards add constraint daily_top_rewards_user_id_fkey
+  foreign key (user_id) references public.profiles(id) on delete set null;
 
 create or replace function public._delete_character(p_user uuid, p_by_admin boolean) returns void
 language plpgsql security definer set search_path = public as $$
@@ -73,14 +80,28 @@ begin
   where ai_user = p_user and user_id is null;
   update public.game_rooms set ai_used = array_remove(ai_used, p_user) where p_user = any(ai_used);
 
-  -- 4. 시아탱크 대기실 · 판 확인 기록
-  delete from public.rooms where host_id = me;
-  update public.rooms set players = coalesce((select jsonb_agg(e) from jsonb_array_elements(players) e where e->>'id' is distinct from me), '[]'::jsonb),
+  -- 4. 시아탱크 대기실 · 판 확인 기록: 같이 있던 사람의 방 · 판 결과가 사라지지 않게 나만 뺀다
+  --    방: 내가 방장이면 남은 첫 사람에게 넘긴다 (035 의 나가기와 같다). 아무도 안 남은 방만 지운다
+  update public.rooms tr set
+    players = x.rest,
+    host_id = case when tr.host_id = me then x.rest->0->>'id' else tr.host_id end,
+    gone = array_remove(tr.gone, me),
     updated_at = now()
-  where players @> jsonb_build_array(jsonb_build_object('id', me));
+  from (select r2.id, coalesce((select jsonb_agg(e order by i) from jsonb_array_elements(r2.players) with ordinality t(e, i)
+                                where e->>'id' is distinct from me), '[]'::jsonb) as rest
+        from public.rooms r2
+        where r2.host_id = me or me = any(r2.gone) or r2.players @> jsonb_build_array(jsonb_build_object('id', me))) x
+  where tr.id = x.id;
   delete from public.rooms where jsonb_array_length(players) = 0;
-  delete from public.tank_matches
-  where players @> jsonb_build_array(jsonb_build_object('id', me)) or claims ? me or p_user = any(paid);
+  --    판 기록: 다른 사람이 아직 결과를 보내거나 받을 수 있으므로 (tank_match_report_verified · 매분 정산) 줄은 남기고
+  --    players · claims · paid 에서 나만 뺀다. 나 혼자였던 판만 지운다 (남은 줄은 3일 뒤 정리된다)
+  update public.tank_matches m set
+    players = coalesce((select jsonb_agg(e order by i) from jsonb_array_elements(m.players) with ordinality t(e, i)
+                        where e->>'id' is distinct from me), '[]'::jsonb),
+    claims = m.claims - me,
+    paid = array_remove(m.paid, p_user)
+  where m.players @> jsonb_build_array(jsonb_build_object('id', me)) or m.claims ? me or p_user = any(m.paid);
+  delete from public.tank_matches where jsonb_array_length(players) = 0;
 
   -- 5. 시아배구: 내가 지목된 상대 칸
   update public.volleyball_matches set left_claim = null where left_claim = p_user;
@@ -112,6 +133,10 @@ begin
       from jsonb_array_elements(state->'news') with ordinality x(m, i)), '[]'::jsonb)),
     version = version + 1, updated_at = now()
   where user_id <> p_user and jsonb_typeof(state->'news') = 'array' and state->'news' @> jsonb_build_array(jsonb_build_object('by', me));
+  -- 남이 오늘 나를 서리한 표시 (seoriDone = 건물 주인 id 들, 하루 뒤 비워진다)
+  update public.ov_profiles set state = jsonb_set(state, '{seoriDone}', (state->'seoriDone') - me),
+    version = version + 1, updated_at = now()
+  where user_id <> p_user and jsonb_typeof(state->'seoriDone') = 'array' and state->'seoriDone' ? me;
 
   -- 7. auth.users 를 직접 가리키는 표 (on delete cascade 인 한 열짜리 FK 전부. 새 표도 저절로 들어온다)
   for r in

@@ -263,12 +263,15 @@ ok((await one(`select count(*)::int r from public.profiles where id = $1`, [A]))
 await q(`update public.game_rooms set status = 'waiting' where id = $1`, [room3]);
 
 // ---------- 4. 지우기 ----------
+// 오늘의 도전 1위 보상: 받은 사람이 지워도 (게임, 날) 줄은 남아야 한다 (사라지면 다음 정산이 그날 보상을 또 준다)
+await q(`insert into public.daily_top_rewards (game, day, user_id, score, coins) values ('zz-check', '2026-12-01', $1, 1, 50) on conflict (game, day) do update set user_id = excluded.user_id`, [A]);
 // Supabase 로그인 표(auth.identities · auth.sessions …)도 auth.users 를 cascade 로 가리킨다 — 지우면 안 된다 (운영 DB 에 10개)
 await q(`create table auth.identities (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade)`);
 await q(`insert into auth.identities (user_id) values ($1)`, [A]);
 ok((await err(A, `select public.delete_my_character('secret1') r`)) === '', '본인 캐릭터 삭제');
 ok((await as(A, 'select public.my_profile() r')) == null, 'my_profile() → null');
 ok((await one(`select count(*)::int r from auth.users where id = $1`, [A])) === 1, '로그인(auth.users)은 남음');
+ok((await one(`select count(*)::int r from public.daily_top_rewards where game = 'zz-check' and day = '2026-12-01' and user_id is null`)) === 1, '오늘의 도전 1위 보상 줄은 남고 받은 사람만 비움');
 ok((await one(`select count(*)::int r from auth.identities where user_id = $1`, [A])) === 1, 'auth 스키마의 로그인 표(auth.identities)는 건드리지 않음');
 ok((await as(null, `select public.login_id_taken('victim01') r`, [], 'anon')) === true, '그 아이디로 새로 가입할 수 없음 (login_id_taken)');
 
@@ -298,7 +301,10 @@ ok((await one(`select count(*)::int r from public.room_seats where room_id = $1 
 const s4 = (await q(`select pending_user_id, pending_nickname from public.room_seats where room_id = $1 and seat_no = 1`, [room4]))[0];
 ok(s4 && s4.pending_user_id == null && s4.pending_nickname == null, '판이 도는 방의 예약만 있던 자리는 예약만 지움 (in game 아님)');
 ok((await one(`select count(*)::int r from public.room_seats where room_id = $1 and user_id = $2`, [room4, ADM])) === 1, '그 방의 다른 사람 자리는 그대로');
-ok((await one(`select count(*)::int r from public.rooms where id = $1`, [tankA])) === 0, 'A 가 방장인 탱크 방은 없어짐');
+const ta = (await q(`select players, host_id from public.rooms where id = $1`, [tankA]))[0];
+ok(ta && ta.players.length === 1 && ta.players[0].id === C && ta.host_id === C, 'A 가 방장이던 탱크 방: A 만 빠지고 방장은 남은 사람에게');
+const tm1 = (await q(`select players, claims, paid, state from public.tank_matches where room_id = $1 and game_no = 1`, [tankC]))[0];
+ok(tm1 && tm1.players.length === 1 && tm1.players[0].id === C && tm1.state === 'open', 'A 가 있던 탱크 판 기록: 줄은 남고 A 만 빠짐 (같이 한 사람이 결과를 받을 수 있게)');
 const tc = await one(`select players r from public.rooms where id = $1`, [tankC]);
 ok(Array.isArray(tc) && tc.length === 1 && tc[0].id === C, 'C 의 탱크 방에서는 A 만 빠짐');
 ok((await one(`select count(*)::int r from public.tank_matches where id = $1`, [tmC])) === 1, 'A 가 없던 탱크 판 기록은 그대로');
