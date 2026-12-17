@@ -83,7 +83,8 @@ const A = await mk('user0001', '받는이');
 const B = await mk('user0002', '다른이');
 await db.query(`update public.profiles set is_admin = true where id = $1`, [ADM]);
 const coins = (u: string) => one(`select coalesce((select sia_coins from public.wallets where user_id = $1), 0)::int r`, [u]);
-const send = `select public.admin_send_coins($1::uuid, $2::int, $3) r`;
+const send = `select public.admin_send_coins($1::uuid, $2::int, $3, gen_random_uuid()) r`;
+const sendB = `select public.admin_send_coins($1::uuid, $2::int, $3, $4::uuid) r`;
 
 ok(/permission denied/.test(await err(null, send, [A, 10, ''], 'anon')), 'anon 은 보내지 못함');
 ok(/not admin/.test(await err(A, send, [A, 10, ''])), '관리자가 아니면 not admin');
@@ -113,8 +114,18 @@ ok((await as(A, `select public.coin_gift_notices() r`)).length === 0, '알림은
 ok((await as(B, `select public.coin_gift_notices() r`)).length === 1, '다른 사람은 자기 것만');
 ok(/need login/.test(await err(null, `select public.coin_gift_notices() r`)), '로그인 없이 알림 → need login');
 
+// 같은 요청(batch)을 다시 보내면 두 번 주지 않는다
+const BT = '11111111-2222-3333-4444-555555555555';
+const b0 = await coins(B);
+const s1 = await as(ADM, sendB, [null, 7, '다시', BT]);
+const s2 = await as(ADM, sendB, [null, 7, '다시', BT]);
+ok(s1.again === false && s2.again === true && s2.count === 2 && s2.total === 14, '같은 batch 다시 → again, 그때 결과');
+ok((await coins(B)) === b0 + 7 && (await one(`select count(*)::int r from public.coin_gifts where batch = $1`, [BT])) === 2, '두 번 주지 않음');
+ok(/bad batch/.test(await err(ADM, sendB, [A, 1, '', null])), 'batch 없으면 bad batch');
+await as(A, `select public.coin_gift_notices() r`); await as(B, `select public.coin_gift_notices() r`);
+
 const log = await as(ADM, `select public.admin_coin_gifts(10) r`);
-ok(log.length === 3 && log[0].count === 2 && log[0].coins === 5 && log[0].to === null, '기록: 모두에게 보낸 것은 한 줄 (2명)');
+ok(log.length === 4 && log[1].count === 2 && log[1].coins === 5 && log[1].to === null, '기록: 모두에게 보낸 것은 한 줄 (2명)');
 ok(log.some((x: Row) => x.count === 1 && x.to === '받는이' && x.coins === 100), '기록: 한 사람에게 보낸 것은 닉네임');
 
 console.log(`\n${checks - fails}/${checks} 통과`);

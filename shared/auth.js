@@ -516,9 +516,12 @@ export async function adminSetSignupLimits(ipDay, hour, day) {
 
 // ---------- 관리자: 해피코인 보내기 (20261217082758_admin_coin_gift.sql) ----------
 
-/** 관리자만: userId 한 사람에게(null = 관리자를 뺀 모두에게) 해피코인 coins 개(1~1000)씩. { count, coins, total } */
-export async function adminSendCoins(userId, coins, memo) {
-  const { data, error } = await supabase.rpc('admin_send_coins', { p_user: userId, p_coins: coins, p_memo: memo ?? '' });
+/**
+ * 관리자만: userId 한 사람에게(null = 관리자를 뺀 모두에게) 해피코인 coins 개(1~1000)씩. { count, coins, total, again }
+ * batch = 이 보내기의 uuid: 실패로 보여 같은 batch 로 다시 보내면 서버가 두 번 주지 않는다 (again = true)
+ */
+export async function adminSendCoins(userId, coins, memo, batch) {
+  const { data, error } = await supabase.rpc('admin_send_coins', { p_user: userId, p_coins: coins, p_memo: memo ?? '', p_batch: batch });
   if (error) {
     const m = error.message ?? '';
     if (m.includes('bad coins')) throw new AuthError('해피코인은 한 번에 1개부터 1,000개까지 보낼 수 있어요');
