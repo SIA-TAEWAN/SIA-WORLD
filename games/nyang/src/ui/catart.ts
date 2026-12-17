@@ -1,7 +1,8 @@
 /**
  * 고양이 그림: 자세 → 그림 표 하나로 고른다. 그림은 흰 고양이 하나(art/spritecook/poses → art/build.py → public/art/cat)이고,
  * 털 색은 처음 불러올 때 canvas 로 털 픽셀만 바꿔(game/recolor.ts) 색 × 자세별로 캐시한다.
- * 무늬(줄무늬 등)는 나중에 patternLayer 에서 털 색 위에 겹쳐 그린다 (지금은 아무것도 하지 않는다).
+ * 무늬(턱시도 · 삼색)는 털 색을 바꾸는 대신 자세마다 따로 그린 그림을 쓴다 (PATTERNS — public/art/cat/<무늬>/<자세>.webp,
+ * art/pattern-build.py 가 흰 고양이 자세와 같은 크기 · 같은 윤곽으로 맞춰 만든다. 그래서 크기 · 기준점은 POSE_ART 그대로).
  */
 import { COLOR, type ColorId, type PoseId } from '../data/balance';
 import { POSE_ART } from '../data/poses.gen';
@@ -91,22 +92,57 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/** 무늬 층 자리 (나중 단계: 털 색을 바꾼 뒤 그 위에 줄무늬 등을 그린다). 지금은 그리지 않는다 */
-function patternLayer(_ctx: CanvasRenderingContext2D, _pattern: string | null, _art: ArtName): void {
-  void _ctx;
-  void _pattern;
-  void _art;
+/**
+ * 무늬 (화면 전용 표 — 무늬 id 는 nyang_cats.pattern 에 들어가는 글자). 무늬가 있는 고양이는 털 색(color)과 상관없이 무늬 그림으로 그린다.
+ * 모르는 무늬 id 는 무늬 없음으로 본다 (털 색만).
+ */
+export const PATTERNS = {
+  tuxedo: { name: '턱시도', desc: '검정 바탕에 흰 가슴 · 발 · 입가' },
+  calico: { name: '삼색', desc: '흰 바탕에 치즈 · 검정 얼룩' },
+} as const;
+export type PatternId = keyof typeof PATTERNS;
+export const PATTERN_IDS = Object.keys(PATTERNS) as PatternId[];
+export const isPattern = (v: unknown): v is PatternId => typeof v === 'string' && Object.prototype.hasOwnProperty.call(PATTERNS, v);
+/** 무늬 이름 (도감 · 앨범 등에 쓸 한글 이름. 무늬가 없으면 빈 글자) */
+export const patternName = (pattern: string | null | undefined): string => (isPattern(pattern) ? PATTERNS[pattern].name : '');
+
+/** 무늬 그림에만 있는 걷기 칸 (흰 고양이는 8칸 애니메이션을 쓰느라 안 쓰는 walk-3 · walk-4). 크기 · 기준점은 walk-2 와 같게 만든다 */
+export type PatternArt = ArtName | 'walk-3' | 'walk-4';
+/** 무늬 고양이의 걷기 한 주기 (4칸, 흰 고양이 8칸의 두 칸마다 한 칸): walk-1 → 2 → 4 → 3 */
+const PATTERN_WALK: readonly { pose: 'walk1' | 'walk2'; file: PatternArt }[] = [
+  { pose: 'walk1', file: 'walk-1' },
+  { pose: 'walk2', file: 'walk-2' },
+  { pose: 'walk2', file: 'walk-4' },
+  { pose: 'walk2', file: 'walk-3' },
+];
+/**
+ * 무늬 고양이가 실제로 쓰는 자세 · 그림. 무늬 그림은 자세 17장뿐이라 (걷기 8칸 · 츄르 핥기 8칸은 아직 없다)
+ *  - 걷기 8칸(walkA0~7) → 걷기 4칸 (pose = 크기 · 기준점을 가져올 자세, file = 그림)
+ *  - 핥기 8칸(lick0~7) → 조르기(beg) 한 장
+ * 무늬가 없으면 그대로 돌려준다.
+ */
+export function patternPose(pattern: string | null, pose: Pose): { pose: Pose; file: PatternArt } {
+  if (isPattern(pattern)) {
+    if (pose.startsWith('walkA')) return PATTERN_WALK[(Number(pose.slice(5)) >> 1) & 3];
+    if (pose.startsWith('lick')) return { pose: 'beg', file: 'beg' };
+  }
+  return { pose, file: POSE_IMAGE[pose] };
 }
 
-/** 털 색을 입힌 그림의 주소 (같은 색 · 자세는 한 번만 만든다). 흰색에 무늬가 없으면 원본 그대로 */
-export function catArt(color: ColorId, art: ArtName, pattern: string | null = null, scale = 1): Promise<string> {
+/** 털 색(또는 무늬)을 입힌 그림의 주소 (같은 색 · 무늬 · 자세는 한 번만 만든다). 흰색에 무늬가 없으면 원본 그대로 */
+export function catArt(color: ColorId, art: PatternArt, pattern: string | null = null, scale = 1): Promise<string> {
   const k = Math.min(1, scale);
-  const key = `${color}:${pattern ?? ''}:${art}:${k}`;
+  const pat = isPattern(pattern) ? pattern : null;
+  // 무늬 그림에 없는 칸(걷기 8칸 · 핥기)을 달라고 하면 같은 무늬의 가까운 자세로 (patternPose 를 거치지 않은 호출)
+  if (pat && (art.startsWith('walk-a') || art.startsWith('lick-'))) art = art.startsWith('lick-') ? 'beg' : 'walk-1';
+  // 무늬 없는 고양이에게는 walk-3 · walk-4 그림이 없다
+  if (!pat && (art === 'walk-3' || art === 'walk-4')) art = 'walk-2';
+  const key = `${pat ? '' : color}:${pat ?? ''}:${art}:${k}`;
   let p = cache.get(key);
   if (p) return p;
-  const src = artUrl(`art/cat/${art}.webp`);
+  const src = artUrl(pat ? `art/cat/${pat}/${art}.webp` : `art/cat/${art}.webp`);
   p = (async () => {
-    if (color === 'white' && !pattern && k >= 1) return src;
+    if ((pat || color === 'white') && k >= 1) return src;
     const im = await loadImage(src);
     const cv = document.createElement('canvas');
     cv.width = im.naturalWidth;
@@ -114,12 +150,11 @@ export function catArt(color: ColorId, art: ArtName, pattern: string | null = nu
     const ctx = cv.getContext('2d', { willReadFrequently: true });
     if (!ctx) return src;
     ctx.drawImage(im, 0, 0);
-    if (color !== 'white' || pattern) {
+    if (!pat && color !== 'white') {
       try {
         const data = ctx.getImageData(0, 0, cv.width, cv.height);
         recolorFur(data.data, cv.width, cv.height, (COLOR[color] ?? COLOR.white).rgb);
         ctx.putImageData(data, 0, 0);
-        patternLayer(ctx, pattern, art);
       } catch {
         return src;
       }
@@ -145,9 +180,12 @@ export function catArt(color: ColorId, art: ArtName, pattern: string | null = nu
   return p;
 }
 
-/** 한 색의 모든 자세를 미리 만들어 둔다 (자세를 바꿀 때 깜빡이지 않게) */
+/** 한 색(무늬)의 모든 자세를 미리 만들어 둔다 (자세를 바꿀 때 깜빡이지 않게) */
 export async function preloadColor(color: ColorId, pattern: string | null = null, scale = 1): Promise<void> {
-  await Promise.all((Object.keys(POSE_ART) as ArtName[]).map((a) => catArt(color, a, pattern, scale).catch(() => '')));
+  const arts: PatternArt[] = isPattern(pattern)
+    ? [...(Object.keys(POSE_ART) as ArtName[]).filter((a) => !a.startsWith('walk-a') && !a.startsWith('lick-')), 'walk-3', 'walk-4']
+    : (Object.keys(POSE_ART) as ArtName[]);
+  await Promise.all(arts.map((a) => catArt(color, a, pattern, scale).catch(() => '')));
 }
 /** 방에서 쓰는 배율 (setArtScale) */
 export const roomArtScale = () => artScale;
