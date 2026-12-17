@@ -9,7 +9,7 @@ const esc = (/** @type {string} */ s) => s.replace(/[&<>"]/g, (c) => /** @type {
 
 /**
  * @typedef {{ id: string, tier: 0 | 1 | 2, stat: string, need: number, have: number, done: boolean }} MissionRow
- * @typedef {{ day: string, list: MissionRow[], bonus: boolean, coins: number, gained: number, newly: string[] }} MissionView
+ * @typedef {{ day: string, list: MissionRow[], bonus: boolean, coins: number, gained: number, newly: string[], capped?: boolean }} MissionView
  */
 
 /**
@@ -31,6 +31,9 @@ function row(m, text, fresh, reward) {
   </li>`;
 }
 
+/** 모든 게임의 미션 보상을 합친 하루 상한 (SQL _mission_day_cap · _shared/missions.ts MISSION_DAY_CAP 과 같다) */
+const MISSION_DAY_CAP = 150;
+
 /**
  * 미션 카드 HTML. compact = 결과 창 (제목 줄 작게, 위에 점선).
  * @param {MissionView} v
@@ -44,7 +47,8 @@ export function missionsHtml(v, text, opt = {}) {
   const foot = v.bonus
     ? '✅ 오늘 미션 완료! 내일 새 미션이 나와요'
     : `3개 다 깨면 보너스 🪙+${bonus} (${done}/3)`;
-  const gained = v.gained > 0 ? `<div class="mgain">🎯 미션 보상 해피코인 +${fmt(v.gained)}</div>` : '';
+  const gained = (v.gained > 0 ? `<div class="mgain">🎯 미션 보상 해피코인 +${fmt(v.gained)}</div>` : '')
+    + (v.capped ? `<div class="mgain">오늘 받을 수 있는 미션 코인(🪙${MISSION_DAY_CAP})을 다 받았어요</div>` : '');
   return `<div class="sia-missions${opt.compact ? ' compact' : ''}">
     <div class="mhead"><b>🎯 오늘의 미션</b><small>하나에 🪙${reward}</small></div>
     <ul>${v.list.map((m) => row(m, text, v.newly.includes(m.id), reward)).join('')}</ul>
@@ -95,11 +99,12 @@ export function createMissionStore(o) {
  * @param {HTMLElement | null} el
  * @param {MissionView | null} v
  * @param {(m: MissionRow) => string} text
+ * @param {{ reward?: number, bonus?: number }} [opt] 보상이 기본(10 · 20)과 다른 게임
  */
-export function renderHomeMissions(el, v, text) {
+export function renderHomeMissions(el, v, text, opt = {}) {
   if (!el) return;
   el.classList.toggle('hidden', !v);
-  if (v) el.innerHTML = missionsHtml({ ...v, gained: 0, newly: [] }, text);
+  if (v) el.innerHTML = missionsHtml({ ...v, gained: 0, newly: [], capped: false }, text, opt);
 }
 
 const CSS = `

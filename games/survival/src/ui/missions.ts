@@ -9,11 +9,13 @@ import { state, toast } from './app';
 import { sfx } from './sfx';
 
 export const misText = (m: MissionRow) => rowText(MISSIONS, m);
+/** 이 게임의 미션 보상 (서버가 판을 다시 돌리지 않아 절반: 5 · 10, SQL _mission_pay) */
+const MIS_PAY = { reward: MISSIONS.reward, bonus: MISSIONS.bonus };
 
 /** 지금 떠 있는 메인 카드 (없으면 null) */
 let homeEl: HTMLElement | null = null;
 const paintHome = () => {
-  if (homeEl?.isConnected) renderHomeMissions(homeEl, mis.today(), misText);
+  if (homeEl?.isConnected) renderHomeMissions(homeEl, mis.today(), misText, MIS_PAY);
 };
 
 export const mis = createMissionStore({
@@ -40,7 +42,7 @@ export function resultMissionsHtml(v: MissionView | null | undefined): string {
     if (v.gained > 0) sfx('coin', { delay: 300 });
   }
   const show = v ?? (mis.today() ? { ...mis.today()!, gained: 0, newly: [] } : null);
-  return show ? missionsHtml(show, misText, { compact: true }) : '';
+  return show ? missionsHtml(show, misText, { compact: true, ...MIS_PAY }) : '';
 }
 
 /**

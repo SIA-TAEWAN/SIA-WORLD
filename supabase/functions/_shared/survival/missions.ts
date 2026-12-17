@@ -46,7 +46,7 @@ export const MISSIONS = makeTable<StatKey>('survival', STAT_KEYS, ['long'], [
     case 'time': return `모두 합쳐 ${mmss(n)} 버티기`;
     case 'long': return `한 판에서 ${mmss(n)} 버티기`;
   }
-});
+}, { reward: 5, bonus: 10 });   // 서버가 판을 다시 돌리지 않는 게임: 보상 절반 (SQL _mission_pay)
 
 /** 판 하나의 통계 (survival_finish 의 셈과 같다. 화면은 판 중 알림 · 테스트 모드에 쓴다) */
 export function runStats(r: { time: number; kills: number; bossKills: number; cakes: number; cleared: boolean }): MissionStats {

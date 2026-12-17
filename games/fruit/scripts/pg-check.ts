@@ -286,9 +286,9 @@ for (const m of ms) near[m.stat] = m.need;
 await db.query('update public.fruit_missions set stats = stats || $2::jsonb where user_id = $1', [u3, JSON.stringify(near)]);
 const f7 = (await fin(u3, await fake(u3, 0))).ok!;
 const m7 = f7.missions as Row;
-ok(m7.bonus === true && (m7.list as Row[]).every(m => m.done) && m7.coins === 3 * MISSION_REWARD + MISSION_BONUS, `하루 미션 최대 50 (${m7.coins})`);
+ok(m7.bonus === true && (m7.list as Row[]).every(m => m.done) && m7.coins === 3 * MISSION_REWARD + MISSION_BONUS, `하루 미션 최대 25 (${m7.coins})`);
 const f8 = (await fin(u3, await fake(u3, 0))).ok!;
-ok((f8.missions as Row).gained === 0 && (f8.missions as Row).coins === 50, '다 깬 뒤에는 더 주지 않는다');
+ok((f8.missions as Row).gained === 0 && (f8.missions as Row).coins === 3 * MISSION_REWARD + MISSION_BONUS, '다 깬 뒤에는 더 주지 않는다');
 
 // 이상한 값은 0 으로 · 너무 큰 값은 자른다 · 팡 수가 음수여도 0
 await db.query(`select public._fruit_mission_add($1, '{"merges":"9","total":-5,"score":1e12,"foo":3}'::jsonb, -4)`, [u4]);
@@ -298,7 +298,7 @@ ok((zs.stats as Row).score === 1000000000 && (zs.stats as Row).foo === undefined
 // 업적 '받은 해피코인' = 판 코인 + 미션 + 수박
 const ach = (await db.query('select public._ach_stats($1) r', [u3])).rows[0] as Row;
 const logSum = Number(((await db.query('select coalesce(sum(amount), 0) n from public.sia_coin_logs where user_id = $1', [u3])).rows[0] as Row).n);
-ok(Number((ach.r as Row).coins) === logSum + 50 + 3 * MELON_COIN, `업적 coins ${(ach.r as Row).coins} = ${logSum} + 50 + 30`);
+ok(Number((ach.r as Row).coins) === logSum + 3 * MISSION_REWARD + MISSION_BONUS + 3 * MELON_COIN, `업적 coins ${(ach.r as Row).coins} = ${logSum} + 미션 25 + 수박 팡 15`);
 
 console.log(`${checks}개 확인, 실패 ${fails}`);
 process.exit(fails ? 1 : 0);

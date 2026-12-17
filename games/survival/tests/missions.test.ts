@@ -88,7 +88,7 @@ describe('테스트 모드 (?local=1) = 서버와 같은 셈', () => {
     map: 'field', character: 'rat', time: 120, kills: 300, level: 10, coins: 40, cleared: false, bossKills: 0, cakes: 1,
     codex: { enemies: [], bosses: [], weapons: [], passives: [] }, ...o,
   });
-  it('센 판은 오늘 진행에 더하고, 20초 안 된 판은 세지 않는다. 하루 최대 50', async () => {
+  it('센 판은 오늘 진행에 더하고, 20초 안 된 판은 세지 않는다. 하루 최대 25', async () => {
     let t = DAY0 + 3_600_000;
     const api = createLocalApi(memStore(), () => t);
     const a = (await api.start('field', 'rat'))!;
@@ -102,9 +102,9 @@ describe('테스트 모드 (?local=1) = 서버와 같은 셈', () => {
     t += 200_000;
     const short = (await api.finish({ ...run({ time: LIMITS.count_min_time - 1, kills: 5, coins: 0 }), run: b }))!;
     expect(short.result.missions).toBeNull();
-    // 같은 셈: 큰 판이면 3개 다 + 보너스 = 50, 두 번 주지 않는다
+    // 같은 셈: 큰 판이면 3개 다 + 보너스 = 25 (서버가 다시 돌리지 않는 게임: 5 × 3 + 10), 두 번 주지 않는다
     const m = localDay(null, '2026-12-07');
-    expect(addRun(MISSIONS, m, Object.fromEntries(MISSIONS.stats.map((k) => [k, 1e6]))).gain).toBe(50);
+    expect(addRun(MISSIONS, m, Object.fromEntries(MISSIONS.stats.map((k) => [k, 1e6]))).gain).toBe(25);
     expect(addRun(MISSIONS, m, Object.fromEntries(MISSIONS.stats.map((k) => [k, 1e6]))).gain).toBe(0);
   });
   it('판 중 알림: 목표에 닿으면 한 번만', () => {

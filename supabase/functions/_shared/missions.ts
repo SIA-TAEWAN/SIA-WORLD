@@ -6,12 +6,16 @@
  * SQL(20261207085547_puzzle_missions_cleanup.sql 의 _mission_const · _missions_of · _mission_add)에 같은 표 · 같은 고르기 · 같은 셈이 있다 —
  * 바꾸면 둘 다 (게임마다 tests/missions.test.ts · scripts/pg-missions.ts 가 확인).
  * 진행도는 서버가 다시 돌려 확인한 판의 통계만 그날 줄(game_missions)에 더한다. 미션 하나 10, 3개 다 깨면 20 더 (하루 최대 50).
+ * 서버가 판을 다시 돌리지 않는 게임(서바이벌 · 디펜스)은 절반(5 · 10, 표의 pay = SQL _mission_pay), 모든 게임을 합쳐 하루 MISSION_DAY_CAP 까지
+ *   (20261217031117_coin_economy_limits.sql — 넘으면 미션은 깬 것으로 남고 코인만 안 준다, 돌려주는 값에 capped).
  * Deno 규칙: 상대 경로 + .ts 확장자.
  */
 
 /** 미션 하나 깨면 · 3개 다 깨면 더 (해피코인) */
 export const MISSION_REWARD = 10;
 export const MISSION_BONUS = 20;
+/** 모든 게임의 미션 보상을 합친 하루 상한 (SQL _mission_day_cap 과 같다) */
+export const MISSION_DAY_CAP = 150;
 /** 판 하나 통계 값 상한 (SQL _mission_add 와 같다) */
 export const STAT_CAP = 1_000_000_000;
 
@@ -31,14 +35,18 @@ export interface MissionTable<K extends string = string> {
   pool: readonly Mission<K>[];
   /** 화면 글 */
   text: (m: Pick<Mission<K>, 'stat' | 'need'>) => string;
+  /** 미션 하나 · 3개 다 깼을 때 보상 (기본 MISSION_REWARD · MISSION_BONUS, SQL _mission_pay 와 같다) */
+  reward: number;
+  bonus: number;
 }
 
 export type Stats<K extends string = string> = Record<K, number>;
 
 /** 표를 만든다: [id, 단계, 통계, 목표] 줄 */
 export function makeTable<K extends string>(game: string, stats: readonly K[], max: readonly K[],
-  rows: readonly (readonly [string, Tier, K, number])[], text: MissionTable<K>['text']): MissionTable<K> {
-  return { game, stats, max, pool: rows.map(([id, tier, stat, need]) => ({ id, tier, stat, need })), text };
+  rows: readonly (readonly [string, Tier, K, number])[], text: MissionTable<K>['text'], pay: { reward?: number; bonus?: number } = {}): MissionTable<K> {
+  return { game, stats, max, pool: rows.map(([id, tier, stat, need]) => ({ id, tier, stat, need })), text,
+    reward: pay.reward ?? MISSION_REWARD, bonus: pay.bonus ?? MISSION_BONUS };
 }
 
 /** FNV-1a 32비트 (ASCII 글자) — SQL _block_fnv 와 같다 */
@@ -93,6 +101,8 @@ export interface MissionView {
   gained: number;
   /** 이번 판으로 깬 미션 id */
   newly: string[];
+  /** 오늘 미션 코인 상한(MISSION_DAY_CAP)에 걸려 이번 보상을 다 받지 못했다 */
+  capped?: boolean;
 }
 
 export function missionView<K extends string>(t: MissionTable<K>, day: string, stats: Partial<Record<K, number>>, done: readonly string[],
@@ -122,6 +132,7 @@ export function normalizeMissions<K extends string>(t: MissionTable<K>, d: unkno
   return {
     day: o.day, list, bonus: o.bonus === true, coins: num(o.coins), gained: num(o.gained),
     newly: Array.isArray(o.newly) ? o.newly.filter((v): v is string => typeof v === 'string') : [],
+    ...(o.capped === true ? { capped: true } : {}),
   };
 }
 
@@ -145,8 +156,8 @@ export function addRun<K extends string>(t: MissionTable<K>, m: LocalMissions, r
   const stats = mergeStats(t, m.stats as Partial<Record<K, number>>, run);
   const newly: string[] = [];
   let gain = 0;
-  for (const x of missionsOf(t, m.day)) if (!m.done.includes(x.id) && stats[x.stat] >= x.need) { m.done.push(x.id); newly.push(x.id); gain += MISSION_REWARD; }
-  if (m.done.length >= 3 && !m.bonus) { m.bonus = true; gain += MISSION_BONUS; }
+  for (const x of missionsOf(t, m.day)) if (!m.done.includes(x.id) && stats[x.stat] >= x.need) { m.done.push(x.id); newly.push(x.id); gain += t.reward; }
+  if (m.done.length >= 3 && !m.bonus) { m.bonus = true; gain += t.bonus; }
   m.stats = stats; m.coins += gain;
   return { gain, view: missionView(t, m.day, stats, m.done, m.bonus, m.coins, gain, newly) };
 }

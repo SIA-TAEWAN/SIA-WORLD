@@ -1,6 +1,6 @@
 // 카지노 주간리그 (카지노 · 맞고, 화면 이름. 퍼즐 주간리그는 shared/puzzle-league.js): 한 주(월~일, 한국 시간)마다 종목 하나 (포커 → 홀덤 → 블랙잭 → 맞고 차례로).
 // 참가하면 리그 전용 칩 30,000 으로 최대 10판 (지갑 칩과 별개, 충전 없음). 남은 리그 칩 순위,
-// 월요일 00:15 에 1 · 2 · 3등에게 해피코인 200 · 100 · 50.
+// 월요일 00:15 에 1 · 2 · 3등에게 해피코인 200 · 100 · 50 (순위에 든 사람이 3명 이상인 주만 — SQL _prize_min_players).
 // SQL 20261207050049_casino_weekly_league.sql (+ 20261207074431_league_matgo.sql 맞고)
 //   league_status()        → 이번 주 종목 · 남은 시간 · 참가자 수 · 내 리그 칩 · 판 수
 //   league_board()         → 랭킹 '카지노 주간리그' 보드 (이번 주 순위 + 지난 주 1~3등)
@@ -118,7 +118,7 @@ export function leagueBanner(st, opts = {}) {
   txt.className = 'wk-txt';
   const prizes = Array.isArray(st.prizes) && st.prizes.length === 3 ? st.prizes : LEAGUE_PRIZES;
   txt.append(tag, document.createElement('br'), `이번 주 ${g.emoji} ${g.name} · 1~3등 해피코인 `,
-    Object.assign(document.createElement('b'), { textContent: prizes.join(' · ') }));
+    Object.assign(document.createElement('b'), { textContent: prizes.join(' · ') }), ' (3명 이상 겨룬 주만)');
   const meLine = document.createElement('small');
   meLine.className = 'lg-me';
   const unit = leagueUnit(st.game);

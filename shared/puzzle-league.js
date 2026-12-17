@@ -1,7 +1,7 @@
 // 퍼즐 주간리그: 한 주(월~일, 한국 시간)마다 퍼즐 게임 하나 (팡팡 · 블록 · 상자 · 과일 · 스와이프 · 트래픽 · 벌집 중 주마다 해시로, 지난 주 게임은 빼고).
 // 모두 같은 판(팡팡 · 상자 · 트래픽 · 벌집은 그 주 스테이지, 블록 · 과일 · 스와이프 · 팡팡은 그 주 시드)을 한 사람이 한 주에 한 번만 도전한다.
 // 점수 게임은 점수 높은 순, 상자 · 트래픽 · 벌집은 깬 시간 짧은 순 (같으면 걸음 · 누르기 · 턴 적은 순 → 먼저 기록한 순). 관리자는 순위에서 뺀다.
-// 월요일 00:20 에 1 · 2 · 3등에게 해피코인 200 · 100 · 50. 카지노 주간리그(shared/league.js)와 따로 같은 주에 돈다.
+// 월요일 00:20 에 1 · 2 · 3등에게 해피코인 200 · 100 · 50 (순위에 든 사람이 3명 이상인 주만 — SQL _prize_min_players). 카지노 주간리그(shared/league.js)와 따로 같은 주에 돈다.
 // SQL 20261207094056_puzzle_league.sql
 //   puzzle_league_status()       → 이번 주 게임 · 스테이지 · 남은 시간 · 참가자 수 · 내 도전
 //   puzzle_league_start(game)    → 그 주 판 { run, seed, stage, week, game, resume, startedAt } (도전 한 번: 두 번째는 'league played')
@@ -191,7 +191,7 @@ export function puzzleLeagueBanner(st, opts = {}) {
   txt.className = 'wk-txt';
   const prizes = Array.isArray(st.prizes) && st.prizes.length === 3 ? st.prizes : PUZZLE_LEAGUE_PRIZES;
   txt.append(tag, document.createElement('br'), `이번 주 ${g.emoji} ${leagueBoardName(st.game, st.stage)} ${g.timed ? '최단 시간' : '최고 점수'} · 1~3등 해피코인 `,
-    Object.assign(document.createElement('b'), { textContent: prizes.join(' · ') }));
+    Object.assign(document.createElement('b'), { textContent: prizes.join(' · ') }), ' (3명 이상 겨룬 주만)');
   const meLine = Object.assign(document.createElement('small'), { className: 'pl-me', textContent: meText(st) });
   const left = document.createElement('small');
   const end = Date.parse(st.endsAt);
