@@ -59,7 +59,7 @@ describe('시아디펜스 미션 표 · 고르기', () => {
 describe('defense_finish 의 미션 셈 = runStats', () => {
   const body = lastDef('defense_finish');
   it('받아들인 판(counted)만, 표가 없으면 넘어가고, 검사 · 계산한 값(서버 별 n_stars)으로만 통계를 만든다', () => {
-    expect(body).toContain("if counted and public._mission_const('defense') is not null then");
+    expect(body).toContain("if counted and public._mission_const('defense') is not null and elapsed >= p_time / public._defense_const('max_speed') - 3 then");
     expect(body).toContain("v_mis := public._mission_add('defense', me, jsonb_build_object(");
     const keys = [...body.slice(body.indexOf("_mission_add('defense'")).matchAll(/'(\w+)', /g)].map((x) => x[1]).filter((k) => k !== 'defense');
     expect(keys.slice(0, MISSIONS.stats.length).sort()).toEqual([...MISSIONS.stats].sort());
