@@ -8,6 +8,7 @@ import { mountCommunityEvent } from './community-event.js';
 import { localDailyDay } from './daily.js';
 import { mountDuel } from './duel.js';
 import { dailyTopNotice, loadDailyTopNotices } from './daily-top.js';
+import { coinGiftNotice, loadCoinGiftNotices } from './coin-gift.js';
 import { leagueBanner, leagueNotice, loadLeague, loadLeagueNotices, mountLeagueAdmin } from './league.js';
 import { loadPuzzleLeague, loadPuzzleLeagueNotices, mountPuzzleLeagueAdmin, puzzleLeagueBanner, puzzleLeagueNotice } from './puzzle-league.js';
 import { loadWeekend, mountWeekendAdmin, weekendBanner } from './weekend.js';
@@ -40,6 +41,8 @@ function adminParts(adminSlot) {
  * 이 페이지에 있는 동안은 계속 보이게 여기 모아 둔다 — 서버는 한 번만 돌려주므로 버리면 다시 볼 수 없다.
  */
 const kept = new Map();
+/** 아직 화면에 남겨 둘 관리자 선물 알림 (계정마다. 서버는 한 번만 준다) */
+const keptGifts = new Map();
 
 /** 보상 자리를 비운다 (로그아웃 등) */
 export function clearRewards(slot, adminSlot) {
@@ -64,9 +67,12 @@ export async function mountRewards({ slot, adminSlot, user, onCoins }) {
   void mountLeagueAdmin(lgAdmin, !!user?.isAdmin, current);
   void mountPuzzleLeagueAdmin(plAdmin, !!user?.isAdmin, current);
   const key = user?.userId ?? '';
-  const [ev, fresh, lg, lgFresh, pl, plFresh] = await Promise.all([
+  const [ev, fresh, lg, lgFresh, pl, plFresh, giftFresh] = await Promise.all([
     loadWeekend(), loadDailyTopNotices(), loadLeague(), loadLeagueNotices(), loadPuzzleLeague(), loadPuzzleLeagueNotices(),
+    user ? loadCoinGiftNotices() : [],
   ]);
+  const gifts = [...(keptGifts.get(key) ?? []), ...giftFresh]; // 관리자가 보낸 해피코인 (shared/coin-gift.js)
+  if (key) keptGifts.set(key, gifts);
   const notes = [...(kept.get(key) ?? []), ...fresh];
   if (key) kept.set(key, notes);
   const lgNotes = [...(keptLeague.get(key) ?? []), ...lgFresh];
@@ -79,6 +85,7 @@ export async function mountRewards({ slot, adminSlot, user, onCoins }) {
   const league = leagueBanner(lg, { isAdmin: !!user?.isAdmin });
   const puzzle = puzzleLeagueBanner(pl, { isAdmin: !!user?.isAdmin });
   slot.replaceChildren(
+    ...gifts.map((r) => coinGiftNotice(r)),
     ...lgNotes.map((r) => leagueNotice(r)),
     ...plNotes.map((r) => puzzleLeagueNotice(r)),
     ...notes.map((r) => dailyTopNotice(r, today)),

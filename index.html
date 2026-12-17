@@ -182,6 +182,11 @@
       border: var(--line-thin) solid var(--outline); font-size: 16px; outline: none; background: var(--white); color: var(--ink); }
     .admin-signup input:focus { box-shadow: 0 0 0 var(--line) var(--primary); }
     .admin-signup .btn { min-height: 40px; }
+    .admin-signup select, .admin-signup input.wide { min-height: 40px; padding: 8px 10px; border-radius: var(--radius-item);
+      border: var(--line-thin) solid var(--outline); font-size: 16px; background: var(--white); color: var(--ink); width: 100%; }
+    .admin-signup label.full { flex: 1 1 100%; }
+    #gift-log { margin: 0 0 14px; color: var(--ink-soft); font-size: 13px; }
+    #gift-log div { padding: 3px 0; }
     .admin-box .hint { margin: 6px 0 14px; color: var(--ink-soft); font-size: 13px; min-height: 16px; }
     .admin-box .hint.bad { color: var(--pink); }
     .admin-box .err { color: var(--pink); font-size: 14px; min-height: 18px; margin: 6px 0 0; }
@@ -477,6 +482,16 @@
           <button class="btn small" id="signup-save">저장</button>
         </form>
         <p class="hint" id="signup-hint"></p>
+        <h3 style="margin-top: 14px">🎁 해피코인 보내기</h3>
+        <p>고른 사람의 지갑에 바로 들어가고, 받은 사람은 로비에서 알림을 한 번 봐요. 한 번에 1~1,000개 (해피코인 1개 = 100원). 되돌릴 수 없어요.</p>
+        <form class="admin-signup" id="gift-form" novalidate data-nobrand>
+          <label class="full">받는 사람<select id="gift-to"><option value="">고르기</option></select></label>
+          <label>개수<input id="gift-coins" type="number" inputmode="numeric" min="1" max="1000" /></label>
+          <label style="flex: 1; min-width: 150px">한 줄 메모 (받는 사람에게 보여요)<input id="gift-memo" class="wide" maxlength="60" autocomplete="off" placeholder="예: 오류 제보 감사 선물" /></label>
+          <button class="btn small" id="gift-send">보내기</button>
+        </form>
+        <p class="hint" id="gift-hint"></p>
+        <div id="gift-log" data-nobrand></div>
         <h3 style="margin-top: 14px">🔑 비밀번호 초기화 · 캐릭터 삭제</h3>
         <p>초기화하면 그 계정의 비밀번호가 아이디와 같아져요.<br>캐릭터 삭제는 닉네임 · 기록 · 돈을 모두 지우고 되돌릴 수 없어요 (아이디는 남아 다음 로그인 때 새 닉네임을 정해요).</p>
         <div id="admin-accounts" data-nobrand></div>
@@ -552,7 +567,7 @@
     import {
       signIn, signUp, signOut, getCurrentUser, safeRedirect, checkLegacy, takeKickedNotice, onSignedOut,
       isLoginIdTaken, isNicknameTaken, loginIdProblem, nicknameProblem, passwordProblem, AuthError,
-      changeNickname, changePassword, adminListAccounts, adminResetPassword, adminSignupGuard, adminSetSignupLimits,
+      changeNickname, changePassword, adminListAccounts, adminResetPassword, adminSignupGuard, adminSetSignupLimits, adminSendCoins, adminCoinGifts,
       deleteMyCharacter, adminDeleteCharacter, createCharacter, needsCharacter,
     } from './shared/auth.js';
     import { GAMES, GROUPS, cardImage, expandParts, groupOf, loadGameOpen, setGameOpen, loadGameActivity, AUTO_CLOSE_DAYS } from './shared/games.js';
@@ -1407,6 +1422,65 @@
       }
     });
 
+    // 관리자: 해피코인 보내기 (20261217082758_admin_coin_gift.sql). 잘못 보내지 않게 두 번 눌러야 한다
+    const giftHint = (text, bad = false) => {
+      $('#gift-hint').textContent = text;
+      $('#gift-hint').classList.toggle('bad', bad);
+    };
+    let giftArmed = 0;
+    const giftDisarm = () => { clearTimeout(giftArmed); giftArmed = 0; $('#gift-send').textContent = '보내기'; };
+    function fillGiftTargets(list) {
+      const sel = $('#gift-to');
+      const was = sel.value;
+      const opt = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; return o; };
+      sel.replaceChildren(opt('', '고르기'), opt('all', '모두에게 (관리자 빼고)'), ...list.map((a) => opt(a.userId, `${a.nickname} (${a.loginId})`)));
+      if ([...sel.options].some((o) => o.value === was)) sel.value = was;
+    }
+    async function loadGiftLog(user) {
+      try {
+        const rows = await adminCoinGifts(5);
+        if (lobbyUser !== user) return;
+        $('#gift-log').replaceChildren(...rows.map((r) => {
+          const d = document.createElement('div');
+          const at = new Date(r.at);
+          const when = `${at.getMonth() + 1}/${at.getDate()} ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+          d.textContent = `${when} · ${r.count > 1 || !r.to ? `${r.count}명` : r.to}에게 ${r.coins}개${r.count > 1 ? `씩 (모두 ${r.count * r.coins}개)` : ''}${r.memo ? ` · ${r.memo}` : ''}`;
+          return d;
+        }));
+      } catch { /* 기록을 못 읽어도 보내기는 된다 */ }
+    }
+    for (const id of ['#gift-to', '#gift-coins', '#gift-memo']) $(id).addEventListener('input', giftDisarm);
+    $('#gift-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const user = lobbyUser;
+      if (!user?.isAdmin || $('#gift-send').disabled) return;
+      const to = $('#gift-to').value;
+      const raw = $('#gift-coins').value.trim();
+      const coins = Number(raw);
+      if (!to) { giftDisarm(); return giftHint('받는 사람을 골라 주세요', true); }
+      if (!/^\d{1,4}$/.test(raw) || coins < 1 || coins > 1000) { giftDisarm(); return giftHint('개수는 1부터 1,000까지 적어 주세요', true); }
+      const name = to === 'all' ? '관리자를 뺀 모두' : $('#gift-to').selectedOptions[0].textContent;
+      if (!giftArmed) {
+        $('#gift-send').textContent = '한 번 더';
+        giftHint(`${name}에게 해피코인 ${coins}개${to === 'all' ? '씩' : ''}을 보낼까요? 한 번 더 누르면 보내요`);
+        giftArmed = setTimeout(() => { giftDisarm(); giftHint(''); }, 5000);
+        return;
+      }
+      giftDisarm();
+      $('#gift-send').disabled = true;
+      try {
+        const r = await adminSendCoins(to === 'all' ? null : to, coins, $('#gift-memo').value);
+        if (lobbyUser !== user) return;
+        giftHint(to === 'all' ? `${r.count}명에게 ${r.coins}개씩, 모두 ${r.total}개를 보냈어요` : `${name}에게 해피코인 ${r.coins}개를 보냈어요`);
+        $('#gift-coins').value = '';
+        void loadGiftLog(user);
+      } catch (err) {
+        if (lobbyUser === user) giftHint(err instanceof AuthError ? err.message : '보내지 못했어요. 잠시 후 다시 시도해 주세요', true);
+      } finally {
+        $('#gift-send').disabled = false;
+      }
+    });
+
     // 관리자: 계정마다 비밀번호 초기화 (173). 잘못 누르지 않게 두 번 눌러야 한다
     const accountsHint = (text, bad = false) => {
       $('#accounts-hint').textContent = text;
@@ -1424,6 +1498,8 @@
         return;
       }
       if (lobbyUser !== user) return;
+      fillGiftTargets(list);
+      void loadGiftLog(user);
       $('#admin-accounts').replaceChildren(
         ...list.map((acc) => {
           const row = document.createElement('div');
