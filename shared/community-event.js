@@ -92,6 +92,7 @@ function claimError(e, ev) {
   const m = String(e?.message ?? '');
   if (m.includes('not enough gifts')) return `내 선물이 ${num(ev.minGifts)}개가 되면 받을 수 있어요`;
   if (m.includes('claim closed')) return '받기 기간이 지났어요';
+  if (m.includes('reward locked')) return '🔒 새 계정은 가입 3일 뒤 · 10판을 하면 받을 수 있어요';
   if (m.includes('event not started')) return '아직 이벤트 전이에요';
   return '받지 못했어요. 잠시 뒤에 다시 눌러 주세요';
 }
