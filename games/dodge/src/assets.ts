@@ -1,5 +1,6 @@
 /**
- * 시아피구 그림 주소. 새 그림 없이 기존 그림만 쓴다 (나중에 그릴 것은 ASSETS.md):
+ * 시아피구 그림 주소 (목록은 ASSETS.md):
+ *  - 시아피구 전용 그림 src/art/*.webp (SpriteCook, art/build.py 가 만든다 — 배경 · 공 · 요괴 주장 동작 · 필살슛 꼬리 · 컷인 집중선 · 아이콘 · 트로피)
  *  - 십이지 · 고양이: 공용 옆모습 동작 시트 shared/images/side/<id>.png (960×384, 192px 칸 5×2, 오른쪽을 봄) — 실행 중에 부른다
  *    칸: 0 서기 · 1~4 달리기 · 5 뛰어오르기 · 6 떨어지기 · 7 맞음 · 8 공격(던지기) · 9 매달리기(받기 — 두 팔을 듦). 발끝 y 186, 서 있는 키 168
  *  - 컷인 얼굴: shared/images/zodiac/face/<id>.png
@@ -50,6 +51,19 @@ const YOKAI_ART = import.meta.glob([
   eager: true,
 }) as Record<string, string>;
 export const yokaiUrl = (img: string): string | null => YOKAI_ART[`../../twelve/public/art/${img}.png`] ?? null;
+
+/** 시아피구 전용 그림 (src/art, 빌드할 때 가져온다). 없는 이름은 null → 코드 그림 */
+const ART = import.meta.glob('./art/*.webp', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+export const artUrl = (name: string): string | null => ART[`./art/${name}.webp`] ?? null;
+/** 요괴 주장 동작 시트 (리그 8팀 주장만 있다): 가로 4칸 = 달리기 1 · 달리기 2 · 던지기 · 맞음, 왼쪽을 봄. 칸 크기는 art/build.py 와 같다 (unit = 서 있는 키 H 에 해당하는 px) */
+export const capUrl = (id: string): string | null => artUrl(`cap-${id}`);
+export const CAP = { w: 288, h: 240, feet: 228, unit: 190, run: [0, 1], attack: 2, hurt: 3 } as const;
+/** 필살슛 꼬리 시트 shotfx.webp: 9×3 칸, 오른쪽으로 날아가는 모양 (머리가 오른쪽) */
+export const SHOT_FX = { cell: 160, cols: 9, yokai: 26 } as const;
+/** 배경 그림에서 벽과 바닥이 만나는 높이 (위에서부터의 비율) */
+export const BG_HORIZON = 516 / 768;
+/** 배경 그림에서 관중석이 시작하는 높이 (그 위는 창문 · 지붕 — 벽 띠가 낮은 화면에서는 안 그린다) */
+export const BG_STANDS = 125 / 768;
 
 export const SIDE = { idle: 0, run: [1, 2, 3, 4], jumpUp: 5, jumpDown: 6, hurt: 7, attack: 8, hang: 9 } as const;
 export const SIDE_CELL = 192;
