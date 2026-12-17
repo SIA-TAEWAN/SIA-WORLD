@@ -17,6 +17,8 @@ export class AuthError extends Error {
   constructor(message, field = null) {
     super(message);
     this.field = field;
+    /** 로그인은 됐지만 캐릭터가 없다 (signIn) → 새 캐릭터 만들기로 */
+    this.needCharacter = false;
   }
 }
 
@@ -166,8 +168,14 @@ export async function signIn(loginId, password) {
   // 회원 정보를 못 읽으면 한 번 더 읽고, 그래도 안 되면 로그인을 되돌린다 (로그인된 채 로그인 화면에 남지 않게)
   const { user, failed } = await readUserAfterLogin();
   if (!user) {
-    await undoLogin();
-    throw new AuthError(failed ? NET_ERROR : '회원 정보를 찾지 못했어요. 관리자에게 알려 주세요');
+    if (failed) {
+      await undoLogin();
+      throw new AuthError(NET_ERROR);
+    }
+    // 로그인은 맞는데 캐릭터가 없다 (캐릭터를 지운 사람): 로그인은 그대로 두고 화면이 새 캐릭터 만들기를 연다
+    const e = new AuthError('새 캐릭터를 만들어 주세요');
+    e.needCharacter = true;
+    throw e;
   }
   return user;
 }
@@ -383,6 +391,93 @@ export async function changePassword(oldPassword, newPassword, newPassword2) {
     if (m.includes('bad password')) throw new AuthError(`비밀번호는 ${PASSWORD_MIN}자 이상이에요`, 'newpw');
     throw new AuthError(NET_ERROR);
   }
+}
+
+// ---------- 캐릭터 삭제 · 새 캐릭터 (20261217070123_character_delete.sql) ----------
+// 캐릭터를 지우면 로그인(아이디 · 비밀번호)만 남고 닉네임 · 기록 · 돈이 모두 지워진다 → 다음엔 새 닉네임으로 처음부터.
+
+/** 시아집사 사진 파일(Storage nyang-photos/<내 id>/…)을 지운다. 실패해도 그냥 넘어간다 (SQL 이 지우지 못하는 곳) */
+async function removeMyPhotos(uid) {
+  try {
+    const bucket = supabase.storage.from('nyang-photos');
+    for (let round = 0; round < 20; round++) {
+      const { data, error } = await bucket.list(uid, { limit: 100 });
+      if (error || !data?.length) return;
+      const paths = data.filter((f) => f.name && f.id).map((f) => `${uid}/${f.name}`);
+      if (!paths.length) return;
+      const { error: rmErr } = await bucket.remove(paths);
+      if (rmErr) return;
+    }
+  } catch {
+    /* 사진 파일만 남는다 */
+  }
+}
+
+/**
+ * 내 캐릭터 삭제. 지금 비밀번호가 맞아야 한다. 성공하면 로그인은 그대로이고 캐릭터가 없는 상태가 된다 (→ createCharacter).
+ * 실패하면 AuthError (field 'delpw' | null)
+ */
+export async function deleteMyCharacter(password) {
+  if (!password) throw new AuthError('지금 비밀번호를 넣어 주세요', 'delpw');
+  const { data: s } = await supabase.auth.getSession();
+  const uid = s.session?.user?.id;
+  if (!uid) throw new AuthError('로그인이 풀렸어요. 다시 로그인해 주세요');
+  // 사진 파일은 서버가 캐릭터를 지운 뒤에 지운다 (비밀번호가 틀렸거나 거절됐을 때 사진만 사라지지 않게. Storage 권한은 로그인만 본다)
+  const { error } = await supabase.rpc('delete_my_character', { p_password: password });
+  if (error) {
+    const m = error.message ?? '';
+    if (m.includes('wrong password')) throw new AuthError('비밀번호가 맞지 않아요', 'delpw');
+    if (m.includes('too soon')) throw new AuthError('캐릭터 삭제는 하루에 한 번만 할 수 있어요. 내일 다시 해 주세요');
+    if (m.includes('admin cannot')) throw new AuthError('관리자 캐릭터는 지울 수 없어요');
+    if (m.includes('in game')) throw new AuthError('다른 사람과 하는 중인 판이 있어요. 판이 끝난 뒤 다시 해 주세요');
+    if (m.includes('no character')) throw new AuthError('이미 지운 캐릭터예요');
+    throw new AuthError(NET_ERROR);
+  }
+  await removeMyPhotos(uid);
+  profileCache = null;
+  stopWatch();
+}
+
+/** 관리자만: 그 사람의 캐릭터를 지운다 (관리자 캐릭터는 못 지운다) */
+export async function adminDeleteCharacter(userId) {
+  const { error } = await supabase.rpc('admin_delete_character', { p_user: userId });
+  if (error) {
+    const m = error.message ?? '';
+    if (m.includes('admin cannot')) throw new AuthError('관리자 캐릭터는 지울 수 없어요');
+    if (m.includes('in game')) throw new AuthError('그 사람이 다른 사람과 판을 하는 중이에요. 판이 끝난 뒤 다시 해 주세요');
+    if (m.includes('user not found')) throw new AuthError('이미 지운 캐릭터예요');
+    throw new AuthError(NET_ERROR);
+  }
+}
+
+/** 로그인은 돼 있는데 캐릭터(profiles)가 없는가 — 캐릭터를 지운 사람. 통신 실패면 AuthError */
+export async function needsCharacter() {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) return false;
+  return (await getCurrentUser()) === null;
+}
+
+/**
+ * 새 캐릭터 만들기 (캐릭터를 지운 뒤). 닉네임 규칙은 가입과 같다.
+ * 성공하면 { userId, loginId, nickname, isAdmin }, 실패하면 AuthError (field 'nickname' | null)
+ */
+export async function createCharacter(nickname) {
+  nickname = String(nickname ?? '').trim();
+  const prob = nicknameProblem(nickname);
+  if (prob) throw new AuthError(prob, 'nickname');
+  const { error } = await supabase.rpc('create_my_character', { p_nickname: nickname });
+  if (error) {
+    const m = error.message ?? '';
+    if (m.includes('nickname taken')) throw new AuthError('이미 있는 닉네임이에요', 'nickname');
+    if (m.includes('bad nickname')) throw new AuthError('닉네임은 한글·영문·숫자 2~8자예요', 'nickname');
+    if (!m.includes('has character')) throw new AuthError(NET_ERROR); // 이미 있으면(두 번 누름) 그대로 들어간다
+  }
+  profileCache = null;
+  // 이 브라우저를 '지금 접속한 곳'으로 (캐릭터가 없는 동안은 서버가 표식을 받지 않았다)
+  await claimSession(true);
+  const user = await getCurrentUser();
+  if (!user) throw new AuthError(NET_ERROR);
+  return user;
 }
 
 // ---------- 관리자: 계정 비밀번호 초기화 (173_admin_reset_password.sql) ----------

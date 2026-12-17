@@ -97,6 +97,12 @@
     .nick-box .nick-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
     .nick-box .nick-btns .btn { margin-top: 0; }
     .nick-box .nick-btns .btn.primary { background: var(--primary-gradient); }
+    /* 지우기처럼 되돌릴 수 없는 버튼: 오류 글자와 같은 --pink */
+    .btn.danger, .nick-box .nick-btns .btn.danger { background: var(--pink); color: var(--white); }
+    .del-box .warn { margin: 0 0 8px; padding: 8px 12px 8px 28px; font-size: 14px; color: var(--ink);
+      background: var(--panel-strong); border: var(--line-thin) dashed var(--empty-line); border-radius: var(--radius-item); }
+    .del-box .warn li { margin: 2px 0; }
+    .del-box .warn b { color: var(--pink); font-weight: normal; }
     .small { width: auto; display: inline-block; margin: 0; padding: 5px 12px; font-size: 15px; border-radius: var(--radius-item);
       background: var(--white); color: var(--ink); box-shadow: 0 3px 0 var(--outline); }
     .small:active:not(:disabled) { box-shadow: 0 1px 0 var(--outline); }
@@ -384,6 +390,19 @@
     </form>
   </div>
 
+  <!-- 새 캐릭터 (캐릭터를 지운 뒤: 로그인은 돼 있고 닉네임이 없다) -->
+  <div id="char-view" class="auth-wrap hidden">
+    <form class="auth-card" id="char-form" novalidate>
+      <div class="brand"><img src="shared/images/zodiac/full/dog.webp" alt="" /><h1>HAPPY <b>WORLD</b></h1><p>새 캐릭터 만들기</p></div>
+      <p class="switch" id="char-sub" data-nobrand>새 닉네임을 정하면 처음부터 시작해요</p>
+      <label class="field" data-f="cnick"><span>닉네임 (한글·영문·숫자 2~8자)</span>
+        <input id="char-nick" maxlength="8" autocomplete="nickname" /><p class="msg"></p></label>
+      <p class="form-err" id="char-err"></p>
+      <button class="btn" id="char-btn">시작하기</button>
+      <p class="switch">다른 아이디로 할래요 <button type="button" class="link" id="char-logout">로그아웃</button></p>
+    </form>
+  </div>
+
   <!-- 로비 -->
   <div id="lobby-view" class="hidden">
     <header class="top">
@@ -443,8 +462,8 @@
         <div id="admin-games"></div>
         <p class="err" id="admin-err"></p>
         <div id="admin-weekend"></div>
-        <h3 style="margin-top: 14px">🔑 비밀번호 초기화</h3>
-        <p>초기화하면 그 계정의 비밀번호가 아이디와 같아져요.</p>
+        <h3 style="margin-top: 14px">🔑 비밀번호 초기화 · 캐릭터 삭제</h3>
+        <p>초기화하면 그 계정의 비밀번호가 아이디와 같아져요.<br>캐릭터 삭제는 닉네임 · 기록 · 돈을 모두 지우고 되돌릴 수 없어요 (아이디는 남아 다음 로그인 때 새 닉네임을 정해요).</p>
         <div id="admin-accounts" data-nobrand></div>
         <p class="hint" id="accounts-hint"></p>
       </section>
@@ -462,7 +481,28 @@
         <button type="button" class="btn" id="nick-cancel">취소</button>
         <button type="submit" class="btn primary" id="nick-save">바꾸기</button>
       </div>
-      <p class="switch"><button type="button" class="link" id="pw-open">🔑 비밀번호 바꾸기</button></p>
+      <p class="switch"><button type="button" class="link" id="pw-open">🔑 비밀번호 바꾸기</button><span id="del-open-wrap"> · <button type="button" class="link" id="del-open">🗑️ 캐릭터 삭제</button></span></p>
+    </form>
+  </div>
+
+  <!-- 닉네임 창의 '캐릭터 삭제' (20261217070123 delete_my_character) -->
+  <div class="who-dim hidden" id="del-dim">
+    <form class="who-box nick-box del-box" role="dialog" aria-modal="true" aria-labelledby="del-title" id="del-form" novalidate>
+      <h2 id="del-title">🗑️ 캐릭터 삭제</h2>
+      <p class="sub">아래 정보가 모두 지워지고 <b>되돌릴 수 없어요</b></p>
+      <ul class="warn">
+        <li>닉네임</li>
+        <li>모든 게임 기록 · 랭킹</li>
+        <li>칩 · 냥 · 해피코인</li>
+        <li>산 아이템 · 캐릭터 · 꾸미기, 업적</li>
+      </ul>
+      <p class="sub">아이디와 비밀번호는 남아요. 다시 로그인하면 새 닉네임을 정하고 처음부터 시작해요.<br><b>하루에 한 번</b>만 할 수 있어요.</p>
+      <label class="field" data-f="delpw"><span>지금 비밀번호</span>
+        <input id="del-pw" type="password" autocomplete="current-password" /><p class="msg"></p></label>
+      <div class="nick-btns">
+        <button type="button" class="btn" id="del-cancel">취소</button>
+        <button type="submit" class="btn danger" id="del-save">삭제하기</button>
+      </div>
     </form>
   </div>
 
@@ -498,6 +538,7 @@
       signIn, signUp, signOut, getCurrentUser, safeRedirect, checkLegacy, takeKickedNotice, onSignedOut,
       isLoginIdTaken, isNicknameTaken, loginIdProblem, nicknameProblem, passwordProblem, AuthError,
       changeNickname, changePassword, adminListAccounts, adminResetPassword,
+      deleteMyCharacter, adminDeleteCharacter, createCharacter, needsCharacter,
     } from './shared/auth.js';
     import { GAMES, GROUPS, cardImage, expandParts, groupOf, loadGameOpen, setGameOpen, loadGameActivity, AUTO_CLOSE_DAYS } from './shared/games.js';
     import { supabase } from './shared/supabase.js';
@@ -578,7 +619,7 @@
         alert(lines.join('\n'));
       });
     }
-    const views = ['loading', 'login-view', 'signup-view', 'lobby-view'];
+    const views = ['loading', 'login-view', 'signup-view', 'char-view', 'lobby-view'];
     const show = (id) => views.forEach((v) => $('#' + v).classList.toggle('hidden', v !== id));
 
     const params = new URLSearchParams(location.search);
@@ -642,6 +683,8 @@
       if (!lobbyUser) return;
       $('#nick-input').value = lobbyUser.nickname;
       setNickMsg('');
+      // 관리자 캐릭터는 지울 수 없다 (서버도 거절한다)
+      $('#del-open-wrap').classList.toggle('hidden', !!lobbyUser.isAdmin);
       $('#nick-save').disabled = false;
       $('#nick-dim').classList.remove('hidden');
       $('#nick-input').focus();
@@ -725,6 +768,105 @@
         setPwMsg(field, err instanceof AuthError ? err.message : '바꾸지 못했어요. 잠시 후 다시 시도해 주세요');
       }
     });
+    // ---------- 캐릭터 삭제 (닉네임 창에서) ----------
+    function setDelMsg(text) {
+      const el = document.querySelector('#del-form [data-f="delpw"]');
+      el.classList.toggle('bad', !!text);
+      el.querySelector('.msg').textContent = text || '';
+    }
+    let delBusy = false;
+    function closeDel() {
+      if (delBusy) return;
+      $('#del-dim').classList.add('hidden');
+      $('#del-form').reset();
+      $('#me').focus();
+    }
+    $('#del-open').addEventListener('click', () => {
+      if (nickBusy || !lobbyUser || lobbyUser.isAdmin) return;
+      $('#nick-dim').classList.add('hidden');
+      $('#del-form').reset();
+      setDelMsg('');
+      $('#del-save').disabled = false;
+      $('#del-dim').classList.remove('hidden');
+      $('#del-pw').focus();
+    });
+    $('#del-cancel').addEventListener('click', closeDel);
+    $('#del-dim').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeDel(); });
+    $('#del-dim').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDel(); });
+    $('#del-pw').addEventListener('input', () => setDelMsg(''));
+    $('#del-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (delBusy || !lobbyUser) return;
+      setDelMsg('');
+      delBusy = true;
+      $('#del-save').disabled = true;
+      try {
+        await deleteMyCharacter($('#del-pw').value);
+        delBusy = false;
+        $('#del-dim').classList.add('hidden');
+        $('#del-form').reset();
+        // 로비를 닫고 새 캐릭터 만들기로 (로그인은 그대로)
+        stopWorld();
+        void showCreateCharacter('캐릭터를 지웠어요. 새 닉네임을 정하면 처음부터 시작해요');
+      } catch (err) {
+        delBusy = false;
+        $('#del-save').disabled = false;
+        setDelMsg(err instanceof AuthError ? err.message : '지우지 못했어요. 잠시 후 다시 시도해 주세요');
+      }
+    });
+
+    // ---------- 새 캐릭터 만들기 (캐릭터가 없는 로그인: 지운 뒤 · 로그인했는데 캐릭터가 없음) ----------
+    function setCharMsg(text, ok = false) {
+      const el = document.querySelector('#char-form [data-f="cnick"]');
+      el.classList.toggle('bad', !!text && !ok);
+      const m = el.querySelector('.msg');
+      m.textContent = text || '';
+      m.classList.toggle('ok', ok);
+    }
+    async function showCreateCharacter(note = '') {
+      stopBgm();
+      document.getElementById('sia-sound-btn')?.remove();
+      $('#char-err').textContent = '';
+      $('#char-nick').value = '';
+      setCharMsg('');
+      const email = await supabase.auth.getSession().then(({ data }) => data.session?.user?.email ?? '', () => '');
+      const id = email.split('@')[0];
+      $('#char-sub').textContent = note || (id ? `${id} 아이디에 캐릭터가 없어요. 새 닉네임을 정하면 처음부터 시작해요` : '새 닉네임을 정하면 처음부터 시작해요');
+      show('char-view');
+      $('#char-nick').focus();
+    }
+    $('#char-nick').addEventListener('input', () => setCharMsg(''));
+    $('#char-nick').addEventListener('blur', async () => {
+      const v = $('#char-nick').value.trim();
+      if (!v) return;
+      const prob = nicknameProblem(v);
+      if (prob) return setCharMsg(prob);
+      try {
+        setCharMsg(...((await isNicknameTaken(v)) ? ['이미 있는 닉네임이에요'] : ['쓸 수 있는 닉네임이에요', true]));
+      } catch { /* 만들 때 다시 확인 */ }
+    });
+    $('#char-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('#char-btn');
+      if (btn.disabled) return;
+      btn.disabled = true;
+      $('#char-err').textContent = '';
+      try {
+        await createCharacter($('#char-nick').value);
+        // 게임에서 왔으면 그 게임으로, 아니면 로비를 처음부터 다시 그린다 (게임 이름 · 지갑 · 소식이 새 캐릭터로)
+        if (redirect) return location.replace(redirect);
+        if (location.search) history.replaceState(null, '', location.pathname);
+        location.reload();
+      } catch (err) {
+        btn.disabled = false;
+        if (err instanceof AuthError && err.field) setCharMsg(err.message);
+        else $('#char-err').textContent = err instanceof AuthError ? err.message : '만들지 못했어요. 잠시 후 다시 시도해 주세요';
+      }
+    });
+    $('#char-logout').addEventListener('click', async () => {
+      await signOut().catch(() => {});
+      showLogin();
+    });
     function paintWorld() {
       paintOnline();
     }
@@ -754,6 +896,9 @@
       pwBusy = false;
       $('#pw-dim').classList.add('hidden');
       $('#pw-form').reset();
+      delBusy = false;
+      $('#del-dim').classList.add('hidden');
+      $('#del-form').reset();
       // 앞 사람 기준으로 보낸 오픈 여부 요청이 늦게 와도 버린다
       openSeq++;
       gameActivity = {};
@@ -1108,7 +1253,7 @@
         user = was;
       }
       if (lobbyUser !== was) return;
-      if (!user) { stopWorld(); showLogin(); return; }
+      if (!user) { stopWorld(); void showNoUser(); return; }
       if (user.userId !== was.userId) { stopWorld(); showLobby(user); return; }
       // 메모리에 머무는 동안 끊긴 실시간 구독을 다시 잇는다 (같은 사람이라도)
       stopWatchingWorld();
@@ -1255,6 +1400,36 @@
             btn.textContent = '초기화';
           });
           row.append(name, btn);
+          // 캐릭터 삭제 (가짜 계정 정리): 나 자신 빼고. 관리자 캐릭터는 서버가 거절한다
+          if (acc.userId !== user.userId) {
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'btn small danger';
+            del.textContent = '캐릭터 삭제';
+            let delArmed = 0;
+            del.addEventListener('click', async () => {
+              if (!delArmed) {
+                del.textContent = '정말 삭제?';
+                accountsHint(`${acc.nickname}님의 캐릭터(닉네임 · 기록 · 돈 전부)를 지울까요? 한 번 더 누르면 지워져요`);
+                delArmed = setTimeout(() => { delArmed = 0; del.textContent = '캐릭터 삭제'; accountsHint(''); }, 4000);
+                return;
+              }
+              clearTimeout(delArmed);
+              delArmed = 0;
+              del.disabled = true;
+              try {
+                await adminDeleteCharacter(acc.userId);
+                if (lobbyUser !== user) return;
+                await loadAccounts(user);
+                accountsHint(`${acc.loginId} · ${acc.nickname}님의 캐릭터를 지웠어요`);
+              } catch (err) {
+                accountsHint(err instanceof AuthError ? err.message : '지우지 못했어요. 잠시 후 다시 시도해 주세요', true);
+                del.disabled = false;
+                del.textContent = '캐릭터 삭제';
+              }
+            });
+            row.append(del);
+          }
           return row;
         }),
       );
@@ -1467,6 +1642,8 @@
       try {
         afterLogin(await signIn($('#li-id').value, $('#li-pw').value));
       } catch (err) {
+        // 로그인은 됐는데 캐릭터가 없다 (지운 사람) → 새 캐릭터 만들기
+        if (err instanceof AuthError && err.needCharacter) { $('#li-pw').value = ''; void showCreateCharacter(); return; }
         $('#li-err').textContent = err instanceof AuthError ? err.message : '아이디 또는 비밀번호가 맞지 않아요';
       } finally {
         btn.disabled = false;
@@ -1578,12 +1755,21 @@
       if (inLobby) location.reload();
       else showLogin();
     });
+    /** 회원 정보가 없을 때: 로그인은 돼 있으면(캐릭터를 지운 사람) 새 캐릭터 만들기, 아니면 로그인 화면 */
+    async function showNoUser() {
+      let need = false;
+      try {
+        need = await needsCharacter();
+      } catch { /* 못 읽으면 로그인 화면 */ }
+      if (need) await showCreateCharacter();
+      else showLogin();
+    }
     // 세션은 있는데 프로필을 잠깐 못 읽었으면(통신 끊김) 로그인 화면 대신 잠시 뒤 다시 읽는다
     const enter = async (tries) => {
       try {
         const user = await getCurrentUser();
         if (user) afterLogin(user);
-        else showLogin();
+        else await showNoUser();
       } catch {
         const has = await supabase.auth.getSession().then(({ data }) => !!data.session, () => false);
         if (has && tries < 5) setTimeout(() => void enter(tries + 1), 2000);
