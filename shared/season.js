@@ -29,8 +29,7 @@ const SPECIAL_ART = {
   white: { banner: 'images/season/banner-white.webp', prop: 'images/season/prop-white.webp', hello: '달콤한 화이트데이!' },
   pepero: { banner: 'images/season/banner-pepero.webp', prop: 'images/season/prop-pepero.webp', hello: '바삭바삭 빼빼로데이!' },
   newyear: { banner: 'images/season/banner-newyear.webp', prop: 'images/season/prop-newyear.webp', hello: '새해 복 많이 받으세요!' },
-  // 추석 그림은 아직 없다 (art/spritecook/REDRAW-QUEUE.md) — 그릴 때까지 가을 그림에 한가위 인사
-  chuseok: { banner: 'images/season/banner-autumn.webp', prop: 'images/season/prop-autumn.webp', hello: '풍성한 한가위 보내세요!' },
+  chuseok: { banner: 'images/season/banner-chuseok.webp', prop: 'images/season/prop-chuseok.webp', hello: '풍성한 한가위 보내세요!' },
 };
 
 /** 추석(음력 8월 15일)의 양력 날짜 (한국천문연구원 음양력). 표에 없는 해는 추석 테마가 없다 — 2035년이 지나기 전에 늘릴 것 */
