@@ -282,8 +282,10 @@ ok((await as(null, `select public.login_id_taken('victim01') r`, [], 'anon')) ==
 // 남은 곳 찾기: KEEP 에 적은 것만 허용
 const KEEP: Record<string, string> = {
   character_resets: '삭제 기록 (24시간 제한에 쓴다)',
+  coin_gifts: '관리자였을 때 남에게 보낸 해피코인 기록의 sent_by (받은 것은 지워진다 — 바로 아래에서 확인)',
 };
 const aAfter = await rowsWith(A);
+ok((await one(`select count(*)::int r from public.coin_gifts where user_id = $1`, [A])) === 0, '받은 해피코인 선물 기록(coin_gifts.user_id)은 지워짐');
 const leftA = Object.keys(aAfter).filter((t) => !KEEP[t]);
 ok(leftA.length === 0, `public 어디에도 A 의 uuid 가 남지 않음${leftA.length ? ' — 남은 표: ' + leftA.map((t) => `${t}(${aAfter[t]})`).join(', ') : ''}`);
 const nickLeft = Object.keys(await rowsWith('지울사람')).filter((t) => !KEEP[t]);

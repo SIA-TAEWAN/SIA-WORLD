@@ -514,6 +514,29 @@ export async function adminSetSignupLimits(ipDay, hour, day) {
   return data;
 }
 
+// ---------- 관리자: 해피코인 보내기 (20261217082758_admin_coin_gift.sql) ----------
+
+/**
+ * 관리자만: userId 한 사람에게(null = 관리자를 뺀 모두에게) 해피코인 coins 개(1~1000)씩. { count, coins, total, again }
+ * batch = 이 보내기의 uuid: 실패로 보여 같은 batch 로 다시 보내면 서버가 두 번 주지 않는다 (again = true)
+ */
+export async function adminSendCoins(userId, coins, memo, batch) {
+  const { data, error } = await supabase.rpc('admin_send_coins', { p_user: userId, p_coins: coins, p_memo: memo ?? '', p_batch: batch });
+  if (error) {
+    const m = error.message ?? '';
+    if (m.includes('bad coins')) throw new AuthError('해피코인은 한 번에 1개부터 1,000개까지 보낼 수 있어요');
+    if (m.includes('no user')) throw new AuthError('그 계정을 찾지 못했어요. 목록을 다시 불러 주세요');
+    throw new AuthError(NET_ERROR);
+  }
+  return data;
+}
+/** 관리자만: 최근 보낸 기록 [{ at, coins, count, memo, to }] (to = 한 사람에게 보냈을 때의 닉네임) */
+export async function adminCoinGifts(limit = 10) {
+  const { data, error } = await supabase.rpc('admin_coin_gifts', { p_limit: limit });
+  if (error) throw new AuthError(NET_ERROR);
+  return Array.isArray(data) ? data : [];
+}
+
 /** 로그인 상태면 { userId, loginId, nickname, isAdmin }, 아니면 null */
 export async function getCurrentUser() {
   const { data } = await supabase.auth.getSession();
