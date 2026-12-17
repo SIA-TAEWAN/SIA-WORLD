@@ -4,7 +4,8 @@
 --    (돌격대 · 핑거는 원래 보던 20초 그대로라 코인 간격만 20초가 된다.)
 --    시작하자마자 포기 · 항복 · 졌다고 보고한 판으로 15초마다 1개씩 받던 길을 막는다 (산책 · 보글 · 대전 · 피구 · 에이스 · 돌격대 · 핑거 · 블록 · 스와이프 · 공성전).
 --    산책 · 보글은 다시 돌린 게임 시간(틱)도 같은 만큼 있어야 한다 (기다리기만 한 빈 기록은 안 된다).
---    이 게임들은 코인 사이 간격도 15초가 아니라 그 최소 시간 — 판을 여러 개 겹쳐 열어도 빨라지지 않는다.
+--    이 게임들은 같은 게임의 코인 사이 간격도 15초가 아니라 그 최소 시간 — 판을 여러 개 겹쳐 열어도 빨라지지 않는다 (다른 게임과는 15초 그대로).
+--    피구는 진 판 20초, 이긴 판 · 1:1 은 minWinSec(8초). 대전 1:1 은 둘이 모인 때부터 30초.
 --    최소 시간에 못 미친 판은 play_marks(주말 이벤트 · 함께 이벤트의 '끝낸 판')에도 적지 않는다.
 --    화면에서 뺀 탱크 백발백중(game 'target')은 코인을 주지 않는다 (기록은 그대로 남는다).
 -- 2. 밀린 코인(_walk/_bubble/_war_pay_owed): 최소 시간에 못 미친 판은 건너뛴다.
@@ -25,7 +26,7 @@ create or replace function public._coin_min_sec(p_game text) returns int
 language sql immutable as $$
   select case p_game
     when 'walk' then 20     -- 한 판이 35초쯤이라 짧게
-    when 'dodge' then 20    -- 이긴 판 최소 시간(minWinSec)과 같게
+    when 'dodge' then 20    -- 진 판. 이긴 판 · 1:1 은 _dodge_const 의 minWinSec (한 번 맞으면 탈락이라 13초에 끝나기도 한다)
     when 'charge' then 20 when 'finger' then 20   -- 두 게임이 원래 보던 코인 최소 시간과 같게
     when 'bubble' then 30 when 'war' then 30 when 'ace' then 30
     when 'block' then 30 when 'swipe' then 30 when 'siege' then 30
@@ -36,7 +37,7 @@ revoke all on function public._coin_min_sec(text) from public, anon, authenticat
 -- 이 판(game, ref)이 코인을 받을 만큼 길었나. 판을 찾지 못하면(다른 모양의 ref) 막지 않는다
 create or replace function public._coin_play_ok(p_user uuid, p_game text, p_ref text) returns boolean
 language plpgsql stable security definer set search_path = public as $$
-declare need int := public._coin_min_sec(p_game); rid text; secs numeric; tk int;
+declare need int := public._coin_min_sec(p_game); rid text; secs numeric; tk int; won boolean;
 begin
   if need is null then return true; end if;
   if p_game = 'dodge' and p_ref like 'pvp:%' then
@@ -46,6 +47,16 @@ begin
       where m.room = substring(p_ref from '^pvp:(.*):[0-9]+$') and m.match = substring(p_ref from ':([0-9]+)$')::int
         and p_user in (m.host, m.guest)
       order by m.settled_at desc nulls last limit 1;
+    need := (public._dodge_const()->>'minWinSec')::int;
+  elsif p_game = 'war' and p_ref like 'pvp:%' then
+    -- 대전 1:1 = 'pvp:<방 열쇠>' : 둘이 모인 때부터 결과를 적은 때까지 (밀린 코인으로 다시 와도 같은 값)
+    select extract(epoch from (coalesce(r.created_at, now()) - coalesce(m.joined_at, m.created_at))) into secs
+      from public.war_pvp_matches m left join public.war_pvp_results r on r.room_key = m.room_key
+      where m.room_key = substr(p_ref, 5);
+  elsif p_game = 'dodge' and p_ref like 'run:%' then
+    select extract(epoch from (coalesce(d.finished_at, now()) - d.started_at)), d.won into secs, won
+      from public.dodge_runs d where d.id = substr(p_ref, 5)::uuid;
+    if won then need := (public._dodge_const()->>'minWinSec')::int; end if;
   elsif p_ref like 'run:%' or p_game in ('charge', 'finger') then
     rid := case when p_ref like 'run:%' then substr(p_ref, 5) else p_ref end;
     execute format('select extract(epoch from (coalesce(finished_at, now()) - started_at)), %s from public.%I where id = $1::%s',
@@ -71,11 +82,13 @@ begin
   if p_game = 'target' then return false; end if;
   -- 너무 짧게 끝난 판: 코인도 '끝낸 판' 표시도 없음
   if not public._coin_play_ok(p_user, p_game, p_ref) then return false; end if;
+  -- 간격: 어느 게임이든 15초, 최소 시간이 있는 게임은 같은 게임의 앞 코인과 그 시간만큼
   gap := make_interval(secs => greatest(15, coalesce(public._coin_min_sec(p_game), 0)));
   perform public._ensure_wallet(p_user);
   -- 같은 사람의 요청은 한 번에 하나씩 (아래 확인이 겹치지 않게)
   perform 1 from public.wallets where user_id = p_user for update;
-  if exists (select 1 from public.sia_coin_logs where user_id = p_user and created_at > now() - gap) then
+  if exists (select 1 from public.sia_coin_logs where user_id = p_user
+      and (created_at > now() - interval '15 seconds' or (game = p_game and created_at > now() - gap))) then
     perform public._mark_play(p_user, p_game, p_ref);
     return false;
   end if;
@@ -139,6 +152,7 @@ begin
   if o is not null then return public._grant_sia_coin(p_user, 'war', 'run:' || o::text); end if;
   select p.room_key into k from public.war_pvp_results p
     where (p.winner = p_user or p.loser = p_user) and p.created_at > now() - interval '3 days'
+      and public._coin_play_ok(p_user, 'war', 'pvp:' || p.room_key)   -- 바뀐 곳
       and not exists (select 1 from public.sia_coin_logs l where l.user_id = p_user and l.game = 'war' and l.ref = 'pvp:' || p.room_key)
     order by p.created_at limit 1;
   if k is null then return false; end if;
@@ -321,6 +335,12 @@ create or replace function public._daily_top_games() returns text[]
 language sql immutable as $$ select array['running']::text[] $$;
 revoke all on function public._daily_top_games() from public, anon, authenticated;
 
+-- 그날 기록 마감 = 첫 정산 시각(다음 날 00:10 KST). 보상 줄이 없는 날(3명 미만)은 _daily_record 가 늦은 기록을 막지 않으므로,
+-- 사흘 치를 다시 보는 정산이 마감 뒤에 올라온 기록으로 뒤늦게 보상하지 않게 한다
+create or replace function public._daily_top_cutoff(p_day date) returns timestamptz
+language sql immutable as $$ select ((p_day + 1)::timestamp + interval '10 minutes') at time zone 'Asia/Seoul' $$;
+revoke all on function public._daily_top_cutoff(date) from public, anon, authenticated;
+
 -- 20261207020550_daily_top_reward.sql 의 정의에서 표시한 곳만 바꿨다
 create or replace function public._daily_top_settle(p_day date) returns int
 language plpgsql security definer set search_path = public as $$
@@ -335,11 +355,12 @@ begin
     -- 관리자는 빼고 (관리자 모드 · 시험 판이 보상을 가져가지 않게)
     select s.user_id, s.score into top from public.daily_scores s join public.profiles p on p.id = s.user_id
       where s.game = g and s.day = p_day and not coalesce(p.is_admin, false)
+        and s.best_at < public._daily_top_cutoff(p_day)   -- 바뀐 곳: 마감 뒤에 올라온 기록은 보지 않는다
       order by s.score desc, s.best_at asc, s.user_id limit 1;
     if top.user_id is null then continue; end if;
     -- 바뀐 곳: 그날 겨룬 사람이 모자라면 보상 없음
     if (select count(*) from public.daily_scores s join public.profiles p on p.id = s.user_id
-        where s.game = g and s.day = p_day and not coalesce(p.is_admin, false)) < public._prize_min_players() then continue; end if;
+        where s.game = g and s.day = p_day and not coalesce(p.is_admin, false) and s.best_at < public._daily_top_cutoff(p_day)) < public._prize_min_players() then continue; end if;
     insert into public.daily_top_rewards (game, day, user_id, score, coins) values (g, p_day, top.user_id, top.score, coins)
     on conflict (game, day) do nothing;
     get diagnostics n = row_count;

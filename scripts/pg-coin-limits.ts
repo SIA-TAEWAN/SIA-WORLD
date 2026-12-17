@@ -120,16 +120,33 @@ for (const [game, sql] of [
   ['charge', `insert into public.charge_runs (user_id, stage_id, leader, started_at, finished_at) values ($1, 's1', 'rat', now() - make_interval(secs => $2), now()) returning id::text r`],
   ['siege', `insert into public.siege_runs (user_id, stage, seed, deck, levels, upgrades, rules, started_at, finished_at) values ($1, 's1', 1, '{}', '{}', '{}', 1, now() - make_interval(secs => $2), now()) returning 'run:' || id::text r`],
 ] as const) {
-  ok((await grant(u, game, await one(sql, [u, 3]))) === false, `${game}: 3초 판은 코인 없음`);
+  ok((await grant(u, game, await one(sql, [u, game === 'dodge' ? 12 : 3]))) === false, `${game}: 짧은 판은 코인 없음`);
   ok((await grant(u, game, await one(sql, [u, 90]))) === true, `${game}: 90초 판은 1코인`);
   await age(u);
 }
+// 피구: 이긴 판은 minWinSec(8초)만 넘으면 (한 번 맞으면 탈락이라 금방 끝나기도 한다)
+await age(u);
+const win = (secs: number) => one(`insert into public.dodge_runs (user_id, level, stage, team, seed, started_at, finished_at, won) values ($1, 'easy', 1, '{rat}', 1, now() - make_interval(secs => $2), now(), true) returning 'run:' || id::text r`, [u, secs]);
+ok((await grant(u, 'dodge', await win(3))) === false, '피구: 3초 만에 이긴 판은 코인 없음');
+ok((await grant(u, 'dodge', await win(12))) === true, '피구: 12초에 이긴 판은 1코인');
+// 다른 게임의 코인과는 15초 간격 그대로
+await db.query(`update public.sia_coin_logs set created_at = now() - interval '17 seconds' where user_id = $1 and created_at > now() - interval '1 minute'`, [u]);
+ok((await grant(u, 'walk', 'run:' + await walkRun(u, 40, 2400))) === true, '다른 게임 코인 17초 뒤의 산책 판은 줌');
+await age(u);
 // 피구 1:1: 줄이 생긴 지 얼마 안 된 경기
 const v = await signUp();
 await db.query(`insert into public.dodge_pvp (room, match, host, guest, status, created_at, settled_at) values ('r:1', 7, $1, $2, 'done', now() - interval '2 seconds', now())`, [u, v]);
 await db.query(`insert into public.dodge_pvp (room, match, host, guest, status, created_at, settled_at) values ('r:1', 8, $1, $2, 'done', now() - interval '60 seconds', now())`, [u, v]);
 ok((await grant(u, 'dodge', 'pvp:r:1:7')) === false, '피구 1:1: 2초 만에 끝난 경기는 코인 없음');
 ok((await grant(u, 'dodge', 'pvp:r:1:8')) === true, '피구 1:1: 60초 경기는 1코인');
+
+// 대전 1:1: 둘이 모인 때부터
+const pvpWar = (key: string, secs: number) => db.query(`insert into public.war_pvp_matches (room_key, blue, red, host, seed, rules, created_at, joined_at) values ($1, $2, $3, $2, 1, 1, now() - interval '1 hour', now() - make_interval(secs => $4))`, [key, u, v, secs]);
+await pvpWar('k1', 4);
+await pvpWar('k2', 200);
+await age(u);
+ok((await grant(u, 'war', 'pvp:k1')) === false, '대전 1:1: 모이자마자 끝난 판은 코인 없음');
+ok((await grant(u, 'war', 'pvp:k2')) === true, '대전 1:1: 200초 판은 1코인');
 
 // 밀린 코인: 짧은 판이 앞에 있어도 뒤의 판을 준다
 const w = await signUp();
@@ -173,13 +190,18 @@ ok(b.gained === 0 && b.capped === true, '블록도 같은 상한');
 const yday = await one(`select (public._daily_day() - 1)::text r`);
 const p = [await signUp(), await signUp(), await signUp()];
 const score = (game: string, d: string, who: string, s: number) =>
-  db.query(`insert into public.daily_scores (game, day, user_id, score) values ($1, $2::date, $3, $4)`, [game, d, who, s]);
+  db.query(`insert into public.daily_scores (game, day, user_id, score, best_at) values ($1, $2::date, $3, $4, public._daily_top_cutoff($2::date) - interval '1 hour')`, [game, d, who, s]);
 for (let i = 0; i < 3; i++) await score('block', yday, p[i], 100 - i);
 for (let i = 0; i < 2; i++) await score('running', yday, p[i], 100 - i);
 ok(Number(await one(`select public._daily_top_settle($1::date) r`, [yday])) === 0, '1위 보상: 레이스 2명 · 블록(숨긴 도전) 3명 → 없음');
 await score('running', yday, p[2], 50);
 ok(Number(await one(`select public._daily_top_settle($1::date) r`, [yday])) === 1 && (await coins(p[0])) === 50, '1위 보상: 레이스 3명이면 1위 50');
 ok(Number(await one(`select count(*)::int r from public.daily_top_rewards where day = $1::date`, [yday])) === 1, '1위 보상 줄은 레이스 하나');
+// 마감(다음 날 00:10) 뒤에 올라온 기록은 세지 않는다
+const d2 = await one(`select (public._daily_day() - 2)::text r`);
+for (let i = 0; i < 2; i++) await db.query(`insert into public.daily_scores (game, day, user_id, score, best_at) values ('running', $1::date, $2, $3, public._daily_top_cutoff($1::date) - interval '1 hour')`, [d2, p[i], 100 - i]);
+await db.query(`insert into public.daily_scores (game, day, user_id, score, best_at) values ('running', $1::date, $2, 999, public._daily_top_cutoff($1::date) + interval '1 hour')`, [d2, p[2]]);
+ok(Number(await one(`select public._daily_top_settle($1::date) r`, [d2])) === 0, '1위 보상: 마감 뒤 기록으로 3명이 되어도 없음');
 
 // ---------- 5. 주간리그 ----------
 const wk = (n: number) => one(`select (public._league_week(public._kst_today()) - $1 * 7)::text r`, [n]);

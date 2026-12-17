@@ -174,6 +174,8 @@ ok((await call(a, FINISH, [a, r1.run, 'lose', 'resign', 1, '[]'])).error?.includ
 ok((await svc(FINISH, [a, r1.run, 'win', 'resign', 1, '[]'])).error?.includes('bad result') === true, '항복인데 이김');
 ok((await svc(FINISH, [a, r1.run, 'win', 'capital', 13, '[]'])).error?.includes('bad result') === true, '턴 상한');
 ok((await svc(FINISH, [b, r1.run, 'lose', 'resign', 1, '[]'])).error?.includes('no run') === true, '다른 사람 판');
+// 코인은 30초를 넘긴 판만 (20261217031117_coin_economy_limits.sql — 바로 항복한 판은 scripts/pg-coin-limits.ts 가 확인)
+await backdate(r1.run, 60);
 const q = await finish(a, r1.run, [['q']]);
 ok(q.ok?.verified === true && q.ok.result === 'lose' && q.ok.why === 'resign' && q.ok.gotCoin === true && q.ok.siaCoins === 1, `항복 ${JSON.stringify(q)}`);
 ok((await finish(a, r1.run, [['q']])).error === 'already finished', '두 번 끝내기');
@@ -234,6 +236,8 @@ await ageCoins(b);
   const c = signUp('warc');
   ok((await call(await c, JOIN, [k])).error?.includes('no game') === true, '남의 판에 못 들어감');
   ok((await call(b, JOIN, [k])).ok?.seed != null, '손님 들어감');
+  // 1:1 코인은 둘이 모인 지 30초가 넘은 판만
+  await db.query(`update public.war_pvp_matches set joined_at = now() - interval '120 seconds' where room_key = $1`, [k]);
   ok((await svc(REP, [k, await c, 1, 7])).error?.includes('no game') === true, '판에 없는 사람의 결과');
   // 진 사람(a)이 '홍군 이김' → 바로 기록
   const r1 = (await svc(REP, [k, a, 1, 7])).ok;
