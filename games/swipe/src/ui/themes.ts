@@ -67,7 +67,8 @@ const toHex = (a: number[]) => '#' + a.map(v => Math.max(0, Math.min(255, Math.r
 /** 두 색 섞기 (t = 0 → a, 1 → b) */
 export const mix = (a: string, b: string, t: number) => { const A = hx(a), B = hx(b); return toHex(A.map((v, i) => v + (B[i] - v) * t)); };
 const lw = (px: number, f: number) => Math.max(1, px * f);
-const darkInk = (pal: Pal): [string, string] => [pal[2], '#ffffff'];
+/** 어두운 글자 + 흰 테. 빛 정령(768 부터)의 금색은 크림 바탕에서 흐려 보여 갈색 쪽으로 진하게 */
+const darkInk = (pal: Pal, k?: string): [string, string] => [k === 'light' ? mix(pal[2], '#3a2408', 0.6) : pal[2], '#ffffff'];
 const whiteInk = (pal: Pal): [string, string] => ['#ffffff', pal[2]];
 
 function basic(x: Ctx, [top, bot, line]: Pal, px: number, _k: string, card: boolean) {
@@ -152,12 +153,12 @@ function xmas(x: Ctx, pal: Pal, px: number) {
 const neonInk = (_pal: Pal, k: string): [string, string] => ['#ffffff', 'rgb(' + (SPR.PC as Record<string, string>)[k] + ')'];
 
 export const THEMES: Theme[] = [
-  { id: 'basic', name: '기본', icon: '✨', desc: '밤하늘 판에 정령 무늬 숫자 카드', art: true, board: css(PANG.board), cell: css(PANG.cell), cellAlt: css(PANG.cellAlt), cardWhite: 0.86, body: basic, ink: (p, _k, card) => (card ? darkInk(p) : whiteInk(p)) },
-  { id: 'jelly', art: true, name: '젤리 사탕', icon: '🍬', desc: '말랑하고 동글동글한 젤리 타일', board: '#5a3a78', cell: '#6a4688', cellAlt: '#744f92', page: 'linear-gradient(180deg,#ffb8d9 0,#e7c8ff 300px,#ffe6f2 100%)', cardWhite: 0.62, body: jelly, ink: (p, _k, card) => (card ? darkInk(p) : whiteInk(p)) },
-  { id: 'gem', art: true, name: '보석함', icon: '💎', desc: '깎은 보석 타일과 금테 벨벳 판', board: '#141634', cell: '#1d2048', cellAlt: '#222552', frame: '#d9b45a', page: 'linear-gradient(180deg,#2c2f6e 0,#5a3f8c 300px,#8a6bb0 100%)', cardWhite: 0.55, body: gem, ink: (p, _k, card) => (card ? darkInk(p) : whiteInk(p)) },
-  { id: 'wood', art: true, name: '원목 장난감', icon: '🪵', desc: '색칠한 나무 숫자 블록과 원목 판', board: '#6b4428', cell: '#d9b58a', cellAlt: '#cfa87c', page: 'linear-gradient(180deg,#8fcf8a 0,#cfe8c2 300px,#f3e2bf 100%)', cardWhite: 0.55, body: wood, ink: (p, _k, card) => (card ? darkInk(p) : whiteInk(p)) },
+  { id: 'basic', name: '기본', icon: '✨', desc: '밤하늘 판에 정령 무늬 숫자 카드', art: true, board: css(PANG.board), cell: css(PANG.cell), cellAlt: css(PANG.cellAlt), cardWhite: 0.86, body: basic, ink: (p, k, card) => (card ? darkInk(p, k) : whiteInk(p)) },
+  { id: 'jelly', art: true, name: '젤리 사탕', icon: '🍬', desc: '말랑하고 동글동글한 젤리 타일', board: '#5a3a78', cell: '#6a4688', cellAlt: '#744f92', page: 'linear-gradient(180deg,#ffb8d9 0,#e7c8ff 300px,#ffe6f2 100%)', cardWhite: 0.62, body: jelly, ink: (p, k, card) => (card ? darkInk(p, k) : whiteInk(p)) },
+  { id: 'gem', art: true, name: '보석함', icon: '💎', desc: '깎은 보석 타일과 금테 벨벳 판', board: '#141634', cell: '#1d2048', cellAlt: '#222552', frame: '#d9b45a', page: 'linear-gradient(180deg,#2c2f6e 0,#5a3f8c 300px,#8a6bb0 100%)', cardWhite: 0.55, body: gem, ink: (p, k, card) => (card ? darkInk(p, k) : whiteInk(p)) },
+  { id: 'wood', art: true, name: '원목 장난감', icon: '🪵', desc: '색칠한 나무 숫자 블록과 원목 판', board: '#6b4428', cell: '#d9b58a', cellAlt: '#cfa87c', page: 'linear-gradient(180deg,#8fcf8a 0,#cfe8c2 300px,#f3e2bf 100%)', cardWhite: 0.55, body: wood, ink: (p, k, card) => (card ? darkInk(p, k) : whiteInk(p)) },
   { id: 'neon', art: true, name: '네온 오락실', icon: '🌃', desc: '깜깜한 화면에 빛나는 네온 숫자', board: '#07071a', cell: '#0f0f2a', cellAlt: '#121232', grid: 'rgba(120,200,255,.18)', page: 'linear-gradient(180deg,#0b0b1e 0,#22123c 300px,#3a1450 100%)', cardWhite: 0, body: neon, ink: neonInk },
-  { id: 'xmas', art: true, name: '크리스마스', icon: '🎄', desc: '눈 덮인 타일, 사탕 지팡이 테두리, 내리는 눈', board: '#123a2a', cell: '#184833', cellAlt: '#1c5039', candy: true, snow: true, page: 'linear-gradient(180deg,#1b2a5c 0,#3a2a60 300px,#7a1f2e 100%)', cardWhite: 0.8, body: xmas, ink: (p, _k, card) => (card ? darkInk(p) : whiteInk(p)) },
+  { id: 'xmas', art: true, name: '크리스마스', icon: '🎄', desc: '눈 덮인 타일, 사탕 지팡이 테두리, 내리는 눈', board: '#123a2a', cell: '#184833', cellAlt: '#1c5039', candy: true, snow: true, page: 'linear-gradient(180deg,#1b2a5c 0,#3a2a60 300px,#7a1f2e 100%)', cardWhite: 0.8, body: xmas, ink: (p, k, card) => (card ? darkInk(p, k) : whiteInk(p)) },
 ];
 export const themeOf = (id: string | null | undefined): Theme => THEMES.find(t => t.id === id) ?? THEMES[0];
 export const isThemeId = (id: unknown): id is ThemeId => typeof id === 'string' && THEMES.some(t => t.id === id);
@@ -188,7 +189,9 @@ export function paintTile(x: Ctx, v: number, px: number, th: Theme = current, fo
   if (!pic) th.body(x, pal, px, k, card);
   // 정령 얼굴 (아래쪽. 타일 그림은 아래에 두께가 있어 조금 올린다)
   x.save(); x.translate(px / 2, px * (pic ? 0.665 : 0.7)); const s = (px * (card ? 0.4 : 0.46)) / 50; x.scale(s, s); SPR.draw(x, k, 0.4, null, null); x.restore();
-  if (crowned(v)) drawCrown(x, px / 2, px * (pic ? 0.485 : 0.52), px * 0.16);
+  // 왕관 (768 위): 숫자 아래 · 별 머리 위. 숫자와 겹치지 않게 작게 그리고 숫자를 조금 올린다
+  const crown = crowned(v);
+  if (crown) drawCrown(x, px / 2, px * (pic ? 0.5 : 0.53), px * 0.115);
   // 숫자 (위쪽, 4자리도 칸 안에 들어가게 줄인다)
   const [fill, stroke] = th.ink(pal, k, card);
   const label = String(v);
@@ -197,7 +200,7 @@ export function paintTile(x: Ctx, v: number, px: number, th: Theme = current, fo
   const maxW = px * (pic ? 0.64 : 0.78), tw = x.measureText(label).width;
   if (tw > maxW) { size *= maxW / tw; x.font = `${Math.round(size)}px ${font}`; }
   x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
-  const y = px * (pic ? 0.32 : 0.33);
+  const y = px * (pic ? 0.32 : 0.33) - (crown ? px * 0.035 : 0);
   x.lineWidth = Math.max(2, size * 0.16); x.strokeStyle = stroke; x.strokeText(label, px / 2, y);
   x.fillStyle = fill; x.fillText(label, px / 2, y);
 }
