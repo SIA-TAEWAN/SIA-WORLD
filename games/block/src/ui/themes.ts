@@ -182,7 +182,11 @@ function wood(x: Ctx, k: string, px: number) {
 }
 
 function neon(x: Ctx, k: string, px: number) {
-  if (sheetTile(x, 'neon', k, px)) { face(x, k, px, 0.54); return; }
+  if (sheetTile(x, 'neon', k, px)) {
+    // 어둠 정령은 깜깜한 네온 칸 안에서 얼굴이 묻힌다 → 뒤에 옅은 보랏빛을 깐다
+    if (k === 'dark') { const g = x.createRadialGradient(px / 2, px / 2, 0, px / 2, px / 2, px * 0.34); g.addColorStop(0, 'rgba(200,170,255,.5)'); g.addColorStop(1, 'rgba(200,170,255,0)'); x.fillStyle = g; x.fillRect(0, 0, px, px); }
+    face(x, k, px, 0.54); return;
+  }
   const pc = (SPR.PC as Record<string, string>)[k];
   const c = 'rgb(' + pc + ')';
   const p = px * 0.1, w = px - p * 2, r = px * 0.2;
@@ -229,15 +233,10 @@ export function useTheme(id: string) {
   document.body.dataset.theme = current.id;
 }
 
-/** 판 장식 (금테 · 사탕 지팡이 테두리 · 내리는 눈). 판 블록 위에 그린다 */
+/** 판 장식 (내리는 눈 · 계절 꾸미기). 판 블록 위에 그린다. 금테 · 사탕 지팡이 테두리는 style.css 가 캔버스 바깥에 두른다 (가장자리 블록을 덮지 않게) */
 export function decorateBoard(x: Ctx, W: number, T: number, under: boolean) {
   const th = current;
   if (under) return;
-  if (th.frame) { x.lineWidth = 3; x.strokeStyle = th.frame; rr(x, 1.5, 1.5, W - 3, W - 3, 12); x.stroke(); }
-  if (th.candy) {
-    x.save(); x.lineWidth = 5; x.strokeStyle = '#ffffff'; rr(x, 2.5, 2.5, W - 5, W - 5, 12); x.stroke();
-    x.setLineDash([9, 9]); x.lineDashOffset = -T * 6; x.strokeStyle = '#e0303a'; x.stroke(); x.restore();
-  }
   if (!th.snow) drawSeason(x, W, W, T, 26, 0.8); // 계절 꾸미기 (shared/season.js): 파는 눈 테마가 아니면 계절 것을 옅게
   if (th.snow) {
     x.fillStyle = 'rgba(255,255,255,.8)';
