@@ -403,6 +403,21 @@ def main():
             add(f'move-{hero}', f'hero-{hero}', (HERO * HERO_COLS, HERO * 3),
                 f'대원 시트 (가로 5칸: 서기 · 걷기 A · 걷기 B · 공격 · 구르기 × 세로 3줄: 앞 · 옆(오른쪽) · 뒤 · {MODEL} · 서기 칸은 {sheet} 시트 {ids[sheet]} · 디자인 참고 shared/images/zodiac)')
 
+    # 용의 뒷모습 공격 칸: 동작 시트의 뒷줄이 옆모습으로 나와 서기 칸을 쓰던 자리(공격 칸 = 가로 3, 세로 2)에 따로 받은 그림을 넣는다.
+    # 키는 뒷모습 서기 칸과 같게, 발끝은 칸 아래에. 시트의 다른 칸 · 칸 규격은 그대로다 (트래픽 · 대전 · 벌집이 가져다 쓴다)
+    raw = os.path.join(RAW, 'atk-back-dragon.png')
+    out = os.path.join(OUT, 'hero-dragon.png')
+    if os.path.exists(raw):
+        sheet = Image.open(out).convert('RGBA')
+        stand = trim(sheet.crop((0, HERO * 2, HERO, HERO * 3)))
+        img = trim(body(Image.open(raw).convert('RGBA')))
+        small = shrink(img, min(stand.height / img.height, HERO * FIT / img.width))
+        x, y = HERO * 3, HERO * 2
+        sheet.paste((0, 0, 0, 0), (x, y, x + HERO, y + HERO))
+        sheet.paste(small, (x + (HERO - small.width) // 2, y + HERO - 3 - small.height))
+        save(sheet, out)
+    assets.append({'asset_id': ids['atk-back-dragon'], 'sha12': sha12(out), 'label': 'hero-dragon:back-attack → public/art/hero-dragon.png 의 뒷모습 공격 칸 (가로 3 · 세로 2, 칸 192) · gemini-nano-banana-3 · 뒷모습 서기 칸을 reference 로'})
+
     # 보스 공격 동작: 예고 · 내려치기 두 칸 (같은 배율)
     for boss in BOSSES:
         raw = os.path.join(RAW, f'atk-{boss}.png')
