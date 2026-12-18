@@ -1,7 +1,7 @@
 // 🎨 테마 창: 테마마다 작은 판 그림 · 이름 · 쓰기 / 사기 (해피코인 THEME_PRICE 개, 한 번 더 눌러 확인)
 import { ApiError, type BlockApi, type ThemeInfo } from '../net/api.ts';
 import { SPIRITS } from '../rules.ts';
-import { rr, THEME_PRICE, THEMES, themeOf, useTheme, type Theme } from './themes.ts';
+import { boardArt, onArt, rr, THEME_PRICE, THEMES, themeOf, useTheme, type Theme } from './themes.ts';
 
 const KEY = 'sia:block:theme';
 /** 지난번 테마를 먼저 입힌다 (서버 답을 기다리는 동안 화면이 바뀌어 보이지 않게) */
@@ -21,6 +21,8 @@ function preview(th: Theme, cv: HTMLCanvasElement) {
   const x = cv.getContext('2d')!;
   x.scale(dpr, dpr);
   rr(x, 0, 0, W, H, 8); x.fillStyle = th.board; x.fill();
+  const pic = boardArt(th.id);
+  if (pic) { x.save(); rr(x, 0, 0, W, H, 8); x.clip(); x.drawImage(pic, 0, 0, pic.naturalWidth, pic.naturalHeight * (H / W), 0, 0, W, H); x.restore(); rr(x, 0, 0, W, H, 8); }
   if (th.frame) { x.lineWidth = 2; x.strokeStyle = th.frame; x.stroke(); }
   if (th.candy) { x.lineWidth = 3; x.strokeStyle = '#ffffff'; rr(x, 1.5, 1.5, W - 3, H - 3, 7); x.stroke(); x.setLineDash([5, 5]); x.strokeStyle = '#e0303a'; x.stroke(); x.setLineDash([]); }
   const pick = [0, 1, 2, 3, 4, 5, 6, 8];
@@ -31,6 +33,11 @@ function preview(th: Theme, cv: HTMLCanvasElement) {
     x.drawImage(c, 4 + (i % 4) * S, 4 + Math.floor(i / 4) * S, S, S);
   });
 }
+
+// 테마 그림은 쓸 때 불러온다: 늦게 온 그림으로 열려 있는 작은 판들을 다시 그린다
+if (typeof document !== 'undefined') onArt(() => {
+  for (const cv of document.querySelectorAll<HTMLCanvasElement>('canvas[data-pv]')) preview(themeOf(cv.dataset.pv), cv);
+});
 
 export interface ShopDeps {
   api: BlockApi;

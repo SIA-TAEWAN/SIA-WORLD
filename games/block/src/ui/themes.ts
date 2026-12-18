@@ -33,6 +33,8 @@ export interface Theme {
   frame?: string;
   /** 사탕 지팡이 테두리 · 내리는 눈 (크리스마스) */
   candy?: boolean; snow?: boolean;
+  /** 판 바탕 그림 위에 비치게 얹는 칸 두 색 (그림이 없으면 cell · cellAlt) */
+  tint: [string, string];
   /** 화면 바탕 (없으면 하늘) */
   page?: string;
   /** px 크기 칸에 정령 k 블록 그리기 */
@@ -51,34 +53,62 @@ export function face(x: Ctx, k: string, px: number, sc = 0.7) {
 }
 const lw = (px: number, f: number) => Math.max(1, px * f);
 
-// ---------- 기본 테마 그림 (SpriteCook, art/spritecook/block/build.py) ----------
-// 블록 9색 시트 (128px 칸 3×3, SPIRITS 순서 · 얼굴 없음) 와 밤하늘 판. 못 불러오면 아래 코드 그림 그대로.
+// ---------- 테마 그림 (SpriteCook, art/spritecook/block/build.py) ----------
+// 테마마다 블록 9색 시트 (128px 칸 3×3, SPIRITS 순서 · 얼굴 없음) 와 판 바탕 한 장. 기본 테마 것은 바로, 파는 테마 것은 쓸 때 불러온다.
+// 못 불러오면 아래 코드 그림 그대로.
 const ART_CELL = 128;
 const ORDER = ['fire', 'water', 'wind', 'bolt', 'leaf', 'earth', 'light', 'dark', 'heart'];
-let tileSheet: HTMLImageElement | null = null, boardPic: HTMLImageElement | null = null, artV = 0;
+// 운영 빌드는 base './' 라 주소는 여기서 전체 주소로 만든다 (Vite 가 묶도록 하나씩 적는다)
+const TILES: Record<string, string> = {
+  basic: new URL('../art/tiles.webp', import.meta.url).href,
+  jelly: new URL('../art/tiles-jelly.webp', import.meta.url).href,
+  gem: new URL('../art/tiles-gem.webp', import.meta.url).href,
+  wood: new URL('../art/tiles-wood.webp', import.meta.url).href,
+  neon: new URL('../art/tiles-neon.webp', import.meta.url).href,
+  xmas: new URL('../art/tiles-xmas.webp', import.meta.url).href,
+};
+const BOARDS: Record<string, string> = {
+  basic: new URL('../art/board.webp', import.meta.url).href,
+  jelly: new URL('../art/board-jelly.webp', import.meta.url).href,
+  gem: new URL('../art/board-gem.webp', import.meta.url).href,
+  wood: new URL('../art/board-wood.webp', import.meta.url).href,
+  neon: new URL('../art/board-neon.webp', import.meta.url).href,
+  xmas: new URL('../art/board-xmas.webp', import.meta.url).href,
+};
+/** 주소 → 그림 (null = 불러오는 중이거나 실패) */
+const pics = new Map<string, HTMLImageElement | null>();
+let artV = 0;
 const artWaiters: (() => void)[] = [];
 /** 그림이 불러와질 때마다 올라간다 (칸 · 판 그림 캐시 열쇠에 넣는다) */
 export const artVersion = () => artV;
-/** 그림이 불러와졌을 때 부를 것 (캐시 비우기) */
+/** 그림이 불러와졌을 때 부를 것 (캐시 비우기 · 테마 창 다시 그리기) */
 export const onArt = (fn: () => void) => { artWaiters.push(fn); };
-/** 기본 테마 판 바탕 그림 (없으면 null → 한 색 판) */
-export const boardArt = () => boardPic;
-if (typeof Image !== 'undefined') {
-  const load = (url: string, ok: (im: HTMLImageElement) => void) => {
-    const im = new Image();
-    im.onload = () => { if (im.naturalWidth > 0) { ok(im); artV++; for (const f of artWaiters) f(); } };
-    im.src = url;
-  };
-  load(new URL('../art/tiles.webp', import.meta.url).href, im => { if (im.naturalWidth >= ART_CELL * 3 && im.naturalHeight >= ART_CELL * 3) tileSheet = im; });
-  load(new URL('../art/board.webp', import.meta.url).href, im => { boardPic = im; });
+function pic(url: string | undefined, min: number): HTMLImageElement | null {
+  if (!url || typeof Image === 'undefined') return null;
+  const have = pics.get(url);
+  if (have !== undefined) return have;
+  pics.set(url, null);
+  const im = new Image();
+  im.onload = () => { if (im.naturalWidth >= min && im.naturalHeight >= min) { pics.set(url, im); artV++; for (const f of artWaiters) f(); } };
+  im.src = url;
+  return null;
+}
+/** 테마 판 바탕 그림 (없으면 null → 한 색 판) */
+export const boardArt = (id = 'basic') => pic(BOARDS[id], 1);
+pic(TILES.basic, ART_CELL * 3); pic(BOARDS.basic, 1);
+
+/** 테마 시트의 정령 k 칸을 px 칸에 깐다. 그림이 없으면 false (코드 그림으로) */
+function sheetTile(x: Ctx, id: string, k: string, px: number): boolean {
+  const im = pic(TILES[id], ART_CELL * 3), at = ORDER.indexOf(k);
+  if (!im || at < 0) return false;
+  const pad = px * 0.02;
+  x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+  x.drawImage(im, (at % 3) * ART_CELL, Math.floor(at / 3) * ART_CELL, ART_CELL, ART_CELL, pad, pad, px - pad * 2, px - pad * 2);
+  return true;
 }
 
 function basic(x: Ctx, k: string, px: number) {
-  const at = ORDER.indexOf(k);
-  if (tileSheet && at >= 0) {
-    const pad = px * 0.02;
-    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
-    x.drawImage(tileSheet, (at % 3) * ART_CELL, Math.floor(at / 3) * ART_CELL, ART_CELL, ART_CELL, pad, pad, px - pad * 2, px - pad * 2);
+  if (sheetTile(x, 'basic', k, px)) {
     // 그림 블록은 아래쪽에 두께 띠가 있어 얼굴을 조금 올린다
     x.save(); x.translate(0, -px * 0.035); face(x, k, px, 0.66); x.restore();
     return;
@@ -97,6 +127,7 @@ function basic(x: Ctx, k: string, px: number) {
 }
 
 function jelly(x: Ctx, k: string, px: number) {
+  if (sheetTile(x, 'jelly', k, px)) { face(x, k, px, 0.62); return; }
   const [t, b, l] = TILE[k];
   const p = px * 0.05, w = px - p * 2, r = px * 0.34;
   const g = x.createLinearGradient(0, p, 0, p + w); g.addColorStop(0, mix(t, '#ffffff', 0.25)); g.addColorStop(1, mix(b, t, 0.15));
@@ -110,6 +141,7 @@ function jelly(x: Ctx, k: string, px: number) {
 }
 
 function gem(x: Ctx, k: string, px: number) {
+  if (sheetTile(x, 'gem', k, px)) { face(x, k, px, 0.5); return; }
   const [t, b, l] = TILE[k];
   const p = px * 0.05, w = px - p * 2, c = px * 0.2, i = px * 0.2, iw = px - i * 2;
   const outline = () => {
@@ -133,6 +165,7 @@ function gem(x: Ctx, k: string, px: number) {
 }
 
 function wood(x: Ctx, k: string, px: number) {
+  if (sheetTile(x, 'wood', k, px)) { x.save(); x.translate(0, -px * 0.03); face(x, k, px, 0.62); x.restore(); return; }
   const [t, b, l] = TILE[k];
   const p = px * 0.04, w = px - p * 2, r = px * 0.12;
   const base = mix(b, '#c9a27a', 0.18), hi = mix(t, '#e9d2b0', 0.2);
@@ -149,6 +182,7 @@ function wood(x: Ctx, k: string, px: number) {
 }
 
 function neon(x: Ctx, k: string, px: number) {
+  if (sheetTile(x, 'neon', k, px)) { face(x, k, px, 0.54); return; }
   const pc = (SPR.PC as Record<string, string>)[k];
   const c = 'rgb(' + pc + ')';
   const p = px * 0.1, w = px - p * 2, r = px * 0.2;
@@ -159,6 +193,7 @@ function neon(x: Ctx, k: string, px: number) {
 }
 
 function xmas(x: Ctx, k: string, px: number) {
+  if (sheetTile(x, 'xmas', k, px)) { x.save(); x.translate(0, px * 0.05); face(x, k, px, 0.56); x.restore(); return; }
   const [t, b, l] = TILE[k];
   const p = px * 0.05, w = px - p * 2, r = px * 0.2;
   const g = x.createLinearGradient(0, p, 0, p + w); g.addColorStop(0, t); g.addColorStop(1, b);
@@ -175,12 +210,12 @@ function xmas(x: Ctx, k: string, px: number) {
 }
 
 export const THEMES: Theme[] = [
-  { id: 'basic', name: '기본', icon: '✨', desc: '밤하늘 판에 반짝이는 정령 블록', board: '#2b2350', cell: '#352b5e', cellAlt: '#3c3268', tile: basic },
-  { id: 'jelly', name: '젤리 사탕', icon: '🍬', desc: '말랑하고 동글동글한 젤리 블록', board: '#5a3a78', cell: '#6a4688', cellAlt: '#744f92', page: 'linear-gradient(180deg,#ffb8d9 0,#e7c8ff 300px,#ffe6f2 100%)', tile: jelly },
-  { id: 'gem', name: '보석함', icon: '💎', desc: '깎은 보석 블록과 금테 벨벳 판', board: '#141634', cell: '#1d2048', cellAlt: '#222552', frame: '#d9b45a', page: 'linear-gradient(180deg,#2c2f6e 0,#5a3f8c 300px,#8a6bb0 100%)', tile: gem },
-  { id: 'wood', name: '원목 장난감', icon: '🪵', desc: '색칠한 나무 블록과 원목 판', board: '#6b4428', cell: '#d9b58a', cellAlt: '#cfa87c', page: 'linear-gradient(180deg,#8fcf8a 0,#cfe8c2 300px,#f3e2bf 100%)', tile: wood },
-  { id: 'neon', name: '네온 오락실', icon: '🌃', desc: '깜깜한 화면에 빛나는 네온 블록', board: '#07071a', cell: '#0f0f2a', cellAlt: '#121232', grid: 'rgba(120,200,255,.18)', page: 'linear-gradient(180deg,#0b0b1e 0,#22123c 300px,#3a1450 100%)', tile: neon },
-  { id: 'xmas', name: '크리스마스', icon: '🎄', desc: '눈 덮인 블록과 전나무 숲 판', board: '#123a2a', cell: '#184833', cellAlt: '#1c5039', candy: true, snow: true, page: 'linear-gradient(180deg,#1b2a5c 0,#3a2a60 300px,#7a1f2e 100%)', tile: xmas },
+  { id: 'basic', name: '기본', icon: '✨', desc: '밤하늘 판에 반짝이는 정령 블록', board: '#2b2350', cell: '#352b5e', cellAlt: '#3c3268', tint: ['rgba(150,135,225,.16)', 'rgba(150,135,225,.25)'], tile: basic },
+  { id: 'jelly', name: '젤리 사탕', icon: '🍬', desc: '말랑하고 동글동글한 젤리 블록', board: '#5a3a78', cell: '#6a4688', cellAlt: '#744f92', tint: ['rgba(255,190,235,.13)', 'rgba(255,190,235,.21)'], page: 'linear-gradient(180deg,#ffb8d9 0,#e7c8ff 300px,#ffe6f2 100%)', tile: jelly },
+  { id: 'gem', name: '보석함', icon: '💎', desc: '깎은 보석 블록과 금테 벨벳 판', board: '#141634', cell: '#1d2048', cellAlt: '#222552', tint: ['rgba(150,160,255,.10)', 'rgba(150,160,255,.17)'], frame: '#d9b45a', page: 'linear-gradient(180deg,#2c2f6e 0,#5a3f8c 300px,#8a6bb0 100%)', tile: gem },
+  { id: 'wood', name: '원목 장난감', icon: '🪵', desc: '색칠한 나무 블록과 원목 판', board: '#6b4428', cell: '#d9b58a', cellAlt: '#cfa87c', tint: ['rgba(90,50,20,.16)', 'rgba(90,50,20,.26)'], page: 'linear-gradient(180deg,#8fcf8a 0,#cfe8c2 300px,#f3e2bf 100%)', tile: wood },
+  { id: 'neon', name: '네온 오락실', icon: '🌃', desc: '깜깜한 화면에 빛나는 네온 블록', board: '#07071a', cell: '#0f0f2a', cellAlt: '#121232', tint: ['rgba(110,150,255,.07)', 'rgba(110,150,255,.12)'], grid: 'rgba(120,200,255,.18)', page: 'linear-gradient(180deg,#0b0b1e 0,#22123c 300px,#3a1450 100%)', tile: neon },
+  { id: 'xmas', name: '크리스마스', icon: '🎄', desc: '눈 덮인 블록과 전나무 숲 판', board: '#123a2a', cell: '#184833', cellAlt: '#1c5039', tint: ['rgba(170,255,210,.09)', 'rgba(170,255,210,.16)'], candy: true, snow: true, page: 'linear-gradient(180deg,#1b2a5c 0,#3a2a60 300px,#7a1f2e 100%)', tile: xmas },
 ];
 export const themeOf = (id: string | null | undefined): Theme => THEMES.find(t => t.id === id) ?? THEMES[0];
 export const isThemeId = (id: unknown): id is ThemeId => typeof id === 'string' && THEMES.some(t => t.id === id);

@@ -9,9 +9,14 @@
 html,body{margin:0;min-height:100%;overscroll-behavior:none}
 body{background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 300px,var(--sky-bottom) 100%) fixed;color:var(--ink);font:16px/1.4 var(--font);overflow-x:clip;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button{font:inherit;color:inherit}
-/* 기본 테마 화면 바탕 그림 (SpriteCook, src/art/bg.webp). 못 불러오면 위의 하늘 그라데이션. 파는 테마는 자기 바탕 색(themes.ts page)을 쓴다 */
+/* 기본 테마 화면 바탕 그림 (SpriteCook, src/art/bg.webp). 못 불러오면 위의 하늘 그라데이션 */
 body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:url(./art/bg.webp) center bottom/cover no-repeat}
-body[data-theme]:not([data-theme=basic])::before{display:none}
+/* 파는 테마의 화면 바탕 (못 불러오면 themes.ts 의 테마 그라데이션이 그대로 보인다) */
+body[data-theme=jelly]::before{background-image:url(./art/bg-jelly.webp)}
+body[data-theme=gem]::before{background-image:url(./art/bg-gem.webp)}
+body[data-theme=wood]::before{background-image:url(./art/bg-wood.webp)}
+body[data-theme=neon]::before{background-image:url(./art/bg-neon.webp)}
+body[data-theme=xmas]::before{background-image:url(./art/bg-xmas.webp)}
 /* 넓은 화면: 그림을 세로에 맞춰 가운데 띠로만 깔고 양옆은 하늘로 흐려진다 */
 @media (min-aspect-ratio:3/4){body::before{left:50%;right:auto;width:calc(100vh*.5625);transform:translateX(-50%);background-size:100% 100%;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}}
 #app{max-width:480px;margin:0 auto;padding:10px 12px max(20px,calc(8px + env(safe-area-inset-bottom)));padding-top:max(10px,env(safe-area-inset-top))}
