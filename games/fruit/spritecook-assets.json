@@ -7,7 +7,7 @@
     { "asset_id": "d1a2b704-f173-4050-884d-f0cb6cd4f5b2", "sha12": "b40491313901", "label": "fruit page backdrop wide (과수원 가로, 넓은 화면)", "raw": "back-wide.png", "out": "assets/art/back-wide.webp", "out_sha12": "fd6bc9a1063d" },
     { "asset_id": "7e7b8990-d6dd-4292-828e-bc8bc632c4e7", "sha12": "753af235d264", "label": "jelly theme box interior (젤리 사탕 상자 안)", "raw": "box-jelly.png", "out": "assets/art/box-jelly.webp", "out_sha12": "6980de0c3bc0" },
     { "asset_id": "b5693744-0e8b-4022-90bf-0adb3c5765cf", "sha12": "d085f493d14d", "label": "jelly theme page backdrop (사탕 나라)", "raw": "back-jelly.png", "out": "assets/art/back-jelly.webp", "out_sha12": "cdeae821e998" },
-    { "asset_id": "f97b474b-db47-40ab-a028-e4dc9d1fb934", "sha12": "c88aa050128b", "label": "gem theme box interior (보석함 벨벳)", "raw": "box-gem.png", "out": "assets/art/box-gem.webp", "out_sha12": "22f677c95a23" },
+    { "asset_id": "f97b474b-db47-40ab-a028-e4dc9d1fb934", "sha12": "c88aa050128b", "label": "gem theme box interior (보석함 벨벳)", "raw": "box-gem.png", "out": "assets/art/box-gem.webp", "out_sha12": "81b9eb35c4d9" },
     { "asset_id": "9b138605-9f0a-45cd-82c3-03fd706259f1", "sha12": "683ab0fe7207", "label": "gem theme page backdrop (보물 방)", "raw": "back-gem.png", "out": "assets/art/back-gem.webp", "out_sha12": "8ff863371ccb" },
     { "asset_id": "d031a92f-98ba-4347-8d5a-7841661515ad", "sha12": "dc70975e132d", "label": "wood theme box interior (원목 장난감 상자 안)", "raw": "box-wood.png", "out": "assets/art/box-wood.webp", "out_sha12": "a4c38ef03b30" },
     { "asset_id": "c939285d-1c57-4203-b9ed-2e917eafb151", "sha12": "cad93eb2b71a", "label": "wood theme page backdrop (장난감 방)", "raw": "back-wood.png", "out": "assets/art/back-wood.webp", "out_sha12": "5f2236faa2be" },

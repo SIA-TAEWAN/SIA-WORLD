@@ -9,11 +9,16 @@
 html,body{margin:0;min-height:100%;overscroll-behavior:none}
 body{background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 300px,var(--sky-bottom) 100%) fixed;color:var(--ink);font:16px/1.4 var(--font);overflow-x:clip;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 /* 화면 바탕 그림 (테마마다, themes.ts 가 그림을 다 받은 뒤 넣는다). 세로 그림(720×1290)은 화면 높이에 맞춘 칸을 가운데부터
-   좌우로 뒤집어 가며 이어 붙인다 (넓은 화면에서도 장면이 그대로 보인다). .wide = 가로 그림 한 장 (기본 테마, 넓은 화면) */
+   좌우로 뒤집어 가며 이어 붙인다 (넓은 화면에서도 장면이 그대로 보인다). .wide = 가로 그림 한 장 (기본 테마, 넓은 화면).
+   .pageback 자체에도 같은 그림을 채워(cover) 깔아 둔다 — 칸을 숨기는 좁은 화면에서 보인다 */
 .pageback{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;display:flex;justify-content:center;background:center bottom/cover no-repeat;opacity:0;transition:opacity .4s}
 .pageback i{flex:none;height:100%;aspect-ratio:720/1290;background:center/100% 100% no-repeat}
 .pageback i:nth-child(odd){transform:scaleX(-1)}
+/* 칸 너비가 소수라 칸 사이로 몸 바탕이 실금처럼 비쳤다 → 1px 겹친다 */
+.pageback i+i{margin-left:-1px}
 .pageback.wide i{display:none}
+/* 세로로 선 태블릿처럼 한 칸보다 조금만 넓은 화면: 옆 칸이 가늘게 비쳐 뒤집힌 반쪽 나무가 붙어 보였다 → 한 장을 화면에 채운다 (아래 맞춤) */
+@media (max-aspect-ratio:4/5){.pageback i{display:none}}
 @media (prefers-reduced-motion:reduce){.pageback{transition:none}}
 button{font:inherit;color:inherit}
 #app{max-width:480px;margin:0 auto;padding:10px 12px max(20px,calc(8px + env(safe-area-inset-bottom)));padding-top:max(10px,env(safe-area-inset-top))}
@@ -66,7 +71,8 @@ button{font:inherit;color:inherit}
 #playArea{touch-action:none;cursor:pointer}
 .boardwrap{position:relative;padding:7px;border-radius:20px;background:var(--box-frame);border:3px solid var(--ink);box-shadow:0 6px 0 var(--ink),inset 0 2px 0 rgba(255,255,255,.35)}
 #board{display:block;width:100%;border-radius:10px;touch-action:none}
-#ring{display:block;width:100%;margin-top:10px;touch-action:none}
+/* 진화 순서 고리: 그림 바탕(보물 · 네온 간판 · 장난감) 위에서 묻히지 않게 크림색 띠를 깐다 (.howto 와 같은 색) */
+#ring{display:block;width:100%;margin-top:10px;touch-action:none;background:rgba(255,248,232,.85);border-radius:999px}
 #ring.hint{animation:ringhint .8s ease-in-out 4}
 @keyframes ringhint{50%{transform:scale(1.06)}}
 /* 첫 판 안내 말풍선 (src/ui/app.ts coach) — 상자 위에 떠 있고 터치는 통과한다 */
