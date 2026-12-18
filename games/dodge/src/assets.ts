@@ -55,11 +55,14 @@ export const yokaiUrl = (img: string): string | null => YOKAI_ART[`../../twelve/
 /** 시아피구 전용 그림 (src/art, 빌드할 때 가져온다). 없는 이름은 null → 코드 그림 */
 const ART = import.meta.glob('./art/*.webp', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 export const artUrl = (name: string): string | null => ART[`./art/${name}.webp`] ?? null;
-/** 요괴 주장 동작 시트 (리그 8팀 주장만 있다): 가로 4칸 = 달리기 1 · 달리기 2 · 던지기 · 맞음, 왼쪽을 봄. 칸 크기는 art/build.py 와 같다 (unit = 서 있는 키 H 에 해당하는 px) */
+/** 요괴 동작 시트 (2026-12-18 부터 요괴 30명 모두; 없는 id 는 null → 한 장 그림): 가로 4칸 = 달리기 1 · 달리기 2 · 던지기 · 맞음, 왼쪽을 봄. 칸 크기는 art/build.py 와 같다 (unit = 서 있는 키 H 에 해당하는 px) */
 export const capUrl = (id: string): string | null => artUrl(`cap-${id}`);
 export const CAP = { w: 288, h: 240, feet: 228, unit: 190, run: [0, 1], attack: 2, hurt: 3 } as const;
-/** 필살슛 꼬리 시트 shotfx.webp: 9×3 칸, 오른쪽으로 날아가는 모양 (머리가 오른쪽) */
-export const SHOT_FX = { cell: 160, cols: 9, yokai: 26 } as const;
+/**
+ * 필살슛 꼬리 시트 shotfx.webp (십이지 · 고양이 9×3 칸) · shotfx2.webp (요괴 9×7 칸): 오른쪽으로 날아가는 모양 (머리가 오른쪽).
+ * head · lead = 공이 놓이는 자리 (칸 왼쪽에서부터의 비율): 보통은 머리 속(head), 머리에 물건이 그려진 꼬리는 오른쪽 끝(lead)
+ */
+export const SHOT_FX = { cell: 160, cols: 9, yokai: 26, head: 0.8, lead: 0.98 } as const;
 /** 배경 그림에서 벽과 바닥이 만나는 높이 (위에서부터의 비율) */
 export const BG_HORIZON = 516 / 768;
 /** 배경 그림에서 관중석이 시작하는 높이 (그 위는 창문 · 지붕 — 벽 띠가 낮은 화면에서는 안 그린다) */
