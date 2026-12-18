@@ -1,6 +1,6 @@
 /* VOICE: 장난감 상자 같은 캐주얼 블록 퍼즐, 밝고 귀엽게 (HAPPY WORLD DESIGN.md · 시아팡팡과 같은 느낌)
    IDEA: 크림색 스티커 판 안에 밤하늘 보드, 그 위에 정령 블록이 빛난다
-   PICTURE: 보드와 블록이 그림. 정령은 시아팡팡 코드 그림을 그대로 쓴다
+   PICTURE: 보드와 블록이 그림 (기본 테마는 SpriteCook 그림 src/art — ASSETS.md, 못 불러오면 코드 그림). 정령은 시아팡팡 코드 그림을 그대로 쓴다
    COLOUR and TYPE: 하늘 그라데이션, 크림 판, 갈색 외곽선, 노란 버튼, 보드 밤하늘 --pang-board, Jua 하나
    LAYOUT: 480px 세로 띠. 메인 → 게임(점수 띠 · 판 · 조각 3개 · 정령 마당) → 결과 */
 @import '../../../shared/theme.css';
@@ -9,6 +9,11 @@
 html,body{margin:0;min-height:100%;overscroll-behavior:none}
 body{background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 300px,var(--sky-bottom) 100%) fixed;color:var(--ink);font:16px/1.4 var(--font);overflow-x:clip;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button{font:inherit;color:inherit}
+/* 기본 테마 화면 바탕 그림 (SpriteCook, src/art/bg.webp). 못 불러오면 위의 하늘 그라데이션. 파는 테마는 자기 바탕 색(themes.ts page)을 쓴다 */
+body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:url(./art/bg.webp) center bottom/cover no-repeat}
+body[data-theme]:not([data-theme=basic])::before{display:none}
+/* 넓은 화면: 그림을 세로에 맞춰 가운데 띠로만 깔고 양옆은 하늘로 흐려진다 */
+@media (min-aspect-ratio:3/4){body::before{left:50%;right:auto;width:calc(100vh*.5625);transform:translateX(-50%);background-size:100% 100%;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}}
 #app{max-width:480px;margin:0 auto;padding:10px 12px max(20px,calc(8px + env(safe-area-inset-bottom)));padding-top:max(10px,env(safe-area-inset-top))}
 .topbar{display:flex;align-items:center;gap:8px;margin-bottom:4px}
 .topbar .spacer{flex:1}

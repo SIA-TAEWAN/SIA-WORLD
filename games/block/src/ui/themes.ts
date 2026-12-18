@@ -51,7 +51,38 @@ export function face(x: Ctx, k: string, px: number, sc = 0.7) {
 }
 const lw = (px: number, f: number) => Math.max(1, px * f);
 
+// ---------- 기본 테마 그림 (SpriteCook, art/spritecook/block/build.py) ----------
+// 블록 9색 시트 (128px 칸 3×3, SPIRITS 순서 · 얼굴 없음) 와 밤하늘 판. 못 불러오면 아래 코드 그림 그대로.
+const ART_CELL = 128;
+const ORDER = ['fire', 'water', 'wind', 'bolt', 'leaf', 'earth', 'light', 'dark', 'heart'];
+let tileSheet: HTMLImageElement | null = null, boardPic: HTMLImageElement | null = null, artV = 0;
+const artWaiters: (() => void)[] = [];
+/** 그림이 불러와질 때마다 올라간다 (칸 · 판 그림 캐시 열쇠에 넣는다) */
+export const artVersion = () => artV;
+/** 그림이 불러와졌을 때 부를 것 (캐시 비우기) */
+export const onArt = (fn: () => void) => { artWaiters.push(fn); };
+/** 기본 테마 판 바탕 그림 (없으면 null → 한 색 판) */
+export const boardArt = () => boardPic;
+if (typeof Image !== 'undefined') {
+  const load = (url: string, ok: (im: HTMLImageElement) => void) => {
+    const im = new Image();
+    im.onload = () => { if (im.naturalWidth > 0) { ok(im); artV++; for (const f of artWaiters) f(); } };
+    im.src = url;
+  };
+  load(new URL('../art/tiles.webp', import.meta.url).href, im => { if (im.naturalWidth >= ART_CELL * 3 && im.naturalHeight >= ART_CELL * 3) tileSheet = im; });
+  load(new URL('../art/board.webp', import.meta.url).href, im => { boardPic = im; });
+}
+
 function basic(x: Ctx, k: string, px: number) {
+  const at = ORDER.indexOf(k);
+  if (tileSheet && at >= 0) {
+    const pad = px * 0.02;
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    x.drawImage(tileSheet, (at % 3) * ART_CELL, Math.floor(at / 3) * ART_CELL, ART_CELL, ART_CELL, pad, pad, px - pad * 2, px - pad * 2);
+    // 그림 블록은 아래쪽에 두께 띠가 있어 얼굴을 조금 올린다
+    x.save(); x.translate(0, -px * 0.035); face(x, k, px, 0.66); x.restore();
+    return;
+  }
   const [top, bot, line] = TILE[k];
   const pad = px * 0.04, w = px - pad * 2, r = px * 0.2;
   const g = x.createLinearGradient(0, pad, 0, pad + w);

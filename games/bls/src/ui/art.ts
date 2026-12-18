@@ -1,5 +1,6 @@
-// 판 그림: 판 틀 · 바닥 · 솜뭉치 · 구덩이 · 문 · 상자 · 얼음 · 막대 · 가시. 솜뭉치 몸통만 그림 파일(public/art/fluffs.webp)이고
-// 나머지는 코드로 그린다 (색 · 얼굴은 모든 테마에서 같다). 그림을 못 불러오면 몸통도 코드 그림.
+// 판 그림: 판 틀 · 바닥 · 솜뭉치 · 구덩이 · 문 · 상자 · 얼음 · 막대 · 가시. 그림 파일(public/art/, SpriteCook)은 솜뭉치 몸통 fluffs.webp ·
+// 기본 테마 바닥 칸 floor.webp · 나무 상자와 가시 props.webp 이고 나머지는 코드로 그린다 (색 · 얼굴은 모든 테마에서 같다).
+// 그림을 못 불러오면 모두 예전 코드 그림.
 import { santaHat } from '../../../../shared/season.js';
 import { FONT } from '../../../../shared/theme.js';
 import { SPIKE_DOWN, SPIKE_UP, spikeUp, WALL, type BlsState, type Board, type Dir, type PitDef } from '../rules.ts';
@@ -39,6 +40,25 @@ if (typeof Image !== 'undefined') {
   const im = new Image();
   im.onload = () => { if (im.naturalWidth >= SHEET_CELL * 4 && im.naturalHeight >= SHEET_CELL * 2) { sheet = im; bodies.clear(); } };
   im.src = new URL(`${import.meta.env.BASE_URL}art/fluffs.webp`, location.href).href;
+}
+/** 기본 테마 바닥 칸 (누빔 방석 160px) · 소품 시트 (224×256 칸 넷: 나무 상자 · 쇠띠 상자 · 가시 내림 · 가시 올림. 몸통 192 가 (16, 48) 에 — scripts/art.py) */
+let floorPic: HTMLImageElement | null = null, propPic: HTMLImageElement | null = null, artV = 0;
+const PROP = { w: 224, h: 256, body: 192, x: 16, y: 48 };
+/** 그림이 불러와질 때마다 올라간다 (판 바탕 캐시 열쇠에 넣는다) */
+export const artVersion = () => artV;
+if (typeof Image !== 'undefined') {
+  const load = (name: string, ok: (im: HTMLImageElement) => void) => {
+    const im = new Image();
+    im.onload = () => { if (im.naturalWidth > 0) { ok(im); artV++; } };
+    im.src = new URL(`${import.meta.env.BASE_URL}art/${name}`, location.href).href;
+  };
+  load('floor.webp', im => { floorPic = im; });
+  load('props.webp', im => { if (im.naturalWidth >= PROP.w * 4 && im.naturalHeight >= PROP.h) propPic = im; });
+}
+/** 소품 그림 한 칸을 몸통이 (X, Y) 에서 w × w 가 되게 */
+function prop(x: Ctx, i: number, X: number, Y: number, w: number) {
+  const k = w / PROP.body;
+  x.drawImage(propPic!, i * PROP.w, 0, PROP.w, PROP.h, X - PROP.x * k, Y - PROP.y * k, PROP.w * k, PROP.h * k);
 }
 /** 털 몸통 (얼굴 없이). 크기마다 한 번만 그려 둔다 */
 function body(color: number, px: number): HTMLCanvasElement {
@@ -246,6 +266,12 @@ export function drawPit(x: Ctx, def: PitDef, cells: Cells, color: number, X: num
   x.translate(0, S * 0.1);
   x.fillStyle = fg; union(x, cells, S, wallW + S * 0.055, S * 0.1);
   x.translate(0, -S * 0.1);
+  // 색 표식: 그 색 솜뭉치의 머리 장식 (리본 · 방울 · 잎 …) 을 구멍 바닥에 — 색이 헷갈려도 모양으로 짝을 찾는다
+  if (!hidden && !(p.ice > 0)) {
+    const [er, ec] = cells[0], u = S / 100;
+    x.save(); x.globalAlpha = 0.85; x.translate((ec + 0.5) * S, (er + 0.5) * S + S * 0.1); x.scale(u * 1.5, u * 1.5); x.translate(0, 41);
+    x.lineCap = 'round'; x.lineJoin = 'round'; deco(x, f.deco, f); x.restore();
+  }
   inside?.();
   x.restore();
   if (def.axis) arrows(x, cells, S, def.axis, 'rgba(255,255,255,.78)');
@@ -353,6 +379,13 @@ export function paintStatic(x: Ctx, b: Board, S: number, th: Theme) {
     if (!on(r, c)) continue;
     x.fillStyle = (r + c) % 2 ? th.floor : th.floorAlt;
     rr(x, c * S + 1.5, r * S + 1.5, S - 3, S - 3, S * 0.16); x.fill();
+    if (floorPic && th.id === 'basic') {
+      // 기본 테마: 누빔 방석 그림 (한 칸 걸러 조금 밝게)
+      x.save(); x.clip(); x.imageSmoothingQuality = 'high';
+      x.drawImage(floorPic, c * S + 1.5, r * S + 1.5, S - 3, S - 3);
+      if ((r + c) % 2 === 0) { x.fillStyle = 'rgba(255,255,255,.07)'; x.fillRect(c * S, r * S, S, S); }
+      x.restore();
+    }
     if (th.grid) { x.strokeStyle = th.grid; x.lineWidth = 1; x.stroke(); }
   }
   // 판 안에 갇힌 벽 (바깥과 이어지지 않은 벽 칸) 은 틀과 같은 색의 도드라진 블록으로 (비워 두면 화면 바탕이 비친다)
@@ -396,6 +429,13 @@ export function drawGate(x: Ctx, c: number, r: number, side: Dir, next: number |
 /** 가시 한 칸. up 0~1 */
 export function drawSpike(x: Ctx, c: number, r: number, S: number, up: number) {
   const X = c * S, Y = r * S;
+  if (propPic) {
+    // 그림: 내려간 판 위에 솟은 판을 겹쳐 바꾼다 (가시는 조금씩 올라온다)
+    const w = S * 0.88, o = S * 0.06, a = Math.max(0, Math.min(1, up));
+    if (a < 1) prop(x, 2, X + o, Y + o, w);
+    if (a > 0) { x.save(); x.globalAlpha = a; prop(x, 3, X + o, Y + o + (1 - a) * S * 0.08, w); x.restore(); }
+    return;
+  }
   rr(x, X + S * 0.05, Y + S * 0.05, S * 0.9, S * 0.9, S * 0.14); x.fillStyle = mix('#4E5A72', '#A23A4E', up); x.fill();
   x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = Math.max(1, S * 0.03); x.stroke();
   for (const [a, b] of [[0.28, 0.42], [0.72, 0.42], [0.28, 0.84], [0.72, 0.84]]) {
@@ -412,6 +452,8 @@ export const isSpike = (b: Board, at: number) => b.kind[at] === SPIKE_UP || b.ki
 /** 나무 상자 (테마마다 모양). hp 2 = 쇠띠 */
 export function drawCrate(x: Ctx, th: Theme, c: number, r: number, S: number, hp: number, shake: number) {
   const X = c * S + S * 0.07 + shake, Y = r * S + S * 0.07, w = S * 0.86, L = th.box;
+  // 기본 테마의 나무 상자는 그림 (다른 테마는 테마 모양 그대로 코드)
+  if (propPic && L.kind === 'wood') { prop(x, hp > 1 ? 1 : 0, X, Y, w); return; }
   x.save();
   const g = x.createLinearGradient(0, Y, 0, Y + w); g.addColorStop(0, L.top); g.addColorStop(1, L.bottom);
   rr(x, X, Y, w, w, S * 0.1); x.fillStyle = g; x.fill();

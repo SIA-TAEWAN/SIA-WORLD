@@ -1,5 +1,5 @@
 {
-  "_note": "시아블럭스와이프 그림 (2026-12-17). 모델: gemini-nano-banana-2.1 (1K · 16:9 · 도트 아님 · smart_crop 끔). 원본 PNG 는 저장소에 없다 — asset id 로 다시 받아 python scripts/art.py fluffs|card <파일> 로 만든다.",
+  "_note": "시아블럭스와이프 그림 (2026-12-17). 모델: gemini-nano-banana-2.1 (1K · 16:9 · 도트 아님 · smart_crop 끔). 원본 PNG 는 저장소에 없다 — asset id 로 다시 받아 python scripts/art.py fluffs|card <파일> 로 만든다. 2026-12-18 추가 3장 (같은 모델 · 1K, 36 크레딧): 원본은 art/spritecook/bls/raw/ 에 받아 python scripts/art.py floor|props|bg <파일>.",
   "assets": [
     {
       "asset_id": "23a9b361-c1c6-41fd-8c2c-69abdc21b50b",
@@ -15,6 +15,21 @@
       "asset_id": "d001a88e-571e-40e5-950e-6463c52ccc9e",
       "sha12": "aa243abdee3e",
       "label": "(쓰지 않음) 로비 카드 첫 시안: 왼쪽 아래 보라 솜뭉치 몸이 별 모양이라 고쳐 그림"
+    },
+    {
+      "asset_id": "5d5089f3-19a9-4653-9d76-9a0e0a1f3417",
+      "sha12": "06f1099181ce",
+      "label": "기본 테마 바닥 칸: 남보라 누빔 방석 · 박음질 · 가운데 작은 별 (1:1, 배경 포함) → public/art/floor.webp (160×160)"
+    },
+    {
+      "asset_id": "8b508013-6605-40ce-8364-3a77a1a1e118",
+      "sha12": "ecedc683d8ab",
+      "label": "소품 시트 2×2 (투명 배경, 솜뭉치 시트를 화풍 기준으로): 나무 상자 · 쇠띠 상자 / 가시 내림 판 · 가시 올림 판 → public/art/props.webp (224×256 칸 4개 가로로)"
+    },
+    {
+      "asset_id": "0d66cb7f-17b7-4522-be87-24c38c507eb2",
+      "sha12": "ba07c5f89ff7",
+      "label": "기본 테마 화면 바탕: 하늘 · 양옆 솜 구름 · 아래 조각보 언덕과 털실 뭉치 (9:16, 배경 포함, 시아블록 화면 바탕을 화풍 기준으로) → src/art/bg.webp (540×968)"
     }
   ]
 }
