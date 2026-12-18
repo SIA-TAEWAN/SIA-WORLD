@@ -30,8 +30,16 @@ export function loginIdProblem(v) {
   if (!LOGIN_ID_RE.test(v)) return '아이디는 영문 소문자·숫자 4~16자예요';
   return null;
 }
+// 닉네임에 못 쓰는 말 (서버 _bad_words · _bad_name_words 와 같은 목록 — 고칠 때 마이그레이션도 같이. 엘리멘탈 나이츠 balance.words 와 같다)
+const BAD_WORDS = ["시발", "씨발", "씨바", "씨팔", "시팔", "쓰발", "ㅅㅂ", "ㅆㅂ", "병신", "븅신", "ㅂㅅ", "개새끼", "개새키", "개색기", "개색끼", "개세끼", "씹새", "씹년", "좆", "존나", "지랄", "ㅈㄹ", "염병", "엿먹", "미친놈", "미친년", "미친새", "썅", "쌍놈", "쌍년", "씨방새", "느금", "니애미", "니미럴", "애미뒤", "창녀", "창년", "개년", "개놈", "닥쳐", "호로새", "후레자", "ㄲㅈ", "ㅗㅗ", "fuck", "shit", "bitch", "asshole", "bastard", "cunt", "pussy", "nigger", "nigga", "motherf"];
+const NAME_ONLY_WORDS = ["섹스", "야동", "보지", "자지", "걸레", "자살", "살인", "강간", "sex", "porn"];
+const NICKNAME_RULE = '닉네임은 한글·영문·숫자 2~8자예요 (숫자만 · 같은 글자 4번 잇기는 안 돼요)';
+const NICKNAME_WORD = '닉네임에 쓸 수 없는 말이 들어 있어요';
+/** 닉네임 규칙 (마지막 판정은 서버: profiles 트리거 _profiles_nickname_rules) */
 export function nicknameProblem(v) {
-  if (!NICKNAME_RE.test(v)) return '닉네임은 한글·영문·숫자 2~8자예요';
+  if (!NICKNAME_RE.test(v) || /^[0-9]+$/.test(v) || /(.)\1{3}/.test(v.toLowerCase())) return NICKNAME_RULE;
+  const bare = v.toLowerCase().replace(/[0-9]/g, '');
+  if ([...BAD_WORDS, ...NAME_ONLY_WORDS].some((w) => bare.includes(w))) return NICKNAME_WORD;
   return null;
 }
 export function passwordProblem(v) {
@@ -367,7 +375,8 @@ export async function changeNickname(nickname) {
   if (error) {
     const m = error.message ?? '';
     if (m.includes('nickname taken')) throw new AuthError('이미 있는 닉네임이에요', 'nickname');
-    if (m.includes('bad nickname')) throw new AuthError('닉네임은 한글·영문·숫자 2~8자예요', 'nickname');
+    if (m.includes('bad nickname word')) throw new AuthError(NICKNAME_WORD, 'nickname');
+    if (m.includes('bad nickname')) throw new AuthError(NICKNAME_RULE, 'nickname');
     throw new AuthError(NET_ERROR);
   }
   if (profileCache) profileCache = { ...profileCache, nickname: data ?? nickname };
@@ -470,7 +479,8 @@ export async function createCharacter(nickname) {
   if (error) {
     const m = error.message ?? '';
     if (m.includes('nickname taken')) throw new AuthError('이미 있는 닉네임이에요', 'nickname');
-    if (m.includes('bad nickname')) throw new AuthError('닉네임은 한글·영문·숫자 2~8자예요', 'nickname');
+    if (m.includes('bad nickname word')) throw new AuthError(NICKNAME_WORD, 'nickname');
+    if (m.includes('bad nickname')) throw new AuthError(NICKNAME_RULE, 'nickname');
     if (!m.includes('has character')) throw new AuthError(NET_ERROR); // 이미 있으면(두 번 누름) 그대로 들어간다
   }
   profileCache = null;
