@@ -604,7 +604,26 @@ export async function requireLogin() {
     return new Promise(() => {});
   }
   logVisit();
+  showNewsHere();
   return user;
+}
+
+let newsAsked = false;
+/**
+ * 그 게임의 소식 그림 팝업 (shared/news-popup.js — 운영자 페이지가 올린다). 페이지마다 한 번, 기다리지 않는다.
+ * 카지노 네 테이블은 'casino' 하나로 (gameForPath). 엘리멘탈 나이츠 · ?local=1 은 news-popup.js 가 건너뛴다.
+ * 게임이 시작 버튼을 먼저 누르면(이미 놀기 시작) 띄우지 않는다 (firstScreen).
+ */
+function showNewsHere() {
+  if (newsAsked) return;
+  try {
+    const game = gameHere();
+    if (!game) return;
+    newsAsked = true;
+    import('./news-popup.js').then((m) => m.showGameNews(game.id, { firstScreen: true }), () => {});
+  } catch {
+    /* 소식을 못 띄워도 계속 */
+  }
 }
 
 /** 지금 페이지가 속한 게임 (게임 페이지가 아니면 null) */
