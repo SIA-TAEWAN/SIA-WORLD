@@ -2,7 +2,7 @@
   "note": "시아요괴행 SpriteCook 그림 기록 (2026-12-17, REDRAW-QUEUE 20 · 21). generate_game_art: gemini-nano-banana-2.1 · pixel false · smart_crop false (2K 16:9 = 18 크레딧, 1K = 12). 원본 PNG 는 git 에 넣지 않는다 — art/spritecook/yokai/build.py 가 raw/<name>.png 를 잘라 shared/images/card-yokai.png 와 games/yokai/public/art/ 를 만든다 (name = 원본 파일 이름, sha12 = 원본 sha256 앞 12자).",
   "style": "smooth chibi cartoon game illustration, very thick dark brown-black outline, flat cel shading with simple highlights, sticker-like, clean vector look, not pixel art (시트 · 소품은 transparent 배경, 오른쪽 보기로 받아 build.py 가 왼쪽 보기로 뒤집음). 배경 · 이야기 = 16:9 2K include, 지형 = 1:1 1K mode texture.",
   "style_refs": "시아던전 보스 · 요괴 · 소품 시트, 공용 십이지 시트, 시아산책 카드. 배경 2~12 는 bg-graveyard, 지형 2~12 는 tile-graveyard 를 style_asset_ids 로.",
-  "credits_total": 840,
+  "credits_total": 888,
   "card": {
     "credits": 18,
     "assets": [
@@ -392,6 +392,40 @@
         "sha12": "4e2e30c49fd2",
         "credits": 18,
         "label": "엔딩 3: 해돋이를 보는 십이지"
+      }
+    ]
+  },
+  "fx": {
+    "credits": 48,
+    "note": "2026-12-18: 물 · 용암 속 무늬 (1:1 1K mode texture, include) · 투사체 시트 2장 (1:1 1K transparent, 3×3). build.py fx 가 tile/water*.webp · lava.webp, shot/*.webp 를 만든다 (늪 · 저승 물, 불 파도는 색만 돌린 것).",
+    "assets": [
+      {
+        "name": "tex-water",
+        "asset_id": "60a84fab-de0b-4154-843e-87174d92ce6a",
+        "sha12": "bc13ec6cdf44",
+        "credits": 12,
+        "label": "물 속 무늬"
+      },
+      {
+        "name": "tex-lava",
+        "asset_id": "eec25477-ef22-49b6-839d-fda362391b96",
+        "sha12": "b3ff30084d2b",
+        "credits": 12,
+        "label": "용암 속 무늬"
+      },
+      {
+        "name": "shots",
+        "asset_id": "809afd08-6f14-47f8-ab46-4f73f33f96fe",
+        "sha12": "51b56df2a8a3",
+        "credits": 12,
+        "label": "캐릭터 투사체 9: 표창 · 달떡 · 여의주 · 독 · 창 · 양털 · 깃털 · 뼈다귀 · 박 폭탄"
+      },
+      {
+        "name": "bullets",
+        "asset_id": "d28f00f4-64a2-466f-92a7-2051b3a1fc9a",
+        "sha12": "734dce5ecda7",
+        "credits": 12,
+        "label": "적 탄 9: 불덩이 · 화살 · 마법 구슬 · 물방울 · 돌 · 고드름 · 불 떨어짐 · 파도 · 충격파"
       }
     ]
   }

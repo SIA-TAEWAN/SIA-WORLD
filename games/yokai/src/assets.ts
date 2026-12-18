@@ -96,10 +96,14 @@ export const regionUrl = (region: number) => new URL(`shared/images/regions/r${S
 
 /** 맵 배경 (테마 이름, 좌우가 이어짐 · 화면 높이를 꽉 채움) — 못 읽으면 regionUrl */
 export const bgUrl = (theme: string) => ownArt(`bg/${theme}.webp`);
-/** 지형: 테마 이름 = 384×432 (위 384 = 속 무늬 6칸 × 6칸, 아래 왼쪽 192×48 = 겉면 띠 3칸 · 걷는 면이 위에서 16), 조각 = plank · crumble · ladder · spike · ice · conv */
+/** 지형: 테마 이름 = 384×432 (위 384 = 속 무늬 6칸 × 6칸, 아래 왼쪽 192×48 = 겉면 띠 3칸 · 걷는 면이 위에서 16), 조각 = plank · crumble · ladder · spike · ice · conv,
+ *  물 · 용암 속 무늬 = water · water-swamp · water-under · lava (384×384, 사방으로 이어짐) */
 export const tileUrl = (name: string) => ownArt(`tile/${name}.webp`);
 /** 소품 (항아리 · 궤짝 · 깃발 · 문 · 열쇠 · 구슬 · 바위 · 함정 밑동 · 발판) */
 export const propUrl = (name: string) => ownArt(`prop/${name}.webp`);
+/** 투사체 (오른쪽으로 날아가는 모양): 캐릭터 = shuriken · mochi · pearl · poison · spear · wool · feather · bone · gourd,
+ *  적 = fire · arrow · orb · drop · rock · icicle · meteor · shock, 함정 파도 = wave · wave-fire */
+export const shotUrl = (name: string) => ownArt(`shot/${name}.webp`);
 /** 이야기 · 엔딩 그림 (1280×720) */
 export type OwnStory = 'story-1' | 'story-2' | 'story-3' | 'ending-1' | 'ending-2' | 'ending-3';
 export const ownStoryUrl = (k: OwnStory) => ownArt(`story/${k}.webp`);
