@@ -1,5 +1,5 @@
 /**
- * 받은 그림 (SpriteCook, 2026-12-18 — ASSETS.md): 나무 판 · 벽 · 말 받침.
+ * 받은 그림 (SpriteCook, 2026-12-18 — ASSETS.md): 나무 판 · 벽(가로 · 세로, 내 색 · 상대 색 · 고를 자리 금색) · 부서진 조각 · 말 받침.
  * 먼저 불러 보고, 다 읽은 그림만 쓴다. 못 읽은 그림은 코드로 그린 옛 모습이 그대로 나온다 (board.ts 가 art() 가 null 이면 코드 그림).
  */
 import boardUrl from '../art/board.webp';
@@ -7,10 +7,14 @@ import wallHA from '../art/wall-h-a.webp';
 import wallHB from '../art/wall-h-b.webp';
 import wallVA from '../art/wall-v-a.webp';
 import wallVB from '../art/wall-v-b.webp';
+import wallHC from '../art/wall-h-c.webp';
+import wallVC from '../art/wall-v-c.webp';
+import chipsA from '../art/chips-a.webp';
+import chipsB from '../art/chips-b.webp';
 import baseA from '../art/base-a.webp';
 import baseB from '../art/base-b.webp';
 
-const URLS = { board: boardUrl, wallHA, wallHB, wallVA, wallVB, baseA, baseB };
+const URLS = { board: boardUrl, wallHA, wallHB, wallVA, wallVB, wallHC, wallVC, chipsA, chipsB, baseA, baseB };
 export type ArtKey = keyof typeof URLS;
 
 const ok = new Set<ArtKey>();
