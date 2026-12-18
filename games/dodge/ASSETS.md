@@ -21,6 +21,8 @@ asset id 는 `spritecook-assets.json`. 원본 PNG 는 git 에 없고, `python ga
 | 요괴 동작 30명 (주장 8 + 2026-12-18 나머지 22) | `src/art/cap-<id>.webp` (4칸 × 288×240: 달리기 1 · 달리기 2 · 던지기 · 맞음, 왼쪽을 봄, 발끝 y 228, 키 기준 190 — `assets.ts` `CAP`) | `player`: `cap-<요괴 id>.webp` 가 있으면 자동으로 씀 (코드에 목록 없음). 나머지 22명은 열두길 요괴 그림을 reference 로 두 명씩 한 장에 그려 `build.py` `PAIRS` 가 나눔. 서기 · 받기 · 점프 · 숙이기는 아래 `act-` 시트, 시트를 못 부르면 원래 한 장 그림을 기울여 씀 |
 | 요괴 서기 · 받기 · 점프 · 숙이기 30명 (2026-12-18 2차) | `src/art/act-<id>.webp` (4칸 × 288×300: 서기 · 받기 · 점프 · 숙이기, 왼쪽을 봄, 발끝 y 288, 배율은 `cap-` 과 같음 — `assets.ts` `ACT`) | `player`: 달리기 · 던지기 · 맞음이 아닐 때. 이미 있는 달리기 시트(`pair<n>` · `cap-<id>`)를 reference 로 두 명씩 한 장에 그려 `build.py` `ACTS` 가 나누고, 크기는 `cap-<id>.webp` 의 달리기 칸 키에 맞춤 (`ACT_K` 로 손봄). 못 부르면 원래 한 장 그림 (숙이기 = 눌러 그리기) |
 | 맞음 별 · 탈락 먼지 · 받기 반짝 (2026-12-18 2차) | `src/art/hitfx.webp` (4칸 × 3줄, 칸 192 — `assets.ts` `HIT_FX`) | `scene.ts` `artFx` · `drawArtFx`: 칸마다 5틱. 보통 맞음 · 필살 맞음의 별(pixelfx `hit` · `crit` 자리), 탈락(`poof` 자리), 받기(`collect` + 흰 고리 자리). 못 부르면 예전 pixelfx · 코드 효과 그대로 |
+| 필살 맞음 효과 5종 (2026-12-18 3차) | `src/art/spfx.webp` (4칸 × 5줄, 칸 192 — `assets.ts` `SP_FX`: 폭발 · 땅울림 · 기절 · 얼음 · 물보라) | `scene.ts` `SP_HIT` · `artFx(…, 'spfx')`: 필살슛이 맞았을 때 효과별 그림 (폭발 `blast` · 기절 `stun` · 얼음 `freeze` · 물보라 `slow`; 이때는 별을 얹지 않는다 — 효과가 가려짐), 땅울림 `quake` 사건의 먼지 고리. 효과가 없는 필살(`none` · `pierce` · 맞은 선수의 `quake`)은 `hitfx` 별 그대로. 못 부르면 예전 pixelfx (`boom` · `zap` · `frost` · `splash` · `blunt`) + 별 · 코드 고리 |
+| 요괴 걷기 30명 (2026-12-18 3차) | `src/art/walk-<id>.webp` (4칸 × 288×240, 왼쪽을 봄, 발끝 y 228, 배율은 `cap-` 과 같음 — `assets.ts` `WALK`) | `player`: 땅에서 걷는 동안 8틱마다 한 칸. `act-<id>.webp` 의 서기 칸을 네 명씩 위에서 아래로 붙여 올린 그림을 reference 로 한 장에 네 명 × 4칸을 그려 `build.py` `WALKS` 가 나누고, 크기는 서기 칸 키에 맞춤 (`WALK_K` 로 손봄, 오른쪽을 보고 나온 줄은 `WALK_FLIP`). 못 부르면 예전처럼 달리기 2칸을 천천히 |
 | 조작 버튼 아이콘 | `src/art/ic-run · ic-jump · ic-throw · ic-pass · ic-catch · ic-duck.webp` (96; 숙이기 = 아래 화살표 + 눌린 용수철, 2026-12-18) | `style.css` `.cbtn::before` |
 | 결과 트로피 · MVP 별 | `src/art/trophy.webp` (192) · `mvp.webp` (96) | 결과 창 제목(이겼을 때) · MVP 줄 (`app.ts` `resultPop`) |
 
@@ -31,12 +33,12 @@ asset id 는 `spritecook-assets.json`. 원본 PNG 는 git 에 없고, `python ga
 
 ## 아직 코드 그림 · 안 그린 것
 
-1. 필살슛이 맞았을 때의 효과별 그림 (폭발 `boom` · 땅울림 `blunt` · 기절 `zap` · 얼음 `frost` · 느려짐 `splash`) 과 필살슛 기본 불꽃 꼬리는 pixelfx 그대로 (도트 느낌).
-2. 요괴의 걷기는 달리기 2칸을 천천히 돌려 씀 (걷기 전용 칸 없음).
-3. 팀 유니폼 (색 바뀌는 조끼) — 위 '팀 구분' 의 테두리로 대신함.
+1. 팀 유니폼 (색 바뀌는 조끼) — 위 '팀 구분' 의 테두리로 대신함.
+2. 필살슛 불꽃 꼬리 (pixelfx `fireball`) 는 그대로 두었다: 꼬리는 `shotfx` · `shotfx2` 가 필살마다 그리고, 불꽃 꼬리는 그 그림을 못 불렀을 때에만 나오는 대체 그림이다 (원본 `spfx2` 셋째 줄에 스티커풍 불꽃 꼬리 4칸이 있지만 쓰지 않음).
+3. 십이지 · 고양이 13명의 걷기는 공용 옆모습 시트의 달리기 4칸을 천천히 돌려 씀 (`shared/images/side` 에 걷기 칸이 없음).
 
 ## pixelfx 효과 (2026-12-08)
 
 - 그림: `shared/images/pixelfx/<이름>.webp` — pixelfx (MIT, © Patch · Hugo Duprez, https://github.com/patch-gg/pixelfx, 라이선스 `shared/images/pixelfx/LICENSE.txt`) 의 효과를 `art/pixelfx/build.py` 로 구운 것. 원본 id 는 `shared/pixelfx-pack.js` 의 `src`.
 - 재생: `shared/pixelfx.js` (`src/ui/scene.ts`). 화면 그리기에만 쓰고 규칙 · 서버 검증과는 무관. 그림을 못 읽으면 효과만 빠지고 원래 코드 효과는 그대로.
-- 쓰는 곳: 필살슛 불꽃 꼬리 `fireball` (공 지름의 약 4배, 날아가는 쪽으로 돌림), 필살 맞음 = 효과별 폭발 `boom` / 땅울림 `blunt` / 기절 `zap` / 얼음 `frost` / 느려짐 `splash`. 맞음 `hit` · `crit`, 받기 `collect`, 탈락 `poof` 는 2026-12-18 부터 `hitfx.webp` 를 못 불렀을 때만.
+- 쓰는 곳: 필살슛 불꽃 꼬리 `fireball` (공 지름의 약 4배, 날아가는 쪽으로 돌림), 필살 맞음 = 효과별 폭발 `boom` / 땅울림 `blunt` / 기절 `zap` / 얼음 `frost` / 느려짐 `splash` 은 2026-12-18 3차부터 `spfx.webp` 를 못 불렀을 때만. 맞음 `hit` · `crit`, 받기 `collect`, 탈락 `poof` 는 2026-12-18 부터 `hitfx.webp` 를 못 불렀을 때만.
