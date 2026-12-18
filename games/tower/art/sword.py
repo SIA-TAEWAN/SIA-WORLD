@@ -1,6 +1,8 @@
 """
 시아의탑 칼 레이어 (Fable 5.2 손도트, 2026-11-30): 허리에 차는 환도.
-SpriteCook 크레딧이 생기면 다시 그린다 (art/spritecook/REDRAW-QUEUE.md 8번).
+2026-12-18 다듬기: 칼집을 칼날 길이에 맞춰 늘리고(14 → 17) 띠돈 둘 · 붉은 술(유소)을 달았다. 걷기 칸마다 칼집이 조금씩 흔들리고 술이 따라 흔들린다.
+  정면 공격 셋째 칸 · 옆모습 공격 첫 칸은 몸 자세를 다시 받아(build.py 의 ATK_CELLS) 손 자리를 새로 쟀다.
+  칼은 2등신 변환을 거꾸로 셈해 그려야 해서(아래) 받은 그림을 쓰지 않고 코드로 그린다.
 
   python games/tower/art/sword.py            # public/art/char/sword_{m,f}.png · swordBack_{m,f}.png 을 다시 만든다
   python games/tower/art/sword.py <폴더>      # 확인용 확대 그림(sword-*.png: 2등신으로 바꾼 뒤 겹친 모습)도 그 폴더에 만든다
@@ -48,6 +50,8 @@ GRIP = hx('#5a3520')       # 손잡이 (sheets.ts 의 SWORD.grip)
 GRIP_L = hx('#8a5a34')
 SHEATH = hx('#3b2a20')     # 칼집 (sheets.ts 의 SWORD.sheath)
 SHEATH_L = hx('#6b4226')   # 칼집의 밝은 줄
+RED = hx('#e8574a')        # 술(유소)
+RED_D = hx('#a83838')
 
 
 def bar(ox, oy, dx, dy, shape, curve=0.0):
@@ -139,6 +143,43 @@ def render(at, zone):
     return src
 
 
+def both(*ats):
+    """여러 그림을 겹친다 (앞에 적은 것이 위)"""
+    def at(x, y):
+        for a in ats:
+            c = a(x, y)
+            if c:
+                return c
+        return None
+    return at
+
+
+def tassel_at(x, y, sway=0, length=4):
+    """붉은 술: (x, y) 에 금빛 매듭, 그 아래로 늘어진 실 (sway = 끝이 옆으로 쏠린 px). 화면 좌표라 늘 아래로 늘어진다."""
+    x, y = round(x), round(y)
+
+    def at(px, py):
+        px, py = round(px), round(py)
+        k = py - y
+        if k == 0 and px == x:
+            return GOLD
+        if 1 <= k <= length and px == x + round(sway * k / length):
+            return RED if k < length else RED_D
+        return None
+    return at
+
+
+def pommel(ox, oy, dx, dy, t):
+    """막대의 길이 쪽 t 자리 (술을 다는 손잡이 끝)"""
+    n = math.hypot(dx, dy)
+    return ox + dx / n * t, oy + dy / n * t
+
+
+def tilt(dx, dy, deg):
+    a = math.radians(deg)
+    return dx * math.cos(a) - dy * math.sin(a), dx * math.sin(a) + dy * math.cos(a)
+
+
 def held_at(hx_, hy, dx, dy, length=21.0, curve=0.003):
     """손에 쥔 칼: 손 가운데(hx, hy)에 손잡이, (dx, dy) 쪽으로 코등이 → 칼날. 손잡이 끝(뒤)에는 금빛 마개."""
     def shape(t, s):
@@ -170,45 +211,48 @@ def hilt_at(ox, oy, dx, dy):
 
 
 def sheath_at(ox, oy, dx, dy, length=15.0):
-    """칼집: 입구(ox, oy)에서 (dx, dy) 쪽으로. 짙은 몸에 밝은 줄 하나, 입구 · 가운데 금빛 띠, 끝 장식"""
+    """칼집: 입구(ox, oy)에서 (dx, dy) 쪽으로. 짙은 몸에 밝은 줄 하나, 금빛 띠돈 둘, 끝 장식"""
     def shape(t, s):
         if not -0.1 <= t <= length:
             return None
         if abs(s) > (1.6 if t < length - 2 else 1.1):
             return None
-        if t > length - 2.4:
+        if t > length - 1.8:
             return GOLD_D                     # 칼집 끝 장식
-        if abs(t - length * 0.42) < 0.7:
-            return GOLD                       # 가운데 금빛 띠
+        if abs(t - length * 0.22) < 0.5 or abs(t - length * 0.58) < 0.5:
+            return GOLD                       # 띠돈 둘
         return SHEATH_L if s < -0.5 else SHEATH
     return bar(ox, oy, dx, dy, shape)
 
 
 # ---- 칸마다 칼 자리 ----
 # 방향 · 길이와 허리에 찬 칼의 자리는 바꾼 뒤의 좌표(화면에 보이는 모습)다.
-# 허리에 찬 칼 (0~4 칸): 줄 → 칼집 입구 (x, y) · 칼집 방향 · 길이 · 손잡이 레이어 · 칼집 레이어 · 걷기 칸마다 (dx, dy) 옮김
+# 허리에 찬 칼 (0~4 칸): 줄 → 칼집 입구 (x, y) · 칼집 방향 · 길이 · 손잡이 레이어 · 칼집 레이어 · 걷기 칸마다 (dx, dy) 옮김 · 칸마다 칼집이 기운 각도(sway, 도) · 술이 쏠린 px(tassel)
 #   아래를 볼 때: 손잡이는 배 앞(앞 레이어), 칼집은 허리 뒤로 넘어가 옆구리 밖으로 나온다(뒤 레이어).
 #   옆을 볼 때:   손잡이는 허리 뒤쪽 위로(앞), 칼집은 등 뒤로 비스듬히 빠진다(뒤).
 #   위를 볼 때:   등허리에 비스듬히 찬 칼이 통째로 보인다(앞).
 WORN = {
-    0: dict(o=(56, 57), d=(1, 0.9), L=14, hilt='front', sheath='back', walk=[(0, 0), (2, 0), (-1, 0), (1, 0), (0, 0)]),
-    2: dict(o=(40, 57), d=(-1, 0.6), L=14, hilt='front', sheath='back', walk=[(0, 0), (2, 0), (2, 0), (1, 0), (1, 0)]),
-    3: dict(o=(44, 57), d=(-0.5, 1), L=13, hilt='front', sheath='front', walk=[(0, 0), (-1, 0), (0, 0), (-1, 0), (0, 0)]),
+    0: dict(o=(56, 57), d=(1, 0.9), L=17, hilt='front', sheath='back', walk=[(0, 0), (2, 0), (-1, 0), (1, 0), (0, 0)],
+            sway=[0, 9, 0, -9, 0], tassel=[0, 2, 0, -2, 0]),
+    2: dict(o=(40, 57), d=(-1, 0.6), L=17, hilt='front', sheath='back', walk=[(0, 0), (2, 0), (2, 0), (1, 0), (1, 0)],
+            sway=[0, -10, 0, 10, 0], tassel=[0, -2, 0, 2, 0]),
+    3: dict(o=(44, 57), d=(-0.5, 1), L=16, hilt='front', sheath='front', walk=[(0, 0), (-1, 0), (0, 0), (-1, 0), (0, 0)],
+            sway=[0, 8, 0, -8, 0], tassel=[0, 2, 0, -2, 0]),
 }
-# 손에 쥔 칼 (5~7 칸): (줄, 칸) → 손 가운데 (x, y: 사람 시트의 원본 좌표, 옷 레이어의 손 픽셀에서 잰 것 — 칼 시트에서는 x + PAD) · 칼날 방향 · 길이 · 레이어
+# 손에 쥔 칼 (5~7 칸): (줄, 칸) → 손 가운데 (x, y: 사람 시트의 원본 좌표, 옷 레이어의 손 픽셀에서 잰 것 — 칼 시트에서는 x + PAD) · 칼날 방향 · 길이 · 레이어 · 술이 쏠린 px
 #   칼 자국(GameScene.drawSlash)은 보는 쪽 ±63° 를 쓸고 지나간다: 아래 = 오른쪽 → 왼쪽, 옆 = 위 → 아래, 위 = 왼쪽 → 오른쪽.
 #   위를 보는 줄은 칼이 몸 너머에 있어 뒤 레이어 (손이 손잡이를 덮는다). 앞 레이어의 칼은 손 픽셀 자리를 비워 주먹이 손잡이를 쥔다.
 #   칼끝은 칸 가장자리에서 1px 넘게 떨어져 있어야 한다 (check 가 바꾼 뒤의 그림으로 재고, 닿으면 멈춘다).
 HELD = {
-    (0, 5): (45.5, 18.5, 0.3, -1, 21, 'front'),     # 머리 옆으로 치켜든 칼
-    (0, 6): (47, 51.5, 0.25, 1, 18, 'front'),       # 앞(아래)으로 내리친 칼
-    (0, 7): (47, 52, -1, 0.6, 21, 'front'),         # 몸 앞을 가로질러 왼쪽으로 흘린 칼
-    (2, 5): (46, 18, 0.15, -1, 21, 'front'),        # 머리 위로 든 칼
-    (2, 6): (59.5, 37, 1, 0.3, 18, 'front'),        # 뻗은 팔 끝에서 앞으로 겨눈 칼 (칼 자국의 한가운데 — 손이 칸 끝 가까이라 조금 짧다)
-    (2, 7): (48.5, 52.5, 1, 0.75, 21, 'front'),     # 앞 아래로 흘린 칼
-    (3, 5): (17, 18, -0.3, -1, 21, 'back'),         # 왼쪽 위로 든 칼
-    (3, 6): (54, 21, 0.1, -1, 21, 'back'),          # 오른쪽 위로 넘어간 칼
-    (3, 7): (47.5, 53.5, 1, -0.5, 21, 'back'),      # 오른쪽 앞으로 흘린 칼
+    (0, 5): (45.5, 18.5, 0.3, -1, 21, 'front', -1),     # 머리 옆으로 치켜든 칼
+    (0, 6): (47, 51.5, 0.25, 1, 18, 'front', 2),        # 앞(아래)으로 내리친 칼
+    (0, 7): (49.5, 53.5, -1, 0.3, 21, 'front', 2),      # 낮게 디디며 몸 앞을 가로질러 왼쪽으로 벤 칼 (2026-12-18 새 자세: 주먹이 오른쪽으로 나와 있다)
+    (2, 5): (28, 12.5, -1, -0.5, 21, 'front', 1),       # 머리 위로 뻗은 주먹에서 뒤로 젖힌 칼 (2026-12-18 새 자세: 옆모습 그대로 팔을 곧게 든다)
+    (2, 6): (59.5, 37, 1, 0.3, 18, 'front', -2),        # 뻗은 팔 끝에서 앞으로 겨눈 칼 (칼 자국의 한가운데 — 손이 칸 끝 가까이라 조금 짧다)
+    (2, 7): (48.5, 52.5, 1, 0.75, 21, 'front', -1),     # 앞 아래로 흘린 칼
+    (3, 5): (17, 18, -0.3, -1, 21, 'back', 1),          # 왼쪽 위로 든 칼
+    (3, 6): (54, 21, 0.1, -1, 21, 'back', -2),          # 오른쪽 위로 넘어간 칼
+    (3, 7): (47.5, 53.5, 1, -0.5, 21, 'back', -1),      # 오른쪽 앞으로 흘린 칼
 }
 
 
@@ -269,12 +313,14 @@ def build():
         for col, (mx, my) in enumerate(w['walk']):
             zone = Zone(chins[row][col])
             o = (w['o'][0] + mx, w['o'][1] + my)
-            put(w['sheath'], row, col, render(sheath_at(*o, *w['d'], w['L']), zone))
-            put(w['hilt'], row, col, render(hilt_at(*o, *w['d']), zone))
-    for (row, col), (x, y, dx, dy, length, layer) in HELD.items():
+            d = tilt(*w['d'], w['sway'][col])
+            put(w['sheath'], row, col, render(sheath_at(*o, *d, w['L']), zone))
+            put(w['hilt'], row, col, render(both(hilt_at(*o, *d), tassel_at(*pommel(*o, *d, -6.3), w['tassel'][col])), zone))
+    for (row, col), (x, y, dx, dy, length, layer, sway) in HELD.items():
         zone = Zone(chins[row][col])
         x += PAD
-        cell = render(held_at(*zone.to(x, y), dx, dy, length), zone)
+        h = zone.to(x, y)
+        cell = render(both(held_at(*h, dx, dy, length), tassel_at(*pommel(*h, dx, dy, -4.4), sway)), zone)
         if layer == 'front':
             cell[hand_hole(outfits, row, col, x, y)] = 0
         put(layer, row, col, cell)

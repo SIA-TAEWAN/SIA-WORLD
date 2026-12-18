@@ -428,7 +428,7 @@ export class GameScene extends Phaser.Scene {
     const k = (a: TileArt) => tileArtIndex(a);
     switch (t) {
       case T.VOID: return -1;
-      case T.FLOOR: return ((x * 7 + y * 13) % 9 === 0 ? k('floor2') : k('floor'));
+      case T.FLOOR: return ((x * 7 + y * 13) % 23 === 0 ? k('floor2') : k('floor'));   // 무늬 바닥은 드물게 (2026-12-18: 9칸에 하나는 1 · 3구역에서 너무 자주 보였다)
       case T.WALL: {
         const below = tileOf(s, x, y + 1);
         return below !== T.WALL && below !== T.VOID ? k('wallFace') : k('wallTop');
