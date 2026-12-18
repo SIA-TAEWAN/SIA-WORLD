@@ -99,7 +99,7 @@ def main() -> None:
     save(any_, "favicon-48.png", 48)
     save(any_, "favicon-32.png", 32)
     # maskable: 안전 영역은 가운데 지름 80% 원 → 기사 넷과 글자 띠가 그 안에 들어가게 줄인다
-    save(icon_full(BOX_MASK, fit=0.8), "icon-maskable-512.png", 512, opaque=True)
+    save(icon_full(BOX_MASK, fit=0.72), "icon-maskable-512.png", 512, opaque=True)
     save(icon_full(BOX_APPLE), "apple-touch-icon.png", 180, opaque=True)
 
 
