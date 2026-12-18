@@ -1,0 +1,8 @@
+{
+  "_note": "시아과일 바탕 · 효과 그림 (2026-12-18). 과일 11장(assets/fruits/default)은 주인이 만든 그림이라 여기 없다 — 다시 그리지 않는다. 모델: box · back = gemini-nano-banana-2.1 (1K · 9:16 · 도트 아님 · 배경 포함, 768×1376), fx = gemini-nano-banana-3 (1K · 1:1 · 투명 배경, 1024×1024, 2×2 네 조각). 원본은 art/spritecook/fruit/raw/ (git 에 없음), python art/spritecook/fruit/build.py 가 games/fruit/assets/art/ 로 자르고 줄인다. sha12 = 원본 PNG, out_sha12 = 게임에 넣은 webp. 크레딧 36 (12 × 3)",
+  "assets": [
+    { "asset_id": "01ae1ce3-5e41-4593-8142-59229e8e2a79", "sha12": "f350b353a29f", "label": "fruit box interior (나무 상자 안)", "raw": "box.png", "out": "assets/art/box.webp", "out_sha12": "6d384e83b8cc" },
+    { "asset_id": "60eb39df-95d4-45d9-b467-429edc73e53f", "sha12": "c94371b39f41", "label": "fruit page backdrop (과수원 하늘)", "raw": "back.png", "out": "assets/art/back.webp", "out_sha12": "f68a4f12b33f" },
+    { "asset_id": "9069da87-53db-4f32-8d46-645cb2006f23", "sha12": "00c12c1b533a", "label": "fruit merge fx sheet (얼룩 · 방울 · 반짝이 · 잎)", "raw": "fx.png", "out": "assets/art/fx.webp", "out_sha12": "1364b2c9ba51" }
+  ]
+}

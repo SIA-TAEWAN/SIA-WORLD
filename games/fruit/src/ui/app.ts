@@ -8,9 +8,9 @@ import { ApiError, kstDay, missionView, type FruitApi, type FruitInfo, type Fini
 import { loadDuel, takeDuelParam, type DuelModule, type PuzzleLeagueModule } from '../net/world.ts';
 import { createMissionWatch, melonGainHtml, missionsHtml } from './missions.ts';
 import { clearSprites, colorOf, drawFruit, fruitUrl, loadFruits, nameOf, rgbOf } from './art.ts';
-import { createFx, rgb } from './fx.ts';
+import { createFx, loadFxArt, rgb } from './fx.ts';
 import { drawLogo } from './logo.ts';
-import { decorateBox, drawBox, drawLine, theme } from './themes.ts';
+import { boxArtKey, decorateBox, drawBox, drawLine, loadThemeArt, theme } from './themes.ts';
 import { openThemes } from './theme-shop.ts';
 
 const GOLD_LIGHT = css(COLOR.primaryLight), WHITE = css(COLOR.white);
@@ -706,7 +706,7 @@ export function startApp(opts: AppOpts) {
   /** 상자 바탕은 테마 · 크기가 바뀔 때만 다시 만든다 */
   let backCv: HTMLCanvasElement | null = null, backKey = '';
   function back(): HTMLCanvasElement {
-    const key = theme().id + ':' + cv.width + 'x' + cv.height;
+    const key = theme().id + boxArtKey() + ':' + cv.width + 'x' + cv.height;
     if (backCv && backKey === key) return backCv;
     backCv ??= document.createElement('canvas');
     backCv.width = cv.width; backCv.height = cv.height;
@@ -729,6 +729,7 @@ export function startApp(opts: AppOpts) {
     let warn = w.danger > 0 ? 0.4 + w.danger * 0.6 : 0;
     if (!warn) for (const f of w.fruits.values()) if (f.landed && f.body.position.y - f.r < LINE_Y + 26) { warn = 0.25; break; }
     if (dead) warn = 1;
+    fx.drawUnder(x, k);
     drawLine(x, T, warn);
     // 매달린 과일 + 떨어질 자리 안내 선
     if (!dead) {
@@ -818,6 +819,9 @@ export function startApp(opts: AppOpts) {
   renderHome();
   bgm('main');
   void loadFruits().then(() => { clearSprites(); needRedraw = true; ringKey = ''; nextShown = 0; drawLogo($<HTMLCanvasElement>('logoArt')); });
+  // 상자 안 · 화면 바탕 그림, 합쳐질 때 효과 그림 (못 불러오면 코드로 그린 것 그대로)
+  void loadThemeArt().then(() => { needRedraw = true; });
+  void loadFxArt();
   void api.flush().then(n => { if (n) void refreshInfo(); });
   // 퍼즐 주간리그: 이번 주 시아과일이면 카드. 로비 배너(?league=1)로 왔고 아직 도전 전이면 확인 창을 바로 연다 (확인 없이 시작하지 않는다)
   if (opts.league) {
