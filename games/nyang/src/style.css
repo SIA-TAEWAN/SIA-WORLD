@@ -594,7 +594,8 @@ body:has(.praise-note:not(.hidden)) .toast,body:has(.room.deco) .toast{top:calc(
 .cat-chips .chip.sel{background:var(--primary)}
 .cat-chips .chip i{width:12px;height:12px;border-radius:50%;background:var(--dot);border:2px solid var(--outline)}
 .adopt{position:relative}
-.adopt-back{position:sticky;top:0;z-index:2;margin-bottom:-40px}
+/* 단추를 제목 줄에 겹쳐 두면 휴대폰에서는 가운데 제목을 가리고 태블릿 · PC 에서도 제목 윗부분에 닿는다 → 제목은 단추 아래 줄로 */
+.adopt-back{position:sticky;top:0;z-index:2;margin-bottom:2px}
 /* 첫 입양 화면의 ← HAPPY WORLD (링크라 단추 모양을 맞춘다) */
 a.adopt-back{display:inline-flex;align-items:center;color:var(--ink);text-decoration:none}
 /* 앨범 · 도감 */
