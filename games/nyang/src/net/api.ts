@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { ATTIC_FURNITURE, BASE_FURNITURE, type ColorId, type PersonalityId, CAT_NEED, CHURU_IDS, CONST, FURNITURE, MAX_CATS, PRESENT_FURNITURE, SEED_IDS, kstDay, loveAt, shelterKittens } from '../data/balance';
 import {
   RuleError, adopt, brush, buy, churu, clean, cure, deletePhoto, exchange, expandPots, feed, gift, harvest, newState, payLocal, pet, photo, place, placeAttic, plant, play,
-  playStart, seen, sell, treat, vase, visit, water, waterPot,
+  playStart, release, seen, sell, treat, vase, visit, water, waterPot,
   type AtticLayout, type NyangState, type Present, type RoomLayout,
 } from '../game/rules';
 import { PRAISE_PER_DAY, givePraise, homeOf, inboxOf, seenAfter, type Home, type HomeCat, type PraiseInbox, type PraiseRec } from '../game/visit';
@@ -67,6 +67,8 @@ export interface NyangApi {
   vase(flower: string): Promise<{ state: NyangState }>;
   photo(slot: number, behavior: string, pose: string, face: number, mate: number, matePose: string): Promise<{ state: NyangState; id: number; added: boolean }>;
   deletePhoto(id: number): Promise<{ state: NyangState }>;
+  /** 놓아주기: 그 고양이를 보호소로 (하루 한 번). gone = 함께 사라지는 사진 번호 (서버 그림 파일을 지운다) */
+  release(slot: number, gone: number[]): Promise<{ state: NyangState; name: string }>;
   /** 찍은 순간의 방 화면(JPEG)을 Storage nyang-photos/<user>/<id>.jpg 에 올린다 (로컬은 하지 않음) */
   savePhotoImage(id: number, img: Blob): Promise<void>;
   /** 사진 그림 주소 (그림이 있는 사진만; 없는 옛 사진은 앨범이 다시 그린다) */
@@ -266,6 +268,16 @@ async function createSupabaseApi(): Promise<NyangApi> {
       if (u) void sb.storage.from(PHOTO_BUCKET).remove([`${u}/${id}.jpg`]).catch(() => undefined);
       return { state: cleanState(d.state) };
     },
+    async release(slot, gone) {
+      const d = await act('release', [slot]);
+      const st = cleanState(d.state);
+      // 그 고양이의 사진 그림 파일도 (실패해도 그만 — 앨범 줄이 없으면 보이지 않는다)
+      const left = new Set(st.album.map((p) => p.id));
+      const files = gone.filter((id) => !left.has(id));
+      const u = files.length ? await uid() : '';
+      if (u) void sb.storage.from(PHOTO_BUCKET).remove(files.map((id) => `${u}/${id}.jpg`)).catch(() => undefined);
+      return { state: st, name: String(d.name ?? '') };
+    },
     async savePhotoImage(id, img) {
       const u = await uid();
       if (!u) throw new ApiError('need login');
@@ -435,6 +447,7 @@ function createLocalApi(): NyangApi {
     vase: (flower) => step((st, at) => vase(st, flower, at)),
     photo: (slot, behavior, pose, face, mate, matePose) => step((st, at) => photo(st, slot, behavior, pose, face, mate, matePose, at)),
     deletePhoto: (id) => step((st, at) => deletePhoto(st, id, at)),
+    release: (slot) => step((st, at) => release(st, slot, at)),
     // 로컬: 그림은 앨범(album.ts)이 이번 접속 동안만 들고 있다
     savePhotoImage: async () => undefined,
     photoImages: async () => new Map(),
@@ -569,6 +582,8 @@ export function errorText(e: unknown): string {
       'bad flower': '꽃병에 꽂을 수 없는 꽃이에요',
       'album full': '앨범이 가득 찼어요. 사진을 지우고 찍어요',
       'no photo': '없는 사진이에요',
+      'no cat': '그 고양이는 이제 집에 없어요',
+      'released today': '놓아주기는 하루에 한 번만 할 수 있어요. 내일 다시 해 주세요',
       'bad pose': '사진을 찍지 못했어요',
       'bad behavior': '사진을 찍지 못했어요',
       'too early': '아직 찍을 수 없어요',

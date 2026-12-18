@@ -23,7 +23,7 @@ import { ATTIC_BTN_HTML, ATTIC_FLOOR_HTML, ATTIC_WALL_HTML, mountAttic } from '.
 import { clearClaims, devAct, follow, freeSpot, think } from './behavior';
 import { BOWL_AREA, BOWL_LIP, CatActor, bowlWidth, catScale, type Act, type Spot2 } from './cat';
 import { FloorGrid, findPath, type Rect } from './path';
-import { coatDot, coatName, photoPose, preloadColor, roomArtScale, setArtScale } from './catart';
+import { catArt, coatDot, coatName, photoPose, preloadColor, roomArtScale, setArtScale } from './catart';
 import { buzz, esc, floatAt, getSound, josa, setVibe, sfx, toast, vibeOn } from './common';
 import { clamp, type CatView, type FurnView, type Prop, type PropName, type RoomCtx, type TimeOfDay } from './ctx';
 import { playGame } from './play';
@@ -88,6 +88,10 @@ export interface RoomOpts {
   visit?: (userId: string) => void;
   /** 테스트 모드: 랭킹 창 대신 아래 띠 🏘️ 이웃 목록 */
   neighbours?: { userId: string; nickname: string; sub: string }[];
+  /** 놓아주기 뒤: 방을 닫고 남은 고양이로 다시 연다 (한 마리도 없으면 보호소). name = 떠난 고양이 */
+  released?: (state: NyangState, name: string) => void;
+  /** 방이 열린 뒤 한 번 띄울 알림 (놓아주기 뒤 빈자리 안내 등) */
+  note?: string;
 }
 
 export function showRoom(root: HTMLElement, o: RoomOpts) {
@@ -102,6 +106,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   let sheetPress = false;
   let sheetSlot = 1;
   let busy = false;
+  /** 놓아주기 요청 · 작별 중 (그사이 온 상태는 받지 않는다) */
+  let releasing = false;
   let lastPetCall = 0;
   /** 봉투에 담긴 사료 (봉투를 누르면 바뀐다) */
   let food: FoodId = 'basic';
@@ -699,6 +705,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   function apply(r: { state: NyangState }) {
     // 방을 닫은 뒤 온 답 (사진 · 쓰다듬기 · 약) 은 버린다 — 다음 화면의 요소를 찾다 오류가 났다
     if (!alive) return;
+    // 놓아주기 작별 중: 고양이 수가 바뀐 상태는 받지 않는다 (작별이 끝나면 방을 새 상태로 다시 연다)
+    if (releasing) return;
     // 더 오래된 서버 시각의 상태는 버린다 (같은 초는 받는다)
     if (r.state.now != null && state.now != null && r.state.now < state.now) return;
     state = r.state;
@@ -721,9 +729,11 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       if (was == null || lv <= was) continue;
       const up = (n: number) => was < n && n <= lv;
       const opened: string[] = [];
-      if (c.slot === 1 && CAT_NEED.some(up)) opened.push('새 가족을 입양할 수 있어요');
-      if (c.slot === 1 && up(CONST.attic_need)) opened.push('다락방이 열렸어요');
-      const nextAdopt = c.slot === 1 ? CAT_NEED.find((n) => n > lv) : undefined;
+      // 놓아주기 전에 이미 열린 것(keepRoom)은 다시 알리지 않는다
+      const keep = state.profile.keepRoom;
+      if (c.slot === 1 && CAT_NEED.some((n) => n > keep && up(n))) opened.push('새 가족을 입양할 수 있어요');
+      if (c.slot === 1 && CONST.attic_need > keep && up(CONST.attic_need)) opened.push('다락방이 열렸어요');
+      const nextAdopt = c.slot === 1 ? CAT_NEED.find((n) => n > lv && n > keep) : undefined;
       const goal = opened.length ? opened.join(' · ') : nextAdopt ? `다음 목표: Lv${nextAdopt}부터 새 가족을 입양할 수 있어요` : '';
       const v = views.find((x) => x.slot === c.slot);
       if (v) {
@@ -734,7 +744,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       lines.push(`💗 ${josa(c.name, '과', '와')} 더 친해졌어요! 친밀도 Lv${lv}${goal ? ` — ${goal}` : ''}`);
     }
     if (topWas != null && top > topWas) {
-      const seeds = SEED_IDS.filter((id) => topWas < PLANT[id].level && PLANT[id].level <= top).map((id) => SEED_NAME[id]);
+      const seeds = SEED_IDS.filter((id) => Math.max(topWas, state.profile.keepTop) < PLANT[id].level && PLANT[id].level <= top).map((id) => SEED_NAME[id]);
       if (seeds.length) lines.push(`🌱 새 씨앗: ${seeds.join(' · ')}`);
     }
     if (!lines.length) return;
@@ -1408,7 +1418,9 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     sheet.addEventListener('click', (e) => {
       const el = e.target as HTMLElement;
       if (el === sheet || el.closest('[data-close]')) return closeSheet();
-      if (el.closest('[data-back]')) return (sheetMode = 'main'), paintSheet();
+      if (el.closest('[data-back]')) return (sheetMode = 'main'), (releaseArmed = 0), paintSheet();
+      if (el.closest('[data-release]')) return openRelease();
+      if (el.closest('[data-release-go]')) return pressRelease();
       if (el.closest('[data-cure]')) return void doCure((el.closest('[data-cure]') as HTMLElement).dataset.cure ?? 'blanket');
       if (el.closest('[data-shop]')) {
         const tab = (el.closest('[data-shop]') as HTMLElement).dataset.shop as Parameters<typeof openShop>[1];
@@ -1419,6 +1431,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       if (chip) {
         sheetSlot = Number(chip.dataset.chip);
         sheetMode = 'main';
+        releaseArmed = 0;
         sfx('nyangMeow', { rate: 1.1 + Math.random() * 0.3 });
         return paintSheet();
       }
@@ -1437,9 +1450,10 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       if (fl) return startChuru(fl);
     });
     sheetMode = 'main';
+    releaseArmed = 0;
     paintSheet();
   }
-  let sheetMode: 'main' | 'toys' | 'churu' = 'main';
+  let sheetMode: 'main' | 'toys' | 'churu' | 'release' = 'main';
   function closeSheet() {
     sheet?.remove();
     sheet = null;
@@ -1489,6 +1503,28 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
         <button class="btn wide" type="button" data-back>뒤로</button>`);
       return;
     }
+    if (sheetMode === 'release') {
+      const photos = state.album.filter((a) => a.slot === c.slot).length;
+      const usedToday = state.profile.releaseDay >= today();
+      const armed = releaseArmed > performance.now();
+      const pic = releaseArt.get(c.slot);
+      setHtml(body, `${head}
+        <div class="release-box">
+          <div class="release-cat">${pic ? `<img src="${pic}" alt="">` : ''}</div>
+          <p class="release-q"><b>${esc(josa(c.name, '을', '를'))}</b> 보호소로 돌려보낼까요?</p>
+          <ul class="release-notes">
+            <li>💔 친밀도(Lv${l.level})와 추억${photos ? `(사진 ${photos}장)` : ''}이 사라져요</li>
+            <li>↩️ 되돌릴 수 없어요 · 놓아주기는 하루에 한 번이에요</li>
+            <li>🏠 입양 자리 · 다락방 · 씨앗처럼 이미 열린 것은 그대로예요</li>
+            ${c.present ? '<li class="warn">🎁 물어 온 선물이 있어요 — 먼저 받아 주세요</li>' : ''}
+          </ul>
+          ${usedToday
+            ? '<p class="release-wait">오늘은 이미 놓아주었어요. 내일 다시 할 수 있어요</p>'
+            : `<button class="btn wide release-go ${armed ? 'armed' : ''}" type="button" data-release-go>${armed ? `한 번 더 누르면 ${esc(josa(c.name, '과', '와'))} 작별해요` : '🕊️ 놓아주기'}</button>`}
+          <button class="btn primary wide" type="button" data-back>더 함께 살래요</button>
+        </div>`);
+      return;
+    }
     const bar = (name: string, ico: string, v: number, extra = '') =>
       `<div class="stat"><span>${ico} ${name}</span><div class="track"><i style="width:${Math.round((v / CONST.max) * 100)}%" class="${v < CONST.half ? 'low' : ''}"></i></div><em>${Math.round((v / CONST.max) * 100)}%${extra}</em></div>`;
     const brushed = c.brushDay === today();
@@ -1509,7 +1545,109 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
         <button class="btn ${brushed ? 'done' : ''}" data-act="brush" type="button">${ico('objects-brush', '🪮')}<small>${brushed ? '오늘 했어요' : '빗질'}</small></button>
         <button class="btn" data-photo type="button">${ico('icons-camera', '📷')}<small>사진</small></button>
         <button class="btn ${churuN >= CONST.churu_day_max || !churuHave ? 'done' : ''}" data-act="churu" type="button">${ico('objects-churu-tuna', '🍡')}<small>츄르 ${churuHave}</small></button>
-      </div>`);
+      </div>
+      ${o.released ? '<button class="release-link" type="button" data-release>보호소로 돌려보내기</button>' : ''}`);
+  }
+
+  // ---------- 놓아주기: 확인 (두 번 눌러야) → 인사하고 문으로 나간다 → 방을 다시 연다 ----------
+  /** 두 번째 누름을 기다리는 끝 (performance.now, 0 = 아님) */
+  let releaseArmed = 0;
+  /** 확인 창의 고양이 그림 (자리마다 한 번 받아 둔다) */
+  const releaseArt = new Map<number, string>();
+  function openRelease() {
+    const c = catOf(sheetSlot);
+    sheetMode = 'release';
+    releaseArmed = 0;
+    sfx('nyangMeow', { rate: 0.85 });
+    if (!releaseArt.has(c.slot))
+      void catArt(c.color, 'sit', c.pattern).then((u) => {
+        releaseArt.set(c.slot, u);
+        if (sheet && sheetMode === 'release') paintSheet();
+      }, () => undefined);
+    paintSheet();
+  }
+  function pressRelease() {
+    if (releasing) return;
+    const t = performance.now();
+    if (releaseArmed <= t) {
+      // 첫 누름: 4초 안에 한 번 더
+      releaseArmed = t + 4000;
+      sfx('toggle');
+      buzz(15);
+      paintSheet();
+      later(() => {
+        if (releaseArmed && releaseArmed <= performance.now() && sheet && sheetMode === 'release') paintSheet();
+      }, 4100);
+      return;
+    }
+    releaseArmed = 0;
+    void doRelease();
+  }
+  async function doRelease() {
+    if (releasing || !o.released) return;
+    releasing = true;
+    const slot = sheetSlot;
+    const c = catOf(slot);
+    const v = viewOf(slot);
+    const gone = state.album.filter((a) => a.slot === slot).map((a) => a.id);
+    try {
+      const r = await api.release(slot, gone);
+      if (!alive) return;
+      closeSheet();
+      await farewell(v, c.name);
+      dispose();
+      o.released(r.state, c.name);
+    } catch (e) {
+      toast(errorText(e));
+      paintSheet();
+    } finally {
+      releasing = false;
+    }
+  }
+  /** 작별: 다른 고양이들이 배웅하고, 떠나는 고양이는 인사한 뒤 문으로 걸어 나간다 (그사이 아무것도 누르지 못한다) */
+  async function farewell(v: CatView, name: string) {
+    if (view !== 'room') go('room');
+    if (attic.place() !== 'living') attic.switchTo('living');
+    busy = true;
+    setCamera(false);
+    for (const x of views) freeCat(x);
+    // 떠나는 고양이는 방 가운데 앞, 남는 고양이들은 왼쪽 아래에 한 줄로 (말풍선이 겹치지 않게 떨어져 선다)
+    v.scene = 'greet';
+    const a = v.actor;
+    const others = views.filter((x) => x !== v);
+    const SEND = [{ x: 0.16, y: 0.86 }, { x: 0.36, y: 0.94 }, { x: 0.12, y: 0.62 }];
+    walkTo(v, { x: 0.64, y: 0.62 }, { kind: 'hold', pose: 'beg' }, true);
+    others.forEach((x, i) => {
+      x.scene = 'greet';
+      walkTo(x, SEND[i % SEND.length], { kind: 'hold', pose: 'sit' }, true);
+    });
+    const met = performance.now() + 2500;
+    while (performance.now() < met && [v, ...others].some((x) => (x.actor.act as Act).kind === 'walk')) await wait(60);
+    for (const x of others) x.actor.facing = 1;
+    a.facing = -1;
+    a.say('고마웠다옹… 안녕!', 2000);
+    sfx('nyangMeow', { rate: 0.8 });
+    buzz(20);
+    await wait(2100);
+    // 배웅: 한 마리씩 차례로
+    others.forEach((x, i) => later(() => x.actor.say(i ? '냥…' : `잘 가, ${name}…`, 1400), i * 650));
+    await wait(Math.max(900, others.length * 650));
+    const door = $('#door');
+    door.classList.add('open');
+    sfx('click');
+    await wait(300);
+    walkTo(v, { x: 0.88, y: 0.04 }, { kind: 'hold', pose: 'sit' });
+    const until = performance.now() + 5000;
+    while (performance.now() < until && (a.act as Act).kind === 'walk') await wait(60);
+    a.facing = -1;
+    a.say('냐앙~', 1000);
+    await wait(700);
+    a.el.classList.add('leaving');
+    await wait(650);
+    a.remove();
+    door.classList.remove('open');
+    sfx('click', { rate: 0.8 });
+    await wait(500);
   }
   function startPlay(toy: ToyId) {
     const v = viewOf(sheetSlot);
@@ -1541,7 +1679,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   }
   function startBrush() {
     const c = catOf(sheetSlot);
-    if (c.brushDay === today()) return toast('오늘은 벌써 빗질했어요. 내일 또 해 주세요');
+    if (c.brushDay === today()) return toast(kstDay(c.adoptedAt) === today() && state.profile.releaseDay === today() ? '오늘 온 아이는 내일부터 빗질해 주세요' : '오늘은 벌써 빗질했어요. 내일 또 해 주세요');
     const v = viewOf(sheetSlot);
     closeSheet();
     void brushCat(ctx, v);
@@ -1761,6 +1899,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       setTimeout(() => old.actor.say('킁킁… 새 친구냥?', 2000), 1500);
     }
   } else welcome(o.away, false);
+  if (o.note) later(() => toast(o.note!, 4200), o.fresh ? 2600 : 900);
   /** 들어올 때 · 오래 숨겨졌다 돌아왔을 때: 문 앞 마중 · 요약 카드 */
   function welcome(away: number, summary = true) {
     const calm = !busy && !decoOn && !sheet && view === 'room' && attic.place() === 'living' && views.every((v) => !v.scene || v.scene === 'social' || v.scene === 'furn');

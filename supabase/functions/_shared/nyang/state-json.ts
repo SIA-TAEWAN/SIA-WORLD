@@ -75,6 +75,8 @@ export function cleanState(raw: unknown): NyangState {
     items: cleanItems(p.items), furniture: Array.isArray(p.furniture) ? p.furniture.map(String) : [], pseq: num(p.pseq),
     pots: num(p.pots, POT_START), buySeq: num(p.buySeq), layout: cleanLayout(p.layout), photoSeq: num(p.photoSeq),
     attic: cleanAttic(p.attic),
+    // 놓아주기 (2026-12-18) — 옛 저장본에는 없다
+    releaseDay: num(p.releaseDay, -1), released: num(p.released), keepRoom: num(p.keepRoom), keepTop: num(p.keepTop),
   };
   const pots = (Array.isArray(r.pots) ? r.pots : []).map(cleanPot).filter((x): x is Pot => !!x);
   const album = (Array.isArray(r.album) ? r.album : []).map(cleanPhoto);

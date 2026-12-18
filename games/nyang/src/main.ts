@@ -3,11 +3,11 @@ import './style.css';
 import { LOCAL_MODE, getApi, localNeighbours } from './net/api';
 import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type WorldUser } from './net/world';
 import { showAdopt } from './ui/adopt';
-import { setSound } from './ui/common';
+import { josa, setSound, toast } from './ui/common';
 import { showRoom } from './ui/room';
 import { showGallery } from './ui/gallery';
 import { showVisit } from './ui/home-visit';
-import type { NyangState } from './game/rules';
+import { catRoom, type NyangState } from './game/rules';
 
 const app = document.getElementById('app')!;
 
@@ -51,14 +51,26 @@ async function start() {
     const { state, away } = await api.state(true);
     await soundP;
     /** 방 열기 · 더 입양하러 보호소로 (5단계: 첫 고양이 친밀도 4 · 7 · 10) → 입양하면 새 고양이와 함께 방 */
-    const openRoom = (st: NyangState, aw: number, fresh?: number) =>
-      showRoom(app, {
-        api, state: st, away: aw, worldHome: worldHome(), fresh, openRanking,
+    const openRoom = (st: NyangState, aw: number, fresh?: number, note?: string): void =>
+      void showRoom(app, {
+        api, state: st, away: aw, worldHome: worldHome(), fresh, openRanking, note,
         adoptMore: (cur) => showAdopt(app, api, (s2, slot) => openRoom(s2, 0, slot), { more: cur.cats.length, cancel: () => openRoom(cur, 0) }),
+        released: afterRelease,
         visit: goVisit,
         // 테스트 모드에는 랭킹 창이 없어서 가짜 이웃 목록으로 구경 간다
         neighbours: LOCAL_MODE ? localNeighbours().map((x) => ({ userId: x.id, nickname: x.nickname, sub: '테스트 모드의 이웃' })) : undefined,
       });
+    /** 놓아주기 뒤: 남은 고양이와 방으로 (빈자리가 생겼으면 입양 단추 안내), 한 마리도 없으면 보호소 */
+    function afterRelease(st: NyangState, name: string) {
+      const bye = `${josa(name, '이', '가')} 보호소로 돌아갔어요. 좋은 가족을 다시 만날 거예요`;
+      if (!st.cats.length) {
+        showAdopt(app, api, (s2, slot) => openRoom(s2, 0, slot));
+        toast(`${bye}\n새 아기 고양이를 맞이해 볼까요?`, 3600);
+        return;
+      }
+      const room = st.cats.length < Math.min(4, catRoom(st));
+      openRoom(st, 0, undefined, room ? `${bye}\n빈자리가 생겼어요 — 아래 🐱 입양 단추로 새 가족을 맞이할 수 있어요` : bye);
+    }
     /** 내 집 (고양이가 없으면 보호소). aw: 떠나 있던 초 (처음 들어올 때만) */
     const openHome = (st: NyangState, aw = 0) => (st.cats.length ? openRoom(st, aw) : showAdopt(app, api, (s2, slot) => openRoom(s2, 0, slot)));
     /** 이웃집 구경 (135) → ← 내 집으로 돌아오면 상태를 다시 받아 방을 연다 */
