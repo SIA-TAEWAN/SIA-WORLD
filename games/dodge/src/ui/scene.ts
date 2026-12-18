@@ -255,7 +255,8 @@ export class Scene {
       } else if (e.k === 'out') {
         const q = m.p[e.p];
         this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 120, t: 0, life: 70, text: '탈락!', color: '#FF4D6D' });
-        if (!this.artFx(HIT_FX.out, q.x, q.y, 40, 1.5, -15)) this.pfx.play('poof', q.x, q.y, { z: 0, scale: 1.7, delay: 0.25 });
+        // 먼지는 쓰러진 몸 한가운데에 (몸은 발을 축으로 보던 쪽의 반대로 눕는다 — 발 자리에 터뜨리면 다리만 가리고 몸은 옆에 그대로 보였다)
+        if (!this.artFx(HIT_FX.out, q.x - q.face * 50, q.y, 26, 1.5, -15)) this.pfx.play('poof', q.x, q.y, { z: 0, scale: 1.7, delay: 0.25 });
       } else if (e.k === 'sub') {
         const q = m.p[e.p];
         this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 120, t: 0, life: 90, text: '외야 선수 투입!', color: '#FFD34D' });
