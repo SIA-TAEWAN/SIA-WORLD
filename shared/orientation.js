@@ -109,7 +109,10 @@ const STYLE = `
 .sia-land-hint .x {
   flex: none; width: 32px; height: 32px; padding: 0; font: inherit; font-size: 16px; color: #2a1a10; cursor: pointer;
   background: #fff; border: 2px solid #2a1a10; border-radius: 10px; box-shadow: 0 2px 0 #2a1a10;
+  position: relative;
 }
+/* 보이는 ✕ 는 32px 그대로, 누르는 자리만 44px (안내 카드의 오른쪽 여백 · 위아래까지) */
+.sia-land-hint .x::after { content: ''; position: absolute; inset: -8px; }
 @keyframes sia-land-hint-in { from { opacity: 0; transform: translate(-50%, -8px); } }
 `;
 
