@@ -2,7 +2,7 @@
 시아요괴행 그림 만들기: raw/ 의 SpriteCook 원본 (git 에 넣지 않음, dl.py 로 받음) →
   shared/images/card-yokai.png                      로비 카드 640×400
   games/yokai/public/art/boss/<id>.webp             보스 12종 동작 시트
-  games/yokai/public/art/foe/<id>.webp              요괴 9종 동작 시트
+  games/yokai/public/art/foe/<id>.webp              요괴 18종 동작 시트
   games/yokai/src/ui/art-meta.json                  위 시트들의 칸 정보 (시아던전 시트와 같은 모양)
   games/yokai/public/art/bg/<theme>.webp            맵 배경 12장 (좌우가 이어짐)
   games/yokai/public/art/tile/<theme>.webp          지형 12종 (384×432: 위 384×384 = 속 무늬 (6칸 × 6칸), 아래 왼쪽 192×48 = 겉면 띠 (3칸))
@@ -179,6 +179,25 @@ SHEETS = {
                         cells=dict(idle=['idle'], fly=['fly', 'fly2'], attack=['attack'], hit=['hit'])),
     'foe/cloud': dict(src='foe-e', names=['idle', 'idle2', 'ready', 'attack', 'hit'] + [None] * 5, h=110,
                       cells=dict(idle=['idle', 'idle2'], ready=['ready'], throw=['attack'], hit=['hit'])),
+    # 2026-12-18: 던전 시트를 빌려 쓰던 9종 (REDRAW-QUEUE 26). 솟아오르는 칸 (rise) 은 쓰지 않는다 — 판에서 서 있는 칸을 땅에서 밀어 올린다
+    'foe/imp': dict(src='foe-f', names=['idle', 'walk', 'walk2', 'attack', 'hit'] + [None] * 5, h=140,
+                    cells=dict(idle=['idle'], walk=['walk', 'walk2'], attack=['attack'], hit=['hit'])),
+    'foe/guard': dict(src='foe-f', names=[None] * 5 + ['idle', 'walk', 'walk2', 'attack', 'hit'], h=170,
+                      cells=dict(idle=['idle'], walk=['walk', 'walk2'], attack=['attack'], hit=['hit'])),
+    'foe/jiangshi': dict(src='foe-g', names=['idle', 'idle2', None, 'attack', 'hit'] + [None] * 5, h=150,
+                         cells=dict(idle=['idle'], walk=['idle'], ready=['idle2'], attack=['attack'], hit=['hit'])),
+    'foe/drowned': dict(src='foe-g', names=[None] * 5 + ['idle', 'walk', 'walk2', None, 'hit'], h=150,
+                        cells=dict(idle=['idle'], walk=['walk', 'walk2'], hit=['hit'])),
+    'foe/raccoon': dict(src='foe-h', names=['idle', None, 'ready', 'throw', 'hit'] + [None] * 5, h=140,
+                        cells=dict(idle=['idle'], ready=['ready'], throw=['throw'], hit=['hit'])),
+    'foe/archer': dict(src='foe-h', names=[None] * 5 + ['idle', None, 'ready', 'throw', 'hit'], h=150,
+                       cells=dict(idle=['idle'], ready=['ready'], throw=['throw'], hit=['hit'])),
+    'foe/fireimp': dict(src='foe-i', names=['idle', 'ready', 'attack', None, 'hit'] + [None] * 5, h=150,
+                        cells=dict(idle=['idle'], ready=['ready'], attack=['attack'], walk=['idle'], hit=['hit'])),
+    'foe/wraith': dict(src='foe-i', names=[None] * 5 + ['idle', 'ready', 'fly', 'fly2', 'hit'], h=140,
+                       cells=dict(idle=['idle'], ready=['ready'], fly=['fly', 'fly', 'fly2', 'fly2'], hit=['hit'])),
+    'foe/mage': dict(src='foe-j', names=['idle', None, 'ready', 'cast', 'hit'] + [None] * 5, h=140,
+                     cells=dict(idle=['idle'], ready=['ready'], cast=['cast'], hit=['hit'])),
 }
 PAD = 4
 _pieces = {}
@@ -246,10 +265,14 @@ def build_sheet(key, cfg):
 
 
 def do_sheets():
+    out = GAME / 'src' / 'ui' / 'art-meta.json'
+    old = json.loads(out.read_text(encoding='utf-8')) if out.exists() else {}
     meta = {}
     for key, cfg in SHEETS.items():
         if (RAW / f"{cfg['src']}.png").exists():
             meta[key] = build_sheet(key, cfg)
+        elif key in old:                                  # 원본이 없는 시트는 전에 만든 칸 정보를 그대로 둔다
+            meta[key] = old[key]
     (GAME / 'src' / 'ui' / 'art-meta.json').write_text(json.dumps(meta, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
 
 

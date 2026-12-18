@@ -79,27 +79,28 @@ export const MAP_ZODIAC = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'h
 /**
  * 요괴 → 그림: own = 이 게임 시트 (public/art/foe/<id>.webp, 서 있는 키 = 판정 키 × ownScale),
  * 못 읽으면 sheet = 시아던전 foe 시트 이름 (판정 키 × scale) → 그것도 없으면 코드 도형 code.
+ * lift = 빌려 쓰는 어두운 시트를 밝게 겹쳐 그리는 세기 (이 게임 시트에는 쓰지 않는다 — 원혼은 밝은 테두리로 그렸다).
  */
 export interface FoeArt { own?: string; ownScale?: number; sheet?: string; code?: 'toad' | 'serpent' | 'icicle' | 'cloud' | 'crab'; scale: number; glow?: string; lift?: number }
 export const FOE_ART: Record<string, FoeArt> = {
-  imp: { sheet: 'goblin', scale: 1.25 },
-  jiangshi: { sheet: 'undead', scale: 1.25 },
+  imp: { own: 'imp', ownScale: 1.35, sheet: 'goblin', scale: 1.25 },
+  jiangshi: { own: 'jiangshi', ownScale: 1.3, sheet: 'undead', scale: 1.25 },
   crow: { own: 'crow', ownScale: 1.7, sheet: 'winged', scale: 1.9 },
   toad: { own: 'toad', ownScale: 1.3, code: 'toad', scale: 1 },
-  drowned: { sheet: 'slime', scale: 1.15 },
+  drowned: { own: 'drowned', ownScale: 1.35, sheet: 'slime', scale: 1.15 },
   snowghost: { own: 'snowghost', ownScale: 1.4, sheet: 'wisp', scale: 1.5, glow: 'rgba(200,230,255,.5)' },
   foxfire: { own: 'foxfire', ownScale: 1.7, sheet: 'wisp', scale: 1.6, glow: 'rgba(120,200,255,.55)' },
-  raccoon: { sheet: 'thrower', scale: 1.3 },
+  raccoon: { own: 'raccoon', ownScale: 1.5, sheet: 'thrower', scale: 1.3 },
   serpent: { own: 'serpent', ownScale: 1.55, code: 'serpent', scale: 1 },
   bat: { own: 'bat', ownScale: 1.8, sheet: 'winged', scale: 1.7 },
   icicle: { own: 'icicle', ownScale: 1.15, code: 'icicle', scale: 1 },
-  fireimp: { sheet: 'club', scale: 1.35, glow: 'rgba(255,120,40,.45)' },
+  fireimp: { own: 'fireimp', ownScale: 1.5, sheet: 'club', scale: 1.35, glow: 'rgba(255,120,40,.45)' },
   cloud: { own: 'cloud', ownScale: 1.15, code: 'cloud', scale: 1 },
   crab: { own: 'crab', ownScale: 1.25, code: 'crab', scale: 1 },
-  wraith: { sheet: 'shadow', scale: 1.3, glow: 'rgba(200,170,255,.7)', lift: 0.55 },
-  archer: { sheet: 'captain', scale: 1.2 },
-  guard: { sheet: 'shield', scale: 1.2 },
-  mage: { sheet: 'caster', scale: 1.25, glow: 'rgba(200,120,255,.5)' },
+  wraith: { own: 'wraith', ownScale: 1.6, sheet: 'shadow', scale: 1.3, glow: 'rgba(200,170,255,.7)', lift: 0.55 },
+  archer: { own: 'archer', ownScale: 1.35, sheet: 'captain', scale: 1.2 },
+  guard: { own: 'guard', ownScale: 1.35, sheet: 'shield', scale: 1.2 },
+  mage: { own: 'mage', ownScale: 1.45, sheet: 'caster', scale: 1.25, glow: 'rgba(200,120,255,.5)' },
 };
 
 /** 보스 → 이 게임 시트 (public/art/boss/<id>.webp, 서 있는 키 = 판정 키 × ownScale) · 못 읽으면 시아던전 보스 시트 sheet (× scale) */

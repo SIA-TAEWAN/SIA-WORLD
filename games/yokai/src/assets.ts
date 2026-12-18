@@ -1,8 +1,8 @@
 /**
  * 시아요괴행 그림 이름 → 주소 (한 곳, ASSETS.md 표).
  * 캐릭터 옆모습 · 지역 배경 · 얼굴 · 전신은 HAPPY WORLD 공용 그림(shared/images, 실행 중 전체 주소)이다.
- * 이 게임 그림 (public/art: 보스 12 · 요괴 9 시트, 맵 배경 · 지형 · 소품 · 이야기 — art/spritecook/yokai/build.py) 은 실행 중 주소 (ownArt).
- * 나머지 요괴 시트와 아이템 그림은 다른 게임의 public/art 를 복사하지 않고 빌드할 때 가져온다 (import.meta.glob ?url).
+ * 이 게임 그림 (public/art: 보스 12 · 요괴 18 시트, 맵 배경 · 지형 · 소품 · 이야기 — art/spritecook/yokai/build.py) 은 실행 중 주소 (ownArt).
+ * 대신 쓸 옛 요괴 시트 (시아던전) 와 아이템 그림은 다른 게임의 public/art 를 복사하지 않고 빌드할 때 가져온다 (import.meta.glob ?url).
  * 이 게임 그림을 못 읽으면 (artFailed) 전에 빌려 쓰던 그림 → 그것도 없으면 그리는 쪽이 코드 도형으로 대신한다.
  */
 import OWN_META from './ui/art-meta.json';
