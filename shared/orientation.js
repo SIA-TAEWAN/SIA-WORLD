@@ -89,6 +89,7 @@ const STYLE = `
 }
 .sia-rotate button:active { transform: translateY(3px); box-shadow: 0 2px 0 #2a1a10; }
 .sia-rotate button[hidden] { display: none; }
+.sia-rotate button.back { margin-top: 12px; font-size: 17px; background: #fff; }
 .sia-land-hint {
   position: fixed; z-index: var(--sia-rotate-z, 9000);
   top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
@@ -126,11 +127,13 @@ function build(zIndex) {
       <h2>📱 휴대폰을 가로로 돌려주세요</h2>
       <p>이 게임은 가로 화면으로 즐겨요.<br/>화면 회전 잠금이 켜져 있으면 꺼 주세요.</p>
       <button type="button" class="go" hidden>가로로 보기 ▶</button>
+      <button type="button" class="back">← 뒤로가기</button>
     </div>`;
   const img = overlay.querySelector('img');
   img.addEventListener('error', () => img.remove());
   // 안드로이드: 이 버튼 터치 안에서 전체 화면 + 가로 잠금 (회전 잠금이 켜져 있어도 가로가 된다)
   overlay.querySelector('.go').addEventListener('click', () => enterLandscape());
+  overlay.querySelector('.back').addEventListener('click', goBack);
   // 안내 화면 뒤의 게임은 눌리지 않게
   for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) overlay.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
   document.body.append(overlay);
@@ -143,6 +146,25 @@ function build(zIndex) {
       <button type="button" class="x" aria-label="안내 닫기">✕</button>`;
   hintEl.querySelector('.x').addEventListener('click', closeHint);
   document.body.append(hintEl);
+}
+
+/** 안내 화면의 '뒤로가기': 로비에서 왔으면 그 화면(묶음 목록)으로, 주소로 바로 들어왔으면 로비로 */
+function goBack() {
+  exitLandscape();
+  const lobby = new URL('../', import.meta.url).href;
+  let fromSite = false;
+  try {
+    fromSite = !!document.referrer && new URL(document.referrer).origin === location.origin;
+  } catch {
+    fromSite = false;
+  }
+  if (fromSite && history.length > 1) {
+    history.back();
+    // 뒤로 가도 같은 페이지에 남아 있으면 (게임이 주소를 바꾼 경우) 로비로
+    setTimeout(() => {
+      if (!document.hidden) location.href = lobby;
+    }, 1500);
+  } else location.href = lobby;
 }
 
 function hintSeen() {
