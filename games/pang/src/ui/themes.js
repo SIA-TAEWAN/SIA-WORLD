@@ -3,6 +3,7 @@
 // 정령은 'lighter' 로 빛나므로 판 바닥은 모든 테마에서 어두운 색이어야 한다.
 import { PANG, css } from '../theme.js';
 import { cellSprite, themeCellSprite } from './blocks.js';
+import { santaHat } from './hat.js';
 export { THEME_IDS, THEME_PRICE } from './theme-data.js';
 
 const PI2 = Math.PI * 2;
@@ -97,17 +98,6 @@ function neonFrame(x, W, H, T) {
   x.shadowColor = 'rgb(' + col + ')'; x.strokeStyle = 'rgba(' + col + ',0.9)'; rr(x, 1.5, 1.5, W - 3, H - 3, 12); x.stroke(); x.restore();
 }
 
-/** 산타 모자 (정령 그림 좌표: 몸 반지름 약 22, 위가 −) */
-function santaHat(x) {
-  x.save();
-  x.rotate(0.22); x.translate(1, 2); x.scale(0.85, 0.85);
-  x.fillStyle = '#e0303a'; x.strokeStyle = '#7a1010'; x.lineWidth = 1.4;
-  x.beginPath(); x.moveTo(-13, -15); x.quadraticCurveTo(-4, -36, 14, -34); x.quadraticCurveTo(6, -27, 11, -15); x.closePath(); x.fill(); x.stroke();
-  x.fillStyle = '#ffffff';
-  rr(x, -15, -18, 28, 6.5, 3.2); x.fill();
-  x.beginPath(); x.arc(14.5, -34, 4, 0, PI2); x.fill();
-  x.restore();
-}
 
 const BASE = { board: css(PANG.board), cell: css(PANG.cell), cellAlt: css(PANG.cellAlt) };
 export const THEMES = [
