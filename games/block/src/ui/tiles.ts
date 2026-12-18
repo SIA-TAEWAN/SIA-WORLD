@@ -9,6 +9,8 @@ const GREY: [string, string, string] = ['#B8B4C4', '#7E7990', '#3E3A4C'];
 const cache = new Map<string, HTMLCanvasElement>();
 // 기본 테마 블록 그림이 늦게 불러와지면 코드 그림으로 만들어 둔 칸을 버린다
 onArt(() => cache.clear());
+// 팡팡 정령 그림(얼굴)이 늦게 불러와질 때도 같다
+SPR.onArt(() => cache.clear());
 /** spirit 번호 (−1 = 회색: 게임 끝) · 칸 크기 s (CSS px) · dpr */
 export function tile(spirit: number, s: number, dpr: number, grey = false): HTMLCanvasElement {
   const px = Math.max(4, Math.round(s * dpr));
