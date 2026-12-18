@@ -186,7 +186,8 @@ export class PlayScene extends Phaser.Scene {
 
   /** 정보판 바탕 (x · y · w · h = 크림 판, 아래 두께 5px 은 그 밑에). 그림(ui-panel)이 있으면 나무 테 9조각, 없으면 코드 그림 */
   private panel(x: number, y: number, w: number, h: number): Phaser.GameObjects.GameObject {
-    if (this.textures.exists('ui-panel')) {
+    // NineSlice 는 WebGL 에서만 그려진다 — Canvas 로 도는 기기는 코드 그림
+    if (this.textures.exists('ui-panel') && this.game.renderer.type === Phaser.WEBGL) {
       // 그림은 화면 크기의 2배 → 두 배 크기로 늘린 뒤 절반으로 그린다
       return this.add.nineslice(x, y, 'ui-panel', undefined, w * 2, (h + 5) * 2, PANEL_SLICE, PANEL_SLICE, PANEL_SLICE, PANEL_SLICE).setOrigin(0).setScale(0.5);
     }

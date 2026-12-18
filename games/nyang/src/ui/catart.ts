@@ -165,7 +165,8 @@ export function catArt(color: ColorId, art: PatternArt, pattern: string | null =
     return blob ? URL.createObjectURL(blob) : cv.toDataURL('image/png');
   })();
   // 무늬 그림을 못 읽으면 (파일이 빠졌거나 통신이 끊김) 바탕색 고양이의 같은 자세로 대신한다 — 크기 · 기준점이 같아 자리는 그대로
-  if (pat) p = p.catch(() => catArt(color, art, null, scale));
+  // 대신 그린 것은 무늬 자리에 남겨 두지 않는다 — 다음에 부르면 무늬 그림을 다시 받아 본다
+  if (pat) p = p.catch(() => { cache.delete(key); return catArt(color, art, null, scale); });
   p.catch(() => cache.delete(key));
   cache.set(key, p);
   return p;
