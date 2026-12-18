@@ -10,6 +10,8 @@
 | 요괴 · 저승사자 · 대장 | 시아열두길 `games/twelve/public/art/e-*` · `b-*` | 빌드할 때 `import.meta.glob` | 46px / 대장은 몸 크기 × 1.3 |
 | 로비 카드 | `shared/images/card-bubble.png` (640×400) | 로비 | — |
 | 발판 12지역 · 거품 · 적 탄 · 하트 · 십자가 · 다이아몬드 · 불꽃 | `public/art/*.webp` (이 게임 전용, SpriteCook 2026-12-17) | Boot 에서 `PLAY_ART` 키로, 아래 "판 그림" | 발판 20px · 거품 44px |
+| 보글 전용 동작 13종 (거품 불기 · 만세 · 어질어질 · 앉기) | `public/art/hero/<id>.webp` (이 게임 전용, SpriteCook 2026-12-18) | Boot 에서 `act-<id>` 스프라이트시트, 아래 "보글 전용 동작" | 공용 시트와 같은 배율 |
+| 판 테두리 · 정보판 | `public/art/frame.webp` · `panel.webp` (이 게임 전용, SpriteCook 2026-12-18) | `PLAY_ART` 의 `ui-frame` · `ui-panel`, 아래 "판 테두리 · 정보판" | 테두리 660×540 · 정보판 폭 144 |
 | 흰 조각 (dot · star · ring · flare) · 글자 거품의 글자 · 레이저 · 물줄기 · 번개 | 코드 그림 | `makeCodeTextures` · `PlayScene` | — |
 
 ## 캐릭터 시트 (shared/images/side)
@@ -19,6 +21,17 @@
 - 땅 칸은 발끝 y=186. 기준점 `HERO_ORIGIN_Y` = 178/192 → 발이 발판 윗면에 살짝 묻힌다. 서 있는 키 168 (닭 152, 뱀 151).
 - 쓰는 곳: 서기 · 달리기 `RUN_CYCLE` = 1 · 4 · 2 · 3 · 4 · 2 (5틱마다; run4 웅크리기를 발 디딘 뒤에 넣어 통통 튐), 공중 = 올라가면 5 · 내려오면 6, 거품 쏠 때 8, 죽음 · 물에 떠내려갈 때 7 (흔들림만, 돌리지 않음), 라운드 시작 거품 타기 6. 정보판 얼굴 = 서기 칸 0.44 배. 타이틀 친구들 0.4 배.
 - 메뉴(캐릭터 고르기 · 결과 · 둘이 하기 방)는 그대로 `shared/images/zodiac/face|full`.
+
+## 보글 전용 동작 (public/art/hero, 2026-12-18)
+
+공용 시트(다른 게임도 씀)는 그대로 두고, 보글에서만 쓰는 네 칸을 따로 둔다. 원본(raw PNG)은 git 에 없다 — asset id 는 `spritecook-assets.json`, 굽기 `python art/spritecook/bubble/build_hero.py <raw 폴더> [id …] [--view 모아보기.png]`.
+
+- `<id>.webp` 768×192 = 칸 192 × 4, 오른쪽을 봄: 0 거품 불기(blow) · 1 만세(cheer) · 2 어질어질(dizzy) · 3 웅크려 앉기(sit). `assets.ts` 의 `ACT` · `actKey` · `heroAct`.
+- 공용 시트와 같은 칸 크기 · 발끝 y=186 · 배율이라 `PlayScene.renderPlayers` 가 텍스처만 바꿔 그린다 (기준점 · 크기 · 뒤집기 그대로, 충돌 크기와 무관).
+- 쓰는 곳: 거품 쏠 때(10틱) = 불기 (예전 공용 '공격' 칸의 주먹 내지르기 대신), 쓰러짐 · 물에 떠내려감 = 어질어질, 라운드 시작 거품 타기 = 앉기, 라운드 클리어 동안 가만히 서 있으면 = 만세하며 폴짝. 걷기 · 점프 · 서기는 공용 시트.
+- 한 캐릭터의 파일을 못 읽으면 그 캐릭터만 예전처럼 공용 시트 칸(공격 · 맞음 · 떨어지기)으로.
+- 그린 방법: 캐릭터마다 공용 시트의 SpriteCook asset 을 참고(`reference_asset_id`)로 주고 네 자세를 한 장에 (gemini-nano-banana-2.1, 2K 16:9, 18 크레딧). 모델이 참고 시트를 따라 두 줄로 그려 오기도 해서 쓸 자세는 `build_hero.py` 의 `PICK` (줄, 칸). 크기는 '불기' 칸의 키 = 공용 '서기' 칸의 키 × 0.97 로 맞추고, 한 칸만 작게 나온 것은 `FRAME_SCALE`, 눈에 파란 빛이 들어간 것은 `BLUE_EYE` 로 고친다.
+- 만세 · 어질어질 칸은 몇몇 캐릭터가 얼굴을 반쯤 앞으로 돌린다 (눈 둘). 걷기 칸과 번갈아 나오는 '불기' 칸만은 13마리 모두 옆얼굴.
 
 ## 지역 배경 (shared/images/regions)
 
@@ -61,7 +74,7 @@
 | art-bub | bub-empty.webp | 128 | 빈 거품 바탕 (굽을 때 속을 비치게 함). `makeCodeTextures` 가 캐릭터 색(`bub-<id>`) · 가둔 거품(`bub-trap`) · 경고(`bub-warn`) · 글자 거품(`bub-letter-n`, 글자는 코드)을 색 입혀 만든다 |
 | bub-water · bub-thunder · bub-fire | 같은 이름 | 128 | 특수 거품 |
 | shot-rock · shot-bottle · shot-orb | 같은 이름 | 64 | 적 탄 (돌 · 술병 · 구슬) |
-| shot-fire | shot-fire.webp | 192×64 | 불뿜기 (왼쪽이 뾰족, 왼쪽으로 쏘면 뒤집음) |
+| shot-fire | shot-fire.webp | 192×64 | 불뿜기 (왼쪽이 뾰족 = 요괴 입 쪽, 오른쪽이 퍼진 끝. 엔진이 오른쪽을 보는 요괴의 불을 몸 오른쪽에 놓으므로 그대로, 왼쪽으로 쏘면 뒤집음) |
 | fireball | fireball.webp | 144×80 | 불십자가 불꽃 (오른쪽이 머리) |
 | heart | heart.webp | 72×66 | 정보판 목숨 (`HEART_W` × `HEART_H` 24×22 로 그림) |
 | item-fireCross · item-waterCross · item-thunderCross | item-cross-fire · -water · -thunder | 96 | 십자가 아이템 |
@@ -69,6 +82,15 @@
 
 - 지역 발판: 1 나무 상자 · 2 짚단 · 3 대나무 묶음 · 4 달 바위 · 5 바다 돌(조개 · 산호) · 6 동굴 바위(수정) · 7 풀 덮인 흙 · 8 구름 · 9 붉은 사원 나무 · 10 기와 · 11 밤 벽돌(창 · 등) · 12 궁궐 금장식.
 - 하나라도 못 불러오면 그것만 예전 코드 그림 (`makeCodeTextures` 의 `!loaded(key)` · `drawBoard` 의 색 블록 `REGIONS[].tile/top/edge`).
+
+## 판 테두리 · 정보판 (public/art/frame.webp · panel.webp, 2026-12-18)
+
+원본은 git 에 없다 — asset id 는 `spritecook-assets.json`, 굽기 `python art/spritecook/bubble/build_ui.py <raw 폴더>`. 둘 다 화면 크기의 2배로 굽는다.
+
+- `frame.webp` 1320×1080 = 판 테두리 한 장: 나무 액자(9조각으로 늘린 것, 줄이면서 가늘어진 외곽선은 1px 굵게) + 네 모서리 방울 뭉치. 판(640×520) 밖 10px + 안쪽 10px 을 덮는다 (`FRAME_EDGE`). `PlayScene.create` 가 depth 8 로 그려 아래 구멍으로 떨어지는 캐릭터 · 거품이 액자 뒤로 지나간다. 화면 960×540 에서 위아래 여백이 10px 뿐이라 판 밖으로는 더 두껍게 못 한다. 모서리 방울은 늘 벽인 모서리 칸 위에만 온다.
+- `panel.webp` 146×146 = 정보판 9조각 원본 (모서리 `PANEL_SLICE` 53 그림 px): 나무 테 약 7px + 크림 바탕 + 아래 두께. `PlayScene.panel` 이 `nineslice` 로 늘려 절반 크기로 그린다 (1P · 2P 정보판 144×300, 혼자 하기 라운드 판 144×246, 둘이 하기 라운드 판 144×84). 원본 그림의 방울 붙은 두 모서리는 쓰지 않고 깨끗한 두 모서리를 뒤집어 쓴다.
+- 정보판 왼쪽 x 는 `HUD_L` 4 · `HUD_R` 812 (테두리 그림과 겹치지 않게 예전 8 · 808 에서 옮김), 글자 칸 · 아이템 칸은 나무 테 안쪽에 들어가게 조금 좁혔다.
+- 못 불러오면 예전 코드 그림 (갈색 줄 테두리 · 크림 둥근 판). '서둘러' 붉은 테는 그림 테두리 안쪽에 그린다.
 
 ## pixelfx 효과 (2026-12-08)
 
