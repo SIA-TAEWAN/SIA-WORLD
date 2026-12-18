@@ -359,6 +359,12 @@ button, input { font: inherit; color: inherit; }
 .ic .ic-img { width: 1.3em; height: 1.3em; vertical-align: middle; }
 /* 메인 화면 그림 */
 .rest-art { display: block; flex: none; width: 100%; aspect-ratio: 9 / 4; object-fit: cover; border: var(--line) solid var(--outline); border-radius: var(--radius-panel); box-shadow: 0 var(--depth-panel) 0 var(--outline); }
+/* 쉼터 카드: 야영지 그림 + 나무 틀 · 나무 단추 · 매단 팻말 (그림 주소가 든 규칙은 ui/skin.ts 가 그림을 다 받은 뒤에 넣는다 — 못 받으면 아래 규칙도 쓰이지 않아 기본 카드 그대로) */
+.rest-art.camp { aspect-ratio: 3 / 1; margin-bottom: 8px; border-width: var(--line-thin); border-radius: var(--radius-item); box-shadow: none; }
+html.ui-art .card.rest h3 { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+html.ui-art .rest-sign { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 25px 16px 9px; margin-top: -4px; color: var(--white); text-shadow: 0 2px 0 var(--outline); }
+html.ui-art .rest-art.camp + h3 .rest-sign { margin-top: -30px; position: relative; margin-left: 8px; }
+html.ui-art .card.rest h3 small { padding-bottom: 8px; }
 .main-art { display: block; width: 100%; aspect-ratio: 9 / 5; object-fit: cover; border: var(--line) solid var(--outline); border-radius: var(--radius-panel); box-shadow: 0 var(--depth-panel) 0 var(--outline); }
 
 /* 출구 방향 (출구가 열리고 멀리 있을 때) · 결과 화면의 다음 목표 · 요령 한 줄 */

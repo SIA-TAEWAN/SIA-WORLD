@@ -56,6 +56,7 @@ import { DEV_ALL, DEV_MODE, DEV_GOD, DEV_HERO, DEV_LEVEL, DEV_MAP, DEV_WEAPON, L
 import { buyCharacter, loadCharacterProgress, loadOwnedCharacters, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
 import { W, dropIcon, dropName, viewHeight } from '../scenes/view';
 import { groundOf, hasArt } from '../scenes/art';
+import { initSkin, skinArt } from './skin';
 import { COLOR, css } from '../theme';
 import { createControls, type Controls } from './controls';
 import { IC, icon, itemIcon } from './icons';
@@ -296,6 +297,7 @@ function takeMissions(v: MissionView | null | undefined) {
 /** 처음 한 번: 기록을 불러온다 */
 export async function boot(a: TwelveApi, user: WorldUser | null) {
   api = a;
+  initSkin(); // 쉼터 틀 · 단추 그림 (받는 동안 화면은 기다리지 않는다)
   me = user;
   mis = createMissionStore({
     fetch: () => api.missions(),
@@ -642,6 +644,8 @@ function showWorld() {
 }
 
 /** 쉼터의 고양이 줄 (보통 모드를 끝냈고 아직 열지 않았을 때) */
+/** 쉼터 카드 위의 야영지 그림 (받아 둔 것만 — ui/skin.ts) */
+const campArt = () => (skinArt('camp') ? `<img class="rest-art camp" src="${artUrl('camp')}" alt="" />` : '');
 const catRow = () => (normalDone(profile) && !cat ? `<button class="btn small cat-row" id="cat">${face('cat')} 야옹이가 기다려요 <em class="tag">해피코인 ${heroOf('cat').price}</em></button>` : '');
 /** 쉼터에 들어왔을 때: 보통 모드를 끝낸 뒤 처음이면 고양이 등장 장면 */
 function restCat(root: HTMLElement, redraw: () => void) {
@@ -749,7 +753,7 @@ function showFinal() {
   const root = screen(
     `<div class="bar"><button class="back" id="back">← 지도</button><h2>${m.name}</h2><div class="pills">${coinsPill()}</div></div>
     <div class="card rest">
-      <h3>${IC.camp} 쉼터 <small>환경 효과 없음 · 고향 보너스 없음</small></h3>
+      ${campArt()}<h3><span class="rest-sign">${IC.camp} 쉼터</span> <small>환경 효과 없음 · 고향 보너스 없음</small></h3>
       <div class="rest-row">
         <button class="btn small" id="heroes">${face(profile.hero)} 대원 바꾸기</button>
         <button class="btn small" id="shop">${IC.shop} 상점</button>
@@ -788,7 +792,7 @@ function showRegion(region: number) {
   const root = screen(
     `<div class="bar"><button class="back" id="back">← 지도</button><h2>${region}. ${r.name}${profile.mode === 'hard' ? ' <small class="mode-tag">🔥</small>' : ''}</h2><div class="pills">${coinsPill()}</div></div>
     <div class="card rest">
-      <h3>${IC.camp} 쉼터 <small>${r.envText}</small></h3>
+      ${campArt()}<h3><span class="rest-sign">${IC.camp} 쉼터</span> <small>${r.envText}</small></h3>
       <div class="rest-row">
         <button class="btn small" id="heroes">${face(profile.hero)} 대원 바꾸기</button>
         <button class="btn small" id="shop">${IC.shop} 상점</button>
@@ -1399,6 +1403,7 @@ function showTower() {
     const r = regionOf(towerRegion(pick));
     const root = screen(
       `<div class="bar"><button class="back" id="back">← 뒤로</button><h2>끝없는 탑</h2><div class="pills">${levelPill()}${coinsPill()}</div></div>
+      ${skinArt('tower-scene') ? `<img class="rest-art" src="${artUrl('tower-scene')}" alt="" />` : ''}
       <div class="card">
         <h3>내 기록 <small>${rec ? '가장 높이 오른 층' : '아직 올라 본 적이 없어요'}</small></h3>
         ${rec ? `<div class="rows"><div><span>최고 층</span><b>${rec.floor}층</b></div><div><span>걸린 시간</span><b>${time(rec.time)}</b></div><div><span>그때</span><b>Lv ${rec.level} · ${heroOf(rec.hero).name}</b></div></div>` : ''}

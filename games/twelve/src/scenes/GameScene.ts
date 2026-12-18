@@ -19,7 +19,7 @@ const BOSS_FX_T = 0.36;
 const WEAPON_T = 0.3;
 const WEAPON_SIZE = { sword: 66, spear: 78, bow: 56, fan: 56 } as const;
 import { H, W, dropIcon, dropName } from './view';
-import { BOSS_ATK_FRAME, ENEMY_TINT, EXIT_FRAME, HARD_BOSS_TINT, HERO_COLS, HERO_FRAME, HERO_FRAMES, HERO_ROLL_ORIGIN, HERO_ROWS, HERO_FEET, SIDE_FEET, SIDE_FRAMES, sideScale, DECO_CELL, DECO_SKIP, DUAL_FRAME, TILESET_CELL, BOSS_FX_TILED, artFor, bossAtkArt, bossFxArt, decoArt, eliteArt, floorOf, groundOf, hasArt, slowArt, slowTiles, wallArt, wallTiles, type OptionalArt } from './art';
+import { BOSS_ATK_FRAME, ENEMY_TINT, EXIT_FRAME, HARD_BOSS_TINT, HERO_COLS, HERO_FRAME, HERO_FRAMES, HERO_ROLL_ORIGIN, HERO_ROWS, WALK_FRAMES, WALK_ROWS, towerDeco, towerExit, towerFloor, towerWall, HERO_FEET, SIDE_FEET, SIDE_FRAMES, sideScale, DECO_CELL, DECO_SKIP, DUAL_FRAME, TILESET_CELL, BOSS_FX_TILED, artFor, bossAtkArt, bossFxArt, decoArt, eliteArt, floorOf, groundOf, hasArt, slowArt, slowTiles, wallArt, wallTiles, type OptionalArt } from './art';
 
 const WORLD_W = MAP_W * TILE;
 /** 대원 그림의 몸 반 폭 (꼬리 · 무기 빼고) · 벽 무늬가 칸 경계 밖으로 튀어나오는 정도 · 그림을 미는 최대 거리 (heroWallNudge) */
@@ -109,6 +109,8 @@ export class GameScene extends Phaser.Scene {
   private heroSheet = false;
   /** 공용 옆모습 동작 시트의 텍스처 키 (못 받았으면 null — 옆 줄도 hero-<id> 로 그린다) */
   private sideKey: string | null = null;
+  /** 앞 · 뒤 걷기 8칸 시트를 읽었는가 (못 읽으면 hero 시트의 걷기 A · B) */
+  private walkSheet = false;
   private sideScale = 1;
   private exitMark!: Phaser.GameObjects.Text;
   /** 출구 그림 (잠김 · 열림 두 칸). 없으면 동그라미 + 글자 그림 */
@@ -198,6 +200,8 @@ export class GameScene extends Phaser.Scene {
       backup.set('hero', ['hero', heroFullUrl(id)]);
       // 옆으로 서기 · 달리기 · 공격 · 맞기는 공용 옆모습 시트 (못 읽으면 hero-<id> 의 옆 줄 그대로)
       this.load.spritesheet(`side-${id}`, heroSideUrl(id), { frameWidth: HERO_FRAME, frameHeight: HERO_FRAME });
+      // 앞 · 뒤 걷기 8칸 (못 읽으면 hero-<id> 의 걷기 A · B 두 칸 그대로)
+      if (hasArt(`walk-${id}`)) this.load.spritesheet('walk', artUrl(`walk-${id}`), { frameWidth: HERO_FRAME, frameHeight: HERO_FRAME });
     } else this.load.image('hero', heroFullUrl(id));
     const region = this.run.map.region;
     for (const [set, pattern] of [[wallTiles(region), wallArt(region)], [slowTiles(region), slowArt(region)]] as const) if (set && pattern) backup.set(set, [pattern, artUrl(pattern)]);
@@ -209,6 +213,9 @@ export class GameScene extends Phaser.Scene {
     };
     this.load.on('loaderror', onError);
     this.load.once('complete', () => this.load.off('loaderror', onError));
+    // 출구: 끝없는 탑은 위층 계단 (못 읽으면 봉인 문 — create 가 'exit' 로 그린다)
+    const stairs = towerExit(this.run.map);
+    if (stairs) this.load.spritesheet(stairs, artUrl(stairs), { frameWidth: EXIT_FRAME, frameHeight: EXIT_FRAME });
     if (hasArt('exit')) this.load.spritesheet('exit', artUrl('exit'), { frameWidth: EXIT_FRAME, frameHeight: EXIT_FRAME });
     if (hasArt(`ic-u-${id}`)) this.load.image(`ic-u-${id}`, artUrl(`ic-u-${id}`));
     // 든 무기 (등급 아이콘): 휘두르는 순간 손에 그린다
@@ -229,8 +236,10 @@ export class GameScene extends Phaser.Scene {
     this.under = this.add.graphics().setDepth(2);
     this.over = this.add.graphics().setDepth(60);
     this.exitMark = this.add.text(s.exitX, s.exitY, '🔒', { fontFamily: FONT, fontSize: '44px' }).setOrigin(0.5).setDepth(3);
-    if (this.textures.exists('exit')) {
-      this.exitImg = this.add.image(s.exitX, s.exitY, 'exit', 0).setDepth(3);
+    const stairs = towerExit(s.map);
+    const exitKey = stairs && this.textures.exists(stairs) && this.textures.get(stairs).has('1') ? stairs : 'exit';
+    if (this.textures.exists(exitKey)) {
+      this.exitImg = this.add.image(s.exitX, s.exitY, exitKey, 0).setDepth(3);
       this.exitMark.setVisible(false);
     }
     this.chestMark = this.textures.exists('chest')
@@ -240,6 +249,7 @@ export class GameScene extends Phaser.Scene {
     const side = `side-${s.hero.id}`;
     this.sideKey = this.heroSheet && this.textures.exists(side) && this.textures.get(side).has(String(SIDE_FRAMES.attack)) ? side : null;
     this.sideScale = sideScale(s.hero.id);
+    this.walkSheet = this.heroSheet && this.textures.exists('walk') && this.textures.get('walk').has(String(WALK_FRAMES * 2 - 1));
     this.hero = this.add.image(s.p.x, s.p.y, this.textures.exists('hero') ? 'hero' : 'hero-fallback', this.heroSheet ? 0 : undefined).setOrigin(0.5, 0.86);
     if (this.textures.exists(`ic-u-${s.hero.id}`)) this.uniquePop = this.add.image(0, 0, `ic-u-${s.hero.id}`).setDepth(64).setVisible(false);
     this.heroScale = (this.heroSheet ? 98 : 92) / this.hero.height;
@@ -659,8 +669,11 @@ export class GameScene extends Phaser.Scene {
       } else {
         const walk = [HERO_FRAMES.walkA, HERO_FRAMES.stand, HERO_FRAMES.walkB, HERO_FRAMES.stand][Math.floor(now * 9) % 4];
         const col = dead ? HERO_FRAMES.stand : rolling ? HERO_FRAMES.roll : p.swing > 0 ? HERO_FRAMES.attack : p.moving ? walk : HERO_FRAMES.stand;
-        // 구르기 칸은 공의 가운데를 축으로 돌린다
-        this.hero.setTexture('hero', row * HERO_COLS + col).setOrigin(0.5, rolling ? HERO_ROLL_ORIGIN : 0.86);
+        // 앞 · 뒤로 걸을 때는 8칸 걷기 시트 (칸 크기 · 발끝이 hero 시트와 같다). 구르기 칸은 공의 가운데를 축으로 돌린다
+        if (this.walkSheet && row !== HERO_ROWS.side && col === walk && p.moving && !dead && !rolling && p.swing <= 0) {
+          this.hero.setTexture('walk', (row === HERO_ROWS.front ? WALK_ROWS.front : WALK_ROWS.back) * WALK_FRAMES + (Math.floor(now * 12) % WALK_FRAMES)).setOrigin(0.5, 0.86);
+          bob = 0; // 걷기 칸이 스스로 오르내린다
+        } else this.hero.setTexture('hero', row * HERO_COLS + col).setOrigin(0.5, rolling ? HERO_ROLL_ORIGIN : 0.86);
         if (rolling) rollLift = (0.86 - HERO_ROLL_ORIGIN) * HERO_FRAME * this.heroScale;
       }
     }
@@ -1122,13 +1135,18 @@ export class GameScene extends Phaser.Scene {
     const tile = (x: number, y: number) => (x < 0 || y < 0 || x >= s.cols || y >= s.rows ? 1 : s.grid[y * s.cols + x]);
     c.fillStyle = css(look.floor);
     c.fillRect(0, -padTop * TILE, WORLD_W, (padTop + rows + padBottom) * TILE);
-    const floor = floorOf(s.map.region);
+    // 끝없는 탑은 돌바닥 (못 읽으면 그 층 지형의 바닥). 층마다 그 지형의 바닥색을 옅게 입혀 구별한다
+    const stone = towerFloor(s.map);
+    const inTower = !!stone && this.textures.exists(stone);
+    const floor = inTower ? { key: stone, size: 320, alpha: 1 } : floorOf(s.map.region);
     if (this.textures.exists(floor.key)) {
       // 받은 바닥 무늬를 이어 깐다 (지형 전용 무늬는 그대로, 시아디펜스 바닥은 바닥색과 절반쯤 섞는다 — DESIGN.md)
       const img = this.textures.get(floor.key).getSourceImage() as HTMLImageElement;
       c.globalAlpha = floor.alpha;
       const off = (idx * CHUNK_H) % floor.size;
       for (let y = -off - Math.ceil((padTop * TILE) / floor.size) * floor.size; y < (rows + padBottom) * TILE; y += floor.size) for (let x = 0; x < WORLD_W; x += floor.size) c.drawImage(img, x, y, floor.size, floor.size);
+      c.globalAlpha = inTower ? 0.2 : 0;
+      if (inTower) c.fillRect(0, -padTop * TILE, WORLD_W, (padTop + rows + padBottom) * TILE);
       c.globalAlpha = 1;
     }
     // 벽 · 느린 바닥 무늬 (이어 붙는 그림을 칸 자리에 맞춰 잘라 깐다 — 없으면 바닥색과 코드 그림)
@@ -1145,7 +1163,7 @@ export class GameScene extends Phaser.Scene {
       return n - Math.floor(n);
     };
     // 오토타일셋 (dual-grid): 칸 네 개가 만나는 꼭짓점마다 둘레 네 칸을 보고 한 조각을 놓는다 → 가장자리가 모서리 · 곡선으로 이어진다
-    const wallSet = patternOf(wallTiles(s.map.region));
+    const wallSet = patternOf(towerWall(s.map)) ?? patternOf(wallTiles(s.map.region));
     const slowSet = patternOf(slowTiles(s.map.region));
     const dual = (img: HTMLImageElement, filled: (x: number, y: number) => boolean) => {
       for (let vy = y0 - padTop; vy <= y0 + rows + padBottom; vy++) {
@@ -1158,7 +1176,8 @@ export class GameScene extends Phaser.Scene {
       }
     };
     // 장식 (그림일 뿐 — 충돌 없음): 자리와 종류는 맵과 칸 번호로 정해져 언제나 같다
-    const decoImg = patternOf(decoArt(s.map.region));
+    const towerDecoImg = patternOf(towerDeco(s.map));
+    const decoImg = towerDecoImg ?? patternOf(decoArt(s.map.region));
     const salt = s.map.region * 31 + s.map.no * 7;
     const near = (x: number, y: number, wx: number, wy: number, d: number) => Math.hypot((x + 0.5) * TILE - wx, (y + 0.5) * TILE - wy) < d;
     const all8 = (x: number, y: number, t: number) => {
@@ -1172,7 +1191,7 @@ export class GameScene extends Phaser.Scene {
       c.drawImage(decoImg, (frame % 4) * DECO_CELL, Math.floor(frame / 4) * DECO_CELL, DECO_CELL, DECO_CELL, (x + 0.5) * TILE - w / 2 + (hash(x, y, salt + 3) - 0.5) * 18, (y - y0 + 0.5) * TILE + 18 - h, w, h);
       c.globalAlpha = 1;
     };
-    const groundFrames = [0, 1, 2, 3, 4, 5, 6, 7].filter((f) => !(DECO_SKIP[s.map.region] ?? []).includes(f));
+    const groundFrames = [0, 1, 2, 3, 4, 5, 6, 7].filter((f) => towerDecoImg || !(DECO_SKIP[s.map.region] ?? []).includes(f));
     for (let ry = -padTop; ry < rows + padBottom; ry++) {
       for (let x = 0; x < s.cols; x++) {
         const y = y0 + ry;

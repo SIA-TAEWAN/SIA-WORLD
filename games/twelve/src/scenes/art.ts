@@ -12,6 +12,7 @@ import { COLOR, MATGO, ROULETTE, TABLE } from '../theme';
 
 export type OptionalArt =
   | `hero-${HeroId}` // 대원 시트: 가로 5칸(서기 · 걷기 A · 걷기 B · 공격 · 구르기) × 세로 3줄(앞 · 옆(오른쪽) · 뒤), 칸 HERO_FRAME
+  | `walk-${HeroId}` // 대원 앞 · 뒤 걷기: 가로 WALK_FRAMES 칸 × 세로 2줄(앞 · 뒤), 칸 HERO_FRAME — 없거나 못 읽으면 hero-<id> 의 걷기 A · B 두 칸
   | `e-${string}-elite` // 정예 전용 모습 (없으면 같은 그림을 크게)
   | `b-${string}-atk` // 보스 공격 동작: 가로 2칸 (예고 · 내려치기, 칸 BOSS_ATK_FRAME)
   | `wt-r${string}` // 지형 벽 오토타일셋 (dual-grid 15칸, 4x4 · 칸 TILESET_CELL) — 벽 가장자리가 모서리 · 곡선으로 이어진다
@@ -19,6 +20,13 @@ export type OptionalArt =
   | `deco-r${string}` // 지형 장식 시트 (4x4 · 칸 DECO_CELL: 앞 8칸 바닥 장식 · 뒤 8칸 큰 장식)
   | `wall-r${string}` // 지형 벽 무늬 (이어 붙는 240px — 오토타일셋을 못 읽을 때의 예비)
   | `slow-${'water' | 'mud' | 'poison' | 'fire'}` // 느린 바닥 무늬 (물 · 진흙 · 독 늪 · 불바닥)
+  | 'floor-tower' // 끝없는 탑의 바닥 무늬 (이어 붙는 320px. 없으면 그 층 지형의 바닥)
+  | 'wt-tower' // 끝없는 탑의 벽 오토타일셋 (없으면 그 층 지형의 벽)
+  | 'deco-tower' // 끝없는 탑의 장식 시트 (없으면 그 층 지형의 장식)
+  | 'exit-tower' // 끝없는 탑의 위층 계단 — 가로 2칸 (잠김 · 열림, 칸 EXIT_FRAME. 없으면 봉인 문)
+  | 'tower-scene' // 끝없는 탑 화면 그림
+  | 'camp' // 쉼터 카드 그림
+  | `ui-${'panel' | 'btn' | 'btn-gold' | 'sign'}` // 쉼터 틀 · 단추 · 팻말 (ui/skin.ts — 못 읽으면 기본 카드 · 버튼)
   | 'shop' // 상점 화면 그림
   | 'forge' // 대장간 화면 그림
   | `tiles-${number}` // 지형 전용 타일셋 (지금은 지형 바닥 무늬 + 코드 벽)
@@ -47,6 +55,9 @@ export const HERO_FRAME = 192;
 export const EXIT_FRAME = 180;
 /** 대원 시트: 줄 = 앞(아래로 걷는다) · 옆(오른쪽) · 뒤(위로 걷는다), 칸 = 서기 · 걷기 A · 걷기 B · 공격 · 구르기. 칸 번호 = 줄 × HERO_COLS + 칸 */
 export const HERO_COLS = 5;
+/** 걷기 시트(walk-<id>)의 가로 칸 수 · 줄 = 앞 · 뒤 (art/build.py 의 WALK_FRAMES). 칸 번호 = 줄 × WALK_FRAMES + 칸 */
+export const WALK_FRAMES = 8;
+export const WALK_ROWS = { front: 0, back: 1 } as const;
 export const HERO_ROWS = { front: 0, side: 1, back: 2 } as const;
 export const HERO_FRAMES = { stand: 0, walkA: 1, walkB: 2, attack: 3, roll: 4 } as const;
 /** 구르기 칸에서 공의 가운데 높이 (art/build.py 의 ROLL_CY ÷ HERO) — 이 점을 축으로 돌린다 */
@@ -112,6 +123,11 @@ export const DECO_SKIP: Readonly<Record<number, readonly number[]>> = { 10: [6] 
 const pad2 = (region: number) => String(region).padStart(2, '0');
 /** 지형 벽 오토타일셋 · 느린 바닥 오토타일셋 · 장식 시트의 이름 (없으면 null) */
 export const wallTiles = (region: number): string | null => (hasArt(`wt-r${pad2(region)}`) ? `wt-r${pad2(region)}` : null);
+/** 끝없는 탑 전용 벽 · 장식 · 위층 계단 (탑의 층에서만. 없거나 못 읽으면 그 층 지형의 것 — GameScene) */
+export const towerFloor = (map: MapDef): string | null => (map.tower && hasArt('floor-tower') ? 'floor-tower' : null);
+export const towerWall = (map: MapDef): string | null => (map.tower && hasArt('wt-tower') ? 'wt-tower' : null);
+export const towerDeco = (map: MapDef): string | null => (map.tower && hasArt('deco-tower') ? 'deco-tower' : null);
+export const towerExit = (map: MapDef): string | null => (map.tower && hasArt('exit-tower') ? 'exit-tower' : null);
 export const slowTiles = (region: number): string | null => {
   const env = regionOf(region).env;
   const n: OptionalArt = env === 'mud' ? 'st-mud' : env === 'poison' ? 'st-poison' : env === 'fire' ? 'st-fire' : 'st-water';
@@ -163,7 +179,9 @@ export const ART_FILES: readonly OptionalArt[] = [
   'b-final',
   ...Array.from({ length: 12 }, (_, i) => floorArt(i + 1)),
   ...HERO_IDS.map((id): OptionalArt => `hero-${id}`),
+  ...HERO_IDS.map((id): OptionalArt => `walk-${id}`),
   'exit',
+  'floor-tower', 'wt-tower', 'deco-tower', 'exit-tower', 'tower-scene', 'camp', 'ui-panel', 'ui-btn', 'ui-btn-gold', 'ui-sign',
   ...PLAY_ART,
   ...ICON_ART,
   ...SCENE_ART,
@@ -212,6 +230,8 @@ export function artFor(map: MapDef): string[] {
   const names: string[] = [floorOf(map.region).key, 'fx-pop', ...PLAY_ART.filter(hasArt), ...DROP_ART.filter(hasArt)];
   // 벽 · 느린 바닥: 오토타일셋이 있으면 그것만, 없으면 이어 붙는 무늬. 장식 시트는 있으면 받는다
   for (const n of [wallTiles(map.region) ?? wallArt(map.region), slowTiles(map.region) ?? slowArt(map.region), decoArt(map.region)]) if (n) names.push(n);
+  // 끝없는 탑의 벽 · 장식 (그 층 지형의 것도 같이 받아 둔다 — 탑 그림을 못 읽으면 그것으로 그린다)
+  for (const n of [towerFloor(map), towerWall(map), towerDeco(map)]) if (n) names.push(n);
   // 정예 전용 모습
   for (const g of map.groups) {
     const e = g.elite ? eliteArt(g.elite) : null;
