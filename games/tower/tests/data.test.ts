@@ -150,7 +150,8 @@ describe('데이터 (JSON)', () => {
     expect(TILE_ORDER.slice(0, 22)).toEqual(['floor', 'floor2', 'wallTop', 'wallFace', 'doorOpen', 'doorLocked', 'water', 'pillar', 'gate', 'rock', 'switch', 'switchOn', 'vine', 'stairs', 'chest', 'chestOpen', 'pedestal', 'pedestalEmpty', 'shop', 'fountain', 'rubble', 'fountainDry']);
     expect(TILE_ORDER.slice(22, 27)).toEqual(['plate', 'plateOn', 'brazier', 'brazierLit', 'post']);
     expect(TILE_ORDER.slice(27, 35)).toEqual(['coldWater', 'ice', 'bell', 'bellOn', 'gong', 'gongOn', 'boulder', 'pit']);
-    expect(TILE_ORDER.slice(35)).toEqual(['rod', 'rodOn', 'puff', 'bars', 'mirrorA', 'mirrorB', 'fog', 'wish']);
+    expect(TILE_ORDER.slice(35, 43)).toEqual(['rod', 'rodOn', 'puff', 'bars', 'mirrorA', 'mirrorB', 'fog', 'wish']);
+    expect(TILE_ORDER.slice(43)).toEqual(['floor3', 'floor4', 'floor5']);
   });
 
   it('능력치: 1레벨 100/10/5/50, 레벨당 +25/+3/+2/+2, 최대 99', () => {

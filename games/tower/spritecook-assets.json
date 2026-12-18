@@ -536,6 +536,16 @@
     {
       "asset_id": "286440e2-f67b-4d89-9153-0a603d9ca399",
       "label": "(쓰지 않음) 옷 3 첫 시도 — 같은 까닭"
+    },
+    {
+      "asset_id": "5be06068-d3fb-450e-aa60-d068901077b3",
+      "label": "자리 틀 (16px 네모 6칸 × 2줄) — 닳은 바닥 시트의 edit_asset_id. 네모가 적어 칸이 35px 로 크게 왔다 (다음에는 43칸 tiles-guide 에 받을 것)"
+    },
+    {
+      "asset_id": "106c27ae-8575-4a8e-bab9-b4286be5a8a6",
+      "sha12": "6a17a927ad98",
+      "file": "art/spritecook/tiles2-stone-floors.png",
+      "label": "(2026-12-18 오후, 틀 없이) 1구역 닳은 바닥 12가지 → tiles.png 의 floor3 · floor4 · floor5 (긴 금 · 잔돌 셋 · 마른 풀 — build.py 의 wear_marks 가 자국만 골라 민바닥에 얹는다)"
     }
   ]
 }

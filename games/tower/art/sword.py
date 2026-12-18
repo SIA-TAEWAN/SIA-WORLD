@@ -155,16 +155,22 @@ def both(*ats):
 
 
 def tassel_at(x, y, sway=0, length=4):
-    """붉은 술: (x, y) 에 금빛 매듭, 그 아래로 늘어진 실 (sway = 끝이 옆으로 쏠린 px). 화면 좌표라 늘 아래로 늘어진다."""
+    """붉은 술: (x, y) 에 금빛 매듭, 그 아래로 늘어진 실 (sway = 끝이 옆으로 쏠린 px). 화면 좌표라 늘 아래로 늘어진다.
+    2026-12-18 오후: 실을 2px 폭으로 (1px 은 0.5배로 그리는 화면에서 사라졌다) — 쏠리는 쪽이 밝고 반대쪽이 그늘."""
     x, y = round(x), round(y)
+    side = -1 if sway < 0 else 1
 
     def at(px, py):
         px, py = round(px), round(py)
         k = py - y
-        if k == 0 and px == x:
-            return GOLD
-        if 1 <= k <= length and px == x + round(sway * k / length):
-            return RED if k < length else RED_D
+        if k == 0 and px in (x, x + side):
+            return GOLD if px == x else GOLD_D
+        if 1 <= k <= length:
+            cx = x + round(sway * k / length)
+            if px == cx:
+                return RED if k < length else RED_D
+            if px == cx + side and k < length:
+                return RED_D if k > 1 else RED
         return None
     return at
 
@@ -248,7 +254,7 @@ HELD = {
     (0, 6): (47, 51.5, 0.25, 1, 18, 'front', 2),        # 앞(아래)으로 내리친 칼
     (0, 7): (49.5, 53.5, -1, 0.3, 21, 'front', 2),      # 낮게 디디며 몸 앞을 가로질러 왼쪽으로 벤 칼 (2026-12-18 새 자세: 주먹이 오른쪽으로 나와 있다)
     (2, 5): (28, 12.5, -1, -0.5, 21, 'front', 1),       # 머리 위로 뻗은 주먹에서 뒤로 젖힌 칼 (2026-12-18 새 자세: 옆모습 그대로 팔을 곧게 든다)
-    (2, 6): (59.5, 37, 1, 0.3, 18, 'front', -2),        # 뻗은 팔 끝에서 앞으로 겨눈 칼 (칼 자국의 한가운데 — 손이 칸 끝 가까이라 조금 짧다)
+    (2, 6): (59.5, 37, 1, 0.52, 20, 'front', -2),       # 뻗은 팔 끝에서 앞으로 겨눈 칼 (칼 자국의 한가운데 — 손이 칸 끝 가까이라 칼끝을 조금 내려 길이를 번다: 18 → 20)
     (2, 7): (48.5, 52.5, 1, 0.75, 21, 'front', -1),     # 앞 아래로 흘린 칼
     (3, 5): (17, 18, -0.3, -1, 21, 'back', 1),          # 왼쪽 위로 든 칼
     (3, 6): (54, 21, 0.1, -1, 21, 'back', -2),          # 오른쪽 위로 넘어간 칼
