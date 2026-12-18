@@ -64,6 +64,8 @@ function tint(cell: number, col: string, size: number): HTMLCanvasElement | null
   if (col) {
     x.globalCompositeOperation = 'multiply'; x.fillStyle = col; x.fillRect(0, 0, size, size);
     x.globalCompositeOperation = 'destination-in'; x.drawImage(sheet, cell * CELL, 0, CELL, CELL, 0, 0, size, size);
+    // 과즙 얼룩은 과일보다 크게 늘려 그린다 → 갈색 외곽선이 굵고 뿌연 검은 줄로 보였다. 과일 색을 덧입혀 외곽선을 '짙은 과일 색'으로
+    if (cell === SPLAT) { x.globalCompositeOperation = 'source-atop'; x.globalAlpha = 0.62; x.fillRect(0, 0, size, size); x.globalAlpha = 1; }
   }
   if (tinted.size > 80) tinted.clear();
   tinted.set(key, cv);

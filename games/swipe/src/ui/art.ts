@@ -28,7 +28,28 @@ export function drawTileArt(x: CanvasRenderingContext2D, id: string, v: number, 
   if (!img) return false;
   const i = artIndex(v);
   x.drawImage(img, (i % 4) * CELL, Math.floor(i / 4) * CELL, CELL, CELL, 0, 0, px, px);
+  if (id === 'jelly') jellyGloss(x, px);
   return true;
+}
+/** 젤리 타일: 받은 그림이 기본 타일과 거의 같아 보여서, 그림 위에만(source-atop) 반들반들한 윤기 · 속 비침 · 아래 그늘을 얹는다 */
+function jellyGloss(x: CanvasRenderingContext2D, px: number) {
+  x.save();
+  x.globalCompositeOperation = 'source-atop';
+  // 속이 비쳐 보이는 밝은 가운데
+  const g = x.createRadialGradient(px * 0.5, px * 0.56, 0, px * 0.5, px * 0.56, px * 0.42);
+  g.addColorStop(0, 'rgba(255,255,255,.3)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, px, px);
+  // 위쪽 큰 윤기 띠 + 왼쪽 위 반짝 점
+  x.fillStyle = 'rgba(255,255,255,.42)';
+  x.beginPath(); x.ellipse(px * 0.5, px * 0.135, px * 0.34, px * 0.07, 0, 0, Math.PI * 2); x.fill();
+  x.fillStyle = 'rgba(255,255,255,.8)';
+  x.beginPath(); x.ellipse(px * 0.2, px * 0.2, px * 0.045, px * 0.07, 0.6, 0, Math.PI * 2); x.fill();
+  x.beginPath(); x.arc(px * 0.82, px * 0.76, px * 0.032, 0, Math.PI * 2); x.fill();
+  // 아래쪽 말랑한 그늘
+  const b = x.createLinearGradient(0, px * 0.7, 0, px);
+  b.addColorStop(0, 'rgba(80,30,90,0)'); b.addColorStop(1, 'rgba(80,30,90,.2)');
+  x.fillStyle = b; x.fillRect(0, px * 0.7, px, px * 0.3);
+  x.restore();
 }
 /** 파는 테마의 빈 칸 그림 (시트 4줄째, alt = 엇갈리는 칸). 그림이 없으면 false */
 export function drawCellArt(x: CanvasRenderingContext2D, id: string, alt: boolean, X: number, Y: number, s: number): boolean {

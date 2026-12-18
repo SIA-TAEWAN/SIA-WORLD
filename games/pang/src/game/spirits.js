@@ -5,8 +5,8 @@
 const PI2 = Math.PI * 2;
 const SPRITE = { fire: 0, water: 1, wind: 2, bolt: 3, leaf: 4, earth: 5, light: 6, dark: 7, heart: 8, orb: 9 };
 const SPRITE_CELL = 200, SPRITE_COLS = 5;
-/** 그림 반지름 (정령 좌표). 코드 그림의 몸 + 빛 크기와 비슷하게 */
-const SPRITE_R = { orb: 27, bolt: 27, earth: 25, heart: 23 };
+/** 그림 반지름 (정령 좌표). 그림이 칸(200px)을 꽉 채우므로 폭이 넓은 정령(구름 · 번개 · 바위 · 하트)은 조금 작게 — 옆 칸을 넘지 않게 */
+const SPRITE_R = { orb: 27, bolt: 25, earth: 23, heart: 23, wind: 23 };
 let sheet = null;
 const artWaiters = [];
 if (typeof Image !== 'undefined') {
@@ -52,12 +52,12 @@ function lineMark(x, k, T) {
 function blinking(T, i) { const b = (T * 0.27 + i * 0.137) % 1; return b > 0.968; }
 const BEAT = T => { const ph = (T * 1.25) % 1, a = (ph - 0.1) / 0.05, b = (ph - 0.28) / 0.05; return Math.exp(-a * a) + 0.6 * Math.exp(-b * b); };
 function dot(x, X, Y, r) { x.beginPath(); x.arc(X, Y, r, 0, PI2); x.fill(); }
-/** 그림 뒤 · 앞에 얹는 정령별 작은 움직임 (점 · 선 몇 개뿐 — 판에 수십 개가 그려진다) */
+/** 그림 뒤 · 앞에 얹는 정령별 작은 움직임 (점 · 선 몇 개뿐 — 판에 수십 개가 그려진다). 칸 안(가운데에서 ±23)에 머문다 — 옆 칸 정령 얼굴에 걸치지 않게 */
 function artFx(x, k, T, front) {
   if (k === 'fire') {
     if (front) return;
     // 위로 날아오르는 불티 둘
-    for (let i = 0; i < 2; i++) { const ph = (T * 0.9 + i * 0.5) % 1; x.fillStyle = 'rgba(255,190,80,' + (Math.sin(ph * Math.PI) * 0.9).toFixed(3) + ')'; dot(x, (i ? 9 : -8) + Math.sin(T * 5 + i * 2) * 2.5, -14 - ph * 16, 1.7 - ph * 0.8); }
+    for (let i = 0; i < 2; i++) { const ph = (T * 0.9 + i * 0.5) % 1; x.fillStyle = 'rgba(255,190,80,' + (Math.sin(ph * Math.PI) * 0.9).toFixed(3) + ')'; dot(x, (i ? 9 : -8) + Math.sin(T * 5 + i * 2) * 2.5, -13 - ph * 10, 1.7 - ph * 0.8); }
   } else if (k === 'water') {
     if (!front) return;
     // 몸에서 반짝이는 물빛
@@ -65,7 +65,7 @@ function artFx(x, k, T, front) {
   } else if (k === 'wind') {
     if (front) return;
     // 왼쪽에서 오른쪽으로 흘러가는 바람결 한 줄
-    const ph = (T * 0.55) % 1, x0 = -30 + ph * 22, y0 = 17 + Math.sin(T * 1.3) * 1.2;
+    const ph = (T * 0.55) % 1, x0 = -24 + ph * 14, y0 = 17 + Math.sin(T * 1.3) * 1.2;
     x.strokeStyle = 'rgba(200,255,238,' + (Math.sin(ph * Math.PI) * 0.8).toFixed(3) + ')'; x.lineWidth = 2; x.lineCap = 'round';
     x.beginPath(); x.moveTo(x0, y0); x.quadraticCurveTo(x0 + 10, y0 - 3.5, x0 + 20, y0); x.quadraticCurveTo(x0 + 28, y0 + 3, x0 + 34, y0 - 1); x.stroke();
   } else if (k === 'bolt') {
@@ -74,22 +74,22 @@ function artFx(x, k, T, front) {
     const n = Math.floor(T * 5), ph = n % 7;
     if (ph === 0 || ph === 3) {
       const a = (n * 2.4) % PI2;
-      x.strokeStyle = 'rgba(255,250,210,0.95)'; x.lineWidth = 1.5; x.lineJoin = 'round'; x.beginPath(); x.moveTo(Math.cos(a) * 17, Math.sin(a) * 17);
-      x.lineTo(Math.cos(a + 0.25) * 23, Math.sin(a + 0.25) * 23); x.lineTo(Math.cos(a - 0.1) * 28, Math.sin(a - 0.1) * 28); x.stroke();
+      x.strokeStyle = 'rgba(255,250,210,0.95)'; x.lineWidth = 1.5; x.lineJoin = 'round'; x.beginPath(); x.moveTo(Math.cos(a) * 14, Math.sin(a) * 14);
+      x.lineTo(Math.cos(a + 0.25) * 19, Math.sin(a + 0.25) * 19); x.lineTo(Math.cos(a - 0.1) * 24, Math.sin(a - 0.1) * 24); x.stroke();
     }
   } else if (k === 'leaf') {
     // 몸 둘레를 도는 잎 하나 (뒤로 갈 때는 그림 뒤에)
     const a = T * 1.5;
     if ((Math.sin(a) >= 0) !== front) return;
     x.globalCompositeOperation = 'source-over';
-    x.save(); x.translate(Math.cos(a) * 25, Math.sin(a) * 8 + 6); x.rotate(a); x.fillStyle = 'rgba(96,176,72,0.95)'; x.beginPath(); x.ellipse(0, 0, 4.5, 2, 0, 0, PI2); x.fill(); x.restore();
+    x.save(); x.translate(Math.cos(a) * 20, Math.sin(a) * 8 + 6); x.rotate(a); x.fillStyle = 'rgba(96,176,72,0.95)'; x.beginPath(); x.ellipse(0, 0, 4.5, 2, 0, 0, PI2); x.fill(); x.restore();
   } else if (k === 'earth') {
     // 둘레를 도는 돌멩이 둘
     x.globalCompositeOperation = 'source-over';
     for (let i = 0; i < 2; i++) {
       const a = T * 1.2 + i * Math.PI;
       if ((Math.sin(a) >= 0) !== front) continue;
-      x.fillStyle = i ? 'rgba(186,132,80,0.95)' : 'rgba(150,100,58,0.95)'; dot(x, Math.cos(a) * 27, Math.sin(a) * 7 + 9, 2.6);
+      x.fillStyle = i ? 'rgba(186,132,80,0.95)' : 'rgba(150,100,58,0.95)'; dot(x, Math.cos(a) * 22, Math.sin(a) * 7 + 9, 2.6);
     }
   } else if (k === 'light') {
     if (!front) return;
@@ -102,12 +102,12 @@ function artFx(x, k, T, front) {
     if (front) return;
     // 몸으로 빨려 드는 어둠 알갱이 셋
     x.fillStyle = 'rgba(205,160,255,0.85)';
-    for (let i = 0; i < 3; i++) { const a = T * 2 + i * 2.09, r = 30 - ((T * 9 + i * 4) % 12); dot(x, Math.cos(a) * r, Math.sin(a) * r * 0.8 + 2, 1.7); }
+    for (let i = 0; i < 3; i++) { const a = T * 2 + i * 2.09, r = 24 - ((T * 9 + i * 4) % 12); dot(x, Math.cos(a) * r, Math.sin(a) * r * 0.8 + 2, 1.7); }
   } else if (k === 'heart') {
     if (!front) return;
     // 위로 떠오르는 작은 하트
     const fp = (T * 0.6) % 1;
-    x.globalAlpha *= Math.sin(fp * Math.PI) * 0.9; x.fillStyle = 'rgba(255,175,210,1)'; heartPath(x, 17 + Math.sin(T * 3) * 2, -10 - fp * 16, 3.2); x.fill();
+    x.globalAlpha *= Math.sin(fp * Math.PI) * 0.9; x.fillStyle = 'rgba(255,175,210,1)'; heartPath(x, 16 + Math.sin(T * 3) * 2, -9 - fp * 11, 3.2); x.fill();
   }
 }
 

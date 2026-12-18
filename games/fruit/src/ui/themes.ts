@@ -106,7 +106,8 @@ function paint(key: string, href: string, wide: boolean) {
   if (pageShown !== key) {
     const bg = 'url("' + href + '")';
     pageEl.classList.toggle('wide', wide);
-    pageEl.style.backgroundImage = wide ? bg : '';
+    // 바탕 자체에도 깐다: 가로 그림(wide)이거나, 칸을 숨기는 세로 화면(style.css max-aspect-ratio 4/5)에서 보인다
+    pageEl.style.backgroundImage = bg;
     for (const t of pageEl.children) (t as HTMLElement).style.backgroundImage = wide ? '' : bg;
     pageShown = key;
   }

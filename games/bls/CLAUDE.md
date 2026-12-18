@@ -15,5 +15,5 @@ This file holds what is specific to this game. The repository-wide rules (deploy
 ## Commands
 
 - Levels: `npm run levels -- --pool <ch> <file> [count] [seed]` (candidates of one chapter, run chapters in parallel) · `-- --append <dir> <from ch> <to ch>` (add chapters from `<dir>/ch<n>.json`) · `-- --build <dir>` (rebuild all 200 — only before the first release) · `npm run solve [-- <from> <to>]` re-solve + novice-bot drags · `npm run sqlrows` · `npm run pgcheck -- <pg folder>` (all migrations on PGlite: state/start/finish/ranking/themes/grants).
-- Previews: `scripts/levels.html` (all levels, click to play the solution), `scripts/card.html` (the old code-drawn lobby card; the card is now a SpriteCook picture: `python scripts/art.py card <file>`, then `python scripts/make-webp.py shared/images/card-bls.png` — ASSETS.md).
+- Previews: `scripts/levels.html` (all levels, click to play the solution), `scripts/card.html` (the lobby card: game background + the same `paintLevel` board, shot with Playwright at scale 1, then `python scripts/make-webp.py shared/images/card-bls.png` — ASSETS.md).
 - Dev: `?local=1` (+ `&stage=37`, `&coins=500`, `&reset=1`, `&solve=1` autoplay, `&xmas=1`).

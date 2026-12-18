@@ -357,6 +357,12 @@ export function logoSvg(faces?: [ZodiacId, ZodiacId]): string {
   };
   const piece = (x: number, y: number, side: Side, face: ZodiacId | undefined) => {
     const href = face ? faceHref(face) : null;
+    // 받은 받침 그림이 있으면 게임 판의 말과 같은 모습으로 (받침 위에 얼굴). 못 읽으면 아래의 팀 색 고리 돌
+    const base = art(side === 'mine' ? 'baseA' : 'baseB');
+    if (base && href) {
+      return `<g transform="translate(${x} ${y})"><image href="${base}" x="-14.5" y="-9" width="29" height="23.5" preserveAspectRatio="none"/><g transform="translate(0 -4.5)"><circle r="9.5" fill="var(--team-${side === 'mine' ? 'a' : 'b'})" stroke="var(--outline)" stroke-width="1.6"/><circle cx="-3" cy="0.5" r="1.4" fill="var(--outline)"/><circle cx="3" cy="0.5" r="1.4" fill="var(--outline)"/></g>
+      <g class="zwrap" transform="translate(0 -4.5)"><circle r="9.5" fill="var(--panel)" stroke="var(--outline)" stroke-width="1.6"/><image class="zface" data-z="${face}" href="${href}" x="-10.5" y="-10" width="21" height="21" clip-path="url(#${P}clip)" preserveAspectRatio="xMidYMid slice"/></g></g>`;
+    }
     return `<g transform="translate(${x} ${y})"><ellipse cx="0" cy="12" rx="11" ry="3.5" fill="var(--outline)" opacity="0.22"/>
       <circle r="13" fill="var(--team-${side === 'mine' ? 'a' : 'b'})" stroke="var(--outline)" stroke-width="3"/>
       <circle cx="-3.5" cy="1" r="1.8" fill="var(--outline)"/><circle cx="3.5" cy="1" r="1.8" fill="var(--outline)"/>

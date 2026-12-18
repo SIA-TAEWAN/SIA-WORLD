@@ -1,6 +1,7 @@
 // games/block(시아블록)도 이 파일을 그대로 import 한다 — export 를 바꾸면 block 빌드도 확인할 것
 // 정령 마당: 보드 아래 빈 공간에 챕터 배경을 깔고 그 판의 정령들이 뛰어논다. 정령을 터뜨리면 같은 속성 정령이 능력을 쓴다
-import { isXmas, santaHat, seasonFx, themeArt } from '../../../../shared/season.js';
+import { isXmas, seasonFx, themeArt } from '../../../../shared/season.js';
+import { santaHat } from './hat.js';
 /** 12월(한국 시간): 모든 챕터에 눈이 내리고 마당 정령이 산타 모자를 쓴다 */
 const XMAS = isXmas();
 /** 계절 꾸미기: 마당에 내리는 것 (겨울 눈 · 봄 벚꽃잎 · 가을 단풍잎 · 여름은 햇살 반짝임). 제 날씨가 있는 챕터(눈 · 잎 · 꽃잎)에는 더하지 않는다 */
@@ -412,7 +413,7 @@ function create(canvas, PS) {
       x.save(); x.translate(X, Y - bob + sq * 16 * s); x.scale(s * (1 + sq) * 0.95, s * (1 - sq) * 0.95);
       if (a.busy > 0) { x.globalCompositeOperation = 'lighter'; const gl = x.createRadialGradient(0, 0, 0, 0, 0, 40); gl.addColorStop(0, 'rgba(' + PS.PC[a.k] + ',' + Math.min(0.7, a.busy) + ')'); gl.addColorStop(1, 'rgba(' + PS.PC[a.k] + ',0)'); x.fillStyle = gl; x.beginPath(); x.arc(0, 0, 40, 0, PI2); x.fill(); x.globalCompositeOperation = 'source-over'; }
       PS.draw(x, a.k, a.T * (a.busy > 0 ? 1.6 : 1), null, [a.face * 2.5, 0]);
-      if (XMAS) santaHat(x);
+      if (XMAS) santaHat(x, a.k);
       x.restore();
     }
     // fx in front

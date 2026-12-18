@@ -67,13 +67,15 @@ let pageWant = '';
 export function setPageBg(theme: string) {
   if (typeof document === 'undefined' || typeof Image === 'undefined') return;
   pageWant = theme;
-  let el = document.querySelector<HTMLElement>('.pagebg');
-  if (el && el.dataset.for !== theme) el.hidden = true;
+  const old = document.querySelector<HTMLElement>('.pagebg');
+  if (old && old.dataset.for !== theme) old.hidden = true;
   const url = PAGE[theme];
   if (!url) return;
   const im = new Image();
   im.onload = () => {
     if (pageWant !== theme) return;
+    // 지금 있는 것을 다시 찾는다: 시작할 때 두 번 불리면(저장된 테마 → 서버 테마) 둘 다 '없음'으로 보고 두 장을 만들어, 테마를 바꿔도 예전 바탕이 위에 남았다
+    let el = document.querySelector<HTMLElement>('.pagebg');
     if (!el) {
       el = document.createElement('div');
       el.className = 'pagebg';

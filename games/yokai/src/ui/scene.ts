@@ -398,10 +398,15 @@ export class Scene {
       g.addColorStop(1, 'rgba(8,4,2,0.86)');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, v.cssW, v.cssH);
-      // 요괴 눈 · 보스는 어둠 속에서도 희미하게
+      // 요괴 눈 · 보스는 어둠 속에서도 희미하게 — 등불 안에서는 그림에 눈이 있으니 끈다 (얼굴 위에 노란 점이 겹쳐 보였다)
       for (const f of s.foes) {
-        const fx = ox + (f.x / SUB) * v.s, fy = oy + (f.y / SUB - FOES[f.k].h * 0.7) * v.s;
-        ctx.fillStyle = 'rgba(255,220,90,.8)';
+        // 눈 높이 = 그린 키의 ≈ 3/4 (이 게임 시트는 판정 키 × ownScale 로 크게 그려서, 판정 키 기준이면 배 · 가슴에 눈이 떴다)
+        const look = foeLook(FOES[f.k].id);
+        const eyeH = look.own && FOES[f.k].kind !== 'flyer' ? FOES[f.k].h * look.scale * 0.76 : FOES[f.k].h * 0.7;
+        const fx = ox + (f.x / SUB) * v.s, fy = oy + (f.y / SUB - eyeH) * v.s;
+        const far = (Math.hypot(fx - px, fy - py) / r - 0.55) / 0.25;
+        if (far <= 0) continue;
+        ctx.fillStyle = `rgba(255,220,90,${0.8 * Math.min(1, far)})`;
         for (const dx of [-4, 4]) { ctx.beginPath(); ctx.arc(fx + dx * v.s, fy, 2.2 * v.s, 0, TAU); ctx.fill(); }
       }
     }

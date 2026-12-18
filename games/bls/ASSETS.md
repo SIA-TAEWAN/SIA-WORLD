@@ -11,10 +11,10 @@
 | 판 바닥 칸 (기본 테마: 남보라 누빔 방석) | `public/art/floor.webp` 160×160 — `art.ts` `paintStatic` 이 칸마다 둥글게 잘라 깔고 한 칸 걸러 조금 밝게. 못 불러오면 두 색 칸. 파는 테마는 테마 색 칸 그대로 |
 | 판 틀 · 문 집 (테마) | 코드 `art.ts` `paintStatic` + `themes.ts` (판 모양이 판마다 달라 그림으로 깔 수 없다) |
 | 화면 바탕 (기본 테마: 하늘 · 솜 구름 · 조각보 언덕과 털실 뭉치) | `src/art/bg.webp` 540×968 — `style.css` `body::before` (넓은 화면에서는 가운데 띠로만). 못 불러오면 하늘 그라데이션. 파는 테마는 자기 바탕 색 |
-| 로비 카드 | `shared/images/card-bls.png` / `.webp` 640×400 (SpriteCook 한 장 그림, 글자 없음) |
+| 로비 카드 | `shared/images/card-bls.png` / `.webp` 640×400 — 2026-12-18 저녁 게임 그림으로 다시 찍음: 화면 바탕(`src/art/bg.webp` 아래쪽) + 게임과 같은 `paintLevel` 판(누빔 바닥 · 나무 상자 · 구덩이) + 앞의 큰 솜뭉치 둘, 글자 없음 (`scripts/card.ts`) |
 
 - 솜뭉치 시트 다시 만들기: SpriteCook 원본(1376×768, 4×2)을 받아 `python scripts/art.py fluffs <파일>`. 칸마다 몸통(머리 장식을 뺀 아래쪽의 가장 넓은 폭)을 재어 **몸통 가운데 (128, 142) · 몸통 너비 168** 로 맞춘다 = 코드 그림의 몸통 캔버스(130 단위)와 같은 자리라 눈 · 입이 어긋나지 않는다. 새 색을 더하거나 다시 그릴 때는 얼굴 없이 그려 달라고 해야 한다.
 - 바닥 칸 · 소품 · 화면 바탕 다시 만들기: 원본을 `art/spritecook/bls/raw/` 에 받아 (git 에 넣지 않는다) `python scripts/art.py floor|props|bg <파일>`. 소품 시트는 2×2 (나무 상자 · 쇠띠 상자 / 가시 내림 · 가시 올림) 로 받는다.
-- 로비 카드 다시 만들기: `python scripts/art.py card <파일>` → 저장소 맨 위에서 `python scripts/make-webp.py shared/images/card-bls.png`. 예전 코드 그림 카드는 `scripts/card.html` 에 남아 있다.
+- 로비 카드 다시 만들기: `npm run dev` → `/games/bls/scripts/card.html` 의 `#card` 를 Playwright 로 배율 1 로 찍어(제목이 'ready' 가 되면) `shared/images/card-bls.png` 에 저장 → 저장소 맨 위에서 `python scripts/make-webp.py shared/images/card-bls.png`. (12-17 의 SpriteCook 한 장 카드는 새 바닥 · 상자 · 바탕과 달라 바꿨다; `scripts/art.py card` 는 그런 한 장 그림을 넣을 때 쓴다.)
 
 참고 화면의 캐릭터를 베끼지 않는다.
