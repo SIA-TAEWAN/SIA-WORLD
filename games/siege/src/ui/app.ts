@@ -3,12 +3,12 @@
  * 1:1: 빠른 대전(짝짓기) · 친구 방(?room=코드) · AI 연습. 대기실에서 둘 다 준비 → 방장이 판을 연다 (net/room.ts).
  */
 import {
-  BOSS, ECON, FOE, HERO, HERO_IDS, MAX_HERO_LEVEL, MAX_UPGRADE, REGIONS, STAGE, STAGES, LEVEL_PCT, UPGRADE_KEYS, levelCost, tierOf,
+  BOSS, ECON, FOE, HERO, HERO_IDS, MAX_HERO_LEVEL, MAX_UPGRADE, REGIONS, SIEGE_RULES, STAGE, STAGES, LEVEL_PCT, UPGRADE_KEYS, levelCost, tierOf,
   type AiLevel, type Input, type MatchConfig, type Side, type SiegeResult,
 } from '../rules.ts';
 import { ApiError, LOCAL_FLAGS, rejectText, type PvpFinish, type SiegeApi, type SoloFinish } from '../net/api.ts';
 import { enterLandscape, type SoundModule } from '../net/world.ts';
-import { Room, QuickSearch, botFactory, cleanRoomCode, newRoomCode, openRoom, type RoomMeta } from '../net/room.ts';
+import { Room, QuickSearch, botFactory, cleanRoomCode, isFullDeck, newRoomCode, openRoom, type RoomMeta } from '../net/room.ts';
 import { faceUrl, foeUrl, fullUrl, regionUrl, preload, sideUrl } from '../assets.ts';
 import {
   NICK, UPGRADE_INFO, heroLockText, heroOpen, nextStage, regionLock, stageLock, type SiegeState,
@@ -742,6 +742,21 @@ export function startApp(o: AppOpts) {
   let goTimer = 0;
   let rematch = { me: '', peer: '' };
   let roomOff: (() => void)[] = [];
+  /** 상대와 규칙 판본이 다르다는 안내를 이 방에서 이미 띄웠나 */
+  let rulesTold = false;
+
+  /**
+   * 상대 기기의 규칙 판본이 내 SIEGE_RULES 와 다르면 판을 열지 않는다 (같은 입력이 기기마다 다른 결과 → 어긋남).
+   * 빠른 대전은 pairUp 이 같은 판본끼리만 짝짓는다. 안내는 방마다 한 번.
+   */
+  function rulesDiffer(peer: RoomMeta): boolean {
+    if (peer.rules === SIEGE_RULES) return false;
+    if (!rulesTold) {
+      rulesTold = true;
+      void confirmPop('상대와 판본이 달라요', '둘 다 새로고침한 뒤 다시 들어와 주세요. 같은 판본이어야 대전할 수 있어요.', '🔄 새로고침', '나중에').then((ok) => ok && location.reload());
+    }
+    return true;
+  }
 
   async function enterRoom(code: string, mode: 'friend' | 'quick') {
     await leaveRoom();
@@ -755,7 +770,8 @@ export function startApp(o: AppOpts) {
     $('roomAi').classList.add('hidden');
     $('roomStatus').textContent = '방에 들어가는 중…';
     $('seats').innerHTML = '';
-    const meta: RoomMeta = { id: o.me.id, name: o.me.name, deck: st.decks[roomDeck].slice(), ready: mode === 'quick', at: Date.now(), rating: st.rating, rules: st.rules || 1 };
+    const meta: RoomMeta = { id: o.me.id, name: o.me.name, deck: st.decks[roomDeck].slice(), ready: mode === 'quick', at: Date.now(), rating: st.rating, rules: SIEGE_RULES };
+    rulesTold = false;
     try {
       const r = await openRoom(o.local, code, meta, LOCAL_FLAGS.bot && mode === 'friend' ? botFactory() : undefined);
       room = r;
@@ -835,7 +851,7 @@ export function startApp(o: AppOpts) {
     renderRoomDecks();
     $('roomReady').textContent = r.meta.ready ? '준비 풀기' : '준비!';
     $('roomReady').classList.toggle('primary', !r.meta.ready);
-    $('roomStatus').textContent = !peer ? '상대가 들어오면 둘 다 [준비!]를 눌러요' : r.meta.ready && peer.ready ? '곧 시작해요!' : r.meta.ready ? '상대가 준비하기를 기다려요' : '덱을 고르고 [준비!]를 눌러요';
+    $('roomStatus').textContent = !peer ? '상대가 들어오면 둘 다 [준비!]를 눌러요' : peer.rules !== SIEGE_RULES ? '상대와 판본이 달라요 — 둘 다 새로고침해 주세요' : r.meta.ready && peer.ready ? '곧 시작해요!' : r.meta.ready ? '상대가 준비하기를 기다려요' : '덱을 고르고 [준비!]를 눌러요';
     $('roomEmos').innerHTML = EMOTES.map((e, i) => `<button class="emo" type="button" data-e="${i}">${e}</button>`).join('');
   }
 
@@ -898,6 +914,14 @@ export function startApp(o: AppOpts) {
     if (!r || playing || opening || !r.isHost()) return;
     const peer = r.peer();
     if (!peer || !peer.ready || !r.meta.ready) return;
+    if (rulesDiffer(peer)) return;
+    // 내 덱도 같은 판정 (cleanMeta 가 상대 덱은 이미 걸렀다) — 덜 찬 덱으로 판을 열면 createSim 이 멈춘다
+    if (!isFullDeck(r.meta.deck)) {
+      toast('덱에 영웅 6명이 겹치지 않게 있어야 해요');
+      r.update({ ready: false });
+      renderRoom();
+      return;
+    }
     opening = true;
     try {
       const m = await api.pvpOpen(peer.id, roomMode);
@@ -933,7 +957,10 @@ export function startApp(o: AppOpts) {
     const mn = Array.isArray(m.n) ? m.n : [];
     const decks: [string[], string[]] = [deckOf(md[0]), deckOf(md[1])];
     const names: [string, string] = [String(mn[0] ?? '').slice(0, 20), String(mn[1] ?? '').slice(0, 20)];
-    if (!decks[0].length || !decks[1].length) return;
+    // 6명 · 겹침 없음이 아니면 createSim 이 'bad deck' 을 던진다 → 들어가지 않는다 (siege-finish 의 isDeck 과 같은 판정)
+    if (!isFullDeck(decks[0]) || !isFullDeck(decks[1])) return;
+    const host = r.peer();
+    if (host && rulesDiffer(host)) return;
     let seed = Number(m.s) >>> 0;
     try {
       const j = await api.pvpJoin(id);
@@ -961,6 +988,20 @@ export function startApp(o: AppOpts) {
     let end: BattleEnd;
     try {
       end = await runBattle({ cfg, mode, bg: REGIONS[seed % 12].bg, snd: () => snd, bgm: (x) => bgm(x) });
+    } catch {
+      // 판을 만들지 못했다 (예: createSim 의 'bad deck') — 빈 화면에 갇히지 않게 대기실(방이 없으면 1:1 메뉴)로 돌아간다
+      $('battle').classList.add('hidden');
+      document.body.classList.remove('in-game');
+      match = null;
+      playing = false; // finally 보다 먼저 renderRoom 이 돌므로 여기서 푼다
+      clearInterval(goTimer);
+      toast('대전을 시작하지 못했어요 — 덱을 확인하고 다시 준비해 주세요');
+      if (room === r) {
+        r.update({ ready: false });
+        showScreen('room');
+        renderRoom();
+      } else openPvp();
+      return;
     } finally {
       playing = false;
       clearInterval(goTimer);

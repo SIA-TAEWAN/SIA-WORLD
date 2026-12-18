@@ -77,7 +77,7 @@ export const LIMITS = {
   rushMinSec: 90, rushMaxScore: 8000000, endlessScorePerSec: 20000, endlessScoreExtra: 100000, timeSlack: 15, catNeed: 5,
 };
 /** 서버 _ace_verify_const (180) 와 같다 — tests/sql.test.ts */
-export const VERIFY = { chunkTicks: SERVER.chunkTicks, timeSlack: SERVER.timeSlack, maxHours: 6, coinMinSec: 15 };
+export const VERIFY = { chunkTicks: SERVER.chunkTicks, timeSlack: SERVER.timeSlack, maxHours: 6, coinMinSec: SERVER.coinMinSec };
 /** 스테이지 n 을 처음 깨면 열리는 기체 (SQL ace_finish_verified 의 목록과 같다) */
 export const SHIP_BY_STAGE: ShipId[] = ['tiger', 'rabbit', 'snake', 'horse', 'sheep', 'monkey', 'rooster', 'dog', 'pig'];
 

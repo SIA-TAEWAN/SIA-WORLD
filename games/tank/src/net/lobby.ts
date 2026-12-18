@@ -21,6 +21,28 @@ export interface ChatMsg {
 
 export class LobbyFullError extends Error {}
 
+/**
+ * 다른 기기가 presence 로 보낸 meta 는 그 기기가 마음대로 정한다 → 쓰기 전에 모양을 맞춘다.
+ * meta 가 없는 항목은 버리고, 이름은 글자(16자까지) · 들어온 시각은 숫자 · 방은 글자 또는 null.
+ * (이름이 글자가 아니면 대기실 그리기가, meta 가 없으면 정렬이 예외로 멈췄다)
+ */
+export function cleanLobbyMembers(list: readonly Member<LobbyMeta>[]): Member<LobbyMeta>[] {
+  const out: Member<LobbyMeta>[] = [];
+  for (const m of list) {
+    const meta = m?.meta as Partial<LobbyMeta> | null | undefined;
+    if (!m || typeof m.key !== 'string' || !meta || typeof meta !== 'object') continue;
+    out.push({
+      ...m,
+      meta: {
+        name: String(meta.name ?? '').slice(0, 16),
+        at: Number(meta.at) || 0,
+        room: typeof meta.room === 'string' ? meta.room : null,
+      },
+    });
+  }
+  return out.sort((a, b) => a.meta.at - b.meta.at || a.key.localeCompare(b.key));
+}
+
 /** 대기실 하나 = 실시간 채널 lobby:{코드}. 접속자 목록, 채팅, 게임방 목록 */
 export class LobbySession {
   private ch: Channel<LobbyMeta>;
@@ -44,7 +66,7 @@ export class LobbySession {
     this.meta = { name: me.name, at: Date.now(), room: null };
     this.ch = backend.channel<LobbyMeta>(`lobby:${code}`, me.id);
     this.ch.onPresence((list) => {
-      const sorted = [...list].sort((a, b) => a.meta.at - b.meta.at || a.key.localeCompare(b.key));
+      const sorted = cleanLobbyMembers(list);
       // 들고 나는 사람 알림
       const keys = new Set(sorted.map((m) => m.key));
       if (this.known.size) {

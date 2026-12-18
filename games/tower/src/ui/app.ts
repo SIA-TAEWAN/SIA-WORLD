@@ -589,9 +589,10 @@ async function startPlay(floor: number | null) {
     scene: [],
   });
   fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
-  // 휴대폰이 백그라운드에서 그림(타일 · 미니맵)을 지웠다 돌아와도 되살린다 (shared/gl-guard.js) — 미니맵은 다음 그리기에서 새로
+  // 휴대폰이 백그라운드에서 그림(타일 · 미니맵)을 지웠다 돌아와도 되살린다 (shared/gl-guard.js) — 미니맵은 다음 그리기에서 새로.
+  // 다른 구역의 테마 타일은 아직 텍스처가 아니라 따로 지킨다 (구역이 바뀌는 층에서 startFloor 가 그 캔버스를 올린다)
   guardGl(game, {
-    canvases: () => [document.getElementById('mini') as HTMLCanvasElement | null],
+    canvases: () => [document.getElementById('mini') as HTMLCanvasElement | null, ...Object.values(art.themes)],
     onRestored: () => {
       if (cur) cur.miniKey = '';
     },

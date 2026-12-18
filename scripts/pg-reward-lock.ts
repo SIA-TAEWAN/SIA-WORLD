@@ -131,6 +131,10 @@ ok(lk?.plays === 9 && Date.parse(lk.unlockAt) < Date.now(), '3일이 지났어�
 // 같은 판이 두 표에 다 있으면 한 번만
 await db.query(`insert into public.play_marks (user_id, game, ref) select user_id, game, ref from public.sia_coin_logs where user_id = $1`, [idle]);
 ok((await lockOf(idle))?.plays === 9, '같은 판(게임 + ref)은 한 번만 센다');
+// 서버가 다시 돌려 보지 않는 게임의 판은 세지 않는다 (오픈빌리지 알바 포함)
+await db.query(`insert into public.play_marks (user_id, game, ref) select $1, g, 'x1' from unnest(array['openvillage', 'fruit', 'dodge']) g`, [idle]);
+ok((await lockOf(idle))?.plays === 9, '오픈빌리지 · 과일 · 피구 판은 잠금의 판 수에 안 들어감');
+await db.query(`delete from public.play_marks where user_id = $1 and ref = 'x1'`, [idle]);
 w = await attend(idle);
 ok(w.siaGot === 0 && w.locked?.plays === 9, '9판: 출석 해피코인 0');
 await plays(idle, 1);

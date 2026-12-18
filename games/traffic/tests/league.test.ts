@@ -21,6 +21,7 @@ const server = () => {
   let online = true;
   let st: Record<string, unknown> = status();
   let played = false;
+  let forfeitOk = false;
   const rpcs: { fn: string; args?: Record<string, unknown> }[] = [];
   const sent: Record<string, unknown>[] = [];
   const c: ServerClient = {
@@ -28,6 +29,12 @@ const server = () => {
       rpcs.push({ fn, args });
       if (!online) return { data: null, error: { message: 'fetch failed' } };
       if (fn === 'puzzle_league_status') return { data: st, error: null };
+      if (fn === 'puzzle_league_forfeit') {
+        if (!forfeitOk) return { data: null, error: { message: 'fetch failed' } };
+        const me = { ...(st.me as Record<string, unknown>), finished: true, resumable: false };
+        st = { ...st, me };
+        return { data: me, error: null };
+      }
       if (fn === 'puzzle_league_start') {
         if (played) return { data: null, error: { message: 'league played' } };
         return { data: { run: RUN, seed: 1, stage: 37, week: '2026-12-07', game: args?.p_game, resume: false, startedAt: STARTED }, error: null };
@@ -46,7 +53,7 @@ const server = () => {
       },
     },
   };
-  return { c, rpcs, sent, setOnline: (v: boolean) => { online = v; }, setStatus: (v: Record<string, unknown>) => { st = v; } };
+  return { c, rpcs, sent, setOnline: (v: boolean) => { online = v; }, setStatus: (v: Record<string, unknown>) => { st = v; }, setForfeitOk: (v: boolean) => { forfeitOk = v; } };
 };
 
 describe('퍼즐 주간리그 (api)', () => {
@@ -132,5 +139,41 @@ describe('퍼즐 주간리그 (api)', () => {
     // 다른 도전(다음 주)에는 걸리지 않는다
     expect(markLeagueFailed(normalizeLeagueStatus(status({ me: { ...me, startedAt: '2026-12-14T00:00:00+00:00' } })), Date.parse(STARTED))!.me!.resumable).toBe(true);
     expect(markLeagueFailed(null, 1)).toBeNull();
+  });
+  it('포기가 서버에 안 갔으면 다음 상태 읽기에서 다시 알리고, 서버가 받으면 기기 표시를 지운다', async () => {
+    const sv = server();
+    const store = mem();
+    const api = createSupabaseApi(sv.c, 'u', store);
+    const s = await api.leagueStart();
+    const me = { started: true, finished: false, recorded: false, resumable: true, startedAt: STARTED, total: 3 };
+    sv.setStatus(status({ me }));
+    api.leagueFail(s); // 포기 통신 실패
+    await Promise.resolve();
+    expect(store.m.get('siatraffic:league-failed:u')).toBe(String(Date.parse(STARTED)));
+    // 아직 통신이 안 됨: 다시 불러 보고 실패, 이 기기에서는 끝난 도전으로, 표시는 남는다
+    const n0 = sv.rpcs.filter(r => r.fn === 'puzzle_league_forfeit').length;
+    expect((await api.leagueStatus())!.me!.resumable).toBe(false);
+    expect(sv.rpcs.filter(r => r.fn === 'puzzle_league_forfeit').length).toBe(n0 + 1);
+    expect(store.m.has('siatraffic:league-failed:u')).toBe(true);
+    // 통신이 돌아옴: 다시 알리고, 서버 응답으로 맞추고, 표시를 지운다
+    sv.setForfeitOk(true);
+    const st = await api.leagueStatus();
+    expect(st!.me).toMatchObject({ finished: true, resumable: false });
+    expect(sv.rpcs.filter(r => r.fn === 'puzzle_league_forfeit').length).toBe(n0 + 2);
+    expect(store.m.has('siatraffic:league-failed:u')).toBe(false);
+    // 그 뒤로는 서버 상태 그대로 (더 부르지 않는다)
+    expect((await api.leagueStatus())!.me!.resumable).toBe(false);
+    expect(sv.rpcs.filter(r => r.fn === 'puzzle_league_forfeit').length).toBe(n0 + 2);
+    expect(sv.sent).toHaveLength(0);
+  });
+  it('다른 도전의 실패 표시는 지운다 (포기를 부르지 않는다)', async () => {
+    const sv = server();
+    const store = mem();
+    const api = createSupabaseApi(sv.c, 'u', store);
+    store.setItem('siatraffic:league-failed:u', String(Date.parse('2026-11-30T00:00:00+00:00')));
+    sv.setStatus(status({ me: { started: true, finished: false, recorded: false, resumable: true, startedAt: STARTED, total: 3 } }));
+    expect((await api.leagueStatus())!.me!.resumable).toBe(true);
+    expect(sv.rpcs.some(r => r.fn === 'puzzle_league_forfeit')).toBe(false);
+    expect(store.m.has('siatraffic:league-failed:u')).toBe(false);
   });
 });

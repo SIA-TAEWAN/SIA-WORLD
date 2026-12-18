@@ -1445,7 +1445,7 @@
     const giftDisarm = () => { clearTimeout(giftArmed); giftArmed = 0; $('#gift-send').textContent = '보내기'; };
     function fillGiftTargets(list) {
       const sel = $('#gift-to');
-      giftCount = list.length;
+      giftCount = list.filter((a) => !a.isAdmin).length; // '모두에게'는 관리자를 빼고 보낸다
       const was = sel.value;
       const opt = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; return o; };
       sel.replaceChildren(opt('', '고르기'), opt('all', '모두에게 (관리자 빼고)'), ...list.map((a) => opt(a.userId, `${a.nickname} (${a.loginId})`)));
@@ -1700,6 +1700,12 @@
       return ok;
     }
     async function copyInvite() {
+      // 내 코드를 아직 못 읽었으면(느린 망 · 실패) 다시 읽는다. 그래도 없으면 코드 없는 주소를 '복사했어요'라고 주지 않는다
+      if (!inviteCode) {
+        const st = await loadInvite().catch(() => null);
+        if (st?.code) inviteCode = st.code;
+      }
+      if (!inviteCode) return toast('초대 링크를 아직 못 불러왔어요. 잠시 뒤 다시 눌러 주세요');
       const url = inviteUrl();
       try {
         if (!navigator.clipboard?.writeText) throw new Error('no clipboard');

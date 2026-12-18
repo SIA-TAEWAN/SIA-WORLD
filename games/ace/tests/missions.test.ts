@@ -5,11 +5,11 @@ import {
   addRun, createMissionWatch, fnv, kstDay, localDay, MISSION_BONUS, MISSION_REWARD, missionConst, missionsOf, missionView, normalizeMissions,
   rowText, STAT_CAP,
 } from '../../../supabase/functions/_shared/missions.ts';
-import { DAILY_SHIPS, MISSIONS, dailyShip, missionStats } from '../../../supabase/functions/_shared/ace/missions.ts';
+import { DAILY_SHIPS, MISSIONS, MISSION_MIN_TICKS, dailyShip, missionStats } from '../../../supabase/functions/_shared/ace/missions.ts';
 import { NO_INPUT } from '../src/game/sim';
 import { SHIPS } from '../src/data/ships';
 import { LogWriter, RunReplay, type RunInfo } from '../../../supabase/functions/_shared/ace/replay.ts';
-import { createLocalApi, normalizeChunk, type Store } from '../src/net/api';
+import { VERIFY, createLocalApi, normalizeChunk, type Store } from '../src/net/api';
 import { botPlay } from './bot';
 
 const MIG = new URL('../../../supabase/migrations/', import.meta.url);
@@ -127,15 +127,32 @@ describe('판 통계 (다시 돌린 결과)', () => {
     expect(st).toEqual({ runs: 1, kills: res.kills, bosses: 2, clears: 2, total: res.score, score: res.score, time: res.seconds });
   });
   it('싸우는 중이면 runs 0, 끝없는 모드는 끝나면 runs 1', () => {
-    const r = new RunReplay({ mode: 'endless', seed: 3, ship: 'dragon', difficulty: 'normal', firstStage: 1 });
-    for (let i = 0; i < 30; i++) r.step(NO_INPUT);
+    // 가만히 있으면 9초쯤에 떨어져 미션 최소 시간(MISSION_MIN_TICKS)이 안 되므로 그때까지는 봇이 피한다
+    const r = botPlay({ mode: 'endless', seed: 3, ship: 'dragon', difficulty: 'normal', firstStage: 1 }, { maxTicks: MISSION_MIN_TICKS + 60 }).live;
     expect(r.canStep).toBe(true);
     expect(missionStats(r.result()).runs).toBe(0);
     while (r.canStep) r.step(NO_INPUT);
+    expect(r.ticks).toBeGreaterThanOrEqual(MISSION_MIN_TICKS);
     const st = missionStats(r.result());
     expect(st.runs).toBe(1);
     expect(st.clears).toBe(0);
     expect(st.time).toBe(r.result().seconds);
+  });
+  it('입력 없이 끝낸 0틱 판 · 해피코인 최소 시간보다 짧은 판은 미션에 세지 않는다 (판 수도 0)', () => {
+    expect(MISSION_MIN_TICKS).toBe(VERIFY.coinMinSec * 60);
+    const info: RunInfo = { mode: 'endless', seed: 3, ship: 'dragon', difficulty: 'normal', firstStage: 1 };
+    // 0틱: 기록 '' · final (sim 이 없어 playing = false)
+    const zero = new RunReplay(info);
+    zero.feed('');
+    const z = zero.result();
+    expect(z.playing).toBe(false);
+    expect(z.ticks).toBe(0);
+    const none = { runs: 0, kills: 0, bosses: 0, clears: 0, total: 0, score: 0, time: 0 };
+    expect(missionStats(z)).toEqual(none);
+    // 한계 바로 아래 / 바로 위 (판이 끝났다고 치고)
+    const base = { playing: false, kills: 12, bosses: 0, clears: 0, score: 3000, seconds: 20 };
+    expect(missionStats({ ...base, ticks: MISSION_MIN_TICKS - 1 })).toEqual(none);
+    expect(missionStats({ ...base, ticks: MISSION_MIN_TICKS })).toEqual({ runs: 1, kills: 12, bosses: 0, clears: 0, total: 3000, score: 3000, time: 20 });
   });
   it('이 필드가 없던 옛 상태(ace_runs.state)도 이어 돌린다 (0 부터)', () => {
     const info: RunInfo = { mode: 'endless', seed: 3, ship: 'dragon', difficulty: 'normal', firstStage: 1 };
@@ -185,12 +202,14 @@ describe('오늘의 도전', () => {
       const d = await api.dailyStart();
       expect(d.ship).toBe(today.ship);
       const info: RunInfo = { mode: 'endless', seed: d.seed, ship: d.ship, difficulty: 'normal', firstStage: 1 };
-      const r = new RunReplay(info), w = new LogWriter();
-      // 판마다 다른 길이 (오래 버틴 판이 점수가 높다)
-      const kx = i === 0 ? 0 : 1;
-      while (r.canStep && r.ticks < 60 * 60 * 3) { const inp = { ...NO_INPUT, kx: r.ticks % 240 < 120 ? kx : -kx }; r.step(inp); w.push(inp); }
+      // 판마다 다른 길이 (오래 버틴 판이 점수가 높다). 미션 · 해피코인 최소 시간(MISSION_MIN_TICKS)을 넘기도록 봇이 버티다가 손을 놓는다
+      const bot = botPlay(info, { maxTicks: MISSION_MIN_TICKS + 60 + i * 300 });
+      expect(bot.chunks).toHaveLength(1);
+      const r = bot.live, w = new LogWriter();
+      while (r.canStep && r.ticks < 60 * 60 * 3) { r.step(NO_INPUT); w.push(NO_INPUT); }
       t += r.ticks / 60 * 1000 + 1000;
-      const a = await api.chunk(d.run, 0, w.take().log, true);
+      await api.chunk(d.run, 0, bot.chunks[0], false);
+      const a = await api.chunk(d.run, 1, w.take().log, true);
       scores.push(r.result().score);
       expect(a.daily?.day).toBe('2026-12-07');
       expect(a.daily?.best).toBe(Math.max(...scores));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ATTIC_BLOCKED, ATTIC_FURNITURE, BLOCKED, CONST, FOODS, FURNITURE, POT_PRICES, SHOP } from '../src/data/balance';
+import { ATTIC_BLOCKED, ATTIC_FURNITURE, BLOCKED, CAT_NEED, CONST, FOODS, FURNITURE, POT_PRICES, SHOP } from '../src/data/balance';
 
 /** 수치 파일(balance.ts) 안에서 서로 맞아야 하는 것 (예전에는 tests/sql.test.ts 가 SQL 사본과 함께 보던 것) */
 describe('수치끼리 맞다', () => {
@@ -16,13 +16,17 @@ describe('수치끼리 맞다', () => {
     }
   });
 
-  it('다락방: 첫 고양이 7단계에 열리고 가구 12개는 가구 표 · 상점(가구 탭, 하나만, 엽전)에 있다', () => {
+  it('다락방: 첫 고양이 6단계에 열리고 가구 12개는 가구 표 · 상점(가구 탭, 하나만, 엽전)에 있다', () => {
     expect(CONST.attic_need).toBe(6);
     expect(ATTIC_FURNITURE.length).toBe(12);
     for (const id of ATTIC_FURNITURE) {
       expect(FURNITURE.some((f) => f.id === id), id).toBe(true);
       expect(SHOP.find((i) => i.id === `furniture:${id}`), id).toMatchObject({ tab: 'furniture', once: 1, sia: 0 });
     }
+  });
+
+  it('입양: 첫 고양이 친밀도 4 · 6 · 8 단계에 둘째 · 셋째 · 넷째 (2026-12-18 사용자)', () => {
+    expect(CAT_NEED).toEqual([4, 6, 8]);
   });
 
   it('츄르는 해피코인 4개 (PRD) · 기본 사료는 공짜 (엽전 0 이어도 밥은 준다)', () => {

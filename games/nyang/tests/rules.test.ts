@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONST, LOVE_NEED, PERSONALITIES, PERSONALITY, POT_PRICES, kstDay, loveAt, loveLevel, shelterKittens } from '../src/data/balance';
+import { CAT_NEED, CONST, LOVE_NEED, PERSONALITIES, PERSONALITY, POT_PRICES, kstDay, loveAt, loveLevel, shelterKittens } from '../src/data/balance';
 import {
   RuleError, adopt, brush, buy, churu, exchange, expandPots, harvest, plant, potGrown, potReadyAt, potStage, sell, treat, waterPot, clean, cleanOf, cure, feed, gift, play, playStart, seen, fullOf, levelsOf, lin, linHalfAt, linZeroAt, moodOf, newState, pet, poopsOf, settle, spotKind, visit, water, waterOf,
   type NyangState,
@@ -265,7 +265,7 @@ describe('감기 기운', () => {
 });
 
 describe('입양', () => {
-  it('이름 · 털 색 · 성격 검사, 첫 고양이 친밀도 4 · 7 · 10 에 한 마리씩 (최대 4마리)', () => {
+  it('이름 · 털 색 · 성격 검사, 첫 고양이 친밀도 CAT_NEED (4 · 6 · 8) 에 한 마리씩 (최대 4마리)', () => {
     const s0 = newState();
     err(() => adopt(s0, 'pink', 'calm', '나비', T0), 'bad color');
     err(() => adopt(s0, 'white', 'grumpy', '나비', T0), 'bad personality');
@@ -277,7 +277,9 @@ describe('입양', () => {
     expect(cat(a.state)).toMatchObject({ name: '치즈 냥', color: 'cheese', pattern: null, personality: 'playful' });
     err(() => adopt(a.state, 'black', 'calm', '까망', T0), 'no room');
     let s = a.state;
-    for (const [lv, slot] of [[4, 2], [7, 3], [10, 4]] as const) {
+    for (const [lv, slot] of CAT_NEED.map((lv, i) => [lv, i + 2] as const)) {
+      s = { ...s, cats: s.cats.map((c) => (c.slot === 1 ? { ...c, love: loveAt(lv) - 1 } : c)) };
+      err(() => adopt(s, 'gray', 'lazy', '회색이', T0), 'no room');
       s = { ...s, cats: s.cats.map((c) => (c.slot === 1 ? { ...c, love: loveAt(lv) } : c)) };
       const r = adopt(s, 'gray', 'lazy', '회색이', T0);
       expect(r.slot).toBe(slot);
@@ -607,7 +609,7 @@ describe('5단계: 꾸미기 · 꽃병 · 앨범 · 추가 입양', () => {
     expect(vase(s, '', T0).state.profile.layout.vase).toBeUndefined();
   });
 
-  it('다락방: 첫 고양이 7단계에 열림 · 가구는 한 방에만 · 다락방 가구는 열린 뒤에 산다', async () => {
+  it('다락방: 첫 고양이 CONST.attic_need 단계에 열림 · 가구는 한 방에만 · 다락방 가구는 열린 뒤에 산다', async () => {
     const { place, placeAttic, atticOpen, atticItems, layoutItems } = await import('../src/game/rules');
     let s = start();
     s.profile.coins = 5000;
@@ -657,10 +659,12 @@ describe('5단계: 꾸미기 · 꽃병 · 앨범 · 추가 입양', () => {
     expect(photo(s, 1, 'sit', 'blink', 1, 0, '', T0).id).toBe(CONST.album_max + 1);
   });
 
-  it('추가 입양: 첫 고양이 친밀도 4 · 7 · 10 단계', () => {
+  it('추가 입양: 첫 고양이 친밀도 CAT_NEED (4 · 6 · 8) 단계', () => {
     let s = start();
     err(() => adopt(s, 'gray', 'lazy', '회색이', T0), 'no room');
-    for (const [lv, n] of [[4, 2], [7, 3], [10, 4]]) {
+    for (const [lv, n] of CAT_NEED.map((lv, i) => [lv, i + 2] as const)) {
+      s.cats[0].love = loveAt(lv) - 1;
+      err(() => adopt(s, 'gray', 'lazy', '아직', T0), 'no room');
       s.cats[0].love = loveAt(lv);
       s = adopt(s, 'gray', 'lazy', `냥${n}`, T0).state;
       expect(s.cats.length).toBe(n);

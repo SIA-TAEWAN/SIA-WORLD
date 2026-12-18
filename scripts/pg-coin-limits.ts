@@ -119,6 +119,7 @@ for (const [game, sql] of [
   ['dodge', `insert into public.dodge_runs (user_id, level, stage, team, seed, started_at, finished_at, won) values ($1, 'easy', 1, '{rat}', 1, now() - make_interval(secs => $2), now(), false) returning 'run:' || id::text r`],
   ['charge', `insert into public.charge_runs (user_id, stage_id, leader, started_at, finished_at) values ($1, 's1', 'rat', now() - make_interval(secs => $2), now()) returning id::text r`],
   ['siege', `insert into public.siege_runs (user_id, stage, seed, deck, levels, upgrades, rules, started_at, finished_at) values ($1, 's1', 1, '{}', '{}', '{}', 1, now() - make_interval(secs => $2), now()) returning 'run:' || id::text r`],
+  ['fruit', `insert into public.fruit_runs (user_id, seed, started_at, finished_at) values ($1, 1, now() - make_interval(secs => $2), now()) returning 'run:' || id::text r`],
 ] as const) {
   ok((await grant(u, game, await one(sql, [u, game === 'dodge' ? 12 : 3]))) === false, `${game}: 짧은 판은 코인 없음`);
   ok((await grant(u, game, await one(sql, [u, 90]))) === true, `${game}: 90초 판은 1코인`);

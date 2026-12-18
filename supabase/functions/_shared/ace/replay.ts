@@ -32,6 +32,8 @@ export const SERVER = {
   cutTicks: 14_400,
   /** 게임 시간이 실제 지난 시간보다 이만큼(초)까지 길어도 받는다 */
   timeSlack: 30,
+  /** 이 길이(초, 게임 시간 = ticks / 60) 미만인 판은 해피코인도 하루 미션도 없다 (SQL ace_finish_verified 의 p_ticks >= coinMinSec * 60) */
+  coinMinSec: 15,
 } as const;
 
 export type AceMode = 'arcade' | 'rush' | 'endless';

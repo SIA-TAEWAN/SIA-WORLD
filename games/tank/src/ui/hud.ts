@@ -551,6 +551,7 @@ export class Hud {
   }
 }
 
+/** 받은 값이 글자가 아니어도(다른 기기가 보낸 숫자 · null 등) 멈추지 않게 먼저 글자로 바꾼다 */
 export function escapeHtml(s: string) {
-  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
