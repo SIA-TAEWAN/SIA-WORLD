@@ -84,7 +84,7 @@ export async function layerSheets(names: string[]): Promise<HTMLCanvasElement[]>
   const chins = chinCache.get(`${kind}:${names[fi]}`) ?? chinsOf(raw[fi]);
   chinCache.set(`${kind}:${names[fi]}`, chins);
   return raw.map((cv, i) => {
-    return chibiCache(`${kind}:${names[i]}|${names[fi]}`, () => chibifyOne(cv, chins));
+    return chibiCache(`${kind}:${names[i]}|${names[fi]}`, () => chibifyOne(cv, chins, names[i].startsWith('hair_')));
   });
 }
 let empty: HTMLCanvasElement | null = null;
@@ -123,7 +123,11 @@ export function chibify(layers: HTMLCanvasElement[], faceIdx: number): HTMLCanva
   const chins = chinsOf(face);
   return layers.map((src) => chibifyOne(src, chins));
 }
-function chibifyOne(src: HTMLCanvasElement, chins: number[]): HTMLCanvasElement {
+/**
+ * thinTop (머리카락 레이어): 머리를 1.36배로 키우면 원본의 몇 줄은 두 줄이 된다. 머리 꼭대기의 테두리 줄이 그 줄이면
+ * 윗선이 2px 로 두꺼워져 상투 · 올림 머리가 납작하게 눌려 보인다 → 세로줄마다 맨 위 점이 '두 줄이 된 줄' 의 윗줄이면 그 점을 지워 1px 로 되돌린다.
+ */
+function chibifyOne(src: HTMLCanvasElement, chins: number[], thinTop = false): HTMLCanvasElement {
   const cv = document.createElement('canvas');
   cv.width = src.width;
   cv.height = src.height;
@@ -148,9 +152,30 @@ function chibifyOne(src: HTMLCanvasElement, chins: number[]): HTMLCanvasElement 
       // 머리: 칸 가운데를 축으로 키워 턱 끝 테두리(머리의 맨 아랫줄)가 옷깃 바로 위에 얹히게 — 1px 만 겹친다 (2px 이면 옷깃이 턱 선을 덮는다)
       g.drawImage(src, x0 + FRAME_PAD, y0, FILE_FRAME_W, neck, x0 + FRAME_PAD + (FILE_FRAME_W - headW) / 2, by - headH + 1, headW, headH);
       g.restore();
+      if (thinTop) thinHeadTop(g, x0, y0, Math.min(FRAME_H, by - y0 + 1), by - headH + 1 - y0, neck / headH);
     }
   }
   return cv;
+}
+/** 한 칸의 머리 부분(칸 위에서 h 줄)에서, 세로줄마다 맨 위 점이 아랫줄과 같은 원본 줄에서 온 것이면 지운다 (top = 키운 머리의 첫 줄, k = 원본 줄 / 키운 줄) */
+function thinHeadTop(g: CanvasRenderingContext2D, x0: number, y0: number, h: number, top: number, k: number) {
+  if (h < 2) return;
+  const img = g.getImageData(x0, y0, FRAME_W, h);
+  const d = img.data;
+  const srcRow = (y: number) => Math.floor((y - top + 0.5) * k);
+  const solid = (x: number, y: number) => x >= 0 && x < FRAME_W && y >= 0 && d[(y * FRAME_W + x) * 4 + 3] > 0;
+  const cut: number[] = [];
+  for (let x = 0; x < FRAME_W; x++) {
+    for (let y = 0; y < h - 1; y++) {
+      if (!solid(x, y)) continue;
+      // 비스듬히 위에 이웃 점이 있으면(둥근 모서리 · 고리) 지우지 않는다 — 지우면 테두리가 끊긴다
+      if (y >= top && srcRow(y) === srcRow(y + 1) && !solid(x - 1, y - 1) && !solid(x + 1, y - 1)) cut.push((y * FRAME_W + x) * 4 + 3);
+      break;
+    }
+  }
+  if (!cut.length) return;
+  for (const i of cut) d[i] = 0;
+  g.putImageData(img, x0, y0);
 }
 /** 타일 시트 파일 이름: 1구역(stone)은 tiles.png, 다른 테마는 tiles-<테마>.png (floors.json 의 theme) */
 export const tileFile = (theme: string) => (theme === 'stone' ? 'tiles.png' : `tiles-${theme}.png`);

@@ -811,7 +811,8 @@ export class GameScene extends Phaser.Scene {
     if (d < 40) return;
     const ux = dx / d;
     const uy = dy / d;
-    const r = 22 + Math.sin(t * 6) * 2;
+    // 위쪽을 가리킬 때는 더 멀리: 머리(2등신이라 몸 가운데에서 30px 위까지)와 머리 장식을 가리지 않게 머리 위로 올린다
+    const r = 22 + Math.max(0, -uy) * 16 + Math.sin(t * 6) * 2;
     const cx = px + ux * r;
     const cy = py + uy * r;
     const tip = { x: cx + ux * 7, y: cy + uy * 7 };
