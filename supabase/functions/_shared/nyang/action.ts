@@ -28,7 +28,8 @@ const b = (v: unknown): boolean => v === true;
 
 export const ACTIONS: Record<string, Action> = {
   state: (st, a, t) => visit(st, b(a[0]), t),
-  adopt: (st, a, t) => adopt(st, s(a[0]), s(a[1]), s(a[2]), t),
+  // a[3] = 무늬 (2026-12-18, 없으면 무늬 없음 — 옛 화면은 3개만 보낸다)
+  adopt: (st, a, t) => adopt(st, s(a[0]), s(a[1]), s(a[2]), t, a[3] == null ? '' : s(a[3])),
   feed: (st, a, t) => feed(st, n(a[0]), a[1] == null ? 'basic' : s(a[1]), t),
   water: (st, a, t) => water(st, n(a[0]), t),
   clean: (st, a, t) => clean(st, n(a[0]), t),

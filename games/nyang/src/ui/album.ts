@@ -65,28 +65,31 @@ const asPose = (p: string): PoseId => (p in POSE_IMAGE ? (p as PoseId) : 'sit');
 /** 그림을 다 만든 뒤 img 에 넣는다 (털 색 바꾸기는 비동기) */
 function fillCats(root: HTMLElement) {
   for (const im of root.querySelectorAll<HTMLImageElement>('img[data-cat]')) {
-    const [color, pose] = im.dataset.cat!.split(':');
-    void catArt(asColor(color), POSE_IMAGE[asPose(pose)]).then((u) => (im.src = u), () => undefined);
+    const [color, pose, pattern] = im.dataset.cat!.split(':');
+    void catArt(asColor(color), POSE_IMAGE[asPose(pose)], pattern || null).then((u) => (im.src = u), () => undefined);
   }
 }
 
+/** 지금 함께 사는 고양이의 무늬 (자리 → 무늬). 사진에는 무늬를 남기지 않는다 — 고양이는 자리를 떠나지 않고 무늬도 바뀌지 않아 지금 것을 쓴다 */
+export type PatternOf = (slot: number) => string | null;
+
 /** 사진 한 장 (다시 그리기) */
-export function photoHtml(p: Photo, big = false): string {
+export function photoHtml(p: Photo, big = false, patternOf: PatternOf = () => null): string {
   const shot = shotUrl(p.id);
   if (shot)
     return `<div class="photo shot ${big ? 'big' : ''}" data-photo="${p.id}"><img class="pshot" src="${esc(shot)}" alt="" draggable="false">
     <div class="pcap"><b>${esc(BEHAVIOR[p.behavior]?.name ?? p.behavior)}</b><small>${esc(p.name)} · ${when(p.at)}</small></div></div>`;
-  const cat = (color: string, pose: string, face: number, cls: string) =>
-    `<img class="pcat ${cls}" data-cat="${esc(color)}:${esc(pose)}" alt="" draggable="false" style="--face:${face}">`;
+  const cat = (slot: number, color: string, pose: string, face: number, cls: string) =>
+    `<img class="pcat ${cls}" data-cat="${esc(color)}:${esc(pose)}:${esc(patternOf(slot) ?? '')}" alt="" draggable="false" style="--face:${face}">`;
   return `<div class="photo t-${TOD(p.at)} ${big ? 'big' : ''}" data-photo="${p.id}">
     <div class="pfloor"></div>
-    ${p.mate ? cat(p.mate.color, p.mate.pose, -p.face, 'mate') : ''}
-    ${cat(p.color, p.pose, p.face, p.mate ? 'main two' : 'main')}
+    ${p.mate ? cat(p.mate.slot, p.mate.color, p.mate.pose, -p.face, 'mate') : ''}
+    ${cat(p.slot, p.color, p.pose, p.face, p.mate ? 'main two' : 'main')}
     <div class="pcap"><b>${esc(BEHAVIOR[p.behavior]?.name ?? p.behavior)}</b><small>${esc(p.name)} · ${when(p.at)}</small></div></div>`;
 }
 
 /** 그림을 못 불러온 사진(파일이 없는 서명 주소 등)은 그동안 다시 그린 사진으로 바꾼다 */
-function watchBrokenShots(root: HTMLElement, find: (id: number) => Photo | undefined) {
+function watchBrokenShots(root: HTMLElement, find: (id: number) => Photo | undefined, patternOf: PatternOf) {
   root.addEventListener(
     'error',
     (e) => {
@@ -99,7 +102,7 @@ function watchBrokenShots(root: HTMLElement, find: (id: number) => Photo | undef
       shots.set(id, { url: '', until: Date.now() + SIGNED_MS });
       if (!box || !p) return;
       const tmp = document.createElement('div');
-      tmp.innerHTML = photoHtml(p, box.classList.contains('big'));
+      tmp.innerHTML = photoHtml(p, box.classList.contains('big'), patternOf);
       const el = tmp.firstElementChild as HTMLElement;
       box.replaceWith(el);
       fillCats(el);
@@ -123,20 +126,22 @@ export function openAlbum(ctx: RoomCtx, tab0: 'album' | 'book' = 'album') {
   const body = dim.querySelector<HTMLElement>('.shop-body')!;
   const close = () => dim.remove();
   const findPhoto = (id: number) => ctx.state().album.find((x) => x.id === id);
-  watchBrokenShots(dim, findPhoto);
+  const patternOf: PatternOf = (slot) => ctx.state().cats.find((c) => c.slot === slot)?.pattern ?? null;
+  watchBrokenShots(dim, findPhoto, patternOf);
 
   function paint() {
     const s = ctx.state();
     for (const b of dim.querySelectorAll<HTMLElement>('[data-tab]')) b.classList.toggle('sel', b.dataset.tab === tab);
     const n = s.album.length;
-    const seen = new Map<string, ColorId>();
-    for (const c of s.cats) for (const id of c.seen) if (!seen.has(id)) seen.set(id, c.color);
+    // 도감 그림은 그 행동을 처음 본 고양이의 모습으로 (털 색 + 무늬)
+    const seen = new Map<string, { color: ColorId; pattern: string | null }>();
+    for (const c of s.cats) for (const id of c.seen) if (!seen.has(id)) seen.set(id, { color: c.color, pattern: c.pattern });
     dim.querySelector('[data-tab="album"]')!.textContent = `앨범 ${n}/${CONST.album_max}`;
     dim.querySelector('[data-tab="book"]')!.textContent = `행동 도감 ${[...seen.keys()].filter((k) => BEHAVIOR[k]).length}/${BEHAVIORS.length}`;
     if (tab === 'album') {
       body.innerHTML = n
         ? `<p class="likes">고양이를 누르고 [📷 사진] · 아래 띠의 📷 로 찍어요. ${CONST.album_max}장까지 (눌러서 크게 보기 · 지우기)</p>
-           <div class="album-grid">${[...s.album].reverse().map((p) => photoHtml(p)).join('')}</div>`
+           <div class="album-grid">${[...s.album].reverse().map((p) => photoHtml(p, false, patternOf)).join('')}</div>`
         : '<p class="likes empty-note">아직 사진이 없어요.<br/>고양이가 귀여운 행동을 할 때 📷 를 눌러 찍어 보세요</p>';
     } else {
       const lv = Math.max(1, ...s.cats.map((c) => ctx.level(c.slot)));
@@ -144,7 +149,7 @@ export function openAlbum(ctx: RoomCtx, tab0: 'album' | 'book' = 'album') {
         <div class="book-grid">${BEHAVIORS.map((b) => {
           const col = seen.get(b.id);
           const locked = !col && lv < b.level;
-          return `<div class="bcell ${col ? 'on' : 'off'}"><div class="bimg"><img data-cat="${col ?? 'white'}:${b.pose}" alt="" draggable="false"></div>
+          return `<div class="bcell ${col ? 'on' : 'off'}"><div class="bimg"><img data-cat="${col?.color ?? 'white'}:${b.pose}:${col?.pattern ?? ''}" alt="" draggable="false"></div>
             <b>${col ? esc(b.name) : '???'}</b><small>${col ? '' : locked ? `친밀도 ${b.level}단계` : '아직 못 봤어요'}</small></div>`;
         }).join('')}</div>`;
     }
@@ -164,10 +169,10 @@ export function openAlbum(ctx: RoomCtx, tab0: 'album' | 'book' = 'album') {
     if (!p) return;
     const v = document.createElement('div');
     v.className = 'dim photo-dim';
-    v.innerHTML = `<div class="photo-view">${photoHtml(p, true)}
+    v.innerHTML = `<div class="photo-view">${photoHtml(p, true, patternOf)}
       <div class="photo-btns"><button class="btn" type="button" data-del>🗑️ 지우기</button><button class="btn primary" type="button" data-close>닫기</button></div></div>`;
     document.body.append(v);
-    watchBrokenShots(v, findPhoto);
+    watchBrokenShots(v, findPhoto, patternOf);
     fillCats(v);
     // 사진을 열 때마다 '한 번 더' 를 처음부터 (예전엔 닫았다 다시 열면 한 번만 눌러도 지워졌다)
     armed = 0;

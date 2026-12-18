@@ -38,7 +38,8 @@ export interface NyangApi {
   now(): number;
   /** 내 상태. entry: 게임에 들어올 때만 true → away (떠나 있던 초) */
   state(entry?: boolean): Promise<{ state: NyangState; away: number }>;
-  adopt(color: string, personality: string, name: string): Promise<{ state: NyangState; slot: number }>;
+  /** pattern: 보호소의 무늬 아기 고양이를 고르면 그 무늬 (없으면 생략) */
+  adopt(color: string, personality: string, name: string, pattern?: string | null): Promise<{ state: NyangState; slot: number }>;
   feed(slot: number, food?: string): Promise<CareOut>;
   water(slot: number): Promise<CareOut>;
   clean(slot: number): Promise<CareOut & { gift: number; poops: number }>;
@@ -175,8 +176,8 @@ async function createSupabaseApi(): Promise<NyangApi> {
       const d = await act('state', [entry]);
       return { state: cleanState(d.state), away: num(d.away) };
     },
-    async adopt(color, personality, name) {
-      const d = await act('adopt', [color, personality, name]);
+    async adopt(color, personality, name, pattern) {
+      const d = await act('adopt', pattern ? [color, personality, name, pattern] : [color, personality, name]);
       return { state: cleanState(d.state), slot: num(d.slot, 1) };
     },
     feed: async (slot, food = 'basic') => care(await act('feed', [slot, food])),
@@ -368,7 +369,7 @@ function createLocalApi(): NyangApi {
       s.state = adopt(s.state, k.color, k.personality, names[s.state.cats.length - 1], Math.floor(t0)).state;
     }
   }
-  // &pattern=tuxedo,calico: 고양이 무늬 그림 보기 (자리 순서대로, 화면 전용 — 규칙은 아직 무늬를 주지 않는다. none = 무늬 지우기)
+  // &pattern=tuxedo,calico: 고양이 무늬 그림 보기 (자리 순서대로, 확인용 — 규칙에서는 보호소에 무늬 고양이가 온 날 입양해야 생긴다. none = 무늬 지우기)
   const pats = params.get('pattern');
   if (pats) {
     const list = pats.split(',');
@@ -409,7 +410,7 @@ function createLocalApi(): NyangApi {
     kind: 'local',
     now,
     state: (entry = false) => step((st, at) => visit(st, entry, at)),
-    adopt: (color, personality, name) => step((st, at) => adopt(st, color, personality, name, at)),
+    adopt: (color, personality, name, pattern) => step((st, at) => adopt(st, color, personality, name, at, pattern ?? '')),
     feed: (slot, food = 'basic') => step((st, at) => feed(st, slot, food, at)),
     water: (slot) => step((st, at) => water(st, slot, at)),
     clean: (slot) => step((st, at) => clean(st, slot, at)),
@@ -535,6 +536,7 @@ export function errorText(e: unknown): string {
       'already curing': '담요를 덮고 쉬는 중이에요',
       'no room': '지금은 더 입양할 수 없어요',
       'bad name': '이름은 한글 · 영문 · 숫자로 1~8글자예요',
+      'bad pattern': '그 아기 고양이는 벌써 다른 집으로 갔어요. 보호소를 다시 봐 주세요',
       'need login': '로그인이 필요해요',
       'game closed': '지금은 닫혀 있는 게임이에요',
       'no toy': '아직 없는 장난감이에요',

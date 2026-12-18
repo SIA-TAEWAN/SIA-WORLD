@@ -10,7 +10,7 @@
  * 상태는 서버가 준 기록을 서버 시각으로 풀어서(game/rules.ts) 보여 준다. 돌보기는 모두 api 를 거친다.
  */
 import {
-  BEHAVIOR, BEHAVIORS, CAT_NEED, CHURU, CHURU_IDS, COLOR, CONST, FOOD, FOODS, FURNITURE_NAME, FURNITURE_OF, PERSONALITY, PLANT, SEED_IDS, SEED_NAME, SPOT_NAME, TOYS, TOY_IDS, kstDay, kstHour, loveLevel,
+  BEHAVIOR, BEHAVIORS, CAT_NEED, CHURU, CHURU_IDS, CONST, FOOD, FOODS, FURNITURE_NAME, FURNITURE_OF, PERSONALITY, PLANT, SEED_IDS, SEED_NAME, SPOT_NAME, TOYS, TOY_IDS, kstDay, kstHour, loveLevel,
   type ChuruId, type FoodId, type ToyId,
 } from '../data/balance';
 import { WINDOW_GLASS } from '../data/world.gen';
@@ -23,7 +23,7 @@ import { ATTIC_BTN_HTML, ATTIC_FLOOR_HTML, ATTIC_WALL_HTML, mountAttic } from '.
 import { clearClaims, devAct, follow, freeSpot, think } from './behavior';
 import { BOWL_AREA, BOWL_LIP, CatActor, bowlWidth, catScale, type Act, type Spot2 } from './cat';
 import { FloorGrid, findPath, type Rect } from './path';
-import { photoPose, preloadColor, roomArtScale, setArtScale } from './catart';
+import { coatDot, coatName, photoPose, preloadColor, roomArtScale, setArtScale } from './catart';
 import { buzz, esc, floatAt, getSound, josa, setVibe, sfx, toast, vibeOn } from './common';
 import { clamp, type CatView, type FurnView, type Prop, type PropName, type RoomCtx, type TimeOfDay } from './ctx';
 import { playGame } from './play';
@@ -171,7 +171,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     const i = state.cats.indexOf(c);
     const x = BOWL_AREA.x0 + ((i + 0.5) * (BOWL_AREA.x1 - BOWL_AREA.x0)) / n;
     const w = bowlWidth(n);
-    const dot = `<i class="bowl-dot" style="--dot:rgb(${COLOR[c.color].rgb.join(',')})"></i>`;
+    const dot = `<i class="bowl-dot" style="--dot:${coatDot(c.color, c.pattern)}"></i>`;
     const fEl = document.createElement('div');
     fEl.className = n > 1 ? 'prop bowl many' : 'prop bowl';
     fEl.setAttribute('role', 'button');
@@ -1461,7 +1461,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     const l = loveLevel(c.love);
     const body = sheet.querySelector('.sheet-body')!;
     const chips = state.cats.length > 1
-      ? `<div class="cat-chips">${state.cats.map((x) => `<button type="button" class="chip ${x.slot === sheetSlot ? 'sel' : ''}" data-chip="${x.slot}"><i style="--dot:rgb(${COLOR[x.color].rgb.join(',')})"></i>${esc(x.name)}</button>`).join('')}</div>`
+      ? `<div class="cat-chips">${state.cats.map((x) => `<button type="button" class="chip ${x.slot === sheetSlot ? 'sel' : ''}" data-chip="${x.slot}"><i style="--dot:${coatDot(x.color, x.pattern)}"></i>${esc(x.name)}</button>`).join('')}</div>`
       : '';
     const head = `<button class="btn iconbtn close" type="button" data-close aria-label="닫기">✕</button>${chips}<h3>${esc(c.name)}</h3>`;
     if (sheetMode === 'toys') {
@@ -1496,7 +1496,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     const churuHave = CHURU_IDS.reduce((s, id) => s + itemCount(state.profile, `churu:${id}`), 0);
     const seenN = c.seen.filter((id) => BEHAVIOR[id]).length;
     setHtml(body, `${head}
-      <div class="ai-head"><span class="tag">${COLOR[c.color].name}</span><span class="tag pink">${p.name}</span>${lv.sick ? `<span class="tag blue">${lv.curing ? '쉬는 중' : '감기 기운'}</span>` : ''}</div>
+      <div class="ai-head"><span class="tag">${coatName(c.color, c.pattern)}</span><span class="tag pink">${p.name}</span>${lv.sick ? `<span class="tag blue">${lv.curing ? '쉬는 중' : '감기 기운'}</span>` : ''}</div>
       <div class="love"><span>친밀도 <b>Lv${l.level}</b></span><div class="track"><i style="width:${l.need ? Math.round((l.have / l.need) * 100) : 100}%"></i></div><em>${l.need ? `${Math.floor((l.have / l.need) * 100)}%` : '최고'}</em></div>
       ${bar('배부름', ico('objects-bowl-food-full', '🍚'), lv.full)}
       ${bar('목마름', ico('objects-bowl-water-full', '💧'), lv.water, lv.spoiled ? ' · 상함' : '')}
