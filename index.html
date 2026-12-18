@@ -95,6 +95,8 @@
     .top .logo b { color: var(--white); font-weight: inherit; }
     .top .me { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--pill); color: var(--white); padding: 5px 12px; border-radius: var(--radius-item); border: 0; font-family: inherit; cursor: pointer; }
     .top .me::after { content: ' ✏️'; font-size: 13px; }
+    /* 닉네임이 길어도 '로그 / 아웃' 두 줄로 깨지지 않게 (닉네임 쪽이 … 로 줄어든다) */
+    .top .small { flex: 0 0 auto; white-space: nowrap; }
     .nick-box .field { margin-top: 4px; }
     .nick-box .nick-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
     .nick-box .nick-btns .btn { margin-top: 0; }
@@ -108,6 +110,10 @@
     .small { width: auto; display: inline-block; margin: 0; padding: 5px 12px; font-size: 15px; border-radius: var(--radius-item);
       background: var(--white); color: var(--ink); box-shadow: 0 3px 0 var(--outline); }
     .small:active:not(:disabled) { box-shadow: 0 1px 0 var(--outline); }
+    /* 작은 버튼(보이는 높이 37~40px)도 손가락으로 누를 만하게: 보이는 크기는 그대로, 누르는 자리만 위아래로 넓혀 44px 이상 (inset 은 테두리 안쪽 기준이라 테두리 3px + 5px)
+       (로비에 붙는 출석 · 주말 · 리그 · 도전장 카드의 .btn.small 도 같이 넓어진다) */
+    .small { position: relative; }
+    .small::after { content: ''; position: absolute; inset: -8px -5px; }
     /* 아래 여백: 화면에 붙은 ⚙️ 단추(44px + 12px)가 맨 끝 게임 카드를 가리지 않게 */
     main.lobby { max-width: 960px; margin: 0 auto;
       padding: 8px calc(16px + env(safe-area-inset-right, 0px)) calc(72px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px)); }
@@ -283,7 +289,9 @@
     .ios-hint .txt { flex: 1; min-width: 0; }
     .ios-hint b { display: block; font-weight: normal; font-size: 16px; }
     .ios-hint small { display: block; color: var(--ink-soft); font-size: 13px; margin-top: 2px; line-height: 1.4; }
-    .ios-hint .close { flex: 0 0 auto; background: none; border: none; color: var(--ink-soft); font-size: 18px; cursor: pointer; padding: 0 2px; }
+    .ios-hint .close { flex: 0 0 auto; background: none; border: none; color: var(--ink-soft); font-size: 18px; cursor: pointer; padding: 0 2px; position: relative; }
+    /* 보이는 ✕ 는 그대로, 누르는 자리만 44px (왼쪽은 옆 버튼과의 틈 10px 까지만) */
+    .ios-hint .close::after { content: ''; position: absolute; inset: -13px -16px -13px -10px; }
     /* 로그인·가입 화면의 설치 안내: 링크를 받은 사람이 가입 전에 먼저 앱으로 설치하게 */
     .auth-install { margin-top: 14px; padding-top: 14px; border-top: var(--line) dashed var(--outline); text-align: center; }
     .auth-install .btn { width: 100%; }
