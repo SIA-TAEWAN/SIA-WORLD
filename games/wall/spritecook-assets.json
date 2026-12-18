@@ -1,0 +1,9 @@
+{
+  "_note": "시아벽바둑 그림 (2026-12-18). 모델: gemini-nano-banana-2.1 (벽 · 받침 시트만 gemini-nano-banana-3), 1K · 도트 아님 · smart_crop 끔. 원본 PNG 는 저장소에 없다 — asset id 로 다시 받아 art/spritecook/wall/raw/ 에 아래 이름으로 두고 python art/spritecook/wall/build.py 로 src/art/*.webp 를 만든다.",
+  "assets": [
+    { "asset_id": "81a24d97-5ffe-4522-89c6-52261cff31b3", "sha12": "ed2d785c275e", "label": "raw/board.png — 나무 판 (호두나무 틀 + 빈 단풍나무 면, 1024²) → src/art/board.webp (틀을 9조각으로 얇게 · 면은 나뭇결을 절반 눌러서, 1095²)" },
+    { "asset_id": "c4522402-9e56-4eb2-9d74-95cbf8fd856b", "sha12": "e314c5e58c9b", "label": "raw/parts.png — 가로 벽돌 벽 2색 + 둥근 말 받침 2색 시트 (1024², 회색 바탕을 build.py 가 지운다) → wall-h-a/b · wall-v-a/b(가운데 벽돌을 세 개 쌓아 만듦) · base-a/b .webp" },
+    { "asset_id": "7dd23fc8-e28c-4a4a-ba14-67c084214e13", "sha12": "0d73a5bcb2b5", "label": "raw/bg.png — 한옥 마당 배경 (9:16, 768×1376) → src/art/bg.webp (720×1290)" },
+    { "asset_id": "12bac3b6-f238-4e55-81e9-3d91e686b1a5", "sha12": "97bc494a96e9", "label": "(쓰지 않음) raw/walls-v.png — 세로 벽 시안: 원근이 어색해서 가로 벽에서 만들어 쓴다" }
+  ]
+}

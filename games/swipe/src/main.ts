@@ -6,6 +6,7 @@ import { applySavedTheme, applyTheme } from './ui/theme-shop.ts';
 import { enterLobby, loadAuth, loadPuzzleLeague, loadSound, openWorldRanking, worldHome, type WorldUser } from './net/world.ts';
 import { startApp } from './ui/app.ts';
 import { drawLogo } from './ui/logo.ts';
+import { loadArt } from './ui/art.ts';
 
 const boot = document.getElementById('boot')!;
 function message(html: string) {
@@ -15,6 +16,8 @@ function message(html: string) {
 }
 
 applySavedTheme();
+// 타일 · 판 그림을 미리 읽는다 (로그인 · 기록 읽기와 같이 진행, 첫 화면 전에 최대 1.5초만 기다린다)
+const artP = loadArt();
 
 async function start() {
   let user: WorldUser | null = null;
@@ -46,6 +49,7 @@ async function start() {
       }
     }
     const { api, info, themes, missions } = await dataP;
+    await artP;
     if (themes) applyTheme(themes.current);
     boot.classList.add('hidden');
     document.getElementById('main')!.classList.remove('hidden');
