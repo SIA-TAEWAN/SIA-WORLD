@@ -327,6 +327,10 @@ def split_cc(im, n):
     return out
 
 
+# 한 칸만 작게 그려져 나온 것 (2026-12-18 검토: 수문장 대장의 던지기 · 맞음이 서기 · 달리기보다 한 치수 작아 던질 때 몸이 줄어들었다): 선수 id → {칸: 배수}
+CAP_CELL_K = {'guard2': {2: 1.12, 3: 1.12}}
+
+
 def cap_sheet(poses, art, cid):
     """4칸 (오른쪽을 보는 달리기 1 · 달리기 2 · 던지기 · 맞음) → 왼쪽을 보는 시트. 크기는 원래 한 장 그림이 화면에 그려지는 키에 맞춘다"""
     poses = [p.transpose(Image.FLIP_LEFT_RIGHT) for p in poses]
@@ -339,7 +343,8 @@ def cap_sheet(poses, art, cid):
     k = min(k, (CELL_W - 6) / max(p.width for p in poses), (FEET - 4) / max(p.height for p in poses))
     sheet = Image.new('RGBA', (CELL_W * 4, CELL_H), (0, 0, 0, 0))
     for i, p in enumerate(poses):
-        p = p.resize((max(1, round(p.width * k)), max(1, round(p.height * k))), Image.LANCZOS)
+        ki = k * CAP_CELL_K.get(cid, {}).get(i, 1)
+        p = p.resize((max(1, round(p.width * ki)), max(1, round(p.height * ki))), Image.LANCZOS)
         sheet.alpha_composite(p, (i * CELL_W + (CELL_W - p.width) // 2, FEET - p.height))
     save(sheet, f'cap-{cid}.webp')
 
@@ -573,8 +578,10 @@ WALKS = {
 }
 # 크기 손보기 (캡처로 확인): 선수 id → 배수
 WALK_K = {}
-# 오른쪽을 보고 그려진 줄 (뒤집어 쓴다)
-WALK_FLIP = {'gumiho'}
+# 오른쪽을 보고 그려진 줄 (뒤집어 쓴다). 2026-12-18 검토: 숲 정령 spirit · 염라대왕 yeomra 도 걷는 동안만 반대쪽을 보고 있었다
+WALK_FLIP = {'gumiho', 'spirit', 'yeomra'}
+# 한 줄 안에서 몇 칸만 오른쪽을 보고 그려진 것 (그 칸만 뒤집는다 — 걷는 동안 8틱마다 좌우로 뒤집혀 보였다): 선수 id → 칸
+WALK_FLIP_CELLS = {'lynx2': (1, 2, 3), 'spirit2': (1, 2, 3), 'toad': (3,)}
 
 
 def bands_n(im, n):
@@ -605,6 +612,7 @@ def walks():
             poses = split_cc(im.crop((0, y0, im.width, y1)), 4)
             if cid in WALK_FLIP:
                 poses = [p.transpose(Image.FLIP_LEFT_RIGHT) for p in poses]
+            poses = [p.transpose(Image.FLIP_LEFT_RIGHT) if i in WALK_FLIP_CELLS.get(cid, ()) else p for i, p in enumerate(poses)]
             # 서 있는 키 = act 시트의 서기 칸 키 (같은 요괴가 걷다 서도 크기가 안 바뀌게)
             act = Image.open(OUT / f'act-{cid}.webp').convert('RGBA').crop((0, 0, ACT_W, ACT_H))
             bx = act.getbbox()
