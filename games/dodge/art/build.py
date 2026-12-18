@@ -20,6 +20,10 @@
   src/art/cap-<id>.webp              주장이 아닌 요괴 22명의 동작 시트 (pair<n>.png = 두 명 × 4칸, 같은 칸 규격)
   src/art/shotfx2.webp               요괴 필살슛별 꼬리 60칸 (9×7 칸, YOKAI 순서 × 걸음슛 · 점프슛 — scene.ts SHOT_FX2_OF 와 같은 순서)
   src/art/ic-duck.webp               숙이기 버튼 아이콘 96×96
+
+2026-12-18 (2차) 더한 것 (원본 이름: act-pair<n> · act-<id> · hitfx):
+  src/art/act-<id>.webp              요괴 30명의 서기 · 받기 · 점프 · 숙이기 4칸 (칸 288×300, 발끝 y 288 — assets.ts ACT). 크기는 이미 있는 cap-<id>.webp 의 달리기 칸에 맞춘다
+  src/art/hitfx.webp                 맞음 별 · 탈락 먼지 · 받기 반짝 (4칸 × 3줄, 칸 192)
 """
 import sys
 from pathlib import Path
@@ -448,9 +452,88 @@ def duck():
     save(fit(split(clean(raw('duck')), 2, gap=30)[1], 96), 'ic-duck.webp', 90)
 
 
+# ---------------------------------------------------------------- 2026-12-18 (2차): 요괴 서기 · 받기 · 점프 · 숙이기 · 맞음 효과
+
+# 칸 (assets.ts ACT 과 같아야 한다): 점프 칸이 키보다 커서 달리기 시트(CELL_H 240)보다 높다
+ACT_W, ACT_H, ACT_FEET = 288, 300, 288
+# act-<원본>.png (오른쪽을 봄, 한 줄 4칸 = 서기 · 받기 · 점프 · 숙이기): (선수 id, 쓸 줄, 칸 순서). 같은 요괴가 두 줄 그려진 장은 동작이 맞는 줄을 고른다
+ACTS = {
+    'pair1': [('acorn', 0), ('mud', 1)],
+    'pair2': [('club', 0), ('wisp2', 2)],
+    'pair4': [('catfish', 0), ('toad', 2)],
+    'pair5': [('ferryman', 0), ('lynx', 1)],
+    'pair6': [('fox2', 0), ('spirit', 1)],
+    'pair7': [('skeleton2', 0), ('shade', 1)],
+    'pair8': [('sleeper', 0), ('guard2', 1)],
+    'pair9': [('yaksha', 0), ('bamboo', 2)],
+    'pair10': [('spirit2', 0), ('lynx2', 1)],
+    'pair11': [('reaper', 0), ('tiger2', 1, (1, 2, 0, 3))],  # 장산범: 네 발로 선 칸을 서기로, 일어선 칸을 점프로
+    'imp': [('imp', 0)], 'bomber': [('bomber', 0)], 'firecart': [('firecart', 0)], 'wisp': [('wisp', 0)], 'water': [('water', 0)],
+    'fox': [('fox', 0)], 'skeleton': [('skeleton', 0)], 'guard': [('guard', 0)], 'gumiho': [('gumiho', 0)], 'yeomra': [('yeomra', 0)],
+}
+# 두 줄이 붙어 그려진 장: 줄 나누는 y 를 직접 적는다 (원본 px)
+ACT_BANDS = {'pair2': [(30, 338), (406, 0), (0, 978)]}  # 0 = 그 사이(600~760)에서 가장 빈 가로줄
+# 크기 손보기 (캡처로 확인): 선수 id → 배수
+ACT_K = {'fox2': 1.12}
+
+
+def acts():
+    for src, who in ACTS.items():
+        if not (RAW / f'act-{src}.png').exists():
+            continue
+        im = clean(raw(f'act-{src}'))
+        # 발밑에 그어진 바닥 선 (가로로 거의 끝까지 이어진 줄)을 지운다
+        px = im.load()
+        for y in range(im.height):
+            if sum(1 for x in range(im.width) if px[x, y][3] > 40) > im.width * 0.9:
+                for x in range(im.width):
+                    px[x, y] = (0, 0, 0, 0)
+        bands = [b for b in runs(rows(im), 10) if b[1] - b[0] > 60]
+        if src in ACT_BANDS:
+            a = im.getchannel('A')
+            cut = min(range(600, 760), key=lambda y: sum(1 for x in range(im.width) if a.getpixel((x, y)) > 40))
+            bands = [(y0 or cut, y1 or cut) for y0, y1 in ACT_BANDS[src]]
+        for cid, row, *order in who:
+            y0, y1 = bands[row]
+            poses = split_cc(im.crop((0, y0, im.width, y1)), 4)
+            poses = [poses[i].transpose(Image.FLIP_LEFT_RIGHT) for i in (order[0] if order else (0, 1, 2, 3))]
+            # 이미 있는 달리기 칸과 같은 크기로: 서기 키 = 달리기 칸의 키
+            cap = Image.open(OUT / f'cap-{cid}.webp').convert('RGBA')
+            run_h = sum(cap.crop((i * CELL_W, 0, (i + 1) * CELL_W, CELL_H)).getbbox()[3] - cap.crop((i * CELL_W, 0, (i + 1) * CELL_W, CELL_H)).getbbox()[1] for i in (0, 1)) / 2
+            k = run_h / poses[0].height * ACT_K.get(cid, 1)
+            k = min(k, (ACT_W - 6) / max(p.width for p in poses), (ACT_FEET - 4) / max(p.height for p in poses))
+            sheet = Image.new('RGBA', (ACT_W * 4, ACT_H), (0, 0, 0, 0))
+            for i, p in enumerate(poses):
+                p = p.resize((max(1, round(p.width * k)), max(1, round(p.height * k))), Image.LANCZOS)
+                sheet.alpha_composite(p, (i * ACT_W + (ACT_W - p.width) // 2, ACT_FEET - p.height))
+            save(sheet, f'act-{cid}.webp')
+
+
+HIT_CELL = 192
+
+
+def hitfx():
+    """맞음 별 · 탈락 먼지 · 받기 반짝: 4칸 × 3줄. 한 줄은 같은 배율 (커졌다 흩어지는 모양이 살게)"""
+    if not (RAW / 'hitfx.png').exists():
+        return
+    im = clean(raw('hitfx'), 12)
+    cw, ch = im.width / 4, im.height / 3
+    sheet = Image.new('RGBA', (HIT_CELL * 4, HIT_CELL * 3), (0, 0, 0, 0))
+    for r in range(3):
+        cells = []
+        for c in range(4):
+            cell = im.crop((round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch)))
+            cells.append(cell.crop(cell.getbbox()))
+        k = (HIT_CELL - 6) / max(max(c.size) for c in cells)
+        for c, cell in enumerate(cells):
+            cell = cell.resize((max(1, round(cell.width * k)), max(1, round(cell.height * k))), Image.LANCZOS)
+            sheet.alpha_composite(cell, (c * HIT_CELL + (HIT_CELL - cell.width) // 2, r * HIT_CELL + (HIT_CELL - cell.height) // 2))
+    save(sheet, 'hitfx.webp', 88)
+
+
 if __name__ == '__main__':
     if (RAW / 'card.png').exists():
         card(); bgs(); ball(); caps(); icons(); cutin()
     if (RAW / 'fx1.png').exists():
         shotfx()
-    caps2(); shotfx2(); duck()
+    caps2(); shotfx2(); duck(); acts(); hitfx()
