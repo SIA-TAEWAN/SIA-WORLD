@@ -16,6 +16,8 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
 const MAX = 3;
 /** 게임 화면에서는 이 시간 안에 그림이 준비될 때만 띄운다 (그 뒤면 이미 놀고 있을 수 있다) */
 const GAME_DEADLINE_MS = 6000;
+/** 화면에 맞춘 그림 폭이 이보다 가늘면 줄이는 대신 그림 칸 안에서 위아래로 밀게 한다 (px) */
+const SCROLL_BELOW = 260;
 
 let running = false;
 
@@ -96,7 +98,7 @@ const CSS = `
 .sia-news-box {
   display: flex; flex-direction: column; align-items: center; gap: 10px;
   max-width: 100%; max-height: 100%;
-  min-width: min(300px, 100%);
+  min-width: min(324px, 100%); /* 좁은 그림(작은 그림 · 아주 긴 그림)에도 두 단추가 같은 폭이 되는 너비 */
   padding: 10px;
   background: var(--panel, #fff8e8);
   border: 4px solid var(--outline, #2a1a10);
@@ -119,6 +121,14 @@ const CSS = `
   max-height: calc(100dvh - 24px - 34px - 8px - 10px - 52px);
   width: auto; height: auto;
 }
+/* 화면에 맞추면 글자를 못 읽을 만큼 가늘어지는 그림 (가로 화면의 세로 포스터 · 아주 긴 그림): 폭을 살리고 그림 칸 안에서 위아래로 민다 (showOne 의 fit) */
+.sia-news-pic.scroll {
+  overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  max-height: calc(100vh - 24px - 34px - 8px - 10px - 52px);
+  max-height: calc(100dvh - 24px - 34px - 8px - 10px - 52px);
+}
+/* 미는 그림은 휴대폰 세로 화면만한 폭까지만 (가로 화면에서 화면 폭 가득 키우면 포스터 머리만 크게 보인다) */
+.sia-news-pic.scroll img { max-height: none; max-width: min(calc(100vw - 24px - 26px), 400px); }
 .sia-news-count {
   position: absolute; top: 8px; right: 8px;
   padding: 2px 10px; border-radius: 999px;
@@ -189,7 +199,17 @@ function showOne(img, index, total) {
     // 팝업 안의 터치 · 키가 아래 게임으로 새지 않게
     const stop = (e) => e.stopPropagation();
     for (const t of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click', 'wheel']) dim.addEventListener(t, stop);
+    // 화면에 맞춘 폭이 SCROLL_BELOW 보다 가늘어지면(원래는 그보다 넓은 그림) 줄이지 않고 그림 칸 안에서 민다. 화면을 돌리면 다시 본다
+    const fit = () => {
+      const availW = Math.min(window.innerWidth - 50, 720);
+      const availH = window.innerHeight - 128;
+      const scale = Math.min(availW / img.naturalWidth, availH / img.naturalHeight, 1);
+      pic.classList.toggle('scroll', img.naturalWidth * scale < SCROLL_BELOW && Math.min(img.naturalWidth, availW) >= SCROLL_BELOW);
+    };
+    fit();
+    window.addEventListener('resize', fit);
     const done = (how) => {
+      window.removeEventListener('resize', fit);
       dim.remove();
       resolve(how);
     };
