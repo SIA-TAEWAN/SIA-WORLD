@@ -1,5 +1,5 @@
 {
-  "_note": "시아공성전 그림 (REDRAW-QUEUE 22, 2026-12-17). 전부 gemini-nano-banana-2.1 · pixel=false · 16:9 시트(성 · 로비 카드 2K 18, 나머지 1K 12) · style 'cute chibi cartoon sticker, thick dark brown outlines, flat cel shading, soft highlights'. 스타일 참고 = 로비 카드 시아대전 25f7456d · 큰 도깨비 993f3a16, 요괴 · 보스 옆모습은 시아디펜스(서바이벌) 원래 그림 id 를 style_asset_ids 로. 원본 PNG 는 art/siege/raw/ (git 에 없음), 자르기 · 줄이기 art/siege/build.py → games/siege/src/art/*.webp. 합계 216 크레딧 (16장, 그 가운데 다시 그리기 3장). 2차(2026-12-18): 투사체 · 땅 띠 2장 30 크레딧 (같은 모델 · 같은 style, 스타일 참고 = 십이지 성 a281cbd5 · 북 시트 23fed595) — 합계 246.",
+  "_note": "시아공성전 그림 (REDRAW-QUEUE 22, 2026-12-17). 전부 gemini-nano-banana-2.1 · pixel=false · 16:9 시트(성 · 로비 카드 2K 18, 나머지 1K 12) · style 'cute chibi cartoon sticker, thick dark brown outlines, flat cel shading, soft highlights'. 스타일 참고 = 로비 카드 시아대전 25f7456d · 큰 도깨비 993f3a16, 요괴 · 보스 옆모습은 시아디펜스(서바이벌) 원래 그림 id 를 style_asset_ids 로. 원본 PNG 는 art/siege/raw/ (git 에 없음), 자르기 · 줄이기 art/siege/build.py → games/siege/src/art/*.webp. 합계 216 크레딧 (16장, 그 가운데 다시 그리기 3장). 2차(2026-12-18): 투사체 · 땅 띠 2장 30 크레딧 (같은 모델 · 같은 style, 스타일 참고 = 십이지 성 a281cbd5 · 북 시트 23fed595) — 합계 246. 3차(2026-12-18): 요괴 성 2단계(castle-y-1)에 1단계의 해골 · 오른쪽 등불을 옮겨 붙임 — 새 그림 없이 art/siege/build3.py (크레딧 0).",
   "assets": [
     {
       "asset_id": "a281cbd5-964f-405c-9f0f-002303ed9b85",

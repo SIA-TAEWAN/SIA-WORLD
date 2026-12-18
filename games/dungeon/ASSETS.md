@@ -201,7 +201,7 @@
 - 직업 얼굴(정보판): 포즈 시트의 서 있는 칸에서 머리 부분.
 - 갈림길 지도: 점과 선 + `regions/rNN` 조각(코드).
 - 타이틀: `art/spritecook/dnd-preview/party-x3.png` 배치.
-- 로비 카드 `shared/images/card-dungeon.png`: 없음 → 파티 그림을 잘라 임시로.
+- 로비 카드 `shared/images/card-dungeon.png` · `.webp` (640×400): 전용 장면 — 요괴 궁궐 문 배경(`art/spritecook/dungeon/card/card-bg.png`, SpriteCook 2026-12-04) 위에 다섯 주인공의 실제 도트 그림을 놓은 것 (`python art/spritecook/dungeon/card/build.py`). 임시 카드가 아니다 (2026-12-18 확인: 다시 그리지 않음 — 주인공을 새로 지어내면 게임 속 도트와 달라진다).
 
 ### SpriteCook으로 그릴 것 (2026-12-03 목록 — 1~9 는 12-04 에 그려서 적용, 10 만 남음)
 

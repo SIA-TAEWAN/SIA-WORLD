@@ -1,5 +1,5 @@
 {
-  "_note": "시아보글 그림 (2026-12-02). 간식·아이템 public/art/*, 로비 카드 shared/images/card-bubble.png. 캐릭터는 shared/images/side, 배경은 shared/images/regions (art/spritecook/side·regions/notes.json). 자세한 기록 art/spritecook/pack/notes.json. 2026-12-17 판 그림 16장(192 크레딧, gemini-nano-banana-2.1, pixel=false, 화풍 참고 = 간식·아이템 시트 02a82c32 · 발판은 1지역 f1bbdd9c): 굽기 art/spritecook/bubble/build.py, 원본 PNG 는 git 에 없음. 2026-12-18 판 테두리 · 정보판 4장(48) + 보글 전용 동작 시트 13마리 14장(252) = 300 크레딧, gemini-nano-banana-2.1, pixel=false: 굽기 art/spritecook/bubble/build_ui.py · build_hero.py, 원본 PNG 는 git 에 없음.",
+  "_note": "시아보글 그림 (2026-12-02). 간식·아이템 public/art/*, 로비 카드 shared/images/card-bubble.png. 캐릭터는 shared/images/side, 배경은 shared/images/regions (art/spritecook/side·regions/notes.json). 자세한 기록 art/spritecook/pack/notes.json. 2026-12-17 판 그림 16장(192 크레딧, gemini-nano-banana-2.1, pixel=false, 화풍 참고 = 간식·아이템 시트 02a82c32 · 발판은 1지역 f1bbdd9c): 굽기 art/spritecook/bubble/build.py, 원본 PNG 는 git 에 없음. 2026-12-18 판 테두리 · 정보판 4장(48) + 보글 전용 동작 시트 13마리 14장(252) = 300 크레딧, gemini-nano-banana-2.1, pixel=false: 굽기 art/spritecook/bubble/build_ui.py · build_hero.py, 원본 PNG 는 git 에 없음. 2026-12-18 2차: 만세 · 어질어질 칸에서 얼굴이 반쯤 앞을 보던 8마리(쥐 · 소 · 호랑이 · 토끼 · 용 · 개 · 돼지 · 고양이)만 다시 그림 8장(128 크레딧, gpt-image-2.5-flare 1K 1:1, 참고 = 공용 옆모습 시트): 굽기 art/spritecook/bubble/fix_hero.py.",
   "model": "gpt-image-2.5-flare",
   "assets": [
     {
@@ -253,6 +253,62 @@
       "credits": 18,
       "model": "gemini-nano-banana-2.1",
       "sha12": "42063fcf27f1"
+    },
+    {
+      "asset_id": "5afad995-80c6-4740-ad69-fd0f94461d0e",
+      "label": "보글 전용 동작 rat 다시 그림 (2026-12-18 2차, 왼쪽 만세 · 오른쪽 어질어질, 완전 옆모습 · 눈 하나. 쓰는 것: 만세 칸만) → raw fix-rat.png → public/art/hero/rat.webp (fix_hero.py)",
+      "credits": 16,
+      "model": "gpt-image-2.5-flare",
+      "sha12": "87e4e04f00da"
+    },
+    {
+      "asset_id": "908c1d91-e493-4497-8d06-ab80569c9a4c",
+      "label": "보글 전용 동작 ox 다시 그림 (2026-12-18 2차, 왼쪽 만세 · 오른쪽 어질어질, 완전 옆모습 · 눈 하나. 쓰는 것: 만세 칸만) → raw fix-ox.png → public/art/hero/ox.webp (fix_hero.py)",
+      "credits": 16,
+      "model": "gpt-image-2.5-flare",
+      "sha12": "bbdebb6f8841"
+    },
+    {
+      "asset_id": "04422a0b-0a1f-4100-9261-f09e187a9cf8",
+      "label": "보글 전용 동작 tiger 다시 그림 (2026-12-18 2차, 왼쪽 만세 · 오른쪽 어질어질, 완전 옆모습 · 눈 하나. 쓰는 것: 만세 칸만) → raw fix-tiger.png → public/art/hero/tiger.webp (fix_hero.py)",
+      "credits": 16,
+      "model": "gpt-image-2.5-flare",
+      "sha12": "1c2aa0cca929"
+    },
+    {
+      "asset_id": "8ad77ec0-a95e-4230-8790-ab05607716d1",
+      "label": "보글 전용 동작 rabbit 다시 그림 (2026-12-18 2차, 왼쪽 만세 · 오른쪽 어질어질, 완전 옆모습 · 눈 하나. 쓰는 것: 만세 칸만) → raw fix-rabbit.png → public/art/hero/rabbit.webp (fix_hero.py)",
+      "credits": 16,
+      "model": "gpt-image-2.5-flare",
+      "sha12": "719f6adae5a2"
+    },
+    {
+      "asset_id": "3d2ce9b1-e624-4ce6-b187-9c82adc7c58f",
+      "label": "보글 전용 동작 dragon 다시 그림 (2026-12-18 2차, 왼쪽 만세 · 오른쪽 어질어질, 완전 옆모습 · 눈 하나. 쓰는 것: 만세 칸만) → raw fix-dragon.png → public/art/hero/dragon.webp (fix_hero.py)",
+      "credits": 16,
+      "model": "gpt-image-2.5-flare",
+      "sha12": "c24837dd5e4f"
+    },
+    {
+      "asset_id": "1d2a6eb9-12b9-4fb4-8679-a11ebd27e7a6",
+      "label": "보글 전용 동작 dog 다시 그림 (2026-12-18 2차, 왼쪽 만세 · 오른쪽 어질어질, 완전 옆모습 · 눈 하나. 쓰는 것: 만세 칸만) → raw fix-dog.png → public/art/hero/dog.webp (fix_hero.py)",
+      "credits": 16,
+      "model": "gpt-image-2.5-flare",
+      "sha12": "c298613c5dc2"
+    },
+    {
+      "asset_id": "4b582fdf-d8e1-4ea7-bffa-c85dc72026ce",
+      "label": "보글 전용 동작 pig 다시 그림 (2026-12-18 2차, 왼쪽 만세 · 오른쪽 어질어질, 완전 옆모습 · 눈 하나. 쓰는 것: 어질어질 칸만) → raw fix-pig.png → public/art/hero/pig.webp (fix_hero.py)",
+      "credits": 16,
+      "model": "gpt-image-2.5-flare",
+      "sha12": "723f67d134e8"
+    },
+    {
+      "asset_id": "ea96daf7-9bf7-42ae-8cdb-d81966a1d6fa",
+      "label": "보글 전용 동작 cat 다시 그림 (2026-12-18 2차, 왼쪽 만세 · 오른쪽 어질어질, 완전 옆모습 · 눈 하나. 쓰는 것: 만세 · 어질어질 칸) → raw fix-cat.png → public/art/hero/cat.webp (fix_hero.py)",
+      "credits": 16,
+      "model": "gpt-image-2.5-flare",
+      "sha12": "f5f2827195d8"
     }
   ]
 }
