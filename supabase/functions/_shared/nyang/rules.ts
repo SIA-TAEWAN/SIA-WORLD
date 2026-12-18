@@ -121,6 +121,15 @@ export interface Profile {
   photoSeq: number;
   /** 다락방 배치 (한 번도 꾸미지 않았으면 {}) — 열림은 atticOpen (첫 고양이 친밀도) */
   attic: AtticLayout;
+  /**
+   * 놓아주기 (2026-12-18): 마지막으로 놓아준 한국 날짜 (-1 = 없음, 하루 한 번) · 놓아준 수 (첫 입양 선물 츄르는 한 번만) ·
+   * 놓아줄 때의 첫 고양이 친밀도 단계 (입양할 수 있는 수 · 다락방이 다시 잠기지 않게) · 가장 높은 단계 (씨앗이 다시 잠기지 않게).
+   * 옛 저장본에는 없다 → -1 · 0 · 0 · 0 (규칙은 지금 고양이의 단계와 큰 쪽을 쓴다)
+   */
+  releaseDay: number;
+  released: number;
+  keepRoom: number;
+  keepTop: number;
 }
 /** 다락방 배치: 가구만 (벽지 · 바닥 · 창문은 없다) */
 export interface AtticLayout {
@@ -181,7 +190,7 @@ const ceilDiv = (a: number, b: number) => Math.floor((a + b - 1) / b);
 export function newProfile(): Profile {
   return {
     coins: 0, seq: 0, visitAt: 0, bonusDay: -1, careDays: 0, siaDay: -1, siaToday: 0, siaDue: 0, siaPaid: 0, sia: 0, items: {}, furniture: [], pseq: 0,
-    pots: POT_START, buySeq: 0, layout: {}, photoSeq: 0, attic: {},
+    pots: POT_START, buySeq: 0, layout: {}, photoSeq: 0, attic: {}, releaseDay: -1, released: 0, keepRoom: 0, keepTop: 0,
   };
 }
 export function newState(): NyangState {
@@ -345,10 +354,17 @@ export function payLocal(p: Profile) {
   p.siaDue = 0;
 }
 
+/**
+ * 첫 고양이(1번 자리)의 친밀도 단계 — 입양할 수 있는 수 · 다락방이 이것으로 열린다.
+ * 놓아주기로 첫 고양이가 바뀌어도 한번 열린 것은 그대로: 놓아줄 때 적어 둔 keepRoom 과 큰 쪽 (고양이가 없으면 keepRoom)
+ */
+export function roomLevel(s: NyangState): number {
+  const first = s.cats.find((c) => c.slot === 1);
+  return Math.max(first ? levelOf(first) : 0, s.profile.keepRoom);
+}
 /** 첫 고양이의 친밀도 단계로 정해지는 입양할 수 있는 고양이 수 */
 export function catRoom(s: NyangState): number {
-  const first = s.cats.find((c) => c.slot === 1);
-  const lv = first ? levelOf(first) : 0;
+  const lv = roomLevel(s);
   return 1 + CAT_NEED.filter((n) => lv >= n).length;
 }
 
@@ -379,9 +395,38 @@ export function adopt(s0: NyangState, color: string, personality: string, name: 
     playAt: 0, playToy: null, playDay: -1, playLove: 0, brushDay: -1, churuDay: -1, churuN: 0, presentAt: t, present: null, seen: [],
     treatDay: -1, treatN: 0, nipAt: 0,
   });
-  // 첫 고양이를 들이면 그 고양이가 좋아하는 맛 츄르를 조금 (상점은 4단계)
-  if (slot === 1) addItem(s.profile, itemKey.churu(PERSONALITY[personality as PersonalityId].churu), CONST.start_churu);
+  // 첫 고양이를 들이면 그 고양이가 좋아하는 맛 츄르를 조금 (상점은 4단계) — 처음 한 번만 (놓아주고 다시 첫 고양이를 들이면 없다)
+  if (slot === 1 && s.profile.released === 0) addItem(s.profile, itemKey.churu(PERSONALITY[personality as PersonalityId].churu), CONST.start_churu);
+  // 놓아준 날 들인 고양이는 그날 빗질을 한 것으로 (놓아주고 다시 들여 털 뭉치 → 엽전을 하루에 한 번 더 받는 길을 막는다)
+  if (s.profile.releaseDay === kstDay(t)) s.cats[s.cats.length - 1].brushDay = kstDay(t);
   return { state: s, slot };
+}
+
+/**
+ * 놓아주기 (2026-12-18): 고양이 한 마리를 보호소로 돌려보낸다 — 한국 날짜로 하루 한 번. 마지막 한 마리도 보낼 수 있다 (고양이가 없으면 화면은 보호소).
+ * 그 고양이의 친밀도 · 사진(앨범)은 사라지고, 남은 고양이의 자리는 1 부터 다시 매긴다 (사진의 slot · 같이 찍힌 고양이도 따라 바꾼다).
+ * 한번 열린 것은 그대로: 놓아주기 전의 첫 고양이 단계 → keepRoom (입양할 수 있는 수 · 다락방), 가장 높은 단계 → keepTop (씨앗).
+ * 엽전 · 해피코인 · 물건은 하나도 생기거나 없어지지 않는다 (바닥에 물어 온 선물은 고양이와 함께 간다 — 화면이 먼저 받으라고 알린다).
+ * 거절: 'no cat' · 'released today'
+ */
+export function release(s0: NyangState, slot: number, t: number): { state: NyangState; name: string } {
+  const s = cloneState(s0);
+  s.cats = s.cats.map((c) => settle(c, t));
+  const c = catOf(s, slot);
+  const day = kstDay(t);
+  if (s.profile.releaseDay >= day) throw new RuleError('released today');
+  const p = s.profile;
+  p.keepRoom = roomLevel(s);
+  p.keepTop = Math.max(p.keepTop, ...s.cats.map(levelOf));
+  p.releaseDay = day;
+  p.released += 1;
+  const rest = s.cats.filter((x) => x.slot !== slot).sort((a, b) => a.slot - b.slot);
+  const to = new Map(rest.map((x, i) => [x.slot, i + 1]));
+  s.cats = rest.map((x) => ({ ...x, slot: to.get(x.slot)! }));
+  s.album = s.album
+    .filter((a) => a.slot !== slot)
+    .map((a) => ({ ...a, slot: to.get(a.slot) ?? a.slot, mate: a.mate && to.has(a.mate.slot) ? { ...a.mate, slot: to.get(a.mate.slot)! } : null }));
+  return { state: s, name: c.name };
 }
 
 /** 들어올 때 · 다시 읽을 때: 고양이마다 지금까지를 반영. entry 면 마지막 방문 시각을 바꾸고 떠나 있던 시간(초)을 준다 */
@@ -680,7 +725,7 @@ export function seen(s0: NyangState, slot: number, behavior: string, t: number):
 // ---------- 4단계: 베란다 정원 · 상점 ----------
 
 /** 내 고양이 중 가장 높은 친밀도 단계 (씨앗이 열리는 기준, 고양이가 없으면 1) */
-export const topLevel = (s: NyangState) => Math.max(1, ...s.cats.map(levelOf));
+export const topLevel = (s: NyangState) => Math.max(1, s.profile.keepTop, ...s.cats.map(levelOf));
 
 /** 화분이 지금까지 자란 초 (물을 준 뒤 water_sec 동안만 자란다 · 다 자라면 멈춘다) */
 export function potGrown(p: Pot, t: number): number {
@@ -864,10 +909,9 @@ export function layoutItems(p: Profile): Placed[] {
 }
 /** 지금 다락방에 놓인 가구 */
 export const atticItems = (p: Profile): Placed[] => p.attic.items ?? [];
-/** 다락방이 열렸는지: 첫 고양이(1번 자리)의 저장된 친밀도가 attic_need 단계 이상 */
+/** 다락방이 열렸는지: 첫 고양이(1번 자리)의 저장된 친밀도가 attic_need 단계 이상 (놓아주기 전에 열렸으면 keepRoom 으로 그대로) */
 export function atticOpen(s: NyangState): boolean {
-  const c = s.cats.find((x) => x.slot === 1);
-  return !!c && loveLevel(c.love).level >= CONST.attic_need;
+  return roomLevel(s) >= CONST.attic_need;
 }
 /** 지금 벽지 · 바닥 · 창문 */
 export const layoutStyle = (p: Profile, kind: 'wall' | 'floor' | 'window') => p.layout[kind] ?? BASE_STYLE[kind];

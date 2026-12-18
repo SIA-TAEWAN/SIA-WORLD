@@ -9,7 +9,7 @@ import { BASE_FURNITURE, BASE_STYLE, DEFAULT_ITEMS, TOYS, kstDay } from '../src/
  * (Edge Function nyang-action), 예전 RPC 와 규칙 SQL(수치 · 계산)은 147 에서 지웠다.
  * 뒤 마이그레이션이 같은 함수를 다시 정의하면 아래 목록에 그 파일을 더한다 (뒤 파일의 정의가 실제 값이다).
  */
-export const FILES = ['123_nyang.sql', '126_nyang_admin.sql', '134_nyang_attic.sql', '135_nyang_visit.sql', '136_nyang_flip.sql', '137_nyang_action.sql', '147_nyang_drop_old_rpcs.sql'];
+export const FILES = ['123_nyang.sql', '126_nyang_admin.sql', '134_nyang_attic.sql', '135_nyang_visit.sql', '136_nyang_flip.sql', '137_nyang_action.sql', '147_nyang_drop_old_rpcs.sql', '20261218014025_nyang_release.sql'];
 const read = (f: string) => readFileSync(fileURLToPath(new URL(`../../../supabase/migrations/${f}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 const sql = FILES.map(read).join('\n');
 const m147 = read('147_nyang_drop_old_rpcs.sql');
@@ -97,6 +97,22 @@ describe('남은 SQL 이 규칙 · 데이터와 같다', () => {
     expect(cm).toContain("if pr.version <> p_version then raise exception 'conflict'; end if;");
     // love_at(먼저 달성한 순)은 친밀도가 오를 때만 바뀐다
     expect(cm).toContain('love_at = case when excluded.love > o.love then public._nyang_now() else o.love_at end');
+  });
+
+  it('놓아주기 (20261218014025): 고양이 줄 지우기 · 자리 옮긴 고양이의 love_at · 앨범 slot 고치기 · 새 프로필 칸', () => {
+    const cm = body('nyang_commit');
+    // 같은 고양이 = 같은 slot + adopted_at — 상태에 없는 줄은 지운다
+    expect(cm).toContain("where (e->>'slot')::smallint = o.slot and (e->>'adoptedAt')::bigint = o.adopted_at and e->>'name' = o.name");
+    expect(cm).toMatch(/delete from public\.nyang_cats o where o\.user_id = p_user and not exists/);
+    // 앨범: 자리가 바뀐 고양이의 slot · 같이 찍힌 고양이만 고친다
+    expect(cm).toContain('on conflict (user_id, id) do update set slot = excluded.slot, mate_slot = excluded.mate_slot');
+    // 새 칸: 칸을 모르는 옛 규칙이 보낸 상태면 저장된 값 그대로 · JSON 에 싣는다
+    for (const [col, key] of [['release_day', 'releaseDay'], ['released', 'released'], ['keep_room', 'keepRoom'], ['keep_top', 'keepTop']]) {
+      expect(cm).toContain(`${col} = coalesce((p->>'${key}')`);
+      expect(body('_nyang_json')).toContain(`'${key}', pr.${col}`);
+    }
+    // 놓아주기는 돈을 다루지 않는다 — 해피코인은 여전히 상점(p_spend)과 _nyang_pay 만
+    expect(cm.match(/_spend_sia_coin|_grant_sia_coin/g)).toEqual(['_spend_sia_coin']);
   });
 
   it('보안: 화면이 부르는 함수만 authenticated 에 열고, 나머지는 막는다', () => {

@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { RuleError } from '../src/game/rules';
+import { loveAt as loveAtLv } from '../src/data/balance';
 import { runAction } from '../../../supabase/functions/_shared/nyang/action.ts';
 import { cleanState } from '../../../supabase/functions/_shared/nyang/state-json.ts';
 
@@ -242,7 +243,8 @@ for (const step of steps) {
   if (step.op === 'rank') {
     const e = step.out;
     const row = (await as(u2, 'select love, cats, care_days, extract(epoch from achieved_at)::bigint at, place, total from public.nyang_ranking where user_id = $1', [u2]))[0];
-    ok(!!row && Number(row.love) === e.love && row.cats === e.cats && row.care_days === e.careDays && Number(row.at) === e.at && row.place === 1,
+    // at 이 없는 줄(놓아주기 뒤)은 달성 시각을 맞춰 보지 않는다 — 자리를 옮긴 고양이는 제 love_at 을 이어 받는다
+    ok(!!row && Number(row.love) === e.love && row.cats === e.cats && row.care_days === e.careDays && (e.at === undefined || Number(row.at) === e.at) && row.place === 1,
       `집사 랭킹 줄 ${JSON.stringify(row)} = 기대 ${JSON.stringify(e)} (love_at 은 nyang_commit 이 적는다)`);
     // 로그인 안 해도 읽기 · 고양이 없는 사람(nyang0 · nyang1)은 없음
     await db.exec('set role anon');
@@ -298,6 +300,33 @@ ok(/permission denied/.test((await call(u1, 'insert into public.nyang_praises (f
   const allRows = ((await db.query('select count(*)::int n from public.nyang_praises where from_user_id = $1 or to_user_id = $1', [who.c])).rows[0] as Row).n;
   const total = ((await db.query('select count(*)::int n from public.nyang_praises')).rows[0] as Row).n;
   ok(seenRows === allRows && allRows > 0 && total > allRows, `nyang_praises 는 내 줄만 읽기 (${seenRows} = ${allRows}, 전체 ${total})`);
+}
+{
+  // 놓아주기 (20261218014025): 자리를 옮긴 고양이는 제 love_at 을 이어 받고, 놓아준 고양이 줄은 없어진다
+  const u = await signUp('nyangrel');
+  await db.exec(`select set_config('nyang.now', '1795680000', false)`);
+  await act(u, 'state', [true]);
+  ok(!(await act(u, 'adopt', ['white', 'calm', '하나'])).error, '놓아주기 확인: 첫 입양');
+  await db.query('update public.nyang_cats set love = $1 where user_id = $2 and slot = 1', [loveAtLv(4), u]);
+  ok(!(await act(u, 'adopt', ['black', 'lazy', '둘'])).error, '놓아주기 확인: 둘째 입양');
+  // calc_at = 놓아줄 시각 → 그때 친밀도가 오르지 않는다 (love_at 을 그대로 이어 받는지 본다)
+  await db.query('update public.nyang_cats set love = 5000, love_at = 1700000000, calc_at = 1795680100 where user_id = $1 and slot = 2', [u]);
+  await db.exec(`select set_config('nyang.now', '1795680100', false)`);
+  const r = await act(u, 'release', [1]);
+  const rows = (await db.query('select slot, name, love_at from public.nyang_cats where user_id = $1 order by slot', [u])).rows as Row[];
+  ok(!r.error && rows.length === 1 && rows[0].slot === 1 && rows[0].name === '둘', `놓아준 고양이 줄은 지우고 둘째가 1번 자리로 (${JSON.stringify(rows)})`);
+  ok(Number(rows[0]?.love_at) === 1700000000, `자리를 옮긴 고양이의 love_at 을 이어 받는다 (${rows[0]?.love_at})`);
+  const pr = (await db.query('select release_day, released, keep_room, keep_top from public.nyang_profiles where user_id = $1', [u])).rows[0] as Row;
+  ok(pr.released === 1 && pr.keep_room === 4 && pr.keep_top === 4 && pr.release_day >= 0, `놓아주기 칸 저장 ${JSON.stringify(pr)}`);
+  ok((await act(u, 'release', [1])).error === 'released today', '같은 날 두 번째는 released today');
+  ok(((await db.query('select sia_coins from public.wallets where user_id = $1', [u])).rows[0] as Row).sia_coins === 0, '놓아주기로 해피코인이 생기지 않는다');
+  // 칸을 모르는 옛 규칙이 보낸 상태(releaseDay 등 없음)도 저장되고 저장된 값은 그대로
+  const l = (await svc('select public.nyang_load($1) r', [u]))[0].r;
+  const st = JSON.parse(JSON.stringify(l.state));
+  for (const k of ['releaseDay', 'released', 'keepRoom', 'keepTop']) delete st.profile[k];
+  await svc('select public.nyang_commit($1, $2, $3, $4::jsonb, 0, false) r', [u, l.version, l.state.now, JSON.stringify(st)]);
+  const pr2 = (await db.query('select released, keep_room from public.nyang_profiles where user_id = $1', [u])).rows[0] as Row;
+  ok(pr2.released === 1 && pr2.keep_room === 4, `옛 규칙의 상태로 저장해도 놓아주기 칸은 그대로 ${JSON.stringify(pr2)}`);
 }
 const logs = await db.query("select count(*)::int n from public.sia_coin_logs where user_id = $1 and game = 'nyang'", [u2]);
 const spends = await db.query("select count(*)::int n from public.sia_coin_spends where user_id = $1 and game = 'nyang'", [u2]);

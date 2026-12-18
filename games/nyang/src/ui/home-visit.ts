@@ -55,7 +55,7 @@ function mountVisit(root: HTMLElement, o: VisitOpts, first: Home) {
   const t0 = Math.floor(now());
   const cats: Cat[] = home.cats.map((c) => homeCat(c, t0));
   const state: NyangState = {
-    profile: { coins: 0, seq: 0, visitAt: t0, bonusDay: -1, careDays: 0, siaDay: -1, siaToday: 0, siaDue: 0, siaPaid: 0, sia: 0, items: {}, furniture: [], pseq: 0, pots: 0, buySeq: 0, layout: { ...home.layout, vase: home.layout.vase ?? undefined }, photoSeq: 0, attic: {} },
+    profile: { coins: 0, seq: 0, visitAt: t0, bonusDay: -1, careDays: 0, siaDay: -1, siaToday: 0, siaDue: 0, siaPaid: 0, sia: 0, items: {}, furniture: [], pseq: 0, pots: 0, buySeq: 0, layout: { ...home.layout, vase: home.layout.vase ?? undefined }, photoSeq: 0, attic: {}, releaseDay: -1, released: 0, keepRoom: 0, keepTop: 0 },
     cats, pots: [], album: [],
   };
   const catOf = (slot: number) => cats.find((c) => c.slot === slot) ?? cats[0];

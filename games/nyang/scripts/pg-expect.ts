@@ -4,9 +4,9 @@
  *   npx vite-node scripts/pg-action-check.ts -- <pg 폴더>
  * (PGlite 는 저장소에 넣지 않는다 — games/twelve/PROGRESS.md 의 'SQL 을 실제로 돌려 보기' 참고)
  */
-import { ATTIC_FURNITURE, BEHAVIORS, COLOR_IDS, PERSONALITY_IDS, SPOTS, loveAt } from '../src/data/balance';
+import { ATTIC_FURNITURE, BEHAVIORS, COLOR_IDS, KST_EPOCH, PERSONALITY_IDS, SPOTS, kstDay, loveAt, shelterKittens } from '../src/data/balance';
 import {
-  RuleError, adopt, brush, buy, churu, clean, cure, deletePhoto, exchange, expandPots, feed, gift, harvest, pet, photo, place, placeAttic, plant, play, playStart, seen, sell, treat, vase,
+  RuleError, adopt, brush, buy, churu, clean, cure, deletePhoto, exchange, expandPots, feed, gift, harvest, pet, photo, place, placeAttic, plant, play, playStart, release, seen, sell, treat, vase,
   visit, water, waterPot, newState,
   cloneState, type NyangState,
 } from '../src/game/rules';
@@ -416,4 +416,48 @@ praise('d', 'b');
 praise('a', 'g');
 inbox('b');
 vrun('v_visit', ['c', 'b'], () => ({ ...homeV('c', 'b') }));
+
+// ---------- 놓아주기 · 다시 입양 · 무늬 입양 (2026-12-18, 20261218014025_nyang_release.sql) ----------
+// 네 마리(첫 고양이 10단계 · 사진 여러 장)에서: 없는 고양이 → 둘째 놓아주기(자리 다시 매기기 · 사진 지우기 · 같이 찍힌 고양이) → 같은 날 또 → 다시 입양
+// → 다음 날 첫 고양이 놓아주기 (입양 칸 · 다락방이 그대로) → 무늬 고양이가 온 날 무늬 입양 → 하나씩 모두 놓아준 뒤 첫 입양 (선물 츄르 없음)
+/** 한국 날짜 d 의 오전 10시로 */
+const nextDay = (d: number) => {
+  t = KST_EPOCH + d * 86400 + 10 * H;
+};
+run('state', [true], () => visit(s, true, t));
+run('release', [9], () => release(s, 9, t));
+run('release', [2], () => release(s, 2, t));
+run('release', [1], () => release(s, 1, t));
+run('adopt', ['white', 'calm', '새식구'], () => adopt(s, 'white', 'calm', '새식구', t));
+run('brush', [4], () => brush(s, 4, t));
+run('photo', [2, 'sit', 'sit', 1, 3, 'loaf'], () => photo(s, 2, 'sit', 'sit', 1, 3, 'loaf', t));
+nextDay(kstDay(t) + 1);
+run('release', [1], () => release(s, 1, t));
+run('adopt', ['gray', 'lazy', '회색둘'], () => adopt(s, 'gray', 'lazy', '회색둘', t));
+run('adopt', ['gray', 'lazy', '다섯째'], () => adopt(s, 'gray', 'lazy', '다섯째', t));
+run('place_attic', [ATTIC_GOOD[0]], () => placeAttic(s, ATTIC_GOOD[0], t));
+run('brush', [4], () => brush(s, 4, t));
+// 집사 랭킹: 놓아준 고양이 줄이 빠진 합 · 고양이 수 (love_at 은 자리를 옮긴 고양이의 것을 이어 받아 대조에서 뺀다)
+steps.push({ op: 'rank', t, args: [], out: { love: loveSum(s), cats: s.cats.length, careDays: s.profile.careDays } });
+// 무늬 고양이가 온 날
+let pd = kstDay(t) + 1;
+while (!shelterKittens(pd).some((k) => k.pattern)) pd++;
+nextDay(pd);
+const pk = shelterKittens(pd).find((k) => k.pattern)!;
+const other = shelterKittens(pd).find((k) => !k.pattern)!;
+run('release', [3], () => release(s, 3, t));
+run('adopt', [other.color, other.personality, '아닌무늬', pk.pattern], () => adopt(s, other.color, other.personality, '아닌무늬', t, pk.pattern!));
+run('adopt', [pk.color, pk.personality, '무늬냥', pk.pattern], () => adopt(s, pk.color, pk.personality, '무늬냥', t, pk.pattern!));
+// 하루 하나씩 모두 놓아주기 → 고양이 없이 들어오기 → 첫 입양 (입양 선물 츄르는 처음 한 번만)
+while (s.cats.length) {
+  nextDay(kstDay(t) + 1);
+  run('release', [s.cats.length], () => release(s, s.cats.length, t));
+}
+run('state', [true], () => visit(s, true, t));
+run('photo', [1, 'sit', 'sit', 1, 0, ''], () => photo(s, 1, 'sit', 'sit', 1, 0, '', t));
+run('adopt', ['cheese', 'glutton', '다시치즈'], () => adopt(s, 'cheese', 'glutton', '다시치즈', t));
+run('adopt', ['black', 'calm', '둘째'], () => adopt(s, 'black', 'calm', '둘째', t));
+run('release', [1], () => release(s, 1, t));
+t += 60;
+run('feed', [1, 'basic'], () => feed(s, 1, 'basic', t));
 console.log(JSON.stringify(steps));

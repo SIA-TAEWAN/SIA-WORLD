@@ -11,7 +11,7 @@
  */
 import {
   RuleError, adopt, brush, buy, churu, clean, cure, deletePhoto, exchange, expandPots, feed, gift, harvest, pet, photo, place, placeAttic, plant, play,
-  playStart, seen, sell, treat, vase, visit, water, waterPot,
+  playStart, release, seen, sell, treat, vase, visit, water, waterPot,
   type NyangState,
 } from './rules.ts';
 
@@ -55,6 +55,8 @@ export const ACTIONS: Record<string, Action> = {
   // mate: 같이 찍힌 고양이 칸 (없으면 0 · null)
   photo: (st, a, t) => photo(st, n(a[0]), s(a[1]), s(a[2]), n(a[3]), a[4] == null ? 0 : n(a[4]), a[5] == null ? '' : s(a[5]), t),
   photo_delete: (st, a, t) => deletePhoto(st, n(a[0]), t),
+  // 놓아주기 (2026-12-18): 보호소로 돌려보낼 고양이 칸
+  release: (st, a, t) => release(st, n(a[0]), t),
 };
 
 export const isAction = (name: unknown): name is string => typeof name === 'string' && Object.prototype.hasOwnProperty.call(ACTIONS, name);

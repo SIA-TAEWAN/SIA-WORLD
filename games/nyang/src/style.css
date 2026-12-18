@@ -184,6 +184,22 @@ body:has(.praise-note:not(.hidden)) .toast,body:has(.room.deco) .toast{top:calc(
 .acts .btn.soon{opacity:.55}
 .acts .btn.done{background:var(--track);color:var(--ink-soft)}
 .acts small{font-size:13px}
+/* 놓아주기 (2026-12-18): 정보 창 맨 아래 작은 글자 단추 → 확인 (고양이 그림 · 알림 · 두 번 누르기) */
+.release-link{display:block;margin:12px auto 0;background:none;border:0;padding:6px 10px;min-height:32px;font-size:13px;color:var(--ink-soft);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.release-box{text-align:center}
+.release-cat{width:96px;height:96px;margin:4px auto 0;border:3px solid var(--outline);border-radius:50%;background:var(--panel-strong);overflow:hidden;display:grid;place-items:end center}
+.release-cat img{width:84%;height:84%;object-fit:contain;object-position:bottom}
+.release-q{font-size:20px;margin:10px 0 6px}
+.release-q b{font-weight:normal;color:var(--accent)}
+.release-notes{list-style:none;margin:0 0 12px;padding:0;text-align:left;font-size:14px}
+.release-notes li{padding:6px 10px;border-top:2px dashed var(--line-soft)}
+.release-notes li:first-child{border-top:0}
+.release-notes li.warn{color:var(--pink)}
+.release-wait{margin:0 0 10px;padding:10px;border-radius:12px;background:var(--track);color:var(--ink-soft);font-size:15px}
+.release-box .btn{margin-top:8px}
+.btn.release-go.armed{background:var(--pink);color:var(--white)}
+/* 떠나는 고양이: 문 앞에서 흐려지며 사라진다 */
+.cat.leaving{opacity:0;transition:opacity .6s ease-in}
 .settings{position:relative;width:min(340px,100%);padding:18px}
 .settings .row{display:flex;justify-content:space-between;align-items:center;margin:10px 0;font-size:18px}
 .seg{display:flex;border:3px solid var(--outline);border-radius:12px;overflow:hidden}
