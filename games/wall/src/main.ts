@@ -3,6 +3,7 @@ import { LOCAL_MODE, getApi, reasonText } from './net/api';
 import { LobbyFullError, enterLobby } from './net/lobby';
 import { loadAuth, worldHome, worldSupabase, type WorldUser } from './net/world';
 import { startApp } from './ui/app';
+import { loadArt } from './ui/art';
 import { mountSeason } from '../../../shared/season.js';
 
 // 계절 꾸미기: 판 위에서는 끈다 (메뉴 화면에서만)
@@ -24,6 +25,8 @@ function failed(msg: string) {
 
 async function start() {
   app().innerHTML = '<div class="screen center"><div class="connecting"><div class="spinner"></div><p>바둑판을 펴는 중…</p></div></div>';
+  // 판 · 벽 · 말 받침 그림을 미리 읽는다 (로그인 · 정원 확인과 같이 진행, 첫 화면 전에 최대 1.5초만 기다린다)
+  const artP = loadArt();
   let user: WorldUser;
   try {
     if (LOCAL_MODE) user = localUser();
@@ -50,6 +53,7 @@ async function start() {
   }
   try {
     const api = await apiP;
+    await artP;
     await startApp(api, user, firstLobby);
   } catch (e) {
     failed(`시아벽바둑을 불러오지 못했어요.<br/>${reasonText(e)}`);
