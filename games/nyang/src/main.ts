@@ -50,7 +50,7 @@ async function start() {
     const api = await getApi();
     const { state, away } = await api.state(true);
     await soundP;
-    /** 방 열기 · 더 입양하러 보호소로 (5단계: 첫 고양이 친밀도 4 · 7 · 10) → 입양하면 새 고양이와 함께 방 */
+    /** 방 열기 · 더 입양하러 보호소로 (5단계: 첫 고양이 친밀도 CAT_NEED = 4 · 6 · 8) → 입양하면 새 고양이와 함께 방 */
     const openRoom = (st: NyangState, aw: number, fresh?: number, note?: string): void =>
       void showRoom(app, {
         api, state: st, away: aw, worldHome: worldHome(), fresh, openRanking, note,

@@ -119,3 +119,30 @@ describe('빠른 대전 짝짓기', async () => {
     expect(pairUp([m('a', 1000, 1, 2), m('b', 2000, 2)]).length).toBe(1);
   });
 });
+
+describe('대기실 상대 값 정리 (cleanMeta)', async () => {
+  const { cleanMeta, isFullDeck } = await import('../src/net/room.ts');
+  const { createSim } = await import('../src/rules.ts');
+  type Meta = Parameters<typeof cleanMeta>[0];
+  const full = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake'];
+  const meta = (deck: unknown, ready: unknown = true) => ({ id: 'p', name: '상대', deck, ready, at: 1, rating: 1000, rules: 1 }) as unknown as Meta;
+  it('6명 · 겹침 없는 덱이면 준비 그대로', () => {
+    const m = cleanMeta(meta(full.slice()));
+    expect(m.ready).toBe(true);
+    expect(m.deck).toEqual(full);
+    // 이 덱으로는 판이 열린다
+    expect(() => createSim({ mode: 'pvp', seed: 1, decks: [full, m.deck] })).not.toThrow();
+  });
+  it('덜 찬 · 겹친 · 모르는 영웅 · 배열 아닌 덱이면 준비 안 됨 (createSim 이 bad deck 을 던질 덱)', () => {
+    for (const deck of [full.slice(0, 5), ['rat', 'rat', 'ox', 'tiger', 'rabbit', 'dragon'], [...full.slice(0, 5), 'nope'], 'rat', null]) {
+      const m = cleanMeta(meta(deck));
+      expect(m.ready).toBe(false);
+      expect(isFullDeck(m.deck)).toBe(false);
+    }
+    expect(() => createSim({ mode: 'pvp', seed: 1, decks: [full, ['rat', 'rat', 'ox', 'tiger', 'rabbit', 'dragon']] })).toThrow();
+  });
+  it('이름 · 숫자 칸 모양 맞추기', () => {
+    const m = cleanMeta({ id: 'p', name: 123, deck: full, ready: 'yes', at: 'x', rating: '1234.7', rules: null } as unknown as Meta);
+    expect(m).toMatchObject({ name: '123', ready: true, at: 0, rating: 1234, rules: 0 });
+  });
+});

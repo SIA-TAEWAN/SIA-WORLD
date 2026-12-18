@@ -2,6 +2,7 @@
  * 그림 불러오기: public/art/manifest.json 에 적힌 파일은 그 파일, 없거나 못 읽으면 코드로 그린 플레이스홀더 (sheets.ts, 같은 규격).
  * 그림 주소 뒤에는 빌드 판본(?v=)을 붙인다 — 배포 직후 서비스 워커가 같은 주소의 옛 그림(예: 256×128 옛 캐릭터 시트)을 주지 않게.
  */
+import { freshCache, freshSyncCache } from './fresh';
 import { COLS, FILE_FRAME_W, FILE_SHEET_W, FRAME_H, FRAME_PAD, FRAME_W, ROWS, SHEET_H, SHEET_W, TS, enemySize, isWeaponLayer, placeholderEnemy, placeholderLayer, placeholderTiles } from './sheets';
 
 const base = () => `${import.meta.env.BASE_URL}art/`;
@@ -42,27 +43,19 @@ async function fromFile(path: string, w: number, h: number): Promise<HTMLCanvasE
   return cv;
 }
 
-const cache = new Map<string, Promise<HTMLCanvasElement>>();
-const once = (key: string, make: () => Promise<HTMLCanvasElement>) => {
-  let p = cache.get(key);
-  if (!p) cache.set(key, (p = make()));
-  return p;
-};
+/** 한 번 만든 그림은 다시 쓴다 — 휴대폰이 백그라운드에서 비운 캔버스는 꺼낼 때 다시 만든다 (fresh.ts) */
+const once = freshCache<HTMLCanvasElement>();
 
 /**
  * 캐릭터 레이어 시트 파일 → 넓은 칸(SHEET_W×SHEET_H = 768×320). 없거나 못 읽거나 크기가 다르면 null.
  * 사람 레이어 파일(512×320)은 칸마다 양옆을 비워 넓히고, 칼 레이어 파일은 처음부터 768×320 이다.
  */
-const layerFiles = new Map<string, Promise<HTMLCanvasElement | null>>();
-const layerFile = (name: string) => {
-  let p = layerFiles.get(name);
-  if (!p) {
+const layerFiles = freshCache<HTMLCanvasElement | null>();
+const layerFile = (name: string) =>
+  layerFiles(name, () => {
     const path = `char/${name}.png`;
-    p = isWeaponLayer(name) ? fromFile(path, SHEET_W, SHEET_H) : fromFile(path, FILE_SHEET_W, SHEET_H).then((cv) => cv && widen(cv));
-    layerFiles.set(name, p);
-  }
-  return p;
-};
+    return isWeaponLayer(name) ? fromFile(path, SHEET_W, SHEET_H) : fromFile(path, FILE_SHEET_W, SHEET_H).then((cv) => cv && widen(cv));
+  });
 /** 64 폭 칸 시트 → 96 폭 칸 시트 (칸마다 가운데에) */
 function widen(src: HTMLCanvasElement): HTMLCanvasElement {
   const cv = document.createElement('canvas');
@@ -91,10 +84,7 @@ export async function layerSheets(names: string[]): Promise<HTMLCanvasElement[]>
   const chins = chinCache.get(`${kind}:${names[fi]}`) ?? chinsOf(raw[fi]);
   chinCache.set(`${kind}:${names[fi]}`, chins);
   return raw.map((cv, i) => {
-    const key = `${kind}:${names[i]}|${names[fi]}`;
-    let out = chibiCache.get(key);
-    if (!out) chibiCache.set(key, (out = chibifyOne(cv, chins)));
-    return out;
+    return chibiCache(`${kind}:${names[i]}|${names[fi]}`, () => chibifyOne(cv, chins));
   });
 }
 let empty: HTMLCanvasElement | null = null;
@@ -106,7 +96,7 @@ function emptySheet(): HTMLCanvasElement {
   }
   return empty;
 }
-const chibiCache = new Map<string, HTMLCanvasElement>();
+const chibiCache = freshSyncCache();
 const chinCache = new Map<string, number[]>();
 
 /**

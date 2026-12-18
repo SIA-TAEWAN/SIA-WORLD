@@ -74,8 +74,12 @@ describe('서버 셈 (SQL _volleyball_mission · ai_match_finish_verified) = mat
     expect(f).toContain('perform public._volleyball_mission(stayer,');
     const own = readFileSync(new URL('072_cat_versus.sql', MIG), 'utf8').replace(/\s+/g, ' ');
     const base = f.replace(/\s+/g, ' ')
+      // 12-18: 'leave' 갈래의 30초 확인 (바로 나간 판은 코인 · 판 수 · 미션 없음) — 그 if 만 걷어 내면 072 와 같다
+      .replace(/ -- \(review 12-18\).*?if t - coalesce\(m\.live_at, t\) >= interval '30 seconds' then/, '')
+      .replace(' end if; end if; -- 나간 사람', ' end if; -- 나간 사람')
       .replace(/ -- 하루 미션: 끝까지 한 사람\(남은 사람\)만.*?stay_won\);/, '')
       .replace(/ -- 하루 미션: 끝까지 한 두 사람 모두.*?p_winner_side = 1\);/, '');
+    expect(f).toContain("if t - coalesce(m.live_at, t) >= interval '30 seconds' then");
     expect(base).not.toContain('mission');
     expect(own).toContain(base);
   });

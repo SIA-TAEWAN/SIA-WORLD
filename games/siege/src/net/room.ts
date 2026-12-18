@@ -25,14 +25,20 @@ export interface RoomMeta {
   rules: number;
 }
 
+/** 판에 쓸 수 있는 덱 = 아는 영웅 6명, 겹침 없음 (siege-finish 의 isDeck · createSim 의 'bad deck' 과 같은 판정) */
+export function isFullDeck(d: unknown): d is string[] {
+  return Array.isArray(d) && d.length === 6 && d.every((h) => typeof h === 'string' && HERO_IDS.includes(h)) && new Set(d).size === 6;
+}
+
 /**
  * 상대 기기가 presence 로 보낸 값은 그 기기가 마음대로 정한다 → 화면(innerHTML) · 규칙에 쓰기 전에 모양을 맞춘다.
  * 같은 객체를 고쳐 돌려준다 (받은 쪽이 ready 를 바꿔 두는 곳이 있다).
+ * 덱이 6명 · 겹침 없음이 아니면 준비 안 됨으로 본다 (그대로 판을 열면 createSim 이 'bad deck' 을 던져 방장 화면이 비었다).
  */
 export function cleanMeta(m: RoomMeta): RoomMeta {
   m.name = String(m.name ?? '').slice(0, 20);
   m.deck = (Array.isArray(m.deck) ? m.deck : []).filter((id) => typeof id === 'string' && HERO_IDS.includes(id)).slice(0, 6);
-  m.ready = !!m.ready;
+  m.ready = !!m.ready && isFullDeck(m.deck);
   m.at = Number.isFinite(+m.at) ? +m.at : 0;
   m.rating = Number.isFinite(+m.rating) ? Math.trunc(+m.rating) : 1000;
   m.rules = Number.isFinite(+m.rules) ? +m.rules : 0;

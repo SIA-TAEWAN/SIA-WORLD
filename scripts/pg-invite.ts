@@ -179,5 +179,16 @@ await db.query(`delete from public.profiles where id = $1`, [sixth]);
 ok((await status(C)).left === 5, '받기 전에 지워진 초대는 자리로 돌아옴');
 ok((await coins(C)) === 0, '받은 것 없음');
 
+// ---------- 초대한 사람도 아직 잠긴 새 계정이면 둘 다 기다린다 ----------
+const N1 = await mk('새초대');   // 방금 가입 (잠김)
+const N2 = await mk('새손님');
+await accept(N2, (await status(N1)).code);
+await unlock(N2);
+await status(N2); await status(N1);
+ok((await coins(N1)) === 0 && (await coins(N2)) === 0, '초대한 쪽이 잠겨 있으면 아직 없음');
+await unlock(N1);
+await status(N2);
+ok((await coins(N1)) === 50 && (await coins(N2)) === 100, '초대한 쪽도 풀리면 50 · 100');
+
 console.log(`\n${checks - fails}/${checks} 통과`);
 process.exit(fails ? 1 : 0);

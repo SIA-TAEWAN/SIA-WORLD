@@ -3,10 +3,10 @@
  * 돌보기: 사료 봉투 끌어다 기울이기 · 물그릇 누르기 · 화장실 누르기(확대 → 삽으로 퍼서 봉투에) · 고양이 문지르기(쓰다듬기) · 고양이 누르기(정보 창).
  * 3단계: 정보 창의 놀아 주기(play.ts) · 빗질 · 츄르(treats.ts), 선물 줍기, 문 앞 마중, 행동 여러 가지(behavior.ts), 바닥을 누르면 따라오기.
  * 4단계: 방을 옆으로 밀면 베란다 정원(veranda.ts), 상점 · 보관함(shop.ts), 사료 고르기(봉투를 누르면), 약 간식, SpriteCook 그림(art.ts — 실패하면 코드 그림).
- * 5단계: 꾸미기(deco.ts — 가구 배치 · 벽지 · 바닥 · 창문), 가구를 쓰는 고양이(behavior.ts), 추가 입양(첫 고양이 친밀도 4 · 7 · 10),
+ * 5단계: 꾸미기(deco.ts — 가구 배치 · 벽지 · 바닥 · 창문), 가구를 쓰는 고양이(behavior.ts), 추가 입양(첫 고양이 친밀도 CAT_NEED = 4 · 6 · 8),
  *   여러 마리: 밥그릇 · 물그릇은 고양이마다 '밥 자리'에 나란히(그릇 아래 털 색 점), 화장실은 하나에 모두의 똥을 합쳐 보이고 덩어리마다 주인이 있다.
  *   사진(album.ts — 아래 띠 📷 · 정보 창) · 앨범 · 행동 도감 — 베란다 · 상점 · 꾸미기 · 사진 · 앨범 · 랭킹은 아래 엄지 띠(.nav).
- * 다락방(두 번째 방, 첫 고양이 친밀도 7단계)은 attic.ts — 이 파일에는 연결만 (밥그릇 · 물그릇 · 화장실은 거실에만).
+ * 다락방(두 번째 방, 첫 고양이 친밀도 CONST.attic_need 단계)은 attic.ts — 이 파일에는 연결만 (밥그릇 · 물그릇 · 화장실은 거실에만).
  * 상태는 서버가 준 기록을 서버 시각으로 풀어서(game/rules.ts) 보여 준다. 돌보기는 모두 api 를 거친다.
  */
 import {
@@ -585,7 +585,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     const litterNeed = [...nds.values()].some((n) => n.litter);
     props.litter.el.classList.toggle('need', litterNeed);
     props.litter.el.classList.toggle('dirty', state.cats.some((x) => levels(x.slot).poops >= 3));
-    // 입양: 첫 고양이 친밀도 4 · 7 · 10 단계
+    // 입양: 첫 고양이 친밀도 CAT_NEED (4 · 6 · 8) 단계
     $('#adoptBtn').classList.toggle('hidden', !(o.adoptMore && view === 'room' && state.cats.length < Math.min(4, catRoom(state))));
     // 선물: 고양이가 물어다 놓은 것 (마중 중에는 아직)
     const pc = state.cats.find((x) => x.present);

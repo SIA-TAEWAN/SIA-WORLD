@@ -124,7 +124,7 @@ export const CONST = {
   album_max: 60,
 
   // ---- 다락방 (두 번째 방): 첫 고양이(1번 자리)의 친밀도가 이 단계 이상이면 열린다 · 다락방 가구도 이때부터 산다 ----
-  attic_need: 7,
+  attic_need: 6,
 } as const;
 export type ConstName = keyof typeof CONST;
 
@@ -134,7 +134,7 @@ export type ConstName = keyof typeof CONST;
  */
 export const LOVE_NEED = [30000, 135000, 230000, 310000, 380000, 490000, 620000, 810000, 1135000];
 /** 두 번째 · 세 번째 · 네 번째 고양이를 입양할 수 있는 첫 고양이의 친밀도 단계 */
-export const CAT_NEED = [4, 7, 10];
+export const CAT_NEED = [4, 6, 8];
 export const MAX_CATS = CAT_NEED.length + 1;
 
 /** 친밀도 점수 → 단계 (1 ~ 10) · 그 단계에서 모은 점수 · 다음 단계까지 필요한 점수 (10단계면 0) */

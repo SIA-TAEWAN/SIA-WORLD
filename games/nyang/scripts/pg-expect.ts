@@ -4,7 +4,7 @@
  *   npx vite-node scripts/pg-action-check.ts -- <pg 폴더>
  * (PGlite 는 저장소에 넣지 않는다 — games/twelve/PROGRESS.md 의 'SQL 을 실제로 돌려 보기' 참고)
  */
-import { ATTIC_FURNITURE, BEHAVIORS, COLOR_IDS, KST_EPOCH, PERSONALITY_IDS, SPOTS, kstDay, loveAt, shelterKittens } from '../src/data/balance';
+import { ATTIC_FURNITURE, BEHAVIORS, COLOR_IDS, CONST, KST_EPOCH, PERSONALITY_IDS, SPOTS, kstDay, loveAt, shelterKittens } from '../src/data/balance';
 import {
   RuleError, adopt, brush, buy, churu, clean, cure, deletePhoto, exchange, expandPots, feed, gift, harvest, pet, photo, place, placeAttic, plant, play, playStart, release, seen, sell, treat, vase,
   visit, water, waterPot, newState,
@@ -286,15 +286,15 @@ setItem('plant:rose', 2);
 setItem('plant:sunflower', 1);
 for (const f of ['rose', 'daisy', 'sunflower', 'sunflower', '', 'rose', 'rose', '']) run('vase', [f], () => vase(s, f, t));
 run('place', [GOOD[0]], () => place(s, GOOD[0], t));
-// 다락방 (134): 첫 고양이 7단계 전에는 잠김 → 열리면 다락방 가구 사기 · 배치 · 같은 가구는 한 방에만 (서버는 love 를 SQL 로 맞춘다)
+// 다락방 (134): 첫 고양이 CONST.attic_need 단계 전에는 잠김 → 열리면 다락방 가구 사기 · 배치 · 같은 가구는 한 방에만 (서버는 love 를 SQL 로 맞춘다)
 const setLove = (lv: number, d = 0) => {
   steps.push({ op: 'setlove', t, args: [1, loveAt(lv) + d], out: {} });
   s = { ...s, cats: s.cats.map((c) => (c.slot === 1 ? { ...c, love: loveAt(lv) + d } : c)) };
 };
-setLove(7, -1);
+setLove(CONST.attic_need, -1);
 run('buy', ['furniture:hammock', 1], () => buy(s, 'furniture:hammock', 1, t));
 run('place_attic', [{ items: [] }], () => placeAttic(s, { items: [] }, t));
-setLove(7);
+setLove(CONST.attic_need);
 for (const id of ATTIC_FURNITURE) run('buy', [`furniture:${id}`, 1], () => buy(s, `furniture:${id}`, 1, t));
 run('buy', ['furniture:hammock', 1], () => buy(s, 'furniture:hammock', 1, t));
 for (let i = 0; i < 160; i++) {

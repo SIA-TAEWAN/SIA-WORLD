@@ -487,7 +487,7 @@ export async function createCharacter(nickname) {
 export async function adminListAccounts() {
   const { data, error } = await supabase.rpc('admin_list_accounts');
   if (error) throw new AuthError(NET_ERROR);
-  return (data ?? []).map((r) => ({ userId: r.id, loginId: r.login_id, nickname: r.nickname }));
+  return (data ?? []).map((r) => ({ userId: r.id, loginId: r.login_id, nickname: r.nickname, isAdmin: !!r.is_admin }));
 }
 /** 관리자만: 그 계정의 비밀번호를 아이디와 같게 바꾼다. 그 아이디를 돌려준다 */
 export async function adminResetPassword(userId) {

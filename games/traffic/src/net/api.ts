@@ -581,11 +581,30 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       try { st = normalizeLeagueStatus(await call('puzzle_league_status')); } catch { return null; }
       let failed: number | null = null;
       try { const v = Number(store.getItem(fKey)); failed = store.getItem(fKey) && Number.isFinite(v) ? v : null; } catch { /* 없음 */ }
+      const dropFailed = () => { try { store.removeItem(fKey); } catch { /* 그대로 */ } };
+      if (st && failed != null) {
+        const me = st.me;
+        const same = !!me?.startedAt && Date.parse(me.startedAt) === failed;
+        if (same && me!.resumable) {
+          // 하트를 다 잃은 도전인데 서버는 아직 이어하기로 안다 = leagueFail 의 포기가 서버에 안 갔다 → 다시 알린다
+          // (안 그러면 다른 기기에서 새 하트로 이어 할 수 있다)
+          try {
+            const got = leagueMe(await call('puzzle_league_forfeit', { p_game: LEAGUE_GAME }));
+            if (got) {
+              st = { ...st, me: got };
+              if (!got.resumable) dropFailed();
+            }
+          } catch { /* 통신이 안 되면 표시를 남겨 두고 다음에 또 */ }
+        } else {
+          // 서버가 이미 닫았거나(받음) 다른 도전(다음 주 등): 표시는 더 필요 없다
+          dropFailed();
+        }
+      }
       return markLeagueFailed(st, failed);
     },
     leagueFail(start) {
       // 서버에도 '기록 없이 끝' 을 알린다 (puzzle_league_forfeit: 판 줄을 닫아 다른 기기에서도 이어하기가 없게).
-      // 통신이 안 되면 이 기기의 표시(fKey)만 남는다
+      // 통신이 안 되면 이 기기의 표시(fKey)만 남고, 다음 leagueStatus() 가 서버가 아직 이어하기로 알면 다시 부른다
       try { store.setItem(fKey, String(start.startedAt)); } catch { /* 그대로 */ }
       writeLeague(null);
       void call('puzzle_league_forfeit', { p_game: LEAGUE_GAME }).catch(() => undefined);

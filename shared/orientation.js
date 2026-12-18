@@ -158,13 +158,10 @@ function goBack() {
   } catch {
     fromSite = false;
   }
-  if (fromSite && history.length > 1) {
-    history.back();
-    // 뒤로 가도 같은 페이지에 남아 있으면 (게임이 주소를 바꾼 경우) 로비로
-    setTimeout(() => {
-      if (!document.hidden) location.href = lobby;
-    }, 1500);
-  } else location.href = lobby;
+  // 온 곳이 이 사이트면 한 칸 뒤로 (로비의 묶음 목록). 게임이 주소 기록을 넣어 둔 중이면(경기 중 등) 그 게임의 뒤로가기가 된다.
+  // 예전엔 1.5초 뒤 로비로 다시 보냈는데, 느린 망 · 뒤로 캐시 복원 · 경기 중 멈춤 창에서 엉뚱하게 로비 첫 화면으로 밀어내 뺐다
+  if (fromSite && history.length > 1) history.back();
+  else location.href = lobby;
 }
 
 function hintSeen() {

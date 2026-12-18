@@ -4,7 +4,7 @@
  * Deno 규칙: 상대 경로 + .ts 확장자.
  */
 import { fnv, makeTable } from '../missions.ts';
-import type { RunResult } from './replay.ts';
+import { SERVER, type RunResult } from './replay.ts';
 import type { ShipId } from './ships.ts';
 
 /**
@@ -48,9 +48,16 @@ export const MISSIONS = makeTable<StatKey>('ace', STAT_KEYS, ['score'], [
   }
 });
 
-/** 판 통계 (서버는 판 끝 조각의 RunResult 로). 싸우는 중에 그만둔 판은 서버가 세지 않는다 */
-export function missionStats(r: Pick<RunResult, 'playing' | 'kills' | 'bosses' | 'clears' | 'score' | 'seconds'>): MissionStats {
+/** 판 길이가 이것(스텝) 미만이면 미션에 세지 않는다 = 해피코인과 같은 최소 시간 (SERVER.coinMinSec, SQL _ace_verify_const 의 coinMinSec) */
+export const MISSION_MIN_TICKS = SERVER.coinMinSec * 60;
+
+/**
+ * 판 통계 (서버는 판 끝 조각의 RunResult 로). 싸우는 중에 그만둔 판은 서버가 세지 않는다.
+ * 너무 짧은 판(MISSION_MIN_TICKS 미만 — 입력 없이 바로 끝낸 0틱 판 등)은 모두 0 (판 수로도 세지 않는다)
+ */
+export function missionStats(r: Pick<RunResult, 'playing' | 'kills' | 'bosses' | 'clears' | 'score' | 'seconds' | 'ticks'>): MissionStats {
   const n = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));
+  if (n(r.ticks) < MISSION_MIN_TICKS) return { runs: 0, kills: 0, bosses: 0, clears: 0, total: 0, score: 0, time: 0 };
   const sc = n(r.score);
   return { runs: r.playing ? 0 : 1, kills: n(r.kills), bosses: n(r.bosses), clears: n(r.clears), total: sc, score: sc, time: n(r.seconds) };
 }

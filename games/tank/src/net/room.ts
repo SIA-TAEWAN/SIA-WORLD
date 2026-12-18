@@ -112,7 +112,8 @@ export class RoomSession {
         this.vers.set(m.key, typeof m.meta?.ver === 'number' ? m.meta.ver : 0);
         if (m.meta?.away && m.key !== me.id) this.away.add(m.key);
         if (m.meta?.watch && m.key !== me.id) this.watching.add(m.key);
-        this.names.set(m.key, m.meta.name);
+        // 다른 기기가 보낸 값: 글자가 아니어도 화면이 멈추지 않게 글자로 맞춘다
+        this.names.set(m.key, String(m.meta?.name ?? '').slice(0, 16));
       });
       this.present.add(me.id);
       // 들고 나는 사람 알림 (처음 목록을 받을 때는 생략)

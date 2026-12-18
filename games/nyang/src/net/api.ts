@@ -16,7 +16,7 @@ import { worldSupabase } from './world';
  *   &toys=1  장난감 모두 (한 번) · &churu=5  츄르 맛마다 5개 더 (한 번) · &gift=1  첫 고양이가 선물을 물어 온 것처럼 (한 번)
  *   4단계: &coins=500 엽전 더 · &sia=50 해피코인 더 · &seeds=3 씨앗 종류마다 3개 더 (모두 한 번)
  *   5단계: &furn=1 가구 모두 · &cats=4 고양이를 그 수까지 바로 입양 (한 번)
- *   다락방: &attic=1 첫 고양이를 다락방이 열리는 단계(7)까지 올리고 다락방 가구 12개를 주고, 방을 다락방에서 연다 (한 번)
+ *   다락방: &attic=1 첫 고양이를 다락방이 열리는 단계(CONST.attic_need)까지 올리고 다락방 가구 12개를 주고, 방을 다락방에서 연다 (한 번)
  */
 const loc = typeof location === 'undefined' ? null : location;
 const params = new URLSearchParams(loc?.search ?? '');

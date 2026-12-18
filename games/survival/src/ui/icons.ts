@@ -4,6 +4,7 @@
  *   종류: w 무기 · p 패시브 · u 강화   (예: 'icon-w-shuriken', 'icon-p-fan', 'icon-u-might')
  * (파일이 없는 이름을 적어 두면 화면마다 404 요청이 나가므로, 파일을 넣은 것만 적는다)
  * 그림은 SpriteCook 시트에서 잘라 만든다 (art/build_sheets.py, 96×96). 물음표(x-unknown)만 SVG 로 남겼다.
+ * 그림 파일을 못 불러오면 그 자리를 같은 열쇠의 SVG 로 바꾼다 (swapBroken) — 그래서 SVG 그림도 지우지 않는다.
  */
 export const ICON_FILES: readonly string[] = [
   'w-shuriken', 'w-shurikenEvo', 'w-bell', 'w-bellEvo', 'w-claw', 'w-clawEvo', 'w-mooncake', 'w-mooncakeEvo', 'w-pearl', 'w-pearlEvo',
@@ -94,9 +95,29 @@ const ART: Record<string, string> = {
 export function icon(kind: 'w' | 'p' | 'u' | 'x', id: string): string {
   const key = `${kind}-${id}`;
   const file = `icon-${ICON_SAME[key] ?? key}`;
-  if (ICON_FILES.includes(file)) return `<img class="ico" src="${import.meta.env.BASE_URL}art/${file}.png" alt="" draggable="false" />`;
+  // data-ico: 그림 파일을 못 불러오면 아래 swapBroken 이 이 열쇠의 코드 그림(SVG)으로 바꾼다
+  if (ICON_FILES.includes(file)) return `<img class="ico" src="${import.meta.env.BASE_URL}art/${file}.png" alt="" draggable="false" data-ico="${key}" />`;
+  return iconSvg(key);
+}
+
+/** 코드로 그린 아이콘 (img 와 같은 class="ico" — 크기 · 정렬이 같다) */
+export function iconSvg(key: string): string {
   return `<svg class="ico" viewBox="0 0 48 48" aria-hidden="true">${ART[key] ?? ART['x-unknown']}</svg>`;
 }
+
+/**
+ * 못 불러온 아이콘 그림(img.ico[data-ico])을 같은 자리의 코드 그림으로 바꾼다. 바꿨으면 true.
+ * (인라인 onerror 대신 문서에 error 캡처 하나 — img 의 error 는 거품이 일지 않아 캡처로 받는다)
+ */
+export function swapBroken(el: EventTarget | null): boolean {
+  const img = el as HTMLImageElement | null;
+  if (!img || img.tagName !== 'IMG' || !img.classList?.contains('ico') || !img.parentNode) return false;
+  const key = img.dataset?.ico;
+  if (!key) return false;
+  img.outerHTML = iconSvg(key);
+  return true;
+}
+if (typeof document !== 'undefined') document.addEventListener('error', (e) => void swapBroken(e.target), true);
 
 /** 아이콘이 있는 열쇠 목록 (시험용) */
 export const ICON_KEYS = Object.keys(ART);
