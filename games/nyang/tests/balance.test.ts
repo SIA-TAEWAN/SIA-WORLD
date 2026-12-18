@@ -17,7 +17,7 @@ describe('수치끼리 맞다', () => {
   });
 
   it('다락방: 첫 고양이 7단계에 열리고 가구 12개는 가구 표 · 상점(가구 탭, 하나만, 엽전)에 있다', () => {
-    expect(CONST.attic_need).toBe(7);
+    expect(CONST.attic_need).toBe(6);
     expect(ATTIC_FURNITURE.length).toBe(12);
     for (const id of ATTIC_FURNITURE) {
       expect(FURNITURE.some((f) => f.id === id), id).toBe(true);

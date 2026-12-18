@@ -68,7 +68,7 @@ dev 포트 **5303** (`npm run dev`, 폰은 `npm run dev -- --host` → `http://<
 - 벽지 · 바닥 · 창문 `STYLES`(`_nyang_styles`): 기본 3개 + 엽전으로 사는 12개(상점 탭 '벽지·바닥' = `style:<id>`, 보관함에 1). 그림 없이 CSS(`style.css` 의 `[data-wall]` · `[data-floor]` · `[data-window]` — 색은 기존 값만: 룰렛 계절 색 · 팡팡 밤하늘 · 크림).
 - 꽃병 `nyang_vase('sunflower' | 'rose' | '')`: 보관함의 꽃 하나를 쓴다 (빼면 사라짐). 꾸미기 밖에서 꽃병을 눌러도 된다.
 - 사진 `nyang_photo`: 고양이 · 행동(`_nyang_behaviors`, 단계 확인) · 자세(`POSE_IDS` = `_nyang_ids('poses')`) · 방향(음수면 -1) · 같이 찍힌 고양이(0 = 없음, 자기 자신이면 'no cat') → `nyang_album`(user_id, id = `photo_seq`) 에 이름 · 털 색을 그때 것으로. 사람마다 `album_max` 60장('album full'), 지우면 다시. 처음 본 행동이면 그 고양이 `seen` 에도 (added). 상태 JSON 에 `album`(번호 순) · `profile.layout` · `profile.photoSeq`.
-- 추가 입양은 1단계부터 서버에 있었다(`nyang_adopt`, `CAT_NEED` 4 · 7 · 10). 화면: 조건이 되면 방 오른쪽 위에 🐱 입양 단추 → 보호소(← 집으로) → 새 고양이와 함께 방을 다시 연다(`main.ts` `openRoom`).
+- 추가 입양은 1단계부터 서버에 있었다(`nyang_adopt`, `CAT_NEED` 4 · 6 · 8 — 2026-12-18 에 4 · 7 · 10 에서). 화면: 조건이 되면 방 오른쪽 위에 🐱 입양 단추 → 보호소(← 집으로) → 새 고양이와 함께 방을 다시 연다(`main.ts` `openRoom`).
 
 **4단계 규칙 (정원 · 상점)**
 - 화분: `nyang_profiles.pots`(4~12) 칸, `nyang_pots` 는 **심은 화분만** 줄이 있다(수확하면 지움). 자란 시간 = `min(grow_sec, grown + clamp(t − water_at, 0, water_sec))` — 물을 준 뒤 water_sec 동안만 자라고 마르면 멈춘다(시들지 않음). 물은 물이 남아 있으면 못 준다(`pot wet`), 다 자랐으면 `pot ready`. 그림 단계 = 다 자람 3, 아니면 ⌊자란/전체 × 3⌋. 심기 · 물 · 수확도 '하루 첫 돌보기 엽전'을 준다(해피코인은 아님).
@@ -161,13 +161,13 @@ dev 포트 **5303** (`npm run dev`, 폰은 `npm run dev -- --host` → `http://<
 
 ## 다락방 (두 번째 방, 2026-11-30 · `134_nyang_attic.sql`)
 
-- **열림**: 첫 고양이(1번 자리)의 저장된 친밀도가 `CONST.attic_need`(7) 단계 이상 — rules `atticOpen` (147 부터 이것뿐: SQL `_nyang_attic_open` 과 상태 JSON 의 `atticOpen` 은 지웠다). 상태 JSON 에는 `profile.attic`. 잠겨 있으면 무대 단추 🪜 에 🔒, 누르면 "첫 고양이 친밀도 7단계에 열려요".
+- **열림**: 첫 고양이(1번 자리)의 저장된 친밀도가 `CONST.attic_need`(6, 2026-12-18 에 7 → 6) 단계 이상 — rules `atticOpen` (147 부터 이것뿐: SQL `_nyang_attic_open` 과 상태 JSON 의 `atticOpen` 은 지웠다). 상태 JSON 에는 `profile.attic`. 잠겨 있으면 무대 단추 🪜 에 🔒, 누르면 "첫 고양이 친밀도 7단계에 열려요".
 - **배치**: `nyang_profiles.attic = { items }` (벽지 · 바닥 · 창문 없음) — 동작 `place_attic` ('locked' → 'bad layout' · 'not owned', 가구 확인은 거실과 같은 rules `checkItems`). 같은 가구는 한 방에만: 다락방에 놓으면 거실 `layout.items` 에서, 거실(`place`)에 놓으면 다락방에서 빠진다. (134 의 SQL `nyang_place_attic` · `_nyang_place_items` · `_nyang_drop_items` 는 147 에서 지웠다.) 거실을 한 번도 저장하지 않았으면(기본 배치) 화면의 `layoutItems` 가 다락방에 놓인 것을 뺀다.
 - **막힌 칸** `ATTIC_BLOCKED` = 벽 `w3_0 · w4_0 · w5_0 · w6_0` (가운데 창 · 오른쪽 지붕창 — 방 화면 가로세로 비 1.5~2.1 에서 두 창이 늘 이 칸 안). 바닥 칸은 모두 빈다(그릇 · 화장실 없음, 사다리 그림 없음 — 방 옮기기는 무대 단추).
 - **가구 12개** (`ATTIC_FURNITURE`, 상점 '가구' 탭은 다락방이 열린 뒤에만 보이고 서버 `nyang_buy` 도 'locked'): 해먹 침대 2×1 bed 300 · 캣휠 2×1 **wheel**(새: 휠 안으로 폴짝 → 걷기 칸을 돌려 제자리 달리기, 휠이 흔들림) 500 · 2인 소파 2×1 bed 350 · 열린 트렁크 2×1 box(상자처럼 쏙 — `boxFurn`) 200 · 어항 받침대 1×1 **watch**(새: 옆에 앉아 구경하다 앞발로 톡) 250 · 흔들의자 1×1 bed 250 · 벽 캣워크 계단 벽 2×1 shelf 300 · 별 꼬마전구 벽 2×1 shelf 150(밤에 빛남) · 책 더미 스탠드 1×1 lamp 120(밤에 빛남) · 계단 화분대 1×1 shelf 150(꽃병처럼 냄새 맡기) · 니트 러그 2×1 rug 100 · 담요 둥지 1×1 bed 150. 잘 때 자리는 `behavior.ts` 의 `BED`(그림 속 눕는 면 `surf` · 가로 `cx`, 해먹 · 소파 · 흔들의자는 `raised` — 가구 바로 뒤 바닥에 발을 두고 눕는 면 높이만큼 올린다, 걸으면 내려온다). 도감에 `wheel`(캣휠 달리기) · `fish`(어항 구경) 2개를 더해 30개.
 - **화면**: 다락방 코드는 `src/ui/attic.ts` (단추 · 방 옮기기 · 벽 층 자리 · 안내 글 · 가구 그림 `ATTIC_ART`), `room.ts` 에는 연결만. 고양이들은 집사를 따라 지금 보는 방에(같은 상태) — 옮기면 연출을 놓아주고 방 앞쪽에 모인다. 다락방에서는 밥그릇 · 물그릇 · 화장실 · 문 · 거실 창 · 트리를 CSS 로 숨기고, 돌봐야 하면 고양이는 그 자리에서 조르고(`think`) 안내 글은 "🛋️ 거실로 내려가 돌봐 줘요", 사료 봉투를 누르면 거실로 내려간다. 마중은 거실에서만. 꾸미기는 `openDeco({ where })` — 다락방이면 가구 탭만, 다른 방에 놓인 가구에 '거실' / '다락방' 표가 붙고 끌어 오면 옮겨진다.
 - **그림**: `art/spritecook/room/room-attic.png`(af87f323…) → `build.py` 가 하늘색 유리를 투명하게 오리고 양옆에 판자 벽을 304px 씩 덧대 `attic-wall`(1376×688, 벽 높이에 맞춰 가운데 · 넓으면 위를 자름) · `attic-floor`, 유리 자리 `ATTIC_GLASS`(world.gen.ts) 뒤에 시간대 창밖 풍경(12월엔 눈). 가구 12장은 `art/spritecook/furniture/*.png`(시트 3장, `assets-world.json`). build.py 가 12월 눈 풍경 사본(`view-*-snow.webp`)을 지우지 않게 고쳤다.
-- 개발: `?local=1&attic=1` (첫 고양이 7단계 · 다락방 가구 12개 · 다락방에서 시작, 한 번). PGlite 대조에 다락방 단계(잠김 거절 · 열린 뒤 사기 · 무작위 배치 160번(거실 · 다락방 섞어) · 두 방 사이 옮기기)를 더해 **1780단계 · 확인 4531개 모두 통과** (성격 시간 0.8배 뒤) (집사 랭킹 확인은 132 대로 '관리자도 들어간다'로 고쳤다).
+- 개발: `?local=1&attic=1` (첫 고양이 6단계 · 다락방 가구 12개 · 다락방에서 시작, 한 번). PGlite 대조에 다락방 단계(잠김 거절 · 열린 뒤 사기 · 무작위 배치 160번(거실 · 다락방 섞어) · 두 방 사이 옮기기)를 더해 **1780단계 · 확인 4531개 모두 통과** (성격 시간 0.8배 뒤) (집사 랭킹 확인은 132 대로 '관리자도 들어간다'로 고쳤다).
 
 ## 여러 마리 · 가구 겹침 손보기 (2026-11-30, #122 에 함께)
 
