@@ -5,7 +5,7 @@
  * 고양이를 누르면 이름 · 성격 · 친밀도 단계를 말풍선으로 보여 준다. 배고픔 · 감기 같은 상태는 보이지 않는다 (game/visit.ts 의 homeCat).
  * 받은 칭찬 알림 · 받은 칭찬 목록(openPraiseList)도 여기 있다 — room.ts 는 연결만.
  */
-import { COLOR, PERSONALITY, kstHour, loveLevel } from '../data/balance';
+import { PERSONALITY, kstHour, loveLevel } from '../data/balance';
 import { WINDOW_GLASS } from '../data/world.gen';
 import { errorText, type NyangApi } from '../net/api';
 import { levelsOf, type Cat, type Levels, type NyangState } from '../game/rules';
@@ -13,7 +13,7 @@ import { agoText, homeCat, praiseNotice, type Home, type PraiseInbox } from '../
 import { artImg, bgLayer, ratioOf, worldUrl } from './art';
 import { freeSpot, think } from './behavior';
 import { CatActor, catScale, type Spot2 } from './cat';
-import { artUrl, preloadColor, roomArtScale, setArtScale } from './catart';
+import { artUrl, coatDot, preloadColor, roomArtScale, setArtScale } from './catart';
 import { esc, sfx, toast } from './common';
 import { clamp, type CatView, type FurnView, type Prop, type RoomCtx, type TimeOfDay } from './ctx';
 import { Furnishing, applyStyles, furnFoot } from './deco';
@@ -128,7 +128,7 @@ function mountVisit(root: HTMLElement, o: VisitOpts, first: Home) {
     const n = cats.length;
     const x = 0.01 + ((i + 0.5) * 0.27) / n;
     const w = Math.min(0.17, 0.34 / n);
-    const dot = n > 1 ? `<i class="bowl-dot" style="--dot:rgb(${COLOR[c.color].rgb.join(',')})"></i>` : '';
+    const dot = n > 1 ? `<i class="bowl-dot" style="--dot:${coatDot(c.color, c.pattern)}"></i>` : '';
     const mk = (html: string, water: boolean) => {
       const el = document.createElement('div');
       el.className = `prop bowl${water ? ' water' : ''}`;

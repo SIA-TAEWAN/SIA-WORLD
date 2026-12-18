@@ -1,11 +1,12 @@
 /**
  * 입양 화면 (PRD 2장): 보호소의 아기 고양이 6마리 (털 색마다 한 마리, 성격은 날마다 바뀐다) → 고르고 이름 짓기 → 입양.
+ * 무늬(턱시도 · 삼색) 고양이가 온 날은 그 바탕색 자리의 카드가 무늬 고양이다 ('오늘만' 꼬리표 — balance.ts shelterKittens).
  */
-import { COLOR, CONST, NAME_IDEAS, NAME_RE, PERSONALITY, SPOT_NAME, kstDay, shelterKittens, type ColorId, type PersonalityId } from '../data/balance';
+import { CONST, NAME_IDEAS, NAME_RE, PERSONALITY, SPOT_NAME, kstDay, shelterKittens, type ColorId, type PersonalityId } from '../data/balance';
 import { errorText, type NyangApi } from '../net/api';
 import { worldHome } from '../net/world';
 import type { NyangState } from '../game/rules';
-import { artUrl, catArt } from './catart';
+import { PATTERNS, artUrl, catArt, coatName } from './catart';
 import { buzz, esc, sfx, toast } from './common';
 
 /** more: 이미 함께 사는 고양이 수 (5단계 추가 입양 — 돌아가기 단추가 생긴다) */
@@ -20,16 +21,16 @@ export function showAdopt(root: HTMLElement, api: NyangApi, done: (state: NyangS
       <div class="sub">${opts.more ? `${nth} 번째 가족을 맞이할 수 있어요!<br/>먼저 사는 고양이와 사이좋게 지낼 아이를 골라 주세요` : '보호소에서 기다리는 아기 고양이예요.<br/>함께 살 아이를 골라 주세요'}</div>
       <div class="kittens">${kittens
         .map(
-          (k, i) => `<button class="kitten" data-i="${i}" type="button" aria-label="${COLOR[k.color].name} ${PERSONALITY[k.personality].name}">
-            <span class="kimg"><img alt="" data-color="${k.color}"/></span>
-            <b>${COLOR[k.color].name}</b><small>${PERSONALITY[k.personality].name}</small></button>`,
+          (k, i) => `<button class="kitten ${k.pattern ? 'rare' : ''}" data-i="${i}" type="button" aria-label="${coatName(k.color, k.pattern)} ${PERSONALITY[k.personality].name}${k.pattern ? ' (오늘만 온 무늬 고양이)' : ''}">
+            <span class="kimg"><img alt="" data-color="${k.color}" data-pattern="${k.pattern ?? ''}"/>${k.pattern ? '<em class="kbadge">오늘만</em>' : ''}</span>
+            <b>${coatName(k.color, k.pattern)}</b><small>${PERSONALITY[k.personality].name}</small></button>`,
         )
         .join('')}</div>
       <div class="panel adopt-info hidden" id="adoptInfo"></div>
     </section>`;
   root.querySelector('#adoptBack')?.addEventListener('click', () => opts.cancel?.());
   root.querySelectorAll<HTMLImageElement>('.kitten img').forEach((im) => {
-    void catArt(im.dataset.color as ColorId, 'sit').then((u) => (im.src = u), () => (im.src = artUrl('art/cat/sit.webp')));
+    void catArt(im.dataset.color as ColorId, 'sit', im.dataset.pattern || null).then((u) => (im.src = u), () => (im.src = artUrl('art/cat/sit.webp')));
   });
   const info = root.querySelector<HTMLElement>('#adoptInfo')!;
   const ideas = [...NAME_IDEAS].sort(() => Math.random() - 0.5);
@@ -39,7 +40,8 @@ export function showAdopt(root: HTMLElement, api: NyangApi, done: (state: NyangS
     const p = PERSONALITY[k.personality as PersonalityId];
     info.classList.remove('hidden');
     info.innerHTML = `
-      <div class="ai-head"><span class="tag">${COLOR[k.color].name}</span><span class="tag pink">${p.name}</span></div>
+      <div class="ai-head"><span class="tag">${coatName(k.color, k.pattern)}</span><span class="tag pink">${p.name}</span></div>
+      ${k.pattern ? `<p class="ai-rare">✨ 오늘만 온 <b>${PATTERNS[k.pattern].name}</b> 고양이 — ${PATTERNS[k.pattern].desc}</p>` : ''}
       <p class="ai-desc">${esc(p.desc)}<br/><small>좋아하는 곳: ${p.likes.map((s) => SPOT_NAME[s]).join(' · ')} · 싫어하는 곳: ${p.dislikes.map((s) => SPOT_NAME[s]).join(' · ')}</small></p>
       <label class="namerow"><span>이름</span><input id="catName" maxlength="${CONST.name_max}" autocomplete="off" placeholder="이름을 지어 주세요" value="${esc(ideas[ideaAt % ideas.length])}"/>
         <button class="btn small" id="dice" type="button" aria-label="다른 이름">🎲</button></label>
@@ -59,7 +61,7 @@ export function showAdopt(root: HTMLElement, api: NyangApi, done: (state: NyangS
     busy = true;
     const k = kittens[pick];
     try {
-      const r = await api.adopt(k.color, k.personality, name);
+      const r = await api.adopt(k.color, k.personality, name, k.pattern);
       sfx('nyangMeow');
       buzz(30);
       done(r.state, r.slot);

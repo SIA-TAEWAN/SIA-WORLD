@@ -9,8 +9,8 @@ import {
   type Bubble, type Enemy, type GameEvent, type GameState, type Item, type Player,
 } from '../rules.ts';
 import {
-  BOARD_H, BOARD_W, CHAR_INFO, HERO_ORIGIN_Y, LETTER_COLORS, REGIONS, RUN_CYCLE, SIDE, TILE_PX,
-  bgKey, bossKey, charRate, coverBg, drawBoard, enemyKey, HEART_H, HEART_W, itemKey, loadRegionBg,
+  BOARD_H, BOARD_W, CHAR_INFO, FRAME_EDGE, HERO_ORIGIN_Y, LETTER_COLORS, PANEL_SLICE, REGIONS, RUN_CYCLE, SIDE, TILE_PX,
+  bgKey, bossKey, charRate, coverBg, drawBoard, enemyKey, heroAct, HEART_H, HEART_W, itemKey, loadRegionBg,
 } from '../assets.ts';
 import type { Inputs, Run, TickInfo } from '../game/run.ts';
 import { hiDpi } from '../ui/dpr.ts';
@@ -35,8 +35,10 @@ const HERO_SCALE = 0.32;
 /** 캐릭터 머리 위 '나' · '1P' 표시 높이 */
 const TAG_DY = 66;
 const FOE_PX = 46;
-/** 정보판 글자 칸 k 의 가운데 x (x0 = 정보판 왼쪽, 폭 144 에 다섯 칸) */
-const letterX = (x0: number, k: number) => x0 + 20 + k * 26;
+/** 정보판 글자 칸 k 의 가운데 x (x0 = 정보판 왼쪽, 폭 144 에 다섯 칸 — 나무 테 안쪽에 들어가게) */
+const letterX = (x0: number, k: number) => x0 + 22 + k * 25;
+/** 정보판 왼쪽 x: 1P(왼쪽) · 2P / 라운드(오른쪽). 판 테두리 그림과 겹치지 않게 판에서 조금 떨어뜨린다 */
+const HUD_L = 4, HUD_R = 812;
 
 export interface PlayHooks {
   sfx(name: string, opts?: { rate?: number; volume?: number }): void;
@@ -126,8 +128,13 @@ export class PlayScene extends Phaser.Scene {
     this.bgShade = this.add.rectangle(0, 0, W, 540, 0x2a1a10, 0.12).setOrigin(0).setVisible(false);
     this.bgRegion = 0; this.wantRegion = 0;
     // 판 테두리 (안쪽은 비워 둔다: 배경이 판 바탕 너머로 비친다)
-    const frame = this.add.graphics();
-    frame.lineStyle(6, 0x2a1a10, 1).strokeRoundedRect(BX - 3, BY - 3, BOARD_W + 6, BOARD_H + 6, 9);
+    // 그림 테두리(나무 액자 + 모서리 방울): 판 밖 10px + 판 안 10px 을 덮고, 판 위 것들(요괴 · 거품)보다 위에 그린다 — 아래 구멍으로 떨어지는 캐릭터가 액자 뒤로 지나간다.
+    // 그림을 못 읽으면 예전 갈색 줄
+    if (this.textures.exists('ui-frame')) {
+      this.add.image(BX - FRAME_EDGE, BY - FRAME_EDGE, 'ui-frame').setOrigin(0).setDisplaySize(BOARD_W + FRAME_EDGE * 2, BOARD_H + FRAME_EDGE * 2).setDepth(8);
+    } else {
+      this.add.graphics().lineStyle(6, 0x2a1a10, 1).strokeRoundedRect(BX - 3, BY - 3, BOARD_W + 6, BOARD_H + 6, 9);
+    }
     this.boardImg = this.add.image(BX, BY, '__DEFAULT').setOrigin(0);
     this.fx = this.add.graphics().setDepth(6);
     this.bossBar = this.add.graphics().setDepth(9);
@@ -177,7 +184,13 @@ export class PlayScene extends Phaser.Scene {
 
   // ---------------- 정보판 ----------------
 
-  private panel(x: number, y: number, w: number, h: number) {
+  /** 정보판 바탕 (x · y · w · h = 크림 판, 아래 두께 5px 은 그 밑에). 그림(ui-panel)이 있으면 나무 테 9조각, 없으면 코드 그림 */
+  private panel(x: number, y: number, w: number, h: number): Phaser.GameObjects.GameObject {
+    // NineSlice 는 WebGL 에서만 그려진다 — Canvas 로 도는 기기는 코드 그림
+    if (this.textures.exists('ui-panel') && this.game.renderer.type === Phaser.WEBGL) {
+      // 그림은 화면 크기의 2배 → 두 배 크기로 늘린 뒤 절반으로 그린다
+      return this.add.nineslice(x, y, 'ui-panel', undefined, w * 2, (h + 5) * 2, PANEL_SLICE, PANEL_SLICE, PANEL_SLICE, PANEL_SLICE).setOrigin(0).setScale(0.5);
+    }
     const g = this.add.graphics();
     g.fillStyle(0x2a1a10, 1).fillRoundedRect(x, y + 5, w, h, 18);
     g.fillStyle(0xfff8e8, 1).fillRoundedRect(x, y, w, h, 18);
@@ -198,41 +211,43 @@ export class PlayScene extends Phaser.Scene {
       panel(x0, 10, 144, 300);
       const pill = keep(this.add.graphics());
       const col = i === 0 ? 0x3d8bff : 0xff6fb0;
-      pill.fillStyle(col, 1).fillRoundedRect(x0 + 12, 20, 40, 24, 12).lineStyle(2, 0x2a1a10, 1).strokeRoundedRect(x0 + 12, 20, 40, 24, 12);
-      t(x0 + 32, 32, `${i + 1}P`, 16, '#ffffff', 3);
+      pill.fillStyle(col, 1).fillRoundedRect(x0 + 14, 21, 40, 24, 12).lineStyle(2, 0x2a1a10, 1).strokeRoundedRect(x0 + 14, 21, 40, 24, 12);
+      t(x0 + 34, 33, `${i + 1}P`, 16, '#ffffff', 3);
       const name = duo ? hooks.duo!.names[i] ?? '' : CHAR_INFO[p.character]?.nick ?? '';
-      const nick = t(x0 + 96, 32, name.length > 6 ? `${name.slice(0, 6)}…` : name, 15, INK, 0);
+      const nick = t(x0 + 94, 33, name.length > 6 ? `${name.slice(0, 6)}…` : name, 15, INK, 0);
       const face = keep(this.add.image(x0 + 72, 80, `hero-${p.character}`, SIDE.idle).setScale(0.4));
       t(x0 + 72, 146, '점수', 14, '#8a6a4a', 0);
       const score = t(x0 + 72, 170, '0', 26, '#ffd34d', 5);
       keep(this.add.image(x0 + 50, 206, 'heart').setDisplaySize(HEART_W, HEART_H));
       const lives = t(x0 + 84, 206, '×2', 20, INK, 0);
       const letters = LETTERS.map((ch, k) => {
-        const bg = keep(this.add.circle(letterX(x0, k), 244, 12, 0xeee2c8).setStrokeStyle(2, 0x2a1a10));
+        const bg = keep(this.add.circle(letterX(x0, k), 244, 11, 0xeee2c8).setStrokeStyle(2, 0x2a1a10));
         return { bg, t: t(letterX(x0, k), 245, ch, 15, '#c9b48e', 0) };
       });
-      const items = ['item-shoes', 'item-candyRange', 'item-candySpeed', 'item-candyRate'].map((k, n) => keep(this.add.image(x0 + 21 + n * 34, 284, k).setDisplaySize(28, 28).setAlpha(0.18)));
+      const items = ['item-shoes', 'item-candyRange', 'item-candySpeed', 'item-candyRate'].map((k, n) => keep(this.add.image(x0 + 24 + n * 32, 282, k).setDisplaySize(27, 27).setAlpha(0.18)));
       const watch = t(x0 + 72, 92, '지켜보는 중', 18, '#ffffff', 5).setDepth(3).setVisible(false);
       this.pHud.push({ face, nick, score, lives, letters, items, watch, last: { score: -1, lives: -1, letters: -1, items: '', mode: '' } });
     };
     this.pHud = [];
-    playerPanel(0, 8);
+    playerPanel(0, HUD_L);
     if (duo) {
-      playerPanel(1, 808);
+      playerPanel(1, HUD_R);
       // 라운드: 왼쪽 아래 작은 판
-      panel(8, 320, 144, 84);
-      const round = t(80, 342, '라운드 1', 20, '#ffffff', 5);
-      const region = t(80, 368, '', 14, INK, 0);
-      const bossLine = t(80, 389, '', 13, '#ff4d6d', 0);
+      const cx = HUD_L + 72;
+      panel(HUD_L, 320, 144, 84);
+      const round = t(cx, 343, '라운드 1', 20, '#ffffff', 5);
+      const region = t(cx, 368, '', 14, INK, 0);
+      const bossLine = t(cx, 388, '', 13, '#ff4d6d', 0);
       this.rHud = { round, region, bossLine, best: null };
     } else {
-      panel(808, 64, 144, 246);
-      t(880, 86, '라운드', 15, '#8a6a4a', 0);
-      const round = t(880, 118, '1', 40, '#ffffff', 6);
-      const region = t(880, 158, '', 16, INK, 0);
-      const bossLine = t(880, 182, '', 14, '#ff4d6d', 0);
-      t(880, 222, '최고 점수', 14, '#8a6a4a', 0);
-      const best = t(880, 246, hooks.best.toLocaleString(), 20, INK, 0);
+      const cx = HUD_R + 72;
+      panel(HUD_R, 64, 144, 246);
+      t(cx, 88, '라운드', 15, '#8a6a4a', 0);
+      const round = t(cx, 120, '1', 40, '#ffffff', 6);
+      const region = t(cx, 160, '', 16, INK, 0);
+      const bossLine = t(cx, 184, '', 14, '#ff4d6d', 0);
+      t(cx, 224, '최고 점수', 14, '#8a6a4a', 0);
+      const best = t(cx, 248, hooks.best.toLocaleString(), 20, INK, 0);
       this.rHud = { round, region, bossLine, best };
     }
     this.lastRound = -1;
@@ -267,7 +282,7 @@ export class PlayScene extends Phaser.Scene {
       const sp = this.heroes[i];
       const pl = s?.players[i];
       if (sp && sp.visible && pl && pl.mode !== 'out') b.box.setPosition(Phaser.Math.Clamp(sp.x, BX + 50, BX + BOARD_W - 50), Math.max(BY + 20, sp.y - 64));
-      else b.box.setPosition(i === 0 ? 80 : 880, 64);
+      else b.box.setPosition((i === 0 ? HUD_L : HUD_R) + 72, 64);
     });
   }
 
@@ -613,7 +628,7 @@ export class PlayScene extends Phaser.Scene {
   private heartPop(idx: number) {
     const H = this.pHud[idx];
     if (!H) return;
-    const x0 = idx === 0 ? 8 : 808;
+    const x0 = idx === 0 ? HUD_L : HUD_R;
     const hx = x0 + 50, hy = 206;
     const heart = this.add.image(hx, hy, 'heart').setDepth(17).setDisplaySize(HEART_W, HEART_H);
     this.tweens.add({ targets: heart, scale: { from: heart.scaleX, to: heart.scaleX * 3 }, alpha: { from: 1, to: 0 }, duration: 700, ease: 'Cubic.Out', onComplete: () => heart.destroy() });
@@ -633,7 +648,7 @@ export class PlayScene extends Phaser.Scene {
     const cols = LETTER_COLORS;
     const n = LETTERS.length;
     const rainbow = [0xff4d6d, 0xff9a3c, 0xffd34d, 0x4cb86a, 0x4dd2ff, 0x3d8bff, 0xb388ff];
-    const x0 = idx === 0 ? 8 : 808;
+    const x0 = idx === 0 ? HUD_L : HUD_R;
     const cx = BX + BOARD_W / 2, cy = BY + 88;
     this.flashBoard(0.45, 480, 0xfff0a8);
     this.time.delayedCall(160, () => this.flashBoard(0.25, 380, 0xffc2e6));
@@ -768,7 +783,8 @@ export class PlayScene extends Phaser.Scene {
     this.updateHud(s);
     if (s.hurry && s.phase === 'play' && !this.hurryTxt.visible && (s.tick % 120) < 2) {
       // 서둘러 중에는 판 테두리가 붉게 깜빡
-      this.fx.lineStyle(4, 0xff4d6d, 0.8).strokeRect(BX + 2, BY + 2, BOARD_W - 4, BOARD_H - 4);
+      const m = this.textures.exists('ui-frame') ? FRAME_EDGE + 2 : 2; // 그림 테두리가 판 안쪽을 덮는 만큼 안으로
+      this.fx.lineStyle(4, 0xff4d6d, 0.8).strokeRect(BX + m, BY + m, BOARD_W - m * 2, BOARD_H - m * 2);
     }
   }
 
@@ -871,6 +887,8 @@ export class PlayScene extends Phaser.Scene {
       const p = guess ? { x: guess.x, y: guess.y } : run.lerp(`p${i}`, pl.x, pl.y);
       let x = sx(p.x + BODY / 2), y = sy(p.y + BODY) + 1;
       let frame: number = SIDE.idle;
+      // 보글 전용 동작 (거품 불기 · 만세 · 어질어질 · 앉기): 그림이 있을 때만, 없으면 공용 시트 칸 그대로
+      let act: [string, number] | null = null;
       let scx = 1, scy = 1, angle = 0, alpha = 1;
       ride.setVisible(false);
       if (s.phase === 'intro') {
@@ -879,24 +897,30 @@ export class PlayScene extends Phaser.Scene {
         const e = 1 - Math.pow(1 - k, 3);
         y = BY - 30 + (y - (BY - 30)) * e;
         ride.setVisible(k < 0.98).setPosition(x, y - 18).setAlpha(1 - k * 0.6);
-        if (k < 0.98) frame = SIDE.jumpDown;
+        if (k < 0.98) { frame = SIDE.jumpDown; act = heroAct(this, pl.character, 'sit'); }
       } else if (pl.mode === 'dead') {
         frame = SIDE.hurt;
+        act = heroAct(this, pl.character, 'dizzy');
         angle = Math.sin(tick / 3) * 14 * (pl.dir < 0 ? -1 : 1);
         const k = 1 - pl.timer / TIMES.dead;
         y -= Math.sin(Math.min(1, k * 2) * Math.PI) * 30;
         alpha = pl.timer < 30 ? pl.timer / 30 : 1;
       } else {
         const moving = pl.vx !== 0;
-        if (this.fireT[i] > 0) frame = SIDE.attack;
+        if (this.fireT[i] > 0) { frame = SIDE.attack; act = heroAct(this, pl.character, 'blow'); }
         else if (!pl.grounded) frame = pl.vy < 0 ? SIDE.jumpUp : SIDE.jumpDown;
         else if (moving) frame = RUN_CYCLE[Math.floor(tick / 5) % RUN_CYCLE.length];
+        else if (s.phase === 'clear' && (act = heroAct(this, pl.character, 'cheer'))) {
+          // 라운드 클리어: 가만히 서 있으면 만세하며 폴짝폴짝 (화면만)
+          y -= Math.abs(Math.sin(tick / 7 + i)) * 9;
+        }
         if (!pl.grounded) { const up = pl.vy < 0; scy = up ? 1.08 : 1.02; scx = up ? 0.94 : 0.98; }
         if (this.landT[i] > 0) { const k = this.landT[i] / 8; scy = 1 - 0.14 * k; scx = 1 + 0.12 * k; }
         if (pl.invuln > 0 && (Math.floor(tick) >> 2) & 1) alpha = 0.35;
-        if (pl.carried) { frame = SIDE.hurt; angle = Math.sin(tick / 3) * 20; }
+        if (pl.carried) { frame = SIDE.hurt; act = heroAct(this, pl.character, 'dizzy'); angle = Math.sin(tick / 3) * 20; }
       }
-      sp.setFrame(frame).setPosition(x, y).setScale(HERO_SCALE * scx, HERO_SCALE * scy).setAngle(angle).setAlpha(alpha);
+      if (act) sp.setTexture(act[0], act[1]); else sp.setTexture(`hero-${pl.character}`, frame);
+      sp.setPosition(x, y).setScale(HERO_SCALE * scx, HERO_SCALE * scy).setAngle(angle).setAlpha(alpha);
       sp.setFlipX(pl.dir < 0);
       tag?.setVisible(true).setPosition(x, y - TAG_DY).setAlpha(alpha);
     });

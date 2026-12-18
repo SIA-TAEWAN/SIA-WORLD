@@ -15,6 +15,11 @@
   src/art/trophy.webp · mvp.webp     결과 트로피 · MVP 별
   src/art/cutin.webp                 컷인 집중선 (검정 바탕 흰 선 — 화면에서 'screen' 으로 얹는다)
   src/art/shotfx.webp                필살슛 꼬리 27종 (9×3 칸, 칸 160px, 오른쪽으로 날아감)
+
+2026-12-18 더한 것 (원본 이름: pair1~pair11 · yfx1~yfx7 · duck). 원본이 없는 단계는 건너뛴다 — 새 그림만 받아 두고 돌려도 된다.
+  src/art/cap-<id>.webp              주장이 아닌 요괴 22명의 동작 시트 (pair<n>.png = 두 명 × 4칸, 같은 칸 규격)
+  src/art/shotfx2.webp               요괴 필살슛별 꼬리 60칸 (9×7 칸, YOKAI 순서 × 걸음슛 · 점프슛 — scene.ts SHOT_FX2_OF 와 같은 순서)
+  src/art/ic-duck.webp               숙이기 버튼 아이콘 96×96
 """
 import sys
 from pathlib import Path
@@ -177,6 +182,20 @@ def cutin():
     save(im.convert('RGB'), 'cutin.webp', 70)
 
 
+# 옛 꼬리 시트에서 손본 칸: 칸 번호 → (불투명도 배수, 색 배수)
+FX_FIX = {20: (1.7, 0.78)}
+
+
+def punch(cell, boost=1.0, dark=1.0):
+    """옅은 꼬리를 진하게: 불투명도 × boost, 색 × dark"""
+    if dark != 1.0:
+        r, g, b, a = cell.split()
+        cell = Image.merge('RGBA', (*[ch.point(lambda v: round(v * dark)) for ch in (r, g, b)], a))
+    if boost != 1.0:
+        cell.putalpha(cell.getchannel('A').point(lambda v: min(255, round(v * boost))))
+    return cell
+
+
 def shotfx():
     sheet = Image.new('RGBA', (FX_CELL * 9, FX_CELL * 3), (0, 0, 0, 0))
     for s in range(3):
@@ -185,11 +204,253 @@ def shotfx():
         for r in range(3):
             for c in range(3):
                 cell = im.crop((round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch)))
-                cell = cell.resize((FX_CELL, FX_CELL), Image.LANCZOS)
                 i = s * 9 + r * 3 + c
+                # 판에서 거의 안 보이던 칸 (2026-12-18 캡처 확인): 추적슛의 옅은 발자국 → 칸에 꽉 채우고 진하게
+                cell = fx_cell(punch(cell, *FX_FIX[i])) if i in FX_FIX else cell.resize((FX_CELL, FX_CELL), Image.LANCZOS)
                 sheet.alpha_composite(cell, ((i % 9) * FX_CELL, (i // 9) * FX_CELL))
     save(sheet, 'shotfx.webp', 84)
 
 
+# ---------------------------------------------------------------- 2026-12-18: 요괴 22명 동작 · 요괴 필살슛 꼬리 · 숙이기 아이콘
+
+# pair<n>.png (두 명 × 4칸, 오른쪽을 봄): (선수 id, 열두길 그림, 쓸 줄 번호). 줄이 더 그려진 장은 좋은 줄을 고른다
+PAIRS = {
+    1: [('acorn', 'e-acorn', 0), ('mud', 'e-mud', 2)],
+    2: [('club', 'e-club', 0), ('wisp2', 'e-wisp-elite', 1)],
+    3: [('bomber', 'e-bomber', 1)],  # 불수레는 흰 테두리가 불꽃에 남아 따로 다시 그렸다 (SOLO)
+    4: [('catfish', 'e-catfish', 0), ('toad', 'e-toad', 1)],
+    5: [('ferryman', 'e-ferryman', 0), ('lynx', 'e-lynx', 1)],
+    6: [('fox2', 'e-fox-elite', 0), ('spirit', 'e-spirit', 1)],
+    7: [('skeleton2', 'e-skeleton-elite', 0), ('shade', 'e-shade', 1)],
+    8: [('sleeper', 'e-sleeper', 0), ('guard2', 'e-guard-elite', 1)],
+    9: [('yaksha', 'e-yaksha', 0), ('bamboo', 'e-bamboo', 1)],
+    10: [('spirit2', 'e-spirit-elite', 0), ('lynx2', 'e-lynx-elite', 1)],
+    11: [('reaper', 'b-reaper', 0), ('tiger2', 'b-jangsanbeom', 1)],
+}
+# 한 명만 그린 장 (원본 이름 = 선수 id .png, 한 줄 4칸)
+SOLO = {'firecart': 'e-firecart'}
+# 그림에 같이 그려진 던진 물건 (원본 px 상자) — 지운다
+ERASE = {1: [(728, 150, 812, 240)]}
+# 흰 스티커 테두리가 둘러진 장
+HALO = {3}
+
+
+def dehalo(im, lim=214, depth=9):
+    """바깥(투명)에서 이어진 흰 테두리를 지운다 (안쪽 흰색은 그대로). depth = 테두리 두께 한도 px"""
+    w, h = im.size
+    px = im.load()
+    seen = bytearray(w * h)
+    cur = []
+    for y in range(h):
+        for x in range(w):
+            if px[x, y][3] < 40:
+                seen[y * w + x] = 1
+                cur.append((x, y))
+    for _ in range(depth):
+        nxt = []
+        for x, y in cur:
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if 0 <= nx < w and 0 <= ny < h and not seen[ny * w + nx]:
+                    r, g, b, a = px[nx, ny]
+                    if min(r, g, b) > lim and max(r, g, b) - min(r, g, b) < 28:
+                        seen[ny * w + nx] = 1
+                        px[nx, ny] = (r, g, b, 0)
+                        nxt.append((nx, ny))
+        cur = nxt
+    return im
+
+
+def split_cc(im, n):
+    """가로로 늘어선 n 개를 이어진 덩어리로 나눈다 (자세끼리 가로로 겹쳐도 잘리지 않는다). 큰 덩어리 n 개가 몸, 작은 조각은 가장 가까운 몸에 붙인다.
+    몸끼리 붙어 있으면 split() 으로"""
+    w, h = im.size
+    a = im.getchannel('A').tobytes()
+    lab = [0] * (w * h)
+    comps = []  # [넓이, x0, y0, x1, y1]
+    for i0 in range(w * h):
+        if a[i0] <= 40 or lab[i0]:
+            continue
+        cid = len(comps) + 1
+        lab[i0] = cid
+        st = [i0]
+        box = [0, w, h, 0, 0]
+        while st:
+            i = st.pop()
+            x, y = i % w, i // w
+            box[0] += 1
+            if x < box[1]: box[1] = x
+            if y < box[2]: box[2] = y
+            if x > box[3]: box[3] = x
+            if y > box[4]: box[4] = y
+            for j in (i - 1 if x else -1, i + 1 if x < w - 1 else -1, i - w, i + w):
+                if 0 <= j < w * h and a[j] > 40 and not lab[j]:
+                    lab[j] = cid
+                    st.append(j)
+        comps.append(box)
+    order = sorted(range(len(comps)), key=lambda k: -comps[k][0])
+    if len(order) < n or comps[order[n - 1]][0] < comps[order[0]][0] * 0.25 or (len(order) > n and comps[order[n]][0] > comps[order[0]][0] * 0.25):
+        return split(im, n)
+    mains = sorted(order[:n], key=lambda k: comps[k][1] + comps[k][3])
+    owner = {k: i for i, k in enumerate(mains)}
+
+    def dist(p, q):
+        dx = max(q[1] - p[3], p[1] - q[3], 0)
+        dy = max(q[2] - p[4], p[2] - q[4], 0)
+        return dx * dx + dy * dy
+    for k in order[n:]:
+        owner[k] = min(range(n), key=lambda i: dist(comps[k], comps[mains[i]]))
+    out = []
+    px = im.load()
+    for i in range(n):
+        ks = [k for k, o in owner.items() if o == i]
+        x0 = min(comps[k][1] for k in ks); y0 = min(comps[k][2] for k in ks)
+        x1 = max(comps[k][3] for k in ks) + 1; y1 = max(comps[k][4] for k in ks) + 1
+        o = Image.new('RGBA', (x1 - x0, y1 - y0), (0, 0, 0, 0))
+        op = o.load()
+        mine = {k + 1 for k in ks}
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                c = lab[y * w + x]
+                if c in mine or (c == 0 and a[y * w + x]):
+                    # 옅은 가장자리(40 이하)는 덩어리 번호가 없다 → 그 자리 그대로 둔다 (이웃 몸과는 떨어져 있다)
+                    if c or any(lab[j] in mine for j in (y * w + x - 1, y * w + x + 1, (y - 1) * w + x, (y + 1) * w + x) if 0 <= j < w * h):
+                        op[x - x0, y - y0] = px[x, y]
+        out.append(o)
+    return out
+
+
+def cap_sheet(poses, art, cid):
+    """4칸 (오른쪽을 보는 달리기 1 · 달리기 2 · 던지기 · 맞음) → 왼쪽을 보는 시트. 크기는 원래 한 장 그림이 화면에 그려지는 키에 맞춘다"""
+    poses = [p.transpose(Image.FLIP_LEFT_RIGHT) for p in poses]
+    o = Image.open(WORLD / 'games' / 'twelve' / 'public' / 'art' / f'{art}.png').convert('RGBA')
+    bx = o.getbbox()
+    ow, oh = bx[2] - bx[0], bx[3] - bx[1]
+    hd = min(1 / oh, 1.2 / ow) * oh
+    run_h = (poses[0].height + poses[1].height) / 2
+    k = hd * UNIT * 0.98 / run_h
+    k = min(k, (CELL_W - 6) / max(p.width for p in poses), (FEET - 4) / max(p.height for p in poses))
+    sheet = Image.new('RGBA', (CELL_W * 4, CELL_H), (0, 0, 0, 0))
+    for i, p in enumerate(poses):
+        p = p.resize((max(1, round(p.width * k)), max(1, round(p.height * k))), Image.LANCZOS)
+        sheet.alpha_composite(p, (i * CELL_W + (CELL_W - p.width) // 2, FEET - p.height))
+    save(sheet, f'cap-{cid}.webp')
+
+
+def caps2():
+    for cid, art in SOLO.items():
+        if not (RAW / f'{cid}.png').exists():
+            continue
+        im = clean(raw(cid))
+        # 발밑에 그어진 바닥 선 (가로로 거의 끝까지 이어진 줄)을 지운다
+        px = im.load()
+        for y in range(im.height):
+            if sum(1 for x in range(im.width) if px[x, y][3] > 40) > im.width * 0.9:
+                for x in range(im.width):
+                    px[x, y] = (0, 0, 0, 0)
+        y0, y1 = max(runs(rows(im), 10), key=lambda b: b[1] - b[0])
+        cap_sheet(split_cc(im.crop((0, y0, im.width, y1)), 4), art, cid)
+    for n, who in PAIRS.items():
+        if not (RAW / f'pair{n}.png').exists():
+            continue
+        im = clean(raw(f'pair{n}'))
+        for box in ERASE.get(n, []):
+            im.paste((0, 0, 0, 0), box)
+        if n in HALO:
+            im = clean(dehalo(im))
+        bands = [b for b in runs(rows(im), 10) if b[1] - b[0] > 60]
+        for cid, art, row in who:
+            y0, y1 = bands[row]
+            cap_sheet(split_cc(im.crop((0, y0, im.width, y1)), 4), art, cid)
+
+
+# 요괴 필살슛 꼬리: YOKAI 순서 × (걸음슛, 점프슛) → (yfx 장, 칸 1~9). None = 이름이 십이지 것과 같아 그 꼬리를 쓴다 (빈칸)
+YFX = [
+    (1, 1), (7, 9),  # imp 방망이슛 · 뚝딱슛
+    (1, 3), (1, 4),  # acorn 데굴슛 · 꿀밤슛
+    (1, 5), (1, 6),  # mud 철퍽슛 · 진흙탕슛
+    (1, 7), (1, 8),  # club 뚝딱 방망이슛 · 금 나와라슛
+    (1, 9), (2, 1),  # wisp 도깨비불슛 · 푸른 불꽃슛
+    (2, 2), (2, 3),  # wisp2 불꽃 회오리슛 · 불덩이슛
+    (2, 4), (2, 5),  # firecart 불바퀴슛 · 불수레 돌진슛
+    (2, 6), (2, 7),  # bomber 펑펑슛 · 대폭발슛
+    (2, 8), (2, 9),  # water 물결슛 · 소용돌이슛
+    (3, 1), (3, 2),  # catfish 수염 채찍슛 · 흙탕물슛
+    (3, 3), (3, 4),  # toad 개굴 점프슛 · 혀 낚시슛
+    (3, 5), (3, 6),  # ferryman 노 젓기슛 · 물안개슛
+    (3, 7), (7, 8),  # fox 여우불슛 · 홀림슛
+    (3, 9), (4, 1),  # lynx 할퀴기슛 · 덮치기슛
+    (4, 2), (4, 3),  # fox2 여우 분신슛 · 여우 구슬슛
+    (4, 4), (4, 5),  # spirit 나뭇잎슛 · 바람슛
+    (4, 6), (4, 7),  # skeleton 뼈다귀슛 · 뼈 부수기슛
+    (4, 8), (4, 9),  # skeleton2 해골 대포슛 · 저승 낙하슛
+    (5, 1), (5, 2),  # shade 그림자슛 · 어둠 꼬임슛
+    (5, 3), (5, 4),  # sleeper 하품슛 · 졸음슛
+    (5, 5), (5, 6),  # guard 창 찌르기슛 · 성벽슛
+    (7, 7), (5, 8),  # guard2 문지기슛 · 철벽슛
+    (5, 9), (6, 1),  # yaksha 야차 연타슛 · 야차 회오리슛
+    (6, 2), (6, 3),  # bamboo 죽창슛 · 대숲슛
+    (6, 4), (6, 5),  # spirit2 꽃보라슛 · 나무뿌리슛
+    None, (6, 6),    # lynx2 번개 발톱슛(고양이 것) · 맹수 덮치기슛
+    (6, 7), (6, 8),  # gumiho 아홉 꼬리 분신슛 · 여우 구슬 폭발슛
+    (6, 9), (7, 1),  # yeomra 저승 심판슛 · 지옥불 폭발슛
+    (7, 2), (7, 3),  # reaper 명부슛 · 저승길슛
+    (7, 4), (7, 5),  # tiger2 흰 털 회오리슛 · 산울림슛
+]
+# 옅게 나온 꼬리 (원본 장, 칸): (불투명도 배수, 색 배수)
+YFX_BOOST = {(3, 1): (2.6, 0.7), (3, 6): (1.25, 1), (7, 4): (1.35, 1), (7, 5): (1.3, 1), (4, 5): (1.2, 1)}
+
+
+def fx_cell(cell, boost=1.0, dark=1.0):
+    """꼬리 한 칸을 160 칸에 맞춘다: 머리(오른쪽 끝)를 칸 오른쪽 · 세로 가운데에 — 화면에서 공이 머리에 얹힌다"""
+    cell = punch(cell.crop(cell.getbbox()), boost, dark)
+    lim = FX_CELL - 8
+    k = min(lim / cell.width, lim / cell.height)
+    cell = cell.resize((max(1, round(cell.width * k)), max(1, round(cell.height * k))), Image.LANCZOS)
+    # 머리 높이 = 오른쪽 1/4 의 무게 중심
+    a = cell.getchannel('A')
+    px = a.load()
+    x0 = round(cell.width * 0.75)
+    sw = sy = 0
+    for y in range(cell.height):
+        v = sum(px[x, y] for x in range(x0, cell.width))
+        sw += v
+        sy += v * y
+    hy = sy / sw if sw else cell.height / 2
+    top = round(FX_CELL / 2 - hy)
+    top = max(2, min(FX_CELL - 2 - cell.height, top))
+    o = Image.new('RGBA', (FX_CELL, FX_CELL), (0, 0, 0, 0))
+    o.alpha_composite(cell, (FX_CELL - 4 - cell.width, top))
+    return o
+
+
+def shotfx2():
+    if not all((RAW / f'yfx{s}.png').exists() for s in range(1, 8)):
+        return
+    src = {s: clean(raw(f'yfx{s}')) for s in range(1, 8)}
+    rows_n = (len(YFX) + 8) // 9
+    sheet = Image.new('RGBA', (FX_CELL * 9, FX_CELL * rows_n), (0, 0, 0, 0))
+    for i, pick in enumerate(YFX):
+        if not pick:
+            continue
+        s, n = pick
+        im = src[s]
+        cw, ch = im.width / 3, im.height / 3
+        c, r = (n - 1) % 3, (n - 1) // 3
+        cell = im.crop((round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch)))
+        sheet.alpha_composite(fx_cell(cell, *YFX_BOOST.get(pick, (1.0, 1.0))), ((i % 9) * FX_CELL, (i // 9) * FX_CELL))
+    save(sheet, 'shotfx2.webp', 84)
+
+
+def duck():
+    if not (RAW / 'duck.png').exists():
+        return
+    # 두 가지 안이 나란히: 오른쪽(아래 화살표 + 눌린 용수철 — 점프 아이콘과 짝)을 쓴다
+    save(fit(split(clean(raw('duck')), 2, gap=30)[1], 96), 'ic-duck.webp', 90)
+
+
 if __name__ == '__main__':
-    card(); bgs(); ball(); caps(); icons(); cutin(); shotfx()
+    if (RAW / 'card.png').exists():
+        card(); bgs(); ball(); caps(); icons(); cutin()
+    if (RAW / 'fx1.png').exists():
+        shotfx()
+    caps2(); shotfx2(); duck()

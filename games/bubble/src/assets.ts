@@ -34,6 +34,16 @@ export const HERO_ORIGIN_Y = 178 / HERO_FRAME;
 const worldRoot = () => new URL('../../', document.baseURI);
 const sharedImg = (path: string) => new URL(`shared/images/${path}`, worldRoot()).href;
 export const heroUrl = (id: string) => sharedImg(`side/${id}.png`);
+/**
+ * 시아보글 전용 동작 (public/art/hero/<id>.webp, 768 × 192 = 칸 192 × 4, 굽기 art/spritecook/bubble/build_hero.py):
+ * 거품 불기 · 만세 · 어질어질 · 웅크려 앉기. 공용 시트와 같은 칸 크기 · 발끝 y · 배율이라 그릴 때 텍스처만 바꾼다.
+ * 못 불러온 캐릭터는 공용 시트의 공격 · 맞음 · 떨어지기 칸 그대로 (heroAct 가 null).
+ */
+export const ACT = { blow: 0, cheer: 1, dizzy: 2, sit: 3 } as const;
+export const actKey = (id: string) => `act-${id}`;
+/** 전용 동작 칸이 있으면 [텍스처 키, 칸], 없으면 null */
+export const heroAct = (scene: Phaser.Scene, id: string, act: keyof typeof ACT): [string, number] | null =>
+  scene.textures.exists(actKey(id)) ? [actKey(id), ACT[act]] : null;
 const MONSTERS = import.meta.glob(
   [
     '../../twelve/public/art/e-wisp.png', '../../twelve/public/art/e-acorn.png', '../../twelve/public/art/e-spirit.png', '../../twelve/public/art/e-toad.png',
@@ -170,6 +180,8 @@ export const ITEM_ART: Record<string, string> = {
  * 못 불러온 것은 makeCodeTextures · drawBoard 가 예전 코드 그림으로 채운다.
  *  - tiles: 발판 모음 256 × 768 (칸 64) — 세로 = 지역 1~12, 가로 = 윗면 A · 윗면 B · 속 A · 속 B
  *  - art-bub: 빈 거품 바탕 (속이 비친다) → 캐릭터 색 · 가둔 거품 · 경고 · 글자 거품을 코드에서 색 입혀 만든다
+ *  - ui-frame: 판 테두리 한 장 (나무 액자 + 모서리 방울, 판보다 사방 FRAME_EDGE 만큼 크다) · ui-panel: 정보판 9조각 원본.
+ *    못 불러오면 예전 코드 테두리 · 크림 판 (PlayScene)
  */
 export const PLAY_ART: Record<string, string> = {
   tiles: 'tiles',
@@ -187,7 +199,14 @@ export const PLAY_ART: Record<string, string> = {
   'item-waterCross': 'item-cross-water',
   'item-thunderCross': 'item-cross-thunder',
   'item-diamond': 'item-diamond',
+  // 판 테두리 · 정보판 (2026-12-18, 굽기 art/spritecook/bubble/build_ui.py, 화면 크기의 2배)
+  'ui-frame': 'frame',
+  'ui-panel': 'panel',
 };
+/** 판 테두리 그림(ui-frame)이 판 밖으로 나가는 두께 = 판 안쪽을 덮는 두께 (화면 px) */
+export const FRAME_EDGE = 10;
+/** 정보판 그림(ui-panel, 146 × 146)의 9조각 모서리 크기 (그림 px) — build_ui.py 의 PANEL_SLICE 와 같은 값 */
+export const PANEL_SLICE = 53;
 const TILE_SRC = 64;
 /** 하트 화면 크기 (그림은 72 × 66, 코드 그림은 24 × 22) */
 export const HEART_W = 24, HEART_H = 22;
@@ -195,6 +214,7 @@ export const HEART_W = 24, HEART_H = 22;
 /** 불러올 그림 (Boot 에서) */
 export function queueArt(load: Phaser.Loader.LoaderPlugin) {
   for (const id of CHAR_IDS) load.spritesheet(`hero-${id}`, heroUrl(id), { frameWidth: HERO_FRAME, frameHeight: HERO_FRAME });
+  for (const id of CHAR_IDS) load.spritesheet(actKey(id), `art/hero/${id}.webp`, { frameWidth: HERO_FRAME, frameHeight: HERO_FRAME });
   for (const [key, file] of Object.entries(ITEM_ART)) load.image(key, `art/${file}.png`);
   for (const [key, file] of Object.entries(PLAY_ART)) load.image(key, `art/${file}.webp`);
   load.image(bgKey(1), bgUrl(1)); // 타이틀 배경 · 1지역

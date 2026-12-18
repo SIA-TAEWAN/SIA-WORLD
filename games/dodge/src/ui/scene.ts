@@ -4,7 +4,7 @@
  * 체육관 · 요괴 경기장 · 공 · 필살슛 꼬리 · 컷인 집중선 · 요괴 주장 동작은 src/art 그림(SpriteCook)으로 그리고, 그림을 못 부르면
  * 예전 코드 그림으로 그린다. 목록은 ASSETS.md.
  */
-import { CHARS, COURT, playerDef } from '../game/data.ts';
+import { CHARS, COURT, YOKAI, playerDef } from '../game/data.ts';
 import { ballVisible, flightPos, specialNow, type Match, type Player, type SimEvent } from '../game/sim.ts';
 import { BG_HORIZON, BG_STANDS, CAP, SHOT_FX, SIDE, SIDE_CELL, SIDE_FEET, artUrl, capUrl, faceUrl, img, loadImg, pfxUrl, sideUrl, yokaiUrl } from '../assets.ts';
 import { PixelFx, type FxItem } from '../../../../shared/pixelfx.js';
@@ -53,6 +53,22 @@ const PFX_HIT: Record<ShotEffect, [string, number]> = {
 /** 필살슛 이름 → 꼬리 그림 칸 (십이지 · 고양이 13명 × 걸음슛 · 점프슛 = 0~25, 그 밖의 요괴 필살은 SHOT_FX.yokai) */
 const SHOT_FX_OF = new Map<string, number>();
 Object.values(CHARS).forEach((d, i) => { SHOT_FX_OF.set(d.stepShot.name, i * 2); SHOT_FX_OF.set(d.jumpShot.name, i * 2 + 1); });
+/** 요괴 필살슛 이름 → 요괴 꼬리 그림(shotfx2) 칸: YOKAI 순서 × 걸음슛 · 점프슛 (art/build.py YFX 와 같은 순서). 십이지와 이름이 같은 것(번개 발톱슛)은 십이지 꼬리를 쓴다 */
+const SHOT_FX2_OF = new Map<string, number>();
+Object.values(YOKAI).forEach((d, i) => {
+  if (!SHOT_FX_OF.has(d.stepShot.name)) SHOT_FX2_OF.set(d.stepShot.name, i * 2);
+  if (!SHOT_FX_OF.has(d.jumpShot.name)) SHOT_FX2_OF.set(d.jumpShot.name, i * 2 + 1);
+});
+
+/**
+ * 머리에 물건이 그려진 꼬리 (도토리 · 바퀴 · 해골 · 열쇠 …): 공이 그 물건을 가리지 않게 공 바로 뒤에 붙여 그린다.
+ * 나머지(불꽃 · 물결 · 회오리 · 구름)는 공이 머리 속에 들어간다. 2026-12-18 판 캡처로 고름
+ */
+const SHOT_FX_LEAD = new Set([
+  '찍찍 낙하슛', '뱀꼬리슛',
+  '방망이슛', '뚝딱슛', '데굴슛', '꿀밤슛', '뚝딱 방망이슛', '불바퀴슛', '펑펑슛', '개굴 점프슛', '노 젓기슛', '여우불슛', '덮치기슛', '여우 분신슛',
+  '뼈다귀슛', '해골 대포슛', '그림자슛', '하품슛', '성벽슛', '문지기슛', '철벽슛', '야차 연타슛', '맹수 덮치기슛', '저승 심판슛', '명부슛', '저승길슛',
+]);
 
 interface Fx { kind: 'star' | 'ring' | 'num' | 'dust' | 'catch' | 'text'; x: number; y: number; z: number; t: number; life: number; text?: string; color?: string }
 
@@ -108,7 +124,7 @@ export class Scene {
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
     this.pfx.load(PFX);
-    for (const n of ['ball', 'shotfx', 'cutin']) void loadImg(artUrl(n));
+    for (const n of ['ball', 'shotfx', 'shotfx2', 'cutin']) void loadImg(artUrl(n));
   }
 
   resize() {
@@ -649,13 +665,17 @@ export class Scene {
       const [ax, ay] = this.proj(t[0].x, t[0].y, t[0].z);
       if (Math.hypot(bx - ax, by - ay) > 2) ang = Math.atan2(by - ay, bx - ax);
     }
-    const idx = SHOT_FX_OF.get(name) ?? SHOT_FX.yokai;
+    // 요괴 필살은 요괴 꼬리 시트에서 (못 불렀으면 예전처럼 공용 도깨비불 칸)
+    const im2 = img(artUrl('shotfx2'));
+    const i2 = im2 ? SHOT_FX2_OF.get(name) : undefined;
+    const sheet = i2 !== undefined && im2 ? im2 : im;
+    const idx = i2 ?? SHOT_FX_OF.get(name) ?? SHOT_FX.yokai;
     const size = r * f * 9;
     c.save();
     c.translate(bx, by);
     c.rotate(ang);
     if (Math.cos(ang) < 0) c.scale(1, -1); // 왼쪽으로 날아갈 때 그림이 뒤집혀 보이지 않게
-    c.drawImage(im, (idx % SHOT_FX.cols) * SHOT_FX.cell, Math.floor(idx / SHOT_FX.cols) * SHOT_FX.cell, SHOT_FX.cell, SHOT_FX.cell, -size * 0.8, -size / 2, size, size);
+    c.drawImage(sheet, (idx % SHOT_FX.cols) * SHOT_FX.cell, Math.floor(idx / SHOT_FX.cols) * SHOT_FX.cell, SHOT_FX.cell, SHOT_FX.cell, -size * (SHOT_FX_LEAD.has(name) ? SHOT_FX.lead : SHOT_FX.head), -size / 2, size, size);
     c.restore();
     return true;
   }

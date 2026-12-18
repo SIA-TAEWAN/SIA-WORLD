@@ -45,6 +45,26 @@ export const THEMES: Record<string, ThemeLook> = {
 export const OWN_TINT = 0.3;
 export const themeOf = (id: string): ThemeLook => THEMES[id] ?? THEMES.graveyard;
 
+/**
+ * 물 · 용암 · 파도의 모습 (테마마다): water = 물 속 무늬 그림 (public/art/tile/<이름>.webp), shade = 밤 · 동굴 맵에서 덧씌우는 어둠,
+ * foam = 수면 물마루 색, fireWave = 파도 함정을 불 파도로 (불 테마)
+ */
+export interface LiquidLook { water: string; shade: number; foam: string; fireWave?: boolean }
+const LIQUID: Record<string, LiquidLook> = {
+  graveyard: { water: 'water', shade: 0.3, foam: '#BFD8F2' },
+  swamp: { water: 'water-swamp', shade: 0.12, foam: '#CFE8B0' },
+  bamboo: { water: 'water', shade: 0.3, foam: '#BFD8F2' },
+  cave: { water: 'water', shade: 0.38, foam: '#A9C6E2' },
+  village: { water: 'water', shade: 0.28, foam: '#F2D8C2', fireWave: true },
+  castle: { water: 'water', shade: 0.15, foam: '#E8F4FF' },
+  ship: { water: 'water', shade: 0.6, foam: '#DCE8F2' },
+  waterfall: { water: 'water', shade: 0.24, foam: '#EAF6FF' },
+  snow: { water: 'water', shade: 0.1, foam: '#FFFFFF' },
+  underworld: { water: 'water-under', shade: 0.1, foam: '#D9C2FF', fireWave: true },
+  palace: { water: 'water-under', shade: 0.05, foam: '#F2C2D9', fireWave: true },
+};
+export const liquidOf = (theme: string): LiquidLook => LIQUID[theme] ?? { water: 'water', shade: 0, foam: '#EAF6FF' };
+
 /** 캐릭터 이름 (DESIGN.md 6장) */
 export const NICK: Record<string, string> = {
   rat: '찍찍이', ox: '우직이', tiger: '어흥이', rabbit: '깡총이', dragon: '여의룡', snake: '스르르', horse: '따각이', sheep: '몽실이',
@@ -60,7 +80,7 @@ export const MAP_ZODIAC = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'h
  * 요괴 → 그림: own = 이 게임 시트 (public/art/foe/<id>.webp, 서 있는 키 = 판정 키 × ownScale),
  * 못 읽으면 sheet = 시아던전 foe 시트 이름 (판정 키 × scale) → 그것도 없으면 코드 도형 code.
  */
-export interface FoeArt { own?: string; ownScale?: number; sheet?: string; code?: 'toad' | 'serpent' | 'icicle' | 'cloud' | 'crab'; scale: number; glow?: string }
+export interface FoeArt { own?: string; ownScale?: number; sheet?: string; code?: 'toad' | 'serpent' | 'icicle' | 'cloud' | 'crab'; scale: number; glow?: string; lift?: number }
 export const FOE_ART: Record<string, FoeArt> = {
   imp: { sheet: 'goblin', scale: 1.25 },
   jiangshi: { sheet: 'undead', scale: 1.25 },
@@ -76,7 +96,7 @@ export const FOE_ART: Record<string, FoeArt> = {
   fireimp: { sheet: 'club', scale: 1.35, glow: 'rgba(255,120,40,.45)' },
   cloud: { own: 'cloud', ownScale: 1.15, code: 'cloud', scale: 1 },
   crab: { own: 'crab', ownScale: 1.25, code: 'crab', scale: 1 },
-  wraith: { sheet: 'shadow', scale: 1.3, glow: 'rgba(160,120,255,.4)' },
+  wraith: { sheet: 'shadow', scale: 1.3, glow: 'rgba(200,170,255,.7)', lift: 0.55 },
   archer: { sheet: 'captain', scale: 1.2 },
   guard: { sheet: 'shield', scale: 1.2 },
   mage: { sheet: 'caster', scale: 1.25, glow: 'rgba(200,120,255,.5)' },

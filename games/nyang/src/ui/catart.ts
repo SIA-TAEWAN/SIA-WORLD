@@ -3,8 +3,9 @@
  * 털 색은 처음 불러올 때 canvas 로 털 픽셀만 바꿔(game/recolor.ts) 색 × 자세별로 캐시한다.
  * 무늬(턱시도 · 삼색)는 털 색을 바꾸는 대신 자세마다 따로 그린 그림을 쓴다 (PATTERNS — public/art/cat/<무늬>/<자세>.webp,
  * art/pattern-build.py 가 흰 고양이 자세와 같은 크기 · 같은 윤곽으로 맞춰 만든다. 그래서 크기 · 기준점은 POSE_ART 그대로).
+ * 무늬 그림은 흰 고양이와 같은 이름으로 모두 있다 (자세 15장 + 걷기 8칸 + 츄르 핥기 8칸). 무늬 그림을 못 읽으면 바탕색(color) 고양이로 그린다.
  */
-import { COLOR, type ColorId, type PoseId } from '../data/balance';
+import { COLOR, PATTERN, PATTERN_IDS, isPatternId, type ColorId, type PatternId, type PoseId } from '../data/balance';
 import { POSE_ART } from '../data/poses.gen';
 import { recolorFur } from '../game/recolor';
 
@@ -93,57 +94,45 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /**
- * 무늬 (화면 전용 표 — 무늬 id 는 nyang_cats.pattern 에 들어가는 글자). 무늬가 있는 고양이는 털 색(color)과 상관없이 무늬 그림으로 그린다.
- * 모르는 무늬 id 는 무늬 없음으로 본다 (털 색만).
+ * 무늬 (id · 이름 · 바탕색은 규칙의 PATTERN — balance.ts, 여기는 화면에 보일 설명만). 무늬가 있는 고양이는 털 색(color)과 상관없이
+ * 무늬 그림으로 그린다. 모르는 무늬 id 는 무늬 없음으로 본다 (털 색만).
  */
-export const PATTERNS = {
-  tuxedo: { name: '턱시도', desc: '검정 바탕에 흰 가슴 · 발 · 입가' },
-  calico: { name: '삼색', desc: '흰 바탕에 치즈 · 검정 얼룩' },
-} as const;
-export type PatternId = keyof typeof PATTERNS;
-export const PATTERN_IDS = Object.keys(PATTERNS) as PatternId[];
-export const isPattern = (v: unknown): v is PatternId => typeof v === 'string' && Object.prototype.hasOwnProperty.call(PATTERNS, v);
+export const PATTERNS: Record<PatternId, { name: string; desc: string }> = {
+  tuxedo: { name: PATTERN.tuxedo.name, desc: '검정 바탕에 흰 가슴 · 발 · 입가' },
+  calico: { name: PATTERN.calico.name, desc: '흰 바탕에 치즈 · 검정 얼룩' },
+};
+export { PATTERN_IDS, type PatternId };
+export const isPattern = isPatternId;
 /** 무늬 이름 (도감 · 앨범 등에 쓸 한글 이름. 무늬가 없으면 빈 글자) */
 export const patternName = (pattern: string | null | undefined): string => (isPattern(pattern) ? PATTERNS[pattern].name : '');
-
-/** 무늬 그림에만 있는 걷기 칸 (흰 고양이는 8칸 애니메이션을 쓰느라 안 쓰는 walk-3 · walk-4). 크기 · 기준점은 walk-2 와 같게 만든다 */
-export type PatternArt = ArtName | 'walk-3' | 'walk-4';
-/** 무늬 고양이의 걷기 한 주기 (4칸, 흰 고양이 8칸의 두 칸마다 한 칸): walk-1 → 2 → 4 → 3 */
-const PATTERN_WALK: readonly { pose: 'walk1' | 'walk2'; file: PatternArt }[] = [
-  { pose: 'walk1', file: 'walk-1' },
-  { pose: 'walk2', file: 'walk-2' },
-  { pose: 'walk2', file: 'walk-4' },
-  { pose: 'walk2', file: 'walk-3' },
-];
+/** 고양이의 겉모습 이름: 무늬가 있으면 무늬 이름, 없으면 털 색 이름 (입양 카드 · 정보 창의 꼬리표) */
+export const coatName = (color: ColorId, pattern: string | null | undefined): string => patternName(pattern) || (COLOR[color] ?? COLOR.white).name;
 /**
- * 무늬 고양이가 실제로 쓰는 자세 · 그림. 무늬 그림은 자세 17장뿐이라 (걷기 8칸 · 츄르 핥기 8칸은 아직 없다)
- *  - 걷기 8칸(walkA0~7) → 걷기 4칸 (pose = 크기 · 기준점을 가져올 자세, file = 그림)
- *  - 핥기 8칸(lick0~7) → 조르기(beg) 한 장
- * 무늬가 없으면 그대로 돌려준다.
+ * 고양이를 나타내는 작은 색 점의 CSS 배경 (밥그릇 · 이름 단추): 털 색 한 가지, 무늬는 그 무늬의 색을 나눠 칠한다.
+ * 색 값은 털 색 표(COLOR)의 것 — 무늬 그림도 같은 색으로 그렸다.
  */
-export function patternPose(pattern: string | null, pose: Pose): { pose: Pose; file: PatternArt } {
-  if (isPattern(pattern)) {
-    if (pose.startsWith('walkA')) return PATTERN_WALK[(Number(pose.slice(5)) >> 1) & 3];
-    if (pose.startsWith('lick')) return { pose: 'beg', file: 'beg' };
-  }
-  return { pose, file: POSE_IMAGE[pose] };
+export function coatDot(color: ColorId, pattern: string | null | undefined): string {
+  const c = (id: ColorId) => `rgb(${COLOR[id].rgb.join(',')})`;
+  if (pattern === 'tuxedo') return `linear-gradient(180deg,${c('black')} 55%,${c('white')} 55%)`;
+  if (pattern === 'calico') return `conic-gradient(${c('cheese')} 0 34%,${c('black')} 0 62%,${c('white')} 0)`;
+  return c(COLOR[color] ? color : 'white');
 }
+/** 예전 이름 (무늬 그림이 자세 17장뿐이던 때 walk-3 · walk-4 가 더 있었다) — 지금은 흰 고양이와 같은 그림 이름 */
+export type PatternArt = ArtName;
 
 /** 털 색(또는 무늬)을 입힌 그림의 주소 (같은 색 · 무늬 · 자세는 한 번만 만든다). 흰색에 무늬가 없으면 원본 그대로 */
 export function catArt(color: ColorId, art: PatternArt, pattern: string | null = null, scale = 1): Promise<string> {
   const k = Math.min(1, scale);
   const pat = isPattern(pattern) ? pattern : null;
-  // 무늬 그림에 없는 칸(걷기 8칸 · 핥기)을 달라고 하면 같은 무늬의 가까운 자세로 (patternPose 를 거치지 않은 호출)
-  if (pat && (art.startsWith('walk-a') || art.startsWith('lick-'))) art = art.startsWith('lick-') ? 'beg' : 'walk-1';
-  // 무늬 없는 고양이에게는 walk-3 · walk-4 그림이 없다
-  if (!pat && (art === 'walk-3' || art === 'walk-4')) art = 'walk-2';
   const key = `${pat ? '' : color}:${pat ?? ''}:${art}:${k}`;
   let p = cache.get(key);
   if (p) return p;
   const src = artUrl(pat ? `art/cat/${pat}/${art}.webp` : `art/cat/${art}.webp`);
   p = (async () => {
-    if ((pat || color === 'white') && k >= 1) return src;
+    if (!pat && color === 'white' && k >= 1) return src;
+    // 무늬 그림은 그대로 쓰더라도 한 번 읽어 본다 (없으면 아래의 catch 가 바탕색으로 대신하게)
     const im = await loadImage(src);
+    if (pat && k >= 1) return src;
     const cv = document.createElement('canvas');
     cv.width = im.naturalWidth;
     cv.height = im.naturalHeight;
@@ -175,6 +164,9 @@ export function catArt(color: ColorId, art: PatternArt, pattern: string | null =
     const blob = await new Promise<Blob | null>((r) => cv.toBlob(r, 'image/png'));
     return blob ? URL.createObjectURL(blob) : cv.toDataURL('image/png');
   })();
+  // 무늬 그림을 못 읽으면 (파일이 빠졌거나 통신이 끊김) 바탕색 고양이의 같은 자세로 대신한다 — 크기 · 기준점이 같아 자리는 그대로
+  // 대신 그린 것은 무늬 자리에 남겨 두지 않는다 — 다음에 부르면 무늬 그림을 다시 받아 본다
+  if (pat) p = p.catch(() => { cache.delete(key); return catArt(color, art, null, scale); });
   p.catch(() => cache.delete(key));
   cache.set(key, p);
   return p;
@@ -182,10 +174,7 @@ export function catArt(color: ColorId, art: PatternArt, pattern: string | null =
 
 /** 한 색(무늬)의 모든 자세를 미리 만들어 둔다 (자세를 바꿀 때 깜빡이지 않게) */
 export async function preloadColor(color: ColorId, pattern: string | null = null, scale = 1): Promise<void> {
-  const arts: PatternArt[] = isPattern(pattern)
-    ? [...(Object.keys(POSE_ART) as ArtName[]).filter((a) => !a.startsWith('walk-a') && !a.startsWith('lick-')), 'walk-3', 'walk-4']
-    : (Object.keys(POSE_ART) as ArtName[]);
-  await Promise.all(arts.map((a) => catArt(color, a, pattern, scale).catch(() => '')));
+  await Promise.all((Object.keys(POSE_ART) as ArtName[]).map((a) => catArt(color, a, pattern, scale).catch(() => '')));
 }
 /** 방에서 쓰는 배율 (setArtScale) */
 export const roomArtScale = () => artScale;

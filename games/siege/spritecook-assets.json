@@ -1,5 +1,5 @@
 {
-  "_note": "시아공성전 그림 (REDRAW-QUEUE 22, 2026-12-17). 전부 gemini-nano-banana-2.1 · pixel=false · 16:9 시트(성 · 로비 카드 2K 18, 나머지 1K 12) · style 'cute chibi cartoon sticker, thick dark brown outlines, flat cel shading, soft highlights'. 스타일 참고 = 로비 카드 시아대전 25f7456d · 큰 도깨비 993f3a16, 요괴 · 보스 옆모습은 시아디펜스(서바이벌) 원래 그림 id 를 style_asset_ids 로. 원본 PNG 는 art/siege/raw/ (git 에 없음), 자르기 · 줄이기 art/siege/build.py → games/siege/src/art/*.webp. 합계 216 크레딧 (16장, 그 가운데 다시 그리기 3장).",
+  "_note": "시아공성전 그림 (REDRAW-QUEUE 22, 2026-12-17). 전부 gemini-nano-banana-2.1 · pixel=false · 16:9 시트(성 · 로비 카드 2K 18, 나머지 1K 12) · style 'cute chibi cartoon sticker, thick dark brown outlines, flat cel shading, soft highlights'. 스타일 참고 = 로비 카드 시아대전 25f7456d · 큰 도깨비 993f3a16, 요괴 · 보스 옆모습은 시아디펜스(서바이벌) 원래 그림 id 를 style_asset_ids 로. 원본 PNG 는 art/siege/raw/ (git 에 없음), 자르기 · 줄이기 art/siege/build.py → games/siege/src/art/*.webp. 합계 216 크레딧 (16장, 그 가운데 다시 그리기 3장). 2차(2026-12-18): 투사체 · 땅 띠 2장 30 크레딧 (같은 모델 · 같은 style, 스타일 참고 = 십이지 성 a281cbd5 · 북 시트 23fed595) — 합계 246.",
   "assets": [
     {
       "asset_id": "a281cbd5-964f-405c-9f0f-002303ed9b85",
@@ -80,6 +80,18 @@
       "asset_id": "a6df1a30-e02d-42ac-bcf6-5b27897fe7d6",
       "label": "보스 옆모습 4: 저승사자 · (강철이는 얼굴이 앞을 봐 안 씀) · 염라대왕 → raw/b4.png → side/b-reaper · b-yeomra",
       "credits": 12
+    },
+    {
+      "asset_id": "e14718e9-fef4-41f7-a6a4-17e0a3d2ae26",
+      "label": "투사체 10 시트 (2026-12-18, 5x2: 달떡 · 독 · 털뭉치 · 화살 · 물방울 / 여우불 · 원혼 구슬 · 용 빛 구슬 · 뼈 화살 · 불꽃) → raw/shots.png → p-cake · p-venom · p-wool · p-arrow · p-water · p-fox · p-spirit · p-dragon · p-arrow-y · p-spark (art/siege/build2.py)",
+      "credits": 12,
+      "sha12": "ed0233b35704"
+    },
+    {
+      "asset_id": "d817603c-a5fe-427b-b23a-24a55418cc48",
+      "label": "땅 띠 4줄 시트 (2026-12-18, 2K 흰 바탕: 풀밭 · 돌길 · 구름 · 모래) → raw/ground.png → ground-r01..r12 (한 주기를 잘라 좌우로 잇고 지역 배경의 땅 색에 맞춰 옮김, art/siege/build2.py)",
+      "credits": 18,
+      "sha12": "f96f4b5ae117"
     }
   ]
 }

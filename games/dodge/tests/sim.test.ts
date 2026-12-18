@@ -50,6 +50,12 @@ describe('데이터', () => {
     expect(LEAGUE.length).toBe(8);
     for (const t of LEAGUE) for (const id of t.members) expect(YOKAI[id], id).toBeTruthy();
   });
+  it('요괴 필살 꼬리 그림(shotfx2)은 요괴 순서 × 걸음슛 · 점프슛 칸 — 순서 · 이름이 바뀌면 art/build.py YFX 도 같이 고친다', () => {
+    // 꼬리 칸은 이름으로 찾는다 (scene.ts SHOT_FX2_OF): 요괴끼리 이름이 겹치면 한쪽이 남의 꼬리를 쓴다
+    const names = Object.values(YOKAI).flatMap((d) => [d.stepShot.name, d.jumpShot.name]);
+    expect(new Set(names).size).toBe(names.length);
+    expect(Object.keys(YOKAI).join()).toBe('imp,acorn,mud,club,wisp,wisp2,firecart,bomber,water,catfish,toad,ferryman,fox,lynx,fox2,spirit,skeleton,skeleton2,shade,sleeper,guard,guard2,yaksha,bamboo,spirit2,lynx2,gumiho,yeomra,reaper,tiger2');
+  });
   it('해금: 0승 6명, 6승 12명', () => {
     expect(unlockedByWins(0).length).toBe(6);
     expect(unlockedByWins(1)).toContain('horse');

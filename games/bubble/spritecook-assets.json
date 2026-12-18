@@ -1,5 +1,5 @@
 {
-  "_note": "시아보글 그림 (2026-12-02). 간식·아이템 public/art/*, 로비 카드 shared/images/card-bubble.png. 캐릭터는 shared/images/side, 배경은 shared/images/regions (art/spritecook/side·regions/notes.json). 자세한 기록 art/spritecook/pack/notes.json. 2026-12-17 판 그림 16장(192 크레딧, gemini-nano-banana-2.1, pixel=false, 화풍 참고 = 간식·아이템 시트 02a82c32 · 발판은 1지역 f1bbdd9c): 굽기 art/spritecook/bubble/build.py, 원본 PNG 는 git 에 없음.",
+  "_note": "시아보글 그림 (2026-12-02). 간식·아이템 public/art/*, 로비 카드 shared/images/card-bubble.png. 캐릭터는 shared/images/side, 배경은 shared/images/regions (art/spritecook/side·regions/notes.json). 자세한 기록 art/spritecook/pack/notes.json. 2026-12-17 판 그림 16장(192 크레딧, gemini-nano-banana-2.1, pixel=false, 화풍 참고 = 간식·아이템 시트 02a82c32 · 발판은 1지역 f1bbdd9c): 굽기 art/spritecook/bubble/build.py, 원본 PNG 는 git 에 없음. 2026-12-18 판 테두리 · 정보판 4장(48) + 보글 전용 동작 시트 13마리 14장(252) = 300 크레딧, gemini-nano-banana-2.1, pixel=false: 굽기 art/spritecook/bubble/build_ui.py · build_hero.py, 원본 PNG 는 git 에 없음.",
   "model": "gpt-image-2.5-flare",
   "assets": [
     {
@@ -127,6 +127,132 @@
       "label": "판 그림 (2026-12-17): 불뿜기 줄기 · 불꽃 → raw flames.png → shot-fire · fireball",
       "credits": 12,
       "model": "gemini-nano-banana-2.1"
+    },
+    {
+      "asset_id": "38c54586-a91e-4085-a4ae-fbc4b31e29e7",
+      "label": "판 테두리 첫 그림 (2026-12-18, 모서리에 방울이 붙은 액자 — 게임에는 쓰지 않고 frame2 · clusters 의 화풍 참고로만) → raw frame.png",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1",
+      "sha12": "04d3d395fcb6"
+    },
+    {
+      "asset_id": "a26f66b1-6ff8-4baa-8894-1853e9de395f",
+      "label": "판 테두리 (2026-12-18): 나무 액자, 장식 없는 모서리 → raw frame2.png → public/art/frame.webp (build_ui.py)",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1",
+      "sha12": "b3977c9bf8ea"
+    },
+    {
+      "asset_id": "9c51574f-4024-4567-9b50-9131e69b4319",
+      "label": "판 테두리 모서리 방울 뭉치 둘 (2026-12-18) → raw clusters.png → public/art/frame.webp",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1",
+      "sha12": "1df2b1f766dd"
+    },
+    {
+      "asset_id": "9e498d86-83c7-42e9-aa93-61eb0f27f0b2",
+      "label": "정보판 (2026-12-18): 나무 테 + 크림 판 → raw panel.png → public/art/panel.webp (9조각, build_ui.py)",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1",
+      "sha12": "365efdaaef4a"
+    },
+    {
+      "asset_id": "fa87f453-6992-4547-ba05-cf60dfa6d2b7",
+      "label": "보글 전용 동작 쥐 첫 시험 (2026-12-18, 얼굴이 반쯤 앞을 봐서 버림) → raw hero-rat-v1.png",
+      "credits": 18,
+      "model": "gemini-nano-banana-2.1",
+      "sha12": "bf47b0e2102f"
+    },
+    {
+      "asset_id": "456273e3-99c5-4ce6-97da-fcb1c8a0212a",
+      "label": "보글 전용 동작 rat (2026-12-18, 윗줄 2~5번째 = 거품 불기 · 만세 · 어질어질 · 앉기) → raw hero-rat.png → public/art/hero/rat.webp (build_hero.py)",
+      "credits": 18,
+      "model": "gemini-nano-banana-2.1",
+      "sha12": "f4b0135980c7"
+    },
+    {
+      "asset_id": "373d32c5-76b3-4713-8c9a-a78c43efa23d",
+      "label": "보글 전용 동작 ox (2026-12-18, 거품 불기 · 만세 · 어질어질 · 앉기, 참고 = 공용 옆모습 시트) → raw hero-ox.png → public/art/hero/ox.webp (build_hero.py)",
+      "credits": 18,
+      "model": "gemini-nano-banana-2.1",
+      "sha12": "9f4f671df4f6"
+    },
+    {
+      "asset_id": "dde48be3-06eb-42c7-9d06-157dd0d69f8c",
+      "label": "보글 전용 동작 tiger (2026-12-18, 거품 불기 · 만세 · 어질어질 · 앉기, 참고 = 공용 옆모습 시트) → raw hero-tiger.png → public/art/hero/tiger.webp (build_hero.py)",
+      "credits": 18,
+      "model": "gemini-nano-banana-2.1",
+      "sha12": "f7cf0bbca48f"
+    },
+    {
+      "asset_id": "b0484548-82e8-47ba-9beb-a1a47ddd73f3",
+      "label": "보글 전용 동작 rabbit (2026-12-18, 거품 불기 · 만세 · 어질어질 · 앉기, 참고 = 공용 옆모습 시트) → raw hero-rabbit.png → public/art/hero/rabbit.webp (build_hero.py)",
+      "credits": 18,
+      "model": "gemini-nano-banana-2.1",
+      "sha12": "a201bfac976d"
+    },
+    {
+      "asset_id": "86f17e54-5077-4de0-a95d-71cc65d5c288",
+      "label": "보글 전용 동작 dragon (2026-12-18, 거품 불기 · 만세 · 어질어질 · 앉기, 참고 = 공용 옆모습 시트) → raw hero-dragon.png → public/art/hero/dragon.webp (build_hero.py)",
+      "credits": 18,
+      "model": "gemini-nano-banana-2.1",
+      "sha12": "0cebce4db97a"
+    },
+    {
+      "asset_id": "cd24e084-f261-49b3-9d59-bde4bfb428b2",
+      "label": "보글 전용 동작 snake (2026-12-18, 거품 불기 · 만세 · 어질어질 · 앉기, 참고 = 공용 옆모습 시트) → raw hero-snake.png → public/art/hero/snake.webp (build_hero.py)",
+      "credits": 18,
+      "model": "gemini-nano-banana-2.1",
+      "sha12": "defb234193c0"
+    },
+    {
+      "asset_id": "704354f9-63df-49d2-b5f3-9541d3a33048",
+      "label": "보글 전용 동작 horse (2026-12-18, 거품 불기 · 만세 · 어질어질 · 앉기, 참고 = 공용 옆모습 시트) → raw hero-horse.png → public/art/hero/horse.webp (build_hero.py)",
+      "credits": 18,
+      "model": "gemini-nano-banana-2.1",
+      "sha12": "350620ec0120"
+    },
+    {
+      "asset_id": "fdd81772-673b-4150-a63b-276826004caf",
+      "label": "보글 전용 동작 sheep (2026-12-18, 거품 불기 · 만세 · 어질어질 · 앉기, 참고 = 공용 옆모습 시트) → raw hero-sheep.png → public/art/hero/sheep.webp (build_hero.py)",
+      "credits": 18,
+      "model": "gemini-nano-banana-2.1",
+      "sha12": "695f3b92600c"
+    },
+    {
+      "asset_id": "1a215b70-f9f8-4565-b528-0751fe26e17b",
+      "label": "보글 전용 동작 monkey (2026-12-18, 거품 불기 · 만세 · 어질어질 · 앉기, 참고 = 공용 옆모습 시트) → raw hero-monkey.png → public/art/hero/monkey.webp (build_hero.py)",
+      "credits": 18,
+      "model": "gemini-nano-banana-2.1",
+      "sha12": "f8f593befb91"
+    },
+    {
+      "asset_id": "1cda20dc-5b4f-472c-9cc0-a85edd275f85",
+      "label": "보글 전용 동작 rooster (2026-12-18, 거품 불기 · 만세 · 어질어질 · 앉기, 참고 = 공용 옆모습 시트) → raw hero-rooster.png → public/art/hero/rooster.webp (build_hero.py)",
+      "credits": 18,
+      "model": "gemini-nano-banana-2.1",
+      "sha12": "133333d038cd"
+    },
+    {
+      "asset_id": "ad0f553c-0497-412d-9171-f1959b050342",
+      "label": "보글 전용 동작 dog (2026-12-18, 거품 불기 · 만세 · 어질어질 · 앉기, 참고 = 공용 옆모습 시트) → raw hero-dog.png → public/art/hero/dog.webp (build_hero.py)",
+      "credits": 18,
+      "model": "gemini-nano-banana-2.1",
+      "sha12": "0cabb6628415"
+    },
+    {
+      "asset_id": "f794378a-0169-4fd3-b233-8f388e8cd24f",
+      "label": "보글 전용 동작 pig (2026-12-18, 거품 불기 · 만세 · 어질어질 · 앉기, 참고 = 공용 옆모습 시트) → raw hero-pig.png → public/art/hero/pig.webp (build_hero.py)",
+      "credits": 18,
+      "model": "gemini-nano-banana-2.1",
+      "sha12": "a7fcc1d233d8"
+    },
+    {
+      "asset_id": "7f08d7e7-2dee-434a-9711-9070b0686f11",
+      "label": "보글 전용 동작 cat (2026-12-18, 거품 불기 · 만세 · 어질어질 · 앉기, 참고 = 공용 옆모습 시트) → raw hero-cat.png → public/art/hero/cat.webp (build_hero.py)",
+      "credits": 18,
+      "model": "gemini-nano-banana-2.1",
+      "sha12": "42063fcf27f1"
     }
   ]
 }
