@@ -13,7 +13,7 @@ import { loadDuel, takeDuelParam, type DuelModule, type PuzzleLeagueModule } fro
 import { createMissionWatch, missionsHtml } from './missions.ts';
 import { createFx } from './fx.ts';
 import { rr, tile } from './tiles.ts';
-import { decorateBoard, theme } from './themes.ts';
+import { artVersion, boardArt, decorateBoard, theme } from './themes.ts';
 import { openThemes } from './theme-shop.ts';
 import { createTip } from './tip.ts';
 
@@ -679,16 +679,20 @@ export function startApp(opts: AppOpts) {
   /** 빈 칸 64개 (테마 · 판 크기가 같으면 한 번 그려 두고 매 프레임 그림 한 장으로 붙인다) */
   let cellsCv: HTMLCanvasElement | null = null, cellsKey = '';
   function cellsImage(th: ReturnType<typeof theme>): HTMLCanvasElement {
-    const key = th.id + ':' + BW + ':' + dpr;
+    // 기본 테마는 밤하늘 그림 위에 비치는 칸 (그림이 없으면 예전 그대로 한 색 판 + 두 색 칸)
+    const pic = th.id === 'basic' ? boardArt() : null;
+    const key = th.id + ':' + BW + ':' + dpr + ':' + artVersion();
     if (cellsCv && cellsKey === key) return cellsCv;
     const c = cellsCv ?? document.createElement('canvas');
     c.width = c.height = Math.round(BW * dpr);
     const x = c.getContext('2d')!;
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     x.clearRect(0, 0, BW, BW);
+    if (pic) x.drawImage(pic, 0, 0, BW, BW);
     for (let r = 0; r < SIZE; r++) for (let cc = 0; cc < SIZE; cc++) {
-      x.fillStyle = (r + cc) % 2 ? th.cell : th.cellAlt;
+      x.fillStyle = pic ? ((r + cc) % 2 ? 'rgba(150,135,225,.16)' : 'rgba(150,135,225,.25)') : (r + cc) % 2 ? th.cell : th.cellAlt;
       rr(x, cc * S + 1.5, r * S + 1.5, S - 3, S - 3, S * 0.18); x.fill();
+      if (pic) { x.strokeStyle = 'rgba(190,175,255,.16)'; x.lineWidth = 1; x.stroke(); }
       if (th.grid) { x.strokeStyle = th.grid; x.lineWidth = 1; x.stroke(); }
     }
     cellsCv = c; cellsKey = key;
