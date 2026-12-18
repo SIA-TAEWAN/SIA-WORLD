@@ -31,7 +31,7 @@ await db.exec(`
   alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
   create schema auth; create schema extensions;
   grant usage on schema auth to anon, authenticated;
-  create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb);
+  create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb, created_at timestamptz default now());
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant execute on function auth.uid() to anon, authenticated;
   create publication supabase_realtime;
@@ -96,6 +96,12 @@ await db.exec('reset role');
 ok(list.length === 3 && list.every((x) => typeof x.is_admin === 'boolean'), 'admin_list_accounts 가 is_admin 을 돌려줌');
 ok(list.find((x) => x.id === A)?.is_admin === true && list.find((x) => x.id === B)?.is_admin === false, 'is_admin 값이 맞음');
 ok(/not admin/.test(await err(B, `select count(*) r from public.admin_list_accounts()`)), 'admin_list_accounts 는 관리자만');
+// 최근 가입 순 (20261218…_admin_accounts_newest.sql): B 의 가입 시각을 가장 뒤로 → 맨 위
+await db.query(`update auth.users set created_at = now() + interval '1 hour' where id = $1`, [B]);
+const byNew = (await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${ADM}', false); set role authenticated;`),
+  (await db.query(`select * from public.admin_list_accounts()`)).rows as Row[]);
+await db.exec('reset role');
+ok(byNew[0].id === B && byNew.every((x) => x.created_at != null), 'admin_list_accounts 는 최근 가입한 사람이 위, 가입 시각을 돌려줌');
 
 // ---------- 3. 게임 소식 ----------
 const create = `select public.admin_game_news_create($1, $2, $3::timestamptz, $4::timestamptz, $5) r`;
