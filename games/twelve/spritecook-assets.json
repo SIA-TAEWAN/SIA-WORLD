@@ -373,17 +373,17 @@
     },
     {
       "asset_id": "f6c24e9d-b878-495d-9331-242752246273",
-      "sha12": "86fcb0870464",
+      "sha12": "5ff0c37cb424",
       "label": "walk-rat → public/art/walk-rat.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-rat 의 서기 칸 · 뒤 줄 783e7d76-b9cc-493b-ab2e-66bc3e894fb0)"
     },
     {
       "asset_id": "73d63e91-52fd-4cbc-9e6e-e2f7d1d67a7d",
-      "sha12": "2011e41cb2d7",
+      "sha12": "12ae7659c0c3",
       "label": "walk-ox → public/art/walk-ox.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-ox 의 서기 칸 · 뒤 줄 140b3090-7d68-48f1-a96d-936163870928)"
     },
     {
       "asset_id": "54c67b15-b53a-41e7-9758-e85b17d5648a",
-      "sha12": "7ea6fe55d567",
+      "sha12": "c0bc43f025c9",
       "label": "walk-tiger → public/art/walk-tiger.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-tiger 의 서기 칸 · 뒤 줄 43b65d51-d7ff-41e1-99b5-a08fe6ca0423)"
     },
     {
@@ -393,12 +393,12 @@
     },
     {
       "asset_id": "e8f9eb8a-edef-402e-9535-b50b99ab4a90",
-      "sha12": "2a2589fd7273",
+      "sha12": "4086dfe07178",
       "label": "walk-dragon → public/art/walk-dragon.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-dragon 의 서기 칸 · 뒤 줄 9ff81940-49ab-4a04-9722-dbb217ceb2cf)"
     },
     {
       "asset_id": "64251683-ba91-429e-8ebb-93d2ba7b44c6",
-      "sha12": "3332f48c5cf8",
+      "sha12": "1b13381abec3",
       "label": "walk-snake → public/art/walk-snake.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-snake 의 서기 칸 · 뒤 줄 dbeb7155-3782-4fa1-881f-fadeeeb0ae0f)"
     },
     {
@@ -413,27 +413,27 @@
     },
     {
       "asset_id": "fe1c8ed8-1262-4bd4-bb2e-7904664e3ae2",
-      "sha12": "e2325d5c5902",
+      "sha12": "c1172d3d7794",
       "label": "walk-monkey → public/art/walk-monkey.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-monkey 의 서기 칸 · 뒤 줄 a48e6625-b490-484a-ad81-9a7fc5373735)"
     },
     {
       "asset_id": "0839627c-4d00-4ae3-8502-272cea887a1c",
-      "sha12": "ef2ba6766294",
+      "sha12": "4b622edb7ce0",
       "label": "walk-rooster → public/art/walk-rooster.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-rooster 의 서기 칸 · 뒤 줄 d1e696b5-f077-44a9-8942-a2852e803b01)"
     },
     {
       "asset_id": "6a9be86f-65e0-49e4-b7c7-283ba77f5b1d",
-      "sha12": "8de05a04e5ca",
+      "sha12": "6df57bbc07e7",
       "label": "walk-dog → public/art/walk-dog.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-dog 의 서기 칸 · 뒤 줄 538ad08d-a511-4624-b879-050020aeea3a)"
     },
     {
       "asset_id": "efab9feb-353b-4ac2-bbe1-131d237e07ad",
-      "sha12": "2d6eeb06776c",
+      "sha12": "a804d4c88e92",
       "label": "walk-pig → public/art/walk-pig.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-pig 의 서기 칸 · 뒤 줄 ae00338b-616d-443f-b2c0-f332cfc5e66e)"
     },
     {
       "asset_id": "40024fad-716a-4573-90b7-6942d0d29fb2",
-      "sha12": "9e6769bd2dee",
+      "sha12": "f0ecb5051495",
       "label": "walk-cat → public/art/walk-cat.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-cat 의 서기 칸 · 뒤 줄 16f03143-09de-480e-af22-5b8b51d73fbc)"
     },
     {

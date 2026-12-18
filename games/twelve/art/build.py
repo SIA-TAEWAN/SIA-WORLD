@@ -147,6 +147,11 @@ CARD_BOX = (640, 400, 0.3, 0.5)
 # (art/raw/walk/walk-<id>-<front|back>.png, 5120x640). 한 칸 640 을 192 로 줄이면 서기 칸과 같은 자리 · 같은 크기가 된다 (발끝 189)
 WALK_FRAMES = 8
 WALK_HEROES = [h for hs in HEROES.values() for h in hs]
+# 걷기 칸의 발끝: 서기 칸의 발끝 줄(188)에서 위로 WALK_LIFT, 아래로 WALK_SINK 까지만 둔다. animate 결과는 칸마다 몸이 통째로 떠오르기도 해서
+# (닭 뒷모습은 20px 까지) 그대로 쓰면 걷다가 덜컥 내려앉는다 — 걸을 때는 한 발이 늘 땅에 있으니 칸을 통째로 내려 맞춘다
+WALK_FEET = 188
+WALK_LIFT = 3
+WALK_SINK = 1
 # 끝없는 탑 전용 그림: 벽 오토타일셋 · 장식 시트 · 위층 계단(출구 2칸: 잠김 · 열림) · 입구 장면. 쉼터: 야영지 장면 + 나무 판 틀 · 단추 (ui-kit 한 장을 덩어리로 나눈다)
 UI_PANEL_EDGE = 34  # ui-panel 의 테두리 두께 (ui/skin.ts 의 border-image 34 와 같다)
 FLOOR_TOWER = 320  # 끝없는 탑의 바닥 무늬 (이어 붙는 320px — floor-rNN 과 같은 크기)
@@ -184,6 +189,20 @@ def fit(src, w, h):
     canvas = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     canvas.paste(small, ((w - small.width) // 2, (h - small.height) // 2))
     return canvas
+
+
+def walk_ground(f):
+    """걷기 한 칸(HERO x HERO)을 위아래로 옮겨 발끝을 WALK_FEET 가까이에 둔다 (위쪽이 잘리면 그만큼만)"""
+    box = f.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox()
+    if not box:
+        return f
+    top, bottom = box[1], box[3] - 1
+    dy = max(WALK_FEET - WALK_LIFT - bottom, 0) or -min(max(bottom - WALK_FEET - WALK_SINK, 0), top)
+    if not dy:
+        return f
+    out = Image.new('RGBA', f.size, (0, 0, 0, 0))
+    out.paste(f, (0, dy))
+    return out
 
 
 def save(img, out):
@@ -475,7 +494,7 @@ def main():
                     f = src.crop((k * fw, 0, (k + 1) * fw, src.height)).convert('RGBa').resize((HERO, HERO), Image.LANCZOS).convert('RGBA')
                     # 배경을 지우고 남은 옅은 얼룩을 없앤다
                     f.putalpha(f.getchannel('A').point(lambda v: 0 if v < 24 else v))
-                    sheet.paste(f, (k * HERO, row * HERO))
+                    sheet.paste(walk_ground(f), (k * HERO, row * HERO))
             save(sheet, os.path.join(OUT, name + '.png'))
         add(f'{name}-front', name, (HERO * WALK_FRAMES, HERO * 2),
             f'대원 앞 · 뒤 걷기 (가로 {WALK_FRAMES}칸 × 세로 2줄: 앞 · 뒤, 칸 {HERO} · animate_game_art detailed 8칸 · 원본 = hero-{hero} 의 서기 칸 · 뒤 줄 {ids[name + "-back"]})')
