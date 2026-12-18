@@ -29,6 +29,8 @@ button{font:inherit;color:inherit}
 .btn.big{display:block;width:100%;max-width:300px;margin:14px auto 10px;font-size:30px;min-height:68px;border-radius:20px}
 .btn:focus-visible{outline:3px solid var(--white);outline-offset:2px}
 .pill{display:inline-flex;align-items:center;gap:6px;background:var(--pill);color:var(--white);border-radius:999px;padding:4px 12px;font-size:16px}
+/* 그림 바탕 위 알약 버튼 · 돌아가기: --pill(검정 25 %)은 밝은 테마 바탕(젤리 · 원목 · 기본 하늘)에서 흰 글자가 묻히고 뒤 그림이 비쳐 어지럽다 → 진한 먹색 */
+.pill,.topbar .back{background:rgba(42,26,16,.62)}
 .soundpill{border:0;font:inherit;cursor:pointer;min-height:36px;justify-content:center}
 .topline{display:flex;justify-content:center;gap:8px;margin-bottom:12px}
 .homebox{max-width:320px;margin:6px auto 0;padding:10px 16px}
@@ -67,11 +69,14 @@ button{font:inherit;color:inherit}
 @keyframes tipIn{from{opacity:0}}
 .ctrl{display:flex;gap:10px;justify-content:center;margin-top:14px}
 .ctrl .btn{flex:1 1 0;max-width:200px;font-size:17px;padding:6px 10px}
+/* 못 누르는 되돌리기 · 처음부터: 반투명이면 화면 바탕 그림이 버튼 뒤로 비쳐 어지럽다 → 불투명한 흐린 버튼 */
+.ctrl .btn:disabled{opacity:1;background:var(--track);color:var(--draw);border-color:var(--ink-soft);box-shadow:0 4px 0 var(--ink-soft)}
 .btn.nudge{background:linear-gradient(var(--primary-light),var(--primary));animation:beat 1s ease-in-out infinite}
 @keyframes beat{50%{transform:scale(1.05)}}
 .pad{display:grid;grid-template-areas:". u ." "l . r" ". d .";grid-template-columns:repeat(3,56px);grid-template-rows:repeat(3,44px);gap:4px;justify-content:center;margin-top:10px;touch-action:none}
 .padbtn{min-height:0;padding:0;font-size:20px;border-radius:12px;box-shadow:0 3px 0 var(--ink);touch-action:none;-webkit-user-select:none;user-select:none}
-.keyhint{text-align:center;font-size:13px;color:var(--white);-webkit-text-stroke:.6px var(--ink);paint-order:stroke fill;margin-top:8px}
+/* 바탕 그림(젤리 · 원목 등 밝은 테마) 위에서도 읽히게 진한 알약 위에 쓴다 */
+.keyhint{width:fit-content;max-width:100%;margin:8px auto 0;text-align:center;font-size:13px;color:var(--white);background:rgba(42,26,16,.62);border-radius:999px;padding:2px 12px}
 #sab{position:fixed;left:0;bottom:0;width:1px;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none}
 #scene{display:block;width:100%;border-radius:12px;cursor:pointer;touch-action:manipulation}
 .scenewrap{margin-top:12px;padding:6px;border-radius:20px;background:var(--panel);border:3px solid var(--ink);box-shadow:0 6px 0 var(--ink)}
@@ -81,7 +86,7 @@ button{font:inherit;color:inherit}
 @keyframes pop{from{transform:scale(.85);opacity:0}}
 .pop h3{margin:0;font-weight:normal;font-size:32px;line-height:1.15;color:var(--primary);-webkit-text-stroke:2px var(--ink);paint-order:stroke fill;text-shadow:0 3px 0 var(--ink)}
 .pop .info{font-size:16px;margin:8px 0}
-.pop .info b{font-weight:normal;color:var(--primary-deep)}
+.pop .info b{font-weight:normal;color:var(--primary-deep);white-space:nowrap}
 .pop .col{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .pop .note{font-size:13px;color:var(--ink-soft);margin-top:8px}
 .pop .note.bad{color:var(--lose)}
@@ -110,3 +115,6 @@ button{font:inherit;color:inherit}
 .pagebg{position:fixed;inset:0;z-index:-1;background:center bottom/cover no-repeat;pointer-events:none;animation:pagebgIn .4s ease-out both}
 .pagebg[hidden]{display:none}
 @keyframes pagebgIn{from{opacity:0}to{opacity:1}}
+/* 판 둘레 금테(보석함) · 사탕 지팡이 테두리(크리스마스): 판 그림 안쪽에 그리면 가장자리 벽 그림을 덮어 벽이 잘려 보인다 → 캔버스 바깥(크림 판 여백)에 두른다 */
+body[data-theme=gem] #board{border-radius:6px;outline:3px solid #d9b45a;outline-offset:1px}
+body[data-theme=xmas] #board{border-radius:6px;outline:4px dashed #e0303a;outline-offset:0;box-shadow:0 0 0 4px var(--white)}

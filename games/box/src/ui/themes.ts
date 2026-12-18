@@ -150,14 +150,9 @@ export function useTheme(id: string) {
   setPageBg(current.id);
 }
 
-/** 판 장식 (금테 · 사탕 지팡이 테두리 · 내리는 눈). 판 위에 그린다 */
+/** 판 장식 (내리는 눈 · 계절 꾸미기). 판 위에 그린다. 금테 · 사탕 지팡이 테두리는 style.css 가 캔버스 바깥에 두른다 (가장자리 벽 그림을 덮지 않게) */
 export function decorateBoard(x: Ctx, W: number, H: number, T: number) {
   const th = current;
-  if (th.frame) { x.lineWidth = 3; x.strokeStyle = th.frame; rr(x, 1.5, 1.5, W - 3, H - 3, 12); x.stroke(); }
-  if (th.candy) {
-    x.save(); x.lineWidth = 5; x.strokeStyle = '#ffffff'; rr(x, 2.5, 2.5, W - 5, H - 5, 12); x.stroke();
-    x.setLineDash([9, 9]); x.lineDashOffset = -T * 6; x.strokeStyle = '#e0303a'; x.stroke(); x.restore();
-  }
   if (!th.snow) drawSeason(x, W, H, T, Math.round((W * H) / 9000), 0.7); // 계절 꾸미기 (shared/season.js): 파는 눈 테마가 아니면 계절 것을 옅게
   if (th.snow) drawSnow(x, W, H, T, Math.round((W * H) / 5000), 0.85);
 }

@@ -39,6 +39,8 @@ body[data-theme=xmas]::before{background-image:url(./art/bg-xmas.webp)}
 .btn.big{display:block;width:100%;max-width:300px;margin:14px auto 10px;font-size:30px;min-height:68px;border-radius:20px}
 .btn:focus-visible{outline:3px solid var(--white);outline-offset:2px}
 .pill{display:inline-flex;align-items:center;gap:6px;background:var(--pill);color:var(--white);border-radius:999px;padding:4px 12px;font-size:16px}
+/* 그림 바탕 위 알약 버튼 · 돌아가기: --pill(검정 25 %)은 밝은 테마 바탕(젤리 · 원목 · 기본 하늘)에서 흰 글자가 묻히고 뒤 그림이 비쳐 어지럽다 → 진한 먹색 */
+.pill,.topbar .back{background:rgba(42,26,16,.62)}
 .soundpill{border:0;font:inherit;cursor:pointer;min-height:36px;justify-content:center}
 .topline{display:flex;justify-content:center;gap:8px;margin-bottom:12px}
 .homebox{max-width:320px;margin:6px auto 0;padding:10px 16px}
@@ -46,7 +48,7 @@ body[data-theme=xmas]::before{background-image:url(./art/bg-xmas.webp)}
 .homebox small{color:var(--ink-soft);font-size:15px}
 .homebox b{font-weight:normal;font-size:28px;color:var(--primary-deep);-webkit-text-stroke:1px var(--ink);paint-order:stroke fill}
 .homebox span{font-size:17px;text-align:right}
-.howto{max-width:340px;margin:4px auto 0;background:rgba(255,248,232,.85);border:2px dashed var(--primary-deep);border-radius:14px;padding:8px 12px;font-size:14px;color:var(--ink-soft)}
+.howto{max-width:340px;margin:4px auto 0;background:var(--panel);border:2px dashed var(--primary-deep);border-radius:14px;padding:8px 12px;font-size:14px;color:var(--ink-soft)}
 .howto p{margin:2px 0}
 /* game */
 .hud{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;margin-bottom:8px}
@@ -72,6 +74,9 @@ body[data-theme=xmas]::before{background-image:url(./art/bg-xmas.webp)}
 @keyframes tiphand{50%{transform:translateY(5px)}}
 @media (prefers-reduced-motion:reduce){.tip,.tip .hand{animation:none}}
 #board{display:block;width:100%;border-radius:12px;background:var(--board);touch-action:none}
+/* 판 둘레 금테(보석함) · 사탕 지팡이 테두리(크리스마스): 판 안쪽에 그리면 가장자리 블록을 덮는다 → 캔버스 바깥(크림 판 여백)에 두른다 */
+body[data-theme=gem] #board{outline:3px solid #d9b45a;outline-offset:1px}
+body[data-theme=xmas] #board{outline:4px dashed #e0303a;outline-offset:0;box-shadow:0 0 0 4px var(--white)}
 #tray{display:block;width:100%;margin-top:10px;touch-action:none;cursor:grab}
 #drag{position:fixed;left:0;top:0;pointer-events:none;z-index:8}
 #game{margin:0 auto}
@@ -84,7 +89,7 @@ body[data-theme=xmas]::before{background-image:url(./art/bg-xmas.webp)}
 @keyframes pop{from{transform:scale(.85);opacity:0}}
 .pop h3{margin:0;font-weight:normal;font-size:32px;line-height:1.15;color:var(--primary);-webkit-text-stroke:2px var(--ink);paint-order:stroke fill;text-shadow:0 3px 0 var(--ink)}
 .pop .info{font-size:16px;margin:8px 0}
-.pop .info b{font-weight:normal;color:var(--primary-deep)}
+.pop .info b{font-weight:normal;color:var(--primary-deep);white-space:nowrap}
 .pop .col{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .pop .note{font-size:13px;color:var(--ink-soft);margin-top:8px}
 .pop .note.bad{color:var(--lose)}
