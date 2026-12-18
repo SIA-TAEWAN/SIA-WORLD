@@ -8,8 +8,12 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;min-height:100%;overscroll-behavior:none}
 body{background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 300px,var(--sky-bottom) 100%) fixed;color:var(--ink);font:16px/1.4 var(--font);overflow-x:clip;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-/* 화면 바탕 그림 (기본 테마 과수원, themes.ts 가 그림을 다 받은 뒤 넣는다). 아래를 맞춰 채우고 위는 하늘 */
-.pageback{position:fixed;inset:0;z-index:-1;pointer-events:none;background:center bottom/cover no-repeat;opacity:0;transition:opacity .4s}
+/* 화면 바탕 그림 (테마마다, themes.ts 가 그림을 다 받은 뒤 넣는다). 세로 그림(720×1290)은 화면 높이에 맞춘 칸을 가운데부터
+   좌우로 뒤집어 가며 이어 붙인다 (넓은 화면에서도 장면이 그대로 보인다). .wide = 가로 그림 한 장 (기본 테마, 넓은 화면) */
+.pageback{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;display:flex;justify-content:center;background:center bottom/cover no-repeat;opacity:0;transition:opacity .4s}
+.pageback i{flex:none;height:100%;aspect-ratio:720/1290;background:center/100% 100% no-repeat}
+.pageback i:nth-child(odd){transform:scaleX(-1)}
+.pageback.wide i{display:none}
 @media (prefers-reduced-motion:reduce){.pageback{transition:none}}
 button{font:inherit;color:inherit}
 #app{max-width:480px;margin:0 auto;padding:10px 12px max(20px,calc(8px + env(safe-area-inset-bottom)));padding-top:max(10px,env(safe-area-inset-top))}

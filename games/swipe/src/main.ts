@@ -7,6 +7,7 @@ import { enterLobby, loadAuth, loadPuzzleLeague, loadSound, openWorldRanking, wo
 import { startApp } from './ui/app.ts';
 import { drawLogo } from './ui/logo.ts';
 import { loadArt } from './ui/art.ts';
+import { theme } from './ui/themes.ts';
 
 const boot = document.getElementById('boot')!;
 function message(html: string) {
@@ -17,7 +18,7 @@ function message(html: string) {
 
 applySavedTheme();
 // 타일 · 판 그림을 미리 읽는다 (로그인 · 기록 읽기와 같이 진행, 첫 화면 전에 최대 1.5초만 기다린다)
-const artP = loadArt();
+const artP = loadArt(theme().id);
 
 async function start() {
   let user: WorldUser | null = null;
@@ -49,8 +50,9 @@ async function start() {
       }
     }
     const { api, info, themes, missions } = await dataP;
-    await artP;
     if (themes) applyTheme(themes.current);
+    // 서버가 알려 준 테마가 지난번과 다르면 그 그림도 잠깐 기다린다
+    await Promise.all([artP, loadArt(theme().id, 800)]);
     boot.classList.add('hidden');
     document.getElementById('main')!.classList.remove('hidden');
     const logo = document.getElementById('logoArt') as HTMLCanvasElement;

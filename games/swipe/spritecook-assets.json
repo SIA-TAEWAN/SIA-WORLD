@@ -1,8 +1,18 @@
 {
-  "_note": "시아스와이프 그림 (2026-12-18). 모델: gemini-nano-banana-2.1 (도트 아님 · smart_crop 끔, 타일 시트만 2K). 원본 PNG 는 저장소에 없다 — asset id 로 다시 받아 art/spritecook/swipe/raw/ 에 아래 이름으로 두고 python art/spritecook/swipe/build.py 로 src/art/*.webp 를 만든다. 화면 바탕은 시아팡팡 ch01 지도 그림(ea3df83a-…)을 style_asset_ids 로 넣어 그림체를 맞췄다.",
+  "_note": "시아스와이프 그림 (2026-12-18). 모델: gemini-nano-banana-2.1 (도트 아님 · smart_crop 끔, 타일 시트만 2K). 원본 PNG 는 저장소에 없다 — asset id 로 다시 받아 art/spritecook/swipe/raw/ 에 아래 이름으로 두고 python art/spritecook/swipe/build.py 로 src/art/*.webp 를 만든다. 화면 바탕은 시아팡팡 ch01 지도 그림(ea3df83a-…)을 style_asset_ids 로 넣어 그림체를 맞췄다. 파는 테마 5종(2026-12-18 오후): 타일 시트는 기본 시트(dce4a56f-…)를 reference_asset_id 로 넣어 같은 자리 · 같은 색에 재질만 바꿔 받았다 (2K), 화면 바탕은 기본 바탕(ccd9be75-…)을 style_asset_ids 로 (1K 9:16). python art/spritecook/swipe/build.py themes.",
   "assets": [
-    { "asset_id": "dce4a56f-c2b4-4115-8719-c921751a0e3f", "sha12": "5e7f45046582", "label": "raw/tiles.png — 타일 바탕 16장 시트 (2048², 4×4, 자홍 바탕). 위 세 줄 12장만 쓴다: 1 물 · 2 불 · 3 바람 · 6 잎 / 12 번개 · 24 흙 · 48 하트 · 96 어둠 / 192 물방울 보석 · 384 불꽃 보석 · 768 금테 · 그 위 왕관 금틀 → src/art/tiles.webp (240px 칸 4×3)" },
-    { "asset_id": "da2a589c-bac1-4ddd-b715-494733fa63cb", "sha12": "d46c932065b7", "label": "raw/board.png — 밤하늘 판 바닥 (1024², 별 · 구름 · 초승달) → src/art/board.webp (640²)" },
-    { "asset_id": "ccd9be75-f3ed-4390-aac9-fc9439495511", "sha12": "557b200032e9", "label": "raw/bg.png — 정령 들판 화면 바탕 (9:16, 768×1376) → src/art/bg.webp (720×1290)" }
+    {"asset_id": "dce4a56f-c2b4-4115-8719-c921751a0e3f", "sha12": "5e7f45046582", "label": "raw/tiles.png — 타일 바탕 16장 시트 (2048², 4×4, 자홍 바탕). 위 세 줄 12장만 쓴다: 1 물 · 2 불 · 3 바람 · 6 잎 / 12 번개 · 24 흙 · 48 하트 · 96 어둠 / 192 물방울 보석 · 384 불꽃 보석 · 768 금테 · 그 위 왕관 금틀 → src/art/tiles.webp (240px 칸 4×3)"},
+    {"asset_id": "da2a589c-bac1-4ddd-b715-494733fa63cb", "sha12": "d46c932065b7", "label": "raw/board.png — 밤하늘 판 바닥 (1024², 별 · 구름 · 초승달) → src/art/board.webp (640²)"},
+    {"asset_id": "ccd9be75-f3ed-4390-aac9-fc9439495511", "sha12": "557b200032e9", "label": "raw/bg.png — 정령 들판 화면 바탕 (9:16, 768×1376) → src/art/bg.webp (720×1290)"},
+    {"asset_id": "d408bde2-17d4-42fc-90e9-bd92493a7301", "sha12": "a00777a2574e", "label": "raw/tiles-jelly.png — 젤리 사탕 타일 16장 (2048², 맨 아래 줄 = 판의 빈 칸) → src/art/tiles-jelly.webp (240px 칸 4×4)"},
+    {"asset_id": "8bf82327-2a4c-4aed-b527-a4e77fdf62b2", "sha12": "f62745906b64", "label": "raw/tiles-gem.png — 보석함 타일 16장 → src/art/tiles-gem.webp"},
+    {"asset_id": "c58f626a-3d5b-4b75-9990-3497d8383e2f", "sha12": "9e1a6abcc3c5", "label": "raw/tiles-wood.png — 원목 장난감 타일 16장 → src/art/tiles-wood.webp"},
+    {"asset_id": "cac3e13d-bffd-494e-9eae-202f82adcada", "sha12": "bb3682f42c60", "label": "raw/tiles-neon.png — 네온 오락실 타일 16장 → src/art/tiles-neon.webp"},
+    {"asset_id": "d7ac2d5a-2b5c-4ac1-b610-f2a610a48e36", "sha12": "e7531e56b634", "label": "raw/tiles-xmas.png — 크리스마스 타일 16장 (위에 눈) → src/art/tiles-xmas.webp"},
+    {"asset_id": "329d3e3f-4476-47fb-b61a-edb239028fb6", "sha12": "06e39d7c441c", "label": "raw/bg-jelly.png — 사탕 나라 화면 바탕 (768×1376) → src/art/bg-jelly.webp (720×1290)"},
+    {"asset_id": "f0803ca2-728f-4056-9d4d-ad14932c6bc6", "sha12": "12180c81f829", "label": "raw/bg-gem.png — 보물 방 화면 바탕 → src/art/bg-gem.webp"},
+    {"asset_id": "bf41ce2c-dd02-4ea4-bc25-e029d57f7d89", "sha12": "2a469769c358", "label": "raw/bg-wood.png — 장난감 방 화면 바탕 → src/art/bg-wood.webp"},
+    {"asset_id": "bb5380a0-9ab5-4d99-a94e-f355b92be0cc", "sha12": "361979be9843", "label": "raw/bg-neon.png — 네온 오락실 화면 바탕 → src/art/bg-neon.webp"},
+    {"asset_id": "bbfd05e4-fc44-46b3-9764-893d8be2ee85", "sha12": "d0667a0c5886", "label": "raw/bg-xmas.png — 눈 오는 마을 화면 바탕 → src/art/bg-xmas.webp"}
   ]
 }

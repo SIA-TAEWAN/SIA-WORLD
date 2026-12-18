@@ -8,9 +8,15 @@ SpriteCook 에서 받은 원본(raw/ — git 에 없다, games/swipe/spritecook-
 raw/tiles.png  타일 바탕 16장 (2048², 4×4, 자홍 바탕) → tiles.webp (위 세 줄 12장, 240px 칸 4×3: 1 · 2 · 3 · 6 / 12 · 24 · 48 · 96 / 192 · 384 · 768 · 그 위)
 raw/board.png  밤하늘 판 바닥 (1024²)                   → board.webp (640²)
 raw/bg.png     정령 들판 배경 (768×1376)                 → bg.webp
+
+파는 테마 5종 (2026-12-18 오후, jelly · gem · wood · neon · xmas) — python art/spritecook/swipe/build.py themes
+raw/tiles-<id>.png  기본 시트를 reference 로 같은 자리 · 같은 색에 재질만 바꾼 16장 (2048², 4×4, 자홍 바탕)
+                    → tiles-<id>.webp (240px 칸 4×4: 위 세 줄 = 타일 12장, 맨 아래 줄 = 판의 빈 칸 4장 — 0 · 2번째를 쓴다)
+raw/bg-<id>.png     테마 화면 바탕 (768×1376) → bg-<id>.webp
 """
 from pathlib import Path
-from PIL import Image, ImageChops
+import sys
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 HERE = Path(__file__).parent
 RAW = HERE / 'raw'
@@ -70,6 +76,52 @@ def tiles():
     save(out, 'tiles.webp', 90)
 
 
+def key_flood(im):
+    """자홍 바탕을 투명하게 (파는 테마 시트용): 가장자리에서 이어진 자홍만 지운다 — 네온 분홍 · 보라 줄처럼 자홍에 가까운 색이 타일 안에 있어도 남는다."""
+    im = im.convert('RGB')
+    r, g, b = im.split()
+    mag = ImageChops.subtract(ImageChops.darker(r, b), g)
+    half = mag.resize((im.width // 2, im.height // 2), Image.BOX).point(lambda v: 255 if v > 90 else 0)
+    ImageDraw.floodfill(half, (0, 0), 128)
+    zone = half.point(lambda v: 255 if v == 128 else 0).filter(ImageFilter.MaxFilter(5)).resize(im.size, Image.NEAREST)
+    soft = mag.point(lambda v: 255 if v < 60 else 0 if v > 150 else round(255 * (150 - v) / 90))
+    a = Image.composite(soft, Image.new('L', im.size, 255), zone)
+    edge = a.point(lambda v: 255 if 0 < v < 255 else 0)
+    low = Image.merge('RGB', (ImageChops.darker(r, g.point(lambda v: min(255, v + 40))), g, ImageChops.darker(b, g.point(lambda v: min(255, v + 40)))))
+    im = Image.composite(low, im, edge)
+    im.putalpha(a)
+    return im
+
+
+THEMES = ['jelly', 'gem', 'wood', 'neon', 'xmas']
+
+
+def theme_tiles(t):
+    sheet = key_flood(Image.open(RAW / f'tiles-{t}.png'))
+    w = sheet.width // 4
+    out = Image.new('RGBA', (CELL * 4, CELL * 4), (0, 0, 0, 0))
+    for row in range(4):
+        for col in range(4):
+            c = sheet.crop((col * w, row * w, (col + 1) * w, (row + 1) * w))
+            m = c.getchannel('A').point(lambda v: 255 if v > 60 else 0)
+            cols = run(m.resize((w, 1), Image.BOX).tobytes())
+            rows = run(m.resize((1, w), Image.BOX).tobytes())
+            c = c.crop((cols[0], rows[0], cols[1], rows[1]))
+            c = c.resize((CELL - 8, CELL - 8), Image.LANCZOS)
+            out.alpha_composite(c, (col * CELL + 4, row * CELL + 4))
+    save(out, f'tiles-{t}.webp', 88)
+
+
+def theme_bg(t):
+    im = Image.open(RAW / f'bg-{t}.png').convert('RGB')
+    save(im.resize((720, round(720 * im.height / im.width)), Image.LANCZOS), f'bg-{t}.webp', 78)
+
+
+def themes():
+    for t in THEMES:
+        theme_tiles(t); theme_bg(t)
+
+
 def board():
     save(Image.open(RAW / 'board.png').convert('RGB').resize((640, 640), Image.LANCZOS), 'board.webp', 82)
 
@@ -80,4 +132,7 @@ def bg():
 
 
 if __name__ == '__main__':
-    tiles(); board(); bg()
+    if 'themes' in sys.argv:
+        themes()
+    else:
+        tiles(); board(); bg(); themes()

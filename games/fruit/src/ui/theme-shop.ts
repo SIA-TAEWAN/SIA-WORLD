@@ -1,7 +1,7 @@
 // 🎨 테마 창: 테마마다 작은 상자 그림 · 이름 · 쓰기 / 사기 (해피코인 THEME_PRICE 개, 한 번 더 눌러 확인) — 시아블록과 같은 창
 import { ApiError, type FruitApi, type ThemeInfo } from '../net/api.ts';
 import { drawFruit } from './art.ts';
-import { drawBox, rr, THEME_PRICE, THEMES, themeOf, useTheme, type Theme } from './themes.ts';
+import { drawBox, loadBoxArt, rr, THEME_PRICE, THEMES, themeOf, useTheme, type Theme } from './themes.ts';
 
 const KEY = 'sia:fruit:theme';
 /** 지난번 테마를 먼저 입힌다 (서버 답을 기다리는 동안 화면이 바뀌어 보이지 않게) */
@@ -27,6 +27,9 @@ function preview(th: Theme, cv: HTMLCanvasElement) {
   rr(x, 1.5, 1.5, W - 3, H - 3, 7); x.lineWidth = 3; x.strokeStyle = th.frame; x.stroke();
   if (th.candy) { x.setLineDash([5, 5]); x.strokeStyle = '#ffffff'; x.stroke(); x.setLineDash([]); }
 }
+
+/** 상자 그림 받기가 끝난 테마 */
+const artReady = new Set<string>();
 
 export interface ShopDeps {
   api: FruitApi;
@@ -62,7 +65,12 @@ export async function openThemes(d: ShopDeps) {
       <div class="info">상자 배경만 바뀌어요 · 내 해피코인 <b>🪙 ${info.siaCoins.toLocaleString('ko-KR')}</b></div>
       <div class="tlist">${rows}</div>
       <div class="col"><button class="btn" id="tClose">닫기</button></div>`, el => {
-      for (const cv of el.querySelectorAll<HTMLCanvasElement>('canvas[data-pv]')) preview(themeOf(cv.dataset.pv), cv);
+      for (const cv of el.querySelectorAll<HTMLCanvasElement>('canvas[data-pv]')) {
+        const th = themeOf(cv.dataset.pv);
+        preview(th, cv);
+        // 상자 그림을 아직 안 받은 테마는 받은 뒤 다시 그린다 (못 받으면 코드 무늬 그대로)
+        if (!artReady.has(th.id)) void loadBoxArt(th.id).then(() => { artReady.add(th.id); if (cv.isConnected) preview(th, cv); });
+      }
       el.querySelector('#tClose')!.addEventListener('click', () => { open = false; d.closePop(); });
       for (const b of el.querySelectorAll<HTMLElement>('[data-ask]')) b.addEventListener('click', () => { asking = b.dataset.ask!; render(); });
       for (const b of el.querySelectorAll<HTMLElement>('[data-use]')) b.addEventListener('click', () => void use(b.dataset.use!));

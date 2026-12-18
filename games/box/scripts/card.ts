@@ -1,9 +1,8 @@
 // 로비 카드 그림 만들기 (shared/images/card-box.png, 640×400).
-// npm run dev 뒤 http://localhost:5305/games/box/scripts/card.html 을 열고 캔버스를 PNG 로 저장한다 (Playwright 로 찍음).
+// npm run dev 뒤 http://localhost:5305/games/box/scripts/card.html 을 열고, 제목이 'ready' 가 되면 캔버스를 PNG 로 저장한다 (Playwright 로 찍음).
 // 저장한 뒤 저장소 맨 위에서 python scripts/make-webp.py shared/images/card-box.png — 로비는 같은 이름 .webp 를 받는다 (scripts/check-webp.mjs 가 확인).
-// 시아블록 카드처럼: 정령 마당 숲 배경 + 크림 판 안의 밤하늘 창고, 정령이 나무 상자를 둥지로 미는 모습.
+// 지금 게임 화면 모습 그대로 (2026-12-18): 밤의 정령 창고 바탕 + 크림 판 안의 기본 테마 판 그림, 정령이 나무 상자를 둥지로 미는 모습.
 import * as SPR from '../../pang/src/game/spirits.js';
-import * as PangScene from '../../pang/src/ui/scene.js';
 import { COLOR, css } from '../../../shared/theme.js';
 import { parseLevel } from '../src/rules.ts';
 import { drawBox, drawPlayer, nestGlow, paintStatic } from '../src/ui/art.ts';
@@ -14,15 +13,12 @@ const cv = document.getElementById('card') as HTMLCanvasElement;
 cv.width = W; cv.height = H;
 const x = cv.getContext('2d')!;
 
-// 숲 배경: 정령 마당(scene.js)을 그대로 640×400 으로 한 장
-const bg = document.createElement('canvas');
-bg.style.width = W + 'px'; bg.style.height = H + 'px';
-const scene = PangScene.create(bg, SPR);
-scene.setup(0, []);
-scene.resize(W, H);
-scene.st.on = true;
-scene.draw();
-x.drawImage(bg, 0, 0, W, H);
+// 바탕: 게임 화면 바탕 그림(밤의 정령 창고)을 가로에 맞춰 깔고 아래쪽을 보여 준다. 그림 · 정령 그림을 다 불러온 뒤에 그린다
+const load = (url: string) => new Promise<HTMLImageElement | null>(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = url; });
+const bg = await load(new URL('../src/ui/art/bg.webp', import.meta.url).href);
+await new Promise(r => setTimeout(r, 1500));   // 판 그림 시트 · 팡팡 정령 그림이 불러와질 틈
+if (bg) { const h = (bg.naturalHeight * W) / bg.naturalWidth; x.drawImage(bg, 0, -(h - H) * 1, W, h); }
+else { x.fillStyle = '#8fd3ff'; x.fillRect(0, 0, W, H); }
 
 // 작은 창고 판 (조금 기울임)
 const st = parseLevel([

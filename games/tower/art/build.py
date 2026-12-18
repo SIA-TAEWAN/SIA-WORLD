@@ -487,9 +487,9 @@ FACE_ART = [
         1: ['.........',
             '...bb....',
             '.........',
-            '...##....',
-            '...#w....',
-            '...##....',
+            '...b#b...',
+            '...##w...',
+            '...b#b...',
             '.kk......',
             '.....mm..',
             '.........',
@@ -530,11 +530,11 @@ FACE_ART = [
             '........'],
         1: ['....bb...',
             '.........',
-            '....#....',
-            '...#ww...',
-            '...#w#...',
-            '...#i#...',
-            '....#....',
+            '....##...',
+            '...#ww#..',
+            '...##w#..',
+            '...#i##..',
+            '....##...',
             '.kk...m..',
             '.........',
             '.........'],
@@ -553,9 +553,9 @@ FACE_ART = [
         1: ['.........',
             '..##.....',
             '...###...',
-            '...##....',
-            '...#w....',
-            '...##....',
+            '...###...',
+            '...##w...',
+            '...###...',
             '.........',
             '.....##..',
             '.........',
@@ -966,6 +966,11 @@ TILE_ORDER = ['floor', 'floor2', 'wallTop', 'wallFace', 'doorOpen', 'doorLocked'
               'plate', 'plateOn', 'brazier', 'brazierLit', 'post',
               'coldWater', 'ice', 'bell', 'bellOn', 'gong', 'gongOn', 'boulder', 'pit',
               'rod', 'rodOn', 'puff', 'bars', 'mirrorA', 'mirrorB', 'fog', 'wish']
+# 2026-12-18 오후: 무늬 바닥의 변형 3칸 (화면이 floor2 와 섞어 깐다 — 같은 무늬가 도장처럼 보이지 않게). 받은 시트는 앞의 43칸(BASE_TILES)만 담고 있고,
+# 변형은 테마의 'more' = (시트, grid) 에서 가져온다. 'more' 가 없는 테마는 floor2 를 그대로 베낀다 (보이는 모습은 예전과 같다).
+BASE_TILES = len(TILE_ORDER)
+MORE_FLOORS = ['floor3', 'floor4', 'floor5']
+TILE_ORDER += MORE_FLOORS
 COLD = {'coldWater': 'stone', 'ice': 'stone'}      # 찬물 · 얼음은 테마와 상관없이 같은 그림
 MIRROR = {'mirrorA': 'hand', 'mirrorB': 'hand'}
 # 2026-12-18: 은하 나루 · 꽃밭의 거울과 꽃밭의 구름 덩이는 손그림 대신 새로 그린 2구역 시트의 물건을 그 테마 바닥에 옮겨 놓는다 ('obj:<테마>')
@@ -978,6 +983,9 @@ TILE_THEMES = {
     'stone': {'file': 'tiles.png', 'src': 'tiles2-stone.png', 'copy': {'doorOpen': 'floor'}, 'bolt': ['rodOn'],
               # 바닥이 하늘색(--sky-mid)으로 맞춰져 파란 도포가 묻힌다 → 예전처럼 잿빛 돌(--roulette-winter) 쪽으로, 벽 윗면의 주황은 모래빛(--panel-line)으로
               'tint': [('blue', hx('#d0d4da'), 0.9), ('wallTop', hx('#e2d3b5'), 0.7)],
+              # 닳은 바닥 12가지(6칸 × 2줄)를 한 장에 받아 셋을 골랐다 (줄, 칸): 옆에서 뻗어 온 긴 금 · 잔돌 셋 · 줄눈에 난 마른 풀.
+              # 칸이 35px 로 촘촘하게 와서 통째로 줄이면 무늬가 사라진다 → 닳은 자국만 골라 줄여 민바닥 위에 얹는다 (wear_marks)
+              'more': ('tiles2-stone-floors.png', {'floor3': (1, 0), 'floor4': (1, 3), 'floor5': (1, 5)}),
               'recolor_skip': ['water', 'coldWater', 'ice', 'fog', 'switch', 'switchOn', 'vine'], 'grid': [
         ['floor', 'floor2', 'wallTop', 'wallFace', None, None, 'doorLocked', 'water', 'pillar', 'gate', 'rock', None],
         [None, None, None, None, None, None, None, None, 'rubble', None, 'switch', 'switchOn'],
@@ -1057,7 +1065,35 @@ def tile_grid(path, grid, navy=False):
     return out
 
 
-NO_REFLOOR = ('floor', 'floor2', 'wallTop', 'wallFace', 'doorOpen', 'doorLocked', 'water', 'switch', 'switchOn', 'vine', 'coldWater', 'ice', 'fog', 'gate', 'bars', 'stairs')
+def wear_marks(path, picks, floor):
+    """닳은 바닥 시트(촘촘하게 온 칸)에서 자국만 골라 16×16 민바닥 위에 얹는다 → {이름: 16×16}.
+    자국 = 그 칸에서 가장 흔한 색 넷(돌 · 줄눈 · 밝은 모서리)과 뚜렷이 다른 점. 줄일 때는 16칸으로 나눈 네모마다 자국이 15% 넘게 든 곳만 찍는다."""
+    im = key(load(path))
+    a = im[..., 3] > 0
+    bands = [b for b in runs(a.sum(1) >= 6, gap=0) if b[1] - b[0] >= 10]
+    out = {}
+    for name, (r, c) in picks.items():
+        y0, y1 = bands[r]
+        x0, x1 = [x for x in runs(a[y0:y1 + 1].sum(0) >= 6, gap=0) if x[1] - x[0] >= 10][c]
+        g = im[y0 + 1:y1, x0 + 1:x1, :3]                 # 가장자리 한 줄은 자홍이 번져 있다
+        cols, cnt = np.unique(((g // 12) * 12 + 6).reshape(-1, 3), axis=0, return_counts=True)
+        base = cols[np.argsort(-cnt)[:4]]
+        far = np.abs(g[:, :, None] - base[None, None]).max(-1).min(-1)
+        L = lum(g.astype(np.float64))
+        mark = (far > 24) & ~((g[..., 0] > g[..., 1] + 20) & (g[..., 2] > g[..., 1] + 20)) | (L < L.mean() - 55)
+        t = floor.copy()
+        h, w = g.shape[:2]
+        for y in range(16):
+            for x in range(16):
+                ys, xs = slice(y * h // 16, max(y * h // 16 + 1, (y + 1) * h // 16)), slice(x * w // 16, max(x * w // 16 + 1, (x + 1) * w // 16))
+                m = mark[ys, xs]
+                if m.mean() >= 0.15:
+                    t[y, x, :3] = np.round(g[ys, xs][m].mean(0)).astype(np.int32)
+        out[name] = t
+    return out
+
+
+NO_REFLOOR = ('floor', 'floor2', 'floor3', 'floor4', 'floor5', 'wallTop', 'wallFace', 'doorOpen', 'doorLocked', 'water', 'switch', 'switchOn', 'vine', 'coldWater', 'ice', 'fog', 'gate', 'bars', 'stairs')
 
 
 def refloor(cell, floor, tol=44, onto=None):
@@ -1136,8 +1172,8 @@ def tile_cells(path, skip=0, pick=None, navy=False):
         cells = cells[skip:]
     else:                                               # 칸 순서가 틀리게 나온 시트: 받은 그림의 칸 번호를 TILE_ORDER 순서로 적어 준다
         cells = [cells[i] for i in pick]
-    if len(cells) != len(TILE_ORDER):
-        raise SystemExit(f'{path.name}: 타일 {len(cells)}칸 (있어야 할 수 {len(TILE_ORDER)})')
+    if len(cells) != BASE_TILES:
+        raise SystemExit(f'{path.name}: 타일 {len(cells)}칸 (있어야 할 수 {BASE_TILES})')
     return [tile_fit(im[c['y0']:c['y1'] + 1, c['x0']:c['x1'] + 1], TILE_ORDER[ci], navy) for ci, c in enumerate(cells)]
 
 
@@ -1152,18 +1188,21 @@ def build_tiles():
                 got[k] = got[frm].copy()
             for k in cfg.get('bolt', []):
                 got[k] = bolt(got['rod'])
+            if 'more' in cfg:
+                got.update(wear_marks(SRC / cfg['more'][0], cfg['more'][1], got['floor']))
             raw[theme] = {k: v.copy() for k, v in got.items()}
             for k in got:                               # 물건 칸의 바탕 바닥은 칸마다 조금씩 다른 색으로 왔다 → 민바닥 칸의 같은 자리 점으로 (줄눈이 이어진다)
                 if k not in NO_REFLOOR and k not in cfg.get('copy', {}):
                     got[k] = refloor(got[k], got['floor'])
-            lack = [k for k in TILE_ORDER if k not in got and k not in cfg.get('take', {})]
+            lack = [k for k in TILE_ORDER if k not in got and k not in cfg.get('take', {}) and k not in MORE_FLOORS]
             if lack:
                 raise SystemExit(f'{theme}: 빠진 칸 {lack}')
             cells = [got.get(k) for k in TILE_ORDER]
         else:
-            cells = tile_cells(SRC / cfg['src'], cfg.get('skip', 0), cfg.get('pick'), cfg.get('navy', False))
+            cells = [None] * len(MORE_FLOORS)
+            cells[:0] = tile_cells(SRC / cfg['src'], cfg.get('skip', 0), cfg.get('pick'), cfg.get('navy', False))
         if 'fix' in cfg:
-            fixed = tile_cells(SRC / cfg['fix'][0], -len(TILE_ORDER))      # 위에 덧그려진 조각이 있으면 뒤의 43칸만
+            fixed = tile_cells(SRC / cfg['fix'][0], -BASE_TILES)      # 위에 덧그려진 조각이 있으면 뒤의 43칸만
             for k in cfg['fix'][1]:
                 cells[TILE_ORDER.index(k)] = fixed[TILE_ORDER.index(k)]
         for k in cfg.get('calm', []):
@@ -1173,6 +1212,9 @@ def build_tiles():
         for k, w in cfg.get('soft', {}).items():        # 자주 깔리는 무늬 바닥이 어지러우면 민바닥 쪽으로 w 만큼 섞어 무늬를 옅게
             i = TILE_ORDER.index(k)
             cells[i][..., :3] = np.round(cells[i][..., :3] * (1 - w) + cells[0][..., :3] * w).astype(np.int32)
+        for k in MORE_FLOORS:                           # 변형을 받지 않은 테마: 무늬 바닥을 그대로 (옅게 한 뒤의 것)
+            if cells[TILE_ORDER.index(k)] is None:
+                cells[TILE_ORDER.index(k)] = cells[1].copy()
         for k, frm in cfg.get('take', {}).items():
             i = TILE_ORDER.index(k)
             if frm.startswith('obj:'):                   # 새로 그린 다른 테마 시트의 물건만 이 테마의 바닥 위에 옮겨 놓는다
@@ -1344,12 +1386,12 @@ def main():
                 for n in names:
                     put(sh, chars[n][row * FH:(row + 1) * FH, :FW], k * FW, j * FH)
         view(sh, 'contact-kinds.png', 2)
-        lay = ['TTTTTTTTTTTTTTTTTTTTTT', 'FFFFDFFFFFFFFFFFFFFFFF', '.,.p....wwv.qQ.WWI.12.', '.c.C.o.O.ws.hH.WII.3.4', '..r.g.S.f.d.P.bBnN.56.', 'TTTTTLTTTTTTTT.RU..778']
+        lay = ['TTTTTTTTTTTTTTTTTTTTTT', 'FFFFDFFFFFFFFFFFFFFFFF', '.,xp..y.wwv.qQ.WWI.12z', '.c.C.o.O.ws.hH.WII.3.4', '..r.g.S.f.d.P.bBnN.56.', 'TTTTTLTTTTTTTT.RU..778']
         kk = {'T': 'wallTop', 'F': 'wallFace', '.': 'floor', ',': 'floor2', 'p': 'pillar', 'w': 'water', 'v': 'vine', 's': 'switch', 'c': 'chest', 'C': 'chestOpen',
               'o': 'pedestal', 'O': 'pedestalEmpty', 'r': 'rock', 'g': 'gate', 'S': 'shop', 'f': 'fountain', 'd': 'fountainDry', 'D': 'doorOpen', 'L': 'doorLocked',
               'q': 'plate', 'Q': 'plateOn', 'h': 'brazier', 'H': 'brazierLit', 'P': 'post',
               'W': 'coldWater', 'I': 'ice', 'b': 'bell', 'B': 'bellOn', 'n': 'gong', 'N': 'gongOn', 'R': 'boulder', 'U': 'pit',
-              '1': 'rod', '2': 'rodOn', '3': 'puff', '4': 'bars', '5': 'mirrorA', '6': 'mirrorB', '7': 'fog', '8': 'wish'}
+              '1': 'rod', '2': 'rodOn', '3': 'puff', '4': 'bars', '5': 'mirrorA', '6': 'mirrorB', '7': 'fog', '8': 'wish', 'x': 'floor3', 'y': 'floor4', 'z': 'floor5'}
         hero = blank()
         for n in ('body_m', 'face_0', 'outfit_0', 'hair_m0'):
             put(hero, chars[n][:FH, :FW], 0, 0)

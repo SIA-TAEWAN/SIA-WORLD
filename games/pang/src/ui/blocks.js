@@ -1,4 +1,4 @@
-// 장애물 · 보드 칸 그림 (SpriteCook 시트 → art/spritecook/pang/build.py 가 모은 game/art/blocks.webp · cells.webp).
+// 장애물 · 보드 칸 그림 (SpriteCook 시트 → art/spritecook/pang/build.py 가 모은 game/art/blocks.webp · cells.webp · theme-cells.webp).
 // 그림을 아직 못 불러왔거나 실패하면 sprite() 가 false 를 돌려주고, 부르는 쪽(app.js · themes.js)이 코드 그림을 그린다.
 const CELL = { ice2: 0, ice1: 1, box1: 2, box2: 3, vine: 4, nut: 5, lock: 6, fog: 7, portalA: 8, portalB: 9, paint: 10 };
 const COLS = 4, SIZE = 200, CELL_SIZE = 128;
@@ -10,6 +10,9 @@ function load(file) {
 }
 const blocks = load(new URL('../game/art/blocks.webp', import.meta.url).href);
 const cells = load(new URL('../game/art/cells.webp', import.meta.url).href);
+const themeCells = load(new URL('../game/art/theme-cells.webp', import.meta.url).href);
+/** theme-cells.webp 의 칸 차례 (윗줄 = 밝은 칸, 아랫줄 = 어두운 칸) */
+const THEME_CELL = { jelly: 0, gem: 1, wood: 2, neon: 3, xmas: 4 };
 
 /** 가운데가 원점인 곳에 한 변 size 로 그린다. 그림이 없으면 false */
 export function sprite(x, name, size) {
@@ -23,6 +26,13 @@ export function cellSprite(x, X, Y, S, alt) {
   const im = cells.img;
   if (!im) return false;
   x.drawImage(im, alt ? CELL_SIZE : 0, 0, CELL_SIZE, CELL_SIZE, X + 1, Y + 1, S - 2, S - 2);
+  return true;
+}
+/** 파는 테마의 보드 칸 (테마 id, 왼쪽 위 X · Y, 한 변 S). 그림이 없으면 false */
+export function themeCellSprite(x, id, X, Y, S, alt) {
+  const im = themeCells.img, i = THEME_CELL[id];
+  if (!im || i === undefined) return false;
+  x.drawImage(im, i * CELL_SIZE, alt ? 0 : CELL_SIZE, CELL_SIZE, CELL_SIZE, X + 1, Y + 1, S - 2, S - 2);
   return true;
 }
 let vineCv = null;

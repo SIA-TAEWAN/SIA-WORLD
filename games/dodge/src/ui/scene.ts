@@ -6,7 +6,7 @@
  */
 import { CHARS, COURT, YOKAI, playerDef } from '../game/data.ts';
 import { ballVisible, flightPos, specialNow, type Match, type Player, type SimEvent } from '../game/sim.ts';
-import { ACT, BG_HORIZON, BG_STANDS, CAP, HIT_FX, SHOT_FX, SIDE, SIDE_CELL, SIDE_FEET, actUrl, artUrl, capUrl, faceUrl, img, loadImg, pfxUrl, sideUrl, yokaiUrl } from '../assets.ts';
+import { ACT, BG_HORIZON, BG_STANDS, CAP, HIT_FX, SHOT_FX, SIDE, SIDE_CELL, SIDE_FEET, SP_FX, WALK, actUrl, artUrl, capUrl, faceUrl, img, loadImg, pfxUrl, sideUrl, walkUrl, yokaiUrl } from '../assets.ts';
 import { PixelFx, type FxItem } from '../../../../shared/pixelfx.js';
 import type { ShotEffect } from '../game/data.ts';
 
@@ -81,6 +81,10 @@ const PFX = ['hit', 'crit', 'boom', 'zap', 'frost', 'splash', 'blunt', 'collect'
 const PFX_HIT: Record<ShotEffect, [string, number]> = {
   none: ['crit', 1.5], blast: ['boom', 1.6], quake: ['crit', 1.5], stun: ['zap', 1.8], freeze: ['frost', 1.8], slow: ['splash', 1.8], pierce: ['crit', 1.7],
 };
+/** 필살 효과 → 그린 그림 (spfx.webp) 의 줄 · 크기 배수 · 그림 한가운데의 높이 (세계 z: 땅에 깔리는 것은 낮게). 없는 효과는 별만 */
+const SP_HIT: Partial<Record<ShotEffect, [number, number, number]>> = {
+  blast: [SP_FX.boom, 1.9, 48], stun: [SP_FX.zap, 1.8, 52], freeze: [SP_FX.frost, 1.8, 50], slow: [SP_FX.splash, 1.7, 36],
+};
 
 /** 필살슛 이름 → 꼬리 그림 칸 (십이지 · 고양이 13명 × 걸음슛 · 점프슛 = 0~25, 그 밖의 요괴 필살은 SHOT_FX.yokai) */
 const SHOT_FX_OF = new Map<string, number>();
@@ -109,7 +113,7 @@ export async function preloadTeams(ids: string[]): Promise<void> {
   const urls: (string | null)[] = [];
   for (const id of ids) {
     const d = playerDef(id);
-    if (d.art === 'zodiac') { urls.push(sideUrl(id), faceUrl(id)); } else urls.push(yokaiUrl(d.img!), capUrl(id), actUrl(id));
+    if (d.art === 'zodiac') { urls.push(sideUrl(id), faceUrl(id)); } else urls.push(yokaiUrl(d.img!), capUrl(id), actUrl(id), walkUrl(id));
   }
   await Promise.all(urls.map(loadImg));
 }
@@ -130,8 +134,8 @@ export class Scene {
   private wasOut: boolean[] = [];
   private appearAt = new Map<number, number>();
   private shake = 0;
-  /** 그린 효과 (hitfx.webp 의 한 줄을 차례로): 맞음 별 · 탈락 먼지 · 받기 반짝. 그림을 못 부르면 pixelfx 로 */
-  private afx: { row: number; x: number; y: number; z: number; t: number; scale: number }[] = [];
+  /** 그린 효과 (hitfx.webp · spfx.webp 의 한 줄을 차례로): 맞음 별 · 탈락 먼지 · 받기 반짝 · 필살 효과별 그림. 그림을 못 부르면 pixelfx 로 */
+  private afx: { sheet: 'hitfx' | 'spfx'; row: number; x: number; y: number; z: number; t: number; scale: number }[] = [];
   /** pixelfx 효과 (세계 좌표 x, y, z) */
   private pfx = new PixelFx(pfxUrl);
   private pfxAt = (it: FxItem) => { const [x, y, f] = this.proj(it.x, it.y, it.z ?? 0); return [x, y, f]; };
@@ -158,7 +162,7 @@ export class Scene {
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
     this.pfx.load(PFX);
-    for (const n of ['ball', 'shotfx', 'shotfx2', 'cutin', 'hitfx']) void loadImg(artUrl(n));
+    for (const n of ['ball', 'shotfx', 'shotfx2', 'cutin', 'hitfx', 'spfx']) void loadImg(artUrl(n));
   }
 
   resize() {
@@ -221,13 +225,16 @@ export class Scene {
         const away = m.p[e.by] ? m.p[e.by].x > e.x : false;
         const ground = name === 'blunt' || name === 'boom';
         // 땅 효과는 기준점(아래)을 발밑에, 나머지는 그림 한가운데를 몸 한가운데(z 50, ★ 자리)에
-        // 맞음 별 · 필살 별은 그린 그림 (hitfx) — 못 부르면 예전처럼 코드 별 + pixelfx hit · crit. 필살 효과별 그림(폭발 · 얼음 …)은 pixelfx 그대로
+        // 맞음 별 · 필살 별은 그린 그림 (hitfx), 필살 효과별 그림(폭발 · 기절 · 얼음 · 물보라)도 그린 그림 (spfx) — 못 부르면 예전처럼 코드 별 + pixelfx
         const flip = name === 'hit' || name === 'crit' ? away !== this.mirror : false;
-        if (!((name === 'hit' || name === 'crit') && this.artFx(HIT_FX.hit, e.x, e.y, 50, e.special ? 1.8 : 1.25))) {
+        const sp = e.special ? SP_HIT[this.lastEffect] : undefined;
+        const drawn = !!sp && this.artFx(sp[0], e.x, e.y, sp[2], sp[1], 0, 'spfx');
+        // 효과 그림이 있으면 그것만 (별을 얹으면 효과가 가려진다)
+        if (!drawn && !((name === 'hit' || name === 'crit') && this.artFx(HIT_FX.hit, e.x, e.y, 50, e.special ? 1.8 : 1.25))) {
           this.fx.push({ kind: 'star', x: e.x, y: e.y, z: 50, t: 0, life: 36 });
           this.pfx.play(name, e.x, e.y, { z: ground ? 0 : 50, center: !ground, scale: k, flip });
         }
-        if (e.special && name !== 'crit' && !this.artFx(HIT_FX.hit, e.x, e.y, 50, 1.8)) this.pfx.play('crit', e.x, e.y, { z: 50, center: true, scale: 1.3, flip: away !== this.mirror });
+        if (e.special && name !== 'crit' && !drawn && !this.artFx(HIT_FX.hit, e.x, e.y, 50, 1.8)) this.pfx.play('crit', e.x, e.y, { z: 50, center: true, scale: 1.3, flip: away !== this.mirror });
         this.shake = e.special ? 12 : 6;
       } else if (e.k === 'catch') {
         const q = m.p[e.p];
@@ -237,8 +244,11 @@ export class Scene {
           this.pfx.play('collect', q.x, q.y, { z: 0, scale: e.special ? 2 : 1.4 });
         }
       } else if (e.k === 'quake') {
-        this.fx.push({ kind: 'ring', x: e.x, y: e.y, z: 0, t: 0, life: 30 });
-        this.pfx.play('blunt', e.x, e.y, { z: 0, scale: 2.1 });
+        // 땅울림: 그린 먼지 고리 (spfx) — 못 부르면 코드 고리 + pixelfx
+        if (!this.artFx(SP_FX.quake, e.x, e.y, 14, 2.2, 0, 'spfx')) {
+          this.fx.push({ kind: 'ring', x: e.x, y: e.y, z: 0, t: 0, life: 30 });
+          this.pfx.play('blunt', e.x, e.y, { z: 0, scale: 2.1 });
+        }
         this.shake = 10;
       } else if (e.k === 'bounce') {
         this.fx.push({ kind: 'dust', x: e.x, y: e.y, z: 0, t: 0, life: 18 });
@@ -260,22 +270,21 @@ export class Scene {
   }
 
   /** 그린 효과를 튼다 (t0 < 0 = 그만큼 늦게 시작). 그림이 없으면 false → 부른 쪽이 pixelfx 로 */
-  private artFx(row: number, x: number, y: number, z: number, scale: number, t0 = 0): boolean {
-    if (!img(artUrl('hitfx'))) return false;
-    this.afx.push({ row, x, y, z, t: t0, scale });
+  private artFx(row: number, x: number, y: number, z: number, scale: number, t0 = 0, sheet: 'hitfx' | 'spfx' = 'hitfx'): boolean {
+    if (!img(artUrl(sheet))) return false;
+    this.afx.push({ sheet, row, x, y, z, t: t0, scale });
     return true;
   }
 
   /** 그린 효과: 칸마다 5틱, 마지막 칸은 흐려지며 끝난다 */
   private drawArtFx(k: number) {
-    const im = img(artUrl('hitfx'));
     const c = this.ctx;
     const T = 5;
     for (const e of this.afx) e.t += k;
     this.afx = this.afx.filter((e) => e.t < T * HIT_FX.frames);
-    if (!im) return;
     for (const e of this.afx) {
-      if (e.t < 0) continue;
+      const im = img(artUrl(e.sheet));
+      if (e.t < 0 || !im) continue;
       const fr = Math.floor(e.t / T);
       const [x, y, f] = this.proj(e.x, e.y, e.z);
       // 첫 칸은 작게 시작해 톡 커진다
@@ -580,6 +589,8 @@ export class Scene {
         else if (q.st === 'throw') capCell = CAP.attack;
         else if (q.z <= 0 && q.catchT <= 0 && (q.st === 'dash' || q.st === 'walk')) capCell = CAP.run[Math.floor(q.t / (q.st === 'dash' ? 5 : 8)) % 2];
       }
+      // 걷기는 걷기 시트 4칸 (없으면 위의 달리기 2칸을 천천히)
+      const walk = q.st === 'walk' && q.z <= 0 && q.catchT <= 0 ? img(walkUrl(q.id)) : null;
       const act = img(actUrl(q.id));
       let actCell = -1;
       if (act && capCell < 0) actCell = q.catchT > 0 ? ACT.catch : q.st === 'duck' ? ACT.duck : q.z > 0 ? ACT.jump : ACT.stand;
@@ -596,7 +607,10 @@ export class Scene {
       c.translate(sx, sy - bob);
       c.rotate(rot);
       if (face > 0) c.scale(-1, 1);
-      if (cap && capCell >= 0) {
+      if (walk) {
+        const ck = H / WALK.unit;
+        this.sprite(walk, (Math.floor(q.t / 8) % WALK.frames) * WALK.w, 0, WALK.w, WALK.h, (-WALK.w / 2) * ck, -WALK.feet * ck, WALK.w * ck, WALK.h * ck, q.team);
+      } else if (cap && capCell >= 0) {
         const ck = H / CAP.unit;
         this.sprite(cap, capCell * CAP.w, 0, CAP.w, CAP.h, (-CAP.w / 2) * ck, -CAP.feet * ck, CAP.w * ck, CAP.h * ck, q.team);
       } else if (act && actCell >= 0) {

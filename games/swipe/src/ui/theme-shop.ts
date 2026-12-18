@@ -2,6 +2,7 @@
 import { FONT } from '../../../../shared/theme.js';
 import { ApiError, type SwipeApi, type ThemeInfo } from '../net/api.ts';
 import { paintTile, rr, THEME_PRICE, THEMES, themeOf, useTheme, type Theme } from './themes.ts';
+import { needArt } from './art.ts';
 
 const KEY = 'sia:swipe:theme';
 /** 지난번 테마를 먼저 입힌다 (서버 답을 기다리는 동안 화면이 바뀌어 보이지 않게) */
@@ -96,4 +97,9 @@ export async function openThemes(d: ShopDeps) {
   // 닫기를 누른 뒤 늦게 온 답이 창을 다시 열지 않게
   let open = true;
   render();
+  // 미리보기에 테마 타일 그림을 쓴다: 아직 안 읽은 시트를 읽고, 오면 작은 판만 다시 그린다
+  void Promise.all(THEMES.map(th => (th.art ? needArt(th.id) : null))).then(() => {
+    if (!open) return;
+    for (const cv of document.querySelectorAll<HTMLCanvasElement>('.tlist canvas[data-pv]')) preview(themeOf(cv.dataset.pv), cv);
+  });
 }

@@ -2,6 +2,7 @@
 // 정령 얼굴, 목적지(정령 둥지), 목적지 위 상자의 빛 · 열린 뚜껑은 모든 테마에서 그대로 (art.ts).
 // 기본 'basic' 은 무료, 나머지는 해피코인 THEME_PRICE 개 (목록 · 값은 theme-data.ts)
 import { drawSeason, drawSnow } from '../../../../shared/season.js';
+import { setPageBg } from './sprites.ts';
 import type { ThemeId } from './theme-data.ts';
 export { THEME_IDS, THEME_PRICE, type ThemeId } from './theme-data.ts';
 
@@ -38,8 +39,10 @@ export interface Theme {
   /** (X, Y) 에 크기 s 인 벽 한 칸. r · c 는 칸 위치 (색을 돌리는 테마용), below = 아래 칸도 벽 */
   wall(x: Ctx, X: number, Y: number, s: number, r: number, c: number, below: boolean): void;
   box: BoxLook;
-  /** 바닥 · 벽 · 상자를 그림(sprites.ts)으로 그린다 — 못 불러오면 위의 색 · wall · box 로 코드 그림 */
+  /** 바닥 · 벽 · 상자를 그림(sprites.ts 의 테마 시트)으로 그린다 — 못 불러오면 위의 색 · wall · box 로 코드 그림 */
   art?: boolean;
+  /** 그림 상자 맞춤: z = 크기 배율, rim = 열린 상자 앞 테두리 높이 (그림 칸 위에서부터 0~1), lid = 뚜껑을 따로 그린다 (false = 열린 상자 그림에 뚜껑이 붙어 있다) */
+  pic?: { z?: number; rim?: number; lid?: boolean };
 }
 
 // ---------- 벽 ----------
@@ -113,19 +116,19 @@ function wallXmas(x: Ctx, X: number, Y: number, s: number, _r: number, _c: numbe
 export const THEMES: Theme[] = [
   { id: 'basic', name: '기본', icon: '✨', desc: '밤하늘 창고와 나무 상자', board: '#2b2350', floor: '#352b5e', floorAlt: '#3c3268', wall: wallBasic, art: true,
     box: { top: '#E8B270', bottom: '#C98A45', line: '#4A2A12', trim: '#8A5A2A', kind: 'wood' } },
-  { id: 'jelly', name: '젤리 사탕', icon: '🍬', desc: '말랑한 젤리 상자와 사탕 벽', board: '#5a3a78', floor: '#6a4688', floorAlt: '#744f92', wall: wallJelly,
+  { id: 'jelly', name: '젤리 사탕', icon: '🍬', desc: '말랑한 젤리 상자와 사탕 벽', board: '#5a3a78', floor: '#6a4688', floorAlt: '#744f92', wall: wallJelly, art: true, pic: { rim: 0.33 },
     page: 'linear-gradient(180deg,#ffb8d9 0,#e7c8ff 300px,#ffe6f2 100%)',
     box: { top: '#FFC2DA', bottom: '#F2649C', line: '#7A1F48', trim: '#FFFFFF', kind: 'jelly' } },
-  { id: 'gem', name: '보석함', icon: '💎', desc: '보석 상자와 금테 벨벳 바닥', board: '#141634', floor: '#4a1f5e', floorAlt: '#53246a', frame: '#d9b45a', wall: wallGem,
+  { id: 'gem', name: '보석함', icon: '💎', desc: '보석 상자와 금테 벨벳 바닥', board: '#141634', floor: '#4a1f5e', floorAlt: '#53246a', frame: '#d9b45a', wall: wallGem, art: true, pic: { rim: 0.47, lid: false },
     page: 'linear-gradient(180deg,#2c2f6e 0,#5a3f8c 300px,#8a6bb0 100%)',
     box: { top: '#B48BF0', bottom: '#5B2FA8', line: '#24104C', trim: '#E8C86A', kind: 'gem' } },
-  { id: 'wood', name: '원목 장난감', icon: '🪵', desc: '색칠한 나무 블록 벽과 장난감 상자', board: '#4a2e1a', floor: '#7a5234', floorAlt: '#83593a', wall: wallWood,
+  { id: 'wood', name: '원목 장난감', icon: '🪵', desc: '색칠한 나무 블록 벽과 장난감 상자', board: '#4a2e1a', floor: '#7a5234', floorAlt: '#83593a', wall: wallWood, art: true, pic: { rim: 0.2 },
     page: 'linear-gradient(180deg,#8fcf8a 0,#cfe8c2 300px,#f3e2bf 100%)',
     box: { top: '#FF8A7A', bottom: '#D9483A', line: '#5A1A10', trim: '#FFD34D', kind: 'toy' } },
-  { id: 'neon', name: '네온 오락실', icon: '🌃', desc: '깜깜한 바닥에 빛나는 네온 벽과 상자', board: '#07071a', floor: '#0f0f2a', floorAlt: '#121232', grid: 'rgba(120,200,255,.16)', wall: wallNeon,
+  { id: 'neon', name: '네온 오락실', icon: '🌃', desc: '깜깜한 바닥에 빛나는 네온 벽과 상자', board: '#07071a', floor: '#0f0f2a', floorAlt: '#121232', grid: 'rgba(120,200,255,.16)', wall: wallNeon, art: true, pic: { rim: 0.2 },
     page: 'linear-gradient(180deg,#0b0b1e 0,#22123c 300px,#3a1450 100%)',
     box: { top: '#FF7BE0', bottom: '#C02AA8', line: '#FF7BE0', trim: '#FFFFFF', kind: 'neon' } },
-  { id: 'xmas', name: '크리스마스', icon: '🎄', desc: '선물 상자와 눈 덮인 벽, 내리는 눈', board: '#123a2a', floor: '#184833', floorAlt: '#1c5039', candy: true, snow: true, wall: wallXmas,
+  { id: 'xmas', name: '크리스마스', icon: '🎄', desc: '선물 상자와 눈 덮인 벽, 내리는 눈', board: '#123a2a', floor: '#184833', floorAlt: '#1c5039', candy: true, snow: true, wall: wallXmas, art: true, pic: { rim: 0.25 },
     page: 'linear-gradient(180deg,#1b2a5c 0,#3a2a60 300px,#7a1f2e 100%)',
     box: { top: '#3FA65A', bottom: '#1E7A3A', line: '#0E3A1C', trim: '#E0303A', kind: 'gift' } },
 ];
@@ -144,6 +147,7 @@ export function useTheme(id: string) {
   if (typeof document === 'undefined') return;
   document.body.style.background = current.page ? current.page + ' fixed' : '';
   document.body.dataset.theme = current.id;
+  setPageBg(current.id);
 }
 
 /** 판 장식 (금테 · 사탕 지팡이 테두리 · 내리는 눈). 판 위에 그린다 */

@@ -679,8 +679,8 @@ export function startApp(opts: AppOpts) {
   /** 빈 칸 64개 (테마 · 판 크기가 같으면 한 번 그려 두고 매 프레임 그림 한 장으로 붙인다) */
   let cellsCv: HTMLCanvasElement | null = null, cellsKey = '';
   function cellsImage(th: ReturnType<typeof theme>): HTMLCanvasElement {
-    // 기본 테마는 밤하늘 그림 위에 비치는 칸 (그림이 없으면 예전 그대로 한 색 판 + 두 색 칸)
-    const pic = th.id === 'basic' ? boardArt() : null;
+    // 테마의 판 바탕 그림 위에 비치는 칸 (그림이 없으면 예전 그대로 한 색 판 + 두 색 칸)
+    const pic = boardArt(th.id);
     const key = th.id + ':' + BW + ':' + dpr + ':' + artVersion();
     if (cellsCv && cellsKey === key) return cellsCv;
     const c = cellsCv ?? document.createElement('canvas');
@@ -690,9 +690,9 @@ export function startApp(opts: AppOpts) {
     x.clearRect(0, 0, BW, BW);
     if (pic) x.drawImage(pic, 0, 0, BW, BW);
     for (let r = 0; r < SIZE; r++) for (let cc = 0; cc < SIZE; cc++) {
-      x.fillStyle = pic ? ((r + cc) % 2 ? 'rgba(150,135,225,.16)' : 'rgba(150,135,225,.25)') : (r + cc) % 2 ? th.cell : th.cellAlt;
+      x.fillStyle = pic ? th.tint[(r + cc) % 2 ? 0 : 1] : (r + cc) % 2 ? th.cell : th.cellAlt;
       rr(x, cc * S + 1.5, r * S + 1.5, S - 3, S - 3, S * 0.18); x.fill();
-      if (pic) { x.strokeStyle = 'rgba(190,175,255,.16)'; x.lineWidth = 1; x.stroke(); }
+      if (pic) { x.strokeStyle = th.id === 'basic' ? 'rgba(190,175,255,.16)' : th.id === 'wood' ? 'rgba(90,50,20,.22)' : 'rgba(255,255,255,.1)'; x.lineWidth = 1; x.stroke(); }
       if (th.grid) { x.strokeStyle = th.grid; x.lineWidth = 1; x.stroke(); }
     }
     cellsCv = c; cellsKey = key;

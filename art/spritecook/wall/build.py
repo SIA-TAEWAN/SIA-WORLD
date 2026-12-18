@@ -8,11 +8,14 @@ SpriteCook 에서 받은 원본(raw/ — git 에 없다, games/wall/spritecook-a
 raw/board.png  나무 판 (1024², 틀 + 빈 단풍나무 면, 바깥에 군더더기)      → board.webp (틀을 9조각으로 얇게, 면은 늘려서)
 raw/parts.png  가로 벽 2색 + 말 받침 2색 (1024², 회색 바탕)               → wall-h-a/b · wall-v-a/b · base-a/b .webp
 raw/bg.png     한옥 마당 배경 (768×1376)                                   → bg.webp
-세로 벽은 가로 벽의 가운데 벽돌 하나를 잘라 세 개를 위로 쌓아 만든다 (받은 세로 그림은 원근이 어색해서 쓰지 않음).
+raw/parts2.png 세로 벽 3색(파랑 · 분홍 · 금) + 금색 가로 벽 + 부서진 조각 (2048², 자홍 바탕, 2026-12-18 오후)
+               → wall-v-a/b · wall-v-c · wall-h-c (금 = 벽 고르기 막대) · chips-a/b (조각 4개씩 한 줄) .webp
+세로 벽은 위에서 내려다본 긴 막대 그림(parts2)을 쓴다: 벽돌마다 가운데 민무늬를 덜어 내 길이를 칸에 맞춘다 (누르지 않아 외곽선 굵기가 그대로).
+(오전에는 가로 벽의 가운데 벽돌을 세 개 쌓아 만들었다 — 그 코드는 지웠다.)
 """
 from collections import deque
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 HERE = Path(__file__).parent
 RAW = HERE / 'raw'
@@ -102,28 +105,90 @@ def parts():
         base = tight(sheet.crop((xa, 520, xb, 900)))
         save(wall.resize((176, round(176 * wall.height / wall.width)), Image.LANCZOS), f'wall-h-{side}.webp', 90)
         save(base.resize((176, round(176 * base.height / base.width)), Image.LANCZOS), f'base-{side}.webp', 90)
-        # 세로 벽: 가운데 벽돌 하나 → 좁혀서 세 개를 위로 쌓는다 (윗면만 보이게 겹치고, 맨 아래만 앞면이 보인다)
-        w3 = wall.width / 3
-        brick = wall.crop((round(w3 * 0.955), 0, round(w3 * 2.045), wall.height))
-        # 잘린 옆 모서리를 둥글게
-        m = Image.new('L', brick.size, 0)
-        ImageDraw.Draw(m).rounded_rectangle((0, 0, brick.width - 1, brick.height - 1), radius=round(brick.width * 0.16), fill=255)
-        brick.putalpha(Image.composite(brick.getchannel('A'), Image.new('L', brick.size, 0), m))
-        bw = 96
-        brick = brick.resize((bw, round(bw * 1.22 * brick.height / brick.width)), Image.LANCZOS)
-        step = round(brick.height * 0.56)
-        col = Image.new('RGBA', (bw, step * 2 + brick.height), (0, 0, 0, 0))
+
+
+def key_magenta(im):
+    """가장자리에서 이어진 자홍 바탕만 투명하게 (물건은 진한 외곽선으로 막혀 있다)."""
+    im = im.convert('RGB')
+    r, g, b = im.split()
+    mag = ImageChops.subtract(ImageChops.darker(r, b), g)
+    half = mag.resize((im.width // 2, im.height // 2), Image.BOX).point(lambda v: 255 if v > 90 else 0)
+    ImageDraw.floodfill(half, (0, 0), 128)
+    zone = half.point(lambda v: 255 if v == 128 else 0).filter(ImageFilter.MaxFilter(5)).resize(im.size, Image.NEAREST)
+    soft = mag.point(lambda v: 255 if v < 60 else 0 if v > 150 else round(255 * (150 - v) / 90))
+    a = Image.composite(soft, Image.new('L', im.size, 255), zone)
+    edge = a.point(lambda v: 255 if 0 < v < 255 else 0)
+    low = Image.merge('RGB', (ImageChops.darker(r, g.point(lambda v: min(255, v + 40))), g, ImageChops.darker(b, g.point(lambda v: min(255, v + 40)))))
+    im = Image.composite(low, im, edge)
+    im.putalpha(a)
+    return im
+
+
+def blobs(im, min_px=400):
+    """투명 바탕 위의 떨어진 덩어리들의 네모 (4분의 1 크기 마스크에서 찾는다)"""
+    q = 4
+    m = im.getchannel('A').resize((im.width // q, im.height // q), Image.BOX).point(lambda v: 255 if v > 60 else 0)
+    w, h = m.size
+    px = m.load()
+    out = []
+    for y in range(h):
+        for x in range(w):
+            if px[x, y] != 255:
+                continue
+            ImageDraw.floodfill(m, (x, y), 100)
+            box = m.point(lambda v: 255 if v == 100 else 0).getbbox()
+            n = sum(1 for v in m.crop(box).tobytes() if v == 100)
+            ImageDraw.floodfill(m, (x, y), 50)
+            if n * q * q >= min_px:
+                out.append((box[0] * q - q, box[1] * q - q, box[2] * q + q, box[3] * q + q))
+    return out
+
+
+# 세로 막대(parts2, 2048²)의 가로 줄 자리: 위 끝 · 벽돌 이음 둘 · 앞면이 시작하는 줄 · 아래 끝
+V_ROWS = (197, 752, 1295, 1740, 1861)
+V_KEEP = 150                                     # 벽돌마다 위 · 아래에서 남기는 줄 수 (가운데는 덜어 낸다)
+
+
+def parts2():
+    sheet = key_magenta(Image.open(RAW / 'parts2.png'))
+    left = sheet.crop((0, 0, 1060, 2048))
+    bars = sorted(blobs(left, 20000), key=lambda b: b[0])
+    assert len(bars) == 3, bars
+    for side, box in zip('abc', bars):
+        bar = left.crop((box[0], 0, box[2], 2048))
+        strips = []
         for i in range(3):
-            col.alpha_composite(brick, (0, i * step))
-        # 잘린 옆면에 외곽선이 없어서 실루엣 둘레에 갈색 선을 두른다
-        pad = 5
-        big = Image.new('RGBA', (col.width + pad * 2, col.height + pad * 2), (0, 0, 0, 0))
-        big.alpha_composite(col, (pad, pad))
-        ring = big.getchannel('A').point(lambda v: 255 if v > 90 else 0).filter(ImageFilter.MaxFilter(pad * 2 + 1)).filter(ImageFilter.GaussianBlur(0.7))
-        line = Image.new('RGBA', big.size, (42, 26, 16, 255)); line.putalpha(ring)
-        line.alpha_composite(big)
-        col = line
-        save(col.resize((60, round(60 * col.height / col.width)), Image.LANCZOS), f'wall-v-{side}.webp', 90)
+            y0, y1 = V_ROWS[i], V_ROWS[i + 1]
+            strips += [(y0 if i else max(0, box[1]), y0 + V_KEEP), (y1 - V_KEEP, y1)]
+        strips.append((V_ROWS[3], min(2048, box[3])))
+        col = Image.new('RGBA', (bar.width, sum(b - a for a, b in strips)), (0, 0, 0, 0))
+        y = 0
+        for a, b in strips:
+            col.alpha_composite(bar.crop((0, a, bar.width, b)), (0, y)); y += b - a
+        col = tight(col)
+        save(col.resize((64, round(64 * col.height / col.width)), Image.LANCZOS), f'wall-v-{side}.webp', 90)
+    right = sheet.crop((1060, 0, 2048, 2048))
+    rb = blobs(right, 3000)
+    gold = max(rb, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
+    wall = tight(right.crop(gold))
+    save(wall.resize((176, round(176 * wall.height / wall.width)), Image.LANCZOS), 'wall-h-c.webp', 90)
+    # 조각: 색(파랑 / 분홍)으로 나눠 큰 것 4개씩, 64px 칸 한 줄
+    chips = {'a': [], 'b': []}
+    for box in rb:
+        if box == gold:
+            continue
+        c = tight(right.crop(box))
+        r, g, b = c.convert('RGB').resize((1, 1), Image.BOX).getpixel((0, 0))
+        chips['a' if b > r else 'b'].append(c)
+    for side, lst in chips.items():
+        lst = sorted(lst, key=lambda c: -c.width * c.height)[:4]
+        assert len(lst) == 4, (side, len(lst))
+        row = Image.new('RGBA', (64 * 4, 64), (0, 0, 0, 0))
+        for i, c in enumerate(lst):
+            k = 60 / max(c.size)
+            c = c.resize((round(c.width * k), round(c.height * k)), Image.LANCZOS)
+            row.alpha_composite(c, (i * 64 + (64 - c.width) // 2, (64 - c.height) // 2))
+        save(row, f'chips-{side}.webp', 88)
 
 
 def bg():
@@ -132,4 +197,4 @@ def bg():
 
 
 if __name__ == '__main__':
-    board(); parts(); bg()
+    board(); parts(); parts2(); bg()

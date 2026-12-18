@@ -28,7 +28,7 @@
     },
     {
       "asset_id": "53e27989-372e-4b93-b5ed-3b466b377cc5",
-      "sha12": "5ef81dd6daf0",
+      "sha12": "887fb76c6e12",
       "label": "hero-dragon → public/art/hero-dragon.png (960x576) · 대원 시트 (가로 5칸: 서기 · 걷기 A · 걷기 B · 공격 · 구르기 × 세로 3줄: 앞 · 옆(오른쪽) · 뒤 · gemini-nano-banana-2.1 · 서기 칸은 heroB 시트 5f03d313-0e6e-4aa3-8370-c842388a90dd · 디자인 참고 shared/images/zodiac)"
     },
     {
@@ -70,6 +70,11 @@
       "asset_id": "ca929c47-3f23-4da6-8ca1-76fe5397e376",
       "sha12": "f01b19d9c9ff",
       "label": "hero-cat → public/art/hero-cat.png (960x576) · 대원 시트 (가로 5칸: 서기 · 걷기 A · 걷기 B · 공격 · 구르기 × 세로 3줄: 앞 · 옆(오른쪽) · 뒤 · gemini-nano-banana-2.1 · 서기 칸은 heroCat 시트 10110a49-7430-49a9-9390-574ecebf497e · 디자인 참고 shared/images/zodiac)"
+    },
+    {
+      "asset_id": "e1d3be6a-a35c-4141-8e11-715465a48387",
+      "sha12": "6619b12d4a0e",
+      "label": "hero-dragon:back-attack → public/art/hero-dragon.png 의 뒷모습 공격 칸 (가로 3 · 세로 2, 칸 192) · gemini-nano-banana-3 · 뒷모습 서기 칸을 reference 로"
     },
     {
       "asset_id": "81b54b4f-ad13-4477-869d-23ea05429eaa",
