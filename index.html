@@ -1239,6 +1239,8 @@
       void loadAccounts(user);
       void loadSignupGuard(user);
       void renderInvite(user);
+      // 운영자 페이지가 올린 로비 소식 그림 팝업 (shared/news-popup.js: 한 탭에서 한 번, 실패는 조용히)
+      void import('./shared/news-popup.js').then((m) => m.showGameNews('lobby'), () => {});
       // 서버의 오픈 여부로 다시 그린다 (못 읽으면 기본값 그대로)
       refreshGameOpen(user);
       // 랭킹 창 코드를 미리 받아 둔다 (처음 누를 때 기다리지 않게)
