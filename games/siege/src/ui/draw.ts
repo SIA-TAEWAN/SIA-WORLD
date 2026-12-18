@@ -3,10 +3,10 @@
  * 게임 좌표(px, 길 0..2400)는 화면과 상관없다. 손님(1편)은 좌우를 뒤집어 그려 늘 내 성이 왼쪽이다 (mirror).
  *
  * 그림: 영웅 = 공용 옆모습 시트(hero.ts), 요괴 · 보스 = 옆모습 그림(assets.ts foeSideUrl, 없으면 시아디펜스 앞모습), 성 · 부적 · 번개 = assets.ts artUrl, 배경 = 공용 지역 배경 rNN.
- * 성(십이지 성 · 요괴 성, 부서짐 3단계) · 땅 띠 · 투사체는 코드 그림 (ASSETS.md 'SpriteCook 으로 다시 그릴 것').
+ * 땅 띠 = ground-<지역> (좌우로 이어지는 그림, 못 읽으면 코드 띠), 투사체 = p-<종류> (못 읽으면 코드 원 · 선) — ASSETS.md.
  * 천둥 북 번개 · 맞음 · 쓰러짐 · 성 폭발 · 얼음 · 땅울림 = pixelfx 효과 (shared/pixelfx.js, 못 읽으면 번개는 코드 그림).
  */
-import { artUrl, bottomPad, foeSideUrl, img, pfxUrl, preload, regionUrl } from '../assets.ts';
+import { artUrl, bottomPad, foeSideUrl, frontPad, img, pfxUrl, preload, regionUrl } from '../assets.ts';
 import { PixelFx } from '../../../../shared/pixelfx.js';
 import { HERO, LANE_PX, SUB, type Side, type Sim, type SimEvent, type Unit } from '../rules.ts';
 import { FRAME, drawHero, heroArt } from './hero.ts';
@@ -24,20 +24,20 @@ const TEAM_B = '#FF4D6D';
 const YOKAI_ROOF = '#2B2350'; // --pang-board (작은 면)
 const WIN = '#4CB86A';
 
-/** 지역 배경의 땅 띠 높이 비율 · 땅 색 (시아산책 regions.ts 와 같은 값) */
-const LOOK: Record<string, { horizon: number; grass: string; grassDark: string; dirt: string; dirtDark: string }> = {
-  r01: { horizon: 0.779, grass: '#7CC08A', grassDark: '#5FA772', dirt: '#C98F58', dirtDark: '#A9733F' },
-  r02: { horizon: 0.786, grass: '#9CCB6A', grassDark: '#78A84E', dirt: '#C98F58', dirtDark: '#A9733F' },
-  r03: { horizon: 0.797, grass: '#6CC6B5', grassDark: '#4BA394', dirt: '#B07A4A', dirtDark: '#A9733F' },
-  r04: { horizon: 0.821, grass: '#8FB8C8', grassDark: '#6A94A8', dirt: '#9A7A6A', dirtDark: '#7A5E52' },
-  r05: { horizon: 0.798, grass: '#8FCC9B', grassDark: '#5FA772', dirt: '#C98F58', dirtDark: '#A9733F' },
-  r06: { horizon: 0.812, grass: '#C9D1DD', grassDark: '#9AA3B2', dirt: '#8A8F9C', dirtDark: '#6C7180' },
-  r07: { horizon: 0.794, grass: '#7CC08A', grassDark: '#5FA772', dirt: '#C98F58', dirtDark: '#A9733F' },
-  r08: { horizon: 0.832, grass: '#E8F2FC', grassDark: '#C9DDF2', dirt: '#D6E6F5', dirtDark: '#B5CBE2' },
-  r09: { horizon: 0.828, grass: '#E2D3B5', grassDark: '#C9B48E', dirt: '#9A8C7E', dirtDark: '#7E7266' },
-  r10: { horizon: 0.85, grass: '#6A7A96', grassDark: '#4E5C78', dirt: '#E8DCC8', dirtDark: '#C9B9A0' },
-  r11: { horizon: 0.845, grass: '#6FA88A', grassDark: '#4E8068', dirt: '#8C6A50', dirtDark: '#6C503C' },
-  r12: { horizon: 0.803, grass: '#E2B07A', grassDark: '#C98F58', dirt: '#D9A05B', dirtDark: '#B07A4A' },
+/** 지역 배경의 땅 띠 높이 비율 · 땅 색 (시아산책 regions.ts 와 같은 값) · under = 땅 띠 그림 아래를 채우는 색 (art/siege/build2.py 가 출력) */
+const LOOK: Record<string, { horizon: number; grass: string; grassDark: string; dirt: string; dirtDark: string; under: string }> = {
+  r01: { horizon: 0.779, grass: '#7CC08A', grassDark: '#5FA772', dirt: '#C98F58', dirtDark: '#A9733F', under: '#A1633B' },
+  r02: { horizon: 0.786, grass: '#9CCB6A', grassDark: '#78A84E', dirt: '#C98F58', dirtDark: '#A9733F', under: '#A0643A' },
+  r03: { horizon: 0.797, grass: '#6CC6B5', grassDark: '#4BA394', dirt: '#B07A4A', dirtDark: '#A9733F', under: '#5A3F28' },
+  r04: { horizon: 0.821, grass: '#8FB8C8', grassDark: '#6A94A8', dirt: '#9A7A6A', dirtDark: '#7A5E52', under: '#232132' },
+  r05: { horizon: 0.798, grass: '#8FCC9B', grassDark: '#5FA772', dirt: '#C98F58', dirtDark: '#A9733F', under: '#A4653D' },
+  r06: { horizon: 0.812, grass: '#C9D1DD', grassDark: '#9AA3B2', dirt: '#8A8F9C', dirtDark: '#6C7180', under: '#857563' },
+  r07: { horizon: 0.794, grass: '#7CC08A', grassDark: '#5FA772', dirt: '#C98F58', dirtDark: '#A9733F', under: '#A1643D' },
+  r08: { horizon: 0.832, grass: '#E8F2FC', grassDark: '#C9DDF2', dirt: '#D6E6F5', dirtDark: '#B5CBE2', under: '#E3EDF3' },
+  r09: { horizon: 0.828, grass: '#E2D3B5', grassDark: '#C9B48E', dirt: '#9A8C7E', dirtDark: '#7E7266', under: '#887A6F' },
+  r10: { horizon: 0.85, grass: '#6A7A96', grassDark: '#4E5C78', dirt: '#E8DCC8', dirtDark: '#C9B9A0', under: '#383C45' },
+  r11: { horizon: 0.845, grass: '#6FA88A', grassDark: '#4E8068', dirt: '#8C6A50', dirtDark: '#6C503C', under: '#2A3040' },
+  r12: { horizon: 0.803, grass: '#E2B07A', grassDark: '#C98F58', dirt: '#D9A05B', dirtDark: '#B07A4A', under: '#E0954C' },
 };
 
 /** 영웅 그림 키 (px, 기준 화면) */
@@ -72,6 +72,32 @@ function whiteOf(im: HTMLImageElement): HTMLCanvasElement | null {
 
 /** 투사체가 날아가는 시간 (ms) — 용 빛줄기는 바로 닿는다 */
 const shotDur = (kind: string) => (kind === 'dragon' ? 160 : kind === 'rabbit' ? 420 : 260);
+/** 닿은 자리의 불꽃이 남는 시간 (ms) */
+const SPARK_MS = 130;
+
+/**
+ * 땅 띠 그림 ground-<지역> (art/siege/build2.py): 화면 기준 px 의 2배로 저장, 띠 윗줄이 그림 위에서 GROUND_HEAD 만큼 아래
+ * (그 위는 풀 포기 · 구름 봉우리가 배경 위로 올라오는 자리). 윗줄은 발끝보다 GROUND_TOP 위 — 유닛 · 성이 띠 윗면 안쪽에 서게 (코드 띠의 14 보다 조금 높다).
+ */
+const GROUND_K = 0.5;
+const GROUND_HEAD = 17.6;
+const GROUND_TOP = 24;
+
+/**
+ * 투사체 그림 p-<name> (오른쪽으로 날아가는 그림). w = 화면 기준 폭, spin = 날아가며 도는 바퀴 수, nose = 날아가는 쪽으로 기울이기.
+ * 요괴 성의 화살은 'arrow-y' (뼈 화살).
+ */
+const SHOT_ART: Record<string, { art: string; w: number; spin?: number; nose?: boolean }> = {
+  rabbit: { art: 'p-cake', w: 46, spin: 1 },
+  snake: { art: 'p-venom', w: 46, nose: true },
+  sheep: { art: 'p-wool', w: 42, spin: 1.5 },
+  arrow: { art: 'p-arrow', w: 58, nose: true },
+  'arrow-y': { art: 'p-arrow-y', w: 58, nose: true },
+  water: { art: 'p-water', w: 48, nose: true },
+  fox: { art: 'p-fox', w: 52, nose: true },
+  spirit: { art: 'p-spirit', w: 50, nose: true },
+  dragon: { art: 'p-dragon', w: 62 },
+};
 
 interface Floater { x: number; y: number; text: string; color: string; born: number; big: boolean }
 interface Shot { x0: number; y0: number; x1: number; y1: number; born: number; dur: number; kind: string; side: Side }
@@ -122,6 +148,8 @@ export class FieldView {
     this.pfx.load(['bolt', 'hit', 'poof', 'boom', 'frost', 'blunt']);
     // 성 · 부적 · 번개 그림은 미리 (첫 프레임부터 그림 성이 보이게)
     preload([...['a', 'b', 'y'].flatMap((k) => [0, 1, 2, 3].map((i) => artUrl(`castle-${k}-${i}`))), artUrl('seal'), artUrl('bolt-1'), artUrl('bolt-2'), artUrl('bolt-3')]);
+    // 투사체 그림도 미리 (첫 발부터 그림으로)
+    preload([...Object.values(SHOT_ART).map((a) => artUrl(a.art)), artUrl('p-spark')]);
   }
 
   /** 효과 하나 (한꺼번에 너무 많으면 건너뛴다 — 유닛이 많은 판에서 느려지지 않게) */
@@ -198,7 +226,8 @@ export class FieldView {
           let y0 = GROUND_Y - 50;
           if (e.from === -1) y0 = GROUND_Y - 230;
           else if (shooter?.air) y0 = AIR_Y;
-          const kind = e.type;
+          // 요괴 성이 쏘는 화살은 뼈 화살
+          const kind = e.from === -1 && this.sides.castle[e.side] === 'yokai' ? 'arrow-y' : e.type;
           const y1 = this.shotTargetAir(sim, e) ? AIR_Y - 45 : GROUND_Y - 45;
           if (this.shots.length < 60) this.shots.push({ x0, y0, x1, y1, born: now, dur: shotDur(kind), kind, side: e.side });
           break;
@@ -366,11 +395,35 @@ export class FieldView {
       c.lineTo(vw, GROUND_Y);
       c.fill();
     }
-    // 땅 띠: 풀 → 흙길
+    this.drawGround(c, look);
+  }
+
+  /** 땅 띠: 지역 그림(ground-<지역>)을 카메라에 맞춰 이어 붙인다. 못 읽으면 예전 코드 띠 */
+  private drawGround(c: CanvasRenderingContext2D, look: (typeof LOOK)[string]) {
+    const vw = this.viewW;
+    const bottom = Math.max(BASE_H, this.h / this.k) + 12;
+    const tile = img(artUrl(`ground-${LOOK[this.bg] ? this.bg : 'r01'}`));
+    if (tile) {
+      const tw = tile.naturalWidth * GROUND_K;
+      const th = tile.naturalHeight * GROUND_K;
+      const top = GROUND_Y - GROUND_TOP - GROUND_HEAD;
+      // 그림 아래는 그림 맨 아랫줄 색으로 (아래로 갈수록 조금 어둡게)
+      c.fillStyle = look.under;
+      c.fillRect(0, top + th - 2, vw, bottom - (top + th - 2));
+      const sh = c.createLinearGradient(0, top + th - 2, 0, bottom);
+      sh.addColorStop(0, 'rgba(42,26,16,0)');
+      sh.addColorStop(1, 'rgba(42,26,16,0.16)');
+      c.fillStyle = sh;
+      c.fillRect(0, top + th - 2, vw, bottom - (top + th - 2));
+      // 한 칸씩 정수 자리에 (칸 사이에 틈이 비치지 않게 0.5 겹친다)
+      for (let x = -(((this.camX % tw) + tw) % tw); x < vw; x += tw) c.drawImage(tile, Math.floor(x), top, Math.ceil(tw) + 0.5, th);
+      return;
+    }
+    // 코드 띠: 풀 → 흙길
     c.fillStyle = look.grass;
     c.fillRect(0, GROUND_Y - 14, vw, 24);
     c.fillStyle = look.dirt;
-    c.fillRect(0, GROUND_Y + 8, vw, Math.max(BASE_H, this.h / this.k) - GROUND_Y);
+    c.fillRect(0, GROUND_Y + 8, vw, bottom - GROUND_Y);
     c.fillStyle = look.dirtDark;
     const off = -((this.camX % 120) + 120) % 120;
     for (let x = off; x < vw; x += 120) {
@@ -398,23 +451,27 @@ export class FieldView {
     const slot = this.screenSlot(side);
     const ratio = sim.castleMax[side] > 0 ? Math.max(0, sim.castle[side]) / sim.castleMax[side] : 1;
     const stage = ratio <= 0 ? 3 : ratio < 0.34 ? 2 : ratio < 0.67 ? 1 : 0;
-    const im = img(artUrl(`castle-${kind === 'yokai' ? 'y' : slot === 0 ? 'a' : 'b'}-${stage}`));
+    const key = kind === 'yokai' ? 'y' : slot === 0 ? 'a' : 'b';
+    const im = img(artUrl(`castle-${key}-${stage}`));
     if (!im) return false;
+    // 부서진 단계는 그림 폭이 좁다 → 멀쩡한 성과 성문 쪽 끝을 맞춘다 (단계가 바뀔 때 성문이 옆으로 튀지 않게)
+    const whole = stage > 0 ? img(artUrl(`castle-${key}-0`)) : null;
     const face = slot === 0 ? 1 : -1;
     const hitT = now - this.castleHitAt[slot];
     const W = 256;
     const H = 320; // 그림 판 480×600 을 이 크기로
+    const dx = whole ? (frontPad(im) - frontPad(whole)) * W : 0;
     c.save();
     c.translate(this.castleX(side), GROUND_Y + 10);
     if (hitT < 160) c.translate((Math.random() - 0.5) * 6, 0);
     c.save();
     c.scale(face, 1);
-    c.drawImage(im, -W / 2, -H, W, H);
+    c.drawImage(im, -W / 2 + dx, -H, W, H);
     if (hitT < 140) {
       const wh = whiteOf(im);
       if (wh) {
         c.globalAlpha = 0.45 * (1 - hitT / 140);
-        c.drawImage(wh, -W / 2, -H, W, H);
+        c.drawImage(wh, -W / 2 + dx, -H, W, H);
       }
     }
     c.restore();
@@ -684,12 +741,21 @@ export class FieldView {
       const p = Math.min(1, Math.max(0, lt / 12));
       y -= Math.sin(p * Math.PI) * 120;
     }
-    // 그림자
+    // 그림자 (영웅은 편 색 고리를 두른다 — 예전의 발밑 막대 대신, 그림 땅 위에서도 편이 보이게)
     if (!u.air) {
       c.fillStyle = 'rgba(42,26,16,0.22)';
       c.beginPath();
       c.ellipse(x, GROUND_Y + lane + 2, u.isBoss ? 70 : 26, u.isBoss ? 12 : 6, 0, 0, Math.PI * 2);
       c.fill();
+      if (!u.isFoe && !u.isBoss) {
+        c.strokeStyle = this.screenSlot(u.side) === 0 ? TEAM_A : TEAM_B;
+        c.lineWidth = 3;
+        c.globalAlpha = 0.9;
+        c.beginPath();
+        c.ellipse(x, GROUND_Y + lane + 2, 28, 7, 0, 0, Math.PI * 2);
+        c.stroke();
+        c.globalAlpha = 1;
+      }
     }
     let h: number;
     if (u.isFoe || u.isBoss) {
@@ -748,11 +814,6 @@ export class FieldView {
       else if (u.act === 'walk') frame = FRAME.run1 + (Math.floor(now / 110 + u.id) % 4);
       if (u.air && frame !== FRAME.attack && frame !== FRAME.hurt) frame = FRAME.run1 + (Math.floor(now / 90 + u.id) % 4);
       drawHero(c, heroArt(u.type), x + (atkAge < 4 ? dir * 6 : 0), y, h, frame, dir, { alpha: a });
-      // 편 표시 (발밑 띠)
-      if (!u.air) {
-        c.fillStyle = this.screenSlot(u.side) === 0 ? TEAM_A : TEAM_B;
-        c.fillRect(x - 14, GROUND_Y + lane + 6, 28, 4);
-      }
     }
     // 상태: 기절 별 · 독 · 느림
     if (u.act === 'stun' || u.stun > 0) {
@@ -802,29 +863,82 @@ export class FieldView {
   }
 
   private drawShots(c: CanvasRenderingContext2D, now: number) {
-    this.shots = this.shots.filter((s) => now - s.born < s.dur);
+    this.shots = this.shots.filter((s) => now - s.born < s.dur + SPARK_MS);
+    const spark = img(artUrl('p-spark'));
     for (const s of this.shots) {
       const t = Math.max(0, (now - s.born) / s.dur);
+      const art = SHOT_ART[s.kind];
+      const im = art ? img(artUrl(art.art)) : null;
+      const right = s.x1 >= s.x0;
+      if (t >= 1) {
+        // 닿은 자리의 불꽃 (그림이 있을 때만 — 코드 그림 때는 예전처럼 바로 사라진다)
+        if (!im || !spark) continue;
+        const q = Math.min(1, (now - s.born - s.dur) / SPARK_MS);
+        const w = (s.kind === 'dragon' ? 72 : 50) * (0.6 + 0.5 * q);
+        c.save();
+        c.globalAlpha = 1 - q;
+        c.translate(s.x1, s.kind === 'dragon' ? s.y0 - 10 : s.y1);
+        if (!right) c.scale(-1, 1);
+        c.drawImage(spark, -w * 0.62, -(w * spark.naturalHeight) / spark.naturalWidth / 2, w, (w * spark.naturalHeight) / spark.naturalWidth);
+        c.restore();
+        continue;
+      }
       c.save();
       c.lineCap = 'round';
       if (s.kind === 'dragon') {
-        c.globalAlpha = 1 - t;
-        c.strokeStyle = '#FFD34D';
-        c.lineWidth = 16;
-        c.beginPath();
-        c.moveTo(s.x0, s.y0 - 10);
-        c.lineTo(s.x1, s.y0 - 10);
-        c.stroke();
-        c.strokeStyle = '#FFFFFF';
-        c.lineWidth = 6;
-        c.stroke();
+        const by = s.y0 - 10;
+        if (im) {
+          // 용 빛줄기: 머리(빛 구슬)가 끝까지 달려가고 뒤로 빛줄기가 남는다
+          const hx = s.x0 + (s.x1 - s.x0) * Math.min(1, t * 1.6);
+          const fade = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
+          c.globalAlpha = fade;
+          c.strokeStyle = INK;
+          c.lineWidth = 18;
+          c.beginPath();
+          c.moveTo(s.x0, by);
+          c.lineTo(hx, by);
+          c.stroke();
+          c.strokeStyle = '#FFB52E';
+          c.lineWidth = 13;
+          c.stroke();
+          c.strokeStyle = '#FFE066';
+          c.lineWidth = 8;
+          c.stroke();
+          c.strokeStyle = '#FFFFFF';
+          c.lineWidth = 3;
+          c.stroke();
+          const w = art.w * (1 + 0.15 * Math.sin(t * Math.PI));
+          const h = (w * im.naturalHeight) / im.naturalWidth;
+          c.translate(hx, by);
+          if (!right) c.scale(-1, 1);
+          c.drawImage(im, -w * 0.68, -h / 2, w, h);
+        } else {
+          c.globalAlpha = 1 - t;
+          c.strokeStyle = '#FFD34D';
+          c.lineWidth = 16;
+          c.beginPath();
+          c.moveTo(s.x0, by);
+          c.lineTo(s.x1, by);
+          c.stroke();
+          c.strokeStyle = '#FFFFFF';
+          c.lineWidth = 6;
+          c.stroke();
+        }
       } else {
         const x = s.x0 + (s.x1 - s.x0) * t;
-        const arc = s.kind === 'rabbit' ? Math.sin(t * Math.PI) * 120 : 0;
-        const y = s.y0 + (s.y1 - s.y0) * t - arc;
-        c.strokeStyle = INK;
-        c.lineWidth = 3;
-        if (s.kind === 'arrow') {
+        const lob = s.kind === 'rabbit' ? 120 : 0;
+        const y = s.y0 + (s.y1 - s.y0) * t - Math.sin(t * Math.PI) * lob;
+        if (im) {
+          // 그림은 오른쪽으로 날아간다 → 왼쪽으로 쏘면 뒤집고, 날아가는 기울기만큼 돌린다
+          const w = art.w;
+          const h = (w * im.naturalHeight) / im.naturalWidth;
+          const slope = (s.y1 - s.y0 - Math.cos(t * Math.PI) * Math.PI * lob) / Math.max(1, Math.abs(s.x1 - s.x0));
+          c.translate(x, y);
+          if (!right) c.scale(-1, 1);
+          if (art.spin) c.rotate(t * art.spin * Math.PI * 2);
+          else if (art.nose) c.rotate(Math.atan(slope));
+          c.drawImage(im, -w / 2, -h / 2, w, h);
+        } else if (s.kind === 'arrow' || s.kind === 'arrow-y') {
           const ang = Math.atan2(s.y1 - s.y0, s.x1 - s.x0);
           c.translate(x, y);
           c.rotate(ang);
@@ -841,6 +955,8 @@ export class FieldView {
           c.lineTo(8, 5);
           c.fill();
         } else {
+          c.strokeStyle = INK;
+          c.lineWidth = 3;
           const col: Record<string, string> = { rabbit: '#FFF8E8', snake: '#7BD88F', sheep: '#FFFFFF', water: '#8FD3F5', fox: '#FF9A2E', spirit: '#B8A6FF' };
           c.fillStyle = col[s.kind] ?? '#FFD34D';
           c.beginPath();
