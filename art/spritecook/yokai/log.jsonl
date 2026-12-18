@@ -53,3 +53,8 @@
 {"name": "tex-lava", "asset_id": "eec25477-ef22-49b6-839d-fda362391b96", "sha12": "b3ff30084d2b", "credits": 12, "label": "용암 속 무늬"}
 {"name": "shots", "asset_id": "809afd08-6f14-47f8-ab46-4f73f33f96fe", "sha12": "51b56df2a8a3", "credits": 12, "label": "캐릭터 투사체 9: 표창 · 달떡 · 여의주 · 독 · 창 · 양털 · 깃털 · 뼈다귀 · 박 폭탄"}
 {"name": "bullets", "asset_id": "d28f00f4-64a2-466f-92a7-2051b3a1fc9a", "sha12": "734dce5ecda7", "credits": 12, "label": "적 탄 9: 불덩이 · 화살 · 마법 구슬 · 물방울 · 돌 · 고드름 · 불 떨어짐 · 파도 · 충격파"}
+{"name": "foe-f", "asset_id": "1dd20285-189b-4ce8-86be-98990e158c0b", "sha12": "8bd54a5a1c85", "credits": 18, "label": "요괴 F: 꼬마 도깨비 · 수문장 병사"}
+{"name": "foe-g", "asset_id": "e888f14b-4c62-436d-a7ee-f59537746ac6", "sha12": "29a7c2e561ed", "credits": 18, "label": "요괴 G: 강시 · 물귀신"}
+{"name": "foe-h", "asset_id": "b00e3cd9-6685-4b7a-8dd6-c2fdf5a9e322", "sha12": "d8c0c1377ef3", "credits": 18, "label": "요괴 H: 너구리 · 해골 궁수"}
+{"name": "foe-i", "asset_id": "da96d609-ae2b-4e5c-a00e-08b30184caba", "sha12": "dec142bf59c1", "credits": 18, "label": "요괴 I: 불도깨비 · 원혼"}
+{"name": "foe-j", "asset_id": "b640cb26-61f9-488a-974e-045092603cd8", "sha12": "f2fa13ada219", "credits": 12, "label": "요괴 J: 도깨비 술사"}

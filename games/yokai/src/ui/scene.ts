@@ -6,7 +6,7 @@
  * 카메라 = 판의 s.cx · s.cy (요괴가 깨어나는 범위가 카메라에 달려 있어서 판과 같은 값). 보스 방(1280)은 창보다 넓어서
  * 보스가 창 밖이면 가장자리에 화살표(공격 예고 중이면 빨간 '!')를 그린다.
  *
- * 그림: 캐릭터 = 공용 옆모습 시트 (hero.ts), 보스 12 · 요괴 9 = 이 게임 동작 시트, 나머지 요괴 = 시아던전 시트 (assets.ts sheetOf, looks.ts FOE_ART · BOSS_ART),
+ * 그림: 캐릭터 = 공용 옆모습 시트 (hero.ts), 보스 12 · 요괴 18 = 이 게임 동작 시트 (못 읽으면 시아던전 시트) (assets.ts sheetOf, looks.ts FOE_ART · BOSS_ART),
  * 배경 · 지형 · 소품 (항아리 · 궤짝 · 깃발 · 문 · 열쇠 · 구슬 · 바위 · 함정 밑동 · 발판) = 이 게임 그림 (public/art, ASSETS.md).
  * 물 · 용암 = 속 무늬 그림을 물결 모양으로 채움 (drawLiquid), 투사체 · 적 탄 · 파도 = 그림 (public/art/shot, sprite).
  * 이 게임 그림을 못 읽으면 전에 쓰던 그림 (던전 시트 · 공용 지역 배경) 이나 코드 도형으로 그린다. 예고 표시는 읽기 쉽게 코드 도형 그대로.
@@ -77,15 +77,15 @@ export function drawSheetCell(ctx: CanvasRenderingContext2D, sh: Sheet, cell: nu
 }
 
 /** 이 게임 시트가 먼저 — 읽다가 실패했으면 (artFailed) 빌려 쓰던 시트. scale = 판정 키 대비 그릴 키 */
-function pickSheet(own: string | null, ownScale: number, old: string | undefined, scale: number): { sh: Sheet | null; scale: number } {
+function pickSheet(own: string | null, ownScale: number, old: string | undefined, scale: number): { sh: Sheet | null; scale: number; own: boolean } {
   if (own) {
     const sh = sheet(own);
-    if (sh && !artFailed(sh.url)) return { sh, scale: ownScale };
+    if (sh && !artFailed(sh.url)) return { sh, scale: ownScale, own: true };
   }
-  return { sh: old ? sheet(old) : null, scale };
+  return { sh: old ? sheet(old) : null, scale, own: false };
 }
 const NO_ART: FoeArt = { scale: 1.2 };
-function foeLook(id: string): { sh: Sheet | null; scale: number; art: FoeArt } {
+function foeLook(id: string): { sh: Sheet | null; scale: number; own: boolean; art: FoeArt } {
   const art = FOE_ART[id] ?? NO_ART;
   return { ...pickSheet(art.own ? `own:foe/${art.own}` : null, art.ownScale ?? art.scale, art.sheet, art.scale), art };
 }
@@ -1126,8 +1126,8 @@ export class Scene {
     const look = foeLook(d.id);
     const art = look.art;
     const H = d.h * look.scale;
-    // lift = 어두운 그림을 어두운 배경에서 띄우기 (같은 그림을 한 번 더 밝게 겹침)
-    const flash = f.flash > 0 ? 0.8 : art.lift ?? 0;
+    // lift = 빌려 쓰는 어두운 그림을 어두운 배경에서 띄우기 (같은 그림을 한 번 더 밝게 겹침) — 이 게임 시트에는 하지 않는다
+    const flash = f.flash > 0 ? 0.8 : look.own ? 0 : art.lift ?? 0;
     const t = this.time;
     // 숨은 것 (땅속 강시 · 물귀신): 흙더미, 예고 = 흔들림 + 금
     if (d.kind === 'riser' && (f.st === FST.hidden || f.st === FST.warn)) {
