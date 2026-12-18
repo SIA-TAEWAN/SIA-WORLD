@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { projImage } from '../art/load';
-import { CHAR_SCALE, FRAME_H, FRAME_W, TS, attackCol, enemySize, frameIndex, tileArtIndex, walkCol, type TileArt } from '../art/sheets';
+import { CHAR_SCALE, FRAME_H, FRAME_W, TS, WORN_FLOORS, attackCol, enemySize, frameIndex, tileArtIndex, walkCol, type TileArt } from '../art/sheets';
 import { ROOM_H, ROOM_W, T, TILE } from '../game/floorgen';
 import { BODY_UP, STEP, beamAng, prm, running, tileOf, type Enemy, type Fx, type Input, type RunState, type SimEvent } from '../game/sim';
 import { COLOR } from '../theme';
@@ -428,7 +428,8 @@ export class GameScene extends Phaser.Scene {
     const k = (a: TileArt) => tileArtIndex(a);
     switch (t) {
       case T.VOID: return -1;
-      case T.FLOOR: return ((x * 7 + y * 13) % 23 === 0 ? k('floor2') : k('floor'));   // 무늬 바닥은 드물게 (2026-12-18: 9칸에 하나는 1 · 3구역에서 너무 자주 보였다)
+      // 무늬 바닥은 드물게 (2026-12-18: 9칸에 하나는 1 · 3구역에서 너무 자주 보였다). 무늬는 네 가지를 자리로 골라 섞는다 — 같은 금이 도장처럼 보이지 않게 (그림만, 규칙 · seed 와 무관)
+      case T.FLOOR: return ((x * 7 + y * 13) % 23 === 0 ? k(WORN_FLOORS[(x * 5 + y * 3) % WORN_FLOORS.length]) : k('floor'));
       case T.WALL: {
         const below = tileOf(s, x, y + 1);
         return below !== T.WALL && below !== T.VOID ? k('wallFace') : k('wallTop');

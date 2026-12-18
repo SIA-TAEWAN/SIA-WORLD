@@ -398,8 +398,12 @@ export const TILE_ORDER = [
   'coldWater', 'ice', 'bell', 'bellOn', 'gong', 'gongOn', 'boulder', 'pit',
   // 6~10구역 (뒤에만 붙인다): 뇌석 · 빛나는 뇌석 · 구름 덩이 · 쇠창살 · 거울 / · 거울 \ · 짙은 구름 · 소원 구슬
   'rod', 'rodOn', 'puff', 'bars', 'mirrorA', 'mirrorB', 'fog', 'wish',
+  // 무늬 바닥의 변형 (2026-12-18, 뒤에만 붙인다): 1구역은 긴 금 · 잔돌 · 마른 풀, 다른 구역은 floor2 와 같은 그림
+  'floor3', 'floor4', 'floor5',
 ] as const;
 export type TileArt = (typeof TILE_ORDER)[number];
+/** 무늬 바닥으로 깔 수 있는 칸들 — 화면이 자리마다 하나를 고른다 (GameScene.visual) */
+export const WORN_FLOORS: readonly TileArt[] = ['floor2', 'floor3', 'floor4', 'floor5'];
 export const tileArtIndex = (k: TileArt) => TILE_ORDER.indexOf(k);
 
 /**
@@ -465,7 +469,7 @@ export function placeholderTiles(theme = 'stone'): HTMLCanvasElement {
     };
     switch (k) {
       case 'floor': floor(); break;
-      case 'floor2': floor(true); break;
+      case 'floor2': case 'floor3': case 'floor4': case 'floor5': floor(true); break;
       case 'wallTop':
         px(0, 0, 16, 16, WALL_TOP);
         px(0, 15, 16, 1, C.outline);
