@@ -95,8 +95,24 @@
       "asset_id": "9b89e374-69ff-447d-b8cc-cd9f7512557d",
       "sha12": "1d8378bceb52",
       "label": "기본 테마 보드 칸 두 색 → raw/cells.png → src/game/art/cells.webp"
+    },
+    {
+      "asset_id": "fc0ea04a-3677-4197-a2bd-f0c759dc8d5d",
+      "sha12": "b4e95188d326",
+      "label": "정령 9종 눈 감은 시트 (정령 시트를 edit_asset_id 로 눈만 고침) → raw/spirits_blink.png → src/game/art/spirits.webp 아래 두 줄 (눈 둘레만 옮겨 붙임)"
+    },
+    {
+      "asset_id": "ab778f6e-13f3-4992-bbb1-f8b76d10e144",
+      "sha12": "da430e45ee3a",
+      "label": "파는 테마 5종 보드 칸 (젤리 · 보석 · 원목 · 네온 · 크리스마스, 5×2 = 밝은 칸 / 어두운 칸) → raw/theme_cells.png → src/game/art/theme-cells.webp"
+    },
+    {
+      "asset_id": "a5c15a35-707a-460f-a6e5-77466e93a058",
+      "sha12": "f4976d8c174d",
+      "label": "로비 카드 (크림 틀 판 + 그림 정령 + 정령 마당, 1344×756) → raw/card.png → shared/images/card-pang.png · .webp (640×400)"
     }
   ],
   "_note_s2": "시즌2 지도 카드 11~20장 (2026-12-01). 같은 모델·설정, ch01 을 style_asset_ids 로. 원본 art/spritecook/ch11~ch20.png, 미리보기 python art/build_maps.py --from 11 --to 20 --sheet-only. 2026-12-01 승인 → WebP 적용, MAP_ART 20.",
-  "_note_art": "정령 · 장애물 · 보드 칸 (2026-12-18). 모델 gemini-nano-banana-3 (도트 아님 · 투명 배경, 시트 2K 18크레딧 2장 + 칸 1K 12크레딧 = 48). ch01 지도를 style_asset_ids 로. 자르기 · 모으기: python art/spritecook/pang/build.py (원본 raw/ 는 git 에 없음)."
+  "_note_art": "정령 · 장애물 · 보드 칸 (2026-12-18). 모델 gemini-nano-banana-3 (도트 아님 · 투명 배경, 시트 2K 18크레딧 2장 + 칸 1K 12크레딧 = 48). ch01 지도를 style_asset_ids 로. 자르기 · 모으기: python art/spritecook/pang/build.py (원본 raw/ 는 git 에 없음).",
+  "_note_art2": "2차 (2026-12-18 오후, gemini-nano-banana-3, 합계 48): 눈 감은 정령 시트 (정령 시트 edit · 2K 18) · 파는 테마 칸 시트 (기본 칸을 style_asset_ids 로 · 16:9 2K 18) · 로비 카드 (정령 시트를 reference_asset_id 로 · 16:9 1K 배경 포함 12). raw/ 가 없으면 위 asset id 의 sprite_url 에서 spirits.png · blocks.png · cells.png · spirits_blink.png · theme_cells.png · card.png 이름으로 받아 둔다."
 }

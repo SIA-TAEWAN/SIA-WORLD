@@ -2,7 +2,7 @@
 // 기본 'basic' 은 무료, 나머지는 해피코인 THEME_PRICE 개 (목록 · 값은 theme-data.js, 서버는 130_pang_themes.sql)
 // 정령은 'lighter' 로 빛나므로 판 바닥은 모든 테마에서 어두운 색이어야 한다.
 import { PANG, css } from '../theme.js';
-import { cellSprite } from './blocks.js';
+import { cellSprite, themeCellSprite } from './blocks.js';
 export { THEME_IDS, THEME_PRICE } from './theme-data.js';
 
 const PI2 = Math.PI * 2;
@@ -12,6 +12,10 @@ export function rr(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcT
 function basicCell(th) {
   // 그림(game/art/cells.webp)이 있으면 그림, 없으면 색 칸
   return (x, X, Y, S, alt) => { if (cellSprite(x, X, Y, S, alt)) return; x.fillStyle = alt ? th.cell : th.cellAlt; rr(x, X + 1.5, Y + 1.5, S - 3, S - 3, S * 0.18); x.fill(); };
+}
+/** 파는 테마 칸: 그림(game/art/theme-cells.webp)이 있으면 그림 (+ after = 그림 위에 얹는 코드 그림), 없으면 예전 코드 칸 */
+function artCell(id, code, after) {
+  return (x, X, Y, S, alt, T, r, c) => { if (!themeCellSprite(x, id, X, Y, S, alt)) { code(x, X, Y, S, alt, T, r, c); return; } after?.(x, X, Y, S, alt, T, r, c); };
 }
 function jellyCell(x, X, Y, S, alt) {
   rr(x, X + 2, Y + 2, S - 4, S - 4, S * 0.32);
@@ -46,6 +50,11 @@ const NEON = ['255,80,200', '80,220,255', '170,110,255', '120,255,170'];
 function neonCell(x, X, Y, S, alt, T, r, c) {
   rr(x, X + 2.5, Y + 2.5, S - 5, S - 5, S * 0.18);
   x.fillStyle = alt ? '#0f0f2c' : '#0b0b22'; x.fill();
+  neonLine(x, X, Y, S, alt, T, r, c, true);
+}
+/** 네온 줄: 칸마다 색이 다르고 천천히 밝아졌다 어두워진다 (그림 칸 위에도 얹는다) */
+function neonLine(x, X, Y, S, _alt, T, r, c, keep) {
+  if (!keep) rr(x, X + 3.5, Y + 3.5, S - 7, S - 7, S * 0.16);
   const col = NEON[(r + c) % NEON.length], a = 0.35 + 0.15 * Math.sin(T * 2 + (r + c) * 0.6);
   x.strokeStyle = 'rgba(' + col + ',' + a.toFixed(3) + ')'; x.lineWidth = 1.5; x.stroke();
 }
@@ -103,11 +112,11 @@ function santaHat(x) {
 const BASE = { board: css(PANG.board), cell: css(PANG.cell), cellAlt: css(PANG.cellAlt) };
 export const THEMES = [
   { id: 'basic', name: '기본', icon: '✨', desc: '밤하늘 판에서 빛나는 정령들', board: BASE.board, cell: basicCell(BASE) },
-  { id: 'jelly', name: '젤리 사탕', icon: '🍬', desc: '말랑말랑 젤리 칸과 분홍 하늘', board: '#4a2c66', cell: jellyCell, page: 'linear-gradient(180deg,#ffb8d9 0,#e7c8ff 300px,#ffe6f2 100%)' },
-  { id: 'gem', name: '보석함', icon: '💎', desc: '깎은 보석 칸과 반짝이는 금테', board: '#121430', cell: gemCell, over: (x, W, H, T) => { twinkle(x, W, H, T); goldFrame(x, W, H); }, page: 'linear-gradient(180deg,#2c2f6e 0,#5a3f8c 300px,#8a6bb0 100%)' },
-  { id: 'wood', name: '원목 장난감', icon: '🪵', desc: '나뭇결이 살아 있는 원목 판', board: '#3e2614', cell: woodCell, page: 'linear-gradient(180deg,#8fcf8a 0,#cfe8c2 300px,#f3e2bf 100%)' },
-  { id: 'neon', name: '네온 오락실', icon: '🌃', desc: '깜깜한 판에 빛나는 네온 칸', board: '#05051a', cell: neonCell, over: (x, W, H, T) => neonFrame(x, W, H, T), page: 'linear-gradient(180deg,#0b0b1e 0,#22123c 300px,#3a1450 100%)' },
-  { id: 'xmas', name: '크리스마스', icon: '🎄', desc: '눈 내리는 전나무 판 · 산타 모자 정령', board: '#0f3324', cell: xmasCell, hat: santaHat, over: (x, W, H, T) => { snow(x, W, H, T, Math.round(W * H / 6000)); candyBorder(x, W, H, T); }, page: 'linear-gradient(180deg,#1b2a5c 0,#3a2a60 300px,#7a1f2e 100%)' },
+  { id: 'jelly', name: '젤리 사탕', icon: '🍬', desc: '말랑말랑 젤리 칸과 분홍 하늘', board: '#4a2c66', cell: artCell('jelly', jellyCell), page: 'linear-gradient(180deg,#ffb8d9 0,#e7c8ff 300px,#ffe6f2 100%)' },
+  { id: 'gem', name: '보석함', icon: '💎', desc: '깎은 보석 칸과 반짝이는 금테', board: '#121430', cell: artCell('gem', gemCell), over: (x, W, H, T) => { twinkle(x, W, H, T); goldFrame(x, W, H); }, page: 'linear-gradient(180deg,#2c2f6e 0,#5a3f8c 300px,#8a6bb0 100%)' },
+  { id: 'wood', name: '원목 장난감', icon: '🪵', desc: '나뭇결이 살아 있는 원목 판', board: '#3e2614', cell: artCell('wood', woodCell), page: 'linear-gradient(180deg,#8fcf8a 0,#cfe8c2 300px,#f3e2bf 100%)' },
+  { id: 'neon', name: '네온 오락실', icon: '🌃', desc: '깜깜한 판에 빛나는 네온 칸', board: '#05051a', cell: artCell('neon', neonCell, neonLine), over: (x, W, H, T) => neonFrame(x, W, H, T), page: 'linear-gradient(180deg,#0b0b1e 0,#22123c 300px,#3a1450 100%)' },
+  { id: 'xmas', name: '크리스마스', icon: '🎄', desc: '눈 내리는 전나무 판 · 산타 모자 정령', board: '#0f3324', cell: artCell('xmas', xmasCell), hat: santaHat, over: (x, W, H, T) => { snow(x, W, H, T, Math.round(W * H / 6000)); candyBorder(x, W, H, T); }, page: 'linear-gradient(180deg,#1b2a5c 0,#3a2a60 300px,#7a1f2e 100%)' },
 ];
 export const themeOf = id => THEMES.find(t => t.id === id) ?? THEMES[0];
 
