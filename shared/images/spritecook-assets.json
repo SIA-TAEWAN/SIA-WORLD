@@ -331,6 +331,60 @@
       "credits": 12,
       "settings": "16:9 include 1K medium, style_asset_ids=로비 카드 시아탱크(4431bd2b-9d8c-4fdd-b34d-5e7a3d06f3c5) · 레이스(3f07cec9-461f-4db7-ad2c-c0461e79d226)",
       "date": "2026-12-17"
+    },
+    {
+      "asset_id": "70f6ac47-e31f-4427-accb-f2595b9e43a4",
+      "sha12": "6b26e3712b74",
+      "label": "로비 묶음 카드 카드·카지노 (민트 탁자에서 카드 든 호랑이 · 화투 치는 토끼 · 칩 미는 용 · 룰렛 보는 쥐) → shared/images/group-cards.webp (art/spritecook/lobby/build.py: 16:10 가운데 자르기 640x400 webp 88, sha12 = 받은 원본 raw/group-cards.png — 내용은 JPEG). shared/games.js GROUPS 의 image",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "16:9 include 1K medium, style_asset_ids=묶음 카드 가로본능(614976f2-77f8-4680-8af6-c04b116f4b66) · 로비 카드 카지노(f676e934-0148-4f52-9cdb-033f37ee6c3b)",
+      "date": "2026-12-18"
+    },
+    {
+      "asset_id": "60000cc4-5047-4e8f-89fc-84264e540850",
+      "sha12": "1f731b6005b9",
+      "label": "로비 묶음 카드 모험·RPG (탑으로 가는 언덕길의 나무칼 호랑이 · 지도 토끼 · 배낭 용 · 원숭이, 바위 뒤 도깨비 · 보물 상자) → shared/images/group-rpg.webp (art/spritecook/lobby/build.py: 16:10 가운데 자르기 640x400 webp 88, sha12 = 받은 원본 raw/group-rpg.png — 내용은 JPEG). shared/games.js GROUPS 의 image",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "16:9 include 1K medium, style_asset_ids=묶음 카드 가로본능(614976f2-77f8-4680-8af6-c04b116f4b66) · 로비 카드 열두길(5565d6c2-41e7-4760-bde6-7ebe13c8420a)",
+      "date": "2026-12-18"
+    },
+    {
+      "asset_id": "6a5ef7ef-0fe6-4062-86c1-31488f2bfd02",
+      "sha12": "125add63f930",
+      "label": "로비 묶음 카드 액션·슈팅 (빨간 프로펠러 비행기 토끼 · 기운 구슬 던지는 호랑이 · 달리는 개, 튕겨 나가는 요괴 셋) → shared/images/group-action.webp (art/spritecook/lobby/build.py: 16:10 가운데 자르기 640x400 webp 88, sha12 = 받은 원본 raw/group-action.png — 내용은 JPEG). shared/games.js GROUPS 의 image",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "16:9 include 1K medium, style_asset_ids=묶음 카드 가로본능(614976f2-77f8-4680-8af6-c04b116f4b66) · 로비 카드 서바이벌(c2d37810-2f8b-439b-930f-bbe058d305cb)",
+      "date": "2026-12-18"
+    },
+    {
+      "asset_id": "41fc2100-e2c9-434e-a78b-eab9f54726c0",
+      "sha12": "a0e906238e75",
+      "label": "로비 묶음 카드 스포츠 (배구 스파이크 호랑이 · 막는 토끼 · 트랙을 달리는 말 · 응원하는 돼지) → shared/images/group-sports.webp (art/spritecook/lobby/build.py: 16:10 가운데 자르기 640x400 webp 88, sha12 = 받은 원본 raw/group-sports.png — 내용은 JPEG). shared/games.js GROUPS 의 image",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "16:9 include 1K medium, style_asset_ids=묶음 카드 가로본능(614976f2-77f8-4680-8af6-c04b116f4b66) · 로비 카드 레이스(3f07cec9-461f-4db7-ad2c-c0461e79d226)",
+      "date": "2026-12-18"
+    },
+    {
+      "asset_id": "a7eb0d83-cab3-43b6-8f73-38bfa83cd5cb",
+      "sha12": "ed8eb596ae3e",
+      "label": "로비 묶음 카드 퍼즐·전략 (구슬 · 블록 판 앞에서 고민하는 호랑이 · 블록 놓는 토끼 · 퍼즐 조각 원숭이 · 바둑판 뱀; 첫 시안 4f569c87-293c-481c-96eb-25033f62989e 의 돌기 달린 블록을 매끈한 블록으로 고친 것, 12 + 12 크레딧) → shared/images/group-puzzle.webp (art/spritecook/lobby/build.py: 16:10 가운데 자르기 640x400 webp 88, sha12 = 받은 원본 raw/group-puzzle.png — 내용은 JPEG). shared/games.js GROUPS 의 image",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 24,
+      "settings": "16:9 include 1K medium, style_asset_ids=묶음 카드 가로본능(614976f2-77f8-4680-8af6-c04b116f4b66) · 로비 카드 블럭스와이프(8564b7f4-f710-47f0-b85c-c36c2dfe44b3), 고칠 때 edit_asset_id=첫 시안",
+      "date": "2026-12-18"
+    },
+    {
+      "asset_id": "9dfddd23-fb0f-4221-aba2-e6ca8e5c244d",
+      "sha12": "c453e015a20c",
+      "label": "로비 묶음 카드 키우기 (기와집 마당 텃밭에 물 주는 소 · 바구니 든 양 · 아기 고양이를 쓰다듬는 토끼 · 울타리 고치는 닭) → shared/images/group-grow.webp (art/spritecook/lobby/build.py: 16:10 가운데 자르기 640x400 webp 88, sha12 = 받은 원본 raw/group-grow.png — 내용은 JPEG). shared/games.js GROUPS 의 image",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "settings": "16:9 include 1K medium, style_asset_ids=묶음 카드 가로본능(614976f2-77f8-4680-8af6-c04b116f4b66) · 로비 카드 마을(f8028156-1dd6-45b1-9e38-8c514b070187)",
+      "date": "2026-12-18"
     }
   ]
 }

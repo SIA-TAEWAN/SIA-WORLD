@@ -101,12 +101,12 @@ export const GAMES = [
  */
 export const GROUPS = [
   { id: 'knights', icon: '⚔️', name: '엘리멘탈 나이츠', top: true, games: ['knights'] },
-  { id: 'cards', icon: '🃏', name: '카드·카지노', games: ['matgo', 'casino'] },
-  { id: 'rpg', icon: '⚔️', name: '모험·RPG', games: ['twelve', 'tower', 'finger', 'card'] },
-  { id: 'action', icon: '🔥', name: '액션·슈팅', games: ['survival', 'ace', 'charge'] },
-  { id: 'sports', icon: '🏃', name: '스포츠', games: ['race', 'volleyball'] },
-  { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', games: ['pang', 'block', 'swipe', 'fruit', 'box', 'traffic', 'hive', 'bls', 'wall', 'defense'] },
-  { id: 'grow', icon: '🌱', name: '키우기', games: ['village', 'nyang', 'openvillage'] },
+  { id: 'cards', icon: '🃏', name: '카드·카지노', image: 'shared/images/group-cards.webp', games: ['matgo', 'casino'] },
+  { id: 'rpg', icon: '⚔️', name: '모험·RPG', image: 'shared/images/group-rpg.webp', games: ['twelve', 'tower', 'finger', 'card'] },
+  { id: 'action', icon: '🔥', name: '액션·슈팅', image: 'shared/images/group-action.webp', games: ['survival', 'ace', 'charge'] },
+  { id: 'sports', icon: '🏃', name: '스포츠', image: 'shared/images/group-sports.webp', games: ['race', 'volleyball'] },
+  { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', image: 'shared/images/group-puzzle.webp', games: ['pang', 'block', 'swipe', 'fruit', 'box', 'traffic', 'hive', 'bls', 'wall', 'defense'] },
+  { id: 'grow', icon: '🌱', name: '키우기', image: 'shared/images/group-grow.webp', games: ['village', 'nyang', 'openvillage'] },
   { id: 'landscape', icon: '📱', turn: true, name: '가로본능', image: 'shared/images/group-landscape.webp', games: ['tank', 'walk', 'bubble', 'war', 'dungeon', 'yokai', 'dodge', 'siege'] },
 ];
 

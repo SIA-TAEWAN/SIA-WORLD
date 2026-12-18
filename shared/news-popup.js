@@ -122,7 +122,8 @@ const CSS = `
 .sia-news-count {
   position: absolute; top: 8px; right: 8px;
   padding: 2px 10px; border-radius: 999px;
-  background: var(--pill, rgba(0, 0, 0, 0.25)); color: var(--white, #fff);
+  background: var(--outline, #2a1a10); color: var(--white, #fff);
+  border: 2px solid var(--white, #fff);
   font-size: 14px; line-height: 20px;
 }
 .sia-news-btns { display: flex; gap: 10px; width: 100%; justify-content: center; }
