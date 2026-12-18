@@ -1,8 +1,19 @@
 {
-  "_note": "시아과일 바탕 · 효과 그림 (2026-12-18). 과일 11장(assets/fruits/default)은 주인이 만든 그림이라 여기 없다 — 다시 그리지 않는다. 모델: box · back = gemini-nano-banana-2.1 (1K · 9:16 · 도트 아님 · 배경 포함, 768×1376), fx = gemini-nano-banana-3 (1K · 1:1 · 투명 배경, 1024×1024, 2×2 네 조각). 원본은 art/spritecook/fruit/raw/ (git 에 없음), python art/spritecook/fruit/build.py 가 games/fruit/assets/art/ 로 자르고 줄인다. sha12 = 원본 PNG, out_sha12 = 게임에 넣은 webp. 크레딧 36 (12 × 3)",
+  "_note": "시아과일 바탕 · 효과 그림 (2026-12-18). 과일 11장(assets/fruits/default)은 주인이 만든 그림이라 여기 없다 — 다시 그리지 않는다. 모델: box · back = gemini-nano-banana-2.1 (1K · 9:16 · 도트 아님 · 배경 포함, 768×1376), fx = gemini-nano-banana-3 (1K · 1:1 · 투명 배경, 1024×1024, 2×2 네 조각). 원본은 art/spritecook/fruit/raw/ (git 에 없음), python art/spritecook/fruit/build.py 가 games/fruit/assets/art/ 로 자르고 줄인다. sha12 = 원본 PNG, out_sha12 = 게임에 넣은 webp. 크레딧 36 (12 × 3). 2차(2026-12-18 오후): 파는 테마 5종의 상자 안 box-<id> · 화면 바탕 back-<id> (9:16, 768×1376) 와 기본 테마의 넓은 화면용 back-wide (16:9, 1376×768) — 모두 gemini-nano-banana-2.1 · 1K · 도트 아님 · 배경 포함, 화풍 기준 = 오전의 box · back. 크레딧 132 (12 × 11)",
   "assets": [
     { "asset_id": "01ae1ce3-5e41-4593-8142-59229e8e2a79", "sha12": "f350b353a29f", "label": "fruit box interior (나무 상자 안)", "raw": "box.png", "out": "assets/art/box.webp", "out_sha12": "6d384e83b8cc" },
     { "asset_id": "60eb39df-95d4-45d9-b467-429edc73e53f", "sha12": "c94371b39f41", "label": "fruit page backdrop (과수원 하늘)", "raw": "back.png", "out": "assets/art/back.webp", "out_sha12": "f68a4f12b33f" },
-    { "asset_id": "9069da87-53db-4f32-8d46-645cb2006f23", "sha12": "00c12c1b533a", "label": "fruit merge fx sheet (얼룩 · 방울 · 반짝이 · 잎)", "raw": "fx.png", "out": "assets/art/fx.webp", "out_sha12": "1364b2c9ba51" }
+    { "asset_id": "9069da87-53db-4f32-8d46-645cb2006f23", "sha12": "00c12c1b533a", "label": "fruit merge fx sheet (얼룩 · 방울 · 반짝이 · 잎)", "raw": "fx.png", "out": "assets/art/fx.webp", "out_sha12": "1364b2c9ba51" },
+    { "asset_id": "d1a2b704-f173-4050-884d-f0cb6cd4f5b2", "sha12": "b40491313901", "label": "fruit page backdrop wide (과수원 가로, 넓은 화면)", "raw": "back-wide.png", "out": "assets/art/back-wide.webp", "out_sha12": "fd6bc9a1063d" },
+    { "asset_id": "7e7b8990-d6dd-4292-828e-bc8bc632c4e7", "sha12": "753af235d264", "label": "jelly theme box interior (젤리 사탕 상자 안)", "raw": "box-jelly.png", "out": "assets/art/box-jelly.webp", "out_sha12": "6980de0c3bc0" },
+    { "asset_id": "b5693744-0e8b-4022-90bf-0adb3c5765cf", "sha12": "d085f493d14d", "label": "jelly theme page backdrop (사탕 나라)", "raw": "back-jelly.png", "out": "assets/art/back-jelly.webp", "out_sha12": "cdeae821e998" },
+    { "asset_id": "f97b474b-db47-40ab-a028-e4dc9d1fb934", "sha12": "c88aa050128b", "label": "gem theme box interior (보석함 벨벳)", "raw": "box-gem.png", "out": "assets/art/box-gem.webp", "out_sha12": "22f677c95a23" },
+    { "asset_id": "9b138605-9f0a-45cd-82c3-03fd706259f1", "sha12": "683ab0fe7207", "label": "gem theme page backdrop (보물 방)", "raw": "back-gem.png", "out": "assets/art/back-gem.webp", "out_sha12": "8ff863371ccb" },
+    { "asset_id": "d031a92f-98ba-4347-8d5a-7841661515ad", "sha12": "dc70975e132d", "label": "wood theme box interior (원목 장난감 상자 안)", "raw": "box-wood.png", "out": "assets/art/box-wood.webp", "out_sha12": "a4c38ef03b30" },
+    { "asset_id": "c939285d-1c57-4203-b9ed-2e917eafb151", "sha12": "cad93eb2b71a", "label": "wood theme page backdrop (장난감 방)", "raw": "back-wood.png", "out": "assets/art/back-wood.webp", "out_sha12": "5f2236faa2be" },
+    { "asset_id": "542ccc43-e838-4eeb-8824-6cb7b82eccb8", "sha12": "830da4ef2898", "label": "neon theme box interior (네온 격자)", "raw": "box-neon.png", "out": "assets/art/box-neon.webp", "out_sha12": "07c037bd8a19" },
+    { "asset_id": "d63da44b-2246-465f-80c5-5070241fea10", "sha12": "97a864a1aeb7", "label": "neon theme page backdrop (네온 거리)", "raw": "back-neon.png", "out": "assets/art/back-neon.webp", "out_sha12": "d17af1c6b312" },
+    { "asset_id": "8c696385-f8f3-4601-8277-8aff67487efc", "sha12": "e1efb304146c", "label": "xmas theme box interior (전나무 무늬 · 눈)", "raw": "box-xmas.png", "out": "assets/art/box-xmas.webp", "out_sha12": "8826ae00da92" },
+    { "asset_id": "d82f2f53-3e96-4fe3-af13-38717feb4b40", "sha12": "be7b0e7ab92e", "label": "xmas theme page backdrop (눈 내리는 마을)", "raw": "back-xmas.png", "out": "assets/art/back-xmas.webp", "out_sha12": "19cce1603d1e" }
   ]
 }
