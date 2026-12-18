@@ -1,6 +1,6 @@
 /**
  * 시아피구 그림 주소 (목록은 ASSETS.md):
- *  - 시아피구 전용 그림 src/art/*.webp (SpriteCook, art/build.py 가 만든다 — 배경 · 공 · 요괴 주장 동작 · 필살슛 꼬리 · 컷인 집중선 · 아이콘 · 트로피)
+ *  - 시아피구 전용 그림 src/art/*.webp (SpriteCook, art/build.py 가 만든다 — 배경 · 공 · 요괴 동작 · 필살슛 꼬리 · 맞음 효과 · 컷인 집중선 · 아이콘 · 트로피)
  *  - 십이지 · 고양이: 공용 옆모습 동작 시트 shared/images/side/<id>.png (960×384, 192px 칸 5×2, 오른쪽을 봄) — 실행 중에 부른다
  *    칸: 0 서기 · 1~4 달리기 · 5 뛰어오르기 · 6 떨어지기 · 7 맞음 · 8 공격(던지기) · 9 매달리기(받기 — 두 팔을 듦). 발끝 y 186, 서 있는 키 168
  *  - 컷인 얼굴: shared/images/zodiac/face/<id>.png
@@ -58,6 +58,11 @@ export const artUrl = (name: string): string | null => ART[`./art/${name}.webp`]
 /** 요괴 동작 시트 (2026-12-18 부터 요괴 30명 모두; 없는 id 는 null → 한 장 그림): 가로 4칸 = 달리기 1 · 달리기 2 · 던지기 · 맞음, 왼쪽을 봄. 칸 크기는 art/build.py 와 같다 (unit = 서 있는 키 H 에 해당하는 px) */
 export const capUrl = (id: string): string | null => artUrl(`cap-${id}`);
 export const CAP = { w: 288, h: 240, feet: 228, unit: 190, run: [0, 1], attack: 2, hurt: 3 } as const;
+/** 요괴 서기 · 받기 · 점프 · 숙이기 시트 (2026-12-18, 요괴 30명; 없으면 null → 원래 한 장 그림): 가로 4칸, 왼쪽을 봄. 배율은 CAP 과 같다 (unit), 점프 칸이 커서 칸이 더 높다 */
+export const actUrl = (id: string): string | null => artUrl(`act-${id}`);
+export const ACT = { w: 288, h: 300, feet: 288, unit: 190, stand: 0, catch: 1, jump: 2, duck: 3 } as const;
+/** 맞음 별 · 탈락 먼지 · 받기 반짝 hitfx.webp: 4칸 × 3줄 (줄 = hit · out · catch), 칸 192 */
+export const HIT_FX = { cell: 192, frames: 4, hit: 0, out: 1, catch: 2 } as const;
 /**
  * 필살슛 꼬리 시트 shotfx.webp (십이지 · 고양이 9×3 칸) · shotfx2.webp (요괴 9×7 칸): 오른쪽으로 날아가는 모양 (머리가 오른쪽).
  * head · lead = 공이 놓이는 자리 (칸 왼쪽에서부터의 비율): 보통은 머리 속(head), 머리에 물건이 그려진 꼬리는 오른쪽 끝(lead)
