@@ -8,17 +8,18 @@
  *
  * 그림: 캐릭터 = 공용 옆모습 시트 (hero.ts), 보스 12 · 요괴 9 = 이 게임 동작 시트, 나머지 요괴 = 시아던전 시트 (assets.ts sheetOf, looks.ts FOE_ART · BOSS_ART),
  * 배경 · 지형 · 소품 (항아리 · 궤짝 · 깃발 · 문 · 열쇠 · 구슬 · 바위 · 함정 밑동 · 발판) = 이 게임 그림 (public/art, ASSETS.md).
- * 이 게임 그림을 못 읽으면 전에 쓰던 그림 (던전 시트 · 공용 지역 배경) 이나 코드 도형으로 그린다. 투사체 · 예고 · 물 · 용암은 코드 도형.
+ * 물 · 용암 = 속 무늬 그림을 물결 모양으로 채움 (drawLiquid), 투사체 · 적 탄 · 파도 = 그림 (public/art/shot, sprite).
+ * 이 게임 그림을 못 읽으면 전에 쓰던 그림 (던전 시트 · 공용 지역 배경) 이나 코드 도형으로 그린다. 예고 표시는 읽기 쉽게 코드 도형 그대로.
  */
 import {
   ADIR, BOSSES, BST, CHARS, CHEST_RISE, CRUMBLE, DEAD_TICKS, DOOR, FOES, FST, HAZARDS, ITEM_BLINK, ITEM_LIFE, MODE, SUB, T, TILE, VIEW_H, VIEW_W,
-  bossBox, hazardPhase, meleeBox, platPos, shotSpec, tileAt,
+  bodyBox, bossBox, foeBox, hazardPhase, meleeBox, platPos, shotSpec, tileAt,
   type BossState, type Foe, type Run, type Shot, type YokaiEvent,
 } from '../rules.ts';
-import { artFailed, bgUrl, faceUrl, img, itemUrl, pfxUrl, propUrl, regionUrl, sheetOf, sideUrl, tileUrl, type FoeSheet, type ItemArt } from '../assets.ts';
+import { artFailed, bgUrl, faceUrl, img, itemUrl, pfxUrl, propUrl, regionUrl, sheetOf, shotUrl, sideUrl, tileUrl, type FoeSheet, type ItemArt } from '../assets.ts';
 import { PixelFx } from '../../../../shared/pixelfx.js';
 import { FRAME, drawHero, heroArt } from './hero.ts';
-import { BOSS_ART, FOE_ART, OWN_TINT, themeOf, type FoeArt, type ThemeLook } from './looks.ts';
+import { BOSS_ART, FOE_ART, OWN_TINT, liquidOf, themeOf, type FoeArt, type ThemeLook } from './looks.ts';
 
 export interface ViewBox { s: number; offX: number; offY: number; cssW: number; cssH: number; dpr: number }
 
@@ -99,6 +100,30 @@ function prop(ctx: CanvasRenderingContext2D, name: string, x: number, y: number,
   ctx.drawImage(p, x, y, w, h);
   return true;
 }
+/**
+ * 투사체 그림 한 장을 (x, y) 가운데에: long = 긴 쪽 길이 (세계 px), rot = 돌림 (그림은 오른쪽으로 날아가는 모양), flip = 좌우 뒤집기.
+ * 아직이거나 못 읽었으면 false (부르는 쪽이 코드 도형으로)
+ */
+function sprite(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, long: number, rot = 0, flip = false, sy = 1): boolean {
+  const p = img(shotUrl(name));
+  if (!p) return false;
+  const k = long / Math.max(p.naturalWidth, p.naturalHeight);
+  const w = p.naturalWidth * k, h = p.naturalHeight * k;
+  ctx.save();
+  ctx.translate(x, y);
+  if (rot) ctx.rotate(rot);
+  ctx.scale(flip ? -1 : 1, sy);
+  ctx.drawImage(p, -w / 2, -h / 2, w, h);
+  ctx.restore();
+  return true;
+}
+/** 캐릭터 → 투사체 그림 */
+const SHOT_ART: Record<string, string> = {
+  rat: 'shuriken', rabbit: 'mochi', dragon: 'pearl', snake: 'poison', horse: 'spear', sheep: 'wool', rooster: 'feather', dog: 'bone', pig: 'gourd',
+};
+const BULLET_ART = ['fire', 'arrow', 'orb', 'drop', 'rock', 'icicle', 'meteor', 'shock'] as const;
+/** 물결 높이 (칸 위에서 몇 px 아래가 수면인가) — 칸 경계에서도 이어지게 세계 x 로 */
+const surfY = (x: number, t: number) => 6 + Math.sin(t * 2.2 + x * 0.045) * 2.2 + Math.sin(t * 1.3 - x * 0.1) * 1.1;
 /** 지형 조각 그림 이름 (buildSection · 무너지는 바닥) */
 const TILE_PARTS = ['plank', 'ladder', 'spike', 'ice', 'conv', 'crumble'] as const;
 
@@ -136,6 +161,10 @@ export class Scene {
   private meleeT = 0;
   /** 날씨를 마지막으로 움직인 this.time */
   private wxT = 0;
+  /** 물 · 용암 무늬 (그림 하나에 하나씩) */
+  private pats = new Map<HTMLImageElement, CanvasPattern | null>();
+  /** 개발용: 판정 상자를 겹쳐 그린다 (?local=1 에서 `__yokai.play.scene.debug = true`) — 그림과 판정이 어긋났는지 볼 때 */
+  debug = false;
 
   constructor(run: Run, char: string) {
     this.run = run;
@@ -146,6 +175,13 @@ export class Scene {
     img(tileUrl(run.world.def.theme));
     for (const n of TILE_PARTS) img(tileUrl(n));
     const w = run.world;
+    const liq = liquidOf(w.def.theme);
+    img(tileUrl(liq.water));
+    img(tileUrl('lava'));
+    for (const n of BULLET_ART) img(shotUrl(n));
+    img(shotUrl(liq.fireWave ? 'wave-fire' : 'wave'));
+    if (SHOT_ART[char]) img(shotUrl(SHOT_ART[char]));
+    img(propUrl('drip'));
     const water: number[] = [], lava: number[] = [];
     for (let i = 0; i < w.tiles.length; i++) {
       if (w.tiles[i] === T.water) water.push(i);
@@ -346,6 +382,7 @@ export class Scene {
     const fpx = s.x / SUB, fpy = s.y / SUB;
     this.pfx.draw(ctx, it => it.follow ? [fpx + it.x, fpy + it.y, 1] : [it.x, it.y, 1]);
     this.drawBossEdge(ctx, camX, x0, x1, camY);
+    if (this.debug) this.drawDebug(ctx);
     // 맵 밖 (왼쪽 · 오른쪽 · 아래)
     ctx.fillStyle = 'rgba(10,6,10,0.88)';
     if (x0 < 0) ctx.fillRect(x0, y0, -x0, y1 - y0);
@@ -383,6 +420,17 @@ export class Scene {
       ctx.fillRect(0, 0, v.cssW, v.cssH);
       ctx.globalAlpha = 1;
     }
+  }
+
+  private drawDebug(ctx: CanvasRenderingContext2D): void {
+    const s = this.run.s;
+    ctx.lineWidth = 1;
+    const box = (b: readonly number[], col: string) => { ctx.strokeStyle = col; ctx.strokeRect(b[0] + 0.5, b[1] + 0.5, b[2] - b[0], b[3] - b[1]); };
+    box(bodyBox(s), '#00FF66');
+    for (const f of s.foes) box(foeBox(f), '#FF00FF');
+    if (s.boss) box(bossBox(s.boss), '#FF0000');
+    for (const b of s.bullets) box([b.x / SUB - b.hw, b.y / SUB - b.hh, b.x / SUB + b.hw, b.y / SUB + b.hh], '#FFFF00');
+    for (const sh of s.shots) { const sp = shotSpec(s.char as never, sh); box([sh.x / SUB - sp.hw, sh.y / SUB - sp.hh, sh.x / SUB + sp.hw, sh.y / SUB + sp.hh], '#00FFFF'); }
   }
 
   // ---------- 배경
@@ -459,29 +507,8 @@ export class Scene {
     }
     // 움직이는 칸: 물 · 용암 · 무너지는 바닥
     const s = this.run.s;
-    const t = this.time;
     const vis = (c: number, r: number) => c * TILE + TILE >= x0 && c * TILE <= x1 && r * TILE + TILE >= y0 && r * TILE <= y1;
-    for (const kind of ['water', 'lava'] as const) {
-      for (const idx of this.dyn[kind]) {
-        const c = idx % w.W, r = (idx / w.W) | 0;
-        if (!vis(c, r)) continue;
-        const x = c * TILE, y = r * TILE;
-        const top = !this.wet[kind].has(idx - w.W);
-        ctx.fillStyle = kind === 'water' ? 'rgba(70,150,210,0.72)' : '#E8501A';
-        const wave = top ? 6 + Math.sin(t * 3 + c * 0.9) * 2 : 0;
-        ctx.fillRect(x, y + wave, TILE, TILE - wave);
-        if (top) {
-          ctx.fillStyle = kind === 'water' ? 'rgba(220,240,255,0.85)' : '#FFD34D';
-          ctx.fillRect(x, y + wave, TILE, 3);
-          if (kind === 'lava' && ((c * 7 + Math.floor(t * 3)) % 5 === 0)) {
-            ctx.beginPath(); ctx.arc(x + 16, y + wave + 6 - ((t * 20) % 8), 3, 0, TAU); ctx.fill();
-          }
-        } else if (kind === 'lava') {
-          ctx.fillStyle = 'rgba(255,200,60,.25)';
-          ctx.fillRect(x + ((c * 13) % 20), y + ((r * 7) % 24), 6, 4);
-        }
-      }
-    }
+    for (const kind of ['water', 'lava'] as const) this.drawLiquid(ctx, kind, vis);
     for (let k = 0; k < w.crumbles.length; k++) {
       const idx = w.crumbles[k];
       const c = idx % w.W, r = (idx / w.W) | 0;
@@ -505,6 +532,102 @@ export class Scene {
       }
       if (st > 0) { ctx.fillStyle = 'rgba(255,77,109,.35)'; ctx.fillRect(x, y, TILE, 14); }
     }
+  }
+
+  /**
+   * 물 · 용암: 보이는 칸을 길 하나로 모아 (수면 칸은 물결 모양) 속 무늬 그림으로 한 번에 채운다 — 무늬는 천천히 흐르고,
+   * 수면에는 밝은 물마루 선. 그림을 못 읽으면 예전 색 면. 판정 칸은 그대로다 (화면만).
+   */
+  private drawLiquid(ctx: CanvasRenderingContext2D, kind: 'water' | 'lava', vis: (c: number, r: number) => boolean): void {
+    const w = this.run.world;
+    const t = this.time;
+    const cells = this.dyn[kind];
+    if (!cells.length) return;
+    const liq = liquidOf(w.def.theme);
+    const body = new Path2D(), crest = new Path2D();
+    const tops: number[] = [];
+    let any = false;
+    for (const idx of cells) {
+      const c = idx % w.W, r = (idx / w.W) | 0;
+      if (!vis(c, r)) continue;
+      any = true;
+      const x = c * TILE, y = r * TILE;
+      if (this.wet[kind].has(idx - w.W)) { body.rect(x, y, TILE, TILE); continue; }
+      tops.push(idx);
+      body.moveTo(x, y + TILE);
+      for (let k = 0; k <= 4; k++) { const px = x + k * 8; body.lineTo(px, y + surfY(px, t)); }
+      body.lineTo(x + TILE, y + TILE);
+      body.closePath();
+      crest.moveTo(x, y + surfY(x, t));
+      for (let k = 1; k <= 4; k++) { const px = x + k * 8; crest.lineTo(px, y + surfY(px, t)); }
+    }
+    if (!any) return;
+    const pic = img(tileUrl(kind === 'water' ? liq.water : 'lava'));
+    let pat: CanvasPattern | null = null;
+    if (pic) {
+      pat = this.pats.get(pic) ?? null;
+      if (!this.pats.has(pic)) { pat = ctx.createPattern(pic, 'repeat'); this.pats.set(pic, pat); }
+    }
+    ctx.save();
+    if (pat) {
+      // 그림 384 px = 6칸 (192 px). 두 겹을 다른 빠르기로 흘려서 일렁이게
+      const flow = kind === 'water' ? 14 : 5;
+      const set = (dx: number, dy: number) => { try { pat!.setTransform(new DOMMatrix([0.5, 0, 0, 0.5, dx, dy])); } catch { /* 옛 브라우저: 멈춘 무늬 */ } };
+      ctx.globalAlpha = kind === 'water' ? 0.9 : 1;
+      ctx.fillStyle = pat;
+      set(-((t * flow) % 192), Math.sin(t * 0.8) * 3);
+      ctx.fill(body);
+      ctx.globalAlpha = kind === 'water' ? 0.3 : 0.35;
+      set((t * flow * 0.6) % 192 + 70, 96 + Math.cos(t * 0.7) * 3);
+      ctx.fill(body);
+      ctx.globalAlpha = 1;
+      if (liq.shade > 0 && kind === 'water') { ctx.fillStyle = `rgba(12,10,32,${liq.shade})`; ctx.fill(body); }
+    } else {
+      ctx.fillStyle = kind === 'water' ? 'rgba(70,150,210,0.72)' : '#E8501A';
+      ctx.fill(body);
+    }
+    // 수면: 어두운 밑줄 + 밝은 물마루 (용암은 노란 불빛)
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.translate(0, 3);
+    ctx.strokeStyle = kind === 'water' ? 'rgba(20,50,90,.28)' : 'rgba(150,40,10,.5)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke(crest);
+    ctx.translate(0, -3);
+    ctx.strokeStyle = kind === 'water' ? liq.foam : '#FFE27A';
+    ctx.lineWidth = 3;
+    ctx.stroke(crest);
+    for (const idx of tops) {
+      const c = idx % w.W, r = (idx / w.W) | 0;
+      const x = c * TILE, y = r * TILE;
+      if (kind === 'lava') {
+        // 위로 번지는 열기 + 터지는 방울
+        const g = ctx.createLinearGradient(0, y - 14, 0, y + 8);
+        g.addColorStop(0, 'rgba(255,150,40,0)');
+        g.addColorStop(1, `rgba(255,170,50,${0.22 + 0.06 * Math.sin(t * 3)})`);
+        ctx.fillStyle = g;
+        ctx.fillRect(x, y - 14, TILE, 22);
+        const ph = (t * 0.7 + ((c * 37) % 10) / 10) % 1;
+        if ((c * 7 + Math.floor(t * 0.7 + ((c * 37) % 10) / 10)) % 3 === 0) {
+          const bx = x + 8 + ((c * 13) % 16), br = 2 + ph * 4;
+          ctx.fillStyle = '#FFD34D';
+          ctx.strokeStyle = '#B23A0E';
+          ctx.lineWidth = 1.5;
+          ctx.globalAlpha = ph > 0.85 ? (1 - ph) / 0.15 : 1;
+          ctx.beginPath(); ctx.arc(bx, y + surfY(bx, t) - br * 0.3, br, 0, TAU); ctx.fill(); ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+      } else if ((c * 5 + r) % 4 === 0) {
+        // 반짝임 (가끔)
+        const u = (t * 0.5 + ((c * 29) % 10) / 10) % 1;
+        if (u < 0.35) {
+          const gx = x + 6 + ((c * 11) % 20);
+          ctx.fillStyle = `rgba(255,255,255,${Math.sin((u / 0.35) * Math.PI) * 0.8})`;
+          ctx.fillRect(gx, y + surfY(gx, t) + 5, 7, 2);
+        }
+      }
+    }
+    ctx.restore();
   }
 
   /** 화면 하나(40칸)의 멈춰 있는 지형을 그림 한 장으로 */
@@ -811,16 +934,26 @@ export class Scene {
           this.warnMark(ctx, h.x, h.y - 50, warnU);
         }
       } else if (d.kind === 'drip' && !front) {
-        // 위에서 떨어지는 물줄기: 바위 틈 + 커지는 물방울
-        ctx.fillStyle = '#6A7A80';
-        ctx.fillRect(h.x - 14, h.y - 40, 28, 8);
-        ctx.strokeRect(h.x - 14, h.y - 40, 28, 8);
+        // 위에서 떨어지는 물줄기: 이끼 낀 바위 턱 (그림의 물 떨어지는 자리 = 왼쪽 1/4, 맨 아래) + 커지는 물방울
+        if (!prop(ctx, 'drip', h.x - 14, h.y - 66, 52, 37.5)) {
+          ctx.fillStyle = '#6A7A80';
+          ctx.fillRect(h.x - 14, h.y - 40, 28, 8);
+          ctx.strokeRect(h.x - 14, h.y - 40, 28, 8);
+        }
         if (ph.warn) {
-          const r = 3 + warnU * ((d.r ?? 12) - 3);
-          ctx.fillStyle = 'rgba(159,214,255,.9)';
-          ctx.beginPath(); ctx.arc(h.x, h.y - 30 + r, r, 0, TAU); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = `rgba(159,214,255,${warnU * 0.3})`;
-          ctx.fillRect(h.x - (d.r ?? 12), h.y - 30, (d.r ?? 12) * 2, 600);
+          const R = d.r ?? 12;
+          const r = 3 + warnU * (R - 3);
+          // 떨어질 길: 아래로 갈수록 옅어지는 띠 (예고가 찰수록 진하게)
+          const g = ctx.createLinearGradient(0, h.y - 30, 0, h.y + 330);
+          g.addColorStop(0, `rgba(159,214,255,${warnU * 0.42})`);
+          g.addColorStop(1, 'rgba(159,214,255,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(h.x - R, h.y - 30, R * 2, 360);
+          if (!sprite(ctx, 'drop', h.x, h.y - 30 + r, r * 2.9, 0, false, 1 + Math.sin(t * 18) * 0.06 * warnU)) {
+            ctx.fillStyle = 'rgba(159,214,255,.9)';
+            ctx.beginPath(); ctx.arc(h.x, h.y - 30 + r, r, 0, TAU); ctx.fill(); ctx.stroke();
+          }
+          if (warnU > 0.5) this.warnMark(ctx, h.x + 22, h.y - 14, warnU);
         }
       } else if (d.kind === 'pulse') {
         const hw = (d.w ?? 32) / 2, hh = d.h ?? 64;
@@ -845,30 +978,57 @@ export class Scene {
             this.warnMark(ctx, h.x, h.y - hh - 16, warnU);
           }
         } else if (ph.on) {
+          // 켜진 동안의 진행 (0→1): 처음 · 끝에 솟았다 꺼진다 (판정은 켜진 내내 같은 상자)
+          const u = (ph.c - d.warn) / (d.on ?? 1);
+          const grow = Math.min(1, u * 7, (1 - u) * 7);
           if (fire) {
-            const gr = ctx.createLinearGradient(0, h.y - hh, 0, h.y);
-            gr.addColorStop(0, 'rgba(255,224,102,.2)');
-            gr.addColorStop(0.4, 'rgba(255,154,46,.9)');
-            gr.addColorStop(1, 'rgba(232,80,26,1)');
-            ctx.fillStyle = gr;
-            ctx.beginPath();
-            ctx.moveTo(h.x - hw, h.y);
-            for (let k = 0; k <= 6; k++) {
-              const fx = h.x - hw + (k / 6) * hw * 2;
-              ctx.lineTo(fx, h.y - hh + Math.sin(t * 20 + k * 2) * 10 + (k % 2) * 14);
-            }
-            ctx.lineTo(h.x + hw, h.y);
-            ctx.closePath();
-            ctx.fill();
+            // 불기둥: 어두운 테두리 · 주황 몸 · 노란 속 세 겹 (다른 그림처럼 굵은 외곽선)
+            const flame = (k: number, top: number, wob: number) => {
+              const fw = hw * k, fh = hh * top * (0.55 + 0.45 * grow);
+              ctx.beginPath();
+              ctx.moveTo(h.x - fw, h.y - 2);
+              ctx.bezierCurveTo(h.x - fw * 1.25, h.y - fh * 0.35, h.x - fw * 0.5 + Math.sin(t * 13 + wob) * 5, h.y - fh * 0.6, h.x - fw * 0.45 + Math.sin(t * 9 + wob) * 4, h.y - fh * 0.82);
+              ctx.quadraticCurveTo(h.x - fw * 0.2, h.y - fh * 0.72, h.x + Math.sin(t * 11 + wob * 2) * 5, h.y - fh - Math.sin(t * 17 + wob) * 6);
+              ctx.quadraticCurveTo(h.x + fw * 0.15, h.y - fh * 0.7, h.x + fw * 0.5 + Math.sin(t * 10 + wob) * 4, h.y - fh * 0.78);
+              ctx.bezierCurveTo(h.x + fw * 0.55 + Math.sin(t * 14 + wob) * 5, h.y - fh * 0.55, h.x + fw * 1.25, h.y - fh * 0.3, h.x + fw, h.y - 2);
+              ctx.closePath();
+            };
+            const glow = ctx.createRadialGradient(h.x, h.y - hh * 0.4, 6, h.x, h.y - hh * 0.4, hh * 0.75);
+            glow.addColorStop(0, 'rgba(255,170,60,.35)');
+            glow.addColorStop(1, 'rgba(255,120,40,0)');
+            ctx.fillStyle = glow;
+            ctx.fillRect(h.x - hh, h.y - hh * 1.2, hh * 2, hh * 1.3);
+            flame(1, 1.02, 0);
+            ctx.fillStyle = '#E8501A'; ctx.fill();
+            ctx.strokeStyle = '#5A1A0A'; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.stroke();
+            flame(0.68, 0.8, 1.7);
+            ctx.fillStyle = '#FF9A2E'; ctx.fill();
+            flame(0.36, 0.55, 3.1);
+            ctx.fillStyle = '#FFE27A'; ctx.fill();
+            if (Math.random() < 0.5) this.add({ x: h.x + (Math.random() - 0.5) * hw * 1.4, y: h.y - hh * (0.5 + Math.random() * 0.5), vx: (Math.random() - 0.5) * 30, vy: -90, life: 0.4, size: 2.5, color: '#FFD34D', kind: 'dot' });
           } else {
-            ctx.fillStyle = 'rgba(80,160,220,.8)';
-            ctx.beginPath();
-            ctx.moveTo(h.x - hw, h.y);
-            ctx.quadraticCurveTo(h.x - hw * 0.4, h.y - hh * 1.4, h.x + hw * 0.2, h.y - hh);
-            ctx.quadraticCurveTo(h.x + hw * 0.7, h.y - hh * 0.6, h.x + hw, h.y);
-            ctx.closePath();
-            ctx.fill();
-            ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3; ctx.stroke();
+            // 파도: 물마루 그림 둘이 솟아오른다 (불 테마는 불 파도)
+            const name = liquidOf(w.def.theme).fireWave ? 'wave-fire' : 'wave';
+            const ww = hw + 6, wh = (hh + 14) * (0.35 + 0.65 * grow);
+            let ok = true;
+            for (const k of [0, 1]) {
+              const cx = h.x - hw / 2 + k * hw + Math.sin(t * 7 + k * 2) * 3;
+              const p = img(shotUrl(name));
+              if (!p) { ok = false; break; }
+              ctx.drawImage(p, cx - ww / 2, h.y - wh + 2, ww, wh);
+            }
+            if (ok) {
+              if (Math.random() < 0.6) this.add({ x: h.x + (Math.random() - 0.5) * hw * 2, y: h.y - hh * (0.6 + Math.random() * 0.5), vx: (Math.random() - 0.5) * 60, vy: -70, g: 260, life: 0.45, size: 2.2, color: name === 'wave' ? '#EAF6FF' : '#FFD9B0', kind: 'dot' });
+            } else {
+              ctx.fillStyle = 'rgba(80,160,220,.8)';
+              ctx.beginPath();
+              ctx.moveTo(h.x - hw, h.y);
+              ctx.quadraticCurveTo(h.x - hw * 0.4, h.y - hh * 1.4, h.x + hw * 0.2, h.y - hh);
+              ctx.quadraticCurveTo(h.x + hw * 0.7, h.y - hh * 0.6, h.x + hw, h.y);
+              ctx.closePath();
+              ctx.fill();
+              ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3; ctx.stroke();
+            }
           }
         }
       }
@@ -966,7 +1126,8 @@ export class Scene {
     const look = foeLook(d.id);
     const art = look.art;
     const H = d.h * look.scale;
-    const flash = f.flash > 0 ? 0.8 : 0;
+    // lift = 어두운 그림을 어두운 배경에서 띄우기 (같은 그림을 한 번 더 밝게 겹침)
+    const flash = f.flash > 0 ? 0.8 : art.lift ?? 0;
     const t = this.time;
     // 숨은 것 (땅속 강시 · 물귀신): 흙더미, 예고 = 흔들림 + 금
     if (d.kind === 'riser' && (f.st === FST.hidden || f.st === FST.warn)) {
@@ -1170,13 +1331,23 @@ export class Scene {
         const lo = room.x0 + d.hw + 24, hi = room.x1 - d.hw - 24;
         this.leapMark(ctx, Math.max(lo, Math.min(hi, this.run.s.x / SUB)), floor, d.hw, 0.35 + 0.5 * u, blink);
       } else if (pat.kind === 'wave') {
-        ctx.strokeStyle = `rgba(255,224,102,${blink})`;
-        ctx.lineWidth = 3;
+        // 양옆으로 퍼질 길: 땅에 붉은 띠 + 어두운 밑선을 깐 굵은 금 (배경이 붉거나 어두워도 보이게) + 나갈 쪽 화살표
+        ctx.lineCap = 'round';
         for (const dir of [-1, 1]) {
+          ctx.fillStyle = `rgba(255,77,109,${blink * 0.45})`;
+          ctx.fillRect(dir > 0 ? x + d.hw : x - d.hw - 190, floor - 28, 190, 28);
           ctx.beginPath();
-          for (let k = 0; k < 6; k++) { ctx.moveTo(x + dir * (d.hw + k * 30), floor - 2); ctx.lineTo(x + dir * (d.hw + k * 30 + 16), floor - 8 - (k % 2) * 6); }
+          for (let k = 0; k < 6; k++) { ctx.moveTo(x + dir * (d.hw + k * 30), floor - 2); ctx.lineTo(x + dir * (d.hw + k * 30 + 16), floor - 9 - (k % 2) * 7); }
+          ctx.strokeStyle = `rgba(42,26,16,${0.5 + blink * 0.5})`;
+          ctx.lineWidth = 6.5;
           ctx.stroke();
+          ctx.strokeStyle = `rgba(255,224,102,${0.55 + blink * 0.6})`;
+          ctx.lineWidth = 3.5;
+          ctx.stroke();
+          ctx.fillStyle = `rgba(255,255,255,${0.4 + blink * 0.6})`;
+          for (let k = 1; k <= 2; k++) arrowHead(ctx, x + dir * (d.hw + 60 * k + ((t * 60) % 30)), floor - 14, dir, 9);
         }
+        ctx.lineCap = 'butt';
       } else if (pat.kind === 'shoot') {
         const r = 8 + u * 12;
         ctx.fillStyle = 'rgba(255,154,46,.85)';
@@ -1240,34 +1411,54 @@ export class Scene {
           if (b.hw >= b.hh * 2) {
             // 화살
             const dir = b.vx >= 0 ? 1 : -1;
+            if (sprite(ctx, 'arrow', x, y, b.hw * 2 + 12, 0, dir < 0)) break;
             ctx.strokeStyle = '#8A6A4A'; ctx.lineWidth = 3;
             ctx.beginPath(); ctx.moveTo(x - dir * b.hw, y); ctx.lineTo(x + dir * b.hw, y); ctx.stroke();
             ctx.fillStyle = '#CFD6DE';
             arrowHead(ctx, x + dir * b.hw, y, dir, 7);
             ctx.fillStyle = '#E86A5A'; ctx.fillRect(x - dir * b.hw - 3, y - 3, 5, 6);
           } else {
-            const g = ctx.createRadialGradient(x, y, 1, x, y, b.hw + 4);
-            g.addColorStop(0, '#FFF4C2');
-            g.addColorStop(0.5, '#FF9A2E');
+            // 불덩이: 빛 + 그림 (날아가는 쪽으로 돌림, 살짝 일렁임)
+            const g = ctx.createRadialGradient(x, y, 1, x, y, b.hw + 9);
+            g.addColorStop(0, 'rgba(255,200,90,.55)');
             g.addColorStop(1, 'rgba(232,80,26,0)');
             ctx.fillStyle = g;
+            ctx.beginPath(); ctx.arc(x, y, b.hw + 9, 0, TAU); ctx.fill();
+            if (sprite(ctx, 'fire', x, y, (b.hw + 3) * 2.5, Math.atan2(b.vy, b.vx), false, 1 + Math.sin(b.age * 0.9) * 0.1)) break;
+            const g2 = ctx.createRadialGradient(x, y, 1, x, y, b.hw + 4);
+            g2.addColorStop(0, '#FFF4C2');
+            g2.addColorStop(0.5, '#FF9A2E');
+            g2.addColorStop(1, 'rgba(232,80,26,0)');
+            ctx.fillStyle = g2;
             ctx.beginPath(); ctx.arc(x, y, b.hw + 4, 0, TAU); ctx.fill();
           }
           break;
         case 'spell': {
+          if (Math.random() < 0.5) this.add({ x, y, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 40, life: 0.35, size: 3, color: '#D6BCFF', kind: 'dot' });
+          const g = ctx.createRadialGradient(x, y, 1, x, y, b.hw + 10);
+          g.addColorStop(0, 'rgba(200,150,255,.5)');
+          g.addColorStop(1, 'rgba(140,90,214,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(x, y, b.hw + 10, 0, TAU); ctx.fill();
+          if (sprite(ctx, 'orb', x, y, b.hw * 2 + 6, this.time * 6)) break;
           ctx.fillStyle = 'rgba(179,136,255,.85)';
           ctx.beginPath(); ctx.arc(x, y, b.hw, 0, TAU); ctx.fill();
           ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.arc(x, y, b.hw * 0.6, this.time * 8, this.time * 8 + 4); ctx.stroke();
-          if (Math.random() < 0.5) this.add({ x, y, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 40, life: 0.35, size: 3, color: '#D6BCFF', kind: 'dot' });
           break;
         }
         case 'drop':
           if (s.boss) {
-            ctx.fillStyle = theme === 'snow' || theme === 'waterfall' ? '#BFE8FF' : theme === 'village' || theme === 'palace' ? '#FF9A2E' : '#8A8478';
+            // 보스가 떨어뜨리는 것: 눈 · 폭포 = 고드름, 불 테마 = 불붙은 돌, 그 밖 = 돌 (맞는 자리 = 그림 아래쪽 둥근 부분)
+            const kind = theme === 'snow' || theme === 'waterfall' ? 'icicle' : theme === 'village' || theme === 'palace' ? 'meteor' : 'rock';
+            const long = kind === 'rock' ? b.hw * 2 + 8 : b.hw * 4.2;
+            const cy = kind === 'rock' ? y : y + b.hw + 2 - long / 2;
+            if (sprite(ctx, kind, x, cy, long, kind === 'rock' ? b.age * 0.12 : 0)) break;
+            ctx.fillStyle = kind === 'icicle' ? '#BFE8FF' : kind === 'meteor' ? '#FF9A2E' : '#8A8478';
             ctx.beginPath(); ctx.arc(x, y, b.hw, 0, TAU); ctx.fill(); ctx.stroke();
             ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.fillRect(x - b.hw / 2, y - b.hw * 2.2, b.hw, b.hw * 1.2);
           } else {
+            if (sprite(ctx, 'drop', x, y - b.hh * 0.35, b.hh * 3)) break;
             ctx.fillStyle = 'rgba(159,214,255,.95)';
             ctx.beginPath(); ctx.moveTo(x, y - b.hh * 1.6); ctx.quadraticCurveTo(x + b.hw, y, x, y + b.hh); ctx.quadraticCurveTo(x - b.hw, y, x, y - b.hh * 1.6); ctx.fill(); ctx.stroke();
           }
@@ -1277,6 +1468,7 @@ export class Scene {
           break;
         case 'wave': {
           const dir = b.vx >= 0 ? 1 : -1;
+          if (drawShock(ctx, x, y, b.hw, b.hh, dir, b.age)) break;
           ctx.fillStyle = 'rgba(255,224,102,.85)';
           ctx.beginPath();
           ctx.moveTo(x - dir * b.hw, y + b.hh);
@@ -1447,6 +1639,36 @@ function arrowHead(ctx: CanvasRenderingContext2D, x: number, y: number, dir: num
   ctx.beginPath();
   ctx.moveTo(x + dir * r, y); ctx.lineTo(x - dir * r * 0.4, y - r * 0.7); ctx.lineTo(x - dir * r * 0.4, y + r * 0.7); ctx.closePath();
   ctx.fill();
+}
+
+/**
+ * 땅을 타고 가는 충격파 (보스 · 소 · 고양이): 앞으로 기운 금빛 칼날 그림 + 뒤따르는 잔상 둘 + 빛 (가만히 선 초승달로 보이지 않게).
+ * 그림이 아직이면 false
+ */
+function drawShock(ctx: CanvasRenderingContext2D, x: number, y: number, hw: number, hh: number, dir: number, age: number): boolean {
+  if (!img(shotUrl('shock'))) return false;
+  const g = ctx.createRadialGradient(x, y, 2, x, y, hh * 1.8);
+  g.addColorStop(0, 'rgba(255,224,102,.5)');
+  g.addColorStop(1, 'rgba(255,224,102,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, hh * 1.8, 0, TAU); ctx.fill();
+  const long = hh * 2.7, tilt = dir * 0.3, sy = 1.12 + Math.sin(age * 0.8) * 0.1;
+  const a0 = ctx.globalAlpha;
+  for (const [back, al, k] of [[16, 0.22, 0.8], [8, 0.45, 0.9]] as const) {
+    ctx.globalAlpha = a0 * al;
+    sprite(ctx, 'shock', x - dir * back, y + hh * (1 - k) * 0.6, long * k, tilt, dir < 0, sy);
+  }
+  ctx.globalAlpha = a0;
+  sprite(ctx, 'shock', x + dir * hw * 0.2, y - hh * 0.12, long, tilt, dir < 0, sy);
+  // 땅에서 튀는 불티
+  ctx.fillStyle = '#FFF4C2';
+  for (let k = 0; k < 3; k++) {
+    const u = ((age * 0.09 + k * 0.37) % 1);
+    ctx.globalAlpha = a0 * (1 - u);
+    ctx.fillRect(x - dir * (4 + u * 16 + k * 3), y + hh - 2 - u * (8 + k * 4), 2.5, 2.5);
+  }
+  ctx.globalAlpha = a0;
+  return true;
 }
 
 function drawBoulder(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rot: number): void {
@@ -1710,6 +1932,7 @@ export function drawShotShape(
   if (si < 0) {
     // 충격파 (소 3단계 · 고양이 3단계)
     const dir = vx >= 0 ? 1 : -1;
+    if (drawShock(ctx, 0, 0, hw, hh, dir, age)) { ctx.restore(); return; }
     ctx.fillStyle = 'rgba(255,224,102,.85)';
     ctx.beginPath();
     ctx.moveTo(-dir * hw, hh);
@@ -1718,6 +1941,26 @@ export function drawShotShape(
     ctx.fill(); ctx.stroke();
     ctx.restore();
     return;
+  }
+  // 그림 (public/art/shot): 긴 쪽 = 맞는 상자보다 조금 크게. 아직이거나 못 읽었으면 아래 코드 도형
+  const art = SHOT_ART[char];
+  if (art) {
+    const R = Math.max(hw, hh);
+    const [long, rot, flip] = char === 'rat' ? [R * 2 + 8, spin, false] : char === 'rabbit' ? [R * 2 + 8, 0, false] : char === 'dragon' ? [R * 2 + 6, age * 0.08, false]
+      : char === 'snake' ? [hw * 2 + 10, 0, vx < 0] : char === 'horse' ? [hw * 2 + 8, ang, false] : char === 'sheep' ? [R * 2 + 6, spin * 0.6, false]
+        : char === 'rooster' ? [hw * 2 + 14, ang, false] : char === 'dog' ? [hw * 2 + 10, spin * 0.6, false] : [R * 2 + 8, x / Math.max(1, hw), false];
+    if (char === 'dragon') {
+      const g = ctx.createRadialGradient(0, 0, 1, 0, 0, hw + 9);
+      g.addColorStop(0, 'rgba(111,216,255,.5)');
+      g.addColorStop(1, 'rgba(61,139,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, hw + 9, 0, TAU); ctx.fill();
+    }
+    if (sprite(ctx, art, 0, char === 'snake' ? 1 : 0, long as number, rot as number, flip as boolean)) {
+      if (char === 'rabbit' && lv >= 2) { ctx.strokeStyle = 'rgba(255,211,77,.8)'; ctx.beginPath(); ctx.arc(0, 0, hw + 6, 0, TAU); ctx.stroke(); }
+      ctx.restore();
+      return;
+    }
   }
   switch (char) {
     case 'rat': {

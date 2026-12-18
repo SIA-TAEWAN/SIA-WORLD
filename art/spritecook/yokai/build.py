@@ -9,8 +9,10 @@
   games/yokai/public/art/tile/<part>.webp           발판 · 사다리 · 가시 · 무너지는 널 · 얼음 · 밀어내는 바닥
   games/yokai/public/art/prop/<name>.webp           소품
   games/yokai/public/art/story/<name>.webp          이야기 3 · 엔딩 3 (1280×720)
+  games/yokai/public/art/tile/water*.webp · lava.webp   물 (파랑 · 늪 · 저승) · 용암 속 무늬 (384×384, 사방으로 이어짐)
+  games/yokai/public/art/shot/<name>.webp           캐릭터 투사체 9 · 적 탄 9 (오른쪽으로 날아가는 모양) + 불 파도
 
-  python art/spritecook/yokai/build.py [card] [sheet] [bg] [tile] [prop] [story]     (없으면 전부)
+  python art/spritecook/yokai/build.py [card] [sheet] [bg] [tile] [prop] [story] [fx]     (없으면 전부)
 
 시트 규칙 (시아던전과 같음): 같은 크기 칸 격자, 모두 왼쪽 보기, foot = 발 기준선 (칸 그림의 맨 아래), cx = 그림 무게 가운데.
 SpriteCook 시트는 오른쪽 보기로 받아 칸마다 뒤집는다 (noflip = 원본이 이미 왼쪽을 보는 칸).
@@ -443,9 +445,71 @@ def do_props():
             print(f'  prop {nm}: {im.size} 바닥 가운데 {bx:.2f}', webp(im, ART / 'prop' / f'{nm}.webp', 90), 'KB')
 
 
+# ---------- 물 · 용암 · 투사체 (2026-12-18)
+
+def hue_shift(rgb, dh, sat=1.0, val=1.0):
+    """색상만 돌린다 (dh = 0~1), 채도 · 밝기 배율."""
+    hsv = np.asarray(Image.fromarray(rgb, 'RGB').convert('HSV')).astype(float)
+    hsv[..., 0] = (hsv[..., 0] + dh * 255) % 255
+    hsv[..., 1] = np.clip(hsv[..., 1] * sat, 0, 255)
+    hsv[..., 2] = np.clip(hsv[..., 2] * val, 0, 255)
+    return np.asarray(Image.fromarray(hsv.astype(np.uint8), 'HSV').convert('RGB'))
+
+
+# 읽는 순서 이름, 회전 (도, 반시계 — 원본이 비스듬한 것을 '오른쪽으로 날아가는' 모양으로), 긴 쪽 px
+SHOTS = [('shuriken', 0, 56), ('mochi', 0, 48), ('pearl', 0, 72), ('poison', 0, 56), ('spear', 'axis', 96), ('wool', 0, 72),
+         ('feather', 'axis', 64), ('bone', 'axis', 56), ('gourd', 0, 56)]
+BULLETS = [('fire', 135, 64), ('arrow', 0, 64), ('orb', 0, 56), ('drop', 0, 56), ('rock', 0, 64), ('icicle', 0, 72),
+           ('meteor', 0, 80), ('wave', 0, 128), ('shock', 0, 64)]
+
+
+def axis_angle(p):
+    """그림의 긴 축이 가로에서 얼마나 기울었나 (도, 왼쪽 아래 → 오른쪽 위가 +)."""
+    ys, xs = np.nonzero(p[..., 3] > 128)
+    x = xs - xs.mean()
+    y = -(ys - ys.mean())
+    cov = np.cov(np.vstack([x, y]))
+    w, v = np.linalg.eigh(cov)
+    ax = v[:, np.argmax(w)]
+    ang = float(np.degrees(np.arctan2(ax[1], ax[0])))
+    return ang - 180 if ang > 90 else ang + 180 if ang < -90 else ang      # 축의 방향은 정해지지 않으니 −90~90 으로
+
+
+def do_fx():
+    for src, outs in (('tex-water', [('water', 0, 1, 1), ('water-swamp', -0.2, 0.62, 0.72), ('water-under', 0.2, 0.8, 0.62)]), ('tex-lava', [('lava', 0, 1, 1)])):
+        if not (RAW / f'{src}.png').exists():
+            continue
+        rgb = np.asarray(Image.open(RAW / f'{src}.png').convert('RGB'))
+        ov = rgb.shape[0] // 10
+        rgb = loop_y(loop_x(rgb, ov), ov)                    # 이미 이어지게 그려졌지만 끝을 한 번 더 섞는다
+        for nm, dh, sat, val in outs:
+            im = Image.fromarray(hue_shift(rgb, dh, sat, val) if (dh or sat != 1 or val != 1) else rgb).resize((384, 384), Image.LANCZOS)
+            print(f'  tex {nm}', webp(im, ART / 'tile' / f'{nm}.webp', 84), 'KB')
+    for src, names in (('shots', SHOTS), ('bullets', BULLETS)):
+        if not (RAW / f'{src}.png').exists():
+            continue
+        ps = pieces(src, small_frac=0.08)
+        if len(ps) != len(names):
+            print(f'  ! {src}: 조각 {len(ps)}개, 이름 {len(names)}개')
+        for (nm, rot, size), p in zip(names, ps):
+            im = Image.fromarray(np.ascontiguousarray(p), 'RGBA')
+            if rot == 'axis':
+                rot = -axis_angle(p)
+            if rot:
+                im = im.convert('RGBa').rotate(rot, Image.BICUBIC, expand=True).convert('RGBA')
+                im = Image.fromarray(trim(np.asarray(im)), 'RGBA')
+            k = size / max(im.size)
+            im = im.convert('RGBa').resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS).convert('RGBA')
+            print(f'  shot {nm}: {im.size}', webp(im, ART / 'shot' / f'{nm}.webp', 90), 'KB')
+            if nm == 'wave':
+                a = np.asarray(im)
+                fire = np.dstack([hue_shift(np.ascontiguousarray(a[..., :3]), 0.47, 1.15, 1.05), a[..., 3]])
+                print('  shot wave-fire', webp(Image.fromarray(fire, 'RGBA'), ART / 'shot' / 'wave-fire.webp', 90), 'KB')
+
+
 if __name__ == '__main__':
-    todo = sys.argv[1:] or ['card', 'sheet', 'bg', 'tile', 'prop', 'story']
-    for t, fn in (('card', do_card), ('sheet', do_sheets), ('bg', do_bg), ('tile', do_tiles), ('prop', do_props), ('story', do_story)):
+    todo = sys.argv[1:] or ['card', 'sheet', 'bg', 'tile', 'prop', 'story', 'fx']
+    for t, fn in (('card', do_card), ('sheet', do_sheets), ('bg', do_bg), ('tile', do_tiles), ('prop', do_props), ('story', do_story), ('fx', do_fx)):
         if t in todo:
             print(t)
             fn()
