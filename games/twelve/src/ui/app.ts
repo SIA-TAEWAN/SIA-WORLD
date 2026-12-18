@@ -576,7 +576,7 @@ function showHeroes(back: () => void, region = 0) {
       .join('')}</div></div>
     <div class="card" id="detail"></div>
     <div class="card"><h3>${icon(WEAPONS[weapon].icon)} ${equipName('weapon')} <small>무기는 가방에서 바꿔요</small></h3><div id="wdetail"></div></div>
-    <button class="btn primary big" id="save">이 대원으로</button>`);
+    <button class="btn primary big" id="save">이 대원으로</button>`, 'skin');
   const paint = () => {
     const h = heroOf(pick);
     const ok = mine.includes(pick);
@@ -1738,7 +1738,7 @@ function showBag(back: () => void) {
     <div class="card"><h3>가방 <small>${mine.length} / ${profile.bag}칸 · 눌러서 비교·착용·잠금</small></h3>${grid(mine, '가방이 비었어요')}</div>
     ${boxed.length ? `<div class="card"><h3>보관함 <small>${boxed.length}개 · 가방이 꽉 차서 여기로 왔어요</small></h3>${grid(boxed, '')}<button class="btn primary" id="claim">모두 가방으로</button></div>` : ''}
     <div class="card"><h3>물약</h3><div class="potion-row">${[0, 1].map((s) => POTION_NAME.map((n, z) => `<span>${s ? IC.mp : IC.hp}${n} <b>${profile.potions[s][z]}</b></span>`).join('')).join('')}</div>
-      <p class="soft">전투에서는 모자란 만큼을 채우는 가장 작은 물약부터 써요. 팔기는 상점, 강화·분해는 대장간에서 해요</p></div>`);
+      <p class="soft">전투에서는 모자란 만큼을 채우는 가장 작은 물약부터 써요. 팔기는 상점, 강화·분해는 대장간에서 해요</p></div>`, 'skin');
   const redraw = () => showBag(back);
   on(root, '#back', back);
   on(root, '[data-id]', (el) => itemPopup(el.dataset.id!, 'bag', redraw));
@@ -1822,7 +1822,7 @@ function showShop(region: number, tab: 'buy' | 'sell' = 'buy') {
     ${hasArt('shop') ? `<img class="rest-art" src="${artUrl('shop')}" alt="" />` : ''}
     <div class="tabs"><button class="btn small ${tab === 'buy' ? 'on' : ''}" data-tab="buy">사기</button><button class="btn small ${tab === 'sell' ? 'on' : ''}" data-tab="sell">팔기</button></div>
     ${body}`,
-    `bg-${regionOf(region || REGIONS).ground}`,
+    `bg-${regionOf(region || REGIONS).ground} skin`,
   );
   on(root, '#back', back);
   on(root, '[data-tab]', (el) => showShop(region, el.dataset.tab as 'buy' | 'sell'));
@@ -1840,7 +1840,7 @@ function showSmith(region: number) {
     <div class="card"><h3>장비 고르기 <small>강화는 엽전 + 강화석, 항상 성공해요</small></h3>${grid(profile.items, '장비가 없어요')}
       <p class="soft">+${MAX_PLUS}까지 올리면 다음 등급 일반 장비와 비슷해져요. 안 쓰는 장비는 분해해서 강화석으로 바꿔요 (강화한 단계마다 +1)</p>
       <button class="btn small bulk" id="bulk" ${spareItems().length ? '' : 'disabled'}>🧹 일반 장비 모두 분해${spareItems().length ? ` (${spareItems().length}개 · ${IC.stone} ${spareItems().reduce((n, it) => n + scrapOf(itemDef(it.base)!, it.plus), 0)})` : ''}</button></div>`,
-    `bg-${regionOf(region || REGIONS).ground}`,
+    `bg-${regionOf(region || REGIONS).ground} skin`,
   );
   on(root, '#back', () => showRegion(region));
   on(root, '[data-id]', (el) => itemPopup(el.dataset.id!, 'smith', redraw));
