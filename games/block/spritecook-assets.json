@@ -1,5 +1,5 @@
 {
-  "_note": "시아블록 그림 (2026-12-18). 모델: gemini-nano-banana-2.1 (1K · 도트 아님 · smart_crop 끔), 36 크레딧. 원본 PNG 는 저장소에 없다 — asset id 로 다시 받아 art/spritecook/block/raw/ 에 tiles.png · board.png · bg.png 로 두고 python art/spritecook/block/build.py",
+  "_note": "시아블록 그림 (2026-12-18). 모델: gemini-nano-banana-2.1 (1K · 도트 아님 · smart_crop 끔), 36 크레딧. 원본 PNG 는 저장소에 없다 — asset id 로 다시 받아 art/spritecook/block/raw/ 에 tiles.png · board.png · bg.png 로 두고 python art/spritecook/block/build.py 2차(2026-12-18 오후, 120크레딧): 파는 테마 5종의 블록 시트(기본 블록 시트 6fafb3a1 을 reference_asset_id 로, gemini-nano-banana-3 1K 투명, 12크레딧씩)와 판 바탕(기본 판 f6f79923 을 reference_asset_id 로, gemini-nano-banana-2.1 1K, 12크레딧씩). 원본 이름은 raw/tiles-<id>.png · board-<id>.png. 테마 화면 바탕 raw/bg-<id>.png 는 시아상자 테마와 같은 그림 (asset id 는 games/box/spritecook-assets.json).",
   "assets": [
     {
       "asset_id": "6fafb3a1-f752-4c2b-bf3c-60363e98f7f0",
@@ -15,6 +15,56 @@
       "asset_id": "37da374a-27fe-4084-8230-e81662cde726",
       "sha12": "6ce66d05f827",
       "label": "기본 테마 화면 바탕: 하늘 · 양옆 구름 · 아래 장난감 블록 언덕 (9:16, 배경 포함) → src/art/bg.webp (540×968). 시아블럭스와이프 화면 바탕의 화풍 기준 그림"
+    },
+    {
+      "asset_id": "1f2bf246-0550-404f-b737-88eb278961e3",
+      "sha12": "a6aaf129a5ee",
+      "label": "젤리 사탕 테마 블록 9색 시트 3×3 (투명 배경, 얼굴 없음, SPIRITS 순서) → raw/tiles-jelly.png → src/art/tiles-jelly.webp"
+    },
+    {
+      "asset_id": "2378bf14-3a75-4a04-ad6a-0c18966682f4",
+      "sha12": "a9f6b8c6c723",
+      "label": "보석함 테마 블록 9색 시트 3×3 (투명 배경, 얼굴 없음, SPIRITS 순서) → raw/tiles-gem.png → src/art/tiles-gem.webp"
+    },
+    {
+      "asset_id": "25e77497-6ee3-43a7-8381-31d035bdb3c8",
+      "sha12": "580cbf3aba02",
+      "label": "원목 장난감 테마 블록 9색 시트 3×3 (투명 배경, 얼굴 없음, SPIRITS 순서) → raw/tiles-wood.png → src/art/tiles-wood.webp"
+    },
+    {
+      "asset_id": "4da68d63-a8fc-4269-ae56-031532e7cf0c",
+      "sha12": "07116b9fca9c",
+      "label": "네온 오락실 테마 블록 9색 시트 3×3 (투명 배경, 얼굴 없음, SPIRITS 순서) → raw/tiles-neon.png → src/art/tiles-neon.webp"
+    },
+    {
+      "asset_id": "98b8b482-568f-4744-a53e-d73b4626b26d",
+      "sha12": "51da6167e228",
+      "label": "크리스마스 테마 블록 9색 시트 3×3 (투명 배경, 얼굴 없음, SPIRITS 순서) → raw/tiles-xmas.png → src/art/tiles-xmas.webp"
+    },
+    {
+      "asset_id": "ac67d217-1585-490d-8a2f-53c6f19f0ce0",
+      "sha12": "6c4780bd1f3d",
+      "label": "젤리 사탕 테마 판 바탕 (1:1, 배경 포함) → raw/board-jelly.png → src/art/board-jelly.webp (640×640)"
+    },
+    {
+      "asset_id": "bd0ba4d8-9346-450d-b574-f30b7e39aaa9",
+      "sha12": "925ecb1008d8",
+      "label": "보석함 테마 판 바탕 (1:1, 배경 포함) → raw/board-gem.png → src/art/board-gem.webp (640×640)"
+    },
+    {
+      "asset_id": "15b1b0a6-e006-47dc-b188-2657af0eb2bc",
+      "sha12": "a081e25ba728",
+      "label": "원목 장난감 테마 판 바탕 (1:1, 배경 포함) → raw/board-wood.png → src/art/board-wood.webp (640×640)"
+    },
+    {
+      "asset_id": "77ece4bf-0f69-4d1f-a0c5-841b8f90d8ca",
+      "sha12": "469340e6c575",
+      "label": "네온 오락실 테마 판 바탕 (1:1, 배경 포함) → raw/board-neon.png → src/art/board-neon.webp (640×640)"
+    },
+    {
+      "asset_id": "d3a91f23-a5d7-4682-ac82-585b0b78fe14",
+      "sha12": "726907c32d97",
+      "label": "크리스마스 테마 판 바탕 (1:1, 배경 포함) → raw/board-xmas.png → src/art/board-xmas.webp (640×640)"
     }
   ]
 }

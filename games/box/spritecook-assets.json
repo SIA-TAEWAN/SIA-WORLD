@@ -1,5 +1,5 @@
 {
-  "_note": "시아상자 기본 테마 판 그림 · 화면 바탕 (2026-12-18). 모델 gemini-nano-banana-3 (도트 아님, 시트 2K 투명 18크레딧 + 바탕 1K 9:16 12크레딧 = 30). 시아팡팡 ch01 지도를 style_asset_ids 로. 자르기 · 모으기: python art/spritecook/box/build.py (원본 art/spritecook/box/raw/ 는 git 에 없음). 정령은 시아팡팡 그림(games/pang/spritecook-assets.json)을 그대로 쓴다.",
+  "_note": "시아상자 기본 테마 판 그림 · 화면 바탕 (2026-12-18). 모델 gemini-nano-banana-3 (도트 아님, 시트 2K 투명 18크레딧 + 바탕 1K 9:16 12크레딧 = 30). 시아팡팡 ch01 지도를 style_asset_ids 로. 자르기 · 모으기: python art/spritecook/box/build.py (원본 art/spritecook/box/raw/ 는 git 에 없음). 정령은 시아팡팡 그림(games/pang/spritecook-assets.json)을 그대로 쓴다. 2차(2026-12-18 오후, 150크레딧): 파는 테마 5종의 판 시트(기본 시트 a1f6750f 를 reference_asset_id 로, gemini-nano-banana-3 2K 투명 16:9, 18크레딧씩)와 화면 바탕(시아블록 바탕 37da374a 를 style_asset_ids 로, gemini-nano-banana-2.1 1K 9:16, 12크레딧씩 — 시아블록 테마와 같이 쓴다). 원본 이름은 raw/<id>.png · raw/bg-<id>.png.",
   "assets": [
     {
       "asset_id": "a1f6750f-588a-4845-b846-4e4db68732ac",
@@ -10,6 +10,56 @@
       "asset_id": "77e85128-3705-4c94-88fb-1e7e01e83dea",
       "sha12": "c83c64159a48",
       "label": "화면 바탕: 밤의 정령 창고 (756×1344) → raw/bg.png → src/ui/art/bg.webp (540×960)"
+    },
+    {
+      "asset_id": "12a31c3f-712d-4705-a58d-fa6a3437d01e",
+      "sha12": "ce75a70c93cd",
+      "label": "젤리 사탕 테마 판 시트 (바닥 2 · 벽 앞면 · 벽 윗면 · 닫힌 상자 · 열린 상자 · 뚜껑 · 둥지(안 씀), 4×2) → raw/jelly.png → src/ui/art/tiles-jelly.webp"
+    },
+    {
+      "asset_id": "37b9cff4-5f16-4d5b-a63e-0371ad6b674c",
+      "sha12": "8586d1b3542b",
+      "label": "보석함 테마 판 시트 (바닥 2 · 벽 앞면 · 벽 윗면 · 닫힌 상자 · 열린 상자 · 뚜껑 · 둥지(안 씀), 4×2) → raw/gem.png → src/ui/art/tiles-gem.webp"
+    },
+    {
+      "asset_id": "31a303f7-164f-4105-b10b-b7fec3e1538f",
+      "sha12": "7121b9c697d7",
+      "label": "원목 장난감 테마 판 시트 (바닥 2 · 벽 앞면 · 벽 윗면 · 닫힌 상자 · 열린 상자 · 뚜껑 · 둥지(안 씀), 4×2) → raw/wood.png → src/ui/art/tiles-wood.webp"
+    },
+    {
+      "asset_id": "c3b6d09f-f517-4479-97bb-4c93d85e34b9",
+      "sha12": "b89ef266f715",
+      "label": "네온 오락실 테마 판 시트 (바닥 2 · 벽 앞면 · 벽 윗면 · 닫힌 상자 · 열린 상자 · 뚜껑 · 둥지(안 씀), 4×2) → raw/neon.png → src/ui/art/tiles-neon.webp"
+    },
+    {
+      "asset_id": "83212ac8-6353-4f33-9093-f044863bded6",
+      "sha12": "83bef78e789d",
+      "label": "크리스마스 테마 판 시트 (바닥 2 · 벽 앞면 · 벽 윗면 · 닫힌 상자 · 열린 상자 · 뚜껑 · 둥지(안 씀), 4×2) → raw/xmas.png → src/ui/art/tiles-xmas.webp"
+    },
+    {
+      "asset_id": "14e1bd01-d32e-4a7a-9cdd-f6e80f0f830d",
+      "sha12": "b44bc324ee19",
+      "label": "젤리 사탕 테마 화면 바탕 (768×1376) → raw/bg-jelly.png → src/ui/art/bg-jelly.webp (540×968). 시아블록의 같은 테마도 이 그림"
+    },
+    {
+      "asset_id": "75c4ab74-c5b8-494d-aafc-c5fbef8bc6d9",
+      "sha12": "3eac1114023a",
+      "label": "보석함 테마 화면 바탕 (768×1376) → raw/bg-gem.png → src/ui/art/bg-gem.webp (540×968). 시아블록의 같은 테마도 이 그림"
+    },
+    {
+      "asset_id": "a8686c48-14e6-417f-a240-9b84648b2aff",
+      "sha12": "50ac45184349",
+      "label": "원목 장난감 테마 화면 바탕 (768×1376) → raw/bg-wood.png → src/ui/art/bg-wood.webp (540×968). 시아블록의 같은 테마도 이 그림"
+    },
+    {
+      "asset_id": "33235c4f-66c2-48ae-a3bc-f4ce462c3bb0",
+      "sha12": "cab27ca3215a",
+      "label": "네온 오락실 테마 화면 바탕 (768×1376) → raw/bg-neon.png → src/ui/art/bg-neon.webp (540×968) (왼쪽 간판의 글자 같은 무늬 때문에 build.py 가 오른쪽 절반을 뒤집어 쓴다). 시아블록의 같은 테마도 이 그림"
+    },
+    {
+      "asset_id": "b7ede453-eaf9-43b6-a36b-59591635414d",
+      "sha12": "a8c39763c142",
+      "label": "크리스마스 테마 화면 바탕 (768×1376) → raw/bg-xmas.png → src/ui/art/bg-xmas.webp (540×968). 시아블록의 같은 테마도 이 그림"
     }
   ]
 }

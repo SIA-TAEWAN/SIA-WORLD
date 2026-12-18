@@ -1,5 +1,5 @@
 // 판 그림: 바닥 · 벽(테마) · 정령 둥지(목적지) · 나무 상자 · 정령(플레이어).
-// 기본 테마의 바닥 · 벽 · 상자와 모든 테마의 둥지는 그림(sprites.ts), 못 불러오면 여기 코드 그림. 다른 테마는 코드 그림.
+// 바닥 · 벽 · 상자는 테마마다 그림 시트(sprites.ts), 둥지는 모든 테마가 기본 시트 것. 못 불러오면 여기 코드 그림.
 // 둥지와 '목적지 위 상자'(열린 뚜껑 + 고개 내민 정령 + 빛)는 모든 테마에서 같아서 작은 화면에서도 한눈에 구별된다.
 import * as SPR from '../../../pang/src/game/spirits.js';
 import { santaHat } from '../../../../shared/season.js';
@@ -30,7 +30,7 @@ export function paintStatic(x: Ctx, b: Board, S: number, th: Theme) {
   for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
     const i = r * w + c;
     if (b.cell[i] !== FLOOR) continue;
-    if (th.art && tile(x, (r + c) % 2 ? 'floor' : 'floorAlt', c * S + 0.5, r * S + 0.5, S - 1, S - 1)) continue;
+    if (th.art && tile(x, (r + c) % 2 ? 'floor' : 'floorAlt', c * S + 0.5, r * S + 0.5, S - 1, S - 1, th.id)) continue;
     x.fillStyle = (r + c) % 2 ? th.floor : th.floorAlt;
     rr(x, c * S + 1.5, r * S + 1.5, S - 3, S - 3, S * 0.16); x.fill();
     if (th.grid) { x.strokeStyle = th.grid; x.lineWidth = 1; x.stroke(); }
@@ -41,7 +41,7 @@ export function paintStatic(x: Ctx, b: Board, S: number, th: Theme) {
     if (b.cell[i] !== WALL) continue;
     const below = r + 1 < h && b.cell[i + w] === WALL;
     // 그림 벽: 아래도 벽이면 윗면만, 아니면 앞면(벽돌)이 보이는 칸
-    if (th.art && tile(x, below ? 'wallTop' : 'wall', c * S, r * S, S, S + (below ? 1 : 0))) continue;
+    if (th.art && tile(x, below ? 'wallTop' : 'wall', c * S, r * S, S, S + (below ? 1 : 0), th.id)) continue;
     th.wall(x, c * S, r * S, S, r, c, below);
   }
 }
@@ -105,7 +105,7 @@ export function drawBox(x: Ctx, th: Theme, cx: number, cy: number, S: number, op
   }
   // 그림자
   x.fillStyle = 'rgba(0,0,0,.28)'; x.beginPath(); x.ellipse(0, by + bh + s * 0.02, bw * 0.55, s * 0.07, 0, 0, PI2); x.fill();
-  if (th.art && L.kind === 'wood' && boxArt(x, s, open, kind, T, xmasHat)) { boxWarn(x, s, warn, bx, by, bw, bh, lidH); x.restore(); return; }
+  if (th.art && boxArt(x, th, s, open, kind, T, xmasHat)) { boxWarn(x, s, warn, bx, by, bw, bh, lidH); x.restore(); return; }
   // 뚜껑: 닫히면 몸통 위, 열리면 위로 들려 뒤로 젖혀진다 (정령보다 뒤에 그린다)
   x.save();
   x.translate(0, by - open * s * 0.17);
@@ -149,23 +149,27 @@ function boxWarn(x: Ctx, s: number, warn: number, bx: number, by: number, bw: nu
 }
 
 /**
- * 그림 나무 상자 (기본 테마 · 가운데가 원점). 닫힌 상자에서 열린 상자로 겹쳐 바뀌고, 열리면 뚜껑이 뒤로 들리고 정령이 고개를 내민다.
+ * 그림 상자 (테마 시트 · 가운데가 원점). 닫힌 상자에서 열린 상자로 겹쳐 바뀌고, 열리면 뚜껑이 뒤로 들리고 정령이 고개를 내민다.
  * 그림이 없으면 false (코드 그림으로).
  */
-function boxArt(x: Ctx, s: number, open: number, kind: string, T: number, xmasHat: boolean): boolean {
-  const z = s * 0.93, X = -z / 2, Y = -s * 0.52;     // 그림 칸 (상자는 칸 가운데, 높이를 꽉 채운다)
-  if (open <= 0.05) return tile(x, 'box', X, Y, z, z);
-  // 뚜껑: 뒤로 들려 젖혀진다 (정령 · 몸통보다 뒤)
-  x.save();
-  x.globalAlpha = Math.min(1, open * 1.4);
-  x.translate(-s * 0.05, Y + s * 0.06 - open * s * 0.1); x.rotate(-0.22 * open);
-  const ok = tile(x, 'lid', -z * 0.42, -z * 0.42, z * 0.84, z * 0.84);
-  x.restore();
-  if (!ok) return false;
-  if (open < 1) { x.save(); x.globalAlpha = 1 - open; tile(x, 'box', X, Y, z, z); x.restore(); }
-  x.save(); x.globalAlpha = open; tile(x, 'boxOpen', X, Y, z, z); x.restore();
+function boxArt(x: Ctx, th: Theme, s: number, open: number, kind: string, T: number, xmasHat: boolean): boolean {
+  const pic = th.pic ?? {}, id = th.id;
+  // 그림 칸 (상자는 칸 아래에 붙어 있다 — 테마마다 크기가 달라도 바닥 자리는 같게)
+  const z = s * 0.93 * (pic.z ?? 1), X = -z / 2, Y = s * 0.41 - z;
+  if (open <= 0.05) return tile(x, 'box', X, Y, z, z, id);
+  if (pic.lid !== false) {
+    // 뚜껑: 뒤로 들려 젖혀진다 (정령 · 몸통보다 뒤)
+    x.save();
+    x.globalAlpha = Math.min(1, open * 1.4);
+    x.translate(-s * 0.05, Y + s * 0.06 - open * s * 0.1); x.rotate(-0.22 * open);
+    const ok = tile(x, 'lid', -z * 0.42, -z * 0.42, z * 0.84, z * 0.84, id);
+    x.restore();
+    if (!ok) return false;
+  }
+  if (open < 1) { x.save(); x.globalAlpha = 1 - open; const ok = tile(x, 'box', X, Y, z, z, id); x.restore(); if (!ok) return false; }
+  x.save(); x.globalAlpha = open; tile(x, 'boxOpen', X, Y, z, z, id); x.restore();
   // 고개 내민 정령 (앞쪽 테두리 위로만 보인다)
-  const rim = Y + z * 0.3;
+  const rim = Y + z * (pic.rim ?? 0.3);
   x.save();
   x.beginPath(); x.rect(-s, -s * 1.5, 2 * s, rim + s * 1.5); x.clip();
   x.translate(0, rim + s * 0.2 - open * s * 0.3 + Math.sin(T * 3) * s * 0.02);

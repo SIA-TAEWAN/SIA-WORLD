@@ -2,6 +2,7 @@
 import { ApiError, type BoxApi, type ThemeInfo } from '../net/api.ts';
 import { parseLevel } from '../rules.ts';
 import { drawBox, drawPlayer, nestGlow, paintStatic } from './art.ts';
+import { onArt } from './sprites.ts';
 import { rr, THEME_PRICE, THEMES, themeOf, useTheme, type Theme } from './themes.ts';
 
 const KEY = 'sia:box:theme';
@@ -33,6 +34,11 @@ export function preview(th: Theme, cv: HTMLCanvasElement, S = 22) {
   drawPlayer(x, 'fire', px, py, S, 0.4, [0, 1], 0, 0, 0);
   for (const bi of MINI.boxes) { const [cx, cy] = at(bi); drawBox(x, th, cx, cy, S, b.goal[bi] ? 1 : 0, 'heart', 0.4); }
 }
+
+// 테마 그림 시트는 쓸 때 불러온다: 늦게 온 그림으로 열려 있는 작은 판들을 다시 그린다
+if (typeof document !== 'undefined') onArt(() => {
+  for (const cv of document.querySelectorAll<HTMLCanvasElement>('canvas[data-pv]')) preview(themeOf(cv.dataset.pv), cv);
+});
 
 export interface ShopDeps {
   api: BoxApi;
