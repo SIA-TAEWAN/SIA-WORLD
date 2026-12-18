@@ -84,6 +84,8 @@
     .form-err { text-align: center; color: var(--pink); font-size: 15px; min-height: 20px; margin: 10px 0 0; }
     .switch { text-align: center; margin: 14px 0 0; font-size: 15px; color: var(--ink-soft); }
     .link { background: none; border: none; color: var(--sky-deep); cursor: pointer; padding: 0; text-decoration: underline; font-size: inherit; }
+    /* 글자 링크도 손가락으로 누를 만하게 (보이는 크기는 그대로, 누르는 자리만 44px) */
+    .switch .link { padding: 13px 6px; margin: -13px -4px; }
 
     /* ---------- 로비 ---------- */
     .top { display: flex; align-items: center; gap: 10px; color: var(--white);
@@ -194,7 +196,8 @@
 
     /* 지갑 · 출석 · 랭킹 */
     .notice { background: var(--panel-strong); border: var(--line) solid var(--outline); color: var(--ink); border-radius: var(--radius-item);
-      padding: 10px 14px; margin: 0 0 14px; font-size: 17px; text-align: center; box-shadow: 0 3px 0 var(--outline); animation: pop .35s ease-out; }
+      padding: 10px 14px; margin: 0 0 14px; font-size: 17px; text-align: center; box-shadow: 0 3px 0 var(--outline); animation: pop .35s ease-out;
+      word-break: keep-all; overflow-wrap: anywhere; }
     @keyframes pop { from { transform: scale(.92); opacity: 0; } to { transform: none; opacity: 1; } }
     .notice small { display: block; margin-top: 2px; font-size: 14px; color: var(--ink-soft); }
     /* 공지 한 줄 (관리자가 적는다. 비어 있으면 숨김) */
@@ -228,17 +231,24 @@
     /* 친구 초대 해피코인 이벤트 카드 (shared/invite.js 가 그린다) */
     .invite-card { display: flex; align-items: center; gap: 14px; background: var(--panel); border: var(--line) solid var(--outline);
       border-radius: var(--radius-panel); padding: 12px 14px; margin: 0 0 22px; box-shadow: 0 var(--depth-panel) 0 var(--outline); }
-    .invite-card .pic { flex: 0 0 auto; width: 84px; text-align: center; font-size: 60px; line-height: 1; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, .12)); }
+    /* 그림 자리: 선물을 든 깡총이 (DESIGN.md 9장: 화면마다 캐릭터 하나). 그림을 못 불러와도 🎁 는 남는다 */
+    .invite-card .pic { flex: 0 0 auto; position: relative; width: 84px; height: 84px; border-radius: var(--radius-button); border: var(--line-thin) solid var(--outline);
+      background: var(--sky-mid) url(shared/images/zodiac/full/rabbit.webp) center 6px / 76px auto no-repeat; overflow: hidden;
+      display: flex; align-items: flex-end; justify-content: flex-end; font-size: 30px; line-height: 1; padding: 0 2px 2px 0; box-sizing: border-box; }
     .invite-card .txt { flex: 1; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
     .invite-card .tag { display: inline-block; padding: 1px 10px; border-radius: var(--radius-pill); border: var(--line-thin) solid var(--outline);
       background: var(--pink); color: var(--white); font-size: 13px; margin-bottom: 4px; }
     .invite-card h3 { margin: 0; font-size: 20px; font-weight: normal; }
     .invite-card p { margin: 4px 0 0; color: var(--ink-soft); font-size: 14px; line-height: 1.45; }
     .invite-card p.sub { font-size: 13px; }
-    .invite-card p.state { color: var(--ink); }
+    .invite-card p.state { color: var(--ink); margin-top: 8px; padding: 6px 10px; background: var(--panel-strong);
+      border: var(--line-thin) dashed var(--empty-line); border-radius: var(--radius-item); }
+    .invite-card p.state + p.state { margin-top: 6px; }
     .invite-card p.state small { display: block; color: var(--ink-soft); font-size: 13px; }
-    .invite-card .btn { margin-top: 8px; }
-    @media (max-width: 420px) { .invite-card { align-items: flex-start; } .invite-card .pic { width: 56px; font-size: 44px; } }
+    .invite-card .btn { margin-top: 10px; min-height: 44px; background: var(--primary-gradient); }
+    @media (max-width: 420px) { .invite-card { align-items: flex-start; gap: 10px; padding: 12px; }
+      .invite-card .pic { width: 60px; height: 60px; background-size: 54px auto; background-position: center 4px; font-size: 22px; }
+      .invite-card .btn { width: 100%; } }
     /* 가입 화면: 초대 링크로 왔을 때 한 줄 */
     .su-invite { margin: 0 0 10px; padding: 8px 12px; border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item);
       background: var(--panel-strong); font-size: 14px; text-align: center; word-break: keep-all; }
