@@ -135,6 +135,89 @@
     {
       "asset_id": "597c9a2a-af05-4fcc-8377-2989b0000500",
       "label": "(쓰지 않음) road-bamboo 1차 — 얼룩 때문에 이은 자리가 보여서 버림"
+    },
+    {
+      "asset_id": "0f854546-5d8e-4fc0-bb66-245d01447355",
+      "label": "run-rat → public/art/run-rat.png (512x128 = 칸 128 x 4, 뛰는 뒷모습 · 2026-12-18 gpt-image-2.5-flare 1K, 참고 = 공용 옆모습 시트 · 원본 art/raw/run-rat.png 은 저장소에 없음 · art/build_run.py)",
+      "credits": 16,
+      "sha12": "cfa48d0a22fc"
+    },
+    {
+      "asset_id": "0edde225-8d6b-42d8-95d4-a2c1a9aee5a0",
+      "label": "run-ox → public/art/run-ox.png (512x128 = 칸 128 x 4, 뛰는 뒷모습 · 2026-12-18 gpt-image-2.5-flare 1K, 참고 = 공용 옆모습 시트 · 원본 art/raw/run-ox.png 은 저장소에 없음 · art/build_run.py)",
+      "credits": 16,
+      "sha12": "b94c541e45a7"
+    },
+    {
+      "asset_id": "777cc07e-593e-498a-86f9-2a12a90d685e",
+      "label": "run-tiger → public/art/run-tiger.png (512x128 = 칸 128 x 4, 뛰는 뒷모습 · 2026-12-18 gpt-image-2.5-flare 1K, 참고 = 공용 옆모습 시트 · 원본 art/raw/run-tiger.png 은 저장소에 없음 · art/build_run.py)",
+      "credits": 16,
+      "sha12": "6a1c28006eee"
+    },
+    {
+      "asset_id": "959c7510-90ab-4df3-87f0-3489aad12f11",
+      "label": "run-rabbit → public/art/run-rabbit.png (512x128 = 칸 128 x 4, 뛰는 뒷모습 · 2026-12-18 gpt-image-2.5-flare 1K, 참고 = 공용 옆모습 시트 · 원본 art/raw/run-rabbit.png 은 저장소에 없음 · art/build_run.py)",
+      "credits": 16,
+      "sha12": "204c97bdb509"
+    },
+    {
+      "asset_id": "2193e643-b87d-418d-91a4-ac41955e8198",
+      "label": "run-dragon → public/art/run-dragon.png (512x128 = 칸 128 x 4, 뛰는 뒷모습 · 2026-12-18 gpt-image-2.5-flare 1K, 참고 = 공용 옆모습 시트 · 원본 art/raw/run-dragon.png 은 저장소에 없음 · art/build_run.py)",
+      "credits": 16,
+      "sha12": "28361da84cf4"
+    },
+    {
+      "asset_id": "c3e86ec8-cebf-4b65-87c5-db654feb08b0",
+      "label": "run-snake → public/art/run-snake.png (512x128 = 칸 128 x 4, 뛰는 뒷모습 · 2026-12-18 gpt-image-2.5-flare 1K, 참고 = 공용 옆모습 시트 · 원본 art/raw/run-snake.png 은 저장소에 없음 · art/build_run.py)",
+      "credits": 16,
+      "sha12": "7f31e8ae5ee5"
+    },
+    {
+      "asset_id": "5edccd4f-4dcb-4370-8202-e14fa25d30f3",
+      "label": "run-horse → public/art/run-horse.png (512x128 = 칸 128 x 4, 뛰는 뒷모습 · 2026-12-18 gpt-image-2.5-flare 1K, 참고 = 공용 옆모습 시트 · 원본 art/raw/run-horse.png 은 저장소에 없음 · art/build_run.py)",
+      "credits": 16,
+      "sha12": "d936e38058d1"
+    },
+    {
+      "asset_id": "e70e2381-6251-4bbe-8894-bd8999a08850",
+      "label": "run-sheep → public/art/run-sheep.png (512x128 = 칸 128 x 4, 뛰는 뒷모습 · 2026-12-18 gpt-image-2.5-flare 1K, 참고 = 공용 옆모습 시트 · 원본 art/raw/run-sheep.png 은 저장소에 없음 · art/build_run.py)",
+      "credits": 16,
+      "sha12": "b26b60d94560"
+    },
+    {
+      "asset_id": "d0f3c9d6-1957-4524-a9b9-5a027f229a99",
+      "label": "run-monkey → public/art/run-monkey.png (512x128 = 칸 128 x 4, 뛰는 뒷모습 · 2026-12-18 gpt-image-2.5-flare 1K, 참고 = 공용 옆모습 시트 · 원본 art/raw/run-monkey.png 은 저장소에 없음 · art/build_run.py)",
+      "credits": 16,
+      "sha12": "295f318d9ef8"
+    },
+    {
+      "asset_id": "e6277202-3f7c-46ad-804e-9bf40667058d",
+      "label": "run-rooster → public/art/run-rooster.png (512x128 = 칸 128 x 4, 뛰는 뒷모습 · 2026-12-18 gpt-image-2.5-flare 1K, 참고 = 공용 옆모습 시트 · 원본 art/raw/run-rooster.png 은 저장소에 없음 · art/build_run.py)",
+      "credits": 16,
+      "sha12": "030896cc27a4"
+    },
+    {
+      "asset_id": "922e65d2-4cb6-4c58-aff1-b34076a957aa",
+      "label": "run-dog → public/art/run-dog.png (512x128 = 칸 128 x 4, 뛰는 뒷모습 · 2026-12-18 gpt-image-2.5-flare 1K, 참고 = 공용 옆모습 시트 · 원본 art/raw/run-dog.png 은 저장소에 없음 · art/build_run.py)",
+      "credits": 16,
+      "sha12": "25af1759a0a6"
+    },
+    {
+      "asset_id": "180b9675-64e0-4a53-bbbc-11d4474d9b80",
+      "label": "run-pig → public/art/run-pig.png (512x128 = 칸 128 x 4, 뛰는 뒷모습 · 2026-12-18 gpt-image-2.5-flare 1K, 참고 = 공용 옆모습 시트 · 원본 art/raw/run-pig.png 은 저장소에 없음 · art/build_run.py)",
+      "credits": 16,
+      "sha12": "1541fb3decc0"
+    },
+    {
+      "asset_id": "e5ef7cb5-b07b-4f4e-a860-03c3ef7b1937",
+      "label": "run-cat → public/art/run-cat.png (512x128 = 칸 128 x 4, 뛰는 뒷모습 · 2026-12-18 gpt-image-2.5-flare 1K, 참고 = 공용 옆모습 시트 · 원본 art/raw/run-cat.png 은 저장소에 없음 · art/build_run.py)",
+      "credits": 16,
+      "sha12": "870aa2a0ef3c"
+    },
+    {
+      "asset_id": "787f12a7-47b5-458b-a607-b50e9e0009a7",
+      "label": "(쓰지 않음) run-rat 1차 — gemini-nano-banana-2.1 이 참고 시트의 옆모습 5x2 배치를 그대로 따라 그려서 버림",
+      "credits": 12
     }
   ]
 }

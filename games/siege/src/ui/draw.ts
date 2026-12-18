@@ -44,6 +44,12 @@ const LOOK: Record<string, { horizon: number; grass: string; grassDark: string; 
 const HERO_H: Record<string, number> = { rat: 72, ox: 128, tiger: 112, rabbit: 100, dragon: 118, snake: 96, horse: 118, sheep: 106, monkey: 100, rooster: 92, dog: 106, pig: 118, cat: 100 };
 const FOE_H = 100;
 const BOSS_H = 210;
+/**
+ * 보스마다 그림 키 고침 (화면만). 보스 그림은 모두 같은 네모 칸에 꽉 차게 구워져 있어서, 깃털 투구 · 갓처럼 머리 장식이 높은 보스는
+ * 몸이 다른 보스보다 작게 보인다 → 그만큼 키워 몸집을 맞춘다 (발끝은 그대로 땅에)
+ */
+const BOSS_SCALE: Record<string, number> = { guardCaptain: 1.12, reaper: 1.18 };
+const foeH = (u: { type: string; isBoss: boolean }) => (u.isBoss ? Math.round(BOSS_H * (BOSS_SCALE[u.type] ?? 1)) : FOE_H);
 
 /** 그림별 흰 실루엣 (맞을 때 번쩍) — 오프스크린 캔버스에 한 번 만들어 둔다. 메인 캔버스에 source-atop 을 쓰면 배경째 하얗게 칠해진다 */
 const whiteCache = new WeakMap<HTMLImageElement, HTMLCanvasElement | null>();
@@ -310,7 +316,7 @@ export class FieldView {
   }
 
   private unitTop(u: { type: string; isBoss: boolean; isFoe: boolean; air: boolean }) {
-    const h = u.isBoss ? BOSS_H : u.isFoe ? FOE_H : HERO_H[u.type] ?? 90;
+    const h = u.isBoss || u.isFoe ? foeH(u) : HERO_H[u.type] ?? 90;
     return (u.air ? AIR_Y : GROUND_Y) - h - 6;
   }
 
@@ -759,7 +765,7 @@ export class FieldView {
     }
     let h: number;
     if (u.isFoe || u.isBoss) {
-      h = u.isBoss ? BOSS_H : FOE_H;
+      h = foeH(u);
       const im = img(foeSideUrl(u.type, u.isBoss));
       const bob = u.act === 'walk' ? Math.abs(Math.sin(now / 150 + u.id)) * 5 : 0;
       let sx = 1;
@@ -850,7 +856,7 @@ export class FieldView {
       c.save();
       c.globalAlpha = 1 - t;
       if (d.u.isFoe || d.u.isBoss) {
-        const h = d.u.isBoss ? BOSS_H : FOE_H;
+        const h = foeH(d.u);
         const im = img(foeSideUrl(d.u.type, d.u.isBoss));
         c.translate(d.x, y + (im ? bottomPad(im) * h : 0));
         c.scale((1 + t * 0.3) * (this.dirOnScreen(d.u.side) < 0 ? -1 : 1), 1 - t * 0.6);

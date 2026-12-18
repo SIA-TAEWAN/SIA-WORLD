@@ -19,7 +19,7 @@ const TXT = {
   primaryLight: css(COLOR.primaryLight),
   primaryDeep: css(COLOR.primaryDeep),
 } as const;
-import { ART_SIZE, GATE_SLICE, artFor, hasArt, type GroundName, type OptionalArt } from './art';
+import { ART_SIZE, GATE_SLICE, RUN_FRAME, RUN_SIZE, RUN_STEP, artFor, hasArt, runArt, type GroundName, type OptionalArt } from './art';
 
 /** 기준 화면 크기 (세로 9:16) */
 export const W = 720;
@@ -112,6 +112,8 @@ export class GameScene extends Phaser.Scene {
   private bullets: Phaser.GameObjects.Image[] = [];
   private bulletAcc = 0;
   private troopScale = 1;
+  /** 뛰는 뒷모습 시트(run-<id>)를 쓰는가 (못 읽으면 전신 그림 한 장) */
+  private runSheet = false;
   /** 터지는 연출 횟수 제한 */
   private popBudget = 0;
   /** 전용 그림 (art.ts): 이번 화면에 쓴 것만 남기고 나머지는 지운다 */
@@ -149,6 +151,7 @@ export class GameScene extends Phaser.Scene {
 
   preload() {
     this.load.image('troop', zodiacFullUrl(this.run.leader.id));
+    this.load.spritesheet(runArt(this.run.leader.id), artUrl(runArt(this.run.leader.id)), { frameWidth: RUN_FRAME, frameHeight: RUN_FRAME });
     for (const e of Object.values(ENEMIES)) this.load.image(e.art, artUrl(e.art));
     // 끝없는 모드는 구간마다 보스가 바뀌므로 다 받는다
     const bosses = this.run.endless ? Object.values(BOSS_ART) : [bossArt(this.run.boss.kind, this.run.stage.region)];
@@ -180,10 +183,14 @@ export class GameScene extends Phaser.Scene {
     this.things = this.add.graphics().setDepth(900);
 
     // 대원 무리 (최대 DRAW_MAX 명만 그리고 나머지는 숫자로)
+    // 뛰는 뒷모습 시트가 있으면 그것으로 (4칸), 못 읽었으면 예전처럼 전신 그림 한 장
+    const runKey = runArt(this.run.leader.id);
+    this.runSheet = this.textures.exists(runKey) && this.textures.get(runKey).frameTotal > 4;
+    const key = this.runSheet ? runKey : 'troop';
     const src = this.textures.get('troop').getSourceImage() as HTMLImageElement;
-    this.troopScale = 34 / src.height;
-    for (let i = 0; i < DRAW_MAX; i++) this.crowd.push(this.add.image(CX, CROWD_Y, 'troop').setScale(this.troopScale).setVisible(false));
-    this.leaderImg = this.add.image(CX, CROWD_Y, 'troop').setScale(58 / src.height);
+    this.troopScale = this.runSheet ? RUN_SIZE.troop / RUN_FRAME : 34 / src.height;
+    for (let i = 0; i < DRAW_MAX; i++) this.crowd.push(this.add.image(CX, CROWD_Y, key).setScale(this.troopScale).setVisible(false));
+    this.leaderImg = this.add.image(CX, CROWD_Y, key).setScale(this.runSheet ? RUN_SIZE.leader / RUN_FRAME : 58 / src.height);
     this.count = this.add
       .text(CX, CROWD_Y - 60, '', { fontFamily: FONT, fontSize: '40px', color: TXT.white, stroke: TXT.outline, strokeThickness: 8 })
       .setOrigin(0.5)
@@ -525,8 +532,10 @@ export class GameScene extends Phaser.Scene {
   private crowdDrawX(): number {
     const s = this.run;
     const R = crowdRadius(s.troops);
-    const leaderHalf = this.leaderImg ? this.leaderImg.displayWidth / 2 : 0;
-    const troopHalf = s.troops > 1 && this.crowd[0] ? this.crowd[0].displayWidth / 2 : 0;
+    // 시트의 칸은 몸보다 넓다 (몸 폭 ≈ 칸의 3/4)
+    const body = this.runSheet ? 0.75 : 1;
+    const leaderHalf = this.leaderImg ? (this.leaderImg.displayWidth * body) / 2 : 0;
+    const troopHalf = s.troops > 1 && this.crowd[0] ? (this.crowd[0].displayWidth * body) / 2 : 0;
     const over = Math.max(0, leaderHalf - R, troopHalf) + 2;
     const lim = ROAD_W / 2 - R - over;
     return CX + (lim > 0 ? Phaser.Math.Clamp(s.x, -lim, lim) : s.x);
@@ -546,13 +555,18 @@ export class GameScene extends Phaser.Scene {
         continue;
       }
       const [dx, dy] = seed(i + 1);
-      const bob = stunned ? 0 : Math.sin(now * 14 + i * 1.7) * 3;
-      const y = CROWD_Y + 34 + dy * k * 0.62 + bob;
-      img.setVisible(true).setPosition(cx + dx * k, y).setDepth(2000 + y).setTint(stunned ? CHARGE.stunTint : COLOR.white);
+      // 시트: 대원마다 엇갈린 칸 (폴짝 칸에서만 살짝 뜬다) · 기절하면 웅크린 칸에 멈춘다. 전신 그림 한 장이면 위아래로 흔든다
+      const f = this.runSheet ? (stunned ? 1 : Math.floor(now / RUN_STEP + i * 1.3) & 3) : 0;
+      const bob = stunned ? 0 : this.runSheet ? (f === 3 ? -2 : 0) : Math.sin(now * 14 + i * 1.7) * 3;
+      const y = CROWD_Y + 34 + dy * k * 0.62;
+      if (this.runSheet) img.setFrame(f);
+      img.setVisible(true).setPosition(cx + dx * k, y + bob).setDepth(2000 + y).setTint(stunned ? CHARGE.stunTint : COLOR.white);
     }
+    const lf = this.runSheet ? (stunned ? 1 : Math.floor(now / RUN_STEP) & 3) : 0;
+    if (this.runSheet) this.leaderImg.setFrame(lf);
     this.leaderImg
       .setVisible(s.troops > 0)
-      .setPosition(cx, CROWD_Y + 20 + (stunned ? 0 : Math.sin(now * 12) * 3))
+      .setPosition(cx, CROWD_Y + 20 + (stunned ? 0 : this.runSheet ? (lf === 3 ? -3 : 0) : Math.sin(now * 12) * 3))
       .setDepth(2000 + CROWD_Y + 400)
       .setTint(stunned ? CHARGE.stunTint : COLOR.white);
     this.count.setText(s.troops > 0 ? String(s.troops) : '').setPosition(cx, CROWD_Y - 40);
