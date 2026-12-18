@@ -1023,7 +1023,7 @@ function drawBoard(T, dt) {
     if (t.k === E.NUT) drawNut(x, 50, T + (id % 7));
     else {
       SPR.draw(x, t.sp === 'orb' ? 'orb' : t.k, T + (id % 17) * 0.37, t.sp === 'line' ? 'line' : null);
-      if (th.hat && t.sp !== 'orb') th.hat(x);
+      if (th.hat && t.sp !== 'orb') th.hat(x, t.k);
       if (t.bomb) drawBombBadge(x, 50, t.bomb, T);
     }
     x.restore();

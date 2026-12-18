@@ -30,10 +30,11 @@ function preview(th, cv) {
     const r = Math.floor(i / 4), c = i % 4;
     x.save(); x.translate((c + 0.5) * S, (r + 0.5) * S); x.scale(S / 50, S / 50);
     SPR.draw(x, k, 0.4 + i, null);
-    if (th.hat) th.hat(x);
+    if (th.hat) th.hat(x, k);
     x.restore();
   });
-  th.over?.(x, W, H, 1.3);
+  // 판 장식(테두리 · 눈)은 실제 판의 절반 굵기로 — 작은 미리보기에서 정령을 덮지 않게
+  x.scale(0.5, 0.5); th.over?.(x, W * 2, H * 2, 1.3);
 }
 
 /** d = { api, popup, closePop, toast, sfx, onCoins(n), busyElsewhere() } */
