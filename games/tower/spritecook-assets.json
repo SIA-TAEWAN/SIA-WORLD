@@ -1,5 +1,5 @@
 {
-  "_note": "시아의탑 SpriteCook 그림 (1~5구역 2026-11-25, 6~10구역 · 투사체 · 엔딩 2026-12-17). 받은 시트는 art/spritecook/ 에 있고 python games/tower/art/build.py 가 public/art/** 와 로비 카드를 만든다. 모델: gemini-nano-banana-2.1 (2K, 자홍 바탕, 틀 그림을 고쳐 그리기) — 로비 카드만 1K · 도트 아님, 엔딩 그림은 틀 없이",
+  "_note": "시아의탑 SpriteCook 그림 (1~5구역 2026-11-25, 6~10구역 · 투사체 · 엔딩 2026-12-17). 받은 시트는 art/spritecook/ 에 있고 python games/tower/art/build.py 가 public/art/** 와 로비 카드를 만든다. 모델: gemini-nano-banana-2.1 (2K, 자홍 바탕, 틀 그림을 고쳐 그리기) — 로비 카드만 1K · 도트 아님, 엔딩 그림은 틀 없이. 2026-12-18: 1~5구역 타일 · 적을 틀 없이(자리만 표시한 그림 art/guide.py) 다시 받음, 공격 칸 둘의 자세 고침",
   "assets": [
     {
       "asset_id": "61ac3c54-ee78-48de-9bfb-fb7058cb1a16",
@@ -412,6 +412,130 @@
     {
       "asset_id": "bc6b6d4b-0cdd-4550-9934-c5e49281ad6d",
       "label": "(틀, 올린 것) 손그림 투사체 6종 (2배로 놓은 것)"
+    },
+    {
+      "asset_id": "79a55af2-0a83-4b96-ac74-c63ec1d157e9",
+      "label": "자리 틀 (art/guide.py 의 enemy-guide-1: 8칸 × 4줄, 자홍 바탕에 네모만) — 올린 그림, 큰 적 시트의 edit_asset_id"
+    },
+    {
+      "asset_id": "808e07fa-78f1-4891-80a5-e3b5bdcffaa4",
+      "label": "자리 틀 (enemy-guide-3) — 올렸지만 쓰지 않았다"
+    },
+    {
+      "asset_id": "8b493e56-d2a4-4f95-aa71-c134f9c77274",
+      "label": "자리 틀 (tiles-guide: 16px 네모 43개) — 타일 시트의 edit_asset_id"
+    },
+    {
+      "asset_id": "613ac050-63e6-4095-98c1-c5bccd2b77b0",
+      "label": "자리 틀 (small-guide: 16px 네모 12칸 × 4줄) — 작은 적 시트의 edit_asset_id"
+    },
+    {
+      "asset_id": "bc952cbd-b0c0-40f3-b2b3-7e182864d992",
+      "label": "(쓰지 않음) 1구역 적 첫 시도 — 8칸 틀이라 16px 적이 26px 로 와서 줄이면 뭉개진다"
+    },
+    {
+      "asset_id": "c93084a6-67e5-4696-b08e-baea4afa085e",
+      "label": "(쓰지 않음) 2구역 적 첫 시도 — 같은 까닭"
+    },
+    {
+      "asset_id": "47ba84e4-c941-4842-bb43-684e018f2f14",
+      "sha12": "7795b69907a7",
+      "file": "art/spritecook/new-small1.png",
+      "label": "(2026-12-18, 틀 없이 — 자리만 표시한 그림 위에 새로 그림) 작은 적 1 → enemy/slime · spitter · goblin · sprout · moth · lizard · toad · snowimp · icebat · frostjar · wisp"
+    },
+    {
+      "asset_id": "1ef80605-7c85-4484-bf9d-b8b65c64d2ec",
+      "sha12": "8b2c7de3b1c4",
+      "file": "art/spritecook/new-small2.png",
+      "label": "(2026-12-18, 틀 없이 — 자리만 표시한 그림 위에 새로 그림) 작은 적 2 → enemy/icecrystal · ram · kite · chick · scarecrow · bulgae · torchimp · wildcat · sparrow · iron · bat · hawk"
+    },
+    {
+      "asset_id": "cd5e0550-8498-40da-b5b6-efd24ae474fa",
+      "sha12": "e1b9963faf8b",
+      "file": "art/spritecook/new-small3.png",
+      "label": "(2026-12-18, 틀 없이 — 자리만 표시한 그림 위에 새로 그림) 작은 적 3 (6~10구역의 거친 16px 적) → enemy/stormimp · hailjar · starshard · weaver · comet · thornhand · beetle · fairy · wishlight, 넷째 줄의 거미줄 뭉치 → proj/web"
+    },
+    {
+      "asset_id": "f19a4981-77d7-4a08-9bc7-a28ea176ced2",
+      "sha12": "e09e4734bf07",
+      "file": "art/spritecook/new-big1.png",
+      "label": "(2026-12-18, 틀 없이 — 자리만 표시한 그림 위에 새로 그림) 정예 · 보스 1 → enemy/knight · treant · haetae · geumgye · golem · imugi · winterGeneral · yeongdeung"
+    },
+    {
+      "asset_id": "6690ba82-6b22-4293-bfff-2312b5d94883",
+      "sha12": "8031501b904f",
+      "file": "art/spritecook/new-big2.png",
+      "label": "(2026-12-18, 틀 없이 — 자리만 표시한 그림 위에 새로 그림) 정예 · 보스 2 → enemy/hwacha · bulgasari"
+    },
+    {
+      "asset_id": "b2becaa4-007c-48e8-bb65-b139f07240d3",
+      "sha12": "497be809b990",
+      "file": "art/spritecook/tiles2-stone.png",
+      "label": "(2026-12-18, 틀 없이 — 자리만 표시한 그림 위에 새로 그림) 1구역 돌 유적 타일 → tiles.png (찬물 · 얼음 칸은 모든 테마가 여기서 가져간다)"
+    },
+    {
+      "asset_id": "38fee740-100a-4a84-893d-c356ab92a391",
+      "sha12": "f9116f4bac5f",
+      "file": "art/spritecook/tiles2-moss.png",
+      "label": "(2026-12-18, 틀 없이 — 자리만 표시한 그림 위에 새로 그림) 2구역 이끼 정원 타일 → tiles-moss.png (거울 2칸 · 구름 덩이는 은하 나루 · 꽃밭 바닥에도 옮겨 놓는다)"
+    },
+    {
+      "asset_id": "48e4f1aa-e4fa-462c-8ee9-5c7a35036c61",
+      "sha12": "27e92bcde368",
+      "file": "art/spritecook/tiles2-frost.png",
+      "label": "(2026-12-18, 틀 없이 — 자리만 표시한 그림 위에 새로 그림) 3구역 서리 회랑 타일 → tiles-frost.png"
+    },
+    {
+      "asset_id": "0e8c0c3b-c828-4167-baaf-b1c8533aca82",
+      "label": "(쓰지 않음) 4구역 타일 첫 시도 — 흐리게 뭉개져 왔다"
+    },
+    {
+      "asset_id": "d87641bf-b940-4154-af57-bc02888dc4a6",
+      "sha12": "e1415ec0bebd",
+      "file": "art/spritecook/tiles2-cloud.png",
+      "label": "(2026-12-18, 틀 없이 — 자리만 표시한 그림 위에 새로 그림) 4구역 구름 누각 타일 → tiles-cloud.png"
+    },
+    {
+      "asset_id": "88cf0922-cf56-458d-a5c3-add4c1e4b032",
+      "sha12": "2679496e7c5a",
+      "file": "art/spritecook/tiles2-ember.png",
+      "label": "(2026-12-18, 틀 없이 — 자리만 표시한 그림 위에 새로 그림) 5구역 불씨 대장간 타일 → tiles-ember.png"
+    },
+    {
+      "asset_id": "c10e4d01-b1d7-46e9-982e-d744c97d02c9",
+      "sha12": "f3668693c476",
+      "file": "art/spritecook/char2-base-atk.png",
+      "label": "(2026-12-18) 캐릭터 기준 시트에서 공격 칸 둘만 자세를 고쳐 받은 것 (정면 공격 셋째 칸 = 낮게 디디며 벤 자세, 옆모습 공격 첫 칸 = 옆모습 그대로 팔을 머리 위로) → char/body_m · body_f · outfit_0 · face_* · hair_* 의 그 두 칸. 파일은 받은 그림을 art/guide.py --char 로 512 폭 · 배경 투명으로 바꾼 것"
+    },
+    {
+      "asset_id": "2f926733-43bd-4be0-8ff7-1c612ff5e586",
+      "sha12": "b3e36a29c149",
+      "file": "art/spritecook/char2-outfit1-atk.png",
+      "label": "(2026-12-18) 위 시트의 옷만 분홍 저고리 · 흰 치마로 → char/outfit_1 의 그 두 칸"
+    },
+    {
+      "asset_id": "817581de-8a93-40d3-b969-445bea1a9bb1",
+      "sha12": "4169abef03e8",
+      "file": "art/spritecook/char2-outfit2-atk.png",
+      "label": "(2026-12-18) 위 시트의 옷만 노랑 조끼 · 갈색 바지로 → char/outfit_2 의 그 두 칸"
+    },
+    {
+      "asset_id": "a3864dc8-6007-4e9f-b3ec-6858242af31c",
+      "sha12": "f237ae27c562",
+      "file": "art/spritecook/char2-outfit3-atk.png",
+      "label": "(2026-12-18) 위 시트의 옷만 초록 무복으로 → char/outfit_3 의 그 두 칸"
+    },
+    {
+      "asset_id": "6b680f5a-c9f1-4b02-b29f-19974f2aa98f",
+      "label": "(쓰지 않음) 옷 1 첫 시도 — 옛 옷 시트를 style 로 주자 고친 두 칸이 옛 자세로 돌아갔다"
+    },
+    {
+      "asset_id": "eb7a04d2-2eec-449c-bfc5-067c4e1e4b35",
+      "label": "(쓰지 않음) 옷 2 첫 시도 — 같은 까닭"
+    },
+    {
+      "asset_id": "286440e2-f67b-4d89-9153-0a603d9ca399",
+      "label": "(쓰지 않음) 옷 3 첫 시도 — 같은 까닭"
     }
   ]
 }
