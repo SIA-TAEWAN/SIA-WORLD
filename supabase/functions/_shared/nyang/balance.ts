@@ -54,6 +54,8 @@ export const CONST = {
   sia_day_max: 5,
   /** 이름 길이 (글자) */
   name_max: 8,
+  /** 보호소에 무늬 아기 고양이가 오는 날의 비율 (%, 무늬마다 따로) */
+  pattern_pct: 35,
 
   // ---- 놀아 주기 (3단계): 시작(nyang_play_start) → 30초 미니게임 → 끝(nyang_play, 잡은 수) ----
   /** 놀이 시간 (화면) */
@@ -210,7 +212,7 @@ export const isPersonalityId = (v: unknown): v is PersonalityId => typeof v === 
 /**
  * 털 색 (2026-11-27 결정: 흰 고양이 그림 한 장의 털 픽셀만 바꾼다 — 무늬 그림은 없다).
  * rgb 는 가장 밝은 털의 목표 색. 음영은 원본의 밝기 비율을 그대로 따른다 (ui/recolor.ts).
- * 줄무늬 같은 무늬(pattern)는 나중에 털 색 위에 겹쳐 그리는 층으로 붙인다 (DB 의 nyang_cats.pattern — 지금은 늘 null).
+ * 무늬(pattern, DB 의 nyang_cats.pattern)는 PATTERNS — 무늬가 있는 고양이는 화면이 털 색 대신 무늬 그림으로 그린다 (color 는 그림을 못 읽을 때 쓰는 바탕색).
  */
 export interface FurColor {
   id: ColorId;
@@ -229,6 +231,19 @@ export const COLORS: FurColor[] = [
 ];
 export const COLOR: Record<ColorId, FurColor> = Object.fromEntries(COLORS.map((c) => [c.id, c])) as Record<ColorId, FurColor>;
 export const isColorId = (v: unknown): v is ColorId => typeof v === 'string' && (COLOR_IDS as readonly string[]).includes(v);
+
+/**
+ * 무늬 (2026-12-18, 겉모습만 — 능력 · 엽전 · 해피코인과 무관하다). 보호소에 그날 무늬 아기 고양이가 와 있을 때만 입양할 수 있다:
+ * 무늬마다 CONST.pattern_pct % 의 날에, 그 무늬의 바탕색(color) 아기 고양이 자리에 무늬 고양이가 온다 (shelterKittens).
+ * 이미 사는 고양이의 무늬는 바뀌지 않는다 (입양할 때 한 번 정해진다).
+ */
+export const PATTERN_IDS = ['tuxedo', 'calico'] as const;
+export type PatternId = (typeof PATTERN_IDS)[number];
+export const PATTERN: Record<PatternId, { name: string; color: ColorId }> = {
+  tuxedo: { name: '턱시도', color: 'black' },
+  calico: { name: '삼색', color: 'white' },
+};
+export const isPatternId = (v: unknown): v is PatternId => typeof v === 'string' && (PATTERN_IDS as readonly string[]).includes(v);
 
 /**
  * 사료: 한 번에 채우는 배부름 · 함께 오르는 기분 · 상점에서 한 번 살 때 받는 그릇 수(pack) · 값(엽전, pack 하나).
@@ -271,9 +286,20 @@ export const kstHour = (t: number) => Math.floor((((t + 9 * 3600) % 86400) + 864
 /** 정해진 수 (시아마을 _village_mix 와 같은 식): 선물 · 보호소 고양이 */
 export const mix = (seq: number, k: number) => (((seq * 7919 + k * 104729 + 12345) % 1000003) + 1000003) % 1000003;
 
-/** 보호소의 아기 고양이 (그날 정해진 6마리: 털 색마다 한 마리, 성격은 날마다 바뀐다) */
-export function shelterKittens(day: number): { color: ColorId; personality: PersonalityId }[] {
-  return COLOR_IDS.map((color, i) => ({ color, personality: PERSONALITY_IDS[mix(day * 6 + i, 7) % PERSONALITY_IDS.length] }));
+/** 그날 보호소에 와 있는 무늬 (무늬마다 따로 굴린다 — 둘 다 오는 날도, 없는 날도 있다) */
+export const shelterPatterns = (day: number): PatternId[] => PATTERN_IDS.filter((_, j) => mix(day * 2 + j, 11) % 100 < CONST.pattern_pct);
+
+/**
+ * 보호소의 아기 고양이 (그날 정해진 6마리: 털 색마다 한 마리, 성격은 날마다 바뀐다).
+ * 무늬가 온 날은 그 무늬의 바탕색 자리가 무늬 고양이다 (pattern — 없으면 null).
+ */
+export function shelterKittens(day: number): { color: ColorId; personality: PersonalityId; pattern: PatternId | null }[] {
+  const pats = shelterPatterns(day);
+  return COLOR_IDS.map((color, i) => ({
+    color,
+    personality: PERSONALITY_IDS[mix(day * 6 + i, 7) % PERSONALITY_IDS.length],
+    pattern: pats.find((p) => PATTERN[p].color === color) ?? null,
+  }));
 }
 
 // ---------- 3단계: 장난감 · 츄르 · 선물 · 행동 ----------

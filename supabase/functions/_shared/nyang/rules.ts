@@ -11,9 +11,9 @@
  * 친밀도와 감기는 settle 이 calcAt 부터 t 까지를 한 번에 반영한다 (자주 불러도 한 번 부른 것과 결과가 같다).
  */
 import {
-  BEHAVIOR, CAT_NEED, CONST, EXCHANGES, FOOD, MAX_CATS, NAME_RE, PERSONALITY, PLANT, POT_MAX, POT_PRICES, POT_START, PRESENT_FURNITURE, PRESENT_SEEDS,
+  BEHAVIOR, CAT_NEED, CONST, EXCHANGES, FOOD, MAX_CATS, NAME_RE, PATTERN, PERSONALITY, PLANT, POT_MAX, POT_PRICES, POT_START, PRESENT_FURNITURE, PRESENT_SEEDS,
   PRESENT_TOYS, SELL, SHOP_ITEM, TOYS, TREAT, BASE_FURNITURE, BASE_STYLE, BLOCKED, DEFAULT_ITEMS, FURNITURE_OF, POSE_IDS, STYLE_OF, VASE_FLOWERS, ATTIC_BLOCKED, ATTIC_FURNITURE,
-  isChuruId, isColorId, isFoodId, isPersonalityId, isPlantId, isToyId, isTreatId, itemKey, kstDay, loveLevel, mix,
+  isChuruId, isColorId, isFoodId, isPatternId, isPersonalityId, isPlantId, isToyId, isTreatId, itemKey, kstDay, loveLevel, mix, shelterPatterns,
   type ColorId, type FoodId, type PersonalityId, type PlantId, type Spot, type ToyId, SPOTS,
 } from './balance.ts';
 
@@ -354,17 +354,26 @@ export function catRoom(s: NyangState): number {
 
 export const cleanName = (name: string) => name.trim().replace(/\s+/g, ' ');
 
-export function adopt(s0: NyangState, color: string, personality: string, name: string, t: number): { state: NyangState; slot: number } {
+/**
+ * 입양. pattern (없으면 '' — 무늬 없음): 보호소에 그 무늬 고양이가 와 있는 날에만, 그 무늬의 바탕색으로만 고를 수 있다
+ * (자정을 넘기며 고르는 사람을 위해 어제 것도 받는다). 무늬는 겉모습뿐이라 다른 값은 하나도 달라지지 않는다.
+ * 거절: 'bad color' · 'bad personality' · 'bad pattern' · 'bad name' · 'no room'
+ */
+export function adopt(s0: NyangState, color: string, personality: string, name: string, t: number, pattern = ''): { state: NyangState; slot: number } {
   const s = cloneState(s0);
   s.cats = s.cats.map((c) => settle(c, t));
   if (!isColorId(color)) throw new RuleError('bad color');
   if (!isPersonalityId(personality)) throw new RuleError('bad personality');
+  if (pattern !== '') {
+    const day = kstDay(t);
+    if (!isPatternId(pattern) || PATTERN[pattern].color !== color || !(shelterPatterns(day).includes(pattern) || shelterPatterns(day - 1).includes(pattern))) throw new RuleError('bad pattern');
+  }
   const nm = cleanName(name);
   if ([...nm].length < 1 || [...nm].length > CONST.name_max || !NAME_RE.test(nm)) throw new RuleError('bad name');
   if (s.cats.length >= Math.min(MAX_CATS, catRoom(s))) throw new RuleError('no room');
   const slot = s.cats.length + 1;
   s.cats.push({
-    slot, name: nm, color, pattern: null, personality, adoptedAt: t, calcAt: t,
+    slot, name: nm, color, pattern: pattern === '' ? null : pattern, personality, adoptedAt: t, calcAt: t,
     fedAt: t, fedAmount: MAX, waterAt: t, poopBase: 0, poopAt: t, moodVal: CONST.start_mood, moodAt: t,
     love: 0, sickAt: null, cureAt: null, wellAt: 0, petDay: -1, petLove: 0, petAt: 0,
     playAt: 0, playToy: null, playDay: -1, playLove: 0, brushDay: -1, churuDay: -1, churuN: 0, presentAt: t, present: null, seen: [],

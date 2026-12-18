@@ -1,5 +1,5 @@
 {
-  "note": "시아집사(games/nyang) 고양이 무늬 그림 — 2026-12-17 (REDRAW-QUEUE 25번). 흰 고양이 자세(../poses/assets.json 의 asset)를 edit_asset_id 로 주어 털 색만 고친 그림. 받은 원본 PNG 는 git 에 넣지 않는다(_raw/ — 다시 만들 때 asset id 로 내려받아 _raw/<무늬>/<자세>.png 에 둔다). python art/pattern-build.py 가 흰 고양이 원본의 윤곽(알파)에 맞춰 public/art/cat/<무늬>/<자세>.webp 를 만든다.",
+  "note": "시아집사(games/nyang) 고양이 무늬 그림 — 2026-12-17 (REDRAW-QUEUE 25번). 흰 고양이 자세(../poses/assets.json 의 asset)를 edit_asset_id 로 주어 털 색만 고친 그림. 받은 원본 PNG 는 git 에 넣지 않는다(_raw/ — 다시 만들 때 asset id 로 내려받아 _raw/<무늬>/<자세>.png 에 둔다). python art/pattern-build.py 가 흰 고양이 원본의 윤곽(알파)에 맞춰 public/art/cat/<무늬>/<자세>.webp 를 만든다. 2026-12-18: 걷기 8칸 · 츄르 핥기 8칸 추가 (anim — 기준 칸의 얼룩을 art/pattern_anim.py 가 나머지 칸으로 옮겨 칠한다).",
   "credits": {
     "limit": 600,
     "used": 432,
@@ -17,7 +17,6 @@
     "style": "cute chibi mascot sticker, thick dark brown outline, flat bright colors, blush cheeks",
     "style_asset_ids": "그 무늬의 sit (+ 옆모습 자세는 walk-1) — 얼룩 자리를 자세마다 같게"
   },
-  "missing": "걷기 8칸(../walk/walk-a0~7) · 츄르 핥기 8칸(../churu/lick-0~7)의 무늬 그림은 아직 없다 — 화면은 걷기 4칸(walk-1 → 2 → 4 → 3) · 조르기(beg)로 대신한다 (src/ui/catart.ts patternPose)",
   "patterns": {
     "tuxedo": {
       "name": "턱시도",
@@ -90,6 +89,42 @@
         "angry": {
           "asset_id": "924d8424-3865-4980-aeb3-19fbba1c718e",
           "edit_asset_id": "7169c3df-fa24-42f7-b866-796f4132ca81"
+        },
+        "walk-a0": {
+          "asset_id": "75f2af87-4758-4d43-b2f2-f54c186b3a1e",
+          "edit_asset_id": "d9a2f83d-6bad-42d6-be25-c54682d636cb"
+        },
+        "walk-a1": {
+          "asset_id": "ce32df61-e491-4882-8504-b2e760d6f0c3",
+          "edit_asset_id": "aa422d38-8676-4cb0-9204-5c901a5eaa8d"
+        },
+        "walk-a2": {
+          "asset_id": "6476628c-7d84-4425-8d97-c32da9183fc8",
+          "edit_asset_id": "a3b265d2-8e1a-495b-acb8-68cc47b9632e"
+        },
+        "walk-a3": {
+          "asset_id": "e5a2b0f2-6e83-49b1-b767-1113c1f5500a",
+          "edit_asset_id": "598009ad-b5b4-45c9-91fe-71007699292d"
+        },
+        "walk-a4": {
+          "asset_id": "aa2e2b68-1c34-4846-b2e5-bd1a2a9ffc67",
+          "edit_asset_id": "6b22b2c9-6814-48da-8c2c-29745d1fdd85"
+        },
+        "walk-a5": {
+          "asset_id": "6678f156-17f9-4563-b148-ccd28a49b626",
+          "edit_asset_id": "957dbb04-d2ad-4002-b1fe-672449328591"
+        },
+        "walk-a6": {
+          "asset_id": "d292edb4-1f9d-4e1b-9e92-991da35372e2",
+          "edit_asset_id": "d696890b-7f10-49c7-8a7c-d52804564c13"
+        },
+        "walk-a7": {
+          "asset_id": "0a5e996a-7dce-45ad-a550-9f95f2a89754",
+          "edit_asset_id": "8f7876ee-21df-4b23-9ad1-f8ddf2df9532"
+        },
+        "lick-0": {
+          "asset_id": "3978397f-96e3-4446-b78c-2e3b61a9bfe7",
+          "edit_asset_id": "15025192-73a5-4fd0-8686-963dc6553404"
         }
       },
       "rejected": [
@@ -98,7 +133,28 @@
           "asset_id": "860fc24b-fc45-423a-87de-54445bfafb33",
           "why": "다리 모양이 원본과 다르게 나옴 (윤곽 겹침 0.970) — 한 번 다시 그림"
         }
-      ]
+      ],
+      "colors": {
+        "dark": "#5C5A68"
+      },
+      "anim": {
+        "walk": {
+          "ref": "walk-a0",
+          "legs": {
+            "below": 0.7,
+            "base": "dark",
+            "socks": 0.84
+          }
+        },
+        "lick": {
+          "ref": "lick-0"
+        }
+      },
+      "unused": [
+        "walk-3",
+        "walk-4"
+      ],
+      "unused_note": "walk-3 · walk-4 는 걷기 8칸이 생겨 쓰지 않는다 (2026-12-18, 흰 고양이와 같다) — public 에 만들지 않는다"
     },
     "calico": {
       "name": "삼색",
@@ -171,6 +227,38 @@
         "angry": {
           "asset_id": "6563f2b6-c45f-42be-961a-fafaa24feb43",
           "edit_asset_id": "7169c3df-fa24-42f7-b866-796f4132ca81"
+        },
+        "walk-a0": {
+          "asset_id": "afe727c1-c2ac-459d-90c4-c88455c9c1fd",
+          "edit_asset_id": "d9a2f83d-6bad-42d6-be25-c54682d636cb"
+        },
+        "walk-a2": {
+          "asset_id": "9e464b9a-48d2-4a60-bdef-fbff24381b0e",
+          "edit_asset_id": "a3b265d2-8e1a-495b-acb8-68cc47b9632e"
+        },
+        "walk-a1": {
+          "asset_id": "3aabf3c5-62bb-42d5-83a9-1ac0c73b1cac",
+          "edit_asset_id": "aa422d38-8676-4cb0-9204-5c901a5eaa8d"
+        },
+        "walk-a3": {
+          "asset_id": "fde909a1-a994-4a38-893d-f92a88c5860c",
+          "edit_asset_id": "598009ad-b5b4-45c9-91fe-71007699292d"
+        },
+        "walk-a4": {
+          "asset_id": "4a881440-06e0-4724-97a0-f3efbfaf84cf",
+          "edit_asset_id": "6b22b2c9-6814-48da-8c2c-29745d1fdd85"
+        },
+        "walk-a5": {
+          "asset_id": "6d2b7014-20c5-4ac6-b703-6e2b63778a4a",
+          "edit_asset_id": "957dbb04-d2ad-4002-b1fe-672449328591"
+        },
+        "walk-a7": {
+          "asset_id": "ba48c5c3-03ef-4bed-844b-7197976f56ca",
+          "edit_asset_id": "8f7876ee-21df-4b23-9ad1-f8ddf2df9532"
+        },
+        "lick-0": {
+          "asset_id": "f09426b0-1d6d-44fc-8da7-19a6cf51528c",
+          "edit_asset_id": "15025192-73a5-4fd0-8686-963dc6553404"
         }
       },
       "patch_from_base": [
@@ -183,7 +271,105 @@
           "asset_id": "8f966dce-94dd-4cea-9167-5d6f6cc54674",
           "why": "다리 모양이 원본과 다르게 나옴 (윤곽 겹침 0.970) — 한 번 다시 그림"
         }
-      ]
+      ],
+      "colors": {
+        "dark": "#5C5A68",
+        "orange": "#FFBA66"
+      },
+      "anim": {
+        "walk": {
+          "ref": "walk-a0",
+          "legs": {
+            "below": 0.76,
+            "base": "white"
+          }
+        },
+        "lick": {
+          "ref": "lick-0"
+        }
+      },
+      "unused": [
+        "walk-3",
+        "walk-4"
+      ],
+      "unused_note": "walk-3 · walk-4 는 걷기 8칸이 생겨 쓰지 않는다 (2026-12-18, 흰 고양이와 같다) — public 에 만들지 않는다"
     }
-  }
+  },
+  "white_frames": {
+    "note": "흰 고양이 걷기 8칸 · 츄르 핥기 8칸(../walk · ../churu 의 640×640 칸)을 SpriteCook 에 올린 asset — 무늬 칸의 edit_asset_id (2026-12-18, 올리기는 크레딧 없음)",
+    "walk-a0": "d9a2f83d-6bad-42d6-be25-c54682d636cb",
+    "walk-a1": "aa422d38-8676-4cb0-9204-5c901a5eaa8d",
+    "walk-a2": "a3b265d2-8e1a-495b-acb8-68cc47b9632e",
+    "walk-a3": "598009ad-b5b4-45c9-91fe-71007699292d",
+    "walk-a4": "6b22b2c9-6814-48da-8c2c-29745d1fdd85",
+    "walk-a5": "957dbb04-d2ad-4002-b1fe-672449328591",
+    "walk-a6": "d696890b-7f10-49c7-8a7c-d52804564c13",
+    "walk-a7": "8f7876ee-21df-4b23-9ad1-f8ddf2df9532",
+    "lick-0": "15025192-73a5-4fd0-8686-963dc6553404",
+    "lick-1": "9c351549-7193-4a2e-9a56-9e235cd3e4ec",
+    "lick-2": "17b0f0b8-b663-472d-b66a-32a209b560bc",
+    "lick-3": "b51e8f6d-741f-4a96-9621-0c88129790ab",
+    "lick-4": "8f1aab85-f1a2-4c21-a47a-4107ff1e002d",
+    "lick-5": "0e421227-2125-411c-87a4-afef35167734",
+    "lick-6": "503a4770-f238-413c-9da2-7ecea00db5e9",
+    "lick-7": "a06bf76b-7f95-4e3e-a304-7d8318c760d3"
+  },
+  "credits_2026_12_18": {
+    "limit": 500,
+    "used": 300,
+    "images": 25,
+    "per_image": 12,
+    "note": "무늬 걷기 8칸 · 핥기 8칸. 쓰는 그림 17장(턱시도 걷기 8 + 핥기 1, 삼색 걷기 7 + 핥기 1) + 버린 그림 8장(rejected_2026_12_18). 흰 고양이 칸 16장 올리기는 크레딧 없음"
+  },
+  "anim_note": "걷기 · 핥기 칸은 edit_asset_id = white_frames 의 흰 고양이 칸. style_asset_ids 는 그 무늬의 sit(걷기) · beg(핥기)만 — 같은 방향으로 걷는 그림(walk-1 · walk-a0)을 style 로 주면 다리 자세가 그 그림을 따라가 버린다 (윤곽 겹침 0.84~0.92, rejected_2026_12_18). 프롬프트는 \"Recolor only. Keep this exact drawing pixel-for-pixel … Do not move or redraw any leg\" 로 시작. 삼색 walk-a6 은 받은 그림이 없다(기준 칸에서 옮겨 칠함). 핥기는 lick-0 한 장만 받아 8칸에 옮겨 칠한다.",
+  "rejected_2026_12_18": [
+    {
+      "pattern": "tuxedo",
+      "pose": "walk-a2",
+      "asset_id": "ceeba9dd-a75b-4e99-af23-c43fadeb1b9a",
+      "why": "같은 방향으로 걷는 그림을 style 로 주어 다리 자세가 그 그림을 따라감 (윤곽 겹침 0.84~0.92)"
+    },
+    {
+      "pattern": "tuxedo",
+      "pose": "walk-a3",
+      "asset_id": "4f0618f0-a75b-4414-bcb4-c2ebb338037c",
+      "why": "같은 방향으로 걷는 그림을 style 로 주어 다리 자세가 그 그림을 따라감 (윤곽 겹침 0.84~0.92)"
+    },
+    {
+      "pattern": "tuxedo",
+      "pose": "walk-a1",
+      "asset_id": "26bcc2b5-8d69-4e1b-97fb-14d01386064f",
+      "why": "같은 방향으로 걷는 그림을 style 로 주어 다리 자세가 그 그림을 따라감 (윤곽 겹침 0.84~0.92)"
+    },
+    {
+      "pattern": "tuxedo",
+      "pose": "walk-a3",
+      "asset_id": "a2243492-da4b-4013-b93f-cd81c5d0bd43",
+      "why": "같은 방향으로 걷는 그림을 style 로 주어 다리 자세가 그 그림을 따라감 (윤곽 겹침 0.84~0.92)"
+    },
+    {
+      "pattern": "tuxedo",
+      "pose": "walk-a4",
+      "asset_id": "df9b7746-a8c2-4d9d-ada2-d724c978fe0a",
+      "why": "같은 방향으로 걷는 그림을 style 로 주어 다리 자세가 그 그림을 따라감 (윤곽 겹침 0.84~0.92)"
+    },
+    {
+      "pattern": "tuxedo",
+      "pose": "walk-a5",
+      "asset_id": "c1a88cb7-9d47-4ccd-9337-0358b0e8487e",
+      "why": "같은 방향으로 걷는 그림을 style 로 주어 다리 자세가 그 그림을 따라감 (윤곽 겹침 0.84~0.92)"
+    },
+    {
+      "pattern": "tuxedo",
+      "pose": "walk-a6",
+      "asset_id": "c55187be-0906-4fbd-b99d-29278bd5a9df",
+      "why": "같은 방향으로 걷는 그림을 style 로 주어 다리 자세가 그 그림을 따라감 (윤곽 겹침 0.84~0.92)"
+    },
+    {
+      "pattern": "tuxedo",
+      "pose": "walk-a7",
+      "asset_id": "1346591d-4716-4da7-a6ae-144d0ef9d270",
+      "why": "같은 방향으로 걷는 그림을 style 로 주어 다리 자세가 그 그림을 따라감 (윤곽 겹침 0.84~0.92)"
+    }
+  ]
 }

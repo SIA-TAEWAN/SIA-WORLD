@@ -5,7 +5,7 @@
  */
 import type { ColorId } from '../data/balance';
 import { POSE_ART } from '../data/poses.gen';
-import { POSE_IMAGE, catArt, patternPose, roomArtScale, walkPose, type ArtName, type PatternArt, type Pose } from './catart';
+import { POSE_IMAGE, catArt, roomArtScale, walkPose, type ArtName, type Pose } from './catart';
 
 /** 얼굴 연출: 눈 반짝(츄르를 볼 때) · 혀 낼름(핥기) · 입맛 다시기(다 먹고) */
 export type FaceFx = 'none' | 'sparkle' | 'lick' | 'smack';
@@ -93,7 +93,6 @@ export class CatActor {
   private pattern: string | null;
   private shown = '';
   /** 지금 자세의 그림 (무늬 고양이의 걷기 칸은 자세 그림과 다를 수 있다 — 크기 · 기준점은 pose 것) */
-  private file: PatternArt = 'sit';
   private blinkAt = 0;
   private nextBlink = 0;
   private stepPhase = 0;
@@ -339,10 +338,7 @@ export class CatActor {
     }
     if (this.forcePose && a.kind !== 'walk') pose = this.forcePose;
     // 없는 자세가 들어와도 앉은 그림으로 (그림 정보가 없으면 render 가 던져 방 전체가 멈춘다)
-    // 무늬 고양이는 무늬 그림이 있는 자세로 (걷기 8칸 → 4칸, 핥기 → 조르기 — catart.ts patternPose)
-    const pp = patternPose(this.pattern, pose in POSE_IMAGE ? pose : 'sit');
-    this.pose = pp.pose;
-    this.file = pp.file;
+    this.pose = pose in POSE_IMAGE ? pose : 'sit';
     this.render(now, hop);
   }
 
@@ -358,7 +354,7 @@ export class CatActor {
     const art = POSE_IMAGE[this.pose];
     const meta = POSE_ART[art];
     const sc = roomArtScale();
-    const file = this.file;
+    const file = art;
     const key = `${this.color}:${this.pattern ?? ''}:${file}:${sc}`;
     if (this.shown !== key) {
       this.shown = key;
