@@ -93,7 +93,9 @@
     .top .logo { font-size: 30px; margin: 0; flex: 1; white-space: nowrap; font-weight: normal; color: var(--primary);
       -webkit-text-stroke: 2px var(--outline); paint-order: stroke fill; text-shadow: 0 3px 0 var(--outline); }
     .top .logo b { color: var(--white); font-weight: inherit; }
-    .top .me { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--pill); color: var(--white); padding: 5px 12px; border-radius: var(--radius-item); border: 0; font-family: inherit; cursor: pointer; }
+    /* 닉네임 알약: 옆 로그아웃 단추(35px + 두께 3px)와 키를 맞추고 손가락으로 누를 만하게 40px (전에는 26px. 글자가 … 로 줄어야 해서 overflow 를 쓰므로 ::after 로는 못 넓힌다) */
+    .top .me { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--pill); color: var(--white); padding: 5px 12px; border-radius: var(--radius-item); border: 0; font-family: inherit; cursor: pointer;
+      min-height: 40px; }
     .top .me::after { content: ' ✏️'; font-size: 13px; }
     /* 닉네임이 길어도 '로그 / 아웃' 두 줄로 깨지지 않게 (닉네임 쪽이 … 로 줄어든다) */
     .top .small { flex: 0 0 auto; white-space: nowrap; }
@@ -110,6 +112,9 @@
     .small { width: auto; display: inline-block; margin: 0; padding: 5px 12px; font-size: 15px; border-radius: var(--radius-item);
       background: var(--white); color: var(--ink); box-shadow: 0 3px 0 var(--outline); }
     .small:active:not(:disabled) { box-shadow: 0 1px 0 var(--outline); }
+    /* 보상 카드(주말 · 주간리그 · 함께 이벤트)의 '하러 가기 →' 같은 주 단추: 노란 주 버튼, 링크여도 밑줄 없이 (도전장 카드와 같은 모양) */
+    .btn.small.primary { background: var(--primary-gradient); }
+    a.btn.small { text-decoration: none; text-align: center; color: var(--ink); }
     /* 작은 버튼(보이는 높이 37~40px)도 손가락으로 누를 만하게: 보이는 크기는 그대로, 누르는 자리만 위아래로 넓혀 44px 이상 (inset 은 테두리 안쪽 기준이라 테두리 3px + 5px)
        (로비에 붙는 출석 · 주말 · 리그 · 도전장 카드의 .btn.small 도 같이 넓어진다) */
     .small { position: relative; }
@@ -488,7 +493,7 @@
         </form>
         <p class="hint" id="notice-hint"></p>
         <h3>게임 오픈 설정</h3>
-        <p>닫은 게임은 다른 사람에게 보이지 않아요. 이미 들어가 있는 사람은 그대로 할 수 있어요.<br>열린 게임에 7일 동안 아무도 들어오지 않으면 매일 새벽 4시에 저절로 닫혀요 (관리자 접속은 세지 않아요. 키우기 게임은 빼요).</p>
+        <p>닫은 게임은 다른 사람에게 보이지 않아요. 이미 들어가 있는 사람은 그대로 할 수 있어요.<br>게임은 여기서 닫을 때만 닫혀요 (접속이 없어도 저절로 닫히지 않아요).</p>
         <div id="admin-games"></div>
         <p class="err" id="admin-err"></p>
         <div id="admin-weekend"></div>
@@ -1099,7 +1104,7 @@
         h.append(n);
       }
       // 게임 이름은 한 줄 글자로 (brand.js 가 닉네임으로 바꾼다)
-      const p = document.createElement('p'); p.textContent = solo ? games[0].desc : games.map((g) => g.name).join(' · ');
+      const p = document.createElement('p'); p.textContent = solo ? games[0].desc : games.map((g) => g.name).join('\u00a0· '); // 줄이 '·' 로 시작하지 않게 앞 칸은 붙는 빈칸
       info.append(h, p);
       a.append(collage, info);
       if (!games.some((g) => gameOpen[g.id])) {
