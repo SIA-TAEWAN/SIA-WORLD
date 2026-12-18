@@ -73,6 +73,8 @@ async function err(uid: string | null, sql: string, params: unknown[] = [], role
 }
 const one = async (sql: string, params: unknown[] = []): Promise<any> => ((await db.query(sql, params)).rows as Row[])[0]?.r;
 console.log(`마이그레이션 적용 끝 (${migDir})`);
+// admin_reset_password 가 쓰는 auth.users 열 (이 검사의 가짜 auth.users 에는 없다)
+await db.exec(`alter table auth.users add column if not exists encrypted_password text, add column if not exists updated_at timestamptz`);
 
 const mk = async (login: string, nick: string): Promise<string> => {
   await db.query('insert into auth.users (email, raw_user_meta_data) values ($1, $2)', [`${login}@sia-world.local`, { nickname: nick }]);
@@ -105,16 +107,31 @@ const r1b = await as(ADM, setAdm, [A, true]);
 ok(r1b?.ok === true && (await one(`select count(*)::int r from public.admin_role_log`)) === 1, '같은 값으로 다시 → ok, 기록은 늘지 않음');
 // 새 관리자는 기존 is_admin 효과를 그대로: 랭킹 프로필(rank_profiles)에서 빠진다
 ok((await one(`select count(*)::int r from public.rank_profiles where id = $1`, [A])) === 0, '관리자가 된 A 는 rank_profiles 에서 빠짐');
-// 이제 A 도 관리자: A 가 ADM 의 권한을 뺄 수 있다
-const r2 = await as(A, setAdm, [ADM, false]);
-ok(r2?.is_admin === false && (await isAdm(ADM)) === false, '다른 관리자(A)가 ADM 의 권한을 뺌');
-ok(/not admin/.test(await err(ADM, setAdm, [A, false])), '권한이 빠진 ADM 은 더 못 바꿈');
-ok(/self/.test(await err(A, setAdm, [A, false])), '남은 마지막 관리자 A 는 자기 자신을 못 뺌');
-ok((await one(`select count(*)::int r from public.profiles where is_admin`)) >= 1, '관리자는 늘 한 명 이상');
-// ('last admin' 은 부르는 사람이 관리자로 남는 한 걸리지 않는 마지막 안전장치) A 가 ADM 을 다시 관리자로
-await as(A, setAdm, [ADM, true]);
-ok((await isAdm(ADM)) === true && (await one(`select count(*)::int r from public.rank_profiles where id = $1`, [ADM])) === 0, 'ADM 은 관리자로 돌아와 rank_profiles 에 없음');
+// A 는 운영자 페이지에서 권한을 받은 관리자 (주인 아님): 주인의 권한을 빼거나 남에게 권한을 줄 수 없다
+const me = (u: string | null) => as(u, `select public.admin_me() r`);
+const mA = await me(A), mADM = await me(ADM), mB = await me(B);
+ok(mADM.is_admin === true && mADM.owner === true, 'admin_me: SQL 로 직접 준 ADM 은 주인');
+ok(mA.is_admin === true && mA.owner === false, 'admin_me: 권한을 받은 A 는 관리자지만 주인 아님');
+ok(mB.is_admin === false && mB.owner === false, 'admin_me: 보통 사람은 둘 다 false');
+ok(/need login/.test(await err(null, `select public.admin_me() r`)) && /permission denied/.test(await err(null, `select public.admin_me() r`, [], 'anon')), 'admin_me: 로그인 필요, anon 거절');
+ok(/not owner/.test(await err(A, setAdm, [ADM, false])), '주인 아닌 관리자 A 가 주인 권한 빼기 → not owner');
+ok(/not owner/.test(await err(A, setAdm, [B, true])), '주인 아닌 관리자 A 가 권한 주기 → not owner');
+ok((await isAdm(ADM)) === true && (await isAdm(B)) === false, '거절돼 아무것도 안 바뀜');
+// 비밀번호 초기화: 관리자 대상은 주인만, 보통 사람은 관리자 누구나
+const reset = `select public.admin_reset_password($1::uuid) r`;
+ok(/not owner/.test(await err(A, reset, [ADM])), '주인 아닌 관리자 A 가 주인 비밀번호 초기화 → not owner');
+ok((await as(A, reset, [B])) === 'user0002', 'A 도 보통 사람(B) 비밀번호는 초기화 (아이디를 돌려줌)');
+ok((await as(ADM, reset, [A])) === 'user0001', '주인은 관리자(A) 비밀번호도 초기화');
+ok(/not admin/.test(await err(B, reset, [A])), '보통 사람은 초기화 못 함');
+// 주인이 A 의 권한을 뺐다가 다시 준다
+const r2 = await as(ADM, setAdm, [A, false]);
+ok(r2?.is_admin === false && (await isAdm(A)) === false, '주인이 A 의 권한을 뺌');
+ok(/not admin/.test(await err(A, setAdm, [ADM, false])), '권한이 빠진 A 는 더 못 바꿈');
+ok(/self/.test(await err(ADM, setAdm, [ADM, false])), '주인은 자기 자신을 못 빼 (관리자는 늘 남는다)');
+await as(ADM, setAdm, [A, true]);
+ok((await isAdm(A)) === true && (await me(A)).owner === false, '다시 받은 A 도 주인 아님');
 ok((await one(`select count(*)::int r from public.admin_role_log`)) === 3, '기록 3줄 (주기 · 빼기 · 다시 주기)');
+ok((await one(`select has_function_privilege('authenticated', 'public._is_root_admin(uuid)', 'execute') r`)) === false, '_is_root_admin 은 클라이언트가 못 부름');
 ok(/permission denied/.test(await err(A, `select count(*) r from public.admin_role_log`)), 'admin_role_log 는 직접 못 읽음');
 ok(/permission denied/.test(await err(A, `update public.profiles set is_admin = true where id = '${B}' returning 1 r`)), '클라이언트가 profiles.is_admin 을 직접 못 바꿈');
 
@@ -157,14 +174,18 @@ const see = (u: string, g: string | null) => as(u, `select public.game_news_list
 ok(/permission denied/.test(await err(null, `select public.game_news_list('lobby') r`, [], 'anon')), 'anon 은 game_news_list 못 부름');
 ok(/permission denied/.test(await err(B, `select count(*) r from public.game_news`)), 'game_news 는 직접 못 읽음');
 const lobby = await see(B, 'lobby');
-ok(lobby.length === 2 && lobby[0].id === n2.id && lobby[1].id === n1.id && lobby[0].path === 'all-1.webp', "로비: 'lobby' + 'all' 최신순 [{ id, path }]");
+ok(lobby.length === 2 && lobby[0].id === n1.id && lobby[1].id === n2.id && lobby[1].path === 'all-1.webp', "로비: 'lobby' 전용이 'all' 보다 먼저 [{ id, path }]");
 ok(Object.keys(lobby[0]).sort().join() === 'id,path', '보통 사람에게는 id · path 만');
 const tank = await see(B, 'tank');
 ok(tank.length === 2 && tank[0].id === n3.id && tank[1].id === n2.id, "탱크: 'tank' + 'all', 시작 전(n4)은 안 보임");
 ok((await see(B, 'pang')).length === 1, "다른 게임: 'all' 만");
 ok((await see(B, 'Bad Game')).length === 0 && (await see(B, null)).length === 0, '형식이 틀린 이름 → 빈 목록');
 for (let i = 0; i < 3; i++) await as(ADM, create, ['tank', `more-${i}.png`, null, inDays(2), '']);
-ok((await see(B, 'tank')).length === 3, '최대 3개');
+const tank5 = await see(B, 'tank');
+ok(tank5.length === 5 && tank5[4].id === n2.id && tank5.slice(0, 4).every((x: Row) => x.id !== n2.id), "탱크 전용 4개 (최신순) 다음에 'all' — 자르기는 화면이 한다");
+for (let i = 0; i < 25; i++) await db.query(`insert into public.game_news (game, path, starts_at, ends_at) values ('pang', $1, now() - interval '1 minute', now() + interval '1 day')`, [`p-${i}.png`]);
+ok((await see(B, 'pang')).length === 20, '최대 20개');
+await db.query(`delete from public.game_news where game = 'pang'`);
 
 const alist = await as(ADM, `select public.admin_game_news_list() r`);
 ok(alist.length === 7 && alist.some((x: Row) => x.id === n4.id && x.memo === '곧 시작'), '관리자 목록: 끝나지 않은 것 모두 (시작 전 포함)');
@@ -180,7 +201,7 @@ ok(/no news/.test(await err(ADM, `select public.admin_game_news_end($1::uuid) r`
 
 // ---------- 4. 함수 권한 한눈에 ----------
 for (const f of ['admin_set_admin(uuid,boolean)', 'admin_list_accounts()', 'admin_game_news_create(text,text,timestamptz,timestamptz,text)',
-  'admin_game_news_list()', 'admin_game_news_end(uuid)', 'game_news_list(text)', '_is_admin_me()']) {
+  'admin_game_news_list()', 'admin_game_news_end(uuid)', 'game_news_list(text)', '_is_admin_me()', 'admin_me()', 'admin_reset_password(uuid)']) {
   const anon = await one(`select has_function_privilege('anon', 'public.${f}', 'execute') r`);
   const auth = await one(`select has_function_privilege('authenticated', 'public.${f}', 'execute') r`);
   ok(anon === false && auth === true, `${f}: anon 거절 · authenticated 허용`);

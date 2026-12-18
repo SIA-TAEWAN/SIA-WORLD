@@ -1,15 +1,17 @@
 // 게임 소식 팝업: 운영자 페이지(엘리멘탈 나이츠 운영자 페이지의 '해피월드')가 올린 그림을 첫 화면에 한 장씩 띄운다.
-// 서버: game_news_list(game) → 지금 기간 안인 그 게임 · 'all' 소식 최신순 최대 3개 [{ id, path }]
+// 서버: game_news_list(game) → 지금 기간 안인 그 게임 소식 다음 'all' 소식, 각각 최신순 최대 20개 [{ id, path }].
+//       숨김 · 닫음을 거른 뒤 앞에서 3장만 보인다
 //       (20261218014428_admin_ops.sql). 그림은 Storage 공개 버킷 game-news 의 공개 주소.
 // 로비는 로그인 뒤 showGameNews('lobby'), 게임은 shared/auth.js 의 requireLogin() 이 성공한 뒤 그 게임 id 로 부른다.
 // 제목 · 글 없이 그림만. '일주일간 보지 않기' = 그 소식 id 를 7일 숨김 (새 소식은 id 가 달라 바로 보인다),
 // '닫기' = 이 탭에서는 다시 띄우지 않는다 (카지노 방 ↔ 테이블처럼 페이지를 오가도 또 뜨지 않게).
+// 숨김 · 닫음 기록은 계정마다 따로 둔다 (같은 기기의 다른 계정에 영향이 없게).
 // 실패는 모두 조용히: 소식을 못 읽거나 그림이 깨지면 그 장은 건너뛰고, 게임 진행을 막지 않는다.
 import { supabase, SUPABASE_URL } from './supabase.js';
 
 const BUCKET = 'game-news';
-const HIDE_KEY = 'sia:news-hide'; // localStorage { [소식 id]: 숨김이 끝나는 시각(ms) }
-const SEEN_KEY = 'sia:news-seen'; // sessionStorage [소식 id] — 이 탭에서 이미 닫은 것
+const HIDE_KEY = 'sia:news-hide:'; // + 사용자 id. localStorage { [소식 id]: 숨김이 끝나는 시각(ms) }
+const SEEN_KEY = 'sia:news-seen:'; // + 사용자 id. sessionStorage [소식 id] — 이 탭에서 이미 닫은 것
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const MAX = 3;
 /** 게임 화면에서는 이 시간 안에 그림이 준비될 때만 띄운다 (그 뒤면 이미 놀고 있을 수 있다) */
@@ -34,8 +36,8 @@ function writeJson(store, key, value) {
   try { store.setItem(key, JSON.stringify(value)); } catch { /* 저장 못 해도 계속 */ }
 }
 /** 숨김 목록 (끝난 것은 지운다) */
-function hiddenMap() {
-  const raw = readJson(localStorage, HIDE_KEY, {});
+function hiddenMap(uid) {
+  const raw = readJson(localStorage, HIDE_KEY + uid, {});
   const now = Date.now();
   const out = {};
   for (const [id, until] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
@@ -43,18 +45,18 @@ function hiddenMap() {
   }
   return out;
 }
-function hideForWeek(id) {
-  const m = hiddenMap();
+function hideForWeek(uid, id) {
+  const m = hiddenMap(uid);
   m[id] = Date.now() + WEEK;
-  writeJson(localStorage, HIDE_KEY, m);
+  writeJson(localStorage, HIDE_KEY + uid, m);
 }
-function seenList() {
-  const v = readJson(sessionStorage, SEEN_KEY, []);
+function seenList(uid) {
+  const v = readJson(sessionStorage, SEEN_KEY + uid, []);
   return Array.isArray(v) ? v : [];
 }
-function markSeen(id) {
-  const v = seenList();
-  if (!v.includes(id)) writeJson(sessionStorage, SEEN_KEY, [...v, id].slice(-30));
+function markSeen(uid, id) {
+  const v = seenList(uid);
+  if (!v.includes(id)) writeJson(sessionStorage, SEEN_KEY + uid, [...v, id].slice(-30));
 }
 
 /** 로컬 시험(?local=1) 페이지에서는 아무것도 하지 않는다 (서버 없음) */
@@ -187,15 +189,14 @@ function showOne(img, index, total) {
     const stop = (e) => e.stopPropagation();
     for (const t of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click', 'wheel']) dim.addEventListener(t, stop);
     const done = (how) => {
-      document.removeEventListener('keydown', onKey, true);
       dim.remove();
       resolve(how);
     };
-    const onKey = (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done('close'); }
-      else if (e.key !== 'Tab' && e.key !== 'Enter' && e.key !== ' ') e.stopPropagation();
-    };
-    document.addEventListener('keydown', onKey, true);
+    // 키는 팝업 안(초점이 있는 단추)에서 난 것만 받는다: Esc 로 닫고, 그 키가 아래 게임으로 올라가지 않게만 막는다
+    dim.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); done('close'); }
+    });
     hide.addEventListener('click', () => done('hide'));
     close.addEventListener('click', () => done('close'));
     dim.addEventListener('click', (e) => { if (e.target === dim) done('close'); });
@@ -209,6 +210,7 @@ function showOne(img, index, total) {
  * 그 게임('lobby' 또는 게임 id)의 소식을 한 장씩 띄운다. 다 닫히면 끝나는 Promise (실패해도 resolve).
  * opts.firstScreen: 게임 화면이면 true — 부른 뒤 사용자가 먼저 화면을 누르거나 키를 눌렀으면(이미 놀기 시작),
  *   또는 GAME_DEADLINE_MS 안에 그림이 준비되지 않으면 띄우지 않는다.
+ * opts.userId: 숨김 · 닫음 기록을 둘 계정 (없으면 지금 세션의 사람).
  * opts.list: 시험용 — 서버 대신 이 목록 [{ id, path, src? }] 을 쓴다.
  */
 export async function showGameNews(gameId, opts = {}) {
@@ -233,8 +235,9 @@ export async function showGameNews(gameId, opts = {}) {
       if (error || !Array.isArray(data)) return;
       list = data;
     }
-    const hidden = hiddenMap();
-    const seen = seenList();
+    const uid = opts.userId ?? (await supabase.auth.getSession().then(({ data }) => data.session?.user?.id ?? '', () => ''));
+    const hidden = hiddenMap(uid);
+    const seen = seenList(uid);
     const todo = list
       .filter((n) => n && typeof n.id === 'string' && typeof n.path === 'string' && !hidden[n.id] && !seen.includes(n.id))
       .slice(0, MAX);
@@ -247,8 +250,8 @@ export async function showGameNews(gameId, opts = {}) {
     stopWatch();
     for (let i = 0; i < ready.length; i++) {
       const how = await showOne(ready[i].img, i, ready.length);
-      if (how === 'hide') hideForWeek(ready[i].n.id);
-      markSeen(ready[i].n.id);
+      if (how === 'hide') hideForWeek(uid, ready[i].n.id);
+      markSeen(uid, ready[i].n.id);
     }
   } catch {
     /* 소식은 덤: 무슨 일이 있어도 조용히 */

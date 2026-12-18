@@ -587,8 +587,9 @@ export function loginUrl(redirect = currentRelative()) {
  * 아니면 로그인 화면으로 보내고, 돌아오지 않는 Promise를 돌려준다.
  * 게임 페이지에서 부르면 그 게임이 열려 있는지도 본다: 닫힌 게임은 관리자만 들어갈 수 있다.
  * (들어올 때 한 번만 확인한다 → 닫기 전에 들어와 있던 사람은 그대로 한다)
+ * opts.news = false: 그 게임의 소식 그림 팝업을 띄우지 않는다 (바로 판으로 들어가는 페이지)
  */
-export async function requireLogin() {
+export async function requireLogin(opts = {}) {
   // 게임 열림 확인은 회원 정보 읽기(my_profile)를 기다리지 않고 같이 보낸다 (서로 기대지 않는다 — 왕복 한 번을 아낀다).
   // 로그인돼 있지 않으면(세션 없음 — 기기 안에서 바로 안다) 보내지 않는다. 관리자면 결과를 쓰지 않을 뿐이다.
   const { data: s } = await supabase.auth.getSession();
@@ -604,7 +605,7 @@ export async function requireLogin() {
     return new Promise(() => {});
   }
   logVisit();
-  showNewsHere();
+  if (opts?.news !== false) showNewsHere();
   return user;
 }
 
@@ -613,12 +614,17 @@ let newsAsked = false;
  * 그 게임의 소식 그림 팝업 (shared/news-popup.js — 운영자 페이지가 올린다). 페이지마다 한 번, 기다리지 않는다.
  * 카지노 네 테이블은 'casino' 하나로 (gameForPath). 엘리멘탈 나이츠 · ?local=1 은 news-popup.js 가 건너뛴다.
  * 게임이 시작 버튼을 먼저 누르면(이미 놀기 시작) 띄우지 않는다 (firstScreen).
+ * 주소가 바로 판으로 들어가는 페이지면 띄우지 않는다: ?room= (맞고 · 카지노 테이블, 대전 방 코드) · ?league=1 (리그 방 · 퍼즐리그)
+ * · ?duel= (도전장). 맞고 · 카지노는 방 목록에서만 뜨고, 방 목록에서 방에 들어가는 것은 그 전에 화면을 누르므로 뜨지 않는다.
  */
+const PLAY_PARAMS = ['room', 'league', 'duel'];
 function showNewsHere() {
   if (newsAsked) return;
   try {
     const game = gameHere();
     if (!game) return;
+    const q = new URLSearchParams(location.search);
+    if (PLAY_PARAMS.some((k) => q.has(k))) return;
     newsAsked = true;
     import('./news-popup.js').then((m) => m.showGameNews(game.id, { firstScreen: true }), () => {});
   } catch {
