@@ -1,9 +1,11 @@
-// 판 그림: 바닥 · 벽(테마) · 정령 둥지(목적지) · 나무 상자 · 정령(플레이어). 모두 코드로 그린다.
+// 판 그림: 바닥 · 벽(테마) · 정령 둥지(목적지) · 나무 상자 · 정령(플레이어).
+// 기본 테마의 바닥 · 벽 · 상자와 모든 테마의 둥지는 그림(sprites.ts), 못 불러오면 여기 코드 그림. 다른 테마는 코드 그림.
 // 둥지와 '목적지 위 상자'(열린 뚜껑 + 고개 내민 정령 + 빛)는 모든 테마에서 같아서 작은 화면에서도 한눈에 구별된다.
 import * as SPR from '../../../pang/src/game/spirits.js';
 import { santaHat } from '../../../../shared/season.js';
 import { FLOOR, WALL, type Board } from '../rules.ts';
 import { mix, rr, type Theme } from './themes.ts';
+import { tile } from './sprites.ts';
 
 type Ctx = CanvasRenderingContext2D;
 const PI2 = Math.PI * 2;
@@ -28,6 +30,7 @@ export function paintStatic(x: Ctx, b: Board, S: number, th: Theme) {
   for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
     const i = r * w + c;
     if (b.cell[i] !== FLOOR) continue;
+    if (th.art && tile(x, (r + c) % 2 ? 'floor' : 'floorAlt', c * S + 0.5, r * S + 0.5, S - 1, S - 1)) continue;
     x.fillStyle = (r + c) % 2 ? th.floor : th.floorAlt;
     rr(x, c * S + 1.5, r * S + 1.5, S - 3, S - 3, S * 0.16); x.fill();
     if (th.grid) { x.strokeStyle = th.grid; x.lineWidth = 1; x.stroke(); }
@@ -37,6 +40,8 @@ export function paintStatic(x: Ctx, b: Board, S: number, th: Theme) {
     const i = r * w + c;
     if (b.cell[i] !== WALL) continue;
     const below = r + 1 < h && b.cell[i + w] === WALL;
+    // 그림 벽: 아래도 벽이면 윗면만, 아니면 앞면(벽돌)이 보이는 칸
+    if (th.art && tile(x, below ? 'wallTop' : 'wall', c * S, r * S, S, S + (below ? 1 : 0))) continue;
     th.wall(x, c * S, r * S, S, r, c, below);
   }
 }
@@ -46,6 +51,7 @@ export function nestBase(x: Ctx, cx: number, cy: number, S: number) {
   const R = S * 0.36;
   x.save();
   x.translate(cx, cy + S * 0.04);
+  if (tile(x, 'nest', -S * 0.44, -S * 0.44, S * 0.88, S * 0.88)) { x.restore(); return; }
   x.fillStyle = 'rgba(0,0,0,.25)'; x.beginPath(); x.ellipse(0, R * 0.25, R * 1.02, R * 0.62, 0, 0, PI2); x.fill();
   x.fillStyle = '#7A4E26'; x.beginPath(); x.ellipse(0, 0, R, R * 0.62, 0, 0, PI2); x.fill();
   x.fillStyle = '#3E2410'; x.beginPath(); x.ellipse(0, -R * 0.04, R * 0.66, R * 0.36, 0, 0, PI2); x.fill();
@@ -99,6 +105,7 @@ export function drawBox(x: Ctx, th: Theme, cx: number, cy: number, S: number, op
   }
   // 그림자
   x.fillStyle = 'rgba(0,0,0,.28)'; x.beginPath(); x.ellipse(0, by + bh + s * 0.02, bw * 0.55, s * 0.07, 0, 0, PI2); x.fill();
+  if (th.art && L.kind === 'wood' && boxArt(x, s, open, kind, T, xmasHat)) { boxWarn(x, s, warn, bx, by, bw, bh, lidH); x.restore(); return; }
   // 뚜껑: 닫히면 몸통 위, 열리면 위로 들려 뒤로 젖혀진다 (정령보다 뒤에 그린다)
   x.save();
   x.translate(0, by - open * s * 0.17);
@@ -129,13 +136,51 @@ export function drawBox(x: Ctx, th: Theme, cx: number, cy: number, S: number, op
     star(x, bw * 0.42, by + bh * 0.1, s * (0.06 + tw * 0.04));
     x.restore();
   }
-  // 막힘 알림: 붉게 깜빡임
-  if (warn > 0) {
-    x.fillStyle = `rgba(232,106,90,${warn * 0.55})`;
-    rr(x, bx - s * 0.04, by - lidH - s * 0.04, bw + s * 0.08, bh + lidH + s * 0.08, s * 0.12); x.fill();
-    x.lineWidth = Math.max(2, s * 0.06); x.strokeStyle = `rgba(232,60,50,${warn})`; x.stroke();
-  }
+  boxWarn(x, s, warn, bx, by, bw, bh, lidH);
   x.restore();
+}
+
+/** 막힘 알림: 붉게 깜빡임 */
+function boxWarn(x: Ctx, s: number, warn: number, bx: number, by: number, bw: number, bh: number, lidH: number) {
+  if (warn <= 0) return;
+  x.fillStyle = `rgba(232,106,90,${warn * 0.55})`;
+  rr(x, bx - s * 0.04, by - lidH - s * 0.04, bw + s * 0.08, bh + lidH + s * 0.08, s * 0.12); x.fill();
+  x.lineWidth = Math.max(2, s * 0.06); x.strokeStyle = `rgba(232,60,50,${warn})`; x.stroke();
+}
+
+/**
+ * 그림 나무 상자 (기본 테마 · 가운데가 원점). 닫힌 상자에서 열린 상자로 겹쳐 바뀌고, 열리면 뚜껑이 뒤로 들리고 정령이 고개를 내민다.
+ * 그림이 없으면 false (코드 그림으로).
+ */
+function boxArt(x: Ctx, s: number, open: number, kind: string, T: number, xmasHat: boolean): boolean {
+  const z = s * 0.93, X = -z / 2, Y = -s * 0.52;     // 그림 칸 (상자는 칸 가운데, 높이를 꽉 채운다)
+  if (open <= 0.05) return tile(x, 'box', X, Y, z, z);
+  // 뚜껑: 뒤로 들려 젖혀진다 (정령 · 몸통보다 뒤)
+  x.save();
+  x.globalAlpha = Math.min(1, open * 1.4);
+  x.translate(-s * 0.05, Y + s * 0.06 - open * s * 0.1); x.rotate(-0.22 * open);
+  const ok = tile(x, 'lid', -z * 0.42, -z * 0.42, z * 0.84, z * 0.84);
+  x.restore();
+  if (!ok) return false;
+  if (open < 1) { x.save(); x.globalAlpha = 1 - open; tile(x, 'box', X, Y, z, z); x.restore(); }
+  x.save(); x.globalAlpha = open; tile(x, 'boxOpen', X, Y, z, z); x.restore();
+  // 고개 내민 정령 (앞쪽 테두리 위로만 보인다)
+  const rim = Y + z * 0.3;
+  x.save();
+  x.beginPath(); x.rect(-s, -s * 1.5, 2 * s, rim + s * 1.5); x.clip();
+  x.translate(0, rim + s * 0.2 - open * s * 0.3 + Math.sin(T * 3) * s * 0.02);
+  const k = (s * 0.6) / 50; x.scale(k, k);
+  SPR.draw(x, kind, T, null, [Math.sin(T * 0.9) * 2, -1]);
+  if (xmasHat) { x.translate(0, -2); santaHat(x); }
+  x.restore();
+  // 목적지 위 상자: 금빛 테두리 + 반짝 별
+  x.save(); x.globalAlpha = open;
+  rr(x, X + z * 0.07, rim, z * 0.86, Y + z - rim - z * 0.02, s * 0.05); x.lineWidth = Math.max(1.5, s * 0.045); x.strokeStyle = '#FFD34D'; x.stroke();
+  const tw = 0.5 + 0.5 * Math.sin(T * 5);
+  x.fillStyle = `rgba(255,250,210,${0.6 + tw * 0.4})`;
+  star(x, z * 0.4, rim + s * 0.06, s * (0.06 + tw * 0.04));
+  x.restore();
+  return true;
 }
 
 function star(x: Ctx, X: number, Y: number, z: number) {

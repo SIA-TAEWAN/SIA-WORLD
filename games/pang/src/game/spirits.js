@@ -1,6 +1,26 @@
 // games/block(시아블록)도 이 파일을 그대로 import 한다 — export 를 바꾸면 block 빌드도 확인할 것
-// 정령 9종 그리기 (코드로만 그린다 · 몸 반지름 약 20). 강화 정령('line')·정령왕 구슬('orb') 모양도 여기
+// games/swipe · games/box 도 같다. draw 는 언제나 바로(동기) 그린다: 그림(art/spirits.webp)이 아직 없거나 못 불러오면 코드 그림.
+// 정령 9종 그리기 (몸 반지름 약 20). 강화 정령('line')·정령왕 구슬('orb') 모양도 여기
+// 그림: SpriteCook 시트를 art/spritecook/pang/build.py 가 200px 칸 5 × 2 로 모은 것 (칸 순서 = SPRITE)
 const PI2 = Math.PI * 2;
+const SPRITE = { fire: 0, water: 1, wind: 2, bolt: 3, leaf: 4, earth: 5, light: 6, dark: 7, heart: 8, orb: 9 };
+const SPRITE_CELL = 200, SPRITE_COLS = 5;
+/** 그림 반지름 (정령 좌표). 코드 그림의 몸 + 빛 크기와 비슷하게 */
+const SPRITE_R = { orb: 27, bolt: 27, earth: 25, heart: 23 };
+let sheet = null;
+const artWaiters = [];
+if (typeof Image !== 'undefined') {
+  try {
+    const im = new Image();
+    im.decoding = 'async';
+    im.onload = () => { sheet = im; for (const f of artWaiters.splice(0)) { try { f(); } catch { /* 그리는 쪽 사정 */ } } };
+    im.src = new URL('./art/spirits.webp', import.meta.url).href;
+  } catch { /* 그림 없이 코드 그림으로 */ }
+}
+/** 정령 그림을 다 불러왔는가 (아니면 draw 는 코드 그림) */
+function artReady() { return !!sheet; }
+/** 정령 그림을 불러오면 한 번 부른다 (정령을 미리 그려 둔 캐시를 다시 만들 때). 이미 불러왔으면 바로 */
+function onArt(f) { if (sheet) f(); else artWaiters.push(f); }
 const EYE = { fire: '#4A1A00', water: '#0B2A55', wind: '#1E4A44', bolt: '#3A2266', leaf: '#1F4A17', earth: '#2A1A10', light: '#7A5A10', dark: '#E9D5FF', heart: '#6B1F3A', orb: '#5A4A7A' };
 const PC = { fire: '255,150,50', water: '110,185,255', wind: '170,255,230', bolt: '255,240,150', leaf: '120,220,90', earth: '190,135,80', light: '255,245,200', dark: '190,140,255', heart: '255,130,180', orb: '255,255,255' };
 const ROCK = [[30, 2], [24, 19], [9, 28], [-10, 27], [-25, 17], [-31, 0], [-24, -18], [-9, -27], [10, -28], [25, -18]];
@@ -17,9 +37,45 @@ function heartPath(x, cx, cy, s) {
   x.bezierCurveTo(cx + s * 0.95, cy - s * 1.05, cx + s * 1.3, cy + s * 0.1, cx, cy + s * 0.9); x.closePath();
 }
 
+/** 강화 정령 표시: 도는 점선 고리 + 터지는 방향 화살표 (그림 · 코드 그림 같이 쓴다) */
+function lineMark(x, k, T) {
+  x.save(); x.rotate(T * 1.5);
+  x.strokeStyle = 'rgba(255,255,255,0.85)'; x.lineWidth = 2; x.setLineDash([5, 4]);
+  x.beginPath(); x.arc(0, 0, 23, 0, PI2); x.stroke(); x.setLineDash([]); x.restore();
+  const dirs = { fire: [0, Math.PI], water: [Math.PI / 2, -Math.PI / 2], bolt: [0, Math.PI / 2, Math.PI, -Math.PI / 2], light: [Math.PI / 4, 3 * Math.PI / 4, -Math.PI / 4, -3 * Math.PI / 4] }[k];
+  x.fillStyle = '#FFFFFF';
+  if (dirs) for (const a of dirs) { x.save(); x.rotate(a); x.beginPath(); x.moveTo(30, 0); x.lineTo(24, -4.5); x.lineTo(24, 4.5); x.closePath(); x.fill(); x.restore(); }
+  else { const p = 1 + 0.12 * Math.sin(T * 6); x.strokeStyle = 'rgba(' + PC[k] + ',0.9)'; x.lineWidth = 2; x.beginPath(); if (k === 'leaf') x.rect(-26 * p, -26 * p, 52 * p, 52 * p); else if (k === 'dark') x.arc(0, 0, 28 * p, 0, PI2); else if (k === 'heart') { heartPath(x, 0, 2, 22 * p); } else if (k === 'earth') { for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; x.moveTo(Math.cos(a) * 25, Math.sin(a) * 25); x.lineTo(Math.cos(a) * 31 * p, Math.sin(a) * 31 * p); } } else x.arc(0, 0, 28 * p, 0.3, 5.5); x.stroke(); }
+}
+
+/** 그림 정령: 살짝 숨 쉬듯 부풀고 보는 쪽으로 조금 기운다 (얼굴은 그림에 있다) */
+function drawArt(x, k, T, sp, lx, ly) {
+  const i = SPRITE[k], R = SPRITE_R[k] || 24;
+  x.save();
+  x.globalCompositeOperation = 'lighter';
+  const p = 0.5 + 0.5 * Math.sin(T * (sp === 'line' ? 6 : 2.2));
+  // 뒤에서 은은하게 빛난다 (강화 정령은 크게 두근두근)
+  if (sp === 'line') disc(x, 31, [[0, 'rgba(' + PC[k] + ',' + (0.4 + p * 0.3) + ')'], [1, 'rgba(' + PC[k] + ',0)']]);
+  else disc(x, 27, [[0, 'rgba(' + PC[k] + ',' + (0.16 + p * 0.08) + ')'], [1, 'rgba(' + PC[k] + ',0)']]);
+  x.globalCompositeOperation = 'source-over';
+  x.save();
+  if (k === 'orb') x.rotate(T * 0.8);
+  else {
+    const b = Math.sin(T * 2.4);
+    x.translate(lx * 0.45, ly * 0.45 + b * 0.5);
+    x.rotate(lx * 0.012 + Math.sin(T * 1.3) * 0.03);
+    x.scale(1 + b * 0.02, 1 - b * 0.02);
+  }
+  x.drawImage(sheet, (i % SPRITE_COLS) * SPRITE_CELL, Math.floor(i / SPRITE_COLS) * SPRITE_CELL, SPRITE_CELL, SPRITE_CELL, -R, -R, R * 2, R * 2);
+  x.restore();
+  if (sp === 'line') lineMark(x, k, T);
+  x.restore();
+}
+
 // draws a spirit centred at origin, body radius ~20 units
 function draw(x, k, T, sp, look) {
   const lx = look ? look[0] : 0, ly = look ? look[1] : 0;
+  if (sheet && SPRITE[k] !== undefined) { drawArt(x, k, T, sp, lx, ly); return; }
   x.save();
   x.globalCompositeOperation = 'lighter';
   if (sp === 'line') {
@@ -134,18 +190,10 @@ function draw(x, k, T, sp, look) {
   for (const s of [-1, 1]) { x.beginPath(); x.ellipse(s * eyeGap + lx, eyeY + ly, 2.8, bl ? 0.8 : 4.2, 0, 0, PI2); x.fill(); }
   x.strokeStyle = EYE[k]; x.lineWidth = 1.6; x.lineCap = 'round';
   x.beginPath(); x.arc(lx, eyeY + 4.5 + ly, 2.6, 0.15 * Math.PI, 0.85 * Math.PI); x.stroke();
-  if (sp === 'line') {
-    x.save(); x.rotate(T * 1.5);
-    x.strokeStyle = 'rgba(255,255,255,0.85)'; x.lineWidth = 2; x.setLineDash([5, 4]);
-    x.beginPath(); x.arc(0, 0, 23, 0, PI2); x.stroke(); x.setLineDash([]); x.restore();
-    const dirs = { fire: [0, Math.PI], water: [Math.PI / 2, -Math.PI / 2], bolt: [0, Math.PI / 2, Math.PI, -Math.PI / 2], light: [Math.PI / 4, 3 * Math.PI / 4, -Math.PI / 4, -3 * Math.PI / 4] }[k];
-    x.fillStyle = '#FFFFFF';
-    if (dirs) for (const a of dirs) { x.save(); x.rotate(a); x.beginPath(); x.moveTo(30, 0); x.lineTo(24, -4.5); x.lineTo(24, 4.5); x.closePath(); x.fill(); x.restore(); }
-    else { const p = 1 + 0.12 * Math.sin(T * 6); x.strokeStyle = 'rgba(' + PC[k] + ',0.9)'; x.lineWidth = 2; x.beginPath(); if (k === 'leaf') x.rect(-26 * p, -26 * p, 52 * p, 52 * p); else if (k === 'dark') x.arc(0, 0, 28 * p, 0, PI2); else if (k === 'heart') { heartPath(x, 0, 2, 22 * p); } else if (k === 'earth') { for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; x.moveTo(Math.cos(a) * 25, Math.sin(a) * 25); x.lineTo(Math.cos(a) * 31 * p, Math.sin(a) * 31 * p); } } else x.arc(0, 0, 28 * p, 0.3, 5.5); x.stroke(); }
-  }
+  if (sp === 'line') lineMark(x, k, T);
   x.restore();
 }
 
-const api = { draw, heartPath, PC, EYE };
+const api = { draw, heartPath, PC, EYE, artReady, onArt };
 export default api;
-export { draw, heartPath, PC, EYE };
+export { draw, heartPath, PC, EYE, artReady, onArt };

@@ -11,6 +11,7 @@ import { leagueArrival, leagueStageOk, withoutLeagueParam } from '../net/league'
 import { loadDuel, takeDuelParam } from '../net/world';
 import { COLOR, css } from '../theme.js';
 import { theme } from './themes.js';
+import { lockSprite, sprite, vineSprite } from './blocks.js';
 import { isXmas } from '../../../../shared/season.js';
 /** 12월 꾸미기 (shared/season.js) */
 const XMAS = isXmas();
@@ -202,6 +203,9 @@ function toast(msg, ms) {
 // ---------- small drawings shared by board and icons ----------
 function rr(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
 function drawIce(x, S, n) {
+  // 그림 (없으면 아래 코드 그림): 두 겹은 두꺼운 얼음, 한 겹은 금 간 얇은 얼음
+  x.save(); x.globalAlpha *= n > 1 ? 0.95 : 0.8; const art = sprite(x, n > 1 ? 'ice2' : 'ice1', S * 0.94); x.restore();
+  if (art) return;
   const p = S * 0.06;
   rr(x, -S / 2 + p, -S / 2 + p, S - 2 * p, S - 2 * p, S * 0.16);
   x.fillStyle = n > 1 ? 'rgba(170,225,255,0.55)' : 'rgba(170,225,255,0.3)'; x.fill();
@@ -212,6 +216,7 @@ function drawIce(x, S, n) {
   x.stroke();
 }
 function drawBox(x, S, n) {
+  if (sprite(x, n > 1 ? 'box2' : 'box1', S * 0.92)) return;
   const p = S * 0.08, w = S - 2 * p;
   rr(x, -w / 2, -w / 2, w, w, S * 0.1); x.fillStyle = BLOCK.wood; x.fill();
   x.strokeStyle = BLOCK.woodLine; x.lineWidth = Math.max(2, S * 0.05); x.stroke();
@@ -226,6 +231,8 @@ function drawBox(x, S, n) {
   }
 }
 function drawVine(x, S) {
+  const art = vineSprite();
+  if (art) { x.drawImage(art, -S * 0.5, -S * 0.5, S, S); return; }
   x.strokeStyle = BLOCK.vine; x.lineWidth = Math.max(2.5, S * 0.07); x.lineCap = 'round';
   x.beginPath(); x.moveTo(-S * 0.45, -S * 0.25); x.bezierCurveTo(-S * 0.1, -S * 0.5, S * 0.1, S * 0.5, S * 0.45, S * 0.25); x.stroke();
   x.beginPath(); x.moveTo(-S * 0.45, S * 0.3); x.bezierCurveTo(-S * 0.1, S * 0.05, S * 0.15, -S * 0.45, S * 0.42, -S * 0.32); x.stroke();
@@ -238,6 +245,7 @@ function drawVine(x, S) {
 function drawNut(x, S, T) {
   const s = S / 50, b = Math.sin(T * 3) * 0.6;
   x.save(); x.rotate(b * 0.06);
+  if (sprite(x, 'nut', S * 0.86)) { x.restore(); return; }
   x.fillStyle = BLOCK.nut; x.strokeStyle = BLOCK.nutLine; x.lineWidth = 2 * s;
   x.beginPath(); x.ellipse(0, 4 * s, 13 * s, 15 * s, 0, 0, PI2); x.fill(); x.stroke();
   x.fillStyle = 'rgba(255,230,190,0.45)'; x.beginPath(); x.ellipse(-4 * s, 3 * s, 3.5 * s, 7 * s, -0.3, 0, PI2); x.fill();
@@ -249,6 +257,12 @@ function drawNut(x, S, T) {
 /** 색 자물쇠: 칸을 막는다. 그 색 정령을 옆에서 터뜨리거나 강화 효과에 맞으면 풀린다 */
 function drawLock(x, S, k, T) {
   const p = S * 0.08, w = S - 2 * p, col = SPR.PC[k] || '220,220,220';
+  const art = lockSprite(col);
+  if (art) {
+    x.drawImage(art, -S * 0.47, -S * 0.47, S * 0.94, S * 0.94);
+    x.save(); x.translate(0, S * 0.17); x.scale(S / 50 * 0.36, S / 50 * 0.36); SPR.draw(x, k, T, null); x.restore();
+    return;
+  }
   x.strokeStyle = BLOCK.shackle; x.lineWidth = Math.max(3, S * 0.09); x.lineCap = 'round';
   x.beginPath(); x.arc(0, -w * 0.18, w * 0.24, Math.PI, 0); x.stroke();
   rr(x, -w / 2, -w * 0.2, w, w * 0.7, S * 0.12);
@@ -260,6 +274,10 @@ function drawLock(x, S, k, T) {
 const fogGrad = new WeakMap();   // 캔버스 → Map(칸 크기 → 그라디언트): 매 프레임 다시 만들지 않는다 (칸 가운데로 옮긴 뒤 그리므로 좌표가 같다)
 /** 어둠 안개: 정령 위에 덮인다 */
 function drawFog(x, S, T, r, c) {
+  // 그림: 정령이 비쳐 보이게 옅게, 천천히 일렁인다
+  x.save(); x.globalAlpha *= 0.74; x.translate(Math.sin(T * 1.1 + r + c * 0.7) * S * 0.03, Math.cos(T * 0.9 + c) * S * 0.02);
+  const art = sprite(x, 'fog', S * (1.02 + 0.03 * Math.sin(T * 1.6 + r * 0.9 + c))); x.restore();
+  if (art) return;
   let m = fogGrad.get(x);
   if (!m) { m = new Map(); fogGrad.set(x, m); }
   let g = m.get(S);
@@ -277,6 +295,8 @@ function drawFog(x, S, T, r, c) {
 function drawPaint(x, S, T, r, c) {
   // 정령에 가려 칸 가장자리만 보이므로 진하게: 금빛 바닥 + 밝은 테두리
   const a = 0.55 + 0.1 * Math.sin(T * 2 + r * 0.7 + c * 0.5);
+  x.save(); x.globalAlpha *= a + 0.3; const art = sprite(x, 'paint', S - 3); x.restore();
+  if (art) return;
   rr(x, -S / 2 + 1.5, -S / 2 + 1.5, S - 3, S - 3, S * 0.16);
   x.fillStyle = 'rgba(' + BLOCK.paint + ',' + a + ')'; x.fill();
   x.strokeStyle = 'rgba(255,252,225,0.95)'; x.lineWidth = Math.max(2, S * 0.05); x.stroke();
@@ -294,6 +314,15 @@ function drawBombBadge(x, S, n, T) {
 /** 정령 문: a 줄 맨 아래 (들어가는 문) · b 줄 맨 위 (나오는 문) */
 function drawPortalMark(x, S, T, col, down) {
   x.save();
+  x.save(); x.globalAlpha = 0.85 + 0.15 * Math.sin(T * 4);
+  const art = sprite(x, col === BLOCK.portal[0] ? 'portalA' : 'portalB', S * 0.92); x.restore();
+  if (art) {
+    // 드나드는 방향 화살표만 코드로 얹는다
+    const ay = (down ? 1 : -1) * S * 0.03 + Math.sin(T * 5) * S * 0.03;
+    x.fillStyle = WHITE; x.globalAlpha = 0.9;
+    x.beginPath(); x.moveTo(-S * 0.08, ay - S * 0.045); x.lineTo(S * 0.08, ay - S * 0.045); x.lineTo(0, ay + S * 0.06); x.closePath(); x.fill();
+    x.restore(); return;
+  }
   x.strokeStyle = col; x.lineWidth = Math.max(2.5, S * 0.07); x.lineCap = 'round';
   x.globalAlpha = 0.85;
   x.beginPath(); x.ellipse(0, 0, S * 0.38, S * 0.11, 0, 0, PI2); x.stroke();
