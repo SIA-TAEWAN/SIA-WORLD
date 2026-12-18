@@ -38,6 +38,8 @@ export interface Theme {
   /** (X, Y) 에 크기 s 인 벽 한 칸. r · c 는 칸 위치 (색을 돌리는 테마용), below = 아래 칸도 벽 */
   wall(x: Ctx, X: number, Y: number, s: number, r: number, c: number, below: boolean): void;
   box: BoxLook;
+  /** 바닥 · 벽 · 상자를 그림(sprites.ts)으로 그린다 — 못 불러오면 위의 색 · wall · box 로 코드 그림 */
+  art?: boolean;
 }
 
 // ---------- 벽 ----------
@@ -109,7 +111,7 @@ function wallXmas(x: Ctx, X: number, Y: number, s: number, _r: number, _c: numbe
 }
 
 export const THEMES: Theme[] = [
-  { id: 'basic', name: '기본', icon: '✨', desc: '밤하늘 창고와 나무 상자', board: '#2b2350', floor: '#352b5e', floorAlt: '#3c3268', wall: wallBasic,
+  { id: 'basic', name: '기본', icon: '✨', desc: '밤하늘 창고와 나무 상자', board: '#2b2350', floor: '#352b5e', floorAlt: '#3c3268', wall: wallBasic, art: true,
     box: { top: '#E8B270', bottom: '#C98A45', line: '#4A2A12', trim: '#8A5A2A', kind: 'wood' } },
   { id: 'jelly', name: '젤리 사탕', icon: '🍬', desc: '말랑한 젤리 상자와 사탕 벽', board: '#5a3a78', floor: '#6a4688', floorAlt: '#744f92', wall: wallJelly,
     page: 'linear-gradient(180deg,#ffb8d9 0,#e7c8ff 300px,#ffe6f2 100%)',

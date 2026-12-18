@@ -2,6 +2,7 @@
 // 기본 'basic' 은 무료, 나머지는 해피코인 THEME_PRICE 개 (목록 · 값은 theme-data.js, 서버는 130_pang_themes.sql)
 // 정령은 'lighter' 로 빛나므로 판 바닥은 모든 테마에서 어두운 색이어야 한다.
 import { PANG, css } from '../theme.js';
+import { cellSprite } from './blocks.js';
 export { THEME_IDS, THEME_PRICE } from './theme-data.js';
 
 const PI2 = Math.PI * 2;
@@ -9,7 +10,8 @@ export function rr(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcT
 
 // ---------- 칸 그림: (x, 칸 왼쪽 위 X·Y, 칸 크기 S, 바둑판 두 색 중 alt, 시간 T, 줄 r · 칸 c) ----------
 function basicCell(th) {
-  return (x, X, Y, S, alt) => { x.fillStyle = alt ? th.cell : th.cellAlt; rr(x, X + 1.5, Y + 1.5, S - 3, S - 3, S * 0.18); x.fill(); };
+  // 그림(game/art/cells.webp)이 있으면 그림, 없으면 색 칸
+  return (x, X, Y, S, alt) => { if (cellSprite(x, X, Y, S, alt)) return; x.fillStyle = alt ? th.cell : th.cellAlt; rr(x, X + 1.5, Y + 1.5, S - 3, S - 3, S * 0.18); x.fill(); };
 }
 function jellyCell(x, X, Y, S, alt) {
   rr(x, X + 2, Y + 2, S - 4, S - 4, S * 0.32);
