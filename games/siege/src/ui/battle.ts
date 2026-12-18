@@ -402,7 +402,10 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
     }
 
     async function openPause() {
-      if (ended || mode.kind === 'pvp') return;
+      // 이미 멈춤 창이 떠 있으면 다시 열지 않는다: ⏸ 를 누른 뒤 단추에 남은 포커스로 Space 를 치면 창이 한 번 더 열리면서
+      // 앞 창이 '그만두기'로 닫혀 판이 항복으로 끝났다 (결과 화면 위에 멈춤 창이 남음)
+      if (ended || paused || mode.kind === 'pvp') return;
+      (document.activeElement as HTMLElement | null)?.blur?.();
       paused = true;
       const quit = await confirmPop('멈춤', mode.kind === 'solo' ? '그만두면 이 판은 패배로 기록돼요.' : 'AI 연습을 그만둘까요?', '▶ 계속하기', mode.kind === 'solo' ? '🏳️ 그만두기' : '🏠 나가기', () => {
         try {
@@ -463,6 +466,8 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       else if (k === 'q') act('jar');
       else if (k === ' ') {
         e.preventDefault();
+        // 방금 누른 HUD 단추(⏸ · 1× · 단지)에 포커스가 남아 있으면 Space 가 그 단추까지 누른다 → 포커스를 뗀다
+        (document.activeElement as HTMLElement | null)?.blur?.();
         act('drum');
       } else if (k === 'escape') openPause();
     };
