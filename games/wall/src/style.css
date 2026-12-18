@@ -109,6 +109,7 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
 .g-cell { fill: color-mix(in srgb, var(--white) 22%, transparent); stroke: var(--groove); stroke-width: 1.2; }
 .g-cell.reach { fill: var(--primary-light); stroke: var(--primary-deep); stroke-width: 2; }
 .g-cell.own { fill: var(--own-mine); stroke: color-mix(in srgb, var(--team-a) 55%, var(--outline)); }
+.guide-steps svg.has-art .g-cell:not(.reach):not(.own) { fill: color-mix(in srgb, var(--white) 16%, transparent); stroke: color-mix(in srgb, var(--nyang-walnut-line) 55%, transparent); }
 .g-halo { fill: none; stroke: var(--primary); stroke-width: 4; }
 .g-arrow, .g-loop { fill: none; stroke: var(--outline); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 4 4; }
 .g-loop { stroke-dasharray: none; }
@@ -296,12 +297,18 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
 .board .wall-choice .wc-depth { fill: var(--outline); stroke: var(--outline); stroke-width: 4; }
 .board .wall-choice .wc-body { fill: var(--primary-light); stroke: var(--outline); stroke-width: 4; }
 .board .wall-choice .wc-plus { fill: none; stroke: var(--outline); stroke-width: 4; stroke-linecap: round; }
+/* 받은 그림: 금색 벽이 고를 자리, 손가락이 닿은 자리는 내 벽 그림 */
+.board .wall-choice.art .wc-mine { opacity: 0; }
+.board .wall-choice.art .wc-plus { stroke: var(--white); stroke-width: 3.2; paint-order: stroke; filter: drop-shadow(0 0 1.5px var(--outline)); }
+.board .wall-choice.art { filter: drop-shadow(0 0 5px var(--primary-light)); }
 @keyframes choice { from { transform: scale(0.95); filter: brightness(1); } to { transform: scale(1.07); filter: brightness(1.12); } }
 /* 손가락이 닿은 자리: 내 벽 모습으로 미리 보기, 나머지는 옅게 */
 .board-wrap.aiming .wall-choice { animation: none; opacity: 0.6; }
 .board-wrap.aiming .wall-choice.aim { opacity: 1; transform: scale(1.14); }
 .board-wrap.aiming .wall-choice.aim .wc-body { fill: var(--wall-mine); stroke-width: 5; }
 .board-wrap.aiming .wall-choice.aim .wc-plus { stroke: var(--white); }
+.board-wrap.aiming .wall-choice.art.aim .wc-mine { opacity: 1; }
+.board-wrap.aiming .wall-choice.art.aim .wc-gold, .board-wrap.aiming .wall-choice.art.aim .wc-plus { opacity: 0; }
 .board .wall-hit { fill: transparent; stroke: transparent; stroke-width: 44; stroke-linecap: round; cursor: pointer; pointer-events: all; }
 .board polygon.wall-hit { stroke-width: 0; }
 @keyframes blink { from { opacity: 0.5; } to { opacity: 1; } }
@@ -323,6 +330,7 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
 .board .fx-crack { fill: none; stroke: var(--white); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; animation: crack 330ms linear; }
 @keyframes crack { 0% { opacity: 0; } 25%, 85% { opacity: 1; } 100% { opacity: 0; } }
 .board .fx-chip { fill: var(--nyang-floor-dark); stroke: var(--outline); stroke-width: 2; opacity: 0; animation: chip 640ms cubic-bezier(0.15, 0.7, 0.4, 1) 280ms; }
+.board .fx-chip.art { fill: none; stroke: none; }
 .board .fx-break.mine .fx-chip { fill: var(--wall-mine); }
 .board .fx-break.theirs .fx-chip { fill: var(--wall-theirs); }
 .board .fx-break.mine .fx-chip.dark { fill: var(--wall-mine-deep); }

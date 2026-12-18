@@ -8,8 +8,13 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;min-height:100%;overscroll-behavior:none}
 body{background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 300px,var(--sky-bottom) 100%) fixed;color:var(--ink);font:16px/1.4 var(--font);overflow-x:clip;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-/* 기본 테마의 화면 바탕: 받은 그림(정령 들판, art/bg.webp). 못 읽으면 위의 하늘 그라데이션, 파는 테마는 테마 바탕(themes.ts page) */
-body:not([data-theme])::before,body[data-theme=basic]::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:url('./art/bg.webp') center bottom/cover no-repeat}
+/* 화면 바탕: 받은 그림 (기본 = 정령 들판 art/bg.webp, 파는 테마 = art/bg-<id>.webp). 못 읽으면 위의 하늘 그라데이션 · 테마 바탕 색(themes.ts page)이 보인다 */
+body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:url('./art/bg.webp') center bottom/cover no-repeat}
+body[data-theme=jelly]::before{background-image:url('./art/bg-jelly.webp')}
+body[data-theme=gem]::before{background-image:url('./art/bg-gem.webp')}
+body[data-theme=wood]::before{background-image:url('./art/bg-wood.webp')}
+body[data-theme=neon]::before{background-image:url('./art/bg-neon.webp')}
+body[data-theme=xmas]::before{background-image:url('./art/bg-xmas.webp')}
 button{font:inherit;color:inherit}
 #app{max-width:480px;margin:0 auto;padding:10px 12px max(20px,calc(8px + env(safe-area-inset-bottom)));padding-top:max(10px,env(safe-area-inset-top))}
 .topbar{display:flex;align-items:center;gap:8px;margin-bottom:4px}
