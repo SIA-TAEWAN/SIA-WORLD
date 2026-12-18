@@ -1,0 +1,15 @@
+{
+  "_note": "시아상자 기본 테마 판 그림 · 화면 바탕 (2026-12-18). 모델 gemini-nano-banana-3 (도트 아님, 시트 2K 투명 18크레딧 + 바탕 1K 9:16 12크레딧 = 30). 시아팡팡 ch01 지도를 style_asset_ids 로. 자르기 · 모으기: python art/spritecook/box/build.py (원본 art/spritecook/box/raw/ 는 git 에 없음). 정령은 시아팡팡 그림(games/pang/spritecook-assets.json)을 그대로 쓴다.",
+  "assets": [
+    {
+      "asset_id": "a1f6750f-588a-4845-b846-4e4db68732ac",
+      "sha12": "b56730e3bb2d",
+      "label": "판 시트 (바닥 2 · 벽 앞면 · 벽 윗면 · 닫힌 상자 · 열린 상자 · 뚜껑 · 둥지, 4×2) → raw/tiles.png → src/ui/art/tiles.webp"
+    },
+    {
+      "asset_id": "77e85128-3705-4c94-88fb-1e7e01e83dea",
+      "sha12": "c83c64159a48",
+      "label": "화면 바탕: 밤의 정령 창고 (756×1344) → raw/bg.png → src/ui/art/bg.webp (540×960)"
+    }
+  ]
+}

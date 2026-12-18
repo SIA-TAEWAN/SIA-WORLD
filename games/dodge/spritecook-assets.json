@@ -1,6 +1,7 @@
 {
   "note": "시아피구 전용 SpriteCook 그림 목록 (2026-12-17, 모두 gemini-nano-banana-2.1 · 1K · 장당 12 크레딧, 합계 216). 원본 PNG 는 git 에 없다 — 받아서 art/build.py <폴더> 로 src/art/*.webp 와 로비 카드를 만든다 (원본 파일 이름은 아래 raw). 요괴 주장 시트는 시아서바이벌의 요괴 그림(games/defense/spritecook-assets.json 의 id)을 reference 로 그렸다.",
   "note2": "2026-12-18 더한 것 (gemini-nano-banana-2.1 · 1K · 장당 12 크레딧 × 21장 = 252): 요괴 필살슛별 꼬리 7장 · 주장이 아닌 요괴 22명 동작 12장 · 숙이기 아이콘 1장 · (pair3 의 불수레를 다시 그린 1장 포함). 동작 시트는 시아열두길 요괴 그림 두 장을 위아래로 붙여 올린 그림(아래 ref)을 reference, 꼬마 도깨비 주장 시트를 style 로 그렸다.",
+  "note3": "2026-12-18 2차 (gemini-nano-banana-2.1 · 1K · 장당 12 크레딧 × 21장 = 252): 요괴 30명의 서기 · 받기 · 점프 · 숙이기 20장 (이미 있는 달리기 동작 시트 pair<n> · cap-<id> · firecart 를 reference 로, 두 명씩 한 장) + 맞음 효과 1장 (꼬마 도깨비 시트를 style 로). 원본 이름은 raw, sha12 = 원본 PNG 의 SHA-256 앞 12자.",
   "assets": [
     { "asset_id": "051410ae-07a4-409e-bae1-af317a32686d", "raw": "card", "label": "로비 카드 → shared/images/card-dodge.png (16:10 가운데 자르기, 640x400)" },
     { "asset_id": "2a82a59c-097d-437a-a5ee-e7ff67fe44bc", "raw": "gym", "label": "체육관 배경 → src/art/bg-gym.webp (1280x714, 벽·관중석 위 67% + 바닥)" },
@@ -50,6 +51,27 @@
     { "asset_id": "465e29d0-fed2-4745-bd6e-678526bc6d43", "raw": "ref8", "label": "동작 시트 pair8 의 reference 로 올린 그림 (열두길 요괴 두 장을 위아래로 붙임 — 게임에는 안 씀)" },
     { "asset_id": "62216466-7df7-476a-9aeb-294139484286", "raw": "ref9", "label": "동작 시트 pair9 의 reference 로 올린 그림 (열두길 요괴 두 장을 위아래로 붙임 — 게임에는 안 씀)" },
     { "asset_id": "dc9b6586-d718-4c37-9320-1e278c993e1b", "raw": "ref10", "label": "동작 시트 pair10 의 reference 로 올린 그림 (열두길 요괴 두 장을 위아래로 붙임 — 게임에는 안 씀)" },
-    { "asset_id": "a736f4e0-2046-4cf9-bf3b-d2bf13b3d6fc", "raw": "ref11", "label": "동작 시트 pair11 의 reference 로 올린 그림 (열두길 요괴 두 장을 위아래로 붙임 — 게임에는 안 씀)" }
+    { "asset_id": "a736f4e0-2046-4cf9-bf3b-d2bf13b3d6fc", "raw": "ref11", "label": "동작 시트 pair11 의 reference 로 올린 그림 (열두길 요괴 두 장을 위아래로 붙임 — 게임에는 안 씀)" },
+    { "asset_id": "c7e8b788-8747-4bce-9c36-b8b337f828a3", "sha12": "719a9cd8a64b", "raw": "act-pair1", "label": "도토리 요괴 · 진흙 요괴 서기 · 받기 · 점프 · 숙이기 (진흙은 둘째 줄) → src/art/act-acorn.webp · act-mud.webp" },
+    { "asset_id": "3e32e941-4ade-4c82-852f-1bf1c94c58fa", "sha12": "b20f9f5d4b50", "raw": "act-pair2", "label": "방망이 도깨비 · 큰 도깨비불 (도깨비불은 셋째 줄) → act-club.webp · act-wisp2.webp" },
+    { "asset_id": "23847a2b-dbc0-4507-9d46-d69ed9960ac9", "sha12": "1f6d3fee4819", "raw": "act-pair4", "label": "메기 요괴 · 두꺼비 요괴 (두꺼비는 셋째 줄) → act-catfish.webp · act-toad.webp" },
+    { "asset_id": "cf4760c8-aa78-4019-9d2f-521156026e01", "sha12": "9c8de99c6682", "raw": "act-pair5", "label": "뱃사공 · 살쾡이 → act-ferryman.webp · act-lynx.webp" },
+    { "asset_id": "6b9726b5-e280-4ccb-9492-7a92b59615dd", "sha12": "b48c86007919", "raw": "act-pair6", "label": "불여우 · 숲 정령 → act-fox2.webp · act-spirit.webp" },
+    { "asset_id": "95954fd5-52ed-46ac-9c0e-1d1d9ec8313a", "sha12": "74a93ab59497", "raw": "act-pair7", "label": "해골 대장 · 그림자 요괴 → act-skeleton2.webp · act-shade.webp" },
+    { "asset_id": "5f9e8798-a86d-4d0b-ad37-d563f9b87778", "sha12": "242be87b620a", "raw": "act-pair8", "label": "잠꾸러기 요괴 · 수문장 대장 → act-sleeper.webp · act-guard2.webp" },
+    { "asset_id": "8034bf19-f98f-45ff-b60f-952e7cd66dbd", "sha12": "545bbb2d5d65", "raw": "act-pair9", "label": "야차 · 대나무 요괴 (대나무는 셋째 줄) → act-yaksha.webp · act-bamboo.webp" },
+    { "asset_id": "8afa02b4-6465-419e-9cff-c37157d7c52e", "sha12": "52ed51816f9c", "raw": "act-pair10", "label": "큰 숲 정령 · 큰 살쾡이 → act-spirit2.webp · act-lynx2.webp" },
+    { "asset_id": "67868391-c425-4f49-baaa-aafad9f2f455", "sha12": "98519e2a5fb1", "raw": "act-pair11", "label": "저승사자 · 장산범 (장산범은 칸 순서를 바꿔 씀) → act-reaper.webp · act-tiger2.webp" },
+    { "asset_id": "a83351da-fa8c-471f-a3a6-f21b3c969985", "sha12": "77c5321f691a", "raw": "act-imp", "label": "꼬마 도깨비 서기 · 받기 · 점프 · 숙이기 → act-imp.webp" },
+    { "asset_id": "8b1ff86d-bbba-4f4c-9eab-8e1365898203", "sha12": "8ce654f0ac77", "raw": "act-bomber", "label": "폭탄 요괴 → act-bomber.webp" },
+    { "asset_id": "a99f01d2-a93e-4363-909a-cb478bb6da59", "sha12": "29d4acdf331e", "raw": "act-firecart", "label": "불수레 (바닥 선은 build.py 가 지움) → act-firecart.webp" },
+    { "asset_id": "82a12e74-210a-4bb2-bba7-67efaab6eff2", "sha12": "c3fc1b216b6b", "raw": "act-wisp", "label": "도깨비불 → act-wisp.webp" },
+    { "asset_id": "ec26cdd7-b775-406f-8cfd-f1bc0907e8d5", "sha12": "2e2d5bbbf1fe", "raw": "act-water", "label": "물귀신 → act-water.webp" },
+    { "asset_id": "d983933d-08ea-40f5-801c-8fd2ac0171b7", "sha12": "cba377438f0a", "raw": "act-fox", "label": "여우 요괴 → act-fox.webp" },
+    { "asset_id": "5467e49c-73d0-45ac-8699-36b71887e55a", "sha12": "bbfc5a6d4d42", "raw": "act-skeleton", "label": "해골 병사 → act-skeleton.webp" },
+    { "asset_id": "931c56cf-d4c6-4b98-8b4d-db1cfed4826c", "sha12": "2c5f4fcf6b2c", "raw": "act-guard", "label": "수문장 → act-guard.webp" },
+    { "asset_id": "43ef2ef1-d4b9-4f3f-a31c-b3094a0ab867", "sha12": "0c910cdccfdf", "raw": "act-gumiho", "label": "구미호 (두 줄로 나와 윗줄만 씀) → act-gumiho.webp" },
+    { "asset_id": "f63ab99d-917a-4f9a-8349-e6fc3962984f", "sha12": "066f1a11d985", "raw": "act-yeomra", "label": "염라대왕 → act-yeomra.webp" },
+    { "asset_id": "ed37c2eb-25c9-4551-a82d-cd37a6e6ab44", "sha12": "a676a2d750fe", "raw": "hitfx", "label": "맞음 별 · 탈락 먼지 · 받기 반짝 (4칸 × 3줄) → src/art/hitfx.webp (칸 192)" }
   ]
 }

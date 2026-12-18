@@ -297,6 +297,11 @@
       "label": "st-fire → public/art/st-fire.png (480x480) · 느린 바닥 오토타일셋 (15-piece dual-grid, 4x4 칸 120px · generate_tileset detailed topdown 128px · gemini-nano-banana-2.1)"
     },
     {
+      "asset_id": "a7bab848-578c-4cd5-a4d0-66d8a04ae22c",
+      "sha12": "a03d495899e7",
+      "label": "wt-tower → public/art/wt-tower.png (480x480) · 끝없는 탑 벽 오토타일셋 (15-piece dual-grid, 4x4 칸 120px · generate_tileset detailed topdown 128px · gemini-nano-banana-2.1)"
+    },
+    {
       "asset_id": "78e46651-dfab-4135-836a-d6cf5e4e8a75",
       "sha12": "723a6e1c8bcd",
       "label": "deco-r01 → public/art/deco-r01.png (512x512) · 1지형 장식 시트 (4x4 칸 128px: 위 두 줄 바닥 장식 8 · 아래 두 줄 큰 장식 8 · gemini-nano-banana-2.1)"
@@ -355,6 +360,106 @@
       "asset_id": "4abe20c8-5f9c-46ca-912e-f4faf0126891",
       "sha12": "4858e2c5df2a",
       "label": "deco-r12 → public/art/deco-r12.png (512x512) · 12지형 장식 시트 (4x4 칸 128px: 위 두 줄 바닥 장식 8 · 아래 두 줄 큰 장식 8 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "8af66965-67f6-40e7-b8c0-e082f2d9099a",
+      "sha12": "a342730b5f14",
+      "label": "deco-tower → public/art/deco-tower.png (512x512) · 끝없는 탑 장식 시트 (4x4 칸 128px: 위 두 줄 바닥 장식 8 · 아래 두 줄 큰 장식 8 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "f6c24e9d-b878-495d-9331-242752246273",
+      "sha12": "86fcb0870464",
+      "label": "walk-rat → public/art/walk-rat.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-rat 의 서기 칸 · 뒤 줄 783e7d76-b9cc-493b-ab2e-66bc3e894fb0)"
+    },
+    {
+      "asset_id": "73d63e91-52fd-4cbc-9e6e-e2f7d1d67a7d",
+      "sha12": "2011e41cb2d7",
+      "label": "walk-ox → public/art/walk-ox.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-ox 의 서기 칸 · 뒤 줄 140b3090-7d68-48f1-a96d-936163870928)"
+    },
+    {
+      "asset_id": "54c67b15-b53a-41e7-9758-e85b17d5648a",
+      "sha12": "7ea6fe55d567",
+      "label": "walk-tiger → public/art/walk-tiger.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-tiger 의 서기 칸 · 뒤 줄 43b65d51-d7ff-41e1-99b5-a08fe6ca0423)"
+    },
+    {
+      "asset_id": "fac82b94-8f5b-4314-b0f9-7bf496046c53",
+      "sha12": "0249f2a75240",
+      "label": "walk-rabbit → public/art/walk-rabbit.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-rabbit 의 서기 칸 · 뒤 줄 1e699980-e53e-478a-ac47-5e16d44ab951)"
+    },
+    {
+      "asset_id": "e8f9eb8a-edef-402e-9535-b50b99ab4a90",
+      "sha12": "2a2589fd7273",
+      "label": "walk-dragon → public/art/walk-dragon.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-dragon 의 서기 칸 · 뒤 줄 9ff81940-49ab-4a04-9722-dbb217ceb2cf)"
+    },
+    {
+      "asset_id": "64251683-ba91-429e-8ebb-93d2ba7b44c6",
+      "sha12": "3332f48c5cf8",
+      "label": "walk-snake → public/art/walk-snake.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-snake 의 서기 칸 · 뒤 줄 dbeb7155-3782-4fa1-881f-fadeeeb0ae0f)"
+    },
+    {
+      "asset_id": "40e1a338-18c3-4adc-bdf2-7a6161cad8a2",
+      "sha12": "06861c00e5a0",
+      "label": "walk-horse → public/art/walk-horse.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-horse 의 서기 칸 · 뒤 줄 cfbe8d21-86e5-4cf8-9731-9f5f368ce4cf)"
+    },
+    {
+      "asset_id": "6f76b17d-26b8-4e18-89c9-39a6531f6c53",
+      "sha12": "82f0c2a5bf6c",
+      "label": "walk-sheep → public/art/walk-sheep.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-sheep 의 서기 칸 · 뒤 줄 8a09a3b2-5c05-4e9c-a425-c2ad32f43e80)"
+    },
+    {
+      "asset_id": "fe1c8ed8-1262-4bd4-bb2e-7904664e3ae2",
+      "sha12": "e2325d5c5902",
+      "label": "walk-monkey → public/art/walk-monkey.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-monkey 의 서기 칸 · 뒤 줄 a48e6625-b490-484a-ad81-9a7fc5373735)"
+    },
+    {
+      "asset_id": "0839627c-4d00-4ae3-8502-272cea887a1c",
+      "sha12": "ef2ba6766294",
+      "label": "walk-rooster → public/art/walk-rooster.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-rooster 의 서기 칸 · 뒤 줄 d1e696b5-f077-44a9-8942-a2852e803b01)"
+    },
+    {
+      "asset_id": "6a9be86f-65e0-49e4-b7c7-283ba77f5b1d",
+      "sha12": "8de05a04e5ca",
+      "label": "walk-dog → public/art/walk-dog.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-dog 의 서기 칸 · 뒤 줄 538ad08d-a511-4624-b879-050020aeea3a)"
+    },
+    {
+      "asset_id": "efab9feb-353b-4ac2-bbe1-131d237e07ad",
+      "sha12": "2d6eeb06776c",
+      "label": "walk-pig → public/art/walk-pig.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-pig 의 서기 칸 · 뒤 줄 ae00338b-616d-443f-b2c0-f332cfc5e66e)"
+    },
+    {
+      "asset_id": "40024fad-716a-4573-90b7-6942d0d29fb2",
+      "sha12": "9e6769bd2dee",
+      "label": "walk-cat → public/art/walk-cat.png (1536x384) · 대원 앞 · 뒤 걷기 (가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 192 · animate_game_art detailed 8칸 · 원본 = hero-cat 의 서기 칸 · 뒤 줄 16f03143-09de-480e-af22-5b8b51d73fbc)"
+    },
+    {
+      "asset_id": "41950764-b76e-4d98-a5f9-e9badf175815",
+      "sha12": "1fb8accb3436",
+      "label": "exit-tower → public/art/exit-tower.png (360x180) · 끝없는 탑의 위층 계단 (가로 2칸: 잠김 · 열림 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "79ad44c1-4fad-47a0-afdf-4ee25c846059",
+      "sha12": "564f2149de31",
+      "label": "floor-tower → public/art/floor-tower.png (320x320) · 끝없는 탑의 바닥 무늬 (이어 붙는 돌바닥 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "70236c9d-9c4f-46fe-a7ed-57983dd6eefe",
+      "sha12": "71d0134a2d10",
+      "label": "ui-panel → public/art/ui-panel.png (420x203) · 쉼터 틀 (ui-kit 시트의 한 덩어리 · mode ui · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "70236c9d-9c4f-46fe-a7ed-57983dd6eefe",
+      "sha12": "ab056bbb6f7e",
+      "label": "ui-btn → public/art/ui-btn.png (240x81) · 쉼터 단추 (ui-kit 시트의 한 덩어리 · mode ui · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "70236c9d-9c4f-46fe-a7ed-57983dd6eefe",
+      "sha12": "a4c4740ffc47",
+      "label": "ui-btn-gold → public/art/ui-btn-gold.png (240x80) · 쉼터 단추 (ui-kit 시트의 한 덩어리 · mode ui · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "70236c9d-9c4f-46fe-a7ed-57983dd6eefe",
+      "sha12": "7f99c70791ea",
+      "label": "ui-sign → public/art/ui-sign.png (240x145) · 쉼터 팻말 (ui-kit 시트의 한 덩어리 · mode ui · gemini-nano-banana-2.1)"
     },
     {
       "asset_id": "52e095ff-e701-421d-877f-f526f16e5299",
@@ -1235,6 +1340,16 @@
       "asset_id": "bd6cc827-d3a0-4f7e-b023-87af3063c7ac",
       "sha12": "1f4258432cf2",
       "label": "forge → public/art/forge.webp (720x320) · 대장간 화면 그림 (곰 대장장이의 화덕) (gemini-nano-banana-2.1 16:9 를 자름)"
+    },
+    {
+      "asset_id": "37acb3f4-1758-4a6e-9d9f-de80bf452c70",
+      "sha12": "c773274e7177",
+      "label": "tower-scene → public/art/tower-scene.webp (720x320) · 끝없는 탑 화면 그림 (달밤의 탑 입구) (gemini-nano-banana-2.1 16:9 를 자름)"
+    },
+    {
+      "asset_id": "7b80c730-2a67-41e2-9f8f-a0e55b25feea",
+      "sha12": "c85840ef5d1f",
+      "label": "camp → public/art/camp.webp (720x240) · 쉼터 카드 그림 (천막과 모닥불이 있는 야영지) (gemini-nano-banana-2.1 16:9 를 자름)"
     },
     {
       "asset_id": "5565d6c2-41e7-4760-bde6-7ebe13c8420a",

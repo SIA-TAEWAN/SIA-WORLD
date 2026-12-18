@@ -1,0 +1,20 @@
+{
+  "_note": "시아블록 그림 (2026-12-18). 모델: gemini-nano-banana-2.1 (1K · 도트 아님 · smart_crop 끔), 36 크레딧. 원본 PNG 는 저장소에 없다 — asset id 로 다시 받아 art/spritecook/block/raw/ 에 tiles.png · board.png · bg.png 로 두고 python art/spritecook/block/build.py",
+  "assets": [
+    {
+      "asset_id": "6fafb3a1-f752-4c2b-bf3c-60363e98f7f0",
+      "sha12": "a9e8aba2d393",
+      "label": "기본 테마 블록 9색 시트 3×3 (투명 배경, 얼굴 없음: 주황빨강 · 파랑 · 민트 / 노랑 · 초록 · 갈색 / 크림 · 보라 · 분홍 = SPIRITS 순서) → src/art/tiles.webp (128×128 칸 3×3)"
+    },
+    {
+      "asset_id": "f6f79923-9685-4e07-b059-46c88b3b0ef7",
+      "sha12": "feacf422a197",
+      "label": "기본 테마 판 바탕: 보랏빛 밤하늘 · 구름 · 초승달 (1:1, 배경 포함) → src/art/board.webp (640×640)"
+    },
+    {
+      "asset_id": "37da374a-27fe-4084-8230-e81662cde726",
+      "sha12": "6ce66d05f827",
+      "label": "기본 테마 화면 바탕: 하늘 · 양옆 구름 · 아래 장난감 블록 언덕 (9:16, 배경 포함) → src/art/bg.webp (540×968). 시아블럭스와이프 화면 바탕의 화풍 기준 그림"
+    }
+  ]
+}

@@ -15,7 +15,7 @@ import type { MissionView } from '../net/api.ts';
 import { createMissionWatch, missionView, rowText, type MissionRow } from '../../../../supabase/functions/_shared/missions.ts';
 import { MISSIONS, runStats } from '../../../../supabase/functions/_shared/bls/missions.ts';
 import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
-import { drawCrate, drawFluff, drawGate, drawPit, drawSpike, isSpike, margins, paintStatic, rgbOf } from './art.ts';
+import { artVersion, drawCrate, drawFluff, drawGate, drawPit, drawSpike, isSpike, margins, paintStatic, rgbOf } from './art.ts';
 import { createFx } from './fx.ts';
 import { drawLogo } from './logo.ts';
 import { decorateBoard, theme, themeVersion } from './themes.ts';
@@ -192,7 +192,7 @@ export function startApp(opts: AppOpts) {
 
   function ensureStatic() {
     if (!G) return;
-    const key = `${stage}:${S}:${dpr}:${themeVersion()}`;
+    const key = `${stage}:${S}:${dpr}:${themeVersion()}:${artVersion()}`;
     if (staticCv && staticKey === key) return;
     if (!staticCv) staticCv = document.createElement('canvas');
     staticCv.width = Math.round(BW * dpr); staticCv.height = Math.round(BH * dpr);

@@ -68,3 +68,14 @@ export const ART_SIZE: Record<OptionalArt, [number, number]> = {
 
 /** 문 틀 늘이기 여백 (그림 파일 기준 px) */
 export const GATE_SLICE = 28;
+
+/**
+ * 대원 · 대장이 뛰는 뒷모습 시트 `run-<대장 id>.png` (art/build_run.py): 가로 4칸(왼발 차기 · 웅크림 · 오른발 차기 · 폴짝), 칸 RUN_FRAME.
+ * 13마리 모두 있다. 파일을 못 읽으면 예전처럼 전신 그림 한 장을 위아래로 흔든다.
+ */
+export const RUN_FRAME = 128;
+export const runArt = (leader: string) => `run-${leader}`;
+/** 화면 키 (칸 높이 기준 — 그림 속 몸은 칸의 약 92%) */
+export const RUN_SIZE = { troop: 38, leader: 64 } as const;
+/** 한 칸을 보여 주는 시간 (초). 네 칸 한 바퀴 = 0.36초 */
+export const RUN_STEP = 0.09;

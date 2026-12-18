@@ -4,6 +4,7 @@ import * as SPR from '../../../pang/src/game/spirits.js';
 import { drawSeason } from '../../../../shared/season.js';
 import { COLOR, css, PANG } from '../../../../shared/theme.js';
 import type { ThemeId } from './theme-data.ts';
+import { drawTileArt, onArt } from './art.ts';
 export { THEME_IDS, THEME_PRICE, type ThemeId } from './theme-data.ts';
 
 
@@ -46,6 +47,8 @@ export interface Theme {
   frame?: string;
   /** 사탕 지팡이 테두리 · 내리는 눈 (크리스마스) */
   candy?: boolean; snow?: boolean;
+  /** 받은 그림(art.ts)을 쓴다: 타일 바탕 12장 · 판 바닥 · 화면 바탕 (기본 테마만. 못 읽으면 body 로 그린다) */
+  art?: boolean;
   /** 화면 바탕 (없으면 하늘) */
   page?: string;
   /** 숫자 카드(3 이상) 바탕을 얼마나 희게 (0 = 정령 색 그대로) */
@@ -149,7 +152,7 @@ function xmas(x: Ctx, pal: Pal, px: number) {
 const neonInk = (_pal: Pal, k: string): [string, string] => ['#ffffff', 'rgb(' + (SPR.PC as Record<string, string>)[k] + ')'];
 
 export const THEMES: Theme[] = [
-  { id: 'basic', name: '기본', icon: '✨', desc: '밤하늘 판에 크림색 숫자 카드', board: css(PANG.board), cell: css(PANG.cell), cellAlt: css(PANG.cellAlt), cardWhite: 0.86, body: basic, ink: (p, _k, card) => (card ? darkInk(p) : whiteInk(p)) },
+  { id: 'basic', name: '기본', icon: '✨', desc: '밤하늘 판에 정령 무늬 숫자 카드', art: true, board: css(PANG.board), cell: css(PANG.cell), cellAlt: css(PANG.cellAlt), cardWhite: 0.86, body: basic, ink: (p, _k, card) => (card ? darkInk(p) : whiteInk(p)) },
   { id: 'jelly', name: '젤리 사탕', icon: '🍬', desc: '말랑하고 동글동글한 젤리 타일', board: '#5a3a78', cell: '#6a4688', cellAlt: '#744f92', page: 'linear-gradient(180deg,#ffb8d9 0,#e7c8ff 300px,#ffe6f2 100%)', cardWhite: 0.62, body: jelly, ink: (p, _k, card) => (card ? darkInk(p) : whiteInk(p)) },
   { id: 'gem', name: '보석함', icon: '💎', desc: '깎은 보석 타일과 금테 벨벳 판', board: '#141634', cell: '#1d2048', cellAlt: '#222552', frame: '#d9b45a', page: 'linear-gradient(180deg,#2c2f6e 0,#5a3f8c 300px,#8a6bb0 100%)', cardWhite: 0.55, body: gem, ink: (p, _k, card) => (card ? darkInk(p) : whiteInk(p)) },
   { id: 'wood', name: '원목 장난감', icon: '🪵', desc: '색칠한 나무 숫자 블록과 원목 판', board: '#6b4428', cell: '#d9b58a', cellAlt: '#cfa87c', page: 'linear-gradient(180deg,#8fcf8a 0,#cfe8c2 300px,#f3e2bf 100%)', cardWhite: 0.55, body: wood, ink: (p, _k, card) => (card ? darkInk(p) : whiteInk(p)) },
@@ -165,6 +168,8 @@ export const theme = () => current;
 const listeners: (() => void)[] = [];
 /** 테마가 바뀔 때 (타일 그림 다시 만들기 등) */
 export const onTheme = (cb: () => void) => { listeners.push(cb); };
+// 그림이 늦게 오면 타일을 다시 만든다 (기본 테마일 때만 달라진다)
+onArt(() => { for (const cb of listeners) cb(); });
 export function useTheme(id: string) {
   current = themeOf(id);
   document.body.style.background = current.page ? current.page + ' fixed' : '';
@@ -177,19 +182,21 @@ export function paintTile(x: Ctx, v: number, px: number, th: Theme = current, fo
   const k = spiritOf(v), card = v >= 3;
   const base = TILE[k];
   const pal: Pal = card && th.cardWhite ? [mix(base[0], '#ffffff', th.cardWhite), mix(base[1], '#ffffff', th.cardWhite * 0.78), base[2]] : base;
-  th.body(x, pal, px, k, card);
-  // 정령 얼굴 (아래쪽)
-  x.save(); x.translate(px / 2, px * 0.7); const s = (px * (card ? 0.4 : 0.46)) / 50; x.scale(s, s); SPR.draw(x, k, 0.4, null, null); x.restore();
-  if (crowned(v)) drawCrown(x, px / 2, px * 0.52, px * 0.16);
+  // 받은 타일 그림 (단계마다 다른 테두리 · 무늬, 아래 두께 포함) — 없으면 코드로 그린 바탕
+  const pic = !!th.art && drawTileArt(x, v, px);
+  if (!pic) th.body(x, pal, px, k, card);
+  // 정령 얼굴 (아래쪽. 타일 그림은 아래에 두께가 있어 조금 올린다)
+  x.save(); x.translate(px / 2, px * (pic ? 0.665 : 0.7)); const s = (px * (card ? 0.4 : 0.46)) / 50; x.scale(s, s); SPR.draw(x, k, 0.4, null, null); x.restore();
+  if (crowned(v)) drawCrown(x, px / 2, px * (pic ? 0.485 : 0.52), px * 0.16);
   // 숫자 (위쪽, 4자리도 칸 안에 들어가게 줄인다)
   const [fill, stroke] = th.ink(pal, k, card);
   const label = String(v);
-  let size = px * 0.38;
+  let size = px * (pic ? 0.35 : 0.38);
   x.font = `${Math.round(size)}px ${font}`;
-  const maxW = px * 0.78, tw = x.measureText(label).width;
+  const maxW = px * (pic ? 0.64 : 0.78), tw = x.measureText(label).width;
   if (tw > maxW) { size *= maxW / tw; x.font = `${Math.round(size)}px ${font}`; }
   x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
-  const y = px * 0.33;
+  const y = px * (pic ? 0.32 : 0.33);
   x.lineWidth = Math.max(2, size * 0.16); x.strokeStyle = stroke; x.strokeText(label, px / 2, y);
   x.fillStyle = fill; x.fillText(label, px / 2, y);
 }

@@ -3,6 +3,7 @@
 // 그림자 · 그라디언트 없이 채우기만 쓴다.
 import { COLOR, css, FONT } from '../../../../shared/theme.js';
 import { BOX_H, BOX_W } from '../rules.ts';
+import fxUrl from '../../assets/art/fx.webp?url';
 
 const PI2 = Math.PI * 2;
 const INK = css(COLOR.outline);
@@ -16,7 +17,7 @@ const MAX_TEXTS = 12;
 const BAKE_SIZE = 36;
 const MAX_LATER = 24;
 
-const DOT = 0, SHARD = 1, STAR = 2, CONFETTI = 3;
+const DOT = 0, SHARD = 1, STAR = 2, CONFETTI = 3, LEAF = 4;
 interface Part { on: boolean; kind: number; x: number; y: number; vx: number; vy: number; g: number; l: number; d: number; z: number; col: string; rot: number; spin: number }
 interface Ring { on: boolean; x: number; y: number; r0: number; r1: number; l: number; d: number; w: number; col: string; fill: boolean }
 export interface TextOpts { tag?: string; speed?: number; /** 무지개색으로 돈다 */ rainbow?: boolean; /** 좌우로 까딱거린다 */ wob?: boolean }
@@ -24,6 +25,49 @@ interface Text extends TextOpts {
   s: string; x: number; y: number; size: number; col: string; l: number; age: number; speed: number;
   /** 미리 그려 둔 글자 그림 (테두리 + 속) · 그 논리 크기 · 그렸을 때의 무지개 단계 · 해상도 */
   cv: HTMLCanvasElement | null; w: number; h: number; hue: number; px: number;
+}
+
+/** 과즙 얼룩 상한 (합쳐진 자리 뒤에 잠깐 남는 그림) */
+export const MAX_SPLATS = 12;
+interface Splat { on: boolean; x: number; y: number; r: number; l: number; d: number; rot: number; col: string }
+
+/**
+ * 효과 그림 (assets/art/fx.webp, SpriteCook): 가로 4칸 — 과즙 얼룩 · 방울 · 반짝이 · 잎. 흰 조각에 과일 색을 곱해 입혀
+ * 작은 캔버스로 구워 두고 그린다 (갈색 외곽선은 남는다). 못 불러오면 null → 예전처럼 원 · 마름모로 그린다.
+ */
+const SPLAT = 0, DROP = 1, SPARK = 2, LEAFART = 3, CELL = 160;
+let sheet: HTMLImageElement | null = null;
+let fxLoading: Promise<void> | null = null;
+const tinted = new Map<string, HTMLCanvasElement>();
+export function loadFxArt(): Promise<void> {
+  if (typeof document === 'undefined') return Promise.resolve();
+  fxLoading ??= new Promise<void>(res => {
+    const im = new Image();
+    im.onload = () => { sheet = im; res(); };
+    im.onerror = () => res();
+    im.src = fxUrl;
+  });
+  return fxLoading;
+}
+/** 조각 cell 을 색 col(CSS 색, '' = 그대로)로 물들인 size px 그림 */
+function tint(cell: number, col: string, size: number): HTMLCanvasElement | null {
+  if (!sheet) return null;
+  const key = cell + ':' + size + ':' + col;
+  let cv = tinted.get(key);
+  if (cv) return cv;
+  cv = document.createElement('canvas');
+  cv.width = cv.height = size;
+  const x = cv.getContext('2d');
+  if (!x) return null;
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(sheet, cell * CELL, 0, CELL, CELL, 0, 0, size, size);
+  if (col) {
+    x.globalCompositeOperation = 'multiply'; x.fillStyle = col; x.fillRect(0, 0, size, size);
+    x.globalCompositeOperation = 'destination-in'; x.drawImage(sheet, cell * CELL, 0, CELL, CELL, 0, 0, size, size);
+  }
+  if (tinted.size > 80) tinted.clear();
+  tinted.set(key, cv);
+  return cv;
 }
 
 /** 공통 색(shared/theme.js COLOR 의 0xRRGGBB) → 'r,g,b' */
@@ -43,7 +87,8 @@ const backOut = (t: number) => { const u = t - 1; return 1 + 3.4 * u * u * u + 2
 export function createFx() {
   const parts: Part[] = Array.from({ length: MAX_PARTS }, () => ({ on: false, kind: DOT, x: 0, y: 0, vx: 0, vy: 0, g: 0, l: 0, d: 0, z: 0, col: '', rot: 0, spin: 0 }));
   const rings: Ring[] = Array.from({ length: MAX_RINGS }, () => ({ on: false, x: 0, y: 0, r0: 0, r1: 0, l: 0, d: 0, w: 0, col: '', fill: false }));
-  let pCur = 0, rCur = 0, live = 0, liveRings = 0;
+  const splats: Splat[] = Array.from({ length: MAX_SPLATS }, () => ({ on: false, x: 0, y: 0, r: 0, l: 0, d: 0, rot: 0, col: '' }));
+  let pCur = 0, rCur = 0, sCur = 0, live = 0, liveRings = 0, liveSplats = 0;
   let texts: Text[] = [];
   let later: { t: number; fn: () => void }[] = [];
   /** 판 전체 번쩍임 · 테두리 빛 */
@@ -86,6 +131,19 @@ export function createFx() {
     ring(X, Y, r * 0.55, r * 1.25, '255,255,255', 0, 9, true);
     ring(X, Y, r * 0.8, r * 1.7 + 8, c, 3 + level * 0.35, 18 + level);
     if (level >= 6) ring(X, Y, r * 0.5, r * 2.2 + 12, '255,255,255', 2, 24 + level);
+    if (sheet) {
+      // 그림이 있을 때: 과일 뒤 벽에 과일 색 과즙 얼룩이 퍼졌다 스러지고, 잎이 몇 장 날린다
+      // 빈 칸, 다 찼으면 차례대로 덮어쓴다
+      let i = splats.findIndex(q => !q.on);
+      if (i < 0) { i = sCur; sCur = (sCur + 1) % MAX_SPLATS; } else liveSplats++;
+      const q = splats[i];
+      q.on = true; q.x = X; q.y = Y; q.r = r; q.l = 1; q.d = 1 / (26 + level * 2); q.rot = Math.random() * PI2; q.col = 'rgb(' + c + ')';
+      const leaves = level >= 3 ? Math.min(4, 1 + Math.floor(level / 3)) : 0;
+      for (let i = 0; i < leaves; i++) {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.6, sp = (1.6 + Math.random() * 2) * (0.7 + r / 80);
+        part(LEAF, X + Math.cos(a) * r * 0.6, Y + Math.sin(a) * r * 0.6, Math.cos(a) * sp, Math.sin(a) * sp - 1, 0.07, 0.016 + Math.random() * 0.008, 5 + r * 0.05, '', (Math.random() - 0.5) * 0.3);
+      }
+    }
   }
   /** 반짝이 (수박 · 최고 기록 · 연쇄 문턱) */
   function sparkle(X: number, Y: number, n: number, power = 1) {
@@ -145,6 +203,24 @@ export function createFx() {
     texts.push({ ...o, s, x: X, y: Y, size, col, l: 1, age: 0, tag, speed, cv: null, w: 0, h: 0, hue: -1, px: 0 });
   }
 
+  /** 과일 아래(상자 바탕 바로 위)에 그리는 것: 과즙 얼룩. 그림이 없으면 아무것도 없다 */
+  function drawUnder(x: CanvasRenderingContext2D, k: number) {
+    if (!liveSplats) return;
+    for (const q of splats) {
+      if (!q.on) continue;
+      q.l -= q.d * k;
+      const im = q.l > 0 ? tint(SPLAT, q.col, CELL) : null;
+      if (!im) { q.on = false; liveSplats--; continue; }
+      // 빠르게 퍼지고(처음 20%) 천천히 옅어진다
+      const t = 1 - q.l, grow = Math.min(1, t / 0.2), R = q.r * (1.1 + 0.75 * (1 - (1 - grow) * (1 - grow)));
+      x.save(); x.translate(q.x, q.y); x.rotate(q.rot);
+      x.globalAlpha = Math.min(1, q.l * 1.6) * 0.7;
+      x.drawImage(im, -R, -R, R * 2, R * 2);
+      x.restore();
+    }
+    x.globalAlpha = 1;
+  }
+
   function draw(x: CanvasRenderingContext2D, k: number) {
     if (later.length) {
       const due: (() => void)[] = [];
@@ -187,8 +263,14 @@ export function createFx() {
         if (p.kind === STAR) { stars++; continue; }
         x.globalAlpha = Math.min(1, p.l * 1.4) * 0.92;
         x.fillStyle = p.col;
-        if (p.kind === DOT) {
-          x.beginPath(); x.arc(p.x, p.y, Math.max(0.5, p.z * (0.4 + p.l * 0.6)), 0, PI2); x.fill();
+        if (p.kind === LEAF) {
+          const im = tint(LEAFART, '', 48);
+          if (im) { x.save(); x.translate(p.x, p.y); x.rotate(p.rot); x.drawImage(im, -p.z, -p.z, p.z * 2, p.z * 2); x.restore(); }
+        } else if (p.kind === DOT) {
+          // 큰 방울은 그림(날아가는 쪽이 둥근 머리), 작은 것 · 그림이 없을 때는 점
+          const z = Math.max(0.5, p.z * (0.4 + p.l * 0.6)), im = z >= 2.4 ? tint(DROP, p.col, 48) : null;
+          if (im) { const R = z * 1.7; x.save(); x.translate(p.x, p.y); x.rotate(Math.atan2(p.vy, p.vx) - Math.PI / 2); x.drawImage(im, -R, -R, R * 2, R * 2); x.restore(); }
+          else { x.beginPath(); x.arc(p.x, p.y, z, 0, PI2); x.fill(); }
         } else if (p.kind === SHARD) {
           // 날아가는 쪽으로 길쭉한 물방울 줄기
           const v = Math.hypot(p.vx, p.vy) || 1, ux = p.vx / v, uy = p.vy / v, len = p.z * (1.2 + v * 0.5) * p.l, w = p.z * 0.4 * p.l;
@@ -207,6 +289,8 @@ export function createFx() {
           x.globalAlpha = Math.min(1, p.l * 1.4) * 0.85;
           x.fillStyle = p.col;
           const z = p.z * Math.sin(Math.max(0, p.l) * Math.PI), q = z * 0.25;
+          const im = z >= 3 ? tint(SPARK, p.col, 48) : null;
+          if (im) { x.globalCompositeOperation = 'source-over'; x.drawImage(im, p.x - z * 1.5, p.y - z * 1.5, z * 3, z * 3); x.globalCompositeOperation = 'lighter'; continue; }
           x.beginPath(); x.moveTo(p.x, p.y - z); x.lineTo(p.x + q, p.y - q); x.lineTo(p.x + z, p.y); x.lineTo(p.x + q, p.y + q); x.lineTo(p.x, p.y + z); x.lineTo(p.x - q, p.y + q); x.lineTo(p.x - z, p.y); x.lineTo(p.x - q, p.y - q); x.closePath(); x.fill();
         }
         x.globalCompositeOperation = 'source-over';
@@ -242,11 +326,12 @@ export function createFx() {
       x.globalAlpha = 1;
     }
   }
-  const busy = () => live > 0 || liveRings > 0 || texts.length > 0 || later.length > 0 || flashA > 0 || glowA > 0;
+  const busy = () => live > 0 || liveRings > 0 || liveSplats > 0 || texts.length > 0 || later.length > 0 || flashA > 0 || glowA > 0;
   function clear() {
     for (const p of parts) p.on = false;
     for (const q of rings) q.on = false;
-    live = 0; liveRings = 0; for (const t of texts) free(t); texts = []; later = []; flashA = 0; glowA = 0;
+    for (const q of splats) q.on = false;
+    live = 0; liveRings = 0; liveSplats = 0; for (const t of texts) free(t); texts = []; later = []; flashA = 0; glowA = 0;
   }
-  return { juice, burst, sparkle, confetti, ring, flash, glow, after, text, draw, busy, clear, get texts() { return texts; }, get count() { return live; }, get ringCount() { return liveRings; } };
+  return { juice, burst, sparkle, confetti, ring, flash, glow, after, text, draw, drawUnder, busy, clear, get texts() { return texts; }, get count() { return live; }, get ringCount() { return liveRings; } };
 }

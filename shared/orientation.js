@@ -89,7 +89,9 @@ const STYLE = `
 }
 .sia-rotate button:active { transform: translateY(3px); box-shadow: 0 2px 0 #2a1a10; }
 .sia-rotate button[hidden] { display: none; }
-.sia-rotate button.back { margin-top: 12px; font-size: 17px; background: #fff; }
+.sia-rotate button.back { margin-top: 12px; font-size: 18px; background: #fff; box-shadow: 0 4px 0 #2a1a10; }
+.sia-rotate button.back:active { box-shadow: 0 1px 0 #2a1a10; }
+.sia-rotate button:focus-visible { outline: 3px solid var(--sky-deep, #1f6fd1); outline-offset: 2px; }
 .sia-land-hint {
   position: fixed; z-index: var(--sia-rotate-z, 9000);
   top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);

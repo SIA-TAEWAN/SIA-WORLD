@@ -80,7 +80,23 @@
     {
       "asset_id": "9c12debd-08fd-4646-b7f3-e87a917a5139",
       "label": "ch20 정령왕의 꿈 — 구름 위 연보라 성 · 초승달 · 별 → public/art/maps/ch20 (시즌2)"
+    },
+    {
+      "asset_id": "3573d961-48ef-4232-a3a9-2fd32a3c7d59",
+      "sha12": "757ebe696148",
+      "label": "정령 9종 시트 (불 물 바람 번개 풀 땅 빛 어둠 하트, 3×3) → art/spritecook/pang/raw/spirits.png → src/game/art/spirits.webp"
+    },
+    {
+      "asset_id": "bc2da4a7-3af1-408e-b413-19b862c7dd13",
+      "sha12": "935b4fc410a1",
+      "label": "장애물 시트 (얼음 2 · 상자 2 · 덩굴 · 열매 · 자물쇠 · 안개 · 정령 문 2 · 정령왕 구슬 · 빛 바닥, 4×3) → raw/blocks.png → src/game/art/blocks.webp (구슬은 spirits.webp 10번째 칸)"
+    },
+    {
+      "asset_id": "9b89e374-69ff-447d-b8cc-cd9f7512557d",
+      "sha12": "1d8378bceb52",
+      "label": "기본 테마 보드 칸 두 색 → raw/cells.png → src/game/art/cells.webp"
     }
   ],
-  "_note_s2": "시즌2 지도 카드 11~20장 (2026-12-01). 같은 모델·설정, ch01 을 style_asset_ids 로. 원본 art/spritecook/ch11~ch20.png, 미리보기 python art/build_maps.py --from 11 --to 20 --sheet-only. 2026-12-01 승인 → WebP 적용, MAP_ART 20."
+  "_note_s2": "시즌2 지도 카드 11~20장 (2026-12-01). 같은 모델·설정, ch01 을 style_asset_ids 로. 원본 art/spritecook/ch11~ch20.png, 미리보기 python art/build_maps.py --from 11 --to 20 --sheet-only. 2026-12-01 승인 → WebP 적용, MAP_ART 20.",
+  "_note_art": "정령 · 장애물 · 보드 칸 (2026-12-18). 모델 gemini-nano-banana-3 (도트 아님 · 투명 배경, 시트 2K 18크레딧 2장 + 칸 1K 12크레딧 = 48). ch01 지도를 style_asset_ids 로. 자르기 · 모으기: python art/spritecook/pang/build.py (원본 raw/ 는 git 에 없음)."
 }

@@ -25,7 +25,9 @@ button, input { font: inherit; color: inherit; }
 
 #stage {
   position: relative; height: 100%; aspect-ratio: 9 / 16; width: auto; max-width: 100vw;
-  margin: 0 auto; overflow: hidden; background: var(--sky-gradient);
+  margin: 0 auto; overflow: hidden;
+  /* 받은 배경 그림(한옥 마당, art/bg.webp). 못 읽으면 아래의 하늘 그라데이션이 보인다 */
+  background: url('./art/bg.webp') center top / cover no-repeat, var(--sky-gradient);
 }
 @media (min-aspect-ratio: 9/16) { #stage { box-shadow: 0 0 0 var(--line-big) var(--outline); } }
 #app { position: absolute; inset: 0; }
@@ -216,9 +218,9 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
 
 /* ---------- 판 (나무 바둑판) ---------- */
 .board-wrap {
-  flex: none; width: 100%; margin: 0 auto; aspect-ratio: 700 / 712; border-radius: 18px;
+  flex: none; width: 100%; margin: 0 auto; aspect-ratio: 730 / 742; border-radius: 18px;
   /* 판은 들어가는 만큼 크게: 너비 가득, 또는 위아래 띠 · 안내 · 버튼(약 250px)을 뺀 높이만큼 */
-  width: min(100%, calc((100cqh - 250px) * 700 / 712));
+  width: min(100%, calc((100cqh - 250px) * 730 / 742));
 }
 /* 키 큰 화면: 남는 높이를 띠 · 안내 · 버튼에 나눠 준다 */
 @container (min-height: 780px) {
@@ -265,6 +267,20 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
 .wall.plain .w-seam { stroke: var(--nyang-walnut-line); }
 .logo-board .wall .w-depth, .logo-board .wall .w-body { stroke-width: 2.4; }
 .board .wall { transform-box: fill-box; transform-origin: center; }
+/* 받은 벽 그림: 부술 수 있을 때만 노란 테두리 */
+.wall.art .w-hl { fill: none; stroke: var(--primary); stroke-width: 5; opacity: 0; }
+.board .wall.art.breakable .w-hl { opacity: 1; }
+.board .wall.art image, .board .s-base, .board .b-art { pointer-events: none; }
+.board .wall.art.breakable image { pointer-events: all; }
+/* 받은 나무 판 위: 칸 홈을 조금 또렷하게 */
+.board.has-art .cell { stroke: color-mix(in srgb, var(--nyang-walnut-line) 55%, transparent); stroke-width: 2.4; }
+.board.has-art .cell.alt:not(.own):not(.reach):not(.can) { fill: color-mix(in srgb, var(--white) 26%, transparent); }
+.board.has-art .cell:not(.alt):not(.own):not(.reach):not(.can) { fill: color-mix(in srgb, var(--nyang-walnut) 9%, transparent); }
+.board.has-art .cell.own.mine { stroke: color-mix(in srgb, var(--team-a) 55%, var(--outline)); }
+.board.has-art .cell.own.theirs { stroke: color-mix(in srgb, var(--team-b) 55%, var(--outline)); }
+.board.has-art .cell.can { stroke: var(--primary); stroke-width: 3.5; }
+.board.has-art .cell.reach { stroke: var(--primary-deep); stroke-width: 5; }
+.board.has-art .pin { fill: var(--nyang-walnut-line); opacity: 0.7; }
 .board .wall.fresh { animation: wall-drop 460ms cubic-bezier(0.3, 1.5, 0.5, 1) both; }
 @keyframes wall-drop {
   0% { transform: translateY(-30px) scale(1.3); opacity: 0; }

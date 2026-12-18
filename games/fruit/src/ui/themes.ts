@@ -4,6 +4,8 @@ import { drawSeason } from '../../../../shared/season.js';
 import { BOX_H, BOX_W, LINE_Y } from '../rules.ts';
 import type { ThemeId } from './theme-data.ts';
 export { THEME_IDS, THEME_PRICE, type ThemeId } from './theme-data.ts';
+import boxUrl from '../../assets/art/box.webp?url';
+import backUrl from '../../assets/art/back.webp?url';
 
 type Ctx = CanvasRenderingContext2D;
 export interface Theme {
@@ -25,6 +27,51 @@ export interface Theme {
   gold?: string; candy?: boolean; snow?: boolean;
   /** 화면 바탕 (없으면 하늘) */
   page?: string;
+  /** 그림 바탕 (assets/art, SpriteCook): 상자 안 box.webp · 화면 바탕 back.webp. 못 불러오면 위의 색 · 무늬 그대로 */
+  art?: boolean;
+}
+
+/** 상자 안 그림 (기본 테마). 아직 없거나 못 불러왔으면 null → 코드 무늬 */
+let boxImg: HTMLImageElement | null = null;
+let artLoading: Promise<void> | null = null;
+/** 그림이 실린 뒤 바뀌는 값 — 미리 그려 둔 상자 바탕을 다시 그릴지 볼 때 쓴다 */
+export const boxArtKey = () => (boxImg ? 'a' : '');
+/** 화면 바탕 그림을 깔 자리 (body 바로 아래, 모든 것의 뒤) */
+let pageEl: HTMLElement | null = null;
+let pageReady = false;
+function showPage() {
+  if (pageEl) pageEl.style.opacity = pageReady && current.art ? '1' : '0';
+}
+/** 테마 그림 불러오기 (상자 안 · 화면 바탕). 실패해도 끝난다 — 그때는 코드로 그린 바탕이 남는다 */
+export function loadThemeArt(): Promise<void> {
+  if (typeof document === 'undefined') return Promise.resolve();
+  artLoading ??= Promise.all([
+    new Promise<void>(res => {
+      const im = new Image();
+      im.onload = () => { boxImg = im; res(); };
+      im.onerror = () => res();
+      im.src = boxUrl;
+    }),
+    new Promise<void>(res => {
+      const im = new Image();
+      // 주소는 빌드가 바꿔 준 것(절대 · 상대 모두)을 문서 기준 온전한 주소로 — CSS 변수에 상대 url 을 넣지 않는다
+      const href = new URL(backUrl, location.href).href;
+      im.onload = () => {
+        pageEl = document.createElement('div');
+        pageEl.className = 'pageback';
+        pageEl.setAttribute('aria-hidden', 'true');
+        pageEl.style.backgroundImage = 'url("' + href + '")';
+        document.body.prepend(pageEl);
+        pageReady = true;
+        // 한 박자 뒤에 켜야 서서히 나타난다
+        requestAnimationFrame(showPage);
+        res();
+      };
+      im.onerror = () => res();
+      im.src = href;
+    }),
+  ]).then(() => {});
+  return artLoading;
 }
 
 export function rr(x: Ctx, X: number, Y: number, w: number, h: number, r: number) {
@@ -32,7 +79,7 @@ export function rr(x: Ctx, X: number, Y: number, w: number, h: number, r: number
 }
 
 export const THEMES: Theme[] = [
-  { id: 'basic', name: '나무 상자', icon: '📦', desc: '햇볕 드는 과일 가게 나무 상자', top: '#fff6dc', bottom: '#ffe3ad', frame: '#c98f55', line: '#e8843c', guide: 'rgba(120,80,40,.35)', pattern: 'planks', ink: 'rgba(170,110,50,.13)' },
+  { id: 'basic', name: '나무 상자', icon: '📦', desc: '햇볕 드는 과일 가게 나무 상자', top: '#fff6dc', bottom: '#ffe3ad', frame: '#c98f55', line: '#e8843c', guide: 'rgba(120,80,40,.35)', pattern: 'planks', ink: 'rgba(170,110,50,.13)', art: true },
   { id: 'jelly', name: '젤리 사탕', icon: '🍬', desc: '말랑한 분홍 젤리 상자', top: '#fff0f8', bottom: '#ffcfe6', frame: '#ff8fc0', line: '#f2649c', guide: 'rgba(200,80,140,.35)', pattern: 'dots', ink: 'rgba(255,255,255,.55)', page: 'linear-gradient(180deg,#ffb8d9 0,#e7c8ff 300px,#ffe6f2 100%)' },
   { id: 'gem', name: '보석함', icon: '💎', desc: '금테를 두른 남색 벨벳 보석함', top: '#262a5e', bottom: '#141634', frame: '#d9b45a', line: '#ffd76a', guide: 'rgba(255,230,150,.35)', pattern: 'velvet', ink: 'rgba(255,255,255,.05)', gold: '#d9b45a', page: 'linear-gradient(180deg,#2c2f6e 0,#5a3f8c 300px,#8a6bb0 100%)' },
   { id: 'wood', name: '원목 장난감', icon: '🪵', desc: '결이 고운 원목 장난감 상자', top: '#ecd3a8', bottom: '#d9b58a', frame: '#8a5a34', line: '#a8552a', guide: 'rgba(90,50,20,.35)', pattern: 'planks', ink: 'rgba(90,50,20,.16)', page: 'linear-gradient(180deg,#8fcf8a 0,#cfe8c2 300px,#f3e2bf 100%)' },
@@ -50,6 +97,7 @@ export function useTheme(id: string) {
   document.body.style.background = current.page ? current.page + ' fixed' : '';
   document.body.dataset.theme = current.id;
   document.documentElement.style.setProperty('--box-frame', current.frame);
+  showPage();
 }
 
 /** 상자 안 바탕 (과일 아래). 좌표는 W×H (상자 논리 크기 또는 미리보기) */
@@ -57,6 +105,15 @@ export function drawBox(x: Ctx, th: Theme, W: number, H: number) {
   const g = x.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, th.top); g.addColorStop(1, th.bottom);
   x.fillStyle = g; x.fillRect(0, 0, W, H);
+  if (th.art && boxImg) {
+    // 그림은 상자와 같은 5:7. 미리보기처럼 비가 다르면 가운데를 채워 자른다
+    const k = Math.max(W / boxImg.naturalWidth, H / boxImg.naturalHeight), w = boxImg.naturalWidth * k, h = boxImg.naturalHeight * k;
+    x.save(); x.beginPath(); x.rect(0, 0, W, H); x.clip();
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(boxImg, (W - w) / 2, H - h, w, h);
+    x.restore();
+    return;
+  }
   if (!th.pattern || !th.ink) return;
   const u = W / BOX_W;
   x.save();

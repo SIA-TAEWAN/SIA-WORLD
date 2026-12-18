@@ -2,7 +2,7 @@
   "note": "시아요괴행 SpriteCook 그림 기록 (2026-12-17, REDRAW-QUEUE 20 · 21). generate_game_art: gemini-nano-banana-2.1 · pixel false · smart_crop false (2K 16:9 = 18 크레딧, 1K = 12). 원본 PNG 는 git 에 넣지 않는다 — art/spritecook/yokai/build.py 가 raw/<name>.png 를 잘라 shared/images/card-yokai.png 와 games/yokai/public/art/ 를 만든다 (name = 원본 파일 이름, sha12 = 원본 sha256 앞 12자).",
   "style": "smooth chibi cartoon game illustration, very thick dark brown-black outline, flat cel shading with simple highlights, sticker-like, clean vector look, not pixel art (시트 · 소품은 transparent 배경, 오른쪽 보기로 받아 build.py 가 왼쪽 보기로 뒤집음). 배경 · 이야기 = 16:9 2K include, 지형 = 1:1 1K mode texture.",
   "style_refs": "시아던전 보스 · 요괴 · 소품 시트, 공용 십이지 시트, 시아산책 카드. 배경 2~12 는 bg-graveyard, 지형 2~12 는 tile-graveyard 를 style_asset_ids 로.",
-  "credits_total": 888,
+  "credits_total": 972,
   "card": {
     "credits": 18,
     "assets": [
@@ -141,6 +141,47 @@
         "sha12": "58c6c671bb97",
         "credits": 12,
         "label": "요괴 E: 구름 요괴"
+      }
+    ]
+  },
+  "foe2": {
+    "credits": 84,
+    "note": "2026-12-18 (REDRAW-QUEUE 26): 시아던전 시트를 빌려 쓰던 요괴 9종. 2K 16:9 transparent, 한 장에 두 종 (윗줄 · 아랫줄 5칸), 도깨비 술사만 1K (윗줄만 씀). style_asset_ids = foe-a · foe-d. build.py sheet 가 public/art/foe/{imp,guard,jiangshi,drowned,raccoon,archer,fireimp,wraith,mage}.webp 를 만든다. 원혼은 밝은 테두리로 그려 lift 를 쓰지 않는다.",
+    "assets": [
+      {
+        "name": "foe-f",
+        "asset_id": "1dd20285-189b-4ce8-86be-98990e158c0b",
+        "sha12": "8bd54a5a1c85",
+        "credits": 18,
+        "label": "요괴 F: 꼬마 도깨비 · 수문장 병사"
+      },
+      {
+        "name": "foe-g",
+        "asset_id": "e888f14b-4c62-436d-a7ee-f59537746ac6",
+        "sha12": "29a7c2e561ed",
+        "credits": 18,
+        "label": "요괴 G: 강시 · 물귀신"
+      },
+      {
+        "name": "foe-h",
+        "asset_id": "b00e3cd9-6685-4b7a-8dd6-c2fdf5a9e322",
+        "sha12": "d8c0c1377ef3",
+        "credits": 18,
+        "label": "요괴 H: 너구리 · 해골 궁수"
+      },
+      {
+        "name": "foe-i",
+        "asset_id": "da96d609-ae2b-4e5c-a00e-08b30184caba",
+        "sha12": "dec142bf59c1",
+        "credits": 18,
+        "label": "요괴 I: 불도깨비 · 원혼"
+      },
+      {
+        "name": "foe-j",
+        "asset_id": "b640cb26-61f9-488a-974e-045092603cd8",
+        "sha12": "f2fa13ada219",
+        "credits": 12,
+        "label": "요괴 J: 도깨비 술사"
       }
     ]
   },

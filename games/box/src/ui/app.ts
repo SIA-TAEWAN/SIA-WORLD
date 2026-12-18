@@ -17,6 +17,7 @@ import { createMissionWatch, missionView, rowText, type MissionRow } from '../..
 import { MISSIONS, runStats } from '../../../../supabase/functions/_shared/box/missions.ts';
 import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
 import { boxKind, drawBox, drawPlayer, KINDS, nestGlow, paintStatic, playerKind } from './art.ts';
+import { artVersion, mountPageBg } from './sprites.ts';
 import { createFx } from './fx.ts';
 import { drawLogo } from './logo.ts';
 import { decorateBoard, theme, themeVersion } from './themes.ts';
@@ -75,6 +76,7 @@ export function startApp(opts: AppOpts) {
   const { api, local, who } = opts;
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   let info = opts.info;
+  mountPageBg();
 
   // ---------- 소리 · 진동 ----------
   let snd: SoundModule | null = null;
@@ -177,7 +179,7 @@ export function startApp(opts: AppOpts) {
 
   function ensureStatic() {
     if (!G) return;
-    const key = `${stage}:${S}:${dpr}:${themeVersion()}`;
+    const key = `${stage}:${S}:${dpr}:${themeVersion()}:${artVersion()}`;
     if (staticCv && staticKey === key) return;
     if (!staticCv) staticCv = document.createElement('canvas');
     staticCv.width = Math.round(BW * dpr); staticCv.height = Math.round(BH * dpr);

@@ -6,7 +6,7 @@
  */
 import { CHARS, COURT, YOKAI, playerDef } from '../game/data.ts';
 import { ballVisible, flightPos, specialNow, type Match, type Player, type SimEvent } from '../game/sim.ts';
-import { BG_HORIZON, BG_STANDS, CAP, SHOT_FX, SIDE, SIDE_CELL, SIDE_FEET, artUrl, capUrl, faceUrl, img, loadImg, pfxUrl, sideUrl, yokaiUrl } from '../assets.ts';
+import { ACT, BG_HORIZON, BG_STANDS, CAP, HIT_FX, SHOT_FX, SIDE, SIDE_CELL, SIDE_FEET, actUrl, artUrl, capUrl, faceUrl, img, loadImg, pfxUrl, sideUrl, yokaiUrl } from '../assets.ts';
 import { PixelFx, type FxItem } from '../../../../shared/pixelfx.js';
 import type { ShotEffect } from '../game/data.ts';
 
@@ -38,6 +38,38 @@ function inkBox(im: HTMLImageElement) {
   boxes.set(im, b);
   return b;
 }
+/**
+ * 팀 색 테두리를 두른 선수 그림 한 칸 (2026-12-18 유니폼 대신: 내 팀 파랑 · 상대 빨강이 몸 둘레에서 바로 보이게).
+ * 그림의 한 칸을 팀 색 실루엣으로 둘레 t px 만큼 번지게 깔고 그 위에 원래 그림을 얹어 기억해 둔다. 못 만들면 null → 원래 그림 그대로
+ */
+const rimCache = new Map<string, HTMLCanvasElement | null>();
+const RIM_MAX = 96;
+function rimmed(im: HTMLImageElement, sx: number, sy: number, sw: number, sh: number, color: string, t: number): HTMLCanvasElement | null {
+  const key = `${im.src}|${sx}|${sy}|${sw}|${sh}|${color}|${t}`;
+  const hit = rimCache.get(key);
+  if (hit !== undefined) return hit;
+  let out: HTMLCanvasElement | null = null;
+  try {
+    const sil = document.createElement('canvas');
+    sil.width = sw; sil.height = sh;
+    const g = sil.getContext('2d')!;
+    g.drawImage(im, sx, sy, sw, sh, 0, 0, sw, sh);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = color;
+    g.fillRect(0, 0, sw, sh);
+    out = document.createElement('canvas');
+    out.width = sw + t * 2; out.height = sh + t * 2;
+    const o = out.getContext('2d')!;
+    for (let i = 0; i < 12; i++) o.drawImage(sil, t + Math.cos((i / 12) * Math.PI * 2) * t, t + Math.sin((i / 12) * Math.PI * 2) * t);
+    o.drawImage(im, sx, sy, sw, sh, t, t, sw, sh);
+  } catch { out = null; }
+  if (rimCache.size >= RIM_MAX) rimCache.delete(rimCache.keys().next().value!);
+  rimCache.set(key, out);
+  return out;
+}
+// 오래 숨어 있던 탭은 캔버스 그림이 지워질 수 있다 → 돌아오면 다시 만든다
+document.addEventListener('visibilitychange', () => { if (!document.hidden) rimCache.clear(); });
+
 /** 공 그림 반지름 (주인 2026-12-08: "공을 더 크게" — 11 → 15). 맞는 범위는 sim.ts 그대로 */
 const BALL_R = 15;
 /** 코트를 맞추고 남는 세로 자리 중 위쪽 몫 (나머지는 아래 = 현수막 · 버튼 쪽) */
@@ -77,7 +109,7 @@ export async function preloadTeams(ids: string[]): Promise<void> {
   const urls: (string | null)[] = [];
   for (const id of ids) {
     const d = playerDef(id);
-    if (d.art === 'zodiac') { urls.push(sideUrl(id), faceUrl(id)); } else urls.push(yokaiUrl(d.img!), capUrl(id));
+    if (d.art === 'zodiac') { urls.push(sideUrl(id), faceUrl(id)); } else urls.push(yokaiUrl(d.img!), capUrl(id), actUrl(id));
   }
   await Promise.all(urls.map(loadImg));
 }
@@ -98,6 +130,8 @@ export class Scene {
   private wasOut: boolean[] = [];
   private appearAt = new Map<number, number>();
   private shake = 0;
+  /** 그린 효과 (hitfx.webp 의 한 줄을 차례로): 맞음 별 · 탈락 먼지 · 받기 반짝. 그림을 못 부르면 pixelfx 로 */
+  private afx: { row: number; x: number; y: number; z: number; t: number; scale: number }[] = [];
   /** pixelfx 효과 (세계 좌표 x, y, z) */
   private pfx = new PixelFx(pfxUrl);
   private pfxAt = (it: FxItem) => { const [x, y, f] = this.proj(it.x, it.y, it.z ?? 0); return [x, y, f]; };
@@ -124,7 +158,7 @@ export class Scene {
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
     this.pfx.load(PFX);
-    for (const n of ['ball', 'shotfx', 'shotfx2', 'cutin']) void loadImg(artUrl(n));
+    for (const n of ['ball', 'shotfx', 'shotfx2', 'cutin', 'hitfx']) void loadImg(artUrl(n));
   }
 
   resize() {
@@ -183,19 +217,25 @@ export class Scene {
         const d = playerDef(m.p[e.p].id);
         this.lastEffect = (e.jump ? d.jumpShot : d.stepShot).effect;
       } else if (e.k === 'hit') {
-        this.fx.push({ kind: 'star', x: e.x, y: e.y, z: 50, t: 0, life: 36 });
         const [name, k] = e.special ? PFX_HIT[this.lastEffect] : ['hit', 1.4];
         const away = m.p[e.by] ? m.p[e.by].x > e.x : false;
         const ground = name === 'blunt' || name === 'boom';
         // 땅 효과는 기준점(아래)을 발밑에, 나머지는 그림 한가운데를 몸 한가운데(z 50, ★ 자리)에
-        this.pfx.play(name, e.x, e.y, { z: ground ? 0 : 50, center: !ground, scale: k, flip: name === 'hit' || name === 'crit' ? away !== this.mirror : false });
-        if (e.special && name !== 'crit') this.pfx.play('crit', e.x, e.y, { z: 50, center: true, scale: 1.3, flip: away !== this.mirror });
+        // 맞음 별 · 필살 별은 그린 그림 (hitfx) — 못 부르면 예전처럼 코드 별 + pixelfx hit · crit. 필살 효과별 그림(폭발 · 얼음 …)은 pixelfx 그대로
+        const flip = name === 'hit' || name === 'crit' ? away !== this.mirror : false;
+        if (!((name === 'hit' || name === 'crit') && this.artFx(HIT_FX.hit, e.x, e.y, 50, e.special ? 1.8 : 1.25))) {
+          this.fx.push({ kind: 'star', x: e.x, y: e.y, z: 50, t: 0, life: 36 });
+          this.pfx.play(name, e.x, e.y, { z: ground ? 0 : 50, center: !ground, scale: k, flip });
+        }
+        if (e.special && name !== 'crit' && !this.artFx(HIT_FX.hit, e.x, e.y, 50, 1.8)) this.pfx.play('crit', e.x, e.y, { z: 50, center: true, scale: 1.3, flip: away !== this.mirror });
         this.shake = e.special ? 12 : 6;
       } else if (e.k === 'catch') {
         const q = m.p[e.p];
-        this.fx.push({ kind: 'catch', x: q.x, y: q.y, z: 40, t: 0, life: 26, color: e.special ? '#FFD34D' : '#FFFFFF' });
         if (e.special) this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 110, t: 0, life: 60, text: '필살 받기!', color: '#FFD34D' });
-        this.pfx.play('collect', q.x, q.y, { z: 0, scale: e.special ? 2 : 1.4 });
+        if (!this.artFx(HIT_FX.catch, q.x, q.y, 46, e.special ? 1.25 : 0.9)) {
+          this.fx.push({ kind: 'catch', x: q.x, y: q.y, z: 40, t: 0, life: 26, color: e.special ? '#FFD34D' : '#FFFFFF' });
+          this.pfx.play('collect', q.x, q.y, { z: 0, scale: e.special ? 2 : 1.4 });
+        }
       } else if (e.k === 'quake') {
         this.fx.push({ kind: 'ring', x: e.x, y: e.y, z: 0, t: 0, life: 30 });
         this.pfx.play('blunt', e.x, e.y, { z: 0, scale: 2.1 });
@@ -205,7 +245,7 @@ export class Scene {
       } else if (e.k === 'out') {
         const q = m.p[e.p];
         this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 120, t: 0, life: 70, text: '탈락!', color: '#FF4D6D' });
-        this.pfx.play('poof', q.x, q.y, { z: 0, scale: 1.7, delay: 0.25 });
+        if (!this.artFx(HIT_FX.out, q.x, q.y, 40, 1.5, -15)) this.pfx.play('poof', q.x, q.y, { z: 0, scale: 1.7, delay: 0.25 });
       } else if (e.k === 'sub') {
         const q = m.p[e.p];
         this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 120, t: 0, life: 90, text: '외야 선수 투입!', color: '#FFD34D' });
@@ -217,6 +257,33 @@ export class Scene {
         this.fx.push({ kind: 'text', x: q?.x ?? COURT.mid, y: q?.y ?? COURT.h / 2, z: 120, t: 0, life: 70, text: e.why === 'foul' ? '선 넘음! 공 넘어감' : e.why === 'hold' ? '5초! 공 넘어감' : '패스만 15초! 공 넘어감', color: '#FFFFFF' });
       }
     }
+  }
+
+  /** 그린 효과를 튼다 (t0 < 0 = 그만큼 늦게 시작). 그림이 없으면 false → 부른 쪽이 pixelfx 로 */
+  private artFx(row: number, x: number, y: number, z: number, scale: number, t0 = 0): boolean {
+    if (!img(artUrl('hitfx'))) return false;
+    this.afx.push({ row, x, y, z, t: t0, scale });
+    return true;
+  }
+
+  /** 그린 효과: 칸마다 5틱, 마지막 칸은 흐려지며 끝난다 */
+  private drawArtFx(k: number) {
+    const im = img(artUrl('hitfx'));
+    const c = this.ctx;
+    const T = 5;
+    for (const e of this.afx) e.t += k;
+    this.afx = this.afx.filter((e) => e.t < T * HIT_FX.frames);
+    if (!im) return;
+    for (const e of this.afx) {
+      if (e.t < 0) continue;
+      const fr = Math.floor(e.t / T);
+      const [x, y, f] = this.proj(e.x, e.y, e.z);
+      // 첫 칸은 작게 시작해 톡 커진다
+      const s = 100 * f * e.scale * (fr === 0 ? 0.8 + 0.2 * (e.t / T) : 1);
+      c.globalAlpha = fr === HIT_FX.frames - 1 ? 1 - (e.t - T * fr) / T : 1;
+      c.drawImage(im, fr * HIT_FX.cell, e.row * HIT_FX.cell, HIT_FX.cell, HIT_FX.cell, x - s / 2, y - s / 2, s, s);
+    }
+    c.globalAlpha = 1;
   }
 
   draw(m: Match, paused = false) {
@@ -261,6 +328,7 @@ export class Scene {
     items.sort((a, d) => a.y - d.y);
     for (const it of items) it.draw();
     this.pfx.draw(c, this.pfxAt, (it) => it !== this.flame && !it.stop);
+    this.drawArtFx(m.freeze === 0 ? k : 0);
     this.drawFx(k);
     c.restore();
     if (m.cut && !this.hideCut) this.cutin(m);
@@ -496,7 +564,7 @@ export class Scene {
         c.translate(sx, sy);
         c.rotate(rot);
         if (face < 0) c.scale(-1, 1);
-        c.drawImage(sheet, (cell % 5) * SIDE_CELL, Math.floor(cell / 5) * SIDE_CELL, SIDE_CELL, SIDE_CELL, -w / 2, -SIDE_FEET * k * sy2, w, h);
+        this.sprite(sheet, (cell % 5) * SIDE_CELL, Math.floor(cell / 5) * SIDE_CELL, SIDE_CELL, SIDE_CELL, -w / 2, -SIDE_FEET * k * sy2, w, h, q.team);
       } else {
         c.translate(sx, sy);
         c.rotate(rot);
@@ -504,7 +572,7 @@ export class Scene {
       }
     } else {
       const im = img(yokaiUrl(def.img!));
-      // 주장 동작 시트가 있으면 달리기 · 던지기 · 맞음은 그 칸으로 (서기 · 받기 · 숙이기 · 점프는 원래 한 장 그림)
+      // 동작 시트가 있으면 달리기 · 던지기 · 맞음은 cap 칸, 서기 · 받기 · 점프 · 숙이기는 act 칸으로 (없으면 원래 한 장 그림을 기울이고 눌러서)
       const cap = img(capUrl(q.id));
       let capCell = -1;
       if (cap) {
@@ -512,6 +580,9 @@ export class Scene {
         else if (q.st === 'throw') capCell = CAP.attack;
         else if (q.z <= 0 && q.catchT <= 0 && (q.st === 'dash' || q.st === 'walk')) capCell = CAP.run[Math.floor(q.t / (q.st === 'dash' ? 5 : 8)) % 2];
       }
+      const act = img(actUrl(q.id));
+      let actCell = -1;
+      if (act && capCell < 0) actCell = q.catchT > 0 ? ACT.catch : q.st === 'duck' ? ACT.duck : q.z > 0 ? ACT.jump : ACT.stand;
       // 요괴 그림은 장마다 여백이 달라 보이는 크기가 제각각이었다 → 보이는 부분의 키를 십이지와 같은 H 로 맞춘다 (주인 2026-12-09: 모두 같은 크기)
       const b = im ? inkBox(im) : null;
       const k = b ? Math.min(H / b.h, (H * 1.2) / b.w) : 0; // 옆으로 퍼진 요괴는 폭 1.2H 까지
@@ -519,16 +590,19 @@ export class Scene {
       let sq = 1;
       if (q.st === 'walk' || q.st === 'dash') bob = Math.abs(Math.sin(q.t * (q.st === 'dash' ? 0.5 : 0.3))) * 6 * f;
       if (q.st === 'duck') sq = 0.62;
-      if (q.st === 'throw' && capCell < 0) rot += face * 0.25;
+      if (q.st === 'throw' && capCell < 0 && actCell < 0) rot += face * 0.25;
       if (q.catchT > 0) sq = 1.08;
-      if (capCell >= 0) bob *= 0.5;
+      if (capCell >= 0 || actCell >= 0) bob *= 0.5;
       c.translate(sx, sy - bob);
       c.rotate(rot);
       if (face > 0) c.scale(-1, 1);
       if (cap && capCell >= 0) {
         const ck = H / CAP.unit;
-        c.drawImage(cap, capCell * CAP.w, 0, CAP.w, CAP.h, (-CAP.w / 2) * ck, -CAP.feet * ck, CAP.w * ck, CAP.h * ck);
-      } else if (im && b) c.drawImage(im, -(b.x + b.w / 2) * k, -(b.y + b.h) * k * sq, im.width * k, im.height * k * sq);
+        this.sprite(cap, capCell * CAP.w, 0, CAP.w, CAP.h, (-CAP.w / 2) * ck, -CAP.feet * ck, CAP.w * ck, CAP.h * ck, q.team);
+      } else if (act && actCell >= 0) {
+        const ck = H / ACT.unit;
+        this.sprite(act, actCell * ACT.w, 0, ACT.w, ACT.h, (-ACT.w / 2) * ck, -ACT.feet * ck, ACT.w * ck, ACT.h * ck, q.team);
+      } else if (im && b) this.sprite(im, 0, 0, im.width, im.height, -(b.x + b.w / 2) * k, -(b.y + b.h) * k * sq, im.width * k, im.height * k * sq, q.team);
       else this.blob(H, '👹', q.team, sq);
     }
     c.restore();
@@ -538,6 +612,18 @@ export class Scene {
     c.globalAlpha = appear;
     this.headMarks(m, q, frame, f, holding);
     c.restore();
+  }
+
+  /** 선수 그림 한 칸을 팀 색 테두리와 함께 그린다 (테두리 그림을 못 만들면 그림만) */
+  private sprite(im: HTMLImageElement, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number, team: number) {
+    const c = this.ctx;
+    const kx = dw / sw;
+    // 화면에서 약 2.6px 두께 (그림 px 로 바꿔 정수로 — 원근으로 배율이 조금 달라도 같은 값이 나와 기억해 둔 그림을 다시 쓴다)
+    const rim = rimmed(im, sx, sy, sw, sh, this.col(team), Math.max(2, Math.min(14, Math.round(2.6 / (kx || 1)))));
+    if (!rim) { c.drawImage(im, sx, sy, sw, sh, dx, dy, dw, dh); return; }
+    const t = (rim.width - sw) / 2;
+    const ky = dh / sh;
+    c.drawImage(rim, dx - t * kx, dy - t * ky, rim.width * kx, rim.height * ky);
   }
 
   /** 머리 위 표시 (외야 · 조종 화살표 · 필살 준비) */

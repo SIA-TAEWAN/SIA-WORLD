@@ -1,14 +1,18 @@
 /**
- * 판 그리기 (SVG, 코드로) + 누르기.
- * 칸 90 · 바깥 여백 35 → 700 × 700 (+ 아래 두께 12). 나무 바둑판 위에 벽(칸 사이의 굵은 막대)과 십이지 말.
+ * 판 그리기 (SVG) + 누르기.
+ * 칸 90 · 바깥 여백 50 → 730 × 730 (+ 아래 두께 12). 나무 바둑판 위에 벽(칸 사이의 굵은 막대)과 십이지 말.
+ * 나무 판 · 벽 · 말 받침은 받은 그림(art.ts)을 쓰고, 그림을 못 읽으면 아래의 코드 그림이 그대로 나온다.
  * 내 말 = 파랑(--team-a), 상대 = 분홍(--team-b). 닫힌 영역은 주인 색으로 칠한다.
  * 말 얼굴만 이미 있는 십이지 그림(shared/images/zodiac/face)을 쓰고, 못 읽으면 코드로 그린 돌이 보인다 (faces.ts).
  */
 import { CELLS, EDGES, N, cellsOfEdge, territory, xy, type Seat, type State } from '../../../../supabase/functions/_shared/wall/rules.ts';
+import { art } from './art';
 import { faceHref, type Side, type ZodiacId } from './faces';
 
 const CELL = 90;
-const PAD = 35;
+const PAD = 50;
+/** 코드로 그리는 나무 면이 시작하는 곳 (칸보다 8 바깥) */
+const WOOD = PAD - 8;
 const SIZE = PAD * 2 + CELL * N;
 /** 판 아래 두께 */
 const DEPTH = 12;
@@ -88,6 +92,14 @@ function wallBox(e: number) {
 /** 벽돌 같은 벽 막대: 아래 두께 + 몸 + 이음 줄 + 반짝임 */
 function wallBar(e: number, cls: string, attr = '') {
   const b = wallBox(e);
+  // 받은 그림: 벽돌 세 개 (가로 · 세로 따로). 팀 색이 없는 벽(plain)과 못 읽은 그림은 코드로
+  const team = /\bmine\b/.test(cls) ? 'A' : /\btheirs\b/.test(cls) ? 'B' : null;
+  const href = team ? art(`wall${b.v ? 'V' : 'H'}${team}`) : null;
+  if (href) {
+    const w = b.v ? 31 : 90, h = b.v ? 93 : 35;
+    return `<g class="wall art ${cls}" ${attr}><rect class="w-hl" x="${b.x - 3}" y="${b.y - 3}" width="${b.w + 6}" height="${b.h + 9}" rx="12"/>
+      <image href="${href}" x="${b.mx - w / 2}" y="${b.my - h / 2 + (b.v ? 1 : 2)}" width="${w}" height="${h}" preserveAspectRatio="none"/></g>`;
+  }
   const seams = [1, 2].map((i) => (b.v
     ? `<line x1="${b.x + 4}" y1="${b.y + (b.h * i) / 3}" x2="${b.x + b.w - 4}" y2="${b.y + (b.h * i) / 3}"/>`
     : `<line x1="${b.x + (b.w * i) / 3}" y1="${b.y + 4}" x2="${b.x + (b.w * i) / 3}" y2="${b.y + b.h - 4}"/>`)).join('');
@@ -140,17 +152,26 @@ function breakFx(e: number, owner: Side | null) {
 /** 십이지 말: 팀 색 고리 안에 얼굴 + 말 번호 딱지. 얼굴 그림이 없으면 눈 · 입을 그린 돌 */
 function stone(x: number, y: number, side: Side, label: string, face: ZodiacId | null, p: string, cls = '', style = '') {
   const href = face ? faceHref(face) : null;
+  // 받은 그림: 팀 색 받침 위에 얼굴이 올라앉는다 (얼굴은 조금 위로). 못 읽으면 팀 색 고리 돌
+  const base = art(side === 'mine' ? 'baseA' : 'baseB');
+  const fy = base ? -11 : 0;
   const img = href
-    ? `<g class="zwrap"><circle r="25" fill="var(--panel)" stroke="var(--outline)" stroke-width="3"/>
+    ? `<g class="zwrap" transform="translate(0 ${fy})"><circle r="25" fill="var(--panel)" stroke="var(--outline)" stroke-width="3"/>
        <image class="zface" data-z="${face}" href="${href}" x="-28" y="-26" width="56" height="56" clip-path="url(#${p}clip)" preserveAspectRatio="xMidYMid slice"/></g>`
     : '';
-  return `<g transform="translate(${x} ${y})"><g class="stone ${side} ${cls}"${style ? ` style="${style}"` : ''}>
-    <ellipse class="s-shadow" cx="0" cy="31" rx="27" ry="8"/>
-    <g class="s-body"><circle class="s-halo" r="41"/>
-      <circle class="s-spot" r="38"/><circle class="s-ring" r="33"/><path class="s-shine" d="M-26 -12 A28 28 0 0 1 -8 -27"/>
+  const body = base
+    ? `<image class="s-base" href="${base}" x="-37" y="-25" width="74" height="60" preserveAspectRatio="none"/>
+      <g transform="translate(0 ${fy})"><circle r="25" fill="var(--team-${side === 'mine' ? 'a' : 'b'})" stroke="var(--outline)" stroke-width="3"/>
+      <circle cx="-8" cy="0" r="3.6" fill="var(--outline)"/><circle cx="8" cy="0" r="3.6" fill="var(--outline)"/>
+      <path d="M-5 9 Q0 13 5 9" stroke="var(--outline)" stroke-width="2.6" fill="none" stroke-linecap="round"/></g>`
+    : `<circle class="s-ring" r="33"/><path class="s-shine" d="M-26 -12 A28 28 0 0 1 -8 -27"/>
       <ellipse cx="-11" cy="-14" rx="9" ry="6" fill="var(--white)" opacity="0.5"/>
       <circle cx="-9" cy="2" r="4.2" fill="var(--outline)"/><circle cx="9" cy="2" r="4.2" fill="var(--outline)"/>
-      <path d="M-6 12 Q0 17 6 12" stroke="var(--outline)" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M-6 12 Q0 17 6 12" stroke="var(--outline)" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+  return `<g transform="translate(${x} ${y})"><g class="stone ${side} ${cls}${base ? ' on-base' : ''}"${style ? ` style="${style}"` : ''}>
+    <ellipse class="s-shadow" cx="0" cy="${base ? 33 : 31}" rx="${base ? 32 : 27}" ry="8"/>
+    <g class="s-body"><circle class="s-halo" r="41"/>
+      <circle class="s-spot" r="38"/>${body}
       ${img}
       <g class="s-badge"><circle cx="25" cy="-25" r="12.5"/><text x="25" y="-18.5" text-anchor="middle" class="stone-n">${label}</text></g>
     </g></g></g>`;
@@ -164,13 +185,20 @@ export function boardSvg(s: State, me: Seat, mk: Marks = {}): string {
   const P = 'wb-';
   const parts: string[] = [defs(P)];
   // 나무 판: 아래 두께 → 진한 틀 → 틀 안쪽 빗면 선 → 밝은 판 + 나뭇결
-  parts.push(`<rect x="5" y="${5 + DEPTH}" width="${SIZE - 10}" height="${SIZE - 10}" rx="34" fill="var(--outline)"/>
+  const boardArt = art('board');
+  parts.push(boardArt
+    // 받은 나무 판 그림 (틀 + 빈 단풍나무 면). 아래 두께와 시간 경고 띠는 코드로
+    ? `<rect x="3" y="${3 + DEPTH}" width="${SIZE - 6}" height="${SIZE - 6}" rx="42" fill="var(--outline)"/>
+    <rect x="3" y="3" width="${SIZE - 6}" height="${SIZE - 6}" rx="42" fill="var(--outline)"/>
+    <image class="b-art" href="${boardArt}" x="0" y="0" width="${SIZE}" height="${SIZE}" preserveAspectRatio="none"/>
+    <rect class="b-hurry" x="20" y="20" width="${SIZE - 40}" height="${SIZE - 40}" rx="26"/>`
+    : `<rect x="5" y="${5 + DEPTH}" width="${SIZE - 10}" height="${SIZE - 10}" rx="34" fill="var(--outline)"/>
     <rect x="5" y="5" width="${SIZE - 10}" height="${SIZE - 10}" rx="34" fill="url(#${P}frame)" stroke="var(--outline)" stroke-width="7"/>
-    <rect class="b-hurry" x="16" y="16" width="${SIZE - 32}" height="${SIZE - 32}" rx="24"/>
+    <rect class="b-hurry" x="20" y="20" width="${SIZE - 40}" height="${SIZE - 40}" rx="24"/>
     <rect x="14" y="14" width="${SIZE - 28}" height="${SIZE - 28}" rx="26" fill="none" stroke="var(--wood-frame-light)" stroke-width="2.5" opacity="0.8"/>
-    <rect x="27" y="27" width="${SIZE - 54}" height="${SIZE - 54}" rx="16" fill="url(#${P}wood)" stroke="var(--outline)" stroke-width="5"/>
-    <rect x="29.5" y="29.5" width="${SIZE - 59}" height="${SIZE - 59}" rx="14" fill="url(#${P}grain)" pointer-events="none"/>
-    <rect x="32" y="32" width="${SIZE - 64}" height="${SIZE - 64}" rx="12" fill="none" stroke="var(--nyang-walnut-line)" stroke-width="3" opacity="0.28" pointer-events="none"/>`);
+    <rect x="${WOOD}" y="${WOOD}" width="${SIZE - WOOD * 2}" height="${SIZE - WOOD * 2}" rx="16" fill="url(#${P}wood)" stroke="var(--outline)" stroke-width="5"/>
+    <rect x="${WOOD + 2.5}" y="${WOOD + 2.5}" width="${SIZE - WOOD * 2 - 5}" height="${SIZE - WOOD * 2 - 5}" rx="14" fill="url(#${P}grain)" pointer-events="none"/>
+    <rect x="${WOOD + 5}" y="${WOOD + 5}" width="${SIZE - WOOD * 2 - 10}" height="${SIZE - WOOD * 2 - 10}" rx="12" fill="none" stroke="var(--nyang-walnut-line)" stroke-width="3" opacity="0.28" pointer-events="none"/>`);
   // 마지막 수 (상대가 둔 수는 잠깐 빛난다)
   const L = s.last;
   const spot = !!mk.animate && !!L && L.s !== me;
@@ -207,17 +235,17 @@ export function boardSvg(s: State, me: Seat, mk: Marks = {}): string {
     const [x1, y1, x2, y2] = edgeLine(e);
     parts.push(`<line class="broken-mark" x1="${x1 + (x1 === x2 ? 0 : 8)}" y1="${y1 + (x1 === x2 ? 8 : 0)}" x2="${x2 - (x1 === x2 ? 0 : 8)}" y2="${y2 - (x1 === x2 ? 8 : 0)}"/>`);
   }
-  // 벽
+  // 벽 · 말. 받침 그림을 쓸 때는 위에서 아래 순서로 그린다 (칸 아래쪽 벽이 말 앞에 온다 — 벽 자리가 말에 가리지 않게)
+  const layer: { y: number; html: string }[] = [];
+  const sorted = !!(art('baseA') || art('baseB'));
   const fx: string[] = [];
   for (let e = 0; e < EDGES; e++) {
     if (!walls[e]) continue;
     const fresh = !!mk.animate && L?.w === e;
     const cls = `${side((walls[e] - 1) as Seat)}${L?.w === e ? ' last' : ''}${fresh ? ' fresh' : ''}${mk.breakChoices?.includes(e) ? ' breakable' : ''}`;
-    if (spot && L?.w === e) {
-      const b = wallBox(e);
-      parts.push(`<rect class="fx-glow" x="${b.x - 7}" y="${b.y - 7}" width="${b.w + 14}" height="${b.h + 18}" rx="16"/>`);
-    }
-    parts.push(wallBar(e, cls, `data-break="${e}"`));
+    const b = wallBox(e);
+    const glow = spot && L?.w === e ? `<rect class="fx-glow" x="${b.x - 7}" y="${b.y - 7}" width="${b.w + 14}" height="${b.h + 18}" rx="16"/>` : '';
+    layer.push({ y: b.my, html: glow + wallBar(e, cls, `data-break="${e}"`) });
     if (fresh) fx.push(dropFx(e, L?.to));
   }
   if (mk.fxBreak && !walls[mk.fxBreak.e]) fx.push(breakFx(mk.fxBreak.e, mk.fxBreak.owner));
@@ -233,12 +261,15 @@ export function boardSvg(s: State, me: Seat, mk: Marks = {}): string {
       const drop = !!mk.animate && isLast && L!.c === c;
       const cls = [mine && mk.picked === p ? 'picked' : '', moving ? 'ghost' : '', isLast ? 'fresh' : '', slide ? 'slide' : '', drop ? 'drop' : '', spot && isLast ? 'spot' : ''].filter(Boolean).join(' ');
       const style = slide ? `--dx:${cx(L!.from!) - cx(c)}px;--dy:${cy(L!.from!) - cy(c)}px` : '';
+      let html = '';
       if (moving && at !== c) {
-        parts.push(`<line x1="${cx(c)}" y1="${cy(c)}" x2="${cx(at)}" y2="${cy(at)}" class="trail mine"/><circle class="origin" cx="${cx(c)}" cy="${cy(c)}" r="30"/>`);
+        html = (`<line x1="${cx(c)}" y1="${cy(c)}" x2="${cx(at)}" y2="${cy(at)}" class="trail mine"/><circle class="origin" cx="${cx(c)}" cy="${cy(c)}" r="30"/>`);
       }
-      parts.push(`<g data-piece="${mine ? p : -1}">${stone(cx(at), cy(at), side(seat), String(p + 1), mk.faces ? mk.faces[mine ? 0 : 1] : null, P, cls, style)}</g>`);
+      layer.push({ y: cy(at), html: html + `<g data-piece="${mine ? p : -1}">${stone(cx(at), cy(at), side(seat), String(p + 1), mk.faces ? mk.faces[mine ? 0 : 1] : null, P, cls, style)}</g>` });
     });
   }
+  if (sorted) layer.sort((a, b) => a.y - b.y);
+  parts.push(layer.map((l) => l.html).join(''));
   // 새 땅 '+N칸!' (주인 색, 그 칸들의 가운데쯤에서 떠오른다)
   for (const seat of [0, 1] as const) {
     const mineCells = claimed.filter((c) => t.owner[c] === seat);
@@ -271,7 +302,7 @@ export function boardSvg(s: State, me: Seat, mk: Marks = {}): string {
     const [x1, y1, x2, y2] = edgeLine(e);
     parts.push(`<line class="wall-hit" data-break="${e}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
   }
-  return `<svg class="board" viewBox="0 0 ${SIZE} ${SIZE + DEPTH}" xmlns="http://www.w3.org/2000/svg">${parts.join('')}</svg>`;
+  return `<svg class="board${boardArt ? ' has-art' : ''}" viewBox="0 0 ${SIZE} ${SIZE + DEPTH}" xmlns="http://www.w3.org/2000/svg">${parts.join('')}</svg>`;
 }
 
 /** 누른 곳: 말 · 칸 · 세울 변 · 부술 변 */
@@ -301,6 +332,8 @@ export function logoSvg(faces?: [ZodiacId, ZodiacId]): string {
   }).join('');
   const bar = (x: number, y: number, v: boolean, cls: string) => {
     const w = v ? 8 : C - 4, h = v ? C - 4 : 8;
+    const href = art(`wall${v ? 'V' : 'H'}${cls === 'mine' ? 'A' : 'B'}`);
+    if (href) { const iw = v ? 11 : C, ih = v ? C + 1 : 12; return `<image href="${href}" x="${x - iw / 2}" y="${y - ih / 2 + 0.5}" width="${iw}" height="${ih}" preserveAspectRatio="none"/>`; }
     return `<g class="wall ${cls}"><rect class="w-depth" x="${x - w / 2}" y="${y - h / 2 + 2}" width="${w}" height="${h}" rx="4"/><rect class="w-body" x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="4"/></g>`;
   };
   const piece = (x: number, y: number, side: Side, face: ZodiacId | undefined) => {
@@ -312,9 +345,11 @@ export function logoSvg(faces?: [ZodiacId, ZodiacId]): string {
   };
   return `<svg viewBox="0 0 160 166" class="logo-board" aria-hidden="true">${defs(P).replace('<circle r="25"/>', '<circle r="9.5"/>')}
     <rect x="4" y="10" width="152" height="152" rx="20" fill="var(--outline)"/>
-    <rect x="4" y="4" width="152" height="152" rx="20" fill="url(#${P}frame)" stroke="var(--outline)" stroke-width="5"/>
+    ${art('board')
+      ? `<rect x="2.5" y="2.5" width="155" height="155" rx="21" fill="var(--outline)"/><image href="${art('board')}" x="4" y="4" width="152" height="152" preserveAspectRatio="none"/>`
+      : `<rect x="4" y="4" width="152" height="152" rx="20" fill="url(#${P}frame)" stroke="var(--outline)" stroke-width="5"/>
     <rect x="15" y="15" width="130" height="130" rx="9" fill="url(#${P}wood)" stroke="var(--outline)" stroke-width="3.5"/>
-    <rect x="17" y="17" width="126" height="126" rx="8" fill="url(#${P}grain)"/>${cells}
+    <rect x="17" y="17" width="126" height="126" rx="8" fill="url(#${P}grain)"/>`}${cells}
     ${bar(O + 2 * C, O + C * 0.5, true, 'mine')}${bar(O + 2 * C, O + C * 1.5, true, 'mine')}${bar(O + C * 0.5, O + 2 * C, false, 'mine')}${bar(O + C * 1.5, O + 2 * C, false, 'mine')}
     ${bar(O + 2 * C, O + C * 2.5, true, 'theirs')}${bar(O + 2 * C, O + C * 3.5, true, 'theirs')}${bar(O + C * 2.5, O + 2 * C, false, 'theirs')}${bar(O + C * 3.5, O + 2 * C, false, 'theirs')}
     ${piece(O + C * 0.5 + 2, O + C * 0.5 + 2, 'mine', faces?.[0])}${piece(O + C * 3.5 - 2, O + C * 3.5 - 2, 'theirs', faces?.[1])}</svg>`;

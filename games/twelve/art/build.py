@@ -9,6 +9,7 @@
   hero-<id>.png (가로 5칸 × 세로 3줄, 칸 HERO×HERO) 를 만든다. 발끝을 맞추고, 구르기 칸은 공의 가운데를 ROLL_CY 에 둔다.
 - 보스 공격 동작(atk-<id>) · 벽/느린 바닥 무늬(tiles — 이어 붙게 다듬는다) · 글자가 붙어 나온 아이콘 시트(LABELED)도 여기서 자른다.
 - 오토타일셋(ts-* → wt-rNN · st-*: 칸 크기만 줄인다) · 장식 시트(deco-rNN: 칸마다 잘라 아래 가운데에 맞춘다)도 여기서 만든다.
+- 걷기(walk-<id>): 앞 · 뒤 8칸 움직임을 칸 크기로 줄여 잇는다. 끝없는 탑(wt-tower · deco-tower · exit-tower · tower-scene) · 쉼터(camp · ui-*)도 여기서 만든다.
 - 장면(SCENES): 배경이 있는 그림. 비율에 맞게 잘라 줄인다. 로비 카드(shared/images/card-twelve.png)도 여기서 만든다.
 - 지형 바닥(floor-r01~r12)은 시아핑거가 만든 것(games/finger/public/art)을 그대로 복사한다 — 같은 열두 지형이다. asset id 는 핑거의 목록에서 옮겨 적는다.
 - 256색 팔레트 PNG 로 저장하고 spritecook-assets.json 을 새로 적는다.
@@ -65,7 +66,7 @@ TILES = [f'wall-r{n:02d}' for n in range(1, 13)] + ['slow-water', 'slow-mud', 's
 # 오토타일셋 (SpriteCook generate_tileset — detailed · topdown · 15-piece · 128px, 4x4 한 장): 벽 12 + 느린 바닥 4
 # 게임 칸(60px)의 두 배인 120px 칸으로 줄인다 → wt-rNN.png · st-<종류>.png (480x480). 칸 배치는 그대로 (art.ts 의 DUAL_FRAME)
 TS_CELL = 120
-TILESETS = {**{f'ts-r{n:02d}': f'wt-r{n:02d}' for n in range(1, 13)}, **{f'ts-{k}': f'st-{k}' for k in ('water', 'mud', 'poison', 'fire')}}
+TILESETS = {**{f'ts-r{n:02d}': f'wt-r{n:02d}' for n in range(1, 13)}, **{f'ts-{k}': f'st-{k}' for k in ('water', 'mud', 'poison', 'fire')}, 'ts-tower': 'wt-tower'}
 # 장식 시트 deco-rNN (4x4: 위 두 줄 = 바닥 장식 8, 아래 두 줄 = 큰 장식 8) → deco-rNN.png (칸 DECO_CELL, 칸 아래 가운데에 맞춘다)
 DECO_CELL = 128
 
@@ -138,8 +139,18 @@ SCENES = {
     'main': ('main', SCENE_W, SCENE_H, 0.5, 0.5, '메인 화면 그림: 열두 길 앞에 선 대원 셋'),
     'shop': ('shop', 720, 320, 0.5, 0.55, '상점 화면 그림 (너구리 상인의 좌판)'),
     'forge': ('forge', 720, 320, 0.5, 0.6, '대장간 화면 그림 (곰 대장장이의 화덕)'),
+    'tower-scene': ('tower-scene', 720, 320, 0.5, 0.35, '끝없는 탑 화면 그림 (달밤의 탑 입구)'),
+    'camp': ('camp-scene', 720, 240, 0.5, 0.72, '쉼터 카드 그림 (천막과 모닥불이 있는 야영지)'),
 }
 CARD_BOX = (640, 400, 0.3, 0.5)
+# 2026-12-18: 앞 · 뒤 걷기 8칸 (walk-<id>.png, 가로 8칸 × 세로 2줄: 앞 · 뒤, 칸 HERO). 원본 = hero-<id>.png 의 서기 칸(192 → 576)을 animate_game_art(detailed 8칸)로 움직인 것
+# (art/raw/walk/walk-<id>-<front|back>.png, 5120x640). 한 칸 640 을 192 로 줄이면 서기 칸과 같은 자리 · 같은 크기가 된다 (발끝 189)
+WALK_FRAMES = 8
+WALK_HEROES = [h for hs in HEROES.values() for h in hs]
+# 끝없는 탑 전용 그림: 벽 오토타일셋 · 장식 시트 · 위층 계단(출구 2칸: 잠김 · 열림) · 입구 장면. 쉼터: 야영지 장면 + 나무 판 틀 · 단추 (ui-kit 한 장을 덩어리로 나눈다)
+UI_PANEL_EDGE = 34  # ui-panel 의 테두리 두께 (ui/skin.ts 의 border-image 34 와 같다)
+FLOOR_TOWER = 320  # 끝없는 탑의 바닥 무늬 (이어 붙는 320px — floor-rNN 과 같은 크기)
+UI_PARTS = {'ui-panel': 420, 'ui-btn': 240, 'ui-btn-gold': 240, 'ui-sign': 240}  # 이름 → 너비 (ui-kit 의 위에서부터: 틀 · 단추 · 금빛 단추 · 매단 팻말)
 
 
 def sha12(path):
@@ -421,11 +432,11 @@ def main():
             src = Image.open(raw).convert('RGBA')
             sheet = src.convert('RGBa').resize((TS_CELL * 4, TS_CELL * 4), Image.LANCZOS).convert('RGBA')
             save(fix_tileset(name, sheet), os.path.join(OUT, name + '.png'))
-        add(src_name, name, (TS_CELL * 4, TS_CELL * 4), f'{"벽" if name.startswith("wt") else "느린 바닥"} 오토타일셋 (15-piece dual-grid, 4x4 칸 {TS_CELL}px · generate_tileset detailed topdown 128px · {MODEL})')
+        add(src_name, name, (TS_CELL * 4, TS_CELL * 4), f'{"끝없는 탑 벽" if name == "wt-tower" else "벽" if name.startswith("wt") else "느린 바닥"} 오토타일셋 (15-piece dual-grid, 4x4 칸 {TS_CELL}px · generate_tileset detailed topdown 128px · {MODEL})')
 
     # 장식 시트: 칸마다 잘라 아래 가운데에 맞춘다
-    for n in range(1, 13):
-        name = f'deco-r{n:02d}'
+    for n in range(1, 14):
+        name = f'deco-r{n:02d}' if n < 13 else 'deco-tower'
         raw = os.path.join(RAW, name + '.png')
         if os.path.exists(raw):
             print(name)
@@ -434,7 +445,61 @@ def main():
                 small = shrink(part, min(DECO_CELL * FIT / part.width, DECO_CELL * FIT / part.height))
                 atlas.paste(small, ((i % 4) * DECO_CELL + (DECO_CELL - small.width) // 2, (i // 4) * DECO_CELL + DECO_CELL - 2 - small.height))
             save(atlas, os.path.join(OUT, name + '.png'))
-        add(name, name, (DECO_CELL * 4, DECO_CELL * 4), f'{n}지형 장식 시트 (4x4 칸 {DECO_CELL}px: 위 두 줄 바닥 장식 8 · 아래 두 줄 큰 장식 8 · {MODEL})')
+        add(name, name, (DECO_CELL * 4, DECO_CELL * 4), f'{f"{n}지형" if n < 13 else "끝없는 탑"} 장식 시트 (4x4 칸 {DECO_CELL}px: 위 두 줄 바닥 장식 8 · 아래 두 줄 큰 장식 8 · {MODEL})')
+
+    # 앞 · 뒤 걷기 8칸: 칸마다 640 → HERO 로 줄여 가로로 잇는다 (위 줄 앞 · 아래 줄 뒤)
+    for hero in WALK_HEROES:
+        raws = [os.path.join(RAW, 'walk', f'walk-{hero}-{d}.png') for d in ('front', 'back')]
+        name = f'walk-{hero}'
+        if all(os.path.exists(r) for r in raws):
+            sheet = Image.new('RGBA', (HERO * WALK_FRAMES, HERO * 2), (0, 0, 0, 0))
+            for row, r in enumerate(raws):
+                src = Image.open(r).convert('RGBA')
+                fw = src.width // WALK_FRAMES
+                for k in range(WALK_FRAMES):
+                    f = src.crop((k * fw, 0, (k + 1) * fw, src.height)).convert('RGBa').resize((HERO, HERO), Image.LANCZOS).convert('RGBA')
+                    # 배경을 지우고 남은 옅은 얼룩을 없앤다
+                    f.putalpha(f.getchannel('A').point(lambda v: 0 if v < 24 else v))
+                    sheet.paste(f, (k * HERO, row * HERO))
+            save(sheet, os.path.join(OUT, name + '.png'))
+        add(f'{name}-front', name, (HERO * WALK_FRAMES, HERO * 2),
+            f'대원 앞 · 뒤 걷기 (가로 {WALK_FRAMES}칸 × 세로 2줄: 앞 · 뒤, 칸 {HERO} · animate_game_art detailed 8칸 · 원본 = hero-{hero} 의 서기 칸 · 뒤 줄 {ids[name + "-back"]})')
+
+    # 끝없는 탑의 위층 계단 (출구 2칸: 잠김 · 열림)
+    raw = os.path.join(RAW, 'exit-tower.png')
+    ew, eh = cell_size('exit')
+    if os.path.exists(raw):
+        strip = Image.new('RGBA', (ew * 2, eh), (0, 0, 0, 0))
+        for k, part in enumerate(cells(Image.open(raw).convert('RGBA'), 2, 1)):
+            strip.paste(fit(part, ew, eh), (k * ew, 0))
+        save(strip, os.path.join(OUT, 'exit-tower.png'))
+    add('exit-tower', 'exit-tower', (ew * 2, eh), f'끝없는 탑의 위층 계단 (가로 2칸: 잠김 · 열림 · {MODEL})')
+
+    # 끝없는 탑의 바닥 무늬 (이어 붙게 가장자리를 섞는다)
+    raw = os.path.join(RAW, 'floor-tower.png')
+    if os.path.exists(raw):
+        seamless(Image.open(raw), FLOOR_TOWER).quantize(64, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(os.path.join(OUT, 'floor-tower.png'), optimize=True)
+    add('floor-tower', 'floor-tower', (FLOOR_TOWER, FLOOR_TOWER), f'끝없는 탑의 바닥 무늬 (이어 붙는 돌바닥 · {MODEL})')
+
+    # 쉼터 틀 · 단추: ui-kit 한 장을 위에서부터 덩어리로 나눈다 (틀 / 단추 · 금빛 단추 / 매단 팻말)
+    raw = os.path.join(RAW, 'ui-kit.png')
+    if os.path.exists(raw):
+        kit = Image.open(raw).convert('RGBA')
+        rows = bands(kit, 3, True)
+        parts = [trim(kit.crop((0, rows[0][0], kit.width, rows[0][1])))]
+        mid = kit.crop((0, rows[1][0], kit.width, rows[1][1]))
+        parts += [trim(mid.crop((x0, 0, x1, mid.height))) for x0, x1 in bands(mid, 2, False)]
+        parts.append(trim(kit.crop((0, rows[2][0], kit.width, rows[2][1]))))
+        for (name, w), part in zip(UI_PARTS.items(), parts):
+            small = shrink(part, w / part.width)
+            if name == 'ui-panel':
+                # 틀 안쪽 종이의 얼룩을 지운다 (가운데를 늘여 쓰므로 얼룩이 크게 번진다): 테두리(UI_PANEL_EDGE) 안쪽을 종이 색 하나로 칠한다
+                e = UI_PANEL_EDGE
+                small.paste(small.getpixel((e + 2, e + 2)), (e, e, small.width - e, small.height - e))
+            save(small, os.path.join(OUT, name + '.png'))
+    for name in UI_PARTS:
+        w, h = Image.open(os.path.join(OUT, name + '.png')).size
+        add('ui-kit', name, (w, h), f'쉼터 {"틀" if name == "ui-panel" else "팻말" if name == "ui-sign" else "단추"} (ui-kit 시트의 한 덩어리 · mode ui · {MODEL})')
 
     # 글자가 붙어 나온 아이콘 시트
     for sheet, (cols, rows, names) in LABELED.items():

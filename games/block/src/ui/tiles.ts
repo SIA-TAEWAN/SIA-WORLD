@@ -1,12 +1,16 @@
 // 정령 블록 칸 그림: 지금 테마(themes.ts)의 블록 그림을 칸 크기로 한 번 그려 두고 다시 쓴다. 칸이 작아도 색 + 모양으로 구별된다.
 import * as SPR from '../../../pang/src/game/spirits.js';
 import { SPIRITS } from '../rules.ts';
-import { rr, theme, TILE } from './themes.ts';
+import { onArt, rr, theme, TILE } from './themes.ts';
 
 export { rr, TILE };
 const GREY: [string, string, string] = ['#B8B4C4', '#7E7990', '#3E3A4C'];
 
 const cache = new Map<string, HTMLCanvasElement>();
+// 기본 테마 블록 그림이 늦게 불러와지면 코드 그림으로 만들어 둔 칸을 버린다
+onArt(() => cache.clear());
+// 팡팡 정령 그림(얼굴)이 늦게 불러와질 때도 같다
+SPR.onArt(() => cache.clear());
 /** spirit 번호 (−1 = 회색: 게임 끝) · 칸 크기 s (CSS px) · dpr */
 export function tile(spirit: number, s: number, dpr: number, grey = false): HTMLCanvasElement {
   const px = Math.max(4, Math.round(s * dpr));

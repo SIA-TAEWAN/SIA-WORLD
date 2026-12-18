@@ -1,7 +1,7 @@
 # 시아요괴행 그림 목록
 
 그림 주소는 `src/assets.ts` 한 곳, 요괴 · 보스 → 시트 짝은 `src/ui/looks.ts` (`FOE_ART` · `BOSS_ART` · `THEMES`).
-2026-12-17 에 SpriteCook 으로 이 게임 그림을 그렸다 (REDRAW-QUEUE 20 · 21, 840 크레딧, 자산 id = `spritecook-assets.json`).
+2026-12-17 에 SpriteCook 으로 이 게임 그림을 그렸다 (REDRAW-QUEUE 20 · 21, 840 크레딧, 자산 id = `spritecook-assets.json`), 2026-12-18 에 나머지 요괴 9종 (84 크레딧).
 이 게임 그림을 못 읽으면 전에 빌려 쓰던 그림 (`artFailed` → 던전 시트 · 공용 지역 배경 · 던전 장면 그림), 그것도 없으면 `src/ui/scene.ts` 의 코드 도형으로 그린다.
 
 ## 이 게임 그림 (`public/art/`, 실행 중 주소 `ownArt`)
@@ -12,7 +12,7 @@
 |---|---|---|
 | 로비 카드 | `shared/images/card-yokai.png` (640×400, 글자 없음) | 로비 |
 | 보스 12종 | `boss/<보스 id>.webp` (dokkaebi · dueoksini · jangsanbeom · gumiho · imugi · jine · gangcheori · noegong · sumunjang · yagwanggwi · saja · yeomra) | 칸 정보는 `src/ui/art-meta.json` (build.py 가 만듦). 칸 이름 idle · walk · ready · charge · jump · slam · sweep · cast · throw · roar · hit · down (보스마다 있는 것만 — `scene.ts drawBossAt` 이 없는 이름은 다음 이름으로). 그릴 키 = 판정 키 × `BOSS_ART[].ownScale` |
-| 요괴 9종 | `foe/<요괴 id>.webp` (toad · crab · serpent · icicle · crow · bat · snowghost · foxfire · cloud) | 같은 `art-meta.json`. 칸 이름 idle · walk · ready · attack · fly · fall · throw · hit. 그릴 키 = 판정 키 × `FOE_ART[].ownScale`. 종유석은 뒤집지 않는다 |
+| 요괴 18종 | `foe/<요괴 id>.webp` (toad · crab · serpent · icicle · crow · bat · snowghost · foxfire · cloud, 2026-12-18 부터 imp 꼬마 도깨비 · jiangshi 강시 · drowned 물귀신 · raccoon 너구리 · fireimp 불도깨비 · wraith 원혼 · archer 해골 궁수 · guard 수문장 병사 · mage 도깨비 술사) | 같은 `art-meta.json`. 칸 이름 idle · walk · ready · attack · fly · fall · throw · cast · hit. 강시 · 물귀신이 솟아오를 때는 서 있는 칸을 땅에서 밀어 올린다. 원혼은 밝은 테두리가 그림에 있어 `lift` 를 쓰지 않는다. 그릴 키 = 판정 키 × `FOE_ART[].ownScale`. 종유석은 뒤집지 않는다 |
 | 맵 배경 12장 | `bg/<테마>.webp` (높이 810, 좌우가 이어짐) | `bgUrl(theme)`: 화면 높이를 꽉 채우고 0.2 배로 따라 움직임, 테마 색은 `tintA × OWN_TINT` 만. 지도 카드 · 메뉴 배경도 이 그림 (CSS 겹친 배경: 뒤 = 공용 지역 그림) |
 | 지형 12종 | `tile/<테마>.webp` (384×432: 위 384×384 = 속 무늬 6칸 × 6칸, 아래 왼쪽 192×48 = 겉면 띠 3칸 · 걷는 면이 위에서 16) | `scene.ts buildSection`: 칸마다 속 무늬 조각, 위가 열린 칸은 겉면 띠 (윗칸으로 8px 올라옴). 충돌 칸은 그대로 |
 | 지형 조각 | `tile/plank · crumble · ladder · spike · ice · conv.webp` | 얇은 발판 (2칸마다 이어짐) · 무너지는 바닥 · 사다리 (한 칸에 가로대 3) · 가시 · 얼음 겉면 · 밀어내는 바닥 겉면 (오른쪽 화살표, 왼쪽은 뒤집음) |
@@ -30,9 +30,8 @@
 |---|---|---|
 | 캐릭터 13명 (판 · 미리 보기) | `shared/images/side/<id>.png` (960×384, 192px 칸 5×2, 오른쪽 보기) | 실행 중 주소 (`sideUrl`), `ui/hero.ts` 의 `FRAME` (대기 · 달리기 4 · 뛰어오름 · 떨어짐 · 맞음 · 공격 · 매달림 = 사다리) |
 | 캐릭터 메뉴 그림 | `shared/images/zodiac/full/<id>.png` | 실행 중 주소 (`fullUrl`) |
-| 요괴 9종 | `games/dungeon/public/art/foe/<시트>.png + .json` | 빌드 때 (`import.meta.glob ?url`): goblin(꼬마 도깨비) · undead(강시) · slime(물귀신) · thrower(너구리) · club(불도깨비) · shadow(원혼) · captain(해골 궁수) · shield(수문장 병사) · caster(도깨비 술사) |
 | 아이템 | `games/ace/public/art/item-clock · item-coin · item-coinbig.png`, `games/bubble/public/art/food-pouch · food-treasure.png` | 빌드 때: 시계 · 엽전 · 금괴 · 복주머니 · 보물 |
-| 이 게임 그림을 못 읽을 때만 | `shared/images/regions/rNN.webp` (배경, `THEMES[].bg · horizon`), 던전 foe `winged` · `wisp` 와 boss 시트 12종 (`FOE_ART[].sheet` · `BOSS_ART[].sheet`), 던전 `bg/title · map · room · ending-moon-roof · ending-moon-shrine.webp` (`storyUrl`) | 예전 그대로 |
+| 이 게임 그림을 못 읽을 때만 | `shared/images/regions/rNN.webp` (배경, `THEMES[].bg · horizon`), 던전 foe `winged` · `wisp` · goblin(꼬마 도깨비) · undead(강시) · slime(물귀신) · thrower(너구리) · club(불도깨비) · shadow(원혼, `lift` 로 밝게) · captain(해골 궁수) · shield(수문장 병사) · caster(도깨비 술사) 와 boss 시트 12종 (`FOE_ART[].sheet` · `BOSS_ART[].sheet`), 던전 `bg/title · map · room · ending-moon-roof · ending-moon-shrine.webp` (`storyUrl`) | 예전 그대로 |
 
 ## 코드 도형
 
@@ -44,7 +43,8 @@
 
 ## 다시 그릴 것
 
-- REDRAW-QUEUE 20 · 21 은 2026-12-17 에 모두 그렸다. 남은 것: 빌려 쓰는 요괴 9종 (꼬마 도깨비 · 강시 · 물귀신 · 너구리 · 불도깨비 · 원혼 · 해골 궁수 · 수문장 병사 · 도깨비 술사 — 이름과 그림이 맞아서 목록에 없었음), (2026-12-18: 물 · 용암 · 투사체 · 파도 · 물줄기 밑동은 그림으로 바꿈). 원혼은 어두운 배경에서 안 보여서 `FOE_ART.wraith.lift` 로 밝게 겹쳐 그린다 — 새로 그리면 밝은 테두리로.
+- REDRAW-QUEUE 20 · 21 은 2026-12-17 에 모두 그렸다. 2026-12-18: 물 · 용암 · 투사체 · 파도 · 물줄기 밑동을 그림으로 바꿨고, 빌려 쓰던 요괴 9종도 이 게임 시트로 새로 그렸다 (REDRAW-QUEUE 26, 84 크레딧 — 원혼은 밝은 테두리). 남은 것 없음 (예고 표시 · 불기둥은 일부러 코드 그림).
+- 새 요괴 시트에서 쓰지 않고 버린 칸: 강시 · 물귀신의 땅 / 물에서 솟는 칸, 너구리 · 해골 궁수의 둘째 대기 칸, 불도깨비의 떨어지는 칸 (원본에는 있음 — `build.py SHEETS` 의 `None`).
 - 보스 시트에 없는 동작은 가까운 칸으로 대신한다 (예: 염라대왕 `cast` = 방망이 든 칸, 장산범 `slam` = 웅크린 칸).
 
 ## pixelfx 효과 (2026-12-08)

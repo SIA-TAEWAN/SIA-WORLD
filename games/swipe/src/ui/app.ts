@@ -15,7 +15,8 @@ import { addMove, emptyRunStats, MISSIONS, withState } from '../../../../supabas
 import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
 import { createFx } from './fx.ts';
 import { rr, scoreTile, tile } from './tiles.ts';
-import { crowned, decorateBoard, drawCrown, spiritOf, theme } from './themes.ts';
+import { crowned, decorateBoard, drawCrown, onTheme, spiritOf, theme } from './themes.ts';
+import { boardArt } from './art.ts';
 import { openThemes } from './theme-shop.ts';
 import { sameBump, sameBumpText } from './hint.ts';
 
@@ -120,6 +121,8 @@ export function startApp(opts: AppOpts) {
   let dpr = 1, BW = 400, P = 8, C = 96, TS = 88, GAP = 4;
   const safeBottom = () => $('sab')?.offsetHeight ?? 0;
   let needRedraw = false;
+  // 테마가 바뀌거나 그림이 늦게 오면 멈춰 있는 판도 다시 그린다
+  onTheme(() => { needRedraw = true; });
   function resize() {
     needRedraw = true;
     dpr = window.devicePixelRatio || 1;
@@ -762,11 +765,15 @@ export function startApp(opts: AppOpts) {
     x.clearRect(0, 0, BW, BW);
     const th = theme();
     x.fillStyle = th.board; x.fillRect(0, 0, BW, BW);
+    // 받은 판 바닥 그림 (기본 테마: 별 · 구름이 있는 밤하늘). 빈 칸은 그 위에 비치게 옅게
+    const floor = th.art ? boardArt() : null;
+    if (floor) x.drawImage(floor, 0, 0, BW, BW);
     if (shake > 0.3) { x.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake * 0.6); shake *= Math.pow(0.86, k); } else shake = 0;
     for (let i = 0; i < SIZE * SIZE; i++) {
       const [cx, cy] = xy(i);
-      x.fillStyle = (i + Math.floor(i / SIZE)) % 2 ? th.cell : th.cellAlt;
+      x.fillStyle = floor ? ((i + Math.floor(i / SIZE)) % 2 ? 'rgba(255,255,255,0.09)' : 'rgba(255,255,255,0.13)') : (i + Math.floor(i / SIZE)) % 2 ? th.cell : th.cellAlt;
       rr(x, cx, cy, TS, TS, TS * 0.16); x.fill();
+      if (floor) { x.strokeStyle = 'rgba(255,255,255,0.16)'; x.lineWidth = 1.5; x.stroke(); }
       if (th.grid) { x.strokeStyle = th.grid; x.lineWidth = 1; x.stroke(); }
     }
     // 판 안쪽만 그린다 (새 타일이 판 밖에서 미끄러져 들어올 때)
