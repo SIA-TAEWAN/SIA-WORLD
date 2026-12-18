@@ -1,11 +1,9 @@
 /**
  * 20261207085853_game_auto_close.sql 을 실제 Postgres(PGlite)에서 확인한다 (모든 마이그레이션을 올린 뒤):
- *   - 배포 직후: 열린 게임 모두 '연 때'가 적히고 아무것도 닫히지 않음 · cron 일정
+ *   - 일주일 자동 닫기는 꺼졌다 (20261218004231_auto_close_off.sql, 2026-12-18 주인): cron 일정이 없고, 닫는 함수는 아무것도 닫지 않음
  *   - 권한 (표 직접 읽기 · 내부 함수 · 관리자 전용 화면 함수)
- *   - 접속 기록(log_game_visit) · 관리자 접속은 세지 않음
- *   - 7일 넘게 접속 없음 → 닫힘 + 기록, 7일 안 → 그대로, 이미 닫힌 게임은 다시 닫지 않음
- *   - 키우기 게임(nyang · village · openvillage)은 8일 접속 없어도 그대로
- *   - 관리자가 다시 오픈 → 연 때 새로 적힘 · 자동 닫힘 표시 없어짐 · 바로 닫히지 않음
+ *   - 접속 기록(log_game_visit) · 관리자 접속은 세지 않음 · 관리자 화면의 마지막 접속 · 연 때는 그대로
+ *   - 예전에 자동으로 닫힌 기록은 다시 열 때까지 보임
  *
  *   node --experimental-strip-types scripts/pg-auto-close.ts <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)
@@ -39,6 +37,7 @@ await db.exec(`
   grant execute on function auth.uid() to anon, authenticated;
   create publication supabase_realtime;
   create schema cron; create table cron.jobs (name text primary key, sched text, cmd text);
+  create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.jobs where name = n returning true $$;
   create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.jobs values (n, s, c) on conflict (name) do update set sched = excluded.sched, cmd = excluded.cmd returning 1::bigint $$;
   create schema net; create table net.calls (id serial, url text, headers jsonb, body jsonb);
   create function net.http_post(url text, headers jsonb, body jsonb) returns bigint language sql as $$ insert into net.calls (url, headers, body) values (url, headers, body) returning id::bigint $$;
@@ -90,7 +89,7 @@ const openCount = await one(`select count(*)::int r from public.app_settings whe
 const stamped = await one(`select count(*)::int r from public.app_settings s join public.game_open_stamps t on t.game = substr(s.key, 11) where s.key like 'game_open:%' and s.value = 'true'::jsonb`);
 ok(openCount > 0 && stamped === openCount, `열린 게임 ${openCount}개 모두 연 때가 적힘`);
 ok((await closeIdle()) === 0, '배포 직후 자동 닫기: 0개');
-ok((await one(`select count(*)::int r from cron.jobs where name = 'sia-game-auto-close' and sched = '0 19 * * *'`)) === 1, 'cron: 매일 04:00 KST');
+ok((await one(`select count(*)::int r from cron.jobs where name = 'sia-game-auto-close'`)) === 0, 'cron 일정이 지워짐');
 
 // 모든 게임을 연다 (트리거가 연 때를 적는다)
 await db.exec(`update public.app_settings set value = 'true'::jsonb where key like 'game_open:%'`);
@@ -115,51 +114,25 @@ ok(act.pang?.lastAt != null && act.pang.open === true, '사람 접속 → lastAt
 ok(act.block?.lastAt == null, '관리자 접속은 lastAt 에 안 셈');
 ok(act.race?.lastAt == null && act.race?.openedAt != null, '접속 없는 게임: openedAt 만');
 
-// ---------- 4. 7일 지나면 닫힘 ----------
+// ---------- 4. 오래 접속이 없어도 닫히지 않는다 ----------
 for (const g of ['pang', 'block', 'race', 'tank']) await setStamp(g, 30);
-await setVisits('pang', 8);   // 8일 전 접속 → 닫힘
-await setVisits('tank', 6);   // 6일 전 접속 → 그대로
-await setVisits('block', 1);  // 관리자만 1일 전 → 닫힘
-// race: 접속 없음, 연 때 30일 전 → 닫힘
-await db.query(`update public.game_open_stamps set opened_at = ${ago(3)} where game = 'swipe'`); // 3일 전에 연 swipe → 그대로
-const closedNow = await closeIdle();
-ok((await isOpen('pang')) === false, '8일 전 접속 → 닫힘');
-ok((await isOpen('block')) === false, '관리자 접속만 있음 → 닫힘');
-ok((await isOpen('race')) === false, '접속 없고 연 지 30일 → 닫힘');
-ok((await isOpen('tank')) === true, '6일 전 접속 → 열림');
-ok((await isOpen('swipe')) === true, '3일 전에 연 게임 → 열림');
-ok(closedNow >= 3, `닫은 수 ${closedNow}`);
-const log = (await db.query(`select * from public.game_auto_close_log where game = 'pang'`)).rows as Row[];
-ok(log.length === 1 && log[0].last_at != null, '닫은 기록 한 줄 (마지막 접속 포함)');
-ok((await closeIdle()) === 0, '다시 돌려도 더 닫지 않음 (이미 닫힌 게임은 그대로)');
+await setVisits('pang', 8);   // 8일 전 접속
+await setVisits('block', 1);  // 관리자만 1일 전
+// race: 접속 없음, 연 때 30일 전
+ok((await closeIdle()) === 0, '닫는 함수는 아무것도 닫지 않음');
+for (const g of ['pang', 'block', 'race', 'tank']) ok((await isOpen(g)) === true, `${g}: 오래 접속이 없어도 열림`);
+ok((await one(`select count(*)::int r from public.game_auto_close_log`)) === 0, '자동 닫힘 기록이 생기지 않음');
 act = await activity(adm);
-ok(act.pang.open === false && act.pang.autoClosedAt != null, '관리자 화면: 자동으로 닫힘 표시');
+ok(act.pang.open === true && act.pang.autoClosedAt == null && act.pang.lastAt != null, '관리자 화면: 마지막 접속은 그대로 보임');
 
-// ---------- 4b. 키우기 게임은 닫지 않음 ----------
-for (const g of ['nyang', 'village', 'openvillage']) {
-  await as(u1, `select public.log_game_visit($1) r`, [g]);
-  await setStamp(g, 30);
-  await setVisits(g, 8);
-}
-await closeIdle();
-for (const g of ['nyang', 'village', 'openvillage']) ok((await isOpen(g)) === true, `키우기 ${g}: 8일 접속 없어도 열림`);
+// ---------- 5. 예전에 자동으로 닫힌 게임: 다시 열 때까지 표시가 남는다 ----------
+await db.exec(`update public.app_settings set value = 'false'::jsonb where key = 'game_open:race';
+  insert into public.game_auto_close_log (game, last_at, opened_at) values ('race', null, now() - interval '30 days')`);
+ok((await activity(adm)).race.autoClosedAt != null, '예전 자동 닫힘 기록은 보임');
+await as(adm, `select public.set_app_setting('game_open:race', 'true'::jsonb) r`);
 act = await activity(adm);
-ok(act.nyang.excluded === true && act.pang.excluded === false, '관리자 화면: excluded 표시');
-
-// ---------- 5. 다시 오픈하면 연 때가 새로 ----------
-await as(adm, `select public.set_app_setting('game_open:pang', 'true'::jsonb) r`);
-act = await activity(adm);
-ok(act.pang.open === true && act.pang.autoClosedAt == null, '다시 오픈 → 자동 닫힘 표시 없어짐');
-ok(Date.parse(act.pang.openedAt) > Date.now() - 60000, '다시 오픈 → 연 때 지금');
-ok((await closeIdle()) === 0 && (await isOpen('pang')) === true, '다시 연 게임은 바로 닫히지 않음 (마지막 접속은 8일 전이어도)');
-await as(adm, `select public.set_app_setting('game_open:tank', 'false'::jsonb) r`);
-ok((await activity(adm)).tank.autoClosedAt == null, '관리자가 손으로 닫은 게임은 자동 닫힘 표시 없음');
-
-// ---------- 6. 연 때도 접속도 모르면 건드리지 않음 ----------
-await db.query(`delete from public.game_open_stamps where game = 'swipe'`);
-await db.query(`delete from public.game_visits where game = 'swipe'`);
-await closeIdle();
-ok((await isOpen('swipe')) === true, '연 때 · 접속 모두 없는 게임은 그대로');
+ok(act.race.open === true && act.race.autoClosedAt == null, '다시 오픈 → 자동 닫힘 표시 없어짐');
+ok(Date.parse(act.race.openedAt) > Date.now() - 60000, '다시 오픈 → 연 때 지금');
 
 console.log(`\n${checks - fails}/${checks} 통과`);
 if (fails) process.exit(1);

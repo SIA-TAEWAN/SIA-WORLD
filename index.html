@@ -225,16 +225,23 @@
     @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
     .invite-box input { width: 100%; box-sizing: border-box; padding: 10px 12px; font-family: inherit; font-size: 15px; color: var(--ink);
       background: var(--white); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); }
-    /* 13번째 대원: 고양이 소개 (여는 곳은 각 게임 캐릭터 고르기 화면, shared/characters.js) */
-    .cat-card { display: flex; align-items: center; gap: 14px; background: var(--panel); border: var(--line) solid var(--outline);
+    /* 친구 초대 해피코인 이벤트 카드 (shared/invite.js 가 그린다) */
+    .invite-card { display: flex; align-items: center; gap: 14px; background: var(--panel); border: var(--line) solid var(--outline);
       border-radius: var(--radius-panel); padding: 12px 14px; margin: 0 0 22px; box-shadow: 0 var(--depth-panel) 0 var(--outline); }
-    .cat-card img { flex: 0 0 auto; width: 92px; height: auto; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, .12)); }
-    .cat-card .txt { flex: 1; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
-    .cat-card .tag { display: inline-block; padding: 1px 10px; border-radius: var(--radius-pill); border: var(--line-thin) solid var(--outline);
+    .invite-card .pic { flex: 0 0 auto; width: 84px; text-align: center; font-size: 60px; line-height: 1; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, .12)); }
+    .invite-card .txt { flex: 1; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+    .invite-card .tag { display: inline-block; padding: 1px 10px; border-radius: var(--radius-pill); border: var(--line-thin) solid var(--outline);
       background: var(--pink); color: var(--white); font-size: 13px; margin-bottom: 4px; }
-    .cat-card h3 { margin: 0; font-size: 20px; font-weight: normal; }
-    .cat-card p { margin: 4px 0 0; color: var(--ink-soft); font-size: 14px; line-height: 1.45; }
-    @media (max-width: 420px) { .cat-card { align-items: flex-start; } .cat-card img { width: 72px; } }
+    .invite-card h3 { margin: 0; font-size: 20px; font-weight: normal; }
+    .invite-card p { margin: 4px 0 0; color: var(--ink-soft); font-size: 14px; line-height: 1.45; }
+    .invite-card p.sub { font-size: 13px; }
+    .invite-card p.state { color: var(--ink); }
+    .invite-card p.state small { display: block; color: var(--ink-soft); font-size: 13px; }
+    .invite-card .btn { margin-top: 8px; }
+    @media (max-width: 420px) { .invite-card { align-items: flex-start; } .invite-card .pic { width: 56px; font-size: 44px; } }
+    /* 가입 화면: 초대 링크로 왔을 때 한 줄 */
+    .su-invite { margin: 0 0 10px; padding: 8px 12px; border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item);
+      background: var(--panel-strong); font-size: 14px; text-align: center; word-break: keep-all; }
     .note { color: var(--pink); font-size: 14px; margin: -14px 0 16px; }
     .games-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .games-head { margin-bottom: 12px; }
@@ -391,6 +398,7 @@
         <label class="field" data-f="legacy"><span>예전 시아탱크 비밀번호</span>
           <input id="su-legacy" type="password" autocomplete="off" /><p class="msg"></p></label>
       </div>
+      <p class="su-invite hidden" id="su-invite">🎁 친구 초대로 가입하면 해피코인 100개를 받아요 (가입 3일 뒤 · 게임 10판을 끝내면)</p>
       <p class="form-err" id="su-err"></p>
       <button class="btn" id="su-btn">가입하기</button>
       <p class="switch">이미 계정이 있어요 <button type="button" class="link" id="to-login">로그인</button></p>
@@ -449,15 +457,8 @@
           <span class="amt"><small>해피코인</small><b id="w-coins">-</b><span class="left">게임 한 판을 끝낼 때마다 1코인</span></span></div>
       </section>
       <p class="note" id="w-note"></p>
-      <section class="cat-card hidden" id="cat-card" aria-labelledby="cat-title">
-        <img src="./shared/images/zodiac/full/cat.webp" alt="고양이 야옹이" width="92" height="113" />
-        <div class="txt">
-          <span class="tag">13번째 대원</span>
-          <h3 id="cat-title">고양이 야옹이</h3>
-          <p id="cat-intro"></p>
-          <p id="cat-how"></p>
-        </div>
-      </section>
+      <!-- 친구 초대 해피코인 이벤트 (shared/invite.js) -->
+      <div id="invite-slot"></div>
       <div class="games-head"><button type="button" class="btn small hidden" id="group-back">← 전체</button><h2 id="games-title">게임</h2><div class="head-btns"><button class="btn small hidden" id="install-btn" aria-label="앱으로 설치">📲 <span class="lbl-long">앱으로 </span>설치</button><button type="button" class="btn small" id="invite-btn" aria-label="초대 링크 복사">🔗 초대<span class="lbl-long"> 링크 복사</span></button><button class="btn small" id="rank-btn">🏆 랭킹</button></div></div>
       <div class="games" id="games"></div>
       <section class="admin-box hidden" id="admin-box">
@@ -570,7 +571,7 @@
       changeNickname, changePassword, adminListAccounts, adminResetPassword, adminSignupGuard, adminSetSignupLimits, adminSendCoins, adminCoinGifts,
       deleteMyCharacter, adminDeleteCharacter, createCharacter, needsCharacter,
     } from './shared/auth.js';
-    import { GAMES, GROUPS, cardImage, expandParts, groupOf, loadGameOpen, setGameOpen, loadGameActivity, AUTO_CLOSE_DAYS } from './shared/games.js';
+    import { GAMES, GROUPS, cardImage, expandParts, groupOf, loadGameOpen, setGameOpen, loadGameActivity } from './shared/games.js';
     import { supabase } from './shared/supabase.js';
     import { claimAttendance, refill, canRefill, formatAmount, REFILLS_PER_DAY } from './shared/wallet.js';
     import { paintAttendance } from './shared/attendance.js';
@@ -588,7 +589,7 @@
     };
     import { watchWorld } from './shared/presence.js';
     import { onInstallChange, promptInstall, dismissIosHint, openInBrowser } from './shared/pwa.js';
-    import { CAT, CAT_PRICE } from './shared/characters.js';
+    import { rememberInvite, pendingInvite, acceptInvite, loadInvite, inviteLink, inviteCard, inviteNotice } from './shared/invite.js';
     // 내 프로필 · 칭호 · 업적 알림 · 꾸미기 (닉네임 알약을 누르면 프로필, 닉네임 바꾸기는 프로필 안의 ✏️)
     import { mountLobbyProfile, unmountLobbyProfile, recheckLobbyAchievements } from './shared/profile.js';
     import { currentTheme, isXmas, mountSeason, themeArt } from './shared/season.js';
@@ -1072,11 +1073,15 @@
       info.className = 'gi';
       const h = document.createElement('h3');
       h.append(groupIcon(c), ` ${c.name} `);
-      const n = document.createElement('span');
-      n.className = 'group-n'; n.textContent = `${games.length}`;
-      h.append(n);
+      // 맨 위 고정 묶음이 게임 하나뿐이면 (엘리멘탈 나이츠) 게임 카드처럼: 개수 없이 게임 설명을 보인다
+      const solo = !!c.top && one;
+      if (!solo) {
+        const n = document.createElement('span');
+        n.className = 'group-n'; n.textContent = `${games.length}`;
+        h.append(n);
+      }
       // 게임 이름은 한 줄 글자로 (brand.js 가 닉네임으로 바꾼다)
-      const p = document.createElement('p'); p.textContent = games.map((g) => g.name).join(' · ');
+      const p = document.createElement('p'); p.textContent = solo ? games[0].desc : games.map((g) => g.name).join(' · ');
       info.append(h, p);
       a.append(collage, info);
       if (!games.some((g) => gameOpen[g.id])) {
@@ -1101,7 +1106,9 @@
       // 카지노는 세븐포커·홀덤·블랙잭·룰렛 네 카드로 펼친다
       const groups = newFirst(GROUPS.map((c) => ({ c, games: expandParts(newFirst(shown.filter((g) => c.games.includes(g.id)), isNew)) }))
         .filter((x) => x.games.length > 0)
-        .sort((a, b) => best(a.games) - best(b.games)), (x) => x.games.some(isNew));
+        .sort((a, b) => best(a.games) - best(b.games)), (x) => x.games.some(isNew))
+        // 맨 위 고정 묶음 (GROUPS 의 top: 엘리멘탈 나이츠) 은 NEW · 많이 한 순서보다 앞
+        .sort((a, b) => Number(!!b.c.top) - Number(!!a.c.top));
       // 어느 묶음에도 없는 게임은 묶음 카드 뒤에 그대로 (새 게임을 GROUPS 에 넣기 전에도 보이게)
       const loose = expandParts(newFirst(shown.filter((g) => !groupOf(g.id)), isNew));
       const open = groupFromHash();
@@ -1231,7 +1238,7 @@
       void loadNotice();
       void loadAccounts(user);
       void loadSignupGuard(user);
-      renderCat();
+      void renderInvite(user);
       // 서버의 오픈 여부로 다시 그린다 (못 읽으면 기본값 그대로)
       refreshGameOpen(user);
       // 랭킹 창 코드를 미리 받아 둔다 (처음 누를 때 기다리지 않게)
@@ -1265,17 +1272,9 @@
       if (!a) return null;
       if (!open && a.autoClosedAt) {
         const d = new Date(a.autoClosedAt);
-        return { auto: true, text: `💤 ${AUTO_CLOSE_DAYS}일 동안 접속이 없어 ${d.getMonth() + 1}/${d.getDate()} 자동으로 닫힘` };
+        return { auto: true, text: `💤 접속이 없어 ${d.getMonth() + 1}/${d.getDate()} 자동으로 닫혔던 게임 (지금은 자동으로 닫지 않아요)` };
       }
       const parts = [a.lastAt ? `마지막 접속 ${agoText(a.lastAt)}` : '접속 기록 없음'];
-      if (a.excluded) parts.push('자동 닫기 제외');
-      else if (open) {
-        const base = Math.max(a.lastAt ? Date.parse(a.lastAt) : 0, a.openedAt ? Date.parse(a.openedAt) : 0);
-        if (base > 0) {
-          const left = Math.ceil((base + AUTO_CLOSE_DAYS * 86400000 - Date.now()) / 86400000);
-          if (left <= 3) parts.push(left <= 0 ? '다음 새벽 4시에 자동으로 닫혀요' : `${left}일 뒤 자동으로 닫혀요`);
-        }
-      }
       return { auto: false, text: parts.join(' · ') };
     }
     // 뒤로 가기로 메모리에 남아 있던 로비가 다시 보이면(bfcache) 지갑·오픈 여부·공지를 다시 읽고 실시간 구독을 다시 잇는다.
@@ -1319,9 +1318,8 @@
         $('#l-' + c).textContent = !wallet ? '' : wallet.refillUnlimited ? '무료 충전 횟수 제한 없음 (관리자)' : `무료 충전 오늘 ${left}/${REFILLS_PER_DAY}번 남음`;
         $(`.refill[data-c="${c}"]`).disabled = !canRefill(wallet, c, LOBBY_BASE_UNIT);
       }
-      renderCat();
     }
-    // 로그아웃: 앞 사람의 지갑·출석 알림·고양이 소개를 지운다 (다음 사람이 들어오면 다시 읽는다)
+    // 로그아웃: 앞 사람의 지갑·출석 알림·초대 카드를 지운다 (다음 사람이 들어오면 다시 읽는다)
     function clearWallet() {
       me = null;
       wallet = null;
@@ -1329,6 +1327,9 @@
       paintAttendance($('#attend'), null);
       clearRewards($('#rewards'), $('#admin-weekend'));
       clearFeed($('#feed'));
+      inviteCode = '';
+      inviteSeq++;
+      $('#invite-slot').replaceChildren();
       renderWallet();
     }
     async function loadWallet(user) {
@@ -1631,18 +1632,34 @@
       }
     });
 
-    // ---------- 13번째 대원: 고양이 소개 (여는 곳은 각 게임의 캐릭터 선택 화면, 게임마다 따로) ----------
-    function renderCat() {
-      const card = $('#cat-card');
-      if (!me) { card.classList.add('hidden'); return; }
-      card.classList.remove('hidden');
-      $('#cat-intro').textContent = CAT.intro;
-      $('#cat-how').textContent = `게임마다 조건(예: 시아탱크 30판, 서바이벌 맵 2개 클리어, 마을 땅 3단계)을 넘으면 그 게임에서 해피코인 ${formatAmount(CAT_PRICE)}개로 열 수 있어요. 게임마다 따로 열어요.`;
+    // ---------- 친구 초대 해피코인 이벤트 (shared/invite.js) ----------
+    // 카드는 바로 그리고(설명 · 버튼), 서버 값(받을 수 있게 된 보상은 이때 들어온다 · 몇 명 · 내 코드)이 오면 다시 그린다
+    let inviteCode = '';
+    let inviteSeq = 0;
+    /** 받았다는 알림: 서버는 한 번만 주므로 이 페이지에 있는 동안 모아 둔다 (계정마다) */
+    const keptInvite = new Map();
+    async function renderInvite(user) {
+      const my = ++inviteSeq;
+      const slot = $('#invite-slot');
+      const draw = (st) => slot.replaceChildren(
+        ...(keptInvite.get(user.userId) ?? []).map((r) => inviteNotice(r)),
+        inviteCard(st, { onCopy: () => void copyInvite() }));
+      draw(null);
+      const st = await loadInvite();
+      if (my !== inviteSeq || lobbyUser !== user || !st) return;
+      inviteCode = st.code;
+      const notes = Array.isArray(st.notices) ? st.notices.filter((r) => r && Number(r.coins) > 0) : [];
+      if (notes.length) {
+        keptInvite.set(user.userId, [...(keptInvite.get(user.userId) ?? []), ...notes]);
+        // 방금 들어온 코인을 지갑 숫자에 (지갑을 아직 못 읽었으면 그쪽이 새 값을 읽는다)
+        if (me === user && wallet && Number.isFinite(Number(st.siaCoins))) { wallet = { ...wallet, siaCoins: Number(st.siaCoins) }; renderWallet(); }
+      }
+      draw(st);
     }
 
-    // ---------- 친구 초대: 사이트 첫 화면 주소를 복사 ----------
-    // 하위 경로(GitHub Pages)에서도 맞게 지금 주소 기준 './' (쿼리·해시·index.html 은 빠진다)
-    const inviteUrl = () => new URL('./', location.href).href;
+    // ---------- 친구 초대: 내 초대 링크를 복사 ----------
+    // 하위 경로(GitHub Pages)에서도 맞게 지금 주소 기준 './' (쿼리·해시·index.html 은 빠진다). 내 코드를 알면 ?inv=<코드> 를 붙인다
+    const inviteUrl = () => inviteLink(new URL('./', location.href).href, inviteCode);
     let toastTimer = 0;
     function toast(text) {
       let el = document.getElementById('toast');
@@ -1797,10 +1814,12 @@
         btn.disabled = false;
       }
     });
-    $('#to-signup').addEventListener('click', () => {
+    function showSignup() {
+      $('#su-invite').classList.toggle('hidden', !pendingInvite());
       show('signup-view');
       $('#su-id').focus();
-    });
+    }
+    $('#to-signup').addEventListener('click', showSignup);
     $('#to-login').addEventListener('click', showLogin);
 
     // ---------- 회원가입 ----------
@@ -1872,6 +1891,8 @@
           legacyPassword,
         });
         if (claimed > 0) alert('예전 시아탱크 랭킹 기록을 이어받았어요!');
+        // 초대 링크로 왔으면 초대한 사람을 적는다 (안 돼도 가입은 그대로)
+        await acceptInvite();
         afterLogin(user);
       } catch (err) {
         if (err instanceof AuthError && err.toLogin) {
@@ -1910,6 +1931,7 @@
         need = await needsCharacter();
       } catch { /* 못 읽으면 로그인 화면 */ }
       if (need) await showCreateCharacter();
+      else if (pendingInvite()) showSignup(); // 초대 링크로 온 사람은 가입 화면부터
       else showLogin();
     }
     // 세션은 있는데 프로필을 잠깐 못 읽었으면(통신 끊김) 로그인 화면 대신 잠시 뒤 다시 읽는다
@@ -1924,6 +1946,7 @@
         else showLogin();
       }
     };
+    rememberInvite();
     void enter(0);
   </script>
 </body>

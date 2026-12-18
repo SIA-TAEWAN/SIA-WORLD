@@ -97,15 +97,17 @@ export const GAMES = [
  * image (선택): 묶음 카드 전용 그림 (저장소 맨 위 기준 주소, 16:10). 없거나 못 불러오면 로비가 멤버 카드 콜라주를 그린다.
  * 가로본능: 가로 화면 전용 게임 (shared/orientation.js 로 세로면 '가로로 돌려주세요' 안내). 시아탱크가 첫 게임, 시아산책 · 시아보글 · 시아대전 · 시아던전 · 시아요괴행 · 시아피구 · 시아공성전이 뒤를 잇는다.
  *   게임 주소(games/tank/)·id·game_open:tank·접속자 채널·랭킹은 그대로 — 로비에서 보이는 묶음만 바뀐다.
+ * top (선택): 로비 맨 위에 고정 (NEW · 많이 한 순서보다 앞). 엘리멘탈 나이츠는 혼자인 묶음이라 카드를 누르면 바로 게임으로 간다 (2026-12-18 주인).
  */
 export const GROUPS = [
+  { id: 'knights', icon: '⚔️', name: '엘리멘탈 나이츠', top: true, games: ['knights'] },
   { id: 'cards', icon: '🃏', name: '카드·카지노', games: ['matgo', 'casino'] },
   { id: 'rpg', icon: '⚔️', name: '모험·RPG', games: ['twelve', 'tower', 'finger', 'card'] },
   { id: 'action', icon: '🔥', name: '액션·슈팅', games: ['survival', 'ace', 'charge'] },
   { id: 'sports', icon: '🏃', name: '스포츠', games: ['race', 'volleyball'] },
   { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', games: ['pang', 'block', 'swipe', 'fruit', 'box', 'traffic', 'hive', 'bls', 'wall', 'defense'] },
   { id: 'grow', icon: '🌱', name: '키우기', games: ['village', 'nyang', 'openvillage'] },
-  { id: 'landscape', icon: '📱', turn: true, name: '가로본능', image: 'shared/images/group-landscape.webp', games: ['tank', 'walk', 'bubble', 'war', 'dungeon', 'yokai', 'dodge', 'siege', 'knights'] },
+  { id: 'landscape', icon: '📱', turn: true, name: '가로본능', image: 'shared/images/group-landscape.webp', games: ['tank', 'walk', 'bubble', 'war', 'dungeon', 'yokai', 'dodge', 'siege'] },
 ];
 
 /** 랭킹 창 탭 id들 (게임 목록 순서) */
@@ -153,16 +155,14 @@ export async function setGameOpen(id, open) {
 /**
  * 관리자: 게임마다 접속 기록 { [id]: { open, excluded, lastAt, openedAt, autoClosedAt } } (시각은 ISO 문자열 또는 null).
  * lastAt = 관리자 빼고 마지막으로 게임 페이지에 들어온 때, openedAt = 마지막으로 오픈한 때,
- * excluded = 자동 닫기에서 빠진 게임 (키우기), autoClosedAt = 7일 동안 아무도 안 들어와 서버가 닫은 때 (그 뒤 다시 열지 않았을 때만).
- * 일주일 자동 닫기는 20261207085853_game_auto_close.sql (AUTO_CLOSE_DAYS 와 같다).
+ * autoClosedAt = 예전에 7일 동안 아무도 안 들어와 서버가 닫은 때 (그 뒤 다시 열지 않았을 때만).
+ * 일주일 자동 닫기는 꺼졌다 (20261218004231_auto_close_off.sql, 2026-12-18 주인): 게임은 관리자가 손으로만 닫는다.
  */
 export async function loadGameActivity() {
   const { data, error } = await supabase.rpc('admin_game_activity');
   if (error) throw error;
   return Object.fromEntries((Array.isArray(data) ? data : []).map((r) => [r.game, r]));
 }
-/** 이 날 수 동안 아무도 들어오지 않은 열린 게임은 서버가 매일 04:00 에 닫는다 */
-export const AUTO_CLOSE_DAYS = 7;
 
 /** HAPPY WORLD 최상위 기준 상대 경로(예: 'games/casino/poker/')가 속한 게임. 게임 페이지가 아니면 null */
 export function gameForPath(rel) {
