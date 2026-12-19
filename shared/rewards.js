@@ -45,20 +45,23 @@ const kept = new Map();
 const keptGifts = new Map();
 
 /** 보상 자리를 비운다 (로그아웃 등) */
-export function clearRewards(slot, adminSlot) {
+export function clearRewards(slot, adminSlot, noticeSlot, duelSlot) {
   seq++;
   clearInterval(timer);
   timer = 0;
   slot?.replaceChildren();
   adminSlot?.replaceChildren();
+  noticeSlot?.replaceChildren();
+  duelSlot?.replaceChildren();
 }
 
 /**
- * slot: 배너 · 알림을 넣을 자리, adminSlot: 관리자 설정 줄을 넣을 자리 (관리자만),
+ * slot: 이벤트 · 리그 배너를 넣을 자리 (로비의 '이벤트·출석' 칸), noticeSlot: 한 번만 오는 알림 자리 (접지 않고 늘 보인다),
+ * duelSlot: 도전장 카드 자리 ('친구' 칸), adminSlot: 관리자 설정 줄을 넣을 자리 (관리자만),
  * user: { userId, isAdmin }, onCoins(n): 보상을 받아 해피코인이 바뀌었을 때 (로비 지갑 숫자 고치기)
  */
-export async function mountRewards({ slot, adminSlot, user, onCoins }) {
-  clearRewards(slot, adminSlot);
+export async function mountRewards({ slot, noticeSlot, duelSlot, adminSlot, user, onCoins }) {
+  clearRewards(slot, adminSlot, noticeSlot, duelSlot);
   const my = seq;
   const current = () => my === seq;
   const community = mountCommunityEvent({ isCurrent: current, onCoins }); // 함께 이벤트 카드 (shared/community-event.js)
@@ -84,17 +87,19 @@ export async function mountRewards({ slot, adminSlot, user, onCoins }) {
   const banner = weekendBanner(ev, { isAdmin: !!user?.isAdmin });
   const league = leagueBanner(lg, { isAdmin: !!user?.isAdmin });
   const puzzle = puzzleLeagueBanner(pl, { isAdmin: !!user?.isAdmin });
-  slot.replaceChildren(
+  noticeSlot?.replaceChildren(
     ...gifts.map((r) => coinGiftNotice(r)),
     ...lgNotes.map((r) => leagueNotice(r)),
     ...plNotes.map((r) => puzzleLeagueNotice(r)),
     ...notes.map((r) => dailyTopNotice(r, today)),
+  );
+  slot.replaceChildren(
     community,
     ...(banner ? [banner.el] : []),
     ...(league ? [league.el] : []),
     ...(puzzle ? [puzzle.el] : []),
   );
-  void mountDuel(slot, { user, current }); // 도전장 카드 · 결과 알림 (shared/duel.js)
+  void mountDuel(duelSlot, { user, current, noticeSlot }); // 도전장 카드 · 결과 알림 (shared/duel.js)
   // 1분마다 남은 시간을 고친다. 주말 · 리그 주가 끝나면 배너는 스스로 거두고(tick() = false), 다 없으면 멈춘다
   if (banner || league || puzzle) {
     let week = banner;

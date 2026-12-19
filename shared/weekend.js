@@ -104,6 +104,7 @@ export function weekendBanner(ev, opts = {}) {
     box.append(a);
   }
   tick();
+  if (ev.granted === true) box.dataset.foldNew = 'once'; // 방금 받았다는 줄은 이번만 보인다: 펼쳐 볼 때까지 빨간 점
   return { el: box, tick };
 }
 

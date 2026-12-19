@@ -238,6 +238,7 @@ export function duelCard(list, opts = {}) {
     }));
     li.append(tx);
     if (d.me?.state === 'none' && g && (!opts.canOpen || opts.canOpen(d.game))) {
+      if (received) el.dataset.foldNew = ''; // 받을 도전장이 있다: 로비 '친구' 버튼에 빨간 점
       li.append(Object.assign(document.createElement('a'), {
         className: 'btn small primary', href: `${g.path}?duel=${encodeURIComponent(d.id)}`, textContent: received ? '받기 →' : '내 판 하기 →',
       }));
@@ -380,13 +381,13 @@ let seq = 0;
 /** 서버가 본 것으로 적고 돌려준 결과 알림 (사람 id → 목록) — 다시 그려도 이 페이지에 있는 동안은 보이게 (리그 상금 알림과 같은 까닭) */
 const kept = new Map();
 /**
- * 로비: slot 끝에 결과 알림 · 도전장 카드를 붙인다 (shared/rewards.js 가 slot 을 그린 뒤 부른다). 다시 불러도 된다.
+ * 로비: slot 에 도전장 카드를, noticeSlot 맨 위에 결과 알림을 붙인다 (shared/rewards.js 가 slot 을 그린 뒤 부른다). 다시 불러도 된다.
  * user: { userId, isAdmin }, current(): 아직 그 그리기가 유효한지 (rewards.js 의 seq)
  * @param {HTMLElement | null} slot
- * @param {{ user?: { userId?: string, isAdmin?: boolean } | null, current?: () => boolean }} [opts]
+ * @param {{ user?: { userId?: string, isAdmin?: boolean } | null, current?: () => boolean, noticeSlot?: HTMLElement | null }} [opts]
  */
 export async function mountDuel(slot, opts = {}) {
-  const { user = null, current = () => true } = opts;
+  const { user = null, current = () => true, noticeSlot = slot } = opts;
   if (!slot) return;
   const my = ++seq;
   const ok = () => my === seq && current();
@@ -395,7 +396,7 @@ export async function mountDuel(slot, opts = {}) {
   const notes = [...(kept.get(key) ?? []), ...fresh];
   if (key) kept.set(key, notes);
   if (!ok()) return;
-  slot.querySelectorAll(':scope > [data-duel]').forEach((x) => x.remove());
+  for (const s of [slot, noticeSlot]) s?.querySelectorAll(':scope > [data-duel]').forEach((x) => x.remove());
   const canOpen = (id) => !!user?.isAdmin || !open || open[id] !== false;
   const canSend = Object.keys(DUEL_GAMES).some(canOpen);
   const has = (k) => Array.isArray(list?.[k]) && list[k].length > 0;
@@ -403,12 +404,12 @@ export async function mountDuel(slot, opts = {}) {
   const card = !canSend && !has('received') && !has('sent') && !has('recent') ? null : duelCard(list, {
     canOpen,
     canSend,
-    onSend: () => { void openDuelDialog({ isAdmin: !!user?.isAdmin }).then((s) => { if (s && ok()) void mountDuel(slot, { user, current }); }); },
+    onSend: () => { void openDuelDialog({ isAdmin: !!user?.isAdmin }).then((s) => { if (s && ok()) void mountDuel(slot, { user, current, noticeSlot }); }); },
   });
   // 결과 알림은 다른 알림(리그 상금 · 1위 보상)처럼 맨 위에, 카드는 맨 끝에
   const notices = notes.map((d) => duelNotice(d));
   [...notices, ...(card ? [card] : [])].forEach((x) => { x.dataset.duel = ''; });
-  slot.prepend(...notices);
+  noticeSlot?.prepend(...notices);
   if (card) slot.append(card);
 }
 

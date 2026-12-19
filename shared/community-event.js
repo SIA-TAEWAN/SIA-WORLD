@@ -184,6 +184,7 @@ export function communityEventCard(ev, opts = {}) {
   else if (!active) msg.textContent = '이벤트가 끝났어요';
   act.append(msg);
   if (claimable > 0) {
+    card.dataset.foldNew = ''; // 받을 보상이 있다: 로비 '이벤트·출석' 버튼에 빨간 점
     const btn = el('button', 'btn small primary', `받기 +${num(claimable)}`);
     /** @type {HTMLButtonElement} */ (btn).type = 'button';
     btn.addEventListener('click', async () => {
