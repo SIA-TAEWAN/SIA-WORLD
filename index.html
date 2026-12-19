@@ -1375,6 +1375,8 @@
       for (const b of foldBtns) {
         b.setAttribute('aria-expanded', String(b === btn));
         foldOf(b).classList.toggle('hidden', b !== btn);
+        // 보기만 하면 되는 새 소식(once)은 펼치면 본 것으로
+        if (b === btn) foldOf(b).querySelectorAll('[data-fold-new="once"]').forEach((x) => x.removeAttribute('data-fold-new'));
       }
     }
     for (const b of foldBtns) {
@@ -1387,7 +1389,7 @@
         b.classList.toggle('new', on);
         if (on) b.setAttribute('aria-label', `${label} (새 소식 있음)`);
         else b.removeAttribute('aria-label');
-      }).observe(foldOf(b), { childList: true, subtree: true });
+      }).observe(foldOf(b), { childList: true, subtree: true, attributeFilter: ['data-fold-new'] });
     }
     // 로그아웃: 앞 사람의 지갑·출석 알림·초대 카드를 지운다 (다음 사람이 들어오면 다시 읽는다)
     function clearWallet() {

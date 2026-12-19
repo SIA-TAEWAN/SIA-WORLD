@@ -78,6 +78,7 @@ export function paintAttendance(el, w) {
   const slot = attendanceSlot(streak);
   const card = document.createElement('div');
   card.className = 'att-card';
+  card.dataset.foldNew = 'once'; // 오늘 한 번만 보이는 카드: 로비 버튼에 빨간 점, 펼쳐 보면 사라진다
   card.setAttribute('role', 'status');
   const head = document.createElement('div');
   head.className = 'att-head';
