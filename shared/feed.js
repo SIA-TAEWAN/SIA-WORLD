@@ -384,17 +384,21 @@ export function feedCard(rows, opts = {}) {
 
 let seq = 0;
 /** 소식 자리를 비운다 (로그아웃 등) */
-export function clearFeed(slot) {
+export function clearFeed(slot, noticeSlot) {
   seq++;
   slot?.replaceChildren();
+  noticeSlot?.replaceChildren();
 }
-/** slot 에 소식 카드를 그린다 (소식이 없으면 비워 둔다). 다시 불러도 된다 */
-export async function mountFeed({ slot, canOpen }) {
+/** slot 에 소식 카드를 (소식이 없으면 비워 둔다), noticeSlot 에 받은 반응 알림을 그린다 (한 번만 오므로 접지 않는 자리). 다시 불러도 된다 */
+export async function mountFeed({ slot, noticeSlot, canOpen }) {
   const my = ++seq;
   closePick();
   // 반응 알림은 서버가 읽을 때 본 것으로 적는다 (한 번만). 그사이 로그아웃 등으로 버려진 호출의 알림은 보이지 않는다 (드문 일이라 그대로)
   const [rows, notices] = await Promise.all([loadFeed(), loadReactNotices()]);
   if (my !== seq || !slot) return;
-  const card = feedCard(rows, { canOpen, notices });
+  const card = feedCard(rows, { canOpen, notices: noticeSlot ? [] : notices });
   slot.replaceChildren(...(card ? [card] : []));
+  const note = noticeSlot ? reactNotice(notices) : null;
+  if (note) { note.className = 'notice'; note.dataset.nobrand = ''; }
+  noticeSlot?.replaceChildren(...(note ? [note] : []));
 }

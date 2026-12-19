@@ -217,6 +217,13 @@
     .board .tag { flex: 0 0 auto; padding: 1px 10px; border-radius: var(--radius-pill); border: var(--line-thin) solid var(--outline);
       background: var(--pink); color: var(--white); font-size: 13px; white-space: nowrap; }
     .board .txt { flex: 1; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+    /* 공지 밑 접는 칸의 버튼 줄 (이벤트·출석 · 친구 · 해피코인) */
+    .folds { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+    .folds .btn { position: relative; flex: 1 1 auto; min-height: 44px; padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+    .folds .btn[aria-expanded="true"] { background: var(--primary-gradient); }
+    .folds .btn b { font-weight: normal; }
+    .folds .btn.new::before { content: ''; position: absolute; top: -6px; right: -4px; width: 14px; height: 14px; border-radius: 50%;
+      background: var(--pink); border: var(--line-thin) solid var(--outline); }
     .wallet { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; margin: 0 0 22px; }
     .pill { flex: 1 1 220px; display: flex; align-items: center; gap: 10px; background: var(--panel);
       border: var(--line) solid var(--outline); border-radius: var(--radius-button); padding: 10px 12px; box-shadow: 0 var(--depth-button) 0 var(--outline); }
@@ -263,7 +270,8 @@
     /* 가입 화면: 초대 링크로 왔을 때 한 줄 */
     .su-invite { margin: 0 0 10px; padding: 8px 12px; border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item);
       background: var(--panel-strong); font-size: 14px; text-align: center; word-break: keep-all; }
-    .note { color: var(--pink); font-size: 14px; margin: -14px 0 16px; }
+    .note { color: var(--pink); font-size: 14px; margin: 0 0 16px; }
+    .note:empty { display: none; }
     .games-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .games-head { margin-bottom: 12px; }
     main.lobby .games-head h2 { margin: 0 auto 0 0; min-width: 0; overflow-wrap: anywhere; }
@@ -460,28 +468,44 @@
           <small>아래(아이패드는 위)의 공유 버튼을 누르고 '홈 화면에 추가'를 고르면 앱처럼 쓸 수 있어요</small></span>
         <button type="button" class="close" id="ios-hint-close" aria-label="안내 닫기">✕</button>
       </div>
-      <section class="online hidden" id="online" aria-labelledby="online-head">
-        <p class="online-head" id="online-head">👥 지금 접속 중 <b id="online-n">0명</b></p>
-        <ul class="who-list" id="online-list"></ul>
-      </section>
-      <!-- 출석 카드 (shared/attendance.js) · 주말 이벤트 · 카지노 주간리그 배너 · 오늘의 도전 1위 · 리그 상금 알림 (shared/rewards.js) -->
-      <div class="hidden" id="attend"></div>
-      <div id="rewards"></div>
-      <!-- 친구 소식 (shared/feed.js): 다른 사람들이 요즘 한 일 -->
-      <div id="feed"></div>
-      <section class="wallet">
-        <div class="pill hidden"><span class="ic">🪙</span>
-          <span class="amt"><small>카지노 칩</small><b id="w-chips">-</b><span class="left" id="l-chips"></span></span>
-          <button class="btn small refill" data-c="chips" disabled>무료 충전</button></div>
-        <div class="pill hidden"><span class="ic">💰</span>
-          <span class="amt"><small>맞고 냥</small><b id="w-nyang">-</b><span class="left" id="l-nyang"></span></span>
-          <button class="btn small refill" data-c="nyang" disabled>무료 충전</button></div>
-        <div class="pill"><span class="ic">🌟</span>
-          <span class="amt"><small>해피코인</small><b id="w-coins">-</b><span class="left">게임 한 판을 끝낼 때마다 1코인</span></span></div>
-      </section>
+      <!-- 공지와 게임 사이는 접어 둔다: 버튼을 누른 칸 하나만 펼친다. 칸 안에 [data-fold-new] 가 있으면 버튼에 빨간 점 -->
+      <div class="folds" id="folds">
+        <button type="button" class="btn small" aria-expanded="false" aria-controls="fold-event"><span>🎁 이벤트·출석</span></button>
+        <button type="button" class="btn small" aria-expanded="false" aria-controls="fold-friend"><span>👥 친구</span></button>
+        <button type="button" class="btn small" aria-expanded="false" aria-controls="fold-coin"><span>🌟 해피코인</span> <b id="fold-coins">-</b></button>
+      </div>
+      <div class="fold hidden" id="fold-event">
+        <!-- 출석 카드 (shared/attendance.js) · 함께 이벤트 · 주말 이벤트 · 주간리그 배너 (shared/rewards.js) · 친구 초대 (shared/invite.js) -->
+        <div class="hidden" id="attend"></div>
+        <div id="rewards"></div>
+        <div id="invite-slot"></div>
+      </div>
+      <div class="fold hidden" id="fold-friend">
+        <section class="online hidden" id="online" aria-labelledby="online-head">
+          <p class="online-head" id="online-head">👥 지금 접속 중 <b id="online-n">0명</b></p>
+          <ul class="who-list" id="online-list"></ul>
+        </section>
+        <!-- 도전장 (shared/duel.js) · 친구 소식 (shared/feed.js) -->
+        <div id="duels"></div>
+        <div id="feed"></div>
+      </div>
+      <div class="fold hidden" id="fold-coin">
+        <section class="wallet">
+          <div class="pill hidden"><span class="ic">🪙</span>
+            <span class="amt"><small>카지노 칩</small><b id="w-chips">-</b><span class="left" id="l-chips"></span></span>
+            <button class="btn small refill" data-c="chips" disabled>무료 충전</button></div>
+          <div class="pill hidden"><span class="ic">💰</span>
+            <span class="amt"><small>맞고 냥</small><b id="w-nyang">-</b><span class="left" id="l-nyang"></span></span>
+            <button class="btn small refill" data-c="nyang" disabled>무료 충전</button></div>
+          <div class="pill"><span class="ic">🌟</span>
+            <span class="amt"><small>해피코인</small><b id="w-coins">-</b><span class="left">게임 한 판을 끝낼 때마다 1코인</span></span></div>
+        </section>
+      </div>
       <p class="note" id="w-note"></p>
-      <!-- 친구 초대 해피코인 이벤트 (shared/invite.js) -->
-      <div id="invite-slot"></div>
+      <!-- 서버가 한 번만 주는 알림 (상금 · 1위 보상 · 관리자 선물 · 도전장 결과 · 초대 보상 · 소식 반응): 놓치지 않게 접지 않는다 -->
+      <div id="note-rewards"></div>
+      <div id="note-invite"></div>
+      <div id="note-feed"></div>
       <div class="games-head"><button type="button" class="btn small hidden" id="group-back">← 전체</button><h2 id="games-title">게임</h2><div class="head-btns"><button class="btn small hidden" id="install-btn" aria-label="앱으로 설치">📲 <span class="lbl-long">앱으로 </span>설치</button><button type="button" class="btn small" id="invite-btn" aria-label="초대 링크 복사">🔗 초대<span class="lbl-long"> 링크 복사</span></button><button class="btn small" id="rank-btn">🏆 랭킹</button></div></div>
       <div class="games" id="games"></div>
       <section class="admin-box hidden" id="admin-box">
@@ -1336,7 +1360,7 @@
     let me = null;
     let wallet = null;
     function renderWallet() {
-      $('#w-coins').textContent = wallet ? formatAmount(wallet.siaCoins) : '-';
+      $('#w-coins').textContent = $('#fold-coins').textContent = wallet ? formatAmount(wallet.siaCoins) : '-';
       for (const c of ['chips', 'nyang']) {
         $('#w-' + c).textContent = wallet ? formatAmount(wallet[c]) : '-';
         const left = wallet?.[c + 'RefillsLeft'];
@@ -1344,17 +1368,40 @@
         $(`.refill[data-c="${c}"]`).disabled = !canRefill(wallet, c, LOBBY_BASE_UNIT);
       }
     }
+    // ---------- 접는 칸: 버튼을 누른 칸 하나만 펼치고, 같은 버튼을 다시 누르면 접는다 ----------
+    const foldBtns = [...document.querySelectorAll('#folds .btn')];
+    const foldOf = (b) => document.getElementById(b.getAttribute('aria-controls'));
+    function openFold(btn) {
+      for (const b of foldBtns) {
+        b.setAttribute('aria-expanded', String(b === btn));
+        foldOf(b).classList.toggle('hidden', b !== btn);
+      }
+    }
+    for (const b of foldBtns) {
+      b.addEventListener('click', () => openFold(b.getAttribute('aria-expanded') === 'true' ? null : b));
+      // 받을 보상 · 받은 도전장이 칸 안에 있으면 빨간 점 (카드는 나중에 · 여러 번 그려지므로 지켜본다)
+      const label = b.textContent.trim().replace(/\s*-$/, '');
+      new MutationObserver(() => {
+        const on = !!foldOf(b).querySelector('[data-fold-new]');
+        if (b.classList.contains('new') === on) return;
+        b.classList.toggle('new', on);
+        if (on) b.setAttribute('aria-label', `${label} (새 소식 있음)`);
+        else b.removeAttribute('aria-label');
+      }).observe(foldOf(b), { childList: true, subtree: true });
+    }
     // 로그아웃: 앞 사람의 지갑·출석 알림·초대 카드를 지운다 (다음 사람이 들어오면 다시 읽는다)
     function clearWallet() {
       me = null;
       wallet = null;
       $('#w-note').textContent = '';
       paintAttendance($('#attend'), null);
-      clearRewards($('#rewards'), $('#admin-weekend'));
-      clearFeed($('#feed'));
+      clearRewards($('#rewards'), $('#admin-weekend'), $('#note-rewards'), $('#duels'));
+      clearFeed($('#feed'), $('#note-feed'));
+      openFold(null);
       inviteCode = '';
       inviteSeq++;
       $('#invite-slot').replaceChildren();
+      $('#note-invite').replaceChildren();
       renderWallet();
     }
     async function loadWallet(user) {
@@ -1377,11 +1424,11 @@
       renderWallet();
       // 주말 이벤트(한 판 했으면 이때 +100) · 오늘의 도전 1위 보상 알림 — 출석 코인이 들어간 뒤에 (shared/rewards.js)
       void mountRewards({
-        slot: $('#rewards'), adminSlot: $('#admin-weekend'), user,
+        slot: $('#rewards'), noticeSlot: $('#note-rewards'), duelSlot: $('#duels'), adminSlot: $('#admin-weekend'), user,
         onCoins: (n) => { if (me === user && wallet) { wallet = { ...wallet, siaCoins: n }; renderWallet(); } },
       });
       // 친구 소식 (shared/feed.js): 줄을 누르면 그 게임으로 — 보이는 게임만
-      void mountFeed({ slot: $('#feed'), canOpen: (id) => gameShown(id) });
+      void mountFeed({ slot: $('#feed'), noticeSlot: $('#note-feed'), canOpen: (id) => gameShown(id) });
     }
     // 프로필 꾸미기 상점에서 해피코인을 쓰면 (shared/profile.js 가 보낸다) 지갑 숫자를 맞춘다
     window.addEventListener('sia:coins', (e) => {
@@ -1666,9 +1713,10 @@
     async function renderInvite(user) {
       const my = ++inviteSeq;
       const slot = $('#invite-slot');
-      const draw = (st) => slot.replaceChildren(
-        ...(keptInvite.get(user.userId) ?? []).map((r) => inviteNotice(r)),
-        inviteCard(st, { onCopy: () => void copyInvite() }));
+      const draw = (st) => {
+        $('#note-invite').replaceChildren(...(keptInvite.get(user.userId) ?? []).map((r) => inviteNotice(r)));
+        slot.replaceChildren(inviteCard(st, { onCopy: () => void copyInvite() }));
+      };
       draw(null);
       const st = await loadInvite();
       if (my !== inviteSeq || lobbyUser !== user || !st) return;
