@@ -14,7 +14,7 @@ body { display: flex; justify-content: center; user-select: none; -webkit-user-s
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
 img { -webkit-user-drag: none; }
 .hidden { display: none !important; }
-.boot { position: fixed; inset: 0; display: grid; place-items: center; color: var(--ek-dim); font-size: 16px; text-align: center; padding: 24px; line-height: 1.6; }
+.boot { display: grid; place-items: center; color: var(--ek-dim); font-size: 16px; text-align: center; padding: 24px; line-height: 1.6; }
 .boot a, .boot button { display: inline-block; margin: 14px 6px 0; }
 
 #app { width: 100%; max-width: 480px; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--ek-deep); position: relative; overflow: hidden; }
@@ -274,3 +274,59 @@ img { -webkit-user-drag: none; }
 .petpick i { position: absolute; right: -2px; bottom: -2px; width: 16px; height: 16px; border-radius: 50%; background: #4a4670; border: 2px solid #1b1745; }
 .petpick.on i { background: #5fe07a; box-shadow: 0 0 6px #5fe07a; }
 .petpick:not(.on) .petimg { filter: grayscale(.7) brightness(.75); }
+/* ---------- 손맛 · 연출 (src/ui/juice.ts) ---------- */
+#juice { position: fixed; inset: 0; z-index: 70; pointer-events: none; overflow: hidden; }
+#juice > i { position: absolute; display: block; will-change: transform, opacity; }
+.jz-ring { width: 44px; height: 44px; border-radius: 50%; border: 3px solid #ffe27a; box-shadow: 0 0 10px currentColor; }
+.jz-dot { width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 6px #fff; }
+.jz-coin { width: 22px; height: 22px; background: center / contain no-repeat; filter: drop-shadow(0 0 4px #ffd766); }
+.jz-conf { width: 8px; height: 12px; border-radius: 2px; }
+.jz-cheer { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; text-align: center; animation: jz-cheer 1.5s ease-out both; }
+.jz-cheer .rays { position: absolute; left: 50%; top: 50%; width: 340px; height: 340px; margin: -170px; border-radius: 50%; background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--c) 70%, transparent) 0 9deg, transparent 9deg 24deg); -webkit-mask: radial-gradient(circle, #000 8%, transparent 68%); mask: radial-gradient(circle, #000 8%, transparent 68%); animation: jz-spin 3s linear infinite; opacity: .8; }
+.jz-cheer b { position: relative; font-size: 40px; font-weight: 900; letter-spacing: 1px; color: #fff; -webkit-text-stroke: 2px #2a1640; paint-order: stroke fill; text-shadow: 0 0 16px var(--c), 0 3px 0 #2a1640; }
+.jz-cheer span { position: relative; display: block; font-size: 22px; font-weight: 800; color: var(--c); -webkit-text-stroke: 1px #2a1640; paint-order: stroke fill; text-shadow: 0 2px 0 #2a1640; }
+@keyframes jz-cheer { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.3); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.18); } 22% { transform: translate(-50%, -50%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -62%) scale(1.05); } }
+@keyframes jz-spin { to { transform: rotate(360deg); } }
+/* 숫자 · 칸이 통 튄다 */
+.jz-bump { animation: jz-bump .3s cubic-bezier(.2, 1.8, .4, 1); }
+.jz-bump img { filter: brightness(1.5) drop-shadow(0 0 6px #ffd766); }
+@keyframes jz-bump { 0% { transform: scale(1); } 40% { transform: scale(1.22); } 100% { transform: scale(1); } }
+/* 누른 줄: 밝게 번쩍, 오른 숫자가 커졌다 돌아온다 */
+.jz-hit { animation: jz-hit .42s ease-out; }
+.jz-hit .ico, .jz-hit .petimg { animation: jz-bump .36s cubic-bezier(.2, 1.8, .4, 1); }
+.jz-hit .sub b { animation: jz-num .45s cubic-bezier(.2, 1.8, .4, 1); transform-origin: left center; display: inline-block; }
+@keyframes jz-hit { 0% { filter: brightness(1.7) saturate(1.3); } 100% { filter: none; } }
+@keyframes jz-num { 0% { transform: scale(1.45); text-shadow: 0 0 10px #9cf27a; } 100% { transform: scale(1); text-shadow: none; } }
+/* 탭을 바꾸면 아래에서 살짝 올라온다 · 창은 통 튀어나온다 */
+.jz-swap > * { animation: jz-rise .24s cubic-bezier(.2, .9, .3, 1) both; }
+.jz-swap > *:nth-child(2) { animation-delay: .03s; } .jz-swap > *:nth-child(3) { animation-delay: .06s; } .jz-swap > *:nth-child(4) { animation-delay: .09s; } .jz-swap > *:nth-child(n+5) { animation-delay: .12s; }
+@keyframes jz-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.overlay:not(.hidden) { animation: jz-fade .16s ease-out; }
+.overlay .pop { animation: jz-pop .26s cubic-bezier(.2, 1.5, .4, 1); }
+@keyframes jz-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes jz-pop { from { opacity: 0; transform: scale(.86) translateY(10px); } to { opacity: 1; transform: none; } }
+.tab.sel img { animation: jz-bump .32s cubic-bezier(.2, 1.8, .4, 1); }
+/* 단추: 누르면 쑥 들어간다 · 금색 단추에는 빛이 스친다 (단추 자체는 움직이지 않는다) */
+.btn:active:not(:disabled), .tab:active { transform: translateY(1px) scale(.96); filter: brightness(1.15); }
+.btn, .tab { transition: transform .08s ease-out, filter .12s; }
+.btn.gold:not(:disabled)::after { content: ''; position: absolute; inset: -4px -10px; border-radius: 10px; pointer-events: none; background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, .55) 50%, transparent 60%) no-repeat; background-size: 250% 100%; animation: jz-sheen 2.8s ease-in-out infinite; mix-blend-mode: soft-light; }
+@keyframes jz-sheen { 0%, 55% { background-position: 130% 0; } 100% { background-position: -130% 0; } }
+/* 받을 것이 있으면: 빨간 점이 숨 쉬고, 그 단추의 그림이 까딱인다 */
+.dot:not(.hidden) { animation: jz-dot 1.1s ease-in-out infinite; }
+@keyframes jz-dot { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 90, 110, .7); } 50% { transform: scale(1.25); box-shadow: 0 0 0 6px rgba(255, 90, 110, 0); } }
+.btn:has(> .dot:not(.hidden)) > img, .tab:has(> .dot:not(.hidden)) > img { animation: jz-wig 1.6s ease-in-out infinite; }
+@keyframes jz-wig { 0%, 60%, 100% { transform: none; } 70% { transform: rotate(-12deg) scale(1.12); } 80% { transform: rotate(10deg) scale(1.12); } 90% { transform: rotate(-6deg); } }
+@media (prefers-reduced-motion: reduce) { .jz-swap > *, .overlay .pop, .dot:not(.hidden), .btn > img, .tab > img, .btn.gold::after { animation: none !important; } }
+/* ---------- 첫 화면 ---------- */
+.title { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 14px; padding: 0 20px calc(9dvh + env(safe-area-inset-bottom)); background: #17133a url('/art/title.webp') center 38% / cover no-repeat; transition: opacity .4s, transform .4s; }
+.title::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(23, 19, 58, .55) 0, transparent 26%, transparent 62%, rgba(23, 19, 58, .88) 100%); pointer-events: none; }
+.title.out { opacity: 0; transform: scale(1.08); pointer-events: none; }
+.title > * { position: relative; }
+.logo { position: absolute; top: calc(7dvh + env(safe-area-inset-top)); left: 0; right: 0; margin: 0; text-align: center; line-height: 1.05; animation: logo-in .7s cubic-bezier(.2, 1.4, .4, 1) both; }
+.logo span { display: block; font-size: min(11.5vw, 54px); font-weight: 900; letter-spacing: -1px; color: #ffd766; background: linear-gradient(180deg, #fffbe6 20%, #ffd766 60%, #f0a020 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 2px 0 #4a2c05) drop-shadow(2px 0 0 #4a2c05) drop-shadow(-2px 0 0 #4a2c05) drop-shadow(0 -2px 0 #4a2c05) drop-shadow(0 5px 0 #2a1640) drop-shadow(0 0 16px rgba(255, 220, 120, .85)); }
+.logo b { display: inline-block; margin-top: 6px; padding: 2px 22px 4px; font-size: min(7vw, 30px); font-weight: 900; color: #fff; border-radius: 20px; background: linear-gradient(180deg, #5a6cff, #2a2f9a); border: 3px solid #ffd766; box-shadow: 0 4px 0 #17133a, 0 0 16px rgba(120, 150, 255, .8); letter-spacing: 4px; }
+@keyframes logo-in { from { opacity: 0; transform: translateY(-30px) scale(.8); } to { opacity: 1; transform: none; } }
+.title .boot { min-height: 56px; color: #fff; font-weight: 700; text-shadow: 0 2px 4px #000; line-height: 1.6; text-align: center; }
+.title .boot.hidden { display: none; }
+#startBtn { width: min(78vw, 300px); flex: none; align-self: center; min-height: 62px; font-size: 24px; letter-spacing: 2px; filter: drop-shadow(0 0 14px rgba(255, 215, 102, .8)); animation: start-in .4s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes start-in { from { opacity: 0; transform: translateY(16px) scale(.8); } to { opacity: 1; transform: none; } }

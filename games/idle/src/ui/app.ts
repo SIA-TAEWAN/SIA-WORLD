@@ -12,6 +12,7 @@ import type { Store } from '../game/store';
 import type { BattleApi } from '../battle/scene';
 import { art, dur, esc, fmt, pct } from '../util/fmt';
 import { petShown, togglePet } from '../util/petshow';
+import { bump, lastTap, roller, sparkle } from './juice';
 
 export interface UiDeps {
   battle: BattleApi;
@@ -82,7 +83,15 @@ export function startUi(d: UiDeps): void {
     if ((t === e.currentTarget && !$('#overlay').dataset.must) || t.closest('[data-close]')) { d.sfx('button'); closePop(); }
   });
   const info = (title: string, lines: string[]) => pop('info', title, `<p>${lines.slice(0, 3).join('<br/>')}</p><button class="btn closex" data-close type="button">닫기</button>`);
-  const act = (a: Parameters<Store['do']>[0], args: unknown[] = [], sound = 'button') => { d.sfx(sound); return store.do(a, args); };
+  /** 크게 반짝일 일 (성장하는 순간) */
+  const BIG = new Set(['merge', 'mergeAll', 'enhance', 'relic', 'master', 'rebirth', 'pick', 'feed', 'claim', 'ach', 'attend', 'equipBest']);
+  const act = (a: Parameters<Store['do']>[0], args: unknown[] = [], sound = 'button') => {
+    d.sfx(sound);
+    const at = { ...lastTap() };
+    const p = store.do(a, args);
+    void p.then((ok) => { if (ok && (BIG.has(a) || a === 'train' || a === 'trade')) sparkle(at.x, at.y, BIG.has(a), a === 'train' ? '#9cf27a' : '#ffe27a'); });
+    return p;
+  };
 
   // ---------- 훈련 ----------
   /** 지금 골드로 몇 번 · 얼마 */
@@ -286,18 +295,28 @@ export function startUi(d: UiDeps): void {
     if (!force && sig === panelSig) return;
     panelSig = sig;
     $('#panel').innerHTML = html;
+    // 방금 누른 단추의 줄: 다시 그려도 반짝이고, 오른 숫자가 통 튄다
+    if (pressSel && performance.now() - pressAt < 600) {
+      const el = $('#panel').querySelector<HTMLElement>(pressSel);
+      (el?.closest<HTMLElement>('.row') ?? el?.closest<HTMLElement>('.card'))?.classList.add('jz-hit');
+    }
   }
+  let pressSel = '';
+  let pressAt = 0;
   function setTab(t: Tab): void {
     tab = t;
+    pressSel = '';
+    bump($('#panel'), 'jz-swap');
     for (const b of document.querySelectorAll<HTMLElement>('#tabs .tab')) b.classList.toggle('sel', b.dataset.tab === t);
     $('#panel').scrollTop = 0;
     drawPanel(true);
   }
   const text = (sel: string, v: string) => { const el = $(sel); if (el.textContent !== v) el.textContent = v; };
+  const rollGold = roller($('#vGold'), fmt);
   function refresh(): void {
     const s = store.cur;
     const now = store.now();
-    text('#vGold', fmt(s.gold));
+    rollGold(s.gold);
     text('#vStone', String(s.stones));
     text('#vLevel', `Lv.${s.level}`);
     text('#vSia', fmt(store.sia));
@@ -372,6 +391,9 @@ export function startUi(d: UiDeps): void {
     if (!t || (t as HTMLButtonElement).disabled) return;
     const s = store.cur;
     const ds = t.dataset;
+    const dk = Object.keys(ds)[0];
+    pressSel = dk ? `[data-${dk.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}="${CSS.escape(ds[dk] ?? '')}"]` : '';
+    pressAt = performance.now();
     if (ds.train) void act('train', [ds.train, mult], 'coin');
     else if (ds.mult !== undefined) { mult = Number(ds.mult); d.sfx('button'); drawPanel(true); }
     else if (ds.slot !== undefined) { slot = Number(ds.slot); d.sfx('button'); drawPanel(true); }

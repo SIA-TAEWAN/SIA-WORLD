@@ -67,8 +67,8 @@ export const GAMES: SmokeGame[] = [
   { dir: 'openvillage', name: '빌리지', start: ['canvas#map', 'button.card:has-text(\'논밭\')'] },
   // Godot 브라우저판 (84MB): 처음이라 다운로드 창이 뜬다 → 받고 나서 시작하면 로그인 화면까지
   { dir: 'knights', name: '엘리멘탈 나이츠', landscape: true, start: ['#dlBtn', '#dlGo'], play: 15000 },
-  // 들어가면 바로 싸운다 (테스트 모드: 이 기기에만 저장) → 탭을 옮겨 본다
-  { dir: 'idle', name: '키우기', start: ['#tabKnight', '#tabGear', '#tabTrain'] },
+  // 첫 화면에서 시작을 누르면 바로 싸운다 (테스트 모드: 이 기기에만 저장) → 탭을 옮겨 본다
+  { dir: 'idle', name: '키우기', start: ['#startBtn', '#tabKnight', '#tabGear', '#tabTrain'] },
   { dir: 'hduel', name: '해피듀얼', start: ['#startBtn', '#summonBtn', '#summonBtn', '#readyBtn'] },
   // AI 대전 (보통) 시작 → 첫 말 놓기 화면
   { dir: 'wall', name: '벽바둑', start: ['#ai', '#start', '#coachGo', 'svg.board'] },
