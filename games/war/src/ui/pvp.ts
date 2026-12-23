@@ -806,6 +806,7 @@ export class DuelGame {
     for (; this.logIdx < log.length; this.logIdx++) {
       const e = log[this.logIdx];
       if (e.k === 'capture' && e.side === this.me) this.ctx.sfx('goal', { volume: 0.6 });
+      if (e.k === 'capture') this.map.flashRegion(e.region, e.side);
       const line = feedLine(e);
       if (!line) continue;
       const div = document.createElement('div');
