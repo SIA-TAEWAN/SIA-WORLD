@@ -3,7 +3,7 @@
  * 규칙이 만든 상태는 JSON 으로 보냈다가 읽어도 그대로다 (tests/rules.test.ts).
  */
 import { CONST, MAX_LEVEL, MONSTER_BY_ID, TINTS, isBuildingId, isDecoId, kstDay } from './data.ts';
-import { newProfile, newWeek, newWorld, TUT_DONE, type Heist, type Job, type Mail, type News, type Placed, type Profile, type Week, type World } from './rules.ts';
+import { newProfile, newWeek, newWorld, TUT_DONE, type Coop, type Heist, type Job, type Mail, type Mark, type News, type Placed, type Profile, type Week, type World } from './rules.ts';
 
 const int = (v: unknown, min: number, max: number, d: number) => {
   const n = Math.floor(Number(v));
@@ -40,6 +40,18 @@ function counts(v: unknown): Record<string, number> {
   for (const [k, n] of Object.entries(obj(v))) if (typeof n === 'number' && n > 0) out[k] = Math.floor(n);
   return out;
 }
+const spent = (v: unknown) => {
+  const sp = obj(v);
+  return { m: int(sp.m, 0, BIG, 0), w: int(sp.w, 0, BIG, 0), s: int(sp.s, 0, BIG, 0) };
+};
+function cleanCoop(v: unknown): Coop | undefined {
+  const c = obj(v);
+  if (typeof c.id !== 'string' || !c.id) return undefined;
+  return {
+    id: c.id, x: int(c.x, -CONST.max_radius, CONST.max_radius, 0), y: int(c.y, -CONST.max_radius, CONST.max_radius, 0),
+    need: spent(c.need), got: spent(c.got), donors: counts(c.donors), start: num(c.start),
+  };
+}
 function cleanWeek(v: unknown): Week {
   const k = obj(v);
   return { key: int(k.key, 0, 1e7, 0), seori: counts(k.seori), caught: counts(k.caught), robbed: counts(k.robbed) };
@@ -63,6 +75,13 @@ export function cleanWorld(raw: unknown): World {
     if (p.rare === 1) item.rare = 1;
     const heist = cleanHeist(p.heist);
     if (heist) item.heist = heist;
+    const marks = (Array.isArray(p.marks) ? p.marks : [])
+      .map((v) => obj(v))
+      .filter((m) => typeof m.by === 'string' && (m.k === 'heart' || m.k === 'doodle'))
+      .slice(0, CONST.mark_max)
+      .map((m): Mark => ({ by: m.by as string, k: m.k as Mark['k'], t: num(m.t) }));
+    if (marks.length) item.marks = marks;
+    if (p.donors && typeof p.donors === 'object') item.donors = counts(p.donors);
     w.items[id] = item;
   }
   for (const [k, v] of Object.entries(obj(r.seen))) if (typeof v === 'number') w.seen[k] = v;
@@ -76,6 +95,9 @@ export function cleanWorld(raw: unknown): World {
   w.week = r.week ? cleanWeek(r.week) : newWeek(0);
   const wanted = obj(r.wanted);
   if (typeof wanted.uid === 'string') w.wanted = { uid: wanted.uid, key: int(wanted.key, 0, 1e7, 0), n: int(wanted.n, 0, BIG, 0) };
+  const coop = cleanCoop(r.coop);
+  if (coop) w.coop = coop;
+  if (typeof r.coopAt === 'number' && Number.isFinite(r.coopAt)) w.coopAt = r.coopAt;
   return w;
 }
 
@@ -110,5 +132,6 @@ export function cleanProfile(raw: unknown, t: number): Profile {
     .filter((m) => typeof m.id === 'string' && !!MONSTER_BY_ID[m.id as string] && !seen.has(m.id as string) && !!seen.add(m.id as string))
     .map((m) => ({ id: m.id as string, home: typeof m.home === 'string' ? m.home : null }));
   for (const [k, v] of Object.entries(obj(r.revenge))) if (typeof v === 'number' && v > t) p.revenge[k] = v;
+  p.markN = int(r.markN, 0, 99, 0);
   return p;
 }

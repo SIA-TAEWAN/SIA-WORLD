@@ -2,8 +2,8 @@
  * 땅 그리기 · 끌어서 움직이기 · 두 손가락 · 휠 확대 · 칸 누르기. 위에서 내려다보는 네모 칸 (시아마을처럼 정면 위 시점의 그림을 칸 아래에 붙인다).
  */
 import { BUILDING_BY_ID, CONST, DECO_BY_ID } from '../../../../supabase/functions/_shared/openvillage/data.ts';
-import { ageOf, defOf, decoOf, pendingOf, type Placed, type World } from '../../../../supabase/functions/_shared/openvillage/rules.ts';
-import { drawBuilding, drawDeco, drawRoad, drawSite, drawThief, roundRect } from './art';
+import { ageOf, defOf, decoOf, isWanted, pendingOf, type Placed, type World } from '../../../../supabase/functions/_shared/openvillage/rules.ts';
+import { drawBuilding, drawDeco, drawMarks, drawPoster, drawRoad, drawSite, drawThief, roundRect } from './art';
 
 export interface MapView {
   /** 다시 그리기 (상태가 바뀌었을 때) */
@@ -109,6 +109,17 @@ export function createMap(o: MapOpts): MapView {
       if (q.x > r.width || q.y > r.height || q.x + s < 0 || q.y + s < 0) continue;
       drawRoad(c, d, q.x, q.y, s, [roads.has(`${p.x},${p.y - 1}`), roads.has(`${p.x + 1},${p.y}`), roads.has(`${p.x},${p.y + 1}`), roads.has(`${p.x - 1},${p.y}`)], draw);
     }
+    // 함께 짓는 축제탑 자리 (3×3 공사 터 + 모인 %)
+    if (w.coop) {
+      const q = toScreen(w.coop.x, w.coop.y, r);
+      const size = 3 * s;
+      if (!(q.x > r.width || q.y > r.height || q.x + size < 0 || q.y + size < 0)) {
+        drawSite(c, q.x, q.y, size, { mine: false, cells: 3, onLoad: draw, label: '함께 짓는 축제탑' });
+        const need = w.coop.need, got = w.coop.got;
+        const pct = Math.floor(((got.m / Math.max(1, need.m) + got.w / Math.max(1, need.w) + got.s / Math.max(1, need.s)) / 3) * 100);
+        tag(q.x + size / 2, q.y + size - Math.max(9, s * 0.2), Math.max(11, s * 0.3), `🎪 ${pct}%`);
+      }
+    }
     // 건물 · 장식: 아래쪽(앞)일수록 나중에
     const solid = items.filter((p) => !DECO_BY_ID[p.t]?.road).sort((p, q) => p.y + sizeOf(p) - (q.y + sizeOf(q)) || p.x - q.x);
     for (const p of solid) {
@@ -132,6 +143,9 @@ export function createMap(o: MapOpts): MapView {
           const n = pendingOf(w, p, t);
           if (n > 0) bubble(q.x + size * 0.78, q.y + size * 0.12, Math.max(12, s * 0.32), bd.res === 'wood' ? '🪵' : bd.res === 'stone' ? '🪨' : '💰');
         }
+        if (!building && p.marks?.length) drawMarks(c, p.marks, q.x, q.y, size);
+        // 수배된 사람(지난 주 서리왕)의 건물: 지붕에 전단
+        if (!building && isWanted(w, p.o, t)) drawPoster(c, q.x + size * 0.82, q.y + size * 0.34, Math.max(6, Math.min(16, s * 0.2)));
         // 서리 중: 도둑과 남은 초 (누구에게나 보인다)
         if (p.heist && p.heist.at + CONST.heist_ms > t) drawThief(c, q.x + size / 2, q.y + size * 0.3, Math.max(16, Math.min(40, s * 0.6)), Math.ceil((p.heist.at + CONST.heist_ms - t) / 1000));
         if (p.o === me) {
@@ -173,7 +187,10 @@ export function createMap(o: MapOpts): MapView {
   /** 공사 남은 시간 꼬리표 (가운데 x, 가운데 y, 글자 크기 px, 남은 ms) */
   function timeTag(x: number, y: number, fs: number, left: number) {
     const m = Math.max(0, Math.ceil(left / 60_000));
-    const text = left <= 0 ? '곧 끝나요' : m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`;
+    tag(x, y, fs, left <= 0 ? '곧 끝나요' : m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`);
+  }
+  /** 갈색 알약 꼬리표 */
+  function tag(x: number, y: number, fs: number, text: string) {
     c.font = `${fs}px Jua, sans-serif`;
     const w = c.measureText(text).width + fs * 0.8;
     const h = fs * 1.35;

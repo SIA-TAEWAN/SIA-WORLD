@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { CONST, DAY, HOUR, MIN, kstDay, kstHour, kstWeek } from '../../../supabase/functions/_shared/openvillage/data.ts';
-import { newProfile, newWorld, pendingOf, type GameState, type World } from '../../../supabase/functions/_shared/openvillage/rules.ts';
+import { ageOf, isWanted, newProfile, newWorld, pendingOf, rateOf, seoriPctFor, type GameState, type World } from '../../../supabase/functions/_shared/openvillage/rules.ts';
 import { runAction, type ActionCtx } from '../../../supabase/functions/_shared/openvillage/action.ts';
 import { cleanProfile, cleanWorld } from '../../../supabase/functions/_shared/openvillage/state-json.ts';
 
@@ -195,6 +195,167 @@ describe('공통 바탕: 이번 주 기록', () => {
   });
 });
 
+describe('2단계: 흔적 (하트 · 낙서)', () => {
+  it('하트 하나에 그 건물 수입 +2%, 최대 3개, 7일 뒤 사라진다', () => {
+    const { a, b, c, d, e } = town(['a', 'b', 'c', 'd', 'e']);
+    const { id, t } = shop(b);
+    const base = rateOf(b.world, b.world.items[id], t);
+    act(a, 'mark', [id, 'heart'], t);
+    expect(rateOf(a.world, a.world.items[id], t)).toBeCloseTo(base * 1.02, 6);
+    act(c, 'mark', [id, 'heart'], t + HOUR);
+    act(d, 'mark', [id, 'heart'], t + HOUR);
+    expect(rateOf(a.world, a.world.items[id], t + HOUR)).toBeCloseTo(base * 1.06, 6);
+    expect(() => act(e, 'mark', [id, 'heart'], t + HOUR)).toThrow('mark full');
+    // 주인에게 소식
+    act(b, 'state', [], t + 2 * HOUR);
+    expect(b.profile.news.filter((n) => n.text.includes('하트')).length).toBe(3);
+    // 7일: 첫 하트만 사라진다 (수입도 계산에서 빠지고, settle 이 지운다)
+    const later = t + CONST.heart_ms + MIN;
+    expect(rateOf(b.world, b.world.items[id], later)).toBeCloseTo(base * 1.04, 6);
+    act(b, 'state', [], later);
+    expect(b.world.items[id].marks?.map((m) => m.by)).toEqual(['c', 'd']);
+    act(b, 'state', [], later + HOUR);
+    expect(b.world.items[id].marks).toBeUndefined();
+  });
+  it('같은 사람은 건물마다 하나 · 하루 5번 · 내 건물과 같은 기기 계정에는 못 남긴다', () => {
+    const { a, b } = town(['a', 'b']);
+    const { id, t } = shop(b);
+    const mine = act(a, 'build', ['paddy', 9, 9], T0).out.id as string;
+    act(a, 'mark', [id, 'doodle'], t);
+    expect(() => act(a, 'mark', [id, 'heart'], t)).toThrow('mark done');
+    expect(() => act(a, 'mark', [mine, 'heart'], t)).toThrow('yours');
+    expect(() => act(b, 'mark', [mine, 'heart'], t, ctx({ sameNet: () => true }))).toThrow('same device');
+    expect(() => act(b, 'mark', [mine, 'star'], t)).toThrow('bad input');
+    a.profile.markN = CONST.mark_per_day;
+    const house = Object.values(a.world.items).find((p) => p.t === 'house')!.id;
+    expect(() => act(a, 'mark', [house, 'heart'], t)).toThrow('mark limit');
+    // 날이 바뀌면 다시
+    act(a, 'mark', [house, 'heart'], t + DAY);
+    expect(a.profile.markN).toBe(1);
+  });
+  it('낙서는 수입을 바꾸지 않고 주인이 지운다 (하트는 남는다)', () => {
+    const { a, b, c } = town(['a', 'b', 'c']);
+    const { id, t } = shop(b);
+    const base = rateOf(b.world, b.world.items[id], t);
+    act(a, 'mark', [id, 'doodle'], t);
+    act(c, 'mark', [id, 'heart'], t);
+    expect(() => act(a, 'wipe', [id], t)).toThrow('not yours');
+    act(b, 'wipe', [id], t);
+    expect(b.world.items[id].marks).toEqual([{ by: 'c', k: 'heart', t }]);
+    expect(rateOf(b.world, b.world.items[id], t)).toBeCloseTo(base * 1.02, 6);
+    expect(() => act(b, 'wipe', [id], t)).toThrow('no doodle');
+  });
+});
+
+describe('2단계: 함께 짓는 축제탑', () => {
+  /** 땅을 반 넘게 채운다 (가운데는 비워 둔다) */
+  function fill(w: World) {
+    for (let x = -15; x < 15; x++) for (let y = 3; y < 15; y++) w.items[`z${x}:${y}`] = { id: `z${x}:${y}`, o: 'z', t: 'tree', x, y, lv: 1, acc: 0, bank: 0, taken: 0, dev: 1, spent: { m: 1, w: 0, s: 0 }, tint: 0 };
+    for (let x = -15; x < 15; x++) for (let y = -15; y < -11; y++) w.items[`z${x}:${y}`] = { id: `z${x}:${y}`, o: 'z', t: 'tree', x, y, lv: 1, acc: 0, bank: 0, taken: 0, dev: 1, spent: { m: 1, w: 0, s: 0 }, tint: 0 };
+  }
+  it('땅이 50% 넘게 차면 가운데에서 가장 가까운 빈 3×3 에서 시작하고, 그 자리에는 아무도 못 짓는다', () => {
+    const { a } = town(['a']);
+    act(a, 'state', [], T0);
+    expect(a.world.coop).toBeUndefined();
+    fill(a.world);
+    act(a, 'state', [], T0 + MIN);
+    expect(a.world.coop).toMatchObject({ x: -1, y: -1, need: { m: CONST.coop_money, w: CONST.coop_wood, s: CONST.coop_stone }, got: { m: 0, w: 0, s: 0 } });
+    expect(() => act(a, 'build', ['paddy', 0, 0], T0 + MIN)).toThrow('not empty');
+    expect(() => act(a, 'build', ['paddy', 1, 1], T0 + MIN)).toThrow('not empty');
+    act(a, 'build', ['paddy', 2, 2], T0 + MIN);
+  });
+  it('가운데가 차 있으면 그다음 가까운 자리', () => {
+    const { a } = town(['a']);
+    act(a, 'build', ['paddy', 0, 0], T0);
+    fill(a.world);
+    act(a, 'state', [], T0 + MIN);
+    const c = a.world.coop!;
+    expect(Math.max(Math.abs(c.x + 1), Math.abs(c.y + 1))).toBe(2);
+    expect(c.y + 2).toBeLessThan(3);
+  });
+  it('기부: 남은 필요량 · 가진 것까지만. 다 모이면 마을 것인 축제탑이 서고 기부 비율대로 발전도를 받는다', () => {
+    const { a, b } = town(['a', 'b']);
+    fill(a.world);
+    act(a, 'state', [], T0);
+    expect(() => act(a, 'donate', ['gold', 5], T0)).toThrow('bad input');
+    expect(() => act(a, 'donate', ['wood', 0], T0)).toThrow('bad input');
+    // a: 돈 3/4, b: 돈 1/4 + 목재 · 돌 전부 (= 돈으로 3만)
+    expect((act(a, 'donate', ['money', 150_000], T0).out.donate as { n: number }).n).toBe(150_000);
+    expect((act(b, 'donate', ['money', 999_999], T0).out.donate as { n: number }).n).toBe(50_000);
+    expect(() => act(a, 'donate', ['money', 1], T0)).toThrow('coop enough');
+    act(b, 'donate', ['wood', 1500], T0);
+    b.profile.stone = 500;
+    expect((act(b, 'donate', ['stone', 1500], T0).out.donate as { n: number }).n).toBe(500);
+    expect(() => act(b, 'donate', ['stone', 1], T0)).toThrow('not enough');
+    b.profile.stone = 5000;
+    const coop = a.world.coop!;
+    const r = act(b, 'donate', ['stone', 5000], T0 + HOUR);
+    expect(r.out.donate).toEqual({ n: 1000, done: true });
+    expect(b.profile.stone).toBe(4000);
+    expect(b.world.coop).toBeUndefined();
+    expect(b.world.coopAt).toBe(T0 + HOUR);
+    const tower = b.world.items[coop.id];
+    expect(tower).toMatchObject({ o: '*', t: 'festival', x: coop.x, y: coop.y, donors: { a: 150_000, b: 80_000 } });
+    // 발전도: 60 × 기부 비율 (a 150000 / 230000 → 39, b → 20), 다음 settle 에서 keep 으로
+    act(a, 'state', [], T0 + 2 * HOUR);
+    act(b, 'state', [], T0 + 2 * HOUR);
+    expect(a.profile.keep).toBe(39);
+    expect(b.profile.keep).toBe(20);
+    expect(a.profile.dev).toBe(39);
+    expect(a.profile.news[0].text).toContain('축제탑');
+    // 다음 탑은 7일 뒤부터
+    act(a, 'state', [], T0 + 6 * DAY);
+    expect(a.world.coop).toBeUndefined();
+    act(a, 'state', [], T0 + HOUR + CONST.coop_gap_ms);
+    expect(a.world.coop).toBeTruthy();
+    expect(() => act(a, 'donate', ['money', 1], T0)).not.toThrow();
+  });
+  it("마을 것('*')은 철거 · 서리 · 알바 · 흔적 · 재건축 대상이 아니고 낡지도 않는다. 사람이 직접 지을 수도 없다", () => {
+    const { a } = town(['a']);
+    fill(a.world);
+    act(a, 'state', [], T0);
+    const id = a.world.coop!.id;
+    act(a, 'donate', ['money', 200_000], T0);
+    act(a, 'donate', ['wood', 1500], T0);
+    act(a, 'donate', ['stone', 1500], T0);
+    const t = T0 + 30 * DAY;
+    act(a, 'state', [], t);
+    expect(ageOf(a.world, '*', t)).toBe('ok');
+    expect(() => act(a, 'demolish', [id], t)).toThrow('not ruined');
+    expect(() => act(a, 'seori', [id], t)).toThrow('nothing');
+    expect(() => act(a, 'alba', [id, 50], t)).toThrow('no alba');
+    expect(() => act(a, 'mark', [id, 'heart'], t)).toThrow('no mark');
+    expect(() => act(a, 'rebuild', [id, 'cafe'], t)).toThrow('not yours');
+    expect(() => act(a, 'build', ['festival', 8, 0], t)).toThrow('bad input');
+    // 공공 건물처럼 2칸 안 가게 수입 +10%
+    const shopId = act(a, 'build', ['market', a.world.items[id].x + 3, a.world.items[id].y], t).out.id as string;
+    act(a, 'state', [], t + HOUR);
+    expect(rateOf(a.world, a.world.items[shopId], t + HOUR)).toBeCloseTo(40 * 1.1 * 0.5, 6);
+  });
+});
+
+describe('2단계: 도둑 수배판', () => {
+  it('수배된 사람(지난 주 서리왕)의 건물은 2배로 털린다 (최대 100%), 주가 바뀌면 풀린다', () => {
+    const { a, b } = town(['a', 'b']);
+    const { id, t } = shop(b);
+    const have = pendingOf(a.world, a.world.items[id], t);
+    a.world.wanted = { uid: 'b', key: kstWeek(t), n: 4 };
+    expect(isWanted(a.world, 'b', t)).toBe(true);
+    expect(seoriPctFor(a.world, a.world.items[id], t)).toBe(100);
+    const r = act(a, 'seori', [id], t).out.seori as { n: number; pct: number };
+    expect(r).toMatchObject({ n: have, pct: 100 });
+    // 허수아비(35%) 옆이면 70%
+    const { c } = town(['c']);
+    const s2 = shop(c);
+    act(c, 'build', ['scarecrow', 1, 0], T0);
+    act(c, 'state', [], s2.t);
+    c.world.wanted = { uid: 'c', key: kstWeek(s2.t), n: 1 };
+    expect(seoriPctFor(c.world, c.world.items[s2.id], s2.t)).toBe(70);
+    // 다음 주에는 수배가 아니다
+    expect(isWanted(c.world, 'c', s2.t + 7 * DAY)).toBe(false);
+  });
+});
+
 describe('옛 저장본', () => {
   /** 이 기능들이 생기기 전의 저장 모양 (week · wanted · coop · event · heist · marks · revenge 가 없다) */
   const OLD_WORLD = {
@@ -215,6 +376,9 @@ describe('옛 저장본', () => {
     expect(w.wanted).toBeUndefined();
     expect(p).toMatchObject(OLD_PROFILE);
     expect(p.revenge).toEqual({});
+    expect(p.markN).toBe(0);
+    expect(w.coop).toBeUndefined();
+    expect(w.items.i1.marks).toBeUndefined();
     // 그대로 동작한다: 첫 settle 이 이번 주 번호를 적고, 옛 우편도 받는다
     const s: GameState = { me: 'b', profile: p, world: w };
     const r = act(s, 'collect', [['i1']], T0 + HOUR);
@@ -231,6 +395,10 @@ describe('옛 저장본', () => {
     expect(cleanWorld(JSON.parse(JSON.stringify(a.world)))).toEqual(a.world);
     expect(cleanProfile(JSON.parse(JSON.stringify(a.profile)), t)).toEqual(a.profile);
     act(b, 'state', [], t + MIN);
+    act(a, 'mark', [id, 'heart'], t + MIN);
+    b.world.coop = { id: 'festx', x: 3, y: 3, need: { m: 9, w: 8, s: 7 }, got: { m: 1, w: 2, s: 3 }, donors: { a: 21 }, start: t };
+    b.world.coopAt = t - DAY;
+    b.world.items.fest0 = { id: 'fest0', o: '*', t: 'festival', x: 8, y: 8, lv: 1, acc: t, bank: 0, taken: 0, dev: 0, spent: { m: 0, w: 0, s: 0 }, tint: 0, donors: { a: 5, b: 3 } };
     expect(cleanWorld(JSON.parse(JSON.stringify(b.world)))).toEqual(b.world);
     expect(cleanProfile(JSON.parse(JSON.stringify(b.profile)), t + MIN)).toEqual(b.profile);
   });

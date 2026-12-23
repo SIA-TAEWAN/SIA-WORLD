@@ -159,6 +159,8 @@ export interface BuildingDef {
   /** 그림 색 (코드 그림) */
   color: string;
   icon: string;
+  /** 사람이 지을 수 없는 마을 건물 (함께 짓는 축제탑) — 짓기 목록(BUILDINGS)에 없다 */
+  special?: true;
 }
 
 type Row = Omit<BuildingDef, 'wood' | 'stone' | 'income' | 'res' | 'dev' | 'homes'> & Partial<Pick<BuildingDef, 'wood' | 'stone' | 'income' | 'res' | 'dev' | 'homes'>>;
@@ -241,8 +243,11 @@ const LANDMARKS: BuildingDef[] = [
   def({ id, name, stage: 3, kind: 'landmark', size: 3, money: 50000, wood: 300, stone: 300, min: h(12), dev: 100, color, icon }),
 );
 
+/** 함께 짓는 마을 축제탑 (3×3, 주인 = 마을 '*'): 모두의 기부가 다 모이면 선다. 공공 건물이라 2칸 안 가게 수입 +10% (park_pct) */
+export const FESTIVAL: BuildingDef = def({ id: 'festival', name: '마을 축제탑', stage: 1, kind: 'public', size: 3, money: 0, min: 0, color: '#ffb74d', icon: '🎪', special: true });
+
 export const BUILDINGS: readonly BuildingDef[] = [...RURAL, ...URBAN, ...FUTURE, ...LANDMARKS];
-export const BUILDING_BY_ID: Record<string, BuildingDef> = Object.fromEntries(BUILDINGS.map((b) => [b.id, b]));
+export const BUILDING_BY_ID: Record<string, BuildingDef> = Object.fromEntries([...BUILDINGS, FESTIVAL].map((b) => [b.id, b]));
 export const isBuildingId = (v: unknown): v is string => typeof v === 'string' && Object.hasOwn(BUILDING_BY_ID, v);
 
 /** 장식물 · 바닥 (1칸, 공사 없이 바로) */
