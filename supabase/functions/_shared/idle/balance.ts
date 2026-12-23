@@ -61,11 +61,11 @@ export const B = {
   waterGuard: 0.8, earthGuard: 0.8,
   dropRate: 0.005,
   gradeRoll: [70, 25, 5],
-  gradeMult: [1, 1.06, 1.12, 1.18, 1.24, 1.3],
+  gradeMult: [1, 1.04, 1.08, 1.12, 1.16, 1.2],
   /** 칸: 0 무기 · 1 갑옷 · 2 장갑 · 3 투구 · 4 신발 · 5 반지 */
   slotAtk: [0.06, 0, 0.03, 0, 0, 0.06],
   slotHp: [0, 0.06, 0, 0.05, 0.04, 0],
-  enhRate: 0.01, enhMax: 9,
+  enhRate: 0.02, enhMax: 9,
   enhCost: [1000, 2000, 4000, 7000, 12000, 20000, 70000, 300000, 600000],
   bagMax: 200,
   /** 넘친 장비를 골드로: 그 단계 첫 스테이지 몬스터 골드 × sellKills × 등급 배율 */

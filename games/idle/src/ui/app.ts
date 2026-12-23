@@ -107,7 +107,7 @@ export function startUi(d: UiDeps): void {
         <button class="btn gold" type="button" data-train="${k}" ${p.n ? '' : 'disabled'}>${label}</button></div>`;
     });
     const m = (v: number, t: string) => `<button class="btn ${mult === v ? 'gold' : ''}" type="button" data-mult="${v}">${t}</button>`;
-    return `${rows.join('')}<div class="three">${m(1, '×1')}${m(10, '×10')}${m(0, '최대')}</div>`;
+    return `<div class="three">${m(1, '×1')}${m(10, '×10')}${m(0, '최대')}</div>${rows.join('')}`;
   }
 
   // ---------- 장비 ----------
@@ -211,8 +211,8 @@ export function startUi(d: UiDeps): void {
       if (!lv) return `<div class="card row"><img class="petimg none" alt="" src="${art(`pets/${r.pet}_1.webp`)}" /><div class="txt"><div class="name">???</div><div class="sub">${r.name} 보스를 잡으면 만나요</div></div></div>`;
       const need = lv < 3 ? B.petFeed[lv - 1] : 0;
       const eff = `${PET_EFFECT[i]} +${pct(B.petRate[lv], 0)}${lv < 3 ? ` → <b>+${pct(B.petRate[lv + 1], 0)}</b>` : ''}`;
-      return `<div class="card row"><img class="petimg" alt="" src="${art(`pets/${r.pet}_${lv}.webp`)}" /><div class="txt"><div class="name">${r.petName} ${lv}단계</div><div class="sub">${eff}</div></div>
-        <button class="btn ${lv < 3 && s.food > 0 ? 'gold' : ''}" type="button" data-feed="${i}" ${lv < 3 && s.food > 0 ? '' : 'disabled'}>${lv >= 3 ? '다 자람' : s.food > 0 ? `먹이 ${s.fed[i]}/${need}` : `먹이 없음 ${s.fed[i]}/${need}`}</button></div>`;
+      return `<div class="card row pet"><img class="petimg" alt="" src="${art(`pets/${r.pet}_${lv}.webp`)}" /><div class="txt"><div class="name">${r.petName} ${lv}단계</div><div class="sub">${eff}</div></div>
+        <button class="btn feed ${lv < 3 && s.food > 0 ? 'gold' : ''}" type="button" data-feed="${i}" ${lv < 3 && s.food > 0 ? '' : 'disabled'}>${lv >= 3 ? '다 자람' : `먹이 ${s.fed[i]}/${need}`}</button></div>`;
     });
     return `<div class="note">가진 먹이 ${s.food}개 · 보스를 잡으면 1개</div>${rows.join('')}`;
   }
@@ -221,7 +221,8 @@ export function startUi(d: UiDeps): void {
   function rebirthHtml(s: IdleState): string {
     const cleared = s.stage - 1;
     const ok = canRebirth(s);
-    const why = cleared < B.rebirthStage ? `${B.rebirthStage}스테이지를 깨면 열려요` : `${s.rebirthAt + B.rebirthGap}스테이지를 깨면 다시 할 수 있어요`;
+    const need = Math.max(B.rebirthStage, s.rebirthAt + B.rebirthGap);
+    const why = s.stones || s.rebirthAt ? `${need}스테이지를 깨면 다시 환생할 수 있어요` : `${need}스테이지를 깨면 열려요`;
     const b = (k: string, t: string, n: number) => `<button class="btn ${ok ? 'gold' : ''}" type="button" data-rebirth="${k}" ${ok ? '' : 'disabled'}>${t}${n ? ` ×${n}` : ''}</button>`;
     return `<div class="card"><div class="stone"><img alt="" src="${art('icons/orb.webp')}" /><div><b>정령석 ${s.stones}</b><span>공격 · 체력 ${fmt(powi(2, s.stones))}배 → <b class="up">${fmt(powi(2, s.stones + 1))}배</b></span></div></div></div>
       <div class="note">${ok ? `지금 환생하면 ${stageName(rebirthStart(cleared))}에서 다시 시작해요` : why}</div>
@@ -305,7 +306,9 @@ export function startUi(d: UiDeps): void {
     const boss = $<HTMLButtonElement>('#bossBtn');
     const can = isBoss(s.stage) && s.boss === 2 && !s.fight;
     boss.disabled = !can;
-    text('#bossText', s.fight ? '싸우는 중' : can ? '보스 도전' : isBoss(s.stage) ? `앞으로 ${B.killsPerStage - s.kills}마리` : `보스까지 ${10 - (s.stage % 10)}`);
+    const bossHtml = s.fight ? '싸우는 중' : can ? '보스 도전' : isBoss(s.stage) ? `보스까지<br/>${B.killsPerStage - s.kills}마리` : `보스까지<br/>${10 - (s.stage % 10)}스테이지`;
+    const bt = $('#bossText');
+    if (bt.dataset.h !== bossHtml) { bt.dataset.h = bossHtml; bt.innerHTML = bossHtml; }
     const auto = $('#autoBtn');
     auto.classList.toggle('on', s.auto);
     text('#autoBtn b', s.auto ? '켬' : '끔');
