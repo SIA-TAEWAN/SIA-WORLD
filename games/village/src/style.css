@@ -399,3 +399,22 @@ img.tico, .visit-top img.tico, .goal img.tico { width: 22px; height: 22px; displ
 .ev-tre { display: block; width: 72px; height: 72px; margin: 0 auto 2px; object-fit: contain; }
 .ev-steps { display: flex; flex-direction: row; gap: 6px; }
 .exp.hall { display: block; }
+
+/* ---------- 화면 효과 (fx.ts): 날아가는 아이콘 · 색종이 · 창이 뜨는 움직임 ---------- */
+.fx-layer { position: absolute; inset: 0; z-index: 95; pointer-events: none; overflow: hidden; }
+.fx-layer > i { position: absolute; font-style: normal; pointer-events: none; }
+.fx-fly { width: 26px; height: 26px; font-size: 26px; }
+.fx-fly .ico { width: 26px; height: 26px; }
+.fx-conf { width: 9px; height: 12px; border-radius: 2px; }
+.fx-bump { animation: fx-bump 380ms cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes fx-bump { 30% { transform: scale(1.2); filter: brightness(1.15); } }
+.fx-pop { animation: fx-pop 420ms cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes fx-pop { 35% { transform: scale(1.05); filter: brightness(1.2); } }
+.dim { animation: dim-in 160ms ease-out; }
+@keyframes dim-in { from { opacity: 0; } }
+.dialog { animation: dialog-in 220ms cubic-bezier(0.3, 1.5, 0.5, 1); }
+@keyframes dialog-in { from { opacity: 0; transform: scale(0.88) translateY(12px); } }
+@media (prefers-reduced-motion: reduce) {
+  .dim, .dialog, .fx-bump, .fx-pop, .toast, .sheet { animation-duration: 1ms; }
+  .levelup .burst img { animation: none; }
+}
