@@ -14,6 +14,7 @@ const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16
 export function createFx() {
   let parts: Part[] = [];
   let texts: Text[] = [];
+  let rings: { x: number; y: number; r: number; l: number }[] = [];
 
   /** 색 col(#rrggbb) 의 점 파티클 n 개 (S = 칸 크기) */
   function burst(col: string, X: number, Y: number, n: number, S: number) {
@@ -42,6 +43,10 @@ export function createFx() {
       parts.push({ x: X, y: Y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 0.16, l: 1, d: 0.02 + Math.random() * 0.01, z: (3 + Math.random() * 3) * S / 50, c: '232,60,90', kind: 'heart', rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.3 });
     }
   }
+  /** 퍼지는 고리 (판을 벗어나는 순간) — r = 끝 반지름 */
+  function ring(X: number, Y: number, r: number) {
+    if (rings.length < 12) rings.push({ x: X, y: Y, r, l: 1 });
+  }
   function text(s: string, X: number, Y: number, size: number, col = WHITE, tag?: string, speed = 1) {
     if (tag) texts = texts.filter(t => t.tag !== tag);
     texts.push({ s, x: X, y: Y, size, col, l: 1, tag, speed });
@@ -69,6 +74,13 @@ export function createFx() {
       }
     }
     x.globalAlpha = 1;
+    rings = rings.filter(q => q.l > 0);
+    for (const q of rings) {
+      q.l -= 0.055 * k;
+      const u = 1 - Math.max(0, q.l);
+      x.strokeStyle = 'rgba(255,245,200,' + Math.max(0, q.l) * 0.9 + ')'; x.lineWidth = Math.max(1, q.r * 0.14 * (1 - u));
+      x.beginPath(); x.arc(q.x, q.y, q.r * (0.25 + u * 0.75), 0, PI2); x.stroke();
+    }
     texts = texts.filter(t => t.l > 0);
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
     for (const t of texts) {
@@ -81,7 +93,7 @@ export function createFx() {
     }
     x.globalAlpha = 1;
   }
-  const busy = () => parts.length > 0 || texts.length > 0;
-  function clear() { parts = []; texts = []; }
-  return { burst, sparkle, dust, heartBreak, text, draw, busy, clear };
+  const busy = () => parts.length > 0 || texts.length > 0 || rings.length > 0;
+  function clear() { parts = []; texts = []; rings = []; }
+  return { burst, sparkle, dust, ring, heartBreak, text, draw, busy, clear };
 }
