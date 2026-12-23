@@ -33,6 +33,9 @@ const ULT: Record<Elem, [string, string][]> = {
 export const ICON = { shard: 'ui/gem.png', book: 'items/scroll.webp', food: 'items/potion_small.webp', coin: 'items/coin.webp', gear: 'items/box_epic.webp' };
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const img = (src: string, cls = '') => '<img alt="" ' + (cls ? 'class="' + cls + '" ' : '') + 'src="' + art(src) + '" />';
+const BUFF_ICON = ['items/coin.webp', 'icons/stat_str.webp', 'icons/exp.webp'];
+const ACH_ICON: Record<string, string> = { stage: 'icons/goal.webp', kills: 'items/weapon.webp', boss: 'icons/trophy.webp', level: 'icons/exp.webp', train: 'icons/stat_str.webp', craft: 'icons/smithy.webp', rebirth: 'icons/orb.webp', pet: 'pets/azure_1.webp', dungeon: 'icons/dungeon.webp', skill: 'icons/skill.webp', dex: 'icons/quest.webp', attend: 'icons/attendance.webp' };
+const bar = (v: number, need: number) => '<div class="pbar gold"><i style="width:' + Math.round(Math.min(1, need > 0 ? v / need : 1) * 100) + '%"></i></div>';
 const amount = (icon: string, text: string) => '<span class="amt">' + img(icon) + text + '</span>';
 
 /** 보상 한 묶음을 그림 + 숫자로 */
@@ -59,7 +62,7 @@ export function relicHtml(s: IdleState): string {
       : '<button class="btn feed ' + (can ? 'gold' : '') + '" type="button" data-relic="' + i + '" ' + (can ? '' : 'disabled') + '>' + (max ? '최대' : img(ICON.shard) + cost) + '</button>';
     return '<div class="card row pet">' + img(r.icon, 'ico') + '<div class="txt"><div class="name">' + r.name + (r.max > 1 ? ' <small>' + lv + '/' + r.max + '</small>' : '') + '</div><div class="sub">' + r.text + '</div></div>' + btn + '</div>';
   });
-  return '<div class="head"><span>유물</span><small>환생 · 업적 · 출석으로 정령 조각을 모아요</small><span class="amt">' + img(ICON.shard) + s.shards + '</span></div>' + rows.join('');
+  return '<div class="head"><span class="amt">' + img(ICON.shard) + s.shards + '</span></div>' + rows.join('');
 }
 export const relicReady = (s: IdleState): boolean => RELICS.some((r, i) => s.relic[i] < r.max && s.shards >= relicCost(i, s.relic[i]));
 export const masterReady = (s: IdleState): boolean => s.knights.some((k) => { const lv = s.kl[ELEMS.indexOf(k)]; return lv < B.klMax && s.books >= masterCost(lv); });
@@ -78,6 +81,7 @@ export function startMore(d: MoreDeps) {
   let sub: Sub = 'mission';
   let ultSig = '?';
   let attendAsked = -1;
+  let ultPrev: number[] | null = null;
   const ults = $('#ults');
 
   // ---------- 궁극기 ----------
@@ -100,6 +104,19 @@ export function startMore(d: MoreDeps) {
       if (em.textContent !== t) em.textContent = t;
     });
   }
+  /** 궁극기를 썼다 (대기 시각이 뒤로 갔다): 기술 이름 띠와 번쩍임. 알아서 쓴 것도 같이 잡힌다 */
+  function ultShow(s: IdleState): void {
+    const prev = ultPrev;
+    ultPrev = s.ult.slice();
+    if (!prev) return;
+    const job = jobOf(s.level);
+    if (job < 1) return;
+    const k = s.knights.find((x) => s.ult[ELEMS.indexOf(x)] > prev[ELEMS.indexOf(x)]);
+    if (!k) return;
+    const el = $('#ultBanner');
+    el.innerHTML = img('skills/' + ULT[k][job - 1][0] + '.webp') + '<b>' + ULT[k][job - 1][1] + '</b>';
+    for (const x of [el, $('#ultFlash')]) { x.className = x.id === 'ultBanner' ? 'ultbanner' : 'ultflash'; void x.offsetWidth; x.classList.add('el-' + k, 'go'); }
+  }
   ults.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('.ult');
     if (!b) return;
@@ -111,11 +128,11 @@ export function startMore(d: MoreDeps) {
 
   // ---------- 정령 ----------
   $('#wisp').addEventListener('click', () => {
-    void d.act('wisp', [], 'levelup').then((ok) => { const b = store.cur.buff; if (ok && b) d.toast(img('icons/ghost.webp') + BUFF_NAME[b.k] + ' ' + Math.round((b.until - store.now()) / 1000) + '초'); });
+    void d.act('wisp', [], 'levelup').then((ok) => { const b = store.cur.buff; if (ok && b) d.toast(img(BUFF_ICON[b.k]) + '×' + B.buffMult[b.k] + ' · ' + Math.round((b.until - store.now()) / 1000) + '초'); });
   });
 
   // ---------- 던전 ----------
-  function dungeonPop(): void {
+  function dungeonPop(res = ''): void {
     const s = store.cur;
     if (!dungeonOpen(s)) { d.pop('info', '던전', '<p>' + B.dgOpen + '스테이지를 깨면 열려요</p><button class="btn closex" data-close type="button">닫기</button>'); return; }
     const lv = dungeonFloor(s);
@@ -127,15 +144,15 @@ export function startMore(d: MoreDeps) {
       return '<div class="card row pet">' + img(icons[i], 'ico') + '<div class="txt"><div class="name">' + DUNGEON_NAME[i] + '</div><div class="sub">' + what + '</div></div>'
         + '<button class="btn feed ' + (left > 0 ? 'gold' : '') + '" type="button" data-dg="' + i + '" ' + (left > 0 ? '' : 'disabled') + '>' + (left > 0 ? '입장 ' + left + '/' + B.dgPerDay : '내일 다시') + '</button></div>';
     }).join('');
-    const el = d.pop('dungeon', '던전', '<p class="bigt">' + lv + '층</p><p><small>세질수록 높은 층 · 날마다 ' + B.dgPerDay + '번씩</small></p>' + rows + '<button class="btn closex" data-close type="button">닫기</button>');
+    const el = d.pop('dungeon', '던전', '<div class="dghead">' + img('icons/dungeon.webp') + '<div><b>' + lv + '층</b></div></div>' + res + rows + '<button class="btn closex" data-close type="button">닫기</button>');
     el.addEventListener('click', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-dg]');
       if (!t || t.disabled) return;
       const i = Number(t.dataset.dg);
       const [gold, food, gear, books] = dungeonReward(store.cur, i, dungeonFloor(store.cur));
       void d.act('dungeon', [i], 'coin');
-      d.toast(gold ? img(ICON.coin) + '+' + fmt(gold) : food ? img(ICON.food) + '먹이 +' + food : img(ICON.gear) + '장비 +' + gear + ' · 기술서 +' + books);
-      dungeonPop();
+      const got = gold ? amount(ICON.coin, '+' + fmt(gold)) : food ? amount(ICON.food, '+' + food) : amount(ICON.gear, '+' + gear) + amount(ICON.book, '+' + books);
+      dungeonPop('<div class="dgres"><b>' + DUNGEON_NAME[i] + ' ' + dungeonFloor(store.cur) + '층 돌파!</b><div>' + got + '</div></div>');
     });
   }
   $('#dungeonBtn').addEventListener('click', () => { d.sfx('button'); dungeonPop(); });
@@ -148,20 +165,26 @@ export function startMore(d: MoreDeps) {
     const next = attendIndex(s);
     // 이번 7일 가운데 받은 수 (오늘 받았고 7일째였으면 일곱 칸 모두)
     const done = can || s.att.n === 0 ? next : next === 0 ? ATTEND.length : next;
-    const days = ATTEND.map((r, i) => '<div class="day ' + (i < done ? 'done' : can && i === next ? 'now' : '') + '"><b>' + (i + 1) + '일</b>' + rewardHtml(r, s) + '</div>').join('');
-    return '<div class="days">' + days + '</div><button class="btn gold big" type="button" data-attend ' + (can ? '' : 'disabled') + '>' + (can ? '출석 보상 받기' : '내일 다시 와요') + '</button><p><small>지금까지 ' + s.att.n + '번 출석</small></p>';
+    const days = ATTEND.map((r, i) => '<div class="day ' + (i < done ? 'done' : can && i === next ? 'now' : '') + '"><b>' + (i + 1) + '일</b><span class="rw">' + rewardHtml(r, s) + '</span>' + (i < done ? img('icons/check.webp', 'ck') : '') + '</div>').join('');
+    return '<div class="days">' + days + '</div><button class="btn gold big" type="button" data-attend ' + (can ? '' : 'disabled') + '>' + (can ? '출석 보상 받기' : '내일 다시 와요') + '</button>';
   }
   function achHtml(s: IdleState): string {
-    return ACH.map((a) => {
+    const rows = ACH.map((a, i) => {
       const t = s.ach[a.id] ?? 0;
       const all = t >= a.need.length;
       const v = achValue(s, a.id);
       const need = all ? a.need[a.need.length - 1] : a.need[t];
       const ok = !all && v >= need;
-      return '<div class="card row pet"><div class="txt"><div class="name">' + a.name + (all ? '' : ' <small>' + (t + 1) + '단계</small>') + '</div><div class="sub">' + (all ? '모두 받았어요' : fmt(v) + ' / ' + fmt(need) + ' · ' + amount(ICON.shard, String(achShards(t))) + amount(ICON.food, String(achFood(t)))) + '</div></div>'
+      const html = '<div class="card row pet ach ' + (all ? 'all' : '') + '">' + img(ACH_ICON[a.id] ?? 'icons/trophy.webp', 'ico') + '<div class="txt"><div class="name">' + a.name + (all ? '' : ' <small>' + (t + 1) + '단계</small>') + '</div>' + bar(v, need)
+        + '<div class="sub">' + (all ? '모두 받았어요' : fmt(Math.min(v, need)) + ' / ' + fmt(need) + ' · ' + amount(ICON.shard, String(achShards(t))) + amount(ICON.food, String(achFood(t)))) + '</div></div>'
         + '<button class="btn feed ' + (ok ? 'gold' : '') + '" type="button" data-ach="' + a.id + '" ' + (ok ? '' : 'disabled') + '>' + (all ? '완료' : '받기') + '</button></div>';
-    }).join('');
+      // 받을 수 있는 것이 위로, 다 받은 것이 아래로
+      return { html, key: (ok ? 0 : all ? 2 : 1) * 100 + i };
+    });
+    return rows.sort((x, y) => x.key - y.key).map((r) => r.html).join('');
   }
+  /** 보상으로 받는 것들을 지금 얼마나 가졌나 */
+  const walletHtml = (s: IdleState) => '<div class="wallet">' + amount(ICON.shard, String(s.shards)) + amount(ICON.book, String(s.books)) + amount(ICON.food, String(s.food)) + '</div>';
   function dexHtml(s: IdleState): string {
     const star = (n: number) => '<i>' + '★'.repeat(n) + '<s>' + '★'.repeat(3 - n) + '</s></i>';
     const tiles: string[] = [];
@@ -170,14 +193,14 @@ export function startMore(d: MoreDeps) {
     });
     REGIONS.forEach((r, ri) => { const n = s.dex[18 + ri]; tiles.push('<div class="dex boss ' + (n ? '' : 'none') + '">' + img('mobs/' + r.boss + '.webp') + '<b>' + (n ? r.bossName : '???') + '</b>' + star(dexStars(n, true)) + '<small>' + fmt(n) + '</small></div>'); });
     const total = dexTotal(s);
-    return '<p>별 ' + total + '개 · <b class="up">골드 +' + Math.round(total * B.dexRate * 100) + '%</b><br/><small>몬스터 ' + B.dexMob.join(' · ') + '마리마다 별<br/>지역 보스 ' + B.dexBoss.join(' · ') + '번마다 별</small></p><div class="dexgrid">' + tiles.join('') + '</div>';
+    return '<div class="wallet big"><span class="amt star">★ ' + total + '</span><span class="amt up">' + img(ICON.coin) + '+' + Math.round(total * B.dexRate * 100) + '%</span></div><div class="dexgrid">' + tiles.join('') + '</div>';
   }
   function hub(want: Sub = sub, keep = 0): void {
     sub = want;
     const s = store.cur;
     const now = store.now();
     const seg = SUBS.map(([id, name]) => '<button type="button" class="seg ' + (id === sub ? 'sel' : '') + '" data-sub="' + id + '">' + name + (subDot(id, s, now) ? '<i class="dot"></i>' : '') + '</button>').join('');
-    const body = sub === 'mission' ? d.missionHtml(s) : sub === 'attend' ? attendHtml(s, now) : sub === 'ach' ? achHtml(s) : dexHtml(s);
+    const body = sub === 'mission' ? d.missionHtml(s) : sub === 'attend' ? attendHtml(s, now) + walletHtml(s) : sub === 'ach' ? walletHtml(s) + achHtml(s) : dexHtml(s);
     const el = d.pop('hub', '보상', '<div class="segs">' + seg + '</div>' + body + '<button class="btn closex" data-close type="button">닫기</button>');
     el.scrollTop = keep;
     if (sub === 'mission') d.wireMission(el);
@@ -193,6 +216,7 @@ export function startMore(d: MoreDeps) {
   /** 0.2초마다: 궁극기 대기 · 알아서 쓰기 · 정령 · 버프 · 빨간 점 */
   function tick(s: IdleState, now: number, popOpen: string): void {
     drawUlts(s, now);
+    ultShow(s);
     if (s.autoUlt && !document.hidden) {
       for (let i = 0; i < s.knights.length; i++) if (ultReady(s, i, now)) { void store.do('ult', [i]); break; }
     }
@@ -200,7 +224,7 @@ export function startMore(d: MoreDeps) {
     const chip = $('#buffChip');
     const on = !!s.buff && now < s.buff.until;
     chip.classList.toggle('hidden', !on);
-    if (on) { const t = BUFF_NAME[s.buff!.k] + ' ' + Math.ceil((s.buff!.until - now) / 1000) + '초'; if (chip.textContent !== t) chip.textContent = t; }
+    if (on) { const t = '×' + B.buffMult[s.buff!.k] + ' ' + Math.ceil((s.buff!.until - now) / 1000) + '초'; if (chip.dataset.t !== t) { chip.dataset.t = t; chip.innerHTML = img(BUFF_ICON[s.buff!.k]) + t; chip.setAttribute('aria-label', BUFF_NAME[s.buff!.k]); } }
     $('#rewardDot').classList.toggle('hidden', !(s.pending.sec >= 60 || canAttend(s, now) || achAny(s)));
     $('#dungeonDot').classList.toggle('hidden', !(dungeonOpen(s) && s.dg.used.some((u) => u < B.dgPerDay)));
     // 출석: 기사를 둘 모은 뒤부터, 들어온 날 한 번 알아서 연다 (처음 온 사람의 첫 훈련을 막지 않는다)

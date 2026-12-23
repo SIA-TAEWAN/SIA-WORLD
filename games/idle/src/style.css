@@ -141,7 +141,7 @@ img { -webkit-user-drag: none; }
 .pick img { width: 84px; height: 84px; object-fit: cover; object-position: 50% 6%; border-radius: 10px; }
 .pick b { font-size: 16px; }
 .pick small { font-size: 14px; color: var(--ek-dim); }
-.mis { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 15px; text-align: left; }
+.mis { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 15px; text-align: left; }
 .mis span { flex: 1; }
 .mis b { font-variant-numeric: tabular-nums; color: var(--ek-dim); }
 .mis img { width: 22px; height: 22px; opacity: .3; }
@@ -162,18 +162,54 @@ img { -webkit-user-drag: none; }
 .ult em { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 15px; text-shadow: 0 1px 3px #000; }
 .ult.wait { border-color: #6d64b8; box-shadow: none; }
 .ult:active:not(.wait) { transform: scale(.92); }
-.wisp { position: absolute; top: 34%; left: 0; width: 48px; height: 48px; border-radius: 50%; animation: wisp-x 9s ease-in-out infinite alternate, wisp-y 1.7s ease-in-out infinite alternate; filter: drop-shadow(0 0 8px #9fe8ff); }
-.wisp img { width: 44px; height: 44px; }
-@keyframes wisp-x { from { left: 6%; } to { left: 80%; } }
-@keyframes wisp-y { from { margin-top: -8px; } to { margin-top: 8px; } }
-.chip.buff { right: auto; left: 8px; bottom: auto; top: calc(90px + env(safe-area-inset-top)); display: flex; align-items: center; border-color: var(--ek-sky); color: #dff5ff; font-weight: 700; }
+.wisp { position: absolute; top: calc(108px + env(safe-area-inset-top)); left: 0; width: 44px; height: 44px; border-radius: 50%; animation: wisp-x 9s ease-in-out infinite alternate, wisp-y 1.7s ease-in-out infinite alternate; filter: drop-shadow(0 0 8px #9fe8ff); }
+.wisp img { width: 40px; height: 40px; }
+/* 위쪽 버튼 · 스테이지 막대 아래, 몬스터가 서는 오른쪽 끝은 비켜서 떠다닌다 */
+@keyframes wisp-x { from { left: 4%; } to { left: 58%; } }
+@keyframes wisp-y { from { margin-top: -4px; } to { margin-top: 6px; } }
+.chip.buff { right: auto; left: 8px; bottom: auto; top: calc(100px + env(safe-area-inset-top)); display: flex; align-items: center; border-color: var(--ek-sky); color: #dff5ff; font-weight: 700; }
 .chip.warn { bottom: 58px; }
-@media (prefers-reduced-motion: reduce) { .wisp { animation: none; left: 44%; } }
+@media (prefers-reduced-motion: reduce) { .wisp { animation: none; left: 44%; } .ultflash.go { animation: none; } }
+/* 궁극기 이름 띠 · 번쩍임 */
+.ultbanner { position: absolute; left: 50%; top: calc(75px + env(safe-area-inset-top)); z-index: 5; display: flex; align-items: center; gap: 8px; padding: 4px 16px 4px 4px; border-radius: 26px; background: rgba(12, 9, 34, .88); border: 2px solid var(--uc, var(--ek-gold)); box-shadow: 0 0 14px var(--uc, var(--ek-gold)); font-size: 19px; white-space: nowrap; pointer-events: none; opacity: 0; transform: translate(-50%, -50%) scale(.6); }
+.ultbanner img { width: 38px; height: 38px; border-radius: 50%; }
+.ultbanner b { color: #fff; text-shadow: 0 0 8px var(--uc, var(--ek-gold)); }
+.ultbanner.go { animation: ult-name 1.1s ease-out; }
+.ultflash { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 60%, var(--uc, #fff) 0, transparent 70%); }
+.ultflash.go { animation: ult-flash .5s ease-out; }
+.el-fire { --uc: #ff7a3d; } .el-water { --uc: #5fb4ff; } .el-wind { --uc: #7de08a; } .el-earth { --uc: #d9a25a; }
+@keyframes ult-name { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 14% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); } 24% { transform: translate(-50%, -50%) scale(1); } 78% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.15); } }
+@keyframes ult-flash { 0% { opacity: .55; } 100% { opacity: 0; } }
+/* 던전 창 */
+.dghead { display: flex; align-items: center; justify-content: center; gap: 12px; text-align: left; }
+.dghead img { width: 60px; height: 60px; object-fit: contain; filter: drop-shadow(0 0 8px #8f6bff); }
+.dghead b { display: block; font-size: 30px; line-height: 34px; }
+.dghead small { color: var(--ek-dim); font-size: 14px; }
+.dgres { padding: 8px; border-radius: 12px; border: 2px solid var(--ek-gold); background: linear-gradient(#3a2f12, #1d1a45); animation: dg-pop .35s ease-out; }
+.dgres b { display: block; color: var(--ek-gold); font-size: 16px; }
+.dgres .amt { margin: 4px 8px 0; font-size: 22px; font-weight: 700; }
+.dgres .amt img { width: 28px; height: 28px; }
+@keyframes dg-pop { from { transform: scale(.7); opacity: 0; } 60% { transform: scale(1.06); } to { transform: scale(1); opacity: 1; } }
+.wallet { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px 6px; font-size: 14px; color: var(--ek-dim); }
+.wallet .amt { margin: 0; }
+.wallet.big { font-size: 18px; font-weight: 700; color: var(--ek-ink); gap: 2px 16px; }
+.wallet.big .amt img { width: 20px; height: 20px; }
+.amt.star { color: var(--ek-gold); }
+.amt.up { color: var(--ek-up); }
+.three .btn img { width: 20px; height: 20px; margin-right: 3px; }
+.chip.buff img { width: 18px; height: 18px; margin-right: 4px; }
+.note .amt { margin: 0; font-size: 15px; color: var(--ek-ink); }
+.bigt small { font-size: 15px; color: var(--ek-dim); font-weight: 400; }
+.ach .pbar { margin: 3px 0 2px; height: 7px; }
+.ach.all { opacity: .55; }
+.mis span .pbar { height: 5px; margin-top: 3px; }
+.segs.half { grid-template-columns: 1fr 1fr; }
 .amt { display: inline-flex; align-items: center; gap: 2px; margin-right: 7px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .amt img { width: 16px; height: 16px; object-fit: contain; }
 .btn.feed img { width: 16px; height: 16px; }
 .head .amt { margin: 0 0 0 auto; font-size: 16px; }
-.head small { overflow: hidden; text-overflow: ellipsis; }
+.head small { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.head > span:first-child { flex: none; white-space: nowrap; }
 .facebtn { position: relative; flex: none; width: 52px; height: 52px; }
 .facebtn i { position: absolute; right: -3px; bottom: -3px; width: 18px; height: 18px; border-radius: 50%; background: #2c2670; border: 1.5px solid #8f84d6; font-style: normal; font-size: 11px; line-height: 15px; text-align: center; }
 .col .btn img { width: 16px; height: 16px; }
@@ -184,21 +220,43 @@ img { -webkit-user-drag: none; }
 .pop .row { text-align: left; }
 .pop .row .sub { white-space: normal; }
 .days { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.day { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; border-radius: 10px; background: #14113a; border: 2px solid #4a447f; font-size: 14px; }
-.day:last-child { grid-column: span 2; }
+.day { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; border-radius: 10px; background: #14113a; border: 2px solid #4a447f; font-size: 14px; }
+.day:last-child { grid-column: span 2; border-color: #b98a2e; }
+.day .rw { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.day:last-child .rw { flex-direction: row; gap: 10px; }
+.day .ck { position: absolute; top: -5px; right: -5px; width: 20px; height: 20px; }
 .day b { font-size: 13px; color: var(--ek-dim); }
 .day .amt { margin: 0; font-weight: 700; }
 .day .amt img { width: 20px; height: 20px; }
-.day.done { opacity: .45; }
+.day.done { border-color: #3f8f5a; }
+.day.done > b, .day.done .rw { opacity: .4; }
 .day.now { border-color: var(--ek-gold); box-shadow: 0 0 0 2px rgba(255, 215, 102, .35); }
 .dexgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .dex { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 2px; border-radius: 10px; background: #14113a; border: 2px solid #4a447f; font-size: 13px; min-width: 0; }
 .dex.boss { border-color: #b98a2e; }
 .dex img { width: 56px; height: 56px; object-fit: contain; }
 .dex b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.dex.boss b { white-space: normal; word-break: keep-all; line-height: 1.15; font-size: 12px; min-height: 28px; display: grid; place-items: center; }
 .dex i { font-style: normal; color: var(--ek-gold); letter-spacing: 1px; }
 .dex i s { text-decoration: none; color: #3d3780; }
 .dex small { color: var(--ek-dim); }
 .dex.none img { filter: brightness(0) invert(.22); }
 @media (max-height: 720px) { #battle { height: min(40dvh, 118vw); } }
 @media (max-height: 640px) { #battle { height: min(38dvh, 118vw); } .row { min-height: 58px; } .tab { min-height: 52px; } .tab img { width: 26px; height: 26px; } }
+/* 아주 좁은 화면 (320px 폰) */
+@media (max-width: 340px) {
+  #actions { gap: 3px; padding-left: 5px; padding-right: 5px; }
+  #actions .btn, #bossBtn { border-left-width: 8px; border-right-width: 8px; font-size: 13px; }
+  #bossBtn:disabled { font-size: 11px; line-height: 13px; }
+  .pop .ico { width: 34px; height: 34px; }
+  .pop .row .name { font-size: 14px; }
+  .pop .row .name small { font-size: 11px; }
+  .pop .row .sub { font-size: 12px; }
+  .row .btn.feed { border-left-width: 9px; border-right-width: 9px; font-size: 13px; }
+  .ach .amt { margin-right: 3px; }
+  .day .amt { font-size: 13px; }
+  .day .amt img { width: 16px; height: 16px; }
+  .day:last-child .rw { gap: 4px; }
+  .days { gap: 4px; }
+  .row .name { font-size: 15px; }
+}

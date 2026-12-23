@@ -455,7 +455,14 @@ describe('출석 · 던전', () => {
     runAction(s, 'dungeon', [0], T0);
     expect(() => runAction(copy(s), 'dungeon', [0], T0)).toThrow('dungeon done');
     runAction(s, 'dungeon', [1], T0);
-    expect(s.food).toBe(B.dgFood + Math.floor(lv / B.dgFoodPer));
+    expect(s.food).toBe(B.dgFood);
+    // 남는 먹이 바꾸기
+    expect(() => runAction(copy(s), 'trade', [1], T0)).toThrow('no food');
+    s.food = 25;
+    runAction(s, 'trade', [2], T0);
+    expect(s.food).toBe(5);
+    expect(s.books).toBe(2);
+    s.books = 0;
     runAction(s, 'dungeon', [2], T0);
     expect(s.bag.length).toBe(B.dgGear);
     expect(s.bag.every((x) => x[1] >= 1 && x[1] <= 3)).toBe(true);

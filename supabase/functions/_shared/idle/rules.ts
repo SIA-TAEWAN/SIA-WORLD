@@ -451,7 +451,7 @@ function settle(s: IdleState): number {
 // ---------- 동작 ----------
 export const ACTIONS = [
   'ping', 'train', 'equipBest', 'equip', 'merge', 'mergeAll', 'enhance', 'pick', 'lead', 'look', 'boss', 'auto', 'claim', 'feed', 'rebirth',
-  'ult', 'autoUlt', 'wisp', 'attend', 'dungeon', 'master', 'relic', 'ach',
+  'ult', 'autoUlt', 'wisp', 'attend', 'dungeon', 'master', 'relic', 'ach', 'trade',
 ] as const;
 export type ActionId = (typeof ACTIONS)[number];
 export const isAction = (a: unknown): a is ActionId => typeof a === 'string' && (ACTIONS as readonly string[]).includes(a);
@@ -561,7 +561,7 @@ export const dungeonOpen = (s: IdleState): boolean => s.best > B.dgOpen;
 /** 던전 보상 (화면 표시용): [골드, 먹이, 장비 수, 기술서] */
 export function dungeonReward(s: IdleState, i: number, lv: number): [number, number, number, number] {
   if (i === 0) return [Math.floor(mobGold(lv) * goldMult(s, NOBUFF)) * B.dgGoldKills, 0, 0, 0];
-  if (i === 1) return [0, B.dgFood + Math.floor(lv / B.dgFoodPer), 0, 0];
+  if (i === 1) return [0, B.dgFood, 0, 0];
   return [0, 0, B.dgGear, B.dgBooks];
 }
 function doDungeon(s: IdleState, i: number): void {
@@ -739,6 +739,13 @@ export function runAction(s: IdleState, action: ActionId, args: unknown[], now: 
     case 'dungeon':
       doDungeon(s, int(a0, 0, 2, -1));
       break;
+    case 'trade': {
+      const n = int(a0, 1, 1000, 1);
+      if (s.food < n * B.foodPerBook) throw new RuleError('no food');
+      s.food -= n * B.foodPerBook;
+      s.books += n;
+      break;
+    }
     case 'master': {
       const e = int(a0, 0, 3, -1);
       if (e < 0 || !s.knights.includes(ELEMS[e])) throw new RuleError('bad knight');

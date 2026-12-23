@@ -95,7 +95,9 @@ export const B = {
   dexMob: [1, 100, 1000], dexBoss: [1, 5, 20], dexRate: 0.01,
   // ---- 하루 던전: 0 골드 · 1 먹이 · 2 장비. 층 = 30초 안에 잡을 수 있는 가장 높은 스테이지의 대장 ----
   dgPerDay: 2, dgOpen: 10, dgSec: 30,
-  dgGoldKills: 1000, dgFood: 2, dgFoodPer: 30, dgGear: 4, dgBooks: 2,
+  dgGoldKills: 1000, dgFood: 3, dgGear: 4, dgBooks: 2,
+  /** 남는 먹이 바꾸기: 먹이 10개 → 기술서 1개 (펫이 다 자란 뒤에도 먹이가 쓸모 있게) */
+  foodPerBook: 10,
   /** 장비 던전의 등급: 고급 · 희귀 · 영웅 */
   dgRoll: [50, 40, 10],
   // ---- 기사 수련 (기술서): 그 기사의 피해 +4% · 궁극기 +4%. 값 = 1 + 단계 × klCostMul ----
@@ -130,14 +132,14 @@ export interface Ach { id: string; name: string; need: readonly number[] }
 export const ACH: readonly Ach[] = [
   { id: 'stage', name: '스테이지 돌파', need: [10, 20, 40, 60, 80, 100, 120, 160, 200, 240] },
   { id: 'kills', name: '몬스터 사냥', need: [100, 1000, 5000, 20000, 100000, 500000] },
-  { id: 'boss', name: '보스 처치', need: [1, 10, 30, 100, 300] },
+  { id: 'boss', name: '보스 처치', need: [1, 5, 15, 30, 60, 100, 150] },
   { id: 'level', name: '기사단 레벨', need: [10, 30, 50, 70, 80, 90, 99] },
   { id: 'train', name: '훈련', need: [50, 300, 1000, 3000, 10000] },
   { id: 'craft', name: '합성 · 강화', need: [5, 30, 100, 300, 1000] },
   { id: 'rebirth', name: '환생', need: [1, 3, 5, 10, 20] },
   { id: 'pet', name: '펫 키우기', need: [1, 3, 6, 10, 14, 18] },
   { id: 'dungeon', name: '던전', need: [1, 10, 50, 200] },
-  { id: 'skill', name: '궁극기', need: [10, 100, 500, 2000] },
+  { id: 'skill', name: '궁극기', need: [10, 100, 500, 2000, 5000, 10000, 20000] },
   { id: 'dex', name: '도감 별', need: [5, 15, 30, 50, 72] },
   { id: 'attend', name: '출석', need: [7, 14, 30, 60, 100] },
 ];

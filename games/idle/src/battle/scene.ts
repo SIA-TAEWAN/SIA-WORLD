@@ -290,11 +290,11 @@ class Battle extends Phaser.Scene {
         h.rig.attack(MOVES[k].skill);
         h.next = 0.6;
         const tx = this.foe && !this.foe.dying ? this.foe.img.x : this.W * 0.78;
-        const size = this.H * 0.62;
+        const size = this.H * 0.8;
         this.time.delayedCall(220, () => {
           this.burst(k === 'water' || k === 'earth' ? this.W * 0.33 : tx, this.feetY - size * 0.42, ULT_FX[k], 0xffffff, size, false);
           if (this.foe && !this.foe.dying) this.foe.hurt = 0.3;
-          this.cameras.main.shake(160, 0.006);
+          this.cameras.main.shake(240, 0.009);
         });
       });
     }
