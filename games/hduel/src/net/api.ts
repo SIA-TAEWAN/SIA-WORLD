@@ -15,8 +15,14 @@ export interface Profile {
   /** 다음 고르기까지 남은 승리 (다 모았으면 null) */
   nextPick: number | null;
   siaCoins: number;
+  /** 유닛 → 그 유닛을 덱에 넣고 이긴 판 수 */
+  mastery: Record<string, number>;
+  /** 도전의 탑: 깬 단계 */
+  tower: number;
 }
-export interface Started { run: string; seed: number; kind: OppKind; oppDeck: string[]; oppName: string }
+/** 골라서 겨룰 수 있는 사람 */
+export interface Person { id: string; name: string; rating: number; deck: string[] }
+export interface Started { run: string; seed: number; kind: OppKind; oppDeck: string[]; oppName: string; level: number }
 export interface Finished {
   winner: number; counted: boolean; gotCoin: boolean; delta: number; profile: Profile;
   missions?: unknown;
@@ -24,7 +30,9 @@ export interface Finished {
 export interface HduelApi {
   kind: 'supabase' | 'local';
   state(): Promise<Profile>;
-  start(deck: string[], opp: OppKind): Promise<Started>;
+  start(deck: string[], opp: OppKind, target?: string): Promise<Started>;
+  /** 골라서 겨룰 수 있는 사람들 (점수 높은 순) */
+  people(): Promise<Person[]>;
   finish(run: Started, log: Input[]): Promise<Finished>;
   pick(unit: string): Promise<Profile>;
   /** 오늘의 미션 (테스트 모드에는 없다) */
@@ -39,9 +47,12 @@ function cleanProfile(raw: unknown): Profile {
   const have = units.length ? units : STARTERS.slice();
   const deck = list(r.deck).filter((u) => have.includes(u));
   const offer = list(r.offer);
+  const mastery: Record<string, number> = {};
+  if (r.mastery && typeof r.mastery === 'object') for (const u of UNIT_IDS) { const n = (r.mastery as Record<string, unknown>)[u]; if (typeof n === 'number' && n > 0) mastery[u] = Math.floor(n); }
   return {
     units: have, deck: isDeck(deck) ? deck : have.slice(0, K.deck), wins: num(r.wins), rating: num(r.rating, 1000), rated: num(r.rated),
     offer: offer.length ? offer : null, nextPick: typeof r.nextPick === 'number' ? r.nextPick : null, siaCoins: num(r.siaCoins),
+    mastery, tower: Math.max(0, Math.floor(num(r.tower))),
   };
 }
 const nextPickOf = (wins: number, units: number): number | null => {
@@ -68,14 +79,19 @@ async function createSupabaseApi(): Promise<HduelApi> {
   return {
     kind: 'supabase',
     state: async () => cleanProfile(await rpc('hduel_state')),
-    async start(deck, opp) {
-      const d = (await rpc('hduel_start', { p_deck: deck, p_opp: opp, p_rules: HDUEL_RULES })) as Record<string, unknown>;
+    async people() {
+      const d = await rpc('hduel_people');
+      return (Array.isArray(d) ? d : []).map((x) => x as Record<string, unknown>).filter((x) => typeof x.id === 'string' && isDeck(list(x.deck)))
+        .map((x) => ({ id: x.id as string, name: typeof x.name === 'string' ? x.name : '', rating: num(x.rating, 1000), deck: list(x.deck) }));
+    },
+    async start(deck, opp, target) {
+      const d = (await rpc('hduel_start', { p_deck: deck, p_opp: opp, p_rules: HDUEL_RULES, p_target: opp === 'friend' ? target ?? null : null })) as Record<string, unknown>;
       const kind = (typeof d.kind === 'string' && d.kind in K.ai ? d.kind : opp) as OppKind;
       const seed = num(d.seed) >>> 0;
       const oppDeck = list(d.oppDeck);
       // 저장된 덱 대결인데 상대 덱이 없으면 서버와 다른 판이 된다: 시작하지 않는다
-      if (kind === 'saved' && !isDeck(oppDeck)) throw new Error('network');
-      return { run: String(d.run), seed, kind, oppDeck: isDeck(oppDeck) ? oppDeck : aiDeck(seed, kind), oppName: typeof d.oppName === 'string' ? d.oppName : '' };
+      if ((kind === 'saved' || kind === 'friend') && !isDeck(oppDeck)) throw new Error('network');
+      return { run: String(d.run), seed, kind, oppDeck: isDeck(oppDeck) ? oppDeck : aiDeck(seed, kind), oppName: typeof d.oppName === 'string' ? d.oppName : '', level: Math.max(0, Math.floor(num(d.level))) };
     },
     async finish(run, log) {
       let res;
@@ -99,7 +115,7 @@ async function createSupabaseApi(): Promise<HduelApi> {
 
 function createLocalApi(): HduelApi {
   const KEY = 'sia:hduel:local';
-  interface Save { units: string[]; deck: string[]; wins: number; rating: number; rated: number; offer: string[] | null; coins: number }
+  interface Save { units: string[]; deck: string[]; wins: number; rating: number; rated: number; offer: string[] | null; coins: number; mastery?: Record<string, number>; tower?: number }
   const read = (): Save => {
     let s: Save | null = null;
     try { s = params.get('reset') === '1' ? null : (JSON.parse(localStorage.getItem(KEY) ?? 'null') as Save | null); } catch { /* 처음부터 */ }
@@ -122,17 +138,23 @@ function createLocalApi(): HduelApi {
   return {
     kind: 'local',
     state: async () => { offerIfDue(); write(); return profile(); },
+    people: async () => [{ id: 'local', name: '연습 상대', rating: 1000, deck: aiDeck(7, 'hard') }],
     async start(deck, opp) {
       if (!isDeck(deck) || deck.some((u) => !save.units.includes(u))) throw new ApiError('bad deck');
       save.deck = deck.slice(); write();
       const seed = params.has('seed') ? Number(params.get('seed')) >>> 0 : (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0;
-      return { run: `local-${++n}`, seed, kind: opp, oppDeck: aiDeck(seed, opp), oppName: opp === 'saved' ? '연습 상대' : '' };
+      return { run: `local-${++n}`, seed, kind: opp, oppDeck: aiDeck(seed, opp), oppName: opp === 'saved' || opp === 'friend' ? '연습 상대' : '', level: opp === 'tower' ? Math.min((save.tower ?? 0) + 1, K.towerMax) : 0 };
     },
     async finish(run, log) {
-      const v = verifyRun(run.seed, save.deck, run.oppDeck, run.kind, log);
+      const v = verifyRun(run.seed, save.deck, run.oppDeck, run.kind, log, run.level);
       const counted = run.kind !== 'easy';
       let delta = 0;
-      if (counted && v.winner === 0) save.wins++;
+      if (counted && v.winner === 0) {
+        save.wins++;
+        save.mastery ??= {};
+        for (const u of save.deck) save.mastery[u] = (save.mastery[u] ?? 0) + 1;
+        if (run.kind === 'tower') save.tower = Math.max(save.tower ?? 0, run.level);
+      }
       if (run.kind === 'saved' && v.winner >= 0) { delta = v.winner === 0 ? 20 : -Math.min(10, save.rating); save.rating += delta; save.rated++; }
       offerIfDue(); write();
       return { winner: v.winner, counted, gotCoin: false, delta, profile: profile() };

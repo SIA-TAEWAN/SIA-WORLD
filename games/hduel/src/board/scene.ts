@@ -4,8 +4,8 @@
  */
 import Phaser from 'phaser';
 import { K, ROLE, UNIT, type Elem } from '../../../../supabase/functions/_shared/hduel/data.ts';
-import { Battle, type BU, type Board, type Ev } from '../../../../supabase/functions/_shared/hduel/battle.ts';
-import { canMerge, type RoundPlay } from '../../../../supabase/functions/_shared/hduel/match.ts';
+import { Battle, rowMate, type BU, type Board, type Ev } from '../../../../supabase/functions/_shared/hduel/battle.ts';
+import { canMerge, type RoundPreview } from '../../../../supabase/functions/_shared/hduel/match.ts';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 import { guardGl } from '../../../../shared/gl-guard.js';
 import { KnightRig, cutRigTexture, rigTexture, type AttackKind } from '../../../idle/src/battle/rig';
@@ -14,14 +14,17 @@ import { ELEM_COLOR, FIELD, FX, FX2, FX_ELEM, RIG_URL, lookOf } from './looks';
 export interface BoardHooks {
   move(from: number, to: number): void;
   info(cell: number): void;
-  battleEnd(): void;
+  /** 전투가 끝났다. cmd = 내가 지휘를 쓴 틱 (안 썼으면 −1) */
+  battleEnd(cmd: number): void;
   /** 전투 중: 지난 틱 · 내 유닛(칸)마다 준 피해 */
   progress(tick: number, dealt: number[]): void;
   sfx(name: string): void;
 }
 export interface BoardApi {
   showPrep(board: Board, fresh?: number[]): void;
-  playBattle(play: RoundPlay): void;
+  playBattle(play: RoundPreview): void;
+  /** 전투 중: 지휘(응원)를 쓴다. 썼으면 true */
+  command(): boolean;
   setSpeed(n: number): void;
   skip(): void;
 }
@@ -133,6 +136,8 @@ class BoardScene extends Phaser.Scene {
   private board: Board = new Array(K.cells).fill(null);
   private views = new Map<number, UnitView>();
   private grid!: Phaser.GameObjects.Graphics;
+  /** 준비 판의 칸 효과 글자: [가운데 칸, 줄 0, 줄 1, 줄 2] */
+  private tags: Phaser.GameObjects.Text[] = [];
   private far!: Phaser.GameObjects.Image;
   private ground!: Phaser.GameObjects.Image;
   private battle: Battle | null = null;
@@ -153,6 +158,7 @@ class BoardScene extends Phaser.Scene {
     this.far = this.add.image(0, 0, 'field:2_far').setOrigin(0.5, 0);
     this.ground = this.add.image(0, 0, 'field:2_ground').setOrigin(0.5, 1);
     this.grid = this.add.graphics();
+    for (let i = 0; i < 4; i++) this.tags.push(this.add.text(0, 0, i === 0 ? `♥ +${K.centerHp}%` : `⚔ +${K.rowAtk}%`, { fontFamily: 'Pretendard, sans-serif', fontStyle: 'bold', fontSize: '12px', color: i === 0 ? '#9dffb4' : '#ffc46b', stroke: '#1a0f33', strokeThickness: 3 }).setOrigin(i === 0 ? 0.5 : 0, 0).setDepth(60).setVisible(false));
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.down(p));
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.moveDrag(p));
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.up(p));
@@ -188,16 +194,31 @@ class BoardScene extends Phaser.Scene {
       for (let c = 0; c < K.cells; c++) {
         const x = (c % 3) * geo.cw; const y = geo.top + Math.floor(c / 3) * geo.ch;
         g.fillStyle(0x1b1745, c % 3 === 2 ? 0.5 : 0.36).fillRoundedRect(x + 4, y + 4, geo.cw - 8, geo.ch - 8, 12);
-        g.lineStyle(2, c % 3 === 2 ? 0xffd766 : 0x8f84d6, 0.55).strokeRoundedRect(x + 4, y + 4, geo.cw - 8, geo.ch - 8, 12);
+        g.lineStyle(2, c === K.centerCell ? 0x7dffa0 : c % 3 === 2 ? 0xffd766 : 0x8f84d6, c === K.centerCell ? 0.8 : 0.55).strokeRoundedRect(x + 4, y + 4, geo.cw - 8, geo.ch - 8, 12);
       }
+      this.cellTags();
       for (const [c, v] of this.views) { const p = this.prepPos(c); v.resize(p.h); v.place(p.x, p.y, now); }
     } else {
       const geo = this.battleGeo();
       for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) {
         g.fillStyle(c < 3 ? 0x1b2a6b : 0x5a1b3a, 0.3).fillRoundedRect(c * geo.cw + 2, geo.top + r * geo.ch + 2, geo.cw - 4, geo.ch - 4, 8);
       }
+      for (const t of this.tags) t.setVisible(false);
       g.lineStyle(2, 0xffffff, 0.25).lineBetween(W / 2, geo.top, W / 2, geo.top + geo.ch * 3);
       if (this.battle) for (const u of this.battle.units) { const v = this.views.get(u.id); if (v) { const p = this.battlePos(u.x, u.row); v.resize(p.h); v.place(p.x, p.y, now); } }
+    }
+  }
+  /** 칸 효과 글자: 가운데 칸, 그리고 같은 원소가 둘 이상 선 줄 */
+  private cellTags(): void {
+    const geo = this.prepGeo();
+    const size = `${Math.round(Math.max(11, geo.cw * 0.11))}px`;
+    const c = K.centerCell;
+    this.tags[0].setFontSize(size).setPosition((c % 3 + 0.5) * geo.cw, geo.top + Math.floor(c / 3) * geo.ch + 8).setVisible(true);
+    for (let r = 0; r < 3; r++) {
+      const first = [0, 1, 2].map((i) => r * 3 + i).find((i) => rowMate(this.board, i));
+      const t = this.tags[r + 1].setFontSize(size);
+      if (first === undefined) { t.setVisible(false); continue; }
+      t.setPosition((first % 3) * geo.cw + 10, geo.top + r * geo.ch + (first === c ? geo.ch * 0.2 : 8)).setVisible(true);
     }
   }
   private clearViews(): void { for (const v of this.views.values()) v.destroy(); this.views.clear(); }
@@ -265,11 +286,12 @@ class BoardScene extends Phaser.Scene {
   }
 
   // ----- 전투 -----
-  playBattle(play: RoundPlay): void {
+  command(): boolean { return this.mode === 'battle' && !!this.battle && this.endIn < 0 && this.battle.command(0); }
+  playBattle(play: RoundPreview): void {
     this.when(() => {
       this.clearViews();
       this.mode = 'battle';
-      this.battle = new Battle(play.setup, play.seed);
+      this.battle = new Battle(play.setup, play.seed, play.cmd);
       this.acc = 0; this.endIn = -1;
       for (const u of this.battle.units) {
         const p = this.battlePos(u.x, u.row);
@@ -321,6 +343,17 @@ class BoardScene extends Phaser.Scene {
   }
   private event(e: Ev): void {
     const b = this.battle!;
+    if (e.k === 'cmd') { // 지휘(응원): 그 편 모두에게 빛
+      for (const u of b.units) if (u.side === e.a && !u.dead) {
+        const v = this.views.get(u.id);
+        if (!v) continue;
+        this.text(v.root.x, v.top, '응원!', e.a === 0 ? '#ffe36b' : '#ff9a9a', Math.max(12, v.h * 0.24));
+        this.burst(v.root.x, v.root.y - v.h * 0.4, 'light', v.h * 1.6);
+        v.cheer(0.6);
+      }
+      this.hooks.sfx('levelup');
+      return;
+    }
     const v = this.views.get(e.a);
     if (!v) return;
     const u = b.units[e.a];
@@ -367,7 +400,7 @@ class BoardScene extends Phaser.Scene {
     for (const v of this.views.values()) v.step(dt);
     const b = this.battle;
     if (this.mode !== 'battle' || !b) return;
-    if (this.endIn >= 0) { this.endIn -= dt; if (this.endIn < 0) { this.endIn = -1; this.battle = null; this.hooks.battleEnd(); } return; }
+    if (this.endIn >= 0) { this.endIn -= dt; if (this.endIn < 0) { this.endIn = -1; const cmd = b.cmd[0]; this.battle = null; this.hooks.battleEnd(cmd); } return; }
     this.acc += dt * this.speed * K.tps;
     let stepped = false;
     while (this.acc >= 1 && !b.done) {
@@ -406,5 +439,6 @@ export function createBoard(parent: HTMLElement, hooks: BoardHooks): BoardApi {
     playBattle: (p) => scene.playBattle(p),
     setSpeed: (n) => scene.setSpeed(n),
     skip: () => scene.skip(),
+    command: () => scene.command(),
   };
 }

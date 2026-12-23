@@ -21,6 +21,14 @@ export interface Ev { k: string; a: number; b?: number; n?: number; x?: string }
 export interface BattleResult { winner: number; ticks: number; dealt: number[][]; left: number[]; kills: number[] }
 
 const fl = Math.floor;
+/** 같은 줄(가로)에 같은 원소 유닛이 또 있나 */
+export const rowMate = (b: Board, c: number): boolean => {
+  const me = b[c];
+  if (!me) return false;
+  const r = fl(c / 3) * 3;
+  for (let i = r; i < r + 3; i++) if (i !== c && b[i] && UNIT[b[i]!.u].elem === UNIT[me.u].elem) return true;
+  return false;
+};
 const pct = (v: number, p: number) => fl((v * p) / 100);
 
 export class Battle {
@@ -34,8 +42,12 @@ export class Battle {
   private pair: Record<string, boolean>[] = [{}, {}];
   private boost: (string | null)[];
 
-  constructor(sides: [SideSetup, SideSetup], seed: number) {
+  /** 지휘(응원)를 쓰는 틱, 편마다. −1 = 안 씀. 화면은 command() 로 정하고, 다시 돌릴 때는 처음부터 넣는다 */
+  cmd: [number, number];
+
+  constructor(sides: [SideSetup, SideSetup], seed: number, cmd: [number, number] = [-1, -1]) {
     this.rng = new Rng(seed);
+    this.cmd = [cmd[0], cmd[1]];
     this.boost = [sides[0].boost, sides[1].boost];
     for (let s = 0; s < 2; s++) {
       const b = sides[s].board;
@@ -57,6 +69,9 @@ export class Battle {
         if (set.boost === 'back' && col === 0) atk = pct(atk, 125);
         if (set.boost === 'elem' && set.boostElem === def.elem) atk = pct(atk, 125);
         if (set.boost === 'last' && set.hearts === 1) { hp = pct(hp, 120); atk = pct(atk, 120); }
+        // 칸 효과: 가운데 칸은 체력, 같은 줄에 같은 원소가 또 있으면 공격
+        if (c === K.centerCell) hp = pct(hp, 100 + K.centerHp);
+        if (rowMate(set.board, c)) atk = pct(atk, 100 + K.rowAtk);
         const u: BU = {
           id: this.units.length, side: s, cell: c, def, star: cell.s, ranged: role.ranged, maxHp: hp, hp, atk,
           x: s === 0 ? 50 + col * 100 : 550 - col * 100, row: fl(c / 3), cd: 6 + (c % 3) * 2, interval: role.cd,
@@ -205,6 +220,10 @@ export class Battle {
     if (this.done) return;
     this.tick++;
     const t = this.tick;
+    for (let s = 0; s < 2; s++) if (this.cmd[s] === t) {
+      for (const u of this.units) if (u.side === s && !u.dead && u.hp > 0) { this.heal(u, pct(u.maxHp, K.cmdHeal), false); u.gauge += K.cmdGauge; }
+      this.events.push({ k: 'cmd', a: s });
+    }
     const order = this.units.filter((u) => !u.dead);
     if (t % 2 === 0) order.reverse(); // 먼저 움직이는 편을 틱마다 바꾼다
     // 5초마다: 물의 짝
@@ -294,6 +313,12 @@ export class Battle {
     const left = [0, 0];
     for (const u of this.units) { dealt[u.side][u.cell] += u.dealt; if (!u.dead) left[u.side]++; }
     return { winner: this.winner, ticks: this.tick, dealt, left, kills: this.kills.slice() };
+  }
+  /** 화면: 지금 지휘를 쓴다 (다음 틱에 든다). 이미 썼거나 끝났으면 false */
+  command(side: number): boolean {
+    if (this.done || this.cmd[side] >= 0) return false;
+    this.cmd[side] = this.tick + 1;
+    return true;
   }
   run(): BattleResult {
     while (!this.done) { this.step(); this.events.length = 0; }

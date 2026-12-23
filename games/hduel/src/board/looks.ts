@@ -77,3 +77,6 @@ export const tintCss = (unit: string): string => {
   return t === undefined ? '' : `#${t.toString(16).padStart(6, '0')}`;
 };
 export const elemIcon = (e: Elem): string => ICON[`el_${e}`] ?? '';
+
+/** ★4 각성 그림 (없으면 대표 그림) */
+export const awakenArt = (unit: string): string => OWN[`${unit}_4`] ?? faceOf(unit);

@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
 
     const { data: run, error: readErr } = await sb
       .from('hduel_runs')
-      .select('id, user_id, seed, deck, opp_kind, opp_deck, finished_at')
+      .select('id, user_id, seed, deck, opp_kind, opp_deck, level, finished_at')
       .eq('id', runId)
       .maybeSingle();
     if (readErr) throw new Error(readErr.message);
@@ -59,7 +59,7 @@ Deno.serve(async (req) => {
     let v;
     try {
       // AI 의 덱은 씨앗에서 나온다 (화면 net/api.ts 와 같은 식), 저장된 덱 대결은 시작할 때 적어 둔 덱
-      v = verifyRun(seed, run.deck, run.opp_deck ?? aiDeck(seed, run.opp_kind), run.opp_kind, body?.log);
+      v = verifyRun(seed, run.deck, run.opp_deck ?? aiDeck(seed, run.opp_kind), run.opp_kind, body?.log, run.level ?? 0);
     } catch (e) {
       if (e instanceof RuleError) return json({ error: 'bad log' }, 400);
       throw e;
