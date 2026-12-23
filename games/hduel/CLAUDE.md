@@ -13,6 +13,7 @@ npm run build      # tsc --noEmit && vite build
 node --experimental-strip-types scripts/sim.ts 3000   # AI vs AI balance sweep (win rate per unit, ★4 frequency)
 python scripts/copy-art.py <elemental-knights folder>                            # boss pictures from the elemental-knights repository → public/art/units (256 px WebP)
 python scripts/make-art.py <folder of 1024 px PNGs from Scenario>                # new unit pictures → public/art/units (256 px WebP, feet on the bottom line)
+python scripts/make-faces.py <elemental-knights folder> <folder of face sheets> [rig key ...]  # face sheets → art/rigs/faces/<key>/head_<expression>.png (run make-rigs.py after it)
 python scripts/make-rigs.py <elemental-knights folder> [rig key ...]                 # art/rigs/specs/*.json → public/art/rigs/<key>.webp + src/data/rigs.gen.json (the six new knights' skeletons)
 # from the repository root: the migration in a real Postgres (PGlite ≥ 0.4 installed in <pg folder>)
 node --experimental-strip-types scripts/pg-hduel.ts <pg folder>

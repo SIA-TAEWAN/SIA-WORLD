@@ -100,7 +100,7 @@
 - 몸은 무기 없이 빈손으로 선 옆모습, 무기는 따로 한 장. 몸 4 CU(★2 옆모습을 참고 그림으로) · 무기 3 CU, 모두 84 CU. 원소 아이콘 여섯은 3 CU씩 18 CU.
 - 만드는 순서: `python scripts/prep-rig-art.py` (1024 px PNG → `art/rigs/side` · `art/rigs/weapons`) → `art/rigs/specs/<이름>.json` 에 자르는 선을 적음 → `python scripts/make-rigs.py <elemental-knights 폴더>` (`public/art/rigs/<이름>.webp` 한 장과 `src/data/rigs.gen.json`). 자르는 도구는 elemental-knights 의 `tools/gen/rig_cut.py` 를 그대로 씁니다 (그 저장소는 읽기만).
 - 눈으로 확인: `npm run dev` 뒤 `/games/hduel/dev-rigs.html?act=idle|walk|slash|thrust|cast` (빌드에는 들어가지 않음), 한 뼈대의 자세는 `python scripts/rig_pose.py art/rigs/out/<이름> <그림.png>`.
-- 아직 없는 것: 표정 머리(눈 깜빡임 · 맞을 때 · 쓰러질 때). 지금은 머리 한 장으로 움직입니다. 팔을 높이 들면 몸통의 팔 밑이 단색으로 보입니다.
+- 아쉬운 점: 팔을 높이 들면 몸통의 팔 밑이 단색으로 보입니다.
 
 | 기사 | 몸 ★1·★2 | 몸 ★3 | 무기 ★2 | 무기 ★3 | 원소 아이콘 |
 |---|---|---|---|---|---|
@@ -110,3 +110,26 @@
 | 중력 | asset_AdUm84N5FH2PyZG6KNN4pabk | asset_vZE4oaQ2G6Jm2E2a2Nm8xq3X | asset_Rw5Tu3ayywzbxTw8dZ5kRY7g | asset_ZvheZUBcU4MfbWXcospETRUq | asset_7EJMNQNx8iAvTF1gvdtd3muK |
 | 빛 | asset_4Zx36GYrx9tbYztMrkB1rqzW | asset_ELKeTnmvR53CcXG7Y1yaNNx3 | asset_3tvYskqnkf76mViSur24GAZi | asset_5qGxTNL465mAgnj3dLtTE86t | asset_AjLL2Kp1ekmhR9KSru5sVg6x |
 | 어둠 | asset_ocB2qx8aHfdPxPqKjkCUGSEc | asset_PquSsYxsyMuuoG6wRHN2oXSG | asset_wQ56Z8fbZQHv19WC1jdXvio7 | asset_84JVG3Rzw5wUafvaGTPzFzhU | asset_FvmfChYYCwhFUAsPYHCFWLuw |
+
+## 새 기사 여섯의 표정 머리 (2026-12-23)
+
+뼈대마다 머리 그림 다섯(`head_blink` 눈 깜빡임 · `head_attack` 공격 · `head_hurt` 맞을 때 · `head_happy` 기쁨 · `head_dead` 쓰러짐)을 더했습니다. 고르는 것은 `rig.ts` 가 스스로 합니다 (원작과 같은 방식, 원작 docs/ART.md 16절).
+
+- 뼈대마다 표정 시트 한 장 (머리 6개 3 × 2, 참고 그림 = 그 뼈대의 몸 그림, 4 CU) = 12장 48 CU. 문구는 원작 `docs/art_prompts/knights_faces.md` 와 같습니다.
+- `python scripts/make-faces.py <elemental-knights 폴더> <시트 폴더>` 가 시트에서 달라진 눈 · 입만 `head.png` 위에 옮겨 그려 `art/rigs/faces/<키>/` 에 두고, `make-rigs.py` 가 함께 묶습니다. 머리를 다시 자르면 표정도 다시 만듭니다.
+- 손으로 맞춘 값은 `art/rigs/faces.json`: 빛 ★3 · 자연 ★3 은 자동 맞춤이 어긋나 크기 · 자리를 적었고, 자연 ★3 의 `attack` 은 얼룩이 남아 뺐습니다 (59장).
+
+| 뼈대 | 표정 시트 | 작업 |
+|---|---|---|
+| `k_lightning` | asset_TAe6qmgU8urVYLJ7xQKoLGu6 | job_wNNsyEeH9kSahfrLpmfn2taF |
+| `k_lightning_3` | asset_Zv3yb5kkXReZY8R4VugYEUv8 | job_5tqmWKtWVKUaU4TEpexaAeiX |
+| `k_nature` | asset_w58s1AdGCFRDh5npRZHpf7or | job_QNRKvNz8PkvyRZqvcMRGczd3 |
+| `k_nature_3` | asset_xYyeU6yJSJJuNELXWmJPLGkv | job_GNUYDBJGWApTc4vqk5SGd8m8 |
+| `k_poison` | asset_CBNGT2DLNMByT5zy1ZPxQRJi | job_i4jgpKX7UJ64NipFpiXYKrix |
+| `k_poison_3` | asset_YQqNSVyVRBfR285JfHjYBM94 | job_qLyNo7Gpt7VT2DA1GYuEthB7 |
+| `k_gravity` | asset_CgVENYUYYpMG24Pmj8kH1sKe | job_SEtvTUewCG7qJrkL2VCUFef2 |
+| `k_gravity_3` | asset_zwdkKbp7YdsH6b1una5HZa6e | job_PMcCqZjJuqZg5A9CVBDC5MEi |
+| `k_light` | asset_mojXyC49xmxwWX38CZL7NU9X | job_QpJTUgzCMgZZ8K4HbH4TkRMa |
+| `k_light_3` | asset_vEKZgZNzLnZ1vUvTEbTRSaWT | job_6gXnEKJvbNeV5VirkH69edbp |
+| `k_dark` | asset_DSx1qfPMizbG1zBFaypw1Giv | job_TkNsc1nTN1eftwSsKd1szkrL |
+| `k_dark_3` | asset_5qKaqpDcgCjsW2rEVXXtMXDT | job_MpCF2dKP6GFzkM3gksbcx2rZ |

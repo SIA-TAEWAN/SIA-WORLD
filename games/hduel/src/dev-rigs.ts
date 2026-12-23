@@ -1,4 +1,4 @@
-/** 개발용: 새 기사 뼈대를 단계(★1 · ★2 · ★3)마다 한 화면에 세워 본다. npm run dev → /games/hduel/dev-rigs.html?act=idle|walk|slash|thrust|slam|cast|combo|spin (빌드에는 들어가지 않는다) */
+/** 개발용: 새 기사 뼈대를 단계(★1 · ★2 · ★3)마다 한 화면에 세워 본다. npm run dev → /games/hduel/dev-rigs.html?act=idle|walk|hurt|dead|slash|thrust|slam|cast|combo|spin (빌드에는 들어가지 않는다) */
 import Phaser from 'phaser';
 import { KnightRig, cutRigTexture, rigTexture, type AttackKind } from '../../idle/src/battle/rig';
 import { RIG_URL } from './board/looks';
@@ -17,7 +17,9 @@ class S extends Phaser.Scene {
       r.moving = act === 'walk';
       this.rigs.push(r);
     }));
-    if (act !== 'idle' && act !== 'walk') this.time.addEvent({ delay: 900, loop: true, callback: () => this.rigs.forEach((r) => r.attack(act as AttackKind)) });
+    if (act === 'hurt') this.time.addEvent({ delay: 900, loop: true, callback: () => this.rigs.forEach((r) => r.hurt()) });
+    else if (act === 'dead') this.rigs.forEach((r) => { r.dead = true; });
+    else if (act !== 'idle' && act !== 'walk') this.time.addEvent({ delay: 900, loop: true, callback: () => this.rigs.forEach((r) => r.attack(act as AttackKind)) });
   }
   update(_t: number, dt: number): void { for (const r of this.rigs) r.step(dt / 1000); }
 }
