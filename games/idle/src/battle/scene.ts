@@ -144,8 +144,8 @@ class Battle extends Phaser.Scene {
     const n = this.heroes.length;
     this.heroes.forEach((h, i) => {
       // 네 명이면 왼쪽 11% ~ 56%, 혼자면 30%
-      h.x = this.W * (n === 1 ? 0.3 : 0.53 - (n - 1 - i) * 0.14);
-      h.rig.setPosition(h.x, this.feetY).setHeight(this.H * (n > 2 ? 0.25 : 0.275));
+      h.x = this.W * (n === 1 ? 0.3 : 0.55 - (n - 1 - i) * 0.145);
+      h.rig.setPosition(h.x, this.feetY).setHeight(this.H * (n > 2 ? 0.235 : 0.275));
     });
   }
 
@@ -167,7 +167,8 @@ class Battle extends Phaser.Scene {
     for (const p of keys) ok = this.ready(`mob:${w.id}${p}`, art(`mobs/${w.id}${p}.webp`)) && ok;
     if (this.foe && !this.foe.dying) this.killFoe(s, this.foe);
     if (!ok) return;
-    const img = this.add.image(this.W * 1.3, this.feetY, `mob:${w.id}`).setOrigin(0.5, 1).setDepth(8);
+    // 원작 몬스터 그림은 모두 오른쪽을 본다 → 뒤집어 기사단(왼쪽)을 보게 한다
+    const img = this.add.image(this.W * 1.3, this.feetY, `mob:${w.id}`).setOrigin(0.5, 1).setDepth(8).setFlipX(true);
     const src = img.texture.getSourceImage();
     const h = this.H * w.h;
     img.setScale(h / Math.max(src.height, 1));
@@ -199,7 +200,8 @@ class Battle extends Phaser.Scene {
     this.tweens.add({ targets: img, scale: k, alpha: 0, duration: 240, ease: 'Cubic.easeOut', onComplete: () => img.destroy() });
   }
   private float(text: string, x: number, y: number, color: string, size: number, big = false): void {
-    const t = this.add.text(x + (Math.random() - 0.5) * 26 * this.u, y, text, {
+    y -= Math.random() * 22 * this.u; // 여러 명이 같이 때려도 숫자가 한자리에 겹치지 않게
+    const t = this.add.text(x + (Math.random() - 0.5) * 44 * this.u, y, text, {
       fontFamily: 'Pretendard, sans-serif', fontStyle: 'bold', fontSize: `${Math.round(size * this.u)}px`, color, stroke: '#2a1640', strokeThickness: Math.round(4 * this.u),
     }).setOrigin(0.5, 1).setDepth(25);
     if (big) t.setScale(1.5);
@@ -259,7 +261,9 @@ class Battle extends Phaser.Scene {
       } else {
         this.say(s.last.why === 'dead' ? '기사단이 쓰러졌어요' : '시간 초과', 0xff8a8a, 1.4);
         if (this.foe?.boss) this.killFoe(s, this.foe, true);
-        this.revive = 1.1;
+        // 쓰러져서 졌으면 모두 쓰러진 모습을 잠깐 보여 준다 (싸움이 짧으면 차례로 쓰러질 틈이 없다)
+        if (s.last.why === 'dead') for (const h of this.heroes) { h.down = true; h.rig.dead = true; }
+        this.revive = 1.6;
       }
     }
     if (this.revive > 0) {
@@ -347,7 +351,8 @@ class Battle extends Phaser.Scene {
         // 자세 그림은 크기가 달라도 같은 배율로 그린다 (발이 같은 자리)
         f.img.setScale(f.h / Math.max(this.textures.get(`mob:${f.id}`).getSourceImage().height, 1));
       }
-      if (f.hurt > 0.1 && !f.boss) f.img.setTintFill(0xffffff); else if (f.hurt > 0.08) f.img.setTint(0xffb0b0); else f.img.clearTint();
+      // 맞을 때: 하얗게 덮지 않고 살짝 붉게만 (네 명이 계속 때리면 내내 하얀 덩어리로 보였다)
+      if (f.hurt > 0.08) f.img.setTint(0xffb4b4); else f.img.clearTint();
       const squash = 1 + Math.sin(now / 300 + f.h) * 0.025;
       f.img.setPosition(x, this.feetY + (f.poses ? 0 : bob * 0.4));
       const base = f.h / Math.max(this.textures.get(`mob:${f.id}`).getSourceImage().height, 1);
