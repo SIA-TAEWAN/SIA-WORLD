@@ -133,7 +133,7 @@ export const WAR_MODES = [
   { id: 'hard', name: '어려움 최단 턴', note: '혼자 하기 어려움 · 가장 적은 턴으로 이긴 순' },
 ];
 /**
- * 시아피구: 리그(보통 · 어려움 우승, 높은 단계 → 그 도전에서 적은 경기 수 → 먼저) · 1:1 대전 점수(Elo) 두 판
+ * 시아피구: 리그(보통 · 어려움 우승, 높은 단계 → 그 도전에서 적은 경기 수 → 먼저) · 1:1 대전 점수(Elo) · 연승전(최고 연승) 세 판
  * (…_dodge.sql 의 dodge_ranking, mode 'league' | 'pvp', 관리자는 빠진다). 고르기 줄은 이 탭에만 (.dodgemodes)
  */
 const DODGE_INFO = { label: '🤾 피구', note: '같으면 먼저 달성한 사람이 위' };
@@ -2082,7 +2082,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     const noteText = `${endless ? '무한 방어 · 버틴 시간 순 (같으면 먼저 달성한 사람이 위)' : (kind === 'pvp' ? SIEGEPVP_INFO : SIEGE_INFO).note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
     if (kind === 'pvp') $('.note').textContent = noteText;
     else {
-      const sb = (id, name) => `<button type="button" data-sm="${id}" style="font:inherit;font-size:13px;color:#2a1a10;cursor:pointer;border:2px solid #2a1a10;border-radius:999px;padding:1px 10px;margin-right:4px;background:${siegeMode === id ? '#ffd34d' : '#fff'}">${name}</button>`;
+      const sb = (id, name) => `<button type="button" data-sm="${id}" style="font:inherit;font-size:14px;color:#2a1a10;cursor:pointer;border:2px solid #2a1a10;border-radius:12px;padding:4px 12px;margin:0 3px 4px;background:${siegeMode === id ? '#ffd34d' : '#fff'};box-shadow:0 ${siegeMode === id ? 3 : 0}px 0 #2a1a10">${name}</button>`;
       $('.note').innerHTML = `${sb('stage', '공략')}${sb('endless', '무한 방어')}<br>${esc(noteText)}`;
       $('.note').querySelectorAll('button[data-sm]').forEach((b) => b.addEventListener('click', () => {
         siegeMode = /** @type {HTMLElement} */ (b).dataset.sm === 'endless' ? 'endless' : 'stage';
