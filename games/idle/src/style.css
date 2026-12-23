@@ -64,7 +64,9 @@ img { -webkit-user-drag: none; }
 .chip.on b { color: var(--ek-gold); }
 .chip.warn { right: auto; left: 8px; border-color: var(--ek-red); color: #ffd0d0; display: flex; align-items: center; }
 
-#actions { flex: none; display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 6px; padding: 8px 10px 4px; }
+#actions { flex: none; display: grid; grid-template-columns: 1fr 1.2fr 1fr 1fr; gap: 5px; padding: 8px 8px 4px; }
+#actions .btn { border-left-width: 12px; border-right-width: 12px; font-size: 14px; gap: 3px; }
+#actions .btn img { width: 20px; height: 20px; }
 #bossBtn { font-size: 14px; border-left-width: 12px; border-right-width: 12px; }
 #bossBtn:disabled { font-size: 12px; line-height: 14px; white-space: normal; }
 #panel > * { flex: none; }
@@ -149,6 +151,54 @@ img { -webkit-user-drag: none; }
 
 .toast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translate(-50%, 12px); z-index: 60; max-width: 86vw; padding: 9px 16px; border-radius: 18px; background: rgba(12, 9, 34, .94); border: 2px solid #8f84d6; font-size: 15px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; text-align: center; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast .amt { margin: 0 3px; }
 .toast img { width: 20px; height: 20px; vertical-align: -4px; margin-right: 4px; }
+/* 궁극기 버튼 (전투 화면 왼쪽 아래) · 정령 · 버프 */
+#ults { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 6px; }
+.ult { position: relative; width: 42px; height: 42px; border-radius: 50%; border: 2px solid var(--ek-gold); background: #14113a; overflow: hidden; box-shadow: 0 0 8px rgba(255, 215, 102, .7); }
+.ult::after { content: ''; position: absolute; inset: -3px; }
+.ult img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ult i { position: absolute; inset: 0; background: conic-gradient(rgba(10, 8, 30, .82) calc(var(--p, 0) * 1%), transparent 0); }
+.ult em { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 15px; text-shadow: 0 1px 3px #000; }
+.ult.wait { border-color: #6d64b8; box-shadow: none; }
+.ult:active:not(.wait) { transform: scale(.92); }
+.wisp { position: absolute; top: 34%; left: 0; width: 48px; height: 48px; border-radius: 50%; animation: wisp-x 9s ease-in-out infinite alternate, wisp-y 1.7s ease-in-out infinite alternate; filter: drop-shadow(0 0 8px #9fe8ff); }
+.wisp img { width: 44px; height: 44px; }
+@keyframes wisp-x { from { left: 6%; } to { left: 80%; } }
+@keyframes wisp-y { from { margin-top: -8px; } to { margin-top: 8px; } }
+.chip.buff { right: auto; left: 8px; bottom: auto; top: calc(90px + env(safe-area-inset-top)); display: flex; align-items: center; border-color: var(--ek-sky); color: #dff5ff; font-weight: 700; }
+.chip.warn { bottom: 58px; }
+@media (prefers-reduced-motion: reduce) { .wisp { animation: none; left: 44%; } }
+.amt { display: inline-flex; align-items: center; gap: 2px; margin-right: 7px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.amt img { width: 16px; height: 16px; object-fit: contain; }
+.btn.feed img { width: 16px; height: 16px; }
+.head .amt { margin: 0 0 0 auto; font-size: 16px; }
+.head small { overflow: hidden; text-overflow: ellipsis; }
+.facebtn { position: relative; flex: none; width: 52px; height: 52px; }
+.facebtn i { position: absolute; right: -3px; bottom: -3px; width: 18px; height: 18px; border-radius: 50%; background: #2c2670; border: 1.5px solid #8f84d6; font-style: normal; font-size: 11px; line-height: 15px; text-align: center; }
+.col .btn img { width: 16px; height: 16px; }
+/* 보상 창: 임무 · 출석 · 업적 · 도감 */
+.segs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.seg { position: relative; min-height: 44px; border-radius: 10px; background: #14113a; border: 2px solid #4a447f; font-weight: 700; font-size: 15px; color: var(--ek-dim); }
+.seg.sel { border-color: var(--ek-gold); color: var(--ek-gold); }
+.pop .row { text-align: left; }
+.pop .row .sub { white-space: normal; }
+.days { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.day { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; border-radius: 10px; background: #14113a; border: 2px solid #4a447f; font-size: 14px; }
+.day:last-child { grid-column: span 2; }
+.day b { font-size: 13px; color: var(--ek-dim); }
+.day .amt { margin: 0; font-weight: 700; }
+.day .amt img { width: 20px; height: 20px; }
+.day.done { opacity: .45; }
+.day.now { border-color: var(--ek-gold); box-shadow: 0 0 0 2px rgba(255, 215, 102, .35); }
+.dexgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.dex { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 2px; border-radius: 10px; background: #14113a; border: 2px solid #4a447f; font-size: 13px; min-width: 0; }
+.dex.boss { border-color: #b98a2e; }
+.dex img { width: 56px; height: 56px; object-fit: contain; }
+.dex b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.dex i { font-style: normal; color: var(--ek-gold); letter-spacing: 1px; }
+.dex i s { text-decoration: none; color: #3d3780; }
+.dex small { color: var(--ek-dim); }
+.dex.none img { filter: brightness(0) invert(.22); }
 @media (max-height: 720px) { #battle { height: min(40dvh, 118vw); } }
 @media (max-height: 640px) { #battle { height: min(38dvh, 118vw); } .row { min-height: 58px; } .tab { min-height: 52px; } .tab img { width: 26px; height: 26px; } }

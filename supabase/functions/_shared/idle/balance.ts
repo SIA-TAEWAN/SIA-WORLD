@@ -27,7 +27,7 @@ export function powi(base: number, n: number): number {
  */
 export const B = {
   /** 규칙 버전: 같은 상태 · 같은 시각에서 결과가 달라지는 변경을 하면 올린다 */
-  rules: 1,
+  rules: 2,
   killsPerStage: 15,
   /** 처음 가진 골드: 켜자마자 첫 훈련을 할 수 있게 (PRD 완료 기준 '첫 훈련까지 30초') */
   startGold: 100,
@@ -50,7 +50,7 @@ export const B = {
   critBase: 0.05, critPer: 0.005, critMaxN: 90, critCost: 300, critCostRate: 1.27, critDmg: 1.2,
   strong: 1.2, weak: 0.8, lead: 1.3,
   mobHp: 80, mobHpRate: 1.15,
-  bossHp: 20, regionBossHp: 40,
+  bossHp: 30, regionBossHp: 60,
   mobGold: 6, mobGoldRate: 1.09,
   expBase: 20, expPerStage: 8, expStageCap: 35,
   /** 보스 보상 = 그 스테이지 몬스터의 몇 배 */
@@ -79,7 +79,78 @@ export const B = {
   autoBossGain: 1.05,
   /** 기사가 합류하는 스테이지 (그 스테이지를 깨면) */
   join: [1, 5, 10, 15],
+
+  // ---- 궁극기 (직접 누르는 기술): 기사단 초당 피해의 몇 초치를 한 번에. 1차 전직(Lv10)부터 ----
+  ultCdSec: 60,
+  ultDmg: { fire: 8, wind: 6, water: 3, earth: 3 },
+  /** 물: 기사단 체력의 이만큼 회복 · 땅: 이만큼(초) 보스의 공격을 막는다 (보스 싸움에서만) */
+  ultHeal: 0.4, ultShieldSec: 6,
+  /** 전직 단계에 따른 세기 (견습 · 1차 · 2차 · 3차) */
+  ultJob: [0, 1, 1.5, 2],
+  ultMaxKills: 5,
+  // ---- 정령 (가끔 떠다닌다 · 누르면 잠깐 버프): 0 골드 · 1 공격 · 2 경험치 ----
+  wispSec: 30, wispGapSec: 150, wispGapRand: 90,
+  buffMult: [2, 1.5, 2],
+  // ---- 도감: 잡은 수가 이만큼이면 별 하나 · 별 하나에 골드 +1% ----
+  dexMob: [1, 100, 1000], dexBoss: [1, 5, 20], dexRate: 0.01,
+  // ---- 하루 던전: 0 골드 · 1 먹이 · 2 장비. 층 = 30초 안에 잡을 수 있는 가장 높은 스테이지의 대장 ----
+  dgPerDay: 2, dgOpen: 10, dgSec: 30,
+  dgGoldKills: 1000, dgFood: 2, dgFoodPer: 30, dgGear: 4, dgBooks: 2,
+  /** 장비 던전의 등급: 고급 · 희귀 · 영웅 */
+  dgRoll: [50, 40, 10],
+  // ---- 기사 수련 (기술서): 그 기사의 피해 +4% · 궁극기 +4%. 값 = 1 + 단계 × klCostMul ----
+  bossBooks: 1, klMax: 30, klRate: 0.04, klUlt: 0.04, klCostMul: 1,
+  // ---- 유물 (정령 조각) ----
+  rebirthShards: 3, rebirthShardPer: 20,
+  relicTime: 3, relicLampSec: 3600, relicCrit: 0.1, relicGold: 0.05, relicExp: 0.03, relicGear: 0.05, relicCd: 0.05, relicWisp: 5,
 } as const;
+
+/** 유물: max 단계까지, 값은 cost + step × 지금 단계 (정령 조각) */
+export interface Relic { id: string; name: string; icon: string; max: number; cost: number; step: number; text: string }
+export const RELICS: readonly Relic[] = [
+  { id: 'time', name: '승리의 깃발', icon: 'icons/new.webp', max: 5, cost: 3, step: 2, text: '보스 시간 +3초' },
+  { id: 'lamp', name: '기다림의 두루마리', icon: 'icons/quest.webp', max: 6, cost: 2, step: 1, text: '방치 보상 +1시간' },
+  { id: 'fang', name: '예리한 반지', icon: 'items/ring.webp', max: 10, cost: 2, step: 1, text: '치명타 피해 +10%' },
+  { id: 'purse', name: '금 주머니', icon: 'items/coin.webp', max: 10, cost: 2, step: 1, text: '골드 +5%' },
+  { id: 'tome', name: '지혜의 부적', icon: 'items/exp_charm.webp', max: 10, cost: 2, step: 1, text: '경험치 +3%' },
+  { id: 'clover', name: '행운 상자', icon: 'items/box_legendary.webp', max: 10, cost: 2, step: 1, text: '장비 확률 +5%' },
+  { id: 'horn', name: '전술서', icon: 'icons/skill.webp', max: 6, cost: 3, step: 1, text: '궁극기 대기 −5%' },
+  { id: 'bell', name: '정령의 가호', icon: 'icons/ghost.webp', max: 6, cost: 2, step: 1, text: '정령 버프 +5초' },
+  { id: 'crown', name: '지휘관의 잔', icon: 'icons/trophy.webp', max: 1, cost: 12, step: 0, text: '궁극기를 알아서 쓴다' },
+];
+/** 유물 번호 */
+export const RL = { time: 0, lamp: 1, fang: 2, purse: 3, tome: 4, clover: 5, horn: 6, bell: 7, crown: 8 } as const;
+export const relicCost = (i: number, lv: number): number => RELICS[i].cost + RELICS[i].step * lv;
+export const masterCost = (lv: number): number => 1 + Math.floor(lv * B.klCostMul);
+export const BUFF_NAME = ['골드 2배', '공격 1.5배', '경험치 2배'] as const;
+export const DUNGEON_NAME = ['골드 던전', '먹이 던전', '장비 던전'] as const;
+
+/** 업적: need 를 차례로 채울 때마다 한 번씩 받는다 (정령 조각 1 + 단계÷2 · 먹이 2 + 단계) */
+export interface Ach { id: string; name: string; need: readonly number[] }
+export const ACH: readonly Ach[] = [
+  { id: 'stage', name: '스테이지 돌파', need: [10, 20, 40, 60, 80, 100, 120, 160, 200, 240] },
+  { id: 'kills', name: '몬스터 사냥', need: [100, 1000, 5000, 20000, 100000, 500000] },
+  { id: 'boss', name: '보스 처치', need: [1, 10, 30, 100, 300] },
+  { id: 'level', name: '기사단 레벨', need: [10, 30, 50, 70, 80, 90, 99] },
+  { id: 'train', name: '훈련', need: [50, 300, 1000, 3000, 10000] },
+  { id: 'craft', name: '합성 · 강화', need: [5, 30, 100, 300, 1000] },
+  { id: 'rebirth', name: '환생', need: [1, 3, 5, 10, 20] },
+  { id: 'pet', name: '펫 키우기', need: [1, 3, 6, 10, 14, 18] },
+  { id: 'dungeon', name: '던전', need: [1, 10, 50, 200] },
+  { id: 'skill', name: '궁극기', need: [10, 100, 500, 2000] },
+  { id: 'dex', name: '도감 별', need: [5, 15, 30, 50, 72] },
+  { id: 'attend', name: '출석', need: [7, 14, 30, 60, 100] },
+];
+export const achShards = (tier: number): number => 1 + Math.floor(tier / 2);
+export const achFood = (tier: number): number => 2 + tier;
+
+/** 출석 보상 (7일마다 되풀이). goldKills = 가장 높이 간 스테이지 몬스터 몇 마리치 골드 · gear = [개수, 등급] */
+export interface Reward { food?: number; books?: number; shards?: number; goldKills?: number; gear?: readonly [number, number] }
+export const ATTEND: readonly Reward[] = [
+  { food: 3 }, { books: 2 }, { goldKills: 500 }, { food: 5 }, { shards: 2 }, { gear: [3, 2] }, { shards: 3, food: 10, books: 5 },
+];
+/** 도감 순서: 지역 6곳의 몬스터 18마리 + 지역 보스 6마리 */
+export const DEX_SIZE = 24;
 
 export const MISSIONS = ['claim', 'train', 'craft', 'boss', 'kills'] as const;
 export type MissionId = (typeof MISSIONS)[number];

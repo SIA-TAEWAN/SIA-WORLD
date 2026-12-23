@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { B, bossHp, kstDay, mobHp, powi, stageName, stageElem } from '../../../supabase/functions/_shared/idle/balance.ts';
-import { RuleError, advance, bossOutcome, canRebirth, cleanState, killRate, knightSlots, newState, runAction, teamDps, type IdleState } from '../../../supabase/functions/_shared/idle/rules.ts';
+import { ACH, ATTEND, B, RELICS, RL, bossHp, kstDay, masterCost, mobHp, powi, relicCost, stageName, stageElem } from '../../../supabase/functions/_shared/idle/balance.ts';
+import {
+  RuleError, achReady, advance, bossOutcome, bossSec, buffOn, canAttend, canRebirth, cleanState, dexTotal, dungeonFloor, idleCap, killGold, killRate, knightDps, knightSlots, newState, runAction,
+  teamDps, ultReady, type IdleState,
+} from '../../../supabase/functions/_shared/idle/rules.ts';
 
 const T0 = 1_800_000_000_000;
 const copy = (s: IdleState): IdleState => JSON.parse(JSON.stringify(s));
@@ -15,8 +18,8 @@ describe('숫자표', () => {
   it('거듭제곱은 곱하기로', () => {
     expect(powi(2, 10)).toBe(1024);
     expect(mobHp(1)).toBe(80);
-    expect(bossHp(10) / mobHp(10)).toBeCloseTo(20);
-    expect(bossHp(20) / mobHp(20)).toBeCloseTo(40);
+    expect(bossHp(10) / mobHp(10)).toBeCloseTo(B.bossHp);
+    expect(bossHp(20) / mobHp(20)).toBeCloseTo(B.regionBossHp);
   });
   it('스테이지 이름과 원소', () => {
     expect(stageName(17)).toBe('초원 1-17');
@@ -293,5 +296,271 @@ describe('해피코인', () => {
     expect(bad.knights).toEqual(['fire']);
     expect(bad.pending.sec).toBe(B.idleCapSec);
     expect(cleanState(null, T0).stage).toBe(1);
+  });
+});
+
+/** 기사 넷 · Lv50(2차 전직 앞) 의 기사단 */
+function squad(seed = 3): IdleState {
+  const s = newState(T0, seed);
+  s.knights = ['fire', 'wind', 'water', 'earth'];
+  s.best = 30; s.stage = 21; s.level = 50;
+  return s;
+}
+
+describe('궁극기', () => {
+  it('1차 전직부터 · 쓰면 60초 뒤에 다시 · 사냥에서는 피해만큼 잡는다 (한 번에 5마리까지)', () => {
+    const s = squad();
+    s.level = 9;
+    expect(() => runAction(copy(s), 'ult', [0], T0)).toThrow('skill locked');
+    s.level = 50;
+    expect(ultReady(s, 0, T0)).toBe(true);
+    s.train.atk = 200;
+    const before = s.total;
+    runAction(s, 'ult', [0], T0);
+    expect(s.total - before).toBe(B.ultMaxKills);
+    expect(s.ultN).toBe(1);
+    expect(() => runAction(copy(s), 'ult', [0], T0 + 59_000)).toThrow('skill wait');
+    expect(ultReady(s, 1, T0)).toBe(true);
+    runAction(s, 'ult', [0], T0 + 60_000);
+    s.knights = ['fire'];
+    expect(() => runAction(copy(s), 'ult', [2], T0)).toThrow('bad knight');
+  });
+  it('약하면 한 마리도 못 잡고 진행만 조금 오른다', () => {
+    const s = squad();
+    s.stage = 200; s.best = 200;
+    runAction(s, 'ult', [0], T0);
+    expect(s.total).toBe(0);
+    expect(s.acc).toBeGreaterThan(0);
+    expect(s.acc).toBeLessThan(1);
+  });
+  it('보스 싸움: 질 싸움을 궁극기로 뒤집는다 (불 = 피해 · 물 = 회복 · 땅 = 막기)', () => {
+    const base = squad();
+    base.stage = 30; base.boss = 2;
+    // 시간 초과로 지는 세기를 찾는다
+    for (let n = 0; n < 400; n++) { base.train.atk = n; base.train.hp = 400; const o = bossOutcome(base); if (o.why === 'time' && o.hp / o.dps < 36) break; }
+    expect(bossOutcome(base).why).toBe('time');
+    const lose = copy(base);
+    runAction(lose, 'boss', [], T0);
+    advance(lose, T0 + 40_000);
+    expect(lose.last?.win).toBe(false);
+    const win = copy(base);
+    runAction(win, 'boss', [], T0);
+    runAction(win, 'ult', [0], T0 + 5_000);
+    expect(win.fight?.win).toBe(true);
+    expect(win.fight!.end).toBeLessThanOrEqual(T0 + 30_000);
+    advance(win, T0 + 40_000);
+    expect(win.last?.win).toBe(true);
+    expect(win.stage).toBe(31);
+    // 쓰러져서 지는 싸움: 물 · 땅으로 버틴다
+    const weak = squad();
+    weak.boss = 2;
+    // 20초 안에 쓰러지는 보스를 찾고, 그보다 조금 늦게 잡는 공격력으로 맞춘다
+    for (let st = 30; st < 400; st += 10) { weak.stage = st; weak.best = st; const o = bossOutcome(weak); if (o.my / o.inc < 20) break; }
+    for (let n = 0; n < 900; n++) { weak.train.atk = n; const o = bossOutcome(weak); if (o.hp / o.dps < (o.my / o.inc) * 1.15) break; }
+    expect(bossOutcome(weak).why).toBe('dead');
+    const far = copy(weak);
+    runAction(weak, 'boss', [], T0);
+    runAction(weak, 'ult', [2], T0 + 1_000);
+    runAction(weak, 'ult', [3], T0 + 1_500);
+    expect(weak.fight!.win).toBe(true);
+    // 공격이 한참 모자라면 물 · 땅은 버티는 시간만 늘린다
+    far.train.atk -= 30;
+    runAction(far, 'boss', [], T0);
+    const dieAt = far.fight!.end;
+    runAction(far, 'ult', [2], T0 + 3_000);
+    const healed = far.fight!.end;
+    expect(healed).toBeGreaterThan(dieAt);
+    runAction(far, 'ult', [3], T0 + 3_500);
+    expect(far.fight!.end).toBeGreaterThan(healed);
+    expect(far.fight!.win).toBe(false);
+  });
+  it('뿔피리 유물은 대기를 줄인다 · 왕관이 있어야 알아서 쓴다', () => {
+    const s = squad();
+    expect(() => runAction(copy(s), 'autoUlt', [true], T0)).toThrow('relic locked');
+    s.shards = 100;
+    runAction(s, 'relic', [RL.horn], T0);
+    runAction(s, 'ult', [1], T0);
+    expect(s.ult[2]).toBe(T0 + 57_000); // 바람 = ELEMS 의 세 번째
+    runAction(s, 'relic', [RL.crown], T0);
+    expect(s.autoUlt).toBe(true);
+    runAction(s, 'autoUlt', [false], T0);
+    expect(s.autoUlt).toBe(false);
+    expect(() => runAction(copy(s), 'relic', [RL.crown], T0)).toThrow('relic max');
+  });
+});
+
+describe('정령 버프', () => {
+  it('1분 뒤에 나타나고, 누르면 30초 버프 · 다음은 150초 넘게 뒤', () => {
+    const s = squad();
+    expect(() => runAction(copy(s), 'wisp', [], T0 + 59_000)).toThrow('no wisp');
+    runAction(s, 'wisp', [], T0 + 60_000);
+    expect(s.buff!.until).toBe(T0 + 90_000);
+    expect(s.wisp).toBeGreaterThanOrEqual(T0 + 60_000 + 150_000);
+    expect(buffOn(s, s.buff!.k, T0 + 89_999)).toBe(true);
+    expect(buffOn(s, s.buff!.k, T0 + 90_000)).toBe(false);
+  });
+  it('골드 2배 · 공격 1.5배는 그동안에만, 시간을 나눠 계산해도 같다', () => {
+    const s = squad();
+    s.at = T0;
+    s.buff = { k: 0, until: T0 + 20_000 };
+    expect(killGold(s, T0) / killGold(s, T0 + 20_000)).toBeCloseTo(2, 1);
+    s.buff = { k: 1, until: T0 + 20_000 };
+    expect(teamDps(s, s.stage, T0) / teamDps(s, s.stage, T0 + 20_000)).toBeCloseTo(1.5);
+    s.stage = 60; s.best = 60; // 속도가 느린 곳 (버프가 속도를 바꾼다)
+    const a = copy(s);
+    const b = copy(s);
+    advance(a, T0 + 50_000);
+    for (let t = 7_000; t <= 49_000; t += 7_000) advance(b, T0 + t);
+    advance(b, T0 + 50_000);
+    expect(b.total).toBe(a.total);
+    expect(b.gold).toBeCloseTo(a.gold, 5);
+    expect(b.acc).toBeCloseTo(a.acc, 6);
+  });
+  it('꺼 둔 시간에는 걸리지 않는다', () => {
+    const a = squad();
+    const b = squad();
+    b.buff = { k: 0, until: T0 + 30 * 3600_000 };
+    advance(a, T0 + 5 * 3600_000);
+    advance(b, T0 + 5 * 3600_000);
+    // 앞 60초(켜 놓은 사냥)만 다르다
+    expect(b.pending.gold).toBe(a.pending.gold);
+  });
+});
+
+describe('출석 · 던전', () => {
+  it('출석: 하루 한 번, 7일마다 되풀이', () => {
+    const s = squad();
+    expect(canAttend(s, T0)).toBe(true);
+    runAction(s, 'attend', [], T0);
+    expect(s.food).toBe(ATTEND[0].food);
+    expect(() => runAction(copy(s), 'attend', [], T0 + 1000)).toThrow('attended');
+    for (let d = 1; d < 8; d++) runAction(s, 'attend', [], T0 + d * 86_400_000);
+    expect(s.att.n).toBe(8);
+    expect(s.shards).toBe(5);
+    expect(s.books).toBe(7);
+    expect(s.bag.filter((x) => x[1] === 2).length).toBe(3);
+    expect(s.food).toBe(3 + 5 + 10 + 3);
+  });
+  it('던전: 10스테이지를 깨면 열리고 하루 2번씩, 다음 날 다시', () => {
+    const s = squad();
+    s.best = 10;
+    expect(() => runAction(copy(s), 'dungeon', [0], T0)).toThrow('dungeon locked');
+    s.best = 30;
+    const lv = dungeonFloor(s);
+    expect(lv).toBeGreaterThan(1);
+    const gold = s.gold;
+    runAction(s, 'dungeon', [0], T0);
+    expect(s.gold).toBeGreaterThan(gold);
+    expect(s.dg.lv).toBe(lv);
+    runAction(s, 'dungeon', [0], T0);
+    expect(() => runAction(copy(s), 'dungeon', [0], T0)).toThrow('dungeon done');
+    runAction(s, 'dungeon', [1], T0);
+    expect(s.food).toBe(B.dgFood + Math.floor(lv / B.dgFoodPer));
+    runAction(s, 'dungeon', [2], T0);
+    expect(s.bag.length).toBe(B.dgGear);
+    expect(s.bag.every((x) => x[1] >= 1 && x[1] <= 3)).toBe(true);
+    expect(s.books).toBe(B.dgBooks);
+    expect(s.dg.n).toBe(4);
+    runAction(s, 'ping', [], T0 + 86_400_000);
+    expect(s.dg.used).toEqual([0, 0, 0]);
+    // 약해져도 (환생 직후) 층은 내려가지 않는다
+    s.level = 1;
+    expect(dungeonFloor(s)).toBe(lv);
+  });
+});
+
+describe('유물 · 수련 · 업적 · 도감', () => {
+  it('유물: 정령 조각으로, 단계마다 비싸진다', () => {
+    const s = squad();
+    expect(() => runAction(copy(s), 'relic', [RL.time], T0)).toThrow('no shards');
+    s.shards = relicCost(RL.time, 0) + relicCost(RL.time, 1);
+    runAction(s, 'relic', [RL.time], T0);
+    runAction(s, 'relic', [RL.time], T0);
+    expect(s.shards).toBe(0);
+    expect(bossSec(s)).toBe(B.bossSec + 6);
+    s.shards = 999;
+    runAction(s, 'relic', [RL.lamp], T0);
+    expect(idleCap(s)).toBe(13 * 3600);
+    advance(s, T0 + 20 * 3600_000);
+    expect(s.pending.sec).toBe(13 * 3600);
+    expect(cleanState(JSON.parse(JSON.stringify(s)), s.at).pending.sec).toBe(13 * 3600);
+    const g = killGold(s);
+    runAction(s, 'relic', [RL.purse], s.at);
+    expect(killGold(s) / g).toBeCloseTo(1.05, 1);
+    expect(RELICS.length).toBe(s.relic.length);
+  });
+  it('환생하면 정령 조각을 얻는다', () => {
+    const s = squad();
+    s.stage = 81; s.best = 81;
+    runAction(s, 'rebirth', ['gold'], T0);
+    expect(s.shards).toBe(B.rebirthShards + 4);
+  });
+  it('수련: 기술서로 그 기사만 세진다 · 보스를 잡으면 기술서', () => {
+    const s = squad();
+    expect(() => runAction(copy(s), 'master', [0], T0)).toThrow('no books');
+    s.books = masterCost(0);
+    const before = knightDps(s);
+    runAction(s, 'master', [0], T0);
+    const after = knightDps(s);
+    expect(after[0] / before[0]).toBeCloseTo(1 + B.klRate);
+    expect(after[1]).toBe(before[1]);
+    expect(s.books).toBe(0);
+    s.knights = ['fire'];
+    expect(() => runAction(copy(s), 'master', [1], T0)).toThrow('bad knight');
+    const w = squad();
+    w.stage = 10; w.best = 10; w.kills = 14; w.train.atk = 200; w.train.hp = 200;
+    online(w, 60);
+    expect(w.books).toBeGreaterThanOrEqual(1);
+    expect(w.cnt.boss).toBeGreaterThanOrEqual(1);
+  });
+  it('업적: 채운 단계를 하나씩 받는다', () => {
+    const s = squad();
+    expect(achReady(s, 'stage')).toBe(true); // 29스테이지를 깼다 → 10 · 20
+    runAction(s, 'ach', ['stage'], T0);
+    runAction(s, 'ach', ['stage'], T0);
+    expect(s.ach.stage).toBe(2);
+    expect(s.shards).toBe(2);
+    expect(s.food).toBe(2 + 3);
+    expect(() => runAction(copy(s), 'ach', ['stage'], T0)).toThrow('ach not yet');
+    expect(() => runAction(copy(s), 'ach', ['nope'], T0)).toThrow('bad ach');
+    expect(ACH.every((a) => a.need.every((n, i) => i === 0 || n > a.need[i - 1]))).toBe(true);
+  });
+  it('도감: 잡은 몬스터가 쌓이고 별 하나에 골드 +1%', () => {
+    const s = squad();
+    s.train.atk = 100;
+    const d0 = teamDps(s);
+    const g0 = killGold(s);
+    online(s, 30);
+    expect(s.dex.slice(3, 6).reduce((a, b) => a + b, 0) + s.dex.slice(0, 3).reduce((a, b) => a + b, 0)).toBe(s.total);
+    expect(dexTotal(s)).toBeGreaterThanOrEqual(1);
+    const one = squad();
+    one.train.atk = 100;
+    one.dex[0] = 1;
+    one.dex[0] = 1000; one.dex[18] = 5; one.dex[1] = 1000; one.dex[2] = 1000; one.dex[19] = 20;
+    expect(dexTotal(one)).toBe(14);
+    expect(teamDps(one)).toBe(d0);
+    expect(killGold(one) / g0).toBeCloseTo(1 + 14 * B.dexRate, 1);
+    // 방치한 동안 잡은 것도 쌓인다
+    const idle = squad();
+    advance(idle, T0 + 3600_000);
+    expect(idle.dex[3] + idle.dex[4] + idle.dex[5]).toBeGreaterThan(idle.total);
+  });
+  it('옛 저장본(새 값이 없는 상태)도 읽힌다', () => {
+    const s = squad();
+    s.boss = 2; s.stage = 30;
+    runAction(s, 'boss', [], T0);
+    const old = JSON.parse(JSON.stringify(s));
+    for (const k of ['ult', 'ultN', 'autoUlt', 'wisp', 'buff', 'att', 'dg', 'shards', 'books', 'relic', 'kl', 'ach', 'dex', 'cnt']) delete old[k];
+    for (const k of ['left', 'my', 'inc', 'from', 'lim']) delete old.fight[k];
+    const c = cleanState(old, T0);
+    expect(c.relic.length).toBe(RELICS.length);
+    expect(c.dex.length).toBe(24);
+    expect(c.fight!.inc).toBe(0);
+    // 옛 싸움은 궁극기가 결과를 바꾸지 않는다 (대기 시간만 돈다)
+    const end = c.fight!.end;
+    runAction(c, 'ult', [0], T0 + 1000);
+    expect(c.fight!.end).toBe(end);
+    advance(c, T0 + 60_000);
+    expect(c.fight).toBe(null);
   });
 });

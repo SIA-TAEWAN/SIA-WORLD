@@ -60,6 +60,7 @@ async function createSupabaseApi(): Promise<IdleApi> {
  * 테스트 모드: 같은 규칙으로 이 기기(localStorage)에만 저장한다. 주소 옵션 (모두 한 번만 적용):
  *   &reset=1 처음부터 · &skip=6h 그만큼 지난 것처럼 · &stage=57 그 스테이지로 · &level=50 · &gold=100000 · &knights=4
  *   &boss=1 지금 스테이지의 보스에 진 상태로 · &pets=1 펫 여섯 마리와 먹이 · &gear=30 장비 30개 · &time=10 시간 10배
+ *   &shards=50 정령 조각 · &books=20 기술서 · &wisp=1 정령이 바로 나타남 · &dex=1 도감을 조금 채움
  */
 function createLocalApi(): IdleApi {
   const KEY = 'sia:idle:local';
@@ -92,6 +93,12 @@ function createLocalApi(): IdleApi {
   if (kn) { state.knights = (['fire', 'wind', 'water', 'earth'] as const).slice(0, Math.min(4, kn)); state.best = Math.max(state.best, 16); }
   if (params.get('boss') === '1') { state.stage = Math.ceil(state.stage / 10) * 10; state.best = Math.max(state.best, state.stage); state.boss = 2; state.fight = null; }
   if (params.get('pets') === '1') { state.pets = [1, 1, 1, 1, 1, 1]; state.food += 100; }
+  const shards = n('shards');
+  if (shards) state.shards += shards;
+  const books = n('books');
+  if (books) state.books += books;
+  if (params.get('wisp') === '1') state.wisp = 0;
+  if (params.get('dex') === '1') state.dex = state.dex.map((_, i) => (i % 5 === 4 ? 0 : i >= 18 ? 6 : 40 * (i + 1)));
   const gear = n('gear');
   if (gear) for (let i = 0; i < gear; i++) state.bag.push([i % 6, i % 7 === 0 ? 2 : i % 3 === 0 ? 1 : 0, Math.floor((state.stage - 1) / 10) + 1]);
   const skip = /^(\d+(?:\.\d+)?)([smh])$/.exec(params.get('skip') ?? '');
