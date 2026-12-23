@@ -499,6 +499,21 @@ export function recount(s: GameState) {
 }
 
 const UNIT: Record<Res, string> = { money: '돈', wood: '목재', stone: '돌' };
+
+/**
+ * 받침에 맞는 조사를 붙인다: josa('장터', '이', '가') → '장터가', josa('우물', '으로', '로') → '우물로' (ㄹ 받침은 '로').
+ * 한글 · 숫자로 끝나지 않는 말(영문 닉네임 …)은 알 수 없으니 '이(가)' 처럼 둘 다 적는다.
+ */
+export function josa(word: string, withFinal: string, without: string): string {
+  const c = word.charCodeAt(word.length - 1);
+  let final: number;
+  if (c >= 0xac00 && c <= 0xd7a3) final = (c - 0xac00) % 28;
+  // 숫자: 영(ㅇ) 일(ㄹ) 이 삼(ㅁ) 사 오 육(ㄱ) 칠(ㄹ) 팔(ㄹ) 구
+  else if (c >= 48 && c <= 57) final = [21, 8, 0, 16, 0, 0, 1, 8, 8, 0][c - 48];
+  else return withFinal === '으로' ? `${word}(으)로` : `${word}${withFinal}(${without})`;
+  if (withFinal === '으로') return word + (final === 0 || final === 8 ? '로' : '으로');
+  return word + (final ? withFinal : without);
+}
 const bump = (m: Record<string, number>, k: string) => {
   m[k] = (m[k] ?? 0) + 1;
 };
@@ -536,8 +551,8 @@ export function finishHeists(w: World, t: number): number {
     if (!h || h.at + CONST.heist_ms > t) continue;
     const name = defOf(b)?.name ?? '건물';
     const got = `${UNIT[h.res]} ${h.n.toLocaleString()}`;
-    sendMail(w, h.by, { t, by: b.o, text: `서리 성공! ${name}에서 ${got}을(를) 가져왔어요`, [h.res]: h.n });
-    sendMail(w, b.o, { t, by: h.by, text: `내 ${name}이(가) 서리당했어요 (${got}) · 하루 동안 복수 서리를 할 수 있어요`, revenge: true });
+    sendMail(w, h.by, { t, by: b.o, text: `서리 성공! ${name}에서 ${got} 챙겼어요`, [h.res]: h.n });
+    sendMail(w, b.o, { t, by: h.by, text: `내 ${josa(name, '이', '가')} 서리당했어요 (${got}) · 하루 동안 복수할 수 있어요`, revenge: true });
     bump(w.week.seori, h.by);
     bump(w.week.robbed, b.o);
     delete b.heist;
@@ -580,7 +595,7 @@ export function settle(s: GameState, t: number) {
     const fee = LANDMARK_UPKEEP[Math.min(3, landmarksOf(w, me))] * Math.min(days, 7);
     if (fee > 0) {
       p.money = Math.max(0, p.money - fee);
-      pushNews(p, { t, text: `랜드마크 유지비 ${fee.toLocaleString()} 을 냈어요` });
+      pushNews(p, { t, text: `랜드마크 유지비로 돈 ${fee.toLocaleString()} 냈어요` });
     }
     p.upkeepDay = today;
   }
@@ -861,7 +876,7 @@ export function demolish(s: GameState, id: unknown, t: number, sameNet = false):
   const lost = b.dev - Math.floor((b.dev * (100 - CONST.ruin_dev_loss_pct)) / 100);
   const name = d?.name ?? decoOf(b)?.name ?? '건물';
   sendMail(w, b.o, {
-    t, by: me, text: `오래 비운 사이 ${name}이(가) 철거됐어요 (쓴 비용 ${CONST.refund_pct}% 를 돌려받았어요)`,
+    t, by: me, text: `오래 비운 사이 ${josa(name, '이', '가')} 철거됐어요 (쓴 비용의 ${CONST.refund_pct}%를 돌려받았어요)`,
     money: Math.floor((spent.m * CONST.refund_pct) / 100), wood: Math.floor((spent.w * CONST.refund_pct) / 100), stone: Math.floor((spent.s * CONST.refund_pct) / 100),
     // 건물의 dev 는 땅에서 사라지므로, 남는 반을 keep 으로 돌려준다
     dev: b.dev - lost,
@@ -996,7 +1011,7 @@ export function mark(s: GameState, id: unknown, kv: unknown, t: number, sameNet 
   marks.push({ by: me, k: kv, t });
   b.marks = marks;
   p.markN += 1;
-  sendMail(w, b.o, { t, by: me, text: kv === 'heart' ? `💗 내 ${d!.name}에 하트를 남기고 갔어요 (수입 +${CONST.heart_pct}%, 7일)` : `✏️ 내 ${d!.name}에 낙서를 하고 갔어요 (건물 창에서 지울 수 있어요)` });
+  sendMail(w, b.o, { t, by: me, text: kv === 'heart' ? `💗 내 ${d!.name}에 하트를 남기고 갔어요 (수입 +${CONST.heart_pct}%, 7일)` : `✏️ 내 ${d!.name}에 낙서를 하고 갔어요 (건물을 눌러 지워요)` });
   return { k: kv };
 }
 

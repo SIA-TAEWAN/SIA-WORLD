@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { CONST, DAY, GOLD_MONEY, HOUR, MERCHANT_PRICE, MIN, TROPHY_NEED, dayHash, kstDay, kstHour, kstWeek } from '../../../supabase/functions/_shared/openvillage/data.ts';
-import { ageOf, eventNow, isWanted, newProfile, newWorld, pendingOf, rateOf, seoriPctFor, type GameState, type World } from '../../../supabase/functions/_shared/openvillage/rules.ts';
+import { ageOf, eventNow, isWanted, josa, newProfile, newWorld, pendingOf, rateOf, seoriPctFor, type GameState, type World } from '../../../supabase/functions/_shared/openvillage/rules.ts';
 import { runAction, type ActionCtx } from '../../../supabase/functions/_shared/openvillage/action.ts';
 import { cleanProfile, cleanWorld } from '../../../supabase/functions/_shared/openvillage/state-json.ts';
 
@@ -566,5 +566,19 @@ describe('옛 저장본', () => {
     b.world.items.fest0 = { id: 'fest0', o: '*', t: 'festival', x: 8, y: 8, lv: 1, acc: t, bank: 0, taken: 0, dev: 0, spent: { m: 0, w: 0, s: 0 }, tint: 0, donors: { a: 5, b: 3 } };
     expect(cleanWorld(JSON.parse(JSON.stringify(b.world)))).toEqual(b.world);
     expect(cleanProfile(JSON.parse(JSON.stringify(b.profile)), t + MIN)).toEqual(b.profile);
+  });
+});
+
+describe('조사 (받침에 맞게)', () => {
+  it('이/가 · 을/를 · 으로/로', () => {
+    expect(josa('장터', '이', '가')).toBe('장터가');
+    expect(josa('우물', '이', '가')).toBe('우물이');
+    expect(josa('논밭', '을', '를')).toBe('논밭을');
+    expect(josa('카페', '으로', '로')).toBe('카페로');
+    expect(josa('우물', '으로', '로')).toBe('우물로'); // ㄹ 받침
+    expect(josa('식당', '으로', '로')).toBe('식당으로');
+    expect(josa('시아7', '이', '가')).toBe('시아7이');
+    expect(josa('Tom', '이', '가')).toBe('Tom이(가)');
+    expect(josa('Tom', '으로', '로')).toBe('Tom(으)로');
   });
 });

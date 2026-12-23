@@ -136,7 +136,7 @@ export function startApp(ctx: AppCtx) {
   /** 유니폼 고르기: 열린 색은 눌러서 바꾸고, 잠긴 색은 여는 방법을 보인다 */
   function openUniforms() {
     const paint = () => {
-      pop(`<h2>👕 유니폼</h2><p class="hint">선수 테두리와 팀 표시 색이 바뀌어요 (능력치는 같아요). 대전에서 상대와 같은 색이면 상대가 빨강으로 보여요.</p>
+      pop(`<h2>👕 유니폼</h2><p class="hint">선수 테두리 색만 바뀌어요 · 상대와 색이 같으면 상대는 빨강</p>
         <div class="unigrid">${UNIFORMS.map((u) => {
           const ok = info.uniforms.includes(u.id);
           return `<button class="uni ${u.id === info.uniform ? 'sel' : ''} ${ok ? '' : 'locked'}" type="button" data-u="${u.id}" style="--uni:${u.color}"><i></i><b>${u.name}</b><small>${ok ? (u.id === info.uniform ? '입는 중' : '고르기') : `🔒 ${u.need}`}</small></button>`;
@@ -182,9 +182,9 @@ export function startApp(ctx: AppCtx) {
       <div class="optrow"><span>필살슛 컷인</span>${seg('cutin', [['full', '보통'], ['short', '짧게'], ['off', '끄기']])}</div>
       <div class="optrow"><span>버튼 크기</span>${seg('size', [['s', '작게'], ['m', '보통'], ['l', '크게']])}</div>
       <div class="optrow"><span>달리기 버튼</span>${seg('run', [['true', '보이기'], ['false', '숨기기']])}</div>
-      <div class="optrow"><span>왼손잡이 (좌우 바꾸기)</span>${seg('lefty', [['false', '끔'], ['true', '켬']])}</div>
-      <div class="optrow"><span>📳 진동</span>${seg('vibrate', [['true', '켬'], ['false', '끔']])}</div>
-      <div class="popbtns"><button class="btn" id="oSound">🎵 소리 설정</button><button class="btn primary" id="oClose">닫기</button></div>
+      <div class="optrow"><span>왼손잡이 배치</span>${seg('lefty', [['true', '켬'], ['false', '끔']])}</div>
+      <div class="optrow"><span>진동</span>${seg('vibrate', [['true', '켬'], ['false', '끔']])}</div>
+      <div class="popbtns"><button class="btn" id="oSound">🎵 소리</button><button class="btn primary" id="oClose">닫기</button></div>
       <p class="hint">${matchMedia('(pointer: coarse)').matches ? TOUCH_HINT : 'PC: 방향키 · J 던지기/받기 · K 패스 · L 받기 · Space 점프 · Shift 달리기 · Esc 멈춤'}</p>`);
     for (const s of $('pop').querySelectorAll<HTMLElement>('.seg')) {
       s.onclick = (e) => {
@@ -216,7 +216,7 @@ export function startApp(ctx: AppCtx) {
         <span class="no">${n}</span>${won ? '<span class="won">이김</span>' : ''}
         <img src="${yokaiUrl(cap.img!) ?? ''}" alt="" /><b>${t.emoji} ${esc(t.name)}</b><small>${locked ? '앞 팀을 이기면 열려요' : esc(t.desc)}</small></button>`;
     }).join('');
-    $('lgNote').textContent = `${LEVEL_NAME[opt.level]}: ${lv.cleared}/8 팀을 이겼어요${lv.champs ? ` · 우승 ${lv.champs}번` : ''} · 리그 ${info.leagueWins}승 (이길 때마다 새 선수)${lv.cleared >= 8 ? ' · 1번 팀부터 다시 하면 새 도전 (경기 수를 다시 세요)' : ''}${opt.level === 'easy' ? ' · 랭킹은 보통 이상' : ''}`;
+    $('lgNote').textContent = `${LEVEL_NAME[opt.level]} ${lv.cleared}/8${lv.champs ? ` · 우승 ${lv.champs}번` : ''} · 리그 ${info.leagueWins}승${info.leagueWins < 6 ? ' (다음 승리에 새 선수)' : ''}${lv.cleared >= 8 ? ' · 1번 팀부터 새 도전' : ''}${opt.level === 'easy' ? ' · 랭킹은 보통부터' : ''}`;
   }
   $('lgLevels').onclick = (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button');
@@ -246,7 +246,7 @@ export function startApp(ctx: AppCtx) {
   }
   function paintTeam() {
     const t = myTeam();
-    const titles: Record<TeamCtx['kind'], string> = { edit: '선수 · 팀 짜기', league: '리그 팀 짜기', practice: '연습 팀 짜기', pvp: '대전 팀 고르기', streak: '연승전 팀 짜기' };
+    const titles: Record<TeamCtx['kind'], string> = { edit: '선수 · 팀 짜기', league: '리그 팀 짜기', practice: '연습 팀 짜기', pvp: '대전 팀 짜기', streak: '연승전 팀 짜기' };
     $('tmTitle').textContent = titles[tctx.kind];
     $('tmPresets').innerHTML = [0, 1, 2].map((i) => `<button type="button" data-p="${i}" class="${i === preset ? 'sel' : ''}">팀 ${i + 1}</button>`).join('');
     $('tmSlots').innerHTML = t.map((c, i) => `<button class="slot ${i === slotSel ? 'sel' : ''}" type="button" data-s="${i}">${faceHtml(c, i === 3 ? '외야' : `내야${i + 1}`, i === 3 ? 'outf' : '')}</button>`).join('');
@@ -263,7 +263,7 @@ export function startApp(ctx: AppCtx) {
     ps.innerHTML = ([['one', '단판'], ['bo3', '3판 2선승']] as const).map(([v, l]) => `<button type="button" data-v="${v}" class="${v === opt.psets ? 'sel' : ''}">${l}</button>`).join('');
     const go = $('teamGo');
     go.textContent = tctx.kind === 'edit' ? '이 팀으로 ✔' : tctx.kind === 'pvp' ? '이 팀으로 ✔' : '경기 시작 ▶';
-    $('tmVs').textContent = tctx.kind === 'league' ? `VS ${LEAGUE[tctx.stage - 1].emoji} ${LEAGUE[tctx.stage - 1].name} (${LEVEL_NAME[tctx.level]} · 3판 2선승)` : tctx.kind === 'practice' ? 'VS 십이지 AI 팀 (기록 없음)' : tctx.kind === 'streak' ? `🔥 탈락한 선수는 다음 경기에 빠져요 · 이기면 한 명 복귀${info.streakBest ? ` · 최고 ${info.streakBest}연승` : ''}` : '내야 3명 + 외야 1명. 자리를 누르고 선수를 고르세요';
+    $('tmVs').textContent = tctx.kind === 'league' ? `VS ${LEAGUE[tctx.stage - 1].emoji} ${LEAGUE[tctx.stage - 1].name} · ${LEVEL_NAME[tctx.level]} · 3판 2선승` : tctx.kind === 'practice' ? '기록 없는 연습' : tctx.kind === 'streak' ? `🔥 탈락하면 다음 경기를 쉬어요 · 이기면 한 명 복귀${info.streakBest ? ` · 최고 ${info.streakBest}연승` : ''}` : '자리를 누르고 선수를 고르세요';
   }
   function paintInfo() {
     const d = CHARS[viewId as keyof typeof CHARS];
@@ -271,16 +271,16 @@ export function startApp(ctx: AppCtx) {
     const bar = (l: string, v: number) => `<div class="stat"><span>${l}</span><i><b style="width:${v * 20}%"></b></i></div>`;
     let lock = '';
     if (!open(viewId)) {
-      if (viewId === 'cat') lock = `<p class="hint">리그 ${CAT_NEED}승 뒤 해피코인 80개로 열 수 있어요 (지금 ${info.leagueWins}승)</p><button class="btn primary" id="buyCat" type="button">🐱 해피코인 80개로 열기</button>`;
+      if (viewId === 'cat') lock = `${info.leagueWins < CAT_NEED ? `<p class="hint">🔒 리그 ${CAT_NEED}승 뒤 열려요 (지금 ${info.leagueWins}승)</p>` : ''}<button class="btn primary" id="buyCat" type="button">🐱 해피코인 80개로 열기</button>`;
       else {
         const need = ['horse', 'sheep', 'monkey', 'rooster', 'dog', 'pig'].indexOf(viewId) + 1;
-        lock = `<p class="hint">🔒 리그에서 ${need}승 하면 열려요 (지금 ${info.leagueWins}승)</p>`;
+        lock = `<p class="hint">🔒 리그 ${need}승에 열려요 (지금 ${info.leagueWins}승)</p>`;
       }
     }
     // 잠긴 선수의 여는 방법 · 열기 버튼은 이름 바로 아래 (낮은 가로 화면에서 스크롤 칸 아래로 숨지 않게)
     $('tmInfo').innerHTML = `<h3>${d.emoji} ${d.name} <small>필살 걸음 ${d.step}걸음</small></h3>${lock}
       ${bar('힘', s.pow)}${bar('빠르기', s.spd)}${bar('받기', s.cat)}${bar('버티기', s.tuf)}
-      <p class="hint stathint">한 번 맞으면 탈락! 힘 = 공 빠르기 · 빠르기 = 달리기 · 받기 = 받기 여유 · 버티기 = 센 공(달리기 슛 · 필살) 받기</p>
+      <p class="hint stathint">힘 = 공 빠르기 · 버티기 = 센 공 받기</p>
       <div class="shot"><b>🏃 ${d.stepShot.name}</b><br/><em>${d.step}걸음째에 던지기 —</em> ${d.stepShot.desc}</div>
       <div class="shot"><b>🦘 ${d.jumpShot.name}</b><br/><em>달리다 점프, 가장 높을 때 던지기 —</em> ${d.jumpShot.desc}</div>`;
     const bc = document.getElementById('buyCat');
@@ -488,13 +488,15 @@ export function startApp(ctx: AppCtx) {
     }
     const m = e.m;
     const mvp = mvpOf(m, 0);
-    const rows = m.p.filter((q) => q.team === 0).map((q) => `<tr class="${q === mvp ? 'mvp' : ''}"><td>${q === mvp ? '⭐ ' : ''}${playerDef(q.id).emoji} ${esc(nameOf(q.id))}</td><td>${q.stats.hits}</td><td>${q.stats.catches}</td><td>${q.stats.specials}</td><td>${q.slot < 3 && q.st === 'out' ? (q.outT > 5000 ? '쉬는 중' : '탈락') : q.slot === 3 && q.i % 4 !== 3 ? '탈락' : '살아남음'}</td></tr>`).join('');
+    const mvpUrl = artUrl('mvp');
+    const mvpMark = mvpUrl ? `<img class="mvpic" src="${mvpUrl}" alt="MVP"> ` : '⭐ ';
+    const rows = m.p.filter((q) => q.team === 0).map((q) => `<tr class="${q === mvp ? 'mvp' : ''}"><td>${q === mvp ? mvpMark : ''}${playerDef(q.id).emoji} ${esc(nameOf(q.id))}${q.slot === 3 && q.i % 4 === 3 ? ' (외야)' : ''}</td><td>${q.stats.hits}</td><td>${q.stats.catches}</td><td>${q.stats.specials}</td><td>${q.slot < 3 && q.st === 'out' ? (q.outT > 5000 ? '쉬는 중' : '탈락') : q.slot === 3 ? (q.i % 4 !== 3 ? '탈락' : '-') : '살아남음'}</td></tr>`).join('');
     const cont = !!c.go;
     const no = pop(`<div class="res"><h2 class="${won ? 'win' : 'lose'}">${head}</h2>
       <p class="hint" data-nobrand>VS ${esc(c.foe)}</p>
       <table class="restab"><tr><th>선수</th><th>맞힘</th><th>받기</th><th>필살</th><th>상태</th></tr>${rows}</table>
       <div class="notes">${notes.join('')}</div>
-      <div class="popbtns">${cont ? '<button class="btn primary" id="sNext" type="button">다음 경기 ▶</button><button class="btn" id="sStop" type="button">여기서 끝내기</button>' : `<button class="btn primary" id="sAgain" type="button"${r === 'wait' ? ' disabled' : ''}>다시 도전</button><button class="btn" id="sHome" type="button"${r === 'wait' ? ' disabled' : ''}>메인으로</button>`}</div></div>`);
+      <div class="popbtns">${cont ? '<button class="btn primary" id="sNext" type="button">다음 경기 ▶</button><button class="btn" id="sStop" type="button">여기서 끝내기</button>' : `<button class="btn primary" id="sAgain" type="button"${r === 'wait' ? ' disabled' : ''}>다시 도전</button><button class="btn" id="sHome" type="button"${r === 'wait' ? ' disabled' : ''}>처음으로</button>`}</div></div>`);
     const on = (id: string, fn: () => void) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
     on('sNext', () => { if (view) return; enterLandscape(); closePop(); c.go?.(); });
     on('sStop', () => { closePop(); menuBgm(); if (c.stop) void api.forfeit(c.stop).then(() => refresh()); paintTitle(); show('title'); });
@@ -589,7 +591,7 @@ export function startApp(ctx: AppCtx) {
     const paint = () => {
       pop(`<div class="res"><h2 class="${won ? 'win' : b.last === -1 ? '' : 'lose'}">${b.k}세트 ${won ? '승리!' : b.last === -1 ? '무승부' : '패배'}</h2>
         <div class="setscore"><span data-nobrand>${esc(b.names[me])}</span><b>${b.score[me]} : ${b.score[1 - me]}</b><span data-nobrand>${esc(b.names[1 - me])}</span></div>
-        <p class="hint">2세트를 먼저 따면 이겨요 · 자리를 바꾸려면 두 선수를 차례로 눌러요 (마지막 칸이 외야)</p>
+        <p class="hint">먼저 2세트를 따면 승리 · 두 선수를 차례로 누르면 자리 바꾸기</p>
         <div class="slots" id="imSlots">${team.map((c, i) => `<button class="slot ${i === pick ? 'sel' : ''}" type="button" data-s="${i}">${faceHtml(c, i === 3 ? '외야' : `내야${i + 1}`, i === 3 ? 'outf' : '')}</button>`).join('')}</div>
         <div class="popbtns">${b.onGo ? `<button class="btn primary" id="imGo" type="button">${b.k + 1}세트 시작 ▶</button>` : `<span class="hint" id="imWait">${waitText()}</span>`}</div></div>`);
       $('imSlots').onclick = (e) => {
@@ -644,14 +646,14 @@ export function startApp(ctx: AppCtx) {
     // 진 까닭을 모르면 다시 하지 않는다 — 리그 · 연습에서 지면 한 줄 요령 (받기를 한 번도 못 했으면 받기부터)
     const caught = m.p.some((q) => q.team === side && q.stats.catches > 0);
     const tip = rc.kind !== 'pvp' && !won && !draw && e.how === 'normal'
-      ? caught ? '요령: 달리다가 필살 걸음째에 던지면 필살슛! (걸음 수는 선수 정보에)' : '요령: 공이 날아오면 몸에 닿기 직전에 큰 [받기] 버튼 — 받으면 우리 공이 돼요'
+      ? caught ? '요령: 달리다 필살 걸음째에 던지면 필살슛! (걸음 수는 선수 정보에)' : '요령: 공이 닿기 직전에 [받기] — 받으면 우리 공!'
       : '';
     let next = '';
     let champ = false;
     if (rc.kind === 'league') {
       const r = rc.res;
       if (r === 'wait') notes.push('<span>기록하는 중…</span>');
-      else if (!r) notes.push(`<span>기록을 보내지 못했어요 — 다음에 다시 보낼게요${won && rc.stage < 8 ? ' (다음 팀은 기록이 들어간 뒤 열려요)' : ''}</span>`);
+      else if (!r) notes.push(`<span>기록을 못 보냈어요 · 다음에 다시 보낼게요${won && rc.stage < 8 ? ' (보내지면 다음 팀이 열려요)' : ''}</span>`);
       else if (!r.recorded) notes.push(`<span>기록하지 않았어요 (${esc(REASON[r.reason ?? ''] ?? r.reason ?? '')})</span>`);
       else {
         if (r.gotCoin) notes.push('<span class="tag">🪙 해피코인 +1</span>');
@@ -670,7 +672,7 @@ export function startApp(ctx: AppCtx) {
       <p class="hint">${esc([setLine, e.sets && e.how === 'normal' ? '' : why].filter(Boolean).join(' · ') || why)}</p>${tip ? `<p class="hint tip">${esc(tip)}</p>` : ''}
       <table class="restab"><tr><th>선수</th><th>맞힘</th><th>받기</th><th>필살</th><th>상태</th></tr>${rows}</table>
       <div class="notes">${notes.join('')}</div>
-      <div class="popbtns">${next}<button class="btn ${next || hold ? '' : 'primary'}" id="rAgain"${hold ? ' disabled' : ''}>${rc.kind === 'pvp' ? '방으로' : '다시하기'}</button>${rc.kind !== 'pvp' && !next ? '<button class="btn" id="rTeam">팀 바꾸기</button>' : ''}<button class="btn" id="rHome">메인으로</button></div></div>`);
+      <div class="popbtns">${next}<button class="btn ${next || hold ? '' : 'primary'}" id="rAgain"${hold ? ' disabled' : ''}>${rc.kind === 'pvp' ? '방으로' : '다시 하기'}</button>${rc.kind !== 'pvp' && !next ? '<button class="btn" id="rTeam">팀 바꾸기</button>' : ''}<button class="btn" id="rHome">처음으로</button></div></div>`);
     const nx = document.getElementById('rNext');
     if (nx && rc.kind === 'league') nx.onclick = () => { closePop(); menuBgm(); openTeam({ kind: 'league', level: rc.level, stage: rc.stage + 1 }); };
     // 다시하기 = 같은 팀으로 바로 한 판 더 (한 번 누르기). 팀을 바꾸려면 [팀 바꾸기]
@@ -846,7 +848,7 @@ export function startApp(ctx: AppCtx) {
     const ps = r.players;
     const card = (p: (typeof ps)[number] | undefined, i: number) => (p
       ? `<div class="panel pcard"><h3 data-nobrand><i class="unidot" style="--uni:${uniformOf(p.uniform).color}"></i>${i === 0 ? '👑 ' : ''}${esc(p.name)}${p.id === ctx.me.id ? ' (나)' : ''}</h3><div class="faces">${(p.team ?? []).map((c, k) => faceHtml(c, k === 3 ? '외' : '', k === 3 ? 'outf' : '')).join('')}</div><span class="state ${p.ready ? 'ok' : ''}">${p.busy ? '경기 중' : p.ready ? '준비 완료' : '준비 중…'}</span></div>`
-      : '<div class="panel pcard empty">상대를 기다리는 중…<br/>🔗 링크를 보내 친구를 불러요</div>');
+      : '<div class="panel pcard empty">상대를 기다리는 중…<br/>🔗 초대 링크를 보내 보세요</div>');
     $('rmCards').innerHTML = `${card(ps[0], 0)}<span class="vsmark">VS</span>${card(ps[1], 1)}`;
     $('rmReady').textContent = reporting ? '결과 보내는 중…' : r.meta.ready ? '준비 취소' : '준비';
     $('rmReady').toggleAttribute('disabled', reporting);
@@ -867,7 +869,7 @@ export function startApp(ctx: AppCtx) {
     if (!room) return;
     const url = new URL(location.href);
     url.search = `?room=${room.code}`;
-    try { await navigator.clipboard.writeText(url.href); toast('초대 링크를 복사했어요'); } catch { toast(url.href); }
+    try { await navigator.clipboard.writeText(url.href); toast('초대 링크를 복사했어요'); } catch { toast(`복사하지 못했어요 · 방 코드 ${room.code} 를 알려 주세요`); }
   };
 
   /** 세트 사이 쉬는 시간 (대전, 초) · 손님이 다음 세트 알림을 기다리는 한도 (초) */

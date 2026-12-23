@@ -87,7 +87,7 @@ button{font:inherit;color:inherit}
 
 /* ---------------- 시아피구 ---------------- */
 body{background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 55%,var(--sky-bottom) 100%) fixed}
-.note{margin-top:8px;font-size:14px;color:var(--white);-webkit-text-stroke:1px var(--ink);paint-order:stroke fill;text-align:center}
+.note{margin-top:8px;font-size:14px;line-height:1.2;color:var(--white);text-align:center;background:rgba(42,26,16,.5);border-radius:14px;padding:3px 14px}
 .teamcard{flex:none;background:var(--panel);border:3px solid var(--ink);border-radius:20px;box-shadow:0 5px 0 var(--ink);padding:8px 10px 10px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;font:inherit}
 .teamcard .faces{display:grid;grid-template-columns:repeat(2,minmax(0,72px));gap:6px}
 .teamcard small{font-size:13px;color:var(--ink-soft)}
@@ -97,7 +97,8 @@ body{background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 55%,var(-
 .face.outf{background:radial-gradient(circle,#FFF4C2,#FFC2CF 75%)}
 .face.empty{background:var(--track);border-style:dashed;border-color:var(--empty-line);color:var(--ink-soft)}
 .seg{display:flex;gap:4px;background:var(--pill);border-radius:999px;padding:3px}
-.seg button{border:0;border-radius:999px;background:transparent;color:var(--white);padding:4px 12px;font:inherit;font-size:15px;cursor:pointer;min-height:34px}
+.seg button{border:0;border-radius:999px;background:transparent;color:var(--white);padding:4px 12px;font:inherit;font-size:15px;cursor:pointer;min-height:38px;white-space:nowrap}
+.pop .seg button{min-height:34px}
 .seg button.sel{background:var(--white);color:var(--ink)}
 
 /* 리그 */
@@ -117,7 +118,7 @@ body{background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 55%,var(-
 .tmwrap{flex:1;display:flex;gap:12px;min-height:0;align-items:stretch;padding-top:4px}
 .tmleft{flex:1;display:flex;flex-direction:column;gap:8px;min-height:0}
 .slots{display:flex;gap:8px;justify-content:center}
-.slot{width:clamp(56px,15vh,80px);cursor:pointer;padding:0;font:inherit}
+.slot{width:clamp(56px,15vh,80px);cursor:pointer;padding:0;font:inherit;background:none;border:0;border-radius:16px}
 .slot.sel{box-shadow:0 0 0 4px var(--primary)}
 .chargrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;align-content:start;overflow:auto;min-height:0}
 .ch{position:relative;aspect-ratio:1/1.1;background:var(--white);border:3px solid var(--line-soft);border-radius:14px;padding:2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;font:inherit;color:inherit}
@@ -141,7 +142,8 @@ body{background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 55%,var(-
 .shot em{font-style:normal;color:var(--ink-soft)}
 .charinfo .btn{font-size:15px;min-height:40px}
 .tmbar{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:10px;padding-top:6px}
-.tmbar .vs{flex:1;color:var(--white);-webkit-text-stroke:1px var(--ink);paint-order:stroke fill;font-size:16px}
+.tmbar .vs{flex:0 1 auto;margin-right:auto;color:var(--white);font-size:15px;line-height:1.2;background:rgba(42,26,16,.55);border-radius:14px;padding:4px 14px}
+.tmbar .vs:empty{display:none}
 
 /* 대전 */
 .pvwrap{flex:1;display:flex;gap:12px;min-height:0;padding-top:6px}
@@ -164,7 +166,9 @@ body{background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 55%,var(-
 .pcard .faces{display:grid;grid-template-columns:repeat(4,minmax(0,52px));gap:4px}
 .pcard .state{font-size:15px;border-radius:999px;padding:1px 12px;background:var(--track)}
 .pcard .state.ok{background:var(--win);color:var(--white)}
-.pcard.empty{justify-content:center;color:var(--ink-soft)}
+.pcard.empty{justify-content:center;color:var(--ink-soft);text-align:center;border-style:dashed;border-color:var(--empty-line);box-shadow:none;background:rgba(255,248,232,.7)}
+#rmNote{align-self:center;margin-top:10px;color:var(--white);background:rgba(42,26,16,.55);border-radius:999px;padding:3px 16px}
+#rmNote:empty{display:none}
 .vsmark{align-self:center;font-size:34px;color:var(--white);-webkit-text-stroke:2px var(--ink);paint-order:stroke fill}
 .rmbtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:10px}
 
@@ -224,7 +228,8 @@ body{background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 55%,var(-
 @keyframes hintme{50%{box-shadow:0 0 0 6px rgba(255,255,255,.9),0 0 0 10px var(--primary)}}
 .emotes{position:absolute;left:50%;top:calc(48px + var(--safe-t));transform:translateX(-50%);display:flex;gap:4px}
 .emotes.hidden{display:none}
-.emotes button{font-size:18px;background:rgba(255,255,255,.6);border:2px solid var(--ink);border-radius:999px;width:34px;height:34px;padding:0;cursor:pointer}
+.emotes button{font-size:20px;background:rgba(255,248,232,.9);border:2px solid var(--ink);border-radius:999px;width:40px;height:40px;padding:0;cursor:pointer}
+.emotes:not(.hidden)~.coach{top:calc(max(4px,var(--safe-t)) + clamp(48px,13vh,66px) + 44px)}
 .emobubble{position:absolute;top:calc(92px + var(--safe-t));font-size:42px;opacity:0;transition:opacity .2s;pointer-events:none}
 .emobubble.on{opacity:1}
 .emobubble.l{left:18%}
@@ -256,7 +261,7 @@ body{background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 55%,var(-
 .cbtn.act{width:calc(var(--b)*1.3);height:calc(var(--b)*1.3);font-size:calc(var(--b)*.25);background:rgba(127,211,255,.85)}
 .controls.holding .cbtn.act{background:rgba(255,77,109,.88);color:var(--white)}
 /* 패스: 던지기/받기 바로 위, 작게 (공을 들었을 때만 진하게) */
-.cbtn.pass{--b:calc(clamp(38px,10.5vh,50px) * var(--bs,1));font-size:calc(var(--b)*.22)}
+.cbtn.pass{--b:calc(clamp(44px,11.5vh,52px) * var(--bs,1));font-size:calc(var(--b)*.22)}
 .controls.holding .cbtn.pass{background:rgba(255,211,77,.85)}
 .cbtn.run{--b:calc(clamp(44px,12vh,58px) * var(--bs,1));background:rgba(255,224,102,.55);font-size:calc(var(--b)*.2)}
 body.lefty .joyzone{left:auto;right:0}
@@ -274,7 +279,7 @@ body.bs-l{--bs:1.18}
   .menu .big{min-height:50px;font-size:23px}
   .btn{min-height:42px;font-size:16px}
   .teamcard .faces{grid-template-columns:repeat(2,minmax(0,58px))}
-  .lgt small{display:none}
+  .optrow{margin:4px 0}
   .pop{padding:10px 14px 12px}
   .pop h2{font-size:22px}
 }
