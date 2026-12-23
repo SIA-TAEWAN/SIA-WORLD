@@ -1,0 +1,65 @@
+/**
+ * HAPPY WORLD 공통 모듈(shared/*.js) 연결. 공통 모듈은 빌드에 넣지 않고 실행 중에 ../../shared/ 에서 불러온다
+ * (로비와 같은 Supabase 클라이언트 · 로그인 세션을 쓴다).
+ */
+/** 공용 Supabase 클라이언트에서 쓰는 부분만 */
+export interface SupabaseClient {
+  functions: { invoke(name: string, opts: { body: unknown }): Promise<{ data: unknown; error: unknown }> };
+  rpc(name: string, args?: Record<string, unknown>): PromiseLike<{ data: unknown; error: { message: string } | null }>;
+}
+
+export interface WorldUser { userId: string; loginId: string; nickname: string; isAdmin?: boolean }
+interface AuthModule {
+  requireLogin(): Promise<WorldUser>;
+  onSignedOut(cb: () => void): () => void;
+  loginUrl(redirect?: string): string;
+}
+/** HAPPY WORLD 최상위 (games/hduel/ 에서 두 단계 위) */
+const root = () => new URL('../../', document.baseURI);
+export const worldHome = () => new URL('index.html', root()).href;
+const load = <T>(file: string) => import(/* @vite-ignore */ new URL(`shared/${file}`, root()).href) as Promise<T>;
+
+let authMod: Promise<AuthModule> | null = null;
+export function loadAuth(): Promise<AuthModule> {
+  authMod ??= load<AuthModule>('auth.js');
+  authMod.catch(() => (authMod = null));
+  return authMod;
+}
+let supaMod: Promise<{ supabase: SupabaseClient }> | null = null;
+export async function worldSupabase(): Promise<SupabaseClient> {
+  supaMod ??= load<{ supabase: SupabaseClient }>('supabase.js');
+  supaMod.catch(() => (supaMod = null));
+  return (await supaMod).supabase;
+}
+/** 로비와 같은 랭킹 창을 해피듀얼 탭으로 연다. 못 불러오면 false */
+export async function openWorldRanking(meId: string): Promise<boolean> {
+  try {
+    const m = await load<{ openRanking(o: { meId?: string | null; first?: string }): () => void }>('ranking-dialog.js');
+    m.openRanking({ meId, first: 'hduel' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+export interface SoundModule {
+  isMuted(): boolean;
+  openSoundSettings(onClose?: () => void): HTMLElement;
+  onMuteChange(cb: (m: boolean) => void): () => void;
+  playBgm(game: string, scene?: string): void;
+  stopBgm(): void;
+}
+let soundMod: Promise<SoundModule> | null = null;
+export function loadSound(): Promise<SoundModule> {
+  soundMod ??= load<SoundModule>('sound.js');
+  soundMod.catch(() => (soundMod = null));
+  return soundMod;
+}
+/** 접속 인원 채널 (로비에 인원이 보인다). 못 하면 조용히 넘어간다 */
+export async function enterLobby(user: WorldUser): Promise<void> {
+  try {
+    const m = await load<{ enterGame(topic: string, user: WorldUser): Promise<unknown> }>('presence.js');
+    await m.enterGame('hduel-lobby', user);
+  } catch {
+    /* 인원 표시만 빠진다 */
+  }
+}
