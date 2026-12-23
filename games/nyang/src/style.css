@@ -752,3 +752,32 @@ img.ico{width:1.3em;height:1.3em;object-fit:contain;display:inline-block;vertica
 .acts .btn img.ico{width:30px;height:30px}
 .iconbtn img.ico{width:24px;height:24px;display:block;vertical-align:0}
 .rb-ico img.ico{width:26px;height:26px;display:block}
+
+/* ---------- 화면 효과 (fx.ts): 엽전 날아가기 · 숫자 통통 · 친밀도 단계 축하 ---------- */
+.fx-coin{position:fixed;z-index:4600;pointer-events:none;width:22px;height:22px}
+.fx-bump{animation:fx-bump .38s cubic-bezier(.3,1.6,.5,1)}
+@keyframes fx-bump{30%{transform:scale(1.18);filter:brightness(1.2)}}
+.lvup{position:fixed;inset:0;z-index:4500;pointer-events:none;display:grid;place-items:center;overflow:hidden;animation:lv-out .4s ease-in 2s forwards}
+.lvup>*{grid-area:1/1}
+.lv-rays{position:absolute;left:50%;top:50%;margin:-75vmax 0 0 -75vmax;width:150vmax;height:150vmax;border-radius:50%;background:repeating-conic-gradient(color-mix(in srgb,var(--primary) 55%,transparent) 0 9deg,transparent 9deg 18deg);-webkit-mask:radial-gradient(circle,#000 0,#000 12%,transparent 38%);mask:radial-gradient(circle,#000 0,#000 12%,transparent 38%);animation:lv-rays 2.4s linear,lv-in .3s ease-out}
+.lv-core{display:grid;place-items:center;animation:lv-pop .6s cubic-bezier(.3,1.7,.5,1)}
+.lv-core>*{grid-area:1/1}
+.lv-core b{font-weight:normal;font-size:150px;line-height:1;color:var(--pink);-webkit-text-stroke:6px var(--outline);paint-order:stroke fill;animation:lv-beat .5s ease-in-out .6s 3}
+.lv-core span{position:relative;font-size:34px;color:var(--white);-webkit-text-stroke:5px var(--outline);paint-order:stroke fill;margin-top:-6px}
+.lv-h{font-style:normal;font-size:26px;color:var(--pink);-webkit-text-stroke:3px var(--outline);paint-order:stroke fill;opacity:0;animation:lv-h .9s cubic-bezier(.1,.7,.3,1) var(--t,0ms) forwards}
+@keyframes lv-in{from{opacity:0}}
+@keyframes lv-out{to{opacity:0}}
+@keyframes lv-rays{to{transform:rotate(60deg)}}
+@keyframes lv-pop{from{transform:scale(.2);opacity:0}}
+@keyframes lv-beat{50%{transform:scale(1.12)}}
+@keyframes lv-h{0%{opacity:1;transform:rotate(var(--a)) translateY(-30px) rotate(calc(-1 * var(--a))) scale(.4)}70%{opacity:1}100%{opacity:0;transform:rotate(var(--a)) translateY(calc(-1 * var(--d))) rotate(calc(-1 * var(--a))) scale(1.1)}}
+.lvup.still .lv-rays,.lvup.still .lv-core,.lvup.still .lv-core b{animation:none}
+/* 창이 뜰 때 통 */
+.dim>.panel:not(.sheet){animation:panel-in .22s cubic-bezier(.3,1.5,.5,1)}
+@keyframes panel-in{from{transform:scale(.88) translateY(12px);opacity:0}}
+/* 움직임 줄이기: 끝없이 도는 꾸밈 움직임(둥실 · 흔들 · 반짝)을 멈춘다. 놀이에 쓰는 움직임(공 · 레이저 · 새 · 나비)은 그대로 */
+@media (prefers-reduced-motion:reduce){
+  .prop .alert,.prop.need .pic,.flies i,.bag,.comb,.can,.face-fx .spark::before,.face-fx .spark::after,.prop.present .pic,.prop.present .sparkle,
+  .pot.ready .pot-img,.pot.ready>svg,.pot .sparkle,.pot .drop,.adoptbtn,.navbtn.ready,.furn .peek i,.furn.occupied .pic{animation:none}
+  .dim>.panel:not(.sheet),.fx-bump,.bubble.pop{animation:none}
+}
