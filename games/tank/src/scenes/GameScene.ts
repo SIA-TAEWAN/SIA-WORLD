@@ -288,6 +288,9 @@ class TankView {
   }
 }
 
+/** 움직임 줄이기 설정: 번쩍 · 센 흔들림 · 느린 장면 · 축하 뜀을 뺀다 */
+const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export class GameScene extends Phaser.Scene {
   private cfg!: GameConfig;
   private match!: Match;
@@ -1853,7 +1856,8 @@ export class GameScene extends Phaser.Scene {
         v.hp = Math.max(0, v.hp - e.amount);
         v.drawHp();
         v.hurt();
-        this.floatText(v.x, v.y - 60, `${e.direct ? '직격! ' : ''}-${e.amount}`, e.direct ? '#ffdd33' : '#ff6b6b');
+        // 피해가 클수록 글자가 크다 (22 ~ 40px)
+        this.floatText(v.x, v.y - 60, `${e.direct ? '직격! ' : ''}-${e.amount}`, e.direct ? '#ffdd33' : '#ff6b6b', Math.round(Math.min(40, 20 + e.amount * 0.22 + (e.direct ? 4 : 0))));
         break;
       }
       case 'poisoned': {
@@ -1912,8 +1916,9 @@ export class GameScene extends Phaser.Scene {
         const v = this.views[e.target];
         this.time.delayedCall(250, () => {
           v.kill();
+          this.koFx(v.x, v.y);
           this.puff(v.x, v.y - 12, 0x444444, 14);
-          this.floatText(v.x, v.y - 80, 'K.O.', '#ffffff');
+          this.floatText(v.x, v.y - 80, 'K.O.', '#ffffff', 40);
         });
         break;
       }
@@ -1944,8 +1949,11 @@ export class GameScene extends Phaser.Scene {
     const m = this.match;
     // 배경음: 내 편이 이겼으면 승리 곡, 졌거나 비겼으면 패배 곡 (백발백중은 승패가 없어 승리 곡). 결과 화면까지 이어진다
     const mine = m.tanks.filter((t) => (this.cfg.net ? t.idx === this.cfg.net.myIdx : !t.ai));
-    music.play(m.practice || mine.some((t) => t.team === m.winner) ? 'win' : 'lose');
-    sfx.win();
+    const won = m.practice || mine.some((t) => t.team === m.winner);
+    music.play(won ? 'win' : 'lose');
+    if (won) sfx.win();
+    else sfx.lose();
+    this.celebrate();
     const summary: MatchSummary = {
       winner: m.winner as 0 | 1 | -1,
       turns: m.turn,
@@ -1956,6 +1964,43 @@ export class GameScene extends Phaser.Scene {
     };
     this.time.delayedCall(1400, () => this.cfg.onEnd(summary));
   }
+
+  /** 결과 화면이 뜨기 전 1.4초: 이긴 탱크들이 폴짝 뛰고 머리 위로 별 · 색종이가 터진다 (화면만) */
+  private celebrate() {
+    const m = this.match;
+    if (CALM || m.practice || m.winner === null || m.winner < 0) return;
+    const cols = [0xffd23a, 0xff5a8a, 0x4aa8ff, 0x6fdc8c, 0xffffff];
+    this.views.forEach((v, i) => {
+      if (!v.t.alive || v.t.team !== m.winner) return;
+      this.tweens.add({ targets: v.rig, y: v.rig.y - 16, duration: 170, ease: 'Quad.easeOut', yoyo: true, repeat: 2, delay: 120 + i * 90 });
+      for (let b = 0; b < 3; b++) {
+        this.time.delayedCall(150 + b * 330 + i * 90, () => {
+          this.puff(v.x, v.y - 46, cols[(b + i) % cols.length], 6);
+          for (let k = 0; k < 7; k++) {
+            const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+            const d = 40 + Math.random() * 50;
+            const st = this.add.image(v.x, v.y - 40, 'fx-star').setDepth(41).setTint(cols[k % cols.length]).setScale(0.2 + Math.random() * 0.25);
+            this.tweens.add({ targets: st, x: v.x + Math.cos(a) * d, y: v.y - 40 + Math.sin(a) * d, angle: (Math.random() - 0.5) * 240, alpha: 0, duration: 620 + Math.random() * 260, ease: 'Cubic.easeOut', onComplete: () => st.destroy() });
+          }
+        });
+      }
+    });
+  }
+
+  /** K.O. 순간: 큰 폭발 · 번쩍 · 센 흔들림 + 연출(트윈)만 잠깐 느리게. 판 진행(타이머) · 계산은 그대로 */
+  private koFx(x: number, y: number) {
+    this.fx.boom(x, y - 10, 54, true);
+    sfx.boom(true);
+    if (CALM) return;
+    this.cameras.main.flash(160, 255, 244, 214);
+    this.cameras.main.shake(460, 0.018);
+    this.tweens.timeScale = this.speed * 0.35;
+    window.clearTimeout(this.slowT);
+    this.slowT = window.setTimeout(() => {
+      if (this.sys.isActive()) this.tweens.timeScale = this.speed;
+    }, 380);
+  }
+  private slowT = 0;
 
   // ---------- 감정 표현 ----------
 
@@ -2024,12 +2069,17 @@ export class GameScene extends Phaser.Scene {
     this.fx.puff(x, y, color, n);
   }
 
-  private floatText(x: number, y: number, s: string, color: string) {
+  private floatText(x: number, y: number, s: string, color: string, size = 22) {
     const t = this.add
-      .text(x, y, s, { fontFamily: 'Jua, sans-serif', fontSize: '22px', color, stroke: '#2a1a10', strokeThickness: 5 })
+      .text(x, y, s, { fontFamily: 'Jua, sans-serif', fontSize: `${size}px`, color, stroke: '#2a1a10', strokeThickness: size > 30 ? 6 : 5 })
       .setOrigin(0.5)
       .setDepth(40);
-    this.tweens.add({ targets: t, y: y - 40, alpha: 0, duration: 1300, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+    // 통 튀어나왔다가 떠오르며 사라진다 (큰 글자일수록 크게 튄다)
+    if (!CALM) {
+      t.setScale(0.4);
+      this.tweens.add({ targets: t, scale: { from: 0.4, to: 1 }, duration: 240, ease: size > 30 ? 'Back.easeOut' : 'Quad.easeOut' });
+    }
+    this.tweens.add({ targets: t, y: y - 40 - (size - 22), alpha: 0, duration: 1300, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
   }
 }
 
