@@ -42,6 +42,7 @@ export function playMinigame(kind: MiniGame, shopName: string): Promise<number |
         return done(null);
       }
       const s = Math.max(0, Math.min(100, Math.round(score)));
+      info.textContent = '';
       body.innerHTML = `<div class="mg-result"><div class="big">${s}점</div><p>${s >= 80 ? '최고의 알바생!' : s >= 50 ? '수고했어요!' : '다음엔 더 잘할 거예요'}</p><button class="btn primary" id="mgOk">품삯 받기</button></div>`;
       body.querySelector('#mgOk')!.addEventListener('click', () => {
         wrap.remove();
@@ -137,6 +138,10 @@ function stack(c: Ctx) {
   const cv = c.body.querySelector('canvas')!;
   const g = cv.getContext('2d')!;
   const W = 300, BOX = 34, START = 90;
+  // 색은 shared/theme.css 의 값 (캔버스라 변수를 읽어 온다)
+  const css = getComputedStyle(document.documentElement);
+  const tok = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+  const COL = { bg: tok('--track', '#EEE2C8'), moving: tok('--primary-light', '#FFE066'), box: tok('--charge-crate', '#D9A05B'), line: tok('--outline', '#2A1A10') };
   const placed: { x: number; w: number }[] = [{ x: (W - START) / 2, w: START }];
   let x = 0, dir = 1, speed = 2.2, score = 0, raf = 0;
   const step = () => {
@@ -144,7 +149,7 @@ function stack(c: Ctx) {
     x += dir * speed;
     if (x < 0 || x + w > W) dir *= -1;
     g.clearRect(0, 0, W, 360);
-    g.fillStyle = '#efe6d8';
+    g.fillStyle = COL.bg;
     g.fillRect(0, 0, W, 360);
     placed.forEach((p, i) => box(p.x, 360 - (i + 1) * BOX, p.w));
     box(x, 360 - (placed.length + 1) * BOX - 10, w, true);
@@ -155,8 +160,8 @@ function stack(c: Ctx) {
   const boxUrl = ownArt('box');
   if (boxUrl) boxImg.src = boxUrl;
   const box = (bx: number, by: number, bw: number, moving = false) => {
-    g.fillStyle = moving ? '#ffcc80' : '#c58b4e';
-    g.strokeStyle = '#5a3b1c';
+    g.fillStyle = moving ? COL.moving : COL.box;
+    g.strokeStyle = COL.line;
     g.lineWidth = 2;
     g.fillRect(bx, by, bw, BOX - 2);
     if (boxImg.complete && boxImg.naturalWidth) {
