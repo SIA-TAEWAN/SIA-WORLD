@@ -49,3 +49,15 @@
 - 그림: `shared/images/pixelfx/<이름>.webp` — pixelfx (MIT, © Patch · Hugo Duprez, https://github.com/patch-gg/pixelfx, 라이선스 `shared/images/pixelfx/LICENSE.txt`) 의 효과를 `art/pixelfx/build.py` 로 구운 것. 원본 id 는 `shared/pixelfx-pack.js` 의 `src`.
 - 재생: `shared/pixelfx.js` (`src/ui/draw.ts`). 화면 그리기에만 쓰고 규칙 · 서버 검증과는 무관. 그림을 못 읽으면 효과만 빠지고 원래 코드 효과는 그대로.
 - 쓰는 곳: 천둥 북 번개 `bolt` 6줄 (못 읽으면 예전 코드 번개), 근접 맞음 `hit`, 쓰러짐 `poof`, 성 큰 피해 `boom`, 얼음 `frost`, 땅울림 `blunt` (한 번에 36개까지).
+
+## 판본 2 그림 (2026-12-23 — 코드 그림, SpriteCook 다시 그리기 후보)
+
+새 그림 파일은 없다. 모두 코드로 그렸고, 나중에 SpriteCook 으로 다시 그릴 후보다.
+
+| 무엇 | 어디 | 메모 |
+|---|---|---|
+| 얼음 종 · 보급 나팔 단추 그림 | `src/ui/battle.ts` `BELL_SVG` · `HORN_SVG` (48×48 SVG, 천둥 북은 기존 `drum.webp`) | 출전 준비 · 대기실의 고르기 단추는 이모지 🥁 🔔 📯 |
+| 얼음 종 효과 | `src/ui/draw.ts` `case 'skill'` — 내 성 앞 5곳에 얼음색 고리 + pixelfx `frost`, 약한 흔들림 | pixelfx 그림을 못 읽으면 고리만 |
+| 보급 나팔 효과 | 같은 곳 — 내 성 위에 금색 고리 3개 + '기운 +35' 글자 | |
+| 금지된 카드 | `src/style.css` `.card.banned` (회색 + 🚫 + '금지'), 밴 창 `.bancard` | 영웅 얼굴은 기존 `faceUrl` |
+| 다시 보기 표시 | `#repTag` (분홍 알약 '🎬 다시 보기'), `#repExit` | |

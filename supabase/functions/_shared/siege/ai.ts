@@ -6,7 +6,7 @@
  * 같은 씨앗 · 같은 판 상태면 같은 입력을 낸다 (AI 난수는 시뮬 난수와 따로). 입력은 기록해서 replay 로 다시 돌릴 수 있다.
  * 요괴 쪽(혼자하기 1편)은 이 AI 가 아니라 sim.ts 의 요괴 지휘가 움직인다.
  */
-import { CASTLE_FRONT_PX, DRUM, FOE, HERO, HEROES, JAR, MILLI, SUB, type HeroDef } from './data.ts';
+import { BELL, CASTLE_FRONT_PX, DRUM, FOE, HERO, HEROES, HORN, JAR, MILLI, SUB, type HeroDef } from './data.ts';
 import { Rng, mixSeed } from './rng.ts';
 import { dirOf, drumReady, energyMax, summonBlock, type Input, type Side, type Sim, type Unit } from './sim.ts';
 
@@ -95,7 +95,7 @@ export class SiegeAi {
   private easy(sim: Sim): Input[] {
     const out: Input[] = [];
     const me = this.side;
-    if (drumReady(sim, me) && this.near(sim, DRUM.range).n >= 5) out.push(this.input(sim, 'drum'));
+    if (drumReady(sim, me) && this.wantSkill(sim, false, this.near(sim, 900).n)) out.push(this.input(sim, 'drum'));
     if (sim.jar[me] === 0 && sim.tick > 900 && sim.energy[me] >= 70 * MILLI && this.rng.chance(15)) {
       out.push(this.input(sim, 'jar'));
       return out;
@@ -103,6 +103,24 @@ export class SiegeAi {
     const ok = this.ready(sim);
     if (ok.length && this.rng.chance(55)) out.push(this.input(sim, 'summon', this.rng.pick(ok)));
     return out;
+  }
+
+  /**
+   * 성 필살기를 지금 쓸까 (게이지가 찼을 때만 부른다). 천둥 북은 판본 1 과 같은 판단.
+   * 얼음 종은 닿는 거리(BELL.range)만 넓혀 같은 기준, 보급 나팔은 기운이 넘치지 않을 때 (어려움은 싸움이 붙었을 때).
+   */
+  private wantSkill(sim: Sim, hard: boolean, threatN: number): boolean {
+    const me = this.side;
+    const kind = sim.skill[me];
+    if (kind === 'horn') {
+      if (sim.energy[me] + HORN.energy * MILLI > energyMax(sim, me)) return false;
+      return this.level === 'easy' ? this.rng.chance(30) : !hard || threatN > 0 || sim.tick > 1200;
+    }
+    const close = this.near(sim, kind === 'bell' ? BELL.range : DRUM.range);
+    if (this.level === 'easy') return close.n >= 5;
+    if (!hard) return close.n >= 2;
+    const castlePct = Math.floor((sim.castle[me] * 100) / sim.castleMax[me]);
+    return close.n >= 4 || close.hp >= 700 || (castlePct < 50 && close.n >= 2);
   }
 
   /** 내 성 앞 reach px 안의 적 수와 체력 합 */
@@ -164,16 +182,9 @@ export class SiegeAi {
     const foes: Unit[] = [];
     for (const u of sim.units) (u.side === me ? mine : foes).push(u);
     const threat = this.near(sim, 900);
-    const close = this.near(sim, DRUM.range);
-    const castlePct = Math.floor((sim.castle[me] * 100) / sim.castleMax[me]);
 
-    // 북
-    if (drumReady(sim, me)) {
-      const want = hard
-        ? close.n >= 4 || close.hp >= 700 || (castlePct < 50 && close.n >= 2)
-        : close.n >= 2;
-      if (want) out.push(this.input(sim, 'drum'));
-    }
+    // 성 필살기 (북 · 종 · 나팔)
+    if (drumReady(sim, me) && this.wantSkill(sim, hard, threat.n)) out.push(this.input(sim, 'drum'));
 
     // 단지
     const lv = sim.jar[me];
@@ -197,7 +208,7 @@ export class SiegeAi {
     let best = -1;
     let bs = -1e9;
     for (let i = 0; i < 6; i++) {
-      if (sim.cd[me][i] > 0) continue;
+      if (sim.cd[me][i] > 0 || sim.bans[me] === i) continue;
       const v = this.score(sim, i, mine, foes) + (noise ? this.rng.int(0, noise) : 0);
       if (v > bs) {
         bs = v;

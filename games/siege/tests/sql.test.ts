@@ -7,8 +7,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  BOSSES, ECON, FOES, HERO_IDS, MAX_HERO_LEVEL, MAX_UPGRADE, REGIONS, REGION_UNLOCK, SIEGE_RULES, START_HEROES, TIERS, TPS, UPGRADE_KEYS,
-  levelCost, soloCoins, upgradeCost,
+  BOSSES, ECON, FOES, HERO_IDS, MAX_HERO_LEVEL, MAX_UPGRADE, REGIONS, REGION_UNLOCK, SIEGE_RULES, SKILL_IDS, START_HEROES, TIERS, TPS, UPGRADE_KEYS,
+  endlessCoins, levelCost, soloCoins, upgradeCost,
 } from '../src/rules.ts';
 
 const migDir = join(dirname(fileURLToPath(import.meta.url)), '../../../supabase/migrations');
@@ -19,6 +19,12 @@ const latest = (re: RegExp) => {
   return readFileSync(join(migDir, f), 'utf8');
 };
 const sql = latest(/function public\._siege_const\(\)/);
+// 표 · 다른 함수는 저마다 마지막으로 정의한 파일에서
+const sqlTable = latest(/create table if not exists public\.siege_profiles/);
+const sqlFinish = latest(/function public\.siege_finish_verified\(/);
+const sqlLevel = latest(/function public\.siege_level_up\(/);
+const sqlUpgrade = latest(/function public\.siege_upgrade\(/);
+const sqlSpecial = latest(/function public\.siege_special_verified\(/);
 const K = JSON.parse(/function public\._siege_const\(\)[\s\S]*?select '([\s\S]*?)'::jsonb/.exec(sql)![1]);
 
 describe('_siege_const = data.ts', () => {
@@ -46,7 +52,7 @@ describe('_siege_const = data.ts', () => {
     expect(K.tiers).toEqual(TIERS.map((t) => ({ id: t.id, name: t.name, min: Number.isFinite(t.min) ? t.min : null })));
   });
   it('프로필 기본값: 처음 영웅 · 덱 3개', () => {
-    const tbl = /create table if not exists public\.siege_profiles \(([\s\S]*?)\n\);/.exec(sql)![1];
+    const tbl = /create table if not exists public\.siege_profiles \(([\s\S]*?)\n\);/.exec(sqlTable)![1];
     expect(tbl).toContain(`array[${START_HEROES.map((h) => `'${h}'`).join(', ')}]`);
     const deck = JSON.stringify([...START_HEROES]);
     expect(tbl).toContain(`'[${deck},${deck},${deck}]'`);
@@ -67,15 +73,27 @@ describe('SQL 식 = data.ts 함수', () => {
   it('soloCoins', () => {
     for (const win of [true, false]) for (let r = 1; r <= 12; r++) for (const f of [true, false]) for (let ns = 0; ns <= 3; ns++) for (let u = 0; u <= 5; u++)
       expect(sqlSoloCoins(win, r, f, win ? ns : 0, u)).toBe(soloCoins(win, r, f, win ? ns : 0, u));
-    expect(sql).toMatch(/\(c \* \(100 \+ \(e->>'coinUpgradePct'\)::int \* coalesce\(\(ru\.upgrades->>'coin'\)::int, 0\)\)\) \/ 100/);
+    expect(sqlFinish).toMatch(/\(c \* \(100 \+ \(e->>'coinUpgradePct'\)::int \* coalesce\(\(ru\.upgrades->>'coin'\)::int, 0\)\)\) \/ 100/);
   });
   it('levelCost · upgradeCost', () => {
     for (let l = 1; l < MAX_HERO_LEVEL; l++) expect(K.econ.levelA * l + K.econ.levelB * l * l).toBe(levelCost(l));
     for (let s = 1; s <= MAX_UPGRADE; s++) expect(K.econ.upgradeStep * s).toBe(upgradeCost(s));
-    expect(sql).toContain("cost := (k#>>'{econ,levelA}')::int * l + (k#>>'{econ,levelB}')::int * l * l;");
-    expect(sql).toContain("cost := (k#>>'{econ,upgradeStep}')::int * s;");
+    expect(sqlLevel).toContain("cost := (k#>>'{econ,levelA}')::int * l + (k#>>'{econ,levelB}')::int * l * l;");
+    expect(sqlUpgrade).toContain("cost := (k#>>'{econ,upgradeStep}')::int * s;");
   });
   it('game_open:siege 는 닫힌 채로 시작', () => {
-    expect(sql).toContain("('game_open:siege', 'false'::jsonb)");
+    expect(sqlTable).toContain("('game_open:siege', 'false'::jsonb)");
+  });
+  it('성 필살기 목록 · 무한 방어 엽전 식 · 오늘의 도전 엽전', () => {
+    expect(K.skills).toEqual([...SKILL_IDS]);
+    expect(sql).toContain(`check (skill in (${SKILL_IDS.map((s) => `'${s}'`).join(', ')}))`);
+    // SQL: least(tk / endlessTicksPerCoin, endlessDailyCap − 오늘 받은 것) — data.ts endlessCoins 와 같은 내림 나눗셈
+    expect(sqlSpecial).toContain("c := greatest(0, least(tk / (e->>'endlessTicksPerCoin')::int, (e->>'endlessDailyCap')::int - n));");
+    for (const t of [0, 199, 200, 3999, 24000]) expect(Math.trunc(t / K.econ.endlessTicksPerCoin)).toBe(endlessCoins(t, ECON.endlessTicksPerCoin));
+    expect(sqlSpecial).toContain("c := (e->>'dailyCoins')::int;");
+    // 새 방식은 해피코인 · 미션을 주지 않는다
+    const body = /function public\.siege_special_verified\([\s\S]*?end \$\$;/.exec(sqlSpecial)![0];
+    expect(body).not.toContain('_grant_sia_coin');
+    expect(body).not.toContain('_mission_add');
   });
 });

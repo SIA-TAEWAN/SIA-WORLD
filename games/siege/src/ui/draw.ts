@@ -8,7 +8,7 @@
  */
 import { artUrl, bottomPad, foeSideUrl, frontPad, img, pfxUrl, preload, regionUrl } from '../assets.ts';
 import { PixelFx } from '../../../../shared/pixelfx.js';
-import { HERO, LANE_PX, SUB, type Side, type Sim, type SimEvent, type Unit } from '../rules.ts';
+import { HERO, HORN, LANE_PX, SUB, type Side, type Sim, type SimEvent, type Unit } from '../rules.ts';
 import { FRAME, drawHero, heroArt } from './hero.ts';
 
 /** 기준 화면 높이 */
@@ -273,6 +273,24 @@ export class FieldView {
             if (!pfx || i % 2 === 0) this.bolts.push({ x: bx, born: now + i * 40, art: 1 + (i % 3) });
           }
           this.shake = 12;
+          break;
+        }
+        case 'skill': {
+          // 얼음 종 · 보급 나팔 (코드 그림 + pixelfx frost; ASSETS.md)
+          const front = this.vx(e.side === 0 ? 200 : 2200);
+          const dir = this.dirOnScreen(e.side);
+          if (e.kind === 'bell') {
+            for (let i = 0; i < 5; i++) {
+              const bx = front + dir * (90 + i * 200);
+              this.rings.push({ x: bx, y: GROUND_Y - 20, born: now + i * 60, color: '#9FD6FF', r: 170 });
+              this.fx('frost', bx, GROUND_Y, { scale: 2.2, delay: i * 0.06 });
+            }
+            this.shake = 5;
+          } else {
+            const cx = front - dir * 70;
+            for (let i = 0; i < 3; i++) this.rings.push({ x: cx, y: GROUND_Y - 130, born: now + i * 140, color: '#FFD34D', r: 110 + i * 40 });
+            this.floaters.push({ x: cx, y: GROUND_Y - 280, text: `기운 +${HORN.energy}`, color: '#FFD34D', born: now, big: true });
+          }
           break;
         }
         case 'ability':

@@ -5,8 +5,12 @@
 export * from './data.ts';
 export { Rng, mixSeed, rngStep } from './rng.ts';
 export {
+  ENDLESS, endlessPow, endlessRegen, endlessCap, endlessPool, endlessBoss, endlessCoins, DAILY_MODS, dailyDef, dailyScore,
+  type DailyMod, type DailyDef,
+} from './modes.ts';
+export {
   ConfigError, checkConfig, createSim, stepSim, hashState, resultOf, mvpScore,
-  placeUnit, energyOf, energyMax, energyRegen, jarCost, fieldCount, summonBlock, drumReady, dirOf, toSub, toPx,
+  placeUnit, endTicksOf, maxInputsOf, energyOf, energyMax, energyRegen, jarCost, fieldCount, summonBlock, drumReady, dirOf, toSub, toPx,
   type Side, type Input, type InputKind, type MatchConfig, type Sim, type Unit, type SimEvent, type HitKind, type HeroStats, type SiegeResult,
 } from './sim.ts';
 export { ReplayError, validateInputs, replay, runToEnd, groupInputs, type ReplayOutput } from './replay.ts';

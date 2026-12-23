@@ -2,7 +2,7 @@
  * 판 밖 진행 (siege_state 모양) · 판 열림 조건 · 이름표. 서버(SQL)와 같은 판단을 화면이 미리 보여 주는 데만 쓴다
  * (진짜 검사는 siege_start). 테스트 모드(net/api.ts 의 로컬 저장)도 같은 함수로 판단한다.
  */
-import { HERO, REGIONS, REGION_UNLOCK, START_HEROES, STAGES, UPGRADE_KEYS, type Upgrades } from './rules.ts';
+import { ECON, HERO, REGIONS, REGION_UNLOCK, START_HEROES, STAGES, UPGRADE_KEYS, isSkill, type SkillId, type Upgrades } from './rules.ts';
 
 export interface SiegeState {
   coins: number;
@@ -24,6 +24,13 @@ export interface SiegeState {
   draws: number;
   pvpToday: number;
   rules: number;
+  /** 고른 성 필살기 (천둥 북 · 얼음 종 · 보급 나팔) */
+  skill: SkillId;
+  /** 무한 방어: 가장 오래 버틴 틱 · 오늘 받은 엽전 */
+  endlessBest: number;
+  endlessToday: number;
+  /** 오늘의 도전: 날짜(KST) · 그날 씨앗 · 내 최고 점수(없으면 null) · 한 판 수 · 받은 엽전 */
+  daily: { day: string; seed: number; best: number | null; plays: number; coins: number };
 }
 
 export const DEFAULT_DECKS: string[][] = [
@@ -68,8 +75,27 @@ export function normalizeState(d: unknown): SiegeState {
     draws: Math.floor(num(o.draws)),
     pvpToday: Math.floor(num(o.pvp_today ?? o.pvpToday)),
     rules: Math.floor(num(o.rules)),
+    skill: isSkill(o.skill) ? o.skill : 'drum',
+    endlessBest: Math.max(0, Math.floor(num(o.endless_best ?? o.endlessBest))),
+    endlessToday: Math.max(0, Math.floor(num(o.endless_today ?? o.endlessToday))),
+    daily: normalizeDaily(o.daily),
   };
 }
+
+function normalizeDaily(d: unknown): SiegeState['daily'] {
+  const o = (d ?? {}) as Record<string, unknown>;
+  return {
+    day: typeof o.day === 'string' ? o.day : '',
+    seed: Math.floor(num(o.seed)) >>> 0,
+    best: o.best == null ? null : Math.max(0, Math.floor(num(o.best))),
+    plays: Math.max(0, Math.floor(num(o.plays))),
+    coins: Math.max(0, Math.floor(num(o.coins))),
+  };
+}
+
+/** 오늘의 도전 · 무한 방어가 열렸는지 (null = 열림) — SQL siege_special_start 와 같은 조건 */
+export const dailyLock = (s: SiegeState): string | null => (s.stages[`${ECON.dailyRegion}-3`] == null ? `혼자하기 ${ECON.dailyRegion}지역 보스를 깨면 열려요` : null);
+export const endlessLock = (s: SiegeState): string | null => (s.stages[`${ECON.endlessRegion}-3`] == null ? `혼자하기 ${ECON.endlessRegion}지역 보스를 깨면 열려요` : null);
 
 /** 지역 r 에 들어가려면 모아야 하는 별 (SQL 과 같은 값) */
 export const regionStarsNeed = (r: number) => (r - 1) * 5;

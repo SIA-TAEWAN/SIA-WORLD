@@ -15,10 +15,11 @@
  *   7. 시간: 성 0 → 끝, 3600 → 연장, 4800 → 성 남은 비율로 판정
  */
 import {
-  BACK_PX, BOSS, BOSS_OUT_TICK, CASTLE, CASTLE_FRONT_PX, DRUM, END_TICKS, ENERGY, FIELD_CAP, FOE, FOE_CAP, HERO, JAR, LEVEL_PCT,
-  MATCH_TICKS, MAX_HERO_LEVEL, MAX_UPGRADE, MILLI, STAGE, STAR3_TICKS, SUB, TPS, UPGRADE_PCT,
-  type StageDef, type UnitSpec, type Upgrades,
+  BACK_PX, BELL, BOSS, BOSS_OUT_TICK, CASTLE, CASTLE_FRONT_PX, DRUM, END_TICKS, ENERGY, FIELD_CAP, FOE, FOE_CAP, HERO, HORN, JAR, LEVEL_PCT,
+  MATCH_TICKS, MAX_HERO_LEVEL, MAX_INPUTS, MAX_UPGRADE, MILLI, SKILLS, STAGE, STAR3_TICKS, SUB, TPS, UPGRADE_PCT, isSkill,
+  type SkillId, type StageDef, type UnitSpec, type Upgrades,
 } from './data.ts';
+import { ENDLESS, dailyDef, endlessBoss, endlessCap, endlessPool, endlessPow, endlessRegen, type DailyDef } from './modes.ts';
 import { Rng, mixSeed } from './rng.ts';
 
 export type Side = 0 | 1;
@@ -38,6 +39,14 @@ export interface MatchConfig {
   levels?: Readonly<Record<string, number>>;
   /** 혼자하기 0편 공통 강화 (0..5). 대전은 무시 */
   upgrades?: Partial<Upgrades>;
+  /** 편별 성 필살기 (없으면 천둥 북 = 판본 1 과 같은 결과). 혼자하기는 [0] 만 본다 (요괴 성은 늘 천둥 북) */
+  skills?: readonly [SkillId, SkillId?];
+  /** 대전만: bans[편] = 그 편 덱에서 이 판에 못 쓰는 칸 0..5 (상대가 고른 밴), -1 = 없음 */
+  bans?: readonly [number, number];
+  /** 혼자하기: 무한 방어 (stage 없이). modes.ts */
+  endless?: boolean;
+  /** 혼자하기: 오늘의 도전 (stage 없이, 씨앗에서 판을 만든다 — levels · upgrades 는 무시). modes.ts */
+  daily?: boolean;
 }
 
 export interface HeroStats {
@@ -107,7 +116,7 @@ export interface Unit {
 export type SimEvent =
   | { t: 'spawn'; id: number; side: Side; type: string; x: number; air: boolean; boss: boolean }
   | { t: 'summon'; side: Side; slot: number; type: string; n: number }
-  | { t: 'denied'; side: Side; kind: 'summon' | 'jar' | 'drum'; slot?: number; why: 'cooldown' | 'energy' | 'cap' | 'max' | 'notready' }
+  | { t: 'denied'; side: Side; kind: 'summon' | 'jar' | 'drum'; slot?: number; why: 'cooldown' | 'energy' | 'cap' | 'max' | 'notready' | 'ban' }
   | { t: 'hit'; id: number; from: number; side: Side; dmg: number; x: number; kind: HitKind }
   | { t: 'shot'; from: number; side: Side; type: string; x0: number; x1: number }
   | { t: 'death'; id: number; side: Side; type: string; x: number; by: Side | -1 }
@@ -117,6 +126,10 @@ export type SimEvent =
   | { t: 'castle'; side: Side; dmg: number; hp: number; blocked: boolean }
   | { t: 'jar'; side: Side; level: number }
   | { t: 'drum'; side: Side; hits: number }
+  /** 천둥 북이 아닌 성 필살기 (얼음 종 · 보급 나팔). hits = 얼린 적 수 (나팔은 0) */
+  | { t: 'skill'; side: Side; kind: 'bell' | 'horn'; hits: number }
+  /** 무한 방어: 새 물결 (n = 1 부터) */
+  | { t: 'wave'; n: number; pow: number }
   | { t: 'ability'; id: number; kind: string; x: number }
   | { t: 'overtime' }
   | { t: 'boss'; id: number; type: string }
@@ -158,6 +171,24 @@ export interface Sim {
   cd: [number[], number[]];
   drum: [number, number];
   drumMax: [number, number];
+  /** 편별 성 필살기 (입력 'drum' 이 이것을 쓴다) */
+  skill: [SkillId, SkillId];
+  /** 보급 나팔: 재사용 대기가 두 배로 줄어드는 남은 틱 */
+  haste: [number, number];
+  /** 편별 금지된 덱 칸 (-1 = 없음) */
+  bans: [number, number];
+  /** 무한 방어 */
+  endless: boolean;
+  /** 지금 물결 (0부터, 시작 전 -1). 무한 방어만 */
+  wave: number;
+  /** 오늘의 도전 판 정의 (아니면 null) */
+  daily: DailyDef | null;
+  /** 요괴 · 보스 체력 · 공격 배율 % (혼자하기: 판의 pow, 무한 방어: 물결마다 오른다, 대전 100) */
+  pow: number;
+  /** 요괴 쪽 기운 차오름 (밀리/틱) */
+  foeRegen: number;
+  /** 판이 끝나는 가장 늦은 틱 */
+  endTicks: number;
   castle: [number, number];
   castleMax: [number, number];
   arrowT: [number, number];
@@ -200,6 +231,15 @@ const CASTLE_POISON = 5;
 const FOE_ENERGY_MAX = 300_000;
 const FOE_DRUM_PCT = 150;
 const KIND_ORDER: Record<InputKind, number> = { quit: 0, drum: 1, jar: 2, summon: 3 };
+/** 무한 방어의 판 틀 — 세기 · 차오름 · 요괴 종류는 물결마다 sim.pow · sim.foeRegen · endlessPool 로 바뀐다 */
+const ENDLESS_STAGE: StageDef = {
+  id: 'endless', index: -1, region: 12, sub: 1, name: '무한 방어', bg: ENDLESS.bg, pool: endlessPool(0), style: 'steady',
+  regen: endlessRegen(0), start: ENDLESS.start, pow: endlessPow(0), castleHp: CASTLE.hp, arrowDmg: ENDLESS.arrowDmg, drum: true, script: [],
+};
+
+/** 이 설정의 판이 끝나는 가장 늦은 틱 · 입력 수 한도 (replay.ts 의 검사) */
+export const endTicksOf = (cfg: Pick<MatchConfig, 'endless'>): number => (cfg.endless ? ENDLESS.maxTicks : END_TICKS);
+export const maxInputsOf = (cfg: Pick<MatchConfig, 'endless'>): number => (cfg.endless ? ENDLESS.maxInputs : MAX_INPUTS);
 
 export const dirOf = (side: Side): 1 | -1 => (side === 0 ? 1 : -1);
 const pxSpeed = (pxPerSec: number) => Math.floor((pxPerSec * SUB) / TPS);
@@ -210,7 +250,18 @@ export class ConfigError extends Error {}
 export function checkConfig(cfg: MatchConfig): void {
   if (cfg.mode !== 'solo' && cfg.mode !== 'pvp') throw new ConfigError('bad mode');
   if (!Number.isInteger(cfg.seed) || cfg.seed < 0 || cfg.seed > 0xffffffff) throw new ConfigError('bad seed');
-  if (cfg.mode === 'solo' && !STAGE[cfg.stage ?? '']) throw new ConfigError('bad stage');
+  if (cfg.endless !== undefined && typeof cfg.endless !== 'boolean') throw new ConfigError('bad mode');
+  if (cfg.daily !== undefined && typeof cfg.daily !== 'boolean') throw new ConfigError('bad mode');
+  if ((cfg.endless || cfg.daily) && (cfg.mode !== 'solo' || (cfg.endless && cfg.daily))) throw new ConfigError('bad mode');
+  if (cfg.mode === 'solo' && !cfg.endless && !cfg.daily && !STAGE[cfg.stage ?? '']) throw new ConfigError('bad stage');
+  if (cfg.skills !== undefined) {
+    if (!Array.isArray(cfg.skills) || cfg.skills.length < 1 || cfg.skills.length > 2) throw new ConfigError('bad skill');
+    for (const k of cfg.skills) if (k !== undefined && !isSkill(k)) throw new ConfigError('bad skill');
+  }
+  if (cfg.bans !== undefined) {
+    if (!Array.isArray(cfg.bans) || cfg.bans.length !== 2) throw new ConfigError('bad ban');
+    for (const b of cfg.bans) if (!Number.isInteger(b) || b < -1 || b > 5 || (b >= 0 && cfg.mode !== 'pvp')) throw new ConfigError('bad ban');
+  }
   const need = cfg.mode === 'solo' ? [0] : [0, 1];
   for (const s of need) {
     const d = cfg.decks?.[s];
@@ -230,14 +281,20 @@ const emptyStats = (): HeroStats => ({ dmgUnits: 0, dmgCastle: 0, kills: 0, summ
 export function createSim(cfg: MatchConfig): Sim {
   checkConfig(cfg);
   const solo = cfg.mode === 'solo';
-  const stage = solo ? STAGE[cfg.stage!] : null;
-  const up = (k: keyof Upgrades) => (solo ? cfg.upgrades?.[k] ?? 0 : 0);
+  const endless = solo && !!cfg.endless;
+  const daily = solo && cfg.daily ? dailyDef(cfg.seed) : null;
+  const stage = !solo ? null : endless ? ENDLESS_STAGE : daily ? daily.stage : STAGE[cfg.stage!];
+  // 오늘의 도전: 모두 같은 조건 — 공통 강화 없음, 영웅 레벨은 그날 값
+  const up = (k: keyof Upgrades) => (solo && !daily ? cfg.upgrades?.[k] ?? 0 : 0);
   const lv0: Record<string, number> = {};
   const lv1: Record<string, number> = {};
   for (const h of Object.keys(HERO)) {
-    lv0[h] = solo ? 100 + LEVEL_PCT * ((cfg.levels?.[h] ?? 1) - 1) : 100;
+    lv0[h] = solo ? 100 + LEVEL_PCT * ((daily ? daily.level : cfg.levels?.[h] ?? 1) - 1) : 100;
     lv1[h] = 100;
   }
+  const skill0: SkillId = cfg.skills?.[0] ?? 'drum';
+  const skill1: SkillId = solo ? 'drum' : cfg.skills?.[1] ?? 'drum';
+  const charge = (ticks: number, k: SkillId) => (k === 'drum' ? ticks : Math.floor((ticks * SKILLS[k].charge) / 100));
   const castle0 = Math.floor((CASTLE.hp * (100 + UPGRADE_PCT.castle * up('castle'))) / 100);
   const castle1 = stage ? stage.castleHp : CASTLE.hp;
   const start0 = Math.floor((ENERGY.start * (100 + UPGRADE_PCT.energy * up('energy'))) / 100);
@@ -256,13 +313,22 @@ export function createSim(cfg: MatchConfig): Sim {
     foeRng: new Rng(mixSeed(cfg.seed, 1)),
     units: [],
     nextId: 1,
-    decks: [[...cfg.decks[0]], solo ? [] : [...cfg.decks[1]]],
+    decks: [[...(daily?.deck ?? cfg.decks[0])], solo ? [] : [...cfg.decks[1]]],
     energy: [start0, stage ? stage.start : ENERGY.start],
     jar: [0, 0],
-    regenPct: [100 + UPGRADE_PCT.regen * up('regen'), 100],
+    regenPct: [daily ? daily.regenPct : 100 + UPGRADE_PCT.regen * up('regen'), 100],
     cd: [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]],
     drum: [0, 0],
-    drumMax: [drum0, stage ? Math.floor((DRUM.ticks * FOE_DRUM_PCT) / 100) : DRUM.ticks],
+    drumMax: [charge(drum0, skill0), stage ? Math.floor((DRUM.ticks * FOE_DRUM_PCT) / 100) : charge(DRUM.ticks, skill1)],
+    skill: [skill0, skill1],
+    haste: [0, 0],
+    bans: [cfg.mode === 'pvp' ? cfg.bans?.[0] ?? -1 : -1, cfg.mode === 'pvp' ? cfg.bans?.[1] ?? -1 : -1],
+    endless,
+    wave: -1,
+    daily,
+    pow: stage ? stage.pow : 100,
+    foeRegen: stage ? stage.regen : 0,
+    endTicks: endless ? ENDLESS.maxTicks : END_TICKS,
     castle: [castle0, castle1],
     castleMax: [castle0, castle1],
     arrowT: [CASTLE.arrowEvery, CASTLE.arrowEvery],
@@ -288,7 +354,7 @@ export const energyOf = (sim: Sim, side: Side) => Math.floor(sim.energy[side] / 
 export const energyMax = (sim: Sim, side: Side) => (sim.mode === 'solo' && side === 1 ? FOE_ENERGY_MAX : JAR[sim.jar[side]].max);
 /** 틱당 차오름 (밀리, 연장 포함) */
 export function energyRegen(sim: Sim, side: Side): number {
-  const base = sim.mode === 'solo' && side === 1 ? sim.stage!.regen : JAR[sim.jar[side]].regen;
+  const base = sim.mode === 'solo' && side === 1 ? sim.foeRegen : JAR[sim.jar[side]].regen;
   return Math.floor((base * sim.regenPct[side] * (sim.overtime ? ENERGY.overtimeMul : 1)) / 100);
 }
 /** 다음 단지 강화 비용 (기운, 최대면 0) */
@@ -300,10 +366,11 @@ export function fieldCount(sim: Sim, side: Side): number {
   return n;
 }
 /** 이 칸을 지금 소환할 수 있는지 (화면 버튼용, 시뮬과 같은 판정). null = 가능 */
-export function summonBlock(sim: Sim, side: Side, slot: number): 'cooldown' | 'energy' | 'cap' | 'over' | null {
+export function summonBlock(sim: Sim, side: Side, slot: number): 'cooldown' | 'energy' | 'cap' | 'over' | 'ban' | null {
   if (sim.over) return 'over';
   const id = sim.decks[side][slot];
   if (!id) return 'cap';
+  if (sim.bans[side] === slot) return 'ban';
   if (sim.cd[side][slot] > 0) return 'cooldown';
   if (sim.energy[side] < HERO[id].cost * MILLI) return 'energy';
   if (fieldCount(sim, side) >= FIELD_CAP) return 'cap';
@@ -385,7 +452,7 @@ function spawnUnit(sim: Sim, side: Side, spec: UnitSpec, kind: 'hero' | 'foe' | 
 function spawnFoe(sim: Sim, foeId: string, x?: number): Unit {
   const spec = FOE[foeId];
   const jitter = sim.rng.int(-6, 6) * SUB;
-  return spawnUnit(sim, 1, spec, 'foe', (x ?? FRONT[1] - 20 * SUB) + jitter, sim.stage!.pow);
+  return spawnUnit(sim, 1, spec, 'foe', (x ?? FRONT[1] - 20 * SUB) + jitter, sim.pow);
 }
 
 /**
@@ -398,7 +465,7 @@ export function placeUnit(sim: Sim, side: Side, id: string, xPx: number): Unit {
   const boss = BOSS[id];
   const spec = boss ?? FOE[id];
   if (!spec) throw new ConfigError(`unknown unit ${id}`);
-  return spawnUnit(sim, side, spec, boss ? 'boss' : 'foe', xPx * SUB, sim.stage?.pow ?? 100);
+  return spawnUnit(sim, side, spec, boss ? 'boss' : 'foe', xPx * SUB, sim.pow);
 }
 
 // ─── 입력 ───────────────────────────────────────────────────
@@ -445,14 +512,36 @@ function doJar(sim: Sim, side: Side): void {
   sim.events.push({ t: 'jar', side, level: lv + 1 });
 }
 
+/** 성 필살기 (입력 'drum'): 천둥 북 · 얼음 종 · 보급 나팔 */
 function doDrum(sim: Sim, side: Side): void {
   if (!drumReady(sim, side)) {
     sim.events.push({ t: 'denied', side, kind: 'drum', why: 'notready' });
     return;
   }
   sim.drum[side] = 0;
-  const reach = DRUM.range * SUB;
   const d = dirOf(side);
+  const kind = sim.skill[side];
+  if (kind === 'bell') {
+    const far = BELL.range * SUB;
+    let n = 0;
+    for (const e of sim.units) {
+      if (e.side === side || e.hp <= 0 || e.leapT > 0) continue;
+      if ((e.x - FRONT[side]) * d > far) continue;
+      n++;
+      e.stun = Math.max(e.stun, e.isBoss ? Math.floor(BELL.stun / 2) : BELL.stun);
+      e.slow = Math.max(e.slow, BELL.slow);
+      e.dash = false;
+    }
+    sim.events.push({ t: 'skill', side, kind, hits: n });
+    return;
+  }
+  if (kind === 'horn') {
+    sim.energy[side] = Math.max(sim.energy[side], Math.min(energyMax(sim, side), sim.energy[side] + HORN.energy * MILLI));
+    sim.haste[side] = HORN.haste;
+    sim.events.push({ t: 'skill', side, kind, hits: 0 });
+    return;
+  }
+  const reach = DRUM.range * SUB;
   let hits = 0;
   for (const e of sim.units) {
     if (e.side === side || e.hp <= 0 || e.leapT > 0) continue;
@@ -505,6 +594,37 @@ function heroesNear(sim: Sim, side: Side, reach: number): number {
   const d = dirOf(side);
   for (const u of sim.units) if (u.side !== side && (u.x - FRONT[side]) * d <= reach) n++;
   return n;
+}
+
+/** 무한 방어의 요괴 지휘: 물결마다 세기 · 차오름 · 한도 · 요괴 종류가 오르고, 4물결마다 보스가 나온다 */
+function endlessDirector(sim: Sim): void {
+  const f = sim.foe;
+  const w = Math.floor(sim.tick / ENDLESS.waveTicks);
+  if (w !== sim.wave) {
+    sim.wave = w;
+    sim.pow = endlessPow(w);
+    sim.foeRegen = endlessRegen(w);
+    f.next = null;
+    sim.events.push({ t: 'wave', n: w + 1, pow: sim.pow });
+    const boss = endlessBoss(w);
+    if (boss) {
+      const u = spawnUnit(sim, 1, BOSS[boss], 'boss', FRONT[1] - 30 * SUB, sim.pow);
+      sim.events.push({ t: 'boss', id: u.id, type: u.type });
+    }
+  }
+  if (w >= ENDLESS.drumFromWave && drumReady(sim, 1) && heroesNear(sim, 1, DRUM.range * SUB) >= 3) doDrum(sim, 1);
+  if (f.gap > 0) {
+    f.gap--;
+    return;
+  }
+  if (foeCount(sim) >= endlessCap(w)) return;
+  if (f.next === null) f.next = sim.foeRng.weighted(endlessPool(w));
+  const cost = FOE[f.next].cost * MILLI;
+  if (sim.energy[1] < cost) return;
+  sim.energy[1] -= cost;
+  spawnFoe(sim, f.next);
+  f.next = null;
+  f.gap = Math.max(3, 8 - Math.floor(w / 2));
 }
 
 function director(sim: Sim): void {
@@ -600,7 +720,7 @@ function knockBack(e: Unit, dist: number): void {
 /** 성 피해. owner = 성 주인. 보스 성은 보스가 쓰러질 때까지 막힌다 */
 function hitCastle(sim: Sim, owner: Side, dmg: number, srcSide: Side, srcType: string): void {
   if (sim.castle[owner] <= 0) return;
-  if (owner === 1 && sim.boss && !sim.boss.killed) {
+  if (owner === 1 && (sim.endless || (sim.boss && !sim.boss.killed))) {
     sim.events.push({ t: 'castle', side: owner, dmg: 0, hp: sim.castle[owner], blocked: true });
     return;
   }
@@ -654,12 +774,16 @@ function economy(sim: Sim): void {
     if (sim.energy[s] < max) sim.energy[s] = Math.min(max, sim.energy[s] + energyRegen(sim, s));
     const cd = sim.cd[s];
     for (let i = 0; i < 6; i++) if (cd[i] > 0) cd[i]--;
+    if (sim.haste[s] > 0) {
+      sim.haste[s]--;
+      for (let i = 0; i < 6; i++) if (cd[i] > 0) cd[i]--;
+    }
     if (sim.drum[s] < sim.drumMax[s]) sim.drum[s]++;
   }
   const b = sim.boss;
   if (b && !b.out && sim.tick >= BOSS_OUT_TICK) {
     b.out = true;
-    const u = spawnUnit(sim, 1, BOSS[b.type], 'boss', FRONT[1] - 30 * SUB, sim.stage!.pow);
+    const u = spawnUnit(sim, 1, BOSS[b.type], 'boss', FRONT[1] - 30 * SUB, sim.pow);
     b.id = u.id;
     sim.events.push({ t: 'boss', id: u.id, type: u.type });
   }
@@ -1034,7 +1158,7 @@ function abilities(sim: Sim): void {
         }
         sim.events.push({ t: 'ability', id: b.id, kind: a.kind, x: b.x });
         for (const e of hit) {
-          hurt(sim, e, Math.floor((a.dmg * sim.stage!.pow) / 100), b.side, b.type, b.id, 'stomp', true);
+          hurt(sim, e, Math.floor((a.dmg * sim.pow) / 100), b.side, b.type, b.id, 'stomp', true);
           knockBack(e, a.knock * SUB);
         }
         break;
@@ -1047,7 +1171,7 @@ function abilities(sim: Sim): void {
           break;
         }
         sim.events.push({ t: 'ability', id: b.id, kind: a.kind, x: b.x });
-        for (const e of hit) hurt(sim, e, Math.floor((a.dmg * sim.stage!.pow) / 100), b.side, b.type, b.id, 'burn', true);
+        for (const e of hit) hurt(sim, e, Math.floor((a.dmg * sim.pow) / 100), b.side, b.type, b.id, 'burn', true);
         break;
       }
       case 'freeze': {
@@ -1102,6 +1226,11 @@ function clock(sim: Sim): void {
     return;
   }
   sim.tick++;
+  if (sim.endless) {
+    // 무한 방어: 연장전 없음. 끝까지 버티면 승리
+    if (sim.tick >= sim.endTicks) endMatch(sim, 0);
+    return;
+  }
   if (sim.tick === MATCH_TICKS) {
     sim.overtime = true;
     sim.events.push({ t: 'overtime' });
@@ -1125,7 +1254,8 @@ export function stepSim(sim: Sim, inputs: readonly Input[] = []): SimEvent[] {
     sim.tick++;
     return sim.events;
   }
-  if (sim.mode === 'solo') director(sim);
+  if (sim.endless) endlessDirector(sim);
+  else if (sim.mode === 'solo') director(sim);
   economy(sim);
   statuses(sim);
   combat(sim);
@@ -1156,6 +1286,8 @@ export function hashState(sim: Sim): number {
     mix(sim.drum[s]);
     mix(sim.castle[s]);
     for (const c of sim.cd[s]) mix(c);
+    // 판본 1 과 해시가 같도록 나팔 효과가 있을 때만 섞는다
+    if (sim.haste[s] > 0) mix(0x10000 + sim.haste[s]);
   }
   for (const u of sim.units) {
     mix(u.id);
@@ -1188,6 +1320,8 @@ export interface SiegeResult {
   overtime: boolean;
   /** 항복 · 끊김으로 끝났으면 그 편 (둘 다 = -1) */
   quitBy?: Side | -1;
+  /** 무한 방어: 끝났을 때의 물결 (1부터) */
+  wave?: number;
 }
 
 /** 일등공신 점수 = 유닛 피해 + 성 피해 × 2 + 처치 × 30 */
@@ -1210,7 +1344,7 @@ function pickMvp(stats: Record<string, HeroStats>, only?: (id: string) => boolea
 export function resultOf(sim: Sim): SiegeResult {
   const win0 = sim.winner === 0;
   let stars = 0;
-  if (sim.mode === 'solo' && win0) {
+  if (sim.mode === 'solo' && win0 && !sim.endless) {
     stars = 1;
     if (sim.castle[0] * 2 >= sim.castleMax[0]) stars++;
     if (sim.endTick <= STAR3_TICKS) stars++;
@@ -1230,5 +1364,6 @@ export function resultOf(sim: Sim): SiegeResult {
     overtime: sim.overtime,
   };
   if (sim.quitBy !== null) r.quitBy = sim.quitBy;
+  if (sim.endless) r.wave = Math.max(1, sim.wave + 1);
   return r;
 }

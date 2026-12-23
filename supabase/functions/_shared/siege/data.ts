@@ -5,7 +5,14 @@
  */
 
 /** 규칙 판본. 결과가 바뀌는 변경마다 +1 (SQL `_siege_const` 의 rules 와 같이) */
-export const SIEGE_RULES = 1;
+export const SIEGE_RULES = 2;
+/**
+ * 옛 판본 가운데 '새 설정 칸(skills · bans · endless · daily)이 없는 판은 지금 판본과 같은 결과'인 것.
+ * 판본 2 는 기능만 더했다 (필살기 선택 · 밴 · 무한 방어 · 오늘의 도전) — 옛 숫자 · 틱 순서는 그대로라
+ * 배포 순간 진행 중이던 판본 1 판도 siege-finish 가 받아 준다 (games/siege/tests/compat.test.ts 가 대조).
+ * 옛 숫자를 바꾸는 판본부터는 이 목록을 비운다.
+ */
+export const SIEGE_RULES_COMPAT: readonly number[] = [1];
 
 // ─── 시간 · 길 ──────────────────────────────────────────────
 
@@ -57,6 +64,20 @@ export const JAR: readonly { regen: number; max: number; cost: number }[] = [
 
 /** 천둥 북: 게이지 틱 · 내 성 앞에서 닿는 거리(px) · 피해 · 밀어내기(px) · 기절 틱 · 보스 피해 비율(%) */
 export const DRUM = { ticks: 800, range: 600, dmg: 150, knock: 200, stun: 30, bossPct: 50 } as const;
+
+/** 성 필살기 (출전 전에 하나 고른다, 없으면 천둥 북). 게이지는 모두 DRUM.ticks × charge % */
+export type SkillId = 'drum' | 'bell' | 'horn';
+export const SKILL_IDS: readonly SkillId[] = ['drum', 'bell', 'horn'];
+/** 얼음 종: 내 성 앞 range px 안의 적을 stun 틱 얼리고(보스는 절반) 그 뒤 slow 틱 느리게 (피해 · 밀어내기 없음) */
+export const BELL = { range: 1000, stun: 80, slow: 300, charge: 85 } as const;
+/** 보급 나팔: 기운 energy 를 바로 채우고(단지 최대까지) haste 틱 동안 재사용 대기가 두 배로 빨리 준다 */
+export const HORN = { energy: 35, haste: 200, charge: 110 } as const;
+export const SKILLS: Readonly<Record<SkillId, { id: SkillId; name: string; icon: string; desc: string; charge: number }>> = {
+  drum: { id: 'drum', name: '천둥 북', icon: '🥁', desc: '내 성 앞 적을 한꺼번에 때리고 멀리 밀어내요', charge: 100 },
+  bell: { id: 'bell', name: '얼음 종', icon: '🔔', desc: '내 성 앞 넓은 곳의 적을 잠깐 얼리고 한동안 느리게 해요', charge: BELL.charge },
+  horn: { id: 'horn', name: '보급 나팔', icon: '📯', desc: '기운을 바로 채우고 잠깐 영웅을 더 빨리 다시 불러요', charge: HORN.charge },
+};
+export const isSkill = (v: unknown): v is SkillId => v === 'drum' || v === 'bell' || v === 'horn';
 
 /** 성: 체력 · 화살(틱 간격, 사거리 px, 피해) · 연장전 성 피해 배수(분수) */
 export const CASTLE = {
@@ -455,6 +476,13 @@ export const ECON = {
   /** 대전 점수 (Elo) */
   eloStart: 1000,
   eloK: 32,
+  /** 무한 방어: 버틴 틱 endlessTicksPerCoin 마다 엽전 1, 하루(한국 날짜) endlessDailyCap 까지. 혼자하기 endlessRegion 지역을 깨면 열린다 */
+  endlessTicksPerCoin: 200,
+  endlessDailyCap: 150,
+  endlessRegion: 3,
+  /** 오늘의 도전: 그날 처음 끝낸 판에 dailyCoins 엽전. 혼자하기 dailyRegion 지역을 깨면 열린다 */
+  dailyCoins: 50,
+  dailyRegion: 1,
 } as const;
 
 /** 레벨 L(1..11) 에서 L+1 로 올리는 엽전 */
