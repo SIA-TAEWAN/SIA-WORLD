@@ -50,6 +50,13 @@ export class MapView {
   private landKey = '';
   private pos = new Map<number, { x: number; y: number }>();
   private time = 0;
+  /** 방금 차지한 지역의 번쩍 고리 (그리기만) */
+  private caps: { r: number; side: number; t: number }[] = [];
+  /** 지역을 차지한 순간: 그 자리에 진영 색 고리가 퍼지고 번쩍인다 */
+  flashRegion(r: number, side: number): void {
+    if (!REGIONS[r] || this.caps.length > 8) return;
+    this.caps.push({ r, side, t: 0 });
+  }
   sel: number | null = null;
   /** 입력 막기 (AI 차례 연출 · 팝업) */
   locked = false;
@@ -465,6 +472,35 @@ export class MapView {
     const link = [linked(s, 0), linked(s, 1)];
     for (const a of order) this.token(a, this.pos.get(a.id)!, !link[a.side][a.region]);
     this.ships();
+    // 차지한 지역: 흰 번쩍 + 진영 색 고리 두 겹이 퍼진다 (0.9초)
+    if (this.caps.length) {
+      for (const c of this.caps) c.t += dt;
+      this.caps = this.caps.filter(c => c.t < 0.9);
+      const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      for (const c of this.caps) {
+        const r = REGIONS[c.r];
+        const k = c.t / 0.9;
+        ctx.save();
+        if (!calm && k < 0.35) {
+          ctx.globalAlpha = (1 - k / 0.35) * 0.7;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(r.cx, r.cy, 46, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        for (const d of [0, 0.18]) {
+          const q = calm ? 0.5 : Math.max(0, (k - d) / (1 - d));
+          if (k < d) continue;
+          ctx.globalAlpha = 1 - (calm ? k : q);
+          ctx.strokeStyle = TEAM[c.side] ?? '#FFFFFF';
+          ctx.lineWidth = 7 * (1 - q) + 2;
+          ctx.beginPath();
+          ctx.arc(r.cx, r.cy, 24 + q * 70, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
     // 지역 이름은 부대 말 위에 (말이 이름을 가리지 않게): 반투명 띠 + 테두리 글자
     for (const r of REGIONS) {
       const own = s.owner[r.id];

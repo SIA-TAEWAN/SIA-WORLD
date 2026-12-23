@@ -21,6 +21,8 @@ export function startGame(ctx) {
   const wrap = (a) => atan2(sin(a), cos(a)),
     damp = (k, dt) => 1 - exp(-k * dt);
   const touch = matchMedia('(pointer:coarse)').matches;
+  /** 움직임 줄이기: 흔들림 · 색종이 · 숫자 오르기를 뺀다 */
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ---------- 설정 저장 (이 기기) ---------- */
   let opt = { easy: true, inv: false, diff: 1, plane: 0, sp: 0, trained: false };
@@ -720,7 +722,10 @@ export function startGame(ctx) {
       smoke.add(p, v, rnd(1.5, 4), 14 * s, rnd(45, 80) * s, [0.1, 0.09, 0.09], 0.7);
     }
     fire.add(p, Z, 0.25, 150 * s, 60 * s, [4, 3.2, 2.2], 1);
-    snd.boom(cam.position.distanceTo(p), s);
+    const far = cam.position.distanceTo(p);
+    // 가까운 폭발은 화면이 흔들린다 (화면만)
+    if (!calm && far < 520 * s) shake = max(shake, min(0.8, 0.55 * s * (1 - far / (520 * s))));
+    snd.boom(far, s);
   }
 
   /* ---------- 예광탄 ---------- */
@@ -1343,6 +1348,8 @@ export function startGame(ctx) {
   function panel(t, s, bs) {
     $('pT').textContent = t;
     $('stats').textContent = s;
+    show('rk', false);
+    $('panel').querySelectorAll('.cf').forEach((e) => e.remove());
     $('pB').replaceChildren(
       ...bs.map(([n, f], i) => {
         const b = document.createElement('button');
@@ -1384,6 +1391,43 @@ export function startGame(ctx) {
     G.why = why;
     if (win) say(...(G.m.train ? ['교관', '훈련 종료. 잘했습니다.'] : ['관제소', '임무 완료. 훌륭한 비행이었습니다. 귀환하십시오.']));
   }
+  /** 결과 창의 등급 도장 + 점수 오르기 + (S · A) 색종이. 화면만 — 기록은 result 가 보낸다 */
+  function stamp(g, rank, s) {
+    const L = $('rkL'),
+      S = $('rkS');
+    L.textContent = rank;
+    L.dataset.r = rank;
+    $('rk').setAttribute('aria-label', `등급 ${rank} ${s.toLocaleString()}점`);
+    show('rk', true);
+    if (calm) {
+      S.textContent = `${s.toLocaleString()}점`;
+      return;
+    }
+    const t0 = performance.now(),
+      D = 900;
+    const up = (t) => {
+      if (G !== g || g.mode != 'over') return;
+      const k = min(1, (t - t0) / D);
+      S.textContent = `${Math.round(s * (1 - (1 - k) ** 3)).toLocaleString()}점`;
+      if (k < 1) requestAnimationFrame(up);
+    };
+    S.textContent = '0점';
+    requestAnimationFrame(up);
+    const at = snd.c ? snd.c.currentTime : 0;
+    snd.noise(0.14, 0.35, 900, 160, at + 0.42);
+    if (rank == 'S' || rank == 'A') {
+      [660, 880, 1320].forEach((f, n) => snd.tone(f, 0.22, 0.09, 'triangle', at + 0.5 + n * 0.11));
+      const box = $('panel'),
+        cols = ['#ffd23f', '#ff5a8a', '#4aa8ff', '#6fdc8c', '#fff'];
+      for (let n = 0; n < (rank == 'S' ? 36 : 22); n++) {
+        const c = document.createElement('i');
+        c.className = 'cf';
+        c.style.cssText = `left:${rnd(4, 96)}%;background:${cols[n % cols.length]};animation-duration:${rnd(1.5, 2.6)}s;animation-delay:${rnd(0.35, 0.9)}s;--dx:${rnd(-60, 60)}px;--r:${rnd(-540, 540)}deg`;
+        c.onanimationend = () => c.remove();
+        box.appendChild(c);
+      }
+    }
+  }
   async function result() {
     const g = G,
       w = g.win,
@@ -1412,14 +1456,14 @@ export function startGame(ctx) {
     }
     const r = { won: w, time: min(MISSION[i].limit, Math.ceil(g.m.limit - g.left)), kills: g.kills, base: g.score, hp: Math.ceil(P.hp) },
       s = scoreOf(i, g.diff, r);
-    let line = w
-      ? `등급 ${rankOf(i, g.diff, s)}   ${s.toLocaleString()}점\n격추 ${g.kills} · 기총 명중률 ${g.shots ? Math.round((g.hits / g.shots) * 100) : 0}%`
-      : g.why;
+    const rank = w ? rankOf(i, g.diff, s) : '';
+    let line = w ? `격추 ${g.kills} · 기총 명중률 ${g.shots ? Math.round((g.hits / g.shots) * 100) : 0}%` : g.why;
     const last = i == MISSIONS.length - 1,
       again = ['다시 출격', () => sortie(i)],
       bs = w && !last ? [['다음 임무', () => (menu(), openBrief(i + 1))], again, ['임무 선택', menu]] : [again, ['임무 선택', menu]];
     if (w && last) line += '\n\n흑풍이 떨어지고 하늬 제도의 하늘이 조용해졌다. 작전 종료.';
     panel(w ? (last ? '작전 완료' : '임무 완료') : '임무 실패', line + '\n기록하는 중…', bs);
+    if (w) stamp(g, rank, s);
     // 보내는 중에 다음 판을 열면 서버가 이 판을 지운다 → sortie 가 이 약속을 기다린다
     saving = ctx.api.finish(g.run, r);
     const f = await saving;
@@ -1725,7 +1769,14 @@ export function startGame(ctx) {
     wreck(e);
     G.kills++;
     G.score += e.t.score;
-    G.pop = [`격추  +${e.t.score}`, 1.6];
+    // 연속 격추(4초 안)는 글자가 더 크게 튄다 — 화면만, 점수는 그대로
+    G.streak = G.streakT > 0 ? G.streak + 1 : 1;
+    G.streakT = 4;
+    G.pop = [G.streak > 1 ? `격추 ×${G.streak}  +${e.t.score}` : `격추  +${e.t.score}`, 1.6, 1.6, G.streak];
+    G.km = 0.45;
+    if (!calm) shake = max(shake, e.type == 'fighter' ? 0.3 : 0.5);
+    snd.tone(880, 0.09, 0.09, 'square', 0, 1320);
+    if (G.streak > 1) snd.tone(1320, 0.12, 0.08, 'square', snd.c ? snd.c.currentTime + 0.08 : 0, 1760);
     if (random() < 0.45) say('관제소', ['격추 확인.', '명중, 훌륭합니다.', '적 하나 제거.'][floor(random() * 3)]);
     if (tgt === e) pick();
   }
@@ -2092,6 +2143,11 @@ export function startGame(ctx) {
             G.hits++;
             fire.add(tv3.lerp(b.p, 0.1), e.vel, 0.25, 14, 5, [3, 2, 1], 1);
             hit(e, b.d);
+            // 맞았다는 표시 (안 떨어진 적): 조준점에 ✕ + 짧은 소리
+            if (e.hp > 0 && !(G.hm > 0.06)) {
+              G.hm = 0.16;
+              snd.tone(2100, 0.03, 0.05, 'square');
+            }
             break;
           }
         }
@@ -2148,6 +2204,9 @@ export function startGame(ctx) {
     if (lock > 0 && lock < 1 && floor(time * 7) != floor((time - dt) * 7)) snd.tone(1150, 0.05, 0.06, 'sine');
     G.hurt = max(0, G.hurt - dt * 1.8);
     if (G.pop && (G.pop[1] -= dt) < 0) G.pop = null;
+    G.hm = max(0, (G.hm || 0) - dt);
+    G.km = max(0, (G.km || 0) - dt);
+    G.streakT = max(0, (G.streakT || 0) - dt);
     msgT -= dt;
     if (msgT <= 0) {
       const m = msgs.shift(),
@@ -2500,7 +2559,30 @@ export function startGame(ctx) {
     }
     if (G.pull && !G.end && bl) txt('기수를 올리세요', cx, H * 0.36, 24 * u, 'center', RED);
     if (G.out) txt(`작전 구역 이탈: ${Math.ceil(12 - G.out)}초 안에 복귀`, cx, H * 0.3, 20 * u, 'center', RED);
-    if (G.pop) txt(G.pop[0], cx, H * 0.62, 20 * u, 'center', '#fff');
+    if (G.pop) {
+      // 격추 글자: 처음 0.2초 동안 크게 튀었다가 제 크기로, 연속 격추는 금색으로 더 크게
+      const [s, l, l0, n = 0] = G.pop,
+        k = l0 ? max(0, 1 - (l0 - l) / 0.2) : 0,
+        z = 20 * u * (1 + min(n - 1, 3) * (n > 1 ? 0.12 : 0)) * (1 + k * (calm ? 0 : 0.7));
+      x.globalAlpha = min(1, l / 0.3);
+      txt(s, cx, H * 0.62, z, 'center', n > 1 ? '#ffe066' : '#fff');
+      x.globalAlpha = 1;
+    }
+    /* 명중 · 격추 표시 (기수 표시 위의 ✕) */
+    if (G.hm > 0 || G.km > 0) {
+      const q = scr(tv.copy(P.pos).addScaledVector(P.fwd, 1500)),
+        cx = q.f ? q.x : W / 2,
+        cy = q.f ? q.y : H / 2,
+        kill = G.km > 0,
+        a = kill ? G.km / 0.45 : G.hm / 0.16,
+        r = (kill ? 20 + (1 - a) * 12 : 11) * u,
+        g = r * 0.4;
+      x.globalAlpha = min(1, a * 1.6);
+      x.strokeStyle = kill ? RED : '#fff';
+      x.lineWidth = kill ? 3.5 : 2.2;
+      for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) ln(cx + sx * g, cy + sy * g, cx + sx * r, cy + sy * r);
+      x.globalAlpha = 1;
+    }
     x.shadowBlur = 0;
     if (G.hurt) {
       x.fillStyle = `rgba(255,60,30,${G.hurt * 0.3})`;

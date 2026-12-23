@@ -89,6 +89,9 @@ const RUN = [SF.run1, SF.run2, SF.run3, SF.run2];
 /** 쓰러진 기병 그리기 시간 (초): 기수는 뒤로 튕겨 떨어지고, 빈 말은 제 진영 쪽으로 달아난다 (열차 습격의 맞아 떨어지는 적처럼) */
 const CAV_FALL = 2.4;
 
+/** 움직임 줄이기 설정: 흔들림 · 번쩍임 · 색종이를 뺀다 */
+const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const CHEER_COLS = ['#FFD34D', '#FF8FA3', '#4AA8FF', '#4CB86A', '#FFFFFF'];
 interface Fx { k: 'tracer' | 'boom' | 'slash' | 'flash' | 'smoke' | 'block'; x: number; y: number; x2?: number; y2?: number; r?: number; t: number; life: number; team: number; /** 향하는 쪽 (1 오른쪽 · −1 왼쪽) */ d?: number }
 
 export class BattlePlay {
@@ -124,6 +127,13 @@ export class BattlePlay {
   private wantRetreat = false;
   private ended = false;
   private endWait = 0;
+  /** 화면 흔들림 (px) · 번쩍임 (0~1) · 쓰러짐 소리를 마지막으로 낸 때 — 모두 그리기만 */
+  private shake = 0;
+  private flashA = 0;
+  private dieSfxAt = -9;
+  /** 이겼을 때: 끝난 뒤 흐른 시간 (초, -1 = 아님) · 떨어지는 색종이 */
+  private winT = -1;
+  private cheer: { x: number; y: number; vx: number; vy: number; c: string; r: number }[] = [];
   private ready = 1.2;
   private asking = false;
   paused = false;
@@ -501,6 +511,10 @@ export class BattlePlay {
     this.log1.reset();
     this.ended = false;
     this.endWait = 0;
+    this.shake = 0;
+    this.flashA = 0;
+    this.winT = -1;
+    this.cheer = [];
     this.fx = [];
     this.dead.clear();
     this.fired.clear();
@@ -547,11 +561,24 @@ export class BattlePlay {
           this.fx.push({ k: 'boom', x: e.x, y: laneY(e.lane) + 2 - groundAt(b.cfg.terrain, e.x * FP) / FP, r: e.r, t: 0, life: 0.5, team: side });
           if (this.pfx.list.length < 30) this.pfx.play('boom', e.x, laneY(e.lane) + 6 - groundAt(b.cfg.terrain, e.x * FP) / FP, { scale: Math.max(0.35, e.r / 90) });
           this.hooks.sfx('tankBoom', { volume: 0.6 });
+          // 포탄이 터지면 화면이 흔들린다 (큰 폭발일수록 세게)
+          if (!CALM) this.shake = Math.max(this.shake, Math.min(10, 3 + e.r / 12));
           break;
-        case 'die':
+        case 'die': {
           this.dead.set(e.id, this.time);
           if (e.team === this.my) this.hooks.vibe(15);
+          // 쓰러진 자리에 먼지 + 짧은 소리 (한꺼번에 여럿이면 소리는 한 번)
+          const s = b.soldiers.find(o => o.id === e.id);
+          if (s && this.fx.length < 70) {
+            const x = Math.trunc(s.x / FP);
+            this.fx.push({ k: 'smoke', x, y: laneY(this.drawLane(s)) - gy(x) - 4, t: 0, life: 0.45, team: side });
+          }
+          if (this.time - this.dieSfxAt > 0.09) {
+            this.dieSfxAt = this.time;
+            this.hooks.sfx('survHurt', { volume: 0.3, rate: e.type === CAV ? 0.8 : 1.1 });
+          }
           break;
+        }
         case 'charge':
           this.hooks.sfx('raceGo', { volume: 0.6 });
           break;
@@ -566,7 +593,18 @@ export class BattlePlay {
           break;
         }
         case 'bridge':
-          if (e.hp === 0) { this.hooks.sfx('tankBigBoom'); this.banner('다리가 무너졌어요!', 'small'); setTimeout(() => !this.ended && this.clearBanner(), 1400); }
+          if (e.hp === 0) {
+            this.hooks.sfx('tankBigBoom');
+            this.banner('다리가 무너졌어요!', 'small');
+            setTimeout(() => !this.ended && this.clearBanner(), 1400);
+            // 다리가 무너지는 순간: 크게 흔들리고 번쩍, 다리 가운데에 폭발 · 먼지가 이어진다
+            const mid = (RIVER_X0 + RIVER_X1) / 2;
+            for (let i = 0; i < 5; i++) {
+              const x = mid + (i - 2) * 22;
+              this.fx.push({ k: 'boom', x, y: GROUND - 4, r: 26 + (i % 2) * 10, t: -i * 0.07, life: 0.5, team: 0 }, { k: 'smoke', x, y: GROUND - 8, t: -0.15 - i * 0.07, life: 0.7, team: 0 });
+            }
+            if (!CALM) { this.shake = 18; this.flashA = 0.55; }
+          } else if (!CALM) this.shake = Math.max(this.shake, 7);
           break;
       }
     }
@@ -592,6 +630,13 @@ export class BattlePlay {
       $('bBanner').append(t);
     }
     this.hooks.sfx(won ? 'win' : 'lose');
+    if (won && !CALM) {
+      // 승리: 번쩍 + 빛살 + 색종이 (끝난 화면이 닫힐 때까지)
+      this.winT = 0;
+      this.flashA = 0.5;
+      this.shake = Math.max(this.shake, 6);
+      this.cheer = Array.from({ length: 60 }, (_, i) => ({ x: Math.random() * W, y: -20 - Math.random() * H * 0.6, vx: (Math.random() - 0.5) * 70, vy: 200 + Math.random() * 220, c: CHEER_COLS[i % CHEER_COLS.length], r: Math.random() * 6.28 }));
+    }
     // 까닭을 읽을 시간 (1:1 은 두 기기가 맞춰 닫히도록 그대로)
     this.endWait = tip && !this.net ? 3.4 : 1.8;
   }
@@ -642,6 +687,9 @@ export class BattlePlay {
       this.waitT = 0;
     }
     for (const f of this.fx) f.t += dt;
+    if (this.shake > 0) this.shake = this.shake < 0.4 ? 0 : this.shake * Math.pow(0.86, dt * 60);
+    if (this.flashA > 0) this.flashA = this.flashA < 0.02 ? 0 : this.flashA * Math.pow(0.84, dt * 60);
+    if (this.winT >= 0) this.winT += dt;
     this.pfx.update(this.paused ? 0 : dt);
     this.fx = this.fx.filter(f => f.t < f.life);
     this.draw();
@@ -679,6 +727,7 @@ export class BattlePlay {
     ctx.beginPath();
     ctx.rect(X0, 0, X1 - X0, Y1);
     ctx.clip();
+    if (this.shake > 0 && !this.paused) ctx.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
     // 내가 팀 1 이면 좌우를 뒤집어 그린다 (내 군대가 왼쪽)
     if (this.my === 1) {
       ctx.translate(W, 0);
@@ -830,6 +879,40 @@ export class BattlePlay {
     if (terr === 'forest' && !pic) this.trees(true);
     this.effects();
     this.pfx.draw(this.ctx);
+    if (this.flashA > 0) {
+      ctx.fillStyle = `rgba(255,248,220,${this.flashA.toFixed(3)})`;
+      ctx.fillRect(X0 - 20, -20, X1 - X0 + 40, Y1 + 40);
+    }
+    if (this.winT >= 0) {
+      // 빛살: 글자 뒤에서 천천히 도는 금빛 부채꼴
+      const cx = W / 2;
+      const cy = H * 0.38;
+      const a = Math.min(1, this.winT / 0.4) * 0.16;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(this.winT * 0.5);
+      ctx.fillStyle = `rgba(255,224,102,${a.toFixed(3)})`;
+      for (let i = 0; i < 12; i++) {
+        ctx.rotate(Math.PI / 6);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(W, -70);
+        ctx.lineTo(W, 70);
+        ctx.fill();
+      }
+      ctx.restore();
+      for (const p of this.cheer) {
+        const t = this.winT;
+        const y = p.y + p.vy * t;
+        if (y > Y1 + 20) continue;
+        ctx.save();
+        ctx.translate(p.x + p.vx * t + Math.sin(t * 5 + p.r) * 12, y);
+        ctx.rotate(p.r + t * 6);
+        ctx.fillStyle = p.c;
+        ctx.fillRect(-5, -7, 10, 14);
+        ctx.restore();
+      }
+    }
     ctx.restore();
   }
 
@@ -1595,6 +1678,7 @@ export class BattlePlay {
     const shield = img(propUrl('shield'));
     const slash = img(propUrl('slash'));
     for (const f of this.fx) {
+      if (f.t < 0) continue; // 아직 시작 전 (늦게 터지는 효과)
       const k = f.t / f.life;
       if (f.k === 'tracer' && tracer) {
         const dir = f.x2! > f.x ? 1 : -1;

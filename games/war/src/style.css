@@ -303,3 +303,23 @@ canvas{display:block;touch-action:none}
 .titlebg::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(255,248,232,.05),rgba(255,248,232,.28))}
 /* 지도 턴 끝 · 모병 · 전투 후퇴는 낮은 가로 화면에서도 손가락 44px (위 .btn 줄이기보다 뒤에) */
 .btn.retreat,.btn.endbtn,.btn.buybtn{min-height:44px}
+
+/* ---------- 등장 · 축하 연출 (모두 한 번만 돈다) ---------- */
+@keyframes scrIn{from{opacity:0}}
+@keyframes popIn{0%{opacity:0;transform:scale(.86) translateY(10px)}70%{transform:scale(1.03)}100%{transform:none}}
+@keyframes bigIn{0%{opacity:0;transform:scale(2.6) rotate(-8deg)}55%{opacity:1;transform:scale(.88)}80%{transform:scale(1.1)}100%{transform:none}}
+@keyframes bannerPop{0%{transform:translate(-50%,-50%) scale(.3)}55%{transform:translate(-50%,-50%) scale(1.28)}100%{transform:translate(-50%,-50%) scale(1)}}
+@keyframes cheerFall{to{top:105%;transform:rotate(540deg)}}
+#title,#side,#pvp{animation:scrIn .18s ease-out}
+.overlay{animation:scrIn .14s ease-out}
+.overlay .pop{animation:popIn .26s cubic-bezier(.2,.9,.3,1.2) backwards}
+.result .big.pop{animation:bigIn .5s .12s cubic-bezier(.3,.8,.4,1) backwards}
+.result .big.win{text-shadow:0 4px 0 var(--ink),0 0 22px rgba(255,211,77,.9)}
+.result .stars .st.on{display:inline-block;animation:starpop .45s ease-out backwards}
+.result .stars .st.on:nth-child(1){animation-delay:.3s}
+.result .stars .st.on:nth-child(2){animation-delay:.48s}
+.result .stars .st.on:nth-child(3){animation-delay:.66s}
+.banner.win.on,.banner.lose.on{animation:bannerPop .42s cubic-bezier(.2,.9,.3,1.2)}
+.cheer{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}
+.cheer i{position:absolute;top:-14px;width:9px;height:13px;border-radius:2px;animation:cheerFall 2.2s linear forwards}
+@media (prefers-reduced-motion:reduce){#title,#side,#pvp,.overlay,.overlay .pop,.result .big.pop,.result .stars .st.on,.banner.win.on,.banner.lose.on{animation:none!important}}

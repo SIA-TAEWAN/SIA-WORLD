@@ -104,12 +104,55 @@ export function startApp(ctx: AppCtx) {
   }
   /** 지금 떠 있는 팝업 번호 — 늦게 온 서버 답이 다른 팝업을 덮어쓰지 않게 */
   let popNo = 0;
+  /** 방금 띄운 팝업이 새로 뜬 것인가 (떠 있던 팝업을 다시 그린 것이 아니라) — 축하 연출은 새로 뜰 때만 */
+  let popFresh = false;
   function pop(html: string): number {
+    popFresh = $('overlay').classList.contains('hidden');
     $('pop').innerHTML = html;
     $('overlay').classList.remove('hidden');
     return ++popNo;
   }
-  const closePop = () => { popNo++; $('overlay').classList.add('hidden'); };
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** 결과 창 연출: 숫자가 0에서 올라가고, 이겼으면 색종이 (cheer). 움직임 줄이기 설정이면 뺀다 */
+  function resultFx(cheer: boolean) {
+    if (calm()) return;
+    const box = $('pop').querySelector<HTMLElement>('.res');
+    if (!box) return;
+    box.classList.add('fresh');
+    box.querySelectorAll<HTMLElement>('.restab td').forEach((el) => {
+      const end = Number(el.textContent);
+      if (!Number.isInteger(end) || end <= 0 || el.textContent!.trim() !== String(end)) return;
+      const t0 = performance.now() + 250;
+      el.textContent = '0';
+      const step = (t: number) => {
+        if (!el.isConnected) return;
+        const k = Math.min(1, Math.max(0, (t - t0) / 600));
+        el.textContent = String(Math.round(end * k));
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+    if (!cheer) return;
+    const ov = $('overlay');
+    ov.querySelector('.cheer')?.remove();
+    const cf = document.createElement('div');
+    cf.className = 'cheer';
+    const cols = ['var(--primary)', 'var(--pink)', 'var(--team-a)', 'var(--win)', 'var(--white)'];
+    for (let i = 0; i < 40; i++) {
+      const el = document.createElement('i');
+      el.style.cssText = `left:${(Math.random() * 100).toFixed(1)}%;background:${cols[i % cols.length]};animation-delay:${(0.15 + Math.random() * 0.9).toFixed(2)}s;animation-duration:${(1.6 + Math.random() * 1.2).toFixed(2)}s`;
+      cf.append(el);
+    }
+    ov.append(cf);
+    setTimeout(() => cf.remove(), 4200);
+  }
+  // 메뉴 · 창의 단추 소리 (경기 중 단추는 play.ts 가 따로 낸다)
+  document.addEventListener('click', (e) => {
+    if (view || !(e.target instanceof Element)) return;
+    const b = e.target.closest('button');
+    if (b && !b.hasAttribute('disabled')) sound?.play('click', { volume: 0.6 });
+  }, true);
+  const closePop = () => { popNo++; $('overlay').classList.add('hidden'); $('overlay').querySelector('.cheer')?.remove(); };
   const popOpen = (no: number) => no === popNo && !$('overlay').classList.contains('hidden');
   /** 메뉴 배경음 (결과 음악은 한 번만 나오고 끝나므로, 메뉴로 돌아갈 때 다시 튼다) */
   const menuBgm = () => sound?.playBgm('common', 'main');
@@ -497,6 +540,7 @@ export function startApp(ctx: AppCtx) {
       <table class="restab"><tr><th>선수</th><th>맞힘</th><th>받기</th><th>필살</th><th>상태</th></tr>${rows}</table>
       <div class="notes">${notes.join('')}</div>
       <div class="popbtns">${cont ? '<button class="btn primary" id="sNext" type="button">다음 경기 ▶</button><button class="btn" id="sStop" type="button">여기서 끝내기</button>' : `<button class="btn primary" id="sAgain" type="button"${r === 'wait' ? ' disabled' : ''}>다시 도전</button><button class="btn" id="sHome" type="button"${r === 'wait' ? ' disabled' : ''}>처음으로</button>`}</div></div>`);
+    if (popFresh) resultFx(won);
     const on = (id: string, fn: () => void) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
     on('sNext', () => { if (view) return; enterLandscape(); closePop(); c.go?.(); });
     on('sStop', () => { closePop(); menuBgm(); if (c.stop) void api.forfeit(c.stop).then(() => refresh()); paintTitle(); show('title'); });
@@ -673,6 +717,8 @@ export function startApp(ctx: AppCtx) {
       <table class="restab"><tr><th>선수</th><th>맞힘</th><th>받기</th><th>필살</th><th>상태</th></tr>${rows}</table>
       <div class="notes">${notes.join('')}</div>
       <div class="popbtns">${next}<button class="btn ${next || hold ? '' : 'primary'}" id="rAgain"${hold ? ' disabled' : ''}>${rc.kind === 'pvp' ? '방으로' : '다시 하기'}</button>${rc.kind !== 'pvp' && !next ? '<button class="btn" id="rTeam">팀 바꾸기</button>' : ''}<button class="btn" id="rHome">처음으로</button></div></div>`);
+    // 새로 뜬 결과 창(또는 방금 우승이 확인된 창)만 축하한다 — 기록 답이 와서 다시 그릴 때는 조용히
+    if (popFresh || champ) resultFx(won || champ);
     const nx = document.getElementById('rNext');
     if (nx && rc.kind === 'league') nx.onclick = () => { closePop(); menuBgm(); openTeam({ kind: 'league', level: rc.level, stage: rc.stage + 1 }); };
     // 다시하기 = 같은 팀으로 바로 한 판 더 (한 번 누르기). 팀을 바꾸려면 [팀 바꾸기]

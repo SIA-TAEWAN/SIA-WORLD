@@ -92,7 +92,41 @@ export function startApp(opts: AppOpts) {
     $('overlay').classList.remove('hidden');
     return pop;
   }
-  const closePop = () => $('overlay').classList.add('hidden');
+  const closePop = () => { $('overlay').classList.add('hidden'); $('overlay').querySelector('.cheer')?.remove(); };
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** 색종이: 팝업 위로 떨어지고 스스로 사라진다 */
+  function cheer(n = 44) {
+    if (calm()) return;
+    const ov = $('overlay');
+    ov.querySelector('.cheer')?.remove();
+    const box = document.createElement('div');
+    box.className = 'cheer';
+    const cols = ['var(--primary)', 'var(--pink)', 'var(--team-a)', 'var(--win)', 'var(--white)'];
+    for (let i = 0; i < n; i++) {
+      const el = document.createElement('i');
+      el.style.cssText = `left:${(Math.random() * 100).toFixed(1)}%;background:${cols[i % cols.length]};animation-delay:${(0.1 + Math.random() * 0.9).toFixed(2)}s;animation-duration:${(1.6 + Math.random() * 1.2).toFixed(2)}s`;
+      box.append(el);
+    }
+    ov.append(box);
+    setTimeout(() => box.remove(), 4200);
+  }
+  /** 팝업 안 [data-n] 숫자가 0에서 올라간다 */
+  function countUp(root: HTMLElement) {
+    if (calm()) return;
+    root.querySelectorAll<HTMLElement>('[data-n]').forEach((el, i) => {
+      const end = Number(el.dataset.n);
+      if (!Number.isFinite(end) || end <= 0) return;
+      const t0 = performance.now() + 250 + i * 120;
+      el.textContent = '0';
+      const step = (t: number) => {
+        if (!el.isConnected) return;
+        const k = Math.min(1, Math.max(0, (t - t0) / 600));
+        el.textContent = String(Math.round(end * (1 - (1 - k) ** 3)));
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  }
   const popOpen = () => !$('overlay').classList.contains('hidden');
   $('overlay').addEventListener('click', e => {
     if (e.target === $('overlay') && $('pop').classList.contains('dismiss')) closePop();
@@ -544,6 +578,7 @@ export function startApp(opts: AppOpts) {
       }
       if (e.k === 'move' && e.side !== gm.setup.side) enemyMoved = true;
       if (e.k === 'capture' && e.side === gm.setup.side) sfx('goal', { volume: 0.6 });
+      if (e.k === 'capture') mapView?.flashRegion(e.region, e.side);
       const line = feedLine(e);
       if (!line) continue;
       const div = document.createElement('div');
@@ -757,7 +792,8 @@ export function startApp(opts: AppOpts) {
     const draw = r.winner === -1;
     sfx(won ? 'win' : 'lose');
     try { snd?.playBgm('common', won ? 'win' : 'lose'); } catch { /* 그대로 */ }
-    openPop(`<div class="result"><div class="big${won ? '' : ' lose'}">${won ? '승리!' : draw ? '무승부' : '패배…'}</div><p>기록을 보내는 중…</p></div>`);
+    openPop(`<div class="result"><div class="big pop${won ? ' win' : ' lose'}">${won ? '승리!' : draw ? '무승부' : '패배…'}</div><p>기록을 보내는 중…</p></div>`);
+    if (won) cheer();
     let res: FinishResult | null = null;
     try { res = await api.finish(gm.run, gm.g.acts, gm.setup.rules); } catch { res = null; }
     if (game !== gm) return;
@@ -780,8 +816,9 @@ export function startApp(opts: AppOpts) {
     }
     info.saved = null;
     const pop = openPop(`<div class="result"><div class="big${won ? '' : ' lose'}">${won ? '승리!' : draw ? '무승부' : '패배…'}</div>
-      <p>${why}</p><p class="hint">${SIDE_NAME[r.side]} · ${DIFF_NAME[r.difficulty]} · ${r.turns}턴 · 전투 ${r.played + r.auto}</p>${extra}</div>
+      <p>${why}</p><p class="hint">${SIDE_NAME[r.side]} · ${DIFF_NAME[r.difficulty]} · <span data-n="${r.turns}">${r.turns}</span>턴 · 전투 <span data-n="${r.played + r.auto}">${r.played + r.auto}</span></p>${extra}</div>
       <div class="popbtns"><button class="btn" id="rsHome">처음으로</button><button class="btn primary" id="rsAgain">다시 하기</button></div>`);
+    countUp(pop);
     onBtn(pop, 'rsHome', () => { closePop(); leaveGame(); });
     onBtn(pop, 'rsAgain', () => { closePop(); leaveGame(); openSide(); });
   }

@@ -242,6 +242,25 @@ button, input { font: inherit; color: inherit; }
 /* ---------- 결과 ---------- */
 /* 가운데 정렬은 카드의 margin: auto 로 (justify-content: center 는 화면이 낮아 넘칠 때 위쪽이 잘려 스크롤로도 못 본다) */
 .result { justify-content: flex-start; }
+/* 등장: 화면은 스르륵, 결과 카드 · 창은 튀어나오듯 (한 번만) */
+.screen { animation: screen-in 170ms ease-out; }
+@keyframes screen-in { from { opacity: 0; } }
+.dim { animation: screen-in 140ms ease-out; }
+.dim > * { animation: card-in 240ms cubic-bezier(0.2, 1.4, 0.4, 1) backwards; }
+.result-card { animation: card-in 340ms cubic-bezier(0.2, 1.4, 0.4, 1) backwards; }
+@keyframes card-in { from { opacity: 0; transform: translateY(18px) scale(0.9); } }
+.result-card .vs-side { animation: card-in 300ms 160ms cubic-bezier(0.2, 1.4, 0.4, 1) backwards; }
+.result-card .vs-side.s1 { animation-delay: 240ms; }
+.result-card .vs-side.win .av { animation: av-win 620ms 520ms ease-out backwards; }
+@keyframes av-win { 0% { transform: scale(1); } 35% { transform: scale(1.22) rotate(-6deg); } 65% { transform: scale(0.95) rotate(4deg); } 100% { transform: none; } }
+.result-card .hl div { animation: card-in 260ms 420ms ease-out backwards; }
+.result-card .hl div:nth-child(2) { animation-delay: 540ms; }
+.result-card .hl div:nth-child(3) { animation-delay: 660ms; }
+.vs-score b.landed, .hl b.landed { animation: pt-bump 320ms cubic-bezier(0.2, 1.8, 0.4, 1); }
+.vs-score b { display: inline-block; }
+@media (prefers-reduced-motion: reduce) {
+  .screen, .dim, .dim > *, .result-card, .result-card .vs-side, .result-card .vs-side.win .av, .result-card .hl div, .vs-score b.landed, .hl b.landed { animation: none; }
+}
 .result-card { flex: none; margin: auto 0; background: var(--panel); border: var(--line-big) solid var(--outline); border-radius: var(--radius-panel-big); box-shadow: 0 var(--depth-big) 0 var(--outline); padding: 16px 14px; }
 .result-card h2 { margin: 0 0 4px; text-align: center; font-weight: normal; font-size: var(--fs-title); }
 .result-card .kind { text-align: center; margin: 4px 0 0; }

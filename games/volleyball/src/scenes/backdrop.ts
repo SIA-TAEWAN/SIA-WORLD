@@ -38,6 +38,7 @@ const BG_OFF = FLOOR_Y - BG_FLOOR;
 const SKY = BG_H - COURT_H - 80;
 
 type G = Phaser.GameObjects.Graphics;
+const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** 둥근 언덕 */
 function hill(g: G, x: number, w: number, h: number, color: number, alpha = 1) {
@@ -83,6 +84,19 @@ export function drawBackdrop(scene: Phaser.Scene, bg: number) {
     // 정식 그림: 하늘·풍경·바닥이 한 장 (720×840, 땅 윗선 776). 땅 윗선을 FLOOR_Y 에 맞춘다 (위쪽 하늘은 잘린다).
     // 벽·천장·코트 띠는 CourtScene 이 그 위에 그린다
     scene.add.image(0, BG_OFF, `bg-${n}`).setOrigin(0).setDisplaySize(COURT_W, BG_H).setDepth(0);
+    // 그림 위로 옅은 구름 두 장이 천천히 흘러간다 (꾸밈)
+    if (!calm() && scene.textures.exists('cloud')) {
+      const a = n === 2 ? 0.14 : 0.4;
+      for (const [y, s, sec, at] of [[CEIL + 58, 0.7, 62, 0.2], [CEIL + 132, 0.5, 84, 0.65]] as const) {
+        // 처음에는 화면 안 어딘가에서 시작해 끝까지 간 뒤, 왼쪽 밖에서 다시 들어온다
+        const c = scene.add.image(-120 + at * (COURT_W + 240), y, 'cloud').setScale(s).setAlpha(a).setDepth(1);
+        if (n === 1) c.setTint(COLOR.panelStrong);
+        scene.tweens.add({
+          targets: c, x: COURT_W + 120, duration: (1 - at) * sec * 1000,
+          onComplete: () => scene.tweens.add({ targets: c, x: { from: -120, to: COURT_W + 120 }, duration: sec * 1000, repeat: -1 }),
+        });
+      }
+    }
     return;
   }
   // 코드 그림도 예전 크기 좌표로 그리고 통째로 BG_OFF 만큼 올린다
@@ -90,6 +104,8 @@ export function drawBackdrop(scene: Phaser.Scene, bg: number) {
   const cloud = (x: number, y: number, s: number, alpha: number, tint?: number) => {
     const c = scene.add.image(x, y + SKY + BG_OFF, 'cloud').setScale(s).setAlpha(alpha).setDepth(1);
     if (tint !== undefined) c.setTint(tint);
+    // 구름은 천천히 좌우로 떠다닌다
+    if (!calm()) scene.tweens.add({ targets: c, x: x + 26 + s * 20, duration: 9000 + s * 6000, ease: 'Sine.easeInOut', yoyo: true, repeat: -1 });
   };
 
   if (n === 0) {
