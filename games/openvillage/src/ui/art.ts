@@ -610,6 +610,114 @@ export function drawThief(c: CanvasRenderingContext2D, cx: number, cy: number, r
   c.restore();
 }
 
+/** 다른 게임 트로피 장식 4종 (코드 그림, 1칸): 피구 우승컵 · 황금 우승컵 · 공성 깃발 · 공성 대전 군기 */
+function drawTrophy(c: CanvasRenderingContext2D, id: string, px: number, py: number, size: number) {
+  const X = (k: number) => px + size * k, Y = (k: number) => py + size * k;
+  c.lineWidth = Math.max(1.2, size * 0.035);
+  c.strokeStyle = '#2a1a10';
+  c.lineJoin = 'round';
+  // 그림자 · 받침
+  c.fillStyle = 'rgba(0,0,0,0.14)';
+  c.beginPath();
+  c.ellipse(X(0.5), Y(0.9), size * 0.3, size * 0.07, 0, 0, Math.PI * 2);
+  c.fill();
+  roundRect(c, X(0.3), Y(0.76), size * 0.4, size * 0.12, size * 0.03);
+  c.fillStyle = id.startsWith('dodge') ? '#8d6e63' : '#9e9e9e';
+  c.fill();
+  c.stroke();
+  if (id === 'dodgecup' || id === 'dodgegold') {
+    const gold = id === 'dodgegold';
+    const col = gold ? '#ffc107' : '#cfd8dc';
+    // 손잡이
+    c.lineWidth = Math.max(1.5, size * 0.05);
+    for (const dir of [-1, 1]) {
+      c.beginPath();
+      c.arc(X(0.5 + dir * 0.2), Y(0.42), size * 0.1, 0, Math.PI * 2);
+      c.stroke();
+    }
+    c.lineWidth = Math.max(1.2, size * 0.035);
+    // 컵
+    c.beginPath();
+    c.moveTo(X(0.28), Y(0.28));
+    c.lineTo(X(0.72), Y(0.28));
+    c.quadraticCurveTo(X(0.7), Y(0.62), X(0.5), Y(0.64));
+    c.quadraticCurveTo(X(0.3), Y(0.62), X(0.28), Y(0.28));
+    c.closePath();
+    c.fillStyle = col;
+    c.fill();
+    c.stroke();
+    c.fillStyle = col;
+    c.fillRect(X(0.46), Y(0.64), size * 0.08, size * 0.12);
+    c.strokeRect(X(0.46), Y(0.64), size * 0.08, size * 0.12);
+    // 피구공 (빨간 공 + 흰 줄)
+    c.beginPath();
+    c.arc(X(0.5), Y(gold ? 0.2 : 0.22), size * (gold ? 0.13 : 0.11), 0, Math.PI * 2);
+    c.fillStyle = '#ef5350';
+    c.fill();
+    c.stroke();
+    c.beginPath();
+    c.arc(X(0.5), Y(gold ? 0.2 : 0.22), size * 0.07, 0.3, 2.4);
+    c.strokeStyle = '#fff';
+    c.stroke();
+    c.strokeStyle = '#2a1a10';
+    if (gold) {
+      c.fillStyle = '#fff8e1';
+      c.font = `${size * 0.2}px sans-serif`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('★', X(0.5), Y(0.46));
+    }
+    return;
+  }
+  // 깃대
+  c.beginPath();
+  c.moveTo(X(0.36), Y(0.78));
+  c.lineTo(X(0.36), Y(0.1));
+  c.lineWidth = Math.max(2, size * 0.05);
+  c.stroke();
+  c.lineWidth = Math.max(1.2, size * 0.035);
+  if (id === 'siegeflag') {
+    // 삼각 깃발 (성 무늬)
+    c.beginPath();
+    c.moveTo(X(0.36), Y(0.12));
+    c.lineTo(X(0.84), Y(0.26));
+    c.lineTo(X(0.36), Y(0.42));
+    c.closePath();
+    c.fillStyle = '#e53935';
+    c.fill();
+    c.stroke();
+    c.fillStyle = '#fff8e1';
+    c.fillRect(X(0.44), Y(0.22), size * 0.14, size * 0.1);
+    for (const k of [0.44, 0.49, 0.54]) c.fillRect(X(k), Y(0.19), size * 0.035, size * 0.04);
+  } else {
+    // 세로 군기 (방패 무늬 + 술)
+    c.beginPath();
+    c.moveTo(X(0.36), Y(0.12));
+    c.lineTo(X(0.78), Y(0.12));
+    c.lineTo(X(0.78), Y(0.58));
+    c.lineTo(X(0.57), Y(0.5));
+    c.lineTo(X(0.36), Y(0.58));
+    c.closePath();
+    c.fillStyle = '#5c6bc0';
+    c.fill();
+    c.stroke();
+    c.beginPath();
+    c.moveTo(X(0.47), Y(0.2));
+    c.lineTo(X(0.67), Y(0.2));
+    c.lineTo(X(0.67), Y(0.32));
+    c.quadraticCurveTo(X(0.57), Y(0.44), X(0.47), Y(0.32));
+    c.closePath();
+    c.fillStyle = '#ffd34d';
+    c.fill();
+    c.stroke();
+  }
+  c.beginPath();
+  c.arc(X(0.36), Y(0.09), size * 0.045, 0, Math.PI * 2);
+  c.fillStyle = '#ffd34d';
+  c.fill();
+  c.stroke();
+}
+
 /** 장식 하나 */
 export function drawDeco(c: CanvasRenderingContext2D, d: DecoDef, px: number, py: number, size: number, ruin: boolean, onLoad: () => void) {
   const img = image(decoArt(d), onLoad);
@@ -619,6 +727,8 @@ export function drawDeco(c: CanvasRenderingContext2D, d: DecoDef, px: number, py
     const w = size * 0.9;
     const h = (img.naturalHeight / img.naturalWidth) * w;
     drawAged(c, img, px + (size - w) / 2, py + size - h - size * 0.04, w, h, ruin ? 'ruin' : null);
+  } else if (d.trophy) {
+    drawTrophy(c, d.id, px, py, size);
   } else {
     c.fillStyle = 'rgba(0,0,0,0.12)';
     c.beginPath();

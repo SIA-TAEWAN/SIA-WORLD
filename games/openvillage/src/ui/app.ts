@@ -4,7 +4,7 @@
  */
 import {
   ALBA_WAGE, BUILDINGS, BUILDING_BY_ID, CONST, MIN, DECOS, DECO_BY_ID, LANDMARK_COIN, LANDMARK_DEV, MAX_LEVEL, MINIGAME_NAMES, MONSTERS, MONSTER_BY_ID, MONSTER_FEE, MONSTER_PLAYS,
-  SALE_NAMES, STAGE_DEV, kstDay, kstWeek, STAGE_NAMES, VILLAGE_OWNER, TINTS, VILLAGERS, WEATHER_NAMES, GOLD_MONEY, MERCHANT_PRICE, homesAt, kstHour, weatherOf, type BuildingDef, type DecoDef,
+  SALE_NAMES, STAGE_DEV, kstDay, kstWeek, STAGE_NAMES, VILLAGE_OWNER, TINTS, TROPHY_NEED, VILLAGERS, WEATHER_NAMES, GOLD_MONEY, MERCHANT_PRICE, homesAt, kstHour, weatherOf, type BuildingDef, type DecoDef,
 } from '../../../../supabase/functions/_shared/openvillage/data.ts';
 import {
   TUT_DONE, TUT_STEPS, ageOf, buildCost, buildMs, decoCost, defOf, decoOf, eventNow, fits, gap, heartsOf, inCoop, inLand, isReady, isWanted, itemAt, landmarkCap, landmarksOf, leftToday, myBuildings, pendingOf, rateOf,
@@ -314,19 +314,23 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
   }
 
   // ---- 짓기 창 ----
-  type Tab = 'b0' | 'b1' | 'b2' | 'b3' | 'deco' | 'road';
+  type Tab = 'b0' | 'b1' | 'b2' | 'b3' | 'deco' | 'road' | 'trophy';
   let tab: Tab = 'b0';
   function showBuild(x: number, y: number) {
     openSheet(`짓기 (${x}, ${y})`, (root) => {
       const p = snap.profile;
       const t = api.now();
-      const tabs: [Tab, string][] = [['b0', '🌾 농촌'], ['b1', '🏙️ 도심'], ['b2', '🚀 미래'], ['b3', '🗼 랜드마크'], ['deco', '🌸 장식'], ['road', '🛣️ 바닥']];
+      const tabs: [Tab, string][] = [['b0', '🌾 농촌'], ['b1', '🏙️ 도심'], ['b2', '🚀 미래'], ['b3', '🗼 랜드마크'], ['deco', '🌸 장식'], ['road', '🛣️ 바닥'], ['trophy', '🏆 트로피']];
       const slots = slotsLeft(gs(), t);
       let list = '';
-      if (tab === 'deco' || tab === 'road') {
+      if (tab === 'deco' || tab === 'road' || tab === 'trophy') {
         const near = myBuildings(snap.world, snap.me).some((q) => gap({ x, y, s: 1 }, { x: q.x, y: q.y, s: defOf(q)!.size }) <= CONST.deco_range);
-        list = DECOS.filter((d) => d.road === (tab === 'road'))
-          .map((d) => decoCard(d, t, !near ? '내 건물 2칸 안에만' : d.stage > p.stage ? `${STAGE_NAMES[d.stage]} 단계에 열려요` : !fits(snap.world, x, y, 1) ? '자리가 없어요' : null))
+        const have = new Set(Object.values(snap.world.items).filter((q) => q.o === snap.me).map((q) => q.t));
+        list = DECOS.filter((d) => (tab === 'trophy' ? !!d.trophy : !d.trophy && d.road === (tab === 'road')))
+          .map((d) => decoCard(d, t,
+            d.trophy && !TROPHY_NEED[d.trophy].ok(snap.trophy) ? `${TROPHY_NEED[d.trophy].text} 필요`
+              : d.trophy && have.has(d.id) ? '이미 놓았어요 (하나씩)'
+                : !near ? '내 건물 2칸 안에만' : d.stage > p.stage ? `${STAGE_NAMES[d.stage]} 단계에 열려요` : !fits(snap.world, x, y, 1) ? '자리가 없어요' : null))
           .join('');
       } else {
         const stage = Number(tab.slice(1));
@@ -345,7 +349,7 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
           .join('');
       }
       root.innerHTML = `<div class="tabs">${tabs.map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('')}</div>
-        <p class="hint">${tab === 'b3' ? `랜드마크는 종류마다 마을에 하나 · 해피코인 ${LANDMARK_COIN.join(' / ')}개 · 개수가 늘수록 하루 유지비` : tab === 'deco' || tab === 'road' ? '장식 · 바닥은 공사 없이 바로 놓여요 (내 건물 2칸 안)' : `동시 공사 ${CONST.build_slots - slots}/${CONST.build_slots} · 고른 칸이 왼쪽 위`}</p>
+        <p class="hint">${tab === 'b3' ? `랜드마크는 종류마다 마을에 하나 · 해피코인 ${LANDMARK_COIN.join(' / ')}개 · 개수가 늘수록 하루 유지비` : tab === 'trophy' ? '다른 게임에서 조건을 채운 사람만 놓는 장식이에요 · 한 사람에 하나씩 · 내 건물 2칸 안' : tab === 'deco' || tab === 'road' ? '장식 · 바닥은 공사 없이 바로 놓여요 (내 건물 2칸 안)' : `동시 공사 ${CONST.build_slots - slots}/${CONST.build_slots} · 고른 칸이 왼쪽 위`}</p>
         <div class="cards">${list}</div>`;
       root.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => {
         tab = b.dataset.tab as Tab;
@@ -382,7 +386,7 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
   }
   function decoCard(d: DecoDef, t: number, why: string | null): string {
     const m = decoCost(d, t);
-    return `<button class="card" data-deco="${d.id}" ${why ? 'disabled' : ''}>${thumb(d.id)}<span class="nm">${d.name}${m < d.money ? ' <em>할인</em>' : ''}<small>${d.road ? '도로에 맞닿은 가게 수입 +5%' : `발전도 +${d.dev}`}</small></span>
+    return `<button class="card" data-deco="${d.id}" ${why ? 'disabled' : ''}>${thumb(d.id)}<span class="nm">${d.name}${m < d.money ? ' <em>할인</em>' : ''}<small>${d.road ? '도로에 맞닿은 가게 수입 +5%' : `발전도 +${d.dev}${d.trophy ? ` · ${TROPHY_NEED[d.trophy].text}` : ''}`}</small></span>
       <span class="cost">${why ? `<small class="why">${why}</small>` : costText({ m, w: 0, s: 0 })}</span></button>`;
   }
 
@@ -830,6 +834,7 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
         <p><b>현장 잡기</b>: 서리는 ${CONST.heist_ms / 1000}초 걸려요. 그 사이 주인이 🚨 [잡으러 가기]를 누르면 없던 일이 되고, 도둑은 가져가려던 것의 ${CONST.catch_fine_pct}% 를 벌금으로 물어요. <b>복수 서리</b>: 서리당하면 하루 동안 그 사람에게 횟수 제한 없이 한 번 되갚을 수 있어요 (소식의 🔥 복수하기).</p>
         <p><b>수배판</b>: 매주 월요일, 지난 주 서리왕이 📜 수배돼요. 이번 주 동안 그 사람 건물은 ${CONST.wanted_mul}배로 털려요. 랭킹에서 이번 주 서리왕 · 잡기왕을 볼 수 있어요.</p>
         <p><b>흔적</b>: 이웃 건물에 💗 하트(그 건물 수입 +${CONST.heart_pct}%, 3개까지 · 7일)나 ✏️ 낙서(주인이 지워요)를 남길 수 있어요. 하루 ${CONST.mark_per_day}번.</p>
+        <p><b>트로피 장식</b>: 시아피구 리그에서 우승하거나 시아공성전에서 별 · 대전 등급을 올리면, 짓기 창의 🏆 트로피에서 우승컵 · 깃발을 놓을 수 있어요 (한 사람에 하나씩).</p>
         <p><b>하루 이벤트</b>: 한국 시간 낮 ${CONST.event_from_hour}시 ~ 자정, 마을 어딘가에 ✨ 황금 작물(먼저 찾아 누른 한 사람이 💰${GOLD_MONEY.map((n) => fmt(n)).join(' / ')} — 농촌 / 도심 / 미래)이나 🧳 떠돌이 상인(목재 ↔ 돌 교환 ${CONST.merchant_swap_max}개, 싸게 사기 ${CONST.merchant_buy_max}개 · 하루 한 번)이 나타나요. 지도를 둘러보며 찾아보세요.</p>
         <p><b>이웃 순위</b>: 🏘️ 이웃 단추 — 내 건물에서 ${CONST.neighbor_range}칸 안의 이웃끼리 땅 위 발전도를 겨뤄요.</p>
         <p><b>마을 축제탑</b>: 땅이 반 넘게 차면 가운데 근처에 모두가 함께 짓는 탑 자리가 생겨요. 💰${fmt(CONST.coop_money)} · 🪵${fmt(CONST.coop_wood)} · 🪨${fmt(CONST.coop_stone)} 이 모이면 서고, 낸 비율만큼 발전도 ${CONST.coop_dev} 을 나눠 받아요.</p>

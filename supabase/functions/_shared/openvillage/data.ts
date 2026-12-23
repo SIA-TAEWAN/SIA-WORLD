@@ -265,7 +265,28 @@ export interface DecoDef {
   art?: string;
   color: string;
   icon: string;
+  /** 트로피 장식: 다른 게임에서 이 조건을 채운 사람만, 한 사람에 하나씩 놓는다 */
+  trophy?: TrophyKey;
 }
+/** 트로피 장식 조건을 보는 숫자 (서버 ov_load 가 다른 게임의 기록에서 읽어 준다) */
+export interface TrophyStats {
+  /** 시아피구 리그 우승 수 (모든 단계 합) · 그중 어려움 */
+  dodgeChamps: number;
+  dodgeHard: number;
+  /** 시아공성전 모은 별 · 대전 점수 (대전을 안 했으면 0) */
+  siegeStars: number;
+  siegeRating: number;
+}
+export type TrophyKey = 'dodgeChamp' | 'dodgeHard' | 'siegeStars' | 'siegeTier';
+export const TROPHY_NEED: Record<TrophyKey, { text: string; ok: (s: TrophyStats) => boolean }> = {
+  dodgeChamp: { text: '시아피구 리그 우승 1번', ok: (s) => s.dodgeChamps >= 1 },
+  dodgeHard: { text: '시아피구 어려움 리그 우승', ok: (s) => s.dodgeHard >= 1 },
+  siegeStars: { text: '시아공성전 별 15개', ok: (s) => s.siegeStars >= 15 },
+  siegeTier: { text: '시아공성전 대전 은 등급 (1,100점)', ok: (s) => s.siegeRating >= 1100 },
+};
+export const NO_TROPHY: TrophyStats = { dodgeChamps: 0, dodgeHard: 0, siegeStars: 0, siegeRating: 0 };
+const trophy = (id: string, name: string, money: number, dev: number, color: string, icon: string, need: TrophyKey): DecoDef =>
+  ({ id, name, stage: 0, road: false, money, dev, color, icon, trophy: need });
 const deco = (id: string, name: string, stage: 0 | 1 | 2, money: number, color: string, icon: string, art?: string): DecoDef =>
   ({ id, name, stage, road: false, money, dev: [1, 2, 4][stage], art, color, icon });
 const road = (id: string, name: string, stage: 0 | 1 | 2, money: number, color: string): DecoDef => ({ id, name, stage, road: true, money, dev: 0, color, icon: '' });
@@ -288,6 +309,9 @@ export const DECOS: readonly DecoDef[] = [
   deco('glowtree', '빛나는 가로수', 2, 2000, '#69f0ae', '🌳'), deco('antigravpot', '반중력 화분', 2, 2500, '#ea80fc', '🪴'), deco('charger', '충전소', 2, 2500, '#ffee58', '🔋'),
   deco('dronepad', '드론 정류대', 2, 3000, '#80d8ff', '🛸'), deco('roboguard', '로봇 경비원', 2, 3500, '#b0bec5', '🤖'), deco('neonart', '네온 조형물', 2, 3500, '#ff4081', '🌈'),
   deco('teleportbox', '텔레포트 우체통', 2, 3000, '#d500f9', '📮'), deco('cleanbot', '청소 로봇 정거장', 2, 2500, '#cfd8dc', '🧹'), deco('telescope', '우주 망원경', 2, 4000, '#5c6bc0', '🔭'),
+  // 다른 게임 트로피 (코드 그림 — ASSETS.md): 조건을 채운 사람만, 한 사람에 하나씩
+  trophy('dodgecup', '피구 우승컵', 500, 3, '#ffd34d', '🏆', 'dodgeChamp'), trophy('dodgegold', '피구 황금 우승컵', 2000, 6, '#ffb300', '🥇', 'dodgeHard'),
+  trophy('siegeflag', '공성 깃발', 500, 3, '#e53935', '🚩', 'siegeStars'), trophy('siegecrest', '공성 대전 군기', 2000, 6, '#5c6bc0', '🛡️', 'siegeTier'),
   // 바닥 · 도로
   road('dirt', '흙길', 0, 50, '#c8a26b'), road('asphalt', '아스팔트 도로', 1, 100, '#5f6368'), road('sidewalk', '보도블록', 1, 100, '#c9b8a6'),
   road('crosswalk', '횡단보도', 1, 100, '#4a4a4a'), road('glowroad', '빛나는 라인 도로', 2, 500, '#283593'), road('glassfloor', '유리 바닥', 2, 500, '#b2ebf2'),

@@ -11,7 +11,7 @@
 import {
   ALBA_WAGE, BUILDING_BY_ID, CONST, DAY, DECO_BY_ID, FESTIVAL, GOLD_MONEY, HOUR, INCOME_PCT, LANDMARK_COIN, LANDMARK_DEV, LANDMARK_UPKEEP, MAX_LEVEL, MIN, MONSTER_BY_ID, MONSTER_FEE, MONSTER_PLAYS,
   SALE_BY_DAY, STAGE_DEV, TINTS, UP_COST_MUL, UP_DEV_PCT, UP_TIME_PCT, homesAt, isBuildingId, isDecoId, isWinter, kstDay, kstHour, kstWeek, kstWeekday, weatherOf, dayHash, MERCHANT_PRICE, VILLAGE_OWNER,
-  type BuildingDef, type DecoDef, type MiniGame, type Res, type SaleCat, type Stage,
+  TROPHY_NEED, type BuildingDef, type DecoDef, type MiniGame, type Res, type SaleCat, type Stage, type TrophyStats,
 } from './data.ts';
 
 export class RuleError extends Error {}
@@ -874,8 +874,11 @@ function clearHome(s: GameState, homeId: string) {
   for (const m of s.profile.monsters) if (m.home === homeId) m.home = null;
 }
 
-/** 장식 · 바닥 놓기 [종류, x, y]: 내 건물에서 2칸 안, 공사 없이 바로 */
-export function placeDeco(s: GameState, type: unknown, xv: unknown, yv: unknown, t: number, id: string): { id: string } {
+/**
+ * 장식 · 바닥 놓기 [종류, x, y]: 내 건물에서 2칸 안, 공사 없이 바로.
+ * 트로피 장식은 다른 게임에서 조건을 채운 사람만 (trophy = 서버가 읽어 준 그 게임 기록), 한 사람에 하나씩
+ */
+export function placeDeco(s: GameState, type: unknown, xv: unknown, yv: unknown, t: number, id: string, trophy?: TrophyStats): { id: string } {
   if (!isDecoId(type)) no('bad input');
   const d = DECO_BY_ID[type as string];
   const x = int(xv);
@@ -884,6 +887,10 @@ export function placeDeco(s: GameState, type: unknown, xv: unknown, yv: unknown,
   if (d.stage > p.stage) no('locked');
   if (!free(w, x, y, 1)) no('not empty');
   if (myDecos(w, me).length >= CONST.deco_max) no('deco limit');
+  if (d.trophy) {
+    if (!trophy || !TROPHY_NEED[d.trophy].ok(trophy)) no('need trophy');
+    if (myDecos(w, me).some((q) => q.t === d.id)) no('trophy have');
+  }
   const near = myBuildings(w, me).some((q) => gap({ x, y, s: 1 }, box(q)) <= CONST.deco_range);
   if (!near) no('too far');
   const m = decoCost(d, t);

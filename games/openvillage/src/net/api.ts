@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { DAY, HOUR, MIN } from '../../../../supabase/functions/_shared/openvillage/data.ts';
+import { DAY, HOUR, MIN, NO_TROPHY, type TrophyStats } from '../../../../supabase/functions/_shared/openvillage/data.ts';
 import { RuleError, defOf, finishJobs, isReady, newProfile, newWorld, pendingOf, seori, settle, type GameState, type Placed, type Profile, type World } from '../../../../supabase/functions/_shared/openvillage/rules.ts';
 import { runAction } from '../../../../supabase/functions/_shared/openvillage/action.ts';
 import { cleanProfile, cleanWorld } from '../../../../supabase/functions/_shared/openvillage/state-json.ts';
@@ -27,6 +27,8 @@ export interface Snapshot {
   names: Record<string, string>;
   /** 다른 게임 판 수 (몬스터 주민 조건) */
   plays: Record<string, number>;
+  /** 다른 게임 기록 (트로피 장식 조건) */
+  trophy: TrophyStats;
   coins: number;
   nickname: string;
   admin: boolean;
@@ -55,6 +57,7 @@ export function cleanSnapshot(d: Record<string, unknown>, t: number, world?: Wor
     world: world ?? cleanWorld(d.world),
     names: strMap(d.names),
     plays: numMap(d.plays),
+    trophy: { ...NO_TROPHY, ...numMap(d.trophy) },
     coins: num(d.coins),
     nickname: typeof d.nickname === 'string' ? d.nickname : '',
     admin: d.admin === true,
@@ -150,6 +153,8 @@ export function createSupabaseApi(sb: SupabaseClient | Invoke): Api {
 // ---------------- 테스트 모드 ----------------
 
 const LOCAL_KEY = 'openvillage:local';
+/** 테스트 모드: 트로피 장식 조건을 모두 채운 것으로 */
+const LOCAL_TROPHY: TrophyStats = { dodgeChamps: 3, dodgeHard: 1, siegeStars: 36, siegeRating: 1300 };
 const BOTS: Record<string, string> = { bot1: '이웃 토끼', bot2: '이웃 호랑이', bot3: '떠난 이웃' };
 
 /** 테스트 모드의 처음 땅: 봇 이웃 둘(가게 · 집) + 오래 비운 이웃 하나(폐가 — 철거 시험) */
@@ -229,7 +234,7 @@ export function createLocalApi(nickname: string): Api {
       botHeist(t);
       let r;
       try {
-        r = runAction(state, action, args, t, { newId: () => `L${t.toString(36)}${++n}`, plays: { defense: 50, survival: 50, card: 50, dungeon: 50 } });
+        r = runAction(state, action, args, t, { newId: () => `L${t.toString(36)}${++n}`, plays: { defense: 50, survival: 50, card: 50, dungeon: 50 }, trophy: LOCAL_TROPHY });
       } catch (e) {
         if (e instanceof RuleError) throw new ApiError(e.message);
         throw e;
@@ -243,7 +248,7 @@ export function createLocalApi(nickname: string): Api {
       save();
       return {
         me, profile: state.profile, world: state.world, names: { ...BOTS, [me]: nickname }, plays: { defense: 50, survival: 50, card: 50, dungeon: 50 },
-        coins, nickname, admin: false, out: r.coin ? { ...r.out, coinGot: true } : r.out,
+        trophy: LOCAL_TROPHY, coins, nickname, admin: false, out: r.coin ? { ...r.out, coinGot: true } : r.out,
       };
     },
   };
@@ -273,6 +278,8 @@ const REASONS: Record<string, string> = {
   'demolish limit': '철거는 하루 3번까지예요',
   'too far': '장식 · 바닥은 내 건물에서 2칸 안에만 놓을 수 있어요',
   'deco limit': '장식 · 바닥을 더 놓을 수 없어요',
+  'need trophy': '그 게임에서 조건을 채워야 놓을 수 있는 트로피예요',
+  'trophy have': '이 트로피는 이미 놓았어요 (하나씩만)',
   'no alba': '알바를 할 수 없는 곳이에요',
   ruined: '폐가에서는 알바를 할 수 없어요',
   'same device': '같은 기기 · 인터넷으로 들어온 계정끼리는 할 수 없어요',

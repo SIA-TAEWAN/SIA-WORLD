@@ -3,7 +3,7 @@
  * 하루 마을 이벤트 (3단계), 다른 게임 트로피 장식. 옛 저장본이 그대로 열리는지도 본다.
  */
 import { describe, expect, it } from 'vitest';
-import { CONST, DAY, GOLD_MONEY, HOUR, MERCHANT_PRICE, MIN, dayHash, kstDay, kstHour, kstWeek } from '../../../supabase/functions/_shared/openvillage/data.ts';
+import { CONST, DAY, GOLD_MONEY, HOUR, MERCHANT_PRICE, MIN, TROPHY_NEED, dayHash, kstDay, kstHour, kstWeek } from '../../../supabase/functions/_shared/openvillage/data.ts';
 import { ageOf, eventNow, isWanted, newProfile, newWorld, pendingOf, rateOf, seoriPctFor, type GameState, type World } from '../../../supabase/functions/_shared/openvillage/rules.ts';
 import { runAction, type ActionCtx } from '../../../supabase/functions/_shared/openvillage/action.ts';
 import { cleanProfile, cleanWorld } from '../../../supabase/functions/_shared/openvillage/state-json.ts';
@@ -453,6 +453,67 @@ describe('3단계: 하루 마을 이벤트', () => {
     expect(() => act(c, 'trade', ['wood2stone', 4], NOON)).toThrow('not enough');
     act(c, 'trade', ['wood2stone', 3], NOON);
     expect(c.profile.wood).toBe(0);
+  });
+});
+
+describe('다른 게임 트로피 장식', () => {
+  const none = { dodgeChamps: 0, dodgeHard: 0, siegeStars: 14, siegeRating: 1099 };
+  it('조건을 채운 사람만 놓을 수 있고 (서버가 읽어 준 기록), 한 사람에 하나씩 · 내 건물 2칸 안 · 발전도 소량', () => {
+    const { a } = town(['a']);
+    act(a, 'build', ['house', 0, 0], T0);
+    for (const id of ['dodgecup', 'dodgegold', 'siegeflag', 'siegecrest']) {
+      expect(() => act(a, 'deco', [id, 1, 1], T0)).toThrow('need trophy');
+      expect(() => act(a, 'deco', [id, 1, 1], T0, ctx({ trophy: none }))).toThrow('need trophy');
+    }
+    // 피구 리그 우승 1번 → 우승컵만
+    const champ = { ...none, dodgeChamps: 1 };
+    expect(() => act(a, 'deco', ['dodgegold', 1, 1], T0, ctx({ trophy: champ }))).toThrow('need trophy');
+    expect(() => act(a, 'deco', ['dodgecup', 5, 5], T0, ctx({ trophy: champ }))).toThrow('too far');
+    act(a, 'deco', ['dodgecup', 1, 1], T0, ctx({ trophy: champ }));
+    expect(a.profile.dev).toBe(3);
+    expect(() => act(a, 'deco', ['dodgecup', 1, 0], T0, ctx({ trophy: champ }))).toThrow('trophy have');
+    // 공성전: 별 15개 → 깃발, 대전 1,100점 → 군기. 어려움 우승 → 황금 우승컵
+    const all = { dodgeChamps: 2, dodgeHard: 1, siegeStars: 15, siegeRating: 1100 };
+    act(a, 'deco', ['siegeflag', 1, 0], T0, ctx({ trophy: all }));
+    act(a, 'deco', ['siegecrest', 0, 1], T0, ctx({ trophy: all }));
+    act(a, 'deco', ['dodgegold', 2, 2], T0, ctx({ trophy: all }));
+    expect(a.profile.dev).toBe(3 + 3 + 6 + 6);
+    expect(TROPHY_NEED.siegeTier.ok({ ...all, siegeRating: 1099 })).toBe(false);
+    // 치우면 발전도가 빠지고 다시 놓을 수 있다
+    const cup = Object.values(a.world.items).find((p) => p.t === 'dodgecup')!.id;
+    act(a, 'demolish', [cup], T0);
+    expect(a.profile.dev).toBe(15);
+    act(a, 'deco', ['dodgecup', 1, 1], T0, ctx({ trophy: all }));
+    // 저장했다 읽어도 같다
+    expect(cleanWorld(JSON.parse(JSON.stringify(a.world)))).toEqual(a.world);
+  });
+  it('해피코인은 쓰지도 받지도 않는다 (게임 안 돈만)', () => {
+    const { a } = town(['a']);
+    act(a, 'build', ['house', 0, 0], T0);
+    const money = a.profile.money;
+    const r = act(a, 'deco', ['siegecrest', 1, 1], T0, ctx({ trophy: { dodgeChamps: 0, dodgeHard: 0, siegeStars: 0, siegeRating: 1200 } }));
+    expect(r.spend).toBeNull();
+    expect(r.coin).toBeNull();
+    expect(a.profile.money).toBe(money - 2000);
+  });
+});
+
+describe('새 동작은 해피코인을 주지 않는다', () => {
+  it('catch · mark · donate · grab · trade 의 결과에 coin · spend 가 없다', () => {
+    const { a, b } = town(['a', 'b']);
+    const { id, t } = shop(b);
+    const noon = T0 + 5 * HOUR;
+    expect(t).toBe(noon);
+    const free = (r: { coin: unknown; spend: unknown }) => expect([r.coin, r.spend]).toEqual([null, null]);
+    free(act(a, 'seori', [id], t));
+    free(act(b, 'catch', [id], t + SEC));
+    free(act(a, 'mark', [id, 'heart'], t));
+    a.world.coop = { id: 'festz', x: 9, y: 9, need: { m: 10, w: 1, s: 1 }, got: { m: 0, w: 0, s: 0 }, donors: {}, start: t };
+    free(act(a, 'donate', ['money', 5], t));
+    a.world.event = { day: kstDay(t), k: 'gold', x: 5, y: 5 };
+    free(act(a, 'grab', [], t));
+    a.world.event = { day: kstDay(t), k: 'merchant', x: 5, y: 5 };
+    free(act(a, 'trade', ['buywood', 5], t));
   });
 });
 
