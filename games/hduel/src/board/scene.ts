@@ -1,0 +1,406 @@
+/**
+ * 전장 (Phaser): 준비 화면은 내 9칸만 크게, 전투 화면은 양쪽 18칸을 줄여서 보여 준다 (PRD '화면').
+ * 규칙은 여기 없다: 준비 때는 판(Board)을 그대로 그리고, 전투 때는 Battle 을 한 틱씩 돌려 그 사건을 그린다.
+ */
+import Phaser from 'phaser';
+import { K, ROLE, UNIT, type Elem } from '../../../../supabase/functions/_shared/hduel/data.ts';
+import { Battle, type BU, type Board, type Ev } from '../../../../supabase/functions/_shared/hduel/battle.ts';
+import { canMerge, type RoundPlay } from '../../../../supabase/functions/_shared/hduel/match.ts';
+import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
+import { guardGl } from '../../../../shared/gl-guard.js';
+import { KnightRig, cutRigTexture, rigTexture, type AttackKind } from '../../../idle/src/battle/rig';
+import { ELEM_COLOR, FIELD, FX, FX2, FX_ELEM, RIG_URL, lookOf } from './looks';
+
+export interface BoardHooks {
+  move(from: number, to: number): void;
+  info(cell: number): void;
+  battleEnd(): void;
+  /** 전투 중: 지난 틱 · 내 유닛(칸)마다 준 피해 */
+  progress(tick: number, dealt: number[]): void;
+  sfx(name: string): void;
+}
+export interface BoardApi {
+  showPrep(board: Board, fresh?: number[]): void;
+  playBattle(play: RoundPlay): void;
+  setSpeed(n: number): void;
+  skip(): void;
+}
+
+const ATTACK: Record<string, AttackKind> = { tank: 'slam', melee: 'slash', fast: 'combo', ranged: 'thrust', support: 'cast' };
+const STAR_STYLE = { fontFamily: 'Pretendard, sans-serif', fontStyle: 'bold', color: '#ffd766', stroke: '#3a2400', strokeThickness: 4 } as const;
+
+class UnitView {
+  root: Phaser.GameObjects.Container;
+  private body: Phaser.GameObjects.Container;
+  private rig: KnightRig | null = null;
+  private img: Phaser.GameObjects.Image | null = null;
+  private stars: Phaser.GameObjects.Text;
+  private bar: Phaser.GameObjects.Graphics;
+  frame: Phaser.GameObjects.Graphics;
+  tx = 0; ty = 0; h: number;
+  private lunge = 0; private flash = 0; private gone = 0; private rigTint: number | undefined; private rigFlash = 0;
+  dead = false;
+
+  constructor(private scene: Phaser.Scene, readonly unit: string, readonly star: number, h: number, private facing: number) {
+    this.h = h;
+    this.root = scene.add.container(0, 0);
+    this.frame = scene.add.graphics();
+    this.body = scene.add.container(0, 0);
+    this.bar = scene.add.graphics();
+    this.stars = scene.add.text(0, 0, '★'.repeat(star), { ...STAR_STYLE, fontSize: '12px' }).setOrigin(0.5, 1);
+    this.root.add([this.frame, this.body, this.bar, this.stars]);
+    this.build();
+  }
+  private build(): void {
+    const look = lookOf(this.unit, this.star);
+    const size = this.h * look.scale;
+    this.body.removeAll(true);
+    this.rig = null; this.img = null;
+    if (this.star >= K.maxStar) {
+      const aura = this.scene.add.image(0, -size * 0.08, 'fx2:rune_circle').setBlendMode(Phaser.BlendModes.ADD).setTint(ELEM_COLOR[UNIT[this.unit].elem]);
+      aura.setDisplaySize(size * 1.25, size * 0.5).setAlpha(0.85);
+      this.body.add(aura);
+      this.scene.tweens.add({ targets: aura, alpha: 0.45, duration: 700, yoyo: true, repeat: -1 });
+    }
+    if (look.rig && this.scene.textures.exists(rigTexture(look.rig))) {
+      cutRigTexture(this.scene, look.rig);
+      const rig = new KnightRig(this.scene, look.rig, look.look ?? 1).setHeight(size);
+      this.rigTint = look.tint;
+      this.rig = rig;
+      this.body.add(rig);
+    } else {
+      const key = `u:${this.unit}:${this.star}`;
+      const shadow = this.scene.add.ellipse(0, 0, size * 0.7, size * 0.14, 0x000000, 0.25);
+      const img = this.scene.add.image(0, 0, this.scene.textures.exists(key) ? key : '__MISSING').setOrigin(0.5, 0.96);
+      img.setScale(size / Math.max(1, img.height));
+      if (look.tint !== undefined) img.setTint(look.tint);
+      this.img = img;
+      this.body.add([shadow, img]);
+    }
+    this.body.setScale(this.facing, 1);
+    this.stars.setFontSize(Math.max(11, Math.round(this.h * 0.2))).setY(-this.h * 1.02);
+  }
+  resize(h: number): void { if (Math.abs(h - this.h) > 1) { this.h = h; this.build(); } }
+  place(x: number, y: number, now = false): void { this.tx = x; this.ty = y; if (now) this.root.setPosition(x, y); }
+  attack(kind: AttackKind): void { if (this.rig) this.rig.attack(kind); else this.lunge = 1; }
+  hurt(): void { if (this.rig) { this.rig.hurt(); this.rigFlash = 0.09; } this.flash = 1; }
+  setMoving(m: boolean): void { if (this.rig) this.rig.moving = m; }
+  die(): void { this.dead = true; if (this.rig) this.rig.dead = true; }
+  rise(): void { this.dead = false; this.gone = 0; if (this.rig) this.rig.dead = false; this.root.setAlpha(1); }
+  setBar(u: BU | null, w: number): void {
+    const g = this.bar;
+    g.clear();
+    if (!u || u.dead) return;
+    const y = -this.h * 1.0 + 2;
+    g.fillStyle(0x0e0b26, 0.9).fillRoundedRect(-w / 2 - 1, y - 1, w + 2, 7, 3);
+    g.fillStyle(u.side === 0 ? 0x6fe08a : 0xff6b6b).fillRoundedRect(-w / 2, y, Math.max(0, (w * Math.max(0, u.hp)) / u.maxHp), 5, 2);
+    if (u.shield > 0) g.fillStyle(0x9fe6ff).fillRect(-w / 2, y - 1, Math.min(w, (w * u.shield) / u.maxHp), 2);
+    if (u.gauge > 0) g.fillStyle(0xffd766).fillRect(-w / 2, y + 5, (w * Math.min(100, u.gauge)) / 100, 2);
+    if (u.stun > 0) g.fillStyle(0xfff3b0).fillCircle(0, y - 8, 3);
+  }
+  step(dt: number): void {
+    const k = Math.min(1, dt * 14);
+    this.root.x += (this.tx - this.root.x) * k;
+    this.root.y += (this.ty - this.root.y) * k;
+    if (this.rig) {
+      this.rig.step(dt);
+      // 뼈대는 틱마다 색을 지운다: 아직 제 그림이 없는 기사의 색을 다시 입힌다 (맞아서 하얗게 번쩍이는 동안은 빼고)
+      if (this.rigFlash > 0) this.rigFlash -= dt;
+      else if (this.rigTint !== undefined) for (const o of this.rig.list) if ('setTint' in o) (o as Phaser.GameObjects.Image).setTint(this.rigTint);
+    }
+    if (this.lunge > 0) { this.lunge = Math.max(0, this.lunge - dt * 4); this.body.x = Math.sin(this.lunge * Math.PI) * this.h * 0.22 * this.facing; }
+    if (this.flash > 0) {
+      this.flash = Math.max(0, this.flash - dt * 11);
+      if (this.img) this.img.setTintFill(0xffffff).setAlpha(1), this.flash === 0 && this.restoreTint();
+      this.body.y = -Math.sin(this.flash * Math.PI) * 3;
+    }
+    if (this.dead) { this.gone = Math.min(1, this.gone + dt * 2); this.root.setAlpha(1 - this.gone * 0.85); if (this.img) this.img.setAngle(this.gone * 70 * this.facing); }
+    else if (this.img && this.img.angle !== 0) this.img.setAngle(0);
+  }
+  private restoreTint(): void {
+    const t = lookOf(this.unit, this.star).tint;
+    if (!this.img) return;
+    if (t !== undefined) this.img.setTint(t); else this.img.clearTint();
+  }
+  get top(): number { return this.root.y - this.h; }
+  destroy(): void { this.root.destroy(true); }
+}
+
+class BoardScene extends Phaser.Scene {
+  private mode: 'prep' | 'battle' = 'prep';
+  private board: Board = new Array(K.cells).fill(null);
+  private views = new Map<number, UnitView>();
+  private grid!: Phaser.GameObjects.Graphics;
+  private far!: Phaser.GameObjects.Image;
+  private ground!: Phaser.GameObjects.Image;
+  private battle: Battle | null = null;
+  private acc = 0; private speed = 1; private endIn = -1;
+  private drag: { cell: number; view: UnitView; x0: number; y0: number; moved: boolean } | null = null;
+  private pending: (() => void) | null = null;
+  private live = false;
+  constructor(private hooks: BoardHooks) { super('board'); }
+
+  preload(): void {
+    for (const [k, u] of Object.entries(RIG_URL)) this.load.image(rigTexture(k), u);
+    for (const [k, u] of Object.entries(FX)) this.load.image(`fx:${k}`, u);
+    for (const [k, u] of Object.entries(FX2)) this.load.image(`fx2:${k}`, u);
+    for (const [k, u] of Object.entries(FIELD)) this.load.image(`field:${k}`, u);
+    for (const id of Object.keys(UNIT)) for (let s = 1; s <= K.maxStar; s++) { const l = lookOf(id, s); if (l.img) this.load.image(`u:${id}:${s}`, l.img); }
+  }
+  create(): void {
+    this.far = this.add.image(0, 0, 'field:2_far').setOrigin(0.5, 0);
+    this.ground = this.add.image(0, 0, 'field:2_ground').setOrigin(0.5, 1);
+    this.grid = this.add.graphics();
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.down(p));
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.moveDrag(p));
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.up(p));
+    this.input.on('pointerupoutside', (p: Phaser.Input.Pointer) => this.up(p));
+    this.scale.on('resize', () => this.layout(true));
+    this.live = true;
+    this.layout(true);
+    this.pending?.();
+    this.pending = null;
+  }
+  private when(f: () => void): void { if (this.live) f(); else this.pending = f; }
+
+  // ----- 자리 -----
+  private get W(): number { return this.scale.width; }
+  private get H(): number { return this.scale.height; }
+  private prepGeo() { const cw = this.W / 3; const ch = Math.min(this.H / 3, cw * 1.12); return { cw, ch, top: (this.H - ch * 3) / 2 }; }
+  private battleGeo() { const cw = this.W / 6; const ch = Math.min(this.H / 3, cw * 1.7); return { cw, ch, top: (this.H - ch * 3) / 2 }; }
+  private prepPos(cell: number) { const g = this.prepGeo(); return { x: (cell % 3 + 0.5) * g.cw, y: g.top + (Math.floor(cell / 3) + 0.9) * g.ch, h: Math.min(g.ch * 0.66, g.cw * 0.8) }; }
+  private battlePos(x: number, row: number) { const g = this.battleGeo(); return { x: (x / 600) * this.W, y: g.top + (row + 0.9) * g.ch, h: Math.min(g.ch * 0.62, g.cw * 1.25) }; }
+  private cellAt(px: number, py: number): number {
+    const g = this.prepGeo();
+    const col = Math.floor(px / g.cw); const row = Math.floor((py - g.top) / g.ch);
+    return col < 0 || col > 2 || row < 0 || row > 2 ? -1 : row * 3 + col;
+  }
+  private layout(now: boolean): void {
+    if (!this.live) return;
+    const W = this.W; const H = this.H;
+    this.far.setPosition(W / 2, 0).setScale(Math.max(W / this.far.width, (H * 0.8) / this.far.height));
+    this.ground.setPosition(W / 2, H).setScale(Math.max(W / this.ground.width, (H * 0.5) / this.ground.height));
+    const g = this.grid.clear();
+    if (this.mode === 'prep') {
+      const geo = this.prepGeo();
+      for (let c = 0; c < K.cells; c++) {
+        const x = (c % 3) * geo.cw; const y = geo.top + Math.floor(c / 3) * geo.ch;
+        g.fillStyle(0x1b1745, c % 3 === 2 ? 0.5 : 0.36).fillRoundedRect(x + 4, y + 4, geo.cw - 8, geo.ch - 8, 12);
+        g.lineStyle(2, c % 3 === 2 ? 0xffd766 : 0x8f84d6, 0.55).strokeRoundedRect(x + 4, y + 4, geo.cw - 8, geo.ch - 8, 12);
+      }
+      for (const [c, v] of this.views) { const p = this.prepPos(c); v.resize(p.h); v.place(p.x, p.y, now); }
+    } else {
+      const geo = this.battleGeo();
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) {
+        g.fillStyle(c < 3 ? 0x1b2a6b : 0x5a1b3a, 0.3).fillRoundedRect(c * geo.cw + 2, geo.top + r * geo.ch + 2, geo.cw - 4, geo.ch - 4, 8);
+      }
+      g.lineStyle(2, 0xffffff, 0.25).lineBetween(W / 2, geo.top, W / 2, geo.top + geo.ch * 3);
+      if (this.battle) for (const u of this.battle.units) { const v = this.views.get(u.id); if (v) { const p = this.battlePos(u.x, u.row); v.resize(p.h); v.place(p.x, p.y, now); } }
+    }
+  }
+  private clearViews(): void { for (const v of this.views.values()) v.destroy(); this.views.clear(); }
+
+  // ----- 준비 -----
+  showPrep(board: Board, fresh: number[] = []): void {
+    this.when(() => {
+      const was = this.mode;
+      this.mode = 'prep'; this.battle = null; this.endIn = -1; this.drag = null;
+      if (was !== 'prep') this.clearViews();
+      for (let c = 0; c < K.cells; c++) {
+        const cell = board[c]; const v = this.views.get(c);
+        if (v && (!cell || v.unit !== cell.u || v.star !== cell.s)) { v.destroy(); this.views.delete(c); }
+        if (cell && !this.views.has(c)) {
+          const p = this.prepPos(c);
+          const nv = new UnitView(this, cell.u, cell.s, p.h, 1);
+          nv.place(p.x, p.y, true);
+          this.views.set(c, nv);
+          if (fresh.includes(c)) { nv.root.setScale(0.2); this.tweens.add({ targets: nv.root, scale: 1, duration: 260, ease: 'Back.easeOut' }); this.burst(p.x, p.y - p.h / 2, UNIT[cell.u].elem, p.h * 1.3); }
+        }
+      }
+      this.board = board.map((c) => (c ? { ...c } : null));
+      this.layout(was !== 'prep');
+      this.marks();
+    });
+  }
+  /** 합칠 수 있는 유닛은 금색 테두리 */
+  private marks(over = -1): void {
+    const geo = this.prepGeo();
+    for (const [c, v] of this.views) {
+      const can = this.board.some((_, o) => canMerge(this.board, c, o));
+      v.frame.clear();
+      if (this.mode !== 'prep') continue;
+      const hot = over === c && this.drag && this.drag.cell !== c;
+      if (can || hot) v.frame.lineStyle(hot ? 5 : 3, 0xffd766, hot ? 1 : 0.85).strokeRoundedRect(-geo.cw / 2 + 7, -geo.ch * 0.9 + 7, geo.cw - 14, geo.ch - 14, 10);
+    }
+  }
+  private down(p: Phaser.Input.Pointer): void {
+    if (this.mode !== 'prep' || this.drag) return;
+    const cell = this.cellAt(p.x, p.y);
+    const view = this.views.get(cell);
+    if (!view) return;
+    this.drag = { cell, view, x0: p.x, y0: p.y, moved: false };
+    view.root.setDepth(10);
+  }
+  private moveDrag(p: Phaser.Input.Pointer): void {
+    const d = this.drag;
+    if (!d) return;
+    if (!d.moved && Math.hypot(p.x - d.x0, p.y - d.y0) > 12 * (window.devicePixelRatio || 1)) d.moved = true;
+    if (!d.moved) return;
+    d.view.place(p.x, p.y + d.view.h * 0.45, true);
+    this.marks(this.cellAt(p.x, p.y));
+  }
+  private up(p: Phaser.Input.Pointer): void {
+    const d = this.drag;
+    if (!d) return;
+    this.drag = null;
+    d.view.root.setDepth(0);
+    const to = this.cellAt(p.x, p.y);
+    const back = this.prepPos(d.cell);
+    d.view.place(back.x, back.y);
+    this.marks();
+    if (!d.moved) this.hooks.info(d.cell);
+    else if (to >= 0 && to !== d.cell) this.hooks.move(d.cell, to);
+  }
+
+  // ----- 전투 -----
+  playBattle(play: RoundPlay): void {
+    this.when(() => {
+      this.clearViews();
+      this.mode = 'battle';
+      this.battle = new Battle(play.setup, play.seed);
+      this.acc = 0; this.endIn = -1;
+      for (const u of this.battle.units) {
+        const p = this.battlePos(u.x, u.row);
+        const v = new UnitView(this, u.def.id, u.star, p.h, u.side === 0 ? 1 : -1);
+        v.place(p.x, p.y, true);
+        this.views.set(u.id, v);
+      }
+      this.layout(true);
+      if (this.battle.done) this.endIn = 0.6;
+    });
+  }
+  setSpeed(n: number): void { this.speed = n; }
+  skip(): void {
+    const b = this.battle;
+    if (!b || b.done) return;
+    while (!b.done) { b.step(); for (const e of b.events) if (e.k === 'die') this.views.get(e.a)?.die(); else if (e.k === 'rise') this.views.get(e.a)?.rise(); b.events.length = 0; }
+    this.sync(true);
+    this.endIn = 0.5;
+  }
+  private sync(now = false): void {
+    const b = this.battle!;
+    const geo = this.battleGeo();
+    for (const u of b.units) {
+      const v = this.views.get(u.id);
+      if (!v) continue;
+      const p = this.battlePos(u.x, u.hop > 0 ? u.hopTo : u.row);
+      v.place(p.x, p.y, now);
+      v.setMoving(u.moving || u.hop > 0);
+      v.setBar(u, geo.cw * 0.7);
+      v.root.setDepth(u.row * 10 + (u.dead ? 0 : 1));
+    }
+    const dealt = new Array(K.cells).fill(0);
+    for (const u of b.units) if (u.side === 0) dealt[u.cell] += u.dealt;
+    this.hooks.progress(b.tick, dealt);
+  }
+  private text(x: number, y: number, s: string, color: string, size: number): void {
+    const t = this.add.text(x, y, s, { fontFamily: 'Pretendard, sans-serif', fontStyle: 'bold', fontSize: `${Math.round(size)}px`, color, stroke: '#1a0f33', strokeThickness: 4 }).setOrigin(0.5, 1).setDepth(100);
+    this.tweens.add({ targets: t, y: y - size * 1.6, alpha: 0, duration: 800, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+  }
+  private burst(x: number, y: number, elem: Elem, size: number, kind = 'burst'): void {
+    const key = `fx:${FX_ELEM[elem]}_${kind}`;
+    if (!this.textures.exists(key)) return;
+    const im = this.add.image(x, y, key).setDepth(90).setBlendMode(Phaser.BlendModes.ADD);
+    if (FX_ELEM[elem] !== elem) im.setTint(ELEM_COLOR[elem]);
+    im.setScale((size * 0.5) / im.height);
+    this.tweens.add({ targets: im, scale: size / im.height, alpha: 0, duration: 380, onComplete: () => im.destroy() });
+  }
+  private event(e: Ev): void {
+    const b = this.battle!;
+    const v = this.views.get(e.a);
+    if (!v) return;
+    const u = b.units[e.a];
+    const font = Math.max(12, v.h * 0.26);
+    switch (e.k) {
+      case 'atk': {
+        v.attack(ATTACK[u.def.role]);
+        const t = e.b !== undefined ? this.views.get(e.b) : null;
+        if (t && ROLE[u.def.role].ranged) {
+          const dot = this.add.circle(v.root.x, v.root.y - v.h * 0.5, Math.max(3, v.h * 0.08), ELEM_COLOR[u.def.elem]).setDepth(80);
+          this.tweens.add({ targets: dot, x: t.root.x, y: t.root.y - t.h * 0.5, duration: 140, onComplete: () => dot.destroy() });
+        }
+        this.hooks.sfx(ROLE[u.def.role].ranged ? 'swing' : 'hit');
+        break;
+      }
+      case 'skill': {
+        v.attack(u.def.role === 'support' || u.def.role === 'ranged' ? 'cast' : 'spin');
+        this.text(v.root.x, v.top - 4, e.x ?? '', '#ffe9a3', font * 0.9);
+        const t = e.b !== undefined ? this.views.get(e.b) : null;
+        if (t) this.burst(t.root.x, t.root.y - t.h * 0.5, u.def.elem, t.h * 2.2);
+        this.burst(v.root.x, v.root.y - v.h * 0.4, u.def.elem, v.h * 1.4, 'slash');
+        this.hooks.sfx(`skill_${FX_ELEM[u.def.elem]}`);
+        if (u.star >= K.maxStar) this.cameras.main.shake(160, 0.006);
+        break;
+      }
+      case 'hit':
+        v.hurt();
+        this.text(v.root.x + (Math.random() - 0.5) * v.h * 0.5, v.top + v.h * 0.3, String(e.n), e.x === 'up' ? '#ffb23d' : e.x === 'down' ? '#b9b6d6' : '#ffffff', e.x === 'up' ? font * 1.15 : font);
+        break;
+      case 'heal': this.text(v.root.x, v.top + v.h * 0.3, `+${e.n}`, '#7de08a', font); break;
+      case 'shield': {
+        const ring = this.add.image(v.root.x, v.root.y - v.h * 0.5, 'fx2:ring').setTint(0x9fe6ff).setDepth(85).setBlendMode(Phaser.BlendModes.ADD);
+        ring.setScale((v.h * 0.6) / ring.height);
+        this.tweens.add({ targets: ring, scale: (v.h * 1.5) / ring.height, alpha: 0, duration: 420, onComplete: () => ring.destroy() });
+        break;
+      }
+      case 'stun': this.text(v.root.x, v.top, '기절', '#fff3b0', font * 0.8); break;
+      case 'die': v.die(); v.setBar(null, 0); this.hooks.sfx('monster_die'); break;
+      case 'rise': v.rise(); this.text(v.root.x, v.top, '부활!', '#7fd4ff', font); break;
+    }
+  }
+  update(_t: number, ms: number): void {
+    const dt = Math.min(0.05, ms / 1000);
+    for (const v of this.views.values()) v.step(dt);
+    const b = this.battle;
+    if (this.mode !== 'battle' || !b) return;
+    if (this.endIn >= 0) { this.endIn -= dt; if (this.endIn < 0) { this.endIn = -1; this.battle = null; this.hooks.battleEnd(); } return; }
+    this.acc += dt * this.speed * K.tps;
+    let stepped = false;
+    while (this.acc >= 1 && !b.done) {
+      this.acc -= 1;
+      b.step();
+      for (const e of b.events) this.event(e);
+      b.events.length = 0;
+      stepped = true;
+    }
+    if (stepped) this.sync();
+    if (b.done) { for (const u of b.units) if (!u.dead && u.side === b.winner) (this.views.get(u.id) as UnitView | undefined)?.setMoving(false); this.endIn = 0.9; }
+  }
+}
+
+export function createBoard(parent: HTMLElement, hooks: BoardHooks): BoardApi {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const size = () => ({ w: Math.max(2, Math.round(parent.clientWidth * dpr)), h: Math.max(2, Math.round(parent.clientHeight * dpr)) });
+  const first = size();
+  const scene = new BoardScene(hooks);
+  const game = new Phaser.Game({
+    type: Phaser.AUTO, parent, width: first.w, height: first.h, transparent: true, banner: false, audio: { noAudio: true },
+    scale: { mode: Phaser.Scale.NONE }, render: { antialias: true, roundPixels: false }, scene,
+  });
+  fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남던 것 (shared/phaser-touch.js)
+  guardGl(game); // 백그라운드에서 지워진 그림을 돌아올 때 되살린다 (shared/gl-guard.js)
+  const fit = () => {
+    const s = size();
+    if (s.w !== game.scale.width || s.h !== game.scale.height) game.scale.resize(s.w, s.h);
+    game.canvas.style.width = '100%';
+    game.canvas.style.height = '100%';
+  };
+  new ResizeObserver(fit).observe(parent);
+  game.events.once('ready', fit);
+  return {
+    showPrep: (b, fresh) => scene.showPrep(b, fresh),
+    playBattle: (p) => scene.playBattle(p),
+    setSpeed: (n) => scene.setSpeed(n),
+    skip: () => scene.skip(),
+  };
+}

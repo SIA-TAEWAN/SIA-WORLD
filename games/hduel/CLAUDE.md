@@ -2,7 +2,33 @@
 
 This file holds what is specific to this game. The repository-wide rules are in the root `CLAUDE.md`. The spec is `PRD.md` (screens: `art/prd-screens.webp` — layout only: the ordinary monsters in it are placeholders, the real units are the 10 knights and 10 bosses).
 
-**Status: spec only, no package yet.** Start with `/new-game hduel 해피듀얼` and follow `PRD.md` '개발 순서'. Replace this section with the real structure once the package exists.
+Stack: Vite + TypeScript + Phaser 3.90 (the board only; every other screen is HTML). Dev port 5320.
+
+## Commands (run in `games/hduel`)
+
+```bash
+npm run dev        # http://localhost:5320/games/hduel/?local=1
+npm test           # vitest: rules, same seed → same result, rejected logs, mission table
+npm run build      # tsc --noEmit && vite build
+node --experimental-strip-types scripts/sim.ts 3000   # AI vs AI balance sweep (win rate per unit, ★4 frequency)
+python scripts/copy-art.py <elemental-knights folder>                            # boss pictures from the elemental-knights repository → public/art/units (256 px WebP)
+# from the repository root: the migration in a real Postgres (PGlite ≥ 0.4 installed in <pg folder>)
+node --experimental-strip-types scripts/pg-hduel.ts <pg folder>
+```
+
+Dev URL flags (with `?local=1`; state is kept in `localStorage` `sia:hduel:local`): `&reset=1` (wipe the save), `&units=all` (own all 20 units), `&wins=N`, `&seed=N` (fixed match seed).
+
+## Structure
+
+- **Rules** — `supabase/functions/_shared/hduel/` (pure TS, shared with the Edge Function, `.ts` import extensions): `rng.ts`, `data.ts` (20 units, roles, pairs, 12 boosts, every number in `K`, `HDUEL_RULES`), `battle.ts` (`Battle`: integer 20-tick/s engine, cells `row × 3 + col`, column 2 is the front), `match.ts` (`newMatch` · `applyInput` · `verifyRun` · the opponent AI · `botInputs`), `missions.ts`.
+- **Inputs** (the log the device sends): `['s']` summon, `['m', from, to]` move or merge, `['p', 0|1]` pick of the 'choose' boost, `['r']` ready (the AI prepares its side, the battle runs), `['b', 0|1|2]` boost pick after round 2.
+- **Server** — `supabase/functions/hduel-finish/index.ts` re-plays the log (`verifyRun`) and calls `hduel_finish_verified`. SQL in the `*_hduel.sql` migration: `hduel_profiles` (units · deck · wins · rating · offer), `hduel_runs`, `hduel_rated_days` (one rated match per opponent per day), `hduel_state()` · `hduel_start(p_deck, p_opp, p_rules)` · `hduel_pick(p_unit)`, view `hduel_ranking`. `_hduel_units()`, `_hduel_starters()` and `_hduel_pick_wins()` repeat lists of `data.ts`; `scripts/pg-hduel.ts` checks they match.
+- **Changing a rule**: raise `HDUEL_RULES` (`data.ts`) and `_hduel_rules()` (a new migration) together; a match started under the old number is refused ('old rules').
+- **Client** — `src/main.ts` (login, sound, boot), `src/ui/app.ts` (all HTML screens and the match flow), `src/board/scene.ts` (Phaser: the 3×3 prep grid with drag to move / merge, and the battle playback, which steps the same `Battle` and draws its events), `src/board/looks.ts` (which picture a unit uses), `src/net/api.ts` (Supabase or the `?local=1` save), `src/net/world.ts`.
+- **Counting**: AI 쉬움 is practice (no win, coin or mission). AI 보통 · 어려움 and saved decks count wins (unit picks), the coin and missions. Only saved-deck matches move the rating (+20 / −10).
+- **Art**: `looks.ts` globs `games/idle/public/art` at build time. A file `public/art/units/<unit id>_<star>.webp` overrides the placeholder for that unit and star with no code change. The six new knights are tinted idle rigs until their pictures exist; `ASSETS.md` lists what exists.
+- `vite.config.ts` has `resolve.dedupe: ['phaser']` and `tsconfig.json` maps `phaser` to this package, because `games/idle/src/battle/rig.ts` is imported from another package folder.
+- Music: `shared/audio/bgm/hduel/` holds the same two files as `idle` (the original game's field and boss tracks).
 
 ## Decisions that differ from the other games
 
