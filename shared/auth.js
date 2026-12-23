@@ -558,8 +558,8 @@ export async function getCurrentUser() {
   if (error) throw new AuthError(NET_ERROR);
   if (!p) return null;
   profileCache = { userId: uid, loginId: p.login_id, nickname: p.nickname, isAdmin: !!p.is_admin };
-  // 화면의 게임 이름을 닉네임 이름으로 (시아집사 → 얀별집사, brand.js)
-  applyNicknameBrand(p.nickname);
+  // 화면의 게임 이름을 '해피' 이름으로 고정 (시아집사 → 해피집사, 시아탱크 → 해피탱크, brand.js). 닉네임과 상관없이 모두 같다 (owner 2026-12-23)
+  applyNicknameBrand('해피');
   // 동시 접속 확인을 시작한다 (다른 기기에서 로그인하면 여기는 로그아웃)
   void ensureSession();
   return profileCache;
