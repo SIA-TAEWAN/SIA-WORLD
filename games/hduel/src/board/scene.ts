@@ -9,7 +9,7 @@ import { canMerge, type RoundPreview } from '../../../../supabase/functions/_sha
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 import { guardGl } from '../../../../shared/gl-guard.js';
 import { KnightRig, cutRigTexture, rigTexture, type AttackKind } from '../../../idle/src/battle/rig';
-import { ELEM_COLOR, FIELD, FX, FX2, FX_ELEM, RIG_URL, lookOf } from './looks';
+import { ELEM_COLOR, FIELD, FX, FX2, FX_ELEM, RIG_URL, TOWER_BG, lookOf } from './looks';
 
 export interface BoardHooks {
   move(from: number, to: number): void;
@@ -27,6 +27,8 @@ export interface BoardApi {
   command(): boolean;
   setSpeed(n: number): void;
   skip(): void;
+  /** 도전의 탑 배경으로 바꾼다 */
+  setTower(on: boolean): void;
 }
 
 const ATTACK: Record<string, AttackKind> = { tank: 'slam', melee: 'slash', fast: 'combo', ranged: 'thrust', support: 'cast' };
@@ -141,6 +143,7 @@ class BoardScene extends Phaser.Scene {
   private far!: Phaser.GameObjects.Image;
   private ground!: Phaser.GameObjects.Image;
   private battle: Battle | null = null;
+  private tower = false;
   private acc = 0; private speed = 1; private endIn = -1;
   private drag: { cell: number; view: UnitView; x0: number; y0: number; moved: boolean } | null = null;
   private pending: (() => void) | null = null;
@@ -152,6 +155,7 @@ class BoardScene extends Phaser.Scene {
     for (const [k, u] of Object.entries(FX)) this.load.image(`fx:${k}`, u);
     for (const [k, u] of Object.entries(FX2)) this.load.image(`fx2:${k}`, u);
     for (const [k, u] of Object.entries(FIELD)) this.load.image(`field:${k}`, u);
+    if (TOWER_BG) this.load.image('field:tower', TOWER_BG);
     for (const id of Object.keys(UNIT)) for (let s = 1; s <= K.maxStar; s++) { const l = lookOf(id, s); if (l.img) this.load.image(`u:${id}:${s}`, l.img); }
   }
   create(): void {
@@ -186,7 +190,10 @@ class BoardScene extends Phaser.Scene {
   private layout(now: boolean): void {
     if (!this.live) return;
     const W = this.W; const H = this.H;
-    this.far.setPosition(W / 2, 0).setScale(Math.max(W / this.far.width, (H * 0.8) / this.far.height));
+    const tw = this.tower && this.textures.exists('field:tower');
+    this.far.setTexture(tw ? 'field:tower' : 'field:2_far');
+    this.ground.setVisible(!tw);
+    this.far.setPosition(W / 2, 0).setScale(Math.max(W / this.far.width, (H * (tw ? 1 : 0.8)) / this.far.height));
     this.ground.setPosition(W / 2, H).setScale(Math.max(W / this.ground.width, (H * 0.5) / this.ground.height));
     const g = this.grid.clear();
     if (this.mode === 'prep') {
@@ -196,7 +203,7 @@ class BoardScene extends Phaser.Scene {
         g.fillStyle(0x1b1745, c % 3 === 2 ? 0.5 : 0.36).fillRoundedRect(x + 4, y + 4, geo.cw - 8, geo.ch - 8, 12);
         g.lineStyle(2, c === K.centerCell ? 0x7dffa0 : c % 3 === 2 ? 0xffd766 : 0x8f84d6, c === K.centerCell ? 0.8 : 0.55).strokeRoundedRect(x + 4, y + 4, geo.cw - 8, geo.ch - 8, 12);
       }
-      this.cellTags();
+      this.cellTags(g);
       for (const [c, v] of this.views) { const p = this.prepPos(c); v.resize(p.h); v.place(p.x, p.y, now); }
     } else {
       const geo = this.battleGeo();
@@ -209,15 +216,26 @@ class BoardScene extends Phaser.Scene {
     }
   }
   /** 칸 효과 글자: 가운데 칸, 그리고 같은 원소가 둘 이상 선 줄 */
-  private cellTags(): void {
+  private cellTags(g: Phaser.GameObjects.Graphics): void {
     const geo = this.prepGeo();
     const size = `${Math.round(Math.max(11, geo.cw * 0.11))}px`;
     const c = K.centerCell;
     this.tags[0].setFontSize(size).setPosition((c % 3 + 0.5) * geo.cw, geo.top + Math.floor(c / 3) * geo.ch + 8).setVisible(true);
+    // 가운데 칸: 바닥에 초록 빛 무늬
+    const cx = (c % 3 + 0.5) * geo.cw; const cy = geo.top + (Math.floor(c / 3) + 0.86) * geo.ch;
+    for (let i = 3; i > 0; i--) g.fillStyle(0x7dffa0, 0.1).fillEllipse(cx, cy, geo.cw * 0.28 * i, geo.ch * 0.09 * i);
+    g.lineStyle(2, 0x7dffa0, 0.7).strokeEllipse(cx, cy, geo.cw * 0.62, geo.ch * 0.2);
     for (let r = 0; r < 3; r++) {
       const first = [0, 1, 2].map((i) => r * 3 + i).find((i) => rowMate(this.board, i));
       const t = this.tags[r + 1].setFontSize(size);
       if (first === undefined) { t.setVisible(false); continue; }
+      // 같은 원소끼리 잇는 빛 띠
+      const cells = [0, 1, 2].map((i) => r * 3 + i).filter((i) => rowMate(this.board, i));
+      const col = ELEM_COLOR[UNIT[this.board[first]!.u].elem];
+      const y = geo.top + (r + 0.93) * geo.ch; const x0 = (cells[0] % 3 + 0.5) * geo.cw; const x1 = (cells[cells.length - 1] % 3 + 0.5) * geo.cw;
+      g.lineStyle(10, col, 0.22).lineBetween(x0, y, x1, y);
+      g.lineStyle(4, col, 0.85).lineBetween(x0, y, x1, y);
+      for (const i of cells) g.fillStyle(col, 0.95).fillCircle((i % 3 + 0.5) * geo.cw, y, 6);
       t.setPosition((first % 3) * geo.cw + 10, geo.top + r * geo.ch + (first === c ? geo.ch * 0.2 : 8)).setVisible(true);
     }
   }
@@ -286,6 +304,7 @@ class BoardScene extends Phaser.Scene {
   }
 
   // ----- 전투 -----
+  setTower(on: boolean): void { this.tower = on; this.when(() => this.layout(true)); }
   command(): boolean { return this.mode === 'battle' && !!this.battle && this.endIn < 0 && this.battle.command(0); }
   playBattle(play: RoundPreview): void {
     this.when(() => {
@@ -352,6 +371,11 @@ class BoardScene extends Phaser.Scene {
         v.cheer(0.6);
       }
       this.hooks.sfx('levelup');
+      // 화면이 번쩍이고 큰 글자가 지나간다
+      const mine = e.a === 0;
+      this.cameras.main.flash(260, 255, mine ? 236 : 150, mine ? 150 : 150);
+      const big = this.add.text(mine ? -this.W * 0.3 : this.W * 1.3, this.H * 0.42, mine ? '응원!' : '상대 응원!', { fontFamily: 'Pretendard, sans-serif', fontStyle: 'bold', fontSize: `${Math.round(this.W * 0.13)}px`, color: mine ? '#ffe36b' : '#ff9a9a', stroke: '#1a0f33', strokeThickness: 8 }).setOrigin(0.5).setDepth(120).setAngle(-6);
+      this.tweens.add({ targets: big, x: this.W / 2, duration: 220, ease: 'Back.easeOut', onComplete: () => this.tweens.add({ targets: big, x: mine ? this.W * 1.3 : -this.W * 0.3, alpha: 0, delay: 380, duration: 240, onComplete: () => big.destroy() }) });
       return;
     }
     const v = this.views.get(e.a);
@@ -440,5 +464,6 @@ export function createBoard(parent: HTMLElement, hooks: BoardHooks): BoardApi {
     setSpeed: (n) => scene.setSpeed(n),
     skip: () => scene.skip(),
     command: () => scene.command(),
+    setTower: (on) => scene.setTower(on),
   };
 }

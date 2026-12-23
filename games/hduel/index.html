@@ -46,7 +46,7 @@
         <div id="stage"></div>
         <div id="prepUi">
           <div id="deckStrip" class="strip5"></div>
-          <div class="manarow"><img alt="마나" id="manaIcon" /><div class="pbar"><i id="manaFill"></i></div><b id="manaText">0</b></div>
+          <div class="manarow"><img alt="마나" id="manaIcon" /><div class="pbar"><i id="manaFill"></i></div><b id="manaText">0</b><em id="manaPlus" class="hidden"></em></div>
           <button class="btn gold big" id="summonBtn" type="button">소환</button>
           <button class="btn big" id="readyBtn" type="button">준비 완료</button>
           <div class="note" id="prepNote"></div>
@@ -54,7 +54,7 @@
         <div id="battleUi" class="hidden">
           <div class="timerow"><span>전투 중</span><div class="pbar gold"><i id="timeFill"></i></div><b id="timeText">30초</b></div>
           <div id="effects" class="chips"></div>
-          <button class="btn gold big" id="cmdBtn" type="button">응원! ♥ +12% · 기술 게이지 +</button>
+          <button class="btn gold big" id="cmdBtn" type="button"><img alt="" id="cmdIcon" /><span id="cmdText">응원!</span><small>♥ +12% · 기술 게이지 +</small></button>
           <div class="panel dmg"><div class="dmgtitle">준 피해</div><div id="dmg"></div></div>
           <div class="three"><button class="btn" id="speed1" type="button">×1</button><button class="btn gold" id="speed2" type="button">×2</button><button class="btn" id="skipBtn" type="button">건너뛰기</button></div>
         </div>

@@ -137,9 +137,18 @@ img.eldot { background: none; border: 0; object-fit: contain; }
 .duo { display: inline-flex; flex: none; } .duo img { width: 34px; height: 34px; object-fit: contain; } .duo img + img { margin-left: -8px; }
 /* 숙련 메달 · 상대의 지난 판 · 사람 고르기 · 각성 연출 · 응원 */
 .ucard { position: relative; }
-.medal { position: absolute; right: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; line-height: 1; color: #2a1a05; background: #c98a4b; border: 1.5px solid rgba(255,255,255,.7); box-shadow: 0 1px 3px rgba(0,0,0,.5); z-index: 2; }
-.medal.m2 { background: #d9dde6; } .medal.m3 { background: #ffd24a; } .medal.m0 { background: #6c6790; color: #1a0f33; }
-.sk .medal { position: static; flex: none; width: 24px; height: 24px; font-size: 14px; }
+.medal { position: absolute; right: 1px; top: 1px; width: 22px; height: 22px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); z-index: 2; }
+.sk .medal { position: static; flex: none; width: 30px; height: 30px; } .medal.off { filter: grayscale(1) brightness(.6); }
+.opt .optic { width: 34px; height: 34px; object-fit: contain; flex: none; margin-right: 8px; } .opt:has(.optic) { display: flex; align-items: center; }
+.rk { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: 12px; background: #2a2458; color: #cfc9ff; }
+.rk.r1 { background: #ffd24a; color: #3a2400; } .rk.r2 { background: #d9dde6; color: #23262e; } .rk.r3 { background: #c98a4b; color: #2a1505; }
+.people .opt > span:not(.faces) { flex: 1; text-align: left; }
+.mini9 { cursor: pointer; }
+.mini9.big { grid-template-columns: repeat(3, 64px); grid-auto-rows: 64px; gap: 6px; margin: 8px auto; width: max-content; cursor: default; } .mini9.big b { font-size: 15px; right: 3px; bottom: 1px; }
+#cmdBtn { display: flex; align-items: center; justify-content: center; gap: 8px; } #cmdBtn img { width: 34px; height: 34px; object-fit: contain; margin: -6px 0; } #cmdBtn small { font-size: 12px; opacity: .85; }
+#cmdBtn:disabled small { display: none; }
+.manarow { position: relative; } #manaPlus { position: absolute; right: 0; top: -4px; font-style: normal; font-weight: 800; font-size: 18px; color: #7de08a; text-shadow: 0 2px 0 #0e3a1a, 0 0 8px #7de08a; pointer-events: none; animation: mplus 1.6s ease-out forwards; }
+@keyframes mplus { 0% { transform: translateY(8px) scale(.5); opacity: 0; } 15% { transform: translateY(-6px) scale(1.25); opacity: 1; } 70% { transform: translateY(-14px) scale(1); opacity: 1; } 100% { transform: translateY(-24px); opacity: 0; } }
 .mini9 { display: grid; grid-template-columns: repeat(3, 13px); grid-auto-rows: 13px; gap: 2px; margin-left: 8px; flex: none; }
 .mini9 i { position: relative; border-radius: 4px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); overflow: hidden; }
 .mini9 i[style] { border-color: var(--el); }
@@ -148,7 +157,7 @@ img.eldot { background: none; border: 0; object-fit: contain; }
 .people { display: grid; gap: 8px; max-height: 56vh; overflow-y: auto; }
 .people .opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .people .faces { display: inline-flex; } .people .faces img { width: 28px; height: 28px; object-fit: contain; margin-left: -4px; }
-#cmdBtn { margin: 6px 0; } #cmdBtn:disabled { opacity: .4; filter: grayscale(1); }
+#cmdBtn { margin: 6px 0; } #cmdBtn:disabled { opacity: .7; filter: grayscale(.8); }
 .awaken { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; align-content: center; gap: 6px; pointer-events: none; background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--el) 55%, transparent), rgba(10,6,30,.88) 62%); animation: awk 1.7s ease-out forwards; }
 .awaken i { position: absolute; left: 50%; top: 45%; width: 150vmax; height: 150vmax; margin: -75vmax; background: repeating-conic-gradient(rgba(255,255,255,.13) 0 7deg, transparent 7deg 20deg); animation: awspin 6s linear infinite; }
 .awaken img { position: relative; width: min(62vw, 300px); height: min(62vw, 300px); object-fit: contain; filter: drop-shadow(0 0 18px var(--el)); animation: awpop .45s cubic-bezier(.2,1.6,.4,1) both; }

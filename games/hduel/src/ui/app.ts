@@ -40,7 +40,7 @@ const elDot = (e: Elem): string => {
 let masteryOf: (unit: string) => number = () => 0;
 const medal = (unit: string): string => {
   const lv = K.mastery.filter((n) => masteryOf(unit) >= n).length;
-  return lv ? `<span class="medal m${lv}" aria-label="숙련 ${lv}단계">★</span>` : '';
+  return lv ? `<img class="medal" alt="숙련 ${lv}단계" src="${ICON[`medal_${lv}`]}" />` : '';
 };
 function card(unit: string, extra = '', cls = ''): string {
   const u = UNIT[unit];
@@ -149,7 +149,7 @@ export function startUi(o: UiOptions): void {
   });
   $('oppBtn').addEventListener('click', () => {
     sfx('button');
-    const row = (k: OppKind, note: string) => `<button type="button" class="opt ${k === opp ? 'sel' : ''}" data-k="${k}"><span><b>${OPP_NAME[k]}</b><small>${note}</small></span></button>`;
+    const row = (k: OppKind, note: string) => `<button type="button" class="opt ${k === opp ? 'sel' : ''}" data-k="${k}">${k === 'tower' ? `<img class="optic" alt="" src="${ICON.tower}" />` : ''}<span><b>${OPP_NAME[k]}</b><small>${note}</small></span></button>`;
     pop(`<h2>상대 고르기</h2>${row('easy', '기록 없음')}${row('normal', '')}${row('hard', '마나 +')}${row('tower', `${profile.tower + 1}단계 · 단계마다 상대 마나 +1`)}${row('saved', '랭킹 +20 / −10')}${row('friend', '사람을 골라 겨루기')}`, (t) => {
       const b = t.closest<HTMLElement>('.opt');
       if (!b) return;
@@ -166,7 +166,7 @@ export function startUi(o: UiOptions): void {
     let people: Person[];
     try { people = await api.people(); } catch (e) { closePop(); return fail(e); }
     if (!people.length) { closePop(); return showToast(FAILS['no opponent'], 2600); }
-    pop(`<h2>겨룰 사람</h2><div class="people">${people.map((p, i) => `<button type="button" class="opt" data-i="${i}"><span><b>${esc(p.name)}</b><small>${p.rating.toLocaleString('ko-KR')}점</small></span><span class="faces">${p.deck.map((u) => `<img alt="" src="${faceOf(u)}" />`).join('')}</span></button>`).join('')}</div>`, (t) => {
+    pop(`<h2>겨룰 사람</h2><div class="people">${people.map((p, i) => `<button type="button" class="opt" data-i="${i}"><i class="rk r${Math.min(i + 1, 4)}">${i + 1}</i><span><b>${esc(p.name)}</b><small>${p.rating.toLocaleString('ko-KR')}점</small></span><span class="faces">${p.deck.map((u) => `<img alt="" src="${faceOf(u)}" />`).join('')}</span></button>`).join('')}</div>`, (t) => {
       const b = t.closest<HTMLElement>('.opt');
       if (!b) return;
       target = people[Number(b.dataset.i)];
@@ -188,7 +188,7 @@ export function startUi(o: UiOptions): void {
       + `<span class="edge up">▲ ${STRONG[u.elem].map(elDot).join('')}</span><span class="edge down">▼ ${weak.map(elDot).join('')}</span></p></div>`
       + `<p class="sk"><img alt="" src="${ICON.skill}" /><span><b>${star >= K.maxStar ? u.awaken : u.skill}</b>${star >= K.maxStar ? '' : `<br/>${u.note}`}</span></p>`
       + `<p class="sk"><span class="duo"><img alt="${UNIT[PAIR[u.elem][0]].name}" src="${faceOf(PAIR[u.elem][0])}" /><img alt="${UNIT[PAIR[u.elem][1]].name}" src="${faceOf(PAIR[u.elem][1])}" /></span><span>${PAIR_NOTE[u.elem]}</span></p>`
-      + `${masteryOf(unit) ? `<p class="sk">${medal(unit) || '<span class="medal m0">★</span>'}<span>이 유닛으로 ${masteryOf(unit)}승${K.mastery.find((n) => n > masteryOf(unit)) ? ` <small>(다음 메달 ${K.mastery.find((n) => n > masteryOf(unit))}승)</small>` : ''}</span></p>` : ''}`
+      + `${masteryOf(unit) ? `<p class="sk">${medal(unit) || `<img class="medal off" alt="" src="${ICON.medal_1}" />`}<span>이 유닛으로 ${masteryOf(unit)}승${K.mastery.find((n) => n > masteryOf(unit)) ? ` <small>(다음 메달 ${K.mastery.find((n) => n > masteryOf(unit))}승)</small>` : ''}</span></p>` : ''}`
       + `${note ? `<p><small>${note}</small></p>` : ''}<button type="button" class="btn" data-x="1">닫기</button>`,
       (t) => { if (t.closest('[data-x]')) closePop(); }, true);
   }
@@ -214,6 +214,7 @@ export function startUi(o: UiOptions): void {
       if (opp === 'friend' && !target) { opp = 'normal'; renderHome(); }
       run = await api.start(deck, opp, target?.id);
       match = newMatch(run.seed, deck, run.oppDeck, run.kind, run.level);
+      board.setTower(run.kind === 'tower');
       fighting = false;
       log = [];
       profile.deck = deck.slice();
@@ -238,6 +239,7 @@ export function startUi(o: UiOptions): void {
       $('prepUi').classList.add('hidden');
       $('battleUi').classList.remove('hidden');
       $<HTMLButtonElement>('cmdBtn').disabled = false;
+      $('cmdText').textContent = '응원!';
       renderEffects(pre.setup[0].boost, pre.setup[0].board.filter((c) => c).map((c) => c!.u));
       board.setSpeed(speed);
       board.playBattle(pre);
@@ -256,6 +258,8 @@ export function startUi(o: UiOptions): void {
   let lastWinner = -1;
   /** 전투를 보여 주는 중 (준비 완료 입력은 아직 넣지 않았다) */
   let fighting = false;
+  /** 진 다음 라운드: 마나 막대에 역전 마나를 한 번 띄운다 */
+  let comebackPop = false;
   function renderBars(): void {
     const m = match!;
     $('roundText').textContent = `라운드 ${m.phase === 'over' ? m.history.length : m.round}`;
@@ -281,6 +285,9 @@ export function startUi(o: UiOptions): void {
     const cap = K.manaBase + K.manaRound * K.rounds + 8;
     $('manaFill').style.width = `${Math.min(100, (me.mana / cap) * 100)}%`;
     $('manaText').textContent = String(me.mana);
+    const mp = $('manaPlus');
+    mp.classList.add('hidden');
+    if (comebackPop) { comebackPop = false; mp.textContent = `+${K.comeback}`; void mp.offsetWidth; mp.classList.remove('hidden'); }
     const can = canSummon(m);
     const sb = $<HTMLButtonElement>('summonBtn');
     sb.disabled = !can;
@@ -336,7 +343,13 @@ export function startUi(o: UiOptions): void {
   $('skipBtn').addEventListener('click', () => board.skip());
   setSpeed(2);
 
-  $('cmdBtn').addEventListener('click', () => { if (board.command()) $<HTMLButtonElement>('cmdBtn').disabled = true; });
+  $<HTMLImageElement>('cmdIcon').src = ICON.cheer;
+  $('cmdBtn').addEventListener('click', () => { if (board.command()) { $<HTMLButtonElement>('cmdBtn').disabled = true; $('cmdText').textContent = '응원 완료'; } });
+  // 상대의 지난 판을 누르면 크게
+  $('oppBar').addEventListener('click', (ev) => {
+    const g = (ev.target as HTMLElement).closest<HTMLElement>('.mini9');
+    if (g) pop(`<h2>상대의 지난 판</h2><div class="mini9 big">${g.innerHTML}</div><p><small>왼쪽이 앞줄 (우리 쪽)</small></p><button type="button" class="btn" data-x="1">닫기</button>`, (t) => { if (t.dataset.x) closePop(); }, true);
+  });
   /** ★4 각성: 그림과 기술 이름을 크게 한 번 */
   function awakenShow(unit: string): void {
     const u = UNIT[unit];
@@ -360,6 +373,7 @@ export function startUi(o: UiOptions): void {
     lastWinner = play.result.winner;
     renderBars();
     const w = lastWinner;
+    comebackPop = w === 1 && m.phase !== 'over';
     sfx(w === 0 ? 'levelup' : 'hurt');
     showToast(w === 0 ? `라운드 승리! 상대 ♥ −1` : w === 1 ? (m.phase === 'over' ? '라운드 패배… 내 ♥ −1' : `라운드 패배… 내 ♥ −1 · 다음 마나 +${K.comeback}`) : '비겼어요', 1300);
     window.setTimeout(() => {
