@@ -369,6 +369,43 @@ function iconCanvas(g) {
 }
 
 // ---------- popups ----------
+// 연출 (화면만): 숫자 톡 · 점수 굴림 · 색종이. 움직임 줄이기 설정이면 하지 않는다
+const REDUCED = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+function bump(el) { if (REDUCED || !el.animate) return; el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.22)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' }); }
+function countUp(el, to, render, ms = 800) {
+  if (REDUCED || !(to > 0)) return;
+  const t0 = performance.now();
+  const step = now => {
+    if (!el.isConnected) return;
+    const p = Math.max(0, Math.min(1, (now - t0) / ms));
+    el.textContent = render(Math.round(to * (1 - Math.pow(1 - p, 3))));
+    if (p < 1) requestAnimationFrame(step); else bump(el);
+  };
+  el.textContent = render(0);
+  requestAnimationFrame(step);
+}
+const CONFETTI = ['var(--primary)', 'var(--pink)', 'var(--sky-top)', 'var(--win)', 'var(--white)'];
+function confetti(n) {
+  if (REDUCED || !document.body.animate) return;
+  for (const old of document.querySelectorAll('.confetti')) old.remove();
+  const box = document.createElement('div'); box.className = 'confetti'; box.setAttribute('aria-hidden', 'true');
+  const W = innerWidth, H = innerHeight;
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('i');
+    p.style.background = CONFETTI[i % CONFETTI.length];
+    if (i % 3 === 0) p.style.borderRadius = '50%';
+    box.appendChild(p);
+    const x0 = W / 2 + (Math.random() - 0.5) * 80, y0 = H * 0.38;
+    const dx = (Math.random() - 0.5) * Math.min(W, 480) * 0.95, up = 90 + Math.random() * 170, rot = (Math.random() - 0.5) * 900;
+    p.animate([
+      { transform: `translate(${x0}px,${y0}px) rotate(0deg) scale(.4)`, opacity: 1 },
+      { transform: `translate(${x0 + dx * 0.7}px,${y0 - up}px) rotate(${rot * 0.5}deg) scale(1)`, opacity: 1, offset: 0.35, easing: 'ease-in' },
+      { transform: `translate(${x0 + dx}px,${y0 + H * 0.5}px) rotate(${rot}deg) scale(.9)`, opacity: 0 },
+    ], { duration: 1500 + Math.random() * 700, delay: Math.random() * 180, easing: 'cubic-bezier(.2,.7,.4,1)', fill: 'both' });
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 2700);
+}
 function popup(html, bind) { $('pop').innerHTML = html; $('overlay').classList.remove('hidden'); bind && bind($('pop')); for (const btn of $('pop').querySelectorAll('.btn')) btn.addEventListener('click', () => sfx('click'), true); const b = $('pop').querySelector('.btn.primary'); if (b) b.focus({ preventScroll: true }); }
 function closePop() { $('overlay').classList.add('hidden'); iconCanvases.length = 0; if (G) buildGoals(); }
 function goalList(goals, live) {
@@ -456,7 +493,7 @@ function showResult(win) {
     const last = id === LAST;   // 100판 뒤에도 101판이 있으니 '다음 스테이지'는 200판에서만 없앤다
     const title = id === S1_LAST ? '정령왕의 성을 지켰어요!' : id === LAST ? '정령왕의 꿈을 지켰어요!' : '클리어!';
     const sub = id === S1_LAST && !prevStars && LAST > S1_LAST ? '<div class="chap">🎉 시즌2 가 열렸어요! 지도 맨 위 11장에서 이어 가요</div>' : id === LAST ? '<div class="chap">시즌2 완료 — 새 장애물 여섯 가지를 모두 이겼어요</div>' : '';
-    html = '<h3>' + title + '</h3>' + sub + (XMAS ? '<div class="chap">🎄 메리 크리스마스!</div>' : '') + '<div class="chap">스테이지 ' + id + '</div><div class="bigstars">' + [1, 2, 3].map(n => n <= st ? STAR : STAR_OFF).join('') + '</div><div class="score">' + score.toLocaleString() + '점</div><div class="info">' + (score > prevBest ? '최고 기록!' : '최고 ' + save.best[id].toLocaleString() + '점') + '</div><div class="info coin">기록 확인 중…</div>' +
+    html = '<h3>' + title + '</h3>' + sub + (XMAS ? '<div class="chap">🎄 메리 크리스마스!</div>' : '') + '<div class="chap">스테이지 ' + id + '</div><div class="bigstars"><i class="rays"></i>' + [1, 2, 3].map(n => n <= st ? STAR : STAR_OFF).join('') + '</div><div class="score">' + score.toLocaleString() + '점</div><div class="info">' + (score > prevBest ? '최고 기록!' : '최고 ' + save.best[id].toLocaleString() + '점') + '</div><div class="info coin">기록 확인 중…</div>' +
       '<div class="row"><button class="btn" data-a="map">지도</button><button class="btn" data-a="retry">다시 하기</button></div>' + (last ? '' : '<div class="row"><button class="btn primary" data-a="next">다음 스테이지</button></div>');
   } else {
     html = '<h3>아쉬워요</h3><div class="chap">스테이지 ' + id + ' · ' + (G.loseWhy === 'bomb' ? '시한 정령이 터졌어요' : '이동을 모두 썼어요') + '</div><div class="gl"></div><div class="info coin">기록 확인 중…</div><div class="row"><button class="btn" data-a="map">지도</button><button class="btn primary" data-a="retry">다시 하기</button></div>';
@@ -471,6 +508,12 @@ function showResult(win) {
     const re = p.querySelector('[data-a=retry]'); if (re) re.onclick = async () => { if (!(await needLife())) return; closePop(); startStage(id); };
     const n = p.querySelector('[data-a=next]'); if (n) n.onclick = () => { closePop(); showStart(id + 1); };
   });
+  // 클리어 연출: 점수가 굴러 올라가고 색종이가 터진다 (최고 기록이면 더 많이)
+  if (win) {
+    const sc = $('pop').querySelector('.score');
+    if (sc) countUp(sc, score, n => n.toLocaleString() + '점');
+    confetti(!lg && score > prevBest ? 44 : 24);
+  }
   const line = $('pop').querySelector('.coin');
   // 결과 보내기: 통신이 끊기면 '다시 보내기' (서버가 같은 판을 두 번 받지 않는다). 서버가 거절하면 서버 기록으로 화면을 되돌린다
   let tries = 0;
@@ -726,10 +769,10 @@ let lastMoves = -1, lastScore = -1;
 function hud() {
   if (!G) return;
   if (G.moves !== lastMoves) { lastMoves = G.moves; $('movesNum').textContent = G.moves; $('movesBox').classList.toggle('low', G.moves <= 5); if (G.state === 'play' && G.moves > 0 && G.moves <= 3 && phase !== 'falling') sfx('tick', { rate: 0.8 }); }
-  if (G.score !== lastScore) { lastScore = G.score; $('scoreNum').textContent = G.score.toLocaleString(); $('scoreFill').style.width = Math.min(100, G.score / (L.stars[1] * 1.15) * 100) + '%'; }
+  if (G.score !== lastScore) { lastScore = G.score; $('scoreNum').textContent = G.score.toLocaleString(); bump($('scoreNum')); $('scoreFill').style.width = Math.min(100, G.score / (L.stars[1] * 1.15) * 100) + '%'; }
   for (const e of goalEls) {
     const v = e.g.t === 'score' ? Math.max(0, e.g.left) : e.g.left;
-    if (v !== e.last) { e.last = v; e.n.textContent = v <= 0 ? '완료' : (e.g.t === 'score' ? v.toLocaleString() : v); e.d.classList.toggle('ok', v <= 0); }
+    if (v !== e.last) { const wasLeft = e.last !== null && e.last > 0; e.last = v; e.n.textContent = v <= 0 ? '완료' : (e.g.t === 'score' ? v.toLocaleString() : v); e.d.classList.toggle('ok', v <= 0); if (v <= 0 && wasLeft) { e.d.classList.remove('done'); void e.d.offsetWidth; e.d.classList.add('done'); } }
   }
 }
 
@@ -881,6 +924,7 @@ function applyEvent(ev) {
     const big = ev.combo >= 5, col = big ? TEXT_PINK : GOLD_LIGHT;
     // 진동: 콤보가 길수록 길고 강하게 (navigator.vibrate 가 없는 아이폰 사파리는 아무 일도 없음)
     try { navigator.vibrate?.(big ? [40, 30, 60] : Math.min(50, 15 + ev.combo * 8)); } catch { /* 막힌 기기 */ }
+    if (ev.combo >= 3 && !REDUCED) shake = Math.max(shake, Math.min(9, 2 + ev.combo * 1.2));   // 3콤보부터 판이 살짝 흔들린다 (콤보가 길수록 조금 더)
     texts = texts.filter(t => !t.combo);   // 앞 콤보 글자는 지우고 새 수만
     // 콤보가 늘수록 글자도 커진다 (2콤보 34px → 한 번에 8px씩, 판 너비를 넘지 않게)
     const size = Math.min(BW * 0.24, 26 + (ev.combo - 1) * 8), sub = Math.min(32, 16 + ev.combo * 2);

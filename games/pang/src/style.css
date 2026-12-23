@@ -24,7 +24,9 @@ button{font:inherit;color:inherit}
 .sub{text-align:center;color:var(--white);-webkit-text-stroke:1.5px var(--ink);paint-order:stroke fill;font-size:18px;margin-bottom:12px}
 .panel{background:var(--panel);border:3px solid var(--ink);border-radius:18px;box-shadow:0 5px 0 var(--ink)}
 .btn{font-size:18px;background:var(--white);border:3px solid var(--ink);border-radius:14px;padding:8px 18px;min-height:48px;box-shadow:0 4px 0 var(--ink);cursor:pointer}
-.btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+/* 누르면 쑥 들어갔다가 통 하고 돌아온다 */
+.btn{transition:transform .16s cubic-bezier(.3,1.7,.5,1),box-shadow .12s}
+.btn:active{transition-duration:.05s;transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
 .btn.primary{background:linear-gradient(var(--primary-light),var(--primary) 55%,var(--primary-deep));font-size:22px}
 .btn:focus-visible,.stage:focus-visible{outline:3px solid var(--white);outline-offset:2px}
 .pill{display:inline-flex;align-items:center;gap:6px;background:var(--pill);color:var(--white);border-radius:999px;padding:4px 12px;font-size:16px}
@@ -62,15 +64,18 @@ button{font:inherit;color:inherit}
 .moves{padding:4px 12px;text-align:center;min-width:76px}
 .moves small{display:block;font-size:12px;color:var(--ink-soft)}
 .moves b{font-weight:normal;font-size:30px;line-height:1}
-.moves.low b{color:var(--lose)}
+.moves.low b{color:var(--lose);display:inline-block;animation:lowpulse .9s ease-in-out infinite}
+@keyframes lowpulse{50%{transform:scale(1.16)}}
 .goals{display:flex;flex-wrap:wrap;gap:6px;padding:6px 8px;margin-bottom:8px;justify-content:center}
 .goal{display:flex;align-items:center;gap:4px;background:var(--white);border:2px solid var(--line-soft);border-radius:12px;padding:2px 10px 2px 4px;font-size:18px}
 .goal canvas{width:34px;height:34px}
 .goal.ok{border-color:var(--win);color:var(--win)}
+.goal.done{animation:goaldone .45s cubic-bezier(.3,1.6,.5,1)}
+@keyframes goaldone{0%{transform:scale(1)}40%{transform:scale(1.22);box-shadow:0 0 0 5px rgba(255,255,255,.75)}100%{transform:scale(1)}}
 .scorebar{display:flex;align-items:center;gap:8px;margin-bottom:10px;padding:6px 10px}
 .scorebar b{font-weight:normal;font-size:18px;min-width:64px;text-align:right}
 .track{position:relative;flex:1;height:14px;border-radius:999px;background:var(--track);border:2px solid var(--ink)}
-.track .fill{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:linear-gradient(90deg,var(--primary),var(--primary-deep));width:0}
+.track .fill{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:linear-gradient(90deg,var(--primary),var(--primary-deep));width:0;transition:width .35s cubic-bezier(.2,.8,.3,1)}
 .track .mk{position:absolute;top:50%;transform:translate(-50%,-50%);font-size:24px;display:flex;white-space:nowrap;line-height:1}
 .boardwrap{padding:7px;border-radius:20px;background:var(--panel);border:3px solid var(--ink);box-shadow:0 6px 0 var(--ink)}
 #scene{display:block;width:100%;border-radius:12px;cursor:pointer;touch-action:manipulation}
@@ -81,8 +86,10 @@ button{font:inherit;color:inherit}
 body[data-theme=neon] .tip,body[data-theme=gem] .tip,body[data-theme=xmas] .tip{color:var(--white);-webkit-text-stroke:1px var(--ink);paint-order:stroke fill}
 /* popups */
 .overlay{position:fixed;inset:0;background:var(--dim);display:flex;align-items:flex-start;justify-content:center;padding:16px;z-index:10;overflow-y:auto;-webkit-overflow-scrolling:touch}
-.pop{width:100%;max-width:360px;margin:auto;padding:18px 18px 20px;text-align:center;animation:pop .22s ease-out}
-@keyframes pop{from{transform:scale(.85);opacity:0}}
+.pop{width:100%;max-width:360px;margin:auto;padding:18px 18px 20px;text-align:center;animation:pop .3s cubic-bezier(.3,1.5,.5,1)}
+@keyframes pop{from{transform:scale(.8);opacity:0}}
+.overlay{animation:dimin .18s ease-out}
+@keyframes dimin{from{opacity:0}}
 .pop h3{margin:0;font-weight:normal;font-size:30px;line-height:1.15;color:var(--primary);-webkit-text-stroke:2px var(--ink);paint-order:stroke fill;text-shadow:0 3px 0 var(--ink)}
 .pop .chap{color:var(--ink-soft);font-size:14px;margin:2px 0 10px}
 .pop .goalist{display:flex;flex-direction:column;gap:6px;margin:8px 0 10px;text-align:left}
@@ -92,7 +99,16 @@ body[data-theme=neon] .tip,body[data-theme=gem] .tip,body[data-theme=xmas] .tip{
 .pop .info{font-size:15px;margin:6px 0}
 .pop .intro{background:var(--panel-strong);border:2px dashed var(--primary-deep);border-radius:12px;padding:8px 10px;font-size:15px;margin:8px 0}
 .pop .bigstars{font-size:52px;display:flex;justify-content:center;gap:4px;margin:6px 0 4px}
-.pop .bigstars .star{animation:stamp .35s ease-out both}
+.pop .bigstars{position:relative}
+.pop .bigstars .star{position:relative;animation:stamp .35s ease-out both}
+/* 별 뒤에서 천천히 도는 빛살 (클리어 창) */
+.pop .bigstars .rays{position:absolute;left:50%;top:50%;width:230px;height:230px;margin:-115px 0 0 -115px;border-radius:50%;pointer-events:none;background:repeating-conic-gradient(rgba(255,211,77,.5) 0 12deg,transparent 12deg 30deg);-webkit-mask:radial-gradient(closest-side,#000 25%,transparent 100%);mask:radial-gradient(closest-side,#000 25%,transparent 100%);animation:rays 14s linear infinite,raysin .6s ease-out both}
+@keyframes rays{to{transform:rotate(360deg)}}
+@keyframes raysin{from{opacity:0}}
+.pop h3,.pop .chap,.pop .score,.pop .info{position:relative;z-index:1}
+/* 색종이 (클리어 · 최고 기록) */
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:11;overflow:hidden}
+.confetti i{position:absolute;left:0;top:0;width:9px;height:13px;border-radius:2px;will-change:transform,opacity}
 .pop .bigstars .star:nth-child(2){animation-delay:.25s}.pop .bigstars .star:nth-child(3){animation-delay:.5s}
 @keyframes stamp{from{transform:scale(2.2);opacity:0}}
 .pop .info .star{width:1.35em;height:1.35em;vertical-align:-0.3em}
@@ -100,7 +116,7 @@ body[data-theme=neon] .tip,body[data-theme=gem] .tip,body[data-theme=xmas] .tip{
 .pop .score{font-size:30px;color:var(--primary-deep);-webkit-text-stroke:1px var(--ink);paint-order:stroke fill}
 .pop .row{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
 .pop .row .btn{flex:1 1 0}
-@media (prefers-reduced-motion:reduce){.stage.next b,.pop,.pop .bigstars .star{animation:none}}
+@media (prefers-reduced-motion:reduce){.stage.next b,.pop,.overlay,.pop .bigstars .star,.pop .bigstars .rays,.moves.low b,.goal.done{animation:none}.btn,.track .fill{transition:none}}
 .chapter.hiddench{opacity:.75;border-style:dashed}
 .chapter.hiddench p{margin:4px 0 0}
 /* 시즌 띠: 한 지도에서 시즌1 · 시즌2 가 바뀌는 곳 */
