@@ -50,5 +50,6 @@ asset id 는 `spritecook-assets.json`. 원본 PNG 는 git 에 없고, `python ga
 ## pixelfx 효과 (2026-12-08)
 
 - 그림: `shared/images/pixelfx/<이름>.webp` — pixelfx (MIT, © Patch · Hugo Duprez, https://github.com/patch-gg/pixelfx, 라이선스 `shared/images/pixelfx/LICENSE.txt`) 의 효과를 `art/pixelfx/build.py` 로 구운 것. 원본 id 는 `shared/pixelfx-pack.js` 의 `src`.
+- 저스트 캐치 (2026-12-23): pixelfx `nova` 를 받은 선수 자리에 (그림을 못 읽으면 코드 고리 · 글자만). 새 그림 파일은 없다 — 반격슛 잔상 · '반격 준비!' 표시는 코드 그리기.
 - 재생: `shared/pixelfx.js` (`src/ui/scene.ts`). 화면 그리기에만 쓰고 규칙 · 서버 검증과는 무관. 그림을 못 읽으면 효과만 빠지고 원래 코드 효과는 그대로.
 - 쓰는 곳: 필살슛 불꽃 꼬리 `fireball` (공 지름의 약 4배, 날아가는 쪽으로 돌림), 필살 맞음 = 효과별 폭발 `boom` / 땅울림 `blunt` / 기절 `zap` / 얼음 `frost` / 느려짐 `splash` 은 2026-12-18 3차부터 `spfx.webp` 를 못 불렀을 때만. 맞음 `hit` · `crit`, 받기 `collect`, 탈락 `poof` 는 2026-12-18 부터 `hitfx.webp` 를 못 불렀을 때만.

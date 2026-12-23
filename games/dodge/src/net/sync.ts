@@ -36,7 +36,7 @@ export function makeSnap(m: Match, ev: SimEvent[], seq: number): Snap {
   const b = m.ball;
   return {
     q: seq, k: m.tick, tm: m.time, ot: m.overtime ? 1 : 0, oo: m.otTime, kk: m.kick, fz: m.freeze, cut: m.cut, c: [...m.ctrl] as [number, number], o: m.over, oT: m.overT, sb: [m.sub[0] ? 1 : 0, m.sub[1] ? 1 : 0],
-    p: m.p.map((q) => [r1(q.x), r1(q.y), r1(q.z), r1(q.vz), q.face, ST.indexOf(q.st), q.t, q.revived ? 1 : 0, q.lock, q.catchT, q.counter ? 1 : 0, q.outT, q.dashT, q.jumpT, q.jumpDash ? 1 : 0, q.slow, q.stats.hits, q.stats.catches, q.stats.specials, q.stats.outs, q.stats.thrown, q.slot, q.enter]),
+    p: m.p.map((q) => [r1(q.x), r1(q.y), r1(q.z), r1(q.vz), q.face, ST.indexOf(q.st), q.t, q.revived ? 1 : 0, q.lock, q.catchT, q.counter ? 1 : 0, q.outT, q.dashT, q.jumpT, q.jumpDash ? 1 : 0, q.slow, q.stats.hits, q.stats.catches, q.stats.specials, q.stats.outs, q.stats.thrown, q.slot, q.enter, q.just]),
     b: [MODES.indexOf(b.mode), b.owner, r1(b.x), r1(b.y), r1(b.z), b.live ? 1 : 0, b.poss, b.holdT],
     f: b.fly ? { ...b.fly, special: b.fly.special ? { ...b.fly.special, desc: '' } : null } : null,
     ps: b.pass,
@@ -76,6 +76,7 @@ export function applySnap(m: Match, s: Snap): SimEvent[] {
     // 외야 ↔ 내야 교체 (손님 HUD · 그림이 방장과 같게)
     if (typeof a[21] === 'number' && a[21] >= 0 && a[21] <= 3) q.slot = a[21];
     q.enter = a[22] ?? 0;
+    q.just = typeof a[23] === 'number' ? a[23] : 0;
   });
   const b = m.ball;
   b.mode = MODES[s.b[0]] ?? 'loose';

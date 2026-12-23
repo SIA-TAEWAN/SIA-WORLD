@@ -65,6 +65,52 @@ export const UNLOCK_ORDER: readonly CharId[] = ['horse', 'sheep', 'monkey', 'roo
 /** 고양이를 살 수 있는 리그 승리 수 (_cat_progress_dodge) */
 export const CAT_NEED = 3;
 
+/**
+ * 유니폼 색 (꾸미기만, 능력치와 무관). 선수 테두리 · 머리 위 표시 · HUD 의 팀 색이 된다.
+ * 빨강은 목록에 없다: AI 팀과, 대전에서 두 사람이 같은 색일 때의 상대 색으로 남겨 둔다.
+ * 열리는 조건은 서버가 본다 (SQL _dodge_uniforms 와 같게): need 는 화면에 보일 글.
+ */
+export interface Uniform { id: string; name: string; color: string; need: string }
+export const UNIFORMS: readonly Uniform[] = [
+  { id: 'blue', name: '파랑', color: '#3D8BFF', need: '처음부터' },
+  { id: 'green', name: '초록', color: '#2DBE6C', need: '리그 쉬움 우승' },
+  { id: 'purple', name: '보라', color: '#9B5DE5', need: '리그 보통 우승' },
+  { id: 'gold', name: '금색', color: '#FFC83D', need: '리그 어려움 우승' },
+  { id: 'orange', name: '주황', color: '#FF8A3D', need: '1:1 대전 5승' },
+  { id: 'pink', name: '분홍', color: '#FF7AC8', need: '1:1 대전 20승' },
+  { id: 'teal', name: '청록', color: '#19C6C6', need: '연승전 3연승' },
+  { id: 'white', name: '하양', color: '#F4F4F8', need: '연승전 7연승' },
+];
+/** 상대 팀 색 (AI 팀, 대전에서 색이 겹칠 때) */
+export const RIVAL_COLOR = '#FF4D6D';
+export const uniformOf = (id: unknown): Uniform => UNIFORMS.find((u) => u.id === id) ?? UNIFORMS[0];
+/** 열린 유니폼 id (테스트 모드 · 서버 규칙과 같은 셈) */
+export function uniformsOpen(p: { champs: Record<Level, number>; pvpWins: number; streakBest: number; all?: boolean }): string[] {
+  if (p.all) return UNIFORMS.map((u) => u.id);
+  const o = ['blue'];
+  if (p.champs.easy >= 1) o.push('green');
+  if (p.champs.normal >= 1) o.push('purple');
+  if (p.champs.hard >= 1) o.push('gold');
+  if (p.pvpWins >= 5) o.push('orange');
+  if (p.pvpWins >= 20) o.push('pink');
+  if (p.streakBest >= 3) o.push('teal');
+  if (p.streakBest >= 7) o.push('white');
+  return o;
+}
+/**
+ * 경기의 팀 색 [팀 0, 팀 1]: 내 쪽(side)은 내 유니폼, 상대는 상대 유니폼 — 같은 색이면 상대를 빨강으로 (두 기기 저마다 그렇게 본다).
+ * 상대가 AI 면 theirs 는 null.
+ */
+export function teamColors(mine: unknown, theirs: unknown, side: 0 | 1): [string, string] {
+  const a = uniformOf(mine);
+  const b = theirs == null ? null : uniformOf(theirs);
+  const rival = !b || b.id === a.id ? RIVAL_COLOR : b.color;
+  return side === 0 ? [a.color, rival] : [rival, a.color];
+}
+
+/** 연승전 n 번째 경기(1부터)의 단계 (SQL _dodge_streak_level 과 같게): 1~2 쉬움 · 3~5 보통 · 6~ 어려움 */
+export const streakLevel = (n: number): Level => (n <= 2 ? 'easy' : n <= 5 ? 'normal' : 'hard');
+
 /** 리그 승리 수 → 쓸 수 있는 십이지 (고양이 빼고) */
 export function unlockedByWins(wins: number): CharId[] {
   return [...BASE_CHARS, ...UNLOCK_ORDER.slice(0, Math.max(0, Math.min(UNLOCK_ORDER.length, wins)))];
@@ -177,6 +223,8 @@ export interface AiSkill {
   pass: number;
   /** 던질 때까지 고민하는 틱 */
   hold: number;
+  /** 받기에 성공할 때 저스트 캐치(창 가운데)로 맞추는 비율 (없으면 0 — 옛 값) */
+  just?: number;
 }
 
 export type Level = 'easy' | 'normal' | 'hard';
@@ -186,12 +234,12 @@ export const LEVEL_NUM: Record<Level, number> = { easy: 1, normal: 2, hard: 3 };
 
 /** 난이도별 기본 AI (리그 팀 · 연습 상대). 가장 어려운 단계도 받기를 100% 하지 않는다 */
 export const AI_LEVEL: Record<Level, AiSkill> = {
-  easy: { react: 22, catchSkill: 0.22, dodge: 0.2, special: 0.15, dash: 0.35, pass: 0.15, hold: 60 },
-  normal: { react: 15, catchSkill: 0.42, dodge: 0.38, special: 0.35, dash: 0.55, pass: 0.25, hold: 40 },
-  hard: { react: 10, catchSkill: 0.62, dodge: 0.55, special: 0.6, dash: 0.7, pass: 0.3, hold: 28 },
+  easy: { react: 22, catchSkill: 0.22, dodge: 0.2, special: 0.15, dash: 0.35, pass: 0.15, hold: 60, just: 0.05 },
+  normal: { react: 15, catchSkill: 0.42, dodge: 0.38, special: 0.35, dash: 0.55, pass: 0.25, hold: 40, just: 0.15 },
+  hard: { react: 10, catchSkill: 0.62, dodge: 0.55, special: 0.6, dash: 0.7, pass: 0.3, hold: 28, just: 0.3 },
 };
 /** 내 팀의 같은 편 AI (내가 조종하지 않는 선수) */
-export const AI_MATE: AiSkill = { react: 12, catchSkill: 0.45, dodge: 0.5, special: 0.4, dash: 0.5, pass: 0.2, hold: 30 };
+export const AI_MATE: AiSkill = { react: 12, catchSkill: 0.45, dodge: 0.5, special: 0.4, dash: 0.5, pass: 0.2, hold: 30, just: 0.15 };
 
 /** 팀 특성 (리그 요괴 팀) */
 export type TeamTrait = 'none' | 'slippery' | 'revive' | 'catcher' | 'specials' | 'fastball' | 'passer' | 'boss';
@@ -235,6 +283,7 @@ export function leagueSkill(level: Level, stage: number): AiSkill {
     dash: clamp(base.dash + (add.dash ?? 0)),
     pass: clamp(base.pass + (add.pass ?? 0)),
     hold: Math.max(18, Math.round(base.hold + (add.hold ?? 0) - k * 10)),
+    just: clamp((base.just ?? 0) + (add.just ?? 0) + k * 0.05),
   };
 }
 
@@ -254,6 +303,17 @@ export const SPECIAL_WINDOW = 6;
 /** 필살슛 화면 멈춤 (0.8초) · 짧게 */
 export const FREEZE_FULL = 48;
 export const FREEZE_SHORT = 18;
+/**
+ * 저스트 캐치 (2026-12-23): 받기를 누른 뒤 공이 닿은 때가 받기 창의 한가운데 ± JUST_HALF 틱이면 'perfect'.
+ * 화면이 JUST_FREEZE 틱 멈췄다가 JUST_SLOW 틱 동안 절반 빠르기로 가고, 그 선수는 JUST_TICKS 틱 안에 던지면 자동 반격슛
+ * (걸음을 맞추지 않아도 보통 공의 JUST_SPEED 배 빠르기 · 받는 쪽 여유는 JUST_CATCH_K 배). 필살슛을 저스트로 잡으면 예전처럼 필살 카운터.
+ */
+export const JUST_HALF = 1;
+export const JUST_TICKS = 3 * TICK_HZ;
+export const JUST_FREEZE = 8;
+export const JUST_SLOW = 24;
+export const JUST_SPEED = 1.35;
+export const JUST_CATCH_K = 0.7;
 
 /**
  * 코트 (세계 좌표): x 0~780 (가운데 선 390), y 0~234 (0 = 먼 쪽). 바깥 벽.

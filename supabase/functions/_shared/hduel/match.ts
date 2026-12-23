@@ -1,20 +1,20 @@
 /**
  * 해피듀얼 한 판: 덱 5장 · ♥ 3개 · 최대 5라운드. 입력(소환 · 옮기기/합치기 · 고르기 · 준비 완료 · 강화 고르기)을 차례로 넣으면
  * 같은 씨앗에서는 늘 같은 판이 된다 (소환 결과 · 상대 AI · 전투가 모두 씨앗에서 나온다). 화면과 hduel-finish 가 같이 쓴다.
- * 입력 한 줄: ['s'] 소환 · ['m', 칸, 칸] 옮기기/합치기/맞바꾸기 · ['p', 0|1] 골라 소환의 고르기 · ['r'] 준비 완료 · ['b', 0|1|2] 강화 고르기
+ * 입력 한 줄: ['s'] 소환 · ['m', 칸, 칸] 옮기기/합치기/맞바꾸기 · ['p', 0|1] 골라 소환의 고르기 · ['r'] 준비 완료 (['r', 틱] = 그 틱에 지휘를 씀) · ['b', 0|1|2] 강화 고르기
  */
 import { BOOSTS, K, PAIR, ROLE, UNIT, UNIT_IDS, isDeck, type Elem, type OppKind } from './data.ts';
 import { Battle, type BattleResult, type Board, type SideSetup } from './battle.ts';
 import { Rng, subSeed } from './rng.ts';
 
 export class RuleError extends Error {}
-export type Input = ['s'] | ['m', number, number] | ['p', number] | ['r'] | ['b', number];
+export type Input = ['s'] | ['m', number, number] | ['p', number] | ['r'] | ['r', number] | ['b', number];
 export interface Side {
   deck: string[]; board: Board; mana: number; hearts: number; boost: string | null; boostElem: Elem | null;
 }
 export interface Stats { runs: number; wins: number; summons: number; merges: number; star3: number; star4: number; kills: number; damage: number; rounds: number }
 export interface Match {
-  seed: number; kind: OppKind; round: number; phase: 'prep' | 'boost' | 'over';
+  seed: number; kind: OppKind; /** 도전의 탑 단계 (다른 상대는 0) */ level: number; round: number; phase: 'prep' | 'boost' | 'over';
   sides: [Side, Side];
   /** 골라 소환: 고를 두 유닛 */
   choice: string[] | null;
@@ -29,7 +29,9 @@ export interface Match {
   myRng: number;
 }
 /** 준비 완료 한 번의 결과: 화면이 전투를 다시 그릴 재료 */
-export interface RoundPlay { round: number; setup: [SideSetup, SideSetup]; seed: number; result: BattleResult }
+export interface RoundPlay { round: number; setup: [SideSetup, SideSetup]; seed: number; cmd: [number, number]; result: BattleResult }
+/** 준비 완료를 누른 뒤, 전투를 보여 주기 전: 상대의 준비까지 끝난 판 (지휘는 화면이 전투 중에 정한다) */
+export interface RoundPreview { round: number; setup: [SideSetup, SideSetup]; seed: number; cmd: [number, number] }
 
 const side = (deck: string[]): Side => ({ deck: deck.slice(), board: new Array(K.cells).fill(null), mana: 0, hearts: K.hearts, boost: null, boostElem: null });
 const manaOf = (round: number, s: Side, extra = 0) => K.manaBase + K.manaRound * round + (s.boost === 'mana' ? K.boostMana : 0) + extra;
@@ -46,14 +48,16 @@ export function aiDeck(seed: number, kind: OppKind): string[] {
   return pick;
 }
 
-export function newMatch(seed: number, deck: string[], oppDeck: string[], kind: OppKind): Match {
+/** 상대가 라운드마다 더 받는 마나 (난이도 + 도전의 탑 단계) */
+const oppMana = (m: Match): number => K.ai[m.kind].mana + (m.kind === 'tower' ? Math.min(m.level, K.towerCap) : 0);
+export function newMatch(seed: number, deck: string[], oppDeck: string[], kind: OppKind, level = 0): Match {
   if (!isDeck(deck) || !isDeck(oppDeck)) throw new RuleError('bad deck');
   const m: Match = {
-    seed: seed >>> 0, kind, round: 1, phase: 'prep', sides: [side(deck), side(oppDeck)], choice: null, offer: null, winner: null,
+    seed: seed >>> 0, kind, level: kind === 'tower' ? level : 0, round: 1, phase: 'prep', sides: [side(deck), side(oppDeck)], choice: null, offer: null, winner: null,
     stats: { runs: 1, wins: 0, summons: 0, merges: 0, star3: 0, star4: 0, kills: 0, damage: 0, rounds: 0 }, history: [], myRng: subSeed(seed, 1),
   };
   m.sides[0].mana = manaOf(1, m.sides[0]);
-  m.sides[1].mana = manaOf(1, m.sides[1], K.ai[kind].mana);
+  m.sides[1].mana = manaOf(1, m.sides[1], oppMana(m));
   return m;
 }
 
@@ -143,12 +147,25 @@ function applyBoost(m: Match, s: Side, id: string, rnd: (n: number) => number): 
   }
 }
 
+/** 상대의 준비를 끝내고 이 라운드의 전투 재료를 만든다 (m 을 바꾼다) */
+function prepRound(m: Match): RoundPreview {
+  aiPrep(m);
+  const setup = m.sides.map((s) => ({ board: s.board.map((c) => (c ? { u: c.u, s: c.s } : null)), boost: s.boost, boostElem: s.boostElem, hearts: s.hearts })) as [SideSetup, SideSetup];
+  const r = new Rng(subSeed(m.seed, 400 + m.round));
+  return { round: m.round, setup, seed: subSeed(m.seed, 200 + m.round), cmd: [-1, K.ai[m.kind].cmd ? K.cmdFrom + r.int(K.cmdSpan) : -1] };
+}
+/** 화면용: 준비 완료를 누르면 벌어질 전투 (판은 바꾸지 않는다). 전투가 끝나면 ['r'] 또는 ['r', 지휘 틱] 을 넣는다 */
+export function previewRound(m: Match): RoundPreview {
+  if (m.phase !== 'prep' || m.choice) throw new RuleError('not prep');
+  return prepRound(JSON.parse(JSON.stringify(m)) as Match);
+}
+
 /** 입력 하나를 판에 적용한다. 준비 완료면 그 라운드의 전투 재료를 돌려준다. 규칙에 어긋나면 RuleError */
 export function applyInput(m: Match, input: Input): RoundPlay | null {
   if (!Array.isArray(input)) throw new RuleError('bad input');
   // 입력마다 정해진 길이만 (군더더기를 실어 보내 기록을 부풀리지 못하게)
   const len = ({ s: 1, r: 1, p: 2, b: 2, m: 3 } as Record<string, number>)[typeof input[0] === 'string' ? input[0] : ''];
-  if (len === undefined || (input as unknown[]).length !== len) throw new RuleError('bad input');
+  if (len === undefined || ((input as unknown[]).length !== len && !(input[0] === 'r' && (input as unknown[]).length === 2))) throw new RuleError('bad input');
   const me = m.sides[0];
   const int = (v: unknown, n: number): number => { if (!Number.isInteger(v) || (v as number) < 0 || (v as number) >= n) throw new RuleError('bad input'); return v as number; };
   switch (input[0]) {
@@ -186,11 +203,13 @@ export function applyInput(m: Match, input: Input): RoundPlay | null {
     }
     case 'r': {
       if (m.phase !== 'prep' || m.choice) throw new RuleError('not prep');
-      aiPrep(m);
-      const setup = m.sides.map((s) => ({ board: s.board.map((c) => (c ? { u: c.u, s: c.s } : null)), boost: s.boost, boostElem: s.boostElem, hearts: s.hearts })) as [SideSetup, SideSetup];
-      const seed = subSeed(m.seed, 200 + m.round);
-      const result = new Battle(setup, seed).run();
-      const play: RoundPlay = { round: m.round, setup, seed, result };
+      const mine = input.length === 2 ? int(input[1], K.battleTicks + 1) : -1;
+      if (input.length === 2 && mine < 1) throw new RuleError('bad input');
+      const pre = prepRound(m);
+      const cmd: [number, number] = [mine, pre.cmd[1]];
+      const { setup, seed } = pre;
+      const result = new Battle(setup, seed, cmd).run();
+      const play: RoundPlay = { round: m.round, setup, seed, cmd, result };
       m.history.push(result.winner);
       m.stats.rounds++;
       m.stats.kills += result.kills[0];
@@ -227,19 +246,21 @@ export function applyInput(m: Match, input: Input): RoundPlay | null {
   }
 }
 function nextRound(m: Match): void {
+  const lost = m.history[m.history.length - 1]; // 진 쪽이 조금 더 받는다 (0 = 내가 이김 → 상대가 받는다)
   m.round++;
   m.phase = 'prep';
-  m.sides[0].mana += manaOf(m.round, m.sides[0]);
-  m.sides[1].mana += manaOf(m.round, m.sides[1], K.ai[m.kind].mana);
+  m.sides[0].mana += manaOf(m.round, m.sides[0], lost === 1 ? K.comeback : 0);
+  m.sides[1].mana += manaOf(m.round, m.sides[1], oppMana(m) + (lost === 0 ? K.comeback : 0));
 }
 
 export const MAX_LOG = 1500;
 export interface Verified { winner: number; rounds: number; stats: Stats; hearts: [number, number] }
 /** 서버 확인: 기록을 처음부터 다시 돌린다. 판이 끝나지 않았거나 규칙에 어긋나면 RuleError */
-export function verifyRun(seed: number, deck: unknown, oppDeck: unknown, kind: unknown, log: unknown): Verified {
+export function verifyRun(seed: number, deck: unknown, oppDeck: unknown, kind: unknown, log: unknown, level: unknown = 0): Verified {
   if (!isDeck(deck) || !isDeck(oppDeck) || !(typeof kind === 'string' && kind in K.ai)) throw new RuleError('bad run');
   if (!Array.isArray(log) || log.length > MAX_LOG) throw new RuleError('bad log');
-  const m = newMatch(seed, deck, oppDeck, kind as OppKind);
+  if (!Number.isInteger(level) || (level as number) < 0 || (level as number) > K.towerMax) throw new RuleError('bad run');
+  const m = newMatch(seed, deck, oppDeck, kind as OppKind, level as number);
   for (const row of log) {
     if (m.phase === 'over') throw new RuleError('bad log');
     applyInput(m, row as Input);
@@ -276,6 +297,6 @@ export function botInputs(m: Match, r: Rng): Input[] {
     }
     if (!moved) break;
   }
-  act(['r']);
+  act(['r', K.cmdFrom + r.int(K.cmdSpan)]);
   return out;
 }

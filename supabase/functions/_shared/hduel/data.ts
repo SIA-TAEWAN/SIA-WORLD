@@ -2,7 +2,7 @@
  * 해피듀얼의 모든 숫자와 유닛 20종 (games/hduel/PRD.md). 화면과 서버(hduel-finish)가 같은 파일을 쓴다.
  * 같은 씨앗 · 같은 입력이 다른 결과를 내게 바뀌면 HDUEL_RULES 와 SQL _hduel_rules() 를 함께 올린다.
  */
-export const HDUEL_RULES = 1;
+export const HDUEL_RULES = 3;
 
 export type Elem = 'fire' | 'water' | 'wind' | 'earth' | 'lightning' | 'nature' | 'poison' | 'gravity' | 'light' | 'dark';
 export const ELEMS: Elem[] = ['fire', 'water', 'wind', 'earth', 'lightning', 'nature', 'poison', 'gravity', 'light', 'dark'];
@@ -18,11 +18,11 @@ export const edge = (a: Elem, b: Elem): number => (STRONG[a].includes(b) ? 1 : S
 export type Role = 'tank' | 'melee' | 'fast' | 'ranged' | 'support';
 /** ★1 능력치: 체력 · 공격 · 공격 간격(틱) · 원거리인지 */
 export const ROLE: Record<Role, { hp: number; atk: number; cd: number; ranged: boolean; name: string }> = {
-  tank: { hp: 900, atk: 40, cd: 24, ranged: false, name: '탱커' },
+  tank: { hp: 870, atk: 40, cd: 24, ranged: false, name: '탱커' },
   melee: { hp: 600, atk: 70, cd: 20, ranged: false, name: '근접 딜러' },
   fast: { hp: 500, atk: 45, cd: 12, ranged: false, name: '빠른 딜러' },
   ranged: { hp: 400, atk: 60, cd: 22, ranged: true, name: '원거리' },
-  support: { hp: 520, atk: 44, cd: 22, ranged: true, name: '지원' },
+  support: { hp: 560, atk: 48, cd: 22, ranged: true, name: '지원' },
 };
 
 export interface UnitDef { id: string; name: string; elem: Elem; kind: 'knight' | 'boss'; role: Role; skill: string; awaken: string; note: string }
@@ -84,13 +84,26 @@ export const K = {
   manaBase: 10, manaRound: 2, summonCost: 2, boostMana: 4, boostRound: 2, luckyPct: 20,
   tps: 20, battleTicks: 600, hopTicks: 8, speed: 6, meleeRange: 70,
   gaugeHit: 20, gaugeHurt: 10, edgeUp: 20, edgeDown: 20, affinityUp: 35,
+  /** 칸 효과: 가운데 칸 체력 +% · 같은 줄에 같은 원소가 또 있으면 공격 +% */
+  centerCell: 4, centerHp: 15, rowAtk: 10,
+  /** 역전: 라운드를 진 쪽이 다음 라운드에 더 받는 마나 */
+  comeback: 2,
+  /** 지휘(응원): 라운드마다 한 번, 내 유닛 모두 체력 +% · 기술 게이지 +. AI 는 cmdFrom ~ cmdFrom + cmdSpan 틱 사이에 쓴다 */
+  cmdHeal: 12, cmdGauge: 30, cmdFrom: 120, cmdSpan: 240,
+  /** 도전의 탑: 단계마다 상대 마나 +1 (towerCap 까지) */
+  towerCap: 15, towerMax: 99,
+  /** 숙련: 그 유닛으로 이긴 판 수마다 동 · 은 · 금 */
+  mastery: [5, 15, 30],
   /** 누적 승리 수마다 유닛 고르기 한 번 (PRD '고르기 기회') */
   pickWins: [1, 2, 3, 5, 7, 10, 13, 17, 21, 26, 31, 38, 46, 55, 64],
   /** AI 난이도: 라운드마다 더 받는 마나 · 마나를 남기는 확률(%) · 자리를 잡는지 */
-  ai: { easy: { mana: -2, waste: 30, place: false }, normal: { mana: 0, waste: 0, place: true }, hard: { mana: 2, waste: 0, place: true }, saved: { mana: 0, waste: 0, place: true } },
+  ai: {
+    easy: { mana: -2, waste: 30, place: false, cmd: false }, normal: { mana: 0, waste: 0, place: true, cmd: true }, hard: { mana: 2, waste: 0, place: true, cmd: true },
+    saved: { mana: 0, waste: 0, place: true, cmd: true }, friend: { mana: 0, waste: 0, place: true, cmd: true }, tower: { mana: 0, waste: 0, place: true, cmd: true },
+  },
 } as const;
-export type OppKind = 'easy' | 'normal' | 'hard' | 'saved';
-export const OPP_KINDS: OppKind[] = ['easy', 'normal', 'hard', 'saved'];
+export type OppKind = 'easy' | 'normal' | 'hard' | 'saved' | 'friend' | 'tower';
+export const OPP_KINDS: OppKind[] = ['easy', 'normal', 'hard', 'saved', 'friend', 'tower'];
 /** 별마다 2배 (곱셈으로만) */
 export const starMul = (star: number): number => { let m = 1; for (let i = 1; i < star; i++) m *= 2; return m; };
 export const isDeck = (d: unknown): d is string[] =>

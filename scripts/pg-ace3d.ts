@@ -91,7 +91,7 @@ await db.query('update public.profiles set is_admin = true where id = $1', [admi
 ok((await err(a, START, [0, 1])).includes('game closed'), '처음에는 닫혀 있다');
 ok((await err(admin, START, [0, 1])) === '', '관리자는 닫혀 있어도 시작한다');
 await db.query(`update public.app_settings set value = 'true'::jsonb where key = 'game_open:ace3d'`);
-ok((await err(a, START, [3, 1])).includes('bad mission') && (await err(a, START, [0, null])).includes('bad mission'), '없는 임무 · 난이도는 거절');
+ok((await err(a, START, [6, 1])).includes('bad mission') && (await err(a, START, [0, null])).includes('bad mission'), '없는 임무 · 난이도는 거절');
 const s0 = await as(a, 'select public.ace3d_state() as r');
 ok(JSON.stringify(s0.best) === '{}', '처음에는 기록이 없다');
 
@@ -129,9 +129,13 @@ id = await run(a, 1, 1, 70);
 f = await as(a, FIN, [id, false, 70, 2, 1000, 0]);
 ok(f.gotCoin, '진 판도 60초 이상 싸웠으면 코인');
 
-const old = await run(b, 2, 1, 100);
-await as(b, START, [2, 1]);
-ok((await err(b, FIN, [old, true, 90, 7, 8000, 50])).includes('no run'), '새 판을 열면 앞의 열린 판은 사라진다 (한 번에 하나)');
+ok((await err(b, START, [1, 1])).includes('locked mission'), '앞 임무를 끝내지 않으면 다음 임무는 잠겨 있다');
+ok((await err(a, START, [2, 1])).includes('locked mission') && (await err(a, START, [1, 1])) === '', '끝낸 임무의 다음 임무까지만 열린다 (진 임무 다음은 잠김)');
+const sa = await as(a, 'select public.ace3d_state() as r');
+ok(sa.all === false && (await as(admin, 'select public.ace3d_state() as r')).all === true && (await err(admin, START, [5, 1])) === '', '관리자는 모든 임무가 열려 있다');
+const old = await run(b, 0, 1, 100);
+await as(b, START, [0, 1]);
+ok((await err(b, FIN, [old, true, 90, 9, 4500, 50])).includes('no run'), '새 판을 열면 앞의 열린 판은 사라진다 (한 번에 하나)');
 ok((await one('select count(*)::int as r from public.ace3d_runs where user_id = $1 and finished_at is null', [b])) === 1, '열린 판은 하나');
 id = await run(admin, 0, 2, 100);
 f = await as(admin, FIN, [id, true, 60, 9, 4500, 100]);
@@ -142,5 +146,10 @@ ok((await err(a, 'select count(*) as r from public.ace3d_runs')).includes('permi
 ok((await err(a, 'select public._ace3d_json($1) as r', [b])).includes('permission denied'), '내부 함수는 못 부른다');
 ok((await one(`select public._coin_min_sec('hduel') as r`)) === 60 && (await one(`select public._coin_min_sec('walk') as r`)) === 20, '다른 게임의 코인 시간은 그대로');
 
+id = await run(a, 1, 1, 100);
+f = await as(a, FIN, [id, true, 90, 4, 4800, 60]);
+ok(f.newBest && (await err(a, START, [2, 1])) === '' && (await err(a, START, [3, 1])).includes('locked mission'), '임무 2를 끝내면 임무 3이 열린다');
+id = await run(a, 2, 1, 100);
+ok((await err(a, FIN, [id, true, 90, 3, 4000, 60])).includes('bad result') && (await err(a, FIN, [id, true, 90, 4, 4001, 60])).includes('bad result'), '새 임무의 범위 검사 (격추 수 · 한 대 최고 점수)');
 console.log(`\n${checks - fails}/${checks} 통과`);
 process.exit(fails ? 1 : 0);

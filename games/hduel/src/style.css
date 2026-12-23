@@ -57,7 +57,7 @@ img { -webkit-user-drag: none; }
 .ucard.sel { box-shadow: 0 0 0 3px var(--gold); }
 .ucard.indeck { opacity: .45; }
 .ucard.lock { filter: grayscale(1) brightness(.55); }
-.ucard.lock::after { content: '잠김'; position: absolute; bottom: 20px; left: 0; right: 0; text-align: center; font-size: 12px; font-weight: 700; color: #fff; }
+.ucard.lock::after { content: ''; position: absolute; right: 3px; top: 3px; width: 20px; height: 20px; background: url('../../idle/public/art/icons/lock.webp') center / contain no-repeat; filter: brightness(1.8); }
 .ucard .cnt { position: absolute; top: 1px; right: 3px; font-size: 12px; font-weight: 700; text-shadow: 0 1px 2px #000; }
 .ucard .cnt.up { color: #ffb23d; } .ucard .cnt.down { color: #b9b6d6; }
 .eldot { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--el); color: #1a0f33; font-size: 11px; font-weight: 700; border: 1.5px solid rgba(0, 0, 0, .45); vertical-align: -3px; }
@@ -112,7 +112,8 @@ img.eldot { background: none; border: 0; object-fit: contain; }
 .picks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .picks.two2 { grid-template-columns: repeat(2, 1fr); }
 .picks .ucard { padding: 6px 4px 8px; }
-.picks .ucard .nm { font-size: 13px; white-space: normal; }
+.picks .ucard .nm { font-size: 12.5px; white-space: normal; word-break: keep-all; line-height: 1.2; }
+.picks .ucard small { word-break: keep-all; }
 .picks .ucard small { font-size: 12px; color: var(--dim); text-align: center; line-height: 1.3; }
 .info { text-align: left; display: flex; gap: 12px; align-items: center; }
 .info img { width: 84px; height: 84px; object-fit: contain; flex: none; }
@@ -125,3 +126,56 @@ img.eldot { background: none; border: 0; object-fit: contain; }
 .hwcard { --ink: #f6f1e3; --ink-soft: #aeabd0; --white: #14113a; --line-soft: #4a447f; --panel-strong: #1d2b4f; --win: #4fb96a; --accent: #f1a338; --lose: #e2566a; --track: #0e0b26; --gauge-gradient: linear-gradient(#b8ecff, #4fb5f0); --primary-deep: #ffd766;
   padding: 8px 10px; border-radius: 12px; background: #17143f; border: 2px solid #3d3780; }
 @media (max-height: 640px) { .btn.big { min-height: 46px; font-size: 16px; } .ucard .nm { font-size: 11px; } #prepNote { display: none; } .dmg { display: none; } }
+.note:empty, #synergy:empty, #effects:empty, .opt small:empty { display: none; }
+.info p { line-height: 1.9; }
+.st { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; font-weight: 700; }
+.st img, .info .st img { width: 20px; height: 20px; }
+.edge { display: inline-flex; align-items: center; gap: 3px; margin-right: 12px; font-weight: 700; }
+.edge.up { color: #7dffa0; } .edge.down { color: #ff9a9a; }
+.info .eldot, h2 .eldot { width: 20px; height: 20px; vertical-align: -3px; }
+.sk { display: flex; align-items: center; gap: 10px; text-align: left; font-size: 14px; margin-top: 8px; }
+.sk > img { width: 30px; height: 30px; flex: none; }
+.duo { display: inline-flex; flex: none; } .duo img { width: 34px; height: 34px; object-fit: contain; } .duo img + img { margin-left: -8px; }
+/* 숙련 메달 · 상대의 지난 판 · 사람 고르기 · 각성 연출 · 응원 */
+.ucard { position: relative; }
+.medal { position: absolute; right: 1px; bottom: 18px; width: 22px; height: 22px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); z-index: 2; }
+.sk .medal { position: static; flex: none; width: 30px; height: 30px; } .medal.off { filter: grayscale(1) brightness(.6); }
+.opt .optic { width: 34px; height: 34px; object-fit: contain; flex: none; margin-right: 8px; } .opt:has(.optic) { display: flex; align-items: center; }
+.rk { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: 12px; background: #2a2458; color: #cfc9ff; }
+.rk.r1 { background: #ffd24a; color: #3a2400; } .rk.r2 { background: #d9dde6; color: #23262e; } .rk.r3 { background: #c98a4b; color: #2a1505; }
+.people .opt > span:not(.faces) { flex: 1; text-align: left; }
+.mini9 { cursor: pointer; }
+.mini9.big { outline: 0; grid-template-columns: repeat(3, 64px); grid-auto-rows: 64px; gap: 6px; margin: 8px auto; width: max-content; cursor: default; } .mini9.big b { font-size: 15px; right: 3px; bottom: 1px; }
+#cmdBtn { display: flex; align-items: center; justify-content: center; gap: 8px; } #cmdBtn img { width: 34px; height: 34px; object-fit: contain; margin: -6px 0; } #cmdBtn small { font-size: 15px; font-weight: 700; }
+#cmdBtn:disabled small { display: none; }
+.manarow { position: relative; } #manaPlus { position: absolute; right: 0; top: -4px; font-style: normal; font-weight: 800; font-size: 18px; color: #7de08a; text-shadow: 0 2px 0 #0e3a1a, 0 0 8px #7de08a; pointer-events: none; animation: mplus 1.6s ease-out forwards; }
+@keyframes mplus { 0% { transform: translateY(8px) scale(.5); opacity: 0; } 15% { transform: translateY(-6px) scale(1.25); opacity: 1; } 70% { transform: translateY(-14px) scale(1); opacity: 1; } 100% { transform: translateY(-24px); opacity: 0; } }
+.mini9 { display: grid; grid-template-columns: repeat(3, 15px); grid-auto-rows: 15px; padding: 2px; border-radius: 6px; outline: 1.5px solid var(--gold); gap: 2px; margin-left: 8px; flex: none; }
+.mini9 i { position: relative; border-radius: 4px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); overflow: hidden; }
+.mini9 i[style] { border-color: var(--el); }
+.mini9 img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mini9 b { position: absolute; right: 0; bottom: -1px; font-size: 8px; line-height: 1; padding: 0 1px; color: #ffe36b; text-shadow: 0 0 2px #000, 0 0 2px #000; font-style: normal; }
+.people { display: grid; gap: 8px; max-height: 56vh; overflow-y: auto; }
+.people .opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.people .faces { display: inline-flex; } .people .faces img { width: 28px; height: 28px; object-fit: contain; margin-left: -4px; }
+#cmdBtn { margin: 6px 0; } #cmdBtn:disabled { opacity: .7; filter: grayscale(.8); }
+.awaken { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; align-content: center; gap: 6px; pointer-events: none; background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--el) 55%, transparent), rgba(10,6,30,.88) 62%); animation: awk 1.7s ease-out forwards; }
+.awaken i { position: absolute; left: 50%; top: 45%; width: 150vmax; height: 150vmax; margin: -75vmax; background: repeating-conic-gradient(rgba(255,255,255,.13) 0 7deg, transparent 7deg 20deg); animation: awspin 6s linear infinite; }
+.awaken img { position: relative; width: min(62vw, 300px); height: min(62vw, 300px); object-fit: contain; filter: drop-shadow(0 0 18px var(--el)); animation: awpop .45s cubic-bezier(.2,1.6,.4,1) both; }
+.awaken b { position: relative; font-size: 40px; color: #ffe36b; text-shadow: 0 3px 0 #5a3206, 0 0 18px var(--el); letter-spacing: 2px; }
+.awaken span { position: relative; font-size: 16px; font-weight: 700; color: #fff; text-shadow: 0 2px 4px #000; }
+@keyframes awk { 0% { opacity: 0; } 10%, 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes awpop { from { transform: scale(.3); } to { transform: scale(1); } }
+@keyframes awspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .awaken i { animation: none; } }
+/* 다듬기: 설정 창 글자색 (공용 창은 --ink 를 쓰는데 이 게임의 --ink 는 밝은색) · 결과 창의 덱 · 첫 소환 안내 */
+.sia-snd-dlg { --ink: #2a1a10; }
+.opt { display: flex; align-items: center; }
+.crew { display: flex; justify-content: center; gap: 2px; margin: 6px 0 2px; }
+.crew img { width: 54px; height: 54px; object-fit: contain; }
+.crew.win img { animation: crewhop .7s ease-in-out calc(var(--i) * .09s) infinite alternate; filter: drop-shadow(0 0 6px rgba(255, 215, 102, .7)); }
+.crew.lose img { filter: grayscale(.85) brightness(.7); transform: rotate(calc((var(--i) - 2) * 4deg)) translateY(6px); }
+@keyframes crewhop { from { transform: translateY(0); } to { transform: translateY(-9px); } }
+.btn.pulse { animation: btnpulse 1s ease-in-out infinite alternate; }
+@keyframes btnpulse { from { filter: brightness(1); } to { filter: brightness(1.3) drop-shadow(0 0 8px rgba(255, 215, 102, .9)); } }
+@media (prefers-reduced-motion: reduce) { .crew.win img, .btn.pulse { animation: none; } }
