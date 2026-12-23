@@ -33,6 +33,7 @@ function extras(s: IdleState): void {
     for (const i of RELIC_ORDER) if (s.relic[i] < RELICS[i].max && (best < 0 || relicCost(i, s.relic[i]) < relicCost(best, s.relic[best]))) best = i;
     if (best < 0 || !act(s, 'relic', [best])) break;
   }
+  if (s.pets.every((p) => p >= 3) && s.food >= B.foodPerBook) act(s, 'trade', [Math.min(1000, Math.floor(s.food / B.foodPerBook))]);
   // 수련: 가장 낮은 기사부터
   for (let guard = 0; guard < 200; guard++) {
     let low = -1;
