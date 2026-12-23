@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- viewport: 안드로이드는 viewport-fit=cover 없이 (games/tank/index.html 과 같은 이유) -->
+    <script>(function () { var c = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'; if (/Android/i.test(navigator.userAgent)) c = c.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, ''); document.write('<meta name="viewport" content="' + c + '" />'); })();</script>
+    <meta name="theme-color" content="#17133A" />
+    <!-- HAPPY WORLD 앱(PWA): 로비와 같은 manifest·아이콘·서비스 워커. vite-ignore = Vite 가 건드리지 않고 그대로 둔다 -->
+    <link rel="manifest" href="../../manifest.webmanifest" vite-ignore />
+    <link rel="apple-touch-icon" href="../../shared/images/app/apple-touch-icon.png" vite-ignore />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="HAPPY WORLD" />
+    <script type="module" src="../../shared/pwa.js" vite-ignore></script>
+    <meta name="description" content="네 원소 기사를 모아 자동으로 싸우게 하고, 꺼 둔 동안 쌓인 보상으로 키우는 방치형 RPG" />
+    <title>엘리멘탈 나이츠 키우기</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚔️</text></svg>" />
+  </head>
+  <body>
+    <div id="boot" class="boot">불러오는 중…</div>
+    <div id="app" class="hidden">
+      <section id="battle" aria-label="전투">
+        <div id="stage"></div>
+        <div class="strip plate">
+          <button class="cur" id="curGold" type="button" aria-label="골드"><img alt="" data-art="items/coin.webp" /><b id="vGold">0</b></button>
+          <button class="cur" id="curStone" type="button" aria-label="정령석"><img alt="" data-art="icons/orb.webp" /><b id="vStone">0</b></button>
+          <button class="cur" id="curLevel" type="button" aria-label="기사단 레벨"><img alt="" data-art="icons/exp.webp" /><b id="vLevel">Lv.1</b></button>
+          <button class="cur" id="curSia" type="button" aria-label="해피코인"><img alt="" data-art="icons/happycoin.webp" /><b id="vSia">0</b></button>
+        </div>
+        <div class="stageplate plate">
+          <div class="stagename"><img alt="" id="stageElem" /><span id="stageName"></span></div>
+          <div class="pbar"><i id="stageFill"></i></div>
+        </div>
+        <a class="hwback" id="worldLink" href="../../index.html" aria-label="HAPPY WORLD 로비로">← 로비</a>
+        <div class="side">
+          <button class="round" id="rankBtn" type="button" aria-label="랭킹"><img alt="" data-art="icons/rank.webp" /></button>
+          <button class="round" id="soundBtn" type="button" aria-label="소리 설정"><img alt="" data-art="icons/settings.webp" /></button>
+        </div>
+        <button class="chip" id="autoBtn" type="button">자동 도전 <b>끔</b></button>
+        <div class="chip warn hidden" id="offline">다시 연결하는 중…</div>
+      </section>
+      <div id="actions">
+        <button class="btn" id="leadBtn" type="button"><img alt="" id="leadIcon" /><span>선봉</span></button>
+        <button class="btn gold" id="bossBtn" type="button"><span id="bossText">보스 도전</span></button>
+        <button class="btn" id="rewardBtn" type="button"><img alt="" data-art="items/box_epic.webp" /><span>보상</span><i class="dot hidden" id="rewardDot"></i></button>
+      </div>
+      <main id="panel"></main>
+      <nav id="tabs" aria-label="성장 메뉴">
+        <button class="tab" id="tabTrain" data-tab="train" type="button"><img alt="" data-art="icons/stat_str.webp" /><span>훈련</span></button>
+        <button class="tab" id="tabGear" data-tab="gear" type="button"><img alt="" data-art="icons/smithy.webp" /><span>장비</span><i class="dot hidden"></i></button>
+        <button class="tab" id="tabKnight" data-tab="knight" type="button"><img alt="" data-art="icons/guild.webp" /><span>기사</span><i class="dot hidden"></i></button>
+        <button class="tab" id="tabPet" data-tab="pet" type="button"><img alt="" data-art="pets/azure_1.webp" /><span>펫</span><i class="dot hidden"></i></button>
+        <button class="tab" id="tabRebirth" data-tab="rebirth" type="button"><img alt="" data-art="icons/orb.webp" /><span>환생</span><i class="dot hidden"></i></button>
+      </nav>
+    </div>
+    <div class="overlay hidden" id="overlay"></div>
+    <div class="toast" id="toast" role="status"></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

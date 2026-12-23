@@ -1,0 +1,94 @@
+import './style.css';
+import { LOCAL_MODE } from './net/local';
+import { ApiError, getApi } from './net/api';
+import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from './net/world';
+import { Store } from './game/store';
+import { createBattle } from './battle/scene';
+import { failText, showToast, startUi } from './ui/app';
+import { art } from './util/fmt';
+
+const boot = document.querySelector<HTMLElement>('#boot')!;
+function failed(msg: string): void {
+  boot.classList.remove('hidden');
+  document.querySelector('#app')!.classList.add('hidden');
+  boot.innerHTML = `<div>${msg}<br/><button class="btn gold" id="retry" type="button">다시 시도</button><a class="btn" href="${worldHome()}">로비로</a></div>`;
+  boot.querySelector('#retry')!.addEventListener('click', () => location.reload());
+}
+
+/** 효과음: 원작 소리 (public/sfx). 🔊 효과음을 끄면 조용하다 (shared/sound.js 의 설정을 따른다) */
+function makeSfx(sound: SoundModule | null): (name: string) => void {
+  const pool = new Map<string, HTMLAudioElement[]>();
+  const last = new Map<string, number>();
+  let unlocked = false;
+  window.addEventListener('pointerdown', () => { unlocked = true; }, { once: true, capture: true });
+  return (name) => {
+    if (!unlocked || document.hidden || sound?.isMuted()) return;
+    const now = performance.now();
+    if (now - (last.get(name) ?? 0) < 70) return; // 같은 소리가 겹쳐 시끄럽지 않게
+    last.set(name, now);
+    let list = pool.get(name);
+    if (!list) pool.set(name, (list = []));
+    let a = list.find((x) => x.paused || x.ended);
+    if (!a) {
+      if (list.length >= 3) return;
+      a = new Audio(new URL(`sfx/${name}.mp3`, document.baseURI).href);
+      a.volume = name === 'hit' || name === 'kill_pop' || name === 'swing' ? 0.25 : 0.5;
+      list.push(a);
+    }
+    a.currentTime = 0;
+    void a.play().catch(() => undefined);
+  };
+}
+
+async function start(): Promise<void> {
+  let user: WorldUser = { userId: 'local', loginId: 'local', nickname: '시아' };
+  try {
+    if (!LOCAL_MODE) {
+      const auth = await loadAuth();
+      // 로그인 안 했으면 HAPPY WORLD 로그인 화면으로 갔다가 돌아온다 (닫힌 게임이면 관리자만 들어온다)
+      user = await auth.requireLogin();
+      auth.onSignedOut(() => location.replace(auth.loginUrl()));
+    }
+  } catch {
+    return failed('HAPPY WORLD에 연결하지 못했어요.');
+  }
+  const sound = await loadSound().catch(() => null);
+  let store: Store;
+  try {
+    const api = await getApi();
+    const first = await api.act('ping');
+    await Promise.race([document.fonts.load("700 16px 'Pretendard'"), new Promise((r) => setTimeout(r, 2500))]).catch(() => undefined);
+    store = new Store(api, first, {
+      change: () => undefined,
+      coins: (n) => showToast(`<img alt="" src="${art('icons/happycoin.webp')}" />해피코인 +${n}`),
+      fail: (reason) => {
+        if (reason === 'need login' && !LOCAL_MODE) void loadAuth().then((a) => location.replace(a.loginUrl()));
+        else showToast(failText(reason));
+      },
+    });
+  } catch (e) {
+    return failed(e instanceof ApiError && e.message === 'game closed' ? '지금은 닫혀 있는 게임이에요.' : '기사단을 불러오지 못했어요.<br/>잠시 뒤에 다시 시도해 주세요.');
+  }
+  if (!LOCAL_MODE) void enterLobby(user);
+  const sfx = makeSfx(sound);
+  boot.classList.add('hidden');
+  document.querySelector('#app')!.classList.remove('hidden');
+  createBattle(document.querySelector<HTMLElement>('#stage')!, store, { sfx });
+  startUi({
+    store,
+    sfx,
+    openSound: () => { sound?.openSoundSettings(); },
+    openRanking: () => { if (LOCAL_MODE) showToast('테스트 모드에는 랭킹이 없어요'); else void openWorldRanking(user.userId).then((ok) => { if (!ok) showToast('랭킹을 불러오지 못했어요'); }); },
+  });
+  // 배경음: 보스와 싸울 때는 boss, 그 밖에는 main (shared/audio/bgm/idle)
+  let scene = '';
+  const bgm = () => {
+    const want = store.cur.fight ? 'boss' : 'main';
+    if (want !== scene) { scene = want; sound?.playBgm('idle', want); }
+  };
+  bgm();
+  window.setInterval(bgm, 500);
+  document.querySelector('#worldLink')!.setAttribute('href', worldHome());
+}
+
+void start();
