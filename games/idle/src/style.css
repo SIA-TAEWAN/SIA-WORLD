@@ -260,3 +260,17 @@ img { -webkit-user-drag: none; }
   .days { gap: 4px; }
   .row .name { font-size: 15px; }
 }
+/* 던전 전투: 스테이지 이름 자리에 던전 이름 · 건너뛰기. 보는 동안 사냥용 버튼들은 가린다 */
+.dgbar { position: absolute; top: calc(52px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 10px; padding: 4px 8px 5px 12px; white-space: nowrap; font-size: 15px; }
+.dgbar b { color: var(--ek-gold); }
+.dgbar .chip { position: static; }
+.indungeon .stageplate, .indungeon #ults, .indungeon #wisp, .indungeon #autoBtn, .indungeon #buffChip { visibility: hidden; }
+.indungeon #actions, .indungeon #tabs, .indungeon #panel { pointer-events: none; filter: brightness(.6); }
+.dgres .chest { display: block; width: 84px; height: 84px; object-fit: contain; margin: 0 auto 2px; animation: dg-chest .6s cubic-bezier(.2, 1.6, .4, 1) both; filter: drop-shadow(0 0 10px #ffd766); }
+@keyframes dg-chest { from { transform: scale(.3) translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
+#bossBtn small { font-size: 11px; font-weight: 600; opacity: .85; }
+/* 펫: 그림을 누르면 전투 화면에 데리고 다닌다 (초록 불 = 켬) */
+.petpick { position: relative; flex: none; padding: 0; border: 0; background: none; border-radius: 12px; }
+.petpick i { position: absolute; right: -2px; bottom: -2px; width: 16px; height: 16px; border-radius: 50%; background: #4a4670; border: 2px solid #1b1745; }
+.petpick.on i { background: #5fe07a; box-shadow: 0 0 6px #5fe07a; }
+.petpick:not(.on) .petimg { filter: grayscale(.7) brightness(.75); }

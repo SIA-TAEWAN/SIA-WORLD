@@ -9,9 +9,12 @@ import {
 import { canRebirth, critChance, idleCap, itemScore, knightSlots, leadElem, powerShown, rebirthStart, slotValue, type IdleState } from '../../../../supabase/functions/_shared/idle/rules.ts';
 import { ICON, masterBtn, masterReady, relicHtml, relicReady, startMore } from './more';
 import type { Store } from '../game/store';
+import type { BattleApi } from '../battle/scene';
 import { art, dur, esc, fmt, pct } from '../util/fmt';
+import { petShown, togglePet } from '../util/petshow';
 
 export interface UiDeps {
+  battle: BattleApi;
   store: Store;
   sfx(name: string): void;
   openSound(): void;
@@ -217,7 +220,8 @@ export function startUi(d: UiDeps): void {
       if (!lv) return `<div class="card row"><img class="petimg none" alt="" src="${art(`pets/${r.pet}_1.webp`)}" /><div class="txt"><div class="name">???</div><div class="sub">${r.name} 보스를 잡으면 만나요</div></div></div>`;
       const need = lv < 3 ? B.petFeed[lv - 1] : 0;
       const eff = `${PET_EFFECT[i]} +${pct(B.petRate[lv], 0)}${lv < 3 ? ` → <b>+${pct(B.petRate[lv + 1], 0)}</b>` : ''}`;
-      return `<div class="card row pet"><img class="petimg" alt="" src="${art(`pets/${r.pet}_${lv}.webp`)}" /><div class="txt"><div class="name">${r.petName} ${lv}단계</div><div class="sub">${eff}</div></div>
+      const on = petShown()[i];
+      return `<div class="card row pet"><button class="petpick ${on ? 'on' : ''}" type="button" data-show="${i}" aria-pressed="${on}" aria-label="${r.petName} 데리고 다니기"><img class="petimg" alt="" src="${art(`pets/${r.pet}_${lv}.webp`)}" /><i></i></button><div class="txt"><div class="name">${r.petName} ${lv}단계</div><div class="sub">${eff}</div></div>
         <button class="btn feed ${lv < 3 && s.food > 0 ? 'gold' : ''}" type="button" data-feed="${i}" ${lv < 3 && s.food > 0 ? '' : 'disabled'}>${lv >= 3 ? '다 자람' : `<img alt="먹이" src="${art(ICON.food)}" />${s.fed[i]}/${need}`}</button></div>`;
     });
     const tn = s.food >= B.foodPerBook * 10 ? 10 : 1;
@@ -272,7 +276,7 @@ export function startUi(d: UiDeps): void {
     const pend = s.pending.sec > 0 ? idleHtml(s) : '';
     return `${pend}<div class="card">${rows}</div><div class="wallet"><span class="amt"><img alt="오늘 받은 해피코인" src="${art('icons/happycoin.webp')}" />${Math.min(s.paid.length, B.coinDay)} / ${B.coinDay}</span></div>`;
   }
-  const more = startMore({ store, sfx: d.sfx, pop, toast, act, missionHtml, wireMission: claimWire });
+  const more = startMore({ store, sfx: d.sfx, pop, toast, act, missionHtml, wireMission: claimWire, battle: d.battle, close: closePop });
 
   // ---------- 그리기 ----------
   function drawPanel(force = false): void {
@@ -317,9 +321,10 @@ export function startUi(d: UiDeps): void {
     if (li.dataset.src !== lsrc) { li.dataset.src = lsrc; li.src = lsrc; }
     $('#leadBtn').classList.toggle('gold', !!lead && STRONG[lead] !== foe && s.knights.some((k) => STRONG[k] === foe));
     const boss = $<HTMLButtonElement>('#bossBtn');
-    const can = isBoss(s.stage) && s.boss === 2 && !s.fight;
-    boss.disabled = !can;
-    const bossHtml = s.fight ? '싸우는 중' : can ? '보스 도전' : isBoss(s.stage) ? `보스까지<br/>${B.killsPerStage - s.kills}마리` : `보스까지<br/>${10 - (s.stage % 10)}스테이지`;
+    // 언제든 도전할 수 있다. 금색은 '지금 할 일' (보스 스테이지) 일 때만
+    boss.disabled = !!s.fight;
+    boss.classList.toggle('gold', isBoss(s.stage) || !!s.fight);
+    const bossHtml = s.fight ? '싸우는 중' : isBoss(s.stage) ? '보스 도전' : `보스 도전<br/><small>${10 - (s.stage % 10)}스테이지 앞</small>`;
     const bt = $('#bossText');
     if (bt.dataset.h !== bossHtml) { bt.dataset.h = bossHtml; bt.innerHTML = bossHtml; }
     const auto = $('#autoBtn');
@@ -378,6 +383,7 @@ export function startUi(d: UiDeps): void {
     else if (ds.look !== undefined) void act('look', [Number(ds.look), !s.female[Number(ds.look)]]);
     else if (ds.pick !== undefined) { d.sfx('button'); pickPop(s); }
     else if (ds.skill) { const [name, lv] = ds.skill.split('|'); d.sfx('button'); info(name, [s.level >= Number(lv) ? '전투 화면의 궁극기 버튼으로 써요' : `${lv}레벨에 열려요`]); }
+    else if (ds.show !== undefined) { d.sfx('button'); togglePet(Number(ds.show)); drawPanel(true); }
     else if (ds.feed !== undefined) void act('feed', [Number(ds.feed)], 'potion');
     else if (ds.rebirth) { d.sfx('button'); rebirthPop(s, ds.rebirth); }
     else if (ds.trade) void act('trade', [Number(ds.trade)], 'coin');
