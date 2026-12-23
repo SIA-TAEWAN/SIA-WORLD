@@ -3,6 +3,11 @@
  * 규칙 숫자 가운데 기록에 쓰는 것(제한 시간 · 점수)만 rules.ts 에 있다. ctx 는 main.ts 가 만든다 (서버 · 소리 · 가로 화면).
  */
 import * as T from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { MISSION, MUL, rankOf, scoreOf } from './rules.ts';
 
 export function startGame(ctx) {
@@ -79,6 +84,32 @@ export function startGame(ctx) {
     envRT = null,
     skyId = 'dusk';
   // 휴대폰이 백그라운드에서 WebGL 을 거둬 갔다 돌려주면: 텍스처는 three 가 다시 올리고, 반사용 하늘(렌더 타깃)만 다시 굽는다
+  /* ---------- 후처리 (그래픽 높음): 빛 번짐 → 톤 매핑 → 색 보정 · 가장자리 어둡게 ---------- */
+  // 밝은 값(1 넘는 빛: 해 · 애프터버너 · 폭발 · 물비늘)을 잃지 않게 반정밀 실수 그림판에 그린다. 그 그림판을 못 쓰는 기기는 낮음뿐
+  const canPost = R.capabilities.isWebGL2 && (R.extensions.has('EXT_color_buffer_half_float') || R.extensions.has('EXT_color_buffer_float'));
+  const GRADE = {
+    uniforms: { tDiffuse: { value: null } },
+    vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec2 v;uniform sampler2D tDiffuse;void main(){vec3 c=texture2D(tDiffuse,v).rgb;float l=dot(c,vec3(.299,.587,.114));
+ c=mix(vec3(l),c,1.14);c=(c-.5)*1.1+.5;c+=vec3(-.014,.002,.022)*(1.-l)+vec3(.02,.008,-.016)*l;
+ vec2 d=(v-.5)*vec2(1.,.82);c*=1.-.26*smoothstep(.4,.85,length(d));gl_FragColor=vec4(clamp(c,0.,1.),1.);}`,
+  };
+  let post = null,
+    autoLow = false;
+  /** 지금 후처리를 쓰는가: 고른 값이 있으면 그 값, 없으면 GPU 가 있는 기기는 높음 (느리면 이번에만 낮춘다) */
+  const postOn = () => canPost && (opt.gfx ?? (!soft && !autoLow));
+  function buildPost() {
+    post?.dispose();
+    post = null;
+    if (!postOn()) return;
+    // 계단 현상 줄이기(MSAA)는 PC 에서만 — 휴대폰은 화소가 촘촘해 덜 보이고 값이 비싸다
+    const rt = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: touch ? 0 : 4 });
+    post = new EffectComposer(R, rt);
+    post.addPass(new RenderPass(scene, cam));
+    post.addPass(new UnrealBloomPass(new T.Vector2(4, 4), 0.14, 0.3, 2.2));
+    post.addPass(new OutputPass());
+    post.addPass(new ShaderPass(GRADE));
+  }
   $('gl').addEventListener('webglcontextrestored', () => {
     pm = new T.PMREMGenerator(R);
     envRT = null;
@@ -1823,6 +1854,8 @@ export function startGame(ctx) {
     H = innerHeight;
     R.setPixelRatio(ratio);
     R.setSize(W, H, false);
+    post?.setPixelRatio(ratio);
+    post?.setSize(W, H);
     cam.aspect = W / H;
     cam.updateProjectionMatrix();
     hd = min(devicePixelRatio || 1, 2);
@@ -2089,6 +2122,8 @@ export function startGame(ctx) {
     $('coins').textContent = `⭐ ${ctx.info.siaCoins.toLocaleString()}`;
     $('oMode').textContent = '조종: ' + (opt.easy ? '간편' : '정식 (롤·피치)');
     $('oInv').textContent = opt.inv ? '위로 밀면 상승' : '아래로 당기면 상승';
+    $('oGfx').textContent = '그래픽: ' + (post ? '높음' : '낮음');
+    $('oGfx').classList.toggle('hidden', !canPost);
     $('oDiff').textContent = `난이도: ${DIFF[opt.diff].n} (점수 ×${MUL[opt.diff]})`;
   }
   const set = (f) => () => {
@@ -2098,6 +2133,13 @@ export function startGame(ctx) {
   };
   $('oMode').onclick = set(() => (opt.easy = !opt.easy));
   $('oInv').onclick = set(() => (opt.inv = !opt.inv));
+  $('oGfx').onclick = set(() => {
+    opt.gfx = !post;
+    buildPost();
+    resize();
+    fr = 0;
+    slow = 0;
+  });
   $('oDiff').onclick = set(() => (opt.diff = (opt.diff + 1) % 3));
   $('pauseB').onclick = pause;
 
@@ -2106,7 +2148,8 @@ export function startGame(ctx) {
     slow = 0,
     fr = 0;
   function draw() {
-    R.render(scene, cam);
+    if (post) post.render();
+    else R.render(scene, cam);
     hud();
   }
   function loop(t) {
@@ -2120,13 +2163,24 @@ export function startGame(ctx) {
     draw();
     if (raw < 0.2) {
       slow = lerp(slow, raw, 0.03);
-      if (++fr > 60 && slow > 0.027 && ratio > 0.5) {
-        ratio = max(0.5, ratio * 0.82);
-        resize();
+      if (++fr > 60 && slow > 0.027) {
+        // 느린 기기: 먼저 후처리를 끄고(직접 '높음'을 고른 사람은 그대로), 그래도 느리면 그리는 크기를 줄인다
+        if (post && opt.gfx == null) {
+          autoLow = true;
+          buildPost();
+          resize();
+          ui();
+          ctx.toast('화면이 느려서 그래픽을 낮췄어요');
+        } else if (ratio > 0.5) {
+          ratio = max(0.5, ratio * 0.82);
+          resize();
+        }
         fr = 0;
+        slow = 0;
       }
     }
   }
+  buildPost();
   resize();
   menu();
   tick(0.016);
