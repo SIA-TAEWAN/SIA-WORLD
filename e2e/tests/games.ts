@@ -56,8 +56,8 @@ export const GAMES: SmokeGame[] = [
   { dir: 'siege', name: '공성전', landscape: true, start: ['#soloBtn', 'button.stage >> nth=0', '#goBtn'] },
   // 친구 방에 테스트용 봇 상대 → 둘 다 준비 → 락스텝 대전
   { dir: 'siege', name: '공성전 대전(봇)', landscape: true, query: '?local=1&bot=1', start: ['#roomReady'], play: 5000 },
-  // 첫 임무 출격 (Three.js — CI 는 GPU 없이 그려 느리다: 게임이 알아채고 절반 크기로 그린다)
-  { dir: 'ace3d', name: '에이스 3D', landscape: true, start: ['button.mission >> nth=0'] },
+  // 첫 임무 → 브리핑 → 출격 (Three.js — CI 는 GPU 없이 그려 느리다: 게임이 알아채고 절반 크기로 그린다)
+  { dir: 'ace3d', name: '에이스 3D', landscape: true, start: ['button.mission >> nth=0', '#goBtn'] },
   // 연습 → 팀 짜기 → 경기 시작
   { dir: 'dodge', name: '피구', landscape: true, start: ['#practiceBtn', '#teamGo'] },
   // 땅 가운데를 눌러 짓기 창을 열고 논밭을 짓는다 (테스트 모드는 봇 이웃이 깔린 땅)

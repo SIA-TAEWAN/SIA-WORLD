@@ -1,7 +1,7 @@
 /**
  * 해피에이스 3D 서버 통신 (supabase/migrations/*_ace3d.sql).
  *   state()              → 임무별 최고 점수 · 해피코인. 못 보낸 결과가 있으면 먼저 보낸다
- *   start(mission, diff) → 판 번호. 거절: 'game closed' …
+ *   start(mission, diff) → 판 번호. 거절: 'game closed' · 'locked mission' (앞 임무를 끝내야 열린다) …
  *   finish(run, result)  → 점수는 서버가 매긴다. null = 못 보냄 → 기기에 두었다 다음 state() · start() 때 다시
  * 서버는 판을 다시 돌려 보지 않고 범위와 걸린 시간만 본다 (실시간 3D 물리라 똑같이 되살릴 수 없다).
  * 테스트 모드(?local=1): 기록은 이 기기(localStorage)에만.
@@ -14,6 +14,8 @@ export interface Info {
   /** 임무 번호(0부터) → 최고 점수 */
   best: Record<number, number>;
   siaCoins: number;
+  /** 모든 임무가 열려 있다 (관리자 · 테스트 모드 &all=1) */
+  all: boolean;
 }
 export interface FinishResult {
   score: number;
@@ -35,6 +37,7 @@ export const TEST_MODE = LOCAL_MODE && params.get('test') === '1';
 const ERRORS: Record<string, string> = {
   'game closed': '지금은 닫혀 있는 게임이에요',
   'need login': '로그인이 필요해요',
+  'locked mission': '앞 임무를 먼저 완료해 주세요',
 };
 export function friendly(e: unknown): string {
   const m = String((e as { message?: string })?.message ?? e ?? '');
@@ -45,10 +48,11 @@ export function friendly(e: unknown): string {
 const REJECT = ['no run', 'already finished', 'bad result', 'too early', 'too late', 'need login'];
 const rejected = (e: unknown) => REJECT.some((r) => String((e as Error)?.message ?? '').includes(r));
 
-interface RawInfo { best?: Record<string, number>; siaCoins?: number }
+interface RawInfo { best?: Record<string, number>; siaCoins?: number; all?: boolean }
 const normInfo = (d: RawInfo | null): Info => ({
   best: Object.fromEntries(Object.entries(d?.best ?? {}).map(([k, v]) => [Number(k), Number(v)])),
   siaCoins: Number(d?.siaCoins ?? 0),
+  all: !!d?.all,
 });
 
 class ServerApi implements Api {
@@ -101,7 +105,8 @@ class LocalApi implements Api {
   private key = 'sia:ace3d:local';
   private open = { mission: 0, diff: 1 };
   async state(): Promise<Info> {
-    try { return { best: JSON.parse(localStorage.getItem(this.key) ?? '{}'), siaCoins: 0 }; } catch { return { best: {}, siaCoins: 0 }; }
+    const all = params.get('all') === '1';
+    try { return { best: JSON.parse(localStorage.getItem(this.key) ?? '{}'), siaCoins: 0, all }; } catch { return { best: {}, siaCoins: 0, all }; }
   }
   async start(mission: number, diff: number) {
     this.open = { mission, diff };

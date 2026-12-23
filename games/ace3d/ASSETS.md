@@ -1,6 +1,6 @@
 # 해피에이스 3D 그림
 
-하늘 · 섬 · 바다 · 구름 · 에이스기 · 폭격기 · 함선 · 효과는 `src/game.js` 가 코드로 만든다. 플레이어 기체와 적 전투기는 모델 파일이다.
+하늘 · 섬 · 바다 · 구름 · 폭격기 · 함선 · 효과는 `src/game.js` 가 코드로 만든다. 플레이어 기체 · 적 전투기 · 흑풍(플레이어 기체를 검게 칠한 것)은 모델 파일이다.
 
 - 로비 카드 `shared/images/card-ace3d.png` (+ `.webp`): 게임 화면(`?local=1&test=1`)을 640×400 으로 찍은 것.
 
@@ -11,7 +11,7 @@
 | `player.glb` | 플레이어 기체 | Meshy AI (무료 플랜, Meshy 6 Lite, 이미지 → 3D, 텍스처 포함). 2026-12-23 주인이 생성. 원본 `Meshy_AI_Fictional_Jet_Fighter_20261223_image-to-3d-texture.glb` (6.4 MB, 삼각형 5만) |
 | `enemy.glb` | 적 전투기 MK-7 (`fighter`) | 같은 방법 (Meshy 6 Lite). 원본 `Meshy_AI_Enemy_Jet_Fighter_Meshy_6_Lite_20261223_image-to-3d-texture.glb` (5.5 MB, 삼각형 4.5만) → 337 KB, 삼각형 1.35만 (`--simplify-ratio 0.3 --simplify-error 0.001`) |
 
-- **라이선스**: Meshy 무료 플랜 결과물은 CC BY 4.0 — 출처를 밝혀야 한다. 메뉴 오른쪽 아래의 '기체 모델: Meshy AI로 생성 (CC BY 4.0)' 줄을 지우지 않는다. 유료 플랜에서 다시 만든 모델로 모두 바꾸면 지워도 된다.
+- **라이선스**: Meshy 무료 플랜 결과물은 CC BY 4.0 — 출처를 밝혀야 한다. 브리핑 창 아래의 '기체 모델: Meshy AI로 생성 (CC BY 4.0)' 줄을 지우지 않는다. 유료 플랜에서 다시 만든 모델로 모두 바꾸면 지워도 된다.
 - **줄이기** (원본 → 490 KB, 삼각형 2만, 텍스처 1024 WebP): 원본은 저장소에 넣지 않는다 (`.gitignore` 의 `Meshy_AI_*.glb`).
 
 ```bash
