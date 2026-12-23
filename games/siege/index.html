@@ -95,7 +95,7 @@
         <div class="herowrap">
           <div class="herolist" id="heroList"></div>
           <div class="panel uppanel">
-            <b class="ptitle">공통 강화 <small>(혼자하기만)</small></b>
+            <b class="ptitle">공통 강화 <small>(1:1 대전 제외)</small></b>
             <div id="upList"></div>
           </div>
         </div>
@@ -123,7 +123,7 @@
         <div class="pvpwrap">
           <div class="panel pvpcard">
             <b class="ptitle">⚡ 빠른 대전</b>
-            <p class="hint">점수가 비슷한 사람과 바로 겨뤄요. 대전 랭킹에 들어가요.</p>
+            <p class="hint">점수가 비슷한 상대 · 랭킹 반영</p>
             <button class="btn primary" id="quickBtn" type="button">상대 찾기 ▶</button>
           </div>
           <div class="panel pvpcard">
@@ -134,8 +134,8 @@
           <div class="panel pvpcard">
             <b class="ptitle">🤖 AI 연습</b>
             <div class="seg" id="aiLevels"><button type="button" data-lv="easy">쉬움</button><button type="button" data-lv="normal" class="sel">보통</button><button type="button" data-lv="hard">어려움</button></div>
+            <p class="hint">기록 · 엽전 없음</p>
             <button class="btn" id="aiBtn" type="button">연습하기 ▶</button>
-            <p class="hint">기록 · 엽전이 없어요</p>
           </div>
         </div>
       </section>
@@ -195,7 +195,7 @@
           <div class="castlebar left"><span class="cname" id="hpLName" data-nobrand></span><div class="hpbar"><i id="hpLFill"></i><b id="hpLNum"></b></div></div>
           <div class="bmid">
             <canvas id="minimap" aria-label="미니맵 — 누르면 그곳으로"></canvas>
-            <div class="midrow"><span class="reptag hidden" id="repTag">🎬 다시 보기</span><b class="timer" id="timer">3:00</b><div class="bossbar hidden" id="bossBar"><span>보스</span><div class="hpbar"><i id="bossFill"></i></div></div></div>
+            <div class="midrow"><span class="reptag hidden" id="repTag">🎬 다시 보기</span><span class="reptag mode hidden" id="modeTag"></span><b class="timer" id="timer">3:00</b><div class="bossbar hidden" id="bossBar"><span>보스</span><div class="hpbar"><i id="bossFill"></i></div></div></div>
           </div>
           <div class="castlebar right" id="hpR"><span class="cname" id="hpRName" data-nobrand></span><div class="hpbar"><i id="hpRFill"></i><b id="hpRNum"></b></div></div>
           <div class="bbtns">

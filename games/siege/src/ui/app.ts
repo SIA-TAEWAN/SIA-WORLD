@@ -258,8 +258,9 @@ export function startApp(o: AppOpts) {
       $('prepInfo').innerHTML = `<b class="ptitle">${s.boss ? '👹 보스 성' : '🏯 요괴 성'}</b>
         <div class="foes">${foes.map((id) => `<span class="foe" title="${esc(FOE[id].name)}"><img src="${foeUrl(id, false)}" alt="" /><small>${esc(FOE[id].name)}</small></span>`).join('')}
         ${s.boss ? `<span class="foe boss"><img src="${foeUrl(s.boss, true)}" alt="" /><small>${esc(BOSS[s.boss].name)}</small></span>` : ''}</div>
-        <p class="hint">${s.boss ? '1분 30초에 보스가 나와요. 보스를 쓰러뜨려야 성문이 열려요.' : '요괴 성을 무너뜨리면 이겨요.'}<br/>★ 승리 · ★★ 내 성 50% 이상 · ★★★ 2분 안에</p>
-        <div class="mystars">${st.stages[s.id] != null ? `지금 별 ${'★'.repeat(st.stages[s.id])}${'☆'.repeat(3 - st.stages[s.id])}` : '처음 도전'}</div>`;
+        <p class="hint">${s.boss ? '1:30에 나오는 보스를 쓰러뜨려야 성문이 열려요' : '요괴 성을 무너뜨리면 승리!'}</p>
+        <p class="hint starrule"><span>★ 승리</span><span>★★ 내 성 50%↑</span><span>★★★ 2분 안</span></p>
+        <div class="mystars">${st.stages[s.id] != null ? `내 기록 ${'★'.repeat(st.stages[s.id])}${'☆'.repeat(3 - st.stages[s.id])}` : '첫 도전'}</div>`;
     } else if (p.kind === 'daily') {
       const def = dailyDef(st.daily.seed);
       const mod = DAILY_MODS.find((m) => m.id === def.mod)!;
@@ -267,21 +268,21 @@ export function startApp(o: AppOpts) {
       $('prepTitle').textContent = `오늘의 도전 · ${mod.name}`;
       const d = st.daily;
       $('prepInfo').innerHTML = `<b class="ptitle">${mod.icon} ${esc(mod.name)} <small>${esc(REGIONS[def.region - 1].name)}</small></b>
-        <p class="hint">${esc(mod.desc)}.<br/>모두 같은 조건이에요: 영웅 레벨 ${def.level} 고정 · 공통 강화 없음.</p>
+        <p class="hint">${esc(mod.desc)}<br/>모두 같은 조건: 영웅 Lv${def.level} · 강화 없음</p>
         <div class="foes">${foeFaces(def.stage.pool.map(([id]) => id))}</div>
-        <p class="hint">점수: 이기면 10000 + 남은 성 체력 + 남은 시간, 지면 요괴 성에 준 피해만큼</p>
-        <div class="mystars">${d.best != null ? `오늘 내 최고 ${d.best}점 · ${d.plays}판` : '오늘 첫 도전'} · ${d.coins > 0 ? '오늘 엽전은 받았어요' : `처음 끝내면 🪙 ${ECON.dailyCoins}`}</div>
-        <button class="btn small" type="button" id="dailyRankBtn">🏆 오늘 순위</button>`;
+        <p class="hint">점수 = 승리 10000 + 남은 성 체력 · 시간</p>
+        <div class="bestrow"><div class="mystars">${d.best != null ? `오늘 최고 ${d.best}점` : '오늘 첫 도전'}<small>${d.plays > 0 ? `${d.plays}판 · ` : ''}${d.coins > 0 ? '오늘 엽전 받음' : `첫 판 🪙 ${ECON.dailyCoins}`}</small></div>
+        <button class="btn small" type="button" id="dailyRankBtn">🏆 순위</button></div>`;
       $('dailyRankBtn').onclick = () => void openDailyRank();
-      if (fixedDeck) $('heroInfo').textContent = '오늘은 모두 이 덱으로 겨뤄요 (바꿀 수 없어요)';
+      if (fixedDeck) $('heroInfo').textContent = '오늘은 모두 이 덱으로 겨뤄요';
     } else if (p.kind === 'endless') {
       $('prepTitle').textContent = '무한 방어';
       const left = Math.max(0, ECON.endlessDailyCap - st.endlessToday);
       $('prepInfo').innerHTML = `<b class="ptitle">♾️ 무한 방어</b>
-        <p class="hint">요괴 성은 무너지지 않아요. ${ENDLESS.waveTicks / 20}초마다 요괴가 더 세지고, ${ENDLESS.bossEvery}물결마다 보스가 걸어 나와요.<br/>내 성이 버틴 시간이 기록이에요. 영웅 레벨 · 공통 강화가 적용돼요.</p>
-        <div class="mystars">${st.endlessBest > 0 ? `내 최고 ${clock(st.endlessBest)}` : '처음 도전'}</div>
-        <p class="hint">🪙 ${ECON.endlessTicksPerCoin / 20}초 버틸 때마다 엽전 1 (오늘 남은 엽전 ${left} / ${ECON.endlessDailyCap})</p>
-        <button class="btn small" type="button" id="endRankBtn">🏆 랭킹</button>`;
+        <p class="hint">끝없이 몰려오는 요괴를 오래 버텨요<br/>${ENDLESS.waveTicks / 20}초마다 더 세지고 · ${ENDLESS.bossEvery}물결마다 보스<br/>영웅 레벨 · 공통 강화 적용</p>
+        <p class="hint">🪙 ${ECON.endlessTicksPerCoin / 20}초마다 엽전 1 · 오늘 ${left}개 남음</p>
+        <div class="bestrow"><div class="mystars">${st.endlessBest > 0 ? `내 최고 ${clock(st.endlessBest)}` : '첫 도전'}</div>
+        <button class="btn small" type="button" id="endRankBtn">🏆 랭킹</button></div>`;
       $('endRankBtn').onclick = async () => {
         if (!(await o.openRanking())) toast(o.local ? '테스트 모드에서는 랭킹이 없어요' : '랭킹을 열지 못했어요');
       };
@@ -289,7 +290,7 @@ export function startApp(o: AppOpts) {
       $('prepTitle').textContent = `AI 연습 · ${AI_NAME[p.level]}`;
       $('prepInfo').innerHTML = `<b class="ptitle">🤖 AI 연습</b>
         <div class="seg" id="prepAi">${(['easy', 'normal', 'hard'] as AiLevel[]).map((l) => `<button type="button" data-lv="${l}" class="${l === p.level ? 'sel' : ''}">${AI_NAME[l]}</button>`).join('')}</div>
-        <p class="hint">대전과 같은 규칙이에요 (영웅 레벨 · 강화 없음).<br/>기록 · 엽전 · 해피코인은 없어요.</p>`;
+        <p class="hint">대전과 같은 규칙 (영웅 레벨 · 강화 없음)<br/>기록 · 엽전 없음</p>`;
       $('prepAi').onclick = (e) => {
         const b = (e.target as Element).closest<HTMLElement>('button');
         if (!b) return;
@@ -358,7 +359,7 @@ export function startApp(o: AppOpts) {
     const open = heroOpen(st, id, cat);
     const str = h.strong.map((x) => HERO[x]?.name ?? x).join(' · ') || '오래 싸우는 상황';
     const wk = h.weak.map((x) => HERO[x]?.name ?? x).join(' · ') || '없음';
-    let html = `<b>${h.name}</b> <small>${NICK[id]} · ${h.roleName} · 기운 ${h.cost}</small><br/><span class="desc">${esc(h.desc)}</span><br/><small>💪 ${esc(str)} · 😣 ${esc(wk)}</small>`;
+    let html = `<b>${h.name}</b> <small>${NICK[id]} · ${h.roleName} · 기운 ${h.cost}</small><br/><span class="desc">${esc(h.desc)}</span><br/><small>💪 강함: ${esc(str)} · 😣 약함: ${esc(wk)}</small>`;
     if (!open) {
       html += `<br/><small class="locktxt">🔒 ${esc(heroLockText(id))}</small>`;
       if (id === 'cat') html += ` <button class="btn small" type="button" id="buyCat">🐱 해피코인 80개로 열기</button>`;
@@ -382,7 +383,7 @@ export function startApp(o: AppOpts) {
       return;
     }
     selSlot = selSlot === i ? -1 : i;
-    $('heroInfo').innerHTML = selSlot >= 0 ? `${heroInfoHtml(editDecks[deckIdx][i])}<br/><small>아래에서 바꿀 영웅을 눌러요</small>` : '덱 칸을 누르고 아래 영웅을 눌러 바꿔요';
+    $('heroInfo').innerHTML = selSlot >= 0 ? `${heroInfoHtml(editDecks[deckIdx][i])} <small class="locktxt">👇 바꿀 영웅을 눌러요</small>` : '덱 칸을 누르고 아래 영웅을 눌러 바꿔요';
     bindBuyCat();
     renderDeck();
   };
@@ -497,12 +498,17 @@ export function startApp(o: AppOpts) {
     const bg = kind === 'daily' ? REGIONS[region - 1].bg : ENDLESS.bg;
     showScreen('');
     bgm('main');
-    const end = await runBattle({ cfg, mode: { kind: 'solo', stage: kind, region, boss: false, special: kind }, bg, snd: () => snd, bgm: (x) => bgm(x) });
+    const end = await runBattle({ cfg, mode: { kind: 'solo', stage: kind, region, boss: false, special: kind, label: kind === 'daily' ? dailyLabel(start.seed) : undefined }, bg, snd: () => snd, bgm: (x) => bgm(x) });
     showResult(end, { kind }, { cfg, inputs: end.inputs, me: 0, names: ['내 성', '요괴 성'], bg, yokai: true });
     const fin = await api.finishSpecial(start.run, end.inputs);
     if (fin?.state) st = fin.state;
     fillSpecialReward(fin);
   }
+
+  const dailyLabel = (seed: number) => {
+    const mod = DAILY_MODS.find((m) => m.id === dailyDef(seed).mod);
+    return mod ? `${mod.icon} ${mod.name}` : '';
+  };
 
   /** 다시 보기: 판 화면으로 갔다가 끝나면(나가면) back */
   async function watchReplay(rp: ReplayInfo, back: () => void) {
@@ -560,7 +566,7 @@ export function startApp(o: AppOpts) {
     const band = $('resBand');
     band.className = `resband ${end.void ? 'draw' : won ? 'win' : draw ? 'draw' : 'lose'}`;
     $('resTitle').textContent = endless ? `${clock(r.ticks)} 버텼어요!` : end.void ? '무효' : won ? '승리!' : draw ? '무승부' : '패배';
-    $('resStars').textContent = ctx.kind === 'solo' ? '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars) : endless ? `물결 ${r.wave ?? 1}` : ctx.kind === 'daily' ? `${dailyScore(r)}점` : '';
+    $('resStars').textContent = ctx.kind === 'solo' ? (won ? '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars) : '') : endless ? `물결 ${r.wave ?? 1}` : ctx.kind === 'daily' ? `${dailyScore(r)}점` : '';
     try {
       snd?.playBgm('common', won ? 'win' : 'lose');
     } catch { /* 그대로 */ }
@@ -570,8 +576,8 @@ export function startApp(o: AppOpts) {
       const [hp, max] = r.castle[s];
       return `<div class="cline ${cls}"><span data-nobrand>${esc(name)}</span><div class="hpbar"><i style="width:${max ? ((hp / max) * 100).toFixed(1) : 0}%"></i><b>${hp} / ${max}</b></div></div>`;
     };
-    $('resCastles').innerHTML = bar(me, '내 성', 'cme') + (endless ? '' : bar(opp, oppName, 'cfoe')) + `<small class="rtime">${Math.floor(r.ticks / 1200)}:${String(Math.floor((r.ticks % 1200) / 20)).padStart(2, '0')}${r.overtime ? ' (연장)' : ''}${r.quitBy != null && r.quitBy >= 0 ? (r.quitBy === me ? ' · 항복' : ' · 상대 항복') : ''}</small>`;
-    $('resTip').innerHTML = ctx.kind !== 'pvp' && !won && !draw && !end.void ? loseTip(r, me, end.inputs, ctx.kind === 'ai' || ctx.kind === 'daily') : '';
+    $('resCastles').innerHTML = bar(me, '내 성', 'cme') + (endless ? '' : bar(opp, oppName, 'cfoe')) + `<small class="rtime">${endless ? '' : `⏱ ${Math.floor(r.ticks / 1200)}:${String(Math.floor((r.ticks % 1200) / 20)).padStart(2, '0')}${r.overtime ? ' (연장)' : ''}`}${r.quitBy != null && r.quitBy >= 0 ? `${endless ? '' : ' · '}${r.quitBy !== me ? '상대 항복' : ctx.kind === 'pvp' ? '항복' : '그만둠'}` : ''}</small>`;
+    $('resTip').innerHTML = ctx.kind !== 'pvp' && !won && !draw && !end.void ? loseTip(r, me, end.inputs, ctx.kind === 'ai' || ctx.kind === 'daily', ctx.kind !== 'ai') : '';
     $('resMissions').innerHTML = '';
     $('resReward').innerHTML = ctx.kind === 'ai' ? '<small class="hint">AI 연습은 기록 · 엽전이 없어요</small>' : end.void ? '<small class="hint">기록되지 않았어요</small>' : '<small class="hint">기록 보내는 중…</small>';
     // 활약상
@@ -597,7 +603,7 @@ export function startApp(o: AppOpts) {
   /** 서버 규칙 판본이 바뀌었으면 새로고침을 권한다 */
   function oldRules(why?: string) {
     if (!why?.includes('old rules')) return;
-    void confirmPop('새 판본이 나왔어요', '새로고침하면 바뀐 규칙으로 할 수 있어요.', '🔄 새로고침', '나중에').then((ok) => ok && location.reload());
+    void confirmPop('새 버전이 나왔어요', '새로고침하면 바뀐 규칙으로 할 수 있어요.', '🔄 새로고침', '나중에').then((ok) => ok && location.reload());
   }
   const score = (s: { dmgUnits: number; dmgCastle: number; kills: number }) => s.dmgUnits + s.dmgCastle * 2 + s.kills * 30;
 
@@ -606,18 +612,18 @@ export function startApp(o: AppOpts) {
    * 서툰 사람 봇(아무 카드나 2~4초마다)으로 2-1 승률: 그대로 23 % · 단지 2번 키우면 70 % · + 천둥 북 83 % · 레벨 3 은 27 %
    * → 단지 → 북 → 자주 부르기 → 레벨 순서로 권한다.
    */
-  function loseTip(r: SiegeResult, me: Side, inputs: readonly Input[], ai = false): string {
+  function loseTip(r: SiegeResult, me: Side, inputs: readonly Input[], ai = false, yokai = !ai): string {
     const mine = inputs.filter((i) => i[1] === me);
     const n = (k: string) => mine.filter((i) => i[2] === k).length;
-    const why = r.quitBy === me ? '그만두어서 졌어요' : r.castle[me][0] <= 0 ? (ai ? '상대가 내 성을 무너뜨렸어요' : '요괴가 내 성을 무너뜨렸어요') : '시간이 다 돼서, 성 체력이 더 많이 남은 쪽이 이겼어요';
+    const why = r.quitBy === me ? '그만두어서 졌어요' : r.castle[me][0] <= 0 ? (yokai ? '요괴가 내 성을 무너뜨렸어요' : '상대가 내 성을 무너뜨렸어요') : '시간 끝 — 성 체력이 더 많이 남은 쪽이 이겼어요';
     // AI 연습은 영웅 레벨이 적용되지 않으므로 레벨 대신 덱을 권한다
     const last = ai
-      ? '💡 상대 영웅에 강한 영웅으로 <b>덱</b>을 바꿔 봐요'
-      : '💡 <b>🧑 영웅</b> 메뉴에서 엽전으로 레벨을 올리면 더 세져요';
+      ? yokai ? '💡 요괴에 강한 영웅으로 <b>덱</b>을 바꿔 봐요' : '💡 상대 영웅에 강한 영웅으로 <b>덱</b>을 바꿔 봐요'
+      : '💡 <b>🦸 영웅</b> 메뉴에서 레벨을 올려 봐요';
     const tip = n('jar') === 0
-      ? '💡 기운이 남으면 <b>단지</b>를 키워요 — 기운이 더 빨리, 더 많이 차서 영웅을 더 자주 불러요'
+      ? '💡 기운이 남으면 <b>단지</b>부터 키워요 — 기운이 더 빨리 차요'
       : n('drum') === 0
-        ? '💡 <b>천둥 북</b>이 차면 눌러요 — 내 성 앞 요괴를 한꺼번에 날려요'
+        ? `💡 <b>${SKILLS[st.skill].name}</b>이 차면 바로 눌러요`
         : n('summon') < 12
           ? '💡 기운이 찰 때마다 바로 <b>영웅</b>을 불러요'
           : last;
@@ -669,7 +675,8 @@ export function startApp(o: AppOpts) {
     const show = (v: number) => (daily ? `${v}점` : clock(v));
     const bits: string[] = [];
     if (fin.coins) bits.push(`<div class="coins">🪙 +${fin.coins} <small>엽전</small></div>`);
-    if (fin.improved) bits.push(`<span class="tag">${daily ? '오늘 내 최고!' : '새 기록!'}</span>`);
+    if (fin.improved && fin.best > 0) bits.push(`<span class="tag">${daily ? '오늘 내 최고!' : '새 기록!'}</span>`);
+    else if (fin.improved) { /* 0점 · 0초는 자랑할 기록이 아니다 */ }
     else bits.push(`<small class="hint">${daily ? '오늘 ' : ''}내 최고 ${show(fin.best)}</small>`);
     if (fin.place != null && fin.total != null && !o.local) bits.push(`<span class="tag">${daily ? '오늘 ' : ''}${fin.place}등 / ${fin.total}명</span>`);
     if (!fin.coins) bits.push(`<small class="hint">${daily ? '오늘의 도전 엽전은 하루 한 번이에요' : st.endlessToday >= ECON.endlessDailyCap ? '오늘 무한 방어 엽전은 다 받았어요' : '30초 안에 그만두면 엽전이 없어요'}</small>`);
@@ -761,7 +768,7 @@ export function startApp(o: AppOpts) {
       const v = st.upgrades[k];
       const info = UPGRADE_INFO[k];
       const cost = v < MAX_UPGRADE ? ECON.upgradeStep * (v + 1) : 0;
-      return `<div class="uprow"><span class="ic">${info.icon}</span><div class="hmain"><b>${info.name}</b><small>단계마다 ${info.per} · 지금 ${v}/${MAX_UPGRADE}</small></div>
+      return `<div class="uprow"><span class="ic">${info.icon}</span><div class="hmain"><b>${info.name}</b><small>${info.per}씩 · ${v}/${MAX_UPGRADE}</small></div>
         ${cost ? `<button class="btn small" type="button" data-up="${k}" ${st.coins < cost ? 'disabled' : ''}>⬆ 🪙${cost}</button>` : '<span class="maxtag">최고</span>'}</div>`;
     }).join('');
   }
@@ -812,7 +819,7 @@ export function startApp(o: AppOpts) {
     else items = REGIONS.map((r) => ({ id: r.boss, name: BOSS[r.boss].name, img: foeUrl(r.boss, true) ?? '', seen: st.codex.bosses.includes(r.boss) }));
     $('codexGrid').innerHTML = items.map((it) => `<button class="ctile${it.seen ? '' : ' unseen'}" type="button" data-id="${it.id}"><img src="${it.img}" alt="" /><small>${it.seen ? esc(it.name) : '???'}</small></button>`).join('');
     const n = items.filter((x) => x.seen).length;
-    $('codexInfo').innerHTML = `<b class="ptitle">${codexTab === 'hero' ? '영웅' : codexTab === 'foe' ? '요괴' : '보스'} ${n} / ${items.length}</b><p class="hint">못 만난 것은 그림자로 보여요. 눌러서 자세히 봐요.</p>`;
+    $('codexInfo').innerHTML = `<b class="ptitle">${codexTab === 'hero' ? '영웅' : codexTab === 'foe' ? '요괴' : '보스'} ${n} / ${items.length}</b><p class="hint">눌러서 자세히 봐요 · 그림자는 아직 못 만났어요</p>`;
   }
   $('codexTabs').onclick = (e) => {
     const b = (e.target as Element).closest<HTMLElement>('button');
@@ -873,7 +880,7 @@ export function startApp(o: AppOpts) {
       const old = r.rules !== SIEGE_RULES && !SIEGE_RULES_COMPAT.includes(r.rules);
       return `<button class="reprow" type="button" data-match="${esc(r.match)}" ${old ? 'disabled' : ''}>
         <span class="who" data-nobrand>${mark(0)}${esc(r.names[0])} <i>vs</i> ${mark(1)}${esc(r.names[1])}</span>
-        <small>${r.place != null ? `${r.place}위 · ` : ''}${clock(r.ticks)} · ${when(r.at)}${old ? ' · 옛 판본' : ''}</small><b>▶</b></button>`;
+        <small>${r.place != null ? `${r.place}위 · ` : ''}${clock(r.ticks)} · ${when(r.at)}${old ? ' · 이전 버전' : ''}</small><b>▶</b></button>`;
     };
     const sec = (title: string, rows: ReplayRow[], empty: string) => `<b class="ptitle">${title}</b>${rows.length ? rows.map(row).join('') : `<p class="hint">${empty}</p>`}`;
     const { el } = openPop(`<h2>🎬 다시 보기</h2><div class="replist">
@@ -886,7 +893,7 @@ export function startApp(o: AppOpts) {
       b.disabled = true;
       try {
         const d = await api.replayGet(b.dataset.match!);
-        if (d.rules !== SIEGE_RULES && !SIEGE_RULES_COMPAT.includes(d.rules)) return toast('옛 판본의 대전이라 다시 볼 수 없어요');
+        if (d.rules !== SIEGE_RULES && !SIEGE_RULES_COMPAT.includes(d.rules)) return toast('이전 버전의 대전이라 다시 볼 수 없어요');
         if (!isFullDeck(d.decks[0]) || !isFullDeck(d.decks[1]) || !d.inputs.length) return toast('다시 볼 수 없는 대전이에요');
         closePop();
         enterLandscape();
@@ -1012,7 +1019,7 @@ export function startApp(o: AppOpts) {
     if (peer.rules === SIEGE_RULES) return false;
     if (!rulesTold) {
       rulesTold = true;
-      void confirmPop('상대와 판본이 달라요', '둘 다 새로고침한 뒤 다시 들어와 주세요. 같은 판본이어야 대전할 수 있어요.', '🔄 새로고침', '나중에').then((ok) => ok && location.reload());
+      void confirmPop('상대와 버전이 달라요', '둘 다 새로고침한 뒤 다시 들어와 주세요.', '🔄 새로고침', '나중에').then((ok) => ok && location.reload());
     }
     return true;
   }
@@ -1097,7 +1104,7 @@ export function startApp(o: AppOpts) {
   function seatHtml(m: RoomMeta, me: boolean) {
     return `<div class="seat${me ? ' me' : ''}${m.ready ? ' ready' : ''}">
       <img class="av" src="${faceUrl(m.deck[0] ?? 'tiger')}" alt="" />
-      <b data-nobrand>${esc(m.name)}</b><small>${tierIcon(m.rating)} ${tierOf(m.rating).name} ${m.rating} · ${SKILLS[m.skill ?? 'drum'].icon} ${SKILLS[m.skill ?? 'drum'].name}</small>
+      <b data-nobrand>${esc(m.name)}</b><small>${tierIcon(m.rating)} ${tierOf(m.rating).name} ${m.rating}</small><small>${SKILLS[m.skill ?? 'drum'].icon} ${SKILLS[m.skill ?? 'drum'].name}</small>
       <div class="mini">${m.deck.map((id) => `<img src="${faceUrl(id)}" alt="" />`).join('')}</div>
       <span class="rtag">${m.ready ? '준비 완료' : '준비 중'}</span></div>`;
   }
@@ -1115,7 +1122,7 @@ export function startApp(o: AppOpts) {
     renderSkills('roomSkills');
     $('roomReady').textContent = r.meta.ready ? '준비 풀기' : '준비!';
     $('roomReady').classList.toggle('primary', !r.meta.ready);
-    $('roomStatus').textContent = !peer ? '상대가 들어오면 둘 다 [준비!]를 눌러요' : peer.rules !== SIEGE_RULES ? '상대와 판본이 달라요 — 둘 다 새로고침해 주세요' : r.meta.ready && peer.ready ? '곧 시작해요!' : r.meta.ready ? '상대가 준비하기를 기다려요' : '덱을 고르고 [준비!]를 눌러요';
+    $('roomStatus').textContent = !peer ? '상대가 들어오면 둘 다 [준비!]를 눌러요' : peer.rules !== SIEGE_RULES ? '상대와 버전이 달라요 — 둘 다 새로고침해 주세요' : r.meta.ready && peer.ready ? '곧 시작해요!' : r.meta.ready ? '상대가 준비하기를 기다려요' : '덱을 고르고 [준비!]를 눌러요';
     $('roomEmos').innerHTML = EMOTES.map((e, i) => `<button class="emo" type="button" data-e="${i}">${e}</button>`).join('');
   }
 
@@ -1133,7 +1140,7 @@ export function startApp(o: AppOpts) {
   $('roomReady').onclick = () => {
     if (!room) return;
     const deck = st.decks[roomDeck];
-    if (!room.meta.ready && !deck.every((id) => heroOpen(st, id, cat))) return toast('잠긴 영웅이 덱에 있어요 — [혼자하기]에서 덱을 고쳐요');
+    if (!room.meta.ready && !deck.every((id) => heroOpen(st, id, cat))) return toast('덱에 잠긴 영웅이 있어요 — 다른 덱을 골라요');
     sfx('toggle');
     room.update({ ready: !room.meta.ready, deck: deck.slice(), skill: st.skill });
     renderRoom();
@@ -1259,14 +1266,14 @@ export function startApp(o: AppOpts) {
       let done = false;
       const t0 = Date.now();
       const { el } = openPop(`<h2>🚫 금지할 영웅 1장</h2>
-        <p class="body"><span data-nobrand>${esc(names[opp])}</span> 의 덱이에요. 한 장을 고르면 이번 판에 상대가 부를 수 없어요.</p>
+        <p class="body">상대 <b data-nobrand>${esc(names[opp])}</b> 덱 — 고른 영웅은 이번 판에 못 불러요</p>
         <div class="banrow">${decks[opp].map((h, i) => `<button class="bancard" type="button" data-b="${i}"><img src="${faceUrl(h)}" alt="" /><b class="cost">${HERO[h].cost}</b><span>${HERO[h].name}</span></button>`).join('')}</div>
         <p class="bantime" id="banTime"></p>`, { lock: true, wide: true });
       const offs: (() => void)[] = [];
       const say = () => {
         const left = Math.max(0, Math.ceil((BAN_MS - (Date.now() - t0)) / 1000));
         const t = el.querySelector('#banTime');
-        if (t) t.textContent = mine >= 0 ? (left > 0 ? `골랐어요 — 상대를 기다리는 중… ${left}초` : '곧 시작해요…') : left > 0 ? `${left}초 안에 고르지 않으면 금지 없이 시작해요` : '곧 시작해요…';
+        if (t) t.textContent = mine >= 0 ? (left > 0 ? `골랐어요! 상대를 기다리는 중… ${left}초` : '곧 시작해요…') : left > 0 ? `${left}초 뒤 시작 (안 고르면 금지 없음)` : '곧 시작해요…';
       };
       const end = (v: [number, number] | null) => {
         if (done) return;

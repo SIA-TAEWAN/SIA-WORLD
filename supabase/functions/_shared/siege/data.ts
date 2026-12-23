@@ -218,7 +218,7 @@ export const HEROES: readonly HeroDef[] = [
     strong: ['ox'], weak: ['rat'], unlock: 'start',
   },
   {
-    id: 'horse', name: '말', role: 'flank', roleName: '돌격', desc: '빠르게 달려가 원거리 영웅부터 노려요. 첫 공격이 두 배',
+    id: 'horse', name: '말', role: 'flank', roleName: '돌격', desc: '빠르게 달려가 원거리 영웅부터 노려요. 첫 공격이 세 배',
     cost: 50, cd: 120, hp: 260, atk: 34, atkCd: 20, range: 35, speed: 90, dash: 172, bounty: 20,
     strong: ['rabbit', 'dragon'], weak: ['rat', 'dog'], unlock: 1,
   },

@@ -28,7 +28,7 @@ export interface PvpLink {
 }
 
 export type BattleMode =
-  | { kind: 'solo'; stage: string; region: number; boss: boolean; special?: 'daily' | 'endless' }
+  | { kind: 'solo'; stage: string; region: number; boss: boolean; special?: 'daily' | 'endless'; /** 오늘의 도전: 그날 규칙 이름 (화면 표시만) */ label?: string }
   | { kind: 'ai'; level: AiLevel }
   | { kind: 'pvp'; me: Side; match: string; link: PvpLink; names: [string, string] }
   /** 다시 보기: me = 보는 편 (그 편이 왼쪽), yokai = 상대가 요괴 성 (혼자하기 판) */
@@ -165,6 +165,10 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
     $('hpRName').textContent = rightName;
     $('hpR').classList.toggle('yokai', yokai);
     $('repTag').classList.toggle('hidden', !rep);
+    // 오늘의 도전: 그날 규칙을 시계 옆에 계속 보인다
+    const dayLabel = mode.kind === 'solo' && mode.special === 'daily' ? mode.label ?? '' : '';
+    $('modeTag').textContent = dayLabel;
+    $('modeTag').classList.toggle('hidden', !dayLabel);
     $('repExit').classList.toggle('hidden', !rep);
     $('pauseBtn').textContent = '⏸';
     const showSpeed = mode.kind !== 'pvp';
@@ -275,7 +279,7 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
           case 'denied':
             if (e.side === me && !rep) {
               sfx('blockNope', { volume: 0.5 });
-              const why = e.why === 'ban' ? '이번 판에 금지된 영웅이에요' : e.why === 'energy' ? '기운이 모자라요' : e.why === 'cooldown' ? '아직 준비 중이에요' : e.why === 'cap' ? '영웅이 가득 찼어요 (20)' : e.why === 'max' ? '단지가 가장 커요' : `${skillName}이 아직이에요`;
+              const why = e.why === 'ban' ? '이번 판에 금지된 영웅이에요' : e.why === 'energy' ? '기운이 모자라요' : e.why === 'cooldown' ? '아직 준비 중이에요' : e.why === 'cap' ? '영웅이 가득 찼어요 (20)' : e.why === 'max' ? '단지가 이미 최대예요' : `${skillName}이 아직이에요`;
               toast(why, 900);
             }
             break;
@@ -298,7 +302,7 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
           case 'drum':
             if (e.side === me) coach.done('drum');
             sfx('bubbleThunder');
-            banner(e.side === me ? '⚡ 천둥 북!' : '⚡ 상대의 천둥 북!', 'small', 1000);
+            banner(e.side === me ? '⚡ 천둥 북!' : yokai ? '⚡ 요괴 성의 천둥 북!' : '⚡ 상대의 천둥 북!', 'small', 1000);
             break;
           case 'skill': {
             if (e.side === me) coach.done('drum');
@@ -397,7 +401,7 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       }
       if (kind === 'jar') {
         const jc = jarCost(sim, me);
-        if (!jc) return toast('단지가 가장 커요', 800);
+        if (!jc) return toast('단지가 이미 최대예요', 800);
         if (energyOf(sim, me) < jc) return toast(`기운 ${jc}이 필요해요`, 800);
       }
       if (kind === 'drum' && !drumReady(sim, me)) return toast(`${skillName}이 아직이에요`, 800);
@@ -469,11 +473,12 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       if (ended || paused || mode.kind === 'pvp' || mode.kind === 'replay') return;
       (document.activeElement as HTMLElement | null)?.blur?.();
       paused = true;
+      // 바깥을 잘못 눌러 판을 그만두지 않게 잠근 창 (단추로만 닫힌다)
       const quit = await confirmPop('멈춤', mode.kind === 'solo' ? '그만두면 이 판은 패배로 기록돼요.' : 'AI 연습을 그만둘까요?', '▶ 계속하기', mode.kind === 'solo' ? '🏳️ 그만두기' : '🏠 나가기', () => {
         try {
           o.snd()?.openSoundSettings();
         } catch { /* 소리 설정 없음 */ }
-      });
+      }, true);
       paused = false;
       last = performance.now();
       if (!quit) {
@@ -607,6 +612,7 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       disposed = true;
       coach.hide();
       $('repTag').classList.add('hidden');
+      $('modeTag').classList.add('hidden');
       $('repExit').classList.add('hidden');
       $('repExit').onclick = null;
       cleanups.forEach((f) => f());
@@ -655,7 +661,7 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       if (coach.wants('summon')) return;
       const jc = jarCost(sim, me);
       if (since > 15_000 && coach.wants('jar') && jc && energyOf(sim, me) >= jc) {
-        coach.show('jar', '<span class="fing">👇</span> 기운이 남으면 <b>단지</b>를 키워요<br>기운이 더 빨리, 더 많이 차요', $('jarBtn'), 6000, now);
+        coach.show('jar', '<span class="fing">👇</span> 기운이 남으면 <b>단지</b>를 키워요<br>기운이 더 빨리, 더 많이 차요', $('jarBtn'), 6000, now, $('jarBtn').parentElement);
         return;
       }
       if (coach.wants('drum') && drumReady(sim, me)) {
@@ -753,7 +759,7 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       document.addEventListener('visibilitychange', vis);
       cleanups.push(() => document.removeEventListener('visibilitychange', vis));
     } else if (mode.kind === 'replay') banner('🎬 다시 보기', '', 1000);
-    else if (mode.kind === 'solo') banner(mode.special === 'endless' ? '무한 방어 — 오래 버텨요!' : mode.special === 'daily' ? '오늘의 도전!' : mode.boss ? '보스 성 공략!' : '요괴 성 공략!', '', 1200);
+    else if (mode.kind === 'solo') banner(mode.special === 'endless' ? '무한 방어 — 오래 버텨요!' : mode.special === 'daily' ? (mode.label ? `오늘의 도전 — ${mode.label}` : '오늘의 도전!') : mode.boss ? '보스 성 공략!' : '요괴 성 공략!', '', mode.special === 'daily' ? 1800 : 1200);
     else banner('AI 연습', '', 1000);
   });
 }

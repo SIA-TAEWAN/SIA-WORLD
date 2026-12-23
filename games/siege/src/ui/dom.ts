@@ -48,15 +48,15 @@ export function openPop(html: string, opts: { onClose?: () => void; wide?: boole
 
 export const closePop = () => popClose?.();
 
-/** 확인 창 → true = 첫 버튼 (ok), false = 둘째 버튼 · 바깥. extra = ⚙️ 소리 같은 덧 버튼 */
-export function confirmPop(title: string, body: string, ok: string, cancel: string, extra?: () => void): Promise<boolean> {
+/** 확인 창 → true = 첫 버튼 (ok), false = 둘째 버튼 · 바깥. extra = ⚙️ 소리 같은 덧 버튼, lock = 바깥을 눌러도 닫히지 않는다 */
+export function confirmPop(title: string, body: string, ok: string, cancel: string, extra?: () => void, lock = false): Promise<boolean> {
   return new Promise((res) => {
     let done = false;
     const { el, close } = openPop(
       `<h2>${esc(title)}</h2><p class="body">${esc(body)}</p>
        <div class="row2"><button class="btn" type="button" id="cfNo">${esc(cancel)}</button><button class="btn primary" type="button" id="cfOk">${esc(ok)}</button></div>
        ${extra ? '<button class="iconbtn small cfx" type="button" id="cfX" aria-label="소리 설정">⚙️</button>' : ''}`,
-      { onClose: () => !done && res(false) },
+      { onClose: () => !done && res(false), lock },
     );
     el.querySelector('#cfOk')!.addEventListener('click', () => {
       done = true;
