@@ -41,7 +41,10 @@ export function startGame(ctx) {
   /* ---------- 렌더러와 하늘 ---------- */
   const R = new T.WebGLRenderer({ canvas: $('gl'), antialias: true, powerPreference: 'high-performance' });
   R.toneMapping = T.ACESFilmicToneMapping;
-  let ratio = min(devicePixelRatio || 1, touch ? 1.5 : 1.75);
+  // GPU 없이 CPU 로 그리는 기기(가상 머신 · 스모크 테스트의 SwiftShader)는 처음부터 절반 크기로 그린다
+  const dbg = R.getContext().getExtension('WEBGL_debug_renderer_info');
+  const soft = /swiftshader|llvmpipe|software/i.test(dbg ? R.getContext().getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '');
+  let ratio = soft ? 0.5 : min(devicePixelRatio || 1, touch ? 1.5 : 1.75);
   const scene = new T.Scene(),
     cam = new T.PerspectiveCamera(62, 1, 1.5, 48000);
   scene.fog = new T.FogExp2(0xffffff, 0.000085);
@@ -2117,8 +2120,8 @@ export function startGame(ctx) {
     draw();
     if (raw < 0.2) {
       slow = lerp(slow, raw, 0.03);
-      if (++fr > 150 && slow > 0.027 && ratio > 0.7) {
-        ratio = max(0.7, ratio * 0.82);
+      if (++fr > 60 && slow > 0.027 && ratio > 0.5) {
+        ratio = max(0.5, ratio * 0.82);
         resize();
         fr = 0;
       }
