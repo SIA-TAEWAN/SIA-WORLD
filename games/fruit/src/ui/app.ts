@@ -216,10 +216,46 @@ export function startApp(opts: AppOpts) {
   function hud() {
     if (!W) return;
     $('bestLabel').textContent = duelId ? '⚔️ 도전장' : leagueWeek ? '🏆 리그' : dailyDay ? '📅 오늘' : '👑 최고';
-    $('scoreNum').textContent = fmt(W.score);
+    scoreTo(W.score);
     $('bestNum').textContent = fmt(Math.max(bestAtStart, W.score));
     $('bestBox').classList.toggle('beat', passedBest);
   }
+  // ---------- 숫자 연출 (화면만) ----------
+  const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** 숫자 칸을 from → to 로 세어 올린다 (줄거나 움직임 줄이기면 바로). 돌려주는 값 = 멈추는 함수 */
+  function countUp(el: HTMLElement, from: number, to: number, ms: number): () => void {
+    if (CALM || to <= from) { el.textContent = fmt(to); return () => undefined; }
+    let raf = 0;
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - t0) / ms);
+      el.textContent = fmt(from + (to - from) * (1 - (1 - t) ** 3));
+      if (t < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }
+  /** 위 점수: 오르면 세어 올리며 통 튄다 */
+  let scoreShown = 0, stopScore = () => undefined as void;
+  function scoreTo(n: number) {
+    if (n === scoreShown) return;
+    const el = $('scoreNum'), from = scoreShown;
+    scoreShown = n;
+    stopScore();
+    stopScore = countUp(el, from, n, 320);
+    if (n > from && !CALM) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+  }
+  /** 결과 창 점수: 판마다 처음 한 번만 0 에서 세어 올린다 (확인이 끝나 다시 그릴 때는 그대로) */
+  let countedRun: World | null = null;
+  function resultScore(w: World, stamp = false) {
+    const el = $('pop').querySelector<HTMLElement>('.score');
+    if (!el || countedRun === w) return;
+    countedRun = w;
+    if (stamp || CALM || w.score <= 0) return;
+    el.classList.add('rise');
+    countUp(el, 0, w.score, Math.min(1100, 400 + w.score / 4));
+  }
+
   function popup(html: string, bind?: (el: HTMLElement) => void) {
     const pop = $('pop'); pop.innerHTML = html; $('overlay').classList.remove('hidden');
     bind?.(pop);
@@ -421,8 +457,8 @@ export function startApp(opts: AppOpts) {
     renderResult(w, res, false, why);
   }
   function renderResult(w: World, res: FinishResult | null, waiting: boolean, why = '') {
-    if (duelId) { renderDuelResult(w, res, waiting, why); return; }
-    if (leagueWeek) { renderLeagueResult(w, res, waiting, why); return; }
+    if (duelId) { renderDuelResult(w, res, waiting, why); resultScore(w); return; }
+    if (leagueWeek) { renderLeagueResult(w, res, waiting, why); resultScore(w); return; }
     const day = dailyDay;
     const newBest = res ? (day ? !!res.daily?.improved && res.verified : res.newBest) : !why && w.score > bestAtStart;
     // 오늘 최고: 서버가 순위에 둔 기록 (late · 검사에 걸린 판이면 이번 점수를 넣지 않는다). 거절된 판도 넣지 않는다
@@ -464,6 +500,7 @@ export function startApp(opts: AppOpts) {
       el.querySelector('#rRank')!.addEventListener('click', () => void openRank());
     });
     if (newBest && !waiting) $('pop').querySelector('.score')?.classList.add('stamp');
+    resultScore(w, newBest && !waiting);
     if (mv?.gained || res?.missions?.melonGained) sfx('coin', { delay: 300 });
   }
   /** 퍼즐 주간리그 판의 결과: 리그 기록 · 순위만 (최고 기록 · 해피코인 · 주간 순위 · 미션 · 수박 보너스 없음). 다시 하기 = 보통 판 */
@@ -717,6 +754,9 @@ export function startApp(opts: AppOpts) {
     return backCv;
   }
 
+  /** 과일이 처음 닿은 틱 (내려앉는 그림용) · 눌렸다 펴지는 길이 */
+  const landedAt = new WeakMap<object, number>();
+  const LAND_TICKS = 14;
   function drawBoard(T: number, k: number) {
     if (!W) return;
     const x = bx, w = W, px = dpr * sc;
@@ -751,7 +791,25 @@ export function startApp(opts: AppOpts) {
       const fresh = f.merged && phase === 'play';
       const s = fresh && age < POP_TICKS ? popScale(age / POP_TICKS, f.level) : 1;
       const grey = dead && dieT * (BOX_H / DIE_SEC) > p.y - f.r;
-      drawFruit(x, f.level, p.x, p.y, f.r * s, px, f.body.angle, grey);
+      // 떨어뜨린 과일이 처음 닿는 순간: 먼지가 일고 살짝 눌렸다 펴진다 (그림만 — 물리와 무관)
+      let squash = 0;
+      if (f.landed && !f.merged && !CALM) {
+        let at = landedAt.get(f);
+        if (at === undefined) {
+          landedAt.set(f, (at = w.tick));
+          // 이미 놓여 있던 과일(이어 하기 · 다시 그리기)은 건너뛴다
+          if (w.tick - f.born < 240 && phase === 'play') fx.dust(p.x, p.y + f.r, f.r);
+          else landedAt.set(f, (at = -1e9));
+        }
+        const a = w.tick - at;
+        if (a < LAND_TICKS) squash = Math.sin((a / LAND_TICKS) * Math.PI) * 0.13 * (1 - a / LAND_TICKS);
+      }
+      if (squash > 0.004) {
+        x.save();
+        x.translate(p.x, p.y + f.r); x.scale(1 + squash, 1 - squash); x.translate(-p.x, -(p.y + f.r));
+        drawFruit(x, f.level, p.x, p.y, f.r * s, px, f.body.angle, grey);
+        x.restore();
+      } else drawFruit(x, f.level, p.x, p.y, f.r * s, px, f.body.angle, grey);
       // 갓 생긴 과일은 하얗게 빛나다 제 색으로
       if (fresh && age < 9) {
         x.globalAlpha = (1 - age / 9) * 0.6; x.fillStyle = WHITE;
@@ -764,10 +822,18 @@ export function startApp(opts: AppOpts) {
 
   /** 하단 진화 순서 고리: 체리 → … → 수박. 이번 판에 나온 단계까지 밝게 */
   let ringKey = '';
+  let ringTop = 0, ringPopLv = 0, ringPopAt = 0, ringPopEnd = false;
   function drawRing() {
     const top = W?.topFruit ?? 0;
+    // 새 단계가 켜지는 순간: 그 동그라미가 통 튀고 고리가 번진다 (0.45초 동안은 매 프레임 다시 그린다)
+    if (top > ringTop && ringTop > 0 && !CALM) { ringPopLv = top; ringPopAt = performance.now(); }
+    ringTop = top;
+    const popT = ringPopLv ? (performance.now() - ringPopAt) / 450 : 1;
+    if (popT >= 1) ringPopLv = 0;
     const key = top + ':' + rcv.width;
-    if (key === ringKey) return;
+    if (key === ringKey && !ringPopLv && !ringPopEnd) return;
+    // 튀는 동안 그린 마지막 그림(조금 커진 채)을 한 번 더 제 크기로 고쳐 그린다
+    ringPopEnd = !!ringPopLv;
     ringKey = key;
     const x = rx, RW = rcv.width / dpr;
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -776,12 +842,19 @@ export function startApp(opts: AppOpts) {
     const step = RW / TOP, r = Math.max(4, Math.min(RING_H / 2 - 5, step / 2 - 7));
     for (let lv = 1; lv <= TOP; lv++) {
       const X = (lv - 0.5) * step, Y = RING_H / 2 + 1, lit = lv <= top;
+      const pop = lv === ringPopLv ? Math.sin(popT * Math.PI) * 0.45 * (1 - popT * 0.5) : 0;
+      if (pop > 0) {
+        x.globalAlpha = (1 - popT) * 0.9; x.strokeStyle = colorOf(lv); x.lineWidth = 3;
+        x.beginPath(); x.arc(X, Y, Math.min(RING_H / 2 - 1.5, r + 3 + popT * 12), 0, 7); x.stroke();
+        x.save(); x.translate(X, Y); x.scale(1 + pop, 1 + pop); x.translate(-X, -Y);
+      }
       x.globalAlpha = lit ? 1 : 0.38;
       x.beginPath(); x.arc(X, Y, r + 3, 0, 7);
       x.fillStyle = lit ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.5)'; x.fill();
       x.lineWidth = 2; x.strokeStyle = lit ? colorOf(lv) : 'rgba(90,60,40,.45)'; x.stroke();
       // 작게 보이는 고리 그림은 단계와 상관없이 같은 크기
       drawFruit(x, lv, X, Y + 1, r * 0.72, dpr, 0, !lit);
+      if (pop > 0) x.restore();
       if (lv < TOP) { x.globalAlpha = 0.5; x.fillStyle = '#5a3c28'; x.font = '10px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('›', X + step / 2, Y); }
     }
     x.globalAlpha = 1;
