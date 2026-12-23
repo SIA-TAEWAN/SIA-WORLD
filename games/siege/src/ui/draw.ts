@@ -785,9 +785,27 @@ export class FieldView {
     if (u.isFoe || u.isBoss) {
       h = foeH(u);
       const im = img(foeSideUrl(u.type, u.isBoss));
-      const bob = u.act === 'walk' ? Math.abs(Math.sin(now / 150 + u.id)) * 5 : 0;
+      // 걷기: 그림이 한 장뿐이라 몸짓으로 걷는다 — 발을 디딜 때마다 통 튀고(내려설 때 납작), 좌우로 뒤뚱, 가는 쪽으로 살짝 숙인다.
+      // 나는 요괴는 날갯짓하듯 위아래로 늘었다 줄며 기운다. 보스는 무겁게 천천히.
+      const walking = u.act === 'walk';
+      const ph = now / (u.isBoss ? 230 : 135) + u.id * 1.9;
+      const step = Math.abs(Math.sin(ph));
+      const bob = walking ? (u.air ? 0 : step * (u.isBoss ? 9 : 7)) : 0;
       let sx = 1;
       let sy = 1;
+      let tilt = 0;
+      if (walking) {
+        if (u.air) {
+          sy = 1 + Math.sin(ph * 2) * 0.07;
+          sx = 1 - Math.sin(ph * 2) * 0.05;
+          tilt = 0.1 + Math.sin(ph) * 0.05;
+        } else {
+          const land = 1 - step; // 0 = 공중, 1 = 땅에 닿는 순간
+          sy = 1 - land * land * 0.1 + step * 0.04;
+          sx = 1 + land * land * 0.08 - step * 0.03;
+          tilt = 0.05 + Math.sin(ph) * (u.isBoss ? 0.05 : 0.1);
+        }
+      }
       if (atkAge < 5) {
         sx = 1.14;
         sy = 0.88;
@@ -801,6 +819,7 @@ export class FieldView {
       c.translate(x, y - bob + drop);
       // 요괴 · 보스 그림은 오른쪽을 본다 → 왼쪽으로 가면(dir < 0) 뒤집어 늘 가는 쪽을 보게
       c.scale(sx * (dir < 0 ? -1 : 1), sy);
+      if (tilt) c.rotate(tilt);
       if (im) {
         c.drawImage(im, -h / 2, -h, h, h);
         // 맞음: 그림 모양 그대로 흰 실루엣을 반투명으로 덧그린다
