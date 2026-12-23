@@ -24,6 +24,8 @@ export const SKILL_ICON = url(import.meta.glob('../../../idle/public/art/skills/
 export const FX = url(import.meta.glob('../../../idle/public/art/fx/{fire,water,wind,earth}_{burst,slash,bolt}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 export const FX2 = url(import.meta.glob('../../../idle/public/art/fx/{spark,ring,rune_circle,star,smoke,water_heal,earth_shield}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 export const FIELD = url(import.meta.glob('../../../idle/public/art/fields/2_{far,ground}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+/** 도전의 탑 배경 (한 장) */
+export const TOWER_BG = (Object.values(import.meta.glob('../../public/art/fields/tower.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>)[0]) ?? '';
 /** 이 게임에만 있는 그림 (public/art/units, scripts/copy-art.py · 새로 그린 것) */
 const OWN = url(import.meta.glob('../../public/art/units/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 

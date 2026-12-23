@@ -133,3 +133,16 @@
 | `k_light_3` | asset_vEKZgZNzLnZ1vUvTEbTRSaWT | job_6gXnEKJvbNeV5VirkH69edbp |
 | `k_dark` | asset_DSx1qfPMizbG1zBFaypw1Giv | job_TkNsc1nTN1eftwSsKd1szkrL |
 | `k_dark_3` | asset_5qKaqpDcgCjsW2rEVXXtMXDT | job_MpCF2dKP6GFzkM3gksbcx2rZ |
+
+## 재미 더하기 그림 (2026-12-23)
+
+같은 모델 · 1024×1024 · quality `medium`, 참고 그림 없이 한 장에 3 CU (모두 18 CU). 원본은 `C:\Claude\hduel-art\fun\`.
+
+| 파일 | 쓰는 곳 | asset |
+| --- | --- | --- |
+| `public/art/fields/tower.webp` | 도전의 탑 전장 배경 (불투명) | `asset_3rfEPddxm8Dzj8xLL7W5fcRT` |
+| `public/art/icons/tower.webp` | 상대 고르기의 탑 문양 | `asset_dLVVzMGxKeidSGb7WEY7rTRt` |
+| `public/art/icons/medal_1.webp` | 숙련 동 | `asset_E1FxtmxJrMGJLSawZ29kwdn9` |
+| `public/art/icons/medal_2.webp` | 숙련 은 | `asset_AXYfsnbFiP5UH1tZCv19VF8T` |
+| `public/art/icons/medal_3.webp` | 숙련 금 | `asset_nvJ5bonG2gvSD8FZECHuTRqN` |
+| `public/art/icons/cheer.webp` | 응원 버튼 | `asset_skWNUBJWMetXDqxXqz55Y9N3` |
