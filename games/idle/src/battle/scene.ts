@@ -12,7 +12,10 @@ import { art, fmt } from '../util/fmt';
 import { KnightRig, cutRigTexture, hasRig, rigTexture, rigUrl, type AttackKind } from './rig';
 
 export interface BattleHooks { sfx(name: string): void }
-const FX = ['slash', 'spark', 'star', 'crit', 'ring', 'smoke', 'water_heal', 'fire_slash', 'water_slash', 'wind_slash', 'earth_slash', 'fire_burst', 'water_burst', 'wind_burst', 'earth_burst'];
+const FX = ['slash', 'spark', 'star', 'crit', 'ring', 'smoke', 'water_heal', 'fire_slash', 'water_slash', 'wind_slash', 'earth_slash', 'fire_burst', 'water_burst', 'wind_burst', 'earth_burst', 'ult_phoenix', 'ult_deluge', 'ult_tempest', 'ult_gaia'];
+/** 궁극기 효과 그림 */
+const ULT_FX: Record<Elem, string> = { fire: 'ult_phoenix', water: 'ult_deluge', wind: 'ult_tempest', earth: 'ult_gaia' };
+const ELEM_ORDER: readonly Elem[] = ['fire', 'water', 'wind', 'earth'];
 const ELEM_TINT: Record<Elem, number> = { fire: 0xff7a3d, water: 0x5fb4ff, wind: 0x7de08a, earth: 0xd9a25a };
 /** 기본 공격 · 기술 동작 */
 const MOVES: Record<Elem | 'none', { basic: AttackKind; skill: AttackKind; gap: number; hit: number }> = {
@@ -40,6 +43,7 @@ class Battle extends Phaser.Scene {
   private lastTotal = -1;
   private lastLevel = -1;
   private lastFightAt = -1;
+  private lastUlt: number[] | null = null;
   private revive = 0;
   private banner: Phaser.GameObjects.Text | null = null;
   private W = 0;
@@ -277,6 +281,24 @@ class Battle extends Phaser.Scene {
     }
     this.lastLevel = s.level;
     this.syncFoe(s);
+    // 궁극기를 썼다 (대기 시각이 뒤로 갔다): 그 기사가 큰 기술을 쓴다
+    if (this.lastUlt) {
+      ELEM_ORDER.forEach((k, e) => {
+        if (s.ult[e] <= this.lastUlt![e]) return;
+        const h = this.heroes.find((x) => x.elem === k);
+        if (!h || h.down) return;
+        h.rig.attack(MOVES[k].skill);
+        h.next = 0.6;
+        const tx = this.foe && !this.foe.dying ? this.foe.img.x : this.W * 0.78;
+        const size = this.H * 0.62;
+        this.time.delayedCall(220, () => {
+          this.burst(k === 'water' || k === 'earth' ? this.W * 0.33 : tx, this.feetY - size * 0.42, ULT_FX[k], 0xffffff, size, false);
+          if (this.foe && !this.foe.dying) this.foe.hurt = 0.3;
+          this.cameras.main.shake(160, 0.006);
+        });
+      });
+    }
+    this.lastUlt = s.ult.slice();
     this.lastTotal = s.total;
 
     // 진행: 걷기 ↔ 싸우기
@@ -376,7 +398,8 @@ class Battle extends Phaser.Scene {
       bar(h.x, this.feetY + h.rig.top - 10 * this.u, 46 * this.u, h.down ? 0 : hp, 0xff5d6c);
     });
     if (f && !f.dying && (fighting || approach > 0.6)) {
-      const hp = fight ? (fight.win ? 1 - fightAt : Math.max(0.04, 1 - (fightAt * fightLen * fight.dps) / 1000 / fight.hp)) : Math.max(0, 1 - (s.acc - walkPart) / (1 - walkPart));
+      // 보스: 마지막으로 다시 계산한 시각(from)의 남은 체력에서 줄어든다 (궁극기를 쓰면 한 번에 깎인다)
+      const hp = fight ? Math.max(fight.win ? 0 : 0.03, (fight.left - (fight.dps * Math.max(0, now - fight.from)) / 1000) / fight.hp) : Math.max(0, 1 - (s.acc - walkPart) / (1 - walkPart));
       bar(Math.min(f.img.x, this.W - 62 * this.u), Math.max(f.img.y - f.h - 12 * this.u, this.H * 0.3), (f.boss ? 110 : 50) * this.u, Math.min(1, hp), f.boss ? 0xff8a3d : 0xff5d6c);
     }
     void this.partyBusy; void this.lastTotal;

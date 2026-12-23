@@ -6,7 +6,8 @@ import {
   B, ELEMS, ELEM_NAME, GRADE_NAME, JOB_NAME, MISSIONS, MISSION_NAME, PET_EFFECT, REGIONS, SLOT_ICON, SLOT_NAME, STRONG, critCost, isBoss, jobOf, powi,
   stageElem, stageName, trainCost, EXP, type Elem,
 } from '../../../../supabase/functions/_shared/idle/balance.ts';
-import { canRebirth, critChance, itemScore, knightSlots, leadElem, powerShown, rebirthStart, slotValue, type IdleState } from '../../../../supabase/functions/_shared/idle/rules.ts';
+import { canRebirth, critChance, idleCap, itemScore, knightSlots, leadElem, powerShown, rebirthStart, slotValue, type IdleState } from '../../../../supabase/functions/_shared/idle/rules.ts';
+import { ICON, masterBtn, masterReady, relicHtml, relicReady, startMore } from './more';
 import type { Store } from '../game/store';
 import { art, dur, esc, fmt, pct } from '../util/fmt';
 
@@ -27,6 +28,9 @@ const SKILLS: Record<Elem, [string, string, number][]> = {
 };
 const FAIL: Record<string, string> = {
   'no gold': '골드가 모자라요', 'train max': '끝까지 올렸어요', 'cannot merge': '같은 등급 3개가 필요해요', 'enhance max': '끝까지 강화했어요', 'knight locked': '아직 합류할 수 없어요',
+  'skill locked': '10레벨에 전직하면 쓸 수 있어요', 'skill wait': '아직 준비 중이에요', 'no wisp': '정령이 사라졌어요', attended: '오늘은 이미 받았어요', 'dungeon locked': '10스테이지를 깨면 열려요',
+  'dungeon done': '오늘은 다 들어갔어요', 'no books': '기술서가 모자라요', 'master max': '끝까지 수련했어요', 'no shards': '정령 조각이 모자라요', 'relic max': '끝까지 올렸어요', 'relic locked': '지휘관의 잔이 필요해요',
+  'ach not yet': '아직 채우지 못했어요',
   'no boss': '지금은 도전할 보스가 없어요', nothing: '쌓인 보상이 없어요', 'no food': '먹이가 없어요', 'pet max': '다 자랐어요', 'cannot rebirth': '아직 환생할 수 없어요',
   network: '연결이 잠시 끊겼어요', 'need login': '다시 로그인해 주세요', 'game closed': '지금은 닫혀 있는 게임이에요', busy: '잠시 뒤에 다시 해 주세요',
 };
@@ -158,10 +162,11 @@ export function startUi(d: UiDeps): void {
     const cards = s.knights.map((k, i) => {
       const rec = STRONG[k] === foe;
       const skills = SKILLS[k].map(([id, name, lv]) => `<button type="button" class="${s.level >= lv ? '' : 'lock'}" data-skill="${esc(name)}|${lv}" aria-label="${esc(name)}"><img alt="" src="${art(`skills/${id}.webp`)}" /></button>`).join('');
-      return `<div class="card row"><img class="face ${k === lead ? 'lead' : ''}" alt="" src="${faceUrl(k, s)}" />
-        <div class="txt"><div class="name"><img alt="" src="${art(`icons/el_${k}.webp`)}" style="width:16px;height:16px;vertical-align:-2px" /> ${ELEM_NAME[k]}의 기사${rec ? '<span class="tagrec">추천</span>' : ''}</div><div class="sub">${ROLE[k]}</div><div class="skills">${skills}</div></div>
+      const kl = s.kl[ELEMS.indexOf(k)];
+      return `<div class="card row"><button class="facebtn" type="button" data-look="${ELEMS.indexOf(k)}" aria-label="${ELEM_NAME[k]}의 기사 모습 바꾸기"><img class="face ${k === lead ? 'lead' : ''}" alt="" src="${faceUrl(k, s)}" /><i>⇄</i></button>
+        <div class="txt"><div class="name"><img alt="" src="${art(`icons/el_${k}.webp`)}" style="width:16px;height:16px;vertical-align:-2px" /> ${ELEM_NAME[k]}의 기사${rec ? '<span class="tagrec">추천</span>' : ''}</div><div class="sub">${ROLE[k]}${kl ? ` · 수련 Lv.${kl}` : ''}</div><div class="skills">${skills}</div></div>
         <div class="col"><button class="btn small ${k !== lead && rec ? 'gold' : ''}" type="button" data-lead="${i}" ${k === lead ? 'disabled' : ''}>${k === lead ? '선봉 ✓' : '선봉으로'}</button>
-        <button class="btn small" type="button" data-look="${ELEMS.indexOf(k)}">${s.female[ELEMS.indexOf(k)] ? '여 → 남' : '남 → 여'}</button></div></div>`;
+        ${masterBtn(s, k)}</div></div>`;
     });
     const open = knightSlots(s);
     for (let i = s.knights.length; i < 4; i++) {
@@ -171,7 +176,7 @@ export function startUi(d: UiDeps): void {
     }
     if (!s.knights.length) cards.unshift(`<div class="card row"><img class="ico" alt="" src="${art('icons/skill.webp')}" /><div class="txt"><div class="name">견습기사</div><div class="sub">1스테이지를 깨면 원소를 골라요</div></div>
       <button class="btn small" type="button" data-look="4">${s.female[4] ? '여 → 남' : '남 → 여'}</button></div>`);
-    return head + cards.join('') + `<div class="note">전투력 ${fmt(powerShown(s))}</div>`;
+    return head + cards.join('') + `<div class="note">전투력 ${fmt(powerShown(s))} · <img alt="" src="${art(ICON.book)}" style="width:16px;height:16px;vertical-align:-3px" /> 기술서 ${s.books}개<br/>기술서는 보스와 장비 던전에서 · 얼굴을 누르면 모습이 바뀌어요</div>`;
   }
   function pickPop(s: IdleState): void {
     let female = false;
@@ -214,7 +219,7 @@ export function startUi(d: UiDeps): void {
       return `<div class="card row pet"><img class="petimg" alt="" src="${art(`pets/${r.pet}_${lv}.webp`)}" /><div class="txt"><div class="name">${r.petName} ${lv}단계</div><div class="sub">${eff}</div></div>
         <button class="btn feed ${lv < 3 && s.food > 0 ? 'gold' : ''}" type="button" data-feed="${i}" ${lv < 3 && s.food > 0 ? '' : 'disabled'}>${lv >= 3 ? '다 자람' : `먹이 ${s.fed[i]}/${need}`}</button></div>`;
     });
-    return `<div class="note">가진 먹이 ${s.food}개 · 보스를 잡으면 1개</div>${rows.join('')}`;
+    return `<div class="note">가진 먹이 ${s.food}개 · 보스 · 먹이 던전 · 업적에서 얻어요</div>${rows.join('')}`;
   }
 
   // ---------- 환생 ----------
@@ -227,11 +232,11 @@ export function startUi(d: UiDeps): void {
     return `<div class="card"><div class="stone"><img alt="" src="${art('icons/orb.webp')}" /><div><b>정령석 ${s.stones}</b><span>공격 · 체력 ${fmt(powi(2, s.stones))}배 → <b class="up">${fmt(powi(2, s.stones + 1))}배</b></span></div></div></div>
       <div class="note">${ok ? `지금 환생하면 ${stageName(rebirthStart(cleared))}에서 다시 시작해요` : why}</div>
       <div class="three">${b('gold', `골드 +${pct(B.pickGold, 0)}`, s.picks.gold)}${b('exp', `경험치 +${pct(B.pickExp, 0)}`, s.picks.exp)}${b('gear', `장비 +${pct(B.pickGear, 0)}`, s.picks.gear)}</div>
-      <div class="note">골드와 훈련은 처음으로 · 장비 · 기사 · 펫은 그대로</div>`;
+      <div class="note">골드와 훈련은 처음으로 · 장비 · 기사 · 펫 · 유물은 그대로</div>${relicHtml(s)}`;
   }
   function rebirthPop(s: IdleState, pick: string): void {
     const name = { gold: `골드 +${pct(B.pickGold, 0)}`, exp: `경험치 +${pct(B.pickExp, 0)}`, gear: `장비 확률 +${pct(B.pickGear, 0)}` }[pick] ?? '';
-    const el = pop('rebirth', '환생', `<p class="bigt">정령석 +1</p><p>공격 · 체력이 두 배가 되고 <b class="up">${name}</b><br/><small>${stageName(rebirthStart(s.stage - 1))}에서 다시 시작 · 골드와 훈련은 처음으로</small></p>
+    const el = pop('rebirth', '환생', `<p class="bigt">정령석 +1</p><p><img alt="" src="${art(ICON.shard)}" style="width:18px;height:18px;vertical-align:-3px" /> 정령 조각 +${B.rebirthShards + Math.floor((s.stage - 1) / B.rebirthShardPer)}</p><p>공격 · 체력이 두 배가 되고 <b class="up">${name}</b><br/><small>${stageName(rebirthStart(s.stage - 1))}에서 다시 시작 · 골드와 훈련은 처음으로</small></p>
       <div class="two"><button class="btn" data-close type="button">그만두기</button><button class="btn gold" data-go type="button">환생하기</button></div>`);
     el.querySelector('[data-go]')!.addEventListener('click', () => { closePop(); void act('rebirth', [pick], 'levelup_big'); });
   }
@@ -239,7 +244,7 @@ export function startUi(d: UiDeps): void {
   // ---------- 보상 ----------
   function idleHtml(s: IdleState): string {
     const p = s.pending;
-    return `<p class="bigt">${dur(p.sec)}</p><div class="pbar gold"><i style="width:${Math.min(100, (p.sec / B.idleCapSec) * 100)}%"></i></div><p><small>최대 12시간</small></p>
+    return `<p class="bigt">${dur(p.sec)}</p><div class="pbar gold"><i style="width:${Math.min(100, (p.sec / idleCap(s)) * 100)}%"></i></div><p><small>최대 ${Math.round(idleCap(s) / 3600)}시간</small></p>
       <div class="loot"><div><img alt="" src="${art('items/coin.webp')}" />${fmt(p.gold)}</div><div><img alt="" src="${art('icons/exp.webp')}" />${fmt(p.exp)}</div><div><img alt="" src="${art('items/box_epic.webp')}" />장비 ${p.gear.length}</div></div>
       <button class="btn gold big" type="button" data-claim>모두 받기</button>`;
   }
@@ -251,15 +256,16 @@ export function startUi(d: UiDeps): void {
     });
   }
   function idlePop(s: IdleState): void { claimWire(pop('idle', '쌓인 보상', idleHtml(s), true)); }
-  function rewardPop(s: IdleState): void {
+  function missionHtml(s: IdleState): string {
     const rows = MISSIONS.map((m) => {
       const need = B.missionNeed[m];
       const done = s.paid.includes(m);
       return `<div class="mis ${done ? 'done' : ''}"><span>${MISSION_NAME[m]}</span><b>${Math.min(s.mis[m], need)}/${need}</b><img alt="${done ? '받음' : ''}" src="${art('icons/happycoin.webp')}" /></div>`;
     }).join('');
-    const pend = s.pending.sec > 0 ? idleHtml(s) : '<p><small>꺼 둔 동안 보상이 쌓여요 (최대 12시간)</small></p>';
-    claimWire(pop('reward', '보상', `${pend}<div class="card">${rows}</div><p><small>임무 하나에 해피코인 1개 · 하루 ${B.coinDay}개</small></p><button class="btn closex" data-close type="button">닫기</button>`));
+    const pend = s.pending.sec > 0 ? idleHtml(s) : `<p><small>꺼 둔 동안 보상이 쌓여요 (최대 ${Math.round(idleCap(s) / 3600)}시간)</small></p>`;
+    return `${pend}<div class="card">${rows}</div><p><small>임무 하나에 해피코인 1개 · 하루 ${B.coinDay}개</small></p>`;
   }
+  const more = startMore({ store, sfx: d.sfx, pop, toast, act, missionHtml, wireMission: claimWire });
 
   // ---------- 그리기 ----------
   function drawPanel(force = false): void {
@@ -293,7 +299,7 @@ export function startUi(d: UiDeps): void {
     if (s.fight) {
       // 보스: 남은 시간 (30초)
       bar.classList.add('boss');
-      fill.style.width = `${Math.max(0, Math.min(100, (1 - (now - s.fight.start) / (B.bossSec * 1000)) * 100))}%`;
+      fill.style.width = `${Math.max(0, Math.min(100, (1 - (now - s.fight.start) / (s.fight.lim * 1000)) * 100))}%`;
     } else {
       bar.classList.remove('boss');
       fill.style.width = `${Math.min(100, ((s.kills + s.acc) / B.killsPerStage) * 100)}%`;
@@ -312,16 +318,16 @@ export function startUi(d: UiDeps): void {
     const auto = $('#autoBtn');
     auto.classList.toggle('on', s.auto);
     text('#autoBtn b', s.auto ? '켬' : '끔');
-    $('#rewardDot').classList.toggle('hidden', s.pending.sec < 60);
     $('#offline').classList.toggle('hidden', !store.offline);
     const dots: [string, boolean][] = [
       ['#tabGear', [0, 1, 2, 3, 4, 5].some((i) => better(s, i)) || canMergeAny(s)],
-      ['#tabKnight', s.knights.length < knightSlots(s)],
+      ['#tabKnight', s.knights.length < knightSlots(s) || masterReady(s)],
       ['#tabPet', s.food > 0 && s.pets.some((p) => p > 0 && p < 3)],
-      ['#tabRebirth', canRebirth(s)],
+      ['#tabRebirth', canRebirth(s) || relicReady(s)],
     ];
     for (const [sel, on] of dots) $(`${sel} .dot`).classList.toggle('hidden', !on);
     drawPanel();
+    more.tick(s, now, popOpen);
 
     // 알아서 뜨는 것: 쌓인 보상 → 새 기사 → 전직 → 보스 결과
     if (s.pending.sec < 60) idleShown = false;
@@ -364,18 +370,21 @@ export function startUi(d: UiDeps): void {
     else if (ds.lead !== undefined) void act('lead', [Number(ds.lead)]);
     else if (ds.look !== undefined) void act('look', [Number(ds.look), !s.female[Number(ds.look)]]);
     else if (ds.pick !== undefined) { d.sfx('button'); pickPop(s); }
-    else if (ds.skill) { const [name, lv] = ds.skill.split('|'); d.sfx('button'); info(name, [s.level >= Number(lv) ? '싸움에서 알아서 써요' : `${lv}레벨에 열려요`]); }
+    else if (ds.skill) { const [name, lv] = ds.skill.split('|'); d.sfx('button'); info(name, [s.level >= Number(lv) ? '전투 화면의 궁극기 버튼으로 써요' : `${lv}레벨에 열려요`]); }
     else if (ds.feed !== undefined) void act('feed', [Number(ds.feed)], 'potion');
     else if (ds.rebirth) { d.sfx('button'); rebirthPop(s, ds.rebirth); }
+    else if (ds.relic !== undefined) void act('relic', [Number(ds.relic)], 'levelup');
+    else if (ds.autoult !== undefined) void act('autoUlt', [!s.autoUlt]);
+    else if (ds.master !== undefined) void act('master', [Number(ds.master)], 'levelup');
   });
   $('#leadBtn').addEventListener('click', () => { d.sfx('button'); leadPop(store.cur); });
   $('#bossBtn').addEventListener('click', () => void act('boss', [], 'boss_appear'));
-  $('#rewardBtn').addEventListener('click', () => { d.sfx('button'); rewardPop(store.cur); });
+  $('#rewardBtn').addEventListener('click', () => { d.sfx('button'); more.hub('mission'); });
   $('#autoBtn').addEventListener('click', () => void act('auto', [!store.cur.auto]));
   $('#soundBtn').addEventListener('click', () => d.openSound());
   $('#rankBtn').addEventListener('click', () => { d.sfx('button'); d.openRanking(); });
   $('#curGold').addEventListener('click', () => info('골드', ['몬스터를 잡으면 얻어요', '훈련과 강화에 써요']));
-  $('#curStone').addEventListener('click', () => info('정령석', ['환생하면 1개씩 얻어요', '1개마다 공격 · 체력이 두 배']));
+  $('#curStone').addEventListener('click', () => info('정령석', ['환생하면 1개씩 얻어요', '1개마다 공격 · 체력이 두 배', '함께 받는 정령 조각으로 유물을 키워요']));
   $('#curLevel').addEventListener('click', () => info('기사단 레벨', ['네 기사가 함께 써요', '10 · 50 · 80레벨에 전직해요']));
   $('#curSia').addEventListener('click', () => info('해피코인', ['하루 임무 하나에 1개', `하루 ${B.coinDay}개까지 받아요`]));
 
