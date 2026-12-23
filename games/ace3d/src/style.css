@@ -37,7 +37,14 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--sky-deep); outl
 kbd { font: inherit; font-size: 13px; background: var(--outline); color: #fff; padding: 1px 7px; border-radius: 6px; }
 
 #brief { position: fixed; inset: 0; display: grid; place-items: center; padding: 12px; overflow-y: auto; touch-action: pan-y; background: linear-gradient(rgb(42 26 16 / 0.15), rgb(42 26 16 / 0.5)); }
-#brief .card { text-align: left; width: min(560px, 100%); }
+#brief .card { text-align: left; width: min(600px, 100%); }
+.pick { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.pick > span { flex: none; width: 4.6em; color: var(--ink-soft); font-size: 15px; }
+.pick .row { gap: 6px; }
+.pick .small { min-height: 38px; padding: 4px 12px; }
+.small.sel, .small.hot { background: linear-gradient(var(--primary-light), var(--primary)); }
+.small:disabled { background: var(--track); color: var(--ink-soft); cursor: default; }
+#bD { display: block; margin-top: 8px; white-space: pre-line; line-height: 1.45; }
 #brief h2 { font-size: 34px; }
 #brief small { color: var(--ink-soft); font-size: 15px; }
 #bS { white-space: normal; line-height: 1.55; }
@@ -71,8 +78,14 @@ kbd { font: inherit; font-size: 13px; background: var(--outline); color: #fff; p
   .mission small { display: none; }
   .mission span { grid-column: 1; grid-row: auto; justify-self: start; font-size: 13px; padding: 1px 10px; }
   #keys { display: none; }
-  #brief h2 { font-size: 26px; }
-  #brief .card { padding: 12px 22px 16px; }
+  #brief h2 { font-size: 24px; }
+  #brief .card { padding: 10px 20px 12px; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; align-items: start; }
+  #brief .card > .row { margin-top: 8px; }
+  #brief #credit { margin-top: 8px; align-self: end; }
+  #brief small, #bD { font-size: 13px; }
+  .pick { margin-top: 4px; }
+  .pick > span { width: 3.2em; font-size: 13px; }
+  .pick .small { min-height: 34px; padding: 2px 9px; font-size: 14px; }
   #brief .card p { margin: 6px 0 8px; font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
