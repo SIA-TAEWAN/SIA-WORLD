@@ -162,7 +162,7 @@ class BoardScene extends Phaser.Scene {
     this.far = this.add.image(0, 0, 'field:2_far').setOrigin(0.5, 0);
     this.ground = this.add.image(0, 0, 'field:2_ground').setOrigin(0.5, 1);
     this.grid = this.add.graphics();
-    for (let i = 0; i < 4; i++) this.tags.push(this.add.text(0, 0, i === 0 ? `♥ +${K.centerHp}%` : `⚔ +${K.rowAtk}%`, { fontFamily: 'Pretendard, sans-serif', fontStyle: 'bold', fontSize: '12px', color: i === 0 ? '#9dffb4' : '#ffc46b', stroke: '#1a0f33', strokeThickness: 3 }).setOrigin(i === 0 ? 0.5 : 0, 0).setDepth(60).setVisible(false));
+    for (let i = 0; i < 4; i++) this.tags.push(this.add.text(0, 0, i === 0 ? `♥ +${K.centerHp}%` : `⚔ +${K.rowAtk}%`, { fontFamily: 'Pretendard, sans-serif', fontStyle: 'bold', fontSize: '12px', color: i === 0 ? '#9dffb4' : '#ffc46b', stroke: '#1a0f33', strokeThickness: 3 }).setOrigin(i === 0 ? 0 : 1, 0).setDepth(60).setVisible(false));
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.down(p));
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.moveDrag(p));
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.up(p));
@@ -218,9 +218,10 @@ class BoardScene extends Phaser.Scene {
   /** 칸 효과 글자: 가운데 칸, 그리고 같은 원소가 둘 이상 선 줄 */
   private cellTags(g: Phaser.GameObjects.Graphics): void {
     const geo = this.prepGeo();
-    const size = `${Math.round(Math.max(11, geo.cw * 0.11))}px`;
+    // 유닛 머리 위의 ★ 과 겹치지 않게: 가운데 칸 글자는 칸의 왼쪽 위, 줄 글자는 오른쪽 위
+    const size = `${Math.round(Math.max(10, geo.cw * 0.085))}px`;
     const c = K.centerCell;
-    this.tags[0].setFontSize(size).setPosition((c % 3 + 0.5) * geo.cw, geo.top + Math.floor(c / 3) * geo.ch + 8).setVisible(true);
+    this.tags[0].setFontSize(size).setPosition((c % 3) * geo.cw + 9, geo.top + Math.floor(c / 3) * geo.ch + 8).setVisible(true);
     // 가운데 칸: 바닥에 초록 빛 무늬
     const cx = (c % 3 + 0.5) * geo.cw; const cy = geo.top + (Math.floor(c / 3) + 0.86) * geo.ch;
     for (let i = 3; i > 0; i--) g.fillStyle(0x7dffa0, 0.1).fillEllipse(cx, cy, geo.cw * 0.28 * i, geo.ch * 0.09 * i);
@@ -236,7 +237,7 @@ class BoardScene extends Phaser.Scene {
       g.lineStyle(10, col, 0.22).lineBetween(x0, y, x1, y);
       g.lineStyle(4, col, 0.85).lineBetween(x0, y, x1, y);
       for (const i of cells) g.fillStyle(col, 0.95).fillCircle((i % 3 + 0.5) * geo.cw, y, 6);
-      t.setPosition((first % 3) * geo.cw + 10, geo.top + r * geo.ch + (first === c ? geo.ch * 0.2 : 8)).setVisible(true);
+      t.setPosition((first % 3 + 1) * geo.cw - 9, geo.top + r * geo.ch + 8).setVisible(true);
     }
   }
   private clearViews(): void { for (const v of this.views.values()) v.destroy(); this.views.clear(); }

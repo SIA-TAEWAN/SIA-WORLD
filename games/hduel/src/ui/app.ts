@@ -17,6 +17,7 @@ type MissionView = Parameters<typeof missionsHtml>[0];
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const OPP_NAME: Record<OppKind, string> = { easy: 'AI 쉬움 (연습)', normal: 'AI 보통', hard: 'AI 어려움', saved: '다른 사람의 덱', friend: '고른 사람의 덱', tower: '도전의 탑' };
+const OPP_ICON: Record<OppKind, string> = { easy: 'ghost', normal: 'skill', hard: 'dungeon', saved: 'rank', friend: 'party', tower: 'tower' };
 const FAILS: Record<string, string> = {
   'game closed': '지금은 닫혀 있는 게임이에요', 'bad deck': '덱을 다시 골라 주세요', 'no opponent': '아직 겨룰 다른 사람의 덱이 없어요. AI 와 먼저 겨뤄 보세요',
   'old rules': '새 버전이 나왔어요. 새로 고침해 주세요', 'already finished': '이미 끝난 판이에요', 'too late': '너무 오래된 판이라 기록되지 않았어요',
@@ -140,17 +141,17 @@ export function startUi(o: UiOptions): void {
     const c = (ev.target as HTMLElement).closest<HTMLElement>('.ucard');
     if (!c) return;
     const u = c.dataset.u!;
-    if (!profile.units.includes(u)) return showInfo(u, 3, '아직 없는 유닛이에요. 이기면 고를 수 있어요');
+    if (!profile.units.includes(u)) return showInfo(u, 1, '이기면 고를 수 있어요');
     if (deck.includes(u)) { sel = deck.indexOf(u); renderHome(); return showInfo(u, 1); }
-    if (sel < 0) return showInfo(u, 1, '덱에 넣으려면 위에서 바꿀 유닛을 먼저 눌러요');
+    if (sel < 0) return showInfo(u, 1, '덱에 넣으려면 위에서 바꿀 유닛부터 눌러요');
     deck[sel] = u; sel = -1;
     sfx('enter');
     renderHome();
   });
   $('oppBtn').addEventListener('click', () => {
     sfx('button');
-    const row = (k: OppKind, note: string) => `<button type="button" class="opt ${k === opp ? 'sel' : ''}" data-k="${k}">${k === 'tower' ? `<img class="optic" alt="" src="${ICON.tower}" />` : ''}<span><b>${OPP_NAME[k]}</b><small>${note}</small></span></button>`;
-    pop(`<h2>상대 고르기</h2>${row('easy', '기록 없음')}${row('normal', '')}${row('hard', '마나 +')}${row('tower', `${profile.tower + 1}단계 · 단계마다 상대 마나 +1`)}${row('saved', '랭킹 +20 / −10')}${row('friend', '사람을 골라 겨루기')}`, (t) => {
+    const row = (k: OppKind, note: string) => `<button type="button" class="opt ${k === opp ? 'sel' : ''}" data-k="${k}"><img class="optic" alt="" src="${ICON[OPP_ICON[k]]}" /><span><b>${OPP_NAME[k]}</b><small>${note}</small></span></button>`;
+    pop(`<h2>상대 고르기</h2>${row('easy', '연습 · 기록 없음')}${row('normal', '기본')}${row('hard', `상대 마나 +${K.ai.hard.mana}`)}${row('tower', `${profile.tower + 1}단계 도전`)}${row('saved', '랭킹 +20 / −10')}${row('friend', '랭킹 변화 없음')}`, (t) => {
       const b = t.closest<HTMLElement>('.opt');
       if (!b) return;
       const k = b.dataset.k as OppKind;
@@ -294,7 +295,8 @@ export function startUi(o: UiOptions): void {
     sb.innerHTML = `소환 <img alt="마나" src="${ICON.orb}" /> ${K.summonCost}`;
     $('readyBtn').classList.toggle('gold', !can);
     const full = me.board.every((c) => c);
-    $('prepNote').textContent = me.boost ? `강화: ${BOOST[me.boost].name}${me.boostElem ? ` (${ELEM_NAME[me.boostElem]})` : ''} · ${BOOST[me.boost].note}` : full && me.mana >= K.summonCost ? '칸이 가득 찼어요. 같은 유닛을 합쳐요' : canMerge(me.board) ? '같은 유닛끼리 끌어서 합쳐요 ★↑' : '';
+    $('prepNote').textContent = me.boost ? `강화: ${BOOST[me.boost].name}${me.boostElem ? ` (${ELEM_NAME[me.boostElem]})` : ''} · ${BOOST[me.boost].note}` : full && me.mana >= K.summonCost ? '칸이 가득 찼어요. 같은 유닛을 합쳐요' : canMerge(me.board) ? '같은 유닛끼리 끌어서 합쳐요 ★↑' : !me.board.some((c) => c) ? '소환을 눌러 유닛을 불러요' : '';
+    sb.classList.toggle('pulse', can && !me.board.some((c) => c));
   }
   $('summonBtn').addEventListener('click', () => act(['s']));
   $('readyBtn').addEventListener('click', () => {
@@ -305,7 +307,7 @@ export function startUi(o: UiOptions): void {
   });
   $('deckStrip').addEventListener('click', (ev) => { const c = (ev.target as HTMLElement).closest<HTMLElement>('.ucard'); if (c) showInfo(c.dataset.u!, 1); });
   $('quitBtn').addEventListener('click', () => {
-    pop(`<h2>판에서 나갈까요?</h2><p>${match?.kind === 'saved' ? '다른 사람의 덱과 겨루는 판은 나가면 진 것으로 기록돼요.' : '나가면 이 판은 기록되지 않아요.'}</p><div class="two"><button type="button" class="btn" data-x="stay">계속하기</button><button type="button" class="btn" data-x="quit">나가기</button></div>`, (t) => {
+    pop(`<h2>판에서 나갈까요?</h2><p>${match?.kind === 'saved' ? '나가면 패배로 기록돼요.' : '이 판은 기록되지 않아요.'}</p><div class="two"><button type="button" class="btn" data-x="stay">계속하기</button><button type="button" class="btn" data-x="quit">나가기</button></div>`, (t) => {
       const x = t.closest<HTMLElement>('[data-x]')?.dataset.x;
       if (!x) return;
       closePop();
@@ -375,7 +377,7 @@ export function startUi(o: UiOptions): void {
     const w = lastWinner;
     comebackPop = w === 1 && m.phase !== 'over';
     sfx(w === 0 ? 'levelup' : 'hurt');
-    showToast(w === 0 ? `라운드 승리! 상대 ♥ −1` : w === 1 ? (m.phase === 'over' ? '라운드 패배… 내 ♥ −1' : `라운드 패배… 내 ♥ −1 · 다음 마나 +${K.comeback}`) : '비겼어요', 1300);
+    showToast(w === 0 ? `라운드 승리! 상대 ♥ −1` : w === 1 ? (m.phase === 'over' ? '라운드 패배… 내 ♥ −1' : `라운드 패배 · 다음 마나 +${K.comeback}`) : '비겼어요', 1300);
     window.setTimeout(() => {
       if (match !== m) return;
       if (m.phase === 'over') return void finish();
@@ -402,7 +404,8 @@ export function startUi(o: UiOptions): void {
     const m = match!;
     const r = run!;
     busy = true;
-    const title = m.winner === 0 ? '<div class="bigt win">승리!</div>' : m.winner === 1 ? '<div class="bigt lose">패배</div>' : '<div class="bigt">무승부</div>';
+    const crew = `<div class="crew ${m.winner === 0 ? 'win' : m.winner === 1 ? 'lose' : ''}">${m.sides[0].deck.map((u, i) => `<img alt="" src="${faceOf(u)}" style="--i:${i}" />`).join('')}</div>`;
+    const title = (m.winner === 0 ? '<div class="bigt win">승리!</div>' : m.winner === 1 ? '<div class="bigt lose">패배</div>' : '<div class="bigt">무승부</div>') + crew;
     pop(`${title}<p><small>기록하는 중…</small></p>`);
     let res: Finished | null = null;
     let err: unknown = null;
@@ -453,7 +456,7 @@ export function startUi(o: UiOptions): void {
         profile = p;
         sfx('levelup');
         closePop();
-        showToast(`${UNIT[c.dataset.u!].name}을(를) 얻었어요!`, 2200);
+        showToast(`${UNIT[c.dataset.u!].name} 획득!`, 2200);
         renderHome();
         if (profile.offer) pickUnit();
       }).catch(async (e) => {
