@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  ECON, HERO, SIEGE_RULES, SiegeAi, createSim, playAi, replay, soloCoins, stepSim, type Input, type MatchConfig, type Side,
+  ECON, HERO, SIEGE_RULES, SiegeAi, createSim, dailyDef, dailyScore, endlessCoins, playAi, replay, soloCoins, stepSim, type Input, type MatchConfig, type Side,
 } from '../src/rules.ts';
 import { missionConst } from '../../../supabase/functions/_shared/missions.ts';
 import { MISSIONS, missionStats } from '../../../supabase/functions/_shared/siege/missions.ts';
@@ -373,6 +373,125 @@ const runsOf = async (u: string) => Number((await db.query(`select coalesce((sta
   ok((await runsOf(a)) === ra0 + 1 && (await runsOf(c)) === rc0 + 1, '1:1 첫 보고에서 두 사람 모두 판 1');
   const r2 = (await svc('select public.siege_pvp_verified($1, $2, $3, $4, $5) r', [m.match, a, { winner: out.winner }, [D0, D1], JSON.stringify(st)])).ok;
   ok(r2?.recorded === false && r2?.missions == null && (await runsOf(a)) === ra0 + 1, '나중 보고는 다시 안 셈');
+}
+
+// ---- 판본 2: 성 필살기 · 오늘의 도전 · 무한 방어 · 밴 · 다시 보기 (20261223112024_siege_fun.sql) ----
+{
+  const e = await signUp('siegee');
+  const coinLogs = async () => (await db.query(`select count(*)::int n from public.sia_coin_logs where game = 'siege' and user_id = $1`, [e])).rows[0].n;
+  const special = (u: string, kind: string, deck = D0) => call(u, 'select public.siege_special_start($1, $2) r', [kind, deck]);
+  const s0 = await state(e);
+  ok(s0.skill === 'drum' && s0.endless_best === 0 && s0.endless_today === 0 && Number.isInteger(s0.daily?.seed) && /^\d{4}-\d\d-\d\d$/.test(s0.daily?.day), `상태에 skill · endless · daily ${JSON.stringify(s0.daily)}`);
+  ok((await call(e, `select public.siege_save_skill('fire') r`)).error?.includes('bad skill') === true, '모르는 필살기 → bad skill');
+  ok((await call(e, `select public.siege_save_skill('bell') r`)).ok?.skill === 'bell', '필살기 저장');
+  const st1 = await start(e, '1-1');
+  ok(st1.ok?.skill === 'bell' && (await db.query('select skill, kind from public.siege_runs where id = $1', [st1.ok.run])).rows[0].skill === 'bell', 'siege_start 가 필살기를 판에 적는다');
+  ok((await call(e, `select public.siege_special_verified(1, '{}'::jsonb, 1) r`)).error?.includes('permission') === true, '사람은 siege_special_verified 못 부름');
+  ok((await special(e, 'weekly')).error?.includes('bad kind') === true, '모르는 방식 → bad kind');
+  ok((await special(e, 'daily')).error?.includes('locked stage') === true, '오늘의 도전: 1지역을 깨기 전에는 잠김');
+  await db.query(`insert into public.siege_stages (user_id, stage, stars) values ($1, '1-1', 1), ($1, '1-2', 1), ($1, '1-3', 1)`, [e]);
+  ok((await special(e, 'endless')).error?.includes('locked stage') === true, '무한 방어: 3지역을 깨기 전에는 잠김');
+  ok((await special(e, 'daily', ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'horse'])).error?.includes('locked hero') === true, '오늘의 도전도 덱 검사');
+
+  // 오늘의 도전: Edge Function 처럼 다시 돌려 점수를 넘긴다
+  const finishSpecial = async (run: number, inputs: Input[], cfgOf: (ru: Row) => MatchConfig) => {
+    const ru = (await db.query('select * from public.siege_runs where id = $1', [run])).rows[0] as Row;
+    const out = replay(cfgOf(ru), inputs);
+    const r = await svc('select public.siege_special_verified($1, $2, $3) r', [run, { winner: out.winner, ticks: out.ticks, stars: out.stars, castle: out.castle, quitBy: out.quitBy ?? null }, ru.kind === 'daily' ? dailyScore(out) : out.ticks]);
+    return { r, out };
+  };
+  const dailyCfg = (ru: Row): MatchConfig => ({ mode: 'solo', seed: Number(ru.seed), daily: true, decks: [ru.deck, []], skills: [ru.skill] });
+  const d1 = await special(e, 'daily');
+  ok(d1.ok?.seed === s0.daily.seed && d1.ok?.kind === 'daily' && d1.ok?.day === s0.daily.day && d1.ok?.skill === 'bell', `오늘의 도전 시작: 모두 같은 씨앗 ${d1.ok?.seed}`);
+  await db.query(`insert into public.siege_stages (user_id, stage, stars) values ($1, '1-3', 1) on conflict do nothing`, [c]);
+  ok((await special(c, 'daily')).ok?.seed === d1.ok.seed, '다른 사람도 같은 씨앗');
+  const dcfg: MatchConfig = { mode: 'solo', seed: d1.ok.seed, daily: true, decks: [D0, []], skills: ['bell'] };
+  const dIn = botInputs(dcfg);
+  ok((await finishSpecial(d1.ok.run, dIn, dailyCfg)).r.error?.includes('too fast') === true, '오늘의 도전: 너무 빨리 끝난 판은 too fast');
+  await backdate(d1.ok.run);
+  const n0 = await coinLogs();
+  const c0 = (await state(e)).coins;
+  const f1 = await finishSpecial(d1.ok.run, dIn, dailyCfg);
+  ok(f1.r.ok?.kind === 'daily' && f1.r.ok.score === dailyScore(f1.out) && f1.r.ok.best === f1.r.ok.score && f1.r.ok.improved === true && f1.r.ok.coins === ECON.dailyCoins,
+    `오늘의 도전 기록: ${dailyDef(d1.ok.seed).mod} 점수 ${f1.r.ok?.score} 엽전 ${f1.r.ok?.coins}`);
+  ok(f1.r.ok.place === 1 && f1.r.ok.total === 1 && f1.r.ok.state.coins === c0 + ECON.dailyCoins && f1.r.ok.state.daily.best === f1.r.ok.score && f1.r.ok.state.daily.plays === 1, '오늘의 도전: 등수 · 엽전 · 상태');
+  ok((await coinLogs()) === n0, '오늘의 도전은 해피코인을 주지 않는다');
+  ok((await finishSpecial(d1.ok.run, dIn, dailyCfg)).r.error?.includes('done') === true, '같은 판 두 번 → done');
+  // 두 번째 판: 엽전 없음, 가장 좋은 점수만 남는다. 바로 그만둔 판은 0점 · 엽전 없음
+  const d2 = await special(e, 'daily');
+  await backdate(d2.ok.run);
+  const f2 = await finishSpecial(d2.ok.run, [[0, 0, 'quit']], dailyCfg);
+  ok(f2.r.ok?.coins === 0 && f2.r.ok.score === 0 && f2.r.ok.best === f1.r.ok.score && f2.r.ok.improved === false && f2.r.ok.state.daily.plays === 2, '오늘의 도전 두 번째 판: 엽전 0, 최고 점수 유지');
+  // 관리자는 순위에서 빠진다
+  await db.query(`insert into public.siege_stages (user_id, stage, stars) values ($1, '1-3', 1) on conflict do nothing`, [adm]);
+  const da = await special(adm, 'daily');
+  await backdate(da.ok.run);
+  await svc('select public.siege_special_verified($1, $2, $3) r', [da.ok.run, { winner: 0, ticks: 2000 }, 99999]);
+  const rk = (await call(e, 'select public.siege_daily_ranking() r')).ok;
+  ok(rk.total === 1 && rk.top.length === 1 && rk.top[0].me === true && rk.mine.place === 1 && rk.mine.plays === 2 && rk.seed === d1.ok.seed, `오늘의 도전 순위 (관리자 제외) ${JSON.stringify(rk.top)}`);
+  ok((await call(e, `select public.siege_daily_ranking('2020-01-01') r`)).error?.includes('bad day') === true, '너무 옛 날짜 → bad day');
+  ok((await call(null, 'select public.siege_daily_ranking() r')).error !== undefined, 'anon 은 순위 못 부름');
+  // 스테이지 판 함수로는 끝낼 수 없다 / 스테이지 판을 특수 함수로도
+  const d3 = await special(e, 'daily');
+  ok((await svc('select public.siege_finish_verified($1, $2) r', [d3.ok.run, { winner: 0, stars: 3, ticks: 1000 }])).error !== undefined, '오늘의 도전 판은 siege_finish_verified 로 못 끝냄');
+  ok((await svc('select public.siege_special_verified($1, $2, $3) r', [st1.ok.run, { winner: 0, ticks: 1000 }, 5])).error?.includes('no run') === true, '스테이지 판은 siege_special_verified 로 못 끝냄');
+
+  // 무한 방어
+  await db.query(`insert into public.siege_stages (user_id, stage, stars) select $1, r || '-' || s, 1 from generate_series(2, 3) r, generate_series(1, 3) s`, [e]);
+  const en = await special(e, 'endless');
+  ok(en.ok?.kind === 'endless' && en.ok.levels.rat === 1 && en.ok.skill === 'bell', '무한 방어 시작');
+  const endCfg = (ru: Row): MatchConfig => ({ mode: 'solo', seed: Number(ru.seed), endless: true, decks: [ru.deck, []], levels: ru.levels, upgrades: ru.upgrades, skills: [ru.skill] });
+  const eIn = botInputs({ mode: 'solo', seed: en.ok.seed, endless: true, decks: [D0, []], levels: en.ok.levels, upgrades: en.ok.upgrades, skills: ['bell'] });
+  await db.query(`update public.siege_runs set started_at = now() - interval '30 minutes' where id = $1`, [en.ok.run]);
+  const c1 = (await state(e)).coins;
+  const fe = await finishSpecial(en.ok.run, eIn, endCfg);
+  const wantC = Math.min(ECON.endlessDailyCap, endlessCoins(fe.out.ticks, ECON.endlessTicksPerCoin));
+  ok(fe.r.ok?.kind === 'endless' && fe.r.ok.score === fe.out.ticks && fe.r.ok.best === fe.out.ticks && fe.r.ok.improved === true && fe.r.ok.coins === wantC && fe.r.ok.place === 1,
+    `무한 방어 기록: ${fe.out.ticks}틱 → 엽전 ${fe.r.ok?.coins} (${JSON.stringify(fe.r.error ?? '')})`);
+  ok(fe.r.ok.state.coins === c1 + wantC && fe.r.ok.state.endless_best === fe.out.ticks && fe.r.ok.state.endless_today === wantC, '무한 방어: 엽전 · 최고 기록 · 오늘 받은 엽전');
+  // 하루 한도 · 바로 그만두기 · 더 낮은 기록
+  await db.query('update public.siege_profiles set endless_today = $2 where user_id = $1', [e, ECON.endlessDailyCap - 3]);
+  const en2 = await special(e, 'endless');
+  await db.query(`update public.siege_runs set started_at = now() - interval '30 minutes' where id = $1`, [en2.ok.run]);
+  const fe2 = (await svc('select public.siege_special_verified($1, $2, $3) r', [en2.ok.run, { winner: 1, ticks: 2000 }, 2000])).ok;
+  ok(fe2.coins === 3 && fe2.improved === false && fe2.best === fe.out.ticks && fe2.state.endless_today === ECON.endlessDailyCap, '무한 방어 하루 엽전 한도');
+  const en3 = await special(e, 'endless');
+  const fe3 = (await svc('select public.siege_special_verified($1, $2, $3) r', [en3.ok.run, { winner: 1, ticks: 100, quitBy: 0 }, 100])).ok;
+  ok(fe3.coins === 0, '무한 방어 바로 그만두기: 엽전 없음');
+  await db.query(`update public.siege_profiles set endless_best = 99999, endless_at = now() where user_id = $1`, [adm]);
+  const er = await as(e, 'select * from public.siege_endless_ranking order by place');
+  ok(er.length === 1 && er[0].user_id === e && er[0].ticks === fe.out.ticks && er[0].place === 1 && er[0].total === 1, '무한 방어 랭킹 (관리자 제외)');
+  ok((await coinLogs()) === n0, '무한 방어도 해피코인을 주지 않는다');
+
+  // 1:1: 필살기 · 밴 저장 + 빠른 대전 다시 보기
+  const q = (await call(a, `select public.siege_pvp_open($1, 'quick') r`, [b])).ok;
+  await call(b, 'select public.siege_pvp_join($1) r', [q.match]);
+  const qcfg: MatchConfig = { mode: 'pvp', seed: q.seed, decks: [D0, D1], skills: ['horn', 'bell'], bans: [2, 0] };
+  const qin = botInputs(qcfg, [0, 1]);
+  const qout = replay(qcfg, qin);
+  const extra = { skills: qcfg.skills, bans: qcfg.bans, inputs: qin };
+  const qr = (await svc('select public.siege_pvp_verified($1, $2, $3, $4, $5, $6) r', [q.match, a, { winner: qout.winner, ticks: qout.ticks }, JSON.stringify([D0, D1]), null, JSON.stringify(extra)])).ok;
+  ok(qr?.recorded === true, '필살기 · 밴이 있는 빠른 대전 기록');
+  const mrow = (await db.query('select skills, bans from public.siege_matches where id = $1', [q.match])).rows[0];
+  ok(JSON.stringify(mrow.skills) === '["horn","bell"]' && JSON.stringify(mrow.bans) === '[2,0]', '판에 필살기 · 밴 저장');
+  const rl = (await call(a, 'select public.siege_replay_list() r')).ok;
+  ok(rl.mine.length === 1 && Number(rl.mine[0].match) === Number(q.match) && rl.mine[0].me === 0 && rl.mine[0].names.length === 2 && rl.mine[0].ticks === qout.ticks, `내 다시 보기 목록 ${JSON.stringify(rl.mine[0]?.names)}`);
+  const rlc = (await call(e, 'select public.siege_replay_list() r')).ok;
+  ok(rlc.mine.length === 0 && rlc.top.length === 1 && rlc.top[0].place >= 1, '상위권 다시 보기 목록 (다른 사람이 본다)');
+  const rg = (await call(e, 'select public.siege_replay_get($1) r', [q.match])).ok;
+  const again = replay({ mode: 'pvp', seed: rg.seed, decks: rg.decks, skills: rg.skills, bans: rg.bans }, rg.inputs);
+  ok(rg.rules === SIEGE_RULES && again.hash === qout.hash && again.winner === qout.winner && rg.me === -1, '받은 다시 보기를 돌리면 같은 판');
+  ok((await call(e, 'select public.siege_replay_get(999999) r')).error?.includes('no match') === true, '없는 다시 보기 → no match');
+  ok((await call(null, 'select public.siege_replay_list() r')).error !== undefined, 'anon 은 다시 보기 못 부름');
+  ok((await as(a, 'select 1').then(() => db.query('set role authenticated').then(() => db.query('select * from public.siege_replays')).then(() => false, () => true).finally(() => db.exec('reset role')))), '사람은 siege_replays 표를 직접 못 읽음');
+  // 친구 대전 · 옛 함수 모양(p_extra 없음)은 보관하지 않는다
+  const fq = (await call(a, `select public.siege_pvp_open($1, 'friend') r`, [b])).ok;
+  await call(b, 'select public.siege_pvp_join($1) r', [fq.match]);
+  await svc('select public.siege_pvp_verified($1, $2, $3, $4, $5, $6) r', [fq.match, a, { winner: 0, ticks: 3000 }, JSON.stringify([D0, D1]), null, JSON.stringify({ skills: ['drum', 'drum'], bans: [-1, -1], inputs: qin })]);
+  const oq = (await call(a, `select public.siege_pvp_open($1, 'quick') r`, [b])).ok;
+  await call(b, 'select public.siege_pvp_join($1) r', [oq.match]);
+  ok((await svc('select public.siege_pvp_verified($1, $2, $3, $4) r', [oq.match, a, { winner: 0, ticks: 3000 }, [D0, D1]])).ok?.recorded === true, '옛 siege-finish 모양(p_extra 없음)도 기록');
+  ok((await db.query('select count(*)::int n from public.siege_replays')).rows[0].n === 1, '친구 대전 · 입력 없는 보고는 다시 보기에 없음');
 }
 
 // 해피코인 기록

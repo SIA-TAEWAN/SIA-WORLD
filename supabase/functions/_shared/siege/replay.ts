@@ -2,7 +2,7 @@
  * 입력 목록 확인 + 처음부터 다시 돌리기 (서버 siege-finish · 화면 결과 · 테스트가 같은 함수를 쓴다).
  *
  * 입력 = [틱, 편, 종류, 칸?][]
- *   - 틱: 0 이상 END_TICKS(4800) 미만 정수, 앞 입력보다 작으면 안 된다 (같은 틱은 여럿 가능 — 그 안의 순서는 상관없다)
+ *   - 틱: 0 이상 END_TICKS(4800, 무한 방어는 ENDLESS.maxTicks 24000) 미만 정수, 앞 입력보다 작으면 안 된다 (같은 틱은 여럿 가능 — 그 안의 순서는 상관없다)
  *   - 편: 0 | 1. 혼자하기는 0 만 (요괴 쪽은 씨앗으로 시뮬 안에서 움직인다)
  *   - 종류: 'summon'(칸 0..5 필수) | 'jar' | 'drum' | 'quit' (칸 없음)
  * 거절(ReplayError): 위 형식이 틀림 · 순서가 거꾸로 · 4800 틱 이후 · 입력이 MAX_INPUTS 넘음.
@@ -10,8 +10,7 @@
  *   - 재사용 대기 중 · 기운 부족 · 필드 20 가득 찬 소환, 최대 단계 · 기운 부족 단지, 게이지가 덜 찬 북 ('denied' 사건만 남긴다)
  *   - 판이 먼저 끝난 뒤(성 0 · 항복)의 입력 — 락스텝에서 이미 보낸 입력이 남을 수 있어서 (결과의 lateInputs 로 센다)
  */
-import { END_TICKS, MAX_INPUTS } from './data.ts';
-import { createSim, hashState, resultOf, stepSim, type Input, type MatchConfig, type Sim, type SiegeResult } from './sim.ts';
+import { createSim, endTicksOf, hashState, maxInputsOf, resultOf, stepSim, type Input, type MatchConfig, type Sim, type SiegeResult } from './sim.ts';
 
 export type ReplayErrorCode = 'bad inputs' | 'bad input' | 'out of order' | 'past end' | 'too many' | 'side' | 'bad slot';
 
@@ -28,13 +27,14 @@ const KINDS = new Set(['summon', 'jar', 'drum', 'quit']);
 /** 입력 목록 형식 확인. 틀리면 ReplayError */
 export function validateInputs(cfg: MatchConfig, inputs: unknown): asserts inputs is Input[] {
   if (!Array.isArray(inputs)) throw new ReplayError('bad inputs');
-  if (inputs.length > MAX_INPUTS) throw new ReplayError('too many');
+  if (inputs.length > maxInputsOf(cfg)) throw new ReplayError('too many');
+  const endTicks = endTicksOf(cfg);
   let last = 0;
   for (const it of inputs) {
     if (!Array.isArray(it) || it.length < 3 || it.length > 4) throw new ReplayError('bad input');
     const [tick, side, kind, arg] = it;
     if (!Number.isInteger(tick) || tick < 0) throw new ReplayError('bad input');
-    if (tick >= END_TICKS) throw new ReplayError('past end');
+    if (tick >= endTicks) throw new ReplayError('past end');
     if (tick < last) throw new ReplayError('out of order');
     last = tick;
     if (side !== 0 && side !== 1) throw new ReplayError('bad input');
