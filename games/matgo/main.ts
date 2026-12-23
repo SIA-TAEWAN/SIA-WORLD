@@ -259,7 +259,14 @@ interface PanelOpts {
   turn: boolean;
   /** 오른쪽에 비워 둘 너비 (상대 손패 뒷면이 놓이는 자리) */
   reserve?: number;
+  /** 점수가 오를 때 방울이 통 튀게: 자리를 가리는 이름 ('방:자리'). 없으면 튀지 않는다 */
+  popKey?: string;
 }
+
+/** 자리별 마지막으로 그린 점수와 오른 때 (화면에 이미 나온 점수의 차이만 본다. 판을 다시 그려도 튀는 동작이 이어지게 시각을 적어 둔다) */
+const scoreSeen = new Map<string, { score: number; at: number; gain: number }>();
+const SCORE_POP_MS = 520;
+const calmMotion = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /** 한마디(이모티콘) 말풍선 자리: 자리 판의 아바타 쪽. 위쪽 자리(상대)는 판 아래에, 아래쪽 자리(나)는 판 위에 띄운다 */
 function sayAnchor(t: Ctx, seat: number, R: Rect, below: boolean) {
@@ -314,6 +321,27 @@ function playerPanel(scene: PhaserNS.Scene, R: Rect, o: PanelOpts) {
     const tw = num.width + 2 + unit.width;
     num.setPosition(sx + (sw - tw) / 2, sy + sh / 2);
     unit.setPosition(num.x + num.width + 2, sy + sh / 2 + sh * 0.1);
+    // 점수가 올랐다: 숫자가 통 튀고 '+N' 이 떠오른다
+    if (o.popKey && !calmMotion) {
+      const now = performance.now();
+      const seen = scoreSeen.get(o.popKey);
+      if (!seen || o.score < seen.score) scoreSeen.set(o.popKey, { score: o.score, at: 0, gain: 0 });
+      else if (o.score > seen.score) scoreSeen.set(o.popKey, { score: o.score, at: now, gain: o.score - seen.score });
+      const rec = scoreSeen.get(o.popKey)!;
+      const p = (now - rec.at) / SCORE_POP_MS;
+      if (rec.at && p < 1) {
+        const rest = SCORE_POP_MS * (1 - p);
+        const cx = num.x + num.width / 2;
+        num.setOrigin(0.5, 0.5).setX(cx).setScale(1 + 0.55 * (1 - p));
+        scene.tweens.add({ targets: num, scale: 1, duration: rest, ease: 'Back.easeOut' });
+        const up = scene.add
+          .text(sx + sw / 2, sy - 2 - sh * 0.5 * p, `+${rec.gain}`, { fontFamily: T.FONT, fontSize: `${Math.round(sh * 0.56)}px`, color: tc('white'), stroke: tc('outline'), strokeThickness: 4 })
+          .setOrigin(0.5, 1)
+          .setDepth(50)
+          .setAlpha(1 - p * 0.4);
+        scene.tweens.add({ targets: up, y: sy - 2 - sh * 0.5, alpha: 0, duration: rest, ease: 'Cubic.easeIn' });
+      }
+    }
     right = sx - 6;
   }
   // 가운데: 이름 · 꼬리표 · 점수 내역
@@ -1207,8 +1235,8 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
       return out;
     }
     const subOf = (pl: (typeof P)[number]) => pl.breakdown.map((l) => `${l.label} ${l.points}점`).join(' · ');
-    playerPanel(scene, L.oppPanel, { name: t.seatName(opp), avatar: t.seatAvatar(opp), score: op.score, tags: tagsOf(op, opp), sub: portrait ? undefined : subOf(op), turn: turnNow === opp, reserve: L.oppReserve });
-    playerPanel(scene, L.myPanel, { name: t.seatName(me), avatar: t.seatAvatar(me), score: mp.score, tags: tagsOf(mp, me), sub: subOf(mp), turn: turnNow === me });
+    playerPanel(scene, L.oppPanel, { name: t.seatName(opp), avatar: t.seatAvatar(opp), score: op.score, tags: tagsOf(op, opp), sub: portrait ? undefined : subOf(op), turn: turnNow === opp, reserve: L.oppReserve, popKey: `${t.room.id}:${opp}` });
+    playerPanel(scene, L.myPanel, { name: t.seatName(me), avatar: t.seatAvatar(me), score: mp.score, tags: tagsOf(mp, me), sub: subOf(mp), turn: turnNow === me, popKey: `${t.room.id}:${me}` });
     sayAnchor(t, opp, L.oppPanel, true);
     sayAnchor(t, me, L.myPanel, false);
 
@@ -1568,7 +1596,12 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
     const meLose = r.loser === t.resultSeat;
     // 점수 금액 + 뻑 보너스 (이긴 사람 기준)
     const total = r.amount + ppeoks.reduce((a, x) => a + (x.seat === r.winner ? x.bonus : -x.bonus), 0);
-    const lines = r.breakdown.map((l) => `<li><span>${esc(l.label)}</span><b>${l.points}점</b></li>`).join('');
+    // 셈 순서대로 하나씩 나타나게 (보여 주는 순서만: 숫자는 그대로). 자동으로 닫히기 전에 끝나도록 줄이 많으면 간격을 줄인다
+    const stepMs = Math.min(110, Math.round(800 / Math.max(1, r.breakdown.length + 3)));
+    let tallyAt = 180;
+    const tl = () => `class="tl" style="--d:${(tallyAt += stepMs)}ms"`;
+    const tlc = (cls: string) => `class="${cls} tl" style="--d:${(tallyAt += stepMs)}ms"`;
+    const lines = r.breakdown.map((l) => `<li ${tl()}><span>${esc(l.label)}</span><b>${l.points}점</b></li>`).join('');
     // 배수: '3고 ×2'는 최종 점수에 이미 들어 있다 (점수 내역에 한 줄로) → 계산식에는 나머지 배수만
     const isGoMul = (m: string) => /^\d+고 ×/.test(m);
     const muls = r.multipliers.filter((m) => !isGoMul(m)).map((m) => (m.includes('×') ? m : `${m} ×2`));
@@ -1576,12 +1609,12 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
       <div class="mg-res-head"><img src="${full(r.winner!)}" alt=""/><div><b>${meWin ? '이겼어요!' : meLose ? '졌어요…' : '판 끝!'}</b><span><span data-nobrand>${esc(name(r.winner!))}</span> 승리${r.samPpeok ? ' (삼뻑)' : r.chongtong ? ' (총통)' : ''}</span></div></div>
       <p class="mg-res-money ${meWin ? 'plus' : meLose ? 'minus' : ''}">${meWin ? '+' : meLose ? '-' : ''}${t.fmt(r.paid)}냥</p>
       <ul class="mg-res-lines">${lines}
-        ${r.goMultiplier > 1 ? `<li><span>${r.goCount}고</span><b>×${r.goMultiplier}</b></li>` : ''}
-        <li class="sum"><span>점수</span><b>${r.score}점</b></li></ul>
-      <div class="mg-res-calc"><i>${r.score}점</i><em>×</em><i>점당 ${t.fmt(r.baseUnit)}냥</i>${muls.map((m) => `<em>×</em><i class="mul">${esc(m)}</i>`).join('')}<em>=</em><b>${t.fmt(r.amount)}냥</b></div>
-      ${ppeokLines ? `<ul class="mg-res-lines">${ppeokLines}<li class="sum"><span>합계</span><b>${t.fmt(total)}냥</b></li></ul>` : ''}
-      ${r.paid < total ? `<p class="mg-res-note">가진 만큼만 ${t.fmt(r.paid)}냥</p>` : ''}
-    </div>`;
+        ${r.goMultiplier > 1 ? `<li ${tl()}><span>${r.goCount}고</span><b>×${r.goMultiplier}</b></li>` : ''}
+        <li ${tlc('sum')}><span>점수</span><b>${r.score}점</b></li></ul>
+      <div class="mg-res-calc"><i ${tl()}>${r.score}점</i><em>×</em><i ${tl()}>점당 ${t.fmt(r.baseUnit)}냥</i>${muls.map((m) => `<em>×</em><i ${tlc('mul')}>${esc(m)}</i>`).join('')}<em>=</em><b ${tl()}>${t.fmt(r.amount)}냥</b></div>
+      ${ppeokLines ? `<ul ${tlc('mg-res-lines')}>${ppeokLines}<li class="sum"><span>합계</span><b>${t.fmt(total)}냥</b></li></ul>` : ''}
+      ${r.paid < total ? `<p ${tlc('mg-res-note')}>가진 만큼만 ${t.fmt(r.paid)}냥</p>` : ''}
+    </div>`.replace('class="mg-res-money ', `style="--d:${tallyAt + stepMs}ms" class="tl mg-res-money `);
   },
 
   // 컷인은 그 사건이 든 차례의 연출에 맞춰 띄운다 (내 뻑이 상대 차례 연출까지 끝난 뒤에 뜨지 않게)
@@ -1590,6 +1623,28 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
     const ms = sweepTable(t.scene, pilePos, { stagger: 22, dur: 300, onStart: (i) => i % 5 === 0 && sfx('deal', { volume: 0.45 }) });
     sweepUntil = performance.now() + ms + 200;
     return ms;
+  },
+
+  // 컷인 이펙트 세기: 내가 부른 반가운 컷인만 (상대의 고 · 폭탄, 박, 뻑, 나가리는 컷인만. 스톱은 결과 창이 승리 이펙트를 낸다)
+  // 총통 · 5광 = 잭팟, 폭탄 · 판쓸이 · 3고부터 = 큰 승리, 고 · 흔들기 · 자뻑 = 승리
+  cutinFx: (ev, t: Ctx) => {
+    if (t.mySeat === null || ev.seat !== t.mySeat) return null;
+    switch (ev.t) {
+      case 'chongtong':
+      case 'capture':
+        return 'jackpot';
+      case 'bomb':
+      case 'sseul':
+        return 'big';
+      case 'go':
+        return (Number(ev.count) || 0) >= 3 ? 'big' : 'win';
+      case 'shake':
+        return 'win';
+      case 'ppeok_eat':
+        return ev.own ? 'win' : null;
+      default:
+        return null;
+    }
   },
 
   cutinDelay(ev) {

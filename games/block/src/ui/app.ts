@@ -12,6 +12,7 @@ import { ApiError, kstDay, missionView, type BlockApi, type BlockInfo, type Fini
 import { loadDuel, takeDuelParam, type DuelModule, type PuzzleLeagueModule } from '../net/world.ts';
 import { createMissionWatch, missionsHtml } from './missions.ts';
 import { createFx } from './fx.ts';
+import { bump, confetti, countUp, reduced } from './juice.ts';
 import { rr, tile } from './tiles.ts';
 import { artVersion, boardArt, decorateBoard, theme } from './themes.ts';
 import { openThemes } from './theme-shop.ts';
@@ -199,10 +200,18 @@ export function startApp(opts: AppOpts) {
     }
     return missionView(today, {}, [], false, 0, 0, []);
   }
+  /** 점수 띠에 마지막으로 보낸 점수 (굴림의 출발점) */
+  let hudScore = 0;
   function hud() {
     if (!G) return;
     $('bestLabel').textContent = duelId ? '⚔️ 도전장' : leagueWeek ? '🏆 리그' : dailyDay ? '📅 오늘' : '👑 최고';
-    $('scoreNum').textContent = fmt(G.score);
+    // 점수: 굴러 올라가며 톡 튄다 (새 판 · 움직임 줄이기는 바로)
+    if (G.score !== hudScore) {
+      const from = G.score > hudScore ? hudScore : G.score;
+      hudScore = G.score;
+      countUp($('scoreNum'), from, G.score, fmt, 320);
+      if (from !== G.score) bump($('scoreNum'));
+    } else if (!$('scoreNum').textContent) $('scoreNum').textContent = fmt(G.score);
     $('bestNum').textContent = fmt(Math.max(bestAtStart, G.score));
     $('bestBox').classList.toggle('beat', passedBest);
   }
@@ -275,6 +284,7 @@ export function startApp(opts: AppOpts) {
     // 리그 판은 하루 미션에 세지 않는다 (서버도 세지 않음)
     watch = createMissionWatch(isLeague || duel ? null : todayMissions(), m => { toast(`🎯 미션 달성! ${missionText(m)}`, 2600); sfx('coin', { delay: 200 }); });
     bestAtStart = best; passedBest = false; dieT = 0; lastResult = null;
+    hudScore = 0; $('scoreNum').textContent = '0'; sweeps = []; partyDone = false;
     pops = []; lands.clear(); trayPop = [1, 1, 1].map(() => 0); fx.clear(); drag = null; kb = null; shake = 0;
     phase = 'play';
     $('home').classList.add('hidden'); $('game').classList.remove('hidden');
@@ -376,8 +386,8 @@ export function startApp(opts: AppOpts) {
       <div class="score ${newBest ? 'big' : ''}">${fmt(st.score)}</div>
       <div class="stats">
         <div><small>${day ? '오늘 최고' : '최고 점수'}</small><b>${fmt(best)}</b></div>
-        <div><small>지운 줄</small><b>${fmt(st.lines)}</b></div>
-        <div><small>최대 콤보</small><b>${fmt(st.maxCombo)}</b></div>
+        <div><small>지운 줄</small><b data-roll="lines">${fmt(st.lines)}</b></div>
+        <div><small>최대 콤보</small><b data-roll="combo">${fmt(st.maxCombo)}</b></div>
       </div>
       ${rankLine}${coin}${mis}
       <div class="row"><button class="btn primary" id="rAgain">다시 하기</button></div>
@@ -387,7 +397,17 @@ export function startApp(opts: AppOpts) {
       el.querySelector('#rRank')!.addEventListener('click', () => void openRank());
     });
     if (newBest && !waiting) { const sc = el('score'); sc?.classList.add('stamp'); }
+    if (waiting) rollResult(st);
+    // 최고 기록: 색종이 (한 판에 한 번)
+    if (newBest && !partyDone) { partyDone = true; confetti($('overlay')); }
     if (mv?.gained) sfx('coin', { delay: 300 });
+  }
+  /** 결과 창이 처음 뜰 때: 점수 · 지운 줄 · 콤보가 굴러 올라간다 (기록 확인이 끝나 다시 그릴 때는 그대로) */
+  function rollResult(st: BlockState) {
+    countUp(el('score'), 0, st.score, fmt, 700);
+    const pop = $('pop');
+    countUp(pop.querySelector<HTMLElement>('[data-roll=lines]'), 0, st.lines, fmt, 500);
+    countUp(pop.querySelector<HTMLElement>('[data-roll=combo]'), 0, st.maxCombo, fmt, 500);
   }
   /** 퍼즐 주간리그 판의 결과: 리그 기록 · 순위만 (최고 기록 · 해피코인 · 주간 순위 · 미션 없음). 다시 하기 = 보통 판 */
   function renderLeagueResult(st: BlockState, res: FinishResult | null, waiting: boolean, why: string) {
@@ -400,8 +420,8 @@ export function startApp(opts: AppOpts) {
       <div class="score">${fmt(st.score)}</div>
       <div class="stats">
         <div><small>리그 순위</small><b>${res?.league?.recorded && res.league.place ? res.league.place + '위' : '-'}</b></div>
-        <div><small>지운 줄</small><b>${fmt(st.lines)}</b></div>
-        <div><small>최대 콤보</small><b>${fmt(st.maxCombo)}</b></div>
+        <div><small>지운 줄</small><b data-roll="lines">${fmt(st.lines)}</b></div>
+        <div><small>최대 콤보</small><b data-roll="combo">${fmt(st.maxCombo)}</b></div>
       </div>
       ${line}<div id="rLeague"></div>
       <div class="row"><button class="btn primary" id="rAgain">보통 판 하기</button></div>
@@ -413,6 +433,7 @@ export function startApp(opts: AppOpts) {
       el.querySelector('#rHome')!.addEventListener('click', toHome);
       el.querySelector('#rRank')!.addEventListener('click', () => void openLeagueRank());
     });
+    if (waiting) rollResult(st);
   }
   /** 도전장 판의 결과: 내 점수 + 승패 / 상대 기다리는 중 (shared/duel.js duelResultEl). 다시 하기 = 보통 판 */
   function renderDuelResult(st: BlockState, res: FinishResult | null, waiting: boolean, why: string) {
@@ -424,8 +445,8 @@ export function startApp(opts: AppOpts) {
     popup(`<h3>⚔️ 도전장 끝</h3>
       <div class="score">${fmt(st.score)}</div>
       <div class="stats">
-        <div><small>지운 줄</small><b>${fmt(st.lines)}</b></div>
-        <div><small>최대 콤보</small><b>${fmt(st.maxCombo)}</b></div>
+        <div><small>지운 줄</small><b data-roll="lines">${fmt(st.lines)}</b></div>
+        <div><small>최대 콤보</small><b data-roll="combo">${fmt(st.maxCombo)}</b></div>
       </div>
       ${line}<div id="rDuel"></div>
       <div class="row"><button class="btn primary" id="rAgain">보통 판 하기</button></div>
@@ -436,6 +457,7 @@ export function startApp(opts: AppOpts) {
       el.querySelector('#rAgain')!.addEventListener('click', () => void startRun());
       el.querySelector('#rHome')!.addEventListener('click', toHome);
     });
+    if (waiting) rollResult(st);
   }
   async function openLeagueRank() {
     try {
@@ -456,6 +478,10 @@ export function startApp(opts: AppOpts) {
   const lands = new Map<number, number>();
   let trayPop = [0, 0, 0];
   let shake = 0;
+  /** 지운 줄을 훑는 빛 (가로 row / 세로, i = 줄 번호, t 0→1) */
+  let sweeps: { row: boolean; i: number; t: number }[] = [];
+  /** 이번 판 결과 창의 색종이를 이미 터뜨렸나 */
+  let partyDone = false;
   const fx = createFx();
 
   function doPlace(slot: number, r: number, c: number) {
@@ -492,6 +518,12 @@ export function startApp(opts: AppOpts) {
       }
       sfx('blockClear', { rate: Math.min(2, 1 + (n - 1) * 0.14 + Math.max(0, ev.combo - 1) * 0.06) });
       if (n >= 2) shake = Math.max(shake, 4 + n * 2);
+      else if (!reduced()) shake = Math.max(shake, 2.5);
+      // 지운 줄을 따라 빛이 훑고 지나간다
+      if (!reduced()) {
+        for (const r0 of ev.rows) sweeps.push({ row: true, i: r0, t: 0 });
+        for (const c0 of ev.cols) sweeps.push({ row: false, i: c0, t: 0 });
+      }
       // 정령 마당: 지운 줄에 있던 정령들이 기뻐한다 (콤보 3 이상이면 모두 뜀)
       const cnt: Record<string, number> = {};
       for (const q of ev.cleared) { const k = SPIRITS[q.spirit]; cnt[k] = (cnt[k] ?? 0) + 1; }
@@ -499,10 +531,12 @@ export function startApp(opts: AppOpts) {
       if (ev.combo >= 3) scene.cheer();
       const cx = ev.cols.length && !ev.rows.length ? (ev.cols[0] + 0.5) * S : sx;
       const cy = ev.rows.length ? (ev.rows[0] + 0.5) * S : sy;
-      const label = '+' + fmt(ev.linePoints + ev.placePoints), half = label.length * 22 * 0.3 + 6;
+      // 여러 줄일수록 글자가 커진다
+      const lsize = Math.min(40, 22 + (n - 1) * 6);
+      const label = '+' + fmt(ev.linePoints + ev.placePoints), half = label.length * lsize * 0.3 + 6;
       // 맨 윗줄: 글자가 떠오르며 판 위로 잘리지 않게 30px 더 내린다
       labelY = Math.max(S * 0.5 + 30, cy - S * 0.2);
-      fx.text(label, Math.min(BW - half, Math.max(half, cx)), labelY, 22, WHITE);
+      fx.text(label, Math.min(BW - half, Math.max(half, cx)), labelY, lsize, WHITE);
     } else {
       fx.text('+' + ev.placePoints, sx, sy - S * 0.3, 15, CREAM, undefined, 1.6);
     }
@@ -745,6 +779,24 @@ export function startApp(opts: AppOpts) {
         x.restore();
       }
     }
+    // 지운 줄 빛: 줄 전체가 번쩍 → 밝은 띠가 줄을 따라 지나간다
+    if (sweeps.length) {
+      sweeps = sweeps.filter(w => w.t < 1);
+      x.save(); x.globalCompositeOperation = 'lighter';
+      for (const w of sweeps) {
+        w.t += 0.045 * k;
+        const t = Math.min(1, w.t), fade = 1 - t;
+        x.fillStyle = `rgba(255,250,220,${0.5 * fade * fade})`;
+        if (w.row) { rr(x, 1, w.i * S + 1, BW - 2, S - 2, S * 0.2); x.fill(); } else { rr(x, w.i * S + 1, 1, S - 2, BW - 2, S * 0.2); x.fill(); }
+        const band = S * 1.6, pos = -band + (BW + band * 2) * t;
+        const g = w.row ? x.createLinearGradient(pos - band, 0, pos + band, 0) : x.createLinearGradient(0, pos - band, 0, pos + band);
+        g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, `rgba(255,255,255,${0.85 * fade})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = g;
+        if (w.row) x.fillRect(Math.max(0, pos - band), w.i * S + 2, Math.min(BW, pos + band) - Math.max(0, pos - band), S - 4);
+        else x.fillRect(w.i * S + 2, Math.max(0, pos - band), S - 4, Math.min(BW, pos + band) - Math.max(0, pos - band));
+      }
+      x.restore();
+    }
     decorateBoard(x, BW, T, false);
     // 지워지는 정령: 한 칸씩 차례로 튀어 오르며 사라짐
     pops = pops.filter(p => p.t < 1);
@@ -837,7 +889,7 @@ export function startApp(opts: AppOpts) {
         if (dieT > SIZE * 0.09 + 0.7) void finishRun();
       }
       // 멈춤 · 결과 화면에서 연출이 다 끝나면 판은 그대로 두고 다시 그리지 않는다
-      const still = (phase === 'paused' || phase === 'result') && !pops.length && !fx.busy() && !drag && shake === 0 && !lands.size;
+      const still = (phase === 'paused' || phase === 'result') && !pops.length && !sweeps.length && !fx.busy() && !drag && shake === 0 && !lands.size;
       if (!still || !drewStill || needRedraw) { drawBoard(T0, k); drawTray(k); needRedraw = false; }
       drewStill = still;
       drawDrag(k);

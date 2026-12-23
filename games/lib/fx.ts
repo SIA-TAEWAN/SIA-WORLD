@@ -66,6 +66,7 @@ let layer: HTMLElement | null = null;
 const free: HTMLElement[] = [];
 let ringEl: HTMLElement | null = null;
 let flashEl: HTMLElement | null = null;
+let dimEl: HTMLElement | null = null;
 
 function ensureLayer(): HTMLElement {
   if (layer?.isConnected) return layer;
@@ -84,7 +85,9 @@ function ensureLayer(): HTMLElement {
   ringEl.className = 'fx-ring';
   flashEl = document.createElement('b');
   flashEl.className = 'fx-flash';
-  layer.append(ringEl, flashEl);
+  dimEl = document.createElement('b');
+  dimEl.className = 'fx-dim';
+  layer.append(ringEl, flashEl, dimEl);
   return layer;
 }
 
@@ -169,15 +172,26 @@ export function shake(el: HTMLElement | null, px = 4) {
 }
 
 /**
- * 중요한 순간 한 번: 세기에 따라 파티클 → (큰 승리부터) 고리 · 번쩍 → (잭팟) 흔들기.
+ * 중요한 순간 한 번: 세기에 따라 파티클 + 고리(승리는 작게) → (큰 승리부터) 번쩍 → (잭팟) 흔들기.
  * 네 게임이 같은 세기 단계를 쓴다 (승리 · 블랙잭 · 큰 족보 · 잭팟 · 룰렛 당첨)
  */
 export function celebrate(x: number, y: number, level: FxLevel = 'win', shakeEl: HTMLElement | null = null) {
   burst(x, y, level);
+  // 보통 승리도 작은 고리 하나 (번쩍 · 흔들기는 큰 승리부터: 단계가 눈에 구분되게)
+  ring(x, y, level === 'jackpot' ? 240 : level === 'big' ? 180 : 110);
   if (level === 'win') return;
-  ring(x, y, level === 'jackpot' ? 240 : 180);
   flash(level === 'jackpot' ? 0.35 : 0.22);
   if (level === 'jackpot') shake(shakeEl);
+}
+
+/**
+ * 진 판: 화면이 아주 잠깐 살짝 어두워지고 판이 조금 내려앉았다 돌아온다 (벌주는 느낌 없이 가볍게. 흔들지 않는다)
+ */
+export function sigh(el: HTMLElement | null = null) {
+  if (reduced() || typeof document === 'undefined') return;
+  ensureLayer();
+  dimEl!.animate([{ opacity: 0 }, { opacity: 0.2, offset: 0.3 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' });
+  el?.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(3px)', offset: 0.35 }, { transform: 'translateY(0)' }], { duration: 420, easing: 'ease-out' });
 }
 
 /** 요소의 화면 가운데 */

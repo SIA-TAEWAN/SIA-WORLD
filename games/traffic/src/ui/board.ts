@@ -62,6 +62,8 @@ export interface PieceLook {
   bobPhase?: number;
   /** 흔들림 (막은 쪽) */
   wobble?: number;
+  /** 출발 폴짝 0~1 (발을 기준으로 위로 늘어난다) */
+  hop?: number;
   alpha?: number;
 }
 
@@ -84,6 +86,12 @@ export function pushPiece(out: Sprite[], x: Ctx, b: Board, g: Geo, p: Piece, id:
     const cx = R + (m.cell % b.w + 0.5 + dx * off) * S + wob;
     const fy = R + (Math.floor(m.cell / b.w) + 0.5 + dy * off) * S + S * FOOT_Y;
     const size = S * (m.lead ? LEAD_SIZE : BABY_SIZE);
-    out.push({ y: fy, draw: () => drawFriend(x, id, cx, fy - bob, size, { face, frame }, shadow, look.alpha ?? 1) });
+    const hop = look.hop ?? 0;
+    out.push({ y: fy, draw: () => {
+      if (!hop) { drawFriend(x, id, cx, fy - bob, size, { face, frame }, shadow, look.alpha ?? 1); return; }
+      x.save(); x.translate(cx, fy); x.scale(1 - hop * 0.12, 1 + hop * 0.2); x.translate(-cx, -fy);
+      drawFriend(x, id, cx, fy - bob - hop * S * 0.1, size, { face, frame }, shadow, look.alpha ?? 1);
+      x.restore();
+    } });
   });
 }

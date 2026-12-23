@@ -30,6 +30,38 @@ const PRAISE = ['좋아요!', '멋져요!', '대단해요!'];
 /** 마우스 쓰는 기기: 판 아래에 키 안내 */
 const FINE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: fine)').matches;
 /** 걸어 나가는 빠르기 (칸 / 초) · 부딪히러 가는 빠르기 · 튕겨 돌아오는 빠르기 */
+/** 움직임 줄이기 설정: 화면만의 연출(들썩 · 색종이 · 숫자 톡)을 하지 않는다 */
+const REDUCED = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** 출발할 때 폴짝 뛰는 시간 (초) */
+const HOP_T = 0.2;
+const CONFETTI = ['var(--primary)', 'var(--pink)', 'var(--sky-top)', 'var(--win)', 'var(--white)'];
+/** 숫자 톡 (화면만) */
+function bump(el: HTMLElement) {
+  if (REDUCED || !el.animate) return;
+  el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 240, easing: 'ease-out' });
+}
+/** 색종이 (판 깨기 창). 끝나면 스스로 지운다 */
+function confetti(n: number) {
+  if (REDUCED || typeof document === 'undefined' || !document.body.animate) return;
+  for (const old of document.querySelectorAll('.confetti')) old.remove();
+  const box = document.createElement('div'); box.className = 'confetti'; box.setAttribute('aria-hidden', 'true');
+  const W = innerWidth, H = innerHeight;
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement('i');
+    c.style.background = CONFETTI[i % CONFETTI.length];
+    if (i % 3 === 0) c.style.borderRadius = '50%';
+    box.append(c);
+    const x0 = W / 2 + (Math.random() - 0.5) * 80, y0 = H * 0.4;
+    const dx = (Math.random() - 0.5) * Math.min(W, 480) * 0.95, up = 90 + Math.random() * 170, rot = (Math.random() - 0.5) * 900;
+    c.animate([
+      { transform: `translate(${x0}px,${y0}px) rotate(0deg) scale(.4)`, opacity: 1 },
+      { transform: `translate(${x0 + dx * 0.7}px,${y0 - up}px) rotate(${rot * 0.5}deg) scale(1)`, opacity: 1, offset: 0.35, easing: 'ease-in' },
+      { transform: `translate(${x0 + dx}px,${y0 + H * 0.5}px) rotate(${rot}deg) scale(.9)`, opacity: 0 },
+    ], { duration: 1500 + Math.random() * 700, delay: Math.random() * 180, easing: 'cubic-bezier(.2,.7,.4,1)', fill: 'both' });
+  }
+  document.body.append(box);
+  setTimeout(() => box.remove(), 2700);
+}
 const EXIT_V = 9, BUMP_V = 10, BACK_V = 6;
 /** 부딪힌 뒤 멈춰 있는 시간 (초) */
 const HIT_HOLD = 0.32;
@@ -66,7 +98,7 @@ type Phase = 'home' | 'play' | 'paused' | 'clearing' | 'failing' | 'failed' | 'r
 
 /** 조각 하나의 연출 */
 type Anim =
-  | { kind: 'exit'; dir: Dir; t: number; total: number; dustT: number }
+  | { kind: 'exit'; dir: Dir; t: number; total: number; dustT: number; edge: number; ex: number; ey: number; out: boolean }
   | { kind: 'bump'; dir: Dir; t: number; reach: number; goT: number; backT: number; hit: boolean; blocker: number | null; hx: number; hy: number };
 
 const store = {
@@ -152,6 +184,10 @@ export function startApp(opts: AppOpts) {
   let parade: { t: number; ids: string[]; dur: number } | null = null;
   let clearWait = 0;
   let shake = 0;
+  /** 부딪히지 않고 이어서 빼낸 수 (화면 칭찬용, 기록에는 들어가지 않는다) */
+  let streak = 0;
+  /** 화면에 보이던 남은 친구 수 (줄어들 때 숫자가 톡) */
+  let shownLeft = -1;
   let autoT = 0;
   const timers: { at: number; fn: () => void }[] = [];
   const later = (sec: number, fn: () => void) => timers.push({ at: T0 + sec, fn });
@@ -306,6 +342,8 @@ export function startApp(opts: AppOpts) {
     });
     hs.setAttribute('aria-label', `하트 ${shownHearts}개`);
     $('leftNum').textContent = fmt(G.left);
+    if (shownLeft >= 0 && G.left < shownLeft) bump($('leftNum'));
+    shownLeft = G.left;
     $('restartBtn').toggleAttribute('disabled', !G.log.length || phase !== 'play');
     $('restartBtn').classList.toggle('hidden', !!run?.league);
   }
@@ -317,6 +355,7 @@ export function startApp(opts: AppOpts) {
   }
   function popup(html: string, bind?: (el: HTMLElement) => void) {
     const pop = $('pop'); pop.innerHTML = html; $('overlay').classList.remove('hidden');
+    pop.classList.remove('win-in', 'fail-in');
     bind?.(pop);
     for (const b of pop.querySelectorAll('.btn')) b.addEventListener('click', () => sfx('click'), true);
     (pop.querySelector('.btn.primary') as HTMLElement | null)?.focus({ preventScroll: true });
@@ -433,7 +472,7 @@ export function startApp(opts: AppOpts) {
   }
   /** 연출을 지금 상태로 바로 맞춘다 */
   function resetVisual() {
-    anims = new Map(); wobble = new Map(); parade = null; clearWait = 0; shake = 0; autoT = 0;
+    anims = new Map(); wobble = new Map(); parade = null; clearWait = 0; shake = 0; autoT = 0; streak = 0; shownLeft = -1;
     lastResult = null; fx.clear(); timers.length = 0;
     shownHearts = G?.hearts ?? HEARTS;
     exited = G ? G.board.pieces.map((_, i) => i).filter(i => G!.gone[i]).map(idOf) : [];
@@ -534,6 +573,8 @@ export function startApp(opts: AppOpts) {
     if (!G || !run || phase !== 'clearing') return;
     phase = 'result';
     renderResult(G, run, lastResult, !!finishing);
+    // 처음 뜰 때만: 도장 · 차례로 등장 · 색종이 (기록이 도착해 다시 그릴 때는 되풀이하지 않는다)
+    $('pop').classList.add('win-in'); confetti(28);
   }
   function renderResult(st: TrafficState, r: StartResult, res: FinishResult | null, waiting: boolean) {
     if (r.league) { renderLeagueResult(st, r, res, waiting); return; }
@@ -563,7 +604,7 @@ export function startApp(opts: AppOpts) {
       <div class="row"><button class="btn primary" id="rNext">${last ? '모두 깼어요' : '다음 판 ▶'}</button></div>
       <div class="row"><button class="btn" id="rHome">메인</button><button class="btn" id="rRank">🏆 랭킹</button></div>`, el => {
       const fc = el.querySelector('#rFaces')!;
-      for (const id of exited.slice(0, 14)) fc.append(faceImg(id, 30));
+      exited.slice(0, 14).forEach((id, i) => { const f = faceImg(id, 30); f.style.animationDelay = `${0.15 + i * 0.04}s`; fc.append(f); });
       el.querySelector('#rNext')!.addEventListener('click', () => {
         if (r.test) { toHome(); return; }
         if (last) { showAllCleared(); return; }
@@ -593,7 +634,7 @@ export function startApp(opts: AppOpts) {
       ${line}<div id="rLeague"></div>
       <div class="row"><button class="btn primary" id="rHome">메인</button><button class="btn" id="rRank">🏆 리그 순위</button></div>`, el => {
       const fc = el.querySelector('#rFaces')!;
-      for (const id of exited.slice(0, 14)) fc.append(faceImg(id, 30));
+      exited.slice(0, 14).forEach((id, i) => { const f = faceImg(id, 30); f.style.animationDelay = `${0.15 + i * 0.04}s`; fc.append(f); });
       const lg = res?.verified && leagueMod ? leagueMod.puzzleLeagueResultEl(LEAGUE_GAME, res.league ?? null) : null;
       if (lg) el.querySelector('#rLeague')!.replaceWith(lg);
       el.querySelector('#rHome')!.addEventListener('click', toHome);
@@ -649,6 +690,7 @@ export function startApp(opts: AppOpts) {
       });
       el.querySelector('#fHome')!.addEventListener('click', toHome);
     });
+    $('pop').classList.add('fail-in');
   }
   async function openRank() {
     if (local) { toast('테스트 모드에서는 랭킹이 없어요'); return; }
@@ -672,8 +714,15 @@ export function startApp(opts: AppOpts) {
       } else if (!(r.result === 'exit' && r.solved)) saveResume(lsStore, resumeWho(run), stage, logOf(G), run.run);
     }
     if (r.result === 'exit') {
-      anims.set(piece, { kind: 'exit', dir, t: 0, total: r.dist + p.len + ROAD + 1.6, dustT: 0 });
+      // 대장 머리가 판 가장자리를 넘는 곳 (거기서 반짝)
+      const hd = heads(p).find(h => h.dir === dir) ?? heads(p)[0];
+      const [dx, dy] = VEC[dir];
+      const hx = hd.cell % G.board.w + 0.5, hy = Math.floor(hd.cell / G.board.w) + 0.5;
+      anims.set(piece, { kind: 'exit', dir, t: 0, total: r.dist + p.len + ROAD + 1.6, dustT: 0, edge: r.dist + 0.5, ex: hx + dx * (r.dist + 0.5), ey: hy + dy * (r.dist + 0.5), out: false });
       exited.push(idOf(piece));
+      // 이어서 빼내면 칭찬 숫자가 커진다 (화면만)
+      streak++;
+      if (streak >= 3 && !r.solved) fx.text(`×${streak}`, g.R + hx * g.S, g.R + (hy - 0.75) * g.S, Math.min(34, 16 + streak * 2), streak >= 6 ? TEXT_PINK : GOLD_LIGHT, 'streak', 1.5);
       sfx('trafficGo', { rate: 0.9 + Math.random() * 0.25 }); vibe(15);
       if (stage === 1) hideTip();
       if (r.solved) onSolved();
@@ -687,6 +736,7 @@ export function startApp(opts: AppOpts) {
         blocker: r.blocker.piece, hx: hd.cell % w + 0.5 + dx * (r.dist + 0.5), hy: Math.floor(hd.cell / w) + 0.5 + dy * (r.dist + 0.5),
       });
       sfx('click', { volume: 0.5 });
+      streak = 0;
       if (r.failed) phase = 'failing';
     }
     if (G.taps >= 3 && stage !== 1) hideTip();
@@ -842,7 +892,15 @@ export function startApp(opts: AppOpts) {
         pushPiece(items, x, b, g, p, id, { bobPhase: i * 1.3, wobble: wobble.get(i) }, T, fl.shadow);
       } else if (a.kind === 'exit') {
         const off = Math.max(0, a.t * EXIT_V - 0.05);
-        pushPiece(items, x, b, g, p, id, { dir: a.dir, off, turn: true, walk: true }, T, fl.shadow);
+        // 출발: 폴짝 (위로 늘었다 돌아온다)
+        const hop = !REDUCED && a.t < HOP_T ? Math.sin((a.t / HOP_T) * Math.PI) : 0;
+        pushPiece(items, x, b, g, p, id, { dir: a.dir, off, turn: true, walk: true, hop }, T, fl.shadow);
+        // 판을 벗어나는 순간: 가장자리에서 반짝 + 고리
+        if (!a.out && a.t * EXIT_V >= a.edge) {
+          a.out = true;
+          const X = g.R + a.ex * g.S, Y = g.R + a.ey * g.S;
+          fx.sparkle(X, Y, 7, g.S); fx.burst('#FFD34D', X, Y, 6, g.S); fx.ring(X, Y, g.S);
+        }
         // 먼지 💨 (꼬리 뒤)
         a.dustT -= dt;
         if (a.dustT <= 0 && off < a.total - 1) {

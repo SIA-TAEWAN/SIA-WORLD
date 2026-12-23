@@ -34,7 +34,9 @@ body[data-theme=xmas]::before{background-image:url(./art/bg-xmas.webp)}
 #logoArt{display:block;width:220px;height:120px;margin:0 auto 6px}
 .panel{background:var(--panel);border:3px solid var(--ink);border-radius:18px;box-shadow:0 5px 0 var(--ink)}
 .btn{font-size:18px;background:var(--white);border:3px solid var(--ink);border-radius:14px;padding:8px 18px;min-height:48px;box-shadow:0 4px 0 var(--ink);cursor:pointer}
-.btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+/* 누르면 쑥 들어갔다가 손을 떼면 통 튀어 돌아온다 */
+.btn{transition:transform .22s cubic-bezier(.3,1.9,.5,1),box-shadow .16s ease-out}
+.btn:active{transform:translateY(3px) scale(.96);box-shadow:0 1px 0 var(--ink);transition-duration:.05s}
 .btn.primary{background:linear-gradient(var(--primary-light),var(--primary) 55%,var(--primary-deep));font-size:22px}
 .btn.big{display:block;width:100%;max-width:300px;margin:14px auto 10px;font-size:30px;min-height:68px;border-radius:20px}
 .btn:focus-visible{outline:3px solid var(--white);outline-offset:2px}
@@ -153,3 +155,19 @@ body[data-theme=xmas] #board{outline:4px dashed #e0303a;outline-offset:0;box-sha
 .pop .missions.compact .mhead b{font-size:16px}
 .pop .missions.compact .mtext{font-size:13px}
 @media (prefers-reduced-motion:reduce){.mrow.fresh{animation:none}}
+/* 손맛: 점수 톡 튀기 · 화면 바뀜 · 창 뜨기 · 색종이 (src/ui/juice.ts). 모두 한 번 하고 멈춘다 */
+.scorebox b{display:inline-block}
+.bump{animation:bump .3s cubic-bezier(.3,1.7,.5,1)}
+@keyframes bump{35%{transform:scale(1.28)}}
+#home:not(.hidden),#game:not(.hidden){animation:scrin .22s ease-out}
+@keyframes scrin{from{opacity:0}}
+.overlay:not(.hidden){animation:dimin .18s ease-out}
+@keyframes dimin{from{background:transparent}}
+.pop{animation:pop .32s cubic-bezier(.3,1.5,.5,1)}
+.pop .stats div{animation:statin .3s cubic-bezier(.3,1.5,.5,1) both}
+.pop .stats div:nth-child(2){animation-delay:.07s}
+.pop .stats div:nth-child(3){animation-delay:.14s}
+@keyframes statin{from{transform:translateY(8px) scale(.9);opacity:0}}
+.confetti{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}
+.confetti i{position:absolute;left:0;top:0;width:9px;height:13px;border-radius:2px;will-change:transform,opacity}
+@media (prefers-reduced-motion:reduce){.btn{transition:none}.bump,#home:not(.hidden),#game:not(.hidden),.overlay:not(.hidden),.pop .stats div{animation:none}}
