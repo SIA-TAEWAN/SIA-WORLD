@@ -56,6 +56,9 @@ export const GAMES: SmokeGame[] = [
   { dir: 'siege', name: '공성전', landscape: true, start: ['#soloBtn', 'button.stage >> nth=0', '#goBtn'] },
   // 친구 방에 테스트용 봇 상대 → 둘 다 준비 → 락스텝 대전
   { dir: 'siege', name: '공성전 대전(봇)', landscape: true, query: '?local=1&bot=1', start: ['#roomReady'], play: 5000 },
+  { dir: 'siege', name: '공성전 무한 방어', landscape: true, query: '?local=1&all=1', start: ['#endlessBtn', '#goBtn'], play: 4000 },
+  { dir: 'siege', name: '공성전 오늘의 도전', landscape: true, query: '?local=1&all=1', start: ['#dailyBtn', '#goBtn'], play: 4000 },
+  { dir: 'siege', name: '공성전 밴(봇)', landscape: true, query: '?local=1&bot=1&ban=1', start: ['#roomReady', '.bancard >> nth=1'], play: 5000 },
   // 첫 임무 출격 (Three.js — CI 는 GPU 없이 그려 느리다: 게임이 알아채고 절반 크기로 그린다)
   { dir: 'ace3d', name: '에이스 3D', landscape: true, start: ['button.mission >> nth=0'] },
   // 연습 → 팀 짜기 → 경기 시작

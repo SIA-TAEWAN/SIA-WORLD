@@ -729,19 +729,22 @@ export async function getPangRanking(meId = null) {
   return { rows, mine, total };
 }
 /**
- * 시아공성전 랭킹. kind 'stage' = siege_stage_ranking (모은 별 → 깬 판 수 → 먼저), 'pvp' = siege_pvp_ranking (빠른 대전 점수 → 먼저).
- * → { rows: 상위 100명 [{ key, nickname, stars, cleared, rating, tier, wins, losses, draws, heroes, at, place }], mine: 내 줄(100위 밖이어도) | null, total }
+ * 시아공성전 랭킹. kind 'stage' = siege_stage_ranking (모은 별 → 깬 판 수 → 먼저), 'pvp' = siege_pvp_ranking (빠른 대전 점수 → 먼저),
+ * 'endless' = siege_endless_ranking (무한 방어 버틴 틱 → 먼저, 20261223112024_siege_fun.sql).
+ * → { rows: 상위 100명 [{ key, nickname, stars, cleared, rating, tier, wins, losses, draws, heroes, ticks, at, place }], mine: 내 줄(100위 밖이어도) | null, total }
  */
 export async function getSiegeRanking(kind = 'stage', meId = null) {
   const pvp = kind === 'pvp';
-  const cols = pvp ? 'user_id,nickname,rating,tier,wins,losses,draws,top_heroes,reached_at,place,total' : 'user_id,nickname,total_stars,cleared,reached_at,place,total';
-  const view = () => supabase.from(pvp ? 'siege_pvp_ranking' : 'siege_stage_ranking');
+  const endless = kind === 'endless';
+  const cols = pvp ? 'user_id,nickname,rating,tier,wins,losses,draws,top_heroes,reached_at,place,total'
+    : endless ? 'user_id,nickname,ticks,reached_at,place,total' : 'user_id,nickname,total_stars,cleared,reached_at,place,total';
+  const view = () => supabase.from(pvp ? 'siege_pvp_ranking' : endless ? 'siege_endless_ranking' : 'siege_stage_ranking');
   const { data, error } = await view().select(cols).order('place', { ascending: true }).limit(DEFENSE_TOP);
   if (error) throw new Error('랭킹을 불러오지 못했어요');
   const map = (r) => ({
     key: r.user_id, nickname: r.nickname, stars: Number(r.total_stars ?? 0), cleared: Number(r.cleared ?? 0),
     rating: Number(r.rating ?? 0), tier: r.tier ?? '', wins: Number(r.wins ?? 0), losses: Number(r.losses ?? 0), draws: Number(r.draws ?? 0),
-    heroes: Array.isArray(r.top_heroes) ? r.top_heroes : [], at: r.reached_at, place: Number(r.place),
+    heroes: Array.isArray(r.top_heroes) ? r.top_heroes : [], ticks: Number(r.ticks ?? 0), at: r.reached_at, place: Number(r.place),
   });
   const rows = (data ?? []).map(map);
   let mine = meId ? (rows.find((r) => r.key === meId) ?? null) : null;
@@ -2042,23 +2045,37 @@ export function openRanking({ meId = null, first = null } = {}) {
       if (shown === 'pang') $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
-  /** 시아공성전: 공략(별 · 깬 판 수) · 공성대전(점수 · 등급 · 승패 · 자주 쓴 영웅). 상위 100명 + 내 순위 */
-  async function showSiege(kind) {
-    const tab = kind === 'pvp' ? 'siegepvp' : 'siege';
-    $('.note').textContent = `${(kind === 'pvp' ? SIEGEPVP_INFO : SIEGE_INFO).note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
+  /** 공성 탭 안의 방식: 'stage' 공략 · 'endless' 무한 방어 (고르기 단추는 이 탭의 안내 줄 앞에 그린다) */
+  let siegeMode = 'stage';
+  /** 시아공성전: 공략(별 · 깬 판 수) · 무한 방어(버틴 시간) · 공성대전(점수 · 등급 · 승패 · 자주 쓴 영웅). 상위 100명 + 내 순위 */
+  async function showSiege(kind0) {
+    const tab = kind0 === 'pvp' ? 'siegepvp' : 'siege';
+    const kind = kind0 === 'pvp' ? 'pvp' : siegeMode;
+    const endless = kind === 'endless';
+    const noteText = `${endless ? '무한 방어 · 버틴 시간 순 (같으면 먼저 달성한 사람이 위)' : (kind === 'pvp' ? SIEGEPVP_INFO : SIEGE_INFO).note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
+    if (kind === 'pvp') $('.note').textContent = noteText;
+    else {
+      const sb = (id, name) => `<button type="button" data-sm="${id}" style="font:inherit;font-size:13px;color:#2a1a10;cursor:pointer;border:2px solid #2a1a10;border-radius:999px;padding:1px 10px;margin-right:4px;background:${siegeMode === id ? '#ffd34d' : '#fff'}">${name}</button>`;
+      $('.note').innerHTML = `${sb('stage', '공략')}${sb('endless', '무한 방어')}<br>${esc(noteText)}`;
+      $('.note').querySelectorAll('button[data-sm]').forEach((b) => b.addEventListener('click', () => {
+        siegeMode = /** @type {HTMLElement} */ (b).dataset.sm === 'endless' ? 'endless' : 'stage';
+        if (shown === 'siege') showSiege('stage');
+      }));
+    }
+    const mmss = (t) => `${Math.floor(t / 1200)}:${String(Math.floor((t % 1200) / 20)).padStart(2, '0')}`;
     $('.me-line').textContent = '불러오는 중…';
     $('table').innerHTML = '';
     try {
       const { rows, mine, total } = await getSiegeRanking(kind, meId);
-      if (shown !== tab) return;
+      if (shown !== tab || (kind !== 'pvp' && kind !== siegeMode)) return;
       const tier = (r) => tierOfPlace(r.place, total);
       const heroes = (r) => r.heroes.map((h) => SIEGE_HERO_EMOJI[h] ?? '').join('');
       const rec = (r) => `${r.wins}승 ${r.losses}패${r.draws ? ` ${r.draws}무` : ''}`;
-      const main = (r) => (kind === 'pvp' ? `${r.rating}점 · ${esc(r.tier)}` : `⭐ ${r.stars}`);
-      const sub = (r) => (kind === 'pvp' ? `${rec(r)}${r.heroes.length ? ` · ${heroes(r)}` : ''}` : `${r.cleared}판`) + ` · ${esc(dateText(r.at))}`;
+      const main = (r) => (kind === 'pvp' ? `${r.rating}점 · ${esc(r.tier)}` : endless ? `⏱ ${mmss(r.ticks)}` : `⭐ ${r.stars}`);
+      const sub = (r) => (kind === 'pvp' ? `${rec(r)}${r.heroes.length ? ` · ${heroes(r)}` : ''} · ` : endless ? '' : `${r.cleared}판 · `) + esc(dateText(r.at));
       $('.me-line').innerHTML = mine
-        ? `내 순위 <b>${mine.place}위</b> / ${total}명 · ${tierSvg(tier(mine), 20)} · ${main(mine)}${kind === 'pvp' ? ` · ${rec(mine)}` : ` · ${mine.cleared}판`}`
-        : kind === 'pvp' ? '아직 빠른 대전 기록이 없어요' : '아직 모은 별이 없어요';
+        ? `내 순위 <b>${mine.place}위</b> / ${total}명 · ${tierSvg(tier(mine), 20)} · ${main(mine)}${kind === 'pvp' ? ` · ${rec(mine)}` : endless ? '' : ` · ${mine.cleared}판`}`
+        : kind === 'pvp' ? '아직 빠른 대전 기록이 없어요' : endless ? '아직 무한 방어 기록이 없어요' : '아직 모은 별이 없어요';
       $('table').innerHTML =
         rows
           .map(
