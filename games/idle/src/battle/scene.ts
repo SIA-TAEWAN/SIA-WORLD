@@ -3,15 +3,28 @@
  * 잡은 수(total)가 오르면 몬스터가 쓰러진다. 보스 싸움(fight)은 서버가 정한 길이 · 승패대로 보여 준다.
  */
 import Phaser from 'phaser';
-import { B, REGIONS, STRONG, isBoss, isRegionBoss, jobOf, regionIndex, regionOf, stageElem, type Elem } from '../../../../supabase/functions/_shared/idle/balance.ts';
+import { B, DUNGEON_NAME, REGIONS, STRONG, isBoss, isRegionBoss, jobOf, regionIndex, regionOf, stageElem, type Elem } from '../../../../supabase/functions/_shared/idle/balance.ts';
 import { critChance, killGold, killRate, knightDps, leadElem, type IdleState } from '../../../../supabase/functions/_shared/idle/rules.ts';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 import { guardGl } from '../../../../shared/gl-guard.js';
 import type { Store } from '../game/store';
 import { art, fmt } from '../util/fmt';
+import { petShown } from '../util/petshow';
 import { KnightRig, cutRigTexture, hasRig, rigTexture, rigUrl, type AttackKind } from './rig';
 
 export interface BattleHooks { sfx(name: string): void }
+/** 전투 화면을 밖에서 움직이는 손잡이 */
+export interface BattleApi {
+  /** 던전 한 판을 보여 준다 (보여 주기만: 보상은 끝난 뒤에 부른 쪽이 받는다). 끝나면 풀린다 */
+  dungeon(kind: number, lv: number): Promise<void>;
+  skipDungeon(): void;
+}
+interface DungeonRun { kind: number; lv: number; start: number; len: number; over: boolean; done: () => void }
+/** 던전 배경은 지역 배경(1~6) 뒤 번호 */
+const DG_FIELD = 7;
+/** 날아다니는 펫 (나머지는 걷는다): 천사 · 주작 · 청룡 · 악마 */
+const PET_FLY = [true, false, false, true, true, true];
+interface Pet { img: Phaser.GameObjects.Image; i: number; fly: boolean; slot: number }
 const FX = ['slash', 'spark', 'star', 'crit', 'ring', 'smoke', 'water_heal', 'fire_slash', 'water_slash', 'wind_slash', 'earth_slash', 'fire_burst', 'water_burst', 'wind_burst', 'earth_burst', 'ult_phoenix', 'ult_deluge', 'ult_tempest', 'ult_gaia'];
 /** 궁극기 효과 그림 */
 const ULT_FX: Record<Elem, string> = { fire: 'ult_phoenix', water: 'ult_deluge', wind: 'ult_tempest', earth: 'ult_gaia' };
@@ -46,6 +59,9 @@ class Battle extends Phaser.Scene {
   private lastUlt: number[] | null = null;
   private revive = 0;
   private banner: Phaser.GameObjects.Text | null = null;
+  private dg: DungeonRun | null = null;
+  private pets: Pet[] = [];
+  private petSig = '';
   private W = 0;
   private H = 0;
   private u = 1;
@@ -80,6 +96,19 @@ class Battle extends Phaser.Scene {
       const th = this.textures.get(key).getSourceImage().height;
       t.setPosition(0, top).setSize(W, h).setTileScale(h / th).setVisible(true);
     };
+    if (this.field >= DG_FIELD) {
+      // 던전: 한 장을 화면에 가득 (가운데 맞춤)
+      const src = this.textures.get(`field:${this.field}_far`).getSourceImage();
+      // 조금 키워서 그림의 바닥(위에서 2/3쯤)이 기사단의 발 높이에 오게 한다
+      const k = Math.max(W / src.width, H / src.height) * 1.2;
+      this.far.setPosition(0, 0).setSize(W, H).setTileScale(k).setVisible(true);
+      this.far.tilePositionX = (src.width * k - W) / 2 / k;
+      this.far.tilePositionY = src.height * 0.012;
+      this.near.setVisible(false);
+      this.ground.setVisible(false);
+      return;
+    }
+    this.far.tilePositionY = 0;
     fit(this.far, `field:${this.field}_far`, 0, H * 0.86);
     fit(this.near, `field:${this.field}_near`, this.feetY + H * 0.03 - H * 0.5, H * 0.5);
     fit(this.ground, `field:${this.field}_ground`, H * 0.725, H * 0.275);
@@ -97,18 +126,29 @@ class Battle extends Phaser.Scene {
     return false;
   }
 
+  // ---------- 던전 ----------
+  playDungeon(kind: number, lv: number): Promise<void> {
+    return new Promise((done) => {
+      if (this.dg) { done(); return; }
+      if (this.foe) this.killFoe(this.store.cur, this.foe, true);
+      for (const h of this.heroes) { h.down = false; h.rig.dead = false; h.next = 0.3; }
+      this.revive = 0;
+      this.dg = { kind, lv, start: this.store.now(), len: 5600, over: false, done };
+    });
+  }
+  skipDungeon(): void { const d = this.dg; if (d && !d.over) d.len = Math.max(0, this.store.now() - d.start); }
+
   // ---------- 배경 ----------
   private syncField(s: IdleState): void {
-    const f = regionOf(s.stage).field;
+    const f = this.dg ? DG_FIELD + this.dg.kind : regionOf(s.stage).field;
     if (f === this.field) return;
     this.wantField = f;
-    const keys = ['far', 'near', 'ground'].map((k) => [`field:${f}_${k}`, art(`fields/${f}_${k}.webp`)]);
+    const keys = f >= DG_FIELD ? [[`field:${f}_far`, art(`fields/dg_${f - DG_FIELD}.webp`)]] : ['far', 'near', 'ground'].map((k) => [`field:${f}_${k}`, art(`fields/${f}_${k}.webp`)]);
     let ok = true;
     for (const [k, url] of keys) ok = this.ready(k, url) && ok;
     if (!ok || this.wantField !== f) return;
     this.far.setTexture(keys[0][0]);
-    this.near.setTexture(keys[1][0]);
-    this.ground.setTexture(keys[2][0]);
+    if (keys.length > 1) { this.near.setTexture(keys[1][0]); this.ground.setTexture(keys[2][0]); }
     this.field = f;
     this.fitField();
     if (this.cameras.main) this.cameras.main.fadeIn(260, 16, 14, 40);
@@ -153,9 +193,50 @@ class Battle extends Phaser.Scene {
     });
   }
 
+  // ---------- 펫 ----------
+  /** 가진 펫 가운데 '데리고 다니기' 를 켠 것이 기사단을 따라다닌다 (꾸밈: 효과는 켜든 끄든 같다) */
+  private syncPets(s: IdleState): void {
+    const on = petShown();
+    const want = s.pets.map((lv, i) => (lv > 0 && on[i] ? `${REGIONS[i].pet}_${lv}` : '')).filter((k) => k);
+    const sig = want.join('|');
+    if (sig === this.petSig) return;
+    let ok = true;
+    for (const k of want) ok = this.ready(`pet:${k}`, art(`pets/${k}.webp`)) && ok;
+    if (!ok) return;
+    for (const p of this.pets) p.img.destroy();
+    let fly = 0; let walk = 0;
+    this.pets = s.pets.map((lv, i) => ({ lv, i })).filter((p) => p.lv > 0 && on[p.i]).map(({ lv, i }) => {
+      const f = PET_FLY[i];
+      const img = this.add.image(0, 0, `pet:${REGIONS[i].pet}_${lv}`).setOrigin(0.5, 1).setDepth(f ? 9 : 16);
+      return { img, i, fly: f, slot: f ? fly++ : walk++ };
+    });
+    this.petSig = sig;
+  }
+  private placePets(now: number, walking: boolean): void {
+    const n = this.heroes.length;
+    const left = this.W * (n === 1 ? 0.3 : 0.55 - (n - 1) * 0.145);
+    for (const p of this.pets) {
+      const src = p.img.texture.getSourceImage();
+      const h = this.H * (p.fly ? 0.105 : 0.095);
+      p.img.setScale(h / Math.max(src.height, 1));
+      if (p.fly) {
+        // 기사단 머리 위에서 둥실
+        const x = this.W * (0.09 + p.slot * 0.125);
+        const y = this.feetY - this.H * (0.345 + (p.slot % 2) * 0.045) + Math.sin(now / 420 + p.i * 1.7) * 5 * this.u;
+        p.img.setPosition(x, y).setRotation(Math.sin(now / 600 + p.i) * 0.06);
+      } else {
+        // 기사들 발치에서 종종 (걸을 때는 통통 뛴다)
+        const x = n > 1 ? left + this.W * 0.0725 + p.slot * this.W * 0.145 : left - this.W * (0.13 + p.slot * 0.11);
+        const hop = walking ? Math.abs(Math.sin(now / 130 + p.i)) * 5 * this.u : Math.abs(Math.sin(now / 520 + p.i)) * 1.5 * this.u;
+        p.img.setPosition(x, this.feetY + this.H * 0.035 - hop).setRotation(0);
+      }
+    }
+  }
+
   // ---------- 몬스터 ----------
   private foeWanted(s: IdleState): { id: string; boss: boolean; h: number; serial: string } {
     const region = regionOf(s.stage);
+    if (this.dg) return { id: REGIONS[regionIndex(this.dg.lv)].mobs[this.dg.lv % 3], boss: true, h: 0.33, serial: `d${this.dg.start}` };
     if (s.fight) {
       const big = isRegionBoss(s.fight.stage);
       const r = REGIONS[regionIndex(s.fight.stage)];
@@ -179,7 +260,7 @@ class Battle extends Phaser.Scene {
     this.foe = { img, id: w.id, boss: w.boss, poses: keys.length > 1, h, hurt: 0, atk: -1, nextAtk: 1.2, serial: w.serial, dying: false };
     if (w.boss) {
       this.hooks.sfx('boss_appear');
-      this.say(`⚔ ${isRegionBoss(s.fight!.stage) ? REGIONS[regionIndex(s.fight!.stage)].bossName : '대장 등장'}`, 0xffd766, 1.4);
+      this.say(this.dg ? `${DUNGEON_NAME[this.dg.kind]} ${this.dg.lv}층` : `⚔ ${isRegionBoss(s.fight!.stage) ? REGIONS[regionIndex(s.fight!.stage)].bossName : '대장 등장'}`, 0xffd766, 1.4);
     }
   }
   private killFoe(s: IdleState, f: Foe, quiet = false): void {
@@ -249,16 +330,34 @@ class Battle extends Phaser.Scene {
 
   update(_t: number, deltaMs: number): void {
     const dt = Math.min(deltaMs / 1000, 0.1);
-    const s = this.store.tick();
+    const real = this.store.tick();
     const now = this.store.now();
+    // 던전을 보여 주는 동안: 진짜 상태 대신 '그 층의 대장과 싸워 이기는 싸움' 을 그린다 (사냥은 뒤에서 그대로 이어진다)
+    let s = real;
+    const dg = this.dg;
+    if (dg) {
+      const stage = dg.lv % 20 === 0 ? dg.lv - 1 : dg.lv;
+      const hp = 100;
+      s = { ...real, stage, fight: dg.over ? null : { start: dg.start, end: dg.start + dg.len, win: true, why: 'win', hp, dps: hp / (Math.max(600, dg.len - 900) / 1000), stage, left: hp, my: 1, inc: 0, from: dg.start + 900, lim: B.dgSec, back: 0, backKills: 0 } };
+      if (!dg.over && now >= dg.start + dg.len) {
+        dg.over = true;
+        if (this.foe) { this.burst(this.foe.img.x, this.foe.img.y - this.foe.h * 0.5, 'spark', 0xffffff, this.foe.h * 1.8); this.killFoe(s, this.foe, true); }
+        this.hooks.sfx('monster_die');
+        this.say('돌파!', 0xffe27a, 0.9);
+        for (const h of this.heroes) h.rig.cheer(1.2);
+        this.time.delayedCall(1100, () => { if (this.dg === dg) { this.dg = null; dg.done(); } });
+      }
+    }
     this.syncField(s);
     this.syncParty(s);
     if (!this.field || !this.heroes.length) return;
+    this.syncPets(s);
 
     // 보스 싸움이 끝났다
     if (s.last && s.last.at !== this.lastFightAt) {
       this.lastFightAt = s.last.at;
-      if (s.last.win) {
+      if (dg) { /* 던전을 보는 중에 끝난 보스 싸움: 따로 알리지 않는다 */ }
+      else if (s.last.win) {
         this.say('승리!', 0xffe27a, 1.2);
         for (const h of this.heroes) h.rig.cheer(1.6);
         if (this.foe?.boss) this.killFoe(s, this.foe);
@@ -280,7 +379,7 @@ class Battle extends Phaser.Scene {
       this.hooks.sfx('levelup');
     }
     this.lastLevel = s.level;
-    this.syncFoe(s);
+    if (!dg?.over) this.syncFoe(s);
     // 궁극기를 썼다 (대기 시각이 뒤로 갔다): 그 기사가 큰 기술을 쓴다
     if (this.lastUlt) {
       ELEM_ORDER.forEach((k, e) => {
@@ -309,11 +408,12 @@ class Battle extends Phaser.Scene {
     const approach = fight ? Math.min(1, (now - fight.start) / 900) : Math.min(1, s.acc / walkPart);
     const walking = !fighting && this.revive <= 0;
     const speed = this.W * 0.42;
-    if (walking) {
+    if (walking && !dg) {
       this.far.tilePositionX += (speed * 0.08 * dt) / this.far.tileScaleX;
       this.near.tilePositionX += (speed * 0.45 * dt) / this.near.tileScaleX;
       this.ground.tilePositionX += (speed * dt) / this.ground.tileScaleX;
     }
+    this.placePets(now, walking && !dg);
     const f = this.foe;
     const foeX = this.W * (f?.boss ? 0.79 : 0.8);
     const dps = knightDps(s);
@@ -329,7 +429,7 @@ class Battle extends Phaser.Scene {
         const fallAt = (n - i) / n;
         if (fightAt >= fallAt * 0.98 && !h.down) { h.down = true; h.rig.dead = true; this.hooks.sfx('hurt'); }
       }
-      h.rig.moving = walking && !h.down;
+      h.rig.moving = walking && !h.down && !dg?.over;
       if (fighting && f && !f.dying && !h.down) {
         h.next -= dt;
         h.skillIn -= dt;
@@ -407,10 +507,11 @@ class Battle extends Phaser.Scene {
 }
 
 /** 전투 화면을 parent 안에 만든다 (parent 크기에 맞춰 그린다) */
-export function createBattle(parent: HTMLElement, store: Store, hooks: BattleHooks): Phaser.Game {
+export function createBattle(parent: HTMLElement, store: Store, hooks: BattleHooks): BattleApi {
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
   const size = () => ({ w: Math.max(2, Math.round(parent.clientWidth * dpr)), h: Math.max(2, Math.round(parent.clientHeight * dpr)) });
   const first = size();
+  const scene = new Battle(store, hooks);
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent,
@@ -421,7 +522,7 @@ export function createBattle(parent: HTMLElement, store: Store, hooks: BattleHoo
     audio: { noAudio: true },
     scale: { mode: Phaser.Scale.NONE },
     render: { antialias: true, roundPixels: false },
-    scene: new Battle(store, hooks),
+    scene,
   });
   fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
   guardGl(game); // 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
@@ -433,5 +534,5 @@ export function createBattle(parent: HTMLElement, store: Store, hooks: BattleHoo
   };
   new ResizeObserver(fit).observe(parent);
   game.events.once('ready', fit);
-  return game;
+  return { dungeon: (kind, lv) => scene.playDungeon(kind, lv), skipDungeon: () => scene.skipDungeon() };
 }

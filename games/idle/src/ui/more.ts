@@ -9,6 +9,7 @@ import {
   achReady, achValue, attendIndex, canAttend, dexStars, dexTotal, dungeonFloor, dungeonOpen, dungeonReward, ultCd, ultReady, type ActionId, type IdleState,
 } from '../../../../supabase/functions/_shared/idle/rules.ts';
 import type { Store } from '../game/store';
+import type { BattleApi } from '../battle/scene';
 import { art, fmt } from '../util/fmt';
 
 export interface MoreDeps {
@@ -20,6 +21,8 @@ export interface MoreDeps {
   /** 보상 창의 '임무' 칸 (쌓인 보상 + 하루 임무) */
   missionHtml(s: IdleState): string;
   wireMission(el: HTMLElement): void;
+  battle: BattleApi;
+  close(): void;
 }
 type Sub = 'mission' | 'attend' | 'ach' | 'dex';
 const SUBS: [Sub, string][] = [['mission', '임무'], ['attend', '출석'], ['ach', '업적'], ['dex', '도감']];
@@ -148,13 +151,31 @@ export function startMore(d: MoreDeps) {
     el.addEventListener('click', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-dg]');
       if (!t || t.disabled) return;
-      const i = Number(t.dataset.dg);
-      const [gold, food, gear, books] = dungeonReward(store.cur, i, dungeonFloor(store.cur));
-      void d.act('dungeon', [i], 'coin');
-      const got = gold ? amount(ICON.coin, '+' + fmt(gold)) : food ? amount(ICON.food, '+' + food) : amount(ICON.gear, '+' + gear) + amount(ICON.book, '+' + books);
-      dungeonPop('<div class="dgres"><b>' + DUNGEON_NAME[i] + ' ' + dungeonFloor(store.cur) + '층 돌파!</b><div>' + got + '</div></div>');
+      void enterDungeon(Number(t.dataset.dg));
     });
   }
+  /** 던전에 들어간다: 전투 화면에서 그 층의 대장과 싸우는 것을 보여 준 뒤 보상을 받는다 (도중에 나가면 횟수는 줄지 않는다) */
+  let inDungeon = false;
+  async function enterDungeon(i: number): Promise<void> {
+    if (inDungeon) return;
+    inDungeon = true;
+    const lv = dungeonFloor(store.cur);
+    const [gold, food, gear, books] = dungeonReward(store.cur, i, lv);
+    d.close();
+    d.sfx('boss_appear');
+    $('#dgName').textContent = DUNGEON_NAME[i] + ' ' + lv + '층';
+    $('#dgBar').classList.remove('hidden');
+    document.body.classList.add('indungeon');
+    await d.battle.dungeon(i, lv);
+    $('#dgBar').classList.add('hidden');
+    document.body.classList.remove('indungeon');
+    const ok = await d.act('dungeon', [i], 'coin');
+    inDungeon = false;
+    if (!ok) return;
+    const got = gold ? amount(ICON.coin, '+' + fmt(gold)) : food ? amount(ICON.food, '+' + food) : amount(ICON.gear, '+' + gear) + amount(ICON.book, '+' + books);
+    dungeonPop('<div class="dgres">' + img('items/box_legendary.webp', 'chest') + '<b>' + DUNGEON_NAME[i] + ' ' + lv + '층 돌파!</b><div>' + got + '</div></div>');
+  }
+  $('#dgSkip').addEventListener('click', () => { d.sfx('button'); d.battle.skipDungeon(); });
   $('#dungeonBtn').addEventListener('click', () => { d.sfx('button'); dungeonPop(); });
 
   // ---------- 보상 창: 임무 · 출석 · 업적 · 도감 ----------

@@ -571,3 +571,47 @@ describe('유물 · 수련 · 업적 · 도감', () => {
     expect(c.fight).toBe(null);
   });
 });
+
+describe('언제든 보스 도전', () => {
+  it('보스 스테이지에서는 15마리를 기다리지 않고 바로', () => {
+    const s = newState(T0, 1);
+    s.stage = 10; s.best = 10; s.kills = 3; s.boss = 0;
+    runAction(s, 'boss', [], T0);
+    expect(s.fight?.stage).toBe(10);
+    expect(s.fight?.back).toBe(0);
+  });
+  it('보스 스테이지가 아니면 이 구간의 보스에게: 지면 제자리', () => {
+    const s = newState(T0, 1);
+    s.stage = 13; s.best = 13; s.kills = 7;
+    runAction(s, 'boss', [], T0);
+    expect(s.stage).toBe(20);
+    expect(s.fight?.win).toBe(false);
+    expect(() => runAction(copy(s), 'boss', [], T0)).toThrow(RuleError);
+    online(s, 60);
+    expect(s.fight).toBe(null);
+    expect(s.best).toBe(13);
+    expect(s.boss).toBe(0);
+    expect(s.stage).toBeGreaterThanOrEqual(13);
+    expect(s.stage).toBeLessThan(20);
+    expect(s.last?.win).toBe(false);
+  });
+  it('이기면 그 사이 스테이지를 건너뛴다', () => {
+    const s = newState(T0, 1);
+    s.stage = 3; s.best = 3; s.train.atk = 400; s.train.hp = 400;
+    expect(bossOutcome({ ...copy(s), stage: 10 }).win).toBe(true);
+    runAction(s, 'boss', [], T0);
+    const end = s.fight!.end;
+    runAction(s, 'ping', [], end + 1);
+    expect(s.stage).toBeGreaterThanOrEqual(11);
+    expect(s.best).toBeGreaterThanOrEqual(11);
+    expect(s.last?.win).toBe(true);
+  });
+  it('저장된 옛 싸움에는 back 이 없다 → 0', () => {
+    const s = newState(T0, 1);
+    s.stage = 10; s.best = 10; s.boss = 2;
+    runAction(s, 'boss', [], T0);
+    const raw = copy(s) as unknown as { fight: Record<string, unknown> };
+    delete raw.fight.back; delete raw.fight.backKills;
+    expect(cleanState(raw, T0).fight?.back).toBe(0);
+  });
+});

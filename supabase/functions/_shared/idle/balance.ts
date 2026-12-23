@@ -27,7 +27,7 @@ export function powi(base: number, n: number): number {
  */
 export const B = {
   /** 규칙 버전: 같은 상태 · 같은 시각에서 결과가 달라지는 변경을 하면 올린다 */
-  rules: 2,
+  rules: 3,
   killsPerStage: 15,
   /** 처음 가진 골드: 켜자마자 첫 훈련을 할 수 있게 (PRD 완료 기준 '첫 훈련까지 30초') */
   startGold: 100,

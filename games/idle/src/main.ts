@@ -73,9 +73,10 @@ async function start(): Promise<void> {
   const sfx = makeSfx(sound);
   boot.classList.add('hidden');
   document.querySelector('#app')!.classList.remove('hidden');
-  createBattle(document.querySelector<HTMLElement>('#stage')!, store, { sfx });
+  const battle = createBattle(document.querySelector<HTMLElement>('#stage')!, store, { sfx });
   startUi({
     store,
+    battle,
     sfx,
     openSound: () => { sound?.openSoundSettings(); },
     openRanking: () => { if (LOCAL_MODE) showToast('테스트 모드에는 랭킹이 없어요'); else void openWorldRanking(user.userId).then((ok) => { if (!ok) showToast('랭킹을 불러오지 못했어요'); }); },

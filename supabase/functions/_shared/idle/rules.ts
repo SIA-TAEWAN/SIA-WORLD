@@ -22,7 +22,9 @@ export type Item = [number, number, number];
  * 보스 싸움. 시작할 때 끝(end) · 승패가 정해지고, 궁극기를 쓰면 그 시각(from)의 남은 체력(left · my)에서 다시 계산한다.
  * left = 보스의 남은 체력 · my = 기사단의 남은 체력 · inc = 보스가 주는 초당 피해 (0 = 옛 저장본: 궁극기가 싸움을 바꾸지 못한다) · lim = 제한 시간(초)
  */
-export interface Fight { start: number; end: number; win: boolean; why: 'win' | 'time' | 'dead'; hp: number; dps: number; stage: number; left: number; my: number; inc: number; from: number; lim: number }
+export interface Fight { start: number; end: number; win: boolean; why: 'win' | 'time' | 'dead'; hp: number; dps: number; stage: number; left: number; my: number; inc: number; from: number; lim: number;
+  /** 보스 스테이지가 아닌 곳에서 건 도전: 지면 돌아갈 스테이지 (0 = 없음) 와 그때 잡아 둔 수 */
+  back: number; backKills: number }
 export interface Buff { k: number; until: number }
 export interface LastFight { stage: number; win: boolean; why: 'win' | 'time' | 'dead'; at: number; pet: number }
 export interface Pending { sec: number; gold: number; exp: number; gear: Item[]; kills: number }
@@ -155,7 +157,7 @@ export function cleanState(raw: unknown, now: number): IdleState {
     v: B.rules, at: num(r.at, now), seed: int(r.seed, 0, 0xffffffff, 1) >>> 0, gold: num(r.gold), exp: num(r.exp), level: int(r.level, 1, B.maxLevel, 1),
     train: { atk: int(tr.atk, 0, 100000, 0), hp: int(tr.hp, 0, 100000, 0), crit: int(tr.crit, 0, B.critMaxN, 0) },
     stage, best, bestAt: num(r.bestAt, now), kills: int(r.kills, 0, B.killsPerStage, 0), acc: num(r.acc) < 1 ? num(r.acc) : 0, boss: r.boss === 2 ? 2 : 0,
-    fight: typeof f.end === 'number' ? { start: num(f.start), end: num(f.end), win: f.win === true, why: why(f.why), hp: num(f.hp, 1), dps: num(f.dps, 1), stage: int(f.stage, 1, B.maxStage, stage), left: num(f.left, num(f.hp, 1)), my: num(f.my), inc: num(f.inc), from: num(f.from, num(f.start)), lim: num(f.lim, B.bossSec) } : null,
+    fight: typeof f.end === 'number' ? { start: num(f.start), end: num(f.end), win: f.win === true, why: why(f.why), hp: num(f.hp, 1), dps: num(f.dps, 1), stage: int(f.stage, 1, B.maxStage, stage), left: num(f.left, num(f.hp, 1)), my: num(f.my), inc: num(f.inc), from: num(f.from, num(f.start)), lim: num(f.lim, B.bossSec), back: int(f.back, 0, B.maxStage, 0), backKills: int(f.backKills, 0, B.killsPerStage, 0) } : null,
     last: typeof l.at === 'number' ? { stage: int(l.stage, 1, B.maxStage, 1), win: l.win === true, why: why(l.why), at: num(l.at), pet: int(l.pet, -1, 5, -1) } : null,
     auto: r.auto === true, autoPow: num(r.autoPow), knights, female: [0, 1, 2, 3, 4].map((i) => arr(r.female)[i] === true), lead: int(r.lead, 0, 3, 0),
     equip: [0, 1, 2, 3, 4, 5].map((i) => { const it = item(arr(r.equip)[i]); return it && it[0] === i ? it : null; }), enh: six(r.enh, B.enhMax),
@@ -319,7 +321,7 @@ function nextStage(s: IdleState, t: number): void {
 }
 function startFight(s: IdleState, t: number): void {
   const o = bossOutcome(s, t);
-  s.fight = { start: t, end: t + Math.floor(o.sec * 1000), win: o.win, why: o.why, hp: o.hp, dps: o.dps, stage: s.stage, left: o.hp, my: o.my, inc: o.inc, from: t, lim: bossSec(s) };
+  s.fight = { start: t, end: t + Math.floor(o.sec * 1000), win: o.win, why: o.why, hp: o.hp, dps: o.dps, stage: s.stage, left: o.hp, my: o.my, inc: o.inc, from: t, lim: bossSec(s), back: 0, backKills: 0 };
   s.kills = 0;
   s.acc = 0;
   s.mis.boss++;
@@ -341,6 +343,12 @@ function endFight(s: IdleState): void {
     }
     s.last = { stage: f.stage, win: true, why: 'win', at: f.end, pet };
     nextStage(s, f.end);
+  } else if (f.back > 0) {
+    // 미리 건 도전에서 졌다: 사냥하던 스테이지로 돌아간다 (잃는 것은 없다)
+    s.stage = f.back;
+    s.kills = f.backKills;
+    s.boss = 0;
+    s.last = { stage: f.stage, win: false, why: f.why, at: f.end, pet };
   } else {
     s.boss = 2;
     s.autoPow = teamDps(s);
@@ -673,8 +681,18 @@ export function runAction(s: IdleState, action: ActionId, args: unknown[], now: 
       break;
     }
     case 'boss':
-      if (!isBoss(s.stage) || s.boss !== 2 || s.fight) throw new RuleError('no boss');
-      startFight(s, now);
+      // 언제든 도전: 보스 스테이지면 바로, 아니면 이 구간의 보스에게 미리 (이기면 그 사이 스테이지를 건너뛰고, 지면 제자리)
+      if (s.fight) throw new RuleError('no boss');
+      if (isBoss(s.stage)) startFight(s, now);
+      else {
+        const to = s.stage + (10 - (s.stage % 10));
+        if (to > B.maxStage) throw new RuleError('no boss');
+        const back = s.stage; const backKills = s.kills;
+        s.stage = to;
+        startFight(s, now);
+        s.fight!.back = back;
+        s.fight!.backKills = backKills;
+      }
       break;
     case 'auto':
       s.auto = a0 === true;
