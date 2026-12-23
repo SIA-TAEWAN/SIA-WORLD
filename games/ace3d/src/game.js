@@ -857,7 +857,24 @@ export function startGame(ctx) {
   };
 
   /* ---------- 게임 상태 ---------- */
-  const P = { pos: V(), q: new T.Quaternion(), h: 0, p: 0, b: 0, sp: 200, thr: 0.5, hp: 100, fwd: V(0, 0, -1), vel: V(), r: 9, ix: 0, iy: 0, iz: 0 };
+  const P = {
+    pos: V(),
+    q: new T.Quaternion(),
+    h: 0,
+    p: 0,
+    b: 0,
+    sp: 200,
+    thr: 0.5,
+    hp: 100,
+    fwd: V(0, 0, -1),
+    vel: V(),
+    r: 9,
+    ix: 0,
+    iy: 0,
+    iz: 0,
+    r: 0,
+    hd: 0,
+  };
   P.mesh = jet({ main: 0xd9dde0, trim: 0xff5a3c });
   scene.add(P.mesh);
   /* ---------- 기체 모델 파일 (public/models/*.glb, ASSETS.md) ---------- */
@@ -1185,8 +1202,8 @@ export function startGame(ctx) {
   /* ---------- 훈련 비행: 기록 없이 조작을 차례로 익힌다 ---------- */
   const TRAIN = { n: '훈련 비행', limit: 900, sky: 'noon', start: [0, 1400, 7000, 0], goal: '교관의 안내 따르기', train: true, waves: [() => {}] };
   const drone = () => {
-    const d = dirOf(P.h, 0, V());
-    spawn('fighter', P.pos.x + d.x * 1700, 1400, P.pos.z + d.z * 1700, P.h, { main: false, drone: true });
+    const d = dirOf(P.hd, 0, V());
+    spawn('fighter', P.pos.x + d.x * 1700, 1400, P.pos.z + d.z * 1700, P.hd, { main: false, drone: true });
     pick();
   };
   // [안내, 덧붙임, 끝난 조건, 들어갈 때]
@@ -1249,8 +1266,8 @@ export function startGame(ctx) {
     setSky(m.sky);
     const [x, y, z, h] = m.start;
     P.pos.set(x, y, z);
-    P.h = h;
-    P.p = P.b = 0;
+    P.h = P.hd = h;
+    P.p = P.b = P.ro = 0;
     P.q.setFromEuler(eul.set(0, h, 0));
     P.sp = 210;
     P.hp = 100;
@@ -1318,8 +1335,8 @@ export function startGame(ctx) {
     P.mesh.visible = true;
     P.pos.set(-2500, 900, 5200);
     P.sp = 190;
-    P.h = 0.9;
-    P.p = 0;
+    P.h = P.hd = 0.9;
+    P.p = P.ro = 0;
     P.hp = 100;
     ui();
   }
@@ -1729,11 +1746,24 @@ export function startGame(ctx) {
     P.sp = clamp(P.sp, 80, 390 * PLN.top);
     const ag = clamp(1.25 - abs(P.sp - 190) / 420, 0.6, 1.2) * PLN.turn;
     if (opt.easy || G.mode == 'menu') {
-      P.h = wrap(P.h - (P.ix * 0.72 * ag + P.iz * 0.22) * dt);
-      P.p = clamp(P.p + P.iy * 0.85 * ag * dt, -1.3, 1.3);
-      if (!I.y) P.p *= 1 - damp(0.25, dt);
+      // 간편: 방향 h · 기수 p · 기울기 b (+ 덤 롤 r). 기수를 계속 당기면 p 가 90도를 넘어 뒤집힌 채 한 바퀴 돈다 (루프).
+      // 뒤집혀 있을 때는 좌우 · 당기기가 화면에서 보는 쪽 그대로 듣게 부호를 맞춘다
+      const cr = cos(P.ro),
+        up = clamp(cos(P.p) * cr * 4, -1, 1);
+      P.h = wrap(P.h - (P.ix * 0.72 * ag + P.iz * 0.22) * up * dt);
+      P.p = wrap(P.p + P.iy * 0.85 * ag * (cr < 0 ? -1 : 1) * dt);
+      if (!I.y) {
+        // 손을 떼면 바로 선다: 뒤집혀 있으면 같은 자세를 '반대 방향 + 반 바퀴 롤'로 바꿔 적고(화면은 그대로), 그 롤을 푼다
+        if (cos(P.p) < 0) {
+          P.h = wrap(P.h + PI);
+          P.p = wrap(PI - P.p);
+          P.ro = wrap(P.ro + PI);
+        }
+        P.p *= 1 - damp(0.25, dt);
+        P.ro -= clamp(P.ro, -2.6 * dt, 2.6 * dt);
+      }
       P.b = lerp(P.b, -P.ix * 1.25, damp(5, dt));
-      P.q.setFromEuler(eul.set(P.p, P.h, P.b));
+      P.q.setFromEuler(eul.set(P.p, P.h, P.b + P.ro));
     } else {
       const r = (x, y, z, a) => P.q.multiply(tq.setFromAxisAngle(tv.set(x, y, z), a));
       r(0, 0, 1, -P.ix * 2.7 * dt);
@@ -1744,8 +1774,11 @@ export function startGame(ctx) {
       P.h = eul.y;
       P.p = eul.x;
       P.b = eul.z;
+      P.ro = 0;
     }
     P.fwd.copy(F0).applyQuaternion(P.q);
+    // 나침반 · 레이더 · 자세 눈금이 쓰는 방향: 실제로 날아가는 쪽 (루프 중에는 h 와 반대일 수 있다). 수직에 가까우면 앞의 값 그대로
+    if (hypot(P.fwd.x, P.fwd.z) > 0.2) P.hd = atan2(-P.fwd.x, -P.fwd.z);
     P.vel.copy(P.fwd).multiplyScalar(P.sp);
     P.pos.addScaledVector(P.vel, dt);
     if (P.pos.y > 6500) P.pos.y = 6500;
@@ -2146,7 +2179,7 @@ export function startGame(ctx) {
     } else {
       cam.clearViewOffset();
       if (P.mesh.visible || !G.end) {
-        if (opt.easy) cq.setFromEuler(eul.set(P.p, P.h, P.b * 0.45));
+        if (opt.easy) cq.setFromEuler(eul.set(P.p, P.h, P.b * 0.45 + P.ro));
         else cq.copy(P.q);
         cam.quaternion.slerp(cq, damp(camMode ? 30 : 6.5, dt));
         if (camMode) cam.position.set(0, 1.4, -5.5).applyQuaternion(P.q).add(P.pos);
@@ -2266,13 +2299,13 @@ export function startGame(ctx) {
       const base = cam.position,
         r = min(W, H) * 0.3;
       for (let d = -60; d <= 60; d += 10) {
-        const c = scr(tv.copy(base).addScaledVector(dirOf(P.h, (d * PI) / 180), 1000));
+        const c = scr(tv.copy(base).addScaledVector(dirOf(P.hd, (d * PI) / 180), 1000));
         if (!c.f || hypot(c.x - cx, c.y - cy) > r) continue;
         const w = (d ? 46 : 92) * u,
           a = -P.b * (opt.easy ? 0.55 : 0);
         x.save();
         x.translate(c.x, c.y);
-        const e = scr(tv.copy(base).addScaledVector(dirOf(P.h - 0.05, (d * PI) / 180), 1000));
+        const e = scr(tv.copy(base).addScaledVector(dirOf(P.hd - 0.05, (d * PI) / 180), 1000));
         x.rotate(atan2(e.y - c.y, e.x - c.x));
         x.globalAlpha = 0.6;
         x.setLineDash(d < 0 ? [6, 5] : []);
@@ -2302,7 +2335,7 @@ export function startGame(ctx) {
         txt('고도 m', ax, cy - 28 * u, 13);
       }
       /* 방위 */
-      const hdg = ((((-P.h * 180) / PI) % 360) + 360) % 360;
+      const hdg = ((((-P.hd * 180) / PI) % 360) + 360) % 360;
       for (let i = -4; i <= 4; i++) {
         const v = Math.round(hdg / 10) * 10 + i * 10,
           X = cx + (v - hdg) * 5.2 * u;
@@ -2407,8 +2440,8 @@ export function startGame(ctx) {
     const blip = (p, c, s, sq) => {
       const dx = p.x - P.pos.x,
         dz = p.z - P.pos.z,
-        ch = cos(P.h),
-        sh = sin(P.h);
+        ch = cos(P.hd),
+        sh = sin(P.hd);
       let X = dx * ch - dz * sh,
         Y = dx * sh + dz * ch;
       const l = hypot(X, Y),
