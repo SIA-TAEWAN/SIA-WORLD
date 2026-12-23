@@ -1238,6 +1238,19 @@ function savePlaceOf(s: GameState) {
   return s.phase === 'shop' ? `${s.chapter}장을 깬 뒤 상점부터` : s.phase === 'route' ? `${s.chapter}장을 깬 뒤 갈림길부터`
     : `${Math.max(1, s.chapter)}장 처음부터`;
 }
+/** 결과 점수가 0 에서 올라간다 (화면 글자만) */
+function countUp(el: HTMLElement | null, to: number, ms = 900) {
+  if (!el || to <= 0 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const t0 = performance.now() + 200;
+  const step = (now: number) => {
+    if (!el.isConnected) return;
+    const k = Math.max(0, Math.min(1, (now - t0) / ms));
+    el.textContent = Math.round(to * (1 - (1 - k) * (1 - k))).toLocaleString();
+    if (k < 1) requestAnimationFrame(step);
+  };
+  step(t0 - 200);
+}
+
 function showResult(s: GameState, cls: ClassId, duo: boolean) {
   const net = resultNet;
   const online = resultDuo;
@@ -1267,7 +1280,7 @@ function showResult(s: GameState, cls: ClassId, duo: boolean) {
       <div class="res-card panel">
         <div class="head ${won || open ? 'win' : ''}">${head}</div>
         ${open ? '<div class="small">다음 장은 준비 중이에요 — 곧 열려요!</div>' : ''}
-        <div class="score">${s.best.toLocaleString()}<small>점 (최고)</small></div>
+        <div class="score"><span id="resScore">${s.best.toLocaleString()}</span><small>점 (최고)</small></div>
         <div class="rows">
           <div class="row pathrow"><span>깬 장</span><b>${cleared}장${won ? ` · ${esc(ENDINGS[s.ending]?.title ?? '')}` : ` · ${esc(chapterById(s.path[s.path.length - 1] ?? 'rat').name)}에서 끝`}</b></div>
           <div class="pathrow">${pathMapHtml(s, cleared)}</div>
@@ -1286,6 +1299,7 @@ function showResult(s: GameState, cls: ClassId, duo: boolean) {
     </div>`, 'result');
   sfx(won || open ? 'win' : 'lose');
   bgm(quit ? 'main' : won || open ? 'win' : 'lose');
+  countUp(m.querySelector<HTMLElement>('#resScore'), s.best);
   paintServerLine();
   paintResultMissions();
   if (online) {
