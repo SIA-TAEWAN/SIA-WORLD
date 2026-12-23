@@ -10,7 +10,8 @@
     "test": "vitest run",
     "pgcheck": "node --experimental-strip-types scripts/pg-check.ts",
     "balance": "node --experimental-strip-types scripts/balance.ts",
-    "novice": "node --experimental-strip-types scripts/novice.ts"
+    "novice": "node --experimental-strip-types scripts/novice.ts",
+    "streak": "node --experimental-strip-types scripts/streak.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0"

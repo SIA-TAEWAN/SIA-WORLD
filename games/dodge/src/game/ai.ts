@@ -18,6 +18,8 @@ const OUT_BACK = 40;
 const CATCH_BOOST = 1.8;
 /** 패스를 고르는 비율 배수 (같은 까닭) */
 const PASS_BOOST = 1.5;
+/** 반격슛(저스트 캐치 뒤)을 받기로 고르는 비율 배수 — 반격이 실제로 통하게 (`npm run balance`: 어려움 경기 길이가 예전과 비슷하게) */
+const JUST_AI_CATCH = 0.55;
 /** 받기를 고르는 비율 상한 */
 const CATCH_CAP = 0.85;
 
@@ -85,7 +87,7 @@ function holder(m: Match, q: Player, pad: Pad): Pad {
     const roll = r();
     // 한 방 탈락이라 패스로 빈틈을 더 노린다 (PASS_BOOST). 팀 소유 시간(15초)이 반을 넘으면 패스는 그만
     const pass = b.teamT > TEAM_HOLD_LIMIT / 2 ? 0 : Math.min(0.6, sk.pass * PASS_BOOST);
-    if (q.counter) mem.plan = 'throw';
+    if (q.counter || q.just > 0) { mem.plan = 'throw'; if (q.just > 0) mem.wait = Math.min(mem.wait, 15); } // 반격슛은 식기 전에
     else if (q.slot === 3) mem.plan = roll < pass * 0.7 ? 'pass' : 'throw';
     else if (roll < pass) mem.plan = 'pass';
     else if (roll < pass + sk.dash) mem.plan = r() < 0.3 ? 'jumpdash' : 'dash';
@@ -185,7 +187,7 @@ function defend(m: Match, q: Player, f: Flight, pad: Pad): Pad {
     // 한 번 맞으면 탈락이라 받기를 더 자주 노린다 (CATCH_BOOST) — 그래도 85% 를 넘지 않는다
     // 연장(서든 데스)에서는 받기를 덜 노린다 — 무승부로 끝나지 않게
     // 필살은 받기를 덜 고른다 (0.3 + 버티기): 받기 타이밍을 제대로 재게 된 뒤 어려움 경기가 너무 길어져서 (`npm run balance`)
-    const catchP = Math.min(CATCH_CAP, (m.overtime ? 0.9 : CATCH_BOOST) * sk.catchSkill * (0.55 + q.s.cat * 0.12) * (sp ? 0.3 + q.s.tuf * 0.05 : f.shot === 'dash' ? 0.85 : 1) * (f.kind === 'pulse' ? 0.8 : 1));
+    const catchP = Math.min(CATCH_CAP, (m.overtime ? 0.9 : CATCH_BOOST) * sk.catchSkill * (0.55 + q.s.cat * 0.12) * (sp ? 0.3 + q.s.tuf * 0.05 : f.just ? JUST_AI_CATCH : f.shot === 'dash' ? 0.85 : 1) * (f.kind === 'pulse' ? 0.8 : 1));
     const low = f.kind === 'skip' || f.kind === 'crawl';
     const roll = r();
     if (f.target !== q.i) mem.act = r() < sk.dodge ? 'side' : 'none';
@@ -199,6 +201,8 @@ function defend(m: Match, q: Player, f: Flight, pad: Pad): Pad {
     if (q.y < COURT.h * 0.14) mem.side = 1;
     if (q.y > COURT.h * 0.86) mem.side = -1;
     mem.aimStep = mem.act === 'catch' && roll >= catchP ? 1 : 0; // 1 = 놓칠 받기
+    // 2 = 저스트 캐치를 노린다 (난이도별 비율, 필살은 받기 창이 짧아 따로 노리지 않는다)
+    if (mem.act === 'catch' && mem.aimStep === 0 && !sp && (sk.just ?? 0) > 0 && r() < (sk.just ?? 0)) mem.aimStep = 2;
   }
   if (f.t < mem.at) return pad;
   const e = eta(b, f, q);
@@ -206,7 +210,8 @@ function defend(m: Match, q: Player, f: Flight, pad: Pad): Pad {
   switch (mem.act) {
     case 'catch':
       if (q.catchT === 0 && q.catchCd === 0) {
-        const pressAt = mem.aimStep === 1 ? w + 6 : Math.max(1 + PRESS_LAG, Math.floor(w / 2)); // 받기 여유가 짧아도 닿기 한 틱 전에는 누른다
+        // 저스트: 닿을 때 받기 창의 한가운데가 되게 조금 일찍 (보통 받기는 닿기 직전이라 가운데보다 늦다)
+        const pressAt = mem.aimStep === 1 ? w + 6 : mem.aimStep === 2 ? Math.round((w - 1) / 2) + 1 + PRESS_LAG : Math.max(1 + PRESS_LAG, Math.floor(w / 2)); // 받기 여유가 짧아도 닿기 한 틱 전에는 누른다
         if (e <= pressAt) pad.catch = true;
       }
       break;

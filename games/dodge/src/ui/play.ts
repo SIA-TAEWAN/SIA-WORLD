@@ -43,6 +43,12 @@ export interface PlayOpts {
   /** 처음 하는 사람 안내 (혼자 하는 판): 줍기 · 던지기 · 받기를 각각 COACH_TIMES 번 해 보면 끝나고 onCoached 를 부른다 */
   coach?: boolean;
   onCoached?(): void;
+  /** 세트제 (3판 2선승): 지금 몇 번째 세트(0부터) · 팀 0 / 팀 1 이 딴 세트 수 · 이기는 데 필요한 세트 수. 없으면 단판 */
+  set?: { k: number; score: [number, number]; need: number };
+  /** 시계 아래 한 줄 (세트 점수가 없을 때 — 연승전: 몇 번째 경기) */
+  tag?: string;
+  /** 유니폼 색: [팀 0, 팀 1] (없으면 내 팀 파랑 · 상대 빨강) */
+  colors?: [string, string];
 }
 
 /** 안내 하나를 끝내려면 해 봐야 하는 횟수 */
@@ -53,6 +59,8 @@ const COACH = {
   walk: '공까지 걸어가면 주워요 (조이스틱)',
   throw: '큰 [던지기] 버튼 → 가까운 상대에게 던져요',
   catch: '공이 와요! 닿기 직전에 큰 [받기] 버튼',
+  /** 저스트 캐치 뒤 (안내를 다 뗀 사람에게도, 반격슛이 남아 있는 동안) */
+  just: '저스트 캐치! 지금 [던지기] → 반격슛',
 } as const;
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -106,6 +114,8 @@ export class MatchView {
     this.scene.mirror = o.mySide === 1;
     this.scene.arena = !!o.arena;
     this.scene.hideCut = !!o.hideCut;
+    if (o.colors) this.scene.colors = o.colors;
+    this.paintSets();
     this.input = new Input($('play'));
     this.input.vibrate = o.vibrate;
     if (o.coach && o.mode === 'solo') this.coached = { walk: 0, throw: 0, catch: 0 };
@@ -191,6 +201,18 @@ export class MatchView {
     side((1 - me) as 0 | 1, $('hudR'));
   }
 
+  /** 세트 점수 (시계 아래): 내 팀이 왼쪽 */
+  private paintSets() {
+    const el = $('hSets');
+    const s = this.o.set;
+    el.classList.toggle('hidden', !s && !this.o.tag);
+    if (!s) { if (this.o.tag) setText(el, this.o.tag); return; }
+    const me = this.o.mySide;
+    const pips = (n: number) => '●'.repeat(Math.min(n, s.need)) + '○'.repeat(Math.max(0, s.need - n));
+    setText(el, `${pips(s.score[me])} ${s.k + 1}세트 ${pips(s.score[1 - me])}`);
+    el.setAttribute('aria-label', `${s.k + 1}세트 · 세트 점수 ${s.score[me]} 대 ${s.score[1 - me]}`);
+  }
+
   private hudSub = '';
   private paintHud() {
     // 외야 → 내야 교체가 생기면 (손님이 'sub' 사건을 놓쳐도) 아이콘을 다시 만든다
@@ -207,7 +229,7 @@ export class MatchView {
     setText($('hTime'), m.overtime ? `연장 ${clock}` : clock);
     $('hTime').classList.toggle('hot', sec <= 10);
     let msg = '';
-    if (m.kick > 0) msg = m.kick > 40 ? '준비!' : '시작!';
+    if (m.kick > 0) msg = m.kick > 40 ? (this.o.set ? `${this.o.set.k + 1}세트 준비!` : '준비!') : '시작!';
     else if (this.waitingSince) msg = `상대 연결을 기다려요… ${Math.max(0, Math.ceil((LINK_GIVEUP - (performance.now() - this.waitingSince)) / 1000))}`;
     const b = $('banner');
     setText(b, msg);
@@ -225,7 +247,9 @@ export class MatchView {
       const act = document.getElementById('cAct');
       if (act) { act.textContent = label; act.dataset.act = holding ? 'throw' : incoming ? 'catch' : 'duck'; }
     }
-    if (this.coached) {
+    if (my && my.just > 0 && holding && !my.counter && m.human[this.o.mySide]) this.paintCoach(COACH.just);
+    else if (!this.coached) this.paintCoach('');
+    else {
       const c = this.coached;
       // 공이 우리 내야에 떨어져 있다 (내가 주울 공)
       const area = areaOf(m.ball.x, m.ball.y);
@@ -246,7 +270,7 @@ export class MatchView {
     const el = $('coach');
     if (tip) setText(el, tip);
     el.classList.toggle('on', !!tip);
-    document.getElementById('cAct')?.classList.toggle('hintme', tip === COACH.throw || tip === COACH.catch);
+    document.getElementById('cAct')?.classList.toggle('hintme', tip === COACH.throw || tip === COACH.catch || tip === COACH.just);
     document.getElementById('cStick')?.classList.toggle('hintme', tip === COACH.walk || tip === COACH.kick);
   }
 
@@ -378,7 +402,7 @@ export class MatchView {
   private sendSnap() {
     const snap = makeSnap(this.m, this.pendingEv, ++this.snapSeq);
     this.pendingEv = [];
-    this.o.net?.send({ t: 'snap', s: snap });
+    this.o.net?.send({ t: 'snap', s: snap, k: this.o.set?.k ?? 0 });
   }
 
   private guestFrame() {
@@ -393,7 +417,7 @@ export class MatchView {
     const packed = packPad(p.dx, p.dy, this.myCounts);
     if (packed !== this.lastPadSent || this.frame % 6 === 0) {
       this.lastPadSent = packed;
-      this.o.net?.send({ t: 'pad', p: packed });
+      this.o.net?.send({ t: 'pad', p: packed, k: this.o.set?.k ?? 0 });
     }
     if (this.linkDown()) return;
     if (this.m.over && this.m.overT > 120 && !this.ended) this.end(this.m.over.winner, 'normal');
@@ -401,6 +425,8 @@ export class MatchView {
 
   private onNet(msg: { t: string; [k: string]: unknown }) {
     this.lastHeard = performance.now();
+    // 지난 세트의 늦은 조작 · 상태는 버린다 (세트마다 상태 번호가 1부터 다시 시작한다)
+    if ((msg.t === 'pad' || msg.t === 'snap') && typeof msg.k === 'number' && msg.k !== (this.o.set?.k ?? 0)) return;
     if (msg.t === 'pad' && this.o.mode === 'host') {
       const u = unpackPad(String(msg.p ?? ''));
       if (!u) return;
@@ -448,10 +474,16 @@ export class MatchView {
     if (!s) return;
     for (const e of ev) {
       switch (e.k) {
-        case 'throw': s.play(e.shot === 'normal' ? 'volleyHit' : 'tankFire'); break;
+        case 'throw': s.play(e.shot === 'normal' ? 'volleyHit' : 'tankFire'); if (e.just) s.play('boost', { volume: 0.7 }); break;
         case 'special': s.play('cutin'); break;
         case 'hit': s.play(e.special ? 'tankBoom' : 'survHurt'); if (this.o.vibrate && this.m.p[e.p].team === this.o.mySide && 'vibrate' in navigator) try { navigator.vibrate(40); } catch { /* 없음 */ } break;
-        case 'catch': s.play(e.special ? 'twelveRare' : 'blockPlace'); break;
+        case 'catch':
+          s.play(e.special ? 'twelveRare' : 'blockPlace');
+          if (e.just) {
+            s.play('blockPerfect', { delay: 0.05 });
+            if (this.o.vibrate && this.m.p[e.p].team === this.o.mySide && 'vibrate' in navigator) try { navigator.vibrate([20, 30, 20]); } catch { /* 없음 */ }
+          }
+          break;
         case 'glow': s.play('coin'); break;
         case 'out': s.play('survBossDown'); break;
         case 'whistle': s.play(e.why === 'start' ? 'raceGo' : e.why === 'end' ? 'goal' : 'raceFoul'); break;

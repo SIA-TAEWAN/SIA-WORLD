@@ -20,6 +20,8 @@ export function leagueAssist(level: Level, stage: number): Assist {
 export interface SetupOpts {
   seed: number;
   myTeam: string[];
+  /** 연승전: 빠진 채 시작하는 내 선수 */
+  out?: string[];
   cutin?: 'full' | 'short' | 'off';
   ticks?: number;
 }
@@ -38,6 +40,28 @@ export function leagueSetup(level: Level, stage: number, o: SetupOpts): MatchSet
       { members: [...t.members], skill: leagueSkill(level, stage), trait: t.trait, name: t.name },
     ],
   };
+}
+
+/**
+ * 연승전의 팀 순서: 빠진 선수(out)는 내야 뒤쪽 자리로 보내 처음부터 탈락 상태로 두고, 외야에는 늘 뛸 수 있는 선수를 둔다
+ * (원래 외야 선수가 빠졌으면 남은 선수 중 마지막이 외야). 돌려주는 members 는 [내야 3, 외야 1].
+ */
+export function streakLineup(team: string[], out: string[]): string[] {
+  const gone = team.filter((c) => out.includes(c)).slice(0, 2); // 많아야 둘 (내야 한 명 + 외야 한 명은 남는다)
+  const alive = team.filter((c) => !gone.includes(c));
+  const outf = alive.includes(team[3]) ? team[3] : alive[alive.length - 1];
+  return [...alive.filter((c) => c !== outf), ...gone, outf];
+}
+
+/** 연승전 경기: 리그 요괴 팀 stage 와 단계 level 로 (서버가 정한다), 내 팀은 out 선수가 빠진 채 */
+export function streakSetup(level: Level, stage: number, o: SetupOpts): MatchSetup {
+  const s = leagueSetup(level, stage, o);
+  const out = (o.out ?? []).filter((c) => o.myTeam.includes(c)).slice(0, 2);
+  s.teams[0].members = streakLineup(o.myTeam, out);
+  s.teams[0].out = out;
+  // 쉬움 앞 팀의 받기 도움은 리그 첫걸음용 — 연승전에는 떨어진 공 대신 줍기만
+  s.assist = { fetch: true, catchK: 1, minT: 0 };
+  return s;
 }
 
 /** 연습: 나 vs 십이지 AI 팀 (난이도) */

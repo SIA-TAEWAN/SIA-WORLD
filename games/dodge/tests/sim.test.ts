@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { AI_LEVEL, CHARS, CHAR_IDS, COURT, LEAGUE, STEP_TICKS, TEAM_HOLD_LIMIT, YOKAI, ZODIAC_IDS, playerDef, unlockedByWins, type AiSkill } from '../src/game/data.ts';
+import { RIVAL_COLOR, UNIFORMS, streakLevel, teamColors, uniformsOpen, AI_LEVEL, CHARS, CHAR_IDS, COURT, JUST_SLOW, JUST_TICKS, LEAGUE, STEP_TICKS, TEAM_HOLD_LIMIT, YOKAI, ZODIAC_IDS, playerDef, unlockedByWins, type AiSkill } from '../src/game/data.ts';
 import { NO_PAD, areaOf, clampOutfield, createMatch, flightPos, giveBall, hittable, infieldX, step, specialNow, zoneClamp, type Flight, type Match, type Pad } from '../src/game/sim.ts';
-import { pvpSetup } from '../src/game/setup.ts';
+import { pvpSetup, streakLineup, streakSetup } from '../src/game/setup.ts';
+import { NET_V, pairUp, quickRoomCode, validRoomCode, type QuickMeta } from '../src/net/pvp.ts';
+import { seriesWinner, setSeed } from '../src/game/series.ts';
 import { leagueSetup } from '../src/game/setup.ts';
 
 const team = ['rat', 'ox', 'tiger', 'rabbit'];
@@ -264,6 +266,193 @@ describe('경기', () => {
       if (ev.some((e) => e.k === 'catch')) caught = true;
     }
     expect(caught).toBe(true);
+  });
+});
+
+describe('연승전', () => {
+  it('빠진 선수는 내야 뒤 자리에서 탈락한 채 시작하고, 외야에는 늘 뛸 수 있는 선수가 선다', () => {
+    expect(streakLineup(team, [])).toEqual(team);
+    expect(streakLineup(team, ['ox'])).toEqual(['rat', 'tiger', 'ox', 'rabbit']);
+    expect(streakLineup(team, ['rabbit'])).toEqual(['rat', 'ox', 'rabbit', 'tiger']); // 외야 선수가 빠지면 남은 마지막 선수가 외야
+    expect(streakLineup(team, ['rat', 'rabbit'])).toEqual(['ox', 'rat', 'rabbit', 'tiger']);
+    expect(streakLineup(team, ['rat', 'ox', 'tiger'])).toEqual(['tiger', 'rat', 'ox', 'rabbit']); // 많아야 둘만 빠진다
+    const m = createMatch(streakSetup('normal', 4, { seed: 3, myTeam: team, out: ['rat', 'rabbit'] }));
+    const mine = m.p.filter((q) => q.team === 0);
+    expect(mine.filter((q) => q.st === 'out').map((q) => q.id).sort()).toEqual(['rabbit', 'rat']);
+    expect(mine.filter((q) => q.slot < 3 && q.st !== 'out').map((q) => q.id)).toEqual(['ox']);
+    expect(mine.find((q) => q.slot === 3)!.id).toBe('tiger');
+    expect(m.p[m.ctrl[0]].id).toBe('ox');
+    expect(m.p[m.ball.owner].st).not.toBe('out');
+    expect(m.p.filter((q) => q.team === 1 && q.st === 'out').length).toBe(0);
+  });
+  it('둘이 빠진 팀: 한 번 맞으면 외야 선수가 들어오고, 두 번 맞으면 진다', () => {
+    const s = streakSetup('easy', 1, { seed: 11, myTeam: team, out: ['rat', 'ox'] });
+    s.human = [false, false];
+    const m = createMatch(s);
+    const ev = run(m);
+    expect(m.over).toBeTruthy();
+    const outs = ev.filter((e) => e.k === 'out' && m.p[e.p].team === 0).length;
+    if (m.over!.winner === 1 && m.over!.why === 'ko') expect(outs).toBe(2);
+    expect(outs).toBeLessThanOrEqual(2);
+    for (const q of m.p) { expect(Number.isFinite(q.x)).toBe(true); expect(Number.isFinite(q.y)).toBe(true); }
+  });
+  it('빠진 선수가 있는 경기를 오래 돌려도 멈추지 않는다', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = streakSetup(streakLevel(1 + (seed % 7)), 1 + (seed % 8), { seed: seed * 77, myTeam: team, out: seed % 3 === 0 ? ['tiger'] : seed % 3 === 1 ? ['rabbit', 'rat'] : [] });
+      s.human = [false, false];
+      const m = createMatch(s);
+      run(m);
+      expect(m.over, `seed ${seed}`).toBeTruthy();
+    }
+  });
+  it('단계: 1~2번째 쉬움 · 3~5번째 보통 · 6번째부터 어려움', () => {
+    expect([1, 2, 3, 5, 6, 20].map(streakLevel)).toEqual(['easy', 'easy', 'normal', 'normal', 'hard', 'hard']);
+  });
+});
+
+describe('유니폼', () => {
+  it('색 8개, 빨강(상대 색)은 없다 · 조건대로 열린다', () => {
+    expect(UNIFORMS.length).toBe(8);
+    expect(new Set(UNIFORMS.map((u) => u.color.toLowerCase())).size).toBe(8);
+    expect(UNIFORMS.some((u) => u.color.toLowerCase() === RIVAL_COLOR.toLowerCase())).toBe(false);
+    const none = { champs: { easy: 0, normal: 0, hard: 0 }, pvpWins: 0, streakBest: 0 };
+    expect(uniformsOpen(none)).toEqual(['blue']);
+    expect(uniformsOpen({ champs: { easy: 1, normal: 0, hard: 2 }, pvpWins: 5, streakBest: 3 })).toEqual(['blue', 'green', 'gold', 'orange', 'teal']);
+    expect(uniformsOpen({ ...none, pvpWins: 20, streakBest: 7 })).toEqual(['blue', 'orange', 'pink', 'teal', 'white']);
+    expect(uniformsOpen({ ...none, all: true }).length).toBe(8);
+  });
+  it('대전에서 같은 색이면 상대를 빨강으로, 모르는 색은 파랑으로', () => {
+    const blue = UNIFORMS[0].color; const gold = UNIFORMS.find((u) => u.id === 'gold')!.color;
+    expect(teamColors('gold', null, 0)).toEqual([gold, RIVAL_COLOR]);
+    expect(teamColors('gold', 'blue', 0)).toEqual([gold, blue]);
+    expect(teamColors('blue', 'gold', 1)).toEqual([gold, blue]); // 손님(팀 1)이 보는 색: 팀 0 = 상대
+    expect(teamColors('gold', 'gold', 1)).toEqual([RIVAL_COLOR, gold]);
+    expect(teamColors('???', undefined, 0)).toEqual([blue, RIVAL_COLOR]);
+  });
+});
+
+describe('빠른 대전 짝 짓기', () => {
+  const q = (id: string, rating: number, at: number, w = 0, v = NET_V): QuickMeta => ({ id, name: id, rating, at, w, v });
+  it('먼저 온 사람부터 점수가 가장 가까운 사람과, 150점 넘게 차이 나면 기다린다', () => {
+    expect(pairUp([q('a', 1000, 1), q('b', 1300, 2)])).toEqual([]);
+    const p = pairUp([q('a', 1000, 1), q('b', 1300, 2), q('c', 1100, 3), q('d', 1250, 4)]);
+    expect(p.map(([x, y]) => x.id + y.id)).toEqual(['ac', 'bd']);
+  });
+  it('30초 · 50초 뒤 넓힌 사람은 더 먼 점수와도 짝이 된다, 판본이 다르면 안 된다', () => {
+    expect(pairUp([q('a', 1000, 1, 1), q('b', 1300, 2)]).length).toBe(1);
+    expect(pairUp([q('a', 1000, 1, 1), q('b', 1500, 2)]).length).toBe(0);
+    expect(pairUp([q('a', 1000, 1, 2), q('b', 2500, 2)]).length).toBe(1);
+    expect(pairUp([q('a', 1000, 1), q('b', 1000, 2, 0, NET_V - 1)]).length).toBe(0);
+  });
+  it('목록 순서가 달라도 같은 짝 · 같은 방 코드', () => {
+    const l = [q('user-b', 1010, 5), q('user-a', 1000, 5), q('user-c', 990, 9)];
+    const p1 = pairUp(l); const p2 = pairUp([...l].reverse());
+    expect(p1).toEqual(p2);
+    const code = quickRoomCode(p1[0][0], p1[0][1]);
+    expect(code).toBe(quickRoomCode(p1[0][1], p1[0][0]));
+    expect(validRoomCode(code)).toBe(true);
+  });
+});
+
+describe('세트제 (3판 2선승)', () => {
+  it('2세트를 먼저 따면 끝, 무승부 세트가 끼면 3세트 뒤 더 많이 딴 쪽', () => {
+    expect(seriesWinner([1, 0], 1, 2)).toBeNull();
+    expect(seriesWinner([2, 0], 2, 2)).toBe(0);
+    expect(seriesWinner([1, 1], 2, 2)).toBeNull();
+    expect(seriesWinner([1, 2], 3, 2)).toBe(1);
+    expect(seriesWinner([1, 0], 2, 2)).toBeNull(); // 한 세트 무승부
+    expect(seriesWinner([1, 0], 3, 2)).toBe(0);
+    expect(seriesWinner([1, 1], 3, 2)).toBe(-1);
+    expect(seriesWinner([0, 0], 3, 2)).toBe(-1);
+    // 단판
+    expect(seriesWinner([0, 0], 1, 1)).toBe(-1);
+    expect(seriesWinner([0, 1], 1, 1)).toBe(1);
+  });
+  it('세트 씨앗은 첫 씨앗에서 셈한다 (0세트 = 첫 씨앗, 세트마다 다르고 32비트 양수)', () => {
+    expect(setSeed(1234, 0)).toBe(1234);
+    const s = [0, 1, 2].map((k) => setSeed(4000000000, k));
+    expect(new Set(s).size).toBe(3);
+    for (const v of s) { expect(Number.isInteger(v)).toBe(true); expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThan(2 ** 32); }
+  });
+});
+
+describe('저스트 캐치', () => {
+  /** 상대가 던진 보통 공을 내 선수(소, 받기 창 11틱)가 닿기 left 틱 전에 받기를 누른다 → 받은 사건과 경기 */
+  function catchAt(left: number) {
+    const s = leagueSetup('easy', 3, { seed: 9, myTeam: team });
+    const m = createMatch(s);
+    m.kick = 0;
+    giveBall(m, 5);
+    m.p[5].x = COURT.mid + 70; m.p[5].y = COURT.h / 2;
+    m.p[1].x = COURT.mid - 80; m.p[1].y = COURT.h / 2;
+    m.p[0].y = 20; m.p[2].y = COURT.h - 20;
+    Object.assign(m.ai[5], { poss: m.ball.poss, plan: 'throw', wait: 0 });
+    for (let i = 0; i < 200; i++) {
+      const f = m.ball.fly;
+      const pad: Pad = m.ball.mode === 'fly' && f && f.team === 1 && f.T - f.t <= left ? { ...NO_PAD, catch: true } : NO_PAD;
+      const ev = step(m, [pad, null]);
+      const c = ev.find((e) => e.k === 'catch');
+      if (c && c.k === 'catch') return { m, c };
+      if (ev.some((e) => e.k === 'hit')) break;
+    }
+    return { m, c: null };
+  }
+  it('받기 창의 한가운데에 닿으면 저스트, 너무 이르거나 늦으면 보통 받기', () => {
+    const res = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((l) => catchAt(l).c);
+    const caught = res.filter((c) => c);
+    expect(caught.length).toBeGreaterThanOrEqual(6);
+    const just = caught.filter((c) => c!.just).length;
+    // 가운데 ± 1틱 = 3틱만 저스트
+    expect(just).toBe(3);
+    expect(caught.some((c) => c!.just === false)).toBe(true);
+  });
+  it('저스트 캐치: 잠깐 멈췄다가 느리게 가고, 3초 안에 던지면 반격슛 (받기 여유가 짧은 센 공)', () => {
+    const hit = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((l) => catchAt(l)).find((r) => r.c?.just);
+    expect(hit).toBeTruthy();
+    const m = hit!.m;
+    const q = m.p[hit!.c!.p];
+    expect(q.just).toBe(JUST_TICKS);
+    expect(m.freeze).toBeGreaterThan(0);
+    expect(m.slow).toBe(JUST_SLOW);
+    // 멈춤 + 느린 화면 동안은 반격 시간이 거의 줄지 않는다
+    const wait = m.freeze + JUST_SLOW + 1;
+    for (let i = 0; i < wait; i++) step(m, [NO_PAD, null]);
+    expect(m.slow).toBe(0);
+    expect(q.just).toBeGreaterThan(JUST_TICKS - JUST_SLOW);
+    const base = createMatch(leagueSetup('easy', 3, { seed: 9, myTeam: team }));
+    base.kick = 0; giveBall(base, q.i);
+    step(base, [{ ...NO_PAD, act: true }, null]);
+    const ev = step(m, [{ ...NO_PAD, act: true }, null]);
+    expect(ev.some((e) => e.k === 'throw' && e.just === true && e.shot === 'dash')).toBe(true);
+    expect(m.ball.fly?.just).toBe(true);
+    expect(m.ball.fly!.speed).toBeGreaterThan(base.ball.fly!.speed * 1.3);
+    expect(q.just).toBe(0);
+  });
+  it('반격 시간(3초)이 지나면 보통 던지기', () => {
+    const hit = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((l) => catchAt(l)).find((r) => r.c?.just)!;
+    const m = hit.m;
+    const q = m.p[hit.c!.p];
+    for (let i = 0; i < 400 && q.just > 0; i++) { m.ball.holdT = 0; m.ball.teamT = 0; step(m, [NO_PAD, null]); }
+    expect(q.just).toBe(0);
+    giveBall(m, q.i);
+    const ev = step(m, [{ ...NO_PAD, act: true }, null]);
+    expect(ev.some((e) => e.k === 'throw' && !e.just && e.shot === 'normal')).toBe(true);
+  });
+  it('AI 는 난이도가 높을수록 저스트 캐치를 더 자주 한다', () => {
+    const rate = (lv: 'easy' | 'hard') => {
+      let c = 0; let j = 0;
+      for (let s = 0; s < 14; s++) {
+        const st = leagueSetup(lv, 3, { seed: 300 + s, myTeam: team, cutin: 'off' });
+        st.human = [false, false];
+        st.teams[0].skill = AI_LEVEL[lv];
+        st.teams[1].skill = AI_LEVEL[lv];
+        for (const e of run(createMatch(st))) if (e.k === 'catch' && !e.special) { c++; if (e.just) j++; }
+      }
+      return j / Math.max(1, c);
+    };
+    const easy = rate('easy'); const hard = rate('hard');
+    expect(hard).toBeGreaterThan(easy);
+    expect(hard).toBeLessThan(0.6);
   });
 });
 
