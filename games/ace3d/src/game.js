@@ -861,31 +861,39 @@ export function startGame(ctx) {
   /* ---------- 기체 모델 파일 (public/models/*.glb, ASSETS.md) ---------- */
   // 받는 동안 · 못 받으면 코드로 만든 기체가 그대로 보인다. 받으면 그 자리에 끼운다 (엔진 불빛만 남기고).
   // MODELS: 길이를 len 으로 맞추고, turn 만큼 돌려 기수를 -Z 로. glow = 엔진 불빛 자리 [x, y, z]
-  const MODELS = { player: { file: 'player.glb', len: 20, turn: -PI / 2, glow: [1.0, 0.1, 9.6] } };
-  function useModel(group, id) {
+  const MODELS = {
+    player: { file: 'player.glb', len: 20, turn: -PI / 2, glow: [1.0, 0.1, 9.6] },
+    fighter: { file: 'enemy.glb', len: 20, turn: -PI / 2, glow: [0, 0, 9.6] },
+  };
+  /** 모델 파일은 한 번만 받는다: id → 기수를 -Z 로 돌리고 길이를 맞춘 묶음 (기체마다 clone — 모양 · 재질은 같이 쓴다) */
+  const modelCache = {};
+  function loadModel(id) {
     const m = MODELS[id];
-    new GLTFLoader().load(
-      new URL(`models/${m.file}`, document.baseURI).href,
-      (g) => {
-        const o = g.scene,
-          box = new T.Box3().setFromObject(o),
-          size = box.getSize(V()),
-          k = m.len / max(size.x, size.z);
-        o.position.copy(box.getCenter(V())).multiplyScalar(-k);
-        o.scale.setScalar(k);
-        const hold = new T.Group();
-        hold.rotation.y = m.turn;
-        hold.add(o);
-        o.traverse((x) => {
-          if (x.isMesh) x.material.envMapIntensity = 0.9;
-        });
-        const fl = group.userData.fl;
+    return (modelCache[id] ??= new GLTFLoader().loadAsync(new URL(`models/${m.file}`, document.baseURI).href).then((g) => {
+      const o = g.scene,
+        box = new T.Box3().setFromObject(o),
+        k = m.len / max(box.max.x - box.min.x, box.max.z - box.min.z);
+      o.position.copy(box.getCenter(V())).multiplyScalar(-k);
+      o.scale.setScalar(k);
+      o.traverse((x) => {
+        if (x.isMesh) x.material.envMapIntensity = 0.9;
+      });
+      const hold = new T.Group();
+      hold.rotation.y = m.turn;
+      hold.add(o);
+      return hold;
+    }));
+  }
+  function useModel(group, id) {
+    loadModel(id).then(
+      (hold) => {
+        const fl = group.userData.fl,
+          m = MODELS[id];
         for (const c of [...group.children]) if (!fl.includes(c)) group.remove(c);
         fl.forEach((f, i) => f.position.set((i ? 1 : -1) * m.glow[0], m.glow[1], m.glow[2]));
-        group.add(hold);
-        ctx.test && (window.__t.model = true);
+        group.add(hold.clone());
+        if (ctx.test) (window.__t.model ??= {})[id] = true;
       },
-      undefined,
       () => {},
     );
   }
@@ -955,6 +963,7 @@ export function startGame(ctx) {
     }
     dirOf(e.h, 0, e.fwd);
     e.mesh.position.copy(e.pos);
+    if (MODELS[type]) useModel(e.mesh, type);
     scene.add(e.mesh);
     foes.push(e);
     return e;
