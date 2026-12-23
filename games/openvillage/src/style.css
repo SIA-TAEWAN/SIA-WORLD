@@ -59,7 +59,7 @@ button, input { font: inherit; color: inherit; }
 .tut > #tutGo { min-height: 44px; }
 .tut > #tutSkip { margin-left: 8px; min-height: 44px; }
 /* 지도 위 오른쪽 단추 (수배판 · 축제탑 · 이웃) */
-.side { position: absolute; right: 6px; top: calc(150px + env(safe-area-inset-top)); z-index: 15; display: flex; flex-direction: column; gap: 6px; }
+.side { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); z-index: 15; display: flex; flex-direction: column; gap: 6px; }
 .side button {
   display: flex; flex-direction: column; align-items: center; min-width: 44px; min-height: 44px; justify-content: center; cursor: pointer; font-size: 18px; line-height: 1.1;
   background: var(--panel); color: var(--ink); border: 2px solid var(--outline); border-radius: var(--radius-item); box-shadow: 0 3px 0 var(--outline); padding: 2px 4px;

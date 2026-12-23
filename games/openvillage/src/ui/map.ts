@@ -142,9 +142,8 @@ export function createMap(o: MapOpts): MapView {
         walkWorld = w;
         walkSync = Date.now();
         const a0 = toCell(0, 0, r), a1 = toCell(r.width, r.height, r);
-        walkers.sync({ x0: a0.x, y0: a0.y, x1: a1.x + 1, y1: a1.y + 1, cx: cam.x, cy: cam.y });
-      }
-    } else if (walkers.count()) walkers.clear();
+        walkers.sync({ x0: a0.x, y0: a0.y, x1: a1.x + 1, y1: a1.y + 1, cx: cam.x, cy: cam.y });      }
+    } else if (walkers.count() && !o.paused?.()) walkers.clear(); // 창이 떠 있는 동안은 그 자리에 멈춰 있는다
     const walking = walkers.sorted();
     let wi = 0;
     const drawWalkersUpTo = (bottom: number) => {

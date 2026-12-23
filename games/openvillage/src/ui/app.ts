@@ -161,7 +161,7 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
     if (!e || e.day !== kstDay(t)) return '';
     if (kstHour(t) < CONST.event_from_hour) return ` · ✨ 낮 ${CONST.event_from_hour}시에 마을에 무슨 일이 생겨요`;
     if (e.k === 'merchant') return snap.profile.tradeDay === e.day ? ' · 🧳 떠돌이 상인과 거래했어요' : ' · 🧳 오늘 마을 어딘가에 떠돌이 상인이!';
-    return e.by ? ` · 🌟 황금 작물은 ${nameOf(e.by)}이(가) 가져갔어요` : ' · ✨ 오늘 마을 어딘가에 황금 작물이!';
+    return e.by === snap.me ? ' · 🌟 오늘의 황금 작물은 내가 찾았어요' : e.by ? ` · 🌟 황금 작물은 ${nameOf(e.by)}이(가) 가져갔어요` : ' · ✨ 오늘 마을 어딘가에 황금 작물이!';
   }
 
   // ---- 서리 현장 잡기: 내 건물을 누가 털고 있으면 위에 알림 (30초 안에 잡으면 벌금을 받는다) ----
