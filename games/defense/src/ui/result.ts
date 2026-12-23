@@ -39,6 +39,29 @@ function featsHtml(f: Feats): string {
   </div>`;
 }
 
+/**
+ * 숫자가 0에서 n 까지 차오른다 (화면만. 움직임을 줄인 기기 · 0 이면 바로 적는다). 끝나면 살짝 통 튄다.
+ * 화면이 바뀌었으면 멈춘다
+ */
+function countUp(el: Element | null, n: number, fmt: (v: number) => string, ms = 700, delay = 0) {
+  if (!el) return;
+  if (n <= 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    el.textContent = fmt(n);
+    return;
+  }
+  el.textContent = fmt(0);
+  let t0 = 0;
+  const step = (now: number) => {
+    if (!el.isConnected) return;
+    t0 ||= now + delay;
+    const k = Math.max(0, Math.min(1, (now - t0) / ms));
+    el.textContent = fmt(Math.round(n * (1 - (1 - k) * (1 - k) * (1 - k))));
+    if (k < 1) requestAnimationFrame(step);
+    else el.classList.add('counted');
+  };
+  requestAnimationFrame(step);
+}
+
 /** 결과 화면: 별 1~3개 · 얻은 엽전 · 첫 클리어 보상 → [다음 스테이지] [다시하기] [메인으로] (PRD 2장) */
 export function showResult(r: GameResult) {
   const st = stageOf(r.stage)!;
@@ -83,7 +106,7 @@ export function showResult(r: GameResult) {
        }
        <ul class="stats">
          ${r.endless ? `<li><span>🏔️ 내 최고 기록</span><b id="best">${state.profile.endless ? `웨이브 ${state.profile.endless.wave}` : '–'}</b></li>` : `<li><span>❤️ 남은 생명</span><b>${r.lives}<small> / ${r.startLives}${lost > 0 ? ` (−${lost})` : ''}</small></b></li>`}
-         <li><span>💀 처치한 요괴</span><b>${r.kills.toLocaleString()}</b></li>
+         <li><span>💀 처치한 요괴</span><b id="kills">${r.kills.toLocaleString()}</b></li>
          <li><span>🪙 얻은 엽전</span><b class="coin" id="coins">…</b></li>
          ${daily ? '<li id="dailyRow"><span>📅 오늘 순위</span><b id="dailyRank">…</b></li>' : ''}
        </ul>
@@ -116,6 +139,12 @@ export function showResult(r: GameResult) {
     }
     for (let i = 1; i <= r.stars; i++) sfx('coin', { delay: i * 250, rate: 0.9 + i * 0.15 });
   }
+  countUp(root.querySelector('#kills'), r.kills, (v) => v.toLocaleString(), 600, 250);
+  /** 얻은 엽전이 차오른다 (소리와 함께) */
+  const paintCoins = (n: number) => {
+    countUp(root.querySelector('#coins'), n, (v) => `+${v.toLocaleString()}닢`);
+    if (n > 0) sfx('coin', { volume: 0.5 });
+  };
   const nextBtn = root.querySelector('#next') as HTMLButtonElement;
   const againBtn = root.querySelector('#again') as HTMLButtonElement;
   /** [다음 스테이지]: 다음 스테이지가 있고 열려 있을 때만. 없으면 [다시하기]가 주 버튼이 된다 */
@@ -170,7 +199,7 @@ export function showResult(r: GameResult) {
       return;
     }
     if (daily) {
-      root.querySelector('#coins')!.innerHTML = `+${s.coins.toLocaleString()}닢`;
+      paintCoins(s.coins);
       // 서버가 오늘 순위에 기록했으면 내 순위를 읽어 온다. 기록되지 않았으면(너무 짧은 판 · 테스트 모드) 점수만
       const rec = s.daily ?? null;
       const score = rec?.score ?? dailyScore(r.cleared, r.lives, r.kills);
@@ -206,7 +235,7 @@ export function showResult(r: GameResult) {
       note.textContent = s.baseCoins > 0 ? `${r.cleared ? '클리어' : '버틴 만큼'} ${s.baseCoins}` : r.cleared ? '' : '웨이브를 하나라도 넘기면 엽전을 조금 받아요';
       return;
     }
-    root.querySelector('#coins')!.innerHTML = `+${s.coins.toLocaleString()}닢`;
+    paintCoins(s.coins);
     // 별은 서버가 판 시작 때 적어 둔 시작 생명으로 센 값이 이 판의 별이다 (화면의 계산과 다르면 서버 쪽으로 고친다)
     if (!r.endless && r.cleared && s.stars !== r.stars) {
       const box = root.querySelector('#stars');
