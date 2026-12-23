@@ -32,6 +32,8 @@ export class Coach {
   private cur: CoachStep | null = null;
   private until = 0;
   private target: HTMLElement | null = null;
+  /** 말풍선이 가리지 말아야 할 묶음 (예: 단지 위의 기운 숫자) — 꼬리는 target 을 가리키고 높이는 anchor 밖에 둔다 */
+  private anchor: HTMLElement | null = null;
   private readonly el = $('coach');
 
   constructor(private readonly on: boolean) {
@@ -50,10 +52,11 @@ export class Coach {
   }
 
   /** ms 0 = 직접 닫을 때까지 */
-  show(step: CoachStep, html: string, target: HTMLElement, ms = 0, now = performance.now()) {
+  show(step: CoachStep, html: string, target: HTMLElement, ms = 0, now = performance.now(), anchor: HTMLElement | null = null) {
     if (!this.wants(step)) return;
     this.cur = step;
     this.target = target;
+    this.anchor = anchor;
     this.until = ms ? now + ms : 0;
     this.el.innerHTML = html;
     this.el.classList.remove('hidden');
@@ -79,6 +82,7 @@ export class Coach {
   hide() {
     this.cur = null;
     this.target = null;
+    this.anchor = null;
     this.el.classList.add('hidden');
   }
 
@@ -100,14 +104,18 @@ export class Coach {
     el.classList.toggle('below', below);
     const w = el.offsetWidth;
     const cx = r.left + r.width / 2;
-    const left = Math.max(8, Math.min(innerWidth - w - 8, cx - w / 2));
+    // 위쪽(성 체력 아래) 말풍선은 오른쪽 위 단추(⏸ · 배속)를 덮지 않게 그 왼쪽까지만
+    const btns = below ? document.querySelector('.bbtns')?.getBoundingClientRect() : null;
+    const maxRight = btns && btns.width > 0 ? btns.left - 6 : innerWidth - 8;
+    const left = Math.max(8, Math.min(maxRight - w, cx - w / 2));
     el.style.left = `${left}px`;
     el.style.setProperty('--tail', `${Math.max(14, Math.min(w - 14, cx - left))}px`);
     if (below) {
       el.style.top = `${r.bottom + 12}px`;
       el.style.bottom = '';
     } else {
-      el.style.bottom = `${innerHeight - r.top + 12}px`;
+      const top = this.anchor ? Math.min(r.top, this.anchor.getBoundingClientRect().top) : r.top;
+      el.style.bottom = `${innerHeight - top + 12}px`;
       el.style.top = '';
     }
   }

@@ -180,7 +180,7 @@ export const rejectText = (why: string): string =>
         : why.includes('locked hero') ? '아직 열리지 않은 영웅이 있어요'
           : why.includes('locked stage') ? '아직 열리지 않은 판이에요'
             : why.includes('locked character') ? '고양이를 먼저 열어 주세요'
-              : why.includes('old rules') ? '게임이 새 판본으로 바뀌었어요 — 새로고침해 주세요'
+              : why.includes('old rules') ? '게임이 새 버전으로 바뀌었어요 — 새로고침해 주세요'
                 : why.includes('daily limit') ? '오늘 대전 보상은 다 받았어요'
                   : why.includes('no match') || why.includes('not player') || why.includes('too late') ? '대전을 열지 못했어요 — 다시 준비해 주세요'
                     : `서버가 받아 주지 않았어요 (${why})`;

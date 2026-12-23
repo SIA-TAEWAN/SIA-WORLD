@@ -113,7 +113,7 @@ export function stageLock(s: SiegeState, id: string): string | null {
   const [r, sub] = id.split('-').map(Number);
   const rl = regionLock(s, r);
   if (rl) return rl;
-  if (sub > 1 && s.stages[`${r}-${sub - 1}`] == null) return `${r}-${sub - 1} 을 깨면 열려요`;
+  if (sub > 1 && s.stages[`${r}-${sub - 1}`] == null) return `${r}-${sub - 1} 판을 깨면 열려요`;
   return null;
 }
 
@@ -155,7 +155,7 @@ export const UPGRADE_INFO: Record<keyof Upgrades, { name: string; icon: string; 
   castle: { name: '성 체력', icon: '🏯', per: '+5%' },
   energy: { name: '시작 기운', icon: '✨', per: '+5%' },
   regen: { name: '기운 차오름', icon: '🌀', per: '+3%' },
-  drum: { name: '천둥 북 충전', icon: '🥁', per: '−3%' },
+  drum: { name: '필살기 충전', icon: '🥁', per: '−3%' },
   coin: { name: '엽전 획득', icon: '🪙', per: '+5%' },
 };
 
