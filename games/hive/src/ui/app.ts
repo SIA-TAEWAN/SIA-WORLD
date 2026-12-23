@@ -156,6 +156,12 @@ export function startApp(opts: AppOpts) {
   let slashes: { cell: number; at: number }[] = [];
   let pops: { cell: number; at: number }[] = [];
   const attackUntil = new Map<number, number>();
+  /** 판 흔들림 세기 (그릴 때마다 줄어든다) · 칸 → 내려앉은 시각 (눌렸다 펴지는 그림) · 진 순간 (판이 어두워진다, -1 = 아님) */
+  let shake = 0;
+  const lands = new Map<number, number>();
+  let lostAt = -1;
+  const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const rumble = (n: number) => { if (!CALM) shake = Math.max(shake, n); };
   /** 고른 친구 · 갈 수 있는 칸 (위험 · 벨 수) */
   let sel = -1;
   let targets: { to: number; dir: number; danger: boolean; take: number }[] = [];
@@ -317,7 +323,7 @@ export function startApp(opts: AppOpts) {
     return `🏆 리그 ⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   }
   function popup(html: string, bind?: (el: HTMLElement) => void) {
-    const pop = $('pop'); pop.innerHTML = html; $('overlay').classList.remove('hidden');
+    const pop = $('pop'); pop.classList.remove('fresh'); pop.innerHTML = html; $('overlay').classList.remove('hidden');
     bind?.(pop);
     for (const b of pop.querySelectorAll('.btn')) b.addEventListener('click', () => sfx('click'), true);
     (pop.querySelector('.btn.primary') as HTMLElement | null)?.focus({ preventScroll: true });
@@ -519,6 +525,7 @@ export function startApp(opts: AppOpts) {
       mover = null;
       view[ev.to] = ALLY; faces.set(ev.to, m.dir);
       glows.set(ev.to, T0);
+      land(ev.to);
       if (ev.took.length) {
         attackUntil.set(ev.to, T0 + CUT);
         for (const j of ev.took) { slashes.push({ cell: j, at: T0 }); hits.set(j, T0 + CUT * 0.6); }
@@ -526,6 +533,7 @@ export function startApp(opts: AppOpts) {
         sfx('pangPop', { rate: 0.9 + n * 0.08 }); if (n >= 2) sfx('pangMake', { delay: 120 });
         vibe(n >= 3 ? [20, 30, 40] : 18);
         const [cx, cy] = center(L, ev.to);
+        if (n >= 4) rumble(L.R * 0.3);
         if (n >= 2) fx.text(n >= 4 ? '싹쓸이!' : `${n}마리!`, cx, cy - L.R * 1.6, Math.min(L.R * (n >= 4 ? 1.5 : 1.2), 44), n >= 4 ? GOLD_LIGHT : TEXT_PINK, 'turn', 0.7);
         later(CUT * 0.6, () => {
           for (const j of ev.took) {
@@ -535,7 +543,17 @@ export function startApp(opts: AppOpts) {
             pops.push({ cell: j, at: T0 });
             fx.burst('255,143,177', x, y - L.R * 0.4, 10, L.R * 2);
           }
-          if (bossBefore >= 0 && ev.took.includes(bossBefore)) { fx.text('대장을 내 편으로!', L.W / 2, L.H * 0.3, Math.min(L.W * 0.09, 32), GOLD_LIGHT, 'boss', 0.6); sfx('boxIn'); }
+          if (bossBefore >= 0 && ev.took.includes(bossBefore)) {
+            fx.text('대장을 내 편으로!', L.W / 2, L.H * 0.3, Math.min(L.W * 0.09, 32), GOLD_LIGHT, 'boss', 0.6); sfx('boxIn');
+            // 대장: 큰 별 무더기 + 번지는 고리 셋 + 번쩍 + 흔들림
+            const [bx0, by0] = center(L, bossBefore);
+            fx.burst('255,211,77', bx0, by0 - L.R * 0.4, 26, L.R * 2.6, 'star');
+            fx.sparkle(bx0, by0 - L.R * 0.4, 30, L.R * 2);
+            for (let q = 0; q < 3; q++) later(q * 0.09, () => fx.ring(bx0, by0 - L.R * 0.3, L.R * 0.5, L.R * (2.4 + q * 1.1), q === 1 ? '255,255,255' : '255,211,77', 7 - q * 2, 30));
+            fx.flash('255,245,200', 0.45);
+            rumble(L.R * 0.45);
+            vibe([30, 30, 60]);
+          }
           hud();
         });
       }
@@ -561,9 +579,12 @@ export function startApp(opts: AppOpts) {
         view[fm.to] = kind; foeLeft.set(fm.to, fx1 < fx0);
         if (look === 'boss') viewBoss = fm.to;
         glows.set(fm.to, T0);
+        land(fm.to);
         if (fm.took.length) {
           for (const j of fm.took) { slashes.push({ cell: j, at: T0 }); hits.set(j, T0 + CUT * 0.6); }
           sfx('trafficThud'); vibe([30, 20, 30]);
+          rumble(L.R * (fm.took.length >= 2 ? 0.34 : 0.24));
+          fx.flash('110,200,190', 0.16);
           const [cx, cy] = center(L, fm.to);
           fx.text(fm.took.length >= 2 ? `앗! ${fm.took.length}마리 뺏겼어요` : '앗! 뺏겼어요', cx, cy - L.R * 1.6, Math.min(L.R * 1.05, 30), TEXT_TEAL, 'turn', 0.7);
           later(CUT * 0.6, () => {
@@ -642,14 +663,24 @@ export function startApp(opts: AppOpts) {
     if (keepsMoves(run)) clearResume(lsStore, resumeWho(run));
     hud();
   }
+  /** 칸에 내려앉았다: 살짝 눌렸다 펴지고 발밑에 먼지 */
+  function land(i: number) {
+    if (CALM) return;
+    lands.set(i, T0);
+    const [x, y] = center(L, i);
+    fx.dust(x, y + L.R * 0.5, L.R * 2);
+  }
   function onLost() {
     if (!G) return;
     phase = 'lost';
     sfx('trafficFail'); vibe([60, 40, 60]);
+    // 창이 뜨기 전에 판이 먼저 반응한다: 덜컥 흔들리고 어두워진다
+    lostAt = T0;
+    rumble(L.R * 0.4);
     const reason = G.reason ?? 'wiped';
     // 앞 판에서 지면 💡 힌트 버튼을 눈에 띄게 (누르면 꺼진다)
     if (hintOn()) $('hintBtn').classList.add('nudge');
-    later(0.5, () => {
+    later(0.8, () => {
       if (phase !== 'lost') return;
       popup(`<h3>${FAIL_TITLE[reason]}</h3>
         <div class="info">${FAIL_TEXT[reason]}</div>
@@ -718,15 +749,35 @@ export function startApp(opts: AppOpts) {
     if (!G || !run || phase !== 'clearing') return;
     phase = 'result';
     renderResult(G, run, lastResult, !!finishing);
+    countStats();
+  }
+  /** 결과 창 숫자(data-n)를 0 에서 세어 올린다 — 창이 처음 뜰 때 한 번만 (기록 확인 뒤 다시 그릴 때는 그대로) */
+  function countStats() {
+    if (CALM) return;
+    const pop = $('pop');
+    pop.classList.add('fresh');
+    pop.querySelectorAll<HTMLElement>('.stats b[data-n]').forEach((el, i) => {
+      const to = Number(el.dataset.n), unit = el.dataset.unit ?? '';
+      if (!(to > 0)) return;
+      el.textContent = '0' + unit;
+      const t0 = performance.now() + 120 + i * 90;
+      const step = (now: number) => {
+        if (!el.isConnected) return;
+        const t = Math.max(0, Math.min(1, (now - t0) / 520));
+        el.textContent = fmt(Math.round(to * (1 - (1 - t) ** 3))) + unit;
+        if (t < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
   }
   /** 결과 숫자: 턴 · 내 편 처음→끝 · 한 번에 가장 많이 벤 수 · 되돌리기 */
   function statsHtml(r: StartResult, extra = '') {
     const lv = LEVELS[r.stage - 1];
     const v = lv ? replay(lv, moves) : null;
     return `<div class="stats four">
-        ${extra}<div><small>턴</small><b>${v ? fmt(v.turns) : '-'}</b></div>
+        ${extra}<div><small>턴</small><b${v ? ` data-n="${v.turns}"` : ''}>${v ? fmt(v.turns) : '-'}</b></div>
         <div><small>내 편</small><b>${v ? `${v.alliesStart}→${v.alliesEnd}` : '-'}</b></div>
-        <div><small>한 번에 최고</small><b>${v ? fmt(v.maxTake) + '마리' : '-'}</b></div>
+        <div><small>한 번에 최고</small><b${v ? ` data-n="${v.maxTake}" data-unit="마리"` : ''}>${v ? fmt(v.maxTake) + '마리' : '-'}</b></div>
         ${extra ? '' : `<div><small>되돌리기</small><b>${fmt(undos)}</b></div>`}
       </div>`;
   }
@@ -929,6 +980,7 @@ export function startApp(opts: AppOpts) {
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     x.clearRect(0, 0, L.W, L.H);
     ensureStatic();
+    if (shake > 0.3) { x.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake * 0.7); shake *= Math.pow(0.86, k); } else shake = 0;
     if (staticCv) x.drawImage(staticCv, 0, 0, L.W, L.H);
     // 내 편 · 요괴 칸 색
     view.forEach((c, i) => {
@@ -984,12 +1036,29 @@ export function startApp(opts: AppOpts) {
         const frame: HeroFrame = atk ? 'attack' : sel === i ? (Math.floor(T * 6) % 2 ? 'walkA' : 'walkB') : 'stand';
         const dir = faces.get(i) ?? 1;
         const hop = phase === 'clearing' ? Math.abs(Math.sin(T * 7 + i)) * R * 0.25 : 0;
-        items.push({ y: cy, draw: () => drawHero(x, zid, cx, cy + footY - hop, heroS, dir, frame, 1, hit ? 0.6 : 0) });
+        // 가만히 있을 때 숨쉬기 (발을 붙인 채 아주 조금 늘었다 줄었다) · 막 내려앉았으면 눌렸다 펴진다
+        const la = lands.get(i);
+        const lt = la != null ? (T - la) / 0.22 : 1;
+        const sq = lt < 1 ? Math.sin(lt * Math.PI) * 0.16 * (1 - lt * 0.5) : !CALM && phase === 'play' && !atk ? Math.sin(T * 2.4 + i * 1.7) * 0.018 : 0;
+        items.push({ y: cy, draw: () => {
+          if (!sq) return drawHero(x, zid, cx, cy + footY - hop, heroS, dir, frame, 1, hit ? 0.6 : 0);
+          x.save(); x.translate(cx, cy + footY); x.scale(1 + sq, 1 - sq); x.translate(-cx, -(cy + footY));
+          drawHero(x, zid, cx, cy + footY - hop, heroS, dir, frame, 1, hit ? 0.6 : 0);
+          x.restore();
+        } });
       } else if (c === TOTEM) {
         items.push({ y: cy, draw: () => drawTotem(x, cx, cy + footY, foeS * 1.05, hit) });
       } else {
         const look = c === WISP ? 'wisp' : i === viewBoss ? 'boss' : 'foe';
-        items.push({ y: cy, draw: () => drawFoe(x, stage, look, cx, cy + footY, foeS, T, i * 1.3, hit, 1, foeLeft.get(i) ?? false) });
+        const la = lands.get(i);
+        const lt = la != null ? (T - la) / 0.22 : 1;
+        const sq = lt < 1 ? Math.sin(lt * Math.PI) * 0.16 * (1 - lt * 0.5) : 0;
+        items.push({ y: cy, draw: () => {
+          if (!sq) return drawFoe(x, stage, look, cx, cy + footY, foeS, T, i * 1.3, hit, 1, foeLeft.get(i) ?? false);
+          x.save(); x.translate(cx, cy + footY); x.scale(1 + sq, 1 - sq); x.translate(-cx, -(cy + footY));
+          drawFoe(x, stage, look, cx, cy + footY, foeS, T, i * 1.3, hit, 1, foeLeft.get(i) ?? false);
+          x.restore();
+        } });
       }
     });
     if (mover) {
@@ -1010,7 +1079,13 @@ export function startApp(opts: AppOpts) {
     pops = pops.filter(p => T - p.at < 0.5);
     for (const p of pops) { const [cx, cy] = center(L, p.cell); drawPop(x, cx, cy - R * 0.3, R, (T - p.at) / 0.5); }
     decorateBoard(x, L.W, L.H, T);
+    // 졌을 때: 판이 서서히 어두워진다 (다시 하기 · 되돌리기로 풀린다)
+    if (lostAt >= 0) {
+      if (phase !== 'lost') lostAt = -1;
+      else { x.fillStyle = `rgba(30,20,50,${Math.min(0.42, (T - lostAt) * 0.7)})`; x.fillRect(-20, -20, L.W + 40, L.H + 40); }
+    }
     fx.draw(x, k);
+    if (lands.size > 24) lands.clear();
   }
   function hexPathAt(x: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
     x.beginPath();
