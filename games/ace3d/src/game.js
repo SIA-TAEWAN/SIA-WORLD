@@ -23,7 +23,7 @@ export function startGame(ctx) {
   const touch = matchMedia('(pointer:coarse)').matches;
 
   /* ---------- 설정 저장 (이 기기) ---------- */
-  let opt = { easy: true, inv: false, diff: 1 };
+  let opt = { easy: true, inv: false, diff: 1, plane: 0, sp: 0, trained: false };
   try {
     opt = { ...opt, ...JSON.parse(localStorage.getItem('sia:ace3d:opt') || '{}') };
   } catch {
@@ -866,8 +866,9 @@ export function startGame(ctx) {
   const MODELS = {
     player: { file: 'player.glb', len: 20, turn: -PI / 2, glow: [1.0, 0.1, 9.6] },
     fighter: { file: 'enemy.glb', len: 20, turn: -PI / 2, glow: [0, 0, 9.6] },
-    // 흑풍: 탈취된 같은 기종 (플레이어 기체를 검게)
-    ace: { file: 'player.glb', len: 21, turn: -PI / 2, glow: [1.0, 0.1, 10], tint: 0x4a4650 },
+    ace: { file: 'ace.glb', len: 21, turn: -PI / 2, glow: [0.9, 0.1, 10] },
+    // 청풍: 같은 기체에 푸른 도색
+    player2: { file: 'player.glb', len: 20, turn: -PI / 2, glow: [1.0, 0.1, 9.6], tint: 0x8fc2ff },
   };
   /** 모델 파일은 한 번만 받는다: id → 기수를 -Z 로 돌리고 길이를 맞춘 묶음 (기체마다 clone — 모양 · 재질은 같이 쓴다) */
   const modelCache = {};
@@ -891,8 +892,10 @@ export function startGame(ctx) {
     }));
   }
   function useModel(group, id) {
+    group.userData.want = id;
     loadModel(id).then(
       (hold) => {
+        if (group.userData.want !== id) return; // 그사이 다른 기체로 바꿨다
         const fl = group.userData.fl,
           m = MODELS[id];
         for (const c of [...group.children]) if (!fl.includes(c)) group.remove(c);
@@ -903,7 +906,69 @@ export function startGame(ctx) {
       () => {},
     );
   }
-  useModel(P.mesh, 'player');
+  /* ---------- 고르는 기체 · 특수 무기 (브리핑에서) ---------- */
+  // turn 선회 · top 최고 속도 · dmg 받는 피해 배수. need = 그 임무(번호)를 끝내야 열린다
+  const PLANES = [
+    { n: '적란운', d: '균형형 · 미사일 48발', model: 'player', turn: 1, top: 1, dmg: 1, ammo: 48 },
+    { n: '청풍', d: '기동형 · 선회 +20% · 장갑이 약함 · 미사일 36발', model: 'player2', turn: 1.2, top: 1.06, dmg: 1.3, ammo: 36 },
+    {
+      n: '흑풍',
+      d: '고속형 · 속도 +15% · 선회 +10% · 미사일 40발 (마지막 임무를 끝내면 열려요)',
+      model: 'ace',
+      turn: 1.1,
+      top: 1.15,
+      dmg: 1.15,
+      ammo: 40,
+      need: 5,
+    },
+  ];
+  // s = HUD 에 쓰는 짧은 이름, cd = 다시 쏘기까지 (초)
+  const SPECIALS = [
+    { n: '다중 미사일', s: '다중', d: '앞쪽의 적 최대 4대를 한꺼번에 조준 · 8회', ammo: 8, cd: 6 },
+    { n: '대함 미사일', s: '대함', d: '함선 · 폭격기에 큰 피해, 락온해야 발사 · 8발', ammo: 8, cd: 4 },
+    { n: '로켓', s: '로켓', d: '유도 없이 6발을 한꺼번에 · 12회', ammo: 12, cd: 2.5 },
+  ];
+  const planeOpen = (i) => PLANES[i].need == null || ctx.info.all || ctx.info.best[PLANES[i].need] > 0;
+  let PLN = PLANES[0];
+  function setPlane() {
+    if (!PLANES[opt.plane] || !planeOpen(opt.plane)) opt.plane = 0;
+    if (!SPECIALS[opt.sp]) opt.sp = 0;
+    PLN = PLANES[opt.plane];
+    useModel(P.mesh, PLN.model);
+  }
+  setPlane();
+  /* ---------- 2번기: 세 번째 임무부터 옆에서 같이 난다. 맞지 않고, 가끔 가까운 적에게 미사일을 쏜다 ---------- */
+  const WM = { mesh: new T.Group(), pos: V(), q: new T.Quaternion(), fwd: V(), on: false, cd: 0 };
+  WM.mesh.userData.fl = [glow(0xff9a50, 3), glow(0xff9a50, 3)];
+  WM.mesh.add(...WM.mesh.userData.fl);
+  WM.mesh.visible = false;
+  scene.add(WM.mesh);
+  useModel(WM.mesh, 'player');
+  function stepWing(dt) {
+    WM.mesh.visible = WM.on && P.mesh.visible;
+    if (!WM.on) return;
+    WM.pos.lerp(tv.set(34, 3, 46).applyQuaternion(P.q).add(P.pos), damp(2.4, dt));
+    WM.q.slerp(P.q, damp(3, dt));
+    WM.mesh.position.copy(WM.pos);
+    WM.mesh.quaternion.copy(WM.q);
+    WM.fwd.copy(F0).applyQuaternion(WM.q);
+    WM.cd -= dt;
+    if (WM.cd > 0 || G.mode != 'play' || G.end) return;
+    WM.cd = 1;
+    let best = null,
+      bd = 2800;
+    for (const e of foes) {
+      const d = e.pos.distanceTo(WM.pos) + (e === tgt ? 600 : 0);
+      if (d < bd && angTo(WM.pos, WM.fwd, e.pos) < 1) {
+        best = e;
+        bd = d;
+      }
+    }
+    if (!best) return;
+    WM.cd = 9;
+    fireM(true, tv.copy(WM.pos).addScaledVector(WM.fwd, 12), WM.fwd, best).dmg = 40;
+    if (random() < 0.4) say('2번기', ['미사일 발사!', '제가 맡겠습니다.', '엄호합니다.'][floor(random() * 3)]);
+  }
   let foes = [],
     mis = [],
     flares = [],
@@ -1076,7 +1141,8 @@ export function startGame(ctx) {
     {
       ...MISSION[5],
       d: '탈취된 시제기를 모는 에이스 흑풍과 결전',
-      story: '함대가 무너지자 마지막 카드가 나왔다. 우리 시제기를 탈취해 검게 칠한 에이스, 흑풍. 같은 기체, 다른 조종사다. 여기서 끝낸다.',
+      story:
+        '함대가 무너지자 마지막 카드가 나왔다. 우리 차세대 전진익 시제기를 탈취해 검게 칠한 에이스, 흑풍. 이 기체를 되찾거나, 떨어뜨리거나. 여기서 끝낸다.',
       sky: 'ember',
       start: [0, 1500, 6500, 0],
       goal: '전투기 4대와 흑풍 격추',
@@ -1091,7 +1157,7 @@ export function startGame(ctx) {
           spawn('ace', P.pos.x, 2600, P.pos.z - 6000);
           for (let i = 0; i < 2; i++) spawn('fighter', P.pos.x - 900 + i * 1800, 2300, P.pos.z - 6500, PI, escort);
           say('관제소', '고속 접근하는 기체 하나… 검은 동체, 흑풍입니다!');
-          say('흑풍', '내 편대를 혼자 잡았나. 같은 날개로 누가 더 나은지 보자.');
+          say('흑풍', '내 편대를 혼자 잡았나. 이 날개의 주인이 누군지 보여 주지.');
         },
       ],
     },
@@ -1103,6 +1169,7 @@ export function startGame(ctx) {
     for (const f of flares) scene.remove(f.s);
     for (const w of wrecks) scene.remove(w.e.mesh);
     wrecks = [];
+    WM.on = false;
     foes = [];
     mis = [];
     flares = [];
@@ -1114,6 +1181,48 @@ export function startGame(ctx) {
     for (const b of bul) b.l = 0;
     smoke.clear();
     fire.clear();
+  }
+  /* ---------- 훈련 비행: 기록 없이 조작을 차례로 익힌다 ---------- */
+  const TRAIN = { n: '훈련 비행', limit: 900, sky: 'noon', start: [0, 1400, 7000, 0], goal: '교관의 안내 따르기', train: true, waves: [() => {}] };
+  const drone = () => {
+    const d = dirOf(P.h, 0, V());
+    spawn('fighter', P.pos.x + d.x * 1700, 1400, P.pos.z + d.z * 1700, P.h, { main: false, drone: true });
+    pick();
+  };
+  // [안내, 덧붙임, 끝난 조건, 들어갈 때]
+  const STEPS = [
+    ['좌우로 크게 선회해 보세요', '방향키 ← → 또는 왼쪽 스틱', (g) => g.turned > 1.4],
+    ['기수를 올렸다 내려 보세요', '방향키 ↑ ↓ 또는 스틱 위아래 (설정에서 방향을 바꿀 수 있어요)', (g) => g.pitched > 0.9],
+    ['가속과 감속을 해 보세요', 'W · S 또는 가속 · 감속 버튼', (g) => g.fast && g.slow],
+    ['표적기를 미사일로 격추하세요', '네모가 빨갛게 바뀌면(락온) F 또는 미사일 버튼', (g) => g.kills >= 1, drone],
+    ['이번에는 기총으로 맞혀 보세요', '뒤를 잡고 빨간 원에 기수를 맞춘 뒤 Space 또는 기총 버튼', (g) => g.hits >= 4, drone],
+    ['플레어를 써 보세요', '적 미사일 경보가 울릴 때 C 또는 플레어 버튼', (g) => g.flare < 8],
+    ['특수 무기를 써 보세요', '표적기를 앞에 두고 G 또는 특수 버튼', (g) => g.spA < SPECIALS[g.sp].ammo, () => foes.length || drone()],
+  ];
+  function stepTrain(dt) {
+    if (G.end) return;
+    G.turned += abs(P.ix) * dt;
+    G.pitched += abs(P.iy) * dt;
+    if (P.sp > 270) G.fast = 1;
+    if (P.sp < 160) G.slow = 1;
+    // 표적이 필요한 단계인데 표적기가 없으면 (다른 무기로 잡았다) 2초 뒤 새로 띄운다
+    if (G.step >= 3 && G.step != 5 && !foes.length && (G.dr = (G.dr ?? 0) + dt) > 2) {
+      G.dr = 0;
+      drone();
+    }
+    if (!STEPS[G.step][2](G)) return;
+    snd.tone(1320, 0.25, 0.1, 'sine');
+    G.turned = G.pitched = 0;
+    if (++G.step >= STEPS.length) return finish(true);
+    STEPS[G.step][3]?.();
+  }
+  function train() {
+    snd.init();
+    if (touch) ctx.enterLandscape();
+    start(-1, TRAIN);
+    G.run = null;
+    G.diff = opt.diff;
+    say('교관', '훈련을 시작합니다. 화면 위의 안내를 차례로 따라 하세요.');
   }
   let busy = false;
   /** 서버에 판을 열고 시작한다 (버튼 터치 안에서 부른다: 전체 화면 · 가로 잠금 · 소리 켜기) */
@@ -1135,8 +1244,7 @@ export function startGame(ctx) {
       busy = false;
     }
   }
-  function start(i) {
-    const m = MISSIONS[i];
+  function start(i, m = MISSIONS[i]) {
     clearAll();
     setSky(m.sky);
     const [x, y, z, h] = m.start;
@@ -1159,7 +1267,13 @@ export function startGame(ctx) {
       shots: 0,
       hits: 0,
       rails: [0, 0],
-      ammo: 48,
+      ammo: PLN.ammo,
+      sp: opt.sp,
+      spA: SPECIALS[opt.sp].ammo,
+      spCd: 0,
+      step: 0,
+      turned: 0,
+      pitched: 0,
       flare: 8,
       fcd: 0,
       gun: 0,
@@ -1171,7 +1285,12 @@ export function startGame(ctx) {
     };
     eMisCd = 5;
     shake = 0;
+    WM.on = i >= 2;
+    WM.cd = 6;
+    WM.pos.copy(P.pos).add(V(40, 0, 60).applyQuaternion(P.q));
+    WM.q.copy(P.q);
     m.waves[0]();
+    if (i == 2) say('2번기', '2번기 합류했습니다. 지금부터 옆을 지키겠습니다.');
     pick();
     cam.quaternion.copy(P.q);
     cam.position.copy(P.pos).add(V(0, 6, 26).applyQuaternion(P.q));
@@ -1237,7 +1356,7 @@ export function startGame(ctx) {
     held.clear();
     panel('일시정지', G.m.n, [
       ['계속하기', pause],
-      ['다시 시작', () => sortie(G.i)],
+      ['다시 시작', () => (G.m.train ? train() : sortie(G.i))],
       ['임무 선택', menu],
     ]);
   }
@@ -1246,7 +1365,7 @@ export function startGame(ctx) {
     G.end = 2.6;
     G.win = win;
     G.why = why;
-    if (win) say('관제소', '임무 완료. 훌륭한 비행이었습니다. 귀환하십시오.');
+    if (win) say(...(G.m.train ? ['교관', '훈련 종료. 잘했습니다.'] : ['관제소', '임무 완료. 훌륭한 비행이었습니다. 귀환하십시오.']));
   }
   async function result() {
     const g = G,
@@ -1255,6 +1374,25 @@ export function startGame(ctx) {
     g.mode = 'over';
     show('touch', false);
     show('pauseB', false);
+    if (g.m.train) {
+      if (w) {
+        opt.trained = true;
+        save();
+      }
+      return panel(
+        w ? '훈련 완료' : '훈련 중단',
+        w ? '기본 조작을 모두 익혔어요. 이제 첫 임무에 출격해 보세요.' : g.why,
+        w
+          ? [
+              ['첫 임무 브리핑', () => (menu(), openBrief(0))],
+              ['임무 선택', menu],
+            ]
+          : [
+              ['다시 훈련', train],
+              ['임무 선택', menu],
+            ],
+      );
+    }
     const r = { won: w, time: min(MISSION[i].limit, Math.ceil(g.m.limit - g.left)), kills: g.kills, base: g.score, hp: Math.ceil(P.hp) },
       s = scoreOf(i, g.diff, r);
     let line = w
@@ -1294,6 +1432,7 @@ export function startGame(ctx) {
     KeyF: 'mis',
     KeyR: 'tgt',
     KeyC: 'flr',
+    KeyG: 'spc',
     KeyV: 'cam',
     KeyP: 'pause',
     Escape: 'pause',
@@ -1329,6 +1468,7 @@ export function startGame(ctx) {
     ['brk', '감속', 24, 20, 62],
     ['tgt', '타깃', 118, 122, 62],
     ['flr', '플레어', 210, 30, 62],
+    ['spc', '특수', 196, 104, 62],
   ]) {
     const e = document.createElement('button');
     e.textContent = n;
@@ -1394,6 +1534,7 @@ export function startGame(ctx) {
         [3, 'tgt'],
         [2, 'flr'],
         [11, 'cam'],
+        [12, 'spc'],
         [9, 'pause'],
       ].forEach(([i, k]) => {
         const d = bt(i) > 0.5;
@@ -1433,6 +1574,30 @@ export function startGame(ctx) {
   /* ---------- 미사일 ---------- */
   const misG = new T.CylinderGeometry(0.22, 0.22, 4, 8).rotateX(PI / 2),
     misMt = mat(0xf4efe6, 0.1, 0.5);
+  /** 특수 무기 발사. 쏠 수 없으면(조준한 적이 없음) false */
+  function special() {
+    const from = (x) => V(x, -1.4, -2).applyQuaternion(P.q).add(P.pos);
+    if (G.sp == 0) {
+      const ts = foes
+        .map((e) => [e, angTo(P.pos, P.fwd, e.pos)])
+        .filter(([e, a]) => a < 0.6 && e.pos.distanceTo(P.pos) < 3600)
+        .sort((a, b) => a[1] - b[1])
+        .slice(0, 4);
+      ts.forEach(([e], i) => fireM(true, from((i - (ts.length - 1) / 2) * 2.6), P.fwd, e));
+      return ts.length > 0;
+    }
+    if (G.sp == 1) {
+      if (!tgt || lock < 1) return false;
+      const m = fireM(true, from(0), P.fwd, tgt);
+      m.dmg = tgt.type == 'ship' || tgt.type == 'bomber' ? 240 : 90;
+      m.l = 10;
+      return true;
+    }
+    for (let i = 0; i < 6; i++) shoot(from((i - 2.5) * 1.7), tv.randomDirection().multiplyScalar(0.012).add(P.fwd).normalize(), 950, false, 45);
+    G.shots += 6;
+    snd.noise(0.5, 0.4, 2500, 300);
+    return true;
+  }
   function fireM(own, from, dir, t) {
     const mesh = new T.Group();
     mesh.add(new T.Mesh(misG, misMt));
@@ -1446,8 +1611,8 @@ export function startGame(ctx) {
     return m;
   }
   function hurt(d, why) {
-    if (G.end) return;
-    P.hp -= d * DIFF[opt.diff].dmg;
+    if (G.end || G.m.train) return;
+    P.hp -= d * DIFF[opt.diff].dmg * PLN.dmg;
     G.hurt = 1;
     shake = max(shake, 0.9);
     if (P.hp <= 0) {
@@ -1559,10 +1724,10 @@ export function startGame(ctx) {
     P.ix = lerp(P.ix, I.x, k);
     P.iy = lerp(P.iy, I.y, k);
     P.iz = lerp(P.iz, I.z, k);
-    const want = I.a > 0 ? lerp(210, 345, I.a) : I.a < 0 ? lerp(210, 95, -I.a) : 210;
+    const want = I.a > 0 ? lerp(210, 345 * PLN.top, I.a) : I.a < 0 ? lerp(210, 95, -I.a) : 210;
     P.sp += clamp(want - P.sp, -75 * dt, 62 * dt) - P.fwd.y * 22 * dt;
-    P.sp = clamp(P.sp, 80, 390);
-    const ag = clamp(1.25 - abs(P.sp - 190) / 420, 0.6, 1.2);
+    P.sp = clamp(P.sp, 80, 390 * PLN.top);
+    const ag = clamp(1.25 - abs(P.sp - 190) / 420, 0.6, 1.2) * PLN.turn;
     if (opt.easy || G.mode == 'menu') {
       P.h = wrap(P.h - (P.ix * 0.72 * ag + P.iz * 0.22) * dt);
       P.p = clamp(P.p + P.iy * 0.85 * ag * dt, -1.3, 1.3);
@@ -1613,6 +1778,13 @@ export function startGame(ctx) {
       else lock = max(0, lock - dt * 2.5);
       if (lock >= 1 && was < 1) snd.tone(1500, 0.3, 0.1, 'sine');
     } else lock = 0;
+    G.spCd = max(0, G.spCd - dt);
+    if (once.spc && !G.end) {
+      if (G.spA > 0 && !G.spCd && special()) {
+        G.spA--;
+        G.spCd = SPECIALS[G.sp].cd;
+      } else snd.tone(220, 0.12, 0.1);
+    }
     if (once.tgt) pick(true);
     if (once.cam) camMode = 1 - camMode;
     for (let i = 0; i < 2; i++) G.rails[i] = max(0, G.rails[i] - dt);
@@ -1705,7 +1877,15 @@ export function startGame(ctx) {
     }
     let turn = e.t.turn * (e.type == 'bomber' ? 1 : D.turn),
       sp = e.t.sp;
-    if (e.type == 'bomber') {
+    if (e.drone) {
+      // 훈련 표적기: 쏘지 않고 천천히 크게 돈다
+      e.cd = e.gcd = 9;
+      e.aim
+        .copy(e.pos)
+        .addScaledVector(dirOf(e.h + 0.3, 0, tv), 2000)
+        .setY(1400);
+      sp = 120;
+    } else if (e.type == 'bomber') {
       e.aim.set(CITY.x, e.pos.y, CITY.z);
     } else {
       const inc = mis.find((m) => m.own && m.tgt === e && m.pos.distanceTo(e.pos) < 1300);
@@ -1831,7 +2011,7 @@ export function startGame(ctx) {
           if (e.type == 'ship') tv.y += 12;
           if (tv.distanceTo(m.pos) < e.r + od * 0.6 + 4) {
             boom(m.pos, 0.8);
-            hit(e, 60);
+            hit(e, m.dmg ?? 60);
             dead = 2;
             break;
           }
@@ -1908,7 +2088,8 @@ export function startGame(ctx) {
     if (G.mode != 'play') return;
     const bad = G.m.check?.();
     if (bad) finish(false, bad);
-    if (!G.end && !foes.some((e) => e.main)) {
+    if (G.m.train) stepTrain(dt);
+    else if (!G.end && !foes.some((e) => e.main)) {
       if (G.next > 0) {
         G.next -= dt;
         if (G.next <= 0) {
@@ -2005,6 +2186,7 @@ export function startGame(ctx) {
       stepMis(dt);
       stepBul(dt);
       stepWrecks(dt);
+      stepWing(dt);
       for (let i = flares.length; i--;) {
         const f = flares[i];
         f.l -= dt;
@@ -2244,6 +2426,7 @@ export function startGame(ctx) {
     for (const e of foes)
       blip(e.pos, e === tgt ? ((time * 4) % 2 < 1 ? '#fff' : RED) : e.main ? RED : '#ffb27a', e === tgt ? 4 : 3, e.type == 'ship');
     for (const m of mis) blip(m.pos, m.own ? HC : '#fff', 1.6);
+    if (WM.on) blip(WM.pos, '#7fd0ff', 3);
     x.fillStyle = HC;
     x.beginPath();
     x.moveTo(rx, ry - 6);
@@ -2260,11 +2443,20 @@ export function startGame(ctx) {
       x.fillStyle = G.rails[i] ? '#ffb27a' : HC;
       x.fillRect(bx - 104 + i * 54, by + 14, 50 * (1 - G.rails[i] / 3.2), 6);
     }
-    txt(`플레어 ${G.flare}`, bx, by + 38, 15, 'right');
+    txt(`${SPECIALS[G.sp].s} ${G.spA} · 플레어 ${G.flare}`, bx, by + 38, 15, 'right', G.spCd ? '#ffb27a' : HC);
     const hc2 = P.hp < 40 ? RED : HC;
     txt(`기체 ${Math.ceil(P.hp)}%`, bx, by + 60, 17, 'right', hc2);
     x.fillStyle = hc2;
     x.fillRect(bx - (104 * P.hp) / 100, by + 73, (104 * P.hp) / 100, 5);
+    if (G.m.train && !G.end) {
+      const st = STEPS[G.step],
+        w = min(W - 40, 560),
+        y = H * 0.31;
+      x.fillStyle = 'rgba(42,26,16,.62)';
+      x.fillRect(cx - w / 2, y - 24, w, 62);
+      txt(`${G.step + 1}/${STEPS.length}  ${st[0]}`, cx, y - 4, 19, 'center', '#ffe066');
+      txt(st[1], cx, y + 22, 13, 'center', '#fff');
+    }
     /* 경고 */
     const bl = (time * 5) % 2 < 1.3;
     if (G.inc && bl) {
@@ -2295,10 +2487,42 @@ export function startGame(ctx) {
     $('bT').textContent = m.n;
     $('bS').textContent = m.story;
     $('bG').textContent = `목표: ${m.goal}`;
-    $('bL').textContent = `제한 시간 ${floor(m.limit / 60)}분${m.limit % 60 ? ` ${m.limit % 60}초` : ''} · 난이도 ${DIFF[opt.diff].n}`;
+    $('bL').textContent =
+      `제한 시간 ${floor(m.limit / 60)}분${m.limit % 60 ? ` ${m.limit % 60}초` : ''} · 난이도 ${DIFF[opt.diff].n}${i >= 2 ? ' · 2번기 동행' : ''}`;
+    loadout();
     show('menu', false);
     show('brief', true);
   }
+  /** 브리핑의 기체 · 특수 무기 고르기 */
+  function loadout() {
+    const seg = (box, list, cur, ok, pickIt) =>
+      $(box).replaceChildren(
+        ...list.map((o, i) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'small' + (i == cur ? ' sel' : '');
+          b.textContent = ok(i) ? o.n : `🔒 ${o.n}`;
+          b.disabled = !ok(i);
+          b.onclick = () => {
+            pickIt(i);
+            save();
+            setPlane();
+            loadout();
+          };
+          return b;
+        }),
+      );
+    seg('bP', PLANES, opt.plane, planeOpen, (i) => (opt.plane = i));
+    seg(
+      'bW',
+      SPECIALS,
+      opt.sp,
+      () => true,
+      (i) => (opt.sp = i),
+    );
+    $('bD').textContent = `${PLN.n}: ${PLN.d}\n${SPECIALS[opt.sp].n}: ${SPECIALS[opt.sp].d}`;
+  }
+  $('trainBtn').onclick = train;
   $('goBtn').onclick = () => sortie(briefI);
   $('briefBack').onclick = menu;
   function ui() {
@@ -2324,6 +2548,7 @@ export function startGame(ctx) {
     $('coins').textContent = `⭐ ${ctx.info.siaCoins.toLocaleString()}`;
     $('oMode').textContent = '조종: ' + (opt.easy ? '간편' : '정식 (롤·피치)');
     $('oInv').textContent = opt.inv ? '위로 밀면 상승' : '아래로 당기면 상승';
+    $('trainBtn').classList.toggle('hot', !opt.trained);
     $('oGfx').textContent = '그래픽: ' + (post ? '높음' : '낮음');
     $('oGfx').classList.toggle('hidden', !canPost);
     $('oDiff').textContent = `난이도: ${DIFF[opt.diff].n} (점수 ×${MUL[opt.diff]})`;
@@ -2391,6 +2616,8 @@ export function startGame(ctx) {
   if (ctx.test)
     window.__t = {
       hit,
+      train,
+      WM,
       tick,
       draw,
       start: (i) => {

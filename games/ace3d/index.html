@@ -35,16 +35,23 @@
       </div>
       <div class="logo">해피에이스 3D <small>시나리오</small></div>
       <div id="missions"></div>
-      <div class="row"><button class="small" id="oDiff" type="button"></button><button class="small" id="oMode" type="button"></button><button class="small" id="oInv" type="button"></button><button class="small" id="oGfx" type="button"></button></div>
-      <p id="keys"><kbd>방향키</kbd> 조종 <kbd>W</kbd> 가속 <kbd>S</kbd> 감속 <kbd>Space</kbd> 기총 <kbd>F</kbd> 미사일 <kbd>R</kbd> 타깃 <kbd>C</kbd> 플레어 <kbd>Q</kbd> <kbd>E</kbd> 방향타 <kbd>V</kbd> 시점 <kbd>P</kbd> 멈춤 · 게임패드도 돼요</p>
+      <div class="row"><button class="small" id="trainBtn" type="button">🎓 훈련 비행</button><button class="small" id="oDiff" type="button"></button><button class="small" id="oMode" type="button"></button><button class="small" id="oInv" type="button"></button><button class="small" id="oGfx" type="button"></button></div>
+      <p id="keys"><kbd>방향키</kbd> 조종 <kbd>W</kbd> 가속 <kbd>S</kbd> 감속 <kbd>Space</kbd> 기총 <kbd>F</kbd> 미사일 <kbd>R</kbd> 타깃 <kbd>C</kbd> 플레어 <kbd>G</kbd> 특수 <kbd>Q</kbd> <kbd>E</kbd> 방향타 <kbd>V</kbd> 시점 <kbd>P</kbd> 멈춤 · 게임패드도 돼요</p>
     </section>
     <section id="brief" class="hidden">
       <div class="card">
-        <small id="bN"></small>
-        <h2 id="bT"></h2>
-        <p id="bS"></p>
-        <p id="bG"></p>
-        <small id="bL"></small>
+        <div class="bl">
+          <small id="bN"></small>
+          <h2 id="bT"></h2>
+          <p id="bS"></p>
+          <p id="bG"></p>
+          <small id="bL"></small>
+        </div>
+        <div class="br">
+          <div class="pick"><span>기체</span><div id="bP" class="row"></div></div>
+          <div class="pick"><span>특수 무기</span><div id="bW" class="row"></div></div>
+          <small id="bD"></small>
+        </div>
         <div class="row"><button class="btn primary" id="goBtn" type="button">출격 ▶</button><button class="btn" id="briefBack" type="button">뒤로</button></div>
         <small id="credit">기체 모델: Meshy AI로 생성 (CC BY 4.0)</small>
       </div>
