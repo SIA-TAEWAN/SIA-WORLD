@@ -85,6 +85,9 @@ export const GAMES = [
     path: 'games/siege/', image: 'shared/images/card-siege.png', open: false, channels: ['siege-lobby'], tabs: ['siege', 'siegepvp'] },
   { id: 'openvillage', name: '오픈빌리지', desc: '모두가 같이 쓰는 넓은 땅에 건물을 지어요 · 알바 · 서리 · 농촌에서 미래 도시까지 · 함께 키우는 마을',
     path: 'games/openvillage/', image: 'shared/images/card-openvillage.png', open: false, channels: ['openvillage-lobby'] },
+  // 방치형 RPG: 상태를 서버가 계산한다 (idle-action). 해피코인은 하루 임무로만 (판 기록 sia_coin_logs 없음 → plays: [])
+  { id: 'idle', name: '엘리멘탈 나이츠 키우기', desc: '네 원소 기사가 알아서 싸우고, 꺼 둔 동안 쌓인 보상으로 키우는 방치형 RPG · 세로 화면 · 1인용',
+    path: 'games/idle/', image: 'shared/images/card-idle.png', open: false, channels: ['idle-lobby'], plays: [] },
   // 다른 저장소의 게임(Godot 브라우저판): 랭킹 · 해피코인은 없다 (tabs: [])
   { id: 'knights', name: '엘리멘탈 나이츠', desc: '네 원소의 기사가 되어 함께 사냥하고 겨루는 온라인 RPG · 가로 화면 · 파티 · 결투 · 기사단',
     path: 'games/knights/', image: 'shared/images/card-knights.png', open: false, channels: ['knights-lobby'], tabs: [], plays: [] },
@@ -106,7 +109,7 @@ export const GROUPS = [
   { id: 'action', icon: '🔥', name: '액션·슈팅', image: 'shared/images/group-action.webp', games: ['survival', 'ace', 'charge'] },
   { id: 'sports', icon: '🏃', name: '스포츠', image: 'shared/images/group-sports.webp', games: ['race', 'volleyball'] },
   { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', image: 'shared/images/group-puzzle.webp', games: ['pang', 'block', 'swipe', 'fruit', 'box', 'traffic', 'hive', 'bls', 'wall', 'defense'] },
-  { id: 'grow', icon: '🌱', name: '키우기', image: 'shared/images/group-grow.webp', games: ['village', 'nyang', 'openvillage'] },
+  { id: 'grow', icon: '🌱', name: '키우기', image: 'shared/images/group-grow.webp', games: ['village', 'nyang', 'openvillage', 'idle'] },
   { id: 'landscape', icon: '📱', turn: true, name: '가로본능', image: 'shared/images/group-landscape.webp', games: ['tank', 'walk', 'bubble', 'war', 'dungeon', 'yokai', 'dodge', 'siege'] },
 ];
 
