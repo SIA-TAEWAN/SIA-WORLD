@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { DAY, HOUR, MIN } from '../../../../supabase/functions/_shared/openvillage/data.ts';
-import { RuleError, finishJobs, newProfile, newWorld, settle, type GameState, type Placed, type Profile, type World } from '../../../../supabase/functions/_shared/openvillage/rules.ts';
+import { RuleError, defOf, finishJobs, isReady, newProfile, newWorld, pendingOf, seori, settle, type GameState, type Placed, type Profile, type World } from '../../../../supabase/functions/_shared/openvillage/rules.ts';
 import { runAction } from '../../../../supabase/functions/_shared/openvillage/action.ts';
 import { cleanProfile, cleanWorld } from '../../../../supabase/functions/_shared/openvillage/state-json.ts';
 import { worldSupabase } from './world';
@@ -46,7 +46,7 @@ const strMap = (v: unknown): Record<string, string> =>
   Object.fromEntries(Object.entries((v ?? {}) as Record<string, unknown>).filter(([, x]) => typeof x === 'string')) as Record<string, string>;
 const numMap = (v: unknown): Record<string, number> => Object.fromEntries(Object.entries((v ?? {}) as Record<string, unknown>).map(([k, x]) => [k, num(x)]));
 
-const OUT_KEYS = ['id', 'got', 'alba', 'seori', 'demolish', 'coinGot'];
+const OUT_KEYS = ['id', 'got', 'alba', 'seori', 'demolish', 'coinGot', 'catch', 'mark', 'donate', 'grab', 'trade'];
 /** world: 서버가 땅을 보내지 않았을 때(null) 대신 쓸 땅 (기기가 가진 것) */
 export function cleanSnapshot(d: Record<string, unknown>, t: number, world?: World): Snapshot {
   return {
@@ -201,6 +201,23 @@ export function createLocalApi(nickname: string): Api {
     }
   };
   let n = 0;
+  // 봇 이웃(bot1)이 5분마다 내 건물을 서리한다 (현장 잡기를 해 볼 수 있게). 처음은 1분 뒤, 털 것이 없으면 20초 뒤에 다시 본다
+  let nextBot = Date.now() + MIN;
+  const botHeist = (t: number) => {
+    if (t < nextBot) return;
+    nextBot = t + 20_000;
+    const w = state.world;
+    const mine = Object.values(w.items)
+      .filter((p) => p.o === me && isReady(p) && (defOf(p)?.income ?? 0) > 0 && !p.taken && !p.heist)
+      .sort((p, q) => pendingOf(w, q, t) - pendingOf(w, p, t))[0];
+    if (!mine) return;
+    try {
+      seori({ me: 'bot1', profile: newProfile(t - 10 * DAY), world: w }, mine.id, t);
+      nextBot = t + 5 * MIN;
+    } catch {
+      /* 털 것이 없음 */
+    }
+  };
   return {
     kind: 'local',
     now: () => Date.now(),
@@ -209,6 +226,7 @@ export function createLocalApi(nickname: string): Api {
       // 봇 이웃 둘은 늘 접속해 있는 것으로 (폐가가 되지 않게)
       state.world.seen.bot1 = t - 30 * MIN;
       state.world.seen.bot2 = t - 2 * HOUR;
+      botHeist(t);
       let r;
       try {
         r = runAction(state, action, args, t, { newId: () => `L${t.toString(36)}${++n}`, plays: { defense: 50, survival: 50, card: 50, dungeon: 50 } });
@@ -266,6 +284,7 @@ const REASONS: Record<string, string> = {
   'seori done': '이 이웃은 오늘 이미 서리했어요',
   'already taken': '이미 털린 건물이에요 (주인이 수확하면 다시 쌓여요)',
   nothing: '가져갈 것이 없어요',
+  'no heist': '서리가 이미 끝났어요 (30초가 지났거나 없던 일이 됐어요)',
   'not unlocked': '아직 입주 조건을 채우지 못했어요',
   'not a home': '주거 건물에만 살 수 있어요',
   'home full': '집이 가득 찼어요',

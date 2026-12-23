@@ -74,7 +74,42 @@ export const CONST = {
   mail_max: 50,
   /** 한 사람이 가질 수 있는 장식 · 바닥 수 */
   deco_max: 120,
+  /** 서리는 30초 걸린다 — 그 사이 주인이 잡으면(catch) 가져가려던 것을 돌려받고 벌금(그 값의 50%)을 받는다 */
+  heist_ms: 30_000,
+  catch_fine_pct: 50,
+  /** 목재 · 돌 1개를 돈으로 칠 때 (벌금 · 기부 순위 · 상인 값의 기준) */
+  res_money: 10,
+  /** 서리당한 뒤 복수 서리를 할 수 있는 시간 (하루 횟수 · 같은 이웃 제한을 건너뛴다, 한 번) */
+  revenge_ms: DAY,
+  /** 흔적(하트 · 낙서): 하루 5번, 건물마다 3개까지. 하트 하나에 그 건물 수입 +2%, 7일 뒤 사라진다 */
+  mark_per_day: 5,
+  mark_max: 3,
+  heart_pct: 2,
+  heart_ms: 7 * DAY,
+  /** 함께 짓는 축제탑: 땅이 50% 넘게 차면 시작, 완성하면 기부 비율 × 60 발전도, 다음 탑은 7일 뒤부터 */
+  coop_start_pct: 50,
+  coop_money: 200_000,
+  coop_wood: 1500,
+  coop_stone: 1500,
+  coop_dev: 60,
+  coop_gap_ms: 7 * DAY,
+  /** 건물 창에 남기는 기부자 수 */
+  coop_donors_max: 30,
+  /** 수배된 사람(지난 주 서리왕)의 건물을 서리하면 가져가는 양 × 2 (최대 100%) */
+  wanted_mul: 2,
+  /** 하루 마을 이벤트: 한국 시간 낮 12시 ~ 자정 */
+  event_from_hour: 12,
+  /** 떠돌이 상인: 목재 ↔ 돌 1:1 로 50개까지, 또는 돈으로 20% 싸게 100개까지 (하루 한 번) */
+  merchant_swap_max: 50,
+  merchant_buy_max: 100,
+  merchant_discount_pct: 20,
+  /** 이웃 순위: 내 건물에서 이 칸 수 안에 건물이 있는 사람 (화면만) */
+  neighbor_range: 10,
 } as const;
+/** 황금 작물을 먼저 잡은 사람이 받는 돈 (내 단계: 농촌 · 도심 · 미래) */
+export const GOLD_MONEY = [2000, 6000, 20000] as const;
+/** 마을 것(함께 지은 축제탑)의 주인 표시 — 철거 · 서리 · 폐가 대상이 아니다 */
+export const VILLAGE_OWNER = '*';
 
 /** 단계: 0 농촌 · 1 도심 · 2 미래 · 3 랜드마크 */
 export type Stage = 0 | 1 | 2 | 3;
@@ -325,6 +360,10 @@ export const UP_DEV_PCT = [0, 0, 50, 100] as const;
 
 /** KST 날짜 번호 (1970-01-01 KST = 0) */
 export const kstDay = (t: number) => Math.floor((t + 9 * HOUR) / DAY);
+/** KST 주 번호 (월요일에 바뀐다. 1970-01-05 월 = 1) */
+export const kstWeek = (t: number) => Math.floor((kstDay(t) + 3) / 7);
+/** KST 시 (0 ~ 23) */
+export const kstHour = (t: number) => Math.floor((((t + 9 * HOUR) % DAY) + DAY) % DAY / HOUR);
 /** KST 요일 (0 일 ~ 6 토) */
 export const kstWeekday = (t: number) => (kstDay(t) + 4) % 7;
 /** KST 월 (1 ~ 12) */

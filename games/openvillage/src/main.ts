@@ -1,7 +1,7 @@
 import '../../../shared/canvas-guard.js'; // 휴대폰이 백그라운드에서 비운 2D 캔버스를 돌아올 때 되살린다 (맨 처음에 — 그림 캐시보다 먼저)
 import './style.css';
 import { LOCAL_MODE, getApi, reasonText } from './net/api';
-import { LobbyFullError, enterLobby } from './net/lobby';
+import { LobbyFullError, enterLobby, onHeist, sendHeist } from './net/lobby';
 import { loadAuth, worldHome, worldSupabase, type WorldUser } from './net/world';
 import { showApp } from './ui/app';
 import { mountSeason } from '../../../shared/season.js';
@@ -36,16 +36,17 @@ async function start() {
   } catch {
     return failed('HAPPY WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.');
   }
+  let lobby: Awaited<ReturnType<typeof enterLobby>> = null;
   if (!LOCAL_MODE) {
     try {
-      await enterLobby(await worldSupabase(), { id: user.userId, name: user.nickname }, Date.now());
+      lobby = await enterLobby(await worldSupabase(), { id: user.userId, name: user.nickname }, Date.now());
     } catch (e) {
       if (e instanceof LobbyFullError) return failed(`지금은 사람이 가득 찼어요 (최대 ${e.max}명).<br/>잠시 후 다시 들어와 주세요.`);
     }
   }
   try {
     const api = await getApi(user.nickname);
-    showApp(api, await api.act('state'));
+    showApp(api, await api.act('state'), { sendHeist: (n) => sendHeist(lobby, n), onHeist });
   } catch (e) {
     failed(`빌리지를 불러오지 못했어요.<br/>${reasonText(e)}`);
   }

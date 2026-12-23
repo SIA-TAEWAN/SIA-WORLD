@@ -336,6 +336,54 @@ function drawCracks(c: CanvasRenderingContext2D, px: number, py: number, size: n
   c.fillText('폐가', px + size / 2, py + size - 2);
 }
 
+/** 서리 중인 건물 위의 도둑 (복면 쓴 얼굴 + 자루) 과 남은 초. cx, cy = 가운데, r = 크기 px */
+export function drawThief(c: CanvasRenderingContext2D, cx: number, cy: number, r: number, secs: number) {
+  c.save();
+  c.lineWidth = Math.max(1.5, r * 0.09);
+  c.strokeStyle = '#2a1a10';
+  // 자루
+  c.fillStyle = '#c9a36b';
+  c.beginPath();
+  c.ellipse(cx + r * 0.42, cy + r * 0.22, r * 0.3, r * 0.36, 0.3, 0, Math.PI * 2);
+  c.fill();
+  c.stroke();
+  // 얼굴
+  c.fillStyle = '#ffe0b2';
+  c.beginPath();
+  c.arc(cx - r * 0.08, cy, r * 0.42, 0, Math.PI * 2);
+  c.fill();
+  c.stroke();
+  // 털모자 · 복면
+  c.fillStyle = '#37474f';
+  c.beginPath();
+  c.arc(cx - r * 0.08, cy - r * 0.08, r * 0.43, Math.PI, 0);
+  c.closePath();
+  c.fill();
+  c.stroke();
+  c.fillStyle = '#263238';
+  c.fillRect(cx - r * 0.5, cy - r * 0.06, r * 0.84, r * 0.2);
+  c.fillStyle = '#fff';
+  for (const k of [-0.24, 0.08]) {
+    c.beginPath();
+    c.arc(cx + r * k, cy + r * 0.04, r * 0.07, 0, Math.PI * 2);
+    c.fill();
+  }
+  // 남은 초
+  const fs = Math.max(10, r * 0.5);
+  c.font = `${fs}px Jua, sans-serif`;
+  const text = `${Math.max(0, secs)}초`;
+  const tw = c.measureText(text).width + fs * 0.7, th = fs * 1.3;
+  roundRect(c, cx - tw / 2, cy + r * 0.56, tw, th, th / 2);
+  c.fillStyle = '#e53935';
+  c.fill();
+  c.stroke();
+  c.fillStyle = '#fff';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(text, cx, cy + r * 0.56 + th / 2 + 1);
+  c.restore();
+}
+
 /** 장식 하나 */
 export function drawDeco(c: CanvasRenderingContext2D, d: DecoDef, px: number, py: number, size: number, ruin: boolean, onLoad: () => void) {
   const img = image(decoArt(d), onLoad);

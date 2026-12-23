@@ -799,6 +799,32 @@ export async function getOpenVillageRanking(meId = null) {
   }
   return { rows, mine, total };
 }
+/** 오픈빌리지 이번 주 판 (ov_week_seori · ov_week_caught 뷰 — 월요일 0시(KST)에 비워진다) */
+export const OV_WEEK_MODES = [
+  { id: 'dev', name: '⭐ 발전도' },
+  { id: 'seori', name: '🥷 이번 주 서리왕', view: 'ov_week_seori', unit: '번 서리', none: '이번 주에는 아직 서리한 사람이 없어요' },
+  { id: 'caught', name: '🚨 이번 주 잡기왕', view: 'ov_week_caught', unit: '번 잡음', none: '이번 주에는 아직 도둑을 잡은 사람이 없어요' },
+];
+/** → { rows: 상위 100명 [{ key, nickname, n, place }], mine | null, total } */
+export async function getOpenVillageWeek(kind, meId = null) {
+  const m = OV_WEEK_MODES.find((v) => v.id === kind && v.view);
+  if (!m) throw new Error('랭킹을 불러오지 못했어요');
+  const cols = 'user_id,nickname,n,place,total';
+  const { data, error } = await supabase.from(m.view).select(cols).order('place', { ascending: true }).limit(DEFENSE_TOP);
+  if (error) throw new Error('랭킹을 불러오지 못했어요');
+  const map = (r) => ({ key: r.user_id, nickname: r.nickname, n: Number(r.n ?? 0), place: Number(r.place) });
+  const rows = (data ?? []).map(map);
+  let mine = meId ? (rows.find((r) => r.key === meId) ?? null) : null;
+  let total = Number(data?.[0]?.total ?? 0);
+  if (meId && !mine && rows.length >= DEFENSE_TOP) {
+    const res = await supabase.from(m.view).select(cols).eq('user_id', meId).maybeSingle();
+    if (res.data) {
+      mine = map(res.data);
+      total = Number(res.data.total);
+    }
+  }
+  return { rows, mine, total };
+}
 /**
  * 시아에이스 랭킹 (ace_ranking 뷰, mode 하나: 아케이드 점수 · 보스 러시 시간(짧을수록) · 끝없는 모드 시간).
  * → { rows: 상위 100명 [{ key, nickname, value, ship, stage, at, place }], mine: 내 줄(100위 밖이어도) | null, total }
@@ -2098,26 +2124,47 @@ export function openRanking({ meId = null, first = null } = {}) {
       if (shown === 'nyang') $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
-  /** 오픈빌리지: 발전도 · 달성 날짜. 상위 100명 + 내 순위 */
-  async function showOpenVillage() {
-    $('.note').textContent = `${OPENVILLAGE_INFO.note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
+  /** 오픈빌리지: 발전도 · 달성 날짜 / 이번 주 서리왕 · 잡기왕. 상위 100명 + 내 순위. 고르기 줄은 표의 머리(caption)에 그린다 — 다른 탭이 표를 다시 그리면 같이 사라진다 */
+  let ovMode = OV_WEEK_MODES[0].id;
+  async function showOpenVillage(mode = ovMode) {
+    const m = OV_WEEK_MODES.find((v) => v.id === mode) ?? OV_WEEK_MODES[0];
+    ovMode = m.id;
+    const pick = `<caption style="caption-side:top;padding:0 0 6px"><div style="display:flex;flex-wrap:wrap;gap:6px">${OV_WEEK_MODES.map((v) =>
+      `<button type="button" data-ov="${v.id}" style="flex:1 0 auto;white-space:nowrap;font:inherit;font-size:14px;color:#2a1a10;cursor:pointer;border:2px solid #2a1a10;border-radius:10px;padding:4px 8px;background:${v.id === m.id ? '#ffd34d' : '#fff'};box-shadow:0 ${v.id === m.id ? 3 : 2}px 0 #2a1a10">${v.name}</button>`).join('')}</div></caption>`;
+    const draw = (rowsHtml) => {
+      $('table').innerHTML = pick + rowsHtml;
+      /** @type {NodeListOf<HTMLElement>} */ ($('table').querySelectorAll('[data-ov]')).forEach((b) => b.addEventListener('click', () => showOpenVillage(b.dataset.ov)));
+    };
+    const still = () => shown === 'openvillage' && ovMode === m.id;
+    $('.note').textContent = m.view
+      ? `${m.name} · 월요일 0시에 새로 시작 · 서리왕은 다음 주 수배판에 올라요 · 상위 ${DEFENSE_TOP}명`
+      : `${OPENVILLAGE_INFO.note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
     $('.me-line').textContent = '불러오는 중…';
-    $('table').innerHTML = '';
+    draw('');
     try {
+      if (m.view) {
+        const { rows, mine, total } = await getOpenVillageWeek(m.id, meId);
+        if (!still()) return;
+        $('.me-line').innerHTML = mine ? `내 순위 <b>${mine.place}위</b> / ${total}명 · ${mine.n.toLocaleString()}${m.unit}` : m.none;
+        draw(rows.map((r) =>
+          `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td>` +
+          `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${r.n.toLocaleString()}${m.unit}</td><td class="go"></td></tr>`).join('') || `<tr><td>${m.none}</td></tr>`);
+        return;
+      }
       const { rows, mine, total } = await getOpenVillageRanking(meId);
-      if (shown !== 'openvillage') return;
+      if (!still()) return;
       const tier = (r) => tierOfPlace(r.place, total);
       $('.me-line').innerHTML = mine ? `내 순위 <b>${mine.place}위</b> / ${total}명 · ${tierSvg(tier(mine), 20)} · ⭐ 발전도 ${mine.dev.toLocaleString()}` : '아직 발전도가 없어요';
-      $('table').innerHTML =
+      draw(
         rows
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
               `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">⭐ ${r.dev.toLocaleString()}${r.at ? `<small>${esc(dateText(r.at))}</small>` : ''}</td><td class="go"></td></tr>`,
           )
-          .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
+          .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>');
     } catch {
-      if (shown === 'openvillage') $('.me-line').textContent = '랭킹을 불러오지 못했어요';
+      if (still()) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
   /** 시아벽바둑: 승수 순 상위 100명 + 내 순위. 줄마다 순위 · 등급 · 닉네임 · 승 패 · 승률 */

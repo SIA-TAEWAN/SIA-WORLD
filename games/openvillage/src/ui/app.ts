@@ -25,7 +25,13 @@ const dur = (ms: number) => {
 const costText = (c: { m: number; w: number; s: number }) =>
   [c.m ? `💰${fmt(c.m)}` : '', c.w ? `🪵${fmt(c.w)}` : '', c.s ? `🪨${fmt(c.s)}` : ''].filter(Boolean).join(' ') || '무료';
 
-export function showApp(api: Api, first: Snapshot) {
+/** 서리 알림 채널 (없으면 알림 없이 — 30초마다 읽을 때 보인다) */
+export interface HeistLink {
+  sendHeist(n: { owner: string; item: string; until: number }): void;
+  onHeist(cb: (n: { owner: string; item: string; until: number }) => void): () => void;
+}
+
+export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null) {
   let snap = first;
   const gs = (): GameState => ({ me: snap.me, profile: snap.profile, world: snap.world });
   const nameOf = (id: string) => (id === snap.me ? '나' : snap.names[id] ?? '이웃');
@@ -40,6 +46,7 @@ export function showApp(api: Api, first: Snapshot) {
         <div class="today" id="today"></div>
       </header>
       <div class="tut hidden" id="tut"><span id="tutText"></span><button class="btn small hidden" id="tutGo">가게 찾기</button><button class="link" id="tutSkip">건너뛰기</button></div>
+      <div class="alarm hidden" id="alarm"><span id="alarmText" data-nobrand></span><button class="btn small" id="alarmGo">잡으러 가기</button></div>
       <canvas id="map"></canvas>
       <nav class="bar">
         <button id="bCollect">🌾<small>모두 수확</small></button>
@@ -135,7 +142,56 @@ export function showApp(api: Api, first: Snapshot) {
     map.draw();
     sheetRefresh?.();
     watchJobs();
+    watchHeists();
   }
+
+  // ---- 서리 현장 잡기: 내 건물을 누가 털고 있으면 위에 알림 (30초 안에 잡으면 벌금을 받는다) ----
+  const heistLeft = (p: Placed, t: number) => (p.heist ? p.heist.at + CONST.heist_ms - t : 0);
+  /** 이번 주 기록 한 줄 (그 사람의 털린 수 · 잡은 수) */
+  const weekLine = (uid: string) => {
+    const w = snap.world.week;
+    const robbed = w.robbed[uid] ?? 0, caught = w.caught[uid] ?? 0, did = w.seori[uid] ?? 0;
+    return robbed + caught + did > 0 ? `<p class="hint">이번 주 ${robbed}번 털림 · ${caught}번 잡음${did ? ` · 서리 ${did}번` : ''}</p>` : '';
+  };
+  let heistTimer: ReturnType<typeof setInterval> | undefined;
+  let alarmItem: string | null = null;
+  function watchHeists() {
+    const t = api.now();
+    const live = Object.values(snap.world.items).filter((p) => heistLeft(p, t) > 0);
+    const mine = live.filter((p) => p.o === snap.me).sort((p, q) => heistLeft(p, t) - heistLeft(q, t))[0];
+    alarmItem = mine?.id ?? null;
+    $('#alarm').classList.toggle('hidden', !mine);
+    if (mine) $('#alarmText').textContent = `🚨 ${nameOf(mine.heist!.by)}이(가) 내 ${defOf(mine)?.name ?? '건물'}을(를) 털고 있어요! (${Math.ceil(heistLeft(mine, t) / 1000)}초)`;
+    if (live.length && !heistTimer) {
+      // 서리 중인 건물이 있는 동안만 1초마다: 남은 초(알림 · 지도) + 끝나는 순간 한 번 다시 읽기
+      heistTimer = setInterval(() => {
+        const now = api.now();
+        const items = Object.values(snap.world.items);
+        const ended = items.some((p) => p.heist && heistLeft(p, now) <= 0);
+        watchHeists();
+        map.draw();
+        if (ended && document.visibilityState === 'visible' && !document.querySelector('.mg-wrap')) void act('state', [], true);
+      }, 1000);
+    } else if (!live.length && heistTimer) {
+      clearInterval(heistTimer);
+      heistTimer = undefined;
+    }
+  }
+  async function catchIt(id: string) {
+    const it = snap.world.items[id];
+    if (!it) return;
+    map.center(it.x, it.y);
+    const s = await act('catch', [id]);
+    if (s) {
+      const r = s.out.catch as { fine?: number; by?: string } | undefined;
+      toast(`🚨 잡았다! ${r?.by ? `${nameOf(r.by)}에게서 ` : ''}벌금 💰${fmt(r?.fine ?? 0)} 을 받았어요`, 4000);
+      sound?.play('coin');
+    }
+  }
+  // 채널 알림: 내 건물이면 바로 한 번 읽어 온다 (알림이 없어도 30초 읽기에서 보인다)
+  link?.onHeist((n) => {
+    if (n.owner === snap.me && document.visibilityState === 'visible' && !document.querySelector('.mg-wrap')) void act('state', [], true);
+  });
 
   /**
    * 튜토리얼 띠 글: 기다려야 하는 단계는 얼마나 남았는지와 그동안 무엇을 해도 되는지까지 (첫 논밭은 10분 넘게 걸린다 —
@@ -357,6 +413,7 @@ export function showApp(api: Api, first: Snapshot) {
     root.innerHTML = `
       <div class="info">${thumb(it.t)}<div><b>${d.name} · ${it.lv}단계</b><small>${STAGE_NAMES[d.stage]} · ${d.size}×${d.size}${it.dev ? ` · 발전도 ${it.dev}` : ''}</small></div></div>
       ${jobLine(it)}
+      ${heistLeft(it, t) > 0 ? `<p class="warn" data-nobrand>🚨 ${esc(nameOf(it.heist!.by))}이(가) 지금 털고 있어요 (${Math.ceil(heistLeft(it, t) / 1000)}초) <button class="btn small primary" id="catch">잡기</button></p>` : ''}
       ${d.income > 0 && isReady(it) ? `<p>시간당 ${unit}${rate.toFixed(1)} · 쌓인 것 ${unit}${fmt(pend)}${it.taken ? ` <span class="warn">(서리당함 −${fmt(it.taken)})</span>` : ''}</p>` : ''}
       ${d.kind === 'home' && isReady(it) ? `<p>주민 ${cap}명: ${residentsHtml(cap, living.map((m) => m.id))}</p>` : ''}
       <div class="acts">
@@ -366,11 +423,13 @@ export function showApp(api: Api, first: Snapshot) {
         ${d.kind === 'home' && isReady(it) ? '<button class="btn" id="mon">👾 몬스터 들이기</button>' : ''}
         <button class="btn danger" id="del">철거</button>
       </div>
+      ${d.income > 0 ? weekLine(snap.me) : ''}
       <div class="tints"><small>꾸미기 (🪙${CONST.paint_coin})</small>${TINTS.map((c, i) => `<button class="tint ${i === it.tint ? 'on' : ''}" data-tint="${i}" style="background:${c || d.color}"></button>`).join('')}</div>
       <div class="re-list hidden">${rebuildTo.map((x) => {
         const ok = rebuildFits(gs(), it, x.size);
         return `<button class="card" data-re="${x.id}" ${ok ? '' : 'disabled'}>${thumb(x.id)}<span class="nm">${x.name}<small>${STAGE_NAMES[x.stage]} · ${x.size}×${x.size} · 발전도를 넘겨받아요</small></span><span class="cost">${ok ? costText(buildCost(gs(), x, t)) : '<small class="why">자리가 모자라요</small>'}</span></button>`;
       }).join('')}</div>`;
+    root.querySelector('#catch')?.addEventListener('click', () => void catchIt(it.id));
     root.querySelector('#get')?.addEventListener('click', async () => {
       const s = await act('collect', [[it.id]]);
       if (s) toast(gotText(s.out.got));
@@ -426,7 +485,11 @@ export function showApp(api: Api, first: Snapshot) {
     if (d && isReady(it) && d.income > 0) {
       const pend = Math.max(0, pendingOf(snap.world, it, t) - Math.floor(it.bank));
       const pct = seoriPctOf(snap.world, it);
-      acts += `<button class="btn" id="seori" ${left.seori > 0 && !it.taken && pend > 0 ? '' : 'disabled'}>서리<small>${it.taken ? '이미 털림' : `약 ${fmt((pend * pct) / 100)} (${pct}%)`} · 오늘 ${left.seori}번 남음</small></button>`;
+      // 복수 서리: 나를 턴 사람에게는 하루 횟수 · 같은 이웃 제한 없이 한 번
+      const revenge = (snap.profile.revenge[it.o] ?? 0) > t;
+      const busy = !!it.taken || !!it.heist;
+      const can = !busy && pend > 0 && (revenge || (left.seori > 0 && !(snap.profile.day === kstDay(t) && snap.profile.seoriDone.includes(it.o))));
+      acts += `<button class="btn" id="seori" ${can ? '' : 'disabled'}>${revenge ? '🔥 복수 서리' : '서리'}<small>${heistLeft(it, t) > 0 ? '누가 털고 있어요' : busy ? '이미 털림' : `약 ${fmt((pend * pct) / 100)} (${pct}%) · ${CONST.heist_ms / 1000}초 걸려요`} · ${revenge && left.seori <= 0 ? '복수 한 번' : `오늘 ${left.seori}번 남음`}</small></button>`;
     }
     if (age === 'ruin') {
       const fee = Math.ceil((it.spent.m * CONST.demolish_fee_pct) / 100);
@@ -435,7 +498,8 @@ export function showApp(api: Api, first: Snapshot) {
     root.innerHTML = `<div class="info">${thumb(it.t)}<div><b>${d?.name ?? decoOf(it)?.name ?? ''}</b>${owner}</div></div>
       ${ageText ? `<p>${ageText}</p>` : ''}${d ? jobLine(it) : ''}
       ${d?.kind === 'home' && isReady(it) ? `<p>주민 ${homesAt(d, it.lv)}명${it.rare ? ' · 희귀 주민이 살아요 (근처 서리 방어)' : ''}</p>` : ''}
-      <div class="acts">${acts || '<p class="hint">이웃의 건물이에요</p>'}</div>`;
+      <div class="acts">${acts || '<p class="hint">이웃의 건물이에요</p>'}</div>
+      ${d && d.income > 0 ? weekLine(it.o) : ''}`;
     root.querySelector('#alba')?.addEventListener('click', async () => {
       const score = await playMinigame(d!.alba!, d!.name);
       if (score === null) return;
@@ -447,11 +511,22 @@ export function showApp(api: Api, first: Snapshot) {
       }
     });
     root.querySelector('#seori')?.addEventListener('click', async () => {
-      if (!confirm('서리할까요? 주인에게 소식이 가요.')) return;
+      if (!confirm(`서리할까요? ${CONST.heist_ms / 1000}초 걸려요 — 그 사이 주인에게 들키면 벌금(가져가려던 것의 ${CONST.catch_fine_pct}%)을 물어요.`)) return;
+      const owner = it.o;
       const s = await act('seori', [it.id]);
       if (s) {
-        const r = s.out.seori as { n?: number; res?: string } | undefined;
-        toast(`서리 성공! ${r?.res === 'wood' ? '🪵' : r?.res === 'stone' ? '🪨' : '💰'}${fmt(r?.n ?? 0)}`);
+        const r = s.out.seori as { n?: number; res?: string; until?: number; revenge?: boolean } | undefined;
+        const until = r?.until ?? api.now() + CONST.heist_ms;
+        toast(`${r?.revenge ? '🔥 복수 서리' : '서리'} 시작! ${CONST.heist_ms / 1000}초 뒤에 ${r?.res === 'wood' ? '🪵' : r?.res === 'stone' ? '🪨' : '💰'}${fmt(r?.n ?? 0)} 을 가져와요 (들키면 벌금)`, 4000);
+        link?.sendHeist({ owner, item: it.id, until });
+        // 끝나는 때에 한 번 읽어 결과(성공 · 붙잡힘)를 알려 준다
+        setTimeout(() => void act('state', [], true).then((done) => {
+          const n = done?.profile.news[0];
+          if (n && n.t >= until - CONST.heist_ms && /서리 성공|붙잡혔/.test(n.text)) {
+            toast(n.text, 4000);
+            sound?.play(n.text.includes('성공') ? 'coin' : 'error');
+          }
+        }), Math.max(0, until - api.now()) + 800);
       }
     });
     root.querySelector('#del')?.addEventListener('click', async () => {
@@ -513,7 +588,7 @@ export function showApp(api: Api, first: Snapshot) {
     openSheet('📰 소식', (root) => {
       const n = snap.profile.news;
       root.innerHTML = n.length
-        ? `<ul class="news">${n.map((x, i) => `<li><small>${new Date(x.t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</small>${esc(x.text)}${x.by ? ` <button class="link" data-go="${i}">보러 가기</button>` : ''}</li>`).join('')}</ul>`
+        ? `<ul class="news">${n.map((x, i) => `<li><small>${new Date(x.t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</small>${x.by && x.by !== '*' ? `<b data-nobrand>${esc(nameOf(x.by))}</b> · ` : ''}${esc(x.text)}${x.by ? ` <button class="link" data-go="${i}">보러 가기</button>` : ''}${x.rv && x.by && (snap.profile.revenge[x.by] ?? 0) > api.now() ? ` <button class="btn small" data-rv="${i}">🔥 복수하기</button>` : ''}</li>`).join('')}</ul>`
         : '<p class="hint">아직 소식이 없어요</p>';
       root.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => b.addEventListener('click', () => {
         const by = snap.profile.news[Number(b.dataset.go)]?.by;
@@ -521,6 +596,17 @@ export function showApp(api: Api, first: Snapshot) {
         closeSheet();
         if (target) map.center(target.x, target.y);
         else toast('그 이웃의 건물이 없어요');
+      }));
+      // 복수하기: 그 도둑의 건물 중 지금 쌓인 것이 가장 많은 곳으로
+      root.querySelectorAll<HTMLButtonElement>('[data-rv]').forEach((b) => b.addEventListener('click', () => {
+        const by = snap.profile.news[Number(b.dataset.rv)]?.by;
+        const t = api.now();
+        const stock = (p: Placed) => (p.taken || p.heist ? -1 : pendingOf(snap.world, p, t) - Math.floor(p.bank));
+        const target = Object.values(snap.world.items).filter((p) => p.o === by && isReady(p) && (defOf(p)?.income ?? 0) > 0).sort((p, q) => stock(q) - stock(p))[0];
+        closeSheet();
+        if (!target) return toast('그 이웃에게는 털 건물이 없어요');
+        map.center(target.x, target.y);
+        showItem(target.id);
       }));
     });
   }
@@ -541,6 +627,7 @@ export function showApp(api: Api, first: Snapshot) {
         <p><b>가게 수입</b>: 3칸 안에 집이 없으면 50%. 주민 1명 +2%(희귀 +5%, 최대 50%), 도로에 맞닿으면 +5%, 2칸 안 공공 건물 +10%.</p>
         <p><b>강화</b>: 1 → 2 → 3단계 (수입 ×1.5 · ×2). <b>재건축</b>: 그 자리에서 같거나 더 높은 단계 건물로 — 발전도를 넘겨받아요.</p>
         <p><b>서리</b>: 남의 건물에 쌓인 것의 ${CONST.seori_pct}% (허수아비 35% · CCTV 25% · 희귀 주민 30%). 하루 ${CONST.seori_per_day}번, 같은 이웃은 하루 한 번. 가입 3일 동안은 서리를 하지도 당하지도 않아요.</p>
+        <p><b>현장 잡기</b>: 서리는 ${CONST.heist_ms / 1000}초 걸려요. 그 사이 주인이 🚨 [잡으러 가기]를 누르면 없던 일이 되고, 도둑은 가져가려던 것의 ${CONST.catch_fine_pct}% 를 벌금으로 물어요. <b>복수 서리</b>: 서리당하면 하루 동안 그 사람에게 횟수 제한 없이 한 번 되갚을 수 있어요 (소식의 🔥 복수하기).</p>
         <p><b>3일 규칙</b>: 3일 동안 들어오지 않으면 모든 건물이 폐가가 되어 누구나 철거할 수 있어요 (주인은 쓴 비용의 ${CONST.refund_pct}% 를 돌려받아요). 직접 철거하면 그 건물의 발전도가 빠져요.</p>
         <p>땅이 ${CONST.expand_pct}% 차면 바깥으로 한 줄씩 넓어져요. 요일마다 할인 ${CONST.discount_pct}%: 월 · 금 공공, 화 주거, 수 가게, 목 생산, 토 미래, 일 꾸미기 · 장식.</p></div>`;
     });
@@ -572,6 +659,9 @@ export function showApp(api: Api, first: Snapshot) {
   $('#bSet').addEventListener('click', () => {
     if (sound) sound.openSoundSettings();
   });
+  $('#alarmGo').addEventListener('click', () => {
+    if (alarmItem) void catchIt(alarmItem);
+  });
   $('#tutSkip').addEventListener('click', () => void act('tutorial', ['skip']));
   $('#tutGo').addEventListener('click', () => {
     if (snap.profile.tut === 4) return showHelp();
@@ -597,6 +687,7 @@ export function showApp(api: Api, first: Snapshot) {
   window.addEventListener('pagehide', (e) => {
     if (e.persisted) return;
     clearInterval(poll);
+    clearInterval(heistTimer);
     clearTimeout(jobTimer);
   });
   window.addEventListener('pageshow', (e) => {

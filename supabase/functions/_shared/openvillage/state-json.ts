@@ -3,7 +3,7 @@
  * 규칙이 만든 상태는 JSON 으로 보냈다가 읽어도 그대로다 (tests/rules.test.ts).
  */
 import { CONST, MAX_LEVEL, MONSTER_BY_ID, TINTS, isBuildingId, isDecoId, kstDay } from './data.ts';
-import { newProfile, newWorld, TUT_DONE, type Job, type Mail, type News, type Placed, type Profile, type World } from './rules.ts';
+import { newProfile, newWeek, newWorld, TUT_DONE, type Heist, type Job, type Mail, type News, type Placed, type Profile, type Week, type World } from './rules.ts';
 
 const int = (v: unknown, min: number, max: number, d: number) => {
   const n = Math.floor(Number(v));
@@ -26,7 +26,23 @@ function cleanMail(v: unknown): Mail | null {
   const out: Mail = { t: num(m.t), text: m.text.slice(0, 200) };
   for (const k of ['money', 'wood', 'stone', 'dev'] as const) if (typeof m[k] === 'number') out[k] = Math.floor(m[k] as number);
   if (typeof m.by === 'string') out.by = m.by;
+  if (m.revenge === true) out.revenge = true;
   return out;
+}
+function cleanHeist(v: unknown): Heist | undefined {
+  const h = obj(v);
+  if (typeof h.by !== 'string' || (h.res !== 'money' && h.res !== 'wood' && h.res !== 'stone')) return undefined;
+  return { by: h.by, at: num(h.at), n: int(h.n, 0, BIG, 0), res: h.res };
+}
+/** 사람 → 횟수 (0 보다 큰 정수만) */
+function counts(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, n] of Object.entries(obj(v))) if (typeof n === 'number' && n > 0) out[k] = Math.floor(n);
+  return out;
+}
+function cleanWeek(v: unknown): Week {
+  const k = obj(v);
+  return { key: int(k.key, 0, 1e7, 0), seori: counts(k.seori), caught: counts(k.caught), robbed: counts(k.robbed) };
 }
 
 export function cleanWorld(raw: unknown): World {
@@ -45,6 +61,8 @@ export function cleanWorld(raw: unknown): World {
     const job = cleanJob(p.job);
     if (job) item.job = job;
     if (p.rare === 1) item.rare = 1;
+    const heist = cleanHeist(p.heist);
+    if (heist) item.heist = heist;
     w.items[id] = item;
   }
   for (const [k, v] of Object.entries(obj(r.seen))) if (typeof v === 'number') w.seen[k] = v;
@@ -54,6 +72,10 @@ export function cleanWorld(raw: unknown): World {
     if (box.length) w.mail[k] = box.slice(-CONST.mail_max);
   }
   for (const [k, v] of Object.entries(obj(r.net))) w.net[k] = strs(v, 8);
+  // 아래부터는 나중에 생긴 것: 옛 저장본에는 없다 (기본값)
+  w.week = r.week ? cleanWeek(r.week) : newWeek(0);
+  const wanted = obj(r.wanted);
+  if (typeof wanted.uid === 'string') w.wanted = { uid: wanted.uid, key: int(wanted.key, 0, 1e7, 0), n: int(wanted.n, 0, BIG, 0) };
   return w;
 }
 
@@ -81,11 +103,12 @@ export function cleanProfile(raw: unknown, t: number): Profile {
     .map((v) => obj(v))
     .filter((n) => typeof n.text === 'string')
     .slice(0, CONST.news_max)
-    .map((n): News => ({ t: num(n.t), text: String(n.text).slice(0, 200), ...(typeof n.by === 'string' ? { by: n.by } : {}) }));
+    .map((n): News => ({ t: num(n.t), text: String(n.text).slice(0, 200), ...(typeof n.by === 'string' ? { by: n.by } : {}), ...(n.rv === 1 ? { rv: 1 as const } : {}) }));
   const seen = new Set<string>();
   p.monsters = (Array.isArray(r.monsters) ? r.monsters : [])
     .map((v) => obj(v))
     .filter((m) => typeof m.id === 'string' && !!MONSTER_BY_ID[m.id as string] && !seen.has(m.id as string) && !!seen.add(m.id as string))
     .map((m) => ({ id: m.id as string, home: typeof m.home === 'string' ? m.home : null }));
+  for (const [k, v] of Object.entries(obj(r.revenge))) if (typeof v === 'number' && v > t) p.revenge[k] = v;
   return p;
 }

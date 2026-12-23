@@ -12,7 +12,7 @@
  */
 import { kstDay } from './data.ts';
 import {
-  RuleError, alba, build, collect, demolish, finishJobs, moveIn, paint, placeDeco, rebuild, seori, settle, tutorial, upgrade, type GameState,
+  RuleError, alba, build, catchThief, collect, demolish, finishJobs, moveIn, paint, placeDeco, rebuild, seori, settle, tutorial, upgrade, type GameState,
 } from './rules.ts';
 
 export interface ActionCtx {
@@ -56,6 +56,7 @@ const ACTIONS: Record<string, Act> = {
     const b = typeof a[0] === 'string' ? s.world.items[a[0]] : undefined;
     return { out: { seori: seori(s, a[0], t, !!b && !!ctx.sameNet?.(b.o)) } };
   },
+  catch: (s, a, t) => ({ out: { catch: catchThief(s, a[0], t) } }),
   monster: (s, a, _t, ctx) => moveIn(s, a[0], a[1], ctx.plays ?? {}),
   paint: (s, a) => {
     const r = paint(s, a[0], a[1]);

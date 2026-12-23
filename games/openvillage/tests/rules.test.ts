@@ -26,6 +26,7 @@ function act(s: GameState, action: string, args: unknown[], t: number, c = ctx()
   const r = runAction(s, action, args, t, c);
   s.profile = r.state.profile;
   Object.assign(s.world, r.state.world);
+  for (const k of Object.keys(s.world) as (keyof typeof s.world)[]) if (!(k in r.state.world)) delete s.world[k];
   for (const k of Object.keys(s.world.items)) if (!r.state.world.items[k]) delete s.world.items[k];
   return r;
 }

@@ -10,8 +10,8 @@
  */
 import {
   ALBA_WAGE, BUILDING_BY_ID, CONST, DAY, DECO_BY_ID, HOUR, INCOME_PCT, LANDMARK_COIN, LANDMARK_DEV, LANDMARK_UPKEEP, MAX_LEVEL, MIN, MONSTER_BY_ID, MONSTER_FEE, MONSTER_PLAYS,
-  SALE_BY_DAY, STAGE_DEV, TINTS, UP_COST_MUL, UP_DEV_PCT, UP_TIME_PCT, homesAt, isBuildingId, isDecoId, isWinter, kstDay, kstWeekday, weatherOf,
-  type BuildingDef, type DecoDef, type MiniGame, type SaleCat, type Stage,
+  SALE_BY_DAY, STAGE_DEV, TINTS, UP_COST_MUL, UP_DEV_PCT, UP_TIME_PCT, homesAt, isBuildingId, isDecoId, isWinter, kstDay, kstWeek, kstWeekday, weatherOf,
+  type BuildingDef, type DecoDef, type MiniGame, type Res, type SaleCat, type Stage,
 } from './data.ts';
 
 export class RuleError extends Error {}
@@ -57,6 +57,29 @@ export interface Placed {
   job?: Job;
   /** 희귀 몬스터 주민이 사는 집 (가게 보너스 · 서리 방어를 World 만 보고 알 수 있게) */
   rare?: 1;
+  /** 지금 서리하는 중 (30초 — 끝나면 finishHeists 가 도둑에게 준다, 그 전에 주인이 잡으면 없던 일) */
+  heist?: Heist;
+}
+export interface Heist {
+  /** 도둑 */
+  by: string;
+  /** 시작한 시각 */
+  at: number;
+  n: number;
+  res: Res;
+}
+/** 이번 주 기록 (KST 월요일에 비운다): 서리 성공 수 · 현장에서 잡은 수 · 털린 수 */
+export interface Week {
+  key: number;
+  seori: Record<string, number>;
+  caught: Record<string, number>;
+  robbed: Record<string, number>;
+}
+/** 수배: 지난 주 서리왕 (key = 수배가 걸린 주, n = 지난 주 서리 수) */
+export interface Wanted {
+  uid: string;
+  key: number;
+  n: number;
 }
 export interface Mail {
   t: number;
@@ -69,6 +92,8 @@ export interface Mail {
   dev?: number;
   /** 이 일을 만든 사람 (서리 · 철거 — 되갚으러 가기) */
   by?: string;
+  /** 서리당함: 받는 사람이 by 에게 24시간 동안 복수 서리를 한 번 할 수 있다 */
+  revenge?: true;
 }
 export interface World {
   /** 땅 반지름: x · y 가 -r ~ r-1 */
@@ -82,11 +107,17 @@ export interface World {
   mail: Record<string, Mail[]>;
   /** 사람별 기기 표시 (부계정 막기 — 같은 기기 · 같은 IP 끼리는 서리 · 알바 · 칭찬을 못 한다). 서버가 넣는다 */
   net: Record<string, string[]>;
+  /** 이번 주 기록 (서리왕 · 잡기왕 랭킹, 건물 창의 '이번 주 n번 털림') */
+  week: Week;
+  /** 수배된 사람 (지난 주 서리왕) — 주가 바뀔 때 정한다 */
+  wanted?: Wanted;
 }
 export interface News {
   t: number;
   text: string;
   by?: string;
+  /** 서리당한 소식 ([복수하기] 단추) */
+  rv?: 1;
 }
 export interface Monster {
   id: string;
@@ -120,6 +151,8 @@ export interface Profile {
   seq: number;
   news: News[];
   monsters: Monster[];
+  /** 복수 서리를 할 수 있는 상대 → 끝나는 시각 */
+  revenge: Record<string, number>;
 }
 export interface GameState {
   me: string;
@@ -139,12 +172,13 @@ export const TUT_DONE = TUT_STEPS.length;
 // ---------------- 만들기 ----------------
 
 export function newWorld(): World {
-  return { r: CONST.start_radius, items: {}, seen: {}, joined: {}, mail: {}, net: {} };
+  return { r: CONST.start_radius, items: {}, seen: {}, joined: {}, mail: {}, net: {}, week: newWeek(0) };
 }
+export const newWeek = (key: number): Week => ({ key, seori: {}, caught: {}, robbed: {} });
 export function newProfile(t: number): Profile {
   return {
     money: CONST.start_money, wood: CONST.start_wood, stone: CONST.start_stone, dev: 0, keep: 0, stage: 0, joinedAt: t, day: kstDay(t),
-    albaN: 0, albaDone: [], seoriN: 0, seoriDone: [], demolishN: 0, attendDay: -1, upkeepDay: kstDay(t), tut: 0, seq: 0, news: [], monsters: [],
+    albaN: 0, albaDone: [], seoriN: 0, seoriDone: [], demolishN: 0, attendDay: -1, upkeepDay: kstDay(t), tut: 0, seq: 0, news: [], monsters: [], revenge: {},
   };
 }
 
@@ -408,20 +442,73 @@ export function recount(s: GameState) {
   s.profile.stage = Math.max(s.profile.stage, stageOfDev(s.profile.dev)) as Stage;
 }
 
-/** 모든 동작 앞: 공사 마무리 · 내 접속 시각 · 우편함 받기 · 하루 바뀜 · 첫 접속 돈 · 랜드마크 유지비 · 땅 넓히기 */
+const UNIT: Record<Res, string> = { money: '돈', wood: '목재', stone: '돌' };
+const bump = (m: Record<string, number>, k: string) => {
+  m[k] = (m[k] ?? 0) + 1;
+};
+
+/**
+ * 주가 바뀌었으면 (KST 월요일): 지난 주 서리왕을 수배하고 이번 주 기록을 비운다.
+ * 지난 주에 아무도 서리하지 않았거나 한 주 넘게 아무도 들어오지 않았으면 수배는 없다
+ */
+export function rollWeek(w: World, t: number) {
+  const k = kstWeek(t);
+  if (w.week.key >= k) return;
+  let top = '';
+  let best = 0;
+  if (w.week.key === k - 1) {
+    for (const [uid, n] of Object.entries(w.week.seori)) {
+      if (n > best || (n === best && n > 0 && uid < top)) {
+        top = uid;
+        best = n;
+      }
+    }
+  }
+  if (top) w.wanted = { uid: top, key: k, n: best };
+  else delete w.wanted;
+  w.week = newWeek(k);
+}
+
+/**
+ * 30초가 지난 서리를 마무리한다 (누구의 settle 에서나): 도둑은 우편으로 받고, 주인은 소식 + 복수 서리, 이번 주 기록.
+ * 우편 · 기록이 바뀌므로 이것이 돈 땅은 저장된다 (action.ts mustSaveWorld). 마무리한 수를 돌려준다
+ */
+export function finishHeists(w: World, t: number): number {
+  let n = 0;
+  for (const b of Object.values(w.items)) {
+    const h = b.heist;
+    if (!h || h.at + CONST.heist_ms > t) continue;
+    const name = defOf(b)?.name ?? '건물';
+    const got = `${UNIT[h.res]} ${h.n.toLocaleString()}`;
+    sendMail(w, h.by, { t, by: b.o, text: `서리 성공! ${name}에서 ${got}을(를) 가져왔어요`, [h.res]: h.n });
+    sendMail(w, b.o, { t, by: h.by, text: `내 ${name}이(가) 서리당했어요 (${got}) · 하루 동안 복수 서리를 할 수 있어요`, revenge: true });
+    bump(w.week.seori, h.by);
+    bump(w.week.robbed, b.o);
+    delete b.heist;
+    n += 1;
+  }
+  return n;
+}
+
+/** 모든 동작 앞: 주 바뀜 · 공사 마무리 · 끝난 서리 · 내 접속 시각 · 우편함 받기 · 하루 바뀜 · 첫 접속 돈 · 랜드마크 유지비 · 땅 넓히기 */
 export function settle(s: GameState, t: number) {
   const { world: w, profile: p, me } = s;
+  rollWeek(w, t);
   finishJobs(w, t);
+  finishHeists(w, t);
+  for (const k of Object.keys(p.revenge)) if (p.revenge[k] <= t) delete p.revenge[k];
   w.seen[me] = t;
   w.joined[me] ??= p.joinedAt;
   const mail = w.mail[me];
   if (mail?.length) {
     for (const m of mail) {
-      p.money += m.money ?? 0;
-      p.wood += m.wood ?? 0;
-      p.stone += m.stone ?? 0;
+      // 벌금(음수)은 0 아래로 내려가지 않게 자른다
+      p.money = Math.max(0, p.money + (m.money ?? 0));
+      p.wood = Math.max(0, p.wood + (m.wood ?? 0));
+      p.stone = Math.max(0, p.stone + (m.stone ?? 0));
       if (m.dev) p.keep += m.dev;
-      pushNews(p, { t: m.t, text: m.text, ...(m.by ? { by: m.by } : {}) });
+      if (m.revenge && m.by) p.revenge[m.by] = t + CONST.revenge_ms;
+      pushNews(p, { t: m.t, text: m.text, ...(m.by ? { by: m.by } : {}), ...(m.revenge && m.by ? { rv: 1 as const } : {}) });
     }
     delete w.mail[me];
   }
@@ -682,31 +769,60 @@ export function alba(s: GameState, id: unknown, scoreV: unknown, t: number, same
   return { wage, game: d.alba! };
 }
 
-/** 서리 [건물 id]: 쌓인 것의 50% (방어 시설 근처면 덜). 한 번 털린 건물은 주인이 수확할 때까지 다시 못 턴다 */
-export function seori(s: GameState, id: unknown, t: number, sameNet = false): { n: number; res: string; pct: number } {
+/**
+ * 서리 [건물 id]: 쌓인 것의 50% (방어 시설 근처면 덜)를 가져가기 **시작**한다 — 30초(heist_ms) 뒤 finishHeists 가 도둑에게 준다.
+ * 그 사이 주인이 잡으면(catchThief) 없던 일이 되고 벌금을 문다. 가져갈 양은 지금 정하고 taken 에 미리 올려 둔다 (다른 사람이 같이 못 털게).
+ * 복수 서리: 나를 턴 사람에게는 24시간 동안 한 번, 하루 3번 · 같은 이웃 하루 한 번 · 신규 보호를 건너뛴다 (그 검사에 걸릴 때만 쓴다)
+ */
+export function seori(s: GameState, id: unknown, t: number, sameNet = false): { n: number; res: string; pct: number; until: number; revenge: boolean } {
   const b = other(s, id);
   const d = defOf(b);
   const { world: w, profile: p, me } = s;
   if (!d || d.income <= 0 || !isReady(b)) no('nothing');
   if (t - p.joinedAt < CONST.new_guard_ms) no('new player');
-  if (t - (w.joined[b.o] ?? 0) < CONST.new_guard_ms) no('protected');
   if (sameNet) no('same device');
-  if (p.seoriN >= CONST.seori_per_day) no('seori limit');
-  if (p.seoriDone.includes(b.o)) no('seori done');
-  if (b.taken > 0) no('already taken');
+  const canRevenge = (p.revenge[b.o] ?? 0) > t;
+  let revenge = false;
+  const limit = (hit: boolean, why: string) => {
+    if (!hit) return;
+    if (!canRevenge) no(why);
+    revenge = true;
+  };
+  limit(t - (w.joined[b.o] ?? 0) < CONST.new_guard_ms, 'protected');
+  limit(p.seoriN >= CONST.seori_per_day, 'seori limit');
+  limit(p.seoriDone.includes(b.o), 'seori done');
+  if (b.taken > 0 || b.heist) no('already taken');
   const have = pendingOf(w, b, t) - Math.floor(b.bank);
   const pct = seoriPctOf(w, b);
   const n = Math.floor((have * pct) / 100);
   if (n <= 0) no('nothing');
   b.taken += n;
-  if (d.res === 'wood') p.wood += n;
-  else if (d.res === 'stone') p.stone += n;
-  else p.money += n;
-  p.seoriN += 1;
-  p.seoriDone.push(b.o);
-  const unit = d.res === 'wood' ? '목재' : d.res === 'stone' ? '돌' : '돈';
-  sendMail(w, b.o, { t, by: me, text: `내 ${d.name}이(가) 서리당했어요 (${unit} ${n.toLocaleString()})` });
-  return { n, res: d.res, pct };
+  b.heist = { by: me, at: t, n, res: d.res };
+  if (revenge) delete p.revenge[b.o];
+  else {
+    p.seoriN += 1;
+    p.seoriDone.push(b.o);
+  }
+  return { n, res: d.res, pct, until: t + CONST.heist_ms, revenge };
+}
+
+/** 현장 잡기 [내 건물 id]: 서리가 끝나기 전에 — 가져가려던 것은 그대로 남고, 그 값의 50% 를 벌금으로 받는다 (목재 · 돌 1개 = 10) */
+export function catchThief(s: GameState, id: unknown, t: number): { fine: number; by: string } {
+  const b = own(s, id);
+  const h = b.heist;
+  // 끝난 서리는 settle 의 finishHeists 가 이미 넘겼다
+  if (!h) return no('no heist');
+  const { world: w, profile: p, me } = s;
+  // 그사이 내가 수확했으면 taken 이 비어 있다: 줄어든 만큼은 바로 돌려받는다
+  const back = Math.min(b.taken, h.n);
+  b.taken -= back;
+  if (h.n > back) p[h.res] += h.n - back;
+  delete b.heist;
+  const fine = Math.floor((h.n * (h.res === 'money' ? 1 : CONST.res_money) * CONST.catch_fine_pct) / 100);
+  p.money += fine;
+  sendMail(w, h.by, { t, by: me, text: `서리하다 붙잡혔어요! 벌금 ${fine.toLocaleString()}`, money: -fine });
+  bump(w.week.caught, me);
+  return { fine, by: h.by };
 }
 
 /** 몬스터 입주 [몬스터 id, 집 id | null]: 판 수 조건 · 입주비. null 이면 집에서 나온다 (몬스터는 남는다) */
