@@ -302,3 +302,25 @@ body.bs-l{--bs:1.18}
 .maptotal{flex:none;align-self:center;text-align:center;color:var(--white);-webkit-text-stroke:1.5px var(--ink);paint-order:stroke fill;font-size:16px;background:rgba(42,26,16,.55);border-radius:999px;padding:3px 16px}
 .logo{font-size:clamp(40px,9vh,60px);line-height:1;color:var(--primary);-webkit-text-stroke:3px var(--ink);paint-order:stroke fill;text-shadow:0 5px 0 var(--ink);white-space:nowrap}
 .menu{display:flex;flex-direction:column;gap:10px;width:min(360px,46vw);min-width:280px}
+
+/* ---------- 등장 · 결과 연출 (모두 한 번만 돈다) ---------- */
+@keyframes scrIn{from{opacity:0}}
+@keyframes popIn{0%{opacity:0;transform:scale(.86) translateY(10px)}70%{transform:scale(1.03)}100%{transform:none}}
+@keyframes troIn{0%{opacity:0;transform:scale(3) rotate(-30deg)}55%{opacity:1;transform:scale(.85) rotate(8deg)}80%{transform:scale(1.12) rotate(-4deg)}100%{transform:none}}
+@keyframes headIn{0%{transform:scale(.5)}60%{transform:scale(1.18)}100%{transform:none}}
+@keyframes rowIn{from{opacity:0;transform:translateX(-12px)}}
+@keyframes cheerFall{to{top:105%;transform:rotate(540deg)}}
+.screen{animation:scrIn .18s ease-out}
+.overlay{animation:scrIn .14s ease-out}
+.overlay .pop{animation:popIn .26s cubic-bezier(.2,.9,.3,1.2) backwards}
+.res.fresh h2{animation:headIn .4s .1s cubic-bezier(.2,.9,.3,1.2) backwards}
+.res.fresh h2 .troic{display:inline-block;animation:troIn .6s .25s cubic-bezier(.3,.8,.4,1) backwards}
+.res.fresh .restab tr{animation:rowIn .28s ease-out backwards}
+.res.fresh .restab tr:nth-child(2){animation-delay:.18s}
+.res.fresh .restab tr:nth-child(3){animation-delay:.26s}
+.res.fresh .restab tr:nth-child(4){animation-delay:.34s}
+.res.fresh .restab tr:nth-child(5){animation-delay:.42s}
+.res.fresh .notes .tag{display:inline-block;animation:headIn .36s .5s cubic-bezier(.2,.9,.3,1.2) backwards}
+.cheer{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}
+.cheer i{position:absolute;top:-14px;width:9px;height:13px;border-radius:2px;animation:cheerFall 2.2s linear forwards}
+@media (prefers-reduced-motion:reduce){.screen,.overlay,.overlay .pop,.res.fresh h2,.res.fresh h2 .troic,.res.fresh .restab tr,.res.fresh .notes .tag{animation:none}}

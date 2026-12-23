@@ -11,6 +11,8 @@ import { PixelFx, type FxItem } from '../../../../shared/pixelfx.js';
 import type { ShotEffect } from '../game/data.ts';
 
 const TEAM_COL = ['#3D8BFF', '#FF4D6D'];
+/** 움직임 줄이기 설정: 멈칫 · 당겨 보기 · 번쩍임을 뺀다 */
+const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const INK = '#2A1A10';
 /** 선수 그림 크기 배수 (주인 2026-12-08: "캐릭터가 더 크게 보이고 싶어"). 맞는 범위 · 코트는 그대로, 그림만 */
 const BODY_K = 1.3;
@@ -134,6 +136,11 @@ export class Scene {
   private wasOut: boolean[] = [];
   private appearAt = new Map<number, number>();
   private shake = 0;
+  /** 맞는 순간의 손맛 (화면만 — 계산의 m.freeze 와는 따로): 멈칫 남은 프레임 · 당겨 보기 세기와 자리 · 번쩍임 */
+  private hold = 0;
+  private punch = 0;
+  private punchAt: [number, number] = [0, 0];
+  private flashA = 0;
   /** 그린 효과 (hitfx.webp · spfx.webp 의 한 줄을 차례로): 맞음 별 · 탈락 먼지 · 받기 반짝 · 필살 효과별 그림. 그림을 못 부르면 pixelfx 로 */
   private afx: { sheet: 'hitfx' | 'spfx'; row: number; x: number; y: number; z: number; t: number; scale: number }[] = [];
   /** pixelfx 효과 (세계 좌표 x, y, z) */
@@ -239,6 +246,15 @@ export class Scene {
         }
         if (e.special && name !== 'crit' && !drawn && !this.artFx(HIT_FX.hit, e.x, e.y, 50, 1.8)) this.pfx.play('crit', e.x, e.y, { z: 50, center: true, scale: 1.3, flip: away !== this.mirror });
         this.shake = e.special ? 12 : 6;
+        if (!CALM) {
+          // 맞는 순간: 그림이 잠깐 멈칫 + 맞은 자리로 살짝 당겨 보기 + 번쩍 + 더 센 흔들림
+          this.shake = e.special ? 16 : 10;
+          this.hold = Math.max(this.hold, e.special ? 4 : 3);
+          this.punch = e.special ? 1.4 : 1;
+          const [px, py] = this.proj(e.x, e.y, 50);
+          this.punchAt = [px, py];
+          this.flashA = Math.max(this.flashA, e.special ? 0.45 : 0.28);
+        }
       } else if (e.k === 'catch') {
         const q = m.p[e.p];
         if (e.just) {
@@ -269,6 +285,16 @@ export class Scene {
         this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 120, t: 0, life: 70, text: '탈락!', color: '#FF4D6D' });
         // 먼지는 쓰러진 몸 한가운데에 (몸은 발을 축으로 보던 쪽의 반대로 눕는다 — 발 자리에 터뜨리면 다리만 가리고 몸은 옆에 그대로 보였다)
         if (!this.artFx(HIT_FX.out, q.x - q.face * 50, q.y, 26, 1.5, -15)) this.pfx.play('poof', q.x, q.y, { z: 0, scale: 1.7, delay: 0.25 });
+        // 경기를 끝낸 마지막 탈락: 더 길게 멈칫 · 크게 당겨 보기 · 환한 번쩍 + 퍼지는 고리
+        if (m.over && !CALM) {
+          this.hold = 9;
+          this.punch = 2.4;
+          const [px, py] = this.proj(q.x, q.y, 50);
+          this.punchAt = [px, py];
+          this.flashA = 0.7;
+          this.shake = 18;
+          this.fx.push({ kind: 'ring', x: q.x, y: q.y, z: 0, t: 0, life: 40 }, { kind: 'catch', x: q.x, y: q.y, z: 50, t: 0, life: 44, color: '#FFFFFF' });
+        }
       } else if (e.k === 'sub') {
         const q = m.p[e.p];
         this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 120, t: 0, life: 90, text: '외야 선수 투입!', color: '#FFD34D' });
@@ -315,6 +341,11 @@ export class Scene {
     const dt = paused || !this.pfxLast ? 0 : Math.min(0.1, (now - this.pfxLast) / 1000);
     this.pfxLast = now;
     const k = dt * 60;
+    // 멈칫: 앞 프레임 그림을 그대로 둔다 (화면만 — 계산은 계속 돌고, 풀리면 지금 상태로 이어진다)
+    if (this.hold > 0 && !paused && this.bg) {
+      this.hold -= Math.max(k, 0.5);
+      return;
+    }
     this.clock += k;
     const frame = this.clock;
     const still = m.freeze > 0 && !!m.cut; // 필살 컷인으로 멈춘 동안만 효과도 선다 (저스트 캐치의 짧은 멈춤에는 효과가 그대로 간다)
@@ -325,6 +356,13 @@ export class Scene {
       this.shake *= Math.pow(0.85, k);
       if (this.shake < 0.5) this.shake = 0;
     }
+    if (this.punch > 0.02 && !paused) {
+      const s = 1 + 0.035 * this.punch;
+      c.translate(this.punchAt[0], this.punchAt[1]);
+      c.scale(s, s);
+      c.translate(-this.punchAt[0], -this.punchAt[1]);
+      this.punch *= Math.pow(0.86, k);
+    } else if (!paused) this.punch = 0;
     c.drawImage(this.bg, 0, 0, this.W, this.H);
     this.drawGlow(m, frame);
     // 탈락했다가 외야로 다시 서는 선수: 순간이동한 자리에서 갑자기 불투명하게 나타나지 않게 천천히 보이게 한다
@@ -354,6 +392,11 @@ export class Scene {
     this.drawArtFx(still ? 0 : k);
     this.drawFx(k);
     c.restore();
+    if (this.flashA > 0.02) {
+      c.fillStyle = `rgba(255,255,255,${this.flashA.toFixed(3)})`;
+      c.fillRect(0, 0, this.W, this.H);
+      if (!paused) this.flashA *= Math.pow(0.8, k);
+    } else this.flashA = 0;
     if (m.cut && !this.hideCut) this.cutin(m);
   }
 
