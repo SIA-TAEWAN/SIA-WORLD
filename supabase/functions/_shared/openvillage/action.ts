@@ -12,7 +12,7 @@
  */
 import { kstDay } from './data.ts';
 import {
-  RuleError, alba, build, catchThief, collect, demolish, donate, finishJobs, mark, moveIn, paint, placeDeco, rebuild, seori, settle, tutorial, upgrade, wipe, type GameState,
+  RuleError, alba, build, catchThief, collect, demolish, donate, finishJobs, grab, mark, moveIn, paint, placeDeco, rebuild, seori, settle, trade, tutorial, upgrade, wipe, type GameState,
 } from './rules.ts';
 
 export interface ActionCtx {
@@ -63,6 +63,8 @@ const ACTIONS: Record<string, Act> = {
   },
   wipe: (s, a) => wipe(s, a[0]),
   donate: (s, a, t) => ({ out: { donate: donate(s, a[0], a[1], t) } }),
+  grab: (s, _a, t) => ({ out: { grab: grab(s, t) } }),
+  trade: (s, a, t) => ({ out: { trade: trade(s, a[0], a[1], t) } }),
   monster: (s, a, _t, ctx) => moveIn(s, a[0], a[1], ctx.plays ?? {}),
   paint: (s, a) => {
     const r = paint(s, a[0], a[1]);

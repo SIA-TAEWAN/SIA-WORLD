@@ -98,6 +98,13 @@ export function cleanWorld(raw: unknown): World {
   const coop = cleanCoop(r.coop);
   if (coop) w.coop = coop;
   if (typeof r.coopAt === 'number' && Number.isFinite(r.coopAt)) w.coopAt = r.coopAt;
+  const ev = obj(r.event);
+  if (ev.k === 'gold' || ev.k === 'merchant') {
+    w.event = {
+      day: int(ev.day, 0, 1e7, 0), k: ev.k, x: int(ev.x, -CONST.max_radius, CONST.max_radius, 0), y: int(ev.y, -CONST.max_radius, CONST.max_radius, 0),
+      ...(typeof ev.by === 'string' ? { by: ev.by } : {}),
+    };
+  }
   return w;
 }
 
@@ -133,5 +140,6 @@ export function cleanProfile(raw: unknown, t: number): Profile {
     .map((m) => ({ id: m.id as string, home: typeof m.home === 'string' ? m.home : null }));
   for (const [k, v] of Object.entries(obj(r.revenge))) if (typeof v === 'number' && v > t) p.revenge[k] = v;
   p.markN = int(r.markN, 0, 99, 0);
+  p.tradeDay = int(r.tradeDay, -1, 1e7, -1);
   return p;
 }

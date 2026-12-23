@@ -106,6 +106,8 @@ export const CONST = {
   /** 이웃 순위: 내 건물에서 이 칸 수 안에 건물이 있는 사람 (화면만) */
   neighbor_range: 10,
 } as const;
+/** 떠돌이 상인의 목재 · 돌 값 (1개, 20% 싸게) */
+export const MERCHANT_PRICE = Math.ceil((CONST.res_money * (100 - CONST.merchant_discount_pct)) / 100);
 /** 황금 작물을 먼저 잡은 사람이 받는 돈 (내 단계: 농촌 · 도심 · 미래) */
 export const GOLD_MONEY = [2000, 6000, 20000] as const;
 /** 마을 것(함께 지은 축제탑)의 주인 표시 — 철거 · 서리 · 폐가 대상이 아니다 */
@@ -369,6 +371,14 @@ export const kstDay = (t: number) => Math.floor((t + 9 * HOUR) / DAY);
 export const kstWeek = (t: number) => Math.floor((kstDay(t) + 3) / 7);
 /** KST 시 (0 ~ 23) */
 export const kstHour = (t: number) => Math.floor((((t + 9 * HOUR) % DAY) + DAY) % DAY / HOUR);
+/** 날짜 번호 → 그날의 씨앗 (하루 마을 이벤트의 종류 · 위치. 모든 기기 · 서버가 같다 — Math.random 을 쓰지 않는다) */
+export function dayHash(d: number): number {
+  let h = (d * 2654435761) >>> 0;
+  h ^= h >>> 15;
+  h = Math.imul(h, 2246822519) >>> 0;
+  h ^= h >>> 13;
+  return h >>> 0;
+}
 /** KST 요일 (0 일 ~ 6 토) */
 export const kstWeekday = (t: number) => (kstDay(t) + 4) % 7;
 /** KST 월 (1 ~ 12) */

@@ -2,8 +2,8 @@
  * 땅 그리기 · 끌어서 움직이기 · 두 손가락 · 휠 확대 · 칸 누르기. 위에서 내려다보는 네모 칸 (시아마을처럼 정면 위 시점의 그림을 칸 아래에 붙인다).
  */
 import { BUILDING_BY_ID, CONST, DECO_BY_ID } from '../../../../supabase/functions/_shared/openvillage/data.ts';
-import { ageOf, defOf, decoOf, isWanted, pendingOf, type Placed, type World } from '../../../../supabase/functions/_shared/openvillage/rules.ts';
-import { drawBuilding, drawDeco, drawMarks, drawPoster, drawRoad, drawSite, drawThief, roundRect } from './art';
+import { ageOf, defOf, decoOf, eventNow, isWanted, pendingOf, type Placed, type World } from '../../../../supabase/functions/_shared/openvillage/rules.ts';
+import { drawBuilding, drawDeco, drawEvent, drawMarks, drawPoster, drawRoad, drawSite, drawThief, roundRect } from './art';
 
 export interface MapView {
   /** 다시 그리기 (상태가 바뀌었을 때) */
@@ -158,6 +158,12 @@ export function createMap(o: MapOpts): MapView {
         const d = decoOf(p);
         if (d) drawDeco(c, d, q.x, q.y, s, age === 'ruin', draw);
       }
+    }
+    // 오늘의 마을 이벤트 (낮 12시 ~ 자정): 아직 아무도 안 가져간 황금 작물 · 떠돌이 상인 — 건물 위에 그린다 (나중에 그 칸에 무엇이 지어져도 보이게)
+    const ev = eventNow(w, t);
+    if (ev && !(ev.k === 'gold' && ev.by)) {
+      const q = toScreen(ev.x, ev.y, r);
+      if (!(q.x > r.width || q.y > r.height || q.x + s < 0 || q.y + s < 0)) drawEvent(c, ev.k, q.x, q.y, s, (Math.sin(Date.now() / 400) + 1) / 2);
     }
     if (sel) {
       const q = toScreen(sel.x, sel.y, r);

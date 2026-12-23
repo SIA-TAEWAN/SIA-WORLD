@@ -3,8 +3,8 @@
  * 하루 마을 이벤트 (3단계), 다른 게임 트로피 장식. 옛 저장본이 그대로 열리는지도 본다.
  */
 import { describe, expect, it } from 'vitest';
-import { CONST, DAY, HOUR, MIN, kstDay, kstHour, kstWeek } from '../../../supabase/functions/_shared/openvillage/data.ts';
-import { ageOf, isWanted, newProfile, newWorld, pendingOf, rateOf, seoriPctFor, type GameState, type World } from '../../../supabase/functions/_shared/openvillage/rules.ts';
+import { CONST, DAY, GOLD_MONEY, HOUR, MERCHANT_PRICE, MIN, dayHash, kstDay, kstHour, kstWeek } from '../../../supabase/functions/_shared/openvillage/data.ts';
+import { ageOf, eventNow, isWanted, newProfile, newWorld, pendingOf, rateOf, seoriPctFor, type GameState, type World } from '../../../supabase/functions/_shared/openvillage/rules.ts';
 import { runAction, type ActionCtx } from '../../../supabase/functions/_shared/openvillage/action.ts';
 import { cleanProfile, cleanWorld } from '../../../supabase/functions/_shared/openvillage/state-json.ts';
 
@@ -356,6 +356,106 @@ describe('2단계: 도둑 수배판', () => {
   });
 });
 
+describe('3단계: 하루 마을 이벤트', () => {
+  /** 12/7 (월) 13:00 KST — 이벤트가 열려 있는 시각 */
+  const NOON = T0 + 3 * HOUR;
+  it('그날 첫 settle 이 날짜 씨앗으로 정한다: 같은 날 같은 땅이면 같은 종류 · 같은 자리, 날이 바뀌면 새로', () => {
+    const { a } = town(['a']);
+    const { b } = town(['b']);
+    act(a, 'state', [], T0);
+    act(b, 'state', [], T0 + 5 * HOUR);
+    expect(a.world.event).toEqual(b.world.event);
+    const e = a.world.event!;
+    expect(e.day).toBe(kstDay(T0));
+    const side = 2 * a.world.r;
+    const i = dayHash(e.day) % (side * side);
+    expect([e.x, e.y]).toEqual([-a.world.r + (i % side), -a.world.r + Math.floor(i / side)]);
+    expect(e.k).toBe((dayHash(e.day) >>> 8) % 2 === 0 ? 'gold' : 'merchant');
+    // 같은 날에는 그대로 (누가 가져가도 자리는 안 바뀐다)
+    act(a, 'state', [], T0 + 6 * HOUR);
+    expect(a.world.event).toEqual(e);
+    const next = act(a, 'state', [], T0 + DAY);
+    expect(next.worldChanged).toBe(true);
+    expect(a.world.event!.day).toBe(e.day + 1);
+    // 두 종류가 다 나온다
+    const kinds = new Set(Array.from({ length: 30 }, (_, d) => ((dayHash(e.day + d) >>> 8) % 2 === 0 ? 'gold' : 'merchant')));
+    expect(kinds.size).toBe(2);
+  });
+  it('빈 칸에만 놓는다: 씨앗 자리가 차 있으면 그다음 빈 칸, 축제탑 자리도 피한다', () => {
+    const { a } = town(['a']);
+    const day = kstDay(T0);
+    const side = 2 * a.world.r;
+    const i = dayHash(day) % (side * side);
+    const cell = (k: number) => ({ x: -a.world.r + (((i + k) % (side * side)) % side), y: -a.world.r + Math.floor(((i + k) % (side * side)) / side) });
+    const put = (k: number) => {
+      const { x, y } = cell(k);
+      a.world.items[`t${k}`] = { id: `t${k}`, o: 'z', t: 'tree', x, y, lv: 1, acc: 0, bank: 0, taken: 0, dev: 1, spent: { m: 1, w: 0, s: 0 }, tint: 0 };
+    };
+    put(0);
+    put(1);
+    const c = cell(2);
+    a.world.coop = { id: 'festq', x: c.x, y: c.y, need: { m: 1, w: 1, s: 1 }, got: { m: 0, w: 0, s: 0 }, donors: {}, start: T0 };
+    act(a, 'state', [], T0);
+    const e = a.world.event!;
+    const usedNow = (x: number, y: number) => Object.values(a.world.items).some((p) => p.x === x && p.y === y) || (x >= c.x && x < c.x + 3 && y >= c.y && y < c.y + 3);
+    expect(usedNow(e.x, e.y)).toBe(false);
+    // 씨앗 자리에서 줄 순서로 처음 만나는 빈 칸
+    let k = 0;
+    while (usedNow(cell(k).x, cell(k).y)) k++;
+    expect([e.x, e.y]).toEqual([cell(k).x, cell(k).y]);
+  });
+  it('황금 작물: 낮 12시 전에는 못 잡고, 먼저 잡은 한 사람만 내 단계만큼 받는다', () => {
+    const { a, b } = town(['a', 'b']);
+    act(a, 'state', [], T0);
+    act(b, 'state', [], T0);
+    a.world.event = { day: kstDay(T0), k: 'gold', x: 5, y: 5 };
+    expect(eventNow(a.world, T0)).toBeNull();
+    expect(() => act(a, 'grab', [], T0)).toThrow('not yet');
+    expect(eventNow(a.world, NOON)?.k).toBe('gold');
+    b.profile.stage = 1;
+    const money = b.profile.money;
+    expect(act(b, 'grab', [], NOON).out.grab).toEqual({ money: GOLD_MONEY[1] });
+    expect(b.profile.money).toBe(money + 6000);
+    expect(b.world.event!.by).toBe('b');
+    expect(() => act(a, 'grab', [], NOON + MIN)).toThrow('event taken');
+    expect(() => act(b, 'grab', [], NOON + MIN)).toThrow('event taken');
+    expect(() => act(a, 'trade', ['buywood', 1], NOON)).toThrow('no event');
+    // 어제 것은 못 잡는다 (다음 날 settle 이 새로 정한다)
+    a.world.event = { day: kstDay(T0) - 1, k: 'gold', x: 5, y: 5 };
+    expect(GOLD_MONEY).toEqual([2000, 6000, 20000]);
+  });
+  it('떠돌이 상인: 누구나 하루 한 번 — 목재 ↔ 돌 1:1 로 50개까지, 돈으로 20% 싸게 100개까지', () => {
+    const { a, b } = town(['a', 'b']);
+    act(a, 'state', [], T0);
+    act(b, 'state', [], T0);
+    a.world.event = { day: kstDay(T0), k: 'merchant', x: 5, y: 5 };
+    expect(() => act(a, 'trade', ['buywood', 10], T0)).toThrow('not yet');
+    expect(() => act(a, 'grab', [], NOON)).toThrow('no event');
+    expect(() => act(a, 'trade', ['wood2stone', 51], NOON)).toThrow('trade max');
+    expect(() => act(a, 'trade', ['buystone', 101], NOON)).toThrow('trade max');
+    expect(() => act(a, 'trade', ['sell', 1], NOON)).toThrow('bad input');
+    const p0 = { ...a.profile };
+    expect(act(a, 'trade', ['wood2stone', 50], NOON).out.trade).toEqual({ kind: 'wood2stone', n: 50, cost: 0 });
+    expect([a.profile.wood, a.profile.stone, a.profile.money]).toEqual([p0.wood - 50, p0.stone + 50, p0.money]);
+    expect(() => act(a, 'trade', ['buywood', 1], NOON + HOUR)).toThrow('trade done');
+    // 다른 사람은 따로 한 번: 돈으로 사기 (1개 8)
+    expect(MERCHANT_PRICE).toBe(8);
+    const q0 = { ...b.profile };
+    expect(act(b, 'trade', ['buystone', 100], NOON).out.trade).toEqual({ kind: 'buystone', n: 100, cost: 800 });
+    expect([b.profile.stone, b.profile.money]).toEqual([q0.stone + 100, q0.money - 800]);
+    // 모자라면 거절하고 오늘 기회는 남는다
+    const { c } = town(['c']);
+    act(c, 'state', [], T0);
+    c.world.event = { day: kstDay(T0), k: 'merchant', x: 5, y: 5 };
+    c.profile.money = 7;
+    c.profile.wood = 3;
+    expect(() => act(c, 'trade', ['buywood', 1], NOON)).toThrow('not enough');
+    expect(() => act(c, 'trade', ['wood2stone', 4], NOON)).toThrow('not enough');
+    act(c, 'trade', ['wood2stone', 3], NOON);
+    expect(c.profile.wood).toBe(0);
+  });
+});
+
 describe('옛 저장본', () => {
   /** 이 기능들이 생기기 전의 저장 모양 (week · wanted · coop · event · heist · marks · revenge 가 없다) */
   const OLD_WORLD = {
@@ -377,6 +477,8 @@ describe('옛 저장본', () => {
     expect(p).toMatchObject(OLD_PROFILE);
     expect(p.revenge).toEqual({});
     expect(p.markN).toBe(0);
+    expect(p.tradeDay).toBe(-1);
+    expect(w.event).toBeUndefined();
     expect(w.coop).toBeUndefined();
     expect(w.items.i1.marks).toBeUndefined();
     // 그대로 동작한다: 첫 settle 이 이번 주 번호를 적고, 옛 우편도 받는다
@@ -398,6 +500,8 @@ describe('옛 저장본', () => {
     act(a, 'mark', [id, 'heart'], t + MIN);
     b.world.coop = { id: 'festx', x: 3, y: 3, need: { m: 9, w: 8, s: 7 }, got: { m: 1, w: 2, s: 3 }, donors: { a: 21 }, start: t };
     b.world.coopAt = t - DAY;
+    b.world.event = { day: kstDay(t), k: 'gold', x: -3, y: 4, by: 'a' };
+    b.profile.tradeDay = kstDay(t);
     b.world.items.fest0 = { id: 'fest0', o: '*', t: 'festival', x: 8, y: 8, lv: 1, acc: t, bank: 0, taken: 0, dev: 0, spent: { m: 0, w: 0, s: 0 }, tint: 0, donors: { a: 5, b: 3 } };
     expect(cleanWorld(JSON.parse(JSON.stringify(b.world)))).toEqual(b.world);
     expect(cleanProfile(JSON.parse(JSON.stringify(b.profile)), t + MIN)).toEqual(b.profile);

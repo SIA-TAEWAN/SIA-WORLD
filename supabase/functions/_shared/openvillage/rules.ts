@@ -9,8 +9,8 @@
  * 그 사람이 다음에 들어올 때 settle 이 받는다.
  */
 import {
-  ALBA_WAGE, BUILDING_BY_ID, CONST, DAY, DECO_BY_ID, FESTIVAL, HOUR, INCOME_PCT, LANDMARK_COIN, LANDMARK_DEV, LANDMARK_UPKEEP, MAX_LEVEL, MIN, MONSTER_BY_ID, MONSTER_FEE, MONSTER_PLAYS,
-  SALE_BY_DAY, STAGE_DEV, TINTS, UP_COST_MUL, UP_DEV_PCT, UP_TIME_PCT, homesAt, isBuildingId, isDecoId, isWinter, kstDay, kstWeek, kstWeekday, weatherOf, VILLAGE_OWNER,
+  ALBA_WAGE, BUILDING_BY_ID, CONST, DAY, DECO_BY_ID, FESTIVAL, GOLD_MONEY, HOUR, INCOME_PCT, LANDMARK_COIN, LANDMARK_DEV, LANDMARK_UPKEEP, MAX_LEVEL, MIN, MONSTER_BY_ID, MONSTER_FEE, MONSTER_PLAYS,
+  SALE_BY_DAY, STAGE_DEV, TINTS, UP_COST_MUL, UP_DEV_PCT, UP_TIME_PCT, homesAt, isBuildingId, isDecoId, isWinter, kstDay, kstHour, kstWeek, kstWeekday, weatherOf, dayHash, MERCHANT_PRICE, VILLAGE_OWNER,
   type BuildingDef, type DecoDef, type MiniGame, type Res, type SaleCat, type Stage,
 } from './data.ts';
 
@@ -68,6 +68,16 @@ export interface Mark {
   by: string;
   k: 'heart' | 'doodle';
   t: number;
+}
+/** 하루 마을 이벤트: 그날 첫 settle 이 날짜 씨앗으로 종류와 빈 칸 하나를 정한다. 한국 시간 낮 12시 ~ 자정에만 열린다 */
+export interface VillageEvent {
+  day: number;
+  /** gold = 황금 작물 (먼저 누른 한 사람), merchant = 떠돌이 상인 (누구나 하루 한 번) */
+  k: 'gold' | 'merchant';
+  x: number;
+  y: number;
+  /** 황금 작물을 가져간 사람 */
+  by?: string;
 }
 /** 함께 짓는 축제탑 (한 번에 하나): 3×3 자리를 잡아 두고 need 만큼 모이면 선다 */
 export interface Coop {
@@ -134,6 +144,8 @@ export interface World {
   /** 함께 짓는 중인 축제탑 · 마지막 축제탑이 선 시각 (다음 탑은 7일 뒤부터) */
   coop?: Coop;
   coopAt?: number;
+  /** 오늘의 마을 이벤트 */
+  event?: VillageEvent;
 }
 export interface News {
   t: number;
@@ -178,6 +190,8 @@ export interface Profile {
   revenge: Record<string, number>;
   /** 오늘 남긴 흔적 수 */
   markN: number;
+  /** 떠돌이 상인과 거래한 날 */
+  tradeDay: number;
 }
 export interface GameState {
   me: string;
@@ -203,7 +217,7 @@ export const newWeek = (key: number): Week => ({ key, seori: {}, caught: {}, rob
 export function newProfile(t: number): Profile {
   return {
     money: CONST.start_money, wood: CONST.start_wood, stone: CONST.start_stone, dev: 0, keep: 0, stage: 0, joinedAt: t, day: kstDay(t),
-    albaN: 0, albaDone: [], seoriN: 0, seoriDone: [], demolishN: 0, attendDay: -1, upkeepDay: kstDay(t), tut: 0, seq: 0, news: [], monsters: [], revenge: {}, markN: 0,
+    albaN: 0, albaDone: [], seoriN: 0, seoriDone: [], demolishN: 0, attendDay: -1, upkeepDay: kstDay(t), tut: 0, seq: 0, news: [], monsters: [], revenge: {}, markN: 0, tradeDay: -1,
   };
 }
 
@@ -579,12 +593,49 @@ export function settle(s: GameState, t: number) {
     else delete b.marks;
   }
   startCoop(w, t);
+  rollEvent(w, t);
   // 철거 · 재건축으로 사라진 집에 살던 몬스터는 집 없음으로
   for (const m of p.monsters) if (m.home && !isReadyHome(w, m.home, me)) m.home = null;
   markRare(s);
   maybeExpand(w);
   recount(s);
 }
+/** 찬 칸들 ('x,y') — 건물 · 장식 · 바닥 · 축제탑 자리 */
+function usedSet(w: World): Set<string> {
+  const used = new Set<string>();
+  const add = (x: number, y: number, s: number) => {
+    for (let dx = 0; dx < s; dx++) for (let dy = 0; dy < s; dy++) used.add(`${x + dx},${y + dy}`);
+  };
+  for (const p of Object.values(w.items)) add(p.x, p.y, footSize(p));
+  if (w.coop) add(w.coop.x, w.coop.y, FESTIVAL.size);
+  return used;
+}
+
+/**
+ * 하루 마을 이벤트: 날이 바뀐 뒤 첫 settle 이 정한다. 종류와 찾기 시작하는 칸은 날짜 씨앗(dayHash)에서 나오고,
+ * 그 칸부터 줄 순서로 처음 만나는 빈 칸에 놓는다 (같은 날 같은 땅이면 누가 정해도 같은 자리). 빈 칸이 없으면 그날은 없다
+ */
+export function rollEvent(w: World, t: number) {
+  const day = kstDay(t);
+  if (w.event?.day === day) return;
+  const h = dayHash(day);
+  const side = 2 * w.r;
+  const total = side * side;
+  const used = usedSet(w);
+  for (let n = 0, i = h % total; n < total; n++, i = (i + 1) % total) {
+    const x = -w.r + (i % side), y = -w.r + Math.floor(i / side);
+    if (used.has(`${x},${y}`)) continue;
+    w.event = { day, k: (h >>> 8) % 2 === 0 ? 'gold' : 'merchant', x, y };
+    return;
+  }
+  delete w.event;
+}
+/** 지금 열려 있는 오늘의 이벤트 (한국 시간 낮 12시 ~ 자정) */
+export function eventNow(w: World, t: number): VillageEvent | null {
+  const e = w.event;
+  return e && e.day === kstDay(t) && kstHour(t) >= CONST.event_from_hour ? e : null;
+}
+
 /**
  * 함께 짓는 축제탑 시작: 땅이 50% 넘게 찼고 짓는 중인 탑이 없고 지난 탑이 선 지 7일이 지났으면,
  * 땅 가운데에서 가장 가까운 빈 3×3 자리를 잡는다 (자리가 없으면 다음에)
@@ -593,11 +644,7 @@ export function startCoop(w: World, t: number) {
   if (w.coop) return;
   if (w.coopAt !== undefined && t < w.coopAt + CONST.coop_gap_ms) return;
   if (usedCells(w) * 100 < (2 * w.r) ** 2 * CONST.coop_start_pct) return;
-  const used = new Set<string>();
-  for (const p of Object.values(w.items)) {
-    const s = footSize(p);
-    for (let dx = 0; dx < s; dx++) for (let dy = 0; dy < s; dy++) used.add(`${p.x + dx},${p.y + dy}`);
-  }
+  const used = usedSet(w);
   const size = FESTIVAL.size;
   const fitsAt = (x: number, y: number) => {
     if (!inLand(w, x, y, size)) return false;
@@ -974,6 +1021,50 @@ export function donate(s: GameState, kv: unknown, nv: unknown, t: number): { n: 
   const done = c.got.m >= c.need.m && c.got.w >= c.need.w && c.got.s >= c.need.s;
   if (done) finishCoop(w, t);
   return { n, done };
+}
+
+/** 황금 작물 잡기: 먼저 누른 한 사람이 내 단계만큼의 돈 (농촌 2,000 · 도심 6,000 · 미래 20,000) */
+export function grab(s: GameState, t: number): { money: number } {
+  const { world: w, profile: p, me } = s;
+  const e = w.event;
+  if (!e || e.day !== kstDay(t) || e.k !== 'gold') return no('no event');
+  if (kstHour(t) < CONST.event_from_hour) no('not yet');
+  if (e.by) no('event taken');
+  const money = GOLD_MONEY[Math.min(2, p.stage)];
+  p.money += money;
+  e.by = me;
+  return { money };
+}
+
+/**
+ * 떠돌이 상인과 거래 ['wood2stone' | 'stone2wood' | 'buywood' | 'buystone', 양]: 누구나 하루 한 번.
+ * 목재 ↔ 돌 1:1 로 50개까지, 또는 돈으로 20% 싸게 (1개 8) 100개까지
+ */
+export function trade(s: GameState, kv: unknown, nv: unknown, t: number): { kind: string; n: number; cost: number } {
+  const { world: w, profile: p } = s;
+  const e = w.event;
+  const today = kstDay(t);
+  if (!e || e.day !== today || e.k !== 'merchant') return no('no event');
+  if (kstHour(t) < CONST.event_from_hour) no('not yet');
+  if (kv !== 'wood2stone' && kv !== 'stone2wood' && kv !== 'buywood' && kv !== 'buystone') return no('bad input');
+  if (p.tradeDay === today) no('trade done');
+  const n = int(nv);
+  const swap = kv === 'wood2stone' || kv === 'stone2wood';
+  if (n <= 0 || n > (swap ? CONST.merchant_swap_max : CONST.merchant_buy_max)) no('trade max');
+  let cost = 0;
+  if (swap) {
+    const from = kv === 'wood2stone' ? 'wood' : 'stone', to = kv === 'wood2stone' ? 'stone' : 'wood';
+    if (p[from] < n) no('not enough');
+    p[from] -= n;
+    p[to] += n;
+  } else {
+    cost = n * MERCHANT_PRICE;
+    if (p.money < cost) no('not enough');
+    p.money -= cost;
+    p[kv === 'buywood' ? 'wood' : 'stone'] += n;
+  }
+  p.tradeDay = today;
+  return { kind: kv, n, cost };
 }
 
 /** 몬스터 입주 [몬스터 id, 집 id | null]: 판 수 조건 · 입주비. null 이면 집에서 나온다 (몬스터는 남는다) */

@@ -4,10 +4,10 @@
  */
 import {
   ALBA_WAGE, BUILDINGS, BUILDING_BY_ID, CONST, MIN, DECOS, DECO_BY_ID, LANDMARK_COIN, LANDMARK_DEV, MAX_LEVEL, MINIGAME_NAMES, MONSTERS, MONSTER_BY_ID, MONSTER_FEE, MONSTER_PLAYS,
-  SALE_NAMES, STAGE_DEV, kstDay, kstWeek, STAGE_NAMES, VILLAGE_OWNER, TINTS, VILLAGERS, WEATHER_NAMES, homesAt, weatherOf, type BuildingDef, type DecoDef,
+  SALE_NAMES, STAGE_DEV, kstDay, kstWeek, STAGE_NAMES, VILLAGE_OWNER, TINTS, VILLAGERS, WEATHER_NAMES, GOLD_MONEY, MERCHANT_PRICE, homesAt, kstHour, weatherOf, type BuildingDef, type DecoDef,
 } from '../../../../supabase/functions/_shared/openvillage/data.ts';
 import {
-  TUT_DONE, TUT_STEPS, ageOf, buildCost, buildMs, decoCost, defOf, decoOf, fits, gap, heartsOf, inCoop, inLand, isReady, isWanted, itemAt, landmarkCap, landmarksOf, leftToday, myBuildings, pendingOf, rateOf,
+  TUT_DONE, TUT_STEPS, ageOf, buildCost, buildMs, decoCost, defOf, decoOf, eventNow, fits, gap, heartsOf, inCoop, inLand, isReady, isWanted, itemAt, landmarkCap, landmarksOf, leftToday, myBuildings, pendingOf, rateOf,
   onSale, rebuildFits, saleOf, seoriPctFor, slotsLeft, upCost, type GameState, type Placed,
 } from '../../../../supabase/functions/_shared/openvillage/rules.ts';
 import { ApiError, reasonText, type Api, type Snapshot } from '../net/api';
@@ -51,6 +51,7 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
       <div class="side">
         <button id="bWanted">📜<small>수배</small></button>
         <button id="bCoop" class="hidden">🎪<small>축제탑</small></button>
+        <button id="bNear">🏘️<small>이웃</small></button>
       </div>
       <nav class="bar">
         <button id="bCollect">🌾<small>모두 수확</small></button>
@@ -131,7 +132,7 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
     $('#pDev').textContent = `⭐ ${fmt(p.dev)} · ${STAGE_NAMES[p.stage]}${nextStage ? ` (다음 ${nextStage})` : ''}`;
     $('#pCoin').textContent = `🪙 ${fmt(snap.coins)}`;
     const t = api.now();
-    $('#today').textContent = `${WEATHER_NAMES[weatherOf(t)]} · 오늘 할인: ${SALE_NAMES[saleOf(t)]} ${CONST.discount_pct}%`;
+    $('#today').textContent = `${WEATHER_NAMES[weatherOf(t)]} · 오늘 할인: ${SALE_NAMES[saleOf(t)]} ${CONST.discount_pct}%${eventLine(t)}`;
     const tut = $('#tut');
     if (p.tut >= 0 && p.tut < TUT_DONE) {
       tut.classList.remove('hidden');
@@ -149,6 +150,15 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
     sheetRefresh?.();
     watchJobs();
     watchHeists();
+  }
+
+  /** 오늘의 마을 이벤트 한 줄 (위치는 알려 주지 않는다 — 지도에서 찾는다) */
+  function eventLine(t: number): string {
+    const e = snap.world.event;
+    if (!e || e.day !== kstDay(t)) return '';
+    if (kstHour(t) < CONST.event_from_hour) return ` · ✨ 낮 ${CONST.event_from_hour}시에 마을에 무슨 일이 생겨요`;
+    if (e.k === 'merchant') return snap.profile.tradeDay === e.day ? ' · 🧳 떠돌이 상인과 거래했어요' : ' · 🧳 오늘 마을 어딘가에 떠돌이 상인이!';
+    return e.by ? ` · 🌟 황금 작물은 ${nameOf(e.by)}이(가) 가져갔어요` : ' · ✨ 오늘 마을 어딘가에 황금 작물이!';
   }
 
   // ---- 서리 현장 잡기: 내 건물을 누가 털고 있으면 위에 알림 (30초 안에 잡으면 벌금을 받는다) ----
@@ -292,6 +302,9 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
 
   // ---- 칸 누르기 ----
   function tapCell(x: number, y: number) {
+    // 오늘의 이벤트 칸 (그 칸에 무엇이 있어도 먼저)
+    const ev = eventNow(snap.world, api.now());
+    if (ev && ev.x === x && ev.y === y && !(ev.k === 'gold' && ev.by)) return void showEvent();
     const it = itemAt(snap.world, x, y);
     if (it) return showItem(it.id);
     if (inCoop(snap.world, x, y)) return showCoop();
@@ -658,6 +671,80 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
     });
   }
 
+  // ---- 하루 마을 이벤트: 황금 작물 · 떠돌이 상인 ----
+  async function showEvent() {
+    const ev = eventNow(snap.world, api.now());
+    if (!ev) return;
+    if (ev.k === 'gold') {
+      const s = await act('grab');
+      const r = s?.out.grab as { money?: number } | undefined;
+      if (r) {
+        toast(`🌟 황금 작물을 찾았어요! 💰${fmt(r.money ?? 0)}`, 4000);
+        sound?.play('coin');
+      }
+      return;
+    }
+    map.select({ x: ev.x, y: ev.y, s: 1 });
+    openSheet('🧳 떠돌이 상인', (root) => {
+      const p = snap.profile;
+      const done = p.tradeDay === kstDay(api.now());
+      const deals: [string, string, string, number, number][] = [
+        ['wood2stone', '🪵 → 🪨', '목재를 돌로 1:1', CONST.merchant_swap_max, p.wood],
+        ['stone2wood', '🪨 → 🪵', '돌을 목재로 1:1', CONST.merchant_swap_max, p.stone],
+        ['buywood', '💰 → 🪵', `목재 사기 (1개 💰${MERCHANT_PRICE} · ${CONST.merchant_discount_pct}% 싸게)`, CONST.merchant_buy_max, Math.floor(p.money / MERCHANT_PRICE)],
+        ['buystone', '💰 → 🪨', `돌 사기 (1개 💰${MERCHANT_PRICE} · ${CONST.merchant_discount_pct}% 싸게)`, CONST.merchant_buy_max, Math.floor(p.money / MERCHANT_PRICE)],
+      ];
+      root.innerHTML = `<p class="hint">오늘 자정까지 마을에 머물러요. <b>하루 한 번</b>, 하나만 골라 거래할 수 있어요.${done ? ' <span class="warn">오늘은 이미 거래했어요.</span>' : ''}</p>
+        <div class="cards">${deals.map(([k, icon, text, max, have]) => {
+          const n = Math.min(max, have);
+          return `<div class="card"><span class="thumb">${icon.split(' ')[0]}</span><span class="nm">${icon}<small>${text} · ${max}개까지</small></span>
+            <span class="give">${[10, n].filter((v, i, arr) => v > 0 && v <= n && arr.indexOf(v) === i).map((v) => `<button class="btn small" data-trade="${k}" data-n="${v}" ${done ? 'disabled' : ''}>${v}개</button>`).join('') || '<small class="why">모자라요</small>'}</span></div>`;
+        }).join('')}</div>`;
+      root.querySelectorAll<HTMLButtonElement>('[data-trade]').forEach((b) => b.addEventListener('click', async () => {
+        const s = await act('trade', [b.dataset.trade, Number(b.dataset.n)]);
+        const r = s?.out.trade as { kind?: string; n?: number; cost?: number } | undefined;
+        if (r) {
+          toast(`🧳 거래했어요: ${r.kind === 'wood2stone' ? `🪵${r.n} → 🪨${r.n}` : r.kind === 'stone2wood' ? `🪨${r.n} → 🪵${r.n}` : `💰${fmt(r.cost ?? 0)} → ${r.kind === 'buywood' ? '🪵' : '🪨'}${r.n}`}`, 3500);
+          sound?.play('coin');
+        }
+      }));
+    });
+    revealUnderSheet({ x: ev.x, y: ev.y, s: 1 });
+  }
+
+  // ---- 이웃 순위 (화면만): 내 건물에서 10칸 안에 건물이 있는 사람들 — 땅 위 발전도 합 (남이 철거해 남은 keep 은 뺀다) ----
+  function showNeighbors() {
+    openSheet('🏘️ 이웃 순위', (root) => {
+      const w = snap.world;
+      const all = Object.values(w.items).filter((p) => p.o !== VILLAGE_OWNER);
+      const mine = all.filter((p) => p.o === snap.me && defOf(p));
+      const box = (p: Placed) => ({ x: p.x, y: p.y, s: defOf(p)?.size ?? 1 });
+      const near = new Set<string>([snap.me]);
+      for (const p of all) {
+        if (near.has(p.o) || !defOf(p)) continue;
+        if (mine.some((m) => gap(box(m), box(p)) <= CONST.neighbor_range)) near.add(p.o);
+      }
+      const dev = new Map<string, number>();
+      for (const p of all) if (near.has(p.o)) dev.set(p.o, (dev.get(p.o) ?? 0) + p.dev);
+      if (!dev.has(snap.me)) dev.set(snap.me, 0);
+      const rows = [...dev].sort((a, b) => b[1] - a[1] || (a[0] === snap.me ? -1 : 1));
+      root.innerHTML = `<p class="hint">내 건물에서 ${CONST.neighbor_range}칸 안에 건물이 있는 이웃이에요. 발전도는 <b>땅 위 기준</b> (지금 서 있는 건물 · 장식의 합).</p>
+        ${mine.length ? '' : '<p class="hint">먼저 건물을 지으면 이웃이 생겨요</p>'}
+        <ol class="donors near" data-nobrand>${rows.map(([u, v]) => `<li class="${u === snap.me ? 'me' : ''}"><b>${esc(nameOf(u))}</b>${isWanted(w, u, api.now()) ? ' 📜' : ''}<span>⭐ ${fmt(v)}${u === snap.me ? '' : ` <button class="link" data-near="${esc(u)}">보러 가기</button>`}</span></li>`).join('')}</ol>
+        ${rows.length <= 1 ? '<p class="hint">아직 가까운 이웃이 없어요</p>' : ''}`;
+      root.querySelectorAll<HTMLButtonElement>('[data-near]').forEach((b) => b.addEventListener('click', () => {
+        const theirs = all.filter((p) => p.o === b.dataset.near && defOf(p));
+        // 내 건물에서 가장 가까운 그 이웃의 건물로
+        const target = theirs.sort((p, q) => Math.min(...mine.map((m) => gap(box(m), box(p)))) - Math.min(...mine.map((m) => gap(box(m), box(q)))))[0];
+        closeSheet();
+        if (target) {
+          map.center(target.x, target.y);
+          showItem(target.id);
+        }
+      }));
+    });
+  }
+
   // ---- 수배판: 지난 주 서리왕 ----
   function showWanted() {
     openSheet('📜 도둑 수배판', (root) => {
@@ -743,6 +830,8 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
         <p><b>현장 잡기</b>: 서리는 ${CONST.heist_ms / 1000}초 걸려요. 그 사이 주인이 🚨 [잡으러 가기]를 누르면 없던 일이 되고, 도둑은 가져가려던 것의 ${CONST.catch_fine_pct}% 를 벌금으로 물어요. <b>복수 서리</b>: 서리당하면 하루 동안 그 사람에게 횟수 제한 없이 한 번 되갚을 수 있어요 (소식의 🔥 복수하기).</p>
         <p><b>수배판</b>: 매주 월요일, 지난 주 서리왕이 📜 수배돼요. 이번 주 동안 그 사람 건물은 ${CONST.wanted_mul}배로 털려요. 랭킹에서 이번 주 서리왕 · 잡기왕을 볼 수 있어요.</p>
         <p><b>흔적</b>: 이웃 건물에 💗 하트(그 건물 수입 +${CONST.heart_pct}%, 3개까지 · 7일)나 ✏️ 낙서(주인이 지워요)를 남길 수 있어요. 하루 ${CONST.mark_per_day}번.</p>
+        <p><b>하루 이벤트</b>: 한국 시간 낮 ${CONST.event_from_hour}시 ~ 자정, 마을 어딘가에 ✨ 황금 작물(먼저 찾아 누른 한 사람이 💰${GOLD_MONEY.map((n) => fmt(n)).join(' / ')} — 농촌 / 도심 / 미래)이나 🧳 떠돌이 상인(목재 ↔ 돌 교환 ${CONST.merchant_swap_max}개, 싸게 사기 ${CONST.merchant_buy_max}개 · 하루 한 번)이 나타나요. 지도를 둘러보며 찾아보세요.</p>
+        <p><b>이웃 순위</b>: 🏘️ 이웃 단추 — 내 건물에서 ${CONST.neighbor_range}칸 안의 이웃끼리 땅 위 발전도를 겨뤄요.</p>
         <p><b>마을 축제탑</b>: 땅이 반 넘게 차면 가운데 근처에 모두가 함께 짓는 탑 자리가 생겨요. 💰${fmt(CONST.coop_money)} · 🪵${fmt(CONST.coop_wood)} · 🪨${fmt(CONST.coop_stone)} 이 모이면 서고, 낸 비율만큼 발전도 ${CONST.coop_dev} 을 나눠 받아요.</p>
         <p><b>3일 규칙</b>: 3일 동안 들어오지 않으면 모든 건물이 폐가가 되어 누구나 철거할 수 있어요 (주인은 쓴 비용의 ${CONST.refund_pct}% 를 돌려받아요). 직접 철거하면 그 건물의 발전도가 빠져요.</p>
         <p>땅이 ${CONST.expand_pct}% 차면 바깥으로 한 줄씩 넓어져요. 요일마다 할인 ${CONST.discount_pct}%: 월 · 금 공공, 화 주거, 수 가게, 목 생산, 토 미래, 일 꾸미기 · 장식.</p></div>`;
@@ -774,6 +863,7 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
   $('#bHelp').addEventListener('click', showHelp);
   $('#bWanted').addEventListener('click', showWanted);
   $('#bCoop').addEventListener('click', showCoop);
+  $('#bNear').addEventListener('click', showNeighbors);
   $('#bSet').addEventListener('click', () => {
     if (sound) sound.openSoundSettings();
   });

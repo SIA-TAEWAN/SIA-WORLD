@@ -400,6 +400,80 @@ export function drawMarks(c: CanvasRenderingContext2D, marks: readonly { by: str
     }
   }
 }
+/** 하루 이벤트 표시 (칸 하나, 코드 그림): 황금 작물(반짝이는 금빛 이삭) · 떠돌이 상인(차양 달린 수레). phase 0 ~ 1 = 반짝임 */
+export function drawEvent(c: CanvasRenderingContext2D, kind: 'gold' | 'merchant', px: number, py: number, size: number, phase: number) {
+  c.save();
+  c.lineWidth = Math.max(1.2, size * 0.04);
+  c.strokeStyle = '#2a1a10';
+  const cx = px + size / 2;
+  // 빛 무리
+  const glow = c.createRadialGradient(cx, py + size * 0.5, size * 0.1, cx, py + size * 0.5, size * (0.6 + phase * 0.15));
+  glow.addColorStop(0, kind === 'gold' ? 'rgba(255,224,90,0.75)' : 'rgba(255,255,255,0.6)');
+  glow.addColorStop(1, 'rgba(255,224,90,0)');
+  c.fillStyle = glow;
+  c.fillRect(px - size * 0.3, py - size * 0.3, size * 1.6, size * 1.6);
+  if (kind === 'gold') {
+    // 이삭 세 줄기
+    for (const [dx, lean] of [[-0.2, -0.25], [0, 0], [0.2, 0.25]] as const) {
+      c.beginPath();
+      c.moveTo(cx + size * dx * 0.4, py + size * 0.9);
+      c.quadraticCurveTo(cx + size * dx, py + size * 0.55, cx + size * (dx + lean * 0.5), py + size * 0.28);
+      c.strokeStyle = '#8d6e1a';
+      c.stroke();
+      c.strokeStyle = '#2a1a10';
+      for (let i = 0; i < 3; i++) {
+        c.beginPath();
+        c.ellipse(cx + size * (dx + lean * (0.2 + i * 0.12)), py + size * (0.5 - i * 0.11), size * 0.075, size * 0.11, lean, 0, Math.PI * 2);
+        c.fillStyle = '#ffd34d';
+        c.fill();
+        c.stroke();
+      }
+    }
+  } else {
+    // 수레: 바퀴 · 짐칸 · 줄무늬 차양
+    roundRect(c, px + size * 0.16, py + size * 0.5, size * 0.68, size * 0.26, size * 0.05);
+    c.fillStyle = '#c98b4a';
+    c.fill();
+    c.stroke();
+    for (const k of [0.3, 0.7]) {
+      c.beginPath();
+      c.arc(px + size * k, py + size * 0.82, size * 0.1, 0, Math.PI * 2);
+      c.fillStyle = '#5d4037';
+      c.fill();
+      c.stroke();
+    }
+    for (let i = 0; i < 4; i++) {
+      c.beginPath();
+      c.moveTo(px + size * (0.1 + i * 0.2), py + size * 0.3);
+      c.lineTo(px + size * (0.3 + i * 0.2), py + size * 0.3);
+      c.lineTo(px + size * (0.27 + i * 0.2), py + size * 0.46);
+      c.lineTo(px + size * (0.13 + i * 0.2), py + size * 0.46);
+      c.closePath();
+      c.fillStyle = i % 2 ? '#fff' : '#e53935';
+      c.fill();
+      c.stroke();
+    }
+    c.fillStyle = '#ffd34d';
+    c.beginPath();
+    c.arc(px + size * 0.5, py + size * 0.6, size * 0.07, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+  }
+  // 반짝이 (네 갈래 별)
+  const star = (x: number, y: number, r: number) => {
+    c.beginPath();
+    c.moveTo(x, y - r);
+    c.quadraticCurveTo(x, y, x + r, y);
+    c.quadraticCurveTo(x, y, x, y + r);
+    c.quadraticCurveTo(x, y, x - r, y);
+    c.quadraticCurveTo(x, y, x, y - r);
+    c.fillStyle = '#fffde7';
+    c.fill();
+  };
+  star(px + size * 0.84, py + size * 0.2, size * (0.08 + phase * 0.08));
+  star(px + size * 0.14, py + size * 0.36, size * (0.14 - phase * 0.07));
+  c.restore();
+}
 /** 수배 전단 (지붕 위 표시 · 단추) */
 export function drawPoster(c: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
   c.save();
