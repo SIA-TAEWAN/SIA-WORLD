@@ -1448,7 +1448,7 @@
           const r = await refill(b.dataset.c, LOBBY_BASE_UNIT);
           if (me !== who) return;
           wallet = r;
-          if (!r.ok) $('#w-note').textContent = r.reason === 'limit' ? '오늘 무료 충전을 모두 썼어요 (하루 3번)' : '아직 충분해요. 5,000보다 적을 때 충전할 수 있어요';
+          if (!r.ok) $('#w-note').textContent = r.reason === 'limit' ? '오늘 무료 충전을 모두 썼어요 (하루 5번)' : '아직 충분해요. 5,000보다 적을 때 충전할 수 있어요';
         } catch {
           $('#w-note').textContent = '충전하지 못했어요. 잠시 후 다시 시도해 주세요';
         }
