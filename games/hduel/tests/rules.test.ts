@@ -51,6 +51,9 @@ describe('한 판', () => {
     for (let i = 0; i < (K.manaBase + K.manaRound) / K.summonCost; i++) applyInput(m, ['s']);
     expect(m.sides[0].mana).toBe(0);
     expect(() => applyInput(m, ['s'])).toThrow(RuleError);
+    expect(() => applyInput(m, ['r', 'x'.repeat(100)] as unknown as Input)).toThrow(RuleError);
+    expect(() => applyInput(m, ['m', 0, 1, 2] as unknown as Input)).toThrow(RuleError);
+    expect(() => applyInput(m, [] as unknown as Input)).toThrow(RuleError);
     const empty = m.sides[0].board.findIndex((c) => !c);
     expect(() => applyInput(m, ['m', empty, 0])).toThrow(RuleError);
   });

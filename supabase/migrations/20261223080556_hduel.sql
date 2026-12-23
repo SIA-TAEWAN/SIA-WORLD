@@ -118,7 +118,8 @@ begin
   if p_opp is null or p_opp not in ('easy', 'normal', 'hard', 'saved') then raise exception 'bad deck'; end if;
   insert into public.hduel_profiles (user_id) values (me) on conflict (user_id) do nothing;
   select * into pr from public.hduel_profiles where user_id = me for update;
-  if p_deck is null or cardinality(p_deck) <> 5 or (select count(distinct u) from unnest(p_deck) u) <> 5 or not (p_deck <@ pr.units) then raise exception 'bad deck'; end if;
+  -- 1차원 배열만 (2차원 '{{…}}' 도 cardinality 5 · <@ 를 통과한다: 그런 덱이 저장되면 그 덱과 겨루는 사람의 판이 확인되지 않는다)
+  if p_deck is null or array_ndims(p_deck) is distinct from 1 or array_position(p_deck, null) is not null or cardinality(p_deck) <> 5 or (select count(distinct u) from unnest(p_deck) u) <> 5 or not (p_deck <@ pr.units) then raise exception 'bad deck'; end if;
   -- 끝내지 않고 나간 저장된 덱 대결은 진 것으로 친다 (씨앗을 아는 기기가 질 판만 버리지 못하게). 그 상대와 오늘 처음일 때만 점수 −10
   for old in select id, opp_user from public.hduel_runs where user_id = me and finished_at is null and opp_kind = 'saved' and opp_user is not null loop
     insert into public.hduel_rated_days (user_id, opp_user, day) values (me, old.opp_user, public._daily_day()) on conflict do nothing;
@@ -132,7 +133,7 @@ begin
     -- 점수가 가까운 사람의 덱 (조금 섞는다). 관리자 · 나 · 덱이 없는 사람은 빼고
     select h.user_id, h.deck, p.nickname into ou, od, onm
       from public.hduel_profiles h join public.rank_profiles p on p.id = h.user_id
-      where h.user_id <> me and h.deck is not null and cardinality(h.deck) = 5
+      where h.user_id <> me and h.deck is not null and array_ndims(h.deck) = 1 and cardinality(h.deck) = 5
       order by abs(h.rating - pr.rating) + random() * 200 limit 1;
     if ou is null then raise exception 'no opponent'; end if;
   end if;

@@ -73,6 +73,8 @@ async function createSupabaseApi(): Promise<HduelApi> {
       const kind = (typeof d.kind === 'string' && d.kind in K.ai ? d.kind : opp) as OppKind;
       const seed = num(d.seed) >>> 0;
       const oppDeck = list(d.oppDeck);
+      // 저장된 덱 대결인데 상대 덱이 없으면 서버와 다른 판이 된다: 시작하지 않는다
+      if (kind === 'saved' && !isDeck(oppDeck)) throw new Error('network');
       return { run: String(d.run), seed, kind, oppDeck: isDeck(oppDeck) ? oppDeck : aiDeck(seed, kind), oppName: typeof d.oppName === 'string' ? d.oppName : '' };
     },
     async finish(run, log) {

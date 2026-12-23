@@ -55,6 +55,23 @@ export function startUi(o: UiOptions): void {
   let busy = false;
   const overlay = $('overlay');
 
+  // 보내지 못한 판 끝 기록: 다음 판을 시작하기 전에 다시 보낸다 (저장된 덱 대결은 끝내지 않고 새 판을 시작하면 진 것으로 치므로)
+  const PENDING = 'sia:hduel:pending';
+  const keep = (r: Started | null, l: Input[] = []): void => {
+    if (api.kind !== 'supabase') return;
+    try { if (r) localStorage.setItem(PENDING, JSON.stringify({ run: r, log: l })); else localStorage.removeItem(PENDING); } catch { /* 저장 못 해도 판은 이어 간다 */ }
+  };
+  /** 보관한 기록을 보낸다. 더 보낼 것이 없으면 true (연결 문제로 못 보냈으면 false) */
+  async function flush(): Promise<boolean> {
+    if (api.kind !== 'supabase') return true;
+    let saved: { run: Started; log: Input[] } | null = null;
+    try { saved = JSON.parse(localStorage.getItem(PENDING) ?? 'null'); } catch { saved = null; }
+    if (!saved?.run?.run || !Array.isArray(saved.log)) { keep(null); return true; }
+    try { profile = (await api.finish(saved.run, saved.log)).profile; } catch (e) { if (!(e instanceof ApiError)) return false; }
+    keep(null);
+    return true;
+  }
+
   ensureMissionsCss();
   const misText = (m: MissionRow) => rowText(MISSIONS, m);
   const mis = createMissionStore({
@@ -156,6 +173,7 @@ export function startUi(o: UiOptions): void {
     busy = true;
     sfx('enter');
     try {
+      if (!(await flush())) throw new Error('network');
       run = await api.start(deck, opp);
       match = newMatch(run.seed, deck, run.oppDeck, run.kind);
       log = [];
@@ -308,8 +326,16 @@ export function startUi(o: UiOptions): void {
     pop(`${title}<p><small>기록하는 중…</small></p>`);
     let res: Finished | null = null;
     let err: unknown = null;
+    keep(r, log);
     for (let i = 0; i < 3 && !res; i++) {
       try { res = await api.finish(r, log); } catch (e) { err = e; if (e instanceof ApiError) break; await new Promise((ok) => setTimeout(ok, 1500)); }
+    }
+    if (res || err instanceof ApiError) keep(null);
+    // 응답만 잃고 서버에는 기록된 판: 기록된 상태를 다시 읽어 보여 준다
+    let recorded = false;
+    if (!res && err instanceof ApiError && err.message === 'already finished') {
+      const p = await api.state().catch(() => null);
+      if (p) { profile = p; recorded = true; void mis.refresh(); }
     }
     busy = false;
     match = null; run = null;
@@ -321,11 +347,12 @@ export function startUi(o: UiOptions): void {
       if (res.delta) lines.push(`랭킹 점수 ${res.delta > 0 ? '+' : ''}${res.delta} → ${profile.rating.toLocaleString('ko-KR')}점`);
       if (!res.counted) lines.push('<small>연습 판이라 승리 수에 세지 않아요</small>');
       else if (profile.nextPick !== null && !profile.offer) lines.push(`<small>${Math.max(profile.nextPick, 0)}번 더 이기면 새 유닛을 골라요</small>`);
-    } else lines.push(`<small>${err instanceof ApiError ? FAILS[err.message] ?? '이 판은 기록되지 않았어요' : '연결이 끊겨 이 판은 기록되지 않았어요'}</small>`);
+    } else if (recorded) lines.push('<small>기록됐어요</small>');
+    else lines.push(`<small>${err instanceof ApiError ? FAILS[err.message] ?? '이 판은 기록되지 않았어요' : '연결이 끊겼어요. 다음 판을 시작할 때 이 판의 기록을 다시 보내요'}</small>`);
     const mv = res?.missions as MissionView | undefined;
     if (mv) mis.set(mv);
     const misCard = mv ? `<div class="hwcard">${missionsHtml(mv, misText, { compact: true })}</div>` : '';
-    pop(`${title}<p>${lines.join('<br/>') || '&nbsp;'}</p>${misCard}<button type="button" class="btn gold big" data-x="1">${res?.profile.offer ? '새 유닛 고르기' : '확인'}</button>`, (t) => {
+    pop(`${title}<p>${lines.join('<br/>') || '&nbsp;'}</p>${misCard}<button type="button" class="btn gold big" data-x="1">${profile.offer ? '새 유닛 고르기' : '확인'}</button>`, (t) => {
       if (!t.closest('[data-x]')) return;
       closePop();
       show('home');
@@ -349,10 +376,21 @@ export function startUi(o: UiOptions): void {
         showToast(`${UNIT[c.dataset.u!].name}을(를) 얻었어요!`, 2200);
         renderHome();
         if (profile.offer) pickUnit();
-      }).catch(fail).finally(() => { busy = false; });
+      }).catch(async (e) => {
+        fail(e);
+        // 다른 기기에서 이미 골랐을 때: 지금 상태로 다시 그린다 (창이 닫히지 않는 일 없게)
+        if (!(e instanceof ApiError)) return;
+        const p = await api.state().catch(() => null);
+        if (!p) return;
+        profile = p;
+        closePop();
+        renderHome();
+        if (profile.offer) pickUnit();
+      }).finally(() => { busy = false; });
     });
   }
 
   renderHome();
   if (profile.offer) pickUnit();
+  void flush().then(() => renderHome());
 }

@@ -114,6 +114,7 @@ ok((await err(a, 'select public.hduel_start($1, $2, 2) as r', [STARTERS, 'normal
 ok((await err(a, 'select public.hduel_start($1, $2, 1) as r', [['k_fire', 'k_fire', 'k_wind', 'k_earth', 'b_slime'], 'normal'])).includes('bad deck'), '같은 유닛 둘은 bad deck');
 ok((await err(a, 'select public.hduel_start($1, $2, 1) as r', [['k_fire', 'k_water', 'k_wind', 'k_earth', 'b_dragon'], 'normal'])).includes('bad deck'), '없는 유닛은 bad deck');
 ok((await err(a, 'select public.hduel_start($1, $2, 1) as r', [STARTERS.slice(0, 4), 'normal'])).includes('bad deck'), '4장은 bad deck');
+ok((await err(a, `select public.hduel_start('{{k_fire,k_water,k_wind,k_earth,b_slime}}'::text[], $1, 1) as r`, ['normal'])).includes('bad deck'), '2차원 배열 덱은 bad deck');
 ok((await err(a, 'select public.hduel_start($1, $2, 1) as r', [STARTERS, 'boss'])).includes('bad deck'), '모르는 상대는 거절');
 ok((await err(a, 'select public.hduel_start($1, $2, 1) as r', [STARTERS, 'saved'])).includes('no opponent'), '다른 사람의 덱이 없으면 no opponent');
 
@@ -146,8 +147,9 @@ ok(fast.includes('too fast'), '몇 초 만에 끝난 판은 too fast');
 const short = await play(a, STARTERS, 'normal', '30 seconds');
 ok(short.res.gotCoin === false, '60초가 안 된 판은 코인이 없다');
 
-// 유닛 고르기
+// 유닛 고르기 (위의 짧은 판을 이겼을 수도 있다: 승리 수를 1로 맞추고 본다)
 const offer: string[] = last.res.profile.offer;
+await db.query('update public.hduel_profiles set wins = 1 where user_id = $1', [a]);
 ok((await err(a, 'select public.hduel_pick($1) as r', ['b_slime'])).includes('bad unit'), '내놓지 않은 유닛은 못 고른다');
 const p1 = await as(a, 'select public.hduel_pick($1) as r', [offer[0]]);
 ok(p1.units.length === 6 && p1.units.includes(offer[0]) && p1.offer === null && p1.nextPick === K.pickWins[1] - p1.wins, '고르면 유닛 6 · 다음 고르기까지 남은 승리 수');

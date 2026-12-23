@@ -146,6 +146,9 @@ function applyBoost(m: Match, s: Side, id: string, rnd: (n: number) => number): 
 /** 입력 하나를 판에 적용한다. 준비 완료면 그 라운드의 전투 재료를 돌려준다. 규칙에 어긋나면 RuleError */
 export function applyInput(m: Match, input: Input): RoundPlay | null {
   if (!Array.isArray(input)) throw new RuleError('bad input');
+  // 입력마다 정해진 길이만 (군더더기를 실어 보내 기록을 부풀리지 못하게)
+  const len = ({ s: 1, r: 1, p: 2, b: 2, m: 3 } as Record<string, number>)[typeof input[0] === 'string' ? input[0] : ''];
+  if (len === undefined || (input as unknown[]).length !== len) throw new RuleError('bad input');
   const me = m.sides[0];
   const int = (v: unknown, n: number): number => { if (!Number.isInteger(v) || (v as number) < 0 || (v as number) >= n) throw new RuleError('bad input'); return v as number; };
   switch (input[0]) {
