@@ -88,4 +88,21 @@ kbd { font: inherit; font-size: 13px; background: var(--outline); color: #fff; p
   .pick .small { min-height: 34px; padding: 2px 9px; font-size: 14px; }
   #brief .card p { margin: 6px 0 8px; font-size: 15px; }
 }
+/* 등장 연출 (한 번만 — 끝없는 움직임은 단추에 두지 않는다) */
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes popIn { 0% { opacity: 0; transform: scale(0.86) translateY(10px); } 70% { transform: scale(1.03); } 100% { transform: none; } }
+@keyframes stampIn { 0% { opacity: 0; transform: scale(3.2) rotate(-24deg); } 60% { opacity: 1; transform: scale(0.88) rotate(-8deg); } 80% { transform: scale(1.08) rotate(-8deg); } 100% { transform: scale(1) rotate(-8deg); } }
+@keyframes cfFall { 0% { opacity: 1; transform: translate(0, -20px) rotate(0); } 100% { opacity: 0.9; transform: translate(var(--dx), 105vh) rotate(var(--r)); } }
+#brief, #panel { animation: fadeIn 0.18s ease-out; }
+#brief .card, #panel .card { animation: popIn 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
+#menu .logo { animation: popIn 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
+#rk { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 6px 0 2px; }
+#rkL { display: grid; place-items: center; width: 68px; height: 68px; font-weight: normal; font-size: 46px; line-height: 1; color: #fff; background: var(--ink-soft); border: 4px solid var(--outline); border-radius: 50%; box-shadow: 0 4px 0 var(--outline); transform: rotate(-8deg); animation: stampIn 0.42s 0.25s cubic-bezier(0.3, 0.8, 0.4, 1) backwards; }
+#rkL[data-r='S'] { background: linear-gradient(#ffe066, #ff9f1c); box-shadow: 0 4px 0 var(--outline), 0 0 22px #ffd23f; }
+#rkL[data-r='A'] { background: linear-gradient(#ff8fab, #ff4d6d); }
+#rkL[data-r='B'] { background: linear-gradient(#8fd0ff, #4aa8ff); }
+#rkS { font-size: 30px; font-variant-numeric: tabular-nums; }
+#panel { overflow-x: hidden; }
+.cf { position: fixed; top: 0; width: 9px; height: 14px; border-radius: 2px; pointer-events: none; animation: cfFall 2s linear backwards; }
+@media (max-height: 480px) { #rkL { width: 52px; height: 52px; font-size: 34px; } #rkS { font-size: 24px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
