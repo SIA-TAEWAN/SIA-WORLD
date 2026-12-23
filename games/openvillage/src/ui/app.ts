@@ -119,6 +119,9 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
     me: () => snap.me,
     now: () => api.now(),
     onTap: (x, y) => tapCell(x, y),
+    monstersAt: (homeId) => snap.profile.monsters.filter((m) => m.home === homeId).map((m) => m.id),
+    // 창 · 미니게임이 떠 있으면 주민은 멈춘다 (가려진 지도를 계속 다시 그리지 않게)
+    paused: () => !!document.querySelector('.sheet-wrap, .mg-wrap'),
   });
 
   // ---- 위 상태 줄 · 튜토리얼 ----

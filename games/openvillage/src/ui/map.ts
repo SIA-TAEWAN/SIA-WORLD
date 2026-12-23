@@ -3,6 +3,7 @@
  */
 import { BUILDING_BY_ID, CONST, DECO_BY_ID } from '../../../../supabase/functions/_shared/openvillage/data.ts';
 import { ageOf, defOf, decoOf, eventNow, isWanted, pendingOf, type Placed, type World } from '../../../../supabase/functions/_shared/openvillage/rules.ts';
+import { createWalkers } from './walkers';
 import { drawBuilding, drawDeco, drawEvent, drawMarks, drawPoster, drawRoad, drawSite, drawThief, roundRect } from './art';
 
 export interface MapView {
@@ -25,9 +26,17 @@ export interface MapOpts {
   me: () => string;
   now: () => number;
   onTap: (x: number, y: number) => void;
+  /** 내 집에 사는 몬스터 주민 id 들 (걸어 다니는 주민 — 남의 집은 십이지만) */
+  monstersAt?: (homeId: string) => string[];
+  /** 걸어 다니는 주민을 멈춘다 (창 · 미니게임이 떠 있을 때) */
+  paused?: () => boolean;
 }
 
 const BASE = 44;
+/** 걸어 다니는 주민: 칸이 이보다 작게 보이면(멀리서 볼 때) 그리지 않는다 · 움직임 간격 ms · 주민을 다시 고르는 간격 ms */
+const WALK_MIN_CELL = 22;
+const WALK_TICK = 125;
+const WALK_SYNC = 2000;
 
 export function createMap(o: MapOpts): MapView {
   const cv = o.canvas;
@@ -38,6 +47,13 @@ export function createMap(o: MapOpts): MapView {
   let sel: { x: number; y: number; s: number } | null = null;
   let raf = 0;
   const dpr = () => Math.min(2, window.devicePixelRatio || 1);
+
+  // ---- 걸어 다니는 주민 (화면만) ----
+  const walkers = createWalkers({ world: o.world, now: o.now, monstersAt: (id) => o.monstersAt?.(id) ?? [] });
+  const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let walkSync = 0;
+  let walkWorld: World | null = null;
+  const walkOn = () => !calm && cell() >= WALK_MIN_CELL && document.visibilityState === 'visible' && !o.paused?.();
 
   const resize = () => {
     const r = cv.getBoundingClientRect();
@@ -120,9 +136,29 @@ export function createMap(o: MapOpts): MapView {
         tag(q.x + size / 2, q.y + size - Math.max(9, s * 0.2), Math.max(11, s * 0.3), `🎪 ${pct}%`);
       }
     }
-    // 건물 · 장식: 아래쪽(앞)일수록 나중에
+    // 걸어 다니는 주민: 화면에 보이는 집만 (2초마다 · 땅이 바뀌면 다시 고른다)
+    if (walkOn()) {
+      if (w !== walkWorld || Date.now() - walkSync > WALK_SYNC) {
+        walkWorld = w;
+        walkSync = Date.now();
+        const a0 = toCell(0, 0, r), a1 = toCell(r.width, r.height, r);
+        walkers.sync({ x0: a0.x, y0: a0.y, x1: a1.x + 1, y1: a1.y + 1, cx: cam.x, cy: cam.y });
+      }
+    } else if (walkers.count()) walkers.clear();
+    const walking = walkers.sorted();
+    let wi = 0;
+    const drawWalkersUpTo = (bottom: number) => {
+      for (; wi < walking.length && walking[wi].y + 1 <= bottom; wi++) {
+        const k = walking[wi];
+        const q = toScreen(k.x, k.y, r);
+        if (q.x > r.width || q.y > r.height || q.x + s < 0 || q.y + s < 0) continue;
+        walkers.draw(c, k, q.x, q.y, s, draw);
+      }
+    };
+    // 건물 · 장식: 아래쪽(앞)일수록 나중에 (주민도 같은 순서에 끼워 그린다 — 건물 뒤로 지나가게)
     const solid = items.filter((p) => !DECO_BY_ID[p.t]?.road).sort((p, q) => p.y + sizeOf(p) - (q.y + sizeOf(q)) || p.x - q.x);
     for (const p of solid) {
+      drawWalkersUpTo(p.y + sizeOf(p));
       const size = sizeOf(p) * s;
       const q = toScreen(p.x, p.y, r);
       if (q.x > r.width || q.y > r.height + size || q.x + size < 0 || q.y + size < -size) continue;
@@ -159,6 +195,7 @@ export function createMap(o: MapOpts): MapView {
         if (d) drawDeco(c, d, q.x, q.y, s, age === 'ruin', draw);
       }
     }
+    drawWalkersUpTo(Infinity);
     // 오늘의 마을 이벤트 (낮 12시 ~ 자정): 아직 아무도 안 가져간 황금 작물 · 떠돌이 상인 — 건물 위에 그린다 (나중에 그 칸에 무엇이 지어져도 보이게)
     const ev = eventNow(w, t);
     if (ev && !(ev.k === 'gold' && ev.by)) {
@@ -287,6 +324,21 @@ export function createMap(o: MapOpts): MapView {
   ro.observe(cv);
   // 공사 시간 · 쌓이는 양: 5초마다 다시 그린다
   const tick = setInterval(draw, 5000);
+  // 주민 걷기: 보이는 주민이 있을 때만 다시 그린다 (없으면 2초마다 한 번 집을 찾아본다)
+  let idle = 0;
+  const walkTick = setInterval(() => {
+    if (!walkOn()) return;
+    if (!walkers.count()) {
+      idle += WALK_TICK;
+      if (idle >= WALK_SYNC) {
+        idle = 0;
+        draw();
+      }
+      return;
+    }
+    walkers.step(WALK_TICK);
+    draw();
+  }, WALK_TICK);
   resize();
 
   return {
@@ -324,6 +376,7 @@ export function createMap(o: MapOpts): MapView {
     },
     destroy() {
       clearInterval(tick);
+      clearInterval(walkTick);
       ro.disconnect();
       cancelAnimationFrame(raf);
     },
