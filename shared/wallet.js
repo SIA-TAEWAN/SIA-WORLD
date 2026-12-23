@@ -84,7 +84,7 @@ export function canRefill(wallet, currency, baseUnit) {
 }
 
 /**
- * 무료 충전 (하루 3번, 지금 금액에 30,000을 더함 — 20261213004139_refill_30000.sql)
+ * 무료 충전 (하루 5번, 지금 금액에 30,000을 더함 — 20261223080043_refill_5_per_day.sql)
  * → { ok, reason?: 'enough' | 'limit', chips, nyang, ... }
  */
 export const refill = (currency, baseUnit) => call('refill', { p_currency: currency, p_min_required: minEntry(baseUnit) });
