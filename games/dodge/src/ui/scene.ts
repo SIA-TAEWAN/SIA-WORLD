@@ -154,8 +154,11 @@ export class Scene {
   myTeam: 0 | 1 | -1 = 0;
   /** 손님 화면: 좌우를 뒤집어 내 팀이 왼쪽에 오게 */
   mirror = false;
-  /** 팀 색: 내 팀 파랑, 상대 빨강 */
+  /** 유니폼 색 [팀 0, 팀 1] — 없으면 내 팀 파랑 · 상대 빨강 */
+  colors: [string, string] | null = null;
+  /** 팀 색: 유니폼 색, 없으면 내 팀 파랑 · 상대 빨강 */
   private col(team: number) {
+    if (this.colors && (team === 0 || team === 1)) return this.colors[team];
     return TEAM_COL[team === (this.myTeam < 0 ? 0 : this.myTeam) ? 0 : 1];
   }
 

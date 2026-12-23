@@ -142,6 +142,8 @@ export interface TeamSetup {
   trait?: TeamTrait;
   skill: AiSkill;
   name: string;
+  /** 빠진 채 시작하는 선수 (연승전: 앞 경기에서 탈락해 아직 못 돌아온 선수 id, 내야 자리에 있어야 한다 — setup.ts streakSetup) */
+  out?: string[];
 }
 export interface MatchSetup {
   seed: number;
@@ -321,8 +323,20 @@ export function createMatch(setup: MatchSetup): Match {
     flightId: 0, ai: p.map(emptyMem), over: null, overT: 0, sub: [false, false],
     assist: setup.assist ?? null, idle: [0, 0],
   };
-  // 첫 공: 씨앗으로 정한 팀의 가운데 내야 선수
-  const first = nextRand(m.rng) < 0.5 ? 1 : 5;
+  // 빠진 채 시작하는 선수: 처음부터 탈락 (코트에 보이지 않는다). 내야가 비지 않게 한 명은 남긴다
+  for (const t of [0, 1] as const) {
+    const out = setup.teams[t].out ?? [];
+    for (const q of p) {
+      if (q.team !== t || q.slot >= 3 || !out.includes(q.id)) continue;
+      if (p.filter((x) => x.team === t && x.slot < 3 && x.st !== 'out').length <= 1) break;
+      q.st = 'out';
+      q.outT = 9999;
+    }
+    const inf = p.filter((x) => x.team === t && x.slot < 3 && x.st !== 'out');
+    if (p[m.ctrl[t]].st === 'out') m.ctrl[t] = inf[Math.min(1, inf.length - 1)].i;
+  }
+  // 첫 공: 씨앗으로 정한 팀의 가운데 내야 선수 (빠졌으면 그 팀이 조종하는 선수)
+  const first = nextRand(m.rng) < 0.5 ? m.ctrl[0] : m.ctrl[1];
   giveBall(m, first);
   return m;
 }

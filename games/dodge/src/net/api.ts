@@ -1,20 +1,24 @@
 /**
- * 시아피구 서버 통신 (supabase/migrations/20261208012054_dodge.sql). 화면은 이 파일의 DodgeApi 만 쓴다.
+ * 시아피구 서버 통신 (supabase/migrations/20261208012054_dodge.sql, 세트제 · 유니폼 · 연승전은 20261223112415_dodge_fun.sql). 화면은 이 파일의 DodgeApi 만 쓴다.
  *
  *   state()                                  → DodgeInfo   (리그 진행 · 쓸 수 있는 선수 · 대전 점수 · 순위). 못 보낸 결과가 있으면 먼저 보낸다
- *   leagueStart(level, stage, team)          → { run, seed }   거절: 'game closed' · 'locked stage' · 'locked character' · 'bad team' …
+ *   leagueStart(level, stage, team, bo3)     → { run, seed }   (bo3 = 3판 2선승 경기) 거절: 'game closed' · 'locked stage' · 'locked character' · 'bad team' …
  *   leagueFinish(run, won, stats)            → FinishResult | null  (null = 못 보냄 → 기기에 두었다 다음 state() 때 다시;
  *                                               서버가 거절하면 recorded false + reason 'rejected')
  *   pvpBegin(room, match, host, guest)       → 1:1 경기 시작을 서버에 알림 (두 기기 모두 알린 경기만 한쪽 보고로 끝낼 수 있다)
  *   forfeit(run)                             → 그만둠 = 패배 (기록 · 해피코인 없음)
  *   pvpReport(r)                             → { status 'waiting'|'done'|'void', rating, delta, wins, losses } | null
+ *   setUniform(id)                           → 열린 유니폼 색으로 바꾼다 ('locked uniform' · 'bad uniform')
+ *   streakStart(team)                        → StreakStart { streak, wins 0, out [], best, next { run, seed, level, stage, n } }  (연승전)
+ *   streakFinish(run, won, stats, out)       → StreakResult | null (null = 못 보냄: 연승전은 다시 보내지 않고 거기서 끝)
+ *                                               out = 경기가 끝났을 때 탈락해 있던 내 선수 (오래된 순). 이기면 맨 앞 한 명이 돌아오고 next 가 온다
  *   buyCat() · catProgress()                 → shared/characters.js (고양이: 리그 3승 뒤 해피코인)
  *
  * 서버는 상식 검사만 한다 (경기 시간 · 숫자 범위). 판은 기기에서 돌고 결과(이김/짐 + 활약)만 보낸다.
  * 테스트 모드(?local=1 &all=1 &coins=): 진행은 이 기기(localStorage)에만, 같은 규칙.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { CAT_NEED, LEVELS, LEVEL_NUM, isCharId, unlockedByWins, type Level } from '../game/data.ts';
+import { CAT_NEED, LEVELS, LEVEL_NUM, UNIFORMS, isCharId, streakLevel, uniformOf, uniformsOpen, unlockedByWins, type Level } from '../game/data.ts';
 import { loadCharacters, worldSupabase, type BuyCharacterResult } from './world.ts';
 
 export class ApiError extends Error {}
@@ -34,8 +38,32 @@ export interface DodgeInfo {
   isAdmin: boolean;
   pvpRank: number | null;
   leagueRank: number | null;
+  /** 고른 유니폼 색 · 열린 색들 (data.ts UNIFORMS 의 id) */
+  uniform: string;
+  uniforms: string[];
+  /** 연승전 최고 연승 · 순위 */
+  streakBest: number;
+  streakRank: number | null;
 }
-export interface MatchStats { sec: number; hits: number; catches: number; specials: number; left: number; oppLeft: number }
+export interface StreakNext { run: string; seed: number; level: Level; stage: number; n: number }
+export interface StreakStart { streak: string; wins: number; out: string[]; best: number; next: StreakNext }
+export interface StreakResult {
+  recorded: boolean;
+  reason: string | null;
+  won: boolean;
+  ended: boolean;
+  wins: number;
+  best: number;
+  newBest: boolean;
+  out: string[];
+  next: StreakNext | null;
+  gotCoin: boolean;
+  siaCoins: number;
+  streakRank: number | null;
+  uniforms: string[];
+}
+/** sets · oppSets = 세트제(3판 2선승)에서 내가 · 상대가 딴 세트 수 (단판은 없음) */
+export interface MatchStats { sec: number; hits: number; catches: number; specials: number; left: number; oppLeft: number; sets?: number; oppSets?: number }
 export interface FinishResult {
   recorded: boolean;
   reason: string | null;
@@ -51,6 +79,8 @@ export interface FinishResult {
   leagueRank: number | null;
   bestLevel: number | null;
   bestGames: number | null;
+  /** 이 경기 뒤 열린 유니폼 색 (옛 서버는 없음) */
+  uniforms?: string[];
 }
 export interface PvpReport {
   room: string;
@@ -67,9 +97,13 @@ export interface PvpResult { status: 'waiting' | 'done' | 'void'; rating: number
 export interface DodgeApi {
   readonly local: boolean;
   state(): Promise<DodgeInfo>;
-  leagueStart(level: Level, stage: number, team: string[]): Promise<{ run: string; seed: number }>;
+  /** bo3 = 3판 2선승으로 치르는 경기 (서버가 이김의 최소 시간 · 세트 수를 그에 맞춰 본다) */
+  leagueStart(level: Level, stage: number, team: string[], bo3?: boolean): Promise<{ run: string; seed: number }>;
   leagueFinish(run: string, won: boolean, stats: MatchStats): Promise<FinishResult | null>;
   forfeit(run: string): Promise<void>;
+  setUniform(id: string): Promise<{ uniform: string; uniforms: string[] }>;
+  streakStart(team: string[]): Promise<StreakStart>;
+  streakFinish(run: string, won: boolean, stats: MatchStats, out: string[]): Promise<StreakResult | null>;
   pvpReport(r: PvpReport): Promise<PvpResult | null>;
   /** 'closed' = 게임이 닫혀 있어 이 경기는 기록되지 않는다 */
   pvpBegin(room: string, match: number, host: string, guest: string): Promise<'ok' | 'closed'>;
@@ -87,6 +121,8 @@ const ERRORS: Record<string, string> = {
   'bad character': '고를 수 없는 선수가 있어요',
   'bad team': '선수 4명을 골라 주세요',
   'need login': '로그인이 필요해요',
+  'locked uniform': '아직 열리지 않은 유니폼이에요',
+  'bad uniform': '고를 수 없는 유니폼이에요',
 };
 export function friendly(e: unknown): string {
   const m = String((e as { message?: string })?.message ?? e ?? '');
@@ -103,6 +139,12 @@ export const LOCAL_COINS = LOCAL_MODE && params.get('coins') ? Math.max(0, Numbe
 
 const emptyLeague = (): Record<Level, LeagueProgress> => ({ easy: { cleared: 0, champs: 0, games: 0 }, normal: { cleared: 0, champs: 0, games: 0 }, hard: { cleared: 0, champs: 0, games: 0 } });
 
+const strList = (v: unknown, or: string[] = []): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : or);
+function normNext(v: unknown): StreakNext | null {
+  const d = v as Record<string, unknown> | null;
+  if (!d || typeof d.run !== 'string' || !LEVELS.includes(d.level as Level)) return null;
+  return { run: d.run, seed: Number(d.seed) >>> 0, level: d.level as Level, stage: Math.min(8, Math.max(1, Number(d.stage) | 0)), n: Math.max(1, Number(d.n) | 0) };
+}
 function normInfo(d: Record<string, unknown>): DodgeInfo {
   const lg = (d.league ?? {}) as Record<string, Partial<LeagueProgress>>;
   const league = emptyLeague();
@@ -122,6 +164,10 @@ function normInfo(d: Record<string, unknown>): DodgeInfo {
     isAdmin: !!d.isAdmin,
     pvpRank: n(d.pvpRank),
     leagueRank: n(d.leagueRank),
+    uniform: uniformOf(d.uniform).id,
+    uniforms: strList(d.uniforms, ['blue']),
+    streakBest: Number(d.streakBest ?? 0) || 0,
+    streakRank: n(d.streakRank),
   };
 }
 
@@ -163,9 +209,9 @@ class ServerApi implements DodgeApi {
     await this.flush().catch(() => undefined);
     return normInfo(await this.rpc<Record<string, unknown>>('dodge_state'));
   }
-  async leagueStart(level: Level, stage: number, team: string[]) {
+  async leagueStart(level: Level, stage: number, team: string[], bo3 = false) {
     await this.flush().catch(() => undefined); // 못 보낸 승리가 있으면 먼저 — 아니면 다음 팀이 '잠김' 으로 막힌다
-    const d = await this.rpc<{ run: string; seed: number }>('dodge_league_start', { p_level: level, p_stage: stage, p_team: team });
+    const d = await this.rpc<{ run: string; seed: number }>('dodge_league_begin', { p_level: level, p_stage: stage, p_team: team, p_sets: bo3 ? 2 : 1 });
     return { run: String(d.run), seed: Number(d.seed) >>> 0 };
   }
   async leagueFinish(run: string, won: boolean, stats: MatchStats): Promise<FinishResult | null> {
@@ -179,6 +225,34 @@ class ServerApi implements DodgeApi {
   }
   async forfeit(run: string) {
     await this.rpc('dodge_forfeit', { p_run: run }).catch(() => undefined);
+  }
+  async setUniform(id: string) {
+    const d = await this.rpc<Record<string, unknown>>('dodge_set_uniform', { p_id: id });
+    return { uniform: uniformOf(d?.uniform).id, uniforms: strList(d?.uniforms, ['blue']) };
+  }
+  async streakStart(team: string[]): Promise<StreakStart> {
+    const d = await this.rpc<Record<string, unknown>>('dodge_streak_start', { p_team: team });
+    const next = normNext(d?.next);
+    if (!next) throw new ApiError('bad answer');
+    return { streak: String(d.streak), wins: 0, out: [], best: Number(d.best ?? 0) || 0, next };
+  }
+  async streakFinish(run: string, won: boolean, stats: MatchStats, out: string[]): Promise<StreakResult | null> {
+    // 연승전은 다음 상대를 서버가 정하므로 뒤에 다시 보내지 않는다: 세 번 해 보고 안 되면 거기서 끝 (다음 시작 때 서버가 닫는다)
+    for (let i = 0; i < 3; i++) {
+      try {
+        const d = await this.rpc<Record<string, unknown>>('dodge_streak_finish', { p_run: run, p_won: won, p_stats: stats, p_out: out });
+        const next = normNext(d?.next);
+        return {
+          recorded: !!d.recorded, reason: (d.reason as string | null) ?? null, won: !!d.won, ended: !!d.ended || !next, wins: Number(d.wins ?? 0) || 0,
+          best: Number(d.best ?? 0) || 0, newBest: !!d.newBest, out: strList(d.out), next, gotCoin: !!d.gotCoin, siaCoins: Number(d.siaCoins ?? 0) || 0,
+          streakRank: d.streakRank == null ? null : Number(d.streakRank), uniforms: strList(d.uniforms, ['blue']),
+        };
+      } catch (e) {
+        if (REJECT.some((x) => String((e as Error).message).includes(x))) return null;
+        await new Promise((res) => setTimeout(res, 1500));
+      }
+    }
+    return null;
   }
   async pvpBegin(room: string, match: number, host: string, guest: string) {
     for (let i = 0; i < 3; i++) {
@@ -219,7 +293,7 @@ class ServerApi implements DodgeApi {
 
 // ------------------------------------------------------------------ 이 기기에만 (?local=1)
 
-interface LocalSave { league: Record<Level, LeagueProgress>; leagueWins: number; ownedCat: boolean; coins: number; rating: number; pvpWins: number; pvpLosses: number; bestLevel: number | null; bestGames: number | null; runs: Record<string, { level: Level; stage: number; at: number }> }
+interface LocalSave { league: Record<Level, LeagueProgress>; leagueWins: number; ownedCat: boolean; coins: number; rating: number; pvpWins: number; pvpLosses: number; bestLevel: number | null; bestGames: number | null; runs: Record<string, { level: Level; stage: number; at: number }>; uniform?: string; streakBest?: number; streak?: { id: string; team: string[]; wins: number; out: string[]; run: string } | null }
 
 class LocalApi implements DodgeApi {
   readonly local = true;
@@ -234,7 +308,50 @@ class LocalApi implements DodgeApi {
   pendingCount() { return 0; }
   private info(): DodgeInfo {
     const unlocked = this.all ? [...unlockedByWins(99), 'cat'] : [...unlockedByWins(this.s.leagueWins), ...(this.s.ownedCat ? ['cat'] : [])];
-    return { unlocked, ownedCat: this.s.ownedCat || this.all, league: this.s.league, leagueWins: this.s.leagueWins, rating: this.s.rating, pvpWins: this.s.pvpWins, pvpLosses: this.s.pvpLosses, bestLevel: this.s.bestLevel, bestGames: this.s.bestGames, siaCoins: this.s.coins, isAdmin: this.all, pvpRank: null, leagueRank: null };
+    return { unlocked, ownedCat: this.s.ownedCat || this.all, league: this.s.league, leagueWins: this.s.leagueWins, rating: this.s.rating, pvpWins: this.s.pvpWins, pvpLosses: this.s.pvpLosses, bestLevel: this.s.bestLevel, bestGames: this.s.bestGames, siaCoins: this.s.coins, isAdmin: this.all, pvpRank: null, leagueRank: null,
+      uniform: this.uniforms().includes(this.s.uniform ?? 'blue') ? uniformOf(this.s.uniform).id : 'blue', uniforms: this.uniforms(), streakBest: this.s.streakBest ?? 0, streakRank: null };
+  }
+  /** 서버 _dodge_uniforms 와 같은 셈 (옛 저장 값에는 없는 칸이 있다) */
+  private uniforms(): string[] {
+    const lg = this.s.league;
+    return uniformsOpen({ champs: { easy: lg.easy?.champs ?? 0, normal: lg.normal?.champs ?? 0, hard: lg.hard?.champs ?? 0 }, pvpWins: this.s.pvpWins ?? 0, streakBest: this.s.streakBest ?? 0, all: this.all });
+  }
+  async setUniform(id: string) {
+    if (!UNIFORMS.some((u) => u.id === id)) throw new ApiError('bad uniform');
+    if (!this.uniforms().includes(id)) throw new ApiError('locked uniform');
+    this.s.uniform = id;
+    this.save();
+    return { uniform: id, uniforms: this.uniforms() };
+  }
+  private streakNext(wins: number): StreakNext {
+    const n = wins + 1;
+    return { run: `local-streak-${Date.now()}-${n}`, seed: (Math.random() * 2 ** 31) >>> 0, level: streakLevel(n), stage: 1 + Math.floor(Math.random() * 8), n };
+  }
+  async streakStart(team: string[]): Promise<StreakStart> {
+    const open = this.info().unlocked;
+    if (team.length !== 4 || new Set(team).size !== 4) throw new ApiError('bad team');
+    if (team.some((c) => !open.includes(c))) throw new ApiError('locked character');
+    const next = this.streakNext(0);
+    this.s.streak = { id: `local-${Date.now()}`, team: [...team], wins: 0, out: [], run: next.run };
+    this.save();
+    return { streak: this.s.streak.id, wins: 0, out: [], best: this.s.streakBest ?? 0, next };
+  }
+  async streakFinish(run: string, won: boolean, _stats: MatchStats, out: string[]): Promise<StreakResult | null> {
+    const st = this.s.streak;
+    if (!st || st.run !== run) return null;
+    const best0 = this.s.streakBest ?? 0;
+    let next: StreakNext | null = null;
+    if (won) {
+      st.wins++;
+      st.out = out.filter((c) => st.team.includes(c)).slice(1, 3); // 맨 앞 한 명이 돌아온다
+      this.s.streakBest = Math.max(best0, st.wins);
+      next = this.streakNext(st.wins);
+      st.run = next.run;
+    } else this.s.streak = null;
+    this.s.coins++;
+    this.save();
+    return { recorded: true, reason: null, won, ended: !won, wins: st.wins, best: this.s.streakBest ?? 0, newBest: (this.s.streakBest ?? 0) > best0, out: won ? st.out : [], next,
+      gotCoin: true, siaCoins: this.s.coins, streakRank: null, uniforms: this.uniforms() };
   }
   async state() { return this.info(); }
   async leagueStart(level: Level, stage: number, team: string[]) {
@@ -280,6 +397,7 @@ class LocalApi implements DodgeApi {
   }
   async forfeit(run: string) {
     delete this.s.runs[run];
+    if (this.s.streak?.run === run) this.s.streak = null;
     this.save();
   }
   async pvpBegin() { return 'ok' as const; /* 테스트 모드: 기록 없음 */ }

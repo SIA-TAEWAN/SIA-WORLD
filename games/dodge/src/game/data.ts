@@ -65,6 +65,52 @@ export const UNLOCK_ORDER: readonly CharId[] = ['horse', 'sheep', 'monkey', 'roo
 /** 고양이를 살 수 있는 리그 승리 수 (_cat_progress_dodge) */
 export const CAT_NEED = 3;
 
+/**
+ * 유니폼 색 (꾸미기만, 능력치와 무관). 선수 테두리 · 머리 위 표시 · HUD 의 팀 색이 된다.
+ * 빨강은 목록에 없다: AI 팀과, 대전에서 두 사람이 같은 색일 때의 상대 색으로 남겨 둔다.
+ * 열리는 조건은 서버가 본다 (SQL _dodge_uniforms 와 같게): need 는 화면에 보일 글.
+ */
+export interface Uniform { id: string; name: string; color: string; need: string }
+export const UNIFORMS: readonly Uniform[] = [
+  { id: 'blue', name: '파랑', color: '#3D8BFF', need: '처음부터' },
+  { id: 'green', name: '초록', color: '#2DBE6C', need: '리그 쉬움 우승' },
+  { id: 'purple', name: '보라', color: '#9B5DE5', need: '리그 보통 우승' },
+  { id: 'gold', name: '금색', color: '#FFC83D', need: '리그 어려움 우승' },
+  { id: 'orange', name: '주황', color: '#FF8A3D', need: '1:1 대전 5승' },
+  { id: 'pink', name: '분홍', color: '#FF7AC8', need: '1:1 대전 20승' },
+  { id: 'teal', name: '청록', color: '#19C6C6', need: '연승전 3연승' },
+  { id: 'white', name: '하양', color: '#F4F4F8', need: '연승전 7연승' },
+];
+/** 상대 팀 색 (AI 팀, 대전에서 색이 겹칠 때) */
+export const RIVAL_COLOR = '#FF4D6D';
+export const uniformOf = (id: unknown): Uniform => UNIFORMS.find((u) => u.id === id) ?? UNIFORMS[0];
+/** 열린 유니폼 id (테스트 모드 · 서버 규칙과 같은 셈) */
+export function uniformsOpen(p: { champs: Record<Level, number>; pvpWins: number; streakBest: number; all?: boolean }): string[] {
+  if (p.all) return UNIFORMS.map((u) => u.id);
+  const o = ['blue'];
+  if (p.champs.easy >= 1) o.push('green');
+  if (p.champs.normal >= 1) o.push('purple');
+  if (p.champs.hard >= 1) o.push('gold');
+  if (p.pvpWins >= 5) o.push('orange');
+  if (p.pvpWins >= 20) o.push('pink');
+  if (p.streakBest >= 3) o.push('teal');
+  if (p.streakBest >= 7) o.push('white');
+  return o;
+}
+/**
+ * 경기의 팀 색 [팀 0, 팀 1]: 내 쪽(side)은 내 유니폼, 상대는 상대 유니폼 — 같은 색이면 상대를 빨강으로 (두 기기 저마다 그렇게 본다).
+ * 상대가 AI 면 theirs 는 null.
+ */
+export function teamColors(mine: unknown, theirs: unknown, side: 0 | 1): [string, string] {
+  const a = uniformOf(mine);
+  const b = theirs == null ? null : uniformOf(theirs);
+  const rival = !b || b.id === a.id ? RIVAL_COLOR : b.color;
+  return side === 0 ? [a.color, rival] : [rival, a.color];
+}
+
+/** 연승전 n 번째 경기(1부터)의 단계 (SQL _dodge_streak_level 과 같게): 1~2 쉬움 · 3~5 보통 · 6~ 어려움 */
+export const streakLevel = (n: number): Level => (n <= 2 ? 'easy' : n <= 5 ? 'normal' : 'hard');
+
 /** 리그 승리 수 → 쓸 수 있는 십이지 (고양이 빼고) */
 export function unlockedByWins(wins: number): CharId[] {
   return [...BASE_CHARS, ...UNLOCK_ORDER.slice(0, Math.max(0, Math.min(UNLOCK_ORDER.length, wins)))];
