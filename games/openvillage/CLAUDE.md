@@ -2,7 +2,7 @@
 
 This file holds what is specific to this game. The repository-wide rules (deploy, SQL conventions, shared/*.js, adding a game) are in the root `CLAUDE.md`. Spec: `PRD.md` (원본은 Claude 문서 '오픈 빌리지 PRD'). Art: `ASSETS.md` (SpriteCook 시트 → `python art/build.py` → `src/art/*.webp`; 못 불러오면 코드 그림).
 
-**Planned next (waiting for the owner's go):** `NEXT.md` — 서리 주고받기(현장 잡기 · 복수 · 서리왕) → 이웃 교류(흔적 · 함께 짓는 랜드마크 · 수배판) → 매일 이벤트 · 이웃 순위, with the code plan per step. When the owner says "개발 진행해", build it in that order.
+`NEXT.md` (서리 주고받기 → 이웃 교류 → 매일 이벤트 · 이웃 순위) was built on 2026-12-23 together with trophy decor and walking residents — see "Fun features" below; `NEXT.md` now only records what was built and what was changed from the plan.
 
 ## Commands
 
@@ -17,7 +17,25 @@ Run inside `games/openvillage` (`npm run dev` (port 5312) · `npm test` · `npm 
 - **Time**: everything on server time (`api.now()` = device clock + offset from the last answer). KST day for daily limits, weather, weekday sale (`kstDay` / `kstWeekday` in `data.ts`).
 - Client: `src/ui/map.ts` (canvas, pan / pinch / wheel, tap a cell), `src/ui/app.ts` (HUD, sheets, flows, 30 s polling), `src/ui/minigames.ts` (4 알바 games, score 0–100 — trusted from the device but bounded by the daily limit), `src/ui/art.ts` (village / defense / card art and this game's own `src/art/*.webp` through `import.meta.glob`; code-drawn fallbacks when an image is missing).
 - First steps (첫 3분 검토 2026-12-10, screen only): the tutorial bar (`tutText` in `app.ts`) shows the wait on step 2 (논밭 짓는 중 · N분 뒤 / 곡식이 자라는 중 · 약 N분 — the first 논밭 takes 10 분, 11 in winter, then ~2 분 before 1 coin), a `#tutGo` button on step 4 (가게 찾기 → nearest neighbour shop where 알바 is possible, or a toast when there is none) and step 5 (규칙 보기), and finishing shows a toast with the 500 and the next goal (발전도 100 → 도심). Build cards / toasts show `buildMs` (winter +10%), my construction sites carry a remaining-time tag on the map, and the 주문 · 타이밍 minigames say what to press. The tutorial only counts steps in order (`tutAt`), so nothing suggests doing later steps early.
+- Walking residents (`src/ui/walkers.ts`, screen only — may use `Math.random`): ready homes on screen send out up to 2 residents each (my own monsters first, else zodiac side sheets `shared/images/side/`), nearest to the screen centre first, 14 at most; they wander on roads / empty cells within 3 cells of home. `map.ts` steps them every 125 ms and draws them in the building order (so they pass behind buildings); off when a cell is under 22 px, a sheet / minigame is open, the tab is hidden or reduced motion is set.
 - Ranking: view `ov_ranking` (dev desc, `dev_at` asc; players unseen for 3 days are left out — their dev is only recounted when they come back, `20261205062107_ov_ranking_active.sql`), tab `openvillage` in `shared/ranking-dialog.js`.
+
+## Fun features (2026-12-23, `tests/fun.test.ts`)
+
+All in the same rules folder; every new field is optional or defaulted in `state-json.ts`, so old saves open unchanged (tested). Everything that happens at `settle` is deterministic (whoever loads first writes the same thing) and is saved because it is not a "finished job" (`mustSaveWorld`). **None of it pays or spends 해피코인** — only game money · 목재 · 돌 · 발전도.
+
+- `settle` order: `rollWeek` → `finishJobs` → `finishHeists` → mail → new day → upkeep → `startCoop` → `rollEvent` → recount.
+- **서리 = 30 s heist.** `seori` only starts it (`Placed.heist { by, at, n, res }`, `taken += n`; answer `until`); `finishHeists` (any player's settle) pays the thief by mail, tells the owner (`Mail.revenge`) and counts `World.week`. `catch(id)` (owner, before the end): the amount stays, the owner gets a fine of 50% of its value (목재 · 돌 = 10 each) and the thief loses it by mail (never below 0). The thief's screen broadcasts `heist` on the lobby channel (`src/net/lobby.ts` `sendHeist` / `onHeist`) → the owner's `#alarm` banner; that is only a notice — the screen also finds heists on my buildings from the World at every poll, and the server judges by `heist.at`.
+- **복수**: a robbed owner gets `Profile.revenge[thief]` for 24 h; one 서리 on that thief ignores the 3-a-day and once-per-neighbour limits (used only when a limit would have blocked it; defence still applies).
+- **`World.week`** `{ key = kstWeek, seori, caught, robbed }` is cleared on the first settle of a new KST week (Monday), leaving last week's top thief (2 or more) in `World.wanted` for that week: 📜 on their buildings, 🏴 수배판 sheet, and 서리 on them takes double (`seoriPctFor`, max 100%). Views `ov_week_seori` · `ov_week_caught` (`20261223111857_ov_week_ranking.sql`: this week only via `_ov_week_now()`, `rank_profiles`, 3-day seen filter) are the 이번 주 서리왕 / 잡기왕 modes of the ranking tab (not counted in 전체랭킹).
+- **흔적** `mark(id, 'heart' | 'doodle')`: 5 a day, 3 per building, one per person; a heart = +2% income for 7 days (`rateOf`), a doodle is looks only and the owner removes it with `wipe(id, by)`.
+- **축제탑 (coop)**: when half the land is used and 7 days have passed since the last one, `startCoop` reserves the free 3×3 nearest the centre (`World.coop`; `free()` refuses building there). `donate(kind, n)` until 돈 200,000 · 목재 1,500 · 돌 1,500 → `finishCoop` places the `festival` building owned by `VILLAGE_OWNER` ('*': never a ruin, no income, can't be demolished / robbed / rebuilt; `BuildingDef.special`) with the top 30 donors on it and mails each donor 발전도 = share × 60 (min 1, as `keep`).
+- **하루 이벤트** `World.event { day, k: 'gold' | 'merchant', x, y, by? }`: picked by `rollEvent` from `dayHash(day)` on the day's first settle (first free cell from a hashed start), open 12:00–24:00 KST (`eventNow`). `grab` = first player gets 2,000 / 6,000 / 20,000 by their stage; `trade(kind, n)` once a day (`Profile.tradeDay`): 목재 ↔ 돌 up to 50, or buy up to 100 at 8 each (20% off). The server does not check where the player is looking (casual).
+- **이웃 순위**: screen only (`showNeighbors` in `app.ts`) — owners with a building within 10 cells of mine, sum of on-land `item.dev`.
+- **트로피 장식** (`DecoDef.trophy`, `TROPHY_NEED` in `data.ts`): `dodgecup` (시아피구 리그 우승 1) · `dodgegold` (어려움 우승) · `siegeflag` (시아공성전 별 15) · `siegecrest` (대전 1,100점 = 은). `placeDeco` checks `ActionCtx.trophy`, which `ov_load` reads from `dodge_profiles.league` / `siege_profiles` (`20261223112725_ov_trophy_load.sql` — the latest `ov_load`; it also returns nicknames for thieves, markers, donors, the wanted player and week entries); one of each per player, otherwise ordinary decor (2-cell rule, 3-day ruin). `?local=1` = all conditions met.
+- Local mode: `bot1` robs my fullest building 1 minute after entering and then every 5 minutes (`botHeist` in `src/net/api.ts`) so 잡기 · 복수 can be tried.
+- Known gap: `_delete_character` (a shared function, not redefined) cleans only items · seen · joined · mail · net, so a deleted player's id can stay in `week` / `wanted` / `coop.donors` / `marks` / `event.by` until it ages out — the views join `rank_profiles` and the screen shows '이웃' for an unknown id.
+- SQL check: `node --experimental-strip-types scripts/pg-ov-fun.ts <pglite folder>` (views, `ov_load` trophy + names, rules → `ov_commit` → `ov_load` round trip, grants, no 해피코인).
 
 ## Rules worth knowing before changing them
 
@@ -29,4 +47,4 @@ Run inside `games/openvillage` (`npm run dev` (port 5312) · `npm test` · `npm 
 
 ## Server checks to remember
 
-Migration `20261205053830_openvillage.sql` (tables · `ov_load` · `ov_commit` · `ov_ranking` · `game_open:openvillage` = false). Changing the JSON shape needs only `state-json.ts`; SQL stores it as is.
+Migration `20261205053830_openvillage.sql` (tables · `ov_commit` · `game_open:openvillage` = false); latest `ov_load` = `20261223112725_ov_trophy_load.sql`, latest `ov_ranking` = `20261210133708_ranking_no_admin.sql`, weekly views = `20261223111857_ov_week_ranking.sql`. Changing the JSON shape needs only `state-json.ts`; SQL stores it as is.

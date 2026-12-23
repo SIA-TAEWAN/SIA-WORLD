@@ -42,6 +42,23 @@ export class LobbyFullError extends Error {
   }
 }
 
+/** 서리 알림 (알림일 뿐 — 잡을 수 있는지는 서버의 catch 가 heist 시각으로 판단한다) */
+export interface HeistNote {
+  owner: string;
+  item: string;
+  until: number;
+}
+const heistSubs = new Set<(n: HeistNote) => void>();
+/** 누가 서리를 시작했다는 알림을 듣는다 (채널에 들어간 뒤 아무 때나) */
+export function onHeist(cb: (n: HeistNote) => void): () => void {
+  heistSubs.add(cb);
+  return () => heistSubs.delete(cb);
+}
+/** 서리를 시작했다고 채널에 알린다 (주인이 접속해 있으면 '잡으러 가기'가 뜬다) */
+export function sendHeist(ch: RealtimeChannel | null, n: HeistNote) {
+  void Promise.resolve(ch?.send({ type: 'broadcast', event: 'heist', payload: n })).catch(() => undefined);
+}
+
 /** 다른 사람 정보가 도착하기를 기다리는 시간 (ms) */
 const SETTLE_MS = 900;
 /** 채널 연결을 기다리는 최대 시간 (ms): 넘으면 인원 확인 없이 들어간다 */
@@ -56,6 +73,11 @@ export async function enterLobby(sb: SupabaseClient, me: { id: string; name: str
   let members: Member[] = [];
   ch.on('presence', { event: 'sync' }, () => {
     members = Object.entries(ch.presenceState<{ meta: { seen: number } }>()).map(([key, metas]) => ({ key, meta: metas[metas.length - 1]?.meta }));
+  });
+  ch.on('broadcast', { event: 'heist' }, (m: { payload?: Partial<HeistNote> }) => {
+    const p = m.payload;
+    if (!p || typeof p.owner !== 'string' || typeof p.item !== 'string' || typeof p.until !== 'number') return;
+    for (const cb of heistSubs) cb({ owner: p.owner, item: p.item, until: p.until });
   });
   const ok = await new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => resolve(false), JOIN_MS);

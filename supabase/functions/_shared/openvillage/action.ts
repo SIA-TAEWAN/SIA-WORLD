@@ -10,9 +10,9 @@
  *     worldSize     읽은 World JSON 글자 수 (서버 기록용)
  * 규칙이 거절하면 RuleError. 상태는 복사본을 바꾼다 (거절되면 원래 그대로).
  */
-import { kstDay } from './data.ts';
+import { kstDay, type TrophyStats } from './data.ts';
 import {
-  RuleError, alba, build, collect, demolish, finishJobs, moveIn, paint, placeDeco, rebuild, seori, settle, tutorial, upgrade, type GameState,
+  RuleError, alba, build, catchThief, collect, demolish, donate, finishJobs, grab, mark, moveIn, paint, placeDeco, rebuild, seori, settle, trade, tutorial, upgrade, wipe, type GameState,
 } from './rules.ts';
 
 export interface ActionCtx {
@@ -21,6 +21,8 @@ export interface ActionCtx {
   plays?: Record<string, number>;
   /** 같은 기기 · 같은 IP 로 들어온 다른 계정들 (서버가 정한다) — 이 사람들 것에는 서리 · 알바 · 폐가 철거를 못 한다 */
   sameNet?: (owner: string) => boolean;
+  /** 다른 게임 기록 (트로피 장식 조건) — 서버 ov_load 가 읽어 준다 */
+  trophy?: TrophyStats;
 }
 export interface ActionResult {
   state: GameState;
@@ -46,7 +48,7 @@ const ACTIONS: Record<string, Act> = {
     const b = typeof a[0] === 'string' ? s.world.items[a[0]] : undefined;
     return { out: { demolish: demolish(s, a[0], t, !!b && b.o !== s.me && !!ctx.sameNet?.(b.o)) } };
   },
-  deco: (s, a, t, ctx) => ({ out: placeDeco(s, a[0], a[1], a[2], t, ctx.newId()) }),
+  deco: (s, a, t, ctx) => ({ out: placeDeco(s, a[0], a[1], a[2], t, ctx.newId(), ctx.trophy) }),
   alba: (s, a, t, ctx) => {
     const b = typeof a[0] === 'string' ? s.world.items[a[0]] : undefined;
     const r = alba(s, a[0], a[1], t, !!b && !!ctx.sameNet?.(b.o));
@@ -56,6 +58,15 @@ const ACTIONS: Record<string, Act> = {
     const b = typeof a[0] === 'string' ? s.world.items[a[0]] : undefined;
     return { out: { seori: seori(s, a[0], t, !!b && !!ctx.sameNet?.(b.o)) } };
   },
+  catch: (s, a, t) => ({ out: { catch: catchThief(s, a[0], t) } }),
+  mark: (s, a, t, ctx) => {
+    const b = typeof a[0] === 'string' ? s.world.items[a[0]] : undefined;
+    return { out: { mark: mark(s, a[0], a[1], t, !!b && !!ctx.sameNet?.(b.o)) } };
+  },
+  wipe: (s, a) => wipe(s, a[0]),
+  donate: (s, a, t) => ({ out: { donate: donate(s, a[0], a[1], t) } }),
+  grab: (s, _a, t) => ({ out: { grab: grab(s, t) } }),
+  trade: (s, a, t) => ({ out: { trade: trade(s, a[0], a[1], t) } }),
   monster: (s, a, _t, ctx) => moveIn(s, a[0], a[1], ctx.plays ?? {}),
   paint: (s, a) => {
     const r = paint(s, a[0], a[1]);

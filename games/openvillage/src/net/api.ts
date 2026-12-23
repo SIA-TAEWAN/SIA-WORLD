@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { DAY, HOUR, MIN } from '../../../../supabase/functions/_shared/openvillage/data.ts';
-import { RuleError, finishJobs, newProfile, newWorld, settle, type GameState, type Placed, type Profile, type World } from '../../../../supabase/functions/_shared/openvillage/rules.ts';
+import { DAY, HOUR, MIN, NO_TROPHY, type TrophyStats } from '../../../../supabase/functions/_shared/openvillage/data.ts';
+import { RuleError, defOf, finishJobs, isReady, newProfile, newWorld, pendingOf, seori, settle, type GameState, type Placed, type Profile, type World } from '../../../../supabase/functions/_shared/openvillage/rules.ts';
 import { runAction } from '../../../../supabase/functions/_shared/openvillage/action.ts';
 import { cleanProfile, cleanWorld } from '../../../../supabase/functions/_shared/openvillage/state-json.ts';
 import { worldSupabase } from './world';
@@ -27,6 +27,8 @@ export interface Snapshot {
   names: Record<string, string>;
   /** 다른 게임 판 수 (몬스터 주민 조건) */
   plays: Record<string, number>;
+  /** 다른 게임 기록 (트로피 장식 조건) */
+  trophy: TrophyStats;
   coins: number;
   nickname: string;
   admin: boolean;
@@ -46,7 +48,7 @@ const strMap = (v: unknown): Record<string, string> =>
   Object.fromEntries(Object.entries((v ?? {}) as Record<string, unknown>).filter(([, x]) => typeof x === 'string')) as Record<string, string>;
 const numMap = (v: unknown): Record<string, number> => Object.fromEntries(Object.entries((v ?? {}) as Record<string, unknown>).map(([k, x]) => [k, num(x)]));
 
-const OUT_KEYS = ['id', 'got', 'alba', 'seori', 'demolish', 'coinGot'];
+const OUT_KEYS = ['id', 'got', 'alba', 'seori', 'demolish', 'coinGot', 'catch', 'mark', 'donate', 'grab', 'trade'];
 /** world: 서버가 땅을 보내지 않았을 때(null) 대신 쓸 땅 (기기가 가진 것) */
 export function cleanSnapshot(d: Record<string, unknown>, t: number, world?: World): Snapshot {
   return {
@@ -55,6 +57,7 @@ export function cleanSnapshot(d: Record<string, unknown>, t: number, world?: Wor
     world: world ?? cleanWorld(d.world),
     names: strMap(d.names),
     plays: numMap(d.plays),
+    trophy: { ...NO_TROPHY, ...numMap(d.trophy) },
     coins: num(d.coins),
     nickname: typeof d.nickname === 'string' ? d.nickname : '',
     admin: d.admin === true,
@@ -150,6 +153,8 @@ export function createSupabaseApi(sb: SupabaseClient | Invoke): Api {
 // ---------------- 테스트 모드 ----------------
 
 const LOCAL_KEY = 'openvillage:local';
+/** 테스트 모드: 트로피 장식 조건을 모두 채운 것으로 */
+const LOCAL_TROPHY: TrophyStats = { dodgeChamps: 3, dodgeHard: 1, siegeStars: 36, siegeRating: 1300 };
 const BOTS: Record<string, string> = { bot1: '이웃 토끼', bot2: '이웃 호랑이', bot3: '떠난 이웃' };
 
 /** 테스트 모드의 처음 땅: 봇 이웃 둘(가게 · 집) + 오래 비운 이웃 하나(폐가 — 철거 시험) */
@@ -201,6 +206,23 @@ export function createLocalApi(nickname: string): Api {
     }
   };
   let n = 0;
+  // 봇 이웃(bot1)이 5분마다 내 건물을 서리한다 (현장 잡기를 해 볼 수 있게). 처음은 1분 뒤, 털 것이 없으면 20초 뒤에 다시 본다
+  let nextBot = Date.now() + MIN;
+  const botHeist = (t: number) => {
+    if (t < nextBot) return;
+    nextBot = t + 20_000;
+    const w = state.world;
+    const mine = Object.values(w.items)
+      .filter((p) => p.o === me && isReady(p) && (defOf(p)?.income ?? 0) > 0 && !p.taken && !p.heist)
+      .sort((p, q) => pendingOf(w, q, t) - pendingOf(w, p, t))[0];
+    if (!mine) return;
+    try {
+      seori({ me: 'bot1', profile: newProfile(t - 10 * DAY), world: w }, mine.id, t);
+      nextBot = t + 5 * MIN;
+    } catch {
+      /* 털 것이 없음 */
+    }
+  };
   return {
     kind: 'local',
     now: () => Date.now(),
@@ -209,9 +231,10 @@ export function createLocalApi(nickname: string): Api {
       // 봇 이웃 둘은 늘 접속해 있는 것으로 (폐가가 되지 않게)
       state.world.seen.bot1 = t - 30 * MIN;
       state.world.seen.bot2 = t - 2 * HOUR;
+      botHeist(t);
       let r;
       try {
-        r = runAction(state, action, args, t, { newId: () => `L${t.toString(36)}${++n}`, plays: { defense: 50, survival: 50, card: 50, dungeon: 50 } });
+        r = runAction(state, action, args, t, { newId: () => `L${t.toString(36)}${++n}`, plays: { defense: 50, survival: 50, card: 50, dungeon: 50 }, trophy: LOCAL_TROPHY });
       } catch (e) {
         if (e instanceof RuleError) throw new ApiError(e.message);
         throw e;
@@ -225,7 +248,7 @@ export function createLocalApi(nickname: string): Api {
       save();
       return {
         me, profile: state.profile, world: state.world, names: { ...BOTS, [me]: nickname }, plays: { defense: 50, survival: 50, card: 50, dungeon: 50 },
-        coins, nickname, admin: false, out: r.coin ? { ...r.out, coinGot: true } : r.out,
+        trophy: LOCAL_TROPHY, coins, nickname, admin: false, out: r.coin ? { ...r.out, coinGot: true } : r.out,
       };
     },
   };
@@ -255,6 +278,8 @@ const REASONS: Record<string, string> = {
   'demolish limit': '철거는 하루 3번까지예요',
   'too far': '장식 · 바닥은 내 건물에서 2칸 안에만 놓을 수 있어요',
   'deco limit': '장식 · 바닥을 더 놓을 수 없어요',
+  'need trophy': '그 게임에서 조건을 채워야 놓을 수 있는 트로피예요',
+  'trophy have': '이 트로피는 이미 놓았어요 (하나씩만)',
   'no alba': '알바를 할 수 없는 곳이에요',
   ruined: '폐가에서는 알바를 할 수 없어요',
   'same device': '같은 기기 · 인터넷으로 들어온 계정끼리는 할 수 없어요',
@@ -266,6 +291,19 @@ const REASONS: Record<string, string> = {
   'seori done': '이 이웃은 오늘 이미 서리했어요',
   'already taken': '이미 털린 건물이에요 (주인이 수확하면 다시 쌓여요)',
   nothing: '가져갈 것이 없어요',
+  'no heist': '서리가 이미 끝났어요 (30초가 지났거나 없던 일이 됐어요)',
+  'no mark': '흔적을 남길 수 없는 곳이에요',
+  'mark limit': '흔적은 하루 5번까지예요',
+  'mark done': '이 건물에는 이미 흔적을 남겼어요',
+  'mark full': '이 건물에는 흔적이 가득해요 (3개까지)',
+  'no doodle': '지울 낙서가 없어요',
+  'no coop': '지금은 함께 짓는 축제탑이 없어요',
+  'no event': '지금은 그 이벤트가 없어요',
+  'not yet': '낮 12시부터 할 수 있어요',
+  'event taken': '이미 누가 가져갔어요',
+  'trade done': '떠돌이 상인과는 하루 한 번만 거래할 수 있어요',
+  'trade max': '한 번에 거래할 수 있는 양을 넘었어요',
+  'coop enough': '그 재료는 이미 다 모였어요',
   'not unlocked': '아직 입주 조건을 채우지 못했어요',
   'not a home': '주거 건물에만 살 수 있어요',
   'home full': '집이 가득 찼어요',

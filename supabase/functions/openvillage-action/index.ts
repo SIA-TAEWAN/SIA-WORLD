@@ -11,7 +11,7 @@
  *
  * 요청마다 한 줄 기록: openvillage-action <동작> world=<땅 JSON 글자 수> tries=<시도 수> saved=<땅 저장> sent=<땅을 보냈나>
  *
- * 출력: { now, me, profile, world(우편함은 내 것만, net 은 비움 · 위 조건이면 null), worldVersion, names, plays, coins, nickname, admin, coinGot?(알바), ...out }. 규칙이 거절하면 400 { error }, 로그인 안 됨 401, 서버 문제 5xx.
+ * 출력: { now, me, profile, world(우편함은 내 것만, net 은 비움 · 위 조건이면 null), worldVersion, names, plays, trophy(다른 게임 기록 — 트로피 장식 조건), coins, nickname, admin, coinGot?(알바), ...out }. 규칙이 거절하면 400 { error }, 로그인 안 됨 401, 서버 문제 5xx.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { RuleError } from '../_shared/openvillage/rules.ts';
@@ -82,11 +82,16 @@ Deno.serve(async (req) => {
       const plays: Record<string, number> = {};
       for (const [k, v] of Object.entries(loaded.plays ?? {})) plays[k] = Number(v) || 0;
 
+      // 다른 게임 기록 (트로피 장식 조건): 옛 ov_load 는 보내지 않는다 → 모두 0
+      const tr = (loaded.trophy ?? {}) as Record<string, unknown>;
+      const trophy = { dodgeChamps: Number(tr.dodgeChamps) || 0, dodgeHard: Number(tr.dodgeHard) || 0, siegeStars: Number(tr.siegeStars) || 0, siegeRating: Number(tr.siegeRating) || 0 };
+
       let r;
       try {
         r = runAction({ me: userId, profile, world }, action, args, t, {
           newId: () => crypto.randomUUID(),
           plays,
+          trophy,
           sameNet: (owner) => (world.net[owner] ?? []).some((x) => myNet.includes(x)),
         });
       } catch (e) {
@@ -105,7 +110,7 @@ Deno.serve(async (req) => {
           now: t, me: userId, profile: r.state.profile,
           world: sendWorld ? { ...r.state.world, net: {}, mail: myMail ? { [userId]: myMail } : {} } : null,
           worldVersion: worldVersionOut,
-          names: loaded.names ?? {}, plays, coins, nickname: loaded.nickname, admin: loaded.admin === true, ...r.out,
+          names: loaded.names ?? {}, plays, trophy, coins, nickname: loaded.nickname, admin: loaded.admin === true, ...r.out,
           // 알바 해피코인: 받기 제한(15초 · 하루 한도)에 걸려 못 받았으면 false
           ...(r.coin ? { coinGot: coinGot === true } : {}),
         });

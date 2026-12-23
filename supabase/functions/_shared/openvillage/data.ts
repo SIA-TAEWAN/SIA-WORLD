@@ -74,7 +74,44 @@ export const CONST = {
   mail_max: 50,
   /** 한 사람이 가질 수 있는 장식 · 바닥 수 */
   deco_max: 120,
+  /** 서리는 30초 걸린다 — 그 사이 주인이 잡으면(catch) 가져가려던 것을 돌려받고 벌금(그 값의 50%)을 받는다 */
+  heist_ms: 30_000,
+  catch_fine_pct: 50,
+  /** 목재 · 돌 1개를 돈으로 칠 때 (벌금 · 기부 순위 · 상인 값의 기준) */
+  res_money: 10,
+  /** 서리당한 뒤 복수 서리를 할 수 있는 시간 (하루 횟수 · 같은 이웃 제한을 건너뛴다, 한 번) */
+  revenge_ms: DAY,
+  /** 흔적(하트 · 낙서): 하루 5번, 건물마다 3개까지. 하트 하나에 그 건물 수입 +2%, 7일 뒤 사라진다 */
+  mark_per_day: 5,
+  mark_max: 3,
+  heart_pct: 2,
+  heart_ms: 7 * DAY,
+  /** 함께 짓는 축제탑: 땅이 50% 넘게 차면 시작, 완성하면 기부 비율 × 60 발전도, 다음 탑은 7일 뒤부터 */
+  coop_start_pct: 50,
+  coop_money: 200_000,
+  coop_wood: 1500,
+  coop_stone: 1500,
+  coop_dev: 60,
+  coop_gap_ms: 7 * DAY,
+  /** 건물 창에 남기는 기부자 수 */
+  coop_donors_max: 30,
+  /** 수배된 사람(지난 주 서리왕)의 건물을 서리하면 가져가는 양 × 2 (최대 100%) */
+  wanted_mul: 2,
+  /** 하루 마을 이벤트: 한국 시간 낮 12시 ~ 자정 */
+  event_from_hour: 12,
+  /** 떠돌이 상인: 목재 ↔ 돌 1:1 로 50개까지, 또는 돈으로 20% 싸게 100개까지 (하루 한 번) */
+  merchant_swap_max: 50,
+  merchant_buy_max: 100,
+  merchant_discount_pct: 20,
+  /** 이웃 순위: 내 건물에서 이 칸 수 안에 건물이 있는 사람 (화면만) */
+  neighbor_range: 10,
 } as const;
+/** 떠돌이 상인의 목재 · 돌 값 (1개, 20% 싸게) */
+export const MERCHANT_PRICE = Math.ceil((CONST.res_money * (100 - CONST.merchant_discount_pct)) / 100);
+/** 황금 작물을 먼저 잡은 사람이 받는 돈 (내 단계: 농촌 · 도심 · 미래) */
+export const GOLD_MONEY = [2000, 6000, 20000] as const;
+/** 마을 것(함께 지은 축제탑)의 주인 표시 — 철거 · 서리 · 폐가 대상이 아니다 */
+export const VILLAGE_OWNER = '*';
 
 /** 단계: 0 농촌 · 1 도심 · 2 미래 · 3 랜드마크 */
 export type Stage = 0 | 1 | 2 | 3;
@@ -124,6 +161,8 @@ export interface BuildingDef {
   /** 그림 색 (코드 그림) */
   color: string;
   icon: string;
+  /** 사람이 지을 수 없는 마을 건물 (함께 짓는 축제탑) — 짓기 목록(BUILDINGS)에 없다 */
+  special?: true;
 }
 
 type Row = Omit<BuildingDef, 'wood' | 'stone' | 'income' | 'res' | 'dev' | 'homes'> & Partial<Pick<BuildingDef, 'wood' | 'stone' | 'income' | 'res' | 'dev' | 'homes'>>;
@@ -206,8 +245,11 @@ const LANDMARKS: BuildingDef[] = [
   def({ id, name, stage: 3, kind: 'landmark', size: 3, money: 50000, wood: 300, stone: 300, min: h(12), dev: 100, color, icon }),
 );
 
+/** 함께 짓는 마을 축제탑 (3×3, 주인 = 마을 '*'): 모두의 기부가 다 모이면 선다. 공공 건물이라 2칸 안 가게 수입 +10% (park_pct) */
+export const FESTIVAL: BuildingDef = def({ id: 'festival', name: '마을 축제탑', stage: 1, kind: 'public', size: 3, money: 0, min: 0, color: '#ffb74d', icon: '🎪', special: true });
+
 export const BUILDINGS: readonly BuildingDef[] = [...RURAL, ...URBAN, ...FUTURE, ...LANDMARKS];
-export const BUILDING_BY_ID: Record<string, BuildingDef> = Object.fromEntries(BUILDINGS.map((b) => [b.id, b]));
+export const BUILDING_BY_ID: Record<string, BuildingDef> = Object.fromEntries([...BUILDINGS, FESTIVAL].map((b) => [b.id, b]));
 export const isBuildingId = (v: unknown): v is string => typeof v === 'string' && Object.hasOwn(BUILDING_BY_ID, v);
 
 /** 장식물 · 바닥 (1칸, 공사 없이 바로) */
@@ -223,7 +265,28 @@ export interface DecoDef {
   art?: string;
   color: string;
   icon: string;
+  /** 트로피 장식: 다른 게임에서 이 조건을 채운 사람만, 한 사람에 하나씩 놓는다 */
+  trophy?: TrophyKey;
 }
+/** 트로피 장식 조건을 보는 숫자 (서버 ov_load 가 다른 게임의 기록에서 읽어 준다) */
+export interface TrophyStats {
+  /** 시아피구 리그 우승 수 (모든 단계 합) · 그중 어려움 */
+  dodgeChamps: number;
+  dodgeHard: number;
+  /** 시아공성전 모은 별 · 대전 점수 (대전을 안 했으면 0) */
+  siegeStars: number;
+  siegeRating: number;
+}
+export type TrophyKey = 'dodgeChamp' | 'dodgeHard' | 'siegeStars' | 'siegeTier';
+export const TROPHY_NEED: Record<TrophyKey, { text: string; ok: (s: TrophyStats) => boolean }> = {
+  dodgeChamp: { text: '시아피구 리그 우승 1번', ok: (s) => s.dodgeChamps >= 1 },
+  dodgeHard: { text: '시아피구 어려움 리그 우승', ok: (s) => s.dodgeHard >= 1 },
+  siegeStars: { text: '시아공성전 별 15개', ok: (s) => s.siegeStars >= 15 },
+  siegeTier: { text: '시아공성전 대전 은 등급 (1,100점)', ok: (s) => s.siegeRating >= 1100 },
+};
+export const NO_TROPHY: TrophyStats = { dodgeChamps: 0, dodgeHard: 0, siegeStars: 0, siegeRating: 0 };
+const trophy = (id: string, name: string, money: number, dev: number, color: string, icon: string, need: TrophyKey): DecoDef =>
+  ({ id, name, stage: 0, road: false, money, dev, color, icon, trophy: need });
 const deco = (id: string, name: string, stage: 0 | 1 | 2, money: number, color: string, icon: string, art?: string): DecoDef =>
   ({ id, name, stage, road: false, money, dev: [1, 2, 4][stage], art, color, icon });
 const road = (id: string, name: string, stage: 0 | 1 | 2, money: number, color: string): DecoDef => ({ id, name, stage, road: true, money, dev: 0, color, icon: '' });
@@ -246,6 +309,9 @@ export const DECOS: readonly DecoDef[] = [
   deco('glowtree', '빛나는 가로수', 2, 2000, '#69f0ae', '🌳'), deco('antigravpot', '반중력 화분', 2, 2500, '#ea80fc', '🪴'), deco('charger', '충전소', 2, 2500, '#ffee58', '🔋'),
   deco('dronepad', '드론 정류대', 2, 3000, '#80d8ff', '🛸'), deco('roboguard', '로봇 경비원', 2, 3500, '#b0bec5', '🤖'), deco('neonart', '네온 조형물', 2, 3500, '#ff4081', '🌈'),
   deco('teleportbox', '텔레포트 우체통', 2, 3000, '#d500f9', '📮'), deco('cleanbot', '청소 로봇 정거장', 2, 2500, '#cfd8dc', '🧹'), deco('telescope', '우주 망원경', 2, 4000, '#5c6bc0', '🔭'),
+  // 다른 게임 트로피 (코드 그림 — ASSETS.md): 조건을 채운 사람만, 한 사람에 하나씩
+  trophy('dodgecup', '피구 우승컵', 500, 3, '#ffd34d', '🏆', 'dodgeChamp'), trophy('dodgegold', '피구 황금 우승컵', 2000, 6, '#ffb300', '🥇', 'dodgeHard'),
+  trophy('siegeflag', '공성 깃발', 500, 3, '#e53935', '🚩', 'siegeStars'), trophy('siegecrest', '공성 대전 군기', 2000, 6, '#5c6bc0', '🛡️', 'siegeTier'),
   // 바닥 · 도로
   road('dirt', '흙길', 0, 50, '#c8a26b'), road('asphalt', '아스팔트 도로', 1, 100, '#5f6368'), road('sidewalk', '보도블록', 1, 100, '#c9b8a6'),
   road('crosswalk', '횡단보도', 1, 100, '#4a4a4a'), road('glowroad', '빛나는 라인 도로', 2, 500, '#283593'), road('glassfloor', '유리 바닥', 2, 500, '#b2ebf2'),
@@ -325,6 +391,18 @@ export const UP_DEV_PCT = [0, 0, 50, 100] as const;
 
 /** KST 날짜 번호 (1970-01-01 KST = 0) */
 export const kstDay = (t: number) => Math.floor((t + 9 * HOUR) / DAY);
+/** KST 주 번호 (월요일에 바뀐다. 1970-01-05 월 = 1) */
+export const kstWeek = (t: number) => Math.floor((kstDay(t) + 3) / 7);
+/** KST 시 (0 ~ 23) */
+export const kstHour = (t: number) => Math.floor((((t + 9 * HOUR) % DAY) + DAY) % DAY / HOUR);
+/** 날짜 번호 → 그날의 씨앗 (하루 마을 이벤트의 종류 · 위치. 모든 기기 · 서버가 같다 — Math.random 을 쓰지 않는다) */
+export function dayHash(d: number): number {
+  let h = (d * 2654435761) >>> 0;
+  h ^= h >>> 15;
+  h = Math.imul(h, 2246822519) >>> 0;
+  h ^= h >>> 13;
+  return h >>> 0;
+}
 /** KST 요일 (0 일 ~ 6 토) */
 export const kstWeekday = (t: number) => (kstDay(t) + 4) % 7;
 /** KST 월 (1 ~ 12) */

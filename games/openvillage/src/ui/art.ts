@@ -164,6 +164,7 @@ export function drawBuilding(c: CanvasRenderingContext2D, d: BuildingDef, px: nu
 
 /** 코드 그림 건물: 벽 + 지붕 + 아이콘 (단계마다 층이 오른다) */
 function codeBuilding(c: CanvasRenderingContext2D, d: BuildingDef, px: number, py: number, size: number, o: DrawOpts) {
+  if (d.id === 'festival') return drawFestival(c, px, py, size);
   const base = o.tint ? TINTS[o.tint] : d.color;
   const pad = size * 0.08;
   const floors = d.kind === 'landmark' ? 1 : o.level;
@@ -215,7 +216,8 @@ function codeBuilding(c: CanvasRenderingContext2D, d: BuildingDef, px: number, p
 }
 
 /** 공사 중: 울타리를 친 공사 터 그림(1 · 2 · 3칸) + '공사 중' 꼬리표 (누가 무엇을 짓는지는 보이지 않는다). 그림이 없으면 코드 그림 */
-export function drawSite(c: CanvasRenderingContext2D, px: number, py: number, size: number, o: { mine: boolean; cells?: number; onLoad?: () => void }) {
+export function drawSite(c: CanvasRenderingContext2D, px: number, py: number, size: number, o: { mine: boolean; cells?: number; onLoad?: () => void; label?: string }) {
+  const label = o.label ?? '공사 중';
   const cells = Math.max(1, Math.min(3, Math.round(o.cells ?? 1)));
   const img = image(ownArt(`site-${cells}`), o.onLoad ?? (() => {}));
   if (!img) return codeSite(c, px, py, size, o);
@@ -226,7 +228,7 @@ export function drawSite(c: CanvasRenderingContext2D, px: number, py: number, si
   if (size < 64) return;
   const fs = Math.max(8, Math.min(16, size * 0.15));
   c.font = `${fs}px Jua, sans-serif`;
-  const tw = c.measureText('공사 중').width + fs * 0.9, th = fs * 1.5;
+  const tw = c.measureText(label).width + fs * 0.9, th = fs * 1.5;
   const ty = py + size - h - th * 0.35;
   roundRect(c, px + (size - tw) / 2, ty, tw, th, th / 2);
   c.fillStyle = o.mine ? '#ffe082' : '#fff3c4';
@@ -237,7 +239,7 @@ export function drawSite(c: CanvasRenderingContext2D, px: number, py: number, si
   c.fillStyle = '#5a3b1c';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.fillText('공사 중', px + size / 2, ty + th / 2 + 1);
+  c.fillText(label, px + size / 2, ty + th / 2 + 1);
 }
 
 function codeSite(c: CanvasRenderingContext2D, px: number, py: number, size: number, o: { mine: boolean }) {
@@ -336,6 +338,386 @@ function drawCracks(c: CanvasRenderingContext2D, px: number, py: number, size: n
   c.fillText('폐가', px + size / 2, py + size - 2);
 }
 
+/** 하트 모양 길 (cx, cy = 가운데, r = 반 너비) */
+function heartPath(c: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
+  c.beginPath();
+  c.moveTo(cx, cy + r * 0.9);
+  c.bezierCurveTo(cx - r * 1.5, cy - r * 0.1, cx - r * 0.7, cy - r * 1.2, cx, cy - r * 0.4);
+  c.bezierCurveTo(cx + r * 0.7, cy - r * 1.2, cx + r * 1.5, cy - r * 0.1, cx, cy + r * 0.9);
+  c.closePath();
+}
+/** 글자를 작은 수로 (낙서 그림 고르기 — 남긴 사람마다 같은 그림) */
+const hashOf = (s: string) => {
+  let h = 7;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h;
+};
+/** 낙서 3종 (코드 그림): 0 웃는 얼굴 · 1 별 · 2 꼬불꼬불 */
+function drawDoodle(c: CanvasRenderingContext2D, kind: number, cx: number, cy: number, r: number) {
+  c.save();
+  c.strokeStyle = ['#e53935', '#1e88e5', '#8e24aa'][kind % 3];
+  c.lineWidth = Math.max(1.2, r * 0.16);
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.beginPath();
+  if (kind % 3 === 0) {
+    c.arc(cx, cy, r * 0.8, 0.2, Math.PI * 2 + 0.5);
+    c.moveTo(cx - r * 0.3, cy - r * 0.2);
+    c.lineTo(cx - r * 0.3, cy - r * 0.05);
+    c.moveTo(cx + r * 0.3, cy - r * 0.2);
+    c.lineTo(cx + r * 0.3, cy - r * 0.05);
+    c.moveTo(cx - r * 0.4, cy + r * 0.25);
+    c.quadraticCurveTo(cx, cy + r * 0.7, cx + r * 0.4, cy + r * 0.25);
+  } else if (kind % 3 === 1) {
+    for (let i = 0; i <= 5; i++) {
+      const a = -Math.PI / 2 + (i * 4 * Math.PI) / 5;
+      const x = cx + Math.cos(a) * r * 0.9, y = cy + Math.sin(a) * r * 0.9;
+      if (i === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
+    }
+  } else {
+    c.moveTo(cx - r, cy);
+    for (let i = 0; i < 4; i++) c.quadraticCurveTo(cx - r + r * (0.25 + i * 0.5), cy + (i % 2 ? r * 0.8 : -r * 0.8), cx - r + r * 0.5 * (i + 1), cy);
+  }
+  c.stroke();
+  c.restore();
+}
+/** 건물에 남은 흔적: 하트는 왼쪽 위에 나란히, 낙서는 벽(아래쪽)에 */
+export function drawMarks(c: CanvasRenderingContext2D, marks: readonly { by: string; k: string }[], px: number, py: number, size: number) {
+  const r = Math.max(4, Math.min(11, size * 0.11));
+  let hearts = 0, doodles = 0;
+  for (const m of marks) {
+    if (m.k === 'heart') {
+      const cx = px + r * 1.6 + hearts++ * r * 2.1, cy = py + size * 0.16;
+      heartPath(c, cx, cy, r);
+      c.fillStyle = '#ff5c8a';
+      c.fill();
+      c.lineWidth = Math.max(1, r * 0.22);
+      c.strokeStyle = '#2a1a10';
+      c.stroke();
+    } else {
+      drawDoodle(c, hashOf(m.by), px + size * (0.28 + doodles++ * 0.24), py + size * 0.74, r * 1.15);
+    }
+  }
+}
+/** 하루 이벤트 표시 (칸 하나, 코드 그림): 황금 작물(반짝이는 금빛 이삭) · 떠돌이 상인(차양 달린 수레). phase 0 ~ 1 = 반짝임 */
+export function drawEvent(c: CanvasRenderingContext2D, kind: 'gold' | 'merchant', px: number, py: number, size: number, phase: number) {
+  c.save();
+  c.lineWidth = Math.max(1.2, size * 0.04);
+  c.strokeStyle = '#2a1a10';
+  const cx = px + size / 2;
+  // 빛 무리
+  const glow = c.createRadialGradient(cx, py + size * 0.5, size * 0.1, cx, py + size * 0.5, size * (0.6 + phase * 0.15));
+  glow.addColorStop(0, kind === 'gold' ? 'rgba(255,224,90,0.75)' : 'rgba(255,255,255,0.6)');
+  glow.addColorStop(1, 'rgba(255,224,90,0)');
+  c.fillStyle = glow;
+  c.fillRect(px - size * 0.3, py - size * 0.3, size * 1.6, size * 1.6);
+  if (kind === 'gold') {
+    // 이삭 세 줄기
+    for (const [dx, lean] of [[-0.2, -0.25], [0, 0], [0.2, 0.25]] as const) {
+      c.beginPath();
+      c.moveTo(cx + size * dx * 0.4, py + size * 0.9);
+      c.quadraticCurveTo(cx + size * dx, py + size * 0.55, cx + size * (dx + lean * 0.5), py + size * 0.28);
+      c.strokeStyle = '#8d6e1a';
+      c.stroke();
+      c.strokeStyle = '#2a1a10';
+      for (let i = 0; i < 3; i++) {
+        c.beginPath();
+        c.ellipse(cx + size * (dx + lean * (0.2 + i * 0.12)), py + size * (0.5 - i * 0.11), size * 0.075, size * 0.11, lean, 0, Math.PI * 2);
+        c.fillStyle = '#ffd34d';
+        c.fill();
+        c.stroke();
+      }
+    }
+  } else {
+    // 수레: 바퀴 · 짐칸 · 줄무늬 차양
+    roundRect(c, px + size * 0.16, py + size * 0.5, size * 0.68, size * 0.26, size * 0.05);
+    c.fillStyle = '#c98b4a';
+    c.fill();
+    c.stroke();
+    for (const k of [0.3, 0.7]) {
+      c.beginPath();
+      c.arc(px + size * k, py + size * 0.82, size * 0.1, 0, Math.PI * 2);
+      c.fillStyle = '#5d4037';
+      c.fill();
+      c.stroke();
+    }
+    for (let i = 0; i < 4; i++) {
+      c.beginPath();
+      c.moveTo(px + size * (0.1 + i * 0.2), py + size * 0.3);
+      c.lineTo(px + size * (0.3 + i * 0.2), py + size * 0.3);
+      c.lineTo(px + size * (0.27 + i * 0.2), py + size * 0.46);
+      c.lineTo(px + size * (0.13 + i * 0.2), py + size * 0.46);
+      c.closePath();
+      c.fillStyle = i % 2 ? '#fff' : '#e53935';
+      c.fill();
+      c.stroke();
+    }
+    c.fillStyle = '#ffd34d';
+    c.beginPath();
+    c.arc(px + size * 0.5, py + size * 0.6, size * 0.07, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+  }
+  // 반짝이 (네 갈래 별)
+  const star = (x: number, y: number, r: number) => {
+    c.beginPath();
+    c.moveTo(x, y - r);
+    c.quadraticCurveTo(x, y, x + r, y);
+    c.quadraticCurveTo(x, y, x, y + r);
+    c.quadraticCurveTo(x, y, x - r, y);
+    c.quadraticCurveTo(x, y, x, y - r);
+    c.fillStyle = '#fffde7';
+    c.fill();
+  };
+  star(px + size * 0.84, py + size * 0.2, size * (0.08 + phase * 0.08));
+  star(px + size * 0.14, py + size * 0.36, size * (0.14 - phase * 0.07));
+  c.restore();
+}
+/** 수배 전단 (지붕 위 표시 · 단추) */
+export function drawPoster(c: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
+  c.save();
+  c.translate(cx, cy);
+  c.rotate(-0.12);
+  c.fillStyle = '#f5e6c4';
+  c.strokeStyle = '#2a1a10';
+  c.lineWidth = Math.max(1.2, r * 0.12);
+  roundRect(c, -r * 0.7, -r * 0.9, r * 1.4, r * 1.8, r * 0.15);
+  c.fill();
+  c.stroke();
+  c.fillStyle = '#c62828';
+  c.fillRect(-r * 0.5, -r * 0.72, r, r * 0.26);
+  c.fillStyle = '#37474f';
+  c.beginPath();
+  c.arc(0, r * 0.05, r * 0.3, 0, Math.PI * 2);
+  c.fill();
+  c.fillRect(-r * 0.42, r * 0.5, r * 0.84, r * 0.14);
+  c.restore();
+}
+/** 함께 지은 마을 축제탑 (3×3, 코드 그림): 단 위의 3층 탑 + 깃발 줄 + 등 */
+function drawFestival(c: CanvasRenderingContext2D, px: number, py: number, size: number) {
+  const line = Math.max(1.5, size * 0.018);
+  c.lineWidth = line;
+  c.strokeStyle = '#2a1a10';
+  // 그림자 · 단
+  c.fillStyle = 'rgba(0,0,0,0.15)';
+  c.beginPath();
+  c.ellipse(px + size / 2, py + size * 0.92, size * 0.44, size * 0.07, 0, 0, Math.PI * 2);
+  c.fill();
+  roundRect(c, px + size * 0.12, py + size * 0.78, size * 0.76, size * 0.13, size * 0.03);
+  c.fillStyle = '#d7b98c';
+  c.fill();
+  c.stroke();
+  // 3층 탑 (위로 갈수록 좁게)
+  const floors: [number, number, string][] = [[0.52, 0.2, '#ff8a65'], [0.4, 0.18, '#ffb74d'], [0.28, 0.16, '#fff176']];
+  let top = py + size * 0.78;
+  for (const [w, h, col] of floors) {
+    const fw = size * w, fh = size * h;
+    top -= fh;
+    roundRect(c, px + (size - fw) / 2, top, fw, fh, size * 0.02);
+    c.fillStyle = col;
+    c.fill();
+    c.stroke();
+    // 처마
+    c.beginPath();
+    c.moveTo(px + (size - fw) / 2 - size * 0.05, top + size * 0.02);
+    c.lineTo(px + (size + fw) / 2 + size * 0.05, top + size * 0.02);
+    c.lineTo(px + (size + fw) / 2, top - size * 0.03);
+    c.lineTo(px + (size - fw) / 2, top - size * 0.03);
+    c.closePath();
+    c.fillStyle = '#c0392b';
+    c.fill();
+    c.stroke();
+    c.fillStyle = '#fff8e1';
+    c.fillRect(px + size / 2 - fw * 0.12, top + fh * 0.35, fw * 0.24, fh * 0.45);
+  }
+  // 꼭대기 깃대 · 깃발
+  c.beginPath();
+  c.moveTo(px + size / 2, top - size * 0.03);
+  c.lineTo(px + size / 2, top - size * 0.16);
+  c.stroke();
+  c.beginPath();
+  c.moveTo(px + size / 2, top - size * 0.16);
+  c.lineTo(px + size * 0.62, top - size * 0.125);
+  c.lineTo(px + size / 2, top - size * 0.09);
+  c.closePath();
+  c.fillStyle = '#ff5c8a';
+  c.fill();
+  c.stroke();
+  // 깃발 줄 (양쪽으로 늘어진 삼각 깃발)
+  const cols = ['#ff5c8a', '#4fc3f7', '#ffd34d', '#81c784'];
+  for (const dir of [-1, 1]) {
+    for (let i = 1; i <= 4; i++) {
+      const k = i / 5;
+      const x = px + size / 2 + dir * size * 0.4 * k, y = top - size * 0.1 + size * 0.5 * k * k + size * 0.1 * k;
+      c.beginPath();
+      c.moveTo(x - size * 0.025, y);
+      c.lineTo(x + size * 0.025, y);
+      c.lineTo(x, y + size * 0.05);
+      c.closePath();
+      c.fillStyle = cols[(i + (dir > 0 ? 1 : 0)) % cols.length];
+      c.fill();
+      c.stroke();
+    }
+  }
+}
+
+/** 서리 중인 건물 위의 도둑 (복면 쓴 얼굴 + 자루) 과 남은 초. cx, cy = 가운데, r = 크기 px */
+export function drawThief(c: CanvasRenderingContext2D, cx: number, cy: number, r: number, secs: number) {
+  c.save();
+  c.lineWidth = Math.max(1.5, r * 0.09);
+  c.strokeStyle = '#2a1a10';
+  // 자루
+  c.fillStyle = '#c9a36b';
+  c.beginPath();
+  c.ellipse(cx + r * 0.42, cy + r * 0.22, r * 0.3, r * 0.36, 0.3, 0, Math.PI * 2);
+  c.fill();
+  c.stroke();
+  // 얼굴
+  c.fillStyle = '#ffe0b2';
+  c.beginPath();
+  c.arc(cx - r * 0.08, cy, r * 0.42, 0, Math.PI * 2);
+  c.fill();
+  c.stroke();
+  // 털모자 · 복면
+  c.fillStyle = '#37474f';
+  c.beginPath();
+  c.arc(cx - r * 0.08, cy - r * 0.08, r * 0.43, Math.PI, 0);
+  c.closePath();
+  c.fill();
+  c.stroke();
+  c.fillStyle = '#263238';
+  c.fillRect(cx - r * 0.5, cy - r * 0.06, r * 0.84, r * 0.2);
+  c.fillStyle = '#fff';
+  for (const k of [-0.24, 0.08]) {
+    c.beginPath();
+    c.arc(cx + r * k, cy + r * 0.04, r * 0.07, 0, Math.PI * 2);
+    c.fill();
+  }
+  // 남은 초
+  const fs = Math.max(10, r * 0.5);
+  c.font = `${fs}px Jua, sans-serif`;
+  const text = `${Math.max(0, secs)}초`;
+  const tw = c.measureText(text).width + fs * 0.7, th = fs * 1.3;
+  roundRect(c, cx - tw / 2, cy + r * 0.56, tw, th, th / 2);
+  c.fillStyle = '#e53935';
+  c.fill();
+  c.stroke();
+  c.fillStyle = '#fff';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(text, cx, cy + r * 0.56 + th / 2 + 1);
+  c.restore();
+}
+
+/** 다른 게임 트로피 장식 4종 (코드 그림, 1칸): 피구 우승컵 · 황금 우승컵 · 공성 깃발 · 공성 대전 군기 */
+function drawTrophy(c: CanvasRenderingContext2D, id: string, px: number, py: number, size: number) {
+  const X = (k: number) => px + size * k, Y = (k: number) => py + size * k;
+  c.lineWidth = Math.max(1.2, size * 0.035);
+  c.strokeStyle = '#2a1a10';
+  c.lineJoin = 'round';
+  // 그림자 · 받침
+  c.fillStyle = 'rgba(0,0,0,0.14)';
+  c.beginPath();
+  c.ellipse(X(0.5), Y(0.9), size * 0.3, size * 0.07, 0, 0, Math.PI * 2);
+  c.fill();
+  roundRect(c, X(0.3), Y(0.76), size * 0.4, size * 0.12, size * 0.03);
+  c.fillStyle = id.startsWith('dodge') ? '#8d6e63' : '#9e9e9e';
+  c.fill();
+  c.stroke();
+  if (id === 'dodgecup' || id === 'dodgegold') {
+    const gold = id === 'dodgegold';
+    const col = gold ? '#ffc107' : '#cfd8dc';
+    // 손잡이
+    c.lineWidth = Math.max(1.5, size * 0.05);
+    for (const dir of [-1, 1]) {
+      c.beginPath();
+      c.arc(X(0.5 + dir * 0.2), Y(0.42), size * 0.1, 0, Math.PI * 2);
+      c.stroke();
+    }
+    c.lineWidth = Math.max(1.2, size * 0.035);
+    // 컵
+    c.beginPath();
+    c.moveTo(X(0.28), Y(0.28));
+    c.lineTo(X(0.72), Y(0.28));
+    c.quadraticCurveTo(X(0.7), Y(0.62), X(0.5), Y(0.64));
+    c.quadraticCurveTo(X(0.3), Y(0.62), X(0.28), Y(0.28));
+    c.closePath();
+    c.fillStyle = col;
+    c.fill();
+    c.stroke();
+    c.fillStyle = col;
+    c.fillRect(X(0.46), Y(0.64), size * 0.08, size * 0.12);
+    c.strokeRect(X(0.46), Y(0.64), size * 0.08, size * 0.12);
+    // 피구공 (빨간 공 + 흰 줄)
+    c.beginPath();
+    c.arc(X(0.5), Y(gold ? 0.2 : 0.22), size * (gold ? 0.13 : 0.11), 0, Math.PI * 2);
+    c.fillStyle = '#ef5350';
+    c.fill();
+    c.stroke();
+    c.beginPath();
+    c.arc(X(0.5), Y(gold ? 0.2 : 0.22), size * 0.07, 0.3, 2.4);
+    c.strokeStyle = '#fff';
+    c.stroke();
+    c.strokeStyle = '#2a1a10';
+    if (gold) {
+      c.fillStyle = '#fff8e1';
+      c.font = `${size * 0.2}px sans-serif`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('★', X(0.5), Y(0.46));
+    }
+    return;
+  }
+  // 깃대
+  c.beginPath();
+  c.moveTo(X(0.36), Y(0.78));
+  c.lineTo(X(0.36), Y(0.1));
+  c.lineWidth = Math.max(2, size * 0.05);
+  c.stroke();
+  c.lineWidth = Math.max(1.2, size * 0.035);
+  if (id === 'siegeflag') {
+    // 삼각 깃발 (성 무늬)
+    c.beginPath();
+    c.moveTo(X(0.36), Y(0.12));
+    c.lineTo(X(0.84), Y(0.26));
+    c.lineTo(X(0.36), Y(0.42));
+    c.closePath();
+    c.fillStyle = '#e53935';
+    c.fill();
+    c.stroke();
+    c.fillStyle = '#fff8e1';
+    c.fillRect(X(0.44), Y(0.22), size * 0.14, size * 0.1);
+    for (const k of [0.44, 0.49, 0.54]) c.fillRect(X(k), Y(0.19), size * 0.035, size * 0.04);
+  } else {
+    // 세로 군기 (방패 무늬 + 술)
+    c.beginPath();
+    c.moveTo(X(0.36), Y(0.12));
+    c.lineTo(X(0.78), Y(0.12));
+    c.lineTo(X(0.78), Y(0.58));
+    c.lineTo(X(0.57), Y(0.5));
+    c.lineTo(X(0.36), Y(0.58));
+    c.closePath();
+    c.fillStyle = '#5c6bc0';
+    c.fill();
+    c.stroke();
+    c.beginPath();
+    c.moveTo(X(0.47), Y(0.2));
+    c.lineTo(X(0.67), Y(0.2));
+    c.lineTo(X(0.67), Y(0.32));
+    c.quadraticCurveTo(X(0.57), Y(0.44), X(0.47), Y(0.32));
+    c.closePath();
+    c.fillStyle = '#ffd34d';
+    c.fill();
+    c.stroke();
+  }
+  c.beginPath();
+  c.arc(X(0.36), Y(0.09), size * 0.045, 0, Math.PI * 2);
+  c.fillStyle = '#ffd34d';
+  c.fill();
+  c.stroke();
+}
+
 /** 장식 하나 */
 export function drawDeco(c: CanvasRenderingContext2D, d: DecoDef, px: number, py: number, size: number, ruin: boolean, onLoad: () => void) {
   const img = image(decoArt(d), onLoad);
@@ -345,6 +727,8 @@ export function drawDeco(c: CanvasRenderingContext2D, d: DecoDef, px: number, py
     const w = size * 0.9;
     const h = (img.naturalHeight / img.naturalWidth) * w;
     drawAged(c, img, px + (size - w) / 2, py + size - h - size * 0.04, w, h, ruin ? 'ruin' : null);
+  } else if (d.trophy) {
+    drawTrophy(c, d.id, px, py, size);
   } else {
     c.fillStyle = 'rgba(0,0,0,0.12)';
     c.beginPath();
