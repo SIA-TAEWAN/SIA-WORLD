@@ -66,6 +66,9 @@ export const zoomFor = (w: number, h: number) => Math.max(1, Math.floor(Math.min
 /** 카메라 따라가기 세로 오프셋. Phaser 는 주인공 위치에서 이 값을 뺀 곳을 가운데로 둔다 → -12 = 주인공이 화면 가운데보다 12 위 (아래쪽 버튼·HUD 를 피해서) */
 const FOLLOW_Y = -12;
 
+/** 층이 바뀔 때 어두워지는 색 (COLOR.inkSoft) */
+const INK = [(COLOR.inkSoft >> 16) & 255, (COLOR.inkSoft >> 8) & 255, COLOR.inkSoft & 255] as const;
+
 const DIGITS = '0123456789';
 const DW = 5;
 const DH = 7;
@@ -76,7 +79,27 @@ interface Num {
   o: Phaser.GameObjects.BitmapText;
   t: number;
   vy: number;
+  /** 다 커진 뒤의 배율 (치명타는 2배) · 뜬 뒤 지난 시간 (튀어나오는 연출) */
+  base: number;
+  age: number;
 }
+/** 퍼지는 고리 (레벨 업 · 상자 · 보스 처치 — 화면만) */
+interface Ring {
+  x: number;
+  y: number;
+  t: number;
+  dur: number;
+  r0: number;
+  r1: number;
+  color: number;
+  /** 주인공을 따라다닌다 (x · y 는 주인공에서 떨어진 거리) */
+  follow: boolean;
+}
+/** 움직임 줄이기 설정 (기기) — 흔들림 · 번쩍임을 뺀다 */
+const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** 숫자가 튀어나오는 시간 · 맞은 적이 밀리는 시간 (초) */
+const NUM_POP = 0.12;
+const RECOIL = 0.14;
 
 /** 나는 쪽으로 돌려 그리는 투사체 (프레임마다 배열을 새로 만들지 않게 모듈에 한 번) */
 const AIMED = new Set(['crescent', 'thorn', 'ice', 'feather', 'fireFeather', 'sonic', 'wind', 'shard', 'dart', 'straw', 'quill', 'arrow', 'spike', 'crowfeather']);
@@ -109,7 +132,15 @@ export class GameScene extends Phaser.Scene {
   /** 싸움 밖 빨리 걷기의 발밑 먼지 */
   private puffs: { x: number; y: number; t: number }[] = [];
   private puffNext = 0;
-  private shake = 0;
+  /** 지금 걸린 흔들림의 세기 (월드 px) 와 끝나는 때 — 약한 흔들림이 센 흔들림을 덮지 않게 */
+  private joltAmp = 0;
+  private joltEnd = 0;
+  /** 맞은 적의 그림만 밀리는 반동 (적 id → 방향 · 남은 시간). 시뮬레이션의 자리는 그대로다 */
+  private recoil = new Map<number, { dx: number; dy: number; t: number }>();
+  private rings: Ring[] = [];
+  /** 레벨 업: 주인공이 흰빛으로 깜박이는 남은 시간 */
+  private heroFlash = 0;
+  private calm = false;
   private zoom = 1;
   /** 어둑시니 3단계: 캐릭터 둘레만 밝은 어둠 */
   private dark!: Phaser.GameObjects.Graphics;
@@ -131,6 +162,12 @@ export class GameScene extends Phaser.Scene {
     this.slash = null;
     this.puffs = [];
     this.later = [];
+    this.recoil.clear();
+    this.rings = [];
+    this.heroFlash = 0;
+    this.joltAmp = 0;
+    this.joltEnd = 0;
+    this.calm = calm();
   }
 
   /** 캐릭터 외형이 바뀌었다 (메뉴의 외형 바꾸기) */
@@ -192,7 +229,7 @@ export class GameScene extends Phaser.Scene {
     for (const e of s.enemies) this.foeSprite(e);
     for (let i = 0; i < 24; i++) {
       const o = this.add.bitmapText(0, 0, 'pdigits', '0').setOrigin(0.5).setDepth(6000).setVisible(false);
-      this.nums.push({ o, t: 0, vy: 0 });
+      this.nums.push({ o, t: 0, vy: 0, base: 1, age: 0 });
     }
 
     const cam = this.cameras.main;
@@ -204,6 +241,51 @@ export class GameScene extends Phaser.Scene {
     this.scale.on('resize', this.fitZoom, this);
     this.events.once('shutdown', () => this.scale.off('resize', this.fitZoom, this));
     this.draw(0);
+    // 층이 열릴 때 어둠에서 밝아진다
+    cam.fadeIn(this.calm ? 120 : 320, ...INK);
+  }
+
+  /** 다음 층으로 넘어가기 직전: 화면이 어두워진다 (다음 장면의 create 가 다시 밝힌다) */
+  fadeOut() {
+    this.cameras.main.fadeOut(this.calm ? 120 : 300, ...INK);
+  }
+
+  /** 화면 흔들기 (월드 px · 밀리초). 더 센 흔들림이 걸려 있으면 그대로 둔다 */
+  private jolt(px: number, ms: number) {
+    if (this.calm) return;
+    const now = this.time.now;
+    if (now < this.joltEnd && px < this.joltAmp) return;
+    this.joltAmp = px;
+    this.joltEnd = now + ms;
+    const cam = this.cameras.main;
+    cam.shake(ms, px / Math.max(1, cam.width), true);
+  }
+
+  private ring(x: number, y: number, r0: number, r1: number, color: number, dur = 0.45, follow = false) {
+    if (this.rings.length < 12) this.rings.push({ x, y, t: 0, dur, r0, r1, color, follow });
+  }
+
+  /** 맞은 자리에서 가장 가까운 적의 그림을 주인공 반대쪽으로 잠깐 민다 (그림만) */
+  private pushBack(x: number, y: number, big: boolean) {
+    let best: Enemy | null = null;
+    let bd = 1e9;
+    for (const e of this.run.enemies) {
+      if (!e.alive || e.pending || e.hidden) continue;
+      const d = (e.x - x) * (e.x - x) + (e.y - y) * (e.y - y);
+      const lim = e.def.r + 14;
+      if (d < bd && d < lim * lim) {
+        bd = d;
+        best = e;
+      }
+    }
+    if (!best) return;
+    const p = this.run.p;
+    const dx = best.x - p.x;
+    const dy = best.y - p.y;
+    const d = Math.hypot(dx, dy) || 1;
+    // 보스 · 큰 적은 덜 밀린다
+    const amp = (big ? 4 : 2.5) * (best.def.boss ? 0.5 : 1);
+    this.recoil.set(best.id, { dx: (dx / d) * amp, dy: (dy / d) * amp, t: RECOIL });
   }
 
   private fitZoom() {
@@ -478,18 +560,31 @@ export class GameScene extends Phaser.Scene {
     }
     return k('floor');
   }
-  private refreshTiles() {
+  /** fx = 바뀐 칸의 연출도 (상자가 열릴 때 터지는 빛 — 처음 그릴 때는 뺀다) */
+  private refreshTiles(fx = false) {
     const s = this.run;
+    const chest = tileArtIndex('chest');
+    const open = tileArtIndex('chestOpen');
     for (let y = 0; y < s.map.h; y++) {
       for (let x = 0; x < s.map.w; x++) {
         const v = this.visual(x, y);
         const i = y * s.map.w + x;
         if (this.shown[i] === v) continue;
+        if (fx && this.shown[i] === chest && v === open) this.chestFx((x + 0.5) * TILE, (y + 0.5) * TILE);
         this.shown[i] = v;
         if (v < 0) this.layer.removeTileAt(x, y);
         else this.layer.putTileAt(v, x, y);
       }
     }
+  }
+
+  /** 상자가 열렸다: 빛 고리 + 반짝임 + 색종이 */
+  private chestFx(x: number, y: number) {
+    this.ring(x, y, 4, 26, COLOR.primaryLight, 0.45);
+    this.later.push({ t: 0.1, go: () => this.ring(x, y, 4, 18, COLOR.white, 0.4) });
+    phaserFx(this, 'crit', x, y - 2, { scale: 0.45, center: true, depth: PFX_DEPTH });
+    phaserFx(this, 'confetti', x, y - 14, { scale: 0.45, depth: PFX_DEPTH });
+    this.jolt(1.5, 100);
   }
 
   // ---------- 돌리기 ----------
@@ -511,7 +606,7 @@ export class GameScene extends Phaser.Scene {
       }
       if (this.acc > STEP * 6) this.acc = 0;
     }
-    this.draw(this.paused ? 0 : dt);
+    this.draw(this.paused ? 0 : dt, dt);
     this.hooks.onFrame(s);
   }
 
@@ -528,26 +623,68 @@ export class GameScene extends Phaser.Scene {
           break;
         case 'hit':
           this.number(ev.x, ev.y, ev.dmg, ev.big);
-          phaserFx(this, ev.big ? 'crit' : 'hit', ev.x, ev.y, { scale: ev.big ? 0.4 : 0.36, flip: ev.x < this.run.p.x, center: true, depth: PFX_DEPTH });
+          phaserFx(this, ev.big ? 'crit' : 'hit', ev.x, ev.y, { scale: ev.big ? 0.5 : 0.36, flip: ev.x < this.run.p.x, center: true, depth: PFX_DEPTH });
+          this.pushBack(ev.x, ev.y, ev.big);
+          if (ev.big) this.jolt(2, 90);
           break;
         case 'hurt':
-          if (ev.dmg > 0) this.number(this.run.p.x, this.run.p.y + HEAD_TOP - 2, ev.dmg, false, true);
-          this.shake = 0.15;
+          if (ev.dmg > 0) {
+            this.number(this.run.p.x, this.run.p.y + HEAD_TOP - 2, ev.dmg, false, true);
+            // 크게 맞을수록 세게 (남은 체력에 견준 크기)
+            this.jolt(2.5 + Math.min(3, (ev.dmg / Math.max(1, this.run.p.hp + ev.dmg)) * 8), 160);
+          } else this.jolt(1.5, 90);
           break;
         case 'kill': {
           const sp = this.foes.get(ev.id);
+          this.recoil.delete(ev.id);
           if (sp) {
-            this.tweens.add({ targets: sp, alpha: 0, scale: 1.4, duration: 260, onComplete: () => sp.setVisible(false) });
+            const big = sp.displayWidth > 20;
+            // 납작해졌다가 부풀며 사라진다
+            sp.setTintFill(COLOR.white);
+            this.tweens.add({ targets: sp, scaleX: sp.scaleX * 1.35, scaleY: sp.scaleY * 0.7, duration: 70, yoyo: true, onComplete: () => sp.clearTint() });
+            this.tweens.add({ targets: sp, alpha: 0, scale: sp.scaleX * 1.4, delay: 140, duration: 220, onComplete: () => sp.setVisible(false) });
             phaserFx(this, 'poof', sp.x, sp.y + sp.displayHeight / 2, { scale: Math.max(0.35, sp.displayWidth / 60), depth: PFX_DEPTH });
+            this.ring(sp.x, sp.y, 3, big ? 22 : 13, COLOR.white, 0.3);
+            this.jolt(big ? 3.5 : 1.5, big ? 160 : 80);
           }
           break;
         }
         case 'bossDown': {
           const b = this.run.boss;
-          if (b) for (let i = 0; i < 3; i++) this.time.delayedCall(i * 140, () => phaserFx(this, 'boom', b.x + (i - 1) * 14, b.y + 10, { scale: 0.55, depth: PFX_DEPTH }));
+          if (b) {
+            // 여러 번 터지고 마지막에 크게 한 번
+            const n = this.calm ? 2 : 6;
+            for (let i = 0; i < n; i++) {
+              this.time.delayedCall(i * 130, () => {
+                const a = i * 2.4;
+                phaserFx(this, 'boom', b.x + Math.cos(a) * 16, b.y + 8 + Math.sin(a) * 10, { scale: 0.5 + (i % 2) * 0.15, depth: PFX_DEPTH });
+                this.ring(b.x, b.y, 6, 30 + i * 5, i % 2 ? COLOR.primaryLight : COLOR.white, 0.4);
+                this.jolt(3.5, 120);
+              });
+            }
+            this.time.delayedCall(n * 130 + 60, () => {
+              phaserFx(this, 'boom', b.x, b.y + 12, { scale: 1, depth: PFX_DEPTH });
+              phaserFx(this, 'confetti', b.x, b.y - 20, { scale: 0.8, depth: PFX_DEPTH });
+              this.ring(b.x, b.y, 8, 70, COLOR.white, 0.6);
+              this.ring(b.x, b.y, 4, 48, COLOR.primary, 0.75);
+              this.jolt(7, 420);
+              if (!this.calm) this.cameras.main.flash(260, 255, 255, 255);
+            });
+          }
           phaserFx(this, 'confetti', this.run.p.x, this.run.p.y - 30, { scale: 0.7, depth: PFX_DEPTH });
-          this.shake = 0.5;
-          this.cameras.main.flash(300, 255, 255, 255);
+          this.jolt(5, 300);
+          if (!this.calm) this.cameras.main.flash(180, 255, 255, 255);
+          break;
+        }
+        case 'level': {
+          // 주인공 둘레: 퍼지는 고리 두 겹 + 빛 + 색종이 (알림 · 소리는 app.ts)
+          const p = this.run.p;
+          this.heroFlash = 0.4;
+          this.ring(0, -BODY_UP, 6, 34, COLOR.primaryLight, 0.55, true);
+          this.time.delayedCall(120, () => this.ring(0, -BODY_UP, 6, 46, COLOR.white, 0.6, true));
+          phaserFx(this, 'heal', p.x, p.y + 6, { scale: 0.6, depth: PFX_DEPTH });
+          phaserFx(this, 'confetti', p.x, p.y - 26, { scale: 0.5, depth: PFX_DEPTH });
+          if (!this.calm) this.cameras.main.flash(160, 255, 236, 160);
           break;
         }
         case 'gate':
@@ -574,17 +711,22 @@ export class GameScene extends Phaser.Scene {
           break;
       }
     }
-    if (tiles) this.refreshTiles();
+    if (tiles) this.refreshTiles(true);
   }
 
   private number(x: number, y: number, n: number, big: boolean, hurt = false) {
     const it = this.nums[this.numNext++ % this.nums.length];
-    it.o.setText(String(n)).setPosition(Math.round(x), Math.round(y)).setVisible(true).setScale(1).setTint(hurt ? COLOR.pink : big ? COLOR.primary : COLOR.white);
-    it.t = 0.7;
-    it.vy = -18;
+    it.o.setText(String(n)).setPosition(Math.round(x), Math.round(y)).setVisible(true).setAlpha(1).setTint(hurt ? COLOR.pink : big ? COLOR.primary : COLOR.white);
+    // 치명타는 두 배 크기로, 조금 더 오래 · 더 높이
+    it.base = big ? 2 : 1;
+    it.age = 0;
+    it.o.setScale(this.calm ? it.base : it.base * 0.4).setDepth(big ? 6001 : 6000);
+    it.t = big ? 0.9 : 0.7;
+    it.vy = big ? -26 : -18;
   }
 
-  private draw(dt: number) {
+  /** dt = 게임 시간 (멈추면 0), real = 실제 시간 (층을 깬 뒤 멈춘 화면에서도 끝까지 가는 연출용) */
+  private draw(dt: number, real = dt) {
     const s = this.run;
     const p = s.p;
     if (this.later.length) this.later = this.later.filter(l => (l.t -= dt) > 0 || (l.go(), false));
@@ -600,10 +742,12 @@ export class GameScene extends Phaser.Scene {
     for (const part of this.heroParts) {
       part.setFrame(f);
       if (p.hurtT > 0.15) part.setTintFill(COLOR.pink);
+      else if (this.heroFlash > 0 && Math.floor(this.heroFlash * 16) % 2 === 1) part.setTintFill(COLOR.white);
       else if (p.gale > 0 && Math.floor(s.t * 6) % 2 === 0) part.setTint(COLOR.primaryLight);
       else part.clearTint();
     }
     this.hero.setAlpha(blink ? 0.55 : 1);
+    if (this.heroFlash > 0) this.heroFlash -= real;
 
     // 적 (보스가 부른 졸개처럼 나중에 생긴 적도)
     for (const e of s.enemies) {
@@ -618,13 +762,22 @@ export class GameScene extends Phaser.Scene {
       const wind = e.state === 'windup' || e.state.endsWith('Wind');
       sp.setFrame(e.hitFlash > 0 ? 3 : wind ? 2 : bob);
       const lift = this.foeLift(e);
-      sp.setPosition(Math.round(e.x), Math.round(e.y - (e.def.fly ? 4 : 0) - (S > 16 ? S / 2 - e.def.r : 0) - lift));
+      // 맞은 반동 (그림만): 주인공 반대쪽으로 밀렸다 돌아오고, 잠깐 납작해진다
+      const rc = this.recoil.get(e.id);
+      let rk = 0;
+      if (rc) {
+        rc.t -= dt;
+        if (rc.t <= 0) this.recoil.delete(e.id);
+        else rk = Math.sin((rc.t / RECOIL) * Math.PI * 0.5);
+      }
+      sp.setPosition(Math.round(e.x + (rc ? rc.dx * rk : 0)), Math.round(e.y + (rc ? rc.dy * rk : 0) - (e.def.fly ? 4 : 0) - (S > 16 ? S / 2 - e.def.r : 0) - lift));
       sp.setFlipX(e.faceX < 0);
       sp.setDepth(e.y + e.def.r + (lift ? 200 : 0));
       // 까마귀 그림자는 살짝 흐리다 (진짜 대왕은 또렷하다)
       sp.setAlpha(e.wake > 0 ? 0.5 + 0.5 * (Math.floor(s.t * 12) % 2) : e.def.ai === 'decoy' ? 0.82 : 1);
       // 커진 어둑시니
-      sp.setScale(e.guard === 'dark' ? 1.5 : 1);
+      const sc = e.guard === 'dark' ? 1.5 : 1;
+      sp.setScale(sc * (1 - 0.12 * rk), sc * (1 + 0.14 * rk));
       if (e.guard === 'ice') sp.setTint(Math.floor(s.t * 3) % 2 === 0 ? COLOR.white : COLOR.skyMid);
       else if (e.guard === 'cloud') sp.setTint(Math.floor(s.t * 3) % 2 === 0 ? COLOR.lineSoft : COLOR.draw);
       else if (e.def.ai === 'drum') {
@@ -771,6 +924,19 @@ export class GameScene extends Phaser.Scene {
     const guide = guideTarget(s);
     if (guide) this.drawGuide(o, p.x, p.y - BODY_UP, guide.x, guide.y, s.t);
     for (const f of s.fx) this.drawFx(o, f, true);
+    // 퍼지는 고리 (실제 시간으로 — 층을 깬 뒤에도 끝까지)
+    if (this.rings.length) {
+      for (const r of this.rings) {
+        r.t += real;
+        const k = Math.min(1, r.t / r.dur);
+        const e = 1 - (1 - k) * (1 - k);
+        const x = r.follow ? p.x + r.x : r.x;
+        const y = r.follow ? p.y + r.y : r.y;
+        o.lineStyle(Math.max(1, 3 * (1 - k)), r.color, 0.9 * (1 - k));
+        o.strokeCircle(x, y, r.r0 + (r.r1 - r.r0) * e);
+      }
+      this.rings = this.rings.filter((r) => r.t < r.dur);
+    }
     for (const f of s.fx) {
       if (this.fxSeen.has(f)) continue;
       this.fxSeen.add(f);
@@ -794,13 +960,15 @@ export class GameScene extends Phaser.Scene {
       n.t -= dt;
       n.o.y += n.vy * dt;
       n.vy += 30 * dt;
+      // 튀어나오기: 작게 시작해 조금 넘치게 커졌다가 제 크기로, 끝에는 흐려진다
+      if (n.age < NUM_POP) {
+        n.age += dt;
+        const k = Math.min(1, n.age / NUM_POP);
+        n.o.setScale(this.calm ? n.base : n.base * (k < 0.6 ? 0.4 + (k / 0.6) * 0.95 : 1.35 - ((k - 0.6) / 0.4) * 0.35));
+      }
+      if (n.t < 0.2) n.o.setAlpha(Math.max(0, n.t / 0.2));
       if (n.t <= 0) n.o.setVisible(false);
     }
-    // 흔들림
-    if (this.shake > 0) {
-      this.shake -= dt;
-      this.cameras.main.setFollowOffset(Math.round((Math.random() - 0.5) * 3), FOLLOW_Y + Math.round((Math.random() - 0.5) * 3));
-    } else this.cameras.main.setFollowOffset(0, FOLLOW_Y);
   }
 
   /** 길 안내 화살표: 캐릭터 둘레에서 다음 방 · 계단 쪽을 가리킨다 (가까이 오면 사라진다) */

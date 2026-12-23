@@ -57,6 +57,46 @@ const orbIcon = (id: string | null | undefined) => {
   return url ? `<img class="orb-img" src="${url}" alt="">` : o.icon;
 };
 const coinFmt = (n: number) => n.toLocaleString('ko-KR');
+/** 움직임 줄이기 설정 (기기) */
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** 숫자가 from 에서 to 까지 올라간다 (화면만 — 끝나면 정확히 to). 화면에서 사라진 요소는 그만둔다 */
+function countUp(el: Element | null, from: number, to: number, fmt: (n: number) => string, ms = 700, delay = 0) {
+  if (!el || from === to || calm()) return;
+  el.textContent = fmt(from);
+  const t0 = performance.now() + delay;
+  const tick = (now: number) => {
+    if (!el.isConnected) return;
+    const k = Math.max(0, Math.min(1, (now - t0) / ms));
+    el.textContent = fmt(Math.round(from + (to - from) * (1 - (1 - k) * (1 - k))));
+    if (k < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+/** 색종이 (보스층 돌파 카드 위로 한 번 떨어지고 사라진다) */
+function confetti(parent: HTMLElement, n = 26) {
+  if (calm()) return;
+  const box = document.createElement('div');
+  box.className = 'confetti';
+  const colors = ['var(--primary)', 'var(--pink)', 'var(--team-a)', 'var(--win)', 'var(--white)'];
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement('i');
+    c.style.left = `${4 + ((i * 37) % 92)}%`;
+    c.style.background = colors[i % colors.length];
+    c.style.animationDelay = `${(i % 9) * 70}ms`;
+    c.style.animationDuration = `${1300 + ((i * 53) % 700)}ms`;
+    c.style.setProperty('--dx', `${((i * 29) % 80) - 40}px`);
+    box.appendChild(c);
+  }
+  parent.appendChild(box);
+  setTimeout(() => box.remove(), 3000);
+}
+/** 끝나는 연출을 다시 튼다 (class 를 뗐다 붙인다) */
+function replay(el: Element | null, cls: string) {
+  if (!el) return;
+  el.classList.remove(cls);
+  void (el as HTMLElement).offsetWidth;
+  el.classList.add(cls);
+}
 
 export function toast(text: string, ms = 1800) {
   const el = document.createElement('div');
@@ -880,6 +920,8 @@ function onEvent(ev: SimEvent, s: RunState) {
       sfx('twelveLevel');
       // 층을 깨며 오른 레벨은 층 요약 카드가 크게 보여 준다
       if (s.over !== 'clear') toast(`레벨 업! Lv ${ev.level}`);
+      replay(document.querySelector('.lv-b'), 'lvup');
+      replay(document.querySelector('.gauge.exp'), 'flash');
       break;
     case 'chest': {
       sfx('survChest');
@@ -1119,6 +1161,8 @@ function drawHud(s: RunState) {
     if (b) {
       $('.boss-bar b').textContent = `${b.def.name} Lv ${b.level}`;
       $('.boss-bar i').style.width = pct(b.hp, b.max);
+      // 맞을 때마다 막대가 번쩍인다
+      replay(bar.querySelector('.gauge'), 'flash');
     }
   });
   // 조작 버튼
@@ -1274,13 +1318,20 @@ function onClear(s: RunState) {
   // 이 층에서 한 것 요약 (처치 · 경험치 · 엽전, 레벨이 올랐으면 크게)
   const up = data.level > cur.lv0;
   el.innerHTML = `<b>${floor}층 돌파!</b>
-    <div class="clear-sum"><span>처치 ${s.stats.kills}</span><span>경험치 +${s.stats.exp}</span><span class="coin">+${coinFmt(s.stats.coins)}냥</span></div>
+    <div class="clear-sum"><span>처치 <i class="n-kill">${s.stats.kills}</i></span><span>경험치 +<i class="n-exp">${s.stats.exp}</i></span><span class="coin">+<i class="n-coin">${coinFmt(s.stats.coins)}</i>냥</span></div>
     ${up ? `<strong class="clear-lv">레벨 업! Lv ${data.level}</strong>` : ''}
     <small>계단을 올라요…</small>`;
   $('.play')?.appendChild(el);
+  countUp(el.querySelector('.n-kill'), 0, s.stats.kills, String, 500, 150);
+  countUp(el.querySelector('.n-exp'), 0, s.stats.exp, String, 600, 250);
+  countUp(el.querySelector('.n-coin'), 0, s.stats.coins, coinFmt, 700, 350);
   setPaused(true);
   // 그사이 판을 떠났다가 새 판을 열었으면 그 판의 층을 건너뛰지 않게, 이 판일 때만 다음 층으로
   const mine = cur;
+  // 계단을 오르기 직전 화면이 어두워지고, 다음 층이 밝아지며 열린다
+  setTimeout(() => {
+    if (cur && cur === mine) sceneOf()?.fadeOut();
+  }, 1680);
   setTimeout(() => {
     el.remove();
     if (cur && cur === mine) startFloor();
@@ -1298,8 +1349,8 @@ async function mvpEnd(floor: number, saving: Promise<unknown>, s: RunState) {
       <p class="center">${s.boss ? `${esc(josa(s.boss.def.name, '을', '를'))} 쓰러뜨렸어요!` : '보스를 쓰러뜨렸어요!'}</p>
       <div class="rows">
         <div><span>체크포인트 저장</span><b>${ctx.data.checkpoint}층</b></div>
-        <div><span>레벨</span><b>Lv ${ctx.data.level}</b></div>
-        <div><span>엽전</span><b class="coin">${coinFmt(ctx.data.coins)}냥</b></div>
+        <div><span>레벨</span><b>Lv <i class="n-lv">${ctx.data.level}</i></b></div>
+        <div><span>엽전</span><b class="coin"><i class="n-coin">${coinFmt(ctx.data.coins)}</i>냥</b></div>
         <div><span>구슬 조각</span><b>${ctx.data.shards}</b></div>
       </div>
       <p class="soft center save-line">기록 확인 중…</p>
@@ -1310,6 +1361,9 @@ async function mvpEnd(floor: number, saving: Promise<unknown>, s: RunState) {
         : `<div class="loot-big"><b>🏯 다음 구역 · ${esc(next?.name ?? '')}</b><small>${esc(next?.desc ?? '')}</small></div>
       <div class="btns"><button class="btn primary big" id="go-on">${floor + 1}층으로 ▶</button><button class="btn" data-close>처음 화면</button></div>`}
     </div>`);
+  confetti(ov);
+  countUp(ov.querySelector('.n-lv'), cur?.lv0 ?? ctx.data.level, ctx.data.level, String, 600, 350);
+  countUp(ov.querySelector('.n-coin'), Math.max(0, ctx.data.coins - s.stats.coins), ctx.data.coins, coinFmt, 900, 450);
   ov.querySelector('[data-close]')!.addEventListener('click', () => {
     ov.remove();
     leavePlay(title);
