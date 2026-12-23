@@ -43,7 +43,8 @@ export interface Look {
 }
 export function lookOf(unit: string, star: number): Look {
   const own = OWN[`${unit}_${star}`];
-  if (own) return { img: own, scale: 1 };
+  // 새로 그린 그림은 단계마다 따로 있다. 각성(★4)은 날개 · 기운까지 그림에 들어 있어 더 크게 놓는다
+  if (own) return { img: own, scale: (UNIT[unit].kind === 'knight' ? [0.9, 0.95, 1.05, 1.3] : [0.7, 0.85, 1, 1.25])[star - 1] };
   if (UNIT[unit].kind === 'knight') {
     const k = KNIGHT[unit];
     return { rig: star >= 3 ? `${k.rig}_3` : k.rig, look: Math.min(star, 3), tint: k.tint, scale: [0.9, 0.95, 1, 1.08][star - 1] };

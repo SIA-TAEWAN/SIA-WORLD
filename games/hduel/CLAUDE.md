@@ -12,6 +12,7 @@ npm test           # vitest: rules, same seed → same result, rejected logs, mi
 npm run build      # tsc --noEmit && vite build
 node --experimental-strip-types scripts/sim.ts 3000   # AI vs AI balance sweep (win rate per unit, ★4 frequency)
 python scripts/copy-art.py <elemental-knights folder>                            # boss pictures from the elemental-knights repository → public/art/units (256 px WebP)
+python scripts/make-art.py <folder of 1024 px PNGs from Scenario>                # new unit pictures → public/art/units (256 px WebP, feet on the bottom line)
 # from the repository root: the migration in a real Postgres (PGlite ≥ 0.4 installed in <pg folder>)
 node --experimental-strip-types scripts/pg-hduel.ts <pg folder>
 ```
@@ -26,7 +27,7 @@ Dev URL flags (with `?local=1`; state is kept in `localStorage` `sia:hduel:local
 - **Changing a rule**: raise `HDUEL_RULES` (`data.ts`) and `_hduel_rules()` (a new migration) together; a match started under the old number is refused ('old rules').
 - **Client** — `src/main.ts` (login, sound, boot), `src/ui/app.ts` (all HTML screens and the match flow), `src/board/scene.ts` (Phaser: the 3×3 prep grid with drag to move / merge, and the battle playback, which steps the same `Battle` and draws its events), `src/board/looks.ts` (which picture a unit uses), `src/net/api.ts` (Supabase or the `?local=1` save), `src/net/world.ts`.
 - **Counting**: AI 쉬움 is practice (no win, coin or mission). AI 보통 · 어려움 and saved decks count wins (unit picks), the coin and missions. Only saved-deck matches move the rating (+20 / −10).
-- **Art**: `looks.ts` globs `games/idle/public/art` at build time. A file `public/art/units/<unit id>_<star>.webp` overrides the placeholder for that unit and star with no code change. The six new knights are tinted idle rigs until their pictures exist; `ASSETS.md` lists what exists.
+- **Art**: `looks.ts` globs `games/idle/public/art` at build time. A file `public/art/units/<unit id>_<star>.webp` is used for that unit and star (`<unit id>_face.webp` for cards). All 59 new stage pictures and 7 card pictures are in (`ASSETS.md`: Scenario asset ids, prompt frames); the six new knights are single pictures, not rigs.
 - `vite.config.ts` has `resolve.dedupe: ['phaser']` and `tsconfig.json` maps `phaser` to this package, because `games/idle/src/battle/rig.ts` is imported from another package folder.
 - Music: `shared/audio/bgm/hduel/` holds the same two files as `idle` (the original game's field and boss tracks).
 
@@ -43,7 +44,7 @@ Dev URL flags (with `?local=1`; state is kept in `localStorage` `sia:hduel:local
 
 ## Art
 
-- 20 units × ★1–★4 = 80 pictures; 21 exist, 59 are new (`PRD.md` '그림 제작'). Until a picture exists, draw the nearest existing stage scaled / tinted so the game is playable with the 13 units that have art.
+- 20 units × ★1–★4 = 80 pictures; all exist (21 from the original game, 59 drawn with Scenario, `ASSETS.md`). A missing file falls back to the nearest existing stage scaled / tinted.
 - New pictures are made by the owner with Scenario (not SpriteCook), one unit per 1024×1024 picture, strict side view facing right, transparent, legs apart so it can be cut into a rig later — the rules and prompt frames are in the private `elemental-knights` repository, `docs/ART.md` and `docs/art_prompts/` (owner's PC: `C:\Claude\elemental-knights`, read only). Never generate them without being asked: they cost credits.
 - Keep the 1024 px originals outside `public/` (they are reused by other games); ship 256 px WebP. Record every asset id and prompt in `ASSETS.md`.
 - Boss pictures that exist: `elemental-knights/game/art/monsters/<id>.png` (six floor bosses), `game/art/tower/boss_side.png`, `game/art/wboss/boss_side.png`, `game/art/raid/boss_side.png`.
