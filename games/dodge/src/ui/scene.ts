@@ -77,7 +77,7 @@ const SPARE_TOP = 0.62;
 /** 탈락했다가 외야로 다시 선 선수가 보이게 되는 시간 (화면 시계 틱) */
 const APPEAR_TICKS = 20;
 /** pixelfx 효과 (shared/images/pixelfx): 맞음 · 필살 효과별 · 받기 · 탈락 · 필살 불꽃 꼬리. 크기는 세계 단위 배수 */
-const PFX = ['hit', 'crit', 'boom', 'zap', 'frost', 'splash', 'blunt', 'collect', 'poof', 'fireball'];
+const PFX = ['hit', 'crit', 'boom', 'zap', 'frost', 'splash', 'blunt', 'collect', 'poof', 'fireball', 'nova'];
 const PFX_HIT: Record<ShotEffect, [string, number]> = {
   none: ['crit', 1.5], blast: ['boom', 1.6], quake: ['crit', 1.5], stun: ['zap', 1.8], freeze: ['frost', 1.8], slow: ['splash', 1.8], pierce: ['crit', 1.7],
 };
@@ -238,11 +238,20 @@ export class Scene {
         this.shake = e.special ? 12 : 6;
       } else if (e.k === 'catch') {
         const q = m.p[e.p];
-        if (e.special) this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 110, t: 0, life: 60, text: '필살 받기!', color: '#FFD34D' });
+        if (e.just) {
+          // 저스트 캐치: 빛 고리가 퍼지고 글자가 뜬다 (pixelfx nova — 그림을 못 부르면 코드 고리만)
+          this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 128, t: 0, life: 70, text: e.special ? '저스트! 필살 받기!' : '저스트 캐치!', color: '#7FF3FF' });
+          this.fx.push({ kind: 'catch', x: q.x, y: q.y, z: 40, t: 0, life: 34, color: '#7FF3FF' });
+          this.pfx.play('nova', q.x, q.y, { z: 46, center: true, scale: 1.7 });
+          this.shake = Math.max(this.shake, 5);
+        } else if (e.special) this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 110, t: 0, life: 60, text: '필살 받기!', color: '#FFD34D' });
         if (!this.artFx(HIT_FX.catch, q.x, q.y, 46, e.special ? 1.25 : 0.9)) {
           this.fx.push({ kind: 'catch', x: q.x, y: q.y, z: 40, t: 0, life: 26, color: e.special ? '#FFD34D' : '#FFFFFF' });
           this.pfx.play('collect', q.x, q.y, { z: 0, scale: e.special ? 2 : 1.4 });
         }
+      } else if (e.k === 'throw' && e.just) {
+        const q = m.p[e.p];
+        this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 120, t: 0, life: 50, text: '반격슛!', color: '#7FF3FF' });
       } else if (e.k === 'quake') {
         // 땅울림: 그린 먼지 고리 (spfx) — 못 부르면 코드 고리 + pixelfx
         if (!this.artFx(SP_FX.quake, e.x, e.y, 14, 2.2, 0, 'spfx')) {
@@ -305,9 +314,10 @@ export class Scene {
     const k = dt * 60;
     this.clock += k;
     const frame = this.clock;
-    if (m.freeze === 0) this.pfx.update(dt);
+    const still = m.freeze > 0 && !!m.cut; // 필살 컷인으로 멈춘 동안만 효과도 선다 (저스트 캐치의 짧은 멈춤에는 효과가 그대로 간다)
+    if (!still) this.pfx.update(dt);
     c.save();
-    if (this.shake > 0 && m.freeze === 0 && !paused) {
+    if (this.shake > 0 && !still && !paused) {
       c.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
       this.shake *= Math.pow(0.85, k);
       if (this.shake < 0.5) this.shake = 0;
@@ -338,7 +348,7 @@ export class Scene {
     items.sort((a, d) => a.y - d.y);
     for (const it of items) it.draw();
     this.pfx.draw(c, this.pfxAt, (it) => it !== this.flame && !it.stop);
-    this.drawArtFx(m.freeze === 0 ? k : 0);
+    this.drawArtFx(still ? 0 : k);
     this.drawFx(k);
     c.restore();
     if (m.cut && !this.hideCut) this.cutin(m);
@@ -664,6 +674,15 @@ export class Scene {
       c.fill();
       c.stroke();
     }
+    if (q.just > 0 && !q.counter && q.st !== 'out') {
+      c.fillStyle = '#7FF3FF';
+      c.strokeStyle = INK;
+      c.lineWidth = 3;
+      c.font = `${Math.round(14 * f)}px Jua, sans-serif`;
+      c.textAlign = 'center';
+      c.strokeText('반격 준비!', hx, hy - 24 * f);
+      c.fillText('반격 준비!', hx, hy - 24 * f);
+    }
     if (q.counter) {
       c.fillStyle = '#FF4D6D';
       c.font = `${Math.round(14 * f)}px Jua, sans-serif`;
@@ -707,6 +726,15 @@ export class Scene {
     if (f?.kind === 'grow' && !f.free) r = BALL_R * (1 + 0.9 * Math.min(1, f.t / f.T));
     if (f?.kind === 'pulse' && !f.free) r = BALL_R * (1 + 0.6 * Math.sin((f.t / f.T) * Math.PI * 6));
     const sp = f?.special;
+    // 반격슛: 하늘색 잔상
+    if (b.mode === 'fly' && f?.just && !sp) {
+      for (let i = 1; i <= 3; i++) {
+        const u = Math.max(0, (f.t - i * 1.5) / f.T);
+        if (f.free || u <= 0) break;
+        const g = flightPos(f, u);
+        this.ballAt(g[0], g[1], g[2], r * (1 - i * 0.12), '#7FF3FF', 0.5 - i * 0.12, frame);
+      }
+    }
     // 필살 꼬리
     if (b.mode === 'fly' && sp) {
       // 화면 시계가 1틱 이상 갔을 때만 한 칸 (120Hz 화면에서 꼬리가 반 길이로 짧아지지 않게 · 멈춤 중엔 그대로)
@@ -734,7 +762,7 @@ export class Scene {
         for (const g of ghosts) this.ballAt(g[0], g[1], g[2], f.kind === 'rapid' ? BALL_R * 0.73 : r, sp.color, 0.85, frame);
       }
     } else { this.trail.length = 0; this.stopFlame(); }
-    this.ballAt(b.x, b.y, b.z, r, sp?.color ?? null, 1, frame);
+    this.ballAt(b.x, b.y, b.z, r, sp?.color ?? (b.mode === 'fly' && f?.just ? '#7FF3FF' : null), 1, frame);
   }
 
   /** 필살슛 불꽃 꼬리: 공 자리에 머리, 날아온 쪽으로 꼬리 (주인 2026-12-08: 시안의 불꽃이 작다 → 공 지름의 약 4배, 길이는 선수 키 정도) */

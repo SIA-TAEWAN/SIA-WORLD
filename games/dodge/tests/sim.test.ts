@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AI_LEVEL, CHARS, CHAR_IDS, COURT, LEAGUE, STEP_TICKS, TEAM_HOLD_LIMIT, YOKAI, ZODIAC_IDS, playerDef, unlockedByWins, type AiSkill } from '../src/game/data.ts';
+import { AI_LEVEL, CHARS, CHAR_IDS, COURT, JUST_SLOW, JUST_TICKS, LEAGUE, STEP_TICKS, TEAM_HOLD_LIMIT, YOKAI, ZODIAC_IDS, playerDef, unlockedByWins, type AiSkill } from '../src/game/data.ts';
 import { NO_PAD, areaOf, clampOutfield, createMatch, flightPos, giveBall, hittable, infieldX, step, specialNow, zoneClamp, type Flight, type Match, type Pad } from '../src/game/sim.ts';
 import { pvpSetup } from '../src/game/setup.ts';
 import { leagueSetup } from '../src/game/setup.ts';
@@ -264,6 +264,86 @@ describe('경기', () => {
       if (ev.some((e) => e.k === 'catch')) caught = true;
     }
     expect(caught).toBe(true);
+  });
+});
+
+describe('저스트 캐치', () => {
+  /** 상대가 던진 보통 공을 내 선수(소, 받기 창 11틱)가 닿기 left 틱 전에 받기를 누른다 → 받은 사건과 경기 */
+  function catchAt(left: number) {
+    const s = leagueSetup('easy', 3, { seed: 9, myTeam: team });
+    const m = createMatch(s);
+    m.kick = 0;
+    giveBall(m, 5);
+    m.p[5].x = COURT.mid + 70; m.p[5].y = COURT.h / 2;
+    m.p[1].x = COURT.mid - 80; m.p[1].y = COURT.h / 2;
+    m.p[0].y = 20; m.p[2].y = COURT.h - 20;
+    Object.assign(m.ai[5], { poss: m.ball.poss, plan: 'throw', wait: 0 });
+    for (let i = 0; i < 200; i++) {
+      const f = m.ball.fly;
+      const pad: Pad = m.ball.mode === 'fly' && f && f.team === 1 && f.T - f.t <= left ? { ...NO_PAD, catch: true } : NO_PAD;
+      const ev = step(m, [pad, null]);
+      const c = ev.find((e) => e.k === 'catch');
+      if (c && c.k === 'catch') return { m, c };
+      if (ev.some((e) => e.k === 'hit')) break;
+    }
+    return { m, c: null };
+  }
+  it('받기 창의 한가운데에 닿으면 저스트, 너무 이르거나 늦으면 보통 받기', () => {
+    const res = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((l) => catchAt(l).c);
+    const caught = res.filter((c) => c);
+    expect(caught.length).toBeGreaterThanOrEqual(6);
+    const just = caught.filter((c) => c!.just).length;
+    // 가운데 ± 1틱 = 3틱만 저스트
+    expect(just).toBe(3);
+    expect(caught.some((c) => c!.just === false)).toBe(true);
+  });
+  it('저스트 캐치: 잠깐 멈췄다가 느리게 가고, 3초 안에 던지면 반격슛 (받기 여유가 짧은 센 공)', () => {
+    const hit = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((l) => catchAt(l)).find((r) => r.c?.just);
+    expect(hit).toBeTruthy();
+    const m = hit!.m;
+    const q = m.p[hit!.c!.p];
+    expect(q.just).toBe(JUST_TICKS);
+    expect(m.freeze).toBeGreaterThan(0);
+    expect(m.slow).toBe(JUST_SLOW);
+    // 멈춤 + 느린 화면 동안은 반격 시간이 거의 줄지 않는다
+    const wait = m.freeze + JUST_SLOW + 1;
+    for (let i = 0; i < wait; i++) step(m, [NO_PAD, null]);
+    expect(m.slow).toBe(0);
+    expect(q.just).toBeGreaterThan(JUST_TICKS - JUST_SLOW);
+    const base = createMatch(leagueSetup('easy', 3, { seed: 9, myTeam: team }));
+    base.kick = 0; giveBall(base, q.i);
+    step(base, [{ ...NO_PAD, act: true }, null]);
+    const ev = step(m, [{ ...NO_PAD, act: true }, null]);
+    expect(ev.some((e) => e.k === 'throw' && e.just === true && e.shot === 'dash')).toBe(true);
+    expect(m.ball.fly?.just).toBe(true);
+    expect(m.ball.fly!.speed).toBeGreaterThan(base.ball.fly!.speed * 1.3);
+    expect(q.just).toBe(0);
+  });
+  it('반격 시간(3초)이 지나면 보통 던지기', () => {
+    const hit = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((l) => catchAt(l)).find((r) => r.c?.just)!;
+    const m = hit.m;
+    const q = m.p[hit.c!.p];
+    for (let i = 0; i < 400 && q.just > 0; i++) { m.ball.holdT = 0; m.ball.teamT = 0; step(m, [NO_PAD, null]); }
+    expect(q.just).toBe(0);
+    giveBall(m, q.i);
+    const ev = step(m, [{ ...NO_PAD, act: true }, null]);
+    expect(ev.some((e) => e.k === 'throw' && !e.just && e.shot === 'normal')).toBe(true);
+  });
+  it('AI 는 난이도가 높을수록 저스트 캐치를 더 자주 한다', () => {
+    const rate = (lv: 'easy' | 'hard') => {
+      let c = 0; let j = 0;
+      for (let s = 0; s < 14; s++) {
+        const st = leagueSetup(lv, 3, { seed: 300 + s, myTeam: team, cutin: 'off' });
+        st.human = [false, false];
+        st.teams[0].skill = AI_LEVEL[lv];
+        st.teams[1].skill = AI_LEVEL[lv];
+        for (const e of run(createMatch(st))) if (e.k === 'catch' && !e.special) { c++; if (e.just) j++; }
+      }
+      return j / Math.max(1, c);
+    };
+    const easy = rate('easy'); const hard = rate('hard');
+    expect(hard).toBeGreaterThan(easy);
+    expect(hard).toBeLessThan(0.6);
   });
 });
 

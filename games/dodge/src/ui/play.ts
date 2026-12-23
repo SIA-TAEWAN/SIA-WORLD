@@ -53,6 +53,8 @@ const COACH = {
   walk: '공까지 걸어가면 주워요 (조이스틱)',
   throw: '큰 [던지기] 버튼 → 가까운 상대에게 던져요',
   catch: '공이 와요! 닿기 직전에 큰 [받기] 버튼',
+  /** 저스트 캐치 뒤 (안내를 다 뗀 사람에게도, 반격슛이 남아 있는 동안) */
+  just: '저스트 캐치! 지금 [던지기] → 반격슛',
 } as const;
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -225,7 +227,9 @@ export class MatchView {
       const act = document.getElementById('cAct');
       if (act) { act.textContent = label; act.dataset.act = holding ? 'throw' : incoming ? 'catch' : 'duck'; }
     }
-    if (this.coached) {
+    if (my && my.just > 0 && holding && !my.counter && m.human[this.o.mySide]) this.paintCoach(COACH.just);
+    else if (!this.coached) this.paintCoach('');
+    else {
       const c = this.coached;
       // 공이 우리 내야에 떨어져 있다 (내가 주울 공)
       const area = areaOf(m.ball.x, m.ball.y);
@@ -246,7 +250,7 @@ export class MatchView {
     const el = $('coach');
     if (tip) setText(el, tip);
     el.classList.toggle('on', !!tip);
-    document.getElementById('cAct')?.classList.toggle('hintme', tip === COACH.throw || tip === COACH.catch);
+    document.getElementById('cAct')?.classList.toggle('hintme', tip === COACH.throw || tip === COACH.catch || tip === COACH.just);
     document.getElementById('cStick')?.classList.toggle('hintme', tip === COACH.walk || tip === COACH.kick);
   }
 
@@ -448,10 +452,16 @@ export class MatchView {
     if (!s) return;
     for (const e of ev) {
       switch (e.k) {
-        case 'throw': s.play(e.shot === 'normal' ? 'volleyHit' : 'tankFire'); break;
+        case 'throw': s.play(e.shot === 'normal' ? 'volleyHit' : 'tankFire'); if (e.just) s.play('boost', { volume: 0.7 }); break;
         case 'special': s.play('cutin'); break;
         case 'hit': s.play(e.special ? 'tankBoom' : 'survHurt'); if (this.o.vibrate && this.m.p[e.p].team === this.o.mySide && 'vibrate' in navigator) try { navigator.vibrate(40); } catch { /* 없음 */ } break;
-        case 'catch': s.play(e.special ? 'twelveRare' : 'blockPlace'); break;
+        case 'catch':
+          s.play(e.special ? 'twelveRare' : 'blockPlace');
+          if (e.just) {
+            s.play('blockPerfect', { delay: 0.05 });
+            if (this.o.vibrate && this.m.p[e.p].team === this.o.mySide && 'vibrate' in navigator) try { navigator.vibrate([20, 30, 20]); } catch { /* 없음 */ }
+          }
+          break;
         case 'glow': s.play('coin'); break;
         case 'out': s.play('survBossDown'); break;
         case 'whistle': s.play(e.why === 'start' ? 'raceGo' : e.why === 'end' ? 'goal' : 'raceFoul'); break;
