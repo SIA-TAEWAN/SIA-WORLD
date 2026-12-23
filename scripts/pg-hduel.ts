@@ -72,7 +72,7 @@ async function err(uid: string, sql: string, params: unknown[] = []): Promise<st
 const one = async (sql: string, params: unknown[] = []): Promise<any> => ((await db.query(sql, params)).rows as Row[])[0]?.r;
 
 
-import { K, STARTERS, UNIT_IDS, type OppKind } from '../supabase/functions/_shared/hduel/data.ts';
+import { HDUEL_RULES, K, STARTERS, UNIT_IDS, type OppKind } from '../supabase/functions/_shared/hduel/data.ts';
 import { aiDeck, botInputs, newMatch, verifyRun, type Input } from '../supabase/functions/_shared/hduel/match.ts';
 import { Rng } from '../supabase/functions/_shared/hduel/rng.ts';
 import { MISSIONS } from '../supabase/functions/_shared/hduel/missions.ts';
@@ -82,15 +82,16 @@ const svc = async (sql: string, params: unknown[] = []): Promise<any> => {
   try { return ((await db.query(sql, params)).rows as Row[])[0]?.r; } finally { await db.exec('reset role'); }
 };
 /** 한 판을 봇으로 끝까지 두고 서버에 보낸다 (hduel-finish 가 하는 일) */
-async function play(uid: string, deck: string[], opp: OppKind, age = '5 minutes'): Promise<any> {
-  const st = await as(uid, 'select public.hduel_start($1, $2, $3) as r', [deck, opp, 1]);
+async function play(uid: string, deck: string[], opp: OppKind, age = '5 minutes', target: string | null = null): Promise<any> {
+  const st = await as(uid, 'select public.hduel_start($1, $2, $3, $4) as r', [deck, opp, HDUEL_RULES, target]);
+  const level = Number(st.level ?? 0);
   const seed = Number(st.seed);
   const oppDeck: string[] = st.oppDeck ?? aiDeck(seed, opp);
-  const m = newMatch(seed, deck, oppDeck, opp);
+  const m = newMatch(seed, deck, oppDeck, opp, level);
   const rng = new Rng(seed ^ 77);
   const log: Input[] = [];
   for (let i = 0; i < 40 && m.phase !== 'over'; i++) log.push(...botInputs(m, rng));
-  const v = verifyRun(seed, deck, oppDeck, opp, log);
+  const v = verifyRun(seed, deck, oppDeck, opp, log, level);
   await db.query(`update public.hduel_runs set started_at = now() - $2::interval where id = $1`, [st.run, age]);
   const res = await svc('select public.hduel_finish_verified($1, $2, $3, $4) as r', [uid, st.run, { winner: v.winner, rounds: v.rounds, stats: v.stats }, JSON.stringify(log)]);
   return { st, v, res };
@@ -105,18 +106,18 @@ await db.query('update public.profiles set is_admin = true where id = $1', [admi
 ok((await one(`select value as r from public.app_settings where key = 'game_open:hduel'`)) === false, '처음에는 닫혀 있다 (game_open:hduel = false)');
 const s0 = await as(a, 'select public.hduel_state() as r');
 ok(s0.units.length === 5 && STARTERS.every((u) => s0.units.includes(u)) && s0.wins === 0 && s0.rating === 1000 && s0.nextPick === 1, '처음 상태: 시작 유닛 5 · 0승 · 1000점');
-ok((await err(a, 'select public.hduel_start($1, $2, 1) as r', [STARTERS, 'normal'])).includes('game closed'), '닫힌 게임은 시작할 수 없다');
-ok((await err(admin, 'select public.hduel_start($1, $2, 1) as r', [STARTERS, 'normal'])) === '', '관리자는 닫혀 있어도 시작한다');
+ok((await err(a, 'select public.hduel_start($1, $2, 3) as r', [STARTERS, 'normal'])).includes('game closed'), '닫힌 게임은 시작할 수 없다');
+ok((await err(admin, 'select public.hduel_start($1, $2, 3) as r', [STARTERS, 'normal'])) === '', '관리자는 닫혀 있어도 시작한다');
 await db.query(`update public.app_settings set value = 'true'::jsonb where key = 'game_open:hduel'`);
 
 // 시작 검사
-ok((await err(a, 'select public.hduel_start($1, $2, 2) as r', [STARTERS, 'normal'])).includes('old rules'), '규칙 번호가 다르면 old rules');
-ok((await err(a, 'select public.hduel_start($1, $2, 1) as r', [['k_fire', 'k_fire', 'k_wind', 'k_earth', 'b_slime'], 'normal'])).includes('bad deck'), '같은 유닛 둘은 bad deck');
-ok((await err(a, 'select public.hduel_start($1, $2, 1) as r', [['k_fire', 'k_water', 'k_wind', 'k_earth', 'b_dragon'], 'normal'])).includes('bad deck'), '없는 유닛은 bad deck');
-ok((await err(a, 'select public.hduel_start($1, $2, 1) as r', [STARTERS.slice(0, 4), 'normal'])).includes('bad deck'), '4장은 bad deck');
-ok((await err(a, `select public.hduel_start('{{k_fire,k_water,k_wind,k_earth,b_slime}}'::text[], $1, 1) as r`, ['normal'])).includes('bad deck'), '2차원 배열 덱은 bad deck');
-ok((await err(a, 'select public.hduel_start($1, $2, 1) as r', [STARTERS, 'boss'])).includes('bad deck'), '모르는 상대는 거절');
-ok((await err(a, 'select public.hduel_start($1, $2, 1) as r', [STARTERS, 'saved'])).includes('no opponent'), '다른 사람의 덱이 없으면 no opponent');
+ok((await err(a, 'select public.hduel_start($1, $2, 99) as r', [STARTERS, 'normal'])).includes('old rules'), '규칙 번호가 다르면 old rules');
+ok((await err(a, 'select public.hduel_start($1, $2, 3) as r', [['k_fire', 'k_fire', 'k_wind', 'k_earth', 'b_slime'], 'normal'])).includes('bad deck'), '같은 유닛 둘은 bad deck');
+ok((await err(a, 'select public.hduel_start($1, $2, 3) as r', [['k_fire', 'k_water', 'k_wind', 'k_earth', 'b_dragon'], 'normal'])).includes('bad deck'), '없는 유닛은 bad deck');
+ok((await err(a, 'select public.hduel_start($1, $2, 3) as r', [STARTERS.slice(0, 4), 'normal'])).includes('bad deck'), '4장은 bad deck');
+ok((await err(a, `select public.hduel_start('{{k_fire,k_water,k_wind,k_earth,b_slime}}'::text[], $1, 3) as r`, ['normal'])).includes('bad deck'), '2차원 배열 덱은 bad deck');
+ok((await err(a, 'select public.hduel_start($1, $2, 3) as r', [STARTERS, 'boss'])).includes('bad deck'), '모르는 상대는 거절');
+ok((await err(a, 'select public.hduel_start($1, $2, 3) as r', [STARTERS, 'saved'])).includes('no opponent'), '다른 사람의 덱이 없으면 no opponent');
 
 // 연습 (AI 쉬움): 아무것도 세지 않는다
 const e1 = await play(a, STARTERS, 'easy');
@@ -177,8 +178,8 @@ if (want !== 0) {
 // 끝내지 않고 나간 저장된 덱 대결 = 진 것 (그 상대와 오늘 처음일 때만 −10)
 const c = await signUp('dueld');
 await as(c, 'select public.hduel_state() as r');
-await as(c, 'select public.hduel_start($1, $2, 1) as r', [STARTERS, 'saved']);
-await as(c, 'select public.hduel_start($1, $2, 1) as r', [STARTERS, 'normal']);
+await as(c, 'select public.hduel_start($1, $2, 3) as r', [STARTERS, 'saved']);
+await as(c, 'select public.hduel_start($1, $2, 3) as r', [STARTERS, 'normal']);
 const cs = await as(c, 'select public.hduel_state() as r');
 ok(cs.rating === 990 && cs.rated === 1, '저장된 덱 대결을 버리고 새 판을 시작하면 −10');
 await db.query('delete from public.hduel_profiles where user_id = $1', [c]);
@@ -186,7 +187,33 @@ await db.query('delete from public.hduel_profiles where user_id = $1', [c]);
 await db.query(`update public.hduel_profiles set deck = $2, rated = 3, rating = 2000 where user_id = $1`, [admin, STARTERS]);
 ok(((await db.query('select * from public.hduel_ranking where user_id = $1', [admin])).rows as Row[]).length === 0, '관리자는 랭킹에 없다');
 await db.query('update public.hduel_profiles set deck = null where user_id = $1', [a]);
-ok((await err(b, 'select public.hduel_start($1, $2, 1) as r', [STARTERS, 'saved'])).includes('no opponent'), '관리자의 덱은 상대로 나오지 않는다');
+ok((await err(b, 'select public.hduel_start($1, $2, 3) as r', [STARTERS, 'saved'])).includes('no opponent'), '관리자의 덱은 상대로 나오지 않는다');
+
+// 도전의 탑 · 고른 사람의 덱 · 숙련
+{
+  const t = await signUp('duelt');
+  const f = await signUp('duelf');
+  await as(t, 'select public.hduel_state() as r');
+  await as(f, 'select public.hduel_state() as r');
+  ok((await err(t, 'select public.hduel_start($1, $2, $3, $4) as r', [STARTERS, 'friend', HDUEL_RULES, f])).includes('no opponent'), '덱을 저장하지 않은 사람은 고를 수 없다');
+  ok((await err(t, 'select public.hduel_start($1, $2, $3, $4) as r', [STARTERS, 'friend', HDUEL_RULES, t])).includes('no opponent'), '나 자신은 고를 수 없다');
+  await db.query('update public.hduel_profiles set deck = $2 where user_id = $1', [f, STARTERS]);
+  const ppl = await as(t, 'select public.hduel_people() as r');
+  ok(Array.isArray(ppl) && ppl.some((p: any) => p.id === f) && !ppl.some((p: any) => p.id === t || p.id === admin), '겨룰 사람 목록: 덱을 저장한 사람만, 나 · 관리자는 없다');
+  let towerWin = 0; let wins = 0; let level1 = 0;
+  for (let i = 0; i < 6; i++) {
+    const r = await play(t, STARTERS, 'tower', `${10 + i} minutes`);
+    if (i === 0) level1 = Number(r.st.level);
+    if (r.v.winner === 0) { towerWin++; wins++; }
+  }
+  const fr = await play(t, STARTERS, 'friend', '30 minutes', f);
+  if (fr.v.winner === 0) wins++;
+  const ts = await as(t, 'select public.hduel_state() as r');
+  ok(level1 === 1 && ts.tower === towerWin, `도전의 탑: 1단계부터, 이긴 만큼 오른다 (${towerWin}단계)`);
+  ok(fr.st.kind === 'friend' && fr.st.oppName !== null && fr.res.delta === 0 && ts.rating === 1000 && ts.rated === 0, '고른 사람의 덱: 랭킹 점수는 그대로');
+  ok(ts.wins === wins && STARTERS.every((u) => (ts.mastery[u] ?? 0) === wins), `숙련: 이긴 판마다 덱의 유닛 +1 (${wins}승)`);
+  coins += 0;
+}
 
 // 미션 표 · 코인 최소 시간 · 주말 이벤트 · 업적 줄
 const mc = await one(`select public._mission_const('hduel') as r`);

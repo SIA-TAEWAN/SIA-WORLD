@@ -10,6 +10,8 @@ interface Part { name: string; parent: string; z: number; pivot: number[]; offse
 interface Extra { name: string; frame: string; bone: string; pos: number[]; z: number; grip?: number[]; scale?: number | number[]; rot?: number; weapon?: boolean; sway?: number; bob?: number; modulate?: string }
 interface RigData { size: number[]; scale: number; frames: Record<string, number[]>; parts: Part[]; extras: Record<string, Extra[]> }
 const DATA = RIGS as unknown as Record<string, RigData>;
+/** 다른 게임이 제 뼈대를 더한다 (같은 모양의 rigs.gen.json) */
+export function registerRigs(extra: unknown): void { Object.assign(DATA, extra as Record<string, RigData>); }
 
 export type AttackKind = 'slash' | 'thrust' | 'slam' | 'cast' | 'combo' | 'spin';
 const ATTACK_TIMES: Record<AttackKind, number> = { slash: 0.34, thrust: 0.34, slam: 0.46, spin: 0.44, cast: 0.5, combo: 0.5 };

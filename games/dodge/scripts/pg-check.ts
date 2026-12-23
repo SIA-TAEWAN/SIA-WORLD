@@ -329,23 +329,165 @@ p = (await report(b, 'room10', 1, a, b, a, 'normal')).ok;
 ok(p?.status === 'done', `begin 없이 두 보고 → 정산 ${JSON.stringify(p)}`);
 ok(err(await call(a, 'select public.dodge_pvp_report($1, $2, $3, $4, $5, $6, $7, $8) r', ['room11', 1, a, b, a, 'normal', { big: 'x'.repeat(3000) }, TEAM]), 'bad score'), '너무 큰 score 거절');
 
+// ---- 3판 2선승 세트제 (…_dodge_fun.sql) ----
+const begin2 = (u: string, level: string, stage: number, sets: number, team: string[] = TEAM) =>
+  call(u, 'select public.dodge_league_begin($1, $2, $3, $4) r', [level, stage, team, sets]);
+ok(err(await begin2(a, 'easy', 1, 3), 'bad sets') && err(await begin2(a, 'easy', 1, 0), 'bad sets'), '세트 수는 1 · 2 만');
+r = (await begin2(a, 'easy', 1, 2)).ok;
+await backdate(r.run, 12);
+f = (await finish(a, r.run, true, { ...STATS, sets: 2, oppSets: 0 })).ok;
+ok(f?.recorded === false && f.reason === 'too fast', `3판 2선승을 12초에 이김 = 너무 빠름 ${JSON.stringify(f)}`);
+r = (await begin2(a, 'easy', 1, 2)).ok;
+await backdate(r.run, 90);
+f = (await finish(a, r.run, true)).ok;
+ok(f?.reason === 'bad stats', '3판 2선승 이김인데 세트 수가 없음');
+r = (await begin2(a, 'easy', 1, 2)).ok;
+await backdate(r.run, 90);
+f = (await finish(a, r.run, true, { ...STATS, sets: 2, oppSets: 2 })).ok;
+ok(f?.reason === 'bad stats', '둘 다 2세트는 없다');
+r = (await begin2(a, 'easy', 1, 2)).ok;
+await backdate(r.run, 90);
+f = (await finish(a, r.run, true, { ...STATS, sets: 3, oppSets: 0 })).ok;
+ok(f?.reason === 'bad stats', '세트 3개는 범위 밖');
+r = (await begin2(a, 'easy', 1, 2)).ok;
+await backdate(r.run, 90);
+f = (await finish(a, r.run, true, { ...STATS, sec: 1801, sets: 2, oppSets: 1 })).ok;
+ok(f?.reason === 'bad stats', '세 세트 합 1800초 넘음');
+r = (await begin2(a, 'easy', 1, 2)).ok;
+await backdate(r.run, 90);
+await ageCoins(a);
+let coins0 = (await state(a)).ok.siaCoins;
+f = (await finish(a, r.run, true, { ...STATS, sec: 1500, sets: 2, oppSets: 1 })).ok;
+ok(f?.recorded === true && f.won === true && f.gotCoin === true && f.siaCoins === coins0 + 1, `3판 2선승 이김: 기록 + 해피코인은 경기당 1개 ${JSON.stringify(f)}`);
+r = (await begin2(a, 'easy', 1, 2)).ok;
+await backdate(r.run, 90);
+await ageCoins(a);
+f = (await finish(a, r.run, false, { ...LOSS, sets: 1, oppSets: 2 })).ok;
+ok(f?.recorded === true && f.won === false && f.gotCoin === true && f.siaCoins === coins0 + 2, `3판 2선승 짐 ${JSON.stringify(f)}`);
+r = (await start(a, 'easy', 1)).ok;
+await backdate(r.run, 12);
+await ageCoins(a);
+f = (await finish(a, r.run, true)).ok;
+ok(f?.recorded === true && (await db.query('select sets from public.dodge_runs where id = $1', [r.run])).rows[0]['sets'] === 1, '옛 이름(dodge_league_start)은 단판 그대로: 12초 이김도 기록');
+
+// ---- 유니폼 ----
+const setUni = (u: string, id: string) => call(u, 'select public.dodge_set_uniform($1) r', [id]);
+await state(c);
+await setProfile(c, 'pvp_wins = 1');
+s = (await state(c)).ok;
+ok(s?.uniform === 'blue' && JSON.stringify(s.uniforms) === '["blue"]' && s.streakBest === 0 && s.streakRank === null, `처음 유니폼 ${JSON.stringify([s?.uniform, s?.uniforms, s?.streakBest])}`);
+ok(err(await setUni(c, 'red'), 'bad uniform') && err(await setUni(c, 'gold'), 'locked uniform'), '모르는 색 · 잠긴 색');
+s = (await state(a)).ok;
+ok(s?.uniforms.includes('purple') && !s.uniforms.includes('gold') && !s.uniforms.includes('green'), `보통 우승 = 보라 ${JSON.stringify(s?.uniforms)}`);
+ok((await setUni(a, 'purple')).ok?.uniform === 'purple' && (await state(a)).ok.uniform === 'purple', '연 색으로 바꿈');
+s = (await state(b)).ok;
+ok(s?.uniforms.includes('green') && s.uniforms.includes('gold') && !s.uniforms.includes('purple'), `쉬움 · 어려움 우승 = 초록 · 금색 ${JSON.stringify(s?.uniforms)}`);
+await setProfile(c, 'pvp_wins = 5');
+ok(JSON.stringify((await state(c)).ok.uniforms) === '["blue","orange"]', '대전 5승 = 주황');
+await setProfile(c, 'pvp_wins = 20');
+ok((await state(c)).ok.uniforms.includes('pink'), '대전 20승 = 분홍');
+ok((await state(adm)).ok.uniforms.length === 8, '관리자는 모든 색');
+// 조건이 사라진 색(값을 손으로 바꾼 경우)은 파랑으로 보인다
+await setProfile(c, `uniform = 'gold'`);
+ok((await state(c)).ok.uniform === 'blue', '안 열린 색이 저장돼 있으면 파랑');
+
+// ---- 연승전 ----
+const sStart = (u: string, team: string[] = TEAM) => call(u, 'select public.dodge_streak_start($1) r', [team]);
+const sFinish = (u: string, run: string, won: boolean, out: string[] = [], stats: unknown = won ? STATS : LOSS) =>
+  call(u, 'select public.dodge_streak_finish($1, $2, $3, $4) r', [run, won, stats, out]);
+const sWin = async (u: string, run: string, out: string[] = []) => { await backdate(run, 60); await ageCoins(u); return (await sFinish(u, run, true, out)).ok; };
+ok(err(await sStart(c, ['rat', 'ox', 'tiger', 'horse']), 'locked character') && err(await sStart(c, ['rat', 'ox']), 'bad team'), '연승전 팀 검사');
+let st = (await sStart(c)).ok;
+ok(typeof st?.streak === 'string' && st.wins === 0 && st.next?.n === 1 && st.next.level === 'easy' && st.next.stage >= 1 && st.next.stage <= 8
+  && Number.isInteger(st.next.seed), `연승전 시작 ${JSON.stringify(st)}`);
+ok(err(await finish(c, st.next.run, true), 'no run'), '연승전 판은 리그 끝으로 못 닫음');
+ok(err(await sFinish(a, st.next.run, true), 'no run'), '남의 연승전 판');
+let sf = (await sFinish(c, st.next.run, true)).ok;
+ok(sf?.recorded === false && sf.reason === 'too fast' && sf.ended === true && sf.next === null && sf.gotCoin === false, `바로 이김 = 너무 빠름, 연승전 끝 ${JSON.stringify(sf)}`);
+ok((await sFinish(c, st.next.run, true)).ok?.reason === 'done', '끝난 연승전 판');
+st = (await sStart(c)).ok;
+coins0 = (await state(c)).ok.siaCoins;
+sf = await sWin(c, st.next.run, ['rat', 'ox']);
+ok(sf?.recorded === true && sf.won === true && sf.ended === false && sf.wins === 1 && sf.best === 1 && sf.newBest === true
+  && JSON.stringify(sf.out) === '["ox"]' && sf.next?.n === 2 && sf.next.level === 'easy' && sf.gotCoin === true && sf.siaCoins === coins0 + 1 && sf.streakRank === 1,
+  `1승: 탈락 둘 중 앞 한 명이 돌아옴 ${JSON.stringify(sf)}`);
+const sf0 = await sWin(c, st.next.run, []);
+ok(sf0?.reason === 'done', '지난 판을 다시 보내면 그대로');
+let sfb = (await (async () => { await backdate(sf.next.run, 60); return sFinish(c, sf.next.run, true, ['rat']); })()).ok;
+ok(sfb?.recorded === false && sfb.reason === 'bad stats' && sfb.ended === true, `빠진 채 시작한 선수가 명단에 없음 → 거절 ${JSON.stringify(sfb)}`);
+st = (await sStart(c)).ok;
+await backdate(st.next.run, 60);
+ok((await sFinish(c, st.next.run, true, ['rat', 'horse'])).ok?.reason === 'bad stats', '내 팀이 아닌 선수');
+st = (await sStart(c)).ok;
+await backdate(st.next.run, 60);
+ok((await sFinish(c, st.next.run, true, TEAM)).ok?.reason === 'bad stats', '4명 탈락인데 이김');
+st = (await sStart(c)).ok;
+await backdate(st.next.run, 60);
+ok((await sFinish(c, st.next.run, true, ['rat', 'rat'])).ok?.reason === 'bad stats', '겹친 명단');
+// 3연승 → 보통 단계 · 청록 유니폼, 그다음 지면 끝
+st = (await sStart(c)).ok;
+sf = await sWin(c, st.next.run, []);
+sf = await sWin(c, sf.next.run, ['tiger']);
+ok(sf?.wins === 2 && JSON.stringify(sf.out) === '[]' && sf.next?.n === 3 && sf.next.level === 'normal', `2승 뒤 3번째는 보통 ${JSON.stringify(sf)}`);
+sf = await sWin(c, sf.next.run, ['rat', 'ox', 'tiger']);
+ok(sf?.wins === 3 && sf.best === 3 && JSON.stringify(sf.out) === '["ox","tiger"]' && sf.uniforms.includes('teal'), `3연승 = 청록, 둘이 빠진 채 다음 경기 ${JSON.stringify(sf)}`);
+sf = await sWin(c, sf.next.run, ['ox', 'tiger']);
+sf = await sWin(c, sf.next.run, ['tiger']);
+ok(sf?.wins === 5 && sf.next?.n === 6 && sf.next.level === 'hard', `6번째부터 어려움 ${JSON.stringify(sf)}`);
+await backdate(sf.next.run, 60);
+await ageCoins(c);
+coins0 = (await state(c)).ok.siaCoins;
+const lost = (await sFinish(c, sf.next.run, false, TEAM)).ok;
+ok(lost?.recorded === true && lost.won === false && lost.ended === true && lost.wins === 5 && lost.best === 5 && lost.next === null
+  && lost.gotCoin === true && lost.siaCoins === coins0 + 1, `지면 끝 (진 경기도 끝낸 경기 1개) ${JSON.stringify(lost)}`);
+s = (await state(c)).ok;
+ok(s?.streakBest === 5 && s.streakRank === 1 && s.uniforms.includes('teal') && !s.uniforms.includes('white'), `최고 연승 ${JSON.stringify([s?.streakBest, s?.streakRank, s?.uniforms])}`);
+// 해피코인: 연승전도 끝낸 경기마다 1개뿐 (run:<id> 한 줄)
+const sc = (await db.query(`select count(*)::int n, count(distinct l.ref)::int d from public.sia_coin_logs l join public.dodge_runs u on l.ref = 'run:' || u.id::text
+  where l.user_id = $1 and l.game = 'dodge' and u.streak is not null`, [c])).rows[0] as Row;
+const sr = (await db.query(`select count(*)::int n from public.dodge_runs where user_id = $1 and streak is not null and finished_at is not null and stats is not null and (won or started_at < finished_at - interval '20 seconds')`, [c])).rows[0] as Row;
+ok(sc.n === sc.d && sc.n >= 7 && sc.n <= sr.n, `연승전 코인은 끝낸 경기마다 한 번 ${JSON.stringify([sc, sr])}`);
+// 새로 시작하면 열려 있던 연승전은 끝난다 · 나가기도 끝낸다
+st = (await sStart(c)).ok;
+const st2 = (await sStart(c)).ok;
+ok((await db.query('select ended_at is not null e from public.dodge_streaks where id = $1', [st.streak])).rows[0]['e'] === true
+  && (await db.query('select finished_at is not null e, won from public.dodge_runs where id = $1', [st.next.run])).rows[0]['e'] === true, '새 연승전을 시작하면 앞의 것은 끝');
+await call(c, 'select public.dodge_forfeit($1) r', [st2.next.run]);
+ok((await db.query('select ended_at is not null e from public.dodge_streaks where id = $1', [st2.streak])).rows[0]['e'] === true, '나가기 = 연승전 끝');
+await backdate(st2.next.run, 60);
+ok((await sFinish(c, st2.next.run, true)).ok?.reason === 'done', '나간 연승전 판은 못 끝냄');
+// 랭킹: 관리자 제외, 최고 연승 순
+st = (await sStart(adm, ['pig', 'dog', 'cat', 'rooster'])).ok;
+await sWin(adm, st.next.run, []);
+st = (await sStart(a)).ok;
+await sWin(a, st.next.run, []);
+const kr = await as(null, `select nickname, place, wins, total from public.dodge_ranking where mode = 'streak' order by place`);
+ok(kr.length === 2 && kr[0].nickname === 'dodgec' && kr[0].wins === 5 && kr[1].nickname === 'dodgea' && kr[1].wins === 1 && kr[0].total === 2, `연승전 랭킹 (관리자 제외) ${JSON.stringify(kr)}`);
+ok((await as(null, `select count(*)::int n from public.dodge_ranking where mode = 'league'`))[0].n === 2, '리그 랭킹은 그대로');
+await db.exec(`update public.app_settings set value = 'false'::jsonb where key = 'game_open:dodge'`);
+ok(err(await sStart(a), 'game closed') && err(await begin2(a, 'easy', 1, 2), 'game closed'), '닫히면 연승전 · 세트 경기 시작 못 함');
+await db.exec(`update public.app_settings set value = 'true'::jsonb where key = 'game_open:dodge'`);
+
 // ---- 주말 이벤트 · 캐릭터 게임 목록 ----
 ok((await db.query(`select plays from public._weekend_games() where id = 'dodge'`)).rows[0]?.['plays']?.[0] === 'dodge', '주말 이벤트 후보에 dodge');
-ok((await db.query(`select count(*)::int n from public._weekend_games()`)).rows[0]['n'] === 28, '주말 이벤트 후보 28개 (예전 24 + dodge · siege · yokai · hive)');
+ok((await db.query(`select count(*)::int n from public._weekend_games()`)).rows[0]['n'] >= 28, '주말 이벤트 후보 28개 이상 (예전 24 + dodge · siege · yokai · hive, 그 뒤 게임이 더 붙는다)');
 ok((await db.query(`select 'dodge' = any(public._character_games()) r`)).rows[0]['r'] === true, '_character_games 에 dodge');
 
 // ---- 권한 ----
-for (const t of ['dodge_profiles', 'dodge_runs', 'dodge_pvp']) {
+for (const t of ['dodge_profiles', 'dodge_runs', 'dodge_pvp', 'dodge_streaks']) {
   ok(err(await call(a, `select count(*) r from public.${t}`), 'permission'), `${t} 직접 읽기 막힘`);
   ok(err(await call(a, `delete from public.${t} returning 1 r`), 'permission'), `${t} 직접 지우기 막힘`);
 }
 ok(err(await call(a, `insert into public.dodge_profiles (user_id) values ($1) returning 1 r`, [a]), 'permission'), 'dodge_profiles 직접 넣기 막힘');
 ok(err(await call(a, `insert into public.dodge_pvp (room, match, host, guest) values ('x', 1, $1, $2) returning 1 r`, [a, b]), 'permission'), 'dodge_pvp 직접 넣기 막힘');
-for (const fn of [`_dodge_pvp_try('room1', 1, '${a}', '${b}')`, `_dodge_pvp_sweep('${a}')`, `_cat_progress_dodge('${a}')`, '_dodge_const()', `_dodge_row('${a}')`]) {
+for (const fn of [`_dodge_pvp_try('room1', 1, '${a}', '${b}')`, `_dodge_pvp_sweep('${a}')`, `_cat_progress_dodge('${a}')`, '_dodge_const()', `_dodge_row('${a}')`,
+  `_dodge_uniforms('${a}')`, '_dodge_uniform_ids()', '_dodge_streak_next(gen_random_uuid())', '_dodge_streak_level(1)', `_dodge_stats_ok('{}'::jsonb)`]) {
   ok(err(await call(a, `select public.${fn} r`), 'permission'), `${fn} 직접 못 부름`);
 }
 for (const q of ['select public.dodge_state() r', `select public.dodge_league_start('easy', 1, array['rat','ox','tiger','rabbit']) r`,
-  `select public.dodge_pvp_settle() r`, `select public.dodge_forfeit(gen_random_uuid()) r`]) {
+  `select public.dodge_pvp_settle() r`, `select public.dodge_forfeit(gen_random_uuid()) r`,
+  `select public.dodge_league_begin('easy', 1, array['rat','ox','tiger','rabbit'], 2) r`, `select public.dodge_streak_start(array['rat','ox','tiger','rabbit']) r`,
+  `select public.dodge_streak_finish(gen_random_uuid(), true, '{}'::jsonb, '{}'::text[]) r`, `select public.dodge_set_uniform('blue') r`]) {
   ok(err(await call(null, q), 'permission'), `로그인 안 하면 못 부름: ${q}`);
 }
 ok((await db.query(`select value from shipped_open where key = 'game_open:dodge'`)).rows[0]?.['value'] === false, '닫힌 채로 시작');

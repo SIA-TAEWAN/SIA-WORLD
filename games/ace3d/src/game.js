@@ -3,6 +3,7 @@
  * 규칙 숫자 가운데 기록에 쓰는 것(제한 시간 · 점수)만 rules.ts 에 있다. ctx 는 main.ts 가 만든다 (서버 · 소리 · 가로 화면).
  */
 import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -56,6 +57,8 @@ export function startGame(ctx) {
   const SKIES = {
     dusk: { top: 0x2b4a86, hor: 0xf0a27a, sun: 0xffc48a, dir: [-0.55, 0.2, -0.8], sea: 0x1d5560, light: 3.2, amb: 0.75, exp: 0.95, cloud: 0xffe9d6 },
     noon: { top: 0x1c62b8, hor: 0xb9d8ea, sun: 0xfff4dc, dir: [0.5, 0.75, -0.4], sea: 0x0f5f7c, light: 3.4, amb: 0.9, exp: 0.85, cloud: 0xffffff },
+    dawn: { top: 0x4a78c0, hor: 0xf6c6b0, sun: 0xffe2c0, dir: [0.75, 0.16, 0.5], sea: 0x2a6a80, light: 3, amb: 0.85, exp: 0.9, cloud: 0xfff0e6 },
+    ember: { top: 0x3a2a4a, hor: 0xd8603a, sun: 0xff9a5a, dir: [-0.3, 0.1, -0.9], sea: 0x3a2f3a, light: 2.8, amb: 0.8, exp: 0.95, cloud: 0xf0b090 },
     storm: { top: 0x33424f, hor: 0xa9b3ad, sun: 0xf4e6c4, dir: [0.6, 0.35, -0.7], sea: 0x2a4a4d, light: 2, amb: 1, exp: 0.85, cloud: 0xc9ced0 },
   };
   const skyMat = new T.ShaderMaterial({
@@ -857,6 +860,50 @@ export function startGame(ctx) {
   const P = { pos: V(), q: new T.Quaternion(), h: 0, p: 0, b: 0, sp: 200, thr: 0.5, hp: 100, fwd: V(0, 0, -1), vel: V(), r: 9, ix: 0, iy: 0, iz: 0 };
   P.mesh = jet({ main: 0xd9dde0, trim: 0xff5a3c });
   scene.add(P.mesh);
+  /* ---------- 기체 모델 파일 (public/models/*.glb, ASSETS.md) ---------- */
+  // 받는 동안 · 못 받으면 코드로 만든 기체가 그대로 보인다. 받으면 그 자리에 끼운다 (엔진 불빛만 남기고).
+  // MODELS: 길이를 len 으로 맞추고, turn 만큼 돌려 기수를 -Z 로. glow = 엔진 불빛 자리 [x, y, z]
+  const MODELS = {
+    player: { file: 'player.glb', len: 20, turn: -PI / 2, glow: [1.0, 0.1, 9.6] },
+    fighter: { file: 'enemy.glb', len: 20, turn: -PI / 2, glow: [0, 0, 9.6] },
+    // 흑풍: 탈취된 같은 기종 (플레이어 기체를 검게)
+    ace: { file: 'player.glb', len: 21, turn: -PI / 2, glow: [1.0, 0.1, 10], tint: 0x4a4650 },
+  };
+  /** 모델 파일은 한 번만 받는다: id → 기수를 -Z 로 돌리고 길이를 맞춘 묶음 (기체마다 clone — 모양 · 재질은 같이 쓴다) */
+  const modelCache = {};
+  function loadModel(id) {
+    const m = MODELS[id];
+    return (modelCache[id] ??= new GLTFLoader().loadAsync(new URL(`models/${m.file}`, document.baseURI).href).then((g) => {
+      const o = g.scene,
+        box = new T.Box3().setFromObject(o),
+        k = m.len / max(box.max.x - box.min.x, box.max.z - box.min.z);
+      o.position.copy(box.getCenter(V())).multiplyScalar(-k);
+      o.scale.setScalar(k);
+      o.traverse((x) => {
+        if (!x.isMesh) return;
+        x.material.envMapIntensity = 0.9;
+        if (m.tint) x.material.color.set(m.tint);
+      });
+      const hold = new T.Group();
+      hold.rotation.y = m.turn;
+      hold.add(o);
+      return hold;
+    }));
+  }
+  function useModel(group, id) {
+    loadModel(id).then(
+      (hold) => {
+        const fl = group.userData.fl,
+          m = MODELS[id];
+        for (const c of [...group.children]) if (!fl.includes(c)) group.remove(c);
+        fl.forEach((f, i) => f.position.set((i ? 1 : -1) * m.glow[0], m.glow[1], m.glow[2]));
+        group.add(hold.clone());
+        if (ctx.test) (window.__t.model ??= {})[id] = true;
+      },
+      () => {},
+    );
+  }
+  useModel(P.mesh, 'player');
   let foes = [],
     mis = [],
     flares = [],
@@ -877,7 +924,7 @@ export function startGame(ctx) {
   const dirOf = (h, p, o = V()) => o.set(-sin(h) * cos(p), sin(p), -cos(h) * cos(p));
   const TYPES = {
     fighter: { n: 'MK-7', hp: 60, r: 13, sp: 205, turn: 0.62, score: 500, make: () => jet({ main: 0x5c6470, trim: 0xb5322a }) },
-    ace: { n: '흑풍', hp: 240, r: 13, sp: 255, turn: 0.9, score: 3000, make: () => jet({ main: 0x24242a, trim: 0xf2b632, ace: 1 }) },
+    ace: { n: '흑풍', hp: 480, r: 13, sp: 255, turn: 0.9, score: 3000, make: () => jet({ main: 0x24242a, trim: 0xf2b632, ace: 1 }) },
     bomber: { n: 'B-31', hp: 120, r: 27, sp: 78, turn: 0.15, score: 1200, make: bomber },
     ship: { n: '호위함', hp: 120, r: 38, sp: 6, turn: 0, score: 1000, make: ship },
   };
@@ -922,15 +969,20 @@ export function startGame(ctx) {
     }
     dirOf(e.h, 0, e.fwd);
     e.mesh.position.copy(e.pos);
+    if (MODELS[type]) useModel(e.mesh, type);
     scene.add(e.mesh);
     foes.push(e);
     return e;
   }
   const say = (w, t) => msgs.push([w, t]);
+  // 시나리오: 앞 임무를 끝내야 다음 임무가 열린다 (서버 ace3d_start 도 본다). story = 출격 전 브리핑
+  const escort = { main: false };
+  const cityCheck = () => foes.some((e) => e.type == 'bomber' && hypot(e.pos.x - CITY.x, e.pos.z - CITY.z) < 900) && '폭격기가 도시에 도달했습니다';
   const MISSIONS = [
     {
       ...MISSION[0],
       d: '침범한 적 전투기 편대를 모두 격추',
+      story: '해 질 무렵, 국적을 밝히지 않은 전투기 편대가 하늬 제도 영공을 넘었다. 경고 방송에도 응답이 없다. 요격 편대 적란운의 첫 실전이다.',
       sky: 'dusk',
       start: [0, 1300, 6500, 0],
       goal: '적기 전부 격추',
@@ -953,37 +1005,93 @@ export function startGame(ctx) {
     {
       ...MISSION[1],
       d: '폭격기 4대가 도시에 닿기 전에 저지',
+      story: '어제의 편대는 정찰이었다. 오늘은 폭격기 4대가 호위기를 달고 수도로 곧장 날아온다. 한 대라도 도시 상공에 들어오면 끝이다.',
       sky: 'noon',
       start: [0, 1500, 4600, 0],
       goal: '폭격기 전부 격추',
       waves: [
         () => {
           for (let i = 0; i < 4; i++) spawn('bomber', -1100 + i * 720, 1500 + (i % 2) * 160, -9800 - (i % 2) * 500);
-          for (let i = 0; i < 3; i++) spawn('fighter', -900 + i * 900, 2000, -7600, PI, { main: false });
+          for (let i = 0; i < 3; i++) spawn('fighter', -900 + i * 900, 2000, -7600, PI, escort);
           say('관제소', '폭격기 4대가 도시로 향합니다. 호위기보다 폭격기를 먼저 노리십시오.');
         },
       ],
-      check() {
-        return foes.some((e) => e.type == 'bomber' && hypot(e.pos.x - CITY.x, e.pos.z - CITY.z) < 900) && '폭격기가 도시에 도달했습니다';
-      },
+      check: cityCheck,
     },
     {
       ...MISSION[2],
-      d: '호위함대를 침몰시키고 적 에이스와 대결',
-      sky: 'storm',
+      d: '폭격기를 띄운 적 함대를 찾아 격침',
+      story: '폭격기는 서쪽 바다의 함대에서 떴다. 새벽안개가 걷히기 전에 호위함 4척을 가라앉혀 다음 공습을 막는다. 함대의 대공 미사일을 조심할 것.',
+      sky: 'dawn',
       start: [0, 1200, 9500, 0.6],
-      goal: '함대 격침 후 에이스 격추',
+      goal: '호위함 전부 격침',
       waves: [
         () => {
           for (let i = 0; i < 4; i++) spawn('ship', -5600 + (i % 2) * 1100, 0, 1500 + floor(i / 2) * 1300, rnd(0, 6));
-          for (let i = 0; i < 2; i++) spawn('fighter', -5200 + i * 700, 1500, 2500, PI, { main: false });
-          say('관제소', '적 함대를 확인했습니다. 대공 미사일에 주의하십시오.');
+          for (let i = 0; i < 3; i++) spawn('fighter', -5600 + i * 600, 1500, 2300, PI, escort);
+          say('관제소', '적 함대를 확인했습니다. 플레어를 아끼지 마십시오.');
+        },
+      ],
+    },
+    {
+      ...MISSION[3],
+      d: '유인 편대를 뚫고 폭격기 본대를 저지',
+      story: '함대를 잃은 적이 남은 전력을 모두 띄웠다. 전투기 편대가 먼저 우리를 끌어내고, 그 뒤로 폭격기 본대가 온다. 속지 말고 둘 다 막아라.',
+      sky: 'dusk',
+      start: [0, 1500, 5200, 0],
+      goal: '전투기 4대 격추 후 폭격기 3대 격추',
+      waves: [
+        () => {
+          for (let i = 0; i < 4; i++) spawn('fighter', -1200 + i * 800, 1600 + (i % 2) * 300, -2200);
+          say('관제소', '전투기 4대가 먼저 들어옵니다. 빨리 정리하십시오.');
+        },
+        () => {
+          for (let i = 0; i < 3; i++) spawn('bomber', -800 + i * 800, 1600, -9500 - (i % 2) * 400);
+          for (let i = 0; i < 2; i++) spawn('fighter', -500 + i * 1000, 2100, -7800, PI, escort);
+          say('관제소', '북쪽에서 폭격기 3대! 본대입니다. 도시로 향하고 있습니다.');
+        },
+      ],
+      check: cityCheck,
+    },
+    {
+      ...MISSION[4],
+      d: '폭풍 속 적 주력 함대와 호위기를 모두 격파',
+      story: '적 주력 함대가 폭풍을 틈타 동쪽 해협으로 들어왔다. 시야가 나쁘고 대공 미사일이 겹겹이다. 함정 6척과 호위기를 남김없이 정리한다.',
+      sky: 'storm',
+      start: [2000, 1300, 9800, -0.5],
+      goal: '함정 6척과 전투기 4대 격파',
+      waves: [
+        () => {
+          for (let i = 0; i < 3; i++) spawn('ship', 5200 + i * 2300, 0, 3000 + (i % 2) * 2300, rnd(0, 6));
+          for (let i = 0; i < 2; i++) spawn('fighter', 6000 + i * 800, 1500, 3000);
+          say('관제소', '전위 함대 3척입니다. 낮게 들어가 한 척씩 잡으십시오.');
+        },
+        () => {
+          for (let i = 0; i < 3; i++) spawn('ship', 9800 + (i % 2) * 1800, 0, -1500 - i * 2300, rnd(0, 6));
+          for (let i = 0; i < 2; i++) spawn('fighter', P.pos.x - 500 + i * 1000, 2200, P.pos.z - 5200);
+          say('관제소', '북동쪽에 본대 3척, 그리고 요격기 2대가 올라옵니다.');
+        },
+      ],
+    },
+    {
+      ...MISSION[5],
+      d: '탈취된 시제기를 모는 에이스 흑풍과 결전',
+      story: '함대가 무너지자 마지막 카드가 나왔다. 우리 시제기를 탈취해 검게 칠한 에이스, 흑풍. 같은 기체, 다른 조종사다. 여기서 끝낸다.',
+      sky: 'ember',
+      start: [0, 1500, 6500, 0],
+      goal: '전투기 4대와 흑풍 격추',
+      gap: 6,
+      waves: [
+        () => {
+          for (let i = 0; i < 4; i++) spawn('fighter', -1200 + i * 800, 1700 + (i % 2) * 400, -1500);
+          say('관제소', '친위 편대 4대입니다. 흑풍은 아직 보이지 않습니다.');
         },
         () => {
           ctx.music('boss');
           spawn('ace', P.pos.x, 2600, P.pos.z - 6000);
-          say('관제소', '고속 접근하는 기체 하나… 노란 날개, 흑풍입니다!');
-          say('흑풍', '함대를 혼자서 잡았나. 직접 상대해 주지.');
+          for (let i = 0; i < 2; i++) spawn('fighter', P.pos.x - 900 + i * 1800, 2300, P.pos.z - 6500, PI, escort);
+          say('관제소', '고속 접근하는 기체 하나… 검은 동체, 흑풍입니다!');
+          say('흑풍', '내 편대를 혼자 잡았나. 같은 날개로 누가 더 나은지 보자.');
         },
       ],
     },
@@ -993,6 +1101,8 @@ export function startGame(ctx) {
     for (const e of foes) scene.remove(e.mesh);
     for (const m of mis) scene.remove(m.mesh);
     for (const f of flares) scene.remove(f.s);
+    for (const w of wrecks) scene.remove(w.e.mesh);
+    wrecks = [];
     foes = [];
     mis = [];
     flares = [];
@@ -1066,6 +1176,7 @@ export function startGame(ctx) {
     cam.quaternion.copy(P.q);
     cam.position.copy(P.pos).add(V(0, 6, 26).applyQuaternion(P.q));
     show('menu', false);
+    show('brief', false);
     show('panel', false);
     show('pauseB', true);
     show('touch', touch);
@@ -1079,6 +1190,7 @@ export function startGame(ctx) {
     G = { mode: 'menu' };
     setSky('dusk');
     show('panel', false);
+    show('brief', false);
     show('menu', true);
     show('pauseB', false);
     show('touch', false);
@@ -1145,16 +1257,14 @@ export function startGame(ctx) {
     show('pauseB', false);
     const r = { won: w, time: min(MISSION[i].limit, Math.ceil(g.m.limit - g.left)), kills: g.kills, base: g.score, hp: Math.ceil(P.hp) },
       s = scoreOf(i, g.diff, r);
-    const line = w
+    let line = w
       ? `등급 ${rankOf(i, g.diff, s)}   ${s.toLocaleString()}점\n격추 ${g.kills} · 기총 명중률 ${g.shots ? Math.round((g.hits / g.shots) * 100) : 0}%`
       : g.why;
-    const bs = () => {
-      const b = [[w && i < 2 ? '다음 임무' : '다시 출격', () => sortie(w && i < 2 ? i + 1 : i)]];
-      if (w && i < 2) b.push(['다시 출격', () => sortie(i)]);
-      b.push(['임무 선택', menu]);
-      return b;
-    };
-    panel(w ? '임무 완료' : '임무 실패', line + '\n기록하는 중…', bs());
+    const last = i == MISSIONS.length - 1,
+      again = ['다시 출격', () => sortie(i)],
+      bs = w && !last ? [['다음 임무', () => (menu(), openBrief(i + 1))], again, ['임무 선택', menu]] : [again, ['임무 선택', menu]];
+    if (w && last) line += '\n\n흑풍이 떨어지고 하늬 제도의 하늘이 조용해졌다. 작전 종료.';
+    panel(w ? (last ? '작전 완료' : '임무 완료') : '임무 실패', line + '\n기록하는 중…', bs);
     // 보내는 중에 다음 판을 열면 서버가 이 판을 지운다 → sortie 가 이 약속을 기다린다
     saving = ctx.api.finish(g.run, r);
     const f = await saving;
@@ -1354,14 +1464,83 @@ export function startGame(ctx) {
     G.win = false;
     G.why = why;
   }
+  /* 격추된 기체: 바로 사라지지 않고 불붙어 떨어지다 터진다. 함선은 기울며 가라앉는다 (화면만 — 판정은 이미 끝났다) */
+  let wrecks = [];
+  const RISE = V(0, 20, 0);
+  function wreck(e) {
+    if (e.type == 'ship') {
+      boom(tv.copy(e.pos).setY(20), 2.4);
+      wrecks.push({ e, l: 8, ship: true });
+      return;
+    }
+    boom(e.pos, e.type == 'bomber' ? 1.6 : 1.1, e.vel);
+    wrecks.push({ e, l: rnd(2.5, 4.5), spin: rnd(2, 4) * (random() < 0.5 ? -1 : 1), vel: e.vel.clone() });
+  }
+  function stepWrecks(dt) {
+    for (let i = wrecks.length; i--;) {
+      const w = wrecks[i],
+        e = w.e;
+      w.l -= dt;
+      if (w.ship) {
+        e.pos.y -= 2.4 * dt;
+        e.mesh.position.copy(e.pos);
+        e.mesh.rotation.z += 0.06 * dt;
+        e.mesh.rotation.x += 0.035 * dt;
+        if (random() < 0.6)
+          smoke.add(
+            tv
+              .randomDirection()
+              .multiplyScalar(16)
+              .add(e.pos)
+              .setY(max(e.pos.y, 0) + 14),
+            RISE,
+            3.5,
+            12,
+            60,
+            [0.1, 0.09, 0.09],
+            0.6,
+          );
+        if (random() < 0.15)
+          fire.add(
+            tv
+              .randomDirection()
+              .multiplyScalar(18)
+              .add(e.pos)
+              .setY(max(e.pos.y, 0) + 10),
+            RISE,
+            0.6,
+            14,
+            30,
+            [2.6, 1.2, 0.3],
+            0.9,
+          );
+        if (w.l < 0) {
+          scene.remove(e.mesh);
+          wrecks.splice(i, 1);
+        }
+        continue;
+      }
+      w.vel.y -= 75 * dt;
+      e.pos.addScaledVector(w.vel, dt);
+      e.mesh.position.copy(e.pos);
+      e.mesh.rotateZ(w.spin * dt);
+      e.mesh.rotateX(-0.5 * dt);
+      fire.add(e.pos, Z, 0.35, 10, 3, [2.6, 1.2, 0.3], 0.9);
+      smoke.add(e.pos, Z, 2.8, 6, 34, [0.1, 0.09, 0.09], 0.6);
+      if (w.l < 0 || e.pos.y < ground(e.pos.x, e.pos.z) + 4) {
+        boom(e.pos, e.type == 'fighter' ? 1.5 : e.type == 'ace' ? 2.4 : 2.8);
+        scene.remove(e.mesh);
+        wrecks.splice(i, 1);
+      }
+    }
+  }
   function hit(e, d) {
     if (e.hp <= 0) return;
     e.hp -= d;
     if (e.hp > 0) return;
     const i = foes.indexOf(e);
     foes.splice(i, 1);
-    scene.remove(e.mesh);
-    boom(e.pos, e.type == 'fighter' ? 1.5 : e.type == 'ace' ? 2.2 : 2.8, e.vel);
+    wreck(e);
     G.kills++;
     G.score += e.t.score;
     G.pop = [`격추  +${e.t.score}`, 1.6];
@@ -1734,11 +1913,14 @@ export function startGame(ctx) {
         G.next -= dt;
         if (G.next <= 0) {
           G.wave++;
+          // 다음 편대 전 보급: 기체 +30, 플레어 다시 채움
           P.hp = min(100, P.hp + 30);
+          G.flare = 8;
+          G.pop = ['보급 완료  기체 +30 · 플레어 8', 2.2];
           G.m.waves[G.wave]();
           pick();
         }
-      } else if (G.wave + 1 < G.m.waves.length) G.next = 2;
+      } else if (G.wave + 1 < G.m.waves.length) G.next = G.m.gap ?? 2;
       else finish(true);
     }
     const inc = mis.filter((m) => !m.own && m.tgt === P);
@@ -1822,6 +2004,7 @@ export function startGame(ctx) {
     if (G.mode == 'play' || G.mode == 'over' || G.mode == 'menu') {
       stepMis(dt);
       stepBul(dt);
+      stepWrecks(dt);
       for (let i = flares.length; i--;) {
         const f = flares[i];
         f.l -= dt;
@@ -2101,6 +2284,23 @@ export function startGame(ctx) {
   }
 
   /* ---------- 메뉴 ---------- */
+  const open = (i) => i == 0 || ctx.info.all || ctx.info.best[i - 1] > 0;
+  /** 출격 전 브리핑: 이야기 · 목표 · 제한 시간. 하늘을 그 임무의 것으로 미리 보여 준다 */
+  let briefI = 0;
+  function openBrief(i) {
+    const m = MISSIONS[i];
+    briefI = i;
+    setSky(m.sky);
+    $('bN').textContent = `임무 ${i + 1} / ${MISSIONS.length}`;
+    $('bT').textContent = m.n;
+    $('bS').textContent = m.story;
+    $('bG').textContent = `목표: ${m.goal}`;
+    $('bL').textContent = `제한 시간 ${floor(m.limit / 60)}분${m.limit % 60 ? ` ${m.limit % 60}초` : ''} · 난이도 ${DIFF[opt.diff].n}`;
+    show('menu', false);
+    show('brief', true);
+  }
+  $('goBtn').onclick = () => sortie(briefI);
+  $('briefBack').onclick = menu;
   function ui() {
     const best = ctx.info.best;
     $('missions').replaceChildren(
@@ -2108,14 +2308,16 @@ export function startGame(ctx) {
         const b = document.createElement('button'),
           t = document.createElement('b'),
           d = document.createElement('small'),
-          s = document.createElement('span');
+          s = document.createElement('span'),
+          ok = open(i);
         b.type = 'button';
-        b.className = 'mission';
+        b.className = 'mission' + (ok ? '' : ' locked') + (best[i] ? ' done' : '');
+        b.disabled = !ok;
         t.textContent = `${i + 1}. ${m.n}`;
-        d.textContent = m.d;
-        s.textContent = best[i] ? `최고 ${best[i].toLocaleString()}` : '도전!';
+        d.textContent = ok ? m.d : '앞 임무를 완료하면 열려요';
+        s.textContent = !ok ? '잠김' : best[i] ? `완료 · ${best[i].toLocaleString()}` : '출격 가능';
         b.append(t, d, s);
-        b.onclick = () => sortie(i);
+        b.onclick = () => openBrief(i);
         return b;
       }),
     );
@@ -2188,6 +2390,7 @@ export function startGame(ctx) {
   // 시험용 (?local=1&test=1): 화면 돌리기를 멈추고 손으로 한 칸씩
   if (ctx.test)
     window.__t = {
+      hit,
       tick,
       draw,
       start: (i) => {

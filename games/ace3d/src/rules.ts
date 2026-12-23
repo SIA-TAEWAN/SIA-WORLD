@@ -19,7 +19,10 @@ export interface Mission {
 export const MISSION: Mission[] = [
   { n: '첫 출격', limit: 300, kills: 9, baseMin: 4500, baseMax: 4500, winKills: 9, top: 500 },
   { n: '도시 상공', limit: 240, kills: 7, baseMin: 4800, baseMax: 6300, winKills: 4, top: 1200 },
-  { n: '검은 바람', limit: 420, kills: 7, baseMin: 7000, baseMax: 8000, winKills: 5, top: 3000 },
+  { n: '함대 사냥', limit: 300, kills: 7, baseMin: 4000, baseMax: 5500, winKills: 4, top: 1000 },
+  { n: '이중 요격', limit: 330, kills: 9, baseMin: 5600, baseMax: 6600, winKills: 7, top: 1200 },
+  { n: '폭풍의 함대', limit: 420, kills: 10, baseMin: 8000, baseMax: 8000, winKills: 10, top: 1000 },
+  { n: '검은 바람', limit: 360, kills: 7, baseMin: 5000, baseMax: 6000, winKills: 5, top: 3000 },
 ];
 /** 난이도(쉬움 · 보통 · 어려움)별 점수 배수 */
 export const MUL = [0.7, 1, 1.4];

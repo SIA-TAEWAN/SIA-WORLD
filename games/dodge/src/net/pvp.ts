@@ -5,6 +5,8 @@
  *  - 방: 채널 'dodge-room:<코드>' Presence { id, name, at, team, ready, busy } + Broadcast (start · snap · pad · quit · emo).
  *    가장 먼저 들어온 사람이 방장(팀 0, 왼쪽). 둘 다 준비하면 방장이 start { n, seed, host, guest } 를 보낸다.
  *  - 링크 초대: 주소 ?room=<코드>.
+ *  - 빠른 대전: 채널 'dodge-quick' Presence { id, name, rating, at, w, v } — 모든 기기가 같은 규칙(pairUp)으로 짝을 짓고,
+ *    짝이 된 둘은 quickRoomCode 방으로 들어가 바로 준비한다 (시아공성전 QuickSearch 와 같은 방식).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { LocalChannel, SupaChannel, type Channel, type Member, type NetMsg } from './channel.ts';
@@ -15,11 +17,12 @@ export interface RoomInfo { code: string; title: string; host: string; count: nu
 /**
  * 1:1 통신 판본. 조작 · 스냅샷 모양이나 경기 규칙(코트 크기 · 한 방 탈락 …)이 바뀌면 올린다.
  * 판본이 다른 두 기기(배포 전에 열어 둔 탭)는 서로 그림이 어긋나고 결과 보고가 달라지므로 같이 시작하지 않는다.
+ * 6 = 2026-12-23 저스트 캐치(스냅샷 just 칸) · 3판 2선승 세트제(세트 사이 lineup · next 알림, 조작 · 상태에 세트 번호 k) · 유니폼 색
  * 2 = 2026-12-08 한 방 탈락 · 코트 780×234 · 던지기/받기 한 버튼 (판본 표시가 없는 옛 기기 = 1)
  */
-export const NET_V = 5;
-export interface RoomMeta { id: string; name: string; at: number; team: string[]; ready: boolean; busy: boolean; v?: number }
-export interface StartMsg { t: 'start'; v?: number; n: number; seed: number; host: { id: string; name: string; team: string[] }; guest: { id: string; name: string; team: string[] } }
+export const NET_V = 6;
+export interface RoomMeta { id: string; name: string; at: number; team: string[]; ready: boolean; busy: boolean; v?: number; /** 유니폼 색 id (data.ts UNIFORMS) */ uniform?: string }
+export interface StartMsg { t: 'start'; v?: number; n: number; seed: number; host: { id: string; name: string; team: string[]; uniform?: string }; guest: { id: string; name: string; team: string[]; uniform?: string } }
 
 export function newRoomCode(): string {
   const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -115,8 +118,8 @@ export class Room {
   private trackT: ReturnType<typeof setTimeout> | null = null;
   title = '';
 
-  constructor(private local: boolean, readonly code: string, me: Me, team: string[]) {
-    this.meta = { id: me.id, name: me.name, at: Date.now(), team, ready: false, busy: false, v: NET_V };
+  constructor(private local: boolean, readonly code: string, me: Me, team: string[], uniform = 'blue') {
+    this.meta = { id: me.id, name: me.name, at: Date.now(), team, ready: false, busy: false, v: NET_V, uniform };
   }
 
   async join() {
@@ -127,6 +130,7 @@ export class Room {
       for (const m of all) {
         m.meta.team = (Array.isArray(m.meta.team) ? m.meta.team : []).filter((t) => typeof t === 'string').slice(0, 4);
         m.meta.name = String(m.meta.name ?? '').slice(0, 12); // 이름이 글자가 아니면 방 카드 그리기가 멈춘다
+        m.meta.uniform = typeof m.meta.uniform === 'string' ? m.meta.uniform.slice(0, 12) : 'blue';
       }
       all.sort((a, b) => (a.meta.at - b.meta.at) || (a.key < b.key ? -1 : 1));
       // 이미 둘이 정해진 방: 그 둘이 남아 있는 동안은 앞자리 (기기 시계가 이른 셋째가 들어와도 밀려나지 않는다)
@@ -149,6 +153,7 @@ export class Room {
         for (const p of [s.host, s.guest]) {
           p.name = String(p.name ?? '').slice(0, 12);
           p.team = (Array.isArray(p.team) ? p.team : []).filter((t) => typeof t === 'string').slice(0, 4);
+          p.uniform = typeof p.uniform === 'string' ? p.uniform.slice(0, 12) : 'blue';
         }
         this.startFns.forEach((f) => f(s));
         return;
@@ -193,7 +198,7 @@ export class Room {
     const guest = ps[1];
     const msg: StartMsg = {
       t: 'start', v: NET_V, n: Math.floor(Date.now() / 1000), seed: (Math.random() * 2 ** 31) >>> 0,
-      host: { id: this.meta.id, name: this.meta.name, team: this.meta.team }, guest: { id: guest.id, name: guest.name, team: guest.team },
+      host: { id: this.meta.id, name: this.meta.name, team: this.meta.team, uniform: this.meta.uniform }, guest: { id: guest.id, name: guest.name, team: guest.team, uniform: guest.uniform },
     };
     this.meta = { ...this.meta, busy: true, ready: false };
     this.track();
@@ -233,6 +238,100 @@ export class Room {
     this.fns.clear();
     this.msgFns.clear();
     this.startFns.clear();
+    await ch?.leave().catch(() => undefined);
+  }
+}
+
+// ------------------------------------------------------------------ 빠른 대전
+
+export interface QuickMeta {
+  id: string;
+  name: string;
+  rating: number;
+  at: number;
+  /** 넓히기 단계 0 · 1 · 2 */
+  w: number;
+  /** 통신 판본 — 같은 판본끼리만 짝이 된다 */
+  v: number;
+}
+/** 허용 점수 차: 처음 150점, 30초 뒤 400점, 50초 뒤 누구나 */
+const QUICK_WINDOW = [150, 400, Infinity];
+export const QUICK_WIDEN_MS = [30_000, 50_000];
+
+/** 모든 기기가 같은 짝을 얻는 규칙: 먼저 온 사람부터, 허용 점수 차 안에서 가장 가까운 사람 (같으면 먼저 온 사람) */
+export function pairUp(list: QuickMeta[]): [QuickMeta, QuickMeta][] {
+  const ms = list.filter((m) => m && m.id && m.v === NET_V).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+  const used = new Set<string>();
+  const out: [QuickMeta, QuickMeta][] = [];
+  for (const a of ms) {
+    if (used.has(a.id)) continue;
+    let best: QuickMeta | null = null;
+    for (const b of ms) {
+      if (b.id === a.id || used.has(b.id)) continue;
+      const lim = Math.max(QUICK_WINDOW[a.w] ?? 150, QUICK_WINDOW[b.w] ?? 150);
+      const d = Math.abs(a.rating - b.rating);
+      if (d > lim) continue;
+      if (!best || d < Math.abs(a.rating - best.rating)) best = b;
+    }
+    if (best) {
+      used.add(a.id);
+      used.add(best.id);
+      out.push([a, best]);
+    }
+  }
+  return out;
+}
+
+/** 짝 둘의 방 코드 (두 기기가 같은 값을 얻게 presence 값만 쓴다) */
+export const quickRoomCode = (a: QuickMeta, b: QuickMeta): string => {
+  const [x, y] = [a, b].sort((p, q) => (p.id < q.id ? -1 : 1));
+  return `q${cleanRoomCode(x.id).slice(0, 5)}${cleanRoomCode(y.id).slice(0, 5)}${(Math.abs(Math.trunc(Math.min(a.at, b.at))) % 46656).toString(36)}`;
+};
+
+/** 빠른 대전 찾기: 짝이 되면 onMatch(상대, 방 코드) 를 한 번 부르고 채널을 떠난다 */
+export class QuickSearch {
+  private ch: Channel<QuickMeta> | null = null;
+  private meta: QuickMeta;
+  private timers: ReturnType<typeof setTimeout>[] = [];
+  private done = false;
+  constructor(private local: boolean, me: { id: string; name: string; rating: number }, private onMatch: (opp: QuickMeta, code: string) => void, private onCount: (n: number) => void) {
+    this.meta = { id: me.id, name: me.name, rating: Math.trunc(Number(me.rating) || 1000), at: Date.now(), w: 0, v: NET_V };
+  }
+  async start() {
+    const ch = await makeChannel<QuickMeta>(this.local, 'dodge-quick', this.meta.id);
+    if (this.done) return;
+    this.ch = ch;
+    ch.onPresence((list) => {
+      if (this.done) return;
+      // 다른 기기가 보낸 값: 모양이 맞는 것만, 숫자 칸은 숫자로 (pairUp · quickRoomCode 가 기기마다 다른 답을 내거나 멈추지 않게)
+      const fin = (v: unknown, d: number) => (Number.isFinite(Number(v)) ? Number(v) : d);
+      const metas = list
+        .map((m) => m.meta)
+        .filter((m) => m && typeof m.id === 'string' && m.id)
+        .map((m) => ({ id: m.id, name: String(m.name ?? '').slice(0, 12), rating: Math.trunc(fin(m.rating, 1000)), at: fin(m.at, 0), w: fin(m.w, 0), v: fin(m.v, 0) }));
+      this.onCount(metas.filter((m) => m.v === NET_V).length);
+      const pair = pairUp(metas).find(([a, b]) => a.id === this.meta.id || b.id === this.meta.id);
+      if (pair) {
+        const opp = pair[0].id === this.meta.id ? pair[1] : pair[0];
+        const code = quickRoomCode(pair[0], pair[1]);
+        void this.stop();
+        this.onMatch(opp, code);
+      }
+    });
+    await ch.join(this.meta);
+    // 30초 · 50초에 넓힌다 (presence 는 이 두 번만 다시 올린다)
+    QUICK_WIDEN_MS.forEach((ms, i) => this.timers.push(setTimeout(() => {
+      if (this.done || !this.ch) return;
+      this.meta = { ...this.meta, w: i + 1 };
+      void this.ch.track(this.meta).catch(() => undefined);
+    }, ms)));
+  }
+  async stop() {
+    this.done = true;
+    this.timers.forEach((t) => clearTimeout(t));
+    this.timers = [];
+    const ch = this.ch;
+    this.ch = null;
     await ch?.leave().catch(() => undefined);
   }
 }

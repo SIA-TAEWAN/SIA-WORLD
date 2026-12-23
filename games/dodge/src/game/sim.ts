@@ -12,7 +12,7 @@
  */
 import { nextRand } from './rng.ts';
 import {
-  COURT, COURT_K, FREEZE_FULL, FREEZE_SHORT, HOLD_LIMIT, MATCH_TICKS, SPECIAL_WINDOW, SPEED_K, STEP_TICKS, TEAM_HOLD_LIMIT, WALK_K,
+  COURT, COURT_K, FREEZE_FULL, FREEZE_SHORT, HOLD_LIMIT, JUST_CATCH_K, JUST_FREEZE, JUST_HALF, JUST_SLOW, JUST_SPEED, JUST_TICKS, MATCH_TICKS, SPECIAL_WINDOW, SPEED_K, STEP_TICKS, TEAM_HOLD_LIMIT, WALK_K,
   catchWindow, dashSpeed, playerDef, strongDiv, throwSpeed, walkSpeed,
   type AiSkill, type ShotEffect, type ShotKind, type Special, type Stats, type TeamTrait,
 } from './data.ts';
@@ -75,6 +75,10 @@ export interface Player {
   duckCd: number;
   /** 느려짐 남은 틱 */
   slow: number;
+  /** 받기를 누른 때의 받기 여유 (저스트 캐치 판정: 창의 가운데에 닿았나) */
+  catchW: number;
+  /** 저스트 캐치 뒤 남은 틱 — 이 안에 던지면 자동 반격슛 */
+  just: number;
   /** 다음 던지기가 자동 필살 (상대 필살슛을 잡음) */
   counter: boolean;
   revived: boolean;
@@ -104,6 +108,8 @@ export interface Flight {
   /** 'normal' 보통 · 'dash' 달리기 슛 · 'special' 필살 */
   shot: 'normal' | 'dash' | 'special';
   speed: number;
+  /** 저스트 캐치 반격슛 (빠르고 받기 여유가 짧다) */
+  just?: boolean;
   /** 분신슛의 진짜 공 줄 (-1 · 0 · 1) */
   lane: number;
   /** 맞힌 선수 (질풍슛은 둘까지) */
@@ -136,6 +142,8 @@ export interface TeamSetup {
   trait?: TeamTrait;
   skill: AiSkill;
   name: string;
+  /** 빠진 채 시작하는 선수 (연승전: 앞 경기에서 탈락해 아직 못 돌아온 선수 id, 내야 자리에 있어야 한다 — setup.ts streakSetup) */
+  out?: string[];
 }
 export interface MatchSetup {
   seed: number;
@@ -192,6 +200,8 @@ export interface Match {
   kick: number;
   /** 필살슛 화면 멈춤 남은 틱 · 컷인 정보 */
   freeze: number;
+  /** 저스트 캐치 느린 화면 남은 틱 (두 번에 한 번만 시뮬레이션이 간다) */
+  slow: number;
   cut: { p: number; name: string; color: string; len: number } | null;
   cutMode: 'full' | 'short' | 'off';
   ctrl: [number, number];
@@ -214,10 +224,10 @@ export interface Match {
 
 export type SimEvent =
   | { k: 'whistle'; why: 'start' | 'end' | 'foul' | 'hold' | 'team' } // hold = 한 선수 5초 · team = 팀 15초
-  | { k: 'throw'; p: number; shot: 'normal' | 'dash' | 'special' }
+  | { k: 'throw'; p: number; shot: 'normal' | 'dash' | 'special'; just?: boolean }
   | { k: 'special'; p: number; name: string; color: string; jump: boolean }
   | { k: 'pass'; p: number; to: number }
-  | { k: 'catch'; p: number; special: boolean }
+  | { k: 'catch'; p: number; special: boolean; just?: boolean }
   | { k: 'hit'; p: number; by: number; special: boolean; x: number; y: number }
   | { k: 'out'; p: number }
   | { k: 'revive'; p: number }
@@ -290,7 +300,7 @@ function newPlayer(i: number, team: 0 | 1, slot: number, id: string): Player {
     i, team, slot, id, s, x, y, z: 0, vz: 0, kx: 0, ky: 0,
     face: slot < 3 ? dirOf(team) : (-dirOf(team) as 1 | -1), st: 'stand', t: 0, lock: 0,
     dashT: -1, dashDir: dirOf(team), brake: 0, jumpT: -1, jumpDash: false,
-    catchT: 0, catchCd: 0, duckCd: 0, slow: 0, counter: false, revived: false, outT: 0, enter: 0, enterX: 0, enterY: 0,
+    catchT: 0, catchCd: 0, duckCd: 0, slow: 0, catchW: 0, just: 0, counter: false, revived: false, outT: 0, enter: 0, enterX: 0, enterY: 0,
     stats: { hits: 0, catches: 0, specials: 0, outs: 0, thrown: 0 },
   };
 }
@@ -307,14 +317,26 @@ export function createMatch(setup: MatchSetup): Match {
     tick: 0, seed: setup.seed >>> 0, rng: { r: setup.seed | 0 }, airng: { r: (setup.seed ^ 0x5bd1e995) | 0 },
     p,
     ball: { mode: 'held', owner: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, live: false, fly: null, pass: null, holdT: 0, team: -1, teamT: 0, poss: 0 },
-    time: setup.ticks ?? MATCH_TICKS, overtime: false, otTime: 0, kick: 100, freeze: 0, cut: null, cutMode: setup.cutin ?? 'full',
+    time: setup.ticks ?? MATCH_TICKS, overtime: false, otTime: 0, kick: 100, freeze: 0, slow: 0, cut: null, cutMode: setup.cutin ?? 'full',
     ctrl: [1, 5], human: setup.human, skill: [setup.teams[0].skill, setup.teams[1].skill],
     traits: [setup.teams[0].trait ?? 'none', setup.teams[1].trait ?? 'none'], names: [setup.teams[0].name, setup.teams[1].name],
     flightId: 0, ai: p.map(emptyMem), over: null, overT: 0, sub: [false, false],
     assist: setup.assist ?? null, idle: [0, 0],
   };
-  // 첫 공: 씨앗으로 정한 팀의 가운데 내야 선수
-  const first = nextRand(m.rng) < 0.5 ? 1 : 5;
+  // 빠진 채 시작하는 선수: 처음부터 탈락 (코트에 보이지 않는다). 내야가 비지 않게 한 명은 남긴다
+  for (const t of [0, 1] as const) {
+    const out = setup.teams[t].out ?? [];
+    for (const q of p) {
+      if (q.team !== t || q.slot >= 3 || !out.includes(q.id)) continue;
+      if (p.filter((x) => x.team === t && x.slot < 3 && x.st !== 'out').length <= 1) break;
+      q.st = 'out';
+      q.outT = 9999;
+    }
+    const inf = p.filter((x) => x.team === t && x.slot < 3 && x.st !== 'out');
+    if (p[m.ctrl[t]].st === 'out') m.ctrl[t] = inf[Math.min(1, inf.length - 1)].i;
+  }
+  // 첫 공: 씨앗으로 정한 팀의 가운데 내야 선수 (빠졌으면 그 팀이 조종하는 선수)
+  const first = nextRand(m.rng) < 0.5 ? m.ctrl[0] : m.ctrl[1];
   giveBall(m, first);
   return m;
 }
@@ -334,6 +356,7 @@ function windowFor(q: Player, f: Flight | null): number {
   else if (f?.shot === 'dash') w -= Math.max(0, 3 - q.s.tuf);
   if (f?.kind === 'pulse') w = Math.max(3, Math.round(w * 0.8));
   if (f?.kind === 'cannon' && f.special) w = Math.max(3, w - 1);
+  if (f?.just) w = Math.max(4, Math.round(w * JUST_CATCH_K));
   return w;
 }
 export const catchWindowOf = windowFor;
@@ -400,6 +423,11 @@ export function step(m: Match, pads: [Pad | null, Pad | null]): SimEvent[] {
     m.freeze--;
     if (m.freeze === 0) m.cut = null;
     return ev;
+  }
+  // 저스트 캐치 뒤 느린 화면: 두 번에 한 번만 간다
+  if (m.slow > 0) {
+    m.slow--;
+    if (m.slow % 2 === 1) return ev;
   }
   if (m.kick > 0) {
     m.kick--;
@@ -471,6 +499,7 @@ function tickPlayers(m: Match, input: Pad[], ev: SimEvent[], ending: boolean) {
     } else if (q.catchCd > 0) q.catchCd--;
     if (q.duckCd > 0) q.duckCd--;
     if (q.slow > 0) q.slow--;
+    if (q.just > 0) q.just--;
 
     if (q.st === 'out') {
       q.outT++;
@@ -609,6 +638,7 @@ function tickPlayers(m: Match, input: Pad[], ev: SimEvent[], ending: boolean) {
           q.catchT = windowFor(q, f);
           // 도움(리그 쉬움 첫 두 팀): 내가 조종하는 선수는 받기 여유가 더 길다
           if (steered && m.assist && m.assist.catchK > 1) q.catchT = Math.round(q.catchT * m.assist.catchK);
+          q.catchW = q.catchT;
           // 받을 때는 공 쪽을 본다
           q.face = b.x >= q.x ? 1 : -1;
         }
@@ -723,9 +753,11 @@ function doThrow(m: Match, q: Player, pad: Pad, ev: SimEvent[]) {
   const tgt = pickTarget(m, q, pad.dy, special?.kind === 'homing');
   if (!tgt) return;
   const running = q.dashT >= 0 || q.jumpDash;
-  const shot: Flight['shot'] = special ? 'special' : running ? 'dash' : 'normal';
+  // 저스트 캐치 반격슛: 걸음을 맞추지 않아도 센 공 (달리기 슛으로 친다)
+  const just = !special && q.just > 0;
+  const shot: Flight['shot'] = special ? 'special' : running || just ? 'dash' : 'normal';
   const fast = m.traits[q.team] === 'fastball' ? 1.15 : 1;
-  let speed = throwSpeed(q.s) * fast * (special ? 1.3 * special.speed : running ? 1.2 : 1);
+  let speed = throwSpeed(q.s) * fast * (special ? 1.3 * special.speed : just ? JUST_SPEED : running ? 1.2 : 1);
   const kind: ShotKind = special ? special.kind : 'straight';
   const sx = q.x + q.face * 18;
   const sy = q.y;
@@ -751,6 +783,8 @@ function doThrow(m: Match, q: Player, pad: Pad, ev: SimEvent[]) {
     id: m.flightId, team: q.team, thrower: q.i, target: tgt.i, sx, sy, sz, tx: tgt.x, ty: tgt.y,
     T: Math.round(T), t: 0, kind, effect: special ? special.effect : 'none', special, shot, speed, lane, hit: [], free: false,
   };
+  if (just) b.fly.just = true;
+  q.just = 0;
   b.x = sx;
   b.y = sy;
   b.z = sz;
@@ -759,7 +793,7 @@ function doThrow(m: Match, q: Player, pad: Pad, ev: SimEvent[]) {
   q.stats.thrown++;
   q.dashT = -1;
   setSt(q, 'throw', 12);
-  ev.push({ k: 'throw', p: q.i, shot });
+  ev.push(just ? { k: 'throw', p: q.i, shot, just } : { k: 'throw', p: q.i, shot });
   if (special) {
     q.stats.specials++;
     const len = m.cutMode === 'full' ? FREEZE_FULL : m.cutMode === 'short' ? FREEZE_SHORT : 0;
@@ -1100,7 +1134,8 @@ export function inHitBox(q: Player, x: number, y: number, z: number, hitR: numbe
 function contact(m: Match, b: Ball, f: Flight, q: Player, ev: SimEvent[]) {
   const dirX = Math.sign(b.x - (m.p[f.thrower]?.x ?? b.x)) || dirOf(f.team);
   if (q.catchT > 0) {
-    // 받았다
+    // 받았다. 누른 뒤 지난 틱이 받기 창의 한가운데면 저스트 캐치
+    const just = Math.abs(q.catchW - q.catchT - (q.catchW - 1) / 2) <= JUST_HALF;
     q.catchT = 0;
     q.catchCd = 0;
     q.stats.catches++;
@@ -1113,8 +1148,14 @@ function contact(m: Match, b: Ball, f: Flight, q: Player, ev: SimEvent[]) {
       q.dashT = -1;
       setSt(q, 'skid', heavy ? 26 - q.s.tuf * 2 : 16);
     }
+    if (just) {
+      // 짧게 멈췄다가 느리게 — 그 선수의 다음 던지기는 반격슛 (필살을 잡았으면 필살 카운터가 먼저)
+      q.just = JUST_TICKS;
+      if (m.freeze < JUST_FREEZE) m.freeze = JUST_FREEZE;
+      m.slow = JUST_SLOW;
+    }
     giveBall(m, q.i);
-    ev.push({ k: 'catch', p: q.i, special: sp });
+    ev.push({ k: 'catch', p: q.i, special: sp, just });
     return;
   }
   hit(m, f, q, dirX, ev, true);
@@ -1151,6 +1192,7 @@ function knockOut(m: Match, q: Player, by: Player | undefined, ev: SimEvent[]) {
   q.st = 'out';
   q.outT = 0;
   q.counter = false;
+  q.just = 0;
   if (by) by.stats.outs++;
   ev.push({ k: 'out', p: q.i });
   if (m.ball.mode === 'held' && m.ball.owner === q.i) loose(m.ball, 0, 0, 2);

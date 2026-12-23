@@ -33,10 +33,21 @@
         <button class="small" id="rankBtn" type="button">🏆 랭킹</button>
         <button class="small" id="setBtn" type="button" aria-label="소리 설정" title="소리 설정">⚙️</button>
       </div>
-      <div class="logo">해피에이스 3D</div>
+      <div class="logo">해피에이스 3D <small>시나리오</small></div>
       <div id="missions"></div>
       <div class="row"><button class="small" id="oDiff" type="button"></button><button class="small" id="oMode" type="button"></button><button class="small" id="oInv" type="button"></button><button class="small" id="oGfx" type="button"></button></div>
       <p id="keys"><kbd>방향키</kbd> 조종 <kbd>W</kbd> 가속 <kbd>S</kbd> 감속 <kbd>Space</kbd> 기총 <kbd>F</kbd> 미사일 <kbd>R</kbd> 타깃 <kbd>C</kbd> 플레어 <kbd>Q</kbd> <kbd>E</kbd> 방향타 <kbd>V</kbd> 시점 <kbd>P</kbd> 멈춤 · 게임패드도 돼요</p>
+    </section>
+    <section id="brief" class="hidden">
+      <div class="card">
+        <small id="bN"></small>
+        <h2 id="bT"></h2>
+        <p id="bS"></p>
+        <p id="bG"></p>
+        <small id="bL"></small>
+        <div class="row"><button class="btn primary" id="goBtn" type="button">출격 ▶</button><button class="btn" id="briefBack" type="button">뒤로</button></div>
+        <small id="credit">기체 모델: Meshy AI로 생성 (CC BY 4.0)</small>
+      </div>
     </section>
     <section id="panel" class="hidden"><div class="card"><h2 id="pT"></h2><p id="stats"></p><div class="row" id="pB"></div></div></section>
     <script type="module" src="/src/main.ts"></script>

@@ -23,14 +23,26 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--sky-deep); outl
 .spacer { flex: 1; }
 .pill { background: rgb(0 0 0 / 0.35); color: #fff; border-radius: 999px; padding: 6px 14px; }
 .logo { font-size: clamp(40px, 13vh, 76px); line-height: 1.05; color: var(--primary); -webkit-text-stroke: 7px var(--outline); paint-order: stroke fill; filter: drop-shadow(0 5px 0 var(--outline)); }
-#missions { display: grid; gap: 10px; width: min(500px, 100%); }
+.logo small { font-size: 0.32em; color: #fff; -webkit-text-stroke: 0; filter: none; text-shadow: 0 2px 0 var(--outline); background: var(--outline); border-radius: 999px; padding: 2px 12px; vertical-align: middle; }
+#missions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: min(760px, 100%); }
 .mission { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: center; text-align: left; padding: 9px 16px; background: var(--panel); }
 .mission b { font-weight: normal; font-size: 20px; }
 .mission small { grid-column: 1; color: var(--ink-soft); font-size: 14px; }
-.mission span { grid-column: 2; grid-row: 1 / 3; background: var(--primary); border: 2px solid var(--outline); border-radius: 999px; padding: 3px 12px; font-size: 15px; }
+.mission span { grid-column: 2; grid-row: 1 / 3; background: var(--primary); border: 2px solid var(--outline); border-radius: 999px; padding: 3px 12px; font-size: 15px; white-space: nowrap; }
+.mission.done span { background: #fff; }
+.mission.locked { background: var(--track); color: var(--ink-soft); border-color: var(--ink-soft); box-shadow: 0 4px 0 var(--ink-soft); cursor: default; }
+.mission.locked span { background: none; border-style: dashed; border-color: var(--empty-line); }
 #keys { margin: 0; align-self: flex-start; font-size: 14px; color: #fff; background: rgb(0 0 0 / 0.45); border-radius: 12px; padding: 5px 12px; }
+#brief #credit { display: block; margin-top: 12px; font-size: 13px; text-align: right; }
 kbd { font: inherit; font-size: 13px; background: var(--outline); color: #fff; padding: 1px 7px; border-radius: 6px; }
 
+#brief { position: fixed; inset: 0; display: grid; place-items: center; padding: 12px; overflow-y: auto; touch-action: pan-y; background: linear-gradient(rgb(42 26 16 / 0.15), rgb(42 26 16 / 0.5)); }
+#brief .card { text-align: left; width: min(560px, 100%); }
+#brief h2 { font-size: 34px; }
+#brief small { color: var(--ink-soft); font-size: 15px; }
+#bS { white-space: normal; line-height: 1.55; }
+#bG { margin: 0 0 4px; background: var(--panel-strong); border: 2px solid var(--outline); border-radius: 12px; padding: 6px 12px; }
+#brief .row { justify-content: flex-start; margin-top: 14px; }
 #panel { position: fixed; inset: 0; display: grid; place-items: center; background: rgb(42 26 16 / 0.55); padding: 12px; overflow-y: auto; }
 .card { background: var(--panel); border: 4px solid var(--outline); border-radius: 28px; box-shadow: 0 8px 0 var(--outline); padding: 18px 28px 22px; text-align: center; width: min(520px, 100%); }
 .card h2 { margin: 0; font-weight: normal; font-size: 30px; }
@@ -49,12 +61,18 @@ kbd { font: inherit; font-size: 13px; background: var(--outline); color: #fff; p
 .toast.on { opacity: 1; }
 
 @media (pointer: coarse) { #keys { display: none; } }
+@media (max-width: 620px) { #missions { grid-template-columns: minmax(0, 1fr); } }
 @media (max-height: 480px) {
   #radio { top: 19%; width: 44vw; }
-  .logo { font-size: 38px; }
-  #missions { grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
-  .mission { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 10px 12px; }
-  .mission span { grid-column: 1; grid-row: auto; justify-self: start; }
+  .logo { font-size: 34px; }
+  #missions { grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; gap: 8px; }
+  .mission { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 6px 12px; border-radius: 12px; }
+  .mission b { font-size: 17px; }
+  .mission small { display: none; }
+  .mission span { grid-column: 1; grid-row: auto; justify-self: start; font-size: 13px; padding: 1px 10px; }
   #keys { display: none; }
+  #brief h2 { font-size: 26px; }
+  #brief .card { padding: 12px 22px 16px; }
+  #brief .card p { margin: 6px 0 8px; font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

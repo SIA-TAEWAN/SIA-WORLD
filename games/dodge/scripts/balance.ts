@@ -20,7 +20,7 @@ function run(a: string[], b: string[], s: number) {
   setup.teams[1].skill = AI_LEVEL[LV];
   const m = createMatch(setup);
   const ev: Record<string, number> = {};
-  while (!m.over && m.tick < 60 * 60 * 6) for (const e of step(m, [null, null])) ev[e.k] = (ev[e.k] ?? 0) + 1;
+  while (!m.over && m.tick < 60 * 60 * 6) for (const e of step(m, [null, null])) { ev[e.k] = (ev[e.k] ?? 0) + 1; if (e.k === 'catch' && e.just) ev.just = (ev.just ?? 0) + 1; if (e.k === 'throw' && e.just) ev.counter = (ev.counter ?? 0) + 1; }
   return { m, ev };
 }
 

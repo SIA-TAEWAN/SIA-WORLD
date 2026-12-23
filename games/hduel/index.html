@@ -30,14 +30,14 @@
           <div class="sec"><span>내 덱</span><b id="deckCount">5/5</b><small id="record"></small></div>
           <div id="deck" class="cards five"></div>
           <div id="synergy" class="chips"></div>
-          <div class="sec"><span>가진 유닛</span><small>덱 유닛을 누른 뒤 바꿀 유닛을 눌러요</small></div>
+          <div class="sec"><span>유닛</span></div>
           <div id="units" class="cards four"></div>
           <div id="homeMissions" class="hwcard hidden"></div>
         </div>
         <footer>
           <div class="two"><button class="btn" id="oppBtn" type="button">상대 · AI 보통 ▾</button><button class="btn" id="rankBtn" type="button">랭킹</button></div>
           <button class="btn gold big" id="startBtn" type="button">대결 시작</button>
-          <div class="note" id="homeNote">이기면 새 유닛이 열려요</div>
+          <div class="note" id="homeNote"></div>
         </footer>
       </section>
       <section id="match" class="hidden">
@@ -46,16 +46,17 @@
         <div id="stage"></div>
         <div id="prepUi">
           <div id="deckStrip" class="strip5"></div>
-          <div class="manarow"><img alt="마나" id="manaIcon" /><div class="pbar"><i id="manaFill"></i></div><b id="manaText">0</b></div>
+          <div class="manarow"><img alt="마나" id="manaIcon" /><div class="pbar"><i id="manaFill"></i></div><b id="manaText">0</b><em id="manaPlus" class="hidden"></em></div>
           <button class="btn gold big" id="summonBtn" type="button">소환</button>
           <button class="btn big" id="readyBtn" type="button">준비 완료</button>
-          <div class="note" id="prepNote">같은 유닛을 끌어서 겹치면 ★이 올라요</div>
+          <div class="note" id="prepNote"></div>
         </div>
         <div id="battleUi" class="hidden">
           <div class="timerow"><span>전투 중</span><div class="pbar gold"><i id="timeFill"></i></div><b id="timeText">30초</b></div>
           <div id="effects" class="chips"></div>
+          <button class="btn gold big" id="cmdBtn" type="button"><img alt="" id="cmdIcon" /><span id="cmdText">응원!</span><small>♥+ ⚡+</small></button>
           <div class="panel dmg"><div class="dmgtitle">준 피해</div><div id="dmg"></div></div>
-          <div class="three"><button class="btn" id="speed1" type="button">×1</button><button class="btn gold" id="speed2" type="button">×2 빠르게</button><button class="btn" id="skipBtn" type="button">건너뛰기</button></div>
+          <div class="three"><button class="btn" id="speed1" type="button">×1</button><button class="btn gold" id="speed2" type="button">×2</button><button class="btn" id="skipBtn" type="button">건너뛰기</button></div>
         </div>
       </section>
     </div>

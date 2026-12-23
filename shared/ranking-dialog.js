@@ -140,6 +140,7 @@ const DODGE_INFO = { label: '🤾 피구', note: '같으면 먼저 달성한 사
 export const DODGE_MODES = [
   { id: 'league', name: '리그', note: '리그 · 높은 단계 우승 → 적은 경기 수 순 (보통 · 어려움)' },
   { id: 'pvp', name: '대전', note: '1:1 대전 · 점수 순' },
+  { id: 'streak', name: '연승전', note: '연승전 · 최고 연승 순' },
 ];
 /** 리그 단계 번호(1 쉬움 · 2 보통 · 3 어려움) → 이름 */
 const DODGE_LEVELS = ['', '쉬움', '보통', '어려움'];
@@ -2198,6 +2199,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     dim.querySelectorAll('.dodgemodes button').forEach((b) => b.classList.toggle('sel', /** @type {HTMLElement} */ (b).dataset.pm === m.id));
     const val = (r) => (m.id === 'league'
       ? `${DODGE_LEVELS[r.level] ?? ''} 우승 · ${r.games.toLocaleString('ko-KR')}경기`
+      : m.id === 'streak'
+      ? `${r.wins.toLocaleString('ko-KR')}연승`
       : `${r.rating.toLocaleString('ko-KR')}점 · ${r.wins.toLocaleString('ko-KR')}승 ${r.losses.toLocaleString('ko-KR')}패`);
     $('.note').textContent = `${m.note} · ${DODGE_INFO.note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
     $('.me-line').textContent = '불러오는 중…';
