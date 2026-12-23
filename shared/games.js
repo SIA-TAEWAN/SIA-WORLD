@@ -85,6 +85,9 @@ export const GAMES = [
     path: 'games/siege/', image: 'shared/images/card-siege.png', open: false, channels: ['siege-lobby'], tabs: ['siege', 'siegepvp'] },
   { id: 'openvillage', name: '오픈빌리지', desc: '모두가 같이 쓰는 넓은 땅에 건물을 지어요 · 알바 · 서리 · 농촌에서 미래 도시까지 · 함께 키우는 마을',
     path: 'games/openvillage/', image: 'shared/images/card-openvillage.png', open: false, channels: ['openvillage-lobby'] },
+  // 3D 공중전 (Three.js): 서버가 판을 다시 돌려 보지 않고 범위 · 시간만 본다. '시아에이스 3D' 로 쓰지 않는다 — 처음부터 '해피' 이름
+  { id: 'ace3d', name: '해피에이스 3D', desc: '제트기를 몰고 적기를 락온해 격추해요 · 임무 3개 · 가로 화면 3D 공중전 · 1인용',
+    path: 'games/ace3d/', image: 'shared/images/card-ace3d.png', open: false, channels: ['ace3d-lobby'] },
   // 방치형 RPG: 상태를 서버가 계산한다 (idle-action). 해피코인은 하루 임무로만 (판 기록 sia_coin_logs 없음 → plays: [])
   { id: 'idle', name: '엘리멘탈 나이츠 키우기', desc: '네 원소 기사가 알아서 싸우고, 꺼 둔 동안 쌓인 보상으로 키우는 방치형 RPG · 세로 화면 · 1인용',
     path: 'games/idle/', image: 'shared/images/card-idle.png', open: false, channels: ['idle-lobby'], plays: [] },
@@ -101,7 +104,7 @@ export const GAMES = [
  * 이름에는 '시아'를 넣지 않는다 (shared/brand.js 가 닉네임으로 바꾸지 않게).
  * 보이는 게임이 없는 묶음은 로비에 나오지 않는다.
  * image (선택): 묶음 카드 전용 그림 (저장소 맨 위 기준 주소, 16:10). 없거나 못 불러오면 로비가 멤버 카드 콜라주를 그린다.
- * 가로본능: 가로 화면 전용 게임 (shared/orientation.js 로 세로면 '가로로 돌려주세요' 안내). 시아탱크가 첫 게임, 시아산책 · 시아보글 · 시아대전 · 시아던전 · 시아요괴행 · 시아피구 · 시아공성전이 뒤를 잇는다.
+ * 가로본능: 가로 화면 전용 게임 (shared/orientation.js 로 세로면 '가로로 돌려주세요' 안내). 시아탱크가 첫 게임, 시아산책 · 시아보글 · 시아대전 · 시아던전 · 시아요괴행 · 시아피구 · 시아공성전 · 해피에이스 3D가 뒤를 잇는다.
  *   게임 주소(games/tank/)·id·game_open:tank·접속자 채널·랭킹은 그대로 — 로비에서 보이는 묶음만 바뀐다.
  * top (선택): 로비 맨 위에 고정 (NEW · 많이 한 순서보다 앞). 엘리멘탈 나이츠는 혼자인 묶음이라 카드를 누르면 바로 게임으로 간다 (2026-12-18 주인).
  */
@@ -113,7 +116,7 @@ export const GROUPS = [
   { id: 'sports', icon: '🏃', name: '스포츠', image: 'shared/images/group-sports.webp', games: ['race', 'volleyball'] },
   { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', image: 'shared/images/group-puzzle.webp', games: ['pang', 'block', 'swipe', 'fruit', 'box', 'traffic', 'hive', 'bls', 'wall', 'defense', 'hduel'] },
   { id: 'grow', icon: '🌱', name: '키우기', image: 'shared/images/group-grow.webp', games: ['village', 'nyang', 'openvillage', 'idle'] },
-  { id: 'landscape', icon: '📱', turn: true, name: '가로본능', image: 'shared/images/group-landscape.webp', games: ['tank', 'walk', 'bubble', 'war', 'dungeon', 'yokai', 'dodge', 'siege'] },
+  { id: 'landscape', icon: '📱', turn: true, name: '가로본능', image: 'shared/images/group-landscape.webp', games: ['tank', 'walk', 'bubble', 'war', 'dungeon', 'yokai', 'dodge', 'siege', 'ace3d'] },
 ];
 
 /** 랭킹 창 탭 id들 (게임 목록 순서) */
