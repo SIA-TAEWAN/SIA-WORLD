@@ -11,15 +11,21 @@
  *   finishPvp(match, decks, inputs) → PvpFinish | null
  *   catOwned() · buyCat()         고양이 (shared/characters.js 'siege')
  *   missions()                    → 오늘의 미션 + 내 진행 (mission_today('siege')). 끝 기록 답에도 missions (서버가 센 판만, 아니면 null)
+ *   saveSkill(skill)              → SiegeState   성 필살기 고르기 (siege_save_skill)
+ *   specialStart(kind, deck)      → StartResult  오늘의 도전 'daily' · 무한 방어 'endless' (siege_special_start)
+ *   finishSpecial(run, inputs)    → SpecialFinish | null   (siege-finish 가 판의 kind 를 보고 siege_special_verified 로 보낸다)
+ *   dailyRanking(day?)            → 오늘의 도전 하루 순위 (siege_daily_ranking)
+ *   replayList() · replayGet(m)   빠른 대전 다시 보기 (siege_replay_list · siege_replay_get)
  *
  * 테스트 모드(?local=1, localhost 만): 서버 대신 localStorage 에 같은 규칙(ECON · replay)으로 저장한다.
  *   &reset=1 처음부터 · &coins=N 엽전 · &lv=N 모든 영웅 레벨 · &all=1 모든 판 · 영웅 열기 · &cat=1 고양이 산 것으로
  */
 import {
-  ECON, HERO, MAX_HERO_LEVEL, MAX_UPGRADE, REGION_UNLOCK, SIEGE_RULES, STAGE, STAGES, UPGRADE_KEYS, levelCost, replay, soloCoins, tierOf,
-  type Input, type Upgrades,
+  ECON, HERO, HERO_IDS, MAX_HERO_LEVEL, MAX_UPGRADE, REGION_UNLOCK, SIEGE_RULES, STAGE, STAGES, UPGRADE_KEYS, dailyScore, endlessCoins, isSkill, levelCost, replay,
+  soloCoins, tierOf,
+  type Input, type MatchConfig, type SkillId, type Upgrades,
 } from '../rules.ts';
-import { DEFAULT_DECKS, normalizeState, stageLock, type SiegeState } from '../progress.ts';
+import { DEFAULT_DECKS, dailyLock, endlessLock, normalizeState, stageLock, type SiegeState } from '../progress.ts';
 import { loadCharacters, worldSupabase } from './world.ts';
 import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
 import { MISSIONS, missionStats } from '../../../../supabase/functions/_shared/siege/missions.ts';
@@ -32,6 +38,63 @@ export interface StartResult {
   levels: Record<string, number>;
   upgrades: Partial<Upgrades>;
   rules: number;
+  /** 이 판에 적힌 성 필살기 */
+  skill: SkillId;
+}
+export type SpecialKind = 'daily' | 'endless';
+/** 오늘의 도전 · 무한 방어 판의 설정 (siege-finish 가 만드는 것과 같아야 한다) */
+export function specialCfg(kind: SpecialKind, s: StartResult, deck: string[]): MatchConfig {
+  const base = { mode: 'solo' as const, seed: s.seed, decks: [deck, []] as [string[], string[]], skills: [s.skill] as [SkillId] };
+  return kind === 'daily' ? { ...base, daily: true } : { ...base, endless: true, levels: s.levels, upgrades: s.upgrades };
+}
+export interface SpecialFinish {
+  ok: boolean;
+  reason?: string;
+  kind: SpecialKind;
+  /** 오늘의 도전 점수 · 무한 방어 버틴 틱 */
+  score: number;
+  best: number;
+  improved: boolean;
+  place: number | null;
+  total: number | null;
+  coins: number;
+  state: SiegeState | null;
+}
+export interface DailyRanking {
+  day: string;
+  today: string;
+  top: { place: number; nickname: string; score: number; me: boolean }[];
+  mine: { place: number; score: number; plays: number } | null;
+  total: number;
+}
+/** 1:1 판에 같이 보내는 것. seed · names · me 는 테스트 모드(이 기기 보관)만 쓴다 */
+export interface PvpExtra {
+  skills: [SkillId, SkillId];
+  bans: [number, number];
+  seed?: number;
+  names?: [string, string];
+  me?: number;
+}
+export interface ReplayRow {
+  match: string;
+  at: string;
+  ticks: number;
+  winner: number;
+  rules: number;
+  names: [string, string];
+  decks: [string[], string[]];
+  /** 내 대전이면 내 편 */
+  me?: number;
+  /** 상위권 대전이면 두 사람 중 높은 등수 */
+  place?: number | null;
+}
+export interface ReplayData extends ReplayRow {
+  seed: number;
+  skills: [SkillId, SkillId];
+  bans: [number, number];
+  inputs: Input[];
+  /** 내 편 (-1 = 남의 대전) */
+  me: number;
 }
 export interface SoloFinish {
   ok: boolean;
@@ -78,7 +141,13 @@ export interface SiegeApi {
   finishSolo(run: string, inputs: Input[]): Promise<SoloFinish | null>;
   pvpOpen(opp: string, mode: 'quick' | 'friend'): Promise<PvpMatch>;
   pvpJoin(match: string): Promise<PvpMatch>;
-  finishPvp(match: string, decks: [string[], string[]], inputs: Input[]): Promise<PvpFinish | null>;
+  finishPvp(match: string, decks: [string[], string[]], inputs: Input[], extra?: PvpExtra): Promise<PvpFinish | null>;
+  saveSkill(skill: SkillId): Promise<SiegeState>;
+  specialStart(kind: SpecialKind, deck: string[]): Promise<StartResult>;
+  finishSpecial(run: string, inputs: Input[]): Promise<SpecialFinish | null>;
+  dailyRanking(day?: string): Promise<DailyRanking>;
+  replayList(): Promise<{ mine: ReplayRow[]; top: ReplayRow[] }>;
+  replayGet(match: string): Promise<ReplayData>;
   /** 아직 못 보낸 끝 기록 수 */
   pending(): number;
   /** 보관한 끝 기록 다시 보내기 → 보낸 수 */
@@ -92,7 +161,7 @@ export interface SiegeApi {
 
 // ---------- 거절 글 ----------
 
-const REJECTS = ['game closed', 'not enough coins', 'max level', 'max upgrade', 'locked hero', 'locked stage', 'locked character', 'bad character', 'bad deck',
+const REJECTS = ['bad skill', 'bad ban', 'bad kind', 'bad day', 'game closed', 'not enough coins', 'max level', 'max upgrade', 'locked hero', 'locked stage', 'locked character', 'bad character', 'bad deck',
   'old rules', 'no run', 'done', 'daily limit', 'no match', 'not player', 'not joined', 'too late', 'too fast', 'busy', 'need login', 'bad '];
 export const rejectOf = (msg: string): string | null => {
   const w = REJECTS.find((x) => msg.includes(x));
@@ -154,6 +223,76 @@ function normalizeSolo(d: unknown): SoloFinish {
     missions: normalizeMissions(MISSIONS, o.missions),
   };
 }
+function normalizeSpecial(d: unknown): SpecialFinish {
+  const o = (d ?? {}) as Record<string, unknown>;
+  return {
+    ok: o.ok !== false,
+    kind: o.kind === 'endless' ? 'endless' : 'daily',
+    score: Number(o.score) || 0,
+    best: Number(o.best) || 0,
+    improved: !!o.improved,
+    place: o.place == null ? null : Number(o.place),
+    total: o.total == null ? null : Number(o.total),
+    coins: Number(o.coins) || 0,
+    state: o.state ? normalizeState(o.state) : null,
+  };
+}
+const deckOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && HERO_IDS.includes(x)).slice(0, 6) : []);
+const pairOf = <T>(v: unknown, f: (x: unknown) => T): [T, T] => {
+  const a = Array.isArray(v) ? v : [];
+  return [f(a[0]), f(a[1])];
+};
+const banOf = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 5 ? (v as number) : -1);
+function normalizeReplayRow(d: unknown): ReplayRow {
+  const o = (d ?? {}) as Record<string, unknown>;
+  return {
+    match: String(o.match ?? ''),
+    at: String(o.at ?? ''),
+    ticks: Number(o.ticks) || 0,
+    winner: Number(o.winner ?? -1),
+    rules: Number(o.rules) || 0,
+    names: pairOf(o.names, (x) => String(x ?? '').slice(0, 20)),
+    decks: pairOf(o.decks, deckOf),
+    me: o.me == null ? undefined : Number(o.me),
+    place: o.place == null ? null : Number(o.place),
+  };
+}
+function normalizeReplay(d: unknown): ReplayData {
+  const o = (d ?? {}) as Record<string, unknown>;
+  return {
+    ...normalizeReplayRow(o),
+    seed: Number(o.seed) >>> 0,
+    skills: pairOf(o.skills, (x) => (isSkill(x) ? x : 'drum')),
+    bans: pairOf(o.bans, banOf),
+    inputs: (Array.isArray(o.inputs) ? o.inputs : []) as Input[],
+    me: o.me == null ? -1 : Number(o.me),
+  };
+}
+function normalizeDailyRanking(d: unknown): DailyRanking {
+  const o = (d ?? {}) as Record<string, unknown>;
+  const m = o.mine as Record<string, unknown> | null | undefined;
+  return {
+    day: String(o.day ?? ''),
+    today: String(o.today ?? ''),
+    top: (Array.isArray(o.top) ? (o.top as Record<string, unknown>[]) : []).map((r) => ({
+      place: Number(r.place) || 0, nickname: String(r.nickname ?? '').slice(0, 20), score: Number(r.score) || 0, me: !!r.me,
+    })),
+    mine: m ? { place: Number(m.place) || 0, score: Number(m.score) || 0, plays: Number(m.plays) || 0 } : null,
+    total: Number(o.total) || 0,
+  };
+}
+const normalizeStart = (d: Record<string, unknown>): StartResult => {
+  const seed = Number(d?.seed);
+  if (!d || d.run == null || !Number.isInteger(seed)) throw new Error('bad start');
+  return {
+    run: String(d.run),
+    seed: seed >>> 0,
+    levels: (d.levels ?? {}) as Record<string, number>,
+    upgrades: (d.upgrades ?? {}) as Partial<Upgrades>,
+    rules: Number(d.rules) || SIEGE_RULES,
+    skill: isSkill(d.skill) ? d.skill : 'drum',
+  };
+};
 function normalizePvp(d: unknown): PvpFinish {
   const o = (d ?? {}) as Record<string, unknown>;
   return {
@@ -259,16 +398,29 @@ export function createSupabaseApi(sb: unknown, uid: string, store: Storage): Sie
       return normalizeState(await call('siege_upgrade', { p_kind: kind }));
     },
     async start(stage, deck) {
-      const d = (await call('siege_start', { p_stage: stage, p_deck: deck })) as Record<string, unknown>;
-      const seed = Number(d?.seed);
-      if (!d || d.run == null || !Number.isInteger(seed)) throw new Error('bad start');
-      return {
-        run: String(d.run),
-        seed: seed >>> 0,
-        levels: (d.levels ?? {}) as Record<string, number>,
-        upgrades: (d.upgrades ?? {}) as Partial<Upgrades>,
-        rules: Number(d.rules) || SIEGE_RULES,
-      };
+      return normalizeStart((await call('siege_start', { p_stage: stage, p_deck: deck })) as Record<string, unknown>);
+    },
+    async saveSkill(skill) {
+      return normalizeState(await call('siege_save_skill', { p_skill: skill }));
+    },
+    async specialStart(kind, deck) {
+      return normalizeStart((await call('siege_special_start', { p_kind: kind, p_deck: deck })) as Record<string, unknown>);
+    },
+    finishSpecial(run, inputs) {
+      return finish(`solo:${run}`, { kind: 'solo', run: Number(run), inputs, rules: SIEGE_RULES }, normalizeSpecial, (why) => ({
+        ...normalizeSpecial({}), ok: false, reason: why,
+      }));
+    },
+    async dailyRanking(day) {
+      return normalizeDailyRanking(await call('siege_daily_ranking', { p_day: day ?? null }));
+    },
+    async replayList() {
+      const d = ((await call('siege_replay_list')) ?? {}) as Record<string, unknown>;
+      const rows = (v: unknown) => (Array.isArray(v) ? v.map(normalizeReplayRow) : []);
+      return { mine: rows(d.mine), top: rows(d.top) };
+    },
+    async replayGet(match) {
+      return normalizeReplay(await call('siege_replay_get', { p_match: Number(match) }));
     },
     finishSolo(run, inputs) {
       return finish(`solo:${run}`, { kind: 'solo', run: Number(run), inputs, rules: SIEGE_RULES }, normalizeSolo, (why) => ({
@@ -285,8 +437,9 @@ export function createSupabaseApi(sb: unknown, uid: string, store: Storage): Sie
       if (!d || !Number.isInteger(Number(d.seed))) throw new Error('bad join');
       return { match: String(d.match ?? match), seed: Number(d.seed) >>> 0 };
     },
-    finishPvp(match, decks, inputs) {
-      return finish(`pvp:${match}`, { kind: 'pvp', match: Number(match), decks, inputs, rules: SIEGE_RULES }, normalizePvp, (why) => ({
+    finishPvp(match, decks, inputs, extra) {
+      const more = extra ? { skills: extra.skills, bans: extra.bans } : {};
+      return finish(`pvp:${match}`, { kind: 'pvp', match: Number(match), decks, inputs, rules: SIEGE_RULES, ...more }, normalizePvp, (why) => ({
         ...normalizePvp({}), ok: false, reason: why,
       }));
     },
@@ -325,6 +478,8 @@ export function createSupabaseApi(sb: unknown, uid: string, store: Storage): Sie
 // ---------- 테스트 모드 (이 기기에만) ----------
 
 interface LocalRun {
+  kind?: SpecialKind;
+  skill: SkillId;
   stage: string;
   seed: number;
   deck: string[];
@@ -348,6 +503,18 @@ interface LocalSave {
   nextRun: number;
   /** 하루 미션 (서버 _mission_add('siege') 와 같은 셈, 받은 해피코인은 이 기기에서만) */
   mis?: LocalMissions;
+  skill?: SkillId;
+  endlessBest?: number;
+  endlessDay?: string;
+  endlessToday?: number;
+  daily?: { day: string; best: number | null; plays: number; coins: number };
+}
+
+/** 테스트 모드의 그날 씨앗 (서버 _siege_daily_seed 와 값은 다르다 — 이 기기에서만 쓴다) */
+export function localDailySeed(day: string): number {
+  let h = 0x811c9dc5;
+  for (const ch of `siege-daily:${day}`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+  return h & 0x0fffffff;
 }
 
 export interface LocalOpts {
@@ -396,10 +563,31 @@ export function createLocalApi(store: Storage, opts: LocalOpts = {}): SiegeApi {
     } catch { /* 저장 못 해도 계속 */ }
   };
   save();
+  const RKEY = 'siege:local:replays';
+  const readReplays = (): ReplayData[] => {
+    try {
+      const v = JSON.parse(store.getItem(RKEY) ?? '[]');
+      return Array.isArray(v) ? v : [];
+    } catch {
+      return [];
+    }
+  };
+  if (opts.reset) {
+    try {
+      store.removeItem(RKEY);
+    } catch { /* 그대로 */ }
+  }
+  const today = () => kstDay(Date.now());
+  const dailyNow = () => (s.daily && s.daily.day === today() ? s.daily : { day: today(), best: null, plays: 0, coins: 0 });
   const view = (): SiegeState => {
     const total = Object.values(s.stages).reduce((a, b) => a + b, 0);
+    const d = dailyNow();
     return normalizeState({
       ...s,
+      skill: s.skill ?? 'drum',
+      endless_best: s.endlessBest ?? 0,
+      endless_today: s.endlessDay === today() ? s.endlessToday ?? 0 : 0,
+      daily: { ...d, seed: localDailySeed(d.day) },
       total_stars: total,
       cleared: Object.keys(s.stages).length,
       tier: tierOf(s.rating).name,
@@ -467,8 +655,77 @@ export function createLocalApi(store: Storage, opts: LocalOpts = {}): SiegeApi {
       const run = String(s.nextRun++);
       const levels: Record<string, number> = {};
       for (const id of deck) levels[id] = s.levels[id] ?? 1;
-      s.runs[run] = { stage, seed: rndSeed(), deck: deck.slice(), levels, upgrades: { ...s.upgrades } };
-      return later({ run, seed: s.runs[run].seed, levels, upgrades: { ...s.upgrades }, rules: SIEGE_RULES });
+      const skill = s.skill ?? 'drum';
+      s.runs[run] = { stage, skill, seed: rndSeed(), deck: deck.slice(), levels, upgrades: { ...s.upgrades } };
+      return later({ run, seed: s.runs[run].seed, levels, upgrades: { ...s.upgrades }, rules: SIEGE_RULES, skill });
+    },
+    async saveSkill(skill) {
+      if (!isSkill(skill)) fail('bad skill');
+      s.skill = skill;
+      save();
+      return later(view());
+    },
+    async specialStart(kind, deck) {
+      if (kind !== 'daily' && kind !== 'endless') fail('bad kind');
+      if (kind === 'daily' ? dailyLock(view()) : endlessLock(view())) fail('locked stage');
+      checkDeck(deck);
+      const run = String(s.nextRun++);
+      const levels: Record<string, number> = {};
+      for (const id of deck) levels[id] = s.levels[id] ?? 1;
+      const skill = s.skill ?? 'drum';
+      const seed = kind === 'daily' ? localDailySeed(today()) : rndSeed();
+      s.runs[run] = { kind, stage: kind, skill, seed, deck: deck.slice(), levels, upgrades: { ...s.upgrades } };
+      return later({ run, seed, levels, upgrades: { ...s.upgrades }, rules: SIEGE_RULES, skill });
+    },
+    async finishSpecial(run, inputs) {
+      const r = s.runs[run];
+      if (!r || !r.kind) return { ...normalizeSpecial({}), ok: false, reason: 'no run' };
+      delete s.runs[run];
+      let out;
+      try {
+        out = replay(specialCfg(r.kind, { run, seed: r.seed, levels: r.levels, upgrades: r.upgrades, rules: SIEGE_RULES, skill: r.skill }, r.deck), inputs);
+      } catch (e) {
+        return { ...normalizeSpecial({}), ok: false, reason: (e as Error).message };
+      }
+      // 서버 siege_special_verified 와 같은 셈: 30초 안에 그만둔 판은 엽전 없음
+      const quick = out.quitBy === 0 && out.ticks < 600;
+      let coins = 0;
+      let score: number;
+      let best: number;
+      let improved: boolean;
+      if (r.kind === 'daily') {
+        const d = dailyNow();
+        score = dailyScore(out);
+        if (!quick && d.coins === 0) coins = ECON.dailyCoins;
+        improved = d.best == null || score > d.best;
+        best = Math.max(score, d.best ?? score);
+        s.daily = { day: d.day, best, plays: d.plays + 1, coins: d.coins + coins };
+      } else {
+        score = out.ticks;
+        const n = s.endlessDay === today() ? s.endlessToday ?? 0 : 0;
+        if (!quick) coins = Math.max(0, Math.min(endlessCoins(out.ticks, ECON.endlessTicksPerCoin), ECON.endlessDailyCap - n));
+        s.endlessDay = today();
+        s.endlessToday = n + coins;
+        improved = score > (s.endlessBest ?? 0);
+        best = Math.max(score, s.endlessBest ?? 0);
+        s.endlessBest = best;
+      }
+      s.coins += coins;
+      save();
+      return later({ ok: true, kind: r.kind, score, best, improved, place: 1, total: 1, coins, state: view() });
+    },
+    async dailyRanking() {
+      const d = dailyNow();
+      const mine = d.best == null ? null : { place: 1, score: d.best, plays: d.plays };
+      return later({ day: d.day, today: d.day, top: mine ? [{ place: 1, nickname: '나 (테스트 모드)', score: mine.score, me: true }] : [], mine, total: mine ? 1 : 0 });
+    },
+    async replayList() {
+      return later({ mine: readReplays().map(({ inputs: _i, ...row }) => row), top: [] });
+    },
+    async replayGet(match) {
+      const r = readReplays().find((x) => x.match === match);
+      if (!r) fail('no match');
+      return later(normalizeReplay(r));
     },
     async finishSolo(run, inputs) {
       const r = s.runs[run];
@@ -476,7 +733,7 @@ export function createLocalApi(store: Storage, opts: LocalOpts = {}): SiegeApi {
       delete s.runs[run];
       let out;
       try {
-        out = replay({ mode: 'solo', seed: r.seed, stage: r.stage, decks: [r.deck, []], levels: r.levels, upgrades: r.upgrades }, inputs);
+        out = replay({ mode: 'solo', seed: r.seed, stage: r.stage, decks: [r.deck, []], levels: r.levels, upgrades: r.upgrades, skills: [r.skill] }, inputs);
       } catch (e) {
         return { ...normalizeSolo({}), ok: false, reason: (e as Error).message };
       }
@@ -521,9 +778,19 @@ export function createLocalApi(store: Storage, opts: LocalOpts = {}): SiegeApi {
       // 테스트 모드: 씨앗은 방장이 방 메시지로 알려 준 값을 쓴다 (서버가 없다)
       return later({ match, seed: 0 });
     },
-    async finishPvp(_match, decks, inputs) {
+    async finishPvp(match, decks, inputs, extra) {
       try {
-        const out = replay({ mode: 'pvp', seed: 1, decks }, inputs);
+        const out = replay({ mode: 'pvp', seed: extra?.seed ?? 1, decks, skills: extra?.skills, bans: extra?.bans }, inputs);
+        // 다시 보기: 이 기기에 최근 5판 (서버는 빠른 대전만 보관하지만 테스트 모드는 모든 대전)
+        if (extra?.seed != null) {
+          const row: ReplayData = {
+            match, at: new Date().toISOString(), ticks: out.ticks, winner: out.winner, rules: SIEGE_RULES, names: extra.names ?? ['나', '상대'], decks,
+            seed: extra.seed, skills: extra.skills, bans: extra.bans, inputs, me: extra.me ?? 0,
+          };
+          try {
+            store.setItem(RKEY, JSON.stringify([row, ...readReplays().filter((x) => x.match !== match)].slice(0, 5)));
+          } catch { /* 보관 못 해도 계속 */ }
+        }
         return later({ ok: true, winner: out.winner, recorded: false, rating: s.rating, delta: 0, coins: 0, gotCoin: false, state: view(), missions: null });
       } catch (e) {
         return { ...normalizePvp({}), ok: false, reason: (e as Error).message };
@@ -559,6 +826,8 @@ export const LOCAL_FLAGS = {
   ai: LOCAL_MODE && ['easy', 'normal', 'hard'].includes(params.get('ai') ?? '') ? (params.get('ai') as 'easy' | 'normal' | 'hard') : null,
   /** 친구 방에 봇 상대 (&bot=1) */
   bot: LOCAL_MODE && params.get('bot') === '1',
+  /** 봇 방에서도 밴 단계를 거친다 (&bot=1&ban=1) */
+  ban: LOCAL_MODE && params.get('ban') === '1',
 };
 
 export async function getApi(local: boolean, uid: string | null): Promise<SiegeApi> {

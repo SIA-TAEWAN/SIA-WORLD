@@ -39,6 +39,10 @@
             <div class="menu">
               <button class="btn primary big" id="soloBtn" type="button">🏯 혼자하기 <small id="soloNote"></small></button>
               <button class="btn wide" id="pvpBtn" type="button"><span>⚔️ 1:1 대전</span><small id="pvpNote">빠른 대전 · 친구 · AI 연습</small></button>
+              <div class="row modes">
+                <button class="btn" id="dailyBtn" type="button"><span>📅 오늘의 도전</span><small id="dailyNote"></small></button>
+                <button class="btn" id="endlessBtn" type="button"><span>♾️ 무한 방어</span><small id="endlessNote"></small></button>
+              </div>
               <div class="row">
                 <button class="btn" id="heroBtn" type="button">🦸 영웅</button>
                 <button class="btn" id="codexBtn" type="button">📖 도감</button>
@@ -76,6 +80,7 @@
           </div>
           <div class="panel stagepanel">
             <div id="prepInfo"></div>
+            <div class="skillpick" id="skillPick" aria-label="성 필살기 고르기"></div>
             <button class="btn primary big" id="goBtn" type="button">출전! ▶</button>
           </div>
         </div>
@@ -113,7 +118,7 @@
       <section id="pvp" class="screen hidden">
         <div class="topbar">
           <button class="back" id="pvpBack" type="button">← 메인</button>
-          <h1 class="title">1:1 대전</h1><span class="spacer"></span><span class="pill" id="vTier"></span>
+          <h1 class="title">1:1 대전</h1><span class="spacer"></span><button class="btn small" id="replayBtn" type="button">🎬 다시 보기</button><span class="pill" id="vTier"></span>
         </div>
         <div class="pvpwrap">
           <div class="panel pvpcard">
@@ -145,6 +150,7 @@
           <div class="seats" id="seats"></div>
           <div class="panel roomopts">
             <div class="optrow"><span class="lab">덱</span><div class="seg" id="roomDecks"></div></div>
+            <div class="optrow"><span class="lab">필살기</span><div class="skillpick" id="roomSkills"></div></div>
             <div class="roomstatus" id="roomStatus"></div>
             <div class="row2">
               <button class="btn" id="roomInvite" type="button">🔗 링크로 초대</button>
@@ -164,6 +170,7 @@
             <div class="resbody">
               <div class="rescol">
                 <div class="castles" id="resCastles"></div>
+                <button class="btn small hidden" id="resReplay" type="button">🎬 다시 보기</button>
                 <div class="restip" id="resTip"></div>
                 <div class="reward" id="resReward"></div>
                 <div id="resMissions"></div>
@@ -188,13 +195,14 @@
           <div class="castlebar left"><span class="cname" id="hpLName" data-nobrand></span><div class="hpbar"><i id="hpLFill"></i><b id="hpLNum"></b></div></div>
           <div class="bmid">
             <canvas id="minimap" aria-label="미니맵 — 누르면 그곳으로"></canvas>
-            <div class="midrow"><b class="timer" id="timer">3:00</b><div class="bossbar hidden" id="bossBar"><span>보스</span><div class="hpbar"><i id="bossFill"></i></div></div></div>
+            <div class="midrow"><span class="reptag hidden" id="repTag">🎬 다시 보기</span><b class="timer" id="timer">3:00</b><div class="bossbar hidden" id="bossBar"><span>보스</span><div class="hpbar"><i id="bossFill"></i></div></div></div>
           </div>
           <div class="castlebar right" id="hpR"><span class="cname" id="hpRName" data-nobrand></span><div class="hpbar"><i id="hpRFill"></i><b id="hpRNum"></b></div></div>
           <div class="bbtns">
             <button class="iconbtn small" id="speedBtn" type="button" aria-label="빠르기">1×</button>
             <button class="iconbtn small" id="pauseBtn" type="button" aria-label="멈춤">⏸</button>
             <button class="btn small surr hidden" id="surrBtn" type="button">🏳️ 항복</button>
+            <button class="btn small surr hidden" id="repExit" type="button">✕ 나가기</button>
           </div>
         </div>
         <div class="emobar hidden" id="emoBar"></div>

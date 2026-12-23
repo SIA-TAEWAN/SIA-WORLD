@@ -5,11 +5,14 @@
  *   방장 = 먼저 들어온 사람 (meta.at 이 작은 쪽, 같으면 id) = 0편. 둘 다 준비되면 방장 기기가 siege_pvp_open → 'go' 를 보낸다
  *   { t:'go', m: 판, s: 씨앗, d: [덱0, 덱1], n: [이름0, 이름1], mode } (손님이 락스텝 메시지를 보낼 때까지 1.5초마다 다시).
  *   손님은 siege_pvp_join 으로 동의하고 같은 판을 시작한다. 재대결 = 둘 다 'rm' → 방장이 새 판을 연다.
+ *   go 에는 k: [필살기0, 필살기1] (presence meta.skill) 과 ban: 밴 단계를 거치는가 (빠른 대전) 도 실린다.
+ *   밴 단계 (빠른 대전, 10초): 저마다 상대 덱에서 1장을 고른다. 손님은 'bp' { m, b: 방장 덱의 칸 } 를 방장에게 (받았다는 'bs' 가 올 때까지 1초마다),
+ *   방장은 둘 다 골랐거나 시간이 다 되면 'bs' { m, b: [0편 덱의 금지 칸, 1편 덱의 금지 칸] } (−1 = 없음) 를 보내고 (손님의 첫 락스텝 메시지까지 1초마다) 판을 시작한다.
  * 빠른 대전: presence 채널 `siege-quick` (meta: id · 이름 · 점수 · 들어온 때 · 넓히기 단계 w). 모든 기기가 같은 규칙(pairUp)으로
  *   짝을 정한다 → 짝끼리 방 `q<두 id 앞 6자리>` 로 옮겨 자동 준비. 30초가 지나면 w=1(점수 차 400까지), 50초 w=2(제한 없음).
  * presence track 은 드물게만 (Supabase 한도: 한꺼번에 여러 번 · 몇 초마다 계속이면 채널이 닫힌다) — 덱 · 준비가 바뀔 때만, 2초 간격으로 모아서.
  */
-import { HERO_IDS, SIEGE_RULES, SiegeAi, createSim, hashState, stepSim, type MatchConfig, type Sim } from '../rules.ts';
+import { HERO_IDS, SIEGE_RULES, SiegeAi, createSim, hashState, isSkill, stepSim, type MatchConfig, type Sim, type SkillId } from '../rules.ts';
 import { channelFactory, type Channel, type Member, type NetMsg } from './channel.ts';
 import { HASH_EVERY, Lockstep, type HashMsg, type LsMsg } from './lockstep.ts';
 import type { PvpLink } from '../ui/battle.ts';
@@ -23,6 +26,8 @@ export interface RoomMeta {
   at: number;
   rating: number;
   rules: number;
+  /** 고른 성 필살기 (옛 판본 기기는 없음 → 천둥 북) */
+  skill?: SkillId;
 }
 
 /** 판에 쓸 수 있는 덱 = 아는 영웅 6명, 겹침 없음 (siege-finish 의 isDeck · createSim 의 'bad deck' 과 같은 판정) */
@@ -42,6 +47,7 @@ export function cleanMeta(m: RoomMeta): RoomMeta {
   m.at = Number.isFinite(+m.at) ? +m.at : 0;
   m.rating = Number.isFinite(+m.rating) ? Math.trunc(+m.rating) : 1000;
   m.rules = Number.isFinite(+m.rules) ? +m.rules : 0;
+  m.skill = isSkill(m.skill) ? m.skill : 'drum';
   return m;
 }
 
@@ -306,14 +312,29 @@ export function botFactory(): Factory {
 }
 
 function startBot(ch: LoopChannel<RoomMeta>) {
-  const meta: RoomMeta = { id: 'bot-0000', name: '봇 어흥이', deck: ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake'], ready: false, at: Date.now() + 1e7, rules: SIEGE_RULES, rating: 1000 };
+  const meta: RoomMeta = { id: 'bot-0000', name: '봇 어흥이', deck: ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake'], ready: false, at: Date.now() + 1e7, rules: SIEGE_RULES, rating: 1000, skill: 'bell' };
   let game: { ls: Lockstep; sim: Sim; ai: SiegeAi; timer: number; match: string } | null = null;
   setTimeout(() => void ch.join(meta), 600);
   setTimeout(() => void ch.track({ ...meta, ready: true }), 1500);
-  ch.onMessage((m) => {
+  /** 밴 단계를 기다리는 판 (go 는 왔고 bs 는 아직) */
+  let pend: NetMsg | null = null;
+  ch.onMessage((m0) => {
+    let m = m0;
+    if (m.t === 'go' && m.ban && (!game || game.match !== m.m)) {
+      // 밴 단계: 조금 뒤 방장 덱의 한 칸을 고르고, 방장의 'bs' 를 기다린다
+      if (!pend || pend.m !== m.m) {
+        pend = m;
+        setTimeout(() => ch.send({ t: 'bp', m: m0.m, b: 1 + Math.floor(Math.random() * 5) }), 1800);
+      }
+      return;
+    }
+    if (m.t === 'bs' && pend && pend.m === m.m) {
+      m = { ...pend, bans: m.b };
+      pend = null;
+    }
     if (m.t === 'go' && (!game || game.match !== m.m)) {
       if (game) clearInterval(game.timer);
-      const cfg: MatchConfig = { mode: 'pvp', seed: m.s, decks: m.d };
+      const cfg: MatchConfig = { mode: 'pvp', seed: m.s, decks: m.d, skills: m.k, bans: m.bans };
       const g = { ls: new Lockstep(1, m.m), sim: createSim(cfg), ai: new SiegeAi(1, 'normal', m.s), timer: 0, match: m.m as string };
       game = g;
       let n = 0;

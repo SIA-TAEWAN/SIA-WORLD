@@ -353,3 +353,53 @@ body:has(#result:not(.hidden)) .toast{bottom:auto;top:calc(8px + var(--safe-t))}
   .homemis .sia-missions .mfoot{font-size:11px;margin-top:3px}
   #resMissions .sia-missions.compact{margin-top:4px;padding-top:4px}
 }
+
+/* ── 판본 2: 오늘의 도전 · 무한 방어 · 성 필살기 · 밴 · 다시 보기 ── */
+.menu .row.modes .btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;line-height:1.15;font-size:16px}
+.menu .row.modes .btn small{font-size:12px;color:var(--ink-soft);white-space:nowrap}
+.menu .row.modes .btn.locked{filter:saturate(.3);opacity:.8}
+.skillpick{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.skillpick .seg{gap:4px}
+.skillpick .seg button{font-size:13px;padding:2px;min-height:34px;min-width:0;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.3px}
+.stagepanel{overflow:hidden}
+.stagepanel #prepInfo{flex:1;min-height:0;overflow:auto}
+.stagepanel .skillpick{flex:none}
+.optrow .lab{white-space:nowrap}
+.skillpick .hint{margin:0;font-size:12px;line-height:1.25}
+.roomopts .skillpick .hint{display:none}
+.roomopts .skillpick .seg button{font-size:12px;letter-spacing:-.6px}
+#resReplay{align-self:flex-start;margin:2px 0}
+.pop.wide{width:min(640px,94vw)}
+.replist,.ranklist{display:flex;flex-direction:column;gap:5px;max-height:52vh;overflow:auto;margin:6px 0 10px;text-align:left}
+.replist .ptitle{margin-top:4px}
+.reprow{display:flex;align-items:center;gap:8px;background:var(--white);border:2px solid var(--ink);border-radius:12px;padding:4px 10px;min-height:40px;cursor:pointer;font:inherit;color:inherit;text-align:left}
+.reprow .who{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.reprow .who i{font-style:normal;color:var(--ink-soft);font-size:12px}
+.reprow small{color:var(--ink-soft);font-size:12px;white-space:nowrap}
+.reprow b{font-weight:normal;background:var(--primary);border:2px solid var(--ink);border-radius:999px;padding:0 8px}
+.reprow:disabled{opacity:.55;cursor:default}
+.rankrow{display:flex;align-items:center;gap:8px;background:var(--white);border:2px solid var(--line-soft);border-radius:12px;padding:3px 10px;font-size:15px}
+.rankrow b{font-weight:normal;min-width:28px;text-align:center}
+.rankrow span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rankrow em{font-style:normal;color:var(--ink-soft)}
+.rankrow.me{border-color:var(--ink);background:var(--panel-strong)}
+.banrow{display:flex;gap:6px;justify-content:center;margin:6px 0}
+.bancard{position:relative;flex:1;max-width:92px;display:flex;flex-direction:column;align-items:center;gap:1px;background:var(--white);border:3px solid var(--ink);border-radius:14px;box-shadow:0 4px 0 var(--ink);padding:4px 2px;cursor:pointer;font:inherit;color:inherit;font-size:13px}
+.bancard img{width:74%;aspect-ratio:1;border-radius:50%;border:2px solid var(--ink);background:var(--panel)}
+.bancard .cost{position:absolute;left:-4px;top:-6px;font-weight:normal;font-size:13px;background:var(--primary);border:2px solid var(--ink);border-radius:999px;min-width:22px;line-height:18px}
+.banrow.picked .bancard{opacity:.5;cursor:default}
+.banrow.picked .bancard.sel{opacity:1;background:var(--pink);color:var(--white)}
+.banrow.picked .bancard.sel::after{content:'🚫';position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);font-size:30px}
+.bantime{margin:4px 0 0;color:var(--ink-soft);font-size:14px;min-height:20px}
+.reptag{font-size:13px;background:var(--pink);color:var(--white);border:2px solid var(--ink);border-radius:999px;padding:0 8px;white-space:nowrap}
+#battle[data-mode=replay] .bottom>*{pointer-events:none}
+#battle[data-mode=replay] .bbtns{flex-direction:row}
+.card.banned{filter:grayscale(1) brightness(.8)}
+.card.banned::after{content:'🚫';position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font-size:clamp(22px,4vw,34px);pointer-events:none}
+.card.banned .why{top:78%}
+@media (max-height:500px){
+  .menu .row.modes .btn{font-size:14px;min-height:38px}
+  .menu .row.modes .btn small{font-size:11px}
+  .skillpick .seg button{min-height:30px;font-size:12px}
+  .bancard{font-size:12px}
+}

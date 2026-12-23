@@ -3,10 +3,13 @@
  *   solo — 혼자하기 (내 입력만 기록 → siege-finish), 1배/2배 · 멈춤
  *   ai   — AI 연습 (SiegeAi 1편, 서버 기록 없음), 1배/2배 · 멈춤
  *   pvp  — 1:1 락스텝 (net/lockstep.ts): 배속 · 멈춤 없음, 항복 · 이모티콘, 상대가 30초 조용하면 상대 항복
+ *   replay — 다시 보기: 설정 + 입력 목록을 그대로 다시 돌린다 (입력 없음). 1배 · 2배 · 4배, 멈춤, 나가기
+ * 혼자하기의 special = 오늘의 도전(daily) · 무한 방어(endless): 같은 화면, 시계 · 상대 성 표시만 다르다.
+ * 성 필살기(천둥 북 · 얼음 종 · 보급 나팔)는 sim.skill[내 편] 을 보고 단추 그림 · 이름을 바꾼다. 금지된 카드(밴)는 '금지' 표시.
  */
 import {
-  END_TICKS, HERO, MATCH_TICKS, SiegeAi, createSim, drumReady, energyMax, energyOf, hashState, jarCost, resultOf, stepSim, summonBlock,
-  type AiLevel, type Input, type InputKind, type MatchConfig, type Side, type SiegeResult, type Sim, type SimEvent,
+  END_TICKS, HERO, MATCH_TICKS, SKILLS, SiegeAi, createSim, drumReady, energyMax, energyOf, groupInputs, hashState, jarCost, resultOf, stepSim, summonBlock,
+  type AiLevel, type Input, type InputKind, type MatchConfig, type Side, type SiegeResult, type Sim, type SimEvent, type SkillId,
 } from '../rules.ts';
 import { HASH_EVERY, Lockstep, type HashMsg, type LsMsg } from '../net/lockstep.ts';
 import type { NetMsg } from '../net/channel.ts';
@@ -25,9 +28,11 @@ export interface PvpLink {
 }
 
 export type BattleMode =
-  | { kind: 'solo'; stage: string; region: number; boss: boolean }
+  | { kind: 'solo'; stage: string; region: number; boss: boolean; special?: 'daily' | 'endless' }
   | { kind: 'ai'; level: AiLevel }
-  | { kind: 'pvp'; me: Side; match: string; link: PvpLink; names: [string, string] };
+  | { kind: 'pvp'; me: Side; match: string; link: PvpLink; names: [string, string] }
+  /** 다시 보기: me = 보는 편 (그 편이 왼쪽), yokai = 상대가 요괴 성 (혼자하기 판) */
+  | { kind: 'replay'; me: Side; names: [string, string]; inputs: Input[]; yokai: boolean };
 
 export interface BattleEnd {
   result: SiegeResult;
@@ -35,7 +40,7 @@ export interface BattleEnd {
   inputs: Input[];
   /** 해시가 어긋나 무효 */
   void?: boolean;
-  /** 판 도중 나감 (AI 연습 그만두기) */
+  /** 판 도중 나감 (AI 연습 그만두기 · 다시 보기 나가기) */
   left?: boolean;
 }
 
@@ -55,15 +60,26 @@ const PEER_TIMEOUT_MS = 30_000;
 export const JAR_SVG = `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M16 6h16v5l5 5c4 5 5 11 4 17-1 7-7 11-17 11S8 40 7 33c-1-6 0-12 4-17l5-5z" fill="#F7C1A8" stroke="#2A1A10" stroke-width="3" stroke-linejoin="round"/><path d="M14 6h20" stroke="#2A1A10" stroke-width="4" stroke-linecap="round"/><path d="M10 26c8 4 20 4 28 0" stroke="#F0A500" stroke-width="4" fill="none"/><circle cx="24" cy="33" r="5" fill="#FFE066" stroke="#2A1A10" stroke-width="2.5"/></svg>`;
 export const DRUM_SVG = `<svg viewBox="0 0 48 48" aria-hidden="true"><ellipse cx="24" cy="14" rx="17" ry="7" fill="#FFF8E8" stroke="#2A1A10" stroke-width="3"/><path d="M7 14v18c0 4 8 8 17 8s17-4 17-8V14" fill="#E86A5A" stroke="#2A1A10" stroke-width="3" stroke-linejoin="round"/><path d="M12 20l6 14M24 22v15M36 20l-6 14" stroke="#FFD34D" stroke-width="3"/><path d="M30 3l-5 8h5l-4 8" stroke="#FFD34D" stroke-width="3" fill="none" stroke-linejoin="round"/></svg>`;
 
+/** 얼음 종 · 보급 나팔 단추 그림 (코드 그림, ASSETS.md) */
+export const BELL_SVG = `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 5c-9 0-14 7-14 16v9l-4 6h36l-4-6v-9c0-9-5-16-14-16z" fill="#CDEBFF" stroke="#2A1A10" stroke-width="3" stroke-linejoin="round"/><path d="M12 30h24" stroke="#4AA8FF" stroke-width="3"/><circle cx="24" cy="41" r="4" fill="#9FD6FF" stroke="#2A1A10" stroke-width="2.5"/><path d="M24 12v10M19.5 14.5l9 5M28.5 14.5l-9 5" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/><path d="M21 4h6" stroke="#2A1A10" stroke-width="4" stroke-linecap="round"/></svg>`;
+export const HORN_SVG = `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 20l22-5 12-9v36l-12-9-22-5z" fill="#FFD34D" stroke="#2A1A10" stroke-width="3" stroke-linejoin="round"/><path d="M27 15v18" stroke="#F0A500" stroke-width="3"/><rect x="3" y="19" width="6" height="10" rx="2" fill="#E86A5A" stroke="#2A1A10" stroke-width="2.5"/><path d="M12 29l3 11h6l-2-9" fill="#FFF8E8" stroke="#2A1A10" stroke-width="2.5" stroke-linejoin="round"/><path d="M43 17c2 4 2 10 0 14" stroke="#2A1A10" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>`;
+const SKILL_SVG: Record<SkillId, string> = { drum: '', bell: BELL_SVG, horn: HORN_SVG };
+
 export function runBattle(o: BattleOpts): Promise<BattleEnd> {
   return new Promise((resolve) => {
     const { cfg, mode } = o;
-    const me: Side = mode.kind === 'pvp' ? mode.me : 0;
+    const me: Side = mode.kind === 'pvp' || mode.kind === 'replay' ? mode.me : 0;
     const sim: Sim = createSim(cfg);
+    /** 다시 보기: 틱 → 그 틱의 입력 */
+    const rep = mode.kind === 'replay' ? groupInputs(mode.inputs) : null;
+    const yokai = mode.kind === 'solo' || (mode.kind === 'replay' && mode.yokai);
+    const endless = !!sim.endless;
+    const skill: SkillId = sim.skill[me];
+    const skillName = SKILLS[skill].name;
     const view = new FieldView($('field') as HTMLCanvasElement);
     view.mirror = me === 1;
     view.bg = o.bg;
-    view.sides = { castle: ['zodiac', mode.kind === 'solo' ? 'yokai' : 'zodiac'] };
+    view.sides = { castle: ['zodiac', yokai ? 'yokai' : 'zodiac'] };
     const mini = $('minimap') as HTMLCanvasElement;
     const root = $('battle');
     root.classList.remove('hidden');
@@ -98,19 +114,21 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
     let peerGone = false;
     const cleanups: (() => void)[] = [];
     // 처음 하는 사람 말풍선 (혼자하기 · AI 연습만)
-    const coach = new Coach(mode.kind !== 'pvp');
+    const coach = new Coach(mode.kind === 'solo' || mode.kind === 'ai');
     const startAt = performance.now();
     // 카메라: 손대지 않으면 내 맨 앞 영웅(또는 다가오는 요괴)을 따라간다 — 끌기 · 미니맵 · 키 뒤 6초는 손으로
     let manualCamUntil = 0;
     const holdCam = () => (manualCamUntil = performance.now() + 6000);
 
     // ---------- HUD ----------
-    const deck = cfg.decks[me];
+    // 오늘의 도전의 '정해진 덱'은 판이 덱을 바꾼다 → 판의 덱을 보인다
+    const deck = sim.decks[me];
+    const banned = sim.bans[me];
     const cards = $('cards');
     cards.innerHTML = deck
       .map((id, i) => {
         const h = HERO[id];
-        return `<button class="card" type="button" data-slot="${i}" aria-label="${h.name} 소환 (기운 ${h.cost})">
+        return `<button class="card${i === banned ? ' banned' : ''}" type="button" data-slot="${i}" aria-label="${h.name} 소환 (기운 ${h.cost})${i === banned ? ' — 이번 판 금지' : ''}">
           <img src="${faceUrl(id)}" alt="" draggable="false" /><b class="cost">${h.cost}</b><span class="nm">${h.name}</span><i class="key">${i + 1}</i><span class="sweep"></span><em class="why"></em></button>`;
       })
       .join('');
@@ -134,13 +152,21 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       icoArt(jarIco, `jar-${Math.min(5, Math.max(1, lv))}`, JAR_SVG);
     };
     showJar(1);
-    icoArt($('drumBtn').querySelector('.ico')!, 'drum', DRUM_SVG);
-    const names: [string, string] = mode.kind === 'pvp' ? mode.names : ['내 성', mode.kind === 'solo' ? '요괴 성' : `AI ${({ easy: '쉬움', normal: '보통', hard: '어려움' } as const)[mode.level]}`];
+    if (skill === 'drum') icoArt($('drumBtn').querySelector('.ico')!, 'drum', DRUM_SVG);
+    else $('drumBtn').querySelector('.ico')!.innerHTML = SKILL_SVG[skill];
+    $('drumBtn').querySelector('b')!.textContent = skillName;
+    $('drumBtn').setAttribute('aria-label', `${skillName} (Space)`);
+    $('drumBtn').dataset.skill = skill;
+    const names: [string, string] = mode.kind === 'pvp' || mode.kind === 'replay' ? mode.names
+      : ['내 성', mode.kind === 'solo' ? '요괴 성' : `AI ${({ easy: '쉬움', normal: '보통', hard: '어려움' } as const)[mode.level]}`];
     const leftName = names[me];
     const rightName = names[(1 - me) as Side];
     $('hpLName').textContent = leftName;
     $('hpRName').textContent = rightName;
-    $('hpR').classList.toggle('yokai', mode.kind === 'solo');
+    $('hpR').classList.toggle('yokai', yokai);
+    $('repTag').classList.toggle('hidden', !rep);
+    $('repExit').classList.toggle('hidden', !rep);
+    $('pauseBtn').textContent = '⏸';
     const showSpeed = mode.kind !== 'pvp';
     $('pauseBtn').classList.toggle('hidden', !showSpeed);
     $('speedBtn').classList.toggle('hidden', !showSpeed);
@@ -196,7 +222,7 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
         const why = summonBlock(sim, me, i);
         const cd = sim.cd[me][i] / Math.max(1, HERO[deck[i]].cd);
         el.style.setProperty('--cd', cd > 0 ? cd.toFixed(3) : '0');
-        const w = why === 'energy' ? '기운' : why === 'cap' ? '가득' : '';
+        const w = why === 'ban' ? '금지' : why === 'energy' ? '기운' : why === 'cap' ? '가득' : '';
         if (el.dataset.why !== (why ?? '')) {
           el.dataset.why = why ?? '';
           el.classList.toggle('off', !!why);
@@ -213,11 +239,11 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       const sr = (1 - me) as Side;
       const pct = (s: Side) => (sim.castleMax[s] ? Math.max(0, sim.castle[s]) / sim.castleMax[s] : 0);
       $('hpLFill').style.width = `${(pct(sl) * 100).toFixed(1)}%`;
-      $('hpRFill').style.width = `${(pct(sr) * 100).toFixed(1)}%`;
+      $('hpRFill').style.width = endless ? '100%' : `${(pct(sr) * 100).toFixed(1)}%`;
       setText('hpLNum', `${Math.max(0, sim.castle[sl])}`);
-      setText('hpRNum', `${Math.max(0, sim.castle[sr])}`);
-      // 시간
-      const t = sim.overtime ? `연장 ${clock(END_TICKS - sim.tick)}` : clock(MATCH_TICKS - sim.tick);
+      setText('hpRNum', endless ? '∞' : `${Math.max(0, sim.castle[sr])}`);
+      // 시간 (무한 방어: 버틴 시간이 올라간다)
+      const t = endless ? `물결 ${sim.wave + 1} · ${clock(sim.tick)}` : sim.overtime ? `연장 ${clock(END_TICKS - sim.tick)}` : clock(MATCH_TICKS - sim.tick);
       setText('timer', t);
       setCls($('timer'), 'ot', sim.overtime);
       // 보스
@@ -241,15 +267,15 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
               if (coach.wants('summon')) {
                 coach.done('summon');
                 setTimeout(() => {
-                  if (!ended && !coach.busy) coach.show('goal', `영웅은 <b>알아서 걸어가</b> 싸워요<br>오른쪽 <b>${mode.kind === 'solo' ? '요괴 성' : '상대 성'} 체력</b>을 0으로 만들면 승리!`, $('hpR'), 5000);
+                  if (!ended && !coach.busy && !endless) coach.show('goal', `영웅은 <b>알아서 걸어가</b> 싸워요<br>오른쪽 <b>${mode.kind === 'solo' ? '요괴 성' : '상대 성'} 체력</b>을 0으로 만들면 승리!`, $('hpR'), 5000);
                 }, 700);
               }
             }
             break;
           case 'denied':
-            if (e.side === me) {
+            if (e.side === me && !rep) {
               sfx('blockNope', { volume: 0.5 });
-              const why = e.why === 'energy' ? '기운이 모자라요' : e.why === 'cooldown' ? '아직 준비 중이에요' : e.why === 'cap' ? '영웅이 가득 찼어요 (20)' : e.why === 'max' ? '단지가 가장 커요' : '천둥 북이 아직이에요';
+              const why = e.why === 'ban' ? '이번 판에 금지된 영웅이에요' : e.why === 'energy' ? '기운이 모자라요' : e.why === 'cooldown' ? '아직 준비 중이에요' : e.why === 'cap' ? '영웅이 가득 찼어요 (20)' : e.why === 'max' ? '단지가 가장 커요' : `${skillName}이 아직이에요`;
               toast(why, 900);
             }
             break;
@@ -273,6 +299,19 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
             if (e.side === me) coach.done('drum');
             sfx('bubbleThunder');
             banner(e.side === me ? '⚡ 천둥 북!' : '⚡ 상대의 천둥 북!', 'small', 1000);
+            break;
+          case 'skill': {
+            if (e.side === me) coach.done('drum');
+            const sk = SKILLS[e.kind];
+            sfx(e.kind === 'bell' ? 'twelveMagic' : 'survLevel');
+            banner(e.side === me ? `${sk.icon} ${sk.name}!` : `${sk.icon} 상대의 ${sk.name}!`, 'small', 1000);
+            break;
+          }
+          case 'wave':
+            if (e.n > 1) {
+              sfx('survBossWarn', { volume: 0.5 });
+              banner(`물결 ${e.n} — 요괴가 더 세져요!`, 'small', 1300);
+            }
             break;
           case 'overtime':
             sfx('survBossWarn');
@@ -314,6 +353,10 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
         step(ls.inputsAt(sim.tick).slice());
         return true;
       }
+      if (rep) {
+        step((rep.get(sim.tick) ?? []).slice());
+        return true;
+      }
       const mk = (side: Side, kind: InputKind, arg?: number): Input => (arg == null ? [sim.tick, side, kind] : [sim.tick, side, kind, arg]);
       const ins: Input[] = queue.map((q) => mk(me, q.kind, q.arg));
       queue.length = 0;
@@ -331,9 +374,14 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
 
     // ---------- 입력 ----------
     function act(kind: InputKind, arg?: number) {
-      if (ended || sim.over || paused) return;
+      if (ended || sim.over || paused || rep) return;
       if (kind === 'summon' && arg != null) {
         const why = summonBlock(sim, me, arg);
+        if (why === 'ban') {
+          sfx('blockNope', { volume: 0.5 });
+          toast('이번 판에 금지된 영웅이에요', 900);
+          return;
+        }
         if (why && why !== 'cooldown') {
           // 화면에서 바로 알려 준다 (판에는 안 넣는다 — 기록이 짧게)
           sfx('blockNope', { volume: 0.5 });
@@ -352,7 +400,7 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
         if (!jc) return toast('단지가 가장 커요', 800);
         if (energyOf(sim, me) < jc) return toast(`기운 ${jc}이 필요해요`, 800);
       }
-      if (kind === 'drum' && !drumReady(sim, me)) return toast('천둥 북이 아직이에요', 800);
+      if (kind === 'drum' && !drumReady(sim, me)) return toast(`${skillName}이 아직이에요`, 800);
       sfx('click', { volume: 0.4 });
       if (ls) {
         ls.push(kind, arg);
@@ -369,10 +417,24 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
     $('jarBtn').onclick = () => act('jar');
     $('drumBtn').onclick = () => act('drum');
     $('speedBtn').onclick = () => {
-      speed = speed === 1 ? 2 : 1;
+      // 다시 보기는 4배까지 (기록되는 판은 2배까지 — 서버가 판 시간의 절반보다 빠른 판을 거절한다)
+      speed = speed === 1 ? 2 : speed === 2 && rep ? 4 : 1;
       $('speedBtn').textContent = `${speed}×`;
     };
-    $('pauseBtn').onclick = () => openPause();
+    const repPause = () => {
+      if (ended) return;
+      paused = !paused;
+      last = performance.now();
+      $('pauseBtn').textContent = paused ? '▶' : '⏸';
+    };
+    const repLeave = () => {
+      if (ended) return;
+      ended = true;
+      cleanup();
+      resolve({ result: resultOf(sim), inputs: [], left: true });
+    };
+    $('pauseBtn').onclick = () => (rep ? repPause() : void openPause());
+    $('repExit').onclick = repLeave;
     $('surrBtn').onclick = async () => {
       if (ended || !ls) return;
       if (await confirmPop('항복할까요?', '이 판은 패배로 기록돼요.', '🏳️ 항복', '계속 싸우기')) act('quit');
@@ -404,7 +466,7 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
     async function openPause() {
       // 이미 멈춤 창이 떠 있으면 다시 열지 않는다: ⏸ 를 누른 뒤 단추에 남은 포커스로 Space 를 치면 창이 한 번 더 열리면서
       // 앞 창이 '그만두기'로 닫혀 판이 항복으로 끝났다 (결과 화면 위에 멈춤 창이 남음)
-      if (ended || paused || mode.kind === 'pvp') return;
+      if (ended || paused || mode.kind === 'pvp' || mode.kind === 'replay') return;
       (document.activeElement as HTMLElement | null)?.blur?.();
       paused = true;
       const quit = await confirmPop('멈춤', mode.kind === 'solo' ? '그만두면 이 판은 패배로 기록돼요.' : 'AI 연습을 그만둘까요?', '▶ 계속하기', mode.kind === 'solo' ? '🏳️ 그만두기' : '🏠 나가기', () => {
@@ -462,6 +524,14 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       }
       keys.add(k);
       if (e.repeat) return;
+      if (rep) {
+        if (k === ' ') {
+          e.preventDefault();
+          (document.activeElement as HTMLElement | null)?.blur?.();
+          repPause();
+        } else if (k === 'escape') repLeave();
+        return;
+      }
       if (k >= '1' && k <= '6') act('summon', Number(k) - 1);
       else if (k === 'q') act('jar');
       else if (k === ' ') {
@@ -503,8 +573,9 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       const won = r.winner === me;
       const draw = r.winner === -1;
       setTimeout(() => {
-        banner(draw ? '무승부' : won ? '승리!' : '패배…', won ? 'win' : draw ? '' : 'lose', 1600);
-        sfx(won ? 'win' : 'lose');
+        if (endless) banner(`${clock(r.ticks)} 버텼어요!`, 'win', 1600);
+        else banner(draw ? '무승부' : won ? '승리!' : '패배…', won ? 'win' : draw ? '' : 'lose', 1600);
+        sfx(won || endless ? 'win' : 'lose');
       }, 200);
       const inputs = ls ? ls.log(sim.endTick) : mode.kind === 'solo' ? log.filter((i) => i[1] === 0) : log.slice();
       // 1:1: 상대가 마지막 틱까지 따라오도록 내 입력을 몇 초 더 보낸다
@@ -535,6 +606,9 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       if (disposed) return;
       disposed = true;
       coach.hide();
+      $('repTag').classList.add('hidden');
+      $('repExit').classList.add('hidden');
+      $('repExit').onclick = null;
       cleanups.forEach((f) => f());
       cv.onpointerdown = cv.onpointermove = cv.onpointerup = cv.onpointercancel = null;
       mini.onpointerdown = mini.onpointermove = mini.onpointerup = null;
@@ -585,7 +659,7 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
         return;
       }
       if (coach.wants('drum') && drumReady(sim, me)) {
-        coach.show('drum', '<span class="fing">👇</span> <b>천둥 북</b>이 찼어요!<br>누르면 내 성 앞 요괴를 날려 보내요', $('drumBtn'), 6000, now);
+        coach.show('drum', `<span class="fing">👇</span> <b>${skillName}</b>이 찼어요!<br>${SKILLS[skill].desc}`, $('drumBtn'), 6000, now);
       }
     }
 
@@ -678,7 +752,8 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       };
       document.addEventListener('visibilitychange', vis);
       cleanups.push(() => document.removeEventListener('visibilitychange', vis));
-    } else if (mode.kind === 'solo') banner(mode.boss ? '보스 성 공략!' : '요괴 성 공략!', '', 1200);
+    } else if (mode.kind === 'replay') banner('🎬 다시 보기', '', 1000);
+    else if (mode.kind === 'solo') banner(mode.special === 'endless' ? '무한 방어 — 오래 버텨요!' : mode.special === 'daily' ? '오늘의 도전!' : mode.boss ? '보스 성 공략!' : '요괴 성 공략!', '', 1200);
     else banner('AI 연습', '', 1000);
   });
 }

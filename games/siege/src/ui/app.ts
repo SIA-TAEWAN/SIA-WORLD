@@ -3,18 +3,21 @@
  * 1:1: 빠른 대전(짝짓기) · 친구 방(?room=코드) · AI 연습. 대기실에서 둘 다 준비 → 방장이 판을 연다 (net/room.ts).
  */
 import {
-  BOSS, ECON, FOE, HERO, HERO_IDS, MAX_HERO_LEVEL, MAX_UPGRADE, REGIONS, SIEGE_RULES, STAGE, STAGES, LEVEL_PCT, UPGRADE_KEYS, levelCost, tierOf,
-  type AiLevel, type Input, type MatchConfig, type Side, type SiegeResult,
+  BOSS, DAILY_MODS, ECON, ENDLESS, FOE, HERO, HERO_IDS, MAX_HERO_LEVEL, MAX_UPGRADE, REGIONS, SIEGE_RULES, SIEGE_RULES_COMPAT, SKILLS, SKILL_IDS, STAGE, STAGES, START_HEROES,
+  LEVEL_PCT, UPGRADE_KEYS, dailyDef, dailyScore, isSkill, levelCost, tierOf,
+  type AiLevel, type Input, type MatchConfig, type Side, type SiegeResult, type SkillId,
 } from '../rules.ts';
-import { ApiError, LOCAL_FLAGS, rejectText, type PvpFinish, type SiegeApi, type SoloFinish } from '../net/api.ts';
+import {
+  ApiError, LOCAL_FLAGS, rejectText, specialCfg, type PvpFinish, type ReplayRow, type SiegeApi, type SoloFinish, type SpecialFinish, type SpecialKind,
+} from '../net/api.ts';
 import { enterLandscape, type SoundModule } from '../net/world.ts';
 import { Room, QuickSearch, botFactory, cleanRoomCode, isFullDeck, newRoomCode, openRoom, type RoomMeta } from '../net/room.ts';
 import { faceUrl, foeUrl, fullUrl, regionUrl, preload, sideUrl } from '../assets.ts';
 import {
-  NICK, UPGRADE_INFO, heroLockText, heroOpen, nextStage, regionLock, stageLock, type SiegeState,
+  NICK, UPGRADE_INFO, clock, dailyLock, endlessLock, heroLockText, heroOpen, nextStage, regionLock, stageLock, type SiegeState,
 } from '../progress.ts';
 import { EMOTES, runBattle, type BattleEnd, type BattleMode } from './battle.ts';
-import { $, confirmPop, esc, openPop, showScreen, toast } from './dom.ts';
+import { $, closePop, confirmPop, esc, openPop, showScreen, toast } from './dom.ts';
 import { missionView, rowText, type MissionRow, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
 import { MISSIONS } from '../../../../supabase/functions/_shared/siege/missions.ts';
 import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
@@ -31,7 +34,23 @@ export interface AppOpts {
 
 type Prep =
   | { kind: 'solo'; stage: string }
-  | { kind: 'ai'; level: AiLevel };
+  | { kind: 'ai'; level: AiLevel }
+  | { kind: 'daily' }
+  | { kind: 'endless' };
+
+/** 다시 보기에 필요한 것 (판 설정 + 입력 목록) */
+interface ReplayInfo {
+  cfg: MatchConfig;
+  inputs: Input[];
+  me: Side;
+  names: [string, string];
+  bg: string;
+  yokai: boolean;
+}
+/** 밴 단계: 고르는 시간 · 손님이 방장의 답을 기다리는 시간 (ms) */
+const BAN_MS = 10_000;
+const BAN_GRACE_MS = 1_500;
+const BAN_GUEST_WAIT_MS = 22_000;
 
 const AI_NAME: Record<AiLevel, string> = { easy: '쉬움', normal: '보통', hard: '어려움' };
 
@@ -103,6 +122,12 @@ export function startApp(o: AppOpts) {
     $('hStars').textContent = `⭐ ${st.totalStars}`;
     $('hTier').textContent = `${tierIcon(st.rating)} ${tierOf(st.rating).name} ${st.rating}`;
     $('soloNote').textContent = nextStage(st);
+    const dl = dailyLock(st);
+    const el = endlessLock(st);
+    $('dailyBtn').classList.toggle('locked', !!dl);
+    $('endlessBtn').classList.toggle('locked', !!el);
+    $('dailyNote').textContent = dl ? `🔒 ${ECON.dailyRegion}지역 보스` : st.daily.best != null ? `최고 ${st.daily.best}점` : '오늘 아직 안 했어요';
+    $('endlessNote').textContent = el ? `🔒 ${ECON.endlessRegion}지역 보스` : st.endlessBest > 0 ? `최고 ${clock(st.endlessBest)}` : '얼마나 버틸까요?';
     renderHomeMissions($('homeMissions'), mis.today(), misText);
     ($('hArtA') as HTMLImageElement).src = fullUrl('tiger');
     ($('hArtB') as HTMLImageElement).src = foeUrl('bigDokkaebi', true) ?? fullUrl('ox');
@@ -139,6 +164,20 @@ export function startApp(o: AppOpts) {
     enterLandscape();
     sfx('click');
     openPvp();
+  };
+  $('dailyBtn').onclick = () => {
+    const lock = dailyLock(st);
+    if (lock) return toast(lock);
+    enterLandscape();
+    sfx('click');
+    openPrep({ kind: 'daily' });
+  };
+  $('endlessBtn').onclick = () => {
+    const lock = endlessLock(st);
+    if (lock) return toast(lock);
+    enterLandscape();
+    sfx('click');
+    openPrep({ kind: 'endless' });
   };
   $('heroBtn').onclick = () => {
     sfx('click');
@@ -194,12 +233,17 @@ export function startApp(o: AppOpts) {
   $('mapBack').onclick = home;
 
   // ---------- 출전 준비 ----------
+  /** 오늘의 도전 '정해진 덱' 이면 그 덱 (고칠 수 없다) */
+  let fixedDeck: string[] | null = null;
+  const foeFaces = (ids: string[]) => ids.map((id) => `<span class="foe" title="${esc(FOE[id].name)}"><img src="${foeUrl(id, false)}" alt="" /><small>${esc(FOE[id].name)}</small></span>`).join('');
   function openPrep(p: Prep) {
     prep = p;
     editDecks = st.decks.map((d) => d.slice());
     decksDirty = false;
     selSlot = -1;
+    fixedDeck = null;
     showScreen('prep');
+    $('heroInfo').textContent = '덱 칸을 누르고 아래 영웅을 눌러 바꿔요';
     $('pCoins').textContent = `🪙 ${st.coins}`;
     void api.catOwned().then((v) => {
       if (v !== cat) {
@@ -216,6 +260,31 @@ export function startApp(o: AppOpts) {
         ${s.boss ? `<span class="foe boss"><img src="${foeUrl(s.boss, true)}" alt="" /><small>${esc(BOSS[s.boss].name)}</small></span>` : ''}</div>
         <p class="hint">${s.boss ? '1분 30초에 보스가 나와요. 보스를 쓰러뜨려야 성문이 열려요.' : '요괴 성을 무너뜨리면 이겨요.'}<br/>★ 승리 · ★★ 내 성 50% 이상 · ★★★ 2분 안에</p>
         <div class="mystars">${st.stages[s.id] != null ? `지금 별 ${'★'.repeat(st.stages[s.id])}${'☆'.repeat(3 - st.stages[s.id])}` : '처음 도전'}</div>`;
+    } else if (p.kind === 'daily') {
+      const def = dailyDef(st.daily.seed);
+      const mod = DAILY_MODS.find((m) => m.id === def.mod)!;
+      fixedDeck = def.deck;
+      $('prepTitle').textContent = `오늘의 도전 · ${mod.name}`;
+      const d = st.daily;
+      $('prepInfo').innerHTML = `<b class="ptitle">${mod.icon} ${esc(mod.name)} <small>${esc(REGIONS[def.region - 1].name)}</small></b>
+        <p class="hint">${esc(mod.desc)}.<br/>모두 같은 조건이에요: 영웅 레벨 ${def.level} 고정 · 공통 강화 없음.</p>
+        <div class="foes">${foeFaces(def.stage.pool.map(([id]) => id))}</div>
+        <p class="hint">점수: 이기면 10000 + 남은 성 체력 + 남은 시간, 지면 요괴 성에 준 피해만큼</p>
+        <div class="mystars">${d.best != null ? `오늘 내 최고 ${d.best}점 · ${d.plays}판` : '오늘 첫 도전'} · ${d.coins > 0 ? '오늘 엽전은 받았어요' : `처음 끝내면 🪙 ${ECON.dailyCoins}`}</div>
+        <button class="btn small" type="button" id="dailyRankBtn">🏆 오늘 순위</button>`;
+      $('dailyRankBtn').onclick = () => void openDailyRank();
+      if (fixedDeck) $('heroInfo').textContent = '오늘은 모두 이 덱으로 겨뤄요 (바꿀 수 없어요)';
+    } else if (p.kind === 'endless') {
+      $('prepTitle').textContent = '무한 방어';
+      const left = Math.max(0, ECON.endlessDailyCap - st.endlessToday);
+      $('prepInfo').innerHTML = `<b class="ptitle">♾️ 무한 방어</b>
+        <p class="hint">요괴 성은 무너지지 않아요. ${ENDLESS.waveTicks / 20}초마다 요괴가 더 세지고, ${ENDLESS.bossEvery}물결마다 보스가 걸어 나와요.<br/>내 성이 버틴 시간이 기록이에요. 영웅 레벨 · 공통 강화가 적용돼요.</p>
+        <div class="mystars">${st.endlessBest > 0 ? `내 최고 ${clock(st.endlessBest)}` : '처음 도전'}</div>
+        <p class="hint">🪙 ${ECON.endlessTicksPerCoin / 20}초 버틸 때마다 엽전 1 (오늘 남은 엽전 ${left} / ${ECON.endlessDailyCap})</p>
+        <button class="btn small" type="button" id="endRankBtn">🏆 랭킹</button>`;
+      $('endRankBtn').onclick = async () => {
+        if (!(await o.openRanking())) toast(o.local ? '테스트 모드에서는 랭킹이 없어요' : '랭킹을 열지 못했어요');
+      };
     } else {
       $('prepTitle').textContent = `AI 연습 · ${AI_NAME[p.level]}`;
       $('prepInfo').innerHTML = `<b class="ptitle">🤖 AI 연습</b>
@@ -229,24 +298,59 @@ export function startApp(o: AppOpts) {
       };
     }
     renderDeck();
+    renderSkills('skillPick');
+  }
+
+  // ---------- 성 필살기 고르기 (출전 준비 · 대기실) ----------
+  let skillSaving: Promise<unknown> | null = null;
+  function renderSkills(boxId: string) {
+    const box = $(boxId);
+    box.innerHTML = `<div class="seg">${SKILL_IDS.map((id) => `<button type="button" data-skill="${id}" class="${id === st.skill ? 'sel' : ''}" title="${esc(SKILLS[id].desc)}">${SKILLS[id].icon} ${SKILLS[id].name}</button>`).join('')}</div>
+      <small class="hint">${esc(SKILLS[st.skill].desc)}${SKILLS[st.skill].charge !== 100 ? ` (충전 ${SKILLS[st.skill].charge > 100 ? '느림' : '빠름'})` : ''}</small>`;
+    box.onclick = (e) => {
+      const b = (e.target as Element).closest<HTMLElement>('button[data-skill]');
+      const id = b?.dataset.skill;
+      if (!b || !isSkill(id) || id === st.skill) return;
+      if (boxId === 'roomSkills' && room?.meta.ready) return toast('준비를 풀고 바꿔요', 1000);
+      const before = st.skill;
+      st = { ...st, skill: id };
+      sfx('toggle');
+      renderSkills(boxId);
+      if (boxId === 'roomSkills' && room) {
+        room.update({ skill: id });
+        renderRoom();
+      }
+      const p = api.saveSkill(id).then((s) => {
+        // 그 사이 다른 것을 또 골랐으면 그 값은 지키고 나머지만 새로
+        st = { ...s, skill: st.skill };
+      }).catch((err) => {
+        st = { ...st, skill: before };
+        toast(err instanceof ApiError ? rejectText(err.message) : '필살기를 저장하지 못했어요');
+        if (document.getElementById(boxId)) renderSkills(boxId);
+      }).finally(() => {
+        if (skillSaving === p) skillSaving = null;
+      });
+      skillSaving = p;
+    };
   }
 
   function renderDeck() {
-    const deck = editDecks[deckIdx];
-    $('deckTabs').innerHTML = [0, 1, 2].map((i) => `<button type="button" data-d="${i}" class="${i === deckIdx ? 'sel' : ''}">덱 ${i + 1}</button>`).join('');
-    const lvOf = (id: string) => (prep.kind === 'solo' ? st.levels[id] ?? 1 : 1);
+    const deck = fixedDeck ?? editDecks[deckIdx];
+    $('deckTabs').innerHTML = fixedDeck ? '<small class="hint">정해진 덱</small>' : [0, 1, 2].map((i) => `<button type="button" data-d="${i}" class="${i === deckIdx ? 'sel' : ''}">덱 ${i + 1}</button>`).join('');
+    $('pool').classList.toggle('hidden', !!fixedDeck);
+    const lvOf = (id: string) => (prep.kind === 'solo' || prep.kind === 'endless' ? st.levels[id] ?? 1 : prep.kind === 'daily' ? dailyDef(st.daily.seed).level : 1);
     $('deckSlots').innerHTML = deck.map((id, i) => {
       const h = HERO[id];
-      const open = heroOpen(st, id, cat);
+      const open = !!fixedDeck || heroOpen(st, id, cat);
       return `<button class="slot${i === selSlot ? ' sel' : ''}${open ? '' : ' locked'}" type="button" data-slot="${i}">
-        <img src="${faceUrl(id)}" alt="" /><b class="cost">${h.cost}</b><span>${h.name}</span>${prep.kind === 'solo' ? `<i class="lv">Lv${lvOf(id)}</i>` : ''}</button>`;
+        <img src="${faceUrl(id)}" alt="" /><b class="cost">${h.cost}</b><span>${h.name}</span>${prep.kind !== 'ai' ? `<i class="lv">Lv${lvOf(id)}</i>` : ''}</button>`;
     }).join('');
     $('pool').innerHTML = HERO_IDS.map((id) => {
       const open = heroOpen(st, id, cat);
       const inDeck = deck.includes(id);
       return `<button class="hero${open ? '' : ' locked'}${inDeck ? ' in' : ''}" type="button" data-hero="${id}" title="${esc(HERO[id].name)}"><img src="${faceUrl(id)}" alt="" />${open ? '' : '<i class="lock">🔒</i>'}</button>`;
     }).join('');
-    $('goBtn').toggleAttribute('disabled', !deck.every((id) => heroOpen(st, id, cat)));
+    $('goBtn').toggleAttribute('disabled', !fixedDeck && !deck.every((id) => heroOpen(st, id, cat)));
   }
 
   function heroInfoHtml(id: string) {
@@ -273,6 +377,10 @@ export function startApp(o: AppOpts) {
     const b = (e.target as Element).closest<HTMLElement>('.slot');
     if (!b) return;
     const i = Number(b.dataset.slot);
+    if (fixedDeck) {
+      $('heroInfo').innerHTML = heroInfoHtml(fixedDeck[i]);
+      return;
+    }
     selSlot = selSlot === i ? -1 : i;
     $('heroInfo').innerHTML = selSlot >= 0 ? `${heroInfoHtml(editDecks[deckIdx][i])}<br/><small>아래에서 바꿀 영웅을 눌러요</small>` : '덱 칸을 누르고 아래 영웅을 눌러 바꿔요';
     bindBuyCat();
@@ -327,20 +435,26 @@ export function startApp(o: AppOpts) {
   $('prepBack').onclick = () => {
     void saveDecksIfDirty();
     if (prep.kind === 'solo') openMap();
-    else openPvp();
+    else if (prep.kind === 'ai') openPvp();
+    else home();
   };
   let starting = false;
   $('goBtn').onclick = async () => {
     if (starting) return;
     enterLandscape();
-    const deck = editDecks[deckIdx].slice();
-    if (!deck.every((id) => heroOpen(st, id, cat))) return toast('잠긴 영웅이 덱에 있어요');
+    let deck = editDecks[deckIdx].slice();
+    const mine = deck.every((id) => heroOpen(st, id, cat));
+    // 정해진 덱의 날: 서버에는 내가 가진 덱을 보낸다 (판은 그날의 덱으로 바뀐다) — 내 덱에 잠긴 영웅이 있으면 처음 영웅 6명
+    if (fixedDeck && !mine) deck = START_HEROES.slice();
+    else if (!mine) return toast('잠긴 영웅이 덱에 있어요');
     starting = true;
     $('goBtn').toggleAttribute('disabled', true);
     try {
       await saveDecksIfDirty();
+      await skillSaving;
       if (prep.kind === 'solo') await playSolo(prep.stage, deck);
-      else await playAi(prep.level, deck);
+      else if (prep.kind === 'ai') await playAi(prep.level, deck);
+      else await playSpecial(prep.kind, deck);
     } finally {
       starting = false;
       $('goBtn').toggleAttribute('disabled', false);
@@ -358,14 +472,55 @@ export function startApp(o: AppOpts) {
       return;
     }
     const s = STAGE[stage];
-    const cfg: MatchConfig = { mode: 'solo', seed: start.seed, stage, decks: [deck, []], levels: start.levels, upgrades: start.upgrades };
+    const cfg: MatchConfig = { mode: 'solo', seed: start.seed, stage, decks: [deck, []], levels: start.levels, upgrades: start.upgrades, skills: [start.skill] };
     showScreen('');
     bgm('main');
     const end = await runBattle({ cfg, mode: { kind: 'solo', stage, region: s.region, boss: !!s.boss }, bg: s.bg, snd: () => snd, bgm: (x) => bgm(x) });
-    showResult(end, { kind: 'solo', stage }, null);
+    showResult(end, { kind: 'solo', stage }, { cfg, inputs: end.inputs, me: 0, names: ['내 성', '요괴 성'], bg: s.bg, yokai: true });
     const fin = await api.finishSolo(start.run, end.inputs);
     if (fin?.state) st = fin.state;
     fillSoloReward(end, fin);
+  }
+
+  /** 오늘의 도전 · 무한 방어 */
+  async function playSpecial(kind: SpecialKind, deck: string[]) {
+    let start;
+    try {
+      start = await api.specialStart(kind, deck);
+    } catch (e) {
+      toast(e instanceof ApiError ? rejectText(e.message) : '서버에 이어지지 않았어요 — 잠시 뒤 다시 해 주세요');
+      if (e instanceof ApiError) oldRules(e.message);
+      return;
+    }
+    const cfg = specialCfg(kind, start, deck);
+    const region = kind === 'daily' ? dailyDef(start.seed).region : REGIONS.length;
+    const bg = kind === 'daily' ? REGIONS[region - 1].bg : ENDLESS.bg;
+    showScreen('');
+    bgm('main');
+    const end = await runBattle({ cfg, mode: { kind: 'solo', stage: kind, region, boss: false, special: kind }, bg, snd: () => snd, bgm: (x) => bgm(x) });
+    showResult(end, { kind }, { cfg, inputs: end.inputs, me: 0, names: ['내 성', '요괴 성'], bg, yokai: true });
+    const fin = await api.finishSpecial(start.run, end.inputs);
+    if (fin?.state) st = fin.state;
+    fillSpecialReward(fin);
+  }
+
+  /** 다시 보기: 판 화면으로 갔다가 끝나면(나가면) back */
+  async function watchReplay(rp: ReplayInfo, back: () => void) {
+    // 보는 동안 재대결이 열려 판 화면이 겹치지 않게 '판 중'으로 둔다 (방장은 끝난 뒤 다시 확인, 손님은 방장이 다시 보내는 'go' 를 받는다)
+    const wasPlaying = playing;
+    playing = true;
+    showScreen('');
+    bgm('main');
+    try {
+      await runBattle({ cfg: rp.cfg, mode: { kind: 'replay', me: rp.me, names: rp.names, inputs: rp.inputs, yokai: rp.yokai }, bg: rp.bg, snd: () => snd, bgm: (x) => bgm(x) });
+    } catch {
+      $('battle').classList.add('hidden');
+      document.body.classList.remove('in-game');
+      toast('다시 보기를 열지 못했어요');
+    }
+    playing = wasPlaying;
+    back();
+    if (room && !playing) void maybeOpen();
   }
 
   async function playAi(level: AiLevel, deck: string[]) {
@@ -373,7 +528,9 @@ export function startApp(o: AppOpts) {
     const pool = level === 'easy' ? ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake'] : HERO_IDS.filter((id) => id !== 'cat');
     const seed = (Math.random() * 2 ** 31) >>> 0;
     const aiDeck = shuffle(pool.slice(), seed).slice(0, 6);
-    const cfg: MatchConfig = { mode: 'pvp', seed, decks: [deck, aiDeck] };
+    // AI 의 성 필살기: 쉬움은 천둥 북, 나머지는 씨앗으로 하나
+    const aiSkill: SkillId = level === 'easy' ? 'drum' : SKILL_IDS[(seed >>> 8) % SKILL_IDS.length];
+    const cfg: MatchConfig = { mode: 'pvp', seed, decks: [deck, aiDeck], skills: [st.skill, aiSkill] };
     showScreen('');
     bgm('main');
     const bg = REGIONS[seed % 12].bg;
@@ -382,35 +539,39 @@ export function startApp(o: AppOpts) {
       openPvp();
       return;
     }
-    showResult(end, { kind: 'ai', level }, null);
+    showResult(end, { kind: 'ai', level }, { cfg, inputs: end.inputs, me: 0, names: ['내 성', `AI ${AI_NAME[level]}`], bg, yokai: false });
   }
 
   // ---------- 결과 ----------
-  type ResultCtx = { kind: 'solo'; stage: string } | { kind: 'ai'; level: AiLevel } | { kind: 'pvp'; me: Side; names: [string, string] };
+  type ResultCtx = { kind: 'solo'; stage: string } | { kind: 'ai'; level: AiLevel } | { kind: 'pvp'; me: Side; names: [string, string] } | { kind: 'daily' } | { kind: 'endless' };
   let lastCtx: ResultCtx | null = null;
+  let lastReplay: ReplayInfo | null = null;
 
-  function showResult(end: BattleEnd, ctx: ResultCtx, _unused: null) {
+  function showResult(end: BattleEnd, ctx: ResultCtx, rp: ReplayInfo | null) {
     lastCtx = ctx;
+    lastReplay = rp && !end.void && rp.inputs.length ? rp : null;
+    $('resReplay').classList.toggle('hidden', !lastReplay);
     showScreen('result');
     const r = end.result;
     const me: Side = ctx.kind === 'pvp' ? ctx.me : 0;
-    const won = r.winner === me;
+    const endless = ctx.kind === 'endless';
+    const won = r.winner === me || endless;
     const draw = r.winner === -1;
     const band = $('resBand');
     band.className = `resband ${end.void ? 'draw' : won ? 'win' : draw ? 'draw' : 'lose'}`;
-    $('resTitle').textContent = end.void ? '무효' : won ? '승리!' : draw ? '무승부' : '패배';
-    $('resStars').textContent = ctx.kind === 'solo' ? '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars) : '';
+    $('resTitle').textContent = endless ? `${clock(r.ticks)} 버텼어요!` : end.void ? '무효' : won ? '승리!' : draw ? '무승부' : '패배';
+    $('resStars').textContent = ctx.kind === 'solo' ? '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars) : endless ? `물결 ${r.wave ?? 1}` : ctx.kind === 'daily' ? `${dailyScore(r)}점` : '';
     try {
       snd?.playBgm('common', won ? 'win' : 'lose');
     } catch { /* 그대로 */ }
     const opp = (1 - me) as Side;
-    const oppName = ctx.kind === 'solo' ? '요괴 성' : ctx.kind === 'ai' ? `AI ${AI_NAME[ctx.level]}` : ctx.names[opp];
+    const oppName = ctx.kind === 'ai' ? `AI ${AI_NAME[ctx.level]}` : ctx.kind === 'pvp' ? ctx.names[opp] : '요괴 성';
     const bar = (s: Side, name: string, cls: string) => {
       const [hp, max] = r.castle[s];
       return `<div class="cline ${cls}"><span data-nobrand>${esc(name)}</span><div class="hpbar"><i style="width:${max ? ((hp / max) * 100).toFixed(1) : 0}%"></i><b>${hp} / ${max}</b></div></div>`;
     };
-    $('resCastles').innerHTML = bar(me, '내 성', 'cme') + bar(opp, oppName, 'cfoe') + `<small class="rtime">${Math.floor(r.ticks / 1200)}:${String(Math.floor((r.ticks % 1200) / 20)).padStart(2, '0')}${r.overtime ? ' (연장)' : ''}${r.quitBy != null && r.quitBy >= 0 ? (r.quitBy === me ? ' · 항복' : ' · 상대 항복') : ''}</small>`;
-    $('resTip').innerHTML = ctx.kind !== 'pvp' && !won && !draw && !end.void ? loseTip(r, me, end.inputs, ctx.kind === 'ai') : '';
+    $('resCastles').innerHTML = bar(me, '내 성', 'cme') + (endless ? '' : bar(opp, oppName, 'cfoe')) + `<small class="rtime">${Math.floor(r.ticks / 1200)}:${String(Math.floor((r.ticks % 1200) / 20)).padStart(2, '0')}${r.overtime ? ' (연장)' : ''}${r.quitBy != null && r.quitBy >= 0 ? (r.quitBy === me ? ' · 항복' : ' · 상대 항복') : ''}</small>`;
+    $('resTip').innerHTML = ctx.kind !== 'pvp' && !won && !draw && !end.void ? loseTip(r, me, end.inputs, ctx.kind === 'ai' || ctx.kind === 'daily') : '';
     $('resMissions').innerHTML = '';
     $('resReward').innerHTML = ctx.kind === 'ai' ? '<small class="hint">AI 연습은 기록 · 엽전이 없어요</small>' : end.void ? '<small class="hint">기록되지 않았어요</small>' : '<small class="hint">기록 보내는 중…</small>';
     // 활약상
@@ -493,6 +654,29 @@ export function startApp(o: AppOpts) {
     }
   }
 
+  function fillSpecialReward(fin: SpecialFinish | null) {
+    const el = $('resReward');
+    if (!fin) {
+      el.innerHTML = '<small class="hint">기록을 보내지 못했어요 — 기기에 두었다가 다시 보내요</small>';
+      return;
+    }
+    if (!fin.ok) {
+      el.innerHTML = `<small class="hint">${esc(rejectText(fin.reason ?? ''))}</small>`;
+      oldRules(fin.reason);
+      return;
+    }
+    const daily = fin.kind === 'daily';
+    const show = (v: number) => (daily ? `${v}점` : clock(v));
+    const bits: string[] = [];
+    if (fin.coins) bits.push(`<div class="coins">🪙 +${fin.coins} <small>엽전</small></div>`);
+    if (fin.improved) bits.push(`<span class="tag">${daily ? '오늘 내 최고!' : '새 기록!'}</span>`);
+    else bits.push(`<small class="hint">${daily ? '오늘 ' : ''}내 최고 ${show(fin.best)}</small>`);
+    if (fin.place != null && fin.total != null && !o.local) bits.push(`<span class="tag">${daily ? '오늘 ' : ''}${fin.place}등 / ${fin.total}명</span>`);
+    if (!fin.coins) bits.push(`<small class="hint">${daily ? '오늘의 도전 엽전은 하루 한 번이에요' : st.endlessToday >= ECON.endlessDailyCap ? '오늘 무한 방어 엽전은 다 받았어요' : '30초 안에 그만두면 엽전이 없어요'}</small>`);
+    el.innerHTML = bits.join(' ');
+    if (fin.improved) sfx('survLevel');
+  }
+
   function fillPvpReward(fin: PvpFinish | null, me?: Side, mine?: number) {
     const el = $('resReward');
     // 서버에 먼저 기록된 결과가 이 기기 결과와 다르면(예: 화면을 잠가 상대 기기가 나를 항복 처리) 서버 쪽으로 다시 그린다
@@ -532,6 +716,12 @@ export function startApp(o: AppOpts) {
     else if (lastCtx?.kind === 'ai') openPvp();
     else home();
   };
+  $('resReplay').onclick = () => {
+    const rp = lastReplay;
+    if (!rp) return;
+    enterLandscape();
+    void watchReplay(rp, () => showScreen('result'));
+  };
   $('resNext').onclick = () => {
     const id = $('resNext').dataset.stage;
     if (id) openPrep({ kind: 'solo', stage: id });
@@ -541,7 +731,8 @@ export function startApp(o: AppOpts) {
     if (!lastCtx) return home();
     if (lastCtx.kind === 'solo') openPrep({ kind: 'solo', stage: lastCtx.stage });
     else if (lastCtx.kind === 'ai') openPrep({ kind: 'ai', level: lastCtx.level });
-    else askRematch();
+    else if (lastCtx.kind === 'pvp') askRematch();
+    else openPrep({ kind: lastCtx.kind });
   };
 
   // ---------- 영웅 ----------
@@ -659,6 +850,71 @@ export function startApp(o: AppOpts) {
     $('vTier').textContent = `${tierIcon(st.rating)} ${tierOf(st.rating).name} ${st.rating} · ${st.wins}승 ${st.losses}패`;
   }
   $('pvpBack').onclick = home;
+  $('replayBtn').onclick = () => {
+    sfx('click');
+    void openReplays();
+  };
+
+  // ---------- 다시 보기 목록 (빠른 대전: 내 최근 대전 · 상위권 대전) ----------
+  async function openReplays() {
+    let list;
+    try {
+      list = await api.replayList();
+    } catch (e) {
+      toast(e instanceof ApiError ? rejectText(e.message) : '다시 보기 목록을 받지 못했어요');
+      return;
+    }
+    const when = (at: string) => {
+      const d = new Date(at);
+      return Number.isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    };
+    const row = (r: ReplayRow) => {
+      const mark = (s: number) => (r.winner === s ? '👑 ' : '');
+      const old = r.rules !== SIEGE_RULES && !SIEGE_RULES_COMPAT.includes(r.rules);
+      return `<button class="reprow" type="button" data-match="${esc(r.match)}" ${old ? 'disabled' : ''}>
+        <span class="who" data-nobrand>${mark(0)}${esc(r.names[0])} <i>vs</i> ${mark(1)}${esc(r.names[1])}</span>
+        <small>${r.place != null ? `${r.place}위 · ` : ''}${clock(r.ticks)} · ${when(r.at)}${old ? ' · 옛 판본' : ''}</small><b>▶</b></button>`;
+    };
+    const sec = (title: string, rows: ReplayRow[], empty: string) => `<b class="ptitle">${title}</b>${rows.length ? rows.map(row).join('') : `<p class="hint">${empty}</p>`}`;
+    const { el } = openPop(`<h2>🎬 다시 보기</h2><div class="replist">
+      ${sec('내 최근 대전', list.mine, o.local ? '테스트 모드: 이 기기에서 한 1:1 대전이 여기 보여요' : '빠른 대전을 하면 여기 보여요')}
+      ${o.local ? '' : sec('상위권 대전', list.top, '아직 보관된 대전이 없어요')}</div>
+      <div class="row2"><button class="btn" type="button" data-close>닫기</button></div>`, { wide: true });
+    el.querySelector('.replist')!.addEventListener('click', async (e) => {
+      const b = (e.target as Element).closest<HTMLButtonElement>('.reprow');
+      if (!b || b.disabled) return;
+      b.disabled = true;
+      try {
+        const d = await api.replayGet(b.dataset.match!);
+        if (d.rules !== SIEGE_RULES && !SIEGE_RULES_COMPAT.includes(d.rules)) return toast('옛 판본의 대전이라 다시 볼 수 없어요');
+        if (!isFullDeck(d.decks[0]) || !isFullDeck(d.decks[1]) || !d.inputs.length) return toast('다시 볼 수 없는 대전이에요');
+        closePop();
+        enterLandscape();
+        const cfg: MatchConfig = { mode: 'pvp', seed: d.seed, decks: d.decks, skills: d.skills, bans: d.bans };
+        void watchReplay({ cfg, inputs: d.inputs, me: d.me === 1 ? 1 : 0, names: d.names, bg: REGIONS[d.seed % 12].bg, yokai: false }, openPvp);
+      } catch (err) {
+        toast(err instanceof ApiError ? rejectText(err.message) : '다시 보기를 받지 못했어요');
+      } finally {
+        b.disabled = false;
+      }
+    });
+  }
+
+  // ---------- 오늘의 도전 순위 ----------
+  async function openDailyRank() {
+    let rk;
+    try {
+      rk = await api.dailyRanking();
+    } catch (e) {
+      toast(e instanceof ApiError ? rejectText(e.message) : '순위를 받지 못했어요');
+      return;
+    }
+    const rows = rk.top.map((r) => `<div class="rankrow${r.me ? ' me' : ''}"><b>${r.place}</b><span data-nobrand>${esc(r.nickname)}</span><em>${r.score}점</em></div>`).join('');
+    openPop(`<h2>🏆 오늘의 도전 순위</h2><p class="body">${esc(rk.day)} · ${rk.total}명${rk.mine ? ` · 나 ${rk.mine.place}등 (${rk.mine.score}점)` : ''}</p>
+      <div class="ranklist">${rows || '<p class="hint">아직 기록이 없어요 — 첫 기록을 남겨 봐요!</p>'}</div>
+      <div class="row2"><button class="btn" type="button" data-close>닫기</button></div>`, { wide: true });
+  }
+
   $('aiLevels').onclick = (e) => {
     const b = (e.target as Element).closest<HTMLElement>('button');
     if (!b) return;
@@ -698,6 +954,7 @@ export function startApp(o: AppOpts) {
     $('roomInvite').classList.add('hidden');
     $('roomAi').classList.add('hidden');
     renderRoomDecks();
+    renderSkills('roomSkills');
     $('roomStatus').textContent = '점수가 비슷한 상대를 찾고 있어요';
     $('roomEmos').innerHTML = '';
     quick = new QuickSearch(o.local, { id: o.me.id, name: o.me.name, rating: st.rating }, (_opp, code) => {
@@ -740,6 +997,8 @@ export function startApp(o: AppOpts) {
   let match: { id: string; seed: number; decks: [string[], string[]]; names: [string, string] } | null = null;
   let playing = false;
   let goTimer = 0;
+  /** 방장이 밴 결과('bs')를 다시 보내는 타이머 */
+  let bsTimer = 0;
   let rematch = { me: '', peer: '' };
   let roomOff: (() => void)[] = [];
   /** 상대와 규칙 판본이 다르다는 안내를 이 방에서 이미 띄웠나 */
@@ -770,7 +1029,7 @@ export function startApp(o: AppOpts) {
     $('roomAi').classList.add('hidden');
     $('roomStatus').textContent = '방에 들어가는 중…';
     $('seats').innerHTML = '';
-    const meta: RoomMeta = { id: o.me.id, name: o.me.name, deck: st.decks[roomDeck].slice(), ready: mode === 'quick', at: Date.now(), rating: st.rating, rules: SIEGE_RULES };
+    const meta: RoomMeta = { id: o.me.id, name: o.me.name, deck: st.decks[roomDeck].slice(), ready: mode === 'quick', at: Date.now(), rating: st.rating, rules: SIEGE_RULES, skill: st.skill };
     rulesTold = false;
     try {
       const r = await openRoom(o.local, code, meta, LOCAL_FLAGS.bot && mode === 'friend' ? botFactory() : undefined);
@@ -792,7 +1051,10 @@ export function startApp(o: AppOpts) {
     }));
     roomOff.push(r.on((m) => {
       if (m.t === 'go') void onGo(m);
-      else if (m.t === 'ls' && match && m.m === match.id) clearInterval(goTimer);
+      else if (m.t === 'ls' && match && m.m === match.id) {
+        clearInterval(goTimer);
+        clearInterval(bsTimer);
+      }
       else if (m.t === 'rm' && match && m.m === match.id) {
         rematch.peer = match.id;
         toast('상대가 재대결을 원해요!', 1500);
@@ -817,6 +1079,7 @@ export function startApp(o: AppOpts) {
 
   async function leaveRoom() {
     clearInterval(goTimer);
+    clearInterval(bsTimer);
     roomOff.forEach((f) => f());
     roomOff = [];
     const r = room;
@@ -834,7 +1097,7 @@ export function startApp(o: AppOpts) {
   function seatHtml(m: RoomMeta, me: boolean) {
     return `<div class="seat${me ? ' me' : ''}${m.ready ? ' ready' : ''}">
       <img class="av" src="${faceUrl(m.deck[0] ?? 'tiger')}" alt="" />
-      <b data-nobrand>${esc(m.name)}</b><small>${tierIcon(m.rating)} ${tierOf(m.rating).name} ${m.rating}</small>
+      <b data-nobrand>${esc(m.name)}</b><small>${tierIcon(m.rating)} ${tierOf(m.rating).name} ${m.rating} · ${SKILLS[m.skill ?? 'drum'].icon} ${SKILLS[m.skill ?? 'drum'].name}</small>
       <div class="mini">${m.deck.map((id) => `<img src="${faceUrl(id)}" alt="" />`).join('')}</div>
       <span class="rtag">${m.ready ? '준비 완료' : '준비 중'}</span></div>`;
   }
@@ -849,6 +1112,7 @@ export function startApp(o: AppOpts) {
     const peer = r.peer();
     $('seats').innerHTML = seatHtml(r.meta, true) + (peer ? seatHtml(peer, false) : `<div class="seat empty"><div class="spin">⏳</div><b>친구를 기다리는 중</b><small>[링크로 초대]를 보내요</small></div>`);
     renderRoomDecks();
+    renderSkills('roomSkills');
     $('roomReady').textContent = r.meta.ready ? '준비 풀기' : '준비!';
     $('roomReady').classList.toggle('primary', !r.meta.ready);
     $('roomStatus').textContent = !peer ? '상대가 들어오면 둘 다 [준비!]를 눌러요' : peer.rules !== SIEGE_RULES ? '상대와 판본이 달라요 — 둘 다 새로고침해 주세요' : r.meta.ready && peer.ready ? '곧 시작해요!' : r.meta.ready ? '상대가 준비하기를 기다려요' : '덱을 고르고 [준비!]를 눌러요';
@@ -871,7 +1135,7 @@ export function startApp(o: AppOpts) {
     const deck = st.decks[roomDeck];
     if (!room.meta.ready && !deck.every((id) => heroOpen(st, id, cat))) return toast('잠긴 영웅이 덱에 있어요 — [혼자하기]에서 덱을 고쳐요');
     sfx('toggle');
-    room.update({ ready: !room.meta.ready, deck: deck.slice() });
+    room.update({ ready: !room.meta.ready, deck: deck.slice(), skill: st.skill });
     renderRoom();
     maybeOpen();
   };
@@ -924,9 +1188,13 @@ export function startApp(o: AppOpts) {
     }
     opening = true;
     try {
+      await skillSaving;
       const m = await api.pvpOpen(peer.id, roomMode);
       if (room !== r) return;
-      const go = { t: 'go', m: m.match, s: m.seed, d: [r.meta.deck, peer.deck], n: [r.meta.name, peer.name], mode: roomMode };
+      const skills: [SkillId, SkillId] = [r.meta.skill ?? 'drum', peer.skill ?? 'drum'];
+      // 밴 단계는 빠른 대전만 (테스트 모드 &ban=1 은 봇 방에서도)
+      const ban = roomMode === 'quick' || LOCAL_FLAGS.ban;
+      const go = { t: 'go', m: m.match, s: m.seed, d: [r.meta.deck, peer.deck], n: [r.meta.name, peer.name], mode: roomMode, k: skills, ban };
       r.send(go);
       clearInterval(goTimer);
       let n = 0;
@@ -934,7 +1202,7 @@ export function startApp(o: AppOpts) {
         if (++n > 20) clearInterval(goTimer);
         else r.send(go);
       }, 1500);
-      void startMatch(0, String(m.match), m.seed, [r.meta.deck.slice(), peer.deck.slice()], [r.meta.name, peer.name]);
+      void startMatch(0, String(m.match), m.seed, [r.meta.deck.slice(), peer.deck.slice()], [r.meta.name, peer.name], skills, ban);
     } catch (e) {
       toast(e instanceof ApiError ? rejectText(e.message) : '대전을 열지 못했어요 — 다시 준비해 주세요');
       r.update({ ready: false });
@@ -947,7 +1215,7 @@ export function startApp(o: AppOpts) {
   /** 손님: 방장이 연 판 */
   async function onGo(m: Record<string, unknown>) {
     const r = room;
-    if (!r || r.isHost()) return;
+    if (!r || r.isHost() || playing) return;
     if (!r.meta.ready) return; // 준비를 푼 손님은 끌려 들어가지 않는다 (방장은 들어오지 않은 판을 'not joined' 로 버린다)
     const id = String(m.m);
     if (match?.id === id) return;
@@ -972,16 +1240,117 @@ export function startApp(o: AppOpts) {
       return;
     }
     if (room !== r) return;
-    void startMatch(1, id, seed, decks, names);
+    const mk = Array.isArray(m.k) ? m.k : [];
+    const skills: [SkillId, SkillId] = [isSkill(mk[0]) ? mk[0] : 'drum', isSkill(mk[1]) ? mk[1] : 'drum'];
+    // 밴은 빠른 대전만 (서버도 친구 대전의 밴은 받지 않는다)
+    const ban = m.ban === true && (roomMode === 'quick' || o.local);
+    void startMatch(1, id, seed, decks, names, skills, ban);
   }
 
-  async function startMatch(me: Side, id: string, seed: number, decks: [string[], string[]], names: [string, string]) {
+  /**
+   * 밴 단계 (빠른 대전): 상대 덱 6장 중 1장을 금지한다. 10초 안에 고르지 않으면 금지 없음.
+   * 방장이 두 사람의 선택을 모아 'bs' 로 정한다 (net/room.ts 머리말). → [0편 덱의 금지 칸, 1편 덱의 금지 칸], 방을 나갔거나 방장의 답이 없으면 null
+   */
+  function banPhase(r: Room, me: Side, id: string, decks: [string[], string[]], names: [string, string]): Promise<[number, number] | null> {
+    return new Promise((resolve) => {
+      const opp = (1 - me) as Side;
+      let mine = -1;
+      let theirs = -1;
+      let done = false;
+      const t0 = Date.now();
+      const { el } = openPop(`<h2>🚫 금지할 영웅 1장</h2>
+        <p class="body"><span data-nobrand>${esc(names[opp])}</span> 의 덱이에요. 한 장을 고르면 이번 판에 상대가 부를 수 없어요.</p>
+        <div class="banrow">${decks[opp].map((h, i) => `<button class="bancard" type="button" data-b="${i}"><img src="${faceUrl(h)}" alt="" /><b class="cost">${HERO[h].cost}</b><span>${HERO[h].name}</span></button>`).join('')}</div>
+        <p class="bantime" id="banTime"></p>`, { lock: true, wide: true });
+      const offs: (() => void)[] = [];
+      const say = () => {
+        const left = Math.max(0, Math.ceil((BAN_MS - (Date.now() - t0)) / 1000));
+        const t = el.querySelector('#banTime');
+        if (t) t.textContent = mine >= 0 ? (left > 0 ? `골랐어요 — 상대를 기다리는 중… ${left}초` : '곧 시작해요…') : left > 0 ? `${left}초 안에 고르지 않으면 금지 없이 시작해요` : '곧 시작해요…';
+      };
+      const end = (v: [number, number] | null) => {
+        if (done) return;
+        done = true;
+        offs.forEach((f) => f());
+        closePop();
+        resolve(v);
+      };
+      const clean = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 5 ? (v as number) : -1);
+      /** 방장: 정해서 알린다 (0편 덱의 금지 칸 = 손님이 고른 것, 1편 덱의 금지 칸 = 내가 고른 것) */
+      const decide = () => {
+        if (done) return;
+        const b: [number, number] = [theirs, mine];
+        const msg = { t: 'bs', m: id, b };
+        r.send(msg);
+        clearInterval(bsTimer);
+        let n = 0;
+        bsTimer = window.setInterval(() => {
+          if (++n > 25 || room !== r) clearInterval(bsTimer);
+          else r.send(msg);
+        }, 1000);
+        end(b);
+      };
+      el.querySelector('.banrow')!.addEventListener('click', (e) => {
+        const b = (e.target as Element).closest<HTMLElement>('.bancard');
+        if (!b || mine >= 0 || done || Date.now() - t0 > BAN_MS) return;
+        mine = Number(b.dataset.b);
+        b.classList.add('sel');
+        el.querySelector('.banrow')!.classList.add('picked');
+        sfx('toggle');
+        say();
+        if (me === 1) r.send({ t: 'bp', m: id, b: mine });
+        else if (theirs >= 0) decide();
+      });
+      offs.push(r.on((m) => {
+        if (m.m !== id) return;
+        if (m.t === 'bp' && me === 0 && theirs < 0) {
+          theirs = clean(m.b);
+          if (mine >= 0) decide();
+        } else if (m.t === 'bs' && me === 1) {
+          const b = Array.isArray(m.b) ? m.b : [];
+          end([clean(b[0]), clean(b[1])]);
+        }
+      }));
+      const tick = window.setInterval(() => {
+        if (room !== r) return end(null);
+        say();
+        const dt = Date.now() - t0;
+        // 손님: 방장이 받았다고 할 때까지 내 선택을 다시 보낸다 / 방장: 시간이 다 되면 받은 것만으로 정한다
+        if (me === 1 && mine >= 0) r.send({ t: 'bp', m: id, b: mine });
+        if (me === 0 && dt > BAN_MS + BAN_GRACE_MS) decide();
+        if (me === 1 && dt > BAN_GUEST_WAIT_MS) end(null);
+      }, 1000);
+      offs.push(() => clearInterval(tick));
+      say();
+    });
+  }
+
+  async function startMatch(me: Side, id: string, seed: number, decks: [string[], string[]], names: [string, string], skills: [SkillId, SkillId] = ['drum', 'drum'], ban = false) {
     const r = room;
     if (!r || playing) return;
     playing = true;
     match = { id, seed, decks, names };
     rematch = { me: '', peer: '' };
-    const cfg: MatchConfig = { mode: 'pvp', seed, decks };
+    let bans: [number, number] = [-1, -1];
+    if (ban) {
+      const b = await banPhase(r, me, id, decks, names);
+      if (!b || room !== r) {
+        // 방장의 답이 없었다 (또는 방을 나갔다) — 판을 시작하지 않는다. 방장 쪽 판은 'not joined' / 상대 없음으로 끝난다
+        playing = false;
+        match = null;
+        if (room === r) {
+          toast('대전이 시작되지 않았어요 — 다시 준비해 주세요');
+          r.update({ ready: false });
+          showScreen('room');
+          renderRoom();
+        }
+        return;
+      }
+      bans = b;
+      const gone = bans[me];
+      if (gone >= 0) toast(`상대가 ${HERO[decks[me][gone]].name} 영웅을 금지했어요`, 2200);
+    }
+    const cfg: MatchConfig = { mode: 'pvp', seed, decks, skills, bans };
     showScreen('');
     bgm('main');
     const mode: BattleMode = { kind: 'pvp', me, match: id, link: r.link(), names };
@@ -1007,9 +1376,9 @@ export function startApp(o: AppOpts) {
       clearInterval(goTimer);
     }
     r.update({ ready: false });
-    showResult(end, { kind: 'pvp', me, names }, null);
+    showResult(end, { kind: 'pvp', me, names }, { cfg, inputs: end.inputs, me, names, bg: REGIONS[seed % 12].bg, yokai: false });
     if (end.void) return;
-    const fin = await api.finishPvp(id, decks, end.inputs);
+    const fin = await api.finishPvp(id, decks, end.inputs, { skills, bans, seed, names, me });
     if (fin?.state) st = fin.state;
     fillPvpReward(fin, me, end.result.winner);
   }
