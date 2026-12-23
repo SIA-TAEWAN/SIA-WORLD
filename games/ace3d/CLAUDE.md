@@ -24,6 +24,7 @@ node --experimental-strip-types scripts/pg-ace3d.ts <pg folder>
 - `src/game.js` — everything on screen (plain JS): sky · terrain · sea · clouds · planes (all built in code, no image or model files), particles, synth sound and music, flight, enemy AI (`stepFoe`), missiles, bullets, HUD (2D canvas), missions (`MISSIONS`: waves, radio lines), menu and result.
 - `src/rules.ts` — the numbers the record uses: time limit, kill range, score, rank.
 - `src/net/api.ts` — Supabase or the `?local=1` save; one unsent result is kept and sent again later. `src/net/world.ts` — shared modules at runtime.
+- Player plane = `public/models/player.glb` (Meshy AI, CC BY 4.0 — keep the credit line in the menu; how to shrink and add a model: `ASSETS.md`), loaded by `useModel`; the code-built `jet()` shows until it arrives and stays if it fails. Enemies are still code-built.
 - Graphics: 높음 = post-processing in `game.js` (`buildPost`: half-float target → `UnrealBloomPass` → `OutputPass` tone mapping → `GRADE` colour + vignette; MSAA ×4 on non-touch). 낮음 = plain render. `opt.gfx` unset = 높음 unless the GPU is software (`soft`) or the first slow-frame check turned it off for this visit; the menu button sets it explicitly. Light values above 2.2 bloom — keep ordinary surfaces below that.
 - Controls: 간편 (heading / pitch, levels itself) and 정식 (roll / pitch / yaw); keyboard, touch, gamepad.
 - Music: `shared/audio/bgm/ace3d/main.mp3` · `boss.mp3` when present (boss = the ace), else the synth track in `game.js` during battle.

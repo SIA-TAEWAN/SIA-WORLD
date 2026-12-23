@@ -3,6 +3,7 @@
  * 규칙 숫자 가운데 기록에 쓰는 것(제한 시간 · 점수)만 rules.ts 에 있다. ctx 는 main.ts 가 만든다 (서버 · 소리 · 가로 화면).
  */
 import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -857,6 +858,38 @@ export function startGame(ctx) {
   const P = { pos: V(), q: new T.Quaternion(), h: 0, p: 0, b: 0, sp: 200, thr: 0.5, hp: 100, fwd: V(0, 0, -1), vel: V(), r: 9, ix: 0, iy: 0, iz: 0 };
   P.mesh = jet({ main: 0xd9dde0, trim: 0xff5a3c });
   scene.add(P.mesh);
+  /* ---------- 기체 모델 파일 (public/models/*.glb, ASSETS.md) ---------- */
+  // 받는 동안 · 못 받으면 코드로 만든 기체가 그대로 보인다. 받으면 그 자리에 끼운다 (엔진 불빛만 남기고).
+  // MODELS: 길이를 len 으로 맞추고, turn 만큼 돌려 기수를 -Z 로. glow = 엔진 불빛 자리 [x, y, z]
+  const MODELS = { player: { file: 'player.glb', len: 20, turn: -PI / 2, glow: [1.0, 0.1, 9.6] } };
+  function useModel(group, id) {
+    const m = MODELS[id];
+    new GLTFLoader().load(
+      new URL(`models/${m.file}`, document.baseURI).href,
+      (g) => {
+        const o = g.scene,
+          box = new T.Box3().setFromObject(o),
+          size = box.getSize(V()),
+          k = m.len / max(size.x, size.z);
+        o.position.copy(box.getCenter(V())).multiplyScalar(-k);
+        o.scale.setScalar(k);
+        const hold = new T.Group();
+        hold.rotation.y = m.turn;
+        hold.add(o);
+        o.traverse((x) => {
+          if (x.isMesh) x.material.envMapIntensity = 0.9;
+        });
+        const fl = group.userData.fl;
+        for (const c of [...group.children]) if (!fl.includes(c)) group.remove(c);
+        fl.forEach((f, i) => f.position.set((i ? 1 : -1) * m.glow[0], m.glow[1], m.glow[2]));
+        group.add(hold);
+        ctx.test && (window.__t.model = true);
+      },
+      undefined,
+      () => {},
+    );
+  }
+  useModel(P.mesh, 'player');
   let foes = [],
     mis = [],
     flares = [],
