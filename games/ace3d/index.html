@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- viewport: 안드로이드는 viewport-fit=cover 없이 (games/tank/index.html 과 같은 이유) -->
+    <script>(function () { var c = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'; if (/Android/i.test(navigator.userAgent)) c = c.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, ''); document.write('<meta name="viewport" content="' + c + '" />'); })();</script>
+    <meta name="theme-color" content="#4aa8ff" />
+    <!-- HAPPY WORLD 앱(PWA): 로비와 같은 manifest·아이콘·서비스 워커. vite-ignore = Vite 가 건드리지 않고 그대로 둔다 -->
+    <link rel="manifest" href="../../manifest.webmanifest" vite-ignore />
+    <link rel="apple-touch-icon" href="../../shared/images/app/apple-touch-icon.png" vite-ignore />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="HAPPY WORLD" />
+    <script type="module" src="../../shared/pwa.js" vite-ignore></script>
+    <meta name="description" content="3D 제트기로 적기를 락온해 격추하는 가로 화면 공중전 게임" />
+    <title>해피에이스 3D</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✈️</text></svg>" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <canvas id="gl"></canvas>
+    <canvas id="hud"></canvas>
+    <div id="radio" aria-live="polite"></div>
+    <button id="pauseB" class="hidden" type="button">⏸ 멈춤</button>
+    <div id="touch" class="hidden"><div id="stick"><div id="knob"></div></div></div>
+    <div id="boot" class="boot">불러오는 중…</div>
+    <section id="menu" class="hidden">
+      <div class="topbar">
+        <a class="back" href="../../index.html">← HAPPY WORLD</a><span class="spacer"></span>
+        <span class="pill" id="coins" title="해피코인"></span>
+        <button class="small" id="rankBtn" type="button">🏆 랭킹</button>
+        <button class="small" id="setBtn" type="button" aria-label="소리 설정" title="소리 설정">⚙️</button>
+      </div>
+      <div class="logo">해피에이스 3D</div>
+      <div id="missions"></div>
+      <div class="row"><button class="small" id="oDiff" type="button"></button><button class="small" id="oMode" type="button"></button><button class="small" id="oInv" type="button"></button></div>
+      <p id="keys"><kbd>방향키</kbd> 조종 <kbd>W</kbd> 가속 <kbd>S</kbd> 감속 <kbd>Space</kbd> 기총 <kbd>F</kbd> 미사일 <kbd>R</kbd> 타깃 <kbd>C</kbd> 플레어 <kbd>Q</kbd> <kbd>E</kbd> 방향타 <kbd>V</kbd> 시점 <kbd>P</kbd> 멈춤 · 게임패드도 돼요</p>
+    </section>
+    <section id="panel" class="hidden"><div class="card"><h2 id="pT"></h2><p id="stats"></p><div class="row" id="pB"></div></div></section>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

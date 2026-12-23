@@ -1,23 +1,94 @@
 # 해피듀얼 그림 목록
 
-유닛 그림은 `src/board/looks.ts`가 고릅니다. `public/art/units/<유닛 id>_<★>.webp` 파일을 넣으면 코드 수정 없이 그 유닛 · 단계의 임시 그림을 대신합니다 (256px WebP, 오른쪽을 보는 옆모습, 투명 배경, 발이 바닥). 얼굴 카드는 `<유닛 id>_face.webp`가 있으면 그것을, 없으면 ★3 그림을 씁니다.
+유닛 그림은 `src/board/looks.ts`가 고릅니다. `public/art/units/<유닛 id>_<★>.webp` 파일을 넣으면 코드 수정 없이 그 유닛 · 단계의 그림으로 씁니다 (256px WebP, 오른쪽을 보는 옆모습, 투명 배경, 발이 바닥). 얼굴 카드는 `<유닛 id>_face.webp`가 있으면 그것을, 없으면 ★3 그림을 씁니다.
 
 ## 지금 쓰는 그림
 
 | 유닛 | 그림 | 나온 곳 |
 | --- | --- | --- |
-| 불 · 물 · 바람 · 땅 기사 (`k_fire` `k_water` `k_wind` `k_earth`) | 기사 뼈대 (★1~★3 = 1차 · 2차 · 3차 전직, ★4 = 3차 + 빛) | `games/idle/public/art/rigs` (빌드 때 가져옴) |
-| 번개 · 자연 · 독 · 중력 · 빛 · 어둠 기사 | 위 네 기사 뼈대에 원소 색을 입힌 **임시 그림** | 같음 |
-| 킹 슬라임 · 고목 트렌트 · 심연의 바다뱀 · 사막의 스핑크스 · 화염 드래곤 · 타락한 기사 | 원작 보스 그림 한 장 (★에 따라 크기만 다름) | `games/idle/public/art/mobs` |
-| 천공의 용 (`b_sky`) | 서리 용 그림에 색을 입힌 **임시 그림** | 같음 |
+| 불 · 물 · 바람 · 땅 기사 (`k_fire` `k_water` `k_wind` `k_earth`) | 기사 뼈대 (★1~★3 = 1차 · 2차 · 3차 전직), ★4 각성은 새로 그린 그림 | `games/idle/public/art/rigs` (빌드 때 가져옴) |
+| 번개 · 자연 · 독 · 중력 · 빛 · 어둠 기사 | 새로 그린 옆모습 ★1~★4 + 대표 그림 (`public/art/units`) | Scenario (아래 표) |
+| 킹 슬라임 · 고목 트렌트 · 심연의 바다뱀 · 사막의 스핑크스 · 화염 드래곤 · 타락한 기사 | ★3 = 원작 보스 그림, ★1 · ★2 · ★4 는 새로 그린 그림 | `games/idle/public/art/mobs` |
+| 천공의 군주 (`b_sky`) | 새로 그린 옆모습 ★1~★4 + 대표 그림 | Scenario (아래 표) |
 | 탑의 지배자 · 대지의 거신 · 정령성의 수호 거신 | `public/art/units/b_tower_3.webp` `b_giant_3.webp` `b_guardian_3.webp` | 원작 `game/art/{tower,wboss,raid}/boss_side.png` → `scripts/copy-art.py` |
 | 화면 틀 · 아이콘 · 기술 아이콘 · 효과 · 전장 배경 · 글꼴 · 효과음 | — | `games/idle/public` (빌드 때 가져옴) |
 | 로비 카드 `shared/images/card-hduel.png` · `.webp` | 위 그림을 모아 만든 것 (새로 뽑지 않음) | — |
 
-## 아직 없는 그림 (59장, `PRD.md` ‘그림 제작’)
+## Scenario로 뽑은 그림 (66장 = 옆모습 59 + 대표 7, 2026-12-23)
 
-Scenario로 뽑은 그림은 아직 없습니다. 뽑으면 아래 표에 asset id와 프롬프트를 적습니다.
+- 모델 `model_openai-gpt-image-2-5-sunburst`, 1024×1024, quality `medium`, background `transparent`, 한 장에 4 CU (모두 264 CU, 다시 뽑은 것 없음). 프로젝트 ‘시아월드’.
+- 원본 1024px PNG는 저장소에 두지 않습니다 (한 장 1~2 MB). 아래 asset id로 Scenario에서 다시 받아 `python scripts/make-art.py <PNG 폴더>` 로 256px WebP를 만듭니다 (이름: `<유닛>_<별>.png`, 대표 그림은 `front_<유닛>.png`). 프롬프트 전문은 Scenario의 각 asset에 남아 있습니다.
+- 프롬프트 틀 (끝은 모두 `smooth clean lineart, soft cel shading, bright saturated colors, full body, transparent background, centered, no text, no ground shadow`):
+  - 기사 옆모습: `cute 2D game character, super deformed chibi, 2 heads tall, very big head, short small body, short stubby arms and legs, the same character as the reference image (same face, same hair) redrawn in a strict full side profile view facing right, only one eye visible, [단계 모습], holding [무기] upright in the near hand in front of the body, legs slightly apart front and back with both boots visible on the same ground line`
+  - 보스 옆모습: `cute 2D game (boss) monster, chibi proportions, same art style and same colors as the reference image, the creature in the reference image as/in [단계 모습], side view facing right`
+- 전투에서 놓는 크기는 `src/board/looks.ts`의 `lookOf` (기사 0.9 · 0.95 · 1.05 · 1.3, 보스 0.7 · 0.85 · 1 · 1.25).
+- 새 기사 6종은 뼈대가 없어 그림 한 장으로 움직입니다 (공격 때 앞으로 내딛기만). 뼈대를 만들려면 이 옆모습을 잘라 씁니다.
 
-| 파일 | Scenario asset id | 모델 | 프롬프트 |
+| 파일 | Scenario asset id | 참고 그림 | 모습 |
 | --- | --- | --- | --- |
-| (없음) | | | |
+| `k_lightning_face.webp` | `asset_qkxi1hvM8FdSmHP3oQ4CW18v` | 원작 기사 그림 2장 (asset_kson47xM6hVrRzixcETWm7vZ, asset_2Qn93ANPyu9ZYopkR2X6M92y) | 대표 그림 (비스듬한 앞모습): 남 · 뾰족한 금발 · 남색+노랑 갑옷 · 번개 망토 · 금빛 투창 |
+| `k_nature_face.webp` | `asset_PrjKv4oxSAiSgdPePuDjuX62` | 원작 기사 그림 2장 (asset_kson47xM6hVrRzixcETWm7vZ, asset_2Qn93ANPyu9ZYopkR2X6M92y) | 대표 그림 (비스듬한 앞모습): 여 · 땋은 연두 머리 · 잎 망토 · 덩굴 활 |
+| `k_poison_face.webp` | `asset_LBYi4KT5Jv7eAQMcmAwGLKRr` | 원작 기사 그림 2장 (asset_kson47xM6hVrRzixcETWm7vZ, asset_2Qn93ANPyu9ZYopkR2X6M92y) | 대표 그림 (비스듬한 앞모습): 여 · 짧은 보라 머리 · 두건 · 초록 날 단검 둘 |
+| `k_gravity_face.webp` | `asset_kY1TUtCbDDU2GUFvtFLH4fUk` | 원작 기사 그림 2장 (asset_kson47xM6hVrRzixcETWm7vZ, asset_2Qn93ANPyu9ZYopkR2X6M92y) | 대표 그림 (비스듬한 앞모습): 남 · 짙은 남색 머리 · 무거운 갑옷 · 철퇴 · 떠 있는 돌 |
+| `k_light_face.webp` | `asset_5Tn4QErCQahcLVkYxKNtGt6M` | 원작 기사 그림 2장 (asset_kson47xM6hVrRzixcETWm7vZ, asset_2Qn93ANPyu9ZYopkR2X6M92y) | 대표 그림 (비스듬한 앞모습): 여 · 물결치는 금발 · 흰색+금 갑옷 · 작은 날개 · 지팡이 창 |
+| `k_dark_face.webp` | `asset_RCXSggDnRdWvSWRwisQFkSnn` | 원작 기사 그림 2장 (asset_kson47xM6hVrRzixcETWm7vZ, asset_2Qn93ANPyu9ZYopkR2X6M92y) | 대표 그림 (비스듬한 앞모습): 남 · 은발 · 검정+보라 갑옷 · 찢긴 망토 · 큰 낫 |
+| `b_sky_face.webp` | `asset_sfqjjb4PzGHw9c7voLuZe2cp` | 타락한 기사 · 서리 드래곤 (asset_hPCo65K3Wh9GfDumfHE4CvWr, asset_t45fa5HJkRkdjQwsf3f82w2S) | 대표 그림 (비스듬한 앞모습): 떠 있는 흰색+남색 옷의 군주 · 깨진 결정 왕관 · 중력 고리 |
+| `k_fire_4.webp` | `asset_mHMN8pGLcsNX1nGo2inGnXb8` | `asset_dvui5UxRYdyVPPzkSZM1MjRU` | ★4 각성: 원소 날개 · 후광 · 빛나는 무기 |
+| `k_water_4.webp` | `asset_HjekPeLSD2QTCD7hxQsnC4ph` | `asset_mvu8iR4MrK28Nqjmg8XC24j3` | ★4 각성: 원소 날개 · 후광 · 빛나는 무기 |
+| `k_wind_4.webp` | `asset_jivWk2DTtLmw6fMU3VMgMvYe` | `asset_aVfXrnjN5vKaVPgMNBkYSJR2` | ★4 각성: 원소 날개 · 후광 · 빛나는 무기 |
+| `k_earth_4.webp` | `asset_37JZoLBpyFhtvj2MjAqT9qYe` | `asset_eL8gJ8bERvM7jpzYK6BhxoCs` | ★4 각성: 원소 날개 · 후광 · 빛나는 무기 |
+| `b_slime_1.webp` | `asset_YwLAkhun9oFd2ekCRFJXfbzM` | `asset_LMmYpa4YPwXVfG7iEsSYpbCt` | ★1 어린 모습: 작고 둥글게, 장식 거의 없음 |
+| `b_slime_2.webp` | `asset_U6wE87eWxXAyvKWfSUcKaHv6` | `asset_LMmYpa4YPwXVfG7iEsSYpbCt` | ★2 자란 모습: 원작보다 조금 작고 단순하게 |
+| `b_slime_4.webp` | `asset_9HPiHfNjRyJQpQ8GaTYZ787W` | `asset_LMmYpa4YPwXVfG7iEsSYpbCt` | ★4 각성: 왕관 · 갑옷 · 원소 기운 |
+| `b_treant_1.webp` | `asset_nQfDphcJ8PquHsPTw3pYJCAf` | `asset_GqbF4hsv3CRneSgUN4ggbTey` | ★1 어린 모습: 작고 둥글게, 장식 거의 없음 |
+| `b_treant_2.webp` | `asset_ztQeggzZ6c1c67U3BvpSsDYK` | `asset_GqbF4hsv3CRneSgUN4ggbTey` | ★2 자란 모습: 원작보다 조금 작고 단순하게 |
+| `b_treant_4.webp` | `asset_xCvFx9xFiWQXgpzHXJ92eEBE` | `asset_GqbF4hsv3CRneSgUN4ggbTey` | ★4 각성: 왕관 · 갑옷 · 원소 기운 |
+| `b_serpent_1.webp` | `asset_czC4eS7kauDnkWoG6d8U5nrt` | `asset_NccSiZbEx3HUibuoMpcnqU3d` | ★1 어린 모습: 작고 둥글게, 장식 거의 없음 |
+| `b_serpent_2.webp` | `asset_QACPTV9FqTt3Ay2gmMeTv7J2` | `asset_NccSiZbEx3HUibuoMpcnqU3d` | ★2 자란 모습: 원작보다 조금 작고 단순하게 |
+| `b_serpent_4.webp` | `asset_yHySV9T3ZLYHaskd44k2qXo4` | `asset_NccSiZbEx3HUibuoMpcnqU3d` | ★4 각성: 왕관 · 갑옷 · 원소 기운 |
+| `b_sphinx_1.webp` | `asset_PSst65FmqMHqxtkYj4GktPJv` | `asset_7THw6G7wQDqagLbcNvkNR9eQ` | ★1 어린 모습: 작고 둥글게, 장식 거의 없음 |
+| `b_sphinx_2.webp` | `asset_X76yXSgWubXuvuvw8ZmDFSib` | `asset_7THw6G7wQDqagLbcNvkNR9eQ` | ★2 자란 모습: 원작보다 조금 작고 단순하게 |
+| `b_sphinx_4.webp` | `asset_EdFts6U8dy8AZyyRA6mCbEMD` | `asset_7THw6G7wQDqagLbcNvkNR9eQ` | ★4 각성: 왕관 · 갑옷 · 원소 기운 |
+| `b_dragon_1.webp` | `asset_PdPHLfhGYoXs2rMHP16Zdtdj` | `asset_t45fa5HJkRkdjQwsf3f82w2S` | ★1 어린 모습: 작고 둥글게, 장식 거의 없음 |
+| `b_dragon_2.webp` | `asset_KqujCNunN3GDXbAQweD1yQ6a` | `asset_t45fa5HJkRkdjQwsf3f82w2S` | ★2 자란 모습: 원작보다 조금 작고 단순하게 |
+| `b_dragon_4.webp` | `asset_EArhDJN3y2AJ56jjDisdH1J3` | `asset_t45fa5HJkRkdjQwsf3f82w2S` | ★4 각성: 왕관 · 갑옷 · 원소 기운 |
+| `b_fallen_1.webp` | `asset_3z11pgqRU5TsQGiKTY74qGwP` | `asset_hPCo65K3Wh9GfDumfHE4CvWr` | ★1 어린 모습: 작고 둥글게, 장식 거의 없음 |
+| `b_fallen_2.webp` | `asset_A9Shg1Q7Z39M5ndogpsPbiJK` | `asset_hPCo65K3Wh9GfDumfHE4CvWr` | ★2 자란 모습: 원작보다 조금 작고 단순하게 |
+| `b_fallen_4.webp` | `asset_VDjQd7QbU93jicypXHmmeC8C` | `asset_hPCo65K3Wh9GfDumfHE4CvWr` | ★4 각성: 왕관 · 갑옷 · 원소 기운 |
+| `b_tower_1.webp` | `asset_M5yxoqGYWH69nR9Jrhyb5sxq` | `asset_TE23HiEeJckc4vuBpUHCHihA` | ★1 어린 모습: 작고 둥글게, 장식 거의 없음 |
+| `b_tower_2.webp` | `asset_tMyKSnZNpfLF6fmpQ6NAeoKu` | `asset_TE23HiEeJckc4vuBpUHCHihA` | ★2 자란 모습: 원작보다 조금 작고 단순하게 |
+| `b_tower_4.webp` | `asset_whQTpo8KmtTRZz1tuvFsFbFP` | `asset_TE23HiEeJckc4vuBpUHCHihA` | ★4 각성: 왕관 · 갑옷 · 원소 기운 |
+| `b_giant_1.webp` | `asset_iqzxQrHLZCHyeRKzkcPMiozT` | `asset_bi7aDK6d5wyYxWcXx338CC8B` | ★1 어린 모습: 작고 둥글게, 장식 거의 없음 |
+| `b_giant_2.webp` | `asset_uidC55FYB1euMHcGjxD9QGvP` | `asset_bi7aDK6d5wyYxWcXx338CC8B` | ★2 자란 모습: 원작보다 조금 작고 단순하게 |
+| `b_giant_4.webp` | `asset_tZi2chdxQhvPnan48tV5z58a` | `asset_bi7aDK6d5wyYxWcXx338CC8B` | ★4 각성: 왕관 · 갑옷 · 원소 기운 |
+| `b_guardian_1.webp` | `asset_AfxWP1284nhoMQHqHaKNY2Zt` | `asset_ccT1wK4mTFjkWWvm6WGdJvAf` | ★1 어린 모습: 작고 둥글게, 장식 거의 없음 |
+| `b_guardian_2.webp` | `asset_1ao7yPsdYVC4wxDKJLHyUXsU` | `asset_ccT1wK4mTFjkWWvm6WGdJvAf` | ★2 자란 모습: 원작보다 조금 작고 단순하게 |
+| `b_guardian_4.webp` | `asset_Shg9BGvEA2pxjmNwRTgZTc7G` | `asset_ccT1wK4mTFjkWWvm6WGdJvAf` | ★4 각성: 왕관 · 갑옷 · 원소 기운 |
+| `b_sky_3.webp` | `asset_q3GQ7i9bgkqo916gh3CgvtMv` | `asset_sfqjjb4PzGHw9c7voLuZe2cp` (대표 그림) | ★3 원작 모습의 옆모습 |
+| `b_sky_1.webp` | `asset_3FapMBsgbahGNxVhvMAw4dkA` | `asset_sfqjjb4PzGHw9c7voLuZe2cp` (대표 그림) | ★1 어린 모습: 작고 둥글게, 장식 거의 없음 |
+| `b_sky_2.webp` | `asset_nDm8cShuqzZZ8Mn1MuNYVULL` | `asset_sfqjjb4PzGHw9c7voLuZe2cp` (대표 그림) | ★2 자란 모습: 원작보다 조금 작고 단순하게 |
+| `b_sky_4.webp` | `asset_9gDJ1Hf7fXJNJhbSMUDvBrnm` | `asset_sfqjjb4PzGHw9c7voLuZe2cp` (대표 그림) | ★4 각성: 왕관 · 갑옷 · 원소 기운 |
+| `k_lightning_1.webp` | `asset_CXgKZ75CdAAeUWjk7DpJnPRZ` | `asset_qkxi1hvM8FdSmHP3oQ4CW18v` (대표 그림) | ★1 수습: 장식 없는 기본 갑옷, 작은 무기 |
+| `k_lightning_2.webp` | `asset_sahAfhhE8j38hN2v23vng2BD` | `asset_qkxi1hvM8FdSmHP3oQ4CW18v` (대표 그림) | ★2: 어깨 장식 · 망토 · 제 무기 |
+| `k_lightning_3.webp` | `asset_uoT1Y921Ytiu9KmAT5c1Vhon` | `asset_qkxi1hvM8FdSmHP3oQ4CW18v` (대표 그림) | ★3: 화려한 갑옷 · 긴 망토 · 원소 기운 |
+| `k_lightning_4.webp` | `asset_94aetsPcrpYpPE4FKf7ZmWyW` | `asset_qkxi1hvM8FdSmHP3oQ4CW18v` (대표 그림) | ★4 각성: 원소 날개 · 후광 · 빛나는 무기 |
+| `k_nature_1.webp` | `asset_8QXis6TU2cPuR4e7aNbqtU48` | `asset_PrjKv4oxSAiSgdPePuDjuX62` (대표 그림) | ★1 수습: 장식 없는 기본 갑옷, 작은 무기 |
+| `k_nature_2.webp` | `asset_zcujvR71ffjZKiqkzkymFBL1` | `asset_PrjKv4oxSAiSgdPePuDjuX62` (대표 그림) | ★2: 어깨 장식 · 망토 · 제 무기 |
+| `k_nature_3.webp` | `asset_nLR8hjDgtuSsE6pPgkHW2UMA` | `asset_PrjKv4oxSAiSgdPePuDjuX62` (대표 그림) | ★3: 화려한 갑옷 · 긴 망토 · 원소 기운 |
+| `k_nature_4.webp` | `asset_zgB2JyK2wCbtRQ6uTFGeCzyc` | `asset_PrjKv4oxSAiSgdPePuDjuX62` (대표 그림) | ★4 각성: 원소 날개 · 후광 · 빛나는 무기 |
+| `k_poison_1.webp` | `asset_vuTCap5e275szG1ia2vG77gx` | `asset_LBYi4KT5Jv7eAQMcmAwGLKRr` (대표 그림) | ★1 수습: 장식 없는 기본 갑옷, 작은 무기 |
+| `k_poison_2.webp` | `asset_tWKYNR1uHxmrSiBuhVvvVHja` | `asset_LBYi4KT5Jv7eAQMcmAwGLKRr` (대표 그림) | ★2: 어깨 장식 · 망토 · 제 무기 |
+| `k_poison_3.webp` | `asset_oJvvw9SbN6aEpuUqm4zW9y1P` | `asset_LBYi4KT5Jv7eAQMcmAwGLKRr` (대표 그림) | ★3: 화려한 갑옷 · 긴 망토 · 원소 기운 |
+| `k_poison_4.webp` | `asset_BFizN2vXaJjS4kjSDjcZWyJg` | `asset_LBYi4KT5Jv7eAQMcmAwGLKRr` (대표 그림) | ★4 각성: 원소 날개 · 후광 · 빛나는 무기 |
+| `k_gravity_1.webp` | `asset_bQEKBVvP1MJK2DkY76d4Jihr` | `asset_kY1TUtCbDDU2GUFvtFLH4fUk` (대표 그림) | ★1 수습: 장식 없는 기본 갑옷, 작은 무기 |
+| `k_gravity_2.webp` | `asset_qzeHsbbiVV7RPjkjDCB2CRQq` | `asset_kY1TUtCbDDU2GUFvtFLH4fUk` (대표 그림) | ★2: 어깨 장식 · 망토 · 제 무기 |
+| `k_gravity_3.webp` | `asset_JcF5iiFR25SkWrUCkHsQhDrc` | `asset_kY1TUtCbDDU2GUFvtFLH4fUk` (대표 그림) | ★3: 화려한 갑옷 · 긴 망토 · 원소 기운 |
+| `k_gravity_4.webp` | `asset_1qEWWWWb53c8djWy71x4uhGD` | `asset_kY1TUtCbDDU2GUFvtFLH4fUk` (대표 그림) | ★4 각성: 원소 날개 · 후광 · 빛나는 무기 |
+| `k_light_1.webp` | `asset_XdZRUQjE3PDBnravhL2HmiQx` | `asset_5Tn4QErCQahcLVkYxKNtGt6M` (대표 그림) | ★1 수습: 장식 없는 기본 갑옷, 작은 무기 |
+| `k_light_2.webp` | `asset_zhqnoCTy2jh7m9psaJy5HyYv` | `asset_5Tn4QErCQahcLVkYxKNtGt6M` (대표 그림) | ★2: 어깨 장식 · 망토 · 제 무기 |
+| `k_light_3.webp` | `asset_jYUFvY7TQywNQz3hYQUBinBi` | `asset_5Tn4QErCQahcLVkYxKNtGt6M` (대표 그림) | ★3: 화려한 갑옷 · 긴 망토 · 원소 기운 |
+| `k_light_4.webp` | `asset_qGcdfnJUpPz4WTzTy5rTRbA8` | `asset_5Tn4QErCQahcLVkYxKNtGt6M` (대표 그림) | ★4 각성: 원소 날개 · 후광 · 빛나는 무기 |
+| `k_dark_1.webp` | `asset_SWpBvPAXodiXPaec5RU9LZWG` | `asset_RCXSggDnRdWvSWRwisQFkSnn` (대표 그림) | ★1 수습: 장식 없는 기본 갑옷, 작은 무기 |
+| `k_dark_2.webp` | `asset_v6esQXKN9XuNWoP6SmhtyqcP` | `asset_RCXSggDnRdWvSWRwisQFkSnn` (대표 그림) | ★2: 어깨 장식 · 망토 · 제 무기 |
+| `k_dark_3.webp` | `asset_o4spqbnwnj5TJioX3RJnwDUe` | `asset_RCXSggDnRdWvSWRwisQFkSnn` (대표 그림) | ★3: 화려한 갑옷 · 긴 망토 · 원소 기운 |
+| `k_dark_4.webp` | `asset_Qjyg9NNUEjzhami1xATFezyN` | `asset_RCXSggDnRdWvSWRwisQFkSnn` (대표 그림) | ★4 각성: 원소 날개 · 후광 · 빛나는 무기 |

@@ -106,6 +106,8 @@ export const TWELVE_REGIONS = ['쥐의 들판', '소의 논밭', '호랑이 고�
 const TOWER_INFO = { label: '🗼 탑', note: '오른 최고 층 순 (같으면 레벨이 높은 사람, 그다음 먼저 달성한 사람이 위)' };
 /** 엘리멘탈 나이츠 키우기: 가장 멀리 깬 스테이지 → 먼저 달성한 순 (20261223053558_idle.sql 의 idle_ranking). 한 스테이지라도 깬 사람만 */
 const IDLE_INFO = { label: '⚔️ 키우기', note: '가장 멀리 깬 스테이지 순 (같으면 먼저 달성한 사람이 위)' };
+/** 해피에이스 3D: 임무 3개의 최고 점수 합 → 먼저 달성한 순 (*_ace3d.sql 의 ace3d_ranking). 임무를 하나라도 완료한 사람만 */
+const ACE3D_INFO = { label: '✈️ 에이스 3D', note: '임무마다 가장 높은 점수를 더한 순 (같으면 먼저 달성한 사람이 위)' };
 /** 해피듀얼: 다른 사람의 덱과 겨뤄 얻은 점수 → 먼저 달성한 순 (*_hduel.sql 의 hduel_ranking). 그 대결을 한 번이라도 한 사람만 */
 const HDUEL_INFO = { label: '⚔️ 해피듀얼', note: '다른 사람의 덱과 겨룬 점수 순 (이기면 +20 · 지면 −10, 같으면 먼저 달성한 사람이 위)' };
 /**
@@ -283,7 +285,7 @@ const PLEAGUE_INFO = { label: '🧩 퍼즐리그', note: '주마다 퍼즐 게�
 /** 탭 → 이름 · 설명 (지갑 랭킹 탭 tank · casino · matgo 는 shared/wallet.js 의 RANKINGS) */
 const TAB_INFO = {
   [PLEAGUE_TAB]: PLEAGUE_INFO,
-  race: RACE_INFO, volley: VOLLEY_INFO, survival: SURVIVAL_INFO, defense: DEFENSE_INFO, village: VILLAGE_INFO, charge: CHARGE_INFO, finger: FINGER_INFO, twelve: TWELVE_INFO, tower: TOWER_INFO, pang: PANG_INFO, card: CARD_INFO, ace: ACE_INFO, block: BLOCK_INFO, swipe: SWIPE_INFO, fruit: FRUIT_INFO, box: BOX_INFO, traffic: TRAFFIC_INFO, hive: HIVE_INFO, bls: BLS_INFO, walk: WALK_INFO, bubble: BUBBLE_INFO, war: WAR_INFO, dungeon: DUNGEON_INFO, yokai: YOKAI_INFO, dodge: DODGE_INFO, siege: SIEGE_INFO, siegepvp: SIEGEPVP_INFO, nyang: NYANG_INFO, openvillage: OPENVILLAGE_INFO, wall: WALL_INFO, idle: IDLE_INFO, hduel: HDUEL_INFO,
+  race: RACE_INFO, volley: VOLLEY_INFO, survival: SURVIVAL_INFO, defense: DEFENSE_INFO, village: VILLAGE_INFO, charge: CHARGE_INFO, finger: FINGER_INFO, twelve: TWELVE_INFO, tower: TOWER_INFO, pang: PANG_INFO, card: CARD_INFO, ace: ACE_INFO, block: BLOCK_INFO, swipe: SWIPE_INFO, fruit: FRUIT_INFO, box: BOX_INFO, traffic: TRAFFIC_INFO, hive: HIVE_INFO, bls: BLS_INFO, walk: WALK_INFO, bubble: BUBBLE_INFO, war: WAR_INFO, dungeon: DUNGEON_INFO, yokai: YOKAI_INFO, dodge: DODGE_INFO, siege: SIEGE_INFO, siegepvp: SIEGEPVP_INFO, nyang: NYANG_INFO, openvillage: OPENVILLAGE_INFO, wall: WALL_INFO, idle: IDLE_INFO, hduel: HDUEL_INFO, ace3d: ACE3D_INFO,
 };
 const tabInfo = (g) => (g === 'all' ? OVERALL_INFO : TAB_INFO[g] ?? RANKINGS[g]);
 
@@ -626,6 +628,28 @@ export async function getHduelRanking(meId = null) {
   const { data, error } = await view().select(cols).order('place', { ascending: true }).limit(DEFENSE_TOP);
   if (error) throw new Error('랭킹을 불러오지 못했어요');
   const map = (r) => ({ key: r.user_id, nickname: r.nickname, rating: Number(r.rating ?? 0), wins: Number(r.wins ?? 0), at: r.achieved_at, place: Number(r.place) });
+  const rows = (data ?? []).map(map);
+  let mine = meId ? (rows.find((r) => r.key === meId) ?? null) : null;
+  let total = Number(data?.[0]?.total ?? 0);
+  if (meId && !mine && rows.length >= DEFENSE_TOP) {
+    const res = await view().select(cols).eq('user_id', meId).maybeSingle();
+    if (res.data) {
+      mine = map(res.data);
+      total = Number(res.data.total);
+    }
+  }
+  return { rows, mine, total };
+}
+/**
+ * 해피에이스 3D 랭킹 (ace3d_ranking 뷰: 임무별 최고 점수의 합 → 먼저 달성한 순).
+ * → { rows: 상위 100명 [{ key, nickname, score, missions, at, place }], mine: 내 줄(100위 밖이어도) | null, total }
+ */
+export async function getAce3dRanking(meId = null) {
+  const cols = 'user_id,nickname,score,missions,achieved_at,place,total';
+  const view = () => supabase.from('ace3d_ranking');
+  const { data, error } = await view().select(cols).order('place', { ascending: true }).limit(DEFENSE_TOP);
+  if (error) throw new Error('랭킹을 불러오지 못했어요');
+  const map = (r) => ({ key: r.user_id, nickname: r.nickname, score: Number(r.score ?? 0), missions: Number(r.missions ?? 0), at: r.achieved_at, place: Number(r.place) });
   const rows = (data ?? []).map(map);
   let mine = meId ? (rows.find((r) => r.key === meId) ?? null) : null;
   let total = Number(data?.[0]?.total ?? 0);
@@ -1115,7 +1139,7 @@ export async function getOverallRanking(tabs) {
     charge: [first('charge_stage_ranking')],
     finger: [first('finger_stage_ranking')],
     twelve: [first('twelve_level_ranking')],
-    village: [first('village_ranking')], tower: [first('tower_ranking')], idle: [first('idle_ranking')], hduel: [first('hduel_ranking')],
+    village: [first('village_ranking')], tower: [first('tower_ranking')], idle: [first('idle_ranking')], hduel: [first('hduel_ranking')], ace3d: [first('ace3d_ranking')],
     card: [first('card_mastery_ranking')],
     pang: [first('pang_ranking')], nyang: [first('nyang_ranking')], openvillage: [first('ov_ranking')], wall: [first('wall_ranking')], block: [first('block_ranking')], box: [first('box_ranking')], traffic: [first('traffic_ranking')], hive: [first('hive_ranking')], bls: [first('bls_ranking')], swipe: [first('swipe_ranking')], fruit: [first('fruit_ranking')],
     ace: [first('ace_ranking', (q) => q.eq('mode', ACE_MODES[0].id))],
@@ -1429,7 +1453,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     const SHOW = {
       all: () => showOverall(), survival: () => showSurvival(survivalMap), defense: () => showDefense(defenseMode), charge: () => showCharge(chargeMode),
       finger: () => showFinger(fingerMode), twelve: () => showTwelve(twelveMode), race: () => showRace(), volley: () => showVolley(),
-      village: () => showVillage(), tower: () => showTower(), idle: () => showIdle(), hduel: () => showHduel(), card: () => showCard(cardMode), pang: () => showPang(),
+      village: () => showVillage(), tower: () => showTower(), idle: () => showIdle(), hduel: () => showHduel(), ace3d: () => showAce3d(), card: () => showCard(cardMode), pang: () => showPang(),
       nyang: () => showNyang(), block: () => showBlock(blockMode), box: () => showBlock(blockMode), traffic: () => showBlock(blockMode), hive: () => showBlock(blockMode), bls: () => showBlock(blockMode),
       swipe: () => showSwipe(swipeMode), fruit: () => showSwipe(swipeMode), ace: () => showAce(aceMode), walk: () => showWalk(walkMode), bubble: () => showBubble(bubbleMode),
       dungeon: () => showBubble(bubbleMode), war: () => showWar(warMode), yokai: () => showYokai(yokaiMode), dodge: () => showDodge(dodgeMode), siege: () => showSiege('stage'), siegepvp: () => showSiege('pvp'), openvillage: () => showOpenVillage(), wall: () => showWall(),
@@ -1968,6 +1992,30 @@ export function openRanking({ meId = null, first = null } = {}) {
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
     } catch {
       if (shown === 'hduel') $('.me-line').textContent = '랭킹을 불러오지 못했어요';
+    }
+  }
+  /** 해피에이스 3D: 점수 합 · 완료한 임무 수 · 달성 날짜. 상위 100명 + 내 순위 */
+  async function showAce3d() {
+    $('.note').textContent = `${ACE3D_INFO.note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
+    $('.me-line').textContent = '불러오는 중…';
+    $('table').innerHTML = '';
+    try {
+      const { rows, mine, total } = await getAce3dRanking(meId);
+      if (shown !== 'ace3d') return;
+      const tier = (r) => tierOfPlace(r.place, total);
+      $('.me-line').innerHTML = mine
+        ? `내 순위 <b>${mine.place}위</b> / ${total}명 · ${tierSvg(tier(mine), 20)} · ${mine.score.toLocaleString('ko-KR')}점`
+        : '아직 완료한 임무가 없어요';
+      $('table').innerHTML =
+        rows
+          .map(
+            (r) =>
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${r.score.toLocaleString('ko-KR')}점<small>임무 ${r.missions}개 · ${esc(dateText(r.at))}</small></td></tr>`,
+          )
+          .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
+    } catch {
+      if (shown === 'ace3d') $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
   /** 시아팡팡: 모은 별 · 깬 스테이지 수 · 달성 날짜. 상위 100명 + 내 순위 */
