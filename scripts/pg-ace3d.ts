@@ -99,7 +99,7 @@ let id = await run(a, 0, 1, 100);
 ok((await err(b, FIN, [id, true, 90, 9, 4500, 50])).includes('no run'), '남의 판은 못 끝낸다');
 for (const [name, p] of Object.entries({
   '시간 초과': [true, 301, 9, 4500, 50], '격추 수': [true, 90, 10, 4500, 50], '점수 상한': [true, 90, 9, 4501, 50], '기체 상한': [true, 90, 9, 4500, 101],
-  '목표를 다 못 잡은 승리': [true, 90, 8, 4000, 50], '한 대로 다 채운 점수': [true, 90, 1, 4500, 50], '격추 없이 점수': [false, 90, 0, 500, 0], '40초 안의 승리': [true, 39, 9, 4500, 50], '기체 0 승리': [true, 90, 9, 4500, 0], 'null': [true, 90, null, 4500, 50],
+  '목표를 다 못 잡은 승리': [true, 90, 8, 4000, 50], '한 대로 다 채운 점수': [true, 90, 1, 4500, 50], '격추 없이 점수': [false, 90, 0, 500, 0], '25초 안의 승리': [true, 24, 9, 4500, 50], '기체 0 승리': [true, 90, 9, 4500, 0], 'null': [true, 90, null, 4500, 50],
 })) ok((await err(a, FIN, [id, ...p])).includes('bad result'), `거절: ${name}`);
 ok((await err(a, FIN, [id, true, 110, 9, 4500, 50])).includes('too early'), '서버 시간보다 오래 싸웠다는 판은 거절');
 const c0 = Number(await coins(a));
