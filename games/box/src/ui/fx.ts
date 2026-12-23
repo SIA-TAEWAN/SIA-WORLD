@@ -10,9 +10,50 @@ const PC = SPR.PC as Record<string, string>;
 interface Part { x: number; y: number; vx: number; vy: number; g: number; l: number; d: number; z: number; c: string; kind: string; rot: number; vr: number }
 interface Text { s: string; x: number; y: number; size: number; col: string; l: number; tag?: string; speed: number }
 
+/** 움직임 줄이기 설정: 흔들림 · 번쩍 · 색종이 · 숫자 굴림을 건너뛴다 */
+export const REDUCED = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** HUD 숫자: 바뀌었을 때만 쓰고 한 번 톡 튄다 (style.css .bump) */
+export function setNum(el: HTMLElement, s: string) {
+  if (el.textContent === s) return;
+  el.textContent = s;
+  if (REDUCED) return;
+  el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+}
+/** 결과 창 숫자가 0 에서 to 까지 올라간다 */
+export function countUp(el: HTMLElement, to: number, fmt: (n: number) => string, ms = 600) {
+  if (REDUCED || !(to > 0)) { el.textContent = fmt(to); return; }
+  const t0 = performance.now();
+  const tick = (now: number) => {
+    const p = Math.max(0, Math.min(1, (now - t0) / ms));
+    el.textContent = fmt(to * (1 - Math.pow(1 - p, 3)));
+    if (p < 1 && el.isConnected) requestAnimationFrame(tick); else el.textContent = fmt(to);
+  };
+  requestAnimationFrame(tick);
+}
+/** 결과 창 위로 색종이 n 장 (끝나면 지운다) */
+export function confetti(host: HTMLElement, n = 26) {
+  if (REDUCED) return;
+  for (const old of host.querySelectorAll('.confetti')) old.remove();
+  const box = document.createElement('div');
+  box.className = 'confetti'; box.setAttribute('aria-hidden', 'true');
+  const cols = ['var(--primary)', 'var(--pink)', 'var(--sky-top)', 'var(--win)', 'var(--white)'];
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('i');
+    p.style.cssText = `left:${(4 + Math.random() * 92).toFixed(1)}%;background:${cols[i % cols.length]};--dx:${Math.round((Math.random() - 0.5) * 120)}px;--rot:${Math.round((Math.random() - 0.5) * 900)}deg;animation-delay:${(Math.random() * 0.45).toFixed(2)}s;animation-duration:${(1.5 + Math.random() * 0.9).toFixed(2)}s`;
+    if (i % 3 === 0) p.style.borderRadius = '50%';
+    box.append(p);
+  }
+  host.append(box);
+  setTimeout(() => box.remove(), 3200);
+}
+
 export function createFx() {
   let parts: Part[] = [];
   let texts: Text[] = [];
+  /** 퍼지는 고리 · 판 전체 번쩍 (움직임 줄이기면 없음) */
+  let rings: { x: number; y: number; r: number; c: string; l: number }[] = [];
+  let flashA = 0;
 
   /** 정령 k 의 파티클 n 개 (S = 칸 크기) */
   function burst(k: string, X: number, Y: number, n: number, S: number) {
@@ -42,7 +83,30 @@ export function createFx() {
     texts.push({ s, x: X, y: Y, size, col, l: 1, tag, speed });
   }
 
+  /** (X, Y) 에서 반지름 R 까지 퍼지는 고리 */
+  function ring(X: number, Y: number, R: number, rgb = '255,245,200') {
+    if (REDUCED) return;
+    if (rings.length >= 12) rings.shift();
+    rings.push({ x: X, y: Y, r: R, c: rgb, l: 1 });
+  }
+  /** 판이 잠깐 밝아진다 (a = 가장 밝을 때) */
+  function flash(a = 0.25) { if (!REDUCED) flashA = Math.max(flashA, a); }
+  /** 판 전체 번쩍: 판 크기를 아는 쪽(app)이 맨 위에 그린다 */
+  function drawFlash(x: CanvasRenderingContext2D, W: number, H: number, k: number) {
+    if (flashA <= 0.01) { flashA = 0; return; }
+    x.fillStyle = 'rgba(255,255,255,' + flashA + ')'; x.fillRect(0, 0, W, H);
+    flashA *= Math.pow(0.84, k);
+  }
+
   function draw(x: CanvasRenderingContext2D, k: number) {
+    rings = rings.filter(r => r.l > 0);
+    for (const r of rings) {
+      r.l -= 0.04 * k;
+      const t = 1 - Math.max(0, r.l), e = 1 - (1 - t) * (1 - t);
+      x.strokeStyle = 'rgba(' + r.c + ',' + Math.max(0, r.l) * 0.9 + ')';
+      x.lineWidth = Math.max(1, r.r * 0.16 * (1 - t));
+      x.beginPath(); x.arc(r.x, r.y, r.r * (0.25 + 0.75 * e), 0, PI2); x.stroke();
+    }
     parts = parts.filter(p => p.l > 0);
     if (parts.length > 900) parts.splice(0, parts.length - 900);
     for (const p of parts) {
@@ -77,7 +141,7 @@ export function createFx() {
     }
     x.globalAlpha = 1;
   }
-  const busy = () => parts.length > 0 || texts.length > 0;
-  function clear() { parts = []; texts = []; }
-  return { burst, sparkle, text, draw, busy, clear, get texts() { return texts; } };
+  const busy = () => parts.length > 0 || texts.length > 0 || rings.length > 0 || flashA > 0;
+  function clear() { parts = []; texts = []; rings = []; flashA = 0; }
+  return { burst, sparkle, text, ring, flash, drawFlash, draw, busy, clear, get texts() { return texts; } };
 }

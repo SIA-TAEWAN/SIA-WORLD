@@ -18,7 +18,7 @@ import { MISSIONS, runStats } from '../../../../supabase/functions/_shared/box/m
 import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
 import { boxKind, drawBox, drawPlayer, KINDS, nestGlow, paintStatic, playerKind } from './art.ts';
 import { artVersion } from './sprites.ts';
-import { createFx } from './fx.ts';
+import { confetti, countUp, createFx, REDUCED, setNum } from './fx.ts';
 import { drawLogo } from './logo.ts';
 import { decorateBoard, theme, themeVersion } from './themes.ts';
 import { openThemes } from './theme-shop.ts';
@@ -277,8 +277,8 @@ export function startApp(opts: AppOpts) {
     if (!G) return;
     $('stageNum').textContent = `${fmt(stage)}판`;
     $('chapterNum').textContent = run?.league ? leagueClock() : run?.test ? '시험 판' : `${Math.ceil(stage / 10)}장`;
-    $('stepNum').textContent = fmt(G.steps);
-    $('pushNum').textContent = fmt(G.pushes);
+    setNum($('stepNum'), fmt(G.steps));
+    setNum($('pushNum'), fmt(G.pushes));
     $('undoBtn').toggleAttribute('disabled', !G.log || phase !== 'play');
     $('restartBtn').toggleAttribute('disabled', !G.log || phase !== 'play');
   }
@@ -289,7 +289,7 @@ export function startApp(opts: AppOpts) {
     return `🏆 리그 ⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   }
   function popup(html: string, bind?: (el: HTMLElement) => void) {
-    const pop = $('pop'); pop.innerHTML = html; $('overlay').classList.remove('hidden');
+    const pop = $('pop'); pop.innerHTML = html; pop.classList.remove('fresh'); $('overlay').classList.remove('hidden');
     bind?.(pop);
     for (const b of pop.querySelectorAll('.btn')) b.addEventListener('click', () => sfx('click'), true);
     (pop.querySelector('.btn.primary') as HTMLElement | null)?.focus({ preventScroll: true });
@@ -499,10 +499,23 @@ export function startApp(opts: AppOpts) {
         fx.burst(k, X, Y, 14, S);
       });
       fx.sparkle(BW / 2, BH / 2, 50, S);
+      // 깨는 순간: 큰 고리 · 번쩍 · 흔들림
+      fx.ring(BW / 2, BH / 2, Math.max(BW, BH) * 0.6); fx.ring(BW / 2, BH / 2, Math.max(BW, BH) * 0.35, '255,179,200'); fx.flash(0.3);
+      if (!REDUCED) shake = Math.max(shake, 6);
       fx.text(PRAISE[Math.floor(Math.random() * PRAISE.length)], BW / 2, BH * 0.4, Math.min(BW * 0.17, 48), TEXT_PINK, 'praise', 0.55);
       scene.cheer();
       for (const k of new Set(st.boxes.map((_, i) => boxKind(stage, i)))) scene.ability(k, 4);
     });
+  }
+  /** 결과 창이 처음 뜰 때 한 번: 제목 도장 · 숫자 굴림 · 색종이 (기록 결과가 와서 다시 그릴 때는 조용히) */
+  let feted: BoxState | null = null;
+  function fete(st: BoxState) {
+    if (feted === st) return;
+    feted = st;
+    const pop = $('pop');
+    pop.classList.add('fresh');
+    for (const b of pop.querySelectorAll<HTMLElement>('.stats b[data-n]')) countUp(b, Number(b.dataset.n), fmt);
+    confetti($('overlay'));
   }
   function showResult() {
     if (!G || !run || phase !== 'clearing') return;
@@ -529,8 +542,8 @@ export function startApp(opts: AppOpts) {
     popup(`<h3>${fmt(r.stage)}판 깼어요!</h3>
       <div class="stats">
         <div><small>판</small><b>${fmt(r.stage)}</b></div>
-        <div><small>걸음</small><b>${fmt(st.steps)}</b></div>
-        <div><small>밀기</small><b>${fmt(st.pushes)}</b></div>
+        <div><small>걸음</small><b data-n="${st.steps}">${fmt(st.steps)}</b></div>
+        <div><small>밀기</small><b data-n="${st.pushes}">${fmt(st.pushes)}</b></div>
       </div>
       ${line}${coin}${misCard}
       <div class="row"><button class="btn primary" id="rNext">${last ? '모두 깼어요' : '다음 판 ▶'}</button></div>
@@ -543,6 +556,7 @@ export function startApp(opts: AppOpts) {
       el.querySelector('#rHome')!.addEventListener('click', toHome);
       el.querySelector('#rRank')!.addEventListener('click', () => void openRank());
     });
+    fete(st);
     if (opts.solve && !r.test && !last) later(1.6, () => { if (phase === 'result' && G === st) void startRun(); });
   }
   /** 리그 판 결과: 다음 판 · 해피코인 · 순위(보통 랭킹) 없이 리그 기록 줄만 */
@@ -570,6 +584,7 @@ export function startApp(opts: AppOpts) {
         leagueMod.openPuzzleLeagueRanking(opts.meId ?? null).catch(() => toast('순위를 불러오지 못했어요'));
       });
     });
+    fete(st);
   }
   async function openRank() {
     if (local) { toast('테스트 모드에서는 랭킹이 없어요'); return; }
@@ -622,6 +637,7 @@ export function startApp(opts: AppOpts) {
           const X = (to % w + 0.5) * S, Y = (Math.floor(to / w) + 0.5) * S;
           fx.sparkle(X, Y - S * 0.2, 14, S * 0.7);
           fx.burst(k, X, Y - S * 0.2, 6, S);
+          fx.ring(X, Y, S * 0.95);
           scene.ability(k, 3);
         });
       }
@@ -939,6 +955,7 @@ export function startApp(opts: AppOpts) {
     }
     decorateBoard(x, BW, BH, T);
     fx.draw(x, k);
+    fx.drawFlash(x, BW, BH, k);
   }
 
   // ---------- 반복 ----------
