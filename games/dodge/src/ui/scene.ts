@@ -662,6 +662,10 @@ export class Scene {
       c.fillStyle = this.col(q.team);
       c.font = `${Math.round(13 * f)}px Jua, sans-serif`;
       c.textAlign = 'center';
+      c.strokeStyle = INK;
+      c.lineWidth = 3;
+      c.lineJoin = 'round';
+      c.strokeText('외야', hx, hy + 4);
       c.fillText('외야', hx, hy + 4);
     }
     if (this.myTeam === q.team && m.ctrl[q.team] === q.i && m.human[q.team]) {
@@ -690,6 +694,10 @@ export class Scene {
       c.fillStyle = '#FF4D6D';
       c.font = `${Math.round(14 * f)}px Jua, sans-serif`;
       c.textAlign = 'center';
+      c.strokeStyle = INK;
+      c.lineWidth = 3;
+      c.lineJoin = 'round';
+      c.strokeText('필살 준비!', hx, hy - 24 * f);
       c.fillText('필살 준비!', hx, hy - 24 * f);
     }
   }

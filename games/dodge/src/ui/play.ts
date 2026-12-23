@@ -55,7 +55,7 @@ export interface PlayOpts {
 const COACH_TIMES = 2;
 /** 처음 하는 사람 안내 (그 상황일 때만 화면 위쪽에 한 줄) */
 const COACH = {
-  kick: '▼ 표시가 내 선수예요 · 왼쪽 조이스틱으로 움직여요',
+  kick: '▼ 표시가 내 선수예요 · 조이스틱으로 움직여요',
   walk: '공까지 걸어가면 주워요 (조이스틱)',
   throw: '큰 [던지기] 버튼 → 가까운 상대에게 던져요',
   catch: '공이 와요! 닿기 직전에 큰 [받기] 버튼',
@@ -74,7 +74,7 @@ const LERP_MAX = 150;
 /** 경기 중 뒤로 가기를 막으려고 넣는 기록 표시 */
 const HIST = 'siadodgeMatch';
 /** 휴대폰 조작 한 줄 안내 (멈춤 창 · 설정) */
-export const TOUCH_HINT = '휴대폰: 조이스틱으로 움직이고, 같은 쪽으로 두 번 튕기면 달리기 · 큰 버튼은 공을 들면 던지기, 공이 날아오면 받기, 아니면 숙이기';
+export const TOUCH_HINT = '조이스틱 두 번 튕기기 = 달리기 · 큰 버튼 = 던지기 / 받기 / 숙이기';
 
 export class MatchView {
   readonly m: Match;
@@ -518,7 +518,7 @@ export class MatchView {
     const ov = $('pauseOv');
     ov.classList.toggle('hidden', !on);
     if (on) {
-      ov.innerHTML = `<div class="panel pop"><h2>멈춤</h2><div class="popbtns"><button class="btn primary" id="pResume">▶ 계속</button><button class="btn" id="pSound">⚙️ 소리</button><button class="btn" id="pQuit">그만두기</button></div><p class="hint">${esc(this.o.quitText)}</p>${window.matchMedia('(pointer: coarse)').matches ? `<p class="hint">${TOUCH_HINT}</p>` : ''}</div>`;
+      ov.innerHTML = `<div class="panel pop"><h2>멈춤</h2><div class="popbtns"><button class="btn primary" id="pResume">▶ 계속</button><button class="btn" id="pSound">🎵 소리</button><button class="btn" id="pQuit">그만두기</button></div><p class="hint">${esc(this.o.quitText)}</p>${window.matchMedia('(pointer: coarse)').matches ? `<p class="hint">${TOUCH_HINT}</p>` : ''}</div>`;
       $('pResume').onclick = () => this.pause(false);
       $('pSound').onclick = () => this.o.sound?.openSoundSettings();
       $('pQuit').onclick = () => this.end(-1, 'quit');
@@ -529,7 +529,7 @@ export class MatchView {
   private askQuit() {
     const ov = $('pauseOv');
     ov.classList.remove('hidden');
-    ov.innerHTML = `<div class="panel pop"><h2>항복할까요?</h2><p class="hint">항복하면 이번 경기는 패배로 기록돼요.</p><div class="popbtns"><button class="btn" id="qNo">계속하기</button><button class="btn primary" id="qYes">🏳️ 항복</button></div></div>`;
+    ov.innerHTML = `<div class="panel pop"><h2>항복할까요?</h2><p class="hint">이번 경기는 패배로 기록돼요</p><div class="popbtns"><button class="btn primary" id="qNo">▶ 계속</button><button class="btn" id="qYes">🏳️ 항복</button></div></div>`;
     $('qNo').onclick = () => ov.classList.add('hidden');
     $('qYes').onclick = () => {
       ov.classList.add('hidden');
