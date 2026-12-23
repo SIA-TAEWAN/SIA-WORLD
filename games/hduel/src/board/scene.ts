@@ -85,6 +85,8 @@ class UnitView {
   attack(kind: AttackKind): void { if (this.rig) this.rig.attack(kind); else this.lunge = 1; }
   hurt(): void { if (this.rig) { this.rig.hurt(); this.rigFlash = 0.09; } this.flash = 1; }
   setMoving(m: boolean): void { if (this.rig) this.rig.moving = m; }
+  /** 라운드를 이긴 쪽: 기쁜 얼굴로 폴짝 (뼈대 기사만) */
+  cheer(sec: number): void { if (this.rig) { this.rig.moving = false; this.rig.cheer(sec); } }
   die(): void { this.dead = true; if (this.rig) this.rig.dead = true; }
   rise(): void { this.dead = false; this.gone = 0; if (this.rig) this.rig.dead = false; this.root.setAlpha(1); }
   setBar(u: BU | null, w: number): void {
@@ -280,12 +282,14 @@ class BoardScene extends Phaser.Scene {
     });
   }
   setSpeed(n: number): void { this.speed = n; }
+  private cheerWinners(b: Battle, sec: number): void { for (const u of b.units) if (!u.dead && u.side === b.winner) this.views.get(u.id)?.cheer(sec); }
   skip(): void {
     const b = this.battle;
     if (!b || b.done) return;
     while (!b.done) { b.step(); for (const e of b.events) if (e.k === 'die') this.views.get(e.a)?.die(); else if (e.k === 'rise') this.views.get(e.a)?.rise(); b.events.length = 0; }
     this.sync(true);
-    this.endIn = 0.5;
+    this.cheerWinners(b, 0.9);
+    this.endIn = 0.9;
   }
   private sync(now = false): void {
     const b = this.battle!;
@@ -374,7 +378,7 @@ class BoardScene extends Phaser.Scene {
       stepped = true;
     }
     if (stepped) this.sync();
-    if (b.done) { for (const u of b.units) if (!u.dead && u.side === b.winner) (this.views.get(u.id) as UnitView | undefined)?.setMoving(false); this.endIn = 0.9; }
+    if (b.done) { this.cheerWinners(b, 1.3); this.endIn = 1.3; }
   }
 }
 
