@@ -21,7 +21,12 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚔️</text></svg>" />
   </head>
   <body>
-    <div id="boot" class="boot">불러오는 중…</div>
+    <!-- 첫 화면: 그림 + 이름. 불러오는 동안은 '불러오는 중', 다 되면 시작 단추 -->
+    <div id="title" class="title">
+      <h1 class="logo"><span>엘리멘탈 나이츠</span><b>키우기</b></h1>
+      <div id="boot" class="boot">불러오는 중…</div>
+      <button class="btn gold big hidden" id="startBtn" type="button">게임 시작</button>
+    </div>
     <div id="app" class="hidden">
       <section id="battle" aria-label="전투">
         <div id="stage"></div>

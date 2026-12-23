@@ -6,6 +6,7 @@ import { Store } from './game/store';
 import { createBattle } from './battle/scene';
 import { failText, showToast, startUi } from './ui/app';
 import { art } from './util/fmt';
+import { celebrate, flyTo, startTaps } from './ui/juice';
 
 const boot = document.querySelector<HTMLElement>('#boot')!;
 function failed(msg: string): void {
@@ -71,9 +72,27 @@ async function start(): Promise<void> {
   }
   if (!LOCAL_MODE) void enterLobby(user);
   const sfx = makeSfx(sound);
+  // 첫 화면에서 '게임 시작' 을 눌러야 들어간다 (전투 화면은 그 뒤에 만든다: 가려진 동안에는 크기를 알 수 없다)
   boot.classList.add('hidden');
+  const startBtn = document.querySelector<HTMLElement>('#startBtn')!;
+  startBtn.classList.remove('hidden');
+  await new Promise<void>((go) => startBtn.addEventListener('click', () => go(), { once: true }));
+  sfx('enter');
+  const title = document.querySelector<HTMLElement>('#title')!;
+  title.classList.add('out');
+  window.setTimeout(() => title.remove(), 450);
   document.querySelector('#app')!.classList.remove('hidden');
-  const battle = createBattle(document.querySelector<HTMLElement>('#stage')!, store, { sfx });
+  const stageEl = document.querySelector<HTMLElement>('#stage')!;
+  startTaps();
+  const battle = createBattle(document.querySelector<HTMLElement>('#stage')!, store, {
+    sfx,
+    loot: (fx, fy, n) => { const r = stageEl.getBoundingClientRect(); flyTo(art('items/coin.webp'), r.left + r.width * fx, r.top + r.height * fy, document.querySelector<HTMLElement>('#curGold'), n); },
+    cheer: (kind, text) => {
+      if (kind === 'level') celebrate('LEVEL UP', text, '#9fe8ff', stageEl);
+      else if (kind === 'region') { celebrate(text, '새 지역', '#9cf27a', stageEl); sfx('levelup_big'); }
+      else celebrate(text, '', '#ffe27a', stageEl);
+    },
+  });
   startUi({
     store,
     battle,
