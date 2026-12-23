@@ -135,3 +135,26 @@ img.eldot { background: none; border: 0; object-fit: contain; }
 .sk { display: flex; align-items: center; gap: 10px; text-align: left; font-size: 14px; margin-top: 8px; }
 .sk > img { width: 30px; height: 30px; flex: none; }
 .duo { display: inline-flex; flex: none; } .duo img { width: 34px; height: 34px; object-fit: contain; } .duo img + img { margin-left: -8px; }
+/* 숙련 메달 · 상대의 지난 판 · 사람 고르기 · 각성 연출 · 응원 */
+.ucard { position: relative; }
+.medal { position: absolute; right: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; line-height: 1; color: #2a1a05; background: #c98a4b; border: 1.5px solid rgba(255,255,255,.7); box-shadow: 0 1px 3px rgba(0,0,0,.5); z-index: 2; }
+.medal.m2 { background: #d9dde6; } .medal.m3 { background: #ffd24a; } .medal.m0 { background: #6c6790; color: #1a0f33; }
+.sk .medal { position: static; flex: none; width: 24px; height: 24px; font-size: 14px; }
+.mini9 { display: grid; grid-template-columns: repeat(3, 13px); grid-auto-rows: 13px; gap: 2px; margin-left: 8px; flex: none; }
+.mini9 i { position: relative; border-radius: 4px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); overflow: hidden; }
+.mini9 i[style] { border-color: var(--el); }
+.mini9 img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mini9 b { position: absolute; right: 0; bottom: -1px; font-size: 8px; line-height: 1; padding: 0 1px; color: #ffe36b; text-shadow: 0 0 2px #000, 0 0 2px #000; font-style: normal; }
+.people { display: grid; gap: 8px; max-height: 56vh; overflow-y: auto; }
+.people .opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.people .faces { display: inline-flex; } .people .faces img { width: 28px; height: 28px; object-fit: contain; margin-left: -4px; }
+#cmdBtn { margin: 6px 0; } #cmdBtn:disabled { opacity: .4; filter: grayscale(1); }
+.awaken { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; align-content: center; gap: 6px; pointer-events: none; background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--el) 55%, transparent), rgba(10,6,30,.88) 62%); animation: awk 1.7s ease-out forwards; }
+.awaken i { position: absolute; left: 50%; top: 45%; width: 150vmax; height: 150vmax; margin: -75vmax; background: repeating-conic-gradient(rgba(255,255,255,.13) 0 7deg, transparent 7deg 20deg); animation: awspin 6s linear infinite; }
+.awaken img { position: relative; width: min(62vw, 300px); height: min(62vw, 300px); object-fit: contain; filter: drop-shadow(0 0 18px var(--el)); animation: awpop .45s cubic-bezier(.2,1.6,.4,1) both; }
+.awaken b { position: relative; font-size: 40px; color: #ffe36b; text-shadow: 0 3px 0 #5a3206, 0 0 18px var(--el); letter-spacing: 2px; }
+.awaken span { position: relative; font-size: 16px; font-weight: 700; color: #fff; text-shadow: 0 2px 4px #000; }
+@keyframes awk { 0% { opacity: 0; } 10%, 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes awpop { from { transform: scale(.3); } to { transform: scale(1); } }
+@keyframes awspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .awaken i { animation: none; } }

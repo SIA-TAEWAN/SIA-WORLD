@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { K, PAIR, STRONG, UNITS, UNIT_IDS, ELEMS, STARTERS, isDeck } from '../../../supabase/functions/_shared/hduel/data.ts';
-import { RuleError, aiDeck, applyInput, botInputs, newMatch, verifyRun, type Input } from '../../../supabase/functions/_shared/hduel/match.ts';
+import { K, PAIR, STRONG, UNITS, UNIT_IDS, ELEMS, STARTERS, isDeck, type OppKind } from '../../../supabase/functions/_shared/hduel/data.ts';
+import { RuleError, aiDeck, applyInput, botInputs, newMatch, previewRound, verifyRun, type Input } from '../../../supabase/functions/_shared/hduel/match.ts';
 import { Battle } from '../../../supabase/functions/_shared/hduel/battle.ts';
 import { Rng } from '../../../supabase/functions/_shared/hduel/rng.ts';
 import { MISSIONS } from '../../../supabase/functions/_shared/hduel/missions.ts';
@@ -93,5 +93,42 @@ describe('하루 미션 표', () => {
   it('단계마다 4개 이상, 통계 이름이 맞다', () => {
     for (const t of [0, 1, 2]) expect(MISSIONS.pool.filter((m) => m.tier === t).length).toBeGreaterThanOrEqual(4);
     for (const m of MISSIONS.pool) expect(MISSIONS.stats).toContain(m.stat);
+  });
+});
+
+describe('응원(지휘) · 역전 · 탑', () => {
+  const play = (seed: number, kind: OppKind, level = 0) => {
+    const deck = ['k_fire', 'k_water', 'k_wind', 'k_earth', 'b_slime'];
+    const m = newMatch(seed, deck, aiDeck(seed, kind), kind, level);
+    const r = new Rng(seed ^ 5);
+    const log: Input[] = [];
+    for (let i = 0; i < 40 && m.phase !== 'over'; i++) log.push(...botInputs(m, r));
+    return { m, log, deck };
+  };
+  it('화면에서 누른 응원과 기록으로 다시 돌린 전투가 같다', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const m = newMatch(seed, ['k_fire', 'k_water', 'k_wind', 'k_earth', 'b_slime'], aiDeck(seed, 'normal'), 'normal');
+      for (let i = 0; i < 6; i++) applyInput(m, ['s']);
+      const pre = previewRound(m);
+      const live = new Battle(pre.setup, pre.seed, pre.cmd);
+      for (let t = 0; t < 40 + seed && !live.done; t++) live.step();
+      const pressed = live.command(0);
+      while (!live.done) live.step();
+      const res = applyInput(m, pressed ? ['r', live.cmd[0]] : ['r'])!;
+      expect(res.result.winner).toBe(live.winner);
+      expect(res.result.ticks).toBe(live.tick);
+      expect(res.cmd).toEqual(live.cmd);
+    }
+  });
+  it('응원 틱이 0 이하이거나 너무 크면 거절', () => {
+    const m = newMatch(3, ['k_fire', 'k_water', 'k_wind', 'k_earth', 'b_slime'], aiDeck(3, 'normal'), 'normal');
+    applyInput(m, ['s']);
+    expect(() => applyInput(m, ['r', 0])).toThrow();
+    expect(() => applyInput(m, ['r', K.battleTicks + 1])).toThrow();
+  });
+  it('탑 단계는 기록 확인에 들어간다 (단계가 다르면 다른 판)', () => {
+    const { log, deck } = play(11, 'tower', 9);
+    expect(verifyRun(11, deck, aiDeck(11, 'tower'), 'tower', log, 9).rounds).toBeGreaterThan(0);
+    expect(() => verifyRun(11, deck, aiDeck(11, 'tower'), 'tower', log, 100)).toThrow();
   });
 });
