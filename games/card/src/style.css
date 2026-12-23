@@ -283,6 +283,41 @@ h2.lose { color: var(--lose); }
 .modal-box { width: min(100%, 460px); max-height: calc(100% - 28px); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 .modal-box h3 { text-align: center; margin: 0; }
 
+/* ---------- 작은 연출 (모두 한 번만 — 끝없이 도는 것은 없다) ---------- */
+.modal { animation: dim-in 140ms ease-out; }
+.modal-box { animation: pop-in 220ms cubic-bezier(0.2, 1.5, 0.4, 1); }
+.big-panel { animation: pop-in 280ms cubic-bezier(0.2, 1.4, 0.4, 1); }
+.big-panel .result-hero:not(.down) { animation: hero-hop 520ms 160ms cubic-bezier(0.3, 1.6, 0.5, 1) backwards; }
+.big-panel h2.win { animation: stamp-in 360ms 220ms cubic-bezier(0.2, 1.6, 0.4, 1) backwards; }
+.big-panel h2.lose { animation: sink-in 420ms 160ms ease-out backwards; }
+@keyframes dim-in { from { opacity: 0; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.88); } }
+@keyframes hero-hop { from { opacity: 0; transform: translateY(26px) scale(0.7); } }
+@keyframes stamp-in { from { opacity: 0; transform: scale(2.1); } }
+@keyframes sink-in { from { opacity: 0; transform: translateY(-14px); } }
+/* 보상 화면에 막 들어왔을 때: 보상이 하나씩 */
+.screen.intro .btns > * { animation: row-in 260ms cubic-bezier(0.2, 1.4, 0.4, 1) backwards; }
+.screen.intro .btns > *:nth-child(2) { animation-delay: 90ms; }
+.screen.intro .btns > *:nth-child(3) { animation-delay: 180ms; }
+.screen.intro .btns > *:nth-child(4) { animation-delay: 270ms; }
+.screen.intro .btns > *:nth-child(n + 5) { animation-delay: 360ms; }
+@keyframes row-in { from { opacity: 0; transform: translateX(-22px) scale(0.94); } }
+/* 엽전: 받으면 칸이 통통, 쓰면 살짝 움찔 */
+
+.pill.gold.gain { animation: pill-gain 460ms ease-out; }
+.pill.gold.spend { animation: pill-spend 300ms ease-out; }
+@keyframes pill-gain { 30% { transform: scale(1.14); background: var(--primary-light); } }
+@keyframes pill-spend { 30% { transform: translateY(2px) scale(0.94); } }
+.coin-fly { position: fixed; z-index: 95; width: 18px; height: 18px; border-radius: 50%; background: var(--primary); border: 2px solid var(--outline); pointer-events: none; }
+.treasure .chest.burst { animation: chest-burst 460ms cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes chest-burst { from { transform: scale(0.4) rotate(-14deg); filter: brightness(2.2); } }
+.confetti { position: absolute; inset: 0; z-index: 85; overflow: hidden; pointer-events: none; }
+.confetti i { position: absolute; top: -14px; width: 9px; height: 13px; border: 1.5px solid var(--outline); border-radius: 2px; animation: confetti-fall 1.8s ease-in both; }
+@keyframes confetti-fall { to { transform: translate(var(--dx, 0), 105vh) rotate(540deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .modal, .modal-box, .big-panel, .big-panel .result-hero, .big-panel h2, .screen.intro .btns > *, .pill.gold, .treasure .chest.burst { animation: none !important; }
+}
+
 /* ---------- 상점·쉼터·보물·이야기 ---------- */
 .keeper { display: flex; align-items: center; gap: 10px; }
 .keeper p { margin: 0; }
