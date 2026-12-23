@@ -179,3 +179,13 @@ img.eldot { background: none; border: 0; object-fit: contain; }
 .btn.pulse { animation: btnpulse 1s ease-in-out infinite alternate; }
 @keyframes btnpulse { from { filter: brightness(1); } to { filter: brightness(1.3) drop-shadow(0 0 8px rgba(255, 215, 102, .9)); } }
 @media (prefers-reduced-motion: reduce) { .crew.win img, .btn.pulse { animation: none; } }
+/* 전체 검사에서 고친 것: 상대 줄이 넘치던 것 (강화 이름 + 얼굴 5 + 지난 판) · 다 쓴 응원 버튼 글자 · 역전 마나는 그 라운드 동안 보인다 */
+.oppbar .who { flex: 0 1 auto; min-width: 0; }
+.oppbar .chip { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oppbar .faces { flex: none; gap: 2px; }
+.oppbar .faces span { width: 30px; height: 30px; }
+.oppbar .mini9 { margin-left: 2px; }
+#cmdBtn:disabled { opacity: 1; filter: none; color: #d9d6f2; text-shadow: none; }
+#cmdBtn:disabled img { filter: grayscale(1); opacity: .7; }
+#manaPlus { animation-name: mplus2; right: 34px; top: 0; font-size: 15px; }
+@keyframes mplus2 { 0% { transform: translateY(8px) scale(.5); opacity: 0; } 15% { transform: translateY(-6px) scale(1.25); opacity: 1; } 100% { transform: none; opacity: 1; } }
