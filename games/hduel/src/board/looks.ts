@@ -2,14 +2,24 @@
  * 유닛의 모습: 그림이 있는 13종은 원작 그림, 아직 없는 새 유닛 7종과 없는 단계는 가장 가까운 그림에 색 · 크기만 바꿔 쓴다 (PRD '그림 제작').
  * 그림은 games/idle/public 것을 빌드 때 가져온다 (복사하지 않는다). 새 그림이 생기면 public/art/units/<유닛>_<별>.webp 로 넣으면 그 단계는 그것을 쓴다.
  */
+import { registerRigs } from '../../../idle/src/battle/rig';
+import OWN_RIGS from '../data/rigs.gen.json';
 import { UNIT, type Elem } from '../../../../supabase/functions/_shared/hduel/data.ts';
 
 const url = (g: Record<string, string>): Record<string, string> =>
   Object.fromEntries(Object.entries(g).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1).replace(/\.(webp|png)$/, ''), v]));
-export const RIG_URL = url(import.meta.glob('../../../idle/public/art/rigs/{fire,water,wind,earth}*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+/** 뼈대 그림: 원작 네 기사(키우기 것) + 새 기사 여섯(public/art/rigs, scripts/make-rigs.py) */
+export const RIG_URL = {
+  ...url(import.meta.glob('../../../idle/public/art/rigs/{fire,water,wind,earth}*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>),
+  ...url(import.meta.glob('../../public/art/rigs/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>),
+};
+registerRigs(OWN_RIGS);
 const MOB = url(import.meta.glob('../../../idle/public/art/mobs/{king_slime,old_treant,lake_serpent,sphinx,frost_dragon,fallen_knight}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 const FACE = url(import.meta.glob('../../../idle/public/art/knights/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
-export const ICON = url(import.meta.glob('../../../idle/public/art/icons/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+export const ICON = {
+  ...url(import.meta.glob('../../../idle/public/art/icons/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>),
+  ...url(import.meta.glob('../../public/art/icons/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>), // 새 원소 여섯의 아이콘
+};
 export const SKILL_ICON = url(import.meta.glob('../../../idle/public/art/skills/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 export const FX = url(import.meta.glob('../../../idle/public/art/fx/{fire,water,wind,earth}_{burst,slash,bolt}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 export const FX2 = url(import.meta.glob('../../../idle/public/art/fx/{spark,ring,rune_circle,star,smoke,water_heal,earth_shield}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
@@ -25,8 +35,8 @@ export const FX_ELEM: Record<Elem, string> = { fire: 'fire', water: 'water', win
 interface KnightLook { rig: string; tint?: number }
 const KNIGHT: Record<string, KnightLook> = {
   k_fire: { rig: 'fire' }, k_water: { rig: 'water_f' }, k_wind: { rig: 'wind' }, k_earth: { rig: 'earth' },
-  k_lightning: { rig: 'wind_f', tint: 0xffe98a }, k_nature: { rig: 'earth_f', tint: 0xb6f59a }, k_poison: { rig: 'wind', tint: 0xcf9bff },
-  k_gravity: { rig: 'earth', tint: 0x9aa4ff }, k_light: { rig: 'water', tint: 0xfff2b8 }, k_dark: { rig: 'fire_f', tint: 0xa98bd6 },
+  k_lightning: { rig: 'k_lightning' }, k_nature: { rig: 'k_nature' }, k_poison: { rig: 'k_poison' },
+  k_gravity: { rig: 'k_gravity' }, k_light: { rig: 'k_light' }, k_dark: { rig: 'k_dark' },
 };
 const BOSS: Record<string, { img: string; tint?: number }> = {
   b_slime: { img: 'king_slime' }, b_treant: { img: 'old_treant' }, b_serpent: { img: 'lake_serpent' }, b_sphinx: { img: 'sphinx' }, b_dragon: { img: 'frost_dragon' },

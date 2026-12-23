@@ -170,7 +170,7 @@ export class Battle {
         const fallen = this.units.filter((o) => o.side === u.side && o.dead && !o.revived).sort((a, b) => b.maxHp - a.maxHp || a.id - b.id)[0];
         if (aw && fallen) { fallen.dead = false; fallen.revived = true; fallen.hp = fl(fallen.maxHp / 2); fallen.stun = 0; fallen.dots = []; fallen.gauge = 0; this.events.push({ k: 'rise', a: fallen.id }); }
         else if (aw) for (const a of mates) this.shield(a, pct(a.maxHp, 20));
-        else if (weakest) this.shield(weakest, pct(weakest.maxHp, 25) + pct(this.atkOf(u), 200));
+        else if (weakest) this.shield(weakest, pct(weakest.maxHp, 35) + pct(this.atkOf(u), 300));
         break;
       }
       case 'k_dark':

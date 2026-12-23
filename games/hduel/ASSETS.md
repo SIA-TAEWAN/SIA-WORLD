@@ -7,7 +7,7 @@
 | 유닛 | 그림 | 나온 곳 |
 | --- | --- | --- |
 | 불 · 물 · 바람 · 땅 기사 (`k_fire` `k_water` `k_wind` `k_earth`) | 기사 뼈대 (★1~★3 = 1차 · 2차 · 3차 전직), ★4 각성은 새로 그린 그림 | `games/idle/public/art/rigs` (빌드 때 가져옴) |
-| 번개 · 자연 · 독 · 중력 · 빛 · 어둠 기사 | 새로 그린 옆모습 ★1~★4 + 대표 그림 (`public/art/units`) | Scenario (아래 표) |
+| 번개 · 자연 · 독 · 중력 · 빛 · 어둠 기사 | 새로 만든 뼈대 (★1~★3, `public/art/rigs`), ★4 각성 그림 + 대표 그림 (`public/art/units`) | Scenario (아래 표 · '새 기사 여섯의 뼈대') |
 | 킹 슬라임 · 고목 트렌트 · 심연의 바다뱀 · 사막의 스핑크스 · 화염 드래곤 · 타락한 기사 | ★3 = 원작 보스 그림, ★1 · ★2 · ★4 는 새로 그린 그림 | `games/idle/public/art/mobs` |
 | 천공의 군주 (`b_sky`) | 새로 그린 옆모습 ★1~★4 + 대표 그림 | Scenario (아래 표) |
 | 탑의 지배자 · 대지의 거신 · 정령성의 수호 거신 | `public/art/units/b_tower_3.webp` `b_giant_3.webp` `b_guardian_3.webp` | 원작 `game/art/{tower,wboss,raid}/boss_side.png` → `scripts/copy-art.py` |
@@ -22,7 +22,7 @@
   - 기사 옆모습: `cute 2D game character, super deformed chibi, 2 heads tall, very big head, short small body, short stubby arms and legs, the same character as the reference image (same face, same hair) redrawn in a strict full side profile view facing right, only one eye visible, [단계 모습], holding [무기] upright in the near hand in front of the body, legs slightly apart front and back with both boots visible on the same ground line`
   - 보스 옆모습: `cute 2D game (boss) monster, chibi proportions, same art style and same colors as the reference image, the creature in the reference image as/in [단계 모습], side view facing right`
 - 전투에서 놓는 크기는 `src/board/looks.ts`의 `lookOf` (기사 0.9 · 0.95 · 1.05 · 1.3, 보스 0.7 · 0.85 · 1 · 1.25).
-- 새 기사 6종은 뼈대가 없어 그림 한 장으로 움직입니다 (공격 때 앞으로 내딛기만). 뼈대를 만들려면 이 옆모습을 잘라 씁니다.
+- 새 기사 6종의 ★1~★3 옆모습(`k_<원소>_1~3.webp`)은 뼈대로 바뀌어 지금은 게임에 들어 있지 않습니다 (아래 '새 기사 여섯의 뼈대'). 표의 그 줄은 기록으로 남겨 둡니다.
 
 | 파일 | Scenario asset id | 참고 그림 | 모습 |
 | --- | --- | --- | --- |
@@ -92,3 +92,21 @@
 | `k_dark_2.webp` | `asset_v6esQXKN9XuNWoP6SmhtyqcP` | `asset_RCXSggDnRdWvSWRwisQFkSnn` (대표 그림) | ★2: 어깨 장식 · 망토 · 제 무기 |
 | `k_dark_3.webp` | `asset_o4spqbnwnj5TJioX3RJnwDUe` | `asset_RCXSggDnRdWvSWRwisQFkSnn` (대표 그림) | ★3: 화려한 갑옷 · 긴 망토 · 원소 기운 |
 | `k_dark_4.webp` | `asset_Qjyg9NNUEjzhami1xATFezyN` | `asset_RCXSggDnRdWvSWRwisQFkSnn` (대표 그림) | ★4 각성: 원소 날개 · 후광 · 빛나는 무기 |
+
+## 새 기사 여섯의 뼈대 (2026-12-23)
+
+번개 · 자연 · 독 · 중력 · 빛 · 어둠 기사도 불 · 물 · 바람 · 땅 기사처럼 뼈대로 움직입니다 (★1 = 무기 없음, ★2 = 무기, ★3 = 3차 전직 몸과 무기. ★4 각성은 여전히 한 장 그림).
+
+- 몸은 무기 없이 빈손으로 선 옆모습, 무기는 따로 한 장. 몸 4 CU(★2 옆모습을 참고 그림으로) · 무기 3 CU, 모두 84 CU. 원소 아이콘 여섯은 3 CU씩 18 CU.
+- 만드는 순서: `python scripts/prep-rig-art.py` (1024 px PNG → `art/rigs/side` · `art/rigs/weapons`) → `art/rigs/specs/<이름>.json` 에 자르는 선을 적음 → `python scripts/make-rigs.py <elemental-knights 폴더>` (`public/art/rigs/<이름>.webp` 한 장과 `src/data/rigs.gen.json`). 자르는 도구는 elemental-knights 의 `tools/gen/rig_cut.py` 를 그대로 씁니다 (그 저장소는 읽기만).
+- 눈으로 확인: `npm run dev` 뒤 `/games/hduel/dev-rigs.html?act=idle|walk|slash|thrust|cast` (빌드에는 들어가지 않음), 한 뼈대의 자세는 `python scripts/rig_pose.py art/rigs/out/<이름> <그림.png>`.
+- 아직 없는 것: 표정 머리(눈 깜빡임 · 맞을 때 · 쓰러질 때). 지금은 머리 한 장으로 움직입니다. 팔을 높이 들면 몸통의 팔 밑이 단색으로 보입니다.
+
+| 기사 | 몸 ★1·★2 | 몸 ★3 | 무기 ★2 | 무기 ★3 | 원소 아이콘 |
+|---|---|---|---|---|---|
+| 번개 | asset_CvbCWf712GbneXdD4ULLaFAn | asset_xhNhBsa2E7Jen7u8bh3bDoQi | asset_tXvdsnrUXEy83DAZH3iwrAaP | asset_XBaLniJoavQgRaVSZwqMHY2C | asset_p8as7rUiyNFLGtWxSSGhXtoT |
+| 자연 | asset_5CTHfEGs7L9FvG3wQBYEcUGk | asset_X4pGfvzePaKkGcgtKUnF1cY2 | asset_Dr3wkuF3JWz7GUESBkMA1psc | asset_HX14Km6RttyK9tfQyrBzh1ce | asset_FjSkfiYcg62Hr7rp48YY7tsu |
+| 독 | asset_J31g7xKeLw5Abbob4tDnd3Xd | asset_4j5HashFgSEjs3wA4srNMRgR | asset_SJAKA2gCFTPQiXjKooUCvyse | asset_RdX4gHUd27MTfk4VxbQiDSJC | asset_YAKCpdDDGuysymFZgM3Hzo3V |
+| 중력 | asset_AdUm84N5FH2PyZG6KNN4pabk | asset_vZE4oaQ2G6Jm2E2a2Nm8xq3X | asset_Rw5Tu3ayywzbxTw8dZ5kRY7g | asset_ZvheZUBcU4MfbWXcospETRUq | asset_7EJMNQNx8iAvTF1gvdtd3muK |
+| 빛 | asset_4Zx36GYrx9tbYztMrkB1rqzW | asset_ELKeTnmvR53CcXG7Y1yaNNx3 | asset_3tvYskqnkf76mViSur24GAZi | asset_5qGxTNL465mAgnj3dLtTE86t | asset_AjLL2Kp1ekmhR9KSru5sVg6x |
+| 어둠 | asset_ocB2qx8aHfdPxPqKjkCUGSEc | asset_PquSsYxsyMuuoG6wRHN2oXSG | asset_wQ56Z8fbZQHv19WC1jdXvio7 | asset_84JVG3Rzw5wUafvaGTPzFzhU | asset_FvmfChYYCwhFUAsPYHCFWLuw |

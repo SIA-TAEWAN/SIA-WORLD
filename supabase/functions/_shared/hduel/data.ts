@@ -2,7 +2,7 @@
  * 해피듀얼의 모든 숫자와 유닛 20종 (games/hduel/PRD.md). 화면과 서버(hduel-finish)가 같은 파일을 쓴다.
  * 같은 씨앗 · 같은 입력이 다른 결과를 내게 바뀌면 HDUEL_RULES 와 SQL _hduel_rules() 를 함께 올린다.
  */
-export const HDUEL_RULES = 1;
+export const HDUEL_RULES = 2;
 
 export type Elem = 'fire' | 'water' | 'wind' | 'earth' | 'lightning' | 'nature' | 'poison' | 'gravity' | 'light' | 'dark';
 export const ELEMS: Elem[] = ['fire', 'water', 'wind', 'earth', 'lightning', 'nature', 'poison', 'gravity', 'light', 'dark'];
@@ -18,11 +18,11 @@ export const edge = (a: Elem, b: Elem): number => (STRONG[a].includes(b) ? 1 : S
 export type Role = 'tank' | 'melee' | 'fast' | 'ranged' | 'support';
 /** ★1 능력치: 체력 · 공격 · 공격 간격(틱) · 원거리인지 */
 export const ROLE: Record<Role, { hp: number; atk: number; cd: number; ranged: boolean; name: string }> = {
-  tank: { hp: 900, atk: 40, cd: 24, ranged: false, name: '탱커' },
+  tank: { hp: 870, atk: 40, cd: 24, ranged: false, name: '탱커' },
   melee: { hp: 600, atk: 70, cd: 20, ranged: false, name: '근접 딜러' },
   fast: { hp: 500, atk: 45, cd: 12, ranged: false, name: '빠른 딜러' },
   ranged: { hp: 400, atk: 60, cd: 22, ranged: true, name: '원거리' },
-  support: { hp: 520, atk: 44, cd: 22, ranged: true, name: '지원' },
+  support: { hp: 560, atk: 48, cd: 22, ranged: true, name: '지원' },
 };
 
 export interface UnitDef { id: string; name: string; elem: Elem; kind: 'knight' | 'boss'; role: Role; skill: string; awaken: string; note: string }
