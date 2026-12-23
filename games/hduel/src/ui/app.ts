@@ -2,7 +2,7 @@
  * 화면 (HTML): 덱 짜기 · 준비 · 전투 · 강화 고르기 · 결과 · 유닛 고르기. 전장 그림은 board/scene.ts, 규칙은 _shared/hduel.
  * 판의 입력은 모두 log 에 쌓았다가 끝날 때 서버(hduel-finish)에 보낸다.
  */
-import { BOOST, ELEM_NAME, K, PAIR, PAIR_NOTE, ROLE, UNIT, UNITS, edge, type Elem, type OppKind } from '../../../../supabase/functions/_shared/hduel/data.ts';
+import { BOOST, ELEMS, ELEM_NAME, K, PAIR, PAIR_NOTE, ROLE, STRONG, UNIT, UNITS, edge, starMul, type Elem, type OppKind } from '../../../../supabase/functions/_shared/hduel/data.ts';
 import { RuleError, applyInput, canSummon, newMatch, type Input, type Match } from '../../../../supabase/functions/_shared/hduel/match.ts';
 import { missionView, rowText, type MissionRow } from '../../../../supabase/functions/_shared/missions.ts';
 import { MISSIONS } from '../../../../supabase/functions/_shared/hduel/missions.ts';
@@ -30,6 +30,8 @@ export function showToast(html: string, ms = 1800): void {
   window.clearTimeout(toastT);
   toastT = window.setTimeout(() => t.classList.remove('show'), ms);
 }
+/** 합칠 수 있는 같은 유닛 · 같은 ★ 이 판에 둘 있나 */
+const canMerge = (b: ({ u: string; s: number } | null)[]): boolean => { const seen = new Set<string>(); for (const c of b) { if (!c || c.s >= K.maxStar) continue; const k = `${c.u}:${c.s}`; if (seen.has(k)) return true; seen.add(k); } return false; };
 const elDot = (e: Elem): string => {
   const icon = elemIcon(e);
   return icon ? `<img class="eldot" alt="${ELEM_NAME[e]}" src="${icon}" />` : `<span class="eldot" style="--el:${ELEM_CSS[e]}" aria-label="${ELEM_NAME[e]}">${ELEM_NAME[e][0]}</span>`;
@@ -110,11 +112,11 @@ export function startUi(o: UiOptions): void {
     $('deck').innerHTML = deck.map((u, i) => card(u, '', i === sel ? 'sel' : '')).join('');
     const pairs = (Object.keys(PAIR) as Elem[]).filter((e) => PAIR[e].every((u) => deck.includes(u)));
     $('synergy').innerHTML = pairs.length
-      ? pairs.map((e) => `<span class="chip on">${elDot(e)} ${ELEM_NAME[e]} 짝 · ${PAIR_NOTE[e]}</span>`).join('')
-      : `<span class="chip off">같은 원소의 기사와 보스를 함께 넣으면 짝 효과가 켜져요</span>`;
+      ? pairs.map((e) => `<span class="chip on">${elDot(e)} ${PAIR_NOTE[e]}</span>`).join('')
+      : '';
     $('units').innerHTML = UNITS.map((u) => card(u.id, '', !profile.units.includes(u.id) ? 'lock' : deck.includes(u.id) ? 'indeck' : '')).join('');
     $('oppBtn').textContent = `상대 · ${OPP_NAME[opp]} ▾`;
-    $('homeNote').textContent = profile.nextPick === null ? '모든 유닛을 모았어요!' : profile.nextPick <= 0 ? '새 유닛을 고를 수 있어요!' : `${profile.nextPick}번 더 이기면 새 유닛을 골라요 (AI 보통 이상)`;
+    $('homeNote').textContent = profile.nextPick === null ? '' : profile.nextPick <= 0 ? '새 유닛을 고를 수 있어요!' : `새 유닛까지 ${profile.nextPick}승`;
     renderHomeMissions($('homeMissions'), mis.today(), misText);
   }
   $('deck').addEventListener('click', (ev) => {
@@ -139,7 +141,7 @@ export function startUi(o: UiOptions): void {
   $('oppBtn').addEventListener('click', () => {
     sfx('button');
     const row = (k: OppKind, note: string) => `<button type="button" class="opt ${k === opp ? 'sel' : ''}" data-k="${k}"><span><b>${OPP_NAME[k]}</b><small>${note}</small></span></button>`;
-    pop(`<h2>상대 고르기</h2>${row('easy', '승리 수 · 미션에 세지 않아요')}${row('normal', '이기면 유닛 고르기에 세요')}${row('hard', '마나를 더 받는 상대')}${row('saved', '랭킹 점수가 걸려요 (+20 / −10)')}`, (t) => {
+    pop(`<h2>상대 고르기</h2>${row('easy', '기록 없음')}${row('normal', '')}${row('hard', '마나 +')}${row('saved', '랭킹 +20 / −10')}`, (t) => {
       const b = t.closest<HTMLElement>('.opt');
       if (!b) return;
       opp = b.dataset.k as OppKind;
@@ -152,7 +154,15 @@ export function startUi(o: UiOptions): void {
   function showInfo(unit: string, star: number, note = ''): void {
     const u = UNIT[unit];
     const r = ROLE[u.role];
-    pop(`<h2>${u.name} ${'★'.repeat(star)}</h2><div class="info"><img alt="" src="${faceOf(unit)}" /><p>${elDot(u.elem)} ${ELEM_NAME[u.elem]} · ${r.name}<br/>기술 <b>${star >= K.maxStar ? u.awaken : u.skill}</b>: ${u.note}<br/><small>짝 (${UNIT[PAIR[u.elem][0]].name} + ${UNIT[PAIR[u.elem][1]].name}): ${PAIR_NOTE[u.elem]}</small></p></div>${note ? `<p><small>${note}</small></p>` : ''}<button type="button" class="btn" data-x="1">닫기</button>`,
+    const mul = starMul(star);
+    const weak = ELEMS.filter((e) => STRONG[e].includes(u.elem));
+    const st = (icon: string, n: number | string, label: string) => `<span class="st"><img alt="${label}" src="${ICON[icon]}" />${n}</span>`;
+    pop(`<h2>${elDot(u.elem)} ${u.name} ${'★'.repeat(star)}</h2><div class="info"><img alt="" src="${faceOf(unit)}" /><p>${r.name}<br/>`
+      + `${st('stat_vit', (r.hp * mul).toLocaleString('ko-KR'), '체력')}${st('stat_str', (r.atk * mul).toLocaleString('ko-KR'), '공격')}<br/>`
+      + `<span class="edge up">▲ ${STRONG[u.elem].map(elDot).join('')}</span><span class="edge down">▼ ${weak.map(elDot).join('')}</span></p></div>`
+      + `<p class="sk"><img alt="" src="${ICON.skill}" /><span><b>${star >= K.maxStar ? u.awaken : u.skill}</b>${star >= K.maxStar ? '' : `<br/>${u.note}`}</span></p>`
+      + `<p class="sk"><span class="duo"><img alt="${UNIT[PAIR[u.elem][0]].name}" src="${faceOf(PAIR[u.elem][0])}" /><img alt="${UNIT[PAIR[u.elem][1]].name}" src="${faceOf(PAIR[u.elem][1])}" /></span><span>${PAIR_NOTE[u.elem]}</span></p>`
+      + `${note ? `<p><small>${note}</small></p>` : ''}<button type="button" class="btn" data-x="1">닫기</button>`,
       (t) => { if (t.closest('[data-x]')) closePop(); }, true);
   }
 
@@ -240,7 +250,7 @@ export function startUi(o: UiOptions): void {
     sb.innerHTML = `소환 <img alt="마나" src="${ICON.orb}" /> ${K.summonCost}`;
     $('readyBtn').classList.toggle('gold', !can);
     const full = me.board.every((c) => c);
-    $('prepNote').textContent = me.boost ? `강화: ${BOOST[me.boost].name}${me.boostElem ? ` (${ELEM_NAME[me.boostElem]})` : ''} · ${BOOST[me.boost].note}` : full && me.mana >= K.summonCost ? '칸이 가득 찼어요. 같은 유닛을 합쳐 칸을 비워요' : '같은 유닛을 끌어서 겹치면 ★이 올라요';
+    $('prepNote').textContent = me.boost ? `강화: ${BOOST[me.boost].name}${me.boostElem ? ` (${ELEM_NAME[me.boostElem]})` : ''} · ${BOOST[me.boost].note}` : full && me.mana >= K.summonCost ? '칸이 가득 찼어요. 같은 유닛을 합쳐요' : canMerge(me.board) ? '같은 유닛끼리 끌어서 합쳐요 ★↑' : '';
   }
   $('summonBtn').addEventListener('click', () => act(['s']));
   $('readyBtn').addEventListener('click', () => {
@@ -272,7 +282,7 @@ export function startUi(o: UiOptions): void {
   // ---------- 전투 ----------
   function renderEffects(boost: string | null, units: string[]): void {
     const pairs = (Object.keys(PAIR) as Elem[]).filter((e) => PAIR[e].every((u) => units.includes(u)));
-    $('effects').innerHTML = pairs.map((e) => `<span class="chip on">${elDot(e)} ${PAIR_NOTE[e]}</span>`).join('') + (boost ? `<span class="chip">${BOOST[boost].name}</span>` : '') || '<span class="chip off">켜진 효과 없음</span>';
+    $('effects').innerHTML = pairs.map((e) => `<span class="chip on">${elDot(e)} ${PAIR_NOTE[e]}</span>`).join('') + (boost ? `<span class="chip">${BOOST[boost].name}</span>` : '');
   }
   function renderBattle(tick: number, dealt: number[]): void {
     const left = Math.max(0, Math.ceil((K.battleTicks - tick) / K.tps));
@@ -308,7 +318,7 @@ export function startUi(o: UiOptions): void {
     const m = match!;
     board.showPrep(m.sides[0].board);
     renderPrep();
-    pop(`<h2>강화 고르기</h2><p><small>라운드 ${K.boostRound} 끝 · 하나를 눌러 고르세요. 이번 판 끝까지 유지돼요</small></p>${m.offer!.map((id, i) => `<button type="button" class="opt" data-i="${i}"><img alt="" src="${ICON[BOOST[id].icon] ?? ICON.skill}" /><span><b>${BOOST[id].name}</b><small>${id === 'elem' ? '내 덱의 원소 하나 · ' : ''}${BOOST[id].note}</small></span></button>`).join('')}`, (t) => {
+    pop(`<h2>강화 고르기</h2>${m.offer!.map((id, i) => `<button type="button" class="opt" data-i="${i}"><img alt="" src="${ICON[BOOST[id].icon] ?? ICON.skill}" /><span><b>${BOOST[id].name}</b><small>${id === 'elem' ? '내 덱의 원소 하나 · ' : ''}${BOOST[id].note}</small></span></button>`).join('')}`, (t) => {
       const b = t.closest<HTMLElement>('.opt');
       if (!b) return;
       closePop();
@@ -345,9 +355,9 @@ export function startUi(o: UiOptions): void {
       profile = res.profile;
       if (res.gotCoin) { lines.push(`<img alt="" src="${ICON.happycoin}" style="width:22px;height:22px;vertical-align:-5px" /> 해피코인 +1`); sfx('coin'); }
       if (res.delta) lines.push(`랭킹 점수 ${res.delta > 0 ? '+' : ''}${res.delta} → ${profile.rating.toLocaleString('ko-KR')}점`);
-      if (!res.counted) lines.push('<small>연습 판이라 승리 수에 세지 않아요</small>');
-      else if (profile.nextPick !== null && !profile.offer) lines.push(`<small>${Math.max(profile.nextPick, 0)}번 더 이기면 새 유닛을 골라요</small>`);
-    } else if (recorded) lines.push('<small>기록됐어요</small>');
+      if (!res.counted) lines.push('<small>연습 판</small>');
+      else if (profile.nextPick !== null && !profile.offer) lines.push(`<small>새 유닛까지 ${Math.max(profile.nextPick, 0)}승</small>`);
+    } else if (recorded) { /* 다시 보낸 기록: 따로 알리지 않는다 */ }
     else lines.push(`<small>${err instanceof ApiError ? FAILS[err.message] ?? '이 판은 기록되지 않았어요' : '연결이 끊겼어요. 다음 판을 시작할 때 이 판의 기록을 다시 보내요'}</small>`);
     const mv = res?.missions as MissionView | undefined;
     if (mv) mis.set(mv);
@@ -365,7 +375,7 @@ export function startUi(o: UiOptions): void {
   function pickUnit(): void {
     const offer = profile.offer;
     if (!offer) return;
-    pop(`<h2>새 유닛 고르기</h2><p><small>하나를 골라 가져요</small></p><div class="picks">${offer.map((u) => card(u, `<small>${ELEM_NAME[UNIT[u].elem]} · ${ROLE[UNIT[u].role].name}<br/>${UNIT[u].note}</small>`)).join('')}</div>`, (t) => {
+    pop(`<h2>새 유닛 고르기</h2><div class="picks">${offer.map((u) => card(u, `<small>${ROLE[UNIT[u].role].name}<br/>${UNIT[u].note}</small>`)).join('')}</div>`, (t) => {
       const c = t.closest<HTMLElement>('.ucard');
       if (!c || busy) return;
       busy = true;

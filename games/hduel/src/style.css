@@ -125,3 +125,13 @@ img.eldot { background: none; border: 0; object-fit: contain; }
 .hwcard { --ink: #f6f1e3; --ink-soft: #aeabd0; --white: #14113a; --line-soft: #4a447f; --panel-strong: #1d2b4f; --win: #4fb96a; --accent: #f1a338; --lose: #e2566a; --track: #0e0b26; --gauge-gradient: linear-gradient(#b8ecff, #4fb5f0); --primary-deep: #ffd766;
   padding: 8px 10px; border-radius: 12px; background: #17143f; border: 2px solid #3d3780; }
 @media (max-height: 640px) { .btn.big { min-height: 46px; font-size: 16px; } .ucard .nm { font-size: 11px; } #prepNote { display: none; } .dmg { display: none; } }
+.note:empty, #synergy:empty, #effects:empty, .opt small:empty { display: none; }
+.info p { line-height: 1.9; }
+.st { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; font-weight: 700; }
+.st img, .info .st img { width: 20px; height: 20px; }
+.edge { display: inline-flex; align-items: center; gap: 3px; margin-right: 12px; font-weight: 700; }
+.edge.up { color: #7dffa0; } .edge.down { color: #ff9a9a; }
+.info .eldot, h2 .eldot { width: 20px; height: 20px; vertical-align: -3px; }
+.sk { display: flex; align-items: center; gap: 10px; text-align: left; font-size: 14px; margin-top: 8px; }
+.sk > img { width: 30px; height: 30px; flex: none; }
+.duo { display: inline-flex; flex: none; } .duo img { width: 34px; height: 34px; object-fit: contain; } .duo img + img { margin-left: -8px; }
