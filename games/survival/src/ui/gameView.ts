@@ -715,6 +715,7 @@ export function showGame(setup: GameSetup) {
       case EV.hurt:
         sfx('survHurt');
         flashEdge('hurt');
+        scene()?.burst('hurt');
         break;
       case EV.fire: {
         const kind = WEAPONS[e.a].kind;
@@ -730,8 +731,12 @@ export function showGame(setup: GameSetup) {
         else if (e.a === ITEM.pouch) sfx('boost');
         else if (e.a === ITEM.talisman) {
           sfx('tankBoom', { volume: 0.7 });
+          scene()?.burst('wipe');
           setCut('부적!<small>요괴가 모두 사라졌다</small>', 'go', 1100);
-        } else if (e.a === ITEM.chest) sfx('survChest');
+        } else if (e.a === ITEM.chest) {
+          sfx('survChest');
+          scene()?.burst('chest');
+        }
         break;
       case EV.levelup:
         sfx('survLevel');
@@ -769,7 +774,7 @@ export function showGame(setup: GameSetup) {
         break;
       case EV.chestGain: {
         const name = e.a === CARD.weapon ? WEAPONS[e.b].name : e.a === CARD.passive ? PASSIVES[e.b].name : '엽전';
-        toast(`🎁 보물상자: ${name} 강화!`);
+        toast(`🎁 보물상자: ${name} 강화!`, 2200, 'gain');
         paintOwned();
         break;
       }
@@ -795,6 +800,7 @@ export function showGame(setup: GameSetup) {
       }
       case EV.boom:
         sfx('tankBoom', { volume: 0.45, rate: 1.3 });
+        scene()?.burst('boom');
         break;
       case EV.over:
         onOver();
