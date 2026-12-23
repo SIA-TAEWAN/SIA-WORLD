@@ -81,7 +81,27 @@ interface Num {
   o: Phaser.GameObjects.BitmapText;
   t: number;
   life: number;
+  /** 다 커진 뒤의 크기 (뜰 때는 이보다 크게 튀었다 줄어든다) */
+  s: number;
 }
+/** 요괴의 걸음 (그림만 — 규칙의 위치 · 충돌과 무관): 지난 자리 · 걸음 박자 · 걷는 정도 · 지난 번쩍임 · 맞아 밀린 정도와 방향 */
+interface Gait {
+  x: number;
+  y: number;
+  ph: number;
+  mv: number;
+  dir: number;
+  fl: number;
+  k: number;
+  kx: number;
+  ky: number;
+}
+const NUM_POP = 0.12;
+const SPARK_T = 0.14;
+const SPARK_MAX = 18;
+const FLY_T = 0.22;
+const FLY_MAX = 12;
+const SHAKE_AMP = 10;
 interface Fx {
   shape: Shape;
   x: number;
@@ -150,6 +170,15 @@ export class GameScene extends Phaser.Scene {
   private camX = 0;
   private camY = 0;
   private shake = 0;
+  private shakeAmp = SHAKE_AMP;
+  /** 움직임 줄이기 (기기 설정): 걸음 · 밀림 · 큰 흔들림 · 번쩍임을 뺀다 */
+  private reduced = false;
+  private frameDt = 0;
+  private gait = new Map<number, Gait>();
+  /** 맞은 자리의 작은 불꽃 · 보스가 쓰러질 때 차례로 터지는 폭발 · 주워서 대원에게 날아오는 것 */
+  private sparks: { x: number; y: number; t: number; a: number; crit: boolean }[] = [];
+  private blasts: { x: number; y: number; t: number; size: number }[] = [];
+  private flying: { o: Phaser.GameObjects.Text | Phaser.GameObjects.Image; t: number; x: number; y: number; sc: number }[] = [];
   /** 이 판의 그림판 높이 (viewHeight) */
   private vh = H;
 
@@ -186,6 +215,13 @@ export class GameScene extends Phaser.Scene {
     this.lastSwing = 0;
     this.exitImg = null;
     this.lastSound.clear();
+    this.shakeAmp = SHAKE_AMP;
+    this.reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.gait.clear();
+    this.sparks = [];
+    this.blasts = [];
+    this.flying = [];
+    this.dropMarks.clear();
   }
 
   preload() {
@@ -256,7 +292,7 @@ export class GameScene extends Phaser.Scene {
     this.hero.setScale(this.heroScale);
     for (let i = 0; i < NUM_POOL; i++) {
       const o = this.add.bitmapText(0, 0, 'digits', '0', DIGIT_H).setLetterSpacing(DIGIT_GAP).setOrigin(0.5).setDepth(70).setVisible(false);
-      this.nums.push({ o, t: 0, life: 0 });
+      this.nums.push({ o, t: 0, life: 0, s: 1 });
     }
     for (let i = 0; i < POP_POOL; i++) this.pops.push({ o: this.add.image(0, 0, this.textures.exists('fx-pop') ? 'fx-pop' : 'fx-pop-fallback').setDepth(55).setVisible(false), t: 0, size: 0 });
     this.camX = Phaser.Math.Clamp(s.p.x - W / 2, 0, WORLD_W - W);
@@ -373,6 +409,8 @@ export class GameScene extends Phaser.Scene {
           if (numbers && shown++ < 10) this.number(ev.x, ev.y, ev.n, ev.crit ? COLOR.primary : COLOR.white, ev.crit ? 1.25 : 0.85);
           // 치명타 번쩍임은 숫자보다 조금 아래에 (같은 자리면 숫자에 가려 보이지 않았다)
           if (ev.crit && crits++ < 6) phaserFx(this, 'crit', ev.x, ev.y + 16, { scale: 0.55, center: true, depth: PFX_DEPTH });
+          // 맞을 때마다 작은 불꽃 (그림만)
+          if (!this.reduced && this.sparks.length < SPARK_MAX) this.sparks.push({ x: ev.x, y: ev.y + 14, t: SPARK_T, a: Math.random() * Math.PI, crit: !!ev.crit });
           break;
         case 'hurt':
           // 설정의 '피해 숫자' 를 끄면 내가 받은 피해 숫자도 숨긴다 (회복 숫자와 같이)
@@ -385,6 +423,7 @@ export class GameScene extends Phaser.Scene {
           this.pop(ev.x, ev.y, ev.size * (ev.boss ? 5 : 3.4));
           phaserFx(this, ev.boss ? 'boom' : 'poof', ev.x, ev.y + ev.size * 0.9, { scale: ev.boss ? 1.6 : Math.max(0.5, ev.size / 30), depth: PFX_DEPTH });
           this.sfx(ev.boss ? 'survBossDown' : 'survPop', 60, { volume: ev.boss ? 1 : 0.7 });
+          if (ev.boss) this.bossDown(ev.x, ev.y, ev.size);
           break;
         case 'fx':
           this.fx.push({ shape: ev.shape, x: ev.x, y: ev.y, ang: ev.ang, t: 0.16 });
@@ -424,7 +463,9 @@ export class GameScene extends Phaser.Scene {
         }
         case 'pick': {
           const m = this.dropMarks.get(ev.id);
-          m?.o.destroy();
+          // 주운 것은 대원에게 날아와서 사라진다 (그림만 — 이미 주운 것이다)
+          if (m && !this.reduced && this.flying.length < FLY_MAX) this.flying.push({ o: m.o.setDepth(58), t: 0, x: m.o.x, y: m.o.y, sc: m.o.scaleX });
+          else m?.o.destroy();
           this.dropMarks.delete(ev.id);
           this.sfx(isRare(ev.drop) ? 'survChest' : 'coin', 80, { volume: 0.7 });
           this.hooks.note(`${dropIcon(ev.drop)} ${dropName(ev.drop)}`);
@@ -479,6 +520,7 @@ export class GameScene extends Phaser.Scene {
     this.numNext = (this.numNext + 1) % this.nums.length;
     u.t = 0;
     u.life = 0.6;
+    u.s = scale;
     u.o.setText(String(n)).setPosition(x + (Math.random() - 0.5) * 26, y - 6).setTint(tint).setScale(scale).setAlpha(1).setVisible(true);
   }
 
@@ -487,6 +529,20 @@ export class GameScene extends Phaser.Scene {
     const v = this.sprites[this.spriteN] ?? (this.sprites[this.spriteN] = this.add.image(0, 0, key));
     this.spriteN++;
     return v.setTexture(key).setDepth(depth).setVisible(true).setAlpha(1).setRotation(0).setOrigin(0.5).setFlip(false, false).setScale(1);
+  }
+
+  /** 보스가 쓰러졌다 (그림만): 크게 흔들리고 번쩍인 뒤 몸 둘레에서 폭발이 차례로 터진다 */
+  private bossDown(x: number, y: number, size: number) {
+    this.shake = Math.max(this.shake, this.reduced ? 0.2 : 0.75);
+    if (this.reduced) return;
+    this.shakeAmp = 24;
+    this.cameras.main.flash(240, 255, 255, 255);
+    this.shocks.push({ x, y, r: size * 3, t: 0.3 });
+    for (let i = 0; i < 6; i++) {
+      const a = i * 2.4 + Math.random();
+      const d = size * (0.6 + Math.random() * 1.2);
+      this.blasts.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.7, t: 0.11 * (i + 1), size });
+    }
   }
 
   private pop(x: number, y: number, size: number) {
@@ -533,10 +589,14 @@ export class GameScene extends Phaser.Scene {
     this.camY += (ty - this.camY) * k;
     let sx = 0;
     let sy = 0;
+    this.frameDt = dt;
     if (this.shake > 0) {
       this.shake -= dt;
-      sx = (Math.random() - 0.5) * 10;
-      sy = (Math.random() - 0.5) * 10;
+      // 큰 흔들림은 끝으로 갈수록 잦아든다
+      const amp = this.shakeAmp > SHAKE_AMP ? Math.max(SHAKE_AMP, this.shakeAmp * Math.min(1, this.shake / 0.4)) : SHAKE_AMP;
+      sx = (Math.random() - 0.5) * amp;
+      sy = (Math.random() - 0.5) * amp;
+      if (this.shake <= 0) this.shakeAmp = SHAKE_AMP;
     }
     this.cameras.main.setScroll(Math.round(this.camX + sx), Math.round(this.camY + sy));
     this.ensureChunks();
@@ -879,6 +939,48 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
+    // 맞은 자리의 불꽃: 네 갈래로 짧게 튄다
+    for (let i = this.sparks.length - 1; i >= 0; i--) {
+      const sp = this.sparks[i];
+      sp.t -= dt;
+      if (sp.t <= 0) {
+        this.sparks.splice(i, 1);
+        continue;
+      }
+      const f = 1 - sp.t / SPARK_T;
+      const r1 = (sp.crit ? 10 : 6) + f * 12;
+      const r2 = r1 + (sp.crit ? 16 : 10) * (1 - f * 0.5);
+      o.lineStyle(sp.crit ? 5 : 4, sp.crit ? COLOR.primary : COLOR.white, 1 - f * f);
+      for (let j = 0; j < 4; j++) {
+        const a = sp.a + j * (Math.PI / 2);
+        o.lineBetween(sp.x + Math.cos(a) * r1, sp.y + Math.sin(a) * r1, sp.x + Math.cos(a) * r2, sp.y + Math.sin(a) * r2);
+      }
+    }
+    // 보스가 쓰러질 때: 때가 된 폭발을 터뜨린다
+    for (let i = this.blasts.length - 1; i >= 0; i--) {
+      const b = this.blasts[i];
+      b.t -= dt;
+      if (b.t > 0) continue;
+      this.blasts.splice(i, 1);
+      this.pop(b.x, b.y, b.size * 3.6);
+      phaserFx(this, 'boom', b.x, b.y + b.size * 0.6, { scale: 1.1 + Math.random() * 0.5, depth: PFX_DEPTH });
+      this.shocks.push({ x: b.x, y: b.y, r: b.size * 1.6, t: 0.3 });
+      this.sfx('tankBoom', 90, { volume: 0.45 });
+    }
+    // 주운 것: 대원에게 빨려 들어온다
+    for (let i = this.flying.length - 1; i >= 0; i--) {
+      const m = this.flying[i];
+      m.t += dt;
+      const f = Math.min(1, m.t / FLY_T);
+      if (f >= 1) {
+        m.o.destroy();
+        this.flying.splice(i, 1);
+        continue;
+      }
+      const e = f * f;
+      m.o.setPosition(m.x + (p.x - m.x) * e, m.y + (p.y - 30 - m.y) * e - Math.sin(f * Math.PI) * 26).setScale(m.sc * (1 - 0.55 * e)).setAlpha(1 - e * 0.4);
+    }
+
     // 피해 숫자 · 터짐
     for (const u of this.nums) {
       if (u.life <= 0) continue;
@@ -889,6 +991,8 @@ export class GameScene extends Phaser.Scene {
         continue;
       }
       u.o.y -= dt * 70;
+      // 뜨는 순간 크게 튀었다가 제 크기로
+      if (!this.reduced) u.o.setScale(u.s * (u.t < NUM_POP ? 1 + 0.7 * (1 - u.t / NUM_POP) : 1));
       u.o.setAlpha(u.t > u.life * 0.6 ? 1 - (u.t - u.life * 0.6) / (u.life * 0.4) : 1);
     }
     for (const u of this.pops) {
@@ -919,6 +1023,7 @@ export class GameScene extends Phaser.Scene {
           v.setVisible(false);
           this.free.push(v);
           this.views.delete(e.id);
+          this.gait.delete(e.id);
         }
         continue;
       }
@@ -931,7 +1036,44 @@ export class GameScene extends Phaser.Scene {
       // 정예는 크게, 갈라져 나온 것은 작게 (몸 반지름 비율대로)
       const size = e.bossDef ? (e.bossDef.phases?.[e.phase - 1]?.size ?? e.bossDef.size) : e.def.size * (e.r / e.def.r);
       const tint = e.bossDef ? (this.run.mode === 'hard' ? HARD_BOSS_TINT : undefined) : ENEMY_TINT[e.kind];
-      const wob = e.awake && e.busy <= 0 && e.stun <= 0 ? Math.sin(now * 9 + e.id) * 2.5 : 0;
+      // 걸음 (그림만): 움직인 거리만큼 박자가 나아가 한 걸음마다 콩 뛰고, 디딜 때 납작해지고, 좌우로 뒤뚱이며 가는 쪽으로 기운다 (보스는 느리고 묵직하게)
+      const dt = this.frameDt;
+      let gt = this.gait.get(e.id);
+      if (!gt) this.gait.set(e.id, (gt = { x: e.x, y: e.y, ph: e.id * 1.7, mv: 0, dir: 0, fl: e.flash, k: 0, kx: 0, ky: 0 }));
+      const mx = e.x - gt.x;
+      const my = e.y - gt.y;
+      const moved = Math.hypot(mx, my);
+      gt.x = e.x;
+      gt.y = e.y;
+      if (dt > 0) {
+        const going = moved < 40 && moved / dt > 15 && e.stun <= 0;
+        gt.mv += ((going ? 1 : 0) - gt.mv) * Math.min(1, dt * 10);
+        if (going) {
+          gt.ph += (moved / Math.max(26, size * 0.45)) * Math.PI;
+          gt.dir += (Math.sign(mx) * Math.min(1, Math.abs(mx) / (moved || 1) * 1.5) - gt.dir) * Math.min(1, dt * 8);
+        }
+        // 맞은 순간 (번쩍임이 새로 켜졌다): 대원 반대쪽으로 움찔 밀렸다 돌아온다 — 그림만, 규칙의 위치는 그대로
+        if (e.flash > gt.fl + 0.01) {
+          const d = Math.hypot(e.x - s.p.x, e.y - s.p.y) || 1;
+          gt.k = 1;
+          gt.kx = (e.x - s.p.x) / d;
+          gt.ky = (e.y - s.p.y) / d;
+        } else if (gt.k > 0) gt.k = Math.max(0, gt.k - dt * 7);
+      }
+      gt.fl = e.flash;
+      const walk = this.reduced ? 0 : gt.mv;
+      const heavy = e.bossDef ? 0.5 : 1;
+      const up = Math.abs(Math.sin(gt.ph));
+      const hop = up * Math.min(11, size * 0.1) * heavy * walk;
+      const land = Math.max(0, (0.3 - up) / 0.3) * walk * heavy;
+      const kick = this.reduced ? 0 : gt.k * gt.k;
+      const push = kick * (e.bossDef ? 5 : Math.min(12, 5 + size * 0.05));
+      // 서 있을 때는 숨 쉬듯 살짝 부푼다
+      const breath = e.awake && e.busy <= 0 && e.stun <= 0 && !this.reduced ? Math.sin(now * 3.2 + e.id) * 0.025 * (1 - walk) : 0;
+      const wx = (1 + land * 0.1 - breath * 0.6) * (1 - kick * 0.1);
+      const wy = (1 - land * 0.13 + up * 0.04 * walk + breath) * (1 + kick * 0.08);
+      const rot = e.busy > 0 ? 0 : (Math.sin(gt.ph) * 0.075 + gt.dir * 0.07) * walk * heavy + kick * gt.kx * 0.12;
+      const wob = this.reduced && e.awake && e.busy <= 0 && e.stun <= 0 ? Math.sin(now * 9 + e.id) * 2.5 : 0;
       // 공격을 예고하는 동안 몸을 부풀린다
       const puff = e.busy > 0 ? 1.08 : 1;
       // 숨은 요괴(그슨대)는 아지랑이처럼 희미하게만 보인다
@@ -947,7 +1089,7 @@ export class GameScene extends Phaser.Scene {
           else v.setTexture(key);
         }
       }
-      v.setPosition(e.x, e.y + e.r * 0.8 + wob).setDisplaySize(size * puff, size * puff).setFlipX(!e.left).setDepth(10 + e.y / 100000).setAlpha(alpha);
+      v.setPosition(e.x + gt.kx * push, e.y + e.r * 0.8 + wob - hop + gt.ky * push).setDisplaySize(size * puff * wx, size * puff * wy).setRotation(rot).setFlipX(!e.left).setDepth(10 + e.y / 100000).setAlpha(alpha);
       if (e.hidden) continue;
       if (e.flash > 0) v.setTintFill(COLOR.white);
       else if (e.stun > 0) v.setTint(COLOR.primaryLight);

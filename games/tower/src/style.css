@@ -131,12 +131,17 @@ canvas.hero-cv, canvas.big-cv, .opt canvas, .shop-keeper canvas { image-renderin
 .hud-bars { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .orb-slot { position: relative; width: 36px; height: 36px; flex: none; border-radius: 50%; background: var(--white); border: var(--line) solid var(--outline); display: grid; place-items: center; overflow: hidden; font-size: 20px; }
 .orb-slot.empty { border-style: dashed; border-color: var(--empty-line); }
-.orb-slot.awake { box-shadow: inset 0 0 0 3px var(--primary); }
+.orb-slot.awake { box-shadow: inset 0 0 0 3px var(--primary); animation: awake-glow 0.9s ease-in-out infinite alternate; }
+@keyframes awake-glow { to { box-shadow: inset 0 0 0 3px var(--primary-light), 0 0 10px 3px var(--primary); filter: brightness(1.15); } }
 .orb-slot span { position: relative; z-index: 1; line-height: 1; }
 .orb-slot .cd { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: var(--dim); }
 .orb-img { width: 22px; height: 22px; image-rendering: pixelated; }
 .gauge { position: relative; height: 14px; background: var(--track); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-pill); overflow: hidden; }
-.gauge i { position: absolute; left: 0; top: 0; bottom: 0; }
+.gauge i { position: absolute; left: 0; top: 0; bottom: 0; transition: width 180ms ease-out; }
+.gauge.flash { animation: gauge-flash 220ms ease-out; }
+@keyframes gauge-flash { from { filter: brightness(2.2); } }
+.lv-b.lvup { display: inline-block; animation: lv-up 700ms cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes lv-up { 0% { transform: scale(1); } 30% { transform: scale(1.7); color: var(--primary); } 100% { transform: scale(1); } }
 .gauge em { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: 10px; line-height: 1; color: var(--ink); }
 .gauge.hp i { background: var(--pink); }
 .gauge.mp { height: 11px; }
@@ -154,7 +159,9 @@ canvas.hero-cv, canvas.big-cv, .opt canvas, .shop-keeper canvas { image-renderin
 .boss-bar .gauge { height: 14px; }
 .boss-bar .gauge i { background: var(--pink); }
 .hud-note { position: absolute; left: 50%; top: calc(96px + env(safe-area-inset-top)); transform: translateX(-50%); background: var(--outline); color: var(--white);
-  border-radius: var(--radius-item); padding: 6px 12px; font-size: 14px; width: max-content; max-width: calc(100% - 24px); text-align: center; word-break: keep-all; }
+  border-radius: var(--radius-item); padding: 6px 12px; font-size: 14px; width: max-content; max-width: calc(100% - 24px); text-align: center; word-break: keep-all;
+  animation: note-in 180ms ease-out; }
+@keyframes note-in { from { opacity: 0; transform: translate(-50%, -8px); } }
 .floor-banner, .floor-clear, .cutin { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 20; pointer-events: none; text-align: center;
   display: flex; flex-direction: column; align-items: center; gap: 2px; animation: pop-in 260ms cubic-bezier(0.2, 1.6, 0.4, 1); }
 .floor-banner b, .floor-clear b, .cutin b { font-weight: normal; font-size: 44px; color: var(--primary); -webkit-text-stroke: 3px var(--outline); paint-order: stroke fill; text-shadow: 0 4px 0 var(--outline); white-space: nowrap; }
@@ -166,6 +173,10 @@ canvas.hero-cv, canvas.big-cv, .opt canvas, .shop-keeper canvas { image-renderin
 .clear-sum { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin: 4px 0 2px; }
 .clear-sum span { background: var(--outline); color: var(--white); border-radius: var(--radius-pill); padding: 3px 10px; font-size: 14px; white-space: nowrap; }
 .clear-sum .coin { color: var(--accent); }
+.clear-sum i, .rows i { font-style: normal; }
+.clear-sum span { animation: pop-in 240ms cubic-bezier(0.2, 1.6, 0.4, 1) backwards; }
+.clear-sum span:nth-child(2) { animation-delay: 100ms; }
+.clear-sum span:nth-child(3) { animation-delay: 200ms; }
 .clear-lv { font-weight: normal; font-size: 28px; color: var(--white); -webkit-text-stroke: 3px var(--outline); paint-order: stroke fill; text-shadow: 0 3px 0 var(--outline);
   animation: pop-in 320ms 200ms cubic-bezier(0.2, 1.6, 0.4, 1) backwards; }
 /* 처음 1층 조작 안내 (한 번만) */
@@ -228,7 +239,19 @@ canvas.hero-cv, canvas.big-cv, .opt canvas, .shop-keeper canvas { image-renderin
 }
 
 /* ---------- 겹창 ---------- */
-.overlay { position: absolute; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--dim); padding: 16px; overflow-y: auto; }
+.overlay { position: absolute; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--dim); padding: 16px; overflow-y: auto; animation: fade-in 160ms ease-out; }
+@keyframes fade-in { from { opacity: 0; } }
+/* 보스층 돌파: 줄이 차례로 들어오고 색종이가 한 번 떨어진다 */
+.result.win h2 { animation: pop-in 420ms 120ms cubic-bezier(0.2, 1.8, 0.4, 1) backwards; }
+.result.win .rows div { animation: row-in 260ms ease-out backwards; }
+.result.win .rows div:nth-child(1) { animation-delay: 250ms; }
+.result.win .rows div:nth-child(2) { animation-delay: 340ms; }
+.result.win .rows div:nth-child(3) { animation-delay: 430ms; }
+.result.win .rows div:nth-child(4) { animation-delay: 520ms; }
+@keyframes row-in { from { opacity: 0; transform: translateX(-12px); } }
+.confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
+.confetti i { position: absolute; top: -12px; width: 8px; height: 12px; border: 1px solid var(--outline); opacity: 0; animation: confetti-fall 1.6s linear forwards; }
+@keyframes confetti-fall { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 85% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx, 0), 100dvh) rotate(720deg); } }
 .card.pop { width: min(100%, 380px); display: flex; flex-direction: column; gap: 10px; animation: pop-in 220ms cubic-bezier(0.2, 1.6, 0.4, 1); max-height: calc(100dvh - 32px); overflow-y: auto; }
 @keyframes pop-in { from { transform: scale(0.85); opacity: 0; } }
 .card.pop h3 { text-align: center; margin: 0; }
@@ -310,3 +333,10 @@ canvas.hero-cv, canvas.big-cv, .opt canvas, .shop-keeper canvas { image-renderin
 .ending-card h4 { margin: 12px 0 4px; font-weight: normal; font-size: 16px; }
 .ending-card .rows.small { font-size: 13px; }
 .ending-card .btn { width: 100%; margin-top: 8px; }
+
+/* ---------- 움직임 줄이기 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .orb-slot.awake, .gauge.flash, .lv-b.lvup, .clear-sum span, .result.win h2, .result.win .rows div, .hud-note, .overlay { animation: none; }
+  .gauge i { transition: none; }
+  .confetti { display: none; }
+}

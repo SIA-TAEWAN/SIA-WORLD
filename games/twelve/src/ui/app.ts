@@ -1321,6 +1321,36 @@ function lootHtml(r: FinishResult): string {
   return `${big.join('')}${small.length ? `<div class="loot">${small.join('')}</div>` : ''}`;
 }
 
+/** 결과 화면의 연출 (보이는 것만): 숫자가 0 에서 차오르고, 깼으면 색종이가 한 번 흩날린다. '움직임 줄이기' 에서는 하지 않는다 */
+function resultJuice(box: HTMLElement, win: boolean) {
+  if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const counts = [...box.querySelectorAll<HTMLElement>('[data-count]')].map((el) => ({ el, n: Number(el.dataset.count) || 0 })).filter((c) => c.n > 0);
+  if (counts.length) {
+    const t0 = performance.now();
+    const DUR = 700;
+    for (const c of counts) c.el.textContent = '0';
+    const tick = (now: number) => {
+      if (!box.isConnected) return;
+      const f = Math.min(1, (now - t0) / DUR);
+      const e = 1 - (1 - f) * (1 - f) * (1 - f);
+      for (const c of counts) c.el.textContent = Math.round(c.n * e).toLocaleString();
+      if (f < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  if (!win) return;
+  const fall = document.createElement('div');
+  fall.className = 'confetti';
+  const colors = ['var(--primary)', 'var(--pink)', 'var(--accent)', 'var(--white)', 'var(--team-a)'];
+  let html = '';
+  for (let i = 0; i < 24; i++) {
+    html += `<i style="left:${4 + Math.random() * 92}%;background:${colors[i % colors.length]};--dx:${Math.round((Math.random() - 0.5) * 120)}px;--rot:${Math.round(360 + Math.random() * 720)}deg;animation-delay:${Math.round(Math.random() * 500)}ms;animation-duration:${1300 + Math.round(Math.random() * 700)}ms"></i>`;
+  }
+  fall.innerHTML = html;
+  box.appendChild(fall);
+  setTimeout(() => fall.remove(), 2700);
+}
+
 /** lost = 결과 답을 못 받은 판 (안내 한 줄 · 다시 읽은 기록으로 본 처음 깸) */
 function showResult(s: RunState, r: FinishResult | null, deaths: number, lost: { note: string; first: boolean } | null = null) {
   const map = s.map;
@@ -1345,9 +1375,9 @@ function showResult(s: RunState, r: FinishResult | null, deaths: number, lost: {
       }
       <div class="rows">
         <div><span>쓰러뜨린 요괴</span><b>${s.killed} / ${s.total}${s.bossDead ? ' + 보스' : ''}</b></div>
-        ${r ? `<div><span>경험치</span><b>+${r.exp.toLocaleString()}${r.ups ? ` · 레벨 업! Lv ${r.level}` : ''}</b></div>` : ''}
+        ${r ? `<div><span>경험치</span><b>+<span data-count="${r.exp}">${r.exp.toLocaleString()}</span>${r.ups ? ` · <span class="lvup">레벨 업! Lv ${r.level}</span>` : ''}</b></div>` : ''}
         ${r && r.ups && Math.floor(r.level / 10) > Math.floor((r.level - r.ups) / 10) ? `<div><span>스킬 강화</span><b>${Math.floor(r.level / 10)}단계 (피해 +${Math.round((skillLevelMul(r.level) - 1) * 100)}%)</b></div>` : ''}
-        ${r && win ? `<div><span>엽전</span><b class="coin">+${r.coins.toLocaleString()}</b></div>` : ''}
+        ${r && win ? `<div><span>엽전</span><b class="coin">+<span data-count="${r.coins}">${r.coins.toLocaleString()}</span></b></div>` : ''}
         ${r?.siaCoin ? `<div><span>해피코인</span><b class="coin">+1</b></div>` : ''}
       </div>
       ${r && win ? lootHtml(r) : ''}
@@ -1361,6 +1391,7 @@ function showResult(s: RunState, r: FinishResult | null, deaths: number, lost: {
         ${ending ? '' : `<button class="btn ${nextOk ? '' : 'primary big'}" id="again">${win ? '다시 하기' : '다시 도전'}</button><button class="btn" id="rest">쉼터로</button>`}
       </div></div>`);
   if (r?.ups) play('twelveLevel');
+  resultJuice(box, win);
   on(box, '#ending', () => (s.mode === 'hard' ? showTrueEnding(showMain) : showEnding(showMain)));
   on(box, '#next', () => (next!.final ? showFinal() : void startMap(next!, 0)));
   on(box, '#again', () => void startMap(map, win ? 0 : deaths + 1));

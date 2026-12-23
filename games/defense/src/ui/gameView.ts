@@ -753,7 +753,7 @@ export function showGame(setup: GameSetup, begun: StartInfo | null = null) {
       case EV.bossDown:
         if (st.phase === 'play' && !bossAlive(st)) music.play('main');
         sfx('survBossDown');
-        scene()?.burst('boss');
+        scene()?.burst('boss', e.x, e.y);
         flashEdge('good');
         if (st.phase === 'play') setCut(`${esc(BOSSES[e.a].name)} 처치!`, 'go', 1600);
         break;

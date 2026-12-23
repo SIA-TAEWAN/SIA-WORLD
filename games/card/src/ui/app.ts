@@ -122,6 +122,72 @@ export function toast(text: string, ms = 1800) {
   setTimeout(() => el.remove(), ms);
 }
 
+// ---------- 작은 연출 (화면만 — 규칙·저장과 무관) ----------
+
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** 위 줄 엽전 숫자가 from 에서 지금 값까지 차르르 바뀐다 (화면을 새로 그린 직후에 부른다) */
+function goldTick(s: HTMLElement, from: number) {
+  const b = s.querySelector<HTMLElement>('.pill.gold b');
+  const to = ctx.run?.gold ?? from;
+  if (!b || from === to || reducedMotion()) return;
+  const pill = b.parentElement!;
+  pill.classList.add(to > from ? 'gain' : 'spend');
+  const t0 = performance.now();
+  const step = (now: number) => {
+    if (!b.isConnected) return;
+    const k = Math.min(1, (now - t0) / 450);
+    b.textContent = `${Math.round(from + (to - from) * (1 - (1 - k) * (1 - k)))}`;
+    if (k < 1) requestAnimationFrame(step);
+  };
+  b.textContent = `${from}`;
+  requestAnimationFrame(step);
+}
+
+/** 엽전 몇 닢이 from 자리에서 위 줄 엽전 칸으로 날아간다 */
+function coinFly(s: HTMLElement, from: DOMRect | null) {
+  const pill = s.querySelector<HTMLElement>('.pill.gold');
+  if (!from || !pill || reducedMotion()) return;
+  const to = pill.getBoundingClientRect();
+  for (let k = 0; k < 5; k++) {
+    const c = document.createElement('span');
+    c.className = 'coin-fly';
+    c.style.left = `${from.left + 24 + (k - 2) * 7}px`;
+    c.style.top = `${from.top + from.height / 2 - 9}px`;
+    document.body.appendChild(c);
+    const dx = to.left + to.width / 2 - 9 - (from.left + 24 + (k - 2) * 7);
+    const dy = to.top + to.height / 2 - 9 - (from.top + from.height / 2 - 9);
+    const a = c.animate(
+      [
+        { transform: 'translate(0, 0) scale(0.6)', opacity: 1 },
+        { transform: `translate(${dx * 0.3 + (k - 2) * 12}px, ${dy * 0.3 + 26}px) scale(1.15)`, opacity: 1, offset: 0.35 },
+        { transform: `translate(${dx}px, ${dy}px) scale(0.6)`, opacity: 0.9 },
+      ],
+      { duration: 420, delay: k * 45, easing: 'ease-in', fill: 'both' },
+    );
+    a.onfinish = a.oncancel = () => c.remove();
+  }
+}
+
+/** 이겼을 때 색종이 (28장, 다 떨어지면 지운다) */
+function confetti() {
+  if (reducedMotion()) return;
+  const box = document.createElement('div');
+  box.className = 'confetti';
+  const colors = ['var(--primary)', 'var(--pink)', 'var(--win)', 'var(--sky-deep)', 'var(--white)'];
+  for (let k = 0; k < 28; k++) {
+    const i = document.createElement('i');
+    i.style.left = `${Math.random() * 100}%`;
+    i.style.background = colors[k % colors.length];
+    i.style.animationDelay = `${Math.random() * 500}ms`;
+    i.style.animationDuration = `${1300 + Math.random() * 900}ms`;
+    i.style.setProperty('--dx', `${Math.round(Math.random() * 120 - 60)}px`);
+    box.appendChild(i);
+  }
+  document.getElementById('stage')!.appendChild(box);
+  setTimeout(() => box.remove(), 2900);
+}
+
 // ---------- 저장 (localStorage 는 막혀 있을 수 있어 늘 try/catch) ----------
 
 /** 모드마다 따로 저장 (계정당 모드별 진행 중인 판 1개) — { runId, run } */
@@ -957,7 +1023,7 @@ function showRun() {
     case 'battle':
       return showBattle();
     case 'reward':
-      return showReward();
+      return showReward(true);
     case 'shop':
       return showShop();
     case 'rest':
@@ -1315,7 +1381,8 @@ function showBattle() {
 
 // ---------- 보상 ----------
 
-function showReward() {
+/** intro: 보상 화면에 막 들어옴 (보상 줄이 하나씩 나타난다 — 하나 받고 다시 그릴 때는 그대로) */
+function showReward(intro = false) {
   const run = ctx.run!;
   const rw = run.reward!;
   const rows = rw.items
@@ -1343,13 +1410,21 @@ function showReward() {
     <div class="card"><h3>보상</h3><div class="btns">${rows || '<p class="soft center">다 받았어요</p>'}</div></div>
     <div class="grow"></div>
     ${anyLeft ? `<p class="soft center" id="autoHint">${choiceLeft ? '안 고르면 무작위로 받아요' : '넘어가면 남은 보상을 받아요'}</p>` : ''}
-    <button class="btn primary big" id="leave">${rw.boss ? (run.act >= 3 && run.mode !== 'endless' ? (finalOpen(run) ? '봉인이 흔들린다… ▶' : '엔딩 보기 ▶') : `${run.act + 1}막으로 ▶`) : '지도로 ▶'}</button>`);
+    <button class="btn primary big" id="leave">${rw.boss ? (run.act >= 3 && run.mode !== 'endless' ? (finalOpen(run) ? '봉인이 흔들린다… ▶' : '엔딩 보기 ▶') : `${run.act + 1}막으로 ▶`) : '지도로 ▶'}</button>`, intro ? 'intro' : '');
   bindBar(s, showReward);
   on(s, '[data-take]', (el) => {
+    const gold = run.gold;
+    const from = el.getBoundingClientRect();
     const r = send({ t: 'take', i: Number(el.dataset.take) });
     if (!r?.ok) toast('물약은 3개까지예요. 위에서 하나 버리고 받으세요');
     else sfx('coin');
     showReward();
+    // 엽전을 받았으면: 누른 자리에서 엽전 칸으로 날아가고 숫자가 올라간다
+    const now = app().querySelector<HTMLElement>('.screen');
+    if (now && (ctx.run?.gold ?? gold) > gold) {
+      coinFly(now, from);
+      goldTick(now, gold);
+    }
   });
   on(s, '[data-card]', (el) => {
     const i = Number(el.dataset.card);
@@ -1417,10 +1492,13 @@ function showShop() {
   bindBar(s, showShop);
   on(s, '[data-buy]', (el) => {
     const kind = el.dataset.buy as 'card' | 'relic' | 'potion';
+    const gold = run.gold;
     const r = send({ t: 'buy', kind, i: Number(el.dataset.i) });
     if (r?.ok) sfx('coin');
     else toast(kind === 'potion' && run.potions.length >= 3 ? '물약은 3개까지예요' : '엽전이 모자라요');
     showShop();
+    const now = app().querySelector<HTMLElement>('.screen');
+    if (now) goldTick(now, gold);
   });
   on(s, '#remove', () => {
     if (run.gold < removePrice(run)) return toast('엽전이 모자라요');
@@ -1489,9 +1567,15 @@ function showTreasure() {
     ${t.opened ? '<button class="btn primary big" id="leave">지도로 ▶</button>' : '<button class="btn primary big" id="open">상자 열기 ▶</button>'}`);
   bindBar(s, showTreasure);
   on(s, '#open', () => {
+    const gold = run.gold;
     send({ t: 'open' });
     sfx('coin');
     showTreasure();
+    const now = app().querySelector<HTMLElement>('.screen');
+    if (now) {
+      now.querySelector('.chest')?.classList.add('burst');
+      goldTick(now, gold);
+    }
   });
   on(s, '#leave', () => {
     send({ t: 'leave' });
@@ -1612,6 +1696,7 @@ function showResult(step = 0) {
       ${retry ? `<button class="btn primary big" id="retry">같은 영웅으로 다시 ▶</button><button class="btn" id="again">처음 화면</button>` : '<button class="btn primary big" id="again">처음 화면 ▶</button>'}
     </div>
     <div class="grow"></div>`, '', '', win ? 'win' : 'lose');
+  if (win) confetti();
   on(s, '#again', () => {
     ctx.run = null;
     ctx.runId = null;
