@@ -79,6 +79,9 @@ export function showResult(result: MatchResult) {
   const $ = <T extends HTMLElement>(s: string) => root.querySelector(s) as T;
   sfx(won ? 'win' : 'lose', { delay: 150 });
   if (won) confetti($('#cheer'));
+  // 점수 · 하이라이트 숫자가 0에서 올라간다
+  root.querySelectorAll<HTMLElement>('.vs-score b').forEach((el) => countUp(el, 500, 250));
+  root.querySelectorAll<HTMLElement>('.hl b').forEach((el, i) => countUp(el, 700, 450 + i * 120));
 
   // 이모티콘: 얼굴 위 말풍선. 온라인은 상대에게도 보낸다 (방에서 나갔으면 내 쪽에만).
   // 한쪽이 나가 AI 가 마무리한 경기(내가 끊겼든 상대가 나갔든)는 주고받지 않는다: 상대 칸은 AI 이거나, 이미 다른 경기를 보고 있다
@@ -193,6 +196,32 @@ export function showResult(result: MatchResult) {
     leaveRoom();
     nav.lobby();
   });
+}
+
+/** 글 안의 첫 숫자를 0에서 그 값까지 올린다 (앞뒤 글자 · 소수 자리는 그대로). 움직임 줄이기 설정이면 그대로 둔다 */
+function countUp(el: HTMLElement, ms: number, delay: number) {
+  const full = el.textContent ?? '';
+  const m = /\d+(\.\d+)?/.exec(full);
+  if (!m || !Number(m[0]) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const end = Number(m[0]);
+  const dec = m[1] ? m[1].length - 1 : 0;
+  const pre = full.slice(0, m.index);
+  const post = full.slice(m.index + m[0].length);
+  const put = (v: number) => (el.textContent = pre + v.toFixed(dec) + post);
+  put(0);
+  const t0 = performance.now() + delay;
+  const step = (t: number) => {
+    if (!el.isConnected) return;
+    const k = Math.min(1, Math.max(0, (t - t0) / ms));
+    if (k >= 1) {
+      el.textContent = full;
+      el.classList.add('landed');
+      return;
+    }
+    put(end * (1 - (1 - k) ** 3));
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 /** 색종이 (DESIGN.md: 승리 = 별·색종이) */
