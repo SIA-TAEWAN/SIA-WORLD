@@ -333,10 +333,17 @@ export class Play {
 
   // ---------------------------------------------------------------- HUD
 
+  private shownScore = -1;
   private hud(): void {
     const s = this.run.s;
     const w = this.run.world;
-    setText($('hScore'), (w.endless ? endlessDistance(w, s) : s.score).toLocaleString('ko-KR'));
+    const sc = $('hScore');
+    setText(sc, (w.endless ? endlessDistance(w, s) : s.score).toLocaleString('ko-KR'));
+    // 점수가 오르면 숫자가 통 튄다 (끝없는 맵의 거리는 계속 오르니 빼고)
+    if (!w.endless && s.score !== this.shownScore) {
+      if (s.score > this.shownScore && this.shownScore >= 0) { sc.classList.remove('bump'); void sc.offsetWidth; sc.classList.add('bump'); }
+      this.shownScore = s.score;
+    }
     setText($('hScoreLabel'), w.endless ? '거리(m)' : '점수');
     const tb = $('timeBox');
     setText($('hTime'), fmtTime(s.timer));
