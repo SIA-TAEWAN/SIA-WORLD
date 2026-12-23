@@ -4,6 +4,7 @@
  */
 import { MINIGAME_NAMES, type MiniGame } from '../../../../supabase/functions/_shared/openvillage/data.ts';
 import { ownArt } from './art';
+import { bump, calm, countTo } from './fx';
 
 const FOODS = ['🍙', '🍜', '🥟', '🍡', '🍶', '🍵', '🍪', '🥐', '🍰', '🍱', '🍢', '🫓'];
 const GOODS: [string, number][] = [['🥛', 1200], ['🍞', 2500], ['🍎', 800], ['🧃', 1500], ['🍫', 1000], ['🥚', 3000], ['🧻', 4000], ['🍜', 900]];
@@ -22,7 +23,8 @@ const shuffle = <T>(a: T[]) => {
   return a;
 };
 
-export function playMinigame(kind: MiniGame, shopName: string): Promise<number | null> {
+/** sfx: 효과음 (shared/sound.js 의 이름 — 못 불러왔으면 아무 일도 없다) */
+export function playMinigame(kind: MiniGame, shopName: string, sfx: (name: string) => void = () => undefined): Promise<number | null> {
   return new Promise((done) => {
     const wrap = document.createElement('div');
     wrap.className = 'mg-wrap';
@@ -43,14 +45,17 @@ export function playMinigame(kind: MiniGame, shopName: string): Promise<number |
       }
       const s = Math.max(0, Math.min(100, Math.round(score)));
       info.textContent = '';
-      body.innerHTML = `<div class="mg-result"><div class="big">${s}점</div><p>${s >= 80 ? '최고의 알바생!' : s >= 50 ? '수고했어요!' : '다음엔 더 잘할 거예요'}</p><button class="btn primary" id="mgOk">품삯 받기</button></div>`;
+      body.innerHTML = `<div class="mg-result"><div class="big">0점</div><p>${s >= 80 ? '최고의 알바생!' : s >= 50 ? '수고했어요!' : '다음엔 더 잘할 거예요'}</p><button class="btn primary" id="mgOk">품삯 받기</button></div>`;
+      // 점수: 세어 올린다 (화면만)
+      countTo(body.querySelector<HTMLElement>('.big')!, 0, s, (n) => `${Math.round(n)}점`, 700);
+      sfx(s >= 50 ? 'goal' : 'rankShow');
       body.querySelector('#mgOk')!.addEventListener('click', () => {
         wrap.remove();
         done(s);
       });
     };
     wrap.querySelector('.x')!.addEventListener('click', () => finish(null));
-    const ctx = { info, body, finish, onClean: (f: () => void) => cleanups.push(f) };
+    const ctx = { info, body, finish, sfx, onClean: (f: () => void) => cleanups.push(f) };
     ({ order, checkout, stack, timing })[kind](ctx);
   });
 }
@@ -59,6 +64,7 @@ interface Ctx {
   info: HTMLElement;
   body: HTMLElement;
   finish: (score: number | null) => void;
+  sfx: (name: string) => void;
   onClean: (f: () => void) => void;
 }
 
@@ -88,14 +94,22 @@ function order(c: Ctx) {
         total += 1;
         if (b.dataset.f === want[got]) {
           good += 1;
-          c.body.querySelector(`.mg-order [data-i="${got}"]`)?.classList.add('ok');
+          const slot = c.body.querySelector(`.mg-order [data-i="${got}"]`);
+          slot?.classList.add('ok');
+          bump(slot, 'fx-good');
+          bump(b, 'fx-good');
+          c.sfx('pangPop');
           got += 1;
           b.disabled = true;
           if (got >= 3) {
             round += 1;
             setTimeout(next, 250);
           }
-        } else b.classList.add('bad');
+        } else {
+          b.classList.add('bad');
+          bump(b, 'fx-shake');
+          c.sfx('pangNope');
+        }
       }),
     );
   };
@@ -123,7 +137,13 @@ function checkout(c: Ctx) {
         if (Number(b.dataset.v) === sum) {
           good += 1;
           b.classList.add('ok');
-        } else b.classList.add('bad');
+          bump(b, 'fx-good');
+          c.sfx('coin');
+        } else {
+          b.classList.add('bad');
+          bump(b, 'fx-shake');
+          c.sfx('pangNope');
+        }
         round += 1;
         setTimeout(next, 350);
       }),
@@ -144,6 +164,9 @@ function stack(c: Ctx) {
   const COL = { bg: tok('--track', '#EEE2C8'), moving: tok('--primary-light', '#FFE066'), box: tok('--charge-crate', '#D9A05B'), line: tok('--outline', '#2A1A10') };
   const placed: { x: number; w: number }[] = [{ x: (W - START) / 2, w: START }];
   let x = 0, dir = 1, speed = 2.2, score = 0, raf = 0;
+  /** 방금 내려앉은 상자의 움직임 (화면만): 시작 시각 · 잘 맞았나 */
+  let landAt = 0, landGood = false;
+  const still = calm();
   const step = () => {
     const w = placed[placed.length - 1].w;
     x += dir * speed;
@@ -151,7 +174,29 @@ function stack(c: Ctx) {
     g.clearRect(0, 0, W, 360);
     g.fillStyle = COL.bg;
     g.fillRect(0, 0, W, 360);
-    placed.forEach((p, i) => box(p.x, 360 - (i + 1) * BOX, p.w));
+    const k = still || !landAt ? 1 : Math.min(1, (performance.now() - landAt) / 260);
+    placed.forEach((p, i) => {
+      const by = 360 - (i + 1) * BOX;
+      if (i !== placed.length - 1 || k >= 1 || i === 0) return box(p.x, by, p.w);
+      // 내려앉기: 위에서 떨어져 눌렸다가 펴진다 + 양옆 먼지
+      const drop = (1 - Math.min(1, k / 0.35)) * 12;
+      const sq = k < 0.35 ? 0 : Math.sin(((k - 0.35) / 0.65) * Math.PI) * 0.22 * (1 - k);
+      g.save();
+      g.translate(p.x + p.w / 2, by + BOX - 2);
+      g.scale(1 + sq, 1 - sq);
+      g.translate(-(p.x + p.w / 2), -(by + BOX - 2));
+      box(p.x, by - drop, p.w);
+      g.restore();
+      if (k > 0.3) {
+        const d = (k - 0.3) / 0.7;
+        g.fillStyle = landGood ? `rgba(255, 224, 102, ${0.9 * (1 - d)})` : `rgba(255, 255, 255, ${0.8 * (1 - d)})`;
+        for (const side of [-1, 1]) {
+          g.beginPath();
+          g.arc(p.x + p.w / 2 + side * (p.w / 2 + d * 14), by + BOX - 4 - d * 6, 4 * (1 - d) + 1, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+    });
     box(x, 360 - (placed.length + 1) * BOX - 10, w, true);
     raf = requestAnimationFrame(step);
   };
@@ -180,8 +225,15 @@ function stack(c: Ctx) {
     const l = Math.max(x, last.x), r = Math.min(x + last.w, last.x + last.w);
     const w = Math.max(0, r - l);
     score += (w / last.w) * (100 / 6);
-    if (w <= 4) return c.finish(score);
+    if (w <= 4) {
+      c.sfx('blockNope');
+      return c.finish(score);
+    }
     placed.push({ x: l, w });
+    landAt = performance.now();
+    landGood = w / last.w >= 0.9;
+    c.sfx(landGood ? 'blockClear' : 'blockPlace');
+    bump(c.info);
     x = 0;
     speed += 0.5;
     c.info.textContent = `${placed.length - 1}/6 쌓음`;
@@ -218,7 +270,14 @@ function timing(c: Ctx) {
   c.body.querySelector('#mgHit')!.addEventListener('click', () => {
     const mid = zl + zw / 2;
     const off = Math.abs(pos - mid);
-    if (off <= zw / 2) score += 20 * (1 - (off / (zw / 2)) * 0.5);
+    const hit = off <= zw / 2;
+    if (hit) score += 20 * (1 - (off / (zw / 2)) * 0.5);
+    // 맞음: 초록 테두리 + 통통 · 빗나감: 빨간 테두리 + 흔들
+    bar.classList.remove('hit', 'miss');
+    bar.classList.add(hit ? 'hit' : 'miss');
+    bump(bar, hit ? 'fx-good' : 'fx-shake');
+    setTimeout(() => bar.classList.remove('hit', 'miss'), 320);
+    c.sfx(hit ? 'pangPop' : 'pangNope');
     tries += 1;
     speed += 0.25;
     if (tries >= 5) return c.finish(score);

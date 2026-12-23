@@ -169,3 +169,15 @@ button{font:inherit;color:inherit}
 .missions .mmelon.all small{color:var(--win)}
 .pop .melongain{font-size:17px;color:var(--win);margin-top:6px}
 .pop .melongain small{font-size:13px;color:var(--ink-soft)}
+
+/* 숫자 연출: 위 점수가 오를 때 통 · 결과 점수가 세어 오르며 솟는다 · 결과 칸이 차례로 뜬다 */
+#scoreNum{display:inline-block}
+#scoreNum.bump{animation:scorebump .32s cubic-bezier(.3,1.7,.5,1)}
+@keyframes scorebump{35%{transform:scale(1.22) translateY(-2px)}}
+.pop .score.rise{animation:scorerise .5s cubic-bezier(.3,1.5,.5,1) both}
+@keyframes scorerise{from{transform:scale(.6);opacity:0}}
+.pop .stats div{animation:statin .34s cubic-bezier(.3,1.5,.5,1) both}
+.pop .stats div:nth-child(2){animation-delay:.08s}
+.pop .stats div:nth-child(3){animation-delay:.16s}
+@keyframes statin{from{transform:translateY(8px) scale(.9);opacity:0}}
+@media (prefers-reduced-motion:reduce){#scoreNum.bump,.pop .score.rise,.pop .stats div{animation:none}}

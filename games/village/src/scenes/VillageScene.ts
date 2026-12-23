@@ -167,6 +167,9 @@ const mmss = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
+/** 움직임 줄이기 설정 (수확 통통 · 나비 · 구름 그림자를 뺀다) */
+const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export class VillageScene extends Phaser.Scene {
   private hooks!: SceneHooks;
   private unit = 1;
@@ -202,6 +205,7 @@ export class VillageScene extends Phaser.Scene {
   /** 하늘 색 (마을 전체에 곱하기로 덮는다) · 등불의 세기 */
   private tint!: Phaser.GameObjects.Rectangle;
   private glowLevel = 0;
+  private ambient: Phaser.GameObjects.Container | null = null;
   private trees!: Phaser.GameObjects.Container;
   private landStage = -1;
   private views = new Map<string, View>();
@@ -299,6 +303,7 @@ export class VillageScene extends Phaser.Scene {
     this.input.on('pointerup', this.onUp, this);
     this.input.on('pointerupoutside', this.onUp, this);
     this.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => this.zoomAt(this.zoom * (dy > 0 ? 0.9 : 1.1), p.x, p.y));
+    this.addAmbient();
     this.fit();
     this.refresh();
     this.onReady?.();
@@ -500,9 +505,60 @@ export class VillageScene extends Phaser.Scene {
     for (const id of ids) this.pending.delete(id);
     for (const [id, n] of Object.entries(per)) {
       const b = this.hooks.state().buildings.find((v) => v.id === id);
-      if (b && n > 0) this.floatText(b, `+${n}`);
+      if (b && n > 0) {
+        this.floatText(b, `+${n}`);
+        this.bounce(id);
+      }
     }
     this.tickViews();
+  }
+
+  /** 거둔 건물이 눌렸다가 통통 (그림만 — 아래를 붙인 채) */
+  private bounce(id: string) {
+    const img = this.views.get(id)?.img;
+    if (!img || CALM || this.tweens.isTweening(img)) return;
+    const base = img.scaleY;
+    this.tweens.add({ targets: img, scaleY: { from: base * 0.84, to: base }, duration: 380, ease: 'Back.easeOut', onComplete: () => img.setScale(img.scaleX, base) });
+  }
+
+  /**
+   * 마을의 작은 생기 (화면만): 나비 몇 마리와 천천히 지나가는 구름 그림자. 밤 · 습격 중에는 숨는다.
+   * 움직임 줄이기 설정이면 만들지 않는다
+   */
+  private addAmbient() {
+    if (CALM) return;
+    const land = () => landRect(this.hooks.state().profile.landStage);
+    this.ambient = this.add.container(0, 0).setDepth(65000);
+    // 구름 그림자 둘
+    for (let i = 0; i < 2; i++) {
+      const { x0, size } = land();
+      const sh = this.add.ellipse((x0 - 4) * CELL, (x0 + size * (0.25 + i * 0.45)) * CELL, CELL * 5, CELL * 2.2, 0x1a2a4a, 0.07);
+      this.ambient.add(sh);
+      const drift = () => {
+        const l = land();
+        sh.setPosition((l.x0 - 5) * CELL, (l.x0 + l.size * (0.1 + Math.random() * 0.8)) * CELL);
+        this.tweens.add({ targets: sh, x: (l.x0 + l.size + 5) * CELL, duration: 50000 + Math.random() * 20000, delay: i * 9000, onComplete: drift });
+      };
+      drift();
+    }
+    // 나비 셋: 날개 두 장이 팔랑, 몇 초마다 가까운 곳으로 옮겨 간다
+    const tints = [COLOR.white, COLOR.primary, COLOR.pink];
+    for (let i = 0; i < 3; i++) {
+      const wingL = this.add.ellipse(-6, 0, 12, 15, tints[i]).setStrokeStyle(2, COLOR.outline);
+      const wingR = this.add.ellipse(6, 0, 12, 15, tints[i]).setStrokeStyle(2, COLOR.outline);
+      const { x0, size } = land();
+      const fly = this.add.container((x0 + Math.random() * size) * CELL, (x0 + Math.random() * size) * CELL, [wingL, wingR]);
+      this.ambient.add(fly);
+      this.tweens.add({ targets: [wingL, wingR], scaleX: 0.25, duration: 150, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      const hop = () => {
+        const l = land();
+        const lo = l.x0 * CELL, hi = (l.x0 + l.size) * CELL;
+        const x = Phaser.Math.Clamp(fly.x + (Math.random() - 0.5) * CELL * 5, lo, hi);
+        const y = Phaser.Math.Clamp(fly.y + (Math.random() - 0.5) * CELL * 4, lo, hi);
+        this.tweens.add({ targets: fly, x, y, duration: 2200 + Math.random() * 1800, delay: Math.random() * 1200, ease: 'Sine.easeInOut', onComplete: hop });
+      };
+      hop();
+    }
   }
 
   floatText(b: Building, text: string) {
@@ -1273,6 +1329,8 @@ export class VillageScene extends Phaser.Scene {
     // 낮(진하기 0 = 흰색 곱하기)에는 아무것도 바뀌지 않으니 그리지 않는다 (화면 가득한 곱하기 사각형 · 섞기 모드 바꿈이 매 프레임 빠진다)
     this.tint.setFillStyle(sky.color, sky.alpha).setVisible(sky.alpha > 0);
     this.glowLevel = sky.glow;
+    // 나비 · 구름 그림자는 낮 · 저녁에만, 습격 중에는 숨는다
+    this.ambient?.setVisible(!this.raid && sky.glow < 0.5);
     const on = sky.glow > 0.02;
     const t = this.time.now / 600;
     for (const v of this.views.values()) {

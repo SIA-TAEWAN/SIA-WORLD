@@ -6,11 +6,30 @@ const INK = css(COLOR.outline);
 const WHITE = css(COLOR.white);
 
 interface Part { x: number; y: number; vx: number; vy: number; g: number; l: number; d: number; z: number; c: string; kind: string; rot: number; vr: number }
+interface Ring { x: number; y: number; r0: number; r1: number; l: number; d: number; w: number; c: string }
 interface Text { s: string; x: number; y: number; size: number; col: string; l: number; tag?: string; speed: number }
 
 export function createFx() {
   let parts: Part[] = [];
   let texts: Text[] = [];
+  let rings: Ring[] = [];
+  /** 판 전체 번쩍임 · 어두워짐 ('r,g,b' · 진하기 0~1 · 프레임마다 남는 비율) */
+  let flashA = 0, flashC = '255,255,255', flashKeep = 0.8;
+
+  /** 퍼지는 고리 (색 c 'r,g,b', 굵기 w, frames 프레임 동안) */
+  function ring(X: number, Y: number, r0: number, r1: number, c: string, w = 4, frames = 24) {
+    if (rings.length >= 16) rings.shift();
+    rings.push({ x: X, y: Y, r0, r1, l: 1, d: 1 / frames, w, c });
+  }
+  /** 판 전체가 한 번 번쩍 (a 0~1). keep 이 1 에 가까울수록 오래 남는다 */
+  function flash(c: string, a: number, keep = 0.8) { if (a >= flashA) { flashA = a; flashC = c; flashKeep = keep; } }
+  /** 발밑 먼지: 양옆으로 낮게 퍼지는 작은 조각 (S = 칸 크기) */
+  function dust(X: number, Y: number, S: number) {
+    for (let i = 0; i < 6; i++) {
+      const side = i % 2 ? 1 : -1, sp = (0.5 + Math.random() * 1.1) * S / 50;
+      parts.push({ x: X + side * S * 0.12, y: Y, vx: side * sp, vy: -(0.2 + Math.random() * 0.5) * S / 50, g: 0.02, l: 1, d: 0.05 + Math.random() * 0.03, z: (1.6 + Math.random() * 1.6) * S / 50, c: '150,120,90', kind: 'leaf', rot: 0, vr: 0 });
+    }
+  }
 
   /** 색 c('r,g,b') 의 파티클 n 개 (S = 칸 크기). kind 'rock' = 떨어지는 조각 */
   function burst(c: string, X: number, Y: number, n: number, S: number, kind: 'dot' | 'rock' | 'star' = 'dot') {
@@ -35,6 +54,20 @@ export function createFx() {
   }
 
   function draw(x: CanvasRenderingContext2D, k: number) {
+    if (flashA > 0.01) {
+      const tr = x.getTransform().a || 1;
+      x.globalAlpha = flashA; x.fillStyle = 'rgb(' + flashC + ')'; x.fillRect(0, 0, x.canvas.width / tr, x.canvas.height / tr); x.globalAlpha = 1;
+      flashA *= Math.pow(flashKeep, k);
+    } else flashA = 0;
+    if (rings.length) {
+      rings = rings.filter(q => (q.l -= q.d * k) > 0);
+      for (const q of rings) {
+        const t = 1 - q.l, e = 1 - (1 - t) * (1 - t);
+        x.globalAlpha = q.l * 0.9; x.strokeStyle = 'rgb(' + q.c + ')'; x.lineWidth = Math.max(0.8, q.w * q.l);
+        x.beginPath(); x.arc(q.x, q.y, q.r0 + (q.r1 - q.r0) * e, 0, PI2); x.stroke();
+      }
+      x.globalAlpha = 1;
+    }
     parts = parts.filter(p => p.l > 0);
     if (parts.length > 900) parts.splice(0, parts.length - 900);
     for (const p of parts) {
@@ -74,9 +107,9 @@ export function createFx() {
     }
     x.globalAlpha = 1;
   }
-  const busy = () => parts.length > 0 || texts.length > 0;
-  function clear() { parts = []; texts = []; }
+  const busy = () => parts.length > 0 || texts.length > 0 || rings.length > 0 || flashA > 0;
+  function clear() { parts = []; texts = []; rings = []; flashA = 0; }
   /** tag 가 같은 떠오르는 글자를 지운다 */
   function drop(tag: string) { texts = texts.filter(t => t.tag !== tag); }
-  return { burst, sparkle, text, draw, busy, clear, drop, get texts() { return texts; } };
+  return { burst, sparkle, ring, flash, dust, text, draw, busy, clear, drop, get texts() { return texts; } };
 }
