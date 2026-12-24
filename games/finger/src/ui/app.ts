@@ -565,7 +565,7 @@ function showStages(region: number) {
         const open = stageOpen(profile, st.id);
         return `<button class="btn stage-row ${open ? '' : 'locked'} ${st.no === 5 ? 'boss' : ''}" data-id="${st.id}">
             <b>${st.id}</b>
-            <span class="st-mid"><span>${open ? st.name : '🔒 앞 스테이지를 깨면 열려요'}</span>${open && stageNote(st) ? `<small class="st-note">${stageNote(st)}</small>` : ''}${open ? `<small class="st-best" data-best="${st.id}">${bestText(st.id)}</small>` : ''}
+            <span class="st-mid"><span>${open ? st.name : '🔒 앞 스테이지 먼저'}</span>${open && stageNote(st) ? `<small class="st-note">${stageNote(st)}</small>` : ''}${open ? `<small class="st-best" data-best="${st.id}">${bestText(st.id)}</small>` : ''}
               <span class="foes">${foeArts(st)
                 .slice(0, 4)
                 .map((a) => `<img src="${artUrl(a)}" alt="" />`)

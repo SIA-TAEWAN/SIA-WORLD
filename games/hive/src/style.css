@@ -66,9 +66,11 @@ button{font:inherit;color:inherit}
 @keyframes tipIn{from{opacity:0}}
 .ctrl{display:flex;gap:10px;justify-content:center;margin-top:14px}
 .ctrl .btn{flex:1 1 0;max-width:200px;font-size:17px;padding:6px 10px}
-.btn.nudge{background:linear-gradient(var(--primary-light),var(--primary));animation:beat 1s ease-in-out infinite}
-@keyframes beat{50%{transform:scale(1.05)}}
-.keyhint{text-align:center;font-size:13px;color:var(--white);-webkit-text-stroke:.6px var(--ink);paint-order:stroke fill;margin-top:8px}
+.btn.nudge{position:relative;background:linear-gradient(var(--primary-light),var(--primary))}
+.btn.nudge::after{content:"";position:absolute;inset:-7px;border:3px solid var(--primary-deep);border-radius:20px;pointer-events:none;animation:beat 1s ease-in-out infinite}
+@keyframes beat{0%,100%{opacity:.25;transform:scale(.96)}50%{opacity:1;transform:scale(1.03)}}
+.keyhint{text-align:center;font-size:13px;color:var(--ink);white-space:nowrap;margin-top:8px}
+@media (pointer:coarse){.keyhint{display:none}}
 #sab{position:fixed;left:0;bottom:0;width:1px;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none}
 /* popups */
 .overlay{position:fixed;inset:0;background:var(--dim);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
@@ -90,7 +92,7 @@ button{font:inherit;color:inherit}
 .pop .coin{color:var(--ink-soft);font-size:14px;margin-top:4px}
 .pop .row{display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap}
 .pop .row .btn{flex:1 1 0}
-@media (prefers-reduced-motion:reduce){.pop,.btn.nudge,.tip{animation:none}}
+@media (prefers-reduced-motion:reduce){.pop,.btn.nudge::after,.tip{animation:none}}
 /* 테마 창 */
 .btn.small{font-size:15px;min-height:40px;padding:4px 10px;border-radius:12px;box-shadow:0 3px 0 var(--ink);white-space:nowrap}
 .btn.small.primary{font-size:15px}

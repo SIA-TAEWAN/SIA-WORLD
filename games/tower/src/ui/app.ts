@@ -699,6 +699,8 @@ async function nextRun(): Promise<RunTicket | null> {
 /** 층 끝 기록을 보내지 못했다: 다시 보내기 (보관해 두었으니 처음 화면으로 가도 다음에 보낸다) */
 function sendFailCard() {
   setPaused(true);
+  // 계단을 오르며 어두워진 화면 그대로면 고장처럼 보인다 → 층을 다시 밝히고 그 위에 카드를 띄운다
+  sceneOf()?.fadeBack();
   const ov = overlay(`
     <div class="card pop result">
       <h2>기록을 보내지 못했어요</h2>
