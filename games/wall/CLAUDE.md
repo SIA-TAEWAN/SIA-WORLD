@@ -4,7 +4,7 @@ This file holds what is specific to this game. The repository-wide rules (deploy
 
 ## Commands
 
-Run inside `games/wall`: `npm run dev` (port 5313) · `npm test` · `npm run build`. `?local=1` runs without login: the same `server.ts` on this device with an in-memory store (`?name=` sets the name). Add `&bot=1` for a bot opponent (`botStep` in `src/net/api.ts`): it joins my room after 1 s, plays easy moves on its turn and accepts a rematch — for trying the waiting room / 1:1 / rematch screens without a server.
+Run inside `games/wall`: `npm run dev` (port 5313) · `npm test` · `npm run build`. `?local=1` runs without login: the same `server.ts` on this device with an in-memory store (`?name=` sets the name). Add `&bot=1` for a bot opponent (`botStep` in `src/net/api.ts`): it joins my room after 1 s, plays easy moves on its turn and accepts a rematch — for trying the waiting room / 1:1 / rematch screens without a server. In `?local=1` the game screen also sets `window.__wall = { state, me }` so a dev script can read the position and pick moves (used to play a whole game in Playwright and look at the effects).
 
 ## Structure
 

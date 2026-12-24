@@ -8,7 +8,7 @@ import {
   TURN_MS, breakable, clone, freeSides, play, reach, territory, type FirstOpt, type Move, type Options, type Seat, type State,
 } from '../../../../supabase/functions/_shared/wall/rules.ts';
 import { PER_DAY } from '../../../../supabase/functions/_shared/wall/server.ts';
-import { ApiError, reasonText, recordMissions, type Api } from '../net/api';
+import { ApiError, LOCAL_MODE, reasonText, recordMissions, type Api } from '../net/api';
 import { createMissionWatch, missionView, rowText, type MissionRow, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
 import { MISSIONS, type MissionStats } from '../../../../supabase/functions/_shared/wall/missions.ts';
 import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
@@ -440,13 +440,16 @@ const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** 숫자가 0 에서 data-to 까지 올라간다 (결과의 땅 수) */
 /** 판 흔들기: 끝나면 클래스를 지운다 (한 번만 도는 짧은 움직임) */
+let thudTimer = 0;
 function thud(el: HTMLElement, hard: boolean) {
   if (calm()) return;
+  // 앞선 흔들림의 지우기 예약이 남아 있으면 지운다 (0.6초 안에 이어진 다음 흔들림 — AI 의 빠른 답 · 부수기 — 이 중간에 끊기던 것)
+  clearTimeout(thudTimer);
   el.classList.remove('thud', 'hard');
   void el.offsetWidth;
   el.classList.add('thud');
   el.classList.toggle('hard', hard);
-  setTimeout(() => el.classList.remove('thud', 'hard'), 620);
+  thudTimer = window.setTimeout(() => el.classList.remove('thud', 'hard'), 620);
 }
 function countUp(el: HTMLElement) {
   const to = Number(el.dataset.to ?? 0);
@@ -529,6 +532,8 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
   });
 
   const st = () => g.state as State;
+  // 테스트 모드(?local=1, localhost 에서만): 개발용 스크립트가 지금 판을 읽어 수를 고를 수 있게 (연출 확인용)
+  if (LOCAL_MODE) (window as unknown as { __wall?: unknown }).__wall = { state: st, me };
   /** 판에서 지금 내 차례인가 (보내는 중 · 보여 주는 중이어도) */
   const myTurnRaw = () => g.status === 'playing' && st().turn === me && st().phase !== 'end';
   /** 지금 내가 누를 수 있나: 내 차례이고, 앞 수를 아직 보내는 중이 아니고, 여러 수를 보여 주는 중도 아닐 때 */
