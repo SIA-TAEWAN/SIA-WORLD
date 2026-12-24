@@ -5,6 +5,7 @@
  *  landscape 가로 화면으로 연다
  *  start     처음 화면에서 차례로 누를 것 (Playwright 선택자). 없으면 처음 화면만 본다
  *  settle    처음 화면을 기다리는 ms (기본 2500),  play 시작 뒤 돌려 보는 ms (기본 3000)
+ *  wait      start 의 버튼 하나가 보일 때까지 기다리는 ms (기본 10000). 그만큼 테스트 제한 시간(60초)도 늘어난다
  *  glLoss    시작한 뒤 '휴대폰에서 오래 다른 앱에 갔다 오기'를 흉내 낸다: 숨김 → 2D 캔버스 비우기 + WebGL 잃기 → 되살림 → 보임,
  *            그 뒤 비웠던 그림이 다 돌아왔는지 본다 (shared/gl-guard.js). Phaser 게임 하나 · Canvas 2D 게임 하나 이상
  */
@@ -16,6 +17,7 @@ export interface SmokeGame {
   start?: string[];
   settle?: number;
   play?: number;
+  wait?: number;
   glLoss?: boolean;
 }
 
@@ -65,8 +67,9 @@ export const GAMES: SmokeGame[] = [
   { dir: 'dodge', name: '피구', landscape: true, start: ['#practiceBtn', '#teamGo'] },
   // 땅 가운데를 눌러 짓기 창을 열고 논밭을 짓는다 (테스트 모드는 봇 이웃이 깔린 땅)
   { dir: 'openvillage', name: '빌리지', start: ['canvas#map', 'button.card:has-text(\'논밭\')'] },
-  // Godot 브라우저판 (84MB): 처음이라 다운로드 창이 뜬다 → 받고 나서 시작하면 로그인 화면까지
-  { dir: 'knights', name: '엘리멘탈 나이츠', landscape: true, start: ['#dlBtn', '#dlGo'], play: 15000 },
+  // Godot 브라우저판 (84MB): 처음이라 다운로드 창이 뜬다 → 받고 나서 시작하면 로그인 화면까지.
+  // 84MB 를 조각 280여 개로 받아 브라우저 저장소에 넣는 데 GitHub 검사에서는 몇 초지만, 바쁜 윈도우 컴퓨터에서는 10초에 절반쯤 받는다 → 넉넉히
+  { dir: 'knights', name: '엘리멘탈 나이츠', landscape: true, start: ['#dlBtn', '#dlGo'], play: 15000, wait: 120_000 },
   // 첫 화면에서 시작을 누르면 바로 싸운다 (테스트 모드: 이 기기에만 저장) → 탭을 옮겨 본다
   { dir: 'idle', name: '키우기', start: ['#startBtn', '#tabKnight', '#tabGear', '#tabTrain'] },
   { dir: 'hduel', name: '해피듀얼', start: ['#startBtn', '#summonBtn', '#summonBtn', '#readyBtn'] },
