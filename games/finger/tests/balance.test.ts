@@ -5,6 +5,7 @@ import { levelCost, rewardOf } from '../src/data/growth';
 import { decent } from '../src/game/human';
 import { HEROES, buildConfig, createRun, stageOf, stagesOf, type StageDef } from '../src/sim';
 import { choose } from '../src/game/autopilot';
+import { costMs } from './helpers';
 
 /**
  * 밸런스 곡선 (PRD "밸런스 목표"). 60스테이지 전체는 npm run calib 이 돌리고 표를 찍는다 (수십 초).
@@ -30,7 +31,7 @@ describe('밸런스: 지역 대표 스테이지 (사람 기준)', () => {
     expect(st.par).toBe(parOf(d.turns, a.turns));
     expect(a.turns).toBeLessThanOrEqual(st.par);
     expect(noviceWins(st), '초보 씨앗 셋 중 깬 수').toBeGreaterThanOrEqual(st.region === 1 ? 3 : NOVICE_MIN_WINS);
-  }, 60_000);
+  });
 
   it('보통 사람: 일반 판 20턴 · 보스 판 25턴이 보정 목표', () => {
     expect(TURN_GOAL).toEqual({ normal: 20, boss: 25 });
@@ -38,7 +39,7 @@ describe('밸런스: 지역 대표 스테이지 (사람 기준)', () => {
 
   it('늦은 지역 보스는 레벨 1로 못 깬다', () => {
     for (const id of ['11-5', '12-5']) expect(playWith(stageOf(id)!, 1, partyFor(12), decent).cleared, id).toBe(false);
-  }, 60_000);
+  });
 });
 
 describe('밸런스 곡선 데이터', () => {
@@ -75,8 +76,6 @@ describe('밸런스 곡선 데이터', () => {
 
   it('자동 플레이어 한 수는 수백 ms 안 (늦은 보스 스테이지)', () => {
     const s = createRun(buildConfig({ stage: '12-5', party: partyFor(12), levels: Object.fromEntries(partyFor(12).map((id) => [id, 20])) }));
-    const t0 = performance.now();
-    choose(s);
-    expect(performance.now() - t0).toBeLessThan(400);
+    expect(costMs(() => choose(s))).toBeLessThan(400);
   });
 });

@@ -565,7 +565,7 @@ function showStages(region: number) {
         const open = stageOpen(profile, st.id);
         return `<button class="btn stage-row ${open ? '' : 'locked'} ${st.no === 5 ? 'boss' : ''}" data-id="${st.id}">
             <b>${st.id}</b>
-            <span class="st-mid"><span>${open ? st.name : '🔒 앞 스테이지를 깨면 열려요'}</span>${open && stageNote(st) ? `<small class="st-note">${stageNote(st)}</small>` : ''}${open ? `<small class="st-best" data-best="${st.id}">${bestText(st.id)}</small>` : ''}
+            <span class="st-mid"><span>${open ? st.name : '🔒 앞 스테이지 먼저'}</span>${open && stageNote(st) ? `<small class="st-note">${stageNote(st)}</small>` : ''}${open ? `<small class="st-best" data-best="${st.id}">${bestText(st.id)}</small>` : ''}
               <span class="foes">${foeArts(st)
                 .slice(0, 4)
                 .map((a) => `<img src="${artUrl(a)}" alt="" />`)
@@ -1016,11 +1016,16 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
       <button class="icon-btn" id="pause">⏸</button>
       <div class="hud-mid"><b>${st ? `${daily ? '📅 ' : ''}${st.id} ${st.name}` : '🏯 끝없는 탑'}</b><span id="wave"></span></div>
       ${hintBtn}
+      <span class="coins-pill run-coins" id="run-coins" title="이번 판에 주운 엽전">🪙 0</span>
       <span class="troop-pill" id="turns"></span>
     </div>
     <div class="hint" id="hint" style="visibility:hidden">화면을 누른 채 당겼다 놓으세요</div>`;
   const waveEl = root.querySelector<HTMLElement>('#wave')!;
   const turnsEl = root.querySelector<HTMLElement>('#turns')!;
+  const coinsEl = root.querySelector<HTMLElement>('#run-coins')!;
+  /** 엽전이 날아오는 동안에는 숫자를 잠깐 붙잡아 둔다 (닿을 때 오르게). 닿지 못해도 이 시각이 지나면 맞춘다 */
+  let coinHold = 0;
+  const calm = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   /** 웨이브(층) · 턴 알약 — 판 그림이 뜨기 전에도 빈 알약이 보이지 않게 처음 값을 바로 채운다 */
   const paintHud = (s: RunState) => {
     if (tower) {
@@ -1031,6 +1036,10 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
     const t = hudTurns(s.turn, tower ? 0 : s.cfg.par, s.cfg.maxTurns);
     if (turnsEl.textContent !== t.text) turnsEl.textContent = t.text;
     turnsEl.classList.toggle('over', t.warn);
+    if (performance.now() >= coinHold) {
+      const c = `🪙 ${s.coins.toLocaleString()}`;
+      if (coinsEl.textContent !== c) coinsEl.textContent = c;
+    }
   };
   paintHud(run);
   const { Phaser, GameScene, W, H } = P;
@@ -1157,7 +1166,15 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
     grounds: tower ? (['field', 'bamboo', 'palace', 'underworld'] as const).slice() : undefined,
     hooks: {
       sound: play,
+      coinTarget: () => coinsEl,
+      onCoinLand: () => {
+        coinHold = 0;
+        coinsEl.classList.remove('bump');
+        void coinsEl.offsetWidth;
+        coinsEl.classList.add('bump');
+      },
       onEvents: (ev: SimEvent[]) => {
+        if (!calm && ev.some((e) => e.t === 'pick' && e.kind !== 'heal')) coinHold = performance.now() + 900;
         checkTips(ev);
         if (DEV_ALL) return;
         countEvents(misCounts, ev);

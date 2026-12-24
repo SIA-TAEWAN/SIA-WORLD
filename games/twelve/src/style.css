@@ -267,8 +267,9 @@ button, input { font: inherit; color: inherit; }
 .result .big-stars i.on:nth-child(2) { animation-delay: 520ms; }
 .result .big-stars i.on:nth-child(3) { animation-delay: 790ms; }
 @keyframes star-stamp { from { transform: scale(2.8) rotate(-30deg); opacity: 0; } }
-.lvup { display: inline-block; color: var(--primary); -webkit-text-stroke: 2px var(--outline); paint-order: stroke fill; animation: lvup-pop 700ms cubic-bezier(0.2, 1.6, 0.4, 1) 600ms both; }
-@keyframes lvup-pop { 0% { transform: scale(0.4); opacity: 0; } 55% { transform: scale(1.5); opacity: 1; } 100% { transform: scale(1); } }
+.lvup { display: inline-block; transform-origin: right center; color: var(--primary); -webkit-text-stroke: 2px var(--outline); paint-order: stroke fill; animation: lvup-pop 700ms cubic-bezier(0.2, 1.6, 0.4, 1) 600ms both; }
+/* 오른쪽 끝을 붙잡고 조금만 커진다 (가운데에서 1.5배로 커지면 앞의 경험치 숫자를 덮고 카드 오른쪽 밖으로 잘렸다) */
+@keyframes lvup-pop { 0% { transform: scale(0.4); opacity: 0; } 55% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(1); } }
 .confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 60; }
 .confetti i { position: absolute; top: -16px; width: 9px; height: 14px; border: 2px solid var(--outline); border-radius: 3px; opacity: 0; animation: confetti-fall 1600ms ease-in both; }
 @keyframes confetti-fall { 0% { top: -16px; transform: translateX(0) rotate(0); opacity: 1; } 85% { opacity: 1; } 100% { top: 104%; transform: translateX(var(--dx)) rotate(var(--rot)); opacity: 0; } }

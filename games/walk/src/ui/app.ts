@@ -358,7 +358,7 @@ export function startApp(opts: AppOpts) {
       if (!open) {
         const lk = document.createElement('div');
         lk.className = 'rlock';
-        lk.textContent = '🔒 앞 지역을 깨면 열려요';
+        lk.textContent = '🔒 앞 지역 먼저';
         card.append(lk);
       }
       wrap.append(card);

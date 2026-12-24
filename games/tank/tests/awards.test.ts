@@ -158,14 +158,14 @@ describe('판 끝 상장: 판 진행과 함께', () => {
     expect(pickAwards(m.awards).some((a) => a.id === 'damage')).toBe(true);
     // 집계를 매 턴 지우며 돌려도 판 상태 지문이 같다 (집계는 시뮬레이션에 쓰이지 않는다)
     expect(play(-1, false).stateHash()).toBe(m.stateHash());
-  }, 30_000);
+  });
 
   it('판 상태를 다시 받아도(스냅샷) 집계가 이어진다', () => {
     const a = play();
     const b = play(3);
     expect(b.stateHash()).toBe(a.stateHash());
     expect(b.awards).toEqual(a.awards);
-  }, 30_000);
+  });
 
   it('예전 판본이 보낸 판 상태(집계 없음)도 받아서 0부터 센다', () => {
     const m = new Match(setups(), 'valley', 7);

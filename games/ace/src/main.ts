@@ -362,9 +362,9 @@ function showTitle() {
     <div class="modes">
       <button class="mode arcade" type="button" data-mode="arcade"><span class="ic">✈️</span><span class="tx">아케이드<small>스테이지 1~${LAST_STAGE} · 이어하기 1회</small></span><span class="rt">최고<b>${progress.best[progress.difficulty].toLocaleString()}</b></span></button>
       <button class="mode daily daily-entry" type="button" data-mode="daily"><span class="ic"><img src="${face(dShip)}" alt=""></span><span class="tx">📅 오늘의 도전<small>${SHIPS[dShip].name} · 끝없는 모드 보통 · 모두 같은 판</small></span><span class="rt">${di?.best != null ? `오늘 최고<b>${di.best.toLocaleString()}</b>${di.place ? `${di.place}위 / ${di.total}명` : ''}` : '하루 1등<b>🪙+50</b>'}</span></button>
-      ${mode('🎯', '스테이지 연습', '깬 스테이지를 파워 최대로', `${ALL ? LAST_STAGE : progress.cleared}개 열림`, ALL || MODES.practice(progress), 'practice', '스테이지 1을 깨면 열려요')}
-      ${mode('👹', '보스 러시', `보스 ${RUSH.length}마리 연속 · 목숨 3`, progress.rushBest ? `최단<b>${mmss(progress.rushBest)}</b>` : '', ALL || MODES.bossRush(progress), 'rush', '아케이드를 한 번 끝까지 깨면 열려요')}
-      ${mode('♾️', '끝없는 모드', '점점 빨라지는 적 · 목숨 1', progress.endlessBest ? `최장<b>${mmss(progress.endlessBest)}</b>` : '', ALL || MODES.endless(progress), 'endless', '스테이지 6을 깨면 열려요')}
+      ${mode('🎯', '스테이지 연습', '깬 스테이지를 파워 최대로', `${ALL ? LAST_STAGE : progress.cleared}개 열림`, ALL || MODES.practice(progress), 'practice', '스테이지 1 먼저')}
+      ${mode('👹', '보스 러시', `보스 ${RUSH.length}마리 연속 · 목숨 3`, progress.rushBest ? `최단<b>${mmss(progress.rushBest)}</b>` : '', ALL || MODES.bossRush(progress), 'rush', '아케이드 끝까지 먼저')}
+      ${mode('♾️', '끝없는 모드', '점점 빨라지는 적 · 목숨 1', progress.endlessBest ? `최장<b>${mmss(progress.endlessBest)}</b>` : '', ALL || MODES.endless(progress), 'endless', '스테이지 6 먼저')}
     </div>
     <div class="pills"><span class="pill">✈️ 기체 ${open} / 13</span><button class="pill soundpill" id="soundBtn" type="button" aria-label="소리 설정">⚙️</button></div>
     <div class="panel sia-homemis hidden" id="homeMissions" aria-live="polite"></div>`;
@@ -373,7 +373,7 @@ function showTitle() {
   $('soundBtn').addEventListener('click', openSound);
   $('menu').querySelectorAll<HTMLButtonElement>('.mode').forEach(b => b.addEventListener('click', () => {
     sfx('click');
-    if (b.dataset.need) { toast(b.dataset.need); return; }
+    if (b.dataset.need) { toast(`${b.dataset.need} 깨야 열려요`); return; }
     if (b.dataset.mode === 'daily') { void startDaily(); return; }
     run.mode = b.dataset.mode as Mode;
     showSelect();
@@ -978,6 +978,8 @@ async function boot() {
     strike: boss => sfx('logHit', boss ? { volume: 0.36, rate: 0.72 + Math.random() * 0.15 } : { volume: 0.26, rate: 1.05 + Math.random() * 0.25 }),
     ready: () => { const f = readyThen; readyThen = null; f?.(); },
   }, { seed: 1, ship: progress.ship, difficulty: progress.difficulty, waves: STAGES[0], stage: 1, stress });
+  // 테스트 모드(?local=1, localhost 에서만): 개발용 스크립트가 판을 들여다볼 수 있게 (연출 확인용)
+  if (LOCAL_MODE) (window as unknown as { __ace?: StageScene }).__ace = scene;
   try { const v = Number(localStorage.getItem('ace:sens')); if (v > 0) scene.sens = v; } catch { /* 기본 감도 */ }
   const game = new Phaser.Game({
     type: params.get('canvas') === '1' ? Phaser.CANVAS : Phaser.AUTO,

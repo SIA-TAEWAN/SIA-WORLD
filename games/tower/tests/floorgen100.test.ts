@@ -8,5 +8,5 @@ describe('층 만들기 (51~100층)', () => {
     const seen: Record<string, number> = {};
     for (let seed = 1; seed <= 40; seed++) for (let f = 51; f <= 100; f++) checkFloor(generateFloor(seed * 7919, f), `${seed}:${f}`, seen);
     for (const k of ['rod', 'puff', 'mirror', 'fog', 'bars', 'pit', 'bell', 'gong', 'cold', 'post']) expect(seen[k], k).toBeGreaterThan(0);
-  }, 60_000);
+  });
 });

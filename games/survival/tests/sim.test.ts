@@ -172,7 +172,7 @@ describe('결정성과 풀', () => {
     expect(Array.from(a.state.dmgByWeapon)).toEqual(Array.from(b.state.dmgByWeapon));
     const c = simulate({ seed: 778, char: 'tiger', map: 'field' }, normalPolicy(5), 100);
     expect(c.state.rng).not.toBe(a.state.rng);
-  }, 60000);
+  });
 
   it('오래 돌려도 객체 수가 늘지 않는다 (풀 재사용)', () => {
     const s = createRun({ seed: 3, char: 'rat', map: 'field', upgrades: presetUpgrades(49), startAt: 120 });
@@ -193,5 +193,5 @@ describe('결정성과 풀', () => {
     expect(s.events.length).toBe(48);
     expect(s.cards.length).toBe(3);
     expect(s.weapons.length).toBeLessThanOrEqual(LIMIT.weapons);
-  }, 60000);
+  });
 });

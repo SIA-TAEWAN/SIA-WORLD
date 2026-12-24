@@ -319,8 +319,7 @@ export function showMapSelect() {
     mode = modeLocked(wanted, pick) ? 'normal' : wanted;
     const best = state.profile.endlessBest[pick];
     const hBest = state.profile.hellBest[pick];
-    const name = MAPS.find((m) => m.id === pick)!.name;
-    const lockNote = `🔒 ${esc(name)}${josa(name)} 4분 모드로 클리어하면 열려요`;
+    const lockNote = '🔒 4분 모드 먼저';
     const endlessNote = locked ? lockNote : best ? `죽을 때까지 버텨요 · 내 최고 ${mmss(best.time)}` : '4분 뒤로도 죽을 때까지 버텨요';
     const hellNote = hLocked
       ? lockNote

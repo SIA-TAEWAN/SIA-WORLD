@@ -52,3 +52,17 @@ export function playLikeBrowser(
   }
   return s;
 }
+
+/**
+ * f 를 한 번 돌리는 데 든 시간(ms): 벽시계 시간과 이 프로세스가 실제로 쓴 CPU 시간 중 작은 쪽.
+ * 다른 일로 바쁜 컴퓨터에서는 같은 계산이 CPU 를 기다리느라 벽시계로 열 배 넘게 걸린다 (혼자 40ms → 400~1700ms).
+ * CPU 시간은 기다린 시간을 세지 않는다. 계산이 정말 느려졌으면 두 값이 함께 커져 그대로 걸린다.
+ */
+export function costMs(f: () => void): number {
+  const c0 = process.cpuUsage();
+  const t0 = performance.now();
+  f();
+  const wall = performance.now() - t0;
+  const cpu = process.cpuUsage(c0);
+  return Math.min(wall, (cpu.user + cpu.system) / 1000);
+}

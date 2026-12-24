@@ -101,5 +101,5 @@ describe('맵 경계 (ARENA)', () => {
       expect(r.time).toBeGreaterThan(30);
       expect(out, m.id).toBe(0);
     }
-  }, 60000);
+  });
 });

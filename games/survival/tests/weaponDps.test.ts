@@ -25,7 +25,7 @@ describe('무기 12종의 세기', () => {
     for (const id of SIX) dps.push(await dpsOf(id, 1));
     const mean = dps.reduce((a, b) => a + b, 0) / dps.length;
     for (const d of dps) expect(Math.abs(d / mean - 1)).toBeLessThan(0.15);
-  }, 120000);
+  });
 
   it('레벨마다 세지고, 같은 레벨끼리도 ±15% 안이다', async () => {
     // policy.ts 의 dpsTable() 과 같은 표 (준비된 무기 전부 × 모든 레벨)를 무기·레벨마다 쉬어 가며 만든다
@@ -43,7 +43,7 @@ describe('무기 12종의 세기', () => {
       const mean = col.reduce((a, b) => a + b, 0) / col.length;
       for (const d of col) expect(Math.abs(d / mean - 1)).toBeLessThan(0.15);
     }
-  }, 240000);
+  });
 
   it('진화 무기 7종은 5레벨보다 두 배 넘게 세고, 2차 4종의 세기는 처음 3종의 범위 안이다', async () => {
     const dps: Record<string, number> = {};
@@ -56,5 +56,5 @@ describe('무기 12종의 세기', () => {
       expect(dps[e.result], e.result).toBeGreaterThanOrEqual(Math.min(...first));
       expect(dps[e.result], e.result).toBeLessThanOrEqual(Math.max(...first));
     }
-  }, 240000);
+  });
 });

@@ -20,7 +20,7 @@ import { kstHour } from '../scenes/sky';
 import { duration, esc, num, screen, sfx, sound, stage, toast } from './app';
 import { DPR } from './dpr';
 import { MATGO, css } from '../theme';
-import { bump, confetti, flyTo } from './fx';
+import { bump, calm, confetti, flyTo } from './fx';
 import { artUrl, fishIcon, icon, menuIcon, specialsIcon, titleIcon } from './icons';
 import { bonusOf, claimable, face, requestsPanel, residentsPanel, workersBox } from './people';
 import { eventsPanel, eventsTodo, festMax, gainHtml, gainText, raidEndHtml, storyHtml, type EventTab, type EventsView } from './events';
@@ -193,6 +193,47 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
 
   // ───────────────────────── HUD ─────────────────────────
 
+  /**
+   * 자원 숫자 굴리기 (보여 주기만): 자원 줄은 통째로 다시 그리므로, 방금까지 보이던 값을 기억해 두었다가
+   * 새로 그린 알약의 글자만 새 값까지 짧게 올린다 (내린다). 움직임 줄이기 설정이면 바로 바꾼다.
+   */
+  const rolls = new Map<string, { shown: number; from: number; to: number; t0: number }>();
+  let rollRaf = 0;
+  const ROLL_MS = 450;
+  function rollPills() {
+    const now = performance.now();
+    const seen = new Set<string>();
+    for (const pill of $('#res').querySelectorAll<HTMLElement>('.pill[data-res]')) {
+      const k = pill.dataset.res!;
+      const b = pill.querySelector('b');
+      if (!b) continue;
+      seen.add(k);
+      const r = state.profile.resources;
+      const to = k === 'spec' ? specTotal(r) : Math.floor(r[k as keyof typeof r] ?? 0);
+      const o = rolls.get(k);
+      if (!o || calm()) rolls.set(k, { shown: to, from: to, to, t0: now });
+      else {
+        if (o.to !== to) { o.from = o.shown; o.to = to; o.t0 = now; }
+        if (o.shown !== o.to) b.textContent = num(o.shown);
+      }
+    }
+    for (const k of rolls.keys()) if (!seen.has(k)) rolls.delete(k);
+    if (!rollRaf && [...rolls.values()].some((o) => o.shown !== o.to)) rollRaf = requestAnimationFrame(rollStep);
+  }
+  function rollStep(now: number) {
+    rollRaf = 0;
+    let more = false;
+    for (const [k, o] of rolls) {
+      if (o.shown === o.to) continue;
+      const u = Math.min(1, Math.max(0, (now - o.t0) / ROLL_MS));
+      o.shown = u >= 1 ? o.to : Math.round(o.from + (o.to - o.from) * (1 - (1 - u) ** 3));
+      const b = root.querySelector(`#res .pill[data-res="${k}"] b`);
+      if (b) b.textContent = num(o.shown);
+      if (o.shown !== o.to) more = true;
+    }
+    if (more) rollRaf = requestAnimationFrame(rollStep);
+  }
+
   function paintHud() {
     const p = state.profile;
     $('#lv').textContent = String(p.level);
@@ -209,6 +250,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
         .concat(specTotal(p.resources) > 0 ? [`<div class="pill" data-res="spec" title="특산품 (${SPECIALTIES.filter((k) => p.resources[k] > 0).map((k) => `${RES_NAME[k]} ${num(p.resources[k])}`).join(' · ')})">${specialsIcon()}<b>${num(specTotal(p.resources))}</b></div>`] : [])
         // 창고 · 번영도는 한 묶음 (좁은 화면에서 번영도만 혼자 다음 줄로 내려가지 않게)
         .join('') + `<div class="caps"><div class="cap">창고 ${num(cap)}</div><div class="cap pros" title="번영도">🏵 ${num(p.prosperity)}</div></div>` + (feasting(state, api.now()) ? `<div class="cap feast" id="feasttx"></div>` : '');
+    rollPills();
     $('#sia').textContent = num(state.sia);
     const todo = claimable(state);
     $('#reqdot').textContent = String(todo);

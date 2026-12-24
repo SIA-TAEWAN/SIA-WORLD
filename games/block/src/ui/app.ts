@@ -398,8 +398,9 @@ export function startApp(opts: AppOpts) {
     });
     if (newBest && !waiting) { const sc = el('score'); sc?.classList.add('stamp'); }
     if (waiting) rollResult(st);
-    // 최고 기록: 색종이 (한 판에 한 번)
-    if (newBest && !partyDone) { partyDone = true; confetti($('overlay')); }
+    // 최고 기록: 색종이 (한 판에 한 번). 기록 확인이 끝난 뒤에만 — 기기 어림으로 먼저 터뜨리면 서버가 거절한 판에도 터진다
+    // (기기에서만 하는 판 · 연결이 끊겨 보관한 판은 답이 바로 와서 곧바로 터진다)
+    if (newBest && !waiting && !partyDone) { partyDone = true; confetti($('overlay')); }
     if (mv?.gained) sfx('coin', { delay: 300 });
   }
   /** 결과 창이 처음 뜰 때: 점수 · 지운 줄 · 콤보가 굴러 올라간다 (기록 확인이 끝나 다시 그릴 때는 그대로) */

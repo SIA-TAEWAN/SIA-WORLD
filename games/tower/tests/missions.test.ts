@@ -55,7 +55,7 @@ describe('시아의탑 미션 표 · 고르기', () => {
     expect(seen.size).toBe(MISSIONS.pool.length);
     expect(fnv('tower-mission:2026-12-07:0')).not.toBe(fnv('block-mission:2026-12-07:0'));
   });
-  it('SQL _mission_const(\'tower\') = TS 표 (보상 · 통계 · 최댓값 통계 · 미션)', { timeout: 30_000 }, () => {
+  it('SQL _mission_const(\'tower\') = TS 표 (보상 · 통계 · 최댓값 통계 · 미션)', () => {
     // _mission_const 의 'tower' 줄은 공용 마이그레이션이 넣는다 — 줄이 생기면 TS 표와 같아야 한다 (없으면 서버는 미션을 세지 않는다)
     const body = lastDef('_mission_const');
     const m = body.match(/when 'tower' then '([^']+)'::jsonb/);
@@ -163,5 +163,5 @@ describe('시아의탑 층 통계 (다시 돌린 결과에서)', () => {
     const today = await api.missions();
     expect(today.coins).toBe(r.missions!.coins);
     expect(today.list.map((m) => m.have)).toEqual(r.missions!.list.map((m) => m.have));
-  }, 60_000);
+  });
 });

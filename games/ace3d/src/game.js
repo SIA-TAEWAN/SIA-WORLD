@@ -2653,8 +2653,8 @@ export function startGame(ctx) {
         b.className = 'mission' + (ok ? '' : ' locked') + (best[i] ? ' done' : '');
         b.disabled = !ok;
         t.textContent = `${i + 1}. ${m.n}`;
-        d.textContent = ok ? m.d : '앞 임무를 완료하면 열려요';
-        s.textContent = !ok ? '잠김' : best[i] ? `완료 · ${best[i].toLocaleString()}` : '출격 가능';
+        d.textContent = ok ? m.d : '';
+        s.textContent = !ok ? '🔒 앞 임무 먼저' : best[i] ? `완료 · ${best[i].toLocaleString()}` : '출격 가능';
         b.append(t, d, s);
         b.onclick = () => openBrief(i);
         return b;

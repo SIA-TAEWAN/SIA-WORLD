@@ -3,6 +3,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TEST_TIMEOUT, quietRpcTimeout } from '../../scripts/vitest-load.ts';
 
 /** HAPPY WORLD 저장소 최상위 (games/tower 에서 두 단계 위) */
 const WORLD = fileURLToPath(new URL('../..', import.meta.url));
@@ -52,12 +53,14 @@ const BUILD = (process.env.GITHUB_SHA ?? '').slice(0, 12) || Date.now().toString
 
 export default defineConfig(({ command }) => ({
   base: command === 'serve' ? '/games/tower/' : './',
-  plugins: [siaWorldDev()],
+  plugins: [siaWorldDev(), quietRpcTimeout()],
   define: { __TOWER_BUILD__: JSON.stringify(BUILD) },
   build: { chunkSizeWarningLimit: 2000 },
   // 봇이 실제로 층을 오르는 시험(한 파일 1~2분)은 GitHub 검사에서 시아의탑이 직접 바뀐 PR 에서만 돈다 (ci.yml SLOW_TESTS).
   // 내 컴퓨터의 npm test 는 늘 전부 돈다.
+  // 시험: 바쁜 컴퓨터에서도 깨지지 않게 — 제한 시간 · vitest 의 잘못된 경보 (scripts/vitest-load.ts)
   test: {
+    testTimeout: TEST_TIMEOUT,
     exclude: process.env.CI && !process.env.SLOW_TESTS
       ? [...configDefaults.exclude, 'tests/bot.test.ts', 'tests/climb*.test.ts', 'tests/novice.test.ts']
       : configDefaults.exclude,

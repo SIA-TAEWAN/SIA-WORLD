@@ -1,7 +1,9 @@
+/// <reference types="vitest/config" />
 import { defineConfig, type Plugin } from 'vite';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MAX_WORKERS, TEST_TIMEOUT, quietRpcTimeout } from '../../scripts/vitest-load.ts';
 
 /** HAPPY WORLD 저장소 최상위 (games/village 에서 두 단계 위) */
 const WORLD = fileURLToPath(new URL('../..', import.meta.url));
@@ -48,8 +50,10 @@ function siaWorldDev(): Plugin {
 // 배포: https://<owner>.github.io/SIA-WORLD/games/village/ (상대 경로로 빌드해서 어느 주소에 올려도 동작)
 export default defineConfig(({ command }) => ({
   base: command === 'serve' ? '/games/village/' : './',
-  plugins: [siaWorldDev()],
+  plugins: [siaWorldDev(), quietRpcTimeout()],
   // 규칙(rules · 수치)은 supabase/functions/_shared/village 에 있다 (서버 village-action 과 같이 쓴다) → 저장소 최상위까지 읽게 한다
   server: { fs: { allow: [WORLD] } },
   build: { chunkSizeWarningLimit: 2000 },
+  // 시험: 바쁜 컴퓨터에서도 깨지지 않게 — 제한 시간 · 한꺼번에 도는 수 · vitest 의 잘못된 경보 (scripts/vitest-load.ts)
+  test: { testTimeout: TEST_TIMEOUT, maxWorkers: MAX_WORKERS },
 }));

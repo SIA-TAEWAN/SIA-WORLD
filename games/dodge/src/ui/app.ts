@@ -257,7 +257,7 @@ export function startApp(ctx: AppCtx) {
       const cap = YOKAI[t.members[0]];
       return `<button class="lgt ${next ? 'next' : ''} ${locked ? 'locked' : ''}" type="button" data-n="${n}" ${locked ? 'disabled' : ''}>
         <span class="no">${n}</span>${won ? '<span class="won">이김</span>' : ''}
-        <img src="${yokaiUrl(cap.img!) ?? ''}" alt="" /><b>${t.emoji} ${esc(t.name)}</b><small>${locked ? '앞 팀을 이기면 열려요' : esc(t.desc)}</small></button>`;
+        <img src="${yokaiUrl(cap.img!) ?? ''}" alt="" /><b>${t.emoji} ${esc(t.name)}</b><small>${locked ? '🔒 앞 팀 먼저' : esc(t.desc)}</small></button>`;
     }).join('');
     $('lgNote').textContent = `${LEVEL_NAME[opt.level]} ${lv.cleared}/8${lv.champs ? ` · 우승 ${lv.champs}번` : ''} · 리그 ${info.leagueWins}승${info.leagueWins < 6 ? ' (다음 승리에 새 선수)' : ''}${lv.cleared >= 8 ? ' · 1번 팀부터 새 도전' : ''}${opt.level === 'easy' ? ' · 랭킹은 보통부터' : ''}`;
   }

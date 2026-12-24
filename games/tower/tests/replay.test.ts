@@ -72,7 +72,7 @@ describe('한 층 다시 돌리기 = 기기와 똑같은 결과', () => {
       expect(v.data).toEqual(dev.data);
       expect(v.ticks).toBe(s.tick);
       expect(v.cleared).toBe(dev.end === 'clear' ? start.floor : null);
-    }, 60_000);
+    });
   }
 
   it('층 안 저장 (save): 메뉴에서 바꾼 것까지 그대로, 층은 그대로', () => {
@@ -81,7 +81,7 @@ describe('한 층 다시 돌리기 = 기기와 똑같은 결과', () => {
     if (s.over) return; // 봇이 25초 안에 깼으면 볼 것 없음
     const v = verifyRun(wire(start), 5, log, 'save');
     expect(v.data).toEqual({ ...clone(s.data), floor: 5 });
-  }, 60_000);
+  });
 });
 
 describe('고친 기록 · 거짓 결과는 거절', () => {

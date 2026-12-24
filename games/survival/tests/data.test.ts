@@ -75,7 +75,7 @@ describe('밸런스 시험 틀', () => {
     expect(r.time).toBeLessThanOrEqual(240);
     expect(r.kills).toBeGreaterThan(10);
     expect(r.level).toBeGreaterThan(1);
-  }, 60000);
+  });
 
   it('강화 0에서는 들판을 끝까지 버티기 어렵고, 강화가 많으면 더 오래 버틴다', () => {
     const base = average({ char: 'tiger', map: 'field' }, 5);
@@ -84,5 +84,5 @@ describe('밸런스 시험 틀', () => {
     expect(base.time).toBeLessThan(200);
     expect(strong.time).toBeGreaterThan(base.time);
     expect(base.clearRate).toBeLessThan(0.5);
-  }, 120000);
+  });
 });

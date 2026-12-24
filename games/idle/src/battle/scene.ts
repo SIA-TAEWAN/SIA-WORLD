@@ -434,14 +434,14 @@ class Battle extends Phaser.Scene {
     img.setScale(k * 0.55).setRotation((Math.random() - 0.5) * 0.9);
     this.tweens.add({ targets: img, scale: k, alpha: 0, duration: 240, ease: 'Cubic.easeOut', onComplete: () => img.destroy() });
   }
-  private float(text: string, x: number, y: number, color: string, size: number, big = false): void {
+  private float(text: string, x: number, y: number, color: string, size: number, big = false, hold = 420): void {
     y -= Math.random() * 22 * this.u; // 여러 명이 같이 때려도 숫자가 한자리에 겹치지 않게
     const t = this.add.text(x + (Math.random() - 0.5) * 44 * this.u, y, text, {
       fontFamily: 'Pretendard, sans-serif', fontStyle: 'bold', fontSize: `${Math.round(size * this.u)}px`, color, stroke: '#2a1640', strokeThickness: Math.round(4 * this.u),
     }).setOrigin(0.5, 1).setDepth(25);
     if (big) t.setScale(1.5);
     this.tweens.add({ targets: t, y: y - 34 * this.u, scale: 1, duration: big ? 300 : 200, ease: 'Back.easeOut' });
-    this.tweens.add({ targets: t, alpha: 0, delay: 420, duration: 260, onComplete: () => t.destroy() });
+    this.tweens.add({ targets: t, alpha: 0, delay: hold, duration: 260, onComplete: () => t.destroy() });
   }
   private say(text: string, color: number, sec: number): void {
     this.banner?.destroy();
@@ -562,7 +562,8 @@ class Battle extends Phaser.Scene {
         if (regionIndex(real.stage) !== regionIndex(this.lastStage)) this.hooks.cheer?.('region', regionOf(real.stage).name);
         else if (!this.banner) {
           const lead = this.heroes[this.heroes.length - 1];
-          this.float('STAGE UP', lead.x, this.feetY - this.H * 0.36, '#9cf27a', 16, true);
+          // 머리 바로 위에 (더 위는 스테이지 이름 띠에 가려 안 보인다), 읽을 수 있을 만큼 크게 · 조금 더 오래
+          this.float('STAGE UP', lead.x, this.feetY - this.H * 0.24, '#9cf27a', 24, true, 900);
           this.burst(lead.x, this.feetY - this.H * 0.3, 'star', 0xc8ff8a, this.H * 0.22);
         }
       }

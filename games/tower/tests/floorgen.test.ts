@@ -80,7 +80,7 @@ describe('층 만들기', () => {
     const seen: Record<string, number> = {};
     for (let seed = 1; seed <= 40; seed++) for (let f = 1; f <= 50; f++) checkFloor(generateFloor(seed * 7919, f), `${seed}:${f}`, seen);
     for (const k of ['post', 'bell', 'gong', 'pit', 'cold']) expect(seen[k], k).toBeGreaterThan(0);
-  }, 60_000);
+  });
 
   it('51~100층에도 적이 있다 (구역마다 적 · 정예 · 보스)', () => {
     for (const f of [51, 55, 60, 75, 89, 100]) {

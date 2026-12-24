@@ -250,6 +250,22 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.fadeOut(this.calm ? 120 : 300, ...INK);
   }
 
+  /** 다음 층을 열지 못했다: 어두워진 화면을 다시 밝힌다 (어두워진 적이 없으면 그대로) */
+  fadeBack() {
+    const cam = this.cameras.main;
+    const fx = cam.fadeEffect;
+    if (fx.direction && (fx.isRunning || fx.isComplete)) cam.fadeIn(this.calm ? 120 : 300, ...INK);
+  }
+
+  /** 화면 번쩍임 — 처음 진하기(0~1)를 정한다 (화면 한 장이 통째로 색으로 덮이지 않게). 움직임 줄이기면 하지 않는다 */
+  private glow(ms: number, r: number, g: number, b: number, alpha: number) {
+    if (this.calm) return;
+    const cam = this.cameras.main;
+    if (cam.flashEffect.isRunning) return;
+    cam.flashEffect.alpha = alpha;
+    cam.flash(ms, r, g, b);
+  }
+
   /** 화면 흔들기 (월드 px · 밀리초). 더 센 흔들림이 걸려 있으면 그대로 둔다 */
   private jolt(px: number, ms: number) {
     if (this.calm) return;
@@ -668,12 +684,12 @@ export class GameScene extends Phaser.Scene {
               this.ring(b.x, b.y, 8, 70, COLOR.white, 0.6);
               this.ring(b.x, b.y, 4, 48, COLOR.primary, 0.75);
               this.jolt(7, 420);
-              if (!this.calm) this.cameras.main.flash(260, 255, 255, 255);
+              this.glow(260, 255, 255, 255, 0.8);
             });
           }
           phaserFx(this, 'confetti', this.run.p.x, this.run.p.y - 30, { scale: 0.7, depth: PFX_DEPTH });
           this.jolt(5, 300);
-          if (!this.calm) this.cameras.main.flash(180, 255, 255, 255);
+          this.glow(180, 255, 255, 255, 0.6);
           break;
         }
         case 'level': {
@@ -684,7 +700,7 @@ export class GameScene extends Phaser.Scene {
           this.time.delayedCall(120, () => this.ring(0, -BODY_UP, 6, 46, COLOR.white, 0.6, true));
           phaserFx(this, 'heal', p.x, p.y + 6, { scale: 0.6, depth: PFX_DEPTH });
           phaserFx(this, 'confetti', p.x, p.y - 26, { scale: 0.5, depth: PFX_DEPTH });
-          if (!this.calm) this.cameras.main.flash(160, 255, 236, 160);
+          this.glow(160, 255, 236, 160, 0.45);
           break;
         }
         case 'gate':
