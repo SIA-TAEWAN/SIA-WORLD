@@ -13,13 +13,15 @@ import {
   dayOf, dgFight, dowOf, isBossStage, maxStage, pickupOf, seasonOf, stageFight, stageLevel, dgLevel, towerFight, weekOf,
   type Fight, type Spec,
 } from './data.ts';
+import { EV, cleanCfg, cleanReward, dgMul, evDefault, isWeekend, openOn, pullsClaimOn, pullsOn, type EvCfg } from './events.ts';
 
 export class RuleError extends Error {}
 const no = (m: string): never => { throw new RuleError(m); };
 
 export interface Char { u: number; c: string; st: number; lv: number; tr: number; lk: number; g: [number, number, number] }
 export interface Gear { u: number; g: string; p: number; lk: number }
-export interface Reward { dia?: number; gold?: number; exp?: number; stone?: number; tc?: number; tg?: number; hsel?: number; gear?: string[]; chars?: string[] }
+/** pick = 전설 보스 선택권 (pickC) */
+export interface Reward { dia?: number; gold?: number; exp?: number; stone?: number; tc?: number; tg?: number; hsel?: number; pick?: number; gear?: string[]; chars?: string[] }
 export interface Mail { i: number; t: string; r: Reward; at: number }
 export interface Run { k: 'stage' | 'tower' | 'dg'; id: number; tier: number; seed: number; my: (Spec | null)[]; at: number; v: number }
 export interface HsState {
@@ -47,10 +49,15 @@ export interface HsState {
   pkg: number;
   nb: number[];
   story: number[];
+  /** 이벤트 진행: 오픈 출석(id = 그 이벤트의 시작 시각 · 받은 횟수 · 마지막으로 받은 날) · 누적 뽑기(id · 횟수 · 받은 단계) · 복귀 선물을 받은 시각 */
+  ev: { open: { id: number; n: number; day: number }; pulls: { id: number; n: number; got: number[] }; back: number };
+  /** 서버가 동작마다 적어 주는 이벤트 설정 (기간) */
+  evc: EvCfg;
 }
-/** 서버가 넣어 주는 우편 (주간 탑 순위 보상) */
-export interface Grant { id: number; title: string; dia: number }
-export interface Ctx { now: number; rnd: () => number; sia?: number; inbox?: Grant[] }
+/** 서버가 넣어 주는 우편 (주간 탑 순위 보상은 dia, 쿠폰은 reward) */
+export interface Grant { id: number; title: string; dia?: number; reward?: unknown }
+/** ev = 서버의 이벤트 설정 (없으면 상태에 적힌 것을 그대로 둔다) */
+export interface Ctx { now: number; rnd: () => number; sia?: number; inbox?: Grant[]; ev?: unknown }
 export interface ActionResult { state: HsState; spend: number; out: Record<string, unknown>; took: number[] }
 
 export const ACTIONS = [
@@ -58,6 +65,7 @@ export const ACTIONS = [
   'equip', 'unequip', 'autoEquip', 'autoEquipTeam', 'enh', 'enhAll', 'team', 'saveTeam', 'loadTeam',
   'start', 'finish', 'quit', 'sweep', 'sweepBuy', 'dgSweep', 'attend', 'attendTotal', 'mission', 'missionAll',
   'ach', 'achAll', 'dex', 'dexAll', 'mail', 'mailAll', 'pass', 'passBuy', 'buyDia', 'buySub', 'buyPkg', 'newbie', 'story',
+  'evOpen', 'evPulls', 'coupon',
 ] as const;
 export type ActionId = (typeof ACTIONS)[number];
 export const isAction = (a: unknown): a is ActionId => typeof a === 'string' && (ACTIONS as readonly string[]).includes(a);
@@ -80,6 +88,7 @@ export function newState(now: number): HsState {
     dm: { p: [0, 0, 0, 0, 0], c: [0, 0, 0, 0, 0], all: 0 }, wm: { p: [0, 0, 0, 0], c: [0, 0, 0, 0], all: 0 },
     cnt: {}, ach: {}, dex: {}, dexGot: {}, gdex: {}, mail: [],
     pass: { xp: 0, f: 0, n: 0, p: 0, bn: 0, bp: 0 }, sub: { n: 0, p: 0, nd: 0, pd: 0 }, pkg: 0, nb: [], story: [],
+    ev: { open: { id: 0, n: 0, day: 0 }, pulls: { id: 0, n: 0, got: [] }, back: 0 }, evc: evDefault(),
   };
 }
 /** 저장된 상태를 읽는다: 없는 칸은 새 상태의 값으로 채운다 (칸이 늘어도 옛 저장을 읽을 수 있게) */
@@ -98,6 +107,15 @@ export function cleanState(raw: unknown, now: number): HsState {
   s.chars = s.chars.filter((c) => c && CHAR[c.c]);
   s.gears = s.gears.filter((g) => g && GEAR[g.g]);
   if (s.run && s.run.v !== HS_RULES) s.run = null;
+  const e = (r.ev && typeof r.ev === 'object' ? r.ev : {}) as Record<string, unknown>;
+  const eo = (e.open && typeof e.open === 'object' ? e.open : {}) as Record<string, unknown>;
+  const ep = (e.pulls && typeof e.pulls === 'object' ? e.pulls : {}) as Record<string, unknown>;
+  s.ev = {
+    open: { id: n0(eo.id), n: Math.min(Math.max(Math.floor(n0(eo.n)), 0), EV.open.rewards.length), day: n0(eo.day) },
+    pulls: { id: n0(ep.id), n: Math.max(Math.floor(n0(ep.n)), 0), got: Array.isArray(ep.got) ? ep.got.filter((x): x is number => Number.isSafeInteger(x)) : [] },
+    back: n0(e.back),
+  };
+  s.evc = cleanCfg(r.evc);
   return s;
 }
 
@@ -123,8 +141,9 @@ export const subOn = (s: HsState, k: 'n' | 'p', now: number): boolean => s.sub[k
 export const sweepMax = (s: HsState, now: number): number =>
   K.sweepDay + s.sweep.bought * K.sweepBuyN + (subOn(s, 'n', now) ? K.subN.sweep : 0) + (subOn(s, 'p', now) ? K.subP.sweep : 0);
 export const dgMax = (s: HsState, now: number): number => K.dgDay + (subOn(s, 'p', now) ? K.subP.dg : 0);
-export const dgOpenToday = (kind: number, day: number): boolean => (DG[kind].days as readonly number[]).includes(dowOf(day));
-export const isWeekend = (day: number): boolean => dowOf(day) === 0 || dowOf(day) === 6;
+/** 주말(이벤트)에는 세 던전이 모두 열린다 */
+export const dgOpenToday = (kind: number, day: number): boolean => (DG[kind].days as readonly number[]).includes(dowOf(day)) || isWeekend(day);
+export { isWeekend };
 /** 열린 스테이지인가: 앞 스테이지를 깼어야 한다 */
 export const stageOpen = (s: HsState, id: number): boolean => id === 0 || (id > 0 && id < STAGES && s.stars[id - 1] > 0);
 export const towerOpen = (s: HsState): boolean => s.stars[K.towerOpen - 1] > 0;
@@ -193,6 +212,21 @@ export const NEWBIE: NewbieDef[] = [
 export const newbieDay = (s: HsState, now: number): number => dayOf(now) - dayOf(s.born) + 1;
 export const towerWeekDia = (best: number): number => (best >= 100 ? 80 : best >= 50 ? 60 : best >= 30 ? 40 : best >= 10 ? 20 : 0);
 
+// ── 이벤트 (숫자 · 기간은 events.ts) ──
+/** 지금 설정의 오픈 출석 진행 (이벤트가 새로 잡혔으면 처음부터) */
+export const evOpenSt = (s: HsState): { id: number; n: number; day: number } => (s.ev.open.id === s.evc.open ? s.ev.open : { id: s.evc.open, n: 0, day: 0 });
+/** 오늘 오픈 출석을 받을 수 있나 */
+export const evOpenReady = (s: HsState, now: number): boolean => {
+  const st = evOpenSt(s);
+  return !!s.starter && openOn(s.evc, now) && st.n < EV.open.rewards.length && st.day !== dayOf(now);
+};
+export const evPullsSt = (s: HsState): { id: number; n: number; got: number[] } => (s.ev.pulls.id === s.evc.pulls[0] ? s.ev.pulls : { id: s.evc.pulls[0], n: 0, got: [] });
+/** 받을 수 있는 누적 뽑기 단계가 있나 */
+export const evPullsReady = (s: HsState, now: number): boolean => {
+  const st = evPullsSt(s);
+  return pullsClaimOn(s.evc, now) && EV.pulls.steps.some((x, i) => st.n >= x.need && !st.got.includes(i));
+};
+
 // ── 상태 바꾸기 ──
 function addChar(s: HsState, c: string): boolean {
   if (!CHAR[c]) no('bad char');
@@ -208,13 +242,13 @@ function addGear(s: HsState, g: string): void {
 }
 export function give(s: HsState, r: Reward): void {
   s.dia += r.dia ?? 0; s.gold += r.gold ?? 0; s.exp += r.exp ?? 0; s.stone += r.stone ?? 0;
-  s.tc += r.tc ?? 0; s.tg += r.tg ?? 0; s.hsel += r.hsel ?? 0;
+  s.tc += r.tc ?? 0; s.tg += r.tg ?? 0; s.hsel += r.hsel ?? 0; s.pickC += r.pick ?? 0;
   for (const g of r.gear ?? []) addGear(s, g);
   for (const c of r.chars ?? []) addChar(s, c);
 }
 const merge = (a: Reward, b: Reward): Reward => ({
   dia: (a.dia ?? 0) + (b.dia ?? 0), gold: (a.gold ?? 0) + (b.gold ?? 0), exp: (a.exp ?? 0) + (b.exp ?? 0), stone: (a.stone ?? 0) + (b.stone ?? 0),
-  tc: (a.tc ?? 0) + (b.tc ?? 0), tg: (a.tg ?? 0) + (b.tg ?? 0), hsel: (a.hsel ?? 0) + (b.hsel ?? 0),
+  tc: (a.tc ?? 0) + (b.tc ?? 0), tg: (a.tg ?? 0) + (b.tg ?? 0), hsel: (a.hsel ?? 0) + (b.hsel ?? 0), pick: (a.pick ?? 0) + (b.pick ?? 0),
   gear: [...(a.gear ?? []), ...(b.gear ?? [])], chars: [...(a.chars ?? []), ...(b.chars ?? [])],
 });
 function post(s: HsState, t: string, r: Reward, now: number): void {
@@ -256,6 +290,11 @@ export function advance(s: HsState, now: number): void {
   if (season !== s.season) { s.season = season; s.pass = { xp: 0, f: 0, n: 0, p: 0, bn: 0, bp: 0 }; }
   const old = now - K.mailDays * 86_400_000;
   if (s.mail.some((m) => m.at < old)) s.mail = s.mail.filter((m) => m.at >= old);
+  // 복귀 선물: 마지막으로 한 날(s.at, 서버 시각)에서 며칠 넘게 지났으면 우편 한 통. 받은 시각을 적어 한동안은 다시 주지 않는다
+  if (s.starter && dayOf(now) - dayOf(s.at) >= EV.back.days && now - s.ev.back >= EV.back.coolDays * 86_400_000) {
+    s.ev.back = now;
+    post(s, '돌아온 모험가 선물', { ...EV.back.r }, now);
+  }
   if (now > s.at) s.at = now;
 }
 
@@ -313,7 +352,7 @@ function stageLoot(id: number, rnd: () => number): Reward {
   return { gold: lv * 100, exp: lv * 2, gear: dropGear(rnd) };
 }
 export function dgLoot(kind: number, tier: number, day: number, rnd: () => number): Reward {
-  const lv = dgLevel(tier), x = isWeekend(day) ? 2 : 1;
+  const lv = dgLevel(tier), x = dgMul(day);
   if (kind === 0) return { gold: lv * 100 * 10 * x };
   if (kind === 1) return { exp: lv * 2 * 10 * x };
   const gear: string[] = [];
@@ -364,9 +403,17 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
   const out: Record<string, unknown> = {};
   const took: number[] = [];
   advance(s, now);
+  if (ctx.ev !== undefined) s.evc = cleanCfg(ctx.ev);
   for (const g of ctx.inbox ?? []) {
-    if (!Number.isSafeInteger(g.id) || !(g.dia > 0)) continue;
-    post(s, String(g.title).slice(0, 40), { dia: Math.min(100000, Math.floor(g.dia)) }, now);
+    if (!g || !Number.isSafeInteger(g.id)) continue;
+    // 쿠폰 등은 reward (아는 칸만 · 상한까지), 탑 순위 보상은 dia
+    // 우편함이 가득하면 다음에 받는다 (안 받은 옛 우편을 밀어내지 않게)
+    if (s.mail.length >= 100) break;
+    let r: Reward = g.reward && typeof g.reward === 'object' ? cleanReward(g.reward) : {};
+    if (!Object.keys(r).length && typeof g.dia === 'number' && g.dia > 0) r = { dia: Math.min(100000, Math.floor(g.dia)) };
+    // 줄 것이 없는 줄은 받은 것으로 친다 (받을 줄 20개 자리를 계속 차지하지 않게)
+    if (!Object.keys(r).length) { took.push(g.id); continue; }
+    post(s, String(g.title).slice(0, 40), r, now);
     took.push(g.id);
   }
   const pay = (coin: number): void => { if (ctx.sia !== undefined && ctx.sia < coin) no('no coins'); spend += coin; };
@@ -409,6 +456,8 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
         s.dia -= cost;
       }
       out.pulls = kind === 'c' ? pullChars(s, n, rnd) : pullGears(s, n, rnd);
+      // 누적 뽑기 이벤트: 기간 안에 다이아 · 뽑기권으로 뽑은 횟수 (처음 무료 10번은 세지 않는다)
+      if (pullsOn(s.evc, now)) { const st = evPullsSt(s); s.ev.pulls = { id: st.id, n: Math.min(999999, st.n + n), got: st.got.slice() }; }
       break;
     }
     case 'pick': {
@@ -634,6 +683,7 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
         s.dg.used[run.id]++;
         s.dg.best[run.id] = Math.max(s.dg.best[run.id], run.tier);
         r = dgLoot(run.id, run.tier, s.day, rnd);
+        if (dgMul(s.day) > 1) out.x2 = true;
         add(s, 'dg'); dm(s, 1); wm(s, 1);
       }
       give(s, r);
@@ -669,6 +719,7 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
       const r = dgLoot(kind, tier, s.day, rnd);
       give(s, r); add(s, 'dg'); dm(s, 1); wm(s, 1);
       out.reward = r;
+      if (dgMul(s.day) > 1) out.x2 = true;
       break;
     }
     case 'attend': {
@@ -817,6 +868,30 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
       if (!s.story.includes(i)) s.story.push(i);
       break;
     }
+    case 'evOpen': {
+      needStarted();
+      if (!openOn(s.evc, now)) no('ended');
+      const st = evOpenSt(s);
+      if (st.n >= EV.open.rewards.length || st.day === s.day) no('already');
+      s.ev.open = { id: st.id, n: st.n + 1, day: s.day };
+      const r = { ...EV.open.rewards[st.n] };
+      give(s, r); out.reward = r; out.n = st.n + 1;
+      break;
+    }
+    case 'evPulls': {
+      const i = int(args[0]);
+      const step = EV.pulls.steps[i] ?? no('bad args');
+      if (!pullsClaimOn(s.evc, now)) no('ended');
+      const st = evPullsSt(s);
+      if (st.got.includes(i)) no('already');
+      if (st.n < step.need) no('not ready');
+      s.ev.pulls = { id: st.id, n: st.n, got: [...st.got, i] };
+      const r = { ...step.r };
+      give(s, r); out.reward = r;
+      break;
+    }
+    // 쿠폰: 글자 확인 · 한 번만 쓰기 · 횟수 제한은 서버(SQL hsummon_coupon_redeem)가 하고, 보상은 서버 우편(inbox)으로 온다. 규칙은 그 우편을 받아 넣기만 한다
+    case 'coupon': break;
     default: no('bad action');
   }
   return { state: s, spend, out, took };
@@ -839,6 +914,7 @@ export function dots(s: HsState, now: number): Record<string, boolean> {
     newbie: nbDay <= K.newbieDays && NEWBIE.some((d, i) => !s.nb.includes(i) && nbDay >= i + 1 && d.goals.every((g) => g.ok(s))),
     fuse: s.chars.some((a) => canFuse(a) && s.chars.some((m) => canFeed(s, a, m))),
     pick: s.pickC > 0 || s.pickG > 0 || s.hsel > 0,
+    event: evOpenReady(s, now) || evPullsReady(s, now),
   };
 }
 export { Battle };

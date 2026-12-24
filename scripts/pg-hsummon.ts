@@ -4,6 +4,8 @@
  *   - 닫힌 게임은 관리자만 · 기기(authenticated)는 두 함수와 표를 못 건드린다 · 버전이 다르면 'conflict'
  *   - 해피코인은 쓰기만: 모자라면 'no coins' 이고 상태도 저장되지 않는다, 산 만큼만 지갑에서 빠진다
  *   - 탑 최고 층 · 이번 주 오른 층이 랭킹에 (관리자 제외), 주간 정산은 한 번만 · 보상은 서버 우편 → 게임 우편으로 한 번만
+ *   - 이벤트 (*_hsummon_events.sql): 기간 설정(관리자만) → 규칙, 쿠폰(한 번만 · 기간 · 전체 횟수 · 틀린 입력 제한 · 기기는 못 본다),
+ *     늦은 정산(주마다 한 번) · 관리자 제외, 복귀 선물은 한 번만, SQL 에 옮겨 적은 숫자가 규칙(events.ts)과 같은지
  *
  *   node --experimental-strip-types scripts/pg-hsummon.ts <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)
@@ -76,6 +78,7 @@ const one = async (sql: string, params: unknown[] = []): Promise<any> => ((await
 
 
 import { K, weekOf, dayOf } from '../supabase/functions/_shared/hsummon/data.ts';
+import { EV, towerPrize } from '../supabase/functions/_shared/hsummon/events.ts';
 import { autoPlay } from '../supabase/functions/_shared/hsummon/battle.ts';
 import { cleanState, fightOf, newState, runAction, type ActionId, type HsState } from '../supabase/functions/_shared/hsummon/rules.ts';
 
@@ -97,7 +100,7 @@ async function step(u: string, action: ActionId, args: unknown[] = [], at?: numb
   const loaded = await svc('select public.hsummon_load($1) r', [u]);
   const now = at ?? Number(loaded.now);
   const before = loaded.state ? cleanState(loaded.state, now) : newState(now);
-  const r = runAction(before, action, args, { now, rnd, sia: Number(loaded.sia), inbox: loaded.inbox });
+  const r = runAction(before, action, args, { now, rnd, sia: Number(loaded.sia), inbox: loaded.inbox, ev: loaded.ev ?? null });
   const saved = await svc('select public.hsummon_commit($1, $2, $3, $4, $5) r', [u, loaded.version, JSON.stringify(r.state), r.spend, r.took]);
   return { state: r.state, out: r.out, sia: saved.sia, version: saved.version };
 }
@@ -201,9 +204,159 @@ const dia0 = r.state.dia;
 r = await step(a, 'mailAll');
 ok(r.state.dia >= dia0 + 100 && r.state.mail.length === 0, '우편을 받으면 다이아가 들어온다');
 
+// ---------- 이벤트: SQL 에 옮겨 적은 숫자 = 규칙 ----------
+{
+  const cap = (await one('select public._hsummon_reward_cap() r')) as Record<string, number>, want = EV.coupon.cap as Record<string, number>;
+  ok(Object.keys(cap).sort().join() === Object.keys(want).sort().join() && Object.keys(want).every((k) => cap[k] === want[k]), '보상 상한: SQL _hsummon_reward_cap = 규칙 EV.coupon.cap');
+}
+{
+  const places = [1, 2, 3, 4, 10, 11];
+  const sql = await Promise.all(places.map((p) => one('select public._hsummon_week_prize($1) r', [p])));
+  ok(places.every((p, i) => Number(sql[i]) === towerPrize(p)), `탑 순위 다이아: SQL _hsummon_week_prize = 규칙 towerPrize (${sql.join(' · ')})`);
+}
+
+// ---------- 이벤트 기간: 관리자만 정하고, 규칙이 상태에 적는다 ----------
+const iso = (ms: number) => new Date(ms).toISOString();
+const nowMs = Number((await svc('select public.hsummon_load($1) r', [a])).now);
+ok(JSON.stringify((await svc('select public.hsummon_load($1) r', [a])).ev) === JSON.stringify({ open: 0, pulls: [0, 0] }), '처음에는 모든 이벤트가 꺼져 있다');
+r = await step(a, 'ping');
+ok(r.state.evc.open === 0 && (() => { try { runAction(cleanState(r.state, nowMs), 'evOpen', [], { now: nowMs, rnd }); return false; } catch (e) { return (e as Error).message === 'ended'; } })(), '꺼져 있으면 오픈 출석을 받을 수 없다');
+ok((await err(a, `select public.admin_hsummon_set_event('open', now()) r`)).includes('not admin'), '이벤트 기간: 관리자가 아니면 거절');
+ok((await err(a, 'select public.admin_hsummon_events() r')).includes('not admin'), '이벤트 설정 보기도 관리자만');
+ok((await err(boss, `select public.admin_hsummon_set_event('nope', now()) r`)).includes('bad value'), '모르는 이벤트 이름 거절');
+ok((await err(boss, `select public.admin_hsummon_set_event('pulls', now(), now() - interval '1 day') r`)).includes('bad value'), '끝이 시작보다 앞이면 거절');
+const openAt = nowMs - 3_600_000;
+const setOpen = await as(boss, `select public.admin_hsummon_set_event('open', $1::timestamptz) r`, [iso(openAt)]);
+ok(setOpen.open === openAt && (await as(boss, 'select public.admin_hsummon_events() r')).open === openAt, '관리자가 오픈 출석을 켠다 (ms 로 저장)');
+r = await step(a, 'evOpen');
+ok(r.state.evc.open === openAt && r.out.n === 1 && r.state.ev.open.n === 1, '켜지면 다음 동작부터 상태에 적히고 받을 수 있다');
+{
+  let msg = '';
+  try { await step(a, 'evOpen'); } catch (e) { msg = (e as Error).message; }
+  ok(msg === 'already' && (await svc('select public.hsummon_load($1) r', [a])).state.ev.open.n === 1, '같은 날 다시 보내면 already (저장도 안 된다)');
+}
+const pFrom = nowMs - 3_600_000, pTo = nowMs + 7 * 86_400_000;
+await as(boss, `select public.admin_hsummon_set_event('pulls', $1::timestamptz, $2::timestamptz) r`, [iso(pFrom), iso(pTo)]);
+await patch(a, (s) => { s.tc = 30; });
+r = await step(a, 'pull', ['c', 10, true]);
+r = await step(a, 'pull', ['c', 10, true]);
+r = await step(a, 'pull', ['c', 10, true]);
+ok(r.state.ev.pulls.n === 30 && r.state.ev.pulls.id === pFrom, '누적 뽑기: 기간 안의 뽑기를 서버 상태에서 센다');
+r = await step(a, 'evPulls', [0]);
+ok(r.state.ev.pulls.got.length === 1 && r.state.tc === EV.pulls.steps[0].r.tc, '30번 보상을 받는다');
+{
+  // 기기가 옛 상태(받기 전)로 다시 저장하려 해도 버전이 달라 conflict
+  const stale = await svc('select public.hsummon_load($1) r', [a]);
+  await step(a, 'ping');
+  ok((await svcErr('select public.hsummon_commit($1, $2, $3, $4, $5) r', [a, stale.version, JSON.stringify(stale.state), 0, []])).includes('conflict'), '옛 버전으로는 저장되지 않는다 (동시에 두 번 받기 없음)');
+}
+await as(boss, `select public.admin_hsummon_set_event('open', null) r`);
+await as(boss, `select public.admin_hsummon_set_event('pulls', null) r`);
+ok(JSON.stringify(await as(boss, 'select public.admin_hsummon_events() r')) === JSON.stringify({ open: 0, pulls: [0, 0] }), '끄면 0 으로 돌아간다');
+
+// ---------- 쿠폰 ----------
+const far = iso(nowMs + 30 * 86_400_000);
+for (const q of [`select public.hsummon_coupon_redeem('${a}', 'HAPPY-TEST') r`, 'select count(*) r from public.hsummon_coupons', 'select count(*) r from public.hsummon_coupon_uses', 'select count(*) r from public.hsummon_coupon_tries']) {
+  ok(/permission denied/.test(await err(a, q)), `기기는 못 부른다 · 못 읽는다: ${q.slice(0, 52)}`);
+}
+ok((await err(a, `select public.admin_hsummon_coupon('HAPPY-TEST', '테스트', '{"dia": 10}'::jsonb, $1::timestamptz) r`, [far])).includes('not admin'), '쿠폰 만들기: 관리자가 아니면 거절');
+ok((await err(a, 'select public.admin_hsummon_coupons() r')).includes('not admin'), '쿠폰 목록도 관리자만');
+for (const [why, code, reward, exp, want] of [
+  ['짧은 글자', 'AB', '{"dia": 10}', far, 'bad code'], ['이상한 글자', 'A B;--', '{"dia": 10}', far, 'bad code'],
+  ['모르는 칸', 'HAPPY-X1', '{"sia": 10}', far, 'bad reward'], ['상한 초과', 'HAPPY-X2', `{"dia": ${EV.coupon.cap.dia + 1}}`, far, 'bad reward'],
+  ['음수', 'HAPPY-X3', '{"dia": -1}', far, 'bad reward'], ['소수', 'HAPPY-X4', '{"tc": 1.5}', far, 'bad reward'], ['빈 보상', 'HAPPY-X5', '{}', far, 'bad reward'],
+  ['캐릭터를 주는 보상', 'HAPPY-X6', '{"chars": ["b_sky"]}', far, 'bad reward'], ['지난 만료', 'HAPPY-X7', '{"dia": 10}', iso(nowMs - 1000), 'bad expiry'],
+] as const) {
+  ok((await err(boss, 'select public.admin_hsummon_coupon($1, $2, $3::jsonb, $4::timestamptz) r', [code, '테스트', reward, exp])).includes(want), `쿠폰 만들기 거절: ${why} → ${want}`);
+}
+const made = await as(boss, 'select public.admin_hsummon_coupon($1, $2, $3::jsonb, $4::timestamptz) r', [' happy-test ', '테스트 쿠폰', '{"dia": 100, "tc": 3, "pick": 1}', far]);
+ok(made.code === 'HAPPY-TEST', '관리자가 쿠폰을 만든다 (대문자로)');
+ok((await err(boss, 'select public.admin_hsummon_coupon($1, $2, $3::jsonb, $4::timestamptz) r', ['HAPPY-TEST', '또', '{"dia": 1}', far])).includes('coupon exists'), '같은 글자로 또 만들 수 없다');
+ok((await svcErr(`insert into public.hsummon_coupons (code, title, reward, expires_at) values ('HAND-MADE', '손으로', '{"dia": 999999}'::jsonb, now() + interval '1 day')`)).includes('violates check'), '손으로 넣는 줄도 보상 상한을 넘으면 막힌다 (표의 check)');
+ok((await svcErr(`insert into public.hsummon_coupons (code, title, reward, expires_at) values ('lower', '손으로', '{"dia": 1}'::jsonb, now() + interval '1 day')`)).includes('violates check'), '손으로 넣는 줄도 글자 꼴을 지켜야 한다');
+const use = (u: string, code: string) => svc('select public.hsummon_coupon_redeem($1, $2) r', [u, code]);
+const grants = async (u: string, kind = 'coupon') => Number(await one('select count(*)::int r from public.hsummon_grants where user_id = $1 and kind = $2', [u, kind]));
+// 틀린 입력 5번 → 잠깐 막힘 (맞는 글자도)
+{
+  const tries: string[] = [];
+  for (const c of ['NOPE-1', 'NOPE-2', "x' or 1=1 --", '', 'NOPE-5']) tries.push((await use(a, c)).error);
+  ok(tries.every((e) => e === 'bad coupon'), '없는 쿠폰 · 이상한 글자: bad coupon');
+  ok((await use(a, 'HAPPY-TEST')).error === 'coupon wait' && (await grants(a)) === 0, '5번 틀리면 맞는 글자도 잠시 막힌다 (coupon wait) · 아무것도 주지 않는다');
+  ok((await use(b, 'HAPPY-TEST')).ok === true, '다른 사람은 그대로 쓸 수 있다 (계정마다 센다)');
+  await db.exec(`update public.hsummon_coupon_tries set at = at - interval '11 minutes'`);
+}
+const u1 = await use(a, 'happy-test ');
+ok(u1.ok === true && u1.title === '테스트 쿠폰', '10분 뒤에는 다시 된다 · 소문자 · 빈칸도 같은 쿠폰');
+ok((await use(a, 'HAPPY-TEST')).error === 'coupon used' && (await use(a, 'HAPPY-TEST')).error === 'coupon used' && (await grants(a)) === 1, '같은 계정은 한 번만 (coupon used) · 서버 우편도 한 통');
+ok(Number(await one(`select used r from public.hsummon_coupons where code = 'HAPPY-TEST'`)) === 2, '쓴 횟수 2 (두 사람)');
+{
+  const inbox = (await svc('select public.hsummon_load($1) r', [a])).inbox;
+  ok(inbox.length === 1 && inbox[0].reward.dia === 100 && inbox[0].reward.pick === 1, '다음 읽기에 쿠폰 우편이 온다 (보상은 서버의 표에서)');
+  r = await step(a, 'coupon', ['HAPPY-TEST']);
+  ok(r.state.mail.some((m) => m.t === '테스트 쿠폰' && m.r.dia === 100 && m.r.tc === 3 && m.r.pick === 1), '규칙이 게임 우편에 넣는다');
+  ok((await svc('select public.hsummon_load($1) r', [a])).inbox.length === 0, '한 번만 (delivered)');
+  const before = r.state;
+  r = await step(a, 'mailAll');
+  ok(r.state.dia === before.dia + 100 && r.state.tc === before.tc + 3 && r.state.pickC === before.pickC + 1 && r.state.mail.length === 0, '우편을 받으면 다이아 · 뽑기권 · 전설 선택권이 들어온다');
+  r = await step(a, 'coupon', ['HAPPY-TEST']);
+  ok(r.state.mail.length === 0 && r.state.dia === before.dia + 100, '쿠폰 동작을 다시 보내도 더 오지 않는다');
+}
+// 전체 횟수 · 시작 전 · 만료 · 끄기
+await as(boss, 'select public.admin_hsummon_coupon($1, $2, $3::jsonb, $4::timestamptz, 1) r', ['ONE-ONLY', '선착순', '{"dia": 10}', far]);
+ok((await use(a, 'ONE-ONLY')).ok === true && (await use(b, 'ONE-ONLY')).error === 'coupon ended' && (await grants(b)) === 1, '전체 1번짜리: 두 번째 사람은 coupon ended');
+await as(boss, 'select public.admin_hsummon_coupon($1, $2, $3::jsonb, $4::timestamptz, null, $5::timestamptz) r', ['NOT-YET', '예약', '{"dia": 10}', far, iso(nowMs + 86_400_000)]);
+ok((await use(b, 'NOT-YET')).error === 'bad coupon', '아직 시작 전인 쿠폰은 없는 것과 같다');
+await as(boss, 'select public.admin_hsummon_coupon($1, $2, $3::jsonb, $4::timestamptz) r', ['GONE-SOON', '곧 끝', '{"dia": 10}', far]);
+await db.exec(`update public.hsummon_coupons set starts_at = now() - interval '2 days', expires_at = now() - interval '1 second' where code = 'GONE-SOON'`);
+ok((await use(b, 'GONE-SOON')).error === 'coupon expired', '기간이 지난 쿠폰: coupon expired');
+ok((await err(a, `select public.admin_hsummon_coupon_off('HAPPY-TEST') r`)).includes('not admin'), '쿠폰 끄기도 관리자만');
+const c3 = await signUp('hsumc');
+await svc('select public.hsummon_load($1) r', [c3]);
+const offList = await as(boss, `select public.admin_hsummon_coupon_off('HAPPY-TEST') r`);
+ok(offList.some((c: Row) => c.code === 'HAPPY-TEST' && c.used === 2) && (await use(c3, 'HAPPY-TEST')).error === 'coupon expired', '관리자가 끄면 바로 만료 (목록에 쓴 횟수가 보인다)');
+ok((await db.query(`select 1 from public.hsummon_grants where kind = 'coupon' group by user_id, ref having count(*) > 1`)).rows.length === 0, '쿠폰 우편은 사람 · 쿠폰마다 하나뿐');
+ok((await svcErr(`insert into public.hsummon_grants (user_id, kind, ref, title, reward) values ($1, 'coupon', 'HAPPY-TEST', 'x', '{"dia": 1}'::jsonb)`, [a])).includes('duplicate'), '같은 쿠폰 우편을 손으로 또 넣어도 막힌다 (unique)');
+await db.exec(`update public.app_settings set value = 'false'::jsonb where key = 'game_open:hsummon'`);
+ok((await svcErr('select public.hsummon_coupon_redeem($1, $2) r', [a, 'ONE-ONLY'])).includes('game closed'), '닫힌 게임에서는 쿠폰도 못 쓴다');
+await db.exec(`update public.app_settings set value = 'true'::jsonb where key = 'game_open:hsummon'`);
+
+// ---------- 탑 주간 정산: 늦게 돌아도 주마다 한 번, 관리자 제외 ----------
+ok(Number(await one(`select count(*)::int r from public.hsummon_grants where user_id = $1`, [boss])) === 0, '관리자는 순위 보상을 받지 않는다 (가장 많이 올랐어도)');
+{
+  const cur = Number(await one('select public._hsummon_week(now()) r'));
+  // 정산이 두 주 밀렸다: a 는 3주 전에, b 는 2주 전에 올랐고 관리자도 올랐다
+  await db.query('update public.hsummon_profiles set week = $2, week_gain = 4, week_at = now(), pweek = 0, pweek_gain = 0 where user_id = $1', [a, cur - 3]);
+  await db.query('update public.hsummon_profiles set week = $2, week_gain = 2, week_at = now(), pweek = $3, pweek_gain = 6, pweek_at = now() where user_id = $1', [b, cur - 2, cur - 3]);
+  await db.query('update public.hsummon_profiles set week = $2, week_gain = 99, week_at = now() where user_id = $1', [boss, cur - 2]);
+  ok(Number(await one('select public._hsummon_settle_due() r')) === 3, '밀린 두 주를 한꺼번에 정산 (3통: 3주 전 2명 + 2주 전 1명)');
+  const late = (await db.query(`select g.week, g.place, g.dia, p.nickname from public.hsummon_grants g join public.profiles p on p.id = g.user_id where g.kind = 'tower' and g.week in ($1, $2) order by g.week, g.place`, [cur - 3, cur - 2])).rows as Row[];
+  ok(late.length === 3 && late[0].nickname === 'hsumb' && late[0].dia === 100 && late[1].nickname === 'hsuma' && late[1].dia === 70 && late[2].nickname === 'hsumb' && late[2].week === cur - 2 && late[2].dia === 100, '주마다 따로 순위를 낸다 (앞에 활동한 주의 기록 pweek 도 본다)');
+  ok(Number(await one('select public._hsummon_settle_due() r')) === 0 && Number(await one('select public._hsummon_settle_due() r')) === 0, '다시 돌려도 더 주지 않는다');
+  ok(Number(await one(`select count(*)::int r from public.hsummon_grants where user_id = $1`, [boss])) === 0, '늦은 정산에서도 관리자는 뺀다');
+  await db.query('update public.hsummon_profiles set week = $2, week_gain = 9 where user_id = $1', [a, cur - 20]);
+  ok(Number(await one('select public._hsummon_settle_due() r')) === 0, '너무 오래된 주(8주 넘음)는 정산하지 않는다');
+  ok((await db.query('select 1 from public.hsummon_grants where kind = $1 group by user_id, week having count(*) > 1', ['tower'])).rows.length === 0, '순위 우편은 사람 · 주마다 하나뿐');
+  r = await step(b, 'ping');
+  ok(r.state.mail.filter((m) => /주간 1위/.test(m.t)).length === 2 && (await svc('select public.hsummon_load($1) r', [b])).inbox.length === 0, '밀린 순위 우편 두 통이 게임 우편함에 한 번씩 들어온다');
+}
+
+// ---------- 복귀 선물: 서버 시각으로, 한 번만 ----------
+{
+  const t = Number((await svc('select public.hsummon_load($1) r', [a])).now);
+  r = await step(a, 'ping', [], t + 8 * 86_400_000);
+  const gifts = (s: HsState) => s.mail.filter((m) => m.t === '돌아온 모험가 선물').length;
+  ok(gifts(r.state) === 1 && r.state.mail.some((m) => m.r.dia === EV.back.r.dia && m.r.tc === EV.back.r.tc), '8일 쉬다 오면 복귀 선물 한 통');
+  r = await step(a, 'ping', [], t + 8 * 86_400_000 + 1000);
+  r = await step(a, 'ping', [], t + 17 * 86_400_000);
+  ok(gifts(r.state) === 1, '다시 불러도 · 곧 또 쉬다 와도 한 통뿐 (30일 안)');
+  r = await step(a, 'ping');
+  ok(gifts(r.state) === 1 && r.state.at >= t + 17 * 86_400_000, '시각이 앞으로 돌아가도 더 주지 않는다 (마지막 시각은 뒤로 가지 않는다)');
+}
+
 // ---------- 캐릭터 삭제 ----------
 await db.query('delete from public.profiles where id = $1', [b]);
 ok(Number(await one('select count(*)::int r from public.hsummon_profiles where user_id = $1', [b])) === 0 && Number(await one('select count(*)::int r from public.hsummon_grants where user_id = $1', [b])) === 0, '프로필을 지우면 같이 지워진다');
+ok(Number(await one('select count(*)::int r from public.hsummon_coupon_uses where user_id = $1', [b])) === 0 && Number(await one('select count(*)::int r from public.hsummon_coupon_tries where user_id = $1', [b])) === 0, '쿠폰 기록도 같이 지워진다');
 
 console.log(`\n${checks - fails}/${checks} 통과`);
 process.exit(fails ? 1 : 0);

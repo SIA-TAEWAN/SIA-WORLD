@@ -1,4 +1,5 @@
-import { RuleError, cleanState, newState, runAction, type ActionId, type HsState } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
+import { RuleError, cleanState, newState, runAction, type ActionId, type Grant, type HsState } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
+import { cleanCfg, couponCode, type EvCfg } from '../../../../supabase/functions/_shared/hsummon/events.ts';
 import { LOCAL_MODE, params } from './local';
 import { worldSupabase } from './world';
 
@@ -58,7 +59,13 @@ async function createSupabaseApi(): Promise<HsApi> {
  * 테스트 모드: 같은 규칙으로 이 기기(localStorage)에만 저장한다. 해피코인은 시험용 1,000개. 주소 옵션 (주소에 붙어 있는 동안 불러올 때마다 적용 — 한 번 쓰고 지운다):
  *   &reset=1 처음부터 · &skip=1d 그만큼 지난 것처럼 (s · m · h · d) · &dia=3000 · &gold=100000 · &clear=20 스테이지 20개를 별 3개로
  *   &all=1 캐릭터 41종 모두 · &level=40 가진 캐릭터 모두 그 레벨 · &seed=7 뽑기 · 전투 씨앗 고정
+ *   이벤트 기간 (서버에서는 관리자 설정): &evopen=-2d 오픈 출석이 이틀 전에 시작 (2d = 이틀 뒤 시작) · &evpulls=-1d 누적 뽑기가 하루 전에 시작해 7일 동안 · off 로 끔
+ *   쿠폰 (서버에서는 표 hsummon_coupons — 여기 것은 이 테스트 모드에만 있다): LOCAL-TEST 되는 것 · LOCAL-OLD 기간이 지난 것
  */
+const LOCAL_COUPONS: Record<string, { title: string; reward: Record<string, number>; expired?: boolean }> = {
+  'LOCAL-TEST': { title: '테스트 쿠폰', reward: { dia: 50, tc: 1 } },
+  'LOCAL-OLD': { title: '지난 쿠폰', reward: { dia: 1 }, expired: true },
+};
 function createLocalApi(): HsApi {
   const KEY = 'sia:hsummon:local';
   let skew = Number(localStorage.getItem(KEY + ':skew')) || 0;
@@ -82,8 +89,21 @@ function createLocalApi(): HsApi {
   if (skip) skew += Number(skip[1]) * { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[skip[2] as 's' | 'm' | 'h' | 'd'];
   state.dia += n('dia'); state.gold += n('gold');
   for (let i = 0; i < Math.min(70, n('clear')); i++) state.stars[i] = 3;
+  // 이벤트 기간: 주소 옵션이 있으면 그때의 시각 기준으로 정해 저장해 둔다 (다시 불러와도 같은 이벤트)
+  let ev: EvCfg = cleanCfg(null);
+  try { if (!reset) ev = cleanCfg(JSON.parse(localStorage.getItem(KEY + ':ev') ?? 'null')); } catch { /* 기본값 */ }
+  for (const k of ['evopen', 'evpulls'] as const) {
+    if (!params.has(k)) continue;
+    const m = /^(-?\d+(?:\.\d+)?)([smhd])$/.exec(params.get(k) ?? '');
+    const at = m ? Math.floor(now() + Number(m[1]) * { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[m[2] as 's' | 'm' | 'h' | 'd']) : 0;
+    if (k === 'evopen') ev = { ...ev, open: at }; else ev = { ...ev, pulls: at ? [at, at + 7 * 86_400_000] : [0, 0] };
+  }
+  let couponFails = 0;
+  const usedCoupons = (): string[] => { try { const v = JSON.parse(localStorage.getItem(KEY + ':coupons') ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+  if (reset) localStorage.removeItem(KEY + ':coupons');
   const save = () => {
     try {
+      localStorage.setItem(KEY + ':ev', JSON.stringify(ev));
       localStorage.setItem(KEY, JSON.stringify(state));
       localStorage.setItem(KEY + ':sia', String(sia));
       localStorage.setItem(KEY + ':skew', String(skew));
@@ -95,9 +115,22 @@ function createLocalApi(): HsApi {
     now,
     async act(action, args = []) {
       const copy: HsState = JSON.parse(JSON.stringify(state));
+      // 쿠폰: 서버의 hsummon_coupon_redeem 을 흉내 낸다 (없는 글자 · 지난 것 · 이미 쓴 것 · 여러 번 틀림) — 보상은 서버 우편(inbox)으로
+      const inbox: Grant[] = [];
+      if (action === 'coupon') {
+        if (couponFails >= 5) throw new ApiError('coupon wait');
+        const code = couponCode(args[0]);
+        const c = LOCAL_COUPONS[code];
+        if (!c) { couponFails++; throw new ApiError('bad coupon'); }
+        if (c.expired) throw new ApiError('coupon expired');
+        const used = usedCoupons();
+        if (used.includes(code)) throw new ApiError('coupon used');
+        try { localStorage.setItem(KEY + ':coupons', JSON.stringify([...used, code])); } catch { /* 이번 것만 */ }
+        inbox.push({ id: copy.nid, title: c.title, reward: c.reward });
+      }
       let r;
       try {
-        r = runAction(copy, action, JSON.parse(JSON.stringify(args)), { now: now(), rnd, sia });
+        r = runAction(copy, action, JSON.parse(JSON.stringify(args)), { now: now(), rnd, sia, inbox, ev });
       } catch (e) {
         if (e instanceof RuleError) throw new ApiError(e.message);
         throw e;

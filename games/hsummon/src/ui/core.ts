@@ -23,12 +23,16 @@ const FAILS: Record<string, string> = {
   'no entry': '오늘 횟수를 다 썼어요', locked: '아직 열리지 않았어요', 'bag full': '가방이 가득 찼어요. 캐릭터나 장비를 정리해 주세요', 'max level': '더 올릴 수 없어요',
   'not ready': '아직 조건이 안 됐어요', 'bad material': '재료로 쓸 수 없어요', 'same char': '같은 캐릭터는 한 팀에 한 명만', 'empty team': '팀에 한 명은 있어야 해요',
   already: '이미 받았어요', nothing: '받을 것이 없어요', 'need starter': '먼저 기사를 골라 주세요', 'no run': '진행 중인 전투가 없어요', 'no pick': '선택권이 없어요',
+  ended: '끝난 이벤트예요', 'bad coupon': '없는 쿠폰이에요', 'coupon used': '이미 쓴 쿠폰이에요. 우편함을 확인해 주세요', 'coupon expired': '기간이 지난 쿠폰이에요',
+  'coupon ended': '모두 소진된 쿠폰이에요', 'coupon wait': '여러 번 틀렸어요. 10분 뒤에 다시 해 주세요',
   'game closed': '지금은 닫혀 있는 게임이에요', 'need login': '다시 로그인해 주세요', conflict: '다른 기기에서 바뀌었어요. 다시 해 주세요', 'no char': '없는 캐릭터예요', 'no gear': '없는 장비예요',
 };
 let toastT = 0;
 export function showToast(html: string, ms = 1800): void {
   const t = $('#toast');
   t.innerHTML = html;
+  // 창이 떠 있으면 위쪽에 (창 아래의 버튼을 가리지 않게)
+  t.classList.toggle('top', popOpen());
   t.classList.add('show');
   clearTimeout(toastT);
   toastT = window.setTimeout(() => t.classList.remove('show'), ms);
@@ -52,6 +56,7 @@ export function call(action: ActionId, args: unknown[] = [], quiet = false): Pro
     } catch (e) {
       if (e instanceof ApiError && e.message === 'need login') G.d.needLogin();
       if (!quiet) showToast(e instanceof ApiError ? FAILS[e.message] ?? '처리하지 못했어요' : '연결이 불안정해요. 잠시 뒤에 다시 해 주세요', 2600);
+      if (!quiet) G.d.sfx('ui_deny');
       return null;
     } finally {
       G.busy = false;
@@ -67,6 +72,7 @@ export function call(action: ActionId, args: unknown[] = [], quiet = false): Pro
 const overlay = (): HTMLElement => $('#overlay');
 let onClose: (() => void) | null = null;
 export function closePop(): void {
+  if (popOpen()) G.d.sfx('ui_close');
   overlay().classList.add('hidden');
   overlay().innerHTML = '';
   setScene(overlay(), undefined);
@@ -87,6 +93,7 @@ export function pop(html: string, opts: { wide?: boolean; lock?: boolean; closed
   setScene(o, opts.scene);
   // 새로 뜨는 창만 탄성 있게 튀어나온다 (같은 창을 다시 그릴 때는 가만히). 다시 그릴 때는 읽던 자리를 지킨다
   const fresh = o.classList.contains('hidden');
+  if (fresh && !opts.lock) G.d.sfx('ui_open');
   const top = fresh ? 0 : o.querySelector('.popin')?.scrollTop ?? 0;
   o.innerHTML = `<div class="pop panel${opts.wide ? ' wide' : ''}${fresh ? ' in' : ''}${opts.tint ? ' t-' + opts.tint : ''}">${opts.lock ? '' : `<button class="xbtn" data-close type="button" aria-label="닫기"><img alt="" src="${icon('close')}" /></button>`}<div class="popin">${html}</div></div>`;
   o.classList.remove('hidden');
@@ -125,16 +132,17 @@ export const SLOT_IC = ['weapon', 'armor', 'ring'];
 export const seg = (name: string, items: [string, string, string?][], cur: string): string =>
   `<div class="seg" role="tablist">${items.map(([id, label, icn]) => `<button class="segb${id === cur ? ' on' : ''}" type="button" role="tab" aria-selected="${id === cur}" data-${name}="${id}">${icn ? ic(icn) : ''}<span>${label}</span></button>`).join('')}</div>`;
 export function onSeg(root: ParentNode, name: string, f: (id: string) => void): void {
-  for (const b of root.querySelectorAll<HTMLElement>(`[data-${name}]`)) b.onclick = () => { G.d.sfx('button'); f(b.dataset[name]!); };
+  for (const b of root.querySelectorAll<HTMLElement>(`[data-${name}]`)) b.onclick = () => { G.d.sfx('ui_tab'); f(b.dataset[name]!); };
 }
 export const CUR: Record<string, { name: string; img: string }> = {
   dia: { name: '다이아', img: icon('dia') }, gold: { name: '골드', img: ITEM.coin }, exp: { name: '경험치 물약', img: ITEM.potion_small }, stone: { name: '강화석', img: icon('stone') },
-  tc: { name: '캐릭터 뽑기권', img: icon('tc') }, tg: { name: '장비 뽑기권', img: icon('tg') }, hsel: { name: '영웅 선택권', img: icon('hsel') }, sia: { name: '해피코인', img: icon('happycoin') },
+  tc: { name: '캐릭터 뽑기권', img: icon('tc') }, tg: { name: '장비 뽑기권', img: icon('tg') }, hsel: { name: '영웅 선택권', img: icon('hsel') }, pick: { name: '전설 보스 선택권', img: icon('hsel') }, sia: { name: '해피코인', img: icon('happycoin') },
 };
 export const cur = (k: string, v: number | string): string => `<span class="cv"><img alt="${CUR[k].name}" src="${CUR[k].img}" />${typeof v === 'number' ? num(v) : v}</span>`;
 /** 큰 보상 칸 (출석 · 패스 · 신규 7일): 그림 위에 수 */
 export function rewardTiles(r: Reward): string {
   const out: string[] = [];
+  if (r.pick) out.push(`<span class="rt g2"><img alt="${CUR.pick.name}" src="${CUR.pick.img}" /><b>전설 ${r.pick}</b></span>`);
   for (const k of ['dia', 'gold', 'exp', 'stone', 'tc', 'tg', 'hsel'] as const) if (r[k]) out.push(`<span class="rt"><img alt="${CUR[k].name}" src="${CUR[k].img}" /><b>${r[k]! >= 10000 ? num(r[k]! / 1000) + 'k' : num(r[k]!)}</b></span>`);
   for (const g of r.gear ?? []) out.push(`<span class="rt"><img alt="${GEAR[g].name}" src="${ITEM[GEAR[g].art]}" /><b>1</b></span>`);
   for (const c of r.chars ?? []) out.push(`<span class="rt"><img alt="${CHAR[c].name}" src="${faceOf(c)}" /><b>1</b></span>`);
@@ -142,6 +150,7 @@ export function rewardTiles(r: Reward): string {
 }
 export function rewardHtml(r: Reward): string {
   const out: string[] = [];
+  if (r.pick) out.push(`<span class="cv g2"><img alt="${CUR.pick.name}" src="${CUR.pick.img}" />전설 선택권 ${r.pick}</span>`);
   for (const k of ['dia', 'gold', 'exp', 'stone', 'tc', 'tg', 'hsel'] as const) if (r[k]) out.push(cur(k, r[k]!));
   for (const g of r.gear ?? []) out.push(`<span class="cv g${GEAR[g].grade}"><img alt="" src="${ITEM[GEAR[g].art]}" />${GEAR[g].name}</span>`);
   for (const c of r.chars ?? []) out.push(`<span class="cv"><img alt="" src="${faceOf(c)}" />${CHAR[c].name}</span>`);
@@ -150,7 +159,7 @@ export function rewardHtml(r: Reward): string {
 /** 보상 알림: 골드와 다이아는 위쪽 재화 줄로 날아간다 */
 export function gotToast(r: Reward | undefined): void {
   if (!r) return;
-  showToast(rewardHtml(r), 2200); G.d.sfx('coin');
+  showToast(rewardHtml(r), 2200); G.d.sfx(r.dia ? 'get_dia' : r.tc || r.tg || r.hsel || r.pick ? 'get_ticket' : 'coin');
   if (r.dia) flyTo(document.querySelector('#curDia'), CUR.dia.img, Math.min(6, 2 + Math.floor(r.dia / 20)));
   if (r.gold) flyTo(document.querySelector('#curGold'), CUR.gold.img, 4);
 }

@@ -1,8 +1,9 @@
 import './style.css';
 import { LOCAL_MODE } from './net/local';
 import { ApiError, getApi, type Reply } from './net/api';
-import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from './net/world';
+import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type WorldUser } from './net/world';
 import { showToast, startUi } from './ui/app';
+import { initSfx, sfx } from './sfx';
 
 const boot = document.querySelector<HTMLElement>('#boot')!;
 function failed(msg: string): void {
@@ -10,34 +11,6 @@ function failed(msg: string): void {
   document.querySelector('#app')!.classList.add('hidden');
   boot.innerHTML = `<div class="bootbox"><span>${msg}</span><span><button class="btn gold" id="retry" type="button">다시 시도</button><a class="btn quiet" href="${worldHome()}">로비로</a></span></div>`;
   boot.querySelector('#retry')!.addEventListener('click', () => location.reload());
-}
-
-/** 효과음: 원작 소리 (games/idle/public/sfx 를 빌드 때 가져온다). 🔊 효과음을 끄면 조용하다 */
-const SFX = Object.fromEntries(Object.entries(import.meta.glob('../../idle/public/sfx/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>)
-  .map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -4), v]));
-function makeSfx(sound: SoundModule | null): (name: string) => void {
-  const pool = new Map<string, HTMLAudioElement[]>();
-  const last = new Map<string, number>();
-  let unlocked = false;
-  window.addEventListener('pointerdown', () => { unlocked = true; }, { once: true, capture: true });
-  return (name) => {
-    const url = SFX[name];
-    if (!url || !unlocked || document.hidden || sound?.isMuted()) return;
-    const now = performance.now();
-    if (now - (last.get(name) ?? 0) < 90) return;
-    last.set(name, now);
-    let list = pool.get(name);
-    if (!list) pool.set(name, (list = []));
-    let a = list.find((x) => x.paused || x.ended);
-    if (!a) {
-      if (list.length >= 3) return;
-      a = new Audio(url);
-      a.volume = name === 'hit' || name === 'swing' || name === 'monster_die' ? 0.22 : 0.5;
-      list.push(a);
-    }
-    a.currentTime = 0;
-    void a.play().catch(() => undefined);
-  };
 }
 
 async function start(): Promise<void> {
@@ -68,9 +41,10 @@ async function start(): Promise<void> {
   boot.classList.add('hidden');
   document.querySelector('#app')!.classList.remove('hidden');
   document.querySelector('#worldLink')!.setAttribute('href', worldHome());
+  initSfx(sound);
   startUi({
     api, first,
-    sfx: makeSfx(sound),
+    sfx,
     openSound: () => { sound?.openSoundSettings(); },
     openRanking: () => { if (LOCAL_MODE) showToast('테스트 모드에는 랭킹이 없어요'); else void openWorldRanking(user.userId).then((ok) => { if (!ok) showToast('랭킹을 불러오지 못했어요'); }); },
     bgm: (scene) => { sound?.playBgm('hsummon', scene); },

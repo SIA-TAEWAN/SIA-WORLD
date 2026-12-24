@@ -13,6 +13,8 @@ import { ELEM_COLOR, FXA, FX_ELEM, RIG_URL, allBgUrls, allUnitUrls, lookOf, pose
 import { calm } from '../settings';
 const FONT = 'Pretendard, sans-serif';
 const ST_NAME: Record<string, string> = { burn: '화상', poison: '독', stun: '기절', bind: '속박', slow: '둔화', atkdn: '공격↓', taunt: '도발', defup: '방어↑', dmgdn: '피해↓', haste: '가속', atkup: '공격↑' };
+/** 좋은 효과 (소리가 다르다) */
+const ST_GOOD = new Set(['taunt', 'defup', 'dmgdn', 'haste', 'atkup']);
 const ST_COLOR: Record<string, string> = { burn: '#ff9d5c', poison: '#c88bff', stun: '#fff3b0', bind: '#9fe08a', slow: '#9fd8ff', atkdn: '#c9c6e0', taunt: '#ffd766', defup: '#9fe6ff', dmgdn: '#9fe6ff', haste: '#b6ffb0', atkup: '#ffb86b' };
 
 export interface ViewHooks { sfx(name: string): void; tap(i: number): void; cutin(u: BU, name: string): Promise<void> }
@@ -320,7 +322,7 @@ class BattleScene extends Phaser.Scene {
           if (e.a === 3) {
             s.say(e.name + ' 준비!', '#ff8a8a');
             this.fx('rune_circle', s.root.x, s.root.y - s.h * 0.4, s.h * 2, 0xff5d6c, 700);
-            this.hooks.sfx('boss_appear');
+            this.hooks.sfx('boss_charge');
             await this.wait(600);
             break;
           }
@@ -334,10 +336,10 @@ class BattleScene extends Phaser.Scene {
             this.fx(ult[s.u.c] ?? el + '_pillar', this.W * side, this.H * 0.55, this.H * 0.9, ult[s.u.c] ? null : ELEM_COLOR[s.u.elem], 700);
             this.fx(el + '_ring', this.W * side, this.H * 0.7, this.W * 0.8, ELEM_COLOR[s.u.elem], 600);
             if (!calm()) this.cameras.main.flash(160 / this.speed, 255, 255, 255, false);
-            this.hooks.sfx('skill_' + el);
+            this.hooks.sfx('skill_' + s.u.elem);
           } else if (e.a === 1) {
             s.say(e.name, '#9fe8ff');
-            this.hooks.sfx('skill_' + FX_ELEM[s.u.elem]);
+            this.hooks.sfx('skill_' + s.u.elem);
           } else this.hooks.sfx('swing');
           s.attack(kind);
           await this.wait(e.a === 2 ? 260 : 200);
@@ -368,10 +370,10 @@ class BattleScene extends Phaser.Scene {
           await this.wait(same ? (next.tg === e.tg ? 130 : 40) : 360);
           break;
         }
-        case 'dot': if (v) { v.hp = e.hp; v.draw(); this.num(v.root.x, v.root.y - v.h * 0.7, String(e.dmg), e.k === 'burn' ? '#ff9d5c' : '#c88bff', Math.max(12, v.h * 0.16)); } await this.wait(160); break;
-        case 'heal': if (v) { v.hp = e.hp; v.draw(); this.fx('water_heal', v.root.x, v.root.y - v.h * 0.5, v.h * 1.3, null, 500, false); this.num(v.root.x, v.root.y - v.h * 0.7, '+' + e.v, '#8dffa8', Math.max(13, v.h * 0.18)); } await this.wait(next && next.t === 'heal' ? 30 : 200); break;
-        case 'shield': if (v) { v.sh = e.sh; v.draw(); this.fx('earth_shield', v.root.x, v.root.y - v.h * 0.5, v.h * 1.3, 0x9fe6ff, 500); } await this.wait(next && next.t === 'shield' ? 30 : 200); break;
-        case 'st': if (v) v.say(ST_NAME[e.k] ?? e.k, ST_COLOR[e.k] ?? '#ffffff'); await this.wait(next && next.t === 'st' ? 20 : 120); break;
+        case 'dot': if (v) { this.hooks.sfx('dot'); v.hp = e.hp; v.draw(); this.num(v.root.x, v.root.y - v.h * 0.7, String(e.dmg), e.k === 'burn' ? '#ff9d5c' : '#c88bff', Math.max(12, v.h * 0.16)); } await this.wait(160); break;
+        case 'heal': if (v) { this.hooks.sfx('heal'); v.hp = e.hp; v.draw(); this.fx('water_heal', v.root.x, v.root.y - v.h * 0.5, v.h * 1.3, null, 500, false); this.num(v.root.x, v.root.y - v.h * 0.7, '+' + e.v, '#8dffa8', Math.max(13, v.h * 0.18)); } await this.wait(next && next.t === 'heal' ? 30 : 200); break;
+        case 'shield': if (v) { this.hooks.sfx('shield'); v.sh = e.sh; v.draw(); this.fx('earth_shield', v.root.x, v.root.y - v.h * 0.5, v.h * 1.3, 0x9fe6ff, 500); } await this.wait(next && next.t === 'shield' ? 30 : 200); break;
+        case 'st': if (v) { v.say(ST_NAME[e.k] ?? e.k, ST_COLOR[e.k] ?? '#ffffff'); this.hooks.sfx(ST_GOOD.has(e.k) ? 'buff' : 'debuff'); } await this.wait(next && next.t === 'st' ? 20 : 120); break;
         case 'die': {
           if (v) {
             v.hp = 0; v.die();
@@ -383,8 +385,8 @@ class BattleScene extends Phaser.Scene {
           await this.wait(220);
           break;
         }
-        case 'revive': if (v) { v.hp = e.hp; v.rise(); v.say('다시 일어남!', '#8dffa8'); this.fx('star', v.root.x, v.root.y - v.h * 0.5, v.h * 1.6, 0xfff3b0, 600); } await this.wait(350); break;
-        case 'pull': if (v) { const p = this.pos(v.u); v.place(p.x, p.y); v.say('끌려옴', '#b9a2ff'); } await this.wait(220); break;
+        case 'revive': if (v) { this.hooks.sfx('revive'); v.hp = e.hp; v.rise(); v.say('다시 일어남!', '#8dffa8'); this.fx('star', v.root.x, v.root.y - v.h * 0.5, v.h * 1.6, 0xfff3b0, 600); } await this.wait(350); break;
+        case 'pull': if (v) { this.hooks.sfx('debuff'); const p = this.pos(v.u); v.place(p.x, p.y); v.say('끌려옴', '#b9a2ff'); } await this.wait(220); break;
         case 'end': this.focusId(null); this.markIds(null); await this.wait(350); break;
       }
     }

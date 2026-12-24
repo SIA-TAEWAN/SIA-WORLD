@@ -8,9 +8,10 @@ import {
 } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { LOCAL_MODE } from '../net/local';
 import { ELEM_CSS, KEY_PIC, UI, bgOf, faceOf } from '../battle/looks';
-import { $, calm, CUR, G, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStatHtml, gotToast, gradeName, gearGradeName, hideToast, ic, icon, num, onSeg, pop, rewardTiles, roleTag, seg, showToast, strongIcons, title, type Deps } from './core';
+import { $, calm, CUR, G, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStatHtml, gotToast, gradeName, gearGradeName, hideToast, ic, icon, num, onSeg, pop, rewardHtml, rewardTiles, roleTag, seg, showToast, strongIcons, title, type Deps } from './core';
 import { SETTINGS, setSetting } from '../settings';
 import { bindTapSpark, confetti, roll, shakeApp } from './fx';
+import { gachaSfx } from '../sfx';
 import { bindBattle, fight, inBattle, playStory } from './fight';
 import { drawTeam } from './team';
 import { drawMore, openAttend, openMail } from './more';
@@ -45,7 +46,7 @@ function drawTop(): void {
   $('#attendBtn .dot').classList.toggle('hidden', !d.attend);
   $('#tabTeam .dot').classList.toggle('hidden', !d.fuse);
   $('#tabGacha .dot').classList.toggle('hidden', !d.pick);
-  $('#tabMore .dot').classList.toggle('hidden', !(d.mission || d.ach || d.dex || d.pass || d.newbie));
+  $('#tabMore .dot').classList.toggle('hidden', !(d.mission || d.ach || d.dex || d.pass || d.newbie || d.event));
 }
 function draw(): void {
   drawTop();
@@ -120,7 +121,7 @@ function sweepPop(id: number): void {
   const buy = p.querySelector<HTMLElement>('#swBuy');
   // 다이아를 쓰는 일이라 한 번 묻는다 (상점의 구매 확인과 같은 꼴: 무엇을 · 값 · 가진 것)
   if (buy) buy.onclick = async () => {
-    if (G.s.dia < K.sweepBuyDia) return showToast('다이아가 부족해요');
+    if (G.s.dia < K.sweepBuyDia) { G.d.sfx('ui_deny'); return showToast('다이아가 부족해요'); }
     const yes = await confirmPop('소탕 횟수', `<div class="buyline">${ic('sweep')}<b>+${K.sweepBuyN}회</b></div><p class="pay">${cur('dia', K.sweepBuyDia)}<small>가진 것 ${num(G.s.dia)}</small></p>`, '사기');
     if (yes) await call('sweepBuy');
     sweepPop(id);
@@ -139,7 +140,7 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
   const side = canSweep ? `<button class="btn big quiet" id="sw" type="button" aria-label="소탕">${ic('sweep')}소탕</button>` : dgSweep ? `<button class="btn big quiet" id="dgSw" type="button"${dgLeft <= 0 ? ' disabled' : ''}>${ic('sweep')}소탕</button>` : '';
   const p = pop(`${title(name, kind === 'tower' ? 'tower' : 'dungeon')}
     <div class="pstage" style="background-image:url('${bgOf(kind, id).far}')">
-      <div class="pinfo"><span class="chip">권장 Lv.${lv}</span><span class="waves" aria-label="적 ${f.waves.length}번">${'<i></i>'.repeat(f.waves.length)}</span>${f.boss ? '<span class="chip bossc">BOSS</span>' : ''}${kind === 'dg' ? `<span class="chip">오늘 ${dgLeft}회${isWeekend(s.day) ? ' · ×2' : ''}</span>` : ''}</div>
+      <div class="pinfo"><span class="chip">권장 Lv.${lv}</span><span class="waves" aria-label="적 ${f.waves.length}번">${'<i></i>'.repeat(f.waves.length)}</span>${f.boss ? '<span class="chip bossc">BOSS</span>' : ''}${kind === 'dg' ? `<span class="chip">오늘 ${dgLeft}회</span>${isWeekend(s.day) ? '<span class="rib x2">2배</span>' : ''}` : ''}</div>
       ${foes(f)}
     </div>
     ${f.rule ? `<p class="rule">${RULE_NOTE[f.rule]}</p>` : ''}
@@ -155,7 +156,7 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
   const sw = p.querySelector<HTMLElement>('#sw');
   if (sw) sw.onclick = () => sweepPop(id);
   const ds = p.querySelector<HTMLElement>('#dgSw');
-  if (ds) ds.onclick = async () => { const r = await call('dgSweep', [id, tier]); if (r) { gotToast(r.out.reward as never); prep(kind, id, tier); } };
+  if (ds) ds.onclick = async () => { const r = await call('dgSweep', [id, tier]); if (r) { gotToast(r.out.reward as never); if (r.out.x2) showToast('<span class="rib x2">주말 2배</span>' + rewardHtml(r.out.reward as never), 2200); prep(kind, id, tier); } };
 }
 const DG_REW = (): string[][] => [[CUR.gold.img], [CUR.exp.img], [CUR.stone.img, icon('armor')]];
 const lockIc = (): string => `<img class="lockic" alt="잠김" src="${icon('lock')}" />`;
@@ -174,12 +175,12 @@ function drawAdv(v: HTMLElement): void {
   } else if (advTab === 'dg') {
     const dOpen = dgOpen(s);
     const rew = DG_REW();
-    v.innerHTML = `${tabs}${!dOpen ? `<p class="locknote">${lockIc()}1-${K.dgOpen} 클리어 뒤 열려요</p>` : isWeekend(s.day) ? '<p class="rule soft">주말 · 모두 열림 · 보상 ×2</p>' : ''}${DG.map((d, i) => {
+    v.innerHTML = `${tabs}${!dOpen ? `<p class="locknote">${lockIc()}1-${K.dgOpen} 클리어 뒤 열려요</p>` : isWeekend(s.day) ? '<p class="rule soft">주말 이벤트 · 모두 열림 · 보상 2배</p>' : ''}${DG.map((d, i) => {
       const today = dgOpenToday(i, s.day);
       const left = dgMax(s, t) - s.dg.used[i];
       const on = dOpen && today;
       return `<button class="dgc${on ? '' : ' off'}" type="button" data-dg="${i}"${on ? '' : ' disabled'} style="background-image:url('${bgOf('dg', i).far}')"><img class="df" alt="" src="${faceOf(d.boss)}" />
-        <span class="dt"><b>${d.name}</b><span class="dr">${rew[i].map((u) => `<img alt="" src="${u}" />`).join('')}</span></span>
+        <span class="dt"><b>${d.name}${on && isWeekend(s.day) ? '<em class="rib x2">2배</em>' : ''}</b><span class="dr">${rew[i].map((u) => `<img alt="" src="${u}" />`).join('')}</span></span>
         <span class="dn">${!dOpen ? lockIc() : today ? `<b>${left}</b>/${dgMax(s, t)}` : `<small>${d.days.map((x) => '일월화수목금토'[x]).join(' · ')}</small>`}</span></button>`;
     }).join('')}`;
     for (const b of v.querySelectorAll<HTMLElement>('[data-dg]')) b.onclick = () => {
@@ -220,7 +221,7 @@ function drawAdv(v: HTMLElement): void {
 function spotlight(c: string, fresh: boolean): Promise<void> {
   return new Promise((ok) => {
     const el = $('#cutin');
-    flash('gold'); G.d.sfx('job_up'); confetti('jackpot'); shakeApp(5);
+    flash('gold'); G.d.sfx('gacha_legend'); confetti('jackpot'); shakeApp(5);
     el.innerHTML = `<div class="spot" style="--el:${ELEM_CSS[CHAR[c].elem]}"><img alt="" src="${faceOf(c)}" /><small>${gradeName(c)}${fresh ? ' · NEW' : ''}</small><b>${CHAR[c].name}</b></div>`;
     el.classList.remove('hidden');
     window.setTimeout(() => { el.classList.add('hidden'); el.innerHTML = ''; ok(); }, 1150);
@@ -231,9 +232,10 @@ export async function reveal(pulls: Pull[], head = '뽑기 결과'): Promise<voi
   const gradeOf = (p: Pull): number => (p.pick ? 2 : p.c ? CHAR[p.c].grade : p.g ? GEAR[p.g].grade : 0);
   const best = Math.max(0, ...pulls.map(gradeOf));
   const skip = (): boolean => SETTINGS.skipGacha || calm();
-  if (!skip()) for (const p of pulls.filter((x) => x.c && CHAR[x.c].grade === 2).slice(0, 3)) await spotlight(p.c!, !!p.fresh);
+  const spots = skip() ? [] : pulls.filter((x) => x.c && CHAR[x.c].grade === 2).slice(0, 3);
+  for (const p of spots) await spotlight(p.c!, !!p.fresh);
   return new Promise((ok) => {
-    if (best >= 2) { flash('gold'); G.d.sfx('job_up'); } else G.d.sfx(best ? 'levelup' : 'coin');
+    if (best >= 2) flash('gold');
     if (!skip() && best >= 1) confetti(best >= 2 ? 'big' : 'win');
     const cards = pulls.map((p, i) => {
       const inner = p.pick ? `<span class="cc g2 pickc"><span class="pic"><img alt="" src="${CUR.hsel.img}" /></span><span class="nm">선택권!</span></span>`
@@ -243,7 +245,9 @@ export async function reveal(pulls: Pull[], head = '뽑기 결과'): Promise<voi
     const label = (): string => `<i class="chk${SETTINGS.skipGacha ? ' on' : ''}"></i>연출 건너뛰기`;
     const el = pop(`${title(head, 'gacha')}<div class="cards five reveal${skip() ? ' now' : ''}${pulls.length === 1 ? ' one' : ''}">${cards}</div>${pulls.some((p) => p.pick) ? `<p class="hint">${ic('hsel')}천장 도달! 뽑기 화면에서 골라요</p>` : ''}
       <button class="btn gold big" data-close type="button">확인</button><button class="mini" id="skipAll" type="button" aria-pressed="${SETTINGS.skipGacha}">${label()}</button>`, { lock: true, closed: ok, tint: 'purple' });
-    $('#skipAll', el).onclick = () => { setSetting('skipGacha', !SETTINGS.skipGacha); $('#skipAll', el).innerHTML = label(); $('#skipAll', el).setAttribute('aria-pressed', String(SETTINGS.skipGacha)); el.querySelector('.reveal')!.classList.add('now'); };
+    // 소리: 카드마다 한 번, 끝에 가장 높은 등급의 소리 (전설을 이미 크게 보여 줬으면 한 단계 낮춰서)
+    gachaSfx(pulls.length, best >= 2 && !spots.length ? 'gacha_legend' : best >= 2 || pulls.some((p) => p.c && CHAR[p.c].grade === 1) ? 'gacha_hero' : best ? 'gacha_rare' : 'gacha_common', skip(), () => el.isConnected);
+    $('#skipAll', el).onclick = () => { G.d.sfx('ui_toggle'); setSetting('skipGacha', !SETTINGS.skipGacha); $('#skipAll', el).innerHTML = label(); $('#skipAll', el).setAttribute('aria-pressed', String(SETTINGS.skipGacha)); el.querySelector('.reveal')!.classList.add('now'); };
   });
 }
 /** 뽑기 확률 화면 (PRD '편의 기능'): 등급과 항목마다의 확률 · 천장 · 픽업. 숫자는 규칙(K)에서 그대로 계산한다. 같은 확률인 것끼리 묶어 '하나에 x%' 로 적는다 */
@@ -288,6 +292,7 @@ function pickPop(kind: 'c' | 'g' | 'h'): void {
   };
 }
 async function doPull(kind: 'c' | 'g', n: number, ticket: boolean): Promise<void> {
+  G.d.sfx('gacha_pull');
   const r = await call('pull', [kind, n, ticket]);
   if (r) await reveal(r.out.pulls as Pull[]);
 }
@@ -319,17 +324,17 @@ function drawGacha(v: HTMLElement): void {
   const rb = v.querySelector<HTMLElement>('#ratesBtn');
   if (rb) rb.onclick = () => ratesPop(k);
   const f = v.querySelector<HTMLElement>('#free10');
-  if (f) f.onclick = async () => { const r = await call('free10'); if (r) await reveal(r.out.pulls as Pull[], '무료 10번 뽑기'); };
+  if (f) f.onclick = async () => { G.d.sfx('gacha_pull'); const r = await call('free10'); if (r) await reveal(r.out.pulls as Pull[], '무료 10번 뽑기'); };
   for (const b of v.querySelectorAll<HTMLElement>('[data-pull]')) b.onclick = () => { const [kk, n, t] = b.dataset.pull!.split(':'); void doPull(kk as 'c' | 'g', Number(n), t === '1'); };
   for (const b of v.querySelectorAll<HTMLElement>('[data-pick]')) b.onclick = () => pickPop(b.dataset.pick as 'c' | 'g' | 'h');
 }
 
 // ───── 상점 (해피코인) ─────
 async function buy(name: string, gets: string, coin: number, action: 'buyDia' | 'buySub' | 'buyPkg' | 'passBuy', args: unknown[]): Promise<void> {
-  if (G.sia < coin) return showToast('해피코인이 부족해요 (가진 것 ' + num(G.sia) + ')', 2400);
+  if (G.sia < coin) { G.d.sfx('ui_deny'); return showToast('해피코인이 부족해요 (가진 것 ' + num(G.sia) + ')', 2400); }
   if (!(await confirmPop(name, `<div class="buyline">${gets}</div><p class="pay">${cur('sia', coin)}<small>가진 것 ${num(G.sia)}</small></p>`, '사기'))) return;
   const r = await call(action, args);
-  if (r) { G.d.sfx('coin'); flash('gold'); if (r.out.reward) gotToast(r.out.reward as never); else showToast('샀어요!'); }
+  if (r) { G.d.sfx('buy'); flash('gold'); if (r.out.reward) gotToast(r.out.reward as never); else showToast('샀어요!'); }
 }
 function drawShop(v: HTMLElement): void {
   const s = G.s, t = G.d.api.now();
@@ -395,7 +400,7 @@ export function startUi(deps: Deps): void {
   G.redraw = draw;
   for (const im of document.querySelectorAll<HTMLImageElement>('img[data-icon]')) im.src = icon(im.dataset.icon!);
   for (const im of document.querySelectorAll<HTMLImageElement>('img[data-item]')) im.src = icon(im.dataset.item!);
-  for (const b of document.querySelectorAll<HTMLElement>('#tabs .tab')) b.onclick = () => { tab = b.dataset.tab as Tab; G.d.sfx('button'); hideToast(); view().scrollTop = 0; draw(); };
+  for (const b of document.querySelectorAll<HTMLElement>('#tabs .tab')) b.onclick = () => { tab = b.dataset.tab as Tab; G.d.sfx('ui_tab'); hideToast(); view().scrollTop = 0; draw(); };
   $('#mailBtn').onclick = openMail;
   $('#attendBtn').onclick = openAttend;
   $('#curSia').title = LOCAL_MODE ? '테스트용 해피코인' : '';
