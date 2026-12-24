@@ -164,7 +164,7 @@ export class Lockstep {
     if (a != null && b != null && a !== b && this.desync < 0) this.desync = k;
   }
 
-  /** 두 쪽 입력 전부 (틱 순서, endTick 까지) — siege-finish 에 보낸다. 두 기기가 같은 목록을 만든다 */
+  /** 두 쪽 입력 전부 (틱 순서, endTick 까지) — 두 기기가 저마다 siege-finish 에 보낸다 (같은 목록 → 서버가 두 보고를 맞춰 본다) */
   log(endTick: number): Input[] {
     // 4:00 에 끝난 판은 endTick = END_TICKS 다. 그 틱의 입력은 적용되지 않고 replay 가 'past end' 로 거절하니 뺀다
     const last = Math.min(endTick, END_TICKS - 1);

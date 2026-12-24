@@ -49,6 +49,8 @@ interface ReplayInfo {
 }
 /** 밴 단계: 고르는 시간 · 손님이 방장의 답을 기다리는 시간 (ms) */
 const BAN_MS = 10_000;
+/** 1:1 결과가 '상대 기록을 기다림'일 때 다시 묻는 간격 (결과 화면을 보는 동안만) */
+const PVP_RECHECK_MS = [3000, 5000, 8000, 15000];
 const BAN_GRACE_MS = 1_500;
 const BAN_GUEST_WAIT_MS = 22_000;
 
@@ -697,8 +699,8 @@ export function startApp(o: AppOpts) {
 
   function fillPvpReward(fin: PvpFinish | null, me?: Side, mine?: number) {
     const el = $('resReward');
-    // 서버에 먼저 기록된 결과가 이 기기 결과와 다르면(예: 화면을 잠가 상대 기기가 나를 항복 처리) 서버 쪽으로 다시 그린다
-    if (fin?.ok && me !== undefined && fin.winner !== mine && fin.winner >= -1 && fin.winner <= 1) {
+    // 서버에 기록된 결과가 이 기기 결과와 다르면(예: 화면을 잠가 상대 기기가 나를 항복 처리) 서버 쪽으로 다시 그린다
+    if (fin?.ok && fin.done && me !== undefined && fin.winner !== mine && fin.winner >= -1 && fin.winner <= 1) {
       const won = fin.winner === me, draw = fin.winner === -1;
       $('resBand').className = `resband ${won ? 'win' : draw ? 'draw' : 'lose'}`;
       $('resTitle').textContent = won ? '승리!' : draw ? '무승부' : '패배';
@@ -710,6 +712,14 @@ export function startApp(o: AppOpts) {
     if (!fin.ok) {
       el.innerHTML = `<small class="hint">${esc(rejectText(fin.reason ?? ''))}</small>`;
       oldRules(fin.reason);
+      return;
+    }
+    if (fin.disputed) {
+      el.innerHTML = '<small class="hint">두 기기의 기록이 서로 달라 이 판은 기록하지 않았어요</small>';
+      return;
+    }
+    if (fin.pending) {
+      el.innerHTML = '<small class="hint">상대 기록을 기다리는 중이에요 — 확인되면 점수 · 엽전이 들어와요</small>';
       return;
     }
     const bits: string[] = [];
@@ -1216,12 +1226,15 @@ export function startApp(o: AppOpts) {
     opening = true;
     try {
       await skillSaving;
-      const m = await api.pvpOpen(peer.id, roomMode);
-      if (room !== r) return;
       const skills: [SkillId, SkillId] = [r.meta.skill ?? 'drum', peer.skill ?? 'drum'];
+      // 두 덱 · 필살기를 서버에 적어 둔다 (끝 기록은 그것으로 다시 돌린다). 상대 것은 대기실에 보인 값 — 손님이 들어올 때 같은 것을 내야 판이 선다
+      const hostDeck = r.meta.deck.slice();
+      const peerDeck = peer.deck.slice();
+      const m = await api.pvpOpen(peer.id, roomMode, { deck: hostDeck, skill: skills[0], oppDeck: peerDeck, oppSkill: skills[1] });
+      if (room !== r) return;
       // 밴 단계는 빠른 대전만 (테스트 모드 &ban=1 은 봇 방에서도)
       const ban = roomMode === 'quick' || LOCAL_FLAGS.ban;
-      const go = { t: 'go', m: m.match, s: m.seed, d: [r.meta.deck, peer.deck], n: [r.meta.name, peer.name], mode: roomMode, k: skills, ban };
+      const go = { t: 'go', m: m.match, s: m.seed, d: [hostDeck, peerDeck], n: [r.meta.name, peer.name], mode: roomMode, k: skills, ban };
       r.send(go);
       clearInterval(goTimer);
       let n = 0;
@@ -1229,7 +1242,7 @@ export function startApp(o: AppOpts) {
         if (++n > 20) clearInterval(goTimer);
         else r.send(go);
       }, 1500);
-      void startMatch(0, String(m.match), m.seed, [r.meta.deck.slice(), peer.deck.slice()], [r.meta.name, peer.name], skills, ban);
+      void startMatch(0, String(m.match), m.seed, [hostDeck, peerDeck], [r.meta.name, peer.name], skills, ban);
     } catch (e) {
       toast(e instanceof ApiError ? rejectText(e.message) : '대전을 열지 못했어요 — 다시 준비해 주세요');
       r.update({ ready: false });
@@ -1250,16 +1263,22 @@ export function startApp(o: AppOpts) {
     const deckOf = (v: unknown) => (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === 'string' && HERO_IDS.includes(x)).slice(0, 6);
     const md = Array.isArray(m.d) ? m.d : [];
     const mn = Array.isArray(m.n) ? m.n : [];
-    const decks: [string[], string[]] = [deckOf(md[0]), deckOf(md[1])];
+    let decks: [string[], string[]] = [deckOf(md[0]), deckOf(md[1])];
     const names: [string, string] = [String(mn[0] ?? '').slice(0, 20), String(mn[1] ?? '').slice(0, 20)];
     // 6명 · 겹침 없음이 아니면 createSim 이 'bad deck' 을 던진다 → 들어가지 않는다 (siege-finish 의 isDeck 과 같은 판정)
     if (!isFullDeck(decks[0]) || !isFullDeck(decks[1])) return;
     const host = r.peer();
     if (host && rulesDiffer(host)) return;
     let seed = Number(m.s) >>> 0;
+    const mk = Array.isArray(m.k) ? m.k : [];
+    let skills: [SkillId, SkillId] = [isSkill(mk[0]) ? mk[0] : 'drum', isSkill(mk[1]) ? mk[1] : 'drum'];
     try {
-      const j = await api.pvpJoin(id);
+      // 내 덱 · 필살기를 낸다: 방장이 서버에 적은 것과 다르면 서버가 받지 않는다 ('bad deck' · 'bad skill')
+      const j = await api.pvpJoin(id, r.meta.deck.slice(), r.meta.skill ?? 'drum');
       if (!o.local && j.seed) seed = j.seed;
+      // 판은 서버에 적힌 덱 · 필살기로 만든다 (끝 기록을 그것으로 다시 돌린다)
+      if (j.decks) decks = j.decks;
+      if (j.skills) skills = j.skills;
     } catch (e) {
       toast(e instanceof ApiError ? rejectText(e.message) : '대전에 들어가지 못했어요');
       r.update({ ready: false });
@@ -1267,8 +1286,6 @@ export function startApp(o: AppOpts) {
       return;
     }
     if (room !== r) return;
-    const mk = Array.isArray(m.k) ? m.k : [];
-    const skills: [SkillId, SkillId] = [isSkill(mk[0]) ? mk[0] : 'drum', isSkill(mk[1]) ? mk[1] : 'drum'];
     // 밴은 빠른 대전만 (서버도 친구 대전의 밴은 받지 않는다)
     const ban = m.ban === true && (roomMode === 'quick' || o.local);
     void startMatch(1, id, seed, decks, names, skills, ban);
@@ -1363,6 +1380,8 @@ export function startApp(o: AppOpts) {
       const b = await banPhase(r, me, id, decks, names);
       if (!b || room !== r) {
         // 방장의 답이 없었다 (또는 방을 나갔다) — 판을 시작하지 않는다. 방장 쪽 판은 'not joined' / 상대 없음으로 끝난다
+        // 서버에는 이 기기에서 시작하지 못했다고 알린다 (상대가 혼자 '이겼다'고 보낸 것이 기록되지 않게)
+        void api.voidPvp(id);
         playing = false;
         match = null;
         if (room === r) {
@@ -1391,6 +1410,7 @@ export function startApp(o: AppOpts) {
       match = null;
       playing = false; // finally 보다 먼저 renderRoom 이 돌므로 여기서 푼다
       clearInterval(goTimer);
+      void api.voidPvp(id);
       toast('대전을 시작하지 못했어요 — 덱을 확인하고 다시 준비해 주세요');
       if (room === r) {
         r.update({ ready: false });
@@ -1404,10 +1424,25 @@ export function startApp(o: AppOpts) {
     }
     r.update({ ready: false });
     showResult(end, { kind: 'pvp', me, names }, { cfg, inputs: end.inputs, me, names, bg: REGIONS[seed % 12].bg, yokai: false });
-    if (end.void) return;
-    const fin = await api.finishPvp(id, decks, end.inputs, { skills, bans, seed, names, me });
+    if (end.void) {
+      // 해시가 어긋난 판: 서버에도 무효로 알린다 (어느 한쪽의 보고만으로 기록되지 않게)
+      void api.voidPvp(id);
+      return;
+    }
+    let fin = await api.finishPvp(id, decks, end.inputs, { skills, bans, seed, names, me });
     if (fin?.state) st = fin.state;
     fillPvpReward(fin, me, end.result.winner);
+    // 내 보고가 먼저 닿았다: 상대 보고가 오면 기록된다 — 결과 화면을 보는 동안 몇 번 다시 묻는다
+    for (const wait of PVP_RECHECK_MS) {
+      if (!fin?.ok || !fin.pending) break;
+      await new Promise((res) => setTimeout(res, wait));
+      if (match?.id !== id || playing || !$('result') || $('result').classList.contains('hidden')) break;
+      const again = await api.pvpStatus(id);
+      if (!again?.ok) continue;
+      fin = again;
+      if (fin.state) st = fin.state;
+      if (!fin.pending) fillPvpReward(fin, me, end.result.winner);
+    }
   }
 
   function askRematch() {
