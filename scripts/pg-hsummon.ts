@@ -78,7 +78,7 @@ const one = async (sql: string, params: unknown[] = []): Promise<any> => ((await
 
 
 import { K, weekOf, dayOf } from '../supabase/functions/_shared/hsummon/data.ts';
-import { EV, towerPrize } from '../supabase/functions/_shared/hsummon/events.ts';
+import { EV, couponCode, openEnd, towerPrize } from '../supabase/functions/_shared/hsummon/events.ts';
 import { autoPlay } from '../supabase/functions/_shared/hsummon/battle.ts';
 import { cleanState, fightOf, newState, runAction, type ActionId, type HsState } from '../supabase/functions/_shared/hsummon/rules.ts';
 
@@ -351,6 +351,45 @@ ok(Number(await one(`select count(*)::int r from public.hsummon_grants where use
   ok(gifts(r.state) === 1, '다시 불러도 · 곧 또 쉬다 와도 한 통뿐 (30일 안)');
   r = await step(a, 'ping');
   ok(gifts(r.state) === 1 && r.state.at >= t + 17 * 86_400_000, '시각이 앞으로 돌아가도 더 주지 않는다 (마지막 시각은 뒤로 가지 않는다)');
+}
+
+// ---------- 운영자 화면 (shared/hsummon-admin.js): 옮겨 적은 숫자 · 관리자가 아닌 호출 ----------
+{
+  const ui = await import('../shared/hsummon-admin.js');
+  const cap = (await one('select public._hsummon_reward_cap() r')) as Record<string, number>, mine = ui.HS_ADMIN.cap as Record<string, number>;
+  ok(Object.keys(cap).sort().join() === Object.keys(mine).sort().join() && Object.keys(cap).every((k) => cap[k] === mine[k]) && Object.keys(cap).every((k) => typeof ui.REWARD_NAMES[k] === 'string'),
+    '운영자 화면의 보상 칸 · 상한 = SQL _hsummon_reward_cap');
+  ok(ui.HS_ADMIN.openDays === EV.open.days && ui.HS_ADMIN.graceDays === EV.pulls.graceDays && ui.HS_ADMIN.codeMin === EV.coupon.minLen && ui.HS_ADMIN.codeMax === EV.coupon.maxLen,
+    '운영자 화면의 기간 · 쿠폰 글자 길이 = 규칙 EV');
+  const starts = [Date.UTC(2027, 0, 3, 20, 0), Date.UTC(2027, 0, 3, 19, 59), Date.UTC(2027, 0, 4, 3, 30), Date.UTC(2027, 5, 30, 14, 59, 59)];
+  ok(starts.every((t) => ui.openEndOf(t) === openEnd({ open: t, pulls: [0, 0] })) && ui.openEndOf(0) === 0, '운영자 화면이 보여 주는 오픈 출석 끝 = 규칙 openEnd');
+  ok(ui.nextFiveKst(Date.UTC(2027, 0, 3, 19, 59)) === Date.UTC(2027, 0, 3, 20, 0) && ui.nextFiveKst(Date.UTC(2027, 0, 3, 20, 0)) === Date.UTC(2027, 0, 4, 20, 0)
+    && ui.kstInput(Date.UTC(2027, 0, 3, 20, 0)) === '2027-01-04T05:00' && ui.kstParse('2027-01-04T05:00') === Date.UTC(2027, 0, 3, 20, 0), '운영자 화면의 시각은 한국 시간 (다음 새벽 5시)');
+  const code = ui.randomCode();
+  ok(/^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code) && couponCode(code) === code && ui.randomCode() !== code, '무작위 쿠폰 글자: 12자 + 줄표, 규칙이 받는 꼴');
+  // 화면이 보내는 그대로 (이름 붙인 인자, 없는 것은 null) 서버가 받는다
+  const farIso = new Date(Date.now() + 30 * 86_400_000).toISOString();
+  const viaUi = await as(boss, 'select public.admin_hsummon_coupon(p_code => $1, p_title => $2, p_reward => $3::jsonb, p_expires => $4::timestamptz, p_max_uses => $5, p_starts => $6::timestamptz) r',
+    [code, '운영자 화면', JSON.stringify({ dia: mine.dia, pick: mine.pick }), farIso, null, null]);
+  ok(viaUi.code === code && (await as(boss, 'select public.admin_hsummon_coupons() r')).some((c: Row) => c.code === code && c.used === 0 && c.maxUses === null), '운영자 화면이 보내는 꼴로 쿠폰이 만들어진다');
+  ok((await err(boss, 'select public.admin_hsummon_set_event(p_key => $1, p_from => $2::timestamptz, p_to => $3::timestamptz) r', ['open', null, null])) === '', '끄기는 (key, null, null) 로');
+  // 로그인하지 않은 호출 (anon) · 로그인 정보가 없는 호출 · 관리자가 아닌 호출은 다섯 함수 모두 거절
+  const calls = ['admin_hsummon_events()', "admin_hsummon_set_event('open', now())", 'admin_hsummon_coupons()',
+    "admin_hsummon_coupon('ANON-TEST-0001', 'x', '{\"dia\": 1}'::jsonb, now() + interval '1 day')", `admin_hsummon_coupon_off('${code}')`];
+  const bare = async (role: string, sql: string): Promise<string> => {
+    await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false); set role ${role}`);
+    try { await db.query(sql); return ''; } catch (e) { return (e as Error).message; } finally { await db.exec('reset role'); }
+  };
+  let denied = 0, needLogin = 0, notAdmin = 0;
+  for (const c of calls) {
+    if ((await bare('anon', `select public.${c} r`)).includes('permission denied')) denied++;
+    if ((await bare('authenticated', `select public.${c} r`)).includes('need login')) needLogin++;
+    if ((await err(a, `select public.${c} r`)).includes('not admin')) notAdmin++;
+  }
+  ok(denied === calls.length, `로그인하지 않으면(anon) 운영자 함수 ${calls.length}개 모두 권한 없음 (${denied})`);
+  ok(needLogin === calls.length && notAdmin === calls.length, `로그인 정보가 없으면 need login, 관리자가 아니면 not admin (${needLogin} · ${notAdmin})`);
+  ok(Number(await one("select count(*)::int r from public.hsummon_coupons where code = 'ANON-TEST-0001'")) === 0
+    && (await as(boss, 'select public.admin_hsummon_coupons() r')).some((c: Row) => c.code === code && Date.parse(c.expiresAt) > Date.now()), '거절된 호출은 아무것도 바꾸지 않는다');
 }
 
 // ---------- 캐릭터 삭제 ----------
