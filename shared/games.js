@@ -92,7 +92,7 @@ export const GAMES = [
   { id: 'openvillage', name: '오픈빌리지', desc: '모두가 같이 쓰는 넓은 땅에 건물을 지어요 · 알바 · 서리 · 농촌에서 미래 도시까지 · 함께 키우는 마을',
     path: 'games/openvillage/', image: 'shared/images/card-openvillage.png', open: false, channels: ['openvillage-lobby'] },
   // 3D 공중전 (Three.js): 서버가 판을 다시 돌려 보지 않고 범위 · 시간만 본다. '시아에이스 3D' 로 쓰지 않는다 — 처음부터 '해피' 이름
-  { id: 'ace3d', name: '해피에이스 3D', desc: '제트기를 몰고 적기를 락온해 격추해요 · 임무 3개 · 가로 화면 3D 공중전 · 1인용',
+  { id: 'ace3d', name: '해피에이스 3D', desc: '제트기를 몰고 적기를 락온해 격추해요 · 임무 6개 · 가로 화면 3D 공중전 · 1인용',
     path: 'games/ace3d/', image: 'shared/images/card-ace3d.png', open: false, channels: ['ace3d-lobby'] },
   // 아래 셋은 로비의 '엘리멘탈' 묶음 (엘리멘탈 나이츠 세계관)
   // 방치형 RPG: 상태를 서버가 계산한다 (idle-action). 해피코인은 하루 임무로만 (판 기록 sia_coin_logs 없음 → plays: [])
