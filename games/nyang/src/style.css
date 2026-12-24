@@ -465,7 +465,9 @@ body:has(.praise-note:not(.hidden)) .toast,body:has(.room.deco) .toast{top:calc(
 .door.art>img.open,.door.art.open>img.closed{display:none}
 .door.art.open>img.open{display:block}
 /* 입양 단추 (아래 띠, 입양할 수 있을 때만) */
-.adoptbtn{background:var(--panel-strong);box-shadow:0 3px 0 var(--outline),0 0 0 3px var(--pink);animation:breathe 1s ease-in-out infinite}
+/* 누르는 단추 자체는 움직이지 않는다 (자리가 흔들리면 누르기 어렵다): 테두리 빛만 숨쉰다 */
+.adoptbtn{background:var(--panel-strong);box-shadow:0 3px 0 var(--outline),0 0 0 3px var(--pink);animation:cue-pink 1s ease-in-out infinite}
+@keyframes cue-pink{50%{box-shadow:0 3px 0 var(--outline),0 0 0 6px var(--pink);filter:brightness(1.08)}}
 .prop.bowl .alert{width:24px;height:24px;top:-28px;font-size:15px}
 /* 물그릇은 밥그릇 바로 앞이라 ! 를 오른쪽 옆에 (밥그릇 ! 와 겹치지 않게) */
 .prop.bowl.water .alert{left:auto;right:-14px;top:-6px;transform:none;animation-name:bob-side}
@@ -652,7 +654,8 @@ a.adopt-back{display:inline-flex;align-items:center;color:var(--ink);text-decora
 .tray:has(#trayScene:not(.hidden)) .nav{display:none}
 .navbtn{flex:1;min-height:48px;padding:3px 0 2px;border-radius:12px;box-shadow:0 3px 0 var(--outline);font-size:20px;line-height:1.1;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .navbtn small{font-size:12px;line-height:1.2}
-.navbtn.ready{background:var(--panel-strong);box-shadow:0 3px 0 var(--outline),0 0 0 3px var(--primary);animation:breathe 1s ease-in-out infinite}
+.navbtn.ready{background:var(--panel-strong);box-shadow:0 3px 0 var(--outline),0 0 0 3px var(--primary);animation:cue-ready 1s ease-in-out infinite}
+@keyframes cue-ready{50%{box-shadow:0 3px 0 var(--outline),0 0 0 6px var(--primary);filter:brightness(1.08)}}
 .navbtn.on{background:var(--primary)}
 @media (max-width:389px){.topbar .back{text-align:center;padding:6px 0;width:44px}.topbar .back span{display:none}}
 
