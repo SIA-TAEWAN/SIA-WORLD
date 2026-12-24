@@ -7,7 +7,7 @@ argument-hint: "[한 줄 요약 (커밋·PR 제목에 씀)]"
 
 # /ship — PR 부터 배포 보고까지
 
-루트 `CLAUDE.md` 의 'Deploy' · 'Who merges and deploys' · 'Working conventions' 를 따른다. 이 스킬을 부른 것이 이번 변경의 머지·배포 허락이다 (다른 PR 은 머지하지 않는다).
+루트 `CLAUDE.md` 의 'Deploy' · 'Who merges and deploys' · 'Hard rules' · 'Working conventions' 를 따른다 (마이그레이션은 `docs/sql-conventions.md`, 해피코인은 `docs/economy.md`). 이 스킬을 부른 것이 이번 변경의 머지·배포 허락이다 (다른 PR 은 머지하지 않는다).
 `$ARGUMENTS` 가 있으면 커밋·PR 제목의 요약으로 쓴다.
 
 ## 0. 준비
@@ -19,7 +19,7 @@ argument-hint: "[한 줄 요약 (커밋·PR 제목에 씀)]"
 ## 1. 검사 (CI 와 같은 것을 먼저)
 
 - 바뀐 패키지: `node scripts/changed-packages.mjs origin/main` → 나온 패키지마다 그 폴더에서 `npm test`, `npm run build` (느린 봇 테스트는 직접 바꾼 패키지만).
-- `shared/` · 로비 · `scripts/` 가 바뀌었으면 `bash scripts/check-shared.sh` (처음이면 `cd e2e && npm ci`).
+- `shared/` · 로비(`index.html`) · 카드 페이지(`cards/`) · `scripts/` 가 바뀌었으면 `bash scripts/check-shared.sh` (처음이면 `cd e2e && npm ci`).
 - 마이그레이션이 있으면 `node scripts/check-migrations.mjs origin/main`. 같은 함수를 먼저 정의한 파일이 있다는 오류면 `main` 을 머지하고 그 정의 위에 다시 쓴 뒤 `node scripts/new-migration.mjs --bump`.
 - 게임 규칙 숫자를 바꿨으면 그 게임 `CLAUDE.md` 대로 규칙 버전(예: `YOKAI_RULES` + `_yokai_const` 마이그레이션, 피구 `NET_V`)과 봇 기록을 함께 바꿨는지 확인.
 - 게임의 첫 화면·시작 버튼이 바뀌었으면 `e2e/tests/games.ts` 의 `start` 경로도.

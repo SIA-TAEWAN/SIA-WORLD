@@ -1,27 +1,83 @@
 # 시아스와이프 (games/swipe)
 
-This file holds what is specific to this game. The repository-wide rules (deploy, SQL conventions, shared/*.js, adding a game) are in the root `CLAUDE.md`. The spec is `PRD.md`.
+Game-specific notes. Repository-wide rules (deploy, SQL conventions, `shared/*.js`, adding a game) are in the root `CLAUDE.md`. Spec: `PRD.md`. Art: `ASSETS.md`.
 
-## Structure
+## What it is
 
-- `games/swipe` (5304) — 시아스와이프, 1인 4×4 숫자 합치기 퍼즐 (Threes! rules: every tile moves one cell, 1+2=3, from 3 up equal numbers double, a move that moves nothing is refused, the new tile enters at the far end of one moved line, a 12-card bag of 1·2·3 ×4, a bonus tile (6 … max/8) with chance 1/21 once the board max is ≥ 48, 9 start tiles, game over when no direction moves, score = Σ 3^(log₂(v/3)+1) over tiles ≥ 3). The next tile is drawn ahead (`state.next`, `nextHi` > 0 = bonus with its top value) for the preview. Pure rules in `supabase/functions/_shared/swipe/` (`engine.ts`, numbers in `config.ts`, seeded mulberry32 `rng.ts`, `verify.ts`); `src/rules.ts` only re-exports them. The `swipe-finish` Edge Function re-plays the direction log (a string of `'0'`–`'3'` = up/right/down/left) from the seed `swipe_start` chose and records only when the device's score matches (`142_swipe.sql`: `swipe_state` / `swipe_start` / `swipe_finish_verified` (service role), `swipe_ranking` + `swipe_weekly_ranking` (Monday KST) + `swipe_weekly_last_top`, admins left out since `20261210133708_ranking_no_admin.sql`, 해피코인 per finished run (game id `swipe`), the sanity limit `_swipe_const` = `LIMITS` in `src/net/api.ts` (0.05 s per move, 24 h)). Bump `SWIPE_RULES` when the same log gives a different result.
-- Screen: `src/ui/app.ts` (board canvas, drag preview — tiles that would move follow the finger halfway and the cells where the next tile may enter light up —, input queue during the 70–120 ms slide, merge bounce + pang particles, praise / '정령 폭풍!' (3+ merges in one move), '처음 만났어요!' for a number above the player's `bestTile`, end: tiles flip one by one to their points, result / pause / how-to (first start, `sia:swipe:howto`; its first row also says 1+1 · 2+2 don't join), a once-per-device toast when a 1 or 2 is pressed against the same number (2048 habit: `sameBump` in `src/ui/hint.ts`, from the 3rd move, refused moves too, seen values in `sia:swipe:tipSame`; `tests/hint.test.ts`)). Spirits: 1 = water, 2 = fire, 3 … 768 = wind, leaf, bolt, earth, heart, dark, water, fire, light (`spiritOf` in `src/ui/themes.ts`), above 768 a crowned light spirit. Spirit art and the spirit yard are imported straight from `games/pang` (`src/game/spirits.js`, `src/ui/scene.js`) — pang changes show up here too. Sounds `swipe*` in `shared/sound.js`.
-- Art (2026-12-18, `ASSETS.md`): every theme uses SpriteCook images in `src/art/` — a tile sheet (`tiles.webp` for `basic`, `tiles-<id>.webp` for the five sold themes: 12 tile bases, one per number step; the sold sheets have a 4th row = empty board cells) and a page background (`bg.webp` / `bg-<id>.webp`, CSS `body[data-theme]::before`); `basic` also has `board.webp` (night-sky board floor). `src/ui/art.ts` loads only the current theme's sheet (`needArt(id)`; `loadArt(id)` waits 1.5 s at most before the first screen; `onArt` redraws when one arrives late; the theme dialog loads the rest for its previews); `paintTile` / `drawBoard` use the image when `theme.art` is set and loaded (`drawTileArt` · `drawCellArt`), otherwise the theme's code-drawn `body` · `cell` · `page`.
-- Themes (looks only) are `src/ui/themes.ts` (`paintTile` draws body → spirit face → crown → number shrunk to fit), ids/price in `theme-data.ts` (40 해피코인 each, `basic` free, bought per game — block themes don't carry over), bought from the home 🎨 테마 dialog (`theme-shop.ts`) through `swipe_themes` / `swipe_buy_theme` / `swipe_set_theme` (same file 142, checked by `tests/sql.test.ts`).
-- Net: `src/net/api.ts` (local API for `?local=1`, keep-before-finish + resend of unsent runs, request time limits), `src/net/world.ts` (shared modules loaded at runtime from `../../shared/`), `src/net/local.ts` (dev flags).
-- 오늘의 도전 (`20261207020549_daily_more_games.sql`): home 📅 button → `swipe_daily_start()` (`_require_open`, seed `_daily_seed('swipe', day)` = the same first board and number order for everyone that day, `swipe_runs.daily` = day, returns today's own best). `swipe-finish` is unchanged; `swipe_finish_verified` sends a daily run only to `_daily_record('swipe', score, {tile, moves})` (no best / bestTile / weekly / ranking), coin as usual, and returns `daily: { day, best, place, total, improved, late }`. Any number of tries a day, best counts; the day's 1st gets 50 해피코인 at 00:10 KST (`20261207020550_daily_top_reward.sql`). Screen: `dailyDay` in `src/ui/app.ts` (HUD '📅 오늘', result 오늘의 도전 N위). Local mode: `dailyStart` seeds from the KST date (`localDailySeed`). Tests `tests/daily.test.ts`.
-- 퍼즐 주간리그 (`20261207094056_puzzle_league.sql`, UI pieces in `shared/puzzle-league.js` loaded at runtime via `loadPuzzleLeague` in `src/net/world.ts`): when this week's league game is 시아스와이프, `api.leagueStatus()` (`puzzle_league_status`, null for other games / off / errors / local mode) shows `puzzleLeagueCard` under the 📅 button (`#leagueBox`). [도전하기] always goes through `confirmPuzzleLeague` (one attempt a week) → `api.leagueStart()` = `puzzle_league_start('swipe')` (same seed for everyone that week; a second call → 'league played', text from `puzzleLeagueErrorText`). `?league=1` (lobby banner) opens the confirm dialog after boot if the attempt is still unused, then is removed from the URL. A league run = `leagueWeek` in `src/ui/app.ts`: HUD '🏆 리그', no 처음부터 in the pause menu (leaving = the attempt is used, no record), finish through the unchanged `swipe-finish` (the server records its re-played score even if it differs; keep/resend as usual); result = `renderLeagueResult` (`puzzleLeagueResultEl(res.league)`, no best / coin / weekly rank, 다시 하기 → a normal run, 🏆 리그 순위 opens the 퍼즐리그 ranking tab); best / weekBest / bestTile are not copied from a league finish. Local mode has no league. Tests `tests/league.test.ts`.
-- 도전장 (`20261210091849_duel.sql`, root CLAUDE.md '도전장 (duel)'; `shared/duel.js` loaded at runtime by `loadDuel` / `takeDuelParam` in `src/net/world.ts`): `?duel=<id>` (lobby 도전장 card) is read and dropped from the URL at the end of `startApp` (not in `?local=1`) → `getDuel` → `duelBlockedText` (already played / over → toast) → `confirmDuel` (one attempt) → `startRun({ duel: id })` = `startDuel(id)` (the duel's seed). A duel run = `duelId` in `src/ui/app.ts`: HUD '⚔️ 도전장', no mission watch, no 처음부터 in the pause menu (leaving = 0 points after 3 h), finish through the unchanged `swipe-finish`; home info is treated like a league run (`lg`), result = `renderDuelResult` (`duelResultEl(res.duel)` — my score + waiting for the opponent / 승패, no best / coin / missions, 보통 판 하기 → a normal run). `api.ts` passes `duel` through. `swipe_finish_verified`'s latest definition is now this file.
-- 하루 미션 (`20261207085547_puzzle_missions_cleanup.sql`, framework in the root CLAUDE.md): table `supabase/functions/_shared/swipe/missions.ts` (runs · total = score summed over the day · merges · storms = moves with 3+ merges · score / tile = best of one run). `verifyRun` returns `stats` (`addMove` per move, `withState` at the end) inside `p_result`; `swipe_finish_verified` adds them only when the claimed score equals the re-played one (daily runs count too). Home card `#homeMissions`, result card, toast during play; `tests/missions.test.ts`.
+Single-player 4×4 number-merging puzzle with Threes! rules, portrait, drawn on canvas. Every tile moves one cell, 1+2=3, from 3 up equal numbers double, the run ends when no direction moves. The device plays; the `swipe-finish` Edge Function re-plays the direction log from the server's seed and records the score. Modes on top of the normal run: 오늘의 도전, 퍼즐 주간리그, 도전장, 하루 미션. Lobby group 퍼즐·전략, game id `swipe`, presence channel `swipe-lobby`.
+
+## Folder map
+
+| Path | What |
+| --- | --- |
+| `supabase/functions/_shared/swipe/` | Pure rules for browser and server (`src/rules.ts` re-exports them): `config.ts` (all numbers, `SWIPE_RULES`), `engine.ts`, `rng.ts` (seeded mulberry32), `verify.ts` (`verifyRun`, `parseLog`), `missions.ts` (daily-mission table + run stats) |
+| `supabase/functions/swipe-finish/index.ts` | Edge Function: re-plays the log, calls `swipe_finish_verified` |
+| `src/main.ts` | Boot: saved theme → login → presence / capacity → state · themes · missions → `startApp` |
+| `src/ui/app.ts` | Everything on screen: board canvas, drag preview, input queue, effects, result / pause / how-to, daily · league · duel runs |
+| `src/ui/themes.ts` · `theme-data.ts` · `theme-shop.ts` | Theme drawing (`paintTile`, `decorateBoard`, `spiritOf`), ids + price, 🎨 dialog |
+| `src/ui/art.ts` | Loads the current theme's tile sheet (`needArt`, `loadArt`, `onArt`), `drawTileArt` / `drawCellArt` |
+| `src/ui/fx.ts` · `juice.ts` · `hint.ts` · `tiles.ts` · `logo.ts` | Particles and floating text · count-up / bump / confetti · `sameBump` tip · score tiles · home logo |
+| `src/net/api.ts` | Server API + local API (`?local=1`), keep-before-finish and resend of unsent runs, request time limits, `LIMITS` |
+| `src/net/world.ts` · `local.ts` | Shared modules loaded at runtime from `../../shared/` · dev flags |
+| `src/bot.ts` · `scripts/bot.ts` | Autopilot (2-ply lookahead) and its spread report |
+| `scripts/pg-check.ts` · `scripts/card.html` + `card.ts` | PGlite check · lobby card painter |
+| `src/art/*.webp` · `spritecook-assets.json` | Theme art and its SpriteCook asset ids |
 
 ## Commands
 
-- `npm test` — engine (`tests/engine.test.ts`, incl. bot games re-played by `verifyRun`), API (`tests/api.test.ts`), SQL ↔ TS constants (`tests/sql.test.ts`).
-- `npm run bot -- <runs> [noise]` — autopilot spread of score / moves / max tile (`src/bot.ts`, 2-ply lookahead). On 2026-12-01, 200 runs: noise 0 → median score ≈ 23k, max tile 768 (1536 in 18%); noise 1 → median ≈ 9.8k, max tile 384.
-- `npm run pgcheck -- <pg folder>` — runs every migration in PGlite and checks 142 (grants, start → finish with a re-played bot run, too fast / too late / mismatched score, ranking without admins, last week's top, themes). `<pg folder>` = a folder with `@electric-sql/pglite` ≥ 0.4 installed.
-- Lobby card `shared/images/card-swipe.png`: `npm run dev`, open `/games/swipe/scripts/card.html?xmas=0`, screenshot the 640×400 canvas (CSS scale).
-- Dev: `?local=1` (+ `&seed=123`, `&coins=500`, `&big=1` = start from a board with 384 · 192 · 96 · 48 (bonus tiles + big-number effects), `&xmas=1`).
+- `npm run dev` — port **5304** (strict). `npm run build` = `tsc --noEmit && vite build`.
+- `npm test` — `tests/engine.test.ts` (rules + bot games re-played by `verifyRun`), `api`, `sql` (SQL ↔ TS constants, themes), `daily`, `league`, `missions`, `hint`. Test timeout is 60 s in `vite.config.ts`.
+- `npm run bot -- <runs> [noise]` — spread of score / moves / max tile.
+- `npm run pgcheck -- <pg folder>` — runs every migration in PGlite and checks the swipe SQL (grants, start → finish with a bot run, too fast / too late / wrong score, rankings, themes). `<pg folder>` = a folder with `@electric-sql/pglite` ≥ 0.4 installed.
+- Lobby card `shared/images/card-swipe.png`: `npm run dev`, open `/games/swipe/scripts/card.html?xmas=0`, screenshot the 640×400 canvas, then `python scripts/make-webp.py shared/images/card-swipe.png`.
 
-## Summary (moved from the root CLAUDE.md, 2026-12-04)
+## Dev URL flags
 
-`games/swipe` (5304) — 시아스와이프, 1인 4×4 숫자 합치기 퍼즐 (Threes 규칙). Rules in `supabase/functions/_shared/swipe/` (`config.ts` = numbers), re-played by `swipe-finish` (`142_swipe.sql`); themes `src/ui/themes.ts`; `npm test`, `npm run bot -- <runs> [noise]`, `npm run pgcheck -- <pg>`; dev `?local=1&seed=&coins=&big=1`. Imports spirit art from `games/pang`; tile / board / page art of every theme in `src/art/` (`ASSETS.md`).
+| Flag | Effect |
+| --- | --- |
+| `?local=1` | No login, no Supabase; records, themes, missions kept on the device (dev server or localhost only). No league, no duel |
+| `&seed=123` | Fixed tile order |
+| `&coins=500` | Local 해피코인 (theme buying) |
+| `&big=1` | Start from `BIG_START` (384 · 192 · 96 · 48 …) to see bonus tiles and big-number effects |
+| `&xmas=1` / `&xmas=0` | Season preview, read by `shared/season.js` (also `?season=`, `?special=`) |
+| `?league=1` | From the lobby banner: opens the league confirm dialog; read once and removed from the URL (not in local mode) |
+| `?duel=<id>` | From a 도전장 card: read and removed at the end of `startApp` (not in local mode) |
+
+In local mode `window.__swipe` exposes `G`, `phase`, `log`, `texts`, `result`, `swipe(dir)`, `startRun()`.
+
+## Server side
+
+- Log = a string of `'0'`–`'3'` (up / right / down / left). `swipe-finish` rejects `rules !== SWIPE_RULES` with 409 `old rules`. Rejections are 4xx (the device drops the run); 5xx means the device keeps it and resends.
+- **Bump `SWIPE_RULES`** (`config.ts`, now 1) whenever the same seed + log would give a different result. Mission stats and visuals do not need a bump.
+- `_swipe_const` (`secPerMove` 0.05, `maxHours` 24) must equal `LIMITS` in `src/net/api.ts`; `_swipe_theme_ids` / `_swipe_theme_price` must equal `src/ui/theme-data.ts` (`tests/sql.test.ts`).
+
+Latest definition of each SQL object (find it there before changing):
+
+| Object | File |
+| --- | --- |
+| Tables (`swipe_runs`, `swipe_bests`, `swipe_weekly`, `swipe_owned_themes`, `swipe_theme_pick`), `_swipe_const`, `_swipe_week`, `swipe_weekly_last_top`, `swipe_themes` / `swipe_buy_theme` / `swipe_set_theme`, `_swipe_theme_ids` | `142_swipe.sql` |
+| `_swipe_theme_price` (40) | `175_coin_discount.sql` |
+| `swipe_start` (`_require_open`) | `189_require_open.sql` |
+| `swipe_daily_start` | `20261207020549_daily_more_games.sql` |
+| Daily 1st-place reward (50 coins, all daily games) | `20261207020550_daily_top_reward.sql` |
+| Mission table `_mission_const('swipe')` | `20261207085547_puzzle_missions_cleanup.sql` |
+| `puzzle_league_*` | `20261207094056_puzzle_league.sql` |
+| `swipe_finish_verified` (normal · daily · league · duel branches) | `20261210091849_duel.sql` |
+| `swipe_state`, `swipe_ranking`, `swipe_weekly_ranking` (admins left out via `rank_profiles`) | `20261210133708_ranking_no_admin.sql` |
+
+## Invariants and gotchas
+
+- Rules are pure functions; all randomness through the seeded Rng. The next tile is drawn ahead (`state.next`, `nextHi` > 0 = bonus with its top value) so the preview and the server agree.
+- A move that moves nothing is refused and is **not** logged.
+- `swipe-finish` did not change for daily / league / duel: the run row (`daily`, `league`, `duel`) decides the branch inside `swipe_finish_verified`. Daily runs go only to `_daily_record` (no best / bestTile / weekly) but still pay the coin. Mission stats (`verifyRun` → `stats`) count for normal and daily runs, only when the claimed score equals the re-played one. League and duel runs give no best, coin, weekly rank or missions, and are recorded with the server's re-played score even if the device's differs.
+- League and duel runs have no 처음부터 in the pause menu (one attempt). `best` / `weekBest` / `bestTile` are not copied from a league or duel finish.
+- Spirit art and the spirit yard are imported straight from `games/pang` (`src/game/spirits.js`, `src/ui/scene.js`), not copied — a pang change shows up here; do not edit them for swipe.
+- Shared modules (`auth`, `sound`, `puzzle-league.js`, `duel.js` …) are loaded at runtime through `src/net/world.ts`, never bundled.
+- Theme art is optional: if an image is missing or late, the code-drawn `body` / `cell` / `page` of the theme shows and `onArt` redraws later. Themes are looks only and are bought per game.
+- Effects in `juice.ts` / `fx.ts` are presentation only and respect `prefers-reduced-motion`. Playwright: never put an endless transform animation on a clickable element (buttons do not animate their own transform).
+
+## Ships together
+
+- `_shared/swipe/` rule change + `SWIPE_RULES` bump + `swipe-finish` deploy + client build.
+- `LIMITS` ↔ `_swipe_const`; `theme-data.ts` ↔ `_swipe_theme_ids` / `_swipe_theme_price`; `missions.ts` ↔ `_mission_const('swipe')` (new migration each time).
+- A changed first screen or start button → update `swipe`'s `start` path in `e2e/tests/games.ts`.

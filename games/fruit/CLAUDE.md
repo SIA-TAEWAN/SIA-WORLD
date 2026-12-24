@@ -1,33 +1,88 @@
 # 시아과일 (games/fruit)
 
-This file holds what is specific to this game. The repository-wide rules (deploy, SQL conventions, shared/*.js, adding a game) are in the root `CLAUDE.md`. Spec: `PRD.md`.
+Game-specific notes. Repository-wide rules (deploy, SQL conventions, `shared/*.js`, adding a game) are in the root `CLAUDE.md`. Spec: `PRD.md`. Art: `ASSETS.md`.
 
-## Structure
+시아과일 is a one-player portrait physics puzzle (suika-style): drop fruits into a box, two equal fruits merge into the next of 11 levels (체리 → 수박), and the run ends when a settled fruit stays above the line for 2 s. The shell (home, pause, result, ranking, theme shop, pending-run store) follows 시아블록.
 
-- `games/fruit` (5311) — 시아과일, 1인 세로 물리 퍼즐 (수박게임 규칙: 과일을 떨어뜨려 같은 과일끼리 합치기, 11단계 체리→수박, 과일이 선 위에 2초 걸치면 끝). The shell (home · pause · result · ranking · 해피코인 · theme shop · pending-run store) is copied from 시아블록; only the board is new.
-- **Exception to "re-play at the end"**: the board is a Matter.js physics box (`src/game/world.ts`, fixed 1/60 s step, pure module tested by vitest; feel = `PHYS` in `_shared/fruit/config.ts` — bouncier since 12-05: restitution 0.45, and a merge pops the new fruit up (`pop`) and nudges touching fruits outward (`push`)), and physics does not give bit-identical results on the device and on Deno, so the server does **not** re-play a run. `fruit-finish` only does sanity checks with `supabase/functions/_shared/fruit/verify.ts` (the fruit-level order of the `[x, level, ms]` drop log equals the order from the seed `fruit_start` chose; score · merges · top fruit do not exceed what those drops can produce — `maxOutcome` in `score.ts`), and `fruit_finish_verified` adds the time checks (drops × 0.5 s, the run clock not ahead of real time). A run that fails is finished but not recorded (`verified false`); the log is stored in `fruit_runs.log` for later inspection. Chosen in `PRD.md` "기록과 검증" (casual anti-cheat).
-- `supabase/functions/_shared/fruit/` — numbers (`config.ts`: fruit radius / score table, box size, line, drop gap, `LIMITS`, `FRUIT_RULES`), seeded fruit order + scoring (`score.ts`), checks (`verify.ts`). No Matter.js here (Deno imports this folder). Bump `FRUIT_RULES` when numbers change the score or fruit order of the same run (older tabs get '새 버전이 있어요').
-- `201_fruit.sql`: `fruit_state` / `fruit_start` (`_require_open('fruit')`) / `fruit_finish_verified` (service role; latest `20261210091849_duel.sql`), `fruit_ranking` + `fruit_weekly_ranking` (Monday KST) + `fruit_weekly_last_top`, 도감 = `fruit_bests.top_fruit`, themes `fruit_themes` / `fruit_buy_theme` / `fruit_set_theme` (40 해피코인, ids as 시아블록: jelly · gem · wood · neon · xmas; `basic` = 나무 상자 free). `tests/sql.test.ts` keeps `LIMITS`, theme ids / price and the fruit count equal to the SQL.
-- Art: `assets/fruits/default/NN_name.webp|svg` (lossless WebP, pixel-identical to the original PNGs) (11 fruits, 512×512, made by the owner — **do not redraw or re-export**). `src/ui/art.ts` holds each picture's body centre / radius / colour (PRD table), scales by `physics radius ÷ body radius`, and removes the baked ground shadow at load time (it would spin with the fruit): below the body centre + r/2 every pixel with alpha ≤ `SHADOW_ALPHA` 140 goes to 0 (shadows measure ≤ 134, bodies 255; `unshadow`). The old way — clip to a circle of r+8 — cut the sides off fruits wider than that circle (감 · 사과), which looked squashed once they rolled. 감's body is much flatter (213 × 177) than the others (~0.92), so `ART[].round` 1.11 draws it a little narrower and taller (same area) to fit its physics circle at any angle. Themes change only the box background (`src/ui/themes.ts`); fruit skins from the PRD are not built yet. Backdrop and effect art (SpriteCook, 2026-12-18; list in `ASSETS.md`, ids in `spritecook-assets.json`, cut by `art/spritecook/fruit/build.py`): every theme has `art: true` = a box interior `assets/art/box[-<id>].webp` and a page backdrop `back[-<id>].webp` (`basic` = `box.webp` · `back.webp`; found with `import.meta.glob`, loaded only for the theme in use by `loadThemeArt` / `loadBoxArt`, `boxArtKey` re-draws the cached box). The backdrop (`.pageback`) is a row of 7 screen-high tiles of the portrait picture, every other one mirrored, centred (1px overlap) — so wide screens show the scene instead of a blown-up corner; screens of aspect ≤ 4/5 (phones, upright tablets) hide the tiles and show one `cover` picture instead; `basic` uses the landscape `back-wide.webp` when the screen is wider than tall. `fx.webp` (splat · droplet · sparkle · leaf, tinted with the fruit colour at run time) by `fx.ts` in every theme (`loadFxArt`; the splat is drawn under the fruits by `fx.drawUnder`). Each falls back to the code-drawn look when its image does not load.
-- Fruit order (level 1→11): 체리 · 포도 · 귤 · 딸기 · 배 · 감 · 복숭아 · 사과 · 멜론 · 파인애플 · 수박 — chosen so neighbouring levels never share a colour family (the owner found 체리/딸기 confusing); radius and score belong to the level, so the file-name numbers (`01_cherry`, `02_strawberry` …) are the old order, not the level. Keep `FRUIT_NAMES` in `shared/ranking-dialog.js` equal to `config.ts`.
-- Chain: merges since the last drop; from the 2nd on ×1.5 (rounded up). 수박 + 수박 = both vanish, +66.
-- Effects (`src/ui/fx.ts`, called from `effects` · `comboFx` · `melonFx` in `src/ui/app.ts`) are looks only — never touch `world.ts` / scores for them. Particles and rings live in fixed pools (`MAX_PARTS` 320 · `MAX_RINGS` 24, oldest slot reused; `tests/fx.test.ts`), no shadows or gradients, big texts (≥ `BAKE_SIZE`) are baked to a small canvas once and drawn as an image, so their pop / wobble costs one image draw (rotating a 90 px outlined text directly re-rasterised it every frame and halved the frame rate in software Chromium). Chain tiers at 2 · 3 · 5 · 8 (`COMBO`, `comboTier`), chain sound climbs `COMBO_SCALE`. `window.__fruit.effects(ev)` / `.fx` (local mode) trigger them for screenshots.
-- Ranking tab: `fruit` in `shared/ranking-dialog.js` reuses the 스와이프 tab code (`showSwipe` / `getSwipeRanking(…, 'fruit')`).
-- 오늘의 도전 (`20261207020549_daily_more_games.sql`): home 📅 button → `fruit_daily_start()` (`_require_open`, seed `_daily_seed('fruit', day)` = the same fruit order for everyone that day, `fruit_runs.daily` = day, returns today's own best). Physics is still not re-played (same sanity checks as a normal run). `fruit_finish_verified` sends a daily run only to `_daily_record('fruit', score, {fruit, merges})` — no best / weekly / ranking and no 도감 `top_fruit` —, coin as usual, and returns `daily: { day, best, place, total, improved, late }`. Any number of tries a day, best counts; the day's 1st gets 50 해피코인 at 00:10 KST (`20261207020550_daily_top_reward.sql`). Screen: `dailyDay` in `src/ui/app.ts` (HUD '📅 오늘', result 오늘의 도전 N위). Local mode: `dailyStart` seeds from the KST date (`localDailySeed`). Tests `tests/daily.test.ts`.
-- 퍼즐 주간리그 (`20261207094056_puzzle_league.sql`, UI pieces in `shared/puzzle-league.js` loaded at runtime via `loadPuzzleLeague` in `src/net/world.ts`): when this week's league game is 시아과일, `api.leagueStatus()` (`puzzle_league_status`, null for other games / off / errors / local mode) shows `puzzleLeagueCard` under the 📅 button (`#leagueBox`). [도전하기] always goes through `confirmPuzzleLeague` (one attempt a week) → `api.leagueStart()` = `puzzle_league_start('fruit')` (same fruit order for everyone that week; a second call → 'league played', text from `puzzleLeagueErrorText`). `?league=1` (lobby banner) opens the confirm dialog after boot if the attempt is still unused, then is removed from the URL. A league run = `leagueWeek` in `src/ui/app.ts`: HUD '🏆 리그', an empty mission watch (no mission toast, no '+10 🪙' 수박 팡 preview — the server pays neither), no 처음부터 in the pause menu (leaving = the attempt is used, no record), finish through the unchanged `fruit-finish` (keep/resend as usual); the server records the score only if the sanity check passes (else `league.recorded` false). Result = `renderLeagueResult` (`puzzleLeagueResultEl(res.league)`, no best / coin / weekly rank / missions / melon bonus, 다시 하기 → a normal run, 🏆 리그 순위 opens the 퍼즐리그 ranking tab); best / weekBest / topFruit and local mission progress are not touched by a league finish. Local mode has no league. Tests `tests/league.test.ts`.
-- 도전장 (`20261210091849_duel.sql`, root CLAUDE.md '도전장 (duel)'; `shared/duel.js` loaded at runtime by `loadDuel` / `takeDuelParam` in `src/net/world.ts`): `?duel=<id>` (lobby 도전장 card) is read and dropped from the URL at the end of `startApp` (not in `?local=1`) → `getDuel` → `duelBlockedText` (already played / over → toast) → `confirmDuel` (one attempt) → `startRun({ duel: id })` = `startDuel(id)` (the duel's seed). A duel run = `duelId` in `src/ui/app.ts`: HUD '⚔️ 도전장', no mission watch, no 처음부터 in the pause menu (leaving = 0 points after 3 h), finish through the unchanged `fruit-finish` (a run failing the sanity check scores 0); home info is treated like a league run (`lg`), result = `renderDuelResult` (`duelResultEl(res.duel)` — my score + waiting for the opponent / 승패, no best / coin / missions, 보통 판 하기 → a normal run). `api.ts` passes `duel` through.
-- 수박 팡 보너스 + 하루 미션 (`20261207055342_fruit_melon_missions.sql`, the 시아블록 하루 미션 frame): `World.pops` records the run-clock ms of every 수박 + 수박 merge and goes to `fruit-finish` as `pops`; `checkPops` in `verify.ts` accepts them only if the k-th pop's time comes after enough drops for k pops (`maxOutcome(...).pops`), score ≥ pops × 2724 and merges ≥ pops × 127 (`melonFloor`), top fruit 수박 — otherwise 0 (the run itself is unaffected); SQL also drops them when `lastPopMs` is ahead of real time. Each pop pays 5 해피코인 (10 until `20261217031117_coin_economy_limits.sql`, which halved fruit rewards and put all games' mission coins under one 150-a-day cap), at most 3 a KST day. Missions: 15 in `_shared/fruit/missions.ts` (`MISSION_POOL`, stats from the checked result via `runStats` — runs · day total · merges · melon pops · one-run score / merges / chain / top fruit), 3 a day picked by FNV of `fruit-mission:<day>:<tier>` (SQL reuses `_block_fnv`), 5 each + 10 for all three. Only `ok` runs count, daily runs too; rewards go straight to `wallets` and `fruit_missions.coins` / `melon_coins` (in `_ach_stats` coins; rows older than 35 days move into `mission_coin_totals` via `_mission_cleanup`, `20261207085547_puzzle_missions_cleanup.sql`), never `sia_coin_logs`. Screen: `src/ui/missions.ts` (home / result card, in-run toast, `+5 🪙` on the 수박 팡 text while today's limit is left — a local guess, the server decides). Local mode keeps the same in `siafruit:local`. Tests `tests/missions.test.ts` (SQL = TS), `npm run pgcheck`. Rules (score / fruit order) did not change, so `FRUIT_RULES` stays. Latest `_fruit_mission_const`: `20261207072049_fruit_mission_total4k.sql` (보통 '하루 합계' 8,000 → 4,000; its id stays `total8k` because `fruit_missions.done` is keyed by id — renaming would pay those who already cleared it today again).
-- Input (`tryDrop` in `src/ui/app.ts`): a press during the drop gap is remembered (`queued`) only when at most `QUEUE_TICKS` (9 ticks = 0.15 s) of the gap is left; earlier presses are dropped, so a double click or a double-firing mouse does not drop a second fruit 0.5 s later (reported on PC, 2026-12-09). Screen only — `FRUIT_RULES` unchanged.
-- 첫 판 안내 (2026-12-10 첫 3분 검토, screen only): `coach*` in `src/ui/app.ts` + `#coach` over the board (pointer-events none). First run ever: 끌고 떼기 → after the first drop '같은 과일끼리 합쳐져요' → at the first merge '수박까지' for 3 s with the evolution ring pulsing (`#ring.hint`); done once = `siafruit:coach` in localStorage. The red '점선 위 2초' warning shows while a fruit sits above the line, in each of the first 3 runs that reach it (`siafruit:lineTip`). Home: a player with best 0 sees the 하는 법 box right under 시작 (otherwise at the bottom). Result (normal / daily): why it ended (line) + one goal line — points left to the best, or after a new best the next fruit not made this run. `npm run novice [n]` (`scripts/novice.ts`) measures run length with a random-drop novice and a decent bot: novice ≈ 290 s / 178 drops / first merge 7 s, tops 사과–멜론; decent ≈ 270 s.
-- Lobby card `shared/images/card-fruit.png` is drawn by `scripts/card.html` (screenshot of the canvas).
+## Folder map
+
+| Path | What |
+| --- | --- |
+| `src/game/world.ts` (rules via `src/rules.ts` → `_shared/fruit`) | `World`: Matter.js box, fixed 1/60 s step, merge / chain / game over. Pure module (no DOM), tested by vitest |
+| `src/ui/app.ts`, `src/ui/missions.ts` | screens, input (`tryDrop`), run kinds (normal / daily / league / duel), result, first-run coach, effect calls, mission card |
+| `src/ui/fx.ts` | particles, rings, baked texts (looks only) |
+| `src/ui/art.ts` | fruit pictures: `FILES` (level → file), `ART` (body centre / radius / colour), `unshadow` |
+| `src/ui/themes.ts`, `theme-data.ts`, `theme-shop.ts` | box themes, backdrop art loading, shop dialog |
+| `src/net/api.ts` | server API + local API (`createLocalApi`), pending-run store (`PENDING_MAX` 5), timeouts 10 s RPC / 20 s finish |
+| `src/net/world.ts` | runtime imports of `shared/*.js` (auth, presence `fruit-lobby`, sound, ranking, puzzle league, duel) |
+| `supabase/functions/_shared/fruit/` | `config.ts` (numbers, `PHYS`, `LIMITS`, `FRUIT_RULES`), `score.ts`, `verify.ts`, `missions.ts`, `rng.ts`. No Matter.js here (Deno imports it) |
+| `supabase/functions/fruit-finish/` | Edge Function that records a finished run |
+| `scripts/` | `pg-check.ts`, `novice.ts`, `card.html` + `card.ts` (lobby card) |
 
 ## Commands
 
 ```bash
-npm run dev                 # http://localhost:5311/games/fruit/?local=1  (+ &seed=123  &coins=100)
-npm test                    # world (physics · merge · game over) · api · sql
-npm run build
-npm run pgcheck -- <pg>     # 201_fruit.sql + missions on PGlite (<pg> = folder with @electric-sql/pglite ≥ 0.4)
+npm run dev                 # port 5311 → http://localhost:5311/games/fruit/?local=1
+npm test                    # world · api · sql · art · fx · daily · league · missions
+npm run build               # tsc --noEmit && vite build
+npm run pgcheck -- <pg>     # 201_fruit.sql + missions on PGlite (<pg> = folder with @electric-sql/pglite ≥ 0.4). Not part of npm test
+npm run novice [n]          # run length / score of a random-drop bot and a decent bot
 ```
 
-`window.__fruit` (local mode only): `W` (the world), `phase`, `drop(x)`, `startRun()`, `result`, `missions` (today's mission view), `fx`, `effects(ev)`.
+URL flags:
+
+- `?local=1` — no login, records in `localStorage` (`siafruit:local`), no ranking, no league, no duel. Works only on the dev server or localhost.
+- `&seed=123` — fixed fruit order. `&coins=100` — coins for the theme shop. Both local mode only.
+- `?league=1` — from the lobby banner: opens the league confirm dialog after boot, then is removed from the URL.
+- `?duel=<id>` — from a lobby 도전장 card: read and removed at the end of `startApp` (ignored in local mode).
+
+`window.__fruit` (local mode only): `W` (the world), `phase`, `drop(x)`, `startRun()`, `fx`, `effects(ev)`, `texts`, `result`, `missions`.
+
+## Server
+
+The server does **not** re-play a run. Matter.js does not give bit-identical results on the device and on Deno, so this game is the exception to the repository rule "re-play at the end".
+
+- `fruit-finish` reads the run and its seed, then `verifyRun` (`verify.ts`): log shape `[x, level, ms][]`, the level order equals the seed's order (`fruitSequence`), score / merges / top fruit ≤ `maxOutcome`. Bad shape → 4xx (client drops the run). Over a limit → finished with `verified false`, not recorded.
+- `fruit_finish_verified` (service role) adds time checks: elapsed ≥ drops × 0.5 s, the run clock not more than 2 s ahead of real time, started within 24 h (`_fruit_const` = `LIMITS`).
+- 수박 팡: `World.pops` (run-clock ms of each 수박 + 수박) → `checkPops` → accepted count `melons`. A failed pop check sets it to 0 and leaves the run alone.
+- `FRUIT_RULES` (`config.ts`, now 1): bump when a change alters the score or the fruit order of the same run. Older tabs then get '새 버전이 있어요'. Mission numbers, effects and input feel do not need a bump.
+
+Latest definitions:
+
+| Object | Migration |
+| --- | --- |
+| tables `fruit_runs` / `fruit_bests` / `fruit_weekly`, `fruit_start`, `_fruit_const`, themes (`fruit_themes` / `fruit_buy_theme` / `fruit_set_theme`, `_fruit_theme_ids`, `_fruit_theme_price`) | `201_fruit.sql` |
+| `fruit_finish_verified` | `20261210091849_duel.sql` |
+| `fruit_state`, `fruit_weekly_last_top`, views `fruit_ranking` / `fruit_weekly_ranking` (admins excluded) | `20261210133708_ranking_no_admin.sql` |
+| `fruit_daily_start`, `fruit_runs.daily` | `20261207020549_daily_more_games.sql` |
+| table `fruit_missions`, `fruit_missions()`, `_fruit_missions_of`, `_fruit_mission_view` | `20261207055342_fruit_melon_missions.sql` |
+| `_fruit_mission_add`, `_fruit_mission_const`, `_mission_day_cap` (150) | `20261217031117_coin_economy_limits.sql` |
+| `_coin_min_sec` (`fruit` = 30 s) | `20261223091817_ace3d.sql` |
+| league (`puzzle_league_*`, `_pleague_record`) | `20261207094056_puzzle_league.sql` |
+
+## Keep equal (tests check most of these)
+
+- `LIMITS`, theme ids / price (`theme-data.ts`), fruit count ↔ SQL: `tests/sql.test.ts`.
+- `MISSION_POOL` and rewards in `missions.ts` ↔ `_fruit_mission_const`: `tests/missions.test.ts`, `npm run pgcheck`.
+- Fruit names / order: `FRUITS` in `config.ts` ↔ `FILES` / `ART` in `art.ts` ↔ `FRUIT_NAMES` in `shared/ranking-dialog.js`.
+- Mission id `total8k` has need 4,000. Do not rename it: `fruit_missions.done` is keyed by id, and a rename pays today's clearers again.
+
+## Invariants and gotchas
+
+- Fruit level order is 체리 · 포도 · 귤 · 딸기 · 배 · 감 · 복숭아 · 사과 · 멜론 · 파인애플 · 수박. Radius and score belong to the level. File-name numbers (`01_cherry`, `02_strawberry` …) are an older order — map through `FILES` in `art.ts`.
+- The 11 fruit pictures are the owner's. **Do not redraw or re-export them.**
+- `art.ts` removes the baked ground shadow at load (`unshadow`: below body centre + r/2, alpha ≤ `SHADOW_ALPHA` 140 → 0), because the shadow would spin with the fruit. Do not clip to a circle instead: that cut the sides off wide fruits (감 · 사과). 감 is flatter, so `ART[].round` 1.11 draws it narrower and taller.
+- Effects are looks only. `fx.ts`, `effects` / `comboFx` / `melonFx`, score count-up, landing squash and dust, ring pop must never touch `world.ts` or scores. They honour `prefers-reduced-motion` (`CALM`).
+- `fx.ts` uses fixed pools (`MAX_PARTS` 320, `MAX_RINGS` 24, oldest slot reused), no shadows or gradients. Texts ≥ `BAKE_SIZE` are baked to a small canvas once: rotating a large outlined text directly halved the frame rate in software Chromium.
+- No endless transform animation on a clickable element (Playwright waits for it to be stable). `.bestbox.beat` animates only brightness and the inner number.
+- `tryDrop` remembers a press during the drop gap only when ≤ `QUEUE_TICKS` (9 ticks = 0.15 s) of the gap is left. Earlier presses are dropped, so a double click does not drop a second fruit.
+- League and duel runs: one attempt, no 처음부터 in the pause menu, no mission watch, result by `renderLeagueResult` / `renderDuelResult`; best, weekly, 도감, missions and coins are not touched. A duel run that fails the check scores 0.
+- Daily runs go only to `_daily_record('fruit', …)` (no best / weekly / 도감) but do count for missions and the run coin. The entry button `#dailyBtn` has class `daily-entry`, hidden site-wide while `DAILY_ON` in `shared/daily.js` is false; the server side still works.
+- Mission and 수박 팡 coins go straight to `wallets` and `fruit_missions.coins` / `melon_coins`, never `sia_coin_logs`. The `+5 🪙` on the 수박 팡 text is a local guess; the server decides.
+- Art rules (theme art loaded per theme, no relative `url()` in CSS variables, no painted walls in box art) are in `ASSETS.md`.
+
+## Ships together
+
+- Numbers that change score or fruit order: `config.ts` + `FRUIT_RULES` bump + deploy `fruit-finish` + the game build.
+- `LIMITS`, themes, mission table or rewards: TS + a new migration in the same change (never edit an applied migration).
+- Lobby card: `scripts/card.html` screenshot → `shared/images/card-fruit.png`, then `python scripts/make-webp.py shared/images/card-fruit.png` from the repository root.

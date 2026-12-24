@@ -130,6 +130,17 @@ test('모든 게임 패키지가 스모크 테스트 목록(games.ts)에 있다'
   expect(pkgs.filter((d) => !listed.has(d)), 'e2e/tests/games.ts 에 없는 게임').toEqual([]);
 });
 
+test('해피월드 카지노 (cards/): 로그인 화면', async ({ page }) => {
+  // 맞고 · 카지노만 있는 곳 (shared/games.js 의 hidden). 로그인 안 한 사람에게는 이 페이지의 '해피월드 카지노 로그인' 이 뜬다 (본 로비로 보내지 않는다)
+  const seen = await watch(page);
+  await page.goto('/cards/');
+  await expect(page.locator('#login-form')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('#login-view h1')).toHaveText('해피월드 카지노 로그인');
+  expect(new URL(page.url()).pathname.endsWith('/cards/'), '카지노 로그인은 cards/ 에 머문다').toBe(true);
+  expect(seen.errors, '잡히지 않은 오류').toEqual([]);
+  expect(seen.broken, '실패한 사이트 파일 요청').toEqual([]);
+});
+
 test('로비 (로그인 화면)', async ({ page }) => {
   const seen = await watch(page);
   await page.goto('/index.html');

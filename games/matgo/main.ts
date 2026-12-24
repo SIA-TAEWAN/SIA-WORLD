@@ -1052,8 +1052,8 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
   // 배경음: 누가 한 번이라도 고를 부르면 판이 커진다 → 긴장 곡
   bgmBoss: (pub) => Object.values(pub.players ?? {}).some((p) => (p?.go ?? 0) > 0),
   icon: '🎴',
-  back: '#g=cards',
-  backLabel: '카드·카지노',
+  back: '',
+  backLabel: '해피월드 카지노',
   felt: () => theme().COLOR.skyMid,
   // 조작부는 말풍선 한 줄 + 버튼 한 줄이면 충분하다 (기본 210px이면 휴대폰에서 빈 띠가 크게 남는다)
   controlsMin: (w) => (w < 700 ? 104 : 112),

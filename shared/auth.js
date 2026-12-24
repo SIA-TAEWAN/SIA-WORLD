@@ -1,7 +1,7 @@
 // HAPPY WORLD 공통 로그인.
 // 사용자에게는 아이디만 보이고, Supabase Auth에는 `<아이디>@sia-world.local` 이메일로 넣는다.
 import { supabase } from './supabase.js';
-import { gameForPath, loadGameOpen } from './games.js';
+import { CARDS_PATH, gameForPath, loadGameOpen, lobbyPath } from './games.js';
 import { applyNicknameBrand } from './brand.js';
 
 /** HAPPY WORLD 최상위 주소 (이 파일이 shared/ 안에 있으므로 한 단계 위) */
@@ -585,10 +585,16 @@ function currentRelative() {
   return u.href.startsWith(ROOT.href) ? u.href.slice(ROOT.href.length) : '';
 }
 
-/** 로그인 화면 주소 (돌아올 주소 포함) */
+/**
+ * 로그인 화면 주소 (돌아올 주소 포함). 두 곳이 계정 · 데이터만 같이 쓰고 서로 다른 곳이다:
+ * 해피월드 카지노(cards/ · 맞고 · 카지노 페이지, games.js 의 hidden)에서는 cards/ 의 '해피월드 카지노 로그인' 으로,
+ * 그 밖(HAPPY WORLD)에서는 본 로비 index.html 의 로그인 화면으로 간다 — 로그아웃 · 다른 기기 로그인으로 밀려남 · 로그인 안 함 모두 이 주소를 쓴다
+ */
 export function loginUrl(redirect = currentRelative()) {
-  const u = new URL('index.html', ROOT);
-  if (redirect) u.searchParams.set('redirect', redirect);
+  const inCards = redirect.startsWith(CARDS_PATH);
+  const casino = inCards || !!gameForPath(redirect)?.hidden;
+  const u = new URL(casino ? CARDS_PATH : 'index.html', ROOT);
+  if (redirect && !inCards) u.searchParams.set('redirect', redirect);
   return u.href;
 }
 
@@ -702,8 +708,10 @@ function showClosed() {
   msg.textContent = '지금은 준비 중인 게임이에요';
   msg.style.cssText = 'margin:0;font-size:26px';
   const a = document.createElement('a');
-  a.href = new URL('index.html', ROOT).href;
-  a.textContent = '🌏 HAPPY WORLD로';
+  // 숨긴 게임(맞고 · 카지노)은 카드 페이지(cards/)로, 나머지는 본 로비로
+  const home = lobbyPath(gameHere());
+  a.href = new URL(home, ROOT).href;
+  a.textContent = home === 'index.html' ? '🌏 HAPPY WORLD로' : '← 해피월드 카지노로';
   a.style.cssText =
     'padding:12px 22px;border:3px solid var(--outline, #2a1a10);border-radius:var(--radius-button, 16px);' +
     'background:linear-gradient(var(--primary-light, #ffe066),var(--primary-deep, #f0a500));color:var(--ink, #2a1a10);' +

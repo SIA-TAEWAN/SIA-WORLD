@@ -1,51 +1,85 @@
 # 오픈빌리지 (games/openvillage)
 
-This file holds what is specific to this game. The repository-wide rules (deploy, SQL conventions, shared/*.js, adding a game) are in the root `CLAUDE.md`. Spec: `PRD.md` (원본은 Claude 문서 '오픈 빌리지 PRD'). Art: `ASSETS.md` (SpriteCook 시트 → `python art/build.py` → `src/art/*.webp`; 못 불러오면 코드 그림).
+One shared land (30×30 cells, growing outward) where every player builds their own buildings: farm → city → future → landmarks, part-time jobs (알바) in neighbours' shops, stealing (서리) with a 30 s catch window, abandoned-building demolition, a co-built festival tower and a daily event. The server runs every action. Repository-wide rules are in the root `CLAUDE.md`. Spec: `PRD.md`. Art: `ASSETS.md`.
 
-`NEXT.md` (서리 주고받기 → 이웃 교류 → 매일 이벤트 · 이웃 순위) was built on 2026-12-23 together with trophy decor and walking residents — see "Fun features" below; `NEXT.md` now only records what was built and what was changed from the plan.
+## Folder map
+
+| Path | What |
+| --- | --- |
+| `supabase/functions/_shared/openvillage/data.ts` | every number and list (`CONST`, buildings by stage, `DECOS`, `MONSTERS`, trophies, KST helpers, weather) |
+| `…/rules.ts` | types (`World`, `Profile`, `Placed`) + all rule functions, `settle`, `josa` |
+| `…/action.ts` | `ACTIONS` table, `runAction`, `mustSaveWorld` |
+| `…/state-json.ts` | `cleanWorld` / `cleanProfile` (stored JSON → state, defaults for old saves) |
+| `supabase/functions/openvillage-action/index.ts` | the Edge Function |
+| `src/main.ts` | login, lobby channel, start |
+| `src/net/api.ts` | `createSupabaseApi`, local mode + bots, `reasonText` (Korean refusal texts) |
+| `src/net/lobby.ts` | presence channel `openvillage-lobby` (max 100), `heist` broadcast |
+| `src/ui/app.ts` | HUD, sheets, flows, tutorial bar, 30 s polling |
+| `src/ui/map.ts` | canvas map: pan / pinch / wheel, tap a cell |
+| `src/ui/minigames.ts` | 4 알바 games (score 0–100, trusted from the device, bounded by the daily limit) |
+| `src/ui/art.ts` | art lookup (`import.meta.glob`) + code-drawn fallbacks |
+| `src/ui/walkers.ts` · `src/ui/fx.ts` | walking residents · screen effects (presentation only) |
+| `tests/` | `rules.test.ts`, `fun.test.ts` (heist · revenge · week · marks · coop · event · trophy · old saves), `save.test.ts` (when the World is saved / sent) |
+| `art/build.py` · `spritecook-assets.json` | sheets → `src/art/*.webp` (see `ASSETS.md`) |
 
 ## Commands
 
-Run inside `games/openvillage` (`npm run dev` (port 5312) · `npm test` · `npm run build`). `?local=1` runs without login: the same rules on this device (`localStorage openvillage:local`), with bot neighbours (`bot1` · `bot2` always online, `bot3` away 4 days = 폐가 to try 철거), 해피코인 1000, every 몬스터 game at 50 plays, and the player counted as joined 4 days ago (so 서리 works at once). Delete the key to start over.
+Run inside `games/openvillage`: `npm run dev` (port 5312, page at `/games/openvillage/`) · `npm test` · `npm run build`.
 
-## Structure
+SQL check (PGlite ≥ 0.4 installed in some folder): `node --experimental-strip-types scripts/pg-ov-fun.ts <pglite folder>` — weekly views, `ov_load` trophy + names, rules → `ov_commit` → `ov_load` round trip, grants, no 해피코인.
 
-- **Rules live once in `supabase/functions/_shared/openvillage/`** (CLAUDE.md 'state computed on the server'): `data.ts` (every number and list — buildings by stage, decor · roads, monsters, constants), `rules.ts` (types + actions), `action.ts` (`runAction` = one action on a clone: `{ state, out, spend, coin, worldChanged, worldSize }`; the World is stringified once and the clone parsed from that string — no other full clone), `state-json.ts` (`cleanWorld` / `cleanProfile` for stored JSON). The client imports them directly; tests in `tests/rules.test.ts` (rules) and `tests/save.test.ts` (when the World is saved / sent).
-- **Two states.** `World` = the one shared land (`ov_world`, a single row: items · `seen` · `joined` · `mail` · `net`), `Profile` = mine (`ov_profiles.state`). An action changes only the caller's Profile and the World. What happens to other people (철거 환불 · 서리 · 알바생 · 잃은 발전도) goes into `World.mail[them]`; their next `settle` moves it into their Profile (money / resources / `keep` dev) and news.
-- **Edge Function `openvillage-action`**: `ov_load(user)` (service role: profile + world + nicknames of owners + 해피코인 + plays of defense/survival/card/dungeon from `sia_coin_logs`) → `runAction` with server time and `crypto.randomUUID` ids → `ov_commit(user, version, state, worldVersion, world | null, spend, spendRef, coinRef)` (locks profile, then world; checks both versions → `'conflict'` → the function reloads and retries up to 6 times). `world` is saved only when `worldChanged` (`mustSaveWorld` in `action.ts`): World changes that are only **finished jobs** (`finishJobs` — its result depends only on the item, the time and the owner's stored `seen`; no rng · money · mail, so whoever loads next recomputes the same) and/or my `seen` time are not saved, except that a `seen` older than 1 hour is written (any action, not only `state`); the check swaps the finished items and my `seen` back to their loaded values and compares one string with the loaded World string. If an action touches a just-finished item again (collect …), it is saved. **Version polling**: the client sends `worldVersion` (the version of the World it holds) with every action; when this request did not save the World and the stored version equals it, the reply has `world: null` (+ `worldVersion`) and `createSupabaseApi` keeps its World and only runs `finishJobs` on it (same result as the server); a mismatch (should not happen) re-fetches with `state` without a version, never repeating the action. Old servers that send no `worldVersion` make the client stop sending it. Each request logs one line: `openvillage-action <action> world=<chars> tries=<n> saved=<bool> sent=<bool>`. Replies carry only my own `World.mail` and an empty `net`; an 알바 reply has `coinGot` (false = `_grant_sia_coin` refused, e.g. the 15 s limit). 해피코인: landmarks (`landmark:<seq>`) and paint (`paint:<seq>`) spend through `_spend_sia_coin`; each 알바 grants one through `_grant_sia_coin('openvillage', 'alba:<day>:<n>')`.
-- **부계정 막기**: the function stores SHA-256 tags (12 hex, salted with the service-role key — never a public value) of the device id (`localStorage openvillage:device`) and the IP in `World.net[user]` (up to 4 device tags + only the latest IP tag — phone IPs change and carrier IPs are shared, so old IPs are not kept); `sameNet(owner)` blocks 서리 · 알바 · demolishing a 폐가 between accounts sharing a tag. Raw values are never stored, and `net` is blanked in every reply (only the server sees it). The device id and `x-forwarded-for` come from the client, so this only stops casual second accounts.
-- **Time**: everything on server time (`api.now()` = device clock + offset from the last answer). KST day for daily limits, weather, weekday sale (`kstDay` / `kstWeekday` in `data.ts`).
-- Client: `src/ui/map.ts` (canvas, pan / pinch / wheel, tap a cell), `src/ui/app.ts` (HUD, sheets, flows, 30 s polling), `src/ui/minigames.ts` (4 알바 games, score 0–100 — trusted from the device but bounded by the daily limit), `src/ui/art.ts` (village / defense / card art and this game's own `src/art/*.webp` through `import.meta.glob`; code-drawn fallbacks when an image is missing).
-- First steps (첫 3분 검토 2026-12-10, screen only): the tutorial bar (`tutText` in `app.ts`) shows the wait on step 2 (논밭 짓는 중 · N분 뒤 / 곡식이 자라는 중 · 약 N분 — the first 논밭 takes 10 분, 11 in winter, then ~2 분 before 1 coin), a `#tutGo` button on step 4 (가게 찾기 → nearest neighbour shop where 알바 is possible, or a toast when there is none) and step 5 (규칙 보기), and finishing shows a toast with the 500 and the next goal (발전도 100 → 도심). Build cards / toasts show `buildMs` (winter +10%), my construction sites carry a remaining-time tag on the map, and the 주문 · 타이밍 minigames say what to press. The tutorial only counts steps in order (`tutAt`), so nothing suggests doing later steps early.
-- Wording (디자인 검사 2026-12-23): particles after a name go through `josa(word, '이', '가')` in `rules.ts` (받침 · ㄹ + 으로 · digits; unknown endings fall back to '이(가)') — never write '이(가)' / '을(를)' by hand; amounts are written without a particle ('💰86 받았어요'). Sheets: the title is the item name, the info row says whose it is; long rules live in the ❓ sheet as icon rows (`.help`). The 🚨 alarm sits above the bottom bar, and under the HUD (`--hud-h`) while a sheet is open.
-- Walking residents (`src/ui/walkers.ts`, screen only — may use `Math.random`): ready homes on screen send out up to 2 residents each (my own monsters first, else zodiac side sheets `shared/images/side/`), nearest to the screen centre first, 14 at most; they wander on roads / empty cells within 3 cells of home. `map.ts` steps them every 125 ms and draws them in the building order (so they pass behind buildings); off when a cell is under 22 px, a sheet / minigame is open, the tab is hidden or reduced motion is set.
-- Ranking: view `ov_ranking` (dev desc, `dev_at` asc; players unseen for 3 days are left out — their dev is only recounted when they come back, `20261205062107_ov_ranking_active.sql`), tab `openvillage` in `shared/ranking-dialog.js`.
+## Dev flags
 
-## Fun features (2026-12-23, `tests/fun.test.ts`)
+- `?local=1` (dev server / localhost only): no login, same rules on this device, saved in `localStorage` `openvillage:local` (delete the key to start over).
+  - Bots: `bot1` · `bot2` online, `bot3` away 4 days (a 폐가 to demolish).
+  - 해피코인 1000, every 몬스터 game at 50 plays, all trophy conditions met, joined 4 days ago (서리 works at once).
+  - `bot1` robs my fullest building 1 minute after entering, then every 5 minutes (`botHeist`) so 잡기 · 복수 can be tried.
+- `?name=<up to 8 chars>`: local nickname.
+- Other `localStorage` keys: `openvillage:device` (device id for the second-account check), `openvillage:newsSeen:<me>`. No debug handles on `window`.
 
-All in the same rules folder; every new field is optional or defaulted in `state-json.ts`, so old saves open unchanged (tested). Everything that happens at `settle` is deterministic (whoever loads first writes the same thing) and is saved because it is not a "finished job" (`mustSaveWorld`). **None of it pays or spends 해피코인** — only game money · 목재 · 돌 · 발전도.
+## Server side
 
-- `settle` order: `rollWeek` → `finishJobs` → `finishHeists` → mail → new day → upkeep → `startCoop` → `rollEvent` → recount.
-- **서리 = 30 s heist.** `seori` only starts it (`Placed.heist { by, at, n, res }`, `taken += n`; answer `until`); `finishHeists` (any player's settle) pays the thief by mail, tells the owner (`Mail.revenge`) and counts `World.week`. `catch(id)` (owner, before the end): the amount stays, the owner gets a fine of 50% of its value (목재 · 돌 = 10 each) and the thief loses it by mail (never below 0). The thief's screen broadcasts `heist` on the lobby channel (`src/net/lobby.ts` `sendHeist` / `onHeist`) → the owner's `#alarm` banner; that is only a notice — the screen also finds heists on my buildings from the World at every poll, and the server judges by `heist.at`.
-- **복수**: a robbed owner gets `Profile.revenge[thief]` for 24 h; one 서리 on that thief ignores the 3-a-day and once-per-neighbour limits (used only when a limit would have blocked it; defence still applies).
-- **`World.week`** `{ key = kstWeek, seori, caught, robbed }` is cleared on the first settle of a new KST week (Monday), leaving last week's top thief (2 or more) in `World.wanted` for that week: 📜 on their buildings, 🏴 수배판 sheet, and 서리 on them takes double (`seoriPctFor`, max 100%). Views `ov_week_seori` · `ov_week_caught` (`20261223111857_ov_week_ranking.sql`: this week only via `_ov_week_now()`, `rank_profiles`, 3-day seen filter) are the 이번 주 서리왕 / 잡기왕 modes of the ranking tab (not counted in 전체랭킹).
-- **흔적** `mark(id, 'heart' | 'doodle')`: 5 a day, 3 per building, one per person; a heart = +2% income for 7 days (`rateOf`), a doodle is looks only and the owner removes it with `wipe(id, by)`.
-- **축제탑 (coop)**: when half the land is used and 7 days have passed since the last one, `startCoop` reserves the free 3×3 nearest the centre (`World.coop`; `free()` refuses building there). `donate(kind, n)` until 돈 200,000 · 목재 1,500 · 돌 1,500 → `finishCoop` places the `festival` building owned by `VILLAGE_OWNER` ('*': never a ruin, no income, can't be demolished / robbed / rebuilt; `BuildingDef.special`) with the top 30 donors on it and mails each donor 발전도 = share × 60 (min 1, as `keep`).
-- **하루 이벤트** `World.event { day, k: 'gold' | 'merchant', x, y, by? }`: picked by `rollEvent` from `dayHash(day)` on the day's first settle (first free cell from a hashed start), open 12:00–24:00 KST (`eventNow`). `grab` = first player gets 2,000 / 6,000 / 20,000 by their stage; `trade(kind, n)` once a day (`Profile.tradeDay`): 목재 ↔ 돌 up to 50, or buy up to 100 at 8 each (20% off). The server does not check where the player is looking (casual).
-- **이웃 순위**: screen only (`showNeighbors` in `app.ts`) — owners with a building within 10 cells of mine, sum of on-land `item.dev`.
-- **트로피 장식** (`DecoDef.trophy`, `TROPHY_NEED` in `data.ts`): `dodgecup` (시아피구 리그 우승 1) · `dodgegold` (어려움 우승) · `siegeflag` (시아공성전 별 15) · `siegecrest` (대전 1,100점 = 은). `placeDeco` checks `ActionCtx.trophy`, which `ov_load` reads from `dodge_profiles.league` / `siege_profiles` (`20261223112725_ov_trophy_load.sql` — the latest `ov_load`; it also returns nicknames for thieves, markers, donors, the wanted player and week entries); one of each per player, otherwise ordinary decor (2-cell rule, 3-day ruin). `?local=1` = all conditions met.
-- Local mode: `bot1` robs my fullest building 1 minute after entering and then every 5 minutes (`botHeist` in `src/net/api.ts`) so 잡기 · 복수 can be tried.
-- Known gap: `_delete_character` (a shared function, not redefined) cleans only items · seen · joined · mail · net, so a deleted player's id can stay in `week` / `wanted` / `coop.donors` / `marks` / `event.by` until it ages out — the views join `rank_profiles` and the screen shows '이웃' for an unknown id.
-- SQL check: `node --experimental-strip-types scripts/pg-ov-fun.ts <pglite folder>` (views, `ov_load` trophy + names, rules → `ov_commit` → `ov_load` round trip, grants, no 해피코인).
+- **Two states.** `World` = the one shared land (`ov_world`, a single row: items · `seen` · `joined` · `mail` · `net` · `week` · `wanted` · `coop` · `event`). `Profile` = mine (`ov_profiles.state`). An action changes only the caller's Profile and the World. What happens to other people goes into `World.mail[them]`; their next `settle` moves it into their Profile.
+- **Edge Function `openvillage-action`**: `ov_load(user)` → `runAction` with server time and `crypto.randomUUID` ids → `ov_commit(...)`. `ov_commit` locks profile then world and checks both versions; `'conflict'` → reload and retry, up to 6 times.
+- **World is saved only when `worldChanged`** (`mustSaveWorld`). Not saved: changes that are only finished jobs (`finishJobs` depends only on the item, the time and the owner's stored `seen`) and/or my `seen`. Exception: a `seen` older than 1 hour is written. An action that touches a just-finished item again is saved.
+- **Version polling**: the client sends `worldVersion`; if this request did not save the World and the stored version equals it, the reply has `world: null` and the client keeps its World and runs `finishJobs` on it. A mismatch re-fetches with `state`, never repeating the action.
+- Replies carry only my own `World.mail` and an empty `net`. One log line per request: `openvillage-action <action> world=<chars> tries=<n> saved=<bool> sent=<bool>`.
+- **해피코인**: landmarks (`landmark:<seq>`) and paint (`paint:<seq>`) spend through `_spend_sia_coin`; each 알바 grants one through `_grant_sia_coin('openvillage', 'alba:<day>:<n>')` (reply `coinGot: false` when refused, e.g. the 15 s limit). Nothing else pays or spends 해피코인.
+- **Second accounts**: the function stores salted SHA-256 tags (12 hex) of the device id and the IP in `World.net[user]` (up to 4 device tags + the latest IP tag). `sameNet(owner)` blocks 서리 · 알바 · 흔적 · demolishing a 폐가 between accounts sharing a tag. Device id and `x-forwarded-for` come from the client, so this stops only casual second accounts.
+- **Trophies / plays**: `ov_load` reads plays of defense / survival / card / dungeon from `sia_coin_logs` and trophy stats from `dodge_profiles.league` / `siege_profiles`.
+- No rules-version constant: nothing is replayed. Changing the JSON shape needs only `state-json.ts` (new fields optional or defaulted so old saves open — tested in `fun.test.ts`); SQL stores it as is.
 
-## Rules worth knowing before changing them
+Latest definitions (by migration file):
 
-- Placement: an item covers `size × size` cells from its top-left; `fits` checks land bounds and overlaps (a 재건축 to a bigger type covers the new size while building). Decor / roads only within 2 cells (Chebyshev) of my own building.
-- Upgrade completion (`finishJobs`) moves `acc` forward so the amount already accumulated keeps its old-level value (the new multiplier applies only after the upgrade ends).
-- Dev (발전도) is recomputed on every settle: sum of `item.dev` of my items + `profile.keep` (half of a building's dev kept after someone else demolished it). Stage unlocks never close.
-- A shop's income depends on neighbours at the time it is computed (homes within 3 · roads touching · public within 2 · no home → 50%), so it changes when the area changes.
-- `taken` > 0 = 서리당함 until the owner collects; ruined owners (3 days unseen) stop accruing.
+| What | File |
+| --- | --- |
+| tables `ov_world` · `ov_profiles`, `ov_commit`, `game_open:openvillage` = false | `20261205053830_openvillage.sql` |
+| `ov_load` | `20261223112725_ov_trophy_load.sql` |
+| view `ov_ranking` (dev desc, `dev_at` asc; no admins; unseen 3 days left out) | `20261210133708_ranking_no_admin.sql` |
+| views `ov_week_seori` · `ov_week_caught`, `_ov_week_now()` | `20261223111857_ov_week_ranking.sql` |
+| `_delete_character` (shared; cleans items · seen · joined · mail · net) | `20261217070123_character_delete.sql` |
 
-## Server checks to remember
+Ranking tab `openvillage` in `shared/ranking-dialog.js`; the two weekly views are modes of that tab and are not in 전체랭킹.
 
-Migration `20261205053830_openvillage.sql` (tables · `ov_commit` · `game_open:openvillage` = false); latest `ov_load` = `20261223112725_ov_trophy_load.sql`, latest `ov_ranking` = `20261210133708_ranking_no_admin.sql`, weekly views = `20261223111857_ov_week_ranking.sql`. Changing the JSON shape needs only `state-json.ts`; SQL stores it as is.
+## Invariants and gotchas
+
+- **Rules live once** in `_shared/openvillage/`; the client imports them directly. Everything in `settle` must be deterministic (whoever loads first writes the same thing): no `Math.random`, daily things come from `dayHash(kstDay)`. Screen-only code (`walkers.ts`, `fx.ts`) may use `Math.random`.
+- `settle` order: `rollWeek` → `finishJobs` → `finishHeists` → mail → new day (attendance, upkeep) → expire hearts → `startCoop` → `rollEvent` → recount.
+- **Time**: server time everywhere (`api.now()` = device clock + offset). KST day for limits, weather, weekday sale, event hours.
+- The World is stringified once in `runAction` and the clone parsed from that string — do not add another full clone (the World is large).
+- Placement: an item covers `size × size` from its top-left; a 재건축 to a bigger type covers the new size while building. `free()` refuses the reserved coop site.
+- Upgrade completion moves `acc` forward so the amount already accumulated keeps its old-level value.
+- Dev is recomputed on every settle: my items' `dev` + `profile.keep`. Stage unlocks never close.
+- `taken` > 0 = robbed until the owner collects. Ruined owners (3 days unseen) stop accruing.
+- The `festival` building is owned by `VILLAGE_OWNER` (`'*'`): never a ruin, no income, cannot be demolished / robbed / rebuilt.
+- The `heist` broadcast is only a notice; the screen also finds heists from the World at every poll and the server judges by `heist.at`. The server does not check where the player is looking for `grab` / `trade`.
+- Wording: particles after a name go through `josa(word, '이', '가')` — never write '이(가)' by hand; amounts are written without a particle. Other people's names go under `data-nobrand`.
+- Playwright: no endless transform animation on a clickable element (buttons do not animate their own transform).
+- Known gap: `_delete_character` does not clean `week` / `wanted` / `coop.donors` / `marks` / `event.by`; a deleted id stays until it ages out. The views join `rank_profiles` and the screen shows '이웃' for an unknown id.
+
+## Ship together
+
+- `data.ts` / `rules.ts` / `action.ts` / `state-json.ts` are used by both the client build and `openvillage-action` — one push deploys both.
+- A new action: add it to `ACTIONS`, add its refusal reasons to `reasonText` in `src/net/api.ts`, and its `out` key to `OUT_KEYS`.
+- A number change in `data.ts`: update the tables in `PRD.md`.
+- A new building / decor id: add its sheet cell to `SHEET` in `art/build.py` (or it is code-drawn).

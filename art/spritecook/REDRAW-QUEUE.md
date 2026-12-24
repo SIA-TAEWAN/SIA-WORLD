@@ -3,6 +3,7 @@
 SpriteCook 크레딧이 없을 때 Fable 5.2 로 손수 그리거나 임시로 둔 그림, 그리고 SpriteCook 으로 다시 그리면 나아질 그림을 모아 둔다.
 사용자가 "저장해둔 디자인을 SpriteCook 으로 그려줘" 라고 하면 이 목록을 위에서부터 전부 그린다.
 그린 뒤에는 각 게임의 `spritecook-assets.json` 에 asset id 를 적고, 이 목록에서 지우거나 "완료" 로 옮긴다.
+엘리멘탈 묶음(엘리멘탈 나이츠 키우기 · 엘리멘탈 듀얼)의 그림은 SpriteCook 이 아니라 원작 그림과 Scenario 로 만든다 — 이 목록이 아니라 각 게임 `ASSETS.md` 에 적는다.
 
 ## 남은 항목
 

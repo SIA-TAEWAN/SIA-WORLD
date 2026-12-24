@@ -10,16 +10,24 @@
 // 판은 그 게임 테이블에서 한다: '참가하기' = games/casino/<종목>/?league=1 · games/matgo/?league=1 → games/lib/shell.ts 가 league_enter 로 리그 방에 들어간다.
 // 맞고 주의 리그 칩은 맞고 화면처럼 '냥' 으로 부른다 (unit, 같은 league_entries.chips).
 // 로비는 shared/rewards.js 가 이 모듈로 배너 · 알림 · 관리자 줄을 붙인다.
+import { isHidden } from './games.js';
 import { supabase } from './supabase.js';
 import { ensureWeekendStyle, weekendLeftText } from './weekend.js';
 
-/** 리그 종목 → 이름 · 테이블 주소 (HAPPY WORLD 최상위 기준) · 리그 칩을 부르는 말 (자동 차례 순서와 같다) */
+/** 리그 종목 → 이름 · 테이블 주소 (HAPPY WORLD 최상위 기준) · 리그 칩을 부르는 말 (자동 차례 순서와 같다) · site = shared/games.js 의 게임 id */
 export const LEAGUE_GAMES = {
-  poker: { name: '세븐포커', emoji: '♠️', path: 'games/casino/poker/', unit: '칩' },
-  holdem: { name: '텍사스 홀덤', emoji: '♥️', path: 'games/casino/holdem/', unit: '칩' },
-  blackjack: { name: '블랙잭', emoji: '🃏', path: 'games/casino/blackjack/', unit: '칩' },
-  matgo: { name: '맞고', emoji: '🎴', path: 'games/matgo/', unit: '냥' },
+  poker: { name: '세븐포커', emoji: '♠️', path: 'games/casino/poker/', unit: '칩', site: 'casino' },
+  holdem: { name: '텍사스 홀덤', emoji: '♥️', path: 'games/casino/holdem/', unit: '칩', site: 'casino' },
+  blackjack: { name: '블랙잭', emoji: '🃏', path: 'games/casino/blackjack/', unit: '칩', site: 'casino' },
+  matgo: { name: '맞고', emoji: '🎴', path: 'games/matgo/', unit: '냥', site: 'matgo' },
 };
+/** 그 종목을 화면에 보여도 되나: 그 게임이 숨긴 게임(games.js hidden)이면 아니다 */
+export const leagueShown = (game) => !!LEAGUE_GAMES[game] && !isHidden(LEAGUE_GAMES[game].site);
+/**
+ * 이 페이지에 카지노 주간리그를 보이나 (배너 · 상금 알림 · 관리자 줄). 종목이 모두 이 페이지에 안 보이는 게임이면 false:
+ * 본 로비(index.html)에는 없고 — 서버에도 묻지 않아 안 본 상금 알림이 그대로 남는다 — 카드 페이지(cards/)가 보여 준다.
+ */
+export const LEAGUE_SHOWN = Object.keys(LEAGUE_GAMES).some(leagueShown);
 /** 그 종목의 리그 칩 단위 ('칩' | '냥', 모르는 종목은 '칩') */
 export const leagueUnit = (game) => LEAGUE_GAMES[game]?.unit ?? '칩';
 /** 등수별 상금 (SQL _league_prize 와 같다) */
@@ -38,6 +46,7 @@ async function call(fn, args) {
 
 /** 이번 주 리그. 못 읽으면 null */
 export async function loadLeague() {
+  if (!LEAGUE_SHOWN) return null;
   try {
     const d = await call('league_status');
     return d && typeof d === 'object' ? d : null;
@@ -63,6 +72,7 @@ export async function loadLeagueBoard() {
 
 /** 아직 안 본 상금 [{ week, place, game, coins, chips }]. 못 읽으면 [] */
 export async function loadLeagueNotices() {
+  if (!LEAGUE_SHOWN) return [];
   try {
     const d = await call('league_notices');
     return Array.isArray(d) ? d.filter((r) => r && typeof r.week === 'string' && Number(r.place) >= 1) : [];
@@ -98,7 +108,7 @@ const CSS = `
  * opts.isAdmin: 그 게임(카지노 · 맞고)이 닫혀 있어도 단추를 보인다 (로비와 같이)
  */
 export function leagueBanner(st, opts = {}) {
-  if (!st || st.active !== true || !LEAGUE_GAMES[st.game]) return null;
+  if (!st || st.active !== true || !leagueShown(st.game)) return null;
   ensureWeekendStyle();
   if (!document.getElementById(STYLE_ID)) {
     const s = document.createElement('style');
@@ -140,7 +150,9 @@ export function leagueBanner(st, opts = {}) {
     box.append(Object.assign(document.createElement('span'), { className: 'wk-done', textContent: '✅ 이번 주 끝' }));
   } else if (st.open !== false || opts.isAdmin) {
     box.append(Object.assign(document.createElement('a'), {
-      className: 'btn small primary', href: `${g.path}?league=1`, textContent: me && Number(me.plays) > 0 ? '이어하기 →' : '참가하기 →',
+      // 사이트 최상위 기준 (본 로비 · cards/ 어디서 그려도 같은 주소)
+      className: 'btn small primary', href: new URL(`${g.path}?league=1`, new URL('../', import.meta.url)).href,
+      textContent: me && Number(me.plays) > 0 ? '이어하기 →' : '참가하기 →',
     }));
   }
   return { el: box, tick };
@@ -152,7 +164,7 @@ export function leagueBanner(st, opts = {}) {
 export async function mountLeagueAdmin(el, isAdmin, isCurrent = () => true) {
   if (!el) return;
   el.replaceChildren();
-  if (!isAdmin) return;
+  if (!isAdmin || !LEAGUE_SHOWN) return;
   let info;
   try {
     info = await call('league_admin_info');
@@ -173,7 +185,7 @@ export async function mountLeagueAdmin(el, isAdmin, isCurrent = () => true) {
   const sel = document.createElement('select');
   sel.setAttribute('aria-label', '카지노 주간리그 종목');
   const opt = (value, text) => Object.assign(document.createElement('option'), { value, textContent: text });
-  sel.append(opt('auto', '자동 (주마다 차례대로)'), opt('off', '끄기'), ...Object.keys(LEAGUE_GAMES).map((id) => opt(id, `이번 주 ${name(id)}`)));
+  sel.append(opt('auto', '자동 (주마다 차례대로)'), opt('off', '끄기'), ...Object.keys(LEAGUE_GAMES).filter(leagueShown).map((id) => opt(id, `이번 주 ${name(id)}`)));
   sel.value = typeof info.setting === 'string' ? info.setting : 'auto';
   let saved = sel.value;
   const hint = document.createElement('p');

@@ -16,28 +16,30 @@ node scripts/check-globs.mjs
 node scripts/check-migrations.mjs
 grep -q "__SW_VERSION__" sw.js || { echo 'sw.js 에 판본 자리(__SW_VERSION__)가 없어요'; exit 1; }
 node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest','utf8'))"
-# index.html 의 인라인 스크립트를 꺼내 파일로 쓰고 각각 node --check (type=module 은 .mjs)
+# index.html · cards/index.html (카드 페이지) 의 인라인 스크립트를 꺼내 파일로 쓰고 각각 node --check (type=module 은 .mjs)
 node --input-type=module <<'JS'
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import cp from 'node:child_process';
-const html = fs.readFileSync('index.html', 'utf8');
-const re = /<script(\s[^>]*)?>([\s\S]*?)<\/script>/gi;
-let m;
-let i = 0;
-while ((m = re.exec(html))) {
-  const attrs = m[1] ?? '';
-  if (/\ssrc\s*=/.test(attrs) || !m[2].trim()) continue;
-  const ext = /type\s*=\s*["']?module/i.test(attrs) ? 'mjs' : 'cjs';
-  const f = path.join(os.tmpdir(), `index-inline-${i++}.${ext}`);
-  fs.writeFileSync(f, m[2]);
-  cp.execFileSync(process.execPath, ['--check', f], { stdio: 'inherit' });
+for (const page of ['index.html', 'cards/index.html']) {
+  const html = fs.readFileSync(page, 'utf8');
+  const re = /<script(\s[^>]*)?>([\s\S]*?)<\/script>/gi;
+  let m;
+  let i = 0;
+  while ((m = re.exec(html))) {
+    const attrs = m[1] ?? '';
+    if (/\ssrc\s*=/.test(attrs) || !m[2].trim()) continue;
+    const ext = /type\s*=\s*["']?module/i.test(attrs) ? 'mjs' : 'cjs';
+    const f = path.join(os.tmpdir(), `${page.replace(/\W/g, '-')}-inline-${i++}.${ext}`);
+    fs.writeFileSync(f, m[2]);
+    cp.execFileSync(process.execPath, ['--check', f], { stdio: 'inherit' });
+  }
+  if (!i) throw new Error(`${page} 에서 인라인 스크립트를 찾지 못했어요`);
+  console.log(`${page} 인라인 스크립트 ${i}개 문법 확인`);
 }
-if (!i) throw new Error('index.html 에서 인라인 스크립트를 찾지 못했어요');
-console.log(`index.html 인라인 스크립트 ${i}개 문법 확인`);
 JS
-# index.html·shared/*.js 가 이름으로 가져오는 것이 그 공용 파일에 실제로 있는지 (없으면 브라우저에서 모듈 전체가 안 열린다)
+# index.html·cards/index.html·shared/*.js 가 이름으로 가져오는 것이 그 공용 파일에 실제로 있는지 (없으면 브라우저에서 모듈 전체가 안 열린다)
 node --input-type=module <<'JS'
 import fs from 'node:fs';
 import path from 'node:path';
@@ -56,7 +58,7 @@ const exportNames = (file) => {
   exportsOf.set(file, names);
   return names;
 };
-const sources = [['index.html', fs.readFileSync('index.html', 'utf8')]];
+const sources = [['index.html', fs.readFileSync('index.html', 'utf8')], ['cards/index.html', fs.readFileSync('cards/index.html', 'utf8')]];
 for (const f of fs.readdirSync('shared')) if (f.endsWith('.js')) sources.push([`shared/${f}`, fs.readFileSync(`shared/${f}`, 'utf8')]);
 const bad = [];
 let n = 0;

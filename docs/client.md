@@ -1,0 +1,83 @@
+# Shared client modules (`shared/*.js`)
+
+Read this when a game uses, or you change, one of the shared modules: game names, landscape handling, characters, lost-picture guard, PWA, realtime rooms.
+
+- `shared/*.js` are plain ES modules **loaded at runtime by every game, not bundled**, so all games share one login session (and one `pwa.js`). A change affects every game at once, including pages built weeks ago.
+- A few are bundled at build time instead because they hold no shared state: `shared/missions-ui.js`, `shared/gl-guard.js`, `shared/canvas-guard.js`, `shared/pixelfx.js`, `shared/phaser-touch.js`, `shared/stale-reload.js`.
+- `scripts/check-shared.sh` checks syntax, named imports between modules and types (`CLAUDE.md` 'Deploy').
+
+## Game names — `shared/brand.js`
+
+- Once the logged-in user is known (`getCurrentUser`), every on-screen game name from `games.js` is shown with '해피' instead of '시아' (시아집사 → 해피집사, 시아탱크 → 해피탱크). Fixed to '해피' for everyone by `auth.js` (owner 2026-12-23).
+- It rewrites DOM text nodes + `document.title` with a MutationObserver. HAPPY WORLD · 해피월드 · 해피코인, inputs and canvas text stay as they are.
+- **Keep game names as plain DOM text** so this keeps working.
+- Text the brand must not touch (other people's nicknames, village names) goes under an element with `data-nobrand`. `fixNode` remembers what it wrote (`written` WeakMap) so a nickname containing '시아' or a game name can't loop the observer.
+- Games named without '시아' from the start are untouched: 엘리멘탈 나이츠 · 엘리멘탈 나이츠 키우기 · 엘리멘탈 듀얼 · 오픈빌리지 · 해피에이스 3D (never write '시아에이스 3D').
+
+## Login — `shared/auth.js`
+
+- `requireLogin()` is called by every game page: it returns the user or sends the browser to the lobby with a `redirect` back, records the visit (`log_game_visit`), shows 게임 소식 (`docs/lobby.md`) and sends closed games and profile-less sessions back to the lobby.
+- Login ids are stored as `<id>@sia-world.local` emails; players only ever see the id. One session per account (`user_sessions`).
+- Id `LOGIN_ID_RE` = `^[a-z0-9]{4,16}$`; nickname `NICKNAME_RE` = 한글 · 영문 · 숫자 2–8자. A wrong id or password gets one message for both.
+- `redirect` is followed only when it is a relative path inside HAPPY WORLD (`safeRedirect`: anything starting with a scheme, `/` or containing a backslash goes to the lobby).
+- All paths in the site are relative (`./shared/…`, `../../shared/…`): the site is served under `/SIA-WORLD/`.
+- Nicknames change only through `set_nickname` (`changeNickname`). Rules and the word filter: `docs/sql-conventions.md`.
+
+## Landscape games — `shared/orientation.js`
+
+Used by the 가로본능 group (`GROUPS` `landscape`). Loaded at runtime because it imports `./pwa.js`.
+
+- `mountLandscape({ when, zIndex })` covers the page with a '📱 휴대폰을 가로로 돌려주세요' card while a touch device is held upright, with a '← 뒤로가기' button (back to where the player came from inside the site, else the lobby), and shows the iPhone Safari '홈 화면에 추가' hint once in landscape.
+- No CSS rotation — it would break Phaser touch coordinates.
+- `enterLandscape()` (call synchronously inside the start button's tap) does fullscreen + `screen.orientation.lock('landscape')` on Android, silently ignoring failures.
+- `exitLandscape()` (also on `pagehide`) unlocks and leaves fullscreen so the lobby is upright again.
+- `manifest.webmanifest` stays `"orientation": "any"`.
+- Model: tank wires it in `src/main.ts` (`#start` taps, the HAPPY WORLD link) and lays out the HUD / menus for short landscape screens at the end of `src/style.css`.
+
+## Characters — `shared/zodiac.js`, `shared/characters.js`
+
+- The 12 zodiac characters are in `shared/zodiac.js`. `shared/characters.js` holds characters outside the 12: 고양이 (`cat`).
+- The cat is unlocked **per game** for 80 해피코인 from that game's character-select screen (마을: 13번째 주민), only after that game's progress condition: `buyCharacter(game, id)` → `buy_character` (`071_characters.sql`).
+- Each game migration defines `_cat_progress_<game>(uuid)` → `{have, need}`; play counts for games without records go to `character_play_counts` via `_count_play`.
+- Game start RPCs check characters with `_check_character(user, id, game)` ('bad character' / 'locked character').
+- A new character-select game must: do the same check, add its id to `_character_games` (latest: `20261208030521_yokai.sql`) and `CHARACTER_GAMES`, define `_cat_progress_<game>`, and show the lock + buy button via `loadOwnedCharacters(game)`.
+- The lobby shows no cat card (owner 2026-12-18: the friend-invite card took that place).
+
+## Lost pictures after a long background — `shared/gl-guard.js`
+
+Phones throw away the GPU memory of a backgrounded tab: 2D canvases (Phaser canvas-texture sources, off-screen art caches, minimaps) come back transparent and the WebGL context is lost, so Phaser re-uploads blank textures.
+
+- On `visibilitychange` → hidden the guard copies the canvases to `ImageData`; on return / `restorewebgl` it puts them back into any canvas that went blank and re-uploads the textures. No scene restart, the run is kept. WebGL that never returns → '다시 불러오기' card.
+- **Every Phaser game calls `guardGl(game, { canvases?, onRestored? })` right after `new Phaser.Game`** (next to `fixStaleTouches` from `shared/phaser-touch.js`); extra HTML canvases such as a minimap go in `canvases`.
+- **Every Canvas 2D game has `import '../../../shared/canvas-guard.js'` as the first line of `src/main.ts`** (tracks every 2D canvas from then on).
+- `scripts/check-games.mjs` enforces both. 시아에이스 is left out (`GL_GUARD_OWN`; fixed inside its own package).
+- `e2e/tests/games.ts` `glLoss: true` (탑 · 카드배틀 · 팡팡) wipes the canvases, loses WebGL and checks they come back.
+
+## PWA
+
+One app for the whole site.
+
+- `manifest.webmanifest`, `sw.js` (root scope) and `offline.html` live at the root.
+- `__SW_VERSION__` in `sw.js` is replaced with the commit hash in `deploy.yml`, so every deploy installs a new worker and drops old caches.
+- `shared/pwa.js` registers the worker and shows the "새 버전이 있어요" banner and install hints.
+- `shared/stale-reload.js` (`reloadOnStaleChunk()`, bundled, called once from a game's main): a tab left open across a deploy reloads once when a lazily loaded chunk with an old hash 404s (not while offline, not twice within 30 s).
+- Caching: pages and `shared/*.js|css` are network-first; hashed assets, images, sounds and fonts are cache-first; Supabase and non-GET requests are never cached.
+- On localhost the worker registers only with `?pwa=1`.
+- Icons: `scripts/make-app-icons.py` → `shared/images/app/`.
+- Every game `index.html` carries the PWA head block: manifest + apple-touch-icon links, theme-color + 3 app metas, `<script type="module" src="…/shared/pwa.js" vite-ignore>`. Copy it from `games/tank/index.html`, fixing the relative path (`check-games.mjs` checks it).
+
+## Production paths
+
+- Production builds use `base: './'`. A relative `url(...)` put into a CSS custom property (`style="--bg:url(art/x.png)"`) resolves against the built CSS file in `assets/` and 404s, while `npm run dev` (absolute base) hides it.
+- Pass a full address: `new URL(rel, location.href).href` (as pang `mapBg`, finger / card `artUrl` do). The E2E test fails on such a 404.
+- Many games (walk · war · bubble · dungeon · 열두길 · 레이스 · 배구 …) load the shared side-view sheets `shared/images/side/` and region backgrounds `shared/images/regions/` at runtime.
+
+## Realtime rooms
+
+- 탱크 and 배구 use Supabase Realtime Presence / Broadcast rooms with a host-authoritative, fixed-timestep simulation kept in pure modules with vitest tests.
+- **A hidden tab must not stay host.** Tank marks presence `away`; in the waiting room every device on the room screen sends `touch_room`, and only a visible device on the room screen (`isSweeper`) removes dropped players. Keep this in mind when adding host-only duties.
+- Presence channels per game come from `GAMES[].channels`; the name a game gives `enterGame` must match.
+
+## Sound settings
+
+Every game's ⚙️ button opens the shared `openSoundSettings()` dialog in `shared/sound.js` (`docs/art-and-sound.md`).

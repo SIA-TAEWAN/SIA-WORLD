@@ -16,7 +16,7 @@
 import { getRanking, formatAmount, RANKINGS } from './wallet.js';
 import { withTiers, tierSvg, tierOfPlace } from './rank.js';
 import { supabase } from './supabase.js';
-import { GAMES, loadGameOpen, RANK_TABS, TAB_GAME, PLAY_TAB } from './games.js';
+import { CARD_SITE, GAMES, isHidden, loadGameOpen, RANK_TABS, TAB_GAME, PLAY_TAB } from './games.js';
 import { ALL_CHARACTER_IDS } from './characters.js';
 import { DAILY_ON, loadDailyRanking, localDailyDay } from './daily.js';
 import { isXmas, CANDY_STRIPE } from './season.js';
@@ -30,8 +30,13 @@ const STYLE_ID = 'sia-ranking-style';
 // 새 탭은 이 파일의 세 곳에 한 줄씩: TAB_INFO(이름 · 설명) · BOARDS(전체랭킹에 세는 판) · SHOW(탭을 눌렀을 때 그리는 함수) — 빠지면 scripts/check-games.mjs 가 알려 준다.
 /** 탭 → 게임 id. 관리자가 로비에서 연 게임의 탭만 보인다 */
 const gameOfTab = (tab) => TAB_GAME[tab] ?? tab;
-/** 기본 탭 순서 = 게임 목록 순서 (내 기록을 받기 전, 그리고 판 수가 같을 때) */
-const TAB_ORDER = RANK_TABS;
+/**
+ * 기본 탭 순서 = 게임 목록 순서 (내 기록을 받기 전, 그리고 판 수가 같을 때). 이 페이지에 보이는 게임의 탭만:
+ * 본 로비 쪽은 숨긴 게임(games.js hidden: 맞고 · 카지노)의 탭이 없고 전체랭킹도 세지 않는다. 카드 쪽(cards/ · 맞고 · 카지노 페이지)은 그 두 탭만.
+ */
+const TAB_ORDER = RANK_TABS.filter((t) => !isHidden(gameOfTab(t)));
+/** 게임 탭 앞에 언제나 두는 탭: 전체랭킹 · 퍼즐리그 (카드 쪽에는 없다) */
+const HEAD_TABS = CARD_SITE ? [] : ['all', 'pleague'];
 /**
  * 내가 많이 한 게임 순 탭 순서 (115_my_play_counts.sql 의 my_play_counts → { 게임 id: 판 수 }).
  * 판 수가 같으면 기본 순서. 마을처럼 기록이 없는 게임은 0판으로 친다
@@ -106,14 +111,14 @@ export const TWELVE_REGIONS = ['쥐의 들판', '소의 논밭', '호랑이 고�
 const TOWER_INFO = { label: '🗼 탑', note: '오른 최고 층 순 (같으면 레벨이 높은 사람, 그다음 먼저 달성한 사람이 위)' };
 /** 엘리멘탈 나이츠 키우기: 가장 멀리 깬 스테이지 → 먼저 달성한 순 (20261223053558_idle.sql 의 idle_ranking). 한 스테이지라도 깬 사람만 */
 const IDLE_INFO = { label: '⚔️ 키우기', note: '가장 멀리 깬 스테이지 순 (같으면 먼저 달성한 사람이 위)' };
-/** 해피에이스 3D: 임무 3개의 최고 점수 합 → 먼저 달성한 순 (*_ace3d.sql 의 ace3d_ranking). 임무를 하나라도 완료한 사람만 */
+/** 해피에이스 3D: 임무 6개의 최고 점수 합 → 먼저 달성한 순 (*_ace3d.sql 의 ace3d_ranking). 임무를 하나라도 완료한 사람만 */
 const ACE3D_INFO = { label: '✈️ 에이스 3D', note: '임무마다 가장 높은 점수를 더한 순 (같으면 먼저 달성한 사람이 위)' };
 /** 해피소환사: 끝없는 탑 최고 층 → 먼저 오른 순 (*_hsummon.sql 의 hsummon_ranking). 1층이라도 깬 사람만 */
 const HSUMMON_INFO = { label: '🔮 소환사', note: '끝없는 탑 최고 층 순 (같으면 먼저 오른 사람이 위)' };
 /** 해피소환사 캐릭터 이름 (supabase/functions/_shared/hsummon/data.ts 의 CHARS 와 같다 — games/hsummon/tests 가 비교한다) */
 const HSUMMON_NAMES = {"k_fire":"불 기사","k_water":"물 기사","k_wind":"바람 기사","k_earth":"땅 기사","k_lightning":"번개 기사","k_nature":"자연 기사","k_poison":"독 기사","k_gravity":"중력 기사","k_light":"빛 기사","k_dark":"어둠 기사","b_slime":"킹 슬라임","b_treant":"고목 트렌트","b_serpent":"지하 호수의 대뱀","b_sphinx":"태양 스핑크스","b_dragon":"서리 드래곤","b_fallen":"타락한 원소 기사","b_tower":"탑의 주인","b_giant":"결정을 삼킨 거인","b_guardian":"정령성의 수호 거신","b_sky":"천공의 군주","m_slime":"슬라임","m_rabbit":"뿔토끼","m_bee":"꽃벌","m_mushroom":"버섯 요정","m_treant":"나무 정령","m_boar":"멧돼지","m_bat":"박쥐","m_spider":"동굴 거미","m_droplet":"물방울 정령","m_scorpion":"전갈","m_sand_lizard":"모래 도마뱀","m_mummy":"미라","m_snow_wolf":"눈 늑대","m_ice_golem":"얼음 골렘","m_yeti":"설인","m_lava_slime":"용암 슬라임","m_fire_lizard":"화염 도마뱀","m_imp":"불꽃 임프","m_armor":"수호 갑옷","m_doll":"마법 인형","m_crow":"그림자 까마귀"};
-/** 해피듀얼: 다른 사람의 덱과 겨뤄 얻은 점수 → 먼저 달성한 순 (*_hduel.sql 의 hduel_ranking). 그 대결을 한 번이라도 한 사람만 */
-const HDUEL_INFO = { label: '⚔️ 해피듀얼', note: '다른 사람의 덱과 겨룬 점수 순 (이기면 +20 · 지면 −10, 같으면 먼저 달성한 사람이 위)' };
+/** 엘리멘탈 듀얼: 다른 사람의 덱과 겨뤄 얻은 점수 → 먼저 달성한 순 (*_hduel.sql 의 hduel_ranking). 그 대결을 한 번이라도 한 사람만 */
+const HDUEL_INFO = { label: '⚔️ 엘리멘탈 듀얼', note: '다른 사람의 덱과 겨룬 점수 순 (이기면 +20 · 지면 −10, 같으면 먼저 달성한 사람이 위)' };
 /**
  * 시아카드배틀: 숙련(20261206002023_card_mastery_ranking.sql 의 card_mastery_ranking — 처음 열리고 전체랭킹에 세는 판) ·
  * 끝없는 모드 최고 칸(112_card.sql 의 card_endless_ranking) · 오늘의 도전 점수(daily_ranking 'card') 셋.
@@ -646,7 +651,7 @@ export async function getHsummonRanking(meId = null) {
   return { rows, mine, total };
 }
 /**
- * 해피듀얼 랭킹 (hduel_ranking 뷰: 랭킹 점수 → 먼저 달성한 순).
+ * 엘리멘탈 듀얼 랭킹 (hduel_ranking 뷰: 랭킹 점수 → 먼저 달성한 순).
  * → { rows: 상위 100명 [{ key, nickname, rating, wins, at, place }], mine: 내 줄(100위 밖이어도) | null, total }
  */
 export async function getHduelRanking(meId = null) {
@@ -1387,7 +1392,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     document.head.append(st);
   }
   // 전체 랭킹 탭('all')은 판 수와 상관없이 언제나 맨 앞
-  let order = ['all', PLEAGUE_TAB, ...TAB_ORDER];
+  let order = [...HEAD_TABS, ...TAB_ORDER];
   let picked = false; // 사람이 탭을 직접 고르면 순서가 바뀌어도 그 탭에 머문다
   const dim = document.createElement('div');
   dim.className = 'sia-rank-dim';
@@ -2052,7 +2057,7 @@ export function openRanking({ meId = null, first = null } = {}) {
       if (shown === 'hsummon') $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
-  /** 해피듀얼: 랭킹 점수 · 승리 수 · 달성 날짜. 상위 100명 + 내 순위 */
+  /** 엘리멘탈 듀얼: 랭킹 점수 · 승리 수 · 달성 날짜. 상위 100명 + 내 순위 */
   async function showHduel() {
     $('.note').textContent = `${HDUEL_INFO.note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
     $('.me-line').textContent = '불러오는 중…';
@@ -2890,7 +2895,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     Promise.resolve(supabase.rpc('my_play_counts'))
       .then(({ data, error }) => {
         if (error || !data || !dim.isConnected) return;
-        order = ['all', PLEAGUE_TAB, ...sortTabsByPlays(data)];
+        order = [...HEAD_TABS, ...sortTabsByPlays(data)];
         const box = $('.tabs');
         for (const g of order) {
           const b = box.querySelector(`[data-g="${g}"]`);

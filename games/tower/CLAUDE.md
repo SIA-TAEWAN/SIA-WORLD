@@ -1,35 +1,100 @@
 # 시아의탑 (games/tower)
 
-This file holds what is specific to this game. The repository-wide rules (deploy, SQL conventions, shared/*.js, adding a game) are in the root `CLAUDE.md`.
+Game-specific notes. Repository-wide rules (deploy, SQL conventions, `shared/*.js`, adding a game) are in the root `CLAUDE.md`. Spec: `PRD.md`. Art: `ASSETS.md`.
 
-## Structure
+## What it is
 
-- `games/tower` (5298) — 시아의탑, 1인 탑뷰 도트 액션 RPG (character creation → floors 1~100, wish-orb ending).
-- **Rules live once in `supabase/functions/_shared/tower/`** (since `181_tower_verify.sql`): `sim.ts` (fixed-step 1/60 s floor simulation, seeded `Rng`), `floorgen.ts`, `progress.ts` (save shape · clear · death · shop · orbs), `rng.ts`, `data/*.ts` (floor · room · enemy · orb · item · growth data, formerly `src/data/*.json`), `dmath.ts`, `replay.ts`. `src/game/*.ts` and `src/data/index.ts` only re-export them. Pure TS with `.ts` imports, no DOM — the browser and the `tower-finish` Edge Function import the same files.
-- **Determinism**: rules code must not use `Math.sin/cos/atan2/hypot/pow` or `**` (engine-approximated — V8 and Safari's JavaScriptCore may differ in the last bit, and a replay drifts). Use `dmath.ts` (`sin`, `cos`, `atan2`, `hypot`, `ipow`, `dpow`); `+ - * /`, `Math.sqrt/floor/round/abs/min/max/sign` are fine. All randomness through the passed `Rng`. `tests/replay.test.ts` checks dmath against Math and `expNeed` / `zoneMul` against `Math.pow`.
-- **Server verification (one floor = one chunk, like 시아던전 chapters)**: `tower_begin(p_floor)` opens a run (run number · server seed · `run_data` = progress at floor start). The device plays with `startRun(data, seed)` and a `Recorder` (per-tick input, joystick quantised to 1/20, run-length encoded; menu / shop actions — equip · awaken · use item · buy — as commands with their tick, applied through `applyCmd`). At clear / death (and `save` when the menu or shop changed something mid-floor) it sends the log to the `tower-finish` Edge Function, which re-plays it with `verifyRun` from `run_data` + seed and stores the resulting progress through `tower_finish_verified` (service_role only; also the `too fast` real-time check, first-clear 해피코인, `best_floor`, `level`), then opens the next run. The device never sends progress numbers. `tower_save` was dropped in 181. The latest `tower_finish_verified` is `20261207051823_tower_play_mark.sql` (same + `_mark_play(user, 'tower', 'run:<n>')` on clear / death for the weekend event and achievements).
-- When a rules change makes the same log give a different result, bump `TOWER_RULES` in `replay.ts` **and** `_tower_rules()` in a new migration (open runs from old clients then answer `old rules`: the device drops that floor's log, reloads the saved state and the floor starts over). Now `TOWER_RULES = 3` / `20261213005328_tower_rules_boss.sql` (2026-12-13: boss HP halved + boss-room wedge fix, see below; 2 = `20261210025221_tower_rules_easy.sql`, the 2026-12-10 difficulty pass).
-- Any menu / shop action that changes the run state must go through `Recorder.cmd` (app.ts) — a direct mutation is not in the log and the server's replay will disagree (`bad log`).
-- Client: `src/net/api.ts` (`begin` / `finish`, one pending log kept in localStorage and resent; the next floor is opened from the finish answer, `startFloor` shows '기록 확인 중…' while it is in flight). Test mode (`?local=1`) uses the same `verifyRun` locally.
-- Floor · room · enemy · orb data: `supabase/functions/_shared/tower/data/`.
+One-player top-view pixel action RPG (Phaser 3.90). Make a character, climb floors 1–100 in ten 10-floor zones, collect 16 orbs (skills), beat the zone bosses and make a wish on floor 100. Game id `tower`, lobby group 모험·RPG, default `open: false` (the admin opens it in the lobby).
 
-## Tests and checks
+## Folder map
 
-- `tests/replay.test.ts` — recorded bot floors re-play to the identical progress (incl. shop purchases and orb swaps), tampered logs / wrong end / wrong seed / impossible commands are rejected.
-- `tests/api.test.ts` — begin / finish client (pending, resend, rejects, stale run).
-- `npm run pgcheck -- <pglite dir>` — `scripts/pg-check.ts`: applies all migrations in PGlite and runs begin → bot floor → (what `tower-finish` does) → `tower_finish_verified`, plus too-fast, stale run, save, legacy progress, permissions. Needs `@electric-sql/pglite` ≥ 0.4 installed in `<pglite dir>`.
-- `tests/bot.test.ts`, `tests/climb*.test.ts` and `tests/novice.test.ts` (the novice bot through zone 1: floor 1 30–55 s and Lv2, no death on floors 1–5, golem within two retries) let a bot actually climb floors (1–2 min per file). Locally `npm test` runs them; on GitHub they are skipped unless `SLOW_TESTS` is set (`vite.config.ts` `test.exclude`): `ci.yml` sets it only when the PR changes 시아의탑 itself (`direct` from `scripts/changed-packages.mjs` — a change under `supabase/functions/_shared/tower/` or `tower-finish/` counts, because the shims import `_shared/tower/`), and `deploy.yml` the same way for the packages its push changed (all on a manual run). `direct` also includes packages that import a changed one by relative path. The bot goes through `applyCmd` (`Bot.act`) for menu / shop actions so its floors can be recorded and re-played.
-- Difficulty (2026-12-10, `PRD.md` '난이도 완화'): knobs are data only — `growth.hurtMul` (damage taken after defence, per zone), `growth.bossHurtMul` (once more on boss floors, per zone), `growth.statusMul` (poison · burn), `growth.clearBonusAt` (floor-clear exp for floors 1–2), `enemies.bossHp` (HP multiplier of every `boss: true` enemy — the ten zone bosses, not elites; 0.75 → **0.375** on 2026-12-13, rules 3), `floors.early` (floor 1–2 layout). `npm run zones -- <seeds> <first seed> <zones> [novice|pro] [old|new] [boss]` (`scripts/zone-run.ts`) prints per-floor time · damage taken · deaths · level for a zone from its checkpoint; `novice` = `BotOptions.novice` (walks up and mashes attack, never dodges, newest orb, skill whenever ready), `old` = the values before 12-10 for a before/after table, `boss` = boss floors only with chest-only supplies (4 small · 4 large potions, no revive charm). Tables in `PROGRESS.md` '난이도 (초보 봇)'.
-- The bot climbs are chaotic: a last-bit change anywhere in the sim (e.g. the switch to `dmath`) changes every later step, so a fixed seed can land on a different (but equally legit) run. When such a change makes a climb file fail on one boss, check several seeds (`npm run bot -- <n> <last> <first seed> <checkpoint>`) before touching balance.
+| Path | What |
+|---|---|
+| `supabase/functions/_shared/tower/` | **All rules, once.** `sim.ts` (fixed 1/60 s floor simulation), `floorgen.ts`, `progress.ts` (save shape, clear, death, shop, orbs), `replay.ts` (`Recorder`, `verifyRun`, `TOWER_RULES`), `rng.ts`, `dmath.ts`, `missions.ts`, `data/*.ts` (floors, rooms, enemies, orbs, items, growth) |
+| `supabase/functions/tower-finish/` | Edge Function: re-plays one floor's input log and stores the result |
+| `src/game/*.ts`, `src/data/index.ts` | Re-export the shared rules only (typed loaders) |
+| `src/net/api.ts` | `begin` / `finish` client, one pending log in localStorage, the local API for `?local=1` |
+| `src/net/local.ts` | `LOCAL_MODE` and the dev URL flags |
+| `src/ui/app.ts` | Screens, HUD, menu, shop, ending; menu / shop actions go through `Recorder.cmd` |
+| `src/ui/controls.ts`, `preview.ts`, `music.ts` | Keys + touch, character preview canvas, BGM (`playBgm('tower', …)`) |
+| `src/scenes/GameScene.ts` | Phaser drawing of the sim state, effects |
+| `src/art/` | `sheets.ts` (specs + code-drawn fallback art), `load.ts` (files, 2-head conversion), `fresh.ts` (rebuilds blanked cache canvases) |
+| `art/` | Python art pipeline (see `ASSETS.md`) |
+| `tests/` | vitest. Helpers: `bot.ts` (autopilot), `arena.ts` (empty test room), `start.ts` (checkpoint states), `reach.ts` (reachability) |
 
-## 하루 미션 (2026-12-08)
+## Commands
 
-- Table `supabase/functions/_shared/tower/missions.ts` (framework `_shared/missions.ts`; the SQL row `_mission_const('tower')` comes from the shared `_mission_const` migration — until it exists the server counts nothing). `verifyRun` also counts events while re-playing (`Verified.seen` = hits with damage · chests · `bossDown`, via `countEvents` — no rules change, no `TOWER_RULES` bump). `floorStats(v, end)`: floors · kills (`s.stats.kills`) · bosses · chests · skills (sum of `s.stats.skills`) · flawless (cleared without a hit); `save` gives null (the floor is re-played from its start again later). `tower-finish` sends it as `p_stats`; `tower_finish_verified` (latest `20261208070357_tower_missions.sql` = 20261207051823 + `p_stats`) calls `_mission_add('tower')` on clear / dead and returns `missions`.
-- Client: title-screen card `#homeMissions`, boss-floor and death overlays `.mis-slot`, reward toast, in-play toast (`liveStats` + `countEvents` in `onEvents`). `?local=1` keeps them in the local row (`mis`, `addRun`). Tests `tests/missions.test.ts`.
+```bash
+npm run dev      # port 5298 → http://localhost:5298/games/tower/?local=1
+npm test         # vitest (locally the bot climbs run too: several minutes)
+npm run build    # tsc --noEmit && vite build
+npm run bot   -- <seeds> [last floor] [first seed] [start checkpoint]         # scripts/bot-run.ts
+npm run zones -- <seeds> <first seed> <zones> [novice|pro] [old|new] [boss]   # scripts/zone-run.ts
+npm run pgcheck -- <pglite dir>                                               # scripts/pg-check.ts
+```
 
-## 보스방 끼임 (2026-12-13, rules 3)
+- `bot`: per-floor time, level, coins. `zones`: time, damage taken, deaths per zone from its checkpoint (`novice` = never dodges, `old` = values before the 2026-12-10 easing, `boss` = boss floors only, chest-only supplies).
+- `pgcheck`: all migrations in PGlite, then begin → bot floor → `tower_finish_verified`, too-fast, stale run, save, permissions. Needs `@electric-sql/pglite` ≥ 0.4 installed in `<pglite dir>` (not in the repo).
+- The test timeout comes from `scripts/vitest-load.ts` (`TEST_TIMEOUT`); do not pass per-test timeouts.
+- The slow bot files (`tests/bot.test.ts`, `tests/climb*.test.ts`, `tests/novice.test.ts`) are excluded on CI unless `SLOW_TESTS` is set (`vite.config.ts`). `ci.yml` / `deploy.yml` set it only when this package changed directly (a change under `_shared/tower/` or `tower-finish/` counts).
 
-- Report: standing against terrain in a boss room let the player kill the boss without being hit. Cause in `sim.ts`: when an enemy walked diagonally and one axis hit a pillar, `slide` (corner assist) always tried the negative side first and undid the other axis' step, so the boss froze at a pillar corner ~33 px away — farther than its jab trigger (`reach + 2` = 30) but inside the player's sword reach on it (box end 22 + boss radius 13 = 35).
-- Fix: (1) for enemies (`who !== 'p'`) `moveBox` passes `slide` a preferred side = the sign of the other axis' movement, the player's movement is unchanged; (2) boss walking goes through `bossChase` (golem · imugi · `bossWalk`): when the straight step is blocked it walks along the obstacle for `BOSS_DETOUR` 0.8 s (`Enemy.detour` ±1 · `detourT`, flips if the side is blocked too); (3) a blocked boss starts its jab within `jabReach(e)` = max(reach + 6, `REACH` 20 + 4 + body radius) and the jab hits within the telegraph radius (`e.tele.r`; an unblocked jab keeps reach + 2 / reach + 6) — covers one-tile pockets (water pools next to walls) the boss body can't enter.
-- Check: `tests/bossnook.test.ts` (fast, ~6 s): in every boss room the player stands still next to pillars / water swinging at the boss (god, position held) for 20 s; "boss HP taken ÷ (hits received + 1)" must stay under 3× the median of open spots (before the fix 10 · 20 · 50 · 80 · 100 were 4–6×). Bot boss-time bounds halved with the HP (bot / climb tests).
+## Dev URL flags (`src/net/local.ts`, dev server / localhost only)
 
+`?local=1` — no login, no Supabase, progress in localStorage `siatower:local`, the same `verifyRun` runs locally. Add:
+
+| Flag | Meaning |
+|---|---|
+| `&reset=1` | wipe the local record, start at character creation |
+| `&floor=<1-100>` | start on that floor (level and the earlier orbs are given) |
+| `&lv=<1-99>` | level |
+| `&god=1` | invincible |
+| `&orbs=rat,ox` / `&orbs=all` | own these orbs (the first is equipped) |
+| `&awaken=rat` / `&awaken=all` | awakened orbs |
+| `&coins=<n>` `&shards=<n>` | 엽전, orb shards |
+| `&ending=1` | ending screen, tower finished |
+
+Console (local mode only): `__towerGame.scene.getScene('tower').run` is the sim state. Other localStorage keys: `siatower:pending2:<uid>` (unsent log), `siatower:tips` (first-floor tips shown).
+
+## Server side
+
+`tower_begin(p_floor)` opens a run (run number, server seed, `run_data` = progress at floor start). The device plays with a `Recorder`: per-tick input (joystick quantised to 1/20, run-length encoded) plus menu / shop actions as commands with their tick. At clear / death — or `save` when the menu or shop changed something mid-floor — it posts the log to `tower-finish`. That re-plays it with `verifyRun` from `run_data` + seed and calls `tower_finish_verified` (service_role only), which stores the progress and opens the next run. The device never sends progress numbers.
+
+Latest definitions:
+
+| Thing | Migration |
+|---|---|
+| table `tower_profiles`, `_tower_row`, `_tower_sia`, `_tower_int_ok`, `_tower_look_ok` | `104_tower.sql` (run columns: `181_tower_verify.sql`) |
+| `tower_state()` | `106_tower_review.sql` |
+| `tower_set_look(p_look)` | `107_review_1125.sql` |
+| `_tower_look_price()` = 24 | `175_coin_discount.sql` |
+| `tower_begin(p_floor)` | `189_require_open.sql` |
+| `tower_finish_verified(…, p_stats)` | `20261208070357_tower_missions.sql` |
+| `_tower_rules()` = 3 | `20261213005328_tower_rules_boss.sql` |
+| view `tower_ranking` | `20261210133708_ranking_no_admin.sql` |
+
+- `tower_save` no longer exists (dropped in 181).
+- **Rules version**: `TOWER_RULES` in `replay.ts` = 3 and `_tower_rules()` = 3. Bump both (new migration) whenever the same log would give a different result. Open runs from old clients then get `old rules` (409): the device drops that floor's log, reloads the saved state and the floor starts over.
+- Counting only (`countEvents`, `floorStats`, missions) is not a rules change.
+- `tower_finish_verified` also grants the first-clear 해피코인 (ref `floor:<n>`, once per floor ever; a floor the grant limits skipped is paid on a later save) and, on clear / dead, calls `_mark_play(user, 'tower', 'run:<n>')` and adds the daily-mission stats `tower-finish` sent as `p_stats`.
+- Daily missions: `_shared/tower/missions.ts`; its SQL copy is the `'tower'` row of the shared `_mission_const` (find the latest migration; keep both in step).
+
+## Invariants and gotchas
+
+- **Determinism.** Rules code must not use `Math.sin/cos/atan2/hypot/pow` or `**` (V8 and JavaScriptCore can differ in the last bit, and the replay drifts). Use `dmath.ts` (`sin`, `cos`, `atan2`, `hypot`, `ipow`, `dpow`). `+ - * /` and `Math.sqrt/floor/round/abs/min/max/sign` are fine. All randomness through the passed `Rng`. `tests/replay.test.ts` checks it.
+- **Anything that changes run state mid-floor goes through `Recorder.cmd`** (equip, awaken, use item, buy). A direct mutation is not in the log and the server answers `bad log`. The bot does the same (`Bot.act`).
+- One floor's log holds at most `MAX_TICKS` (40 minutes of play).
+- `too fast`: real time since the run opened must be at least `ticks / 60 × 0.95 − 2 s`.
+- One open run per account: a second device or tab makes the first one's log `stale run`.
+- Balance knobs are data (`data/growth.ts`, `floors.ts`, `enemies.ts`): `hurtMul`, `bossHurtMul`, `statusMul`, `clearBonusAt`, `runSpeed`, `floors.early`, `enemies.bossHp` (the ten `boss: true` enemies, not elites), `killExp` / `killCoins` / `packAtk`. Changing one is a rules change.
+- Boss-room wedge (rules 3): for enemies the corner assist (`slide`) prefers the side the other axis is moving to; a blocked boss walks along the obstacle for `BOSS_DETOUR` 0.8 s (`bossChase`) and jabs within `jabReach`. `tests/bossnook.test.ts` guards it — run it after touching enemy movement.
+- Bot climbs are chaotic: a last-bit change in the sim moves every later step, so a fixed seed can land on a different, equally valid run. When a climb test fails on one boss after such a change, try several seeds (`npm run bot`) before touching balance.
+- Effects (sprite knock-back, pop-out damage numbers, rings, camera shake, fades, boss-down bursts — `GameScene.ts`, `shared/pixelfx.js`) are drawing only and never touch the sim. `prefers-reduced-motion` drops shake and flashes. The boss-floor result card waits `BOSS_SHOW_MS` for the bursts.
+- An art file is loaded only if listed in `public/art/manifest.json`; a missing or wrong-size file falls back to the code-drawn art of the same name.
+- New tile kinds go at the **end** of `TILE_ORDER` (`src/art/sheets.ts`).
+- E2E (Playwright): no endless transform animation on a clickable element (the click never becomes "stable"). Buttons do not animate their own transform.
+
+## Ships together
+
+- A `_shared/tower/**` change that alters replay results + `TOWER_RULES` + a new `_tower_rules()` migration + the client build.
+- A new `tower-finish` argument or answer field + the SQL function that takes it + `src/net/api.ts`.
+- New art files + `public/art/manifest.json`.

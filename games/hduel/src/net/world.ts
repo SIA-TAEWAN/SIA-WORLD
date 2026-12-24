@@ -31,7 +31,7 @@ export async function worldSupabase(): Promise<SupabaseClient> {
   supaMod.catch(() => (supaMod = null));
   return (await supaMod).supabase;
 }
-/** 로비와 같은 랭킹 창을 해피듀얼 탭으로 연다. 못 불러오면 false */
+/** 로비와 같은 랭킹 창을 엘리멘탈 듀얼 탭으로 연다. 못 불러오면 false */
 export async function openWorldRanking(meId: string): Promise<boolean> {
   try {
     const m = await load<{ openRanking(o: { meId?: string | null; first?: string }): () => void }>('ranking-dialog.js');

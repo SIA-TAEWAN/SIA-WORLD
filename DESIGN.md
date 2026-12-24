@@ -1,11 +1,12 @@
 # HAPPY WORLD 디자인 가이드
 
-HAPPY WORLD의 모든 게임(시아탱크, 시아맞고, 시아카지노, 시아레이스, 시아배구, 시아서바이벌, 시아디펜스, 시아마을, 시아돌격대, 시아핑거, 시아열두길, 시아팡팡)과 로비는 이 문서를 따른다.
-기준 화면: 시아탱크 **AI 1:1 설정** 화면.
+HAPPY WORLD 의 로비와 모든 게임은 이 문서를 따른다. 기준 화면은 시아탱크 **AI 1:1 설정** 화면이다.
 
-> 아래 값은 시아탱크(`games/tank/src/style.css`)의 **실제 값**으로 고쳤다 (2026-11-17).
-> 시아탱크에 없는 값(결과 색, 게임별 테이블 색, 룰렛 색)은 이 문서에서 새로 정한 값이다.
-> 공통 값은 `shared/theme.css`(CSS 변수)와 `shared/theme.js`(Phaser용 숫자 색상)로 한 곳에서 관리한다. 두 파일을 함께 고친다.
+- 공통 값은 `shared/theme.css`(CSS 변수)와 `shared/theme.js`(Phaser · 캔버스용 숫자 색)에서 한 번만 정한다. **두 파일을 함께 고친다.** 새 화면은 색 코드를 직접 쓰지 않고 이 값만 쓴다.
+- 아래 표의 값은 시아탱크(`games/tank/src/style.css`)의 실제 값이다. 시아탱크에 없는 값(결과 색, 게임별 넓은 면 색)은 이 문서에서 정했다.
+- 장 번호(1~9장)는 코드 주석이 가리키므로 바꾸지 않는다 (예: "DESIGN.md 6장").
+- 예외: 엘리멘탈 나이츠 키우기(`games/idle`) · 엘리멘탈 듀얼(`games/hduel`)은 원작 엘리멘탈 나이츠의 모습(남색 판 · 금테 · 청록 보석 · Pretendard)을 쓴다. 로비로 돌아가는 길과 공용 랭킹 창만 이 문서의 모습이다. 엘리멘탈 나이츠(`games/knights`)는 다른 저장소의 게임이다.
+- 맞고 · 카지노는 로비에서 빠져 별도 페이지 `cards/` 에 있지만(`docs/card-games.md`) 디자인은 이 문서 그대로다 (2 · 7 · 8장).
 
 ---
 
@@ -41,6 +42,7 @@ HAPPY WORLD의 모든 게임(시아탱크, 시아맞고, 시아카지노, 시아
 | `--team-a` / `--team-b` | 팀 색 | `#3D8BFF` / `#FF4D6D` | `ui/teams.ts` |
 | `--pill` | 상단 바 닉네임 알약 바탕 | `rgba(0,0,0,0.25)` | `.bar .me` |
 | `--dim` | 팝업 뒤 어둡게 | `--outline` 55% | (새로 정함) |
+| `--win` / `--lose` / `--draw` | 결과 색 (승리 · 패배 · 무승부) | `#4CB86A` / `#E86A5A` / `#9A8C7E` | (새로 정함) |
 
 게임별 보조색 (배경·테이블 등 넓은 면에만 사용):
 
@@ -60,26 +62,27 @@ HAPPY WORLD의 모든 게임(시아탱크, 시아맞고, 시아카지노, 시아
 | 시아집사 | 방 (벽·바닥·모래·물만. 가구·고양이는 그림, 외곽선은 `--outline`) | 벽 `#FDECCF`(`--nyang-wall`) · 벽지 줄 `#F6DCB4`(`--nyang-wall-line`) · 나무 바닥 `#E2B07A` / 널 사이 `#C98F58`(`--nyang-floor` · `--nyang-floor-dark`) · 모래 `#F1DFB6`(`--nyang-sand`) · 물 `#8FD3F5`(`--nyang-water`). Phaser·캔버스용 숫자는 `shared/theme.js` 의 `NYANG`. 꾸미기로 사는 벽지·바닥·커튼(5단계)은 룰렛 계절색(봄 `#9CC7F2` · 여름 `#F7C1A8` · 가을 `#A9DDC6`) · 팡팡 밤하늘 `#2B2350`/`#3C3268` · 크림 `--panel` · 노랑 `--primary-light` 에 더해 집사 전용 무늬 색(민트 · 복숭아 · 하늘 격자 바탕 · 단풍 · 호두 바닥 · 저녁 하늘 · 베란다, 이미 산 물건의 색이라 바꾸지 않는다)과 소품 색(혀 · 감자 · 털 뭉치 · 레이저)을 `--nyang-*` 로 둔다 (`shared/theme.css`), 줄·물방울·체크·별 무늬는 CSS 로 |
 | 룰렛 | 계절 4색 | 봄 `#9CC7F2` · 여름 `#F7C1A8` · 가을 `#A9DDC6` · 겨울 `#C9D1DD` |
 
-결과 색 (시아탱크에 없음, 새로 정한 값): 승리 `#4CB86A`, 패배 `#E86A5A`, 무승부 `#9A8C7E`.
+게임별 넓은 면 색의 변수 이름: `--table-matgo` · `--table-poker` · `--table-blackjack` · `--felt-poker` · `--felt-blackjack` · `--roulette-spring|summer|autumn|winter` · `--race-track` · `--race-track-dark` (Phaser 는 `shared/theme.js` 의 `TABLE` · `FELT` · `MATGO` · `ROULETTE` · `RACE` · `PANG` · `NYANG` · `CHARGE`).
 
 ## 3. 글꼴
 
 - 시아탱크 실제 글꼴: **`Jua`** (Google Fonts) — `font-family: 'Jua', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif` (`--font`)
-- 제목·버튼·이름·본문 모두 `Jua` 하나 (시아탱크는 굵기 변화 없이 `font-weight: normal`). 긴 본문이 필요하면 `Gowun Dodum`
+- 제목·버튼·이름·본문 모두 `Jua` 하나 (시아탱크는 굵기 변화 없이 `font-weight: normal`). 긴 본문이 필요하면 `Gowun Dodum` (`--font-body`)
+- 한글은 낱말 중간에서 줄을 바꾸지 않는다 (`shared/theme.css` 끝의 `word-break: keep-all`, 주인 2026-12-08)
 - 화면 제목: **흰 글자 + 진한 갈색 외곽선 2px** (`-webkit-text-stroke: 2px; paint-order: stroke fill`)
 - 로고: **노란 글자(`--primary`) + 외곽선 3px + 아래 그림자 5px**
 - 컷인 글자: 흰 글자 + 외곽선 3px
 - 숫자 강조(포인트, 칩, 냥): `--accent` 색, 크게
 
-| 용도 | 크기 (시아탱크) |
-|---|---|
-| 로고 | 56px |
-| 화면 제목 | 26px |
-| 패널 제목 | 20px |
-| 큰 버튼 | 22px |
-| 버튼 | 18px |
-| 본문 | 15~16px |
-| 설명 | 11~13px |
+| 용도 | 크기 (시아탱크) | 변수 |
+|---|---|---|
+| 로고 | 56px | `--fs-logo` |
+| 화면 제목 | 26px | `--fs-title` |
+| 패널 제목 | 20px | `--fs-panel` |
+| 큰 버튼 | 22px | `--fs-button-big` |
+| 버튼 | 18px | `--fs-button` |
+| 본문 | 15~16px | `--fs-body` (15px) |
+| 설명 | 11~13px | `--fs-small` (12px) |
 
 ## 4. 모양
 
@@ -94,6 +97,7 @@ HAPPY WORLD의 모든 게임(시아탱크, 시아맞고, 시아카지노, 시아
 | 알약 (포인트 표시 등) | 999px | 3px `--outline` | 없음 | `.my-points` |
 | 키 배지 (Q/W/E) | 6px | 없음, 바탕 `--outline`, 흰 글자 | 없음 | `.key` |
 
+- 변수: 모서리 `--radius-panel-big` · `--radius-panel` · `--radius-button` · `--radius-item` · `--radius-key` · `--radius-pill`, 외곽선 `--line-big` · `--line` · `--line-thin`, 아래 두께 `--depth-big` · `--depth-panel` · `--depth-button` (Phaser 는 `shared/theme.js` 의 `SHAPE`).
 - **입체감**: `box-shadow: 0 <두께> 0 var(--outline)`. 누르면 3px 내려가고(`translateY(3px)`) 두께가 1px로 줄어든다 (80ms).
 - 흐린 그림자(blur)는 쓰지 않는다.
 - 빈 슬롯은 **점선 외곽선**(2px dashed `--empty-line` `#C9B48E`) + 연한 글자 "비어있음".
@@ -101,7 +105,7 @@ HAPPY WORLD의 모든 게임(시아탱크, 시아맞고, 시아카지노, 시아
 ## 5. 컴포넌트
 
 **주 버튼 (게임 시작, 레디, 베팅 확정)**
-- 바탕 `--primary` → `--primary-deep` 세로 그라데이션, 외곽선 3px, 아래 두께 5px
+- 바탕 `--primary-light` → `--primary-deep` 세로 그라데이션 (`--primary-gradient`), 외곽선 3px, 아래 두께 5px
 - 글자 크게(22px) + 오른쪽 ▶ 아이콘
 - 화면 아래 가운데 고정
 
@@ -115,7 +119,7 @@ HAPPY WORLD의 모든 게임(시아탱크, 시아맞고, 시아카지노, 시아
 **정보 패널** (선택한 캐릭터 상세)
 - 위쪽 하늘색 영역에 캐릭터 크게
 - 이름(크게) + 동물·설명(작게, `--ink-soft`)
-- 능력치 게이지: 트랙 `--track`, 채움 `--primary` → `--accent` 그라데이션, 둥근 끝
+- 능력치 게이지: 트랙 `--track`, 채움 `--primary` → `--primary-deep` 그라데이션 (`--gauge-gradient`), 둥근 끝
 
 **목록 항목** (아이템 상점처럼)
 - 왼쪽 아이콘, 가운데 이름 + 설명, 오른쪽 가격(`--accent`) + 보조 정보
@@ -127,7 +131,12 @@ HAPPY WORLD의 모든 게임(시아탱크, 시아맞고, 시아카지노, 시아
 **태그**: 작은 알약, 분홍(`--pink`) 바탕 + 흰 글자 (예: 필살, NEW, 2배)
 
 **상단 바**: 왼쪽 "← 돌아가기"(투명 버튼, 흰 글자), 가운데 화면 제목(흰 글자 + 외곽선 2px), 오른쪽 닉네임 알약 (시아탱크 실제: `rgba(0,0,0,0.25)` 바탕 + 흰 글자, 모서리 12px)
-**사운드 버튼**: 오른쪽 아래 원형 흰 버튼, 외곽선
+**사운드 버튼**: 오른쪽 아래 원형 흰 버튼(⚙️), 외곽선. 누르면 공용 소리 설정 창 (8장 효과음)
+
+**로비 묶음 카드** (`shared/games.js` 의 `GROUPS`, `docs/lobby.md`)
+- 로비 첫 화면은 묶음 카드다: 엘리멘탈(맨 위 고정) · 모험·RPG · 액션·슈팅 · 스포츠 · 퍼즐·전략 · 키우기 · 가로본능. 카드·카지노 묶음은 로비에 나오지 않는다.
+- 그림은 묶음 전용 장면 `shared/images/group-<id>.webp` (16:10). 전용 그림이 없는 묶음(엘리멘탈)은 멤버 게임 카드 그림을 이어 붙인 콜라주로 그린다.
+- 묶음 이름에는 '시아'를 넣지 않는다. 가로본능 카드는 휴대폰 아이콘을 눕혀 그린다 (`turn`).
 
 ## 6. 캐릭터 (십이지신)
 
@@ -142,14 +151,18 @@ HAPPY WORLD의 모든 게임(시아탱크, 시아맞고, 시아카지노, 시아
 | 용 | 여의룡 | 개 | 멍뭉이 |
 | 뱀 | 스르르 | 돼지 | 꿀꿀이 |
 
-**13번째 대원 — 고양이 야옹이** (`cat`, `shared/characters.js`): 십이지 경주에 늦잠 자서 빠진 귀족 고양이. 크림색 복슬 털, 비뚤어진 금관, 금테 보라 망토, 금 회중시계, 별이 반짝이는 호박색 눈. 해피코인으로 여는 캐릭터라 십이지보다 금빛 장식이 많다. 카드 게임(12띠 = 12달)에는 나오지 않는다. 잠긴 칸은 흐린 그림 + 자물쇠 + "해피코인 80개로 열기" 버튼 (게임마다 따로 연다). 로비에는 소개 칸만.
+십이지 목록은 `shared/zodiac.js`, 그 밖의 캐릭터는 `shared/characters.js`.
+
+**13번째 대원 — 고양이 야옹이** (`cat`, `shared/characters.js`): 십이지 경주에 늦잠 자서 빠진 귀족 고양이. 크림색 복슬 털, 비뚤어진 금관, 금테 보라 망토, 금 회중시계, 별이 반짝이는 호박색 눈. 해피코인으로 여는 캐릭터라 십이지보다 금빛 장식이 많다. 카드 게임(12띠 = 12달)에는 나오지 않는다. 잠긴 칸은 흐린 그림 + 자물쇠 + "해피코인 80개로 열기" 버튼 (게임마다 따로 연다). 로비에는 나오지 않는다.
 
 - 스타일: 둥글고 통통한 2등신 치비, 굵은 갈색 외곽선, 볼 터치, 밝은 단색 채색
-- 시아탱크에서는 탱크에 타고 있다. 카드 게임에서는 **탱크 없이 상반신/전신 버전**을 쓴다 (없으면 만들어야 함)
+- 시아탱크에서는 탱크에 타고 있다 (`shared/images/zodiac/<id>.png`, `tankUrl()`). 다른 게임은 **탱크 없는 전신** `shared/images/zodiac/full/<id>` 과 얼굴 `shared/images/zodiac/face/<id>` (`fullUrl()` · `faceUrl()`), 옆모습 동작 시트 `shared/images/side/<id>.png` 를 쓴다
 - AI 이름 표시: "AI 어흥이" 형식
 - 아바타는 원형 프레임(흰 바탕 + 외곽선)에 얼굴 위주로
 
 ## 7. 카드 게임 전용
+
+맞고 · 카지노 화면(별도 페이지 `cards/` 에서 들어간다)에만 해당한다.
 
 **테이블**
 - 게임별 보조색의 둥근 판 + 굵은 외곽선. 펠트 질감 대신 **평평한 단색 + 가장자리 크림색 테두리**
@@ -217,11 +230,14 @@ HAPPY WORLD의 모든 게임(시아탱크, 시아맞고, 시아카지노, 시아
 컷인 문구 예: "고!", "스톱!", "피박!", "블랙잭!", "로티플!", "올인!", "당첨!"
 
 ### 효과음
-- 모든 소리는 `shared/sound.js` 한 곳에서 관리 (ZzFX 방식으로 코드로 생성, 외부 파일 없음). 분위기: 짧고 통통 튀는 밝은 소리.
-- `shared/sounds/<이름>.ogg` 또는 `.mp3`를 넣으면 그 소리를 처음 낼 때 파일로 바뀐다. 이름: click, toggle, coin, turn, tick, cutin, win, lose, deal, flip, slap, chip, fold, bust, spinTick, spinStop, tankFire, tankBoom, tankBigBoom, tankLaser, tankBuild, tankHeal, tankTurn, tankWin, raceReady, raceGo, raceFoul, step, jump, land, mud, hurdleHit, slip, logHit, boost, goal, rankShow, newRecord, volleyHit, volleyWall, volleyNet, volleyServe, volleySpeed, volleyPoint, volleyMiss, volleyCount, volleyGo, survShot, survSlash, survPop, survHurt, survLevel, survBossWarn, survBossDown, survChest.
-- 배경음은 파일: `shared/audio/bgm/<games 폴더>/main.mp3`(메인)·`boss.mp3`(보스·긴장), 로비·승리·패배는 `common/main|win|lose.mp3` 를 `playBgm(게임, 장면)` 으로 튼다 (`shared/audio/bgm/README.md`). 배경음 켜기/끄기는 효과음과 따로 저장한다 (`sia:bgm`).
-- 소리 설정은 각 게임의 ⚙️ 버튼 → 공용 `openSoundSettings()` 창에서 배경음·효과음을 따로 켜고 끈다. 첫 터치 전에는 소리를 내지 않는다.
+- 모든 소리는 `shared/sound.js` 한 곳에서 관리한다 (ZzFX 방식으로 코드로 생성, 이름 목록은 `SOUNDS`). 분위기: 짧고 통통 튀는 밝은 소리.
+- `shared/sounds/<이름>.ogg` 또는 `.mp3` 를 넣으면 그 소리를 처음 낼 때 파일로 바뀐다 (`docs/art-and-sound.md`).
+- 배경음은 파일: `shared/audio/bgm/<games 폴더>/main.mp3`(메인) · `boss.mp3`(보스 · 긴장), 로비 · 승리 · 패배는 `common/main|win|lose.mp3` 를 `playBgm(게임, 장면)` 으로 튼다 (`shared/audio/bgm/README.md`).
+- 소리 설정은 각 게임의 ⚙️ 버튼 → 공용 `openSoundSettings()` 창에서 배경음(`sia:bgm`) · 효과음(`sia:sound`)을 따로 켜고 끈다. 첫 터치 전에는 소리를 내지 않는다.
 - 같은 소리는 이름마다 최소 간격(칩 70ms 등), 동시에 6개까지.
+
+### 계절 꾸미기
+- 로비와 게임의 메뉴 화면에는 계절(봄 벚꽃잎 · 여름 비눗방울 · 가을 단풍잎 · 겨울 눈)이나 특별 기간(크리스마스 · 신년 · 발렌타인 · 화이트데이 · 빼빼로데이 · 추석)의 내리는 효과 · 배너 · 소품이 붙는다. 판을 하는 동안에는 끈다. 값과 그림은 `shared/season.js` (`docs/art-and-sound.md`).
 
 ## 9. 하지 말 것
 
@@ -231,61 +247,29 @@ HAPPY WORLD의 모든 게임(시아탱크, 시아맞고, 시아카지노, 시아
 - 캐릭터 없이 기호만 있는 화면 (어느 화면이든 캐릭터가 하나 이상 보이게)
 - 이 문서에 없는 새 색을 넓은 면에 쓰기
 
-## 10. 작업 규칙 (Claude Code)
+## 10. 작업 규칙
 
-1. 작업 전 `games/tank/`에서 실제 색·글꼴·외곽선 값을 찾아 이 문서의 근사값을 고치고, `shared/theme.css` / `shared/theme.js`를 만든다.
-2. 새 화면은 반드시 `shared/theme.*`의 값만 쓴다 (색 코드를 직접 쓰지 않기).
-3. 캐릭터 이미지는 `games/tank/`의 기존 파일을 `shared/images/zodiac/`로 옮겨 같이 쓴다. 카드 게임용 탱크 없는 버전이 없으면 목록을 정리해서 알려준다.
-4. 그림이 아직 없는 부분은 이 문서의 색·외곽선 규칙을 지킨 임시 그림으로 만들고, 교체할 이미지 목록을 남긴다.
+1. 새 화면은 `shared/theme.css` / `shared/theme.js` 의 값만 쓴다 (색 코드를 직접 쓰지 않기). 새 값이 필요하면 두 파일과 이 문서의 표에 함께 넣는다.
+2. 넓은 면에 쓰는 게임별 보조색은 2장 표에 줄을 더한다. 되도록 기존 값을 다시 쓴다.
+3. 캐릭터 그림은 `shared/images/zodiac/` (탱크 · `full/` · `face/`)과 `shared/images/side/` 의 공용 그림을 쓴다.
+4. 그림이 아직 없는 부분은 이 문서의 색 · 외곽선 규칙을 지킨 코드 그림으로 만들고, 받은 그림을 못 불러올 때도 그 코드 그림으로 대신한다.
+5. 게임 이름은 캔버스가 아니라 DOM 글자로 쓴다 (`shared/brand.js` 가 '시아' → '해피' 로 바꾼다).
+6. 누를 수 있는 요소 자체에 끝없이 도는 `transform` 애니메이션을 걸지 않는다 (E2E 가 누르지 못한다). 안쪽 요소나 가상 요소를 움직인다.
 
-## 11. 이미지 현황 · 교체할 이미지 목록 (2026-11-17 갱신)
+## 11. 그림은 어디에 적혀 있나
 
-**SpriteCook으로 만든 그림** (원본 시트와 asset id: `art/spritecook/`, `art/spritecook/spritecook-assets.json`)
-- 탱크 없는 십이지신 전신 12장 → `shared/images/zodiac/full/*.png` (트럼프 J·Q·K, 화투 광·열끗, 컷인, 로비·카지노 장식)
-- 원형 아바타용 얼굴 12장 (전신에서 잘라냄) → `shared/images/zodiac/face/*.png` (이름패, 칩, 카드 뒷면 12띠, 동물 고르기)
-- **전통 화투 48장 + 뒷면** → `shared/images/hwatu/cards/<카드 id>.png` (맞고 화면은 이 그림을 쓴다. 달마다 4장 시트를 잘라 240×372, 종류 표시는 그림에 들어 있다)
-- 화투 12달 식물 → `shared/images/hwatu/plant-01~12.png` (예전 코드 그림 화투용, 지금은 대체됨)
-- 로비 카드 `shared/images/card-matgo.png`, `card-casino.png`
-- 시아탱크 원본 그림(`games/tank/public/tanks`)은 시아탱크 게임 화면에서 그대로 쓰고, `shared/images/zodiac/*.png`(탱크 버전)는 `tankUrl()`로만 쓴다.
+게임마다 쓰는 그림 · 만드는 법 · 코드 그림으로 남긴 곳은 이 문서가 아니라 아래에 적는다.
 
-**시아탱크 (SpriteCook, 2026-11-17)** — 원본 asset id: `games/tank/spritecook-assets.json`
-- 맵 5종 배경 `games/tank/public/bg/{valley,sky,sphinx,ledge,target}.jpg` (+ `-s.jpg` 맵 선택 썸네일). 전투 화면에서는 CSS 배경 + 시차 스크롤, 위에 하늘색 안개 한 겹
-- 땅 질감 `public/tex/{soil,sand,rock}.png` (흙 부분에 바둑판으로 깔고 깊이에 따라 어둡게)
-- 아이콘 `public/icons/*.png`: 특수 벽 배지 4, 아이템 4, 보급 상자·낙하산·비행기, 바람
-- 대기실 그림 `public/lobby.jpg`
-- 전투 HUD는 어두운 남색 → 크림 판 + 갈색 외곽선 (`style.css` 끝 "DESIGN.md 맞춤" 블록)
-
-**시아레이스 (SpriteCook, 2026-11-18)** — 원본 시트와 asset id: `games/running/art/`, `games/running/spritecook-assets.json`
-- 방해물 6종 `games/running/public/art/{hurdle,banana,log,mudShort,mudLong,boost}.png`
-- 이펙트·표지 `public/art/{splash,dust,star,spark,marker,flag}.png`, 트랙 바닥 `track.png`, 배경 2겹 `sky.png`·`stands.png`
-- 로비 카드 `shared/images/card-race.png`
-- 캐릭터는 `shared/images/zodiac/full/*.png` 한 장을 코드로 움직인다 (달리기 흔들림·점프·넘어짐·미끄러짐·골인). 출발선·결승선 띠, 색종이, 부스트 잔상은 코드 그림
-
-**시아배구 (코드 그림, 2026-11-18)** — 만들 그림 목록: `games/volleyball/ASSETS.md`
-- 배경 3종(낮의 풀밭 마당 · 노을 지는 기와지붕 마을 · 밤의 달과 등불), 공, 네트, 이펙트는 모두 코드 그림 (`games/volleyball/src/scenes/backdrop.ts`, `art.ts`). `public/art/bg-0~2.png` 등을 넣으면 그 그림으로 바뀐다
-- 캐릭터는 공용 옆모습 동작 시트 `shared/images/side/<id>.png` 의 칸으로 그린다 (서기·달리기·점프 오름/내림·공격·아야, 늘 네트 쪽을 봄). 시트를 못 읽으면 `shared/images/zodiac/full/*.png` 한 장을 코드로 움직인다
-- 로비 카드 `shared/images/card-volleyball.png`는 임시 그림 (SpriteCook으로 교체 예정)
-- 넓은 면 보조색: 새 색 없이 기존 값만 쓴다 (풀밭 = 맞고 담요 초록, 노을 바닥 = 레이스 트랙 주황, 밤 = `--sky-deep` · `--team-a`, 은빛 바닥 = 룰렛 겨울)
-
-**아직 코드로 그리는 부분** (필요하면 SpriteCook 그림으로 교체)
-| 위치 | 지금 |
+| 무엇 | 어디 |
 |---|---|
-| 카드 뒷면 (`cardBack`) | 트럼프: 흰 띠 + 먹색 + 흰 원·발바닥 / 화투: 그림 `back.png` (빨강 + 매화), 그림이 없을 때만 노란 바탕 + 얼굴 12장 원형 |
-| 칩 4종 (`chipStack`) | 색 칩 + 점무늬 + 얼굴 |
-| 트럼프 숫자 카드 무늬, 화투 띠·광 도장·달 배지 | 도형 + 글자 |
-| 테이블 (`drawTable`) | 단색 판 + 크림 테두리 (맞고는 `drawMat`: 체크 담요 + 바느질 선) |
+| 게임별 그림 목록 · 규격 · 굽는 순서 | `games/<폴더>/ASSETS.md` |
+| SpriteCook asset id | `games/<폴더>/spritecook-assets.json`, 공용은 `art/spritecook/spritecook-assets.json` · `shared/images/spritecook-assets.json` |
+| 공용 그림 원본 · 굽는 스크립트 | `art/spritecook/` (묶음 카드 `lobby/`, 계절 `season/`, 옆모습 `side/`, 지역 배경 `regions/`, 화투 `hwatu-preview/`) |
+| 다시 그릴 그림 목록 | `art/spritecook/REDRAW-QUEUE.md` |
+| 십이지 탱크 · 전신 · 얼굴 | `shared/images/zodiac/` (`full/` · `face/`) |
+| 화투 48장 + 뒷면 | `shared/images/hwatu/cards/<카드 id>.png` (테두리 · 종류 표시는 `art/spritecook/hwatu-preview/build.py`) |
+| 트럼프 뒷면 | `shared/images/cards/back.png` (`scripts/make-card-back.py`) |
+| 로비 게임 카드 · 묶음 카드 | `shared/images/card-<id>.png` (+ `.webp`, `scripts/make-webp.py`) · `shared/images/group-<id>.webp` |
+| 픽셀 이펙트 | `shared/images/pixelfx/` (`art/pixelfx/build.py`) |
 
-**시아디펜스 (SpriteCook + 코드 그림, 2026-11-19)** — 그림 목록과 만드는 법: `games/defense/ASSETS.md`, `games/defense/art/build.py`
-- SpriteCook 그림: 바닥 무늬 4종 · 배치 칸(돌 받침, 놓이면 노랗게) · 투사체 7종 · 이펙트 5종(쓰러짐 · 흰 연기 · 엽전 · 발톱 자국 · 방울) · 메인 그림 · 지역 지도 그림 · 로비 카드 `shared/images/card-defense.png`. 요괴 9종·보스 12종은 시아서바이벌의 그림을 그대로 쓴다
-- 코드 그림: 길(굵은 선 + 갈색 테두리 + 가운데 점) · 입구/출구 표지판(분홍 '요괴' · 노랑 '마을') · 사거리 원 · 고리·원판·광선 · 강화 별 · 체력 바 (`games/defense/src/scenes/art.ts`). 받은 그림을 못 불러오면 같은 이름의 코드 그림으로 대신한다
-- 연출: 배치·강화·되팔기(고리가 퍼지고 캐릭터가 통 튄다 · 되팔기는 흰 연기) · 처치(별 모양 번쩍) · 요괴 통과(가장자리 분홍 번쩍 + 흔들림) · 생명 5 이하(가장자리가 계속 깜빡임) · 보스 경고/처치(컷인 + 가장자리 + 번쩍) · 클리어/실패 컷인. 테두리·컷인은 CSS (`style.css`의 `.edge` `.cutin` `.danger`)
-- 캐릭터는 `shared/images/zodiac/full/*.png` 한 장을 코드로 움직인다 (숨쉬기 · 공격할 때 내밀기 · 좌우 뒤집기)
-
-**시아서바이벌 (코드 그림, 2026-11-18)** — 만들 그림 목록: `games/survival/ASSETS.md`
-- 맵 4종의 바닥 타일·장애물(대나무·담·물길), 요괴 9종, 보스 12종, 무기 12종(+진화 3종)의 투사체·이펙트, 필드 아이템은 모두 코드 그림 (`games/survival/src/scenes/art.ts`). `public/art/<이름>.png`를 넣고 `ART_FILES`에 적으면 그 그림으로 바뀐다
-- 무기·패시브·강화 아이콘 32개는 코드로 그린 SVG (`games/survival/src/ui/icons.ts`, 색은 `shared/theme.css` 변수). `public/art/icon-<종류>-<id>.png`로 교체할 수 있다
-- 맵의 분위기(달빛 궁궐의 밤과 달, 황천길의 안개)와 피격·보스 경고 테두리는 CSS (`style.css`의 `.mood` `.edge`)
-- 캐릭터는 `shared/images/zodiac/full/*.png` 한 장을 코드로 움직인다 (통통·기울이기·좌우 뒤집기, 흰 테두리와 발밑 원으로 눈에 띄게)
-- 로비 카드 `shared/images/card-survival.png`는 임시 그림 (헤드리스 Chrome 캔버스로 그림. SpriteCook으로 교체 예정)
-
-**시아마을 (SpriteCook + 코드 그림, 2026-11-19)** — 그림 목록과 만드는 법: `games/village/ASSETS.md`, `games/village/art/build.py`. 건물 12종×3단계 · 장식물 · 선물 · 기념물 · 자원 아이콘 · 풀밭 · 로비 카드. 낮·저녁·밤은 곱하기 색 + 밤 등불 빛(코드).
+카드 게임에서 아직 코드로 그리는 부분: 칩 4종(`chipStack`), 트럼프 숫자 카드 무늬, 테이블(`drawTable`, 맞고는 `drawMat`). 화투는 그림을 못 불러올 때만 예전 코드 그림을 쓴다.

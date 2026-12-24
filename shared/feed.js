@@ -3,7 +3,7 @@
 // 줄을 누르면 그 게임으로 간다 (열린 게임만). 닉네임은 남의 것이라 data-nobrand 아래에 둔다 (brand.js 가 건드리지 않게).
 // 반응 (20261210091739_feed_reactions.sql): 줄 오른쪽 🙂 → 👏 🔥 😮 💖 중 하나 (같은 것 다시 = 취소), 받은 반응은 카드 위 한 줄로 한 번.
 import { ACHIEVEMENTS } from './achievements.js';
-import { GAMES } from './games.js';
+import { VISIBLE_GAMES as GAMES } from './games.js'; // 숨긴 게임(hidden: 맞고 · 카지노)의 소식 줄은 그리지 않는다 (gameOf → null)
 import { supabase } from './supabase.js';
 
 /** 처음에 보이는 줄 수 (나머지는 '더 보기') */
@@ -21,7 +21,7 @@ const bare = (g) => g.name.replace(/^시아/, '');
 /** 소식의 게임 → { game(games.js 항목 | null), name } */
 function gameOf(id) {
   const p = PLAY_NAMES[id];
-  if (p) return { game: gameById(p[0]), name: p[1] };
+  if (p) { const game = gameById(p[0]); return game ? { game, name: p[1] } : null; }
   const g = gameById(id);
   return g ? { game: g, name: bare(g) } : null;
 }
@@ -40,6 +40,7 @@ export function feedLine(r) {
   }
   if (r.k === 'prize') {
     const [kind, id] = r.g.split(':');
+    // 카지노 주간리그 종목(포커 · 홀덤 · 블랙잭 · 맞고)은 숨긴 게임이라 gameOf 가 null → 그 줄은 나오지 않는다
     const g = gameOf(id);
     if (!g) return null;
     return { icon: '🏆', text: `님이 ${kind === 'pleague' ? '퍼즐 주간리그' : '카지노 주간리그'}(${g.name}) ${num(r.v)}위를 했어요`, tail: '', game: null };
