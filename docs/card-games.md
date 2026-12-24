@@ -13,7 +13,12 @@ Read this when you touch `cards/`, `games/matgo`, `games/casino`, `games/lib`, t
 - `cards/index.html` — plain HTML + ES modules, no build step, like the lobby. `scripts/assemble-site.sh` copies `cards/` into `_site/`.
 - Shows: the wallet chips, 맞고 + the four casino games, the 카지노 주간리그 banner, and a ranking dialog limited to the card tabs.
 - The card games' back navigation returns to `cards/`, not to the main lobby.
-- Login is the shared one (`shared/auth.js`): a player logged in to HAPPY WORLD is logged in here.
+- It is a separate place called **해피월드 카지노** that shares only accounts and data with HAPPY WORLD (owner 2026-12-24). It has its own login screen ("해피월드 카지노 로그인"), sign-up and new-character screens, all calling `signIn` / `signUp` / `createCharacter` in `shared/auth.js` (same rules, same Supabase session — same origin, so a player logged in on one page is logged in on the other).
+- No link leads from the main lobby to `cards/` or back. Every path of the card world stays in it: `loginUrl()` in `shared/auth.js` returns `cards/` for `cards/` itself and for hidden games (not logged in, logout, one-session kick), the closed-game screen links to it, and `worldHome()` in `games/lib/world.ts` / the back links in `games/lib/shell.ts` point to it. `cards/` honours `?redirect=` only for hidden-game pages.
+- Helpers in `shared/games.js`: `CARDS_PATH`, `CARD_SITE`, `VISIBLE_GAMES`, `isHidden(id)`, `lobbyPath(game)`. Card-only lobby parts are switched by `LEAGUE_SHOWN` / `leagueShown` (`shared/league.js`) and `CARD_MONEY_SHOWN` (`shared/wallet.js`); the main lobby shows 해피코인 only.
+- Not on `cards/`: attendance, invite bonus and the old 시아탱크 record takeover stay on the main lobby.
+- The weekend event's automatic rotation skips matgo and casino (`20261224040137_weekend_skip_card_games.sql`).
+- Checks: `scripts/check-shared.sh` covers the page's inline scripts and imports, `scripts/check-games.mjs` requires `cards/index.html` while a hidden game exists, and `e2e/tests/smoke.spec.ts` opens the casino login screen.
 
 ## Package and commands
 
