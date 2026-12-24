@@ -1,0 +1,120 @@
+# Card games: 맞고 · 카지노 (separate page `cards/`)
+
+> **Status (owner 2026-12-24): off the main lobby, kept playable on a separate page.**
+> 시아맞고 (`matgo`) and 시아카지노 (`casino`: 세븐포커 · 텍사스 홀덤 · 블랙잭 · 십이지신 룰렛) carry `hidden: true` in `shared/games.js`, so the main lobby shows nothing of them — no game card, ranking tab, league banner or feed line.
+> Players reach them from `cards/index.html` (`…/SIA-WORLD/cards/`), which uses the same HAPPY WORLD login and session.
+> They are **not closed**: `game_open:matgo` / `game_open:casino` stay as they are and the 카지노 주간리그 keeps running. Nothing was deleted — code, tables, Edge Functions and tests are all in use.
+> The plan is to split them into a separate site later; this file is the one place that documents them until then.
+
+Read this when you touch `cards/`, `games/matgo`, `games/casino`, `games/lib`, the card engines in `supabase/functions/_shared/`, `game-action` / `game-timeout`, or the wallet's 칩 · 냥.
+
+## The page `cards/`
+
+- `cards/index.html` — plain HTML + ES modules, no build step, like the lobby. `scripts/assemble-site.sh` copies `cards/` into `_site/`.
+- Shows: the wallet chips, 맞고 + the four casino games, the 카지노 주간리그 banner, and a ranking dialog limited to the card tabs.
+- The card games' back navigation returns to `cards/`, not to the main lobby.
+- Login is the shared one (`shared/auth.js`): a player logged in to HAPPY WORLD is logged in here.
+
+## Package and commands
+
+`games/` itself is one Vite + TypeScript package (`games/package.json`, name `sia-world-cardgames`) for all five tables.
+
+```bash
+cd games
+npm run dev                       # Vite dev server (default port 5173)
+npm test                          # vitest; root is supabase/functions/_shared (games/vitest.config.ts)
+npx vitest run matgo.test.ts      # one engine's tests
+npm run build                     # tsc --noEmit && vite build  → games/dist (matgo · casino)
+```
+
+- No `?local=1`: without login the pages send the browser away, so the E2E smoke test only checks that `matgo` and `casino` open without errors.
+- Pages: `games/matgo/`, `games/casino/` (game select) and `games/casino/{poker,holdem,blackjack,roulette}/`; each has `index.html` + `main.ts`.
+- Shared shell: `games/lib/` — `shell.ts` (table UI), `fx.ts` (timing + win effects), `cards.ts`, `emote.ts`, `extras.ts`, `manuals.ts`, `solo-play.ts`, `world.ts` (loads `shared/*.js` at runtime), `style.css`.
+- In `shared/games.js` 카지노 is one game (`casino`: one `game_open` flag, one visit id, play ids `poker` · `holdem` · `blackjack` · `roulette`) with four `parts`.
+
+## Engines and the round runner
+
+- An engine implements the `Engine` interface in `_shared/engine.ts`: pure TypeScript, JSON-serialisable state, all randomness through the passed `Rng`, relative imports with `.ts` extensions (Deno rule). The same engine files are imported by the browser.
+- Engines: `matgo.ts`, `poker.ts`, `holdem.ts`, `blackjack.ts`, `roulette.ts` (registered in `engines.ts`); shared `hand-eval.ts` (poker / holdem hand ranking) and `pots.ts` (side pots); `*-rewind.ts` build the intermediate frames for replays. Each has a `.test.ts` next to it.
+- `_shared/runner.ts` (`Runner`):
+  - loads room / seats / deck through the `Store` interface (`store.ts` = Supabase; tests use an in-memory store);
+  - applies actions, plays AI seats, saves with optimistic locking on `game_decks.version`;
+  - publishes `game_states.public_state` + per-seat `game_private.hand`;
+  - settles through SQL RPCs (`apply_round_result`, `finish_round`).
+- Clients receive state via Realtime `postgres_changes`. The deck and other players' hands never reach a browser (except solo 맞고, below).
+- Edge Functions: `game-action` (every player action, user JWT) and `game-timeout` (no JWT; called by pg_cron `cron_tick()` for passed deadlines, left seats and stuck rooms). Turn limit `TURN_MS` = 20 s (a lone human: `SOLO_DEADLINE_MS` 30 min).
+- Seats a player left mid-hand (`left_game`): the Runner plays them with `engine.leftAction` (blackjack: sit out / stand) or `engine.timeout` when `leftUsesTimeout` (poker, hold'em: check else fold), otherwise AI. **Seats that sat out are left out of `settle().deltas`**, because `apply_round_result` grants 해피코인 to every seat present in `deltas`.
+
+## Rules at a glance
+
+The engines and their tests are the source of truth; this is only orientation.
+
+- Rooms (`shared/room.js`, `game_rooms` · `room_seats`): name, optional password, base unit 100 / 500 / 1,000; minimum entry = base × 50. Poker · holdem · blackjack: host + 3 AI; 맞고: host + 1 AI; a human joining replaces an AI. Everyone ready → auto start. 룰렛 has no AI.
+- 맞고: 화투 48장, 2 players, 고 / 스톱 from 7 points; a loss is capped at the loser's stack.
+- 세븐포커: ante = base unit, 4 cards → discard 1 → open 1, then to the 7th (hidden) card; at most `MAX_RAISES` = 3 raises a round; side pots; ties by rank then suit.
+- 텍사스 홀덤: no-limit, up to 4 players, table stakes = the whole wallet; no suit ranking (split pot).
+- 블랙잭: `DECKS` = 6, reshuffle when a quarter of the shoe is left (`CUT`), bet up to base × `MAX_BET_MULT` (100).
+- 십이지신 룰렛: 12-slot wheel; 띠 ×12 · 이웃 두 칸 ×6 · 계절 ×4 · 음양 ×2 (fair payouts); bets are confirmed once per round, settled by `roulette_pay` (latest `20261218035941_review_2026_12_18.sql`). A spin whose bets pay on every result gets no 해피코인.
+- Look, card art, chips and motion timings: `DESIGN.md` §7–8.
+
+## Table shell — `games/lib/shell.ts`
+
+- The shared table UI for all five games: room screen, state intake, the replay director (`runQueue`: plays new `events` one step at a time, optional `rewind` frames from `*-rewind.ts`), cut-ins, result box → table cleanup (`tidy`) → ready.
+- Each game supplies a `GameUI` object in its `main.ts`.
+- **Changes to the shell must be checked against every game**, not just the one being worked on.
+- Timing (deal gap, AI / human gaps, result hold, count-up) and the shared win effects (pooled star · confetti particles, ring, flash, small shake in three levels `win` · `big` · `jackpot`) live in `games/lib/fx.ts` (`FX`). A replay step asks for an effect with `ReplayStep.fx`, a cut-in with `GameUI.cutinFx`.
+- The shell loads `shared/sound.js` and `shared/season.js` at runtime (season off on the table page); `mountSoundButton()` is its ⚙️ button.
+- 게임 소식 popups show only on the room list (pages opened with `?room=` / `?league=` go straight into play).
+
+## 맞고 runs on the device first
+
+`_shared/solo.ts`, `games/lib/solo-play.ts`.
+
+- State carries `solo: { seed, n }` and `soloStep` makes every step deterministic on server and client.
+- One human + AI: the client plays the whole round and sends only the human actions (`replay`); the server re-plays them, playing the AI itself, and settles.
+- Two humans: each client applies its own action immediately, broadcasts it on the room channel, and sends `act` with `n` in the background; the server stays the referee.
+- Both clients hold the full state (deck and opponent hand) — this trade-off was chosen deliberately by the owner.
+- When a rules change makes the same action list produce a different result, bump `MATGO_RULES` in `supabase/functions/_shared/matgo.ts` (older tabs then get a reload prompt).
+
+## Money: 칩 · 냥
+
+- `wallets.chips` (카지노) and `wallets.nyang` (맞고); only server functions change them. Rankings: chips / nyang held (admins left out).
+- Attendance gives chips + nyang once a KST day along with the 해피코인 (`claim_attendance`).
+- Free refill (`refill`, latest `20261223080043_refill_5_per_day.sql`): 5 times a KST day per currency (owner 2026-12-23), 30,000 at a time, only while the balance is below the room's minimum entry (default 5,000) and below 10,000; admins unlimited.
+- Per-hand 해피코인 goes through `apply_round_result` → `_grant_sia_coin` like any other play (`docs/economy.md`).
+
+### AI seats keep their money for the life of the room
+
+`20261213040548_ai_bankroll.sql`. Check: `node --experimental-strip-types scripts/pg-ai-bankroll.ts <pglite folder>`.
+
+- Trigger `_room_seats_ai` names an AI seat 'AI <nickname>' after the highest player in that game's ranking (chips / matgo nyang, `rank_profiles`) who is not in the room, has ≥ base × 50 and is not in `game_rooms.ai_used` (already used here or left this room), with that person's real money as `room_seats.ai_stack`. Their wallet is never touched.
+- Nobody left → a zodiac AI with max(base × 200, richest human).
+- `apply_round_result` adds the AI deltas to `ai_stack` (cut like human wins when a poker / holdem loser was short).
+- `begin_round` replaces seats below `_ai_min` (holdem 2 × base, matgo 7 × base, else base; latest `20261218035941_review_2026_12_18.sql`), still unset, or named after someone now in the room.
+- A human taking or leaving a seat clears it; a human joining also re-picks any AI seat named after them.
+- The Runner passes `ai_stack` as the AI seat's `stack` (null = the engine's old rule: poker / blackjack / matgo unlimited, holdem virtual). League rooms and roulette keep `ai_stack` null. The shell's `seatBank` shows it.
+
+## 카지노 주간리그 (league)
+
+`20261207050049_casino_weekly_league.sql` + `shared/league.js`. Check: `node --experimental-strip-types scripts/pg-league.ts <pglite folder>`.
+
+- Screens: banner · prize notice (now on `cards/`), the admin row, and the '🏆 카지노 주간리그' mode on the casino and matgo ranking tabs.
+- A week is Mon 00:00–Sun 24:00 KST; one game per week, auto order poker → holdem → blackjack → matgo from the base week 2026-12-07 (`_league_auto_game`; matgo added by `20261207074431_league_matgo.sql`).
+- Admin `set_league_game`: auto | off stay in `app_settings 'league_game'`; a picked game applies to this week only (`league_weeks.picked_by='admin'`) and only before anyone has played ('league started').
+- Joining gives 30,000 league chips (`20261216053531_league_chips_30000.sql`; `league_entries`, separate from the wallet), max 10 hands, no refill. Below `_league_min_chips` (100, holdem 200, matgo 700 = 7점 × 100) = over.
+- `league_enter(game, avatar)` makes a league room (`game_rooms.league_week`, me + 3 AI — matgo me + 1 AI —, unknown password; `listRooms` in `shared/room.js` hides them). The table opens it from `games/casino/<game>/?league=1` or `games/matgo/?league=1`.
+- In a matgo week the league chips are shown as 냥 (`LEAGUE_GAMES[game].unit`), and `league_enter` / `league_status.open` check `game_open:matgo` instead of casino.
+- Solo matgo (device play → `replay`) settles through the same `apply_round_result` league branch; the matgo engine caps a loss at the stack, which in a league room is the league chips.
+- The Runner reads the engine stack from `store.leagueStacks`; `begin_round` / `apply_round_result` branch on `league_week` (`_league_can_play` / `_league_apply`: league chips + plays only, no wallet, no 해피코인 per hand — `_mark_play` keeps the weekend-event 'played' check). A hand left mid-way counts.
+- Ranking: chips desc → fewer hands → earlier `reached_at`. Admins are left out of every ranking (status, board, settlement).
+- Settlement: pg_cron `sia-league-weekly` Mon 00:15 KST runs `_league_settle_due()`: `final_place`, 200 · 100 · 50 to `wallets.sia_coins` (only in a week with 3 or more ranked players, `_prize_min_players`; not `sia_coin_logs`), `league_prizes` (shown once via `league_notices`, counted in `_ach_stats` coins · `league_wins` · `league_top3`).
+
+## Still shared with the rest of the site
+
+Leaving the main lobby did not cut these ties; keep them in mind until the split:
+
+- `_weekend_games()` and the 함께 이벤트 still list `matgo` and `casino` play ids.
+- Character deletion walks card rooms and AI seats (`docs/sql-conventions.md`).
+- Room names go through the bad-word mask (`game_rooms`).
+- `_ach_stats` counts league prizes; `league_wins` / `league_top3` are shared with the puzzle league.
+- BGM folders `shared/audio/bgm/matgo` and `casino`; card art under `shared/images/hwatu/`, `shared/images/cards/`, `shared/images/casino/`.

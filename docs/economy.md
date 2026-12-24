@@ -1,0 +1,117 @@
+# 해피코인 economy
+
+Read this before you add or change anything that pays, spends or counts 해피코인 (`wallets.sia_coins`).
+
+**해피코인 1개 = 100원 값 (owner 2026-12-17) — treat every payout as money.**
+Run the `economy-reviewer` subagent on a PR that touches this area.
+
+## Ground rules
+
+- A play is paid only from a server-verified result: a `*-finish` re-play, a `*-action` computed on the server, or the SQL range / time checks of the documented exceptions.
+- `sia_coin_logs` means **"one finished play"**: per-play coins, play counts, the 15 s / 100-a-day limits and weekend / event judging read it. Rewards that are not a play (attendance, weekend, events, missions, league prizes, gifts, invites) add to `wallets.sia_coins` directly and never write `sia_coin_logs`.
+- Every payout locks the wallet row first (`for update`) and is keyed so it can be paid once (run / day / week / mission / batch).
+- A new reward table must be added to the coins sum in `_ach_stats` (latest: `20261223053558_idle.sql`), and a mission table also to `_mission_cleanup`.
+- A new reward that needs no verified play must check `_reward_lock`.
+- Weekly leagues and the daily 1st prize pay only when `_prize_min_players()` = 3 or more non-admin players are ranked.
+- Admins are left out of every ranking and settlement.
+
+## Per-play coin — `_grant_sia_coin(user, game, ref)`
+
+Latest: `20261217031117_coin_economy_limits.sql`. Check: `node --experimental-strip-types scripts/pg-coin-limits.ts <pglite folder>`.
+
+- 1 coin per finished play, at most 100 a KST day, 15 s since any other coin.
+- A play is paid only if its run lasted `_coin_min_sec(game)` of server time, and that time is also the gap to the previous coin of the same game. A too-short play is neither paid nor marked.
+- `_coin_min_sec` (latest: `20261223091817_ace3d.sql`):
+
+  | Seconds | Games |
+  |---|---|
+  | 20 | walk · charge · finger · dodge (a lost run; a win or a 1:1 needs `minWinSec` of `_dodge_const`) |
+  | 30 | bubble · war · ace · block · swipe · siege · fruit |
+  | 60 | survival · defense · hduel · ace3d |
+
+- `_coin_play_ok` looks the run up from the ref (`run:<id>`); a new run-based game adds a row there. walk · bubble also need that much re-played game time. War 1:1 counts from when both joined.
+- 시아서바이벌 · 시아디펜스 have no re-play (`20261217070732_survival_defense_coin_time.sql`, check `scripts/pg-survival-defense-coin.ts`): one coin per real 60 s of the same game; their refs are not `run:` so `_coin_play_ok` passes and each finish keeps its own 60 s test. A run enters the daily missions only if the server-measured time is at least run time / max speed (2) − 3 s (latest `survival_finish` · `defense_finish`: `20261217070733_survival_mission_time.sql` · `20261217070734_defense_mission_time.sql`).
+- No coin: 백발백중 (`target`); a volleyball 1:1 the opponent left within 30 s of `live_at`; a war 1:1 shorter than 30 s (no missions either); a roulette spin whose bets pay on every result.
+- `_walk_pay_owed` · `_bubble_pay_owed` · `_war_pay_owed` skip too-short runs.
+- Games that pay differently: 엘리멘탈 나이츠 키우기 pays only its five daily missions, 1 coin each, capped at 5 a KST day in `idle_commit` (no `sia_coin_logs` → `plays: []`). 엘리멘탈 나이츠 never pays; it **spends** 해피코인 through `knights_wallet` / `knights_pay` (check `scripts/pg-knights-coin.ts`, `games/knights/CLAUDE.md`). Stage games (box · hive · bls · traffic …) pay 1 per first clear (their own `CLAUDE.md`).
+
+## New-account reward lock — `_reward_lock(user)`
+
+`20261217065157_new_account_reward_lock.sql` (owner 2026-12-17, against farming coins with many accounts); latest `_reward_lock`: `20261223091817_ace3d.sql`. Check: `node --experimental-strip-types scripts/pg-reward-lock.ts <pglite folder>`.
+
+- Returns null, or `{ plays, needPlays, needDays, unlockAt }` while an account created after `_reward_lock_from()` (the deploy time; older accounts and admins are never locked) is younger than 3 days **or** has fewer than 10 finished plays.
+- Finished plays = `sia_coin_logs` ∪ `play_marks`, one per game + ref. Plays of games the server does not re-play are not counted: survival · defense · dodge · fruit · openvillage · ace3d.
+- While locked, the coins that need no real play are held back:
+  - `claim_attendance` pays 0 해피코인 (streak, 칩 · 냥 unchanged; returns `locked` once a day),
+  - `weekend_event` does not grant (returns `locked`; paid on a later call in the same weekend once unlocked),
+  - `community_event_claim` raises 'reward locked',
+  - invite rewards wait (below).
+- Per-play coins and missions are not locked.
+- Wording: `rewardLockText` in `shared/attendance.js`.
+- PGlite checks that sign users up should back-date `profiles.created_at` (see `scripts/pg-weekend-ach.ts`).
+
+## Attendance and weekend event
+
+- Attendance (`20261207020547_attendance_coins.sql`, `claim_attendance`): 10 해피코인 a KST day + 100 on every 7th day of a streak. Card: `shared/attendance.js`.
+- Weekend event (`20261207020548_weekend_event.sql`, `weekend_event()`): Sat–Sun, one game, one finished play → 100 (once a weekend). Judged from `sia_coin_logs` / `character_play_counts` / `play_marks` (no per-game hook).
+- The weekend game rotates weekly over the **open** games in `_weekend_games()` (latest: `20261223080556_hduel.sql`; 키우기 games are not in it), or is set by the admin (`set_weekend_game`: auto / off / id, `app_settings.weekend_game`). A new game with per-play 해피코인 joins with a row there — id, its `sia_coin_logs` ids, order.
+- Banner + admin row: `shared/weekend.js`, mounted by `shared/rewards.js`. Check: `scripts/pg-weekend-ach.ts`.
+
+## 함께 이벤트 (community event)
+
+`20261210091828_community_event.sql` + `shared/community-event.js`. Check: `node --experimental-strip-types scripts/pg-community-event.ts <pglite folder>`.
+
+- Everyone fills one goal together. One row of `community_events` (id, name, `from_day` / `to_day` / `claim_until` KST inclusive, `goals` / `rewards` jsonb, `min_gifts`, `day_cap`) is one event.
+- First event `xmas2026`: 12/10–12/31, claim until 1/7, goals 400 · 1000 · 1800 → 30 · 50 · 100.
+- Tune or add an event with a new migration that updates / inserts that row only.
+- A gift = one finished play judged like the weekend event (`sia_coin_logs` + `play_marks` for the `_weekend_games()` ids; a late coin whose `play_marks` row is earlier is not counted again), admins excluded, at most `day_cap` per person per KST day (`_community_gifts`).
+- `community_event_status()` → events running, or ended with something left for me to claim (total, tiers, mine, claimed, top 5 nicknames).
+- `community_event_claim(event)` pays every reached, unclaimed tier at once if I have `min_gifts`+ (wallet row locked, `community_event_claims` PK (event, user, tier)); counted in `_ach_stats` coins.
+
+## 하루 미션 (daily missions)
+
+Shared framework: `20261207085547_puzzle_missions_cleanup.sql`. Check: `node --experimental-strip-types scripts/pg-missions.ts <pg folder>`.
+
+- Games in the framework (`_mission_const`, latest: `20261223080556_hduel.sql`): pang · swipe · box · traffic · ace · walk · card · hive · race · charge · finger · tower · twelve · wall · war · siege · tank · bubble · dungeon · yokai · volleyball · survival · defense · bls · hduel.
+- Own mission tables, same idea: 시아블록 (`block_missions.coins`, `games/block/CLAUDE.md`), 시아과일 (`fruit_missions.coins` + `melon_coins`: 수박 팡 5 a pop, 3 a day; `games/fruit/CLAUDE.md`), 엘리멘탈 나이츠 키우기 (`idle_coin_days`).
+- No missions: 마을 · 집사 · 오픈빌리지 · 피구 · 해피에이스 3D · 엘리멘탈 나이츠 · 맞고 · 카지노.
+- Pieces:
+  - table `game_missions (user_id, game, day, stats, done, bonus, coins)`;
+  - `_mission_const(game)` — pool · stats · max-stats, generated from `supabase/functions/_shared/<game>/missions.ts`, which uses `_shared/missions.ts` `makeTable`;
+  - `_missions_of(game, day)` — one easy / normal / hard per KST day by `_block_fnv('<game>-mission:<day>:<tier>')`;
+  - `_mission_add(game, user, stats)` — called only from that game's `*_finish_verified` (server-verified runs), wallet row locked first;
+  - `mission_today(game)` for the card.
+- Pay: 10 per mission + 20 when all three, max 50 a day per game. Mission coins of all games together stop at `_mission_day_cap()` = 150 a KST day (`_mission_day_left`; the mission still counts as done, the result carries `capped`).
+- Games whose stats come from the device pay half (`_mission_pay`): survival · defense 5 + 10, fruit 5 · 10 · 수박 팡 5.
+- Exceptions to "verified runs only": 시아서바이벌 `survival_finish` and 시아디펜스 `defense_finish` have no re-play and count only values their SQL already range-checks (owner 2026-12-08: all server-checked games get missions, casual anti-cheat).
+- Verified finishes take a trailing `p_stats`. 카드배틀 sends cumulative stats per act upload and SQL counts only the increase via `card_runs.mission_stats`.
+- Screen: `shared/missions-ui.js` (bundled at build time: `missionsHtml`, `createMissionStore`, `renderHomeMissions`) on the home / map and result, toast during play (`createMissionWatch`). `?local=1` keeps progress on the device (`addRun`).
+- A new game joins with: a `_shared/<game>/missions.ts` table, a `when '<game>'` row in a redefined `_mission_const`, and a `_mission_add` call in its verified finish.
+- Cleanup: pg_cron `sia-mission-cleanup` (19:45 UTC = 04:45 KST daily) runs `_mission_cleanup(35)`: rows of `block_missions` · `fruit_missions` · `game_missions` older than 35 days (KST) are deleted after their coins (fruit: `coins + melon_coins`) are added to `mission_coin_totals (user_id, game, coins)`. `_ach_stats` coins = remaining mission rows + `mission_coin_totals`, so achievements don't drop.
+
+## 관리자 해피코인 보내기 (admin gift)
+
+`20261217082758_admin_coin_gift.sql` (owner 2026-12-17). Check: `node --experimental-strip-types scripts/pg-coin-gift.ts <pglite folder>`.
+
+- Lobby 관리자 설정 → 🎁 해피코인 보내기 (two taps).
+- `admin_send_coins(user | null = everyone but admins, coins 1–1000, memo ≤ 60, batch uuid made by the screen)` — the same batch again pays nothing and returns `again`.
+- Adds straight to `wallets.sia_coins` (wallet row locked); **not** in `_ach_stats` coins — a gift is not earned.
+- One `coin_gifts` row per receiver (`batch` = one send; RLS, no client access). `admin_coin_gifts(limit)` = recent sends for the admin list.
+- `coin_gift_notices()` shows each gift once in the lobby (`shared/coin-gift.js`). Helpers `adminSendCoins` / `adminCoinGifts` in `shared/auth.js`.
+
+## 친구 초대 (invite event)
+
+`20261218004232_invite_event.sql` + `shared/invite.js` (owner 2026-12-18); latest `_invite_settle`: `20261218035941_review_2026_12_18.sql`. Check: `node --experimental-strip-types scripts/pg-invite.ts <pglite folder>`.
+
+- My link = lobby address + `?inv=<code>` (`invite_codes`, made on the first `invite_status()`).
+- The lobby stores the code (`rememberInvite`, `localStorage` `sia:inv`), opens the sign-up screen and calls `invite_accept(code)` right after `signUp`.
+- Accepted only for a profile younger than 24 h that was never reset, not an admin, not yourself, once per account; 'invite full' when the inviter already has 5 (paid + waiting; `invite_codes.paid` never goes down).
+- Inviter 50 · invitee 100 해피코인 (`_invite_const`), paid to both together by `_invite_settle` (inside `invite_status()`, whichever of the two opens the lobby) **only once the invitee's and the inviter's `_reward_lock` are clear** (3 days + 10 verified plays).
+- Not in `_ach_stats` coins.
+- Lobby card (`#invite-slot`, `inviteCard` · `inviteNotice`): the count, who is waiting, the copy-link button.
+
+## Other payouts (described elsewhere)
+
+- 오늘의 도전 1위 50, 퍼즐 주간리그 200 · 100 · 50, 도전장 (no reward of any kind): `docs/daily-and-leagues.md`.
+- 카지노 주간리그 200 · 100 · 50, per-hand coins of the card games, 칩 · 냥 refills: `docs/card-games.md` (separate page `cards/`).
+- 고양이 캐릭터 80 해피코인 per game: `docs/client.md`. Themes and shop items: each game's `CLAUDE.md`, `shared/shop.js`.

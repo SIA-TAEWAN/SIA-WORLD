@@ -1,0 +1,112 @@
+# SQL conventions (`supabase/migrations/`)
+
+Read this before you write a migration. Run the `migration-reviewer` subagent on a PR that has one.
+
+## Files
+
+- New files get a UTC timestamp name `<YYYYMMDDhhmmss>_<name>.sql`: `node scripts/new-migration.mjs <name>` (no number to agree on between sessions).
+- The old three-digit files (`001_` … `201_`) stay as they are; never add a higher number. Sorted by file name, the numbered ones come first, then the timestamps. (Rules and the reason: top of `scripts/check-migrations.mjs`.)
+- **Never edit a file that is already on `main`** (the `protect-migrations.mjs` hook refuses it). Add a new file.
+- The deploy runs `supabase db push --include-all`, so production applies new files in **merge order**. `node scripts/check-migrations.mjs <base>` fails when a new file is named earlier than an existing file that defines the same function / view / table. Fix: merge `main`, rewrite on top of that definition, `node scripts/new-migration.mjs --bump` (renames your new files to now). A leftover numbered file above 201 on an old branch: `node scripts/new-migration.mjs --rename <file>`.
+- pg_cron schedules are written in UTC; comment the intended KST time.
+
+## Finding the latest definition
+
+Functions are redefined with `create or replace`; the latest definition by file name wins. Before changing a function, find it and copy from there:
+
+```bash
+cd supabase/migrations
+grep -lE "create (or replace )?function (public\.)?<name>\s*\(" *.sql | tail -1
+```
+
+Shared functions that many game migrations redefine (as of 2026-12-24 — verify with the command above, a newer game may have moved them):
+
+| Function | Latest definition |
+|---|---|
+| `_mission_const` · `_weekend_games` | `20261223080556_hduel.sql` |
+| `_ach_firsts` · `_coin_min_sec` · `_reward_lock` | `20261223091817_ace3d.sql` |
+| `_ach_stats` | `20261223053558_idle.sql` |
+| `_grant_sia_coin` · `_coin_play_ok` · `_mission_add` · `_mission_pay` · `_daily_top_games` · `_prize_min_players` | `20261217031117_coin_economy_limits.sql` |
+| `_ai_min` · `roulette_pay` · `_invite_settle` | `20261218035941_review_2026_12_18.sql` |
+| `lobby_feed` · `_pleague_stage` · `puzzle_league_start` | `20261215051434_bls.sql` |
+| `_character_games` | `20261208030521_yokai.sql` |
+| `_daily_games` | `20261208034706_daily_missions_shared.sql` |
+| `claim_attendance` · `weekend_event` | `20261217065157_new_account_reward_lock.sql` |
+| `apply_round_result` · `begin_round` · `_room_seats_ai` | `20261213040548_ai_bankroll.sql` |
+| `refill` · `_wallet_json` | `20261223080043_refill_5_per_day.sql` |
+| `survival_finish` / `defense_finish` | `20261217070733_survival_mission_time.sql` / `20261217070734_defense_mission_time.sql` |
+
+Each game's own latest-migration map is in its `games/<folder>/CLAUDE.md`.
+
+## Conventions
+
+- State-changing access goes through `security definer` functions with `set search_path`, explicit `revoke ... from public, anon, authenticated` / `grant`, and RLS on tables. Clients do not write tables directly.
+- `*_finish_verified` and the save functions of `*-action` are granted to `service_role` only.
+- Never trust an id from the client for "who": use `auth.uid()`.
+- Shared economy tables: `wallets` (게임 화폐 + 해피코인 via `_grant_sia_coin`), `app_settings` (`game_open:<id>` flags, lobby caps, event / league switches), `user_sessions` (one session per account).
+- A new game inserts its `game_open:<id>` row, and every start / join / resume RPC calls `_require_open('<id>')` first (`189_require_open.sql`; check `scripts/pg-require-open.ts`).
+- Rule numbers are not copied into SQL — only a rules version number (`docs/new-game.md`). The documented exceptions keep small mirrored lists and a check script that compares them (e.g. `scripts/pg-hduel.ts`, `scripts/pg-nickname-words.ts`).
+- **Rankings leave admins out** (`20261210133708_ranking_no_admin.sql`, check `scripts/pg-ranking-no-admin.ts`): ranking views / functions join `public.rank_profiles` (= `profiles` where not `is_admin`, no client access) instead of `profiles`; tank boards read the views `tank_points_ranking` · `tank_target_ranking`; `_ach_firsts` gives admins 0. A new ranking joins `rank_profiles` too.
+- Admin rights are given only by SQL (`profiles.is_admin`); there is no RPC to give or take them (owner 2026-12-18). `admin_list_accounts()` also returns `is_admin`.
+- **A new table must reference `profiles(id)` or `auth.users(id)` with `on delete cascade`** — see 캐릭터 삭제 below.
+
+## PGlite checks
+
+Migrations are checked in a real Postgres (PGlite) by scripts, run from the repository root:
+
+```bash
+node --experimental-strip-types scripts/pg-<topic>.ts <pglite folder>
+```
+
+- Site-wide: `scripts/pg-*.ts` — admin-ops · ai-bankroll · auto-close · character-delete · coin-gift · coin-limits · community-event · duel · feed · invite · knights-coin · league · missions · nickname-words · puzzle-league · ranking-no-admin · require-open · reward-lock · signup-guard · survival-defense-coin · weekend-ach, and the game ones kept at the root: ace3d · hduel · idle · ov-fun.
+- Per game: `games/<folder>/scripts/pg-check.ts` (or `pg-action-check.ts` for the `*-action` games); how to run them is in that game's `CLAUDE.md`.
+- A check that signs users up should back-date `profiles.created_at`, or the new-account reward lock applies (`scripts/pg-weekend-ach.ts` shows how).
+
+## Sign-up limits
+
+`20261217061216_signup_guard.sql` (owner 2026-12-17, against scripted / AI sign-ups). Check: `scripts/pg-signup-guard.ts`.
+
+- The Supabase Auth **Before User Created** hook calls `_signup_check(email, ip)`. **The hook is enabled by hand in the dashboard** (Authentication → Hooks → Postgres function `public.hook_before_user_created`); it is not in any migration — re-enable it after moving the project.
+- Limits: only `<id>@sia-world.local` emails; 3 accounts per IP per 24 h (`signup_ip_day`; IPv6 by /64); 5 per hour (`signup_hour`) and 20 per 24 h (`signup_day`) over the whole site.
+- The numbers are in `app_settings`; admin `set_signup_limits(ip_day, hour, day)` / `admin_signup_guard()` (lobby 관리자 설정 → 🚪 가입 제한: three numbers + recent sign-up counts; `adminSignupGuard` / `adminSetSignupLimits` in `shared/auth.js`).
+- It counts accounts actually created (a `signup_log` row whose `profiles` row appeared afterwards; a failed request counts for 60 s only), stores the IP as a hash for 3 days, and lets sign-ups through if the check itself throws.
+- The hook answers `signup_ip_limit` · `signup_hour_limit` · `signup_day_limit` · `signup_bad_email`, worded in `signUp` in `shared/auth.js`.
+
+## 닉네임 규칙 · 욕설 필터
+
+`20261218054649_nickname_words.sql` (owner 2026-12-18; the same list and rules as Elemental Knights `balance.words`). Check: `scripts/pg-nickname-words.ts`.
+
+- The `profiles` trigger `_profiles_nickname_rules` checks a nickname only when it is new or changed, so sign-up, `set_nickname` and `create_my_character` all pass through it; existing nicknames stay.
+  - digits only, or one character 4 times in a row → `bad nickname`;
+  - a word of `_bad_words()` / `_bad_name_words()` inside it (digits removed, lower case) → `bad nickname word`.
+- Room names (`rooms` · `game_rooms`), village names and cat names are not refused: `_mask_name_column` triggers store them with the bad words starred by `_mask_words` (up to 2 digits / symbols between the letters still match, spaces do not).
+- The device checks first with `nicknameProblem` in `shared/auth.js`, whose `BAD_WORDS` · `NAME_ONLY_WORDS` must equal the SQL lists (the check script compares them).
+- Change the list with a new migration that redefines the two functions.
+
+## 캐릭터 삭제
+
+`20261217070123_character_delete.sql` (owner 2026-12-17). Check: `scripts/pg-character-delete.ts`.
+
+- Wipes everything of a player including the nickname, keeping only the login (`auth.users`). There is no account deletion.
+- **Self-deletion is switched off** (owner 2026-12-17, `20261217080649_character_self_delete_off.sql`): `delete_my_character` raises 'delete disabled' unless `app_settings` `character_self_delete` is true, and the lobby link is hidden. Only the admin deletion is in use.
+- `delete_my_character(password)` (password checked like `change_password`; not admins; once per 24 h via `character_resets`) and `admin_delete_character(user)` (admins only, never an admin target) both call `_delete_character(user, by_admin)`, in this order:
+  1. lock the profile;
+  2. card rooms (`_leave`, empty rooms deleted; 'in game' while a non-roulette hand with other humans is running);
+  3. 'AI <nick>' seats become zodiac AI (stack kept) and leave `ai_used`;
+  4. tank `rooms` / `tank_matches` (no FK; only the player is taken out — host handed on, the match row kept so the others still get their result; `daily_top_rewards.user_id` is `set null` so a paid day is not paid again);
+  5. volleyball claims;
+  6. 오픈빌리지 shared world (`ov_world.state` items · seen · joined · mail · net and others' `by`, version bumped);
+  7. **every one-column `on delete cascade` FK to `auth.users(id)`, found in `pg_constraint` at run time** (race_rounds kept with `created_by` moved to another runner when someone else ran it);
+  8. `delete from profiles` (cascades the FK tables);
+  9. a `character_resets` row.
+- **A new table must reference `profiles(id)` or `auth.users(id)` with cascade.** A user-like column without an FK (user_id · host · guest · owner · `_by` …) fails the check script unless it is cleaned in `_delete_character` and listed in the script's `NO_FK_OK`.
+- `create_my_character(nickname)` makes the new `profiles` row (same rules / errors as `set_nickname`); `login_id_taken` also looks at `auth.users`.
+- Client (`shared/auth.js`): `deleteMyCharacter` (then best-effort removes `nyang-photos/<uid>/` files — SQL can't; admin deletions leave them), `adminDeleteCharacter`, `needsCharacter`, `createCharacter`; `signIn` throws `AuthError.needCharacter` (login kept) when there is no profile.
+- Lobby: nickname dialog '🗑️ 캐릭터 삭제' → `#del-dim`; `#char-view` after deleting / after such a login / on boot; admin account rows have '캐릭터 삭제'.
+
+## RPCs called from outside this repository
+
+`20261218014428_admin_ops.sql` (owner 2026-12-18). Check: `scripts/pg-admin-ops.ts`.
+
+- The Elemental Knights admin page (another repository's static HTML, logged in to this Supabase project as an admin account) calls admin RPCs directly: the 게임 소식 functions (`docs/lobby.md`), `admin_list_accounts()` and the other `admin_*` functions. Their names, arguments and error words are a contract with that page — don't rename them.
+- 엘리멘탈 나이츠 (other repository, own Supabase project) calls `knights_wallet(p_refs)` / `knights_pay(p_ref, p_amount)` with the player's token to spend 해피코인 (`games/knights/CLAUDE.md`, check `scripts/pg-knights-coin.ts`).
