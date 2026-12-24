@@ -9,7 +9,7 @@ import { UI, bgOf } from '../battle/looks';
 import { playStory } from './fight';
 import { SETTINGS, setSetting, type Settings } from '../settings';
 
-const got = (r: { out: Record<string, unknown> } | null): void => { if (r) { flash(); gotToast(r.out.reward as Reward); } };
+const got = (r: { out: Record<string, unknown> } | null, snd = 'claim'): void => { if (r) { flash(); G.d.sfx(snd); gotToast(r.out.reward as Reward); } };
 const bar = (v: number, max: number, text = ''): string => `<div class="pbar${text ? ' txt' : ''}"><i style="width:${Math.min(100, (v * 100) / Math.max(1, max))}%"></i>${text ? `<b>${text}</b>` : ''}</div>`;
 const lockIc = (): string => `<img class="lockic" alt="잠김" src="${icon('lock')}" />`;
 /** 받을 것이 있는 줄의 오른쪽 끝: 받을 수 있으면 '받기', 받았으면 체크, 아니면 아무것도 없다 */
@@ -34,8 +34,8 @@ function missions(): void {
     ${taskRow(`data-m="${mTab}:-1"`, '모두 완료 보너스', n, defs.length, w ? cur('tc', K.wmTickets) : cur('dia', K.dmAll), allReady, !!m.all).replace('task', 'task bonus')}</div>
     <p class="hint">${w ? '월요일 ' : ''}새벽 5시에 새로</p>${allBtn(dots(s, G.d.api.now()).mission)}`, { wide: true, tint: 'gold' });
   onSeg(p, 'mt', (id) => { mTab = id; missions(); });
-  for (const b of p.querySelectorAll<HTMLElement>('[data-m]')) b.onclick = async () => { const [k, i] = b.dataset.m!.split(':'); got(await call('mission', [k, Number(i)])); missions(); };
-  $('#all', p).onclick = async () => { got(await call('missionAll')); missions(); };
+  for (const b of p.querySelectorAll<HTMLElement>('[data-m]')) b.onclick = async () => { const [k, i] = b.dataset.m!.split(':'); got(await call('mission', [k, Number(i)]), 'quest'); missions(); };
+  $('#all', p).onclick = async () => { got(await call('missionAll'), 'quest'); missions(); };
 }
 function achievements(): void {
   const s = G.s;
@@ -46,8 +46,8 @@ function achievements(): void {
     return taskRow(`data-a="${a.id}"`, `${a.name} ${max ? '' : num(need)}`, v, need, max ? '' : cur('dia', r.dia ?? 0) + cur('gold', r.gold ?? 0), !max && v >= need, max);
   }).join('');
   const p = pop(`${title('업적', 'goal')}<div class="list">${rows}</div>${allBtn(dots(s, G.d.api.now()).ach)}`, { wide: true, tint: 'gold' });
-  for (const b of p.querySelectorAll<HTMLElement>('[data-a]')) b.onclick = async () => { got(await call('ach', [b.dataset.a])); achievements(); };
-  $('#all', p).onclick = async () => { got(await call('achAll')); achievements(); };
+  for (const b of p.querySelectorAll<HTMLElement>('[data-a]')) b.onclick = async () => { got(await call('ach', [b.dataset.a]), 'quest'); achievements(); };
+  $('#all', p).onclick = async () => { got(await call('achAll'), 'quest'); achievements(); };
 }
 function dex(): void {
   const s = G.s;
@@ -166,7 +166,7 @@ function settings(): void {
     ${row('skipGacha', 'gacha', '뽑기 연출 건너뛰기')}
     ${row('calm', 'auto', '움직임 줄이기', '흔들림 · 번쩍임 · 색종이를 빼요')}</div>`, { wide: true });
   $('#snd', p).onclick = () => G.d.openSound();
-  for (const b of p.querySelectorAll<HTMLElement>('[data-set]')) b.onclick = () => { const k = b.dataset.set as keyof Settings; setSetting(k, !SETTINGS[k]); G.d.sfx('button'); settings(); };
+  for (const b of p.querySelectorAll<HTMLElement>('[data-set]')) b.onclick = () => { const k = b.dataset.set as keyof Settings; setSetting(k, !SETTINGS[k]); G.d.sfx('ui_toggle'); settings(); };
 }
 
 export function drawMore(v: HTMLElement): void {

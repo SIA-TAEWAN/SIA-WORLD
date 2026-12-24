@@ -52,6 +52,7 @@ export function call(action: ActionId, args: unknown[] = [], quiet = false): Pro
     } catch (e) {
       if (e instanceof ApiError && e.message === 'need login') G.d.needLogin();
       if (!quiet) showToast(e instanceof ApiError ? FAILS[e.message] ?? '처리하지 못했어요' : '연결이 불안정해요. 잠시 뒤에 다시 해 주세요', 2600);
+      if (!quiet) G.d.sfx('ui_deny');
       return null;
     } finally {
       G.busy = false;
@@ -67,6 +68,7 @@ export function call(action: ActionId, args: unknown[] = [], quiet = false): Pro
 const overlay = (): HTMLElement => $('#overlay');
 let onClose: (() => void) | null = null;
 export function closePop(): void {
+  if (popOpen()) G.d.sfx('ui_close');
   overlay().classList.add('hidden');
   overlay().innerHTML = '';
   setScene(overlay(), undefined);
@@ -87,6 +89,7 @@ export function pop(html: string, opts: { wide?: boolean; lock?: boolean; closed
   setScene(o, opts.scene);
   // 새로 뜨는 창만 탄성 있게 튀어나온다 (같은 창을 다시 그릴 때는 가만히). 다시 그릴 때는 읽던 자리를 지킨다
   const fresh = o.classList.contains('hidden');
+  if (fresh && !opts.lock) G.d.sfx('ui_open');
   const top = fresh ? 0 : o.querySelector('.popin')?.scrollTop ?? 0;
   o.innerHTML = `<div class="pop panel${opts.wide ? ' wide' : ''}${fresh ? ' in' : ''}${opts.tint ? ' t-' + opts.tint : ''}">${opts.lock ? '' : `<button class="xbtn" data-close type="button" aria-label="닫기"><img alt="" src="${icon('close')}" /></button>`}<div class="popin">${html}</div></div>`;
   o.classList.remove('hidden');
@@ -125,7 +128,7 @@ export const SLOT_IC = ['weapon', 'armor', 'ring'];
 export const seg = (name: string, items: [string, string, string?][], cur: string): string =>
   `<div class="seg" role="tablist">${items.map(([id, label, icn]) => `<button class="segb${id === cur ? ' on' : ''}" type="button" role="tab" aria-selected="${id === cur}" data-${name}="${id}">${icn ? ic(icn) : ''}<span>${label}</span></button>`).join('')}</div>`;
 export function onSeg(root: ParentNode, name: string, f: (id: string) => void): void {
-  for (const b of root.querySelectorAll<HTMLElement>(`[data-${name}]`)) b.onclick = () => { G.d.sfx('button'); f(b.dataset[name]!); };
+  for (const b of root.querySelectorAll<HTMLElement>(`[data-${name}]`)) b.onclick = () => { G.d.sfx('ui_tab'); f(b.dataset[name]!); };
 }
 export const CUR: Record<string, { name: string; img: string }> = {
   dia: { name: '다이아', img: icon('dia') }, gold: { name: '골드', img: ITEM.coin }, exp: { name: '경험치 물약', img: ITEM.potion_small }, stone: { name: '강화석', img: icon('stone') },
@@ -150,7 +153,7 @@ export function rewardHtml(r: Reward): string {
 /** 보상 알림: 골드와 다이아는 위쪽 재화 줄로 날아간다 */
 export function gotToast(r: Reward | undefined): void {
   if (!r) return;
-  showToast(rewardHtml(r), 2200); G.d.sfx('coin');
+  showToast(rewardHtml(r), 2200); G.d.sfx(r.dia ? 'get_dia' : r.tc || r.tg || r.hsel ? 'get_ticket' : 'coin');
   if (r.dia) flyTo(document.querySelector('#curDia'), CUR.dia.img, Math.min(6, 2 + Math.floor(r.dia / 20)));
   if (r.gold) flyTo(document.querySelector('#curGold'), CUR.gold.img, 4);
 }

@@ -8,6 +8,7 @@ import { $, calm, G, call, closePop, confirmPop, esc, pop, rewardTiles, showToas
 import { SETTINGS } from '../settings';
 import { ambient, bigText, confetti, shakeApp } from './fx';
 import { STORY } from './story';
+import { sfxPace, starSfx } from '../sfx';
 
 let view: BattleView | null = null;
 let tapTarget: ((i: number) => void) | null = null;
@@ -42,6 +43,7 @@ function cutin(u: BU, name: string): Promise<void> {
   if (calm() || !SETTINGS.cutin || speed >= 3) return Promise.resolve();
   el.innerHTML = `<div class="band ${u.side ? 'foe' : ''}"><img alt="" src="${faceOf(u.c, Math.min(u.st, 4))}" /><b>${esc(name)}</b></div>`;
   el.classList.remove('hidden');
+  G.d.sfx(u.side ? 'ult_boss' : 'ult_cutin');
   return new Promise((ok) => window.setTimeout(() => { el.classList.add('hidden'); ok(); }, 620 / speed));
 }
 
@@ -119,10 +121,11 @@ function setSpeed(n: number): void {
   $('span', $('#speedBtn')).textContent = '×' + n;
   $('#speedBtn').classList.toggle('on', n > 1);
   view?.setSpeed(n);
+  if (playing) sfxPace(n);
 }
 export function bindBattle(): void {
-  $('#autoBtn').onclick = () => setAuto(!auto);
-  $('#speedBtn').onclick = () => setSpeed((speed % 3) + 1);
+  $('#autoBtn').onclick = () => { G.d.sfx('ui_toggle'); setAuto(!auto); };
+  $('#speedBtn').onclick = () => { G.d.sfx('ui_toggle'); setSpeed((speed % 3) + 1); };
   $('#bSound').onclick = () => G.d.openSound();
   $('#quitBtn').onclick = async () => {
     if (!playing) return;
@@ -154,6 +157,7 @@ export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0
   G.d.bgm(f.boss ? 'boss' : 'main');
   view ??= createBattleView($('#stage'), { sfx: G.d.sfx, tap: (i) => tapTarget?.(i), cutin });
   view.setSpeed(speed);
+  sfxPace(speed);
   $('#bName').textContent = title;
   // 그림을 불러오는 동안: 그 전투의 배경을 먼저 깔고, 버튼은 눌리지 않게 · 차례와 아군 줄은 바로 보이게
   $('#stage').style.backgroundImage = `url("${bgOf(kind, id).far}")`;
@@ -184,6 +188,7 @@ export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0
   } catch { quit = true; }
   buttons(b, null);
   view.stop();
+  sfxPace(1);
   const leave = (): void => { playing = false; $('#battle').classList.add('hidden'); G.d.bgm('main'); G.redraw(); };
   if (quit) { await call('quit', [], true); leave(); return null; }
   // 결과를 보낸다 (연결이 끊기면 다시 보낼 수 있게)
@@ -194,10 +199,10 @@ export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0
   }
   const out = rep.out as { win?: boolean; bad?: boolean; stars?: number; first?: boolean; floor?: number; reward?: Reward; rounds?: number };
   const win = !!out.win && !out.bad;
-  G.d.sfx(win ? 'levelup' : 'hurt');
+  G.d.sfx(win ? 'victory' : out.bad ? 'ui_deny' : 'defeat');
   // 승리: 빛과 색종이 (첫 클리어 · 별 3개 · 탑 최고 층이면 더 많이). 패배: 제목이 쿵 떨어진다 (style.css .bigt.lose)
   const record = win && kind === 'tower' && G.s.tower.best > bestBefore;
-  if (win) { flash('gold'); confetti(record || out.first || out.stars === 3 ? 'jackpot' : 'big'); if (record) bigText('최고 ' + G.s.tower.best + '층!', 'gold high'); }
+  if (win) { flash('gold'); confetti(record || out.first || out.stars === 3 ? 'jackpot' : 'big'); if (record) { bigText('최고 ' + G.s.tower.best + '층!', 'gold high'); window.setTimeout(() => G.d.sfx('record'), 700); } }
   else if (!out.bad) shakeApp(3);
   const nextId = kind === 'stage' && id + 1 < STAGES && stageOpen(G.s, id + 1) ? id + 1 : -1;
   const act = await new Promise<string>((ok) => {
@@ -208,13 +213,14 @@ export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0
       ${win && out.floor ? `<p class="bignum"><b>${out.floor}</b><small>층 돌파!</small></p>` : ''}${win && out.reward ? `<div class="rewbox">${rewardTiles(out.reward)}</div>` : ''}${win ? '' : out.bad ? '<p><small>전투 기록이 맞지 않아 이번 판은 기록되지 않았어요.</small></p>' : tips}
       <div class="two">${win && nextId >= 0 ? '<button class="btn gold big" id="next" type="button">다음 스테이지</button>' : win && kind === 'tower' ? '<button class="btn gold big" id="next" type="button">다음 층</button>' : win ? '' : '<button class="btn gold big" id="again" type="button">다시 도전</button>'}
       <button class="btn big${win && nextId < 0 && kind !== 'tower' ? ' gold' : ' quiet'}" id="ok" type="button">확인</button></div>`, { lock: true, tint: win ? 'gold' : 'red' });
+    if (win && out.stars) starSfx(out.stars, () => p.isConnected);
     for (const k of ['next', 'ok', 'again']) { const el = p.querySelector<HTMLElement>('#' + k); if (el) el.onclick = () => { closePop(); ok(k); }; }
   });
   leave();
   if (win && kind === 'stage' && isBossStage(id) && out.first) {
     await playStory((region - 1) * 3 + 2);
     // 새 지역이 열렸다: 이름이 크게 지나간다
-    if (region < REGIONS.length) { bigText((region + 1) + '. ' + REGIONS[region].name, 'gold', '새 지역이 열렸어요'); confetti('big'); G.d.sfx('job_up'); }
+    if (region < REGIONS.length) { bigText((region + 1) + '. ' + REGIONS[region].name, 'gold', '새 지역이 열렸어요'); confetti('big'); G.d.sfx('region_open'); }
   }
   if (act === 'next') return fight(kind, kind === 'tower' ? id + 1 : nextId, tier);
   if (act === 'again') return fight(kind, id, tier);
