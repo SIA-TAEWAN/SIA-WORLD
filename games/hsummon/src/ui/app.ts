@@ -12,7 +12,7 @@ import { $, calm, CUR, G, call, charCard, closePop, confirmPop, cur, elDot, flas
 import { SETTINGS, setSetting } from '../settings';
 import { bindTapSpark, confetti, roll, shakeApp } from './fx';
 import { gachaSfx } from '../sfx';
-import { bindBattle, fight, inBattle, playStory } from './fight';
+import { bindBattle, fight, inBattle, playStory, warmBattle, warmFight } from './fight';
 import { drawTeam } from './team';
 import { drawMore, openAttend, openMail } from './more';
 
@@ -147,6 +147,7 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
     <div class="vsbar"><span class="${mine >= theirs ? 'up' : 'down'}">${ic('power', '내 전투력')}<b>${num(mine)}</b></span><i class="vsline"><i style="width:${Math.round((mine * 100) / Math.max(1, mine + theirs))}%"></i></i><span>${ic('power', '적 전투력')}<b>${num(theirs)}</b></span></div>
     <div class="teamline"><div class="cards four">${team}</div><button class="btn tool" id="reco" type="button" aria-label="추천 편성">${ic('reco')}<span>추천</span></button></div>
     <div class="${side ? 'two go2' : ''}"><button class="btn gold big" id="go" type="button"${kind === 'dg' && dgLeft <= 0 ? ' disabled' : ''}>전투 시작</button>${side}</div>`, { tint: f.boss ? 'red' : '' });
+  warmFight(kind, id, teamSpecs(s), f.waves);
   $('#go', p).onclick = () => { void fight(kind, id, tier); };
   $('#reco', p).onclick = async () => {
     const t = recommendTeam(f);
@@ -421,4 +422,5 @@ export function startUi(deps: Deps): void {
     void confirmPop('하던 전투가 있어요', '<p>처음부터 이어서 할까요?</p>', '이어서 하기').then((yes) => { if (yes) void fight(run.k, run.id, run.tier, true); else void call('quit', [], true); });
   } else if (dots(G.s, G.d.api.now()).attend) openAttend();
   void playStory;
+  warmBattle();
 }

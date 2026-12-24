@@ -33,6 +33,8 @@ export function showToast(html: string, ms = 1800): void {
   t.innerHTML = html;
   // 창이 떠 있으면 위쪽에 (창 아래의 버튼을 가리지 않게)
   t.classList.toggle('top', popOpen());
+  // 전투 중 (창이 없을 때) 에는 전투 그림 위쪽에 — 아래의 행동 버튼을 가리지 않게
+  t.classList.toggle('mid', !popOpen() && !$('#battle').classList.contains('hidden'));
   t.classList.add('show');
   clearTimeout(toastT);
   toastT = window.setTimeout(() => t.classList.remove('show'), ms);

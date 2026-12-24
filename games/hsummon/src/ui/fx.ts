@@ -30,7 +30,6 @@ export function roll(el: HTMLElement, from: number, to: number, render: (n: numb
 
 /** 화면 가운데 큰 글자 한 번 ('LEVEL UP!' · 지역 이름 · 최고 층) */
 export function bigText(text: string, cls = '', sub = ''): void {
-  if (calm()) return;
   const el = document.createElement('div');
   el.className = 'bigfx ' + cls;
   el.setAttribute('aria-hidden', 'true');

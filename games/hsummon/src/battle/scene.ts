@@ -7,10 +7,13 @@ import type { Elem } from '../../../../supabase/functions/_shared/hsummon/data.t
 import type { BU, Battle, Ev } from '../../../../supabase/functions/_shared/hsummon/battle.ts';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 import { guardGl } from '../../../../shared/gl-guard.js';
-import { KnightRig, cutRigTexture, rigTexture, type AttackKind } from '../../../idle/src/battle/rig';
-import { ELEM_COLOR, FXA, FX_ELEM, RIG_URL, allBgUrls, allUnitUrls, lookOf, poseOf, type Bg } from './looks';
+import { KnightRig, cutRigTexture, registerRigs, rigTexture, type AttackKind } from '../../../idle/src/battle/rig';
+import { ELEM_COLOR, FXA, FX_ELEM, RIG_URL, lookOf, poseOf, type Bg, type FightPics } from './looks';
+import { pendingRigs } from './rig-queue';
 
 import { calm } from '../settings';
+// 새 기사 여섯의 뼈대 자료: 그림 주소 쪽 (hduel looks) 이 먼저 적어 둔 것을 여기서 진짜 뼈대에 넘긴다 (rig-queue.ts)
+for (const r of pendingRigs()) registerRigs(r);
 const FONT = 'Pretendard, sans-serif';
 const ST_NAME: Record<string, string> = { burn: '화상', poison: '독', stun: '기절', bind: '속박', slow: '둔화', atkdn: '공격↓', taunt: '도발', defup: '방어↑', dmgdn: '피해↓', haste: '가속', atkup: '공격↑' };
 /** 좋은 효과 (소리가 다르다) */
@@ -19,7 +22,8 @@ const ST_COLOR: Record<string, string> = { burn: '#ff9d5c', poison: '#c88bff', s
 
 export interface ViewHooks { sfx(name: string): void; tap(i: number): void; cutin(u: BU, name: string): Promise<void> }
 export interface BattleView {
-  begin(b: Battle, bg: Bg): Promise<void>;
+  /** pics = 이 전투에 쓰는 그림 (looks.ts 의 fightPics): 없는 것만 받고 나서 시작한다 */
+  begin(b: Battle, bg: Bg, pics: FightPics): Promise<void>;
   play(evs: Ev[]): Promise<void>;
   setSpeed(n: number): void;
   /** 고를 수 있는 대상을 표시한다 (null = 끔) */
@@ -181,11 +185,53 @@ class BattleScene extends Phaser.Scene {
   speed = 1;
   constructor(private hooks: ViewHooks) { super('battle'); }
 
-  preload(): void {
-    for (const [k, u] of Object.entries(RIG_URL)) this.load.image(rigTexture(k), u);
-    for (const [k, u] of Object.entries(FXA)) this.load.image('fx:' + k, u);
-    for (const u of allUnitUrls()) this.load.image(u, u);
-    for (const u of allBgUrls()) this.load.image(u, u);
+  /** 받고 있는 그림의 키 (같은 것을 두 번 걸지 않게) */
+  private asked = new Set<string>();
+  /** 아직 안 받은 이펙트 (뒤에서 조금씩 받는다) · 지금 캐릭터 그림을 기다리는 전투 수 · 이펙트를 받는 중인지 */
+  private fxLeft: [string, string][] | null = null;
+  private waiting = 0;
+  private fxBusy = false;
+  /**
+   * 그림을 받는다 (이미 있는 것은 빼고). 다 오면 (못 받은 것은 없는 채로) 끝난다.
+   * 예전에는 처음에 41종의 모든 단계 · 모든 배경 · 이펙트 (약 500개, 8 MB) 를 한꺼번에 받느라 첫 전투가 오래 멈췄다 — 이제 전투마다 그 전투의 것만.
+   */
+  private fetchPics(list: [string, string][]): Promise<void> {
+    const wait = new Set<string>();
+    for (const [k, u] of list) if (u && !this.textures.exists(k)) wait.add(k);
+    if (!wait.size) return Promise.resolve();
+    return new Promise((ok) => {
+      const done = (key: string): void => {
+        if (!wait.delete(key) || wait.size) return;
+        this.load.off('filecomplete', done); this.load.off('loaderror', failed);
+        ok();
+      };
+      const failed = (f: Phaser.Loader.File): void => { this.asked.delete(f.key); done(f.key); };
+      this.load.on('filecomplete', done); this.load.on('loaderror', failed);
+      for (const [k, u] of list) if (wait.has(k) && !this.asked.has(k)) { this.asked.add(k); this.load.image(k, u); }
+      this.load.start();
+    });
+  }
+  /**
+   * 이 전투의 캐릭터 · 배경을 받는다. 이펙트는 기다리지 않고 뒤에서 세 장씩 받는다 (오기 전의 이펙트는 그리지 않을 뿐이다) —
+   * 한꺼번에 걸면 느린 연결에서 다음 전투의 캐릭터 그림이 이펙트 뒤에 줄을 선다. elems = 이 전투에 나오는 원소 (그 이펙트부터 받는다)
+   */
+  need(p: FightPics, elems: Elem[]): Promise<void> {
+    const list: [string, string][] = [...p.rigs.map((k): [string, string] => [rigTexture(k), RIG_URL[k]]), ...p.imgs.map((u): [string, string] => [u, u])];
+    if (p.aura) list.push(['fx:rune_circle', FXA.rune_circle]);
+    this.waiting++;
+    return this.fetchPics(list).then(() => {
+      this.waiting--;
+      this.fxLeft ??= Object.entries(FXA).map(([k, u]): [string, string] => ['fx:' + k, u]);
+      const mine = new Set(elems.map((e) => FX_ELEM[e]));
+      const rank = (k: string): number => { const el = /^fx:(fire|water|wind|earth)_/.exec(k)?.[1]; return /^fx:ult_/.test(k) ? 3 : !el ? 0 : mine.has(el) ? 1 : 2; };
+      this.fxLeft = this.fxLeft.filter(([k]) => !this.textures.exists(k)).sort((a, z) => rank(a[0]) - rank(z[0]));
+      this.pumpFx();
+    });
+  }
+  private pumpFx(): void {
+    if (this.fxBusy || this.waiting || !this.fxLeft?.length) return;
+    this.fxBusy = true;
+    void this.fetchPics(this.fxLeft.splice(0, 3)).then(() => { this.fxBusy = false; this.pumpFx(); });
   }
   create(): void {
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.down(p));
@@ -432,7 +478,7 @@ export function createBattleView(parent: HTMLElement, hooks: ViewHooks): BattleV
   window.addEventListener('resize', fit);
   let stopped = false;
   return {
-    begin: (b, bg) => new Promise((ok) => { stopped = false; fit(); scene.when(() => { scene.setup(b, bg); ok(); }); }),
+    begin: (b, bg, pics) => new Promise((ok) => { stopped = false; fit(); scene.when(() => { void scene.need(pics, [...new Set(b.units.map((u) => u.elem))]).then(() => { scene.setup(b, bg); ok(); }); }); }),
     play: (evs) => (stopped ? Promise.resolve() : scene.run(evs)),
     setSpeed: (n) => { scene.speed = n; },
     mark: (ids) => scene.markIds(ids),

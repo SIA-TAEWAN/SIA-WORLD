@@ -28,7 +28,7 @@ function openDays(): void {
   const cells = EV.open.rewards.map((r, i) => `<div class="evd${i < st.n ? ' done' : ''}${ready && i === st.n ? ' now' : ''}${i === n - 1 ? ' last' : ''}"><small>${i + 1}일</small>${rewardTiles(r)}${i < st.n ? '<i class="chk on" aria-label="받음"></i>' : ''}</div>`).join('');
   const p = pop(`${title('오픈 기념 출석', 'attendance')}<div class="ev7">${cells}</div>
     <button class="btn gold big" id="evGet" type="button"${ready ? '' : ' disabled'}>${all ? '모두 받았어요' : ready ? `${st.n + 1}일째 받기` : openOn(s.evc, t) ? '오늘은 받았어요' : '끝난 이벤트예요'}</button>
-    <p class="hint">하루 한 번 · ${openOn(s.evc, t) ? leftText(openEnd(s.evc) - t) + ' 남음' : '기간이 끝났어요'}</p>`, { wide: true, tint: 'gold' });
+    <p class="hint${all ? ' fin' : ''}">${all ? `<i class="chk on" aria-hidden="true"></i>${n}일 출석을 모두 마쳤어요<br/>전설 보스 선택권은 뽑기 화면에서 써요` : '하루 한 번 · ' + (openOn(s.evc, t) ? leftText(openEnd(s.evc) - t) + ' 남음' : '기간이 끝났어요')}</p>`, { wide: true, tint: 'gold' });
   $('#evGet', p).onclick = async () => { got(await call('evOpen')); openDays(); };
 }
 function pullSteps(): void {
@@ -67,7 +67,7 @@ export function openEvents(): void {
   const rows: string[] = [];
   if (openOn(s.evc, t)) {
     const st = evOpenSt(s), all = st.n >= EV.open.rewards.length;
-    rows.push(row('open', 'attendance', '오픈 기념 출석', `${st.n}/${EV.open.rewards.length}일 · ${left(openEnd(s.evc))}`, evOpenReady(s, t), all ? '<i class="chk on" aria-label="모두 받음"></i>' : ''));
+    rows.push(row('open', 'attendance', '오픈 기념 출석', `${st.n}/${EV.open.rewards.length}일 · ${all ? '모두 받았어요' : left(openEnd(s.evc))}`, evOpenReady(s, t), all ? '<i class="chk on" aria-label="모두 받음"></i>' : ''));
   }
   if (pullsClaimOn(s.evc, t)) {
     const st = evPullsSt(s);

@@ -10,8 +10,8 @@ const url = (g: Record<string, string>): Record<string, string> =>
   Object.fromEntries(Object.entries(g).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1).replace(/\.(webp|png)$/, ''), v]));
 const MOB = url(import.meta.glob('../../../idle/public/art/mobs/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 const OWN = url(import.meta.glob('../../public/art/units/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
-/** 이 게임의 아이콘 · 키 그림 (public/art/ui): 다이아 · 뽑기권 · 탭 · 상점 물건 (ASSETS.md) */
-export const UI = url(import.meta.glob('../../public/art/ui/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+/** 이 게임의 아이콘 (public/art/ui): 다이아 · 뽑기권 · 탭 · 상점 물건 (ASSETS.md). 키 그림은 아래 KEY_PIC 의 정해진 주소로만 쓴다 (두 번 싣지 않는다) */
+export const UI = url(import.meta.glob(['../../public/art/ui/*.webp', '!**/key.webp'], { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 /** 키 그림은 public 의 주소를 그대로 쓴다 — 불러오는 화면 (index.html 의 인라인 CSS) 이 먼저 받아 둔 것을 뽑기 배너가 다시 받지 않게 */
 export const KEY_PIC = import.meta.env.BASE_URL + 'art/ui/key.webp';
 export const FXA = url(import.meta.glob('../../../idle/public/art/fx/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
@@ -53,13 +53,22 @@ export function bgOf(kind: 'stage' | 'tower' | 'dg', id: number): Bg {
   if (region >= 7) return { far: TOWER, bright: !!UI.towerbg };
   return { far: FIELDS[region + '_far'], ground: FIELDS[region + '_ground'] };
 }
-export const allBgUrls = (): string[] => [...Object.values(FIELDS).filter((u) => !/_near/.test(u)), TOWER].filter(Boolean);
-/** 불러 둘 캐릭터 그림 주소 전부 (같은 주소는 한 번) */
-export function allUnitUrls(): string[] {
-  const set = new Set<string>();
-  for (const c of Object.keys(CHAR)) {
-    for (let st = 1; st <= 4; st++) { const l = lookOf(c, Math.min(st, CHAR[c].kind === 'mob' ? 3 : 4)); if (l.img) set.add(l.img); }
-    for (const p of ['hit', 'hurt'] as const) { const u = poseOf(c, p); if (u) set.add(u); }
+/** 전투 하나에 쓰는 그림: 뼈대 기사는 뼈대 이름 (RIG_URL 의 키), 나머지는 그림 주소. aura = 발밑 마법진 (각성 · 초월 · 보스) 이 있는지 */
+export interface FightPics { rigs: string[]; imgs: string[]; aura: boolean }
+export function fightPics(units: readonly ({ c: string; st: number; tr?: number; boss?: boolean } | null)[], bg: Bg): FightPics {
+  const rigs = new Set<string>(), imgs = new Set<string>();
+  let aura = false;
+  for (const u of units) {
+    if (!u || !CHAR[u.c]) continue;
+    const l = lookOf(u.c, Math.min(u.st, CHAR[u.c].kind === 'mob' ? 3 : 4));
+    if (l.rig && (RIG_URL as Record<string, string>)[l.rig]) rigs.add(l.rig);
+    else if (l.img) imgs.add(l.img);
+    for (const p of ['hit', 'hurt'] as const) { const x = poseOf(u.c, p, Math.min(u.st, 3)); if (x) imgs.add(x); }
+    aura ||= u.st >= 4 || (u.tr ?? 0) > 0 || !!u.boss;
   }
-  return [...set];
+  if (bg.far) imgs.add(bg.far);
+  if (bg.ground) imgs.add(bg.ground);
+  return { rigs: [...rigs], imgs: [...imgs], aura };
 }
+/** 그 그림들의 주소 (전투 화면이 오기 전에 브라우저가 미리 받아 두게 할 때) */
+export const picUrls = (p: FightPics): string[] => [...p.rigs.map((k) => (RIG_URL as Record<string, string>)[k]), ...p.imgs, ...(p.aura && FXA.rune_circle ? [FXA.rune_circle] : [])];

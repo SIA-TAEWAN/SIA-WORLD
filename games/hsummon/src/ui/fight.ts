@@ -1,9 +1,9 @@
 /** 전투 진행 (HTML 쪽): 차례 · 행동 버튼 · 대상 고르기 · 자동 · 배속 · 결과. 그림은 battle/scene.ts */
 import { CHAR, DG, K, REGIONS, RULE_NOTE, hasUlt, isBossStage, stageName, stageRegion, STAGES } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import { Battle, needsTarget, type BU } from '../../../../supabase/functions/_shared/hsummon/battle.ts';
-import { fightOf, stageOpen, type Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
-import { createBattleView, type BattleView } from '../battle/scene';
-import { bgOf, faceOf } from '../battle/looks';
+import { fightOf, stageOpen, teamSpecs, type Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
+import type { BattleView } from '../battle/scene';
+import { bgOf, faceOf, fightPics, picUrls, type FightPics } from '../battle/looks';
 import { $, calm, G, call, closePop, confirmPop, esc, pop, rewardTiles, showToast, flash } from './core';
 import { SETTINGS } from '../settings';
 import { ambient, bigText, confetti, shakeApp } from './fx';
@@ -17,6 +17,44 @@ let speed = Math.min(3, Math.max(1, Number(localStorage.getItem('sia:hsummon:spe
 let playing = false;
 let abort: (() => void) | null = null;
 export const inBattle = (): boolean => playing;
+
+/**
+ * 전투 화면 (Phaser 가 든 큰 묶음) 은 처음 화면에 싣지 않고 따로 받는다: 첫 화면이 뜬 뒤 한가할 때, 늦어도 준비 창을 열 때.
+ * 못 받았으면 (연결 끊김) 다음에 다시 받는다.
+ */
+let sceneMod: Promise<typeof import('../battle/scene')> | null = null;
+function loadScene(): Promise<typeof import('../battle/scene')> {
+  sceneMod ??= import('../battle/scene');
+  sceneMod.catch(() => { sceneMod = null; });
+  return sceneMod;
+}
+const saver = (): boolean => !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+const warmed = new Set<string>();
+/** 브라우저가 그림을 미리 받아 두게 한다 (한 번에 하나씩 — 화면이 쓰는 연결을 막지 않게). 전투 화면이 같은 주소를 다시 청하면 캐시에서 온다 */
+function warmPics(urls: string[]): void {
+  const list = urls.filter((u) => u && !warmed.has(u));
+  for (const u of list) warmed.add(u);
+  const next = (): void => {
+    const u = list.shift();
+    if (!u) return;
+    const im = new Image();
+    im.onload = im.onerror = next;
+    im.src = u;
+  };
+  next(); next();
+}
+const picsOf = (kind: 'stage' | 'tower' | 'dg', id: number, my: Parameters<typeof fightPics>[0], waves: Parameters<typeof fightPics>[0][]): FightPics => fightPics([...my, ...waves.flat()], bgOf(kind, id));
+/** 준비 창을 열었을 때: 전투 묶음과 그 전투의 그림을 미리 받는다 (데이터 절약 모드면 묶음만) */
+export function warmFight(kind: 'stage' | 'tower' | 'dg', id: number, my: Parameters<typeof fightPics>[0], waves: Parameters<typeof fightPics>[0][]): void {
+  void loadScene().catch(() => undefined);
+  if (!saver()) warmPics(picUrls(picsOf(kind, id, my, waves)));
+}
+/** 첫 화면이 뜬 뒤 한가할 때 한 번: 전투 묶음을, 이어서 지금 팀의 그림을 받아 둔다 (첫 전투가 멈추지 않게) */
+export function warmBattle(): void {
+  const go = (): void => { if (!document.hidden) void loadScene().then(() => { if (!saver()) warmPics(picUrls(fightPics(teamSpecs(G.s), { far: '' }))); }).catch(() => undefined); };
+  const idle = (window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+  window.setTimeout(() => (idle ? idle(go, { timeout: 4000 }) : go()), 1200);
+}
 
 /** 스토리 장면 하나 (아직 안 본 것만). 끝나면 봤다고 적는다 */
 export function playStory(i: number, force = false): Promise<void> {
@@ -155,14 +193,23 @@ export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0
   closePop();
   $('#battle').classList.remove('hidden');
   G.d.bgm(f.boss ? 'boss' : 'main');
-  view ??= createBattleView($('#stage'), { sfx: G.d.sfx, tap: (i) => tapTarget?.(i), cutin });
-  view.setSpeed(speed);
   sfxPace(speed);
   $('#bName').textContent = title;
-  // 그림을 불러오는 동안: 그 전투의 배경을 먼저 깔고, 버튼은 눌리지 않게 · 차례와 아군 줄은 바로 보이게
+  // 전투 화면 · 그림을 불러오는 동안: 그 전투의 배경을 먼저 깔고, 버튼은 눌리지 않게 · 차례와 아군 줄은 바로 보이게
   $('#stage').style.backgroundImage = `url("${bgOf(kind, id).far}")`;
+  $('#stage').classList.add('loading');
   buttons(b, null); hud(b, title);
-  await view.begin(b, bgOf(kind, id));
+  const leave = (): void => { playing = false; $('#stage').classList.remove('loading'); $('#battle').classList.add('hidden'); G.d.bgm('main'); G.redraw(); };
+  if (!view) {
+    const mod = await loadScene().catch(() => null);
+    // 전투 화면을 못 받았다 (연결 끊김): 판은 그대로 두고 나간다 — 다시 들어오면 '하던 전투'로 이어진다
+    if (!mod) { sfxPace(1); leave(); showToast('전투 화면을 불러오지 못했어요. 연결을 확인하고 다시 해 주세요', 3000); G.d.sfx('ui_deny'); return null; }
+    view = mod.createBattleView($('#stage'), { sfx: G.d.sfx, tap: (i) => tapTarget?.(i), cutin });
+  }
+  view.setSpeed(speed);
+  await view.begin(b, bgOf(kind, id), picsOf(kind, id, run.my, f.waves));
+  $('#stage').classList.remove('loading');
+  performance.mark?.('hs:battle-ready');
   ambient($('#stage'), kind === 'stage' ? region : kind === 'tower' ? 7 : 0);
   if (f.rule) showToast(RULE_NOTE[f.rule], 2600);
   const inputs: [number, number][] = [];
@@ -189,7 +236,6 @@ export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0
   buttons(b, null);
   view.stop();
   sfxPace(1);
-  const leave = (): void => { playing = false; $('#battle').classList.add('hidden'); G.d.bgm('main'); G.redraw(); };
   if (quit) { await call('quit', [], true); leave(); return null; }
   // 결과를 보낸다 (연결이 끊기면 다시 보낼 수 있게)
   let rep = await call('finish', [inputs], true);
