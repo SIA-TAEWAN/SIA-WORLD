@@ -58,8 +58,12 @@ const ok = (cond: boolean, msg: string) => {
   if (!cond || process.env.VERBOSE) console.log(`${cond ? 'OK  ' : 'FAIL'} ${msg}`);
   if (!cond) fails++;
 };
-const signUp = async (login: string): Promise<string> =>
-  (await db.query('insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id', [`${login}@sia-world.local`, { nickname: login }])).rows[0].id;
+const signUp = async (login: string): Promise<string> => {
+  const id = (await db.query('insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id', [`${login}@sia-world.local`, { nickname: login }])).rows[0].id;
+  // 새 계정 보상 잠금(_reward_lock)에 걸리지 않게 잠금 전에 가입한 것으로 (서버가 다시 돌려 보지 않는 게임은 잠긴 계정에 판당 코인이 없다)
+  await db.query(`update public.profiles set created_at = timestamptz '2026-12-01 00:00:00+00' where id = $1`, [id]);
+  return id;
+};
 async function as(uid: string | null, sql: string, params: unknown[] = []): Promise<Row[]> {
   await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${uid ?? ''}', false);`);
   await db.exec(uid ? 'set role authenticated' : 'set role anon');
@@ -154,12 +158,16 @@ r = (await start(a, 'easy', 1)).ok;
 await backdate(r.run, 7 * 3600);
 f = (await finish(a, r.run, false)).ok;
 ok(f?.reason === 'too old', `6시간 지남 ${JSON.stringify(f)}`);
-// 진 경기는 20초 안이어도 기록. 코인은 20초를 넘긴 판만 (20261217031117_coin_economy_limits.sql)
+// 진 경기는 바로 끝나도 기록. 코인은 60초를 넘긴 판만 (20261224234105_sec_coin_lock.sql — 전에는 20초)
 r = (await start(a, 'easy', 1)).ok;
 f = (await finish(a, r.run, false)).ok;
 ok(f?.recorded === true && f.won === false && f.gotCoin === false && f.siaCoins === 0, `바로 진 판은 기록만, 코인 없음 ${JSON.stringify(f)}`);
 r = (await start(a, 'easy', 1)).ok;
 await backdate(r.run, 30);
+f = (await finish(a, r.run, false)).ok;
+ok(f?.recorded === true && f.gotCoin === false && f.siaCoins === 0, `30초에 진 판도 코인 없음 ${JSON.stringify(f)}`);
+r = (await start(a, 'easy', 1)).ok;
+await backdate(r.run, 90);
 f = (await finish(a, r.run, false)).ok;
 ok(f?.recorded === true && f.reason === null && f.won === false && f.cleared === 0 && f.gotCoin === true && f.siaCoins === 1 && f.leagueWins === 0,
   `짐 ${JSON.stringify(f)}`);

@@ -17,12 +17,13 @@ import { supabase } from './supabase.js';
 import { GAMES } from './games.js';
 import { ensureWeekendStyle, weekendLeftText } from './weekend.js';
 
-/** 리그 게임 → 이모지 · 주소(HAPPY WORLD 최상위 기준) · 시간 게임인지 · 그 주 스테이지가 있는지 · 동점 비교 단위 (SQL _pleague_games 순서) */
+/** 리그 게임 → 이모지 · 주소(HAPPY WORLD 최상위 기준) · 시간 게임인지 · 그 주 스테이지가 있는지 · 동점 비교 단위 (SQL _pleague_games 순서).
+ *  old: 이제 리그에 나오지 않는 게임 (20261224234106_sec_fruit_league.sql — 시아과일은 서버가 물리를 다시 돌리지 않는다). 지난 주 기록을 보여 줄 때만 쓴다 */
 export const PUZZLE_LEAGUE_GAMES = {
   pang: { emoji: '💖', path: 'games/pang/', timed: false, stage: true },
   block: { emoji: '🧩', path: 'games/block/', timed: false, stage: false },
   box: { emoji: '📦', path: 'games/box/', timed: true, stage: true, moves: '걸음' },
-  fruit: { emoji: '🍉', path: 'games/fruit/', timed: false, stage: false },
+  fruit: { emoji: '🍉', path: 'games/fruit/', timed: false, stage: false, old: true },
   swipe: { emoji: '🔢', path: 'games/swipe/', timed: false, stage: false },
   traffic: { emoji: '🚗', path: 'games/traffic/', timed: true, stage: true, moves: '번 누름' },
   hive: { emoji: '🐝', path: 'games/hive/', timed: true, stage: true, moves: '턴' },
@@ -371,7 +372,7 @@ export async function mountPuzzleLeagueAdmin(el, isAdmin, isCurrent = () => true
   const sel = document.createElement('select');
   sel.setAttribute('aria-label', '퍼즐 주간리그 게임');
   const opt = (value, text) => Object.assign(document.createElement('option'), { value, textContent: text });
-  sel.append(opt('auto', '자동 (주마다 무작위)'), opt('off', '끄기'), ...Object.keys(PUZZLE_LEAGUE_GAMES).map((id) => opt(id, `이번 주 ${puzzleGameName(id)}`)));
+  sel.append(opt('auto', '자동 (주마다 무작위)'), opt('off', '끄기'), ...Object.keys(PUZZLE_LEAGUE_GAMES).filter((id) => !PUZZLE_LEAGUE_GAMES[id].old).map((id) => opt(id, `이번 주 ${puzzleGameName(id)}`)));
   sel.value = typeof info.setting === 'string' ? info.setting : 'auto';
   let saved = sel.value;
   const hint = document.createElement('p');

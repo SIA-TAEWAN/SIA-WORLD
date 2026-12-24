@@ -42,11 +42,13 @@ Latest definitions (redefine on top of these files):
 | --- | --- |
 | `20261208012054_dodge.sql` | tables `dodge_profiles` · `dodge_runs` · `dodge_pvp`; `_dodge_check_team`, `_dodge_unlocked`, `_dodge_base` · `_dodge_extra`, `_dodge_owns_cat`, `_dodge_pvp_sweep`, `dodge_pvp_settle`, `_cat_progress_dodge`, `game_open:dodge` |
 | `20261209034102_dodge_pvp_fixes.sql` | `_dodge_pvp_try`, `dodge_pvp_begin`, `dodge_pvp_report` |
-| `20261223112415_dodge_fun.sql` | `_dodge_const`, `_dodge_stats_ok`, `dodge_state`, `dodge_league_begin` (+ old `dodge_league_start` wrapper), `dodge_league_finish`, `dodge_forfeit`, view `dodge_ranking`, table `dodge_streaks`, `dodge_streak_start` · `dodge_streak_finish`, `_dodge_streak_level`, `_dodge_uniforms`, `dodge_set_uniform` |
+| `20261224234105_sec_coin_lock.sql` | `dodge_league_begin` (starting a league match closes my other unfinished league matches as lost), `_coin_min_sec` dodge 60 |
+| `20261223112415_dodge_fun.sql` | `_dodge_const`, `_dodge_stats_ok`, `dodge_state`, old `dodge_league_start` wrapper, `dodge_league_finish`, `dodge_forfeit`, view `dodge_ranking`, table `dodge_streaks`, `dodge_streak_start` · `dodge_streak_finish`, `_dodge_streak_level`, `_dodge_uniforms`, `dodge_set_uniform` |
 
 `20261208081345_dodge_onehit.sql` is superseded. `_character_games`, `_weekend_games`, `_coin_min_sec`, `_coin_play_ok` are repo-wide — grep for their latest file.
 
 - `_dodge_const`: `stages` 8, `minWinSec` 8, `minSeriesWinSec` 20, `maxHours` 6, `catNeed` 3, `eloK` 32, `leftWaitSec` 120.
+- 해피코인 limits (`docs/economy.md`): a lost run needs 60 s of server time, dodge coins are 60 s apart, and a new account gets none until its `_reward_lock` clears.
 - 해피코인: 1 per finished match, ref `run:<dodge_runs.id>` (league, 연승전) or `pvp:<room>:<match>`. A best-of-3 is still one match. No other coin kind.
 - PvP settle (details in `PRD.md` 9): both devices `dodge_pvp_begin` then `dodge_pvp_report`; a single report settles only for a match both began (`forfeit` at once, others after 120 s by `_dodge_pvp_sweep`). At most 20 waiting matches per player. A match begun while the game is closed is never settled.
 - Lock order everywhere: both `dodge_profiles` rows (user_id order) → the `dodge_pvp` row.
