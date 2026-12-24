@@ -9,7 +9,7 @@
 | 몬스터 18 의 2 · 3단계 36장, 천공의 성 3종 1 · 2 · 3단계 9장 | `public/art/units/<id>_<단계>.webp` (높이 256px, 오른쪽을 보는 전신, 투명 배경) |
 | 아이콘 35 · 키 그림 | `public/art/ui/<이름>.webp` (128px · 키 그림은 720×1080) — `looks.ts` 의 `UI`, `core.ts` 의 `icon()` 이 먼저 찾는다 |
 | 전투 배경 | 지역 1 … 6: `games/idle/public/art/fields/<n>_{far,ground}.webp` · 천공의 성 · 탑: `games/hduel/public/art/fields/tower.webp` · 일일 던전: `games/idle/public/art/fields/dg_{0,1,2}.webp` |
-| 이펙트 · 그 밖의 아이콘 · 장비 · 틀 · 글꼴 | `games/idle/public/art/{fx,icons,items,ui}`, `games/idle/public/fonts`, 새 원소 아이콘 · 탑 문양은 `games/hduel/public/art/icons` |
+| 이펙트 · 그 밖의 아이콘 · 장비 · 글꼴 (틀은 그림이 아니라 `src/style.css` 의 CSS — 크림 테마) | `games/idle/public/art/{fx,icons,items}`, `games/idle/public/fonts`, 새 원소 아이콘 · 탑 문양은 `games/hduel/public/art/icons` |
 | 효과음 | `games/idle/public/sfx` |
 | 배경음 | `shared/audio/bgm/hsummon/{main,boss}.mp3` (해피듀얼 곡을 복사해 둔 것 — 새 곡으로 바꿔도 된다) |
 | 로비 카드 | `shared/images/card-hsummon.png` (`scripts/make-card.py`) |

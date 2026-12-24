@@ -50,7 +50,7 @@ class UnitView {
     this.ring = scene.add.ellipse(0, 0, h * 0.95, h * 0.26, 0xffd766, 0.5).setVisible(false);
     this.body = scene.add.container(0, 0);
     this.bar = scene.add.graphics();
-    this.tag = scene.add.text(0, -h * 1.12, '', { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.max(9, Math.round(h * 0.12)) + 'px', color: '#ffe9a8', stroke: '#1a0f33', strokeThickness: 3, align: 'center', wordWrap: { width: h * 1.25 } }).setOrigin(0.5, 1);
+    this.tag = scene.add.text(0, -h * 1.12, '', { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.max(9, Math.round(h * 0.12)) + 'px', color: '#ffe9a8', stroke: '#2a1a0a', strokeThickness: 3, align: 'center', wordWrap: { width: h * 1.25 } }).setOrigin(0.5, 1);
     this.root.add([this.ring, this.body, this.bar, this.tag]);
     const look = lookOf(u.c, Math.min(u.st, u.def.kind === 'mob' ? 3 : 4));
     const size = h * look.scale;
@@ -98,7 +98,7 @@ class UnitView {
   die(): void { this.dead = true; if (this.rig) this.rig.dead = true; this.draw(); }
   rise(): void { this.dead = false; this.gone = 0; if (this.rig) this.rig.dead = false; this.root.setAlpha(1); if (this.img) this.img.setAngle(0); this.draw(); }
   say(text: string, color: string): void {
-    const t = this.scene.add.text(this.root.x, this.root.y - this.top - 22, text, { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.max(11, Math.round(this.h * 0.17)) + 'px', color, stroke: '#1a0f33', strokeThickness: 3 }).setOrigin(0.5, 1).setDepth(90);
+    const t = this.scene.add.text(this.root.x, this.root.y - this.top - 22, text, { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.max(11, Math.round(this.h * 0.17)) + 'px', color, stroke: '#2a1a0a', strokeThickness: 3 }).setOrigin(0.5, 1).setDepth(90);
     this.scene.tweens.add({ targets: t, y: t.y - this.h * 0.25, alpha: 0, duration: 800, ease: 'Quad.easeOut', onComplete: () => t.destroy() });
   }
   setTag(text: string): void { this.tag.setText(text); }
@@ -107,11 +107,11 @@ class UnitView {
     g.clear();
     if (this.dead) { this.tag.setText(''); return; }
     const w = this.h * 0.72, y = -this.top - 11;
-    g.fillStyle(0x0e0b26, 0.9).fillRoundedRect(-w / 2 - 1, y - 1, w + 2, 8, 3);
+    g.fillStyle(0x2a1a0a, 0.9).fillRoundedRect(-w / 2 - 1, y - 1, w + 2, 8, 3);
     g.fillStyle(this.u.side === 0 ? 0x6fe08a : 0xff6b6b).fillRoundedRect(-w / 2, y, Math.max(0, (w * Math.max(0, this.hp)) / this.max), 6, 2);
     if (this.sh > 0) g.fillStyle(0x9fe6ff).fillRect(-w / 2, y - 2, Math.min(w, (w * this.sh) / this.max), 3);
     g.fillStyle(ELEM_COLOR[this.u.elem]).fillCircle(-w / 2 - 6, y + 3, 4);
-    g.lineStyle(1, 0x1a0f33).strokeCircle(-w / 2 - 6, y + 3, 4);
+    g.lineStyle(1, 0x2a1a0a).strokeCircle(-w / 2 - 6, y + 3, 4);
   }
   step(dt: number): void {
     const k = Math.min(1, dt * 12);
@@ -241,7 +241,7 @@ class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: im, scale: s * 1.15, alpha: 0, duration: ms / Math.sqrt(this.speed), ease: 'Quad.easeOut', onComplete: () => { im.destroy(); this.bits--; } });
   }
   private num(x: number, y: number, text: string, color: string, size: number): void {
-    const t = this.add.text(x + (Math.random() - 0.5) * 16, y, text, { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.round(size) + 'px', color, stroke: '#1a0f33', strokeThickness: Math.max(3, Math.round(size / 6)) }).setOrigin(0.5, 1).setDepth(95);
+    const t = this.add.text(x + (Math.random() - 0.5) * 16, y, text, { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.round(size) + 'px', color, stroke: '#2a1a0a', strokeThickness: Math.max(3, Math.round(size / 6)) }).setOrigin(0.5, 1).setDepth(95);
     if (calm()) { this.time.delayedCall(600, () => t.destroy()); return; }
     t.setScale(0.5);
     this.tweens.add({ targets: t, scale: 1, duration: 120, ease: 'Back.easeOut' });
@@ -258,7 +258,7 @@ class BattleScene extends Phaser.Scene {
     }
   }
   private banner(text: string, color = '#ffe27a'): void {
-    const t = this.add.text(this.W / 2, this.H * 0.3, text, { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.round(this.W * 0.075) + 'px', color, stroke: '#1a0f33', strokeThickness: 6 }).setOrigin(0.5).setDepth(99).setAlpha(0);
+    const t = this.add.text(this.W / 2, this.H * 0.3, text, { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.round(this.W * 0.075) + 'px', color, stroke: '#2a1a0a', strokeThickness: 6 }).setOrigin(0.5).setDepth(99).setAlpha(0);
     this.tweens.add({ targets: t, alpha: 1, scale: { from: 1.4, to: 1 }, duration: 180, yoyo: true, hold: 520, onComplete: () => t.destroy() });
   }
 

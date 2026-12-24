@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <!-- viewport: 안드로이드는 viewport-fit=cover 없이 (games/tank/index.html 과 같은 이유) -->
     <script>(function () { var c = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'; if (/Android/i.test(navigator.userAgent)) c = c.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, ''); document.write('<meta name="viewport" content="' + c + '" />'); })();</script>
-    <meta name="theme-color" content="#17133A" />
+    <meta name="theme-color" content="#f4ecd9" />
     <!-- HAPPY WORLD 앱(PWA): 로비와 같은 manifest·아이콘·서비스 워커. vite-ignore = Vite 가 건드리지 않고 그대로 둔다 -->
     <link rel="manifest" href="../../manifest.webmanifest" vite-ignore />
     <link rel="apple-touch-icon" href="../../shared/images/app/apple-touch-icon.png" vite-ignore />
@@ -20,7 +20,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
     <link rel="icon" type="image/webp" href="/art/ui/gacha.webp" />
     <!-- 스타일이 오기 전에도 불러오는 화면이 제대로 보이게 (느린 연결) -->
-    <style>html,body{margin:0;height:100%;background:#0d0a28}.hidden{display:none!important}.boot{position:fixed;inset:0;display:grid;place-items:end center;color:#fff;font:700 15px system-ui,sans-serif;text-align:center;padding:24px 24px 12vh;background:#0d0a28}</style>
+    <style>html,body{margin:0;height:100%;background:#f4ecd9;color:#3b2a14}.hidden{display:none!important}.boot{position:fixed;inset:0;display:grid;place-items:end center;color:#3b2a14;font:700 15px system-ui,sans-serif;text-align:center;padding:24px 24px 12vh;background:#f4ecd9}.spin{display:block;width:30px;height:30px;margin:0 auto 10px;border-radius:50%;border:4px solid rgba(59,42,20,.18);border-top-color:#e7a51c}</style>
   </head>
   <body>
     <div id="boot" class="boot"><div class="bootbox"><i class="spin" aria-hidden="true"></i><span>불러오는 중…</span></div></div>
