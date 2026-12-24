@@ -102,6 +102,8 @@ Everything between the 공지 and the game list is folded behind three buttons (
 
 ## Admin rows
 
+Everything an admin can change in the lobby is in `#admin-box` ('🔧 관리자 설정', shown only when `my_profile().is_admin`): 공지 한 줄, 게임 오픈 설정, 주말 이벤트 · 리그 rows (`shared/rewards.js`), 🎪 해피소환사 이벤트 · 쿠폰 (`#admin-hsummon`, `shared/hsummon-admin.js` — details in `games/hsummon/CLAUDE.md` Events), 가입 제한, 해피코인 보내기, 비밀번호 초기화 · 캐릭터 삭제. E2E: `e2e/tests/lobby-admin.spec.ts` opens the lobby with a stored fake session and answers every Supabase request itself (a pattern to reuse for other logged-in lobby tests).
+
 - Game rows (open / close, 마지막 접속) read `admin_game_activity()` (`loadGameActivity` in `games.js`).
 - Last visit = `max(game_visits.last_at)` of non-admins. `requireLogin` calls `log_game_visit`, so a game page must call `requireLogin`. Counted from no earlier than `game_open_stamps.opened_at` (a trigger on `app_settings` stamps it whenever a `game_open:` row is written `true`).
 - **Auto close is off** (owner 2026-12-18, `20261218004231_auto_close_off.sql`): the pg_cron job `sia-game-auto-close` is removed and `_auto_close_idle_games` closes nothing; games are closed only by an admin. Old `game_auto_close_log` rows still mark a game the old job closed. Check: `node --experimental-strip-types scripts/pg-auto-close.ts <pglite folder>`.
