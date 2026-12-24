@@ -1,0 +1,400 @@
+/**
+ * 전투 화면 (Phaser): 규칙(Battle)이 낸 사건을 차례로 그린다. 화면 그리기만 한다 — 결과는 사건에 이미 들어 있다.
+ * 왼쪽이 내 팀, 오른쪽이 적. 앞줄이 가운데 쪽.
+ */
+import Phaser from 'phaser';
+import type { Elem } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import type { BU, Battle, Ev } from '../../../../supabase/functions/_shared/hsummon/battle.ts';
+import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
+import { guardGl } from '../../../../shared/gl-guard.js';
+import { KnightRig, cutRigTexture, rigTexture, type AttackKind } from '../../../idle/src/battle/rig';
+import { ELEM_COLOR, FXA, FX_ELEM, RIG_URL, allBgUrls, allUnitUrls, lookOf, poseOf, type Bg } from './looks';
+
+const CALM = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const FONT = 'Pretendard, sans-serif';
+const ST_NAME: Record<string, string> = { burn: '화상', poison: '독', stun: '기절', bind: '속박', slow: '둔화', atkdn: '공격↓', taunt: '도발', defup: '방어↑', dmgdn: '피해↓', haste: '가속', atkup: '공격↑' };
+const ST_COLOR: Record<string, string> = { burn: '#ff9d5c', poison: '#c88bff', stun: '#fff3b0', bind: '#9fe08a', slow: '#9fd8ff', atkdn: '#c9c6e0', taunt: '#ffd766', defup: '#9fe6ff', dmgdn: '#9fe6ff', haste: '#b6ffb0', atkup: '#ffb86b' };
+
+export interface ViewHooks { sfx(name: string): void; tap(i: number): void; cutin(u: BU, name: string): Promise<void> }
+export interface BattleView {
+  begin(b: Battle, bg: Bg): Promise<void>;
+  play(evs: Ev[]): Promise<void>;
+  setSpeed(n: number): void;
+  /** 고를 수 있는 대상을 표시한다 (null = 끔) */
+  mark(ids: number[] | null): void;
+  /** 지금 차례인 유닛 표시 */
+  focus(i: number | null): void;
+  stop(): void;
+}
+
+class UnitView {
+  root: Phaser.GameObjects.Container;
+  private body: Phaser.GameObjects.Container;
+  private rig: KnightRig | null = null;
+  private img: Phaser.GameObjects.Image | null = null;
+  private bar: Phaser.GameObjects.Graphics;
+  private ring: Phaser.GameObjects.Ellipse;
+  private tag: Phaser.GameObjects.Text;
+  tx = 0; ty = 0;
+  hp: number; max: number; sh: number;
+  dead = false;
+  marked = false; focused = false;
+  private lunge = 0; private flash = 0; private gone = 0; private pulse = Math.random() * 6; private base = 1; private pose = 0; private key = '';
+  readonly facing: number;
+  constructor(private scene: Phaser.Scene, readonly u: BU, readonly h: number) {
+    this.facing = u.side === 0 ? 1 : -1;
+    this.hp = u.hp; this.max = u.max; this.sh = u.shield;
+    this.root = scene.add.container(0, 0);
+    this.ring = scene.add.ellipse(0, 0, h * 0.95, h * 0.26, 0xffd766, 0.5).setVisible(false);
+    this.body = scene.add.container(0, 0);
+    this.bar = scene.add.graphics();
+    this.tag = scene.add.text(0, -h * 1.12, '', { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.max(10, Math.round(h * 0.15)) + 'px', color: '#ffffff', stroke: '#1a0f33', strokeThickness: 3 }).setOrigin(0.5, 1);
+    this.root.add([this.ring, this.body, this.bar, this.tag]);
+    const look = lookOf(u.c, Math.min(u.st, u.def.kind === 'mob' ? 3 : 4));
+    const size = h * look.scale;
+    const color = ELEM_COLOR[u.elem];
+    if ((u.st >= 4 || u.tr > 0 || u.boss) && scene.textures.exists('fx:rune_circle')) {
+      const aura = scene.add.image(0, -size * 0.06, 'fx:rune_circle').setBlendMode(Phaser.BlendModes.ADD).setTint(u.tr > 0 ? 0xff5d6c : color);
+      aura.setDisplaySize(size * 1.25, size * 0.5).setAlpha(0.8);
+      this.body.add(aura);
+      if (!CALM) scene.tweens.add({ targets: aura, alpha: 0.4, duration: 700, yoyo: true, repeat: -1 });
+    }
+    if (look.rig && scene.textures.exists(rigTexture(look.rig))) {
+      cutRigTexture(scene, look.rig);
+      this.rig = new KnightRig(scene, look.rig, look.look ?? 1).setHeight(size);
+      this.body.add(this.rig);
+    } else {
+      this.key = look.img && scene.textures.exists(look.img) ? look.img : '__MISSING';
+      const shadow = scene.add.ellipse(0, 0, size * 0.7, size * 0.14, 0x000000, 0.28);
+      const img = scene.add.image(0, 0, this.key).setOrigin(0.5, 0.96);
+      this.base = size / Math.max(1, img.height);
+      img.setScale(this.base);
+      if (look.tint !== undefined) img.setTint(look.tint);
+      this.img = img;
+      this.tint = look.tint;
+      this.body.add([shadow, img]);
+    }
+    // 그림은 모두 오른쪽을 본다: 적은 뒤집는다
+    this.body.setScale(this.facing, 1);
+    this.draw();
+  }
+  private tint: number | undefined;
+  place(x: number, y: number, now = false): void { this.tx = x; this.ty = y; if (now) this.root.setPosition(x, y); }
+  attack(kind: AttackKind): void {
+    if (this.rig) this.rig.attack(kind);
+    else { this.lunge = 1; this.swap('hit'); }
+  }
+  hurt(): void { if (this.rig) this.rig.hurt(); else this.swap('hurt'); this.flash = 1; }
+  private swap(pose: 'hit' | 'hurt'): void {
+    const p = poseOf(this.u.c, pose);
+    if (this.img && p && this.scene.textures.exists(p)) { this.img.setTexture(p); this.pose = 0.32; }
+  }
+  die(): void { this.dead = true; if (this.rig) this.rig.dead = true; this.draw(); }
+  rise(): void { this.dead = false; this.gone = 0; if (this.rig) this.rig.dead = false; this.root.setAlpha(1); if (this.img) this.img.setAngle(0); this.draw(); }
+  say(text: string, color: string): void {
+    const t = this.scene.add.text(this.root.x, this.root.y - this.h * 1.2, text, { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.max(11, Math.round(this.h * 0.17)) + 'px', color, stroke: '#1a0f33', strokeThickness: 3 }).setOrigin(0.5, 1).setDepth(90);
+    this.scene.tweens.add({ targets: t, y: t.y - this.h * 0.25, alpha: 0, duration: 800, ease: 'Quad.easeOut', onComplete: () => t.destroy() });
+  }
+  setTag(text: string): void { this.tag.setText(text); }
+  draw(): void {
+    const g = this.bar;
+    g.clear();
+    if (this.dead) { this.tag.setText(''); return; }
+    const w = this.h * 0.72, y = -this.h * 1.08;
+    g.fillStyle(0x0e0b26, 0.9).fillRoundedRect(-w / 2 - 1, y - 1, w + 2, 8, 3);
+    g.fillStyle(this.u.side === 0 ? 0x6fe08a : 0xff6b6b).fillRoundedRect(-w / 2, y, Math.max(0, (w * Math.max(0, this.hp)) / this.max), 6, 2);
+    if (this.sh > 0) g.fillStyle(0x9fe6ff).fillRect(-w / 2, y - 2, Math.min(w, (w * this.sh) / this.max), 3);
+    g.fillStyle(ELEM_COLOR[this.u.elem]).fillCircle(-w / 2 - 6, y + 3, 4);
+    g.lineStyle(1, 0x1a0f33).strokeCircle(-w / 2 - 6, y + 3, 4);
+  }
+  step(dt: number): void {
+    const k = Math.min(1, dt * 12);
+    this.root.x += (this.tx - this.root.x) * k;
+    this.root.y += (this.ty - this.root.y) * k;
+    this.root.setDepth(10 + this.root.y / 10);
+    if (this.rig) this.rig.step(dt);
+    if (this.pose > 0) { this.pose -= dt; if (this.pose <= 0 && this.img) this.img.setTexture(this.key); }
+    if (this.lunge > 0) { this.lunge = Math.max(0, this.lunge - dt * 4); this.body.x = Math.sin(this.lunge * Math.PI) * this.h * 0.3 * this.facing; }
+    if (this.flash > 0) {
+      this.flash = Math.max(0, this.flash - dt * 9);
+      if (this.img) { if (this.flash > 0) this.img.setTintFill(0xffffff); else if (this.tint !== undefined) this.img.setTint(this.tint); else this.img.clearTint(); }
+      this.body.y = -Math.sin(this.flash * Math.PI) * 4;
+      this.body.x += -this.facing * Math.sin(this.flash * Math.PI) * 2;
+    }
+    this.pulse += dt * 5;
+    this.ring.setVisible((this.marked || this.focused) && !this.dead);
+    if (this.ring.visible) { this.ring.setFillStyle(this.marked ? 0xff6b6b : 0xffd766, 0.35 + Math.sin(this.pulse) * 0.2); }
+    if (this.dead) {
+      this.gone = Math.min(1, this.gone + dt * 2.2);
+      this.root.setAlpha(1 - this.gone * 0.9);
+      if (this.img) { this.img.setAngle(this.gone * 60 * this.facing); this.img.setScale(this.base * (1 - this.gone * 0.2)); }
+    } else if (this.img && !CALM) {
+      const s = Math.sin(this.pulse * 0.5) * 0.022;
+      this.img.setScale(this.base * (1 - s * 0.5), this.base * (1 + s));
+    }
+  }
+  destroy(): void { this.root.destroy(true); }
+}
+
+class BattleScene extends Phaser.Scene {
+  private views = new Map<number, UnitView>();
+  private b: Battle | null = null;
+  private far: Phaser.GameObjects.Image | null = null;
+  private ground: Phaser.GameObjects.Image | null = null;
+  private dots: { o: Phaser.GameObjects.Arc; vx: number; vy: number }[] = [];
+  private live = false;
+  private pending: (() => void) | null = null;
+  private bits = 0;
+  speed = 1;
+  constructor(private hooks: ViewHooks) { super('battle'); }
+
+  preload(): void {
+    for (const [k, u] of Object.entries(RIG_URL)) this.load.image(rigTexture(k), u);
+    for (const [k, u] of Object.entries(FXA)) this.load.image('fx:' + k, u);
+    for (const u of allUnitUrls()) this.load.image(u, u);
+    for (const u of allBgUrls()) this.load.image(u, u);
+  }
+  create(): void {
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.down(p));
+    this.scale.on('resize', () => this.layout(true));
+    this.live = true;
+    this.pending?.();
+    this.pending = null;
+  }
+  when(f: () => void): void { if (this.live) f(); else this.pending = f; }
+  private get W(): number { return this.scale.width; }
+  private get H(): number { return this.scale.height; }
+  private unitH(u: BU): number { return Math.min(this.H * 0.2, this.W * 0.23) * (u.boss ? 1.45 : u.big ? 1.3 : 1); }
+  private pos(u: BU): { x: number; y: number } {
+    const front = u.slot < 2;
+    const fx = u.side === 0 ? (front ? 0.36 : 0.13) : front ? 0.64 : 0.87;
+    const row = u.slot % 2;
+    // 뒷줄은 살짝 위로 어긋나게 (겹쳐 보이지 않게)
+    return { x: this.W * fx, y: this.H * (row === 0 ? 0.66 : 0.9) - (front ? 0 : this.H * 0.035) };
+  }
+  private wait(ms: number): Promise<void> {
+    const t = ms / this.speed;
+    return t < 8 ? Promise.resolve() : new Promise((ok) => window.setTimeout(ok, t));
+  }
+
+  setup(b: Battle, bg: Bg): void {
+    this.b = b;
+    for (const v of this.views.values()) v.destroy();
+    this.views.clear();
+    this.far?.destroy(); this.ground?.destroy();
+    this.far = bg.far && this.textures.exists(bg.far) ? this.add.image(0, 0, bg.far).setOrigin(0.5, 0.5).setDepth(0) : null;
+    this.ground = bg.ground && this.textures.exists(bg.ground) ? this.add.image(0, 0, bg.ground).setOrigin(0.5, 1).setDepth(1) : null;
+    for (const d of this.dots) d.o.destroy();
+    this.dots = [];
+    if (!CALM) for (let i = 0; i < 12; i++) {
+      const o = this.add.circle(Math.random() * this.W, Math.random() * this.H, 1.5 + Math.random() * 2.5, 0xffffff, 0.35).setDepth(5);
+      this.dots.push({ o, vx: -8 - Math.random() * 14, vy: 6 + Math.random() * 10 });
+    }
+    for (const u of b.units) if (u.side === 0) this.addView(u, true);
+    this.layout(true);
+  }
+  private addView(u: BU, now: boolean): UnitView {
+    const v = new UnitView(this, u, this.unitH(u));
+    const p = this.pos(u);
+    if (!now) v.root.setPosition(p.x + this.W * 0.5 * (u.side === 0 ? -1 : 1), p.y);
+    v.place(p.x, p.y, now);
+    this.views.set(u.i, v);
+    return v;
+  }
+  private layout(now: boolean): void {
+    if (this.far) { const s = Math.max(this.W / this.far.width, this.H / this.far.height); this.far.setScale(s).setPosition(this.W / 2, this.H / 2); }
+    if (this.ground) { const s = Math.max(this.W / this.ground.width, (this.H * 0.52) / this.ground.height); this.ground.setScale(s).setPosition(this.W / 2, this.H); }
+    if (this.far && this.ground) { const s = Math.max(this.W / this.far.width, (this.H * 0.6) / this.far.height); this.far.setScale(s).setPosition(this.W / 2, this.H * 0.3); }
+    for (const v of this.views.values()) { const p = this.pos(v.u); v.place(p.x, p.y, now); }
+  }
+  private down(p: Phaser.Input.Pointer): void {
+    let best = -1, bd = 1e9;
+    for (const [i, v] of this.views) {
+      if (v.dead || !v.marked) continue;
+      const dx = p.x - v.root.x, dy = p.y - (v.root.y - v.h * 0.5);
+      const d = dx * dx + dy * dy;
+      if (d < bd && d < (v.h * 0.9) * (v.h * 0.9)) { bd = d; best = i; }
+    }
+    if (best >= 0) this.hooks.tap(best);
+  }
+  markIds(ids: number[] | null): void { for (const [i, v] of this.views) v.marked = !!ids && ids.includes(i); }
+  focusId(i: number | null): void { for (const [k, v] of this.views) v.focused = k === i; }
+
+  // ----- 이펙트 -----
+  private fx(key: string, x: number, y: number, size: number, color: number | null, ms = 380, add = true): void {
+    if (!this.textures.exists('fx:' + key) || this.bits > 40) return;
+    this.bits++;
+    const im = this.add.image(x, y, 'fx:' + key).setDepth(80);
+    if (add) im.setBlendMode(Phaser.BlendModes.ADD);
+    if (color !== null) im.setTint(color);
+    const s = size / Math.max(im.width, im.height);
+    im.setScale(s * 0.5).setAlpha(1);
+    this.tweens.add({ targets: im, scale: s * 1.15, alpha: 0, duration: ms / Math.sqrt(this.speed), ease: 'Quad.easeOut', onComplete: () => { im.destroy(); this.bits--; } });
+  }
+  private num(x: number, y: number, text: string, color: string, size: number): void {
+    const t = this.add.text(x + (Math.random() - 0.5) * 16, y, text, { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.round(size) + 'px', color, stroke: '#1a0f33', strokeThickness: Math.max(3, Math.round(size / 6)) }).setOrigin(0.5, 1).setDepth(95);
+    if (CALM) { this.time.delayedCall(600, () => t.destroy()); return; }
+    t.setScale(0.5);
+    this.tweens.add({ targets: t, scale: 1, duration: 120, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: t, y: y - size * 1.6, alpha: 0, delay: 260, duration: 520, ease: 'Quad.easeIn', onComplete: () => t.destroy() });
+  }
+  private shake(power: number): void { if (!CALM) this.cameras.main.shake(140 / this.speed, Math.min(0.012, power)); }
+  private bitsAt(x: number, y: number, color: number, n: number): void {
+    if (CALM) return;
+    for (let i = 0; i < n && this.bits < 40; i++) {
+      this.bits++;
+      const o = this.add.rectangle(x, y, 4 + Math.random() * 4, 4 + Math.random() * 4, color).setDepth(82);
+      const a = Math.random() * Math.PI * 2, d = 24 + Math.random() * 46;
+      this.tweens.add({ targets: o, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d + 18, alpha: 0, angle: 200, duration: 420, ease: 'Quad.easeOut', onComplete: () => { o.destroy(); this.bits--; } });
+    }
+  }
+  private banner(text: string, color = '#ffe27a'): void {
+    const t = this.add.text(this.W / 2, this.H * 0.3, text, { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.round(this.W * 0.075) + 'px', color, stroke: '#1a0f33', strokeThickness: 6 }).setOrigin(0.5).setDepth(99).setAlpha(0);
+    this.tweens.add({ targets: t, alpha: 1, scale: { from: 1.4, to: 1 }, duration: 180, yoyo: true, hold: 520, onComplete: () => t.destroy() });
+  }
+
+  // ----- 사건 -----
+  async run(evs: Ev[]): Promise<void> {
+    const b = this.b;
+    if (!b) return;
+    for (let k = 0; k < evs.length; k++) {
+      const e = evs[k];
+      const next = evs[k + 1];
+      const v = 'tg' in e ? this.views.get(e.tg) : undefined;
+      switch (e.t) {
+        case 'wave': {
+          for (const [i, old] of [...this.views]) if (old.u.side === 1) { old.destroy(); this.views.delete(i); }
+          let boss = false;
+          for (const u of b.units) if (u.side === 1 && !this.views.has(u.i)) { this.addView(u, false); boss ||= u.boss; }
+          this.banner(e.of > 1 ? (boss ? 'BOSS' : 'WAVE ' + (e.n + 1) + '/' + e.of) : '전투 시작', boss ? '#ff8a8a' : '#ffe27a');
+          if (boss) { this.hooks.sfx('boss_appear'); this.shake(0.006); this.cameras.main.flash(200 / this.speed, 255, 255, 255, false); }
+          await this.wait(650);
+          break;
+        }
+        case 'turn': this.focusId(e.u); break;
+        case 'skip': { const s = this.views.get(e.u); s?.say(e.why === 'stun' ? '기절!' : '숨 고르기', '#fff3b0'); await this.wait(280); break; }
+        case 'act': {
+          const s = this.views.get(e.u);
+          if (!s) break;
+          this.focusId(e.u);
+          if (e.a === 3) {
+            s.say('⚠ ' + e.name + ' 준비!', '#ff8a8a');
+            this.fx('rune_circle', s.root.x, s.root.y - s.h * 0.4, s.h * 2, 0xff5d6c, 700);
+            this.hooks.sfx('boss_appear');
+            await this.wait(600);
+            break;
+          }
+          const role = s.u.def.role;
+          const kind: AttackKind = e.a === 2 ? 'spin' : e.a === 1 ? (role === 'ranged' || role === 'support' || role === 'control' ? 'cast' : 'combo') : role === 'tank' ? 'slam' : role === 'ranged' ? 'thrust' : 'slash';
+          if (e.a === 2) {
+            await this.hooks.cutin(s.u, e.name);
+            const el = FX_ELEM[s.u.elem];
+            const ult: Record<string, string> = { k_fire: 'ult_phoenix', k_water: 'ult_deluge', k_earth: 'ult_gaia', k_wind: 'ult_tempest' };
+            const side = s.u.side === 0 ? 0.75 : 0.25;
+            this.fx(ult[s.u.c] ?? el + '_pillar', this.W * side, this.H * 0.55, this.H * 0.9, ult[s.u.c] ? null : ELEM_COLOR[s.u.elem], 700);
+            this.fx(el + '_ring', this.W * side, this.H * 0.7, this.W * 0.8, ELEM_COLOR[s.u.elem], 600);
+            if (!CALM) this.cameras.main.flash(160 / this.speed, 255, 255, 255, false);
+            this.hooks.sfx('skill_' + el);
+          } else if (e.a === 1) {
+            s.say(e.name, '#9fe8ff');
+            this.hooks.sfx('skill_' + FX_ELEM[s.u.elem]);
+          } else this.hooks.sfx('swing');
+          s.attack(kind);
+          await this.wait(e.a === 2 ? 260 : 200);
+          break;
+        }
+        case 'hit': {
+          if (v) {
+            const src = this.views.get(e.u);
+            const elem: Elem = src ? src.u.elem : 'fire';
+            const el = FX_ELEM[elem];
+            const a = e.a;
+            const cx = v.root.x, cy = v.root.y - v.h * 0.5;
+            const ranged = src && (src.u.def.role === 'ranged' || src.u.def.role === 'support' || src.u.def.role === 'control');
+            this.fx(a === 2 ? el + '_burst' : ranged ? el + '_bolt' : el + '_slash', cx, cy, v.h * (a === 2 ? 1.6 : 1.2), ELEM_COLOR[elem], 340);
+            if (e.crit) { this.fx('crit', cx, cy, v.h * 1.5, null, 420, false); this.hooks.sfx('crit'); } else this.hooks.sfx(a === 2 ? 'hit_heavy' : 'hit');
+            v.hurt();
+            v.hp = e.hp; v.sh = e.sh; v.draw();
+            this.bitsAt(cx, cy, ELEM_COLOR[elem], e.crit ? 8 : 4);
+            const base = Math.max(14, v.h * 0.2) * (a === 2 ? 1.5 : a === 1 ? 1.2 : 1);
+            if (e.crit) this.num(cx, cy - v.h * 0.3, e.dmg + '!', '#ffa033', base * 1.35);
+            else if (e.edge > 0) this.num(cx, cy - v.h * 0.3, String(e.dmg), '#ffe27a', base * 1.2);
+            else if (e.edge < 0) this.num(cx, cy - v.h * 0.3, String(e.dmg), '#b9b6d6', base * 0.85);
+            else this.num(cx, cy - v.h * 0.3, String(e.dmg), '#ffffff', base);
+            if (e.edge > 0 && !e.splash) v.say('효과적!', '#ffe27a');
+            if (a === 2 || e.crit || e.dmg * 4 > v.max) { this.shake(0.003 + Math.min(0.008, (e.dmg / v.max) * 0.012)); this.fx('ring', cx, cy, v.h * 1.8, 0xffffff, 380); }
+          }
+          const same = next && next.t === 'hit' && next.u === e.u;
+          await this.wait(same ? (next.tg === e.tg ? 130 : 40) : 360);
+          break;
+        }
+        case 'dot': if (v) { v.hp = e.hp; v.draw(); this.num(v.root.x, v.root.y - v.h * 0.7, String(e.dmg), e.k === 'burn' ? '#ff9d5c' : '#c88bff', Math.max(12, v.h * 0.16)); } await this.wait(160); break;
+        case 'heal': if (v) { v.hp = e.hp; v.draw(); this.fx('water_heal', v.root.x, v.root.y - v.h * 0.5, v.h * 1.3, null, 500, false); this.num(v.root.x, v.root.y - v.h * 0.7, '+' + e.v, '#8dffa8', Math.max(13, v.h * 0.18)); } await this.wait(next && next.t === 'heal' ? 30 : 200); break;
+        case 'shield': if (v) { v.sh = e.sh; v.draw(); this.fx('earth_shield', v.root.x, v.root.y - v.h * 0.5, v.h * 1.3, 0x9fe6ff, 500); } await this.wait(next && next.t === 'shield' ? 30 : 200); break;
+        case 'st': if (v) v.say(ST_NAME[e.k] ?? e.k, ST_COLOR[e.k] ?? '#ffffff'); await this.wait(next && next.t === 'st' ? 20 : 120); break;
+        case 'die': {
+          if (v) {
+            v.hp = 0; v.die();
+            this.hooks.sfx(v.u.side === 1 ? 'monster_die' : 'hurt');
+            this.fx('smoke', v.root.x, v.root.y - v.h * 0.3, v.h * 1.4, null, 520, false);
+            this.bitsAt(v.root.x, v.root.y - v.h * 0.5, ELEM_COLOR[v.u.elem], 10);
+            if (v.u.boss) { this.shake(0.012); this.fx(FX_ELEM[v.u.elem] + '_pillar', v.root.x, v.root.y - v.h * 0.6, v.h * 2.4, ELEM_COLOR[v.u.elem], 800); if (!CALM) this.cameras.main.flash(260, 255, 255, 255, false); await this.wait(500); }
+          }
+          await this.wait(220);
+          break;
+        }
+        case 'revive': if (v) { v.hp = e.hp; v.rise(); v.say('다시 일어남!', '#8dffa8'); this.fx('star', v.root.x, v.root.y - v.h * 0.5, v.h * 1.6, 0xfff3b0, 600); } await this.wait(350); break;
+        case 'pull': if (v) { const p = this.pos(v.u); v.place(p.x, p.y); v.say('끌려옴', '#b9a2ff'); } await this.wait(220); break;
+        case 'end': this.focusId(null); this.markIds(null); await this.wait(350); break;
+      }
+    }
+    // 상태 표시는 지금 상태에서 읽는다
+    for (const [i, v] of this.views) {
+      const u = b.unit(i);
+      if (!u || u.dead) { v.setTag(''); continue; }
+      const p = this.pos(u);
+      if (Math.abs(p.x - v.tx) > 1 || Math.abs(p.y - v.ty) > 1) v.place(p.x, p.y);
+      v.hp = u.hp; v.sh = u.shield; v.draw();
+      v.setTag((u.charging ? '⚠' : '') + (u.taunt > 0 ? '🛡' : '') + (u.stun > 0 ? '💫' : '') + (u.burn > 0 ? '🔥' : '') + (u.poison > 0 ? '☠' + u.poison : '') + (u.bind > 0 ? '⛓' : '') + (u.slow > 0 ? '🐌' : ''));
+    }
+  }
+  update(_t: number, ms: number): void {
+    const dt = Math.min(0.05, ms / 1000) * Math.min(2, this.speed);
+    for (const v of this.views.values()) v.step(dt);
+    for (const d of this.dots) {
+      d.o.x += d.vx * dt; d.o.y += d.vy * dt;
+      if (d.o.x < -5) d.o.x = this.W + 5;
+      if (d.o.y > this.H + 5) d.o.y = -5;
+    }
+  }
+}
+
+export function createBattleView(parent: HTMLElement, hooks: ViewHooks): BattleView {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const size = () => ({ w: Math.max(2, Math.round(parent.clientWidth * dpr)), h: Math.max(2, Math.round(parent.clientHeight * dpr)) });
+  const first = size();
+  const scene = new BattleScene(hooks);
+  const game = new Phaser.Game({
+    type: Phaser.AUTO, parent, width: first.w, height: first.h, transparent: true, banner: false, audio: { noAudio: true },
+    scale: { mode: Phaser.Scale.NONE }, render: { antialias: true, roundPixels: false }, scene,
+  });
+  fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남던 것 (shared/phaser-touch.js)
+  guardGl(game); // 백그라운드에서 지워진 그림을 돌아올 때 되살린다 (shared/gl-guard.js)
+  const fit = () => {
+    const s = size();
+    if (s.w !== game.scale.width || s.h !== game.scale.height) game.scale.resize(s.w, s.h);
+    game.canvas.style.width = '100%';
+    game.canvas.style.height = '100%';
+  };
+  new ResizeObserver(fit).observe(parent);
+  window.addEventListener('resize', fit);
+  let stopped = false;
+  return {
+    begin: (b, bg) => new Promise((ok) => { stopped = false; fit(); scene.when(() => { scene.setup(b, bg); ok(); }); }),
+    play: (evs) => (stopped ? Promise.resolve() : scene.run(evs)),
+    setSpeed: (n) => { scene.speed = n; },
+    mark: (ids) => scene.markIds(ids),
+    focus: (i) => scene.focusId(i),
+    stop: () => { stopped = true; },
+  };
+}

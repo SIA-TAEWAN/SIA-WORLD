@@ -73,6 +73,7 @@ export const GAMES: SmokeGame[] = [
   // 첫 화면에서 시작을 누르면 바로 싸운다 (테스트 모드: 이 기기에만 저장) → 탭을 옮겨 본다
   { dir: 'idle', name: '키우기', start: ['#startBtn', '#tabKnight', '#tabGear', '#tabTrain'] },
   { dir: 'hduel', name: '해피듀얼', start: ['#startBtn', '#summonBtn', '#summonBtn', '#readyBtn'] },
+  { dir: 'hsummon', name: '해피소환사', start: ['#pick_k_fire', '.pop [data-close]', '[data-st="0"]', '#go', '#skip'] },
   // AI 대전 (보통) 시작 → 첫 말 놓기 화면
   { dir: 'wall', name: '벽바둑', start: ['#ai', '#start', '#coachGo', 'svg.board'] },
 ];

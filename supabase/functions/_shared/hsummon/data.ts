@@ -1,0 +1,420 @@
+/**
+ * 해피소환사의 모든 숫자 · 캐릭터 41종 · 장비 24종 · 스테이지 (games/hsummon/PRD.md). 화면과 서버(hsummon-action)가 같은 파일을 쓴다.
+ * 같은 상태 · 같은 입력이 다른 결과를 내게 바뀌면 HS_RULES 를 올린다 (진행 중이던 전투는 '옛 규칙'으로 버려진다).
+ */
+export const HS_RULES = 1;
+
+export type Elem = 'fire' | 'water' | 'wind' | 'earth' | 'lightning' | 'nature' | 'poison' | 'gravity' | 'light' | 'dark';
+export const ELEMS: Elem[] = ['fire', 'water', 'wind', 'earth', 'lightning', 'nature', 'poison', 'gravity', 'light', 'dark'];
+export const ELEM_NAME: Record<Elem, string> = { fire: '불', water: '물', wind: '바람', earth: '땅', lightning: '번개', nature: '자연', poison: '독', gravity: '중력', light: '빛', dark: '어둠' };
+/** 원소마다 강한 상대 둘 (PRD '상성', 해피듀얼과 같은 표) */
+export const STRONG: Record<Elem, [Elem, Elem]> = {
+  fire: ['wind', 'nature'], water: ['fire', 'dark'], wind: ['earth', 'poison'], earth: ['water', 'lightning'], lightning: ['gravity', 'water'],
+  nature: ['lightning', 'earth'], poison: ['nature', 'light'], gravity: ['poison', 'wind'], light: ['dark', 'gravity'], dark: ['light', 'fire'],
+};
+/** a 가 b 를 칠 때: 1 유리 · −1 불리 · 0 */
+export const edge = (a: Elem, b: Elem): number => (STRONG[a].includes(b) ? 1 : STRONG[b].includes(a) ? -1 : 0);
+/** 속성 특성 (그 캐릭터에게만) */
+export const TRAIT_NOTE: Record<Elem, string> = {
+  fire: '공격 +10%', water: '받는 회복 +15%', wind: '속도 +10%', earth: '최대 체력 +10%', lightning: '치명타 확률 +10%',
+  nature: '자기 턴마다 체력 2% 회복', poison: '상태 이상인 적에게 피해 +10%', gravity: '방어 +10%', light: '주는 회복 · 보호막 +15%', dark: '체력 절반 아래인 적에게 피해 +15%',
+};
+/** 같은 속성 배치 보너스: 2 · 3 · 4명일 때의 값 */
+export const SET: Record<Elem, { note: string; v: [number, number, number]; unit: string }> = {
+  fire: { note: '공격에 화상', v: [10, 15, 20], unit: '%' },
+  water: { note: '턴마다 약한 아군 회복', v: [4, 6, 8], unit: '%' },
+  wind: { note: '팀 속도 증가', v: [10, 15, 20], unit: '%' },
+  earth: { note: '팀이 받는 피해 감소', v: [8, 12, 15], unit: '%' },
+  lightning: { note: '공격이 옆 적에게 튐', v: [15, 20, 25], unit: '%' },
+  nature: { note: '팀 최대 체력 증가', v: [10, 15, 20], unit: '%' },
+  poison: { note: '공격에 독 1겹', v: [10, 15, 20], unit: '‰' },
+  gravity: { note: '적 전체 속도 감소', v: [8, 12, 15], unit: '%' },
+  light: { note: '시작 때 팀 보호막', v: [8, 12, 15], unit: '%' },
+  dark: { note: '처치할 때마다 팀 공격 증가', v: [5, 8, 10], unit: '%' },
+};
+
+export type Role = 'tank' | 'melee' | 'fast' | 'ranged' | 'support' | 'control';
+/** 레벨 1 · 1단계 · 일반 등급 능력치 (PRD '능력치') */
+export const ROLE: Record<Role, { hp: number; atk: number; def: number; spd: number; ranged: boolean; name: string }> = {
+  tank: { hp: 900, atk: 40, def: 30, spd: 90, ranged: false, name: '탱커' },
+  melee: { hp: 600, atk: 70, def: 15, spd: 100, ranged: false, name: '근접 딜러' },
+  fast: { hp: 500, atk: 55, def: 10, spd: 125, ranged: false, name: '빠른 딜러' },
+  ranged: { hp: 420, atk: 65, def: 8, spd: 105, ranged: true, name: '원거리 딜러' },
+  support: { hp: 560, atk: 45, def: 14, spd: 110, ranged: true, name: '지원' },
+  control: { hp: 560, atk: 45, def: 14, spd: 110, ranged: true, name: '제어' },
+};
+
+/**
+ * 기술의 대상: one 적 하나(근접은 앞줄부터) · back1 뒷줄 적 하나 · front 앞줄 전체 · row 고른 적의 줄 전체 · all 전체 · rand 무작위 hits 번
+ * chain 고른 적부터 hits 명 · low 체력이 가장 낮은 적 · last 맨 뒤의 적 · ally 가장 약한 아군 · allies 아군 전체 · self 자기 · frontAllies 앞줄 아군
+ */
+export type Tg = 'one' | 'back1' | 'front' | 'row' | 'all' | 'rand' | 'chain' | 'low' | 'last' | 'ally' | 'allies' | 'self' | 'frontAllies';
+/**
+ * 효과. 적에게: burn 화상 · poison 독 n겹 · stun 기절 · bind 속박 · slow 둔화 · atkdn 공격 감소 · pull 앞줄로 끌기
+ * 아군에게: heal 회복(대상 최대 체력의 v%) · shield 보호막(쓰는 이 최대 체력의 v%) · taunt 도발 · defup 방어 · dmgdn 받는 피해 감소 · haste 속도 · atkup 공격 · revive 되살림
+ * p = 확률(%) · t = 턴 · n = 겹 · v = 값
+ */
+export interface Fx { k: 'burn' | 'poison' | 'stun' | 'bind' | 'slow' | 'atkdn' | 'pull' | 'heal' | 'shield' | 'taunt' | 'defup' | 'dmgdn' | 'haste' | 'atkup' | 'revive'; p?: number; t?: number; n?: number; v?: number }
+export interface Skill {
+  n: string; d: string; tg: Tg;
+  /** 한 번 칠 때의 배율(%) — 0 이면 피해 없이 효과만 */
+  mul?: number; hits?: number;
+  /** 근접 캐릭터도 뒷줄을 바로 고를 수 있다 */
+  any?: boolean;
+  /** 맞은 적에게 · 쓰는 이에게 · 아군 전체에게 (대상이 아군인 기술은 fx 가 그 아군에게) */
+  fx?: Fx[]; self?: Fx[]; team?: Fx[];
+  /** 준 피해의 %만큼 회복 · 체력 절반 아래인 적에게 추가 피해(%) · 치명타 확률 추가 */
+  leech?: number; exec?: number; crit?: number;
+  /** 걸린 독이 바로 한 번 터짐 · 쓰러뜨리면 한 번 더 · 쓰러뜨리면 게이지 절반 돌려받음 · 다음 턴 쉼 · 늘 유리한 상성으로 */
+  detonate?: boolean; again?: boolean; refund?: boolean; rest?: boolean; weak?: boolean;
+}
+export type Kind = 'mob' | 'knight' | 'boss';
+export interface CharDef {
+  id: string; name: string; elem: Elem; kind: Kind; grade: 0 | 1 | 2; role: Role;
+  /** 몬스터가 사는 지역 (1 … 7), 없으면 0 */
+  region: number;
+  sk: Skill; ult: Skill;
+  /** 고유 능력: revive 쓰러지면 한 번 30%로 일어남 · rage 체력이 낮을수록 공격이 오름 */
+  pas?: 'revive' | 'rage';
+  note: string;
+}
+const BASIC: Skill = { n: '기본 공격', d: '적 하나를 공격', tg: 'one', mul: 100 };
+export const basicOf = (_c: CharDef): Skill => BASIC;
+const C = (id: string, name: string, elem: Elem, role: Role, region: number, sk: Skill, ult: Skill, note: string, pas?: 'revive' | 'rage'): CharDef => {
+  const kind: Kind = id[0] === 'k' ? 'knight' : id[0] === 'b' ? 'boss' : 'mob';
+  return { id, name, elem, kind, grade: kind === 'mob' ? 0 : kind === 'knight' ? 1 : 2, role, region, sk, ult, note, pas };
+};
+export const CHARS: CharDef[] = [
+  // ── 기사 10종 (영웅) ──
+  C('k_fire', '불 기사', 'fire', 'melee', 0,
+    { n: '화염 베기', d: '적 하나에 큰 피해와 화상', tg: 'one', mul: 180, fx: [{ k: 'burn', t: 2 }] },
+    { n: '피닉스 강림', d: '적 전체 피해와 화상', tg: 'all', mul: 160, fx: [{ k: 'burn', t: 2 }] }, '대검을 든 불의 기사. 한 방이 묵직하다.'),
+  C('k_water', '물 기사', 'water', 'support', 0,
+    { n: '치유의 물줄기', d: '가장 약한 아군 회복', tg: 'ally', fx: [{ k: 'heal', v: 30 }] },
+    { n: '대해일', d: '적 전체 피해, 아군 전체 회복', tg: 'all', mul: 110, team: [{ k: 'heal', v: 20 }] }, '창을 든 물의 기사. 동료를 돌본다.'),
+  C('k_wind', '바람 기사', 'wind', 'fast', 0,
+    { n: '질풍 연참', d: '적 하나를 3번 벰', tg: 'one', mul: 70, hits: 3 },
+    { n: '천공의 회오리', d: '적 전체 피해, 아군 전체 속도 증가', tg: 'all', mul: 130, team: [{ k: 'haste', v: 20, t: 2 }] }, '쌍검을 든 바람의 기사. 누구보다 빠르다.'),
+  C('k_earth', '땅 기사', 'earth', 'tank', 0,
+    { n: '지진', d: '앞줄 적 전체 피해와 기절', tg: 'front', mul: 110, fx: [{ k: 'stun', p: 50, t: 1 }] },
+    { n: '대지의 분노', d: '적 전체 피해, 아군 전체 받는 피해 감소', tg: 'all', mul: 120, team: [{ k: 'dmgdn', v: 20, t: 2 }] }, '방패와 망치를 든 땅의 기사. 앞줄을 지킨다.'),
+  C('k_lightning', '번개 기사', 'lightning', 'ranged', 0,
+    { n: '연쇄 번개', d: '적 3명에게 튐', tg: 'chain', mul: 110, hits: 3 },
+    { n: '뇌신 강림', d: '적 전체 피해, 기절 확률', tg: 'all', mul: 150, fx: [{ k: 'stun', p: 30, t: 1 }] }, '투창을 던지는 번개의 기사.'),
+  C('k_nature', '자연 기사', 'nature', 'ranged', 0,
+    { n: '덩굴 화살', d: '적 하나 피해와 속박', tg: 'one', mul: 140, fx: [{ k: 'bind', t: 2 }] },
+    { n: '숲의 분노', d: '적 전체 피해와 속박', tg: 'all', mul: 120, fx: [{ k: 'bind', p: 60, t: 2 }] }, '활을 쏘는 자연의 기사. 멀리서 견제한다.'),
+  C('k_poison', '독 기사', 'poison', 'fast', 0,
+    { n: '독안개', d: '적 전체에 독', tg: 'all', mul: 30, fx: [{ k: 'poison', n: 1 }] },
+    { n: '맹독의 늪', d: '적 전체 독 3겹, 걸린 독이 바로 터짐', tg: 'all', mul: 60, fx: [{ k: 'poison', n: 3 }], detonate: true }, '단검 두 자루의 독 기사. 서서히 무너뜨린다.'),
+  C('k_gravity', '중력 기사', 'gravity', 'tank', 0,
+    { n: '중력장', d: '적 전체 둔화, 뒷줄 하나를 앞줄로', tg: 'all', mul: 0, fx: [{ k: 'slow', t: 2 }, { k: 'pull' }] },
+    { n: '블랙홀', d: '적 전체 피해와 기절 확률', tg: 'all', mul: 140, fx: [{ k: 'stun', p: 35, t: 1 }] }, '철퇴를 든 중력의 기사. 적의 발을 묶는다.'),
+  C('k_light', '빛 기사', 'light', 'support', 0,
+    { n: '빛의 가호', d: '아군 전체 보호막', tg: 'allies', fx: [{ k: 'shield', v: 15 }] },
+    { n: '여명', d: '쓰러진 아군 하나를 되살리고 아군 전체 회복', tg: 'allies', fx: [{ k: 'revive', v: 40 }, { k: 'heal', v: 25 }] }, '지팡이 창을 든 빛의 기사. 모두를 감싼다.'),
+  C('k_dark', '어둠 기사', 'dark', 'melee', 0,
+    { n: '그림자 베기', d: '체력이 낮은 적에게 추가 피해', tg: 'one', mul: 160, exec: 60 },
+    { n: '월식', d: '적 전체 피해, 쓰러뜨리면 게이지를 돌려받음', tg: 'all', mul: 150, refund: true }, '큰 낫을 든 어둠의 기사. 마무리를 맡는다.'),
+  // ── 보스 10종 (전설) ──
+  C('b_slime', '킹 슬라임', 'water', 'tank', 0,
+    { n: '몸통 박치기', d: '적 하나 피해, 자기 보호막', tg: 'one', mul: 130, self: [{ k: 'shield', v: 15 }] },
+    { n: '왕의 내려찍기', d: '적 전체 피해와 둔화', tg: 'all', mul: 130, fx: [{ k: 'slow', t: 2 }] }, '초원의 왕. 쓰러져도 한 번 다시 일어난다.', 'revive'),
+  C('b_treant', '고목 트렌트', 'nature', 'tank', 0,
+    { n: '뿌리 감기', d: '자기 회복, 앞줄 적 속박', tg: 'front', mul: 0, fx: [{ k: 'bind', t: 2 }], self: [{ k: 'heal', v: 20 }] },
+    { n: '숲의 땅 울림', d: '적 전체 피해와 속박', tg: 'all', mul: 120, fx: [{ k: 'bind', p: 70, t: 2 }] }, '천 년을 산 숲의 수호자.'),
+  C('b_serpent', '지하 호수의 대뱀', 'poison', 'ranged', 0,
+    { n: '독 뱉기', d: '한 줄 전체에 독', tg: 'row', mul: 80, fx: [{ k: 'poison', n: 1 }] },
+    { n: '호수 쓸기', d: '적 전체 피해와 독 2겹', tg: 'all', mul: 120, fx: [{ k: 'poison', n: 2 }] }, '지하 호수 깊은 곳의 주인.'),
+  C('b_sphinx', '태양 스핑크스', 'fire', 'ranged', 0,
+    { n: '태양 광선', d: '한 줄을 꿰뚫음', tg: 'row', mul: 130 },
+    { n: '태양의 심판', d: '적 전체 피해와 화상', tg: 'all', mul: 150, fx: [{ k: 'burn', t: 2 }] }, '사막의 수수께끼를 지키는 자.'),
+  C('b_dragon', '서리 드래곤', 'wind', 'control', 0,
+    { n: '서리 숨결', d: '앞줄 적을 1턴 얼림', tg: 'front', mul: 70, fx: [{ k: 'stun', p: 80, t: 1 }] },
+    { n: '눈보라 낙하', d: '적 전체 피해와 둔화', tg: 'all', mul: 130, fx: [{ k: 'slow', t: 2 }] }, '설산 꼭대기의 흰 용.'),
+  C('b_fallen', '타락한 원소 기사', 'dark', 'melee', 0,
+    { n: '타락의 일격', d: '적 하나에 큰 피해', tg: 'one', mul: 200 },
+    { n: '타락의 돌진', d: '적 하나에 아주 큰 피해, 쓰러뜨리면 한 번 더', tg: 'one', mul: 320, again: true }, '조각의 기운에 물든 검은 기사. 체력이 낮을수록 강해진다.', 'rage'),
+  C('b_tower', '탑의 주인', 'earth', 'tank', 0,
+    { n: '내려찍기', d: '앞줄 적 피해와 기절', tg: 'front', mul: 110, fx: [{ k: 'stun', p: 60, t: 1 }] },
+    { n: '탑의 심판', d: '적 전체 피해, 적마다 약한 원소로 침', tg: 'all', mul: 130, weak: true }, '기사의 탑 꼭대기에서 도전자를 기다린다.'),
+  C('b_giant', '결정을 삼킨 거인', 'lightning', 'melee', 0,
+    { n: '방전', d: '적 전체에 작은 피해', tg: 'all', mul: 70 },
+    { n: '결정 낙하', d: '무작위 적에게 큰 피해 3번', tg: 'rand', mul: 160, hits: 3 }, '원소 결정을 삼키고 번개를 두른 거인.'),
+  C('b_guardian', '정령성의 수호 거신', 'light', 'support', 0,
+    { n: '수호의 빛', d: '아군 전체 보호막', tg: 'allies', fx: [{ k: 'shield', v: 18 }] },
+    { n: '거신의 포효', d: '적 전체 피해, 아군 전체 공격 증가', tg: 'all', mul: 110, team: [{ k: 'atkup', v: 20, t: 3 }] }, '정령성을 지키는 빛의 거신.'),
+  C('b_sky', '천공의 군주', 'gravity', 'control', 0,
+    { n: '추락', d: '가장 뒤의 적을 앞줄로 끌어와 기절', tg: 'last', mul: 100, fx: [{ k: 'pull' }, { k: 'stun', p: 100, t: 1 }] },
+    { n: '천공 붕괴', d: '적 전체 피해와 2턴 둔화', tg: 'all', mul: 130, fx: [{ k: 'slow', t: 2 }] }, '천공의 성에서 모든 것을 내려다보는 군주.'),
+  // ── 몬스터 21종 (일반) ──
+  C('m_slime', '슬라임', 'water', 'tank', 1,
+    { n: '끈적 튀기기', d: '적 하나 피해와 둔화', tg: 'one', mul: 110, fx: [{ k: 'slow', t: 2 }] },
+    { n: '대왕 점프', d: '앞줄 적 전체 피해', tg: 'front', mul: 150 }, '초원 어디에나 있는 말랑한 친구.'),
+  C('m_rabbit', '뿔토끼', 'wind', 'fast', 1,
+    { n: '뿔 박치기', d: '적 하나를 2번 침', tg: 'one', mul: 70, hits: 2 },
+    { n: '질주 난타', d: '무작위 적을 4번 침', tg: 'rand', mul: 70, hits: 4 }, '작지만 뿔은 단단하다.'),
+  C('m_bee', '꽃벌', 'nature', 'fast', 1,
+    { n: '침 쏘기', d: '뒷줄 적 하나 피해', tg: 'back1', mul: 130 },
+    { n: '벌떼 부르기', d: '적 전체 작은 피해와 속박 확률', tg: 'all', mul: 60, fx: [{ k: 'bind', p: 40, t: 1 }] }, '꽃밭을 지키는 부지런한 벌.'),
+  C('m_mushroom', '버섯 요정', 'poison', 'support', 2,
+    { n: '포자 뿌리기', d: '적 전체에 독 1겹', tg: 'all', mul: 0, fx: [{ k: 'poison', n: 1 }] },
+    { n: '잠의 포자', d: '적 하나 기절과 독 2겹', tg: 'one', mul: 50, any: true, fx: [{ k: 'stun', p: 100, t: 1 }, { k: 'poison', n: 2 }] }, '포자를 뿌리며 춤추는 숲의 요정.'),
+  C('m_treant', '나무 정령', 'nature', 'tank', 2,
+    { n: '뿌리 방패', d: '자기 보호막과 도발', tg: 'self', fx: [{ k: 'shield', v: 20 }, { k: 'taunt', t: 2 }] },
+    { n: '숲의 품', d: '아군 전체 작은 회복', tg: 'allies', fx: [{ k: 'heal', v: 15 }] }, '어린 나무에 깃든 정령.'),
+  C('m_boar', '멧돼지', 'earth', 'melee', 2,
+    { n: '돌진', d: '적 하나에 큰 피해, 치명타 확률 높음', tg: 'one', mul: 160, crit: 30 },
+    { n: '땅 울리는 돌진', d: '앞줄 적 전체 피해와 기절 확률', tg: 'front', mul: 130, fx: [{ k: 'stun', p: 35, t: 1 }] }, '한번 달리면 멈추지 않는다.'),
+  C('m_bat', '박쥐', 'dark', 'fast', 3,
+    { n: '흡혈 물기', d: '준 피해의 절반만큼 회복', tg: 'one', mul: 120, leech: 50 },
+    { n: '초음파', d: '적 전체 작은 피해와 공격 감소', tg: 'all', mul: 60, fx: [{ k: 'atkdn', t: 2 }] }, '동굴 천장에 매달려 기회를 노린다.'),
+  C('m_spider', '동굴 거미', 'poison', 'control', 3,
+    { n: '거미줄', d: '적 하나 2턴 속박', tg: 'one', mul: 40, any: true, fx: [{ k: 'bind', t: 2 }] },
+    { n: '독니 난타', d: '적 하나를 3번 물고 독', tg: 'one', mul: 60, hits: 3, any: true, fx: [{ k: 'poison', n: 1 }] }, '끈적한 줄로 먹이를 묶는다.'),
+  C('m_droplet', '물방울 정령', 'water', 'support', 3,
+    { n: '물방울 치유', d: '가장 약한 아군 회복', tg: 'ally', fx: [{ k: 'heal', v: 25 }] },
+    { n: '단비', d: '아군 전체 회복', tg: 'allies', fx: [{ k: 'heal', v: 20 }] }, '지하 호수에서 태어난 맑은 정령.'),
+  C('m_scorpion', '전갈', 'lightning', 'melee', 4,
+    { n: '전기 독침', d: '적 하나 피해와 기절 확률', tg: 'one', mul: 130, fx: [{ k: 'stun', p: 35, t: 1 }] },
+    { n: '꼬리 난사', d: '무작위 적을 3번 찌름', tg: 'rand', mul: 90, hits: 3 }, '꼬리 끝에 번개가 튄다.'),
+  C('m_sand_lizard', '모래 도마뱀', 'earth', 'fast', 4,
+    { n: '모래 뿌리기', d: '적 하나 피해와 공격 감소', tg: 'one', mul: 110, fx: [{ k: 'atkdn', t: 2 }] },
+    { n: '모래 폭풍', d: '적 전체 피해', tg: 'all', mul: 90 }, '모래 속을 헤엄치듯 달린다.'),
+  C('m_mummy', '미라', 'light', 'tank', 4,
+    { n: '붕대 감기', d: '적 하나 속박, 자기 도발', tg: 'one', mul: 60, any: true, fx: [{ k: 'bind', t: 2 }], self: [{ k: 'taunt', t: 2 }] },
+    { n: '태양의 저주', d: '적 전체 2턴 공격 감소', tg: 'all', mul: 0, fx: [{ k: 'atkdn', t: 2 }] }, '태양의 무덤을 지키던 자.'),
+  C('m_snow_wolf', '눈 늑대', 'wind', 'fast', 5,
+    { n: '물어뜯기', d: '적 하나를 2번 묾', tg: 'one', mul: 75, hits: 2 },
+    { n: '무리 사냥', d: '체력이 가장 낮은 적에게 큰 피해', tg: 'low', mul: 220 }, '눈보라 속에서 무리 지어 사냥한다.'),
+  C('m_ice_golem', '얼음 골렘', 'gravity', 'tank', 5,
+    { n: '얼음 벽', d: '앞줄 아군 받는 피해 감소', tg: 'frontAllies', fx: [{ k: 'dmgdn', v: 25, t: 2 }] },
+    { n: '무너지는 주먹', d: '앞줄 적 전체 피해와 둔화', tg: 'front', mul: 130, fx: [{ k: 'slow', t: 2 }] }, '만년설이 뭉쳐 일어선 거인.'),
+  C('m_yeti', '설인', 'light', 'melee', 5,
+    { n: '눈덩이 던지기', d: '뒷줄 적 하나 피해', tg: 'back1', mul: 130 },
+    { n: '눈사태', d: '적 전체 피해와 둔화', tg: 'all', mul: 100, fx: [{ k: 'slow', t: 2 }] }, '설산의 덩치 큰 장난꾸러기.'),
+  C('m_lava_slime', '용암 슬라임', 'fire', 'tank', 6,
+    { n: '용암 뿌리기', d: '적 하나 피해와 화상', tg: 'one', mul: 110, fx: [{ k: 'burn', t: 2 }] },
+    { n: '분출', d: '앞줄 적 전체 피해와 화상', tg: 'front', mul: 130, fx: [{ k: 'burn', t: 2 }] }, '용암에서 태어난 뜨거운 슬라임.'),
+  C('m_fire_lizard', '화염 도마뱀', 'fire', 'ranged', 6,
+    { n: '불 뿜기', d: '한 줄을 꿰뚫음', tg: 'row', mul: 100 },
+    { n: '화염 숨결', d: '적 전체 피해와 화상', tg: 'all', mul: 100, fx: [{ k: 'burn', t: 2 }] }, '입에서 불을 뿜는 화산의 도마뱀.'),
+  C('m_imp', '불꽃 임프', 'fire', 'ranged', 6,
+    { n: '불씨 던지기', d: '무작위 적 2번', tg: 'rand', mul: 90, hits: 2 },
+    { n: '장난 폭발', d: '적 전체 피해', tg: 'all', mul: 120 }, '불장난을 좋아하는 작은 악동.'),
+  C('m_armor', '수호 갑옷', 'gravity', 'tank', 7,
+    { n: '수호 태세', d: '도발, 자기 방어 증가', tg: 'self', fx: [{ k: 'taunt', t: 2 }, { k: 'defup', v: 40, t: 2 }] },
+    { n: '중력 강타', d: '앞줄 적 전체 피해와 둔화', tg: 'front', mul: 130, fx: [{ k: 'slow', t: 2 }] }, '주인 없이 움직이는 천공의 갑옷.'),
+  C('m_doll', '마법 인형', 'lightning', 'ranged', 7,
+    { n: '마력 방전', d: '적 2명에게 튐', tg: 'chain', mul: 100, hits: 2 },
+    { n: '과부하', d: '적 전체 큰 피해, 다음 턴을 쉼', tg: 'all', mul: 160, rest: true }, '마력으로 움직이는 성의 인형.'),
+  C('m_crow', '그림자 까마귀', 'dark', 'fast', 7,
+    { n: '그림자 쪼기', d: '뒷줄 적 하나 피해', tg: 'back1', mul: 130 },
+    { n: '깃털 폭풍', d: '적 전체 피해와 공격 감소', tg: 'all', mul: 90, fx: [{ k: 'atkdn', t: 2 }] }, '성의 그늘을 날아다니는 까마귀.'),
+];
+export const CHAR: Record<string, CharDef> = Object.fromEntries(CHARS.map((c) => [c.id, c]));
+export const KNIGHTS = CHARS.filter((c) => c.kind === 'knight').map((c) => c.id);
+export const BOSSES = CHARS.filter((c) => c.kind === 'boss').map((c) => c.id);
+export const MOBS = CHARS.filter((c) => c.kind === 'mob').map((c) => c.id);
+export const STARTERS = ['k_fire', 'k_water', 'k_wind', 'k_earth'];
+export const GRADE_NAME = ['일반', '영웅', '전설'];
+export const maxStage = (c: CharDef): number => (c.kind === 'mob' ? 3 : 4);
+/** 필살기를 쓸 수 있나: 기사 · 보스는 늘, 몬스터는 3단계부터 */
+export const hasUlt = (c: CharDef, st: number): boolean => c.kind !== 'mob' || st >= 3;
+
+/** 장비 24종: 부위 0 무기 · 1 방어구 · 2 액세서리, 등급 0 일반 · 1 희귀 · 2 전설. 수치는 % (crit 은 %p) */
+export interface GearDef { id: string; name: string; slot: 0 | 1 | 2; grade: 0 | 1 | 2; art: string; atk: number; hp: number; def: number; spd: number; crit: number; fx?: 'gauge' | 'critdmg' | 'shield' | 'guard' | 'killgauge' | 'regen'; note: string }
+const GD = (id: string, name: string, slot: 0 | 1 | 2, grade: 0 | 1 | 2, art: string, st: Partial<GearDef>, note = ''): GearDef =>
+  ({ id, name, slot, grade, art, atk: 0, hp: 0, def: 0, spd: 0, crit: 0, note, ...st });
+export const GEARS: GearDef[] = [
+  GD('w_c1', '견습 검', 0, 0, 'weapon', { atk: 8 }), GD('w_c2', '사냥꾼의 장갑', 0, 0, 'gloves', { atk: 6, crit: 2 }), GD('w_c3', '낡은 주문서', 0, 0, 'scroll', { atk: 7, spd: 1 }),
+  GD('w_r1', '기사의 검', 0, 1, 'weapon', { atk: 16 }), GD('w_r2', '맹수의 장갑', 0, 1, 'gloves', { atk: 12, crit: 5 }), GD('w_r3', '원소 주문서', 0, 1, 'scroll', { atk: 14, spd: 3 }),
+  GD('w_l1', '결정의 대검', 0, 2, 'weapon', { atk: 26, fx: 'gauge' }, '전투 시작 때 필살 게이지 30%'), GD('w_l2', '용 사냥꾼의 장갑', 0, 2, 'gloves', { atk: 22, crit: 8, fx: 'critdmg' }, '치명타 피해 +30%'),
+  GD('a_c1', '가죽 갑옷', 1, 0, 'armor', { hp: 8, def: 6 }), GD('a_c2', '가죽 투구', 1, 0, 'helmet', { hp: 10, def: 3 }), GD('a_c3', '가죽 신발', 1, 0, 'shoes', { hp: 6, def: 4, spd: 1 }),
+  GD('a_r1', '강철 갑옷', 1, 1, 'armor', { hp: 16, def: 12 }), GD('a_r2', '강철 투구', 1, 1, 'helmet', { hp: 20, def: 6 }), GD('a_r3', '바람의 신발', 1, 1, 'shoes', { hp: 12, def: 8, spd: 3 }),
+  GD('a_l1', '수호 거신의 갑옷', 1, 2, 'armor', { hp: 26, def: 18, fx: 'shield' }, '전투 시작 때 보호막 15%'), GD('a_l2', '탑 주인의 투구', 1, 2, 'helmet', { hp: 30, def: 12, fx: 'guard' }, '받는 피해 −10%'),
+  GD('x_c1', '구리 반지', 2, 0, 'ring', { spd: 3, crit: 2 }), GD('x_c2', '행운 부적', 2, 0, 'exp_charm', { spd: 2, crit: 4 }), GD('x_c3', '여행자의 반지', 2, 0, 'ring', { spd: 4 }),
+  GD('x_r1', '은 반지', 2, 1, 'ring', { spd: 6, crit: 4 }), GD('x_r2', '정령 부적', 2, 1, 'exp_charm', { spd: 4, crit: 8 }), GD('x_r3', '질풍의 반지', 2, 1, 'ring', { spd: 8 }),
+  GD('x_l1', '천공의 반지', 2, 2, 'ring', { spd: 10, crit: 8, fx: 'killgauge' }, '적을 쓰러뜨리면 필살 게이지 +20%'), GD('x_l2', '세계수의 부적', 2, 2, 'exp_charm', { spd: 8, crit: 6, hp: 8, fx: 'regen' }, '자기 턴마다 체력 3% 회복'),
+];
+export const GEAR: Record<string, GearDef> = Object.fromEntries(GEARS.map((g) => [g.id, g]));
+export const SLOT_NAME = ['무기', '방어구', '액세서리'];
+export const GEAR_GRADE_NAME = ['일반', '희귀', '전설'];
+
+/** 모든 숫자 (PRD 의 임시값) */
+export const K = {
+  team: 4, lvCap: [20, 40, 60, 80], maxTr: 5, maxPlus: 5,
+  gradeMul: [100, 125, 150], stageMul: [100, 115, 132, 152],
+  /** 레벨마다 체력 · 공격 +8%, 방어 +4% (1레벨 기준) */
+  lvHp: 8, lvDef: 4,
+  edge: 20, critBase: 5, critMul: 150,
+  /** 턴: 속도 100 이 한 바퀴(10틱)에 한 번. 30턴이 지나면 패배, 15턴 안이면 별 */
+  ready: 1000, roundTicks: 10, limit: 30, fastRounds: 15,
+  gaugeHit: 25, gaugeHurt: 10, skillCd: 3, poisonCap: 5, poisonTurns: 3, slowPct: 30, atkdnPct: 20, burnPct: 30,
+  /** 적 능력치 배율(%) · 보스 체력 · 중간 대장 */
+  eHp: 70, eAtk: 105, bossHp: 165, bossAtk: 110, bigHp: 200, bigAtk: 115,
+  // ── 뽑기 ──
+  pullC: 30, pullG: 20, pityC: 50, pityG: 40,
+  /** 캐릭터: 10000 중 보스 300 · 기사 1700 · 몬스터 8000. 장비: 전설 500 · 희귀 2500 · 일반 7000 */
+  rateBoss: 300, rateKnight: 1700, rateGL: 500, rateGR: 2500,
+  // ── 성장 ──
+  lvGold: 50, fuseGold: 5000, trGold: 30000, stoneGold: 2000,
+  sellGold: [500, 3000, 10000], sellExp: [10, 40, 100],
+  // ── 스테이지 보상 ──
+  firstDia: 20, firstBossDia: 50, starDia: 10, dropPct: 10,
+  sweepDay: 5, sweepBuyDia: 10, sweepBuyN: 5, sweepBuyMax: 3,
+  dgDay: 2, dgTiers: 10, towerOpen: 20, dgOpen: 10, gearOpen: 5,
+  // ── 도감 · 미션 ──
+  dexDia: 10, dexBonus: 2,
+  dmDia: 3, dmAll: 5, wmDia: 25, wmTickets: 2, dmXp: 10, wmXp: 50, passXp: 70, passLv: 30,
+  mailDays: 30, newbieDays: 14,
+  // ── 상점 (해피코인) ──
+  diaPacks: [[30, 30], [100, 110], [300, 345], [500, 600]] as [number, number][],
+  subN: { coin: 49, now: 50, day: 5, sweep: 5, dg: 0 }, subP: { coin: 99, now: 100, day: 10, sweep: 10, dg: 1 },
+  subDays: 30, subMaxDays: 90, passN: 99, passP: 149,
+  pkgFirst: { coin: 33, dia: 100, tc: 10, gold: 20000, exp: 200 },
+} as const;
+
+/** 지역 7곳 */
+export interface Region { name: string; mobs: [string, string, string]; boss: string; story: string }
+export const REGIONS: Region[] = [
+  { name: '초원', mobs: ['m_slime', 'm_rabbit', 'm_bee'], boss: 'b_slime', story: '깨져 흩어진 원소 결정 조각을 찾아 길을 나선다.' },
+  { name: '숲', mobs: ['m_mushroom', 'm_treant', 'm_boar'], boss: 'b_treant', story: '조각의 기운에 숲이 사나워졌다.' },
+  { name: '동굴', mobs: ['m_bat', 'm_spider', 'm_droplet'], boss: 'b_serpent', story: '지하 호수에 가라앉은 조각을 대뱀이 지킨다.' },
+  { name: '사막', mobs: ['m_scorpion', 'm_sand_lizard', 'm_mummy'], boss: 'b_sphinx', story: '스핑크스가 조각을 모으는 검은 기사를 이야기한다.' },
+  { name: '설산', mobs: ['m_snow_wolf', 'm_ice_golem', 'm_yeti'], boss: 'b_dragon', story: '검은 기사의 흔적을 쫓아 설산을 오른다.' },
+  { name: '화산', mobs: ['m_lava_slime', 'm_fire_lizard', 'm_imp'], boss: 'b_fallen', story: '검은 기사의 정체가 드러난다.' },
+  { name: '천공의 성', mobs: ['m_armor', 'm_doll', 'm_crow'], boss: 'b_sky', story: '모든 것을 조종한 천공의 군주와의 마지막 싸움.' },
+];
+export const STAGES = 70;
+/** 스테이지 번호 0 … 69 → 지역(1 … 7) · 순서(1 … 10) · 권장 레벨 */
+export const stageRegion = (id: number): number => Math.floor(id / 10) + 1;
+export const stageNo = (id: number): number => (id % 10) + 1;
+export const stageLevel = (id: number): number => id + 1;
+export const stageName = (id: number): string => stageRegion(id) + '-' + stageNo(id);
+export const isBossStage = (id: number): boolean => id % 10 === 9;
+
+/** 전투에 나가는 한 명 (내 캐릭터의 스냅숏 · 적) */
+export interface Spec {
+  c: string; st: number; lv: number; tr?: number;
+  /** 낀 장비 [종류, 강화] */
+  gear?: [string, number][];
+  /** 도감 칸 수 (체력 · 공격 +0.2% 씩) */
+  dex?: number;
+  /** 적: 배율(%) · 보스 · 큰 모습 */
+  hpM?: number; atkM?: number; spdM?: number; boss?: boolean; big?: boolean;
+}
+export interface Stats { hp: number; atk: number; def: number; spd: number; crit: number; fx: string[] }
+const pct = (v: number, p: number): number => Math.floor((v * p) / 100);
+export function statsOf(s: Spec): Stats {
+  const c = CHAR[s.c];
+  const r = ROLE[c.role];
+  const st = Math.min(Math.max(s.st, 1), 4);
+  const lv = Math.max(1, s.lv);
+  let g = { atk: 0, hp: 0, def: 0, spd: 0, crit: 0 };
+  const fx: string[] = [];
+  for (const [id, plus] of s.gear ?? []) {
+    const d = GEAR[id];
+    if (!d) continue;
+    const m = 10 + Math.min(Math.max(plus, 0), K.maxPlus); // 강화마다 +10%
+    g = { atk: g.atk + Math.floor((d.atk * m) / 10), hp: g.hp + Math.floor((d.hp * m) / 10), def: g.def + Math.floor((d.def * m) / 10), spd: g.spd + Math.floor((d.spd * m) / 10), crit: g.crit + Math.floor((d.crit * m) / 10) };
+    if (d.fx) fx.push(d.fx);
+  }
+  const base = (v: number, lvPct: number): number => pct(pct(pct(pct(v, K.gradeMul[c.grade]), K.stageMul[st - 1]), 100 + lvPct * (lv - 1)), 100 + 5 * (s.tr ?? 0));
+  const dex = 1000 + K.dexBonus * (s.dex ?? 0);
+  let hp = Math.floor((pct(base(r.hp, K.lvHp), 100 + g.hp) * dex) / 1000);
+  let atk = Math.floor((pct(base(r.atk, K.lvHp), 100 + g.atk) * dex) / 1000);
+  let def = pct(base(r.def, K.lvDef), 100 + g.def);
+  let spd = pct(r.spd, 100 + g.spd);
+  let crit = K.critBase + g.crit;
+  // 속성 특성 (늘 켜진 것)
+  if (c.elem === 'fire') atk = pct(atk, 110);
+  if (c.elem === 'wind') spd = pct(spd, 110);
+  if (c.elem === 'earth') hp = pct(hp, 110);
+  if (c.elem === 'lightning') crit += 10;
+  if (c.elem === 'gravity') def = pct(def, 110);
+  if (s.hpM) hp = pct(hp, s.hpM);
+  if (s.atkM) atk = pct(atk, s.atkM);
+  if (s.spdM) spd = pct(spd, s.spdM);
+  return { hp: Math.max(1, hp), atk: Math.max(1, atk), def, spd: Math.max(10, spd), crit, fx };
+}
+/** 전투력 (목록 정렬 · 권장 표시용) */
+export const powerOf = (s: Spec): number => { const t = statsOf(s); return Math.floor(t.hp / 5) + t.atk * 3 + t.def * 2 + t.spd; };
+
+/** 앞줄부터 세울 순서: 탱커 → 근접 → 빠른 → 제어 → 지원 → 원거리 */
+const FRONT_ORDER: Role[] = ['tank', 'melee', 'fast', 'control', 'support', 'ranged'];
+export const frontRank = (id: string): number => FRONT_ORDER.indexOf(CHAR[id].role);
+const line = (list: Spec[]): Spec[] => list.slice().sort((a, b) => (a.boss ? -1 : 0) - (b.boss ? -1 : 0) || frontRank(a.c) - frontRank(b.c));
+const mob = (c: string, lv: number, st = 1): Spec => ({ c, st, lv, hpM: K.eHp, atkM: K.eAtk });
+const boss = (c: string, lv: number): Spec => ({ c, st: 1, lv, hpM: Math.floor((K.eHp * K.bossHp) / 100), atkM: Math.floor((K.eAtk * K.bossAtk) / 100), boss: true });
+
+/** 전투의 규칙 (탑 10층마다 하나) */
+export type Rule = '' | 'hard' | 'swift' | 'rage' | 'time' | 'dry';
+export const RULES: Rule[] = ['hard', 'swift', 'rage', 'time', 'dry'];
+export const RULE_NOTE: Record<Rule, string> = { '': '', hard: '단단한 적: 적 체력 1.5배', swift: '날쌘 적: 적 속도 1.4배', rage: '성난 보스: 보스 공격 1.4배', time: '턴 압박: 20턴 안에', dry: '메마른 땅: 회복 절반' };
+export interface Fight { waves: Spec[][]; rule: Rule; boss: boolean }
+const withRule = (waves: Spec[][], rule: Rule): Spec[][] => waves.map((w) => w.map((s) => ({
+  ...s,
+  hpM: rule === 'hard' ? pct(s.hpM ?? 100, 150) : s.hpM,
+  spdM: rule === 'swift' ? 140 : s.spdM,
+  atkM: rule === 'rage' && s.boss ? pct(s.atkM ?? 100, 140) : s.atkM,
+})));
+
+/** 스테이지의 적 (PRD '한 지역의 구성') */
+export function stageFight(id: number): Fight {
+  const r = stageRegion(id), n = stageNo(id), lv = stageLevel(id);
+  const own = REGIONS[r - 1].mobs;
+  const prev = r > 1 ? REGIONS[r - 2].mobs : own;
+  const pick = (i: number): string => own[(n + i) % 3];
+  const st = r >= 5 ? 2 : 1;
+  if (n === 10) return { boss: true, rule: '', waves: [line([mob(pick(0), lv, st), mob(pick(1), lv, st), mob(pick(2), lv, st)]), line([boss(REGIONS[r - 1].boss, lv), mob(pick(1), lv, st), mob(pick(2), lv, st)])] };
+  if (n === 5) {
+    const big: Spec = { ...mob(pick(0), lv, st), hpM: Math.floor((K.eHp * K.bigHp) / 100), atkM: Math.floor((K.eAtk * K.bigAtk) / 100), big: true };
+    return { boss: false, rule: '', waves: [line([mob(pick(1), lv, st), mob(pick(2), lv, st), mob(pick(0), lv, st)]), line([big, mob(pick(1), lv, st), mob(pick(2), lv, st)])] };
+  }
+  if (n < 5) {
+    const a = n >= 3 ? 3 : 2;
+    return { boss: false, rule: '', waves: [line(Array.from({ length: a }, (_, i) => mob(pick(i), lv, st))), line(Array.from({ length: a + 1 > 4 ? 4 : a + 1 }, (_, i) => mob(pick(i + 1), lv, st)))] };
+  }
+  // 6 ~ 9: 세 번 몰려오고 앞 지역 몬스터가 섞인다
+  return { boss: false, rule: '', waves: [
+    line([mob(pick(0), lv, st), mob(pick(1), lv, st), mob(prev[n % 3], lv, st)]),
+    line([mob(pick(1), lv, st), mob(pick(2), lv, st), mob(prev[(n + 1) % 3], lv, st)]),
+    line([mob(pick(2), lv, st), mob(pick(0), lv, st), mob(pick(1), lv, st), mob(prev[(n + 2) % 3], lv, st)]),
+  ] };
+}
+/** 끝없는 탑 f층 (1 …): 5층마다 보스, 10층마다 규칙 */
+export const towerLevel = (f: number): number => 12 + f * 4;
+export const towerRule = (f: number): Rule => (f % 10 === 0 ? RULES[(f / 10 - 1) % RULES.length] : '');
+export const towerBoss = (f: number): string => BOSSES[(f / 5 - 1) % BOSSES.length];
+export function towerFight(f: number): Fight {
+  const lv = towerLevel(f);
+  const st = f >= 40 ? 3 : f >= 15 ? 2 : 1;
+  const m = (i: number): Spec => mob(MOBS[(f * 7 + i * 3) % MOBS.length], lv, st);
+  const rule = towerRule(f);
+  if (f % 5 === 0) return { boss: true, rule, waves: withRule([line([m(0), m(1), m(2)]), line([boss(towerBoss(f), lv), m(3), m(4)])], rule) };
+  return { boss: false, rule, waves: withRule([line([m(0), m(1), m(2)]), line([m(3), m(4), m(5), m(6)])], rule) };
+}
+/** 일일 던전: 0 골드 · 1 경험치 · 2 장비 */
+export const DG = [
+  { name: '골드 던전', boss: 'b_giant', days: [1, 4, 0], note: '골드' },
+  { name: '경험치 던전', boss: 'b_guardian', days: [2, 5, 0], note: '경험치 물약' },
+  { name: '장비 던전', boss: 'b_tower', days: [3, 6, 0], note: '강화석 · 장비' },
+] as const;
+export const dgLevel = (tier: number): number => tier * 8;
+export function dgFight(kind: number, tier: number): Fight {
+  const lv = dgLevel(tier);
+  const st = tier >= 8 ? 3 : tier >= 4 ? 2 : 1;
+  const m = (i: number): Spec => mob(MOBS[(kind * 5 + tier * 3 + i * 4) % MOBS.length], lv, st);
+  return { boss: true, rule: '', waves: [line([m(0), m(1), m(2), m(3)]), line([boss(DG[kind].boss, lv), m(4), m(5)])] };
+}
+
+/** 하루 · 주: 하루는 한국 시각 새벽 5시(UTC+4시간의 날짜), 한 주는 월요일에 바뀐다 */
+export const DAY_MS = 86_400_000;
+export const dayOf = (ms: number): number => Math.floor((ms + 4 * 3_600_000) / DAY_MS);
+/** 0 일 · 1 월 … 6 토 */
+export const dowOf = (day: number): number => (((day + 4) % 7) + 7) % 7;
+export const weekOf = (day: number): number => Math.floor((day + 3) / 7);
+export const seasonOf = (week: number): number => Math.floor(week / 4);
+/** 이번 주 픽업 보스 (10주에 한 바퀴) */
+export const pickupOf = (week: number): string => BOSSES[((week % BOSSES.length) + BOSSES.length) % BOSSES.length];
