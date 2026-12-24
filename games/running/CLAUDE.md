@@ -1,14 +1,88 @@
 # 시아레이스 (games/running)
 
-This file holds what is specific to this game. The repository-wide rules (deploy, SQL conventions, shared/*.js, adding a game) are in the root `CLAUDE.md`.
+Game-specific notes. Repository-wide rules (deploy, SQL conventions, `shared/*.js`, adding a game) are in the root `CLAUDE.md`. The spec with all numbers is `PRD.md` (Korean).
 
-## Notes
+## What it is
 
-- 레이스 is single-player since 2026-11-23 (room play removed): the first screen is 오늘의 도전 (`src/net/solo.ts`, `race_go` → on finish one call to the `race-finish` Edge Function, see below), me + AI, plus the day's 1st-place ghost replayed from recorded press steps (`src/game/ghost.ts`, table from `095_race_ghost.sql`, stored by the server from the verified press log since `182`; the receiving device still re-plays and drops it if off by >10ms). Weekly ranking `096_race_weekly.sql` is filled by a trigger when `race_runs.daily_day` is set. Tiers on the 최고 기록 tab are 1st/2nd/3rd one person each.
-- Runner art (`src/scenes/RaceScene.ts` `poseSide`, constants in `src/scenes/art.ts`): the shared side-view sheets `shared/images/side/<id>.png` (960×384, 192px cells 5×2, facing right; loaded at runtime from `sideUrl` in `src/assets.ts`, not copied), drawn with the feet (cell y 186) on the lane floor and the standing height (168, snake 151) at 74% of the lane. Cells: 출발 전 = idle (준비·GO = run4 crouch) · 달리기 = `SIDE_RUN` (run1→run4→run2→run3→run4→run2, advanced by distance: one step ≈ 0.55 × height = 3 cells) · 점프 = jumpUp then jumpDown · 슬라이딩 = run4 then hurt tilted back and squashed low · 넘어짐/미끄러짐 = hurt (forward / backward tilt), idle while getting up · 골인 = idle ↔ jumpUp hops · 실격 = idle grey. The ghost and AI use the same sheets. If a sheet fails to load the scene falls back to the old way (one full-body picture `shared/images/zodiac/full/<id>.png` moved by code); menus still show the full-body pictures. Only the drawing changed — sim/judgement untouched.
-- **Server-verified results (`182_race_verify.sql`, Edge Function `race-finish`, rules once in `supabase/functions/_shared/race/`)**: `sim.ts` (fixed tick 1/120 s; only + − × ÷ / min / max / round on doubles, so browser and Deno agree bit for bit — do not add transcendental functions), `track.ts`, `rng.ts`, `constants.ts` (rule values; client-only AI / reaction / character values stay in `src/game/constants.ts`, which re-exports the rule ones), `daily.ts` (day → track), `verify.ts` (`RACE_RULES`, `parsePresses`, `replayPresses`, `verifyRun({ rules, day, presses, ms })`). `src/game/{sim,track,rng}.ts` are re-export shims. The device records only presses that took effect (`GhostRecorder`, max 400; ghost ≤ 200) and sends `{ rules, room, round, day, char, ms, presses }` (`api.finish`); the function re-plays on the day's track, rejects unless the replay equals `ms`, then `race_finish_verified` (service role) does what `race_submit` + `race_daily_submit` + `race_ghost_submit` did, in one transaction (ghost = the verified press log, written before `daily_day` so the weekly trigger sees its character). Those three old RPCs are revoked from anon/authenticated. Time window: ms ≤ elapsed since GO + 400 ms, at most 2 min late. Bump `RACE_RULES` and `_race_rules()` together when the same presses would give a different time. `?local=1` runs the same `verifyRun` on the device. The result screen shows `기록 확인 중…` until the answer; 5xx / network → retried 3×, 4xx → '서버에 기록을 올리지 못했어요'. 'old rules' (409, the tab's `RACE_RULES` is older than the server's) → `record.outdated` → the result line says '새 버전이 나왔어요 — 새로고침해 주세요' and `src/ui/outdated.ts` opens a reload dialog once (same approach as 맞고's `showOutdated`: reload with `?v=<time>`).
-- **하루 미션** (`20261208071445_race_missions.sql`, shared framework in the root CLAUDE.md; the `_mission_const` 'race' row comes from a shared migration — until it exists `race_finish_verified` skips missions). Table `supabase/functions/_shared/race/missions.ts` (game id `race`, 15 rows; stats runs = finishes · jumps · slides · boosts · dodged = 15 hazards − falls · clean = no-fall finish · fast ≤ 30 s · rocket ≤ 27 s — 33 / 30 s before rules 2, no max stats; the seconds live only in `missions.ts` `FAST_MS` / `ROCKET_MS` and the no-`p_stats` fallback in `race_finish_verified`, the SQL pool only has ids / stat keys / counts). `replayPresses` counts the runner's events (`counts`), `verifyRun` returns `stats`, `race-finish` passes `p_stats`, `race_finish_verified` (now with trailing `p_stats jsonb default null`, old 8-arg version dropped) calls `_mission_add('race')` for every verified finish and returns `missions`. Screen: lobby card `#mis` under 랭킹/방법 (`src/ui/missions.ts`), in-race toast from `RaceGame.missionStats()` (badge tally = same counts), result card/line `#mis-box` from `race.missions`. Local mode keeps progress on the device (`siarace:missions:<uid>`, `addRun`). Tests `tests/missions.test.ts`.
-- **처음 온 사람 돕기** (2026-12-10 첫 3분 검토, screen only — sim / verify / SQL untouched, no `RACE_RULES` bump): `src/game/coach.ts` counts finished runs per user on the device (`siarace:finishes:<uid>`, added on the result screen); a *beginner* = no finish there and no server best (`isBeginner`). In `src/ui/raceView.ts` the start button is greyed '**출발! 뒤에**' during 제자리에 / the count and becomes a blinking '출발!' at GO; a press before GO shows '아직이에요!' during 제자리에 (always ignored anyway) and during the count **for beginners only** (others get 부정 출발, see 규칙 2 below); 1.2 s after GO without a start the cut-in says '눌러서 출발!'; while running, the hint under the buttons is the obstacle guide (keys only on non-touch), and for beginners the 슬라이딩 button blinks when the next hazard within 8 m is a low bar (which button only — a "press now" timing cue was measured with a novice bot and rejected: it helps only one reaction-time band and makes quick and slow reactors fall more). Result screen: `adviceLines` (late start > 1 s, falls with time lost per kind from `RaceGame.hits`, the tip for the most-hit kind, why a 미완주 ended); '⚡ 반응 신기록' is not shown for a start later than 1 s. Tests `tests/coach.test.ts`.
-- **규칙 2 — 달리기 실력 (2026-12-13, `RACE_RULES` 1 → 2, `_race_rules()` 2, migration `20261213004849_race_skill.sql`)**: before this a clean run always gave the same time (5 m/s flat, jumps cost nothing), so only the start reaction separated players (bots: expert 28.44 s vs average 28.87 s). Now a **speed level (combo)** in `sim.ts`: clearing a hazard (hurdle · banana · log by jump, low bar by slide) with takeoff distance ≤ `PERFECT_TIME` (0.15 s) × closing speed (log: + its rolling speed) → on landing / slide end `perfect` event, `combo` +1 (max `COMBO_MAX` 8); top speed = `TOP_SPEED` + `combo` × `COMBO_STEP` (0.15) → 5 … 6.2 m/s. A fall → 0; entering mud on the ground → −1; a jump / slide that passed over nothing → −1 on landing (`waste`); a non-perfect clear keeps the level. Only + − × ÷ min/max, distances compared as `d ≤ t × v` (no division). `MIN_VALID_MS` / `_race_const('min_ms')` / `race_records` check 27000 → 22000 (flawless bot best ≈ 23.4 s). `scripts/skill-sweep.ts [days]` (`node --experimental-strip-types`) prints average / best / worst per bot skill: 고수 24.7 · 잘함 25.3 · 보통 28.1 · 초보 30.3 s (rules 1: 28.4 · 28.6 · 28.9 · 30.8). Screen: `RunnerView.combo`, track-corner pill `#spd` '⚡ 속도 N단', head pill '퍼펙트! ⚡N단' (+ sparkles, `blockCombo` rising pitch) / '헛점프 · 속도 ↓' / '진흙! 속도 ↓', result line '⚡ 퍼펙트 N번 · 최고 속도 N단 · 헛점프 N번' (`RaceGame.skill()`, tally `perfects` · `wastes`), ❓ 방법 rows. Old data: records / daily / weekly stay (clean play is faster under rules 2, so old times rarely block — a sloppy run with wasted jumps can be a little slower); ghosts now carry `rules` in their jsonb, `race_ghost_top` only returns ghosts of the current rules (the device re-plays anyway and would drop old ones), and a day's old-rules ghost is replaced by the next verified run even if slower. Missions: `fast` 33 → 30 s, `rocket` 30 → 27 s (same mission ids; `_mission_const` unchanged). AI (device only, not in the rules): finish range 33–37.5 → `AI_FINISH_MIN` 24.5 – `AI_FINISH_MAX` 31 s; `makeAiPlan` gives each slot a target in that range and tunes fail ↔ clear ↔ perfect (`plan.perfect`, `AI_PERFECT` 0.5 at first; perfect = take off at half the perfect distance) until within ±0.4 s (150 seeds × 3 slots: 24.55 / median 27.77 / 31.00 s).
-- **출발 카운트 3 · 2 · 1 · 출발! (same bump)**: `race_go` now sets GO = `ready_at` + `_race_const('count_ms')` 3000 (was 1–3 s random; client `COUNT_MS` in `api.ts`, `COUNTDOWN` in constants, local mode the same). `RaceGame.countdown()` = 3/2/1 between readyAt and GO; the cut-in shows the big number (`raceReady` beep each), then '출발!' (`raceGo`). The sim is untouched: step 1 is still the first tick after GO. A press during the count = **부정 출발** (no more 실격): `RaceGame.falseStart`, a start press is queued at GO + `FALSE_START_PENALTY` 0.5 s (step 60) and recorded like any start, presses before that are ignored — device-enforced like the old foul (pre-GO presses never reach the log), so the server replay simply sees the later start. Beginners still get '아직이에요!' instead (ignored, no penalty). `foul()` stays in sim for tests only.
-- Commands: `npm test` (incl. `tests/verify.test.ts` tamper cases), `npm run pgcheck -- <pg folder>` (PGlite with `@electric-sql/pglite` ≥ 0.4: all migrations, race_go → verify → race_finish_verified, records / daily / weekly / ghost / coin / cat progress, rejections, old RPCs revoked).
+A portrait, single-player 146 m obstacle sprint (Phaser 3). One mode: 오늘의 도전 — everyone runs the same track that day, 4 lanes = me + the day's 1st-place ghost + 2 AI (3 AI when there is no ghost). Two buttons (jump / slide). The time is re-played and verified by the `race-finish` Edge Function. The server-side game id is `race` (`running` is only the folder name and the `_daily_record` key).
+
+## Folder map
+
+| Path | What |
+|---|---|
+| `src/main.ts` | boot: login, presence (`race-lobby`, max 30), cat unlock |
+| `src/ui/menus.ts` · `result.ts` · `raceView.ts` | lobby / character pick, result screen, race screen |
+| `src/race/game.ts` | `RaceGame`: one race (fixed-step loop, countdown, false start, tallies, finish upload) |
+| `src/scenes/RaceScene.ts` · `art.ts` | Phaser drawing only (`poseSide`, effects, code-drawn fallback art) |
+| `src/net/solo.ts` · `api.ts` · `world.ts` | open a round (`race_go`), Supabase / local API, shared-module loaders |
+| `src/game/` | device-only logic (AI, ghost, lineup, badges, reaction, coach, cat unlock); `constants.ts` re-exports the rule constants. `sim.ts` · `track.ts` · `rng.ts` · `daily.ts` are re-export shims |
+| `supabase/functions/_shared/race/` | the rules, shared with the server: `sim.ts`, `track.ts`, `rng.ts`, `constants.ts`, `daily.ts` (day → track), `verify.ts`, `missions.ts`. Edge Function: `supabase/functions/race-finish/index.ts` |
+
+## Commands
+
+```bash
+npm run dev      # port 5290 (strict) → http://localhost:5290/games/running/?local=1
+npm test         # vitest; timeouts / workers come from scripts/vitest-load.ts (no per-test timeout args)
+npm run build    # tsc --noEmit && vite build
+npm run pgcheck -- <pg folder> [migrations folder]
+node --experimental-strip-types scripts/skill-sweep.ts [days=30]
+```
+
+- `pgcheck` (`scripts/pg-check.ts`) needs `@electric-sql/pglite` ≥ 0.4 installed in `<pg folder>`. It applies all migrations, runs `race_go` → verify → `race_finish_verified`, and checks every table it writes, the rejections, and that the old RPCs are revoked.
+- `skill-sweep` prints finish times per bot skill (balance check only).
+- `tests/sql.test.ts`, `unlock.test.ts`, `missions.test.ts` compare device constants with the SQL; `verify.test.ts` holds the tamper cases.
+
+## URL flags and debug handles
+
+- `?local=1` — no login, no Supabase (dev server or localhost only). Runs the same `verifyRun` on the device; ghost / missions / best are kept in localStorage; no rankings.
+- `&name=<text>` — local player name (8 chars).
+- `&cat=0` — cat locked, condition met (shows the buy button). `&cat=cond` — cat locked, condition not met (12/30).
+- `?room=<code>` — old invite links: the param is dropped with a toast.
+- `window.__race` — the running `RaceGame` (inspection).
+- localStorage `siarace:{best150,react,finishes,missions}:<uid>`, `siarace:ghost:<uid>:<day>`; sessionStorage `siarace:cid`.
+
+## Server side
+
+Flow: `race_go(room)` (room key `daily` + 8 chars; GO = ready + 3000 ms) → run → `race-finish` receives `{ rules, room, round, day, char, ms, presses }` (`api.finish`) → re-plays the presses on the day's track (`verifyRun`) and rejects unless the replay equals `ms` → `race_finish_verified` (service role) writes everything in one transaction: `race_runs`, `race_records`, 해피코인, cat play count, the day's ghost, `daily_day`, `_daily_record('running')`, `_mission_add('race')`.
+
+- **Rules version**: `RACE_RULES` (`verify.ts`) = `_race_rules()` (SQL) = **2**. Bump both when the same presses would give a different time (any change to `sim.ts`, `track.ts`, `daily.ts` or the rule constants). Ghosts carry `rules`; `race_ghost_top` returns only current-rules ghosts. A 409 `old rules` opens the reload dialog (`src/ui/outdated.ts`).
+- The ghost is the verified press log (≤ 200 presses; the receiving device re-plays it and drops it if off by > 10 ms). It is written **before** `daily_day`, because the weekly trigger fired by `daily_day` reads the ghost's character.
+- Time window: `ms` ≤ elapsed since GO + 400 ms, and at most 2 min late. Valid range 22000–90000 ms.
+- Upload: 5xx / network is retried 3 times; a 4xx is final.
+
+Latest definition of each SQL object (never edit a pushed file; add a new migration on top of the latest):
+
+| Object | File |
+|---|---|
+| `_race_rules`, `_race_const`, `race_go`, `race_finish_verified` (9 args, `p_stats` last), `race_ghost_top`, `race_records` min check 22000 | `20261213004849_race_skill.sql` |
+| views `race_ranking`, `race_weekly_ranking`; `race_weekly_last_top` | `20261210133708_ranking_no_admin.sql` |
+| `race_weekly` table, `_race_week`, triggers `race_runs_weekly` / `race_ghosts_weekly` | `096_race_weekly.sql` |
+| `race_ghosts` table | `095_race_ghost.sql` |
+| `race_records`, `race_rounds`, `race_runs` tables, `race_now` | `029_race.sql` |
+| `_cat_progress_race` (30 finished runs) | `072_cat_versus.sql` |
+| `_mission_const('race')` row — shared function, redefined by every game that adds missions; grep for the newest file | `20261223080556_hduel.sql` at the time of writing |
+| `race_submit`, `race_daily_submit`, `race_ghost_submit` | revoked from anon / authenticated in `182_race_verify.sql` — dead paths |
+
+## Invariants and gotchas
+
+- **Determinism**: the sim runs on a fixed tick of 1/120 s and uses only + − × ÷, min, max, round on doubles, so browser and Deno agree bit for bit. No transcendental functions; compare distances as `d ≤ t × v` instead of dividing. All randomness through the seeded `rng.ts`.
+- Rule values live in `_shared/race/constants.ts`; device-only values (AI, reaction, false-start penalty) in `src/game/constants.ts`.
+- The device records only presses that took effect (`GhostRecorder`, max 400; a ghost needs ≤ 200). Pre-GO presses never reach the log, so the false-start penalty (auto start at GO + 0.5 s = step 60) is device-enforced and the server simply sees a later start. `foul()` in `sim.ts` is kept for tests only.
+- Mission seconds (`FAST_MS` 30 s, `ROCKET_MS` 27 s) live in `missions.ts` and in the no-`p_stats` fallback inside `race_finish_verified`.
+- Values that must match SQL: `COUNT_MS` (`api.ts`) and `COUNTDOWN` = `_race_const('count_ms')` 3000; `CAT_NEED` (`unlock.ts`) = 30; `MIN_VALID_MS` = `_race_const('min_ms')` = the `race_records` check.
+- Beginner help (`coach.ts`: no finish on this device and no server best) is screen-only. A "press now" timing cue was measured with a novice bot and rejected (it made quick and slow reactors fall more). Do not re-add it.
+- Effects (camera shake, boost speed lines, zoom punch, confetti, counting-up time) are presentation only and are skipped under `prefers-reduced-motion` (`CALM` in `RaceScene.ts`). They must not touch `RaceGame` timing.
+- Playwright (E2E, `e2e/tests/games.ts`): no endless transform animation on a clickable element — it never becomes "stable". The start button pulses with `box-shadow` (`btn-pulse`) for this reason.
+
+## Art and sound
+
+- Runners: shared side-view sheets `shared/images/side/<id>.png` (960×384, 192 px cells, 5×2, facing right), loaded at runtime via `sideUrl` (`src/assets.ts`), not copied. Cells `SIDE`, run cycle `SIDE_RUN`, feet y 186 and standing height 168 (snake 151) are in `src/scenes/art.ts`. If a sheet fails to load, the scene falls back to the full-body picture `shared/images/zodiac/full/<id>.webp` moved by code.
+- Race art `public/art/<name>.webp` (`ART_FILES` in `src/assets.ts`). `flag.png` and `log.png` stay PNG because `games/walk` imports them. Each has a code-drawn fallback in `ensureArt` (`art.ts`).
+- Sources: SpriteCook. Asset ids and which sheet became which file are in `spritecook-assets.json`; the uncut sheets are in `art/` (`obs.png` 3×2, `fx.png` 4×2, …). There is no slicing script in the repo.
+- Sound: effects through `shared/sound.js` (`src/ui/sfx.ts`); music from the shared files `shared/audio/bgm/running/main|boss.mp3` and `common/win|lose.mp3` (`src/ui/music.ts`). Settings keys `sia:sound`, `sia:bgm`.
+
+## Ship together
+
+- Rule change → `RACE_RULES` + a migration bumping `_race_rules()` (and `min_ms` if the fastest possible time moves) + the `race-finish` deploy, in one push.
+- `missions.ts` rows ↔ `_mission_const('race')`.
+- `api.finish` payload ↔ `race-finish/index.ts` ↔ `race_finish_verified` arguments.
