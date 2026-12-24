@@ -706,7 +706,7 @@ describe('맵 4종: 4분 구성이 끝까지 돈다', () => {
       expect(r.codex.bosses).toEqual(m.bosses.map((b) => b.id));
       // 엽전 배율: 같은 닢이라도 뒤 맵일수록 더 받는다
       expect(m.coinMul).toBe([1, 1.5, 2, 2.5][MAP_INDEX[m.id]]);
-    }, 120000);
+    });
 
     it(`${m.name}: '보통 실력' 정책으로 한 판이 끝까지 돌고, 결과가 서버 상한 안이다`, () => {
       const r = simulate({ seed: 31, char: 'tiger', map: m.id, upgrades: presetUpgrades(22) }, normalPolicy(3));
@@ -716,7 +716,7 @@ describe('맵 4종: 4분 구성이 끝까지 돈다', () => {
       expect(validRun(r)).toBe(true);
       // 내 캐릭터는 한 번도 장애물 안에 들어가지 않았다 (끝난 자리로 확인)
       expect(blocked(r.state.map.terrain, r.state.terrainSeed, r.state.player.x, r.state.player.y, PLAYER.r - 1)).toBe(false);
-    }, 120000);
+    });
   }
 
   it('뒤 맵일수록 요괴가 강하다 (체력·속도)', () => {

@@ -55,7 +55,7 @@ describe('무한 모드: 4분까지는 4분 모드와 같다', () => {
     const a = play('normal');
     expect(a.length).toBeGreaterThan(3);
     expect(play('endless')).toEqual(a);
-  }, 60_000);
+  });
 
   it('4분까지는 추가 배율이 1이고, 4분 모드는 언제나 1이다', () => {
     const e = createRun({ seed: 1, char: 'rat', map: 'field', mode: 'endless' });
@@ -98,7 +98,7 @@ describe('무한 모드: 4분 뒤', () => {
     expect(sum.cleared).toBe(false);
     expect(sum.time).toBe(Math.floor(s.time));
     expect(sum.time).toBeGreaterThan(RUN_SEC);
-  }, 60_000);
+  });
 
   it('4분 모드는 예전 그대로: 최종 보스를 잡으면 클리어, 생존 시간은 4분에서 멈춘다', () => {
     const s = createRun({ seed: 3, char: 'ox', map: 'field', numbers: false, startAt: RUN_SEC - 2 });
@@ -173,7 +173,7 @@ describe('무한 모드: 4분 뒤', () => {
     const again = spawnBoss(s, BOSS_INDEX[FIELD.bosses[2].id], 300, 0)!;
     killEnemy(s, again, true);
     expect(s.phase).toBe('play');
-  }, 60_000);
+  });
 
   it('떼 이벤트도 40초마다 번갈아 다시 온다', () => {
     const s = createRun({ seed: 9, char: 'ox', map: 'field', mode: 'endless', numbers: false, startAt: RUN_SEC + 1 });
@@ -188,7 +188,7 @@ describe('무한 모드: 4분 뒤', () => {
     });
     expect(swarms.length).toBe(3);
     swarms.forEach((t, i) => expect(t).toBeCloseTo(RUN_SEC + (i + 0.5) * ENDLESS.swarmEvery, 1));
-  }, 60_000);
+  });
 
   it('요괴 수 상한(300)과 풀 크기(340)는 그대로 지킨다 (잡지 않고 10분까지 버텨도)', () => {
     const s = createRun({ seed: 5, char: 'ox', map: 'underworld', mode: 'endless', numbers: false, startAt: 400 });
@@ -207,7 +207,7 @@ describe('무한 모드: 4분 뒤', () => {
     expect(maxAll).toBeLessThanOrEqual(LIMIT.enemyPool);
     expect(s.enemies.items.length).toBe(LIMIT.enemyPool);
     expect(s.phase).toBe('play');
-  }, 60_000);
+  });
 
   it('엽전은 맵별 상한에서 멈춘다 (4분 모드에는 상한이 없다)', () => {
     const e = createRun({ seed: 1, char: 'rat', map: 'field', mode: 'endless' });
@@ -267,7 +267,7 @@ describe('무한 모드: 4분 뒤', () => {
     expect(a.time).toBeGreaterThan(RUN_SEC + 29);
     expect(b.fp).toBe(a.fp);
     expect(b.real).toBeLessThan(a.real * 0.62);
-  }, 60_000);
+  });
 
   it("'보통 실력'으로 돌린 무한 모드 판은 끝없이 버티지 못하고, 서버 상한 안이다 (강화 49, 들판)", () => {
     for (let i = 0; i < 2; i++) {
@@ -280,7 +280,7 @@ describe('무한 모드: 4분 뒤', () => {
       expect(validRun(r)).toBe(true);
       expect(rejectReason(r, r.time)).toBe(null);
     }
-  }, 120_000);
+  });
 });
 
 describe('무한 모드의 규칙 (서버 044 · 045 와 같다)', () => {
