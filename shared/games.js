@@ -101,6 +101,9 @@ export const GAMES = [
   // 1:1 대결: 판이 끝나면 입력 기록을 서버가 다시 돌린다 (hduel-finish). 상대는 AI 또는 다른 사람이 저장한 덱
   { id: 'hduel', name: '엘리멘탈 듀얼', desc: '네 원소의 기사와 보스 5장으로 덱을 짜고, 소환하고 합쳐 겨루는 1:1 대결 · 세로 화면 · 1인용',
     path: 'games/hduel/', image: 'shared/images/card-hduel.png', open: false, channels: ['hduel-lobby'] },
+  // 가챠 RPG: 상태를 서버가 계산한다 (hsummon-action). 해피코인은 쓰기만 한다 (판 기록 sia_coin_logs 없음 → plays: [])
+  { id: 'hsummon', name: '해피소환사', desc: '엘리멘탈 나이츠의 기사 · 보스 · 몬스터 41종을 뽑아 4명 팀으로 싸우는 턴제 RPG · 세로 화면 · 1인용',
+    path: 'games/hsummon/', image: 'shared/images/card-hsummon.png', open: false, channels: ['hsummon-lobby'], plays: [] },
   // 다른 저장소의 게임(Godot 브라우저판): 랭킹 · 해피코인은 없다 (tabs: [])
   { id: 'knights', name: '엘리멘탈 나이츠', desc: '네 원소의 기사가 되어 함께 사냥하고 겨루는 온라인 RPG · 가로 화면 · 파티 · 결투 · 기사단',
     path: 'games/knights/', image: 'shared/images/card-knights.png', open: false, channels: ['knights-lobby'], tabs: [], plays: [] },
@@ -118,7 +121,7 @@ export const GAMES = [
  *   다른 묶음처럼 누르면 #g=elemental 로 세 게임이 나온다. 보이는(열린) 게임이 하나뿐이면 그 게임 카드처럼 그리고 바로 게임으로 간다.
  */
 export const GROUPS = [
-  { id: 'elemental', icon: '🔮', name: '엘리멘탈', top: true, games: ['knights', 'idle', 'hduel'] },
+  { id: 'elemental', icon: '🔮', name: '엘리멘탈', top: true, games: ['knights', 'idle', 'hduel', 'hsummon'] },
   { id: 'cards', icon: '🃏', name: '카드·카지노', image: 'shared/images/group-cards.webp', games: ['matgo', 'casino'] },
   { id: 'rpg', icon: '⚔️', name: '모험·RPG', image: 'shared/images/group-rpg.webp', games: ['twelve', 'tower', 'finger', 'card'] },
   { id: 'action', icon: '🔥', name: '액션·슈팅', image: 'shared/images/group-action.webp', games: ['survival', 'ace', 'charge'] },

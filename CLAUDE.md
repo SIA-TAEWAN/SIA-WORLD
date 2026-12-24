@@ -34,6 +34,7 @@ Server column: `*-finish` = the Edge Function re-plays the device's input log, `
 | `knights` | — | 엘리멘탈 나이츠 | other repository | online RPG (Godot web export; this package only opens it), landscape |
 | `idle` | 5319 | 엘리멘탈 나이츠 키우기 | `idle-action` | 방치형 RPG |
 | `hduel` | 5320 | 엘리멘탈 듀얼 | `hduel-finish` | 1:1 deck duel against AI / saved decks |
+| `hsummon` | 5322 | 해피소환사 | `hsummon-action` (state on the server, battles re-played from the input log; spends 해피코인 only) | gacha RPG: 41 characters, 4-member team, turn-based battles |
 | **모험·RPG** (`rpg`) | | | | |
 | `twelve` | 5297 | 시아열두길 | `twelve-action` | action RPG |
 | `tower` | 5298 | 시아의탑 | `tower-finish` (per floor) | pixel action RPG, 100 floors |
@@ -75,7 +76,6 @@ Server column: `*-finish` = the Edge Function re-plays the device's input log, `
 | `matgo`, `casino` | 5173 (package `games/`) | 시아맞고 · 시아카지노 | `game-action` · `game-timeout` | 맞고, 세븐포커 · 홀덤 · 블랙잭 · 룰렛 |
 
 - 맞고 and 카지노 are **hidden from the main lobby, not closed and not deleted** (owner 2026-12-24): nothing in the lobby shows them (cards, rankings, league banner, feed), and players reach them from the separate page `cards/` (`…/SIA-WORLD/cards/`), which uses the same HAPPY WORLD login. `game_open` is unchanged and the 카지노 주간리그 keeps running. Everything about them is in `docs/card-games.md`.
-- `games/hsummon/` holds only a `PRD.md` (해피소환사, planned); it is not a package and not in `GAMES` yet.
 
 ## Commands
 

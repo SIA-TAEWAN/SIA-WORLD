@@ -1,0 +1,62 @@
+/**
+ * 캐릭터의 모습과 그림 주소. 기사 · 보스는 해피듀얼(games/hduel)의 그림 · 뼈대를, 몬스터 · 배경 · 이펙트 · 아이콘은 키우기(games/idle)의 것을
+ * 빌드 때 가져다 쓴다 (복사하지 않는다). 몬스터의 2 · 3단계 그림과 천공의 성 3종은 아직 없어서 가까운 그림에 크기 · 색만 바꾼다 (ASSETS.md).
+ * 새 그림이 생기면 public/art/units/<id>_<단계>.webp 로 넣으면 그 단계는 그것을 쓴다.
+ */
+import { ELEM_COLOR, ELEM_CSS, FX_ELEM, ICON, RIG_URL, awakenArt, faceOf as duelFace, lookOf as duelLook, type Look } from '../../../hduel/src/board/looks';
+import { CHAR, type Elem } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+
+const url = (g: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(Object.entries(g).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1).replace(/\.(webp|png)$/, ''), v]));
+const MOB = url(import.meta.glob('../../../idle/public/art/mobs/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+const OWN = url(import.meta.glob('../../public/art/units/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+export const FXA = url(import.meta.glob('../../../idle/public/art/fx/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+export const ITEM = url(import.meta.glob('../../../idle/public/art/items/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+export const SKILL_ICON = url(import.meta.glob('../../../idle/public/art/skills/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+const FIELDS = url(import.meta.glob('../../../idle/public/art/fields/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+const TOWER = (Object.values(import.meta.glob('../../../hduel/public/art/fields/tower.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>)[0]) ?? '';
+export { ELEM_COLOR, ELEM_CSS, FX_ELEM, ICON, RIG_URL, awakenArt };
+export type { Look };
+
+/** 제 그림이 없는 천공의 성 3종: 닮은 몬스터에 색을 입힌다 */
+const STAND_IN: Record<string, { img: string; tint: number }> = {
+  m_armor: { img: 'ice_golem', tint: 0xb9a2ff }, m_doll: { img: 'imp', tint: 0xffe98a }, m_crow: { img: 'bat', tint: 0x8f7dff },
+};
+const mobKey = (c: string): string => STAND_IN[c]?.img ?? c.slice(2);
+export function lookOf(c: string, st: number): Look {
+  const own = OWN[c + '_' + st];
+  const d = CHAR[c];
+  if (d.kind !== 'mob') return own ? { img: own, scale: 1 } : duelLook(c, st);
+  if (own) return { img: own, scale: [0.8, 0.95, 1.1][st - 1] ?? 1 };
+  return { img: MOB[mobKey(c)], tint: STAND_IN[c]?.tint, scale: [0.78, 0.92, 1.06][st - 1] ?? 1 };
+}
+/** 맞을 때 · 칠 때의 그림 (몬스터만, 있으면) */
+export const poseOf = (c: string, pose: 'hit' | 'hurt'): string | undefined => (CHAR[c].kind === 'mob' && !OWN[c + '_1'] ? MOB[mobKey(c) + '_' + pose] : undefined);
+/** 카드 · 목록에 쓰는 그림 */
+export function faceOf(c: string, st = 1): string {
+  const d = CHAR[c];
+  if (d.kind === 'mob') return OWN[c + '_' + st] ?? OWN[c + '_1'] ?? MOB[mobKey(c)];
+  if (st >= 4) return awakenArt(c);
+  return OWN[c + '_' + st] ?? duelFace(c);
+}
+/** 색을 입혀 쓰는 그림이면 그 색 (카드에도 입힌다) */
+export const tintOf = (c: string): string => { const t = STAND_IN[c]?.tint; return t === undefined || OWN[c + '_1'] ? '' : '#' + t.toString(16).padStart(6, '0'); };
+export const elemIcon = (e: Elem): string => ICON['el_' + e] ?? '';
+/** 전투 배경: 지역 1 … 6 은 키우기의 들판(먼 그림 + 땅), 천공의 성 · 탑은 탑 그림, 일일 던전은 던전 그림 */
+export interface Bg { far: string; ground?: string }
+export function bgOf(kind: 'stage' | 'tower' | 'dg', id: number): Bg {
+  if (kind === 'dg') return { far: FIELDS['dg_' + (id % 3)] };
+  const region = kind === 'tower' ? 7 : Math.floor(id / 10) + 1;
+  if (region >= 7) return { far: TOWER };
+  return { far: FIELDS[region + '_far'], ground: FIELDS[region + '_ground'] };
+}
+export const allBgUrls = (): string[] => [...Object.values(FIELDS).filter((u) => !/_near/.test(u)), TOWER].filter(Boolean);
+/** 불러 둘 캐릭터 그림 주소 전부 (같은 주소는 한 번) */
+export function allUnitUrls(): string[] {
+  const set = new Set<string>();
+  for (const c of Object.keys(CHAR)) {
+    for (let st = 1; st <= 4; st++) { const l = lookOf(c, Math.min(st, CHAR[c].kind === 'mob' ? 3 : 4)); if (l.img) set.add(l.img); }
+    for (const p of ['hit', 'hurt'] as const) { const u = poseOf(c, p); if (u) set.add(u); }
+  }
+  return [...set];
+}

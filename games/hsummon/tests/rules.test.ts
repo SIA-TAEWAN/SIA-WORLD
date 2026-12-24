@@ -1,0 +1,317 @@
+import { describe, expect, it } from 'vitest';
+import rankingDialog from '../../../shared/ranking-dialog.js?raw';
+import { Battle, autoPlay, replay } from '../../../supabase/functions/_shared/hsummon/battle.ts';
+import { BOSSES, CHAR, CHARS, ELEMS, GEARS, K, MOBS, STAGES, dayOf, dgFight, dowOf, edge, stageFight, statsOf, towerFight, weekOf, type Spec } from '../../../supabase/functions/_shared/hsummon/data.ts';
+import { Rng } from '../../../supabase/functions/_shared/hsummon/rng.ts';
+import { ACH, RuleError, cleanState, dexCount, newState, runAction, sweepMax, type ActionId, type HsState } from '../../../supabase/functions/_shared/hsummon/rules.ts';
+
+const T0 = Date.UTC(2026, 11, 24, 3, 0, 0); // 목요일 정오(한국)
+const DAY = 86_400_000;
+function world(seed = 1) {
+  const rng = new Rng(seed);
+  let s: HsState = newState(T0);
+  let now = T0;
+  let sia = 1000;
+  const act = (a: ActionId, ...args: unknown[]) => {
+    const copy = JSON.parse(JSON.stringify(s)) as HsState;
+    const r = runAction(copy, a, args, { now, rnd: () => rng.next(), sia });
+    s = r.state; sia -= r.spend;
+    return r;
+  };
+  return { act, get s() { return s; }, set s(v: HsState) { s = v; }, get sia() { return sia; }, skip: (ms: number) => { now += ms; }, get now() { return now; } };
+}
+const err = (f: () => unknown): string => { try { f(); } catch (e) { if (e instanceof RuleError) return e.message; throw e; } return ''; };
+const team = (lv: number, st = 1): Spec[] => [{ c: 'k_earth', st, lv }, { c: 'k_fire', st, lv }, { c: 'k_water', st, lv }, { c: 'm_imp', st: Math.min(3, st), lv }];
+
+describe('데이터', () => {
+  it('캐릭터 41종 · 장비 24종 · 원소마다 기사 1 · 보스 1', () => {
+    expect(CHARS.length).toBe(41);
+    expect(MOBS.length).toBe(21);
+    expect(GEARS.length).toBe(24);
+    expect(new Set(CHARS.map((c) => c.id)).size).toBe(41);
+    for (const e of ELEMS) {
+      expect(CHARS.filter((c) => c.elem === e && c.kind === 'knight').length).toBe(1);
+      expect(CHARS.filter((c) => c.elem === e && c.kind === 'boss').length).toBe(1);
+      expect(CHARS.filter((c) => c.elem === e && c.kind === 'mob').length).toBe(e === 'fire' ? 3 : 2);
+    }
+    for (const slot of [0, 1, 2]) expect(GEARS.filter((g) => g.slot === slot).map((g) => g.grade).sort().join('')).toBe('00011122');
+  });
+  it('상성: 강한 상대 둘', () => {
+    expect(edge('fire', 'wind')).toBe(1);
+    expect(edge('fire', 'water')).toBe(-1);
+    expect(edge('fire', 'earth')).toBe(0);
+  });
+  it('능력치: 등급 · 단계 · 레벨이 오를수록 높다', () => {
+    const a = statsOf({ c: 'm_slime', st: 1, lv: 1 });
+    expect(a.hp).toBe(900);
+    expect(statsOf({ c: 'm_slime', st: 2, lv: 1 }).hp).toBeGreaterThan(a.hp);
+    expect(statsOf({ c: 'm_slime', st: 1, lv: 10 }).atk).toBeGreaterThan(a.atk);
+    expect(statsOf({ c: 'b_slime', st: 1, lv: 1 }).hp).toBe(1350);
+    expect(statsOf({ c: 'k_fire', st: 1, lv: 1, gear: [['w_r1', 0]] }).atk).toBeGreaterThan(statsOf({ c: 'k_fire', st: 1, lv: 1 }).atk);
+  });
+  it('하루는 한국 새벽 5시, 주는 월요일에 바뀐다', () => {
+    const d = dayOf(Date.UTC(2026, 11, 23, 19, 59)); // 한국 24일 04:59 → 아직 23일(수)
+    expect(dowOf(d)).toBe(3);
+    expect(dowOf(dayOf(Date.UTC(2026, 11, 23, 20, 0)))).toBe(4);
+    const sun = dayOf(Date.UTC(2026, 11, 27, 12)), mon = dayOf(Date.UTC(2026, 11, 28, 12));
+    expect(dowOf(mon)).toBe(1);
+    expect(weekOf(mon)).toBe(weekOf(sun) + 1);
+  });
+  it('스테이지 70개 · 탑 · 던전의 적이 만들어진다', () => {
+    for (let i = 0; i < STAGES; i++) { const f = stageFight(i); expect(f.waves.length).toBeGreaterThanOrEqual(2); for (const w of f.waves) { expect(w.length).toBeGreaterThan(0); expect(w.length).toBeLessThanOrEqual(4); } }
+    expect(stageFight(9).waves[1][0].c).toBe('b_slime');
+    expect(towerFight(10).rule).toBe('hard');
+    expect(towerFight(5).waves[1][0].boss).toBe(true);
+    expect(dgFight(0, 1).waves[1][0].c).toBe('b_giant');
+  });
+});
+
+describe('전투', () => {
+  it('같은 씨앗 · 같은 입력이면 같은 결과, 다시 돌리기와 같다', () => {
+    for (let seed = 1; seed < 30; seed++) {
+      const f = stageFight((seed * 7) % STAGES);
+      const lv = ((seed * 7) % STAGES) + 1;
+      const a = autoPlay(team(lv), f.waves, seed);
+      const b = autoPlay(team(lv), f.waves, seed);
+      expect(b).toEqual(a);
+      expect(replay(team(lv), f.waves, seed, {}, a.inputs)).toEqual(a.result);
+    }
+  });
+  it('규칙에 맞지 않는 기록은 거절한다', () => {
+    const f = stageFight(0);
+    const a = autoPlay(team(1), f.waves, 5);
+    expect(replay(team(1), f.waves, 5, {}, a.inputs.slice(0, -1))).toBeNull();
+    expect(replay(team(1), f.waves, 5, {}, [...a.inputs, [0, 0]])).toBeNull();
+    expect(replay(team(1), f.waves, 5, {}, a.inputs.map(() => [2, -1]))).toBeNull(); // 게이지 없이 필살기
+    expect(replay(team(1), f.waves, 5, {}, a.inputs.map(() => [0, 99]))).toBeNull(); // 없는 대상
+    expect(replay(team(1), f.waves, 5, {}, 'x')).toBeNull();
+  });
+  it('근접은 앞줄이 서 있으면 앞줄만 고를 수 있다', () => {
+    const b = new Battle([{ c: 'k_fire', st: 1, lv: 50 }], [[{ c: 'm_slime', st: 1, lv: 1 }, { c: 'm_slime', st: 1, lv: 1 }, { c: 'm_imp', st: 1, lv: 1 }]], 1);
+    let u = b.turn()!;
+    while (u.side !== 0) { const [a, t] = b.ai(u); b.act(a, t); u = b.turn()!; }
+    const back = b.units.find((x) => x.side === 1 && x.slot === 2)!;
+    expect(b.legal(u, 0, back.i)).toBe(false);
+    expect(b.legal(u, 0, b.units.find((x) => x.side === 1 && x.slot === 0)!.i)).toBe(true);
+  });
+  it('30턴이 지나면 진다 · 배치 보너스가 켜진다', () => {
+    const weak: Spec[] = [{ c: 'm_droplet', st: 1, lv: 1 }];
+    const r = autoPlay(weak, [[{ c: 'm_treant', st: 3, lv: 80, hpM: 1000, atkM: 1 }]], 3).result;
+    expect(r.win).toBe(false);
+    expect(r.rounds).toBeLessThanOrEqual(K.limit + 1);
+    const b = new Battle([{ c: 'm_imp', st: 1, lv: 1 }, { c: 'm_fire_lizard', st: 1, lv: 1 }, { c: 'k_fire', st: 1, lv: 1 }], [[{ c: 'm_slime', st: 1, lv: 1 }]], 1);
+    expect(b.set.fire).toBe(15);
+  });
+  it('킹 슬라임은 한 번 다시 일어난다', () => {
+    const b = new Battle([{ c: 'k_fire', st: 4, lv: 80 }], [[{ c: 'b_slime', st: 1, lv: 1 }]], 2);
+    for (;;) { const u = b.turn(); if (!u) break; const [a, t] = b.ai(u); b.act(a, t); }
+    expect(b.ev.some((e) => e.t === 'revive')).toBe(true);
+    expect(b.over).toBe(1);
+  });
+});
+
+describe('동작', () => {
+  it('시작: 기사 고르기 → 무료 10연 (기사 이상 1명 보장)', () => {
+    const w = world();
+    expect(err(() => w.act('free10'))).toBe('need starter');
+    w.act('starter', 'k_fire');
+    expect(err(() => w.act('starter', 'k_water'))).toBe('already');
+    const r = w.act('free10');
+    const pulls = r.out.pulls as { c: string }[];
+    expect(pulls.length).toBe(10);
+    expect(pulls.some((p) => CHAR[p.c].grade >= 1)).toBe(true);
+    expect(w.s.chars.length).toBe(11);
+    expect(w.s.pc).toBeGreaterThan(0);
+    expect(err(() => w.act('free10'))).toBe('already');
+  });
+  it('뽑기 확률과 천장', () => {
+    const w = world(7);
+    w.act('starter', 'k_fire');
+    const by = [0, 0, 0];
+    let picks = 0;
+    for (let i = 0; i < 400; i++) {
+      w.s = { ...w.s, dia: 300, chars: w.s.chars.slice(0, 1) };
+      for (const p of w.act('pull', 'c', 10, false).out.pulls as { c?: string; pick?: boolean }[]) { if (p.pick) picks++; else by[CHAR[p.c!].grade]++; }
+    }
+    const n = by[0] + by[1] + by[2];
+    expect(by[2] / n).toBeGreaterThan(0.02);
+    expect(by[2] / n).toBeLessThan(0.045);
+    expect(by[1] / n).toBeGreaterThan(0.17); // 10연 보장만큼 조금 높다
+    expect(by[1] / n).toBeLessThan(0.27);
+    expect(picks).toBeGreaterThan(0);
+    expect(w.s.pickC).toBe(picks);
+    expect(err(() => w.act('pick', 'c', 'k_fire'))).toBe('bad char');
+    w.act('pick', 'c', BOSSES[3]);
+    expect(w.s.pickC).toBe(picks - 1);
+    expect(w.s.pc).toBeLessThan(K.pityC);
+    expect(err(() => w.act('pull', 'c', 1, false))).toBe('no dia');
+  });
+  it('전투: 시작 → 입력 기록 → 보상, 틀린 기록은 보상 없음', () => {
+    const w = world(3);
+    w.act('starter', 'k_earth');
+    w.act('free10');
+    w.act('team', [w.s.chars[0].u, w.s.chars[1].u, w.s.chars.find((c) => c.c !== w.s.chars[0].c && c.c !== w.s.chars[1].c)!.u, 0]);
+    expect(err(() => w.act('start', 'stage', 1))).toBe('locked');
+    w.act('start', 'stage', 0);
+    const run = w.s.run!;
+    const f = stageFight(0);
+    const a = autoPlay(run.my, f.waves, run.seed);
+    expect(a.result.win).toBe(true);
+    const gold = w.s.gold;
+    const r = w.act('finish', a.inputs);
+    expect(r.out.win).toBe(true);
+    expect(w.s.stars[0]).toBeGreaterThan(0);
+    expect(w.s.gold).toBe(gold + 100);
+    expect(w.s.dia).toBeGreaterThanOrEqual(K.firstDia);
+    expect(w.s.run).toBeNull();
+    expect(err(() => w.act('finish', a.inputs))).toBe('no run');
+    w.act('start', 'stage', 1);
+    const bad = w.act('finish', [[0, 0]]);
+    expect(bad.out.bad).toBe(true);
+    expect(w.s.stars[1]).toBe(0);
+  });
+  it('레벨업 · 합성 진급 · 초월', () => {
+    const w = world(4);
+    w.act('starter', 'k_fire');
+    const a = w.s.chars[0];
+    w.s = { ...w.s, gold: 10_000_000, exp: 100_000 };
+    w.act('level', a.u, 80);
+    expect(w.s.chars[0].lv).toBe(20);
+    expect(err(() => w.act('level', a.u, 1))).toBe('max level');
+    const st = w.s;
+    st.chars.push({ u: 900, c: 'k_fire', st: 1, lv: 1, tr: 0, lk: 0, g: [0, 0, 0] }, { u: 901, c: 'k_water', st: 1, lv: 1, tr: 0, lk: 0, g: [0, 0, 0] });
+    w.s = st;
+    expect(err(() => w.act('fuse', a.u, 901))).toBe('bad material');
+    w.act('fuse', a.u, 900);
+    expect(w.s.chars[0].st).toBe(2);
+    expect(w.s.chars.length).toBe(2);
+    expect(dexCount(w.s)).toBe(2);
+    // 4단계 진급은 같은 속성 3단계 몬스터로도
+    const s2 = w.s;
+    s2.chars[0].st = 3; s2.chars[0].lv = 60;
+    s2.chars.push({ u: 902, c: 'm_imp', st: 3, lv: 1, tr: 0, lk: 0, g: [0, 0, 0] }, { u: 903, c: 'm_slime', st: 3, lv: 1, tr: 0, lk: 0, g: [0, 0, 0] });
+    w.s = s2;
+    expect(err(() => w.act('fuse', a.u, 903))).toBe('bad material');
+    w.act('fuse', a.u, 902);
+    expect(w.s.chars[0].st).toBe(4);
+    const s3 = w.s;
+    s3.chars[0].lv = 80;
+    s3.chars.push({ u: 904, c: 'k_fire', st: 4, lv: 1, tr: 0, lk: 1, g: [0, 0, 0] });
+    w.s = s3;
+    expect(err(() => w.act('trans', a.u, 904))).toBe('bad material'); // 잠금
+    w.act('lock', 904);
+    w.act('trans', a.u, 904);
+    expect(w.s.chars[0].tr).toBe(1);
+  });
+  it('장비: 끼기 · 자동 장착 · 강화 · 일괄 강화', () => {
+    const w = world(5);
+    w.act('starter', 'k_fire');
+    const st = w.s;
+    st.stars[4] = 3;
+    st.gears.push({ u: 800, g: 'w_c1', p: 0, lk: 0 }, { u: 801, g: 'w_c1', p: 0, lk: 0 }, { u: 802, g: 'w_r1', p: 0, lk: 0 }, { u: 803, g: 'a_c1', p: 0, lk: 0 }, { u: 804, g: 'w_c1', p: 0, lk: 0 });
+    st.stone = 10; st.gold = 100000;
+    w.s = st;
+    const a = w.s.chars[0].u;
+    w.act('equip', a, 800);
+    expect(w.s.chars[0].g[0]).toBe(800);
+    w.act('autoEquip', a);
+    expect(w.s.chars[0].g).toEqual([802, 803, 0]);
+    w.act('enh', 800, 801);
+    expect(w.s.gears.find((g) => g.u === 800)!.p).toBe(1);
+    expect(w.s.gears.some((g) => g.u === 801)).toBe(false);
+    w.act('enh', 802, 0);
+    expect(w.s.stone).toBe(9);
+    w.act('enhAll');
+    expect(w.s.gears.find((g) => g.u === 800)!.p).toBe(2);
+    expect(w.s.gears.some((g) => g.u === 804)).toBe(false);
+    expect(err(() => w.act('enhAll'))).toBe('nothing');
+  });
+  it('소탕: 별 3개만, 하루 횟수 · 추가 구매 · 다음 날 다시', () => {
+    const w = world(6);
+    w.act('starter', 'k_fire');
+    expect(err(() => w.act('sweep', 0, 1))).toBe('locked');
+    const st = w.s; st.stars[0] = 3; st.dia = 100; w.s = st;
+    w.act('sweep', 0, 5);
+    expect(err(() => w.act('sweep', 0, 1))).toBe('no entry');
+    w.act('sweepBuy');
+    expect(sweepMax(w.s, w.now)).toBe(10);
+    w.act('sweep', 0, 5);
+    expect(w.s.dm.p[0]).toBe(10);
+    w.act('mission', 'd', 0);
+    expect(w.s.dia).toBe(100 - 10 + 3);
+    expect(w.s.pass.xp).toBe(K.dmXp);
+    w.skip(DAY);
+    w.act('ping');
+    expect(w.s.sweep.used).toBe(0);
+    expect(w.s.dm.p[0]).toBe(0);
+  });
+  it('출석 · 우편 · 월정액 · 상점은 해피코인을 쓴다', () => {
+    const w = world(8);
+    w.act('starter', 'k_fire');
+    w.act('attend');
+    expect(err(() => w.act('attend'))).toBe('already');
+    expect(w.act('buyDia', 1).spend).toBe(100);
+    expect(w.s.dia).toBe(110);
+    expect(w.sia).toBe(900);
+    w.act('buySub', 'n');
+    expect(w.s.dia).toBe(160);
+    expect(w.s.mail.length).toBe(1);
+    w.act('mailAll');
+    expect(w.s.dia).toBe(165);
+    w.skip(DAY);
+    w.act('ping');
+    expect(w.s.mail.length).toBe(1);
+    w.act('buyPkg');
+    expect(err(() => w.act('buyPkg'))).toBe('already');
+  });
+  it('해피코인이 모자라면 거절', () => {
+    const s = newState(T0);
+    expect(err(() => runAction(s, 'buyDia', [3], { now: T0, rnd: () => 1, sia: 10 }))).toBe('no coins');
+  });
+  it('탑: 2-10 뒤에 열리고 한 층씩, 주가 바뀌면 주간 보상 우편', () => {
+    const w = world(9);
+    w.act('starter', 'k_fire');
+    expect(err(() => w.act('start', 'tower', 1))).toBe('locked');
+    const st = w.s;
+    for (let i = 0; i < 20; i++) st.stars[i] = 1;
+    st.chars[0].lv = 80; st.chars[0].st = 4;
+    w.s = st;
+    expect(err(() => w.act('start', 'tower', 2))).toBe('locked');
+    w.act('start', 'tower', 1);
+    const run = w.s.run!;
+    const a = autoPlay(run.my, towerFight(1).waves, run.seed);
+    w.act('finish', a.inputs);
+    expect(w.s.tower.best).toBe(a.result.win ? 1 : 0);
+    const s2 = w.s; s2.tower.best = 30; w.s = s2;
+    w.skip(7 * DAY);
+    w.act('ping');
+    expect(w.s.mail.some((m) => m.r.dia === 40)).toBe(true);
+    expect(w.s.tower.tried).toBe(0);
+  });
+  it('서버 우편(주간 순위)을 받아 넣는다 · 옛 저장을 읽는다', () => {
+    const s = newState(T0);
+    const r = runAction(s, 'ping', [], { now: T0, rnd: () => 1, inbox: [{ id: 7, title: '탑 주간 1위', dia: 100 }] });
+    expect(r.took).toEqual([7]);
+    expect(r.state.mail[0].r.dia).toBe(100);
+    const old = cleanState({ dia: 5, chars: [{ u: 1, c: 'nope' }] }, T0);
+    expect(old.dia).toBe(5);
+    expect(old.chars.length).toBe(0);
+    expect(old.stars.length).toBe(STAGES);
+  });
+  it('업적 · 도감 보상', () => {
+    const w = world(10);
+    w.act('starter', 'k_fire');
+    w.act('dexAll');
+    expect(w.s.dia).toBe(K.dexDia);
+    expect(err(() => w.act('dexAll'))).toBe('nothing');
+    const st = w.s; st.att.total = 7; w.s = st;
+    w.act('achAll');
+    expect(w.s.ach.attend).toBe(1);
+    expect(ACH.length).toBeGreaterThan(10);
+  });
+  it('랭킹 창의 캐릭터 이름표(shared/ranking-dialog.js)가 규칙의 이름과 같다', () => {
+    const m = /HSUMMON_NAMES = (\{[^\n]*\})/.exec(rankingDialog as string);
+    expect(m).toBeTruthy();
+    expect(JSON.parse(m![1])).toEqual(Object.fromEntries(CHARS.map((c) => [c.id, c.name])));
+  });
+});
