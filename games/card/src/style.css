@@ -267,11 +267,14 @@ h2.lose { color: var(--lose); }
 .node.gone { opacity: 0.35; }
 .node.passed { background: var(--track); }
 .node.here { background: var(--primary); box-shadow: 0 0 0 4px var(--white), 0 3px 0 var(--outline); }
-.node.next { background: var(--primary); animation: bob 0.9s ease-in-out infinite alternate; }
+/* 누르는 칸 자체는 움직이지 않는다 (자리가 흔들리면 누르기 어렵다): 바깥 고리만 뛴다 */
+.node.next { background: var(--primary); }
+.node.next::after { content: ''; position: absolute; inset: -7px; border-radius: inherit; border: 3px solid var(--white); box-shadow: 0 0 0 2px var(--outline); pointer-events: none; animation: bob 0.9s ease-in-out infinite alternate; }
 /* 지금 있는 칸에 내 영웅 얼굴 */
 .node .me { position: absolute; right: -16px; top: -20px; width: 34px; height: 34px; border-radius: 50%; background: var(--sky-mid); border: var(--line) solid var(--outline); box-shadow: 0 2px 0 var(--outline); object-fit: contain; animation: me-hop 0.7s ease-in-out infinite alternate; }
 @keyframes me-hop { to { transform: translateY(-4px); } }
-@keyframes bob { to { transform: translate(-50%, -58%); } }
+@keyframes bob { to { transform: scale(1.14); opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .node.next::after { animation: none; } }
 .boss-node { width: auto; height: auto; border-radius: var(--radius-item); padding: 4px 12px; display: flex; flex-direction: column; align-items: center; background: var(--pink); color: var(--white); }
 .boss-node b { font-weight: normal; font-size: 15px; -webkit-text-stroke: 2px var(--outline); paint-order: stroke fill; }
 .boss-face { font-size: 30px; }

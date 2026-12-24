@@ -61,8 +61,11 @@ body[data-theme=xmas]::before{background-image:url(./art/bg-xmas.webp)}
 .bestbox{padding:4px 12px;text-align:center;min-width:86px}
 .bestbox small{display:block;font-size:12px;color:var(--ink-soft)}
 .bestbox b{font-weight:normal;font-size:20px;line-height:1.1}
-.bestbox.beat{background:linear-gradient(var(--primary-light),var(--primary));animation:beat 1s ease-in-out infinite}
-@keyframes beat{50%{transform:scale(1.06)}}
+/* 상자 자체는 움직이지 않는다: 밝기와 안쪽 숫자만 뛴다 */
+.bestbox.beat{background:linear-gradient(var(--primary-light),var(--primary));animation:beat-glow 1s ease-in-out infinite}
+.bestbox.beat b{display:inline-block;animation:beat 1s ease-in-out infinite}
+@keyframes beat-glow{50%{filter:brightness(1.12)}}
+@keyframes beat{50%{transform:scale(1.12)}}
 .boardwrap{padding:7px;border-radius:20px;background:var(--panel);border:3px solid var(--ink);box-shadow:0 6px 0 var(--ink)}
 /* 첫 판 안내 말풍선 (src/ui/tip.ts, 한 번 보면 끝). 판 위에 떠 있고 터치는 그대로 지나간다 */
 .boardwrap{position:relative}
@@ -108,7 +111,7 @@ body[data-theme=xmas] #board{outline:4px dashed #e0303a;outline-offset:0;box-sha
 .pop .coin{color:var(--ink-soft);font-size:14px;margin-top:4px}
 .pop .row{display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap}
 .pop .row .btn{flex:1 1 0}
-@media (prefers-reduced-motion:reduce){.pop,.pop .score.stamp,.bestbox.beat{animation:none}}
+@media (prefers-reduced-motion:reduce){.pop,.pop .score.stamp,.bestbox.beat,.bestbox.beat b{animation:none}}
 /* 테마 창 */
 .btn.small{font-size:15px;min-height:40px;padding:4px 10px;border-radius:12px;box-shadow:0 3px 0 var(--ink);white-space:nowrap}
 .btn.small.primary{font-size:15px}
