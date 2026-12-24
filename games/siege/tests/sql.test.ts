@@ -25,6 +25,8 @@ const sqlFinish = latest(/function public\.siege_finish_verified\(/);
 const sqlLevel = latest(/function public\.siege_level_up\(/);
 const sqlUpgrade = latest(/function public\.siege_upgrade\(/);
 const sqlSpecial = latest(/function public\.siege_special_verified\(/);
+// 필살기 칸의 check 는 칸을 만든 파일에 (_siege_const 만 다시 정의한 뒤 파일에는 없다)
+const sqlSkill = latest(/add column if not exists skill text/);
 const K = JSON.parse(/function public\._siege_const\(\)[\s\S]*?select '([\s\S]*?)'::jsonb/.exec(sql)![1]);
 
 describe('_siege_const = data.ts', () => {
@@ -86,7 +88,7 @@ describe('SQL 식 = data.ts 함수', () => {
   });
   it('성 필살기 목록 · 무한 방어 엽전 식 · 오늘의 도전 엽전', () => {
     expect(K.skills).toEqual([...SKILL_IDS]);
-    expect(sql).toContain(`check (skill in (${SKILL_IDS.map((s) => `'${s}'`).join(', ')}))`);
+    expect(sqlSkill).toContain(`check (skill in (${SKILL_IDS.map((s) => `'${s}'`).join(', ')}))`);
     // SQL: least(tk / endlessTicksPerCoin, endlessDailyCap − 오늘 받은 것) — data.ts endlessCoins 와 같은 내림 나눗셈
     expect(sqlSpecial).toContain("c := greatest(0, least(tk / (e->>'endlessTicksPerCoin')::int, (e->>'endlessDailyCap')::int - n));");
     for (const t of [0, 199, 200, 3999, 24000]) expect(Math.trunc(t / K.econ.endlessTicksPerCoin)).toBe(endlessCoins(t, ECON.endlessTicksPerCoin));
