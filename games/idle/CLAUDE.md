@@ -1,33 +1,72 @@
 # 엘리멘탈 나이츠 키우기 (games/idle)
 
-This file holds what is specific to this game. The repository-wide rules are in the root `CLAUDE.md`. The spec is `PRD.md` (screens: `art/prd-screens.webp`).
+Game-specific notes. Repository-wide rules are in the root `CLAUDE.md`. Spec: `PRD.md`. Art and sound: `ASSETS.md`.
 
-## Structure
+Idle RPG, portrait, single player, lobby group 엘리멘탈. Up to four element knights fight on their own; the player trains, equips, picks the lead, presses ultimates and collects what piled up while away. One `stage` number per player: a boss every 10 stages, a region boss every 20, six regions × 20 stages repeating as 어려움 / 악몽 after 120. State is computed on the server (root `CLAUDE.md` 'Server rules for a new game', option 2; model `games/nyang`).
 
-- `games/idle` (5319) — 방치형 RPG, 세로 화면, 1인용. Up to four element knights fight on their own; the player trains, equips, picks the lead and collects what piled up while away. No stage select: one number per player (`stage`), a boss every 10 stages, a region boss every 20, six regions of 20 stages that repeat as 어려움 / 악몽 after 120.
-- **State is computed on the server** (root `CLAUDE.md` 'Server rules for a new game', option 2; model `games/nyang`). Rules live once in `supabase/functions/_shared/idle/`: `balance.ts` (every number: `B`, regions, `EXP`, curves built with `powi` — no `Math.pow`), `rules.ts` (`IdleState`, `advance(s, now)`, `runAction(s, action, args, now)`, `bossOutcome`, `cleanState`), `rng.ts` (seeded, the seed is part of the state). The screen imports the same files for its prediction and for `?local=1`.
-- **Time**: `advance` is a closed form of the elapsed time, not a tick loop. A gap ≤ `B.onlineGapMs` (60 s) since the last call is online hunting; anything longer is the first 60 s online + the rest into `pending` at `B.idleRate` (capped at `B.idleCapSec` = 12 h) until the player presses 모두 받기 (`claim`). A clock that goes backwards is ignored. A boss fight is decided when it starts (`fight { start, end, win, why }`) and resolved by the first `advance` after `end`.
-- Server: Edge Function `idle-action` (`{ action, args }` with the user's JWT → `{ state, now, paid, sia }`): `idle_load` → `runAction` at the server's `now` → `idle_commit` (optimistic `version`, 'conflict' retried up to 4 times). SQL `20261223053558_idle.sql`: `idle_profiles` (state jsonb, version, best_stage, best_at), `idle_coin_days`, `idle_ranking` (best stage − 1, no admins), `game_open:idle`, `_ach_stats` (+ `idle_coin_days`, `idle_stage`). Both functions are service-role only; the device can't read or write the tables.
-- **해피코인**: five daily missions (`MISSIONS`: claim · train 10 · craft 1 · boss 1 · 300 kills), 1 coin each. `runAction` returns how many finished in this call; `idle_commit` caps the KST day at `_idle_coin_day()` = `B.coinDay` = 5 whatever it is sent, pays straight into `wallets.sia_coins` (no `sia_coin_logs` row → `plays: []` in `shared/games.js`, and out of the weekend / community events). Idle time never fills a mission (kills count only while online).
-- Client: `src/main.ts` (login or `?local=1`, sound, BGM `main` / `boss`), `src/net/api.ts` (`IdleApi`: server or localStorage), `src/game/store.ts` (`Store`: predicted state = last server state advanced locally with the same rules; actions are applied optimistically and sent one at a time; a ping every 30 s, none while hidden), `src/battle/scene.ts` (Phaser, the top half: three parallax layers, knights, monsters, numbers — a pure view of the predicted state: `acc` < walk part = walking, the rest = fighting, `total` going up = a kill), `src/battle/rig.ts` (the knight skeleton, a port of the original `knight_rig.gd`: gait with knees, attacks, hurt, dead, faces, weapon and stage-2/3 extras), `src/ui/app.ts` (HTML: top strip, action row, five tabs, popups), `src/ui/more.ts` (see 더 할 거리).
-- **더 할 거리** (`PRD.md` '더 할 거리', 2026-12-23; all in the same state JSON, no SQL): 궁극기 (`ult`: `state.ult[elem]` = ready-at ms; in a boss fight it rewrites the fight from `fight.from` with `left` / `my` / `inc` and `replan` decides `end` · `win` again — a fight saved before this has `inc` 0 and can't be changed; while hunting it adds `acc` and kills up to `B.ultMaxKills`), 정령 (`wisp` = next appearance, `buff { k, until }`; `hunt` splits the time at `buff.until`, so any split of time gives the same result; idle time and dungeons ignore buffs — `NOBUFF`), 출석 (`attend`, `ATTEND`), 던전 (`dungeon`, floor = `dungeonFloor`, never goes down), 업적 (`ach`, `ACH` + `achValue`), 도감 (`state.dex[24]`, stars → gold), 유물 (`relic`, `RELICS` / `RL`, paid with `shards`), 기사 수련 (`master`, paid with `books`, `state.kl[elem]`), 먹이 바꾸기 (`trade`: `B.foodPerBook` food → 1 book, the sink once every pet is grown). 자동 궁극기 is the client pressing `ult` when ready (needs the 지휘관의 잔 relic; `autoUlt`). None of these pays 해피코인. UI: `src/ui/more.ts` (ult buttons, wisp, dungeon popup, the 보상 hub: 임무 · 출석 · 업적 · 도감, relic list, mastery button); the scene plays an ult when `state.ult[e]` moves forward.
-- Local test options (`?local=1` plus, applied once): `&reset=1`, `&skip=6h`, `&stage=57`, `&level=50`, `&gold=100000`, `&knights=4`, `&boss=1`, `&pets=1`, `&gear=30`, `&time=10`, `&shards=50`, `&books=20`, `&wisp=1`, `&dex=1`.
+## Folder map
 
-- **Dungeon battle, pets, boss on demand** (2026-12-24): `createBattle` returns `BattleApi` (`dungeon(kind, lv)` resolves when the show ends, `skipDungeon()`); while it runs the scene draws a made-up winning `fight` instead of the real state (hunting goes on underneath) and `more.ts` sends the `dungeon` action only afterwards. Dungeon backgrounds are single pictures `public/art/fields/dg_{0,1,2}.webp` (field ids 7–9; made with Scenario, not by `copy-art.py` — originals in `C:\Claude\idle-art\dungeon`, asset ids in `PRD.md` history / the PR). Owned pets follow the party (`syncPets`; on/off per pet in `src/util/petshow.ts`, localStorage only). The `boss` action works on any stage: off a boss stage it jumps to the decade's boss with `fight.back` / `backKills` and a loss puts the player back.
-- **Title screen and juice** (2026-12-24): `#title` (picture `public/art/title.webp`, made with Scenario; original in `C:\\Claude\\idle-art\\title`) doubles as the loading screen; `main.ts` waits for `#startBtn` before showing `#app` and creating the battle (E2E clicks `#startBtn` first). `src/ui/juice.ts` holds the DOM effects (tap sparkle, flying coins, rolling gold, celebrate); the scene reports through `BattleHooks.loot` / `cheer`. Never put an endless `transform` animation on a button itself (Playwright waits for it to be 'stable' forever): animate a child, a pseudo-element or `filter`.
-
-## Decisions that differ from the other games
-
-- **Look**: inside the game the screens use the Elemental Knights skin (navy panels, gold frames, cyan gems, Pretendard), not the cream `DESIGN.md` look. Only the way back to the lobby and the shared ranking dialog keep the HAPPY WORLD look. Follow `PRD.md` '화면 디자인 규칙': pictures before words, one short line per card, a gold button only for what to do now. Nine-patch frames are CSS `border-image` in `src/style.css` with the margins of `SKIN` in the original `ui.gd`; their URLs are absolute (`/art/ui/…`, Vite rewrites them) — don't put relative URLs in CSS variables.
-- **Separate from the original game**: no link to the accounts, database, currency or items of `games/knights` / the `elemental-knights` repository. Only pictures, sounds, names and element rules are copied.
-- Bump `B.rules` when the same state and time give a different result. Saved states are read through `cleanState`, so a new field needs a default there.
-
-## Where the pictures come from
-
-The private `elemental-knights` repository on the owner's PC (read only: never edit it from here). `scripts/copy-art.py <elemental-knights folder> [--ffmpeg <exe>] [--card]` (Pillow, fonttools + brotli, ffmpeg) rebuilds everything under `public/` and `src/data/*.gen.json`: one WebP atlas per rig (`public/art/rigs/<key>.webp` + `rigs.gen.json`: frames, bones, extras), monsters with their hit / hurt / wind poses, three field layers per region, the UI nine-patches (PNG as they are), icons, pets, Pretendard subset (+ `OFL.txt`), sound effects, and `shared/audio/bgm/idle/{main,boss}.mp3`. `--card` also redraws the lobby card `shared/images/card-idle.png` (then `python3 scripts/make-webp.py`). If the folder is not reachable, ask the owner; do not redraw the art.
+| Path | What |
+| --- | --- |
+| `supabase/functions/_shared/idle/` | Rules, shared with the server: `balance.ts` (every number `B`, regions, `EXP`, relics, achievements, `powi`), `rules.ts` (`IdleState`, `advance`, `runAction`, `bossOutcome`, `cleanState`, `ACTIONS`), `rng.ts` (seeded; the seed is in the state) |
+| `src/main.ts` | Login or `?local=1`, title screen, sound, BGM `main` / `boss` |
+| `src/net/api.ts` | `IdleApi`: server or localStorage (`sia:idle:local`), local test options |
+| `src/game/store.ts` | `Store`: predicted state, optimistic actions sent one at a time, ping every 30 s (none while hidden) |
+| `src/battle/scene.ts` | Phaser view of the predicted state (top half); `createBattle` → `BattleApi` |
+| `src/battle/rig.ts` | Knight skeleton, ported from the original `knight_rig.gd` |
+| `src/ui/app.ts` | HTML: top strip, action row, five tabs, popups |
+| `src/ui/more.ts` | Ult buttons, wisp, dungeon popup, 보상 hub (임무 · 출석 · 업적 · 도감), relics, mastery |
+| `src/ui/juice.ts` | DOM effects layer `#juice` |
+| `src/util/petshow.ts` | Which pets follow the party (`sia:idle:petshow`, this device only) |
 
 ## Commands
 
-- `npm test` — rules (`tests/rules.test.ts`).
-- `node scripts/pace.ts` — 90 days of a simulated player on the real rules; compare with `PRD.md` '예상 진행' after changing any number in `balance.ts` (the done criterion is within 20%). The result swings with the day of each rebirth: `node scripts/tune.ts '[{"klRate":0.05}]'` runs overrides of `B` over five seeds and prints the medians — use it before settling a number.
-- `node --experimental-strip-types scripts/pg-idle.ts <pglite folder>` (repository root) — the migration on a real Postgres: version conflict, 12 h cap, 5 coins a day, ranking, permissions.
+Dev server: `npm run dev` (port 5319, served at `/games/idle/`).
+
+- `npm test` — rules (`tests/rules.test.ts`). `npm run build` — `tsc --noEmit` + Vite.
+- `node scripts/pace.ts` — 90 simulated days on the real rules. Run after changing any number in `balance.ts` and update `PRD.md` '예상 진행' (target: within 20% of the table).
+- `node scripts/tune.ts '[{"klRate":0.05}]'` — overrides of `B` over five seeds, prints medians. Results swing with the day of each rebirth; use this before settling a number.
+- `node --experimental-strip-types scripts/pg-idle.ts <pglite folder>` (repository root) — the migration on PGlite: version conflict, 12 h cap, 5 coins a day, ranking, permissions.
+
+## Local test
+
+`?local=1` (dev server or localhost only): no login, no server, saved in localStorage. Options, applied once on load:
+
+`&reset=1` · `&skip=6h` (s/m/h) · `&stage=57` · `&level=50` · `&gold=100000` · `&knights=4` · `&boss=1` (lost to this decade's boss) · `&pets=1` · `&gear=30` · `&time=10` (clock ×10) · `&shards=50` · `&books=20` · `&wisp=1` · `&dex=1`
+
+There is no `window` debug handle. E2E clicks `#startBtn` first (`e2e/tests/games.ts`).
+
+## Server
+
+- Edge Function `idle-action`: `{ action, args }` with the user's JWT → `{ state, now, paid, sia }`. Flow: `idle_load` → `runAction` at the server's `now` → `idle_commit` (optimistic `version`; 'conflict' retried up to 4 times, then 503 'busy'). A rule refusal is 400 with the `RuleError` text.
+- SQL: everything is in `20261223053558_idle.sql` (the latest definition of all of it): `idle_profiles` (state jsonb, version, best_stage, best_at), `idle_coin_days`, `_idle_coin_day()` = 5, `idle_load`, `idle_commit`, view `idle_ranking` (best stage − 1, no admins), `game_open:idle` (default false), and `_ach_stats` (adds `idle_coin_days`, `idle_stage`). Both functions are service-role only; the device cannot touch the tables.
+- 해피코인: `runAction` returns how many daily missions finished in this call; `idle_commit` caps the KST day at `_idle_coin_day()` whatever it is sent and pays straight into `wallets.sia_coins`. No `sia_coin_logs` row → `plays: []` in `shared/games.js`, out of the weekend / community events.
+- Rules version: `B.rules` in `balance.ts` (now 3). Bump it when the same state and time would give a different result. Saved states are read through `cleanState`, so every new state field needs a default there.
+
+## Invariants and gotchas
+
+- Rules use only + − × ÷ and `Math.floor`. No `Math.pow` / `sin`: powers go through `powi`. Randomness only from the state's seed (`rngStep`).
+- `advance(s, now)` is a closed form of elapsed time, not a tick loop. A gap ≤ `B.onlineGapMs` (60 s) is online hunting; a longer one is 60 s online + the rest into `pending` at `B.idleRate`, capped at `idleCap(s)`. A clock going backwards is ignored. Any split of the same time span must give the same result: `hunt` cuts at `buff.until` for that reason.
+- A boss fight is decided when it starts (`fight { start, end, win, why }`) and resolved by the first `advance` after `end`. An ult rewrites it from `fight.from` with `left` / `my` / `inc`, and `replan` decides `end` and `win` again. A fight with `inc` 0 (old save) cannot be changed.
+- `boss` works on any stage: off a boss stage it jumps to the decade's boss with `fight.back` / `backKills`, and a loss puts the player back.
+- Idle time, dungeons and attendance ignore wisp buffs (`NOBUFF`). Idle kills never fill a mission.
+- `kill` picks the dex slot by `total % 3`, the same monster the scene shows (`foeWanted` in `scene.ts`). Change both together.
+- The scene is a pure view: `acc` under the walk part = walking, the rest = fighting, `total` going up = a kill. Hit-stop only slows the scene's `dt` (`stop`), never the store clock.
+- Dungeon show: `BattleApi.dungeon(kind, lv)` draws a made-up winning fight (5.6 s, `skipDungeon()` ends it) on the dungeon background while real hunting goes on underneath; `more.ts` sends the `dungeon` action only afterwards.
+- 자동 궁극기 is the client pressing `ult` when ready (needs the 지휘관의 잔 relic; `autoUlt`), not while the tab is hidden.
+- Title screen `#title` doubles as the loading screen. The battle is created only after `#startBtn` is pressed: while `#app` is hidden its size is unknown.
+- Never put an endless `transform` animation on a clickable element (Playwright waits forever for it to be 'stable'). Animate a child, a pseudo-element or `filter`.
+- Juice (`juice.ts`, scene effects) is presentation only; reduced under `prefers-reduced-motion`.
+- Nine-patch frames are CSS `border-image` in `src/style.css`. Their URLs are absolute (`/art/ui/…`, Vite rewrites them); do not put relative URLs in CSS variables.
+
+## Decisions that differ from the other games
+
+- Look: the Elemental Knights skin (navy panels, gold frames, cyan gems, Pretendard), not the cream `DESIGN.md` look; only the lobby link and the shared ranking dialog keep the HAPPY WORLD look. Follow `PRD.md` '화면 디자인 규칙'.
+- Separate from the original game (`games/knights` / the `elemental-knights` repository): no shared accounts, database, currency or items. Only pictures, sounds, names and element rules are copied.
+- The extras (ult, wisp, attendance, dungeon, achievements, dex, relics, mastery, trade) pay no 해피코인 and live in the same state JSON, no extra SQL.
+
+## Ship together
+
+- `balance.ts` / `rules.ts` change → client build and `idle-action` deploy (same files), `B.rules` if results change, the '예상 진행' table if pace changes.
+- Coin cap → `B.coinDay` and `_idle_coin_day()` (new migration) must stay equal.
+- Art is rebuilt by `scripts/copy-art.py` (`ASSETS.md`); never edit the original game's repository.
