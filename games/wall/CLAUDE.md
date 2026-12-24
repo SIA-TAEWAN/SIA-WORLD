@@ -1,57 +1,89 @@
 # 시아벽바둑 (games/wall)
 
-This file holds what is specific to this game. The repository-wide rules (deploy, SQL conventions, shared/*.js, adding a game) are in the root `CLAUDE.md`. Spec: `PRD.md`. Art: `ASSETS.md` (since 2026-12-18 the wooden board, walls, piece bases and the page background are SpriteCook images in `src/art/`, loaded first by `src/ui/art.ts`; every one keeps its code-drawn SVG fallback in `board.ts`; piece faces reuse the shared zodiac face images with a code-drawn fallback).
+A 2-player territory board game on a 7×7 board: move a piece 1–2 cells, then build a wall; the game ends when walls separate the two players' pieces and the bigger closed area wins. Modes: 1:1 rooms (invite link) and AI (easy · normal · hard). Every move is checked and every AI move is played by the server. DOM + SVG, no canvas, portrait.
+
+Repository-wide rules (deploy, SQL conventions, `shared/*.js`, adding a game) are in the root `CLAUDE.md`. Spec: `PRD.md`. Art: `ASSETS.md`. Board model, AI numbers and client behaviour: `NOTES.md` — read it before changing `rules.ts`, `ai.ts`, the move / animation flow in `app.ts`, or polling.
+
+## Folder map
+
+| Path | What |
+| --- | --- |
+| `supabase/functions/_shared/wall/rules.ts` | Board, `play` (one turn), `territory`, `autoMove` (timeout), `replay`. `WALL_RULES`, `TURN_MS`, `MAX_TIMEOUTS` |
+| `…/_shared/wall/ai.ts` | `decideMove` → `{move, think, slip?}`, `STYLE` (per-level numbers), `aiRng(state)`, `WALL_AI` |
+| `…/_shared/wall/server.ts` | `act(store, user, action, args)` — every action; `Store` interface; `memoryStore` (local mode + tests); time constants |
+| `…/_shared/wall/missions.ts` | Daily mission table `MISSIONS`, `gameStats`, `recordStats` |
+| `supabase/functions/wall-action/index.ts` | Edge Function: JWT → `wall_check` → `act` over table `wall_games` (service role) |
+| `src/main.ts` | Login, lobby capacity (`LOBBY_MAX` 100), art preload, `startApp` |
+| `src/net/api.ts` | `invoke('wall-action')` or local store; Realtime `listen` / `ping`; local bot |
+| `src/ui/app.ts` | All screens (home · AI sheet · room sheet · waiting room · game · result), polling, effects |
+| `src/ui/board.ts` | SVG board (730 × 742 units), walls, pieces, effects, hit testing (`hitOf`), `guideSvg`, `logoSvg` |
+| `src/ui/art.ts` · `faces.ts` | Image loading with code-drawn fallback · zodiac faces |
+| `tests/` | `rules.test.ts` (rules + AI), `server.test.ts` (rooms, turns, rematch, AI games), `missions.test.ts` |
+| `scripts/` | `pg-check.ts` (SQL on PGlite), `card.html` · `card.ts` (lobby card, see `ASSETS.md`) |
 
 ## Commands
 
-Run inside `games/wall`: `npm run dev` (port 5313) · `npm test` · `npm run build`. `?local=1` runs without login: the same `server.ts` on this device with an in-memory store (`?name=` sets the name). Add `&bot=1` for a bot opponent (`botStep` in `src/net/api.ts`): it joins my room after 1 s, plays easy moves on its turn and accepts a rematch — for trying the waiting room / 1:1 / rematch screens without a server. In `?local=1` the game screen also sets `window.__wall = { state, me }` so a dev script can read the position and pick moves (used to play a whole game in Playwright and look at the effects).
+Run inside `games/wall`.
 
-## Structure
+| Command | What |
+| --- | --- |
+| `npm run dev` | Vite on port **5313** (strict). Serves the repo root too, so `/index.html` and `/shared/…` work like production |
+| `npm test` | vitest (this package has no vitest config file) |
+| `npm run build` | `tsc --noEmit && vite build` |
+| `npm run pgcheck -- <pg folder>` | Loads every migration into PGlite and checks `wall_check`, grants, optimistic lock, `wall_record` (win/loss, coin, draw, 20 s, easy, 30 a day), ranking view. `<pg folder>` = a folder with `@electric-sql/pglite` ≥ 0.4 installed |
 
-- **Rules live once in `supabase/functions/_shared/wall/`** (CLAUDE.md 'state computed on the server'): `rules.ts` (board, `play` — one turn, `territory`, timeouts, `replay`), `ai.ts` (`decideMove` → `{move, think, slip?}` / `decide` easy · normal · hard, `aiRng(state)` = seed + ply so the server and local mode play the same moves; see 'AI' below), `server.ts` (`act(store, user, action, args)` — every action, with the `Store` interface; `memoryStore` for local mode and tests), `rng.ts`. Tests: `tests/rules.test.ts` (rules + AI strength/speed), `tests/server.test.ts` (rooms, turns, timeouts, leave, rematch, AI games).
-- **Board**: 7×7 cells (`c = y*7+x`), 84 inner edges (0..41 vertical edges between `(x,y)`/`(x+1,y)` = `y*6+x`, 42..83 horizontal = `42+y*7+x`); `walls[e]` = 0 / 1 (seat 0) / 2 (seat 1). Pieces `pieces[seat] = [c, c]`. Placement order 1번 → 2번 → 2번 → 1번 (`placeTurn`), 1번 = `state.first` (options: random by seed / host / guest).
-- **A turn** is one `Move` `{k:'move', p, to, w, b?}` — optional break (`b`, once per player when `opts.breaker`, a wall touching one of my pieces), move 1–2 steps — no staying in place since `WALL_RULES` 2 (owner, 2026-12-06; `reach` leaves out the start cell) — then a required wall on a free side of the destination. `{k:'timeout'}` = the server plays for you: a seeded-random legal move (1–2 steps) with a seeded-random wall beside the destination; `MAX_TIMEOUTS` (3) in a row loses (added so an absent player can't stall a game). The game ends when no region holds pieces of both players; score = cells of regions holding only my pieces; equal = draw. A player who cannot move is skipped.
-- **Edge Function `wall-action`** (`{ action, args }`, user JWT): `wall_check(user)` (open check — admins pass when closed — and server time), then `act` with a Store over the `wall_games` table (service role; `save` updates only when `version` matches → `server.ts` retries up to 5 times). Actions: `lobby` (open rooms whose host polled within 40 s, my active game, stats; an invite link `join` accepts a room whose host polled within 10 min — `INVITE_STALE_MS`, the host's tab is often hidden while sharing the link) · `create` · `join` · `opts` · `start` · `ai` (easy · normal · hard; AI = seat 1, answers inside the same call) · `state` / `timeout` (both settle overdue turns: anyone reading after `deadline + 1.5 s` makes the late player time out) · `move` (`ply` must match) · `leave` (waiting: host closes / guest leaves; playing: resign) · `rematch` (AI: new game at once; 1:1: both press → new row, old row's `next_id` points to it; if linking the old row conflicts, the new row is cancelled at once (`dropped`) so no orphan 'playing' game is left to be resigned later; a 1:1 rematch more than 60 s after the game ended (`REMATCH_MS`) is refused with 'rematch expired', because the earlier voter may have closed the tab).
+## URL flags and debug handles
+
+| Flag | Effect |
+| --- | --- |
+| `?local=1` | No login, no server: the same `server.ts` runs on the device with `memoryStore`. Only on dev builds or `localhost` / `127.0.0.1` |
+| `&name=<이름>` | Local user name (max 8 chars, default 시아) |
+| `&bot=1` | Local bot opponent (`botStep`): joins my room after 1 s, plays easy moves, accepts a rematch |
+| `&lag=<ms>` | Simulated server latency in local mode (default 60, max 5000) |
+| `?room=<id>` | Invite link: join that room at once |
+| `window.__wall` | Local mode only: `{ state, me }` of the game on screen, for dev scripts (Playwright plays a whole game with it) |
+
+localStorage keys: `siawall:level`, `siawall:coached`, `siawall:local-missions`.
+E2E start path (`e2e/tests/games.ts`): `#ai → #start → #coachGo → svg.board`.
+
+## Server
+
+- **Edge Function `wall-action`** (`{ action, args }`, user JWT). Actions: `lobby` · `create` · `join` · `opts` · `start` · `ai` · `state` · `timeout` · `move` (`ply` must match) · `leave` · `rematch`.
+- `wall_check(user)` (open check; admins pass when closed) runs only for actions that start something. `state` · `move` · `timeout` · `leave` skip it (`IN_GAME`), so a game in progress can finish after the game is closed.
+- `save` updates only when `version` matches; `server.ts` retries up to 5 times. Verified tokens are cached 60 s and nicknames 5 min per instance.
+- The client never reads `wall_games` directly.
 - Starting or joining a game closes my other open games (a playing one is resigned and gets `x:<me>` in `rematch`, like `leave`).
-- **Records** (`wall_record(id)`, service role, once per game via `recorded`): like 시아탱크 — games shorter than 20 s, draws and AI easy are not recorded; AI normal/hard counts up to 30 a day (KST, `counted`); win/loss into `wall_rankings`; 해피코인 (`_grant_sia_coin('wall', 'pvp:'|'ai:'<id>)`) + `_count_play` to everyone who stayed to the end (the leaver and the loser by 3 timeouts get only the loss — `20261207052116_wall_timeout_no_coin.sql`, the latest `wall_record`). Ranking view `wall_ranking`, tab `wall` in `shared/ranking-dialog.js`. If `wall_record` fails (the Edge Function logs and swallows the error), the game stays `done` with `recorded = false` and is recorded later: `state` / `timeout` / `rematch` on that game and the `lobby` call (`Store.unrecorded`, my done games of the last day) call it again once the game has been over for `RECORD_RETRY_MS` (5 s — so they don't race the ending request's own record call). `Row.recorded` is read-only; `save` never writes it.
-- Client: `src/net/api.ts` (invoke + local), `src/ui/app.ts` (home · AI sheet · room sheet · waiting room · game · result; polls `state` every 1.2 s on the opponent's turn / while waiting for a rematch, 1.5 s in the waiting room, 3 s on the home room list), `src/ui/board.ts` (SVG board, 730 × 742 units — wooden board, brick walls, zodiac pieces on team-colour bases, wall drop / break effects — and hit testing; `art(key)` from `src/ui/art.ts` gives an image only once it has loaded, otherwise the code drawing is used), `src/ui/faces.ts` (zodiac faces from `shared/images/zodiac/face/`: me = rat, opponent / AI = picked from the game id; a broken image is removed by `wireFaces` so the code-drawn stone underneath shows). `paint` passes `animate` only when the ply changed since the last paint, so re-painting the same position (picking a piece) does not replay the slide / wall-drop / break effects. The timer is a ring (`.timer .t-arc`) updated in `tick`. Colours come only from `shared/theme.css` (wood = the 집사 maple / walnut tokens); `prefers-reduced-motion` turns the decorative motion off. A piece that cannot move anywhere cannot be picked (toast). When a reply holds several moves (my move + AI answer, opponent move + timeouts), `apply` rebuilds the in-between states from `state.log` with `play` and shows them one by one (~0.7 s each, input locked); a '내 차례!' / 'AI 차례' / '상대 차례' banner pops whenever the turn changes. No territory shading during placement. Invite link = `?room=<id>`.
 
-## AI (판본 2 `WALL_AI` = 2, 2026-12-07 — 사람처럼)
+Time constants (`TURN_MS` 20 s, `GRACE_MS`, `ROOM_STALE_MS`, `INVITE_STALE_MS`, `REMATCH_MS`, `RECORD_RETRY_MS`, `PER_DAY` 30): table in `NOTES.md`.
 
-- The AI's moves are made live by the server and stored in `state.log`; `replay` only re-plays logged moves, so AI changes do not need a `WALL_RULES` bump and games in progress just continue with the new AI.
-- `decideMove`: every candidate is scored (Voronoi `evaluate`; in the opening — fewer than 8 walls — plus 0.15 × my minus the opponent's cells within two steps (`room`); −0.8 for moving a piece back to the cell it just left (`prevCells`, from the log)). Hard (`look` 16) re-scores its 16 best with the opponent's best reply. Winning closing moves are taken (`finishPct`: easy 70 %, else 100 %), normal / hard drop moves that close the game with a loss (`avoidLoss`). The pick is `soft`: candidates within `margin` of the best (easy 10 · normal 1.5 · hard 0.6), weight `((margin − gap)/margin)^sharp`. Easy also plays a 'careless' move (`carelessPct` 65 % — any move within 30 of the best) and all levels sometimes answer near the opponent's last move (`reactPct` 30 / 14 / 6 %, `reactMargin` 8 / 2 / 1). Numbers in `STYLE`.
-- Mistake memory: a pick more than `SLIP` (1.5) below the best is returned as `slip` ('n' noise / careless, 'r' reactive) and `runAi` in `server.ts` stores it as `x` on that log entry, with `t` = think ms (`Played.t` / `Played.x` in `rules.ts`). `slipsOf` counts them: margin and careless % shrink by `1 + learn × noise slips` (`learn` 0.1 / 0.5 / 1), react % by `1 + 4 × learn × react slips`.
-- Think time: placement 0.5–0.9 s, a winning close or the only move 0.5–0.75 s, otherwise `thinkBase` (650 / 800 / 950 ms) + 70 ms per extra candidate within 1 point of the best (≤ 700) − 150 ms in the opening + 0–300 ms, clamped to `THINK_MIN`–`THINK_MAX` (500–2000). The client waits it in `send` (first AI answer) and between steps in `apply`; `runAi` returns the summed think ms and the server adds it to my next `deadline` (move · overdue settle · AI-first new game), so the 20 s clock is not eaten by the AI's thinking on screen.
-- Balance (80 games each, seeds 1000+, breaker on every other game, seats alternating): old normal vs old easy 93 %, old hard vs old normal 73 %; new normal vs new easy 79 %, new hard vs new normal 79 %; new easy vs old easy 58 % / vs old normal 10 % (old easy vs old normal 7 %), new normal vs old normal 50 %, new hard vs old hard 49 % (39-33-8). Tests: `tests/rules.test.ts` 'AI' (determinism + think range, finishing / avoiding a losing close, mistake memory, hard speed), `tests/server.test.ts` (log `t` on AI moves only).
+Latest SQL definitions:
 
-## Server checks to remember
+| Object | Migration |
+| --- | --- |
+| Tables `wall_games` · `wall_rankings`, `wall_check`, `_wall_add`, `wall_ai_today`, view `wall_ranking`, `game_open:wall` (false) | `20261205143037_wall.sql` |
+| `wall_record(p_id, p_stats)`, `_wall_mission_stats` | `20261208070356_wall_missions.sql` |
+| `_mission_const('wall')` row (shared function) | `20261223080556_hduel.sql` (latest `_mission_const` today; grep before editing) |
 
-Migration `20261205143037_wall.sql` (tables, `wall_check`, `wall_record`, `wall_ai_today`, view `wall_ranking`, `game_open:wall` = false). Latest `wall_record`: `20261207052116_wall_timeout_no_coin.sql`. The client never reads the table directly. If a rules change makes the same moves give a different result, bump `WALL_RULES` (stored in each new state).
+- **Records** (`wall_record`, service role, once per game via `recorded`): not recorded when shorter than 20 s, a draw, or AI easy. AI normal / hard count up to 30 a day (`counted`); 1:1 has no daily limit. Win/loss goes to `wall_rankings`. 해피코인 (`_grant_sia_coin('wall', 'pvp:'|'ai:'<id>)`), `_count_play` and daily missions go only to players who stayed to the end: the leaver and the loser by 3 timeouts get only the loss.
+- If `wall_record` fails (the Edge Function logs and swallows the error) the game stays `done` with `recorded = false`. `state` / `timeout` / `rematch` on that game and `lobby` (`Store.unrecorded`, my done games of the last day) retry it. `Row.recorded` is read-only; `save` never writes it.
+- Rematch: AI = new game at once. 1:1 = both vote → new row, the old row's `next_id` points to it; if linking conflicts, the new row is cancelled (`dropped`) so no orphan 'playing' game remains.
+- Missions: `server.ts` passes `recordStats(row)` to `Store.record(id, stats)`; `wall_record` calls `_mission_add('wall')` only for players it pays and returns `missions: { <user>: view }`. Without stats SQL counts games + wins only.
 
-## Speed (2026-12-06)
+## Invariants and gotchas
 
-- My move shows at once: `send(..., local)` puts `play(state, me, move)` on screen before the server answers (`ahead`); the server's answer then animates the AI / opponent moves (`stepsBetween`). In AI games the AI answer waits the AI's think time `t` from its log entry (0.5–2 s; 0.7 s for old entries without `t`) after my move, minus the time the server took. While a move is being sent the board is locked (`myTurn()` = `!sending && !animating && myTurnRaw()`, hint '잠깐만요…'); a rejected move snaps back to the server state.
-- 1:1: after every action the mover sends a Realtime broadcast `ping` on `wall-game:<id>` (`api.listen` / `api.ping`, broadcast only, no DB); the other device reads `state` at once (also on `leave` — `leaveTo` waits ≤0.4 s for the ping before leaving the channel — and a ping is read even on my own turn, so an opponent leaving mid-turn ends the game at once). Polling stays as a fallback (game 2 s, room 1.5 s) and runs at once when the tab becomes visible. A ping that arrives while busy is read right after (`again`). Same-name channel reuse (room → game) waits for the previous `removeChannel` (like war's `channel.ts`).
-- Edge Function: `wall_check` (open check) only for actions that start something (lobby · create · join · opts · start · ai · rematch), not for `state` · `move` · `timeout` · `leave`; verified tokens are cached 60 s and nicknames 5 min per instance — a move is get + save (+ getUser on a cold instance).
-- Local mode `&lag=<ms>` simulates server latency (default 60 ms). With `lag=1500` a tap shows the move within ~15 ms (AI and `&bot=1`).
+- **Rules live once** in `_shared/wall/`; the browser (local mode, optimistic move, replaying `state.log`) and the Edge Function import the same files.
+- **Bump `WALL_RULES`** (now 2, stored in each new state) when the same moves would give a different result. AI changes do **not** need it: AI moves are stored in `state.log` and `replay` only re-plays logged moves, so games in progress continue with the new AI. `WALL_AI` (2) is the AI's own version label.
+- **Determinism**: `aiRng(state)` = seed + ply, so the server and local mode play the same AI moves. No `Math.random` / `Date.now` in `rules.ts` / `ai.ts`.
+- **AI think time is added to my deadline** (`runAi` returns the summed think ms), so the 20 s clock is not eaten while the client shows the AI thinking.
+- `paint` rebuilds the board only when its effect-free picture (`paintedSig`) changed, and passes `animate` only when the ply changed. Otherwise a server answer arriving after an optimistic move, or picking a piece, would replay or cut the effects.
+- Same-name Realtime channel reuse (room → game) must wait for the previous `removeChannel` (`api.listen`).
+- The first AI game shows `coachSheet` before the game is created, so the 20 s clock does not run while reading. The sheet stays open (button disabled) until the game exists — closing it early let a second tap create two games.
+- Colours come only from `shared/theme.css`. `prefers-reduced-motion` (`calm()`) turns decorative motion off.
+- Playwright: no endless transform animation on a clickable element. The board shake (`thud`) is a one-shot class on `.board-wrap`, removed after 620 ms; the endless win rays (`.rays`) have `pointer-events: none`. Effects are presentation only; they never change state.
+- Board size (cell 90, margin 50 → 730 × 730 + 12 bottom) is repeated in `style.css` (`.board-wrap` ratio 730 / 742 and the `100cqh` width formula) — change them together.
 
-## Design pass 2 (2026-12-06)
+## What ships together
 
-- Wall choices: golden wall art (`.wall-choice.art`: `wall-h-c` / `wall-v-c`, swapped for my wall art while aimed; thick yellow bars when the art is missing) (`.wall-choice[data-choice]`) with big hit zones — `polygon.wall-hit[data-wall]` covers the destination cell's quarter on that side plus ~half a cell beyond the edge (only a small square at the piece's centre is left for re-picking the piece). Preview: `pointerdown` / `pointermove` on `#board` mark the choice under the finger (`.aim`, drawn as my wall); releasing on the same zone is the normal `click`, sliding to another zone and releasing commits through `commitWall`. The board has `touch-action: none`.
-- `paint` rebuilds the board only when its effect-free picture (`paintedSig`) changed, so a server answer arriving right after an optimistic move does not cut the running effects.
-- Territory: `paint` compares `territory().owner` with the last painted one and passes newly owned cells as `Marks.claimed` → cells pop in order from the new wall, '+N칸!' floats in the owner's colour, sfx `coin` (mine) / `fold`. When the game ends with a claim, the result card waits 1.3 s (`resultPending`).
-- Opponent's move glows ~1 s (`.fx-glow` behind the wall, `.stone.spot`); my last 5 s: `#board.hurry` (pink frame pulse) + sfx `tick` once a second (`tick()`).
-- Toasts on the game screen sit on the hint row under the board (`.toast.low`, 1.7 s, the hint is hidden meanwhile). `toast` is exported only so a dev script can show one.
-- Layout: `#app` is a size container; the board width is `min(100%, (100cqh − 250px) × 730/742)` and screens taller than 780px get bigger bars / hint / buttons (`@container`). Home: the room list shrinks to its content and a 3-step guide (`guideSvg` in `board.ts`; since 2026-12-18 drawn with the board / base / wall art, code drawing as the fallback) sits under it; on short screens the subtitle is hidden so 360×640 needs no scrolling.
-
-## 첫 판 도우미 (2026-12-10, 첫 3분 검토)
-
-- Measured with a novice bot (sees ~6 random moves and takes the best-looking one, 30 % any move; 200 games, seeds 5000+): novice vs easy 48 % win, vs normal 5 % (random clicker 6 % / 1 %, one-ply greedy 90 % / 53 %). A game is ~18–20 of my moves, ~2 min; the AI wait after my move is ~1 s (0.5–2 s think), not the problem.
-- So the AI sheet starts on **쉬움** the first time and then remembers the last level picked (localStorage `siawall:level`); beating 쉬움 switches the remembered level to 보통 and the result line suggests 보통 (전적 · 해피코인 start there).
-- Before the first AI game (localStorage `siawall:coached` unset), `coachSheet` shows the 3-step `guideSvg` + three rule lines, so the 20 s clock is not running while reading; E2E start path is `#ai → #start → #coachGo`.
-- Result `why` on a territory loss: '상대 구역이 더 넓었어요 …' tip. No rule / AI number changed.
-
-## 하루 미션 (2026-12-08)
-
-- Table `supabase/functions/_shared/wall/missions.ts` (framework `_shared/missions.ts`; the SQL row `_mission_const('wall')` comes from the shared `_mission_const` migration — until it exists the server counts nothing). Stats per finished game from the server-played state: `gameStats` (games · wins · cells = my score · walls = my moves incl. timeout auto-moves · breaks · hard = win vs hard AI · best = max cells in one game). `server.ts` passes `recordStats(row)` (`{ <user>: stats }`; leaver / 3-timeout loser and the AI seat left out) to `Store.record(id, stats)`; `wall_record(p_id, p_stats)` (`20261208070356_wall_missions.sql`) calls `_mission_add('wall')` only for the players it pays (no short / draw / easy AI / over the 30-a-day AI limit) and returns `missions: { <user>: view }`. Retried records read the row again; without stats SQL counts games + wins only.
-- Client: home card `#homeMissions`, result card `#resMis` (`record.missions[me]`, else `mission_today` again — in 1:1 the other device may have done the recording), in-play toast for walls / breaks (`liveStats`). `?local=1`: `memoryStore(…, mission)` hook → `addRun`, saved in localStorage `siawall:local-missions`. Tests `tests/missions.test.ts`.
+- A rules or server change: `_shared/wall/*` + Edge Function `wall-action` deploy (listed in `.github/workflows/deploy.yml`) + the client build. SQL goes first: `wall_record` still accepts a call with only `p_id`.
+- A mission table change: `missions.ts` + a new migration that redefines the shared `_mission_const` with the new `wall` row.
+- New art: `src/art/*.webp` + `spritecook-assets.json` + `art/spritecook/wall/build.py` (see `ASSETS.md`).
