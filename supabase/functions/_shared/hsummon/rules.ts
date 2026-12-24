@@ -407,8 +407,12 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
   for (const g of ctx.inbox ?? []) {
     if (!g || !Number.isSafeInteger(g.id)) continue;
     // 쿠폰 등은 reward (아는 칸만 · 상한까지), 탑 순위 보상은 dia
-    const r: Reward = g.reward && typeof g.reward === 'object' ? cleanReward(g.reward) : typeof g.dia === 'number' && g.dia > 0 ? { dia: Math.min(100000, Math.floor(g.dia)) } : {};
-    if (!Object.keys(r).length) continue;
+    // 우편함이 가득하면 다음에 받는다 (안 받은 옛 우편을 밀어내지 않게)
+    if (s.mail.length >= 100) break;
+    let r: Reward = g.reward && typeof g.reward === 'object' ? cleanReward(g.reward) : {};
+    if (!Object.keys(r).length && typeof g.dia === 'number' && g.dia > 0) r = { dia: Math.min(100000, Math.floor(g.dia)) };
+    // 줄 것이 없는 줄은 받은 것으로 친다 (받을 줄 20개 자리를 계속 차지하지 않게)
+    if (!Object.keys(r).length) { took.push(g.id); continue; }
     post(s, String(g.title).slice(0, 40), r, now);
     took.push(g.id);
   }

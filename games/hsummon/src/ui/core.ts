@@ -31,6 +31,8 @@ let toastT = 0;
 export function showToast(html: string, ms = 1800): void {
   const t = $('#toast');
   t.innerHTML = html;
+  // 창이 떠 있으면 위쪽에 (창 아래의 버튼을 가리지 않게)
+  t.classList.toggle('top', popOpen());
   t.classList.add('show');
   clearTimeout(toastT);
   toastT = window.setTimeout(() => t.classList.remove('show'), ms);
@@ -157,7 +159,7 @@ export function rewardHtml(r: Reward): string {
 /** 보상 알림: 골드와 다이아는 위쪽 재화 줄로 날아간다 */
 export function gotToast(r: Reward | undefined): void {
   if (!r) return;
-  showToast(rewardHtml(r), 2200); G.d.sfx(r.dia ? 'get_dia' : r.tc || r.tg || r.hsel ? 'get_ticket' : 'coin');
+  showToast(rewardHtml(r), 2200); G.d.sfx(r.dia ? 'get_dia' : r.tc || r.tg || r.hsel || r.pick ? 'get_ticket' : 'coin');
   if (r.dia) flyTo(document.querySelector('#curDia'), CUR.dia.img, Math.min(6, 2 + Math.floor(r.dia / 20)));
   if (r.gold) flyTo(document.querySelector('#curGold'), CUR.gold.img, 4);
 }

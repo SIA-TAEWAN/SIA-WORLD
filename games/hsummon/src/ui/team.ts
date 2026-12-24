@@ -253,7 +253,7 @@ export function drawTeam(v: HTMLElement): void {
     const ch = charOf(s, u);
     if (!ch) return;
     if (selling) {
-      if (ch.lk || s.team.includes(u)) { G.d.sfx('ui_deny'); return showToast('잠근 캐릭터 · 팀에 있는 캐릭터는 내보낼 수 없어요'); }
+      if (ch.lk || s.team.includes(u)) { G.d.sfx('ui_deny'); return showToast('잠금 · 팀 캐릭터는 못 내보내요'); }
       if (selling.has(u)) selling.delete(u); else selling.add(u);
       return G.redraw();
     }

@@ -254,14 +254,15 @@ describe('5. 쿠폰 · 서버 우편', () => {
     expect(cleanReward({ dia: 10.9 })).toEqual({ dia: 10 });
     expect(cleanReward(null)).toEqual({});
   });
-  it('서버 우편의 reward 를 게임 우편에 넣고, 빈 것은 받지 않는다 · 쿠폰 동작은 규칙에서는 아무것도 주지 않는다', () => {
+  it('서버 우편의 reward 를 게임 우편에 넣고, 빈 것은 넣지 않는다 · 쿠폰 동작은 규칙에서는 아무것도 주지 않는다', () => {
     const w = started();
     const before = JSON.stringify({ ...w.s, at: 0 });
     w.act('coupon', 'ANY-CODE');
     expect(JSON.stringify({ ...w.s, at: 0 })).toBe(before);
     w.mail([{ id: 11, title: '테스트 쿠폰', reward: { dia: 50, tc: 2, pick: 1, sia: 999 } }, { id: 12, title: '빈 것', reward: { sia: 5 } }, { id: 13, title: '순위', dia: 70 }, { id: 14, title: 'x' }]);
     const r = w.act('coupon', 'ANY-CODE');
-    expect(r.took).toEqual([11, 13]);
+    // 줄 것이 없는 줄 (12 · 14) 은 우편에 넣지 않되 받은 것으로 친다 — 받을 줄 자리를 계속 차지하지 않게
+    expect(r.took).toEqual([11, 12, 13, 14]);
     expect(w.s.mail.map((m) => m.r)).toEqual([{ dia: 50, tc: 2, pick: 1 }, { dia: 70 }]);
     const dia0 = w.s.dia;
     w.act('mailAll');

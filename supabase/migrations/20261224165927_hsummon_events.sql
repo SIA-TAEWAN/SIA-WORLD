@@ -43,12 +43,15 @@ begin
   if jsonb_typeof(v) <> 'object' then v := '{"open": 0, "pulls": [0, 0]}'::jsonb; end if;
   if p_key = 'open' then
     if a < 0 then raise exception 'bad value'; end if;
+    -- 켜져 있는 이벤트의 시작을 다른 시각으로 바로 바꾸지 못한다 (모두 처음부터 다시 받게 된다) — 먼저 끈다
+    if a <> 0 and coalesce((v->>'open')::bigint, 0) not in (0, a) then raise exception 'turn off first'; end if;
     v := jsonb_set(v, '{open}', to_jsonb(a));
   elsif p_key = 'pulls' then
     if a = 0 then
       v := jsonb_set(v, '{pulls}', '[0, 0]'::jsonb);
     else
       if a < 0 or b <= a or b - a > 90::bigint * 86400000 then raise exception 'bad value'; end if;
+      if coalesce((v->'pulls'->>0)::bigint, 0) not in (0, a) then raise exception 'turn off first'; end if;
       v := jsonb_set(v, '{pulls}', jsonb_build_array(a, b));
     end if;
   else
@@ -184,13 +187,14 @@ begin
   end if;
   if c.max_uses is not null and c.used >= c.max_uses then return jsonb_build_object('ok', false, 'error', 'coupon ended'); end if;
 
-  insert into public.hsummon_coupon_uses (code, user_id) values (c.code, p_user) on conflict do nothing;
-  get diagnostics n = row_count;
-  if n = 0 then return jsonb_build_object('ok', false, 'error', 'coupon used'); end if;
-  update public.hsummon_coupons set used = used + 1 where code = c.code;
+  -- 우편 줄이 먼저다: 같은 코드를 지웠다 다시 만든 쿠폰이면 옛 줄이 있어 새로 안 들어간다 → 쓴 것으로 답한다 (횟수도 안 센다)
   insert into public.hsummon_grants (user_id, kind, ref, title, reward)
     values (p_user, 'coupon', c.code, c.title, c.reward)
     on conflict (user_id, kind, ref) where ref is not null do nothing;
+  get diagnostics n = row_count;
+  if n = 0 then return jsonb_build_object('ok', false, 'error', 'coupon used'); end if;
+  insert into public.hsummon_coupon_uses (code, user_id) values (c.code, p_user) on conflict do nothing;
+  update public.hsummon_coupons set used = used + 1 where code = c.code;
   return jsonb_build_object('ok', true, 'title', c.title);
 end $$;
 revoke all on function public.hsummon_coupon_redeem(uuid, text) from public, anon, authenticated;

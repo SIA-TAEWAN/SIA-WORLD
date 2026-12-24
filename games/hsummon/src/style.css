@@ -54,6 +54,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .btn.tool { flex-direction: column; gap: 1px; min-height: 56px; min-width: 58px; font-size: 12px; border: 2px solid var(--line2); background: var(--raised); color: var(--ink); padding: 4px 8px; text-shadow: none; box-shadow: 0 2px 0 var(--shade); }
 .btn.tool img { width: 28px; height: 28px; }
 .two { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; }
+.two > :only-child { grid-column: 1 / -1; }
 .two.wide1 { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); }
 .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .three .btn { font-size: 14px; padding-left: 14px; padding-right: 14px; }
@@ -255,6 +256,7 @@ button.cc:active { transform: scale(.95); }
 .menub { gap: 3px; padding: 0 11px; } .menub i { width: 5px; height: 5px; border-radius: 50%; background: var(--ink); }
 .sorti { width: 12px; height: 10px; background: linear-gradient(var(--ink) 0 2px, transparent 2px 4px, var(--ink) 4px 6px, transparent 6px 8px, var(--ink) 8px 10px); -webkit-mask: linear-gradient(90deg, #000 100%, #000) ; clip-path: polygon(0 0, 100% 0, 100% 20%, 66% 20%, 66% 60%, 33% 60%, 33% 100%, 0 100%); }
 .sellbar { position: sticky; top: -8px; z-index: 5; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 14px; background: var(--t-danger); border: 2px solid var(--red); font-size: 13px; box-shadow: 0 3px 8px var(--shade); }
+.sellbar > span .ic { width: 22px; height: 22px; vertical-align: -5px; margin-right: 6px; }
 .sellbar > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .sellbar .btn { min-height: 40px; font-size: 13.5px; }
 /* 캐릭터 · 장비 창 */
 .dhero { position: relative; display: flex; flex-direction: column; align-items: center; padding: 8px 8px 10px; border-radius: 16px; overflow: hidden; border: 2px solid color-mix(in srgb, var(--el) 55%, var(--frame));
@@ -309,8 +311,7 @@ button.cc:active { transform: scale(.95); }
 .rchips { display: flex; align-items: center; gap: 6px; }
 .rchip { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 9px; border-radius: 15px; font-size: 12.5px; white-space: nowrap; background: var(--card); border: 1.5px solid var(--line2); color: var(--ink); }
 .rchip.g2 { border-color: var(--g2); background: var(--t-reward); color: var(--goldink); } .rchip.g1 { border-color: var(--g1); background: var(--t-info); color: var(--g1ink); }
-.ibtn { position: relative; margin-left: auto; display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 12px 0 6px; border-radius: 17px; border: 2px solid var(--sky); background: var(--raised); color: var(--sky); font-size: 13px; font-weight: 700; flex: none; }
-.ibtn::after { content: ''; position: absolute; inset: -4px; }
+.ibtn { position: relative; margin-left: auto; display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 0 13px 0 8px; border-radius: 20px; border: 2px solid var(--sky); background: var(--raised); color: var(--sky); font-size: 13px; font-weight: 700; flex: none; }
 .info { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--sky); color: #fff; font-style: italic; font-weight: 700; font-size: 13px; font-family: Georgia, serif; }
 .pityrow { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--dim); } .pityrow img { width: 30px; height: 30px; object-fit: contain; flex: none; }
 .pbar.pity { height: 22px; border-radius: 11px; border-width: 2px; } .pbar.pity b { font-size: 12.5px; }
@@ -461,6 +462,11 @@ table.pass td.ready { background: rgba(var(--glow), .3); }
 .popin::-webkit-scrollbar { display: none; }
 .popin > * { flex: none; }
 .pop.t-gold { background: linear-gradient(var(--t-reward), var(--card) 110px); } .pop.t-purple { background: linear-gradient(var(--t-gacha), var(--card) 110px); } .pop.t-green { background: linear-gradient(var(--t-growth), var(--card) 110px); } .pop.t-red { background: linear-gradient(var(--t-danger), var(--card) 110px); }
+/* 긴 창을 내려도 제목은 위에 붙어 있다: 내용이 닫기 단추 밑으로 지나가지 않게 창 바탕과 같은 빛깔의 띠를 깐다 (:has 를 모르는 브라우저는 예전처럼) */
+.pop { --ptop: var(--card); } .pop.t-gold { --ptop: var(--t-reward); } .pop.t-purple { --ptop: var(--t-gacha); } .pop.t-green { --ptop: var(--t-growth); } .pop.t-red { --ptop: var(--t-danger); }
+.popin:has(> h2.ttl:first-child)::before { content: ''; flex: none; position: sticky; top: -2px; z-index: 3; height: 56px; margin: -2px -2px -64px; pointer-events: none;
+  background: linear-gradient(var(--ptop), var(--card) 110px) 0 -13px / 100% 400px no-repeat; -webkit-mask-image: linear-gradient(#000 calc(100% - 8px), transparent); mask-image: linear-gradient(#000 calc(100% - 8px), transparent); }
+.popin:has(> h2.ttl:first-child) > h2.ttl { position: sticky; top: 2px; z-index: 4; }
 .xbtn { position: absolute; right: 3px; top: 3px; z-index: 5; width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(#9a7040, var(--frame)); border: 2px solid var(--raised); display: grid; place-items: center; box-shadow: 0 0 0 1.5px var(--frame), 0 2px 0 rgba(var(--dk), .35); }
 .xbtn img { display: none; } .xbtn:active { transform: scale(.92); }
 .xbtn::before, .xbtn::after { content: ''; position: absolute; left: 50%; top: 50%; width: 18px; height: 3.5px; margin: -1.75px 0 0 -9px; border-radius: 2px; background: var(--on-dark); transform: rotate(45deg); }
@@ -500,8 +506,10 @@ h2.ttl img { width: 26px; height: 26px; object-fit: contain; flex: none; margin-
 .story.n { grid-template-columns: 1fr; text-align: center; } .story.n p { grid-column: 1; color: var(--dim); }
 .story.boss b { color: var(--redink); }
 .sdots { display: flex; justify-content: center; gap: 5px; } .sdots i { width: 7px; height: 7px; border-radius: 50%; background: var(--mute); } .sdots i.on { background: var(--gold); box-shadow: 0 0 0 1px var(--goldline); }
-.toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translate(-50%, 12px); z-index: 60; max-width: 86vw; padding: 9px 16px; border-radius: 18px; background: rgba(var(--dk), .94); border: 2px solid var(--gold2); color: var(--on-dark); font-size: 14.5px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; text-align: center; word-break: keep-all; box-shadow: 0 4px 12px rgba(0, 0, 0, .3); }
+.toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translate(-50%, 12px); z-index: 60; width: max-content; max-width: 86vw; padding: 9px 16px; border-radius: 18px; background: rgba(var(--dk), .94); border: 2px solid var(--gold2); color: var(--on-dark); font-size: 14.5px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; text-align: center; word-break: keep-all; box-shadow: 0 4px 12px rgba(0, 0, 0, .3); }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+/* 창이 떠 있으면 위쪽 (재화 줄 바로 아래) 에: 창 맨 아래의 버튼을 가리지 않게 */
+.toast.top { bottom: auto; top: calc(62px + env(safe-area-inset-top)); transform: translate(-50%, -12px); } .toast.top.show { transform: translate(-50%, 0); }
 .toast img { width: 20px; height: 20px; vertical-align: -4px; margin-right: 4px; }
 .toast .rew { gap: 4px 12px; }
 .toast .cv.g1 { color: var(--skyf); } .toast .cv.g2 { color: var(--gold2); }

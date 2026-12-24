@@ -6,7 +6,7 @@ import { $, CUR, G, call, closePop, cur, flash, gotToast, ic, icon, now, pop, re
 import { faceOf } from '../battle/looks';
 import { openMail, taskRow } from './more';
 
-const got = (r: { out: Record<string, unknown> } | null): void => { if (r) { flash(); gotToast(r.out.reward as Reward); } };
+const got = (r: { out: Record<string, unknown> } | null): void => { if (r) { flash(); G.d.sfx('claim'); gotToast(r.out.reward as Reward); } };
 /** 남은 시간을 짧게: 3일 4시간 · 5시간 12분 · 12분 */
 export function leftText(ms: number): string {
   const m = Math.max(0, Math.ceil(ms / 60_000));
@@ -37,7 +37,7 @@ function pullSteps(): void {
   const rows = EV.pulls.steps.map((x, i) => { const done = st.got.includes(i); return taskRow(`data-p="${i}"`, `${x.need}번 뽑기`, st.n, x.need, rewardHtml(x.r), !done && st.n >= x.need && pullsClaimOn(s.evc, t), done); }).join('');
   const p = pop(`${title('누적 뽑기 보상', 'gacha')}<p class="bignum">${ic('gacha', '뽑은 횟수')}<b>${st.n}</b><small>번 뽑음</small></p><div class="list">${rows}</div>
     <button class="btn gold big" id="evGo" type="button"${counting ? '' : ' disabled'}>${counting ? '뽑으러 가기' : '집계가 끝났어요'}</button>
-    <p class="hint">캐릭터 · 장비 뽑기 모두 · ${counting ? leftText(s.evc.pulls[1] - t) + ' 남음' : '보상은 ' + leftText(pullsClaimEnd(s.evc) - t) + ' 안에 받아요'}</p>`, { wide: true, tint: 'purple' });
+    <p class="hint">${counting ? '캐릭터 · 장비 뽑기 모두 · ' + leftText(s.evc.pulls[1] - t) + ' 남음' : '보상은 ' + leftText(pullsClaimEnd(s.evc) - t) + ' 안에 받아요'}</p>`, { wide: true, tint: 'purple' });
   for (const b of p.querySelectorAll<HTMLElement>('[data-p]')) b.onclick = async () => { got(await call('evPulls', [Number(b.dataset.p)])); pullSteps(); };
   $('#evGo', p).onclick = () => goTab('#tabGacha');
 }
@@ -71,7 +71,7 @@ export function openEvents(): void {
   }
   if (pullsClaimOn(s.evc, t)) {
     const st = evPullsSt(s);
-    rows.push(row('pulls', 'gacha', '누적 뽑기 보상', `${st.n}번 · ${pullsOn(s.evc, t) ? left(s.evc.pulls[1]) : '받기만 · ' + left(pullsClaimEnd(s.evc))}`, evPullsReady(s, t), st.got.length >= EV.pulls.steps.length ? '<i class="chk on" aria-label="모두 받음"></i>' : ''));
+    rows.push(row('pulls', 'gacha', '누적 뽑기 보상', `${st.n}번 · ${pullsOn(s.evc, t) ? left(s.evc.pulls[1]) : '집계 끝 · ' + left(pullsClaimEnd(s.evc))}`, evPullsReady(s, t), st.got.length >= EV.pulls.steps.length ? '<i class="chk on" aria-label="모두 받음"></i>' : ''));
   }
   const wk = isWeekend(s.day);
   rows.push(row('weekend', 'dungeon', '주말 던전 2배', wk ? `진행 중 · ${left(weekendEdge(t))}` : `토 · 일 · ${leftText(weekendEdge(t) - t)} 뒤 시작`, false, wk ? `<span class="rib x2">${EV.weekend.mul}배</span>` : ''));
@@ -91,10 +91,10 @@ export function openCoupon(): void {
   const input = $<HTMLInputElement>('#code', p);
   const use = async (): Promise<void> => {
     const code = input.value.trim().toUpperCase();
-    if (code.length < EV.coupon.minLen) return showToast('쿠폰 번호를 입력해 주세요');
+    if (code.length < EV.coupon.minLen) { G.d.sfx('ui_deny'); return showToast('쿠폰 번호를 입력해 주세요'); }
     const r = await call('coupon', [code]);
     if (!r) return;
-    flash(); G.d.sfx('coin');
+    flash(); G.d.sfx('claim');
     openMail();
     showToast('우편함으로 보냈어요');
   };
