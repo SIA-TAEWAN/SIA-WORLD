@@ -1,9 +1,9 @@
 /** 전투 진행 (HTML 쪽): 차례 · 행동 버튼 · 대상 고르기 · 자동 · 배속 · 결과. 그림은 battle/scene.ts */
 import { CHAR, DG, K, REGIONS, RULE_NOTE, hasUlt, isBossStage, stageName, stageRegion, STAGES } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import { Battle, needsTarget, type BU } from '../../../../supabase/functions/_shared/hsummon/battle.ts';
-import { fightOf, stageOpen, teamSpecs, type Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
+import { fightOf, stageOpen, type Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import type { BattleView } from '../battle/scene';
-import { bgOf, faceOf, fightPics, picUrls, type FightPics } from '../battle/looks';
+import { bgOf, faceOf } from '../battle/looks';
 import { $, calm, G, call, closePop, confirmPop, esc, pop, rewardTiles, showToast, flash } from './core';
 import { SETTINGS } from '../settings';
 import { ambient, bigText, confetti, shakeApp } from './fx';
@@ -11,50 +11,19 @@ import { STORY } from './story';
 import { sfxPace, starSfx } from '../sfx';
 
 let view: BattleView | null = null;
+/** 전투 그림 (Phaser) 은 처음 화면에 넣지 않고 따로 받는다: 메뉴가 먼저 뜬다. warmBattle 이 한가할 때 미리 받아 둔다 */
+const loadScene = (): Promise<typeof import('../battle/scene')> => import('../battle/scene');
+export function warmBattle(): void {
+  const go = (): void => { void loadScene().catch(() => undefined); };
+  const idle = (window as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+  if (idle) idle(go, { timeout: 4000 }); else window.setTimeout(go, 1500);
+}
 let tapTarget: ((i: number) => void) | null = null;
 let auto = localStorage.getItem('sia:hsummon:auto') === '1';
 let speed = Math.min(3, Math.max(1, Number(localStorage.getItem('sia:hsummon:speed')) || 1));
 let playing = false;
 let abort: (() => void) | null = null;
 export const inBattle = (): boolean => playing;
-
-/**
- * 전투 화면 (Phaser 가 든 큰 묶음) 은 처음 화면에 싣지 않고 따로 받는다: 첫 화면이 뜬 뒤 한가할 때, 늦어도 준비 창을 열 때.
- * 못 받았으면 (연결 끊김) 다음에 다시 받는다.
- */
-let sceneMod: Promise<typeof import('../battle/scene')> | null = null;
-function loadScene(): Promise<typeof import('../battle/scene')> {
-  sceneMod ??= import('../battle/scene');
-  sceneMod.catch(() => { sceneMod = null; });
-  return sceneMod;
-}
-const saver = (): boolean => !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-const warmed = new Set<string>();
-/** 브라우저가 그림을 미리 받아 두게 한다 (한 번에 하나씩 — 화면이 쓰는 연결을 막지 않게). 전투 화면이 같은 주소를 다시 청하면 캐시에서 온다 */
-function warmPics(urls: string[]): void {
-  const list = urls.filter((u) => u && !warmed.has(u));
-  for (const u of list) warmed.add(u);
-  const next = (): void => {
-    const u = list.shift();
-    if (!u) return;
-    const im = new Image();
-    im.onload = im.onerror = next;
-    im.src = u;
-  };
-  next(); next();
-}
-const picsOf = (kind: 'stage' | 'tower' | 'dg', id: number, my: Parameters<typeof fightPics>[0], waves: Parameters<typeof fightPics>[0][]): FightPics => fightPics([...my, ...waves.flat()], bgOf(kind, id));
-/** 준비 창을 열었을 때: 전투 묶음과 그 전투의 그림을 미리 받는다 (데이터 절약 모드면 묶음만) */
-export function warmFight(kind: 'stage' | 'tower' | 'dg', id: number, my: Parameters<typeof fightPics>[0], waves: Parameters<typeof fightPics>[0][]): void {
-  void loadScene().catch(() => undefined);
-  if (!saver()) warmPics(picUrls(picsOf(kind, id, my, waves)));
-}
-/** 첫 화면이 뜬 뒤 한가할 때 한 번: 전투 묶음을, 이어서 지금 팀의 그림을 받아 둔다 (첫 전투가 멈추지 않게) */
-export function warmBattle(): void {
-  const go = (): void => { if (!document.hidden) void loadScene().then(() => { if (!saver()) warmPics(picUrls(fightPics(teamSpecs(G.s), { far: '' }))); }).catch(() => undefined); };
-  const idle = (window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-  window.setTimeout(() => (idle ? idle(go, { timeout: 4000 }) : go()), 1200);
-}
 
 /** 스토리 장면 하나 (아직 안 본 것만). 끝나면 봤다고 적는다 */
 export function playStory(i: number, force = false): Promise<void> {
@@ -91,11 +60,15 @@ function hud(b: Battle, title: string): void {
   $('#bWave').innerHTML = Array.from({ length: b.waveCount }, (_, i) => `<i class="${i < b.wave ? 'done' : i === b.wave ? 'on' : ''}"></i>`).join('');
   $('#bWave').setAttribute('aria-label', `웨이브 ${b.wave + 1}/${b.waveCount}`);
   const next = b.units.filter((u) => !u.dead).map((u) => ({ u, t: Math.max(0, K.ready - u.av) / Math.max(1, b.speed(u)) })).sort((a, z) => a.t - z.t).slice(0, 7);
-  $('#order').innerHTML = (b.cur ? [{ u: b.cur }, ...next.filter((x) => x.u !== b.cur)] : next).slice(0, 7)
+  // 같은 내용이면 다시 그리지 않는다 (사건마다 두 번 불린다: 그림 요소를 새로 만들면 깜빡이고 느려진다)
+  const order = (b.cur ? [{ u: b.cur }, ...next.filter((x) => x.u !== b.cur)] : next).slice(0, 7)
     .map((x, i) => `<span class="${x.u.side ? 'foe' : 'me'}${i === 0 && b.cur ? ' now' : ''}"><img alt="" src="${faceOf(x.u.c, Math.min(x.u.st, 4))}" /></span>`).join('');
-  $('#allies').innerHTML = b.units.filter((u) => u.side === 0).map((u) => `<div class="ally${u.dead ? ' dead' : ''}${b.cur === u ? ' now' : ''}"><img alt="" src="${faceOf(u.c, Math.min(u.st, 4))}" />
+  if (order !== hudKey[0]) { hudKey[0] = order; $('#order').innerHTML = order; }
+  const allies = b.units.filter((u) => u.side === 0).map((u) => `<div class="ally${u.dead ? ' dead' : ''}${b.cur === u ? ' now' : ''}"><img alt="" src="${faceOf(u.c, Math.min(u.st, 4))}" />
     <div><div class="pbar hp"><i style="width:${Math.max(0, (u.hp * 100) / u.max)}%"></i></div><div class="pbar gold"><i style="width:${hasUlt(u.def, u.st) ? u.gauge : 0}%"></i></div></div></div>`).join('');
+  if (allies !== hudKey[1]) { hudKey[1] = allies; $('#allies').innerHTML = allies; }
 }
+let hudKey: [string, string] = ['', ''];
 
 function buttons(b: Battle, u: BU | null): void {
   const basic = $<HTMLButtonElement>('#actBasic'), sk = $<HTMLButtonElement>('#actSkill'), ult = $<HTMLButtonElement>('#actUlt');
@@ -176,11 +149,21 @@ let quitAsked = false;
 export interface FightEnd { win: boolean; kind: 'stage' | 'tower' | 'dg'; id: number; tier: number }
 /** 전투 하나: 시작 → 진행 → 결과 창. 끝나면 무엇을 했는지 돌려준다 (못 했으면 null) */
 export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0, resume = false): Promise<FightEnd | null> {
-  if (playing) return null;
+  if (playing || starting) return null;
+  starting = true;
+  try { return await fightOnce(kind, id, tier, resume); } finally { starting = false; }
+}
+/** 시작 단추를 연달아 눌러도 전투는 하나만 (그림 모듈 · 서버 응답을 기다리는 사이) */
+let starting = false;
+async function fightOnce(kind: 'stage' | 'tower' | 'dg', id: number, tier: number, resume: boolean): Promise<FightEnd | null> {
   const region = kind === 'stage' ? stageRegion(id) : 0;
   if (kind === 'stage' && !resume) {
     if (id % 10 === 0) await playStory((region - 1) * 3);
     if (isBossStage(id)) await playStory((region - 1) * 3 + 1);
+  }
+  // 전투 그림 모듈이 아직 없으면 (아주 느린 연결) 전투를 시작하기 전에 받는다: 못 받으면 횟수 · 진행을 건드리지 않고 그만둔다
+  if (!view) {
+    try { await loadScene(); } catch { showToast('연결이 불안정해요. 잠시 뒤에 다시 해 주세요', 2600); return null; }
   }
   if (!resume && !(await call('start', [kind, id, tier]))) return null;
   const run = G.s.run;
@@ -190,26 +173,20 @@ export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0
   const b = new Battle(run.my, f.waves, run.seed, { rule: f.rule });
   const title = kind === 'stage' ? stageName(id) + ' ' + REGIONS[region - 1].name : kind === 'tower' ? '끝없는 탑 ' + id + '층' : DG[id].name + ' ' + tier + '단계';
   playing = true; quitAsked = false;
+  document.body.classList.add('infight');
   closePop();
   $('#battle').classList.remove('hidden');
   G.d.bgm(f.boss ? 'boss' : 'main');
+  view ??= (await loadScene()).createBattleView($('#stage'), { sfx: G.d.sfx, tap: (i) => tapTarget?.(i), cutin });
+  view.setSpeed(speed);
   sfxPace(speed);
   $('#bName').textContent = title;
-  // 전투 화면 · 그림을 불러오는 동안: 그 전투의 배경을 먼저 깔고, 버튼은 눌리지 않게 · 차례와 아군 줄은 바로 보이게
+  // 그림을 불러오는 동안: 그 전투의 배경을 먼저 깔고, 버튼은 눌리지 않게 · 차례와 아군 줄은 바로 보이게
   $('#stage').style.backgroundImage = `url("${bgOf(kind, id).far}")`;
   $('#stage').classList.add('loading');
   buttons(b, null); hud(b, title);
-  const leave = (): void => { playing = false; $('#stage').classList.remove('loading'); $('#battle').classList.add('hidden'); G.d.bgm('main'); G.redraw(); };
-  if (!view) {
-    const mod = await loadScene().catch(() => null);
-    // 전투 화면을 못 받았다 (연결 끊김): 판은 그대로 두고 나간다 — 다시 들어오면 '하던 전투'로 이어진다
-    if (!mod) { sfxPace(1); leave(); showToast('전투 화면을 불러오지 못했어요. 연결을 확인하고 다시 해 주세요', 3000); G.d.sfx('ui_deny'); return null; }
-    view = mod.createBattleView($('#stage'), { sfx: G.d.sfx, tap: (i) => tapTarget?.(i), cutin });
-  }
-  view.setSpeed(speed);
-  await view.begin(b, bgOf(kind, id), picsOf(kind, id, run.my, f.waves));
+  await view.begin(b, bgOf(kind, id), [...run.my.filter((x): x is NonNullable<typeof x> => !!x), ...f.waves.flat()]);
   $('#stage').classList.remove('loading');
-  performance.mark?.('hs:battle-ready');
   ambient($('#stage'), kind === 'stage' ? region : kind === 'tower' ? 7 : 0);
   if (f.rule) showToast(RULE_NOTE[f.rule], 2600);
   const inputs: [number, number][] = [];
@@ -236,6 +213,7 @@ export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0
   buttons(b, null);
   view.stop();
   sfxPace(1);
+  const leave = (): void => { playing = false; document.body.classList.remove('infight'); $('#battle').classList.add('hidden'); view?.rest(); hudKey = ['', '']; G.d.bgm('main'); G.redraw(); };
   if (quit) { await call('quit', [], true); leave(); return null; }
   // 결과를 보낸다 (연결이 끊기면 다시 보낼 수 있게)
   let rep = await call('finish', [inputs], true);
@@ -268,7 +246,7 @@ export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0
     // 새 지역이 열렸다: 이름이 크게 지나간다
     if (region < REGIONS.length) { bigText((region + 1) + '. ' + REGIONS[region].name, 'gold', '새 지역이 열렸어요'); confetti('big'); G.d.sfx('region_open'); }
   }
-  if (act === 'next') return fight(kind, kind === 'tower' ? id + 1 : nextId, tier);
-  if (act === 'again') return fight(kind, id, tier);
+  if (act === 'next') return fightOnce(kind, kind === 'tower' ? id + 1 : nextId, tier, false);
+  if (act === 'again') return fightOnce(kind, id, tier, false);
   return { win, kind, id, tier };
 }

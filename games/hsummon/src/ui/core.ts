@@ -46,19 +46,24 @@ export function hideToast(): void { clearTimeout(toastT); $('#toast').classList.
 if (typeof document !== 'undefined') document.addEventListener('pointerdown', () => { if (performance.now() - toastAt > 500) hideToast(); }, { passive: true, capture: true });
 /** 서버(또는 기기 규칙)에 동작 하나. 실패하면 알리고 null */
 let chain: Promise<unknown> = Promise.resolve();
+let resync = false;
+/** 마지막으로 서버 답을 받은 때 (화면으로 돌아올 때마다 다시 읽지 않게) */
+export let lastReply = 0;
 export function call(action: ActionId, args: unknown[] = [], quiet = false): Promise<Reply | null> {
   const run = async (): Promise<Reply | null> => {
     G.busy = true;
     document.body.classList.add('busy');
     try {
       const r = await G.d.api.act(action, args);
-      G.s = r.state; G.sia = r.sia;
+      G.s = r.state; G.sia = r.sia; lastReply = Date.now();
       G.redraw();
       return r;
     } catch (e) {
       if (e instanceof ApiError && e.message === 'need login') G.d.needLogin();
       if (!quiet) showToast(e instanceof ApiError ? FAILS[e.message] ?? '처리하지 못했어요' : '연결이 불안정해요. 잠시 뒤에 다시 해 주세요', 2600);
       if (!quiet) G.d.sfx('ui_deny');
+      // 응답을 못 받은 동작은 서버에서는 됐을 수 있다 (뽑기 · 구매): 조용히 한 번 다시 읽어 화면을 서버와 맞춘다
+      if (!(e instanceof ApiError) && action !== 'ping' && !resync) { resync = true; window.setTimeout(() => { void call('ping', [], true).finally(() => { resync = false; }); }, 1500); }
       return null;
     } finally {
       G.busy = false;

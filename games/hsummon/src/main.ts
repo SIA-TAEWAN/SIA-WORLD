@@ -3,6 +3,7 @@ import { LOCAL_MODE } from './net/local';
 import { ApiError, getApi, type Reply } from './net/api';
 import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type WorldUser } from './net/world';
 import { showToast, startUi } from './ui/app';
+import { warmBattle } from './ui/fight';
 import { initSfx, sfx } from './sfx';
 
 const boot = document.querySelector<HTMLElement>('#boot')!;
@@ -16,8 +17,10 @@ function failed(msg: string): void {
 async function start(): Promise<void> {
   let user: WorldUser = { userId: 'local', loginId: 'local', nickname: '시아' };
   let needLogin = (): void => undefined;
-  // 소리 모듈은 로그인 확인과 나란히 받는다 (차례로 받으면 느린 연결에서 왕복 한 번만큼 늦는다)
+  // 소리 모듈 · 서버 연결 · 글꼴은 로그인 확인과 나란히 받는다 (하나씩 기다리지 않는다)
   const soundP = loadSound().catch(() => null);
+  const apiP = getApi().catch(() => null);
+  const fontP = Promise.race([document.fonts.load("700 16px 'Pretendard'"), new Promise((r) => setTimeout(r, 2500))]).catch(() => undefined);
   try {
     if (!LOCAL_MODE) {
       const auth = await loadAuth();
@@ -29,18 +32,18 @@ async function start(): Promise<void> {
   } catch {
     return failed('HAPPY WORLD에 연결하지 못했어요.');
   }
-  const sound = await soundP;
-  const api = await getApi().catch(() => null);
+  const api = await apiP;
   if (!api) return failed('HAPPY WORLD에 연결하지 못했어요.');
   let first: Reply;
   try {
     first = await api.act('ping');
-    await Promise.race([document.fonts.load("700 16px 'Pretendard'"), new Promise((r) => setTimeout(r, 2500))]).catch(() => undefined);
+    await fontP;
   } catch (e) {
     return failed(e instanceof ApiError && e.message === 'game closed' ? '지금은 닫혀 있는 게임이에요.' : '해피소환사를 불러오지 못했어요.<br/>잠시 뒤에 다시 시도해 주세요.');
   }
   // 스타일을 못 받았으면 꾸밈 없는 화면을 보여 주지 않는다: index.html 의 감시가 이미 띄운 '다시 시도' 화면 (꾸밈이 그 안에 적혀 있다) 을 그대로 둔다
   if ((window as Window & { __hsNoCss?: boolean }).__hsNoCss) return;
+  const sound = await soundP;
   if (!LOCAL_MODE) void enterLobby(user);
   boot.classList.add('hidden');
   document.querySelector('#app')!.classList.remove('hidden');
@@ -57,6 +60,7 @@ async function start(): Promise<void> {
   sound?.playBgm('hsummon', 'main');
   // 화면이 떴다: index.html 의 '못 불러왔어요' 감시를 끈다
   (window as Window & { __hsUp?: boolean }).__hsUp = true;
+  warmBattle();
 }
 
 // 시작하다 생긴 뜻밖의 오류도 빈 화면 · 끝없는 '불러오는 중' 대신 다시 시도 화면으로
