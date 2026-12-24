@@ -3,8 +3,10 @@ import { LOCAL_MODE } from './net/local';
 import { ApiError, getApi, type Reply } from './net/api';
 import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from './net/world';
 import { showToast, startUi } from './ui/app';
+import { UI } from './battle/looks';
 
 const boot = document.querySelector<HTMLElement>('#boot')!;
+if (UI.key) boot.style.setProperty('--key', `url("${UI.key}")`); // 불러오는 동안의 키 그림 (ASSETS.md)
 function failed(msg: string): void {
   boot.classList.remove('hidden');
   document.querySelector('#app')!.classList.add('hidden');

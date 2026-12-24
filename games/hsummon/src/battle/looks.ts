@@ -1,7 +1,7 @@
 /**
  * 캐릭터의 모습과 그림 주소. 기사 · 보스는 해피듀얼(games/hduel)의 그림 · 뼈대를, 몬스터 · 배경 · 이펙트 · 아이콘은 키우기(games/idle)의 것을
- * 빌드 때 가져다 쓴다 (복사하지 않는다). 몬스터의 2 · 3단계 그림과 천공의 성 3종은 아직 없어서 가까운 그림에 크기 · 색만 바꾼다 (ASSETS.md).
- * 새 그림이 생기면 public/art/units/<id>_<단계>.webp 로 넣으면 그 단계는 그것을 쓴다.
+ * 빌드 때 가져다 쓴다 (복사하지 않는다). 몬스터의 2 · 3단계 그림과 천공의 성 3종은 이 게임의 그림이다 (public/art/units/<id>_<단계>.webp, ASSETS.md).
+ * 그 자리에 파일이 있으면 그 단계는 그것을 쓴다.
  */
 import { ELEM_COLOR, ELEM_CSS, FX_ELEM, ICON, RIG_URL, awakenArt, faceOf as duelFace, lookOf as duelLook, type Look } from '../../../hduel/src/board/looks';
 import { CHAR, type Elem } from '../../../../supabase/functions/_shared/hsummon/data.ts';
@@ -10,6 +10,8 @@ const url = (g: Record<string, string>): Record<string, string> =>
   Object.fromEntries(Object.entries(g).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1).replace(/\.(webp|png)$/, ''), v]));
 const MOB = url(import.meta.glob('../../../idle/public/art/mobs/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 const OWN = url(import.meta.glob('../../public/art/units/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+/** 이 게임의 아이콘 · 키 그림 (public/art/ui): 다이아 · 뽑기권 · 탭 · 상점 물건 (ASSETS.md) */
+export const UI = url(import.meta.glob('../../public/art/ui/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 export const FXA = url(import.meta.glob('../../../idle/public/art/fx/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 export const ITEM = url(import.meta.glob('../../../idle/public/art/items/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 export const SKILL_ICON = url(import.meta.glob('../../../idle/public/art/skills/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
@@ -18,10 +20,8 @@ const TOWER = (Object.values(import.meta.glob('../../../hduel/public/art/fields/
 export { ELEM_COLOR, ELEM_CSS, FX_ELEM, ICON, RIG_URL, awakenArt };
 export type { Look };
 
-/** 제 그림이 없는 천공의 성 3종: 닮은 몬스터에 색을 입힌다 */
-const STAND_IN: Record<string, { img: string; tint: number }> = {
-  m_armor: { img: 'ice_golem', tint: 0xb9a2ff }, m_doll: { img: 'imp', tint: 0xffe98a }, m_crow: { img: 'bat', tint: 0x8f7dff },
-};
+/** 제 그림이 없는 몬스터는 닮은 몬스터에 색을 입힌다 (지금은 모두 제 그림이 있어 비어 있다) */
+const STAND_IN: Record<string, { img: string; tint: number }> = {};
 const mobKey = (c: string): string => STAND_IN[c]?.img ?? c.slice(2);
 export function lookOf(c: string, st: number): Look {
   const own = OWN[c + '_' + st];
@@ -30,8 +30,8 @@ export function lookOf(c: string, st: number): Look {
   if (own) return { img: own, scale: [0.8, 0.95, 1.1][st - 1] ?? 1 };
   return { img: MOB[mobKey(c)], tint: STAND_IN[c]?.tint, scale: [0.78, 0.92, 1.06][st - 1] ?? 1 };
 }
-/** 맞을 때 · 칠 때의 그림 (몬스터만, 있으면) */
-export const poseOf = (c: string, pose: 'hit' | 'hurt'): string | undefined => (CHAR[c].kind === 'mob' && !OWN[c + '_1'] ? MOB[mobKey(c) + '_' + pose] : undefined);
+/** 맞을 때 · 칠 때의 그림 (몬스터만, 있으면). 제 그림을 쓰는 단계에는 없다 — 1단계 모습으로 바뀌어 보이지 않게 */
+export const poseOf = (c: string, pose: 'hit' | 'hurt', st = 1): string | undefined => (CHAR[c].kind === 'mob' && !OWN[c + '_' + st] ? MOB[mobKey(c) + '_' + pose] : undefined);
 /** 카드 · 목록에 쓰는 그림 */
 export function faceOf(c: string, st = 1): string {
   const d = CHAR[c];
