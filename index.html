@@ -491,12 +491,7 @@
       </div>
       <div class="fold hidden" id="fold-coin">
         <section class="wallet">
-          <div class="pill hidden"><span class="ic">🪙</span>
-            <span class="amt"><small>카지노 칩</small><b id="w-chips">-</b><span class="left" id="l-chips"></span></span>
-            <button class="btn small refill" data-c="chips" disabled>무료 충전</button></div>
-          <div class="pill hidden"><span class="ic">💰</span>
-            <span class="amt"><small>맞고 냥</small><b id="w-nyang">-</b><span class="left" id="l-nyang"></span></span>
-            <button class="btn small refill" data-c="nyang" disabled>무료 충전</button></div>
+          <!-- 카지노 칩 · 맞고 냥과 무료 충전은 해피월드 카지노(cards/index.html)에 있다 (맞고 · 카지노는 본 로비에 없다) -->
           <div class="pill"><span class="ic">🌟</span>
             <span class="amt"><small>해피코인</small><b id="w-coins">-</b><span class="left">게임 한 판을 끝낼 때마다 1코인</span></span></div>
         </section>
@@ -571,7 +566,7 @@
       <ul class="warn">
         <li>닉네임</li>
         <li>모든 게임 기록 · 랭킹</li>
-        <li>칩 · 냥 · 해피코인</li>
+        <li>해피코인</li>
         <li>산 아이템 · 캐릭터 · 꾸미기, 업적</li>
       </ul>
       <p class="sub">아이디와 비밀번호는 남아요. 다시 로그인하면 새 닉네임을 정하고 처음부터 시작해요.<br><b>하루에 한 번</b>만 할 수 있어요.</p>
@@ -618,9 +613,10 @@
       changeNickname, changePassword, adminListAccounts, adminResetPassword, adminSignupGuard, adminSetSignupLimits, adminSendCoins, adminCoinGifts,
       deleteMyCharacter, adminDeleteCharacter, createCharacter, needsCharacter,
     } from './shared/auth.js';
-    import { GAMES, GROUPS, cardImage, expandParts, groupOf, loadGameOpen, setGameOpen, loadGameActivity } from './shared/games.js';
+    // 숨긴 게임(games.js 의 hidden: 맞고 · 카지노)은 로비 어디에도 없다 — 카드 · 묶음 · 접속 중 · NEW · 순서 · 관리자 줄 모두 이 목록에서 나온다
+    import { VISIBLE_GAMES as GAMES, GROUPS, cardImage, expandParts, groupOf, loadGameOpen, setGameOpen, loadGameActivity } from './shared/games.js';
     import { supabase } from './shared/supabase.js';
-    import { claimAttendance, refill, canRefill, formatAmount, REFILLS_PER_DAY } from './shared/wallet.js';
+    import { claimAttendance, formatAmount } from './shared/wallet.js';
     import { paintAttendance } from './shared/attendance.js';
     import { mountRewards, clearRewards } from './shared/rewards.js';
     import { mountFeed, clearFeed } from './shared/feed.js';
@@ -1091,7 +1087,7 @@
       i.textContent = c.icon;
       return i;
     }
-    /** 묶음 카드: 보이는 게임이 둘 이상이면 묶음 안으로, 하나뿐이면 그 게임으로 바로 간다 */
+    /** 묶음 카드: 보이는 게임이 둘 이상이면 묶음 안으로, 하나뿐이면 그 게임으로 바로 간다 (그림은 묶음 전용 그림, 없으면 멤버 카드 콜라주 — 엘리멘탈) */
     function groupCell(c, games) {
       const one = games.length === 1;
       const a = document.createElement('a');
@@ -1119,10 +1115,11 @@
       const info = document.createElement('div');
       info.className = 'gi';
       const h = document.createElement('h3');
-      h.append(groupIcon(c), ` ${c.name} `);
-      // 맨 위 고정 묶음이 게임 하나뿐이면 (엘리멘탈 나이츠) 게임 카드처럼: 개수 없이 게임 설명을 보인다
+      // 맨 위 고정 묶음(엘리멘탈)에 보이는 게임이 하나뿐이면 게임 카드처럼: 그 게임 이름 · 개수 없이 게임 설명
       const solo = !!c.top && one;
-      if (!solo) {
+      if (solo) h.textContent = games[0].name;
+      else {
+        h.append(groupIcon(c), ` ${c.name} `);
         const n = document.createElement('span');
         n.className = 'group-n'; n.textContent = `${games.length}`;
         h.append(n);
@@ -1150,11 +1147,13 @@
       const best = (games) => Math.min(...games.map((g) => rank.get(g.id)));
       // 묶음 순서: 그 묶음에서 내가 가장 많이 들어간 게임의 순서
       // NEW 가 있는 묶음 · 게임이 맨 앞
-      // 카지노는 세븐포커·홀덤·블랙잭·룰렛 네 카드로 펼친다
-      const groups = newFirst(GROUPS.map((c) => ({ c, games: expandParts(newFirst(shown.filter((g) => c.games.includes(g.id)), isNew)) }))
+      // parts 가 있는 게임은 그 카드들로 펼친다 (expandParts)
+      // 맨 위 고정 묶음(top: 엘리멘탈)의 게임은 GROUPS 에 적은 순서 그대로 (나이츠 → 키우기 → 듀얼)
+      const inOrder = (c, games) => c.top ? [...games].sort((a, b) => c.games.indexOf(a.id) - c.games.indexOf(b.id)) : newFirst(games, isNew);
+      const groups = newFirst(GROUPS.map((c) => ({ c, games: expandParts(inOrder(c, shown.filter((g) => c.games.includes(g.id)))) }))
         .filter((x) => x.games.length > 0)
         .sort((a, b) => best(a.games) - best(b.games)), (x) => x.games.some(isNew))
-        // 맨 위 고정 묶음 (GROUPS 의 top: 엘리멘탈 나이츠) 은 NEW · 많이 한 순서보다 앞
+        // 맨 위 고정 묶음 (GROUPS 의 top: 엘리멘탈) 은 NEW · 많이 한 순서보다 앞
         .sort((a, b) => Number(!!b.c.top) - Number(!!a.c.top));
       // 어느 묶음에도 없는 게임은 묶음 카드 뒤에 그대로 (새 게임을 GROUPS 에 넣기 전에도 보이게)
       const loose = expandParts(newFirst(shown.filter((g) => !groupOf(g.id)), isNew));
@@ -1354,19 +1353,11 @@
       refreshGameOpen(was);
     });
 
-    // ---------- 지갑 · 출석 · 무료 충전 ----------
-    // 로비에서의 충전은 가장 작은 방(기본 단위 100, 최소 입장 5,000) 기준
-    const LOBBY_BASE_UNIT = 100;
+    // ---------- 지갑(해피코인) · 출석 ---------- (칩 · 냥 · 무료 충전은 해피월드 카지노 cards/index.html)
     let me = null;
     let wallet = null;
     function renderWallet() {
       $('#w-coins').textContent = $('#fold-coins').textContent = wallet ? formatAmount(wallet.siaCoins) : '-';
-      for (const c of ['chips', 'nyang']) {
-        $('#w-' + c).textContent = wallet ? formatAmount(wallet[c]) : '-';
-        const left = wallet?.[c + 'RefillsLeft'];
-        $('#l-' + c).textContent = !wallet ? '' : wallet.refillUnlimited ? '무료 충전 횟수 제한 없음 (관리자)' : `무료 충전 오늘 ${left}/${REFILLS_PER_DAY}번 남음`;
-        $(`.refill[data-c="${c}"]`).disabled = !canRefill(wallet, c, LOBBY_BASE_UNIT);
-      }
     }
     // ---------- 접는 칸: 버튼을 누른 칸 하나만 펼치고, 같은 버튼을 다시 누르면 접는다 ----------
     const foldBtns = [...document.querySelectorAll('#folds .btn')];
@@ -1439,22 +1430,6 @@
       wallet = { ...wallet, siaCoins: Number(d.siaCoins) };
       renderWallet();
     });
-    document.querySelectorAll('.refill').forEach((b) =>
-      b.addEventListener('click', async () => {
-        b.disabled = true;
-        $('#w-note').textContent = '';
-        try {
-          const who = me;
-          const r = await refill(b.dataset.c, LOBBY_BASE_UNIT);
-          if (me !== who) return;
-          wallet = r;
-          if (!r.ok) $('#w-note').textContent = r.reason === 'limit' ? '오늘 무료 충전을 모두 썼어요 (하루 5번)' : '아직 충분해요. 5,000보다 적을 때 충전할 수 있어요';
-        } catch {
-          $('#w-note').textContent = '충전하지 못했어요. 잠시 후 다시 시도해 주세요';
-        }
-        renderWallet();
-      }),
-    );
 
     // ---------- 공지 한 줄 (app_settings 'notice'. 관리자만 set_app_setting 으로 바꾼다, 092) ----------
     const NOTICE_MAX = 100;

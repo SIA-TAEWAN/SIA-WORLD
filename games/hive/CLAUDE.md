@@ -1,21 +1,87 @@
 # 시아벌집 (games/hive)
 
-This file holds what is specific to this game. The repository-wide rules (deploy, SQL conventions, shared/*.js, adding a game) are in the root `CLAUDE.md`. The spec is `PRD.md`; choices made while building it are in `DECISIONS.md`, art notes in `ASSETS.md`.
+Repository-wide rules are in the root `CLAUDE.md`. Spec: `PRD.md`. Art: `ASSETS.md`.
 
-## Structure
+시아벌집 is a single-player, turn-based tactics puzzle on a hex board. Move one ally one cell; every foe around it becomes an ally; then one foe moves and takes back the allies around it. Turn every foe to win. Same frame as 시아상자 (`games/box`): no stage select, one number per player on the server (`hive_profiles.stage`), no replay or skip of a cleared stage. Lobby group 퍼즐·전략, `open: false` in `shared/games.js` (the owner opens it with `game_open:hive`).
 
-- `games/hive` (5317) — 시아벌집, 1인 육각 벌집 판 턴제 전술 퍼즐. Built on the same frame as 시아상자 (`games/box`): **no stage select**, the server keeps one number per player (`hive_profiles.stage`), a cleared stage can't be replayed or skipped, leaving keeps the same stage.
-- Rules: pointy-top hexes, odd rows shifted half a cell right (w ≤ 7, h ≤ 11; cell index = row × w + col; directions 0–5 = a E · b SE · c SW · d W · e NW · f NE). A turn = move one ally to an adjacent empty cell → every foe around the moved ally becomes an ally (no chain) → if no foe is left: won → otherwise the foe AI moves one foe and every ally around it becomes a foe → lost when no ally is left (`wiped`), the turn limit is reached (`time`) or no ally can move (`stuck`). Foe AI (deterministic): 1) the move that takes the most allies (tie: the one after which my best capture is smallest); 2) else a safe approach that lowers the distance to the nearest ally (a normal foe never steps where it can be taken next turn; 도깨비불 `w` always approaches); 3) else rest. Ties keep the first found (foe cell index, then direction order). 돌장승 `s` never moves; 바위 `#` blocks. Level chars: `' '` off · `.` empty · `A` ally · `y` foe · `s` totem · `w` wisp · `#` rock.
-- Rules + level data live once in `supabase/functions/_shared/hive/` (`config.ts` `HIVE_RULES` / `HIVE_LEVELS` / `SEC_PER_TURN`, `engine.ts` pure `step` / `foeMove` / `isDanger`, `verify.ts` `verifyRun` / `replay`, `levels.ts` = 120 levels in 12 chapters of 10, `missions.ts`), re-exported by `src/rules.ts`. The log is my moves only: `'<cell><a-f>'` joined by commas (`logOf`), at most `maxTurns` moves. `hive-finish` re-plays the log of the player's current stage (or the test run's stage) and calls `hive_finish_verified(user, run, stage, turns, log, stats)` (service role only). Bump `HIVE_RULES` when the same log gives a different result (any change to the foe AI counts); **never edit or reorder a shipped level** — `npm run levels -- <n>` only appends (and bumps `HIVE_LEVELS`), then add a migration with `npm run sqlrows` (`_hive_level_count()`); `tests/sql.test.ts` checks the count, `tests/engine.test.ts` keeps a fingerprint of the shipped levels.
-- Each level stores `maxTurns` (= `minTurns × 2 + 4`) and `minTurns` (the solver's turns: exact BFS for small boards, beam search for large ones, so on big boards it is an upper bound — `npm run solve` re-checks it with the same solver).
-- SQL `20261208035024_hive.sql` (modelled on `145_box.sql` + `150_box_pay_owed.sql`): `hive_state()`, `hive_start(p_stage default null)` (admins only pick a stage = test run; reuses an unfinished run younger than 12 h), `hive_finish_verified` (own run, < 24 h, elapsed ≥ turns × 0.3 s = `_hive_const` = `LIMITS`; `run` null = device-opened stage after an unsent clear, timed from the last server-started run), `hive_ranking` / `hive_weekly_ranking` / `hive_weekly_last_top()`, 해피코인 1 per first clear (`_grant_sia_coin(user, 'hive', 'stage:<n>')`, missed ones paid by `_hive_pay_owed` / `hive_claim_owed`), themes (`hive_themes` / `hive_buy_theme` / `hive_set_theme`, ids + price 40 in `src/ui/theme-data.ts`), `game_open:hive` false. The same file adds hive to `_mission_const`, the puzzle league (`_pleague_games` · `_pleague_timed` · `_pleague_stage` 11–120 · `_pleague_me` · `puzzle_league_start` · `puzzle_league_forfeit`, `pleague_weeks_game_check`), `_weekend_games` (ord 28) and `_ach_firsts` (`hive_ranking` 1st = one 전체랭킹 point, same board as the lobby `BOARDS`).
-- `src/net/api.ts` is the only server contract the screen uses (same shape as 시아상자: `state` · `start` · `keep` · `finish` · `flush` · `pendingCount` · `claimOwed` · themes · missions · league). Clears are kept on the device before the clear animation and resent in stage order; `src/net/resume.ts` keeps the moves of an unfinished stage for [이어서]; `createLocalApi` (`?local=1`) runs the same `verifyRun`.
-- Screen `src/ui/app.ts`: tap an ally (or drag it) → reachable cells show green (safe) / red (the foe will take it back, `isDanger`) with a small number = foes taken there; each turn plays my hop → slash → foe hop → slash. ↩️ undo goes back one whole turn (my move + the foe's), unlimited; 🔄 restart (press twice). Failure popup: 다시 하기 / 되돌리기 한 번 / 메인, plus one line of advice per reason (`FAIL_HOW`). Onboarding (first-3-minutes review 2026-12-10, screen only — levels and rules untouched): 2판 can only be solved with a **bait** (step onto a red cell, let the foe take one friend, then take the foe that came close; a "never step on red" bot wins 0%), so its tip teaches the bait instead of "red = danger"; on stages ≤ `BAIT_UPTO` (5) the first time a foe takes a friend a toast says to go back and take it; 💡 힌트 button on stages ≤ `HINT_UPTO` (10; never league runs, which start at 11) runs the lazily loaded solver (`bot.ts` `solveAny`, < 5 ms there) and marks the next move with a gold ring (unsolvable → toast + nudge on ↩️), and it pulses after a loss. Board geometry `src/ui/geom.ts`, art `src/ui/art.ts` (borrowed sheets, see `ASSETS.md`), themes `src/ui/themes.ts`.
-- 퍼즐 주간리그: works like 시아상자's (a timed game: time = server time from start to finish, ties fewer turns). League runs are test runs with `league` set; `puzzle_league_start('hive')` reuses the unfinished league run.
-- 하루 미션: `supabase/functions/_shared/hive/missions.ts` (clears · taken · big = 3+ in one move · flawless = no ally lost · best = turns ≤ the level's min turns). Undo is not in the log, so no mission uses it.
+## Folder map
 
-## Commands
+| Path | What |
+| --- | --- |
+| `supabase/functions/_shared/hive/` | Rules and data for screen and server: `config.ts` (`HIVE_RULES`, `HIVE_LEVELS`, `MAX_W` 7, `MAX_H` 11, `SEC_PER_TURN`), `engine.ts` (pure `step` / `foeMove` / `isDanger`), `verify.ts` (`verifyRun` / `replay`), `levels.ts` (120 levels, 10 per chapter), `missions.ts` |
+| `supabase/functions/hive-finish/` | Edge Function: replays the log, then calls `hive_finish_verified` |
+| `src/rules.ts` | Re-exports the shared rules |
+| `src/net/api.ts` | The only server contract the screen uses (`state` · `start` · `keep` · `finish` · `flush` · `pendingCount` · `claimOwed` · themes · missions · league); `LIMITS`; `createLocalApi` |
+| `src/net/` others | `local.ts` flags · `resume.ts` unfinished-stage moves · `owed.ts` late coins · `world.ts` lobby/auth/sound |
+| `src/ui/` | `app.ts` whole screen · `geom.ts` board geometry · `art.ts` art + fallbacks · `themes.ts` / `theme-data.ts` / `theme-shop.ts` · `fx.ts` · `logo.ts` |
+| `src/bot.ts` | Solver (`solve` BFS, `beamSolve`, `solveAny`, `nextMove`, `badMove`), lazily loaded |
+| `scripts/` | `levelgen.ts`, `solve.ts`, `sqlrows.ts`, `pg-check.ts`, previews `levels.html` / `card.html` |
+| `art/build.py`, `spritecook-assets.json` | Art pipeline (see `ASSETS.md`) |
 
-- `npm run levels -- <n> [--dry] [--pools <dir>]` append n generated levels (late chapters are slow: build pools per chapter in parallel with `npm run levels -- --pool <ch> <dir>/ch<ch>.json [count] [seed]`, then `--pools <dir>`) · `npm run solve [-- <from> <to>]` re-solve and compare min turns + verify the solution · `npm run sqlrows` · `npm run pgcheck -- <pg folder>` (all migrations on PGlite: state/start/finish/ranking/themes/grants).
-- Previews: `scripts/levels.html` (all levels, click to play the solution), `scripts/card.html` (lobby card → `shared/images/card-hive.png`).
-- Dev: `?local=1` (+ `&stage=37`, `&coins=500`, `&reset=1`, `&solve=1` autoplay, `&solve=lose` autoplay that loses on purpose (to see the losing effects), `&xmas=1`).
+## Commands (dev port 5317)
+
+- `npm run dev` · `npm test` · `npm run build`
+- `npm run levels -- <n> [--dry] [--pools <dir>]` — append n generated levels and bump `HIVE_LEVELS`. Late chapters are slow: build pools in parallel (`npm run levels -- --pool <ch> <dir>/ch<ch>.json [count] [seed]`), then `--pools <dir>`.
+- `npm run solve [-- <from> <to>]` — re-solve, compare min turns, verify the solution.
+- `npm run sqlrows` — prints the SQL for a new migration (`_hive_level_count()`).
+- `npm run pgcheck -- <pg folder>` — all migrations on PGlite: state / start / finish / ranking / themes / grants.
+- Preview: `scripts/levels.html` (all levels, click to play the solution).
+
+## Dev flags
+
+`?local=1` works only on the dev server or localhost: no login, progress kept on the device, same `verifyRun`. No league in local mode.
+
+| Flag | Effect |
+| --- | --- |
+| `&stage=37` | start from that stage |
+| `&coins=500` | test 해피코인 (theme shop) |
+| `&reset=1` | wipe local progress |
+| `&solve=1` | solver autoplay |
+| `&solve=lose` | autoplay that loses on purpose (`badMove`), to see the losing effects |
+| `&xmas=1` | season decoration (`shared/season.js`) |
+| `?league=1` | not local: set by the lobby banner, opens the league confirm popup |
+
+Local mode also exposes `window.__hive` (`G`, `phase`, `stage`, `result`, `busy`, `center(i)`, `move(from, dir)`, `undo()`, `restart()`, `startRun`).
+
+## Server
+
+- `hive-finish` takes `{ rules, levels, runId | null, stage, log }`, replays the player's current stage (or the test/league run's stage) and calls `hive_finish_verified(user, run, stage, turns, log, stats)` (service role only). `runId` null = a stage the device opened after an unsent clear (timed from the last server-started run). Rejections are 4xx (the screen drops the record); server trouble is 5xx (the screen keeps it and resends in stage order).
+- Log = my moves only, `'<cell><a-f>'` joined by commas, at most `maxTurns` moves. Undo is not in the log.
+- **Bump `HIVE_RULES`** when the same level + log could give a different result (any foe-AI change counts). Old logs are then rejected (`old rules`).
+- **Never edit or reorder a shipped level.** Only append with `npm run levels`, then add a migration from `npm run sqlrows`. `tests/sql.test.ts` checks the count, `tests/engine.test.ts` keeps a fingerprint of the shipped levels.
+- Limits: elapsed ≥ turns × 0.3 s, run younger than 24 h. `LIMITS` (`api.ts`) = `SEC_PER_TURN` = SQL `_hive_const()`. `hive_start` reuses an unfinished run younger than 12 h (`REUSE_HOURS`).
+
+Latest SQL definitions:
+
+| Object | Migration |
+| --- | --- |
+| all `hive_*` tables, `hive_start`, `hive_finish_verified`, `_hive_const`, `_hive_level_count`, `_hive_pay_owed`, `hive_claim_owed`, theme functions, `game_open:hive`, `set_puzzle_league_game` | `20261208035024_hive.sql` |
+| `hive_state`, `hive_weekly_last_top`, views `hive_ranking` / `hive_weekly_ranking` (admins excluded) | `20261210133708_ranking_no_admin.sql` |
+| `_pleague_games` · `_pleague_timed` · `_pleague_stage` (hive 11–120) · `_pleague_me` · `puzzle_league_start` · `puzzle_league_forfeit` · `pleague_weeks_game_check` | `20261215051434_bls.sql` |
+| `_mission_const('hive')`, `_weekend_games` (hive ord 28) | `20261223080556_hduel.sql` |
+| `_ach_firsts` (`hive_ranking` 1st = one 전체랭킹 point) | `20261223091817_ace3d.sql` |
+
+The shared functions in the last three rows are redefined whole by each new game's migration: copy from the latest file, never from `hive.sql`.
+
+## Invariants and gotchas
+
+- Rules are pure and have no randomness. Foe-AI ties keep the first found: foe cell index (row × w + col), then direction order a–f (E, SE, SW, W, NW, NE). Odd rows are shifted half a cell right. Distance is straight hex distance, ignoring rocks and holes.
+- `minTurns` is exact (BFS) on small boards and a beam-search upper bound on large ones. `maxTurns` = `minTurns × 2 + 4` for every level.
+- Stage 2 can only be solved with a bait (step on a red cell on purpose). Its tip teaches that; do not reword it to "red = never".
+- 💡 hint shows on stages ≤ `HINT_UPTO` (10) and never in league runs (they start at 11). Bait toast on stages ≤ `BAIT_UPTO` (5).
+- Test runs (admin stage pick) and league runs (`hive_runs.league` set) give no progress, ranking, coin or mission count.
+- Theme ids and price live in `src/ui/theme-data.ts` and SQL `_hive_theme_ids` / `_hive_theme_price`; cell colours live in `themes.ts` `THEMES` and `art/build.py` `THEMES`. Each pair must match.
+- Character, foe and floor art is imported at build time from `games/twelve` · `card` · `village` · `defense`. Renaming or converting those files silently gives fallback drawings here.
+- Sound effects borrow `box*` / `pang*` / `traffic*` from `shared/sound.js`. BGM: `shared/audio/bgm/hive/` `main.mp3`, `boss.mp3`.
+- Effects (shake, flash, rings, text) are canvas-only and never touch rules state or the log. Shake is off under `prefers-reduced-motion`.
+- Input is ignored while a turn animation plays (`busy`). Playwright: never put an endless transform animation on a clickable element.
+- Code comments cite `PRD 2` (rules), `PRD 9` (progress and verification) and `PRD 13` (level making). Keep those section numbers in `PRD.md`.
+- Write 해피코인 in every text shown to players (never 시아코인); code names such as `sia_coins` stay.
+
+## Ships together
+
+- Rules: `_shared/hive/*` + `HIVE_RULES` + `hive-finish` deploy + screen.
+- Levels: `levels.ts` + `HIVE_LEVELS` + migration for `_hive_level_count()`.
+- Limits: `SEC_PER_TURN` + SQL `_hive_const()`.
+- Missions: `_shared/hive/missions.ts` + `_mission_const('hive')` in a new migration.
+- Themes: `theme-data.ts` + `themes.ts` + SQL ids/price + art.

@@ -211,7 +211,11 @@ export function worldRoot(): URL {
   return new URL(i >= 0 ? p.slice(0, i + 1) : '/', location.origin);
 }
 
-export const worldHome = () => new URL('index.html', worldRoot()).href;
+/**
+ * 맞고 · 카지노의 로비 = 카드 페이지 cards/ (shared/games.js 의 hidden · CARDS_PATH — 본 로비 index.html 에는 이 게임들이 없다).
+ * '← 뒤로' · '나가기' · 오류 화면의 돌아가기가 모두 여기로 간다
+ */
+export const worldHome = () => new URL('cards/', worldRoot()).href;
 
 const cache = new Map<string, Promise<unknown>>();
 function load<T>(name: string): Promise<T> {

@@ -111,8 +111,8 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
   // 배경음: 리버(마지막 공용 카드) 베팅은 긴장 곡
   bgmBoss: (pub) => pub.phase === 'river',
   icon: '♥️',
-  back: '#g=cards',
-  backLabel: '카드·카지노',
+  back: '',
+  backLabel: '해피월드 카지노',
   felt: () => theme().COLOR.skyMid,
   leave: stopAdvice,
 

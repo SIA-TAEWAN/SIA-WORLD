@@ -180,7 +180,7 @@ export interface GameUI<P = any, Q = any> {
   game: GameId;
   title: string;
   icon: string;
-  /** 방 목록에서 '← 뒤로' 갈 곳 (HAPPY WORLD 최상위 기준 상대 경로) */
+  /** 방 목록에서 '← 뒤로' 갈 곳 (카드 페이지 cards/ 기준 상대 경로. '' = 카드 페이지) */
   back: string;
   backLabel: string;
   /** Phaser 바탕색 (테마에서) */
@@ -447,7 +447,7 @@ export async function bootGame(ui: GameUI) {
     const [room, wallet, z] = await Promise.all([world.room(), world.wallet(), world.zodiac()]);
     mods = { room, wallet, z };
   } catch {
-    app().innerHTML = `<div class="center">HAPPY WORLD에 연결하지 못했어요.<br/><br/><button class="btn primary" onclick="location.reload()">다시 시도</button></div>`;
+    app().innerHTML = `<div class="center">해피월드 카지노에 연결하지 못했어요.<br/><br/><button class="btn primary" onclick="location.reload()">다시 시도</button></div>`;
     return;
   }
   // 접속 인원: 게임마다 30명까지 (시아탱크 대기실과 같은 방식). 연결을 못 하면 막지 않는다
@@ -460,7 +460,7 @@ export async function bootGame(ui: GameUI) {
   }
   if (here?.full) {
     app().innerHTML = `<div class="center">지금은 사람이 가득 찼어요 (최대 ${hereMax}명).<br/>잠시 후 다시 들어와 주세요.<br/><br/>
-      <button class="btn primary" onclick="location.reload()">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a></div>`;
+      <button class="btn primary" onclick="location.reload()">다시 시도</button> <a class="btn" href="${worldHome()}">← 해피월드 카지노로</a></div>`;
     return;
   }
   const params = new URLSearchParams(location.search);
@@ -520,7 +520,7 @@ async function showLobby(ui: GameUI, m: Mods, me: WorldUser) {
   history.replaceState(null, '', url);
 
   app().innerHTML = `<div class="lobby">
-    <header class="bar"><a class="btn ghost" href="${new URL(ui.back, new URL('index.html', worldHome())).href}">← ${esc(ui.backLabel)}</a>
+    <header class="bar"><a class="btn ghost" href="${new URL(ui.back, worldHome()).href}">← ${esc(ui.backLabel)}</a>
       <h1>${ui.icon} ${esc(ui.title)}</h1><span class="money" id="money">-</span></header>
     <section class="card create">
       <div class="me-card">

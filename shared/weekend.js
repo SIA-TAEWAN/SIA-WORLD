@@ -6,7 +6,7 @@
 // 판정은 서버가 이미 남는 기록(sia_coin_logs · character_play_counts)으로 한다 — 게임마다 따로 고칠 것이 없다.
 // 로비는 shared/rewards.js 가 이 모듈로 배너와 관리자 설정을 붙인다.
 import { supabase } from './supabase.js';
-import { GAMES } from './games.js';
+import { VISIBLE_GAMES as GAMES } from './games.js'; // 숨긴 게임(hidden)은 배너에도 관리자 고르기에도 없다
 import { rewardLockText } from './attendance.js';
 
 /** 주말 이벤트 보상 (SQL _weekend_coins 와 같다) */
@@ -147,13 +147,15 @@ export async function mountWeekendAdmin(el, isAdmin, isCurrent = () => true) {
   sel.setAttribute('aria-label', '주말 이벤트 게임');
   const opt = (value, text) => Object.assign(document.createElement('option'), { value, textContent: text });
   sel.append(opt('auto', '자동 (주마다 차례대로)'), opt('off', '끄기'));
-  for (const g of Array.isArray(info.games) ? info.games : []) sel.append(opt(g.id, `${name(g.id)}${g.open ? '' : ' (닫힘)'}`));
+  for (const g of Array.isArray(info.games) ? info.games : []) if (gameById(g.id)) sel.append(opt(g.id, `${name(g.id)}${g.open ? '' : ' (닫힘)'}`));
   sel.value = typeof info.setting === 'string' ? info.setting : 'auto';
   const hint = document.createElement('p');
   hint.className = 'hint';
   const paintHint = () => {
     const wk = typeof info.weekend === 'string' ? `${Number(info.weekend.slice(5, 7))}월 ${Number(info.weekend.slice(8, 10))}일 주말` : '이번 주말';
-    hint.textContent = `${wk}: ${info.current ? `${name(info.current)} (정해짐)` : info.auto ? `자동 차례는 ${name(info.auto)}` : '열린 게임이 없어요'}`;
+    // 숨긴 게임이 걸려 있으면 이름을 적지 않는다 (서버는 닫힌 게임을 자동 차례에서 뺀다)
+    const shown = (id) => (typeof id === 'string' && gameById(id) ? id : null);
+    hint.textContent = `${wk}: ${shown(info.current) ? `${name(info.current)} (정해짐)` : shown(info.auto) ? `자동 차례는 ${name(info.auto)}` : '열린 게임이 없어요'}`;
   };
   paintHint();
   sel.addEventListener('change', async () => {

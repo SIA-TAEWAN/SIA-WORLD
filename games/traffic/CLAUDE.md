@@ -1,26 +1,92 @@
 # 시아트래픽 (games/traffic)
 
-This file holds what is specific to this game. The repository-wide rules (deploy, SQL conventions, shared/*.js, adding a game) are in the root `CLAUDE.md`. The spec is `PRD.md`.
+Game-specific notes. Repository-wide rules (deploy, SQL conventions, `shared/*.js`, adding a game, daily-mission and puzzle-league frameworks) are in the root `CLAUDE.md`. Spec: `PRD.md` (code comments cite its sections 7 · 9 · 12-1 · 14 — keep those numbers). Art: `ASSETS.md`.
 
-## Structure
+One-player "clear the road" puzzle (car-escape rules). Rows of zodiac friends (2 or 3 cells) sit on a grid; tapping a row sends it out of the board in the direction it faces; a blocked row bumps and costs a heart (3 hearts, no undo). **No stage select**: the server keeps one number per player (`traffic_profiles.stage`); a cleared stage can't be replayed or skipped. No stars or score. 300 levels (30 chapters of 10). Modelled on 시아상자 (`games/box`).
 
-- `games/traffic` (5306) — 시아트래픽, 1인 길 비우기 퍼즐 (자동차 빼기 규칙: 십이지 친구 줄을 눌러 바라보는 쪽으로 판 밖으로, 막히면 부딪혀 하트 −1, 하트 3개, 되돌리기 없음). **No stage select**, same progress model as 시아상자: the server keeps one number per player (`traffic_profiles.stage` = the stage to play now); a cleared stage can't be replayed or skipped, leaving keeps the same stage. No stars/score; taps · bumps are only shown.
-- Rules + level data live once in `supabase/functions/_shared/traffic/` (`config.ts` `TRAFFIC_RULES` / `TRAFFIC_LEVELS` / `HEARTS` / `LOG_CAP` + the **level and log formats in its top comment**, `engine.ts` pure tap function — its top comment is the API the screen uses, `verify.ts` `verifyRun`, `levels.ts` = 300 levels in 30 chapters of 10; 1–200 shipped first, 201–300 appended 2026-12-07), re-exported by `src/rules.ts`.
-  - Level = `{ n, w, h, map, pieces, rocks, depth, score }`; `map` tokens `<x><y><u|d|l|r|h|v><2|3>` (top-left cell; h/v = both-way) and `<x><y>#` rocks. Piece index = order in `map` (rocks not counted).
-  - Log = `'<piece><dir>'` joined by commas (`'0r,3u'`), bumps included; cap = pieces + HEARTS − 1 taps.
-  - `tap(st, piece, dir)` → `exit` (with `dist` = empty cells ahead to the edge) · `bump` (`dist` to the blocker + `blocker {x, y, cell, piece|null}`, hearts −1, `failed` at 0) · `invalid` (`why`). `tapAt(st, x, y)` picks the direction from the tapped half for both-way pieces (middle cell → left/up). `friendOf(levelN, index, len)` = zodiac id of a piece (3 cells: ox·tiger·dragon·horse·snake·pig, 2 cells: rat·rabbit·sheep·monkey·rooster·dog).
-  - The `traffic-finish` Edge Function re-plays the log of the player's current stage (or the admin test run's stage) and calls `traffic_finish_verified` (service role only). Rejections: `old rules` · `bad levels` · `new levels` · `wrong stage` · `no level` · `bad log` · `bad piece` (missing / gone) · `bad move` (direction the piece can't go) · `after failed` · `after solved` · `not solved`. Bump `TRAFFIC_RULES` when the same log gives a different result; **never edit or reorder a level that shipped** — `npm run levels -- <n>` only appends (and bumps `TRAFFIC_LEVELS`), then add a new migration with the lines from `npm run sqlrows` (`_traffic_level_count()`). `tests/levels.test.ts` fingerprints the first 200 levels (`FINGERPRINT_200`) and the first 300 (`FINGERPRINT_300`) — never update either; a later batch adds its own `FINGERPRINT_<n>` so a shipped level can't change silently; `tests/sql.test.ts` checks the latest SQL count equals `LEVELS.length`.
-- SQL `146_traffic.sql` is `145_box.sql` with taps/bumps: `traffic_state()` → `{ stage, cleared, lastStage, siaCoins, weekCleared, weekTop, isAdmin }`, `traffic_start(p_stage default null)` (server picks the stage; `p_stage` only for admins = test run; `'all cleared'`; reuses an unfinished run of the same stage younger than 12 h = `REUSE_HOURS`), `traffic_finish_verified(user, run, stage, taps, bumps, log)` (own run, not finished, < 24 h, elapsed ≥ taps × 0.15 s = `_traffic_const` = `LIMITS` in `src/net/api.ts`, bumps ≤ 2; `run` null = a stage played on the device after an unsent earlier clear, timed from the last server-started run), rankings `traffic_ranking` · `traffic_weekly_ranking` (Monday KST) · `traffic_weekly_last_top()`, admins left out since `20261210133708_ranking_no_admin.sql`. 해피코인 1 per first clear (`_grant_sia_coin(user, 'traffic', 'stage:<n>')`, missed ones paid by `_traffic_pay_owed` from start / finish, never state; after all levels are cleared `traffic_start` raises, so `151_traffic_pay_owed.sql` `traffic_claim_owed()` → `{ paid, owed, siaCoins }` pays one at a time, called by the all-cleared home screen through `src/net/owed.ts` `createOwedClaimer`: at boot, on return to home and when the tab becomes visible again, then once per `OWED_EVERY_MS` (60 s) only while visible, stopping at `owed` 0 or after `OWED_MAX_MISS` (2) misses — rarely, because `_grant_sia_coin`'s 15-second rule blocks every game's coins; `tests/owed.test.ts`). Themes `traffic_themes` / `traffic_buy_theme` / `traffic_set_theme` (`traffic_owned_themes` / `traffic_theme_pick`, ids `jelly gem wood neon xmas` + free `basic`, price 50 — `src/ui/theme-data.ts`). `game_open:traffic` starts closed. Not a character-select game (no `_cat_progress_traffic`).
-- `src/net/api.ts` is the only server contract the screen uses (doc comment at the top, same as 시아상자): `state` · `start(stage?)` · `keep` · `finish` · `flush` · `pendingCount` · `claimOwed` · themes; `makeReport(start, logOf(state))`. Keep/resend, run-null offline stages, lost counts and 'already finished' / 'wrong stage' acceptance behave exactly like box. `src/net/resume.ts` keeps the taps (+ run id) of an unfinished stage for [이어서] (dropped if they solve / fail the stage or don't replay); replay only when `traffic_start` returns the same run (`resumeFits`). `createLocalApi` (`?local=1`) runs the same `verifyRun` on the device. `src/net/world.ts`: shared modules at runtime, ranking tab `'traffic'`, presence channel `'traffic-lobby'`.
-- 퍼즐 주간리그 (`20261207094056_puzzle_league.sql`, `shared/puzzle-league.js` loaded at runtime by `src/net/world.ts` `loadPuzzleLeague`, never in `?local=1`): `api.leagueStatus()` (`puzzle_league_status`, non-null only when this week's game is traffic and its stage exists on the device; first resends a league clear kept in `siatraffic:league-pending:<uid>`, separate from the normal pending list) · `api.leagueStart()` (`puzzle_league_start('traffic')` → `LeagueStart` = a test run with `league: true`, `startedAt`, `resume`; an unfinished league run comes back with the same run id and original start). The home shows `puzzleLeagueCard` in `#leagueBox`; `?league=1` (lobby banner) opens `confirmPuzzleLeague` after boot ('resume' continues directly) and drops the flag from the URL. A league run plays like the admin test run (`makeReport` → `test` + `league`, finished through `traffic-finish`, which replays the run's stage; the result's `stage` / `cleared` are normal progress and are not applied), its moves are remembered under `<who>:league` in `resume.ts` (never the normal [이어서] slot), the HUD shows '🏆 리그 ⏱ m:ss' from the server start (display only — the server measures the time), and the result shows `puzzleLeagueResultEl` + 🏆 리그 순위 instead of next stage / coin / rank. No 🔄 restart in a league run (button hidden, R ignored); hearts 0 = '기록 없이 이번 주 도전 끝': nothing is sent (the server keeps a started entry without record) and `api.leagueFail` remembers that attempt's `startedAt` in `siatraffic:league-failed:<uid>` so `leagueStatus()` shows it as finished (`markLeagueFailed`, resumable false) on this device, and calls `puzzle_league_forfeit('traffic')` so the server closes the run and the entry (no resume with fresh hearts on any device); if that call was lost, the next `leagueStatus()` sees the same `startedAt` still `resumable` on the server and calls the forfeit again (its answer replaces `me`), and drops the device mark once the server shows the attempt closed or a different attempt. Tests: `tests/league.test.ts`.
-- Solver `src/bot.ts`: greedy (removing a piece only frees cells, so "remove any piece that can exit" decides solvability); `levelStats` = depth (rounds of removing every free piece at once) · `startFree` · `freeRatio` · `traps` (blocked but ≥ 2 empty cells ahead) · `emptyRatio` · `score` (`scoreOf`, don't change it — recorded scores are compared). Generator `scripts/levelgen.ts`: places pieces in exit order (a new piece never sits on an earlier piece's exit path, its own path has no rock, prefers spots blocked deep behind earlier pieces) so every level is solvable; chapter table `chapterRule` (PRD 14: 5×5 → 6×6 → 6×7 rocks → 6×8 → 7×8 both-way → 7×9 → 8×10; chapters 21–30 stay 8×10 = `MAX_W`×`MAX_H` and get harder through more both-way pieces / rocks and stronger `protPow` / `depthPow` placement weights, so depth 11–17; changing a rule only affects levels generated afterwards), rejects more than half free at start / too empty / too shallow / same shape (mirrors), picks dense ones and spreads scores within a chapter. `scripts/levels.html` preview (code-drawn, click to auto-solve).
-- Screen (modelled on 시아상자): `src/main.ts` boot (last theme first → login → presence capacity → state + themes → connection-failed screen), `src/ui/app.ts` (main · game · result · fail '앗, 길이 꽉 막혔어요!' · pause with ⚙️ 소리 / 📳 진동 · rule tips on stage 1, 2, the first rock level and the first both-way level · [어떻게 해요?] · chapter start · admin 🛠 판 고르기 · R / Esc). A tap goes into the rules at once (`tap` → `G`), the walk-out / bump animation trails behind per piece (`anims`); a piece still bouncing back ignores taps; hearts in the HUD drop at the moment of impact; a solved stage is kept (`api.keep`) before the exit animation ends, then the friends parade around the road and the result opens. Board geometry `src/ui/board.ts`: canvas = board cells (S) + a road ring of `ROAD` × S; leader drawn `LEAD_SIZE` (≈ 1.2 cells visible), babies `BABY_SIZE`; facing = exit direction (u → back row, d → front row, r → side row, l → side row mirrored), both-way pieces have a leader at each end and middle babies facing front. `window.__traffic` (local mode only) exposes `G` · `phase` · `tap(piece, dir)` for checks.
-- Art is **imported at build time, not copied** (`import.meta.glob(..., { query: '?url', eager: true })`): hero sheets `games/twelve/public/art/hero-<id>.png` (`src/ui/art.ts`, frame 192, 5 cols × 3 rows = 열두길 `HERO_FRAME` / `HERO_ROWS` / `HERO_FRAMES`), the 40 floors (`src/ui/floors.ts` `FLOORS` + `FLOOR_ORDER`, floor = `FLOOR_ORDER[(stage − 1) % 40]` (300 levels → every floor 7–8 times; chapters 21–30 need no new art), tower pixel floors = tile index 1 of the 16 px strip drawn with smoothing off, per-floor `shadow` / `checker` / `grid`), and the basic theme's 시아마을 pictures (`src/ui/themes.ts`). Vite emits them as hashed assets of this package, so dev and the built site work the same and don't depend on the other games being built (runtime `../twelve/art/` would 404 in PR CI when 열두길 isn't rebuilt); a changed picture shows up on the next build (`scripts/changed-packages.mjs` also picks this package when `games/<x>/public/` changes). Face icons (result, 오늘 빼낸 친구들) load at runtime from `shared/images/zodiac/face/`. Fallbacks: face image, then a circle + emoji. `tests/floors.test.ts` checks every file exists and `FLOOR_ORDER` uses 1..40 once.
-- Themes `src/ui/themes.ts` (6: basic 마을 마당 · jelly · gem · wood · neon · xmas; each paints the road, board edge, rocks (always a grey stone underneath) and corner decorations; floors don't depend on the theme; the five sold themes use SpriteCook art `src/art/themes/<id>-road|rock0|rock1|deco0..3.webp` through `packRoad` / `packRock` / `packDeco`, baked by `scripts/theme-art.py`, ids in `spritecook-assets.json`, and fall back to the code drawing / emoji until or unless the image loads; the board edge stays code-drawn), 🎨 window `src/ui/theme-shop.ts` = 시아상자's (double-tap to buy, device memory `sia:traffic:theme`). Sounds: `trafficGo` · `trafficThud` · `trafficHeart` · `trafficFail` added to `shared/sound.js`; clear · chapter · restart · theme reuse the box sounds. BGM `shared/audio/bgm/traffic/main.mp3` · `boss.mp3` (each chapter's 10th stage) + common win / lose.
-- Lobby card `shared/images/card-traffic.png` from `scripts/card.html` (rendered with Playwright, then quantized to 256 colours).
-- 하루 미션 (`20261207085547_puzzle_missions_cleanup.sql`, framework in the root CLAUDE.md): table `supabase/functions/_shared/traffic/missions.ts` (clears · exits = pieces taken out · big = 3-cell pieces · perfect = cleared without a bump). `traffic-finish` sends `p_stats = runStats(level, verified)` to `traffic_finish_verified(…, p_stats jsonb default null)` (latest definition: `20261207094056_puzzle_league.sql`); only non-test clears count. Home card `#homeMissions`, result card, toast at the clear; `tests/missions.test.ts`.
+## Folder map
+
+| Path | What |
+| --- | --- |
+| `supabase/functions/_shared/traffic/` | Rules + data shared with the server: `config.ts` (constants; **level and log formats in the top comment**), `engine.ts` (pure tap function; top comment = API), `verify.ts` `verifyRun`, `levels.ts` (300 levels), `missions.ts` |
+| `src/rules.ts` | Re-exports the folder above |
+| `src/main.ts` | Boot: saved theme → login → presence capacity → state + themes + missions → connection-failed screen |
+| `src/ui/app.ts` | All screens and input; `board.ts` geometry and drawing; `fx.ts` particles; `art.ts` hero sheets; `floors.ts` 40 floors; `themes.ts` · `theme-data.ts` · `theme-shop.ts` |
+| `src/net/api.ts` | The only server contract the screen uses (doc comment at top). `local.ts` flags, `resume.ts` [이어서], `owed.ts` owed coins, `world.ts` shared modules at runtime |
+| `src/bot.ts` | Greedy solver + `levelStats` |
+| `scripts/` | `levelgen.ts`, `solve.ts`, `sqlrows.ts`, `pg-check.ts`, `theme-art.py`, previews `levels.html` · `floors.html` · `card.html` |
+| `tests/` | engine · levels · sql · api · league · missions · owed · floors |
 
 ## Commands
 
-- `npm run levels -- <n> [--dry]` append n generated levels (200 take ≈ 85 s; chapters 21–30 ≈ 280 s for 100) · `npm run solve [-- <from> <to>]` re-solve every level and compare pieces / rocks / depth / score + server check · `npm run sqlrows` the `_traffic_level_count` lines for a new migration · `npm run pgcheck -- <pg folder>` runs every migration on PGlite and checks state/start/finish/ranking/themes/grants (`<pg folder>` has `@electric-sql/pglite` ≥ 0.4 installed).
-- Dev: `?local=1` (+ `&stage=37`, `&coins=500`, `&reset=1`, `&solve=1`, `&xmas=1`). Previews: levels (drawn on each level's floor) `http://localhost:5306/games/traffic/scripts/levels.html`, floors `…/scripts/floors.html` (`?theme=neon` etc.), lobby card `…/scripts/card.html`.
+Dev port **5306** (`npm run dev`). `npm test`, `npm run build` (`tsc --noEmit` + vite).
+
+| Command | Does |
+| --- | --- |
+| `npm run levels -- <n> [--dry]` | Appends n generated levels to `levels.ts` and bumps `TRAFFIC_LEVELS` (slow: 100 late-chapter levels ≈ 280 s) |
+| `npm run solve [-- <from> <to>]` | Re-solves levels, compares pieces / rocks / depth / score, runs the server check |
+| `npm run sqlrows` | Prints the `_traffic_level_count()` lines for a new migration |
+| `npm run pgcheck -- <pg folder>` | Runs every migration on PGlite and checks state / start / finish / ranking / themes / grants. `<pg folder>` has `@electric-sql/pglite` ≥ 0.4 installed |
+
+Previews on the dev server: `http://localhost:5306/games/traffic/scripts/levels.html` (click = auto-solve), `…/scripts/floors.html` (`?theme=neon` etc.), `…/scripts/card.html` (lobby card).
+
+## URL flags and debug handle
+
+| Flag | Effect |
+| --- | --- |
+| `?local=1` | No login, everything on the device, same `verifyRun`. Only on the dev server or localhost. No ranking, no league |
+| `&stage=37` | Local: start from that stage |
+| `&coins=500` | Local: test coins for buying themes |
+| `&reset=1` | Local: wipe local progress |
+| `&solve=1` | Local: the solver plays automatically |
+| `&xmas=1` | December look preview (`shared/season.js`) |
+| `?league=1` | Set by the lobby banner: opens the league confirm after boot, then removed from the URL |
+
+`window.__traffic` (local mode only): `G`, `phase`, `stage`, `result`, `tap(piece, dir)`, `restart`, `startRun`.
+
+## Server
+
+Level / log formats, the tap API, daily missions, the puzzle league and device storage keys: read `NOTES.md` before touching `engine.ts`, `api.ts`, `resume.ts` or the league code.
+
+- Edge Function `traffic-finish` replays the log of the player's current stage (or the test/league run's stage) with `verifyRun`, then calls `traffic_finish_verified` (service role only) with `p_stats = runStats(level, verified)`.
+- Rejections from the replay: `old rules` · `bad levels` · `new levels` · `wrong stage` · `no level` · `bad log` · `bad piece` · `bad move` · `after failed` · `after solved` · `not solved`.
+- `TRAFFIC_RULES` (now 1): bump when the same log would give a different result. `TRAFFIC_LEVELS` (now 2): bumped by `npm run levels`.
+- SQL limits: own unfinished run, < 24 h, elapsed ≥ taps × 0.15 s (`_traffic_const` = `LIMITS` in `api.ts`), bumps ≤ 2. `traffic_start` reuses an unfinished run of the same stage younger than 12 h (`REUSE_HOURS`). `run` null = a stage played on the device after an unsent earlier clear.
+- 해피코인: 1 per first clear (`_grant_sia_coin(user, 'traffic', 'stage:<n>')`). Missed ones are paid by `_traffic_pay_owed` from start / finish (never state). After all levels are cleared `traffic_start` raises `'all cleared'`, so the home screen calls `traffic_claim_owed()` through `src/net/owed.ts` (at boot, on return to home, when the tab becomes visible; then every 60 s while visible; stops at `owed` 0 or after 2 misses).
+- Themes: ids `jelly gem wood neon xmas` + free `basic`, price **40** (`src/ui/theme-data.ts`, checked by `tests/sql.test.ts`).
+- `game_open:traffic` starts closed. Not a character-select game.
+
+Latest definition of each SQL object:
+
+| Object | Migration |
+| --- | --- |
+| Tables, `_traffic_const`, `_traffic_week`, `_traffic_pay_owed`, theme functions (`traffic_themes` / `traffic_buy_theme` / `traffic_set_theme`, `_traffic_theme_ids`) | `146_traffic.sql` |
+| `traffic_claim_owed`, `_traffic_owed_count` | `151_traffic_pay_owed.sql` |
+| `_traffic_theme_price` (40) | `175_coin_discount.sql` |
+| `traffic_start` | `189_require_open.sql` |
+| `_traffic_level_count` (300) | `20261207073426_traffic_300_levels.sql` |
+| `traffic_finish_verified` (7 args, missions + league) | `20261207094056_puzzle_league.sql` |
+| `traffic_state`, `traffic_ranking`, `traffic_weekly_ranking`, `traffic_weekly_last_top` (admins left out) | `20261210133708_ranking_no_admin.sql` |
+| `_mission_const('traffic')` | `20261223080556_hduel.sql` |
+| `puzzle_league_*` | `20261215051434_bls.sql` |
+
+## Invariants and gotchas
+
+- **Never edit or reorder a shipped level.** Levels are append-only. `tests/levels.test.ts` fingerprints the first 200 (`FINGERPRINT_200`) and 300 (`FINGERPRINT_300`); never update either — a new batch adds its own `FINGERPRINT_<n>`.
+- Don't change `scoreOf` in `bot.ts`: recorded scores are compared by `npm run solve`.
+- Changing `chapterRule` in `levelgen.ts` only affects levels generated afterwards. The generator places pieces in exit order so every level is solvable.
+- Rules are pure and have no randomness. A tap goes into the rules at once; walk-out / bump animations trail behind per piece. A piece still bouncing back ignores taps.
+- A solved stage is kept (`api.keep`) before the exit animation ends. Keep/resend, run-null stages, lost counts and `already finished` / `wrong stage` acceptance behave like box.
+- [이어서] replays stored taps only when `traffic_start` returns the same run (`resumeFits`).
+- Art from other games is **imported at build time** (`import.meta.glob(..., { query: '?url', eager: true })`), not loaded from `../twelve/art/` at runtime — that would 404 in PR CI when the other game isn't rebuilt. `scripts/changed-packages.mjs` rebuilds this package when `games/<x>/public/` changes. Face icons load at runtime from `shared/images/zodiac/face/`.
+- Effects added 2026-12-24 (hop at departure, edge sparkle, streak praise, confetti, number pop) are screen-only, never in the log, and are skipped under `prefers-reduced-motion`. Buttons must not carry an endless transform animation (Playwright can't click a moving element).
+- `src/main.ts` first line must stay `import '../../../shared/canvas-guard.js'` (`scripts/check-games.mjs`).
+- World wiring: ranking tab `'traffic'`, presence channel `'traffic-lobby'`, sounds `trafficGo` · `trafficThud` · `trafficHeart` · `trafficFail` in `shared/sound.js`, BGM `shared/audio/bgm/traffic/main.mp3` · `boss.mp3` (every chapter's 10th stage).
+
+## Ship together
+
+- New levels: `levels.ts` + `TRAFFIC_LEVELS` (both by `npm run levels`) + a new migration with the `npm run sqlrows` lines + a new `FINGERPRINT_<n>` + redeploy `traffic-finish`. `tests/sql.test.ts` fails if the SQL count ≠ `LEVELS.length`.
+- Rule change: `engine.ts` / `verify.ts` + `TRAFFIC_RULES` + redeploy `traffic-finish` with the site.
+- Theme list or price: `theme-data.ts` + a new migration (`_traffic_theme_ids` / `_traffic_theme_price`).
+- Mission table: `missions.ts` + a new `_mission_const` migration.
+- `LIMITS` / `REUSE_HOURS` in `api.ts` + the matching SQL.

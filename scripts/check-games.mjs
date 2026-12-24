@@ -62,6 +62,8 @@ for (const g of GAMES) {
   const dir = /^games\/([a-z0-9-]+)\/$/.exec(g.path ?? '')?.[1];
   if (!dir) { miss(`path 는 'games/<폴더>/' 모양이어야 해요`); continue; }
   if (typeof g.open !== 'boolean') miss('open (기본 오픈 여부)이 없어요');
+  // 숨긴 게임 (hidden: 맞고 · 카지노 — 본 로비에는 없고 cards/ 페이지에서 한다). 묶음 · 탭 · E2E 등 나머지 등록은 다른 게임과 같이 본다
+  if (g.hidden !== undefined && g.hidden !== true) miss('hidden 은 true 이거나 없어야 해요');
   if (!fs.existsSync(g.image ?? '')) miss(`로비 카드 그림이 없어요: ${g.image}`);
 
   // 묶음: 한 곳에만
@@ -117,6 +119,9 @@ const dirs = new Set(GAMES.map((g) => g.path.split('/')[1]));
 for (const d of fs.readdirSync('games')) {
   if (fs.existsSync(`games/${d}/package.json`) && !dirs.has(d)) errors.push(`games/${d}: 패키지는 있는데 shared/games.js 의 GAMES 에 없어요`);
 }
+
+// 숨긴 게임이 있으면 카드 페이지가 있어야 한다 (그 게임들의 로비)
+if (GAMES.some((g) => g.hidden) && !fs.existsSync('cards/index.html')) errors.push('숨긴 게임(hidden)이 있는데 cards/index.html 이 없어요');
 
 if (errors.length) {
   console.error(`새 게임 등록에서 빠진 곳 ${errors.length}개:\n` + errors.map((e) => `  - ${e}`).join('\n'));

@@ -4,10 +4,11 @@
 // 서버가 이미 있는 기록 표(출석 · 해피코인 기록 · 게임 기록)에서 계산하므로 게임마다 훅을 넣지 않는다:
 //   로비에 들어올 때 checkAchievements() → 새로 깬 업적은 fresh 로 와서 '업적 달성!' 알림을 띄운다.
 // 이름 · 설명에는 '시아'를 넣지 않는다 (shared/brand.js 가 게임 이름을 닉네임 이름으로 바꾸는 것과 겹치지 않게).
+import { isHidden } from './games.js';
 import { supabase } from './supabase.js';
 
-/** id → { emoji, name, desc, title } (title = 그 업적으로 얻는 칭호) */
-export const ACHIEVEMENTS = {
+/** id → { emoji, name, desc, title } (title = 그 업적으로 얻는 칭호). game (선택) = 그 게임만의 업적 — 숨긴 게임(games.js hidden)이면 아래에서 목록에서 뺀다 */
+const ALL_ACHIEVEMENTS = {
   // 사이트 공통
   days1: { emoji: '🌱', name: '첫 출석', desc: '로비에 처음 들어오기', title: '새내기' },
   days7: { emoji: '📅', name: '일주일 출석', desc: '출석 7일', title: '단골손님' },
@@ -29,12 +30,12 @@ export const ACHIEVEMENTS = {
   // 게임
   tank_win1: { emoji: '💣', name: '첫 승리', desc: '탱크 대전 1승', title: '신병 포수' },
   tank_win50: { emoji: '🎖️', name: '탱크 50승', desc: '탱크 대전 50승', title: '탱크 장군' },
-  matgo10: { emoji: '🎴', name: '맞고 입문', desc: '맞고 10판', title: '화투 새내기' },
-  matgo100: { emoji: '🌸', name: '맞고 백 판', desc: '맞고 100판', title: '타짜' },
-  casino10: { emoji: '🎰', name: '카지노 손님', desc: '카지노 10판', title: '카지노 손님' },
-  casino100: { emoji: '🃏', name: '카지노 단골', desc: '카지노 100판', title: '카지노 큰손' },
-  league_win1: { emoji: '🏅', name: '주간리그 우승', desc: '주간리그(카지노 · 맞고 · 퍼즐) 1등', title: '주간리그 챔피언' },
-  league_top3: { emoji: '🎖️', name: '주간리그 입상', desc: '주간리그(카지노 · 맞고 · 퍼즐) 3위 안', title: '리그 입상자' },
+  matgo10: { emoji: '🎴', name: '맞고 입문', desc: '맞고 10판', title: '화투 새내기', game: 'matgo' },
+  matgo100: { emoji: '🌸', name: '맞고 백 판', desc: '맞고 100판', title: '타짜', game: 'matgo' },
+  casino10: { emoji: '🎰', name: '카지노 손님', desc: '카지노 10판', title: '카지노 손님', game: 'casino' },
+  casino100: { emoji: '🃏', name: '카지노 단골', desc: '카지노 100판', title: '카지노 큰손', game: 'casino' },
+  league_win1: { emoji: '🏅', name: '주간리그 우승', desc: '주간리그 1등', title: '주간리그 챔피언' },
+  league_top3: { emoji: '🎖️', name: '주간리그 입상', desc: '주간리그 3위 안', title: '리그 입상자' },
   race10: { emoji: '🏁', name: '달리기 시작', desc: '레이스 10번 완주', title: '달리기 선수' },
   race50: { emoji: '👟', name: '레이스 50번', desc: '레이스 50번 완주', title: '마라토너' },
   volley1: { emoji: '🏐', name: '배구 첫 승', desc: '배구 1승', title: '배구 새싹' },
@@ -87,18 +88,28 @@ export const ACHIEVEMENTS = {
 };
 
 /** 칭호 글자 (업적 id → 칭호). 모르는 id 면 '' */
-/** 빠진 업적의 칭호: 목록에는 안 보이지만 이미 단 칭호는 그대로 보인다 (백발백중은 2026-12-07 에 뺐다) */
-const RETIRED_TITLES = /** @type {Record<string, string>} */ ({ target1000: '명사수' });
+/**
+ * 화면에 보이는 업적: 숨긴 게임(맞고 · 카지노)만의 업적은 뺀다 — 목록 · 진행도 · 달성 알림 · 친구 소식에 나오지 않는다.
+ * 서버의 달성 기록(user_achievements)은 그대로 남아, 숨김을 풀면 다시 보인다.
+ * @type {Record<string, { emoji: string, name: string, desc: string, title: string, game?: string }>}
+ */
+export const ACHIEVEMENTS = Object.fromEntries(Object.entries(ALL_ACHIEVEMENTS).filter(([, a]) => !('game' in a && isHidden(a.game))));
+
+/** 빠진 업적의 칭호: 목록에는 안 보이지만 이미 단 칭호는 그대로 보인다 (백발백중은 2026-12-07 에 뺐다. 숨긴 게임의 업적 칭호도 같다) */
+const RETIRED_TITLES = /** @type {Record<string, string>} */ ({
+  target1000: '명사수',
+  ...Object.fromEntries(Object.entries(ALL_ACHIEVEMENTS).filter(([id]) => !(id in ACHIEVEMENTS)).map(([id, a]) => [id, a.title])),
+});
 export const titleOf = (id) => (id && (ACHIEVEMENTS[id]?.title ?? RETIRED_TITLES[id])) || '';
 
 /**
  * 게임별 기록 (프로필 '기록' 칸): 통계 키 → { game, label, fmt }. 통계는 서버 _ach_stats 와 같은 키.
  * game 은 shared/games.js 의 id (게임 이름은 games.js 에서 — brand.js 가 내 닉네임 이름으로 바꾼다)
+ * 주간리그 우승 수(league_wins: 퍼즐 + 예전 카지노 리그)는 게임 하나의 것이 아니라 프로필 위쪽 칸에 따로 보인다 (profile.js)
  */
 const n = (v) => Number(v).toLocaleString('ko-KR');
 export const RECORDS = /** @type {[string, string, string, (v: number) => string][]} */ ([
   ['tank_wins', 'tank', '💣 대전', (v) => `${n(v)}승`],
-  ['league_wins', 'casino', '🏅 주간리그 우승', (v) => `${n(v)}번`],
   ['race_best_ms', 'race', '🏁 최고 기록', (v) => `${(v / 1000).toFixed(2)}초`],
   ['volley_wins', 'volleyball', '🏐 승수', (v) => `${n(v)}승`],
   ['survival_maps', 'survival', '👹 클리어한 맵', (v) => `${v}/4`],

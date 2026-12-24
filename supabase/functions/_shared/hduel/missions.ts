@@ -1,5 +1,5 @@
 /**
- * 해피듀얼 하루 미션 표 (틀은 ../missions.ts, SQL 은 _mission_const('hduel') — 표를 바꾸면 둘 다).
+ * 엘리멘탈 듀얼 하루 미션 표 (틀은 ../missions.ts, SQL 은 _mission_const('hduel') — 표를 바꾸면 둘 다).
  * 값은 hduel-finish 가 다시 돌린 판의 통계(match.ts Stats)에서만 온다. AI 쉬움(연습) 판은 세지 않는다.
  * Deno 규칙: 상대 경로 + .ts 확장자.
  */

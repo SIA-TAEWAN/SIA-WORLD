@@ -1,5 +1,5 @@
 /**
- * 해피듀얼 씨앗 난수 (mulberry32). 정수 연산(Math.imul · >>>)만 써서 Deno(V8) · Safari · Chrome 에서 비트 단위로 같다.
+ * 엘리멘탈 듀얼 씨앗 난수 (mulberry32). 정수 연산(Math.imul · >>>)만 써서 Deno(V8) · Safari · Chrome 에서 비트 단위로 같다.
  */
 export class Rng {
   private s: number;

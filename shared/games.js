@@ -3,6 +3,12 @@
 // open: 기본 오픈 여부. 실제 값은 관리자가 로비에서 바꾼다 (DB app_settings 의 'game_open:<id>', 없으면 이 값).
 //   닫힌 게임은 로비에 보이지 않고 주소로 들어와도 막힌다. 관리자는 닫혀 있어도 들어갈 수 있다.
 //   서버도 막는다: 각 게임의 시작 · 들어가기 · 이어하기 SQL 함수 맨 앞의 _require_open(<id>) (189_require_open.sql) — 새 게임도 시작 함수에 넣는다.
+// hidden (선택): HAPPY WORLD 본 로비(index.html)와 다른 게임에서는 보이지 않는 게임 — 맞고 · 카지노 (2026-12-24 주인).
+//   지우거나 닫은 것이 아니다: 따로 있는 카드 페이지 cards/index.html (같은 로그인 · 같은 지갑)에서 그대로 한다.
+//   '카드 쪽' = cards/ 페이지와 숨긴 게임의 페이지 (CARD_SITE). 화면에 게임을 늘어놓는 곳은 VISIBLE_GAMES · isHidden(id) 로 묻는다:
+//     본 로비 쪽에서는 숨긴 게임이 빠지고 (로비 카드 · 묶음 · 접속 중 · 관리자 줄 · 랭킹 탭 · 카지노 주간리그 · 친구 소식 · 업적 · 기록 · 주말 이벤트),
+//     카드 쪽에서는 거꾸로 숨긴 게임만 남는다 (랭킹 창은 카지노 · 맞고 탭만).
+//   오픈 여부(game_open) · 서버 · 패키지 · 빌드는 다른 게임과 똑같다. 카드 게임의 '뒤로' 는 cards/ 로 간다 (lobbyPath).
 // channels: 접속 인원 채널 (shared/presence.js 의 GAME_CHANNELS 가 여기서 만든다. 게임이 enterGame 에 주는 이름과 같아야 한다).
 // tabs: 랭킹 창 탭 id들 (없으면 [id]. 배구는 'volley') — 탭마다 shared/ranking-dialog.js 의 TAB_INFO · BOARDS · SHOW 에 한 줄씩.
 // plays: 해피코인 기록(sia_coin_logs)의 게임 id들 (없으면 [id]) — 랭킹 탭을 '내가 많이 한 게임 순'으로 놓을 때 이 게임의 첫 탭으로 센다.
@@ -13,10 +19,10 @@ export const GAMES = [
   { id: 'tank', name: '시아탱크', desc: '십이지신과 함께하는 포격 대전',
     path: 'games/tank/', image: 'shared/images/card-tank.png', open: true, channels: ['lobby:main'] },
   { id: 'matgo', name: '시아맞고', desc: '십이지신 화투로 즐기는 맞고',
-    path: 'games/matgo/', image: 'shared/images/card-matgo.png', open: true, channels: ['card-lobby:matgo'] },
+    path: 'games/matgo/', image: 'shared/images/card-matgo.png', open: true, hidden: true, channels: ['card-lobby:matgo'] },
   { id: 'casino', name: '시아카지노', desc: '세븐포커 · 텍사스 홀덤 · 블랙잭 · 십이지신 룰렛',
-    path: 'games/casino/', image: 'shared/images/card-casino.png', open: true, channels: ['card-lobby:poker', 'card-lobby:holdem', 'card-lobby:blackjack', 'card-lobby:roulette'], plays: ['poker', 'holdem', 'blackjack', 'roulette'],
-    // 로비 묶음 안에서는 카지노 카드 대신 이 네 게임 카드로 나온다 (오픈 여부·접속 인원은 casino 하나로 같이)
+    path: 'games/casino/', image: 'shared/images/card-casino.png', open: true, hidden: true, channels: ['card-lobby:poker', 'card-lobby:holdem', 'card-lobby:blackjack', 'card-lobby:roulette'], plays: ['poker', 'holdem', 'blackjack', 'roulette'],
+    // 카드 페이지(cards/)에서는 카지노 카드 대신 이 네 게임 카드로 나온다 (오픈 여부·접속 인원은 casino 하나로 같이)
     parts: [
       { name: '세븐포커', desc: '4장 받고 1장 버리기, 7구 히든까지 · 최대 4명',
         path: 'games/casino/poker/', image: 'shared/images/casino/poker.webp' },
@@ -86,13 +92,14 @@ export const GAMES = [
   { id: 'openvillage', name: '오픈빌리지', desc: '모두가 같이 쓰는 넓은 땅에 건물을 지어요 · 알바 · 서리 · 농촌에서 미래 도시까지 · 함께 키우는 마을',
     path: 'games/openvillage/', image: 'shared/images/card-openvillage.png', open: false, channels: ['openvillage-lobby'] },
   // 3D 공중전 (Three.js): 서버가 판을 다시 돌려 보지 않고 범위 · 시간만 본다. '시아에이스 3D' 로 쓰지 않는다 — 처음부터 '해피' 이름
-  { id: 'ace3d', name: '해피에이스 3D', desc: '제트기를 몰고 적기를 락온해 격추해요 · 임무 3개 · 가로 화면 3D 공중전 · 1인용',
+  { id: 'ace3d', name: '해피에이스 3D', desc: '제트기를 몰고 적기를 락온해 격추해요 · 임무 6개 · 가로 화면 3D 공중전 · 1인용',
     path: 'games/ace3d/', image: 'shared/images/card-ace3d.png', open: false, channels: ['ace3d-lobby'] },
+  // 아래 셋은 로비의 '엘리멘탈' 묶음 (엘리멘탈 나이츠 세계관)
   // 방치형 RPG: 상태를 서버가 계산한다 (idle-action). 해피코인은 하루 임무로만 (판 기록 sia_coin_logs 없음 → plays: [])
   { id: 'idle', name: '엘리멘탈 나이츠 키우기', desc: '네 원소 기사가 알아서 싸우고, 꺼 둔 동안 쌓인 보상으로 키우는 방치형 RPG · 세로 화면 · 1인용',
     path: 'games/idle/', image: 'shared/images/card-idle.png', open: false, channels: ['idle-lobby'], plays: [] },
   // 1:1 대결: 판이 끝나면 입력 기록을 서버가 다시 돌린다 (hduel-finish). 상대는 AI 또는 다른 사람이 저장한 덱
-  { id: 'hduel', name: '해피듀얼', desc: '엘리멘탈 나이츠의 기사와 보스 5장으로 덱을 짜고, 소환하고 합쳐 겨루는 1:1 대결 · 세로 화면 · 1인용',
+  { id: 'hduel', name: '엘리멘탈 듀얼', desc: '네 원소의 기사와 보스 5장으로 덱을 짜고, 소환하고 합쳐 겨루는 1:1 대결 · 세로 화면 · 1인용',
     path: 'games/hduel/', image: 'shared/images/card-hduel.png', open: false, channels: ['hduel-lobby'] },
   // 다른 저장소의 게임(Godot 브라우저판): 랭킹 · 해피코인은 없다 (tabs: [])
   { id: 'knights', name: '엘리멘탈 나이츠', desc: '네 원소의 기사가 되어 함께 사냥하고 겨루는 온라인 RPG · 가로 화면 · 파티 · 결투 · 기사단',
@@ -102,24 +109,52 @@ export const GAMES = [
 /**
  * 로비 묶음. 로비 첫 화면은 묶음 카드이고, 누르면 그 묶음의 게임 카드가 나온다.
  * 이름에는 '시아'를 넣지 않는다 (shared/brand.js 가 닉네임으로 바꾸지 않게).
- * 보이는 게임이 없는 묶음은 로비에 나오지 않는다.
+ * 보이는 게임이 없는 묶음은 로비에 나오지 않는다 (카드·카지노: 두 게임 모두 hidden 이라 본 로비에는 묶음째 없다 — cards/ 페이지가 그 자리).
  * image (선택): 묶음 카드 전용 그림 (저장소 맨 위 기준 주소, 16:10). 없거나 못 불러오면 로비가 멤버 카드 콜라주를 그린다.
  * 가로본능: 가로 화면 전용 게임 (shared/orientation.js 로 세로면 '가로로 돌려주세요' 안내). 시아탱크가 첫 게임, 시아산책 · 시아보글 · 시아대전 · 시아던전 · 시아요괴행 · 시아피구 · 시아공성전 · 해피에이스 3D가 뒤를 잇는다.
  *   게임 주소(games/tank/)·id·game_open:tank·접속자 채널·랭킹은 그대로 — 로비에서 보이는 묶음만 바뀐다.
- * top (선택): 로비 맨 위에 고정 (NEW · 많이 한 순서보다 앞). 엘리멘탈 나이츠는 혼자인 묶음이라 카드를 누르면 바로 게임으로 간다 (2026-12-18 주인).
+ * top (선택): 로비 맨 위에 고정 (NEW · 많이 한 순서보다 앞). 엘리멘탈 = 엘리멘탈 나이츠 · 엘리멘탈 나이츠 키우기 · 엘리멘탈 듀얼 (2026-12-24 주인.
+ *   그 전에는 엘리멘탈 나이츠 하나뿐인 묶음 'knights' 였다). 전용 그림이 없어 멤버 카드 콜라주로 그린다.
+ *   다른 묶음처럼 누르면 #g=elemental 로 세 게임이 나온다. 보이는(열린) 게임이 하나뿐이면 그 게임 카드처럼 그리고 바로 게임으로 간다.
  */
 export const GROUPS = [
-  { id: 'knights', icon: '⚔️', name: '엘리멘탈 나이츠', top: true, games: ['knights'] },
+  { id: 'elemental', icon: '🔮', name: '엘리멘탈', top: true, games: ['knights', 'idle', 'hduel'] },
   { id: 'cards', icon: '🃏', name: '카드·카지노', image: 'shared/images/group-cards.webp', games: ['matgo', 'casino'] },
   { id: 'rpg', icon: '⚔️', name: '모험·RPG', image: 'shared/images/group-rpg.webp', games: ['twelve', 'tower', 'finger', 'card'] },
   { id: 'action', icon: '🔥', name: '액션·슈팅', image: 'shared/images/group-action.webp', games: ['survival', 'ace', 'charge'] },
   { id: 'sports', icon: '🏃', name: '스포츠', image: 'shared/images/group-sports.webp', games: ['race', 'volleyball'] },
-  { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', image: 'shared/images/group-puzzle.webp', games: ['pang', 'block', 'swipe', 'fruit', 'box', 'traffic', 'hive', 'bls', 'wall', 'defense', 'hduel'] },
-  { id: 'grow', icon: '🌱', name: '키우기', image: 'shared/images/group-grow.webp', games: ['village', 'nyang', 'openvillage', 'idle'] },
+  { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', image: 'shared/images/group-puzzle.webp', games: ['pang', 'block', 'swipe', 'fruit', 'box', 'traffic', 'hive', 'bls', 'wall', 'defense'] },
+  { id: 'grow', icon: '🌱', name: '키우기', image: 'shared/images/group-grow.webp', games: ['village', 'nyang', 'openvillage'] },
   { id: 'landscape', icon: '📱', turn: true, name: '가로본능', image: 'shared/images/group-landscape.webp', games: ['tank', 'walk', 'bubble', 'war', 'dungeon', 'yokai', 'dodge', 'siege', 'ace3d'] },
 ];
 
-/** 랭킹 창 탭 id들 (게임 목록 순서) */
+/** 카드 페이지 주소 (HAPPY WORLD 최상위 기준) */
+export const CARDS_PATH = 'cards/';
+/**
+ * 지금 페이지가 '카드 쪽' 인가: cards/ 페이지이거나 숨긴 게임(hidden)의 페이지.
+ * (이 파일은 빌드에 넣지 않고 shared/ 에서 그대로 불러 쓴다 → 최상위 = 이 파일의 한 칸 위. 브라우저 밖 · 알 수 없으면 false)
+ */
+export const CARD_SITE = (() => {
+  try {
+    if (typeof location === 'undefined') return false;
+    const root = new URL('../', import.meta.url).href;
+    const here = location.href.split(/[?#]/)[0];
+    if (!here.startsWith(root)) return false;
+    const rel = decodeURIComponent(here.slice(root.length));
+    return rel.startsWith(CARDS_PATH) || GAMES.some((g) => g.hidden && rel.startsWith(g.path));
+  } catch {
+    return false;
+  }
+})();
+/** 이 페이지에서 보이는 게임: 본 로비 쪽은 숨긴 게임을 뺀 것, 카드 쪽은 숨긴 게임만 */
+const shownHere = (g) => !!g.hidden === CARD_SITE;
+export const VISIBLE_GAMES = GAMES.filter(shownHere);
+/** 이 페이지에서 보이지 않는 게임인가 (게임 id. 목록에 없는 id 는 false) */
+export const isHidden = (id) => { const g = GAMES.find((x) => x.id === id); return !!g && !shownHere(g); };
+/** 그 게임에서 '뒤로 · 나가기' 로 돌아갈 곳 (HAPPY WORLD 최상위 기준): 숨긴 게임은 카드 페이지, 나머지는 본 로비 */
+export const lobbyPath = (game) => (game?.hidden ? CARDS_PATH : 'index.html');
+
+/** 랭킹 창 탭 id들 (게임 목록 순서. 모든 게임 — 랭킹 창이 isHidden 으로 이 페이지에 보일 것만 고른다) */
 export const RANK_TABS = GAMES.flatMap((g) => g.tabs ?? [g.id]);
 /** 랭킹 탭 → 게임 id */
 export const TAB_GAME = Object.fromEntries(GAMES.flatMap((g) => (g.tabs ?? [g.id]).map((t) => [t, g.id])));

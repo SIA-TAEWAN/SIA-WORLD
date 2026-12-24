@@ -1,0 +1,131 @@
+# 시아벽바둑 — AI and client notes
+
+Overflow from `CLAUDE.md`. Read before changing `supabase/functions/_shared/wall/rules.ts` or `ai.ts`, the move / animation flow in `src/ui/app.ts`, or polling.
+
+## Board and turn model (`rules.ts`)
+
+- Cells `c = y*7+x`. 84 inner edges: 0..41 vertical (`y*6+x`, between `(x,y)` and `(x+1,y)`), 42..83 horizontal (`42+y*7+x`). `walls[e]` = 0 / 1 (seat 0) / 2 (seat 1). `pieces[seat] = [c, c]`.
+- Placement order: first → second → second → first (`placeTurn`). First seat = `state.first` (option: random by seed / host / guest).
+- A turn is one `Move` `{k:'move', p, to, w, b?}`: optional break `b` (once per player when `opts.breaker`, a wall touching one of my pieces), move 1–2 steps (`reach` leaves out the start cell — no staying in place), then a required wall on a free side of the destination.
+- `{k:'timeout'}`: the server plays a seeded-random legal move + wall. `MAX_TIMEOUTS` (3) in a row loses.
+- End: no region holds pieces of both players. Score = cells of regions holding only my pieces. Equal = draw. A player who cannot move is skipped.
+
+## Time constants
+
+| Constant | Value | Meaning |
+| --- | --- | --- |
+| `TURN_MS` | 20 s | One turn |
+| `GRACE_MS` | 1.5 s | After deadline + this, anyone calling `state` / `timeout` makes the late player time out |
+| `ROOM_STALE_MS` | 40 s | Host not polling → room leaves the lobby list |
+| `INVITE_STALE_MS` | 10 min | An invite-link `join` is still accepted (the host's tab is often hidden while sharing) |
+| `REMATCH_MS` | 60 s | A 1:1 rematch vote later than this after the end is refused ('rematch expired') |
+| `RECORD_RETRY_MS` | 5 s | A finished game with `recorded = false` is recorded again after this |
+| `PER_DAY` | 30 | AI games recorded per day (KST) |
+
+## AI (`ai.ts`, `WALL_AI` = 2)
+
+`decideMove(state, seat, level, rng)` scores every candidate move and picks one.
+
+- Score: Voronoi `evaluate` (who is nearer to each cell, walking around walls; the real score once the game is over).
+- Opening (fewer than 8 walls): + 0.15 × (my − opponent's cells within two steps, `room`).
+- − 0.8 for moving a piece back to the cell it just left (`prevCells`, from the log).
+- Hard re-scores its best 16 (`look`) with the opponent's best reply, and also considers wall breaks.
+- A winning closing move is taken with `finishPct`. Normal / hard drop moves that close the game with a loss (`avoidLoss`).
+- Pick (`soft`): candidates within `margin` of the best, weight `((margin − gap) / margin) ^ sharp`.
+- Easy sometimes plays a 'careless' move: any move within `carelessMargin` of the best.
+- All levels sometimes answer near the opponent's last move (`reactPct`, within `reactMargin`).
+- Placement: `placeScore` + random shake (easy 3 · normal 0.8 · hard 0.3).
+
+`STYLE`:
+
+| | easy | normal | hard |
+| --- | --- | --- | --- |
+| `margin` | 10 | 1.5 | 0.6 |
+| `sharp` | 1 | 3 | 3 |
+| `reactPct` / `reactMargin` | 30 % / 8 | 14 % / 2 | 6 % / 1 |
+| `finishPct` | 70 % | 100 % | 100 % |
+| `avoidLoss` | no | yes | yes |
+| `look` | 0 | 0 | 16 |
+| `carelessPct` / `carelessMargin` | 65 % / 30 | 0 | 0 |
+| `thinkBase` (ms) | 650 | 800 | 950 |
+| `learn` | 0.1 | 0.5 | 1 |
+
+Mistake memory:
+
+- A pick more than `SLIP` (1.5) below the best is returned as `slip`: `'n'` (noise / careless) or `'r'` (reactive).
+- `runAi` in `server.ts` stores it as `x` on that log entry, with `t` = think ms (`Played.t` / `Played.x` in `rules.ts`).
+- `slipsOf` counts them. Margin and careless % are divided by `1 + learn × noise slips`; react % by `1 + 4 × learn × react slips`.
+
+Think time (clamped to `THINK_MIN`–`THINK_MAX`, 500–2000 ms):
+
+| Case | ms |
+| --- | --- |
+| Placement | 500–900 |
+| Winning close | 500–750 |
+| Only one move | 500–700 |
+| Otherwise | `thinkBase` + 70 per extra candidate within 1 point of the best (≤ 700) − 150 in the opening + 0–300 |
+
+The client waits it in `send` (first AI answer) and between steps in `apply`. The server adds the summed think ms to my next `deadline` (move · overdue settle · AI-first new game).
+
+Measured balance (80 games each, seeds 1000+, breaker on every other game, seats alternating): normal beats easy 79 %, hard beats normal 79 %.
+
+Novice measurement (2026-12-10; a bot that looks at ~6 random moves and takes the best-looking one, 30 % any move; 200 games, seeds 5000+): 48 % wins vs easy, 5 % vs normal. A game is ~18–20 of my moves, ~2 min. This is why the AI sheet starts on 쉬움.
+
+Tests: `tests/rules.test.ts` 'AI' (determinism + think range, finishing / avoiding a losing close, mistake memory, hard speed), `tests/server.test.ts` (log `t` on AI moves only).
+
+## Client flow (`src/ui/app.ts`)
+
+Move and animation:
+
+- My move shows at once: `send(..., local)` puts `play(state, me, move)` on screen before the server answers (`ahead`).
+- When a reply holds several moves (my move + AI answer, opponent move + timeouts), `apply` rebuilds the in-between states from `state.log` with `play` (`stepsBetween`) and shows them one by one, input locked.
+- In AI games the AI answer waits the think time `t` from its log entry (700 ms for entries without `t`), minus the time the server took.
+- While a move is being sent or steps are animating the board is locked (`myTurn()` = `!sending && !animating && myTurnRaw()`, hint '잠깐만요…'); a rejected move snaps back to the server state.
+- A turn banner ('내 차례!' / 'AI 차례' / '상대 차례') pops whenever the turn changes.
+- A piece that cannot move anywhere cannot be picked (toast). No territory shading during placement.
+
+Polling and Realtime:
+
+| Where | Interval |
+| --- | --- |
+| Home room list (`lobby`) | 3 s |
+| Waiting room | 1.5 s |
+| Game (`state`) | 2 s in 1:1, 2.5 s vs AI; at once when the tab becomes visible |
+| Timer ring `tick` | 250 ms |
+
+- 1:1: after every action the mover sends a Realtime broadcast `ping` on `wall-game:<id>` (`api.listen` / `api.ping`, broadcast only, no DB). The other device reads `state` at once — also on my own turn, so an opponent leaving mid-turn ends the game at once. Polling is the fallback.
+- `leaveTo` waits ≤ 0.4 s for the ping before leaving the channel, so the opponent sees the game end at once.
+- A ping that arrives while busy is read right after (`again`).
+
+Wall choice input (`board.ts`):
+
+- Choices are golden wall art (`.wall-choice.art`: `wall-h-c` / `wall-v-c`), swapped for my wall art while aimed; thick yellow bars when the art is missing.
+- Hit zones `polygon.wall-hit[data-wall]` cover the destination cell's quarter on that side plus about half a cell beyond the edge. Only a small square at the piece's centre is left for re-picking the piece.
+- `pointerdown` / `pointermove` on `#board` mark the choice under the finger (`.aim`). Releasing on the same zone is the normal `click`; sliding to another zone and releasing commits through `commitWall`. The board has `touch-action: none`.
+
+Effects (presentation only):
+
+- Territory: `paint` compares `territory().owner` with the last painted one and passes newly owned cells as `Marks.claimed`. Cells pop in order from the new wall, '+N칸!' floats in the owner's colour, sfx `coin` (mine) / `fold`. When the game ends with a claim, the result card waits 1.3 s (`resultPending`).
+- Opponent's move glows ~1 s (`.fx-glow`, `.stone.spot`).
+- My last 5 s: `.board-wrap.hurry` (pink frame pulse) + sfx `tick` once a second.
+- Board shake `thud(el, hard)`: light when a wall lands, harder when a wall breaks.
+- Screens rise in slightly when they change (`screen-in`). A win shows rotating rays behind the result card and one more confetti burst.
+- Toasts on the game screen sit on the hint row under the board (`.toast.low`); the hint is hidden meanwhile. `toast` is exported only so a dev script can show one.
+
+Layout:
+
+- `#app` is a size container. Board width = `min(100%, (100cqh − 250px) × 730 / 742)`. Screens taller than 780 px get bigger bars / hint / buttons (`@container`).
+- Home: the room list shrinks to its content and the 3-step guide (`guideSvg`) sits under it. On short screens the subtitle is hidden so 360 × 640 needs no scrolling.
+
+First-game helper:
+
+- The AI sheet starts on 쉬움 the first time, then remembers the last level (`siawall:level`). Beating 쉬움 switches the remembered level to 보통 and the result line suggests 보통 (records and 해피코인 start there).
+- Before the first AI game (`siawall:coached` unset) `coachSheet` shows the 3-step guide + three rule lines.
+- A territory loss shows a tip line in the result (`why`).
+
+Missions on screen:
+
+- Home card `#homeMissions`; result card `#resMis` (`record.missions[me]`, else `mission_today` again — in 1:1 the other device may have done the recording); in-play toast for walls / breaks (`liveStats`).
+- `?local=1`: `memoryStore(…, mission)` hook → `addRun`, saved in localStorage `siawall:local-missions`.
+
+Sound: `shared` sound module via `loadSound()` (`src/net/world.ts`); `playBgm('wall', 'main')` on start; sfx names used: `click` `toggle` `step` `slap` `chip` `turn` `coin` `fold` `tick`.
