@@ -96,7 +96,7 @@ describe('판 통계 (서버 다시 돌리기 = 화면 셈)', () => {
     expect(v.stats).toEqual(missionStats(resultOf(s), c, true, false));
     expect(v.stats).toMatchObject({ runs: 1, clears: 1, stars: v.result.stars, star3: v.result.stars === 3 ? 1 : 0, kills: v.result.kills, floors: 0 });
     expect(v.stats.combos + v.stats.specials).toBeGreaterThan(0);
-  }, 120_000);
+  });
   it('짧게 그만둔 판은 판 수에 넣지 않는다 (3턴), 끝나지 않은 판(화면)도 0', () => {
     const { s } = browserPlay('1-1', RUN_MIN_TURNS - 1);
     const snap = snapshotOf(emptyProfile(), '1-1', PARTY);
@@ -104,7 +104,7 @@ describe('판 통계 (서버 다시 돌리기 = 화면 셈)', () => {
     const long = browserPlay('1-1', RUN_MIN_TURNS);
     expect(verifyRunStats(snap, long.s.log).stats.runs).toBe(1);
     expect(missionStats(resultOf(long.s), long.c, false, false).runs).toBe(0);
-  }, 120_000);
+  });
   it('끝없는 탑: floors = 오른 층, 깸 · 별 0', () => {
     const r = { cleared: true, stars: 3, turns: 40, kills: 30, floors: 12 };
     expect(missionStats(r, newCounts(), true, true)).toEqual({ runs: 1, clears: 0, stars: 0, star3: 0, kills: 30, combos: 0, specials: 0, floors: 12 });
@@ -135,5 +135,5 @@ describe('테스트 모드: 미션', () => {
     const m = await api.missions();
     expect(m.coins).toBe(v.coins);
     expect(m.list.map((x) => x.have)).toEqual(v.list.map((x) => x.have));
-  }, 120_000);
+  });
 });

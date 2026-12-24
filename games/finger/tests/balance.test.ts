@@ -30,7 +30,7 @@ describe('밸런스: 지역 대표 스테이지 (사람 기준)', () => {
     expect(st.par).toBe(parOf(d.turns, a.turns));
     expect(a.turns).toBeLessThanOrEqual(st.par);
     expect(noviceWins(st), '초보 씨앗 셋 중 깬 수').toBeGreaterThanOrEqual(st.region === 1 ? 3 : NOVICE_MIN_WINS);
-  }, 60_000);
+  });
 
   it('보통 사람: 일반 판 20턴 · 보스 판 25턴이 보정 목표', () => {
     expect(TURN_GOAL).toEqual({ normal: 20, boss: 25 });
@@ -38,7 +38,7 @@ describe('밸런스: 지역 대표 스테이지 (사람 기준)', () => {
 
   it('늦은 지역 보스는 레벨 1로 못 깬다', () => {
     for (const id of ['11-5', '12-5']) expect(playWith(stageOf(id)!, 1, partyFor(12), decent).cleared, id).toBe(false);
-  }, 60_000);
+  });
 });
 
 describe('밸런스 곡선 데이터', () => {

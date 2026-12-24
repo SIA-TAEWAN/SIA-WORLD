@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MAX_WORKERS, TEST_TIMEOUT, quietRpcTimeout } from '../../scripts/vitest-load.ts';
 
 /**
  * HAPPY WORLD 저장소 최상위 (games/finger 에서 두 단계 위). import.meta.url 이 아니라 이 설정 파일이 있는 곳(process.cwd 가 아닌
@@ -53,10 +54,10 @@ function siaWorldDev(): Plugin {
 // 배포: https://<owner>.github.io/SIA-WORLD/games/finger/ (상대 경로로 빌드해서 어느 주소에 올려도 동작)
 export default defineConfig(({ command }) => ({
   base: command === 'serve' ? '/games/finger/' : './',
-  plugins: [siaWorldDev()],
+  plugins: [siaWorldDev(), quietRpcTimeout()],
   // 판 시뮬레이션은 supabase/functions/_shared/finger 에 있다 (서버와 같이 쓴다) → 저장소 최상위까지 읽게 한다
   server: { fs: { allow: [worldOf(fileURLToPath(new URL('.', import.meta.url))), worldOf(process.cwd())] } },
   build: { chunkSizeWarningLimit: 2000 },
-  // 자동 플레이 시험은 기계가 바쁠 때(CI · 여러 패키지 동시 실행) 기본 5초를 넘기는 일이 있다 → 넉넉히
-  test: { testTimeout: 30_000 },
+  // 시험: 바쁜 컴퓨터에서도 깨지지 않게 — 제한 시간 · 한꺼번에 도는 수 · vitest 의 잘못된 경보 (scripts/vitest-load.ts)
+  test: { testTimeout: TEST_TIMEOUT, maxWorkers: MAX_WORKERS },
 }));
