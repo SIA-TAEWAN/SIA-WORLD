@@ -2,7 +2,7 @@
   py -3 scripts/make-art.py <원본 PNG 폴더>
 원본 이름: m_<몬스터>_<단계>.png → public/art/units (높이 256px, 투명 여백을 잘라 발이 바닥에 닿게 — games/idle 의 몬스터 그림과 같은 꼴),
 ic_<이름>.png → public/art/ui/<이름>.webp (128px 정사각), key.png → public/art/ui/key.webp (가로 720px),
-gbanner.png (장비 뽑기 배너, 3:2) → public/art/ui/gbanner.webp (가로 720px), hd_<이름>.png (상점 · 더보기 머리 그림, 3:1) → public/art/ui/hd_<이름>.webp (가로 960px).
+gbanner.png · tbanner.png (장비 뽑기 · 끝없는 탑 배너, 3:2) → public/art/ui/gbanner.webp (가로 720px), hd_<이름>.png (상점 · 더보기 머리 그림, 3:1) → public/art/ui/hd_<이름>.webp (가로 960px).
 원본은 저장소에 두지 않는다 (ASSETS.md 의 asset id 로 다시 받는다)."""
 import sys
 from pathlib import Path
@@ -36,9 +36,9 @@ for p in sorted(src.glob('*.png')):
     elif p.stem == 'key':
         im = Image.open(p).convert('RGB')
         im.resize((720, round(im.height * 720 / im.width)), Image.LANCZOS).save(ui / 'key.webp', quality=82, method=6)
-    elif p.stem == 'gbanner' or p.stem.startswith('hd_'):
+    elif p.stem in ('gbanner', 'tbanner') or p.stem.startswith('hd_'):
         im = Image.open(p).convert('RGB')
-        w = 720 if p.stem == 'gbanner' else 960
+        w = 960 if p.stem.startswith('hd_') else 720
         im.resize((w, round(im.height * w / im.width)), Image.LANCZOS).save(ui / f'{p.stem}.webp', quality=82, method=6)
     else:
         continue
