@@ -9,13 +9,16 @@
 //     게임 카드에 인원과 닉네임 목록을 보여 주고, 로비 전용 채널 world-lobby 에만 자기 정보를 올려 로비 사람끼리 보이게 한다.
 //   - 모든 채널이 같은 모양으로 올린다: key = 사용자 ID, 내용 = { meta: { name: 닉네임, ... } }
 import { supabase } from './supabase.js';
-import { GAMES } from './games.js';
+import { GAMES, VISIBLE_GAMES } from './games.js';
 
 /** 게임 하나에 동시에 들어올 수 있는 사람 수 */
 export const GAME_MAX = 30;
 
 /** 게임 ID → 그 게임의 접속 채널들 (shared/games.js 의 channels) */
 export const GAME_CHANNELS = Object.fromEntries(GAMES.map((g) => [g.id, g.channels]));
+
+/** watchWorld 가 보는 게임들: 이 페이지에 보이는 게임만 (본 로비는 숨긴 게임 — 맞고 · 카지노 — 을 빼고, 카드 페이지 cards/ 는 그 둘만) */
+const WATCHED = VISIBLE_GAMES.map((g) => /** @type {[string, string[]]} */ ([g.id, g.channels]));
 
 /** 맞고·카지노 게임 하나의 접속 채널 이름 */
 export const cardChannel = (game) => `card-lobby:${game}`;
@@ -61,7 +64,7 @@ export function watchWorld(cb, opt = {}) {
       if (!o.name && p.name) o.name = p.name;
       return o;
     };
-    for (const [game, topics] of Object.entries(GAME_CHANNELS)) {
+    for (const [game, topics] of WATCHED) {
       const byId = new Map();
       for (const t of topics) {
         for (const p of seen.get(t) ?? []) {
@@ -88,7 +91,7 @@ export function watchWorld(cb, opt = {}) {
     });
     channels.push(ch);
   };
-  for (const topic of new Set(Object.values(GAME_CHANNELS).flat())) watch(topic);
+  for (const topic of new Set(WATCHED.flatMap(([, topics]) => topics))) watch(topic);
   if (withLobby) {
     if (user?.userId) {
       const meta = { name: user.nickname, seen: Date.now() };

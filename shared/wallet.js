@@ -1,14 +1,18 @@
 // HAPPY WORLD 지갑: 카지노 칩 · 맞고 냥.
 // 잔액은 서버 함수만 바꾼다. 여기서는 조회와 출석·충전 요청만 한다.
+import { isHidden } from './games.js';
 import { supabase } from './supabase.js';
 
 export const START_AMOUNT = 10000;
 export const REFILL_TO = 10000;
 /** 무료 충전 한 번에 더해 주는 금액 */
 export const REFILL_AMOUNT = 30000;
-export const REFILLS_PER_DAY = 3;
+/** 하루 무료 충전 횟수 (SQL 20261223080043_refill_5_per_day.sql 과 같다) */
+export const REFILLS_PER_DAY = 5;
 export const BASE_UNITS = [100, 500, 1000];
 export const CURRENCY_NAME = { chips: '칩', nyang: '냥' };
+/** 칩 · 냥을 로비에 적어도 되나: 맞고 · 카지노가 둘 다 숨긴 게임(games.js hidden)이면 아니다 (지갑 값 · 출석 지급은 서버에 그대로) */
+export const CARD_MONEY_SHOWN = !isHidden('casino') || !isHidden('matgo');
 
 /** 방 최소 입장 금액 = 기본 단위 × 50 */
 export const minEntry = (baseUnit) => baseUnit * 50;

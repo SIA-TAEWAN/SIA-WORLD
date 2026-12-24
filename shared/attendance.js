@@ -1,7 +1,7 @@
 // 로비 출석 카드: 오늘 처음 들어오면 받은 해피코인 · 연속 일수 · 7칸 진행 표시.
 // 출석 자체는 로비가 claimAttendance() (shared/wallet.js · SQL 20261207020547_attendance_coins.sql) 로 하고, 그 결과를 여기서 그린다.
 //   매일 해피코인 10개, 연속 7일째 · 14일째 … 에 100개 더. 하루라도 빠지면 연속 1일부터.
-import { ATTEND_DAILY_COINS, ATTEND_WEEK_BONUS, attendanceStreakText } from './wallet.js';
+import { ATTEND_DAILY_COINS, ATTEND_WEEK_BONUS, CARD_MONEY_SHOWN, attendanceStreakText } from './wallet.js';
 
 const STYLE_ID = 'sia-attend-style';
 const CSS = `
@@ -102,7 +102,8 @@ export function paintAttendance(el, w) {
   const sub = document.createElement('p');
   sub.className = 'att-sub';
   sub.textContent = attendanceStreakText(w);
-  if (w.granted === true) sub.append(Object.assign(document.createElement('small'), { textContent: '🪙 칩 · 💰 냥도 +30,000씩' }));
+  // 칩 · 냥은 맞고 · 카지노의 화폐: 두 게임이 숨겨져 있는 동안은 적지 않는다 (서버는 그대로 준다)
+  if (w.granted === true && CARD_MONEY_SHOWN) sub.append(Object.assign(document.createElement('small'), { textContent: '🪙 칩 · 💰 냥도 +30,000씩' }));
   if (lockText) sub.append(Object.assign(document.createElement('small'), { textContent: lockText }));
   card.append(head, ol, sub);
   el.replaceChildren(card);

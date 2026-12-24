@@ -24,12 +24,12 @@ async function main() {
   const wallet = await world.wallet();
   const w = await wallet.ensureWallet().catch(() => null);
   // 게임 그림(shared/images/casino): 카드 오른쪽에 깔고 왼쪽은 판 색으로 자연스럽게 번지게
-  const art = (name: string) => new URL(`shared/images/casino/${name}.webp`, worldHome()).href;
+  const art = (name: string) => new URL(`shared/images/casino/${name}.webp`, worldRoot()).href;
   const ART =
     'right:0;top:0;width:auto;height:100%;max-width:100%;aspect-ratio:8/5;object-fit:cover;object-position:right center;' +
     '-webkit-mask-image:linear-gradient(to right,transparent,#000 38%);mask-image:linear-gradient(to right,transparent,#000 38%)';
   app.innerHTML = `<div class="lobby">
-    <header class="bar"><a class="btn ghost" href="${worldHome()}">← HAPPY WORLD</a><h1>🎰 시아카지노</h1>
+    <header class="bar"><a class="btn ghost" href="${worldHome()}">← 해피월드 카지노</a><h1>🎰 시아카지노</h1>
       <span class="money">🪙 ${w ? wallet.formatAmount(w.chips) : '-'}칩</span></header>
     <section class="card pick">
       <a class="pick-card" href="poker/"><img src="${art('poker')}" style="${ART}" alt=""/><b>세븐포커</b><span>4장 받고 1장 버리기, 7구 히든까지 · 최대 4명</span></a>

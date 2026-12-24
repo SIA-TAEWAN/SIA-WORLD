@@ -1,4 +1,4 @@
-/* 해피듀얼: 엘리멘탈 나이츠 화면 스킨 (남색 판 · 금색 테두리 · 하늘색 보석). 틀 · 글꼴은 games/idle 것을 빌드 때 가져온다. 로비로 가는 버튼만 HAPPY WORLD 크림색 */
+/* 엘리멘탈 듀얼: 엘리멘탈 나이츠 화면 스킨 (남색 판 · 금색 테두리 · 하늘색 보석). 틀 · 글꼴은 games/idle 것을 빌드 때 가져온다. 로비로 가는 버튼만 HAPPY WORLD 크림색 */
 @font-face { font-family: 'Pretendard'; font-weight: 400; font-display: swap; src: url('../../idle/public/fonts/Pretendard-Regular.woff2') format('woff2'); }
 @font-face { font-family: 'Pretendard'; font-weight: 700; font-display: swap; src: url('../../idle/public/fonts/Pretendard-Bold.woff2') format('woff2'); }
 :root { --bg: #120f2e; --deep: #1b1745; --ink: #f6f1e3; --dim: #aeabd0; --gold: #ffd766; --up: #7de08a; --red: #ff5d6c; --sky: #7fd4ff; }

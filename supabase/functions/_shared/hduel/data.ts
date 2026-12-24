@@ -1,5 +1,5 @@
 /**
- * 해피듀얼의 모든 숫자와 유닛 20종 (games/hduel/PRD.md). 화면과 서버(hduel-finish)가 같은 파일을 쓴다.
+ * 엘리멘탈 듀얼의 모든 숫자와 유닛 20종 (games/hduel/PRD.md). 화면과 서버(hduel-finish)가 같은 파일을 쓴다.
  * 같은 씨앗 · 같은 입력이 다른 결과를 내게 바뀌면 HDUEL_RULES 와 SQL _hduel_rules() 를 함께 올린다.
  */
 export const HDUEL_RULES = 3;

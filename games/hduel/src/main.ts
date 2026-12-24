@@ -63,7 +63,7 @@ async function start(): Promise<void> {
     missions = await api.missions().catch(() => null);
     await Promise.race([document.fonts.load("700 16px 'Pretendard'"), new Promise((r) => setTimeout(r, 2500))]).catch(() => undefined);
   } catch (e) {
-    return failed(e instanceof ApiError && e.message === 'game closed' ? '지금은 닫혀 있는 게임이에요.' : '해피듀얼을 불러오지 못했어요.<br/>잠시 뒤에 다시 시도해 주세요.');
+    return failed(e instanceof ApiError && e.message === 'game closed' ? '지금은 닫혀 있는 게임이에요.' : '엘리멘탈 듀얼을 불러오지 못했어요.<br/>잠시 뒤에 다시 시도해 주세요.');
   }
   if (!LOCAL_MODE) void enterLobby(user);
   boot.classList.add('hidden');

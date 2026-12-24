@@ -57,8 +57,8 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
   icon: '♠️',
   // 카드는 한 장씩 차례로 (lib/fx.ts)
   dealGap: FX.DEAL_GAP,
-  back: '#g=cards',
-  backLabel: '카드·카지노',
+  back: '',
+  backLabel: '해피월드 카지노',
   felt: () => theme().COLOR.skyMid,
 
   draw(t: Ctx) {

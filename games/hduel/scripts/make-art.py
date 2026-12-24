@@ -1,4 +1,4 @@
-"""해피듀얼 유닛 그림 넣기: Scenario에서 받은 1024px PNG를 256px WebP로 바꿔 public/art/units 에 넣는다.
+"""엘리멘탈 듀얼 유닛 그림 넣기: Scenario에서 받은 1024px PNG를 256px WebP로 바꿔 public/art/units 에 넣는다.
   python scripts/make-art.py <원본 PNG 폴더>
 원본 이름: <유닛>_<별>.png (옆모습) · front_<유닛>.png (대표 그림 → <유닛>_face.webp). 원본은 저장소에 두지 않는다 (ASSETS.md 의 asset id 로 다시 받는다)."""
 import sys

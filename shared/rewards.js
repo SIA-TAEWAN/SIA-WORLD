@@ -1,4 +1,5 @@
-// 로비의 해피코인 보상 자리: 주말 이벤트 배너(shared/weekend.js) + 카지노 주간리그 배너 · 상금 알림(shared/league.js)
+// 로비의 해피코인 보상 자리: 주말 이벤트 배너(shared/weekend.js) + 카지노 주간리그 배너 · 상금 알림(shared/league.js —
+// 본 로비에서는 league.js 의 LEAGUE_SHOWN 이 false 라 배너 · 알림 · 관리자 줄이 비어 있다. 카드 페이지 cards/ 가 league.js 로 직접 그린다)
 // + 퍼즐 주간리그 배너 · 상금 알림(shared/puzzle-league.js)
 // + 오늘의 도전 1위 보상 알림(shared/daily-top.js).
 // 출석 카드는 지갑과 같이 받으므로 로비가 shared/attendance.js 로 따로 그린다.

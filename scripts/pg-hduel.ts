@@ -1,5 +1,5 @@
 /**
- * *_hduel.sql (해피듀얼: 덱 · 판 시작과 끝 · 유닛 고르기 · 랭킹 · 해피코인 · 하루 미션) 을 실제 Postgres(PGlite)에서 확인한다 (모든 마이그레이션을 올린 뒤).
+ * *_hduel.sql (엘리멘탈 듀얼: 덱 · 판 시작과 끝 · 유닛 고르기 · 랭킹 · 해피코인 · 하루 미션) 을 실제 Postgres(PGlite)에서 확인한다 (모든 마이그레이션을 올린 뒤).
  * 규칙은 실제 것(supabase/functions/_shared/hduel)을 Edge Function hduel-finish 와 같은 순서로 돌린다: hduel_start → verifyRun → hduel_finish_verified.
  *
  *   node --experimental-strip-types scripts/pg-hduel.ts <pg 폴더> [마이그레이션 폴더]
