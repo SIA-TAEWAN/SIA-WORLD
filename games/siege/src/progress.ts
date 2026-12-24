@@ -103,7 +103,7 @@ export const regionStarsNeed = (r: number) => (r - 1) * 5;
 /** 지역이 열렸는지 + 안 열렸으면 까닭 */
 export function regionLock(s: SiegeState, r: number): string | null {
   if (r <= 1) return null;
-  if (s.stages[`${r - 1}-3`] == null) return `${r - 1}지역 보스를 깨면 열려요`;
+  if (s.stages[`${r - 1}-3`] == null) return `${r - 1}지역 보스 먼저`;
   if (s.totalStars < regionStarsNeed(r)) return `별 ${regionStarsNeed(r)}개가 필요해요 (지금 ${s.totalStars}개)`;
   return null;
 }
