@@ -52,7 +52,7 @@ function detail(u: number, tab = dTab): void {
   if (tab === 'grow') {
     const canUp = ch.st < maxStage(d);
     const fuseOk = canFuse(ch) && feeds.length > 0;
-    const need = ch.st === 3 ? '같은 캐릭터 또는 같은 속성 3단계 몬스터' : '같은 캐릭터';
+    const need = ch.st === 3 ? '같은 캐릭터나 같은 속성 3단계 몬스터' : '같은 캐릭터';
     body = `<div class="lvrow"><b>Lv.${ch.lv}</b><div class="pbar"><i style="width:${(ch.lv * 100) / cap}%"></i></div><small>${cap}</small></div>
       ${atCap ? '' : `<div class="two wide1"><button class="btn gold big" id="lv1" type="button">레벨업 ${cur('gold', cost.gold)} ${cur('exp', cost.exp)}</button><button class="btn big quiet" id="lv10" type="button">+10</button></div>`}
       ${canUp ? `<div class="promo${atCap ? '' : ' wait'}"><div class="pv"><img alt="" src="${faceOf(ch.c, ch.st)}" /><i class="arr"></i><img class="nx" alt="" src="${faceOf(ch.c, ch.st + 1)}" /><span class="stg">${'★'.repeat(ch.st + 1)}</span></div>
@@ -211,7 +211,7 @@ export function drawTeam(v: HTMLElement): void {
     html = `<div class="filters"><div class="elgrid">${['' as const, ...ELEMS].map((e) => `<button class="chip${filter === e ? ' on' : ''}" type="button" data-f="${e}" aria-label="${e || '모든 속성'}">${e ? elDot(e) : '전체'}</button>`).join('')}</div>
         <div class="chips"><button class="chip" type="button" id="sortBtn" aria-label="정렬"><i class="sorti"></i>${SORTS[sortBy]}</button><button class="chip${gradeF < 0 ? '' : ' on g' + gradeF}" type="button" id="gradeBtn" aria-label="등급">${gradeF < 0 ? '모든 등급' : GRADE_NAME[gradeF]}</button><button class="chip${roleF ? ' on' : ''}" type="button" id="roleBtn" aria-label="역할">${roleF ? ic(ROLE_IC[roleF as keyof typeof ROLE]) + ROLE[roleF as keyof typeof ROLE].name : '모든 역할'}</button>
         <small class="cnt">${s.chars.length}/${BAG_MAX}</small><button class="chip menub" type="button" id="bulkBtn" aria-label="한꺼번에 하기"><i></i><i></i><i></i></button></div></div>
-      ${selling ? `<div class="sellbar"><span>${ic('release')}내보낼 캐릭터를 눌러요</span><button class="btn quiet" id="sellCancel" type="button">취소</button><button class="btn gold" id="sellGo" type="button">${selling.size}명 내보내기</button></div>` : ''}
+      ${selling ? `<div class="sellbar"><span>${ic('release')}캐릭터를 눌러요</span><button class="btn quiet" id="sellCancel" type="button">취소</button><button class="btn gold" id="sellGo" type="button">${selling.size}명 내보내기</button></div>` : ''}
       <div class="cards four clist">${chars.map((c) => ownCard(c, { cls: (s.team.includes(c.u) ? 'inteam' : '') + (selling?.has(c.u) ? ' sel' : ''), up: canFuse(c) && s.chars.some((m) => canFeed(s, c, m)) })).join('')}</div>${chars.length ? '' : `<p class="emptyst">${ic('guild')}<small>맞는 캐릭터가 없어요</small></p>`}`;
   } else {
     const gears = s.gears.slice().sort((a, z) => GEAR[z.g].grade - GEAR[a.g].grade || GEAR[a.g].slot - GEAR[z.g].slot || z.p - a.p);

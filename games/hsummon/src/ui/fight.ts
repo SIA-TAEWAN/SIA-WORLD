@@ -155,7 +155,9 @@ export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0
   view ??= createBattleView($('#stage'), { sfx: G.d.sfx, tap: (i) => tapTarget?.(i), cutin });
   view.setSpeed(speed);
   $('#bName').textContent = title;
-  $('#bNote').textContent = '';
+  // 그림을 불러오는 동안: 그 전투의 배경을 먼저 깔고, 버튼은 눌리지 않게 · 차례와 아군 줄은 바로 보이게
+  $('#stage').style.backgroundImage = `url("${bgOf(kind, id).far}")`;
+  buttons(b, null); hud(b, title);
   await view.begin(b, bgOf(kind, id));
   ambient($('#stage'), kind === 'stage' ? region : kind === 'tower' ? 7 : 0);
   if (f.rule) showToast(RULE_NOTE[f.rule], 2600);
