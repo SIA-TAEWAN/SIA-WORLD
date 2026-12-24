@@ -110,7 +110,8 @@ export function celebrate(text: string, sub = '', color = '#ffe27a', over: HTMLE
   const l = L();
   const r = (over ?? document.body).getBoundingClientRect();
   const cx = r.left + r.width / 2;
-  const cy = r.top + r.height * 0.42;
+  // 한가운데: 더 위에 두면 큰 글자가 위쪽 스테이지 이름 띠를 덮는다
+  const cy = r.top + r.height * 0.5;
   const box = document.createElement('div');
   box.className = 'jz-cheer';
   box.style.left = `${cx}px`;

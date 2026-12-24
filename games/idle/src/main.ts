@@ -84,13 +84,16 @@ async function start(): Promise<void> {
   document.querySelector('#app')!.classList.remove('hidden');
   const stageEl = document.querySelector<HTMLElement>('#stage')!;
   startTaps();
+  let winAt = -1e9;
   const battle = createBattle(document.querySelector<HTMLElement>('#stage')!, store, {
     sfx,
     loot: (fx, fy, n) => { const r = stageEl.getBoundingClientRect(); flyTo(art('items/coin.webp'), r.left + r.width * fx, r.top + r.height * fy, document.querySelector<HTMLElement>('#curGold'), n); },
     cheer: (kind, text) => {
       if (kind === 'level') celebrate('LEVEL UP', text, '#9fe8ff', stageEl);
-      else if (kind === 'region') { celebrate(text, '새 지역', '#9cf27a', stageEl); sfx('levelup_big'); }
-      else celebrate(text, '', '#ffe27a', stageEl);
+      else if (kind === 'region') {
+        // 보스를 이겨 새 지역으로 넘어가면 '승리!' 와 같은 순간에 온다 → 승리 연출이 끝난 뒤에 (글자 · 빛줄기가 겹치지 않게)
+        window.setTimeout(() => { celebrate(text, '새 지역', '#9cf27a', stageEl); sfx('levelup_big'); }, Math.max(0, winAt + 1300 - performance.now()));
+      } else { winAt = performance.now(); celebrate(text, '', '#ffe27a', stageEl); }
     },
   });
   startUi({
