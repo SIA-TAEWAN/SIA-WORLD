@@ -166,7 +166,7 @@ function drawAdv(v: HTMLElement): void {
   if (advTab === 'tower') {
     const tOpen = towerOpen(s);
     const rule = towerRule(s.tower.best + 1);
-    v.innerHTML = `${tabs}<div class="hero tower" style="background-image:url('${bgOf('tower', 1).far}')"><img alt="" src="${icon('tower')}" /><b>끝없는 탑</b><span class="floor"><b>${s.tower.best + 1}</b>층</span></div>
+    v.innerHTML = `${tabs}<div class="hero tower" style="background-image:url('${UI.tbanner ?? bgOf('tower', 1).far}')"><img alt="" src="${icon('tower')}" /><b>끝없는 탑</b><span class="floor"><b>${s.tower.best + 1}</b>층</span></div>
       ${tOpen ? `<div class="kv"><span><small>최고</small><b>${s.tower.best}층</b></span><span><small>이번 주 보상</small><b>${cur('dia', towerWeekDia(s.tower.best))}</b></span></div>
         <p class="rule${rule ? '' : ' soft'}">${rule ? RULE_NOTE[rule] : '5층마다 보스 · 10층마다 특별 규칙'}</p>` : `<p class="locknote">${lockIc()}2-10 클리어 뒤 열려요</p>`}
       <button class="btn gold big" type="button" id="towerBtn"${tOpen ? '' : ' disabled'}>${s.tower.best + 1}층 도전</button>`;
