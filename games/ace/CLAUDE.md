@@ -1,26 +1,97 @@
 # 시아에이스 (games/ace)
 
-This file holds what is specific to this game. The repository-wide rules (deploy, SQL conventions, shared/*.js, adding a game) are in the root `CLAUDE.md`.
+Game-specific notes. Repository-wide rules (deploy, SQL conventions, `shared/*.js`, adding a game) are in the root `CLAUDE.md`. Game spec: `PRD.md`. Art: `ASSETS.md`.
 
-## Structure
+One-player vertical shooter (Phaser 3, 720×1280). 13 ships, 12 arcade stages with one continue, stage practice, boss rush, endless mode, difficulty 보통 / 어려움. The device plays the run; the server re-plays the recorded inputs and counts the result itself.
 
-- `games/ace` (5301) — 시아에이스, 1인 세로 슈팅 (기체 13 · 아케이드 12스테이지 + 이어하기 1회 · 스테이지 연습 · 보스 러시 · 끝없는 모드 · 난이도 보통·어려움 — 쉬움은 12-01 에 없앰, `140_ace_no_easy.sql` 이 서버에서도 막는다).
-- **Rules live once in `supabase/functions/_shared/ace/`** (shared with the `ace-finish` Edge Function): fixed-step simulation `sim.ts` (pools: 400 enemy bullets, circle collisions, `snapshot()` / `Sim.restore()` for chunk state), named bullet patterns `patterns.ts`, ship stats `ships.ts` (per-ship `dmg` from `npm run balance`), bosses `bosses.ts` (turret positions `boss-parts.ts`, also read by `art/build.py` for the preview), stages `stages/stage<n>.ts` + `stages/index.ts`, deterministic trig `dmath.ts`, and `replay.ts` (input log format, `RunReplay`, `simOptions`, `ACE_RULES`, `SERVER`). The files under `src/game/` · `src/data/` re-export them; `src/data/ships.ts` only adds the fallback paint colours.
-- Determinism: the server re-plays the device's inputs, so the sim must give bit-identical results on V8 (Chrome, Deno) and JavaScriptCore (Safari). Use only `dmath.ts` (`sin` · `cos` · `atan2` · `hypot`), never `Math.sin/cos/atan2/hypot/pow` or `**`; randomness only through `Sim.rand()` (state `rngS`); no time, no `Math.random` in rules. Drag input is rounded to integer px (−127..127) by `StageScene.input_` before it reaches the sim. When the same inputs would give a different result (any rule, stage, ship, boss number change), bump `ACE_RULES` in `replay.ts` **and** `_ace_rules()` in a new migration together.
-- Server (`121_ace.sql` storage/ranking, `180_ace_verify.sql` verification): `ace_state`, `ace_start` (unlock checks, picks the seed → `{ run, seed, rules }`), Edge Function `ace-finish` { rules, runId, seq, log, final } → re-plays the chunk from the saved `ace_runs.state` with `RunReplay` → `ace_finish_verified` (service_role only: stage clears → ship unlocks, on `final` the record per mode, 해피코인 once per run if ≥ 15 s, nothing if quit while fighting). Device sends a chunk at each arcade stage clear, every `SERVER.cutTicks` (4 min) and at the end (`src/net/chunks.ts` `ChunkSender`, in order, retries; the result popup shows '기록 확인 중…'). The old trusting `ace_clear` / `ace_finish` are dropped. Input logs are kept 14 days in `ace_run_logs`. `_ace_const` (`LIMITS` in `src/net/api.ts`) now only supplies `catNeed`; `_ace_verify_const` = `VERIFY` (checked by `tests/sql.test.ts`). 고양이호 via `buy_character('ace','cat')` after stage 5. Practice mode never calls the server (dev `&at=` / `&power=` / stress only work there).
-- 📅 오늘의 도전 · 🎯 하루 미션 (`20261208033418_ace_daily_missions.sql`, rules `supabase/functions/_shared/ace/missions.ts`): the daily run = endless mode · 보통 · the day's ship (`dailyShip(day)` = `dailyPick(DAILY_SHIPS, 'ace', day)`, 12 zodiac ships, no cat; SQL `_ace_daily_ship`) · seed `_daily_seed('ace', day)`, no unlock needed. `ace_daily_today()` → `{ day, ship, best, place, total }` (title card), `ace_daily_start()` → `{ run, seed, rules, day, ship, best }` (an `ace_runs` row with `daily` = day; the unchanged chunk path). On the final chunk (not quit mid-fight) `ace_finish_verified` sends daily runs only to `_daily_record` (score, detail `{ sec, kills }`; no records / plays / ranking) and returns `daily`; every finished server run (daily too) adds `missionStats(result)` (runs · kills · bosses · clears · total · score(max) · time — `RunReplay` now also counts `bosses` / `clears` across arcade stages; a run shorter than `MISSION_MIN_TICKS` = `SERVER.coinMinSec` (15 s, = `_ace_verify_const` coinMinSec, the same limit as the per-run coin) gives all zeros, so a 0-tick run is not a mission run) via the new `p_stats` → `_mission_add('ace')` and returns `missions`. Screen: title card + mission card (`shared/missions-ui.js`), toast during server runs (`createMissionWatch` from the live sim + `run.acc`), result line and compact card replace '기록 확인 중…'. `tests/missions.test.ts`; `npm run pgcheck` adds `'ace'` to `_mission_const` / `_daily_games` itself if the shared migration hasn't yet.
-- Rendering packs every sprite into one runtime atlas (`src/scenes/art.ts`). When a phone gives the WebGL context back after a long background (`Phaser.Renderer.Events.RESTORE_WEBGL`) the code-drawn canvases may come back empty (everything but the HUD vanished — 2026-12-13 '멈췄다가 다시 시작하니 화면이 안 보임'): `StageScene.rebuildArt()` restarts the scene with `keepSim` so all art is redrawn and the same `Sim` / input log carry on. Check: Playwright `WEBGL_lose_context.loseContext()`, clear the off-DOM 2D canvases, `restoreContext()`.
-- Rules 4 (2026-12-13, `ACE_RULES` = `_ace_rules()` = 4, `20261213005131_ace_rules4_patterns.sql`): enemy paths `sine` (weaving) · `arc` (enters from the side at `y`, half circle r≈230 via precomputed `dmath` rotation, followers wait off-screen with negative `t`) · `pause` (stop, shoot, drop out) + wave flag `v` (V formation: `x` = centre, `dx` wing spacing, `gap` delay per step out); patterns `aimLine` · `down2` (small, fireEvery ×1.6) · `spin3` · `swingFan` · `cross4` · `aimRing` · `twist` (medium / some boss phases); the generator picks medium fire intervals per pattern (`MEDIUM_EVERY` — before, a theme with `spiral4` gave every medium 10 steps, so stages 8 · 12 sprayed aim5 every 7). Bosses keep moving on a move clock `mt` that a phase change does not reset, easing to the target (they used to jump back to the centre / rest height); a boss or mid-boss going down no longer clears the bullets on screen, and `startClear` leaves them flying too (the 160-step invulnerability outlasts the 150-step tally). `npm run novice` takes `STAGE=1,…,12` to compare stages: 8 runs each, decent · novice, before → after: stage 1 decent clear 5 → 6/8, the time survived in lost runs about the same or longer on every stage (8 · 12 clearly easier because of the interval fix), novice's first hit earlier on 2 · 3 (side entries).
-- Screen feel (no rule effect, made stronger 2026-12-13): `hit` star sparks (atlas frame without an outline, so big sparks don't hide bullets) + a small ring pop where the Sim marked `flash = 3` this step (small enemies too), the white flash held `HIT_GLOW` = 6 steps on screen (`enGlow` / `bossGlow`; the Sim's own flash stays 3), white overlay + 4–5 px jitter on hit bosses (big enemies 4 px; 2 px and the white tint kept in 'lite'), debris + shake on big kills, short hit-stop (`STOP` in `StageScene.ts`: the scene just stops stepping the Sim for 65–210 ms), strike sound `logHit` via the `strike` hook (≤ 1 per 75 ms, lower pitch for bosses), `navigator.vibrate` on hit / bomb / boss down. Settings (⚙️ dialog rows appended to the shared sound dialog, same rows in the pause menu): 💣 폭탄 버튼 왼쪽 (default) / 오른쪽 `localStorage 'sia:ace:bombSide'` (`#app.bomb-left` moves the button and the bottom chips), 📳 진동 `sia:ace:vibrate`.
-- First-time help (첫 3분 검토 2026-12-10, screen only — no rule change): the first arcade run shows the `#coach` card (drag to move · auto fire · red bullets · 💣) with the sim paused; the first pointerdown anywhere (window capture, so that finger starts dragging at once) or `#coachGo` starts it, then `localStorage 'ace:coach'` hides it for good (E2E start path ends with `#coachGo`). Until stage 1 is cleared, each hit toasts the lives left. The game-over popup (arcade · practice) adds `overHelp`: how far into the stage (gauge, or boss HP left), one tip (unused bombs, else the small hit dot) and what clearing this stage unlocks (`unlockedBy`).
-- `npm run novice -- [runs] [ship]` plays arcade stage 1 (보통) with three human-like bots (decent · novice · clumsy: slow decisions, short look-ahead, random wrong moves, late bombs; `CONT=1` uses the continue, `LV=` picks bots, `S1_BS=` tries another stage-1 bullet speed). 2026-12-10, 16 runs each: without continue decent 56% · novice 0% · clumsy 0%; with continue 88% · 19% · 0%. Easing stage 1 only (bullet speed 0.6–0.75, a stage fire-interval ×1.25–1.6, auto-bomb on hit) moved novice only to 0–19% (noise), so no rule was changed; novice hits cluster at the mid-boss (~60 s) and the crab boss.
+## Folder map
+
+| Path | What |
+|---|---|
+| `supabase/functions/_shared/ace/` | **The rules, once.** Shared with the `ace-finish` Edge Function |
+| ↳ `sim.ts` | Fixed-step sim (1/60 s), pools `CAP`, circle collisions, `snapshot()` / `Sim.restore()` |
+| ↳ `patterns.ts` · `ships.ts` · `bosses.ts` · `boss-parts.ts` · `waves.ts` | Bullet patterns, ship stats, bosses, turret/core positions (also read by `art/build.py`), wave types |
+| ↳ `stages/stage<n>.ts` · `stages/index.ts` | Stage scripts, `RUSH_STAGE`, `ENDLESS_STAGE` |
+| ↳ `dmath.ts` | Deterministic `sin` · `cos` · `atan2` · `hypot` |
+| ↳ `replay.ts` | Input log format, `RunReplay`, `simOptions`, `ACE_RULES`, `SERVER` |
+| ↳ `missions.ts` | Daily mission table, `missionStats`, `dailyShip` |
+| `src/game/` · `src/data/` | Re-exports of the above, plus `data/looks.ts` (stage → enemy art set) and `game/progress.ts` (local progress, unlock rules) |
+| `src/main.ts` | Menus, HUD, popups, settings, run start/end |
+| `src/scenes/StageScene.ts` · `art.ts` | Rendering, input, hit-stop, effects · one runtime atlas (`art`) |
+| `src/net/api.ts` · `chunks.ts` · `local.ts` · `world.ts` | Server API + `createLocalApi`, `ChunkSender`, `LOCAL_MODE`, HAPPY WORLD login/sound |
 
 ## Commands
 
-Run inside `games/ace` (`npm run dev` · `npm test` · `npm run build` as everywhere).
+Run in `games/ace`. Dev server: `npm run dev` → http://localhost:5301/games/ace/
 
-- `npm run stages -- gen [n,n] | check | show <n>` generates stages 2–12 from the themes in `scripts/stages.ts` into `supabase/functions/_shared/ace/stages/` (stage 1 is hand-made; `tests/m3.test.ts` checks the files equal the generator output, so edit the theme and regenerate rather than the file — and bump `ACE_RULES`).
-- `npm run balance [-- mid]` prints the seconds each ship needs to kill each boss (must stay under the 90 s boss limit).
-- `npm run pgcheck -- <pg folder>` applies all migrations in PGlite (`npm i @electric-sql/pglite@0.4` in some folder) and runs start → re-play chunks → `ace_finish_verified` (unlock, record, coin, ranking, rejections, permissions).
-- `tests/replay.test.ts`: re-play equals live play (bot `tests/bot.ts` plays with look-ahead), tampered logs differ / are rejected, and prints re-play time (≈10–20 µs per step → one 28,800-step chunk ≈ 0.3–0.6 s).
-- `python art/build.py` slices the SpriteCook sheets in `art/spritecook/` into `public/art/*.webp` (items lossless, the rest quality 88; `floor-sea|cloud|castle|lava` and `item-clock` also as `.png` because 시아트래픽 / 시아산책 import those PNGs at build time — `PNG_TOO`), `python art/make_card.py` draws the lobby card. Dev: `?local=1` (+ `&all=1`, `&stage=`, `&at=`, `&power=`, `&fps=1`, `&stress=1`); local mode re-plays chunks with the same `replay.ts` (`createLocalApi`). In `?local=1` the scene is also exposed as `window.__ace` so a dev script can watch a run (e.g. keep `sim.lives` up in practice and hold `lite` off to look at the boss effects in slow headless Chromium).
+| Command | What |
+|---|---|
+| `npm test` · `npm run build` | vitest · `tsc --noEmit` + Vite build |
+| `npm run stages -- gen [n,n] \| check \| show <n>` | Generates stages 2–12 from the themes in `scripts/stages.ts`. Stage 1 is hand-made |
+| `npm run balance [-- mid]` | Seconds each ship needs per boss. Must stay under the boss time limit (stage bosses 90 s, mid-bosses 40 s) |
+| `npm run novice -- [runs] [ship]` | Human-like bots (decent · novice · clumsy) on arcade stages. Env: `STAGE=1,5,12`, `LV=novice`, `CONT=1`, `S1_BS=<stage-1 bullet speed>` |
+| `npm run pgcheck -- <pg folder> [migrations folder]` | All migrations in PGlite (`npm i @electric-sql/pglite@0.4` in that folder), then start → re-play chunks → `ace_finish_verified` (unlock, record, coin, ranking, rejections, permissions) |
+| `python art/build.py` · `python art/make_card.py` | See `ASSETS.md` |
+
+Tests: `replay.test.ts` (re-play equals live play, tampered logs rejected; ≈ 10–20 µs per step), `sql.test.ts` (TS constants equal SQL), `m3.test.ts` (stage files equal generator output), `missions.test.ts` (mission table equals SQL).
+
+## URL flags and debug handles
+
+| Flag | Effect |
+|---|---|
+| `?local=1` | Test mode, dev server or localhost only. No login; records stay on the device; chunks are re-played with the same `replay.ts` (`createLocalApi`). Exposes the scene as `window.__ace` |
+| `&all=1` | With `local`: everything unlocked (admins get this from the server). 고양이호 still needs to be owned |
+| `&stage=<n>` | With `all`: arcade starts at stage n |
+| `&at=<sec>` · `&power=<1-4>` | With `all`, **practice only**: skip ahead / set power |
+| `&stress=1` | Bullet stress test (off in server runs) |
+| `&fps=1` | FPS and bullet count chip |
+| `&canvas=1` | Phaser Canvas renderer instead of WebGL |
+| `&proto=1` | Practice runs use the old prototype wave script (`PROTO`) |
+
+`window.ACE_ALL = true` (set before load) acts as offline + all open. `localStorage` keys: `ace:progress`, `ace:coach`, `ace:lite`, `ace:sens`, `sia:ace:bombSide`, `sia:ace:vibrate`.
+
+## Server
+
+- Edge Function `ace-finish` `{ rules, runId, seq, log, final }`: re-plays the chunk from `ace_runs.state` with `RunReplay`, then calls `ace_finish_verified` (service_role only).
+- The device sends a chunk at each arcade stage clear, every `SERVER.cutTicks` (14,400 = 4 min) and at the end (`ChunkSender`: in order, with retries). One chunk holds at most `chunkTicks` 28,800.
+- Practice never calls the server.
+
+Latest definitions:
+
+| Object | Migration |
+|---|---|
+| Tables `ace_profiles` · `ace_records` · `ace_runs`, `ace_state`, `_ace_ship_unlock`, `_ace_row` | `121_ace.sql` |
+| `ace_runs` verify columns, `ace_run_logs` (14 days), `_ace_verify_const` | `180_ace_verify.sql` |
+| `_ace_const` (only `catNeed` is still used) | `133_review_1130c.sql` |
+| `ace_start` → `{ run, seed, rules }` | `189_require_open.sql` |
+| `ace_finish_verified`, `ace_daily_today`, `ace_daily_start`, `_ace_daily_ship` | `20261208033418_ace_daily_missions.sql` |
+| `_ace_rules()` (= 4) | `20261213005131_ace_rules4_patterns.sql` |
+| View `ace_ranking` (admins excluded) | `20261210133708_ranking_no_admin.sql` |
+
+Shared: the per-run coin goes through `_grant_sia_coin`; `_coin_min_sec('ace')` is 30 s. `_coin_min_sec` is redefined whenever a game is added, so find its latest definition with `git grep`.
+
+`140_ace_no_easy.sql` removed 쉬움 on the server; the later `ace_start` keeps the check. The old trusting `ace_clear` / `ace_finish` were dropped in `180_ace_verify.sql`.
+
+## Invariants
+
+- **Determinism.** The sim must give bit-identical results on V8 (Chrome, Deno) and JavaScriptCore (Safari). In rules use only `dmath.ts`, never `Math.sin/cos/atan2/hypot/pow` or `**`. Randomness only through `Sim.rand()`. No time, no `Math.random`.
+- Drag input is rounded to integer px (−127..127) by `StageScene.input_` (`quantize`) before it reaches the sim; the same value is logged.
+- **Rules version.** Any change that gives a different result for the same inputs (sim, patterns, ships, bosses, stages) must bump `ACE_RULES` in `replay.ts` **and** `_ace_rules()` in a new migration, shipped together. Runs started on the old version are rejected with `old rules`.
+- The mission table and `missionStats` do not affect results, so they need no rules bump.
+- `MISSION_MIN_TICKS` = `SERVER.coinMinSec` × 60 = `_ace_verify_const.coinMinSec` × 60. Keep them equal.
+- Stages 2–12: edit the theme in `scripts/stages.ts` and regenerate. Never edit the generated files.
+- Dev shortcuts (`at`, `power`, `stress`) must stay out of server runs, or the re-play differs.
+- Presentation never touches the sim. Hit-stop (`STOP` in `StageScene.ts`, 65–210 ms) only stops stepping the sim on screen. Hit glow `HIT_GLOW` = 6 steps is screen-side; the sim's own `flash` stays 3. HUD bump, confetti, boss bob and staged boss explosions (2026-12-24) are skipped in `lite`.
+- `lite` (가벼운 화면) turns on from the pause menu, from `prefers-reduced-motion`, or automatically after 4 s under 45 fps.
+- WebGL context restore (`Phaser.Renderer.Events.RESTORE_WEBGL`): code-drawn canvases may come back empty, so `StageScene.rebuildArt()` restarts the scene with `keepSim` and the same `Sim` and input log carry on. Check with Playwright: `WEBGL_lose_context.loseContext()`, clear the off-DOM 2D canvases, `restoreContext()`.
+- First-run coach: `#coach` shows with the sim paused. The first pointerdown (window capture, so the same finger starts dragging) or key starts the run. The E2E start path is `button.mode.arcade` → `#goBtn` → `#coachGo`.
+- Playwright: no endless transform animation on a clickable element. Buttons do not animate their own transform.
+- The 오늘의 도전 entry is hidden in every game but 시아레이스 (`shared/daily.js` `DAILY_ON = false`, `.daily-entry` in `shared/theme.css`). The ace code and SQL stay.
+- `public/art/floor-sea|cloud|castle|lava.png` and `item-clock.png` are imported at build time by 시아트래픽 (`games/traffic/src/ui/floors.ts`) and 시아산책 (`games/walk/src/assets.ts`). Do not delete the PNGs.
+- Balance note (2026-12-10, `npm run novice`): easing stage 1 alone did not help novice bots, so no rule was changed.
+
+## Ship together
+
+- Rule change: `_shared/ace/*` + `ACE_RULES` + new migration with `_ace_rules()` + deploy `ace-finish`.
+- Mission or daily-ship change: `missions.ts` + SQL `_mission_const('ace')` / `_ace_daily_ship`.
+- Server constant change: SQL `_ace_verify_const` / `_ace_const` + `SERVER` (`replay.ts`) / `VERIFY` · `LIMITS` (`src/net/api.ts`).

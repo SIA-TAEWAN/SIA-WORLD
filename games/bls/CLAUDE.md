@@ -1,19 +1,80 @@
 # 시아블럭스와이프 (games/bls)
 
-This file holds what is specific to this game. The repository-wide rules (deploy, SQL conventions, shared/*.js, adding a game) are in the root `CLAUDE.md`. The spec is `PRD.md`, art notes in `ASSETS.md`.
+Only what is specific to this game. Repository-wide rules (deploy, SQL conventions, `shared/*.js`, adding a game) are in the root `CLAUDE.md`. Spec: `PRD.md`. Art: `ASSETS.md`.
 
-## Structure
+One-player drag puzzle: drag a coloured pit (구덩이, 1–5 cells) over fluffs (솜뭉치) of its own colour until every numbered pit is full. Same frame as 시아상자 (`games/box`): no stage select, the server keeps one number per player (`bls_profiles.stage`), a cleared stage can't be replayed or skipped. No items, no timer, no way to lose — only undo (unlimited) and restart. Lobby id `bls`, group 퍼즐·전략.
 
-- `games/bls` (5318) — 시아블럭스와이프, 1인 구덩이 끌기 퍼즐. Same frame as 시아상자 (`games/box`): **no stage select**, the server keeps one number per player (`bls_profiles.stage`), a cleared stage can't be replayed or skipped. **No items / boosters** (owner), no timer, no way to lose — only ↩️ undo (unlimited) and 🔄 restart.
-- Rules: drag a pit (구덩이, a block of 1–5 cells) over the board; it may cover empty cells and fluffs (솜뭉치) of its own colour, which fall in and lower its number; at 0 the pit disappears. Clear = every pit with a number is gone. Obstacles: `#` off-board / wall · gates (문: a queue of fluffs that come out when the cell in front is empty, or straight into a same-colour pit covering it) · crates `1` `2` (hit once per step by a fluff eaten in a side-adjacent cell) · `axis` pits (↔ / ↕ only) · `ice` (melts 1 per pit that closes; can't move until 0) · `hide` (colour unknown until thawed) · grey bars `z` (n = 0, only pushed aside) · spikes `^` `v` (flip after every drag; a raised one can't be entered, a pit already on it may leave).
-- Rules + level data live once in `supabase/functions/_shared/bls/` (`config.ts` `BLS_RULES` / `BLS_LEVELS` / level characters, `engine.ts` pure `stepIn` / `endMove` / `applyMove` / `replay`, `verify.ts` `verifyRun` (throws `VerifyError`), `levels.ts` = 200 levels in 20 chapters of 10, `missions.ts`), re-exported by `src/rules.ts`. The log is one token per drag: pit key + path, e.g. `0rrd3lu` (`logOf` / `parseMoves`; a drag that ends where it began and ate nothing is not recorded). `bls-finish` re-plays the log of the player's current stage (or the test run's) and calls `bls_finish_verified(user, run, stage, moves, log, stats)` (service role only). Bump `BLS_RULES` when the same log gives a different result; **never edit or reorder a shipped level** — append (and bump `BLS_LEVELS`), then a migration with `npm run sqlrows` (`_bls_level_count()`); `tests/sql.test.ts` checks the count, `tests/engine.test.ts` keeps a fingerprint.
-- Each level stores `par` (드래그 수) = the beam-search solver's answer (`src/bot.ts` `solve`), so it is an upper bound of the true minimum; used only by missions (`lean` ≤ 1.5 × par, `best` ≤ par) and the previews.
-- SQL `20261215051434_bls.sql` (modelled on `20261208035024_hive.sql`): `bls_state()`, `bls_start(p_stage default null)` (admins only pick a stage = test run; reuses an unfinished run younger than 12 h), `bls_finish_verified` (own run, < 24 h, elapsed ≥ moves × 0.15 s = `_bls_const` = `LIMITS`; `run` null = device-opened stage after an unsent clear), `bls_ranking` / `bls_weekly_ranking` / `bls_weekly_last_top()` (no admins), 해피코인 1 per first clear (`stage:<n>`, missed ones via `_bls_pay_owed` / `bls_claim_owed`), themes (`src/ui/theme-data.ts`, price 40), `game_open:bls` false. The same file adds bls to `_mission_const`, the puzzle league (timed, stage 11–100), `_weekend_games`, `_ach_firsts` and `lobby_feed`.
-- `src/net/api.ts` is the only server contract the screen uses (same shape as 시아상자, doc comment at the top); `resume.ts` keeps an unfinished stage's log for [이어서]; `createLocalApi` (`?local=1`) runs the same `verifyRun`. League runs are test runs with `league` set.
-- Screen `src/ui/app.ts`: the finger's position picks a target cell and the pit walks there one `stepIn` at a time (drawn position eases after the logic position); while a pit is held the state is stepped on a working copy and one undo step is kept per drag. Tips (`TIPS`) appear on the first level that has each obstacle. Art is canvas code — `src/ui/art.ts`, `fx.ts`, `logo.ts`, `themes.ts` — except the fluff bodies, which come from the SpriteCook sheet `public/art/fluffs.webp` (faceless, 256 px cells 4×2 in `FLUFFS` order, cut by `scripts/art.py`; eyes · mouth stay code so they can look around; code body if the sheet fails to load) and are cached per size, and (2026-12-18) the basic theme's floor cell `public/art/floor.webp`, the wooden crates + spike plates `public/art/props.webp` and the page background `src/art/bg.webp` (`style.css` `body::before`) — each falls back to the code drawing when the file fails to load (`artVersion()` is in the static-board cache key); a pit shows its colour's head ornament (`deco`) on its floor so colours can be matched by shape; `paintLevel` draws a still board (theme shop, lobby card, level preview).
+## Folder map
+
+| Path | What |
+| --- | --- |
+| `supabase/functions/_shared/bls/` | Rules and levels, shared by screen and server: `config.ts` (versions, caps, level characters), `engine.ts` (pure `stepIn` / `endMove` / `applyMove` / `replay`), `verify.ts` (`verifyRun`, throws `VerifyError`), `levels.ts` (200 levels, 10 per chapter), `missions.ts` |
+| `src/rules.ts` | Re-exports the folder above |
+| `src/net/api.ts` | The only server contract the screen uses (doc comment at the top; `LIMITS`); unsent clears are kept on the device and flushed later |
+| `src/net/local.ts` | `?local=1` flags; `createLocalApi` runs the same `verifyRun` |
+| `src/net/resume.ts` · `owed.ts` · `world.ts` | Unfinished stage log for [이어서] · unpaid 해피코인 · HAPPY WORLD login, lobby, league, sound |
+| `src/ui/app.ts` | Screen, input, `TIPS`, result pop-up, league runs |
+| `src/ui/art.ts` · `fx.ts` · `logo.ts` · `themes.ts` · `theme-shop.ts` · `theme-data.ts` | Canvas drawing, effects, logo, themes (ids and price in `theme-data.ts`) |
+| `src/bot.ts` | Beam-search `solve` (gives `par`), `naiveRun` (novice bot) |
+| `scripts/` | `levelgen.ts`, `solve.ts`, `sqlrows.ts`, `pg-check.ts`, `art.py`, previews `levels.html` · `card.html` |
+| `tests/` | `engine` (level fingerprint), `sql` (level count, limits, themes vs. SQL), `api`, `league`, `missions`, `owed` |
 
 ## Commands
 
-- Levels: `npm run levels -- --pool <ch> <file> [count] [seed]` (candidates of one chapter, run chapters in parallel) · `-- --append <dir> <from ch> <to ch>` (add chapters from `<dir>/ch<n>.json`) · `-- --build <dir>` (rebuild all 200 — only before the first release) · `npm run solve [-- <from> <to>]` re-solve + novice-bot drags · `npm run sqlrows` · `npm run pgcheck -- <pg folder>` (all migrations on PGlite: state/start/finish/ranking/themes/grants).
-- Previews: `scripts/levels.html` (all levels, click to play the solution), `scripts/card.html` (the lobby card: game background + the same `paintLevel` board, shot with Playwright at scale 1, then `python scripts/make-webp.py shared/images/card-bls.png` — ASSETS.md).
-- Dev: `?local=1` (+ `&stage=37`, `&coins=500`, `&reset=1`, `&solve=1` autoplay, `&xmas=1`).
+Dev port **5318** (`npm run dev`, served at `/games/bls/`; other paths serve the repo root like production).
+
+| Command | Does |
+| --- | --- |
+| `npm test` · `npm run build` | vitest · `tsc --noEmit` + vite build |
+| `npm run levels -- --pool <ch> <file> [count] [seed]` | Candidates for one chapter (run chapters in parallel) |
+| `npm run levels -- --append <dir> <from ch> <to ch>` | Append chapters from `<dir>/ch<n>.json`; bumps `BLS_LEVELS` |
+| `npm run levels -- --build <dir>` | Rebuild all levels from scratch — **never after release** |
+| `npm run solve [-- <from> <to>]` | Re-solve levels, novice-bot drag counts |
+| `npm run sqlrows` | Prints the SQL for `_bls_level_count()` |
+| `npm run pgcheck -- <pg folder>` | All migrations on PGlite: state / start / finish / ranking / themes / grants |
+
+Previews: `scripts/levels.html` (every level, click to play the solution), `scripts/card.html` (lobby card, see `ASSETS.md`).
+
+## Dev / test URL
+
+`?local=1` works only on the dev server or localhost. With it: `&stage=37` (start stage), `&coins=500`, `&reset=1` (wipe local progress), `&solve=1` (autoplay with the solver). `?league=1` (real mode) opens the league confirm dialog from the lobby banner. Season preview comes from `shared/season.js` (`?special=xmas`, old `?xmas=1`).
+
+In local mode `window.__bls` exposes `G`, `phase`, `stage`, `result`, `moves`, `geo` (`S`, `ox`, `oy`), `play(move)`, `undo()`, `restart()`, `startRun`.
+
+## Server
+
+- Edge Function `bls-finish` replays the log of the player's current stage (or the test run's) with `verifyRun`, then calls `bls_finish_verified(user, run, stage, moves, log, stats)` (service role only).
+- Log format: one token per drag, pit key + path, e.g. `0rrd3lu` (`logOf` / `parseMoves`). A drag that ends where it began and ate nothing is not recorded.
+- `BLS_RULES` (now 1): bump when the same level + log gives a different result. `BLS_LEVELS` (now 1): bump when levels are appended (`--append` does it).
+- Limits: `SEC_PER_MOVE` 0.15 s, 24 h per run — `config.ts` / `api.ts` `LIMITS` must equal SQL `_bls_const()` (`tests/sql.test.ts`). `LOG_CAP` 12000 characters, `MOVE_CAP` 1500 drags.
+
+Latest SQL definitions:
+
+| Object | Migration |
+| --- | --- |
+| Tables `bls_profiles`, `bls_runs`, `bls_weekly`, `bls_owned_themes`, `bls_theme_pick`; `bls_state`, `bls_start`, `bls_finish_verified`, `bls_claim_owed`, `_bls_pay_owed`, `_bls_const`, `_bls_level_count`, views `bls_ranking` / `bls_weekly_ranking`, `bls_weekly_last_top`, `bls_themes` / `bls_buy_theme` / `bls_set_theme`, `_bls_theme_ids` / `_bls_theme_price`, `game_open:bls` | `20261215051434_bls.sql` |
+| Puzzle league (`_pleague_games`, `_pleague_timed`, `_pleague_stage`, `_pleague_me`, `puzzle_league_start`, `puzzle_league_forfeit`), `lobby_feed` | `20261215051434_bls.sql` |
+| `_mission_const` (bls row), `_weekend_games` (bls = 29) | `20261223080556_hduel.sql` |
+| `_ach_firsts` | `20261223091817_ace3d.sql` |
+
+The shared functions in the last three rows are redefined whenever a game is added — `git grep` for the newest definition before copying one.
+
+`bls_start(p_stage default null)`: only admins may pick a stage (= test run, not counted). It reuses an unfinished run of the same stage younger than 12 h. `bls_finish_verified` with `run` null = a stage the device opened after an unsent clear. Rankings exclude admins.
+
+## Invariants and gotchas
+
+- **Never edit or reorder a shipped level.** Append only, then a new migration that raises `_bls_level_count()` (`npm run sqlrows`). `tests/engine.test.ts` keeps a fingerprint of the levels, `tests/sql.test.ts` checks the count.
+- The engine is pure and has no randomness; the server result must equal the screen's. Anything presentational (shake, flash, rings, `+1` / `×N` text, confetti, count-up, HUD bump — added 2026-12-24) lives in `app.ts` / `fx.ts` / `style.css` and must not touch the state or the log. `REDUCED` (prefers-reduced-motion) skips it.
+- `par` = the solver's answer, an upper bound of the true minimum. Used only by missions (`lean` ≤ 1.5 × par, `best` ≤ par) and previews.
+- While a pit is held the state is stepped on a working copy; one undo step is kept per drag. The pit walks to the finger's target cell one `stepIn` at a time; the drawn position eases after the logic position.
+- League runs are test runs with `league` set (timed, stage 11–100). Test runs do not count for progress, ranking, 해피코인 or missions.
+- Art files fall back to code drawing when they fail to load; `artVersion()` is part of the static-board cache key.
+- Playwright: a clickable element must not run an endless transform animation. The stuck hint pulses `.btn.nudge::after` (a ring), not the button; the drifting background is `body::after` with `pointer-events:none`.
+- E2E start order is in `e2e/tests/games.ts` (`#startBtn`, `canvas#board`).
+
+## Ship together
+
+- Rule change: `_shared/bls/*` + `BLS_RULES` + deploy `bls-finish` + the game build.
+- New levels: `levels.ts` + `BLS_LEVELS` + migration for `_bls_level_count()`.
+- New theme: `theme-data.ts` + `themes.ts` + migration for `_bls_theme_ids` / `_bls_theme_price` (`tests/sql.test.ts`).
+- Mission table change: `missions.ts` + migration redefining `_mission_const`.
