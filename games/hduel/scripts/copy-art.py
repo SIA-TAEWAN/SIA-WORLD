@@ -1,4 +1,4 @@
-"""해피듀얼 그림 준비: 원작(elemental-knights, 읽기만)에서 키우기(games/idle)에 없는 보스 옆모습 3장을 256px WebP 로 가져온다.
+"""엘리멘탈 듀얼 그림 준비: 원작(elemental-knights, 읽기만)에서 키우기(games/idle)에 없는 보스 옆모습 3장을 256px WebP 로 가져온다.
   python scripts/copy-art.py <elemental-knights 폴더>
 나머지 그림(기사 뼈대 · 층 보스 6종 · 화면 틀 · 아이콘 · 글꼴)은 games/idle/public 것을 빌드 때 그대로 가져다 쓴다 (복사하지 않는다)."""
 import sys

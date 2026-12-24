@@ -1,5 +1,5 @@
 /**
- * hduel-finish: 해피듀얼 판 끝 기록 ('끝에 재생', 본보기 block-finish).
+ * hduel-finish: 엘리멘탈 듀얼 판 끝 기록 ('끝에 재생', 본보기 block-finish).
  * 입력 { rules, runId, log: 입력[] } (사용자 JWT로 호출). 화면은 판에서 한 입력(소환 · 옮기기 · 고르기 · 준비 · 강화)만 보낸다.
  * hduel_runs 에서 판(주인 · 아직 안 끝남)과 서버가 정한 씨앗 · 내 덱 · 상대 덱을 읽고 → 같은 규칙 코드로 처음부터 다시 돌려
  * (_shared/hduel/match.ts verifyRun) → hduel_finish_verified(service_role 만)로 승패 · 승리 수 · 랭킹 점수 · 해피코인 · 하루 미션을 저장한다.
