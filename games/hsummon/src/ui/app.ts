@@ -8,7 +8,7 @@ import {
 } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { LOCAL_MODE } from '../net/local';
 import { ELEM_CSS, KEY_PIC, UI, bgOf, faceOf } from '../battle/looks';
-import { $, calm, CUR, G, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStatHtml, gotToast, gradeName, gearGradeName, hideToast, ic, icon, num, onSeg, pop, rewardHtml, rewardTiles, roleTag, seg, showToast, strongIcons, title, type Deps } from './core';
+import { $, calm, CUR, G, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStatHtml, gotToast, gradeName, gearGradeName, hideToast, lastReply, ic, icon, num, onSeg, pop, rewardHtml, rewardTiles, roleTag, seg, showToast, strongIcons, title, type Deps } from './core';
 import { SETTINGS, setSetting } from '../settings';
 import { bindTapSpark, confetti, roll, shakeApp } from './fx';
 import { gachaSfx } from '../sfx';
@@ -414,7 +414,8 @@ export function startUi(deps: Deps): void {
   draw();
   // 날이 바뀌면 (새벽 5시) 다시 읽는다
   window.setInterval(() => { if (!document.hidden && !inBattle() && !G.busy) void call('ping', [], true); }, 5 * 60_000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !inBattle() && !G.busy) void call('ping', [], true); });
+  // 화면으로 돌아왔을 때: 방금(30초 안) 서버 답을 받았으면 다시 묻지 않는다
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !inBattle() && !G.busy && Date.now() - lastReply > 30_000) void call('ping', [], true); });
   if (!G.s.starter) starterPop();
   else if (G.s.run) {
     const run = G.s.run;

@@ -640,3 +640,6 @@ body .sia-rank tr.me { background: var(--t-reward); color: var(--ink); }
 body .sia-rank tr.me td.nm { color: var(--sky); }
 body .sia-rank .me-line { font-weight: 700; } body .sia-rank .me-line b { font-weight: 700; color: var(--goldink); }
 body .sia-rank .wk .left { background: var(--t-reward); border: 1.5px solid var(--gold); }
+
+/* 전투 중에는 가려진 메뉴 화면의 움직임을 멈춘다 (보이지 않는 것을 그리지 않는다) */
+body.infight #view *, body.infight #tabs * { animation-play-state: paused !important; }

@@ -2,7 +2,7 @@
  * 유닛의 모습: 그림이 있는 13종은 원작 그림, 아직 없는 새 유닛 7종과 없는 단계는 가장 가까운 그림에 색 · 크기만 바꿔 쓴다 (PRD '그림 제작').
  * 그림은 games/idle/public 것을 빌드 때 가져온다 (복사하지 않는다). 새 그림이 생기면 public/art/units/<유닛>_<별>.webp 로 넣으면 그 단계는 그것을 쓴다.
  */
-import { registerRigs } from '../../../idle/src/battle/rig';
+import { registerRigs } from '../../../idle/src/battle/rig-data';
 import OWN_RIGS from '../data/rigs.gen.json';
 import { UNIT, type Elem } from '../../../../supabase/functions/_shared/hduel/data.ts';
 

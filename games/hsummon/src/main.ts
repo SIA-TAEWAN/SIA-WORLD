@@ -3,6 +3,7 @@ import { LOCAL_MODE } from './net/local';
 import { ApiError, getApi, type Reply } from './net/api';
 import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type WorldUser } from './net/world';
 import { showToast, startUi } from './ui/app';
+import { warmBattle } from './ui/fight';
 import { initSfx, sfx } from './sfx';
 
 const boot = document.querySelector<HTMLElement>('#boot')!;
@@ -16,6 +17,10 @@ function failed(msg: string): void {
 async function start(): Promise<void> {
   let user: WorldUser = { userId: 'local', loginId: 'local', nickname: '시아' };
   let needLogin = (): void => undefined;
+  // 소리 모듈 · 서버 연결 · 글꼴은 로그인 확인과 나란히 받는다 (하나씩 기다리지 않는다)
+  const soundP = loadSound().catch(() => null);
+  const apiP = getApi().catch(() => null);
+  const fontP = Promise.race([document.fonts.load("700 16px 'Pretendard'"), new Promise((r) => setTimeout(r, 2500))]).catch(() => undefined);
   try {
     if (!LOCAL_MODE) {
       const auth = await loadAuth();
@@ -27,16 +32,16 @@ async function start(): Promise<void> {
   } catch {
     return failed('HAPPY WORLD에 연결하지 못했어요.');
   }
-  const sound = await loadSound().catch(() => null);
-  const api = await getApi().catch(() => null);
+  const api = await apiP;
   if (!api) return failed('HAPPY WORLD에 연결하지 못했어요.');
   let first: Reply;
   try {
     first = await api.act('ping');
-    await Promise.race([document.fonts.load("700 16px 'Pretendard'"), new Promise((r) => setTimeout(r, 2500))]).catch(() => undefined);
+    await fontP;
   } catch (e) {
     return failed(e instanceof ApiError && e.message === 'game closed' ? '지금은 닫혀 있는 게임이에요.' : '해피소환사를 불러오지 못했어요.<br/>잠시 뒤에 다시 시도해 주세요.');
   }
+  const sound = await soundP;
   if (!LOCAL_MODE) void enterLobby(user);
   boot.classList.add('hidden');
   document.querySelector('#app')!.classList.remove('hidden');
@@ -51,6 +56,7 @@ async function start(): Promise<void> {
     needLogin,
   });
   sound?.playBgm('hsummon', 'main');
+  warmBattle();
 }
 
 void start();
