@@ -18,4 +18,4 @@ This file holds what is specific to this game. The repository-wide rules (deploy
 
 - `npm run levels -- <n> [--dry] [--pools <dir>]` append n generated levels (late chapters are slow: build pools per chapter in parallel with `npm run levels -- --pool <ch> <dir>/ch<ch>.json [count] [seed]`, then `--pools <dir>`) · `npm run solve [-- <from> <to>]` re-solve and compare min turns + verify the solution · `npm run sqlrows` · `npm run pgcheck -- <pg folder>` (all migrations on PGlite: state/start/finish/ranking/themes/grants).
 - Previews: `scripts/levels.html` (all levels, click to play the solution), `scripts/card.html` (lobby card → `shared/images/card-hive.png`).
-- Dev: `?local=1` (+ `&stage=37`, `&coins=500`, `&reset=1`, `&solve=1` autoplay, `&xmas=1`).
+- Dev: `?local=1` (+ `&stage=37`, `&coins=500`, `&reset=1`, `&solve=1` autoplay, `&solve=lose` autoplay that loses on purpose (to see the losing effects), `&xmas=1`).

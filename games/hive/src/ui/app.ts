@@ -66,6 +66,8 @@ export interface AppOpts {
   who: string;
   /** 풀이기 답으로 자동 진행 (&solve=1) */
   solve: boolean;
+  /** 자동 진행이 일부러 지는 수를 둔다 (&solve=lose) */
+  lose?: boolean;
   loadSound: () => Promise<SoundModule>;
   worldHome: () => string;
   openRanking: () => Promise<boolean>;
@@ -176,7 +178,7 @@ export function startApp(opts: AppOpts) {
   let autoAt = 0;
   let botMod: Promise<typeof import('../bot.ts')> | null = null;
   const loadBot = () => (botMod ??= import('../bot.ts'));
-  if (opts.solve) void loadBot().then(m => { autoMove = m.nextMove; });
+  if (opts.solve) void loadBot().then(m => { autoMove = opts.lose ? m.badMove : m.nextMove; });
   /** 💡 힌트가 가리키는 칸 (-1 = 없음) · 이 판에서 미끼 요령을 보였나 */
   let hintTo = -1;
   let baitShown = false;
@@ -544,6 +546,7 @@ export function startApp(opts: AppOpts) {
             fx.burst('255,143,177', x, y - L.R * 0.4, 10, L.R * 2);
           }
           if (bossBefore >= 0 && ev.took.includes(bossBefore)) {
+            fx.drop('turn'); // 'N마리!' 가 대장 글자와 겹치지 않게
             fx.text('대장을 내 편으로!', L.W / 2, L.H * 0.3, Math.min(L.W * 0.09, 32), GOLD_LIGHT, 'boss', 0.6); sfx('boxIn');
             // 대장: 큰 별 무더기 + 번지는 고리 셋 + 번쩍 + 흔들림
             const [bx0, by0] = center(L, bossBefore);
@@ -742,7 +745,10 @@ export function startApp(opts: AppOpts) {
         fx.burst('255,211,77', x, y - L.R * 0.5, 6, L.R * 2, 'star');
       });
       fx.sparkle(L.W / 2, L.H / 2, 50, L.R * 2);
-      fx.text(PRAISE[Math.floor(Math.random() * PRAISE.length)], L.W / 2, L.H * 0.4, Math.min(L.W * 0.15, 48), TEXT_PINK, 'praise', 0.55);
+      // 대장을 잡으며 끝난 판: 칭찬 글자를 '대장을 내 편으로!' 아래에 (겹치지 않게)
+      const bossUp = fx.texts.some(t => t.tag === 'boss');
+      fx.drop('turn');
+      fx.text(PRAISE[Math.floor(Math.random() * PRAISE.length)], L.W / 2, L.H * (bossUp ? 0.66 : 0.4), Math.min(L.W * 0.15, 48), TEXT_PINK, 'praise', 0.55);
     });
   }
   function showResult() {

@@ -175,3 +175,10 @@ export function nextMove(st: HiveState): Move | null {
   if (st.status !== 'play' || foeCount(st) === 0) return null;
   return solveAny(st)?.moves[0] ?? null;
 }
+
+/** 일부러 지는 수 (&solve=lose, 지는 연출 확인용): 요괴에게 뺏기는 칸을 먼저, 없으면 아무 수나 — 턴이 다 되거나 다 뺏겨서 진다 */
+export function badMove(st: HiveState): Move | null {
+  if (st.status !== 'play') return null;
+  const all = legalMoves(st);
+  return all.find(m => isDanger(st, m)) ?? all[st.turn % Math.max(1, all.length)] ?? null;
+}
