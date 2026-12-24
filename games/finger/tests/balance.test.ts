@@ -5,6 +5,7 @@ import { levelCost, rewardOf } from '../src/data/growth';
 import { decent } from '../src/game/human';
 import { HEROES, buildConfig, createRun, stageOf, stagesOf, type StageDef } from '../src/sim';
 import { choose } from '../src/game/autopilot';
+import { costMs } from './helpers';
 
 /**
  * 밸런스 곡선 (PRD "밸런스 목표"). 60스테이지 전체는 npm run calib 이 돌리고 표를 찍는다 (수십 초).
@@ -75,8 +76,6 @@ describe('밸런스 곡선 데이터', () => {
 
   it('자동 플레이어 한 수는 수백 ms 안 (늦은 보스 스테이지)', () => {
     const s = createRun(buildConfig({ stage: '12-5', party: partyFor(12), levels: Object.fromEntries(partyFor(12).map((id) => [id, 20])) }));
-    const t0 = performance.now();
-    choose(s);
-    expect(performance.now() - t0).toBeLessThan(400);
+    expect(costMs(() => choose(s))).toBeLessThan(400);
   });
 });

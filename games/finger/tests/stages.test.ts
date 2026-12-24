@@ -17,7 +17,7 @@ import {
   threats,
   type ShotInput,
 } from '../src/sim';
-import { cfgOf, foe, hero } from './helpers';
+import { cfgOf, costMs, foe, hero } from './helpers';
 
 describe('스테이지 데이터 (1지역)', () => {
   const r1 = stagesOf(1);
@@ -156,8 +156,6 @@ describe('자동 플레이어', () => {
 
   it('한 수를 고르는 데 오래 걸리지 않는다', () => {
     const s = createRun(buildConfig({ stage: '1-5', party: ['rat', 'ox', 'tiger'] }));
-    const t0 = performance.now();
-    choose(s);
-    expect(performance.now() - t0).toBeLessThan(400);
+    expect(costMs(() => choose(s))).toBeLessThan(400);
   });
 });
