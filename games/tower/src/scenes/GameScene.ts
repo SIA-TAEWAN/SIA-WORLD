@@ -250,6 +250,13 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.fadeOut(this.calm ? 120 : 300, ...INK);
   }
 
+  /** 다음 층을 열지 못했다: 어두워진 화면을 다시 밝힌다 (어두워진 적이 없으면 그대로) */
+  fadeBack() {
+    const cam = this.cameras.main;
+    const fx = cam.fadeEffect;
+    if (fx.direction && (fx.isRunning || fx.isComplete)) cam.fadeIn(this.calm ? 120 : 300, ...INK);
+  }
+
   /** 화면 흔들기 (월드 px · 밀리초). 더 센 흔들림이 걸려 있으면 그대로 둔다 */
   private jolt(px: number, ms: number) {
     if (this.calm) return;
