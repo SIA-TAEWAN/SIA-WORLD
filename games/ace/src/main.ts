@@ -978,6 +978,8 @@ async function boot() {
     strike: boss => sfx('logHit', boss ? { volume: 0.36, rate: 0.72 + Math.random() * 0.15 } : { volume: 0.26, rate: 1.05 + Math.random() * 0.25 }),
     ready: () => { const f = readyThen; readyThen = null; f?.(); },
   }, { seed: 1, ship: progress.ship, difficulty: progress.difficulty, waves: STAGES[0], stage: 1, stress });
+  // 테스트 모드(?local=1, localhost 에서만): 개발용 스크립트가 판을 들여다볼 수 있게 (연출 확인용)
+  if (LOCAL_MODE) (window as unknown as { __ace?: StageScene }).__ace = scene;
   try { const v = Number(localStorage.getItem('ace:sens')); if (v > 0) scene.sens = v; } catch { /* 기본 감도 */ }
   const game = new Phaser.Game({
     type: params.get('canvas') === '1' ? Phaser.CANVAS : Phaser.AUTO,

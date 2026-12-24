@@ -11,3 +11,5 @@ export const LOCAL_COINS = LOCAL_MODE && params.get('coins') ? Math.max(0, Numbe
 export const LOCAL_RESET = LOCAL_MODE && params.get('reset') === '1';
 /** 풀이기 답을 자동으로 보여 주며 진행 (&solve=1, 연출 확인용 · 테스트 모드에서만) */
 export const LOCAL_SOLVE = LOCAL_MODE && params.get('solve') === '1';
+/** 일부러 지는 수로 자동 진행 (&solve=lose, 지는 연출 확인용 · 테스트 모드에서만) */
+export const LOCAL_LOSE = LOCAL_MODE && params.get('solve') === 'lose';

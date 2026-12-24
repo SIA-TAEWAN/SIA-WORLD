@@ -1,7 +1,7 @@
 import '../../../shared/canvas-guard.js'; // 휴대폰이 백그라운드에서 비운 2D 캔버스를 돌아올 때 되살린다 (맨 처음에 — 그림 캐시보다 먼저)
 import './style.css';
 import { getApi } from './net/api.ts';
-import { LOCAL_COINS, LOCAL_MODE, LOCAL_RESET, LOCAL_SOLVE, LOCAL_STAGE } from './net/local.ts';
+import { LOCAL_COINS, LOCAL_LOSE, LOCAL_MODE, LOCAL_RESET, LOCAL_SOLVE, LOCAL_STAGE } from './net/local.ts';
 import { applySavedTheme, applyTheme } from './ui/theme-shop.ts';
 import { enterLobby, loadAuth, loadPuzzleLeague, loadSound, openWorldRanking, worldHome, type WorldUser } from './net/world.ts';
 import { startApp } from './ui/app.ts';
@@ -40,7 +40,7 @@ async function start() {
     document.getElementById('main')!.classList.remove('hidden');
     const meId = user?.userId ?? null;
     startApp({
-      api, info, missions, local: LOCAL_MODE, who: meId ?? 'local', solve: LOCAL_SOLVE, loadSound, worldHome,
+      api, info, missions, local: LOCAL_MODE, who: meId ?? 'local', solve: LOCAL_SOLVE || LOCAL_LOSE, lose: LOCAL_LOSE, loadSound, worldHome,
       openRanking: () => (meId ? openWorldRanking(meId) : Promise.resolve(false)),
       // 퍼즐 주간리그 (테스트 모드는 없음). ?league=1 = 로비 배너에서 들어옴 → 도전 확인 창을 바로 연다
       loadLeague: LOCAL_MODE || !meId ? null : loadPuzzleLeague, meId,

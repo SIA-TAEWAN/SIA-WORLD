@@ -515,6 +515,9 @@ interface Play {
   lv0: number;
 }
 let cur: Play | null = null;
+/** 보스를 쓰러뜨린 때 (performance.now, 0 = 아님) · 그 뒤 터지는 연출이 끝나기까지 (ms) — 보스층 돌파 카드를 그만큼 늦춘다 */
+let bossDownAt = 0;
+const BOSS_SHOW_MS = 1500;
 let gameWatch: ResizeObserver | null = null;
 
 /** 들어갈 수 있는 구역의 적·테마 (그 구역 보스가 부르는 졸개도) */
@@ -1028,6 +1031,7 @@ function onEvent(ev: SimEvent, s: RunState) {
       break;
     case 'bossDown':
       sfx('survBossDown');
+      bossDownAt = performance.now();
       hudNote(`${josa(s.boss?.def.name ?? '보스', '을', '를')} 쓰러뜨렸다!`, 2500);
       break;
     case 'drum':
@@ -1302,6 +1306,8 @@ function saveRunData() {
 function onClear(s: RunState) {
   if (!cur || cur.ended) return;
   cur.ended = true;
+  const bossAt = bossDownAt;
+  bossDownAt = 0;
   const floor = s.map.floor;
   const data = clone(s.data);
   clearFloor(data, floor);
@@ -1314,7 +1320,15 @@ function onClear(s: RunState) {
     return void setTimeout(() => leavePlay(() => endingScreen(title, saving)), 600);
   }
   // 보스층(10·20…): 체크포인트 저장 카드. 마지막 준비된 층이면 '준비 중' 안내
-  if (floor >= LAST_READY || floor % ZONE_SIZE === 0) return void mvpEnd(floor, saving, s);
+  if (floor >= LAST_READY || floor % ZONE_SIZE === 0) {
+    // 보스가 터지는 연출(마지막 큰 폭발까지)이 끝난 뒤에 카드를 띄운다 — 보스 옆 계단을 바로 밟으면 카드가 폭발을 가리던 것
+    const wait = bossAt ? bossAt + BOSS_SHOW_MS - performance.now() : 0;
+    if (wait <= 0) return void mvpEnd(floor, saving, s);
+    const mine = cur;
+    return void setTimeout(() => {
+      if (cur === mine) void mvpEnd(floor, saving, s);
+    }, wait);
+  }
   const el = document.createElement('div');
   el.className = 'floor-clear';
   // 이 층에서 한 것 요약 (처치 · 경험치 · 엽전, 레벨이 올랐으면 크게)
