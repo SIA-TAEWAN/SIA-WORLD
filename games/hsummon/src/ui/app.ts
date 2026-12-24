@@ -1,14 +1,16 @@
 /** 화면의 뼈대: 재화 줄 · 탭 다섯 · 모험 · 뽑기 · 상점. 기사단은 team.ts, 더보기의 창들은 more.ts */
 import {
   BOSSES, CHAR, DG, GEAR, GEARS, K, KNIGHTS, REGIONS, RULE_NOTE, STARTERS, ELEM_NAME, STRONG, TRAIT_NOTE, ROLE,
-  dgFight, dgLevel, isBossStage, pickupOf, powerOf, stageFight, stageLevel, stageName, towerFight, towerLevel, towerRule, frontRank, type Fight,
+  CHARS, MOBS, ELEMS, edge, dgFight, dgLevel, isBossStage, pickupOf, powerOf, stageFight, stageLevel, stageName, towerFight, towerLevel, towerRule, frontRank, type Fight,
 } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import {
-  dgMax, dgOpen, dgOpenToday, dots, gearOpen, isWeekend, stageOpen, subOn, sweepMax, teamSpecs, towerOpen, towerWeekDia, type Pull,
+  dgMax, dgOpen, dgOpenToday, dots, gearOpen, isWeekend, specOf, stageOpen, subOn, sweepMax, teamSpecs, towerOpen, towerWeekDia, type Pull,
 } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { LOCAL_MODE } from '../net/local';
 import { faceOf } from '../battle/looks';
-import { $, CALM, CUR, G, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStat, gotToast, icon, num, pop, showToast, type Deps } from './core';
+import { $, calm, CUR, G, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStat, gotToast, gradeName, gearGradeName, icon, num, pop, showToast, type Deps } from './core';
+import { SETTINGS, setSetting } from '../settings';
+import { bindTapSpark, confetti, roll, shakeApp } from './fx';
 import { bindBattle, fight, inBattle, playStory } from './fight';
 import { drawTeam } from './team';
 import { drawMore, openAttend, openMail } from './more';
@@ -21,11 +23,18 @@ const view = (): HTMLElement => $('#view');
 /** 재화 줄: 큰 수는 만 단위로 */
 const short = (n: number): string => (n >= 1_000_000 ? num(n / 10_000) + '만' : num(n));
 
+/** 재화 줄에 지금 보이는 값 (숫자가 굴러가게 앞의 값을 기억한다) */
+const shown = { dia: -1, gold: -1, sia: -1 };
 function drawTop(): void {
   const s = G.s;
-  $('#vDia').textContent = short(s.dia);
-  $('#vGold').textContent = short(s.gold);
-  $('#vSia').textContent = num(G.sia);
+  const put = (id: string, k: 'dia' | 'gold' | 'sia', v: number, f: (n: number) => string): void => {
+    const el = $(id);
+    if (shown[k] < 0 || shown[k] === v) el.textContent = f(v); else roll(el, shown[k], v, f);
+    shown[k] = v;
+  };
+  put('#vDia', 'dia', s.dia, short);
+  put('#vGold', 'gold', s.gold, short);
+  put('#vSia', 'sia', G.sia, num);
   const d = dots(s, G.d.api.now());
   $('#mailBtn .dot').classList.toggle('hidden', !d.mail);
   $('#attendBtn .dot').classList.toggle('hidden', !d.attend);
@@ -56,6 +65,43 @@ const foes = (f: Fight): string => {
 };
 const myPower = (): number => teamSpecs(G.s).reduce((a, x) => a + (x ? powerOf(x) : 0), 0);
 const foePower = (f: Fight): number => Math.max(...f.waves.map((w) => w.reduce((a, x) => a + powerOf(x), 0)));
+/**
+ * 추천 편성 (PRD '편의 기능'): 그 전투의 적 원소에 유리하고 역할이 고른 네 명. 캐릭터 종류마다 가장 센 한 명만 본다.
+ * 점수 = 전투력 × (1 + 상성 평균 × K.edge%). 앞줄에 설 근접이 하나는 있게 하고, 지원 · 제어가 크게 처지지 않으면 하나 넣는다.
+ */
+export function recommendTeam(f: Fight): number[] {
+  const s = G.s;
+  const foes = f.waves.flat().map((x) => CHAR[x.c].elem);
+  const best = new Map<string, { u: number; c: string; score: number }>();
+  for (const ch of s.chars) {
+    const e = CHAR[ch.c].elem;
+    const adv = foes.reduce((a, fe) => a + edge(e, fe) - edge(fe, e), 0) / Math.max(1, foes.length * 2);
+    const score = Math.floor((powerOf(specOf(s, ch)) * (100 + Math.round(K.edge * adv))) / 100);
+    const old = best.get(ch.c);
+    if (!old || score > old.score) best.set(ch.c, { u: ch.u, c: ch.c, score });
+  }
+  const all = [...best.values()].sort((a, z) => z.score - a.score);
+  const pick = all.slice(0, 4);
+  const rest = all.slice(4);
+  const melee = (x: { c: string }): boolean => !ROLE[CHAR[x.c].role].ranged;
+  const helper = (x: { c: string }): boolean => CHAR[x.c].role === 'support' || CHAR[x.c].role === 'control';
+  const swapIn = (ok: (x: { c: string }) => boolean, floor: number): void => {
+    if (pick.length < 4 || pick.some(ok)) return;
+    const cand = rest.find(ok);
+    const last = pick[pick.length - 1];
+    if (!cand || cand.score * 100 < last.score * floor) return;
+    // 가장 약한 자리를 바꾸되, 하나뿐인 근접은 남긴다
+    const i = [...pick.keys()].reverse().find((k) => !(melee(pick[k]) && pick.filter(melee).length === 1)) ?? pick.length - 1;
+    rest.splice(rest.indexOf(cand), 1);
+    pick[i] = cand;
+  };
+  swapIn(melee, 0);
+  swapIn(helper, 70);
+  pick.sort((a, z) => frontRank(a.c) - frontRank(z.c));
+  const team = pick.map((x) => x.u);
+  while (team.length < 4) team.push(0);
+  return team;
+}
 function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
   const s = G.s, t = G.d.api.now();
   const f = kind === 'stage' ? stageFight(id) : kind === 'tower' ? towerFight(id) : dgFight(id, tier);
@@ -70,6 +116,7 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
     <p><small>권장 레벨 ${lv} · 적 ${f.waves.length}번${f.boss ? ' · 보스' : ''}${f.rule ? '<br/>' + RULE_NOTE[f.rule] : ''}</small></p>${foes(f)}
     <div class="vs"><span>내 팀 <b class="${mine >= theirs ? 'up' : 'down'}">${num(mine)}</b></span><span>적 <b>${num(theirs)}</b></span></div>
     <div class="cards four">${team}</div>
+    <button class="btn" id="reco" type="button">추천 편성 (적 원소에 맞춰)</button>
     ${kind === 'dg' ? `<p><small>오늘 남은 횟수 ${dgLeft}${isWeekend(s.day) ? ' · 주말 보상 2배' : ''}</small></p>` : ''}
     <button class="btn gold big" id="go" type="button"${kind === 'dg' && dgLeft <= 0 ? ' disabled' : ''}>전투 시작</button>
     ${canSweep ? `<div class="three"><button class="btn" data-sw="1" type="button">소탕 ×1</button><button class="btn" data-sw="5" type="button">소탕 ×5</button><button class="btn" data-sw="10" type="button">소탕 ×10</button></div>
@@ -77,6 +124,11 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
     ${kind === 'dg' && tier <= s.dg.best[id] ? '<button class="btn" id="dgSw" type="button"' + (dgLeft <= 0 ? ' disabled' : '') + '>소탕 (바로 보상)</button>' : ''}
     <button class="btn" data-close type="button">닫기</button>`);
   $('#go', p).onclick = () => { void fight(kind, id, tier); };
+  $('#reco', p).onclick = async () => {
+    const t = recommendTeam(f);
+    if (t.every((u, i) => u === s.team[i])) return showToast('지금 팀이 추천 편성이에요');
+    if (await call('team', [t])) { G.d.sfx('button'); showToast('추천 편성으로 바꿨어요'); prep(kind, id, tier); }
+  };
   for (const b of p.querySelectorAll<HTMLElement>('[data-sw]')) b.onclick = async () => { const r = await call('sweep', [id, Number(b.dataset.sw)]); if (r) { gotToast(r.out.reward as never); prep(kind, id, tier); } };
   const buy = p.querySelector<HTMLElement>('#swBuy');
   if (buy) buy.onclick = async () => { if (await call('sweepBuy')) prep(kind, id, tier); };
@@ -119,18 +171,59 @@ function drawAdv(v: HTMLElement): void {
 }
 
 // ───── 뽑기 ─────
-/** 뽑은 것을 한 장씩 보여 준다 */
-export function reveal(pulls: Pull[], title = '뽑기 결과'): Promise<void> {
+/** 전설 캐릭터는 목록보다 먼저 한 명씩 크게 보여 준다 (저절로 지나간다 — 누를 것이 없다) */
+function spotlight(c: string, fresh: boolean): Promise<void> {
   return new Promise((ok) => {
-    const best = Math.max(0, ...pulls.map((p) => (p.pick ? 2 : p.c ? CHAR[p.c].grade : p.g ? GEAR[p.g].grade : 0)));
+    const el = $('#cutin');
+    flash('gold'); G.d.sfx('job_up'); confetti('jackpot'); shakeApp(5);
+    el.innerHTML = `<div class="spot"><img alt="" src="${faceOf(c)}" /><small>${gradeName(c)}${fresh ? ' · NEW' : ''}</small><b>${CHAR[c].name}</b></div>`;
+    el.classList.remove('hidden');
+    window.setTimeout(() => { el.classList.add('hidden'); el.innerHTML = ''; ok(); }, 1150);
+  });
+}
+/** 뽑은 것을 한 장씩 보여 준다. 등급마다 빛이 다르고, '늘 건너뛰기'를 켜면 결과만 바로 보여 준다 */
+export async function reveal(pulls: Pull[], title = '뽑기 결과'): Promise<void> {
+  const gradeOf = (p: Pull): number => (p.pick ? 2 : p.c ? CHAR[p.c].grade : p.g ? GEAR[p.g].grade : 0);
+  const best = Math.max(0, ...pulls.map(gradeOf));
+  const skip = (): boolean => SETTINGS.skipGacha || calm();
+  if (!skip()) for (const p of pulls.filter((x) => x.c && CHAR[x.c].grade === 2).slice(0, 3)) await spotlight(p.c!, !!p.fresh);
+  return new Promise((ok) => {
     if (best >= 2) { flash('gold'); G.d.sfx('job_up'); } else G.d.sfx(best ? 'levelup' : 'coin');
+    if (!skip() && best >= 1) confetti(best >= 2 ? 'big' : 'win');
     const cards = pulls.map((p, i) => {
       const inner = p.pick ? `<span class="cc g2 pickc"><span class="pic"><img alt="" src="${CUR.hsel.img}" /></span><span class="nm">선택권!</span></span>`
         : p.c ? charCard(p.c, { st: 1, tag: p.fresh ? 'NEW' : '' }) : gearCard(p.g!, { tag: p.fresh ? 'NEW' : '' });
-      return `<div class="flip" style="animation-delay:${CALM ? 0 : i * 0.09}s">${inner}</div>`;
+      return `<div class="flip r${gradeOf(p)}" style="animation-delay:${skip() ? 0 : i * 0.09}s">${inner}</div>`;
     }).join('');
-    pop(`<h2>${title}</h2><div class="cards five reveal">${cards}</div>${pulls.some((p) => p.pick) ? '<p><small>천장 도달! 뽑기 화면에서 원하는 것을 고르세요.</small></p>' : ''}<button class="btn gold" data-close type="button">확인</button>`, { lock: true, closed: ok });
+    const label = (): string => '연출 늘 건너뛰기 <b>' + (SETTINGS.skipGacha ? '켬' : '끔') + '</b>';
+    const el = pop(`<h2>${title}</h2><div class="cards five reveal${skip() ? ' now' : ''}">${cards}</div>${pulls.some((p) => p.pick) ? '<p><small>천장 도달! 뽑기 화면에서 원하는 것을 고르세요.</small></p>' : ''}
+      <button class="btn gold" data-close type="button">확인</button><button class="mini" id="skipAll" type="button">${label()}</button>`, { lock: true, closed: ok });
+    $('#skipAll', el).onclick = () => { setSetting('skipGacha', !SETTINGS.skipGacha); $('#skipAll', el).innerHTML = label(); el.querySelector('.reveal')!.classList.add('now'); };
   });
+}
+/** 뽑기 확률 화면 (PRD '편의 기능'): 등급과 항목마다의 확률 · 천장 · 픽업. 숫자는 규칙(K)에서 그대로 계산한다 */
+function ratesPop(): void {
+  const up = pickupOf(G.s.week);
+  const pct = (x: number): string => String(Math.round(x * 1000) / 1000) + '%';
+  const row = (name: string, x: number, mark = ''): string => `<span class="rate${mark ? ' up' : ''}"><span>${name}${mark}</span><b>${pct(x)}</b></span>`;
+  const boss = K.rateBoss / 100, knight = K.rateKnight / 100, mob = 100 - boss - knight;
+  const bosses = BOSSES.map((c) => row(CHAR[c].name, c === up ? boss / 2 : boss / 2 / (BOSSES.length - 1), c === up ? ' ★픽업' : '')).join('');
+  const knights = KNIGHTS.map((c) => row(CHAR[c].name, knight / KNIGHTS.length)).join('');
+  const mobs = MOBS.map((c) => row(CHAR[c].name, mob / ELEMS.length / MOBS.filter((m) => CHAR[m].elem === CHAR[c].elem).length)).join('');
+  const gl = K.rateGL / 100, gr = K.rateGR / 100, gn = 100 - gl - gr;
+  const gears = [2, 1, 0].map((g) => { const list = GEARS.filter((x) => x.grade === g); const each = (g === 2 ? gl : g === 1 ? gr : gn) / list.length; return `<div class="sec">${gearGradeName(list[0].id)} ${pct(g === 2 ? gl : g === 1 ? gr : gn)}<small>${list.length}종 · 하나에 ${pct(each)}</small></div><div class="rates">${list.map((x) => row(x.name, each)).join('')}</div>`; }).join('');
+  const sure = Math.round((K.rateBoss * 1000) / (K.rateBoss + K.rateKnight)) / 10;
+  pop(`<h2>뽑기 확률</h2>
+    <div class="sec">캐릭터 뽑기<small>${CHARS.length}종</small></div>
+    <p class="note">10번 뽑기: 앞의 9번에 영웅 이상이 없으면 10번째는 영웅 이상 확정 (전설 ${sure}% · 영웅 ${Math.round((100 - sure) * 10) / 10}%)<br/>
+      천장: 전설 없이 ${K.pityC - 1}번을 뽑으면 ${K.pityC}번째에 전설 보스 선택권 (전설이 나오면 다시 셈)<br/>
+      픽업: 전설이 나오면 절반은 이번 주 픽업 보스 (매주 월요일 새벽 5시에 바뀜)</p>
+    <div class="sec">전설 (보스) ${pct(boss)}</div><div class="rates">${bosses}</div>
+    <div class="sec">영웅 (기사) ${pct(knight)}</div><div class="rates">${knights}</div>
+    <div class="sec">일반 (몬스터) ${pct(mob)}<small>속성을 고른 뒤 그 속성의 몬스터 중 하나</small></div><div class="rates">${mobs}</div>
+    <div class="sec">장비 뽑기<small>${GEARS.length}종</small></div>
+    <p class="note">10번 뽑기: 10번째는 희귀 이상 확정 · 천장: 전설 없이 ${K.pityG - 1}번을 뽑으면 ${K.pityG}번째에 전설 장비 선택권</p>${gears}
+    <button class="btn" data-close type="button">닫기</button>`, { wide: true });
 }
 function pickPop(kind: 'c' | 'g' | 'h'): void {
   const list = kind === 'c' ? BOSSES.map((c) => charCard(c)) : kind === 'h' ? KNIGHTS.map((c) => charCard(c)) : GEARS.filter((g) => g.grade === 2).map((g) => gearCard(g.id));
@@ -160,7 +253,9 @@ function drawGacha(v: HTMLElement): void {
     <div class="plate banner"><img alt="" src="${faceOf(up)}" /><div><small>이번 주 픽업</small><b>${CHAR[up].name}</b><small>${elDot(CHAR[up].elem)} 전설이 나오면 절반은 이 보스</small></div></div>
     <div class="sec">캐릭터 뽑기<small>전설 3% · 영웅 17% · 일반 80%</small></div>${box('c', K.pullC, s.tc, s.pc, K.pityC)}
     <div class="sec">장비 뽑기<small>${gOpen ? '전설 5% · 희귀 25% · 일반 70%' : '1-' + K.gearOpen + ' 클리어 뒤 열려요'}</small></div>${gOpen ? box('g', K.pullG, s.tg, s.pg, K.pityG) : ''}
-    <p class="note">10번 뽑기는 영웅(희귀) 이상 1개 확정 · 같은 캐릭터는 합성 진급의 재료가 돼요</p>`;
+    <p class="note">10번 뽑기는 영웅(희귀) 이상 1개 확정 · 같은 캐릭터는 합성 진급의 재료가 돼요</p>
+    <button class="btn" id="ratesBtn" type="button">확률 보기 (항목마다 · 천장 · 픽업)</button>`;
+  $('#ratesBtn', v).onclick = ratesPop;
   const f = v.querySelector<HTMLElement>('#free10');
   if (f) f.onclick = async () => { const r = await call('free10'); if (r) await reveal(r.out.pulls as Pull[], '무료 10번 뽑기'); };
   for (const b of v.querySelectorAll<HTMLElement>('[data-pull]')) b.onclick = () => { const [k, n, t] = b.dataset.pull!.split(':'); void doPull(k as 'c' | 'g', Number(n), t === '1'); };
@@ -229,6 +324,7 @@ export function startUi(deps: Deps): void {
   $('#attendBtn').onclick = openAttend;
   $('#curSia').title = LOCAL_MODE ? '테스트용 해피코인' : '';
   bindBattle();
+  bindTapSpark();
   // 가장 멀리 간 지역부터 보여 준다
   region = Math.min(6, Math.floor(G.s.stars.filter((x) => x > 0).length / 10));
   draw();
