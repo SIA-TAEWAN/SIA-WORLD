@@ -98,7 +98,7 @@ class UnitView {
   die(): void { this.dead = true; if (this.rig) this.rig.dead = true; this.draw(); }
   rise(): void { this.dead = false; this.gone = 0; if (this.rig) this.rig.dead = false; this.root.setAlpha(1); if (this.img) this.img.setAngle(0); this.draw(); }
   say(text: string, color: string): void {
-    const t = this.scene.add.text(this.root.x, this.root.y - this.top - 22, text, { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.max(11, Math.round(this.h * 0.17)) + 'px', color, stroke: '#2a1a0a', strokeThickness: 3 }).setOrigin(0.5, 1).setDepth(90);
+    const t = this.scene.add.text(this.root.x, this.root.y - this.top - 22, text, { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.max(11, Math.round(this.h * 0.17)) + 'px', color, stroke: '#2a1a0a', strokeThickness: (this.scene as BattleScene).bright ? 4 : 3 }).setOrigin(0.5, 1).setDepth(90);
     this.scene.tweens.add({ targets: t, y: t.y - this.h * 0.25, alpha: 0, duration: 800, ease: 'Quad.easeOut', onComplete: () => t.destroy() });
   }
   setTag(text: string): void { this.tag.setText(text); }
@@ -169,6 +169,9 @@ class BattleScene extends Phaser.Scene {
   private b: Battle | null = null;
   private far: Phaser.GameObjects.Image | null = null;
   private ground: Phaser.GameObjects.Image | null = null;
+  /** 밝은 배경 (탑 · 천공의 성) 에서만: 캐릭터가 서는 아래쪽을 살짝 어둡게 누르는 막 */
+  private shade: Phaser.GameObjects.Graphics | null = null;
+  bright = false;
   private dots: { o: Phaser.GameObjects.Arc; vx: number; vy: number }[] = [];
   private live = false;
   private pending: (() => void) | null = null;
@@ -211,7 +214,9 @@ class BattleScene extends Phaser.Scene {
     this.b = b;
     for (const v of this.views.values()) v.destroy();
     this.views.clear();
-    this.far?.destroy(); this.ground?.destroy();
+    this.far?.destroy(); this.ground?.destroy(); this.shade?.destroy();
+    this.bright = !!bg.bright;
+    this.shade = this.bright ? this.add.graphics().setDepth(2) : null;
     this.far = bg.far && this.textures.exists(bg.far) ? this.add.image(0, 0, bg.far).setOrigin(0.5, 0.5).setDepth(0) : null;
     this.ground = bg.ground && this.textures.exists(bg.ground) ? this.add.image(0, 0, bg.ground).setOrigin(0.5, 1).setDepth(1) : null;
     for (const d of this.dots) d.o.destroy();
@@ -235,6 +240,11 @@ class BattleScene extends Phaser.Scene {
     if (this.far) { const s = Math.max(this.W / this.far.width, this.H / this.far.height); this.far.setScale(s).setPosition(this.W / 2, this.H / 2); }
     if (this.ground) { const s = Math.max(this.W / this.ground.width, (this.H * 0.52) / this.ground.height); this.ground.setScale(s).setPosition(this.W / 2, this.H); }
     if (this.far && this.ground) { const s = Math.max(this.W / this.far.width, (this.H * 0.6) / this.far.height); this.far.setScale(s).setPosition(this.W / 2, this.H * 0.3); }
+    if (this.shade) {
+      // 위는 그대로 두고 난간 아래부터 차츰 짙어진다
+      const y = this.H * 0.4, c = 0x3a2410;
+      this.shade.clear().fillGradientStyle(c, c, c, c, 0, 0, 0.34, 0.34).fillRect(0, y, this.W, this.H - y);
+    }
     for (const v of this.views.values()) { const p = this.pos(v.u); v.place(p.x, p.y, now); }
   }
   private down(p: Phaser.Input.Pointer): void {

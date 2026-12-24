@@ -133,6 +133,7 @@
 | 파일 | 쓰는 곳 | 그린 것 | asset (고른 것 · 안 쓴 것) |
 | --- | --- | --- | --- |
 | `gbanner.webp` | 뽑기 → 장비 배너 (`.gbanner.gear`, 캐릭터 배너와 같은 크기 · 아래 이름 띠) | 하늘 성의 밝은 대장간 · 보물 방, 금빛 소환진 위에 뜬 결정의 대검 · 수호 갑옷 · 날개 달린 반지 | `asset_i9szdCgJXJTVuKA9hnjBRk2o` · `asset_UX68EH2x5Lin9XyrY5gdhPtY` |
-| `tbanner.webp` | 모험 → 탑 배너 (`.hero.tower`; 탑 전투 배경은 그대로 hduel 의 `tower.webp`) | 하늘 섬에서 구름 위로 솟은 끝없는 탑, 금빛 마법진 고리, 밝은 낮 하늘 (참고 그림: 낮 배경 키 그림) | `asset_garDCAf36gC3m7AcSDEXZTyH` · `asset_Z7Gk5gzYMzuzjrRsf8G2eQy9` (7 CU) |
+| `tbanner.webp` | 모험 → 탑 배너 (`.hero.tower`) | 하늘 섬에서 구름 위로 솟은 끝없는 탑, 금빛 마법진 고리, 밝은 낮 하늘 (참고 그림: 낮 배경 키 그림) | `asset_garDCAf36gC3m7AcSDEXZTyH` · `asset_Z7Gk5gzYMzuzjrRsf8G2eQy9` (7 CU) |
+| `towerbg.webp` | 탑 · 천공의 성 전투 배경 (`looks.ts` 의 `bgOf`; 없으면 hduel 의 `tower.webp`) | 하늘 성 꼭대기의 열린 전당, 크림색 돌기둥과 청록 깃발, 밝은 낮 하늘, 아래 절반은 빈 크림색 돌바닥 (참고 그림: 탑 배너) | `asset_rQ46RTzUikJVSpLpryAQeuQa` · `asset_RkdZk97w8E8YSdkmogjujR9C` (7 CU) |
 | `hd_shop.webp` | 상점 머리 그림 (`.vhead`, 아래 띠에 해피코인 안내) | 하늘 섬의 줄무늬 차양 가게, 다이아가 가득한 보물 상자 둘 | `asset_SVuAa3wDYZ95ykS2BtneEtLb` · `asset_zmG8zm5pGJukLmXSbiJ3yUTE` |
 | `hd_more.webp` | 더보기 머리 그림 (`.vhead`) | 창가의 모험가 책상: 발자국 책 · 두루마리 · 금 트로피 · 봉인 편지 · 깃펜 · 메달 | `asset_QjMigvgCWTzKCPJ5DmEHE4vd` · `asset_bAU8GH3fhY8Q7GKgfFbwQLm3` |

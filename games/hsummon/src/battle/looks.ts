@@ -18,7 +18,8 @@ export const FXA = url(import.meta.glob('../../../idle/public/art/fx/*.webp', { 
 export const ITEM = url(import.meta.glob('../../../idle/public/art/items/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 export const SKILL_ICON = url(import.meta.glob('../../../idle/public/art/skills/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 const FIELDS = url(import.meta.glob('../../../idle/public/art/fields/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
-const TOWER = (Object.values(import.meta.glob('../../../hduel/public/art/fields/tower.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>)[0]) ?? '';
+/** 탑 · 천공의 성 전투 배경: 이 게임의 낮 그림 (public/art/ui/towerbg.webp), 없으면 해피듀얼의 탑 그림 */
+const TOWER = UI.towerbg ?? (Object.values(import.meta.glob('../../../hduel/public/art/fields/tower.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>)[0]) ?? '';
 export { ELEM_COLOR, ELEM_CSS, FX_ELEM, ICON, RIG_URL, awakenArt };
 export type { Look };
 
@@ -45,11 +46,11 @@ export function faceOf(c: string, st = 1): string {
 export const tintOf = (c: string): string => { const t = STAND_IN[c]?.tint; return t === undefined || OWN[c + '_1'] ? '' : '#' + t.toString(16).padStart(6, '0'); };
 export const elemIcon = (e: Elem): string => ICON['el_' + e] ?? '';
 /** 전투 배경: 지역 1 … 6 은 키우기의 들판(먼 그림 + 땅), 천공의 성 · 탑은 탑 그림, 일일 던전은 던전 그림 */
-export interface Bg { far: string; ground?: string }
+export interface Bg { far: string; ground?: string; /** 밝은 낮 그림: 전투 화면이 바닥 쪽을 살짝 눌러 글자 · 캐릭터가 묻히지 않게 한다 */ bright?: boolean }
 export function bgOf(kind: 'stage' | 'tower' | 'dg', id: number): Bg {
   if (kind === 'dg') return { far: FIELDS['dg_' + (id % 3)] };
   const region = kind === 'tower' ? 7 : Math.floor(id / 10) + 1;
-  if (region >= 7) return { far: TOWER };
+  if (region >= 7) return { far: TOWER, bright: !!UI.towerbg };
   return { far: FIELDS[region + '_far'], ground: FIELDS[region + '_ground'] };
 }
 export const allBgUrls = (): string[] => [...Object.values(FIELDS).filter((u) => !/_near/.test(u)), TOWER].filter(Boolean);
