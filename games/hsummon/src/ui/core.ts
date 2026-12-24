@@ -2,7 +2,7 @@
 import { CHAR, ELEM_NAME, GEAR, GRADE_NAME, GEAR_GRADE_NAME, type Elem } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import type { ActionId, Char, Gear, HsState, Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { ApiError, type HsApi, type Reply } from '../net/api';
-import { ELEM_CSS, ICON, ITEM, elemIcon, faceOf, tintOf } from '../battle/looks';
+import { ELEM_CSS, ICON, ITEM, UI, elemIcon, faceOf, tintOf } from '../battle/looks';
 import { calm } from '../settings';
 import { flyTo } from './fx';
 
@@ -91,10 +91,10 @@ export function confirmPop(title: string, body: string, yes: string): Promise<bo
 }
 
 // ----- 그림 -----
-export const icon = (k: string): string => ICON[k] ?? ITEM[k] ?? '';
+export const icon = (k: string): string => UI[k] ?? ICON[k] ?? ITEM[k] ?? '';
 export const CUR: Record<string, { name: string; img: string }> = {
-  dia: { name: '다이아', img: icon('orb') }, gold: { name: '골드', img: ITEM.coin }, exp: { name: '경험치 물약', img: ITEM.potion_small }, stone: { name: '강화석', img: icon('smithy') },
-  tc: { name: '캐릭터 뽑기권', img: icon('party') }, tg: { name: '장비 뽑기권', img: ITEM.box_epic }, hsel: { name: '영웅 선택권', img: ITEM.box_legendary }, sia: { name: '해피코인', img: icon('happycoin') },
+  dia: { name: '다이아', img: icon('dia') }, gold: { name: '골드', img: ITEM.coin }, exp: { name: '경험치 물약', img: ITEM.potion_small }, stone: { name: '강화석', img: icon('stone') },
+  tc: { name: '캐릭터 뽑기권', img: icon('tc') }, tg: { name: '장비 뽑기권', img: icon('tg') }, hsel: { name: '영웅 선택권', img: icon('hsel') }, sia: { name: '해피코인', img: icon('happycoin') },
 };
 export const cur = (k: string, v: number | string): string => `<span class="cv"><img alt="${CUR[k].name}" src="${CUR[k].img}" />${typeof v === 'number' ? num(v) : v}</span>`;
 export function rewardHtml(r: Reward): string {

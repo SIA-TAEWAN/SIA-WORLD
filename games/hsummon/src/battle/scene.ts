@@ -86,7 +86,7 @@ class UnitView {
   }
   hurt(): void { if (this.rig) this.rig.hurt(); else this.swap('hurt'); this.flash = 1; }
   private swap(pose: 'hit' | 'hurt'): void {
-    const p = poseOf(this.u.c, pose);
+    const p = poseOf(this.u.c, pose, Math.min(this.u.st, 3));
     if (this.img && p && this.scene.textures.exists(p)) { this.img.setTexture(p); this.pose = 0.32; }
   }
   die(): void { this.dead = true; if (this.rig) this.rig.dead = true; this.draw(); }

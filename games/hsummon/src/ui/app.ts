@@ -157,7 +157,7 @@ function drawAdv(v: HTMLElement): void {
     <div class="plate regionhead"><b>${region + 1}. ${reg.name}</b><small>${reg.story}</small><span class="regmobs">${reg.mobs.map((m) => `<img alt="" src="${faceOf(m)}" />`).join('')}<img class="b" alt="" src="${faceOf(reg.boss)}" /></span></div>
     <div class="stages">${stages}</div>
     <div class="sec">끝없는 탑<small>${tOpen ? '최고 ' + s.tower.best + '층 · 이번 주 보상 다이아 ' + towerWeekDia(s.tower.best) : '2-10 클리어 뒤 열려요'}</small></div>
-    <button class="row plate${tOpen ? '' : ' off'}" type="button" id="towerBtn"${tOpen ? '' : ' disabled'}><img alt="" src="${icon('trophy')}" /><span><b>${s.tower.best + 1}층 도전</b><small>${towerRule(s.tower.best + 1) ? RULE_NOTE[towerRule(s.tower.best + 1)] : '5층마다 보스 · 10층마다 특별 규칙'}</small></span></button>
+    <button class="row plate${tOpen ? '' : ' off'}" type="button" id="towerBtn"${tOpen ? '' : ' disabled'}><img alt="" src="${icon('tower')}" /><span><b>${s.tower.best + 1}층 도전</b><small>${towerRule(s.tower.best + 1) ? RULE_NOTE[towerRule(s.tower.best + 1)] : '5층마다 보스 · 10층마다 특별 규칙'}</small></span></button>
     <div class="sec">일일 던전<small>${isWeekend(s.day) ? '주말: 모두 열림 · 보상 2배' : '요일마다 다른 던전'}</small></div>${dgs}`;
   for (const b of v.querySelectorAll<HTMLElement>('[data-rg]')) b.onclick = () => { region = Number(b.dataset.rg); v.scrollTop = 0; draw(); };
   for (const b of v.querySelectorAll<HTMLElement>('[data-st]')) b.onclick = () => prep('stage', Number(b.dataset.st));
@@ -277,11 +277,11 @@ function drawShop(v: HTMLElement): void {
   v.innerHTML = `<p class="note">상점은 HAPPY WORLD의 해피코인으로 사요. 해피소환사는 해피코인을 주지 않아요.</p>
     <div class="sec">첫 구매 패키지<small>한 번만</small></div>${item('pkg', CUR.hsel.img, '모험가 패키지', `다이아 ${K.pkgFirst.dia} · 뽑기권 ${K.pkgFirst.tc} · 골드 ${num(K.pkgFirst.gold)} · 물약 ${K.pkgFirst.exp}`, K.pkgFirst.coin, s.pkg ? '구매함' : '')}
     <div class="sec">월정액<small>${K.subDays}일 · 매일 접속하면 우편으로</small></div>
-    ${item('subn', CUR.dia.img, '일반 월정액 ' + days('n'), `바로 ${K.subN.now} + 매일 ${K.subN.day} 다이아 · 소탕 +${K.subN.sweep}`, K.subN.coin)}
-    ${item('subp', CUR.dia.img, '프리미엄 월정액 ' + days('p'), `바로 ${K.subP.now} + 매일 ${K.subP.day} 다이아 · 소탕 +${K.subP.sweep} · 던전 +${K.subP.dg}`, K.subP.coin)}
-    <div class="sec">다이아</div>${K.diaPacks.map((p, i) => item('dia' + i, CUR.dia.img, '다이아 ' + p[1], p[1] > p[0] ? '보너스 +' + (p[1] - p[0]) : '', p[0])).join('')}
+    ${item('subn', icon('sub_n'), '일반 월정액 ' + days('n'), `바로 ${K.subN.now} + 매일 ${K.subN.day} 다이아 · 소탕 +${K.subN.sweep}`, K.subN.coin)}
+    ${item('subp', icon('sub_p'), '프리미엄 월정액 ' + days('p'), `바로 ${K.subP.now} + 매일 ${K.subP.day} 다이아 · 소탕 +${K.subP.sweep} · 던전 +${K.subP.dg}`, K.subP.coin)}
+    <div class="sec">다이아</div>${K.diaPacks.map((p, i) => item('dia' + i, icon('dia_' + (i + 1)), '다이아 ' + p[1], p[1] > p[0] ? '보너스 +' + (p[1] - p[0]) : '', p[0])).join('')}
     <div class="sec">시즌 패스<small>더보기 → 시즌 패스에서 받아요</small></div>
-    ${item('passn', icon('trophy'), '일반 패스', '뽑기권 · 다이아 · 강화석', K.passN, s.pass.bn ? '구매함' : '')}${item('passp', icon('trophy'), '프리미엄 패스', '장비 뽑기권 · 다이아 · 30레벨 영웅 선택권', K.passP, s.pass.bp ? '구매함' : '')}`;
+    ${item('passn', icon('pass'), '일반 패스', '뽑기권 · 다이아 · 강화석', K.passN, s.pass.bn ? '구매함' : '')}${item('passp', icon('pass_p'), '프리미엄 패스', '장비 뽑기권 · 다이아 · 30레벨 영웅 선택권', K.passP, s.pass.bp ? '구매함' : '')}`;
   for (const b of v.querySelectorAll<HTMLElement>('[data-buy]')) b.onclick = () => {
     const id = b.dataset.buy!;
     if (id === 'pkg') void buy('모험가 패키지', K.pkgFirst.coin, 'buyPkg', []);

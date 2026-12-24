@@ -8,7 +8,8 @@ body { display: flex; justify-content: center; user-select: none; -webkit-user-s
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
 img { -webkit-user-drag: none; }
 .hidden { display: none !important; }
-.boot { position: fixed; inset: 0; display: grid; place-items: center; color: var(--dim); font-size: 16px; text-align: center; padding: 24px; line-height: 1.6; }
+.boot { position: fixed; inset: 0; display: grid; place-items: end center; color: #fff; font-size: 16px; font-weight: 700; text-align: center; padding: 24px 24px 14vh; line-height: 1.6; text-shadow: 0 1px 3px #000, 0 0 8px #0d0a28;
+  background: linear-gradient(to bottom, rgba(13, 10, 40, 0) 50%, rgba(13, 10, 40, .9) 84%), var(--key, none) center / auto 100% no-repeat, #0d0a28; }
 .boot a, .boot button { display: inline-block; margin: 14px 6px 0; }
 #app { width: 100%; max-width: 480px; height: 100vh; height: 100dvh; background: var(--deep); position: relative; overflow: hidden; }
 #home, #match { position: absolute; inset: 0; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
