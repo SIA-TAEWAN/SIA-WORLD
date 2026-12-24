@@ -150,7 +150,11 @@ export const towerOpen = (s: HsState): boolean => s.stars[K.towerOpen - 1] > 0;
 export const dgOpen = (s: HsState): boolean => s.stars[K.dgOpen - 1] > 0;
 export const gearOpen = (s: HsState): boolean => s.stars[K.gearOpen - 1] > 0;
 export const passLevel = (s: HsState): number => Math.min(K.passLv, Math.floor(s.pass.xp / K.passXp));
-export const lvCost = (toLv: number): { gold: number; exp: number } => ({ gold: toLv * K.lvGold, exp: toLv });
+/** toLv 레벨이 되는 값. 구간(1 ~ 20 · 21 ~ 40 · 41 ~ 60 · 61 ~ 80)마다 K.lvBand 배 */
+export function lvCost(toLv: number): { gold: number; exp: number } {
+  const m = K.lvBand[toLv <= K.lvCap[0] ? 0 : toLv <= K.lvCap[1] ? 1 : toLv <= K.lvCap[2] ? 2 : 3];
+  return { gold: toLv * K.lvGold * m, exp: toLv * m };
+}
 
 // ── 미션 · 출석 · 업적 · 패스 표 ──
 export const DAILY = [

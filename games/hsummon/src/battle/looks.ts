@@ -10,8 +10,8 @@ const url = (g: Record<string, string>): Record<string, string> =>
   Object.fromEntries(Object.entries(g).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1).replace(/\.(webp|png)$/, ''), v]));
 const MOB = url(import.meta.glob(['../../../idle/public/art/mobs/*.webp', '!**/*_wind.webp'], { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 const OWN = url(import.meta.glob('../../public/art/units/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
-/** 이 게임의 아이콘 · 키 그림 (public/art/ui): 다이아 · 뽑기권 · 탭 · 상점 물건 (ASSETS.md) */
-export const UI = url(import.meta.glob('../../public/art/ui/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+/** 이 게임의 아이콘 (public/art/ui): 다이아 · 뽑기권 · 탭 · 상점 물건 (ASSETS.md). 키 그림은 아래 KEY_PIC 의 정해진 주소로만 쓴다 (두 번 싣지 않는다) */
+export const UI = url(import.meta.glob(['../../public/art/ui/*.webp', '!**/key.webp'], { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 /** 키 그림은 public 의 주소를 그대로 쓴다 — 불러오는 화면 (index.html 의 인라인 CSS) 이 먼저 받아 둔 것을 뽑기 배너가 다시 받지 않게 */
 export const KEY_PIC = import.meta.env.BASE_URL + 'art/ui/key.webp';
 export const FXA = url(import.meta.glob('../../../idle/public/art/fx/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);

@@ -30,7 +30,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 /* 바탕 (키 그림 + 아래쪽 크림 가림) 은 index.html 의 인라인 CSS 가 깐다 — 느린 연결에서도 처음부터 보이게 */
 .boot { position: fixed; inset: 0; display: grid; place-items: end center; color: var(--ink); font-size: 16px; font-weight: 700; text-align: center; padding: 24px 24px 12vh; line-height: 1.6; text-shadow: 0 0 6px var(--bg), 0 0 2px var(--bg); }
 .boot a, .boot button { display: inline-flex; margin: 4px 6px 0; text-decoration: none; }
-.bootbox { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 22px; border-radius: 18px; background: rgba(255, 250, 240, .82); border: 2px solid var(--line); box-shadow: 0 2px 0 var(--shade); }
+.bootbox { display: flex; flex-direction: column; align-items: center; gap: 10px; word-break: keep-all; padding: 12px 22px; border-radius: 18px; background: rgba(255, 250, 240, .82); border: 2px solid var(--line); box-shadow: 0 2px 0 var(--shade); }
 .spin { width: 30px; height: 30px; border-radius: 50%; border: 4px solid rgba(var(--dk), .18); border-top-color: var(--gold); animation: spin .9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 #app { width: 100%; max-width: 480px; height: 100vh; height: 100dvh; background: radial-gradient(120% 50% at 50% 0%, var(--raised), transparent 70%), linear-gradient(var(--bg), var(--bg2)); position: relative; overflow: hidden; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); box-shadow: 0 0 24px var(--shade); }
@@ -82,7 +82,7 @@ img.eldot { background: none; border: 0; object-fit: contain; }
 .sec { display: flex; align-items: center; gap: 6px; font-weight: 700; margin-top: 4px; text-align: left; }
 .sec small { color: var(--dim); font-weight: 400; font-size: 12.5px; margin-left: auto; }
 .hint { margin: 0; font-size: 12.5px; color: var(--dim); text-align: center; line-height: 1.5; word-break: keep-all; }
-.hint.tl { text-align: left; }
+.hint.tl { text-align: left; } .hint.fin { color: var(--ink); font-weight: 700; font-size: 13.5px; } .hint.fin .chk { width: 18px; height: 18px; margin-right: 6px; } .hint.fin .chk.on::after { left: 4px; top: .5px; }
 .hint .ic { width: 16px; height: 16px; vertical-align: -3px; margin-right: 3px; }
 .rule { margin: 0; padding: 7px 12px; border-radius: 12px; background: var(--t-danger); border: 1.5px solid rgba(207, 53, 69, .55); font-size: 13.5px; text-align: center; word-break: keep-all; }
 .rule.soft { background: var(--t-info); border-color: rgba(27, 110, 166, .4); color: var(--ink); }
@@ -198,9 +198,10 @@ button.cc:active { transform: scale(.95); }
 @keyframes nextglow { 0%, 100% { box-shadow: 0 3px 0 var(--shade), 0 0 0 1px var(--gold), 0 0 4px rgba(var(--glow), .5); } 50% { box-shadow: 0 3px 0 var(--shade), 0 0 0 1px var(--gold), 0 0 14px 3px rgba(var(--glow), .95); } }
 .stage.off, .stage.boss.off { background: var(--off); border-color: var(--mute); border-style: dashed; box-shadow: none; }
 .stage.off .sf { filter: brightness(0) opacity(.28); } .stage.off b { color: var(--dim); } .stage.boss.off em { background: var(--dim); }
-.st3 { font-size: 12px; letter-spacing: -1px; line-height: 1.2; }
-.st3 i, .bigstars i { font-style: normal; color: var(--mute); }
-.st3 i.on, .bigstars i.on { color: #f5ad0c; text-shadow: 0 1px 0 var(--goldink), 0 0 1px var(--goldink), 0 0 1px var(--goldink); }
+.st3 { font-size: 13px; letter-spacing: 0; line-height: 1.2; }
+/* 별: 크림 위의 밝은 금색은 흐려 보인다 (대비 1.6) → 받은 별은 짙은 금색 + 갈색 테두리, 못 받은 별은 속이 빈 옅은 윤곽 */
+.st3 i, .bigstars i { font-style: normal; color: var(--off); -webkit-text-stroke: 1px var(--mute); paint-order: stroke fill; }
+.st3 i.on, .bigstars i.on { color: #f0a000; -webkit-text-stroke: 2.5px #6e4300; text-shadow: none; }
 .hero { position: relative; height: 230px; border-radius: 16px; border: 2px solid var(--line2); overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 12px; background: var(--sunk) center / cover no-repeat; color: var(--on-dark); box-shadow: 0 4px 0 var(--shade); }
 .hero::before { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(var(--dk), .05), rgba(var(--dk), .78)); }
 .hero > * { position: relative; }
@@ -484,7 +485,8 @@ h2.ttl img { width: 26px; height: 26px; object-fit: contain; flex: none; margin-
 .pop .bigt.lose { color: var(--dim); animation: losedrop .55s both cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes losedrop { 0% { transform: translateY(-46px); opacity: 0; } 60% { transform: translateY(4px) rotate(-2deg); opacity: 1; } 80% { transform: rotate(2deg); } 100% { transform: none; } }
 .bigstars { font-size: 48px; letter-spacing: 6px; line-height: 1; }
-.bigstars i.on { display: inline-block; animation: starpop .45s both cubic-bezier(.2, 1.6, .4, 1); text-shadow: 0 2px 0 var(--goldink), 0 0 2px var(--goldink), 0 0 14px rgba(var(--glow), .9); }
+.bigstars i { -webkit-text-stroke-width: 3px; }
+.bigstars i.on { display: inline-block; animation: starpop .45s both cubic-bezier(.2, 1.6, .4, 1); -webkit-text-stroke-width: 6px; text-shadow: 0 0 14px rgba(var(--glow), .9); }
 @keyframes starpop { from { transform: scale(0) rotate(-90deg); } to { transform: none; } }
 .crit { display: flex; justify-content: center; gap: 5px; flex-wrap: wrap; } .crit span { padding: 2px 9px; border-radius: 11px; font-size: 12px; border: 1.5px dashed var(--mute); background: var(--off); color: var(--dim); } .crit span.ok { border: 1.5px solid var(--gold); background: var(--t-reward); color: var(--goldink); font-weight: 700; }
 .rewbox { padding: 10px; border-radius: 14px; background: var(--t-reward); border: 1.5px solid var(--gold); } .rewbox .rt { min-width: 56px; } .rewbox .rt img { width: 36px; height: 36px; } .rewbox .rt b { font-size: 13.5px; }
@@ -510,6 +512,8 @@ h2.ttl img { width: 26px; height: 26px; object-fit: contain; flex: none; margin-
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 /* 창이 떠 있으면 위쪽 (재화 줄 바로 아래) 에: 창 맨 아래의 버튼을 가리지 않게 */
 .toast.top { bottom: auto; top: calc(62px + env(safe-area-inset-top)); transform: translate(-50%, -12px); } .toast.top.show { transform: translate(-50%, 0); }
+/* 전투 중: 행동 버튼 · 아군 줄을 가리지 않게 전투 그림의 위쪽에 */
+.toast.mid { bottom: auto; top: calc(110px + env(safe-area-inset-top)); transform: translate(-50%, -12px); } .toast.mid.show { transform: translate(-50%, 0); }
 .toast img { width: 20px; height: 20px; vertical-align: -4px; margin-right: 4px; }
 .toast .rew { gap: 4px 12px; }
 .toast .cv.g1 { color: var(--skyf); } .toast .cv.g2 { color: var(--gold2); }
@@ -527,6 +531,9 @@ h2.ttl img { width: 26px; height: 26px; object-fit: contain; flex: none; margin-
 .order img { width: 100%; height: 100%; object-fit: contain; }
 #stage { flex: 1 1 auto; min-height: 200px; position: relative; margin: 4px 0; background: var(--line2) center top / cover no-repeat; overflow: hidden; box-shadow: 0 -2px 0 var(--line), 0 2px 0 var(--line); }
 #stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+/* 전투 화면 · 그림을 받는 동안 (배경 그림 위에): 0.35초가 지나도 안 왔을 때만 보인다 */
+#stage.loading::after { content: ''; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; border: 4px solid rgba(255, 250, 240, .6); border-top-color: var(--gold); box-shadow: 0 0 0 1px rgba(var(--dk), .25); opacity: 0; animation: spin .9s linear infinite, stageload .2s .35s forwards; z-index: 3; }
+@keyframes stageload { to { opacity: 1; } }
 #bUi { position: relative; flex: none; display: flex; flex-direction: column; gap: 6px; padding: 2px 10px calc(8px + env(safe-area-inset-bottom)); }
 .allies { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
 .ally { display: flex; align-items: center; gap: 4px; padding: 3px; border-radius: 10px; background: var(--card); border: 2px solid var(--line); min-width: 0; }
@@ -574,6 +581,10 @@ h2.ttl img { width: 26px; height: 26px; object-fit: contain; flex: none; margin-
 .bigfx.gold b { color: var(--gold2); text-shadow: 2px 0 var(--btnink), -2px 0 var(--btnink), 0 2px var(--btnink), 0 -2px var(--btnink), 1.5px 1.5px var(--btnink), -1.5px 1.5px var(--btnink), 1.5px -1.5px var(--btnink), -1.5px -1.5px var(--btnink), 0 4px 0 var(--btnink), 0 0 18px rgba(var(--glow), .95); }
 /* 결과 창과 같이 뜰 때 (탑 최고 층): 창의 제목을 덮지 않게 창 위쪽에 */
 .bigfx.high { top: 13%; }
+/* 움직임 줄이기: 날아들지 않고 제자리에서 나타났다 사라진다 (새 지역 · 최고 층 · 각성 소식은 그대로 알린다) */
+html.calm .bigfx { animation-name: bigfxcalm; animation-timing-function: linear; }
+@keyframes bigfxcalm { 0%, 100% { opacity: 0; } 12%, 82% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .bigfx { animation-name: bigfxcalm; animation-timing-function: linear; } }
 .bigfx small { font-size: 15px; font-weight: 700; color: var(--on-dark); padding: 2px 12px; border-radius: 12px; background: rgba(var(--dk), .8); }
 @keyframes bigfx { 0% { transform: translateX(-60%) scale(.6); opacity: 0; } 18% { transform: none; opacity: 1; } 78% { transform: none; opacity: 1; } 100% { transform: translateX(40%) scale(1.05); opacity: 0; } }
 .flyfx { position: fixed; left: -11px; top: -11px; width: 22px; height: 22px; z-index: 104; pointer-events: none; object-fit: contain; }
@@ -620,19 +631,38 @@ html.calm .rb-m img, html.calm .gch, html.calm .gitems img, html.calm .dimg, htm
 body .sia-snd-dim, body .sia-rank-dim { --dim: rgba(var(--dk), .74); background: rgba(var(--dk), .74); font-family: 'Pretendard', system-ui, sans-serif; }
 body .sia-snd-dlg, body .sia-rank { background: var(--card); color: var(--ink); border: 3px solid var(--line); border-radius: 22px; box-shadow: inset 0 0 0 2px var(--raised), 0 0 0 2px var(--frame), 0 12px 32px rgba(0, 0, 0, .4); }
 body .sia-snd-dlg { padding: 18px; }
-body .sia-snd-dlg h3, body .sia-rank .rh h3 { font-weight: 700; font-size: 19px; color: var(--btnink); }
-body .sia-snd-dlg h3 { align-self: center; margin: 0 auto 12px; width: fit-content; min-width: 58%; min-height: 40px; display: flex; align-items: center; justify-content: center; padding: 0 24px; border: 2px solid var(--goldline); border-radius: 12px; background: var(--goldbtn); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .55), inset 0 -3px 0 rgba(140, 84, 0, .25), 0 3px 0 var(--shade); }
-body .sia-snd-dlg .sia-snd-row { font-size: 15px; font-weight: 700; border-bottom: 1.5px solid var(--sunk); padding: 9px 2px; }
+body .sia-snd-dlg h3, body .sia-rank .rh h3 { font-weight: 700; font-size: 17px; color: var(--btnink); text-shadow: 0 1px 0 rgba(255, 255, 255, .5); }
+/* 이름판: 이 게임 창의 h2.ttl 과 같은 금빛 판 + 양 끝의 마름모 */
+body .sia-snd-dlg h3, body .sia-rank .rh h3 { position: relative; margin: 0 auto 12px; width: fit-content; min-width: 58%; max-width: calc(100% - 64px); min-height: 40px; display: flex; align-items: center; justify-content: center; padding: 0 24px; white-space: nowrap; border: 2px solid var(--goldline); border-radius: 12px; background: var(--goldbtn); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .55), inset 0 -3px 0 rgba(140, 84, 0, .25), 0 3px 0 var(--shade); }
+body .sia-snd-dlg h3::before, body .sia-snd-dlg h3::after, body .sia-rank .rh h3::before, body .sia-rank .rh h3::after { content: ''; position: absolute; top: 50%; width: 9px; height: 9px; margin-top: -6.5px; transform: rotate(45deg); background: var(--teal); border: 2px solid var(--on-dark); box-shadow: 0 0 0 1.5px var(--goldline); }
+body .sia-snd-dlg h3::before, body .sia-rank .rh h3::before { left: -8px; } body .sia-snd-dlg h3::after, body .sia-rank .rh h3::after { right: -8px; }
+/* 줄: 이 게임의 .row.plate 처럼 칸 하나씩 */
+body .sia-snd-dlg .sia-snd-row { font-size: 15px; font-weight: 700; min-height: 58px; margin-top: 8px; padding: 7px 7px 7px 12px; border: 2px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--raised), 0 2px 0 var(--shade); }
 body .sia-snd-seg { gap: 4px; padding: 3px; border-radius: 13px; background: var(--sunk); border: 2px solid var(--line); }
 body .sia-snd-seg button { min-height: 40px; min-width: 56px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--dim); font-weight: 700; font-size: 14.5px; }
 body .sia-snd-seg button.sel { background: linear-gradient(var(--raised), var(--t-reward)); color: var(--ink); box-shadow: inset 0 0 0 2px var(--gold), 0 2px 0 var(--shade); }
 body .sia-snd-close { min-height: 48px; font-weight: 700; font-size: 16px; color: var(--btnink); background: var(--goldbtn); border: 2px solid var(--goldline); border-radius: 13px; box-shadow: inset 0 2px 0 rgba(255, 255, 255, .55), inset 0 -3px 0 rgba(140, 84, 0, .28), 0 2px 0 var(--shade); }
 body .sia-snd-close:active { transform: translateY(2px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .4); }
-body .sia-rank .rh button { min-height: 40px; font-weight: 700; color: var(--ink); background: var(--raised); border: 2px solid var(--line2); border-radius: 13px; box-shadow: 0 2px 0 var(--shade); }
-body .sia-rank .tabs button, body .sia-rank .rh ~ div button { min-height: 40px; font-weight: 700; color: var(--ink); background: var(--raised); border: 2px solid var(--line2); border-radius: 12px; box-shadow: none; }
-body .sia-rank .tabs button.sel, body .sia-rank .rh ~ div button.sel { background: var(--t-reward); border-color: var(--gold); box-shadow: 0 0 0 1.5px var(--gold); }
-body .sia-rank .list { border-top: 2px solid var(--line); }
-body .sia-rank td { border-bottom: 1px solid var(--sunk); font-size: 15px; }
+/* 닫기: 글자 단추 대신 이 게임 창의 둥근 ✕ (모서리에) */
+body .sia-rank { position: relative; }
+body .sia-rank .rh { justify-content: center; margin-bottom: 0; }
+body .sia-rank .rh button { position: absolute; right: 3px; top: 3px; z-index: 5; width: 40px; height: 40px; min-height: 0; padding: 0; font-size: 0; color: transparent; border-radius: 50%; background: linear-gradient(#9a7040, var(--frame)); border: 2px solid var(--raised); box-shadow: 0 0 0 1.5px var(--frame), 0 2px 0 rgba(var(--dk), .35); }
+body .sia-rank .rh button:active { transform: scale(.92); }
+body .sia-rank .rh button::before, body .sia-rank .rh button::after { content: ''; position: absolute; left: 50%; top: 50%; width: 18px; height: 3.5px; margin: -1.75px 0 0 -9px; border-radius: 2px; background: var(--on-dark); transform: rotate(45deg); }
+body .sia-rank .rh button::after { transform: rotate(-45deg); }
+body .sia-rank .tabs button, body .sia-rank .rh ~ div button { min-height: 40px; font-weight: 700; font-size: 14.5px; color: var(--ink); background: var(--raised); border: 2px solid var(--line2); border-radius: 12px; box-shadow: 0 2px 0 var(--shade); }
+body .sia-rank .tabs button.sel, body .sia-rank .rh ~ div button.sel { background: linear-gradient(var(--raised), var(--t-reward)); border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold), 0 2px 0 var(--shade); }
+/* 내 순위: 움푹한 칸. 순위 줄: 칸 하나씩 (.row.plate 처럼), 내 줄은 금빛 테두리 */
+body .sia-rank .me-line { margin: 4px 0 8px; padding: 8px 10px; border-radius: 12px; background: var(--well); border: 2px solid var(--line); font-size: 14.5px; }
+body .sia-rank .list { border-top: 0; margin: 0 -4px; padding: 0 4px; }
+body .sia-rank table { border-collapse: separate; border-spacing: 0 6px; margin: -6px 0; }
+body .sia-rank td { font-size: 15px; padding: 7px 6px; background: var(--card); border: solid var(--line); border-width: 2px 0; }
+body .sia-rank td:first-child { border-left-width: 2px; border-radius: 13px 0 0 13px; } body .sia-rank td:last-child { border-right-width: 2px; border-radius: 0 13px 13px 0; padding-right: 10px; }
+body .sia-rank td.pl { width: 38px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--dim); }
+body .sia-rank tr:nth-child(-n+3) td.pl { color: var(--goldink); font-size: 17px; }
+body .sia-rank td.nm { font-weight: 700; } body .sia-rank td.nm small.ov { font-size: 12px; line-height: 1.35; margin-top: 2px; }
+body .sia-rank tr.me td { background: var(--t-reward); border-color: var(--gold); }
+body .sia-rank .note { font-size: 12px; line-height: 1.45; word-break: keep-all; }
 body .sia-rank td.am { color: var(--goldink); font-weight: 700; }
 body .sia-rank td.am small, body .sia-rank td.nm small.ov, body .sia-rank .note, body .sia-rank .wk .last { color: var(--dim); font-weight: 400; }
 body .sia-rank td.sq img, body .sia-rank td.ch img { border-color: var(--line2); background: var(--well); }
