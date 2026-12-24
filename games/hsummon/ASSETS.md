@@ -123,4 +123,4 @@
 
 ### 키 그림
 
-`public/art/ui/key.webp` — 불러오는 화면 (`#boot`) 의 배경. `asset_U6z1b5jtSFJkuU6kvpvTz3pt` (참고 그림: 불 기사 `asset_kson47xM6hVrRzixcETWm7vZ`, 킹 슬라임 `asset_LMmYpa4YPwXVfG7iEsSYpbCt`, 서리 드래곤 `asset_t45fa5HJkRkdjQwsf3f82w2S`, 슬라임 `asset_zqFQN6fbeeT55s7Fb6CJNQYZ`). 로비 카드에는 쓰지 않았다.
+`public/art/ui/key.webp` — 불러오는 화면 (`#boot`) 과 뽑기 배너의 배경. 낮 배경판 `asset_aYHNtV2ShYTpqRR3cexNC2W8` (크림 테마에 맞춰 밤 배경판 `asset_U6z1b5jtSFJkuU6kvpvTz3pt` 을 참고 그림으로 다시 그림, 5 CU · 두 장 뽑아 10 CU) (참고 그림: 불 기사 `asset_kson47xM6hVrRzixcETWm7vZ`, 킹 슬라임 `asset_LMmYpa4YPwXVfG7iEsSYpbCt`, 서리 드래곤 `asset_t45fa5HJkRkdjQwsf3f82w2S`, 슬라임 `asset_zqFQN6fbeeT55s7Fb6CJNQYZ`). 로비 카드에는 쓰지 않았다.
