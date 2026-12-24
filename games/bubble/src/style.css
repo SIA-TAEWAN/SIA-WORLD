@@ -266,3 +266,11 @@ button{font:inherit;color:inherit}
 .res-mis{padding:4px 12px 8px}
 .res-mis .sia-missions.compact{margin-top:0;padding-top:4px;border-top:0}
 .misline{font-size:15px;color:var(--ink-soft);padding-top:4px;text-align:center}
+/* 연출: 창 · 결과 카드가 튀어나온다 (한 번만 도는 움직임) */
+@keyframes fadeIn{from{opacity:0}}
+@keyframes popIn{from{transform:scale(.88);opacity:0}}
+.overlay:not(.hidden){animation:fadeIn .16s ease-out}
+.overlay:not(.hidden) .pop{animation:popIn .22s cubic-bezier(.2,1.5,.4,1)}
+.res-card{animation:popIn .3s cubic-bezier(.2,1.4,.4,1)}
+.res-card .head{animation:popIn .4s cubic-bezier(.2,1.8,.4,1) .12s both}
+@media (prefers-reduced-motion:reduce){.overlay:not(.hidden),.overlay:not(.hidden) .pop,.res-card,.res-card .head{animation:none}}
