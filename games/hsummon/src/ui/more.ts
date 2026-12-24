@@ -82,7 +82,7 @@ function pass(): void {
   const p = pop(`${title('시즌 패스', 'pass')}<div class="lvrow"><b>Lv.${lv}</b>${bar(lv >= K.passLv ? 1 : s.pass.xp % K.passXp, lv >= K.passLv ? 1 : K.passXp, lv >= K.passLv ? 'MAX' : (s.pass.xp % K.passXp) + ' / ' + K.passXp)}${ic('pxp', '패스 경험치')}</div>
     ${any ? allBtn(true) : ''}
     <div class="passwrap"><table class="pass"><thead><tr><th></th><th>무료</th><th class="n">일반${s.pass.bn ? '' : lockIc()}</th><th class="p">프리미엄${s.pass.bp ? '' : lockIc()}</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="hint">미션을 받으면 경험치 · 4주마다 새 시즌 · 일반 · 프리미엄은 상점</p>`, { wide: true, tint: 'gold' });
+    <p class="hint">미션 보상을 받으면 경험치 · 4주마다 새 시즌<br/>일반 · 프리미엄 패스는 상점에서</p>`, { wide: true, tint: 'gold' });
   const all = p.querySelector<HTMLElement>('#all');
   if (all) all.onclick = async () => { got(await call('pass')); pass(); };
   p.querySelector('td.ready')?.scrollIntoView({ block: 'center' });
@@ -161,7 +161,7 @@ function help(): void {
 function settings(): void {
   const row = (k: keyof Settings, icn: string, name: string, note = ''): string => `<button class="row plate setrow" type="button" data-set="${k}" role="switch" aria-checked="${SETTINGS[k]}">${ic(icn)}<span><b>${name}</b>${note ? `<small>${note}</small>` : ''}</span><i class="sw${SETTINGS[k] ? ' on' : ''}"></i></button>`;
   const p = pop(`${title('설정', 'settings')}<div class="list">
-    <button class="row plate setrow" type="button" id="snd">${ic('sound')}<span><b>소리 크기</b></span><i class="arr"></i></button>
+    <button class="row plate setrow" type="button" id="snd">${ic('sound')}<span><b>소리</b><small>배경음 · 효과음</small></span><i class="arr"></i></button>
     ${row('cutin', 'ult', '필살기 컷인')}
     ${row('skipGacha', 'gacha', '뽑기 연출 건너뛰기')}
     ${row('calm', 'auto', '움직임 줄이기', '흔들림 · 번쩍임 · 색종이를 빼요')}</div>`, { wide: true });
