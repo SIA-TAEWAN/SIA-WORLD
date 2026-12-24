@@ -6,7 +6,7 @@
 // 남의 닉네임 · 칭호 글자는 data-nobrand 아래 (shared/brand.js 가 '시아'를 내 닉네임으로 바꾸지 않게).
 // 색은 shared/theme.css 값 그대로 적는다 (게임 화면의 랭킹 창에서도 열린다 — ranking-dialog.js 와 같은 까닭).
 import { supabase } from './supabase.js';
-import { GAMES, loadGameOpen } from './games.js';
+import { VISIBLE_GAMES as GAMES, loadGameOpen } from './games.js'; // 숨긴 게임(hidden)의 기록 · 업적 칸은 내 프로필에도 없다
 import { ALL_CHARACTER_IDS, fullUrl, faceUrl } from './characters.js';
 import { ACHIEVEMENTS, RECORDS, titleOf, checkAchievements, setTitle, setProfileCharacter } from './achievements.js';
 import { SLOTS, COSMETICS, nameParts, equipped, ensureCosmeticStyle, applyLobbyStyle, loadShop, buyCosmetic, equipCosmetic } from './shop.js';
@@ -520,6 +520,8 @@ export function openProfile(userId, { meId = null, onEditNickname = null, tab = 
     } else {
       tiles.append(tile('🥇 1등', `${fmt(p.firsts)}개`), tile('🏅 업적', `${(p.earned ?? []).filter((a) => ACHIEVEMENTS[a.id]).length}개`));
     }
+    // 주간리그 우승 수 (퍼즐 주간리그 + 예전 카지노 주간리그 — 게임 하나의 기록이 아니다)
+    if (Number(s.league_wins) > 0) tiles.append(tile('🏅 주간리그 우승', `${fmt(s.league_wins)}번`));
     const ul = el('ul', 'pf-games');
     for (const g of GAMES) {
       const chips = RECORDS.filter((r) => r.game === g.id && Number(s[r.key]) > 0).map((r) => [r.label, r.fmt(Number(s[r.key]))]);

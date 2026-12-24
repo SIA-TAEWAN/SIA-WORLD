@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <!-- viewport: 안드로이드는 viewport-fit=cover 없이 (../index.html 과 같은 이유) -->
+  <script>(function () { var c = 'width=device-width, initial-scale=1, viewport-fit=cover'; if (/Android/i.test(navigator.userAgent)) c = c.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, ''); document.write('<meta name="viewport" content="' + c + '" />'); })();</script>
+  <meta name="theme-color" content="#4aa8ff" />
+  <title>해피월드 카지노</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="../shared/images/app/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="48x48" href="../shared/images/app/favicon-48.png" />
+  <!-- HAPPY WORLD 앱(PWA): 로비 · 게임과 같은 manifest · 서비스 워커 -->
+  <link rel="manifest" href="../manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="../shared/images/app/apple-touch-icon.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="HAPPY WORLD" />
+  <script type="module" src="../shared/pwa.js"></script>
+  <link rel="preconnect" href="https://yusssvwpkbnqgdrgnvpc.supabase.co" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="modulepreload" href="../shared/supabase.js" />
+  <link rel="modulepreload" href="../shared/auth.js" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../shared/theme.css" />
+  <style>
+    /* 해피월드 카지노 (맞고 · 카지노만 있는 곳: 로그인 · 가입 화면 + 로비). DESIGN.md 를 따른다 — 값은 shared/theme.css 의 변수만, 모양은 ../index.html 로비와 같게 */
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      font-family: var(--font); font-size: var(--fs-body); color: var(--ink);
+      background: var(--sky-gradient); background-attachment: fixed; min-height: 100vh;
+    }
+    button, input { font: inherit; }
+    .hidden { display: none !important; }
+    .center { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; color: var(--white); font-size: 18px; -webkit-text-stroke: 1px var(--outline); paint-order: stroke fill; }
+    .btn {
+      display: block; width: 100%; border: var(--line) solid var(--outline); border-radius: var(--radius-button); padding: 12px; font-size: var(--fs-button-big);
+      cursor: pointer; background: var(--primary-gradient); color: var(--ink); box-shadow: 0 5px 0 var(--outline);
+      margin-top: 14px; transition: transform var(--press-ms), box-shadow var(--press-ms);
+    }
+    .btn:active:not(:disabled) { transform: translateY(var(--press)); box-shadow: 0 1px 0 var(--outline); }
+    .btn:disabled { opacity: .55; cursor: default; }
+    .btn:focus-visible { outline: var(--line) solid var(--sky-deep); outline-offset: 2px; }
+    .small { position: relative; width: auto; display: inline-block; margin: 0; padding: 5px 12px; font-size: 15px; border-radius: var(--radius-item);
+      background: var(--white); color: var(--ink); box-shadow: 0 3px 0 var(--outline); }
+    .small:active:not(:disabled) { box-shadow: 0 1px 0 var(--outline); }
+    /* 작은 버튼도 손가락으로 누를 만하게: 누르는 자리만 44px 이상 */
+    .small::after { content: ''; position: absolute; inset: -8px -5px; }
+    .btn.small.primary { background: var(--primary-gradient); }
+    a.btn.small { text-decoration: none; text-align: center; color: var(--ink); }
+
+    .top { display: flex; align-items: center; gap: 10px; color: var(--white);
+      padding: calc(10px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 10px calc(16px + env(safe-area-inset-left, 0px)); }
+    .top .logo { font-size: 30px; margin: 0; flex: 1; white-space: nowrap; font-weight: normal; color: var(--primary);
+      -webkit-text-stroke: 2px var(--outline); paint-order: stroke fill; text-shadow: 0 3px 0 var(--outline); }
+    .top .logo b { color: var(--white); font-weight: inherit; }
+    .top .me { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--pill); color: var(--white);
+      padding: 9px 12px; border-radius: var(--radius-item); min-height: 40px; }
+    .top .small { flex: 0 0 auto; white-space: nowrap; }
+    @media (max-width: 420px) { .top .logo { font-size: 24px; } }
+
+    main.lobby { max-width: 960px; margin: 0 auto;
+      padding: 8px calc(16px + env(safe-area-inset-right, 0px)) calc(72px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px)); }
+    main.lobby h2 { margin: 0 0 12px; font-size: var(--fs-title); font-weight: normal; color: var(--white);
+      -webkit-text-stroke: 2px var(--outline); paint-order: stroke fill; }
+    main.lobby h2 small { font-size: 15px; -webkit-text-stroke: 1px var(--outline); }
+    .games-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    main.lobby .games-head h2 { margin: 0 auto 0 0; min-width: 0; }
+    .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; margin: 0 0 22px; }
+    .game-cell { position: relative; display: flex; min-width: 0; }
+    .game-card {
+      flex: 1; min-width: 0; display: block; text-decoration: none; color: inherit; background: var(--panel);
+      border: var(--line) solid var(--outline); border-radius: var(--radius-panel); overflow: hidden;
+      box-shadow: 0 var(--depth-panel) 0 var(--outline); transition: transform var(--press-ms), box-shadow var(--press-ms);
+    }
+    .game-card:active { transform: translateY(var(--press)); box-shadow: 0 1px 0 var(--outline); }
+    .game-card:focus-visible { outline: var(--line) solid var(--sky-deep); outline-offset: 2px; }
+    .game-card img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: var(--sky-mid); border-bottom: var(--line) solid var(--outline); }
+    .game-card .gi { padding: 10px 14px 14px; }
+    .game-card h3 { margin: 0; font-size: var(--fs-panel); font-weight: normal; }
+    .game-card p { margin: 4px 0 0; color: var(--ink-soft); font-size: 14px; }
+    .game-card.closed img { filter: grayscale(.8); opacity: .7; }
+    .game-card .tag { position: absolute; top: 10px; left: 10px; padding: 2px 12px; border-radius: var(--radius-pill);
+      border: var(--line-thin) solid var(--outline); background: var(--pink); color: var(--white); font-size: 14px; }
+    @media (prefers-reduced-motion: reduce) { .btn:active, .game-card:active { transform: none; } .notice { animation: none; } }
+
+    .wallet { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; margin: 0 0 14px; }
+    .pill { flex: 1 1 220px; display: flex; align-items: center; gap: 10px; background: var(--panel);
+      border: var(--line) solid var(--outline); border-radius: var(--radius-button); padding: 10px 12px; box-shadow: 0 var(--depth-button) 0 var(--outline); }
+    .pill .ic { font-size: 28px; }
+    .pill .amt { flex: 1; min-width: 0; }
+    .pill small { display: block; color: var(--ink-soft); font-size: 13px; }
+    .pill b { font-size: 24px; font-weight: normal; color: var(--accent); }
+    .pill .left { display: block; color: var(--ink-soft); font-size: 12px; }
+    .pill .small:disabled { opacity: .45; }
+    .note { color: var(--pink); font-size: 14px; margin: 0 0 16px; }
+    .note:empty { display: none; }
+    .notice { background: var(--panel-strong); border: var(--line) solid var(--outline); color: var(--ink); border-radius: var(--radius-item);
+      padding: 10px 14px; margin: 0 0 14px; font-size: 17px; text-align: center; box-shadow: 0 3px 0 var(--outline); animation: pop .35s ease-out;
+      word-break: keep-all; overflow-wrap: anywhere; }
+    @keyframes pop { from { transform: scale(.92); opacity: 0; } to { transform: none; opacity: 1; } }
+    .notice small { display: block; margin-top: 2px; font-size: 14px; color: var(--ink-soft); }
+    #league:empty { display: none; }
+    #league { margin: 0 0 8px; }
+    .admin-box { margin-top: 24px; padding: 14px 16px; background: var(--panel); border: var(--line) solid var(--outline);
+      border-radius: var(--radius-panel); box-shadow: 0 var(--depth-panel) 0 var(--outline); }
+    .admin-box:empty { display: none; }
+    .admin-box h3 { margin: 0 0 4px; font-size: var(--fs-panel); font-weight: normal; }
+    .admin-box p { margin: 0 0 10px; color: var(--ink-soft); font-size: 14px; }
+    .admin-box .row { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+
+    /* ---------- 로그인 · 가입 (../index.html 의 로그인 카드와 같은 모양) ---------- */
+    .auth-wrap { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center;
+      padding: calc(24px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px))
+        calc(24px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px)); }
+    .auth-card { width: 100%; max-width: 400px; background: var(--panel); border: var(--line-big) solid var(--outline);
+      border-radius: var(--radius-panel-big); padding: 24px 22px 20px; box-shadow: 0 var(--depth-big) 0 var(--outline); }
+    .auth-card > .btn { width: 100%; margin-top: 8px; }
+    .brand { text-align: center; margin-bottom: 14px; }
+    .brand img { width: 96px; height: 96px; object-fit: contain; }
+    .brand h1 { margin: 0; font-size: 30px; font-weight: normal; color: var(--primary); letter-spacing: 1px; word-break: keep-all;
+      -webkit-text-stroke: 3px var(--outline); paint-order: stroke fill; text-shadow: 0 4px 0 var(--outline); }
+    .brand h1 b { color: var(--white); font-weight: inherit; }
+    .brand p { margin: 6px 0 0; color: var(--ink-soft); font-size: 15px; word-break: keep-all; }
+    .field { display: block; margin: 10px 0; }
+    .field > span { display: block; font-size: 14px; color: var(--ink-soft); margin: 0 0 4px 4px; }
+    .field input { width: 100%; padding: 11px 14px; border-radius: var(--radius-item); border: var(--line-thin) solid var(--outline);
+      font-size: 17px; outline: none; background: var(--white); color: var(--ink); font-family: inherit; }
+    .field input:focus { box-shadow: 0 0 0 var(--line) var(--primary); }
+    .field.bad input { border-color: var(--pink); }
+    .form-err { text-align: center; color: var(--pink); font-size: 15px; min-height: 20px; margin: 10px 0 0; word-break: keep-all; }
+    .switch { text-align: center; margin: 14px 0 0; font-size: 15px; color: var(--ink-soft); }
+    .link { background: none; border: none; color: var(--sky-deep); font: inherit; cursor: pointer; text-decoration: underline; padding: 13px 6px; margin: -13px -4px; }
+  </style>
+</head>
+<body>
+  <div id="loading" class="center">불러오는 중…</div>
+
+  <!-- 해피월드 카지노 로그인 · 회원가입 · 새 캐릭터: 계정은 HAPPY WORLD 와 같다 (shared/auth.js 의 signIn · signUp · createCharacter 를 그대로 부른다) -->
+  <div id="login-view" class="auth-wrap hidden">
+    <form class="auth-card" id="login-form" novalidate>
+      <div class="brand"><img src="../shared/images/zodiac/full/tiger.webp" alt="" /><h1>해피월드 <b>카지노</b> 로그인</h1><p>맞고 · 카지노</p></div>
+      <label class="field"><span>아이디</span>
+        <input id="li-id" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="16" /></label>
+      <label class="field"><span>비밀번호</span>
+        <input id="li-pw" type="password" autocomplete="current-password" /></label>
+      <p class="form-err" id="li-err"></p>
+      <button class="btn" id="li-btn">로그인</button>
+      <p class="switch">처음이에요? <button type="button" class="link" id="to-signup">회원가입</button></p>
+    </form>
+  </div>
+  <div id="signup-view" class="auth-wrap hidden">
+    <form class="auth-card" id="signup-form" novalidate>
+      <div class="brand"><h1>해피월드 <b>카지노</b></h1><p>회원가입</p></div>
+      <label class="field" data-f="loginId"><span>아이디 (영문 소문자·숫자 4~16자)</span>
+        <input id="su-id" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="16" /></label>
+      <label class="field" data-f="password"><span>비밀번호 (6자 이상)</span>
+        <input id="su-pw" type="password" autocomplete="new-password" /></label>
+      <label class="field" data-f="password2"><span>비밀번호 확인</span>
+        <input id="su-pw2" type="password" autocomplete="new-password" /></label>
+      <label class="field" data-f="nickname"><span>닉네임 (한글·영문·숫자 2~8자)</span>
+        <input id="su-nick" maxlength="8" autocomplete="nickname" /></label>
+      <p class="form-err" id="su-err"></p>
+      <button class="btn" id="su-btn">가입하기</button>
+      <p class="switch">이미 계정이 있어요? <button type="button" class="link" id="to-login">로그인</button></p>
+    </form>
+  </div>
+  <div id="char-view" class="auth-wrap hidden">
+    <form class="auth-card" id="char-form" novalidate>
+      <div class="brand"><h1>새 <b>캐릭터</b></h1><p>이 아이디에 캐릭터가 없어요. 새 닉네임을 정하면 처음부터 시작해요</p></div>
+      <label class="field" data-f="nickname"><span>닉네임 (한글·영문·숫자 2~8자)</span>
+        <input id="char-nick" maxlength="8" autocomplete="nickname" /></label>
+      <p class="form-err" id="char-err"></p>
+      <button class="btn" id="char-btn">만들기</button>
+      <p class="switch"><button type="button" class="link" id="char-logout">다른 아이디로 로그인</button></p>
+    </form>
+  </div>
+
+  <div id="page" class="hidden">
+    <header class="top">
+      <h1 class="logo">해피월드 <b>카지노</b></h1>
+      <span class="me" id="me" data-nobrand></span>
+      <button class="btn small" id="logout">로그아웃</button>
+    </header>
+    <main class="lobby">
+      <!-- 서버가 한 번만 주는 알림: 카지노 주간리그 상금 (shared/league.js) -->
+      <div id="notes"></div>
+      <section class="wallet" aria-label="지갑">
+        <div class="pill"><span class="ic">🪙</span>
+          <span class="amt"><small>카지노 칩</small><b id="w-chips">-</b><span class="left" id="l-chips"></span></span>
+          <button class="btn small refill" data-c="chips" disabled>무료 충전</button></div>
+        <div class="pill"><span class="ic">💰</span>
+          <span class="amt"><small>맞고 냥</small><b id="w-nyang">-</b><span class="left" id="l-nyang"></span></span>
+          <button class="btn small refill" data-c="nyang" disabled>무료 충전</button></div>
+        <div class="pill"><span class="ic">🌟</span>
+          <span class="amt"><small>해피코인</small><b id="w-coins">-</b><span class="left">게임 한 판을 끝낼 때마다 1코인</span></span></div>
+      </section>
+      <p class="note" id="w-note"></p>
+      <!-- 카지노 주간리그 배너 (shared/league.js) -->
+      <div id="league"></div>
+      <div class="games-head">
+        <h2>게임 <small id="online-n"></small></h2>
+        <button class="btn small" id="rank-btn">🏆 랭킹</button>
+      </div>
+      <div class="games" id="games"></div>
+      <!-- 관리자: 카지노 주간리그 종목 (shared/league.js mountLeagueAdmin) -->
+      <div class="admin-box" id="admin-league"></div>
+    </main>
+  </div>
+
+  <script type="module">
+    // 해피월드 카지노: 맞고 · 카지노만 있는 곳. HAPPY WORLD(../index.html)와는 계정 · 데이터만 같이 쓰는 다른 곳이다 —
+    // 서로 가는 길(링크 · 자동 이동)이 없고, 여기서 생기는 이동(로그인 · 로그아웃 · 밀려남 · 게임의 뒤로가기 · 닫힘)은 모두 cards/ 안에 머문다.
+    //   · 로그인 · 가입 · 새 캐릭터 화면은 이 페이지에 있고, 하는 일은 shared/auth.js 의 signIn · signUp · createCharacter 그대로다 (규칙을 따로 두지 않는다).
+    //     같은 주소(origin) · 같은 Supabase 세션이라 한쪽에서 로그인한 사람은 다른 쪽에서도 로그인돼 있다 (같은 계정이라 괜찮다 — 각자 자기 것만 보인다).
+    //   · 본 로비에만 있는 것: 출석 · 친구 초대(초대 링크 가입) · 예전 시아탱크 기록 이어받기.
+    // 무엇을 보일지는 shared/games.js 의 hidden 이 정한다: 이 페이지(CARD_SITE)에서는 VISIBLE_GAMES = 숨긴 게임(맞고 · 카지노)뿐이고,
+    // 랭킹 창 · 카지노 주간리그 · 접속 인원도 같은 기준을 따른다.
+    import { AuthError, createCharacter, getCurrentUser, needsCharacter, onSignedOut, safeRedirect, signIn, signOut, signUp, takeKickedNotice } from '../shared/auth.js';
+    import { VISIBLE_GAMES, cardImage, expandParts, gameForPath, loadGameOpen } from '../shared/games.js';
+    import { ensureWallet, refill, canRefill, formatAmount, REFILLS_PER_DAY } from '../shared/wallet.js';
+    import { watchWorld } from '../shared/presence.js';
+    import { leagueBanner, leagueNotice, loadLeague, loadLeagueNotices, mountLeagueAdmin } from '../shared/league.js';
+    import { playBgm, mountSoundButton } from '../shared/sound.js';
+
+    const $ = (s) => document.querySelector(s);
+    const ROOT = new URL('../', import.meta.url);
+    /** 사이트 최상위 기준 주소 (games.js 의 path · image) → 이 페이지에서 쓸 주소 */
+    const abs = (rel) => new URL(rel, ROOT).href;
+    const HERE = abs('cards/');
+    const views = ['loading', 'login-view', 'signup-view', 'char-view', 'page'];
+    const show = (id) => views.forEach((v) => $('#' + v).classList.toggle('hidden', v !== id));
+
+    /** 로그인한 뒤 갈 곳: 주소의 redirect 가 맞고 · 카지노 페이지일 때만 그곳 (게임에서 로그인하러 온 경우). 그 밖은 이 로비 */
+    const target = (() => {
+      const to = safeRedirect(new URLSearchParams(location.search).get('redirect'));
+      if (!to) return null;
+      const href = new URL(to, ROOT).href;
+      if (!href.startsWith(ROOT.href)) return null;
+      return gameForPath(decodeURIComponent(href.slice(ROOT.href.length).split(/[?#]/)[0]))?.hidden ? href : null;
+    })();
+    /** 로그인 · 가입 · 캐릭터 만들기가 끝났다: 새로 읽어 처음부터 그린다 (게임에서 왔으면 그 게임으로) */
+    const enter = () => location.replace(target ?? HERE);
+
+    // ---------- 로그인 ----------
+    function showLogin(msg = '') {
+      $('#li-err').textContent = takeKickedNotice() ? '다른 곳(다른 기기나 브라우저)에서 로그인해서 여기는 로그아웃됐어요' : msg;
+      $('#li-pw').value = '';
+      show('login-view');
+      $('#li-id').focus();
+    }
+    const lower = (e) => (e.target.value = e.target.value.toLowerCase());
+    $('#li-id').addEventListener('input', lower);
+    $('#su-id').addEventListener('input', lower);
+    $('#login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('#li-btn');
+      if (btn.disabled) return;
+      btn.disabled = true;
+      $('#li-err').textContent = '';
+      try {
+        await signIn($('#li-id').value, $('#li-pw').value);
+        enter();
+      } catch (err) {
+        btn.disabled = false;
+        // 로그인은 됐는데 캐릭터가 없다 (지운 사람) → 새 캐릭터 만들기
+        if (err instanceof AuthError && err.needCharacter) return showChar();
+        $('#li-err').textContent = err instanceof AuthError ? err.message : '아이디 또는 비밀번호가 맞지 않아요';
+      }
+    });
+    $('#to-signup').addEventListener('click', () => { $('#su-err').textContent = ''; show('signup-view'); $('#su-id').focus(); });
+    $('#to-login').addEventListener('click', () => showLogin());
+
+    // ---------- 회원가입 (규칙 · 가입 제한은 본 로비와 같다: auth.js signUp) ----------
+    /** 틀린 칸에 표시하고 글은 아래 한 줄에 */
+    function formError(form, errEl, err, fallback) {
+      form.querySelectorAll('.field').forEach((f) => f.classList.toggle('bad', err instanceof AuthError && !!err.field && f.dataset.f === err.field));
+      errEl.textContent = err instanceof AuthError ? err.message : fallback;
+    }
+    $('#signup-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('#su-btn');
+      if (btn.disabled) return;
+      btn.disabled = true;
+      formError($('#signup-form'), $('#su-err'), null, '');
+      const loginId = $('#su-id').value.trim();
+      try {
+        await signUp({ loginId, password: $('#su-pw').value, password2: $('#su-pw2').value, nickname: $('#su-nick').value });
+        enter();
+      } catch (err) {
+        btn.disabled = false;
+        if (err instanceof AuthError && err.toLogin) {
+          // 가입은 됐지만 회원 정보를 못 읽었다: 로그인 화면에서 다시 들어오게 한다
+          $('#su-pw').value = '';
+          $('#su-pw2').value = '';
+          $('#li-id').value = err.loginId ?? loginId;
+          return showLogin(err.message);
+        }
+        formError($('#signup-form'), $('#su-err'), err, '가입하지 못했어요. 잠시 후 다시 시도해 주세요');
+      }
+    });
+
+    // ---------- 새 캐릭터 (캐릭터를 지운 사람) ----------
+    function showChar() {
+      $('#char-err').textContent = '';
+      $('#char-nick').value = '';
+      show('char-view');
+      $('#char-nick').focus();
+    }
+    $('#char-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('#char-btn');
+      if (btn.disabled) return;
+      btn.disabled = true;
+      formError($('#char-form'), $('#char-err'), null, '');
+      try {
+        await createCharacter($('#char-nick').value);
+        enter();
+      } catch (err) {
+        btn.disabled = false;
+        formError($('#char-form'), $('#char-err'), err, '만들지 못했어요. 잠시 후 다시 시도해 주세요');
+      }
+    });
+    $('#char-logout').addEventListener('click', async () => { await signOut().catch(() => {}); showLogin(); });
+
+    /** 로그인한 사람 (없으면 로그인 · 새 캐릭터 화면을 보이고 여기서 멈춘다 — 끝나면 페이지를 새로 읽는다) */
+    const user = await (async () => {
+      for (let tries = 0; ; tries++) {
+        try {
+          const u = await getCurrentUser();
+          if (u) return u;
+          if (await needsCharacter()) showChar();
+          else showLogin();
+          break;
+        } catch {
+          // 회원 정보를 잠깐 못 읽었다 (통신): 몇 번 다시 읽고, 그래도 안 되면 로그인 화면
+          if (tries >= 3) { showLogin(); break; }
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+      }
+      return new Promise(() => {});
+    })();
+    // 게임에서 로그인하러 왔는데 이미 로그인돼 있다: 그 게임으로
+    if (target) { location.replace(target); await new Promise(() => {}); }
+    // 로그아웃되면 (다른 탭 · 다른 기기에서 로그인해 밀려남 포함) 새로 읽어 카지노 로그인 화면으로 (밀려난 안내는 sessionStorage 라 새로 읽어도 보인다)
+    onSignedOut(() => location.replace(HERE));
+    $('#me').textContent = `${user.nickname}님`;
+    show('page');
+    playBgm('common', 'main');
+    mountSoundButton();
+
+    // ---------- 게임 카드: 맞고 + 카지노 네 게임 (오픈 여부 · 접속 인원은 게임 id 하나로 같이) ----------
+    /** 게임별 오픈 여부 (서버 값. 못 읽으면 목록의 기본값) */
+    let gameOpen = Object.fromEntries(VISIBLE_GAMES.map((g) => [g.id, g.open]));
+    /** 게임별 접속 인원 (shared/presence.js watchWorld) */
+    let counts = {};
+    function renderGames() {
+      // 열린 게임만. 관리자는 닫힌 게임도 '닫힘' 표시와 함께 보이고 들어갈 수 있다 (본 로비와 같다)
+      const shown = expandParts(VISIBLE_GAMES.filter((g) => gameOpen[g.id] || user.isAdmin));
+      $('#games').replaceChildren(...shown.map((g) => {
+        const a = document.createElement('a');
+        a.className = 'game-card' + (gameOpen[g.id] ? '' : ' closed');
+        a.href = abs(g.path);
+        const img = document.createElement('img');
+        img.src = abs(cardImage(g)); img.onerror = () => { img.onerror = null; img.src = abs(g.image); }; img.alt = ''; img.loading = 'lazy';
+        const info = document.createElement('div');
+        info.className = 'gi';
+        // 게임 이름은 그냥 글자로 (shared/brand.js 가 '시아' 를 '해피' 로 바꾼다)
+        const h = document.createElement('h3'); h.textContent = g.name;
+        const p = document.createElement('p'); p.textContent = g.desc;
+        info.append(h, p);
+        a.append(img, info);
+        if (!gameOpen[g.id]) {
+          const tag = document.createElement('span');
+          tag.className = 'tag'; tag.textContent = '닫힘';
+          a.append(tag);
+        }
+        const cell = document.createElement('div');
+        cell.className = 'game-cell';
+        cell.append(a);
+        return cell;
+      }));
+      if (!shown.length) $('#games').append(Object.assign(document.createElement('p'), { className: 'notice', textContent: '지금은 준비 중이에요' }));
+      const n = VISIBLE_GAMES.reduce((sum, g) => sum + (Number(counts[g.id]) || 0), 0);
+      $('#online-n').textContent = n > 0 ? `· 지금 ${n}명` : '';
+    }
+    renderGames();
+    loadGameOpen().then((m) => { gameOpen = m; renderGames(); }, () => {});
+    // 접속 인원: 게임 채널을 구독만 한다 (로비 채널 world-lobby 에는 올리지 않는다 — 본 로비의 '지금 접속 중' 에 나오지 않는다)
+    let stopWorld = watchWorld((w) => { counts = w.counts ?? {}; renderGames(); }, { lobby: false });
+
+    // ---------- 지갑: 칩 · 냥 · 무료 충전 (출석은 HAPPY WORLD 로비의 것 — 여기서는 지갑만 읽는다) ----------
+    // 충전은 가장 작은 방(기본 단위 100, 최소 입장 5,000) 기준
+    const BASE_UNIT = 100;
+    let wallet = null;
+    function renderWallet() {
+      $('#w-coins').textContent = wallet ? formatAmount(wallet.siaCoins) : '-';
+      for (const c of ['chips', 'nyang']) {
+        $('#w-' + c).textContent = wallet ? formatAmount(wallet[c]) : '-';
+        const left = wallet?.[c + 'RefillsLeft'];
+        $('#l-' + c).textContent = !wallet ? '' : wallet.refillUnlimited ? '무료 충전 횟수 제한 없음 (관리자)' : `무료 충전 오늘 ${left}/${REFILLS_PER_DAY}번 남음`;
+        /** @type {HTMLButtonElement} */ ($(`.refill[data-c="${c}"]`)).disabled = !canRefill(wallet, c, BASE_UNIT);
+      }
+    }
+    async function loadWallet() {
+      try {
+        wallet = await ensureWallet();
+        $('#w-note').textContent = '';
+      } catch {
+        $('#w-note').textContent = '지갑을 불러오지 못했어요. 새로고침해 주세요';
+      }
+      renderWallet();
+    }
+    document.querySelectorAll('.refill').forEach((b) =>
+      b.addEventListener('click', async () => {
+        /** @type {HTMLButtonElement} */ (b).disabled = true;
+        $('#w-note').textContent = '';
+        try {
+          const r = await refill(/** @type {HTMLElement} */ (b).dataset.c, BASE_UNIT);
+          wallet = r;
+          if (!r.ok) $('#w-note').textContent = r.reason === 'limit' ? '오늘 무료 충전을 모두 썼어요 (하루 5번)' : '아직 충분해요. 5,000보다 적을 때 충전할 수 있어요';
+        } catch {
+          $('#w-note').textContent = '충전하지 못했어요. 잠시 후 다시 시도해 주세요';
+        }
+        renderWallet();
+      }),
+    );
+
+    // ---------- 카지노 주간리그: 배너 · 상금 알림 · 관리자 줄 (shared/league.js) ----------
+    /** 서버는 상금 알림을 한 번만 준다 → 이 페이지에 있는 동안은 모아 두고 계속 보인다 */
+    const prizeNotes = [];
+    let leagueTimer = 0;
+    let leagueSeq = 0;
+    async function loadLeagueCard() {
+      const my = ++leagueSeq;
+      void mountLeagueAdmin($('#admin-league'), !!user.isAdmin, () => my === leagueSeq);
+      const [st, fresh] = await Promise.all([loadLeague(), loadLeagueNotices()]);
+      prizeNotes.push(...fresh);
+      if (my !== leagueSeq) return;
+      $('#notes').replaceChildren(...prizeNotes.map((r) => leagueNotice(r)));
+      const banner = leagueBanner(st, { isAdmin: !!user.isAdmin });
+      $('#league').replaceChildren(...(banner ? [banner.el] : []));
+      clearInterval(leagueTimer);
+      // 1분마다 남은 시간을 고친다. 주가 끝나면 배너는 스스로 거둔다 (tick() = false)
+      if (banner) leagueTimer = window.setInterval(() => { if (!banner.tick()) clearInterval(leagueTimer); }, 60_000);
+      // 상금을 받았으면 지갑 숫자도 다시
+      if (fresh.length) void loadWallet();
+    }
+
+    void loadWallet();
+    void loadLeagueCard();
+
+    // ---------- 랭킹 (shared/ranking-dialog.js: 이 페이지에서는 카지노 · 맞고 탭만, 주간리그 고르기 포함) ----------
+    $('#rank-btn').addEventListener('click', () => {
+      import('../shared/ranking-dialog.js').then((m) => m.openRanking({ meId: user.userId }), () => { $('#w-note').textContent = '랭킹을 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요'; });
+    });
+    $('#logout').addEventListener('click', async () => {
+      stopWorld?.();
+      await signOut().catch(() => {});
+      location.replace(HERE);
+    });
+
+    // 게임에서 뒤로 돌아오면(bfcache) 지갑 · 오픈 여부 · 리그를 다시 읽고 접속 인원 구독을 다시 잇는다
+    window.addEventListener('pageshow', (e) => {
+      if (!e.persisted) return;
+      stopWorld?.();
+      stopWorld = watchWorld((w) => { counts = w.counts ?? {}; renderGames(); }, { lobby: false });
+      void loadWallet();
+      void loadLeagueCard();
+      loadGameOpen().then((m) => { gameOpen = m; renderGames(); }, () => {});
+    });
+  </script>
+</body>
+</html>

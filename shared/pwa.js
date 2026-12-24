@@ -130,10 +130,10 @@ function applyUpdate() {
 
 let banner = null;
 
-/** 로비(사이트 최상위 index.html)인지. 아니면 게임 페이지 → 띠를 위쪽 작은 알약으로 */
+/** 로비(사이트 최상위 index.html · 해피월드 카지노 cards/)인지. 아니면 게임 페이지 → 띠를 위쪽 작은 알약으로 */
 function isLobby() {
   const p = location.pathname;
-  return p === ROOT.pathname || p === `${ROOT.pathname}index.html`;
+  return [ROOT.pathname, `${ROOT.pathname}index.html`, `${ROOT.pathname}cards/`, `${ROOT.pathname}cards/index.html`].includes(p);
 }
 
 function showUpdateBanner() {

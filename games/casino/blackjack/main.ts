@@ -195,8 +195,8 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
   // 한 장씩 게임하듯이 (내 차례가 끝난 뒤 AI·딜러 카드도 차례로). 실제 값은 draw 가 판 단계마다 정한다
   dealGap: FX.DEAL_GAP_SLOW,
   icon: '🃏',
-  back: '#g=cards',
-  backLabel: '카드·카지노',
+  back: '',
+  backLabel: '해피월드 카지노',
   felt: () => theme().COLOR.skyMid,
 
   draw(t: Ctx) {

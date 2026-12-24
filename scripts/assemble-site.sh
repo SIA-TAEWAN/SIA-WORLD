@@ -10,6 +10,9 @@ VERSION="${1:-$(git rev-parse HEAD)}"
 rm -rf _site
 mkdir -p _site/games
 cp index.html _site/
+# 카드 페이지 (맞고 · 카지노의 로비, 빌드 없음): …/cards/
+cp -r cards _site/
+test -f _site/cards/index.html
 cp -r shared _site/
 # 앱(PWA): manifest·오프라인 화면·서비스 워커 (아이콘은 shared/images/app/ 에 있어 위에서 같이 복사된다)
 cp manifest.webmanifest offline.html _site/
