@@ -1,20 +1,92 @@
 # 시아상자 (games/box)
 
-This file holds what is specific to this game. The repository-wide rules (deploy, SQL conventions, shared/*.js, adding a game) are in the root `CLAUDE.md`. The spec is `PRD.md`.
+Game-specific notes. Repository-wide rules (deploy, SQL conventions, `shared/*.js`, adding a game) are in the root `CLAUDE.md`. Spec: `PRD.md`. Art: `ASSETS.md`.
 
-## Structure
+One-player box-pushing puzzle (Sokoban rules: the spirit pushes one box at a time, never pulls; all boxes on goals = cleared). 300 levels in 30 chapters of 10. **No stage select**: the server keeps one number per player (`box_profiles.stage` = the stage to play now). A cleared stage can't be replayed or skipped; leaving keeps the same stage. No stars or score; steps and pushes are only shown. Portrait, login required, lobby group 퍼즐·전략, id `box`.
 
-- `games/box` (5305) — 시아상자, 1인 상자 밀기 퍼즐 (소코반 규칙: 정령이 상자를 하나씩 밀기만, 모든 상자가 목적지에 들어가면 깸). **No stage select**: the server keeps one number per player (`box_profiles.stage` = the stage to play now); a cleared stage can't be replayed or skipped, leaving keeps the same stage. No stars/score; steps · pushes are only shown.
-- Rules + level data live once in `supabase/functions/_shared/box/` (`config.ts` `BOX_RULES` / `BOX_LEVELS` / `LOG_CAP`, `engine.ts` pure step/undo, `verify.ts` `verifyRun`, `levels.ts` = 300 levels in 30 chapters of 10: 1–200 shipped first, 201–300 (chapters 21–30, up to 8 boxes) appended 2026-12-07; `tests/engine.test.ts` keeps a fingerprint of the shipped levels), re-exported by `src/rules.ts`. The `box-finish` Edge Function re-plays the `'udlr'` log of the player's current stage (or the admin test run's stage) and calls `box_finish_verified` (service role only). Bump `BOX_RULES` when the same log gives a different result; **never edit or reorder a level that shipped** — `npm run levels -- <n>` only appends (and bumps `BOX_LEVELS`), then add a new migration with the lines from `npm run sqlrows` (`_box_level_count()`); `tests/sql.test.ts` checks the latest SQL count equals `LEVELS.length`.
-- SQL `145_box.sql`: `box_state()` → `{ stage, cleared, lastStage, siaCoins, weekCleared, weekTop, isAdmin }`, `box_start(p_stage default null)` (server picks the stage; `p_stage` only for admins = test run, no progress/ranking/coins; `'all cleared'` when stage > count; reuses an unfinished run of the same stage only if younger than 12 h = `REUSE_HOURS`), `box_finish_verified(user, run, stage, steps, pushes, log)` (own run, not finished, < 24 h, elapsed ≥ steps × 0.08 s = `_box_const` = `LIMITS` in `src/net/api.ts`; `run` null = a stage the device played on after an unsent earlier clear: current stage, and time since the last server-started run's start ≥ (its steps + run-null steps since + these steps) × 0.08 s), rankings `box_ranking` (cleared = stage − 1 → earliest) · `box_weekly_ranking` (Monday KST) · `box_weekly_last_top()`, admins left out since `20261210133708_ranking_no_admin.sql`. 해피코인 1 per first clear (`_grant_sia_coin(user, 'box', 'stage:<n>')`, so the shared 15-second / 100-a-day limits apply; coins missed that way are paid by `_box_pay_owed` from `box_start` / `box_finish_verified` (not on admin test runs since `20261207074218_box_test_no_owed.sql`), never `box_state`; after all levels are cleared `box_start` raises so `150_box_pay_owed.sql` `box_claim_owed()` → `{ paid, owed, siaCoins }` pays one at a time, called by the all-cleared home screen through `src/net/owed.ts` `createOwedClaimer`: at boot, on return to home and when the tab becomes visible again, then once per `OWED_EVERY_MS` (60 s) only while visible, stopping at `owed` 0 or after `OWED_MAX_MISS` (2) misses — rarely, because `_grant_sia_coin`'s 15-second rule blocks every game's coins; `tests/owed.test.ts`). Themes (`box_themes` / `box_buy_theme` / `box_set_theme`, `box_owned_themes` / `box_theme_pick`, ids · price in `src/ui/theme-data.ts` `THEME_PRICE` = 40 해피코인, the same as the latest `_box_theme_price()` in `175_coin_discount.sql` — 145 started at 50) copy 129's shapes and rejection words. The latest `box_finish_verified` is `20261207094056_puzzle_league.sql` (after `20261207074218_box_test_no_owed.sql` and `20261207085547_puzzle_missions_cleanup.sql`, see below); the latest `_box_level_count` is `20261207112438_box_300_levels.sql`.
-- `src/net/api.ts` is the only server contract the screen uses (doc comment at the top): `state` · `start(stage?)` · `keep` · `finish` · `flush` · `pendingCount` · `claimOwed` · themes. A clear is kept on the device before the clear animation; unsent clears are resent in stage order on the next `state()` / `start()` / `finish()`, and while some are unsent `start()` opens the next stage on the device (`offline: true`, sent with `runId: null`). Server rejections come back as `{ verified: false, reason, lost }` with the server's progress; once a kept clear is rejected the later run-null clears are dropped too and `state().lost` / `finish().lost` say how many; a resend answered 'already finished' / 'wrong stage' counts as accepted when the server stage is already past it. `src/net/resume.ts` keeps the moves (+ run id) of an unfinished stage on the device for [이어서]; they are replayed only when `box_start` returns the same run (`resumeFits`). The device enforces `logCap` (notice at 90 %, no more moves at the cap). `createLocalApi` (`?local=1`) runs the same `verifyRun` on the device.
-- 퍼즐 주간리그 (`20261207094056_puzzle_league.sql`, `shared/puzzle-league.js` loaded at runtime by `src/net/world.ts` `loadPuzzleLeague`, never in `?local=1`): `api.leagueStatus()` (`puzzle_league_status`, non-null only when this week's game is box and its stage exists on the device; first resends a league clear kept in `siabox:league-pending:<uid>`, separate from the normal pending list) · `api.leagueStart()` (`puzzle_league_start('box')` → `LeagueStart` = a test run with `league: true`, `startedAt`, `resume`; an unfinished league run comes back with the same run id and original start). The home shows `puzzleLeagueCard` in `#leagueBox`; `?league=1` (lobby banner) opens `confirmPuzzleLeague` after boot ('resume' continues directly) and drops the flag from the URL. A league run plays like the admin test run (`makeReport` → `test` + `league`, finished through `box-finish`, which replays the run's stage; the result's `stage` / `cleared` are normal progress and are not applied), its moves are remembered under `<who>:league` in `resume.ts` (never the normal [이어서] slot), the HUD shows '🏆 리그 ⏱ m:ss' from the server start (display only — the server measures the time), and the result shows `puzzleLeagueResultEl` + 🏆 리그 순위 instead of next stage / coin / rank. In-level undo / 🔄 restart are allowed (time keeps counting). Tests: `tests/league.test.ts`.
-- Solver `src/bot.ts` (A*, min pushes / min steps, dead squares + frozen boxes pruning; also `&solve=1` autoplay), generator `scripts/levelgen.ts` (rooms from overlapping rectangles + interior walls, rejects open 3×3 areas / too much floor, reverse-pull search so every level is solvable, chapter table `chapterRule`, scores rise within and across chapters), `scripts/levels.html` preview.
-- Spirit art and the spirit yard come straight from `games/pang` (like 시아블록). Floor · wall · crate and the page background of every theme (basic + the five sold ones, one `tiles-<id>.webp` + `bg-<id>.webp` each, loaded when that theme is used or the theme dialog opens) and the nest (always the basic sheet's) are SpriteCook images (`src/ui/sprites.ts` `tile(…, themeId)` · `setPageBg`, `src/ui/art/`, details in `ASSETS.md`); the code drawings stay as the fallback (a theme's `pic` in `themes.ts` fits its box picture: open-box rim height, lid attached or separate).
-- First-play help (screen only, no rules): tips on stages 1 · 2 (`#tip`), and the stuck warning (`checkStuck` in `src/ui/app.ts`): a box on a **dead square** (`stuckBoxes(st, 'dead', deadSquares(board))`, cached per board — corners plus wall runs with no goal) blinks red, `#stuckTip` '빨간 상자는 이제 둥지에 못 가요 · ↩️ 되돌리기!' shows and ↩️ pulses. Corner-only missed 32 % of a novice bot's hopeless states on stages 1–30 (0 % on 2 · 5 · 11 · 20; 2026-12-10 first-3-minutes review).
-- 하루 미션 (`20261207085547_puzzle_missions_cleanup.sql`, framework in the root CLAUDE.md): table `supabase/functions/_shared/box/missions.ts` (clears · steps · pushes · boxes · bestPush = pushes ≤ the level's min pushes · bestStep = steps ≤ min steps · lean = steps within 120 % of min steps; undo can't be seen from the log so it isn't used). `box-finish` sends `p_stats = runStats(level, verified)` to `box_finish_verified(…, p_stats jsonb default null)`; only non-test clears count. Home card `#homeMissions`, result card, toast at the clear; `tests/missions.test.ts`.
+## Folder map
+
+| Path | What |
+| --- | --- |
+| `supabase/functions/_shared/box/` | Rules + levels shared with the server: `config.ts` (`BOX_RULES`, `BOX_LEVELS`, `LOG_CAP`), `engine.ts` (pure step / undo), `verify.ts` (`verifyRun`), `levels.ts`, `missions.ts` (`runStats`) |
+| `src/rules.ts` · `src/main.ts` | Re-export of the shared rules · boot (login → capacity → state, themes, missions) |
+| `src/net/api.ts` | The only server contract the screen uses (read its top comment); `createLocalApi` |
+| `src/net/local.ts` · `resume.ts` · `owed.ts` · `world.ts` | URL flags · [이어서] moves kept on the device · owed-coin claimer · runtime imports of `shared/*.js` |
+| `src/ui/app.ts` | Screens, input, draw loop, league, `checkStuck` |
+| `src/ui/` others | `art.ts` drawing, `sprites.ts` tile sheets, `themes.ts` + `theme-data.ts` + `theme-shop.ts` themes, `fx.ts` effects |
+| `src/bot.ts` | A* solver (min pushes / min steps); also drives `&solve=1` |
+| `scripts/` | Level generator, solver check, SQL rows, PGlite check, `levels.html` (preview), `card.html` (lobby card) |
+| `tests/` | `engine` (incl. fingerprint of shipped levels), `api`, `sql`, `owed`, `league`, `missions` |
 
 ## Commands
 
-- `npm run levels -- <n> [--dry] [--pools <dir>]` append n generated levels (late chapters are slow: build candidate pools per chapter in parallel with `npm run levels -- --pool <ch> <dir>/ch<ch>.json [count] [seed]`, then pass `--pools <dir>`) · `npm run solve [-- <from> <to>]` re-solve every level and compare with the recorded min pushes / steps (vitest re-solves a sample only) · `npm run sqlrows` the `_box_level_count` lines for a new migration · `npm run pgcheck -- <pg folder>` runs every migration on PGlite and checks state/start/finish/ranking/themes/grants (`<pg folder>` has `@electric-sql/pglite` ≥ 0.4 installed).
-- Dev: `?local=1` (+ `&stage=37`, `&coins=500`, `&reset=1`, `&solve=1`, `&xmas=1`).
+Dev port **5305** (`npm run dev`, served at `/games/box/`).
+
+| Command | Does |
+| --- | --- |
+| `npm test` · `npm run build` | vitest · `tsc --noEmit` + vite build |
+| `npm run levels -- <n> [--dry] [--pools <dir>]` | Append n generated levels to `levels.ts` and bump `BOX_LEVELS` |
+| `npm run levels -- --pool <ch> <dir>/ch<ch>.json [count] [seed]` | Build a candidate pool for one chapter (late chapters are slow; run chapters in parallel, then `--pools <dir>`) |
+| `npm run solve [-- <from> <to>]` | Re-solve every level and compare with recorded min pushes / steps (vitest re-solves a sample only) |
+| `npm run sqlrows` | Prints the `_box_level_count()` lines for a new migration |
+| `npm run pgcheck -- <pg folder> [migrations folder]` | Runs every migration on PGlite and checks state/start/finish/ranking/themes/grants. `<pg folder>` has `@electric-sql/pglite` ≥ 0.4 installed |
+
+## Dev / test URL flags
+
+`?local=1` works only on the dev server or localhost: no login, progress and themes stay on the device (`siabox:local`), verified by the same `verifyRun`. No league.
+
+| Flag | Effect |
+| --- | --- |
+| `&stage=37` | Start local progress at that stage |
+| `&coins=500` | Local 해피코인 (theme buying) |
+| `&reset=1` | Wipe local progress |
+| `&solve=1` | Solver autoplays each stage (presentation check) |
+| `?xmas=1` | Old alias of `?special=xmas` in `shared/season.js` (December look) |
+| `?league=1` | Lobby banner link (not dev): opens the league confirm, then drops the flag |
+
+In local mode `window.__box` exposes `G`, `phase`, `stage`, `result`, `step(d)`, `undo`, `restart`, `startRun`.
+
+Device storage: `siabox:pending:<uid>`, `siabox:league-pending:<uid>`, `siabox:resume:<who>`, `sia:box:theme|vibe|pad`.
+
+## Server
+
+- `box-finish` replays the player's current stage (or the admin test / league run's stage) with `verifyRun` and calls `box_finish_verified` (service role only) with `p_stats = runStats(level, verified)`. 4xx = rejected (the screen drops the record); 5xx = kept and resent.
+- **`BOX_RULES`** (now 1): bump when the same log gives a different result. **`BOX_LEVELS`** (now 2): bumped by `npm run levels` on every append. A device with older `BOX_LEVELS` is accepted (levels only append); a newer one is rejected (`new levels`).
+- **Never edit or reorder a shipped level.** Append only, then add a migration with the `npm run sqlrows` lines. `tests/sql.test.ts` checks the latest SQL count equals `LEVELS.length`.
+
+Latest definition of each SQL object:
+
+| Object | Migration |
+| --- | --- |
+| Tables `box_profiles` · `box_runs` · `box_weekly`, `_box_const`, `_box_pay_owed`, themes (`box_themes` · `box_buy_theme` · `box_set_theme` · `box_owned_themes` · `box_theme_pick` · `_box_theme_ids`) | `145_box.sql` |
+| `box_claim_owed()` | `150_box_pay_owed.sql` |
+| `_box_theme_price()` (40; 145 started at 50) | `175_coin_discount.sql` |
+| `box_start(p_stage default null)` (145 body + `_require_open('box')`) | `189_require_open.sql` |
+| `box_finish_verified(user, run, stage, steps, pushes, log, p_stats)` | `20261207094056_puzzle_league.sql` |
+| `_box_level_count()` (300) | `20261207112438_box_300_levels.sql` |
+| `box_state()`, views `box_ranking` · `box_weekly_ranking`, `box_weekly_last_top()` (admins left out) | `20261210133708_ranking_no_admin.sql` |
+| `puzzle_league_start`, `_pleague_stage` (box: stage 11 – min(60, count)) | `20261215051434_bls.sql` |
+| `_mission_const('box')` | redefined by every migration that adds a mission game; latest `20261223080556_hduel.sql` |
+
+Server checks in SQL (`_box_const` = `LIMITS` in `src/net/api.ts`): own run, not finished, started < 24 h ago, elapsed ≥ steps × 0.08 s. `box_start` reuses an unfinished run of the same stage only if younger than 12 h (`REUSE_HOURS`), and deletes unfinished runs older than 2 days. `p_stage` is admin-only (test run: no progress, ranking, coins or missions).
+
+## Invariants and gotchas
+
+- The engine is pure and has no randomness: same level + same log = same result. Server verification rests on that.
+- `run` null in a finish = the device played on after an unsent earlier clear. The server then takes the current stage and checks time since the last server-started run ≥ (its steps + run-null steps since + these steps) × 0.08 s.
+- A clear is kept on the device **before** the clear animation. Unsent clears are resent in stage order on the next `state()` / `start()` / `finish()`. While some are unsent, `start()` opens the next stage on the device (`offline: true`, sent with `runId: null`). Once a kept clear is rejected, later run-null clears are dropped too (`lost`).
+- [이어서] moves are replayed only when `box_start` returns the same run id (`resumeFits`). A new run id has a new start time, so replayed moves would trip `too fast`.
+- The device enforces `logCap` (notice at 90 %, no more moves at the cap) so a real clear is never rejected as `bad log`.
+- 해피코인: 1 per first clear via `_grant_sia_coin(user, 'box', 'stage:<n>')`, so the shared 15-second / 100-a-day limits apply. Missed coins are paid by `_box_pay_owed` from `box_start` / `box_finish_verified` only — **never from `box_state`** (frequent calls would block every game's coins), and not on admin test runs. After all levels are cleared `box_start` raises, so the home screen calls `box_claim_owed()` through `createOwedClaimer` (`src/net/owed.ts`): only while home is visible, at most once per 60 s, stopping at `owed` 0 or after 2 misses.
+- League run = a test run with `league: true` (`makeReport` → `test` + `league`, finished through `box-finish`). The result's `stage` / `cleared` are normal progress and are not applied. Its moves live under `<who>:league` in `resume.ts`, its unsent record in `siabox:league-pending:<uid>` — never mixed with the normal slots. The HUD clock is display only; the server measures time.
+- Stuck warning uses **dead squares** (`stuckBoxes(st, 'dead', deadSquares(board))`, cached per board), not corners only: corner-only missed 32 % of a novice bot's hopeless states on stages 1–30 (2026-12-10 review). Screen only, no rule.
+- Theme ids and price live in `src/ui/theme-data.ts` and must equal `_box_theme_ids()` / the latest `_box_theme_price()` (`tests/sql.test.ts`).
+- Spirit art and the spirit yard are imported from `games/pang` at build time. Changing pang's spirits changes this game.
+- Juice (2026-12-24: clear ring / flash / shake, HUD number pop, result confetti and count-up) is presentation only and follows `prefers-reduced-motion` (`REDUCED` in `fx.ts`).
+- Playwright: never put an endless transform animation on a clickable element (it never becomes "stable"). The ↩️ pulse is a ring on `.btn.nudge::after`, not the button itself.
+
+## Ship together
+
+- New levels: `levels.ts` + `BOX_LEVELS` + a new `_box_level_count()` migration + `box-finish` deploy + the site build.
+- Rule change: `BOX_RULES` + `box-finish` deploy + the site build.
+- Mission table change: `_shared/box/missions.ts` + a new `_mission_const` migration (`tests/missions.test.ts`).
