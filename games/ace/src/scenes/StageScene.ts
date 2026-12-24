@@ -461,11 +461,31 @@ export class StageScene extends Phaser.Scene {
         cam.shake(240, 0.015);
         this.hitStop(STOP.part);
         break;
-      case 'phase':
+      case 'phase': {
         cam.flash(220, 255, 248, 232);
+        // 보스가 다음 단계로: 고리가 퍼지고 불꽃이 튀며 화면이 흔들린다 (가벼운 화면에서는 뺀다)
+        const b = this.sim.boss;
+        if (b && !this.lite) {
+          cam.shake(280, 0.012);
+          this.spawnFx('ring', b.x, b.y, 0.4, 5.5, 32);
+          this.spawnFx('ring', b.x, b.y, 0.2, 3, 22);
+          for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + Math.random() * 0.4; this.spawnFx('spark', b.x + Math.cos(a) * 64, b.y + Math.sin(a) * 64, 1.4, 3.8, 16 + i); }
+        }
         break;
+      }
       case 'bossDown': {
-        for (let i = 0; i < 8; i++) this.spawnFx('boom', e.x + (i % 4 - 1.5) * 70, e.y + (i < 4 ? -40 : 50), 0.5, 1.8, 30 + i * 4);
+        if (this.lite) for (let i = 0; i < 8; i++) this.spawnFx('boom', e.x + (i % 4 - 1.5) * 70, e.y + (i < 4 ? -40 : 50), 0.5, 1.8, 30 + i * 4);
+        else {
+          // 한꺼번에가 아니라 몸 여기저기서 차례로 터지고, 마지막에 크게 한 번
+          const n = e.mid ? 7 : 11;
+          for (let i = 0; i < n; i++) this.time.delayedCall(i * 80, () => {
+            const bx = e.x + (Math.random() - 0.5) * 230, by = e.y + (Math.random() - 0.5) * 150;
+            this.spawnFx('boom', bx, by, 0.5, 1.5 + Math.random() * 0.9, 28);
+            for (let k = 0; k < 3; k++) { const a = Math.random() * Math.PI * 2; this.spawnFx('spark', bx + Math.cos(a) * 36, by + Math.sin(a) * 36, 1.2, 3, 14 + k * 2); }
+            if (i % 3 === 2) real.shake(110, 0.008);
+          });
+          this.time.delayedCall(n * 80 + 60, () => { this.spawnFx('boom', e.x, e.y, 0.8, 3.4, 36); this.spawnFx('ring', e.x, e.y, 0.5, 8.5, 46); });
+        }
         this.spawnFx('ring', e.x, e.y, 0.5, 6, 40);
         this.floatText(e.x, e.y, '+' + e.score.toLocaleString(), true);
         cam.shake(e.mid ? 550 : 800, e.mid ? 0.019 : 0.026);
@@ -611,14 +631,16 @@ export class StageScene extends Phaser.Scene {
       const glow = alive && b.state === 'fight' ? this.bossGlow : 0, hitNow = glow > 0;
       // 떨림: 보스 4~5px (가벼운 화면 2px)
       const jit = hitNow ? (this.lite ? (glow & 1 ? 2 : -2) : (glow & 1 ? 5 : -4)) : 0;
-      this.bossImg.setVisible(true).setPosition(b.x + jit, b.y);
+      // 숨 쉬듯 아래위로 살짝 (그림만 — 맞는 범위는 그대로. 가벼운 화면에서는 뺀다)
+      const bob = this.lite ? 0 : Math.sin(this.time.now / 520) * 3;
+      this.bossImg.setVisible(true).setPosition(b.x + jit, b.y + bob);
       if (hitNow) this.bossImg.setTint(0xffe4ea); else if (this.bossImg.isTinted) this.bossImg.clearTint();
       if (this.bossFlash.frame.name !== key) this.bossFlash.setFrame(key);
-      this.bossFlash.setVisible(hitNow).setPosition(b.x + jit, b.y).setAlpha(0.3 + 0.42 * (glow / HIT_GLOW));
+      this.bossFlash.setVisible(hitNow).setPosition(b.x + jit, b.y + bob).setAlpha(0.3 + 0.42 * (glow / HIT_GLOW));
       for (let i = 0; i < this.partImgs.length; i++) {
         const p = b.parts[i], im = this.partImgs[i];
-        if (!p || p.alive) { if (p && p.flash > 0) im.setFrame('spark').setVisible(true).setPosition(b.x + p.x, b.y + p.y).setScale(p.r / 8).setAlpha(0.6); else im.setVisible(false); continue; }
-        im.setFrame('partBroken').setVisible(true).setPosition(b.x + p.x, b.y + p.y).setScale((p.r * 2) / 60).setAlpha(1);
+        if (!p || p.alive) { if (p && p.flash > 0) im.setFrame('spark').setVisible(true).setPosition(b.x + p.x, b.y + p.y + bob).setScale(p.r / 8).setAlpha(0.6); else im.setVisible(false); continue; }
+        im.setFrame('partBroken').setVisible(true).setPosition(b.x + p.x, b.y + p.y + bob).setScale((p.r * 2) / 60).setAlpha(1);
       }
     } else if (this.bossImg.visible) {
       this.bossImg.setVisible(false);
