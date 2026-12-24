@@ -23,6 +23,8 @@ const FAILS: Record<string, string> = {
   'no entry': '오늘 횟수를 다 썼어요', locked: '아직 열리지 않았어요', 'bag full': '가방이 가득 찼어요. 캐릭터나 장비를 정리해 주세요', 'max level': '더 올릴 수 없어요',
   'not ready': '아직 조건이 안 됐어요', 'bad material': '재료로 쓸 수 없어요', 'same char': '같은 캐릭터는 한 팀에 한 명만', 'empty team': '팀에 한 명은 있어야 해요',
   already: '이미 받았어요', nothing: '받을 것이 없어요', 'need starter': '먼저 기사를 골라 주세요', 'no run': '진행 중인 전투가 없어요', 'no pick': '선택권이 없어요',
+  ended: '끝난 이벤트예요', 'bad coupon': '없는 쿠폰이에요', 'coupon used': '이미 쓴 쿠폰이에요. 우편함을 확인해 주세요', 'coupon expired': '기간이 지난 쿠폰이에요',
+  'coupon ended': '모두 소진된 쿠폰이에요', 'coupon wait': '여러 번 틀렸어요. 10분 뒤에 다시 해 주세요',
   'game closed': '지금은 닫혀 있는 게임이에요', 'need login': '다시 로그인해 주세요', conflict: '다른 기기에서 바뀌었어요. 다시 해 주세요', 'no char': '없는 캐릭터예요', 'no gear': '없는 장비예요',
 };
 let toastT = 0;
@@ -129,12 +131,13 @@ export function onSeg(root: ParentNode, name: string, f: (id: string) => void): 
 }
 export const CUR: Record<string, { name: string; img: string }> = {
   dia: { name: '다이아', img: icon('dia') }, gold: { name: '골드', img: ITEM.coin }, exp: { name: '경험치 물약', img: ITEM.potion_small }, stone: { name: '강화석', img: icon('stone') },
-  tc: { name: '캐릭터 뽑기권', img: icon('tc') }, tg: { name: '장비 뽑기권', img: icon('tg') }, hsel: { name: '영웅 선택권', img: icon('hsel') }, sia: { name: '해피코인', img: icon('happycoin') },
+  tc: { name: '캐릭터 뽑기권', img: icon('tc') }, tg: { name: '장비 뽑기권', img: icon('tg') }, hsel: { name: '영웅 선택권', img: icon('hsel') }, pick: { name: '전설 보스 선택권', img: icon('hsel') }, sia: { name: '해피코인', img: icon('happycoin') },
 };
 export const cur = (k: string, v: number | string): string => `<span class="cv"><img alt="${CUR[k].name}" src="${CUR[k].img}" />${typeof v === 'number' ? num(v) : v}</span>`;
 /** 큰 보상 칸 (출석 · 패스 · 신규 7일): 그림 위에 수 */
 export function rewardTiles(r: Reward): string {
   const out: string[] = [];
+  if (r.pick) out.push(`<span class="rt g2"><img alt="${CUR.pick.name}" src="${CUR.pick.img}" /><b>전설 ${r.pick}</b></span>`);
   for (const k of ['dia', 'gold', 'exp', 'stone', 'tc', 'tg', 'hsel'] as const) if (r[k]) out.push(`<span class="rt"><img alt="${CUR[k].name}" src="${CUR[k].img}" /><b>${r[k]! >= 10000 ? num(r[k]! / 1000) + 'k' : num(r[k]!)}</b></span>`);
   for (const g of r.gear ?? []) out.push(`<span class="rt"><img alt="${GEAR[g].name}" src="${ITEM[GEAR[g].art]}" /><b>1</b></span>`);
   for (const c of r.chars ?? []) out.push(`<span class="rt"><img alt="${CHAR[c].name}" src="${faceOf(c)}" /><b>1</b></span>`);
@@ -142,6 +145,7 @@ export function rewardTiles(r: Reward): string {
 }
 export function rewardHtml(r: Reward): string {
   const out: string[] = [];
+  if (r.pick) out.push(`<span class="cv g2"><img alt="${CUR.pick.name}" src="${CUR.pick.img}" />전설 선택권 ${r.pick}</span>`);
   for (const k of ['dia', 'gold', 'exp', 'stone', 'tc', 'tg', 'hsel'] as const) if (r[k]) out.push(cur(k, r[k]!));
   for (const g of r.gear ?? []) out.push(`<span class="cv g${GEAR[g].grade}"><img alt="" src="${ITEM[GEAR[g].art]}" />${GEAR[g].name}</span>`);
   for (const c of r.chars ?? []) out.push(`<span class="cv"><img alt="" src="${faceOf(c)}" />${CHAR[c].name}</span>`);

@@ -8,7 +8,7 @@ import {
 } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { LOCAL_MODE } from '../net/local';
 import { ELEM_CSS, KEY_PIC, UI, bgOf, faceOf } from '../battle/looks';
-import { $, calm, CUR, G, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStatHtml, gotToast, gradeName, gearGradeName, hideToast, ic, icon, num, onSeg, pop, rewardTiles, roleTag, seg, showToast, strongIcons, title, type Deps } from './core';
+import { $, calm, CUR, G, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStatHtml, gotToast, gradeName, gearGradeName, hideToast, ic, icon, num, onSeg, pop, rewardHtml, rewardTiles, roleTag, seg, showToast, strongIcons, title, type Deps } from './core';
 import { SETTINGS, setSetting } from '../settings';
 import { bindTapSpark, confetti, roll, shakeApp } from './fx';
 import { bindBattle, fight, inBattle, playStory } from './fight';
@@ -45,7 +45,7 @@ function drawTop(): void {
   $('#attendBtn .dot').classList.toggle('hidden', !d.attend);
   $('#tabTeam .dot').classList.toggle('hidden', !d.fuse);
   $('#tabGacha .dot').classList.toggle('hidden', !d.pick);
-  $('#tabMore .dot').classList.toggle('hidden', !(d.mission || d.ach || d.dex || d.pass || d.newbie));
+  $('#tabMore .dot').classList.toggle('hidden', !(d.mission || d.ach || d.dex || d.pass || d.newbie || d.event));
 }
 function draw(): void {
   drawTop();
@@ -139,7 +139,7 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
   const side = canSweep ? `<button class="btn big quiet" id="sw" type="button" aria-label="소탕">${ic('sweep')}소탕</button>` : dgSweep ? `<button class="btn big quiet" id="dgSw" type="button"${dgLeft <= 0 ? ' disabled' : ''}>${ic('sweep')}소탕</button>` : '';
   const p = pop(`${title(name, kind === 'tower' ? 'tower' : 'dungeon')}
     <div class="pstage" style="background-image:url('${bgOf(kind, id).far}')">
-      <div class="pinfo"><span class="chip">권장 Lv.${lv}</span><span class="waves" aria-label="적 ${f.waves.length}번">${'<i></i>'.repeat(f.waves.length)}</span>${f.boss ? '<span class="chip bossc">BOSS</span>' : ''}${kind === 'dg' ? `<span class="chip">오늘 ${dgLeft}회${isWeekend(s.day) ? ' · ×2' : ''}</span>` : ''}</div>
+      <div class="pinfo"><span class="chip">권장 Lv.${lv}</span><span class="waves" aria-label="적 ${f.waves.length}번">${'<i></i>'.repeat(f.waves.length)}</span>${f.boss ? '<span class="chip bossc">BOSS</span>' : ''}${kind === 'dg' ? `<span class="chip">오늘 ${dgLeft}회</span>${isWeekend(s.day) ? '<span class="rib x2">2배</span>' : ''}` : ''}</div>
       ${foes(f)}
     </div>
     ${f.rule ? `<p class="rule">${RULE_NOTE[f.rule]}</p>` : ''}
@@ -155,7 +155,7 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
   const sw = p.querySelector<HTMLElement>('#sw');
   if (sw) sw.onclick = () => sweepPop(id);
   const ds = p.querySelector<HTMLElement>('#dgSw');
-  if (ds) ds.onclick = async () => { const r = await call('dgSweep', [id, tier]); if (r) { gotToast(r.out.reward as never); prep(kind, id, tier); } };
+  if (ds) ds.onclick = async () => { const r = await call('dgSweep', [id, tier]); if (r) { gotToast(r.out.reward as never); if (r.out.x2) showToast('<span class="rib x2">주말 2배</span>' + rewardHtml(r.out.reward as never), 2200); prep(kind, id, tier); } };
 }
 const DG_REW = (): string[][] => [[CUR.gold.img], [CUR.exp.img], [CUR.stone.img, icon('armor')]];
 const lockIc = (): string => `<img class="lockic" alt="잠김" src="${icon('lock')}" />`;
@@ -174,12 +174,12 @@ function drawAdv(v: HTMLElement): void {
   } else if (advTab === 'dg') {
     const dOpen = dgOpen(s);
     const rew = DG_REW();
-    v.innerHTML = `${tabs}${!dOpen ? `<p class="locknote">${lockIc()}1-${K.dgOpen} 클리어 뒤 열려요</p>` : isWeekend(s.day) ? '<p class="rule soft">주말 · 모두 열림 · 보상 ×2</p>' : ''}${DG.map((d, i) => {
+    v.innerHTML = `${tabs}${!dOpen ? `<p class="locknote">${lockIc()}1-${K.dgOpen} 클리어 뒤 열려요</p>` : isWeekend(s.day) ? '<p class="rule soft">주말 이벤트 · 모두 열림 · 보상 2배</p>' : ''}${DG.map((d, i) => {
       const today = dgOpenToday(i, s.day);
       const left = dgMax(s, t) - s.dg.used[i];
       const on = dOpen && today;
       return `<button class="dgc${on ? '' : ' off'}" type="button" data-dg="${i}"${on ? '' : ' disabled'} style="background-image:url('${bgOf('dg', i).far}')"><img class="df" alt="" src="${faceOf(d.boss)}" />
-        <span class="dt"><b>${d.name}</b><span class="dr">${rew[i].map((u) => `<img alt="" src="${u}" />`).join('')}</span></span>
+        <span class="dt"><b>${d.name}${on && isWeekend(s.day) ? '<em class="rib x2">2배</em>' : ''}</b><span class="dr">${rew[i].map((u) => `<img alt="" src="${u}" />`).join('')}</span></span>
         <span class="dn">${!dOpen ? lockIc() : today ? `<b>${left}</b>/${dgMax(s, t)}` : `<small>${d.days.map((x) => '일월화수목금토'[x]).join(' · ')}</small>`}</span></button>`;
     }).join('')}`;
     for (const b of v.querySelectorAll<HTMLElement>('[data-dg]')) b.onclick = () => {

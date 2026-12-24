@@ -8,9 +8,14 @@
  * 출력 { state, now, out, sia }: now = 서버 시각(ms), out = 이번 동작의 결과(뽑은 것 · 보상), sia = 지갑의 해피코인.
  * 규칙이 거절하면 400 { error: '<글자>' }, 로그인 안 됨 401, 서버 문제 5xx.
  * 기기가 보내는 것은 '무엇을 눌렀나'와 전투 입력 기록뿐이다 — 뽑기 결과 · 재화 · 보상은 모두 여기서 정한다.
+ *
+ * 이벤트 (*_hsummon_events.sql): hsummon_load 가 주는 기간 설정(ev)을 규칙에 넘기고, 규칙이 상태(evc)에 적는다.
+ * 쿠폰('coupon', args[0] = 글자): hsummon_coupon_redeem 이 글자 · 기간 · 한 번만 · 전체 횟수 · 틀린 입력 제한을 확인하고 서버 우편을 넣는다.
+ *   그 뒤 여느 동작처럼 읽기 → 규칙 → 저장을 돌면 우편이 게임 우편함에 들어간다 (저장이 실패해도 우편은 남아 다음 읽기에 온다 — 두 번은 없다).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { RuleError, cleanState, isAction, newState, runAction } from '../_shared/hsummon/rules.ts';
+import { couponCode } from '../_shared/hsummon/events.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -42,6 +47,19 @@ Deno.serve(async (req) => {
     const args = Array.isArray(body?.args) ? body.args.slice(0, 4) : [];
     if (!isAction(action)) return json({ error: 'bad action' }, 400);
 
+    const extra: Record<string, unknown> = {};
+    if (action === 'coupon') {
+      const code = couponCode(args[0]);
+      const { data: used, error: useErr } = await sb.rpc('hsummon_coupon_redeem', { p_user: userId, p_code: code || String(args[0] ?? '').slice(0, 40) });
+      if (useErr) {
+        if (useErr.message === 'need login') return json({ error: 'need login' }, 401);
+        if (useErr.message === 'game closed') return json({ error: 'game closed' }, 400);
+        throw new Error(useErr.message);
+      }
+      if (!used?.ok) return json({ error: typeof used?.error === 'string' ? used.error : 'bad coupon' }, 400);
+      extra.coupon = String(used.title ?? '');
+    }
+
     for (let attempt = 0; attempt < 4; attempt++) {
       const { data: loaded, error: loadErr } = await sb.rpc('hsummon_load', { p_user: userId });
       if (loadErr) {
@@ -56,7 +74,7 @@ Deno.serve(async (req) => {
       let r;
       try {
         const before = loaded.state ? cleanState(loaded.state, now) : newState(now);
-        r = runAction(before, action, args, { now, rnd, sia, inbox: Array.isArray(loaded.inbox) ? loaded.inbox : [] });
+        r = runAction(before, action, args, { now, rnd, sia, inbox: Array.isArray(loaded.inbox) ? loaded.inbox : [], ev: loaded.ev ?? null });
       } catch (e) {
         if (e instanceof RuleError) return json({ error: e.message }, 400);
         throw e;
@@ -75,7 +93,7 @@ Deno.serve(async (req) => {
         if (saveErr.message === 'no coins') return json({ error: 'no coins' }, 400);
         throw new Error(saveErr.message);
       }
-      return json({ state: r.state, now, out: r.out, sia: Number(saved?.sia) || 0 });
+      return json({ state: r.state, now, out: { ...r.out, ...extra }, sia: Number(saved?.sia) || 0 });
     }
     return json({ error: 'busy' }, 503);
   } catch (e) {

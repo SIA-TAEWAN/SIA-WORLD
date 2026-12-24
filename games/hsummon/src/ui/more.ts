@@ -8,6 +8,7 @@ import { $, CUR, G, call, charCard, cur, elDot, esc, flash, gotToast, ic, icon, 
 import { UI, bgOf } from '../battle/looks';
 import { playStory } from './fight';
 import { SETTINGS, setSetting, type Settings } from '../settings';
+import { openCoupon, openEvents } from './events';
 
 const got = (r: { out: Record<string, unknown> } | null): void => { if (r) { flash(); gotToast(r.out.reward as Reward); } };
 const bar = (v: number, max: number, text = ''): string => `<div class="pbar${text ? ' txt' : ''}"><i style="width:${Math.min(100, (v * 100) / Math.max(1, max))}%"></i>${text ? `<b>${text}</b>` : ''}</div>`;
@@ -15,7 +16,7 @@ const lockIc = (): string => `<img class="lockic" alt="잠김" src="${icon('lock
 /** 받을 것이 있는 줄의 오른쪽 끝: 받을 수 있으면 '받기', 받았으면 체크, 아니면 아무것도 없다 */
 const state = (ready: boolean, done: boolean): string => (done ? '<i class="chk on" aria-label="받음"></i>' : ready ? '<span class="claim">받기</span>' : '');
 /** 보상 줄 하나 (누르면 받는다 — 받을 수 있을 때만 눌린다) */
-const taskRow = (attr: string, name: string, v: number, need: number, rew: string, ready: boolean, done: boolean): string =>
+export const taskRow = (attr: string, name: string, v: number, need: number, rew: string, ready: boolean, done: boolean): string =>
   `<button class="row plate task${ready ? ' ready' : ''}${done ? ' done' : ''}" type="button" ${attr}${ready ? '' : ' disabled'}><span><b>${name}</b>${bar(v, need, Math.min(v, need) + '/' + need)}</span><span class="rw">${rew}</span>${state(ready, done)}</button>`;
 const allBtn = (on: boolean): string => `<button class="btn gold big" id="all" type="button"${on ? '' : ' disabled'}>모두 받기</button>`;
 
@@ -174,6 +175,7 @@ export function drawMore(v: HTMLElement): void {
   const nb = newbieDay(s, G.d.api.now()) <= K.newbieDays && s.nb.length < 7;
   const item = (id: string, img: string, name: string, badge = '', dot = false, cls = ''): string => `<button class="tile ${cls}${dot ? ' ready' : ''}" type="button" id="${id}"><img alt="" src="${img}" /><b>${name}</b>${badge ? `<small>${badge}</small>` : ''}${dot ? '<i class="dot"></i>' : ''}</button>`;
   v.innerHTML = `<div class="vhead" aria-hidden="true" style="background-image:url('${UI.hd_more ?? ''}')"></div><div class="tiles">${[
+    item('mEvent', icon('box_legendary'), '이벤트', '', d.event, 'gold'),
     item('mMission', icon('quest'), '미션', '', d.mission, 'gold'),
     nb ? item('mNewbie', icon('new'), '신규 7일', '', d.newbie, 'green') : '',
     item('mPass', icon('pass'), '시즌 패스', 'Lv.' + passLevel(s), d.pass, 'gold'),
@@ -181,10 +183,12 @@ export function drawMore(v: HTMLElement): void {
     item('mDex', icon('dex'), '도감', String(dexCount(s)), d.dex, 'blue'),
     item('mRank', icon('rank'), '랭킹', '', false, 'blue'),
     item('mStory', icon('story'), '이야기', s.story.length + '/21', false, 'purple'),
+    item('mCoupon', icon('box_epic'), '쿠폰'),
     item('mHelp', icon('skill'), '도움말'),
     item('mSound', icon('settings'), '설정'),
   ].join('')}</div>${LOCAL_MODE ? `<p class="hint">테스트 모드 · 이 기기에만 저장 · 해피코인 ${num(G.sia)} (시험용)</p>` : ''}`;
   const on = (id: string, f: () => void): void => { const b = v.querySelector<HTMLElement>(id); if (b) b.onclick = f; };
   on('#mMission', missions); on('#mNewbie', newbie); on('#mPass', pass); on('#mAch', achievements); on('#mDex', dex);
+  on('#mEvent', openEvents); on('#mCoupon', openCoupon);
   on('#mRank', () => G.d.openRanking()); on('#mStory', stories); on('#mHelp', help); on('#mSound', settings);
 }

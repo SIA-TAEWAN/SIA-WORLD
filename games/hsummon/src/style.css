@@ -413,6 +413,24 @@ button.cc:active { transform: scale(.95); }
 .att.big { border-color: #b79ae0; background: var(--t-gacha); }
 .att.done { background: var(--off); border-color: var(--mute); } .att.done img, .att.done b { opacity: .35; } .att .chk { position: absolute; left: 50%; top: 50%; margin: -8px 0 0 -10px; }
 .att.now { border-color: var(--gold); box-shadow: 0 0 0 1.5px var(--gold), 0 0 10px rgba(var(--glow), .9); background: var(--t-reward); }
+/* 이벤트 (ui/events.ts): 목록의 카드 · 오픈 기념 출석 7칸 · 순위 보상 줄 · 2배 딱지 · 쿠폰 입력 */
+.evrow { min-height: 64px; } .evrow > .arr { border-left-color: var(--dim); } .evrow small { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; } .evrow small .cv { font-weight: 700; color: var(--ink); } .evrow small .cv img { width: 15px; height: 15px; }
+.evrow .rib, .evprize .rib { flex: none; }
+.evprize { min-height: 52px; padding: 6px 12px 6px 8px; } .evprize .rw .cv { font-size: 16px; } .evprize .rw .cv img { width: 22px; height: 22px; } .evprize .rw.left .ic { width: 26px; height: 26px; }
+.rib.x2 { background: var(--red); color: #fff; font-style: normal; font-size: 12px; padding: 2px 9px; white-space: nowrap; }
+.dgc .dt b .rib.x2 { margin-left: 6px; vertical-align: 2px; }
+.rewbox .rib.x2 { display: table; margin: 0 auto 8px; }
+.toast .rib.x2 { margin-right: 8px; }
+.ev7 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.evd { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; min-height: 84px; padding: 20px 2px 6px; border-radius: 12px; background: var(--raised); border: 2px solid var(--line); }
+.evd > small { position: absolute; left: 7px; top: 3px; font-size: 11.5px; color: var(--dim); font-weight: 700; }
+.evd .rt { min-width: 0; padding: 0; border: 0; background: none; } .evd .rt img { width: 34px; height: 34px; } .evd .rt b { font-size: 12.5px; }
+.evd.last { grid-column: span 2; border-color: #d9a53a; background: var(--t-reward); } .evd.last .rt img { width: 40px; height: 40px; } .evd.last .rt b { font-size: 13.5px; color: var(--goldink); }
+.evd.done { background: var(--off); border-color: var(--mute); } .evd.done .rts { opacity: .35; } .evd .chk { position: absolute; left: 50%; top: 50%; margin: -6px 0 0 -10px; }
+.evd.now { border-color: var(--gold); box-shadow: 0 0 0 1.5px var(--gold), 0 0 10px rgba(var(--glow), .9); background: var(--t-reward); }
+.rt.g2 { border-color: #d9a53a; background: var(--t-reward); } .rt.g2 b { color: var(--goldink); }
+.codein { -webkit-user-select: text; user-select: text; width: 100%; min-height: 52px; padding: 0 14px; border-radius: 14px; border: 2px solid var(--line2); background: var(--raised); color: var(--ink); font: 700 18px/1 inherit; font-family: inherit; letter-spacing: 1.5px; text-align: center; text-transform: uppercase; outline: none; box-shadow: inset 0 2px 0 var(--sunk); }
+.codein::placeholder { color: var(--dim); font-weight: 400; letter-spacing: 0; font-size: 15px; } .codein:focus { border-color: var(--gold); box-shadow: 0 0 0 1.5px var(--gold); }
 .passwrap { max-height: 52dvh; overflow-y: auto; border-radius: 12px; border: 2px solid var(--line); background: var(--raised); }
 /* 더 내려갈 수 있다는 표시: 아래쪽에 옅은 그림자 (끝까지 내리면 사라진다) */
 .passwrap { background: linear-gradient(transparent, var(--raised) 70%) center bottom / 100% 28px no-repeat local, linear-gradient(transparent, rgba(var(--dk), .22)) center bottom / 100% 12px no-repeat scroll, var(--raised); }
