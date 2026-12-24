@@ -4,14 +4,9 @@
  * 이 컨테이너의 위치 = 발 가운데. 각도는 오른쪽을 보는 그림 기준, +각도 = 시계 방향 (화면 y 가 아래로 커진다).
  */
 import Phaser from 'phaser';
-import RIGS from '../data/rigs.gen.json';
+import { DATA, registerRigs, type Extra, type Part, type RigData } from './rig-data';
 
-interface Part { name: string; parent: string; z: number; pivot: number[]; offset: number[]; sole?: number[]; toe?: number; heel?: number }
-interface Extra { name: string; frame: string; bone: string; pos: number[]; z: number; grip?: number[]; scale?: number | number[]; rot?: number; weapon?: boolean; sway?: number; bob?: number; modulate?: string }
-interface RigData { size: number[]; scale: number; frames: Record<string, number[]>; parts: Part[]; extras: Record<string, Extra[]> }
-const DATA = RIGS as unknown as Record<string, RigData>;
-/** 다른 게임이 제 뼈대를 더한다 (같은 모양의 rigs.gen.json) */
-export function registerRigs(extra: unknown): void { Object.assign(DATA, extra as Record<string, RigData>); }
+export { registerRigs };
 
 export type AttackKind = 'slash' | 'thrust' | 'slam' | 'cast' | 'combo' | 'spin';
 const ATTACK_TIMES: Record<AttackKind, number> = { slash: 0.34, thrust: 0.34, slam: 0.46, spin: 0.44, cast: 0.5, combo: 0.5 };

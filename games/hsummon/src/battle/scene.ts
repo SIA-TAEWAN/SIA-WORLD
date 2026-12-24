@@ -3,12 +3,12 @@
  * 왼쪽이 내 팀, 오른쪽이 적. 앞줄이 가운데 쪽.
  */
 import Phaser from 'phaser';
-import type { Elem } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { CHAR, type Elem } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import type { BU, Battle, Ev } from '../../../../supabase/functions/_shared/hsummon/battle.ts';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 import { guardGl } from '../../../../shared/gl-guard.js';
 import { KnightRig, cutRigTexture, rigTexture, type AttackKind } from '../../../idle/src/battle/rig';
-import { ELEM_COLOR, FXA, FX_ELEM, RIG_URL, allBgUrls, allUnitUrls, lookOf, poseOf, type Bg } from './looks';
+import { ELEM_COLOR, FXA, FX_ELEM, RIG_URL, lookOf, poseOf, type Bg } from './looks';
 
 import { calm } from '../settings';
 const FONT = 'Pretendard, sans-serif';
@@ -19,7 +19,8 @@ const ST_COLOR: Record<string, string> = { burn: '#ff9d5c', poison: '#c88bff', s
 
 export interface ViewHooks { sfx(name: string): void; tap(i: number): void; cutin(u: BU, name: string): Promise<void> }
 export interface BattleView {
-  begin(b: Battle, bg: Bg): Promise<void>;
+  /** units = 이 전투에 나오는 캐릭터 전부 (내 팀 + 모든 웨이브): 그 그림만 받는다 */
+  begin(b: Battle, bg: Bg, units: { c: string; st: number }[]): Promise<void>;
   play(evs: Ev[]): Promise<void>;
   setSpeed(n: number): void;
   /** 고를 수 있는 대상을 표시한다 (null = 끔) */
@@ -27,7 +28,14 @@ export interface BattleView {
   /** 지금 차례인 유닛 표시 */
   focus(i: number | null): void;
   stop(): void;
+  /** 전투 화면이 닫혔다: 그리기를 멈춘다 (메뉴에 있는 동안 배터리 · 발열을 아낀다). begin 이 다시 깨운다 */
+  rest(): void;
 }
+/** 고유 필살기 그림이 있는 기사 */
+const ULT_FX: Record<string, string> = { k_fire: 'ult_phoenix', k_water: 'ult_deluge', k_earth: 'ult_gaia', k_wind: 'ult_tempest' };
+/** 어느 전투에나 쓰는 이펙트 */
+const FX_COMMON = ['rune_circle', 'ring', 'crit', 'smoke', 'star', 'water_heal', 'earth_shield'];
+const FX_PER_ELEM = ['burst', 'bolt', 'slash', 'pillar', 'ring'];
 
 class UnitView {
   root: Phaser.GameObjects.Container;
@@ -181,11 +189,33 @@ class BattleScene extends Phaser.Scene {
   speed = 1;
   constructor(private hooks: ViewHooks) { super('battle'); }
 
-  preload(): void {
-    for (const [k, u] of Object.entries(RIG_URL)) this.load.image(rigTexture(k), u);
-    for (const [k, u] of Object.entries(FXA)) this.load.image('fx:' + k, u);
-    for (const u of allUnitUrls()) this.load.image(u, u);
-    for (const u of allBgUrls()) this.load.image(u, u);
+  /**
+   * 이 전투에 쓰는 그림만 받는다 (전에는 첫 전투 앞에 41종 · 모든 배경 · 모든 이펙트 약 7MB 를 다 받았다).
+   * 이미 받은 것은 건너뛰므로 같은 지역을 이어서 돌면 받을 것이 없다. 못 받은 그림이 있어도 전투는 시작한다 (그 자리는 빈 그림).
+   */
+  ensure(units: { c: string; st: number }[], bg: Bg): Promise<void> {
+    const want = new Map<string, string>();
+    const fx = (k: string): void => { const u = FXA[k]; if (u) want.set('fx:' + k, u); };
+    for (const k of FX_COMMON) fx(k);
+    const rigs = RIG_URL as Record<string, string>;
+    for (const s of units) {
+      const d = CHAR[s.c];
+      if (!d) continue;
+      const look = lookOf(s.c, Math.min(s.st, d.kind === 'mob' ? 3 : 4));
+      if (look.rig && rigs[look.rig]) want.set(rigTexture(look.rig), rigs[look.rig]);
+      else if (look.img) want.set(look.img, look.img);
+      for (const p of ['hit', 'hurt'] as const) { const u = poseOf(s.c, p, Math.min(s.st, 3)); if (u) want.set(u, u); }
+      for (const k of FX_PER_ELEM) fx(FX_ELEM[d.elem] + '_' + k);
+      if (ULT_FX[s.c]) fx(ULT_FX[s.c]);
+    }
+    for (const u of [bg.far, bg.ground]) if (u) want.set(u, u);
+    const todo = [...want].filter(([k]) => !this.textures.exists(k));
+    if (!todo.length) return Promise.resolve();
+    return new Promise((ok) => {
+      for (const [k, u] of todo) this.load.image(k, u);
+      this.load.once(Phaser.Loader.Events.COMPLETE, () => ok());
+      this.load.start();
+    });
   }
   create(): void {
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.down(p));
@@ -331,7 +361,7 @@ class BattleScene extends Phaser.Scene {
           if (e.a === 2) {
             await this.hooks.cutin(s.u, e.name);
             const el = FX_ELEM[s.u.elem];
-            const ult: Record<string, string> = { k_fire: 'ult_phoenix', k_water: 'ult_deluge', k_earth: 'ult_gaia', k_wind: 'ult_tempest' };
+            const ult = ULT_FX;
             const side = s.u.side === 0 ? 0.75 : 0.25;
             this.fx(ult[s.u.c] ?? el + '_pillar', this.W * side, this.H * 0.55, this.H * 0.9, ult[s.u.c] ? null : ELEM_COLOR[s.u.elem], 700);
             this.fx(el + '_ring', this.W * side, this.H * 0.7, this.W * 0.8, ELEM_COLOR[s.u.elem], 600);
@@ -432,11 +462,17 @@ export function createBattleView(parent: HTMLElement, hooks: ViewHooks): BattleV
   window.addEventListener('resize', fit);
   let stopped = false;
   return {
-    begin: (b, bg) => new Promise((ok) => { stopped = false; fit(); scene.when(() => { scene.setup(b, bg); ok(); }); }),
+    begin: (b, bg, units) => new Promise((ok) => {
+      stopped = false;
+      game.loop.wake();
+      fit();
+      scene.when(() => void scene.ensure(units, bg).then(() => { scene.setup(b, bg); ok(); }));
+    }),
     play: (evs) => (stopped ? Promise.resolve() : scene.run(evs)),
     setSpeed: (n) => { scene.speed = n; },
     mark: (ids) => scene.markIds(ids),
     focus: (i) => scene.focusId(i),
     stop: () => { stopped = true; },
+    rest: () => { game.loop.sleep(); },
   };
 }

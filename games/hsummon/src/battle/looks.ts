@@ -8,7 +8,7 @@ import { CHAR, type Elem } from '../../../../supabase/functions/_shared/hsummon/
 
 const url = (g: Record<string, string>): Record<string, string> =>
   Object.fromEntries(Object.entries(g).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1).replace(/\.(webp|png)$/, ''), v]));
-const MOB = url(import.meta.glob('../../../idle/public/art/mobs/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+const MOB = url(import.meta.glob(['../../../idle/public/art/mobs/*.webp', '!**/*_wind.webp'], { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 const OWN = url(import.meta.glob('../../public/art/units/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 /** 이 게임의 아이콘 · 키 그림 (public/art/ui): 다이아 · 뽑기권 · 탭 · 상점 물건 (ASSETS.md) */
 export const UI = url(import.meta.glob('../../public/art/ui/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
@@ -17,7 +17,7 @@ export const KEY_PIC = import.meta.env.BASE_URL + 'art/ui/key.webp';
 export const FXA = url(import.meta.glob('../../../idle/public/art/fx/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 export const ITEM = url(import.meta.glob('../../../idle/public/art/items/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 export const SKILL_ICON = url(import.meta.glob('../../../idle/public/art/skills/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
-const FIELDS = url(import.meta.glob('../../../idle/public/art/fields/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+const FIELDS = url(import.meta.glob(['../../../idle/public/art/fields/*.webp', '!**/*_near.webp'], { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 /** 탑 · 천공의 성 전투 배경: 이 게임의 낮 그림 (public/art/ui/towerbg.webp), 없으면 해피듀얼의 탑 그림 */
 const TOWER = UI.towerbg ?? (Object.values(import.meta.glob('../../../hduel/public/art/fields/tower.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>)[0]) ?? '';
 export { ELEM_COLOR, ELEM_CSS, FX_ELEM, ICON, RIG_URL, awakenArt };
@@ -53,13 +53,4 @@ export function bgOf(kind: 'stage' | 'tower' | 'dg', id: number): Bg {
   if (region >= 7) return { far: TOWER, bright: !!UI.towerbg };
   return { far: FIELDS[region + '_far'], ground: FIELDS[region + '_ground'] };
 }
-export const allBgUrls = (): string[] => [...Object.values(FIELDS).filter((u) => !/_near/.test(u)), TOWER].filter(Boolean);
-/** 불러 둘 캐릭터 그림 주소 전부 (같은 주소는 한 번) */
-export function allUnitUrls(): string[] {
-  const set = new Set<string>();
-  for (const c of Object.keys(CHAR)) {
-    for (let st = 1; st <= 4; st++) { const l = lookOf(c, Math.min(st, CHAR[c].kind === 'mob' ? 3 : 4)); if (l.img) set.add(l.img); }
-    for (const p of ['hit', 'hurt'] as const) { const u = poseOf(c, p); if (u) set.add(u); }
-  }
-  return [...set];
-}
+
