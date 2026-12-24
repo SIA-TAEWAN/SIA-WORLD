@@ -94,7 +94,7 @@ describe('엽전과 판 결과', () => {
         expect(r.kills).toBeGreaterThan(killFloor(r.time) * 2);
       }
     }
-  }, 120000);
+  });
 
   it('처치 수 하한 (045): 요괴를 너무 적게 잡은 판은 정상 기록이어도 세지 않는다 (엽전 0, 기록·클리어·해금·누적·도감 없음)', () => {
     // 하한 = (생존 시간 − 120) × 1. 처음 2분은 하한이 없다
@@ -141,7 +141,7 @@ describe('엽전과 판 결과', () => {
         expect(worst).toBeGreaterThanOrEqual(0);
       }
     }
-  }, 120000);
+  });
 });
 
 describe('최고 기록', () => {
@@ -310,7 +310,7 @@ describe('도감', () => {
     expect(r.codex.bosses).toEqual(['bigDokkaebi']);
     expect(r.codex.weapons).toContain('claw');
     expect(r.codex.passives.length).toBeGreaterThan(0);
-  }, 60000);
+  });
 });
 
 describe('영구 강화', () => {

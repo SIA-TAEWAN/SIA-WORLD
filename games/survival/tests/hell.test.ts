@@ -164,7 +164,7 @@ describe('헬 모드의 판', () => {
       return JSON.stringify({ ...r, state: undefined, rng: r.state.rng, x: r.state.player.x, hp: r.state.player.hp });
     };
     expect(play()).toBe(play());
-  }, 60_000);
+  });
 });
 
 describe('헬 전용 보스 패턴', () => {
@@ -212,7 +212,7 @@ describe('헬 전용 보스 패턴', () => {
       // 지대 풀을 넘치게 쓰지 않는다
       expect(seen.maxZones, b.id).toBeLessThan(LIMIT.zones);
     }
-  }, 60_000);
+  });
 
   it('일반 모드의 보스는 헬 패턴을 쓰지 않는다 (알림도 없다)', () => {
     for (const b of BOSSES) {
@@ -221,7 +221,7 @@ describe('헬 전용 보스 패턴', () => {
       expect(seen.kinds.has(b.hell.kind), b.id).toBe(false);
       expect(bossPatterns(s, e)).toBe(b.patterns);
     }
-  }, 60_000);
+  });
 
   it('헬 패턴은 피할 수 있다: 가만히 서 있으면 맞지만, 예고를 보고 벗어나면 맞지 않는다', () => {
     // 연쇄 충격파(큰 도깨비): 보스 둘레가 세 번 터진다. 멀리 있으면 맞지 않는다
@@ -463,7 +463,7 @@ describe("헬 모드의 밸런스 ('보통 실력' 정책)", () => {
       expect(r.kills, m.id).toBeGreaterThanOrEqual(Math.max(0, r.time - LIMITS.kills_min_from) * LIMITS.kills_min_per_sec);
       expect(r.state.tick / TICKS_PER_SEC, m.id).toBeGreaterThan(30);
     }
-  }, 120_000);
+  });
 
   it('요괴 그림·종류는 일반과 같다: 헬 판에 나오는 요괴는 그 맵의 등장 표에 있는 것뿐이다', () => {
     const s = createRun({ seed: 5, char: 'ox', map: 'underworld', mode: 'hell', numbers: false });

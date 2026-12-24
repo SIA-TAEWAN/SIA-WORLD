@@ -61,7 +61,7 @@ describe('영점 잡기', () => {
     }
     expect(n).toBeGreaterThan(4);
     expect(second).toBeLessThan(first);
-  }, 60_000);
+  });
 
   it('나나 상대가 많이 움직였으면 영점을 버린다', () => {
     const m = new Match(setups(), 'valley', 99);
@@ -72,7 +72,7 @@ describe('영점 잡기', () => {
     expect(zeroOf(m, m.tanks[0], m.tanks[1])).not.toBeNull();
     m.tanks[1].x = l.at[1] + 40;
     expect(zeroOf(m, m.tanks[0], m.tanks[1])).toBeNull();
-  }, 60_000);
+  });
 
   it('판 상태를 보내고 받아도(snapshot) 마지막 한 발 기억이 남는다', () => {
     const m = new Match(setups(), 'valley', 5);
@@ -80,7 +80,7 @@ describe('영점 잡기', () => {
     m.fire(decideShot(m, 'normal', new Rng(2)));
     const back = Match.fromSnapshot(JSON.parse(JSON.stringify(m.snapshot())));
     expect(back.lastShots).toEqual(m.lastShots.map((l) => l ?? null));
-  }, 60_000);
+  });
 });
 
 describe('피하기', () => {
@@ -102,7 +102,7 @@ describe('피하기', () => {
     }
     expect(away).toBeGreaterThan(5);
     expect(away).toBeGreaterThan(toward);
-  }, 120_000);
+  });
 });
 
 describe('결정성', () => {
@@ -124,5 +124,5 @@ describe('결정성', () => {
       return JSON.stringify(out) + rng.state;
     };
     expect(run()).toBe(run());
-  }, 120_000);
+  });
 });

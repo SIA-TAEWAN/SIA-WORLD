@@ -148,6 +148,7 @@ for (const g of GAMES) {
     // 배포(E2E_REQUIRE_ALL=1)에서는 모든 게임이 있어야 하고, PR 검사에서는 빌드한 게임만 본다
     if (process.env.E2E_REQUIRE_ALL || required(g.dir)) expect(built(g.dir), `${g.dir} 빌드 결과가 _site 에 없어요`).toBe(true);
     else test.skip(!built(g.dir), `${g.dir} 가 빌드돼 있지 않아요`);
+    if (g.wait) test.setTimeout(60_000 + g.wait); // 오래 기다리는 게임은 그만큼 더 (playwright.config.ts 의 60초에 더한다)
     if (g.landscape) await page.setViewportSize({ width: 915, height: 412 });
     const seen = await watch(page);
     if (g.glLoss) await fakeVisibility(page);
@@ -160,7 +161,7 @@ for (const g of GAMES) {
 
     for (const step of g.start ?? []) {
       const el = page.locator(step).first();
-      await el.waitFor({ state: 'visible', timeout: 10_000 });
+      await el.waitFor({ state: 'visible', timeout: g.wait ?? 10_000 });
       await el.click();
       await page.waitForTimeout(600);
     }

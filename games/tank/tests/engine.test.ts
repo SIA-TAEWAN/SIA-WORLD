@@ -132,7 +132,7 @@ describe('AI', () => {
     const r = autoplay('tiger', 'rooster', 'valley', 42, 'hard');
     expect([0, 1]).toContain(r.winner);
     expect(r.turns).toBeLessThan(200);
-  }, 20_000);
+  });
 });
 
 describe('온라인 동기화', () => {
@@ -376,7 +376,7 @@ describe('아슬아슬 맵', () => {
       }
     if (process.env.DBG) console.log({ direct, fell, near, survivedNear });
     expect(direct).toBeGreaterThan(0);
-  }, 90000);
+  });
 });
 
 describe('새 무기 효과', () => {
@@ -793,7 +793,7 @@ describe('무기 정리 (1번 일반탄 · 2번 특수탄)', () => {
       }
     }
     expect(worst).toBe(0);
-  }, 30_000); // 판을 약 650번 새로 쏘는 무거운 시험 — 기본 5초에 거의 닿아 CI 가 바쁘면 시간 초과로 깨진다
+  });
   it('꿀꿀이 진흙탄은 땅을 쌓으면서 주변 탱크에 피해를 준다', () => {
     const m = setup('pig', 'ox');
     m.tanks[1].x = 330; m.tanks[1].y = 0; m.settle(m.tanks[1]);

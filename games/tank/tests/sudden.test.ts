@@ -53,7 +53,7 @@ describe('서든데스 전', () => {
         expect(JSON.stringify({ ...a, options: null })).toBe(JSON.stringify({ ...b, options: null }));
       }
     }
-  }, 60_000);
+  });
 
   it('AI끼리 붙은 판도 물이 오기 전에 끝나면 결과가 같다', () => {
     let checked = 0;
@@ -64,7 +64,7 @@ describe('서든데스 전', () => {
       expect(autoplay('tiger', 'sheep', 'valley', seed * 7919, 'normal', true, SUDDEN_TURN)).toEqual(off);
     }
     expect(checked).toBeGreaterThan(0);
-  }, 120_000);
+  });
 
   it('남은 턴 수를 알려 준다 (끈 판은 null)', () => {
     const m = new Match(duo(), 'valley', 5, { sudden: SUDDEN_TURN });
@@ -73,14 +73,14 @@ describe('서든데스 전', () => {
     expect(m.suddenIn).toBe(SUDDEN_TURN - 3);
     expect(new Match(duo(), 'valley', 5).suddenIn).toBeNull();
     expect(new Match(duo(), 'valley', 5, { sudden: 0 }).suddenIn).toBeNull();
-  }, 60_000);
+  });
 
   it('백발백중에는 서든데스가 없다', () => {
     const m = new Match(duo(), 'target', 5, { sudden: 1 });
     expect(m.suddenTurn).toBe(0);
     pass(m, 4);
     expect(m.water).toBeNull();
-  }, 60_000);
+  });
 });
 
 describe('서든데스', () => {
@@ -100,7 +100,7 @@ describe('서든데스', () => {
     // 둘이 살아 있으면 한 턴에 절반씩
     expect(m.water).toBe(low + SUDDEN_GAP - SUDDEN_RISE / 2);
     expect(m.lastFlood!.first).toBe(false);
-  }, 60_000);
+  });
 
   it('발이 잠기면 턴마다 피해, 몸이 다 잠기면 탈락한다 (방어력·체력 1 남기기 없음)', () => {
     const m = new Match(duo(), 'valley', 99, { sudden: 1 });
@@ -132,7 +132,7 @@ describe('서든데스', () => {
     expect(m2.lastFlood!.hits.some((h) => h.target === 0 && h.dead)).toBe(true);
     // 물로 판이 끝나면 새 턴은 시작하지 않는다
     if (m2.over) expect(m2.turn).toBe(turn);
-  }, 60_000);
+  });
 
   it('아무도 쏘지 않아도 판이 반드시 끝난다 (모든 맵, 2명·4명)', () => {
     for (const map of ['valley', 'sky', 'sphinx', 'ledge'] as MapId[]) {
@@ -146,7 +146,7 @@ describe('서든데스', () => {
         }
       }
     }
-  }, 60_000);
+  });
 
   it('높은 곳에 선 쪽이 이긴다', () => {
     const m = new Match(duo(), 'valley', 99, { sudden: 1 });
@@ -156,7 +156,7 @@ describe('서든데스', () => {
     const hi = a.y < b.y ? a : b;
     pass(m, 400);
     expect(m.winner).toBe(hi.team);
-  }, 60_000);
+  });
 
   it('같은 입력이면 물이 찬 뒤에도 결과가 같고, 판 상태를 주고받아도 이어진다', () => {
     const run = (viaSnap: boolean) => {
@@ -175,7 +175,7 @@ describe('서든데스', () => {
     expect(run(false)).toEqual(a);
     expect(run(true)).toEqual(a);
     expect(a.water).not.toBeNull();
-  }, 60_000);
+  });
 
   it('예전 판본이 보낸 판 상태(수위·설정 없음)는 서든데스 없이 이어진다', () => {
     const m = new Match(duo(), 'valley', 8);
@@ -187,7 +187,7 @@ describe('서든데스', () => {
     expect(r.water).toBeNull();
     expect(r.suddenTurn).toBe(0);
     expect(r.stateHash()).toBe(m.stateHash());
-  }, 60_000);
+  });
 });
 
 describe('AI는 물을 피한다', () => {
@@ -204,7 +204,7 @@ describe('AI는 물을 피한다', () => {
         expect(path).toEqual(real);
       }
     }
-  }, 60_000);
+  });
 
   it('물이 없으면 피하지 않고, 물이 가까우면 더 높은 곳으로 간다', () => {
     let fled = 0;
@@ -227,21 +227,21 @@ describe('AI는 물을 피한다', () => {
       expect(me.y).toBeLessThanOrEqual(y0 - 3);
     }
     expect(fled).toBeGreaterThan(0);
-  }, 60_000);
+  });
 
   it('물이 아직 멀면 평소대로 움직인다', () => {
     const m = new Match(duo('normal'), 'valley', 3, { sudden: 1 });
     m.startTurn();
     m.water = m.cur.y + 200;
     expect(fleeWater(m)).toBeNull();
-  }, 60_000);
+  });
 
   it('AI끼리 붙은 판은 서든데스가 있으면 턴 수 한도 안에 끝난다', () => {
     for (let seed = 1; seed <= 2; seed++) {
       const r = autoplay('ox', 'pig', 'valley', seed * 104729, 'easy', false, SUDDEN_TURN);
       expect(r.turns).toBeLessThan(SUDDEN_TURN + 120);
     }
-  }, 120_000);
+  });
 });
 
 describe('판본이 섞인 방', () => {
@@ -255,5 +255,5 @@ describe('판본이 섞인 방', () => {
     expect(allAtLeast(['a', 'ghost'], vers, 'a', SUDDEN_VERSION)).toBe(false);
     // 나는 접속 목록에 없어도 지금 판본이다
     expect(allAtLeast(['me', 'a'], vers, 'me', SUDDEN_VERSION)).toBe(true);
-  }, 60_000);
+  });
 });

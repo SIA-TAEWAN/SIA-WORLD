@@ -352,7 +352,7 @@ describe('속도 꼼수 점검 (점프·슬라이딩을 이어 눌러도 정상 
       expect(ms, `seed ${seed}`).toBeGreaterThanOrEqual(plain);
       expect(vmax).toBeLessThanOrEqual(TOP_SPEED);
     }
-  }, 30000);
+  });
 
   it('슬라이딩은 부스트를 늘리지 못한다: 부스트가 끝나면 슬라이딩 중에도 바로 원래 속도', () => {
     const obs = [at('boost', 30, 1)];
@@ -386,7 +386,7 @@ describe('속도 꼼수 점검 (점프·슬라이딩을 이어 눌러도 정상 
       for (let k = 0; k < 6; k++) best = Math.min(best, mash(obs, seed * 100 + k, [0.004, 0.01, 0.03][k % 3]).ms);
     }
     expect(best).toBeGreaterThanOrEqual(MIN_VALID_MS);
-  }, 30000);
+  });
 });
 
 describe('방해물 배치', () => {
@@ -446,7 +446,7 @@ describe('AI', () => {
     expect(times.filter((t) => t > 29.5).length).toBeGreaterThan(times.length * 0.1);
     times.sort((a, b) => a - b);
     console.log(`AI 도착: 가장 빠름 ${times[0].toFixed(2)} · 가운데 ${times[times.length >> 1].toFixed(2)} · 가장 느림 ${times[times.length - 1].toFixed(2)}초`);
-  }, 30000);
+  });
 
   it('AI 는 늘 보통 하나 (난이도 고르기 없음): 75% 성공 · 24.5~31초 (규칙 2)', () => {
     expect(AI_SUCCESS).toBe(0.75);

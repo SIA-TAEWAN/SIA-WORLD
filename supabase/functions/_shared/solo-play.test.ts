@@ -120,6 +120,8 @@ function screen(
 ) {
   /** 화면에 들어온 상태 (기기 진행 · 서버 공개 모두) */
   const shown: StateRow[] = [];
+  /** shown 의 각 상태가 들어온 그 순간에 서버가 공개해 둔 상태 수 (알림이 서버 공개보다 먼저 왔는지 본다) */
+  const pubsAt: number[] = [];
   let st: StateRow | null = null;
   let priv: PrivateRow | null = null;
   let busyUntil = 0;
@@ -138,6 +140,7 @@ function screen(
   const mySeat = () => sv.seats.find((s) => s.user_id === user && !s.left_game)?.seat_no ?? null;
   const take = (s: StateRow, p: PrivateRow | null) => {
     shown.push(s);
+    pubsAt.push(sv.published.length);
     st = s;
     if (p) priv = p;
     busyUntil = Date.now() + (o.animMs ?? 3);
@@ -222,7 +225,7 @@ function screen(
   const myTurn = () => !!st && mySeat() !== null && st.pending_seats.includes(mySeat()!) && !st.public_state?.result;
   /** 내 차례에 고를 행동 (화면에 보이는 정보만으로: 공개 상태 + 내 패) */
   const pick = (rng = seededRng(5)): MatgoAction => matgo.ai(pub(), priv!.hand as never, mySeat()!, rng);
-  return { play, host, shown, jumps, dropped, calls, off, pub, myTurn, pick, state: () => st, priv: () => priv };
+  return { play, host, shown, pubsAt, jumps, dropped, calls, off, pub, myTurn, pick, state: () => st, priv: () => priv };
 }
 
 /** 내 차례마다 두면서 판이 서버에서 정산될 때까지 */
@@ -472,7 +475,7 @@ describe('기기에서 진행하는 혼자 맞고 (화면 쪽 진행기)', () =>
     expect(sv.results.has(1)).toBe(true);
     expect(sc.play.notice()).toBeNull();
     sc.off();
-  }, 20000);
+  });
 
   it('판 시작 응답을 못 받았으면 (공개 상태가 먼저 왔다) 잠깐 뒤 sync 로 받아 온다', async () => {
     const sv = server(['u1'], 101);
@@ -505,7 +508,7 @@ describe('기기에서 진행하는 혼자 맞고 (화면 쪽 진행기)', () =>
     await finishRound(sv, sc);
     expect(sv.results.has(1)).toBe(true);
     sc.off();
-  }, 20_000);
+  });
 
   it('사람이 둘인 방: 행동을 하나씩 보낼 길이 없는 화면은 기기에서 진행하지 않는다 (행동은 서버로, 서버 상태는 그대로 화면에)', async () => {
     const sv = server(['u1', 'u2'], 111);
@@ -572,7 +575,10 @@ describe('기기에서 먼저 진행하는 2인 맞고 (화면 쪽 진행기)', 
     expect(nOf(first)).toBe(n0 + 1);
     expect(first.state()?.eager).toBe(true);
     await until(() => nOf(other) === n0 + 1, 1000);
-    expect(sv.published.length).toBe(pubs); // 아직 서버는 공개하지 않았다 (알림으로 먼저 봤다)
+    // 그 행동이 상대 화면에 들어온 순간, 아직 서버는 공개하지 않았다 (알림으로 먼저 봤다).
+    // 기다린 뒤의 '지금'이 아니라 들어온 순간의 값을 본다: 컴퓨터가 바쁘면 위의 기다림이 20ms(서버 응답)보다 늦게 깨어난다
+    const seen = other.shown.findIndex((x) => (x.public_state as { soloN?: number } | null)?.soloN === n0 + 1);
+    expect(other.pubsAt[seen]).toBe(pubs);
     expect(other.state()?.local).toBe(true);
     await until(() => sv.published.length > pubs);
     await finishDuo(sv, [a, b]);
@@ -601,7 +607,7 @@ describe('기기에서 먼저 진행하는 2인 맞고 (화면 쪽 진행기)', 
     expect(d[0] + d[1]).toBe(0);
     a.off();
     b.off();
-  }, 30_000);
+  });
 
   it('알림을 놓치면 서버 공개 상태를 보고 sync 로 따라잡는다 (판은 끝까지 간다)', async () => {
     const { sv, bus, a, b } = await begin(12);
@@ -616,7 +622,7 @@ describe('기기에서 먼저 진행하는 2인 맞고 (화면 쪽 진행기)', 
     for (const sc of [a, b]) expect(sc.state()?.public_state?.result).toBeTruthy();
     a.off();
     b.off();
-  }, 30_000);
+  });
 
   it('알림이 아예 없어도 (방 채널이 안 되는 환경) 서버 공개 상태만으로 끝까지 간다', async () => {
     const { sv, bus, a, b } = await begin(13);
@@ -626,7 +632,7 @@ describe('기기에서 먼저 진행하는 2인 맞고 (화면 쪽 진행기)', 
     expect([...a.calls.act, ...b.calls.act].every((x) => x.ok)).toBe(true);
     a.off();
     b.off();
-  }, 60_000);
+  });
 
   it('서버가 내 행동을 거절하면 (시간 초과로 서버가 이미 대신 뒀다) 기기 진행을 버리고 서버 상태로 맞춘다. 상대 화면도 같은 서버 상태로', async () => {
     const { sv, a, b } = await begin(14);
@@ -658,7 +664,7 @@ describe('기기에서 먼저 진행하는 2인 맞고 (화면 쪽 진행기)', 
     expect(sv.results.size).toBe(1);
     a.off();
     b.off();
-  }, 30_000);
+  });
 
   it('가짜 알림: 규칙에 안 맞으면 버리고, 규칙에는 맞지만 서버가 받은 것과 다르면 서버 공개 상태를 보고 바로잡는다', async () => {
     const { sv, bus, a, b } = await begin(15);
@@ -691,7 +697,7 @@ describe('기기에서 먼저 진행하는 2인 맞고 (화면 쪽 진행기)', 
     expect(sv.results.size).toBe(1);
     a.off();
     b.off();
-  }, 30_000);
+  });
 
   it('상대가 나가면: 서버 AI 가 그 자리를 이어 두고, 남은 화면은 서버 상태를 받아 혼자 하는 판으로 이어 간다 (정산까지)', async () => {
     const { sv, a, b } = await begin(16);
@@ -710,7 +716,7 @@ describe('기기에서 먼저 진행하는 2인 맞고 (화면 쪽 진행기)', 
     expect(sv.results.size).toBe(1);
     expect(a.state()?.public_state?.result).toBeTruthy();
     a.off();
-  }, 30_000);
+  });
 
   it('서버가 한두 걸음만 앞서 있으면 (시간 초과로 서버가 대신 뒀다) 건너뛰지 않고 그 걸음을 연출로 보여 준다 (두 화면 모두)', async () => {
     const { sv, a, b } = await begin(17);
@@ -738,7 +744,7 @@ describe('기기에서 먼저 진행하는 2인 맞고 (화면 쪽 진행기)', 
     expect(sv.results.size).toBe(1);
     a.off();
     b.off();
-  }, 30_000);
+  });
 
   it('상대가 내 차례에 나가면: 자리 변화를 보고 바로 sync 해 혼자 하는 판으로 넘어간다. 화면은 그대로이고 내 차례 시간은 기기에서 잰다 (서버 마감은 30분)', async () => {
     // 기기 차례 시간: 너무 짧으면(예전 150ms) 부하가 걸렸을 때 준비 단계에서 내 차례가 먼저 지나가 흔들린다
@@ -794,7 +800,7 @@ describe('기기에서 먼저 진행하는 2인 맞고 (화면 쪽 진행기)', 
     expect(sv.results.size).toBe(1);
     await until(() => !!a.state()?.public_state?.result, 3000);
     a.off();
-  }, 60_000);
+  });
 
   /** 몇 수만 둔다 */
   async function finishDuoSome(sv: ReturnType<typeof server>, screens: ReturnType<typeof screen>[], count: number) {
