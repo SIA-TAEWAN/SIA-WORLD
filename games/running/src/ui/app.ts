@@ -48,12 +48,16 @@ const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"
 export const esc = (t: unknown) => String(t ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 
 let cleanupScreen: (() => void) | null = null;
+let lastScreen = '';
 
 /** 화면 바꾸기. bgm: 이 화면의 배경음 장면 (null = 끄기) */
 export function screen(html: string, cls: string, bgm: BgmScene | null, cleanup?: () => void): HTMLElement {
   cleanupScreen?.();
   cleanupScreen = cleanup ?? null;
-  app.innerHTML = `<div class="screen ${cls}">${html}</div>`;
+  // 화면이 바뀔 때만 부드럽게 나타난다 (같은 화면을 다시 그릴 때는 그대로)
+  const enter = cls === lastScreen ? '' : ' enter';
+  lastScreen = cls;
+  app.innerHTML = `<div class="screen ${cls}${enter}">${html}</div>`;
   music.play(bgm);
   return app.firstElementChild as HTMLElement;
 }

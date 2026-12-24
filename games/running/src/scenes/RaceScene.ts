@@ -71,6 +71,9 @@ interface ObSprite {
 }
 
 /** 경주 화면: 가로 레인 4줄, 내 캐릭터가 맨 아래 레인. 카메라는 내 캐릭터를 화면 왼쪽 15%에 둔다 */
+/** 움직임 줄이기를 켠 기기: 새로 넣은 흔들림 · 바람 줄 · 당김을 뺀다 */
+const CALM = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
 export class RaceScene extends Phaser.Scene {
   private race!: RaceGame;
   private W = 0;
@@ -720,6 +723,34 @@ export class RaceScene extends Phaser.Scene {
     }
   }
 
+  /** 부스트: 달리는 줄에 바람 줄이 스친다 */
+  private speedLines(a: Actor, n: number) {
+    const gy = this.groundY(a.row);
+    for (let i = 0; i < n; i++) {
+      const len = this.laneH * (0.5 + Math.random() * 0.9);
+      const x = a.spr.x + this.laneH * (0.2 + Math.random() * 2.6);
+      const y = gy - a.standH * (0.1 + Math.random() * 0.95);
+      const ln = this.add.rectangle(x, y, len, Math.max(2, this.laneH * 0.022), COLOR.white, 0.85).setOrigin(0, 0.5).setDepth(16 + a.row * 10);
+      this.tweens.add({ targets: ln, x: x - this.laneH * (2.4 + Math.random() * 1.6), alpha: 0, scaleX: 1.6, duration: 260 + Math.random() * 160, delay: i * 22, ease: 'Quad.easeIn', onComplete: () => ln.destroy() });
+    }
+    // 발밑에서 뒤로 튀는 먼지 고리
+    for (let i = 0; i < 5; i++) this.puff('star', a.spr.x - a.bodyW * 0.2, gy - a.standH * 0.12, a.row, 0.2, -160 - Math.random() * 140, -30 - Math.random() * 70, 380);
+  }
+
+  /** 내 부스트: 화면이 가운데를 향해 살짝 당겨졌다 돌아온다 (그리기만) */
+  private zoomPunch() {
+    const cam = this.cameras.main;
+    const o = { k: 1 };
+    const put = () => {
+      cam.setZoom(this.dpr * o.k);
+      cam.setScroll((this.W / 2) * (1 - 1 / o.k), (this.H / 2) * (1 - 1 / o.k));
+    };
+    this.tweens.killTweensOf(this.punch);
+    this.punch = o;
+    this.tweens.add({ targets: o, k: 1.045, duration: 90, ease: 'Quad.easeOut', yoyo: true, hold: 40, onUpdate: () => { if (this.punch === o) put(); }, onComplete: () => { if (this.punch === o) { o.k = 1; put(); } } });
+  }
+  private punch: { k: number } = { k: 1 };
+
   private confetti(a: Actor) {
     const cols = [COLOR.primary, COLOR.pink, COLOR.teamA, COLOR.win, COLOR.white];
     const x = a.spr.x;
@@ -816,9 +847,12 @@ export class RaceScene extends Phaser.Scene {
       case 'banana':
         say('slip');
         if (vis) this.stars(a);
+        if (mine && !CALM) this.cameras.main.shake(130, 0.005);
         break;
       case 'boost':
         say('boost');
+        if (vis && !CALM) this.speedLines(a, mine ? 12 : 4);
+        if (mine && !CALM) this.zoomPunch();
         break;
       case 'finish':
         say('goal');
