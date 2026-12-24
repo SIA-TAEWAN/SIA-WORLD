@@ -195,7 +195,7 @@ export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0
   G.d.sfx(win ? 'levelup' : 'hurt');
   // 승리: 빛과 색종이 (첫 클리어 · 별 3개 · 탑 최고 층이면 더 많이). 패배: 제목이 쿵 떨어진다 (style.css .bigt.lose)
   const record = win && kind === 'tower' && G.s.tower.best > bestBefore;
-  if (win) { flash('gold'); confetti(record || out.first || out.stars === 3 ? 'jackpot' : 'big'); if (record) bigText('최고 ' + G.s.tower.best + '층!', 'gold'); }
+  if (win) { flash('gold'); confetti(record || out.first || out.stars === 3 ? 'jackpot' : 'big'); if (record) bigText('최고 ' + G.s.tower.best + '층!', 'gold high'); }
   else if (!out.bad) shakeApp(3);
   const nextId = kind === 'stage' && id + 1 < STAGES && stageOpen(G.s, id + 1) ? id + 1 : -1;
   const act = await new Promise<string>((ok) => {

@@ -491,7 +491,7 @@ h2.ttl img { width: 26px; height: 26px; object-fit: contain; flex: none; margin-
 .bhead b { font-size: 15px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #bRound { color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #bWave { display: inline-flex; gap: 4px; } #bWave i { width: 10px; height: 10px; border-radius: 50%; background: var(--sunk); border: 1.5px solid var(--line2); } #bWave i.done { background: var(--upf); border-color: var(--up); } #bWave i.on { background: var(--gold); border-color: var(--goldline); box-shadow: 0 0 6px rgba(var(--glow), .9); }
-.order { flex: none; display: flex; gap: 4px; padding: 5px 10px 0; min-height: 44px; align-items: center; }
+.order { flex: none; display: flex; gap: 4px; padding: 5px 10px 0; min-height: 47px; align-items: center; }
 .order span { width: 32px; height: 32px; border-radius: 9px; background: var(--raised); border: 2px solid #3fa35a; overflow: hidden; flex: none; }
 .order span.foe { border-color: #d94a55; background: var(--t-danger); }
 .order span.now { width: 42px; height: 42px; box-shadow: 0 0 0 2px var(--gold), 0 0 8px rgba(var(--glow), .9); border-color: var(--goldline); }
@@ -543,6 +543,8 @@ h2.ttl img { width: 26px; height: 26px; object-fit: contain; flex: none; margin-
   background: linear-gradient(90deg, rgba(255, 250, 240, 0), rgba(255, 250, 240, .94) 16%, rgba(255, 243, 208, .96) 50%, rgba(255, 250, 240, .94) 84%, rgba(255, 250, 240, 0)); border-image: linear-gradient(90deg, transparent, var(--gold) 18%, var(--gold) 82%, transparent) 1; border-top: 3px solid; border-bottom: 3px solid; }
 .bigfx b { font-size: 38px; font-weight: 700; color: #fff; text-shadow: 2px 0 var(--teal2), -2px 0 var(--teal2), 0 2px var(--teal2), 0 -2px var(--teal2), 1.5px 1.5px var(--teal2), -1.5px 1.5px var(--teal2), 1.5px -1.5px var(--teal2), -1.5px -1.5px var(--teal2), 0 4px 0 var(--teal2), 0 0 18px rgba(255, 255, 255, .9); letter-spacing: 1px; text-align: center; padding: 0 12px; }
 .bigfx.gold b { color: var(--gold2); text-shadow: 2px 0 var(--btnink), -2px 0 var(--btnink), 0 2px var(--btnink), 0 -2px var(--btnink), 1.5px 1.5px var(--btnink), -1.5px 1.5px var(--btnink), 1.5px -1.5px var(--btnink), -1.5px -1.5px var(--btnink), 0 4px 0 var(--btnink), 0 0 18px rgba(var(--glow), .95); }
+/* 결과 창과 같이 뜰 때 (탑 최고 층): 창의 제목을 덮지 않게 창 위쪽에 */
+.bigfx.high { top: 13%; }
 .bigfx small { font-size: 15px; font-weight: 700; color: var(--on-dark); padding: 2px 12px; border-radius: 12px; background: rgba(var(--dk), .8); }
 @keyframes bigfx { 0% { transform: translateX(-60%) scale(.6); opacity: 0; } 18% { transform: none; opacity: 1; } 78% { transform: none; opacity: 1; } 100% { transform: translateX(40%) scale(1.05); opacity: 0; } }
 .flyfx { position: fixed; left: -11px; top: -11px; width: 22px; height: 22px; z-index: 104; pointer-events: none; object-fit: contain; }
