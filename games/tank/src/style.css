@@ -3210,3 +3210,45 @@ a.btn { text-decoration: none; text-align: center; }
     font-size: 14px;
   }
 }
+
+/* ---------- 등장 · 결과 연출 (모두 한 번만 돈다) ---------- */
+@keyframes scr-in {
+  from { opacity: 0; }
+}
+@keyframes card-in {
+  0% { opacity: 0; transform: translateY(22px) scale(0.88); }
+  70% { transform: translateY(0) scale(1.03); }
+  100% { transform: none; }
+}
+@keyframes trophy-in {
+  0% { opacity: 0; transform: scale(2.6) rotate(-24deg); }
+  60% { opacity: 1; transform: scale(0.85) rotate(6deg); }
+  100% { transform: none; }
+}
+@keyframes row-in {
+  from { opacity: 0; transform: translateX(-14px); }
+}
+@keyframes cheer-fall {
+  to { top: 105%; transform: rotate(540deg); }
+}
+.screen { animation: scr-in 0.18s ease-out; }
+.result-card { animation: card-in 0.36s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
+.result-card .trophy { animation: trophy-in 0.5s 0.2s cubic-bezier(0.3, 0.8, 0.4, 1) backwards, bounce 1s 0.7s infinite alternate; }
+.result-card h2 { animation: card-in 0.34s 0.3s ease-out backwards; }
+.result-card .score tbody tr { animation: row-in 0.3s ease-out backwards; }
+.result-card .score tbody tr:nth-child(1) { animation-delay: 0.4s; }
+.result-card .score tbody tr:nth-child(2) { animation-delay: 0.5s; }
+.result-card .score tbody tr:nth-child(3) { animation-delay: 0.6s; }
+.result-card .score tbody tr:nth-child(4) { animation-delay: 0.7s; }
+.result-card .awards li { animation: card-in 0.36s ease-out backwards; }
+.result-card .awards li:nth-child(1) { animation-delay: 0.8s; }
+.result-card .awards li:nth-child(2) { animation-delay: 1.05s; }
+.result-card .awards li:nth-child(3) { animation-delay: 1.3s; }
+.result-card .awards li:nth-child(n + 4) { animation-delay: 1.55s; }
+.screen.result { position: relative; overflow-x: hidden; }
+.res-cheer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.res-cheer i { position: absolute; top: -14px; width: 9px; height: 13px; border-radius: 2px; animation: cheer-fall 2.2s linear forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .screen, .result-card, .result-card h2, .result-card .score tbody tr, .result-card .awards li { animation: none; }
+  .result-card .trophy { animation: none; }
+}

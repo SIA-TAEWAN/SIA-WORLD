@@ -41,6 +41,12 @@ const GROUND: Record<GroundName, { name: GroundName; tile: string; road: number 
 /** 길가 장식을 놓는 간격 (길 위치 기준) */
 const DECOR_GAP = 190;
 
+/** 움직임 줄이기를 켠 기기: 흔들림 · 번쩍임 · 조각 연출을 뺀다 */
+const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** 한 번에 떠 있는 조각(색종이 · 파편) 수 제한 */
+const BITS_MAX = 90;
+const PARTY = [COLOR.primary, COLOR.teamA, COLOR.teamB, COLOR.win, COLOR.white];
+
 /** 자리 번호 → 0~1 (판마다 같은 자리에 같은 장식이 놓인다) */
 function hash01(i: number, salt: number) {
   const n = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453;
@@ -71,6 +77,11 @@ interface HordeView {
   imgs: Phaser.GameObjects.Image[];
   label: Phaser.GameObjects.Text;
   hide: Phaser.GameObjects.Graphics;
+  /** 그림 기본 배율 · 맞은 때(초) · 지난 화면의 마릿수와 쌓인 피해 (그림만: 맞으면 움찔한다) */
+  sc: number;
+  hitAt: number;
+  last: number;
+  dmg: number;
 }
 
 const opText = (g: Gate) => `${g.op === 'x' ? '×' : g.op === '/' ? '÷' : g.op === '-' ? '−' : '+'}${g.v}`;
@@ -122,6 +133,17 @@ export class GameScene extends Phaser.Scene {
   private burnLost = 0;
   private burnShown = -1;
   private ground = GROUND.field;
+  /** 아래는 모두 화면 연출용 (규칙과 기록에는 닿지 않는다) */
+  private bits = 0;
+  private hitN = 0;
+  private gateAt = -9;
+  private gateGood = true;
+  private cheerAt = -9;
+  private bossScale = 1;
+  private bossHp = -1;
+  private bossHitAt = -9;
+  private bossLag = 0;
+  private drawnAt = 0;
 
   private drag: { id: number; x0: number; t0: number } | null = null;
   private keys!: { left: Phaser.Input.Keyboard.Key[]; right: Phaser.Input.Keyboard.Key[] };
@@ -146,6 +168,9 @@ export class GameScene extends Phaser.Scene {
     this.bossKey = '';
     this.burnLost = 0;
     this.burnShown = -1;
+    this.bits = 0;
+    this.gateAt = this.cheerAt = this.bossHitAt = -9;
+    this.bossHp = -1;
     this.ground = GROUND[groundOf(Math.max(1, this.run.stage.region))];
   }
 
@@ -181,6 +206,13 @@ export class GameScene extends Phaser.Scene {
       }
     }
     this.things = this.add.graphics().setDepth(900);
+    // 조각 연출에 쓰는 흰 네모 (그림 파일 없이 만든다)
+    if (!this.textures.exists('px')) {
+      const pg = this.make.graphics({ x: 0, y: 0 }, false);
+      pg.fillStyle(COLOR.white, 1).fillRect(0, 0, 8, 8);
+      pg.generateTexture('px', 8, 8);
+      pg.destroy();
+    }
 
     // 대원 무리 (최대 DRAW_MAX 명만 그리고 나머지는 숫자로)
     // 뛰는 뒷모습 시트가 있으면 그것으로 (4칸), 못 읽었으면 예전처럼 전신 그림 한 장
@@ -234,7 +266,8 @@ export class GameScene extends Phaser.Scene {
     if (this.bossKey === `${art.art}:${art.size}`) return;
     this.bossKey = `${art.art}:${art.size}`;
     const src = this.textures.get(art.art).getSourceImage() as HTMLImageElement;
-    this.bossImg.setTexture(art.art).setScale(art.size / (src.height || art.size));
+    this.bossScale = art.size / (src.height || art.size);
+    this.bossImg.setTexture(art.art).setScale(this.bossScale);
   }
 
   /** 길 위치 z → 화면 y */
@@ -495,9 +528,17 @@ export class GameScene extends Phaser.Scene {
             .setOrigin(0.5)
             .setDepth(4500),
           hide: this.add.graphics().setDepth(1800),
+          sc,
+          hitAt: -9,
+          last: h.count,
+          dmg: h.dmg,
         };
         this.hordeViews.set(h.id, v);
       }
+      // 맞았다 (마릿수가 줄었거나 피해가 쌓였다): 앞줄이 움찔하며 하얗게 번쩍인다
+      if ((h.count < v.last || h.dmg !== v.dmg) && now - v.hitAt > 0.26) v.hitAt = now;
+      v.last = h.count;
+      v.dmg = h.dmg;
       v.hide.clear();
       if (!h.shown) {
         // 숨은 요괴: 물귀신은 물웅덩이, 죽순 요괴는 흙더미만 보인다
@@ -519,7 +560,7 @@ export class GameScene extends Phaser.Scene {
         v.label.setText('?').setPosition(cx, y - 70);
         continue;
       }
-      layoutHorde(h, v.imgs, y, now);
+      layoutHorde(h, v, y, now);
       v.label.setText(String(h.count)).setPosition(CX + (h.x0 + h.x1) / 2, y - rowsOf(h, v.imgs.length) * 30 - 40);
     }
   }
@@ -545,9 +586,15 @@ export class GameScene extends Phaser.Scene {
     const s = this.run;
     const shown = Math.min(DRAW_MAX, Math.max(0, s.troops - 1));
     const R = crowdRadius(s.troops);
-    const k = shown > 0 ? R / Math.sqrt(shown + 1.5) : 0;
+    // 문을 지난 직후: 무리가 한 번 부풀었다(좋은 문) · 움츠렸다(나쁜 문) 돌아온다
+    const gk = CALM ? 0 : Math.max(0, 1 - (now - this.gateAt) / 0.32);
+    const puff = 1 + (this.gateGood ? 0.3 : -0.14) * gk * gk;
+    const k = (shown > 0 ? R / Math.sqrt(shown + 1.5) : 0) * puff;
     const cx = this.crowdDrawX();
     const stunned = s.t < s.stunUntil;
+    // 보스를 쓰러뜨렸다: 대원들이 제각기 폴짝폴짝 뛴다
+    const cheer = !CALM && !stunned && (s.phase === 'clear' || now - this.cheerAt < 1.3);
+    const lift = this.gateGood ? gk * 12 : 0;
     for (let i = 0; i < DRAW_MAX; i++) {
       const img = this.crowd[i];
       if (i >= shown) {
@@ -560,13 +607,14 @@ export class GameScene extends Phaser.Scene {
       const bob = stunned ? 0 : this.runSheet ? (f === 3 ? -2 : 0) : Math.sin(now * 14 + i * 1.7) * 3;
       const y = CROWD_Y + 34 + dy * k * 0.62;
       if (this.runSheet) img.setFrame(f);
-      img.setVisible(true).setPosition(cx + dx * k, y + bob).setDepth(2000 + y).setTint(stunned ? CHARGE.stunTint : COLOR.white);
+      const jump = cheer ? Math.abs(Math.sin(now * 8 + i * 1.9)) * 16 : 0;
+      img.setVisible(true).setPosition(cx + dx * k, y + bob - jump - lift).setDepth(2000 + y).setTint(stunned ? CHARGE.stunTint : COLOR.white);
     }
     const lf = this.runSheet ? (stunned ? 1 : Math.floor(now / RUN_STEP) & 3) : 0;
     if (this.runSheet) this.leaderImg.setFrame(lf);
     this.leaderImg
       .setVisible(s.troops > 0)
-      .setPosition(cx, CROWD_Y + 20 + (stunned ? 0 : this.runSheet ? (lf === 3 ? -3 : 0) : Math.sin(now * 12) * 3))
+      .setPosition(cx, CROWD_Y + 20 + (stunned ? 0 : this.runSheet ? (lf === 3 ? -3 : 0) : Math.sin(now * 12) * 3) - (cheer ? Math.abs(Math.sin(now * 8)) * 24 : 0) - lift)
       .setDepth(2000 + CROWD_Y + 400)
       .setTint(stunned ? CHARGE.stunTint : COLOR.white);
     this.count.setText(s.troops > 0 ? String(s.troops) : '').setPosition(cx, CROWD_Y - 40);
@@ -579,16 +627,44 @@ export class GameScene extends Phaser.Scene {
     const art = bossArt(b.kind, s.stage.region);
     const y = this.sy(b.z);
     const alive = b.hp > 0;
-    this.bossImg.setVisible(alive && y > -art.size && y < H + art.size).setPosition(CX, y - art.size / 2 + Math.sin(now * 3) * 6);
+    const dt = Math.min(0.1, Math.max(0, now - this.drawnAt));
+    this.drawnAt = now;
+    // 맞았다: 뒤로 움찔 + 하얗게 번쩍 (그림만 · 보스 위치와 체력은 규칙 그대로)
+    if (this.bossHp >= 0 && b.hp < this.bossHp && now - this.bossHitAt > 0.24) this.bossHitAt = now;
+    if (b.hp > this.bossHp) this.bossLag = b.hp;
+    this.bossHp = b.hp;
+    this.bossLag = Math.max(b.hp, this.bossLag - b.max * dt * 0.45);
+    const hit = CALM ? 0 : Math.max(0, 1 - (now - this.bossHitAt) / 0.13);
+    if (CALM) this.bossImg.setPosition(CX, y - art.size / 2 + Math.sin(now * 3) * 6);
+    else {
+      // 쿵쿵 걷는 몸짓: 한 걸음마다 떠올랐다 내려앉으며 눌리고, 좌우로 기우뚱한다
+      const p = now * 1.5;
+      const t = p - Math.floor(p);
+      const land = t < 0.2 ? 1 - t / 0.2 : 0;
+      const sx = 1 + 0.07 * land - 0.05 * hit;
+      const sy = 1 - 0.09 * land + 0.04 * Math.sin(Math.PI * t) + 0.06 * hit;
+      this.bossImg
+        .setScale(this.bossScale * sx, this.bossScale * sy)
+        .setAngle(Math.sin(p * Math.PI) * 3)
+        .setPosition(CX + Math.sin(p * Math.PI) * 5, y - (art.size * sy) / 2 - Math.sin(Math.PI * t) * 12 - hit * 10);
+      if (hit > 0.7) this.bossImg.setTintFill(COLOR.white);
+      else this.bossImg.clearTint();
+    }
+    this.bossImg.setVisible(alive && y > -art.size && y < H + art.size);
     this.bossBar.clear();
     this.bossName.setVisible(false);
     if (alive && y > 0 && y < H) {
       const bw = 320;
       const by = Math.max(150, y - art.size - 30);
-      this.bossBar.fillStyle(COLOR.outline, 1).fillRoundedRect(CX - bw / 2 - 4, by - 4, bw + 8, 26, 10);
-      this.bossBar.fillStyle(COLOR.track, 1).fillRoundedRect(CX - bw / 2, by, bw, 18, 8);
-      this.bossBar.fillStyle(COLOR.teamB, 1).fillRoundedRect(CX - bw / 2, by, Math.max(0, (bw * b.hp) / b.max), 18, 8);
-      this.bossName.setText(art.name).setVisible(true).setPosition(CX, by - 22);
+      // 맞으면 체력 줄이 떨리고, 방금 깎인 만큼이 하얗게 남았다가 줄어든다
+      const bx = CX - bw / 2 + (hit > 0 ? Math.sin(now * 95) * 4 * hit : 0);
+      this.bossBar.fillStyle(COLOR.outline, 1).fillRoundedRect(bx - 4, by - 4, bw + 8, 26, 10);
+      this.bossBar.fillStyle(COLOR.track, 1).fillRoundedRect(bx, by, bw, 18, 8);
+      const lagW = (bw * this.bossLag) / b.max;
+      if (lagW >= 16) this.bossBar.fillStyle(COLOR.white, 1).fillRoundedRect(bx, by, lagW, 18, 8);
+      const hpW = Math.max(0, (bw * b.hp) / b.max);
+      this.bossBar.fillStyle(COLOR.teamB, 1).fillRoundedRect(bx, by, hpW, 18, Math.min(8, hpW / 2));
+      this.bossName.setText(art.name).setVisible(true).setPosition(bx + bw / 2, by - 22);
     }
     // 공격 예고: 떨어질 자리가 빨갛게 깜빡인다 · 남은 불길은 주황
     this.band.clear();
@@ -639,7 +715,12 @@ export class GameScene extends Phaser.Scene {
       const toY = s.shot.kind === 'boss' ? this.sy(s.shot.z) - bossArt(s.boss.kind, s.stage.region).size / 2 : this.sy(s.shot.z) - 30;
       const toX = CX + s.shot.x + (Math.random() * 2 - 1) * 30;
       b.setPosition(fromX, CROWD_Y).setVisible(true).setAlpha(1);
-      this.tweens.add({ targets: b, x: toX, y: toY, angle: 720, duration: 220, onComplete: () => b.setVisible(false) });
+      this.tweens.add({ targets: b, x: toX, y: toY, angle: 720, duration: 220, onComplete: () => {
+          b.setVisible(false);
+          // 맞은 자리에 작은 불꽃 (두 발에 한 번)
+          if (!CALM && (this.hitN++ & 1) === 0) this.pop(b.x, b.y, 44, 150);
+        },
+      });
     }
     if (Math.random() < dt * 6) this.hooks.sound('survShot', { volume: 0.3 });
   }
@@ -649,15 +730,97 @@ export class GameScene extends Phaser.Scene {
       .text(x, y, text, { fontFamily: FONT, fontSize: `${size}px`, color, stroke: TXT.outline, strokeThickness: 8 })
       .setOrigin(0.5)
       .setDepth(6000);
-    this.tweens.add({ targets: t, y: y - 90, alpha: 0, duration: 900, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+    // 툭 튀어나온 뒤 떠오르며 사라진다
+    if (!CALM) this.tweens.add({ targets: t, scale: { from: 0.4, to: 1 }, duration: 170, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: t, y: y - 90, alpha: 0, duration: 900, ease: 'Cubic.easeIn', onComplete: () => t.destroy() });
   }
 
-  private pop(x: number, y: number, size = 90) {
+  /** 조각이 사방으로 튄다 (문 파편 · 불꽃). 그림만 */
+  private shards(x: number, y: number, n: number, tints: number[], spread = 120, size = 12, ms = 520) {
+    if (CALM) return;
+    for (let i = 0; i < n && this.bits < BITS_MAX; i++) {
+      this.bits += 1;
+      const a = Math.random() * Math.PI * 2;
+      const d = spread * (0.35 + Math.random() * 0.65);
+      const img = this.add
+        .image(x, y, 'px')
+        .setTint(tints[i % tints.length])
+        .setScale((size * (0.6 + Math.random() * 0.8)) / 8)
+        .setAngle(Math.random() * 360)
+        .setDepth(5600);
+      this.tweens.add({
+        targets: img,
+        x: x + Math.cos(a) * d,
+        y: y + Math.sin(a) * d * 0.8 - spread * 0.25,
+        angle: img.angle + (Math.random() * 2 - 1) * 540,
+        alpha: 0,
+        duration: ms * (0.7 + Math.random() * 0.6),
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          img.destroy();
+          this.bits -= 1;
+        },
+      });
+    }
+  }
+
+  /** 색종이가 위에서 흩날려 내린다 */
+  private confetti(n: number) {
+    if (CALM) return;
+    for (let i = 0; i < n && this.bits < BITS_MAX; i++) {
+      this.bits += 1;
+      const x = Math.random() * W;
+      const img = this.add
+        .image(x, -20, 'px')
+        .setTint(PARTY[i % PARTY.length])
+        .setScale(1.2 + Math.random(), 2 + Math.random() * 1.4)
+        .setAngle(Math.random() * 360)
+        .setDepth(5700);
+      this.tweens.add({
+        targets: img,
+        x: x + (Math.random() * 2 - 1) * 160,
+        y: H * (0.55 + Math.random() * 0.45),
+        angle: img.angle + (Math.random() * 2 - 1) * 900,
+        delay: Math.random() * 500,
+        duration: 1100 + Math.random() * 700,
+        ease: 'Sine.easeIn',
+        onComplete: () => {
+          img.destroy();
+          this.bits -= 1;
+        },
+      });
+    }
+  }
+
+  /** 보스가 쓰러진다: 떨다가 여기저기 터지고, 마지막에 크게 터지며 사라진다 */
+  private bossFall(x: number, y: number, key: string, size: number, last: boolean) {
+    if (CALM) return this.pop(x, y, 320);
+    const ghost = this.add.image(x, y, key).setScale(this.bossScale).setDepth(1500);
+    this.tweens.add({ targets: ghost, x: x + 7, duration: 45, yoyo: true, repeat: 7 });
+    this.tweens.add({ targets: ghost, scaleX: this.bossScale * 1.12, scaleY: this.bossScale * 0.9, duration: 700, ease: 'Sine.easeIn' });
+    for (let i = 0; i < 6; i++) {
+      this.time.delayedCall(i * 110, () => {
+        ghost.setTintFill(i % 2 ? COLOR.white : COLOR.primary);
+        this.pop(x + (Math.random() * 2 - 1) * size * 0.4, y + (Math.random() * 2 - 1) * size * 0.4, 150 + Math.random() * 90);
+        this.cameras.main.shake(90, 0.006);
+        if (i % 2) this.hooks.sound('survPop', { volume: 0.4 });
+      });
+    }
+    this.time.delayedCall(700, () => {
+      this.pop(x, y, 440, 480);
+      this.shards(x, y, 26, [COLOR.primary, COLOR.white, COLOR.accent], 300, 16, 800);
+      this.cameras.main.shake(last ? 420 : 260, last ? 0.02 : 0.012);
+      if (last) this.cameras.main.flash(240, 255, 255, 255);
+      this.tweens.add({ targets: ghost, scale: this.bossScale * 1.6, alpha: 0, duration: 220, onComplete: () => ghost.destroy() });
+    });
+  }
+
+  private pop(x: number, y: number, size = 90, ms = 320) {
     const p = this.add.image(x, y, 'fx-pop').setDepth(5500);
     const src = this.textures.get('fx-pop').getSourceImage() as HTMLImageElement;
     const base = size / (src.height || size);
     p.setScale(base);
-    this.tweens.add({ targets: p, scale: base * 1.6, alpha: 0, duration: 320, onComplete: () => p.destroy() });
+    this.tweens.add({ targets: p, scale: base * 1.6, alpha: 0, duration: ms, onComplete: () => p.destroy() });
   }
 
   private onEvent(e: SimEvent) {
@@ -666,8 +829,34 @@ export class GameScene extends Phaser.Scene {
     switch (e.type) {
       case 'gate': {
         const d = e.after - e.before;
-        this.float(`${d >= 0 ? '+' : ''}${d}`, this.crowdDrawX(), CROWD_Y - 110, d >= 0 ? TXT.skyMid : TXT.pink);
-        this.hooks.sound(d >= 0 ? 'boost' : 'logHit');
+        const good = d >= 0;
+        const cx = this.crowdDrawX();
+        this.float(`${good ? '+' : ''}${d}`, cx, CROWD_Y - 110, good ? TXT.skyMid : TXT.pink, 46 + Math.min(24, Math.round(Math.sqrt(Math.abs(d)) * 2)));
+        this.hooks.sound(good ? 'boost' : 'logHit');
+        // 문이 깨지며 조각이 튀고, 문 숫자가 커지며 사라진다
+        const gx = CX + (e.gate.x0 + e.gate.x1) / 2;
+        const gy = this.sy(e.gate.z) + GATE_DY - (e.gate.rail ? 23 : 35);
+        const tint = good ? COLOR.teamA : COLOR.teamB;
+        this.shards(gx, gy, 14, [tint, COLOR.white, tint], Math.max(90, (e.gate.x1 - e.gate.x0) * 0.6), 14);
+        if (!CALM) {
+          const ghost = this.add
+            .text(gx, gy, opText(e.gate), { fontFamily: FONT, fontSize: e.gate.rail ? '30px' : '44px', color: TXT.white, stroke: TXT.outline, strokeThickness: 7 })
+            .setOrigin(0.5)
+            .setDepth(1002);
+          this.tweens.add({ targets: ghost, scale: 2.2, alpha: 0, duration: 260, ease: 'Quad.easeOut', onComplete: () => ghost.destroy() });
+        }
+        // 무리가 부풀고 (drawCrowd) 머릿수 숫자가 튄다
+        this.gateAt = this.time.now / 1000;
+        this.gateGood = good;
+        if (good) {
+          this.pop(cx, CROWD_Y + 10, 200, 260);
+          this.shards(cx, CROWD_Y, 10, [COLOR.teamA, COLOR.white, COLOR.primary], 150, 10);
+        } else if (!CALM) this.cameras.main.shake(110, 0.005);
+        if (!CALM) {
+          this.tweens.killTweensOf(this.count);
+          this.count.setColor(good ? TXT.skyMid : TXT.pink);
+          this.tweens.add({ targets: this.count, scale: { from: 1.7, to: 1 }, duration: 260, ease: 'Back.easeOut', onComplete: () => this.count.setColor(TXT.white) });
+        }
         break;
       }
       case 'gateUp':
@@ -745,14 +934,28 @@ export class GameScene extends Phaser.Scene {
       case 'summon':
         this.float('부하를 불렀다!', CX, this.sy(e.horde.z) - 60, TXT.pink, 34);
         break;
-      case 'bossDown':
-        this.pop(CX, this.sy(e.boss.z) - bossArt(e.boss.kind, s.stage.region).size / 2, 320);
+      case 'bossDown': {
+        const art = bossArt(e.boss.kind, s.stage.region);
+        this.bossFall(CX, this.sy(e.boss.z) - art.size / 2, art.art, art.size, !s.endless);
         this.hooks.sound('survBossDown');
         if (s.endless) this.float('보스 처치!', CX, CROWD_Y - 200, TXT.primaryLight);
+        // 대원들이 환호하고 (drawCrowd) 색종이가 날린다
+        this.cheerAt = this.time.now / 1000;
+        this.confetti(s.endless ? 18 : 44);
         break;
-      case 'fail':
+      }
+      case 'fail': {
         this.hooks.sound('lose');
+        // 전멸: 무리 자리에서 터지고 화면이 흔들리며 어두워진다
+        const cx = this.crowdDrawX();
+        const dim = this.add.rectangle(CX, H / 2, W, H, COLOR.outline, 0).setDepth(5400);
+        this.tweens.add({ targets: dim, fillAlpha: 0.45, duration: 600 });
+        if (CALM) break;
+        for (let i = 0; i < 5; i++) this.pop(cx + (Math.random() * 2 - 1) * 90, CROWD_Y - 10 + Math.random() * 50, 130, 420);
+        this.shards(cx, CROWD_Y, 16, [COLOR.teamB, COLOR.white, COLOR.inkSoft], 200, 12, 700);
+        this.cameras.main.shake(320, 0.014);
         break;
+      }
       default:
         break;
     }
@@ -764,12 +967,17 @@ function rowsOf(h: Horde, drawn: number) {
   return Math.ceil(Math.min(drawn, h.count) / cols);
 }
 
-/** 요괴 무리: 차지한 폭 안에 줄지어 선다 (앞줄이 h.z) */
-function layoutHorde(h: Horde, imgs: Phaser.GameObjects.Image[], y: number, now: number) {
+/** 요괴 무리: 차지한 폭 안에 줄지어 선다 (앞줄이 h.z). 걸음마다 폴짝 뛰고 내려앉으며 눌리고, 좌우로 뒤뚱거린다 (그림만) */
+function layoutHorde(h: Horde, v: HordeView, y: number, now: number) {
+  const imgs = v.imgs;
   const shown = Math.min(imgs.length, h.count);
   const cols = Math.max(1, Math.floor((h.x1 - h.x0) / 38));
   const used = Math.min(cols, shown);
   const left = CX + (h.x0 + h.x1) / 2 - ((used - 1) * 38) / 2;
+  // 달려드는 무리는 더 빠르고 크게 걷는다
+  const rate = h.awake ? 3.4 : 2.2;
+  const amp = h.awake ? 8 : 5;
+  const hit = CALM ? 0 : Math.max(0, 1 - (now - v.hitAt) / 0.14);
   imgs.forEach((img, i) => {
     if (i >= shown) {
       img.setVisible(false);
@@ -780,7 +988,28 @@ function layoutHorde(h: Horde, imgs: Phaser.GameObjects.Image[], y: number, now:
     // 마지막 줄이 덜 찼으면 왼쪽에 붙이지 않고 가운데로 모은다
     const inRow = Math.min(cols, shown - r * cols);
     const pad = ((used - inRow) * 38) / 2;
-    const iy = y - r * 30 + Math.sin(now * 9 + i) * 2;
-    img.setVisible(true).setPosition(left + pad + c * 38 + (r % 2) * 10, iy).setDepth(2000 + iy);
+    const x = left + pad + c * 38 + (r % 2) * 10;
+    if (CALM) {
+      const iy = y - r * 30 + Math.sin(now * 9 + i) * 2;
+      img.setVisible(true).setPosition(x, iy).setDepth(2000 + iy);
+      return;
+    }
+    const p = now * rate + i * 0.37 + r * 0.5;
+    const t = p - Math.floor(p);
+    const land = t < 0.22 ? 1 - t / 0.22 : 0;
+    const air = Math.sin(Math.PI * t);
+    const sway = Math.sin(p * Math.PI);
+    // 맞으면 앞줄일수록 크게 뒤로(위로) 밀렸다 돌아온다
+    const back = (hit * 9) / (r + 1);
+    const sy = 1 - 0.16 * land + 0.06 * air;
+    const iy = y - r * 30;
+    img
+      .setVisible(true)
+      .setScale(v.sc * (1 + 0.12 * land - 0.04 * air), v.sc * sy)
+      .setAngle(sway * 8)
+      .setPosition(x + sway * 2.5, iy - air * amp - back + (img.height * v.sc * (1 - sy)) / 2)
+      .setDepth(2000 + iy);
+    if (r === 0 && hit > 0.7) img.setTintFill(COLOR.white);
+    else img.clearTint();
   });
 }

@@ -455,6 +455,35 @@ export async function recordTarget(s: MatchSummary, run: TargetRun | null) {
   }
 }
 
+/** 결과 화면 연출: 점수(피해) 숫자가 0에서 올라가고, 이겼으면 색종이. 움직임 줄이기 설정이면 그대로 둔다 */
+function resultFx(root: HTMLElement, won: boolean) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  root.querySelectorAll<HTMLElement>('.score td b').forEach((el, i) => {
+    const end = Number((el.textContent ?? '').replace(/,/g, ''));
+    if (!Number.isFinite(end) || end <= 0) return;
+    const t0 = performance.now() + 350 + i * 110;
+    el.textContent = '0';
+    const step = (t: number) => {
+      if (!el.isConnected) return;
+      const k = Math.min(1, Math.max(0, (t - t0) / 750));
+      el.textContent = Math.round(end * (1 - (1 - k) ** 3)).toLocaleString();
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+  if (!won) return;
+  const box = document.createElement('div');
+  box.className = 'res-cheer';
+  const cols = ['#ffd23a', '#ff5a8a', '#4aa8ff', '#6fdc8c', '#fff'];
+  for (let i = 0; i < 40; i++) {
+    const el = document.createElement('i');
+    el.style.cssText = `left:${(Math.random() * 100).toFixed(1)}%;background:${cols[i % cols.length]};animation-delay:${(0.2 + Math.random() * 0.9).toFixed(2)}s;animation-duration:${(1.7 + Math.random() * 1.2).toFixed(2)}s`;
+    box.append(el);
+  }
+  root.append(box);
+  setTimeout(() => box.remove(), 4400);
+}
+
 /** 판 끝 상장 줄 (해당자가 없으면 빈 문자열) */
 export function awardsHtml(s: MatchSummary): string {
   const list = (s.awards ?? [])
@@ -495,6 +524,7 @@ function showTargetResult(s: MatchSummary, act: ResultActions) {
   );
   root.querySelector('#again')!.addEventListener('click', act.onPrimary);
   if (act.onSecondary) root.querySelector('#home')?.addEventListener('click', act.onSecondary);
+  resultFx(root, false);
 }
 
 export interface ResultActions {
@@ -557,6 +587,7 @@ export function showResult(s: MatchSummary, actions?: ResultActions, record: Pro
   );
   root.querySelector('#again')!.addEventListener('click', act.onPrimary);
   if (act.onSecondary) root.querySelector('#home')?.addEventListener('click', act.onSecondary);
+  resultFx(root, meWon);
   if (record) {
     const rec = root.querySelector<HTMLElement>('#rec')!;
     void record.then((o) => {

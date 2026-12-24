@@ -39,6 +39,16 @@ export function shopBlock(_s: GameState, p: Hero, it: ShopItem): string {
   return '';
 }
 
+const CALM = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+/** 장 클리어 카드 뒤의 색종이 (한 번 떨어지고 끝) */
+function confettiHtml(n = 36): string {
+  if (CALM()) return '';
+  const colors = ['#ffd34d', '#ff8fa3', '#7fd4ff', '#8fe08a', '#c9a6ff', '#ffffff'];
+  let h = '';
+  for (let i = 0; i < n; i++) h += `<i style="left:${(Math.random() * 100).toFixed(1)}%;background:${colors[i % colors.length]};--dx:${Math.round((Math.random() - 0.5) * 140)}px;--r:${Math.round((Math.random() - 0.5) * 900)}deg;animation-delay:${(Math.random() * 0.6).toFixed(2)}s;animation-duration:${(1.6 + Math.random()).toFixed(2)}s"></i>`;
+  return `<div class="confetti" aria-hidden="true">${h}</div>`;
+}
+
 export class PhaseScreens {
   private key = '';
   private shown = '';
@@ -48,7 +58,7 @@ export class PhaseScreens {
     el.addEventListener('click', (e) => {
       const b = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-act],[data-buy],[data-route]') : null;
       if (!b || (b as HTMLButtonElement).disabled) return;
-      if (b.dataset.buy !== undefined) { ctx.queue(this.me, 'buy', Number(b.dataset.buy)); ctx.sfx('coin'); return; }
+      if (b.dataset.buy !== undefined) { ctx.queue(this.me, 'buy', Number(b.dataset.buy)); ctx.sfx('coin'); this.bought = Number(b.dataset.buy); this.boughtAt = performance.now(); return; }
       if (b.dataset.route !== undefined) { ctx.queue(this.me, 'route', Number(b.dataset.route)); ctx.sfx('click'); this.picked = Number(b.dataset.route); this.key = ''; return; }
       const a = b.dataset.act;
       ctx.sfx('click');
@@ -57,6 +67,12 @@ export class PhaseScreens {
     });
   }
   private picked = -1;
+  /** 방금 산 물건 (카드가 통통 튄다) · 금화 숫자가 내려가는 중 · 이 화면을 처음 그렸나 (들어오는 움직임은 처음 한 번만) */
+  private bought = -1;
+  private boughtAt = 0;
+  private gold0 = -1;
+  private goldRaf = 0;
+  private fresh = true;
 
   /** 지금 보이는 장 사이 화면 ('' = 없음) */
   get active() { return this.shown; }
@@ -67,6 +83,9 @@ export class PhaseScreens {
       this.shown = ph;
       this.key = '';
       this.picked = -1;
+      this.gold0 = -1;
+      this.fresh = true;
+      cancelAnimationFrame(this.goldRaf);
       this.el.classList.toggle('hidden', !ph);
       if (!ph) { this.el.innerHTML = ''; return; }
     }
@@ -82,6 +101,9 @@ export class PhaseScreens {
       this.key = key;
       this.live = {};
       this.el.innerHTML = html();
+      // 같은 화면을 다시 그릴 때 (물건을 삼 · 길을 고름) 는 카드가 다시 튀어나오지 않게
+      if (!this.fresh) this.el.querySelector('.phase-card')?.classList.add('still');
+      this.fresh = false;
     }
     for (const [k, v] of Object.entries(live)) {
       if (this.live[k] === v) continue;
@@ -105,7 +127,7 @@ export class PhaseScreens {
     this.put(`c|${s.chapter}|${s.players.length}`, () => {
       const ch = chapterOf(s);
       const lv = s.players.map((p, i) => `<div class="lvrow"><img src="${faceUrl(p.cls)}" alt=""><span>Lv ${r.lv0[i] ?? p.lv} → <b>${p.lv}</b></span><em class="up" data-live="up${i}"></em></div>`).join('');
-      return `<div class="panel phase-card clear-card">
+      return `${confettiHtml()}<div class="panel phase-card clear-card">
         <h3>${s.chapter}장 ${esc(ch.name)} 클리어! 🎉</h3>
         <div class="tally">
           <div class="row"><span>걸린 시간</span><b>${Math.floor(r.sec / 60)}분 ${r.sec % 60}초</b></div>
@@ -134,7 +156,8 @@ export class PhaseScreens {
       const cards = items.map((o, j) => {
         const why = blocks[j] || (me.shopDone ? '다 샀음' : '');
         const icon = itemIconHtml(o.it.code, o.it.icon);
-        return `<button class="shop-it ${why ? 'no' : ''}" type="button" data-buy="${o.i}" ${why ? 'disabled' : ''}>
+        const got = o.i === this.bought && performance.now() - this.boughtAt < 700 ? ' got' : '';
+        return `<button class="shop-it ${why ? 'no' : ''}${got}" type="button" data-buy="${o.i}" ${why ? 'disabled' : ''}>
           <span class="ic">${icon}</span><b>${esc(o.it.name)}</b>${o.it.note ? `<small>${esc(o.it.note)}</small>` : ''}
           <span class="pr">🪙 ${o.it.price}</span>${blocks[j] && blocks[j] !== '금화 부족' ? `<em>${blocks[j]}</em>` : ''}</button>`;
       }).join('');
@@ -148,6 +171,23 @@ export class PhaseScreens {
         <div class="shop-foot"><small>금화 · 장비는 이번 판에서만 써요</small>${wait}<button class="btn primary" type="button" data-act="done" ${me.shopDone ? 'disabled' : ''}>다 샀어요 ▶</button></div>
       </div>`;
     }, { left: `⏱ ${left}` });
+    if (this.gold0 >= 0 && me.gold < this.gold0) this.tickGold(this.gold0, me.gold);
+    this.gold0 = me.gold;
+  }
+  /** 금화 숫자가 내려간다 (화면 글자만) */
+  private tickGold(from: number, to: number) {
+    cancelAnimationFrame(this.goldRaf);
+    const el = this.el.querySelector<HTMLElement>('.mygold');
+    if (!el || CALM()) return;
+    el.classList.add('spend');
+    const t0 = performance.now();
+    const step = (now: number) => {
+      if (!el.isConnected) return;
+      const k = Math.min(1, (now - t0) / 420);
+      el.textContent = `🪙 ${Math.round(from + (to - from) * k)}`;
+      if (k < 1) this.goldRaf = requestAnimationFrame(step);
+    };
+    step(t0);
   }
 
   // ---------------- 갈림길 ----------------

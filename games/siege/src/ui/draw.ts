@@ -105,6 +105,10 @@ const SHOT_ART: Record<string, { art: string; w: number; spin?: number; nose?: b
   dragon: { art: 'p-dragon', w: 62 },
 };
 
+/** 움직임 줄이기 설정: 흔들림 · 떠다니는 빛 · 색종이를 뺀다 */
+const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const CONF_COLS = ['#FFD34D', '#FF8FA3', '#4AA8FF', '#4CB86A', '#FFFFFF'];
+interface Conf { x: number; y: number; vx: number; vy: number; c: string; born: number; r: number }
 interface Floater { x: number; y: number; text: string; color: string; born: number; big: boolean }
 interface Shot { x0: number; y0: number; x1: number; y1: number; born: number; dur: number; kind: string; side: Side }
 interface Puff { x: number; y: number; born: number; color: string; r: number }
@@ -146,6 +150,7 @@ export class FieldView {
   private pfxLast = 0;
   private shake = 0;
   private castleHitAt: [number, number] = [-1e9, -1e9];
+  private confs: Conf[] = [];
   private deaths: { u: { type: string; side: Side; isBoss: boolean; isFoe: boolean; air: boolean }; x: number; born: number }[] = [];
 
   constructor(cv: HTMLCanvasElement) {
@@ -207,6 +212,16 @@ export class FieldView {
     }
   }
 
+  /** 판이 끝난 순간의 축하: 번쩍 + 흔들림 + 색종이 (화면만) */
+  celebrate(now: number) {
+    if (CALM) return;
+    this.flash = now;
+    this.shake = Math.max(this.shake, 9);
+    for (let i = 0; i < 56; i++) {
+      this.confs.push({ x: Math.random() * this.w, y: -20 - Math.random() * this.h * 0.5, vx: (Math.random() - 0.5) * 80, vy: 240 + Math.random() * 260, c: CONF_COLS[i % CONF_COLS.length], born: now, r: Math.random() * 6.28 });
+    }
+  }
+
   /** 틱 사건 → 연출 */
   onEvents(sim: Sim, evs: SimEvent[], now: number) {
     let hits = 0;
@@ -243,6 +258,15 @@ export class FieldView {
           if (u) this.deaths.push({ u: { type: u.type, side: u.side, isBoss: u.isBoss, isFoe: u.isFoe, air: u.air }, x: this.vx(e.x / SUB), born: now });
           this.puffs.push({ x: this.vx(e.x / SUB), y: u?.air ? AIR_Y : GROUND_Y - 30, born: now, color: CREAM, r: u?.isBoss ? 90 : 34 });
           this.fx('poof', this.vx(e.x / SUB), u?.air ? AIR_Y + 20 : GROUND_Y, { scale: u?.isBoss ? 2.6 : 1.2 });
+          if (u?.isBoss) {
+            // 보스가 쓰러질 때: 크게 흔들리고 번쩍, 폭발이 몇 번 이어진다
+            const bx = this.vx(e.x / SUB);
+            if (!CALM) this.shake = Math.max(this.shake, 18);
+            this.flash = now;
+            for (let i = 0; i < 4; i++) this.pfx.play('boom', bx + (Math.random() - 0.5) * 150, GROUND_Y - 30 - Math.random() * 110, { scale: 1.2 + Math.random() * 0.6, delay: i * 0.11, center: true });
+            this.rings.push({ x: bx, y: GROUND_Y - 70, born: now, color: '#FFD34D', r: 200 }, { x: bx, y: GROUND_Y - 70, born: now + 120, color: '#FFFFFF', r: 280 });
+            this.puffs.push({ x: bx - 60, y: GROUND_Y - 60, born: now + 80, color: '#B8A6FF', r: 70 }, { x: bx + 60, y: GROUND_Y - 90, born: now + 160, color: '#FFD34D', r: 70 });
+          }
           break;
         }
         case 'heal':
@@ -353,7 +377,7 @@ export class FieldView {
     }
     c.scale(k, k);
     c.translate(sx, sy);
-    this.drawBackground(c);
+    this.drawBackground(c, now);
     c.translate(-this.camX, 0);
     // 성
     for (const side of [0, 1] as Side[]) this.drawCastle(c, sim, side, now);
@@ -377,11 +401,25 @@ export class FieldView {
       c.fillRect(0, 0, this.w, this.h);
       c.restore();
     }
+    // 끝났을 때의 색종이 (화면 좌표)
+    if (this.confs.length) {
+      this.confs = this.confs.filter((p) => now - p.born < 2600);
+      for (const p of this.confs) {
+        const t = (now - p.born) / 1000;
+        c.save();
+        c.translate(p.x + p.vx * t + Math.sin(t * 5 + p.r) * 14, p.y + p.vy * t);
+        c.rotate(p.r + t * 6);
+        c.globalAlpha = t > 2 ? Math.max(0, 1 - (t - 2) / 0.6) : 1;
+        c.fillStyle = p.c;
+        c.fillRect(-5, -7, 10, 14);
+        c.restore();
+      }
+    }
   }
 
   // ---------- 배경 ----------
 
-  private drawBackground(c: CanvasRenderingContext2D) {
+  private drawBackground(c: CanvasRenderingContext2D, now = 0) {
     const look = LOOK[this.bg] ?? LOOK.r01;
     const im = img(regionUrl(this.bg));
     const vw = this.viewW;
@@ -418,6 +456,21 @@ export class FieldView {
       }
       c.lineTo(vw, GROUND_Y);
       c.fill();
+    }
+    // 하늘에 천천히 떠다니는 빛 알갱이 (꾸밈 — 시간으로만 정해져 가볍다)
+    if (!CALM) {
+      c.fillStyle = '#FFFFFF';
+      for (let i = 0; i < 12; i++) {
+        const sp = 9 + (i % 4) * 5;
+        const span = vw + 80;
+        const x = ((((i * 197 + (now / 1000) * sp - this.camX * 0.6) % span) + span) % span) - 40;
+        const y = 70 + ((i * 83) % (GROUND_Y - 200)) + Math.sin(now / 1400 + i * 1.7) * 14;
+        c.globalAlpha = 0.16 + 0.14 * Math.sin(now / 900 + i * 2.3);
+        c.beginPath();
+        c.arc(x, y, 2.5 + (i % 3) * 1.3, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.globalAlpha = 1;
     }
     this.drawGround(c, look);
   }
@@ -1082,7 +1135,11 @@ export class FieldView {
       const t = (now - f.born) / 700;
       if (t < 0) continue; // 투사체가 아직 날아가는 중
       c.globalAlpha = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
-      c.font = `${f.big ? 30 : 22}px Jua, sans-serif`;
+      // 처음에 크게 튀었다가 제 크기로 (큰 피해일수록 크게)
+      const n = Number(f.text);
+      const base = n >= 150 ? 40 : f.big ? 32 : 22;
+      const pop = CALM || t > 0.2 ? 1 : 1 + (1 - t / 0.2) * (f.big ? 0.9 : 0.5);
+      c.font = `${Math.round(base * pop)}px Jua, sans-serif`;
       c.strokeStyle = INK;
       c.lineWidth = 5;
       const y = f.y - t * 40;

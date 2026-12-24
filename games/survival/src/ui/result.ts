@@ -75,6 +75,25 @@ function gapHtml(g: RankGap): string {
   return `${head}과 같은 기록이에요`;
 }
 
+/** 숫자가 0에서 차오른다 (움직임을 줄인 기기 · 0 은 바로). 돌려주는 함수를 부르면 멈춘다 */
+function countUp(el: Element | null, to: number, text: (v: number) => string, ms = 700, delay = 0): () => void {
+  if (!el || to <= 0 || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) return () => undefined;
+  let stop = false;
+  let t0 = 0;
+  el.textContent = text(0);
+  const step = (now: number) => {
+    if (stop || !el.isConnected) return;
+    t0 ||= now + delay;
+    const k = Math.min(1, Math.max(0, (now - t0) / ms));
+    el.textContent = text(Math.round(to * (1 - (1 - k) * (1 - k))));
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+  return () => {
+    stop = true;
+  };
+}
+
 /** 결과 화면: 생존 시간 · 처치 수 · 도달 레벨 · 얻은 엽전 · 새 기록 · 새로 해금된 것 → [다시하기] [강화하러 가기] [메인으로] */
 export function showResult(r: GameResult) {
   const map = MAPS[MAP_INDEX[r.map] ?? 0];
@@ -94,9 +113,9 @@ export function showResult(r: GameResult) {
        <div class="verdict">${title}</div>
        <img class="result-char" src="${zodiacFullUrl(r.setup.char)}" alt="" />
        <ul class="stats">
-         <li><span>⏱️ 생존 시간 <i class="tag new hidden" id="record">새 기록!</i></span><b>${mmss(r.time)}${endless ? '' : `<small> / ${mmss(RUN_SEC)}</small>`}</b></li>
-         <li><span>💀 처치 수</span><b>${r.kills.toLocaleString()}</b></li>
-         <li><span>⭐ 도달 레벨</span><b>Lv ${r.level}</b></li>
+         <li><span>⏱️ 생존 시간 <i class="tag new hidden" id="record">새 기록!</i></span><b><span id="cTime">${mmss(r.time)}</span>${endless ? '' : `<small> / ${mmss(RUN_SEC)}</small>`}</b></li>
+         <li><span>💀 처치 수</span><b id="cKills">${r.kills.toLocaleString()}</b></li>
+         <li><span>⭐ 도달 레벨</span><b id="cLv">Lv ${r.level}</b></li>
          <li><span>🪙 얻은 엽전${capped ? ' <i class="tag cap">최대</i>' : ''}${hell ? ` <i class="tag x2">×${HELL.coin}</i>` : ''}</span><b class="coin" id="coins">${r.coins.toLocaleString()}닢</b></li>
        </ul>
        ${whyLostHtml(r)}
@@ -116,6 +135,11 @@ export function showResult(r: GameResult) {
     // 클리어 = 승리 곡, 게임 오버 = 패배 곡 (판이 끝날 때 이미 튼 곡이 이어진다). 스스로 그만두면 메인 곡
     r.cleared ? 'win' : r.quit ? 'main' : 'lose',
   );
+  // 숫자가 차례로 차오른다 (엽전은 서버 답이 오면 그 값으로 바뀐다)
+  countUp(root.querySelector('#cTime'), Math.floor(r.time), mmss, 600, 250);
+  countUp(root.querySelector('#cKills'), r.kills, (v) => v.toLocaleString(), 700, 330);
+  countUp(root.querySelector('#cLv'), r.level, (v) => `Lv ${v}`, 500, 410);
+  const stopCoins = countUp(root.querySelector('#coins'), r.coins, (v) => `${v.toLocaleString()}닢`, 800, 490);
   // 헬 판: 결과 카드 아래쪽에서 불씨가 올라온다
   const embers = root.querySelector('#embers');
   if (embers) {
@@ -175,11 +199,15 @@ export function showResult(r: GameResult) {
         el.classList.remove('hidden');
       });
     }
+    stopCoins();
+    const coinEl = root.querySelector('#coins')!;
+    coinEl.textContent = `${r.coins.toLocaleString()}닢`;
     if (s === 'unrecorded') note.textContent = '서버에 연결하지 못한 판이라 기록되지 않았어요';
     else if (s === 'pending') note.textContent = '결과를 올리지 못했어요. 다음에 들어올 때 다시 보낼게요';
     else if (s === 'rejected') note.textContent = '이 판의 결과는 받아들여지지 않았어요';
     else {
-      root.querySelector('#coins')!.textContent = `+${s.coins.toLocaleString()}닢`;
+      coinEl.textContent = `+${s.coins.toLocaleString()}닢`;
+      coinEl.classList.add('bump');
       note.textContent = !s.valid
         ? '기록이 정상 범위를 벗어나 랭킹에는 오르지 않아요'
         : r.time < LIMITS.count_min_time

@@ -17,7 +17,7 @@ import {
   NICK, UPGRADE_INFO, clock, dailyLock, endlessLock, heroLockText, heroOpen, nextStage, regionLock, stageLock, type SiegeState,
 } from '../progress.ts';
 import { EMOTES, runBattle, type BattleEnd, type BattleMode } from './battle.ts';
-import { $, closePop, confirmPop, esc, openPop, showScreen, toast } from './dom.ts';
+import { $, calm, closePop, confetti, confirmPop, countUp, esc, openPop, rowBurst, showScreen, toast } from './dom.ts';
 import { missionView, rowText, type MissionRow, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
 import { MISSIONS } from '../../../../supabase/functions/_shared/siege/missions.ts';
 import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
@@ -566,7 +566,16 @@ export function startApp(o: AppOpts) {
     const band = $('resBand');
     band.className = `resband ${end.void ? 'draw' : won ? 'win' : draw ? 'draw' : 'lose'}`;
     $('resTitle').textContent = endless ? `${clock(r.ticks)} 버텼어요!` : end.void ? '무효' : won ? '승리!' : draw ? '무승부' : '패배';
-    $('resStars').textContent = ctx.kind === 'solo' ? (won ? '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars) : '') : endless ? `물결 ${r.wave ?? 1}` : ctx.kind === 'daily' ? `${dailyScore(r)}점` : '';
+    if (ctx.kind === 'solo' && won) {
+      // 별이 하나씩 쾅 찍힌다
+      $('resStars').innerHTML = [0, 1, 2].map((i) => `<i class="${i < r.stars ? 'on' : 'off'}" style="--i:${i}">${i < r.stars ? '★' : '☆'}</i>`).join('');
+      if (!calm()) for (let i = 0; i < r.stars; i++) window.setTimeout(() => !$('result').classList.contains('hidden') && lastCtx === ctx && sfx('click'), 380 + i * 220);
+    } else if (ctx.kind === 'daily') {
+      $('resStars').innerHTML = `<b data-n="${dailyScore(r)}">${dailyScore(r)}</b>점`;
+      countUp($('resStars').querySelector<HTMLElement>('b'), 900);
+    } else $('resStars').textContent = endless ? `물결 ${r.wave ?? 1}` : '';
+    if (won && !end.void) confetti($('result'), ctx.kind === 'solo' && r.stars === 3 ? 56 : 36);
+    else $('result').querySelector('.cheer')?.remove();
     try {
       snd?.playBgm('common', won ? 'win' : 'lose');
     } catch { /* 그대로 */ }
@@ -641,13 +650,14 @@ export function startApp(o: AppOpts) {
       oldRules(fin.reason);
       return;
     }
-    const bits = [`<div class="coins">🪙 +${fin.coins} <small>엽전</small></div>`];
+    const bits = [`<div class="coins">🪙 <b class="cnt" data-n="${fin.coins}" data-pre="+">+${fin.coins}</b> <small>엽전</small></div>`];
     if (fin.firstClear) bits.push('<span class="tag">첫 클리어!</span>');
     if (fin.newStars > 0) bits.push(`<span class="tag">새 별 +${fin.newStars}</span>`);
     if (fin.unlocked && HERO[fin.unlocked]) bits.push(`<div class="unlock"><img src="${faceUrl(fin.unlocked)}" alt="" /> ${HERO[fin.unlocked].name} 영웅이 합류했어요!</div>`);
     if (fin.gotCoin) bits.push('<span class="tag">해피코인 +1</span>');
     if (fin.codexNew.length) bits.push(`<small class="hint">도감에 ${fin.codexNew.length}개가 새로 실렸어요</small>`);
     el.innerHTML = bits.join(' ');
+    countUp(el.querySelector<HTMLElement>('.cnt'));
     showResultMissions(fin.missions);
     if (fin.unlocked) sfx('survChest');
     const nx = $('resNext');
@@ -674,13 +684,14 @@ export function startApp(o: AppOpts) {
     const daily = fin.kind === 'daily';
     const show = (v: number) => (daily ? `${v}점` : clock(v));
     const bits: string[] = [];
-    if (fin.coins) bits.push(`<div class="coins">🪙 +${fin.coins} <small>엽전</small></div>`);
+    if (fin.coins) bits.push(`<div class="coins">🪙 <b class="cnt" data-n="${fin.coins}" data-pre="+">+${fin.coins}</b> <small>엽전</small></div>`);
     if (fin.improved && fin.best > 0) bits.push(`<span class="tag">${daily ? '오늘 내 최고!' : '새 기록!'}</span>`);
     else if (fin.improved) { /* 0점 · 0초는 자랑할 기록이 아니다 */ }
     else bits.push(`<small class="hint">${daily ? '오늘 ' : ''}내 최고 ${show(fin.best)}</small>`);
     if (fin.place != null && fin.total != null && !o.local) bits.push(`<span class="tag">${daily ? '오늘 ' : ''}${fin.place}등 / ${fin.total}명</span>`);
     if (!fin.coins) bits.push(`<small class="hint">${daily ? '오늘의 도전 엽전은 하루 한 번이에요' : st.endlessToday >= ECON.endlessDailyCap ? '오늘 무한 방어 엽전은 다 받았어요' : '30초 안에 그만두면 엽전이 없어요'}</small>`);
     el.innerHTML = bits.join(' ');
+    countUp(el.querySelector<HTMLElement>('.cnt'));
     if (fin.improved) sfx('survLevel');
   }
 
@@ -702,11 +713,12 @@ export function startApp(o: AppOpts) {
       return;
     }
     const bits: string[] = [];
-    if (fin.coins) bits.push(`<div class="coins">🪙 +${fin.coins} <small>엽전</small></div>`);
+    if (fin.coins) bits.push(`<div class="coins">🪙 <b class="cnt" data-n="${fin.coins}" data-pre="+">+${fin.coins}</b> <small>엽전</small></div>`);
     if (fin.gotCoin) bits.push('<span class="tag">해피코인 +1</span>');
     if (fin.rating != null && fin.delta) bits.push(`<span class="tag">${fin.delta > 0 ? '+' : ''}${fin.delta}점 → ${fin.rating}</span>`);
     if (!bits.length) bits.push(o.local ? '<small class="hint">테스트 모드라 기록하지 않아요</small>' : '<small class="hint">기록했어요</small>');
     el.innerHTML = bits.join(' ');
+    countUp(el.querySelector<HTMLElement>('.cnt'));
     if (o.local) return;
     // 처음 기록한 보고만 미션 값이 온다 — 나중 보고(상대가 먼저 기록)는 오늘 진행을 다시 받아 보인다
     if (fin.missions) showResultMissions(fin.missions);
@@ -755,7 +767,7 @@ export function startApp(o: AppOpts) {
       const L = st.levels[id] ?? 1;
       const pct = 100 + LEVEL_PCT * (L - 1);
       const cost = L < MAX_HERO_LEVEL ? levelCost(L) : 0;
-      return `<div class="hrow${open ? '' : ' locked'}">
+      return `<div class="hrow${open ? '' : ' locked'}" data-row="${id}">
         <img src="${faceUrl(id)}" alt="" />
         <div class="hmain"><b>${h.name} <small>${NICK[id]} · ${h.roleName}</small></b>
           <small>체력 ${Math.floor((h.hp * pct) / 100)} · 공격 ${Math.floor((h.atk * pct) / 100)} · 기운 ${h.cost}</small>
@@ -768,7 +780,7 @@ export function startApp(o: AppOpts) {
       const v = st.upgrades[k];
       const info = UPGRADE_INFO[k];
       const cost = v < MAX_UPGRADE ? ECON.upgradeStep * (v + 1) : 0;
-      return `<div class="uprow"><span class="ic">${info.icon}</span><div class="hmain"><b>${info.name}</b><small>${info.per}씩 · ${v}/${MAX_UPGRADE}</small></div>
+      return `<div class="uprow" data-row="${k}"><span class="ic">${info.icon}</span><div class="hmain"><b>${info.name}</b><small>${info.per}씩 · ${v}/${MAX_UPGRADE}</small></div>
         ${cost ? `<button class="btn small" type="button" data-up="${k}" ${st.coins < cost ? 'disabled' : ''}>⬆ 🪙${cost}</button>` : '<span class="maxtag">최고</span>'}</div>`;
     }).join('');
   }
@@ -783,25 +795,33 @@ export function startApp(o: AppOpts) {
       return;
     }
     b.disabled = true;
+    const id = b.dataset.hero!;
+    let up = false;
     try {
-      st = await api.levelUp(b.dataset.hero!);
+      st = await api.levelUp(id);
       sfx('survLevel');
+      up = true;
     } catch (err) {
       toast(err instanceof ApiError ? rejectText(err.message) : '레벨을 올리지 못했어요');
     }
     renderHeroes();
+    if (up) rowBurst($('heroList').querySelector(`[data-row="${id}"]`), 'Lv +1');
   };
   $('upList').onclick = async (e) => {
     const b = (e.target as Element).closest<HTMLButtonElement>('button');
     if (!b) return;
     b.disabled = true;
+    const key = b.dataset.up!;
+    let up = false;
     try {
-      st = await api.upgrade(b.dataset.up as never);
+      st = await api.upgrade(key as never);
       sfx('survLevel');
+      up = true;
     } catch (err) {
       toast(err instanceof ApiError ? rejectText(err.message) : '강화하지 못했어요');
     }
     renderHeroes();
+    if (up) rowBurst($('upList').querySelector(`[data-row="${key}"]`), '+1');
   };
   $('heroBack').onclick = home;
 

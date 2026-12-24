@@ -147,6 +147,14 @@ export function createFx() {
       }
     }
   }
+  /** 내려앉는 먼지: 반지름 r 인 과일의 바닥(X, Y)에서 양옆으로 낮게 퍼지는 옅은 방울 몇 개 */
+  function dust(X: number, Y: number, r: number) {
+    const n = r > 40 ? 8 : 6;
+    for (let i = 0; i < n; i++) {
+      const side = i % 2 ? 1 : -1, sp = (0.8 + Math.random() * 1.6) * (0.7 + r / 60);
+      part(DOT, X + side * r * (0.3 + Math.random() * 0.5), Y - 1, side * sp, -0.5 - Math.random() * 0.9, 0.05, 0.045 + Math.random() * 0.03, 1.6 + Math.random() * 1.6, 'rgb(255,250,235)');
+    }
+  }
   /** 반짝이 (수박 · 최고 기록 · 연쇄 문턱) */
   function sparkle(X: number, Y: number, n: number, power = 1) {
     for (let i = 0; i < n; i++) {
@@ -335,5 +343,5 @@ export function createFx() {
     for (const q of splats) q.on = false;
     live = 0; liveRings = 0; liveSplats = 0; for (const t of texts) free(t); texts = []; later = []; flashA = 0; glowA = 0;
   }
-  return { juice, burst, sparkle, confetti, ring, flash, glow, after, text, draw, drawUnder, busy, clear, get texts() { return texts; }, get count() { return live; }, get ringCount() { return liveRings; } };
+  return { juice, burst, dust, sparkle, confetti, ring, flash, glow, after, text, draw, drawUnder, busy, clear, get texts() { return texts; }, get count() { return live; }, get ringCount() { return liveRings; } };
 }

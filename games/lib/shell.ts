@@ -23,7 +23,7 @@ import {
   type WorldUser,
   type ZodiacModule, type PresenceHandle } from './world.ts';
 import { isRulesChanged, type LocalHost, type LocalPlay } from './solo-play.ts';
-import { FX, celebrate, centerOf, countTo, stopCount, type FxLevel } from './fx.ts';
+import { FX, celebrate, centerOf, countTo, sigh, stopCount, type FxLevel } from './fx.ts';
 import { EMOTES, EMOTE_GAP_MS, EMOTE_SHOW_MS, emoteReady, emoteSpread, parseEmote } from './emote.ts';
 
 export interface GameEventLite {
@@ -1603,7 +1603,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
       bgm(won ? 'win' : 'lose');
       bgmJingle = st?.round_no ?? -1;
     }
-    d.innerHTML = `<div class="box result ${won ? 'win' : ''}">${sparkles}${ui.resultHtml(c)}<div class="row">${
+    d.innerHTML = `<div class="box result ${won ? 'win' : lost ? 'lose' : ''}">${sparkles}${ui.resultHtml(c)}<div class="row">${
       mySeatRow() ? '<button type="button" class="btn small emote-btn" data-emote-open aria-label="한마디 보내기" title="한마디 보내기">💬</button>' : ''
     }<button class="btn primary" data-x>확인</button></div><p class="tap-note">화면을 누르면 넘어가요</p></div>`;
     document.body.append(d);
@@ -1615,6 +1615,8 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
       const at = centerOf(d.querySelector('.box'));
       celebrate(at.x, at.y - 40, gain >= (room?.base_unit ?? 100) * 50 ? 'big' : 'win', null);
     }
+    // 진 판: 화면이 잠깐 살짝 어두워졌다 돌아온다 (가볍게)
+    if (lost) sigh($(root, '#stage'));
     // 결과 창이 상단 바의 💬 를 가린다 → 결과 창 안에서도 한마디를 보낼 수 있게
     const eo = d.querySelector<HTMLButtonElement>('[data-emote-open]');
     eo?.addEventListener('click', () => toggleEmotePop(eo));

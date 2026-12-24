@@ -34,6 +34,13 @@ export interface SceneData {
 
 type Img = Phaser.GameObjects.Image;
 
+/** 움직임을 줄여 달라는 기기 설정: 흔들림 · 처치 날리기 · 불꽃을 끄고 번쩍임은 옅게 */
+const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** 처치 연출 (그리기만, 계산과 무관): 사라진 요괴의 그림이 눌리며 튕겨 나간다 · 불꽃 조각 · 보스의 연쇄 폭발 */
+const DEATH = { ghosts: 20, sec: 0.26, bossSec: 0.75, fling: 34, sparks: 40, booms: 6 };
+interface Ghost { spr: Img; t: number; max: number; x: number; y: number; dx: number; dy: number; sc: number; boss: boolean }
+interface Spark { spr: Img; t: number; max: number; x: number; y: number; vx: number; vy: number; size: number }
+
 /** 캐릭터 그림 높이 (판정 원 지름 32보다 넉넉하게) */
 /** 코드로 그린 아이템 그림의 칸 크기 (ITEM_KEYS 순서). 아이템의 화면 크기 기준 */
 const ITEM_BOX = [48, 48, 48, 48, 64, 64, 64, 96];
@@ -135,6 +142,19 @@ export class GameScene extends Phaser.Scene {
   private glowTint: number = COLOR.primary;
   private nums: Phaser.GameObjects.BitmapText[] = [];
   private numShown = 0;
+  /** 처치 연출: 지난 장에 화면에 그린 요괴 (번호 · 자리 · 배율 · 그림) → 이번 장에 없으면 처치된 것 */
+  private liveUid = new Set<number>();
+  private prev = { n: 0, uid: new Int32Array(64), x: new Float32Array(64), y: new Float32Array(64), sc: new Float32Array(64), flag: new Uint8Array(64), key: [] as string[] };
+  private cur = { n: 0, uid: new Int32Array(64), x: new Float32Array(64), y: new Float32Array(64), sc: new Float32Array(64), flag: new Uint8Array(64), key: [] as string[] };
+  private ghosts: Ghost[] = [];
+  private sparks: Spark[] = [];
+  /** 보스 처치의 연쇄 폭발 (남은 시간 · 자리 · 배율) */
+  private booms: { t: number; x: number; y: number; sc: number }[] = [];
+  /** 화면을 옅게 덮는 번쩍임 (폭탄 · 부적) */
+  private veil!: Phaser.GameObjects.Rectangle;
+  private veilT = 0;
+  private veilMax = 1;
+  private veilA = 0;
   /** 그림 크기 (판정 반지름에 맞춰 줄이려고) */
   private texW = new Map<string, number>();
   /** 그림 묶음(ATLAS)에 들어 있는 이름 (create 에서 채운다. 못 불러왔으면 비어 있다) */
@@ -153,6 +173,11 @@ export class GameScene extends Phaser.Scene {
     this.nums = [];
     this.numShown = 0;
     this.texW.clear();
+    this.ghosts = [];
+    this.sparks = [];
+    this.booms = [];
+    this.prev.n = this.cur.n = 0;
+    this.veilT = 0;
   }
 
   preload() {
@@ -164,17 +189,162 @@ export class GameScene extends Phaser.Scene {
   /**
    * 큰 일이 생겼을 때의 연출: level 레벨업(노란 고리) · evolve 진화·부활(분홍 고리 + 번쩍) · boss 보스 처치(흔들림 + 번쩍)
    */
-  burst(kind: 'level' | 'evolve' | 'boss') {
+  burst(kind: 'level' | 'evolve' | 'boss' | 'hurt' | 'boom' | 'wipe' | 'chest') {
     const cam = this.cameras.main;
     if (!cam) return;
     if (kind === 'boss') {
-      cam.shake(320, 0.012);
+      if (!CALM) cam.shake(520, 0.016);
       cam.flash(220, 255, 255, 255);
+      return;
+    }
+    if (kind === 'hurt') {
+      // 맞았다: 짧게 흔들린다
+      if (!CALM) cam.shake(150, 0.007);
+      return;
+    }
+    if (kind === 'boom') {
+      // 폭탄: 흔들림 + 옅은 번쩍임
+      if (!CALM) cam.shake(180, 0.008);
+      this.flashVeil(COLOR.primaryLight, 0.22, 0.2);
+      return;
+    }
+    if (kind === 'wipe') {
+      // 부적: 크게 흔들리고 화면이 하얗게 번쩍인다
+      if (!CALM) cam.shake(300, 0.013);
+      this.flashVeil(COLOR.white, 0.6, 0.35);
+      return;
+    }
+    if (kind === 'chest') {
+      // 보물상자: 노란 고리 + 불꽃 조각
+      const p = this.run.state.player;
+      this.glowT = 0.55;
+      this.glowTint = COLOR.primary;
+      this.spark(p.x, p.y, 14, COLOR.primary, 240);
       return;
     }
     this.glowT = 0.55;
     this.glowTint = kind === 'level' ? COLOR.primary : COLOR.pink;
     if (kind === 'evolve') cam.flash(260, 255, 224, 102);
+  }
+
+  /** 화면을 한 번 옅게 덮었다 걷는다 (움직임을 줄인 기기에서는 더 옅게) */
+  private flashVeil(tint: number, alpha: number, sec: number) {
+    if (!this.veil) return;
+    this.veil.setFillStyle(tint);
+    this.veilA = CALM ? alpha * 0.4 : alpha;
+    this.veilT = this.veilMax = sec;
+  }
+
+  /** 불꽃 조각 n개를 사방으로 튀긴다 (한꺼번에 DEATH.sparks 개까지) */
+  private spark(x: number, y: number, n: number, tint: number, speed: number) {
+    if (CALM) return;
+    for (let i = 0; i < n; i++) {
+      let sp = this.sparks.find((q) => q.t <= 0);
+      if (!sp) {
+        if (this.sparks.length >= DEATH.sparks) return;
+        sp = { spr: this.add.image(0, 0, 'disc').setDepth(D.fx + 0.6).setVisible(false), t: 0, max: 1, x: 0, y: 0, vx: 0, vy: 0, size: 1 };
+        this.sparks.push(sp);
+      }
+      const a = Math.random() * Math.PI * 2;
+      const v = speed * (0.45 + Math.random() * 0.55);
+      sp.x = x;
+      sp.y = y;
+      sp.vx = Math.cos(a) * v;
+      sp.vy = Math.sin(a) * v - speed * 0.25;
+      sp.size = 5 + Math.random() * 6;
+      sp.t = sp.max = 0.28 + Math.random() * 0.22;
+      sp.spr.setTint(tint);
+    }
+  }
+
+  /** 지난 장에 그렸던 요괴가 사라졌다: 그 그림이 눌리며 튕겨 나간다. 보스는 흔들리다 연쇄 폭발 */
+  private spawnGhost(key: string, x: number, y: number, sc: number, flip: boolean, boss: boolean) {
+    if (CALM) return;
+    const p = this.run.state.player;
+    if (boss) {
+      for (let i = 0; i < DEATH.booms; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = 20 + Math.random() * 60;
+        const last = i === DEATH.booms - 1;
+        this.booms.push({ t: last ? DEATH.bossSec : i * 0.12, x: last ? x : x + Math.cos(a) * d, y: last ? y : y + Math.sin(a) * d, sc: last ? 2 : 0.7 + Math.random() * 0.5 });
+      }
+      this.spark(x, y, 18, COLOR.primaryLight, 420);
+    }
+    let g = this.ghosts.find((q) => q.t <= 0);
+    if (!g) {
+      if (this.ghosts.length >= DEATH.ghosts) return;
+      g = { spr: this.add.image(0, 0, key).setVisible(false), t: 0, max: 1, x: 0, y: 0, dx: 0, dy: 0, sc: 1, boss: false };
+      this.ghosts.push(g);
+    }
+    if (g.spr.texture.key !== key) g.spr.setTexture(key);
+    const dx = x - p.x;
+    const dy = y - p.y;
+    const d = Math.hypot(dx, dy) || 1;
+    g.x = x;
+    g.y = y;
+    g.dx = dx / d;
+    g.dy = dy / d;
+    g.sc = sc;
+    g.boss = boss;
+    g.t = g.max = boss ? DEATH.bossSec : DEATH.sec;
+    g.spr.setFlipX(flip).setDepth(boss ? D.boss : D.enemy - 0.1);
+    if (!boss) this.spark(x, y, 2, COLOR.white, 170);
+  }
+
+  /** 처치 연출을 한 장 진행한다 (dt: 판 시간. 멈추면 같이 멈춘다) */
+  private drawDeaths(dt: number) {
+    for (const g of this.ghosts) {
+      if (g.t <= 0) continue;
+      g.t -= dt;
+      if (g.t <= 0) {
+        g.spr.setVisible(false);
+        continue;
+      }
+      const k = 1 - g.t / g.max; // 0 → 1
+      if (g.boss) {
+        // 보스: 제자리에서 떨며 부풀다가 하얗게 사라진다
+        const sw = 1 + k * 0.3;
+        g.spr.setPosition(g.x + Math.sin(k * 90) * 5 * (1 - k), g.y).setScale(g.sc * sw * (1 + Math.sin(k * 40) * 0.05), g.sc * sw * (1 - Math.sin(k * 40) * 0.05)).setAlpha(k < 0.7 ? 1 : (1 - k) / 0.3).setRotation(0).setVisible(true);
+        if (Math.floor(k * 14) % 2 === 0) g.spr.setTintFill(COLOR.white);
+        else g.spr.clearTint();
+        continue;
+      }
+      // 일반 요괴: 맞은 반대쪽으로 튕기며 납작하게 눌린다
+      const out = 1 - (1 - k) * (1 - k);
+      g.spr
+        .setPosition(g.x + g.dx * DEATH.fling * out, g.y + g.dy * DEATH.fling * out - Math.sin(Math.PI * k) * 10)
+        .setScale(g.sc * (1 + k * 0.5), g.sc * (1 - k * 0.65))
+        .setRotation((g.dx < 0 ? -1 : 1) * k * 0.5)
+        .setAlpha(1 - k * k)
+        .setVisible(true);
+      if (k < 0.4) g.spr.setTintFill(COLOR.white);
+      else g.spr.clearTint();
+    }
+    for (const sp of this.sparks) {
+      if (sp.t <= 0) continue;
+      sp.t -= dt;
+      if (sp.t <= 0) {
+        sp.spr.setVisible(false);
+        continue;
+      }
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.vy += 520 * dt;
+      const k = sp.t / sp.max;
+      sp.spr.setPosition(sp.x, sp.y).setScale((sp.size * (0.4 + k * 0.6)) / 252).setAlpha(Math.min(1, k * 2)).setVisible(true);
+    }
+    for (let i = this.booms.length - 1; i >= 0; i--) {
+      const b = this.booms[i];
+      b.t -= dt;
+      if (b.t > 0) continue;
+      phaserFx(this, 'boom', b.x, b.y, { scale: b.sc, center: true, depth: D.fx + 0.5, max: 30 });
+      if (b.sc >= 2) {
+        // 마지막 큰 폭발: 한 번 더 흔들리고 불꽃이 튄다
+        this.cameras.main.shake(260, 0.014, true);
+        this.spark(b.x, b.y, 16, COLOR.primary, 460);
+      }
+      this.booms.splice(i, 1);
+    }
   }
 
   /** 화면 크기가 바뀌었을 때 (판은 그대로, 배율만) */
@@ -341,6 +511,7 @@ export class GameScene extends Phaser.Scene {
     // 캐릭터 아래 작은 체력 바
     this.hpBack = this.add.rectangle(0, 0, 60, 11, COLOR.outline).setDepth(D.bar);
     this.hpFill = this.add.rectangle(0, 0, 54, 5, COLOR.win).setOrigin(0, 0.5).setDepth(D.bar);
+    this.veil = this.add.rectangle(0, 0, 16, 16, COLOR.white).setDepth(D.num + 1).setVisible(false);
   }
 
   /**
@@ -414,7 +585,9 @@ export class GameScene extends Phaser.Scene {
     this.drawZones(s, sec);
     this.drawItems(s, halfW, halfH, sec);
     this.drawEnemies(s, halfW, halfH);
-    this.drawPlayer(s, run.paused ? 0 : (this.game.loop.delta / 1000) * run.speed);
+    const dt = run.paused ? 0 : (this.game.loop.delta / 1000) * run.speed;
+    this.drawDeaths(dt);
+    this.drawPlayer(s, dt);
     this.drawProjectiles(s, sec);
     // pixelfx 재생(애니메이션·사라지는 트윈)도 판 시간을 따른다: 멈추면 멈추고 2배속이면 2배로 (이 장면의 애니메이션·트윈은 pixelfx 뿐)
     const ts = run.paused ? 0 : run.speed;
@@ -429,6 +602,11 @@ export class GameScene extends Phaser.Scene {
       this.glow.setPosition(p.x, p.y).setScale(0.3 + k * 1.5).setTint(this.glowTint).setAlpha(1 - k).setVisible(this.glowT > 0);
     }
     this.drawNums(s);
+    // 폭탄 · 부적의 번쩍임: 화면을 옅게 덮었다 걷힌다
+    if (this.veilT > 0) {
+      this.veilT -= this.game.loop.delta / 1000;
+      this.veil.setPosition(p.x, p.y).setSize(this.viewW() + 40, this.viewH() + 40).setAlpha(this.veilA * Math.max(0, this.veilT / this.veilMax)).setVisible(this.veilT > 0);
+    }
     run.perf.drawMs = performance.now() - t0;
     this.onFrame();
   }
@@ -453,8 +631,22 @@ export class GameScene extends Phaser.Scene {
     const p = s.player;
     const list = s.enemies.items;
     const n = s.enemies.n;
+    // 처치 연출용: 이번 장에 살아 있는 번호와, 화면에 그린 요괴의 모습을 적어 둔다
+    const live = this.liveUid;
+    live.clear();
+    const cur = this.cur;
+    if (cur.uid.length < n) {
+      const cap = Math.max(n, cur.uid.length * 2);
+      cur.uid = new Int32Array(cap);
+      cur.x = new Float32Array(cap);
+      cur.y = new Float32Array(cap);
+      cur.sc = new Float32Array(cap);
+      cur.flag = new Uint8Array(cap);
+    }
+    cur.n = 0;
     for (let i = 0; i < n; i++) {
       const e = list[i];
+      live.add(e.uid);
       const spr = this.enemies.get(i);
       const dx = e.x - p.x;
       const dy = e.y - p.y;
@@ -491,8 +683,25 @@ export class GameScene extends Phaser.Scene {
       else if (e.guard < 1) spr.setTint(COLOR.primaryLight); // 방패를 든 보스
       else if (s.hell) spr.setTint(boss ? HELL_TINT.boss : HELL_TINT.enemy); // 헬 모드: 요괴에 붉은 기운
       else if (spr.isTinted) spr.clearTint();
+      if (!e.hidden) {
+        const m = cur.n++;
+        cur.uid[m] = e.uid;
+        cur.x[m] = x;
+        cur.y[m] = e.y;
+        cur.sc[m] = sc;
+        cur.flag[m] = (dx > 0 ? 1 : 0) | (boss ? 2 : 0);
+        cur.key[m] = key;
+      }
     }
     this.enemies.end(n);
+    // 지난 장에 보였는데 이번 장에 없는 요괴 = 처치됐다 (화면 밖으로 나간 요괴는 번호가 살아 있다)
+    const prev = this.prev;
+    for (let j = 0; j < prev.n; j++) {
+      if (live.has(prev.uid[j])) continue;
+      this.spawnGhost(prev.key[j], prev.x[j], prev.y[j], prev.sc[j], (prev.flag[j] & 1) === 1, (prev.flag[j] & 2) === 2);
+    }
+    this.prev = cur;
+    this.cur = prev;
   }
 
   private drawPlayer(s: State, dt: number) {
@@ -775,10 +984,15 @@ export class GameScene extends Phaser.Scene {
         t.setData('v', v);
       }
       const k = 1 - m.life / 0.6;
+      // 큰 피해일수록 숫자가 크고 노랗다 (20 → 1배, 100 → 1.3배, 1000 → 1.7배)
+      const big = m.kind === 0 ? Math.min(1.7, 1 + Math.max(0, Math.log10(v) - 1.3) * 0.43) : 1;
+      // 뜰 때 크게 찍혔다가 제 크기로 줄어든다
+      const age = 0.6 - m.life;
+      const pop = CALM || age >= 0.12 ? 1 : 1 + 0.7 * (1 - age / 0.12);
       // 내가 받은 피해는 분홍으로 크게, 회복은 초록
       t.setPosition(m.x, m.y - k * 34)
-        .setScale(m.kind === 1 ? 0.8 : 0.5)
-        .setTint(m.kind === 1 ? COLOR.pink : m.kind === 2 ? COLOR.win : COLOR.white)
+        .setScale((m.kind === 1 ? 0.8 : 0.5) * big * pop)
+        .setTint(m.kind === 1 ? COLOR.pink : m.kind === 2 ? COLOR.win : big >= 1.3 ? COLOR.primaryLight : COLOR.white)
         .setAlpha(Math.min(1, m.life / 0.2))
         .setVisible(true);
     }

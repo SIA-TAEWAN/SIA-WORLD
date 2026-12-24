@@ -189,3 +189,28 @@ img.eldot { background: none; border: 0; object-fit: contain; }
 #cmdBtn:disabled img { filter: grayscale(1); opacity: .7; }
 #manaPlus { animation-name: mplus2; right: 34px; top: 0; font-size: 15px; }
 @keyframes mplus2 { 0% { transform: translateY(8px) scale(.5); opacity: 0; } 15% { transform: translateY(-6px) scale(1.25); opacity: 1; } 100% { transform: none; opacity: 1; } }
+/* 연출: 창이 튀어나오고 화면이 부드럽게 바뀐다 · 라운드 큰 글자 · 깨지는 하트 · 이긴 판의 빛살과 색종이 (모두 한 번만 도는 움직임) */
+.overlay:not(.hidden) { animation: fadein .18s ease-out; }
+.pop { animation: popin .24s cubic-bezier(.2, 1.4, .4, 1) both; position: relative; }
+.pop.still { animation: none; }
+#home:not(.hidden), #match:not(.hidden) { animation: fadein .22s ease-out; }
+@keyframes fadein { from { opacity: 0; } }
+@keyframes popin { from { transform: scale(.86); opacity: 0; } }
+.hearts i s.brk { display: inline-block; animation: hbreak .75s ease-out both; }
+@keyframes hbreak { 0% { opacity: 1; transform: scale(1); } 25% { opacity: 1; transform: scale(1.9) rotate(-12deg); text-shadow: 0 0 10px #fff; } 55% { opacity: 1; transform: scale(1.2) rotate(10deg) translateY(2px); } 100% { opacity: .25; transform: none; } }
+.rbanner { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; pointer-events: none; overflow: hidden; animation: rbfade 1.15s ease-out both; }
+.rbanner i { position: absolute; left: 0; right: 0; top: 50%; height: 84px; margin-top: -42px; background: linear-gradient(90deg, transparent, rgba(12, 9, 34, .82) 22%, rgba(12, 9, 34, .82) 78%, transparent); animation: rbband .3s ease-out both; }
+.rbanner b { position: relative; font-size: 38px; color: #d9d6f2; text-shadow: 0 3px 0 #1a0f33, 0 0 14px rgba(0, 0, 0, .6); letter-spacing: 1px; white-space: nowrap; animation: rbtext .42s cubic-bezier(.2, 1.5, .4, 1) both; }
+.rbanner.win b { color: var(--gold); text-shadow: 0 3px 0 #5a3206, 0 0 18px rgba(255, 215, 102, .8); }
+.rbanner.lose b { color: #ff9a9a; }
+@keyframes rbfade { 0%, 78% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes rbband { from { transform: scaleY(0); } }
+@keyframes rbtext { from { transform: scale(2.2); opacity: 0; } }
+.overlay .rays { position: fixed; left: 50%; top: 38%; width: 150vmax; height: 150vmax; margin: -75vmax; pointer-events: none; background: repeating-conic-gradient(rgba(255, 215, 102, .12) 0 7deg, transparent 7deg 20deg); -webkit-mask-image: radial-gradient(circle, #000 0, transparent 46%); mask-image: radial-gradient(circle, #000 0, transparent 46%); animation: awspin 14s linear infinite; }
+.pop .bigt.win { animation: bigwin .5s cubic-bezier(.2, 1.6, .4, 1) both; text-shadow: 0 3px 0 #5a3206, 0 0 18px rgba(255, 215, 102, .7); }
+.pop.still .bigt.win { animation: none; }
+@keyframes bigwin { from { transform: scale(.3); opacity: 0; } }
+.confetti { position: fixed; inset: 0; z-index: 70; pointer-events: none; overflow: hidden; }
+.confetti i { position: absolute; top: -14px; width: 8px; height: 13px; border-radius: 2px; animation: confall 2s ease-in both; }
+@keyframes confall { from { transform: translate(0, 0) rotate(0); opacity: 1; } 85% { opacity: 1; } to { transform: translate(var(--dx), 105vh) rotate(var(--r)); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .overlay:not(.hidden), .pop, #home:not(.hidden), #match:not(.hidden), .hearts i s.brk, .rbanner i, .rbanner b, .overlay .rays, .pop .bigt.win { animation: none; } }

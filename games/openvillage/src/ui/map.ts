@@ -17,6 +17,10 @@ export interface MapView {
   reveal(cell: { x: number; y: number; s: number }, cover: number, topCover?: number): void;
   /** reveal 로 올린 지도를 제자리로 (그사이 지도를 끌거나 확대했으면 그대로 둔다) */
   settle(): void;
+  /** 그 물건의 화면(client) 자리: 가운데 x · 위쪽 y. 화면 밖이면 null (효과 붙일 자리) */
+  spot(id: string): { x: number; y: number } | null;
+  /** 방금 다 지어진 건물: 통통 튀고 반짝인다 (화면만) */
+  celebrate(id: string): void;
   destroy(): void;
 }
 
@@ -37,6 +41,10 @@ const BASE = 44;
 const WALK_MIN_CELL = 22;
 const WALK_TICK = 125;
 const WALK_SYNC = 2000;
+/** 움직이는 것(수확 방울 · 공사터)이 보일 때 다시 그리는 간격 ms · 카메라 미끄러짐 ms · 완공 반짝임 ms */
+const LIVE_TICK = 66;
+const GLIDE_MS = 380;
+const CHEER_MS = 900;
 
 export function createMap(o: MapOpts): MapView {
   const cv = o.canvas;
@@ -62,15 +70,53 @@ export function createMap(o: MapOpts): MapView {
     draw();
   };
   const cell = () => BASE * cam.z;
+
+  // ---- 카메라 미끄러짐: cam 은 늘 '도착할 자리', 화면은 그 자리에서 off 만큼 떨어진 곳에서 미끄러져 온다 (화면만) ----
+  let off = { x: 0, y: 0, t0: 0 };
+  let painted = false;
+  const glideK = () => {
+    if (!off.t0) return 0;
+    const k = Math.min(1, (performance.now() - off.t0) / GLIDE_MS);
+    if (k >= 1) {
+      off.t0 = 0;
+      return 0;
+    }
+    return (1 - k) ** 3;
+  };
+  /** 지금 화면에 보이는 카메라 자리 */
+  const view = () => {
+    const k = glideK();
+    return { x: cam.x + off.x * k, y: cam.y + off.y * k };
+  };
+  /** 미끄러지던 중이면 지금 보이는 자리에서 멈춘다 (손으로 잡았을 때) */
+  const grab = () => {
+    const v = view();
+    cam.x = v.x;
+    cam.y = v.y;
+    off.t0 = 0;
+  };
+  /** cam 을 바꾸는 동작을 감싸면, 보이던 자리에서 새 자리로 미끄러진다 */
+  const glide = (change: () => void) => {
+    const v = view();
+    change();
+    off = calm || !painted ? { x: 0, y: 0, t0: 0 } : { x: v.x - cam.x, y: v.y - cam.y, t0: performance.now() };
+    draw();
+  };
+  /** 완공 반짝임: 물건 id → 시작 시각 */
+  const cheers = new Map<string, number>();
+  let liveTimer: ReturnType<typeof setTimeout> | undefined;
   /** 칸 → 화면 px (CSS px). r: 캔버스 크기 (paint 는 한 번 읽어 넘긴다 — 칸마다 getBoundingClientRect 를 부르지 않게) */
   const toScreen = (x: number, y: number, r: { width: number; height: number } = cv.getBoundingClientRect()) => {
-    return { x: r.width / 2 + (x - cam.x) * cell(), y: r.height / 2 + (y - cam.y) * cell() };
+    const v = view();
+    return { x: r.width / 2 + (x - v.x) * cell(), y: r.height / 2 + (y - v.y) * cell() };
   };
   const toCell = (sx: number, sy: number, r: { width: number; height: number } = cv.getBoundingClientRect()) => {
-    return { x: Math.floor(cam.x + (sx - r.width / 2) / cell()), y: Math.floor(cam.y + (sy - r.height / 2) / cell()) };
+    const v = view();
+    return { x: Math.floor(v.x + (sx - r.width / 2) / cell()), y: Math.floor(v.y + (sy - r.height / 2) / cell()) };
   };
 
   function draw() {
+    clearTimeout(liveTimer);
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(paint);
   }
@@ -80,6 +126,10 @@ export function createMap(o: MapOpts): MapView {
     const t = o.now();
     const me = o.me();
     const r = cv.getBoundingClientRect();
+    painted = true;
+    /** 이번 그림에 움직이는 것이 있었나 (있으면 곧 다시 그린다) */
+    let live = false;
+    const wave = calm ? 0 : Date.now() / 1000;
     c.setTransform(dpr(), 0, 0, dpr(), 0, 0);
     // 땅 밖: 들판
     c.fillStyle = '#5fa772';
@@ -130,7 +180,8 @@ export function createMap(o: MapOpts): MapView {
       const q = toScreen(w.coop.x, w.coop.y, r);
       const size = 3 * s;
       if (!(q.x > r.width || q.y > r.height || q.x + size < 0 || q.y + size < 0)) {
-        drawSite(c, q.x, q.y, size, { mine: false, cells: 3, onLoad: draw, label: '함께 짓는 축제탑' });
+        pulse(q.x + size / 2, q.y + size, wave * 3, 0.012, () => drawSite(c, q.x, q.y, size, { mine: false, cells: 3, onLoad: draw, label: '함께 짓는 축제탑' }));
+        live = true;
         const need = w.coop.need, got = w.coop.got;
         const pct = Math.floor(((got.m / Math.max(1, need.m) + got.w / Math.max(1, need.w) + got.s / Math.max(1, need.s)) / 3) * 100);
         tag(q.x + size / 2, q.y + size - Math.max(9, s * 0.2), Math.max(11, s * 0.3), `🎪 ${pct}%`);
@@ -168,15 +219,37 @@ export function createMap(o: MapOpts): MapView {
         // 재건축 중이면 새 건물 크기의 공사터
         const siteSize = building && p.job?.to ? (BUILDING_BY_ID[p.job.to]?.size ?? 1) * s : size;
         if (building) {
-          drawSite(c, q.x, q.y, siteSize, { mine: p.o === me, cells: Math.round(siteSize / s), onLoad: draw });
+          // 공사터: 뚝딱뚝딱 숨 쉬듯 (자리마다 박자가 조금 다르게)
+          pulse(q.x + siteSize / 2, q.y + siteSize, wave * 5 + p.x * 1.7 + p.y, 0.025, () => drawSite(c, q.x, q.y, siteSize, { mine: p.o === me, cells: Math.round(siteSize / s), onLoad: draw }));
+          live = true;
           // 내 공사: 남은 시간을 터 아래에 (눌러 보지 않아도 언제 끝나는지 알게)
           if (p.o === me && p.job) timeTag(q.x + siteSize / 2, q.y + siteSize - Math.max(9, s * 0.2), Math.max(11, s * 0.3), p.job.end - t);
         }
-        else drawBuilding(c, bd, q.x, q.y, size, { level: p.lv, tint: p.tint, building, upgrading: p.job?.k === 'up', age, mine: p.o === me, onLoad: draw });
+        else {
+          const paintIt = () => drawBuilding(c, bd, q.x, q.y, size, { level: p.lv, tint: p.tint, building, upgrading: p.job?.k === 'up', age, mine: p.o === me, onLoad: draw });
+          const cheer = cheerOf(p.id);
+          if (cheer < 0) paintIt();
+          else {
+            // 완공: 아래를 붙인 채 눌렸다가 통통
+            const k = Math.min(1, cheer / 0.55);
+            const b = Math.sin(k * Math.PI * 3) * (1 - k) * 0.16;
+            c.save();
+            c.translate(q.x + size / 2, q.y + size);
+            c.scale(1 - b * 0.6, 1 + b);
+            c.translate(-(q.x + size / 2), -(q.y + size));
+            paintIt();
+            c.restore();
+          }
+        }
         // 내 건물: 수확할 것이 있으면 방울
         if (p.o === me && !building && bd.income > 0) {
           const n = pendingOf(w, p, t);
-          if (n > 0) bubble(q.x + size * 0.78, q.y + size * 0.12, Math.max(12, s * 0.32), bd.res === 'wood' ? '🪵' : bd.res === 'stone' ? '🪨' : '💰');
+          if (n > 0) {
+            // 수확 방울: 둥실둥실
+            const br = Math.max(12, s * 0.32);
+            bubble(q.x + size * 0.78, q.y + size * 0.12 + Math.sin(wave * 4 + p.x * 1.3 + p.y * 0.7) * br * 0.14, br, bd.res === 'wood' ? '🪵' : bd.res === 'stone' ? '🪨' : '💰');
+            live = true;
+          }
         }
         if (!building && p.marks?.length) drawMarks(c, p.marks, q.x, q.y, size);
         // 수배된 사람(지난 주 서리왕)의 건물: 지붕에 전단
@@ -195,6 +268,20 @@ export function createMap(o: MapOpts): MapView {
       }
     }
     drawWalkersUpTo(Infinity);
+    // 완공 반짝임: 건물 둘레로 퍼지는 별
+    let fast = glideK() > 0;
+    for (const [id, t0] of cheers) {
+      const k = (performance.now() - t0) / CHEER_MS;
+      const p = w.items[id];
+      if (k >= 1 || !p) {
+        cheers.delete(id);
+        continue;
+      }
+      fast = true;
+      const size = sizeOf(p) * s;
+      const q = toScreen(p.x, p.y, r);
+      sparkle(q.x + size / 2, q.y + size * 0.45, size, k);
+    }
     // 오늘의 마을 이벤트 (낮 12시 ~ 자정): 아직 아무도 안 가져간 황금 작물 · 떠돌이 상인 — 건물 위에 그린다 (나중에 그 칸에 무엇이 지어져도 보이게)
     const ev = eventNow(w, t);
     if (ev && !(ev.k === 'gold' && ev.by)) {
@@ -209,6 +296,55 @@ export function createMap(o: MapOpts): MapView {
       c.strokeRect(q.x + 1.5, q.y + 1.5, sel.s * s - 3, sel.s * s - 3);
       c.setLineDash([]);
     }
+    // 움직이는 것이 있으면 이어서 그린다 (미끄러짐 · 완공은 매 프레임, 둥실거림은 천천히). 창에 가려지면 쉰다
+    if (fast) raf = requestAnimationFrame(paint);
+    else if (live && !calm && document.visibilityState === 'visible' && !o.paused?.()) liveTimer = setTimeout(draw, LIVE_TICK);
+  }
+  /** 완공 뒤 지난 정도 0~1 (없으면 -1) */
+  const cheerOf = (id: string) => {
+    const t0 = cheers.get(id);
+    return t0 === undefined ? -1 : Math.min(1, (performance.now() - t0) / CHEER_MS);
+  };
+  /** 아래 가운데(x, y)를 붙인 채 위아래로 살짝 늘었다 줄었다 */
+  function pulse(x: number, y: number, phase: number, amp: number, paintIt: () => void) {
+    if (calm) return paintIt();
+    const b = Math.sin(phase) * amp;
+    c.save();
+    c.translate(x, y);
+    c.scale(1 - b * 0.5, 1 + b);
+    c.translate(-x, -y);
+    paintIt();
+    c.restore();
+  }
+  /** 퍼지는 고리 + 별 8개 (k: 0~1) */
+  function sparkle(x: number, y: number, size: number, k: number) {
+    const e = 1 - (1 - k) ** 3;
+    c.save();
+    c.globalAlpha = Math.max(0, 1 - k);
+    c.strokeStyle = '#fff8c4';
+    c.lineWidth = Math.max(2, size * 0.06 * (1 - k));
+    c.beginPath();
+    c.arc(x, y, size * (0.3 + e * 0.55), 0, Math.PI * 2);
+    c.stroke();
+    c.fillStyle = '#ffeb3b';
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.4;
+      const d = size * (0.25 + e * 0.6);
+      const rr = Math.max(2, size * 0.07 * (1 - k * 0.6));
+      const sx = x + Math.cos(a) * d, sy = y + Math.sin(a) * d * 0.8 - e * size * 0.15;
+      c.beginPath();
+      c.moveTo(sx, sy - rr);
+      c.lineTo(sx + rr * 0.35, sy - rr * 0.35);
+      c.lineTo(sx + rr, sy);
+      c.lineTo(sx + rr * 0.35, sy + rr * 0.35);
+      c.lineTo(sx, sy + rr);
+      c.lineTo(sx - rr * 0.35, sy + rr * 0.35);
+      c.lineTo(sx - rr, sy);
+      c.lineTo(sx - rr * 0.35, sy - rr * 0.35);
+      c.closePath();
+      c.fill();
+    }
+    c.restore();
   }
   const sizeOf = (p: Placed) => BUILDING_BY_ID[p.t]?.size ?? 1;
 
@@ -268,6 +404,7 @@ export function createMap(o: MapOpts): MapView {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   const down = (e: PointerEvent) => {
+    grab();
     cv.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, local(e));
     if (pts.size === 1) moved = 0;
@@ -310,6 +447,7 @@ export function createMap(o: MapOpts): MapView {
     e.preventDefault();
     // 마우스 아래를 기준으로
     const r = cv.getBoundingClientRect();
+    grab();
     zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top);
     clampCam();
     draw();
@@ -343,9 +481,10 @@ export function createMap(o: MapOpts): MapView {
   return {
     draw,
     center(x, y) {
-      cam = { ...cam, x: x + 0.5, y: y + 0.5 };
-      clampCam();
-      draw();
+      glide(() => {
+        cam = { ...cam, x: x + 0.5, y: y + 0.5 };
+        clampCam();
+      });
     },
     select(cell) {
       sel = cell;
@@ -356,26 +495,45 @@ export function createMap(o: MapOpts): MapView {
       const visH = r.height - cover;
       const s = cell();
       if (visH - topCover < g.s * s + 4) return; // 칸 하나도 안 들어가는 틈이면 그대로 둔다
-      const top = toScreen(g.x, g.y, r).y, bot = top + g.s * s;
+      // 도착할 자리(cam) 기준으로 잰다 (미끄러지는 중이어도)
+      const top = r.height / 2 + (g.y - cam.y) * s, bot = top + g.s * s;
       if (top >= topCover + 8 && bot <= visH - 8) return;
       // 고른 칸의 가운데를 가려지지 않은 부분(위 띠 아래 ~ 창 위)의 가운데로
       const from = lifted && Math.abs(cam.y - lifted.to) < 1e-6 ? lifted.from : cam.y;
-      cam.y += ((top + bot) / 2 - (topCover + visH) / 2) / s;
-      clampCam();
-      lifted = { from, to: cam.y };
-      draw();
+      glide(() => {
+        cam.y += ((top + bot) / 2 - (topCover + visH) / 2) / s;
+        clampCam();
+        lifted = { from, to: cam.y };
+      });
     },
     settle() {
       const l = lifted;
       lifted = null;
       if (!l || Math.abs(cam.y - l.to) > 1e-6) return;
-      cam.y = l.from;
-      clampCam();
+      glide(() => {
+        cam.y = l.from;
+        clampCam();
+      });
+    },
+    spot(id) {
+      const p = o.world().items[id];
+      if (!p) return null;
+      const r = cv.getBoundingClientRect();
+      const size = sizeOf(p) * cell();
+      // 도착할 자리 기준 (미끄러지는 중이어도 효과는 건물이 멈출 곳에)
+      const x = r.width / 2 + (p.x - cam.x) * cell() + size / 2, y = r.height / 2 + (p.y - cam.y) * cell();
+      if (x < 0 || x > r.width || y < -size || y > r.height) return null;
+      return { x: r.left + x, y: r.top + Math.max(8, y + size * 0.2) };
+    },
+    celebrate(id) {
+      if (calm) return;
+      cheers.set(id, performance.now());
       draw();
     },
     destroy() {
       clearInterval(tick);
       clearInterval(walkTick);
+      clearTimeout(liveTimer);
       ro.disconnect();
       cancelAnimationFrame(raf);
     },

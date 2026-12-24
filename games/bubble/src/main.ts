@@ -840,6 +840,19 @@ function stopDuoGame(duo: DuoGame) {
 // ---------------- 결과 ----------------
 /** 지금 보이는 혼자 하기 결과 화면의 번호 (showResult 마다 하나씩 올린다) */
 let resultToken = 0;
+/** 결과 점수가 0 에서 올라간다 (화면 글자만) */
+function countUp(el: HTMLElement | null, to: number, ms = 900) {
+  if (!el || to <= 0 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const t0 = performance.now() + 200;
+  const step = (now: number) => {
+    if (!el.isConnected) return;
+    const k = Math.max(0, Math.min(1, (now - t0) / ms));
+    el.textContent = Math.round(to * (1 - (1 - k) * (1 - k))).toLocaleString();
+    if (k < 1) requestAnimationFrame(step);
+  };
+  step(t0 - 200);
+}
+
 function showResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: Promise<void>) {
   const cur = current!;
   const p = s.players[0];
@@ -851,7 +864,7 @@ function showResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: Pro
       <div class="res-card panel">
         <div class="head ${kind}">${head}</div>
         <img class="hero" src="${full(cur.characters[0])}" alt="">
-        <div class="score">${p.score.toLocaleString()}<small>점</small></div>
+        <div class="score"><span id="resScore">${p.score.toLocaleString()}</span><small>점</small></div>
         <div class="line">라운드 ${s.round} · ${regionName(Math.ceil(s.round / 8))}</div>
         ${kind === 'ending' ? '<div class="line pink">96라운드를 모두 깼어요! 요괴 왕을 물리쳤어요</div>' : ''}
         ${kind === 'over' ? `<div class="line tip">${s.round <= FREE_LIFE_ROUNDS ? '1지역에서도 저승사자에게 잡히면 목숨이 줄어요 · ' : '요괴 · 탄 · 저승사자에 닿으면 목숨이 줄어요 · '}요괴는 거품에 가둔 뒤 몸으로 닿아 터뜨려요</div>` : ''}
@@ -868,6 +881,7 @@ function showResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: Pro
         </div>
       </div>
     </div>`, 'resultv');
+  countUp(m.querySelector<HTMLElement>('#resScore'), p.score);
   m.querySelector('[data-back]')!.addEventListener('click', () => { leaveResult(); showTitle(); });
   // 다시 하기 = 같은 캐릭터로 바로 새 판 (한 번 터치 — 캐릭터를 바꾸려면 '처음으로')
   m.querySelector('#again')!.addEventListener('click', (ev) => {
@@ -958,7 +972,7 @@ function showDuoResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: 
       <div class="res-card panel ${trueEnd ? 'true-end' : ''}">
         <div class="head ${kind}">${head}</div>
         <div class="duo-ps">${who(0)}<span class="plus">＋</span>${who(1)}</div>
-        <div class="score">${total.toLocaleString()}<small>점 (둘이 합)</small></div>
+        <div class="score"><span id="resScore">${total.toLocaleString()}</span><small>점 (둘이 합)</small></div>
         <div class="line">라운드 ${s.round} · ${regionName(Math.ceil(s.round / 8))}</div>
         ${trueEnd ? '<div class="line pink">둘이 함께 96라운드를 모두 깼어요!<br>요괴 왕이 사라지고 십이지 마을에 다시 아침이 와요</div>'
           : kind === 'ending' ? '<div class="line pink">96라운드를 모두 깼어요! 둘이 끝까지 함께 깨면 진짜 엔딩을 볼 수 있어요</div>' : ''}
@@ -975,6 +989,7 @@ function showDuoResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: 
         ${duo.role === 'bot' ? '' : '<div class="small-note">다시 하기: 둘 다 누르면 같은 방에서 바로 시작해요</div>'}
       </div>
     </div>`, 'resultv');
+  countUp(m.querySelector<HTMLElement>('#resScore'), total);
   const goBack = () => { leaveResult(); if (duo.role === 'bot') showTitle(); else void duoUi?.leave(); };
   m.querySelector('[data-back]')!.addEventListener('click', goBack);
   m.querySelector('#home')!.addEventListener('click', goBack);

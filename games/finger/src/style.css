@@ -357,3 +357,21 @@ img.ball.pierce { border-color: var(--accent); }
 .tip-bubble::after { content: ''; position: absolute; left: 50%; bottom: -9px; width: 12px; height: 12px; margin-left: -6px; background: var(--panel);
   border-right: var(--line) solid var(--outline); border-bottom: var(--line) solid var(--outline); transform: rotate(45deg); }
 @keyframes tip-life { 0% { opacity: 0; transform: translate(-50%, -6px); } 8% { opacity: 1; transform: translate(-50%, 0); } 85% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---------- 연출: 화면이 부드럽게 들어오고, 결과 창의 별이 하나씩 찍히고, 올릴 수 있는 버튼이 빛난다 ---------- */
+.screen.enter { animation: screen-in 200ms ease-out; }
+@keyframes screen-in { from { opacity: 0; } }
+.overlay { animation: screen-in 160ms ease-out; }
+.result .big-stars .stars i { display: inline-block; }
+.result .big-stars .stars i.on { animation: star-in 420ms cubic-bezier(0.2, 1.7, 0.4, 1) both; }
+.result .big-stars .stars i.on:nth-child(1) { animation-delay: 260ms; }
+.result .big-stars .stars i.on:nth-child(2) { animation-delay: 520ms; }
+.result .big-stars .stars i.on:nth-child(3) { animation-delay: 780ms; }
+@keyframes star-in { 0% { transform: scale(0) rotate(-40deg); opacity: 0; } 60% { transform: scale(1.5) rotate(8deg); opacity: 1; filter: drop-shadow(0 0 10px var(--primary)); } 100% { transform: none; opacity: 1; } }
+.result.win h2 { animation: star-in 380ms cubic-bezier(0.2, 1.7, 0.4, 1) 80ms both; }
+/* 지금 올릴 수 있다: 버튼 자체는 움직이지 않고 빛만 (누르기 판정이 흔들리지 않게) */
+.up-list .btn.primary:not(:disabled) { animation: can-glow 1s ease-in-out infinite alternate; }
+@keyframes can-glow { to { filter: brightness(1.14) drop-shadow(0 0 7px var(--primary)); } }
+@media (prefers-reduced-motion: reduce) {
+  .screen.enter, .overlay, .result .big-stars .stars i.on, .result.win h2, .up-list .btn.primary:not(:disabled) { animation: none; }
+}

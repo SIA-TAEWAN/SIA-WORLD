@@ -767,11 +767,27 @@ function over(s: HudState) {
   });
 }
 
+/** 스테이지 클리어 색종이: 한 번 떨어지고 스스로 사라진다 (가벼운 화면에서는 없다) */
+function confetti(n = 40) {
+  if (scene.lite) return;
+  const box = document.createElement('div');
+  box.className = 'confetti';
+  const cols = ['#ffd34d', '#ff8fa3', '#7fd4ff', '#8fe08a', '#c9a6ff', '#ffffff'];
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement('i');
+    c.style.cssText = `left:${Math.random() * 100}%;background:${cols[i % cols.length]};--dx:${Math.round((Math.random() - 0.5) * 120)}px;--r:${Math.round((Math.random() - 0.5) * 900)}deg;animation-delay:${(Math.random() * 0.7).toFixed(2)}s;animation-duration:${(1.6 + Math.random()).toFixed(2)}s`;
+    box.appendChild(c);
+  }
+  $('overlay').parentElement!.appendChild(box);
+  window.setTimeout(() => box.remove(), 3600);
+}
+
 /** 정산: 줄이 하나씩 찍히고 합계가 올라간다 */
 function clear(sim: Sim) {
   const t = sim.tally!;
   bgm('win');
   sfx('win');
+  confetti();
   const rows: [string, string, boolean][] = [
     [`격추 <small>${t.kills}기</small>`, '', true],
     ['보스 격파', t.bossScore ? t.bossScore.toLocaleString() : '도망감', t.bossScore > 0],
@@ -858,11 +874,25 @@ function shipUnderHud(x: number, y: number, shown: boolean) {
   }
 }
 
+/** HUD 숫자가 바뀌면 통 튄다 (끝나는 움직임. 가벼운 화면에서는 없다) */
+const hudSeen = { score: -1, power: -1, bombs: -1, at: 0 };
+function bump(id: string) {
+  const el = $(id);
+  el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+}
 function hud(s: HudState) {
   $('score').textContent = s.score.toLocaleString();
   $('lives').textContent = String(Math.max(0, s.lives));
   $('power').textContent = s.power >= 4 ? 'MAX' : String(s.power);
   $('bombs').textContent = String(s.bombs);
+  if (!scene.lite) {
+    // 점수는 쉴 새 없이 오르니 0.3초에 한 번만
+    const now = performance.now();
+    if (s.score > hudSeen.score && hudSeen.score >= 0 && now - hudSeen.at > 300) { hudSeen.at = now; bump('score'); }
+    if (s.power !== hudSeen.power && hudSeen.power >= 0) bump('power');
+    if (s.bombs !== hudSeen.bombs && hudSeen.bombs >= 0) bump('bombs');
+  }
+  hudSeen.score = s.score; hudSeen.power = s.power; hudSeen.bombs = s.bombs;
   $('bombBtn').classList.toggle('empty', s.bombs <= 0);
   $('coin').textContent = String(s.coinChain);
   $('coinNext').textContent = s.coinChain ? ' 다음 ' + s.nextCoin.toLocaleString() : '';

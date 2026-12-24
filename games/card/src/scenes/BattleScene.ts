@@ -67,6 +67,10 @@ const HERO_Y = 470;
 const FOE_Y = 236;
 const ROW_Y = 612;
 const HERO_SIZE = 168;
+/** 움직임 줄이기 설정: 숨쉬기 · 화면 흔들림 · 번쩍임 · 조각을 뺀다 */
+const REDUCED = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+/** 한 번에 떠 있을 수 있는 조각 수 */
+const SPARK_MAX = 48;
 
 export interface BattleHooks {
   run(): RunState;
@@ -177,6 +181,8 @@ export class BattleScene extends Phaser.Scene {
   /** 처음 만난 의도·상태이상 말풍선 */
   private bubble!: Phaser.GameObjects.Container;
   private bubbleKey: string | null = null;
+  /** 떠 있는 조각 수 (SPARK_MAX 까지만) */
+  private sparkN = 0;
 
   constructor() {
     super('battle');
@@ -238,6 +244,9 @@ export class BattleScene extends Phaser.Scene {
   create() {
     // 캔버스는 W×H 의 RES 배 — 카메라를 RES 배 확대해서 게임 좌표(430×860)는 그대로 쓴다. 손가락 위치는 p.worldX/worldY
     this.cameras.main.setZoom(RES).centerOn(W / 2, H / 2);
+    // 앞 전투가 멈춤 연출(hitStop) 중에 닫혔어도 제 속도로
+    this.tweens.timeScale = 1;
+    this.sparkN = 0;
     this.makeStatusIcons();
     this.drawBackdrop();
     this.ui = this.add.container(0, 0).setDepth(5);
@@ -364,6 +373,12 @@ export class BattleScene extends Phaser.Scene {
       const g = this.add.graphics();
       drawHero(g, 48);
       this.heroC.add(g);
+    }
+    // 숨쉬기 (그림만 — 튀어 나가기·흔들림은 heroC 를 움직이므로 겹치지 않는다)
+    if (this.heroSprite && !REDUCED) {
+      const sp = this.heroSprite;
+      this.tweens.add({ targets: sp, scaleY: sp.scaleY * 1.035, scaleX: sp.scaleX * 0.985, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: sh, scaleX: 0.94, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
     this.heroHp = this.add.graphics().setDepth(4);
     this.heroHpText = txt(this, W / 2, 0, '', 14, COLOR.white, 3).setDepth(4);
@@ -534,6 +549,7 @@ export class BattleScene extends Phaser.Scene {
       body = g;
     }
     c.add(body);
+    this.foeIdle(body, r, big, !!d.grow);
     // 좁은 요괴(4마리 이상)는 이름 글자도 조금 작게
     const name = txt(this, 0, r + 12, d.name + (f.elite ? ' (정예)' : ''), r < 36 ? 12 : 13, COLOR.white, 3);
     c.add(name);
@@ -550,6 +566,21 @@ export class BattleScene extends Phaser.Scene {
     hit.on('pointerdown', () => this.onFoeTap(f.uid));
     c.add(hit);
     return { c, body, art, size, hpBar, hpText, name, intent, st, r, x, y };
+  }
+
+  /**
+   * 요괴가 가만히 있을 때: 둥실둥실 + 좌우로 살짝 기울기 (요괴마다 박자를 다르게, 보스는 느리게).
+   * 몸 그림의 y · 각도만 움직인다 — 크기(맞은 찌그러짐 · 보스 동작)는 건드리지 않고, 커지는 어둑시니는 y 도 그대로 둔다
+   */
+  private foeIdle(body: Body, r: number, big: boolean, grow: boolean) {
+    if (REDUCED) return;
+    const dur = (big ? 1300 : 900) + Phaser.Math.Between(0, 260);
+    const delay = Phaser.Math.Between(0, 600);
+    const tweens = [this.tweens.add({ targets: body, angle: { from: -1.6, to: 1.6 }, duration: dur * 1.4, delay, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })];
+    if (!grow) tweens.push(this.tweens.add({ targets: body, y: body.y - Math.max(3, r * 0.07), duration: dur, delay, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }));
+    body.once(Phaser.GameObjects.Events.DESTROY, () => {
+      if (this.sys.isActive()) tweens.forEach((t) => t.remove());
+    });
   }
 
   /** 의도 그림 하나 (새 그림 intent 시트 · 못 읽으면 코드 그림) */
@@ -1457,8 +1488,15 @@ export class BattleScene extends Phaser.Scene {
               if (typeof e.from === 'number') this.spawnFx('fx-claw', W / 2, HERO_Y - 10, 130);
               this.shake(this.heroC, HERO_Y);
               this.heroHurt();
-              this.float(W / 2, HERO_Y - 70, `-${e.n}`, COLOR.lose);
-              this.cameras.main.shake(120, 0.006);
+              this.float(W / 2, HERO_Y - 70, `-${e.n}`, COLOR.lose, 800, e.n);
+              // 큰 피해일수록 세게 (체력의 1/5 이상이면 번쩍 + 조각 + 멈칫)
+              const heavy = e.n >= Math.max(10, this.run().maxHp * 0.2);
+              this.quake(heavy ? 200 : 120, 0.005 + Math.min(0.012, e.n * 0.0005));
+              if (heavy) {
+                this.flashAt(W / 2, HERO_Y - 10, 70, COLOR.lose);
+                this.sparks(W / 2, HERO_Y - 10, COLOR.lose, 10);
+                this.hitStop(70);
+              }
             } else if (e.blocked) {
               this.spawnFx('fx-shield', W / 2, HERO_Y - 10, 110);
               this.float(W / 2, HERO_Y - 70, '막음', COLOR.teamA);
@@ -1475,12 +1513,21 @@ export class BattleScene extends Phaser.Scene {
             if (v && f) {
               this.updateFoe(f, v);
               if (e.from === 'hero' && this.cur?.atk) this.spawnFx(this.cur.fx, v.x, v.y, v.size * 0.9);
+              // 센 한 방: 12 이상이거나 최대 체력의 1/4 이상
+              const heavy = e.n >= 12 || (e.n >= 6 && e.n >= f.maxHp * 0.25);
               if (e.n > 0) {
                 this.hooks.sfx('chip');
-                this.shake(v.c, v.y, true);
+                this.shake(v.c, v.y, true, heavy ? 14 : 8);
                 this.foeHurt(v);
+                this.sparks(v.x, v.y, heavy ? COLOR.primary : COLOR.white, heavy ? 12 : 5);
+                if (heavy) {
+                  this.flashAt(v.x, v.y, v.r * 1.3, COLOR.white);
+                  this.quake(140, 0.004 + Math.min(0.01, e.n * 0.0003));
+                  this.hitStop(e.n >= 25 ? 90 : 60);
+                }
               }
-              this.float(v.x, foeTextY(v), e.n > 0 ? `-${e.n}` : '막음', e.n > 0 ? COLOR.white : COLOR.teamA);
+              this.float(v.x, foeTextY(v), e.n > 0 ? `-${e.n}` : '막음', e.n > 0 ? (heavy ? COLOR.primary : COLOR.white) : COLOR.teamA, 800, e.n);
+              if (heavy) await this.wait(50);
             }
             await this.wait(160);
           }
@@ -1536,7 +1583,7 @@ export class BattleScene extends Phaser.Scene {
           this.clearBarLabels(this.heroHp);
           this.drawHeroBar();
           this.spawnFx('fx-heal', W / 2, HERO_Y - 10, 120);
-          this.float(W / 2, HERO_Y - 70, `+${e.n}`, COLOR.win);
+          this.float(W / 2, HERO_Y - 70, `+${e.n}`, COLOR.win, 800, e.n);
           await this.wait(160);
           break;
         case 'foeMove': {
@@ -1562,14 +1609,24 @@ export class BattleScene extends Phaser.Scene {
         }
         case 'die': {
           const v = this.foeViews.get(e.uid);
+          const df = this.battle().foes.find((x) => x.uid === e.uid);
           if (v) {
-            this.spawnFx('fx-pop', v.x, v.y, v.size);
-            this.tweens.add({ targets: v.c, alpha: 0, scale: 0.6, angle: 20, duration: 280 });
             this.foeViews.delete(e.uid);
-            this.time.delayedCall(320, () => {
-              this.clearBarLabels(v.hpBar);
-              v.c.destroy();
-            });
+            if (df?.boss && !REDUCED) await this.bossDeath(v);
+            else {
+              // 크게 한 번 터지고 (정예는 더 크게) 눌렸다가 날아간다
+              const big = !!df?.elite;
+              this.spawnFx('fx-pop', v.x, v.y, v.size * (big ? 1.5 : 1.2));
+              this.flashAt(v.x, v.y, v.r * (big ? 1.8 : 1.3), COLOR.white);
+              this.sparks(v.x, v.y, COLOR.primary, big ? 16 : 10);
+              if (big) this.quake(180, 0.008);
+              this.tweens.add({ targets: v.c, scaleX: 1.25, scaleY: 0.7, duration: 80, ease: 'Quad.easeOut' });
+              this.tweens.add({ targets: v.c, alpha: 0, scaleX: 0.5, scaleY: 0.5, angle: 24, y: v.y - 26, delay: 80, duration: 240, ease: 'Quad.easeIn' });
+              this.time.delayedCall(340, () => {
+                this.clearBarLabels(v.hpBar);
+                v.c.destroy();
+              });
+            }
           }
           this.hooks.sfx('coin');
           await this.wait(260);
@@ -1875,13 +1932,104 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private shake(o: Phaser.GameObjects.Container, y: number, side = false) {
-    this.tweens.add({ targets: o, x: side ? o.x + 8 : o.x, y: side ? y : y + 6, duration: 50, yoyo: true, repeat: 2, onComplete: () => o.setY(y) });
+  private shake(o: Phaser.GameObjects.Container, y: number, side = false, amp = 8) {
+    this.tweens.add({ targets: o, x: side ? o.x + amp : o.x, y: side ? y : y + 6, duration: 50, yoyo: true, repeat: 2, onComplete: () => o.setY(y) });
   }
 
-  private float(x: number, y: number, s: string, color: number, duration = 800) {
-    const t = txt(this, x, y, s, 22, color, 5).setDepth(45);
-    this.tweens.add({ targets: t, y: y - 40, alpha: 0, duration, ease: 'Quad.easeOut', onComplete: () => t.destroy() });
+  /** 떠오르는 글자. amount(피해·회복량)를 주면 클수록 큰 글자로, 톡 튀어나온 뒤 떠오른다 */
+  private float(x: number, y: number, s: string, color: number, duration = 800, amount = 0) {
+    const size = 22 + Math.min(16, Math.round(Math.max(0, amount) * 0.55));
+    const t = txt(this, x, y, s, size, color, size > 30 ? 6 : 5).setDepth(45);
+    // 큰 글자가 화면 옆으로 나가지 않게
+    t.setX(Math.max(t.width / 2 + 4, Math.min(W - t.width / 2 - 4, x)));
+    if (REDUCED || duration < 600) {
+      this.tweens.add({ targets: t, y: y - 40, alpha: 0, duration, ease: 'Quad.easeOut', onComplete: () => t.destroy() });
+      return;
+    }
+    t.setScale(0.3);
+    this.tweens.add({ targets: t, scale: 1, duration: 150, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: t, y: y - 40 - (size - 22), alpha: 0, delay: 150, duration: duration - 150, ease: 'Quad.easeIn', onComplete: () => t.destroy() });
+  }
+
+  /** 화면 흔들림 (움직임 줄이기면 안 함) */
+  private quake(ms: number, power: number) {
+    if (!REDUCED) this.cameras.main.shake(ms, power);
+  }
+
+  /** 멈칫: 움직임(트윈)만 잠깐 거의 세운다 — 연출 순서를 재는 시계(this.time)는 그대로 간다 */
+  private hitStop(ms: number) {
+    if (REDUCED) return;
+    this.tweens.timeScale = 0.05;
+    this.time.delayedCall(ms, () => (this.tweens.timeScale = 1));
+  }
+
+  /** 맞은 자리에 번쩍이는 동그라미 */
+  private flashAt(x: number, y: number, r: number, color: number) {
+    if (REDUCED) return;
+    const g = this.add.graphics().setDepth(41).setPosition(x, y);
+    g.fillStyle(color, 0.75);
+    g.fillCircle(0, 0, r);
+    g.setScale(0.6);
+    this.tweens.add({ targets: g, scale: 1.25, alpha: 0, duration: 170, ease: 'Quad.easeOut', onComplete: () => g.destroy() });
+  }
+
+  /** 사방으로 튀는 작은 조각 (한 번에 n 개, 모두 합쳐 SPARK_MAX 까지) */
+  private sparks(x: number, y: number, color: number, n: number) {
+    if (REDUCED) return;
+    for (let k = 0; k < n && this.sparkN < SPARK_MAX; k++) {
+      this.sparkN++;
+      const a = Math.random() * Math.PI * 2;
+      const d = 34 + Math.random() * 46;
+      const sz = 4 + Math.random() * 5;
+      const g = this.add.graphics().setDepth(43).setPosition(x, y);
+      g.fillStyle(COLOR.outline, 1);
+      g.fillRect(-sz / 2 - 1.5, -sz / 2 - 1.5, sz + 3, sz + 3);
+      g.fillStyle(k % 3 ? color : COLOR.white, 1);
+      g.fillRect(-sz / 2, -sz / 2, sz, sz);
+      this.tweens.add({
+        targets: g,
+        x: x + Math.cos(a) * d,
+        y: y + Math.sin(a) * d + 18,
+        angle: Phaser.Math.Between(-200, 200),
+        scale: 0.3,
+        alpha: 0,
+        duration: 320 + Math.random() * 180,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          this.sparkN--;
+          g.destroy();
+        },
+      });
+    }
+  }
+
+  /** 막 보스가 쓰러짐: 부들부들 떨며 여기저기 터지다가 크게 한 번 터지고 사라진다 (약 0.9초) */
+  private async bossDeath(v: FoeView) {
+    v.back?.remove(false);
+    v.intent.setVisible(false);
+    v.st.setVisible(false);
+    this.tweens.add({ targets: v.c, x: v.x + 5, duration: 40, yoyo: true, repeat: 13 });
+    for (let k = 0; k < 4; k++) {
+      const ox = Phaser.Math.Between(-v.r * 0.7, v.r * 0.7);
+      const oy = Phaser.Math.Between(-v.r * 0.7, v.r * 0.5);
+      this.spawnFx(k % 2 ? 'fx-pop' : 'fx-boom', v.x + ox, v.y + oy, v.size * 0.7);
+      this.sparks(v.x + ox, v.y + oy, k % 2 ? COLOR.pink : COLOR.primary, 6);
+      this.quake(110, 0.006);
+      this.hooks.sfx('chip');
+      await this.wait(140);
+    }
+    this.cameras.main.flash(180, 255, 255, 255);
+    this.quake(340, 0.014);
+    this.spawnFx('fx-boom', v.x, v.y, v.size * 1.9);
+    this.flashAt(v.x, v.y, v.r * 2.4, COLOR.white);
+    this.sparks(v.x, v.y, COLOR.primary, 20);
+    this.hooks.sfx('slap');
+    this.tweens.add({ targets: v.c, alpha: 0, scaleX: 1.5, scaleY: 0.2, duration: 260, ease: 'Quad.easeIn' });
+    this.time.delayedCall(300, () => {
+      this.clearBarLabels(v.hpBar);
+      v.c.destroy();
+    });
+    await this.wait(140);
   }
 
   /** 뽑을 더미에서 손패 쪽으로 카드 한 장이 날아가는 연출 (무한 부채) */

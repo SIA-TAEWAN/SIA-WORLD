@@ -89,6 +89,9 @@ function depthShade(tint: number, ground: number): number {
 
 type Spr = Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
 
+/** 움직임 줄이기를 켠 기기: 클리어 연출을 뺀다 */
+const CALM = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
 export class PlayScene extends Phaser.Scene {
   run: Run | null = null;
   private opts: PlayOpts | null = null;
@@ -2388,7 +2391,16 @@ export class PlayScene extends Phaser.Scene {
       }
       case 'die': o.sfx('lose'); break;
       case 'continue': { const h = hero(e.p); this.fx.ring(X(h.x), Y(h.y), 20, 140, 0xffffff, 40, 10); o.sfx('survLevel'); break; }
-      case 'clear': o.sfx('survBossDown'); break;
+      case 'clear': {
+        o.sfx('survBossDown');
+        // 장 클리어: 번쩍 + 색종이 + 사람마다 빛 고리 (그리기만)
+        if (!CALM) {
+          this.fx.flash(0.6, 0xfff3c4);
+          this.fx.snow(70, [0xffd34d, 0xff8fa3, 0x7fd4ff, 0x8fe08a, 0xffffff], 50);
+          for (const p of s.players) if (p.mode !== 'gone') { this.fx.ring(X(p.x), Y(p.y) - 50, 20, 220, 0xffe066, 36, 10); this.fx.burst(X(p.x), Y(p.y) - 60, [0xffe066, 0xffffff, 0xff8fa3], 26, 8, 9, 2); }
+        }
+        break;
+      }
       case 'chapter': this.fx.clear(); this.statueAt.clear(); this.weakAt.clear(); this.foeAt.clear(); this.wakeAt.clear(); this.afterCell.clear(); this.loadArt(); this.bgFailed.clear(); this.preBg = ''; this.setBg(this.roadOf(s)); break;
       default: break;
     }

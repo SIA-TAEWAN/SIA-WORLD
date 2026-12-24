@@ -581,6 +581,7 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
         if (endless) banner(`${clock(r.ticks)} 버텼어요!`, 'win', 1600);
         else banner(draw ? '무승부' : won ? '승리!' : '패배…', won ? 'win' : draw ? '' : 'lose', 1600);
         sfx(won || endless ? 'win' : 'lose');
+        if (won || endless) view.celebrate(performance.now());
       }, 200);
       const inputs = ls ? ls.log(sim.endTick) : mode.kind === 'solo' ? log.filter((i) => i[1] === 0) : log.slice();
       // 1:1: 상대가 마지막 틱까지 따라오도록 내 입력을 몇 초 더 보낸다

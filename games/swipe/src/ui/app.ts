@@ -14,6 +14,7 @@ import { createMissionWatch, missionView, rowText, type MissionRow } from '../..
 import { addMove, emptyRunStats, MISSIONS, withState } from '../../../../supabase/functions/_shared/swipe/missions.ts';
 import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
 import { createFx } from './fx.ts';
+import { bump as bumpEl, confetti, countUp, reduced } from './juice.ts';
 import { rr, scoreTile, tile } from './tiles.ts';
 import { crowned, decorateBoard, drawCrown, onTheme, spiritOf, theme } from './themes.ts';
 import { boardArt, drawCellArt } from './art.ts';
@@ -220,10 +221,15 @@ export function startApp(opts: AppOpts) {
     confirming = false;
     if (ok && phase === 'home') await startRun('league');
   }
+  /** 점수 띠에 마지막으로 보낸 점수 (굴림의 출발점) */
+  let hudScore = 0;
   function hud() {
     if (!G) return;
     $('bestLabel').textContent = duelId ? '⚔️ 도전장' : leagueWeek ? '🏆 리그' : dailyDay ? '📅 오늘' : '👑 최고';
-    $('scoreNum').textContent = fmt(G.score);
+    // 점수: 오르면 굴러 올라가며 톡 튄다 (내려가거나 새 판이면 바로)
+    if (G.score > hudScore && hudScore > 0) { countUp($('scoreNum'), hudScore, G.score, fmt, 300); bumpEl($('scoreNum')); }
+    else countUp($('scoreNum'), G.score, G.score, fmt);
+    hudScore = G.score;
     $('bestNum').textContent = fmt(Math.max(bestAtStart, G.score));
     $('bestBox').classList.toggle('beat', passedBest);
   }
@@ -341,6 +347,7 @@ export function startApp(opts: AppOpts) {
     runStats = emptyRunStats();
     // 하루 미션은 보통 판 · 오늘의 판만 센다 (리그 판은 서버가 미션에 넣지 않는다)
     watch = createMissionWatch(MISSIONS, leagueWeek || duelId ? null : mis.today(), m => { toast(`🎯 미션 달성! ${misText(m)}`, 2600); sfx('coin', { delay: 200 }); });
+    hudScore = 0; partyDone = false;
     streak = 0; pops.clear(); glows.clear(); fx.clear(); drag = null; anim = null; queue = []; bump = null; flips = []; shake = 0;
     phase = 'play';
     $('home').classList.add('hidden'); $('game').classList.remove('hidden');
@@ -447,7 +454,7 @@ export function startApp(opts: AppOpts) {
       <div class="stats">
         <div><small>${day ? '오늘 최고' : '최고 점수'}</small><b>${fmt(best)}</b></div>
         <div><small>가장 큰 타일</small><b>${fmt(st.maxTile)}</b></div>
-        <div><small>민 횟수</small><b>${fmt(st.moves)}</b></div>
+        <div><small>민 횟수</small><b data-roll="moves">${fmt(st.moves)}</b></div>
       </div>
       ${rankLine}${coin}${misCard}
       <div class="row"><button class="btn primary" id="rAgain">다시 하기</button></div>
@@ -457,6 +464,15 @@ export function startApp(opts: AppOpts) {
       el.querySelector('#rRank')!.addEventListener('click', () => void openRank());
     });
     if (newBest && !waiting) ($('pop').querySelector('.score') as HTMLElement | null)?.classList.add('stamp');
+    if (waiting) rollResult(st);
+    // 최고 기록: 색종이 (한 판에 한 번)
+    if (newBest && !partyDone) { partyDone = true; confetti($('overlay')); }
+  }
+  /** 결과 창이 처음 뜰 때: 점수 · 민 횟수가 굴러 올라간다 (기록 확인이 끝나 다시 그릴 때는 그대로) */
+  function rollResult(st: SwipeState) {
+    const pop = $('pop');
+    countUp(pop.querySelector<HTMLElement>('.score'), 0, st.score, fmt, 700);
+    countUp(pop.querySelector<HTMLElement>('[data-roll=moves]'), 0, st.moves, fmt, 500);
   }
   /** 퍼즐 주간리그 판의 결과: 리그 기록 · 순위만 (최고 기록 · 해피코인 · 주간 순위 없음). 다시 하기 = 보통 판 */
   function renderLeagueResult(st: SwipeState, res: FinishResult | null, waiting: boolean, why: string) {
@@ -470,7 +486,7 @@ export function startApp(opts: AppOpts) {
       <div class="stats">
         <div><small>리그 순위</small><b>${res?.league?.recorded && res.league.place ? res.league.place + '위' : '-'}</b></div>
         <div><small>가장 큰 타일</small><b>${fmt(st.maxTile)}</b></div>
-        <div><small>민 횟수</small><b>${fmt(st.moves)}</b></div>
+        <div><small>민 횟수</small><b data-roll="moves">${fmt(st.moves)}</b></div>
       </div>
       ${line}<div id="rLeague"></div>
       <div class="row"><button class="btn primary" id="rAgain">보통 판 하기</button></div>
@@ -482,6 +498,7 @@ export function startApp(opts: AppOpts) {
       el.querySelector('#rHome')!.addEventListener('click', toHome);
       el.querySelector('#rRank')!.addEventListener('click', () => void openLeagueRank());
     });
+    if (waiting) rollResult(st);
   }
   /** 도전장 판의 결과: 내 점수 + 승패 / 상대 기다리는 중 (shared/duel.js duelResultEl). 다시 하기 = 보통 판 */
   function renderDuelResult(st: SwipeState, res: FinishResult | null, waiting: boolean, why: string) {
@@ -494,7 +511,7 @@ export function startApp(opts: AppOpts) {
       <div class="score">${fmt(st.score)}</div>
       <div class="stats">
         <div><small>가장 큰 타일</small><b>${fmt(st.maxTile)}</b></div>
-        <div><small>민 횟수</small><b>${fmt(st.moves)}</b></div>
+        <div><small>민 횟수</small><b data-roll="moves">${fmt(st.moves)}</b></div>
       </div>
       ${line}<div id="rDuel"></div>
       <div class="row"><button class="btn primary" id="rAgain">보통 판 하기</button></div>
@@ -505,6 +522,7 @@ export function startApp(opts: AppOpts) {
       el.querySelector('#rAgain')!.addEventListener('click', () => void startRun());
       el.querySelector('#rHome')!.addEventListener('click', toHome);
     });
+    if (waiting) rollResult(st);
   }
   async function openLeagueRank() {
     try {
@@ -529,6 +547,8 @@ export function startApp(opts: AppOpts) {
   /** 처음 만든 숫자 칸 → 남은 반짝임 */
   const glows = new Map<number, number>();
   let shake = 0;
+  /** 이번 판 결과 창의 색종이를 이미 터뜨렸나 */
+  let partyDone = false;
   const fx = createFx();
 
   function request(d: Dir) {
@@ -586,6 +606,15 @@ export function startApp(opts: AppOpts) {
       fx.burst(spiritOf(m.v), X, Y, Math.round(6 + lv * 2.5), TS * 0.9);
       if (m.v > biggest) { biggest = m.v; bigAt = m.at; }
     }
+    // 합친 자리에서 오른 점수가 떠오른다 (큰 숫자일수록 크게). 처음 만든 숫자 칸은 '처음 만났어요!' 가 쓴다
+    for (const m of ev.merges) {
+      const gain = tileScore(m.v) - 2 * tileScore(m.v / 2);
+      if (gain <= 0 || (m.at === bigAt && biggest > seenMax)) continue;
+      const [X, Y] = T(m.at), lv = Math.log2(m.v / 3), sz = Math.min(30, 15 + lv * 2), half = String(gain).length * sz * 0.3 + 10;
+      fx.text('+' + fmt(gain), Math.min(BW - half, Math.max(half, X)), Math.max(sz, Y - TS * 0.35), sz, lv >= 4 ? GOLD_LIGHT : WHITE, undefined, 1.5);
+    }
+    // 큰 숫자 하나를 합쳐도 판이 울린다 (24 부터, 클수록 세게)
+    if (biggest >= 24 && !reduced()) shake = Math.max(shake, Math.min(8, 1 + Math.log2(biggest / 3) * 0.9));
     if (ev.merges.length) {
       streak++;
       sfx('swipeMerge', { rate: Math.min(2, 0.8 + Math.log2(biggest / 3) * 0.12), volume: 0.9 });
@@ -668,6 +697,7 @@ export function startApp(opts: AppOpts) {
       if (pts) {
         shownTotal += pts;
         $('scoreNum').textContent = fmt(shownTotal);
+        bumpEl($('scoreNum'));
         const [x, y] = xy(f.i);
         sfx('swipeFlip', { rate: Math.min(2, 0.8 + Math.log2(f.v / 3) * 0.12), volume: 0.6 });
         if (f.v >= 48) fx.burst(spiritOf(f.v), x + TS / 2, y + TS / 2, 8, TS);

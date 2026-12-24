@@ -20,6 +20,7 @@ import { kstHour } from '../scenes/sky';
 import { duration, esc, num, screen, sfx, sound, stage, toast } from './app';
 import { DPR } from './dpr';
 import { MATGO, css } from '../theme';
+import { bump, confetti, flyTo } from './fx';
 import { artUrl, fishIcon, icon, menuIcon, specialsIcon, titleIcon } from './icons';
 import { bonusOf, claimable, face, requestsPanel, residentsPanel, workersBox } from './people';
 import { eventsPanel, eventsTodo, festMax, gainHtml, gainText, raidEndHtml, storyHtml, type EventTab, type EventsView } from './events';
@@ -203,9 +204,9 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     // 특산품은 생긴 뒤에만 · 물고기는 호수가 생기거나 가진 뒤에만 보인다
     $('#res').innerHTML =
       RES_IDS.filter((k) => !isSpecialty(k) && (k !== 'fish' || p.resources.fish > 0 || lakeCount(state) > 0))
-        .map((k) => `<div class="pill ${CAPPED.includes(k) && p.resources[k] >= cap ? 'full' : ''}" title="${RES_NAME[k]}">${icon(k)}<b>${num(p.resources[k])}</b></div>`)
+        .map((k) => `<div class="pill ${CAPPED.includes(k) && p.resources[k] >= cap ? 'full' : ''}" data-res="${k}" title="${RES_NAME[k]}">${icon(k)}<b>${num(p.resources[k])}</b></div>`)
         // 특산품 일곱 가지는 한 알약에 합쳐서 (163)
-        .concat(specTotal(p.resources) > 0 ? [`<div class="pill" title="특산품 (${SPECIALTIES.filter((k) => p.resources[k] > 0).map((k) => `${RES_NAME[k]} ${num(p.resources[k])}`).join(' · ')})">${specialsIcon()}<b>${num(specTotal(p.resources))}</b></div>`] : [])
+        .concat(specTotal(p.resources) > 0 ? [`<div class="pill" data-res="spec" title="특산품 (${SPECIALTIES.filter((k) => p.resources[k] > 0).map((k) => `${RES_NAME[k]} ${num(p.resources[k])}`).join(' · ')})">${specialsIcon()}<b>${num(specTotal(p.resources))}</b></div>`] : [])
         // 창고 · 번영도는 한 묶음 (좁은 화면에서 번영도만 혼자 다음 줄로 내려가지 않게)
         .join('') + `<div class="caps"><div class="cap">창고 ${num(cap)}</div><div class="cap pros" title="번영도">🏵 ${num(p.prosperity)}</div></div>` + (feasting(state, api.now()) ? `<div class="cap feast" id="feasttx"></div>` : '');
     $('#sia').textContent = num(state.sia);
@@ -329,6 +330,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       if (!old) {
         toast(`${d.nick}${josa(d.nick, '이', '가')} 이사 왔어요! 🎉`, 3000);
         sfx('villWelcome');
+        if (!visiting) confetti(30);
         if (!visiting) scene?.cheer(r.id);
       } else if (affLevel(r.affinity) > affLevel(old.affinity)) {
         const lv = affLevel(r.affinity);
@@ -825,6 +827,22 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     return ask('창고가 가득해요', `쌓여 있던 ${RES_NAME[o.res]} ${num(o.have)}개를 먼저 거두는데, 창고가 가득해서 <b>${num(o.lost)}개</b>는 버려져요`, okLabel);
   }
 
+  /** 거둔 건물마다 화면 자리와 자원 (많이 거둬도 6곳까지만) */
+  function harvestSpots(ids: string[], per: Record<string, number>): { x: number; y: number; res: ResId }[] {
+    const box = fieldEl.getBoundingClientRect();
+    const out: { x: number; y: number; res: ResId }[] = [];
+    for (const id of ids) {
+      const b = state.buildings.find((v) => v.id === id);
+      const res = b ? (b.state === 'working' ? recipeAt(b)?.out : BUILDING[b.type].product) : null;
+      if (!b || !res || !(per[id] > 0) || !scene || out.length >= 6) continue;
+      const d = BUILDING[b.type];
+      const at = scene.cellToScreen(b.x + d.w / 2 - 0.5, b.y);
+      if (at.x < 0 || at.y < 0 || at.x > box.width || at.y > box.height) continue;
+      out.push({ x: box.left + at.x, y: box.top + at.y, res });
+    }
+    return out;
+  }
+
   function flushHarvest() {
     if (batchTimer) clearTimeout(batchTimer);
     batchTimer = null;
@@ -834,8 +852,11 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     void act(
       () => api.harvest(ids),
       (r) => {
+        // 거둔 건물의 자리 · 자원 (아이콘이 자원 줄로 날아간다 — 화면만)
+        const from = harvestSpots(ids, r.harvest.per);
         apply(r.state);
         scene?.harvested(ids, r.harvest.per);
+        from.forEach((f, i) => flyTo(f.x, f.y, () => $(`#res [data-res="${f.res}"]`) ?? $('#res [data-res="spec"]'), icon(f.res), i < 3 ? 3 : 1, i * 50));
         if (Object.keys(r.harvest.per).length > 0) sfx('villHarvest');
         if (r.harvest.lost > 0) toast(`창고가 가득 차서 ${num(r.harvest.lost)}개는 담지 못했어요`, 2800);
         else if (r.harvest.rooster > 0) toast(`${RESIDENT.rooster.nick} 덕분에 오늘의 첫 수확이 ${r.harvest.rooster}% 더 많아요! 🐔`, 2800);
@@ -1582,6 +1603,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       sheetAct(bt, () => api.dailyClaim(slot), (s) => {
         sfx('win');
         toast(slot === 3 ? '오늘의 할 일을 모두 끝냈어요! 추가 보상을 받았어요' : '보상을 받았어요');
+        if (slot === 3) confetti();
         apply(s);
       });
     } else if (d.expand !== undefined) {
@@ -1589,6 +1611,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
         sfx('win');
         const size = LAND_SIZES[s.profile.landStage];
         toast(`땅이 ${size}×${size} 칸으로 넓어졌어요!`, 2600);
+        confetti();
         openSheet(null);
         apply(s);
       });
@@ -1634,6 +1657,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       sheetAct(bt, () => api.feast(d.feast!.includes('f'), d.feast!.includes('t')), (s) => {
         sfx('win');
         toast('잔치가 열렸어요! 하루 동안 마을 전체 생산이 늘어나요', 2800);
+        confetti();
         apply(s);
       });
     } else if (d.soon !== undefined) {
@@ -1999,6 +2023,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     void act(() => api.claimGoal(), (s) => {
       sfx('villRequest');
       toast('목표 달성! 보상을 받았어요');
+      confetti(36);
+      bump($('#goal'), 'fx-pop');
       apply(s);
     }).finally(() => {
       goalBusy = false;

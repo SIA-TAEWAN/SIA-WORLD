@@ -16,7 +16,7 @@ import { createMissionWatch, missionView, rowText, type MissionRow } from '../..
 import { MISSIONS, runStats } from '../../../../supabase/functions/_shared/bls/missions.ts';
 import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
 import { artVersion, drawCrate, drawFluff, drawGate, drawPit, drawSpike, isSpike, margins, paintStatic, rgbOf } from './art.ts';
-import { createFx } from './fx.ts';
+import { confetti, countUp, createFx, REDUCED, setNum } from './fx.ts';
 import { drawLogo } from './logo.ts';
 import { decorateBoard, theme, themeVersion } from './themes.ts';
 import { openThemes } from './theme-shop.ts';
@@ -266,8 +266,8 @@ export function startApp(opts: AppOpts) {
     if (!G) return;
     $('stageNum').textContent = `${fmt(stage)}판`;
     $('chapterNum').textContent = run?.league ? leagueClock() : run?.test ? '시험 판' : `${Math.ceil(stage / 10)}장`;
-    $('moveNum').textContent = fmt(hist.length);
-    $('leftNum').textContent = fmt(G.fluffs);
+    setNum($('moveNum'), fmt(hist.length));
+    setNum($('leftNum'), fmt(G.fluffs));
     $('undoBtn').toggleAttribute('disabled', !hist.length || phase !== 'play');
     $('restartBtn').toggleAttribute('disabled', !hist.length || phase !== 'play');
   }
@@ -278,7 +278,7 @@ export function startApp(opts: AppOpts) {
     return `🏆 리그 ⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   }
   function popup(html: string, bind?: (el: HTMLElement) => void) {
-    const pop = $('pop'); pop.innerHTML = html; $('overlay').classList.remove('hidden');
+    const pop = $('pop'); pop.innerHTML = html; pop.classList.remove('fresh'); $('overlay').classList.remove('hidden');
     bind?.(pop);
     for (const b of pop.querySelectorAll('.btn')) b.addEventListener('click', () => sfx('click'), true);
     (pop.querySelector('.btn.primary') as HTMLElement | null)?.focus({ preventScroll: true });
@@ -474,8 +474,20 @@ export function startApp(opts: AppOpts) {
       const cols = st.board.col.filter(c => c > 0);
       cols.forEach((c, i) => later(i * 0.09, () => fx.burst(rgbOf(c), BW * (0.2 + 0.6 * Math.random()), BH * (0.25 + 0.45 * Math.random()), 22, S)));
       fx.sparkle(BW / 2, BH / 2, 50, S);
+      fx.ring(BW / 2, BH / 2, Math.max(BW, BH) * 0.6); fx.flash(0.3);
+      if (!REDUCED) shake = Math.max(shake, 5);
       fx.text(PRAISE[Math.floor(Math.random() * PRAISE.length)], BW / 2, BH * 0.4, Math.min(BW * 0.17, 48), TEXT_PINK, 'praise', 0.55);
     });
+  }
+  /** 결과 창이 처음 뜰 때 한 번: 제목 도장 · 숫자 굴림 · 색종이 (기록 결과가 와서 다시 그릴 때는 조용히) */
+  let feted: BlsState | null = null;
+  function fete(st: BlsState) {
+    if (feted === st) return;
+    feted = st;
+    const pop = $('pop');
+    pop.classList.add('fresh');
+    for (const b of pop.querySelectorAll<HTMLElement>('.stats b[data-n]')) countUp(b, Number(b.dataset.n), fmt);
+    confetti($('overlay'));
   }
   function showResult() {
     if (!G || !run || phase !== 'clearing') return;
@@ -502,8 +514,8 @@ export function startApp(opts: AppOpts) {
     popup(`<h3>${fmt(r.stage)}판 깼어요!</h3>
       <div class="stats">
         <div><small>판</small><b>${fmt(r.stage)}</b></div>
-        <div><small>움직임</small><b>${fmt(st.moves)}</b></div>
-        <div><small>솜뭉치</small><b>${fmt(st.board.init.filter(c => c > 0).length + st.board.gates.reduce((a, g) => a + g.q.length, 0))}</b></div>
+        <div><small>움직임</small><b data-n="${st.moves}">${fmt(st.moves)}</b></div>
+        <div><small>솜뭉치</small><b data-n="${st.board.init.filter(c => c > 0).length + st.board.gates.reduce((a, g) => a + g.q.length, 0)}">${fmt(st.board.init.filter(c => c > 0).length + st.board.gates.reduce((a, g) => a + g.q.length, 0))}</b></div>
       </div>
       ${line}${coin}${misCard}
       <div class="row"><button class="btn primary" id="rNext">${last ? '모두 깼어요' : '다음 판 ▶'}</button></div>
@@ -516,6 +528,7 @@ export function startApp(opts: AppOpts) {
       el.querySelector('#rHome')!.addEventListener('click', toHome);
       el.querySelector('#rRank')!.addEventListener('click', () => void openRank());
     });
+    fete(st);
     if (opts.solve && !r.test && !last) later(1.6, () => { if (phase === 'result' && G === st) void startRun(); });
   }
   /** 리그 판 결과: 다음 판 · 해피코인 · 순위(보통 랭킹) 없이 리그 기록 줄만 */
@@ -543,6 +556,7 @@ export function startApp(opts: AppOpts) {
         leagueMod.openPuzzleLeagueRanking(opts.meId ?? null).catch(() => toast('순위를 불러오지 못했어요'));
       });
     });
+    fete(st);
   }
   async function openRank() {
     if (local) { toast('테스트 모드에서는 랭킹이 없어요'); return; }
@@ -614,7 +628,13 @@ export function startApp(opts: AppOpts) {
       pops[q] = 1;
       if (drag) sfx('blsEat', { rate: Math.min(2, 0.9 + drag.combo++ * 0.06) });
       const [X, Y] = px(r + 0.5, c + 0.5);
-      later(FALL_T * 0.6, () => fx.burst(rgbOf(a.color), X, Y, 5, S));
+      // 담을 때마다 '+1', 한 번 끌어 이어 담으면 '×N' 이 커진다 (보이기만)
+      const n = drag ? drag.combo : 1;
+      later(FALL_T * 0.6, () => {
+        fx.burst(rgbOf(a.color), X, Y, 5 + Math.min(6, n), S);
+        if (n >= 2) fx.text(`×${n}`, X, Y - S * 0.45, S * Math.min(0.9, 0.46 + n * 0.04), GOLD_LIGHT, 'combo', 1.5);
+        else fx.text('+1', X, Y - S * 0.45, S * 0.42, undefined, undefined, 1.8);
+      });
     }
     if (ev.ate.length) vibe(10);
     for (const i of ev.closed) {
@@ -623,7 +643,12 @@ export function startApp(opts: AppOpts) {
       later(FALL_T * 0.8, () => {
         sfx('blsClose'); vibe([15, 25, 25]);
         const cs = b.cells[i];
-        for (const [dr, dc] of cs) { const [X, Y] = px(R + dr + 0.5, C + dc + 0.5); fx.sparkle(X, Y, Math.ceil(12 / cs.length), S * 0.8); }
+        let mx = 0, my = 0;
+        for (const [dr, dc] of cs) { const [X, Y] = px(R + dr + 0.5, C + dc + 0.5); mx += X / cs.length; my += Y / cs.length; fx.sparkle(X, Y, Math.ceil(12 / cs.length), S * 0.8); }
+        // 구덩이가 닫히는 순간: 고리 · 번쩍 · 살짝 흔들림
+        fx.ring(mx, my, S * 1.7, rgbOf(b.col[i]) || undefined); fx.ring(mx, my, S * 1.1);
+        fx.flash(0.16);
+        if (!REDUCED) shake = Math.max(shake, 3);
       });
     }
     for (const k of ev.crates) {
@@ -637,7 +662,7 @@ export function startApp(opts: AppOpts) {
       later(FALL_T, () => sfx('blsThaw'));
       for (const [dr, dc] of b.cells[i]) { const [X, Y] = px(G.pr[i] + dr + 0.5, G.pc[i] + dc + 0.5); fx.chips('190,230,255', X, Y, 8, S); }
     }
-    $('leftNum').textContent = fmt(G.fluffs);
+    setNum($('leftNum'), fmt(G.fluffs));
   }
   /** at0 에서 path 만큼 간 왼쪽 위 자리 */
   const posAfter = (st: BlsState, p: number, path: string): [number, number] => {
@@ -909,6 +934,7 @@ export function startApp(opts: AppOpts) {
     x.restore();
     decorateBoard(x, BW, BH, T);
     fx.draw(x, k);
+    fx.drawFlash(x, BW, BH, k);
   }
 
   // ---------- 반복 ----------

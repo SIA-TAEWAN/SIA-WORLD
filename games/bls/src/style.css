@@ -13,6 +13,9 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 body[data-theme]:not([data-theme=basic])::before{display:none}
 /* 넓은 화면: 그림을 세로에 맞춰 가운데 띠로만 깔고 양옆은 하늘로 흐려진다 */
 @media (min-aspect-ratio:3/4){body::before{left:50%;right:auto;width:calc(100vh*.5625);transform:translateX(-50%);background-size:100% 100%;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}}
+/* 바탕에 천천히 떠다니는 솜털 (그림 위 · 화면 뒤, 누를 수 없음) */
+body::after{content:'';position:fixed;inset:-40px 0;z-index:-1;pointer-events:none;opacity:.55;background:radial-gradient(circle 7px at 12% 22%,var(--white) 60%,transparent 100%),radial-gradient(circle 5px at 82% 14%,var(--white) 60%,transparent 100%),radial-gradient(circle 9px at 68% 58%,var(--white) 55%,transparent 100%),radial-gradient(circle 4px at 28% 72%,var(--white) 60%,transparent 100%),radial-gradient(circle 6px at 91% 84%,var(--white) 60%,transparent 100%),radial-gradient(circle 5px at 46% 38%,var(--white) 60%,transparent 100%);animation:fluffDrift 9s ease-in-out infinite alternate}
+@keyframes fluffDrift{from{transform:translate(-6px,18px)}to{transform:translate(8px,-22px)}}
 #app{max-width:480px;margin:0 auto;padding:10px 12px max(20px,calc(8px + env(safe-area-inset-bottom)));padding-top:max(10px,env(safe-area-inset-top))}
 .topbar{display:flex;align-items:center;gap:8px;margin-bottom:4px}
 .topbar .spacer{flex:1}
@@ -28,7 +31,8 @@ body[data-theme]:not([data-theme=basic])::before{display:none}
 #logoArt{display:block;width:220px;height:120px;margin:0 auto 6px}
 .panel{background:var(--panel);border:3px solid var(--ink);border-radius:18px;box-shadow:0 5px 0 var(--ink)}
 .btn{font-size:18px;background:var(--white);border:3px solid var(--ink);border-radius:14px;padding:8px 18px;min-height:48px;box-shadow:0 4px 0 var(--ink);cursor:pointer}
-.btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+.btn{transition:transform .22s cubic-bezier(.3,1.9,.5,1),box-shadow .16s ease-out}
+.btn:active{transform:translateY(3px) scale(.96);box-shadow:0 1px 0 var(--ink);transition-duration:.05s}
 .btn.primary{background:linear-gradient(var(--primary-light),var(--primary) 55%,var(--primary-deep));font-size:22px}
 .btn.big{display:block;width:100%;max-width:300px;margin:14px auto 10px;font-size:30px;min-height:68px;border-radius:20px}
 .btn:focus-visible{outline:3px solid var(--white);outline-offset:2px}
@@ -79,9 +83,10 @@ body[data-theme]:not([data-theme=basic])::before{display:none}
 .keyhint{width:fit-content;margin:8px auto 0;padding:3px 12px;border-radius:999px;background:var(--dim);text-align:center;font-size:13px;color:var(--white)}
 #sab{position:fixed;left:0;bottom:0;width:1px;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none}
 /* popups */
-.overlay{position:fixed;inset:0;background:var(--dim);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
-.pop{width:100%;max-width:360px;max-height:calc(100dvh - 32px);overflow:auto;padding:18px 18px 20px;text-align:center;animation:pop .22s ease-out}
-@keyframes pop{from{transform:scale(.85);opacity:0}}
+.overlay{position:fixed;inset:0;background:var(--dim);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10;animation:dimIn .18s ease-out}
+@keyframes dimIn{from{opacity:0}}
+.pop{width:100%;max-width:360px;max-height:calc(100dvh - 32px);overflow:auto;padding:18px 18px 20px;text-align:center;animation:pop .3s ease-out}
+@keyframes pop{0%{transform:scale(.8);opacity:0}60%{transform:scale(1.04);opacity:1}100%{transform:none}}
 .pop h3{margin:0;font-weight:normal;font-size:32px;line-height:1.15;color:var(--primary);-webkit-text-stroke:2px var(--ink);paint-order:stroke fill;text-shadow:0 3px 0 var(--ink)}
 .pop .info{font-size:16px;margin:8px 0}
 .pop .info b{font-weight:normal;color:var(--primary-deep)}
@@ -97,6 +102,20 @@ body[data-theme]:not([data-theme=basic])::before{display:none}
 .pop .coin{color:var(--ink-soft);font-size:14px;margin-top:4px}
 .pop .row{display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap}
 .pop .row .btn{flex:1 1 0}
+/* 연출: HUD 숫자 톡 · 결과 창 숫자 칸 차례로 · 색종이 (fx.ts setNum / confetti) */
+.statbox b{display:block}
+.statbox b.bump{animation:bump .26s ease-out}
+@keyframes bump{35%{transform:scale(1.4);color:var(--primary-deep)}}
+.pop.fresh h3{animation:stamp .42s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes stamp{from{transform:scale(1.7) rotate(-6deg);opacity:0}}
+.pop.fresh .stats div{animation:statIn .34s cubic-bezier(.3,1.6,.5,1) both}
+.pop.fresh .stats div:nth-child(2){animation-delay:.1s}
+.pop.fresh .stats div:nth-child(3){animation-delay:.2s}
+@keyframes statIn{from{transform:translateY(10px) scale(.7);opacity:0}}
+.confetti{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.confetti i{position:absolute;top:-14px;width:9px;height:13px;border-radius:2px;opacity:0;animation:confFall 1.8s cubic-bezier(.3,.6,.6,1) both}
+@keyframes confFall{0%{opacity:1;transform:translate(0,0) rotate(0)}85%{opacity:1}100%{opacity:0;transform:translate(var(--dx),100vh) rotate(var(--rot))}}
+@media (prefers-reduced-motion:reduce){.btn{transition:none}.overlay,.statbox b.bump,.pop.fresh h3,.pop.fresh .stats div,body::after{animation:none}.confetti{display:none}}
 @media (prefers-reduced-motion:reduce){.pop,.btn.nudge,.tip,.stucktip{animation:none}}
 /* 테마 창 */
 .btn.small{font-size:15px;min-height:40px;padding:4px 10px;border-radius:12px;box-shadow:0 3px 0 var(--ink);white-space:nowrap}

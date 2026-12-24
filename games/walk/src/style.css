@@ -253,3 +253,11 @@ body.in-game .menubg{display:none}
   #title > *,#select > *,#map > *{zoom:1.7}
   #pop{zoom:1.6;max-height:calc((100dvh - 24px) / 1.6)}
 }
+/* 연출: 창이 튀어나오고, 점수가 오르면 숫자가 통 튄다 (모두 한 번만 도는 움직임) */
+@keyframes fadein{from{opacity:0}}
+@keyframes popin{from{transform:scale(.88);opacity:0}}
+.overlay:not(.hidden){animation:fadein .16s ease-out}
+.overlay:not(.hidden) .pop{animation:popin .24s cubic-bezier(.2,1.5,.4,1)}
+#hScore.bump{animation:scorebump .24s ease-out}
+@keyframes scorebump{35%{transform:scale(1.35);color:#d98a00}}
+@media (prefers-reduced-motion:reduce){.overlay:not(.hidden),.overlay:not(.hidden) .pop,#hScore.bump{animation:none}}

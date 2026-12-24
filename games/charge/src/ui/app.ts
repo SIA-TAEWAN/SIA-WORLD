@@ -673,7 +673,7 @@ function showStages(region: number) {
         const open = stageOpen(profile, st.id);
         const boss = st.no === 5;
         return `<button class="btn stage-row ${open ? '' : 'locked'} ${boss ? 'boss' : ''}" data-id="${st.id}">
-            <b>${st.id}</b><span>${open ? st.name : '🔒 앞 스테이지를 깨면 열려요'}</span>${starsHtml(profile.stages[st.id] ?? 0)}${open ? `${foesHtml(st)}<small class="tops" data-tops="${st.id}"></small>` : ''}
+            <b>${st.id}</b><span>${open ? st.name : '🔒 앞 스테이지 먼저'}</span>${starsHtml(profile.stages[st.id] ?? 0)}${open ? `${foesHtml(st)}<small class="tops" data-tops="${st.id}"></small>` : ''}
           </button>`;
       })
       .join('')}</div>
@@ -1040,6 +1040,25 @@ export async function startGame(stage: StageDef, endless: boolean) {
 /** note: 'kept' = 서버에 못 보내 기기에 보관, 'unrecorded' = 시작을 알리지 못해 기록되지 않는 판 */
 type RecordNote = 'kept' | 'unrecorded' | null;
 
+const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** 결과 창 숫자: 0 에서 차오른다 (countUp 이 굴린다) */
+const cnt = (n: number) => `<span class="cnt" data-n="${n}">${n.toLocaleString()}</span>`;
+function countUp(box: HTMLElement) {
+  if (CALM) return;
+  const els = [...box.querySelectorAll<HTMLElement>('.cnt')].filter((el) => Number(el.dataset.n) > 0);
+  if (!els.length) return;
+  for (const el of els) el.textContent = '0';
+  const t0 = performance.now();
+  const step = (now: number) => {
+    if (!box.isConnected) return;
+    const k = Math.min(1, (now - t0 - 250) / 700);
+    const e = k <= 0 ? 0 : 1 - (1 - k) * (1 - k) * (1 - k);
+    for (const el of els) el.textContent = Math.round(Number(el.dataset.n) * e).toLocaleString();
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 function showResult(s: RunState, endless: boolean, r: FinishResult | null, note: RecordNote, newFoes: CodexId[] = [], why: LossWhy | null = null) {
   const st = s.stage;
   const daily = st.id === DAILY_ID;
@@ -1061,12 +1080,12 @@ function showResult(s: RunState, endless: boolean, r: FinishResult | null, note:
   box.className = 'overlay';
   box.innerHTML = `<div class="card pop result ${win || endless ? 'win' : 'lose'}">
       <h2>${title}</h2>
-      ${win ? `<div class="big-stars">${starsHtml(stars)}</div>` : endless ? `<p class="big-num">${metersOf(s).toLocaleString()}m</p>` : `<p class="soft center">${Math.round(progressOf(s) * 100)}% 까지 갔어요</p>`}
+      ${win ? `<div class="big-stars">${starsHtml(stars)}</div>` : endless ? `<p class="big-num">${cnt(metersOf(s))}m</p>` : `<p class="soft center">${Math.round(progressOf(s) * 100)}% 까지 갔어요</p>`}
       <div class="rows">
-        ${endless ? `<div><span>쓰러뜨린 보스</span><b>${s.bosses}</b></div>` : `<div><span>남은 대원</span><b>${s.troops}</b></div>`}
-        <div><span>가장 많았을 때</span><b>${s.peak.toLocaleString()}</b></div>
-        <div><span>쓰러뜨린 요괴</span><b>${s.kills.toLocaleString()}</b></div>
-        ${r ? `<div><span>엽전</span><b class="coin">+${r.coins}${r.first ? ' (첫 클리어)' : ''}</b></div>` : ''}
+        ${endless ? `<div><span>쓰러뜨린 보스</span><b>${s.bosses}</b></div>` : `<div><span>남은 대원</span><b>${cnt(s.troops)}</b></div>`}
+        <div><span>가장 많았을 때</span><b>${cnt(s.peak)}</b></div>
+        <div><span>쓰러뜨린 요괴</span><b>${cnt(s.kills)}</b></div>
+        ${r ? `<div><span>엽전</span><b class="coin">+${cnt(r.coins)}${r.first ? ' (첫 클리어)' : ''}</b></div>` : ''}
         ${r?.siaCoin ? `<div><span>해피코인</span><b class="coin">+1</b></div>` : ''}
       </div>
       ${r && r.newLeaders.length ? `<div class="new-leaders">${r.newLeaders.map((id) => `<span><img src="${zodiacFaceUrl(id)}" alt="" />${leaderOf(id).nick} 대장이 합류했어요!</span>`).join('')}</div>` : ''}
@@ -1085,6 +1104,9 @@ function showResult(s: RunState, endless: boolean, r: FinishResult | null, note:
         ${canUp ? `<div class="row2"><button class="btn" id="upg">💪 강화하기</button><button class="btn" id="menu">메뉴로</button></div>` : '<button class="btn" id="menu">메뉴로</button>'}
       </div></div>`;
   app().appendChild(box);
+  countUp(box);
+  // 별이 하나씩 찍힐 때마다 소리
+  if (win && !CALM) for (let i = 0; i < stars; i++) setTimeout(() => box.isConnected && play('tick', { rate: 1 + i * 0.15 }), 300 + i * 260);
   if (r?.newLeaders.length) play('newRecord');
   else if (r?.missions?.gained) play('coin');
   // 이 스테이지 친구 기록: 방금 판이 반영되게 새로 받는다 (불러오기 실패는 자리만 둔 채 보이지 않게)

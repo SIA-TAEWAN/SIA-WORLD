@@ -131,10 +131,11 @@ export function screen(html: string, cls: string, bgm: BgmScene | null, cleanup?
   return app.firstElementChild as HTMLElement;
 }
 
-export function toast(msg: string, ms = 2200) {
+export function toast(msg: string, ms = 2200, cls = '') {
   stage.querySelector('.toast')?.remove();
   const t = document.createElement('div');
-  t.className = 'toast';
+  // cls 'gain': 좋은 것을 얻었다 (통 튀어나오며 반짝인다)
+  t.className = cls ? `toast ${cls}` : 'toast';
   t.textContent = msg;
   stage.append(t);
   setTimeout(() => t.remove(), ms);

@@ -13,6 +13,7 @@ import {
 import { ApiError, reasonText, type Api, type Snapshot } from '../net/api';
 import { loadSound, openWorldRanking, worldHome, zodiacFace, type SoundModule } from '../net/world';
 import { monsterArt, thumb } from './art';
+import { bump, confetti, countTo, flyTo, pop } from './fx';
 import { createMap, type MapView } from './map';
 import { playMinigame } from './minigames';
 
@@ -94,8 +95,10 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
     const run = chain.then(async () => {
       try {
         const s = await api.act(action, args);
+        const prev = snap;
         snap = s;
         refresh();
+        cheer(prev, s);
         return s;
       } catch (e) {
         if (e instanceof ApiError && e.message === 'need login') location.reload();
@@ -125,16 +128,65 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
     paused: () => !!document.querySelector('.sheet-wrap, .mg-wrap'),
   });
 
+  // ---- 화면 효과 (규칙과 무관) ----
+  /** 방금 끝난 내 공사: 건물이 통통 튀고 색종이 · 함께 짓던 축제탑이 완성되면 큰 색종이 */
+  function cheer(prev: Snapshot, now: Snapshot) {
+    let done = 0;
+    for (const p of Object.values(now.world.items)) {
+      if (p.o !== now.me || p.job || !prev.world.items[p.id]?.job) continue;
+      map.celebrate(p.id);
+      const at = map.spot(p.id);
+      if (at && done < 3 && !document.querySelector('.mg-wrap')) confetti(at.x, at.y + 10);
+      done += 1;
+    }
+    if (done && !document.querySelector('.mg-wrap')) sound?.play('goal');
+    if (prev.world.coop && !now.world.coop) {
+      confetti(0, 0, true);
+      sound?.play('win');
+    }
+  }
+  /** 위 상태 줄 숫자: 늘면 세어 올리고 통통 (처음 · 줄 때는 바로) */
+  const shown: Record<string, number> = {};
+  function hudNum(sel: string, v: number, text: (n: number) => string) {
+    const el = $(sel);
+    const from = shown[sel];
+    shown[sel] = v;
+    if (from === undefined || v <= from) return void countTo(el, v, v, text);
+    countTo(el, from, v, text);
+    bump(el);
+  }
+  /** 수확: 건물 위로 '+N' 이 뜨고 아이콘이 위 상태 줄로 날아간다. before = 수확 직전에 잰 건물별 쌓인 양 */
+  function harvestFx(before: { id: string; n: number; res?: string }[]) {
+    let i = 0;
+    for (const b of before) {
+      const at = map.spot(b.id);
+      if (!at || b.n <= 0) continue;
+      if (i >= 8) break;
+      const icon = b.res === 'wood' ? '🪵' : b.res === 'stone' ? '🪨' : '💰';
+      pop(at.x, at.y, `+${fmt(b.n)}`, i * 60);
+      flyTo(at.x, at.y + 6, $(b.res === 'wood' ? '#pWood' : b.res === 'stone' ? '#pStone' : '#pMoney'), icon, i < 3 ? 3 : 1, i * 60);
+      i += 1;
+    }
+  }
+  /** 수확 직전에 잰 건물별 쌓인 양 (효과에만 쓴다 — 실제 양은 서버가 돌려준다) */
+  const pendingNow = (ids: string[]) => {
+    const t = api.now();
+    return ids.map((id) => {
+      const p = snap.world.items[id];
+      return { id, n: p ? Math.floor(pendingOf(snap.world, p, t)) : 0, res: p ? defOf(p)?.res : undefined };
+    });
+  };
+
   // ---- 위 상태 줄 · 튜토리얼 ----
   let newsSeen = Number(localStorage.getItem(`openvillage:newsSeen:${first.me}`) ?? 0);
   function refresh() {
     const p = snap.profile;
-    $('#pMoney').textContent = `💰 ${fmt(p.money)}`;
-    $('#pWood').textContent = `🪵 ${fmt(p.wood)}`;
-    $('#pStone').textContent = `🪨 ${fmt(p.stone)}`;
+    hudNum('#pMoney', p.money, (n) => `💰 ${fmt(n)}`);
+    hudNum('#pWood', p.wood, (n) => `🪵 ${fmt(n)}`);
+    hudNum('#pStone', p.stone, (n) => `🪨 ${fmt(n)}`);
     const nextStage = p.stage < 2 ? STAGE_DEV[p.stage + 1] : null;
     $('#pDev').textContent = `⭐ ${fmt(p.dev)} · ${STAGE_NAMES[p.stage]}${nextStage ? ` (다음 ${nextStage})` : ''}`;
-    $('#pCoin').textContent = `🪙 ${fmt(snap.coins)}`;
+    hudNum('#pCoin', snap.coins, (n) => `🪙 ${fmt(n)}`);
     const t = api.now();
     $('#today').textContent = `${WEATHER_NAMES[weatherOf(t)]} · 오늘 할인: ${SALE_NAMES[saleOf(t)]} ${CONST.discount_pct}%${eventLine(t)}`;
     const tut = $('#tut');
@@ -471,8 +523,13 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
       if (await act('wipe', [it.id])) toast('낙서를 지웠어요');
     });
     root.querySelector('#get')?.addEventListener('click', async () => {
+      const before = pendingNow([it.id]);
       const s = await act('collect', [[it.id]]);
-      if (s) toast(gotText(s.out.got));
+      if (s) {
+        toast(gotText(s.out.got));
+        harvestFx(before);
+        sound?.play('coin');
+      }
     });
     root.querySelector('#up')?.addEventListener('click', async () => {
       if (await act('upgrade', [it.id])) toast('강화를 시작했어요');
@@ -583,7 +640,7 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
       }
     }));
     root.querySelector('#alba')?.addEventListener('click', async () => {
-      const score = await playMinigame(d!.alba!, d!.name);
+      const score = await playMinigame(d!.alba!, d!.name, (name) => sound?.play(name));
       if (score === null) return;
       const s = await act('alba', [it.id, score]);
       if (s) {
@@ -703,6 +760,8 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
       if (r) {
         toast(`🌟 황금 작물을 찾았어요! 💰${fmt(r.money ?? 0)}`, 4000);
         sound?.play('coin');
+        const box = $('#map').getBoundingClientRect();
+        confetti(box.left + box.width / 2, box.top + box.height / 2);
       }
       return;
     }
@@ -826,7 +885,8 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
         const r = s?.out.donate as { n?: number; done?: boolean } | undefined;
         if (r) {
           toast(r.done ? '🎪 축제탑 완성! 발전도는 📰 소식으로 와요' : `기부했어요 (+${fmt(r.n ?? 0)})`, r.done ? 4000 : 2000);
-          sound?.play(r.done ? 'coin' : 'click');
+          // 완성 축하(색종이 · 소리)는 cheer 가 한다
+          if (!r.done) sound?.play('click');
         }
       }));
     });
@@ -837,7 +897,11 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
     if (snap.profile.tut === 4) {
       void act('tutorial', ['rules']).then((s) => {
         // 첫걸음 끝: 받은 돈과 다음 목표 (띠가 사라지기만 하면 무엇을 받았는지 · 이제 무엇을 할지 모른다)
-        if (s?.profile.tut === TUT_DONE) toast(`🎉 첫걸음 끝! 💰${fmt(CONST.tutorial_money)} 받았어요 · 다음: 우물 · 정자를 지어 발전도 ${STAGE_DEV[1]} → 도심`, 6000);
+        if (s?.profile.tut === TUT_DONE) {
+          toast(`🎉 첫걸음 끝! 💰${fmt(CONST.tutorial_money)} 받았어요 · 다음: 우물 · 정자를 지어 발전도 ${STAGE_DEV[1]} → 도심`, 6000);
+          confetti(0, 0, true);
+          sound?.play('win');
+        }
       });
     }
     openSheet('❓ 규칙', (root) => {
@@ -868,12 +932,16 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
     const t = api.now();
     const ids = myBuildings(snap.world, snap.me).filter((p) => defOf(p)!.income > 0 && pendingOf(snap.world, p, t) > 0).map((p) => p.id);
     if (!ids.length) return toast('수확할 것이 없어요');
+    const before = pendingNow(ids);
     const s = await act('collect', [ids]);
     if (s) {
       toast(gotText(s.out.got));
+      harvestFx(before);
       sound?.play('coin');
     }
   });
+  // 아래 줄 · 옆 단추: 누르는 소리 (수확 · 설정은 제 소리가 있다)
+  document.querySelectorAll('.bar > button:not(#bCollect):not(#bSet), .side > button').forEach((b) => b.addEventListener('click', () => sound?.play('click')));
   $('#bHome').addEventListener('click', () => {
     const mine = myBuildings(snap.world, snap.me);
     if (!mine.length) return map.center(0, 0);

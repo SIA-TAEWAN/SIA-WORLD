@@ -18,6 +18,8 @@ const K = CELL / TILE;
 const DEPTH = 71000;
 /** 이미 부른 요괴 그림 (습격을 다시 열어도 두 번 부르지 않게) */
 const asked = new Set<YokaiId>();
+/** 움직임 줄이기 설정이면 화면을 흔들지 않는다 */
+const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 interface Doll {
   box: Phaser.GameObjects.Container;
@@ -58,6 +60,7 @@ export class Raid {
   /** 아직 서 있는 돌담의 칸 */
   private standing = new Set<number>();
   private snareMarks = new Map<number, Phaser.GameObjects.Text>();
+  private shookAt = -1e9;
 
   constructor(private readonly scene: Phaser.Scene, private readonly hooks: RaidHooks, stage: number, land: { x0: number; size: number }, posts: Post[]) {
     this.posts = posts;
@@ -269,10 +272,13 @@ export class Raid {
         o.setDepth(DEPTH + 1);
         this.scene.tweens.add({ targets: o, x: x1, y: y1, duration: 170 / this.speed, onComplete: () => o.destroy() });
       } else if (e.k === 'hit') {
-        if (hit++ < 6) this.pop(e.x * K, e.y * K - 60, String(e.n), e.foe ? COLOR.white : COLOR.pink, 26);
+        if (hit++ < 6) {
+          this.pop(e.x * K, e.y * K - 60, String(e.n), e.foe ? COLOR.white : COLOR.pink, 26);
+          this.flash(e.foe ? this.foes.values() : this.dolls.values(), e.x * K, e.y * K);
+        }
         this.hooks.hit('hit');
       } else if (e.k === 'die') {
-        this.puff(e.x * K, e.y * K);
+        this.puff(e.x * K, e.y * K, 10, true);
         this.hooks.hit('die');
       } else if (e.k === 'heal') this.pop(e.x * K, e.y * K - 90, '♥', COLOR.win, 34);
       else if (e.k === 'snare') this.pop(e.x * K, e.y * K - 70, '덫!', COLOR.primary, 34);
@@ -280,6 +286,11 @@ export class Raid {
       else if (e.k === 'hall') {
         this.pop(s.hall.x * K + (s.t % 5) * 14 - 28, s.hall.y * K - 80, `−${e.n}`, COLOR.pink, 38);
         this.hooks.hit('hall');
+        // 회관이 맞으면 화면이 흔들린다 (잇달아 맞아도 0.25초에 한 번)
+        if (!CALM && this.scene.time.now - this.shookAt > 250) {
+          this.shookAt = this.scene.time.now;
+          this.scene.cameras.main.shake(160, 0.006);
+        }
       }
     }
     // 무너진 돌담은 어둡게 덮는다
@@ -294,12 +305,33 @@ export class Raid {
     const t = this.scene.add.text(x, y, text, { fontFamily: FONT, fontSize: `${size}px`, color: css(color), stroke: css(COLOR.outline), strokeThickness: 7 }).setOrigin(0.5).setDepth(DEPTH + 3);
     this.scene.tweens.add({ targets: t, y: y - 40, alpha: 0, duration: 620 / this.speed, onComplete: () => t.destroy() });
   }
-  private puff(x: number, y: number, n = 6) {
+  /** 맞은 쪽(그 자리에 가장 가까운 인형)이 하얗게 번쩍 */
+  private flash(dolls: Iterable<Doll>, x: number, y: number) {
+    let best: Doll | null = null;
+    let near = CELL * CELL;
+    for (const d of dolls) {
+      const q = (d.x1 - x) ** 2 + (d.y1 - y) ** 2;
+      if (q < near) {
+        near = q;
+        best = d;
+      }
+    }
+    const img = best?.img;
+    if (!img) return;
+    img.setTintFill(0xffffff);
+    this.scene.time.delayedCall(70, () => img.active && img.clearTint());
+  }
+  /** 연기. big = 쓰러질 때: 더 멀리 퍼지고 고리가 번진다 */
+  private puff(x: number, y: number, n = 6, big = false) {
+    const far = big ? 1.6 : 1;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
-      const c = this.scene.add.circle(x, y - 20, 13, COLOR.white, 0.9).setStrokeStyle(3, COLOR.outline).setDepth(DEPTH + 1);
-      this.scene.tweens.add({ targets: c, x: x + Math.cos(a) * 46, y: y - 20 + Math.sin(a) * 30, scale: 0.2, alpha: 0, duration: 360, onComplete: () => c.destroy() });
+      const c = this.scene.add.circle(x, y - 20, big && i % 2 ? 9 : 13, big && i % 2 ? COLOR.primary : COLOR.white, 0.9).setStrokeStyle(3, COLOR.outline).setDepth(DEPTH + 1);
+      this.scene.tweens.add({ targets: c, x: x + Math.cos(a) * 46 * far, y: y - 20 + Math.sin(a) * 30 * far, scale: 0.2, alpha: 0, duration: big ? 460 : 360, ease: 'Cubic.easeOut', onComplete: () => c.destroy() });
     }
+    if (!big) return;
+    const ring = this.scene.add.circle(x, y - 20, 18).setStrokeStyle(6, COLOR.white, 0.9).setDepth(DEPTH + 1);
+    this.scene.tweens.add({ targets: ring, scale: 3.4, alpha: 0, duration: 380, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
   }
 
   destroy() {

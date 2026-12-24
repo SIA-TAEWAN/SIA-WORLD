@@ -25,6 +25,7 @@ import { BOWL_AREA, BOWL_LIP, CatActor, bowlWidth, catScale, type Act, type Spot
 import { FloorGrid, findPath, type Rect } from './path';
 import { catArt, coatDot, coatName, photoPose, preloadColor, roomArtScale, setArtScale } from './catart';
 import { buzz, esc, floatAt, getSound, josa, setVibe, sfx, toast, vibeOn } from './common';
+import { flyCoins, loveBurst, setNum } from './fx';
 import { clamp, type CatView, type FurnView, type Prop, type PropName, type RoomCtx, type TimeOfDay } from './ctx';
 import { playGame } from './play';
 import { blanket, foodBag, foodBowl, litterBox, presentIcon, scoop, toyIcon, trashBag, waterBowl, waterJug } from './props';
@@ -550,8 +551,9 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     const c = catOf(mainSlot);
     const lv = levels(mainSlot);
     const nd = needs(c, t);
-    $('#coins').textContent = state.profile.coins.toLocaleString('ko-KR');
-    $('#sia').textContent = state.profile.sia.toLocaleString('ko-KR');
+    // 엽전 · 해피코인: 늘면 세어 올린다 (화면만)
+    setNum($('#coins'), state.profile.coins);
+    setNum($('#sia'), state.profile.sia);
     setHtml($('#catBtn'), views.length > 1
       ? `<span class="heart">♥</span> 고양이 <small>${views.length}마리</small>`
       : `<span class="heart">♥</span> ${esc(c.name)} <small>Lv${loveLevel(c.love).level}</small>`);
@@ -722,6 +724,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     const topWas = shownTop;
     shownTop = top;
     const lines: string[] = [];
+    /** 이번에 오른 단계 가운데 가장 높은 것 (축하 그림은 한 번만) */
+    let burstLv = 0;
     for (const c of state.cats) {
       const lv = loveLevel(c.love).level;
       const was = shownLevel.get(c.slot);
@@ -738,9 +742,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       const v = views.find((x) => x.slot === c.slot);
       if (v) {
         v.actor.say('더 좋아졌다옹!', 1800);
-        const m = v.actor.floatPoint();
-        floatAt(room, m.x, m.y - 50, `💗 친밀도 Lv${lv}!`, 'float big');
       }
+      burstLv = Math.max(burstLv, lv);
       lines.push(`💗 ${josa(c.name, '과', '와')} 더 친해졌어요! 친밀도 Lv${lv}${goal ? ` — ${goal}` : ''}`);
     }
     if (topWas != null && top > topWas) {
@@ -751,10 +754,15 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     // 여러 마리가 함께 올라도 소리 · 진동 · 알림은 한 번
     sfx('nyangHeart');
     buzz([10, 30, 10, 30]);
+    if (burstLv) loveBurst(burstLv);
     later(() => toast(lines.join('\n'), 3400 + (lines.length - 1) * 1200), 1500);
   }
   function rewards(r: CareOut) {
-    if (r.bonus) setTimeout(() => toast(`하루 첫 돌보기 · 엽전 +${r.bonus}`), 300);
+    if (r.bonus) {
+      setTimeout(() => toast(`하루 첫 돌보기 · 엽전 +${r.bonus}`), 300);
+      const box = room.getBoundingClientRect();
+      flyCoins(box.left + box.width / 2, box.top + box.height * 0.45, $('#coins').parentElement);
+    }
     if (r.sia) {
       const s = toScreen({ x: 0.5, y: 0.2 });
       floatAt(room, s.x, s.y, '<i class="sia-ico">S</i> +1', 'float big');
@@ -1180,6 +1188,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
           if (r.gift) {
             const sb = dim.querySelector<HTMLElement>('.sand')!;
             floatAt(sb, lump.offsetLeft, lump.offsetTop, `<i class="coin-ico"></i> 엽전 +${r.gift}`, 'float gift');
+            const lb = lump.getBoundingClientRect();
+            flyCoins(lb.left + lb.width / 2, lb.top + lb.height / 2, $('#coins').parentElement, 4);
             sfx('nyangCoin');
             buzz([10, 30, 10]);
           }
@@ -1209,9 +1219,11 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     busy = true;
     sfx('click');
     try {
+      const pb = props.present.el.getBoundingClientRect();
       const r = await api.gift(slot);
       apply(r);
       showPresent(slot, r.present);
+      if (r.present.kind === 'coin') flyCoins(pb.left + pb.width / 2, pb.top + pb.height / 2, $('#coins').parentElement, 6);
       const v = viewOf(slot);
       ctx.saw(v, 'present');
       v.actor.say('칭찬해 달라옹!', 1600);

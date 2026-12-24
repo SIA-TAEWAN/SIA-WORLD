@@ -505,3 +505,23 @@ button, input { font: inherit; color: inherit; }
   /* 짧은 화면은 판이 좁게 잡힌다(9:16): 세 버튼의 글이 두 줄로 꺾여 그림 자리를 먹지 않게 */
   .sub-actions .btn { font-size: 16px; padding-left: 2px; padding-right: 2px; white-space: nowrap; }
 }
+
+/* ---------- 손맛: 창 · 결과가 통 하고 나타난다 (한 번만. 버튼 자체에는 끝없는 움직임을 두지 않는다) ---------- */
+.dim { animation: dim-in 160ms ease-out; }
+.dialog { animation: pop-in 240ms cubic-bezier(0.2, 1.5, 0.4, 1); }
+.result-card { animation: pop-in 320ms cubic-bezier(0.2, 1.4, 0.4, 1) backwards; }
+.result .stats li { animation: rise-in 260ms ease-out backwards; }
+.result .stats li:nth-child(2) { animation-delay: 80ms; }
+.result .stats li:nth-child(3) { animation-delay: 160ms; }
+.result .stats li:nth-child(4) { animation-delay: 240ms; }
+.result .unlocks p { animation: pop-in 300ms cubic-bezier(0.2, 1.6, 0.4, 1) backwards; }
+.result .unlocks p:nth-child(2) { animation-delay: 120ms; }
+.result .unlocks p:nth-child(3) { animation-delay: 240ms; }
+.stats b.counted { animation: count-pop 280ms cubic-bezier(0.2, 1.8, 0.4, 1); }
+@keyframes dim-in { from { opacity: 0; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.86); } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes count-pop { 0% { transform: scale(1.35); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .dim, .dialog, .result-card, .result .stats li, .result .unlocks p, .stats b.counted { animation: none; }
+}

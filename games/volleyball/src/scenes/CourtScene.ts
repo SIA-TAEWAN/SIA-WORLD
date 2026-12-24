@@ -73,6 +73,13 @@ export class CourtScene extends Phaser.Scene {
   private trailT = 0;
   /** 공이 맞은 뒤 흐른 시간 (초): 잠깐 눌렸다 펴진다 */
   private ballSquash = 9;
+  /** 움직임 줄이기 설정: 흔들림을 약하게, 멈칫 · 축하 뜀을 뺀다 */
+  private calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** 강타 · 득점 순간 그림만 잠깐 멈춘다 (초). 계산(match)은 그대로 돈다 */
+  private hold = 0;
+  /** 경기가 끝난 뒤 흐른 시간 (초, -1 = 아직) · 이긴 자리: 이긴 캐릭터가 뛴다 */
+  private overT = -1;
+  private winSide: Side = 0;
 
   constructor() {
     super('court');
@@ -85,6 +92,8 @@ export class CourtScene extends Phaser.Scene {
     this.sfx = d.sfx;
     this.onFrame = d.onFrame;
     this.actors = [];
+    this.hold = 0;
+    this.overT = -1;
   }
 
   preload() {
@@ -225,6 +234,12 @@ export class CourtScene extends Phaser.Scene {
     const s = this.match.state;
     const now = this.time.now / 1000;
     const paused = this.match.paused;
+    // 멈칫: 이 프레임은 그림을 그대로 둔다 (화면만 — 다음 프레임에 지금 상태로 이어진다)
+    if (this.hold > 0 && dt > 0) {
+      this.hold -= dt;
+      return;
+    }
+    if (this.overT >= 0) this.overT += dt;
 
     // 공
     const b = this.match.ballView();
@@ -256,7 +271,10 @@ export class CourtScene extends Phaser.Scene {
         a.hitT += dt;
       }
       const pose = a.sheet ? this.sheetPose(a, dt, now) : this.fullPose(a, dt, now);
-      const { sx, sy, rot, oy } = pose;
+      const { sx, sy, rot } = pose;
+      // 이긴 캐릭터는 경기가 끝나면 제자리에서 통통 뛴다 (화면만)
+      const cheer = this.overT >= 0 && !this.calm && a.side === this.winSide && this.match.state.players[a.side].ground ? Math.abs(Math.sin(this.overT * 9)) * 22 : 0;
+      const oy = pose.oy - cheer;
       const feet = v.y + PLAYER_R + 4;
       a.spr.setPosition(v.x, feet + oy).setRotation(rot).setScale(a.base * sx, a.base * sy);
       a.ring.setPosition(v.x, v.y);
@@ -399,6 +417,19 @@ export class CourtScene extends Phaser.Scene {
     this.tweens.add({ targets: g, scale: 1.25, alpha: 0, duration: 240, ease: 'Quad.easeOut', onComplete: () => g.destroy() });
   }
 
+  /** 화면 흔들기: 움직임 줄이기 설정이면 약하게 */
+  private shake(ms: number, amt: number) {
+    this.cameras.main.shake(ms, this.calm ? Math.min(amt, 0.004) : amt);
+  }
+
+  /** 화면 전체가 번쩍 (옅게, 금방 사라진다) */
+  private flashFx(color: number, alpha: number, ms: number) {
+    if (this.calm) return;
+    const g = this.add.graphics().setDepth(58);
+    g.fillStyle(color, 1).fillRect(0, 0, COURT_W, COURT_H).setAlpha(alpha);
+    this.tweens.add({ targets: g, alpha: 0, duration: ms, ease: 'Quad.easeOut', onComplete: () => g.destroy() });
+  }
+
   /** 가운데 위에 잠깐 뜨는 글자 (빨라질 때) */
   private banner(msg: string) {
     const t = this.text(COURT_W / 2, 150, msg, 52, COLOR.primary).setDepth(60).setStroke(css(COLOR.outline), 10).setScale(0.4);
@@ -446,7 +477,16 @@ export class CourtScene extends Phaser.Scene {
         this.ringFx(e.x, e.y, 22 + k * 26, SIDE_COLOR[e.side]);
         // 공이 맞는 순간 살짝 눌렸다 펴진다
         this.ballSquash = 0;
-        if (k > 0.5) this.cameras.main.shake(90, 0.004);
+        if (k > 0.5) this.shake(90 + k * 70, 0.004 + (k - 0.5) * 0.012);
+        if (k > 0.8) {
+          // 강타: 그림이 한순간 멈칫 + 큰 고리 + 뒤로 튀는 불꽃
+          if (!this.calm) this.hold = 0.04;
+          this.ringFx(e.x, e.y, 64, COLOR.white);
+          for (let i = 0; i < 5; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            this.puff('spark', e.x, e.y, 54, Math.cos(ang) * 420, Math.sin(ang) * 420, 260);
+          }
+        }
         break;
       }
       case 'wall':
@@ -469,7 +509,12 @@ export class CourtScene extends Phaser.Scene {
       case 'point': {
         this.sfx(e.side === me ? 'volleyPoint' : 'volleyMiss');
         for (let i = 0; i < 6; i++) this.puff('dust', e.x, FLOOR_Y - 6, 44, (Math.random() - 0.5) * 320, -60 - Math.random() * 120, 420);
-        this.cameras.main.shake(140, 0.006);
+        // 마지막 점수는 더 세게
+        const last = this.match.state.phase === 'over';
+        this.shake(last ? 340 : 220, last ? 0.016 : 0.011);
+        if (!this.calm) this.hold = last ? 0.13 : 0.08;
+        this.flashFx(COLOR.white, last ? 0.5 : 0.3, last ? 320 : 200);
+        this.ringFx(e.x, FLOOR_Y - 6, 70, SIDE_COLOR[e.side]);
         const p = this.match.state.players[e.side];
         this.confetti(p.x, FLOOR_Y - 150);
         break;
@@ -481,8 +526,22 @@ export class CourtScene extends Phaser.Scene {
         this.ringFx(a.spr.x, a.spr.y - 40, 46, SIDE_COLOR[e.side]);
         break;
       }
-      case 'over':
+      case 'over': {
+        // 경기 끝: 이긴 쪽 코트에 색종이가 몇 번 터지고, 이긴 캐릭터가 뛴다 (결과 화면이 뜨기 전 1.8초)
+        this.overT = 0;
+        this.winSide = e.winner;
+        const x0 = e.winner === 0 ? LEFT : NET_X;
+        const w = (e.winner === 0 ? NET_X - LEFT : RIGHT - NET_X) - 80;
+        this.flashFx(SIDE_COLOR[e.winner], 0.22, 420);
+        for (let i = 0; i < (this.calm ? 1 : 4); i++) {
+          this.time.delayedCall(180 + i * 320, () => {
+            const x = x0 + 40 + Math.random() * w;
+            this.confetti(x, FLOOR_Y - 90 - Math.random() * 120);
+            this.ringFx(x, FLOOR_Y - 150, 50, COLOR.primary);
+          });
+        }
         break;
+      }
     }
   }
 }

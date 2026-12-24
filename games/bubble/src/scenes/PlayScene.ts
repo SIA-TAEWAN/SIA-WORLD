@@ -66,6 +66,9 @@ type Txt = Phaser.GameObjects.Text;
 const text = (scene: Phaser.Scene, x: number, y: number, s: string, size: number, color = '#ffffff', stroke = 5) =>
   scene.add.text(x, y, s, { fontFamily: FONT, fontSize: `${size}px`, color, stroke: INK, strokeThickness: stroke }).setOrigin(0.5);
 
+/** 움직임 줄이기를 켠 기기: 새로 넣은 터짐 · 번쩍임을 뺀다 */
+const CALM = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
 export class PlayScene extends Phaser.Scene {
   run: Run | null = null;
   hooks: PlayHooks | null = null;
@@ -107,6 +110,8 @@ export class PlayScene extends Phaser.Scene {
   /** 입자 연출 (돌려 쓰는 이미지) · 판 번쩍임 */
   private parts = new Particles(this, 13);
   private flash!: Phaser.GameObjects.Rectangle;
+  /** 대장이 맞았을 때 마지막으로 흔든 시각 (연출만) */
+  private bossHitAt = 0;
   private frameMs = 16;
 
   constructor() { super('play'); }
@@ -391,6 +396,13 @@ export class PlayScene extends Phaser.Scene {
           h.sfx(snack ? 'bubbleEat' : 'bubbleItem', { rate: snack ? 1 + Math.min(e.value, 10000) / 20000 : 1 });
           if (p && e.value > 0) this.popup(sx(p.x + BODY / 2), sy(p.y) - 6, `+${e.value.toLocaleString()}`, e.kind === 'diamond' ? 20 : 16, e.kind === 'diamond' ? '#bff4ff' : '#ffffff');
           if (p && e.kind === 'diamond') this.burst(sx(p.x + BODY / 2), sy(p.y + BODY / 2), 0x9fefff, 10, 30);
+          // 아이템을 먹었다: 몸에서 고리가 퍼지고 별이 튄다
+          if (p && !snack && !CALM) {
+            const ix = sx(p.x + BODY / 2), iy = sy(p.y + BODY / 2);
+            this.parts.emit({ key: 'ring', x: ix, y: iy, life: 320, color: 0xffe066, s0: 0.3, s1: 1.7, alpha: 1 });
+            this.parts.emit({ key: 'flare', x: ix, y: iy, life: 220, color: 0xfff4c2, s0: 0.6, s1: 1.6, alpha: 0.8, add: true });
+            this.burst(ix, iy, 0xffe066, 8, 26);
+          }
           const cross = CROSS_LOOK[e.kind];
           if (cross && !roundDef(s.round).boss) {
             // 십자가: 큰 띠 + 빛 (물 · 천둥은 판 전체 연출이 이어진다)
@@ -466,6 +478,13 @@ export class PlayScene extends Phaser.Scene {
         const msg = lost ? (freeLife(s.round) ? '저승사자! 목숨 -1' : '아야! 목숨 -1') : '아야! 1지역은 목숨 그대로';
         if (p) this.popup(sx(p.x + BODY / 2), sy(p.y) - 10, msg, 18, lost ? '#ff9ab0' : '#ffffff');
         this.cameras.main.shake(220, 0.006);
+        // 쓰러진 자리: 터지는 빛과 조각 + 판이 붉게 번쩍
+        if (p && !CALM) {
+          const dx = sx(p.x + BODY / 2), dy = sy(p.y + BODY / 2);
+          this.blast(dx, dy, 0xff6f8d, 60, 10, 240);
+          this.burst(dx, dy, 0xffffff, 10, 34);
+          this.flashBoard(0.24, 220, 0xff4d6d);
+        }
         // 목숨을 잃었을 때만 저승사자가 물러가고 서둘러 시간이 처음부터 (목숨 그대로면 서둘러는 계속)
         if (lost) {
           if (!roundDef(s.round).boss) h.bgm('main');
@@ -475,8 +494,33 @@ export class PlayScene extends Phaser.Scene {
       }
       case 'out': break;
       case 'special': h.sfx(e.kind === 'thunder' ? 'bubbleThunder' : e.kind === 'water' ? 'bubbleWater' : 'bubbleFire'); break;
-      case 'bossHit': h.sfx('bubbleBossHit'); break;
-      case 'bossDown': h.sfx('survBossDown'); this.cameras.main.shake(400, 0.01); this.banner('대장을 물리쳤어요!', `+50,000`, '#ffd34d'); break;
+      case 'bossHit': {
+        h.sfx('bubbleBossHit');
+        // 대장이 맞았다: 맞은 자리에 불꽃, 판이 살짝 번쩍이고 흔들린다 (연달아 맞을 때는 간격을 둔다)
+        const b = this.boss;
+        if (b && !CALM) {
+          this.blast(b.x + (Math.random() - 0.5) * 50, b.y + (Math.random() - 0.5) * 50, 0xfff4c2, 44, 7, 220);
+          if (this.time.now - this.bossHitAt > 220) {
+            this.bossHitAt = this.time.now;
+            this.cameras.main.shake(90, 0.004);
+            this.flashBoard(0.14, 140);
+          }
+        }
+        break;
+      }
+      case 'bossDown': {
+        h.sfx('survBossDown'); this.cameras.main.shake(400, 0.01); this.banner('대장을 물리쳤어요!', `+50,000`, '#ffd34d');
+        // 대장이 쓰러진다: 몸 여기저기서 차례로 터지고 마지막에 크게 한 번
+        const b = this.boss;
+        if (b && !CALM) {
+          const bx = b.x, by = b.y;
+          const cols = [0xffd34d, 0xff6fb0, 0xffffff, 0xff8a3a, 0x4dd2ff];
+          this.flashBoard(0.5, 300);
+          for (let k = 0; k < 6; k++) this.time.delayedCall(k * 110, () => this.blast(bx + (Math.random() - 0.5) * 110, by + (Math.random() - 0.5) * 110, cols[k % cols.length], 60, 9, 260));
+          this.time.delayedCall(700, () => { this.blast(bx, by, 0xfff4c2, 170, 30, 460); this.burst(bx, by, 0xffd34d, 16, 60); this.flashBoard(0.6, 420, 0xfff4c2); this.cameras.main.shake(260, 0.009); });
+        }
+        break;
+      }
       case 'clear': h.sfx('bubbleClear'); this.hurryTxt.setVisible(false); this.clearFx(roundDef(e.round).boss); break;
       case 'skip': if (this.letterSkip !== s.tick) this.banner(`${e.to}라운드로 휙!`, '', '#9fd6ff'); break;
       case 'round': this.roundStart(e.round, false); break;

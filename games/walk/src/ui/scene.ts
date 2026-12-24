@@ -34,6 +34,8 @@ interface Part { x: number; y: number; vx: number; vy: number; life: number; max
 interface Float { x: number; y: number; text: string; life: number; color: string; big: boolean }
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+/** 움직임 줄이기를 켠 기기: 흔들림 · 번쩍임 · 결승 색종이를 뺀다 */
+const CALM = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 /** 위치로 정해지는 0~1 (땅 무늬가 흔들리지 않게) */
 const hash = (n: number) => {
   let x = (n | 0) * 374761393;
@@ -72,6 +74,12 @@ export class Scene {
   private flagT = new Map<number, number>();
   /** 결승 뒤 제자리 점프 세 번 (초, 0 = 아님) */
   celebrate = 0;
+  /** 화면 흔들림 (남은 초 · 세기 px) 과 번쩍임 (남은 초 · 색) — 그리기만 */
+  private shakeT = 0;
+  private shakeAmp = 0;
+  private flashT = 0;
+  private flashMax = 1;
+  private flashCol = '#FFFFFF';
   private bgCache = new Map<string, { cv: HTMLCanvasElement; tileW: number; topColor: string }>();
   private endlessLook = 0;
   private lookFade = 0;
@@ -99,6 +107,17 @@ export class Scene {
     if (this.run.s.mode !== MODE.dead && Math.abs(target - this.cam) > VIEW_W) this.cam = target;
   }
 
+  private shakeBy(amp: number, sec: number): void {
+    if (CALM) return;
+    this.shakeAmp = Math.max(this.shakeT > 0 ? this.shakeAmp : 0, amp);
+    this.shakeT = Math.max(this.shakeT, sec);
+  }
+  private flash(col: string, sec: number): void {
+    if (CALM) return;
+    this.flashCol = col;
+    this.flashT = this.flashMax = sec;
+  }
+
   /** 규칙 사건 → 연출 */
   event(e: WalkEvent): void {
     const s = this.run.s;
@@ -123,6 +142,7 @@ export class Scene {
       case 'stumble':
         this.burst(e.x, e.y - 30, '#FFFFFF', 6, 'star');
         this.fx('blunt', e.x, e.y - 20, 0.9);
+        this.shakeBy(3, 0.14);
         break;
       case 'splash':
         this.deathKind = 'splash';
@@ -131,6 +151,8 @@ export class Scene {
         for (let i = 0; i < 16; i++) this.parts.push({ x: e.x + rnd(-14, 14), y: WATER_Y, vx: rnd(-2.4, 2.4), vy: rnd(-7, -3), life: 0, max: rnd(0.5, 0.8), r: rnd(3, 6), color: this.look.water, kind: 'drop' });
         this.parts.push({ x: e.x, y: WATER_Y, vx: 0, vy: 0, life: 0, max: 0.6, r: 10, color: '#FFFFFF', kind: 'ring' });
         this.fx('splash', e.x, WATER_Y, 1.5);
+        this.shakeBy(4, 0.2);
+        this.flash('#9FD6FF', 0.18);
         break;
       case 'hit':
         this.deathKind = 'hit';
@@ -138,6 +160,8 @@ export class Scene {
         this.deathY = e.y;
         this.burst(e.x, e.y - 24, '#FF4D6D', 10, 'star');
         this.fx('crit', e.x, e.y - HERO_H / 2, 1.0, true);
+        this.shakeBy(6, 0.26);
+        this.flash('#FF4D6D', 0.2);
         break;
       case 'bell-save':
         this.parts.push({ x: e.x, y: e.y - 24, vx: 0, vy: 0, life: 0, max: 0.5, r: 16, color: '#FFD34D', kind: 'ring' });
@@ -166,6 +190,16 @@ export class Scene {
       case 'respawn':
         this.cam = e.x - CAMERA_LEAD;
         break;
+      case 'clear': {
+        // 결승: 화면이 번쩍이고 색종이와 별이 터진다
+        if (CALM) break;
+        const hx = s.x / SUB;
+        this.flash('#FFF4C2', 0.5);
+        for (const [dx, dy, sc] of [[0, 150, 1.6], [-150, 190, 1.2], [140, 210, 1.3], [-60, 270, 1.1], [80, 290, 1.15]]) this.fx('confetti', hx + dx, G - dy, sc, true);
+        for (const col of ['#FFD34D', '#FF8FA8', '#9FD6FF', '#FFFFFF']) this.burst(hx, G - 110, col, 9, 'star');
+        this.parts.push({ x: hx, y: G - 60, vx: 0, vy: 0, life: 0, max: 0.6, r: 26, color: '#FFE066', kind: 'ring' });
+        break;
+      }
       default:
         break;
     }
@@ -195,6 +229,8 @@ export class Scene {
     this.pfx.update(dt);
     if (this.landSquash > 0) this.landSquash = Math.max(0, this.landSquash - dt);
     if (this.celebrate > 0) this.celebrate += dt;
+    if (this.shakeT > 0) this.shakeT -= dt;
+    if (this.flashT > 0) this.flashT -= dt;
     const s = this.run.s;
     // 걸음: 40px 마다 한 칸 (걷는 속도 180px/초 → 초당 4.5칸 · 규칙 3 걷기)
     if (this.run.world.endless && s.result !== RESULT.none && this.endT < 0) this.endT = this.T;
@@ -255,11 +291,20 @@ export class Scene {
     ctx.beginPath();
     ctx.rect(left, top, VIEW_W - left, bottom - top);
     ctx.clip();
-    ctx.translate(-this.cam, 0);
+    // 흔들림: 세계 층만 살짝 (배경 · HUD 는 그대로)
+    const sk = this.shakeT > 0 ? this.shakeAmp * Math.min(1, this.shakeT / 0.12) : 0;
+    ctx.translate(-this.cam + (sk ? rnd(-sk, sk) : 0), sk ? rnd(-sk, sk) * 0.6 : 0);
     const x0 = this.cam + left - 40;
     const x1 = this.cam + VIEW_W + 40;
     this.drawWorld(ctx, x0, x1, bottom);
     ctx.restore();
+    if (this.flashT > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, this.flashT / this.flashMax)) * 0.55;
+      ctx.fillStyle = this.flashCol;
+      ctx.fillRect(left, top, right - left, bottom - top);
+      ctx.restore();
+    }
     // 오른쪽 띠 (창보다 넓은데 오른쪽이 남는 일은 없지만, 혹시 남으면 땅만 + 어둡게)
     if (right > VIEW_W + 1) {
       ctx.fillStyle = look.dirt;

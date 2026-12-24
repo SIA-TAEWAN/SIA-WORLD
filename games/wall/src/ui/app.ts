@@ -54,7 +54,11 @@ function setScreen(html: string, onLeave?: () => void) {
   cleanup?.();
   cleanup = onLeave ?? null;
   document.querySelector('.sheet-wrap')?.remove();
+  const was = document.querySelector('.screen')?.className.replace(' enter', '');
   app().innerHTML = html;
+  // 다른 화면으로 바뀔 때만 살짝 떠오르며 나타난다 (같은 화면을 다시 그릴 때는 그대로)
+  const now = document.querySelector<HTMLElement>('.screen');
+  if (now && was !== undefined && was !== now.className) now.classList.add('enter');
 }
 
 export function toast(msg: string) {
@@ -435,6 +439,15 @@ function showRoom(g0: View) {
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** 숫자가 0 에서 data-to 까지 올라간다 (결과의 땅 수) */
+/** 판 흔들기: 끝나면 클래스를 지운다 (한 번만 도는 짧은 움직임) */
+function thud(el: HTMLElement, hard: boolean) {
+  if (calm()) return;
+  el.classList.remove('thud', 'hard');
+  void el.offsetWidth;
+  el.classList.add('thud');
+  el.classList.toggle('hard', hard);
+  setTimeout(() => el.classList.remove('thud', 'hard'), 620);
+}
 function countUp(el: HTMLElement) {
   const to = Number(el.dataset.to ?? 0);
   if (calm() || to <= 0) return void (el.textContent = String(to));
@@ -452,12 +465,14 @@ function countUp(el: HTMLElement) {
 /** 이겼을 때 터지는 색종이 (코드로 그린 조각들) */
 function confetti(): string {
   const colors = ['--primary', '--team-a', '--team-b', '--win', '--white', '--primary-deep'];
-  const bits = Array.from({ length: 34 }, (_, i) => {
-    const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.6;
-    const far = 90 + Math.random() * 170;
-    return `<i class="${i % 3 === 0 ? 'round' : i % 3 === 1 ? 'long' : ''}" style="--bx:${(Math.cos(ang) * far).toFixed(0)}px;--by:${(Math.sin(ang) * far).toFixed(0)}px;--r:${Math.round(Math.random() * 720 - 360)}deg;--d:${Math.round(Math.random() * 180)}ms;--c:var(${colors[i % colors.length]})"></i>`;
+  // 첫 물결 34조각 + 0.7초 뒤 양옆에서 한 번 더 20조각
+  const bits = Array.from({ length: 54 }, (_, i) => {
+    const late = i >= 34;
+    const ang = -Math.PI / 2 + (Math.random() - 0.5) * (late ? 3.4 : 2.6);
+    const far = (late ? 130 : 90) + Math.random() * 170;
+    return `<i class="${i % 3 === 0 ? 'round' : i % 3 === 1 ? 'long' : ''}" style="--bx:${(Math.cos(ang) * far).toFixed(0)}px;--by:${(Math.sin(ang) * far).toFixed(0)}px;--r:${Math.round(Math.random() * 720 - 360)}deg;--d:${(late ? 700 : 0) + Math.round(Math.random() * 180)}ms;--c:var(${colors[i % colors.length]})"></i>`;
   }).join('');
-  return `<div class="confetti" aria-hidden="true">${bits}</div>`;
+  return `<div class="rays" aria-hidden="true"><i></i></div><div class="confetti" aria-hidden="true">${bits}</div>`;
 }
 
 type Mode = { k: 'idle' } | { k: 'pick'; p: number } | { k: 'wall'; p: number; to: number } | { k: 'break' };
@@ -591,6 +606,8 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     if (sig !== paintedSig) {
       paintedSig = sig;
       $('#board').innerHTML = animate || fx || claimed.length ? boardSvg(view(), me, { ...base, animate, fxBreak: fx, claimed }) : sig;
+      // 벽이 쿵 내려앉을 때 · 부서질 때 판이 살짝 흔들린다 (부술 때 더 세게)
+      if (fx || (animate && s.last?.w !== undefined)) thud($('#board'), !!fx);
     }
     $('#pb-me').innerHTML = bar(me);
     $('#pb-opp').innerHTML = bar(opp);

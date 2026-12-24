@@ -456,3 +456,23 @@ button{font:inherit;color:inherit}
 .res-mis:empty{display:none}
 .res-mis .sia-missions.compact{margin-top:4px;padding-top:6px}
 .misline{font-size:14px;color:var(--ink-soft);text-align:center;border-top:2px dashed var(--line-soft);padding-top:4px}
+/* 연출: 창 · 장 사이 카드가 튀어나오고 (처음 한 번만), 장 클리어에 색종이, 산 물건 카드가 통통, 금화 숫자가 내려간다 */
+@keyframes fadeIn{from{opacity:0}}
+@keyframes popIn{from{transform:scale(.88);opacity:0}}
+.overlay:not(.hidden){animation:fadeIn .16s ease-out}
+.overlay:not(.hidden) .pop{animation:popIn .22s cubic-bezier(.2,1.5,.4,1)}
+.phase:not(.hidden){animation:fadeIn .2s ease-out}
+.phase-card{position:relative;animation:popIn .26s cubic-bezier(.2,1.5,.4,1)}
+.phase-card.still{animation:none}
+.res-card{animation:popIn .3s cubic-bezier(.2,1.4,.4,1)}
+.clear-card h3{animation:clearHead .5s cubic-bezier(.2,1.7,.4,1) .12s both}
+@keyframes clearHead{from{transform:scale(.4);opacity:0}}
+.phase .confetti{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.phase .confetti i{position:absolute;top:-16px;width:9px;height:14px;border-radius:2px;animation:confFall 2s ease-in both}
+@keyframes confFall{from{transform:translate(0,0) rotate(0);opacity:1}85%{opacity:1}to{transform:translate(var(--dx),105vh) rotate(var(--r));opacity:0}}
+.shop-it.got{animation:shopGot .42s cubic-bezier(.2,1.6,.4,1)}
+@keyframes shopGot{0%{transform:scale(.9);box-shadow:0 3px 0 var(--outline),0 0 0 0 rgba(255,211,77,.9)}50%{transform:scale(1.07);box-shadow:0 3px 0 var(--outline),0 0 0 8px rgba(255,211,77,.45)}100%{transform:none;box-shadow:0 3px 0 var(--outline),0 0 0 14px rgba(255,211,77,0)}}
+.shop-head .mygold{display:inline-block}
+.shop-head .mygold.spend{animation:goldSpend .42s ease-out}
+@keyframes goldSpend{30%{transform:scale(1.25);color:#d94a2b}}
+@media (prefers-reduced-motion:reduce){.overlay:not(.hidden),.overlay:not(.hidden) .pop,.phase:not(.hidden),.phase-card,.res-card,.clear-card h3,.shop-it.got,.shop-head .mygold.spend{animation:none}}

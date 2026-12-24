@@ -30,6 +30,8 @@ import { ensureArt, makeBall, tiled9 } from './art';
 import { Fx, G, ensureFxArt } from './fx';
 
 /** 기준 화면 크기 (세로 9:16) */
+/** 움직임 줄이기를 켠 기기: 흔들림 · 타격 멈춤 · 숨쉬기를 뺀다 */
+const CALM = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 export const W = 720;
 export const H = 1280;
 /** 방을 그리는 자리 (방 좌표 + 이 값 = 화면 좌표) */
@@ -190,6 +192,8 @@ export class GameScene extends Phaser.Scene {
   private chain = 0;
   /** 필살기 컷인이 지나가는 동안 발사를 잠깐 멈춘다 (화면만, 판 계산은 그대로) */
   private holdUntil = 0;
+  /** 타격 멈춤 (화면만): 쓰러뜨리는 순간 발사 진행을 아주 잠깐 세운다. 판 계산은 고정 스텝이라 결과는 같다 */
+  private freezeUntil = 0;
   private held: SimEvent[] = [];
   private heldSpecial: Extract<SimEvent, { t: 'special' }> | null = null;
   /** 요괴마다 이미 알린 큰 공격 자리 */
@@ -241,6 +245,7 @@ export class GameScene extends Phaser.Scene {
     this.shownHp = this.run.heroes.map((h) => h.hp);
     this.chain = 0;
     this.holdUntil = 0;
+    this.freezeUntil = 0;
     this.held = [];
     this.roomObjs = [];
     this.portalImgs = [];
@@ -683,8 +688,8 @@ export class GameScene extends Phaser.Scene {
     if (!this.paused) {
       if (this.mode === 'aim' && DEV_AUTO) this.autoStep(time);
       if (this.mode === 'aim' && this.hintJob) this.hintStep();
-      if (this.mode === 'fly' && time < this.holdUntil) {
-        // 필살기 컷인이 지나가는 중
+      if (this.mode === 'fly' && (time < this.holdUntil || time < this.freezeUntil)) {
+        // 필살기 컷인이 지나가는 중 · 타격 멈춤
       } else if (this.mode === 'fly') {
         if (this.heldSpecial || this.held.length) this.release();
         const mul = (this.fastId !== null ? 2 : 1) * DEV_SPEED;
@@ -752,12 +757,44 @@ export class GameScene extends Phaser.Scene {
 
   // ---------- 이벤트 → 소리 · 효과 · 진동 ----------
 
-  /** 약한 화면 흔들림 (세기는 0.006 까지, 0.2초에 한 번) */
-  private quake(strength: number, ms = 140) {
+  /** 약한 화면 흔들림 (세기는 0.006 까지 — 쓰러뜨릴 때만 max 로 조금 더, 0.2초에 한 번) */
+  private quake(strength: number, ms = 140, max = 0.006) {
+    if (CALM) return;
     const now = this.time.now;
     if (now - this.lastShakeAt < 200) return;
     this.lastShakeAt = now;
-    this.cameras.main.shake(ms, Math.min(0.006, strength));
+    this.cameras.main.shake(ms, Math.min(max, strength));
+  }
+
+  /** 타격 멈춤 (화면만). 빨리 감기 중이거나 방금 멈췄으면 하지 않는다 */
+  private freeze(ms: number) {
+    const now = this.time.now;
+    if (CALM || this.fastId !== null || DEV_SPEED > 1 || now < this.freezeUntil + 160) return;
+    this.freezeUntil = now + ms;
+  }
+
+  /** 주운 엽전이 화면 위쪽으로 날아가 모인다 */
+  private flyCoins(x: number, y: number) {
+    const fx = this.efx;
+    const tx = W / 2 - RX;
+    const ty = 64 - RY;
+    for (let i = 0; i < 4; i++) {
+      const img = fx.spawn('fx-coin', x, y, 775);
+      if (!img) return;
+      const k = 30 / img.width;
+      const a = Math.random() * Math.PI * 2;
+      img.setScale(k * 0.5);
+      // 먼저 제자리에서 톡 튀고, 그다음 위로 빨려 간다
+      this.tweens.add({ targets: img, x: img.x + Math.cos(a) * 34, y: img.y + Math.sin(a) * 26, scale: k, duration: 150, ease: 'Cubic.easeOut' });
+      const last = i === 3;
+      this.tweens.add({
+        targets: img, x: RX + tx, y: RY + ty, scale: k * 0.6, duration: 380, delay: 160 + i * 55, ease: 'Cubic.easeIn',
+        onComplete: () => {
+          img.destroy();
+          if (last) fx.ring(tx, ty, 34, COLOR.primary, 260);
+        },
+      });
+    }
   }
 
   /** 전용 효과 그림이 있으면 그것(물들이지 않음), 없으면 흰 코드 그림 + 색 */
@@ -818,6 +855,7 @@ export class GameScene extends Phaser.Scene {
             }
           }
           this.hitFoe(e.id, e.weak);
+          if (e.weak) this.freeze(30);
           this.buzz(e.weak ? 22 : 10);
           break;
         }
@@ -914,8 +952,12 @@ export class GameScene extends Phaser.Scene {
           if (boss) {
             fx.burst(e.x, e.y, G.star, COLOR.primary, 8, 170, 34, 620);
             fx.ring(e.x, e.y, 200, COLOR.primary, 520);
-            this.quake(0.006, 260);
+            this.quake(0.009, 300, 0.009);
+          } else {
+            fx.ring(e.x, e.y, 70, COLOR.white, 260, 0.4);
+            this.quake(0.004, 120);
           }
+          this.freeze(boss ? 90 : 40);
           this.buzz(boss ? 45 : 22);
           break;
         }
@@ -975,7 +1017,8 @@ export class GameScene extends Phaser.Scene {
           if (e.kind === 'heal') {
             const [key, tint] = this.fxKey('fx-heal', G.plus, COLOR.win);
             fx.rise(e.x, e.y, key, tint, 34);
-          } else fx.burst(e.x, e.y, 'fx-coin', null, 4, 46, 22, 380);
+          } else if (CALM) fx.burst(e.x, e.y, 'fx-coin', null, 4, 46, 22, 380);
+          else this.flyCoins(e.x, e.y);
           break;
         }
         case 'attack': {
@@ -1401,11 +1444,14 @@ export class GameScene extends Phaser.Scene {
       }
       const x = RX + f.x + this.shakeOff(v.img, time);
       const y = RY + f.y;
-      v.img.setPosition(x, y).setDepth(500 + y * 0.001);
       // 맞은 직후: 잠깐 하얗게 · 살짝 커짐 (맞는 표정 그림이 있으면 그 그림)
       const left = ((v.img.getData('hitUntil') as number | undefined) ?? 0) - time;
       const hot = left > 0;
-      v.img.setScale(v.base * (hot ? 1 + 0.14 * Math.min(1, left / 160) : 1));
+      // 가만히 있을 때: 숨 쉬듯 키만 살짝 (발은 그 자리). 그림만 — 맞는 범위 · 막대 자리는 그대로
+      const br = CALM || hot || f.down || f.hidden ? 0 : Math.sin(time / 460 + f.id * 1.3) * (f.rank === 2 ? 0.02 : 0.03);
+      v.img.setPosition(x, y - br * f.r * 1.25).setDepth(500 + y * 0.001);
+      const sc = v.base * (hot ? 1 + 0.14 * Math.min(1, left / 160) : 1);
+      v.img.setScale(sc * (1 - br * 0.5), sc * (1 + br));
       const want = hot && v.hitArt ? v.hitArt : v.art;
       if (v.img.texture.key !== want) v.img.setTexture(want);
       if (f.down) v.img.setTint(COLOR.draw);
@@ -1614,11 +1660,13 @@ export class GameScene extends Phaser.Scene {
       // 날아갈 때: 가는 쪽을 보고, 살짝 기울고 늘어난다. 멈추면 똑바로
       const sp = m && !m.stopped ? Math.hypot(m.vx, m.vy) : 0;
       const k = full && m && sp > 0.01 ? Math.min(1, sp / Math.max(1, m.v0 * 0.5)) : 0;
+      // 기다리는 대원: 숨 쉬듯 살짝 (그림만)
+      const br = CALM || m ? 0 : Math.sin(time / 420 + i * 1.9) * 0.018;
       if (full && m && sp > 0.01 && Math.abs(m.vx) > sp * 0.12) img.setFlipX(m.vx < 0);
       img
         .setVisible(true)
         .setPosition(x, y)
-        .setScale(base * (1 - 0.05 * k), base * (1 + 0.07 * k))
+        .setScale(base * (1 - 0.05 * k - br * 0.5), base * (1 + 0.07 * k + br))
         .setAngle(k && m ? (m.vx / sp) * 13 * k : 0)
         .setDepth(500 + y * 0.001);
       // 발밑: 그림자 + 타입 색 타원 (반사형 파랑 · 관통형 주황)
