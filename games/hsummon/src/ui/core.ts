@@ -3,13 +3,16 @@ import { CHAR, ELEM_NAME, GEAR, GRADE_NAME, GEAR_GRADE_NAME, type Elem } from '.
 import type { ActionId, Char, Gear, HsState, Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { ApiError, type HsApi, type Reply } from '../net/api';
 import { ELEM_CSS, ICON, ITEM, elemIcon, faceOf, tintOf } from '../battle/looks';
+import { calm } from '../settings';
+import { flyTo } from './fx';
+
+export { calm };
 
 export interface Deps {
   api: HsApi; first: Reply;
   sfx(name: string): void; openSound(): void; openRanking(): void; bgm(scene: 'main' | 'boss'): void; needLogin(): void;
 }
 export const G: { s: HsState; sia: number; d: Deps; busy: boolean; redraw: () => void } = { s: null as unknown as HsState, sia: 0, d: null as unknown as Deps, busy: false, redraw: () => undefined };
-export const CALM = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 export const $ = <T extends HTMLElement = HTMLElement>(q: string, root: ParentNode = document): T => root.querySelector<T>(q)!;
 export const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 export const num = (n: number): string => Math.floor(n).toLocaleString('ko-KR');
@@ -67,7 +70,9 @@ export function closePop(): void {
 export function pop(html: string, opts: { wide?: boolean; lock?: boolean; closed?: () => void } = {}): HTMLElement {
   const o = overlay();
   onClose = null;
-  o.innerHTML = `<div class="pop panel${opts.wide ? ' wide' : ''}">${html}</div>`;
+  // 새로 뜨는 창만 탄성 있게 튀어나온다 (같은 창을 다시 그릴 때는 가만히)
+  const fresh = o.classList.contains('hidden');
+  o.innerHTML = `<div class="pop panel${opts.wide ? ' wide' : ''}${fresh ? ' in' : ''}">${html}</div>`;
   o.classList.remove('hidden');
   o.onclick = (e) => {
     const t = e.target as HTMLElement;
@@ -99,7 +104,13 @@ export function rewardHtml(r: Reward): string {
   for (const c of r.chars ?? []) out.push(`<span class="cv"><img alt="" src="${faceOf(c)}" />${CHAR[c].name}</span>`);
   return `<div class="rew">${out.join('') || '<span class="cv">—</span>'}</div>`;
 }
-export function gotToast(r: Reward | undefined): void { if (r) { showToast(rewardHtml(r), 2200); G.d.sfx('coin'); } }
+/** 보상 알림: 골드와 다이아는 위쪽 재화 줄로 날아간다 */
+export function gotToast(r: Reward | undefined): void {
+  if (!r) return;
+  showToast(rewardHtml(r), 2200); G.d.sfx('coin');
+  if (r.dia) flyTo(document.querySelector('#curDia'), CUR.dia.img, Math.min(6, 2 + Math.floor(r.dia / 20)));
+  if (r.gold) flyTo(document.querySelector('#curGold'), CUR.gold.img, 4);
+}
 export const elDot = (e: Elem): string => { const u = elemIcon(e); return u ? `<img class="eldot" alt="${ELEM_NAME[e]}" src="${u}" />` : `<i class="eldot" style="--el:${ELEM_CSS[e]}">${ELEM_NAME[e][0]}</i>`; };
 const stars = (st: number, tr = 0): string => `<span class="stg${tr ? ' tr' : ''}">${'★'.repeat(st)}${tr ? '+' + tr : ''}</span>`;
 /** 캐릭터 카드 (종류만 · 또는 가진 캐릭터) */
@@ -136,7 +147,7 @@ export function gearStat(id: string, p = 0): string {
 }
 /** 화면 가운데 반짝 (뽑기 · 진급 · 보상) */
 export function flash(cls = ''): void {
-  if (CALM) return;
+  if (calm()) return;
   const f = document.createElement('i');
   f.className = 'flashfx ' + cls;
   document.body.appendChild(f);

@@ -10,7 +10,7 @@ import { guardGl } from '../../../../shared/gl-guard.js';
 import { KnightRig, cutRigTexture, rigTexture, type AttackKind } from '../../../idle/src/battle/rig';
 import { ELEM_COLOR, FXA, FX_ELEM, RIG_URL, allBgUrls, allUnitUrls, lookOf, poseOf, type Bg } from './looks';
 
-const CALM = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+import { calm } from '../settings';
 const FONT = 'Pretendard, sans-serif';
 const ST_NAME: Record<string, string> = { burn: '화상', poison: '독', stun: '기절', bind: '속박', slow: '둔화', atkdn: '공격↓', taunt: '도발', defup: '방어↑', dmgdn: '피해↓', haste: '가속', atkup: '공격↑' };
 const ST_COLOR: Record<string, string> = { burn: '#ff9d5c', poison: '#c88bff', stun: '#fff3b0', bind: '#9fe08a', slow: '#9fd8ff', atkdn: '#c9c6e0', taunt: '#ffd766', defup: '#9fe6ff', dmgdn: '#9fe6ff', haste: '#b6ffb0', atkup: '#ffb86b' };
@@ -57,7 +57,7 @@ class UnitView {
       const aura = scene.add.image(0, -size * 0.06, 'fx:rune_circle').setBlendMode(Phaser.BlendModes.ADD).setTint(u.tr > 0 ? 0xff5d6c : color);
       aura.setDisplaySize(size * 1.25, size * 0.5).setAlpha(0.8);
       this.body.add(aura);
-      if (!CALM) scene.tweens.add({ targets: aura, alpha: 0.4, duration: 700, yoyo: true, repeat: -1 });
+      if (!calm()) scene.tweens.add({ targets: aura, alpha: 0.4, duration: 700, yoyo: true, repeat: -1 });
     }
     if (look.rig && scene.textures.exists(rigTexture(look.rig))) {
       cutRigTexture(scene, look.rig);
@@ -128,7 +128,7 @@ class UnitView {
       this.gone = Math.min(1, this.gone + dt * 2.2);
       this.root.setAlpha(1 - this.gone * 0.9);
       if (this.img) { this.img.setAngle(this.gone * 60 * this.facing); this.img.setScale(this.base * (1 - this.gone * 0.2)); }
-    } else if (this.img && !CALM) {
+    } else if (this.img && !calm()) {
       const s = Math.sin(this.pulse * 0.5) * 0.022;
       this.img.setScale(this.base * (1 - s * 0.5), this.base * (1 + s));
     }
@@ -186,7 +186,7 @@ class BattleScene extends Phaser.Scene {
     this.ground = bg.ground && this.textures.exists(bg.ground) ? this.add.image(0, 0, bg.ground).setOrigin(0.5, 1).setDepth(1) : null;
     for (const d of this.dots) d.o.destroy();
     this.dots = [];
-    if (!CALM) for (let i = 0; i < 12; i++) {
+    if (!calm()) for (let i = 0; i < 12; i++) {
       const o = this.add.circle(Math.random() * this.W, Math.random() * this.H, 1.5 + Math.random() * 2.5, 0xffffff, 0.35).setDepth(5);
       this.dots.push({ o, vx: -8 - Math.random() * 14, vy: 6 + Math.random() * 10 });
     }
@@ -233,14 +233,14 @@ class BattleScene extends Phaser.Scene {
   }
   private num(x: number, y: number, text: string, color: string, size: number): void {
     const t = this.add.text(x + (Math.random() - 0.5) * 16, y, text, { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.round(size) + 'px', color, stroke: '#1a0f33', strokeThickness: Math.max(3, Math.round(size / 6)) }).setOrigin(0.5, 1).setDepth(95);
-    if (CALM) { this.time.delayedCall(600, () => t.destroy()); return; }
+    if (calm()) { this.time.delayedCall(600, () => t.destroy()); return; }
     t.setScale(0.5);
     this.tweens.add({ targets: t, scale: 1, duration: 120, ease: 'Back.easeOut' });
     this.tweens.add({ targets: t, y: y - size * 1.6, alpha: 0, delay: 260, duration: 520, ease: 'Quad.easeIn', onComplete: () => t.destroy() });
   }
-  private shake(power: number): void { if (!CALM) this.cameras.main.shake(140 / this.speed, Math.min(0.012, power)); }
+  private shake(power: number): void { if (!calm()) this.cameras.main.shake(140 / this.speed, Math.min(0.012, power)); }
   private bitsAt(x: number, y: number, color: number, n: number): void {
-    if (CALM) return;
+    if (calm()) return;
     for (let i = 0; i < n && this.bits < 40; i++) {
       this.bits++;
       const o = this.add.rectangle(x, y, 4 + Math.random() * 4, 4 + Math.random() * 4, color).setDepth(82);
@@ -293,7 +293,7 @@ class BattleScene extends Phaser.Scene {
             const side = s.u.side === 0 ? 0.75 : 0.25;
             this.fx(ult[s.u.c] ?? el + '_pillar', this.W * side, this.H * 0.55, this.H * 0.9, ult[s.u.c] ? null : ELEM_COLOR[s.u.elem], 700);
             this.fx(el + '_ring', this.W * side, this.H * 0.7, this.W * 0.8, ELEM_COLOR[s.u.elem], 600);
-            if (!CALM) this.cameras.main.flash(160 / this.speed, 255, 255, 255, false);
+            if (!calm()) this.cameras.main.flash(160 / this.speed, 255, 255, 255, false);
             this.hooks.sfx('skill_' + el);
           } else if (e.a === 1) {
             s.say(e.name, '#9fe8ff');
@@ -338,7 +338,7 @@ class BattleScene extends Phaser.Scene {
             this.hooks.sfx(v.u.side === 1 ? 'monster_die' : 'hurt');
             this.fx('smoke', v.root.x, v.root.y - v.h * 0.3, v.h * 1.4, null, 520, false);
             this.bitsAt(v.root.x, v.root.y - v.h * 0.5, ELEM_COLOR[v.u.elem], 10);
-            if (v.u.boss) { this.shake(0.012); this.fx(FX_ELEM[v.u.elem] + '_pillar', v.root.x, v.root.y - v.h * 0.6, v.h * 2.4, ELEM_COLOR[v.u.elem], 800); if (!CALM) this.cameras.main.flash(260, 255, 255, 255, false); await this.wait(500); }
+            if (v.u.boss) { this.shake(0.012); this.fx(FX_ELEM[v.u.elem] + '_pillar', v.root.x, v.root.y - v.h * 0.6, v.h * 2.4, ELEM_COLOR[v.u.elem], 800); if (!calm()) this.cameras.main.flash(260, 255, 255, 255, false); await this.wait(500); }
           }
           await this.wait(220);
           break;

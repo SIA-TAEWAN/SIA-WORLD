@@ -4,7 +4,9 @@ import { Battle, needsTarget, type BU } from '../../../../supabase/functions/_sh
 import { fightOf, stageOpen, type Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { createBattleView, type BattleView } from '../battle/scene';
 import { bgOf, faceOf } from '../battle/looks';
-import { $, CALM, G, call, closePop, confirmPop, esc, pop, rewardHtml, showToast, flash } from './core';
+import { $, calm, G, call, closePop, confirmPop, esc, pop, rewardHtml, showToast, flash } from './core';
+import { SETTINGS } from '../settings';
+import { ambient, bigText, confetti, shakeApp } from './fx';
 import { STORY } from './story';
 
 let view: BattleView | null = null;
@@ -37,7 +39,7 @@ export function playStory(i: number, force = false): Promise<void> {
 
 function cutin(u: BU, name: string): Promise<void> {
   const el = $('#cutin');
-  if (CALM || speed >= 3) return Promise.resolve();
+  if (calm() || !SETTINGS.cutin || speed >= 3) return Promise.resolve();
   el.innerHTML = `<div class="band ${u.side ? 'foe' : ''}"><img alt="" src="${faceOf(u.c, Math.min(u.st, 4))}" /><b>${esc(name)}</b></div>`;
   el.classList.remove('hidden');
   return new Promise((ok) => window.setTimeout(() => { el.classList.add('hidden'); ok(); }, 620 / speed));
@@ -135,6 +137,7 @@ export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0
   if (!resume && !(await call('start', [kind, id, tier]))) return null;
   const run = G.s.run;
   if (!run) return null;
+  const bestBefore = G.s.tower.best;
   const f = fightOf(run);
   const b = new Battle(run.my, f.waves, run.seed, { rule: f.rule });
   const title = kind === 'stage' ? stageName(id) + ' ' + REGIONS[region - 1].name : kind === 'tower' ? '끝없는 탑 ' + id + '층' : DG[id].name + ' ' + tier + '단계';
@@ -147,6 +150,7 @@ export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0
   $('#bName').textContent = title;
   $('#bNote').textContent = '전투 준비 중…';
   await view.begin(b, bgOf(kind, id));
+  ambient($('#stage'), kind === 'stage' ? region : kind === 'tower' ? 7 : 0);
   if (f.rule) showToast(RULE_NOTE[f.rule], 2600);
   const inputs: [number, number][] = [];
   let quit = false;
@@ -182,7 +186,10 @@ export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0
   const out = rep.out as { win?: boolean; bad?: boolean; stars?: number; first?: boolean; floor?: number; reward?: Reward; rounds?: number };
   const win = !!out.win && !out.bad;
   G.d.sfx(win ? 'levelup' : 'hurt');
-  if (win) flash('gold');
+  // 승리: 빛과 색종이 (첫 클리어 · 별 3개 · 탑 최고 층이면 더 많이). 패배: 제목이 쿵 떨어진다 (style.css .bigt.lose)
+  const record = win && kind === 'tower' && G.s.tower.best > bestBefore;
+  if (win) { flash('gold'); confetti(record || out.first || out.stars === 3 ? 'jackpot' : 'big'); if (record) bigText('최고 ' + G.s.tower.best + '층!', 'gold'); }
+  else if (!out.bad) shakeApp(3);
   const nextId = kind === 'stage' && id + 1 < STAGES && stageOpen(G.s, id + 1) ? id + 1 : -1;
   const act = await new Promise<string>((ok) => {
     const tips = '<p><small>캐릭터 레벨을 올리거나, 적 속성에 강한 캐릭터로 바꿔 보세요.</small></p>';
@@ -194,7 +201,11 @@ export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0
     for (const k of ['next', 'ok', 'again']) { const el = p.querySelector<HTMLElement>('#' + k); if (el) el.onclick = () => { closePop(); ok(k); }; }
   });
   leave();
-  if (win && kind === 'stage' && isBossStage(id) && out.first) await playStory((region - 1) * 3 + 2);
+  if (win && kind === 'stage' && isBossStage(id) && out.first) {
+    await playStory((region - 1) * 3 + 2);
+    // 새 지역이 열렸다: 이름이 크게 지나간다
+    if (region < REGIONS.length) { bigText((region + 1) + '. ' + REGIONS[region].name, 'gold', '새 지역이 열렸어요'); confetti('big'); G.d.sfx('job_up'); }
+  }
   if (act === 'next') return fight(kind, kind === 'tower' ? id + 1 : nextId, tier);
   if (act === 'again') return fight(kind, id, tier);
   return { win, kind, id, tier };

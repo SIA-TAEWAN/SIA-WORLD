@@ -6,6 +6,7 @@ import {
 import { LOCAL_MODE } from '../net/local';
 import { $, G, call, charCard, cur, elDot, esc, flash, gotToast, icon, num, pop, rewardHtml, showToast } from './core';
 import { playStory } from './fight';
+import { SETTINGS, setSetting, type Settings } from '../settings';
 
 const got = (r: { out: Record<string, unknown> } | null): void => { if (r) { flash(); gotToast(r.out.reward as Reward); } };
 const bar = (v: number, max: number): string => `<div class="pbar"><i style="width:${Math.min(100, (v * 100) / Math.max(1, max))}%"></i></div>`;
@@ -123,6 +124,19 @@ function help(): void {
     <p><b>하루</b> 매일 새벽 5시에 미션 · 소탕 · 던전 횟수가 새로 차요.</p></div><button class="btn" data-close type="button">닫기</button>`, { wide: true });
 }
 
+/** 설정 (PRD '편의 기능'): 소리 크기는 HAPPY WORLD 공용 창, 나머지는 이 기기에 남는다 */
+function settings(): void {
+  const row = (k: keyof Settings, name: string, note: string): string => `<div class="row plate"><span><b>${name}</b><small>${note}</small></span><button class="btn${SETTINGS[k] ? ' gold' : ''}" type="button" data-set="${k}">${SETTINGS[k] ? '켬' : '끔'}</button></div>`;
+  const p = pop(`<h2>설정</h2><div class="list">
+    <div class="row plate"><span><b>소리</b><small>배경음 · 효과음 크기</small></span><button class="btn" type="button" id="snd">열기</button></div>
+    ${row('cutin', '필살기 컷인', '필살기를 쓸 때 그림과 이름을 크게 보여 줘요')}
+    ${row('skipGacha', '뽑기 연출 늘 건너뛰기', '뽑은 결과를 바로 보여 줘요')}
+    ${row('calm', '움직임 줄이기', '흔들림 · 번쩍임 · 색종이를 빼요 (전투 화면은 다음 전투부터)')}</div>
+    <button class="btn" data-close type="button">닫기</button>`, { wide: true });
+  $('#snd', p).onclick = () => G.d.openSound();
+  for (const b of p.querySelectorAll<HTMLElement>('[data-set]')) b.onclick = () => { const k = b.dataset.set as keyof Settings; setSetting(k, !SETTINGS[k]); G.d.sfx('button'); settings(); };
+}
+
 export function drawMore(v: HTMLElement): void {
   const s = G.s, d = dots(s, G.d.api.now());
   const nb = newbieDay(s, G.d.api.now()) <= K.newbieDays && s.nb.length < 7;
@@ -136,10 +150,10 @@ export function drawMore(v: HTMLElement): void {
     item('mRank', icon('rank'), '랭킹', '끝없는 탑 · 이번 주 오른 층'),
     item('mStory', icon('ghost'), '지난 이야기', s.story.length + ' / 21 장면'),
     item('mHelp', icon('skill'), '도움말', '상성 · 배치 보너스 · 성장'),
-    item('mSound', icon('settings'), '소리 설정', '배경음 · 효과음'),
+    item('mSound', icon('settings'), '설정', '소리 · 필살기 컷인 · 뽑기 연출 · 움직임 줄이기'),
     LOCAL_MODE ? `<p class="note">테스트 모드: 이 기기에만 저장돼요 · 해피코인 ${num(G.sia)} (시험용)</p>` : '',
   ].join('');
   const on = (id: string, f: () => void): void => { const b = v.querySelector<HTMLElement>(id); if (b) b.onclick = f; };
   on('#mMission', missions); on('#mNewbie', newbie); on('#mPass', pass); on('#mAch', achievements); on('#mDex', dex);
-  on('#mRank', () => G.d.openRanking()); on('#mStory', stories); on('#mHelp', help); on('#mSound', () => G.d.openSound());
+  on('#mRank', () => G.d.openRanking()); on('#mStory', stories); on('#mHelp', help); on('#mSound', settings);
 }

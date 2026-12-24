@@ -278,3 +278,69 @@ table.pass .cv { font-size: 12.5px; }
 .note:empty { display: none; }
 @media (max-height: 640px) { .order { display: none; } .acts .btn { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .reveal .flip, .bigstars i.on, #actUlt.ready, .cutin .band, .flashfx { animation: none; } }
+
+/* ───── 손맛과 연출 (PRD): 공용 모듈 games/lib/fx.ts 의 층 + 이 게임의 꾸밈. 모두 누를 수 없는 층이고, 움직임 줄이기면 꺼진다 ───── */
+#fx-layer { position: fixed; inset: 0; z-index: 105; pointer-events: none; overflow: hidden; contain: strict;
+  --primary: #ffd766; --pink: #ff8fb1; --sky-top: #7fd4ff; --win: #7de08a; --accent: #b99cff; --outline: #1b1745; --white: #fff; }
+#fx-layer .fx-p { position: absolute; left: 0; top: 0; display: none; will-change: transform, opacity; }
+#fx-layer .fx-p.star { margin: -12px 0 0 -12px; font-size: 24px; line-height: 1; -webkit-text-stroke: 1px var(--outline); paint-order: stroke fill; }
+#fx-layer .fx-p.bit { width: 9px; height: 13px; margin: -6px 0 0 -4px; border-radius: 2px; border: 1.5px solid var(--outline); }
+#fx-layer .fx-ring { position: absolute; left: 0; top: 0; border-radius: 50%; opacity: 0; border: 6px solid var(--primary); box-shadow: 0 0 24px 6px var(--primary), inset 0 0 18px 4px var(--primary); }
+#fx-layer .fx-dim { position: absolute; inset: 0; opacity: 0; background: var(--outline); }
+#fx-layer .fx-flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at 50% 45%, var(--white), var(--primary) 70%); }
+.bigfx { position: fixed; left: 0; right: 0; top: 30%; z-index: 104; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px; animation: bigfx 1.7s both cubic-bezier(.2, 1.2, .3, 1); }
+.bigfx b { font-size: 38px; font-weight: 700; color: #fff; text-shadow: 0 3px 0 #1b1745, 0 0 18px rgba(127, 212, 255, .9); letter-spacing: 1px; text-align: center; padding: 0 12px; }
+.bigfx.gold b { color: #fff3cf; text-shadow: 0 3px 0 #3a2400, 0 0 18px rgba(255, 215, 102, .95); }
+.bigfx small { font-size: 15px; font-weight: 700; color: var(--ink); text-shadow: 0 1px 3px #000; }
+@keyframes bigfx { 0% { transform: translateX(-60%) scale(.6); opacity: 0; } 18% { transform: none; opacity: 1; } 78% { transform: none; opacity: 1; } 100% { transform: translateX(40%) scale(1.05); opacity: 0; } }
+.flyfx { position: fixed; left: -11px; top: -11px; width: 22px; height: 22px; z-index: 104; pointer-events: none; object-fit: contain; }
+.tapfx { position: fixed; z-index: 104; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, rgba(255, 255, 255, .85), rgba(255, 215, 102, .35) 45%, rgba(255, 215, 102, 0) 70%); animation: tapfx .4s both ease-out; }
+@keyframes tapfx { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+.pop.in { animation: popin .24s both cubic-bezier(.2, 1.35, .4, 1); }
+@keyframes popin { from { transform: scale(.86); opacity: 0; } to { transform: none; opacity: 1; } }
+.pop .bigt.lose { animation: losedrop .55s both cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes losedrop { 0% { transform: translateY(-46px); opacity: 0; } 60% { transform: translateY(4px) rotate(-2deg); opacity: 1; } 80% { transform: rotate(2deg); } 100% { transform: none; } }
+.pop .bigt.lose ~ div #again { box-shadow: 0 0 0 3px rgba(255, 215, 102, .55), 0 0 14px rgba(255, 215, 102, .6); }
+.dot { animation: dotbreath 1.6s infinite ease-in-out; }
+@keyframes dotbreath { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 93, 108, .7); } 50% { box-shadow: 0 0 0 5px rgba(255, 93, 108, 0); } }
+/* 뽑기: 등급마다 빛이 다르다 (영웅 빛살 · 전설 번쩍임). '늘 건너뛰기'면 바로 */
+.reveal .flip { position: relative; }
+.reveal .flip.r1 .cc { box-shadow: 0 0 10px 2px rgba(127, 212, 255, .75); }
+.reveal .flip.r2 .cc { box-shadow: 0 0 14px 4px rgba(255, 215, 102, .9); }
+.reveal .flip.r1::before, .reveal .flip.r2::before { content: ''; position: absolute; inset: -9%; z-index: -1; border-radius: 50%; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(127, 212, 255, .5) 0 8deg, transparent 8deg 22deg); animation: rays 6s linear infinite; }
+.reveal .flip.r2::before { background: repeating-conic-gradient(from 0deg, rgba(255, 215, 102, .7) 0 8deg, transparent 8deg 22deg); }
+@keyframes rays { to { transform: rotate(360deg); } }
+.reveal.now .flip { animation: none; }
+.reveal.now .flip::before { animation: none; }
+.cutin .spot { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 26px; border-radius: 22px; background: radial-gradient(circle at 50% 40%, rgba(255, 215, 102, .5), rgba(18, 15, 46, .94) 72%); border: 3px solid var(--gold); animation: spotin .45s both cubic-bezier(.2, 1.5, .4, 1); }
+.cutin .spot img { width: 210px; height: 210px; filter: drop-shadow(0 0 16px rgba(255, 215, 102, .9)); }
+.cutin .spot small { font-size: 15px; font-weight: 700; color: var(--gold); }
+.cutin .spot b { font-size: 30px; }
+@keyframes spotin { from { transform: scale(.3) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
+/* 확률 화면 */
+.rates { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; text-align: left; }
+.rate { display: flex; justify-content: space-between; gap: 6px; font-size: 13px; padding: 2px 6px; border-radius: 6px; background: rgba(27, 23, 69, .7); }
+.rate span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rate b { flex: none; font-variant-numeric: tabular-nums; color: var(--sky); }
+.rate.up { outline: 2px solid var(--gold); } .rate.up b { color: var(--gold); }
+/* 편성 화면의 혼잣말 */
+.cc .say { position: absolute; left: 50%; top: -6px; z-index: 3; transform: translate(-50%, -100%); padding: 3px 8px; border-radius: 10px; background: #fff; color: #1b1745; font-size: 11.5px; font-weight: 700; white-space: nowrap; pointer-events: none; animation: sayin 2.6s both; }
+.cc .say::after { content: ''; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-top-color: #fff; border-bottom: 0; }
+@keyframes sayin { 0% { opacity: 0; transform: translate(-50%, -80%) scale(.7); } 10%, 85% { opacity: 1; transform: translate(-50%, -100%); } 100% { opacity: 0; transform: translate(-50%, -110%); } }
+/* 전투 배경에 떠다니는 입자 (지역마다): 14개, transform · opacity 만 움직인다 */
+#stage .amb { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+#stage .amb i { position: absolute; top: -12px; width: 8px; height: 8px; border-radius: 50%; opacity: 0; animation: ambfall 8s linear infinite; }
+.amb.petal i { background: #ffb3cf; border-radius: 60% 0 60% 0; }
+.amb.leaf i { background: #9fe08a; border-radius: 60% 0 60% 0; }
+.amb.drip i { width: 3px; height: 11px; background: rgba(159, 216, 255, .8); }
+.amb.sand i { width: 5px; height: 5px; background: rgba(255, 224, 160, .8); animation-name: ambdrift; top: auto; }
+.amb.snow i { background: #fff; }
+.amb.ember i { width: 6px; height: 6px; background: #ffb14a; box-shadow: 0 0 6px 2px rgba(255, 120, 40, .8); animation-name: ambrise; top: auto; bottom: -12px; }
+.amb.star i { width: 5px; height: 5px; background: #fff3b0; box-shadow: 0 0 6px 2px rgba(255, 243, 176, .8); animation-name: ambtwinkle; }
+@keyframes ambfall { 0% { transform: translate(0, 0) rotate(0); opacity: 0; } 10% { opacity: .85; } 90% { opacity: .85; } 100% { transform: translate(46px, 62vh) rotate(300deg); opacity: 0; } }
+@keyframes ambrise { 0% { transform: translate(0, 0); opacity: 0; } 15% { opacity: .9; } 100% { transform: translate(-30px, -56vh); opacity: 0; } }
+@keyframes ambdrift { 0% { transform: translate(-20vw, 20vh); opacity: 0; } 20% { opacity: .7; } 100% { transform: translate(60vw, 26vh); opacity: 0; } }
+@keyframes ambtwinkle { 0%, 100% { transform: translateY(18vh) scale(.4); opacity: 0; } 50% { transform: translateY(22vh) scale(1.2); opacity: .9; } }
+@media (prefers-reduced-motion: reduce) { .pop.in, .pop .bigt.lose, .dot, .reveal .flip::before, .cc .say, .cutin .spot { animation: none; } }
+html.calm .pop.in, html.calm .pop .bigt.lose, html.calm .dot, html.calm .reveal .flip, html.calm .reveal .flip::before, html.calm .cc .say, html.calm .cutin .spot, html.calm .bigstars i.on, html.calm #actUlt.ready, html.calm .cutin .band, html.calm .flashfx { animation: none; }

@@ -1,11 +1,18 @@
 /** 기사단: 팀 편성 · 캐릭터 목록과 상세 (레벨 · 합성 · 초월 · 장비) · 장비 목록 */
-import { CHAR, ELEMS, ELEM_NAME, GEAR, K, ROLE, SET, SLOT_NAME, STRONG, TRAIT_NOTE, hasUlt, maxStage, powerOf, statsOf, type Elem } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { CHAR, ELEMS, ELEM_NAME, GEAR, GRADE_NAME, K, ROLE, SET, SLOT_NAME, STRONG, TRAIT_NOTE, hasUlt, maxStage, powerOf, statsOf, type Elem } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import { BAG_MAX, canFeed, canFuse, canTrans, charOf, gearOf, gearOpen, lvCost, specOf, wornBy, type Char } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { faceOf } from '../battle/looks';
-import { $, G, call, closePop, confirmPop, cur, elDot, flash, gearCard, gearGradeName, gearStat, gotToast, gradeName, num, ownCard, pop, showToast } from './core';
+import { $, G, calm, call, closePop, confirmPop, cur, elDot, flash, gearCard, gearGradeName, gearStat, gotToast, gradeName, num, ownCard, pop, popOpen, showToast } from './core';
+import { bigText, confetti, ringAt } from './fx';
 
 let mode: 'chars' | 'gears' = 'chars';
 let filter: Elem | '' = '';
+/** 정렬 · 걸러 보기 (PRD '편의 기능'): 누를 때마다 다음 것으로 */
+const SORTS = ['전투력', '레벨', '등급', '역할'] as const;
+let sortBy = 0;
+let gradeF = -1;
+let roleF = '';
+const ROLES = Object.keys(ROLE) as (keyof typeof ROLE)[];
 let pickSlot = -1;
 let selling: Set<number> | null = null;
 const power = (ch: Char): number => powerOf(specOf(G.s, ch));
@@ -46,7 +53,7 @@ function detail(u: number): void {
       : canTrans(ch) ? `<button class="btn${trFeeds.length ? ' gold' : ''}" id="trans" type="button"${trFeeds.length ? '' : ' disabled'}>초월 +${ch.tr + 1} ${cur('gold', K.trGold)}${trFeeds.length ? '' : ' (같은 4단계 필요)'}</button>` : ''}
     ${gOpen ? `<div class="sec">장비<small><button class="mini inline" id="autoEq" type="button">자동 장착</button></small></div><div class="cards three3">${slots}</div>` : `<p class="note">장비는 1-${K.gearOpen} 클리어 뒤 열려요</p>`}
     <div class="three"><button class="btn${inTeam ? '' : ' gold'}" id="teamBtn" type="button">${inTeam ? '팀에서 빼기' : '팀에 넣기'}</button><button class="btn" id="lock" type="button">${ch.lk ? '잠금 풀기' : '잠그기'}</button><button class="btn" data-close type="button">닫기</button></div>`, { wide: true });
-  const lv = async (n: number): Promise<void> => { const r = await call('level', [u, n]); if (r) { G.d.sfx('levelup'); detail(u); } };
+  const lv = async (n: number): Promise<void> => { const r = await call('level', [u, n]); if (r) { G.d.sfx('levelup'); detail(u); flash(); bigText('LEVEL UP!', 'gold'); ringAt(document.querySelector('.pop .info img'), 170); } };
   $('#lv1', p).onclick = () => void lv(1);
   $('#lv10', p).onclick = () => void lv(10);
   const fuse = p.querySelector<HTMLElement>('#fuse');
@@ -71,6 +78,12 @@ function material(ch: Char, list: Char[], action: 'fuse' | 'trans'): void {
     const r = await call(action, [ch.u, Number(b.dataset.u)]);
     if (r) { flash('gold'); G.d.sfx('job_up'); showToast(action === 'fuse' ? CHAR[ch.c].name + ' ' + r.out.st + '단계 진급!' : '초월 +' + r.out.tr + '!', 2200); }
     detail(ch.u);
+    if (r) {
+      // 새 모습이 빛 속에서 나타난다. 4단계 각성은 그림과 각성 필살기 이름을 크게 한 번
+      confetti(r.out.st === 4 || action === 'trans' ? 'jackpot' : 'big');
+      ringAt(document.querySelector('.pop .info img'), 200);
+      if (action === 'fuse' && r.out.st === 4) bigText('각성! ' + CHAR[ch.c].ult.n, 'gold', CHAR[ch.c].name);
+    }
   };
 }
 function gearPick(u: number, slot: number): void {
@@ -99,7 +112,7 @@ function gearDetail(gu: number): void {
     ${max ? '<p class="note">강화 끝 (+5)</p>' : `<p class="note">강화 +${g.p + 1}: ${gearStat(g.g, g.p + 1)}</p>
     <div class="two"><button class="btn gold" id="stone" type="button">강화석 ${cur('stone', g.p + 1)} ${cur('gold', K.stoneGold * (g.p + 1))}</button><button class="btn" id="mat" type="button"${same ? '' : ' disabled'}>같은 장비 1개로</button></div>`}
     <div class="two"><button class="btn" id="lock" type="button">${g.lk ? '잠금 풀기' : '잠그기'}</button><button class="btn" data-close type="button">닫기</button></div>`);
-  const enh = async (m: number): Promise<void> => { const r = await call('enh', m ? [gu, m] : [gu]); if (r) { G.d.sfx('levelup'); flash(); } gearDetail(gu); };
+  const enh = async (m: number): Promise<void> => { const r = await call('enh', m ? [gu, m] : [gu]); if (r) { G.d.sfx('levelup'); flash(); } gearDetail(gu); if (r) ringAt(document.querySelector('.pop .info .cc'), 150); };
   const st = p.querySelector<HTMLElement>('#stone');
   if (st) st.onclick = () => void enh(0);
   const mt = p.querySelector<HTMLElement>('#mat');
@@ -112,6 +125,30 @@ function presets(): void {
   const p = pop(`<h2>팀 저장</h2><div class="list">${[0, 1, 2, 3, 4].map((i) => { const t = s.teams[i]; return `<div class="row plate preset"><span><b>${t ? t.n : '팀 ' + (i + 1)}</b><span class="faces">${t ? names(t.t) : '<small>비어 있음</small>'}</span></span><button class="btn" type="button" data-save="${i}">저장</button><button class="btn gold" type="button" data-load="${i}"${t && t.t.some(Boolean) ? '' : ' disabled'}>불러오기</button></div>`; }).join('')}</div><button class="btn" data-close type="button">닫기</button>`, { wide: true });
   for (const b of p.querySelectorAll<HTMLElement>('[data-save]')) b.onclick = async () => { if (await call('saveTeam', [Number(b.dataset.save), ''])) { showToast('지금 팀을 저장했어요'); presets(); } };
   for (const b of p.querySelectorAll<HTMLElement>('[data-load]')) b.onclick = async () => { if (await call('loadTeam', [Number(b.dataset.load)])) { closePop(); showToast('팀을 불러왔어요'); } };
+}
+
+/** 편성 화면의 캐릭터가 가끔 혼잣말을 한다 (PRD '보상과 화면'). 카드 안의 글자만 잠깐 뜬다 */
+const SAYS: Record<string, string[]> = {
+  tank: ['내 뒤에 서!', '방패는 든든해'], melee: ['오늘도 앞장설게', '검이 근질거려'], fast: ['먼저 간다!', '느리면 놓쳐'],
+  ranged: ['멀리서 맞힐게', '바람이 좋아'], support: ['다치면 말해 줘', '모두 힘내요'], control: ['발을 묶어 둘게', '서두르지 마'],
+};
+let sayT = 0;
+function mumble(v: HTMLElement): void {
+  clearTimeout(sayT);
+  if (calm()) return;
+  sayT = window.setTimeout(() => {
+    const cards = [...v.querySelectorAll<HTMLElement>('.teamrow .cc[data-c]')];
+    if (!cards.length || !v.isConnected || popOpen()) return;
+    const el = cards[Math.floor(Math.random() * cards.length)];
+    const lines = SAYS[CHAR[el.dataset.c!].role] ?? [];
+    if (!lines.length) return;
+    const say = document.createElement('span');
+    say.className = 'say';
+    say.textContent = lines[Math.floor(Math.random() * lines.length)];
+    el.append(say);
+    window.setTimeout(() => say.remove(), 2600);
+    mumble(v);
+  }, 5000 + Math.random() * 4000);
 }
 
 export function drawTeam(v: HTMLElement): void {
@@ -128,8 +165,10 @@ export function drawTeam(v: HTMLElement): void {
   const total = s.team.reduce((a, u) => { const ch = charOf(s, u); return a + (ch ? power(ch) : 0); }, 0);
   let list = '';
   if (mode === 'chars') {
-    const chars = s.chars.filter((c) => !filter || CHAR[c.c].elem === filter).sort((a, z) => power(z) - power(a));
-    list = `<div class="chips">${['' as const, ...ELEMS].map((e) => `<button class="chip${filter === e ? ' on' : ''}" type="button" data-f="${e}">${e ? elDot(e) : '전체'}</button>`).join('')}</div>
+    const order = (a: Char, z: Char): number => (sortBy === 1 ? z.lv - a.lv || z.st - a.st : sortBy === 2 ? CHAR[z.c].grade - CHAR[a.c].grade || z.st - a.st : sortBy === 3 ? ROLES.indexOf(CHAR[a.c].role) - ROLES.indexOf(CHAR[z.c].role) : 0) || power(z) - power(a);
+    const chars = s.chars.filter((c) => (!filter || CHAR[c.c].elem === filter) && (gradeF < 0 || CHAR[c.c].grade === gradeF) && (!roleF || CHAR[c.c].role === roleF)).sort(order);
+    list = `<div class="chips"><button class="chip on" type="button" id="sortBtn">정렬: ${SORTS[sortBy]}</button><button class="chip${gradeF < 0 ? '' : ' on'}" type="button" id="gradeBtn">등급: ${gradeF < 0 ? '전체' : GRADE_NAME[gradeF]}</button><button class="chip${roleF ? ' on' : ''}" type="button" id="roleBtn">역할: ${roleF ? ROLE[roleF as keyof typeof ROLE].name : '전체'}</button></div>
+      <div class="chips">${['' as const, ...ELEMS].map((e) => `<button class="chip${filter === e ? ' on' : ''}" type="button" data-f="${e}">${e ? elDot(e) : '전체'}</button>`).join('')}</div>
       <div class="cards five">${chars.map((c) => ownCard(c, { cls: (s.team.includes(c.u) ? 'inteam' : '') + (selling?.has(c.u) ? ' sel' : ''), tag: canFuse(c) && s.chars.some((m) => canFeed(s, c, m)) ? '진급' : '' })).join('')}</div>`;
   } else {
     const gears = s.gears.slice().sort((a, z) => GEAR[z.g].grade - GEAR[a.g].grade || GEAR[a.g].slot - GEAR[z.g].slot || z.p - a.p);
@@ -150,6 +189,11 @@ export function drawTeam(v: HTMLElement): void {
   };
   for (const b of v.querySelectorAll<HTMLElement>('[data-f]')) b.onclick = () => { filter = b.dataset.f as Elem | ''; G.redraw(); };
   $('#mChars', v).onclick = () => { mode = 'chars'; G.redraw(); };
+  const cyc = (id: string, f: () => void): void => { const b = v.querySelector<HTMLElement>(id); if (b) b.onclick = () => { f(); G.redraw(); }; };
+  cyc('#sortBtn', () => { sortBy = (sortBy + 1) % SORTS.length; });
+  cyc('#gradeBtn', () => { gradeF = gradeF >= 2 ? -1 : gradeF + 1; });
+  cyc('#roleBtn', () => { roleF = roleF ? ROLES[ROLES.indexOf(roleF as keyof typeof ROLE) + 1] ?? '' : ROLES[0]; });
+  mumble(v);
   $('#mGears', v).onclick = () => { mode = 'gears'; selling = null; G.redraw(); };
   $('#presetBtn', v).onclick = presets;
   const q = <T extends HTMLElement>(id: string): T | null => v.querySelector<T>(id);
