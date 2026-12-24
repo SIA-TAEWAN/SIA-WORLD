@@ -302,11 +302,15 @@ export function startUi(d: UiDeps): void {
     }
   }
   let pressSel = '';
+  let swapT = 0;
   let pressAt = 0;
   function setTab(t: Tab): void {
     tab = t;
     pressSel = '';
     bump($('#panel'), 'jz-swap');
+    // 등장 연출은 탭을 바꾼 그때만: 표시를 남겨 두면 단추를 누르거나 숫자가 바뀌어 다시 그릴 때마다 목록 전체가 사라졌다 떠오른다
+    window.clearTimeout(swapT);
+    swapT = window.setTimeout(() => $('#panel').classList.remove('jz-swap'), 420);
     for (const b of document.querySelectorAll<HTMLElement>('#tabs .tab')) b.classList.toggle('sel', b.dataset.tab === t);
     $('#panel').scrollTop = 0;
     drawPanel(true);
