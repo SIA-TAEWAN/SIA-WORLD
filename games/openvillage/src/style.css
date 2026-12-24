@@ -47,7 +47,11 @@ button, input { font: inherit; color: inherit; }
 .pill { background: var(--panel); border: 2px solid var(--outline); border-radius: var(--radius-pill); padding: 2px 8px; font-size: 14px; white-space: nowrap; }
 .pill.dev { background: var(--panel-strong); }
 .pill.coin { background: var(--primary-light); }
-.today { margin-top: 4px; font-size: 12px; color: var(--outline); }
+/* 오늘 줄: 날씨 · 할인 · 이벤트 칩 (360px 에서도 한 줄 — 누르면 문장으로 알려 준다) */
+.today { margin-top: 4px; display: flex; gap: 4px; flex-wrap: nowrap; overflow: hidden; }
+.chip { flex: 0 1 auto; min-width: 0; background: var(--white); border: 2px solid var(--outline); border-radius: var(--radius-pill); padding: 1px 8px; font: inherit; font-size: 13px; line-height: 1.5; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.chip.sale { background: var(--panel-strong); }
+.chip.ev { background: var(--primary-light); }
 .tut {
   position: relative; margin: 6px 8px -40px; z-index: 20; background: var(--panel-strong);
   border: var(--line) solid var(--outline); border-radius: var(--radius-item); padding: 6px 10px; font-size: 14px; display: flex; gap: 8px; align-items: center; justify-content: space-between;

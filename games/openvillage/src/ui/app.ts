@@ -188,7 +188,7 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
     $('#pDev').textContent = `⭐ ${fmt(p.dev)} · ${STAGE_NAMES[p.stage]}${nextStage ? ` (다음 ${nextStage})` : ''}`;
     hudNum('#pCoin', snap.coins, (n) => `🪙 ${fmt(n)}`);
     const t = api.now();
-    $('#today').textContent = `${WEATHER_NAMES[weatherOf(t)]} · 오늘 할인: ${SALE_NAMES[saleOf(t)]} ${CONST.discount_pct}%${eventLine(t)}`;
+    paintToday(t);
     const tut = $('#tut');
     if (p.tut >= 0 && p.tut < TUT_DONE) {
       tut.classList.remove('hidden');
@@ -210,13 +210,37 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
     watchHeists();
   }
 
-  /** 오늘의 마을 이벤트 한 줄 (위치는 알려 주지 않는다 — 지도에서 찾는다) */
-  function eventLine(t: number): string {
+  /** 오늘의 마을 이벤트: [칩 글, 눌렀을 때 문장] (위치는 알려 주지 않는다 — 지도에서 찾는다) */
+  function eventChip(t: number): [string, string] | null {
     const e = snap.world.event;
-    if (!e || e.day !== kstDay(t)) return '';
-    if (kstHour(t) < CONST.event_from_hour) return ` · ✨ 낮 ${CONST.event_from_hour}시에 마을에 무슨 일이 생겨요`;
-    if (e.k === 'merchant') return snap.profile.tradeDay === e.day ? ' · 🧳 떠돌이 상인과 거래했어요' : ' · 🧳 오늘 마을 어딘가에 떠돌이 상인이!';
-    return e.by === snap.me ? ' · 🌟 오늘의 황금 작물은 내가 찾았어요' : e.by ? ` · 🌟 황금 작물은 ${josa(nameOf(e.by), '이', '가')} 가져갔어요` : ' · ✨ 오늘 마을 어딘가에 황금 작물이!';
+    if (!e || e.day !== kstDay(t)) return null;
+    if (kstHour(t) < CONST.event_from_hour) return [`⏰ ${CONST.event_from_hour}시`, `✨ 낮 ${CONST.event_from_hour}시에 마을에 무슨 일이 생겨요`];
+    if (e.k === 'merchant') return snap.profile.tradeDay === e.day ? ['🧳 거래 끝', '🧳 떠돌이 상인과 거래했어요'] : ['🧳 상인!', '🧳 오늘 마을 어딘가에 떠돌이 상인이!'];
+    return e.by === snap.me ? ['🌟 찾았어요', '🌟 오늘의 황금 작물은 내가 찾았어요'] : e.by ? ['🌟 끝', `🌟 황금 작물은 ${josa(nameOf(e.by), '이', '가')} 가져갔어요`] : ['🌟 황금 작물!', '✨ 오늘 마을 어딘가에 황금 작물이!'];
+  }
+  /** 오늘 줄: 날씨 · 할인 · 이벤트 칩 (한 줄). 칩을 누르면 문장으로 알려 준다 */
+  let todayKey = '';
+  const SALE_SHORT: Record<ReturnType<typeof saleOf>, string> = { public: '공공', home: '주거', shop: '가게', prod: '생산', future: '미래', deco: '꾸미기' };
+  function paintToday(t: number) {
+    const w = weatherOf(t), sale = saleOf(t), ev = eventChip(t);
+    const wName = WEATHER_NAMES[w];
+    const chips: [string, string, string][] = [
+      ['w', w === 'rain' ? `🌧️ 밭 +${CONST.rain_pct}%` : wName, `오늘 날씨: ${wName}`],
+      ['sale', `🏷️ ${SALE_SHORT[sale]} −${CONST.discount_pct}%`, `오늘 할인: ${SALE_NAMES[sale]} ${CONST.discount_pct}%`],
+    ];
+    if (ev) chips.push(['ev', ev[0], ev[1]]);
+    const key = JSON.stringify(chips);
+    if (key === todayKey) return;
+    todayKey = key;
+    const box = $('#today');
+    box.replaceChildren(...chips.map(([k, label, say]) => {
+      const b = document.createElement('button');
+      b.className = `chip ${k}`;
+      b.textContent = label;
+      b.setAttribute('aria-label', say);
+      b.onclick = () => toast(say);
+      return b;
+    }));
   }
 
   // ---- 서리 현장 잡기: 내 건물을 누가 털고 있으면 위에 알림 (30초 안에 잡으면 벌금을 받는다) ----
