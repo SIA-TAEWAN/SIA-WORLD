@@ -75,7 +75,7 @@ Server column: `*-finish` = the Edge Function re-plays the device's input log, `
 | `matgo`, `casino` | 5173 (package `games/`) | 시아맞고 · 시아카지노 | `game-action` · `game-timeout` | 맞고, 세븐포커 · 홀덤 · 블랙잭 · 룰렛 |
 
 - 맞고 and 카지노 are **hidden from the main lobby, not closed and not deleted** (owner 2026-12-24): nothing in the lobby shows them (cards, rankings, league banner, feed), and players reach them from the separate page `cards/` (`…/SIA-WORLD/cards/`), which uses the same HAPPY WORLD login. `game_open` is unchanged and the 카지노 주간리그 keeps running. Everything about them is in `docs/card-games.md`.
-- `games/hknights/` holds only a `PRD.md` (해피나이츠, planned); it is not a package and not in `GAMES` yet.
+- `games/hsummon/` holds only a `PRD.md` (해피소환사, planned); it is not a package and not in `GAMES` yet.
 
 ## Commands
 

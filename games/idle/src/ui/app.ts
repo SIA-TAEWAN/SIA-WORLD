@@ -258,7 +258,7 @@ export function startUi(d: UiDeps): void {
     const name = { gold: `골드 +${pct(B.pickGold, 0)}`, exp: `경험치 +${pct(B.pickExp, 0)}`, gear: `장비 확률 +${pct(B.pickGear, 0)}` }[pick] ?? '';
     const el = pop('rebirth', '환생', `<p class="bigt">정령석 +1</p><p><img alt="" src="${art(ICON.shard)}" style="width:18px;height:18px;vertical-align:-3px" /> 정령 조각 +${B.rebirthShards + Math.floor((s.stage - 1) / B.rebirthShardPer)}</p><p>공격 · 체력이 두 배가 되고 <b class="up">${name}</b><br/><small>${stageName(rebirthStart(s.stage - 1))}에서 다시 시작 · 골드와 훈련은 처음으로</small></p>
       <div class="two"><button class="btn" data-close type="button">그만두기</button><button class="btn gold" data-go type="button">환생하기</button></div>`);
-    el.querySelector('[data-go]')!.addEventListener('click', () => { closePop(); void act('rebirth', [pick], 'levelup_big'); });
+    el.querySelector('[data-go]')!.addEventListener('click', () => { closePop(); void act('rebirth', [pick], 'job_up'); });
   }
 
   // ---------- 보상 ----------
