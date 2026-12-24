@@ -27,10 +27,10 @@ button:disabled { cursor: default; color: inherit; }
 img { -webkit-user-drag: none; }
 ul { margin: 0; padding: 0; list-style: none; }
 .hidden { display: none !important; }
-.boot { position: fixed; inset: 0; display: grid; place-items: end center; color: var(--ink); font-size: 16px; font-weight: 700; text-align: center; padding: 24px 24px 12vh; line-height: 1.6; text-shadow: 0 0 6px var(--bg), 0 0 2px var(--bg);
-  background: linear-gradient(to bottom, rgba(244, 236, 217, 0) 46%, rgba(244, 236, 217, .96) 80%), var(--key, none) center / auto 100% no-repeat, var(--bg); }
-.boot a, .boot button { display: inline-flex; margin: 14px 6px 0; }
-.bootbox { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+/* 바탕 (키 그림 + 아래쪽 크림 가림) 은 index.html 의 인라인 CSS 가 깐다 — 느린 연결에서도 처음부터 보이게 */
+.boot { position: fixed; inset: 0; display: grid; place-items: end center; color: var(--ink); font-size: 16px; font-weight: 700; text-align: center; padding: 24px 24px 12vh; line-height: 1.6; text-shadow: 0 0 6px var(--bg), 0 0 2px var(--bg); }
+.boot a, .boot button { display: inline-flex; margin: 4px 6px 0; text-decoration: none; }
+.bootbox { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 22px; border-radius: 18px; background: rgba(255, 250, 240, .82); border: 2px solid var(--line); box-shadow: 0 2px 0 var(--shade); }
 .spin { width: 30px; height: 30px; border-radius: 50%; border: 4px solid rgba(var(--dk), .18); border-top-color: var(--gold); animation: spin .9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 #app { width: 100%; max-width: 480px; height: 100vh; height: 100dvh; background: radial-gradient(120% 50% at 50% 0%, var(--raised), transparent 70%), linear-gradient(var(--bg), var(--bg2)); position: relative; overflow: hidden; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); box-shadow: 0 0 24px var(--shade); }
@@ -96,7 +96,7 @@ img.eldot { background: none; border: 0; object-fit: contain; }
 /* 화면 안의 작은 탭 */
 .seg { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 4px; border-radius: 15px; background: var(--sunk); border: 2px solid var(--line); box-shadow: inset 0 2px 3px var(--shade); }
 .segb { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 40px; border-radius: 11px; font-weight: 700; font-size: 14.5px; color: var(--dim); white-space: nowrap; min-width: 0; }
-.segb img { width: 22px; height: 22px; filter: grayscale(.7) opacity(.7); }
+.segb img { width: 22px; height: 22px; filter: grayscale(.75) brightness(.86) contrast(1.12); }
 .segb.on { background: linear-gradient(var(--raised), var(--t-reward)); color: var(--ink); box-shadow: inset 0 0 0 2px var(--gold), 0 2px 0 var(--shade); }
 .segb.on img { filter: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -122,7 +122,7 @@ button.chip::after { content: ''; position: absolute; inset: -5px -2px; }
 .scroll > * { flex: none; }
 #tabs { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); background: linear-gradient(var(--raised), var(--well)); border-top: 2px solid var(--line); box-shadow: 0 -3px 10px var(--shade); padding-bottom: env(safe-area-inset-bottom); position: relative; z-index: 1; }
 .tab { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 0 5px; font-size: 12px; font-weight: 700; color: var(--dim); min-height: 58px; }
-.tab img { width: 32px; height: 32px; object-fit: contain; filter: grayscale(.6) opacity(.72); transition: transform .15s, filter .15s; }
+.tab img { width: 32px; height: 32px; object-fit: contain; filter: grayscale(.8) brightness(.84) contrast(1.15); transition: transform .15s, filter .15s; }
 .tab.on { color: var(--goldink); background: radial-gradient(58% 62% at 50% 38%, rgba(var(--glow), .5), transparent 72%); }
 .tab.on::before { content: ''; position: absolute; left: 14%; right: 14%; top: -2px; height: 4px; border-radius: 0 0 4px 4px; background: var(--gold); }
 .tab.on img { filter: drop-shadow(0 2px 2px rgba(var(--dk), .3)); transform: translateY(-2px) scale(1.12); }
@@ -206,16 +206,19 @@ button.cc:active { transform: scale(.95); }
 .hero img { width: 104px; height: 104px; object-fit: contain; filter: drop-shadow(0 0 14px rgba(127, 212, 255, .7)); animation: bob 3s ease-in-out infinite; }
 .hero > b { font-size: 20px; color: var(--on-dark); text-shadow: 0 2px 3px #000; }
 .floor { font-size: 15px; font-weight: 700; text-shadow: 0 1px 2px #000; } .floor b { font-size: 34px; color: var(--gold2); line-height: 1; margin-right: 2px; text-shadow: 0 2px 0 #3a2400; }
-.dgc, .dgc:disabled { color: var(--on-dark); }
-.dgc { position: relative; display: flex; align-items: center; gap: 10px; min-height: 104px; padding: 8px 14px 8px 8px; border-radius: 16px; border: 2px solid var(--line2); overflow: hidden; background: var(--sunk) center / cover no-repeat; color: var(--on-dark); text-align: left; box-shadow: 0 3px 0 var(--shade); transition: transform .08s; }
-.dgc::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(var(--dk), .2), rgba(var(--dk), .78)); }
+.dgc, .dgc:disabled { color: var(--ink); }
+.dgc { position: relative; display: flex; align-items: center; gap: 10px; min-height: 104px; padding: 8px 14px 8px 8px; border-radius: 16px; border: 2px solid var(--line2); overflow: hidden; background: var(--card) left center / auto 100% no-repeat; text-align: left; box-shadow: 0 3px 0 var(--shade); transition: transform .08s; }
+.dgc::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(255, 250, 240, .22), rgba(255, 250, 240, .3) 96px, var(--card) 150px); }
 .dgc > * { position: relative; }
 .dgc:active:not(:disabled) { transform: translateY(2px); }
-.dgc .df { width: 82px; height: 82px; object-fit: contain; flex: none; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .5)); }
-.dgc .dt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; } .dgc .dt b { font-size: 17px; text-shadow: 0 1px 3px #000; }
-.dr { display: flex; gap: 4px; } .dr img { width: 28px; height: 28px; object-fit: contain; padding: 3px; border-radius: 8px; background: rgba(var(--dk), .6); border: 1.5px solid rgba(255, 246, 222, .4); }
-.dn { font-size: 14px; font-weight: 700; color: var(--on-dark); text-align: right; text-shadow: 0 1px 2px #000; } .dn b { font-size: 26px; color: var(--gold2); } .dn .lockic { width: 30px; height: 30px; filter: brightness(1.8); } .dn small { font-size: 12.5px; }
-.dgc.off { background-color: #8a8070; background-blend-mode: luminosity; } .dgc.off .df { filter: grayscale(1) drop-shadow(0 3px 3px rgba(0, 0, 0, .5)); }
+.dgc .df { width: 86px; height: 86px; object-fit: contain; flex: none; filter: drop-shadow(0 3px 3px rgba(var(--dk), .45)); }
+.dgc .dt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; } .dgc .dt b { font-size: 17px; }
+.dr { display: flex; gap: 4px; } .dr img { width: 30px; height: 30px; object-fit: contain; padding: 3px; border-radius: 8px; background: var(--raised); border: 1.5px solid var(--line); }
+.dn { font-size: 14px; font-weight: 700; color: var(--dim); text-align: right; white-space: nowrap; } .dn b { font-size: 26px; color: var(--goldink); } .dn .lockic { width: 30px; height: 30px; } .dn small { display: inline-block; padding: 3px 8px; border-radius: 10px; border: 1.5px dashed var(--mute); background: var(--well); font-size: 12.5px; }
+/* 오늘 닫힌 던전: 회색 그림 · 점선 테두리 · 흐린 글자 */
+.dgc.off { border-style: dashed; border-color: var(--mute); background-color: var(--off); background-blend-mode: luminosity; box-shadow: none; color: var(--dim); }
+.dgc.off::before { background: linear-gradient(90deg, rgba(228, 217, 195, .45), rgba(228, 217, 195, .55) 96px, var(--off) 150px); }
+.dgc.off .df { filter: grayscale(1) opacity(.75); } .dgc.off .dr img { filter: grayscale(1) opacity(.7); background: var(--well); }
 .tiers { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .tiers .btn { flex-direction: column; gap: 0; font-size: 17px; line-height: 1.15; padding-left: 4px; padding-right: 4px; min-height: 54px; }
 .tiers .btn small { font-size: 10.5px; font-weight: 400; opacity: .9; }
@@ -299,9 +302,10 @@ button.cc:active { transform: scale(.95); }
 .gt { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 22px 8px 9px; background: linear-gradient(transparent, rgba(var(--dk), .9) 50%); }
 .gt b { font-size: 22px; color: var(--gold2); text-shadow: 0 2px 0 #3a2400; } .gt small { font-size: 12.5px; color: var(--on-dark); display: inline-flex; align-items: center; gap: 4px; }
 .rib { display: inline-block; padding: 2px 10px; border-radius: 10px; background: var(--red); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .5px; }
-.gbanner.gear { background: radial-gradient(80% 60% at 50% 34%, #4fb0b8, var(--teal) 55%, var(--teal2)); }
-.gitems { position: absolute; left: 0; right: 0; top: 30px; display: flex; justify-content: center; gap: 10px; }
-.gitems img { width: 86px; height: 86px; object-fit: contain; filter: drop-shadow(0 0 10px rgba(255, 215, 102, .8)); animation: bob 3s ease-in-out infinite; }
+.gbanner.gear { background-position: center 8%; }
+.gbanner.gear::before { background: linear-gradient(rgba(var(--dk), 0) 50%, rgba(var(--dk), .3)); }
+.pickrow { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.btn.quiet.pickb { gap: 4px; padding: 0 6px; border-color: var(--gold); background: var(--t-reward); box-shadow: 0 0 0 1.5px var(--gold), 0 0 8px rgba(var(--glow), .7), 0 2px 0 var(--shade); } .pickb b { color: var(--goldink); }
 .rchips { display: flex; align-items: center; gap: 6px; }
 .rchip { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 9px; border-radius: 15px; font-size: 12.5px; white-space: nowrap; background: var(--card); border: 1.5px solid var(--line2); color: var(--ink); }
 .rchip.g2 { border-color: var(--g2); background: var(--t-reward); color: var(--goldink); } .rchip.g1 { border-color: var(--g1); background: var(--t-info); color: var(--g1ink); }
@@ -332,6 +336,9 @@ button.cc:active { transform: scale(.95); }
 .nchip img { width: 22px; height: 22px; object-fit: contain; } .nchip.up { border-color: var(--gold); background: var(--t-reward); color: var(--goldink); font-weight: 700; }
 
 /* ───── 상점 ───── */
+/* 상점 · 더보기 머리 그림 (누를 수 없다). 낮게: 360px 너비에서 80px */
+.vhead { position: relative; aspect-ratio: 17 / 4; max-height: 104px; border-radius: 16px; border: 2px solid var(--line2); overflow: hidden; background: var(--sunk) center 42% / cover no-repeat; box-shadow: 0 0 0 2px var(--raised) inset, 0 3px 0 var(--shade); pointer-events: none; display: flex; align-items: flex-end; }
+.vhead .shopnote { width: 100%; padding: 3px 8px 4px; background: rgba(255, 250, 240, .9); border-top: 1.5px solid var(--line); color: var(--ink); }
 .shopnote { margin: 0; font-size: 12.5px; color: var(--dim); text-align: center; } .shopnote.dim { opacity: 1; } .shopnote .ic { width: 16px; height: 16px; vertical-align: -3px; margin-right: 3px; }
 .pgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .pcard { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px 8px; border-radius: 16px; border: 2px solid var(--line2); background: linear-gradient(var(--raised), var(--well)); text-align: center; box-shadow: 0 3px 0 var(--shade); }
@@ -425,6 +432,8 @@ table.pass td.ready { background: rgba(var(--glow), .3); }
 
 /* ───── 창 ───── */
 .overlay { position: fixed; inset: 0; z-index: 50; background: rgba(var(--dk), .74); display: grid; place-items: center; padding: 14px; }
+/* 이야기 장면: 가림막 대신 그 지역의 전투 배경 (먼 그림 + 땅) 을 크림빛으로 씻어 깐다. 대화 창은 아래쪽에 */
+.overlay.scene { align-items: end; padding-bottom: max(14px, 9dvh); background: linear-gradient(rgba(255, 250, 240, .34), rgba(244, 236, 217, .3) 45%, rgba(244, 236, 217, .72)), var(--ground, none) center bottom / auto 44% no-repeat, var(--far) center top / auto 64% no-repeat, var(--bg); }
 .pop { position: relative; width: min(100%, 400px); max-height: 94dvh; display: flex; flex-direction: column; text-align: center; }
 .pop.wide { width: min(100%, 440px); }
 .popin { min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 2px 2px 4px; margin: -6px -8px -8px; display: flex; flex-direction: column; gap: 10px; }
@@ -506,8 +515,8 @@ h2.ttl img { width: 26px; height: 26px; object-fit: contain; flex: none; margin-
 .cd.g { border-color: var(--gold); color: var(--goldink); font-size: 11px; }
 #actUlt.ready { animation: glow 1s infinite alternate; }
 @keyframes glow { from { filter: brightness(1); } to { filter: brightness(1.12) drop-shadow(0 0 7px rgb(var(--glow))); } }
-.tools .btn { min-height: 42px; font-size: 14px; padding: 0 6px; border: 2px solid var(--line2); background: var(--raised); color: var(--dim); text-shadow: none; box-shadow: 0 2px 0 var(--shade); }
-.tools .btn img { width: 24px; height: 24px; filter: grayscale(.8) opacity(.7); }
+.tools .btn { min-height: 42px; font-size: 14px; padding: 0 6px; border: 2px solid var(--line2); background: linear-gradient(var(--well), var(--sunk)); color: var(--ink); text-shadow: none; box-shadow: 0 2px 0 var(--shade); }
+.tools .btn img { width: 26px; height: 26px; filter: grayscale(.85) brightness(.8) contrast(1.2); }
 .tools .btn.on { border-color: var(--goldline); color: var(--btnink); background: var(--goldbtn); } .tools .btn.on img { filter: none; }
 .tools .btn:active { transform: translateY(1px); background: var(--t-reward); }
 .cutin { position: fixed; inset: 0; z-index: 40; pointer-events: none; display: grid; place-items: center; }
@@ -530,7 +539,8 @@ h2.ttl img { width: 26px; height: 26px; object-fit: contain; flex: none; margin-
 #fx-layer .fx-ring { position: absolute; left: 0; top: 0; border-radius: 50%; opacity: 0; border: 6px solid var(--primary); box-shadow: 0 0 24px 6px var(--primary), inset 0 0 18px 4px var(--primary); }
 #fx-layer .fx-dim { position: absolute; inset: 0; opacity: 0; background: var(--outline); }
 #fx-layer .fx-flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at 50% 45%, var(--white), var(--primary) 70%); }
-.bigfx { position: fixed; left: 0; right: 0; top: 30%; z-index: 104; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px; animation: bigfx 1.7s both cubic-bezier(.2, 1.2, .3, 1); }
+.bigfx { position: fixed; left: 0; right: 0; top: 28%; z-index: 104; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0 12px; animation: bigfx 1.7s both cubic-bezier(.2, 1.2, .3, 1);
+  background: linear-gradient(90deg, rgba(255, 250, 240, 0), rgba(255, 250, 240, .94) 16%, rgba(255, 243, 208, .96) 50%, rgba(255, 250, 240, .94) 84%, rgba(255, 250, 240, 0)); border-image: linear-gradient(90deg, transparent, var(--gold) 18%, var(--gold) 82%, transparent) 1; border-top: 3px solid; border-bottom: 3px solid; }
 .bigfx b { font-size: 38px; font-weight: 700; color: #fff; text-shadow: 2px 0 var(--teal2), -2px 0 var(--teal2), 0 2px var(--teal2), 0 -2px var(--teal2), 1.5px 1.5px var(--teal2), -1.5px 1.5px var(--teal2), 1.5px -1.5px var(--teal2), -1.5px -1.5px var(--teal2), 0 4px 0 var(--teal2), 0 0 18px rgba(255, 255, 255, .9); letter-spacing: 1px; text-align: center; padding: 0 12px; }
 .bigfx.gold b { color: var(--gold2); text-shadow: 2px 0 var(--btnink), -2px 0 var(--btnink), 0 2px var(--btnink), 0 -2px var(--btnink), 1.5px 1.5px var(--btnink), -1.5px 1.5px var(--btnink), 1.5px -1.5px var(--btnink), -1.5px -1.5px var(--btnink), 0 4px 0 var(--btnink), 0 0 18px rgba(var(--glow), .95); }
 .bigfx small { font-size: 15px; font-weight: 700; color: var(--on-dark); padding: 2px 12px; border-radius: 12px; background: rgba(var(--dk), .8); }
@@ -571,3 +581,30 @@ h2.ttl img { width: 26px; height: 26px; object-fit: contain; flex: none; margin-
 @media (prefers-reduced-motion: reduce) { .reveal .flip, .bigstars i.on, #actUlt.ready, .cutin .band, .flashfx, .rb-m img, .gch, .gitems img, .dimg, .hero img, .cc .upic, .glow, .stage.next, .tile.ready, .row.task.ready, .dayb.ready, table.pass td.ready { animation: none !important; } }
 html.calm .pop.in, html.calm .pop .bigt.lose, html.calm .dot, html.calm .reveal .flip, html.calm .reveal .flip::before, html.calm .cc .say, html.calm .cutin .spot, html.calm .bigstars i.on, html.calm #actUlt.ready, html.calm .cutin .band, html.calm .flashfx,
 html.calm .rb-m img, html.calm .gch, html.calm .gitems img, html.calm .dimg, html.calm .hero img, html.calm .cc .upic, html.calm .glow, html.calm .stage.next, html.calm .tile.ready, html.calm .row.task.ready, html.calm .dayb.ready, html.calm table.pass td.ready { animation: none !important; }
+
+/* ───── HAPPY WORLD 공용 창 (shared/sound.js 의 소리 설정 · shared/ranking-dialog.js 의 랭킹) 을 이 게임 안에서만 크림 테마로 ─────
+   두 창은 document 에 붙는 여느 DOM 이고 제 <style> 을 나중에 넣는다 → body 를 앞에 붙여 우선순위를 높인다. shared 는 고치지 않는다.
+   소리 창은 var(--dim) · var(--ink) … 를 읽는데 이 게임의 --dim 은 글자색이라 가림막이 불투명해진다 → 여기서 다시 정한다 */
+body .sia-snd-dim, body .sia-rank-dim { --dim: rgba(var(--dk), .74); background: rgba(var(--dk), .74); font-family: 'Pretendard', system-ui, sans-serif; }
+body .sia-snd-dlg, body .sia-rank { background: var(--card); color: var(--ink); border: 3px solid var(--line); border-radius: 22px; box-shadow: inset 0 0 0 2px var(--raised), 0 0 0 2px var(--frame), 0 12px 32px rgba(0, 0, 0, .4); }
+body .sia-snd-dlg { padding: 18px; }
+body .sia-snd-dlg h3, body .sia-rank .rh h3 { font-weight: 700; font-size: 19px; color: var(--btnink); }
+body .sia-snd-dlg h3 { align-self: center; margin: 0 auto 12px; width: fit-content; min-width: 58%; min-height: 40px; display: flex; align-items: center; justify-content: center; padding: 0 24px; border: 2px solid var(--goldline); border-radius: 12px; background: var(--goldbtn); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .55), inset 0 -3px 0 rgba(140, 84, 0, .25), 0 3px 0 var(--shade); }
+body .sia-snd-dlg .sia-snd-row { font-size: 15px; font-weight: 700; border-bottom: 1.5px solid var(--sunk); padding: 9px 2px; }
+body .sia-snd-seg { gap: 4px; padding: 3px; border-radius: 13px; background: var(--sunk); border: 2px solid var(--line); }
+body .sia-snd-seg button { min-height: 40px; min-width: 56px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--dim); font-weight: 700; font-size: 14.5px; }
+body .sia-snd-seg button.sel { background: linear-gradient(var(--raised), var(--t-reward)); color: var(--ink); box-shadow: inset 0 0 0 2px var(--gold), 0 2px 0 var(--shade); }
+body .sia-snd-close { min-height: 48px; font-weight: 700; font-size: 16px; color: var(--btnink); background: var(--goldbtn); border: 2px solid var(--goldline); border-radius: 13px; box-shadow: inset 0 2px 0 rgba(255, 255, 255, .55), inset 0 -3px 0 rgba(140, 84, 0, .28), 0 2px 0 var(--shade); }
+body .sia-snd-close:active { transform: translateY(2px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .4); }
+body .sia-rank .rh button { min-height: 40px; font-weight: 700; color: var(--ink); background: var(--raised); border: 2px solid var(--line2); border-radius: 13px; box-shadow: 0 2px 0 var(--shade); }
+body .sia-rank .tabs button, body .sia-rank .rh ~ div button { min-height: 40px; font-weight: 700; color: var(--ink); background: var(--raised); border: 2px solid var(--line2); border-radius: 12px; box-shadow: none; }
+body .sia-rank .tabs button.sel, body .sia-rank .rh ~ div button.sel { background: var(--t-reward); border-color: var(--gold); box-shadow: 0 0 0 1.5px var(--gold); }
+body .sia-rank .list { border-top: 2px solid var(--line); }
+body .sia-rank td { border-bottom: 1px solid var(--sunk); font-size: 15px; }
+body .sia-rank td.am { color: var(--goldink); font-weight: 700; }
+body .sia-rank td.am small, body .sia-rank td.nm small.ov, body .sia-rank .note, body .sia-rank .wk .last { color: var(--dim); font-weight: 400; }
+body .sia-rank td.sq img, body .sia-rank td.ch img { border-color: var(--line2); background: var(--well); }
+body .sia-rank tr.me { background: var(--t-reward); color: var(--ink); }
+body .sia-rank tr.me td.nm { color: var(--sky); }
+body .sia-rank .me-line { font-weight: 700; } body .sia-rank .me-line b { font-weight: 700; color: var(--goldink); }
+body .sia-rank .wk .left { background: var(--t-reward); border: 1.5px solid var(--gold); }

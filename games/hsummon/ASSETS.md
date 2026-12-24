@@ -7,19 +7,19 @@
 | 기사 10 · 보스 10 (단계별 그림, 4단계 각성, 뼈대) | `games/hduel/public/art/units`, `games/hduel/src/board/looks.ts`, `games/idle/public/art/rigs` |
 | 몬스터 18 의 1단계 (기본 · 치는 모습 · 맞는 모습) | `games/idle/public/art/mobs` |
 | 몬스터 18 의 2 · 3단계 36장, 천공의 성 3종 1 · 2 · 3단계 9장 | `public/art/units/<id>_<단계>.webp` (높이 256px, 오른쪽을 보는 전신, 투명 배경) |
-| 아이콘 35 · 키 그림 | `public/art/ui/<이름>.webp` (128px · 키 그림은 720×1080) — `looks.ts` 의 `UI`, `core.ts` 의 `icon()` 이 먼저 찾는다 |
+| 아이콘 35 · 키 그림 · 장비 뽑기 배너 · 상점 / 더보기 머리 그림 | `public/art/ui/<이름>.webp` (128px · 키 그림은 720×1080 · 배너 `gbanner` 720×480 · 머리 그림 `hd_shop` · `hd_more` 960×320) — `looks.ts` 의 `UI`, `core.ts` 의 `icon()` 이 먼저 찾는다. 키 그림만은 `KEY_PIC` (public 주소 그대로 — 불러오는 화면이 먼저 받는다) |
 | 전투 배경 | 지역 1 … 6: `games/idle/public/art/fields/<n>_{far,ground}.webp` · 천공의 성 · 탑: `games/hduel/public/art/fields/tower.webp` · 일일 던전: `games/idle/public/art/fields/dg_{0,1,2}.webp` |
 | 이펙트 · 그 밖의 아이콘 · 장비 · 글꼴 (틀은 그림이 아니라 `src/style.css` 의 CSS — 크림 테마) | `games/idle/public/art/{fx,icons,items}`, `games/idle/public/fonts`, 새 원소 아이콘 · 탑 문양은 `games/hduel/public/art/icons` |
 | 효과음 | `games/idle/public/sfx` |
-| 배경음 | `shared/audio/bgm/hsummon/{main,boss}.mp3` (해피듀얼 곡을 복사해 둔 것 — 새 곡으로 바꿔도 된다) |
-| 로비 카드 | `shared/images/card-hsummon.png` (`scripts/make-card.py`) |
+| 배경음 | `shared/audio/bgm/hsummon/{main,boss}.mp3` (해피듀얼 곡을 복사해 둔 것 — 새 곡으로 바꿔도 된다. 배경음은 주인이 직접 받아 넣는다: `shared/audio/bgm/README.md`) |
+| 로비 카드 | `shared/images/card-hsummon.png` (`scripts/make-card.py` — 낮 배경 키 그림의 가운데 띠 + 이름) |
 
-`looks.ts` 는 `public/art/units/<id>_<단계>.webp` 가 있으면 그 단계에 그것을 쓴다. 제 그림을 쓰는 단계에는 치는 · 맞는 모습이 따로 없다 (흔들림 · 번쩍임만).
+`looks.ts` 는 `public/art/units/<id>_<단계>.webp` 가 있으면 그 단계에 그것을 쓴다. 제 그림을 쓰는 단계에는 치는 · 맞는 모습이 따로 없다 — 대신 `scene.ts` 가 몸짓으로 보여 준다 (칠 때: 움츠렸다 늘어나며 달려들기, 맞을 때: 밀려나며 젖혀지고 하얗게 번쩍 → 붉게).
 
 ## 아직 없는 그림 (대신 쓰는 것)
 
-- 몬스터 2 · 3단계와 천공의 성 3종의 치는 · 맞는 모습 (지금은 기본 모습 하나로 움직인다).
-- 스토리 대화의 배경 그림 · 뽑기 연출 전용 그림은 없다 (창 · 카드 연출로 대신한다).
+- 몬스터 2 · 3단계와 천공의 성 3종의 치는 · 맞는 모습 (기본 모습 하나를 `scene.ts` 가 늘이고 · 밀고 · 물들여 움직인다 — 90장을 더 그리지 않기로 했다).
+- 스토리 대화의 배경은 그 지역의 전투 배경을 크림빛으로 씻어 쓴다 (`pop()` 의 `scene`). 뽑기 연출 전용 그림은 없다 (창 · 카드 연출로 대신한다).
 - 역할 · 능력치 · 전투 버튼 (자동 · 배속 · 소리) 은 아이콘으로 보여 준다 (아래 표의 뒤쪽 16개). 기본 공격 · 스킬 버튼의 그림과 체력 · 공격 능력치는 `games/idle` 의 것 (`skills/basic` · `icons/skill` · `icons/stat_vit` · `icons/stat_str`), 근접 역할은 `items/weapon` 을 쓴다.
 
 ## 그림 만들기 (Scenario)
@@ -29,8 +29,8 @@
 ### Scenario 설정
 
 - 프로젝트 ‘시아월드’ (팀 `team_NW5UT9Qv7gqJR9W7GnqqRoX2`, 프로젝트 `proj_NTX83ZFtxDSV8TvSrCYhdSjT`), 모델 `model_openai-gpt-image-2-5-sunburst`, 1024×1024, quality `medium`, background `transparent` (키 그림만 1024×1536 · `opaque`).
-- 값: 참고 그림이 있는 한 장 4 CU, 참고 그림 없는 아이콘 한 장 3 CU, 키 그림 5 CU. 한 번에 7장까지 돌릴 수 있다.
-- 2026-12-24 에 65장을 만들었고 242 CU 를 썼다 (몬스터 45장 180 · 아이콘 19장 57 · 키 그림 5). 같은 날 화면 손질 때 아이콘 16장 (48 CU) 을 더 만들고, 3단계 그림 2장 (불꽃 임프 · 미라, 8 CU) 을 옆모습으로 다시 뽑았다 (앞을 보고 있어서 — 전투에서 뒤집으면 어색했다). 모두 298 CU.
+- 값: 참고 그림이 있는 한 장 4 CU (같은 프롬프트로 두 장을 한 번에 뽑으면 7 CU), 참고 그림 없는 아이콘 한 장 3 CU, 키 그림 5 CU. 한 번에 7장까지 돌릴 수 있다.
+- 2026-12-24 에 65장을 만들었고 242 CU 를 썼다 (몬스터 45장 180 · 아이콘 19장 57 · 키 그림 5). 같은 날 화면 손질 때 아이콘 16장 (48 CU) 을 더 만들고, 3단계 그림 2장 (불꽃 임프 · 미라, 8 CU) 을 옆모습으로 다시 뽑았다 (앞을 보고 있어서 — 전투에서 뒤집으면 어색했다). 모두 298 CU. 그 뒤 크림 테마 손질 때 키 그림을 낮 배경으로 다시 그리고 (10 CU), 장비 뽑기 배너 · 상점 머리 그림 · 더보기 머리 그림을 두 장씩 뽑아 하나씩 골랐다 (21 CU) — 모두 329 CU.
 
 ### 프롬프트 틀
 
@@ -40,7 +40,8 @@
 - 3단계: `… The same creature as the reference image in its final evolved form: clearly grown up, large and imposing but still cute, [갑옷 · 왕관 등] and [제 원소의 기운] around it as an aura`
 - 천공의 성 1단계 (참고 그림은 원작 몬스터 둘, 그림체만): `cute 2D game monster in the exact same art style as the reference monsters (smooth clean lineart, soft cel shading, bright saturated colors, chibi proportions), [모습], … do not draw the reference monsters`. 2 · 3단계의 참고 그림은 그 몬스터의 1단계.
 - 아이콘 (참고 그림 없음): `game UI icon, glossy cartoon fantasy style, smooth clean lineart with a dark navy outline, soft cel shading, bright saturated colors: [물건], bold simple silhouette readable at very small size, single object, centered, filling the frame, transparent background, no text, no letters, no frame, no ground shadow`
-- 키 그림: 별이 뜬 남보라 밤하늘의 금빛 소환진에서 불 기사 · 킹 슬라임 · 슬라임 · 서리 드래곤이 튀어나오는 세로 그림, 아래 3분의 1은 구름과 하늘의 성 (글자 없음).
+- 키 그림: 별이 뜬 남보라 밤하늘의 금빛 소환진에서 불 기사 · 킹 슬라임 · 슬라임 · 서리 드래곤이 튀어나오는 세로 그림, 아래 3분의 1은 구름과 하늘의 성 (글자 없음). 지금 쓰는 것은 그것을 낮 하늘로 다시 그린 판.
+- 배너 · 머리 그림 (참고 그림은 낮 배경 키 그림 — 그림체 · 빛깔만, `opaque`, 글자 · 사람 없음): 처음에 `… in the exact same art style, palette and lighting as the reference image (cute anime fantasy game art, smooth clean lineart, soft cel shading, bright saturated colors, warm golden daylight, blue sky with cream clouds)` 를 두고 장면을 적는다. 머리 그림은 1536×512 로 뽑고 `Everything important sits in the central horizontal band … the top and bottom edges … can be cropped away` 를 붙인다 (화면에서는 17:4 로 잘린다). 배너는 1536×1024 에 `The bottom quarter of the picture is calm and simple` (이름 띠가 덮는다).
 
 원소의 기운: 물 = 물 고리, 바람 = 초록(눈) 바람, 자연 = 잎 · 꽃잎, 독 = 보라 포자 · 독, 땅 = 떠 있는 돌 · 모래, 어둠 = 보라 그림자, 번개 = 노란 번개, 빛 = 금빛 후광, 중력 = 보라 고리와 떠 있는 조각, 불 = 불길.
 
@@ -124,3 +125,13 @@
 ### 키 그림
 
 `public/art/ui/key.webp` — 불러오는 화면 (`#boot`) 과 뽑기 배너의 배경. 낮 배경판 `asset_aYHNtV2ShYTpqRR3cexNC2W8` (크림 테마에 맞춰 밤 배경판 `asset_U6z1b5jtSFJkuU6kvpvTz3pt` 을 참고 그림으로 다시 그림, 5 CU · 두 장 뽑아 10 CU) (참고 그림: 불 기사 `asset_kson47xM6hVrRzixcETWm7vZ`, 킹 슬라임 `asset_LMmYpa4YPwXVfG7iEsSYpbCt`, 서리 드래곤 `asset_t45fa5HJkRkdjQwsf3f82w2S`, 슬라임 `asset_zqFQN6fbeeT55s7Fb6CJNQYZ`). 로비 카드에는 쓰지 않았다.
+
+### 배너 · 머리 그림 (`public/art/ui`)
+
+원본 이름은 `gbanner.png` · `hd_shop.png` · `hd_more.png` (`make-art.py` 가 가로 720 / 960px WebP 로 줄인다).
+
+| 파일 | 쓰는 곳 | 그린 것 | asset (고른 것 · 안 쓴 것) |
+| --- | --- | --- | --- |
+| `gbanner.webp` | 뽑기 → 장비 배너 (`.gbanner.gear`, 캐릭터 배너와 같은 크기 · 아래 이름 띠) | 하늘 성의 밝은 대장간 · 보물 방, 금빛 소환진 위에 뜬 결정의 대검 · 수호 갑옷 · 날개 달린 반지 | `asset_i9szdCgJXJTVuKA9hnjBRk2o` · `asset_UX68EH2x5Lin9XyrY5gdhPtY` |
+| `hd_shop.webp` | 상점 머리 그림 (`.vhead`, 아래 띠에 해피코인 안내) | 하늘 섬의 줄무늬 차양 가게, 다이아가 가득한 보물 상자 둘 | `asset_SVuAa3wDYZ95ykS2BtneEtLb` · `asset_zmG8zm5pGJukLmXSbiJ3yUTE` |
+| `hd_more.webp` | 더보기 머리 그림 (`.vhead`) | 창가의 모험가 책상: 발자국 책 · 두루마리 · 금 트로피 · 봉인 편지 · 깃펜 · 메달 | `asset_QjMigvgCWTzKCPJ5DmEHE4vd` · `asset_bAU8GH3fhY8Q7GKgfFbwQLm3` |

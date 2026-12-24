@@ -69,14 +69,22 @@ let onClose: (() => void) | null = null;
 export function closePop(): void {
   overlay().classList.add('hidden');
   overlay().innerHTML = '';
+  setScene(overlay(), undefined);
   const f = onClose; onClose = null; f?.();
+}
+/** 창 뒤의 그림 (이야기 장면): 지역의 전투 배경을 크림빛으로 씻어 깐다. 없으면 여느 어두운 가림막 */
+function setScene(o: HTMLElement, bg: { far: string; ground?: string } | undefined): void {
+  o.classList.toggle('scene', !!bg);
+  if (bg) { o.style.setProperty('--far', `url("${bg.far}")`); o.style.setProperty('--ground', bg.ground ? `url("${bg.ground}")` : 'none'); }
+  else { o.style.removeProperty('--far'); o.style.removeProperty('--ground'); }
 }
 /** 창의 빛깔: 보상 gold · 뽑기 purple · 성장 green · 전투 red · 그 밖 (없음) */
 export type Tint = '' | 'gold' | 'purple' | 'green' | 'red' | 'blue';
 /** 창 하나를 띄운다. data-close 가 달린 것을 누르면 닫힌다 (잠근 창이 아니면 오른쪽 위에 닫기 단추가 붙는다). wide = 긴 목록용 */
-export function pop(html: string, opts: { wide?: boolean; lock?: boolean; closed?: () => void; tint?: Tint } = {}): HTMLElement {
+export function pop(html: string, opts: { wide?: boolean; lock?: boolean; closed?: () => void; tint?: Tint; scene?: { far: string; ground?: string } } = {}): HTMLElement {
   const o = overlay();
   onClose = null;
+  setScene(o, opts.scene);
   // 새로 뜨는 창만 탄성 있게 튀어나온다 (같은 창을 다시 그릴 때는 가만히). 다시 그릴 때는 읽던 자리를 지킨다
   const fresh = o.classList.contains('hidden');
   const top = fresh ? 0 : o.querySelector('.popin')?.scrollTop ?? 0;
@@ -99,7 +107,7 @@ export const popOpen = (): boolean => !overlay().classList.contains('hidden');
 export function confirmPop(head: string, body: string, yes: string): Promise<boolean> {
   return new Promise((ok) => {
     let done = false;
-    const p = pop(`${title(head)}<div class="cbody">${body}</div><div class="two"><button class="btn gold" id="yes" type="button">${yes}</button><button class="btn" data-close type="button">취소</button></div>`, { closed: () => { if (!done) ok(false); } });
+    const p = pop(`${title(head)}<div class="cbody">${body}</div><div class="two"><button class="btn gold" id="yes" type="button">${yes}</button><button class="btn quiet" data-close type="button">취소</button></div>`, { closed: () => { if (!done) ok(false); } });
     $('#yes', p).onclick = () => { done = true; closePop(); ok(true); };
   });
 }

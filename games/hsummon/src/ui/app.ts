@@ -7,7 +7,7 @@ import {
   dgMax, dgOpen, dgOpenToday, dots, gearOpen, isWeekend, specOf, stageOpen, subOn, sweepMax, teamSpecs, towerOpen, towerWeekDia, type Pull,
 } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { LOCAL_MODE } from '../net/local';
-import { ELEM_CSS, UI, bgOf, faceOf } from '../battle/looks';
+import { ELEM_CSS, KEY_PIC, UI, bgOf, faceOf } from '../battle/looks';
 import { $, calm, CUR, G, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStatHtml, gotToast, gradeName, gearGradeName, hideToast, ic, icon, num, onSeg, pop, rewardTiles, roleTag, seg, showToast, strongIcons, title, type Deps } from './core';
 import { SETTINGS, setSetting } from '../settings';
 import { bindTapSpark, confetti, roll, shakeApp } from './fx';
@@ -118,7 +118,13 @@ function sweepPop(id: number): void {
   $('#back', p).onclick = () => prep('stage', id);
   for (const b of p.querySelectorAll<HTMLElement>('[data-sw]')) b.onclick = async () => { const r = await call('sweep', [id, Number(b.dataset.sw)]); if (r) gotToast(r.out.reward as never); sweepPop(id); };
   const buy = p.querySelector<HTMLElement>('#swBuy');
-  if (buy) buy.onclick = async () => { await call('sweepBuy'); sweepPop(id); };
+  // 다이아를 쓰는 일이라 한 번 묻는다 (상점의 구매 확인과 같은 꼴: 무엇을 · 값 · 가진 것)
+  if (buy) buy.onclick = async () => {
+    if (G.s.dia < K.sweepBuyDia) return showToast('다이아가 부족해요');
+    const yes = await confirmPop('소탕 횟수', `<div class="buyline">${ic('sweep')}<b>+${K.sweepBuyN}회</b></div><p class="pay">${cur('dia', K.sweepBuyDia)}<small>가진 것 ${num(G.s.dia)}</small></p>`, '사기');
+    if (yes) await call('sweepBuy');
+    sweepPop(id);
+  };
 }
 function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
   const s = G.s, t = G.d.api.now();
@@ -290,15 +296,17 @@ function drawGacha(v: HTMLElement): void {
   const up = pickupOf(s.week);
   const gOpen = gearOpen(s);
   const k = gachaTab === 'g' ? 'g' : 'c';
-  const picks = [s.pickC ? `<button class="btn" type="button" data-pick="c">${ic('hsel')}전설 보스 선택 ×${s.pickC}</button>` : '', s.hsel ? `<button class="btn" type="button" data-pick="h">${ic('hsel')}영웅 선택 ×${s.hsel}</button>` : '', s.pickG ? `<button class="btn" type="button" data-pick="g">${ic('hsel')}전설 장비 선택 ×${s.pickG}</button>` : ''].join('');
+  // 받아 둔 선택권: 한 줄에 나란히 (받을 것이 있다는 금빛 테두리) — 뽑기 버튼을 아래로 밀어내지 않게 짧게 적는다
+  const pickb = (k: string, n: number, short: string, full: string): string => (n ? `<button class="btn quiet pickb" type="button" data-pick="${k}" aria-label="${full} ${n}장">${ic('hsel')}<span>${short}</span><b>×${n}</b></button>` : '');
+  const picks = pickb('c', s.pickC, '보스', '전설 보스 선택권') + pickb('h', s.hsel, '영웅', '영웅 선택권') + pickb('g', s.pickG, '장비', '전설 장비 선택권');
   const rchips = (a: [string, number][]): string => `<div class="rchips">${a.map(([n, x], i) => `<span class="rchip g${2 - i}">${n} <b>${x}%</b></span>`).join('')}<button class="ibtn" type="button" id="ratesBtn" aria-label="확률 보기"><i class="info">i</i>확률</button></div>`;
   const cost = k === 'c' ? K.pullC : K.pullG, tk = k === 'c' ? s.tc : s.tg, pity = k === 'c' ? s.pc : s.pg, max = k === 'c' ? K.pityC : K.pityG;
   const free = k === 'c' && !s.free10;
   const legend = GEARS.filter((g) => g.grade === 2).slice(0, 3);
   const banner = k === 'c'
-    ? `<div class="gbanner" style="--el:${ELEM_CSS[CHAR[up].elem]};background-image:url('${UI.key ?? ''}')"><i class="glow"></i><img class="gch" alt="" src="${faceOf(up)}" />
+    ? `<div class="gbanner" style="--el:${ELEM_CSS[CHAR[up].elem]};background-image:url('${KEY_PIC}')"><i class="glow"></i><img class="gch" alt="" src="${faceOf(up)}" />
         <div class="gt"><span class="rib">PICK UP</span><b>${CHAR[up].name}</b><small>${elDot(CHAR[up].elem)}전설이 나오면 절반은 이 보스</small></div></div>`
-    : `<div class="gbanner gear" style="--el:#7fd4ff"><i class="glow"></i><span class="gitems">${legend.map((g, i) => `<img alt="" src="${icon(g.art)}" style="animation-delay:${-i * 0.8}s" />`).join('')}</span>
+    : `<div class="gbanner gear" style="--el:#e0a020;background-image:url('${UI.gbanner ?? ''}')">
         <div class="gt"><span class="rib">전설 장비</span><b>${legend.map((g) => g.name).slice(0, 1).join('')} 외</b></div></div>`;
   const body = k === 'g' && !gOpen ? `<p class="locknote">${lockIc()}1-${K.gearOpen} 클리어 뒤 열려요</p>` : `
     ${k === 'c' ? rchips([['전설', K.rateBoss / 100], ['영웅', K.rateKnight / 100], ['일반', 100 - K.rateBoss / 100 - K.rateKnight / 100]]) : rchips([['전설', K.rateGL / 100], ['희귀', K.rateGR / 100], ['일반', 100 - K.rateGL / 100 - K.rateGR / 100]])}
@@ -306,7 +314,7 @@ function drawGacha(v: HTMLElement): void {
     ${free ? '<button class="btn gold big" id="free10" type="button">처음 10번 무료!</button>' : ''}
     <div class="two pulls"><button class="btn${free ? '' : ' gold'} pullb" type="button" data-pull="${k}:10:0"><em class="sure">${k === 'c' ? '영웅' : '희귀'} 이상 1 확정</em><b>×10</b>${cur('dia', cost * 10)}</button><button class="btn pullb" type="button" data-pull="${k}:1:0"><b>×1</b>${cur('dia', cost)}</button></div>
     ${tk ? `<div class="two"><button class="btn quiet" type="button" data-pull="${k}:10:1"${tk < 10 ? ' disabled' : ''}>${cur(k === 'c' ? 'tc' : 'tg', '×10')}</button><button class="btn quiet" type="button" data-pull="${k}:1:1">${cur(k === 'c' ? 'tc' : 'tg', '×1')}<small>${tk}장</small></button></div>` : ''}`;
-  v.innerHTML = `${seg('ga', [['c', '캐릭터', 'tc'], ['g', '장비', 'tg']], k)}${banner}${picks ? `<div class="col">${picks}</div>` : ''}${body}`;
+  v.innerHTML = `${seg('ga', [['c', '캐릭터', 'tc'], ['g', '장비', 'tg']], k)}${banner}${picks ? `<div class="pickrow">${picks}</div>` : ''}${body}`;
   onSeg(v, 'ga', (id) => { gachaTab = id; v.scrollTop = 0; draw(); });
   const rb = v.querySelector<HTMLElement>('#ratesBtn');
   if (rb) rb.onclick = () => ratesPop(k);
@@ -345,7 +353,8 @@ function drawShop(v: HTMLElement): void {
       : `${s.pkg ? '' : `<div class="pcard wide pkg"><span class="rib">첫 구매 · 한 번만</span><img class="pimg" alt="" src="${CUR.hsel.img}" /><div class="pkw"><b class="pn">모험가 패키지</b>${BODY.pkg}</div>${price('pkg', K.pkgFirst.coin)}</div>`}
         <div class="pgrid">${K.diaPacks.map((p, i) => card('dia' + i, 'dia', icon('dia_' + (i + 1)), cur('dia', p[1]), p[1] > p[0] ? `<span class="bonus">+${p[1] - p[0]} 보너스</span>` : '<span class="bonus none"></span>', p[0], '', i === bestI && p[1] > p[0] ? 'BEST' : '')).join('')}</div>
         ${s.pkg ? `<p class="shopnote">모험가 패키지: 구매함</p>` : ''}`;
-  v.innerHTML = `${seg('sh', [['dia', '다이아', 'dia'], ['sub', '월정액', 'sub_n'], ['pass', '패스', 'pass']], shopTab)}<p class="shopnote">${ic('happycoin')}해피코인으로 사요 · 이 게임에서는 얻을 수 없어요</p>${list}`;
+  // 머리 그림 (누를 수 없다) 아래 띠에 안내 한 줄
+  v.innerHTML = `<div class="vhead" style="background-image:url('${UI.hd_shop ?? ''}')"><p class="shopnote">${ic('happycoin')}해피코인으로 사요 · 이 게임에서는 얻을 수 없어요</p></div>${seg('sh', [['dia', '다이아', 'dia'], ['sub', '월정액', 'sub_n'], ['pass', '패스', 'pass']], shopTab)}${list}`;
   onSeg(v, 'sh', (id) => { shopTab = id; v.scrollTop = 0; draw(); });
   for (const b of v.querySelectorAll<HTMLElement>('[data-buy]')) b.onclick = () => {
     const id = b.dataset.buy!;

@@ -3,14 +3,12 @@ import { LOCAL_MODE } from './net/local';
 import { ApiError, getApi, type Reply } from './net/api';
 import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from './net/world';
 import { showToast, startUi } from './ui/app';
-import { UI } from './battle/looks';
 
 const boot = document.querySelector<HTMLElement>('#boot')!;
-if (UI.key) boot.style.setProperty('--key', `url("${UI.key}")`); // 불러오는 동안의 키 그림 (ASSETS.md)
 function failed(msg: string): void {
   boot.classList.remove('hidden');
   document.querySelector('#app')!.classList.add('hidden');
-  boot.innerHTML = `<div>${msg}<br/><button class="btn gold" id="retry" type="button">다시 시도</button><a class="btn" href="${worldHome()}">로비로</a></div>`;
+  boot.innerHTML = `<div class="bootbox"><span>${msg}</span><span><button class="btn gold" id="retry" type="button">다시 시도</button><a class="btn quiet" href="${worldHome()}">로비로</a></span></div>`;
   boot.querySelector('#retry')!.addEventListener('click', () => location.reload());
 }
 

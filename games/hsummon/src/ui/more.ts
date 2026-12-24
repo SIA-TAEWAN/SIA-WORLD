@@ -5,7 +5,7 @@ import {
 } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { LOCAL_MODE } from '../net/local';
 import { $, CUR, G, call, charCard, cur, elDot, esc, flash, gotToast, ic, icon, num, onSeg, pop, rewardHtml, rewardTiles, seg, showToast, title } from './core';
-import { bgOf } from '../battle/looks';
+import { UI, bgOf } from '../battle/looks';
 import { playStory } from './fight';
 import { SETTINGS, setSetting, type Settings } from '../settings';
 
@@ -173,7 +173,7 @@ export function drawMore(v: HTMLElement): void {
   const s = G.s, d = dots(s, G.d.api.now());
   const nb = newbieDay(s, G.d.api.now()) <= K.newbieDays && s.nb.length < 7;
   const item = (id: string, img: string, name: string, badge = '', dot = false, cls = ''): string => `<button class="tile ${cls}${dot ? ' ready' : ''}" type="button" id="${id}"><img alt="" src="${img}" /><b>${name}</b>${badge ? `<small>${badge}</small>` : ''}${dot ? '<i class="dot"></i>' : ''}</button>`;
-  v.innerHTML = `<div class="tiles">${[
+  v.innerHTML = `<div class="vhead" aria-hidden="true" style="background-image:url('${UI.hd_more ?? ''}')"></div><div class="tiles">${[
     item('mMission', icon('quest'), '미션', '', d.mission, 'gold'),
     nb ? item('mNewbie', icon('new'), '신규 7일', '', d.newbie, 'green') : '',
     item('mPass', icon('pass'), '시즌 패스', 'Lv.' + passLevel(s), d.pass, 'gold'),
