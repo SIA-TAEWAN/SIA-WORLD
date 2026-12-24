@@ -1975,12 +1975,13 @@ export class GameScene extends Phaser.Scene {
       this.tweens.add({ targets: v.rig, y: v.rig.y - 16, duration: 170, ease: 'Quad.easeOut', yoyo: true, repeat: 2, delay: 120 + i * 90 });
       for (let b = 0; b < 3; b++) {
         this.time.delayedCall(150 + b * 330 + i * 90, () => {
-          this.puff(v.x, v.y - 46, cols[(b + i) % cols.length], 6);
+          this.puff(v.x, v.y - 64, cols[(b + i) % cols.length], 6);
           for (let k = 0; k < 7; k++) {
             const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
-            const d = 40 + Math.random() * 50;
-            const st = this.add.image(v.x, v.y - 40, 'fx-star').setDepth(41).setTint(cols[k % cols.length]).setScale(0.2 + Math.random() * 0.25);
-            this.tweens.add({ targets: st, x: v.x + Math.cos(a) * d, y: v.y - 40 + Math.sin(a) * d, angle: (Math.random() - 0.5) * 240, alpha: 0, duration: 620 + Math.random() * 260, ease: 'Cubic.easeOut', onComplete: () => st.destroy() });
+            const d = 50 + Math.random() * 60;
+            // 이름표(탱크 위 ~50px)에 가리지 않게 그 위에서, 눈에 띄는 크기로
+            const st = this.add.image(v.x, v.y - 58, 'fx-star').setDepth(41).setTint(cols[k % cols.length]).setScale(0.45 + Math.random() * 0.4);
+            this.tweens.add({ targets: st, x: v.x + Math.cos(a) * d, y: v.y - 58 + Math.sin(a) * d, angle: (Math.random() - 0.5) * 240, alpha: 0, duration: 620 + Math.random() * 260, ease: 'Cubic.easeOut', onComplete: () => st.destroy() });
           }
         });
       }
