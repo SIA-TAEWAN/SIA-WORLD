@@ -112,6 +112,43 @@ export function startUi(o: UiOptions): void {
       onClick?.(t);
     };
   };
+  const calm = (): boolean => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  /** 색종이 (이긴 판): 화면 위에서 흩날리다 스스로 사라진다 */
+  function confetti(n = 34): void {
+    if (calm()) return;
+    const box = document.createElement('div');
+    box.className = 'confetti';
+    const colors = ['#ffd766', '#7fd4ff', '#ff8fa3', '#7de08a', '#c9a6ff', '#ffffff'];
+    for (let i = 0; i < n; i++) {
+      const c = document.createElement('i');
+      c.style.cssText = `left:${Math.random() * 100}%;background:${colors[i % colors.length]};--dx:${(Math.random() - 0.5) * 120}px;--r:${(Math.random() - 0.5) * 900}deg;animation-delay:${Math.random() * 0.5}s;animation-duration:${1.5 + Math.random() * 0.9}s`;
+      box.appendChild(c);
+    }
+    document.body.appendChild(box);
+    window.setTimeout(() => box.remove(), 3200);
+  }
+  /** 숫자가 from → to 로 올라간다 (화면 글자만) */
+  function countUp(el: HTMLElement | null, from: number, to: number, ms = 800): void {
+    if (!el) return;
+    if (calm() || from === to) { el.textContent = to.toLocaleString('ko-KR'); return; }
+    const t0 = performance.now();
+    const tick = (now: number): void => {
+      if (!el.isConnected) return;
+      const k = Math.min(1, (now - t0) / ms);
+      el.textContent = Math.round(from + (to - from) * (1 - (1 - k) * (1 - k))).toLocaleString('ko-KR');
+      if (k < 1) requestAnimationFrame(tick);
+    };
+    el.textContent = from.toLocaleString('ko-KR');
+    requestAnimationFrame(tick);
+  }
+  /** 라운드 결과를 전장 위에 크게 */
+  function roundBanner(w: number): void {
+    const el = document.createElement('div');
+    el.className = `rbanner ${w === 0 ? 'win' : w === 1 ? 'lose' : ''}`;
+    el.innerHTML = `<i></i><b>${w === 0 ? '라운드 승리!' : w === 1 ? '라운드 패배' : '무승부'}</b>`;
+    $('stage').appendChild(el);
+    window.setTimeout(() => el.remove(), 1150);
+  }
   const closePop = (): void => { overlay.classList.add('hidden'); overlay.innerHTML = ''; overlay.onclick = null; };
 
   // ---------- 덱 짜기 ----------
@@ -203,7 +240,8 @@ export function startUi(o: UiOptions): void {
     sfx,
   });
   const show = (id: 'home' | 'match'): void => { $('home').classList.toggle('hidden', id !== 'home'); $('match').classList.toggle('hidden', id !== 'match'); };
-  const hearts = (n: number) => '♥'.repeat(Math.max(0, n)) + `<s>${'♥'.repeat(K.hearts - Math.max(0, n))}</s>`;
+  /** brk = 방금 하나 잃었다: 그 하트가 깨진다 */
+  const hearts = (n: number, brk = false) => { const lost = K.hearts - Math.max(0, n); return '♥'.repeat(Math.max(0, n)) + (brk && lost > 0 ? '<s class="brk">♥</s>' : '') + `<s>${'♥'.repeat(brk && lost > 0 ? lost - 1 : lost)}</s>`; };
 
   async function startMatch(): Promise<void> {
     if (busy) return;
@@ -261,11 +299,11 @@ export function startUi(o: UiOptions): void {
   let fighting = false;
   /** 진 다음 라운드: 마나 막대에 역전 마나를 한 번 띄운다 */
   let comebackPop = false;
-  function renderBars(): void {
+  function renderBars(lost = -1): void {
     const m = match!;
     $('roundText').textContent = `라운드 ${m.phase === 'over' ? m.history.length : m.round}`;
-    $('myHearts').innerHTML = hearts(m.sides[0].hearts);
-    $('oppHearts').innerHTML = hearts(m.sides[1].hearts);
+    $('myHearts').innerHTML = hearts(m.sides[0].hearts, lost === 0);
+    $('oppHearts').innerHTML = hearts(m.sides[1].hearts, lost === 1);
   }
   function renderPrep(): void {
     const m = match!;
@@ -373,11 +411,13 @@ export function startUi(o: UiOptions): void {
     if (!play) return;
     log.push(input);
     lastWinner = play.result.winner;
-    renderBars();
     const w = lastWinner;
+    renderBars(w === 0 ? 1 : w === 1 ? 0 : -1);
+    roundBanner(w);
     comebackPop = w === 1 && m.phase !== 'over';
     sfx(w === 0 ? 'levelup' : 'hurt');
-    showToast(w === 0 ? `라운드 승리! 상대 ♥ −1` : w === 1 ? (m.phase === 'over' ? '라운드 패배… 내 ♥ −1' : `라운드 패배 · 다음 마나 +${K.comeback}`) : '비겼어요', 1300);
+    // 승패는 전장 위의 큰 글자가 알린다. 아래 알림은 그 결과만
+    if (w === 0 || w === 1) showToast(w === 0 ? '상대 ♥ −1' : m.phase === 'over' ? '내 ♥ −1' : `내 ♥ −1 · 다음 마나 +${K.comeback}`, 1300);
     window.setTimeout(() => {
       if (match !== m) return;
       if (m.phase === 'over') return void finish();
@@ -405,8 +445,14 @@ export function startUi(o: UiOptions): void {
     const r = run!;
     busy = true;
     const crew = `<div class="crew ${m.winner === 0 ? 'win' : m.winner === 1 ? 'lose' : ''}">${m.sides[0].deck.map((u, i) => `<img alt="" src="${faceOf(u)}" style="--i:${i}" />`).join('')}</div>`;
+    const won = m.winner === 0;
+    /** 이긴 판: 창 뒤에서 도는 빛살 (창 밖에 둔다: 창은 넘치는 것을 자른다) */
+    const rays = (): void => { if (won) overlay.insertAdjacentHTML('afterbegin', '<i class="rays"></i>'); };
+    const ratingFrom = profile.rating;
     const title = (m.winner === 0 ? '<div class="bigt win">승리!</div>' : m.winner === 1 ? '<div class="bigt lose">패배</div>' : '<div class="bigt">무승부</div>') + crew;
     pop(`${title}<p><small>기록하는 중…</small></p>`);
+    rays();
+    if (won) confetti();
     let res: Finished | null = null;
     let err: unknown = null;
     keep(r, log);
@@ -427,7 +473,7 @@ export function startUi(o: UiOptions): void {
     if (res) {
       profile = res.profile;
       if (res.gotCoin) { lines.push(`<img alt="" src="${ICON.happycoin}" style="width:22px;height:22px;vertical-align:-5px" /> 해피코인 +1`); sfx('coin'); }
-      if (res.delta) lines.push(`랭킹 점수 ${res.delta > 0 ? '+' : ''}${res.delta} → ${profile.rating.toLocaleString('ko-KR')}점`);
+      if (res.delta) lines.push(`랭킹 점수 ${res.delta > 0 ? '+' : ''}${res.delta} → <b id="ratingNum">${profile.rating.toLocaleString('ko-KR')}</b>점`);
       if (!res.counted) lines.push('<small>연습 판</small>');
       else if (profile.nextPick !== null && !profile.offer) lines.push(`<small>새 유닛까지 ${Math.max(profile.nextPick, 0)}승</small>`);
     } else if (recorded) { /* 다시 보낸 기록: 따로 알리지 않는다 */ }
@@ -443,6 +489,10 @@ export function startUi(o: UiOptions): void {
       renderHome();
       if (profile.offer) pickUnit();
     });
+    // 같은 창의 내용만 바뀐 것: 다시 튀어나오지 않게. 랭킹 점수는 올라가며 센다
+    overlay.querySelector('.pop')?.classList.add('still');
+    rays();
+    if (res?.delta) countUp(document.getElementById('ratingNum'), ratingFrom, profile.rating);
     if (err instanceof ApiError && err.message === 'need login') o.needLogin();
   }
   function pickUnit(): void {

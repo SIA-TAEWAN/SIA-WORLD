@@ -58,6 +58,9 @@ function cellOf(meta: FoeSheet, names: string[], i: number): number {
   return 0;
 }
 /** 시트 한 칸: (x, y) = 발 가운데, h = 그릴 키, face 1 = 오른쪽 (시트는 왼쪽을 봄) */
+/** 움직임 줄이기를 켠 기기: 새로 넣은 흔들림 · 번쩍임을 뺀다 */
+const CALM = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
 export function drawSheetCell(ctx: CanvasRenderingContext2D, sh: Sheet, cell: number, x: number, y: number, h: number, face: number, flash = 0): boolean {
   if (!sh.img) return false;
   const m = sh.meta;
@@ -230,6 +233,8 @@ export class Scene {
         this.burst(e.x, e.y - 16, 12, '#B388FF', 'smoke');
         this.burst(e.x, e.y - 16, 8, '#FFE066', 'spark');
         if (e.score) this.text(e.x, e.y - 40, `+${e.score}`, '#FFE066');
+        // 덩치 큰 요괴 (체력 3 이상 · 점수 250 이상): 고리가 퍼지고 화면이 살짝 흔들린다
+        if (!CALM && FOES.some(d => d.id === e.foe && (d.hp >= 3 || d.score >= 250))) { this.ring(e.x, e.y - 16, 44, '#FFE066'); this.burst(e.x, e.y - 16, 8, '#FFFFFF', 'shard'); this.shakeBy(4); }
         break;
       case 'block': this.burst(e.x, e.y, 8, '#FFFFFF', 'spark'); this.ring(e.x, e.y, 18, '#FFE066'); break;
       case 'boom': this.fx('boom', e.x, e.y + 10, { scale: Math.max(0.45, Math.min(1.4, e.r / 45)) }); this.ring(e.x, e.y - 6, Math.max(18, e.r), '#FFB24D'); this.burst(e.x, e.y - 8, 12, '#FF9A2E', 'spark'); this.shakeBy(e.r > 30 ? 6 : 2); break;
@@ -243,7 +248,7 @@ export class Scene {
       case 'item': this.fx('collect', e.x, e.y + 4, { scale: 1 }); if (e.score) this.text(e.x, e.y - 30, `+${e.score}`, '#FFE066'); this.burst(e.x, e.y - 12, 8, '#FFF4C2', 'spark'); break;
       case 'bubble': this.ring(s.x / SUB, s.y / SUB - 22, 34, '#9FD6FF'); break;
       case 'bubblePop': this.popBubble(s.x / SUB, s.y / SUB - 22); break;
-      case 'lvUp': this.fx('heal', s.x / SUB, s.y / SUB, { scale: 1.3, follow: true }); this.ring(s.x / SUB, s.y / SUB - 22, 40, '#FFD34D'); this.burst(s.x / SUB, s.y / SUB - 24, 14, '#FFD34D', 'spark'); break;
+      case 'lvUp': this.fx('heal', s.x / SUB, s.y / SUB, { scale: 1.3, follow: true }); this.ring(s.x / SUB, s.y / SUB - 22, 40, '#FFD34D'); this.burst(s.x / SUB, s.y / SUB - 24, 14, '#FFD34D', 'spark'); if (!CALM) { this.flash('#FFE9A3', 0.22); this.ring(s.x / SUB, s.y / SUB - 22, 80, '#FFF4C2'); } break;
       case 'transform': case 'untransform': this.burst(s.x / SUB, s.y / SUB - 16, 16, '#FF8FB1', 'smoke'); break;
       case 'die':
         this.fx('crit', e.x, e.y - 20, { center: true, scale: 0.9 });
@@ -277,7 +282,17 @@ export class Scene {
       }
       case 'key': this.burst(e.x, e.y, 14, '#FFD34D', 'spark'); break;
       case 'keyGet': this.fx('collect', s.x / SUB, s.y / SUB, { scale: 1.1, follow: true }); this.ring(s.x / SUB, s.y / SUB - 22, 46, '#FFD34D'); break;
-      case 'clear': this.flash('#FFF4C2', 0.5); this.fx('confetti', s.x / SUB, s.y / SUB - 60, { scale: 1.4 }); break;
+      case 'clear': {
+        const cx = s.x / SUB, cy = s.y / SUB;
+        this.flash('#FFF4C2', 0.5); this.fx('confetti', cx, cy - 60, { scale: 1.4 });
+        // 색종이를 더: 양옆 · 위에서도 터지고 색 조각이 흩날린다
+        if (!CALM) {
+          for (const [dx, dy, sc] of [[-170, -100, 1.1], [170, -110, 1.2], [-70, -180, 1], [80, -190, 1.05]]) this.fx('confetti', cx + dx, cy + dy, { scale: sc });
+          for (const col of ['#FFD34D', '#FF8FB1', '#7FD4FF', '#8FE08A', '#FFFFFF']) this.burst(cx, cy - 60, 9, col, 'shard');
+          this.ring(cx, cy - 30, 80, '#FFE066');
+        }
+        break;
+      }
       default: break;
     }
   }

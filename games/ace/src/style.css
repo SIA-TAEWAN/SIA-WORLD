@@ -159,3 +159,11 @@ button { font: inherit; color: inherit; }
 .pop .goal { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; text-align: left; }
 .pop .goal img { width: 36px; height: 36px; border-radius: 50%; background: var(--white); border: 2px solid var(--outline); flex: none; }
 .intro b[data-bomb-where], .coach-card b[data-bomb-where] { font-weight: normal; color: var(--primary-deep); }
+/* 연출: HUD 숫자가 바뀌면 통 튀고, 스테이지 클리어에 색종이 (한 번만 도는 움직임 — 가벼운 화면에서는 코드가 넣지 않는다) */
+#score.bump, #power.bump, #bombs.bump { animation: hudbump .26s ease-out; }
+#power { display: inline-block; }
+@keyframes hudbump { 35% { transform: scale(1.3); filter: brightness(1.25); } }
+.confetti { position: absolute; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; }
+.confetti i { position: absolute; top: -16px; width: 9px; height: 14px; border-radius: 2px; animation: confall 2s ease-in both; }
+@keyframes confall { from { transform: translate(0, 0) rotate(0); opacity: 1; } 85% { opacity: 1; } to { transform: translate(var(--dx), 105vh) rotate(var(--r)); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #score.bump, #power.bump, #bombs.bump { animation: none; } .confetti { display: none; } }

@@ -67,6 +67,7 @@ export class Play {
   private lastSec = -1;
   private off: (() => void)[] = [];
   private hudKey = '';
+  private shownScore = -1;
   private bossOn = false;
   /** 첫 판 안내 (1맵, 이 기기에서 한 번): [틱, 말] — 하나씩 보여 주고 다 보이면 GUIDE_KEY 에 적는다 */
   private guide: [number, string][] = [];
@@ -419,7 +420,13 @@ export class Play {
       $('hKey').classList.toggle('hidden', s.key !== 2);
       $('hBaby').classList.toggle('hidden', s.form !== 1);
     }
-    $('hScore').textContent = s.score.toLocaleString('ko-KR');
+    if (s.score !== this.shownScore) {
+      const el = $('hScore');
+      el.textContent = s.score.toLocaleString('ko-KR');
+      // 점수가 오르면 숫자가 통 튄다 (끝나는 움직임)
+      if (s.score > this.shownScore && this.shownScore >= 0) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+      this.shownScore = s.score;
+    }
     const tb = $('timeBox');
     $('hTime').textContent = fmtTime(s.timer);
     tb.classList.toggle('warn', s.timer <= TIME_WARN && !s.result);

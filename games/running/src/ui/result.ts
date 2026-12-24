@@ -57,7 +57,7 @@ export function showResult(race: RaceGame, results: RankedEntry[]) {
         !mine
           ? ''
           : mine.status === 'finish'
-              ? `내 기록 <b>${formatTime(mine.timeMs!)}</b>초 <span id="rec">${race.record ? '<span class="soft">기록 확인 중…</span>' : ''}</span>`
+              ? `내 기록 <b id="my-time">${formatTime(mine.timeMs!)}</b>초 <span id="rec">${race.record ? '<span class="soft">기록 확인 중…</span>' : ''}</span>`
               : mine.status === 'foul'
                 ? '실격! 출발! 이 뜬 뒤에 눌러요'
                 : `미완주 (${Math.floor(mine.x)}m)`
@@ -123,6 +123,22 @@ export function showResult(race: RaceGame, results: RankedEntry[]) {
       const tag = root.querySelector('.rrow.ghost .ghost-tag');
       if (tag) tag.textContent = `👻 ${ghostTag(ghostInfo, rank)}`;
     });
+  }
+
+  // 완주: 내 기록이 0 에서 올라가며 세어지고, 색종이가 조금 떨어진다 (개인 최고 · 오늘의 1위는 아래에서 더 많이)
+  if (raced && mine.status === 'finish' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    confetti($('#cheer'), 14, 0.2);
+    const el = root.querySelector<HTMLElement>('#my-time');
+    const to = mine.timeMs!;
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      if (!el || !el.isConnected) return;
+      const k = Math.min(1, (now - t0) / 800);
+      el.textContent = formatTime(to * (1 - (1 - k) * (1 - k)));
+      if (k < 1) requestAnimationFrame(tick);
+      else el.textContent = formatTime(to);
+    };
+    tick(t0);
   }
 
   // 순위 발표 소리 (한 줄씩)
@@ -253,13 +269,13 @@ function crownCut(root: HTMLElement, ghostSaved: Promise<boolean> | null) {
 }
 
 /** 색종이 (DESIGN.md: 승리 = 별·색종이) */
-function confetti(box: HTMLElement) {
+function confetti(box: HTMLElement, n = 36, delay = 0.9) {
   const cols = ['var(--primary)', 'var(--pink)', 'var(--team-a)', 'var(--win)', 'var(--white)'];
-  for (let i = 0; i < 36; i++) {
+  for (let i = 0; i < n; i++) {
     const el = document.createElement('i');
     el.style.left = `${Math.random() * 100}%`;
     el.style.background = cols[i % cols.length];
-    el.style.animationDelay = `${0.9 + Math.random() * 0.8}s`;
+    el.style.animationDelay = `${delay + Math.random() * 0.8}s`;
     el.style.animationDuration = `${1.8 + Math.random() * 1.4}s`;
     box.append(el);
   }

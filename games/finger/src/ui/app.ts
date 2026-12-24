@@ -127,10 +127,33 @@ const ballImg = (id: HeroId) =>
 /** 연 추가 대원이 바뀌었을 때 지금 화면을 다시 그린다 (파티 고르기 화면만 — 다른 화면은 다음에 열 때 반영) */
 let onOwnedChange: (() => void) | null = null;
 
+/** 지금 화면의 제목: 같은 화면을 다시 그릴 때(레벨 업 · 강화 뒤)는 들어오는 움직임을 다시 하지 않는다 */
+let screenTitle = '';
+
+/** 결과 창의 숫자 (data-count): 0 에서 그 값까지 올라간다. 화면 글자만 */
+function countUp(box: HTMLElement, ms = 700) {
+  const els = Array.from(box.querySelectorAll<HTMLElement>('[data-count]'));
+  if (!els.length || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const to = els.map((el) => Number(el.dataset.count) || 0);
+  els.forEach((el) => (el.textContent = '0'));
+  const t0 = performance.now() + 250;
+  const tick = (now: number) => {
+    if (!box.isConnected) return;
+    const k = Math.max(0, Math.min(1, (now - t0) / ms));
+    els.forEach((el, i) => (el.textContent = String(Math.round(to[i] * (1 - (1 - k) * (1 - k))))));
+    if (k < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+const cnt = (n: number) => `<span data-count="${n}">${n}</span>`;
+
 function screen(html: string, bg = '', backdrop = true): HTMLElement {
   onOwnedChange = null;
   const root = app();
-  root.innerHTML = `<div class="screen ${bg}${backdrop ? bgStyle(bg) : ''}">${html}</div>`;
+  const title = /<h[12][^>]*>(.*?)<\/h[12]>/.exec(html)?.[1] ?? '';
+  const same = title !== '' && title === screenTitle && !!root.querySelector(':scope > .screen');
+  screenTitle = title;
+  root.innerHTML = `<div class="screen ${same ? '' : 'enter '}${bg}${backdrop ? bgStyle(bg) : ''}">${html}</div>`;
   const el = root.firstElementChild as HTMLElement;
   soundButton(el);
   // 메뉴 화면은 모두 main (판 결과 창에서 메뉴·다시하기로 돌아오면 여기서 다시 main)
@@ -811,8 +834,8 @@ function showDailyResult(s: RunState, st: StageDef, c: DailyChallenge, out: Sent
       }
       <p class="center daily-line">${late ? '그날 오늘의 도전 정산이 끝나 기록되지 않았어요' : recorded ? (d!.improved ? (d!.first ? '오늘 첫 기록!' : '오늘 내 기록을 줄였어요!') : best != null ? `오늘 내 최고는 ${best}턴` : '') : ''}</p>
       <div class="rows">
-        ${r.cleared ? '' : `<div><span>쓴 턴</span><b>${r.turns}</b></div>`}
-        <div><span>쓰러뜨린 요괴</span><b>${r.kills}</b></div>
+        ${r.cleared ? '' : `<div><span>쓴 턴</span><b>${cnt(r.turns)}</b></div>`}
+        <div><span>쓰러뜨린 요괴</span><b>${cnt(r.kills)}</b></div>
         <div><span>쓰러진 대원</span><b>${r.fallen}</b></div>
         ${out.result?.siaCoin ? `<div><span>해피코인</span><b class="coin">+1</b></div>` : ''}
       </div>
@@ -825,6 +848,7 @@ function showDailyResult(s: RunState, st: StageDef, c: DailyChallenge, out: Sent
         <button class="btn" id="menu">오늘 순위 보기</button>
       </div></div>`;
   app().appendChild(box);
+  countUp(box);
   // "오늘 N위": 순위에 들어간 판이면 그날 순위를 받아 고친다 (실패하면 위 글 그대로)
   if (d && recorded)
     void dailyRanking(d.day).then((rk) => {
@@ -1232,10 +1256,10 @@ function showTowerResult(s: RunState, party: HeroId[], out: Sent) {
       <h2>${r.floors}층</h2>
       <p class="soft center">${why}${best ? ' · <b>새 기록!</b>' : profile.tower ? ` · 최고 ${profile.tower.floor}층` : ''}</p>
       <div class="rows">
-        <div><span>올라간 층</span><b>${r.floors}층</b></div>
-        <div><span>쓴 턴</span><b>${r.turns}</b></div>
-        <div><span>쓰러뜨린 요괴</span><b>${r.kills}</b></div>
-        ${res ? `<div><span>엽전</span><b class="coin">🪙 +${res.coins}</b></div>` : `<div><span>주운 엽전</span><b class="coin">🪙 ${r.coins}</b></div>`}
+        <div><span>올라간 층</span><b>${cnt(r.floors)}층</b></div>
+        <div><span>쓴 턴</span><b>${cnt(r.turns)}</b></div>
+        <div><span>쓰러뜨린 요괴</span><b>${cnt(r.kills)}</b></div>
+        ${res ? `<div><span>엽전</span><b class="coin">🪙 +${cnt(res.coins)}</b></div>` : `<div><span>주운 엽전</span><b class="coin">🪙 ${cnt(r.coins)}</b></div>`}
         ${res?.siaCoin ? `<div><span>해피코인</span><b class="coin">+1</b></div>` : ''}
       </div>
       <div class="party-mini">${party.map((id) => `<span><img src="${zodiacFaceUrl(id)}" alt="" />${HEROES[id].name}</span>`).join('')}</div>
@@ -1248,6 +1272,7 @@ function showTowerResult(s: RunState, party: HeroId[], out: Sent) {
         <button class="btn" id="menu">메뉴로</button>
       </div></div>`;
   app().appendChild(box);
+  countUp(box);
   // 다시하기: 시작이 실패하면 결과 창이 그대로 남는다 (지난 판은 startGame 이 시작에 성공할 때 닫는다)
   box.querySelector('#again')!.addEventListener('click', () => {
     play('click');
@@ -1287,9 +1312,9 @@ function showResult(s: RunState, st: StageDef, party: HeroId[], out: Sent) {
           : `<p class="soft center">웨이브 ${r.wave + 1}/${r.waves} 까지 갔어요${r.turns >= s.cfg.maxTurns ? ` (${s.cfg.maxTurns}턴을 다 썼어요)` : ''}</p>`
       }
       <div class="rows">
-        <div><span>쓴 턴</span><b>${r.turns}</b></div>
-        <div><span>쓰러뜨린 요괴</span><b>${r.kills}</b></div>
-        ${res ? `<div><span>엽전</span><b class="coin">🪙 +${res.coins}${res.first ? ' (첫 클리어)' : ''}</b></div>` : `<div><span>주운 엽전</span><b class="coin">🪙 ${r.coins}</b></div>`}
+        <div><span>쓴 턴</span><b>${cnt(r.turns)}</b></div>
+        <div><span>쓰러뜨린 요괴</span><b>${cnt(r.kills)}</b></div>
+        ${res ? `<div><span>엽전</span><b class="coin">🪙 +${cnt(res.coins)}${res.first ? ' (첫 클리어)' : ''}</b></div>` : `<div><span>주운 엽전</span><b class="coin">🪙 ${cnt(r.coins)}</b></div>`}
         ${res?.siaCoin ? `<div><span>해피코인</span><b class="coin">+1</b></div>` : ''}
       </div>
       <p class="soft center best-line">${bestText(st.id)}</p>
@@ -1305,6 +1330,7 @@ function showResult(s: RunState, st: StageDef, party: HeroId[], out: Sent) {
         <button class="btn" id="menu">메뉴로</button>
       </div></div>`;
   app().appendChild(box);
+  countUp(box);
   void refreshBests().then((ok) => {
     const el = box.querySelector<HTMLElement>('.best-line');
     if (ok && el && box.isConnected) el.innerHTML = bestText(st.id);
