@@ -1,18 +1,18 @@
-# SIA-WORLD 배경음 (BGM)
+# HAPPY WORLD 배경음 (BGM)
 
-Pixabay Music(https://pixabay.com/music/)에서 받은 MP3를 게임 폴더에 넣으세요.
-폴더 이름은 `games/` 아래 게임 폴더 이름과 같아요.
+Pixabay Music(https://pixabay.com/music/)에서 받은 MP3를 게임 폴더에 넣으세요. 곡은 주인이 직접 받아요 (코드로 내려받지 않아요).
+폴더 이름은 `games/` 아래 게임 폴더 이름과 같아요 (시아레이스 → `running`).
 
 - `main.mp3`: 메인 플레이
-- `boss.mp3`: 보스·긴장 장면 (없어도 됨)
+- `boss.mp3`: 보스·긴장 장면 (없어도 됨 — 없으면 `main.mp3` 가 나와요)
 - `common/`: 로비 `main.mp3`, 승리 `win.mp3`, 패배 `lose.mp3`
 
 | 폴더 | 게임 | 메인 검색어 | 보스 검색어 |
 |---|---|---|---|
 | common | 로비·승리·패배 공용 | lofi chill instrumental | victory fanfare instrumental / game over jingle instrumental |
 | tank | 시아탱크 | upbeat battle game instrumental | epic war drums instrumental |
-| matgo | 시아맞고 | korean traditional instrumental | asian tension instrumental |
-| casino | 시아카지노 | casino jazz instrumental | suspense jazz instrumental |
+| matgo | 시아맞고 (로비에서 숨김 · 별도 페이지 `cards/`) | korean traditional instrumental | asian tension instrumental |
+| casino | 시아카지노 (로비에서 숨김 · 별도 페이지 `cards/`) | casino jazz instrumental | suspense jazz instrumental |
 | running | 시아레이스 | running upbeat instrumental | race intense instrumental |
 | volleyball | 시아배구 | sports upbeat instrumental | final match intense instrumental |
 | survival | 시아서바이벌 | dark survival ambient instrumental | horror chase instrumental |
@@ -43,8 +43,9 @@ Pixabay Music(https://pixabay.com/music/)에서 받은 MP3를 게임 폴더에 �
 | wall | 시아벽바둑 | calm thinking board game instrumental | tense strategy countdown instrumental |
 | knights | 엘리멘탈 나이츠 | (게임 안에 음악이 들어 있음) | (없음) |
 | idle | 엘리멘탈 나이츠 키우기 | (원작 엘리멘탈 나이츠의 필드 곡) | (원작의 보스 곡) |
-| hduel | 해피듀얼 | (원작 엘리멘탈 나이츠의 필드 곡, idle 과 같은 파일) | (원작의 보스 곡, idle 과 같은 파일) |
+| hduel | 엘리멘탈 듀얼 | (원작 엘리멘탈 나이츠의 필드 곡, idle 과 같은 파일) | (원작의 보스 곡, idle 과 같은 파일) |
 | ace3d | 해피에이스 3D | 90s fighter jet rock synth instrumental | epic orchestral dogfight boss battle instrumental |
 | siege | 시아공성전 | asian fantasy march battle instrumental | epic taiko war drums instrumental |
 
-새 게임을 추가하면 이 표에 한 줄을 추가하고 폴더를 만들어 주세요.
+새 게임을 추가하면 이 표에 한 줄을 추가하고 폴더를 만들어 주세요 (`| <폴더> |` 로 시작하는 줄 — `scripts/check-games.mjs` 가 폴더와 이 줄을 확인해요). 순서와 안내 문구는 `docs/new-game.md` 5장.
+검색어는 모두 `instrumental` 로 끝나요.
