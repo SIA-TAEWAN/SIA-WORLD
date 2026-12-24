@@ -77,10 +77,12 @@ body::after{content:'';position:fixed;inset:-40px 0;z-index:-1;pointer-events:no
 @keyframes tipIn{from{opacity:0}}
 .ctrl{display:flex;gap:10px;justify-content:center;margin-top:14px}
 .ctrl .btn{flex:1 1 0;max-width:200px;font-size:17px;padding:6px 10px}
-.btn.nudge{background:linear-gradient(var(--primary-light),var(--primary));animation:beat 1s ease-in-out infinite}
-@keyframes beat{50%{transform:scale(1.05)}}
+.btn.nudge{position:relative;background:linear-gradient(var(--primary-light),var(--primary))}
+.btn.nudge::after{content:"";position:absolute;inset:-7px;border:3px solid var(--primary-deep);border-radius:20px;pointer-events:none;animation:beat 1s ease-in-out infinite}
+@keyframes beat{0%,100%{opacity:.25;transform:scale(.96)}50%{opacity:1;transform:scale(1.03)}}
 /* 넓은 화면에서는 바탕 그림(털실 뭉치) 위에 놓여서 알약 바탕을 깐다 */
 .keyhint{width:fit-content;margin:8px auto 0;padding:3px 12px;border-radius:999px;background:var(--dim);text-align:center;font-size:13px;color:var(--white)}
+@media (pointer:coarse){.keyhint{display:none}}
 #sab{position:fixed;left:0;bottom:0;width:1px;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none}
 /* popups */
 .overlay{position:fixed;inset:0;background:var(--dim);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10;animation:dimIn .18s ease-out}
@@ -116,7 +118,7 @@ body::after{content:'';position:fixed;inset:-40px 0;z-index:-1;pointer-events:no
 .confetti i{position:absolute;top:-14px;width:9px;height:13px;border-radius:2px;opacity:0;animation:confFall 1.8s cubic-bezier(.3,.6,.6,1) both}
 @keyframes confFall{0%{opacity:1;transform:translate(0,0) rotate(0)}85%{opacity:1}100%{opacity:0;transform:translate(var(--dx),100vh) rotate(var(--rot))}}
 @media (prefers-reduced-motion:reduce){.btn{transition:none}.overlay,.statbox b.bump,.pop.fresh h3,.pop.fresh .stats div,body::after{animation:none}.confetti{display:none}}
-@media (prefers-reduced-motion:reduce){.pop,.btn.nudge,.tip,.stucktip{animation:none}}
+@media (prefers-reduced-motion:reduce){.pop,.btn.nudge::after,.tip,.stucktip{animation:none}}
 /* 테마 창 */
 .btn.small{font-size:15px;min-height:40px;padding:4px 10px;border-radius:12px;box-shadow:0 3px 0 var(--ink);white-space:nowrap}
 .btn.small.primary{font-size:15px}
