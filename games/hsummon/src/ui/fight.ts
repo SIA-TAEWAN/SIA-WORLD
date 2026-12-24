@@ -4,7 +4,7 @@ import { Battle, needsTarget, type BU } from '../../../../supabase/functions/_sh
 import { fightOf, stageOpen, type Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { createBattleView, type BattleView } from '../battle/scene';
 import { bgOf, faceOf } from '../battle/looks';
-import { $, calm, G, call, closePop, confirmPop, esc, pop, rewardHtml, showToast, flash } from './core';
+import { $, calm, G, call, closePop, confirmPop, esc, pop, rewardTiles, showToast, flash } from './core';
 import { SETTINGS } from '../settings';
 import { ambient, bigText, confetti, shakeApp } from './fx';
 import { STORY } from './story';
@@ -28,7 +28,7 @@ export function playStory(i: number, force = false): Promise<void> {
       const l = lines[k];
       const who = l.who === 'me' ? G.s.starter || 'k_fire' : l.who === 'boss' ? region.boss : '';
       const p = pop(`<div class="story ${l.who}">${who ? `<img alt="" src="${faceOf(who)}" /><b>${CHAR[who].name}</b>` : `<b class="narr">${region.name}</b>`}<p>${esc(l.text)}</p></div>
-        <div class="two"><button class="btn gold" id="next" type="button">${k + 1 < lines.length ? '다음' : '확인'}</button><button class="btn" id="skip" type="button">건너뛰기</button></div>`, { lock: true });
+        <div class="two wide1"><button class="btn gold big" id="next" type="button">${k + 1 < lines.length ? '다음' : '확인'}</button><button class="btn big quiet" id="skip" type="button">건너뛰기</button></div><div class="sdots">${lines.map((_, j) => `<i class="${j <= k ? 'on' : ''}"></i>`).join('')}</div>`, { lock: true });
       $('#next', p).onclick = () => { if (++k < lines.length) draw(); else end(); };
       $('#skip', p).onclick = end;
     };
@@ -47,8 +47,9 @@ function cutin(u: BU, name: string): Promise<void> {
 
 function hud(b: Battle, title: string): void {
   $('#bName').textContent = title;
-  $('#bRound').textContent = '턴 ' + Math.min(b.round, b.roundLimit) + '/' + b.roundLimit;
-  $('#bWave').textContent = (b.wave + 1) + '/' + b.waveCount;
+  $('#bRound').textContent = Math.min(b.round, b.roundLimit) + '/' + b.roundLimit + '턴';
+  $('#bWave').innerHTML = Array.from({ length: b.waveCount }, (_, i) => `<i class="${i < b.wave ? 'done' : i === b.wave ? 'on' : ''}"></i>`).join('');
+  $('#bWave').setAttribute('aria-label', `웨이브 ${b.wave + 1}/${b.waveCount}`);
   const next = b.units.filter((u) => !u.dead).map((u) => ({ u, t: Math.max(0, K.ready - u.av) / Math.max(1, b.speed(u)) })).sort((a, z) => a.t - z.t).slice(0, 7);
   $('#order').innerHTML = (b.cur ? [{ u: b.cur }, ...next.filter((x) => x.u !== b.cur)] : next).slice(0, 7)
     .map((x, i) => `<span class="${x.u.side ? 'foe' : 'me'}${i === 0 && b.cur ? ' now' : ''}"><img alt="" src="${faceOf(x.u.c, Math.min(x.u.st, 4))}" /></span>`).join('');
@@ -62,10 +63,15 @@ function buttons(b: Battle, u: BU | null): void {
   basic.disabled = !on;
   sk.disabled = !on || !b.canSkill(u!);
   ult.disabled = !on || !b.canUlt(u!);
-  sk.textContent = u ? u.def.sk.n + (u.cd > 0 ? ' (' + u.cd + ')' : '') : '스킬';
-  ult.textContent = u && hasUlt(u.def, u.st) ? u.def.ult.n : '필살기';
+  // 그림은 그대로 두고 이름과 남은 턴만 바꾼다 (스킬을 쉬는 동안은 그림 위에 남은 턴 수)
+  $('span', sk).textContent = u ? u.def.sk.n : '스킬';
+  $('span', ult).textContent = u && hasUlt(u.def, u.st) ? u.def.ult.n : '필살기';
+  sk.querySelector('.cd')?.remove();
+  if (u && u.cd > 0) sk.insertAdjacentHTML('beforeend', `<i class="cd" aria-label="${u.cd}턴 뒤">${u.cd}</i>`);
+  ult.querySelector('.cd')?.remove();
+  if (u && hasUlt(u.def, u.st) && u.gauge < 100) ult.insertAdjacentHTML('beforeend', `<i class="cd g" aria-label="게이지 ${Math.floor(u.gauge)}%">${Math.floor(u.gauge)}%</i>`);
   ult.classList.toggle('ready', !!u && on && b.canUlt(u));
-  $('#bNote').textContent = auto ? '자동 전투 중' : u ? u.def.name + '의 차례 — 행동을 골라요' : '';
+  $('#bNote').textContent = '';
 }
 
 /** 내 차례: 행동과 대상을 받는다 */
@@ -103,14 +109,15 @@ let autoHook: (() => void) | null = null;
 function setAuto(on: boolean): void {
   auto = on;
   localStorage.setItem('sia:hsummon:auto', on ? '1' : '0');
-  $('#autoBtn').innerHTML = '자동 <b>' + (on ? '켬' : '끔') + '</b>';
-  $('#autoBtn').classList.toggle('gold', on);
+  $('#autoBtn').classList.toggle('on', on);
+  $('#autoBtn').setAttribute('aria-pressed', String(on));
   if (on) autoHook?.();
 }
 function setSpeed(n: number): void {
   speed = n;
   localStorage.setItem('sia:hsummon:speed', String(n));
-  $('#speedBtn').textContent = '배속 ×' + n;
+  $('span', $('#speedBtn')).textContent = '×' + n;
+  $('#speedBtn').classList.toggle('on', n > 1);
   view?.setSpeed(n);
 }
 export function bindBattle(): void {
@@ -119,7 +126,7 @@ export function bindBattle(): void {
   $('#bSound').onclick = () => G.d.openSound();
   $('#quitBtn').onclick = async () => {
     if (!playing) return;
-    if (await confirmPop('전투에서 나갈까요?', '보상 없이 나가요. 횟수는 줄지 않아요.', '나가기')) abort ? abort() : (quitAsked = true);
+    if (await confirmPop('전투에서 나갈까요?', '<p>보상 없이 나가요.<br/>횟수는 줄지 않아요.</p>', '나가기')) abort ? abort() : (quitAsked = true);
   };
   setAuto(auto); setSpeed(speed);
 }
@@ -148,7 +155,7 @@ export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0
   view ??= createBattleView($('#stage'), { sfx: G.d.sfx, tap: (i) => tapTarget?.(i), cutin });
   view.setSpeed(speed);
   $('#bName').textContent = title;
-  $('#bNote').textContent = '전투 준비 중…';
+  $('#bNote').textContent = '';
   await view.begin(b, bgOf(kind, id));
   ambient($('#stage'), kind === 'stage' ? region : kind === 'tower' ? 7 : 0);
   if (f.rule) showToast(RULE_NOTE[f.rule], 2600);
@@ -180,7 +187,7 @@ export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0
   // 결과를 보낸다 (연결이 끊기면 다시 보낼 수 있게)
   let rep = await call('finish', [inputs], true);
   while (!rep) {
-    if (!(await confirmPop('결과를 보내지 못했어요', '연결을 확인하고 다시 보내 주세요.', '다시 보내기'))) { leave(); return null; }
+    if (!(await confirmPop('결과를 보내지 못했어요', '<p>연결을 확인하고 다시 보내 주세요.</p>', '다시 보내기'))) { leave(); return null; }
     rep = await call('finish', [inputs], true);
   }
   const out = rep.out as { win?: boolean; bad?: boolean; stars?: number; first?: boolean; floor?: number; reward?: Reward; rounds?: number };
@@ -192,12 +199,13 @@ export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0
   else if (!out.bad) shakeApp(3);
   const nextId = kind === 'stage' && id + 1 < STAGES && stageOpen(G.s, id + 1) ? id + 1 : -1;
   const act = await new Promise<string>((ok) => {
-    const tips = '<p><small>캐릭터 레벨을 올리거나, 적 속성에 강한 캐릭터로 바꿔 보세요.</small></p>';
+    const tips = '<p><small>레벨을 올리거나, 적 속성에 강한 캐릭터로 바꿔 보세요.</small></p>';
+    const crit = ['클리어', '모두 생존', K.fastRounds + '턴 안에'];
     const p = pop(`<div class="bigt ${win ? 'win' : 'lose'}">${out.bad ? '기록 오류' : win ? '승리!' : '패배'}</div>
-      ${win && out.stars ? `<div class="bigstars">${[1, 2, 3].map((i) => `<i class="${i <= out.stars! ? 'on' : ''}" style="animation-delay:${i * 0.18}s">★</i>`).join('')}</div><p><small>별: 클리어 · 아무도 쓰러지지 않음 · ${K.fastRounds}턴 안에</small></p>` : ''}
-      ${win && out.floor ? `<p>${out.floor}층 돌파!</p>` : ''}${win && out.reward ? rewardHtml(out.reward) : ''}${win ? '' : out.bad ? '<p><small>전투 기록이 맞지 않아 이번 판은 기록되지 않았어요.</small></p>' : tips}
-      <div class="${win && (nextId >= 0 || kind === 'tower') ? 'two' : ''}">${win && nextId >= 0 ? '<button class="btn gold" id="next" type="button">다음 스테이지</button>' : win && kind === 'tower' ? '<button class="btn gold" id="next" type="button">다음 층</button>' : ''}
-      ${win ? '<button class="btn" id="ok" type="button">확인</button>' : '<div class="two"><button class="btn gold" id="again" type="button">다시 도전</button><button class="btn" id="ok" type="button">확인</button></div>'}</div>`, { lock: true });
+      ${win && out.stars ? `<div class="bigstars">${[1, 2, 3].map((i) => `<i class="${i <= out.stars! ? 'on' : ''}" style="animation-delay:${i * 0.18}s">★</i>`).join('')}</div>${out.stars < 3 ? `<div class="crit">${crit.map((c, i) => `<span class="${i < out.stars! ? 'ok' : ''}">${c}</span>`).join('')}</div>` : ''}` : ''}
+      ${win && out.floor ? `<p class="bignum"><b>${out.floor}</b><small>층 돌파!</small></p>` : ''}${win && out.reward ? `<div class="rewbox">${rewardTiles(out.reward)}</div>` : ''}${win ? '' : out.bad ? '<p><small>전투 기록이 맞지 않아 이번 판은 기록되지 않았어요.</small></p>' : tips}
+      <div class="two">${win && nextId >= 0 ? '<button class="btn gold big" id="next" type="button">다음 스테이지</button>' : win && kind === 'tower' ? '<button class="btn gold big" id="next" type="button">다음 층</button>' : win ? '' : '<button class="btn gold big" id="again" type="button">다시 도전</button>'}
+      <button class="btn big${win && nextId < 0 && kind !== 'tower' ? ' gold' : ' quiet'}" id="ok" type="button">확인</button></div>`, { lock: true, tint: win ? 'gold' : 'red' });
     for (const k of ['next', 'ok', 'again']) { const el = p.querySelector<HTMLElement>('#' + k); if (el) el.onclick = () => { closePop(); ok(k); }; }
   });
   leave();

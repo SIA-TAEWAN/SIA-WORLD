@@ -1,8 +1,8 @@
 /** 화면들이 같이 쓰는 것: 지금 상태 · 서버 부르기 · 창 · 알림 · 카드 그림 */
-import { CHAR, ELEM_NAME, GEAR, GRADE_NAME, GEAR_GRADE_NAME, type Elem } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { CHAR, ELEM_NAME, GEAR, GRADE_NAME, GEAR_GRADE_NAME, ROLE, STRONG, type Elem, type Role } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import type { ActionId, Char, Gear, HsState, Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { ApiError, type HsApi, type Reply } from '../net/api';
-import { ELEM_CSS, ICON, ITEM, UI, elemIcon, faceOf, tintOf } from '../battle/looks';
+import { ELEM_CSS, ICON, ITEM, SKILL_ICON, UI, elemIcon, faceOf, tintOf } from '../battle/looks';
 import { calm } from '../settings';
 import { flyTo } from './fx';
 
@@ -32,7 +32,12 @@ export function showToast(html: string, ms = 1800): void {
   t.classList.add('show');
   clearTimeout(toastT);
   toastT = window.setTimeout(() => t.classList.remove('show'), ms);
+  toastAt = performance.now();
 }
+let toastAt = 0;
+/** 알림은 다음에 화면을 누르면 바로 사라진다 (화면을 가리지 않게) */
+export function hideToast(): void { clearTimeout(toastT); $('#toast').classList.remove('show'); }
+if (typeof document !== 'undefined') document.addEventListener('pointerdown', () => { if (performance.now() - toastAt > 500) hideToast(); }, { passive: true, capture: true });
 /** 서버(또는 기기 규칙)에 동작 하나. 실패하면 알리고 null */
 let chain: Promise<unknown> = Promise.resolve();
 export function call(action: ActionId, args: unknown[] = [], quiet = false): Promise<Reply | null> {
@@ -66,14 +71,19 @@ export function closePop(): void {
   overlay().innerHTML = '';
   const f = onClose; onClose = null; f?.();
 }
-/** 창 하나를 띄운다. data-close 가 달린 것을 누르면 닫힌다. wide = 긴 목록용 */
-export function pop(html: string, opts: { wide?: boolean; lock?: boolean; closed?: () => void } = {}): HTMLElement {
+/** 창의 빛깔: 보상 gold · 뽑기 purple · 성장 green · 전투 red · 그 밖 (없음) */
+export type Tint = '' | 'gold' | 'purple' | 'green' | 'red' | 'blue';
+/** 창 하나를 띄운다. data-close 가 달린 것을 누르면 닫힌다 (잠근 창이 아니면 오른쪽 위에 닫기 단추가 붙는다). wide = 긴 목록용 */
+export function pop(html: string, opts: { wide?: boolean; lock?: boolean; closed?: () => void; tint?: Tint } = {}): HTMLElement {
   const o = overlay();
   onClose = null;
-  // 새로 뜨는 창만 탄성 있게 튀어나온다 (같은 창을 다시 그릴 때는 가만히)
+  // 새로 뜨는 창만 탄성 있게 튀어나온다 (같은 창을 다시 그릴 때는 가만히). 다시 그릴 때는 읽던 자리를 지킨다
   const fresh = o.classList.contains('hidden');
-  o.innerHTML = `<div class="pop panel${opts.wide ? ' wide' : ''}${fresh ? ' in' : ''}">${html}</div>`;
+  const top = fresh ? 0 : o.querySelector('.popin')?.scrollTop ?? 0;
+  o.innerHTML = `<div class="pop panel${opts.wide ? ' wide' : ''}${fresh ? ' in' : ''}${opts.tint ? ' t-' + opts.tint : ''}">${opts.lock ? '' : `<button class="xbtn" data-close type="button" aria-label="닫기"><img alt="" src="${icon('close')}" /></button>`}<div class="popin">${html}</div></div>`;
   o.classList.remove('hidden');
+  if (top && sameTitle === titleOf(o)) o.querySelector('.popin')!.scrollTop = top;
+  sameTitle = titleOf(o);
   o.onclick = (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-close]') || (t === o && !opts.lock)) closePop();
@@ -81,22 +91,47 @@ export function pop(html: string, opts: { wide?: boolean; lock?: boolean; closed
   onClose = opts.closed ?? null;
   return o.firstElementChild as HTMLElement;
 }
+let sameTitle = '';
+const titleOf = (o: HTMLElement): string => o.querySelector('h2')?.textContent ?? '';
+/** 창 제목 (금빛 이름판 + 아이콘) */
+export const title = (text: string, ic = ''): string => `<h2 class="ttl">${ic ? `<img alt="" src="${icon(ic)}" />` : ''}<span>${text}</span></h2>`;
 export const popOpen = (): boolean => !overlay().classList.contains('hidden');
-export function confirmPop(title: string, body: string, yes: string): Promise<boolean> {
+export function confirmPop(head: string, body: string, yes: string): Promise<boolean> {
   return new Promise((ok) => {
     let done = false;
-    const p = pop(`<h2>${title}</h2><p>${body}</p><div class="two"><button class="btn gold" id="yes" type="button">${yes}</button><button class="btn" data-close type="button">취소</button></div>`, { closed: () => { if (!done) ok(false); } });
+    const p = pop(`${title(head)}<div class="cbody">${body}</div><div class="two"><button class="btn gold" id="yes" type="button">${yes}</button><button class="btn" data-close type="button">취소</button></div>`, { closed: () => { if (!done) ok(false); } });
     $('#yes', p).onclick = () => { done = true; closePop(); ok(true); };
   });
 }
 
 // ----- 그림 -----
-export const icon = (k: string): string => UI[k] ?? ICON[k] ?? ITEM[k] ?? '';
+export const icon = (k: string): string => UI[k] ?? (ICON as Record<string, string>)[k] ?? ITEM[k] ?? SKILL_ICON[k] ?? '';
+/** 글자 대신 쓰는 작은 그림 */
+export const ic = (k: string, alt = ''): string => `<img class="ic" alt="${alt}" src="${icon(k)}" />`;
+export const ROLE_IC: Record<Role, string> = { tank: 'def', melee: 'weapon', fast: 'spd', ranged: 'ranged', support: 'support', control: 'control' };
+export const roleTag = (r: Role): string => `<span class="rtag">${ic(ROLE_IC[r])}${ROLE[r].name}</span>`;
+/** 이 속성이 강한 상대 (그림으로) */
+export const strongIcons = (e: Elem): string => `<span class="edge">${elDot(e)}<i class="arr"></i>${STRONG[e].map((x) => elDot(x)).join('')}</span>`;
+export const SLOT_IC = ['weapon', 'armor', 'ring'];
+/** 화면 안의 작은 탭 (한 화면에 한 가지씩 보이게 나눈다). data-<name>="<id>" 로 누른 것을 안다 */
+export const seg = (name: string, items: [string, string, string?][], cur: string): string =>
+  `<div class="seg" role="tablist">${items.map(([id, label, icn]) => `<button class="segb${id === cur ? ' on' : ''}" type="button" role="tab" aria-selected="${id === cur}" data-${name}="${id}">${icn ? ic(icn) : ''}<span>${label}</span></button>`).join('')}</div>`;
+export function onSeg(root: ParentNode, name: string, f: (id: string) => void): void {
+  for (const b of root.querySelectorAll<HTMLElement>(`[data-${name}]`)) b.onclick = () => { G.d.sfx('button'); f(b.dataset[name]!); };
+}
 export const CUR: Record<string, { name: string; img: string }> = {
   dia: { name: '다이아', img: icon('dia') }, gold: { name: '골드', img: ITEM.coin }, exp: { name: '경험치 물약', img: ITEM.potion_small }, stone: { name: '강화석', img: icon('stone') },
   tc: { name: '캐릭터 뽑기권', img: icon('tc') }, tg: { name: '장비 뽑기권', img: icon('tg') }, hsel: { name: '영웅 선택권', img: icon('hsel') }, sia: { name: '해피코인', img: icon('happycoin') },
 };
 export const cur = (k: string, v: number | string): string => `<span class="cv"><img alt="${CUR[k].name}" src="${CUR[k].img}" />${typeof v === 'number' ? num(v) : v}</span>`;
+/** 큰 보상 칸 (출석 · 패스 · 신규 7일): 그림 위에 수 */
+export function rewardTiles(r: Reward): string {
+  const out: string[] = [];
+  for (const k of ['dia', 'gold', 'exp', 'stone', 'tc', 'tg', 'hsel'] as const) if (r[k]) out.push(`<span class="rt"><img alt="${CUR[k].name}" src="${CUR[k].img}" /><b>${r[k]! >= 10000 ? num(r[k]! / 1000) + 'k' : num(r[k]!)}</b></span>`);
+  for (const g of r.gear ?? []) out.push(`<span class="rt"><img alt="${GEAR[g].name}" src="${ITEM[GEAR[g].art]}" /><b>1</b></span>`);
+  for (const c of r.chars ?? []) out.push(`<span class="rt"><img alt="${CHAR[c].name}" src="${faceOf(c)}" /><b>1</b></span>`);
+  return `<span class="rts">${out.join('')}</span>`;
+}
 export function rewardHtml(r: Reward): string {
   const out: string[] = [];
   for (const k of ['dia', 'gold', 'exp', 'stone', 'tc', 'tg', 'hsel'] as const) if (r[k]) out.push(cur(k, r[k]!));
@@ -112,17 +147,17 @@ export function gotToast(r: Reward | undefined): void {
   if (r.gold) flyTo(document.querySelector('#curGold'), CUR.gold.img, 4);
 }
 export const elDot = (e: Elem): string => { const u = elemIcon(e); return u ? `<img class="eldot" alt="${ELEM_NAME[e]}" src="${u}" />` : `<i class="eldot" style="--el:${ELEM_CSS[e]}">${ELEM_NAME[e][0]}</i>`; };
-const stars = (st: number, tr = 0): string => `<span class="stg${tr ? ' tr' : ''}">${'★'.repeat(st)}${tr ? '+' + tr : ''}</span>`;
+const stars = (st: number, tr = 0): string => `<span class="stg${tr ? ' tr' : ''}">${'★'.repeat(st)}${tr ? '<b>+' + tr + '</b>' : ''}</span>`;
 /** 캐릭터 카드 (종류만 · 또는 가진 캐릭터) */
-export function charCard(c: string, o: { st?: number; lv?: number; tr?: number; u?: number; cls?: string; tag?: string; dim?: boolean } = {}): string {
+export function charCard(c: string, o: { st?: number; lv?: number; tr?: number; u?: number; cls?: string; tag?: string; dim?: boolean; up?: boolean } = {}): string {
   const d = CHAR[c];
   const tint = tintOf(c);
   return `<button class="cc g${d.grade} ${o.cls ?? ''}${o.dim ? ' dim' : ''}" type="button" data-c="${c}"${o.u ? ` data-u="${o.u}"` : ''} style="--el:${ELEM_CSS[d.elem]}">
-    <span class="pic"><img alt="" loading="lazy" src="${faceOf(c, o.st ?? 1)}" />${tint ? `<i class="wash" style="background:${tint}"></i>` : ''}</span>
-    ${elDot(d.elem)}${o.st ? stars(o.st, o.tr) : ''}${o.lv ? `<span class="lv">Lv.${o.lv}</span>` : ''}${o.tag ? `<span class="tagx">${o.tag}</span>` : ''}
+    <span class="pic"><img alt="" loading="lazy" src="${faceOf(c, o.st ?? 1)}" />${tint ? `<i class="wash" style="background:${tint}"></i>` : ''}${o.st ? stars(o.st, o.tr) : ''}</span>
+    ${elDot(d.elem)}${o.lv ? `<span class="lv">${o.lv}</span>` : ''}${o.tag ? `<span class="tagx">${o.tag}</span>` : ''}${o.up ? `<img class="upic" alt="진급할 수 있음" src="${icon('promote')}" />` : ''}
     <span class="nm">${d.name}</span></button>`;
 }
-export const ownCard = (ch: Char, o: { cls?: string; tag?: string } = {}): string => charCard(ch.c, { st: ch.st, lv: ch.lv, tr: ch.tr, u: ch.u, cls: (o.cls ?? '') + (ch.lk ? ' lk' : ''), tag: o.tag });
+export const ownCard = (ch: Char, o: { cls?: string; tag?: string; up?: boolean } = {}): string => charCard(ch.c, { st: ch.st, lv: ch.lv, tr: ch.tr, u: ch.u, cls: (o.cls ?? '') + (ch.lk ? ' lk' : ''), tag: o.tag, up: o.up });
 export function gearCard(g: Gear | string, o: { cls?: string; tag?: string } = {}): string {
   const id = typeof g === 'string' ? g : g.g;
   const d = GEAR[id];
@@ -144,6 +179,13 @@ export function gearStat(id: string, p = 0): string {
   if (d.crit) out.push('치명 +' + v(d.crit) + '%p');
   if (d.note) out.push(d.note);
   return out.join(' · ');
+}
+/** 장비 능력치를 그림 + 수로 */
+export function gearStatHtml(id: string, p = 0): string {
+  const d = GEAR[id], m = 10 + p;
+  const v = (x: number): number => Math.floor((x * m) / 10);
+  const one = (k: string, name: string, x: number, unit = '%'): string => `<span class="sv">${ic(k, name)}+${v(x)}${unit}</span>`;
+  return `<span class="svs">${d.atk ? one('stat_str', '공격', d.atk) : ''}${d.hp ? one('stat_vit', '체력', d.hp) : ''}${d.def ? one('def', '방어', d.def) : ''}${d.spd ? one('spd', '속도', d.spd) : ''}${d.crit ? one('crit', '치명', d.crit, '%p') : ''}</span>${d.note ? `<small class="gnote">${d.note}</small>` : ''}`;
 }
 /** 화면 가운데 반짝 (뽑기 · 진급 · 보상) */
 export function flash(cls = ''): void {

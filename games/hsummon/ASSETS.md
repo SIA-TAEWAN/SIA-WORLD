@@ -7,7 +7,7 @@
 | 기사 10 · 보스 10 (단계별 그림, 4단계 각성, 뼈대) | `games/hduel/public/art/units`, `games/hduel/src/board/looks.ts`, `games/idle/public/art/rigs` |
 | 몬스터 18 의 1단계 (기본 · 치는 모습 · 맞는 모습) | `games/idle/public/art/mobs` |
 | 몬스터 18 의 2 · 3단계 36장, 천공의 성 3종 1 · 2 · 3단계 9장 | `public/art/units/<id>_<단계>.webp` (높이 256px, 오른쪽을 보는 전신, 투명 배경) |
-| 아이콘 19 · 키 그림 | `public/art/ui/<이름>.webp` (128px · 키 그림은 720×1080) — `looks.ts` 의 `UI`, `core.ts` 의 `icon()` 이 먼저 찾는다 |
+| 아이콘 35 · 키 그림 | `public/art/ui/<이름>.webp` (128px · 키 그림은 720×1080) — `looks.ts` 의 `UI`, `core.ts` 의 `icon()` 이 먼저 찾는다 |
 | 전투 배경 | 지역 1 … 6: `games/idle/public/art/fields/<n>_{far,ground}.webp` · 천공의 성 · 탑: `games/hduel/public/art/fields/tower.webp` · 일일 던전: `games/idle/public/art/fields/dg_{0,1,2}.webp` |
 | 이펙트 · 그 밖의 아이콘 · 장비 · 틀 · 글꼴 | `games/idle/public/art/{fx,icons,items,ui}`, `games/idle/public/fonts`, 새 원소 아이콘 · 탑 문양은 `games/hduel/public/art/icons` |
 | 효과음 | `games/idle/public/sfx` |
@@ -20,7 +20,7 @@
 
 - 몬스터 2 · 3단계와 천공의 성 3종의 치는 · 맞는 모습 (지금은 기본 모습 하나로 움직인다).
 - 스토리 대화의 배경 그림 · 뽑기 연출 전용 그림은 없다 (창 · 카드 연출로 대신한다).
-- 역할 (탱커 · 근접 …) · 전투 버튼 (자동 · 배속 · 소리) 의 아이콘은 없다 (글자).
+- 역할 · 능력치 · 전투 버튼 (자동 · 배속 · 소리) 은 아이콘으로 보여 준다 (아래 표의 뒤쪽 16개). 기본 공격 · 스킬 버튼의 그림과 체력 · 공격 능력치는 `games/idle` 의 것 (`skills/basic` · `icons/skill` · `icons/stat_vit` · `icons/stat_str`), 근접 역할은 `items/weapon` 을 쓴다.
 
 ## 그림 만들기 (Scenario)
 
@@ -30,7 +30,7 @@
 
 - 프로젝트 ‘시아월드’ (팀 `team_NW5UT9Qv7gqJR9W7GnqqRoX2`, 프로젝트 `proj_NTX83ZFtxDSV8TvSrCYhdSjT`), 모델 `model_openai-gpt-image-2-5-sunburst`, 1024×1024, quality `medium`, background `transparent` (키 그림만 1024×1536 · `opaque`).
 - 값: 참고 그림이 있는 한 장 4 CU, 참고 그림 없는 아이콘 한 장 3 CU, 키 그림 5 CU. 한 번에 7장까지 돌릴 수 있다.
-- 2026-12-24 에 65장을 만들었고 242 CU 를 썼다 (몬스터 45장 180 · 아이콘 19장 57 · 키 그림 5). 다시 뽑은 것은 없다.
+- 2026-12-24 에 65장을 만들었고 242 CU 를 썼다 (몬스터 45장 180 · 아이콘 19장 57 · 키 그림 5). 같은 날 화면 손질 때 아이콘 16장 (48 CU) 을 더 만들고, 3단계 그림 2장 (불꽃 임프 · 미라, 8 CU) 을 옆모습으로 다시 뽑았다 (앞을 보고 있어서 — 전투에서 뒤집으면 어색했다). 모두 298 CU.
 
 ### 프롬프트 틀
 
@@ -63,13 +63,13 @@
 | 물방울 정령 `m_droplet` | `asset_m8iikBMSAKERDt3gjYT8J74Q` | `asset_HuY3CEpjUQYN4xLih6Xjs1wP` | `asset_1mvP4NzJ6NPp6DoGw5QVAw2E` | 물결 볏 · 도는 물방울 | 물결 왕관 · 물 고리 |
 | 전갈 `m_scorpion` | `asset_YbbrZrjnaokSq7szF2J4LRnw` | `asset_MxcDeV4TawF6tREoy55d4pYw` | `asset_Lf5Cy86yQjSagtjdjDd61pWN` | 큰 집게 · 빛나는 침 | 금 갑옷 · 볏 · 번개 |
 | 모래 도마뱀 `m_sand_lizard` | `asset_uUVP68y3GR1R1odtda8fyqJj` | `asset_TN8qjT6CPPpdp318Drvu3Exq` | `asset_ZNmUo5WBo4V7hNLvyyeCbiAU` | 긴 뿔 · 등 가시 | 뿔 둘 · 사암 갑옷 · 모래 바람 |
-| 미라 `m_mummy` | `asset_FRgADzWLfFn4n41Mu485uDUe` | `asset_RVxi2ccV7Rsy3n9QYhi9JLUT` | `asset_7H3PdxL6esgZnMLpUMZJWCFp` | 금 목걸이 · 부적 | 파라오 관 · 금 팔찌 · 빛 |
+| 미라 `m_mummy` | `asset_FRgADzWLfFn4n41Mu485uDUe` | `asset_RVxi2ccV7Rsy3n9QYhi9JLUT` | `asset_wbj8EQ9P4j2p3cRgYgY569Td` | 금 목걸이 · 부적 | 파라오 관 · 금 팔찌 · 빛 |
 | 눈 늑대 `m_snow_wolf` | `asset_vavxy6iReNDhmKWnC212t7os` | `asset_Sn9uY7jKWkXfHSVTCBacafMy` | `asset_aoKLVuyLHqyfkTZP9bbJAjyj` | 긴 갈기 · 큰 꼬리 | 은청 갑옷 · 눈바람 |
 | 얼음 골렘 `m_ice_golem` | `asset_sqqsnXvGN7c6TBv4bt2eLwuA` | `asset_Ly3decJH4xEZ2ry8Hc9Ka5CW` | `asset_Z4ismHFt3sPjynBxf22bZKew` | 큰 어깨 결정 · 밝은 핵 | 결정 왕관 · 도는 얼음 · 보라 중력 고리 |
 | 설인 `m_yeti` | `asset_pLYNB8SDf7wDf2rUiqiwZW8A` | `asset_ASB66m9Zrp1GwPytxRpmMRRC` | `asset_wpvbpm6HUZsXwL6UqfphjL9o` | 긴 뿔 · 얼음 목걸이 | 금빛 뿔 · 금 왕관 · 빛 |
 | 용암 슬라임 `m_lava_slime` | `asset_GJUfBZhdXpbh75n7BhinTdkN` | `asset_2EsKcFBZXnWFM4GWJUE6vQAX` | `asset_LJ5kw8e48bwdJFLykE3SY3xE` | 큰 불꽃 · 돌 조각 | 흑요석 왕관 · 불 고리 |
 | 화염 도마뱀 `m_fire_lizard` | `asset_8enBxiJr1Qufmsc4r754EykX` | `asset_qareeu3DjyhfbGJFJwbCDBAJ` | `asset_KA9AqChJERux8EiJjQdwXAMV` | 높은 볏 · 큰 꼬리 불 | 불 날개 · 뿔 볏 · 불길 |
-| 불꽃 임프 `m_imp` | `asset_XYjnuCBAFvosYo55PFgYUTB2` | `asset_REN43wDdcnYHb9o8KN47umE1` | `asset_jrZxiAzbNnVB3C12KmgscuNy` | 큰 날개와 뿔 · 손의 불덩이 | 불 왕관 · 양손 불덩이 · 불길 |
+| 불꽃 임프 `m_imp` | `asset_XYjnuCBAFvosYo55PFgYUTB2` | `asset_REN43wDdcnYHb9o8KN47umE1` | `asset_KKJd17fYtc7hMbiaasDuNXBn` | 큰 날개와 뿔 · 손의 불덩이 | 불 왕관 · 양손 불덩이 · 불길 |
 
 ### 천공의 성 몬스터 3종
 
@@ -104,6 +104,22 @@
 | `dia_2.webp` | 다이아 110 | leather pouch of diamonds | `asset_dx8A76miaAtyX7fsBjY9X9qB` |
 | `dia_3.webp` | 다이아 345 | treasure chest of diamonds | `asset_Mk4NFZUXBtif8JJvbB4K5NKt` |
 | `dia_4.webp` | 다이아 600 | heap of diamonds on a cushion with a crown | `asset_psYFq1Z87xmzd5ACGLE2qD9L` |
+| `def.webp` | 방어 능력치 · 탱커 역할 | steel-blue kite shield with a silver boss | `asset_9xKLA2mqGdjDLrBERUU3Ri8h` |
+| `spd.webp` | 속도 능력치 · 빠른 딜러 역할 | green boot with a white wing | `asset_DiZvtmZSSTTScQzxchR4TRh3` |
+| `crit.webp` | 치명 능력치 | red bullseye target hit by a gold arrow | `asset_rxcpfuMn2PY7bK3dGhnWCb9s` |
+| `power.webp` | 전투력 (기사단 · 전투 준비 · 캐릭터 창) | two crossed swords over a flame | `asset_PkQKZG2rYQMSFMckTzst5K74` |
+| `ult.webp` | 필살기 (전투 버튼 · 스킬 줄 · 설정) | gold four-point star burst | `asset_8Uc7T6M5yv1iybVGQatbn8yK` |
+| `auto.webp` | 자동 전투 버튼 · 움직임 줄이기 | two blue loop arrows around a play triangle | `asset_GDxAsHw5vg11bEAsNJDhZgcF` |
+| `speed.webp` | 배속 버튼 | two gold fast-forward triangles with speed lines | `asset_C1bdSm5XNfHa2vS7PoK6jdno` |
+| `sound.webp` | 소리 버튼 · 설정 | lilac loudspeaker with blue sound waves | `asset_U4xsmT2DyPGEJnc4uZscpTBC` |
+| `ranged.webp` | 원거리 딜러 역할 | wooden bow with a nocked arrow | `asset_cbHuwGiNqzZavg4juYsiWQ5p` |
+| `support.webp` | 지원 역할 | gold staff with a green heart and a plus | `asset_bD7yVbzdFGLkrD8Zw5iAuqaN` |
+| `control.webp` | 제어 역할 | purple orb wrapped in silver chains | `asset_qbxs4tE5rSnafYCLs3sYNCZn` |
+| `pxp.webp` | 패스 경험치 | blue star token with a green up arrow | `asset_ZCr7LL7ZRYRWmUoGdBKKBG7Z` |
+| `sweep.webp` | 소탕 | sparkling broom | `asset_zz9bcZfTRJMfrP2o5wCvU8q9` |
+| `reco.webp` | 추천 편성 · 자동 장착 | gold star wand | `asset_NDLT4xc7pd2KZq4jr45M45Cr` |
+| `release.webp` | 내보내기 | open wooden door with a red arrow going out | `asset_dbuNsjWEcHqxof2c4fao5rg2` |
+| `promote.webp` | 진급 (카드의 표시 · 버튼 · 한번에 진급) | two gold chevrons with a star on top | `asset_pMbyRDvU8gbyekFENfQdqD6M` |
 
 ### 키 그림
 
