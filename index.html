@@ -536,7 +536,7 @@
         <p class="hint" id="gift-hint"></p>
         <div id="gift-log" data-nobrand></div>
         <h3 style="margin-top: 14px">🔑 비밀번호 초기화 · 캐릭터 삭제</h3>
-        <p>초기화하면 그 계정의 비밀번호가 아이디와 같아져요.<br>캐릭터 삭제는 닉네임 · 기록 · 돈을 모두 지우고 되돌릴 수 없어요 (아이디는 남아 다음 로그인 때 새 닉네임을 정해요).</p>
+        <p>초기화하면 무작위 임시 비밀번호가 만들어져 여기에 한 번만 보여요. 본인에게 전하고, 로그인한 뒤 바꾸라고 알려 주세요.<br>캐릭터 삭제는 닉네임 · 기록 · 돈을 모두 지우고 되돌릴 수 없어요 (아이디는 남아 다음 로그인 때 새 닉네임을 정해요).</p>
         <div id="admin-accounts" data-nobrand></div>
         <p class="hint" id="accounts-hint"></p>
       </section>
@@ -1549,7 +1549,7 @@
       }
     });
 
-    // 관리자: 계정마다 비밀번호 초기화 (173). 잘못 누르지 않게 두 번 눌러야 한다
+    // 관리자: 계정마다 비밀번호 초기화 (173 → 20261224234103_sec_accounts.sql: 무작위 임시 비밀번호). 잘못 누르지 않게 두 번 눌러야 한다
     const accountsHint = (text, bad = false) => {
       $('#accounts-hint').textContent = text;
       $('#accounts-hint').classList.toggle('bad', bad);
@@ -1589,8 +1589,9 @@
             armed = 0;
             btn.disabled = true;
             try {
-              const id = await adminResetPassword(acc.userId);
-              accountsHint(`${acc.nickname}님의 비밀번호를 아이디(${id})와 같게 바꿨어요`);
+              const tempPw = await adminResetPassword(acc.userId);
+              // 임시 비밀번호는 지금 한 번만 보인다 — 본인에게 전하고, 본인은 로그인한 뒤 바꾼다
+              accountsHint(`${acc.nickname}님(${acc.loginId})의 임시 비밀번호: ${tempPw} · 지금만 보여요. 본인에게 전하고, 로그인한 뒤 바꾸라고 알려 주세요`);
             } catch {
               accountsHint('초기화하지 못했어요. 잠시 후 다시 시도해 주세요', true);
             }
@@ -1936,8 +1937,10 @@
       const legacyPassword = $('#legacy').classList.contains('hidden') ? '' : $('#su-legacy').value;
       try {
         // 예전 비밀번호를 넣었으면 가입 전에 맞는지 먼저 확인 (틀리면 가입하지 않고 다시 입력)
-        if (legacyPassword && loginIdProblem(loginId) === null && (await checkLegacy(loginId, legacyPassword)) !== 'ok') {
-          throw new AuthError('예전 비밀번호가 맞지 않아요 (비워 두면 기록 없이 가입해요)', 'legacy');
+        if (legacyPassword && loginIdProblem(loginId) === null) {
+          const legacy = await checkLegacy(loginId, legacyPassword);
+          if (legacy === 'limit') throw new AuthError('예전 비밀번호를 너무 많이 틀렸어요. 1시간 뒤에 다시 해 주세요 (비워 두면 기록 없이 가입해요)', 'legacy');
+          if (legacy !== 'ok') throw new AuthError('예전 비밀번호가 맞지 않아요 (비워 두면 기록 없이 가입해요)', 'legacy');
         }
         const { user, claimed } = await signUp({
           loginId,

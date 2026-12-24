@@ -46,6 +46,9 @@ export function passwordProblem(v) {
   if (v.length < PASSWORD_MIN) return `비밀번호는 ${PASSWORD_MIN}자 이상이에요`;
   return null;
 }
+/** 아이디와 같은 비밀번호는 받지 않는다 (아이디만 알면 들어올 수 있다) */
+const SAME_AS_ID = '비밀번호는 아이디와 다르게 정해 주세요';
+const sameAsId = (password, loginId) => !!loginId && password.toLowerCase() === String(loginId).toLowerCase();
 
 const NET_ERROR = '서버와 통신하지 못했어요. 잠시 후 다시 시도해 주세요';
 /** 아이디는 남에게 보이지 않는 열이라(098) 서버 함수로만 확인한다 */
@@ -63,7 +66,7 @@ export async function isNicknameTaken(nickname) {
 /**
  * 예전 시아탱크 랭킹 기록 확인.
  * password를 비우면 '이어받을 기록이 있는지'만 본다 → 'none' | 'wrong'
- * password를 넣으면 예전 비밀번호까지 확인 → 'none' | 'ok' | 'wrong'
+ * password를 넣으면 예전 비밀번호까지 확인 → 'none' | 'ok' | 'wrong' | 'limit' (너무 많이 틀림: 1시간 뒤에 다시)
  */
 export async function checkLegacy(loginId, password = '') {
   const { data, error } = await supabase.rpc('check_legacy', { p_login: loginId, p_pw: password });
@@ -87,6 +90,7 @@ export async function signUp({ loginId, password, password2, nickname, legacyPas
   const p =
     (loginIdProblem(loginId) && ['loginId', loginIdProblem(loginId)]) ||
     (passwordProblem(password) && ['password', passwordProblem(password)]) ||
+    (sameAsId(password, loginId) && ['password', SAME_AS_ID]) ||
     (password !== password2 && ['password2', '비밀번호가 서로 달라요']) ||
     (nicknameProblem(nickname) && ['nickname', nicknameProblem(nickname)]);
   if (p) throw new AuthError(p[1], p[0]);
@@ -392,6 +396,7 @@ export async function changePassword(oldPassword, newPassword, newPassword2) {
   const prob = passwordProblem(newPassword);
   if (prob) throw new AuthError(prob, 'newpw');
   if (newPassword.length > 72) throw new AuthError('비밀번호는 72자까지예요', 'newpw');
+  if (sameAsId(newPassword, profileCache?.loginId)) throw new AuthError(SAME_AS_ID, 'newpw');
   if (newPassword !== newPassword2) throw new AuthError('비밀번호가 서로 달라요', 'newpw2');
   const { error } = await supabase.rpc('change_password', { p_old: oldPassword, p_new: newPassword });
   if (error) {
@@ -491,7 +496,7 @@ export async function createCharacter(nickname) {
   return user;
 }
 
-// ---------- 관리자: 계정 비밀번호 초기화 (173_admin_reset_password.sql) ----------
+// ---------- 관리자: 계정 비밀번호 초기화 (173_admin_reset_password.sql → 20261224234103_sec_accounts.sql) ----------
 
 /** 관리자만: 모든 계정 [{ userId, loginId, nickname }] (아이디 순) */
 export async function adminListAccounts() {
@@ -499,7 +504,7 @@ export async function adminListAccounts() {
   if (error) throw new AuthError(NET_ERROR);
   return (data ?? []).map((r) => ({ userId: r.id, loginId: r.login_id, nickname: r.nickname, isAdmin: !!r.is_admin }));
 }
-/** 관리자만: 그 계정의 비밀번호를 아이디와 같게 바꾼다. 그 아이디를 돌려준다 */
+/** 관리자만: 그 계정의 비밀번호를 무작위 임시 비밀번호로 바꾼다. 그 임시 비밀번호를 돌려준다 (이때 한 번만 볼 수 있다 — 본인에게 전한다) */
 export async function adminResetPassword(userId) {
   const { data, error } = await supabase.rpc('admin_reset_password', { p_user: userId });
   if (error) throw new AuthError(NET_ERROR);
