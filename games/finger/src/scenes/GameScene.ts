@@ -61,6 +61,10 @@ export interface SceneHooks {
   sound(name: string, opts?: { volume?: number; rate?: number }): void;
   /** 시뮬레이션이 낸 이벤트 (하루 미션 셈 — 서버 다시 돌리기와 같은 이벤트: 발사 · 날아가는 스텝 · 요괴 차례) */
   onEvents?(ev: SimEvent[]): void;
+  /** 주운 엽전이 날아갈 곳 (HUD 의 엽전 알약). 없으면 화면 위 가운데 */
+  coinTarget?(): Element | null;
+  /** 날아간 엽전이 알약에 닿았다 */
+  onCoinLand?(): void;
 }
 
 type Mode = 'aim' | 'fly' | 'wait' | 'enemy' | 'end';
@@ -773,11 +777,18 @@ export class GameScene extends Phaser.Scene {
     this.freezeUntil = now + ms;
   }
 
-  /** 주운 엽전이 화면 위쪽으로 날아가 모인다 */
+  /** 주운 엽전이 HUD 의 엽전 알약으로 날아가 모인다 (알약은 캔버스 밖 DOM 이라 그 자리를 판 좌표로 바꾼다) */
   private flyCoins(x: number, y: number) {
     const fx = this.efx;
-    const tx = W / 2 - RX;
-    const ty = 64 - RY;
+    let tx = W / 2 - RX;
+    let ty = 64 - RY;
+    const to = this.hooks.coinTarget?.()?.getBoundingClientRect();
+    const cv = this.game.canvas.getBoundingClientRect();
+    if (to && to.width && cv.width && cv.height) {
+      // 알약이 캔버스 위 여백에 있으면 캔버스 맨 위 가장자리까지만 (그 위는 그릴 수 없다)
+      tx = Math.min(W - 16, Math.max(16, ((to.left + to.width / 2 - cv.left) * W) / cv.width)) - RX;
+      ty = Math.min(H - 16, Math.max(16, ((to.top + to.height / 2 - cv.top) * H) / cv.height)) - RY;
+    }
     for (let i = 0; i < 4; i++) {
       const img = fx.spawn('fx-coin', x, y, 775);
       if (!img) return;
@@ -791,7 +802,10 @@ export class GameScene extends Phaser.Scene {
         targets: img, x: RX + tx, y: RY + ty, scale: k * 0.6, duration: 380, delay: 160 + i * 55, ease: 'Cubic.easeIn',
         onComplete: () => {
           img.destroy();
-          if (last) fx.ring(tx, ty, 34, COLOR.primary, 260);
+          if (last) {
+            fx.ring(tx, ty, 34, COLOR.primary, 260);
+            this.hooks.onCoinLand?.();
+          }
         },
       });
     }
