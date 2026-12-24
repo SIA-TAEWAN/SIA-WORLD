@@ -28,7 +28,7 @@ export function playStory(i: number, force = false): Promise<void> {
       const l = lines[k];
       const who = l.who === 'me' ? G.s.starter || 'k_fire' : l.who === 'boss' ? region.boss : '';
       const p = pop(`<div class="story ${l.who}">${who ? `<img alt="" src="${faceOf(who)}" /><b>${CHAR[who].name}</b>` : `<b class="narr">${region.name}</b>`}<p>${esc(l.text)}</p></div>
-        <div class="two wide1"><button class="btn gold big" id="next" type="button">${k + 1 < lines.length ? '다음' : '확인'}</button><button class="btn big quiet" id="skip" type="button">건너뛰기</button></div><div class="sdots">${lines.map((_, j) => `<i class="${j <= k ? 'on' : ''}"></i>`).join('')}</div>`, { lock: true });
+        <div class="two wide1"><button class="btn gold big" id="next" type="button">${k + 1 < lines.length ? '다음' : '확인'}</button><button class="btn big quiet" id="skip" type="button">건너뛰기</button></div><div class="sdots">${lines.map((_, j) => `<i class="${j <= k ? 'on' : ''}"></i>`).join('')}</div>`, { lock: true, scene: bgOf('stage', Math.floor(i / 3) * 10) });
       $('#next', p).onclick = () => { if (++k < lines.length) draw(); else end(); };
       $('#skip', p).onclick = end;
     };

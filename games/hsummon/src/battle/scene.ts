@@ -120,16 +120,34 @@ class UnitView {
     this.root.setDepth(10 + this.root.y / 10);
     if (this.rig) this.rig.step(dt);
     if (this.pose > 0) { this.pose -= dt; if (this.pose <= 0 && this.img) this.img.setTexture(this.key); }
-    if (this.lunge > 0) { this.lunge = Math.max(0, this.lunge - dt * 4); this.body.x = Math.sin(this.lunge * Math.PI) * this.h * 0.3 * this.facing; }
-    if (this.flash > 0) {
-      this.flash = Math.max(0, this.flash - dt * 9);
-      if (this.img) { if (this.flash > 0) this.img.setTintFill(0xffffff); else if (this.tint !== undefined) this.img.setTint(this.tint); else this.img.clearTint(); }
-      // 맞으면 뒤로 밀리며 젖혀진다 (맞는 그림이 따로 없는 캐릭터도 맞은 것이 보이게)
-      const k2 = Math.sin(this.flash * Math.PI);
-      this.body.y = -k2 * this.h * 0.04;
-      this.body.x += -this.facing * k2 * this.h * 0.1;
-      if (this.img && !this.dead) this.img.setAngle(-10 * k2);
+    // 몸짓은 매 프레임 처음부터 다시 셈한다 (밀린 자리가 쌓이지 않게): ox · oy 는 키(h)의 배수, 앞쪽이 +
+    let ox = 0, oy = 0, sx = 1, sy = 1, ang = 0;
+    const soft = calm();
+    const ease = (k: number): number => k * k * (3 - 2 * k);
+    if (this.lunge > 0) {
+      // 치는 몸짓 (치는 그림이 따로 없는 캐릭터도 살아 보이게): 움츠렸다가 → 길게 늘어나며 달려들고 → 눌리며 돌아온다
+      this.lunge = Math.max(0, this.lunge - dt * 3.4);
+      const p = 1 - this.lunge;
+      if (p < 0.2) { const k = p / 0.2; ox = -0.1 * k; sx = 1 - 0.08 * k; sy = 1 + 0.07 * k; ang = -6 * k; }
+      else if (p < 0.45) { const k = ease((p - 0.2) / 0.25); ox = -0.1 + 0.52 * k; sx = 0.92 + 0.24 * k; sy = 1.07 - 0.17 * k; ang = -6 + 14 * k; }
+      else { const k = ease((p - 0.45) / 0.55); ox = 0.42 * (1 - k); sx = 1.16 - 0.16 * k; sy = 0.9 + 0.1 * k; ang = 8 * (1 - k); }
+      if (soft) { sx = 1; sy = 1; ang = 0; ox *= 0.6; }
     }
+    if (this.flash > 0) {
+      // 맞는 몸짓: 하얗게 번쩍 → 붉게 물들었다 돌아오고, 뒤로 밀리며 젖혀진다
+      this.flash = Math.max(0, this.flash - dt * 3.4);
+      const q = 1 - this.flash;
+      if (this.img) {
+        if (this.flash <= 0) { if (this.tint !== undefined) this.img.setTint(this.tint); else this.img.clearTint(); }
+        else if (q < 0.22) this.img.setTintFill(0xffffff);
+        else { const g = Math.round(0x66 + (0xff - 0x66) * ((q - 0.22) / 0.78)); this.img.setTint(0xff0000 | (g << 8) | g); }
+      }
+      const k2 = q < 0.18 ? ease(q / 0.18) : 1 - ease((q - 0.18) / 0.82);
+      ox -= (soft ? 0.06 : 0.17) * k2;
+      if (!soft) { oy = -0.05 * Math.sin(Math.min(1, q * 2.2) * Math.PI); ang -= 13 * k2; sx *= 1 - 0.1 * k2; sy *= 1 + 0.06 * k2; }
+    }
+    this.body.x = ox * this.h * this.facing;
+    this.body.y = oy * this.h;
     this.pulse += dt * 5;
     this.ring.setVisible((this.marked || this.focused) && !this.dead);
     if (this.ring.visible) { this.ring.setFillStyle(this.marked ? 0xff6b6b : 0xffd766, 0.35 + Math.sin(this.pulse) * 0.2); }
@@ -137,9 +155,10 @@ class UnitView {
       this.gone = Math.min(1, this.gone + dt * 2.2);
       this.root.setAlpha(1 - this.gone * 0.9);
       if (this.img) { this.img.setAngle(this.gone * 60 * this.facing); this.img.setScale(this.base * (1 - this.gone * 0.2)); }
-    } else if (this.img && !calm()) {
-      const s = Math.sin(this.pulse * 0.5) * 0.022;
-      this.img.setScale(this.base * (1 - s * 0.5), this.base * (1 + s));
+    } else if (this.img) {
+      const s = soft ? 0 : Math.sin(this.pulse * 0.5) * 0.022;
+      this.img.setScale(this.base * (1 - s * 0.5) * sx, this.base * (1 + s) * sy);
+      this.img.setAngle(ang);
     }
   }
   destroy(): void { this.root.destroy(true); }
@@ -173,13 +192,15 @@ class BattleScene extends Phaser.Scene {
   when(f: () => void): void { if (this.live) f(); else this.pending = f; }
   private get W(): number { return this.scale.width; }
   private get H(): number { return this.scale.height; }
-  private unitH(u: BU): number { return Math.min(this.H * 0.2, this.W * 0.23) * (u.boss ? 1.45 : u.big ? 1.3 : 1); }
+  /** 그림의 키. 뒷줄은 조금 작게 (멀리 있어 보이고, 좁은 화면에서 앞줄 · 화면 끝과 덜 겹친다) */
+  private unitH(u: BU): number { return Math.min(this.H * 0.2, this.W * 0.23) * (u.boss ? 1.45 : u.big ? 1.3 : 1) * (u.slot < 2 ? 1 : 0.9); }
   private pos(u: BU): { x: number; y: number } {
     const front = u.slot < 2;
-    const fx = u.side === 0 ? (front ? 0.37 : 0.14) : front ? 0.63 : 0.86;
     const row = u.slot % 2;
+    // 화면 끝에서 잰 자리. 뒷줄의 큰 캐릭터 (보스 · 날개) 도 좁은 화면에서 끝에 붙지 않게, 그림 반 너비 + 여백만큼은 안쪽에 둔다
+    const edge = Math.max(this.W * (front ? 0.37 : 0.15), this.W * 0.03 + this.unitH(u) * 0.58);
     // 뒷줄은 살짝 위로 어긋나게 (겹쳐 보이지 않게)
-    return { x: this.W * fx, y: this.H * (row === 0 ? 0.66 : 0.9) - (front ? 0 : this.H * 0.06) };
+    return { x: u.side === 0 ? edge : this.W - edge, y: this.H * (row === 0 ? 0.66 : 0.9) - (front ? 0 : this.H * 0.06) };
   }
   private wait(ms: number): Promise<void> {
     const t = ms / this.speed;
