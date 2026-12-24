@@ -4,6 +4,7 @@ import { BAG_MAX, canFeed, canFuse, canTrans, charOf, gearOf, gearOpen, lvCost, 
 import { ELEM_CSS, faceOf } from '../battle/looks';
 import { $, G, ROLE_IC, SLOT_IC, calm, call, closePop, confirmPop, cur, elDot, flash, gearCard, gearGradeName, gearStatHtml, gotToast, gradeName, ic, icon, num, onSeg, ownCard, pop, popOpen, roleTag, seg, showToast, strongIcons, title } from './core';
 import { bigText, confetti, ringAt } from './fx';
+import { sfx } from '../sfx';
 
 /** 기사단 화면의 작은 탭: 팀 · 캐릭터 · 장비 */
 let mode: 'team' | 'chars' | 'gears' = 'team';
@@ -20,13 +21,13 @@ let pickSlot = -1;
 let selling: Set<number> | null = null;
 const power = (ch: Char): number => powerOf(specOf(G.s, ch));
 
-async function setTeam(t: number[]): Promise<void> { await call('team', [t]); }
+async function setTeam(t: number[]): Promise<void> { if (await call('team', [t])) G.d.sfx('equip'); }
 function putInTeam(ch: Char): void {
   const s = G.s;
   const t = s.team.slice();
   const same = t.findIndex((u) => { const x = charOf(s, u); return !!x && x.c === ch.c; });
   if (same >= 0) t[same] = ch.u;
-  else { const i = pickSlot >= 0 ? pickSlot : t.indexOf(0); if (i < 0) return showToast('팀이 꽉 찼어요. 바꿀 자리를 먼저 눌러요'); t[i] = ch.u; }
+  else { const i = pickSlot >= 0 ? pickSlot : t.indexOf(0); if (i < 0) { G.d.sfx('ui_deny'); return showToast('팀이 꽉 찼어요. 바꿀 자리를 먼저 눌러요'); } t[i] = ch.u; }
   pickSlot = -1;
   void setTeam(t);
 }
@@ -81,13 +82,13 @@ function detail(u: number, tab = dTab): void {
   on('#lv10', () => void lv(10));
   on('#fuse', () => material(ch, feeds, 'fuse'));
   on('#trans', () => material(ch, trFeeds, 'trans'));
-  on('#autoEq', async () => { const r = await call('autoEquip', [u]); if (r) { showToast(r.out.changed ? '더 좋은 장비로 바꿨어요' : '이미 가장 좋은 장비예요'); detail(u); } });
+  on('#autoEq', async () => { const r = await call('autoEquip', [u]); if (r) { if (r.out.changed) G.d.sfx('equip'); showToast(r.out.changed ? '더 좋은 장비로 바꿨어요' : '이미 가장 좋은 장비예요'); detail(u); } });
   for (const b of p.querySelectorAll<HTMLElement>('[data-slot]')) b.onclick = () => gearPick(u, Number(b.dataset.slot));
   on('#teamBtn', () => {
-    if (inTeam) { const t = s.team.map((x) => (x === u ? 0 : x)); if (!t.some(Boolean)) return showToast('팀에 한 명은 있어야 해요'); void setTeam(t).then(() => detail(u)); }
+    if (inTeam) { const t = s.team.map((x) => (x === u ? 0 : x)); if (!t.some(Boolean)) { G.d.sfx('ui_deny'); return showToast('팀에 한 명은 있어야 해요'); } void setTeam(t).then(() => detail(u)); }
     else { putInTeam(ch); closePop(); }
   });
-  $('#lock', p).onclick = async () => { if (await call('lock', [u])) { showToast(charOf(G.s, u)?.lk ? '잠갔어요 · 재료나 내보내기에 안 쓰여요' : '잠금을 풀었어요'); detail(u); } };
+  $('#lock', p).onclick = async () => { if (await call('lock', [u])) { G.d.sfx('ui_toggle'); showToast(charOf(G.s, u)?.lk ? '잠갔어요 · 재료나 내보내기에 안 쓰여요' : '잠금을 풀었어요'); detail(u); } };
 }
 function material(ch: Char, list: Char[], action: 'fuse' | 'trans'): void {
   // 덜 키운 것부터 보여 준다
@@ -96,7 +97,7 @@ function material(ch: Char, list: Char[], action: 'fuse' | 'trans'): void {
   $('#back', p).onclick = () => detail(ch.u);
   for (const b of p.querySelectorAll<HTMLElement>('.cc')) b.onclick = async () => {
     const r = await call(action, [ch.u, Number(b.dataset.u)]);
-    if (r) { flash('gold'); G.d.sfx('job_up'); showToast(action === 'fuse' ? CHAR[ch.c].name + ' ' + r.out.st + '단계 진급!' : '초월 +' + r.out.tr + '!', 2200); }
+    if (r) { flash('gold'); G.d.sfx(action === 'trans' || r.out.st === 4 ? 'awaken' : 'promote'); showToast(action === 'fuse' ? CHAR[ch.c].name + ' ' + r.out.st + '단계 진급!' : '초월 +' + r.out.tr + '!', 2200); }
     detail(ch.u);
     if (r) {
       // 새 모습이 빛 속에서 나타난다. 4단계 각성은 그림과 각성 필살기 이름을 크게 한 번
@@ -118,8 +119,8 @@ function gearPick(u: number, slot: number): void {
     <div class="two">${mine ? '<button class="btn quiet" id="off" type="button">벗기</button>' : '<span></span>'}<button class="btn quiet" id="back" type="button">돌아가기</button></div>`, { wide: true });
   $('#back', p).onclick = () => detail(u);
   const off = p.querySelector<HTMLElement>('#off');
-  if (off) off.onclick = async () => { await call('unequip', [u, slot]); detail(u); };
-  for (const b of p.querySelectorAll<HTMLElement>('.row')) b.onclick = async () => { await call('equip', [u, Number(b.dataset.u)]); G.d.sfx('button'); detail(u); };
+  if (off) off.onclick = async () => { if (await call('unequip', [u, slot])) sfx('equip', 0.8); detail(u); };
+  for (const b of p.querySelectorAll<HTMLElement>('.row')) b.onclick = async () => { if (await call('equip', [u, Number(b.dataset.u)])) G.d.sfx('equip'); detail(u); };
 }
 function gearDetail(gu: number): void {
   const s = G.s;
@@ -134,12 +135,12 @@ function gearDetail(gu: number): void {
     <div class="gstat">${gearStatHtml(g.g, g.p)}</div>
     ${max ? `<p class="rule soft">강화 끝 (+${K.maxPlus})</p>` : `<div class="sec">${ic('stone')}강화 +${g.p + 1}</div><div class="gstat next">${gearStatHtml(g.g, g.p + 1)}</div>
     <div class="two wide1"><button class="btn gold big" id="stone" type="button">강화 ${cur('stone', g.p + 1)} ${cur('gold', K.stoneGold * (g.p + 1))}</button><button class="btn big quiet matb" id="mat" type="button"${same ? '' : ' disabled'} aria-label="같은 장비 1개로 강화"><img alt="" src="${icon(d.art)}" />×1</button></div>`}`);
-  const enh = async (m: number): Promise<void> => { const r = await call('enh', m ? [gu, m] : [gu]); if (r) { G.d.sfx('levelup'); flash(); } gearDetail(gu); if (r) ringAt(document.querySelector('.pop .dhero .dimg'), 150); };
+  const enh = async (m: number): Promise<void> => { const r = await call('enh', m ? [gu, m] : [gu]); if (r) { G.d.sfx('enhance'); flash(); } gearDetail(gu); if (r) ringAt(document.querySelector('.pop .dhero .dimg'), 150); };
   const st = p.querySelector<HTMLElement>('#stone');
   if (st) st.onclick = () => void enh(0);
   const mt = p.querySelector<HTMLElement>('#mat');
   if (mt && same) mt.onclick = () => void enh(same.u);
-  $('#lock', p).onclick = async () => { if (await call('glock', [gu])) gearDetail(gu); };
+  $('#lock', p).onclick = async () => { if (await call('glock', [gu])) { G.d.sfx('ui_toggle'); gearDetail(gu); } };
 }
 function presets(): void {
   const s = G.s;
@@ -155,9 +156,9 @@ function bulkMenu(): void {
     ? row('enhAll', 'stone', '한번에 강화', '남는 같은 장비를 재료로') + row('eqTeam', 'reco', '팀 자동 장착', '팀 모두에게 가장 좋은 장비')
     : row('fuseAll', 'promote', '한번에 진급', '1단계 · 1레벨 여벌을 재료로') + row('sellBtn', 'release', '내보내기', '골드 · 경험치 물약을 받아요')}</div>`);
   const on = (id: string, f: () => void): void => { const b = p.querySelector<HTMLElement>(id); if (b) b.onclick = f; };
-  on('#fuseAll', async () => { if (!(await confirmPop('한번에 진급', '<p>레벨 상한에 닿은 캐릭터를, 같은 캐릭터의 1단계 · 1레벨 여벌로 진급시켜요.</p>', '진급'))) return; const r = await call('fuseAll'); if (r) { flash('gold'); G.d.sfx('job_up'); showToast((r.out.done as number[]).length + '명 진급!'); } });
-  on('#enhAll', async () => { if (!(await confirmPop('한번에 강화', '<p>남는 같은 장비(강화 안 한 것 · 안 낀 것 · 안 잠근 것)를 재료로 써서 강화해요.</p>', '강화'))) return; const r = await call('enhAll'); if (r) { G.d.sfx('levelup'); showToast(r.out.done + '번 강화!'); } });
-  on('#eqTeam', async () => { closePop(); const r = await call('autoEquipTeam'); if (r) showToast(r.out.changed ? '팀 장비를 바꿨어요' : '이미 가장 좋은 장비예요'); });
+  on('#fuseAll', async () => { if (!(await confirmPop('한번에 진급', '<p>레벨 상한에 닿은 캐릭터를, 같은 캐릭터의 1단계 · 1레벨 여벌로 진급시켜요.</p>', '진급'))) return; const r = await call('fuseAll'); if (r) { flash('gold'); G.d.sfx('promote'); showToast((r.out.done as number[]).length + '명 진급!'); } });
+  on('#enhAll', async () => { if (!(await confirmPop('한번에 강화', '<p>남는 같은 장비(강화 안 한 것 · 안 낀 것 · 안 잠근 것)를 재료로 써서 강화해요.</p>', '강화'))) return; const r = await call('enhAll'); if (r) { G.d.sfx('enhance'); showToast(r.out.done + '번 강화!'); } });
+  on('#eqTeam', async () => { closePop(); const r = await call('autoEquipTeam'); if (r?.out.changed) G.d.sfx('equip'); if (r) showToast(r.out.changed ? '팀 장비를 바꿨어요' : '이미 가장 좋은 장비예요'); });
   on('#sellBtn', () => { selling = new Set(); closePop(); G.redraw(); });
 }
 
@@ -240,11 +241,11 @@ export function drawTeam(v: HTMLElement): void {
   if (bb) bb.onclick = bulkMenu;
   const sg = q('#sellGo');
   if (sg) sg.onclick = async () => {
-    if (!selling?.size) return showToast('내보낼 캐릭터를 눌러요');
+    if (!selling?.size) { G.d.sfx('ui_deny'); return showToast('내보낼 캐릭터를 눌러요'); }
     if (!(await confirmPop('내보내기', `<p class="bignum">${ic('release')}<b>${selling.size}</b><small>명</small></p><p>골드와 경험치 물약을 받아요.<br/><b>되돌릴 수 없어요.</b></p>`, '내보내기'))) return;
     const r = await call('sell', [[...selling]]);
     selling = null;
-    if (r) gotToast(r.out.reward as never); else G.redraw();
+    if (r) { G.d.sfx('sell'); gotToast(r.out.reward as never); } else G.redraw();
   };
   for (const b of v.querySelectorAll<HTMLElement>('.clist .cc')) b.onclick = () => {
     const u = Number(b.dataset.u);
@@ -252,7 +253,7 @@ export function drawTeam(v: HTMLElement): void {
     const ch = charOf(s, u);
     if (!ch) return;
     if (selling) {
-      if (ch.lk || s.team.includes(u)) return showToast('잠근 캐릭터 · 팀에 있는 캐릭터는 내보낼 수 없어요');
+      if (ch.lk || s.team.includes(u)) { G.d.sfx('ui_deny'); return showToast('잠근 캐릭터 · 팀에 있는 캐릭터는 내보낼 수 없어요'); }
       if (selling.has(u)) selling.delete(u); else selling.add(u);
       return G.redraw();
     }
