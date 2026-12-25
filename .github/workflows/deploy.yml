@@ -337,7 +337,7 @@ jobs:
           deploy_fn wall-action --project-ref "$PROJECT_REF" --use-api --yes
           # 엘리멘탈 나이츠 키우기 동작(훈련 · 장비 · 보스 · 보상 받기 …): 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/idle
           deploy_fn idle-action --project-ref "$PROJECT_REF" --use-api --yes
-          # 해피소환사 동작(뽑기 · 성장 · 전투 확인 · 보상 …): 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/hsummon
+          # 엘리멘탈 소환사 동작(뽑기 · 성장 · 전투 확인 · 보상 …): 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/hsummon
           deploy_fn hsummon-action --project-ref "$PROJECT_REF" --use-api --yes
           # 바뀐 함수인데 위에 deploy_fn 줄이 없으면 (새 함수를 더하고 여기를 빠뜨림) 조용히 넘어가지 않는다
           if [ -n "${LEFT// /}" ]; then echo "::error::deploy.yml 에 배포 줄이 없는 함수:$LEFT"; exit 1; fi

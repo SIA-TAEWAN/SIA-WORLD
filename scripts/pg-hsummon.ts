@@ -1,5 +1,5 @@
 /**
- * *_hsummon.sql (해피소환사: 저장 · 해피코인 쓰기 · 탑 랭킹 · 주간 정산) 을 실제 Postgres(PGlite)에서 확인한다 (모든 마이그레이션을 올린 뒤).
+ * *_hsummon.sql (엘리멘탈 소환사: 저장 · 해피코인 쓰기 · 탑 랭킹 · 주간 정산) 을 실제 Postgres(PGlite)에서 확인한다 (모든 마이그레이션을 올린 뒤).
  * 규칙은 실제 것(supabase/functions/_shared/hsummon)을 Edge Function hsummon-action 과 같은 순서로 돌린다: hsummon_load → runAction → hsummon_commit.
  *   - 닫힌 게임은 관리자만 · 기기(authenticated)는 두 함수와 표를 못 건드린다 · 버전이 다르면 'conflict'
  *   - 해피코인은 쓰기만: 모자라면 'no coins' 이고 상태도 저장되지 않는다, 산 만큼만 지갑에서 빠진다

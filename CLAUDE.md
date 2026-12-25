@@ -34,7 +34,7 @@ Server column: `*-finish` = the Edge Function re-plays the device's input log, `
 | `knights` | — | 엘리멘탈 나이츠 | other repository | online RPG (Godot web export; this package only opens it), landscape |
 | `idle` | 5319 | 엘리멘탈 나이츠 키우기 | `idle-action` | 방치형 RPG |
 | `hduel` | 5320 | 엘리멘탈 듀얼 | `hduel-finish` | 1:1 deck duel against AI / saved decks |
-| `hsummon` | 5322 | 해피소환사 | `hsummon-action` (state on the server, battles re-played from the input log; spends 해피코인 only) | gacha RPG: 41 characters, 4-member team, turn-based battles |
+| `hsummon` | 5322 | 엘리멘탈 소환사 | `hsummon-action` (state on the server, battles re-played from the input log; spends 해피코인 only) | gacha RPG: 41 characters, 4-member team, turn-based battles |
 | **모험·RPG** (`rpg`) | | | | |
 | `twelve` | 5297 | 시아열두길 | `twelve-action` | action RPG |
 | `tower` | 5298 | 시아의탑 | `tower-finish` (per floor) | pixel action RPG, 100 floors |

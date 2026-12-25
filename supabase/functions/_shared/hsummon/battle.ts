@@ -1,5 +1,5 @@
 /**
- * 해피소환사 전투: 4명 팀 턴제 (PRD '전투'). 정수 계산만 쓰고 난수는 씨앗 Rng 하나 — 같은 씨앗 · 같은 입력이면 기기와 서버가 같은 결과를 낸다.
+ * 엘리멘탈 소환사 전투: 4명 팀 턴제 (PRD '전투'). 정수 계산만 쓰고 난수는 씨앗 Rng 하나 — 같은 씨앗 · 같은 입력이면 기기와 서버가 같은 결과를 낸다.
  *
  *   const b = new Battle(my, fight.waves, seed, { rule });
  *   for (;;) { const u = b.turn(); if (!u) break; const [a, t] = u.side === 0 ? 입력 : b.ai(u); b.act(a, t); }
