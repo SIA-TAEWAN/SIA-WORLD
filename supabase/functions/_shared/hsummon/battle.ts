@@ -7,7 +7,7 @@
  * 행동 a: 0 기본 공격 · 1 스킬 · 2 필살기 · 3 필살기 예고(적 보스만). 대상 t 는 유닛 번호(BU.i), 고르지 않는 기술은 −1.
  * 화면은 b.ev 에 쌓이는 사건을 차례로 그린다.
  */
-import { CHAR, K, basicOf, edge, hasUlt, statsOf, SET, type CharDef, type Elem, type Fx, type Rule, type Skill, type Spec, type Tg } from './data.ts';
+import { CHAR, K, basicOf, edge, hasUlt, statsOf, SET, type CharDef, type Elem, type Fx, type Pas, type PasK, type Rule, type Skill, type Spec, type St, type Tg } from './data.ts';
 import { Rng } from './rng.ts';
 
 export interface BU {
@@ -16,6 +16,8 @@ export interface BU {
   av: number; gauge: number; cd: number; shield: number;
   burn: number; burnDmg: number; poison: number; poisonT: number; poisonPm: number; stun: number; bind: number; slow: number; atkdn: number; taunt: number;
   defup: number; defupT: number; dmgdn: number; dmgdnT: number; haste: number; hasteT: number; atkup: number; atkupT: number;
+  /** 젖음 · 감전 · 출혈 (남은 턴) · 아군이 쓰러져 오른 공격(%) · 켜진 고유 능력 (자기 것 + 덧붙은 것) */
+  wet: number; shock: number; bleed: number; avg: number; pas: Pas[];
   rest: boolean; revived: boolean; charging: boolean; dead: boolean;
 }
 export type Ev =
@@ -24,7 +26,7 @@ export type Ev =
   | { t: 'skip'; u: number; why: 'stun' | 'rest' }
   | { t: 'act'; u: number; a: number; name: string }
   | { t: 'hit'; u: number; tg: number; dmg: number; crit: boolean; edge: number; a: number; splash: boolean; hp: number; sh: number }
-  | { t: 'dot'; tg: number; dmg: number; k: 'burn' | 'poison'; hp: number }
+  | { t: 'dot'; tg: number; dmg: number; k: 'burn' | 'poison' | 'bleed' | 'thorns'; hp: number }
   | { t: 'heal'; tg: number; v: number; hp: number }
   | { t: 'shield'; tg: number; v: number; sh: number }
   | { t: 'st'; tg: number; k: string }
@@ -40,6 +42,14 @@ export const isAllyTg = (tg: Tg): boolean => ALLY_TG.includes(tg);
 /** 대상을 직접 골라야 하는 기술인가 */
 export const needsTarget = (sk: Skill): boolean => sk.tg === 'one' || sk.tg === 'back1' || sk.tg === 'row' || sk.tg === 'chain';
 const pct = (v: number, p: number): number => Math.floor((v * p) / 100);
+/** 지금 걸려 있는 상태 (전투 화면의 배지 · 설명). n = 겹 · 남은 턴 */
+export function statusOf(u: BU): { k: string; n: number }[] {
+  const out: { k: string; n: number }[] = [];
+  const put = (k: string, n: number): void => { if (n > 0) out.push({ k, n }); };
+  put('charging', u.charging ? 1 : 0); put('taunt', u.taunt); put('stun', u.stun); put('burn', u.burn); put('poison', u.poison); put('bind', u.bind); put('slow', u.slow); put('atkdn', u.atkdn);
+  put('wet', u.wet); put('shock', u.shock); put('bleed', u.bleed); put('shield', u.shield > 0 ? 1 : 0); put('defup', u.defupT); put('dmgdn', u.dmgdnT); put('haste', u.hasteT); put('atkup', u.atkupT);
+  return out;
+}
 
 export class Battle {
   units: BU[] = [];
@@ -77,6 +87,7 @@ export class Battle {
       if (u.tr >= 5) u.gauge += 30;
       u.gauge = Math.min(100, u.gauge);
     }
+    for (const u of this.units.slice()) this.enter(u);
     this.spawn(0);
   }
 
@@ -89,6 +100,7 @@ export class Battle {
       av: 0, gauge: 0, cd: 0, shield: 0,
       burn: 0, burnDmg: 0, poison: 0, poisonT: 0, poisonPm: 10, stun: 0, bind: 0, slow: 0, atkdn: 0, taunt: 0,
       defup: 0, defupT: 0, dmgdn: 0, dmgdnT: 0, haste: 0, hasteT: 0, atkup: 0, atkupT: 0,
+      wet: 0, shock: 0, bleed: 0, avg: 0, pas: side === 0 || s.pas ? [def.pas, ...(s.ex ?? [])] : [...(s.ex ?? [])],
       rest: false, revived: false, charging: false, dead: false,
     });
   }
@@ -97,7 +109,19 @@ export class Battle {
     this.wave = n;
     this.waves[n].slice(0, K.team).forEach((s, slot) => this.add(s, 1, slot));
     this.ev.push({ t: 'wave', n, of: this.waves.length });
+    for (const u of this.alive(1)) this.enter(u);
   }
+  /** 전투(적은 웨이브)에 들어설 때 켜지는 고유 능력: 보호막 · 먼저 움직이기 */
+  private enter(u: BU): void {
+    for (const p of u.pas) {
+      if (p.k === 'shield') for (const x of p.team ? this.alive(u.side) : [u]) x.shield += pct(x.max, p.v ?? 0);
+      if (p.k === 'first') u.av += Math.floor((K.ready * (p.v ?? 0)) / 100);
+    }
+  }
+  private pas(u: BU, k: PasK): Pas[] { return u.pas.filter((p) => p.k === k); }
+  /** 그 상태가 걸려 있나 */
+  hasSt(u: BU, k: St): boolean { return u[k] > 0; }
+  private immune(u: BU, k: string): boolean { return u.pas.some((p) => p.k === 'immune' && (p.st as string[] | undefined)?.includes(k)); }
   get waveCount(): number { return this.waves.length; }
   get round(): number { return Math.floor(this.tick / K.roundTicks) + 1; }
   get roundLimit(): number { return this.limit; }
@@ -111,13 +135,13 @@ export class Battle {
     return Math.max(10, pct(u.spd, p));
   }
   attack(u: BU): number {
-    let p = 100 + u.atkup - (u.atkdn > 0 ? K.atkdnPct : 0);
+    let p = 100 + u.atkup + u.avg - (u.atkdn > 0 ? K.atkdnPct : 0);
     if (u.side === 0 && this.set.dark) p += this.set.dark * this.dark;
-    if (u.def.pas === 'rage') p += Math.floor((100 - Math.floor((u.hp * 100) / u.max)) / 2);
+    if (this.pas(u, 'rage').length) p += Math.floor((100 - Math.floor((Math.max(0, u.hp) * 100) / u.max)) / 2);
     return Math.max(1, pct(u.atk, p));
   }
   private defense(u: BU): number { return pct(u.dfn, 100 + u.defup); }
-  private afflicted(u: BU): boolean { return u.burn > 0 || u.poison > 0 || u.stun > 0 || u.bind > 0 || u.slow > 0 || u.atkdn > 0; }
+  private afflicted(u: BU): boolean { return u.burn > 0 || u.poison > 0 || u.stun > 0 || u.bind > 0 || u.slow > 0 || u.atkdn > 0 || u.shock > 0 || u.bleed > 0; }
 
   /** 다음에 행동할 유닛 (기절 · 쉬는 턴은 안에서 넘긴다). 전투가 끝났으면 null */
   turn(): BU | null {
@@ -165,10 +189,10 @@ export class Battle {
     if (u.stun > 0) { u.stun--; this.ev.push({ t: 'skip', u: u.i, why: 'stun' }); this.finish(u); return false; }
     return true;
   }
-  private loss(u: BU, dmg: number, k: 'burn' | 'poison'): void {
+  private loss(u: BU, dmg: number, k: 'burn' | 'poison' | 'bleed' | 'thorns', by: BU | null = null): void {
     u.hp -= dmg;
     this.ev.push({ t: 'dot', tg: u.i, dmg, k, hp: Math.max(0, u.hp) });
-    if (u.hp <= 0) this.kill(u, null);
+    if (u.hp <= 0) this.kill(u, by);
   }
   private heal(u: BU, v: number): void {
     if (u.dead || v <= 0) return;
@@ -181,20 +205,34 @@ export class Battle {
     this.ev.push({ t: 'heal', tg: u.i, v, hp: u.hp });
   }
   private kill(d: BU, by: BU | null): boolean {
-    if (d.def.pas === 'revive' && !d.revived) {
+    const rv = this.pas(d, 'revive')[0];
+    if (rv && !d.revived) {
       d.revived = true;
-      d.hp = Math.max(1, pct(d.max, 30));
+      d.hp = Math.max(1, pct(d.max, rv.v ?? 30));
       this.ev.push({ t: 'revive', tg: d.i, hp: d.hp });
       return false;
     }
     d.hp = 0; d.dead = true; d.shield = 0;
-    d.burn = d.poison = d.stun = d.bind = d.slow = d.atkdn = d.taunt = 0;
+    d.burn = d.poison = d.stun = d.bind = d.slow = d.atkdn = d.taunt = d.wet = d.shock = d.bleed = 0;
     d.defup = d.dmgdn = d.haste = d.atkup = 0; d.charging = false; d.rest = false;
     this.ev.push({ t: 'die', tg: d.i });
     if (d.side === 0) this.deaths++;
-    if (by) {
+    if (by && !by.dead && by.side !== d.side) {
       if (by.side === 0 && this.set.dark && this.dark < 5) this.dark++;
       if (by.gfx.includes('killgauge')) by.gauge = Math.min(100, by.gauge + 20);
+      for (const p of this.pas(by, 'kill')) {
+        if (p.gauge) by.gauge = Math.min(100, by.gauge + p.gauge);
+        if (p.heal) this.heal(by, pct(by.max, p.heal));
+      }
+    }
+    // 남은 아군의 고유 능력: 공격이 오르거나 (3번까지) 모두에게 보호막
+    for (const x of this.alive(d.side)) for (const p of this.pas(x, 'avenge')) {
+      if (p.atk && x.avg < p.atk * K.avengeMax) { x.avg += p.atk; this.ev.push({ t: 'st', tg: x.i, k: 'atkup' }); }
+      if (p.shield) for (const y of this.alive(d.side)) {
+        const add = pct(y.max, p.shield);
+        y.shield = Math.min(Math.floor(y.max / 2), y.shield + add);
+        this.ev.push({ t: 'shield', tg: y.i, v: add, sh: y.shield });
+      }
     }
     return true;
   }
@@ -205,6 +243,9 @@ export class Battle {
     if (u.slow > 0) u.slow--;
     if (u.atkdn > 0) u.atkdn--;
     if (u.taunt > 0) u.taunt--;
+    if (u.wet > 0) u.wet--;
+    if (u.shock > 0) u.shock--;
+    if (u.bleed > 0) u.bleed--;
     if (u.defupT > 0 && --u.defupT === 0) u.defup = 0;
     if (u.dmgdnT > 0 && --u.dmgdnT === 0) u.dmgdn = 0;
     if (u.hasteT > 0 && --u.hasteT === 0) u.haste = 0;
@@ -293,9 +334,9 @@ export class Battle {
       const hits = Math.max(1, sk.hits ?? 1);
       const mul = pct(sk.mul ?? 0, pw);
       const done = new Map<BU, number>();
-      let pulled = false;
+      let pulled = false, spread = false;
       const strike = (d: BU): void => {
-        if (d.dead) return;
+        if (d.dead || u.dead) return;
         const dmg = mul > 0 ? this.hit(u, d, mul, a, sk, false) : 0;
         done.set(d, (done.get(d) ?? 0) + dmg);
         if (d.dead) kills++;
@@ -325,6 +366,13 @@ export class Battle {
           if (f.k === 'pull') { if (!pulled && this.pull(d)) pulled = true; continue; }
           this.debuff(u, d, f, dmg);
         }
+        // 고유 능력: 기본 공격에 상태를 싣는다
+        if (a === 0 && dmg > 0) for (const p of this.pas(u, 'onHit')) this.debuff(u, d, { k: p.st![0], p: p.p, t: 2, n: 1 }, dmg);
+        // 연계: 화상 걸린 적을 바람 속성이 치면 불이 옆 적 하나에게 번진다 (한 번의 행동에 한 번)
+        if (u.elem === 'wind' && dmg > 0 && d.burn > 0 && !spread) {
+          const o = this.alive(d.side).filter((x) => x !== d && x.burn === 0 && !this.immune(x, 'burn')).sort((x, y) => x.slot - y.slot || x.i - y.i)[0];
+          if (o) { o.burn = d.burn; o.burnDmg = d.burnDmg; spread = true; this.ev.push({ t: 'st', tg: o.i, k: 'burn' }); }
+        }
         if (u.side === 0 && dmg > 0) {
           if (this.set.fire) this.debuff(u, d, { k: 'burn', t: 2, v: this.set.fire }, dmg);
           if (this.set.poison) { this.debuff(u, d, { k: 'poison', n: 1 }, dmg); d.poisonPm = Math.max(d.poisonPm, this.set.poison); }
@@ -342,6 +390,18 @@ export class Battle {
         if (other.length) { const d = other[this.rng.int(other.length)]; this.hit(u, d, Math.floor(mul / 2), a, sk, true); if (d.dead) kills++; }
       }
       if (sk.leech) { let sum = 0; for (const v of done.values()) sum += v; this.heal(u, pct(sum, sk.leech)); }
+      // 맞은 쪽의 고유 능력: 가시 (받은 피해의 일부를 되돌린다 — 이것으로 쓰러지지는 않는다) · 반격 (기절해 있으면 못 한다)
+      for (const [d, dmg] of done) {
+        if (d.dead || dmg <= 0) continue;
+        for (const p of d.pas) {
+          if (u.dead) break;
+          if (p.k === 'thorns') { const x = Math.min(u.hp - 1, pct(dmg, p.v ?? 0)); if (x > 0) this.loss(u, x, 'thorns'); }
+          if (p.k === 'counter' && d.stun === 0 && this.rng.chance(p.p ?? 0)) {
+            this.ev.push({ t: 'st', tg: d.i, k: 'counter' });
+            this.hit(d, u, K.counterMul, 0, basicOf(d.def), true);
+          }
+        }
+      }
     }
     for (const f of sk.self ?? []) if (!u.dead) this.boon(u, u, f, pw);
     for (const f of sk.team ?? []) for (const x of this.alive(u.side)) this.boon(u, x, f, pw);
@@ -356,6 +416,11 @@ export class Battle {
     if (u.elem === 'poison' && this.afflicted(d)) bonus += 10;
     if (u.elem === 'dark' && d.hp * 2 < d.max) bonus += 15;
     if (sk.exec && d.hp * 2 < d.max) bonus += sk.exec;
+    for (const p of this.pas(u, 'vs')) if (p.st!.some((x) => this.hasSt(d, x))) bonus += p.v ?? 0;
+    if (d.shock > 0) bonus += K.shockPct;
+    // 연계: 젖은 적을 번개 속성이 치면 더 아프고 감전된다
+    const bolt = u.elem === 'lightning' && d.wet > 0;
+    if (bolt) bonus += K.wetBolt;
     dmg = pct(dmg, bonus);
     const crit = this.rng.chance(u.crit + (sk.crit ?? 0));
     if (crit) dmg = pct(dmg, K.critMul + (u.gfx.includes('critdmg') ? 30 : 0));
@@ -369,6 +434,13 @@ export class Battle {
     d.gauge = Math.min(100, d.gauge + K.gaugeHurt);
     this.ev.push({ t: 'hit', u: u.i, tg: d.i, dmg, crit, edge: e, a, splash, hp: Math.max(0, d.hp), sh: d.shield });
     if (d.hp <= 0) this.kill(d, u);
+    if (!d.dead) {
+      if (bolt) { d.wet = 0; d.shock = Math.max(d.shock, K.shockTurns); this.ev.push({ t: 'st', tg: d.i, k: 'shock' }); }
+      else if (u.elem === 'water') { if (d.wet === 0) this.ev.push({ t: 'st', tg: d.i, k: 'wet' }); d.wet = Math.max(d.wet, K.wetTurns); }
+      // 출혈: 맞을 때마다 최대 체력에 비례한 피해
+      if (d.bleed > 0) this.loss(d, Math.max(1, Math.floor((d.max * (d.boss ? K.bleedBossPm : K.bleedPm)) / 1000)), 'bleed', u);
+    }
+    if (crit && !u.dead) for (const p of this.pas(u, 'critHeal')) this.heal(u, pct(u.max, p.v ?? 0));
     return dmg;
   }
   private debuff(u: BU, d: BU, f: Fx, dmg: number): void {
@@ -376,12 +448,18 @@ export class Battle {
     let p = f.p ?? 100;
     if (f.k === 'stun' && d.boss) p = Math.floor(p / 2);
     if (!this.rng.chance(p)) return;
+    if (this.immune(d, f.k)) { this.ev.push({ t: 'st', tg: d.i, k: 'immune' }); return; }
     const t = f.t ?? 2;
+    // 고유 능력: 자기가 건 화상 · 독이 더 아프다
+    const up = this.pas(u, 'dot').reduce((x, q) => x + (q.v ?? 0), 0);
     if (f.k === 'burn') {
-      const tickDmg = Math.max(1, dmg > 0 ? pct(dmg, f.v ?? K.burnPct) : pct(this.attack(u), K.burnPct));
+      const tickDmg = pct(Math.max(1, dmg > 0 ? pct(dmg, f.v ?? K.burnPct) : pct(this.attack(u), K.burnPct)), 100 + up);
       d.burnDmg = d.burn > 0 ? Math.max(d.burnDmg, tickDmg) : tickDmg;
       d.burn = Math.max(d.burn, t);
-    } else if (f.k === 'poison') { d.poison = Math.min(K.poisonCap, d.poison + (f.n ?? 1)); d.poisonT = K.poisonTurns; }
+    } else if (f.k === 'poison') { d.poison = Math.min(K.poisonCap, d.poison + (f.n ?? 1)); d.poisonT = K.poisonTurns; if (up) d.poisonPm = Math.max(d.poisonPm, pct(10, 100 + up)); }
+    else if (f.k === 'wet') d.wet = Math.max(d.wet, t);
+    else if (f.k === 'shock') d.shock = Math.max(d.shock, t);
+    else if (f.k === 'bleed') d.bleed = Math.max(d.bleed, t);
     else if (f.k === 'stun') d.stun = Math.max(d.stun, f.t ?? 1);
     else if (f.k === 'bind') d.bind = Math.max(d.bind, t);
     else if (f.k === 'slow') d.slow = Math.max(d.slow, t);
@@ -403,7 +481,12 @@ export class Battle {
     const v = pct(f.v ?? 0, pw);
     // 자기에게 건 것은 이번 턴 끝에 바로 한 번 줄어들므로 한 턴 더 준다
     const t = (f.t ?? 2) + (d === u ? 1 : 0);
-    if (f.k === 'heal') { this.heal(d, pct(pct(d.max, v), u.elem === 'light' ? 115 : 100)); return; }
+    if (f.k === 'heal') {
+      // 고유 능력: 회복시킬 때 화상 · 독 · 출혈을 지운다 (독이 회복을 절반으로 깎기 전에)
+      if (this.pas(u, 'cleanse').length && (d.burn > 0 || d.poison > 0 || d.bleed > 0)) { d.burn = d.poison = d.bleed = 0; this.ev.push({ t: 'st', tg: d.i, k: 'cleanse' }); }
+      this.heal(d, pct(pct(d.max, v), u.elem === 'light' ? 115 : 100));
+      return;
+    }
     if (f.k === 'shield') {
       const add = pct(pct(u.max, v), u.elem === 'light' ? 115 : 100);
       d.shield = Math.min(Math.floor(d.max / 2), d.shield + add);
@@ -439,20 +522,26 @@ export class Battle {
     const useful = (sk: Skill): boolean => {
       if (!isAllyTg(sk.tg)) return true;
       const fx = sk.fx ?? [];
-      if (fx.every((f) => f.k === 'heal' || f.k === 'revive')) return hurt || (fallen && fx.some((f) => f.k === 'revive'));
+      // 회복만 하는 기술: 다친 아군이 있을 때 (정화하는 캐릭터는 화상 · 독 · 출혈에 걸린 아군이 있을 때도)
+      const dirty = this.pas(u, 'cleanse').length > 0 && fx.some((f) => f.k === 'heal') && team.some((x) => x.burn > 0 || x.poison > 0 || x.bleed > 0);
+      if (fx.every((f) => f.k === 'heal' || f.k === 'revive')) return hurt || dirty || (fallen && fx.some((f) => f.k === 'revive'));
       return true;
     };
     if (ult && useful(d.ult) && (u.side === 1 || foes.length >= 2 || foes.some((f) => f.boss || f.big) || isAllyTg(d.ult.tg))) return [2, this.pick(u, d.ult)];
     if (this.canSkill(u) && useful(d.sk)) return [1, this.pick(u, d.sk)];
     return [0, this.pick(u, basicOf(d))];
   }
-  /** 대상 고르기: 유리한 상성 → 체력이 낮은 적 */
+  /** 대상 고르기: 유리한 상성 → 체력이 낮은 적. 고유 능력 · 연계가 통하는 적은 조금 더 쳐 준다 (크게 주면 다 죽어 가는 적을 두고 딴 데를 친다 — 시뮬레이션에서 승률이 떨어졌다) */
   pick(u: BU, sk: Skill): number {
     if (!needsTarget(sk)) return -1;
     let best: BU | null = null;
     let score = -1e9;
     for (const f of this.choices(u, sk)) {
-      const s = edge(u.elem, f.elem) * 100 + (100 - Math.floor((f.hp * 100) / f.max));
+      let s = edge(u.elem, f.elem) * 100 + (100 - Math.floor((f.hp * 100) / f.max));
+      for (const p of this.pas(u, 'vs')) if (p.st!.some((x) => this.hasSt(f, x))) s += 12;
+      if (u.elem === 'lightning' && f.wet > 0) s += 12;
+      if (f.shock > 0) s += 6;
+      if (f.bleed > 0 && (sk.hits ?? 1) > 1) s += 10;
       if (s > score) { score = s; best = f; }
     }
     return best ? best.i : -1;

@@ -26,6 +26,9 @@ function melonLine(v: MissionView): string {
   return `<div class="mmelon${full ? ' all' : ''}">🍉 수박 팡 보너스 🪙+${v.melonCoin} <small>오늘 ${Math.min(v.melons, v.melonMax)}/${v.melonMax}${full ? ' · 내일 또!' : ''}</small></div>`;
 }
 
+/** 새 계정 보상 잠금 안내 (서버가 locked: true 를 줄 때 — SQL _fruit_mission_add · fruit_missions). shared/missions-ui.js 의 MISSION_LOCK_TEXT 와 같은 말 + 수박 팡 */
+export const MISSION_LOCK_TEXT = '🔒 새 계정 보상 잠금 중에는 이 게임의 미션 · 수박 팡 코인을 받지 못해요. 가입 3일이 지나고 10판을 끝내면 풀려요 (이 게임의 판은 세지 않아요)';
+
 /** 미션 카드 HTML. compact = 결과 창 (제목 줄 작게) */
 export function missionsHtml(v: MissionView, compact = false): string {
   const done = v.list.filter(m => m.done).length;
@@ -39,7 +42,8 @@ export function missionsHtml(v: MissionView, compact = false): string {
     <div class="mhead"><b>🎯 오늘의 미션</b><small>하나에 🪙${MISSION_REWARD}</small></div>
     <ul>${v.list.map(m => row(m, v.newly.includes(m.id))).join('')}</ul>
     ${gained}<div class="mfoot${v.bonus ? ' all' : ''}">${foot}</div>
-    ${melonLine(v)}
+    ${melonLine(v)}${v.locked ? `
+    <div class="mlock">${MISSION_LOCK_TEXT}</div>` : ''}
   </div>`;
 }
 

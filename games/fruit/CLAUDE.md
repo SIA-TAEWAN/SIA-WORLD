@@ -56,7 +56,8 @@ Latest definitions:
 | `fruit_finish_verified` | `20261210091849_duel.sql` |
 | `fruit_state`, `fruit_weekly_last_top`, views `fruit_ranking` / `fruit_weekly_ranking` (admins excluded) | `20261210133708_ranking_no_admin.sql` |
 | `fruit_daily_start`, `fruit_runs.daily` | `20261207020549_daily_more_games.sql` |
-| table `fruit_missions`, `fruit_missions()`, `_fruit_missions_of`, `_fruit_mission_view` | `20261207055342_fruit_melon_missions.sql` |
+| table `fruit_missions`, `_fruit_missions_of`, `_fruit_mission_view` | `20261207055342_fruit_melon_missions.sql` |
+| `fruit_missions()` (adds `locked: true` while the account's `_reward_lock` is set; the card then shows `MISSION_LOCK_TEXT`) | `20261225025137_lock_notice_firsts_disputes.sql` |
 | `_fruit_mission_add` (pays 0 while the account's `_reward_lock` is set) | `20261224234105_sec_coin_lock.sql` |
 | `_fruit_mission_const`, `_mission_day_cap` (150) | `20261217031117_coin_economy_limits.sql` |
 | `_coin_min_sec` (`fruit` = 30 s), `_grant_sia_coin` (no per-run coin while `_reward_lock` is set: fruit is in `_coin_unverified_games()`), `_pleague_settle` | `20261224234105_sec_coin_lock.sql` |

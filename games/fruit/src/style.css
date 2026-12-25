@@ -168,6 +168,7 @@ button{font:inherit;color:inherit}
 @media (prefers-reduced-motion:reduce){.mrow.fresh{animation:none}}
 /* 🍉 수박 팡 보너스 (카드 맨 아래 · 결과 창) */
 .missions .mmelon{font-size:13px;color:var(--ink);text-align:center;margin-top:6px;padding-top:6px;border-top:2px dashed var(--line-soft)}
+.missions .mlock{font-size:var(--fs-small);line-height:1.35;color:var(--ink-soft);text-align:center;margin-top:6px;word-break:keep-all}
 .missions .mmelon small{font-size:var(--fs-small);color:var(--ink-soft)}
 .missions .mmelon.all small{color:var(--win)}
 .pop .melongain{font-size:17px;color:var(--win);margin-top:6px}

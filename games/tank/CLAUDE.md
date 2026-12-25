@@ -26,7 +26,7 @@ npm run balance:par -- 2 normal       # AI vs AI, every pairing, parallel
 SUDDEN=30 npm run balance -- 2 easy   # with sudden death: long games / longest game
 npm run duel -- hard normal 120       # AI difficulty vs difficulty; SHARD=i/n JSON=1 to split; OLD=<old ai.ts copy> … old:easy
 npm run novice -- normal 120 normal   # clumsy-human bot vs AI <diff>, mode <normal|easy>
-npm run pgcheck -- <pg folder>        # 185 + 187 + claim settle on PGlite (<pg folder> has @electric-sql/pglite ≥ 0.4); '해피코인 · 판 수' (three checks carry this text) and 'AI 판 시작' (expects rules 1) fail since before 2026-12-25 (stale checks)
+npm run pgcheck -- <pg folder>        # 185 + 187 + claim settle on PGlite (<pg folder> has @electric-sql/pglite ≥ 0.4); 114 / 114 pass (2026-12-25). Seeds come from the server, so a bot game is sometimes a draw or too short: the win / loss checks open games through `openDecided` / `openAi`, which retry until the game is decisive
 ```
 
 URL flags: `?local=1` (no login / Supabase, localhost only; tabs of one browser talk to each other), `?l=<code>` (another lobby), `?cat=0` / `?cat=cond` (local mode: cat locked / progress condition not met). Dev builds expose `window.__match`. E2E start path: `#ai` → `#start` (landscape).

@@ -13,7 +13,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { AI_RNG_SALT, aiGame, cleanItems, replayAi, type AiGame, type AiProgress, replayRoom, replayTarget, roomMap, roomOptions, roomSetups, targetSetups, type SeatIn, type TurnLog } from '../src/game/replay';
+import { AI_RNG_SALT, TANK_RULES, aiGame, cleanItems, replayAi, type AiGame, type AiProgress, replayRoom, replayTarget, roomMap, roomOptions, roomSetups, targetSetups, type SeatIn, type TurnLog } from '../src/game/replay';
 import { botPlay } from '../tests/bot';
 import { Rng } from '../src/game/rng';
 
@@ -136,6 +136,21 @@ function playRoom(room: Row, botSeed: number) {
   const mapId = roomMap(room.map, Number(room.seed));
   return botPlay(roomSetups(room.players, Number(room.seed), room.map), mapId, Number(room.seed), roomOptions(room.wind, room.mode, mapId), botSeed);
 }
+/**
+ * 승패가 갈린 봇 판이 나올 때까지 판을 연다. 판 씨앗은 서버가 정하므로 봇 판이 가끔 무승부(winner -1)로 끝나는데,
+ * 무승부는 기록 · 기다림 어느 쪽도 아니어서 (tank_match_report_verified) 승패를 보는 검사가 그 판에 기대면 가끔 틀린다.
+ */
+async function openDecided(a: string, b: string, botSeed: number): Promise<{ room: Row; match: Row; play: ReturnType<typeof playRoom> }> {
+  for (let i = 0; i < 20; i++) {
+    const g = await openGame(a, b);
+    const play = playRoom(g.room, botSeed);
+    if (play.match.over && (play.match.winner === 0 || play.match.winner === 1)) return { ...g, play };
+    // 버리는 판은 흔적 없이 지운다 (열린 판 · 방이 남으면 뒤 검사의 정산이 그 판까지 훑는다)
+    await db.query('delete from public.tank_matches where id = $1', [g.match.id]);
+    await db.query('delete from public.rooms where id = $1', [g.room.id]);
+  }
+  throw new Error('승패가 갈린 봇 판이 나오지 않는다');
+}
 const matchRow = async (id: string) => (await db.query('select * from public.tank_matches where id = $1', [id])).rows[0] as Row;
 const stateOf = (m: Row) => m.state as string;
 const disputes = async (u: string) => Number((await db.query(`select n from public.pvp_disputes where user_id = $1 and game = 'tank'`, [u])).rows[0]?.n ?? 0);
@@ -153,11 +168,11 @@ ok((await call(a, 'select (public.create_room($1, $2, $3)).id r', ['main', 'r', 
 ok((await call(a, 'select (public.create_room($1, $2, $3)).id r', ['main', 'r', seat(a, 'tiger', ['nuke'])])).error?.includes('bad item') === true, '모르는 아이템');
 
 // ---- 판 1: 진 팀이 먼저 보내면 바로 기록 ----
-const g1 = await openGame(a, b);
+const g1 = await openDecided(a, b, 1);
 ok(Number(g1.room.seed) !== 424242 && Number(g1.match.seed) === Number(g1.room.seed), `씨앗은 서버가 (${g1.room.seed})`);
 ok(g1.match.state === 'open' && g1.match.players.length === 2 && g1.match.practice === false, '판 줄이 생긴다');
 ok((await call(a, 'select count(*) r from public.tank_matches')).error?.includes('permission') === true, 'tank_matches 직접 못 읽음');
-const p1 = playRoom(g1.room, 1);
+const p1 = g1.play;
 ok(p1.match.over && (p1.match.winner === 0 || p1.match.winner === 1), `봇 판이 끝남 (이긴 팀 ${p1.match.winner}, ${p1.log.length}턴)`);
 ok((await finishMatch(a, g1.room.id, g1.room.game_no, p1.log)).error?.includes('too fast') === true, '20초 안에 끝난 판은 안 받는다');
 await backdate(g1.match.id);
@@ -185,9 +200,9 @@ ok((await finishMatch(c, g1.room.id, g1.room.game_no, p1.log)).error === 'no gam
 
 // ---- 판 2: 이긴 팀만 보내면 기다렸다 기록 ----
 await ageCoins();
-const g2 = await openGame(a, b);
+const g2 = await openDecided(a, b, 2);
 await backdate(g2.match.id);
-const p2 = playRoom(g2.room, 2);
+const p2 = g2.play;
 const w2 = p2.match.winner as number;
 const winner2 = teamOf(a, g2.room) === w2 ? a : b;
 const before2 = await points(winner2);
@@ -212,12 +227,13 @@ ok((await call(a, `select public._pvp_dispute_add('tank', array[$1::uuid], 'x') 
 // 판을 연 지 settle_min(60분)이 지나면 상대가 나가지 않았어도 기록한다
 {
   await ageCoins();
-  const g = await openGame(a, b);
+  const g = await openDecided(a, b, 2);
   await backdate(g.match.id);
-  const pl = playRoom(g.room, 2);
+  const pl = g.play;
   const w = teamOf(a, g.room) === pl.match.winner ? a : b;
   const before = await points(w);
-  ok((await finishMatch(w, g.room.id, g.room.game_no, pl.log)).ok?.pending === true, '이긴 팀만 보냄 → 기다림 (60분 판)');
+  const r60 = await finishMatch(w, g.room.id, g.room.game_no, pl.log);
+  ok(r60.ok?.pending === true, `이긴 팀만 보냄 → 기다림 (60분 판) ${JSON.stringify({ r60, winner: pl.match.winner, turns: pl.log.length })}`);
   await db.query(`update public.tank_matches set claim_at = now() - interval '10 minutes', created_at = now() - interval '59 minutes' where id = $1`, [g.match.id]);
   await db.query('select public._tank_match_settle_due(20)');
   ok(stateOf(await matchRow(g.match.id)) === 'open', '판을 연 지 59분: 아직 기록 안 함');
@@ -240,13 +256,13 @@ for (const [label, poke] of [
   ['cron (_tank_match_settle_due)', async () => void (await db.query('select public._tank_match_settle_due(20)'))],
 ] as const) {
   await ageCoins();
-  const g = await openGame(a, b);
+  const g = await openDecided(a, b, 3);
   await backdate(g.match.id);
-  const pl = playRoom(g.room, 3);
+  const pl = g.play;
   const w = teamOf(a, g.room) === pl.match.winner ? a : b;
   const before = await points(w);
   const r = await finishMatch(w, g.room.id, g.room.game_no, pl.log);
-  ok(r.ok?.pending === true, `${label}: 이긴 쪽만 보냄 → 기다림`);
+  ok(r.ok?.pending === true, `${label}: 이긴 쪽만 보냄 → 기다림 ${JSON.stringify({ r, winner: pl.match.winner, turns: pl.log.length })}`);
   await db.query(`update public.tank_matches set claim_at = now() - interval '10 minutes' where id = $1`, [g.match.id]);
   // 상대는 판 도중 [나가기]로 스스로 나갔다 (tank_quit — 본인만): 더 기다릴 결과가 없으므로 pending_min 뒤 기록한다
   const l = w === a ? b : a;
@@ -357,7 +373,8 @@ ok((await svc(TF, [a, tr.id, tv.score, tv.turns])).error?.includes('no run') ===
 ok((await svc(TF, [c, tr.id, 9999, tv.turns])).error?.includes('bad result') === true, '점수 상한');
 const tf = await svc(TF, [c, tr.id, tv.score, tv.turns]);
 ok(tf.ok?.score === tv.score && tf.ok.best === tv.score && tf.ok.plays === 1, `기록 ${JSON.stringify(tf.ok)}`);
-ok((await coins(c)) === 1 && (await plays(c)) === 1, '해피코인 · 판 수');
+// 화면에서 뺀 백발백중(game 'target')은 해피코인을 주지 않는다 (20261217031117_coin_economy_limits.sql, 지금 정의 20261224234105_sec_coin_lock.sql _grant_sia_coin). 고양이 조건의 판 수는 그대로 센다
+ok((await coins(c)) === 0 && (await plays(c)) === 1, `백발백중은 해피코인 없음 · 판 수는 센다 ${JSON.stringify([await coins(c), await plays(c)])}`);
 ok((await svc(TF, [c, tr.id, tv.score, tv.turns])).error?.includes('already finished') === true, '한 판에 한 번');
 ok((await call(c, 'select count(*) r from public.tank_target_runs')).error?.includes('permission') === true, 'tank_target_runs 직접 못 읽음');
 const two = (await call(c, 'select public.tank_target_start(2) r')).ok;
@@ -373,8 +390,25 @@ ok((await call(d, AS, ['normal', 'tiger', ['double', 'double', 'double'], 'rando
 ok((await call(d, AS, ['easy', 'tiger', [], 'random', 'random', 'normal', true])).error?.includes('bad difficulty') === true, 'AI 판: 쉬움은 반영 안 함');
 ok((await call(d, AS, ['normal', 'tiger', [], 'zodiac', 'random', 'normal', true])).error?.includes('bad tank') === true, 'AI 판: AI 탱크');
 ok((await call(d, AS, ['normal', 'tiger', [], 'random', 'target', 'normal', true])).error?.includes('bad map') === true, 'AI 판: 백발백중 맵');
-const st = (await call(d, AS, ['normal', 'tiger', ['repair', 'power'], 'random', 'random', 'normal', true])).ok;
-ok(typeof st?.id === 'string' && Number.isInteger(Number(st.seed)) && st.min_sec === 20 && st.rules === 1, `AI 판 시작 ${JSON.stringify(st)}`);
+/**
+ * AI 판을 열고 봇으로 끝까지 둔다. 씨앗은 서버가 정하므로 가끔 무승부이거나 AI 턴이 두 번 안에 끝나는데,
+ * 아래 검사(고친 AI 턴 거절 · 2턴씩 나눠 확인 · 승패 기록)는 승패가 갈리고 AI 가 세 번 넘게 쏜 판이어야 한다 → 그런 판이 나올 때까지 다시 연다
+ * (버린 판은 20초 전 tank_ai_forfeit 로 지운다 — 하루 판 수 · 해피코인에 남지 않는다).
+ */
+async function openAi() {
+  for (let i = 0; ; i++) {
+    const st = (await call(d, AS, ['normal', 'tiger', ['repair', 'power'], 'random', 'random', 'normal', true])).ok;
+    const row = (await db.query('select * from public.ai_matches where id = $1', [st.id])).rows[0] as Row;
+    const g6: AiGame = { seed: Number(row.seed), difficulty: 'normal', tank: 'tiger', items: ['repair', 'power'], oppTank: 'random', map: 'random', wind: 'normal', sudden: true, admin: false };
+    const ag = aiGame(g6);
+    const p6 = botPlay(ag.setups, ag.mapId, g6.seed, ag.options, 6, 400, new Rng(g6.seed ^ AI_RNG_SALT));
+    const decided = p6.match.over && (p6.match.winner === 0 || p6.match.winner === 1) && p6.log.filter((r) => r.ai && r.input).length > 2;
+    if (decided || i >= 20) return { st, row, g6, p6 };
+    await call(d, 'select public.tank_ai_forfeit($1) r', [st.id]);
+  }
+}
+const { st, row, g6, p6 } = await openAi();
+ok(typeof st?.id === 'string' && Number.isInteger(Number(st.seed)) && st.min_sec === 20 && st.rules === TANK_RULES, `AI 판 시작 ${JSON.stringify(st)}`);
 /** tank-finish mode 'ai' 가 하는 일 (판 읽기 → AI 턴 budget 개씩 다시 돌리기 → 진행 저장 / 마감) */
 async function finishAi(user: string, id: string, log: TurnLog[], budget = 3): Promise<{ ok?: any; error?: string; calls: number }> {
   for (let calls = 1; calls < 100; calls++) {
@@ -398,12 +432,8 @@ async function finishAi(user: string, id: string, log: TurnLog[], budget = 3): P
   }
   return { error: 'too many', calls: 100 };
 }
-const row = (await db.query('select * from public.ai_matches where id = $1', [st.id])).rows[0] as Row;
-const g6: AiGame = { seed: Number(row.seed), difficulty: 'normal', tank: 'tiger', items: ['repair', 'power'], oppTank: 'random', map: 'random', wind: 'normal', sudden: true, admin: false };
 ok(row.setup.admin === false && row.setup.opp_tank === 'random' && row.seed === st.seed, '판 설정이 남는다');
-const ag = aiGame(g6);
-const p6 = botPlay(ag.setups, ag.mapId, g6.seed, ag.options, 6, 400, new Rng(g6.seed ^ AI_RNG_SALT));
-ok(p6.match.over, `AI 판 끝 (${p6.log.length}턴, 이긴 팀 ${p6.match.winner})`);
+ok(p6.match.over && g6.seed === Number(st.seed), `AI 판 끝 (${p6.log.length}턴, 이긴 팀 ${p6.match.winner})`);
 // 187 은 탱크 판을 'use tank-finish' 로 거절하고, 188 은 ai_match_finish 자체를 사용자에게서 거둔다 — 어느 쪽이든 거절
 { const e = (await call(d, 'select public.ai_match_finish($1, true) r', [st.id])).error ?? '';
   ok(e.includes('use tank-finish') || e.includes('permission'), '기기가 보낸 승패는 안 받는다'); }

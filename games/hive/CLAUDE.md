@@ -60,7 +60,7 @@ Latest SQL definitions:
 | `_pleague_timed` · `_pleague_stage` (hive 11–120) · `_pleague_me` · `puzzle_league_start` · `puzzle_league_forfeit` · `pleague_weeks_game_check` | `20261215051434_bls.sql` |
 | `_pleague_games` (the league's game list) | `20261224234106_sec_fruit_league.sql` |
 | `_mission_const('hive')`, `_weekend_games` (hive ord 28) | `20261223080556_hduel.sql` |
-| `_ach_firsts` (`hive_ranking` 1st = one 전체랭킹 point) | `20261223091817_ace3d.sql` |
+| `_ach_firsts` (`hive_ranking` 1st = one 전체랭킹 point) | `20261225025137_lock_notice_firsts_disputes.sql` |
 
 The shared functions in the last four rows are redefined whole by each new game's migration: copy from the latest file, never from `hive.sql`.
 

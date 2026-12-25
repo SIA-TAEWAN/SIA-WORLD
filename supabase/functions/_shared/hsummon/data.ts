@@ -2,7 +2,7 @@
  * 엘리멘탈 소환사의 모든 숫자 · 캐릭터 41종 · 장비 24종 · 스테이지 (games/hsummon/PRD.md). 화면과 서버(hsummon-action)가 같은 파일을 쓴다.
  * 같은 상태 · 같은 입력이 다른 결과를 내게 바뀌면 HS_RULES 를 올린다 (진행 중이던 전투는 '옛 규칙'으로 버려진다).
  */
-export const HS_RULES = 3;
+export const HS_RULES = 4;
 
 export type Elem = 'fire' | 'water' | 'wind' | 'earth' | 'lightning' | 'nature' | 'poison' | 'gravity' | 'light' | 'dark';
 export const ELEMS: Elem[] = ['fire', 'water', 'wind', 'earth', 'lightning', 'nature', 'poison', 'gravity', 'light', 'dark'];
@@ -50,11 +50,11 @@ export const ROLE: Record<Role, { hp: number; atk: number; def: number; spd: num
  */
 export type Tg = 'one' | 'back1' | 'front' | 'row' | 'all' | 'rand' | 'chain' | 'low' | 'last' | 'ally' | 'allies' | 'self' | 'frontAllies';
 /**
- * 효과. 적에게: burn 화상 · poison 독 n겹 · stun 기절 · bind 속박 · slow 둔화 · atkdn 공격 감소 · pull 앞줄로 끌기
+ * 효과. 적에게: burn 화상 · poison 독 n겹 · stun 기절 · bind 속박 · slow 둔화 · atkdn 공격 감소 · pull 앞줄로 끌기 · wet 젖음 · shock 감전 · bleed 출혈
  * 아군에게: heal 회복(대상 최대 체력의 v%) · shield 보호막(쓰는 이 최대 체력의 v%) · taunt 도발 · defup 방어 · dmgdn 받는 피해 감소 · haste 속도 · atkup 공격 · revive 되살림
  * p = 확률(%) · t = 턴 · n = 겹 · v = 값
  */
-export interface Fx { k: 'burn' | 'poison' | 'stun' | 'bind' | 'slow' | 'atkdn' | 'pull' | 'heal' | 'shield' | 'taunt' | 'defup' | 'dmgdn' | 'haste' | 'atkup' | 'revive'; p?: number; t?: number; n?: number; v?: number }
+export interface Fx { k: 'burn' | 'poison' | 'stun' | 'bind' | 'slow' | 'atkdn' | 'wet' | 'shock' | 'bleed' | 'pull' | 'heal' | 'shield' | 'taunt' | 'defup' | 'dmgdn' | 'haste' | 'atkup' | 'revive'; p?: number; t?: number; n?: number; v?: number }
 export interface Skill {
   n: string; d: string; tg: Tg;
   /** 한 번 칠 때의 배율(%) — 0 이면 피해 없이 효과만 */
@@ -74,15 +74,81 @@ export interface CharDef {
   /** 몬스터가 사는 지역 (1 … 7), 없으면 0 */
   region: number;
   sk: Skill; ult: Skill;
-  /** 고유 능력: revive 쓰러지면 한 번 30%로 일어남 · rage 체력이 낮을수록 공격이 오름 */
-  pas?: 'revive' | 'rage';
+  /** 고유 능력 (늘 켜져 있다 — PAS 표) */
+  pas: Pas;
   note: string;
 }
+/** 상태 이상 (적에게 거는 것) */
+export type St = 'burn' | 'poison' | 'stun' | 'bind' | 'slow' | 'atkdn' | 'wet' | 'shock' | 'bleed';
+/**
+ * 고유 능력 14가지 (PRD '고유 능력'). 숫자만 다르게 여러 캐릭터가 나눠 쓴다.
+ *   revive 쓰러지면 한 번 v%로 일어남 · rage 체력이 낮을수록 공격이 오름 · kill 적을 쓰러뜨리면 게이지 gauge / 체력 heal% · vs st 상태인 적에게 피해 +v%
+ *   shield 시작 때 보호막 v% (team 이면 아군 전체) · avenge 아군이 쓰러지면 공격 +atk% 또는 아군 전체 보호막 shield% · first 시작 때 행동 게이지 v%
+ *   counter 공격받으면 p% 확률로 반격 · thorns 받은 피해의 v%를 되돌림 · critHeal 치명타를 내면 체력 v% 회복 · immune st 에 걸리지 않음
+ *   cleanse 회복시킬 때 화상 · 독 · 출혈을 지움 · onHit 기본 공격이 p% 확률로 st[0] · dot 자기가 건 화상 · 독 피해 +v%
+ */
+export type PasK = 'revive' | 'rage' | 'kill' | 'vs' | 'shield' | 'avenge' | 'first' | 'counter' | 'thorns' | 'critHeal' | 'immune' | 'cleanse' | 'onHit' | 'dot';
+export interface Pas { k: PasK; v?: number; p?: number; st?: St[]; gauge?: number; heal?: number; atk?: number; shield?: number; team?: boolean }
+/** 상태의 이름과 한 줄 설명 (전투 화면의 배지 · 누르면 나오는 설명). good = 이로운 효과 */
+export const ST_INFO: Record<string, { n: string; d: string; good?: boolean }> = {
+  burn: { n: '화상', d: '자기 턴마다 피해. 바람 속성에게 맞으면 옆 적에게 번져요' },
+  poison: { n: '독', d: '자기 턴마다 최대 체력에 비례한 피해 (5겹까지) · 받는 회복 절반' },
+  stun: { n: '기절', d: '한 턴 행동하지 못해요' },
+  bind: { n: '속박', d: '스킬과 필살기를 쓰지 못해요' },
+  slow: { n: '둔화', d: '속도 −30%' },
+  atkdn: { n: '공격 감소', d: '공격 −20%' },
+  wet: { n: '젖음', d: '물 속성에게 맞으면 젖어요. 번개 속성에게 맞으면 피해 +30%에 감전' },
+  shock: { n: '감전', d: '받는 피해 +15%' },
+  bleed: { n: '출혈', d: '맞을 때마다 최대 체력의 1.5% 피해 (보스는 절반)' },
+  taunt: { n: '도발', d: '적이 이 유닛부터 노려요', good: true },
+  shield: { n: '보호막', d: '체력 대신 피해를 받아 줘요', good: true },
+  defup: { n: '방어 증가', d: '방어가 올라요', good: true },
+  dmgdn: { n: '피해 감소', d: '받는 피해가 줄어요', good: true },
+  haste: { n: '가속', d: '속도가 올라요', good: true },
+  atkup: { n: '공격 증가', d: '공격이 올라요', good: true },
+  charging: { n: '필살기 준비', d: '다음 차례에 필살기를 써요' },
+};
+const stNames = (st: St[] | undefined): string => (st ?? []).map((x) => ST_INFO[x].n).join(' · ');
+/** 고유 능력 한 줄 설명 (숫자는 표에서 그대로) */
+export function pasNote(p: Pas): string {
+  switch (p.k) {
+    case 'revive': return `쓰러지면 한 번 체력 ${p.v}%로 일어남`;
+    case 'rage': return '체력이 낮을수록 공격이 오름 (최대 +50%)';
+    case 'kill': return '적을 쓰러뜨리면 ' + [p.gauge ? `필살 게이지 +${p.gauge}` : '', p.heal ? `체력 ${p.heal}% 회복` : ''].filter(Boolean).join(' · ');
+    case 'vs': return `${stNames(p.st)} 상태인 적에게 피해 +${p.v}%`;
+    case 'shield': return p.team ? `전투 시작 때 아군 전체 보호막 ${p.v}%` : `전투 시작 때 보호막 ${p.v}%`;
+    case 'avenge': return '아군이 쓰러지면 ' + (p.atk ? `공격 +${p.atk}% (3번까지)` : `남은 아군 전체 보호막 ${p.shield}%`);
+    case 'first': return (p.v ?? 0) >= 100 ? '전투가 시작되면 가장 먼저 행동' : `전투 시작 때 행동 게이지 ${p.v}%`;
+    case 'counter': return `공격받으면 ${p.p}% 확률로 반격`;
+    case 'thorns': return `받은 피해의 ${p.v}%를 되돌려 줌`;
+    case 'critHeal': return `치명타를 내면 체력 ${p.v}% 회복`;
+    case 'immune': return `${stNames(p.st)}에 걸리지 않음`;
+    case 'cleanse': return '회복시킬 때 화상 · 독 · 출혈을 지움';
+    case 'onHit': return (p.p ?? 100) >= 100 ? `기본 공격이 항상 ${stNames(p.st)}` : `기본 공격이 ${p.p}% 확률로 ${stNames(p.st)}`;
+    case 'dot': return `자기가 건 화상 · 독 피해 +${p.v}%`;
+  }
+}
+/** 캐릭터 41종의 고유 능력 */
+const PAS: Record<string, Pas> = {
+  k_fire: { k: 'vs', st: ['burn'], v: 25 }, k_water: { k: 'cleanse' }, k_wind: { k: 'first', v: 50 }, k_earth: { k: 'immune', st: ['stun'] },
+  k_lightning: { k: 'vs', st: ['stun', 'shock'], v: 25 }, k_nature: { k: 'vs', st: ['bind'], v: 30 }, k_poison: { k: 'onHit', st: ['poison'], p: 100 },
+  k_gravity: { k: 'thorns', v: 20 }, k_light: { k: 'shield', v: 5, team: true }, k_dark: { k: 'kill', gauge: 30 },
+  b_slime: { k: 'revive', v: 30 }, b_treant: { k: 'thorns', v: 25 }, b_serpent: { k: 'dot', v: 50 }, b_sphinx: { k: 'vs', st: ['burn'], v: 30 },
+  b_dragon: { k: 'vs', st: ['stun', 'slow'], v: 30 }, b_fallen: { k: 'rage' }, b_tower: { k: 'counter', p: 40 }, b_giant: { k: 'critHeal', v: 8 },
+  b_guardian: { k: 'avenge', shield: 15 }, b_sky: { k: 'first', v: 100 },
+  m_slime: { k: 'shield', v: 10 }, m_rabbit: { k: 'onHit', st: ['bleed'], p: 40 }, m_bee: { k: 'vs', st: ['bind'], v: 20 },
+  m_mushroom: { k: 'vs', st: ['poison'], v: 20 }, m_treant: { k: 'thorns', v: 15 }, m_boar: { k: 'critHeal', v: 6 },
+  m_bat: { k: 'kill', heal: 20 }, m_spider: { k: 'vs', st: ['bind'], v: 25 }, m_droplet: { k: 'cleanse' },
+  m_scorpion: { k: 'counter', p: 25 }, m_sand_lizard: { k: 'first', v: 40 }, m_mummy: { k: 'immune', st: ['burn', 'poison'] },
+  m_snow_wolf: { k: 'vs', st: ['slow'], v: 25 }, m_ice_golem: { k: 'shield', v: 15 }, m_yeti: { k: 'avenge', atk: 20 },
+  m_lava_slime: { k: 'vs', st: ['burn'], v: 20 }, m_fire_lizard: { k: 'dot', v: 50 }, m_imp: { k: 'kill', gauge: 30 },
+  m_armor: { k: 'immune', st: ['stun'] }, m_doll: { k: 'vs', st: ['shock'], v: 25 }, m_crow: { k: 'onHit', st: ['bleed'], p: 40 },
+};
 const BASIC: Skill = { n: '기본 공격', d: '적 하나를 공격', tg: 'one', mul: 100 };
 export const basicOf = (_c: CharDef): Skill => BASIC;
-const C = (id: string, name: string, elem: Elem, role: Role, region: number, sk: Skill, ult: Skill, note: string, pas?: 'revive' | 'rage'): CharDef => {
+const C = (id: string, name: string, elem: Elem, role: Role, region: number, sk: Skill, ult: Skill, note: string): CharDef => {
   const kind: Kind = id[0] === 'k' ? 'knight' : id[0] === 'b' ? 'boss' : 'mob';
-  return { id, name, elem, kind, grade: kind === 'mob' ? 0 : kind === 'knight' ? 1 : 2, role, region, sk, ult, note, pas };
+  return { id, name, elem, kind, grade: kind === 'mob' ? 0 : kind === 'knight' ? 1 : 2, role, region, sk, ult, note, pas: PAS[id] };
 };
 export const CHARS: CharDef[] = [
   // ── 기사 10종 (영웅) ──
@@ -119,7 +185,7 @@ export const CHARS: CharDef[] = [
   // ── 보스 10종 (전설) ──
   C('b_slime', '킹 슬라임', 'water', 'tank', 0,
     { n: '몸통 박치기', d: '적 하나 피해, 자기 보호막', tg: 'one', mul: 130, self: [{ k: 'shield', v: 15 }] },
-    { n: '왕의 내려찍기', d: '적 전체 피해와 둔화', tg: 'all', mul: 130, fx: [{ k: 'slow', t: 2 }] }, '초원의 왕. 쓰러져도 한 번 다시 일어난다.', 'revive'),
+    { n: '왕의 내려찍기', d: '적 전체 피해와 둔화', tg: 'all', mul: 130, fx: [{ k: 'slow', t: 2 }] }, '초원의 왕. 쓰러져도 한 번 다시 일어난다.'),
   C('b_treant', '고목 트렌트', 'nature', 'tank', 0,
     { n: '뿌리 감기', d: '자기 회복, 앞줄 적 속박', tg: 'front', mul: 0, fx: [{ k: 'bind', t: 2 }], self: [{ k: 'heal', v: 20 }] },
     { n: '숲의 땅 울림', d: '적 전체 피해와 속박', tg: 'all', mul: 120, fx: [{ k: 'bind', p: 70, t: 2 }] }, '천 년을 산 숲의 수호자.'),
@@ -133,8 +199,8 @@ export const CHARS: CharDef[] = [
     { n: '서리 숨결', d: '앞줄 적을 1턴 얼림', tg: 'front', mul: 70, fx: [{ k: 'stun', p: 80, t: 1 }] },
     { n: '눈보라 낙하', d: '적 전체 피해와 둔화', tg: 'all', mul: 130, fx: [{ k: 'slow', t: 2 }] }, '설산 꼭대기의 흰 용.'),
   C('b_fallen', '타락한 원소 기사', 'dark', 'melee', 0,
-    { n: '타락의 일격', d: '적 하나에 큰 피해', tg: 'one', mul: 200 },
-    { n: '타락의 돌진', d: '적 하나에 아주 큰 피해, 쓰러뜨리면 한 번 더', tg: 'one', mul: 320, again: true }, '조각의 기운에 물든 검은 기사. 체력이 낮을수록 강해진다.', 'rage'),
+    { n: '타락의 일격', d: '적 하나에 큰 피해와 출혈', tg: 'one', mul: 185, fx: [{ k: 'bleed', t: 2 }] },
+    { n: '타락의 돌진', d: '적 하나에 아주 큰 피해, 쓰러뜨리면 한 번 더', tg: 'one', mul: 320, again: true }, '조각의 기운에 물든 검은 기사. 체력이 낮을수록 강해진다.'),
   C('b_tower', '탑의 주인', 'earth', 'tank', 0,
     { n: '내려찍기', d: '앞줄 적 피해와 기절', tg: 'front', mul: 110, fx: [{ k: 'stun', p: 60, t: 1 }] },
     { n: '탑의 심판', d: '적 전체 피해, 적마다 약한 원소로 침', tg: 'all', mul: 130, weak: true }, '기사의 탑 꼭대기에서 도전자를 기다린다.'),
@@ -167,7 +233,7 @@ export const CHARS: CharDef[] = [
     { n: '돌진', d: '적 하나에 큰 피해, 치명타 확률 높음', tg: 'one', mul: 160, crit: 30 },
     { n: '땅 울리는 돌진', d: '앞줄 적 전체 피해와 기절 확률', tg: 'front', mul: 130, fx: [{ k: 'stun', p: 35, t: 1 }] }, '한번 달리면 멈추지 않는다.'),
   C('m_bat', '박쥐', 'dark', 'fast', 3,
-    { n: '흡혈 물기', d: '준 피해의 절반만큼 회복', tg: 'one', mul: 120, leech: 50 },
+    { n: '흡혈 물기', d: '준 피해의 절반만큼 회복, 출혈', tg: 'one', mul: 120, leech: 50, fx: [{ k: 'bleed', t: 2 }] },
     { n: '초음파', d: '적 전체 작은 피해와 공격 감소', tg: 'all', mul: 60, fx: [{ k: 'atkdn', t: 2 }] }, '동굴 천장에 매달려 기회를 노린다.'),
   C('m_spider', '동굴 거미', 'poison', 'control', 3,
     { n: '거미줄', d: '적 하나 2턴 속박', tg: 'one', mul: 40, any: true, fx: [{ k: 'bind', t: 2 }] },
@@ -185,7 +251,7 @@ export const CHARS: CharDef[] = [
     { n: '붕대 감기', d: '적 하나 속박, 자기 도발', tg: 'one', mul: 60, any: true, fx: [{ k: 'bind', t: 2 }], self: [{ k: 'taunt', t: 2 }] },
     { n: '태양의 저주', d: '적 전체 2턴 공격 감소', tg: 'all', mul: 0, fx: [{ k: 'atkdn', t: 2 }] }, '태양의 무덤을 지키던 자.'),
   C('m_snow_wolf', '눈 늑대', 'wind', 'fast', 5,
-    { n: '물어뜯기', d: '적 하나를 2번 묾', tg: 'one', mul: 75, hits: 2 },
+    { n: '물어뜯기', d: '적 하나를 2번 물고 출혈', tg: 'one', mul: 75, hits: 2, fx: [{ k: 'bleed', t: 2 }] },
     { n: '무리 사냥', d: '체력이 가장 낮은 적에게 큰 피해', tg: 'low', mul: 220 }, '눈보라 속에서 무리 지어 사냥한다.'),
   C('m_ice_golem', '얼음 골렘', 'gravity', 'tank', 5,
     { n: '얼음 벽', d: '앞줄 아군 받는 피해 감소', tg: 'frontAllies', fx: [{ k: 'dmgdn', v: 25, t: 2 }] },
@@ -251,6 +317,8 @@ export const K = {
   /** 턴: 속도 100 이 한 바퀴(10틱)에 한 번. 30턴이 지나면 패배, 15턴 안이면 별 */
   ready: 1000, roundTicks: 10, limit: 30, fastRounds: 15,
   gaugeHit: 25, gaugeHurt: 10, skillCd: 3, poisonCap: 5, poisonTurns: 3, slowPct: 30, atkdnPct: 20, burnPct: 30,
+  /** 젖음 · 감전 · 출혈 (PRD '상태와 연계'): 젖은 적을 번개가 치면 피해 +wetBolt% 에 감전, 감전은 받는 피해 +shockPct%, 출혈은 맞을 때마다 최대 체력의 bleedPm‰ (보스는 bleedBossPm‰) */
+  wetTurns: 2, wetBolt: 30, shockTurns: 2, shockPct: 15, bleedPm: 15, bleedBossPm: 8, counterMul: 60, avengeMax: 3,
   /** 적 능력치 배율(%) — 탑 · 일일 던전 · 보스 체력 · 중간 대장 */
   eHp: 70, eAtk: 105, bossHp: 165, bossAtk: 110, bigHp: 200, bigAtk: 115,
   /**
@@ -269,7 +337,9 @@ export const K = {
   // ── 스테이지 보상 ──
   firstDia: 20, firstBossDia: 50, starDia: 10, dropPct: 10,
   sweepDay: 5, sweepBuyDia: 10, sweepBuyN: 5, sweepBuyMax: 3,
-  dgDay: 2, dgTiers: 10, towerOpen: 20, dgOpen: 10, gearOpen: 5,
+  /** 어려움 난이도: 첫 클리어 · 보스 첫 클리어 · 별 3개 다이아 (보통과 같다), 보스 첫 클리어의 장비 뽑기권, 판마다 골드 · 물약 (적 레벨 ×), 강화석, 희귀 장비 확률(%), 하루 소탕 횟수 */
+  hFirstDia: 20, hFirstBossDia: 50, hStarDia: 10, hBossTg: 2, hGold: 200, hExp: 4, hStone: 1, hDropPct: 15, hSweepDay: 3,
+  dgDay: 2, dgTiers: 10, towerOpen: 20, dgOpen: 10, gearOpen: 5, towerPas: 40,
   // ── 도감 · 미션 ──
   dexDia: 10, dexBonus: 2,
   dmDia: 10, dmAll: 20, wmDia: 25, wmTickets: 2, dmXp: 10, wmXp: 50, passXp: 55, passLv: 30,
@@ -309,6 +379,8 @@ export interface Spec {
   dex?: number;
   /** 적: 배율(%) · 보스 · 큰 모습 */
   hpM?: number; atkM?: number; spdM?: number; boss?: boolean; big?: boolean;
+  /** 적: 고유 능력을 쓴다 (보스 · 중간 대장 · 어려움의 모든 적 — 내 캐릭터는 늘 쓴다) · 덧붙는 능력 (어려움의 지역 특성) */
+  pas?: boolean; ex?: Pas[];
 }
 export interface Stats { hp: number; atk: number; def: number; spd: number; crit: number; fx: string[] }
 const pct = (v: number, p: number): number => Math.floor((v * p) / 100);
@@ -352,7 +424,7 @@ const FRONT_ORDER: Role[] = ['tank', 'melee', 'fast', 'control', 'support', 'ran
 export const frontRank = (id: string): number => FRONT_ORDER.indexOf(CHAR[id].role);
 const line = (list: Spec[]): Spec[] => list.slice().sort((a, b) => (a.boss ? -1 : 0) - (b.boss ? -1 : 0) || frontRank(a.c) - frontRank(b.c));
 const foe = (c: string, lv: number, st = 1, hp: number = K.eHp, atk: number = K.eAtk): Spec => ({ c, st, lv, hpM: hp, atkM: atk });
-const boss = (c: string, lv: number, hp: number = K.eHp, atk: number = K.eAtk): Spec => ({ c, st: 1, lv, hpM: Math.floor((hp * K.bossHp) / 100), atkM: Math.floor((atk * K.bossAtk) / 100), boss: true });
+const boss = (c: string, lv: number, hp: number = K.eHp, atk: number = K.eAtk): Spec => ({ c, st: 1, lv, hpM: Math.floor((hp * K.bossHp) / 100), atkM: Math.floor((atk * K.bossAtk) / 100), boss: true, pas: true });
 
 /** 전투의 규칙 (탑 10층마다 하나) */
 export type Rule = '' | 'hard' | 'swift' | 'rage' | 'time' | 'dry';
@@ -366,19 +438,57 @@ const withRule = (waves: Spec[][], rule: Rule): Spec[][] => waves.map((w) => w.m
   atkM: rule === 'rage' && s.boss ? pct(s.atkM ?? 100, 140) : s.atkM,
 })));
 
-/** 스테이지의 적 (PRD '한 지역의 구성') */
-export function stageFight(id: number): Fight {
-  const r = stageRegion(id), n = stageNo(id), lv = stageLevel(id);
+/**
+ * 어려움 난이도 (PRD '어려움'). 같은 70 스테이지를 더 센 적으로: 적 레벨 61 … 80, 지역마다 hp · atk 배율(K.rHp · K.rAtk 자리),
+ * 모든 적이 고유 능력을 쓰고 지역 특성(affix) 하나가 덧붙는다. 몬스터는 2단계 (4지역부터 3단계 — 필살기를 쓴다).
+ * 배율은 하루씩 돌린 시뮬레이션으로 맞췄다: 보통을 다 깬 무렵의 팀이 1지역을 시작하고, 끝까지 키운 무과금 팀이 7지역 보스에 닿는다.
+ */
+export const HARD: { hp: number[]; atk: number[]; affix: { n: string; pas: Pas }[] } = {
+  hp: [150, 160, 175, 178, 188, 195, 200], atk: [400, 420, 460, 465, 490, 500, 508],
+  affix: [
+    { n: '단단한 껍질', pas: { k: 'shield', v: 15 } },
+    { n: '가시 덤불', pas: { k: 'thorns', v: 10 } },
+    { n: '독니', pas: { k: 'onHit', st: ['poison'], p: 40 } },
+    { n: '뜨거운 모래', pas: { k: 'onHit', st: ['burn'], p: 40 } },
+    { n: '눈보라', pas: { k: 'first', v: 50 } },
+    { n: '끓는 분노', pas: { k: 'rage' } },
+    { n: '되받아치기', pas: { k: 'counter', p: 20 } },
+  ],
+};
+/** 어려움 스테이지의 적 레벨 = 권장 레벨 (61 … 80) */
+export const hardLevel = (id: number): number => 60 + Math.ceil(((id + 1) * 2) / 7);
+/** 보스가 하는 일과 그에 맞서는 편성 (스테이지 준비 창의 한 줄 · 추천 편성이 조금 더 쳐 준다). pick = 맞서기 좋은 캐릭터 */
+export const BOSS_HINT: Record<string, { does: string; tip: string; pick: string[] }> = {
+  b_slime: { does: '쓰러져도 한 번 되살아난다', tip: '번개 · 땅 속성 추천', pick: ['k_lightning', 'k_earth', 'm_scorpion'] },
+  b_treant: { does: '스스로 회복하고 가시로 되받아친다', tip: '독(회복 절반) · 불 속성 추천', pick: ['k_poison', 'k_fire', 'm_mushroom'] },
+  b_serpent: { does: '독을 겹겹이 쌓는다', tip: '독을 지우는 물 속성 추천', pick: ['k_water', 'm_droplet', 'm_mummy'] },
+  b_sphinx: { does: '화상을 걸고, 불붙으면 더 세게 친다', tip: '화상을 지우는 물 속성 추천', pick: ['k_water', 'm_droplet', 'm_mummy'] },
+  b_dragon: { does: '앞줄을 얼리고, 언 적을 더 세게 친다', tip: '얼지 않는 땅 기사 · 수호 갑옷 추천', pick: ['k_earth', 'm_armor', 'k_fire'] },
+  b_fallen: { does: '체력이 낮아질수록 강해진다', tip: '빛 속성 · 보호막 추천', pick: ['k_light', 'b_guardian', 'k_water'] },
+  b_tower: { does: '공격받으면 반격한다', tip: '자연 속성 · 회복 추천', pick: ['k_nature', 'k_water', 'b_treant'] },
+  b_giant: { does: '치명타로 체력을 되찾는다', tip: '땅 · 자연 속성 추천', pick: ['k_earth', 'k_nature', 'm_sand_lizard'] },
+  b_guardian: { does: '부하가 쓰러지면 보호막을 두른다', tip: '독 · 어둠 속성 추천', pick: ['k_poison', 'k_dark', 'b_serpent'] },
+  b_sky: { does: '먼저 움직여 뒷줄을 끌어와 기절시킨다', tip: '번개 · 빛 속성, 땅 기사 추천', pick: ['k_lightning', 'k_light', 'k_earth'] },
+};
+/** 스테이지의 적 (PRD '한 지역의 구성'). hard = 어려움 난이도 */
+export function stageFight(id: number, hard = false): Fight {
+  const r = stageRegion(id), n = stageNo(id), lv = hard ? hardLevel(id) : stageLevel(id);
   const own = REGIONS[r - 1].mobs;
   const prev = r > 1 ? REGIONS[r - 2].mobs : own;
   const pick = (i: number): string => own[(n + i) % 3];
-  const st = r >= 5 ? 2 : 1;
-  // 이 지역의 적 배율 (K.rHp · K.rAtk)
-  const eh = K.rHp[r - 1], ea = K.rAtk[r - 1];
+  const st = hard ? (r >= 4 ? 3 : 2) : r >= 5 ? 2 : 1;
+  // 이 지역의 적 배율 (K.rHp · K.rAtk, 어려움은 HARD.hp · HARD.atk)
+  const eh = hard ? HARD.hp[r - 1] : K.rHp[r - 1], ea = hard ? HARD.atk[r - 1] : K.rAtk[r - 1];
+  const f = stageWaves(r, n, lv, st, eh, ea, prev, pick);
+  // 어려움: 모든 적이 고유 능력을 쓰고, 지역 특성이 덧붙는다
+  if (hard) f.waves = f.waves.map((w) => w.map((s) => ({ ...s, pas: true, ex: [HARD.affix[r - 1].pas] })));
+  return f;
+}
+function stageWaves(r: number, n: number, lv: number, st: number, eh: number, ea: number, prev: string[], pick: (i: number) => string): Fight {
   const mob = (c: string, l: number, t: number): Spec => foe(c, l, t, eh, ea);
   if (n === 10) return { boss: true, rule: '', waves: [line([mob(pick(0), lv, st), mob(pick(1), lv, st), mob(pick(2), lv, st)]), line([boss(REGIONS[r - 1].boss, lv, eh, ea), mob(pick(1), lv, st), mob(pick(2), lv, st)])] };
   if (n === 5) {
-    const big: Spec = { ...mob(pick(0), lv, st), hpM: Math.floor((eh * K.bigHp) / 100), atkM: Math.floor((ea * K.bigAtk) / 100), big: true };
+    const big: Spec = { ...mob(pick(0), lv, st), hpM: Math.floor((eh * K.bigHp) / 100), atkM: Math.floor((ea * K.bigAtk) / 100), big: true, pas: true };
     return { boss: false, rule: '', waves: [line([mob(pick(1), lv, st), mob(pick(2), lv, st), mob(pick(0), lv, st)]), line([big, mob(pick(1), lv, st), mob(pick(2), lv, st)])] };
   }
   if (n < 5) {
@@ -399,7 +509,8 @@ export const towerBoss = (f: number): string => BOSSES[(f / 5 - 1) % BOSSES.leng
 export function towerFight(f: number): Fight {
   const lv = towerLevel(f);
   const st = f >= 40 ? 3 : f >= 15 ? 2 : 1;
-  const m = (i: number): Spec => foe(MOBS[(f * 7 + i * 3) % MOBS.length], lv, st);
+  // 40층부터는 몬스터도 고유 능력을 쓴다 (K.towerPas)
+  const m = (i: number): Spec => ({ ...foe(MOBS[(f * 7 + i * 3) % MOBS.length], lv, st), pas: f >= K.towerPas });
   const rule = towerRule(f);
   if (f % 5 === 0) return { boss: true, rule, waves: withRule([line([m(0), m(1), m(2)]), line([boss(towerBoss(f), lv), m(3), m(4)])], rule) };
   return { boss: false, rule, waves: withRule([line([m(0), m(1), m(2)]), line([m(3), m(4), m(5), m(6)])], rule) };

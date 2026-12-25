@@ -50,8 +50,33 @@ export function rewardLockText(lock, now = Date.now()) {
   if (plays < need) parts.push(`${plays}/${need}판`);
   if (left > 0) parts.push(`${left}일 남음`);
   // 서버가 판을 다시 확인하지 않는 게임은 판 수에 안 들어간다 (SQL _reward_lock 과 같은 목록)
-  const skip = plays < need ? ' · 서바이벌 · 디펜스 · 피구 · 과일 판은 세지 않아요' : '';
+  const skip = plays < need ? ` · ${LOCK_SKIP_GAMES} 판은 세지 않아요` : '';
   return `🔒 새 계정은 가입 ${days}일 뒤 · ${need}판을 하면 해피코인 보상을 받아요${parts.length ? ` (${parts.join(' · ')})` : ''}${skip}`;
+}
+
+/** 서버가 판을 다시 돌려 확인하지 않는 게임 (SQL _coin_unverified_games 와 같은 목록 · 같은 순서) */
+const LOCK_SKIP_GAMES = '서바이벌 · 디펜스 · 피구 · 과일 · 오픈빌리지 · 해피에이스 3D';
+
+/**
+ * 로비 🌟 해피코인 칸의 잠금 안내 (SQL my_reward_lock). 무엇을 · 언제까지 못 받는지 줄마다 — 잠겨 있지 않으면 []
+ * 잠금 동안 못 받는 것: 출석 · 이벤트 · 초대 보상(_reward_lock), 순위 상금 · 위 여섯 게임의 판 코인과 미션 코인 (20261224234105_sec_coin_lock.sql)
+ * @param {{ plays?: number, needPlays?: number, needDays?: number, unlockAt?: string } | null | undefined} lock
+ * @returns {string[]}
+ */
+export function rewardLockNotice(lock, now = Date.now()) {
+  if (!lock || typeof lock !== 'object') return [];
+  const need = Math.floor(Number(lock.needPlays)) || 10;
+  const days = Math.floor(Number(lock.needDays)) || 3;
+  const plays = Math.min(need, Math.max(0, Math.floor(Number(lock.plays)) || 0));
+  const at = Date.parse(String(lock.unlockAt));
+  const left = Number.isFinite(at) ? Math.ceil((at - now) / 86400000) : 0;
+  const parts = [`${plays}/${need}판`];
+  if (left > 0) parts.push(`${left}일 남음`);
+  return [
+    `🔒 새 계정 보상 잠금 중이에요. 가입 ${days}일이 지나고 ${need}판을 끝내면 풀려요 (${parts.join(' · ')})`,
+    `잠금 동안 받지 못하는 해피코인: 출석 · 이벤트 · 친구 초대 보상, 주간리그 · 오늘의 도전 1위 상금, ${LOCK_SKIP_GAMES}의 판 코인과 미션 코인`,
+    `이 여섯 게임의 판은 ${need}판에 세지 않아요. 다른 게임의 판 코인과 미션 코인은 지금도 받아요`,
+  ];
 }
 
 /** 연속 N일째가 7칸 가운데 몇 번째 칸인지 (1~7) */

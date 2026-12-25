@@ -560,6 +560,15 @@ export async function adminCoinGifts(limit = 10) {
   return Array.isArray(data) ? data : [];
 }
 
+// ---------- 관리자: 기록되지 않은 대전 (20261224234417_pvp_disputes.sql · admin_pvp_disputes) ----------
+
+/** 관리자만: 두 기기의 결과가 달라 기록되지 않은 1:1 판 수 [{ nickname, game, n, at }] — 많은 순, 많아야 50줄. 읽기만 한다 */
+export async function adminPvpDisputes() {
+  const { data, error } = await supabase.rpc('admin_pvp_disputes', { p_limit: 50 });
+  if (error) throw new AuthError(NET_ERROR);
+  return Array.isArray(data) ? data : [];
+}
+
 /** 로그인 상태면 { userId, loginId, nickname, isAdmin }, 아니면 null */
 export async function getCurrentUser() {
   const { data } = await supabase.auth.getSession();

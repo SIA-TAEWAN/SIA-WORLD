@@ -261,17 +261,25 @@ await ageCoins(b);
   ok((await db.query('select count(*)::int n from public.war_pvp_results where room_key = $1', [k])).rows[0].n === 0, '어긋난 판은 시간이 지나도 기록 안 함');
 }
 {
-  // 이긴 사람만 보내고 상대가 끝내 안 보냄 → 3분 뒤 war_state 때 기록
+  // 이긴 사람만 보내고 상대가 끝내 안 보냄 → 둘이 모인 지 settle_min(720분 = 규칙으로 센 가장 긴 판 + 여유)이 지난 뒤 war_state 때 기록
+  // (20261207073856_war_pvp_settle_wait_longer.sql _war_pvp_settle: claim_at 이 pending_min 3분을 넘고 joined_at 이 settle_min 을 넘어야 한다)
   const k = await openRoom('room3');
   ok((await svc(REP, [k, b, 1, 9])).ok?.pending === true, '이긴 사람만 보냄');
   await call(b, 'select public.war_state() r');
   ok((await db.query('select count(*)::int n from public.war_pvp_results where room_key = $1', [k])).rows[0].n === 0, '3분 전에는 기다림');
+  const settled = async () => (await db.query('select count(*)::int n from public.war_pvp_results where room_key = $1', [k])).rows[0].n as number;
   await db.query(`update public.war_pvp_matches set claim_at = now() - interval '4 minutes' where room_key = $1`, [k]);
+  await call(b, 'select public.war_state() r');
+  ok((await settled()) === 0, '3분이 지나도 둘이 모인 지 settle_min 이 안 됐으면 기다림 (상대가 아직 두고 있을 수 있다)');
+  await db.query(`update public.war_pvp_matches set joined_at = now() - interval '719 minutes' where room_key = $1`, [k]);
+  await call(b, 'select public.war_state() r');
+  ok((await settled()) === 0, '둘이 모인 지 719분: 아직 기다림');
+  await db.query(`update public.war_pvp_matches set joined_at = now() - interval '721 minutes' where room_key = $1`, [k]);
   await ageCoins(a);
   await ageCoins(b);
   await call(b, 'select public.war_state() r');
   const row = (await db.query('select winner, loser, turns from public.war_pvp_results where room_key = $1', [k])).rows[0] as Row | undefined;
-  ok(row?.winner === b && row.loser === a && row.turns === 9, `기다린 판 기록 ${JSON.stringify(row)}`);
+  ok(row?.winner === b && row.loser === a && row.turns === 9, `둘이 모인 지 721분: 기다린 판 기록 ${JSON.stringify(row)}`);
   const r = (await svc(REP, [k, a, 0, 9])).ok;
   ok(r?.recorded === true && r.disputed === false, `기록된 뒤 다른 결과는 바꾸지 못함 ${JSON.stringify(r)}`);
 }
@@ -390,7 +398,8 @@ ok((await svc(`select ('war' = any(public._character_games())) r`)).ok === true,
   const o = (await call(c, OPEN, ['misroom', d, 0])).ok;
   const room = `misroom:${o.no}`;
   await call(d, JOIN, [room]);
-  await db.query(`update public.war_pvp_matches set created_at = created_at - interval '10 minutes' where room_key = $1`, [room]);
+  // 하루 미션은 둘이 모인 지(joined_at) _coin_min_sec('war') 초가 넘은 판만 센다 (20261218035941_review_2026_12_18.sql _war_pvp_record) → joined_at 도 같이 당긴다
+  await db.query(`update public.war_pvp_matches set created_at = created_at - interval '10 minutes', joined_at = joined_at - interval '10 minutes' where room_key = $1`, [room]);
   const pst = [{ ...st, battles: 3, regions: 12 }, { runs: 1, wins: 0, strong: 0, battles: 3, regions: 4, turns: 8 }];
   const REP = 'select public.war_pvp_report_verified($1, $2, $3, $4, $5) r';
   const r1 = await svc(REP, [room, d, 0, 8, JSON.stringify(pst)]);

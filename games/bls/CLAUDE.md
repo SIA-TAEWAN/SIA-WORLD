@@ -56,7 +56,7 @@ Latest SQL definitions:
 | Puzzle league (`_pleague_timed`, `_pleague_stage`, `_pleague_me`, `puzzle_league_start`, `puzzle_league_forfeit`), `lobby_feed` | `20261215051434_bls.sql` |
 | `_pleague_games` (the league's game list) | `20261224234106_sec_fruit_league.sql` |
 | `_mission_const` (bls row), `_weekend_games` (bls = 29) | `20261223080556_hduel.sql` |
-| `_ach_firsts` | `20261223091817_ace3d.sql` |
+| `_ach_firsts` | `20261225025137_lock_notice_firsts_disputes.sql` |
 
 The shared functions in the last four rows are redefined whenever a game is added — `git grep` for the newest definition before copying one.
 
