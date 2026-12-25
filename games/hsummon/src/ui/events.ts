@@ -1,6 +1,6 @@
-/** 이벤트 (더보기 → 이벤트 · 쿠폰): 목록 · 오픈 기념 출석 · 누적 뽑기 · 탑 주간 순위 · 주말 2배 · 쿠폰 입력. 숫자와 기간은 규칙(events.ts)에서 그대로 읽는다 */
-import { DG } from '../../../../supabase/functions/_shared/hsummon/data.ts';
-import { EV, isWeekend, openEnd, openOn, pullsClaimEnd, pullsClaimOn, pullsOn, weekEnd, weekendEdge } from '../../../../supabase/functions/_shared/hsummon/events.ts';
+/** 이벤트 (더보기 → 이벤트 · 쿠폰): 목록 · 오픈 기념 출석 · 누적 뽑기 · 기간 한정 픽업 · 탑 주간 순위 · 주말 2배 · 쿠폰 입력. 숫자와 기간은 규칙(events.ts)에서 그대로 읽는다 */
+import { CHAR, DG } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { EV, featured, isWeekend, openEnd, openOn, pullsClaimEnd, pullsClaimOn, pullsOn, weekEnd, weekendEdge } from '../../../../supabase/functions/_shared/hsummon/events.ts';
 import { evOpenReady, evOpenSt, evPullsReady, evPullsSt, type Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { $, CUR, G, call, closePop, cur, flash, gotToast, ic, icon, now, pop, rewardHtml, rewardTiles, showToast, title } from './core';
 import { faceOf } from '../battle/looks';
@@ -62,23 +62,27 @@ function weekend(): void {
 /** 이벤트 목록: 지금 열려 있는 것만 카드로. 받을 것이 있으면 금빛 + 받기 */
 export function openEvents(): void {
   const s = G.s, t = now();
-  const row = (id: string, icn: string, name: string, sub: string, ready = false, right = ''): string =>
-    `<button class="row plate task evrow${ready ? ' ready' : ''}" type="button" data-ev="${id}">${ic(icn)}<span><b>${name}</b><small>${sub}</small></span>${ready ? '<span class="claim">받기</span>' : right || '<i class="arr"></i>'}</button>`;
+  /** pic = 앞의 작은 그림 (아이콘 · 픽업 보스의 얼굴) */
+  const row = (id: string, pic: string, name: string, sub: string, ready = false, right = ''): string =>
+    `<button class="row plate task evrow${ready ? ' ready' : ''}" type="button" data-ev="${id}">${pic}<span><b>${name}</b><small>${sub}</small></span>${ready ? '<span class="claim">받기</span>' : right || '<i class="arr"></i>'}</button>`;
   const rows: string[] = [];
   if (openOn(s.evc, t)) {
     const st = evOpenSt(s), all = st.n >= EV.open.rewards.length;
-    rows.push(row('open', 'attendance', '오픈 기념 출석', `${st.n}/${EV.open.rewards.length}일 · ${all ? '모두 받았어요' : left(openEnd(s.evc))}`, evOpenReady(s, t), all ? '<i class="chk on" aria-label="모두 받음"></i>' : ''));
+    rows.push(row('open', ic('attendance'), '오픈 기념 출석', `${st.n}/${EV.open.rewards.length}일 · ${all ? '모두 받았어요' : left(openEnd(s.evc))}`, evOpenReady(s, t), all ? '<i class="chk on" aria-label="모두 받음"></i>' : ''));
   }
   if (pullsClaimOn(s.evc, t)) {
     const st = evPullsSt(s);
-    rows.push(row('pulls', 'gacha', '누적 뽑기 보상', `${st.n}번 · ${pullsOn(s.evc, t) ? left(s.evc.pulls[1]) : '집계 끝 · ' + left(pullsClaimEnd(s.evc))}`, evPullsReady(s, t), st.got.length >= EV.pulls.steps.length ? '<i class="chk on" aria-label="모두 받음"></i>' : ''));
+    rows.push(row('pulls', ic('gacha'), '누적 뽑기 보상', `${st.n}번 · ${pullsOn(s.evc, t) ? left(s.evc.pulls[1]) : '집계 끝 · ' + left(pullsClaimEnd(s.evc))}`, evPullsReady(s, t), st.got.length >= EV.pulls.steps.length ? '<i class="chk on" aria-label="모두 받음"></i>' : ''));
   }
+  // 기간 한정 픽업 (운영자가 연 것): 그 기간에만 보인다. 누르면 뽑기 화면으로 — 주간 픽업은 늘 도는 것이라 여기 적지 않는다
+  const f = featured(s.evc, t);
+  if (f.op) rows.push(row('pick', `<img class="ic" alt="" src="${faceOf(f.c)}" />`, '기간 한정 픽업', `${CHAR[f.c].name} · ${left(f.until)}`));
   const wk = isWeekend(s.day);
-  rows.push(row('weekend', 'dungeon', '주말 던전 2배', wk ? `진행 중 · ${left(weekendEdge(t))}` : `토 · 일 · ${leftText(weekendEdge(t) - t)} 뒤 시작`, false, wk ? `<span class="rib x2">${EV.weekend.mul}배</span>` : ''));
-  rows.push(row('tower', 'tower', '탑 주간 순위', `<span>1위</span>${cur('dia', EV.tower.prizes[0][1])}<span>· ${leftText(weekEnd(t) - t)} 남음</span>`));
+  rows.push(row('weekend', ic('dungeon'), '주말 던전 2배', wk ? `진행 중 · ${left(weekendEdge(t))}` : `토 · 일 · ${leftText(weekendEdge(t) - t)} 뒤 시작`, false, wk ? `<span class="rib x2">${EV.weekend.mul}배</span>` : ''));
+  rows.push(row('tower', ic('tower'), '탑 주간 순위', `<span>1위</span>${cur('dia', EV.tower.prizes[0][1])}<span>· ${leftText(weekEnd(t) - t)} 남음</span>`));
   const p = pop(`${title('이벤트', 'box_legendary')}<div class="list">${rows.join('')}</div>
     <p class="hint">${ic('mail')}${EV.back.days}일 넘게 쉬다 돌아오면 우편으로 복귀 선물</p>`, { wide: true, tint: 'gold' });
-  const open: Record<string, () => void> = { open: openDays, pulls: pullSteps, weekend, tower: towerRank };
+  const open: Record<string, () => void> = { open: openDays, pulls: pullSteps, weekend, tower: towerRank, pick: () => goTab('#tabGacha', '[data-ga="c"]') };
   for (const b of p.querySelectorAll<HTMLElement>('[data-ev]')) b.onclick = () => open[b.dataset.ev!]?.();
 }
 

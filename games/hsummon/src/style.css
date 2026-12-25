@@ -326,6 +326,11 @@ button.cc:active { transform: scale(.95); }
 .gt { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 22px 8px 9px; background: linear-gradient(transparent, rgba(var(--dk), .9) 50%); }
 .gt b { font-size: 22px; color: var(--gold2); text-shadow: 0 2px 0 #3a2400; } .gt small { font-size: 12.5px; color: var(--on-dark); display: inline-flex; align-items: center; gap: 4px; }
 .rib { display: inline-block; padding: 2px 10px; border-radius: 10px; background: var(--red); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .5px; }
+/* 픽업 딱지 줄: 딱지 (주간 PICK UP · 운영자가 연 기간 한정 픽업은 금빛) + 남은 시간 */
+.ribs { display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 3px 6px; }
+.rib.op { background: linear-gradient(var(--gold2), var(--gold)); color: var(--btnink); letter-spacing: 0; white-space: nowrap; }
+.gleft { padding: 2px 8px; border-radius: 10px; background: rgba(var(--dk), .72); color: var(--on-dark); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.gbanner.op { border-color: var(--gold); }
 .gbanner.gear { background-position: center 8%; }
 .gbanner.gear::before { background: linear-gradient(rgba(var(--dk), 0) 50%, rgba(var(--dk), .3)); }
 .pickrow { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
