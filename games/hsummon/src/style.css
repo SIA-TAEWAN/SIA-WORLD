@@ -257,7 +257,9 @@ button.cc:active { transform: scale(.95); }
 .vsbar { display: flex; align-items: center; gap: 8px; font-size: 16px; }
 .vsbar span { display: inline-flex; align-items: center; gap: 4px; flex: none; } .vsbar .ic { width: 24px; height: 24px; }
 .vsbar .up b { color: var(--up); } .vsbar .down b { color: var(--redink); }
+.vsbar .need small { font-size: 12px; color: var(--dim); }
 .vsline { flex: 1; height: 10px; border-radius: 5px; background: #e0606a; border: 1px solid rgba(var(--dk), .35); overflow: hidden; display: block; } .vsline i { display: block; height: 100%; background: var(--upf); border-right: 2px solid var(--raised); }
+.vsline.wait { background: rgba(var(--dk), .14); } .vsline.wait i { background: rgba(var(--dk), .14); border-right: 0; }
 .teamline { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: stretch; }
 .teamline .cards { gap: 5px; }
 .go2 { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }

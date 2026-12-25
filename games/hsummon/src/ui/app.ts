@@ -1,14 +1,15 @@
 /** 화면의 뼈대: 재화 줄 · 탭 다섯 · 모험 · 뽑기 · 상점. 기사단은 team.ts, 더보기의 창들은 more.ts */
 import {
   BOSSES, BOSS_HINT, CHAR, DG, GEAR, GEARS, HARD, HELL, TIER_NAME, tierLevel, K, KNIGHTS, REGIONS, RULE_NOTE, STARTERS, TRAIT_NOTE,
-  CHARS, MOBS, dgFight, dgLevel, isBossStage, pasNote, powerOf, stageFight, stageName, towerFight, towerLevel, towerRule, frontRank, type Fight,
+  CHARS, MOBS, dgFight, dgLevel, isBossStage, pasNote, powerOf, stageFight, stageName, towerFight, towerLevel, towerRule, frontRank, type Fight, type Spec,
 } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import {
-  charRate, dgMax, dgOpen, dgOpenToday, dots, gearOpen, hardRegionOpen, hardSweepMax, hellRegionOpen, hellSweepMax, starsOf, tierOpen, isWeekend, stageOpen, subOn, sweepMax, teamSpecs, towerOpen, towerWeekDia, type Pull,
+  charOf, charRate, dgMax, dgOpen, dgOpenToday, dots, gearOpen, hardRegionOpen, hardSweepMax, hellRegionOpen, hellSweepMax, starsOf, tierOpen, isWeekend, specOf, stageOpen, subOn, sweepMax, teamSpecs, towerOpen, towerWeekDia, type Pull,
 } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { featured, pickKey, weekEnd, type Featured } from '../../../../supabase/functions/_shared/hsummon/events.ts';
 import { LOCAL_MODE } from '../net/local';
 import { recommend } from '../reco';
+import { NEED, needRun, type Need } from '../need';
 import { ELEM_CSS, KEY_PIC, UI, bgOf, faceOf } from '../battle/looks';
 import { $, calm, CUR, G, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStatHtml, gotToast, gradeName, gearGradeName, hideToast, lastReply, ic, icon, now, num, onSeg, pop, rewardHtml, rewardTiles, roleTag, seg, showToast, strongIcons, title, type Deps } from './core';
 import { SETTINGS, setSetting } from '../settings';
@@ -77,7 +78,49 @@ const foes = (f: Fight): string => {
   return `<div class="cards five foes">${out.join('')}</div>`;
 };
 const myPower = (): number => teamSpecs(G.s).reduce((a, x) => a + (x ? powerOf(x) : 0), 0);
-const foePower = (f: Fight): number => Math.max(...f.waves.map((w) => w.reduce((a, x) => a + powerOf(x), 0)));
+/**
+ * 준비 창의 전투력 줄: 내 전투력 · 필요한 전투력 (src/need.ts — 지금 팀으로 그 전투를 미리 돌려 본 값).
+ * 계산은 창을 띄운 뒤에 조금씩 한다 (느린 휴대폰에서 창이 늦게 뜨지 않게). 같은 팀 · 같은 전투는 다시 계산하지 않는다
+ */
+const needMemo = new Map<string, Need>();
+let needJob = 0;
+const vsHtml = (mine: number, nd: Need | null): string => {
+  const me = `${ic('power', '내 전투력')}<b>${num(mine)}</b>`;
+  if (!nd || !mine) return `<span>${me}</span><i class="vsline wait"><i style="width:50%"></i></i><span class="need"><small>필요</small><b>${mine ? '…' : '-'}</b></span>`;
+  // 천장(NEED.hi%)으로도 못 이기면 숫자 대신 '3배 넘게 필요' (천장의 숫자는 '그쯤이면 된다'로 읽힌다)
+  const need = nd.over ? `<b>${NEED.hi / 100}배 넘게</b><small>필요</small>` : `<small>필요</small><b>${num(nd.need)}</b>`;
+  return `<span class="${mine >= nd.need ? 'up' : 'down'}">${me}</span><i class="vsline"><i style="width:${Math.round((mine * 100) / Math.max(1, mine + nd.need))}%"></i></i><span class="need">${need}</span>`;
+};
+const needKey = (key: string, my: (Spec | null)[]): string => key + '|' + JSON.stringify(my);
+/**
+ * 8ms 일하고 한 번 쉰다. 쉬는 사이 창을 닫았거나 다른 준비 창을 열었으면 (alive 가 거짓) 그만두고 null.
+ * 같은 팀 · 같은 전투를 이미 재는 중이면 그 계산에 올라탄다 (나중에 부른 쪽의 alive 로 이어 간다)
+ */
+const needBusy = new Map<string, { alive: () => boolean; run: Promise<Need | null> }>();
+function needAsync(key: string, my: (Spec | null)[], f: Fight, alive: () => boolean): Promise<Need | null> {
+  const k = needKey(key, my);
+  const hit = needMemo.get(k);
+  if (hit) return Promise.resolve(hit);
+  const busy = needBusy.get(k);
+  if (busy) { busy.alive = alive; return busy.run; }
+  const job = { alive, run: Promise.resolve<Need | null>(null) };
+  needBusy.set(k, job);
+  job.run = (async () => {
+    try {
+      const it = needRun(my, f);
+      let t0 = performance.now();
+      for (;;) {
+        const r = it.next();
+        if (r.done) { if (needMemo.size >= 40) needMemo.clear(); needMemo.set(k, r.value); return r.value; }
+        if (performance.now() - t0 < 8) continue;
+        await new Promise((ok) => setTimeout(ok, 0));
+        if (!job.alive()) return null;
+        t0 = performance.now();
+      }
+    } finally { needBusy.delete(k); }
+  })();
+  return job.run;
+}
 /** 추천 편성: 계산은 src/reco.ts (역할 균형 → 상성) */
 export const recommendTeam = (f: Fight): number[] => recommend(G.s, f);
 /** 소탕 창 (스테이지 준비 창에서 한 번 더 들어온다): 남은 횟수 · ×1 ×5 ×10 · 횟수 사기 */
@@ -117,7 +160,7 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
   const affixHtml = xaffix ? `<p class="rule hardrule hellrule"><b>${xaffix.n}</b>적 모두: ${xaffix.pas.map(pasNote).join(' · ')}<br/><small>${f.boss ? '보스는 체력이 절반 아래로 내려가면 격노해요 (공격 +' + K.xEnrAtk + '%)' : xaffix.tip}</small></p>`
     : affix ? `<p class="rule hardrule"><b>${affix.n}</b>적 모두: ${pasNote(affix.pas)}<br/><small>적들이 저마다 고유 능력도 써요</small></p>` : '';
   const name = kind === 'stage' ? stageName(id) + ' ' + REGIONS[Math.floor(id / 10)].name + (hard ? ' · ' + TIER_NAME[tier] : '') : kind === 'tower' ? '끝없는 탑 ' + id + '층' : DG[id].name + ' ' + tier + '단계';
-  const mine = myPower(), theirs = foePower(f);
+  const needK = kind + ':' + id + ':' + tier;
   const canSweep = kind === 'stage' && starsOf(s, tier)[id] >= 3;
   const dgLeft = kind === 'dg' ? dgMax(s, t) - s.dg.used[id] : 0;
   const team = s.team.map((u) => { const ch = s.chars.find((c) => c.u === u); return ch ? charCard(ch.c, { st: ch.st, lv: ch.lv, tr: ch.tr, cls: 'small' }) : '<span class="cc small empty"></span>'; }).join('');
@@ -129,13 +172,27 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
       ${foes(f)}
     </div>
     ${f.rule ? `<p class="rule">${RULE_NOTE[f.rule]}</p>` : ''}${affixHtml}${hintHtml}
-    <div class="vsbar"><span class="${mine >= theirs ? 'up' : 'down'}">${ic('power', '내 전투력')}<b>${num(mine)}</b></span><i class="vsline"><i style="width:${Math.round((mine * 100) / Math.max(1, mine + theirs))}%"></i></i><span>${ic('power', '적 전투력')}<b>${num(theirs)}</b></span></div>
+    <div class="vsbar">${vsHtml(myPower(), needMemo.get(needKey(needK, teamSpecs(s))) ?? null)}</div>
     <div class="teamline"><div class="cards four">${team}</div><button class="btn tool" id="reco" type="button" aria-label="추천 편성">${ic('reco')}<span>추천</span></button></div>
     <div class="${side ? 'two go2' : ''}"><button class="btn gold big" id="go" type="button"${kind === 'dg' && dgLeft <= 0 ? ' disabled' : ''}>전투 시작</button>${side}</div>`, { tint: hell ? 'purple' : f.boss || hard ? 'red' : '' });
   $('#go', p).onclick = () => { void fight(kind, id, tier); };
-  $('#reco', p).onclick = async () => {
+  const job = ++needJob;
+  const alive = (): boolean => job === needJob && p.isConnected && !p.parentElement?.classList.contains('hidden');
+  void needAsync(needK, teamSpecs(s), f, alive).then((nd) => { const bar = nd && alive() ? p.querySelector<HTMLElement>('.vsbar') : null; if (bar) bar.innerHTML = vsHtml(myPower(), nd); });
+  const recoB = $('#reco', p) as HTMLButtonElement;
+  recoB.onclick = async () => {
     const t = recommendTeam(f);
     if (t.every((u, i) => u === s.team[i])) return showToast('지금 팀이 추천 편성이에요');
+    // 추천은 어림(전투력 × 상성)이라 지금 팀이 이 전투에 더 잘 맞을 때가 있다 — 같은 자(필요한 배율)로 재서, 지금 팀이 더 나으면 그대로 둔다
+    const now0 = teamSpecs(s);
+    if (now0.some(Boolean)) {
+      recoB.disabled = true;
+      const cur = await needAsync(needK, now0, f, alive);
+      const rec = cur && await needAsync(needK, t.map((u) => { const ch = u ? charOf(s, u) : undefined; return ch ? specOf(s, ch) : null; }), f, alive);
+      if (!alive()) return;
+      recoB.disabled = false;
+      if (cur && rec && cur.s < rec.s) return showToast('지금 팀이 이 전투에 더 잘 맞아요');
+    }
     if (await call('team', [t])) { G.d.sfx('button'); showToast('추천 편성으로 바꿨어요'); prep(kind, id, tier); }
   };
   const sw = p.querySelector<HTMLElement>('#sw');
