@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""해피소환사 글꼴: 주아 (Jua, 배달의민족 · SIL OFL 1.1) 를 이 게임이 쓰는 글자만 골라 두 파일로, 주아에 없는 기호는 작은 파일 하나로 만든다.
+"""엘리멘탈 소환사 글꼴: 주아 (Jua, 배달의민족 · SIL OFL 1.1) 를 이 게임이 쓰는 글자만 골라 두 파일로, 주아에 없는 기호는 작은 파일 하나로 만든다.
 
     py -3 scripts/make-font.py <Jua-Regular.ttf>      # src/fonts/Jua-core.woff2 · Jua-rest.woff2 · Sym.woff2 를 다시 만든다
     py -3 scripts/make-font.py <Jua-Regular.ttf> --check   # 만들지 않고 글자만 살핀다
