@@ -28,6 +28,7 @@ import {
   type FinishResult,
 } from '../game/progress';
 import { HINT_USES, hintMode } from '../game/hint';
+import { NO_REPLAY, REPLAY_AGAIN, REPLAY_BUTTON, REPLAY_END, REPLAY_LABEL, REPLAY_LEAVE, nextSpeed, openReplay, recordOf } from '../game/replay';
 import { dailyChallenge, dailyDetailText, dailyLevels, dailySeed, dayLabel, localDay, type DailyChallenge, type DailyRanking } from '../game/daily';
 import { ApiError, type FingerApi, type StageBests } from '../net/api';
 import { countEvents, missionStats, newCounts } from '../../../../supabase/functions/_shared/finger/missions.ts';
@@ -819,7 +820,7 @@ async function showDaily() {
 }
 
 /** 오늘의 도전 결과: 쓴 턴 · 오늘 N위 */
-function showDailyResult(s: RunState, st: StageDef, c: DailyChallenge, out: Sent) {
+function showDailyResult(s: RunState, st: StageDef, c: DailyChallenge, out: Sent): HTMLElement {
   const r = out.replay ?? resultOf(s);
   const d = out.result?.daily;
   // 그날 정산이 끝난 뒤 들어온 판은 서버가 recorded 를 true 로 보내도 기록되지 않은 판이다
@@ -874,6 +875,7 @@ function showDailyResult(s: RunState, st: StageDef, c: DailyChallenge, out: Sent
     closeGame();
     void showDaily();
   });
+  return box;
 }
 
 // ---------- 끝없는 탑 ----------
@@ -1171,11 +1173,15 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
       wait.remove();
     }
   };
-  game.scene.add('game', scene, true, {
-    run,
+  // 판 그림 설정 (바닥 · 지역). 다시 보기도 같은 값으로 판을 연다
+  const board = {
     ground: groundOf(st ? st.region : 1),
     region: st ? st.region : undefined,
     grounds: tower ? (['field', 'bamboo', 'palace', 'underworld'] as const).slice() : undefined,
+  };
+  game.scene.add('game', scene, true, {
+    run,
+    ...board,
     hooks: {
       sound: play,
       coinTarget: () => coinsEl,
@@ -1220,9 +1226,9 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
         if (ended) return;
         ended = true;
         const out = await finishWithWait(s);
-        if (st && daily) showDailyResult(s, st, daily, out);
-        else if (st) showResult(s, st, party, out);
-        else showTowerResult(s, party, out);
+        const box = st && daily ? showDailyResult(s, st, daily, out) : st ? showResult(s, st, party, out) : showTowerResult(s, party, out);
+        // 방금 끝난 판을 다시 볼 수 있게 결과 창에 버튼을 단다 (조작 목록은 기기 메모리의 이 판에만 있다 — 새로고침하면 없다)
+        offerReplay(box, { run: s, board, paintHud, coinsEl });
       },
     },
   });
@@ -1272,7 +1278,7 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
 }
 
 /** 끝없는 탑 결과: 올라간 층 · 쓴 턴 · 엽전 · 해피코인 · 최고 기록 */
-function showTowerResult(s: RunState, party: HeroId[], out: Sent) {
+function showTowerResult(s: RunState, party: HeroId[], out: Sent): HTMLElement {
   const r = out.replay ?? resultOf(s);
   const res = out.result;
   const best = !!res?.best;
@@ -1312,6 +1318,7 @@ function showTowerResult(s: RunState, party: HeroId[], out: Sent) {
     closeGame();
     showTower();
   });
+  return box;
 }
 
 function nextStageOf(st: StageDef): StageDef | null {
@@ -1319,7 +1326,7 @@ function nextStageOf(st: StageDef): StageDef | null {
   return STAGES[i + 1] ?? null;
 }
 
-function showResult(s: RunState, st: StageDef, party: HeroId[], out: Sent) {
+function showResult(s: RunState, st: StageDef, party: HeroId[], out: Sent): HTMLElement {
   // 서버가 다시 돌린 결과가 있으면 그것이 기록이다
   const r = out.replay ?? resultOf(s);
   const res = out.result;
@@ -1381,4 +1388,190 @@ function showResult(s: RunState, st: StageDef, party: HeroId[], out: Sent) {
     closeGame();
     showStages(st.region);
   });
+  return box;
+}
+
+// ---------- 다시 보기 (방금 끝난 판 · 보기만 한다) ----------
+// 이 구역은 기록 · 보상 길에 닿지 않는다: 서버 통신 · 판 끝 기록 · 미션 셈 · 프로필 · 기기 저장 · 결과 음악을 쓰지 않는다
+// (tests/replay.test.ts 가 이 구역의 글을 읽어 지킨다). 판은 game/replay.ts 의 먹이기가 주는 조작으로만 움직이고,
+// 끝나면 '다시 보기 끝' 창만 뜬다. 여기의 끝 처리 · 나가기는 진짜 판의 것과 다른 함수다.
+
+/** 다시 보기가 판 화면(같은 Phaser 판 · 같은 HUD)을 다시 쓰는 데 필요한 것. 판을 연 쪽이 끝난 판에서 만들어 준다 */
+interface ReplayView {
+  /** 끝난 진짜 판. 읽기만 한다 (다시 보기는 처음 상태에서 새로 만든 판에서 돈다) */
+  run: RunState;
+  /** 판 그림 설정: 바닥 · 지역 (진짜 판과 같은 값) */
+  board: { ground: string; region?: number; grounds?: string[] };
+  /** HUD 의 웨이브 · 턴 · 엽전 알약 그리기 */
+  paintHud(s: RunState): void;
+  /** HUD 의 엽전 알약 (주운 엽전이 날아가는 곳) */
+  coinsEl: HTMLElement;
+}
+
+/** 장면 이름 번호 (한 Phaser 판 안에서 겹치지 않게) */
+let sceneNo = 0;
+/**
+ * 지금 장면을 내리고 새 장면을 올린다. Phaser 판(캔버스 · 받아 둔 그림)은 그대로 쓴다.
+ * 장면이 제 update 안에서 부르면 안 된다 (버튼 처리 · setTimeout 에서만 부른다)
+ */
+function swapScene(data: object) {
+  const g = game!;
+  for (const old of g.scene.getScenes(false)) {
+    g.scene.stop(old);
+    g.scene.remove(old.sys.settings.key);
+  }
+  const scene = new playMod!.GameScene(`game-${++sceneNo}`);
+  g.scene.add(scene.sys.settings.key, scene, true, data);
+  return scene;
+}
+
+/** 결과 창의 버튼 줄 끝에 [🎬 다시 보기] 를 단다 */
+function offerReplay(result: HTMLElement, view: ReplayView) {
+  const btn = document.createElement('button');
+  btn.className = 'btn';
+  btn.id = 'replay';
+  btn.textContent = REPLAY_BUTTON;
+  btn.addEventListener('click', () => {
+    play('click');
+    watchReplay(result, view);
+  });
+  result.querySelector('.btns')?.appendChild(btn);
+}
+
+/**
+ * 방금 끝난 판을 처음부터 다시 본다 (같은 판 화면 · 같은 HUD, 조작은 받지 않는다).
+ * 결과 창은 숨겨만 두었다가, 나가면 진짜 판의 끝 모습 위에 그대로 다시 보인다.
+ */
+function watchReplay(result: HTMLElement, view: ReplayView) {
+  const root = app();
+  const hud = root.querySelector<HTMLElement>('.hud');
+  const data = recordOf(view.run);
+  // 기록을 화면과 같은 순서로 끝까지 돌려 봐서, 진짜 판과 같은 끝이 나올 때만 연다
+  const open = data && hud && game && playMod && result.isConnected ? openReplay(data) : null;
+  if (!open || !hud) return toast(NO_REPLAY);
+  result.classList.add('hidden');
+  // 진짜 판의 버튼(일시정지 창 · 힌트)은 숨기고 그 자리에 멈춤 · 빠르기 버튼을, HUD 바로 아래에 표시 줄(늘 보인다)과 나가기를 둔다
+  hud.classList.add('replay');
+  const hidden = [...hud.querySelectorAll<HTMLElement>('#pause, #hint-btn')];
+  for (const el of hidden) el.classList.add('hidden');
+  const pauseBtn = document.createElement('button');
+  pauseBtn.className = 'icon-btn';
+  pauseBtn.id = 'rp-pause';
+  const speedBtn = document.createElement('button');
+  speedBtn.className = 'icon-btn rp-speed';
+  speedBtn.id = 'rp-speed';
+  speedBtn.setAttribute('aria-label', '빠르기');
+  hud.prepend(pauseBtn);
+  hud.insertBefore(speedBtn, view.coinsEl);
+  const strip = document.createElement('div');
+  strip.className = 'replay-strip';
+  strip.innerHTML = `<span class="replay-label">${REPLAY_LABEL}</span><button class="btn" id="rp-exit">${REPLAY_LEAVE}</button>`;
+  root.appendChild(strip);
+
+  let rate = 1;
+  let scene: ReturnType<typeof swapScene> | null = null;
+  let endBox: HTMLElement | null = null;
+  let watching = true;
+  const paint = () => {
+    const paused = !!scene?.paused;
+    pauseBtn.textContent = paused ? '▶' : '⏸';
+    pauseBtn.setAttribute('aria-label', paused ? '계속 보기' : '멈춤');
+    speedBtn.textContent = `${rate}×`;
+  };
+
+  /** 다시 보기를 닫고 결과 창으로 돌아간다. 판은 진짜 판의 끝 모습으로 돌려놓는다 */
+  const leave = () => {
+    if (!watching) return;
+    watching = false;
+    endBox?.remove();
+    strip.remove();
+    pauseBtn.remove();
+    speedBtn.remove();
+    hud.classList.remove('replay');
+    for (const el of hidden) el.classList.remove('hidden');
+    bgm('main');
+    // 이미 끝난 판으로 연 장면은 그리기만 한다 (조작도 끝 처리도 없다)
+    swapScene({ run: view.run, ...view.board, hooks: { sound: () => undefined, onFrame: view.paintHud, onEnd: () => undefined } });
+    view.paintHud(view.run);
+    result.classList.remove('hidden');
+  };
+
+  /** 처음부터 본다 (처음 · '한 번 더') */
+  const start = () => {
+    endBox?.remove();
+    endBox = null;
+    const feed = open();
+    bgm('main');
+    scene = swapScene({
+      run: feed.run,
+      ...view.board,
+      replay: feed,
+      rate,
+      hooks: {
+        // 판 소리는 그대로 내되, 판이 끝날 때의 팡파르(클리어 · 실패)는 뺀다 — 진짜 결과가 난 것처럼 들리지 않게
+        sound: (name: string, opts?: { volume?: number; rate?: number }) => {
+          if (name !== 'goal' && name !== 'bust') play(name, opts);
+        },
+        coinTarget: () => view.coinsEl,
+        onCoinLand: () => {
+          view.coinsEl.classList.remove('bump');
+          void view.coinsEl.offsetWidth;
+          view.coinsEl.classList.add('bump');
+        },
+        onFrame: (s: RunState) => {
+          view.paintHud(s);
+          // 배경음은 판과 같이: 보스가 있는 웨이브 · 층이면 boss, 아니면 main. 판이 끝나도 결과 음악은 틀지 않는다
+          if (s.phase !== 'clear' && s.phase !== 'fail') {
+            const want: BgmScene = s.cfg.waves[s.wave]?.some((f) => f.rank === 2) ? 'boss' : 'main';
+            if (want !== bgmScene) bgm(want);
+          }
+        },
+        // 다시 보기의 끝: 기록도 보상도 없이 창만 띄운다. 끝 모습이 진짜 판과 다르면 틀린 끝을 보여 주지 않고 닫는다
+        onEnd: (s: RunState) => {
+          if (!watching) return;
+          if (!feed.matches(s)) {
+            // 장면이 제 update 안에서 부르므로, 장면을 내리는 일은 이 프레임이 끝난 뒤에 한다
+            setTimeout(() => {
+              if (!watching) return;
+              toast(NO_REPLAY);
+              leave();
+            }, 0);
+            return;
+          }
+          endBox = document.createElement('div');
+          endBox.className = 'overlay';
+          endBox.innerHTML = `<div class="card pop"><h3>${REPLAY_END}</h3>
+            <div class="btns"><button class="btn primary big" id="rp-again">${REPLAY_AGAIN}</button><button class="btn" id="rp-leave">${REPLAY_LEAVE}</button></div></div>`;
+          root.appendChild(endBox);
+          endBox.querySelector('#rp-again')!.addEventListener('click', () => {
+            play('click');
+            start();
+          });
+          endBox.querySelector('#rp-leave')!.addEventListener('click', () => {
+            play('click');
+            leave();
+          });
+        },
+      },
+    });
+    paint();
+  };
+
+  pauseBtn.addEventListener('click', () => {
+    if (!scene || endBox) return;
+    play('click');
+    scene.paused = !scene.paused;
+    paint();
+  });
+  speedBtn.addEventListener('click', () => {
+    play('click');
+    rate = nextSpeed(rate);
+    scene?.setRate(rate);
+    paint();
+  });
+  strip.querySelector('#rp-exit')!.addEventListener('click', () => {
+    play('click');
+    leave();
+  });
+  start();
 }

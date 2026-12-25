@@ -3252,3 +3252,162 @@ a.btn { text-decoration: none; text-align: center; }
   .screen, .result-card, .result-card h2, .result-card .score tbody tr, .result-card .awards li { animation: none; }
   .result-card .trophy { animation: none; }
 }
+
+/* ==========================================================
+   방금 판 다시 보기 (2026-12-25): 결과 화면의 🎬 다시 보기 버튼 + 보는 동안의 HUD (ui/replay.ts)
+   ========================================================== */
+/* 결과 화면: 원래 버튼은 그대로 두고 같은 줄 뒤에 하나 더 (글이 잘리지 않게 글 너비보다 좁아지지 않는다) */
+.actions.replayable {
+  grid-template-columns: minmax(0, 2fr) minmax(max-content, 1fr) minmax(max-content, 1fr);
+}
+.actions.one.replayable {
+  grid-template-columns: minmax(0, 360px) auto;
+  justify-content: center;
+  justify-items: stretch;
+}
+/* 🎬 글자(다른 글꼴)가 줄 높이를 키워 버튼 줄이 높아지지 않게 줄 높이를 정해 둔다 */
+.actions #replay {
+  padding-left: 10px;
+  padding-right: 10px;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+/* 아주 좁은 창: 다시 보기는 아랫줄에 */
+@media (max-width: 480px) {
+  .actions.replayable {
+    grid-template-columns: 2fr 1fr;
+  }
+  .actions.one.replayable {
+    grid-template-columns: 1fr;
+  }
+  .actions.replayable #replay {
+    grid-column: 1 / -1;
+  }
+}
+/* 보는 동안: 조작 버튼 · 턴 시계 · 감정 표현 · 첫 판 안내는 없다 (보기만 한다) */
+.hud.replay .touch-pad,
+.hud.replay .emo,
+.hud.replay .timer,
+.hud.replay .coach {
+  display: none;
+}
+/* 아래 조작판은 지금 턴 탱크의 각도 · 힘 · 무기를 보여 주기만 한다 */
+.hud.replay .hud-bottom .slots,
+.hud.replay .gauge.power {
+  pointer-events: none;
+}
+/* 끝 창(화면을 덮는 층)보다 위: 표시 글과 나가기는 끝 창이 떠도 보인다 */
+.hud.replay .hud-top {
+  z-index: 3;
+}
+/* 나가기 · 멈춤 · 빠르기 버튼의 높이를 맞춘다 (⏸ ▶ 는 다른 글꼴에서 온다) */
+.hud.replay .hud-top .quit {
+  line-height: 1.25;
+}
+.rp-ctl {
+  min-width: 40px;
+  text-align: center;
+}
+.rp-ctl:disabled {
+  opacity: 0.55;
+}
+/* 턴 시계 자리: 다시 보기 내내 떠 있는 표시 + (서든데스 때) 수위 표시를 나란히 가운데에 */
+.hud.replay .timer-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rp-label {
+  white-space: nowrap;
+  background: var(--ink);
+  color: #fff;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 14px;
+  line-height: 1.3;
+}
+.hud.replay .water-chip {
+  position: static;
+  transform: none;
+}
+.hud.replay .water-chip.danger {
+  animation-name: rp-water-pulse;
+}
+@keyframes rp-water-pulse {
+  to {
+    transform: scale(1.08);
+  }
+}
+/* 좁은 가로 화면 (작은 휴대폰 568×320 등): 표시 글은 가운데 그대로 두고 수위 표시를 그 오른쪽에 매단다.
+   오른쪽 아래의 바람 표시 위로 지나가게 줄을 조금 올린다 */
+@media (max-width: 620px) {
+  .hud.replay .timer-box {
+    display: block;
+    margin-top: -4px;
+  }
+  .rp-label {
+    padding: 3px 9px;
+    font-size: 12px;
+  }
+  .hud.replay .water-chip {
+    position: absolute;
+    left: calc(100% + 4px);
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .hud.replay .water-chip.danger {
+    animation-name: water-pulse;
+  }
+}
+/* 그보다 좁은 창 (가로로 든 휴대폰에는 없는 크기): 수위 표시는 표시 글 아래로 */
+@media (max-width: 559.98px) {
+  .hud.replay .timer-box {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin-top: 0;
+  }
+  .hud.replay .water-chip {
+    position: static;
+    transform: none;
+  }
+  .hud.replay .water-chip.danger {
+    animation-name: rp-water-pulse;
+  }
+}
+/* 끝 창: 끝난 판이 비쳐 보이게 옅게 덮는다 */
+.rp-end {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: rgba(42, 26, 16, 0.35);
+  pointer-events: auto;
+}
+.rp-card {
+  background: var(--cream);
+  color: var(--ink);
+  border: 4px solid var(--ink);
+  border-radius: 22px;
+  box-shadow: 0 6px 0 var(--ink);
+  padding: 14px 18px 16px;
+  text-align: center;
+}
+.rp-card h3 {
+  margin: 0 0 10px;
+  font-size: 24px;
+  font-weight: normal;
+}
+.rp-row {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+/* 좁고 낮은 창 (표시 글이 더 아래에 있다): 끝 창을 아래로 붙여 표시 글을 가리지 않게 */
+@media (max-width: 559.98px) and (max-height: 380px) {
+  .rp-end {
+    place-items: end center;
+    padding-bottom: 8px;
+  }
+}

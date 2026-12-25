@@ -26,6 +26,7 @@ import { isTankOpen, onUnlockChange, refreshProgress } from '../game/unlock';
 import { pressUnlock, type UnlockHooks } from './unlockBtn';
 import { lockBadge, lockNote, lockTitle } from './lock';
 import { fillResultMissions, mountMissionButton } from './missions';
+import { offerReplay } from './replay';
 
 // ---------- 1. 처음 화면 ----------
 // 로그인하면 바로 대기실로 간다. 이 화면은 대기실에 못 들어갔을 때(서버 문제 등) 보인다.
@@ -410,6 +411,8 @@ function launch(
       // 반영되는 AI 판은 턴 기록을 올려 서버가 다시 돌려 승패를 정한다 (무승부는 기록 없이 마감 · 187). 중간에 나간 판은 onQuit 에서
       const meWon = s.players.some((p) => p.team === s.winner && p.mine);
       showResult(s, undefined, record ? (s.winner === -1 ? record.draw(s.log) : record.finish(meWon, s.log)) : null);
+      // 방금 판 다시 보기 (보기만 — 결과 · 전적 · 보상과 상관없다). 백발백중에는 없다
+      offerReplay(s.replay);
       if (s.practice) void recordTarget(s, run);
     },
     // 반영되는 판이 최소 시간(20초)을 넘겼으면 나가기 확인에 한 줄 덧붙인다 (GameScene 은 [확인]을 누른 순간 다시 물어 바뀌었으면 한 번 더 묻는다)

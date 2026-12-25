@@ -12,7 +12,7 @@ Game-specific notes. Repository-wide rules (deploy, SQL conventions, `shared/*.j
 | `supabase/functions/finger-finish/` | Edge Function: reads the run snapshot, `verifyRunStats`, calls `finger_finish_verified` |
 | `src/ui/app.ts` | All HTML screens, play HUD, result dialogs |
 | `src/scenes/GameScene.ts` · `fx.ts` · `art.ts` | Board rendering, effects, code-drawn fallback art |
-| `src/game/` | `progress.ts` (out-of-run rules, `LIMITS`), `autopilot.ts`, `human.ts` (calibration players), `hint.ts`, `daily.ts` |
+| `src/game/` | `progress.ts` (out-of-run rules, `LIMITS`), `autopilot.ts`, `human.ts` (calibration players), `hint.ts`, `daily.ts`, `replay.ts` (다시 보기: `ReplayFeed`, `openReplay`) |
 | `src/data/` | `growth.ts` (rewards, prices), `balance.ts`, `calibrate.ts`, `stagegen.ts`, `calib.ts` (generated), `sqlrows.ts` |
 | `src/net/` | `api.ts` (Supabase + local API, pending results), `local.ts` (dev flags), `world.ts` |
 | `src/ui/` | `tips.ts` (first-play help, HUD turn text), `feel.ts` (pitch chain, vibration), `missions.ts` |
@@ -76,6 +76,11 @@ There are no `window` debug handles.
 - **CSS art URLs.** Builds use `base: './'`; pass full addresses (`artUrl`) into CSS custom properties.
 - **Playwright.** No endless transform animation on a clickable element (the 'can buy' glow on level-up buttons animates `filter`, not `transform`). E2E start path is `#go` → `#start`: a player with 0 stars goes from '모험 떠나기' straight to the 1-1 party screen.
 - **오늘의 도전 entry is hidden** by the shared switch (`shared/daily.js` `DAILY_ON`, `shared/theme.css` `.daily-entry`); code and server stay.
+- **다시 보기 (replay of the run just finished, viewer only).** `🎬 다시 보기` on every result dialog (stage · tower · daily) replays the finished run from what the device still holds: `run.cfg` + `run.log`, in memory only — nothing is stored or sent, and it is gone once the result dialog is left or the page reloads (a run ended with 그만하기 has no result dialog, so no replay).
+  - `src/game/replay.ts` is pure (imports only `../sim`). `openReplay` dry-runs the log in the screen's order and returns a feed factory only when the end fingerprint equals the real run's. `ReplayFeed.next` gives `GameScene.replayStep` the next logged input (it takes the place of `choose` in `autoStep`) and stops at the first turn whose state differs from the dry run; `matches` checks the end. Any mismatch → `이 판은 다시 볼 수 없어요` and back to the result dialog, never a wrong ending.
+  - The viewer is the last section of `ui/app.ts` (`offerReplay` / `watchReplay`) and must stay off every result path: its scene hooks are its own (no `onEvents`, an `onEnd` that only opens the `다시 보기 끝` popup, the `goal` / `bust` fanfare filtered out, no result music) and it calls no api / mission / profile / storage code. `tests/replay.test.ts` scans that section and the scene guards (`if (this.replay) return` in `toggleSpecial` · `down` · `up`, `hintState` → `'off'`) — keep the section marker and extend the banned list when a new result path appears.
+  - Scenes are swapped, not reused: `swapScene` stops and removes the current scene and adds a new `GameScene('game-N')` in the same Phaser game (call it only outside the game step — button handlers, `setTimeout`). Leaving swaps in a still scene opened on the real finished run (`GameScene.endMark` redraws the end banner) and un-hides the result dialog, which was only hidden (`.overlay.hidden` — `main.ts` treats a hidden result as 'in a run' for the seasonal snow).
+  - Replay speed (1× · 2× · 4×) multiplies `DEV_SPEED` in `GameScene.speed`; the sim is fixed-step, so speed never changes the result.
 
 ## What must ship together
 

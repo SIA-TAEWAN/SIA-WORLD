@@ -10,8 +10,9 @@ import { reloadOnStaleChunk } from '../../../shared/stale-reload.js';
 // 배포 뒤 열려 있던 탭: 판 화면 묶음의 옛 주소가 404 면 새로 고친다
 reloadOnStaleChunk();
 
-// 12월 꾸미기: 메뉴 화면에만 눈 (판 안에서는 끈다 — 결과 창이 뜨면 다시 내린다). 창(.overlay 50)보다는 아래
-mountSeason({ zIndex: 30, density: 0.8, when: () => !document.querySelector('#app > #game') || !!document.querySelector('#app > .overlay .result') });
+// 12월 꾸미기: 메뉴 화면에만 눈 (판 안에서는 끈다 — 결과 창이 뜨면 다시 내린다). 창(.overlay 50)보다는 아래.
+// 다시 보기 중에는 결과 창을 숨겨 두므로(.hidden) 그때도 판 안으로 친다
+mountSeason({ zIndex: 30, density: 0.8, when: () => !document.querySelector('#app > #game') || !!document.querySelector('#app > .overlay:not(.hidden) .result') });
 
 const params = new URLSearchParams(location.search);
 

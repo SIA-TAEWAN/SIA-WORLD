@@ -5,7 +5,8 @@ import { TURN_SECONDS, ITEMS } from '../game/data';
 import type { PlayerSetup, ShotResult, SimEvent, TankState, TurnInput, Zone } from '../game/types';
 import { MAPS, type MapId } from '../data/maps';
 import { Terrain } from '../physics/terrain';
-import { BACKUP_OVERDUE, type LiveState, type NetHooks, type TurnRecord } from '../net/protocol';
+import { BACKUP_OVERDUE, type LiveState, type NetHooks, type SceneApi, type TurnRecord } from '../net/protocol';
+import { recordOf, type ReplayData } from '../game/replayFeed';
 import { decideMove, decideShot } from '../ai/ai';
 import { buildTerrainArt, drawBackground, hex, TEAM_COLORS, TERRAIN_TEX, type TexPixels } from './art';
 import { ICON_IDS, iconUrl } from '../ui/icons';
@@ -43,6 +44,19 @@ export interface MatchSummary {
    * 중간에 받은 판 상태로 이어 와서 앞 기록이 없으면 없다 (이 기기는 결과를 올리지 못한다)
    */
   log?: TurnRecord[];
+  /**
+   * 방금 판 다시 보기용 (기기 메모리에만 둔다 — 어디에도 보내지 않는다): 이 판이 쓴 설정 + 처음부터의 턴 기록 + 끝 상태 지문.
+   * 처음부터의 턴 기록이 없는 기기 (log 가 없다) · 백발백중 · 다시 보기 자신의 판에는 없다
+   */
+  replay?: ReplayData;
+}
+
+/** 다시 보기 화면(ui/replay.ts)이 장면에 요청하는 것: 턴 기록 넣기(SceneApi) + 멈춤 · 빠르기 */
+export interface ReplayScene extends SceneApi {
+  /** 빠르기 (1 · 2 · 4배 — 그 판의 게임 속도에 곱한다) */
+  setRate(rate: number): void;
+  /** 멈춤 · 계속 (예약된 일 · 연출까지 함께 세운다. 판 진행은 net.frozen 으로 세운다) */
+  setPaused(on: boolean): void;
 }
 
 export interface GameChat {
@@ -81,6 +95,12 @@ export interface GameConfig {
   fullUlt?: number[];
   /** 서든데스가 시작되는 턴 수 (없거나 0이면 끔) */
   sudden?: number;
+  /**
+   * 다시 보기 (방금 끝난 판을 보기만 한다): 모든 턴을 턴 기록으로 돌린다 — 기록은 net 이 턴마다 넣어 준다 (onRemoteTurn).
+   * 사람 조작 · AI 계산 · 감정 표현 · 첫 판 안내 · 승패 음악이 없고, 나가기는 묻지 않는다.
+   * 장면이 다 만들어지면 ready 에 장면을 넘긴다 (멈춤 · 빠르기 버튼이 쓴다)
+   */
+  replay?: { ready(scene: ReplayScene): void };
 }
 
 /** 서든데스 물 색: shared/theme 의 skyDeep · skyTop · white */
@@ -330,8 +350,10 @@ export class GameScene extends Phaser.Scene {
   private early: TurnRecord[] = [];
   /** 판 처음부터 적용한 턴 기록 (판 끝에 서버로). null = 앞 기록을 모른다 */
   private log: TurnRecord[] | null = [];
-  /** 게임 속도 배율 */
+  /** 게임 속도 배율 (다시 보기에서는 baseSpeed × 빠르기) */
   private speed = 1;
+  /** 이 판의 게임 속도 (cfg.speed) */
+  private baseSpeed = 1;
   /** 탱크별로 고른 무기 (다음 턴에도 유지) */
   private sel = new Map<number, 0 | 1 | 2>();
   private lastNormal = new Map<number, 0 | 1>();
@@ -572,7 +594,8 @@ export class GameScene extends Phaser.Scene {
       fac.text = ((x: number, y: number, text: string | string[], style?: Phaser.Types.GameObjects.Text.TextStyle) => makeText(x, y, text, style).setResolution(DPR)) as typeof fac.text;
     }
     this.match = cfg.resume ? Match.fromSnapshot(cfg.resume.snap) : new Match(cfg.setups, cfg.mapId, cfg.seed, { wind: cfg.wind ?? 'normal', fullUlt: cfg.fullUlt, mode: cfg.mode ?? 'normal', sudden: cfg.sudden ?? 0 });
-    this.speed = cfg.speed ?? 1;
+    this.baseSpeed = cfg.speed ?? 1;
+    this.speed = this.baseSpeed;
     this.time.timeScale = this.speed;
     this.tweens.timeScale = this.speed;
     if (cfg.resume) {
@@ -626,6 +649,8 @@ export class GameScene extends Phaser.Scene {
     // UI
     this.input2 = new Input();
     this.hud = new Hud(cfg.hudParent, this.input2, cfg.touch, cfg.chat);
+    // 다시 보기: 같은 HUD 를 쓰되 조작 버튼(터치 패드 · 감정 표현 · 턴 시계)은 숨긴다 (style.css .hud.replay)
+    if (cfg.replay) this.hud.root.classList.add('replay');
     this.hud.drawMiniBase(this.match);
     this.hud.onMiniClick = (fx, fy) => {
       const t = this.match.terrain;
@@ -636,6 +661,8 @@ export class GameScene extends Phaser.Scene {
     this.quitBtn.className = 'quit';
     this.quitBtn.textContent = '나가기';
     this.quitBtn.onclick = () => {
+      // 다시 보기: 묻지 않고 닫는다 (cfg.onQuit 은 다시 보기의 닫기 — 진짜 판의 나가기 · 패배 처리와 다른 함수다)
+      if (cfg.replay) return cfg.onQuit();
       // 혼자 하는 판: 승패가 난 뒤(결과 화면으로 넘어가기 직전)에는 나가지 않는다 (끝난 판이 '도중에 나간 판'이 되지 않게)
       // 함께 하는 판도 마찬가지: 끝난 판에서 나가면 정산(end_game)·해피코인을 놓친다
       if (this.phase === 'over') return;
@@ -656,6 +683,7 @@ export class GameScene extends Phaser.Scene {
     this.hud.root.querySelector('.hud-top')!.prepend(this.quitBtn);
     // 빠른 감정 표현: 내 탱크 위에 말풍선 (온라인이면 방 사람들에게도 보낸다)
     this.hud.onEmote = (i) => {
+      if (cfg.replay) return; // 다시 보기: 조작을 받지 않는다
       const me = this.emoteTank();
       if (!me) return;
       // 온라인: 먼저 보내 보고, 간격 제한에 걸려 나가지 않았으면 내 화면에도 띄우지 않는다 (나만 보이는 말풍선이 되지 않게)
@@ -716,6 +744,24 @@ export class GameScene extends Phaser.Scene {
       this.time.delayedCall(300, () => (this.match.over ? this.finish() : this.match.current < 0 ? this.nextTurn() : this.beginTurn(Math.min(TURN_SECONDS - 3, elapsed))));
     } else this.time.delayedCall(500, () => this.nextTurn());
     cfg.net?.attach(this);
+    cfg.replay?.ready(this);
+  }
+
+  // ---------- 다시 보기: 빠르기 · 멈춤 (cfg.replay 일 때만 일한다) ----------
+
+  /** 빠르기를 바꾼다 (1 · 2 · 4배). 판 계산은 턴 기록대로라 빠르기와 상관없이 결과가 같다 */
+  setRate(rate: number) {
+    if (!this.cfg.replay) return;
+    this.speed = this.baseSpeed * rate;
+    this.time.timeScale = this.speed;
+    this.tweens.timeScale = this.speed;
+  }
+
+  /** 멈춤 · 계속: 예약된 일(다음 턴으로 넘어가기 등)과 연출을 세운다. 턴 진행(update)은 net.frozen 이 세운다 */
+  setPaused(on: boolean) {
+    if (!this.cfg.replay) return;
+    this.time.paused = on;
+    this.tweens.paused = on;
   }
 
   private cleanup() {
@@ -839,6 +885,8 @@ export class GameScene extends Phaser.Scene {
 
   /** 이 기기에서 이 탱크를 누가 조종하는지 */
   private controlOf(t: TankState): Control {
+    // 다시 보기: 모든 턴을 턴 기록으로 돌린다 (사람 조작도 AI 계산도 없다)
+    if (this.cfg.replay) return 'remote';
     const net = this.cfg.net;
     if (!net) return t.ai ? 'ai' : 'human';
     if (t.ai) return net.isHost() ? 'ai' : 'remote';
@@ -1137,6 +1185,8 @@ export class GameScene extends Phaser.Scene {
 
   /** 이 기기에서 HUD로 보여줄 내 탱크 (내 차례가 아니어도 내 것) */
   private viewer(): TankState | null {
+    // 다시 보기: 내 탱크가 없다 (HUD 는 지금 턴의 탱크를 보여 준다)
+    if (this.cfg.replay) return null;
     const m = this.match;
     if (m.current >= 0 && this.controlOf(m.cur) === 'human') return m.cur;
     if (this.cfg.net) return m.tanks[this.cfg.net.myIdx] ?? null;
@@ -1148,6 +1198,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onControl(e: ControlEvent) {
+    if (this.cfg.replay) return; // 다시 보기: 조작을 받지 않는다
     const v = this.viewer();
     if (!v || !v.alive) return;
     const myTurn = this.phase === 'aim' && v === this.match.cur;
@@ -1468,6 +1519,7 @@ export class GameScene extends Phaser.Scene {
   /** 내가 손으로 쏜 한 발: 첫 판 안내를 한 단계 넘기고, 톡 건드려 힘 없이 쏜 발이면 꾹 누르라고 알려 준다 */
   private coachShot(power: number) {
     this.hud.coach(null);
+    if (this.cfg.replay) return; // 다시 보기: 첫 판 안내를 센 것으로 남기지 않는다 (기기 저장 없음)
     if (this.match.practice) return;
     coachSeen();
     if (power < 12) this.hud.toast('발사 버튼을 더 오래 꾹 눌러야 멀리 날아가요');
@@ -1950,9 +2002,12 @@ export class GameScene extends Phaser.Scene {
     // 배경음: 내 편이 이겼으면 승리 곡, 졌거나 비겼으면 패배 곡 (백발백중은 승패가 없어 승리 곡). 결과 화면까지 이어진다
     const mine = m.tanks.filter((t) => (this.cfg.net ? t.idx === this.cfg.net.myIdx : !t.ai));
     const won = m.practice || mine.some((t) => t.team === m.winner);
-    music.play(won ? 'win' : 'lose');
-    if (won) sfx.win();
-    else sfx.lose();
+    // 다시 보기: 진짜 결과가 난 것처럼 들리지 않게 승리 · 패배 곡과 효과음을 내지 않는다 (판 곡이 그대로 흐른다)
+    if (!this.cfg.replay) {
+      music.play(won ? 'win' : 'lose');
+      if (won) sfx.win();
+      else sfx.lose();
+    }
     this.celebrate();
     const summary: MatchSummary = {
       winner: m.winner as 0 | 1 | -1,
@@ -1961,6 +2016,7 @@ export class GameScene extends Phaser.Scene {
       players: m.tanks.map((t) => ({ name: t.name, tank: t.tankId, team: t.team, damage: t.damageDealt, hits: t.hits ?? 0, hp: t.hp, maxHp: t.maxHp, alive: t.alive, ai: !!t.ai, mine: this.cfg.net ? t.idx === this.cfg.net.myIdx : !t.ai })),
       awards: pickAwards(m.awards),
       log: this.log ? [...this.log] : undefined,
+      replay: this.cfg.replay ? undefined : (recordOf(m, this.log, this.baseSpeed) ?? undefined),
     };
     this.time.delayedCall(1400, () => this.cfg.onEnd(summary));
   }
