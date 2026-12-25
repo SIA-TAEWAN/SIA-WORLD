@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""해피소환사 효과음을 합성해서 public/sfx/*.mp3 로 만든다 (받아 오는 소리 없음 — 모두 여기서 계산한다).
+"""엘리멘탈 소환사 효과음을 합성해서 public/sfx/*.mp3 로 만든다 (받아 오는 소리 없음 — 모두 여기서 계산한다).
 
     py -3 scripts/make-sfx.py            # 모두 다시 만든다 + 검사표
     py -3 scripts/make-sfx.py star heal  # 고른 것만

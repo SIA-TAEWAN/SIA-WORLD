@@ -44,7 +44,7 @@ Pixabay Music(https://pixabay.com/music/)에서 받은 MP3를 게임 폴더에 �
 | knights | 엘리멘탈 나이츠 | (게임 안에 음악이 들어 있음) | (없음) |
 | idle | 엘리멘탈 나이츠 키우기 | (원작 엘리멘탈 나이츠의 필드 곡) | (원작의 보스 곡) |
 | hduel | 엘리멘탈 듀얼 | (원작 엘리멘탈 나이츠의 필드 곡, idle 과 같은 파일) | (원작의 보스 곡, idle 과 같은 파일) |
-| hsummon | 해피소환사 | (이 게임 전용 곡 · Scenario 음악 생성으로 만든 밝은 판타지 곡, 70초 반복) | (전용 보스 곡, 64초 반복) |
+| hsummon | 엘리멘탈 소환사 | (이 게임 전용 곡 · Scenario 음악 생성으로 만든 밝은 판타지 곡, 70초 반복) | (전용 보스 곡, 64초 반복) |
 | ace3d | 해피에이스 3D | 90s fighter jet rock synth instrumental | epic orchestral dogfight boss battle instrumental |
 | siege | 시아공성전 | asian fantasy march battle instrumental | epic taiko war drums instrumental |
 

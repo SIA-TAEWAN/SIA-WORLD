@@ -1,4 +1,4 @@
-"""해피소환사 그림 넣기: Scenario 에서 받은 1024px PNG 를 게임에 쓰는 WebP 로 바꾼다.
+"""엘리멘탈 소환사 그림 넣기: Scenario 에서 받은 1024px PNG 를 게임에 쓰는 WebP 로 바꾼다.
   py -3 scripts/make-art.py <원본 PNG 폴더>
 원본 이름: m_<몬스터>_<단계>.png → public/art/units (높이 256px, 투명 여백을 잘라 발이 바닥에 닿게 — games/idle 의 몬스터 그림과 같은 꼴),
 ic_<이름>.png → public/art/ui/<이름>.webp (128px 정사각), key.png → public/art/ui/key.webp (가로 720px),

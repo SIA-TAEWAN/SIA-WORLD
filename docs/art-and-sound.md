@@ -54,7 +54,7 @@ Looks only, no SQL.
 - `playBgm(game, scene)` plays them; a missing `boss.mp3` falls back to the game's `main.mp3`, then to `common/main.mp3`.
 - `shared/audio/bgm/README.md` lists every folder and its search words (`check-games.mjs` requires the folder and the row).
 - **The owner downloads the tracks himself** from Pixabay Music (https://pixabay.com/music/); the Pixabay API does not serve music, so never try to download tracks from code.
-- 엘리멘탈 나이츠 키우기, 엘리멘탈 듀얼 and 해피소환사 use the original game's field and boss tracks (same two files in `idle/`, `hduel/` and `hsummon/`); 엘리멘탈 나이츠 carries its music inside the game.
+- 엘리멘탈 나이츠 키우기, 엘리멘탈 듀얼 and 엘리멘탈 소환사 use the original game's field and boss tracks (same two files in `idle/`, `hduel/` and `hsummon/`); 엘리멘탈 나이츠 carries its music inside the game.
 - Steps when a game is added: `docs/new-game.md` §5.
 
 ## Pixel effects (pixelfx)

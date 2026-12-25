@@ -1,4 +1,4 @@
-/* 해피소환사: 크림 · 양피지 화면 (따뜻한 크림 바탕 · 금색 강조 · 짙은 갈색 글자). 글꼴은 games/idle 것을 빌드 때 가져온다. 틀 (판 · 창 · 버튼 · 이름표) 은 그림이 아니라 CSS 로 그린다.
+/* 엘리멘탈 소환사: 크림 · 양피지 화면 (따뜻한 크림 바탕 · 금색 강조 · 짙은 갈색 글자). 글꼴은 games/idle 것을 빌드 때 가져온다. 틀 (판 · 창 · 버튼 · 이름표) 은 그림이 아니라 CSS 로 그린다.
    화면 원칙: 한 화면에 한 가지 일 · 금색 버튼은 화면마다 하나 · 글자보다 그림 · 누르는 것은 40px 이상
    색은 모두 아래 :root 변수에서 온다. 흰 글자는 그림 · 어두운 띠 (--dk 가림막) 위에서만 쓴다. */
 @font-face { font-family: 'Pretendard'; font-weight: 400; font-display: swap; src: url('../../idle/public/fonts/Pretendard-Regular.woff2') format('woff2'); }
