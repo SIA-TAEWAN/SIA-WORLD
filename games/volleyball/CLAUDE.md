@@ -63,11 +63,11 @@ Latest definition of each SQL object:
 | `volleyball_h2h` | `090_volley_h2h.sql` |
 | `volleyball_part_verified` (service_role), `volleyball_settle`, `_volleyball_settle_one`, `_volleyball_pvp_settle` | `186_volleyball_verify.sql` |
 | `volleyball_record_verified` (service_role; `forfeit_at` never before `live_at` + `forfeit_min_sec`; a void adds 1 to `pvp_disputes` for each player who uploaded a part), `_volleyball_pvp_const` (`forfeit_sec` 180, `forfeit_min_sec` 1800) | `20261224234421_volleyball_forfeit_floor.sql` |
-| `pvp_disputes` · `_pvp_dispute_add` (service-only; shared with tank · war) | `20261224234417_pvp_disputes.sql` |
+| `pvp_disputes` · `_pvp_dispute_add` (service-only; shared with siege · tank · war) | `20261224234417_pvp_disputes.sql` |
 | `ai_matches.volley_seed`, `volleyball_ai_load` (service_role) | `188_volleyball_ai_verify.sql` |
 | `volleyball_open` · `volleyball_join` · `volleyball_ai_start` (start with `_require_open('volleyball')`) | `189_require_open.sql` |
 | `_volleyball_mission`, `ai_match_finish_verified(p_user, p_id, p_won, p_stats)` | `20261208070754_volleyball_missions.sql` |
-| `_mission_const('volleyball')` | `20261208081846_missions_all_games.sql` |
+| `_mission_const('volleyball')` row (shared function) | `20261223080556_hduel.sql` (latest `_mission_const` today; grep before editing) |
 | View `volleyball_ranking` | `20261210133708_ranking_no_admin.sql` |
 | `_volleyball_rules()` | `20261213011316_volleyball_low_court.sql` |
 | `_volleyball_finish` (leave within 30 s of `live_at`: no coin, play count or mission) | `20261218035941_review_2026_12_18.sql` |
@@ -86,6 +86,7 @@ Read `NOTES.md` before touching `finish.ts`, `verify.ts`, the part formats, `src
 - **Serve offset** (`SERVE_OFFSET` 12): a serve exactly overhead bounces forever on an idle player. An idle player still loses 0:3 in about 9 s, which is why the serve tip exists.
 - Bots that imitate people (`tests/helpers.ts chaser`, `tools/ai-duel.ts`, `tools/novice.ts`) have jump heights tuned to rules 4. Retune them with the court.
 - Effects (shake, hit-stop, flash, confetti, winner hop, clouds, count-up numbers; 2026-12-24) are render-only in `CourtScene.ts`, `backdrop.ts`, `result.ts`, `style.css`. The hit-stop skips drawing a frame; the match keeps ticking. They respect `prefers-reduced-motion`.
+- Loading / network (2026-12-25, `src/net/api.ts` · `lobby.ts`): `syncClock()` is memoized — callers share one running sync, a synced clock is reused for 5 min (`CLOCK_FRESH_MS`) and then refreshed in the background without waiting; do not add per-screen `volleyball_now` calls. `volleyball_now` · `volleyball_open` · `volleyball_join` wait at most 10 s (`RPC_TIMEOUT_MS`, `inTime`) and `open` / `join` return `null` on timeout — callers must treat `null` as a failed call. The lobby capacity check ends early: once my own presence (this join's `seen`) is in the list it waits `GRACE_MS` 300 instead of the full `SETTLE_MS` 900.
 - Playwright: never put an endless transform animation on a clickable element. E2E start path is `#ai` → `#start` → `[data-go]` (`e2e/tests/games.ts`).
 - `ART_FILES` (`src/scenes/art.ts`) must list only files that exist; a missing name costs a 404 every match.
 - The lobby shows [AI 대전 ▶] as the big yellow button and suggests it on an empty room list, so a lone newcomer does not wait in an empty room.

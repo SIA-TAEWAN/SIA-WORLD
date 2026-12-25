@@ -2,29 +2,9 @@ name: Deploy to GitHub Pages
 
 # HAPPY WORLD 전체(로비 + shared + 각 게임)를 한 사이트로 배포한다.
 #   /              index.html (통합 로그인 + 로비), shared/
-#   /games/tank/   시아탱크 빌드 결과 (games/tank/dist)
-#   /games/running/ 시아레이스 빌드 결과 (games/running/dist)
-#   /games/volleyball/ 시아배구 빌드 결과 (games/volleyball/dist)
-#   /games/survival/ 시아서바이벌 빌드 결과 (games/survival/dist)
-#   /games/defense/ 시아디펜스 빌드 결과 (games/defense/dist)
-#   /games/village/ 시아마을 빌드 결과 (games/village/dist)
-#   /games/charge/ 시아돌격대 빌드 결과 (games/charge/dist)
-#   /games/finger/ 시아핑거 빌드 결과 (games/finger/dist)
-#   /games/twelve/ 시아열두길 빌드 결과 (games/twelve/dist)
-#   /games/tower/  시아의탑 빌드 결과 (games/tower/dist)
-#   /games/card/   시아카드배틀 빌드 결과 (games/card/dist)
-#   /games/pang/   시아팡팡 빌드 결과 (games/pang/dist)
-#   /games/ace/    시아에이스 빌드 결과 (games/ace/dist)
-#   /games/block/  시아블록 빌드 결과 (games/block/dist)
-#   /games/swipe/  시아스와이프 빌드 결과 (games/swipe/dist)
-#   /games/fruit/  시아과일 빌드 결과 (games/fruit/dist)
-#   /games/nyang/  시아집사 빌드 결과 (games/nyang/dist)
-#   /games/box/    시아상자 빌드 결과 (games/box/dist)
-#   /games/traffic/ 시아트래픽 빌드 결과 (games/traffic/dist)
-#   /games/walk/   시아산책 빌드 결과 (games/walk/dist)
-#   /games/bubble/ 시아보글 빌드 결과 (games/bubble/dist)
-#   /games/war/    시아대전 빌드 결과 (games/war/dist)
-#   /games/dungeon/ 시아던전 빌드 결과 (games/dungeon/dist)
+#   /cards/        cards/index.html (맞고 · 카지노의 로비, 빌드 없음)
+#   /games/<폴더>/ 게임 패키지마다 빌드 결과 (games/<폴더>/dist) — games/ 아래 package.json 이 있는 폴더 전부 (scripts/changed-packages.mjs --all)
+#   /games/matgo/ · /games/casino/  맞고 · 카지노 빌드 결과 (games/ 패키지 → games/dist)
 # 배포 전에 모은 사이트(_site)를 e2e/ 의 Playwright 스모크 테스트로 열어 본다 (셋으로 나눠 동시에). PR 검사는 ci.yml.
 on:
   push:

@@ -58,11 +58,11 @@ Latest definition of each object:
 | mission range check 0–5 on both tables · `_ace3d_missions()` · `_ace3d_json()` (`all` = admin) · `ace3d_start(mission, diff)` | `20261223112347_ace3d_campaign.sql` |
 | `ace3d_finish(run, won, time, kills, base, hp)` | `20261223120230_ace3d_wingman.sql` |
 
-`20261223091817_ace3d.sql` also re-defined the shared `_coin_min_sec` (ace3d = 60 s), `_reward_lock` (ace3d plays don't count) and `_ach_firsts` — later migrations may hold newer copies of those; find the latest before editing.
+Shared functions with an ace3d row: `_coin_min_sec` (ace3d = 60 s; latest `20261224234105_sec_coin_lock.sql`), `_reward_lock` (ace3d plays don't count) and `_ach_firsts` (both latest `20261223091817_ace3d.sql`) — later migrations may hold newer copies of those; find the latest before editing.
 
 - `ace3d_start`: `'locked mission'` unless the mission before has a best (admins pass). It deletes the player's unfinished run, so the client waits for the pending `finish` (`saving` in `game.js`) before starting the next run.
 - `ace3d_finish` errors: `no run` · `already finished` · `bad result` · `too early` · `too late`. `api.ts` `REJECT` treats these as final (no retry).
-- 해피코인: 1 for a run of 60 s or more with at least one kill (owner 2026-12-23). Not counted in `_reward_lock` plays, not in the weekend / community events, no daily missions — results come from the device.
+- 해피코인: 1 for a run of 60 s or more with at least one kill (owner 2026-12-23). None while the account's new-account reward lock (`_reward_lock`) is set: `_grant_sia_coin` holds the coin for the games in `_coin_unverified_games()` (`20261224234105_sec_coin_lock.sql`; the play is still marked). Not counted in `_reward_lock` plays, not in the weekend / community events, no daily missions — results come from the device.
 
 ## Invariants and gotchas
 
@@ -74,6 +74,7 @@ Latest definition of each object:
 - 훈련 비행 opens no server run (`G.run = null`), has no record and no damage.
 - Models: the code-built `jet()` shows until the `.glb` arrives and stays if loading fails. Bombers and ships are code-built only. Keep the credit line `#credit` (CC BY 4.0, `ASSETS.md`).
 - Graphics 높음 = `buildPost` (half-float target → `UnrealBloomPass` → `OutputPass` → `GRADE` colour + vignette; MSAA ×4 on non-touch). 낮음 = plain render. `opt.gfx` unset = 높음 unless the GPU is software (`soft`) or the slow-frame check turned it off for this visit (`autoLow`); the menu button sets it explicitly. Light values above 2.2 bloom — keep ordinary surfaces below that.
+- Loading / drawing (keep it this way): while paused the 3D scene is drawn once, then again only on resize or when the tab comes back — never every frame, and the slow-frame check rests too. Every RPC is cut at 10 s (`RPC_TIMEOUT_MS` in `api.ts`) and then follows the network-failure path (kept on the device, sent again). `main.ts` fetches the sound module, the HUD font and the server module during the presence wait; `state()` is pre-fetched there only when `hasPending()` is false, because with an unsent result `state()` sends it first (a write) and must wait for the capacity check.
 - Juice (kill pop-up and streak, camera shake, rank stamp, score count-up, confetti) is screen only and is skipped under `prefers-reduced-motion` (`calm`). It must not touch `G.score` / `G.kills`.
 - Buttons move only on `:active`; no endless transform animation on a clickable element (Playwright waits for it to be stable).
 - Music: `shared/audio/bgm/ace3d/main.mp3` · `boss.mp3` (boss = the ace wave) when `hasBgm()` finds them, else the synth track in `game.js` during battle.

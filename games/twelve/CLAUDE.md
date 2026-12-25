@@ -11,7 +11,7 @@ Single-player real-time action RPG, top-down, portrait (Vite + TypeScript + Phas
 
 | Path | What |
 | --- | --- |
-| `supabase/functions/_shared/twelve/` | **All rules and data, one copy.** `sim.ts` (combat), `replay.ts`, `action.ts` (`ACTIONS`, `runAction`, `buildReply`), `progress.ts`, `drops.ts`, `rules.ts` (shop / smith / bag), `tower.ts`, `stars.ts`, `missions.ts`, `state-json.ts`, `dmath.ts`, `data/` (balance, economy, growth, regions, enemies, bosses, heroes, weapons, items, tower, `maps/r01~r12.ts`, `maps/final.ts`, `maps/easy-par.ts`) |
+| `supabase/functions/_shared/twelve/` | **All rules and data, one copy.** `sim.ts` (combat), `replay.ts`, `action.ts` (`ACTIONS`, `runAction`, `buildReply`), `progress.ts`, `drops.ts`, `rules.ts` (shop / smith / bag), `tower.ts`, `stars.ts`, `missions.ts`, `state-json.ts`, `dmath.ts`, `data/` (balance, economy, growth, regions, enemies, bosses, heroes, weapons, items, tower, acts, `maps.ts`, `maps/r01~r12.ts`, `maps/final.ts`, `maps/easy-par.ts`) |
 | `supabase/functions/twelve-action/` | Edge Function: `{ action, args }` → `twelve_load` → `runAction` → `twelve_commit` |
 | `src/game/*.ts`, `src/data/*.ts` | Re-exports of the shared files. Only `src/data/mapgen.ts` is real code (map generator) |
 | `src/scenes/GameScene.ts`, `art.ts` | Rendering only (Phaser); `art.ts` holds `ART_FILES` and frame tables |
@@ -77,6 +77,7 @@ A run with any add-on is not saved. In local mode `window.__twelve` is the curre
 - `public/art/*.png` is imported at build time by other games (traffic, war, hive, walk, bubble, dodge, dungeon). Do not rename files or change cell layouts (`hero-<id>.png` is 5 × 3 cells of 192).
 - `shared/ranking-dialog.js` copies region names in `TWELVE_REGIONS`; keep them in step with `regions.ts`. Game CSS classes must not collide with the dialog's (`.note`, `.tabs`, `.list`, `.modes`, `.subs`) — the HUD notice is `.hud-note` for that reason.
 - Battle canvas height differs per device (720 × 1280–1600): in `GameScene` use `this.vh` and `camTargetY()`. Touch targets ≥ 44 px.
+- Loading / drawing (2026-12-25): `GameScene.paused` is a setter — while paused, `update` draws one more frame and calls `game.loop.sleep()`. Anything that must redraw during a pause calls `scene.nudge(ms)` (it wakes the loop until then); un-pausing nudges by itself. In `closeGame` (`src/ui/app.ts`) `game.destroy(true)` is queued **first** and `game.loop.wake()` comes after it — woken first, the next `update` puts the loop back to sleep and the game is never destroyed. `guardGl`'s `onRestored` ticks one frame when the loop is asleep. `src/main.ts` starts `getApi` and `loadOwnedCharacters` (reads only) during the lobby-capacity wait; the profile read (it leaves an entry record) and the resend of kept results stay in `boot`, after the verdict.
 - Playwright: never put an endless transform animation on a clickable element (the click never becomes stable). Buttons do not animate their own transform.
 
 ## Ships together

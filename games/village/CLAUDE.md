@@ -26,7 +26,7 @@ An idle village builder (Phaser 3, portrait 720×1280, login required). The play
 | Command | What |
 |---|---|
 | `npm run dev` | Vite on port **5294** (strict), served at `/games/village/`; other paths serve the repo root |
-| `npm test` | vitest (timeouts and workers come from `scripts/vitest-load.ts` — no per-test timeout arguments) |
+| `npm test` | vitest (timeouts and workers come from the repository-root `scripts/vitest-load.ts` — no per-test timeout arguments) |
 | `npm run build` | `tsc --noEmit && vite build` |
 | `npm run pace [-- days visits minutes]` | Growth simulation with the real rules. Env switches `PACE_LAND=1`, `PACE_CAT`, `PACE_SKIP`, `PACE_EXP/UP/COIN/MKT/DIV/EXTRA/GROW/FRUIT` are explained at the top of `scripts/pace.ts` |
 | `npm run sqlrows` | Prints the SQL `values` rows for `_village_residents` / `_village_monument_defs` from the data files |
@@ -58,7 +58,7 @@ In local mode `window.__village = { state, api, scene, game }`. Festival totals 
 
 ## Server
 
-- One Edge Function, `village-action`: body `{ action, args }`. It loads with `village_load(user, stats)`, runs `runAction` with server time, new building ids from `crypto.randomUUID` and server-drawn randomness (`ActionCtx.roll` / `bite` / `seed`), then saves with `village_commit` (optimistic lock on `village_profiles.version`; `'conflict'` → reload and retry, up to 4 times). Rule rejections are 400 `{ error }`.
+- One Edge Function, `village-action`: body `{ action, args }`. It loads with `village_load(user, stats)`, runs `runAction` with server time, new building ids from `crypto.randomUUID` and server-drawn randomness (`ActionCtx.roll` / `bite` / `seed`), then saves with `village_commit` — except a plain `state` read (the 1-minute reload, not entry) that changed nothing and spends nothing, which is not saved — (optimistic lock on `village_profiles.version`; `'conflict'` → reload and retry, up to 4 times). Rule rejections are 400 `{ error }`.
 - There is **no rules-version constant**. Client and function import the same files, so a rules change ships by deploying both from the same commit.
 - SQL keeps only storage, permissions and money (`_spend_sia_coin`, refs `special:<type>` · `land:<stage>`), plus two ordered lists that must match the data files: `_village_residents()` and `_village_monument_defs()`. Numbers that also live in SQL: the `resources` column default (= `START_RES`) and `_village_praise_per_day()` (= `CONST.praise_per_day`). `tests/sql.test.ts` checks all of these.
 - Still plain SQL RPCs: `village_visit`, `village_praise_inbox` / `village_praise_seen`, view `village_ranking`, `village_admin_villages`, `buy_character('village','cat')`.

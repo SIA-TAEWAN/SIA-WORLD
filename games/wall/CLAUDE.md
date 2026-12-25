@@ -15,6 +15,7 @@ Repository-wide rules (deploy, SQL conventions, `shared/*.js`, adding a game) ar
 | `supabase/functions/wall-action/index.ts` | Edge Function: JWT → `wall_check` → `act` over table `wall_games` (service role) |
 | `src/main.ts` | Login, lobby capacity (`LOBBY_MAX` 100), art preload, `startApp` |
 | `src/net/api.ts` | `invoke('wall-action')` or local store; Realtime `listen` / `ping`; local bot |
+| `src/net/lobby.ts` | Lobby presence + capacity check (`LOBBY_MAX`; ends as soon as my own presence is in the list, else after 0.9 s) |
 | `src/ui/app.ts` | All screens (home · AI sheet · room sheet · waiting room · game · result), polling, effects |
 | `src/ui/board.ts` | SVG board (730 × 742 units), walls, pieces, effects, hit testing (`hitOf`), `guideSvg`, `logoSvg` |
 | `src/ui/art.ts` · `faces.ts` | Image loading with code-drawn fallback · zodiac faces |
@@ -60,7 +61,8 @@ Latest SQL definitions:
 
 | Object | Migration |
 | --- | --- |
-| Tables `wall_games` · `wall_rankings`, `wall_check`, `_wall_add`, `wall_ai_today`, view `wall_ranking`, `game_open:wall` (false) | `20261205143037_wall.sql` |
+| Tables `wall_games` · `wall_rankings`, `wall_check`, `_wall_add`, `wall_ai_today`, `game_open:wall` (false) | `20261205143037_wall.sql` |
+| View `wall_ranking` | `20261210133708_ranking_no_admin.sql` |
 | `wall_record(p_id, p_stats)`, `_wall_mission_stats` | `20261208070356_wall_missions.sql` |
 | `_mission_const('wall')` row (shared function) | `20261223080556_hduel.sql` (latest `_mission_const` today; grep before editing) |
 

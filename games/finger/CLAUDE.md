@@ -61,7 +61,7 @@ There are no `window` debug handles.
 | `finger_finish_verified` (4 args, trailing `p_stats jsonb default null`) | `20261208080105_finger_missions.sql` |
 | `finger_stage_ranking` · `finger_tower_ranking` · `finger_stage_bests` | `20261210133708_ranking_no_admin.sql` |
 
-- 해피코인 minimum run time and limits are in the shared `_grant_sia_coin` (see root `CLAUDE.md`). The `_mission_const` 'finger' row comes from a shared migration.
+- 해피코인 minimum run time and limits are in the shared `_grant_sia_coin` / `_coin_min_sec` (see `docs/economy.md`). The `_mission_const` 'finger' row comes from a shared migration (latest `20261223080556_hduel.sql`).
 
 ## Invariants and gotchas
 
@@ -71,6 +71,7 @@ There are no `window` debug handles.
 - **Rejections.** 4xx from `finger-finish` means the client drops the result; 5xx or a network error keeps it (up to 5 in `siafinger:pending:<user>`) and re-sends later. Inputs are rejected, never normalised.
 - **Stage data.** Region 1 layouts are hand-made (`REGION1_LAYOUT` in `stages.ts`); their hp / par come from generated `REGION1_TUNE`. Regions 2~12 are `GENERATED`. Do not edit `stages-gen.ts` or `calib.ts` by hand; `tests/stagegen.test.ts` checks the generated file is current.
 - **Memory on iPhone.** Cut-in art, tower floors and boss hit faces are fetched after the board opens and removed when no longer needed (`GameScene.fetchArt`). No new Graphics or textures per frame; at most 48 effect pieces (`MAX_FX`), 14 pooled texts.
+- **Start-up.** `main.ts` fetches the profile (a read) during the presence wait; kept results are uploaded only after the capacity check (in `boot`), and an admin's `finger_profile` (it writes test coins) also waits. On tab return the profile is re-asked at most every 30 s.
 - **Art names.** Only names listed in `ART_FILES` (`src/artlist.ts`) are requested; `tests/feel.test.ts` checks each has a file and an asset id. Hit-face art must match the size of the original.
 - **CSS art URLs.** Builds use `base: './'`; pass full addresses (`artUrl`) into CSS custom properties.
 - **Playwright.** No endless transform animation on a clickable element (the 'can buy' glow on level-up buttons animates `filter`, not `transform`). E2E start path is `#go` → `#start`: a player with 0 stars goes from '모험 떠나기' straight to the 1-1 party screen.

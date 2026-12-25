@@ -57,11 +57,12 @@ Latest SQL definitions:
 | --- | --- |
 | all `hive_*` tables, `hive_start`, `hive_finish_verified`, `_hive_const`, `_hive_level_count`, `_hive_pay_owed`, `hive_claim_owed`, theme functions, `game_open:hive`, `set_puzzle_league_game` | `20261208035024_hive.sql` |
 | `hive_state`, `hive_weekly_last_top`, views `hive_ranking` / `hive_weekly_ranking` (admins excluded) | `20261210133708_ranking_no_admin.sql` |
-| `_pleague_games` · `_pleague_timed` · `_pleague_stage` (hive 11–120) · `_pleague_me` · `puzzle_league_start` · `puzzle_league_forfeit` · `pleague_weeks_game_check` | `20261215051434_bls.sql` |
+| `_pleague_timed` · `_pleague_stage` (hive 11–120) · `_pleague_me` · `puzzle_league_start` · `puzzle_league_forfeit` · `pleague_weeks_game_check` | `20261215051434_bls.sql` |
+| `_pleague_games` (the league's game list) | `20261224234106_sec_fruit_league.sql` |
 | `_mission_const('hive')`, `_weekend_games` (hive ord 28) | `20261223080556_hduel.sql` |
 | `_ach_firsts` (`hive_ranking` 1st = one 전체랭킹 point) | `20261223091817_ace3d.sql` |
 
-The shared functions in the last three rows are redefined whole by each new game's migration: copy from the latest file, never from `hive.sql`.
+The shared functions in the last four rows are redefined whole by each new game's migration: copy from the latest file, never from `hive.sql`.
 
 ## Invariants and gotchas
 
@@ -74,6 +75,7 @@ The shared functions in the last three rows are redefined whole by each new game
 - Character, foe and floor art is imported at build time from `games/twelve` · `card` · `village` · `defense`. Renaming or converting those files silently gives fallback drawings here.
 - Sound effects borrow `box*` / `pang*` / `traffic*` from `shared/sound.js`. BGM: `shared/audio/bgm/hive/` `main.mp3`, `boss.mp3`.
 - Effects (shake, flash, rings, text) are canvas-only and never touch rules state or the log. Shake is off under `prefers-reduced-motion`.
+- Loading / drawing (keep it this way): a board covered by the pause / result / lost popup with no effect left is drawn once and then skipped (`frame` in `app.ts`) — anything that changes what is under the popup (size, art, theme) must set `needRedraw`; tab return does. The home picture is drawn about 20 times a second. Start-up (`main.ts`): state, themes and missions are requested while the presence channel is being joined, but only when `pendingCount()` is 0 — with an unsent clear `state()` uploads it first (a write), so it waits for the capacity check.
 - Input is ignored while a turn animation plays (`busy`). Playwright: never put an endless transform animation on a clickable element.
 - Code comments cite `PRD 2` (rules), `PRD 9` (progress and verification) and `PRD 13` (level making). Keep those section numbers in `PRD.md`.
 - Write 해피코인 in every text shown to players (never 시아코인); code names such as `sia_coins` stay.

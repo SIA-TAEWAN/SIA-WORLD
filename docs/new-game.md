@@ -27,14 +27,14 @@ Determinism (rule code runs on iPhone Safari, Chrome and Deno and must be bit-id
 
 ## 2. Package
 
-- `games/<folder>/` — Vite + TypeScript, copied from the model game (`package.json`, `tsconfig.json`, `vite.config.ts` with `base: './'` for builds). Dev port = highest existing port + 1 (`vite --port <n> --strictPort`; highest now 5321).
+- `games/<folder>/` — Vite + TypeScript, copied from the model game (`package.json`, `tsconfig.json`, `vite.config.ts` with `base: './'` for builds). Dev port = highest existing port + 1 (`vite --port <n> --strictPort`; highest now 5322).
 - `?local=1` runs it without login or Supabase (the E2E test needs it).
 - The page calls `requireLogin()` (login, visit record, 게임 소식).
 - `index.html` has the PWA head block (copy from `games/tank/index.html`, fix the relative path).
 - Phaser: `guardGl(game)` right after `new Phaser.Game`. Canvas 2D: `import '../../../shared/canvas-guard.js'` as the first line of `src/main.ts` (`docs/client.md`).
 - No relative `url(...)` in a CSS custom property (`docs/client.md` 'Production paths').
 - No endless `transform` animation on a clickable element (Playwright never sees it as stable).
-- Design: `DESIGN.md` + `shared/theme.css` / `shared/theme.js`; all screen text Korean. (The Elemental games keep their own navy / gold skin — `games/idle/CLAUDE.md`, `games/hduel/CLAUDE.md`.)
+- Design: `DESIGN.md` + `shared/theme.css` / `shared/theme.js`; all screen text Korean. (The Elemental games keep their own skin: idle · hduel navy / gold — `games/idle/CLAUDE.md`, `games/hduel/CLAUDE.md`; 해피소환사 cream / gold — `games/hsummon/CLAUDE.md`.)
 - `games/<folder>/CLAUDE.md` for the game's own details (structure, latest-migration map, commands, dev URL flags); `PRD.md` for the spec, `ASSETS.md` for art.
 
 ## 3. Migration
@@ -43,7 +43,8 @@ Determinism (rule code runs on iPhone Safari, Chrome and Deno and must be bit-id
 - Always insert the `game_open:<id>` row: the server's `_require_open('<id>')` treats a missing row as open, while the lobby falls back to the `games.js` default. Every start / join / resume RPC calls `_require_open` first.
 - Rankings join `rank_profiles`. Tables reference `profiles(id)` / `auth.users(id)` with cascade.
 - Character select: `_check_character`, the id in `_character_games` / `CHARACTER_GAMES`, `_cat_progress_<game>` (`docs/client.md`).
-- Per-play 해피코인: `_grant_sia_coin`, a `_coin_min_sec` row (and `_coin_play_ok` for a run-based game), a `_weekend_games()` row. Missions: `_mission_const` row + `_mission_add` call. A new reward table: `_ach_stats`, and `_mission_cleanup` for a mission table (`docs/economy.md`).
+- Per-play 해피코인: `_grant_sia_coin`, a `_coin_min_sec` row (and `_coin_play_ok` for a run-based game), a `_weekend_games()` row (exception: 해피에이스 3D pays a per-play coin but is not in `_weekend_games()` — its results come from the device, `games/ace3d/CLAUDE.md`). Missions: `_mission_const` row + `_mission_add` call. A new reward table: `_ach_stats`, and `_mission_cleanup` for a mission table (`docs/economy.md`).
+- A game with a ranking: a row in `_ach_firsts` (the '전체랭킹 1위' achievement count; latest `20261223091817_ace3d.sql`) for the same representative board as `BOARDS`. Current state: `idle` and `hsummon` have a `BOARDS` entry but no `_ach_firsts` row — not decided whether that is intended; ask the owner before adding or relying on it.
 - A PGlite check script for the migration (`docs/sql-conventions.md`).
 
 ## 4. Registration in shared files
@@ -60,7 +61,7 @@ Before finishing the task:
 
 1. Create `shared/audio/bgm/<folder>/` with an empty `.gitkeep`, and add the game's row to the table in `shared/audio/bgm/README.md`.
 2. Tell the owner (in Korean) where to download: Pixabay Music (https://pixabay.com/music/), with search words that fit the game's mood for the main track and the boss track, every search word ending in `instrumental` (e.g. `asian fantasy battle instrumental`).
-3. Show the full Windows path of the new folder, e.g. `C:\Claude\SIA-WORLD\shared\audio\bgm\<folder>`, and the file names to use (`main.mp3`, `boss.mp3`).
+3. Show the full Windows path of the new folder — the repository root of this checkout + `shared\audio\bgm\<folder>` (the drive differs per PC) — and the file names to use (`main.mp3`, `boss.mp3`).
 
 Never download tracks from code (`docs/art-and-sound.md`).
 

@@ -53,11 +53,12 @@ Latest SQL definitions:
 | Object | Migration |
 | --- | --- |
 | Tables `bls_profiles`, `bls_runs`, `bls_weekly`, `bls_owned_themes`, `bls_theme_pick`; `bls_state`, `bls_start`, `bls_finish_verified`, `bls_claim_owed`, `_bls_pay_owed`, `_bls_const`, `_bls_level_count`, views `bls_ranking` / `bls_weekly_ranking`, `bls_weekly_last_top`, `bls_themes` / `bls_buy_theme` / `bls_set_theme`, `_bls_theme_ids` / `_bls_theme_price`, `game_open:bls` | `20261215051434_bls.sql` |
-| Puzzle league (`_pleague_games`, `_pleague_timed`, `_pleague_stage`, `_pleague_me`, `puzzle_league_start`, `puzzle_league_forfeit`), `lobby_feed` | `20261215051434_bls.sql` |
+| Puzzle league (`_pleague_timed`, `_pleague_stage`, `_pleague_me`, `puzzle_league_start`, `puzzle_league_forfeit`), `lobby_feed` | `20261215051434_bls.sql` |
+| `_pleague_games` (the league's game list) | `20261224234106_sec_fruit_league.sql` |
 | `_mission_const` (bls row), `_weekend_games` (bls = 29) | `20261223080556_hduel.sql` |
 | `_ach_firsts` | `20261223091817_ace3d.sql` |
 
-The shared functions in the last three rows are redefined whenever a game is added — `git grep` for the newest definition before copying one.
+The shared functions in the last four rows are redefined whenever a game is added — `git grep` for the newest definition before copying one.
 
 `bls_start(p_stage default null)`: only admins may pick a stage (= test run, not counted). It reuses an unfinished run of the same stage younger than 12 h. `bls_finish_verified` with `run` null = a stage the device opened after an unsent clear. Rankings exclude admins.
 
@@ -69,6 +70,7 @@ The shared functions in the last three rows are redefined whenever a game is add
 - While a pit is held the state is stepped on a working copy; one undo step is kept per drag. The pit walks to the finger's target cell one `stepIn` at a time; the drawn position eases after the logic position.
 - League runs are test runs with `league` set (timed, stage 11–100). Test runs do not count for progress, ranking, 해피코인 or missions.
 - Art files fall back to code drawing when they fail to load; `artVersion()` is part of the static-board cache key.
+- Start-up (`main.ts`): state, themes and missions are requested while the presence channel is being joined — but only when `pendingCount()` is 0. With an unsent clear `state()` uploads it first (a write), so it then waits for the capacity check.
 - Playwright: a clickable element must not run an endless transform animation. The stuck hint pulses `.btn.nudge::after` (a ring), not the button; the drifting background is `body::after` with `pointer-events:none`.
 - E2E start order is in `e2e/tests/games.ts` (`#startBtn`, `canvas#board`).
 

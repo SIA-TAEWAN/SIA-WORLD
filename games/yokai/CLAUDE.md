@@ -17,7 +17,7 @@ One-player landscape side-scrolling action platformer: 12 hand-authored maps, 13
 | ├ `maps/m01.ts … m12.ts` | ASCII tile rows + entities — **the source, edit directly** |
 | └ `missions.ts` | 하루 미션 table (15) + `missionStats` |
 | `supabase/functions/yokai-finish/` | Edge Function: re-plays the log, then calls `yokai_finish_verified` |
-| `src/main.ts` · `src/ui/app.ts` | Boot (login → presence → `startApp`) · all DOM screens |
+| `src/main.ts` · `src/ui/app.ts` | Boot (login → presence, with `getApi` + `state()` fetched meanwhile → `startApp`) · all DOM screens |
 | `src/ui/play.ts` · `dpad.ts` · `controls.ts` | 60 Hz loop, input, HUD · 8-direction pad · control settings |
 | `src/ui/scene.ts` · `looks.ts` · `hero.ts` | Canvas renderer, themes / art mapping, hero sheet frames |
 | `src/net/api.ts` · `world.ts` | `YokaiApi` (server / local), pending resend, HAPPY WORLD glue |
@@ -80,6 +80,7 @@ node --experimental-strip-types scripts/novice.ts [map=1] [players=10] [novice|d
 - Every danger has a telegraph (`warn` ticks) that must be drawn. Telegraphs, the flame pillar and boss light pillars stay code shapes on purpose.
 - Finish / give-up reports go to `siayokai:pending:<uid>` first and are resent by `state()` / the next finish. Deliberate rejections (`REJECTS` in `api.ts`, 4xx) are dropped; 5xx are kept.
 - `src/main.ts` first line must stay `import '../../../shared/canvas-guard.js'` (`scripts/check-games.mjs`).
+- Loading / drawing (2026-12-25): `src/main.ts` starts `loadSound`, `getApi` and the first `state()` while the lobby-capacity check runs, but skips that early `state()` when `api.pendingCount() > 0` — `state()` first uploads kept results, and a player refused for a full lobby must not upload. Menu, map-card and story backgrounds carry **one** CSS `url()` each, built by `bgCss(own, fallback)` in `src/ui/app.ts`: the fallback replaces it only after `artFailed(own)` (repainted from `onArt`). Do not stack `url(own), url(fallback)` again — the browser downloads the hidden layer too (the 12 shared region pictures on the map screen).
 - Playwright smoke (`e2e/tests/games.ts`): `#advBtn` → `#storySkip` → `button.mapcard` (first) → `#goBtn`. Keep these selectors; no endless transform animation on a clickable element (the 2026-12-24 animations all run once).
 
 ## What must ship together

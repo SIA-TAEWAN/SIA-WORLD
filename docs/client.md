@@ -12,7 +12,7 @@ Read this when a game uses, or you change, one of the shared modules: game names
 - It rewrites DOM text nodes + `document.title` with a MutationObserver. HAPPY WORLD · 해피월드 · 해피코인, inputs and canvas text stay as they are.
 - **Keep game names as plain DOM text** so this keeps working.
 - Text the brand must not touch (other people's nicknames, village names) goes under an element with `data-nobrand`. `fixNode` remembers what it wrote (`written` WeakMap) so a nickname containing '시아' or a game name can't loop the observer.
-- Games named without '시아' from the start are untouched: 엘리멘탈 나이츠 · 엘리멘탈 나이츠 키우기 · 엘리멘탈 듀얼 · 오픈빌리지 · 해피에이스 3D (never write '시아에이스 3D').
+- Games named without '시아' from the start are untouched: 엘리멘탈 나이츠 · 엘리멘탈 나이츠 키우기 · 엘리멘탈 듀얼 · 오픈빌리지 · 해피소환사 · 해피에이스 3D (never write '시아에이스 3D').
 
 ## Login — `shared/auth.js`
 
@@ -58,7 +58,7 @@ Phones throw away the GPU memory of a backgrounded tab: 2D canvases (Phaser canv
 One app for the whole site.
 
 - `manifest.webmanifest`, `sw.js` (root scope) and `offline.html` live at the root.
-- `__SW_VERSION__` in `sw.js` is replaced with the commit hash in `deploy.yml`, so every deploy installs a new worker and drops old caches.
+- `__SW_VERSION__` in `sw.js` is replaced with the commit hash by `scripts/assemble-site.sh` (called from `deploy.yml` with `$GITHUB_SHA`), so every deploy installs a new worker and drops old caches.
 - `shared/pwa.js` registers the worker and shows the "새 버전이 있어요" banner and install hints.
 - `shared/stale-reload.js` (`reloadOnStaleChunk()`, bundled, called once from a game's main): a tab left open across a deploy reloads once when a lazily loaded chunk with an old hash 404s (not while offline, not twice within 30 s).
 - Caching: pages and `shared/*.js|css` are network-first; hashed assets, images, sounds and fonts are cache-first; Supabase and non-GET requests are never cached.

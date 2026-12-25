@@ -34,7 +34,7 @@ Latest: `20261224234105_sec_coin_lock.sql`. Checks: `node --experimental-strip-t
 - 시아서바이벌 · 시아디펜스 have no re-play (`20261217070732_survival_defense_coin_time.sql`, check `scripts/pg-survival-defense-coin.ts`): one coin per real 60 s of the same game; their refs are not `run:` so `_coin_play_ok` passes and each finish keeps its own 60 s test. A run enters the daily missions only if the server-measured time is at least run time / max speed (2) − 3 s (latest `survival_finish` · `defense_finish`: `20261217070733_survival_mission_time.sql` · `20261217070734_defense_mission_time.sql`).
 - No coin: 백발백중 (`target`); a volleyball 1:1 the opponent left within 30 s of `live_at`; a war 1:1 shorter than 30 s (no missions either); a roulette spin whose bets pay on every result.
 - `_walk_pay_owed` · `_bubble_pay_owed` · `_war_pay_owed` skip too-short runs.
-- `knights_pay` answers `ok:false, reason:'ref'` when an order number is reused with a different amount (`20261224234105_sec_coin_lock.sql`). Games that pay differently: 엘리멘탈 나이츠 키우기 pays only its five daily missions, 1 coin each, capped at 5 a KST day in `idle_commit` (no `sia_coin_logs` → `plays: []`). 엘리멘탈 나이츠 never pays; it **spends** 해피코인 through `knights_wallet` / `knights_pay` (check `scripts/pg-knights-coin.ts`, `games/knights/CLAUDE.md`). Stage games (box · hive · bls · traffic …) pay 1 per first clear (their own `CLAUDE.md`).
+- `knights_pay` answers `ok:false, reason:'ref'` when an order number is reused with a different amount (`20261224234105_sec_coin_lock.sql`). Games that pay differently: 엘리멘탈 나이츠 키우기 pays only its five daily missions, 1 coin each, capped at 5 a KST day in `idle_commit` (no `sia_coin_logs` → `plays: []`). 엘리멘탈 나이츠 never pays; it **spends** 해피코인 through `knights_wallet` / `knights_pay` (check `scripts/pg-knights-coin.ts`, `games/knights/CLAUDE.md`). 해피소환사 never pays either; it **spends** 해피코인 inside `hsummon_commit` through `_spend_sia_coin` (no `sia_coin_logs` → `plays: []`; check `scripts/pg-hsummon.ts`, `games/hsummon/CLAUDE.md`). Stage games (box · hive · bls · traffic …) pay 1 per first clear (their own `CLAUDE.md`).
 
 ## New-account reward lock — `_reward_lock(user)`
 
@@ -55,7 +55,7 @@ Latest: `20261224234105_sec_coin_lock.sql`. Checks: `node --experimental-strip-t
 
 - Attendance (`20261207020547_attendance_coins.sql`, `claim_attendance`): 10 해피코인 a KST day + 100 on every 7th day of a streak. Card: `shared/attendance.js`.
 - Weekend event (`20261207020548_weekend_event.sql`, `weekend_event()`): Sat–Sun, one game, one finished play → 100 (once a weekend). Judged from `sia_coin_logs` / `character_play_counts` / `play_marks` (no per-game hook).
-- The weekend game rotates weekly over the **open** games in `_weekend_games()` (latest: `20261223080556_hduel.sql`; 키우기 games are not in it), or is set by the admin (`set_weekend_game`: auto / off / id, `app_settings.weekend_game`). A new game with per-play 해피코인 joins with a row there — id, its `sia_coin_logs` ids, order.
+- The weekend game rotates weekly over the **open** games in `_weekend_games()` (latest: `20261223080556_hduel.sql`; 키우기 games and 해피에이스 3D are not in it), skipping matgo and casino (`_weekend_auto_pick`, `20261224040137_weekend_skip_card_games.sql`), or is set by the admin (`set_weekend_game`: auto / off / id, `app_settings.weekend_game`). A new game with per-play 해피코인 joins with a row there — id, its `sia_coin_logs` ids, order (해피에이스 3D did not: device-reported results, `games/ace3d/CLAUDE.md`).
 - Banner + admin row: `shared/weekend.js`, mounted by `shared/rewards.js`. Check: `scripts/pg-weekend-ach.ts`.
 
 ## 함께 이벤트 (community event)
@@ -75,7 +75,7 @@ Shared framework: `20261207085547_puzzle_missions_cleanup.sql`. Check: `node --e
 
 - Games in the framework (`_mission_const`, latest: `20261223080556_hduel.sql`): pang · swipe · box · traffic · ace · walk · card · hive · race · charge · finger · tower · twelve · wall · war · siege · tank · bubble · dungeon · yokai · volleyball · survival · defense · bls · hduel.
 - Own mission tables, same idea: 시아블록 (`block_missions.coins`, `games/block/CLAUDE.md`), 시아과일 (`fruit_missions.coins` + `melon_coins`: 수박 팡 5 a pop, 3 a day; `games/fruit/CLAUDE.md`), 엘리멘탈 나이츠 키우기 (`idle_coin_days`).
-- No missions: 마을 · 집사 · 오픈빌리지 · 피구 · 해피에이스 3D · 엘리멘탈 나이츠 · 맞고 · 카지노.
+- No missions: 마을 · 집사 · 오픈빌리지 · 피구 · 해피에이스 3D · 엘리멘탈 나이츠 · 해피소환사 · 맞고 · 카지노.
 - Pieces:
   - table `game_missions (user_id, game, day, stats, done, bonus, coins)`;
   - `_mission_const(game)` — pool · stats · max-stats, generated from `supabase/functions/_shared/<game>/missions.ts`, which uses `_shared/missions.ts` `makeTable`;
@@ -86,7 +86,7 @@ Shared framework: `20261207085547_puzzle_missions_cleanup.sql`. Check: `node --e
 - Games whose stats come from the device pay half (`_mission_pay`): survival · defense 5 + 10, fruit 5 · 10 · 수박 팡 5.
 - Exceptions to "verified runs only": 시아서바이벌 `survival_finish` and 시아디펜스 `defense_finish` have no re-play and count only values their SQL already range-checks (owner 2026-12-08: all server-checked games get missions, casual anti-cheat).
 - Verified finishes take a trailing `p_stats`. 카드배틀 sends cumulative stats per act upload and SQL counts only the increase via `card_runs.mission_stats`.
-- Screen: `shared/missions-ui.js` (bundled at build time: `missionsHtml`, `createMissionStore`, `renderHomeMissions`) on the home / map and result, toast during play (`createMissionWatch`). `?local=1` keeps progress on the device (`addRun`).
+- Screen: `shared/missions-ui.js` (bundled at build time: `missionsHtml`, `createMissionStore`, `renderHomeMissions`) on the home / map and result, toast during play (`createMissionWatch` in `supabase/functions/_shared/missions.ts`; block · fruit have their own in `src/ui/missions.ts`). `?local=1` keeps progress on the device (`addRun`).
 - A new game joins with: a `_shared/<game>/missions.ts` table, a `when '<game>'` row in a redefined `_mission_const`, and a `_mission_add` call in its verified finish.
 - Cleanup: pg_cron `sia-mission-cleanup` (19:45 UTC = 04:45 KST daily) runs `_mission_cleanup(35)`: rows of `block_missions` · `fruit_missions` · `game_missions` older than 35 days (KST) are deleted after their coins (fruit: `coins + melon_coins`) are added to `mission_coin_totals (user_id, game, coins)`. `_ach_stats` coins = remaining mission rows + `mission_coin_totals`, so achievements don't drop.
 

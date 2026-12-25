@@ -64,8 +64,9 @@ Latest definitions:
 | `walk_start(p_stage, p_character, p_rules)` | `20261207075100_walk_start_rules.sql` |
 | `walk_daily_start`, `walk_finish_verified` (9 args, trailing `p_stats`), `walk_runs.daily` | `20261208032947_walk_daily_missions.sql` |
 | Views `walk_ranking` · `walk_weekly_ranking` (column `mode` = 'adventure' \| 'endless', admins excluded) | `20261210133708_ranking_no_admin.sql` |
-| `_walk_pay_owed`, `_grant_sia_coin` | `20261217031117_coin_economy_limits.sql` |
-| `_coin_min_sec`, `_mission_const` ('walk' row) | shared, redefined whenever a game is added — `git grep` for the newest (now `20261223091817_ace3d.sql` and `20261223080556_hduel.sql`) |
+| `_walk_pay_owed` | `20261217031117_coin_economy_limits.sql` |
+| `_grant_sia_coin`, `_mission_add` (shared) | `20261224234105_sec_coin_lock.sql` |
+| `_coin_min_sec`, `_mission_const` ('walk' row) | shared, redefined whenever a game is added — `git grep` for the newest (now `20261224234105_sec_coin_lock.sql` and `20261223080556_hduel.sql`) |
 
 ## Rules version
 

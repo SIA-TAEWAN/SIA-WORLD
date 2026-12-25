@@ -76,10 +76,11 @@ Latest definition of each SQL object:
 - Canvas Hangul: `vite.config.ts` collects the characters of `BattleScene.ts`, `text.ts` and the data files so `main.ts` preloads those Jua subsets. Canvas text written elsewhere falls back to the default font.
 - Closing the battle destroys Phaser and calls `WEBGL_lose_context.loseContext()` (iPhone context limit). Phaser runs with `noAudio`; sound goes through `shared/sound.js`. Input is ignored while events play (`busy`).
 - Effects (2026-12-24) are presentation only. `hitStop` slows tweens (`tweens.timeScale`), not the scene clock that orders events. Everything is skipped under `prefers-reduced-motion`. HTML effects run once — keep it so: Playwright cannot click an element with an endless transform animation, and buttons must not animate their own transform.
+- Start-up (`main.ts` → `boot(user, admitted)`): the server state (a read) and the sounds are fetched while the presence channel is being joined; kept uploads (`siacard:pending`) are sent only after `admitted` resolves true.
 - Art names must be in both `ART_FILES` and the folder (`tests/art.test.ts`). Some `e-*` / `b-*-hit` PNGs are also used by 시아던전 · 열린마을 — do not convert them to webp (`ASSETS.md`).
 
 ## Ship together
 
 - Rule or data change → `npm run json`, `RULES_VERSION`, a new `_card_const` migration, `CARD_FILES`; `card-finish` deploys with the same commit.
 - New card → `data/cards.ts` (+ optional `c-<id>.webp` listed in `CARD_PICS`); its text must pass `fit.test.ts`.
-- New mission row → `_shared/card/missions.ts` + the shared `_mission_const` (root `CLAUDE.md`).
+- New mission row → `_shared/card/missions.ts` + the shared `_mission_const` in a new migration (latest `20261223080556_hduel.sql`; framework in `docs/economy.md`).

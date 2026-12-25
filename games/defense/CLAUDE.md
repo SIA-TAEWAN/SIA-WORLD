@@ -51,7 +51,7 @@ Other `localStorage` keys: `siadefense:pending:<uid>` (unsent results, max 5), `
 
 ## Server
 
-No Edge Function. The server does **not** replay runs: `defense_finish` range-checks the device report. For that reason mission rewards are halved (5, bonus 10) and defense runs do not count toward the new-account reward lock.
+No Edge Function. The server does **not** replay runs: `defense_finish` range-checks the device report. For that reason mission rewards are halved (5, bonus 10) and defense runs do not count toward the new-account reward lock. While that lock (`_reward_lock`) is set the account gets no per-run 해피코인 (`_grant_sia_coin`, games in `_coin_unverified_games()`) and 0 mission coins (`_mission_add` returns `locked: true`; the missions still count as done) — both latest in `20261224234105_sec_coin_lock.sql`.
 
 Latest definition of each object (a later file wins):
 
@@ -63,7 +63,7 @@ Latest definition of each object (a later file wins):
 | `defense_start` · `defense_daily_start` | `189_require_open.sql` |
 | `defense_finish` | `20261217070734_defense_mission_time.sql` |
 | views `defense_stage_ranking` · `defense_endless_ranking` | `20261210133708_ranking_no_admin.sql` |
-| mission table `_mission_const('defense')` | `20261208081846_missions_all_games.sql` (halved pay: `20261217031117_coin_economy_limits.sql`) |
+| mission table `_mission_const('defense')` | `20261223080556_hduel.sql` (latest shared `_mission_const` — grep; halved pay `_mission_pay`: `20261217031117_coin_economy_limits.sql`) |
 
 `_coin_min_sec` (defense = 60 s) and `_reward_lock` are shared functions that newer games redefine; grep for the latest file before touching them.
 
@@ -82,6 +82,7 @@ Missions: the table is `supabase/functions/_shared/defense/missions.ts` (stats `
 - Every spawn of a stage wave must fall inside its 30 s (`tests/data.test.ts`).
 - List a name in `ART_FILES` only when the file exists in `public/art/` (otherwise a 404 on every run). Art must be the same size as the code-drawn fallback.
 - Keep `guardGl(game)` (`shared/gl-guard.js`): it restores canvas textures after a phone backgrounds the tab.
+- **Loading / drawing (keep it this way).** The Phaser loop sleeps while the pause popup is up (`rest` / `unrest` in `gameView.ts`; the last frame stays on the canvas). Call `unrest()` before destroying the game: Phaser handles `destroy` on the next frame, so a sleeping game is never removed. `peek()` wakes it for 0.7 s on tab return or resize, and `guardGl`'s `onRestored` draws one frame. Start-up (`main.ts`): the profile (a read) and the open-character list are fetched during the capacity check; pending results are uploaded only after it, and an admin's `defense_profile` (it writes test coins) also waits. On tab return the profile is not re-asked within 30 s or during a run.
 - First-timer coach, region 1 stages only: energy left unused for 5 s (`COACH_WAIT`) or a leak shows a hint in `#hint` and marks placeable cards (`.cards.nudge`, `coachTick`). Reason: placing once and waiting cannot clear 1-1 (bot 0/40).
 - Playwright: an element with an endless `transform` animation is never "stable". Menu buttons have none. The in-run cards do bob (`card-bob`, under `.cards.pick` and `.cards.nudge`); pick characters with keys 1~5 in tests, and do not add such an animation to any other button.
 - The 오늘의 고개 button on the main screen is hidden by `shared/theme.css` (`.daily-entry`). The mode still works; `shared/daily.js` says how to turn it back on.

@@ -10,7 +10,7 @@ A portrait, single-player 146 m obstacle sprint (Phaser 3). One mode: 오늘의 
 
 | Path | What |
 |---|---|
-| `src/main.ts` | boot: login, presence (`race-lobby`, max 30), cat unlock |
+| `src/main.ts` | boot: login, presence (`race-lobby`, max 30), cat unlock. `initUnlock` and `getApi` start during the capacity wait and must stay read-only (they are dropped when the lobby is full) |
 | `src/ui/menus.ts` · `result.ts` · `raceView.ts` | lobby / character pick, result screen, race screen |
 | `src/race/game.ts` | `RaceGame`: one race (fixed-step loop, countdown, false start, tallies, finish upload) |
 | `src/scenes/RaceScene.ts` · `art.ts` | Phaser drawing only (`poseSide`, effects, code-drawn fallback art) |
@@ -48,7 +48,8 @@ Flow: `race_go(room)` (room key `daily` + 8 chars; GO = ready + 3000 ms) → run
 - **Rules version**: `RACE_RULES` (`verify.ts`) = `_race_rules()` (SQL) = **2**. Bump both when the same presses would give a different time (any change to `sim.ts`, `track.ts`, `daily.ts` or the rule constants). Ghosts carry `rules`; `race_ghost_top` returns only current-rules ghosts. A 409 `old rules` opens the reload dialog (`src/ui/outdated.ts`).
 - The ghost is the verified press log (≤ 200 presses; the receiving device re-plays it and drops it if off by > 10 ms). It is written **before** `daily_day`, because the weekly trigger fired by `daily_day` reads the ghost's character.
 - Time window: `ms` ≤ elapsed since GO + 400 ms, and at most 2 min late. Valid range 22000–90000 ms.
-- Upload: 5xx / network is retried 3 times; a 4xx is final.
+- Upload: 5xx / network is retried 3 times; a 4xx is final. `race-finish` waits at most 15 s (`FN_TIMEOUT_MS`); `race_now` · `race_go` · `race_ghost_top` · `mission_today` at most 8 s (`RPC_TIMEOUT_MS`, `src/net/api.ts`).
+- `syncClock()` is memoized (2026-12-25): started once in `getApi`, the first race awaits that same promise, and it is cleared only when the sync failed — do not call `race_now` again per race.
 
 Latest definition of each SQL object (never edit a pushed file; add a new migration on top of the latest):
 

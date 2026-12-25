@@ -22,7 +22,7 @@ One-player match-3 puzzle. Nine spirits, powered spirits + 정령왕 구슬, 200
 | `src/net/api.ts` | Server API + local-mode API (`createLocalApi`), `LIMITS`, `LIVES`, `LAST_STAGE` |
 | `src/main.ts`, `src/net/local.ts`, `world.ts`, `league.ts` | Boot; `LOCAL_MODE`; runtime loading of `shared/*.js`; league helpers |
 
-**Other packages import from here at build time**: block · swipe · box import `src/game/spirits.js` and `src/ui/scene.js`. Keep the exports (`draw`, `heartPath`, `PC`, `EYE`, `artReady`, `onArt`, default `api`).
+**Other packages import from here at build time**: block · swipe · box import `src/game/spirits.js` and `src/ui/scene.js`. Keep the exports (`spirits.js`: `draw`, `heartPath`, `PC`, `EYE`, `artReady`, `onArt`, default `api`; `scene.js`: `create`).
 
 ## Commands
 
@@ -68,8 +68,8 @@ Latest definitions (later files `create or replace`; find the latest before chan
 | `_pang_const`, `_pang_row`, tables `pang_profiles` · `pang_runs` · `_pang_stages` | `111_pang.sql` (columns added by later files) |
 | `pang_ranking` view (admins excluded) | `20261210133708_ranking_no_admin.sql` |
 | Themes: `pang_themes` · `pang_buy_theme` · `pang_set_theme`, tables | `130_pang_themes.sql`; `_pang_theme_price` `175_coin_discount.sql` |
-| Daily-mission config `_mission_const('pang')` | `20261223080556_hduel.sql` (shared function — every game's row; framework in root CLAUDE.md) |
-| Puzzle weekly league | `20261207094056_puzzle_league.sql` and later; root CLAUDE.md "퍼즐 주간리그" |
+| Daily-mission config `_mission_const('pang')` | `20261223080556_hduel.sql` (shared function — every game's row; framework in `docs/economy.md`) |
+| Puzzle weekly league | `20261207094056_puzzle_league.sql` and later; `docs/daily-and-leagues.md` "퍼즐 주간리그" |
 
 - **Rules version**: `PANG_RULES` (verify.ts) = `_pang_rules()` (SQL), both 1. Bump both in the same push whenever the same log would give a different result.
 - `pang_start` retry: the client makes a `p_try` uuid per start and re-sends the same one only when no answer came back → same run, same seed, no extra life. A different / missing `p_try` is a new run (one life).
@@ -87,10 +87,11 @@ Latest definitions (later files `create or replace`; find the latest before chan
 - The map shows a chapter only after all 10 stages of the previous one are cleared. `revealNext()` scrolls the next-stage button into view on load and when returning from a run (small phones).
 - Playwright: no endless transform animation on a clickable element. The next-stage bob animates the inner `<b>`, not the button. The E2E start path is `button.stage.next` → `시작` (`e2e/tests/games.ts`).
 - Juice (score bump, result count-up, confetti, combo shake) is presentation only and is skipped under `prefers-reduced-motion`.
+- Loading / drawing (2026-12-25, `frame()` in `src/ui/app.js`): while a pause / result overlay covers the board and nothing in the `covered` test moves (`dying`, `parts`, `texts`, `shake`), the board and spirit yard are drawn only every 30th frame; `step(dt)` still runs. A new animation that must play under an overlay has to be added to that test, or it runs at ~2 fps.
 
 ## Ship together
 
 - Engine / `levels.json` / `verify.ts` change that alters results: client + `pang-finish` + `PANG_RULES` + new `_pang_rules()` migration.
 - `levels.json` change: new migration with the stage rows (`npm run sqlrows`), same push.
 - `LIMITS` / `LIVES` / `LAST_STAGE` / theme list or price: the matching SQL function in a new migration.
-- Mission table (`missions.ts`): `_mission_const` in a new migration (root CLAUDE.md, daily missions).
+- Mission table (`missions.ts`): `_mission_const` in a new migration (`docs/economy.md`, daily missions).

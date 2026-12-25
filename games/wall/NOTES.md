@@ -88,12 +88,13 @@ Polling and Realtime:
 
 | Where | Interval |
 | --- | --- |
-| Home room list (`lobby`) | 3 s |
-| Waiting room | 1.5 s |
+| Home room list (`lobby`) | 8 s (`HOME_POLL_MS`); skipped while the tab is hidden or a sheet (`.sheet-wrap`) is open; at once when the tab becomes visible |
+| Waiting room | 4.5 s while the Realtime channel is connected (`ROOM_POLL_LIVE_MS`); 1.5 s before it connects and while it is down |
 | Game (`state`) | 2 s in 1:1, 2.5 s vs AI; at once when the tab becomes visible |
 | Timer ring `tick` | 250 ms |
 
 - 1:1: after every action the mover sends a Realtime broadcast `ping` on `wall-game:<id>` (`api.listen` / `api.ping`, broadcast only, no DB). The other device reads `state` at once — also on my own turn, so an opponent leaving mid-turn ends the game at once. Polling is the fallback.
+- `api.listen(id, onPing, onReady, onDown)`: `onReady` fires on every (re)connect, `onDown` when the channel drops. The waiting room keeps `live` from these two and slows its poll only while `live` — a `listen` change must keep calling `onDown`, or a dropped channel leaves the room on the slow interval. Home writes `#stats` / `#rooms` only when the HTML changed.
 - `leaveTo` waits ≤ 0.4 s for the ping before leaving the channel, so the opponent sees the game end at once.
 - A ping that arrives while busy is read right after (`again`).
 
