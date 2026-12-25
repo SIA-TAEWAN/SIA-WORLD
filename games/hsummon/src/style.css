@@ -132,6 +132,10 @@ body.busy #view, body.busy .pop { pointer-events: none; }
 .mini { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 18px; border: 2px solid var(--line2); background: var(--raised); font-size: 13px; color: var(--dim); }
 .mini::after { content: ''; position: absolute; inset: -4px; }
 .mini .chk { width: 18px; height: 18px; }
+/* 눌림 (소리와 함께): 눌린 모습이 따로 없던 것들 — 아래 탭 · 작은 탭 · 알약 · 둥근 단추 · 목록 줄. 살짝 줄고 조금 어두워진다 (.btn · 카드 · 스테이지 · 상점 칸은 저마다의 자리에 있다) */
+.tab:active img { transform: scale(.94); }
+.segb:active, button.chip:active, .round:active, .hwback:active, .mini:active, .ibtn:active, .dayb:active, .lockb:active { transform: scale(.95); filter: brightness(.94); }
+button.row:active:not(:disabled) { filter: brightness(.96); }
 
 /* ───── 카드 (캐릭터 · 장비) ───── */
 .cards { display: grid; gap: 8px; text-align: left; }
