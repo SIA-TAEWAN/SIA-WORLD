@@ -248,16 +248,38 @@ for (const [label, poke] of [
   const r = await finishMatch(w, g.room.id, g.room.game_no, pl.log);
   ok(r.ok?.pending === true, `${label}: 이긴 쪽만 보냄 → 기다림`);
   await db.query(`update public.tank_matches set claim_at = now() - interval '10 minutes' where id = $1`, [g.match.id]);
-  // 상대는 판 도중 스스로 나갔다 (quit_game — 본인만): 더 기다릴 결과가 없으므로 pending_min 뒤 기록한다
+  // 상대는 판 도중 [나가기]로 스스로 나갔다 (tank_quit — 본인만): 더 기다릴 결과가 없으므로 pending_min 뒤 기록한다
   const l = w === a ? b : a;
-  ok((await call(w, 'select public.quit_game($1, $2) r', [g.room.id, l])).error?.includes('need login') === true, `${label}: 남을 대신 나가게 할 수 없다`);
+  ok((await call(w, 'select public.tank_quit($1, $2) r', [g.room.id, l])).error?.includes('need login') === true, `${label}: 남을 대신 나가게 할 수 없다`);
+  ok((await call(w, 'select public.quit_game($1, $2) r', [g.room.id, l])).error?.includes('need login') === true, `${label}: quit_game 도 남을 대신 못 부름`);
   await db.query('select public._tank_match_settle_due(20)');
   ok((await matchRow(g.match.id)).state === 'open', `${label}: 상대가 나가기 전에는 기록 안 함`);
-  await call(l, 'select public.quit_game($1, $2) r', [g.room.id, l]);
-  ok(JSON.stringify((await matchRow(g.match.id)).quit) === JSON.stringify([l]), `${label}: 나간 사람이 판 줄에 남는다`);
+  // 예전 quit_game (내 탱크를 넘겨받았다는 방 메시지로 내보내진 기기 · 예전 탭)은 '스스로 나감'으로 적지 않는다 → 기록 안 함
+  ok((await call(l, 'select public.quit_game($1, $2) r', [g.room.id, l])).error === undefined, `${label}: quit_game 은 그대로 된다`);
+  ok(JSON.stringify((await matchRow(g.match.id)).quit) === '[]', `${label}: quit_game 은 판 줄에 나갔다고 적지 않는다`);
+  await db.query('select public._tank_match_settle_due(20)');
+  ok((await matchRow(g.match.id)).state === 'open' && (await points(w)).wins === before.wins, `${label}: 내보내진(quit_game) 상대뿐이면 3분이 지나도 기록 안 함`);
+  await call(l, 'select public.tank_quit($1, $2) r', [g.room.id, l]);
+  ok(JSON.stringify((await matchRow(g.match.id)).quit) === JSON.stringify([l]), `${label}: [나가기](tank_quit)로 나간 사람이 판 줄에 남는다`);
+  // 정산되는 순간 이긴 사람이 15초 안에 다른 코인을 받았으면 코인이 거절된다 → coin_owed 에 남기고 다음 cron 이 준다
+  const ref = `${g.room.id}:${g.room.game_no}`;
+  const tankCoin = async () => Number((await db.query(`select count(*) n from public.sia_coin_logs where user_id = $1 and game = 'tank' and ref = $2`, [w, ref])).rows[0].n);
+  await db.query(`insert into public.sia_coin_logs (user_id, game, ref) values ($1, 'walk', $2)`, [w, `gap:${ref}`]);
+  const coins0 = await coins(w);
   await poke();
   const st = (await db.query('select state from public.tank_matches where id = $1', [g.match.id])).rows[0]?.state;
   ok(st === 'recorded' && (await points(w)).wins === before.wins + 1, `${label} 로 기록 (${st})`);
+  ok((await tankCoin()) === 0 && (await coins(w)) === coins0 && JSON.stringify((await matchRow(g.match.id)).coin_owed) === JSON.stringify([w]), `${label}: 간격 때문에 못 준 코인은 coin_owed 에 남는다`);
+  await db.query('select public._tank_match_settle_due(20)');
+  ok((await tankCoin()) === 0 && JSON.stringify((await matchRow(g.match.id)).coin_owed) === JSON.stringify([w]), `${label}: 간격이 안 지났으면 다음 cron 에서도 기다린다`);
+  await ageCoins();
+  const plays0 = await points(w);
+  await db.query('select public._tank_match_settle_due(20)');
+  ok((await tankCoin()) === 1 && (await coins(w)) === coins0 + 1 && JSON.stringify((await matchRow(g.match.id)).coin_owed) === '[]', `${label}: 간격이 지난 뒤 cron 이 밀린 코인을 준다`);
+  await ageCoins();
+  await db.query('select public._tank_match_settle_due(20)');
+  await db.query('select public._tank_match_pay($1, $2)', [g.match.id, w]);
+  ok((await tankCoin()) === 1 && (await coins(w)) === coins0 + 1 && JSON.stringify(await points(w)) === JSON.stringify(plays0), `${label}: 두 번 주지 않는다 (코인 · 전적 그대로)`);
 }
 
 // ---- 185 전에 앉은 자리(열두빛 · 잠긴 고양이 · 넘친 아이템)도 시작은 된다: 고쳐서 방과 판에 같이 쓴다 ----

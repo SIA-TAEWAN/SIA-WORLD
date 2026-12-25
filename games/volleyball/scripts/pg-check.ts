@@ -283,6 +283,20 @@ ok((await finish(b, o.ok.match, { v: 1, side: 0, end: 10, inp: [], sw: [], pk: [
   const ra2 = await rank(a), rb2 = await rank(b);
   ok(ra2.wins + rb2.wins === ra.wins + rb.wins + 1 && ra2.losses + rb2.losses === ra.losses + rb.losses + 1, '승 1 · 패 1');
 }
+{
+  // 진짜 이어받은 몫(take 뒤로 받은 스냅샷이 없다): 방장의 기록이 끝까지 맞아도 전처럼 무효 — 끝 무렵 조용해진 방장이 이기지 못한다
+  const { id, seed } = await startMatch(a, b, 'room6c');
+  const g = play(seed, 60, 0, 0);
+  const sn = g.guestPart.sn;
+  const ra = await rank(a), rb = await rank(b);
+  const first = await finish(b, id, { ...g.guestPart, take: sn[sn.length - 5]! });
+  ok(first.ok?.status === 'waiting', `끝 무렵 이어받은 상대 몫만 → 기다림 ${JSON.stringify(first.ok)}`);
+  const second = await finish(a, id, g.hostPart);
+  const m = await matchRow(id);
+  ok(second.ok?.status === 'void' && m.winner_id === null, `방장의 끝까지 맞는 몫이 와도 무효 ${JSON.stringify(second.ok)}`);
+  const ra2 = await rank(a), rb2 = await rank(b);
+  ok(ra2.wins === ra.wins && rb2.wins === rb.wins && ra2.losses === ra.losses && rb2.losses === rb.losses, '무효: 전적 그대로');
+}
 
 // ---- 사라진 사람(앱을 끔): 남은 쪽 몫만 오고 3분 동안 상대 몫이 없으면 사라진 사람 패 ----
 const dueNow = (id: string) => db.query(`update public.volleyball_matches set forfeit_at = now() - interval '1 second' where id = $1`, [id]);

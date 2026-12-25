@@ -238,6 +238,30 @@ describe('volleyball-finish 가 결과를 정하는 규칙 (decide)', () => {
     expect(decide(hw.seed, LIVE, hw.g.hostPart, bad, NOW)).toMatchObject({ kind: 'void', why: 'takeover' });
   });
 
+  it('진짜 이어받은 몫(take 뒤로 상대의 흔적이 없다)은 상대 기록이 끝까지 맞아도 무효 그대로 — 조용해진 쪽이 지어낸 기록으로 이기지 못한다', () => {
+    // 방장이 끝 무렵 스냅샷을 끊었다 → 정직한 상대는 마지막으로 받은 스냅샷 뒤에 이어받는다 (take ≥ 마지막 스냅샷 틱).
+    // 방장은 그 스냅샷 표본 간격 안에서 '자기가 이긴' 기록을 올린다: take 를 빼고 다시 돌리면 모두 맞지만 승패를 내지 않는다
+    for (const { seed, g } of [games[0]!, games[1]!]) {
+      const sn = g.guestPart.sn;
+      const lastSn = sn[sn.length - 5]!;
+      for (const take of [lastSn, lastSn + 1, g.hostPart.end]) {
+        const honest = { ...clone(g.guestPart), take };
+        // 이 몫은 take 만 빼면 끝까지 맞는다 (그래서 take 를 빼고 돌려 보는 것만으로는 막지 못한다)
+        expect(decide(seed, LIVE, g.hostPart, { ...clone(g.guestPart) }, NOW)?.kind).toBe('normal');
+        expect(decide(seed, LIVE, g.hostPart, honest, NOW)).toMatchObject({ kind: 'void', why: 'takeover', winner: null });
+      }
+      // 반대쪽: 상대가 끝 무렵 패킷을 끊었다 → 정직한 방장이 마지막으로 갈아 끼운 패킷 뒤에 이어받는다
+      const sw = g.hostPart.sw;
+      const lastSw = sw[sw.length - 2]!;
+      for (const take of [lastSw, lastSw + 1, g.hostPart.end]) {
+        expect(decide(seed, LIVE, { ...clone(g.hostPart), take }, g.guestPart, NOW)).toMatchObject({ kind: 'void', why: 'takeover', winner: null });
+      }
+      // 끝난 경기의 몫에 take 만 적은 것(take 뒤에도 스냅샷 · 패킷이 있다)은 무효가 아니다
+      expect(decide(seed, LIVE, g.hostPart, { ...clone(g.guestPart), take: lastSn - 1 }, NOW)).toMatchObject({ kind: 'normal', winner: g.results[0]!.winner });
+      expect(decide(seed, LIVE, { ...clone(g.hostPart), take: lastSw - 1 }, g.guestPart, NOW)).toMatchObject({ kind: 'normal', winner: g.results[0]!.winner });
+    }
+  });
+
   it('AI가 이어받았는데 아무도 나갔다고 하지 않음 · 흐른 시간보다 긴 기록 · 어긋난 몫은 무효', () => {
     const { seed, g } = games[0]!;
     // 방장 기록을 이어받은 틱에서 끊고(진짜 이어받은 경기의 몫) 상대는 끝까지 했다고 한다: 끝까지 맞는 기록이 없다

@@ -27,7 +27,7 @@ npm run pgcheck -- <folder with @electric-sql/pglite ≥ 0.4> [migrations folder
 ```
 
 - `tests/play.ts` is a helper, not a test: it plays a full match between two fake devices (and one AI match) and feeds the parts to the replay. `verify.test.ts`, `verifyAi.test.ts` and `pgcheck` use it.
-- `pgcheck` applies every migration, then open → join → finish (replay) → record, leave, void, takeover (forfeit floor, a `take` flag that cannot void), permissions and the AI match path. 'a 가 판을 연다' (expects rules 1) and 'AI 판 열기 → 씨앗' fail since before 2026-12-25 (stale checks).
+- `pgcheck` applies every migration, then open → join → finish (replay) → record, leave, void, takeover (forfeit floor, a `take` flag added to a finished match cannot void, a real takeover part still voids), permissions and the AI match path. 'a 가 판을 연다' (expects rules 1) and 'AI 판 열기 → 씨앗' fail since before 2026-12-25 (stale checks).
 - Compare with an older AI: `OLD=<copy of old ai.ts> PROXY=old npm run duel -- 200`, `OLD=<copy of old ai.ts> npm run novice -- 300`.
 
 ## Dev URL flags

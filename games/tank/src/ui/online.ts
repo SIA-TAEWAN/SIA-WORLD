@@ -779,12 +779,13 @@ function startOnline(room: Room, game: OnlineGame | null, resume?: Parameters<ty
   };
   document.addEventListener('visibilitychange', onShow);
   // 게임 중 나가기 (나가기 버튼, 또는 자리를 오래 비워 AI가 내 탱크를 넘겨받았을 때)
-  const quit = () => {
+  // chose: [나가기]를 눌러 스스로 나갔는가. 내보내진 것(방 메시지 — 보낸 사람을 꾸밀 수 있다)은 서버에 '스스로 나감'으로 적지 않는다
+  const quit = (chose: boolean) => {
     if (online !== g) return;
     clearInterval(beat);
     document.removeEventListener('visibilitychange', onShow);
     // 모두 나가면 서버가 방을 지운다
-    void backend!.quitGame(room.id, clientId()).then(() => sess.refetch()).catch(() => undefined);
+    void backend!.quitGame(room.id, clientId(), chose).then(() => sess.refetch()).catch(() => undefined);
     g.dispose();
     online = null;
     closeGame();
@@ -879,11 +880,11 @@ function startOnline(room: Room, game: OnlineGame | null, resume?: Parameters<ty
       }, 30_000);
       setScreenCleanup(() => clearInterval(resultBeat));
     },
-    onQuit: quit,
+    onQuit: () => quit(true),
   });
   g.whenKicked(() => {
     toast(KICKED_TEXT);
-    quit();
+    quit(false);
   });
 }
 
