@@ -9,6 +9,7 @@ import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 import { guardGl } from '../../../../shared/gl-guard.js';
 import { KnightRig, cutRigTexture, rigTexture, type AttackKind } from '../../../idle/src/battle/rig';
 import { ELEM_COLOR, FXA, FX_ELEM, RIG_URL, lookOf, poseOf, type Bg } from './looks';
+import { BattleFx } from './fx';
 
 import { calm } from '../settings';
 const FONT = "Jua, 'Jua Rest', 'HS Sym', Pretendard, sans-serif";
@@ -103,6 +104,9 @@ class UnitView {
     this.draw();
   }
   private tint: number | undefined;
+  /** 이펙트 (fx/) 가 쓰는 것: 맞을 때 밀리는 정도 (타격의 무게), 머리 높이 */
+  kb = 1;
+  get headY(): number { return this.top; }
   place(x: number, y: number, now = false): void { this.tx = x; this.ty = y; if (now) this.root.setPosition(x, y); }
   attack(kind: AttackKind): void {
     if (this.rig) this.rig.attack(kind);
@@ -161,7 +165,7 @@ class UnitView {
         else { const g = Math.round(0x66 + (0xff - 0x66) * ((q - 0.22) / 0.78)); this.img.setTint(0xff0000 | (g << 8) | g); }
       }
       const k2 = q < 0.18 ? ease(q / 0.18) : 1 - ease((q - 0.18) / 0.82);
-      ox -= (soft ? 0.06 : 0.17) * k2;
+      ox -= (soft ? 0.06 : 0.17 * this.kb) * k2;
       if (!soft) { oy = -0.05 * Math.sin(Math.min(1, q * 2.2) * Math.PI); ang -= 13 * k2; sx *= 1 - 0.1 * k2; sy *= 1 + 0.06 * k2; }
     }
     this.body.x = ox * this.h * this.facing;
@@ -195,6 +199,8 @@ class BattleScene extends Phaser.Scene {
   private pending: (() => void) | null = null;
   private bits = 0;
   speed = 1;
+  /** 이펙트 (fx/index.ts): 그리기만 한다 */
+  fxm!: BattleFx;
   constructor(private hooks: ViewHooks) { super('battle'); }
 
   /**
@@ -228,6 +234,7 @@ class BattleScene extends Phaser.Scene {
   create(): void {
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.down(p));
     this.scale.on('resize', () => this.layout(true));
+    this.fxm = new BattleFx(this, this.views, FONT, DPR);
     this.live = true;
     this.pending?.();
     this.pending = null;
@@ -256,6 +263,7 @@ class BattleScene extends Phaser.Scene {
     this.views.clear();
     this.far?.destroy(); this.ground?.destroy(); this.shade?.destroy();
     this.bright = !!bg.bright;
+    this.fxm.reset(this.bright);
     this.shade = this.bright ? this.add.graphics().setDepth(2) : null;
     this.far = bg.far && this.textures.exists(bg.far) ? this.add.image(0, 0, bg.far).setOrigin(0.5, 0.5).setDepth(0) : null;
     this.ground = bg.ground && this.textures.exists(bg.ground) ? this.add.image(0, 0, bg.ground).setOrigin(0.5, 1).setDepth(1) : null;
@@ -304,30 +312,16 @@ class BattleScene extends Phaser.Scene {
   private fx(key: string, x: number, y: number, size: number, color: number | null, ms = 380, add = true): void {
     if (!this.textures.exists('fx:' + key) || this.bits > 40) return;
     this.bits++;
-    const im = this.add.image(x, y, 'fx:' + key).setDepth(80);
+    const im = this.add.image(x, y, 'fx:' + key).setDepth(290);
     if (add) im.setBlendMode(Phaser.BlendModes.ADD);
     if (color !== null) im.setTint(color);
     const s = size / Math.max(im.width, im.height);
     im.setScale(s * 0.5).setAlpha(1);
     this.tweens.add({ targets: im, scale: s * 1.15, alpha: 0, duration: ms / Math.sqrt(this.speed), ease: 'Quad.easeOut', onComplete: () => { im.destroy(); this.bits--; } });
   }
-  private num(x: number, y: number, text: string, color: string, size: number): void {
-    const t = this.add.text(x + (Math.random() - 0.5) * 16, y, text, { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.round(size) + 'px', color, stroke: '#2a1a0a', strokeThickness: Math.max(3, Math.round(size / 6)) }).setOrigin(0.5, 1).setDepth(95);
-    if (calm()) { this.time.delayedCall(600, () => t.destroy()); return; }
-    t.setScale(0.5);
-    this.tweens.add({ targets: t, scale: 1, duration: 120, ease: 'Back.easeOut' });
-    this.tweens.add({ targets: t, y: y - size * 1.6, alpha: 0, delay: 260, duration: 520, ease: 'Quad.easeIn', onComplete: () => t.destroy() });
-  }
-  private shake(power: number): void { if (!calm()) this.cameras.main.shake(140 / this.speed, Math.min(0.012, power)); }
-  private bitsAt(x: number, y: number, color: number, n: number): void {
-    if (calm()) return;
-    for (let i = 0; i < n && this.bits < 40; i++) {
-      this.bits++;
-      const o = this.add.rectangle(x, y, 4 + Math.random() * 4, 4 + Math.random() * 4, color).setDepth(82);
-      const a = Math.random() * Math.PI * 2, d = 24 + Math.random() * 46;
-      this.tweens.add({ targets: o, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d + 18, alpha: 0, angle: 200, duration: 420, ease: 'Quad.easeOut', onComplete: () => { o.destroy(); this.bits--; } });
-    }
-  }
+  private num(x: number, y: number, text: string, color: string, size: number): void { this.fxm.num(x, y, text, color, size); }
+  private shake(power: number): void { this.fxm.shake(power); }
+  private bitsAt(x: number, y: number, color: number, n: number): void { this.fxm.bits(x, y, color, n); }
   private banner(text: string, color = '#ffe27a'): void {
     const t = this.add.text(this.W / 2, this.H * 0.3, text, { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.round(this.W * 0.075) + 'px', color, stroke: '#2a1a0a', strokeThickness: 6 }).setOrigin(0.5).setDepth(99).setAlpha(0);
     this.tweens.add({ targets: t, alpha: 1, scale: { from: 1.4, to: 1 }, duration: 180, yoyo: true, hold: 520, onComplete: () => t.destroy() });
@@ -341,6 +335,8 @@ class BattleScene extends Phaser.Scene {
       const e = evs[k];
       const next = evs[k + 1];
       const v = 'tg' in e ? this.views.get(e.tg) : undefined;
+      const hold = this.fxm.on(evs, k, this.speed);
+      if (hold) await hold;
       switch (e.t) {
         case 'wave': {
           for (const [i, old] of [...this.views]) if (old.u.side === 1) { old.destroy(); this.views.delete(i); }
@@ -368,6 +364,7 @@ class BattleScene extends Phaser.Scene {
           const kind: AttackKind = e.a === 2 ? 'spin' : e.a === 1 ? (role === 'ranged' || role === 'support' || role === 'control' ? 'cast' : 'combo') : role === 'tank' ? 'slam' : role === 'ranged' ? 'thrust' : 'slash';
           if (e.a === 2) {
             await this.hooks.cutin(s.u, e.name);
+            this.fxm.ult(s, evs, k);
             const el = FX_ELEM[s.u.elem];
             const ult = ULT_FX;
             const side = s.u.side === 0 ? 0.75 : 0.25;
@@ -428,6 +425,7 @@ class BattleScene extends Phaser.Scene {
         case 'end': this.focusId(null); this.markIds(null); await this.wait(350); break;
       }
     }
+    this.fxm.sync(b);
     // 상태 표시는 지금 상태에서 읽는다
     for (const [i, v] of this.views) {
       const u = b.unit(i);
@@ -439,7 +437,7 @@ class BattleScene extends Phaser.Scene {
     }
   }
   update(_t: number, ms: number): void {
-    const dt = Math.min(0.05, ms / 1000) * Math.min(2, this.speed);
+    const dt = Math.min(0.05, ms / 1000) * Math.min(2, this.speed) * this.fxm.step(ms, this.speed);
     for (const v of this.views.values()) v.step(dt);
     for (const d of this.dots) {
       d.o.x += d.vx * dt; d.o.y += d.vy * dt;
@@ -481,6 +479,6 @@ export function createBattleView(parent: HTMLElement, hooks: ViewHooks): BattleV
     mark: (ids) => scene.markIds(ids),
     focus: (i) => scene.focusId(i),
     stop: () => { stopped = true; },
-    rest: () => { game.loop.sleep(); },
+    rest: () => { scene.fxm?.clear(); game.loop.sleep(); },
   };
 }
