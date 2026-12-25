@@ -293,10 +293,8 @@ begin
        -- 두 사람 결과가 다르다 (이긴 편 · 밴)
        or (other is not null and (other <> w or (m.claim->'bans') is distinct from bn)) then
       update public.siege_matches set status = 'disputed', ended_at = now(), claim = null where id = m.id;
-      -- TODO(pvp_disputes): 어긋난 판 수를 사람별로 센다 — 다른 갈래의 20261224234417_pvp_disputes.sql 이 들어온 뒤
-      --   perform public._pvp_dispute_add(m.host, 'siege', 'pvp:' || m.id::text);
-      --   perform public._pvp_dispute_add(m.guest, 'siege', 'pvp:' || m.id::text);
-      -- 를 여기에 (새 마이그레이션에서 이 함수를 다시 정의해) 넣는다. 지금은 그 표 · 함수에 기대지 않는다.
+      -- 어긋난 판 수를 사람별로 센다 (pvp_disputes · _pvp_dispute_add 는 같은 배포의 20261224234417_pvp_disputes.sql — 함수 본문은 실행할 때 찾으므로 파일 순서는 상관없다)
+      perform public._pvp_dispute_add('siege', array[m.host, m.guest], 'pvp:' || m.id::text);
     elsif other = w or (w in (0, 1) and w <> side) then
       -- 두 사람이 같은 결과 · 또는 보낸 사람이 진 사람
       rec := public._siege_pvp_record(m.id, x);
