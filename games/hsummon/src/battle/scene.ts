@@ -354,7 +354,7 @@ class BattleScene extends Phaser.Scene {
           let boss = false;
           for (const u of b.units) if (u.side === 1 && !this.views.has(u.i)) { this.addView(u, false); boss ||= u.boss; }
           this.banner(e.of > 1 ? (boss ? 'BOSS' : 'WAVE ' + (e.n + 1) + '/' + e.of) : '전투 시작', boss ? '#ff8a8a' : '#ffe27a');
-          if (boss) { this.hooks.sfx('boss_appear'); this.shake(0.006); this.cameras.main.flash(200 / this.speed, 255, 255, 255, false); }
+          if (boss) { this.hooks.sfx('boss_appear'); this.shake(0.006); this.fxm.core.flash(0xffffff, 0.3); }
           await this.wait(650);
           break;
         }
@@ -381,7 +381,7 @@ class BattleScene extends Phaser.Scene {
             const side = s.u.side === 0 ? 0.75 : 0.25;
             this.fx(ult[s.u.c] ?? el + '_pillar', this.W * side, this.H * 0.55, this.H * 0.9, ult[s.u.c] ? null : ELEM_COLOR[s.u.elem], 700);
             this.fx(el + '_ring', this.W * side, this.H * 0.7, this.W * 0.8, ELEM_COLOR[s.u.elem], 600);
-            if (!calm()) this.cameras.main.flash(160 / this.speed, 255, 255, 255, false);
+            this.fxm.core.flash(0xffffff, 0.26);
             this.hooks.sfx('skill_' + s.u.elem);
           } else if (e.a === 1) {
             s.say(e.name, '#9fe8ff');
@@ -426,7 +426,7 @@ class BattleScene extends Phaser.Scene {
             this.hooks.sfx(v.u.side === 1 ? 'monster_die' : 'hurt');
             this.fx('smoke', v.root.x, v.root.y - v.h * 0.3, v.h * 1.4, null, 520, false);
             this.bitsAt(v.root.x, v.root.y - v.h * 0.5, ELEM_COLOR[v.u.elem], 10);
-            if (v.u.boss) { this.shake(0.012); this.fx(FX_ELEM[v.u.elem] + '_pillar', v.root.x, v.root.y - v.h * 0.6, v.h * 2.4, ELEM_COLOR[v.u.elem], 800); if (!calm()) this.cameras.main.flash(260, 255, 255, 255, false); await this.wait(500); }
+            if (v.u.boss) { this.shake(0.012); this.fx(FX_ELEM[v.u.elem] + '_pillar', v.root.x, v.root.y - v.h * 0.6, v.h * 2.4, ELEM_COLOR[v.u.elem], 800); this.fxm.core.flash(0xffffff, 0.34); await this.wait(500); }
           }
           await this.wait(220);
           break;

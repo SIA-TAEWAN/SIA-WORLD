@@ -26,11 +26,11 @@ const PI = Math.PI, TAU = PI * 2;
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 
 /** 상태의 색. 모르는 이름은 좋은 것 금빛 · 나쁜 것 보라 */
-const ST_C: Record<string, number> = { burn: 0xff8a3d, poison: 0xb76cff, stun: 0xffe14d, bind: 0x7fd65a, slow: 0x7cc8ff, atkdn: 0xa9a6c8, taunt: 0xffb24a, defup: 0x8fdcff, dmgdn: 0x8fdcff, haste: 0x9dff8f, atkup: 0xff9a4a, shield: 0x9fe6ff };
+const ST_C: Record<string, number> = { burn: 0xff8a3d, poison: 0xb76cff, stun: 0xffe14d, bind: 0x7fd65a, slow: 0x7cc8ff, atkdn: 0xa9a6c8, taunt: 0xffb24a, defup: 0x8fdcff, dmgdn: 0x8fdcff, haste: 0x9dff8f, atkup: 0xff9a4a, shield: 0x9fe6ff, wet: 0x5cc8ff, shock: 0xffe95a, bleed: 0xff5a6e, thorns: 0x9bd66a };
 const ST_GOOD = new Set(['taunt', 'defup', 'dmgdn', 'haste', 'atkup', 'shield', 'regen', 'critup', 'spdup', 'immune', 'barrier', 'reflect', 'guard']);
-const ST_BAD = new Set(['burn', 'poison', 'stun', 'bind', 'slow', 'atkdn', 'defdn', 'spddn', 'freeze', 'sleep', 'curse', 'bleed', 'silence', 'blind', 'weak', 'mark']);
+const ST_BAD = new Set(['burn', 'poison', 'stun', 'bind', 'slow', 'atkdn', 'wet', 'shock', 'defdn', 'spddn', 'freeze', 'sleep', 'curse', 'bleed', 'silence', 'blind', 'weak', 'mark']);
 /** 전투 상태 (BU) 에서 남은 턴을 읽을 수 있는 것 */
-const ST_FIELD = ['burn', 'poison', 'stun', 'bind', 'slow', 'atkdn', 'taunt', 'defup', 'dmgdn', 'haste', 'atkup'];
+const ST_FIELD = ['burn', 'poison', 'stun', 'bind', 'slow', 'atkdn', 'wet', 'shock', 'bleed', 'taunt', 'defup', 'dmgdn', 'haste', 'atkup'];
 const AREA = new Set(['all', 'row', 'front']);
 const CONF = [0xffd766, 0xff7a8a, 0x7cc8ff, 0x9dff8f, 0xffffff, 0xc9a2ff];
 
@@ -139,6 +139,8 @@ export class BattleFx {
         const p = this.at(v), col = ST_C[e.k] ?? 0xc88bff;
         if (c.soft) { c.pulse('dot', p.x, p.y, 240, v.h, v.h, col, ADD); return; }
         if (e.k === 'burn') c.burst('dot', p.x, p.y, 7, v.h * 0.4, v.h * 1.3, 0.55, v.h * 0.14, v.h * 0.03, col, 0xffd27a, ADD, -v.h * 1.8, 1.5);
+        else if (e.k === 'bleed') c.burst('drop', p.x, p.y - v.h * 0.1, 6, v.h * 0.2, v.h * 0.9, 0.5, v.h * 0.11, v.h * 0.05, col, 0xffa3ad, 0, v.h * 4.5, 0, 0, PI, 1.3);
+        else if (e.k === 'thorns') c.burst('shard', p.x, p.y, 6, v.h * 0.8, v.h * 1.8, 0.42, v.h * 0.12, v.h * 0.04, col, 0xeaffd2, ADD | SPIN, v.h * 2, 1.5);
         else { c.rise('orb', p.x, p.y + v.h * 0.3, v.h * 0.7, v.h * 0.5, 6, v.h * 0.5, v.h * 1.2, 0.6, v.h * 0.06, v.h * 0.13, col, 0xe6c8ff, ADD | INOUT); c.pulse('smoke', p.x, p.y, 320, v.h * 0.6, v.h * 1.1, col, 0, { a: 0.4 }); }
         return;
       }
@@ -410,6 +412,9 @@ export class BattleFx {
     else if (k === 'burn') c.burst('dot', x, y, 8, h * 0.5, h * 1.4, 0.55, h * 0.14, h * 0.03, col, 0xffd27a, ADD, -h * 1.8, 1.5);
     else if (k === 'poison') c.rise('orb', x, y + h * 0.3, h * 0.7, h * 0.5, 7, h * 0.5, h * 1.2, 0.7, h * 0.06, h * 0.13, col, 0xe6c8ff, ADD | INOUT);
     else if (k === 'slow') c.burst('drop', x, y - h * 0.5, 5, h * 0.1, h * 0.5, 0.6, h * 0.1, h * 0.06, col, 0xffffff, ADD, h * 4, 0, 0, PI, 1.3);
+    else if (k === 'wet') { c.pulse('ring', x, v.root.y, 360, h * 0.4, h * 1.5, col, ADD | UNDER, { ry: 0.32 }); c.burst('drop', x, y - h * 0.45, 7, h * 0.2, h * 0.9, 0.55, h * 0.12, h * 0.06, col, 0xffffff, ADD, h * 5, 0, 0, PI, 1.3); }
+    else if (k === 'shock') { c.bolt(x - h * 0.35, y - h * 0.7, x + h * 0.25, y + h * 0.35, col, Math.max(2, h * 0.022), 170); c.burst('spark', x, y, 6, h * 1.2, h * 2.6, 0.24, h * 0.34, h * 0.1, col, 0xffffff, ADD | ALIGN, 0, 2.5); }
+    else if (k === 'bleed') c.burst('drop', x, y - h * 0.1, 7, h * 0.3, h * 1.1, 0.5, h * 0.12, h * 0.05, col, 0xffa3ad, 0, h * 4.5, 0, 0, PI, 1.3);
     else c.burst('dot', x, y, 5, h * 0.4, h * 1.1, 0.5, h * 0.1, h * 0.03, col, 0xffffff, ADD, h * 1.5, 1.5);
   }
 
@@ -519,6 +524,9 @@ export class BattleFx {
       case 'stun': { const d = this.tickN % 2 ? 1 : -1; c.p('star', x - d * h * 0.3, head - h * 0.04, d * h * 0.9, 0, 0.62, h * 0.16, h * 0.16, col, ADD | INOUT | SPIN); break; }
       case 'bind': c.pulse('ring', x, y + h * 0.15, 520, h * 1.25, h * 1.0, col, ADD | INOUT, { ry: 0.34, a: 0.8 }); break;
       case 'slow': c.p('drop', x + rnd(-0.35, 0.35) * h, head, 0, h * 0.5, 0.8, h * 0.09, h * 0.06, col, ADD | INOUT, 0, 0, 1.3); break;
+      case 'wet': c.p('drop', x + rnd(-0.35, 0.35) * h, head + h * 0.1, 0, h * 0.9, 0.7, h * 0.1, h * 0.07, col, ADD | INOUT, h * 2, 0, 1.3); break;
+      case 'shock': c.p('spark', x + rnd(-0.35, 0.35) * h, y + rnd(-0.35, 0.3) * h, rnd(-0.5, 0.5) * h, rnd(-0.5, 0.5) * h, 0.22, h * 0.26, h * 0.08, Math.random() < 0.5 ? col : 0xffffff, ADD | ALIGN); break;
+      case 'bleed': c.p('drop', x + rnd(-0.25, 0.25) * h, y + rnd(-0.1, 0.2) * h, 0, h * 0.6, 0.7, h * 0.09, h * 0.05, col, INOUT, h * 3, 0, 1.3); break;
       case 'shield': c.pulse('hex', x, y, 520, h * 1.16, h * 1.2, col, ADD | INOUT, { a: 0.3 }); break;
       case 'taunt': c.pulse('ring', x, v.root.y, 520, h * 0.8, h * 1.5, col, ADD | INOUT | UNDER, { ry: 0.32, a: 0.7 }); break;
       default:
