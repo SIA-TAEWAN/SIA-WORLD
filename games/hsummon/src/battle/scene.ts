@@ -11,7 +11,15 @@ import { KnightRig, cutRigTexture, rigTexture, type AttackKind } from '../../../
 import { ELEM_COLOR, FXA, FX_ELEM, RIG_URL, lookOf, poseOf, type Bg } from './looks';
 
 import { calm } from '../settings';
-const FONT = 'Pretendard, sans-serif';
+const FONT = "Jua, 'Jua Rest', 'HS Sym', Pretendard, sans-serif";
+/** 캔버스 글자는 글꼴이 늦게 와도 다시 그려지지 않는다 → 첫 전투 글자를 그리기 전에 주아 · 기호 글꼴을 기다린다 (보통은 메뉴가 이미 받아 두었다; 못 받아도 1.5초 뒤에는 시작한다) */
+/** 캔버스는 화면보다 DPR 배 크다 (createBattleView) → 글자의 가장 작은 크기도 그만큼 곱해야 화면에서 11px 아래로 내려가지 않는다 */
+const DPR = Math.min(window.devicePixelRatio || 1, 2);
+let fontWait: Promise<unknown> | null = null;
+const fontReady = (): Promise<unknown> => (fontWait ??= Promise.race([
+  Promise.all([document.fonts.load("16px 'Jua'"), document.fonts.load("16px 'HS Sym'", '·×')]),
+  new Promise((ok) => setTimeout(ok, 1500)),
+]).catch(() => undefined));
 const ST_NAME: Record<string, string> = { burn: '화상', poison: '독', stun: '기절', bind: '속박', slow: '둔화', atkdn: '공격↓', taunt: '도발', defup: '방어↑', dmgdn: '피해↓', haste: '가속', atkup: '공격↑' };
 /** 좋은 효과 (소리가 다르다) */
 const ST_GOOD = new Set(['taunt', 'defup', 'dmgdn', 'haste', 'atkup']);
@@ -60,7 +68,7 @@ class UnitView {
     this.ring = scene.add.ellipse(0, 0, h * 0.95, h * 0.26, 0xffd766, 0.5).setVisible(false);
     this.body = scene.add.container(0, 0);
     this.bar = scene.add.graphics();
-    this.tag = scene.add.text(0, -h * 1.12, '', { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.max(9, Math.round(h * 0.12)) + 'px', color: '#ffe9a8', stroke: '#2a1a0a', strokeThickness: 3, align: 'center', wordWrap: { width: h * 1.25 } }).setOrigin(0.5, 1);
+    this.tag = scene.add.text(0, -h * 1.12, '', { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.max(Math.round(11 * DPR), Math.round(h * 0.13)) + 'px', color: '#ffe9a8', stroke: '#2a1a0a', strokeThickness: 3, align: 'center', wordWrap: { width: h * 1.25 } }).setOrigin(0.5, 1);
     this.root.add([this.ring, this.body, this.bar, this.tag]);
     const look = lookOf(u.c, Math.min(u.st, u.def.kind === 'mob' ? 3 : 4));
     const size = h * look.scale;
@@ -108,7 +116,7 @@ class UnitView {
   die(): void { this.dead = true; if (this.rig) this.rig.dead = true; this.draw(); }
   rise(): void { this.dead = false; this.gone = 0; if (this.rig) this.rig.dead = false; this.root.setAlpha(1); if (this.img) this.img.setAngle(0); this.draw(); }
   say(text: string, color: string): void {
-    const t = this.scene.add.text(this.root.x, this.root.y - this.top - 22, text, { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.max(11, Math.round(this.h * 0.17)) + 'px', color, stroke: '#2a1a0a', strokeThickness: (this.scene as BattleScene).bright ? 4 : 3 }).setOrigin(0.5, 1).setDepth(90);
+    const t = this.scene.add.text(this.root.x, this.root.y - this.top - 22, text, { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.max(Math.round(12 * DPR), Math.round(this.h * 0.17)) + 'px', color, stroke: '#2a1a0a', strokeThickness: (this.scene as BattleScene).bright ? 4 : 3 }).setOrigin(0.5, 1).setDepth(90);
     this.scene.tweens.add({ targets: t, y: t.y - this.h * 0.25, alpha: 0, duration: 800, ease: 'Quad.easeOut', onComplete: () => t.destroy() });
   }
   setTag(text: string): void { this.tag.setText(text); }
@@ -466,7 +474,7 @@ export function createBattleView(parent: HTMLElement, hooks: ViewHooks): BattleV
       stopped = false;
       game.loop.wake();
       fit();
-      scene.when(() => void scene.ensure(units, bg).then(() => { scene.setup(b, bg); ok(); }));
+      scene.when(() => void Promise.all([scene.ensure(units, bg), fontReady()]).then(() => { scene.setup(b, bg); ok(); }));
     }),
     play: (evs) => (stopped ? Promise.resolve() : scene.run(evs)),
     setSpeed: (n) => { scene.speed = n; },
