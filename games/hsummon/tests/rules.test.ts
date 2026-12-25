@@ -103,7 +103,7 @@ describe('전투', () => {
     expect(b.set.fire).toBe(15);
   });
   it('킹 슬라임은 한 번 다시 일어난다', () => {
-    const b = new Battle([{ c: 'k_fire', st: 4, lv: 80 }], [[{ c: 'b_slime', st: 1, lv: 1 }]], 2);
+    const b = new Battle([{ c: 'k_fire', st: 4, lv: 80 }], [[{ c: 'b_slime', st: 1, lv: 1, pas: true }]], 2);
     for (;;) { const u = b.turn(); if (!u) break; const [a, t] = b.ai(u); b.act(a, t); }
     expect(b.ev.some((e) => e.t === 'revive')).toBe(true);
     expect(b.over).toBe(1);

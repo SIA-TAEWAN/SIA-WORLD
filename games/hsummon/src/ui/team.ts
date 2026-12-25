@@ -1,5 +1,5 @@
 /** 기사단: 팀 편성 · 캐릭터 목록과 상세 (레벨 · 합성 · 초월 · 장비) · 장비 목록 */
-import { CHAR, ELEMS, GEAR, GRADE_NAME, K, ROLE, SET, SLOT_NAME, TRAIT_NOTE, hasUlt, maxStage, powerOf, statsOf, type Elem } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { CHAR, ELEMS, GEAR, GRADE_NAME, K, ROLE, SET, SLOT_NAME, TRAIT_NOTE, hasUlt, maxStage, pasNote, powerOf, statsOf, type Elem } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import { BAG_MAX, canFeed, canFuse, canTrans, charOf, gearOf, gearOpen, lvCost, specOf, wornBy, type Char } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { ELEM_CSS, faceOf } from '../battle/looks';
 import { $, G, ROLE_IC, SLOT_IC, calm, call, closePop, confirmPop, cur, elDot, flash, gearCard, gearGradeName, gearStatHtml, gotToast, gradeName, ic, icon, num, onSeg, ownCard, pop, popOpen, roleTag, seg, showToast, strongIcons, title } from './core';
@@ -68,7 +68,7 @@ function detail(u: number, tab = dTab): void {
     body = `<div class="stats">${stat('power', '전투력', num(power(ch)))}${stat('stat_vit', '체력', num(st.hp))}${stat('stat_str', '공격', num(st.atk))}${stat('def', '방어', num(st.def))}${stat('spd', '속도', String(st.spd))}${stat('crit', '치명', st.crit + '%')}</div>
       <div class="trait">${strongIcons(d.elem)}<small>${TRAIT_NOTE[d.elem]}</small></div>
       ${skillLine(d.sk.n, d.sk.d + (ch.st >= 2 ? ' (2단계: 위력 +20%)' : ''), 'skill')}${hasUlt(d, ch.st) ? skillLine(d.ult.n, d.ult.d, 'ult') : skillLine(d.ult.n, '3단계에 열려요', 'lock', true)}
-      ${d.pas ? skillLine('고유', d.pas === 'revive' ? '쓰러지면 한 번 체력 30%로 일어남' : '체력이 낮을수록 공격이 오름', 'new') : ''}
+      ${skillLine('고유 능력', pasNote(d.pas), 'new').replace('class="sk"', 'class="sk pasv"')}
       <button class="btn${inTeam ? '' : ' gold'} big" id="teamBtn" type="button">${inTeam ? '팀에서 빼기' : '팀에 넣기'}</button>`;
   }
   const p = pop(`<div class="dhero g${d.grade}" style="--el:${ELEM_CSS[d.elem]}">${lockBtn(!!ch.lk)}<img class="dimg" alt="" src="${faceOf(ch.c, ch.st)}" />

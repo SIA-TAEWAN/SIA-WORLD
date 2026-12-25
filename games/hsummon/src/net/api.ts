@@ -58,6 +58,7 @@ async function createSupabaseApi(): Promise<HsApi> {
 /**
  * 테스트 모드: 같은 규칙으로 이 기기(localStorage)에만 저장한다. 해피코인은 시험용 1,000개. 주소 옵션 (주소에 붙어 있는 동안 불러올 때마다 적용 — 한 번 쓰고 지운다):
  *   &reset=1 처음부터 · &skip=1d 그만큼 지난 것처럼 (s · m · h · d) · &dia=3000 · &gold=100000 · &clear=20 스테이지 20개를 별 3개로
+ *   &hclear=10 어려움 스테이지 10개를 별 3개로 (어려움은 그 지역의 보통 보스를 깨야 열린다 — &clear=70 과 함께)
  *   &all=1 캐릭터 41종 모두 · &level=40 가진 캐릭터 모두 그 레벨 · &seed=7 뽑기 · 전투 씨앗 고정
  *   &stone=200 강화석 · &tower=4 탑 최고 층 (다음이 5층 보스, 9 면 10층 특별 규칙) · &dup=1 가진 캐릭터마다 한 명 더 (초월 재료 — &level=80 과 함께)
  *   &gear=1 장비 24종 하나씩 · &plus=4 가진 장비 모두 +4 (한 번 더 강화하면 끝) · &badlog=1 전투 결과를 틀린 기록으로 보낸다 ('기록 오류' 창)
@@ -92,6 +93,7 @@ function createLocalApi(): HsApi {
   state.dia += n('dia'); state.gold += n('gold'); state.stone += n('stone');
   if (params.has('tower')) state.tower.best = Math.max(state.tower.best, Math.min(999, n('tower')));
   for (let i = 0; i < Math.min(70, n('clear')); i++) state.stars[i] = 3;
+  for (let i = 0; i < Math.min(70, n('hclear')); i++) state.hstars[i] = 3;
   // 이벤트 기간: 주소 옵션이 있으면 그때의 시각 기준으로 정해 저장해 둔다 (다시 불러와도 같은 이벤트)
   let ev: EvCfg = cleanCfg(null);
   try { if (!reset) ev = cleanCfg(JSON.parse(localStorage.getItem(KEY + ':ev') ?? 'null')); } catch { /* 기본값 */ }
