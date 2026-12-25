@@ -695,6 +695,61 @@ html.calm .rb-m img, html.calm .gch, html.calm .gitems img, html.calm .dimg, htm
 .rb-s.two > span { font-size: 12px; opacity: .92; } .rb-s.two > span.cur { font-size: 14px; opacity: 1; } .rb-s small { font-size: 11px; font-weight: 400; margin-right: 2px; } .rb-s .h i { color: var(--hardstar); }
 .hardtag { width: fit-content; align-self: center; margin: -4px auto 0; padding: 2px 14px; border-radius: 10px; background: var(--hard); color: #fff; font-size: 12.5px; font-weight: 700; }
 
+/* ───── 아레나 (ui/arena.ts): 티어 · 입장권 · 상대 셋 · 방어 팀 · 상점 · 순위 · 기록 ───── */
+:root { --ar-win: var(--up); --ar-lose: var(--redink); }
+.segb { position: relative; } .segb .dot { top: 2px; right: 4px; }
+/* 탭이 넷이면 좁은 화면에서 글자가 넘친다 → 조금 작게 */
+.seg:has(> .segb:nth-child(4)) .segb { gap: 3px; font-size: 13.5px; } .seg:has(> .segb:nth-child(4)) .segb img { width: 19px; height: 19px; }
+.tb { width: 56px; height: 56px; object-fit: contain; flex: none; filter: drop-shadow(0 2px 2px rgba(var(--dk), .35)); }
+.tb.tbs { width: 30px; height: 30px; filter: drop-shadow(0 1px 1px rgba(var(--dk), .3)); } .tb.tbl { width: 96px; height: 96px; }
+.tb.tbg { width: 54px; height: 54px; opacity: .45; filter: grayscale(.6); }
+.hero.arhero { height: 200px; } .hero.arhero .tb { width: 104px; height: 104px; filter: drop-shadow(0 0 14px rgba(var(--glow), .8)); animation: bob 3s ease-in-out infinite; }
+.arintro { margin: 0; }
+.arhead { display: flex; align-items: center; gap: 10px; padding: 9px 12px 9px 9px; }
+.ar-r { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; text-align: left; }
+.ar-r > span { display: flex; align-items: baseline; gap: 8px; } .ar-r b { font-size: 19px; } .ar-r em { font-style: normal; font-size: 17px; color: var(--goldink); font-variant-numeric: tabular-nums; }
+.ar-r small { font-size: 12.5px; color: var(--dim); } .ar-r .pbar { flex: none; }
+.arbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.artk { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 6px 0 12px; border-radius: 22px; background: var(--card); border: 2px solid var(--line2); box-shadow: 0 2px 0 var(--shade); font-size: 14.5px; }
+.artk:active { transform: translateY(2px); box-shadow: none; }
+.pips { display: inline-flex; gap: 3px; } .pips i { width: 10px; height: 14px; border-radius: 3px; background: var(--sunk); border: 1.5px solid var(--mute); } .pips i.on { background: var(--gold2); border-color: var(--goldline); }
+.artk .plus { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--goldbtn); border: 1.5px solid var(--goldline); color: var(--btnink); font-style: normal; font-size: 20px; line-height: 1; }
+.arbar > .acv { font-size: 17px; padding: 0 12px; min-height: 40px; border-radius: 20px; background: var(--well); border: 1.5px solid var(--line); } .arbar > .acv img { width: 24px; height: 24px; }
+.aropp { display: flex; align-items: center; gap: 8px; min-height: 86px; padding: 8px 8px 8px 6px; text-align: left; }
+.aropp .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; } .aropp .who > b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aropp .who small { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 7px; font-size: 12.5px; color: var(--dim); } .aropp .who small .ic { width: 15px; height: 15px; vertical-align: -3px; margin-right: 1px; }
+.aropp .up, .ardelta .up, .arres .up { color: var(--ar-win); } .aropp .down, .ardelta .down, .arres .down { color: var(--ar-lose); }
+.arbot { font-style: normal; padding: 1px 7px; border-radius: 8px; background: var(--t-info); border: 1px solid rgba(27, 110, 166, .4); color: var(--sky); font-size: 11.5px; }
+.arfaces { display: flex; gap: 3px; } .arfaces img { width: 32px; height: 32px; object-fit: contain; border-radius: 8px; background: var(--well); border: 1.5px solid var(--line); }
+.aropp .btn { flex: none; flex-direction: column; gap: 0; min-width: 68px; min-height: 56px; padding: 4px 12px; line-height: 1.15; } .aropp .btn small { font-size: 12.5px; opacity: .92; }
+.aropp.done { background: var(--off); border-color: var(--mute); box-shadow: none; } .aropp.done .arfaces img, .aropp.done .tb { filter: grayscale(.8); opacity: .75; }
+.arstamp { flex: none; display: inline-flex; flex-direction: column; align-items: center; min-width: 62px; padding: 6px 8px; border-radius: 10px; border: 2px solid currentColor; font-size: 13.5px; line-height: 1.2; white-space: nowrap; }
+.arstamp.win { color: var(--ar-win); background: var(--t-growth); } .arstamp.lose { color: var(--ar-lose); background: var(--t-danger); } .arstamp small { font-size: 12px; }
+.locknote.arnone { padding: 18px 10px 6px; }
+#arRf { min-height: 44px; } #arRf small { color: var(--dim); font-size: 12.5px; margin-left: 2px; }
+.arweek { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.arstep { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 58px; padding: 5px 4px; border-radius: 12px; background: var(--well); border: 1.5px solid var(--line); font-size: 14px; }
+.arstep small { font-size: 12.5px; color: var(--dim); } .arstep:disabled { color: var(--ink); }
+.arstep.ready { background: var(--t-reward); border: 2px solid var(--gold); box-shadow: 0 0 8px rgba(var(--glow), .7); } .arstep.ready small { color: var(--goldink); }
+.arstep.done { opacity: .6; } .arstep .chk { position: absolute; right: 4px; top: 4px; width: 18px; height: 18px; } .arstep .chk.on::after { left: 4px; top: .5px; }
+.artools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } .artools .btn.tool { min-width: 0; padding: 4px 2px; }
+.ardelta b { font-size: 18px; }
+.arcost { display: block; font-size: 12px; opacity: .85; margin-left: 8px; }
+.arres { display: flex; flex-direction: column; align-items: center; gap: 4px; } .arres > b { font-size: 18px; } .arres .bignum small { font-size: 20px; }
+.arres.up .tb { animation: arup .7s cubic-bezier(.2, 1.5, .4, 1) both; filter: drop-shadow(0 0 14px rgba(var(--glow), .95)); }
+@keyframes arup { from { transform: scale(.3) rotate(-14deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.rt img[alt='아레나 코인'] { padding: 2px; }
+.arpick { max-height: 38vh; overflow-y: auto; padding: 4px 2px; }
+.arwallet { margin: 0; display: flex; justify-content: center; } .arwallet .acv { font-size: 19px; padding: 4px 16px; border-radius: 18px; background: var(--well); border: 1.5px solid var(--line); } .arwallet .acv img { width: 26px; height: 26px; }
+.row.arshop { padding-right: 9px; } .row.arshop > .ic { width: 38px; height: 38px; } .row.arshop:active:not(:disabled) { background: var(--t-reward); }
+.row.arshop.out { background: var(--off); border-color: var(--mute); box-shadow: none; color: var(--dim); } .row.arshop.out > .ic { filter: grayscale(1); opacity: .6; }
+.claim.poor { background: var(--off); border-color: var(--mute); color: var(--dim); box-shadow: none; } .arsold { flex: none; padding: 0 10px; color: var(--dim); font-size: 13.5px; }
+.row.arrk, .row.arrew, .row.arlog { min-height: 54px; gap: 8px; } .row.arrk > .ic { width: 30px; height: 30px; }
+.arrk .pl { flex: none; width: 30px; text-align: center; font-size: 15px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.arrk .arfaces img { width: 28px; height: 28px; } .row.arrew .rew { flex: none; }
+.kv.arbonus { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .kv.arbonus b { font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { .hero.arhero .tb, .arres.up .tb { animation: none; } }
+
 /* ───── HAPPY WORLD 공용 창 (shared/sound.js 의 소리 설정 · shared/ranking-dialog.js 의 랭킹) 을 이 게임 안에서만 크림 테마로 ─────
    두 창은 document 에 붙는 여느 DOM 이고 제 <style> 을 나중에 넣는다 → body 를 앞에 붙여 우선순위를 높인다. shared 는 고치지 않는다.
    소리 창은 var(--dim) · var(--ink) … 를 읽는데 이 게임의 --dim 은 글자색이라 가림막이 불투명해진다 → 여기서 다시 정한다 */

@@ -179,22 +179,23 @@ export function bindBattle(): void {
   for (const id of ['#order', '#allies']) $(id).onclick = (e) => { const t = (e.target as HTMLElement).closest<HTMLElement>('[data-u]'); if (t) showInfo(Number(t.dataset.u)); };
   $('#quitBtn').onclick = async () => {
     if (!playing) return;
-    if (await confirmPop('전투에서 나갈까요?', '<p>보상 없이 나가요.<br/>횟수는 줄지 않아요.</p>', '나가기')) abort ? abort() : (quitAsked = true);
+    if (await confirmPop('전투에서 나갈까요?', G.s.run?.k === 'arena' ? '<p>지금 나가면 <b>패배</b>로 처리돼요.</p>' : '<p>보상 없이 나가요.<br/>횟수는 줄지 않아요.</p>', '나가기')) abort ? abort() : (quitAsked = true);
   };
   setAuto(auto); setSpeed(speed);
 }
 let quitAsked = false;
 
-export interface FightEnd { win: boolean; kind: 'stage' | 'tower' | 'dg'; id: number; tier: number }
+/** out = 아레나 전투의 결과 (ui/arena.ts 가 결과 창을 띄운다) */
+export interface FightEnd { win: boolean; kind: 'stage' | 'tower' | 'dg' | 'arena'; id: number; tier: number; out?: Record<string, unknown> }
 /** 전투 하나: 시작 → 진행 → 결과 창. 끝나면 무엇을 했는지 돌려준다 (못 했으면 null) */
-export async function fight(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0, resume = false): Promise<FightEnd | null> {
+export async function fight(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, tier = 0, resume = false): Promise<FightEnd | null> {
   if (playing || starting) return null;
   starting = true;
   try { return await fightOnce(kind, id, tier, resume); } finally { starting = false; }
 }
 /** 시작 단추를 연달아 눌러도 전투는 하나만 (그림 모듈 · 서버 응답을 기다리는 사이) */
 let starting = false;
-async function fightOnce(kind: 'stage' | 'tower' | 'dg', id: number, tier: number, resume: boolean): Promise<FightEnd | null> {
+async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, tier: number, resume: boolean): Promise<FightEnd | null> {
   const region = kind === 'stage' ? stageRegion(id) : 0;
   if (kind === 'stage' && !resume && tier !== 1) {
     if (id % 10 === 0) await playStory((region - 1) * 3);
@@ -211,7 +212,8 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg', id: number, tier: numbe
   const f = fightOf(run);
   const b = new Battle(run.my, f.waves, run.seed, { rule: f.rule });
   const hard = kind === 'stage' && run.tier === 1;
-  const title = kind === 'stage' ? stageName(id) + ' ' + REGIONS[region - 1].name + (hard ? ' · 어려움' : '') : kind === 'tower' ? '끝없는 탑 ' + id + '층' : DG[id].name + ' ' + tier + '단계';
+  const bg = kind === 'arena' ? bgOf('tower', 1) : bgOf(kind, id);
+  const title = kind === 'arena' ? 'vs ' + (run.opp?.n ?? '상대') : kind === 'stage' ? stageName(id) + ' ' + REGIONS[region - 1].name + (hard ? ' · 어려움' : '') : kind === 'tower' ? '끝없는 탑 ' + id + '층' : DG[id].name + ' ' + tier + '단계';
   playing = true; quitAsked = false;
   document.body.classList.add('infight');
   closePop();
@@ -222,10 +224,10 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg', id: number, tier: numbe
   sfxPace(speed);
   $('#bName').textContent = title;
   // 그림을 불러오는 동안: 그 전투의 배경을 먼저 깔고, 버튼은 눌리지 않게 · 차례와 아군 줄은 바로 보이게
-  $('#stage').style.backgroundImage = `url("${bgOf(kind, id).far}")`;
+  $('#stage').style.backgroundImage = `url("${bg.far}")`;
   $('#stage').classList.add('loading');
   buttons(b, null); hud(b, title);
-  await view.begin(b, bgOf(kind, id), [...run.my.filter((x): x is NonNullable<typeof x> => !!x), ...f.waves.flat()]);
+  await view.begin(b, bg, [...run.my.filter((x): x is NonNullable<typeof x> => !!x), ...f.waves.flat()]);
   $('#stage').classList.remove('loading');
   ambient($('#stage'), kind === 'stage' ? region : kind === 'tower' ? 7 : 8);
   if (f.rule) showToast(RULE_NOTE[f.rule], 2600);
@@ -254,7 +256,7 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg', id: number, tier: numbe
   view.stop();
   sfxPace(1);
   const leave = (): void => { playing = false; hudB = null; infoOf = -1; document.body.classList.remove('infight'); $('#battle').classList.add('hidden'); view?.rest(); hudKey = ['', '']; G.d.bgm('main'); G.redraw(); };
-  if (quit) { await call('quit', [], true); leave(); return null; }
+  if (quit) { const q = await call('quit', [], true); leave(); return kind === 'arena' && q?.out.forfeit ? { win: false, kind, id, tier, out: { arena: q.out.forfeit } } : null; }
   // 결과를 보낸다 (연결이 끊기면 다시 보낼 수 있게)
   let rep = await call('finish', [inputs], true);
   while (!rep) {
@@ -270,6 +272,8 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg', id: number, tier: numbe
   const record = win && kind === 'tower' && G.s.tower.best > bestBefore;
   if (win) { flash('gold'); confetti(record || out.first || out.stars === 3 ? 'jackpot' : 'big'); if (record) { bigText('최고 ' + G.s.tower.best + '층!', 'gold high'); window.setTimeout(() => G.d.sfx('record'), 700); } }
   else if (!out.bad) shakeApp(3);
+  // 아레나: 결과 창은 아레나 화면이 띄운다 (점수 · 티어)
+  if (kind === 'arena') { leave(); return { win, kind, id, tier, out: rep.out }; }
   const nextId = kind === 'stage' && id + 1 < STAGES && (hard ? hardOpen(G.s, id + 1) : stageOpen(G.s, id + 1)) ? id + 1 : -1;
   const act = await new Promise<string>((ok) => {
     const tips = '<p><small>레벨을 올리거나, 적 속성에 강한 캐릭터로 바꿔 보세요.</small></p>';
