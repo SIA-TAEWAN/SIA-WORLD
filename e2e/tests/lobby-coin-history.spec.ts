@@ -15,8 +15,8 @@ const DAY = 86_400_000;
 
 interface Row { d: string; k: string; c: number; g?: string; n?: number; r?: string; t?: string }
 interface History { balance: number; days: number; from: string; to: string; got: number; spent: number; more: boolean; rows: Row[] }
-/** history: my_coin_history 의 대답. fail: 그 대신 서버 오류. calls: 부른 횟수 · args: 받은 인자 */
-interface Fake { history: History; fail: boolean; calls: number; args: unknown[] }
+/** history: my_coin_history 의 대답. fail: 그 대신 서버 오류. calls: 부른 횟수 · args: 받은 인자 · hold: 있으면 이것이 끝난 뒤에 대답한다 (늦게 오는 응답) */
+interface Fake { history: History; fail: boolean; calls: number; args: unknown[]; hold?: Promise<void> }
 
 /** 받은 합 · 쓴 합 · 지갑(= 받은 것 − 쓴 것, 새 계정)을 줄에서 계산해 응답을 만든다 */
 function historyOf(rows: Row[], extra: Partial<History> = {}): History {
@@ -141,6 +141,7 @@ async function openLobby(page: Page, f: Fake) {
       let args: unknown = null;
       try { args = route.request().postDataJSON(); } catch { /* 인자 없음 */ }
       f.args.push(args);
+      if (f.hold) await f.hold;
       return f.fail ? json({ code: 'P0001', message: 'boom', details: null, hint: null }, 400) : json(f.history);
     }
     return json(null);
@@ -356,5 +357,41 @@ test('코인 내역: 불러오지 못하면 알리고 다시 시도', async ({ p
   await page.keyboard.press('Escape');
   await expect(dim(page)).toBeHidden();
   await expect(openBtn(page)).toBeFocused();
+  expect(errors, '잡히지 않은 오류').toEqual([]);
+});
+
+test('코인 내역: 닫은 뒤 늦게 온 응답은 버리고, 창을 연 채 로그아웃되면 닫고 줄을 지운다', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 700 });
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e?.stack ?? e)));
+  let release = () => {};
+  const f: Fake = { history: historyOf(MIXED), fail: false, calls: 0, args: [], hold: new Promise<void>((r) => { release = r; }) };
+  await openLobby(page, f);
+
+  // ① 응답이 오기 전에 닫는다 → 늦게 온 응답이 닫힌 창에 줄을 그리지 않고, 로비의 지갑 숫자도 바꾸지 않는다
+  await openBtn(page).click();
+  await expect(page.locator('#coinlog-body')).toHaveText('불러오는 중…');
+  await expect.poll(() => f.calls).toBe(1);
+  await page.keyboard.press('Escape');
+  await expect(dim(page)).toBeHidden();
+  release();
+  f.hold = undefined;
+  await page.waitForTimeout(400);
+  await expect(page.locator('#coinlog-body')).toBeEmpty();
+  await expect(page.locator('#w-coins')).toHaveText('850');
+
+  // ② 창을 연 채 로그아웃 (다른 탭에서 로그아웃된 때 · 뒤로 가기로 돌아왔더니 다른 계정일 때와 같은 정리: stopWorld → clearWallet).
+  //    로그아웃 단추는 창에 가려 손으로는 누를 수 없어 처리만 부른다 — 처리의 첫 줄이 정리라서 누른 그 자리에서 창이 닫혀 있어야 한다
+  await openBtn(page).click();
+  await expect(dialog(page).locator('.ch-day').first()).toBeVisible({ timeout: 15_000 });
+  const after = await page.evaluate(() => {
+    (document.getElementById('logout') as HTMLButtonElement).click();
+    return {
+      hidden: document.getElementById('coinlog-dim')!.classList.contains('hidden'),
+      rows: document.getElementById('coinlog-body')!.childElementCount,
+      coins: document.getElementById('w-coins')!.textContent,
+    };
+  });
+  expect(after, '앞 사람의 내역 · 지갑 숫자가 남지 않는다').toEqual({ hidden: true, rows: 0, coins: '-' });
   expect(errors, '잡히지 않은 오류').toEqual([]);
 });
