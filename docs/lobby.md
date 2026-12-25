@@ -42,6 +42,7 @@ The lobby first shows group cards (`GROUPS`); a card opens `#g=<group>` (back re
 - Players reach the card games from the separate page `cards/index.html` (`…/SIA-WORLD/cards/`, no build step, copied into `_site/` by `scripts/assemble-site.sh`). It uses the same HAPPY WORLD login and session and shows the wallet chips, 맞고 + the four casino games, the 카지노 주간리그 banner and a ranking dialog limited to the card tabs. The card games' back navigation returns to `cards/`, not to the lobby.
 - Packages, builds, tests, tables and Edge Functions are unchanged (`docs/card-games.md`).
 - A new lobby screen that lists games, rankings, rewards or events must leave hidden games out the same way; anything card-only belongs on `cards/`.
+- One screen keeps their rows but not their names: 📒 코인 내역 (below). 해피코인 earned in a hidden game is still the player's money and the list must add up to the wallet, so those rows are worded without a game (`다른 게임 N판`, `주간리그 N등 상금`).
 
 ## Fold buttons and one-time notices
 
@@ -51,12 +52,18 @@ Everything between the 공지 and the game list is folded behind three buttons (
 |---|---|---|
 | 🎁 이벤트·출석 | `#fold-event` | attendance, event / league banners, invite card (`#invite-slot`) |
 | 👥 친구 | `#fold-friend` | online list, duel card, feed (`#feed`) |
-| 🌟 해피코인 | `#fold-coin` | wallet (the count is on the button, `#fold-coins`); `#w-lock` = the new-account reward-lock notice, shown only while locked (`docs/economy.md`) |
+| 🌟 해피코인 | `#fold-coin` | wallet (the count is on the button, `#fold-coins`); `#w-lock` = the new-account reward-lock notice, shown only while locked (`docs/economy.md`); `#coinlog-btn` 📒 코인 내역 → the coin history dialog `#coinlog-dim` |
 
 - All closed on entry, one open at a time, not remembered.
 - Notices the server returns only once go to `#note-rewards` · `#note-invite` · `#note-feed`, which are never folded. A new one-time notice belongs there.
 - A card with something to claim or answer sets `data-fold-new` → pink dot on its button. `data-fold-new="once"` = only to be seen (today's attendance): the dot goes when the fold is opened.
 - `shared/rewards.js` (`mountRewards`) mounts the reward cards and notices — attendance, weekend event, 함께 이벤트, both league banners, daily-top and coin-gift notices, the three admin rows — and calls `mountDuel` last. The feed is mounted after the rewards.
+- 📒 코인 내역 (`#coinlog-btn` in the wallet pill → `#coinlog-dim`): the player's own 해피코인 history of the last 30 days, read-only (`my_coin_history()`; kinds, rules and the wording of hidden games in `docs/economy.md` 코인 내역).
+  - `shared/coin-history.js` is not imported with the page: the first press loads it with `import()`, so a fault in that file cannot stop the lobby. `historyPanel(data)` returns the element put into `#coinlog-body`; every text goes in through `textContent`.
+  - A failed load (file or RPC) shows `불러오지 못했어요` + `다시 시도`; after a failed file load the next try asks for `…?retry=N`.
+  - The dialog follows the other lobby dialogs: 닫기 · Esc · a click outside close it and focus returns to the button; logging out closes and empties it (`clearWallet`). The answer's `balance` also refreshes the wallet number.
+  - `#coinlog-dim` fixes its grid row to the screen height so the long list scrolls inside the box, and leaves room at the bottom for the ⚙️ button on narrow screens.
+  - E2E: `e2e/tests/lobby-coin-history.spec.ts` (fake session + its own Supabase answers, like `lobby-admin.spec.ts`).
 
 ## Ranking dialog (`shared/ranking-dialog.js`)
 

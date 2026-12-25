@@ -31,6 +31,7 @@ Shared functions that many game migrations redefine (as of 2026-12-24 — verify
 | `_pleague_games` · `_duel_games` | `20261224234106_sec_fruit_league.sql` |
 | `_weekend_auto_pick` | `20261224040137_weekend_skip_card_games.sql` |
 | `_ach_defs` · `_ach_stats` | `20261225041238_hive_achievements.sql` |
+| `my_coin_history` (redefined whenever a way to pay or spend 해피코인 is added — `docs/economy.md` 코인 내역) | `20261225090507_coin_history.sql` |
 | `_coin_play_ok` · `_mission_pay` · `_daily_top_games` · `_prize_min_players` | `20261217031117_coin_economy_limits.sql` |
 | `_ai_min` · `roulette_pay` · `_invite_settle` | `20261218035941_review_2026_12_18.sql` |
 | `lobby_feed` · `_pleague_stage` · `puzzle_league_start` | `20261215051434_bls.sql` |
@@ -49,6 +50,7 @@ Each game's own latest-migration map is in its `games/<folder>/CLAUDE.md`.
 - `*_finish_verified` and the save functions of `*-action` are granted to `service_role` only.
 - Never trust an id from the client for "who": use `auth.uid()`.
 - Shared economy tables: `wallets` (게임 화폐 + 해피코인 via `_grant_sia_coin`), `app_settings` (`game_open:<id>` flags, lobby caps, event / league switches), `user_sessions` (one session per account).
+- A function that changes `wallets.sia_coins` must be in the lists of `scripts/check-coin-sources.mjs` and its record table must be read by `my_coin_history` (the player's coin history); `scripts/check-shared.sh` fails otherwise (`docs/economy.md` 코인 내역).
 - A new game inserts its `game_open:<id>` row, and every start / join / resume RPC calls `_require_open('<id>')` first (`189_require_open.sql`; check `scripts/pg-require-open.ts`).
 - Rule numbers are not copied into SQL — only a rules version number (`docs/new-game.md`). The documented exceptions keep small mirrored lists and a check script that compares them (e.g. `scripts/pg-hduel.ts`, `scripts/pg-nickname-words.ts`).
 - **Rankings leave admins out** (`20261210133708_ranking_no_admin.sql`, check `scripts/pg-ranking-no-admin.ts`): ranking views / functions join `public.rank_profiles` (= `profiles` where not `is_admin`, no client access) instead of `profiles`; tank boards read the views `tank_points_ranking` · `tank_target_ranking`; `_ach_firsts` gives admins 0. A new ranking joins `rank_profiles` too.
@@ -65,7 +67,7 @@ Migrations are checked in a real Postgres (PGlite) by scripts, run from the repo
 node --experimental-strip-types scripts/pg-<topic>.ts <pglite folder>
 ```
 
-- Site-wide: `scripts/pg-*.ts` — admin-ops · ai-bankroll · auto-close · character-delete · coin-gift · coin-limits · community-event · duel · feed · hive-ach · invite · knights-coin · league · lock-notice · missions · nickname-words · puzzle-league · ranking-no-admin · require-open · reward-lock · sec-accounts · signup-guard · survival-defense-coin · weekend-ach, and the game ones kept at the root: ace3d · hduel · hsummon · idle · ov-fun.
+- Site-wide: `scripts/pg-*.ts` — admin-ops · ai-bankroll · auto-close · character-delete · coin-gift · coin-history · coin-limits · community-event · duel · feed · hive-ach · invite · knights-coin · league · lock-notice · missions · nickname-words · puzzle-league · ranking-no-admin · require-open · reward-lock · sec-accounts · signup-guard · survival-defense-coin · weekend-ach, and the game ones kept at the root: ace3d · hduel · hsummon · idle · ov-fun.
 - Per game: `games/<folder>/scripts/pg-check.ts` (or `pg-action-check.ts` for the `*-action` games); how to run them is in that game's `CLAUDE.md`.
 - A check that signs users up should back-date `profiles.created_at`, or the new-account reward lock applies (`scripts/pg-weekend-ach.ts` shows how) — locked accounts get no attendance / event coins, no per-play coin of the games the server does not re-play, and no ranking prize.
 

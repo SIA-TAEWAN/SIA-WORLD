@@ -14,6 +14,8 @@ node scripts/check-webp.mjs
 node scripts/check-globs.mjs
 # 마이그레이션 파일 이름 (시각 이름 · 같은 판본 두 개 없음)
 node scripts/check-migrations.mjs
+# 해피코인 지급 경로: 지갑의 해피코인을 바꾸는 함수가 '코인 내역'(my_coin_history · shared/coin-history.js)의 목록과 같은지 (새 지급 경로가 내역에서 빠지지 않게)
+node scripts/check-coin-sources.mjs
 grep -q "__SW_VERSION__" sw.js || { echo 'sw.js 에 판본 자리(__SW_VERSION__)가 없어요'; exit 1; }
 node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest','utf8'))"
 # index.html · cards/index.html (카드 페이지) 의 인라인 스크립트를 꺼내 파일로 쓰고 각각 node --check (type=module 은 .mjs)
