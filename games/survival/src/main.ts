@@ -112,11 +112,10 @@ async function start() {
   // 🎯 오늘의 미션: 메인 카드에 쓸 값을 미리 받아 둔다 (못 받으면 카드를 숨긴다)
   if (api) loadMissions();
   // 프로필(엽전·강화·해금·도감)은 접속 인원 확인(채널 입장 + 잠깐 기다림)과 함께 읽는다 (차례로 하면 그만큼 첫 화면이 늦다).
-  // 지난번에 올리지 못한 판 결과가 있으면 먼저 다시 보낸다
+  // 정원 확인 전에는 읽기만 한다 — 지난번에 올리지 못한 판 결과는 들어온 것이 확인된 뒤에 보낸다 (못 들어온 사람의 결과를 올리지 않게)
   const profileTask = (async () => {
     if (!api) throw new Error('no api');
-    const sent = await api.resend().catch(() => 0);
-    return { sent, profile: await api.loadProfile() };
+    return api.loadProfile();
   })();
   profileTask.catch(() => undefined); // 정원이 차서 끝날 때 처리되지 않은 실패로 남지 않게
   if (api) {
@@ -142,10 +141,15 @@ async function start() {
   }
   // 프로필을 못 읽으면 처음 상태로 플레이는 할 수 있다 (그 판은 기록되지 않는다)
   try {
-    const { sent, profile } = await profileTask;
-    setProfile(profile);
+    setProfile(await profileTask);
     profileOk = true;
-    if (sent > 0) toast(`지난번에 올리지 못한 결과 ${sent}판을 올렸어요`, 3200);
+    // 올린 판마다 서버가 돌려준 새 프로필은 api.onProfile(setProfile)로 들어온다 — 그래서 읽은 프로필을 먼저 넣고 보낸다
+    // 첫 화면은 기다리지 않는다 (보관한 판마다 왕복 한 번). 올린 판이 있으면 미션 카드도 다시 읽는다
+    void api?.resend().catch(() => 0).then((sent) => {
+      if (sent <= 0) return;
+      toast(`지난번에 올리지 못한 결과 ${sent}판을 올렸어요`, 3200);
+      loadMissions();
+    });
   } catch {
     toast('서버에 연결하지 못했어요. 지금은 기록되지 않아요', 3600);
   }

@@ -9,7 +9,7 @@ const esc = (/** @type {string} */ s) => s.replace(/[&<>"]/g, (c) => /** @type {
 
 /**
  * @typedef {{ id: string, tier: 0 | 1 | 2, stat: string, need: number, have: number, done: boolean }} MissionRow
- * @typedef {{ day: string, list: MissionRow[], bonus: boolean, coins: number, gained: number, newly: string[], capped?: boolean }} MissionView
+ * @typedef {{ day: string, list: MissionRow[], bonus: boolean, coins: number, gained: number, newly: string[], capped?: boolean, locked?: boolean }} MissionView
  */
 
 /**
@@ -35,6 +35,12 @@ function row(m, text, fresh, reward) {
 const MISSION_DAY_CAP = 150;
 
 /**
+ * 새 계정 보상 잠금 안내: 서버가 locked: true 를 준 게임(서바이벌 · 디펜스 — SQL _mission_add · mission_today)의 카드 아래 한 줄.
+ * 3일 · 10판은 SQL _reward_lock 과 같다. 자세한 안내는 로비 🌟 해피코인 칸 (shared/attendance.js rewardLockNotice)
+ */
+export const MISSION_LOCK_TEXT = '🔒 새 계정 보상 잠금 중에는 이 게임의 미션 코인을 받지 못해요. 가입 3일이 지나고 10판을 끝내면 풀려요 (이 게임의 판은 세지 않아요)';
+
+/**
  * 미션 카드 HTML. compact = 결과 창 (제목 줄 작게, 위에 점선).
  * @param {MissionView} v
  * @param {(m: MissionRow) => string} text 미션 글
@@ -52,7 +58,8 @@ export function missionsHtml(v, text, opt = {}) {
   return `<div class="sia-missions${opt.compact ? ' compact' : ''}">
     <div class="mhead"><b>🎯 오늘의 미션</b><small>하나에 🪙${reward}</small></div>
     <ul>${v.list.map((m) => row(m, text, v.newly.includes(m.id), reward)).join('')}</ul>
-    ${gained}<div class="mfoot${v.bonus ? ' all' : ''}">${foot}</div>
+    ${gained}<div class="mfoot${v.bonus ? ' all' : ''}">${foot}</div>${v.locked ? `
+    <div class="mlock">${MISSION_LOCK_TEXT}</div>` : ''}
   </div>`;
 }
 
@@ -130,6 +137,7 @@ const CSS = `
 .sia-missions .mnum{grid-area:num;font-size:var(--fs-small,12px);color:var(--ink-soft);white-space:nowrap;min-width:64px;text-align:right}
 .sia-missions .mfoot{font-size:13px;color:var(--ink-soft);text-align:center;margin-top:6px}
 .sia-missions .mfoot.all{color:var(--win)}
+.sia-missions .mlock{font-size:var(--fs-small,12px);line-height:1.35;color:var(--ink-soft);text-align:center;margin-top:6px;word-break:keep-all}
 .sia-missions .mgain{font-size:15px;color:var(--primary-deep);text-align:center;margin-top:6px}
 .sia-missions.compact{margin-top:10px;padding-top:8px;border-top:2px dashed var(--line-soft)}
 .sia-missions.compact .mhead b{font-size:16px}

@@ -45,6 +45,12 @@ export const ensureWallet = () => call('ensure_wallet');
  */
 export const claimAttendance = () => call('claim_attendance');
 
+/**
+ * 내 새 계정 보상 잠금 (SQL my_reward_lock): 잠겨 있으면 { plays, needPlays, needDays, unlockAt }, 아니면 null.
+ * 로비 🌟 해피코인 칸의 안내 글은 shared/attendance.js rewardLockNotice
+ */
+export const myRewardLock = () => call('my_reward_lock');
+
 /** 출석하는 날마다 주는 해피코인 (SQL _attendance_daily_coins 와 같다) */
 export const ATTEND_DAILY_COINS = 10;
 /** 연속 출석 7일째 · 14일째 … 에 더 주는 해피코인 */

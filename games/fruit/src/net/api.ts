@@ -130,6 +130,8 @@ export interface MissionView {
   melonGained: number;
   /** 오늘 미션 코인 상한(모든 게임 합쳐 150)에 걸려 이번 보상을 다 받지 못했다 */
   capped?: boolean;
+  /** 새 계정 보상 잠금 동안이라 미션 · 수박 팡 코인이 0 이다 (SQL _fruit_mission_add 가 판 끝에 준다) */
+  locked?: boolean;
 }
 /** 테마: 산 것 · 지금 쓰는 것 ('basic' 은 누구나) */
 export interface ThemeInfo { owned: string[]; current: string; price: number; siaCoins: number }
@@ -365,6 +367,7 @@ export function normalizeMissions(d: unknown): MissionView | null {
     newly: Array.isArray(o.newly) ? o.newly.filter((v): v is string => typeof v === 'string') : [],
     melons: Math.max(0, num(o.melons)), melonMax: num(o.melonMax, MELON_MAX), melonCoin: num(o.melonCoin, MELON_COIN), melonGained: Math.max(0, num(o.melonGained)),
     ...(o.capped === true ? { capped: true } : {}),
+    ...(o.locked === true ? { locked: true } : {}),
   };
 }
 /** 퍼즐 주간리그 상태: 이번 주 게임이 game 이고 켜져 있을 때만 */
