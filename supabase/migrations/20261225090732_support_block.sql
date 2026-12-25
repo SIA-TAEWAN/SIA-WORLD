@@ -22,9 +22,10 @@
 --       제한: 하루(KST) 5건 · 직전 글과 30초 간격 · 같은 대상 신고는 하루 1건.
 --       오류: 'need login' · 'bad kind' · 'bad body' · 'bad game' · 'need target' · 'report self' · 'no user' · 'bad reason'
 --             · 'support wait' · 'already reported' · 'support limit'
---   · support_mine()   → { list: [{ id, kind, game, target_name, reason, body, at, status, reply, replied_at, unseen }], unseen }
---       내 글 30건 (답이 달렸거나 새로 쓴 것부터) + 아직 안 본 답 수. 읽기만 한다
---   · support_seen()   → 답이 달린 내 글을 본 것으로 적는다 (적은 줄 수)
+--   · support_mine()   → { list: [{ id, kind, game, target_name, reason, body, at, status, reply, replied_at, unseen }], unseen, until }
+--       내 글 30건 (답이 달렸거나 새로 쓴 것부터) + 아직 안 본 답 수 + 그 답들 가운데 가장 늦은 답의 시각(없으면 null). 읽기만 한다
+--   · support_seen(until) → { seen, unseen }   until 까지 달린 답만 본 것으로 적는다 (적은 줄 수 · 아직 남은 안 본 답 수).
+--       until 은 화면에 그린 support_mine 의 until 을 그대로 돌려준다: 읽은 뒤에 달린 답은 화면에 없으므로 본 것으로 적지 않는다
 --   · block_user(user) → { id, name, at }   자기 자신 'block self' · 없는 사람 'no user' · 100명까지 'block limit'. 이미 차단했으면 그 줄 그대로
 --       그 사람이 보낸, 내가 아직 시작하지 않은 진행 중 도전장은 이때 무효가 된다
 --   · unblock_user(user) → 풀었으면 true (차단하지 않은 사람이면 false — 오류 아님)
@@ -141,7 +142,7 @@ grant execute on function public.support_send(text, text, text, uuid, text) to a
 
 create or replace function public.support_mine() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare me uuid := auth.uid(); v_list jsonb; n int;
+declare me uuid := auth.uid(); v_list jsonb; n int; v_until timestamptz;
 begin
   if me is null then raise exception 'need login'; end if;
   select coalesce(jsonb_agg(jsonb_build_object(
@@ -155,23 +156,30 @@ begin
     from public.support_tickets x where x.user_id = me
     order by act desc, x.id desc limit 30
   ) t;
-  select count(*) into n from public.support_tickets where user_id = me and reply is not null and seen_at is null;
-  return jsonb_build_object('list', v_list, 'unseen', n);
+  -- until: 이 읽기에 보인 안 본 답 가운데 가장 늦은 것의 시각. 화면이 support_seen 에 그대로 돌려준다
+  select count(*), max(coalesce(replied_at, created_at)) into n, v_until from public.support_tickets where user_id = me and reply is not null and seen_at is null;
+  return jsonb_build_object('list', v_list, 'unseen', n, 'until', v_until);
 end $$;
 revoke all on function public.support_mine() from public, anon;
 grant execute on function public.support_mine() to authenticated;
 
-create or replace function public.support_seen() returns int
+-- p_until 까지 달린 답만 본 것으로 적는다. 화면이 목록을 읽은 뒤 · 이 함수를 부르기 전에 달린 답은 화면에 없으므로 남겨 둔다
+-- (전부 적으면 플레이어가 보지 못한 답의 '새 답' 표시가 사라진다). p_until 이 없으면 아무것도 적지 않는다
+create or replace function public.support_seen(p_until timestamptz) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare me uuid := auth.uid(); n int;
+declare me uuid := auth.uid(); n int := 0; v_left int;
 begin
   if me is null then raise exception 'need login'; end if;
-  update public.support_tickets set seen_at = now() where user_id = me and reply is not null and seen_at is null;
-  get diagnostics n = row_count;
-  return n;
+  if p_until is not null then
+    update public.support_tickets set seen_at = now()
+     where user_id = me and reply is not null and seen_at is null and coalesce(replied_at, created_at) <= p_until;
+    get diagnostics n = row_count;
+  end if;
+  select count(*) into v_left from public.support_tickets where user_id = me and reply is not null and seen_at is null;
+  return jsonb_build_object('seen', n, 'unseen', v_left);
 end $$;
-revoke all on function public.support_seen() from public, anon;
-grant execute on function public.support_seen() to authenticated;
+revoke all on function public.support_seen(timestamptz) from public, anon;
+grant execute on function public.support_seen(timestamptz) to authenticated;
 
 -- ---------- 3. 플레이어: 차단 ----------
 

@@ -1,6 +1,7 @@
 // HAPPY WORLD 차단 목록: 내가 차단한 사람을 '내 화면에서' 가린다 (계정에 저장 — 기기를 바꿔도 그대로).
 //   loadBlocks()               Promise<{ ids: Set<string>, names: Set<string> }>
-//                              계정마다 한 번 읽어 둔다. 로그인이 없거나 읽지 못하면 빈 집합 — 절대 던지지 않는다 (못 읽은 것은 다음에 다시 읽는다)
+//                              계정마다 한 번 읽어 둔다. 로그인이 없거나 읽지 못하면 빈 집합 — 절대 던지지 않는다 (못 읽은 것은 다음에 다시 읽는다).
+//                              세션을 읽지 못해 누구인지 알 수 없을 때는 지금 목록을 그대로 둔다 (비우지 않는다)
 //   isBlocked(id?, name?)      boolean (바로 답한다. 읽기 전에는 false). id 를 알면 id 로만, 모르면 닉네임으로 본다
 //   onBlocksChange(fn)         목록이 바뀔 때마다 fn() — 돌려받은 함수를 부르면 그만 듣는다
 //   blockUser(id) · unblockUser(id)   서버에 적고, 성공하면 목록을 고친 뒤 알린다. 실패하면 화면에 그대로 보여 줄 한국어 Error
@@ -44,6 +45,8 @@ let loaded = false;
 /** 읽는 중인 요청 */
 /** @type {{ uid: string, p: Promise<void> } | null} */
 let pending = null;
+/** 차단 · 풀기를 마칠 때마다 1씩 는다. 그보다 먼저 시작한 읽기의 답은 옛 모습일 수 있어 버리고 다시 읽는다 */
+let writes = 0;
 /** @type {Set<() => void>} */
 const listeners = new Set();
 
@@ -78,16 +81,22 @@ function clean(data) {
   }
   return out;
 }
-/** 지금 로그인한 사람의 id (기기에 저장된 세션을 읽는다. 없거나 못 읽으면 null) @returns {Promise<string | null>} */
+/**
+ * 지금 로그인한 사람의 id (기기에 저장된 세션을 읽는다).
+ * null = 로그인이 없다. undefined = 알 수 없다 (세션을 읽지 못했다 — 예: 만료된 토큰을 새로 받으려다 네트워크가 끊긴 순간).
+ * 둘을 가른다: '알 수 없음' 을 로그아웃으로 치면 목록이 비워져, 차단한 사람이 잠깐 다시 보인다.
+ * @returns {Promise<string | null | undefined>}
+ */
 async function sessionUid() {
   try {
-    const { data } = await supabase.auth.getSession();
+    const { data, error } = await supabase.auth.getSession();
+    if (error) return undefined;
     return data?.session?.user?.id ?? null;
   } catch {
-    return null;
+    return undefined;
   }
 }
-/** 주인이 바뀌었으면(다른 계정 · 로그아웃) 앞 사람의 목록을 버린다 */
+/** 주인이 바뀌었으면(다른 계정 · 로그아웃) 앞 사람의 목록을 버린다 @param {string | null} uid */
 function setOwner(uid) {
   if (uid === owner) return;
   owner = uid;
@@ -95,25 +104,35 @@ function setOwner(uid) {
   pending = null;
   apply([]);
 }
-/** @param {string} uid */
+/**
+ * 서버의 목록으로 바꾼다. 읽는 사이 차단 · 풀기가 끝났으면 받은 답은 그 전의 모습일 수 있으므로 버리고 다시 읽는다
+ * (느린 읽기의 답이 늦게 와서, 방금 차단한 사람이 목록에서 빠지거나 방금 푼 사람이 되살아나지 않게).
+ * @param {string} uid
+ */
 async function read(uid) {
   try {
-    const { data, error } = await supabase.rpc('my_blocks');
-    if (error || owner !== uid) return; // 못 읽었거나 그 사이 다른 계정
-    apply(clean(data));
-    loaded = true;
+    for (let tries = 0; tries < 3; tries++) {
+      const before = writes;
+      const { data, error } = await supabase.rpc('my_blocks');
+      if (error || owner !== uid) return; // 못 읽었거나 그 사이 다른 계정
+      if (before !== writes) continue;
+      apply(clean(data));
+      loaded = true;
+      return;
+    }
   } catch { /* 다음에 다시 읽는다 */ }
 }
 
 /**
  * 차단 목록을 읽어 둔다 (계정마다 한 번. fresh: true 면 다시 읽는다 — 다른 탭 · 기기에서 바꿨을 수 있을 때).
- * 로그인이 없거나 읽지 못하면 빈 집합. 절대 던지지 않는다.
+ * 로그인이 없거나 읽지 못하면 빈 집합. 절대 던지지 않는다. 세션을 읽지 못해 누구인지 모를 때는 지금 목록을 그대로 둔다.
  * @param {{ fresh?: boolean }} [opts]
  * @returns {Promise<{ ids: Set<string>, names: Set<string> }>}
  */
 export async function loadBlocks({ fresh = false } = {}) {
   try {
     const uid = await sessionUid();
+    if (uid === undefined) return view; // 누구인지 알 수 없으면 지금 목록 그대로 (다음에 다시 본다)
     setOwner(uid);
     if (!uid || (loaded && !fresh)) return view;
     if (!pending || pending.uid !== uid) {
@@ -182,6 +201,7 @@ export async function blockUser(id) {
   const uid = owner;
   const data = await call('block_user', { p_user: key });
   if (owner !== uid) return; // 기다리는 사이 다른 계정
+  writes++;
   const b = { id: key, name: typeof data?.name === 'string' ? data.name : '', at: typeof data?.at === 'string' ? data.at : new Date().toISOString() };
   apply([b, ...list.filter((x) => x.id !== key)]);
 }
@@ -194,6 +214,7 @@ export async function unblockUser(id) {
   const uid = owner;
   await call('unblock_user', { p_user: key });
   if (owner !== uid) return;
+  writes++;
   apply(list.filter((x) => x.id !== key));
 }
 

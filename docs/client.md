@@ -84,6 +84,8 @@ Tables, RPCs, limits, what a block hides and what it cannot: `docs/lobby.md` (�
 
 - `blocks.js` is the small data module (it imports only `supabase.js`):
   - `loadBlocks()` → `{ ids: Set, names: Set }` — reads `my_blocks()` once per page and account, then answers from the cache (`{ fresh: true }` reads again). **It never throws**: logged out or unreadable = empty sets.
+    - When the session itself cannot be read (an expired token that could not be refreshed) the owner is unknown and the current list is **kept** — emptying it would show every blocked person again for a moment. Only a definite other account or logout clears it.
+    - An answer of `my_blocks` that was requested before a block / unblock finished is thrown away and read again (a slow read must not bring back the person just blocked).
   - `isBlocked(id?, name?)` — synchronous, `false` until the list has loaded, so a screen need not wait for it: it draws, and redraws from `onBlocksChange(fn)` (returns the unsubscribe function; called when the list is read and after a block / unblock).
   - `blockUser(id)` / `unblockUser(id)` update the cache and notify; `openBlockList()` opens the list dialog (it fetches `support.js`).
   - Also exported: `blockedList()` · `blocksLoaded()` · `BLOCK_MAX` · `BLOCK_HIDES` (what a block hides) · `BLOCK_STOPS` (what the server refuses: 도전장) · `blockErrorText`.

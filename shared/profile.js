@@ -13,6 +13,8 @@ import { ACHIEVEMENTS, RECORDS, titleOf, checkAchievements, setTitle, setProfile
 import { SLOTS, COSMETICS, nameParts, equipped, ensureCosmeticStyle, applyLobbyStyle, loadShop, buyCosmetic, equipCosmetic } from './shop.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** 차단 안내가 뜬 뒤 이만큼 지나야 '한 번 더' 를 확인으로 친다 (두 번 두드린 것이 안내 없이 차단이 되지 않게) */
+const BLOCK_CONFIRM_MS = 500;
 const fmt = (v) => Number(v ?? 0).toLocaleString('ko-KR');
 
 // ---------- 공개 프로필 (칭호 · 꾸미기) 한 번에 받기 ----------
@@ -460,7 +462,7 @@ export function openProfile(userId, { meId = null, onEditNickname = null, tab = 
   dim.addEventListener('click', (e) => { if (e.target === dim) close(); });
   closeBtn.focus();
 
-  const st = { prof: null, list: [], shop: null, open: null, tab, picking: false, hint: '', hintBad: false, blocked: false, blockArmed: false, blockBusy: false };
+  const st = { prof: null, list: [], shop: null, open: null, tab, picking: false, hint: '', hintBad: false, blocked: false, blockArmed: false, blockArmedAt: 0, blockWait: false, blockBusy: false };
   const mine = () => !!st.prof?.me;
 
   // ----- 남의 프로필: 🚨 신고 · 🚫 차단 -----
@@ -479,16 +481,23 @@ export function openProfile(userId, { meId = null, onEditNickname = null, tab = 
   /** 차단: 처음 누르면 무엇이 가려지는지 알려 주고, 한 번 더 누르면 차단한다. 풀기는 한 번에 */
   async function toggleBlock() {
     const p = st.prof;
-    if (!p || p.me || st.blockBusy) return;
+    if (!p || p.me || st.blockBusy || st.blockWait) return;
     let m;
+    // 차단 모듈을 받는 동안의 두 번째 누름은 버린다: 둘 다 기다렸다가 차례로 이어지면 첫 누름이 '안내', 둘째가 '확인' 이 되어 안내 없이 차단된다
+    st.blockWait = true;
     try {
       m = await loadBlocksMod();
     } catch {
       return sayHead('잠시 후 다시 눌러 주세요', true);
+    } finally {
+      st.blockWait = false;
     }
     if (closed) return;
+    // 안내가 뜨자마자 이어진 누름(두 번 두드리기)도 확인으로 치지 않는다 — 안내를 볼 틈은 있어야 한다
+    if (st.blockArmed && Date.now() - st.blockArmedAt < BLOCK_CONFIRM_MS) return;
     if (!st.blocked && !st.blockArmed) {
       st.blockArmed = true;
+      st.blockArmedAt = Date.now();
       blockTimer = window.setTimeout(() => { disarmBlock(); if (dim.isConnected) { sayHead(''); paintHead(); } }, 8000);
       sayHead(`차단하면 ${m.BLOCK_HIDES}에서 이 사람이 보이지 않고, ${m.BLOCK_STOPS}. 한 번 더 누르면 차단해요`);
       return paintHead();

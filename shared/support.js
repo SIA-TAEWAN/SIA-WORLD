@@ -300,10 +300,6 @@ export function openSupport(opts = {}) {
     busy: false,
     sent: false,
   };
-  /** 읽어 둔 내 문의 (보내거나 '본 것으로' 적으면 버리고 다음에 새로 읽는다) */
-  /** @type {Promise<{ rows: any[], unseen: number }> | null} */
-  let mineP = null;
-
   // ----- 탭 -----
   const tabSend = h('button', { type: 'button', textContent: '✏️ 보내기' });
   const tabMine = h('button', { type: 'button', textContent: '📬 내 문의' });
@@ -434,7 +430,6 @@ export function openSupport(opts = {}) {
     go.disabled = false;
     if (error) return say(hint, supportErrorText(error), true);
     draft = '';
-    mineP = null; // 내 문의를 다음에 열 때 새로 읽는다
     text.value = '';
     say(hint, '');
     st.sent = true;
@@ -455,18 +450,21 @@ export function openSupport(opts = {}) {
 
   // ----- 내 문의 -----
   const mineBox = h('div', { className: 'sp-col' });
-  const fetchMine = () => {
-    if (mineP) return mineP;
-    const p = (async () => {
-      const { data, error } = await supabase.rpc('support_mine');
-      if (error) throw error;
-      const rows = Array.isArray(data?.list) ? data.list.filter((r) => r && typeof r === 'object') : [];
-      const n = Number(data?.unseen);
-      return { rows, unseen: Math.max(rows.filter((r) => r.unseen === true).length, Number.isFinite(n) && n > 0 ? Math.floor(n) : 0) };
-    })();
-    mineP = p;
-    p.catch(() => { if (mineP === p) mineP = null; }); // 못 읽은 것은 다음에 다시
-    return p;
+  /**
+   * 내 문의를 읽는다. 부를 때마다 서버에서 새로 읽는다 — 읽어 둔 것을 다시 쓰면 그 사이 달린 답이 화면에 없는 채로 '본 것' 이 된다.
+   * until: 이 읽기에 보인 안 본 답 가운데 가장 늦은 것의 시각 (서버가 준 글자 그대로 support_seen 에 돌려준다)
+   * @returns {Promise<{ rows: any[], unseen: number, until: string | null }>}
+   */
+  const fetchMine = async () => {
+    const { data, error } = await supabase.rpc('support_mine');
+    if (error) throw error;
+    const rows = Array.isArray(data?.list) ? data.list.filter((r) => r && typeof r === 'object') : [];
+    const n = Number(data?.unseen);
+    return {
+      rows,
+      unseen: Math.max(rows.filter((r) => r.unseen === true).length, Number.isFinite(n) && n > 0 ? Math.floor(n) : 0),
+      until: typeof data?.until === 'string' && data.until ? data.until : null,
+    };
   };
   function ticketEl(r) {
     const unseen = r.unseen === true;
@@ -511,17 +509,21 @@ export function openSupport(opts = {}) {
     if (my !== mineSeq || shell.isClosed()) return;
     const head = h('p', { className: 'sp-note', textContent: `최근에 보낸 글 ${SUPPORT.mine}건까지 보여요. 운영자가 답하면 여기에 보여요.` });
     mineBox.replaceChildren(head, got.rows.length ? h('ul', {}, ...got.rows.map(ticketEl)) : h('p', { className: 'sp-empty', textContent: '아직 보낸 글이 없어요' }));
-    if (got.unseen <= 0) return;
-    // 열어 봤으니 본 것으로 적는다 (이번에 보는 동안의 '새 답' 표시는 그대로 둔다)
+    if (got.unseen <= 0 || !got.until) return;
+    // 열어 봤으니 본 것으로 적는다 (이번에 보는 동안의 '새 답' 표시는 그대로 둔다).
+    // 지금 화면에 그린 답까지만: 읽은 뒤에 달린 답은 서버가 남겨 두고, 남은 수를 돌려준다 → 점과 로비 알림은 그 수를 따른다
+    let left = 0;
     try {
-      const { error } = await supabase.rpc('support_seen');
+      const { data, error } = await supabase.rpc('support_seen', { p_until: got.until });
       if (error) return;
+      const n = Number(data?.unseen);
+      left = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
     } catch {
       return;
     }
-    mineP = null;
-    setDot(false);
-    announce(0);
+    if (my !== mineSeq) return; // 그 사이 다시 읽기 시작했다 — 점은 그 읽기가 정한다
+    if (!shell.isClosed()) setDot(left > 0);
+    announce(left);
   }
 
   function show() {

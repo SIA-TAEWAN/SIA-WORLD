@@ -114,7 +114,7 @@ const ticket = async (id: number): Promise<Row> => (await q(`select * from publi
 const CALLS: [string, string, unknown[]][] = [
   ['support_send', `select public.support_send('ask', '문의 글이에요') r`, []],
   ['support_mine', `select public.support_mine() r`, []],
-  ['support_seen', `select public.support_seen() r`, []],
+  ['support_seen', `select public.support_seen(now()) r`, []],
   ['block_user', `select public.block_user($1) r`, [B]],
   ['unblock_user', `select public.unblock_user($1) r`, [B]],
   ['my_blocks', `select public.my_blocks() r`, []],
@@ -258,17 +258,27 @@ ok(done1.list.length === 1 && done1.list[0].id === r1.id && done1.list[0].seen =
 let m = await as(A, `select public.support_mine() r`);
 ok(m.unseen === 1 && m.list[0].id === r1.id && m.list[0].unseen === true && m.list[0].reply === '확인했어요. 고칠게요!' && m.list[0].status === 'done', '플레이어: 안 본 답 1 · 답이 달린 글이 맨 위');
 ok(m.list.filter((x: Row) => x.unseen).length === 1, '답이 없는 글은 unseen 이 아님');
-ok((await as(B, `select public.support_seen() r`)) === 0 && (await as(A, `select public.support_mine() r`)).unseen === 1, '남이 support_seen 을 불러도 내 것은 그대로');
-ok((await as(A, `select public.support_seen() r`)) === 1, 'support_seen → 1줄');
+// support_seen(until): 화면이 그린 답까지만 본 것으로 적는다 (until = support_mine 이 준 값 그대로)
+const SEEN = `select public.support_seen($1::timestamptz) r`;
+ok(typeof m.until === 'string' && m.until === m.list[0].replied_at, `until = 안 본 답 가운데 가장 늦은 답의 시각 (${m.until})`);
+const sb = await as(B, SEEN, [m.until]);
+ok(sb.seen === 0 && sb.unseen === 0 && (await as(A, `select public.support_mine() r`)).unseen === 1, '남이 support_seen 을 불러도 내 것은 그대로');
+const sNull = await as(A, `select public.support_seen(null) r`);
+ok(sNull.seen === 0 && sNull.unseen === 1, 'until 이 없으면 아무것도 적지 않음 (남은 수만 알려 준다)');
+const sEarly = await as(A, `select public.support_seen($1::timestamptz - interval '1 second') r`, [m.until]);
+ok(sEarly.seen === 0 && sEarly.unseen === 1, '그 시각보다 늦게 달린 답은 본 것으로 적지 않음');
+const s1 = await as(A, SEEN, [m.until]);
+ok(s1.seen === 1 && s1.unseen === 0, `support_seen(until) → 1줄, 남은 안 본 답 0 (${JSON.stringify(s1)})`);
 m = await as(A, `select public.support_mine() r`);
 ok(m.unseen === 0 && m.list.every((x: Row) => !x.unseen) && m.list[0].reply === '확인했어요. 고칠게요!', '본 뒤에는 안 본 답 0 (답은 그대로 보임)');
-ok((await as(A, `select public.support_seen() r`)) === 0, 'support_seen 을 또 불러도 0');
+ok(m.until === null, '안 본 답이 없으면 until 은 null');
+ok((await as(A, SEEN, [new Date(Date.now() + 60000).toISOString()])).seen === 0, 'support_seen 을 또 불러도 0');
 ok((await as(ADM, `select public.admin_support_list('done') r`)).list[0].seen === true, '관리자 목록에 읽음 표시');
 // 답을 고쳐 쓰면 다시 안 본 답
 await as(ADM, REPLY, [r1.id, '고쳤어요!', true]);
 m = await as(A, `select public.support_mine() r`);
 ok(m.unseen === 1 && m.list[0].reply === '고쳤어요!', '답을 새로 쓰면 다시 안 본 답');
-await as(A, `select public.support_seen() r`);
+await as(A, SEEN, [m.until]);
 // 답 없이 닫기
 await rest(C);
 for (const empty of ['', '   \n ', null]) {
@@ -288,6 +298,19 @@ const a4 = await as(ADM, REPLY, [r2.id, '', false]);
 ok(a4.status === 'open' && a4.reply === '조금 더 알려 주세요', '닫힌 글을 다시 열 수 있음');
 ok((await as(ADM, `select public.admin_support_reply($1, $2) r`, [r2.id, '기본값은 닫기'])).status === 'done', 'done 기본값은 true');
 ok((await ticket(p2.id)).target_name === '글쓴이', '답 · 닫기는 신고 당시 닉네임을 건드리지 않음');
+// 안 본 답이 둘일 때: 화면이 먼저 달린 답만 그렸다면(그 뒤에 달린 답은 읽기 뒤에 왔다) 그 답만 본 것으로 적힌다
+await as(ADM, REPLY, [r1.id, '한 번 더 고쳤어요', true]);
+// 두 답의 시각이 확실히 다르게 (같은 밀리초에 적히면 둘이 한꺼번에 적힌다)
+await q(`update public.support_tickets set replied_at = replied_at - interval '1 minute' where id = $1`, [r2.id]);
+m = await as(A, `select public.support_mine() r`);
+const tR1 = m.list.find((x: Row) => x.id === r1.id), tR2 = m.list.find((x: Row) => x.id === r2.id);
+ok(m.unseen === 2 && tR1.unseen && tR2.unseen && m.until === tR1.replied_at && Date.parse(tR2.replied_at) <= Date.parse(tR1.replied_at), '안 본 답 둘 · until 은 더 늦은 답의 시각');
+const sHalf = await as(A, SEEN, [tR2.replied_at]);
+ok(sHalf.seen === 1 && sHalf.unseen === 1, `먼저 달린 답까지만 → 1줄 적고 1줄 남음 (${JSON.stringify(sHalf)})`);
+m = await as(A, `select public.support_mine() r`);
+ok(m.unseen === 1 && m.list.find((x: Row) => x.id === r1.id).unseen === true && m.list.find((x: Row) => x.id === r2.id).unseen === false && m.until === tR1.replied_at, '남은 답은 여전히 새 답');
+const sRest = await as(A, SEEN, [m.until]);
+ok(sRest.seen === 1 && sRest.unseen === 0, '남은 답까지 보면 0');
 
 // ---------- 8. 차단 ----------
 ok(/block self/.test(await err(A, `select public.block_user($1) r`, [A])), '자기 자신 차단 → block self');

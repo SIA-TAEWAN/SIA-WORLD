@@ -127,15 +127,15 @@ Checks: `node --experimental-strip-types scripts/pg-support.ts <pglite folder>` 
 - Table `support_tickets` (RLS, no client access): `user_id` (→ `profiles`, cascade) · `kind` `ask` 문의 / `bug` 오류 제보 / `idea` 건의 / `report` 신고 · `game` (a `games.js` id, format only) · `target` (→ `profiles`, set null) + `target_name` (nickname when reported) · `reason` `chat` / `cheat` / `name` / `etc` · `body` · `status` `open` / `done` · `reply` · `replied_at` · `seen_at`.
 - Player RPCs:
   - `support_send(kind, body, game?, target?, reason?)` → `{ id }`. Limits: body 5–500 characters after trimming, **5 tickets a KST day**, **30 s** after the previous one, **one report per target per KST day**. A report needs a real target (not yourself) and a reason; other kinds drop both.
-  - `support_mine()` → `{ list, unseen }`: my last **30** tickets (latest activity first) with the reply, and how many replies I have not seen. Read only.
-  - `support_seen()` marks my answered tickets as seen (called when 내 문의 is opened).
+  - `support_mine()` → `{ list, unseen, until }`: my last **30** tickets (latest activity first) with the reply, how many replies I have not seen, and `until` — the time of the latest of those unseen replies (null when none). Read only.
+  - `support_seen(until)` → `{ seen, unseen }`: marks as seen only the replies written **up to `until`** and returns how many are still unseen. The screen passes back the `until` of the list it has just drawn, so a reply that arrived after that read keeps its dot instead of being marked without ever being shown. 내 문의 reads the list again every time it is shown (no cache) for the same reason.
   - Error words (the screen turns them into Korean, `supportErrorText`): `need login` · `bad kind` · `bad body` · `bad game` · `need target` · `report self` · `no user` · `bad reason` · `support wait` · `already reported` · `support limit`.
 - Admin RPCs (same admin check as `admin_pvp_disputes`; `not admin`):
   - `admin_support_list(status = 'open' | 'done', limit = 50, max 100)` → `{ list, open }`: open tickets oldest first, closed ones latest reply first; each row has the writer's nickname, and for a report the target's current nickname, the nickname when reported (`target_was`) and how many reports / distinct reporters that target got in the last **30 days**.
   - `admin_support_reply(id, reply, done = true)`: reply 1–500 characters, or empty to close without a reply; `done = false` keeps / reopens it (no button for that yet). A new reply clears `seen_at`. Errors `bad status` · `bad reply` · `no ticket`.
 - **A report is only information for the operator.** No function here sanctions anyone, and the server stores no chat — so the report form asks the player to write what happened.
 - `openSupport({ kind?, target?: { id, name }, game?, tab? })`: tabs ✏️ 보내기 / 📬 내 문의. Without a `target` a report finds the player by exact nickname (`get_public_profiles`); with one it cannot be changed. The game list is the open games of `VISIBLE_GAMES` (so 맞고 · 카지노 never appear in the main lobby) plus the game the caller passed.
-- Unseen reply: the lobby reads `support_mine().unseen` on entry → pink dot on 📮 문의 · 신고 and a notice in `#note-support` with '답 보기'. Both go away when 내 문의 is opened (`support_seen`); `support.js` tells the lobby through the window event `sia:support` (`detail.unseen`).
+- Unseen reply: the lobby reads `support_mine().unseen` on entry → pink dot on 📮 문의 · 신고 and a notice in `#note-support` with '답 보기'. Both follow the count `support_seen` returns after 내 문의 is opened (normally 0); `support.js` tells the lobby through the window event `sia:support` (`detail.unseen`).
 - Admin screen (`mountSupportAdmin`): 열린 글 N / 닫힌 글 보기 / 다시 불러오기; '답 보내기' and '답 없이 닫기' need a second press ('한 번 더', 8 s — the rule of the other admin rows). A ticket closed without a reply shows the player '확인 완료'.
 
 ### 차단 (blocks)
@@ -175,12 +175,14 @@ if (isBlocked(senderId, senderName)) return;     // when drawing; false until lo
 const off = onBlocksChange(() => redraw());      // list read, or block / unblock — redraw only, do not refetch
 ```
 
-`blockUser(id)` / `unblockUser(id)` update the cache and notify; they reject with a Korean message ready to show. `BLOCK_HIDES` (what gets hidden) and `BLOCK_STOPS` (what the server refuses) are the wording the profile dialog and the block list show — update them (and the lists above) when a new place starts filtering or a new server rule is added.
+`blockUser(id)` / `unblockUser(id)` update the cache and notify; they reject with a Korean message ready to show. In the profile dialog a block needs a second press at least 0.5 s after the explanation appeared (`BLOCK_CONFIRM_MS` in `profile.js`), so a double tap only shows the explanation. `BLOCK_HIDES` (what gets hidden) and `BLOCK_STOPS` (what the server refuses) are the wording the profile dialog and the block list show — update them (and the lists above) when a new place starts filtering or a new server rule is added.
 
 ### Retention
 
 No automatic deletion. Deleting a character removes that player's tickets and block rows (cascade). When a **reported** player's character is deleted, the ticket stays but `target` and `target_name` are cleared (trigger `support_tickets_target_gone`); a nickname typed inside a body cannot be cleaned.
 How long tickets are kept is the owner's decision and belongs in the 개인정보 처리방침 text; until that is decided nothing is deleted and no screen states a period.
+
+**Deleting a character also lifts every block against that player and unlinks the reports about them** (the `blocked` side cascades too; character deletion wipes everything keyed to the player by design — `docs/sql-conventions.md` 캐릭터 삭제). With the same login and a new character they show up again for the people who had blocked them, and the report count in the admin list starts from 0. Today only an admin deletes characters (self-deletion is off), so this is the operator's own action; **before switching self-deletion back on**, decide whether blocks and report links should follow the login instead — otherwise deleting the character is a way out of both.
 
 ## 이용약관 · 개인정보 처리방침 (legal pages)
 

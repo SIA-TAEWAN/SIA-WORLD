@@ -36,6 +36,8 @@ interface Fake {
   open: string[];
   duels: unknown; duelNotices: unknown[]; duelUsers: unknown[]; feed: unknown[]; reacts: unknown[];
   calls: { name: string; args: any }[]; fail: Record<string, string>;
+  /** support_mine 의 답을 만든 바로 뒤에 한 번 부른다 (읽기와 '본 것으로 적기' 사이에 답이 달리는 경우를 만든다) */
+  onMine?: () => void;
 }
 function fakeServer(over: Partial<Fake> = {}): Fake {
   return {
@@ -89,12 +91,18 @@ function answer(f: Fake, name: string, a: any): { data?: unknown; error?: string
       id: t.id, kind: t.kind, game: t.game, target_name: t.target_name, reason: t.reason, body: t.body, at: iso(t.at), status: t.status,
       reply: t.reply, replied_at: at(t.replied_at), unseen: t.reply != null && t.seen_at == null,
     }));
-    return { data: { list, unseen: f.tickets.filter((t) => t.user === f.me && t.reply != null && t.seen_at == null).length } };
+    const fresh = f.tickets.filter((t) => t.user === f.me && t.reply != null && t.seen_at == null);
+    const data = { list, unseen: fresh.length, until: fresh.length ? iso(Math.max(...fresh.map((t) => t.replied_at ?? t.at))) : null };
+    f.onMine?.();
+    return { data };
   }
+  // until 까지 달린 답만 본 것으로 적는다 (20261225090732_support_block.sql support_seen)
   if (name === 'support_seen') {
-    const rows = f.tickets.filter((t) => t.user === f.me && t.reply != null && t.seen_at == null);
+    const until = typeof a.p_until === 'string' ? Date.parse(a.p_until) : NaN;
+    const fresh = () => f.tickets.filter((t) => t.user === f.me && t.reply != null && t.seen_at == null);
+    const rows = Number.isFinite(until) ? fresh().filter((t) => (t.replied_at ?? t.at) <= until) : [];
     for (const t of rows) t.seen_at = now;
-    return { data: rows.length };
+    return { data: { seen: rows.length, unseen: fresh().length } };
   }
   if (name === 'my_blocks') return { data: f.blocks.map((b) => ({ id: b.id, name: f.users[b.id] ?? '', at: iso(b.at) })) };
   if (name === 'block_user') {
@@ -715,13 +723,23 @@ for (const [w, hgt] of VIEWS) {
     await expectNoOverflow(page, prof);
     await shot(page, 'p1-profile');
 
-    // 차단: 무엇이 가려지는지 알려 주고, 한 번 더 눌러야 차단한다
-    await block.click();
+    // 차단: 무엇이 가려지는지 알려 주고, 한 번 더 눌러야 차단한다.
+    // 두 번 두드려도(같은 순간의 누름 둘), 안내가 뜨자마자 또 눌러도 안내만 뜬다 — 안내를 볼 틈 없이 차단되지 않는다
+    await prof.evaluate(async (root) => {
+      const btn = () => root.querySelector<HTMLElement>('.pf-acts [data-act="block"]')!; // 다시 그릴 때마다 새 단추다
+      btn().click();
+      btn().click();
+      for (let i = 0; i < 400 && btn().textContent !== '한 번 더'; i++) await new Promise((r) => setTimeout(r, 5));
+      btn().click();
+    });
     await expect(headHint).toHaveText('차단하면 로비의 접속 중 목록 · 받은 도전장 · 친구 소식에서 이 사람이 보이지 않고, 서로 도전장을 보낼 수 없어요. 한 번 더 누르면 차단해요');
     await expect(block).toHaveText('한 번 더');
-    expect(callsOf(f, 'block_user')).toEqual([]);
+    await page.waitForTimeout(150);
+    expect(callsOf(f, 'block_user'), '두 번 두드리기 · 안내 직후의 누름으로는 차단되지 않는다').toEqual([]);
+    await expect(block).toHaveText('한 번 더');
     await expectNoOverflow(page, prof);
     await shot(page, 'p2-confirm');
+    await page.waitForTimeout(450); // 안내가 뜨고 0.5초가 지난 뒤의 누름만 확인으로 친다
     await block.click();
     await expect(block).toHaveText('차단 풀기');
     await expect(headHint).toContainText('차단했어요');
@@ -831,4 +849,111 @@ test('사람이 바뀌는 신호(sia:user-gone)를 받으면 차단 목록 창�
   await expect(blockDlg(page)).toHaveCount(0);
   await page.locator('#support-btn').click();
   await expect(supportDlg(page).getByLabel('보낼 글')).toHaveValue('');
+});
+
+test('내 문의: 창을 연 뒤에 달린 답도 보이고, 화면에 그리지 못한 답은 본 것으로 적지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 700 });
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e?.stack ?? e)));
+  const now = Date.now();
+  const f = fakeServer({
+    nextId: 4,
+    tickets: [
+      ticket({ id: 1, user: ME, kind: 'bug', body: '첫 번째 글이에요', at: now - 3 * DAY, status: 'done', reply: '첫 번째 답이에요', replied_at: now - HOUR }),
+      ticket({ id: 2, user: ME, kind: 'ask', body: '두 번째 글이에요', at: now - 2 * DAY }),
+      ticket({ id: 3, user: ME, kind: 'idea', body: '세 번째 글이에요', at: now - DAY }),
+    ],
+  });
+  await openLobby(page, f);
+  const btn = page.locator('#support-btn');
+  await expect(btn).toHaveClass(/new/);
+  await btn.click();
+  const dlg = supportDlg(page);
+  const tab = dlg.getByRole('tab', { name: '내 문의' });
+  await expect(tab).toHaveClass(/new/); // 보내기 탭으로 열려도 안 본 답이 있으면 점 (여기서 목록을 한 번 읽었다)
+  const reads = callsOf(f, 'support_mine').length;
+
+  // 창을 열어 둔 사이 운영자가 두 번째 글에 답했다 → 내 문의를 열면 새로 읽으므로 그 답도 보인다
+  Object.assign(f.tickets[1], { reply: '두 번째 답이에요', replied_at: Date.now(), status: 'done' });
+  // 그리고 목록을 읽은 바로 뒤 · 본 것으로 적기 전에 세 번째 글에도 답이 달렸다 → 화면에 없는 답이다
+  f.onMine = () => { f.onMine = undefined; Object.assign(f.tickets[2], { reply: '세 번째 답이에요', replied_at: Date.now() + 1000, status: 'done' }); };
+  await tab.click();
+  await expect(dlg.locator('.sp-ticket.new')).toHaveCount(2);
+  await expect(dlg.locator('.sp-ticket.new').filter({ hasText: '두 번째 답이에요' })).toHaveCount(1);
+  await expect(dlg).not.toContainText('세 번째 답이에요');
+  expect(callsOf(f, 'support_mine').length, '내 문의를 열 때 새로 읽는다').toBe(reads + 1);
+  await expect.poll(() => callsOf(f, 'support_seen').length).toBe(1);
+  // 화면에 그린 답까지만 본 것으로: 세 번째 답은 남고, 탭의 점 · 로비의 점과 알림도 남는다
+  expect(callsOf(f, 'support_seen')[0]).toEqual({ p_until: iso(f.tickets[1].replied_at!) });
+  expect(f.tickets.map((t) => t.seen_at != null), '본 것으로 적힌 글').toEqual([true, true, false]);
+  await expect(tab).toHaveClass(/new/);
+  await expect(btn).toHaveClass(/new/);
+  await expect(page.locator('#note-support')).toContainText('보낸 문의에 운영자의 답이 왔어요');
+
+  // 탭을 다시 누르면 새로 읽어 그 답을 보여 주고, 그제야 점이 사라진다
+  await tab.click();
+  await expect(dlg.locator('.sp-ticket.new')).toHaveCount(1);
+  await expect(dlg.locator('.sp-ticket.new')).toContainText('세 번째 답이에요');
+  await expect.poll(() => callsOf(f, 'support_seen').length).toBe(2);
+  await expect(tab).not.toHaveClass(/new/);
+  await expect(btn).not.toHaveClass(/new/);
+  await expect(page.locator('#note-support')).toBeEmpty();
+  expect(errors, '잡히지 않은 오류').toEqual([]);
+});
+
+test('차단 목록(shared/blocks.js): 늦게 온 읽기의 답이 방금 한 차단을 덮지 않고, 세션을 못 읽은 순간에 목록을 비우지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 700 });
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e?.stack ?? e)));
+  const f = fakeServer({ blocks: [{ id: BAD, at: Date.now() - DAY }] });
+  await openLobby(page, f);
+  await page.waitForFunction(async () => (await import(new URL('shared/blocks.js', document.baseURI).href)).blocksLoaded());
+
+  // 1. 다시 읽기(my_blocks)의 답을 붙잡아 둔다: 요청이 온 순간의 목록을 나중에 돌려준다 (느린 연결에서 옛 모습이 늦게 오는 경우)
+  let release = () => {};
+  const held = new Promise<void>((r) => { release = r; });
+  let hold = true;
+  await page.route(/supabase\.co\/rest\/v1\/rpc\/my_blocks$/, async (route) => {
+    const snap = f.blocks.map((b) => ({ id: b.id, name: f.users[b.id] ?? '', at: iso(b.at) }));
+    f.calls.push({ name: 'my_blocks', args: {} });
+    if (hold) { hold = false; await held; }
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(snap) });
+  });
+  await page.exposeFunction('releaseBlocks', () => release());
+  const before = callsOf(f, 'my_blocks').length;
+  const r1 = await page.evaluate(async ([bad, pal]) => {
+    const m = await import(new URL('shared/blocks.js', document.baseURI).href);
+    const reading = m.loadBlocks({ fresh: true }); // 느린 읽기 (답은 붙잡혀 있다)
+    await new Promise((r) => setTimeout(r, 100));
+    await m.blockUser(pal); // 그 사이 차단 — 서버에 적혔다
+    const mid = m.isBlocked(pal);
+    await (window as unknown as { releaseBlocks: () => Promise<void> }).releaseBlocks(); // 이제 옛 모습(착한이 없음)이 도착한다
+    await reading;
+    return { mid, pal: m.isBlocked(pal), bad: m.isBlocked(bad), n: m.blockedList().length };
+  }, [BAD, PAL]);
+  expect(r1, '방금 차단한 사람이 되살아나지 않는다').toEqual({ mid: true, pal: true, bad: true, n: 2 });
+  expect(callsOf(f, 'my_blocks').length - before, '옛 답은 버리고 한 번 더 읽는다').toBe(2);
+
+  // 2. 세션을 읽지 못한 순간(만료된 토큰을 새로 받지 못함)에는 누구인지 알 수 없다 → 목록 그대로. 로그인이 없다고 확실히 답하면 비운다
+  const r2 = await page.evaluate(async ([bad]) => {
+    const m = await import(new URL('shared/blocks.js', document.baseURI).href);
+    const { supabase } = await import(new URL('shared/supabase.js', document.baseURI).href);
+    const real = supabase.auth.getSession;
+    let changed = 0;
+    const off = m.onBlocksChange(() => { changed++; });
+    supabase.auth.getSession = async () => ({ data: { session: null }, error: new Error('refresh failed') });
+    await m.loadBlocks({ fresh: true });
+    const unknown = { blocked: m.isBlocked(bad), n: m.blockedList().length, changed };
+    supabase.auth.getSession = async () => ({ data: { session: null }, error: null });
+    await m.loadBlocks({ fresh: true });
+    const out = { blocked: m.isBlocked(bad), n: m.blockedList().length };
+    supabase.auth.getSession = real;
+    await m.loadBlocks({ fresh: true });
+    off();
+    return { unknown, out, back: { blocked: m.isBlocked(bad), n: m.blockedList().length } };
+  }, [BAD]);
+  expect(r2.unknown, '세션을 못 읽은 순간: 목록 그대로').toEqual({ blocked: true, n: 2, changed: 0 });
+  expect(r2.out, '로그인이 없으면 비운다').toEqual({ blocked: false, n: 0 });
+  expect(r2.back, '다시 로그인한 사람의 목록을 읽는다').toEqual({ blocked: true, n: 2 });
+  expect(errors, '잡히지 않은 오류').toEqual([]);
 });
