@@ -67,7 +67,7 @@ export function flyTo(target: Element | null, img: string, n = 5, from: { x: num
 }
 
 /** 전투 배경에 떠다니는 입자: 지역마다 다른 것 (초원 꽃잎 · 설산 눈 · 화산 불티 …). 한 화면 14개까지 */
-const AMBIENT: Record<number, string> = { 1: 'petal', 2: 'leaf', 3: 'drip', 4: 'sand', 5: 'snow', 6: 'ember', 7: 'star' };
+const AMBIENT: Record<number, string> = { 1: 'petal', 2: 'leaf', 3: 'drip', 4: 'sand', 5: 'snow', 6: 'ember', 7: 'star', 8: 'sand' };
 export function ambient(host: HTMLElement, region: number): void {
   host.querySelector('.amb')?.remove();
   const kind = AMBIENT[region];

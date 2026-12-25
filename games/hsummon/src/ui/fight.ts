@@ -9,6 +9,7 @@ import { SETTINGS } from '../settings';
 import { ambient, bigText, confetti, shakeApp } from './fx';
 import { STORY } from './story';
 import { sfxPace, starSfx } from '../sfx';
+import { showCutin } from './cutin';
 
 let view: BattleView | null = null;
 /** 전투 그림 (Phaser) 은 처음 화면에 넣지 않고 따로 받는다: 메뉴가 먼저 뜬다. warmBattle 이 한가할 때 미리 받아 둔다 */
@@ -48,10 +49,10 @@ export function playStory(i: number, force = false): Promise<void> {
 function cutin(u: BU, name: string): Promise<void> {
   const el = $('#cutin');
   if (calm() || !SETTINGS.cutin || speed >= 3) return Promise.resolve();
-  el.innerHTML = `<div class="band ${u.side ? 'foe' : ''}"><img alt="" src="${faceOf(u.c, Math.min(u.st, 4))}" /><b>${esc(name)}</b></div>`;
+  showCutin(el, u, name, 680 / speed);
   el.classList.remove('hidden');
   G.d.sfx(u.side ? 'ult_boss' : 'ult_cutin');
-  return new Promise((ok) => window.setTimeout(() => { el.classList.add('hidden'); ok(); }, 620 / speed));
+  return new Promise((ok) => window.setTimeout(() => { el.classList.add('hidden'); ok(); }, 680 / speed));
 }
 
 function hud(b: Battle, title: string): void {
@@ -226,7 +227,7 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg', id: number, tier: numbe
   buttons(b, null); hud(b, title);
   await view.begin(b, bgOf(kind, id), [...run.my.filter((x): x is NonNullable<typeof x> => !!x), ...f.waves.flat()]);
   $('#stage').classList.remove('loading');
-  ambient($('#stage'), kind === 'stage' ? region : kind === 'tower' ? 7 : 0);
+  ambient($('#stage'), kind === 'stage' ? region : kind === 'tower' ? 7 : 8);
   if (f.rule) showToast(RULE_NOTE[f.rule], 2600);
   const inputs: [number, number][] = [];
   let quit = false;
