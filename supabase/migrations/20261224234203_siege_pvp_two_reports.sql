@@ -17,6 +17,12 @@
 --       한 사람이 처음과 다른 결과를 또 보내면 'disputed'.
 --   · 밴(빠른 대전)은 기기끼리 정하므로 보고의 한 부분으로 본다: 두 보고의 밴이 다르면 'disputed'.
 --   · 다시 돌린 판 길이(틱 ÷ tps 초)가 손님이 들어온 뒤 흐른 시간보다 길면 'too fast' (만들어 낸 긴 판).
+--   · 두 사람 중 하나의 보고가 틀리면(입력 목록 · 밴 · 흐른 시간보다 긴 판) siege-finish 가 그 사람의 무효로 남긴다:
+--     상대 기기가 입력을 쏟아부어 내 목록이 서버 한도를 넘게 만든 뒤 혼자 '이겼다'를 보내는 길을 막는다.
+--     기다리는 보고는 기록되기 전이면 언제든 (15분이 지났어도 settle 이 돌기 전이면) 무효 · 다른 결과가 오는 순간 disputed.
+--   · 같은 두 사람의 빠른 대전은 하루(한국 날짜) rated_pair_day 판까지만 Elo · 승패에 센다 (둘이 짜고 바로 항복을 되풀이해 점수를 옮기는 것 막기).
+--     그 뒤 판도 엽전 · 해피코인 · 미션 · 다시 보기는 그대로 (deltas 의 rated = false, delta 0).
+--   · 한 호출(트랜잭션)은 판을 하나만 기록한다 — 판마다 두 사람의 줄을 잠그므로 여러 판을 이어 잠그면 서로 물릴 수 있다.
 --   · 30초(600틱) 안에 항복한 판의 규칙은 그대로 (20261216102227): 엽전 · 해피코인은 없고 승패 · Elo 는 남긴다 — 다만 위 방식으로 확인된 판만.
 --
 -- 숫자: pending_min 3 (시아대전과 같다). settle_min 15 — 한 판은 길어야 4800틱 = 4분, 밴 단계 10초 남짓,
@@ -49,6 +55,8 @@ language sql immutable as $$
     when 'pending_min' then 3
     when 'settle_min' then 15
     when 'early_ticks' then 600
+    -- 같은 두 사람의 빠른 대전 중 하루에 Elo · 승패로 세는 판 수
+    when 'rated_pair_day' then 10
   end
 $$;
 revoke all on function public._siege_pvp_const(text) from public, anon, authenticated;
@@ -152,7 +160,7 @@ language plpgsql security definer set search_path = public as $$
 declare
   m public.siege_matches; k jsonb := public._siege_const(); e jsonb := k->'econ'; x jsonb; res jsonb; st jsonb;
   w int; ra int; rb int; d int := 0; s numeric; c0 int; c1 int; g0 boolean; g1 boolean; h text;
-  quick boolean; early boolean; v_m0 jsonb; v_m1 jsonb; v_in jsonb;
+  quick boolean; rated boolean; early boolean; v_m0 jsonb; v_m1 jsonb; v_in jsonb;
 begin
   select * into m from public.siege_matches where id = p_match;
   x := coalesce(p_data, m.claim);
@@ -161,13 +169,18 @@ begin
   w := (res->>'winner')::int;
   if w is null or w not in (-1, 0, 1) then return null; end if;
   quick := m.mode = 'quick';
+  -- 같은 두 사람의 빠른 대전은 하루 rated_pair_day 판까지만 Elo · 승패에 센다 (그 뒤는 친구 대전처럼 점수 없이)
+  rated := quick and (select count(*) from public.siege_matches o
+    where o.status = 'done' and o.mode = 'quick' and o.id <> m.id
+      and ((o.host = m.host and o.guest = m.guest) or (o.host = m.guest and o.guest = m.host))
+      and o.ended_at >= (public._kst_today()::timestamp at time zone 'Asia/Seoul')) < public._siege_pvp_const('rated_pair_day');
   -- 시작하자마자(30초 = 600틱 안) 항복한 판: 엽전 · 해피코인 없음 (혼자하기 siege_finish_verified 의 quick 과 같은 기준)
   early := (res->>'quitBy') is not null and coalesce((res->>'ticks')::int, 0) < public._siege_pvp_const('early_ticks');
   perform public._siege_profile(m.host);
   perform public._siege_profile(m.guest);
   -- 두 줄을 같은 순서로 잠근다
   perform 1 from public.siege_profiles where user_id in (m.host, m.guest) order by user_id for update;
-  if quick then
+  if rated then
     select rating into ra from public.siege_profiles where user_id = m.host;
     select rating into rb from public.siege_profiles where user_id = m.guest;
     s := case w when 0 then 1 when 1 then 0 else 0.5 end;
@@ -199,8 +212,8 @@ begin
   update public.siege_matches set status = 'done', winner = w, ended_at = now(), recorded_by = (x->>'by')::uuid,
     bans = x->'bans', result = res - 'heroes', claim = null,
     deltas = jsonb_build_array(
-      jsonb_build_object('delta', case when quick then d else 0 end, 'coins', c0, 'sia', g0),
-      jsonb_build_object('delta', case when quick then -d else 0 end, 'coins', c1, 'sia', g1))
+      jsonb_build_object('delta', case when rated then d else 0 end, 'coins', c0, 'sia', g0, 'rated', rated),
+      jsonb_build_object('delta', case when rated then -d else 0 end, 'coins', c1, 'sia', g1, 'rated', rated))
     where id = m.id;
   -- 다시 보기: 빠른 대전의 입력 목록을 보관한다 (크기 한도 안, 최근 replayKeep 판만)
   v_in := x->'inputs';
@@ -220,7 +233,9 @@ begin
 end $$;
 revoke all on function public._siege_pvp_record(bigint, jsonb) from public, anon, authenticated;
 
--- 이긴 사람(무승부)만 보내고 기다린 판을 기록한다 (그 사람이 낀 판, 한 번에 몇 판만). ← 20261207073856 _war_pvp_settle
+-- 이긴 사람(무승부)만 보내고 기다린 판을 기록한다 (그 사람이 낀 판). ← 20261207073856 _war_pvp_settle
+-- 한 번에 한 판만: 기록은 판마다 두 사람의 siege_profiles 줄을 잠근다 — 한 트랜잭션이 여러 판(다른 상대)을 이어 잠그면
+-- 다른 트랜잭션과 거꾸로 물릴 수 있다. 남은 판은 다음 호출(siege_state 는 화면을 열 때마다 온다)이 기록한다.
 create or replace function public._siege_pvp_settle(p_user uuid) returns void
 language plpgsql security definer set search_path = public as $$
 declare i bigint;
@@ -230,7 +245,7 @@ begin
       where (host = p_user or guest = p_user) and status = 'playing' and claim_at is not null
         and claim_at < now() - make_interval(mins => public._siege_pvp_const('pending_min'))
         and joined_at < now() - make_interval(mins => public._siege_pvp_const('settle_min'))
-      order by claim_at limit 5
+      order by claim_at limit 1
       for update skip locked
   loop
     perform public._siege_pvp_record(i);
@@ -278,6 +293,10 @@ begin
        -- 두 사람 결과가 다르다 (이긴 편 · 밴)
        or (other is not null and (other <> w or (m.claim->'bans') is distinct from bn)) then
       update public.siege_matches set status = 'disputed', ended_at = now(), claim = null where id = m.id;
+      -- TODO(pvp_disputes): 어긋난 판 수를 사람별로 센다 — 다른 갈래의 20261224234417_pvp_disputes.sql 이 들어온 뒤
+      --   perform public._pvp_dispute_add(m.host, 'siege', 'pvp:' || m.id::text);
+      --   perform public._pvp_dispute_add(m.guest, 'siege', 'pvp:' || m.id::text);
+      -- 를 여기에 (새 마이그레이션에서 이 함수를 다시 정의해) 넣는다. 지금은 그 표 · 함수에 기대지 않는다.
     elsif other = w or (w in (0, 1) and w <> side) then
       -- 두 사람이 같은 결과 · 또는 보낸 사람이 진 사람
       rec := public._siege_pvp_record(m.id, x);
@@ -288,7 +307,8 @@ begin
       update public.siege_matches set claim_at = now(), claim = x where id = m.id;
     end if;
   end if;
-  perform public._siege_pvp_settle(p_reporter);
+  -- 한 호출은 판을 하나만 기록한다 (_siege_pvp_settle 머리말)
+  if rec is null then perform public._siege_pvp_settle(p_reporter); end if;
   -- 기다리던 이 판을 settle 이 기록했을 수도 있다
   select * into m from public.siege_matches where id = p_match;
   return jsonb_build_object('ok', true,

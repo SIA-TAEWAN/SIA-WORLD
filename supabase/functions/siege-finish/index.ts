@@ -123,13 +123,24 @@ Deno.serve(async (req) => {
       if (mErr) throw new Error(mErr.message);
       // 덱 · 필살기는 판에 적힌 것으로 다시 돌린다 (기기가 보낸 것은 쓰지 않는다)
       const c = checkPvpReport(m, userId, body);
-      if (!c.ok) return json({ error: c.error }, c.status);
-      const base = { p_match: m!.id, p_reporter: userId };
+      const base = { p_match: m?.id, p_reporter: userId };
+      /** 두 사람 중 하나의 틀린 보고: 그 사람의 무효로 남긴다 (상대가 혼자 보낸 승리가 기록되지 않게). 답은 그대로 거절 */
+      const voidIt = async () => {
+        const { error } = await sb.rpc('siege_pvp_report_verified', { ...base, p_result: { void: true } });
+        if (error) throw new Error(error.message);
+      };
+      if (!c.ok) {
+        if (c.void) await voidIt();
+        return json({ error: c.error }, c.status);
+      }
       if (c.kind === 'status') return await rpc('siege_pvp_report_verified', { ...base, p_result: null });
       if (c.kind === 'void') return await rpc('siege_pvp_report_verified', { ...base, p_result: { void: true } });
-      return await rpc('siege_pvp_report_verified', {
+      const res = await rpc('siege_pvp_report_verified', {
         ...base, p_result: c.result, p_stats: c.stats, p_extra: { bans: c.bans, inputs: c.inputs },
       });
+      // SQL 이 결과를 거절했다 (흐른 시간보다 긴 판 · 틀린 결과): 이것도 그 사람의 무효
+      if (res.status === 400) await voidIt();
+      return res;
     }
 
     return json({ error: 'bad kind' }, 400);

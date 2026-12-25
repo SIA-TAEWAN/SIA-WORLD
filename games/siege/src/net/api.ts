@@ -374,6 +374,22 @@ export function createSupabaseApi(sb: unknown, uid: string, store: Storage): Sie
     }
     return res.data;
   };
+  /**
+   * 1:1 끝 기록을 서버가 받아 주지 않았다 (입력 목록이 틀림 등): 이 기기에서는 무효라고 알린다 —
+   * 내 보고가 사라진 채 상대의 '내가 이겼다' 만 남아 기록되지 않게 (서버도 같은 일을 하지만 한 번 더).
+   * 판본이 다르거나 내 판이 아닌 거절은 알릴 것이 없다.
+   */
+  const NO_VOID = ['old rules', 'no match', 'not player', 'not joined', 'need login'];
+  const voidAfterReject = (body: Record<string, unknown>, why: string) => {
+    if (body.kind !== 'pvp' || body.void || body.check || NO_VOID.some((w) => why.includes(w))) return;
+    const key = `pvp:${body.match}`;
+    const vb = { kind: 'pvp', match: body.match, void: true, rules: SIEGE_RULES };
+    writePending([...readPending().filter((x) => x.key !== key), { key, body: vb }]);
+    void send(vb).then(
+      () => writePending(readPending().filter((x) => !(x.key === key && x.body.void))),
+      (e) => { if (e instanceof ApiError) writePending(readPending().filter((x) => !(x.key === key && x.body.void))); },
+    );
+  };
   let chain: Promise<unknown> = Promise.resolve();
   const flush = (): Promise<number> => {
     const p = chain.then(async () => {
@@ -384,6 +400,9 @@ export function createSupabaseApi(sb: unknown, uid: string, store: Storage): Sie
           n++;
         } catch (e) {
           if (!(e instanceof ApiError)) break;
+          writePending(readPending().filter((x) => x.key !== r.key));
+          voidAfterReject(r.body, e.message);
+          continue;
         }
         writePending(readPending().filter((x) => x.key !== r.key));
       }
@@ -402,6 +421,7 @@ export function createSupabaseApi(sb: unknown, uid: string, store: Storage): Sie
     } catch (e) {
       if (e instanceof ApiError) {
         writePending(readPending().filter((x) => x.key !== key));
+        voidAfterReject(body, e.message);
         return reject(e.message);
       }
       return null;

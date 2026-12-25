@@ -445,6 +445,58 @@ ok(q2a.recorded === false && q2a.delta === want && (await state(a)).rating === r
   await db.query(`delete from public.siege_matches where id = $1`, [w4.match]);
 }
 
+// 두 사람 중 하나의 보고가 틀렸다 (상대 기기가 입력을 쏟아부어 목록이 한도를 넘음 등): siege-finish 가 그 사람의 무효로 남긴다
+// → 상대가 혼자 보낸 '내가 이겼다' 는 기다린 시간이 지났어도 기록되지 않는다 (settle 이 돌기 전이면 언제든)
+{
+  const [s0, s1] = [await snap(a), await snap(b)];
+  /** siege-finish 흉내: 틀린 보고는 거절하면서 무효로 남긴다 */
+  const badReport = (match: number, u: string) => report(match, u, { void: true });
+  const v1 = await pvpMatch(a, b, 'quick', D0, D1);
+  ok((await report(v1.match, a, { winner: 0, ticks: 3000 })).ok?.pending === true, '공격자: 내가 이겼다 → 기다림');
+  await db.query(`update public.siege_matches set joined_at = now() - interval '14 minutes', claim_at = now() - interval '10 minutes' where id = $1`, [v1.match]);
+  ok((await badReport(v1.match, b)).ok?.disputed === true, '피해자의 틀린 보고(무효) → disputed');
+  await db.query(`update public.siege_matches set joined_at = now() - interval '30 minutes' where id = $1`, [v1.match]);
+  await state(a);
+  await state(b);
+  ok((await mrowOf(v1.match)).status === 'disputed' && (await snap(a)) === s0 && (await snap(b)) === s1, '시간이 지나도 그 판은 기록되지 않는다 (아무것도 주지 않음)');
+  // 기다린 시간이 이미 다 지난 뒤(아직 아무도 settle 을 부르지 않음)에 온 무효 · 다른 결과도 막는다
+  const v2 = await pvpMatch(a, b, 'quick', D0, D1);
+  await report(v2.match, a, { winner: 0, ticks: 3000 });
+  await db.query(`update public.siege_matches set joined_at = now() - interval '40 minutes', claim_at = now() - interval '30 minutes' where id = $1`, [v2.match]);
+  ok((await badReport(v2.match, b)).ok?.disputed === true && (await snap(a)) === s0, '기다린 시간이 지난 뒤라도 기록 전이면 무효가 막는다');
+  const v3 = await pvpMatch(a, b, 'quick', D0, D1);
+  await report(v3.match, a, { winner: 0, ticks: 3000 });
+  await db.query(`update public.siege_matches set joined_at = now() - interval '40 minutes', claim_at = now() - interval '30 minutes' where id = $1`, [v3.match]);
+  const v3r = (await report(v3.match, b, { winner: 1, ticks: 3000 })).ok;
+  ok(v3r.disputed === true && v3r.done === false && (await snap(a)) === s0 && (await snap(b)) === s1, '기다린 시간이 지난 뒤라도 기록 전이면 다른 결과가 막는다');
+  // too fast 로 거절된 보고도 siege-finish 가 무효로 남긴다 (거절 자체는 남지 않으므로 따로 부른다)
+  const v4 = await pvpMatch(a, b, 'quick', D0, D1);
+  await report(v4.match, a, { winner: 0, ticks: 100 });
+  ok((await report(v4.match, b, { winner: 1, ticks: 999999 })).error?.includes('too fast') === true && (await badReport(v4.match, b)).ok?.disputed === true, 'too fast 로 거절된 보고 → 무효 → disputed');
+  ok((await snap(a)) === s0 && (await snap(b)) === s1, '틀린 보고가 낀 판들은 아무것도 바꾸지 않았다');
+}
+
+// 한 호출은 기다린 판을 하나만 기록한다 (두 사람의 줄을 판마다 잠그므로 — 여러 판을 이어 잠그지 않는다)
+{
+  const o1 = await pvpMatch(a, c, 'friend');
+  const o2 = await pvpMatch(a, c, 'friend');
+  await report(o1.match, a, { winner: 0, ticks: 100 });
+  await report(o2.match, a, { winner: 0, ticks: 100 });
+  await db.query(`update public.siege_matches set joined_at = now() - interval '20 minutes', claim_at = now() - interval '10 minutes' where id = any($1::bigint[])`, [[o1.match, o2.match]]);
+  await state(a);
+  const n1 = (await db.query(`select count(*)::int n from public.siege_matches where id = any($1::bigint[]) and status = 'done'`, [[o1.match, o2.match]])).rows[0].n;
+  await state(c);
+  const n2 = (await db.query(`select count(*)::int n from public.siege_matches where id = any($1::bigint[]) and status = 'done'`, [[o1.match, o2.match]])).rows[0].n;
+  ok(n1 === 1 && n2 === 2, `siege_state 한 번에 한 판씩 기록 (${n1} → ${n2})`);
+  // 보고가 이 판을 기록했으면 같은 호출에서 다른 판은 기록하지 않는다
+  const o3 = await pvpMatch(a, c, 'friend');
+  const o4 = await pvpMatch(a, c, 'friend');
+  await report(o3.match, a, { winner: 0, ticks: 100 });
+  await db.query(`update public.siege_matches set joined_at = now() - interval '20 minutes', claim_at = now() - interval '10 minutes' where id = $1`, [o3.match]);
+  ok((await report(o4.match, c, { winner: 0, ticks: 100 })).ok?.recorded === true && (await mrowOf(o3.match)).status === 'playing', '판을 기록한 보고는 다른 기다린 판을 같이 기록하지 않는다');
+  ok((await report(o4.match, c, null)).ok?.done === true && (await mrowOf(o3.match)).status === 'done', '다음 호출이 기록한다');
+}
+
 // 덱을 서버에 두기 전에 연 판 (옛 방식): 들어갈 수 없고 기록되지 않는다
 {
   const o = (await pvpOpen(a, b, 'quick', D0, D1)).ok;
@@ -661,6 +713,32 @@ const runsOf = async (u: string) => Number((await db.query(`select coalesce((sta
   const oq = await pvpMatch(a, b, 'quick', D0, D1);
   ok((await report(oq.match, b, { winner: 0, ticks: 3000 })).ok?.recorded === true, '입력 없는 보고도 기록');
   ok((await db.query('select count(*)::int n from public.siege_replays')).rows[0].n === 1, '친구 대전 · 입력 없는 보고는 다시 보기에 없음');
+}
+
+// 같은 두 사람의 빠른 대전: 하루 rated_pair_day 판까지만 Elo · 승패 (둘이 짜고 바로 항복을 되풀이해 점수를 옮기는 것 막기)
+{
+  const cap = (await db.query(`select public._siege_pvp_const('rated_pair_day') n`)).rows[0].n as number;
+  const ratedToday = async () => (await db.query(`select count(*)::int n from public.siege_matches where status = 'done' and mode = 'quick'
+    and ((host = $1 and guest = $2) or (host = $2 and guest = $1))`, [a, b])).rows[0].n as number;
+  ok(cap === 10, `하루 점수 판 수 ${cap}`);
+  let last: any = null;
+  for (let n = await ratedToday(); n < cap; n++) {
+    // 방장 · 손님을 바꿔 가며 (두 방향을 한 쌍으로 센다): 진 쪽이 0틱에 항복했다고 스스로 보낸다
+    const [h, g, dh, dg] = n % 2 ? [b, a, D1, D0] : [a, b, D0, D1];
+    const m = await pvpMatch(h, g, 'quick', dh, dg);
+    last = (await report(m.match, g, { winner: 0, quitBy: 1, ticks: 0 })).ok;
+  }
+  ok((await ratedToday()) === cap && (last === null || last.delta !== 0), `${cap}판째까지는 점수가 움직인다`);
+  const [sa0, sb0] = [await state(a), await state(b)];
+  const m = await pvpMatch(a, b, 'quick', D0, D1);
+  const over = (await report(m.match, b, { winner: 0, quitBy: 1, ticks: 0 })).ok;
+  const [sa1, sb1] = [await state(a), await state(b)];
+  ok(over.recorded === true && over.delta === 0 && sa1.rating === sa0.rating && sb1.rating === sb0.rating && sa1.wins === sa0.wins && sb1.losses === sb0.losses, `${cap + 1}판째부터는 Elo · 승패가 그대로`);
+  ok((await mrowOf(m.match)).deltas[0].rated === false, 'deltas 에 rated = false');
+  // 다른 상대와의 판은 그대로 센다
+  await state(c);
+  const m2 = await pvpMatch(a, c, 'quick', D0, D0);
+  ok((await report(m2.match, c, { winner: 0, quitBy: 1, ticks: 0 })).ok?.delta < 0 && (await mrowOf(m2.match)).deltas[0].rated === true, '다른 상대와의 빠른 대전은 점수가 움직인다');
 }
 
 // 해피코인 기록

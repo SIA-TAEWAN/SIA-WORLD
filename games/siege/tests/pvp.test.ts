@@ -64,11 +64,27 @@ describe('checkPvpReport', () => {
     expect(c).toMatchObject({ ok: true, kind: 'report', bans: [-1, -1], claim: 'lose', inputs: null });
   });
   it('입력이 틀리면 4xx 까닭 (함수가 죽지 않는다)', () => {
-    expect(checkPvpReport(row(), HOST, { inputs: 'x' })).toEqual({ ok: false, error: 'bad inputs', status: 400 });
-    expect(checkPvpReport(row(), HOST, {})).toEqual({ ok: false, error: 'bad inputs', status: 400 });
+    expect(checkPvpReport(row(), HOST, { inputs: 'x' })).toEqual({ ok: false, error: 'bad inputs', status: 400, void: true });
+    expect(checkPvpReport(row(), HOST, {})).toEqual({ ok: false, error: 'bad inputs', status: 400, void: true });
     expect(checkPvpReport(row(), HOST, null)).toMatchObject({ ok: false, error: 'bad inputs' });
     expect(checkPvpReport(row(), HOST, { inputs: [[9, 0, 'summon', 9]] })).toMatchObject({ ok: false, error: 'bad slot' });
     expect(checkPvpReport(row(), HOST, { inputs: [[9, 0, 'quit'], [3, 1, 'jar']] })).toMatchObject({ ok: false, error: 'out of order' });
+  });
+  it('두 사람 중 하나의 틀린 보고(입력 · 밴)는 void 표시 → siege-finish 가 그 사람의 무효로 남긴다. 남의 판 · 옛 판은 아니다', () => {
+    // 상대 기기가 입력을 쏟아부어 한도를 넘긴 목록
+    const flood = Array.from({ length: 6001 }, (_, k) => [k % 4000, 1, 'jar']);
+    expect(checkPvpReport(row(), HOST, { inputs: flood })).toEqual({ ok: false, error: 'too many', status: 400, void: true });
+    expect(checkPvpReport(row(), GUEST, { inputs: 'x' })).toMatchObject({ ok: false, void: true });
+    expect(checkPvpReport(row(), HOST, { inputs: [], bans: [6, 0] })).toMatchObject({ ok: false, error: 'bad ban', void: true });
+    for (const c of [
+      checkPvpReport(row(), 'someone-else', { inputs: 'x' }),
+      checkPvpReport(row({ joined_at: null }), HOST, { inputs: 'x' }),
+      checkPvpReport(row({ decks: null }), HOST, { inputs: 'x' }),
+      checkPvpReport(row({ rules: SIEGE_RULES - 1 }), HOST, { inputs: 'x' }),
+      checkPvpReport(null, HOST, { inputs: 'x' }),
+    ]) expect(c.ok === false && c.void).toBeFalsy();
+    // 이미 닫힌 판은 틀린 보고라도 상태만
+    expect(checkPvpReport(row({ status: 'done' }), HOST, { inputs: flood })).toEqual({ ok: true, kind: 'status' });
   });
   it('무효 · 상태 묻기 · 이미 닫힌 판은 다시 돌리지 않는다', () => {
     expect(checkPvpReport(row(), HOST, { void: true })).toEqual({ ok: true, kind: 'void' });
@@ -137,5 +153,29 @@ describe('기기가 보내는 것 (createSupabaseApi)', () => {
     const g = fake(() => ({ error: { message: 'x', context: { status: 409, json: async () => ({ error: 'old rules' }) } as never } }));
     expect(await g.api.finishPvp('7', [D0, D1], played)).toMatchObject({ ok: false, reason: 'old rules' });
     expect(g.api.pending()).toBe(0);
+    expect(g.sent).toHaveLength(1);
+  });
+  it('서버가 끝 기록을 거절(입력이 틀림 등)하면 무효 알림을 보낸다 — 보고가 사라진 채 상대의 승리만 남지 않게', async () => {
+    const f = fake((b) => (b.void ? { data: { ok: true, disputed: true } } : { error: { message: 'x', context: { status: 400, json: async () => ({ error: 'too many' }) } as never } }));
+    expect(await f.api.finishPvp('8', [D0, D1], played, { skills: ['drum', 'bell'], bans: [-1, -1] })).toMatchObject({ ok: false, reason: 'too many' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(f.sent.map((b) => !!b.void)).toEqual([false, true]);
+    expect(f.sent[1]).toEqual({ kind: 'pvp', match: 8, void: true, rules: SIEGE_RULES });
+    expect(f.api.pending()).toBe(0);
+    // 무효 알림이 닿지 못하면 기기에 두었다 다시 보낸다
+    let down = false;
+    const g = fake((b) => (b.void ? (down ? { error: { message: 'boom', context: { status: 503 } } } : { data: { ok: true } }) : { error: { message: 'x', context: { status: 400, json: async () => ({ error: 'bad input' }) } as never } }));
+    down = true;
+    await g.api.finishPvp('9', [D0, D1], played);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(g.api.pending()).toBe(1);
+    down = false;
+    expect(await g.api.flush()).toBe(1);
+    expect(g.api.pending()).toBe(0);
+    // 무효 알림 자체가 거절되면 되풀이하지 않는다
+    const h = fake(() => ({ error: { message: 'x', context: { status: 400, json: async () => ({ error: 'bad inputs' }) } as never } }));
+    await h.api.voidPvp('10');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.sent).toHaveLength(1);
   });
 });

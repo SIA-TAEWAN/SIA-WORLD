@@ -140,7 +140,7 @@ export class Room {
     return this.meta.at < p.at || (this.meta.at === p.at && this.meta.id < p.id);
   }
   link(): PvpLink {
-    return { send: (m) => this.send(m), on: (cb) => this.on(cb), peerHere: () => !!this.peer() };
+    return { send: (m) => this.send(m), on: (cb) => this.on(cb), peerHere: () => !!this.peer(), online: () => this.ch.connected() };
   }
   async leave() {
     if (this.closed) return;
