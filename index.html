@@ -543,7 +543,7 @@
         <div id="admin-hsummon"></div>
         <h3 style="margin-top: 14px">🚪 가입 제한</h3>
         <p>새로 가입할 수 있는 수예요. 넘으면 그 시간 동안 가입이 막혀요 (이미 가입한 사람의 로그인은 그대로). 오픈하는 날에는 올렸다가 끝나면 다시 내려 주세요. 0 이면 가입을 모두 막아요.</p>
-        <form class="admin-signup" id="signup-form" novalidate>
+        <form class="admin-signup" id="signup-guard-form" novalidate>
           <label>전체 1시간<input id="signup-hour" type="number" inputmode="numeric" min="0" max="10000" /></label>
           <label>전체 24시간<input id="signup-day" type="number" inputmode="numeric" min="0" max="100000" /></label>
           <label>같은 인터넷(IP) 24시간<input id="signup-ip" type="number" inputmode="numeric" min="0" max="1000" /></label>
@@ -1588,7 +1588,8 @@
         if (lobbyUser === user) signupHint('가입 제한을 읽지 못했어요', true);
       }
     }
-    $('#signup-form').addEventListener('submit', async (e) => {
+    // 이 양식의 id 는 가입 화면의 양식(#signup-form)과 달라야 한다: 같았을 때는 이 처리가 가입 양식에 붙어, 저장을 눌러도 적히지 않고 페이지만 새로 읽혔다
+    $('#signup-guard-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const user = lobbyUser;
       if (!user?.isAdmin || $('#signup-save').disabled) return;

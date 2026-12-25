@@ -116,6 +116,7 @@ Everything an admin can change in the lobby is in `#admin-box` ('🔧 관리자 
 - **Auto close is off** (owner 2026-12-18, `20261218004231_auto_close_off.sql`): the pg_cron job `sia-game-auto-close` is removed and `_auto_close_idle_games` closes nothing; games are closed only by an admin. Old `game_auto_close_log` rows still mark a game the old job closed. Check: `node --experimental-strip-types scripts/pg-auto-close.ts <pglite folder>`.
 - ⚖️ 기록되지 않은 대전 (`#dispute-log`, read only, no buttons): `admin_pvp_disputes(limit ≤ 50)` (`20261225025137_lock_notice_firsts_disputes.sql`; `adminPvpDisputes` in `shared/auth.js`) lists `pvp_disputes` — nickname · game · count · last time, highest count first. It cannot tell which of the two players changed the result (`docs/sql-conventions.md`).
 - 관리자 설정 also holds 🚪 가입 제한 (`docs/sql-conventions.md`), 🎁 해피코인 보내기 (`docs/economy.md`), weekend-game and league-game rows, and account rows with '캐릭터 삭제'.
+- **Ids are unique across the whole of `index.html`**, not per view: the login, sign-up, character and lobby views are all in the document at once, and `$()` returns the first match. The 가입 제한 form is `#signup-guard-form` because `#signup-form` is the sign-up card — while both had that id (2026-12-17 → 12-25) the save handler sat on the sign-up form and pressing 저장 only reloaded the page. `lobby-admin.spec.ts` saves the limits and fails on any duplicated id.
 
 ## Nickname and character
 
