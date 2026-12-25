@@ -53,6 +53,7 @@ Each game's own latest-migration map is in its `games/<folder>/CLAUDE.md`.
 - `admin_reset_password(user)` sets a random 10-character temporary password and returns it once (`20261224234103_sec_accounts.sql`; it used to set the login id). `change_password` refuses a new password equal to the login id (`'password is id'`). The legacy 시아탱크 password checks `check_legacy` (anon) / `claim_legacy_records` count wrong tries per hour in `legacy_pw_attempts`: 10 per caller (`_legacy_pw_client()`: `cf-connecting-ip`, else the first `x-forwarded-for` address of `request.headers`, hashed with `_signup_ip_hash`; no address = one shared key) and 100 per legacy id, then answer `'limit'` / 0; a correct password is never counted. Check: `scripts/pg-sec-accounts.ts`.
 - Admin rights are given only by SQL (`profiles.is_admin`); there is no RPC to give or take them (owner 2026-12-18). `admin_list_accounts()` also returns `is_admin`.
 - **A new table must reference `profiles(id)` or `auth.users(id)` with `on delete cascade`** — see 캐릭터 삭제 below.
+- `pvp_disputes` (`20261224234417_pvp_disputes.sql`, no client access): one row per player and game (`tank` · `war` · `volleyball`) counting matches that were not recorded because the two devices' reports disagreed. `_pvp_dispute_add(game, users, ref)` is called by the three report functions. Read it in the SQL editor to find players who keep voiding losses.
 
 ## PGlite checks
 

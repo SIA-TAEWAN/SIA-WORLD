@@ -8,7 +8,8 @@
  * 온라인 판: { mode: 'match', rules, room: <방 id>, gameNo, log }
  *   판은 서버가 연 것만 (start_game 이 tank_matches 에 씨앗 · 사람 · 탱크 · 아이템 · 맵 · 모드 · 바람을 남긴다).
  *   보낸 사람이 그 판 사람이어야 하고, 기록을 처음부터 다시 돌려(replayRoom) 이긴 팀(백발백중 방은 보낸 사람의 점수)을 정해
- *   tank_match_report_verified 로 보낸다 (진 팀의 결과 · 모두 같은 결과면 기록, 어긋나면 남기지 않음, 이긴 팀만 보냈으면 잠깐 기다림).
+ *   tank_match_report_verified 로 보낸다 (진 팀의 결과 · 모두 같은 결과면 기록, 어긋나면 남기지 않음 + pvp_disputes,
+ *   이긴 팀만 보냈으면 나머지가 스스로 나갔거나 판을 연 지 60분이 지나야 기록 — 20261224234418_tank_claim_settle.sql).
  *   출력 { recorded, pending, disputed, winner, gotCoin, turns } (+ 백발백중 방 { score, best })
  *
  * AI 1:1 (보통 · 어려움, 전적 · 해피코인에 반영되는 판 · 187_tank_ai_verify.sql): { mode: 'ai', rules, id, log }

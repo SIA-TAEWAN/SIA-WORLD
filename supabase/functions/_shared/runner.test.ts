@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seededRng } from './engine.ts';
 import { ENGINES } from './engines.ts';
-import { GameError, Runner, SOLO_DEADLINE_MS, TURN_MS, type DeckRow, type GameId, type RoomRow, type SeatRow, type Store } from './runner.ts';
+import { BET_FAILED, GameError, Runner, SOLO_DEADLINE_MS, TURN_MS, type DeckRow, type GameId, type RoomRow, type SeatRow, type Store } from './runner.ts';
 import { matgo, MATGO_RULES, type MatgoAction, type MatgoState } from './matgo.ts';
 import { RULES_CHANGED, soloOf, soloStep } from './solo.ts';
 import { payoutOf, type RBet } from './roulette.ts';
@@ -1207,6 +1207,31 @@ describe('Runner: 룰렛 확정·마감 엇갈림과 결과 확인', () => {
     expect(pub.confirmed).toEqual([0]);
     // 돈: 500 을 걸고 6000 을 받았다 (한 번만)
     expect(m.wallets.u1).toBe(100000 - 500 + 6000);
+  });
+
+  it('확정 베팅 기록이 모르는 오류로 실패하면 DB 오류 글자를 그대로 내보내지 않는다 (아는 거절은 그대로)', async () => {
+    const { m } = rouletteStore(['u1']);
+    const runner = new Runner(m.store, ENGINES, { next: () => 0, int: () => 0 }, () => 1_000_000);
+    await runner.start('r1', 'u1');
+    const bet = { type: 'bet', bets: [{ kind: 'zodiac', target: 4, amount: 500 }] };
+    const errs = console.error;
+    console.error = () => undefined;
+    try {
+      m.store.placeBet = async () => {
+        throw new Error('duplicate key value violates unique constraint "roulette_bets_pkey" DETAIL: Key (room_id)=(x)');
+      };
+      await expect(runner.act('r1', 'u1', bet)).rejects.toMatchObject({ message: BET_FAILED, status: 400 });
+      m.store.placeBet = async () => {
+        throw new Error('bad total');
+      };
+      await expect(runner.act('r1', 'u1', bet)).rejects.toMatchObject({ message: 'bad bets', status: 400 });
+      m.store.placeBet = async () => {
+        throw new Error('not enough money');
+      };
+      await expect(runner.act('r1', 'u1', bet)).rejects.toMatchObject({ message: 'not enough money', status: 400 });
+    } finally {
+      console.error = errs;
+    }
   });
 
   it('여럿 중 한 사람의 확정만 기록에 있고 상태에는 없을 때: 마감 처리가 그 사람은 확정으로, 나머지는 안 건 것으로 결과를 낸다', async () => {

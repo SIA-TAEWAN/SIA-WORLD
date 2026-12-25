@@ -27,7 +27,7 @@ npm run pgcheck -- <folder with @electric-sql/pglite ≥ 0.4> [migrations folder
 ```
 
 - `tests/play.ts` is a helper, not a test: it plays a full match between two fake devices (and one AI match) and feeds the parts to the replay. `verify.test.ts`, `verifyAi.test.ts` and `pgcheck` use it.
-- `pgcheck` applies every migration, then open → join → finish (replay) → record, leave, void, permissions and the AI match path.
+- `pgcheck` applies every migration, then open → join → finish (replay) → record, leave, void, takeover (forfeit floor, a `take` flag added to a finished match cannot void, a real takeover part still voids), permissions and the AI match path. 'a 가 판을 연다' (expects rules 1) and 'AI 판 열기 → 씨앗' fail since before 2026-12-25 (stale checks).
 - Compare with an older AI: `OLD=<copy of old ai.ts> PROXY=old npm run duel -- 200`, `OLD=<copy of old ai.ts> npm run novice -- 300`.
 
 ## Dev URL flags
@@ -61,7 +61,9 @@ Latest definition of each SQL object:
 | `ai_matches`, `_ai_match_const` (min 15 s, 30/day) | `056_ai_matches.sql` |
 | `ai_match_start` (internal only since `20261205064959_ai_match_start_internal.sql`) | `072_cat_versus.sql` |
 | `volleyball_h2h` | `090_volley_h2h.sql` |
-| `volleyball_part_verified` · `volleyball_record_verified` (service_role), `volleyball_settle`, `_volleyball_settle_one`, `_volleyball_pvp_settle`, `_volleyball_pvp_const` | `186_volleyball_verify.sql` |
+| `volleyball_part_verified` (service_role), `volleyball_settle`, `_volleyball_settle_one`, `_volleyball_pvp_settle` | `186_volleyball_verify.sql` |
+| `volleyball_record_verified` (service_role; `forfeit_at` never before `live_at` + `forfeit_min_sec`; a void adds 1 to `pvp_disputes` for each player who uploaded a part), `_volleyball_pvp_const` (`forfeit_sec` 180, `forfeit_min_sec` 1800) | `20261224234421_volleyball_forfeit_floor.sql` |
+| `pvp_disputes` · `_pvp_dispute_add` (service-only; shared with tank · war) | `20261224234417_pvp_disputes.sql` |
 | `ai_matches.volley_seed`, `volleyball_ai_load` (service_role) | `188_volleyball_ai_verify.sql` |
 | `volleyball_open` · `volleyball_join` · `volleyball_ai_start` (start with `_require_open('volleyball')`) | `189_require_open.sql` |
 | `_volleyball_mission`, `ai_match_finish_verified(p_user, p_id, p_won, p_stats)` | `20261208070754_volleyball_missions.sql` |
