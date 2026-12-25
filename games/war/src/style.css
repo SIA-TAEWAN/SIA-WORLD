@@ -323,3 +323,26 @@ canvas{display:block;touch-action:none}
 .cheer{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}
 .cheer i{position:absolute;top:-14px;width:9px;height:13px;border-radius:2px;animation:cheerFall 2.2s linear forwards}
 @media (prefers-reduced-motion:reduce){#title,#side,#pvp,.overlay,.overlay .pop,.result .big.pop,.result .stars .st.on,.banner.win.on,.banner.lose.on{animation:none!important}}
+
+/* 연습 (처음 화면 [🥋 연습]): 목록 창 + 판 위 표시 (누를 수 없는 글자, 움직이지 않는다) */
+.menu .pair{display:flex;flex-direction:column;gap:9px}
+@media (max-height:520px){
+  /* 낮은 화면: 1:1 대전과 연습을 한 줄에 (이어하기 · 대전으로 돌아가기가 함께 떠도 넘치지 않게) */
+  .menu .pair{flex-direction:row;gap:8px}
+  .menu .pair .wide{flex:1;min-width:0;flex-direction:column;justify-content:center;gap:0;padding:2px 4px}
+  .menu .pair .wide small{margin:0;font-size:11px;line-height:1;white-space:nowrap}
+}
+.pop.drillPop{width:min(680px,100%)}
+.drills{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:6px 0 0}
+.drill{display:flex;flex-direction:column;justify-content:center;gap:2px;font:inherit;color:inherit;text-align:center;background:var(--white);border:3px solid var(--ink);border-radius:14px;padding:6px 8px;box-shadow:0 3px 0 var(--ink);cursor:pointer;min-height:54px}
+.drill:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+.drill:focus-visible{outline:3px solid var(--primary-deep);outline-offset:2px}
+.drill b{font-weight:normal;font-size:17px}
+.drill small{font-size:12.5px;color:var(--ink-soft);line-height:1.25}
+.drillhint{align-self:center;margin:0;padding:0 4px;font-size:13px;color:var(--ink-soft);line-height:1.3}
+@media (max-width:560px){.drills{grid-template-columns:1fr 1fr}}
+.drillnote{display:inline-block;background:var(--ink);color:var(--white);border-radius:999px;padding:2px 12px;font-size:14px}
+.drilltag{position:absolute;left:50%;top:calc(60px + var(--safe-t));transform:translateX(-50%);background:var(--dim);color:var(--white);border-radius:999px;padding:3px 14px;font-size:14px;white-space:nowrap;pointer-events:none;z-index:4}
+@media (max-height:440px){.drilltag{top:calc(52px + var(--safe-t))}}
+.dstack{display:flex;flex-direction:column;align-items:flex-start;line-height:1.1}
+.dstack small{font-size:11px}

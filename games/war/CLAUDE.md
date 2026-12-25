@@ -18,6 +18,7 @@ Landscape strategy-action game: 청군 vs 홍군 (zodiac armies) on a 17-region 
 | `src/ui/battle.ts` · `pilot.ts` | Battle screen; 🤖 자동 (`AutoAi`) and the remote seat |
 | `src/ui/action.ts` | Fort / train / fortdef / traindef screen |
 | `src/ui/pvp.ts` | Room list, waiting room, `DuelGame` |
+| `src/ui/drills.ts` | 연습 (player practice, unrecorded): the drill list, its one-line texts, `DRILL_LABEL`, `drillScene` |
 | `src/ui/draw.ts` · `src/assets.ts` | Canvas helpers; every art URL and anchor |
 | `scripts/sweep.ts` · `scripts/pg-check.ts` | Balance sweep; SQL check on PGlite |
 
@@ -88,6 +89,9 @@ Latest definition of each SQL object (`supabase/migrations/`):
 - `src/main.ts` line 1 must import `shared/canvas-guard.js` (`scripts/check-games.mjs` checks it).
 - Playwright: no endless `transform` animation on a clickable element (the click never becomes stable). `.endbtn.glow` pulses its shadow, not its transform.
 - Local 1:1: `pvpJoin` re-reads the match up to 10 × 100 ms, because the host tab's `localStorage` write can arrive after the `start` broadcast.
+- **연습 is never recorded** (2026-12-25): title `#drillBtn` (or 📖 하는 법 → `#helpDrill`) → `openDrills()` → `startDrill()` in the `// ---------- 연습 (처음 화면` section of `app.ts`. It runs the normal `startBattle` / `runAction` scenes with `drill` set and `game` still `null`: no `api.*` call, no run id, no `localStorage` write for the scene, and the only end callback is `endDrill`. `doAct` and `finishGame` also return while `drill` is set. Keep it that way — `tests/drills.test.ts` scans that section for server / record calls (keep the section header text). `BattleHooks.practice` stops a practice battle from marking the first-battle hint as seen or starting on 🤖 자동. The dev flag `try=` (`practice()`) is a separate path; `try=map` starts a real local game and is deliberately not in `DRILLS`.
+- A battle can be disposed while its first-battle hint is still up (연습 그만하기 from the pause popup, which sits outside `#battle`). `showHint` in `battle.ts` therefore registers its own clean-up in `off`: `dispose()` clears the 15 s timer, removes the `pointerdown` listener and hides `#bHint` **without** calling `done` — otherwise the disposed battle's '전투 준비!' banner, sound and draw loop start later on another screen. Anything else a `Battle*` view schedules (timers, listeners outside `bind`) must be pushed to `off` the same way.
+- Title menu: `#pvpBtn` and `#drillBtn` share `.menu .pair`, one row on screens up to 520 px high, so the menu is no taller than before the practice button. The practice label is `#drillTag` inside `#battle` (under `.bhint`); action drills write it as the second line of `#aTitle` instead, because a floating tag would cover the hero on the wall in 요새 지키기.
 
 ## Ship together
 

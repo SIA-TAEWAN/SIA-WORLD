@@ -30,7 +30,7 @@ Shared functions that many game migrations redefine (as of 2026-12-24 — verify
 | `admin_reset_password` · `change_password` · `check_legacy` · `claim_legacy_records` | `20261224234103_sec_accounts.sql` |
 | `_pleague_games` · `_duel_games` | `20261224234106_sec_fruit_league.sql` |
 | `_weekend_auto_pick` | `20261224040137_weekend_skip_card_games.sql` |
-| `_ach_stats` | `20261223053558_idle.sql` |
+| `_ach_defs` · `_ach_stats` | `20261225041238_hive_achievements.sql` |
 | `_coin_play_ok` · `_mission_pay` · `_daily_top_games` · `_prize_min_players` | `20261217031117_coin_economy_limits.sql` |
 | `_ai_min` · `roulette_pay` · `_invite_settle` | `20261218035941_review_2026_12_18.sql` |
 | `lobby_feed` · `_pleague_stage` · `puzzle_league_start` | `20261215051434_bls.sql` |
@@ -65,7 +65,7 @@ Migrations are checked in a real Postgres (PGlite) by scripts, run from the repo
 node --experimental-strip-types scripts/pg-<topic>.ts <pglite folder>
 ```
 
-- Site-wide: `scripts/pg-*.ts` — admin-ops · ai-bankroll · auto-close · character-delete · coin-gift · coin-limits · community-event · duel · feed · invite · knights-coin · league · lock-notice · missions · nickname-words · puzzle-league · ranking-no-admin · require-open · reward-lock · sec-accounts · signup-guard · survival-defense-coin · weekend-ach, and the game ones kept at the root: ace3d · hduel · hsummon · idle · ov-fun.
+- Site-wide: `scripts/pg-*.ts` — admin-ops · ai-bankroll · auto-close · character-delete · coin-gift · coin-limits · community-event · duel · feed · hive-ach · invite · knights-coin · league · lock-notice · missions · nickname-words · puzzle-league · ranking-no-admin · require-open · reward-lock · sec-accounts · signup-guard · survival-defense-coin · weekend-ach, and the game ones kept at the root: ace3d · hduel · hsummon · idle · ov-fun.
 - Per game: `games/<folder>/scripts/pg-check.ts` (or `pg-action-check.ts` for the `*-action` games); how to run them is in that game's `CLAUDE.md`.
 - A check that signs users up should back-date `profiles.created_at`, or the new-account reward lock applies (`scripts/pg-weekend-ach.ts` shows how) — locked accounts get no attendance / event coins, no per-play coin of the games the server does not re-play, and no ranking prize.
 

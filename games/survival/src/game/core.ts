@@ -285,7 +285,9 @@ export function hurtEnemy(s: State, e: Enemy, dmg: number, weapon: number) {
   if (dmg > e.hp) dmg = e.hp;
   e.hp -= dmg;
   e.flash = 5;
+  // 집계만 한다 (난수·순서·판정과 무관): 무기별 피해와 전체 피해
   if (weapon >= 0) s.dmgByWeapon[weapon] += dmg;
+  s.dmgDealt += dmg;
   addNum(s, e.x, e.y - e.r, dmg, 0);
   if (e.hp <= 0.0001) killEnemy(s, e, true);
 }

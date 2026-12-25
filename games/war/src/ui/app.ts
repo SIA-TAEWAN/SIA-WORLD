@@ -20,6 +20,7 @@ import { ActionPlay } from './action.ts';
 import { createPvp, type PvpMapHooks } from './pvp.ts';
 import { REJOIN_MS } from '../net/rejoin.ts';
 import { cutText, feedLine, openRecruit, renderMapInfo, seasonText } from './mapinfo.ts';
+import { DRILLS, DRILL_LABEL, drillOf, drillScene, drillSeed, type Drill } from './drills.ts';
 
 export interface AppOpts {
   api: WarApi;
@@ -233,6 +234,7 @@ export function startApp(opts: AppOpts) {
   $('pvpBtn').addEventListener('click', () => { sfx('click'); enterLandscape(); void pvp.open(); });
   $('rankBtn').addEventListener('click', () => { sfx('click'); void openRank(); });
   $('helpBtn').addEventListener('click', () => { sfx('click'); openHelp(); });
+  $('drillBtn').addEventListener('click', () => { sfx('click'); openDrills(); });
   $('misBtn').addEventListener('click', () => { sfx('click'); openMissions(); });
   $('tSound').addEventListener('click', () => openSound());
 
@@ -264,9 +266,11 @@ export function startApp(opts: AppOpts) {
         <li>[🤖 자동]을 켜면 부관이 대신 싸워요. 다만 <b>자동 전투 중에는 사격·장전 속도가 줄어들어요 (90%)</b>.</li>
         <li>진영 특성: 청군은 포 장전이 15% 빠르고 기병 돌진이 10% 느려요. 홍군은 기병 돌진이 10% 빨라요.</li>
         <li>적 수도 👑 를 차지하거나 적을 모두 없애면 승리. ${MAP.turns}턴이 지나면 지역(${REGIONS.length}곳 중)이 많은 쪽이 이겨요.</li>
+        <li><b>연습</b>: 처음 화면의 [🥋 연습]에서 전투 · 요새 · 열차 장면을 몇 번이든 해 볼 수 있어요. 기록되지 않아요.</li>
       </ol>
-      <div class="popbtns"><button class="btn primary" id="popClose">알겠어요</button></div>`, 'dismiss');
+      <div class="popbtns">${screen === 'title' ? '<button class="btn" id="helpDrill">🥋 연습해 보기</button>' : ''}<button class="btn primary" id="popClose">알겠어요</button></div>`, 'dismiss');
     onBtn(pop, 'popClose', closePop);
+    onBtn(pop, 'helpDrill', () => { closePop(); openDrills(); });
   }
 
   // ---------- 진영 고르기 ----------
@@ -551,7 +555,7 @@ export function startApp(opts: AppOpts) {
 
   /** 사람의 결정 하나 → 규칙에 넣고 다음으로 (false = 할 수 없음) */
   function doAct(a: SoloAct): boolean {
-    if (!game) return false;
+    if (!game || drill) return false;
     const g = game.g;
     try {
       g.act(a);
@@ -733,7 +737,7 @@ export function startApp(opts: AppOpts) {
     document.documentElement.style.setProperty('--me-color', me === 0 ? 'var(--team-a)' : 'var(--team-b)');
     document.documentElement.style.setProperty('--foe-color', me === 0 ? 'var(--team-b)' : 'var(--team-a)');
     battle = new BattlePlay(cfg, ai, me, general, {
-      sfx, vibe,
+      sfx, vibe, practice: !!drill,
       askRetreat: () => new Promise<boolean>(res => {
         const pop = openPop(`<h2>🏳️ 후퇴할까요?</h2><p>이 전투는 지고, 남은 병력은 살아서 물러나요.</p>
           <div class="popbtns"><button class="btn" id="rtNo">계속 싸우기</button><button class="btn primary" id="rtYes">후퇴</button></div>`);
@@ -741,7 +745,8 @@ export function startApp(opts: AppOpts) {
         onBtn(pop, 'rtYes', () => { closePop(); res(true); });
       }),
       onPause: () => {
-        const pop = openPop(`<h2>⏸ 멈춤</h2><div class="popbtns" style="flex-direction:column"><button class="btn primary" id="psGo">계속하기</button><button class="btn" id="psSnd">⚙️ 소리 설정</button></div>`);
+        const pop = openPop(`<h2>⏸ 멈춤</h2><div class="popbtns" style="flex-direction:column"><button class="btn primary" id="psGo">계속하기</button><button class="btn" id="psSnd">⚙️ 소리 설정</button>${drill ? '<button class="btn" id="psExit">연습 그만하기</button>' : ''}</div>`);
+        onBtn(pop, 'psExit', () => { closePop(); leaveDrill(); });
         onBtn(pop, 'psGo', () => { closePop(); battle?.resume(); });
         onBtn(pop, 'psSnd', () => { closePop(); openSound(() => battle?.resume()); });
       },
@@ -772,7 +777,8 @@ export function startApp(opts: AppOpts) {
     action = new ActionPlay(cfg, me, general, {
       sfx, vibe,
       onPause: () => {
-        const pop = openPop(`<h2>⏸ 멈춤</h2><div class="popbtns" style="flex-direction:column"><button class="btn primary" id="psGo">계속하기</button><button class="btn" id="psSnd">⚙️ 소리 설정</button><button class="btn" id="psQuit">포기하기 (실패)</button></div>`);
+        const pop = openPop(`<h2>⏸ 멈춤</h2><div class="popbtns" style="flex-direction:column"><button class="btn primary" id="psGo">계속하기</button><button class="btn" id="psSnd">⚙️ 소리 설정</button>${drill ? '<button class="btn" id="psExit">연습 그만하기</button>' : '<button class="btn" id="psQuit">포기하기 (실패)</button>'}</div>`);
+        onBtn(pop, 'psExit', () => { closePop(); leaveDrill(); });
         onBtn(pop, 'psGo', () => { closePop(); action?.resume(); });
         onBtn(pop, 'psSnd', () => { closePop(); openSound(() => action?.resume()); });
         onBtn(pop, 'psQuit', () => { closePop(); action?.giveUp(); });
@@ -786,7 +792,7 @@ export function startApp(opts: AppOpts) {
 
   // ---------- 끝 ----------
   async function finishGame() {
-    if (!game) return;
+    if (!game || drill) return;
     const gm = game;
     const r = gm.g.result()!;
     mapView && (mapView.locked = true);
@@ -823,6 +829,68 @@ export function startApp(opts: AppOpts) {
     countUp(pop);
     onBtn(pop, 'rsHome', () => { closePop(); leaveGame(); });
     onBtn(pop, 'rsAgain', () => { closePop(); leaveGame(); openSide(); });
+  }
+
+  // ---------- 연습 (처음 화면 [🥋 연습]) ----------
+  // 기록되지 않는 판: 서버 판(run)을 열지 않고 서버를 한 번도 부르지 않는다. 진짜 판(game)은 null 그대로라
+  // 결정을 규칙에 넣는 곳 · 끝 기록 · 저장이 모두 첫 줄에서 돌아가고, 연습의 끝 콜백은 endDrill 뿐이다 (tests/drills.test.ts 가 이 구역을 지킨다).
+  let drill: Drill | null = null;
+  let drillN = 0;
+  $('drillTag').textContent = DRILL_LABEL;
+  function openDrills() {
+    if (game || drill || screen !== 'title') return;
+    const pop = openPop(`<h2>🥋 연습</h2><p class="drillnote">${DRILL_LABEL}</p>
+      <div class="drills">${DRILLS.map(d => `<button type="button" class="drill" data-d="${d.id}"><b>${d.icon} ${d.name}</b><small>${d.teach}</small></button>`).join('')}
+        <p class="drillhint">몇 번이든 할 수 있어요. 별 · 랭킹 · 미션 · 해피코인과는 상관없어요.</p></div>
+      <div class="popbtns"><button class="btn" id="popClose">닫기</button></div>`, 'dismiss drillPop');
+    onBtn(pop, 'popClose', closePop);
+    pop.querySelectorAll<HTMLButtonElement>('.drill').forEach(b => b.addEventListener('click', () => {
+      sfx('click');
+      const d = drillOf(b.dataset.d ?? '');
+      if (!d) return;
+      closePop();
+      enterLandscape();
+      startDrill(d);
+    }));
+  }
+  function startDrill(d: Drill) {
+    if (game) return;
+    drill = d;
+    const side = pickSide;
+    const general = genOk(pickGen) ? pickGen : SIDE_ZODIAC[side][0];
+    preloadWar([general, ...SIDE_ZODIAC[0], ...SIDE_ZODIAC[1]]);
+    const sc = drillScene(d.id, drillSeed(Date.now(), drillN++));
+    if (sc.k === 'battle') {
+      startBattle(sc.cfg, new BattleAi(1, 'normal', mixSeed(sc.cfg.seed, 1)), side, general, won => endDrill(d, won));
+      $('bTerrain').textContent = `연습 · ${TERRAIN_NAME[sc.cfg.terrain]} 전투`;
+    } else {
+      runAction(sc.cfg, side, general, win => endDrill(d, win));
+      // 액션 장면은 제목 알약의 둘째 줄에 적는다 (판 위에 띄우면 성벽 위 주인공을 가린다). 다음 장면이 제목을 새로 쓴다
+      $('aTitle').innerHTML = `<span class="dstack"><span>${d.icon} ${d.name}</span><small>${DRILL_LABEL}</small></span>`;
+    }
+    // 전투는 [자동] · [후퇴] 사이에 띄운다 (첫 전투 도움말이 떠 있는 동안은 그 뒤에 가린다)
+    $('drillTag').classList.toggle('hidden', sc.k !== 'battle');
+  }
+  /** 연습이 끝났다: 결과만 알려 주고 (어디에도 보내지 않는다) 다시 하기 · 연습 목록 · 처음으로 */
+  function endDrill(d: Drill, win: boolean) {
+    if (drill !== d) return;
+    sfx(win ? 'win' : 'lose');
+    const pop = openPop(`<div class="result"><div class="big${win ? '' : ' lose'}">${win ? '연습 성공!' : '연습 실패…'}</div>
+      <p>${d.icon} ${d.name}</p><p class="drillnote">${DRILL_LABEL}</p></div>
+      <div class="popbtns"><button class="btn" id="drHome">처음으로</button><button class="btn" id="drList">연습 목록</button><button class="btn primary" id="drAgain">다시 하기</button></div>`);
+    onBtn(pop, 'drHome', () => { closePop(); leaveDrill(); });
+    onBtn(pop, 'drList', () => { closePop(); leaveDrill(); openDrills(); });
+    onBtn(pop, 'drAgain', () => { closePop(); startDrill(d); });
+  }
+  function leaveDrill() {
+    drill = null;
+    $('drillTag').classList.add('hidden');
+    battle?.dispose();
+    battle = null;
+    action?.dispose();
+    action = null;
+    show('title');
+    renderTitle();
   }
 
   // ---------- 테스트 모드 연습 ----------

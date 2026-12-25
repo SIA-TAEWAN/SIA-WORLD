@@ -82,6 +82,14 @@ Detail that does not fit `CLAUDE.md`. Read the part you are about to change. Num
 - First-game helpers (2026-12-10): `#mCoach` on the first map turn (`siawar:mapHint`); a lost battle shows a reason line (`loseTip`); until the first solo win, attacking a stronger stack asks first (`askAttack`, ×1.3 in a fort).
 - River battle: the `w-river` backdrop is shifted so its painted bridge hides behind the code bridge. Only x 430–530 falls.
 - `localStorage` keys: `siawar:side`, `diff`, `battleHint`, `mapHint`, `match:<id>`, `pending:*`, `local`; `sessionStorage` `siawar:tab`, `siawar:pvp-id`.
+- 연습 (2026-12-25, `ui/drills.ts` + the `// ---------- 연습 (처음 화면` section of `ui/app.ts`): `openDrills()` (title screen only) lists `DRILLS` = battle · fort · train · fortdef · traindef. `startDrill(d)` sets `drill`, builds the scene with `drillScene(id, drillSeed(Date.now(), n))` and calls the same `startBattle` / `runAction` as a real game, with `endDrill` as the only end callback.
+  - Why nothing is recorded: a real game reaches the server only through `doAct` (→ `api.save`) and `finishGame` (→ `api.finish`), and both need `game`. A drill never calls `api.start`, so `game` stays `null` (no run id); both functions also return while `drill` is set. `BattlePlay` / `ActionPlay` never see the api. A drill writes no `localStorage` key (sound settings changed from its pause popup save as usual).
+  - Scene: battle = field, `MAP.baseForce` on both sides, the player attacks, `BattleAi(1, 'normal')`; actions = normal difficulty, no capital. Side and general are the last ones picked on the side screen.
+  - `BattleHooks.practice`: the `#bHint` panel is shown without its auto line, `siawar:battleHint` is not written and the battle does not start on auto; `practiceHintShown` (module variable) shows it once per tab.
+  - Label '연습 — 기록되지 않아요' (`DRILL_LABEL`): list popup, end popup, `#drillTag` inside `#battle` (z-index 4, so the first-battle hint covers it while it is up), second line of `#aTitle` in action drills (`.dstack`; the next `ActionPlay` rewrites the title). `#bTerrain` reads '연습 · 들판 전투'.
+  - Pause popups show [연습 그만하기] in a drill (the action one replaces [포기하기 (실패)]). `leaveDrill()` disposes the scene and goes back to the title.
+  - The dev flag `try=` (`practice()`) is unchanged and separate. `try=map` creates a real local game (run `local-try`), so it is not a drill.
+- Title menu: `.menu .pair` holds `#pvpBtn` + `#drillBtn`. Up to 520 px of height they sit in one row (two-line buttons, 40 px), so the column is exactly as tall as before the practice button; measured at 640×360 with 이어하기 showing: fits (logo 66 → row 338 of 352).
 
 ## 3. 1:1 대전
 
@@ -111,7 +119,7 @@ Known gaps: draws are not recorded. No spectators (a third visitor is sent back)
 
 ## 5. Checks and measured numbers
 
-`npm test` files: log, battle, autobattle, action, map, run, api, duel (engine + sync over an in-memory bus + pvp report check), rooms, rejoin, pilot, fort, depth (rules-5 map), defense, human-ai (gen-1 fingerprints), missions. `helpers.autoplay` defends with `defenseBot` or an empty `['d', '']`.
+`npm test` files: log, battle, autobattle, action, map, run, api, duel (engine + sync over an in-memory bus + pvp report check), rooms, rejoin, pilot, fort, depth (rules-5 map), defense, human-ai (gen-1 fingerprints), missions, drills (practice list, scene configs, and a source scan of the practice section of `app.ts` for server / record calls). `helpers.autoplay` defends with `defenseBot` or an empty `['d', '']`.
 
 `npm run sweep` parts: ① hard AI vs idle ② unit mixes ③ difficulty match-ups ④ action bots ⑤ AI-vs-AI map games with dice actions ⑥ 부관 vs each difficulty ⑦ fort defense ⑧ map balance (`MAPN` games) ⑨ lanes / formations ⑩ AI gen 1 ↔ 2.
 

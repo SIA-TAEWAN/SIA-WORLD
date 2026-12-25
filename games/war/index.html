@@ -38,7 +38,10 @@
               <button class="btn wide rejoin hidden" id="rejoinBtn" type="button"><span>⚔️ 대전으로 돌아가기</span><small id="rejoinNote"></small></button>
               <button class="btn primary big" id="soloBtn" type="button">⚔️ 혼자 하기</button>
               <button class="btn wide hidden" id="resumeBtn" type="button"><span>📜 이어하기</span><small id="resumeNote"></small></button>
-              <button class="btn wide" id="pvpBtn" type="button"><span>🤝 1:1 대전</span><small id="pvpNote">친구와 한 판</small></button>
+              <div class="pair">
+                <button class="btn wide" id="pvpBtn" type="button"><span>🤝 1:1 대전</span><small id="pvpNote">친구와 한 판</small></button>
+                <button class="btn wide" id="drillBtn" type="button"><span>🥋 연습</span><small>기록되지 않아요</small></button>
+              </div>
               <div class="row">
                 <button class="btn" id="rankBtn" type="button">🏆 랭킹</button>
                 <button class="btn" id="helpBtn" type="button">📖 하는 법</button>
@@ -174,6 +177,7 @@
           </ol>
           <small>줄 옮기기 · 모여 · 일제 사격은 📖 하는 법에 · 눌러서 닫기</small>
         </div>
+        <div class="drilltag hidden" id="drillTag" role="note"></div>
         <div class="banner" id="bBanner"></div>
       </section>
 

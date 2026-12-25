@@ -99,6 +99,7 @@ export function createRun(cfg: RunConfig): State {
     evN: 0,
     killEv: false,
     dmgByWeapon: new Float64Array(WEAPONS.length),
+    dmgDealt: 0,
     dmgTaken: 0,
     seenEnemy: new Uint8Array(ENEMIES.length),
     seenBoss: new Uint8Array(BOSSES.length),

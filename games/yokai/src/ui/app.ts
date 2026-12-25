@@ -4,7 +4,7 @@
  * 🎯 오늘의 미션: 처음 화면 위 띠 알약(누르면 창) · 판 중 알림 · 결과 창 (진행 · 보상은 서버 yokai_finish_verified → _mission_add('yokai')).
  */
 import {
-  BOSSES, CHARS, CHAR_IDS, FOES, IN_ATTACK, IN_UP, MAPS, SUB, TICKS_PER_SEC, buildWorld, codexOf, createRun, meleeBox, shotSpec, step,
+  BOSSES, CHARS, CHAR_IDS, FOES, IN_ATTACK, IN_UP, LIVES, MAPS, SUB, TICKS_PER_SEC, buildWorld, codexOf, createRun, meleeBox, shotSpec, step,
   type CharId, type MapDef, type Run,
 } from '../rules.ts';
 import {
@@ -18,6 +18,7 @@ import { ANIMAL, FOE_ART, KIND_TEXT, MAP_ZODIAC, NICK, themeOf } from './looks.t
 import { drawFoeIcon, drawShotShape, drawSwing } from './scene.ts';
 import { Play, fmtTime } from './play.ts';
 import { applyControls, bindControls, controlsHtml } from './controls.ts';
+import { DRILL_LABEL, canDrill, drillSpots } from './drill.ts';
 import { createMissionWatch, missionView, rowText, type MissionRow } from '../../../../supabase/functions/_shared/missions.ts';
 import { MISSIONS, liveStats } from '../../../../supabase/functions/_shared/yokai/missions.ts';
 import { createMissionStore, missionsHtml } from '../../../../shared/missions-ui.js';
@@ -214,8 +215,9 @@ export function startApp(opts: AppOpts) {
   $('tPad').addEventListener('click', () => openControls());
 
   function openControls(onClose?: () => void) {
+    // 멈춤 창에서 연 것(onClose 가 있다)은 바깥을 눌러 닫지 못한다 — 닫히면 멈춤 창으로 돌아갈 길이 없어 판이 멈춘 채 갇힌다
     const pop = openPop(`<h2>🎮 조작 설정</h2>${controlsHtml(JSON.parse(JSON.stringify(loadC())))}
-      <div class="popbtns"><button class="btn primary" id="cOk" type="button">확인</button></div>`, 'dismiss');
+      <div class="popbtns"><button class="btn primary" id="cOk" type="button">확인</button></div>`, onClose ? '' : 'dismiss');
     bindControls(pop);
     pop.querySelector('#cOk')!.addEventListener('click', () => { closePop(); onClose?.(); });
   }
@@ -328,9 +330,11 @@ export function startApp(opts: AppOpts) {
       <div class="cdesc"><span class="good">👍 ${esc(c.good)}</span><span class="bad">👎 ${esc(c.bad)}</span></div>
       <div class="cdesc small">무기 구슬: 2단계 ${esc(c.lv2)} · 3단계 ${esc(c.lv3)}</div>`;
     const act = $('charAct');
+    // [🥋 연습] 이 함께 뜨는 낮은 화면에서는 패널 여백을 줄인다 (style.css .charinfo.drillon)
+    $('charInfo').classList.toggle('drillon', ok && !!selMap && canDrill(info, selMap));
     if (ok) {
       act.innerHTML = selMap
-        ? `<button class="btn primary" id="goBtn" type="button">이 캐릭터로 출발! ▶</button>`
+        ? `<button class="btn primary" id="goBtn" type="button">이 캐릭터로 출발! ▶</button>${canDrill(info, selMap) ? '<button class="btn drillbtn" id="drillBtn" type="button">🥋 연습 <small>기록되지 않아요</small></button>' : ''}`
         : `<button class="btn primary" id="pickBtn" type="button">${selId === hero ? '✓ 함께하는 중' : '이 캐릭터로 정하기'}</button>`;
       act.querySelector('#goBtn')?.addEventListener('click', () => {
         sfx('click');
@@ -338,6 +342,7 @@ export function startApp(opts: AppOpts) {
         enterLandscape();
         void begin(selMap!, selId);
       });
+      act.querySelector('#drillBtn')?.addEventListener('click', () => { sfx('click'); openDrill(selMap!, selId); });
       act.querySelector('#pickBtn')?.addEventListener('click', () => {
         sfx('click');
         setHero(selId);
@@ -562,7 +567,7 @@ export function startApp(opts: AppOpts) {
   let starting = false;
 
   async function begin(map: number, char: string): Promise<boolean> {
-    if (starting) return false;
+    if (starting || drill) return false;
     starting = true;
     let start: StartResult;
     try {
@@ -632,7 +637,7 @@ export function startApp(opts: AppOpts) {
     const p = playing;
     if (p && p.play.paused && !p.play.finished) { p.play.start(); pauseRun(); }
   };
-  $('pauseBtn').addEventListener('click', () => pauseRun());
+  $('pauseBtn').addEventListener('click', () => (drill ? pauseDrill(drill) : pauseRun()));
 
   async function giveUp(retry: boolean) {
     const p = playing;
@@ -773,6 +778,96 @@ export function startApp(opts: AppOpts) {
     if (res && clear && res.newClear && unlockOfMap(p.map)) preload([fullUrl(unlockOfMap(p.map)!)]);
   }
 
+  // ---------- 연습 (이미 깬 맵을 중간 지점 · 보스 방 앞에서 — 기록되지 않는다) ----------
+  // 서버 판을 열지 않는다: 판 번호(run)가 없어 끝 보고를 만들 수 없고, 이 구역은 서버 통신을 하나도 쓰지 않는다 (tests/drill.test.ts 가 지킨다).
+  // 끝 보고를 보내는 곳(판이 끝남 · 그만두기 · 화면을 떠남)은 모두 '진짜 판' 변수만 보는데, 연습 판은 drill 에만 담긴다.
+  interface Drill { map: number; cp: number; char: string; play: Play }
+  let drill: Drill | null = null;
+  $('drillTag').textContent = DRILL_LABEL;
+  /** 캐릭터 고르기의 [🥋 연습] (깬 맵에서만 보인다): 어디서 시작할지 고르기 */
+  function openDrill(map: number, char: string) {
+    if (!canDrill(info, map)) return;
+    const def = MAPS[map - 1];
+    const pop = openPop(`<h2>🥋 연습 <small>${def.id}. ${esc(def.name)}</small></h2>
+      <p class="drillnote">${DRILL_LABEL}</p>
+      <div class="drillspots">${drillSpots(map).map(s => `<button type="button" class="spot" data-cp="${s.cp}"><b>${esc(s.name)}</b><small>${esc(s.note)}</small></button>`).join('')}</div>
+      <p class="hint">${esc(heroName(char))}와(과) 목숨 ${LIVES.start}개로 그 자리에서 시작해요. 기록 · 랭킹 · 미션 · 해피코인 · 도감과는 상관없어요.</p>
+      <div class="popbtns"><button class="btn" id="popClose" type="button">닫기</button></div>`, 'dismiss drillpop');
+    pop.querySelector('#popClose')!.addEventListener('click', closePop);
+    pop.querySelectorAll<HTMLButtonElement>('.spot').forEach(b => b.addEventListener('click', () => {
+      sfx('click');
+      enterLandscape();
+      beginDrill(map, Number(b.dataset.cp), char);
+    }));
+  }
+  /** 연습 판 시작 (false = 시작하지 않음). 서버가 깼다고 알려 준 맵 · 그 맵에 있는 자리 · 지금 쓸 수 있는 캐릭터만 */
+  function beginDrill(map: number, cp: number, char: string): boolean {
+    if (playing || drill || starting) return false;
+    closePop();
+    if (!canDrill(info, map) || !drillSpots(map).some(s => s.cp === cp) || !available(char)) { toast('깬 맵만 연습할 수 있어요'); return false; }
+    const run = createRun(map, char as CharId, Math.floor(Math.random() * 2147483647), { cp });
+    show('play');
+    bgm('main');
+    const play: Play = new Play(run, {
+      sfx, vibe,
+      onEnd: () => endDrill(d),
+      onPause: () => pauseDrill(d),
+      onBoss: on => bgm(on ? 'boss' : 'main'),
+    }, { guide: false });
+    play.speed = DEV.slow;
+    const d: Drill = { map, cp, char, play };
+    drill = d;
+    const def = MAPS[map - 1];
+    $('hStage').textContent = `연습 · ${def.id}. ${def.name}`;
+    $('drillTag').classList.remove('hidden');
+    $('keyHint').classList.toggle('hidden', !matchMedia('(pointer: fine)').matches);
+    play.start();
+    if (opts.local) (window as unknown as { __yokai?: unknown }).__yokai = { feed: (log: string) => play.feed(log), run, play };
+    return true;
+  }
+  function leaveDrill(d: Drill) {
+    d.play.destroy();
+    if (drill === d) drill = null;
+    $('drillTag').classList.add('hidden');
+  }
+  const drillToMap = (d: Drill) => { leaveDrill(d); closePop(); openMap(); };
+  const drillAgain = (d: Drill) => { enterLandscape(); leaveDrill(d); if (!beginDrill(d.map, d.cp, d.char)) openMap(); };
+  /** 연습이 끝남 (목숨을 다 씀 · 깸): 이 기기 화면에만 알려 주고 지도로 돌아간다 — 어디에도 보내지 않는다 */
+  function endDrill(d: Drill) {
+    if (drill !== d) return;
+    const s = d.play.run.s;
+    const clear = s.result === 'clear';
+    bgm(clear ? 'win' : 'lose');
+    const def = MAPS[d.map - 1];
+    const pop = openPop(`<h2>${clear ? '🎉 연습 성공!' : '연습 끝'} <small>${def.id}. ${esc(def.name)}</small></h2>
+      <p class="drillnote">${DRILL_LABEL}</p>
+      <div class="tally">
+        <div><span>${clear ? '걸린 시간' : '버틴 시간'}</span><b>${fmtTime(d.play.log.ticks)}</b></div>
+        <div><span>쓰러진 횟수</span><b>💀 ${s.deaths}번</b></div>
+      </div>
+      <div class="popbtns"><button class="btn" id="dMap" type="button">🗺️ 지도로</button><button class="btn primary" id="dAgain" type="button">한 번 더 ▶</button></div>`, clear ? 'endpop win drillpop' : 'endpop drillpop');
+    pop.querySelector('#dMap')!.addEventListener('click', () => { sfx('click'); drillToMap(d); });
+    pop.querySelector('#dAgain')!.addEventListener('click', () => { sfx('click'); drillAgain(d); });
+  }
+  /** 연습 멈춤 창 (⏸ · Esc · 탭 가림 · 세로로 듦). 창이 닫힌 채 멈춰 있으면 다시 띄운다 */
+  function pauseDrill(d: Drill) {
+    if (drill !== d || d.play.finished) return;
+    if (d.play.paused && !$('overlay').classList.contains('hidden')) return;
+    d.play.pause();
+    const pop = openPop(`<h2>잠깐 쉬어요</h2>
+      <p class="drillnote">${DRILL_LABEL}</p>
+      <div class="popbtns col"><button class="btn primary" id="pResume" type="button">계속하기 ▶</button>
+      <button class="btn" id="pRetry" type="button">그 자리에서 다시</button>
+      <div class="row"><button class="btn" id="pPad" type="button">🎮 조작</button><button class="btn" id="pSound" type="button">⚙️ 소리</button></div>
+      <button class="btn" id="pQuit" type="button">연습 그만하기</button></div>`, 'pausepop drillpop');
+    pop.querySelector('#pResume')!.addEventListener('click', () => { sfx('click'); closePop(); d.play.start(); });
+    pop.querySelector('#pSound')!.addEventListener('click', () => openSound());
+    pop.querySelector('#pPad')!.addEventListener('click', () => openControls(() => pauseDrill(d)));
+    pop.querySelector('#pQuit')!.addEventListener('click', () => { sfx('click'); drillToMap(d); });
+    pop.querySelector('#pRetry')!.addEventListener('click', () => { sfx('click'); drillAgain(d); });
+  }
+
+  // ---------- 진행 다시 읽기 ----------
   async function refresh() {
     try { info = await api.state(); } catch { /* 그대로 */ }
     renderAll();

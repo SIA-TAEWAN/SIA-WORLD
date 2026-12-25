@@ -312,3 +312,22 @@ body[data-hand=left] .abtns .cbtn.on{transform:scaleX(-1) translateY(3px)}
 #hScore.bump{animation:scorebump .24s ease-out}
 @keyframes scorebump{35%{transform:scale(1.35);color:#d98a00}}
 @media (prefers-reduced-motion:reduce){.overlay:not(.hidden),.overlay:not(.hidden) .pop,.pop.endpop.win h2,.pop.endpop .tally .sum b,#hScore.bump{animation:none}}
+
+/* 연습 (이미 깬 맵을 중간 지점 · 보스 방 앞에서 — 기록되지 않는다): 고르기 창 · 판 위 표시 (누를 수 없는 글자, 움직이지 않는다) */
+.charinfo .drillbtn{margin-top:6px;font-size:16px;min-height:38px;box-shadow:0 3px 0 var(--ink)}
+@media (max-height:385px){
+  /* 낮은 화면: [연습] 버튼이 패널 밖으로 밀리지 않게 여백을 줄인다 (버튼이 있을 때만) */
+  .charinfo.drillon{padding:6px 14px 8px}
+  .charinfo.drillon .cname{margin-top:2px}
+  .charinfo.drillon .cdesc{margin:1px 0 3px}
+  .charinfo.drillon .drillbtn{margin-top:4px;min-height:34px}
+}
+.drillnote{display:inline-block;margin:0 0 6px;background:var(--ink);color:var(--white);border-radius:999px;padding:2px 12px;font-size:14px}
+.drillspots{display:flex;gap:8px;margin:2px 0 6px}
+.spot{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:var(--white);border:3px solid var(--ink);border-radius:16px;padding:8px;box-shadow:0 4px 0 var(--ink);cursor:pointer;min-height:64px;font:inherit;color:inherit}
+.spot:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+.spot:focus-visible{outline:3px solid var(--primary-deep);outline-offset:2px}
+.spot b{font-weight:normal;font-size:18px}
+.spot small{font-size:13px;color:var(--ink-soft)}
+/* 판 위 표시: 진행 막대 바로 위 (HUD 띠 안이라 판을 가리지 않고, 좁은 화면에서 맵 이름이 숨어도 남는다) */
+.prog .drilltag{position:absolute;left:50%;bottom:calc(100% + 3px);transform:translateX(-50%);font-size:12px;line-height:1;color:var(--white);-webkit-text-stroke:1.2px var(--ink);paint-order:stroke fill;white-space:nowrap;pointer-events:none}

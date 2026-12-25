@@ -12,7 +12,7 @@ Single-player survival: one zodiac character, auto-firing weapons, move only. A 
 | `src/game/` | Pure simulation (`sim.ts`, `core.ts`, `weapons.ts`, `bosses.ts`, `levelup.ts`, `terrain.ts`, `rng.ts`); `progress.ts` = out-of-run rules mirrored from SQL (`LIMITS`); `daily.ts`; `policy.ts` = bots |
 | `src/net/` | `api.ts` (Supabase or local API, `LOCAL_MODE`, `devSetup`, `seedLocal`), `pending.ts` (unsent results), `lobby.ts` · `capacity.ts` (`LOBBY_MAX` 30), `channel.ts`, `characters.ts`, `daily.ts`, `made.ts`, `rank.ts`, `world.ts` |
 | `src/scenes/` | `GameScene.ts` (drawing only), `art.ts` (`ART_FILES`, `TILE_FILES`, `ATLAS`, code-drawn fallbacks) |
-| `src/ui/` | DOM screens: menus, `gameView.ts` (HUD, input, pause), result, upgrade, codex, daily, missions, icons, sfx, music |
+| `src/ui/` | DOM screens: menus, `gameView.ts` (HUD, input, pause), result, `build.ts` (per-weapon damage table shared by pause + result), upgrade, codex, daily, missions, icons, sfx, music |
 | `art/` | SpriteCook sources, `build.py`, `build_sheets.py`; ids in `spritecook-assets.json` |
 | `supabase/functions/_shared/survival/missions.ts` | Daily-mission table (the only shared rules file) |
 
@@ -78,6 +78,7 @@ There is no rules-version constant (nothing is replayed). What must match instea
 ## Invariants and gotchas
 
 - The sim is a fixed 1/60 s tick with a seeded RNG (`game/rng.ts`). Speed ×2 only runs more ticks per frame, so the result does not depend on speed. `src/game` must stay free of DOM/Phaser — tests and bots run it headless.
+- Per-weapon damage (2026-12-25): `hurtEnemy` (`game/core.ts`) adds each hit to `s.dmgByWeapon[weapon]` and `s.dmgDealt` — bookkeeping only (no RNG, no branch reads them; `tests/build.test.ts` runs a fixed seed with both counters broken and expects the same outcome). `game/build.ts` (`runBuild` → `damageShares` · `damageTotal` · `dmgText`) turns them into the table; a removed pre-evolution weapon's damage is merged into its evolved weapon. `ui/build.ts` `dmgTableHtml` draws it in the pause dialog (live) and on the result screen. `build` is never sent to the server or stashed (`build: undefined`). A new damage source must call `hurtEnemy` with a weapon number, or the "sums to total" test fails.
 - `GameScene` and the "juice" (kill squash, sparks, boss chain explosion, shake, flash, damage-number pop; off or softer under `prefers-reduced-motion`) only draw. They must not touch sim state.
 - Server time check: real elapsed ≥ `time / 2 − 15 s`; finished runs of one user may not overlap; 해피코인 needs 60 s survived **and** 60 s real time, and — because the server does not replay runs (survival is in `_coin_unverified_games()`) — `_grant_sia_coin` pays nothing while the account's new-account reward lock (`_reward_lock`: first 3 days or fewer than 10 finished plays of replayed games) is set; the run is still marked as played (`docs/economy.md`). A speed above ×2 would need SQL changes too (`max_speed`).
 - Kill floor: `kills < (time − 120) × 1` → the run is not counted (no 엽전, record, unlock, codex, 해피코인) but is not "invalid". Client copy: `killFloor` in `progress.ts`.

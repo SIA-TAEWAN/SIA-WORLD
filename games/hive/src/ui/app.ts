@@ -23,6 +23,7 @@ import { center, cellAt, fitR, layoutOf, type Layout } from './geom.ts';
 import { drawLogo } from './logo.ts';
 import { decorateBoard, paintBoard, paintTile, theme, themeVersion } from './themes.ts';
 import { openThemes } from './theme-shop.ts';
+import { parHtml, parOf } from './par.ts';
 
 const GOLD_LIGHT = css(COLOR.primaryLight), WHITE = css(COLOR.white);
 const TEXT_PINK = '#FFB3C8', TEXT_TEAL = '#8ED8CB';
@@ -797,7 +798,6 @@ export function startApp(opts: AppOpts) {
       </div>`;
   }
   function renderResult(st: HiveState, r: StartResult, res: FinishResult | null, waiting: boolean) {
-    void st;
     if (r.league) { renderLeagueResult(r, res, waiting); return; }
     let line = '';
     if (r.test) line = '<div class="note">관리자 시험 판이라 진행 · 랭킹 · 해피코인에 들어가지 않아요</div>';
@@ -812,8 +812,11 @@ export function startApp(opts: AppOpts) {
     const mv = r.test || waiting ? null : (res?.missions ?? (today ? { ...today, gained: 0, newly: [] } : null));
     const misCard = mv ? missionsHtml(mv, misText, { compact: true }) : '';
     const last = !r.test && r.stage >= LEVELS.length && !!res && (res.verified || res.stage > LEVELS.length);
+    // 두 번째 목표 (화면에만): 이 판의 최소 턴과 견주기
+    const lv = LEVELS[r.stage - 1];
     popup(`<h3>${fmt(r.stage)}판 깼어요!</h3>
       ${statsHtml(r)}
+      ${lv ? parHtml(parOf(lv, st.turn)) : ''}
       ${line}${coin}${misCard}
       <div class="row"><button class="btn primary" id="rNext">${last ? '모두 깼어요' : '다음 판 ▶'}</button></div>
       <div class="row"><button class="btn" id="rHome">메인</button><button class="btn" id="rRank">🏆 랭킹</button></div>`, el => {
