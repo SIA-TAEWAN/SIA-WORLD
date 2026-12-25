@@ -102,7 +102,7 @@ export const GAMES = [
   { id: 'hduel', name: '엘리멘탈 듀얼', desc: '네 원소의 기사와 보스 5장으로 덱을 짜고, 소환하고 합쳐 겨루는 1:1 대결 · 세로 화면 · 1인용',
     path: 'games/hduel/', image: 'shared/images/card-hduel.png', open: false, channels: ['hduel-lobby'] },
   // 가챠 RPG: 상태를 서버가 계산한다 (hsummon-action). 해피코인은 쓰기만 한다 (판 기록 sia_coin_logs 없음 → plays: [])
-  { id: 'hsummon', name: '엘리멘탈 소환사', desc: '엘리멘탈 나이츠의 기사 · 보스 · 몬스터 41종을 뽑아 4명 팀으로 싸우는 턴제 RPG · 세로 화면 · 1인용',
+  { id: 'hsummon', name: '엘리멘탈 소환사', desc: '엘리멘탈 나이츠의 기사 · 보스 · 몬스터 53종을 뽑아 4명 팀으로 싸우는 턴제 RPG · 세로 화면 · 1인용',
     path: 'games/hsummon/', image: 'shared/images/card-hsummon.png', open: false, channels: ['hsummon-lobby'], plays: [] },
   // 다른 저장소의 게임(Godot 브라우저판): 랭킹 · 해피코인은 없다 (tabs: [])
   { id: 'knights', name: '엘리멘탈 나이츠', desc: '네 원소의 기사가 되어 함께 사냥하고 겨루는 온라인 RPG · 가로 화면 · 파티 · 결투 · 기사단',

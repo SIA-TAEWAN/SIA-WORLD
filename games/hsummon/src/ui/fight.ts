@@ -1,7 +1,8 @@
 /** 전투 진행 (HTML 쪽): 차례 · 행동 버튼 · 대상 고르기 · 자동 · 배속 · 결과. 그림은 battle/scene.ts */
 import { CHAR, DG, ELEMS, K, REGIONS, ROLE, RULE_NOTE, ST_INFO, hasUlt, isBossStage, pasNote, stageName, stageRegion, STAGES } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import { Battle, needsTarget, statusOf, type BU } from '../../../../supabase/functions/_shared/hsummon/battle.ts';
-import { fightOf, hardOpen, stageOpen, type Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
+import { BOND_TEXT } from '../../../../supabase/functions/_shared/hsummon/bonds-text.ts';
+import { fightOf, tierOpen, type Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import type { BattleView } from '../battle/scene';
 import { bgOf, faceOf } from '../battle/looks';
 import { $, calm, G, call, closePop, confirmPop, esc, pop, rewardTiles, showToast, flash, title as popTitle } from './core';
@@ -26,30 +27,39 @@ let playing = false;
 let abort: (() => void) | null = null;
 export const inBattle = (): boolean => playing;
 
+/** 대화 한 줄: cls = 꾸밈 (me · boss · n · sum · it — style.css 의 .story) · face 가 없으면 얼굴 없는 해설 */
+export interface TalkLine { cls: string; face: string; name: string; text: string }
+/** 대화 장면: 한 줄씩 넘긴다. 끝까지 보거나 건너뛰면 끝난다 (스토리와 인연 이야기가 같이 쓴다) */
+export function playLines(lines: TalkLine[], scene: { far: string; ground?: string }): Promise<void> {
+  if (!lines.length) return Promise.resolve();
+  return new Promise((ok) => {
+    let k = 0;
+    const draw = (): void => {
+      const l = lines[k];
+      const p = pop(`<div class="story ${l.cls}">${l.face ? `<img alt="" src="${l.face}" /><b>${esc(l.name)}</b>` : `<b class="narr">${esc(l.name)}</b>`}<p>${esc(l.text)}</p></div>
+        <div class="two wide1"><button class="btn gold big" id="next" type="button">${k + 1 < lines.length ? '다음' : '확인'}</button><button class="btn big quiet" id="skip" type="button">건너뛰기</button></div><div class="sdots">${lines.map((_, j) => `<i class="${j <= k ? 'on' : ''}"></i>`).join('')}</div>`, { lock: true, scene });
+      $('#next', p).onclick = () => { if (++k < lines.length) draw(); else end(); };
+      $('#skip', p).onclick = end;
+    };
+    const end = (): void => { closePop(); ok(); };
+    draw();
+  });
+}
 /** 스토리 장면 하나 (아직 안 본 것만). 끝나면 봤다고 적는다 */
 export function playStory(i: number, force = false): Promise<void> {
   const lines = STORY[i];
   if (!lines || (!force && G.s.story.includes(i))) return Promise.resolve();
   const region = REGIONS[Math.floor(i / 3)];
-  return new Promise((ok) => {
-    let k = 0;
-    const draw = (): void => {
-      const l = lines[k];
-      const who = l.who === 'me' ? G.s.starter || 'k_fire' : l.who === 'boss' ? region.boss : '';
-      const p = pop(`<div class="story ${l.who}">${who ? `<img alt="" src="${faceOf(who)}" /><b>${CHAR[who].name}</b>` : `<b class="narr">${region.name}</b>`}<p>${esc(l.text)}</p></div>
-        <div class="two wide1"><button class="btn gold big" id="next" type="button">${k + 1 < lines.length ? '다음' : '확인'}</button><button class="btn big quiet" id="skip" type="button">건너뛰기</button></div><div class="sdots">${lines.map((_, j) => `<i class="${j <= k ? 'on' : ''}"></i>`).join('')}</div>`, { lock: true, scene: bgOf('stage', Math.floor(i / 3) * 10) });
-      $('#next', p).onclick = () => { if (++k < lines.length) draw(); else end(); };
-      $('#skip', p).onclick = end;
-    };
-    const end = (): void => { closePop(); if (!G.s.story.includes(i)) void call('story', [i], true); ok(); };
-    draw();
-  });
+  const me = G.s.starter || 'k_fire';
+  const talk = lines.map((l): TalkLine => { const who = l.who === 'me' ? me : l.who === 'boss' ? region.boss : ''; return { cls: l.who, face: who ? faceOf(who) : '', name: who ? CHAR[who].name : region.name, text: l.text }; });
+  return playLines(talk, bgOf('stage', Math.floor(i / 3) * 10)).then(() => { if (!G.s.story.includes(i)) void call('story', [i], true); });
 }
 
 function cutin(u: BU, name: string): Promise<void> {
   const el = $('#cutin');
   if (calm() || !SETTINGS.cutin || speed >= 3) return Promise.resolve();
-  showCutin(el, u, name, 680 / speed);
+  // 내 편이면 스킬 이름 아래에 그 캐릭터의 한마디 (인연의 필살기 대사). 떠 있는 시간은 그대로다
+  showCutin(el, u, name, 680 / speed, u.side ? '' : BOND_TEXT[u.c]?.ult ?? '');
   el.classList.remove('hidden');
   G.d.sfx(u.side ? 'ult_boss' : 'ult_cutin');
   return new Promise((ok) => window.setTimeout(() => { el.classList.add('hidden'); ok(); }, 680 / speed));
@@ -73,7 +83,7 @@ function hud(b: Battle, title: string): void {
   if (infoOf >= 0 && document.querySelector('.uinfo')) drawInfo();
 }
 /** 상태 배지 (작은 색 칸에 한 글자): 누르면 나오는 유닛 정보 창에 이름과 설명이 있다 */
-const ST_CH: Record<string, string> = { burn: '화', poison: '독', stun: '기', bind: '묶', slow: '둔', atkdn: '약', wet: '젖', shock: '감', bleed: '혈', taunt: '도', shield: '막', defup: '방', dmgdn: '덜', haste: '속', atkup: '공', charging: '!' };
+const ST_CH: Record<string, string> = { burn: '화', poison: '독', stun: '기', bind: '묶', slow: '둔', atkdn: '약', wet: '젖', shock: '감', bleed: '혈', taunt: '도', shield: '막', defup: '방', dmgdn: '덜', haste: '속', atkup: '공', charging: '!', enrage: '노' };
 const badge = (k: string, n = 0): string => `<i class="sb sb-${k}${ST_INFO[k]?.good ? ' good' : ''}">${ST_CH[k] ?? '?'}${k === 'poison' && n > 1 ? `<sup>${n}</sup>` : ''}</i>`;
 const badges = (u: BU, max: number): string => { const l = statusOf(u).filter((x) => x.k !== 'charging'); return l.slice(0, max).map((x) => badge(x.k, x.n)).join('') + (l.length > max ? `<i class="sb more">+${l.length - max}</i>` : ''); };
 let hudB: Battle | null = null;
@@ -197,7 +207,7 @@ export async function fight(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number
 let starting = false;
 async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, tier: number, resume: boolean): Promise<FightEnd | null> {
   const region = kind === 'stage' ? stageRegion(id) : 0;
-  if (kind === 'stage' && !resume && tier !== 1) {
+  if (kind === 'stage' && !resume && tier === 0) {
     if (id % 10 === 0) await playStory((region - 1) * 3);
     if (isBossStage(id)) await playStory((region - 1) * 3 + 1);
   }
@@ -211,9 +221,9 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   const bestBefore = G.s.tower.best;
   const f = fightOf(run);
   const b = new Battle(run.my, f.waves, run.seed, { rule: f.rule });
-  const hard = kind === 'stage' && run.tier === 1;
+  const hard = kind === 'stage' && run.tier >= 1, hell = kind === 'stage' && run.tier === 2;
   const bg = kind === 'arena' ? bgOf('tower', 1) : bgOf(kind, id);
-  const title = kind === 'arena' ? 'vs ' + (run.opp?.n ?? '상대') : kind === 'stage' ? stageName(id) + ' ' + REGIONS[region - 1].name + (hard ? ' · 어려움' : '') : kind === 'tower' ? '끝없는 탑 ' + id + '층' : DG[id].name + ' ' + tier + '단계';
+  const title = kind === 'arena' ? 'vs ' + (run.opp?.n ?? '상대') : kind === 'stage' ? stageName(id) + ' ' + REGIONS[region - 1].name + (hell ? ' · 지옥' : hard ? ' · 어려움' : '') : kind === 'tower' ? '끝없는 탑 ' + id + '층' : DG[id].name + ' ' + tier + '단계';
   playing = true; quitAsked = false;
   document.body.classList.add('infight');
   closePop();
@@ -229,7 +239,7 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   buttons(b, null); hud(b, title);
   await view.begin(b, bg, [...run.my.filter((x): x is NonNullable<typeof x> => !!x), ...f.waves.flat()]);
   $('#stage').classList.remove('loading');
-  ambient($('#stage'), kind === 'stage' ? region : kind === 'tower' ? 7 : 8);
+  ambient($('#stage'), kind === 'stage' ? region : kind === 'tower' ? 7 : 0);
   if (f.rule) showToast(RULE_NOTE[f.rule], 2600);
   const inputs: [number, number][] = [];
   let quit = false;
@@ -274,13 +284,17 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   else if (!out.bad) shakeApp(3);
   // 아레나: 결과 창은 아레나 화면이 띄운다 (점수 · 티어)
   if (kind === 'arena') { leave(); return { win, kind, id, tier, out: rep.out }; }
-  const nextId = kind === 'stage' && id + 1 < STAGES && (hard ? hardOpen(G.s, id + 1) : stageOpen(G.s, id + 1)) ? id + 1 : -1;
+  const nextId = kind === 'stage' && id + 1 < STAGES && tierOpen(G.s, id + 1, hard ? run.tier : 0) ? id + 1 : -1;
+  // 승리 한마디 (인연의 승리 대사): 끝까지 서 있던 내 편 가운데 한 명이 얼굴과 함께 한 줄
+  const alive = win ? b.units.filter((u) => u.side === 0 && !u.dead && BOND_TEXT[u.c]) : [];
+  const hero = alive.length ? alive[Math.floor(Math.random() * alive.length)] : null;
+  const winSay = hero ? `<div class="winsay"><img alt="" src="${faceOf(hero.c, Math.min(hero.st, 4))}" /><q>${esc(BOND_TEXT[hero.c].win)}</q></div>` : '';
   const act = await new Promise<string>((ok) => {
     const tips = '<p><small>레벨을 올리거나, 적 속성에 강한 캐릭터로 바꿔 보세요.</small></p>';
     const crit = ['클리어', '모두 생존', K.fastRounds + '턴 안에'];
-    const p = pop(`<div class="bigt ${win ? 'win' : 'lose'}">${out.bad ? '기록 오류' : win ? '승리!' : '패배'}</div>${hard ? '<p class="hardtag">어려움</p>' : ''}
+    const p = pop(`<div class="bigt ${win ? 'win' : 'lose'}">${out.bad ? '기록 오류' : win ? '승리!' : '패배'}</div>${hell ? '<p class="hardtag helltag">지옥</p>' : hard ? '<p class="hardtag">어려움</p>' : ''}
       ${win && out.stars ? `<div class="bigstars">${[1, 2, 3].map((i) => `<i class="${i <= out.stars! ? 'on' : ''}" style="animation-delay:${i * 0.18}s">★</i>`).join('')}</div>${out.stars < 3 ? `<div class="crit">${crit.map((c, i) => `<span class="${i < out.stars! ? 'ok' : ''}">${c}</span>`).join('')}</div>` : ''}` : ''}
-      ${win && out.floor ? `<p class="bignum"><b>${out.floor}</b><small>층 돌파!</small></p>` : ''}${win && out.reward ? `<div class="rewbox">${out.x2 ? '<span class="rib x2">주말 2배</span>' : ''}${rewardTiles(out.reward)}</div>` : ''}${win ? '' : out.bad ? '<p><small>전투 기록이 맞지 않아 이번 판은 기록되지 않았어요.</small></p>' : tips}
+      ${win && out.floor ? `<p class="bignum"><b>${out.floor}</b><small>층 돌파!</small></p>` : ''}${winSay}${win && out.reward ? `<div class="rewbox">${out.x2 ? '<span class="rib x2">주말 2배</span>' : ''}${rewardTiles(out.reward)}</div>` : ''}${win ? '' : out.bad ? '<p><small>전투 기록이 맞지 않아 이번 판은 기록되지 않았어요.</small></p>' : tips}
       <div class="two">${win && nextId >= 0 ? '<button class="btn gold big" id="next" type="button">다음 스테이지</button>' : win && kind === 'tower' ? '<button class="btn gold big" id="next" type="button">다음 층</button>' : win ? '' : '<button class="btn gold big" id="again" type="button">다시 도전</button>'}
       <button class="btn big${win && nextId < 0 && kind !== 'tower' ? ' gold' : ' quiet'}" id="ok" type="button">확인</button></div>`, { lock: true, tint: win ? 'gold' : 'red' });
     if (win && out.stars) starSfx(out.stars, () => p.isConnected);

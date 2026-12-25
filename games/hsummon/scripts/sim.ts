@@ -12,7 +12,7 @@ const NOGEAR = process.argv.includes('nogear');
 /** 그 레벨의 팀이 흔히 끼는 장비: 5레벨까지 없음 → 일반 세 칸 → 희귀 무기 + 일반 +2 → 희귀 세 칸 +3 (장비는 5스테이지를 깨면 열린다) */
 const gearOf = (lv: number): [string, number][] => (NOGEAR || lv <= 5 ? [] : lv <= 30 ? [['w_c1', 0], ['a_c1', 0], ['x_c1', 0]] : lv <= 50 ? [['w_r1', 0], ['a_c1', 2], ['x_c1', 2]] : [['w_r1', 3], ['a_r1', 3], ['x_r1', 3]]);
 function team(lv: number, under = 0): Spec[] {
-  const l = Math.max(1, Math.min(80, lv - under));
+  const l = Math.max(1, Math.min(K.lvCap[3], lv - under));
   const st = stOf(l);
   const gear = gearOf(l);
   return [{ c: 'k_earth', st, lv: l, gear }, { c: 'k_fire', st, lv: l, gear }, { c: 'k_water', st, lv: l, gear }, { c: 'm_imp', st: Math.min(st, 3), lv: l, gear }];
@@ -31,7 +31,7 @@ for (let id = 0; id < STAGES; id++) {
   const lv = stageLevel(id);
   console.log(stageName(id).padEnd(5), 'Lv' + String(lv).padStart(2), run(stageFight(id), team(lv)), ' |', run(stageFight(id), team(lv, 5)));
 }
-console.log('탑 (층 레벨의 팀, 80레벨 상한)');
+console.log('탑 (층 레벨의 팀, ' + K.lvCap[3] + '레벨 상한)');
 for (const f of [1, 5, 10, 15, 20, 25, 30, 32, 35, 40, 50]) console.log(String(f).padStart(3) + '층', 'Lv' + towerLevel(f), run(towerFight(f), team(towerLevel(f))));
 console.log('일일 던전');
 for (const t of [1, 3, 5, 8, 10]) console.log('단계 ' + t, 'Lv' + dgLevel(t), [0, 1, 2].map((k) => run(dgFight(k, t), team(dgLevel(t)))).join(' | '));

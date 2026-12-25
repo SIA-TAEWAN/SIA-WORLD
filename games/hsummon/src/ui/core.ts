@@ -1,5 +1,5 @@
 /** 화면들이 같이 쓰는 것: 지금 상태 · 서버 부르기 · 창 · 알림 · 카드 그림 */
-import { CHAR, ELEM_NAME, GEAR, GRADE_NAME, GEAR_GRADE_NAME, ROLE, STRONG, type Elem, type Role } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { CHAR, ELEM_NAME, GEAR, GRADE_NAME, GEAR_GRADE_NAME, ROLE, SET, STRONG, type Elem, type Role } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import type { ActionId, Char, Gear, HsState, Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { ApiError, type HsApi, type Reply } from '../net/api';
 import { ELEM_CSS, ICON, ITEM, SKILL_ICON, UI, elemIcon, faceOf, tintOf } from '../battle/looks';
@@ -22,11 +22,12 @@ const FAILS: Record<string, string> = {
   'no dia': '다이아가 부족해요', 'no gold': '골드가 부족해요', 'no coins': '해피코인이 부족해요', 'not enough coin': '해피코인이 부족해요', 'no ticket': '뽑기권이 없어요', 'no stone': '강화석이 부족해요',
   'no entry': '오늘 횟수를 다 썼어요', locked: '아직 열리지 않았어요', 'bag full': '가방이 가득 찼어요. 캐릭터나 장비를 정리해 주세요', 'max level': '더 올릴 수 없어요',
   'not ready': '아직 조건이 안 됐어요', 'bad material': '재료로 쓸 수 없어요', 'same char': '같은 캐릭터는 한 팀에 한 명만', 'empty team': '팀에 한 명은 있어야 해요',
-  already: '이미 받았어요', nothing: '받을 것이 없어요', 'need starter': '먼저 기사를 골라 주세요', 'no run': '진행 중인 전투가 없어요', 'no pick': '선택권이 없어요',
+  already: '이미 받았어요', nothing: '받을 것이 없어요', 'need starter': '먼저 기사를 골라 주세요', 'no run': '진행 중인 전투가 없어요', 'no pick': '선택권이 없어요', 'no essence': '원소 정수가 모자라요',
   ended: '끝난 이벤트예요', 'bad coupon': '없는 쿠폰이에요', 'coupon used': '이미 쓴 쿠폰이에요. 우편함을 확인해 주세요', 'coupon expired': '기간이 지난 쿠폰이에요',
   'coupon ended': '모두 소진된 쿠폰이에요', 'coupon wait': '여러 번 틀렸어요. 10분 뒤에 다시 해 주세요',
   'no opponent': '상대 목록이 바뀌었어요. 다시 찾아 주세요', 'arena off': '아레나는 지금 점검 중이에요', 'no arena coin': '아레나 코인이 부족해요', 'sold out': '다 팔렸어요',
   'game closed': '지금은 닫혀 있는 게임이에요', 'need login': '다시 로그인해 주세요', conflict: '다른 기기에서 바뀌었어요. 다시 해 주세요', 'no char': '없는 캐릭터예요', 'no gear': '없는 장비예요',
+  'pickup changed': '픽업이 바뀌었어요. 확인하고 다시 뽑아 주세요',
 };
 let toastT = 0;
 export function showToast(html: string, ms = 1800): void {
@@ -63,8 +64,10 @@ export function call(action: ActionId, args: unknown[] = [], quiet = false): Pro
       if (e instanceof ApiError && e.message === 'need login') G.d.needLogin();
       if (!quiet) showToast(e instanceof ApiError ? FAILS[e.message] ?? '처리하지 못했어요' : '연결이 불안정해요. 잠시 뒤에 다시 해 주세요', 2600);
       if (!quiet) G.d.sfx('ui_deny');
-      // 응답을 못 받은 동작은 서버에서는 됐을 수 있다 (뽑기 · 구매): 조용히 한 번 다시 읽어 화면을 서버와 맞춘다
-      if (!(e instanceof ApiError) && action !== 'ping' && !resync) { resync = true; window.setTimeout(() => { void call('ping', [], true).finally(() => { resync = false; }); }, 1500); }
+      // 응답을 못 받은 동작은 서버에서는 됐을 수 있다 (뽑기 · 구매): 조용히 한 번 다시 읽어 화면을 서버와 맞춘다.
+      // 'pickup changed' = 화면이 옛 픽업을 보여 주고 있었다 (픽업이 바뀌는 순간 · 운영자가 방금 바꿈): 뽑히지 않았고, 바로 다시 읽어 새 픽업을 그린다
+      const stale = e instanceof ApiError && e.message === 'pickup changed';
+      if ((stale || !(e instanceof ApiError)) && action !== 'ping' && !resync) { resync = true; window.setTimeout(() => { void call('ping', [], true).finally(() => { resync = false; }); }, stale ? 0 : 1500); }
       return null;
     } finally {
       G.busy = false;
@@ -143,7 +146,7 @@ export function onSeg(root: ParentNode, name: string, f: (id: string) => void): 
   for (const b of root.querySelectorAll<HTMLElement>(`[data-${name}]`)) b.onclick = () => { G.d.sfx('ui_tab'); f(b.dataset[name]!); };
 }
 export const CUR: Record<string, { name: string; img: string }> = {
-  dia: { name: '다이아', img: icon('dia') }, gold: { name: '골드', img: ITEM.coin }, exp: { name: '경험치 물약', img: ITEM.potion_small }, stone: { name: '강화석', img: icon('stone') },
+  dia: { name: '다이아', img: icon('dia') }, gold: { name: '골드', img: ITEM.coin }, exp: { name: '경험치 물약', img: ITEM.potion_small }, stone: { name: '강화석', img: icon('stone') }, ess: { name: '원소 정수', img: icon('ess') },
   tc: { name: '캐릭터 뽑기권', img: icon('tc') }, tg: { name: '장비 뽑기권', img: icon('tg') }, hsel: { name: '영웅 선택권', img: icon('hsel') }, pick: { name: '전설 보스 선택권', img: icon('hsel') }, sia: { name: '해피코인', img: icon('happycoin') },
 };
 export const cur = (k: string, v: number | string): string => `<span class="cv"><img alt="${CUR[k].name}" src="${CUR[k].img}" />${typeof v === 'number' ? num(v) : v}</span>`;
@@ -151,7 +154,7 @@ export const cur = (k: string, v: number | string): string => `<span class="cv">
 export function rewardTiles(r: Reward): string {
   const out: string[] = [];
   if (r.pick) out.push(`<span class="rt g2"><img alt="${CUR.pick.name}" src="${CUR.pick.img}" /><b>전설 ${r.pick}</b></span>`);
-  for (const k of ['dia', 'gold', 'exp', 'stone', 'tc', 'tg', 'hsel'] as const) if (r[k]) out.push(`<span class="rt"><img alt="${CUR[k].name}" src="${CUR[k].img}" /><b>${r[k]! >= 10000 ? num(r[k]! / 1000) + 'k' : num(r[k]!)}</b></span>`);
+  for (const k of ['dia', 'gold', 'exp', 'stone', 'ess', 'tc', 'tg', 'hsel'] as const) if (r[k]) out.push(`<span class="rt"><img alt="${CUR[k].name}" src="${CUR[k].img}" /><b>${r[k]! >= 10000 ? num(r[k]! / 1000) + 'k' : num(r[k]!)}</b></span>`);
   for (const g of r.gear ?? []) out.push(`<span class="rt"><img alt="${GEAR[g].name}" src="${ITEM[GEAR[g].art]}" /><b>1</b></span>`);
   for (const c of r.chars ?? []) out.push(`<span class="rt"><img alt="${CHAR[c].name}" src="${faceOf(c)}" /><b>1</b></span>`);
   return `<span class="rts">${out.join('')}</span>`;
@@ -159,7 +162,7 @@ export function rewardTiles(r: Reward): string {
 export function rewardHtml(r: Reward): string {
   const out: string[] = [];
   if (r.pick) out.push(`<span class="cv g2"><img alt="${CUR.pick.name}" src="${CUR.pick.img}" />전설 선택권 ${r.pick}</span>`);
-  for (const k of ['dia', 'gold', 'exp', 'stone', 'tc', 'tg', 'hsel'] as const) if (r[k]) out.push(cur(k, r[k]!));
+  for (const k of ['dia', 'gold', 'exp', 'stone', 'ess', 'tc', 'tg', 'hsel'] as const) if (r[k]) out.push(cur(k, r[k]!));
   for (const g of r.gear ?? []) out.push(`<span class="cv g${GEAR[g].grade}"><img alt="" src="${ITEM[GEAR[g].art]}" />${GEAR[g].name}</span>`);
   for (const c of r.chars ?? []) out.push(`<span class="cv"><img alt="" src="${faceOf(c)}" />${CHAR[c].name}</span>`);
   return `<div class="rew">${out.join('') || '<span class="cv">—</span>'}</div>`;
@@ -171,18 +174,20 @@ export function gotToast(r: Reward | undefined): void {
   if (r.dia) flyTo(document.querySelector('#curDia'), CUR.dia.img, Math.min(6, 2 + Math.floor(r.dia / 20)));
   if (r.gold) flyTo(document.querySelector('#curGold'), CUR.gold.img, 4);
 }
+/** 배치 보너스 값을 적는 글자. 독은 규칙이 천분율로 들고 있어 (10 = 1%) %로 바꿔 적는다 — 화면에는 ‰ 를 쓰지 않는다 */
+export const setVal = (e: Elem, list: number[]): string => list.map((v) => (SET[e].unit === '‰' ? v / 10 : v)).join(' / ') + '%';
 export const elDot = (e: Elem): string => { const u = elemIcon(e); return u ? `<img class="eldot" alt="${ELEM_NAME[e]}" src="${u}" />` : `<i class="eldot" style="--el:${ELEM_CSS[e]}">${ELEM_NAME[e][0]}</i>`; };
 const stars = (st: number, tr = 0): string => `<span class="stg${tr ? ' tr' : ''}">${'★'.repeat(st)}${tr ? '<b>+' + tr + '</b>' : ''}</span>`;
-/** 캐릭터 카드 (종류만 · 또는 가진 캐릭터) */
-export function charCard(c: string, o: { st?: number; lv?: number; tr?: number; u?: number; cls?: string; tag?: string; dim?: boolean; up?: boolean } = {}): string {
+/** 캐릭터 카드 (종류만 · 또는 가진 캐릭터). dot = 오른쪽 위 모서리의 빨간 점 (읽을 새 인연 이야기가 있다) */
+export function charCard(c: string, o: { st?: number; lv?: number; tr?: number; u?: number; cls?: string; tag?: string; dim?: boolean; up?: boolean; dot?: boolean } = {}): string {
   const d = CHAR[c];
   const tint = tintOf(c);
   return `<button class="cc g${d.grade} ${o.cls ?? ''}${o.dim ? ' dim' : ''}" type="button" data-c="${c}"${o.u ? ` data-u="${o.u}"` : ''} style="--el:${ELEM_CSS[d.elem]}">
     <span class="pic"><img alt="" loading="lazy" src="${faceOf(c, o.st ?? 1)}" />${tint ? `<i class="wash" style="background:${tint}"></i>` : ''}${o.st ? stars(o.st, o.tr) : ''}</span>
-    ${elDot(d.elem)}${o.lv ? `<span class="lv">${o.lv}</span>` : ''}${o.tag ? `<span class="tagx">${o.tag}</span>` : ''}${o.up ? `<img class="upic" alt="진급할 수 있음" src="${icon('promote')}" />` : ''}
+    ${elDot(d.elem)}${o.lv ? `<span class="lv">${o.lv}</span>` : ''}${o.tag ? `<span class="tagx">${o.tag}</span>` : ''}${o.up ? `<img class="upic" alt="진급할 수 있음" src="${icon('promote')}" />` : ''}${o.dot ? '<i class="dot" aria-label="새 인연 이야기"></i>' : ''}
     <span class="nm">${d.name}</span></button>`;
 }
-export const ownCard = (ch: Char, o: { cls?: string; tag?: string; up?: boolean } = {}): string => charCard(ch.c, { st: ch.st, lv: ch.lv, tr: ch.tr, u: ch.u, cls: (o.cls ?? '') + (ch.lk ? ' lk' : ''), tag: o.tag, up: o.up });
+export const ownCard = (ch: Char, o: { cls?: string; tag?: string; up?: boolean; dot?: boolean } = {}): string => charCard(ch.c, { st: ch.st, lv: ch.lv, tr: ch.tr, u: ch.u, cls: (o.cls ?? '') + (ch.lk ? ' lk' : ''), tag: o.tag, up: o.up, dot: o.dot });
 export function gearCard(g: Gear | string, o: { cls?: string; tag?: string } = {}): string {
   const id = typeof g === 'string' ? g : g.g;
   const d = GEAR[id];

@@ -1,15 +1,16 @@
 /** 화면의 뼈대: 재화 줄 · 탭 다섯 · 모험 · 뽑기 · 상점. 기사단은 team.ts, 더보기의 창들은 more.ts */
 import {
-  BOSSES, BOSS_HINT, CHAR, DG, GEAR, GEARS, HARD, K, KNIGHTS, REGIONS, RULE_NOTE, STARTERS, TRAIT_NOTE,
-  CHARS, MOBS, ELEMS, dgFight, dgLevel, hardLevel, isBossStage, pasNote, pickupOf, powerOf, stageFight, stageLevel, stageName, towerFight, towerLevel, towerRule, frontRank, type Fight,
+  BOSSES, BOSS_HINT, CHAR, DG, GEAR, GEARS, HARD, HELL, TIER_NAME, tierLevel, K, KNIGHTS, REGIONS, RULE_NOTE, STARTERS, TRAIT_NOTE,
+  CHARS, MOBS, dgFight, dgLevel, isBossStage, pasNote, powerOf, stageFight, stageName, towerFight, towerLevel, towerRule, frontRank, type Fight,
 } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import {
-  dgMax, dgOpen, dgOpenToday, dots, gearOpen, hardOpen, hardRegionOpen, hardSweepMax, isWeekend, stageOpen, subOn, sweepMax, teamSpecs, towerOpen, towerWeekDia, type Pull,
+  charRate, dgMax, dgOpen, dgOpenToday, dots, gearOpen, hardRegionOpen, hardSweepMax, hellRegionOpen, hellSweepMax, starsOf, tierOpen, isWeekend, stageOpen, subOn, sweepMax, teamSpecs, towerOpen, towerWeekDia, type Pull,
 } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
+import { featured, pickKey, weekEnd, type Featured } from '../../../../supabase/functions/_shared/hsummon/events.ts';
 import { LOCAL_MODE } from '../net/local';
 import { recommend } from '../reco';
 import { ELEM_CSS, KEY_PIC, UI, bgOf, faceOf } from '../battle/looks';
-import { $, calm, CUR, G, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStatHtml, gotToast, gradeName, gearGradeName, hideToast, lastReply, ic, icon, num, onSeg, pop, rewardHtml, rewardTiles, roleTag, seg, showToast, strongIcons, title, type Deps } from './core';
+import { $, calm, CUR, G, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStatHtml, gotToast, gradeName, gearGradeName, hideToast, lastReply, ic, icon, now, num, onSeg, pop, rewardHtml, rewardTiles, roleTag, seg, showToast, strongIcons, title, type Deps } from './core';
 import { SETTINGS, setSetting } from '../settings';
 import { bindTapSpark, confetti, roll, shakeApp } from './fx';
 import { gachaSfx } from '../sfx';
@@ -17,6 +18,7 @@ import { bindBattle, fight, inBattle, playStory } from './fight';
 import { drawTeam } from './team';
 import { arenaEnter, arenaForfeit, drawArena } from './arena';
 import { drawMore, openAttend, openMail } from './more';
+import { leftText } from './events';
 
 export { showToast };
 type Tab = 'adv' | 'team' | 'gacha' | 'shop' | 'more';
@@ -49,7 +51,7 @@ function drawTop(): void {
   $('#mailBtn .dot').classList.toggle('hidden', !d.mail);
   $('#attendBtn .dot').classList.toggle('hidden', !d.attend);
   $('#tabAdv .dot').classList.toggle('hidden', !d.arena);
-  $('#tabTeam .dot').classList.toggle('hidden', !d.fuse);
+  $('#tabTeam .dot').classList.toggle('hidden', !(d.fuse || d.bond));
   $('#tabGacha .dot').classList.toggle('hidden', !d.pick);
   $('#tabMore .dot').classList.toggle('hidden', !(d.mission || d.ach || d.dex || d.pass || d.newbie || d.event));
 }
@@ -79,17 +81,18 @@ const foePower = (f: Fight): number => Math.max(...f.waves.map((w) => w.reduce((
 /** 추천 편성: 계산은 src/reco.ts (역할 균형 → 상성) */
 export const recommendTeam = (f: Fight): number[] => recommend(G.s, f);
 /** 소탕 창 (스테이지 준비 창에서 한 번 더 들어온다): 남은 횟수 · ×1 ×5 ×10 · 횟수 사기 */
-function sweepPop(id: number, hard = false): void {
+function sweepPop(id: number, tier = 0): void {
+  const hard = tier > 0;
   const s = G.s, t = G.d.api.now();
   // 어려움 소탕은 하루 횟수가 따로다 (사서 늘릴 수 없다)
-  const left = hard ? hardSweepMax() - s.sweep.h : sweepMax(s, t) - s.sweep.used;
+  const left = tier === 2 ? hellSweepMax() - s.sweep.x : hard ? hardSweepMax() - s.sweep.h : sweepMax(s, t) - s.sweep.used;
   const ns = hard ? [1, 3] : [1, 5, 10];
-  const p = pop(`${title(hard ? '어려움 소탕' : '소탕', 'sweep')}<p class="bignum">${ic('sweep', '남은 소탕')}<b>${left}</b><small>회 남음</small></p>
+  const p = pop(`${title(hard ? TIER_NAME[tier] + ' 소탕' : '소탕', 'sweep')}<p class="bignum">${ic('sweep', '남은 소탕')}<b>${left}</b><small>회 남음</small></p>
     <div class="${hard ? 'two' : 'three'}">${ns.map((n) => `<button class="btn" data-sw="${n}" type="button"${left < n ? ' disabled' : ''}>×${n}</button>`).join('')}</div>
     ${!hard && s.sweep.bought < K.sweepBuyMax ? `<button class="btn quiet" id="swBuy" type="button">+${K.sweepBuyN}회 ${cur('dia', K.sweepBuyDia)}</button>` : ''}
     <button class="btn quiet" id="back" type="button">돌아가기</button>`, { closed: undefined });
-  $('#back', p).onclick = () => prep('stage', id, hard ? 1 : 0);
-  for (const b of p.querySelectorAll<HTMLElement>('[data-sw]')) b.onclick = async () => { const r = await call('sweep', hard ? [id, Number(b.dataset.sw), 1] : [id, Number(b.dataset.sw)]); if (r) gotToast(r.out.reward as never); sweepPop(id, hard); };
+  $('#back', p).onclick = () => prep('stage', id, tier);
+  for (const b of p.querySelectorAll<HTMLElement>('[data-sw]')) b.onclick = async () => { const r = await call('sweep', hard ? [id, Number(b.dataset.sw), tier] : [id, Number(b.dataset.sw)]); if (r) gotToast(r.out.reward as never); sweepPop(id, tier); };
   const buy = p.querySelector<HTMLElement>('#swBuy');
   // 다이아를 쓰는 일이라 한 번 묻는다 (상점의 구매 확인과 같은 꼴: 무엇을 · 값 · 가진 것)
   if (buy) buy.onclick = async () => {
@@ -101,32 +104,34 @@ function sweepPop(id: number, hard = false): void {
 }
 function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
   const s = G.s, t = G.d.api.now();
-  // 스테이지의 tier 는 난이도 (1 = 어려움)
-  const hard = kind === 'stage' && tier === 1;
-  const f = kind === 'stage' ? stageFight(id, hard) : kind === 'tower' ? towerFight(id) : dgFight(id, tier);
-  const lv = kind === 'stage' ? (hard ? hardLevel(id) : stageLevel(id)) : kind === 'tower' ? towerLevel(id) : dgLevel(tier);
+  // 스테이지의 tier 는 난이도 (1 = 어려움 · 2 = 지옥)
+  const hard = kind === 'stage' && tier >= 1, hell = kind === 'stage' && tier === 2;
+  const f = kind === 'stage' ? stageFight(id, tier) : kind === 'tower' ? towerFight(id) : dgFight(id, tier);
+  const lv = kind === 'stage' ? tierLevel(id, tier) : kind === 'tower' ? towerLevel(id) : dgLevel(tier);
   // 보스가 하는 일과 맞서는 법 한 줄 (가진 추천 캐릭터는 얼굴이 밝다) · 어려움은 지역 특성 한 줄
   const bossC = f.waves.flat().find((x) => x.boss)?.c;
   const hint = bossC ? BOSS_HINT[bossC] : undefined;
   const hintHtml = hint ? `<div class="bhint"><p><b>보스</b>${hint.does}<span>${hint.tip}</span></p><span class="bh-f">${hint.pick.map((c) => `<img class="${s.chars.some((x) => x.c === c) ? '' : 'no'}" alt="${CHAR[c].name}" src="${faceOf(c)}" />`).join('')}</span></div>` : '';
-  const affix = hard ? HARD.affix[Math.floor(id / 10)] : null;
-  const affixHtml = affix ? `<p class="rule hardrule"><b>${affix.n}</b>적 모두: ${pasNote(affix.pas)}<br/><small>적들이 저마다 고유 능력도 써요</small></p>` : '';
-  const name = kind === 'stage' ? stageName(id) + ' ' + REGIONS[Math.floor(id / 10)].name + (hard ? ' · 어려움' : '') : kind === 'tower' ? '끝없는 탑 ' + id + '층' : DG[id].name + ' ' + tier + '단계';
+  const affix = hard && !hell ? HARD.affix[Math.floor(id / 10)] : null;
+  const xaffix = hell ? HELL.affix[Math.floor(id / 10)] : null;
+  const affixHtml = xaffix ? `<p class="rule hardrule hellrule"><b>${xaffix.n}</b>적 모두: ${xaffix.pas.map(pasNote).join(' · ')}<br/><small>${f.boss ? '보스는 체력이 절반 아래로 내려가면 격노해요 (공격 +' + K.xEnrAtk + '%)' : xaffix.tip}</small></p>`
+    : affix ? `<p class="rule hardrule"><b>${affix.n}</b>적 모두: ${pasNote(affix.pas)}<br/><small>적들이 저마다 고유 능력도 써요</small></p>` : '';
+  const name = kind === 'stage' ? stageName(id) + ' ' + REGIONS[Math.floor(id / 10)].name + (hard ? ' · ' + TIER_NAME[tier] : '') : kind === 'tower' ? '끝없는 탑 ' + id + '층' : DG[id].name + ' ' + tier + '단계';
   const mine = myPower(), theirs = foePower(f);
-  const canSweep = kind === 'stage' && (hard ? s.hstars[id] : s.stars[id]) >= 3;
+  const canSweep = kind === 'stage' && starsOf(s, tier)[id] >= 3;
   const dgLeft = kind === 'dg' ? dgMax(s, t) - s.dg.used[id] : 0;
   const team = s.team.map((u) => { const ch = s.chars.find((c) => c.u === u); return ch ? charCard(ch.c, { st: ch.st, lv: ch.lv, tr: ch.tr, cls: 'small' }) : '<span class="cc small empty"></span>'; }).join('');
   const dgSweep = kind === 'dg' && tier <= s.dg.best[id];
   const side = canSweep ? `<button class="btn big quiet" id="sw" type="button" aria-label="소탕">${ic('sweep')}소탕</button>` : dgSweep ? `<button class="btn big quiet" id="dgSw" type="button"${dgLeft <= 0 ? ' disabled' : ''}>${ic('sweep')}소탕</button>` : '';
   const p = pop(`${title(name, kind === 'tower' ? 'tower' : 'dungeon')}
     <div class="pstage" style="background-image:url('${bgOf(kind, id).far}')">
-      <div class="pinfo"><span class="chip">권장 Lv.${lv}</span><span class="waves" aria-label="적 ${f.waves.length}번">${'<i></i>'.repeat(f.waves.length)}</span>${f.boss ? '<span class="chip bossc">BOSS</span>' : ''}${kind === 'dg' ? `<span class="chip">오늘 ${dgLeft}회</span>${isWeekend(s.day) ? '<span class="rib x2">2배</span>' : ''}` : ''}</div>
+      <div class="pinfo"><span class="chip">${hell ? `권장 Lv.${K.lvCap[3]} · 초월` : `권장 Lv.${lv}`}</span><span class="waves" aria-label="적 ${f.waves.length}번">${'<i></i>'.repeat(f.waves.length)}</span>${f.boss ? '<span class="chip bossc">BOSS</span>' : ''}${kind === 'dg' ? `<span class="chip">오늘 ${dgLeft}회</span>${isWeekend(s.day) ? '<span class="rib x2">2배</span>' : ''}` : ''}</div>
       ${foes(f)}
     </div>
     ${f.rule ? `<p class="rule">${RULE_NOTE[f.rule]}</p>` : ''}${affixHtml}${hintHtml}
     <div class="vsbar"><span class="${mine >= theirs ? 'up' : 'down'}">${ic('power', '내 전투력')}<b>${num(mine)}</b></span><i class="vsline"><i style="width:${Math.round((mine * 100) / Math.max(1, mine + theirs))}%"></i></i><span>${ic('power', '적 전투력')}<b>${num(theirs)}</b></span></div>
     <div class="teamline"><div class="cards four">${team}</div><button class="btn tool" id="reco" type="button" aria-label="추천 편성">${ic('reco')}<span>추천</span></button></div>
-    <div class="${side ? 'two go2' : ''}"><button class="btn gold big" id="go" type="button"${kind === 'dg' && dgLeft <= 0 ? ' disabled' : ''}>전투 시작</button>${side}</div>`, { tint: f.boss || hard ? 'red' : '' });
+    <div class="${side ? 'two go2' : ''}"><button class="btn gold big" id="go" type="button"${kind === 'dg' && dgLeft <= 0 ? ' disabled' : ''}>전투 시작</button>${side}</div>`, { tint: hell ? 'purple' : f.boss || hard ? 'red' : '' });
   $('#go', p).onclick = () => { void fight(kind, id, tier); };
   $('#reco', p).onclick = async () => {
     const t = recommendTeam(f);
@@ -134,7 +139,7 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
     if (await call('team', [t])) { G.d.sfx('button'); showToast('추천 편성으로 바꿨어요'); prep(kind, id, tier); }
   };
   const sw = p.querySelector<HTMLElement>('#sw');
-  if (sw) sw.onclick = () => sweepPop(id, hard);
+  if (sw) sw.onclick = () => sweepPop(id, tier);
   const ds = p.querySelector<HTMLElement>('#dgSw');
   if (ds) ds.onclick = async () => { const r = await call('dgSweep', [id, tier]); if (r) { gotToast(r.out.reward as never); if (r.out.x2) showToast('<span class="rib x2">주말 2배</span>' + rewardHtml(r.out.reward as never), 2200); prep(kind, id, tier); } };
 }
@@ -174,34 +179,37 @@ function drawAdv(v: HTMLElement): void {
     const reg = REGIONS[region];
     // 어려움: 보통 1지역 보스를 깬 뒤부터 고를 수 있다 (그 전에는 단추도 안 보인다)
     const hardSeen = hardRegionOpen(s, 0);
-    if (!hardSeen) diff = 'n';
-    const hard = diff === 'h';
-    const rec = hard ? s.hstars : s.stars;
-    const hOpen = hardRegionOpen(s, region);
+    // 지옥: 어려움 1지역 보스를 깬 뒤부터 보인다
+    const hellSeen = hellRegionOpen(s, 0);
+    if (!hardSeen || (diff === 'x' && !hellSeen)) diff = 'n';
+    const hell = diff === 'x', hard = diff === 'h' || hell;
+    const tier = hell ? 2 : hard ? 1 : 0;
+    const rec = starsOf(s, tier);
+    const hOpen = hardRegionOpen(s, region), xOpen = hellRegionOpen(s, region);
     const stages = Array.from({ length: 10 }, (_, k) => {
       const id = region * 10 + k;
-      const ok = hard ? hardOpen(s, id) : open(id);
+      const ok = hard ? tierOpen(s, id, tier) : open(id);
       const next = ok && !rec[id];
       const boss = isBossStage(id);
       // 그 스테이지에 나오는 적의 얼굴 (보스 스테이지는 보스)
       const f = stageFight(id);
       const lead = boss ? reg.boss : f.waves[0][k % f.waves[0].length].c;
-      return `<button class="stage${hard ? ' hard' : ''}${ok ? '' : ' off'}${next ? ' next' : ''}${boss ? ' boss' : ''}" type="button" data-st="${id}"${ok ? '' : ' disabled'}>
+      return `<button class="stage${hard ? ' hard' : ''}${hell ? ' hell' : ''}${ok ? '' : ' off'}${next ? ' next' : ''}${boss ? ' boss' : ''}" type="button" data-st="${id}"${ok ? '' : ' disabled'}>
         <img class="sf" alt="" src="${faceOf(lead)}" /><b>${stageName(id)}</b>${boss ? '<em>BOSS</em>' : ''}
         <span class="st3">${ok ? [1, 2, 3].map((i) => `<i class="${i <= rec[id] ? 'on' : ''}">★</i>`).join('') : lockIc()}</span></button>`;
     }).join('');
     const sum = (a: number[]): number => a.slice(region * 10, region * 10 + 10).reduce((x, y) => x + y, 0);
-    const got = sum(s.stars), hgot = sum(s.hstars);
-    const diffSeg = hardSeen ? seg('df', [['n', '보통'], ['h', '어려움']], diff) : '';
-    const hardNote = hard && !hOpen ? `<p class="rule soft hardlock">${lockIc()}${region + 1}-10 보스를 보통으로 깨면 열려요</p>` : hard ? `<p class="rule hardrule"><b>${HARD.affix[region].n}</b>적 모두: ${pasNote(HARD.affix[region].pas)}</p>` : '';
+    const got = sum(s.stars), hgot = sum(s.hstars), xgot = sum(s.xstars);
+    const diffSeg = hardSeen ? seg('df', hellSeen ? [['n', '보통'], ['h', '어려움'], ['x', '지옥']] : [['n', '보통'], ['h', '어려움']], diff) : '';
+    const hardNote = hell ? (!xOpen ? `<p class="rule soft hardlock">${lockIc()}${region + 1}-10 보스를 어려움으로 깨면 열려요</p>` : `<p class="rule hardrule hellrule"><b>${HELL.affix[region].n}</b>적 모두: ${HELL.affix[region].pas.map(pasNote).join(' · ')}<span class="essn">${cur('ess', s.ess)}</span></p>`) : hard && !hOpen ? `<p class="rule soft hardlock">${lockIc()}${region + 1}-10 보스를 보통으로 깨면 열려요</p>` : hard ? `<p class="rule hardrule"><b>${HARD.affix[region].n}</b>적 모두: ${pasNote(HARD.affix[region].pas)}</p>` : '';
     v.innerHTML = `${tabs}<div class="regwrap"><div class="chips regions">${REGIONS.map((r, i) => `<button class="chip${i === region ? ' on' : ''}${open(i * 10) ? '' : ' off'}" type="button" data-rg="${i}">${open(i * 10) ? '' : lockIc()}${i + 1}. ${r.name}</button>`).join('')}</div></div>
       <div class="rbanner" style="background-image:url('${bgOf('stage', region * 10).far}')">
         <span class="rb-m">${reg.mobs.map((m, i) => `<img alt="" src="${faceOf(m)}" style="animation-delay:${-i * 0.7}s" />`).join('')}<img class="b" alt="" src="${faceOf(reg.boss)}" /></span>
-        <div class="rb-t"><b>${region + 1}. ${reg.name}</b><span class="rb-s${hOpen ? ' two' : ''}"><span${hard ? '' : ' class="cur"'}>${hOpen ? '<small>보통</small>' : ''}<i>★</i>${got}/30</span>${hOpen ? `<span class="h${hard ? ' cur' : ''}"><small>어려움</small><i>★</i>${hgot}/30</span>` : ''}</span></div></div>
+        <div class="rb-t"><b>${region + 1}. ${reg.name}</b><span class="rb-s${hOpen ? ' two' : ''}"><span${hard ? '' : ' class="cur"'}>${hOpen ? '<small>보통</small>' : ''}<i>★</i>${got}/30</span>${hOpen ? `<span class="h${hard && !hell ? ' cur' : ''}"><small>어려움</small><i>★</i>${hgot}/30</span>` : ''}${xOpen ? `<span class="x${hell ? ' cur' : ''}"><small>지옥</small><i>★</i>${xgot}/30</span>` : ''}</span></div></div>
       ${diffSeg}${hardNote}<div class="stages${hard ? ' hardgrid' : ''}">${stages}</div>`;
     v.querySelector('.regions .on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
     for (const b of v.querySelectorAll<HTMLElement>('[data-rg]')) b.onclick = () => { region = Number(b.dataset.rg); v.scrollTop = 0; draw(); };
-    for (const b of v.querySelectorAll<HTMLElement>('[data-st]')) b.onclick = () => prep('stage', Number(b.dataset.st), hard ? 1 : 0);
+    for (const b of v.querySelectorAll<HTMLElement>('[data-st]')) b.onclick = () => prep('stage', Number(b.dataset.st), tier);
     onSeg(v, 'df', (id) => { diff = id; draw(); });
   }
   onSeg(v, 'adv', (id) => { advTab = id; v.scrollTop = 0; draw(); if (id === 'arena') arenaEnter(); });
@@ -241,34 +249,67 @@ export async function reveal(pulls: Pull[], head = '뽑기 결과'): Promise<voi
     $('#skipAll', el).onclick = () => { G.d.sfx('ui_toggle', SETTINGS.skipGacha ? 0.84 : 1); setSetting('skipGacha', !SETTINGS.skipGacha); $('#skipAll', el).innerHTML = label(); $('#skipAll', el).setAttribute('aria-pressed', String(SETTINGS.skipGacha)); el.querySelector('.reveal')!.classList.add('now'); };
   });
 }
-/** 뽑기 확률 화면 (PRD '편의 기능'): 등급과 항목마다의 확률 · 천장 · 픽업. 숫자는 규칙(K)에서 그대로 계산한다. 같은 확률인 것끼리 묶어 '하나에 x%' 로 적는다 */
+/**
+ * 뽑기 화면이 지금 보여 주는 픽업 (규칙 events.ts 의 featured: 주간 픽업 또는 운영자가 연 기간 한정 픽업).
+ * 배너 · 확률 창 · 뽑을 때 함께 보내는 표시(pickKey)가 모두 이 하나에서 나온다 — 화면에 적힌 것과 다른 확률로 뽑히지 않는다.
+ */
+let pickNow: Featured | null = null;
+let pickTimer = 0;
+/** 픽업 몫을 글로: 1/2 = '절반은' · 3/4 = '75%는' */
+const shareText = (f: Featured): string => (f.num * 2 === f.den ? '절반은' : `${Math.round((f.num * 1000) / f.den) / 10}%는`);
+/** 남은 시간 글을 30초마다 고치고, 픽업이 바뀌는 시각에는 뽑기 화면을 다시 그린다 (주간 ↔ 기간 한정 · 주가 바뀜) */
+function armPick(): void {
+  clearTimeout(pickTimer);
+  const f = pickNow;
+  if (!f) return;
+  pickTimer = window.setTimeout(() => {
+    if (tab !== 'gacha' || inBattle()) return;
+    if (now() >= f.until) return draw();
+    const el = document.querySelector<HTMLElement>('#view .gleft');
+    if (el) el.textContent = leftText(f.until - now()) + ' 남음';
+    armPick();
+  }, Math.min(30_000, Math.max(250, f.until - now() + 250)));
+}
+/** 확률 창이 열려 있는데 픽업이 바뀌었으면 연 채로 다시 그린다 — 적힌 확률이 늘 지금 것이게 */
+function refreshRates(f: Featured): void {
+  const p = document.querySelector<HTMLElement>('#overlay:not(.hidden) .pop[data-rates]');
+  if (p && p.dataset.pick !== pickKey(f)) ratesPop(p.dataset.rates);
+}
+/**
+ * 뽑기 확률 화면 (PRD '편의 기능'): 등급과 항목마다의 확률 · 천장 · 픽업. 같은 확률인 것끼리 묶어 '하나에 x%' 로 적는다.
+ * 캐릭터의 숫자는 모두 규칙의 charRate (뽑는 코드 rollChar 와 같은 숫자 · 같은 갈래 — tests/pickup.test.ts 가 견준다) 에 지금의 픽업을 넣어 얻는다.
+ */
 function ratesPop(kind = gachaTab): void {
-  const up = pickupOf(G.s.week);
-  const pct = (x: number): string => String(Math.round(x * 1000) / 1000) + '%';
+  const t = now(), f = featured(G.s.evc, t), up = f.c;
+  // 소수 넷째 자리까지: 다른 보스 한 종의 몫처럼 작은 값이 그대로 적히게 (0.0625% 를 셋째 자리에서 끊으면 0.063% 가 된다). 끝의 0 은 적지 않는다
+  const pct = (x: number): string => String(Math.round(x * 10000) / 10000) + '%';
   const nchip = (name: string, img: string, cls = ''): string => `<span class="nchip ${cls}"><img alt="" src="${img}" />${name}</span>`;
   const group = (each: number, chips: string[], lead = ''): string => `<div class="rgroup"><span class="each">${lead}하나에 <b>${pct(each)}</b></span><div class="nchips">${chips.join('')}</div></div>`;
   const rule = (tag: string, text: string): string => `<li><b>${tag}</b><span>${text}</span></li>`;
   const head = (cls: string, name: string, all: number, n: number, note = ''): string => `<div class="sec ${cls}">${name}<b class="tot">${pct(all)}</b><small>${n}종${note}</small></div>`;
   let body: string;
   if (kind === 'c') {
-    const boss = K.rateBoss / 100, knight = K.rateKnight / 100, mob = 100 - boss - knight;
+    const rate = (c: string, hero = false): number => charRate(c, f, hero);
+    const sum = (list: readonly string[], hero = false): number => list.reduce((a, c) => a + rate(c, hero), 0);
     const cface = (c: string, cls = ''): string => nchip(CHAR[c].name, faceOf(c), cls);
-    const mobRate = (c: string): number => mob / ELEMS.length / MOBS.filter((m) => CHAR[m].elem === CHAR[c].elem).length;
+    const rest = BOSSES.filter((c) => c !== up);
     const mobGroups = new Map<string, string[]>();
-    for (const c of MOBS) { const k = pct(mobRate(c)); mobGroups.set(k, [...(mobGroups.get(k) ?? []), c]); }
-    const sure = Math.round((K.rateBoss * 1000) / (K.rateBoss + K.rateKnight)) / 10;
-    body = `<ul class="rules">${rule('×10', `앞의 9번에 영웅 이상이 없으면 10번째는 영웅 이상 확정 (전설 ${sure}% · 영웅 ${Math.round((100 - sure) * 10) / 10}%)`)}
+    for (const c of MOBS) { const k = pct(rate(c)); mobGroups.set(k, [...(mobGroups.get(k) ?? []), c]); }
+    body = `<ul class="rules">${rule('×10', `앞의 9번에 영웅 이상이 없으면 10번째는 영웅 이상 확정 (전설 ${pct(sum(BOSSES, true))} · 영웅 ${pct(sum(KNIGHTS, true))})`)}
       ${rule('천장', `전설 없이 ${K.pityC - 1}번을 뽑으면 ${K.pityC}번째에 전설 보스 선택권 (전설이 나오면 다시 셈)`)}
-      ${rule('픽업', '전설이 나오면 절반은 이번 주 픽업 보스 (매주 월요일 새벽 5시에 바뀜)')}</ul>
-      ${head('g2', '전설 (보스)', boss, BOSSES.length)}${group(boss / 2, [cface(up, 'up')], '픽업 · ')}${group(boss / 2 / (BOSSES.length - 1), BOSSES.filter((c) => c !== up).map((c) => cface(c)))}
-      ${head('g1', '영웅 (기사)', knight, KNIGHTS.length)}${group(knight / KNIGHTS.length, KNIGHTS.map((c) => cface(c)))}
-      ${head('g0', '일반 (몬스터)', mob, MOBS.length)}<p class="hint tl">먼저 속성 하나를 고른 뒤, 그 속성의 몬스터 중 하나가 나와요</p>${[...mobGroups.values()].map((list) => group(mobRate(list[0]), list.map((c) => cface(c)))).join('')}`;
+      ${rule('픽업', f.op ? `전설이 나오면 ${shareText(f)} 기간 한정 픽업 보스<br/>${leftText(f.until - t)} 남음 · 끝나면 주간 픽업으로`
+        : `전설이 나오면 ${shareText(f)} 이번 주 픽업 보스${f.until < weekEnd(t) ? `<br/>${leftText(f.until - t)} 뒤 기간 한정 픽업으로 바뀜` : ' (매주 월요일 새벽 5시에 바뀜)'}`)}</ul>
+      ${head('g2', '전설 (보스)', sum(BOSSES), BOSSES.length)}${group(rate(up), [cface(up, 'up')], '픽업 · ')}${group(rate(rest[0]), rest.map((c) => cface(c)))}
+      ${head('g1', '영웅 (기사)', sum(KNIGHTS), KNIGHTS.length)}${group(rate(KNIGHTS[0]), KNIGHTS.map((c) => cface(c)))}
+      ${head('g0', '일반 (몬스터)', sum(MOBS), MOBS.length)}<p class="hint tl">먼저 속성 하나를 고른 뒤, 그 속성의 몬스터 중 하나가 나와요</p>${[...mobGroups.values()].map((list) => group(rate(list[0]), list.map((c) => cface(c)))).join('')}`;
   } else {
     const gl = K.rateGL / 100, gr = K.rateGR / 100, gn = 100 - gl - gr;
     body = `<ul class="rules">${rule('×10', '10번째는 희귀 이상 확정')}${rule('천장', `전설 없이 ${K.pityG - 1}번을 뽑으면 ${K.pityG}번째에 전설 장비 선택권`)}</ul>
       ${[2, 1, 0].map((g) => { const list = GEARS.filter((x) => x.grade === g); const all = g === 2 ? gl : g === 1 ? gr : gn; return head('g' + g, gearGradeName(list[0].id), all, list.length) + group(all / list.length, list.map((x) => nchip(x.name, icon(x.art)))); }).join('')}`;
   }
   const p = pop(`${title('뽑기 확률', 'gacha')}${seg('rt', [['c', '캐릭터 ' + CHARS.length + '종', 'tc'], ['g', '장비 ' + GEARS.length + '종', 'tg']], kind)}${body}`, { wide: true, tint: 'purple' });
+  // 어느 탭 · 어느 픽업으로 그렸는지 적어 둔다 (refreshRates 가 픽업이 바뀌면 다시 그린다)
+  p.dataset.rates = kind; p.dataset.pick = pickKey(f);
   onSeg(p, 'rt', (id) => ratesPop(id));
 }
 function pickPop(kind: 'c' | 'g' | 'h'): void {
@@ -282,14 +323,19 @@ function pickPop(kind: 'c' | 'g' | 'h'): void {
     if (r) await reveal(r.out.pulls as Pull[], '획득!');
   };
 }
+/** 화면이 보여 준 픽업의 표시 (규칙의 pickKey). 캐릭터 뽑기와 함께 보낸다: 서버의 픽업과 다르면 서버가 뽑지 않고 ('pickup changed') 화면을 다시 맞춘다 */
+const shownPick = (): string => pickKey(pickNow ?? featured(G.s.evc, now()));
 async function doPull(kind: 'c' | 'g', n: number, ticket: boolean): Promise<void> {
   G.d.sfx('gacha_pull');
-  const r = await call('pull', [kind, n, ticket]);
+  const r = await call('pull', kind === 'c' ? [kind, n, ticket, shownPick()] : [kind, n, ticket]);
   if (r) await reveal(r.out.pulls as Pull[]);
 }
 function drawGacha(v: HTMLElement): void {
-  const s = G.s;
-  const up = pickupOf(s.week);
+  const s = G.s, t = now();
+  const f = featured(s.evc, t), up = f.c;
+  pickNow = f;
+  armPick();
+  refreshRates(f);
   const gOpen = gearOpen(s);
   const k = gachaTab === 'g' ? 'g' : 'c';
   // 받아 둔 선택권: 한 줄에 나란히 (받을 것이 있다는 금빛 테두리) — 뽑기 버튼을 아래로 밀어내지 않게 짧게 적는다
@@ -300,8 +346,8 @@ function drawGacha(v: HTMLElement): void {
   const free = k === 'c' && !s.free10;
   const legend = GEARS.filter((g) => g.grade === 2).slice(0, 3);
   const banner = k === 'c'
-    ? `<div class="gbanner" style="--el:${ELEM_CSS[CHAR[up].elem]};background-image:url('${KEY_PIC}')"><i class="glow"></i><img class="gch" alt="" src="${faceOf(up)}" />
-        <div class="gt"><span class="rib">PICK UP</span><b>${CHAR[up].name}</b><small>${elDot(CHAR[up].elem)}전설이 나오면 절반은 이 보스</small></div></div>`
+    ? `<div class="gbanner${f.op ? ' op' : ''}" style="--el:${ELEM_CSS[CHAR[up].elem]};background-image:url('${KEY_PIC}')"><i class="glow"></i><img class="gch" alt="" src="${faceOf(up)}" />
+        <div class="gt"><span class="ribs"><span class="rib${f.op ? ' op' : ''}">${f.op ? '기간 한정 픽업' : 'PICK UP'}</span><span class="gleft">${leftText(f.until - t)} 남음</span></span><b>${CHAR[up].name}</b><small>${elDot(CHAR[up].elem)}전설이 나오면 ${shareText(f)} 이 보스</small></div></div>`
     : `<div class="gbanner gear" style="--el:#e0a020;background-image:url('${UI.gbanner ?? ''}')">
         <div class="gt"><span class="rib">전설 장비</span><b>${legend.map((g) => g.name).slice(0, 1).join('')} 외</b></div></div>`;
   const body = k === 'g' && !gOpen ? `<p class="locknote">${lockIc()}1-${K.gearOpen} 클리어 뒤 열려요</p>` : `
@@ -314,8 +360,8 @@ function drawGacha(v: HTMLElement): void {
   onSeg(v, 'ga', (id) => { gachaTab = id; v.scrollTop = 0; draw(); });
   const rb = v.querySelector<HTMLElement>('#ratesBtn');
   if (rb) rb.onclick = () => ratesPop(k);
-  const f = v.querySelector<HTMLElement>('#free10');
-  if (f) f.onclick = async () => { G.d.sfx('gacha_pull'); const r = await call('free10'); if (r) await reveal(r.out.pulls as Pull[], '무료 10번 뽑기'); };
+  const fb = v.querySelector<HTMLElement>('#free10');
+  if (fb) fb.onclick = async () => { G.d.sfx('gacha_pull'); const r = await call('free10', [shownPick()]); if (r) await reveal(r.out.pulls as Pull[], '무료 10번 뽑기'); };
   for (const b of v.querySelectorAll<HTMLElement>('[data-pull]')) b.onclick = () => { const [kk, n, t] = b.dataset.pull!.split(':'); void doPull(kk as 'c' | 'g', Number(n), t === '1'); };
   for (const b of v.querySelectorAll<HTMLElement>('[data-pick]')) b.onclick = () => pickPop(b.dataset.pick as 'c' | 'g' | 'h');
 }
@@ -373,7 +419,8 @@ function starterPop(): void {
     if (!(await call('starter', [b.dataset.s]))) return starterPop();
     closePop();
     G.d.sfx('job_up');
-    const r = await call('free10');
+    // 지금의 픽업을 같이 보낸다 (뽑기 화면의 단추와 같은 약속 — 운영자 픽업 동안에는 이 표시가 없으면 서버가 뽑아 주지 않는다)
+    const r = await call('free10', [pickKey(featured(G.s.evc, now()))]);
     if (r) await reveal(r.out.pulls as Pull[], '환영 선물 · 무료 10번');
     // 뽑은 동료로 팀을 채운다 (앞줄부터)
     const s = G.s;

@@ -6,6 +6,9 @@
  *   - 탑 최고 층 · 이번 주 오른 층이 랭킹에 (관리자 제외), 주간 정산은 한 번만 · 보상은 서버 우편 → 게임 우편으로 한 번만
  *   - 이벤트 (*_hsummon_events.sql): 기간 설정(관리자만) → 규칙, 쿠폰(한 번만 · 기간 · 전체 횟수 · 틀린 입력 제한 · 기기는 못 본다),
  *     늦은 정산(주마다 한 번) · 관리자 제외, 복귀 선물은 한 번만, SQL 에 옮겨 적은 숫자가 규칙(events.ts)과 같은지
+ *   - 기간 한정 픽업 (*_hsummon_pickup.sql): 관리자만 켜고 끈다 (로그인하지 않은 호출 · 관리자가 아닌 호출 · service_role 거절), 글자 꼴 · 기간(끝 > 시작 · 끝 > 지금 ·
+ *     최대 60일 = EV.pick.maxDays) 검사, 다른 칸(open · pulls)과 서로 건드리지 않는다, 규칙이 그 기간에만 쓴다 (올릴 수 없는 캐릭터는 규칙이 버린다),
+ *     화면이 본 픽업과 다르면 뽑히지 않는다
  *   - 아레나 (*_hsummon_arena.sql): 기기는 표 · 함수를 못 건드린다, 상대 후보에는 공개 스냅숏만, 점수는 한 판의 결과로만 바뀐다 (상태를 고쳐도 · 같은 결과를
  *     두 번 보내도 · 범위 밖의 값을 보내도 안 된다), 방어로 잃는 점수의 하루 상한, 순위(관리자 제외), 주간 정산은 한 번만 · 우편으로, 켜기 · 끄기는 관리자만
  *
@@ -79,8 +82,8 @@ async function err(uid: string, sql: string, params: unknown[] = []): Promise<st
 const one = async (sql: string, params: unknown[] = []): Promise<any> => ((await db.query(sql, params)).rows as Row[])[0]?.r;
 
 
-import { K, weekOf, dayOf } from '../supabase/functions/_shared/hsummon/data.ts';
-import { EV, couponCode, openEnd, towerPrize } from '../supabase/functions/_shared/hsummon/events.ts';
+import { BOSSES, CHAR, K, KNIGHTS, MOBS, weekOf, dayOf, pickupOf } from '../supabase/functions/_shared/hsummon/data.ts';
+import { EV, cleanCfg, couponCode, featured, openEnd, pickKey, towerPrize } from '../supabase/functions/_shared/hsummon/events.ts';
 import { autoPlay } from '../supabase/functions/_shared/hsummon/battle.ts';
 import { cleanState, fightOf, newState, runAction, type ActionId, type HsState } from '../supabase/functions/_shared/hsummon/rules.ts';
 import { AR, softReset, tierOf, weekReward } from '../supabase/functions/_shared/hsummon/arena.ts';
@@ -260,6 +263,116 @@ await as(boss, `select public.admin_hsummon_set_event('open', null) r`);
 await as(boss, `select public.admin_hsummon_set_event('pulls', null) r`);
 ok(JSON.stringify(await as(boss, 'select public.admin_hsummon_events() r')) === JSON.stringify({ open: 0, pulls: [0, 0] }), '끄면 0 으로 돌아간다');
 
+// ---------- 기간 한정 픽업 (*_hsummon_pickup.sql): 관리자만 정하고, 규칙이 그 기간에만 쓴다 ----------
+{
+  const ui = await import('../shared/hsummon-admin.js');
+  const setPick = 'select public.admin_hsummon_set_pickup($1, $2::timestamptz, $3::timestamptz) r';
+  const DAYMS = 86_400_000, maxMs = EV.pick.maxDays * DAYMS;
+  const t0 = Number((await svc('select public.hsummon_load($1) r', [a])).now);
+  const from = t0 - 3_600_000, to = t0 + 7 * DAYMS;
+  const stored = async (): Promise<Row> => one(`select value r from public.app_settings where key = 'hsummon_events'`);
+  const pickIs = (v: Row, c: string, x: number, y: number): boolean => !!v?.pick && v.pick.c === c && v.pick.from === x && v.pick.to === y && Object.keys(v.pick).length === 3;
+  /** 로그인 정보(sub) 없이 그 역할로 */
+  const noSub = async (role: string, sql: string, params: unknown[] = []): Promise<string> => {
+    await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false); set role ${role}`);
+    try { await db.query(sql, params); return ''; } catch (e) { return (e as Error).message; } finally { await db.exec('reset role'); }
+  };
+  // 다른 칸이 살아남는지 보려고 오픈 출석 · 누적 뽑기를 켜 둔다 (앞에서 쓴 것과 같은 시작 시각 = 같은 이벤트)
+  await as(boss, `select public.admin_hsummon_set_event('open', $1::timestamptz) r`, [iso(openAt)]);
+  await as(boss, `select public.admin_hsummon_set_event('pulls', $1::timestamptz, $2::timestamptz) r`, [iso(pFrom), iso(pTo)]);
+  const before = JSON.stringify(await stored());
+
+  // 권한: 로그인하지 않은 호출 · 로그인 정보가 없는 호출 · 관리자가 아닌 호출 · service_role
+  const args = ['b_dragon', iso(from), iso(to)];
+  ok((await noSub('anon', setPick, args)).includes('permission denied'), '픽업: 로그인하지 않으면(anon) 권한 없음');
+  ok((await noSub('authenticated', setPick, args)).includes('need login') && (await noSub('service_role', setPick, args)).includes('need login'), '픽업: 로그인 정보가 없으면 need login (service_role 로 불러도)');
+  ok((await err(a, setPick, args)).includes('not admin') && (await err(a, setPick, [null, null, null])).includes('not admin'), '픽업: 관리자가 아니면 켜기 · 끄기 모두 거절');
+  ok(JSON.stringify(await stored()) === before, '거절된 호출은 설정을 바꾸지 않는다');
+
+  // 글자 꼴 (^[a-z0-9_]{1,40}$)
+  const badChars = ['B_DRAGON', 'b dragon', '', 'b-dragon', "b_dragon'; drop table public.app_settings; --", 'b_' + 'x'.repeat(39), '보스', 'b_dragon\n', '<b>'];
+  let badChar = 0;
+  for (const c of badChars) if ((await err(boss, setPick, [c, iso(from), iso(to)])).includes('bad char')) badChar++;
+  ok(badChar === badChars.length, `픽업: 글자 꼴이 아니면 bad char (${badChar}/${badChars.length})`);
+  // 기간
+  const badPeriods: [string, number | null, number | null][] = [
+    ['끝이 시작보다 앞', to, from], ['끝 = 시작', to, to], ['시작만', from, null], ['끝만', null, to],
+    ['이미 끝난 기간', t0 - 3 * DAYMS, t0 - DAYMS], [`${EV.pick.maxDays}일 + 1초`, from, from + maxMs + 1000], ['1년', from, from + 365 * DAYMS],
+  ];
+  let badPeriod = 0;
+  for (const [, x, y] of badPeriods) if ((await err(boss, setPick, ['b_dragon', x == null ? null : iso(x), y == null ? null : iso(y)])).includes('bad period')) badPeriod++;
+  ok(badPeriod === badPeriods.length, `픽업: 이상한 기간은 bad period — ${badPeriods.map((x) => x[0]).join(' · ')} (${badPeriod}/${badPeriods.length})`);
+  ok(JSON.stringify(await stored()) === before, '거절된 값은 저장되지 않는다');
+  ok(pickIs(await as(boss, setPick, ['b_dragon', iso(from), iso(from + maxMs)]), 'b_dragon', from, from + maxMs), `픽업: 딱 ${EV.pick.maxDays}일은 된다 (규칙 EV.pick.maxDays = SQL 의 최대 기간)`);
+
+  // 켜기: ms 로 저장 · 다른 칸은 그대로 · 누가 언제 바꿨는지
+  const set = await as(boss, setPick, args);
+  ok(pickIs(set, 'b_dragon', from, to) && set.open === openAt && JSON.stringify(set.pulls) === JSON.stringify([pFrom, pTo]), '관리자가 픽업을 켠다 (ms 로 저장) · 오픈 출석 · 누적 뽑기는 그대로');
+  const meta = await one(`select jsonb_build_object('by', updated_by, 'fresh', updated_at > now() - interval '1 minute') r from public.app_settings where key = 'hsummon_events'`);
+  ok(meta.by === boss && meta.fresh === true, '누가 · 언제 바꿨는지 적힌다 (updated_by · updated_at)');
+  ok(pickIs(await as(boss, 'select public.admin_hsummon_events() r'), 'b_dragon', from, to) && pickIs((await svc('select public.hsummon_load($1) r', [a])).ev, 'b_dragon', from, to),
+    'admin_hsummon_events · hsummon_load 가 픽업도 돌려준다 (두 함수는 다시 만들지 않았다)');
+  r = await step(a, 'ping');
+  const f = featured(r.state.evc, t0);
+  ok(r.state.evc.pick.c === 'b_dragon' && r.state.evc.pick.from === from && r.state.evc.pick.to === to && f.op && f.c === 'b_dragon' && f.num === EV.pick.op[0] && f.den === EV.pick.op[1],
+    '켜지면 다음 동작부터 상태에 적히고 그 보스가 픽업이 된다 (몫 EV.pick.op)');
+
+  // 뽑기: 화면이 본 픽업을 같이 보내야 한다
+  await patch(a, (s) => { s.tc = 30; });
+  const v0 = (await svc('select public.hsummon_load($1) r', [a])).version;
+  let msg = '';
+  try { await step(a, 'pull', ['c', 10, true]); } catch (e) { msg = (e as Error).message; }
+  ok(msg === 'pickup changed' && (await svc('select public.hsummon_load($1) r', [a])).version === v0, '운영자 픽업 중에 표시 없이 뽑으면 pickup changed (저장도 · 뽑기권도 그대로)');
+  r = await step(a, 'pull', ['c', 10, true, pickKey(f)]);
+  ok((r.out.pulls as unknown[]).length === 10 && r.state.tc === 20, '화면이 본 픽업을 같이 보내면 뽑힌다');
+
+  // 다른 칸을 바꿔도 픽업은 그대로 (admin_hsummon_set_event 는 자기 칸만 바꾼다)
+  const kept = await as(boss, `select public.admin_hsummon_set_event('pulls', null) r`);
+  ok(pickIs(kept, 'b_dragon', from, to) && kept.open === openAt && kept.pulls[0] === 0, '누적 뽑기를 꺼도 픽업 · 오픈 출석은 그대로');
+  // 진행 중인 픽업을 끄지 않고 바로 바꾼다
+  ok(pickIs(await as(boss, setPick, ['b_sky', iso(from), iso(to + DAYMS)]), 'b_sky', from, to + DAYMS), '진행 중인 픽업을 다른 보스 · 다른 기간으로 바로 바꾼다');
+  msg = '';
+  try { await step(a, 'pull', ['c', 10, true, pickKey(f)]); } catch (e) { msg = (e as Error).message; }
+  ok(msg === 'pickup changed', '픽업이 바뀐 뒤에는 옛 화면의 표시로 뽑히지 않는다');
+
+  // 글자 꼴은 맞지만 올릴 수 없는 캐릭터 (SQL 은 명단을 모른다): 규칙이 버린다 = 주간 픽업 그대로, 운영자 화면은 읽지 못한 값이라고 알린다
+  let dropped = 0;
+  const odd = ['b_nobody', KNIGHTS[0], MOBS[0], 'constructor', 'b_' + 'x'.repeat(38)];
+  for (const c of odd) {
+    const v = await as(boss, setPick, [c, iso(from), iso(to)]);
+    r = await step(a, 'ping');
+    const g = featured(r.state.evc, t0), seen = ui.cleanEvents(v);
+    if (pickIs(v, c, from, to) && r.state.evc.pick.c === '' && !g.op && g.c === pickupOf(weekOf(dayOf(t0))) && seen.pickBad === true && seen.pick.c === '' && ui.pickupState(seen, t0).st === 'bad') dropped++;
+  }
+  ok(dropped === odd.length, `올릴 수 없는 캐릭터 (모르는 글자 · 기사 · 몬스터) 는 저장돼도 규칙이 버린다: 주간 픽업 그대로 · 운영자 화면은 잘못된 값으로 표시 (${dropped}/${odd.length})`);
+  r = await step(a, 'pull', ['c', 1, true]);
+  ok((r.out.pulls as unknown[]).length === 1 && r.state.tc === 19, '버려진 설정에서는 예전처럼 표시 없이 뽑힌다');
+
+  // 끄기: 캐릭터가 null 이거나 기간이 둘 다 null
+  const offs: Row[] = [];
+  for (const x of [[null, null, null], ['b_dragon', null, null], [null, iso(from), iso(to)]]) { await as(boss, setPick, args); offs.push(await as(boss, setPick, x)); }
+  ok(offs.every((v) => pickIs(v, '', 0, 0) && v.open === openAt), '끄기: 캐릭터가 null 이거나 기간이 둘 다 null — 다른 칸은 그대로');
+  r = await step(a, 'ping');
+  ok(r.state.evc.pick.c === '' && !featured(r.state.evc, t0).op && ui.cleanEvents(offs[0]).pickBad === false && ui.pickupState(ui.cleanEvents(offs[0]), t0).st === 'off', '끄면 다음 동작부터 주간 픽업');
+
+  // 설정이 망가져 있거나 없어도
+  await db.exec(`update public.app_settings set value = '"broken"'::jsonb where key = 'hsummon_events'`);
+  const fixed = await as(boss, setPick, args);
+  ok(pickIs(fixed, 'b_dragon', from, to) && fixed.open === 0 && JSON.stringify(fixed.pulls) === '[0,0]', '설정이 객체가 아니게 망가져 있으면 기본값 위에 적는다');
+  await db.exec(`delete from public.app_settings where key = 'hsummon_events'`);
+  ok(pickIs(await as(boss, setPick, ['b_tower', iso(from), iso(to)]), 'b_tower', from, to), '설정 줄이 없으면 만들어서 적는다');
+  // 운영자 화면이 보내는 꼴 (이름 붙인 인자 · 끄기는 셋 다 null) 과 화면이 읽은 모습
+  const named = 'select public.admin_hsummon_set_pickup(p_char => $1, p_from => $2::timestamptz, p_to => $3::timestamptz) r';
+  const viaUi = await as(boss, named, ['b_giant', iso(from), iso(to)]);
+  const shown = ui.cleanEvents(viaUi);
+  ok(pickIs(viaUi, 'b_giant', from, to) && JSON.stringify(shown.pick) === JSON.stringify(cleanCfg(viaUi).pick) && ui.pickupState(shown, t0).st === 'on' && ui.pickupName(shown.pick.c) === CHAR.b_giant.name,
+    '운영자 화면이 보내는 꼴로 켜지고, 화면이 읽은 모습 = 규칙이 읽은 모습');
+  const end = await as(boss, named, [null, null, null]);
+  ok(pickIs(end, '', 0, 0) && end.open === 0 && JSON.stringify(end.pulls) === '[0,0]', '끝: 픽업 꺼짐 · 다른 이벤트도 꺼진 채');
+  ok(ui.HS_ADMIN.pickMaxDays === EV.pick.maxDays && ui.HS_ADMIN.pickDays === EV.pick.days && JSON.stringify(ui.HS_ADMIN.pickShare) === JSON.stringify(EV.pick.op) && JSON.stringify(ui.HS_ADMIN.rotShare) === JSON.stringify(EV.pick.rot)
+    && JSON.stringify(ui.HS_PICKUP) === JSON.stringify(BOSSES.map((b) => [b, CHAR[b].name])), '운영자 화면의 픽업 숫자 · 보스 명단 = 규칙 (EV.pick · BOSSES)');
+}
+
 // ---------- 쿠폰 ----------
 const far = iso(nowMs + 30 * 86_400_000);
 for (const q of [`select public.hsummon_coupon_redeem('${a}', 'HAPPY-TEST') r`, 'select count(*) r from public.hsummon_coupons', 'select count(*) r from public.hsummon_coupon_uses', 'select count(*) r from public.hsummon_coupon_tries']) {
@@ -368,7 +481,7 @@ ok(Number(await one(`select count(*)::int r from public.hsummon_grants where use
   ok(ui.HS_ADMIN.openDays === EV.open.days && ui.HS_ADMIN.graceDays === EV.pulls.graceDays && ui.HS_ADMIN.codeMin === EV.coupon.minLen && ui.HS_ADMIN.codeMax === EV.coupon.maxLen,
     '운영자 화면의 기간 · 쿠폰 글자 길이 = 규칙 EV');
   const starts = [Date.UTC(2027, 0, 3, 20, 0), Date.UTC(2027, 0, 3, 19, 59), Date.UTC(2027, 0, 4, 3, 30), Date.UTC(2027, 5, 30, 14, 59, 59)];
-  ok(starts.every((t) => ui.openEndOf(t) === openEnd({ open: t, pulls: [0, 0] })) && ui.openEndOf(0) === 0, '운영자 화면이 보여 주는 오픈 출석 끝 = 규칙 openEnd');
+  ok(starts.every((t) => ui.openEndOf(t) === openEnd(cleanCfg({ open: t }))) && ui.openEndOf(0) === 0, '운영자 화면이 보여 주는 오픈 출석 끝 = 규칙 openEnd');
   ok(ui.nextFiveKst(Date.UTC(2027, 0, 3, 19, 59)) === Date.UTC(2027, 0, 3, 20, 0) && ui.nextFiveKst(Date.UTC(2027, 0, 3, 20, 0)) === Date.UTC(2027, 0, 4, 20, 0)
     && ui.kstInput(Date.UTC(2027, 0, 3, 20, 0)) === '2027-01-04T05:00' && ui.kstParse('2027-01-04T05:00') === Date.UTC(2027, 0, 3, 20, 0), '운영자 화면의 시각은 한국 시간 (다음 새벽 5시)');
   const code = ui.randomCode();
@@ -379,8 +492,8 @@ ok(Number(await one(`select count(*)::int r from public.hsummon_grants where use
     [code, '운영자 화면', JSON.stringify({ dia: mine.dia, pick: mine.pick }), farIso, null, null]);
   ok(viaUi.code === code && (await as(boss, 'select public.admin_hsummon_coupons() r')).some((c: Row) => c.code === code && c.used === 0 && c.maxUses === null), '운영자 화면이 보내는 꼴로 쿠폰이 만들어진다');
   ok((await err(boss, 'select public.admin_hsummon_set_event(p_key => $1, p_from => $2::timestamptz, p_to => $3::timestamptz) r', ['open', null, null])) === '', '끄기는 (key, null, null) 로');
-  // 로그인하지 않은 호출 (anon) · 로그인 정보가 없는 호출 · 관리자가 아닌 호출은 다섯 함수 모두 거절
-  const calls = ['admin_hsummon_events()', "admin_hsummon_set_event('open', now())", 'admin_hsummon_coupons()',
+  // 로그인하지 않은 호출 (anon) · 로그인 정보가 없는 호출 · 관리자가 아닌 호출은 여섯 함수 모두 거절
+  const calls = ['admin_hsummon_events()', "admin_hsummon_set_event('open', now())", "admin_hsummon_set_pickup('b_dragon', now(), now() + interval '1 day')", 'admin_hsummon_coupons()',
     "admin_hsummon_coupon('ANON-TEST-0001', 'x', '{\"dia\": 1}'::jsonb, now() + interval '1 day')", `admin_hsummon_coupon_off('${code}')`];
   const bare = async (role: string, sql: string): Promise<string> => {
     await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false); set role ${role}`);
@@ -395,6 +508,7 @@ ok(Number(await one(`select count(*)::int r from public.hsummon_grants where use
   ok(denied === calls.length, `로그인하지 않으면(anon) 운영자 함수 ${calls.length}개 모두 권한 없음 (${denied})`);
   ok(needLogin === calls.length && notAdmin === calls.length, `로그인 정보가 없으면 need login, 관리자가 아니면 not admin (${needLogin} · ${notAdmin})`);
   ok(Number(await one("select count(*)::int r from public.hsummon_coupons where code = 'ANON-TEST-0001'")) === 0
+    && (await one("select value->'pick'->>'c' r from public.app_settings where key = 'hsummon_events'")) === ''
     && (await as(boss, 'select public.admin_hsummon_coupons() r')).some((c: Row) => c.code === code && Date.parse(c.expiresAt) > Date.now()), '거절된 호출은 아무것도 바꾸지 않는다');
 }
 

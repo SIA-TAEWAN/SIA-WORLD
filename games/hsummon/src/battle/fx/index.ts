@@ -26,7 +26,7 @@ const PI = Math.PI, TAU = PI * 2;
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 
 /** 상태의 색. 모르는 이름은 좋은 것 금빛 · 나쁜 것 보라 */
-const ST_C: Record<string, number> = { burn: 0xff8a3d, poison: 0xb76cff, stun: 0xffe14d, bind: 0x7fd65a, slow: 0x7cc8ff, atkdn: 0xa9a6c8, taunt: 0xffb24a, defup: 0x8fdcff, dmgdn: 0x8fdcff, haste: 0x9dff8f, atkup: 0xff9a4a, shield: 0x9fe6ff, wet: 0x5cc8ff, shock: 0xffe95a, bleed: 0xff5a6e, thorns: 0x9bd66a };
+const ST_C: Record<string, number> = { burn: 0xff8a3d, poison: 0xb76cff, stun: 0xffe14d, bind: 0x7fd65a, slow: 0x7cc8ff, atkdn: 0xa9a6c8, taunt: 0xffb24a, defup: 0x8fdcff, dmgdn: 0x8fdcff, haste: 0x9dff8f, atkup: 0xff9a4a, shield: 0x9fe6ff, wet: 0x5cc8ff, shock: 0xffe95a, bleed: 0xff5a6e, thorns: 0x9bd66a, enrage: 0xff4a3d };
 const ST_GOOD = new Set(['taunt', 'defup', 'dmgdn', 'haste', 'atkup', 'shield', 'regen', 'critup', 'spdup', 'immune', 'barrier', 'reflect', 'guard']);
 const ST_BAD = new Set(['burn', 'poison', 'stun', 'bind', 'slow', 'atkdn', 'wet', 'shock', 'defdn', 'spddn', 'freeze', 'sleep', 'curse', 'bleed', 'silence', 'blind', 'weak', 'mark']);
 /** 전투 상태 (BU) 에서 남은 턴을 읽을 수 있는 것 */
@@ -395,8 +395,19 @@ export class BattleFx {
   private status(v: FxUnit, i: number, k: string): void {
     const c = this.core, good = this.good(k, v), col = ST_C[k] ?? (good ? 0xffd766 : 0xb38cff);
     const { x, y } = this.at(v), h = v.h, feet = v.root.y;
-    this.mark(i, k, ST_FIELD.includes(k));
+    this.mark(i, k, ST_FIELD.includes(k) || k === 'enrage');
     if (c.soft) { c.pulse('dot', x, y, 260, h, h, col, ADD); return; }
+    if (k === 'enrage') {
+      // 격노 (지옥의 보스): 붉은 불기둥이 솟고 바닥이 갈라진다 — 좋은 · 나쁜 효과의 화살표는 쓰지 않는다
+      c.flash(col, 0.22);
+      c.pulse('wave', x, feet, 560, h * 0.5, h * 3.6, col, ADD | UNDER, { ry: 0.3 });
+      c.pulse('ring', x, y, 380, h * 0.6, h * 2.4, 0xffb04a, ADD);
+      c.rise('dot', x, feet, h * 0.9, h * 0.4, 18, h * 0.9, h * 2.4, 0.8, h * 0.16, h * 0.04, col, 0xffd27a, ADD);
+      c.burst('spark', x, y, 10, h * 1.4, h * 3, 0.32, h * 0.36, h * 0.1, col, 0xffe0a0, ADD | ALIGN, 0, 2.2);
+      c.crack(x, feet, h * 1.3, col, 1000, 6);
+      c.punch(0.05); c.shake(0.009, 260);
+      return;
+    }
     if (good) {
       // 좋은 효과: 발밑 빛 고리 + 솟는 화살표 셋
       c.pulse('ring', x, feet, 420, h * 0.4, h * 1.7, col, ADD | UNDER, { ry: 0.32 });
@@ -462,6 +473,8 @@ export class BattleFx {
       if (m) for (const k of [...m.keys()]) { const on = k === 'shield' ? (u.shield as number) > 0 : live(k); if (on === false) m.delete(k); else if (on) m.set(k, Infinity); }
       for (const k of ST_FIELD) if (live(k) && !m?.has(k)) { if (!m) this.stat.set(i, (m = new Map())); m.set(k, Infinity); }
       if ((u.shield as number) > 0 && !m?.has('shield')) { if (!m) this.stat.set(i, (m = new Map())); m.set('shield', Infinity); }
+      // 격노는 턴 수가 아니라 켜짐 · 꺼짐이다 (BU.mad) — 이어 하기로 들어온 전투에서도 붉은 기운이 남게
+      if (u.mad === true && !m?.has('enrage')) { if (!m) this.stat.set(i, (m = new Map())); m.set('enrage', Infinity); }
       this.shield.set(i, (u.shield as number) || 0);
       void v;
     }
@@ -527,6 +540,7 @@ export class BattleFx {
       case 'wet': c.p('drop', x + rnd(-0.35, 0.35) * h, head + h * 0.1, 0, h * 0.9, 0.7, h * 0.1, h * 0.07, col, ADD | INOUT, h * 2, 0, 1.3); break;
       case 'shock': c.p('spark', x + rnd(-0.35, 0.35) * h, y + rnd(-0.35, 0.3) * h, rnd(-0.5, 0.5) * h, rnd(-0.5, 0.5) * h, 0.22, h * 0.26, h * 0.08, Math.random() < 0.5 ? col : 0xffffff, ADD | ALIGN); break;
       case 'bleed': c.p('drop', x + rnd(-0.25, 0.25) * h, y + rnd(-0.1, 0.2) * h, 0, h * 0.6, 0.7, h * 0.09, h * 0.05, col, INOUT, h * 3, 0, 1.3); break;
+      case 'enrage': c.p('dot', x + rnd(-0.4, 0.4) * h, v.root.y - rnd(0, 0.3) * h, rnd(-0.1, 0.1) * h, -h * rnd(1.2, 2), 0.7, h * 0.16, h * 0.03, Math.random() < 0.6 ? col : 0xffb04a, ADD); break;
       case 'shield': c.pulse('hex', x, y, 520, h * 1.16, h * 1.2, col, ADD | INOUT, { a: 0.3 }); break;
       case 'taunt': c.pulse('ring', x, v.root.y, 520, h * 0.8, h * 1.5, col, ADD | INOUT | UNDER, { ry: 0.32, a: 0.7 }); break;
       default:

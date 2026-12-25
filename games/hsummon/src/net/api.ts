@@ -1,6 +1,7 @@
 import { RuleError, cleanState, newState, runAction, type ActionId, type Grant, type HsState } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
-import { cleanCfg, couponCode, type EvCfg } from '../../../../supabase/functions/_shared/hsummon/events.ts';
+import { EV, cleanCfg, couponCode, pickOff, type EvCfg } from '../../../../supabase/functions/_shared/hsummon/events.ts';
 import { tierOf } from '../../../../supabase/functions/_shared/hsummon/arena.ts';
+import { BOND_N } from '../../../../supabase/functions/_shared/hsummon/bonds.ts';
 import { LOCAL_MODE, params } from './local';
 import { worldSupabase } from './world';
 
@@ -59,13 +60,17 @@ async function createSupabaseApi(): Promise<HsApi> {
 /**
  * 테스트 모드: 같은 규칙으로 이 기기(localStorage)에만 저장한다. 해피코인은 시험용 1,000개. 주소 옵션 (주소에 붙어 있는 동안 불러올 때마다 적용 — 한 번 쓰고 지운다):
  *   &reset=1 처음부터 · &skip=1d 그만큼 지난 것처럼 (s · m · h · d) · &dia=3000 · &gold=100000 · &clear=20 스테이지 20개를 별 3개로
- *   &hclear=10 어려움 스테이지 10개를 별 3개로 (어려움은 그 지역의 보통 보스를 깨야 열린다 — &clear=70 과 함께)
- *   &all=1 캐릭터 41종 모두 · &level=40 가진 캐릭터 모두 그 레벨 · &seed=7 뽑기 · 전투 씨앗 고정
- *   &stone=200 강화석 · &tower=4 탑 최고 층 (다음이 5층 보스, 9 면 10층 특별 규칙) · &dup=1 가진 캐릭터마다 한 명 더 (초월 재료 — &level=80 과 함께)
+ *   &hclear=10 어려움 스테이지 10개를 별 3개로 (어려움은 그 지역의 보통 보스를 깨야 열린다 — &clear=100 과 함께)
+ *   &xclear=10 지옥 스테이지 10개를 별 3개로 (지옥은 그 지역의 어려움 보스를 깨야 열린다 — &clear=100&hclear=100 과 함께) · &ess=120 원소 정수
+ *   &all=1 캐릭터 53종 모두 · &level=40 가진 캐릭터 모두 그 레벨 · &seed=7 뽑기 · 전투 씨앗 고정
+ *   &stone=200 강화석 · &tower=4 탑 최고 층 (다음이 5층 보스, 9 면 10층 특별 규칙) · &dup=1 가진 캐릭터마다 한 명 더 (초월 재료 — &level=80 과 함께, &level=100 까지)
  *   &gear=1 장비 24종 하나씩 · &plus=4 가진 장비 모두 +4 (한 번 더 강화하면 끝) · &badlog=1 전투 결과를 틀린 기록으로 보낸다 ('기록 오류' 창)
  *   이벤트 기간 (서버에서는 관리자 설정): &evopen=-2d 오픈 출석이 이틀 전에 시작 (2d = 이틀 뒤 시작) · &evpulls=-1d 누적 뽑기가 하루 전에 시작해 7일 동안 · off 로 끔
+ *   기간 한정 픽업 (서버에서는 관리자 설정): &evpick=b_dragon:-1d 서리 드래곤 픽업이 하루 전에 시작해 7일(EV.pick.days) 동안 (2d = 이틀 뒤 시작, -8d = 이미 끝남,
+ *     보스 글자만 적으면 지금부터) · off 로 끔. 전설 보스(b_…)만 된다 — 다른 글자는 규칙이 버려서 주간 픽업 그대로
  *   아레나 (상대는 모두 연습 상대 · 주간 정산은 주가 바뀔 때 기기에서): &arena=1500 들어온 것으로 하고 그 점수로 (2-10 을 깨야 열린다 — &clear=20 과 함께)
  *     &arused=5 오늘 입장을 그만큼 쓴 것으로 · &arcoin=2000 아레나 코인 · &arwin=19 이번 주 승리 수 (싸운 횟수도) · &arlog=1 방어 기록 세 줄
+ *   인연 (화면 확인용 · 보상 없이): &bond=1 가진 캐릭터마다 이야기 한 편을 읽은 것으로 (0 … 3 · 0 은 모두 안 읽은 것으로). 이야기는 레벨 10 · 30 · 50 에 열린다 — &level=30 과 함께
  *   쿠폰 (서버에서는 표 hsummon_coupons — 여기 것은 이 테스트 모드에만 있다): LOCAL-TEST 되는 것 · LOCAL-OLD 기간이 지난 것
  */
 const LOCAL_COUPONS: Record<string, { title: string; reward: Record<string, number>; expired?: boolean }> = {
@@ -95,8 +100,10 @@ function createLocalApi(): HsApi {
   if (skip) skew += Number(skip[1]) * { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[skip[2] as 's' | 'm' | 'h' | 'd'];
   state.dia += n('dia'); state.gold += n('gold'); state.stone += n('stone');
   if (params.has('tower')) state.tower.best = Math.max(state.tower.best, Math.min(999, n('tower')));
-  for (let i = 0; i < Math.min(70, n('clear')); i++) state.stars[i] = 3;
-  for (let i = 0; i < Math.min(70, n('hclear')); i++) state.hstars[i] = 3;
+  for (let i = 0; i < Math.min(state.stars.length, n('clear')); i++) state.stars[i] = 3;
+  for (let i = 0; i < Math.min(state.stars.length, n('hclear')); i++) state.hstars[i] = 3;
+  for (let i = 0; i < Math.min(state.stars.length, n('xclear')); i++) state.xstars[i] = 3;
+  state.ess += n('ess');
   if (params.has('arena')) { state.ar.on = 1; state.ar.r = Math.min(9999, Math.max(0, n('arena'))); state.ar.top = Math.max(state.ar.top, tierOf(state.ar.r)); state.ar.opp = []; }
   if (params.has('arused')) state.ar.used = Math.max(0, n('arused'));
   state.ar.ac += n('arcoin');
@@ -110,6 +117,12 @@ function createLocalApi(): HsApi {
     const m = /^(-?\d+(?:\.\d+)?)([smhd])$/.exec(params.get(k) ?? '');
     const at = m ? Math.floor(now() + Number(m[1]) * { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[m[2] as 's' | 'm' | 'h' | 'd']) : 0;
     if (k === 'evopen') ev = { ...ev, open: at }; else ev = { ...ev, pulls: at ? [at, at + 7 * 86_400_000] : [0, 0] };
+  }
+  if (params.has('evpick')) {
+    const m = /^([a-z0-9_]{1,40})(?::(-?\d+(?:\.\d+)?)([smhd]))?$/.exec(params.get('evpick') ?? '');
+    const at = m ? Math.floor(now() + (m[2] ? Number(m[2]) * { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[m[3] as 's' | 'm' | 'h' | 'd'] : 0)) : 0;
+    // 서버와 같이 규칙의 cleanCfg 를 거친다: 올릴 수 없는 캐릭터 · 'off' 는 꺼짐이 된다
+    ev = cleanCfg({ ...ev, pick: m ? { c: m[1], from: at, to: at + EV.pick.days * 86_400_000 } : pickOff() });
   }
   let couponFails = 0;
   const usedCoupons = (): string[] => { try { const v = JSON.parse(localStorage.getItem(KEY + ':coupons') ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
@@ -166,7 +179,9 @@ function createLocalApi(): HsApi {
         }
         if (params.has('plus')) for (const g of state.gears) g.p = Math.min(5, Math.max(g.p, n('plus')));
         const lv = n('level');
-        if (lv) for (const c of state.chars) { c.lv = Math.min(80, Math.max(1, lv)); c.st = Math.max(c.st, Math.min(c.c[0] === 'm' ? 3 : 4, Math.ceil(c.lv / 20))); state.dex[c.c] = Math.max(state.dex[c.c] ?? 1, c.st); }
+        if (lv) for (const c of state.chars) { c.lv = Math.min(c.c[0] === 'm' ? 80 : 100, Math.max(1, lv)); c.st = Math.max(c.st, Math.min(c.c[0] === 'm' ? 3 : 4, Math.ceil(c.lv / 20))); state.dex[c.c] = Math.max(state.dex[c.c] ?? 1, c.st); }
+        // 인연: 가진 캐릭터마다 앞의 몇 편을 읽은 것으로 (보상 없이)
+        if (params.has('bond')) { const k = Math.min(BOND_N, Math.max(0, Math.floor(n('bond')))); state.bond = {}; if (k) for (const c of state.chars) state.bond[c.c] = k; }
       }
       save();
       return { state: JSON.parse(JSON.stringify(state)), out: r.out, sia };

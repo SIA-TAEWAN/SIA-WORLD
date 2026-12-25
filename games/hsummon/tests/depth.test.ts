@@ -20,8 +20,8 @@ const until = (b: Battle, u: BU): boolean => { for (let i = 0; i < 200; i++) { c
 const evs = (b: Battle, t: string, k?: string): any[] => b.ev.filter((e: any) => e.t === t && (k === undefined || e.k === k));
 
 describe('고유 능력', () => {
-  it('41 캐릭터 모두 고유 능력이 하나씩 있고, 한 줄 설명이 나온다 (14가지)', () => {
-    expect(CHARS.length).toBe(41);
+  it('53 캐릭터 모두 고유 능력이 하나씩 있고, 한 줄 설명이 나온다 (16가지)', () => {
+    expect(CHARS.length).toBe(53);
     const kinds = new Set<string>();
     for (const c of CHARS) {
       expect(c.pas, c.id).toBeTruthy();
@@ -31,7 +31,7 @@ describe('고유 능력', () => {
       expect(note).not.toMatch(/undefined|NaN/);
       kinds.add(c.pas.k);
     }
-    expect(kinds.size).toBe(14);
+    expect(kinds.size).toBe(16);
   });
   it('내 캐릭터는 늘 켜지고, 적은 pas 가 있을 때만 켜진다 · 덧붙은 능력(ex)은 따로 붙는다', () => {
     const b = new Battle([{ c: 'k_gravity', st: 1, lv: 1 }], [[{ c: 'm_treant', st: 1, lv: 1 }, { c: 'm_treant', st: 1, lv: 1, pas: true }, { c: 'm_slime', st: 1, lv: 1, ex: [{ k: 'rage' }] }]], 1);
@@ -311,17 +311,17 @@ describe('어려움 난이도', () => {
     expect(a.result.win, `stage ${id} hard ${hard}`).toBe(true);
     return w.act('finish', a.inputs).out;
   };
-  it('적: 레벨 61 … 80, 모든 적이 고유 능력 + 지역 특성, 보통보다 세다', () => {
-    expect([hardLevel(0), hardLevel(69)]).toEqual([61, 80]);
+  it('적: 레벨 61 … 89, 모든 적이 고유 능력 + 지역 특성, 보통보다 세다', () => {
+    expect([hardLevel(0), hardLevel(69), hardLevel(99)]).toEqual([61, 80, 89]);
     for (let id = 1; id < STAGES; id++) expect(hardLevel(id)).toBeGreaterThanOrEqual(hardLevel(id - 1));
-    expect(HARD.affix.length).toBe(7);
+    expect(HARD.affix.length).toBe(10);
     for (let id = 0; id < STAGES; id++) {
       const r = Math.floor(id / 10), n = stageFight(id), h = stageFight(id, true);
       expect(h.waves.length).toBe(n.waves.length);
       for (const s of h.waves.flat()) { expect(s.pas).toBe(true); expect(s.ex).toEqual([HARD.affix[r].pas]); expect(s.lv).toBe(hardLevel(id)); expect(s.hpM!).toBeGreaterThanOrEqual(HARD.hp[r]); }
       expect(h.waves.flat().map((s) => s.c)).toEqual(n.waves.flat().map((s) => s.c));
     }
-    for (let r = 1; r < 7; r++) { expect(HARD.hp[r]).toBeGreaterThanOrEqual(HARD.hp[r - 1]); expect(HARD.atk[r]).toBeGreaterThanOrEqual(HARD.atk[r - 1]); }
+    for (let r = 1; r < 10; r++) { expect(HARD.hp[r]).toBeGreaterThanOrEqual(HARD.hp[r - 1]); expect(HARD.atk[r]).toBeGreaterThanOrEqual(HARD.atk[r - 1]); }
     for (const a of HARD.affix) expect(pasNote(a.pas as Pas).length).toBeGreaterThan(4);
     // 지역 특성이 실제로 붙는다: 1지역은 보호막을 두르고 시작
     const b = new Battle([{ c: 'k_fire', st: 4, lv: 80 }], stageFight(0, true).waves, 1);
@@ -376,8 +376,8 @@ describe('어려움 난이도', () => {
     win(w, 0, true);
     expect(JSON.stringify(w.s.dm) + JSON.stringify(w.s.wm)).not.toBe(before);
     const hs = ACH.find((a) => a.id === 'hstars')!, hr = ACH.find((a) => a.id === 'hregion')!;
-    expect(hs.tiers).toEqual([30, 100, 210]);
-    expect(hr.tiers).toEqual([1, 3, 5, 7]);
+    expect(hs.tiers).toEqual([30, 100, 210, 300]);
+    expect(hr.tiers).toEqual([1, 3, 5, 7, 10]);
     expect(hr.val(w.s)).toBe(0);
     for (let i = 0; i < 10; i++) w.s.hstars[i] = 3;
     expect([hs.val(w.s), hr.val(w.s)]).toEqual([30, 1]);
@@ -418,8 +418,9 @@ describe('어려움 난이도', () => {
     expect(s.sweep.h).toBe(0);
     expect([s.stars[0], s.dia]).toEqual([3, 777]);
     const bad = JSON.parse(JSON.stringify(newState(T0))) as any;
+    // 짧은 기록 (스테이지가 적던 때의 저장)은 지우지 않고 뒤를 0 으로 채운다
     bad.hstars = [9, -1, 2.7, 'x'];
-    expect(cleanState(bad, T0).hstars).toEqual(Array.from({ length: STAGES }, () => 0));
+    expect(cleanState(bad, T0).hstars).toEqual(Array.from({ length: STAGES }, (_, i) => [3, 0, 2, 0][i] ?? 0));
     bad.hstars = Array.from({ length: STAGES }, (_, i) => (i === 0 ? 9 : i === 1 ? -4 : i === 2 ? 2.7 : 1));
     expect(cleanState(bad, T0).hstars.slice(0, 4)).toEqual([3, 0, 2, 1]);
     // 옛 규칙 버전으로 시작한 전투는 버린다
@@ -432,6 +433,6 @@ describe('어려움 난이도', () => {
     win(w, 0, false);
     expect(w.s.stars[0]).toBeGreaterThan(0);
     expect(hardStars(w.s)).toBe(0);
-    expect(REGIONS.length).toBe(7);
+    expect(REGIONS.length).toBe(10);
   });
 });

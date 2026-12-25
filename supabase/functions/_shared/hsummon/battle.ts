@@ -18,6 +18,8 @@ export interface BU {
   defup: number; defupT: number; dmgdn: number; dmgdnT: number; haste: number; hasteT: number; atkup: number; atkupT: number;
   /** 젖음 · 감전 · 출혈 (남은 턴) · 아군이 쓰러져 오른 공격(%) · 켜진 고유 능력 (자기 것 + 덧붙은 것) */
   wet: number; shock: number; bleed: number; avg: number; pas: Pas[];
+  /** 격노하는 보스 (지옥) · 격노했나 */
+  enr: boolean; mad: boolean;
   rest: boolean; revived: boolean; charging: boolean; dead: boolean;
 }
 export type Ev =
@@ -46,7 +48,7 @@ const pct = (v: number, p: number): number => Math.floor((v * p) / 100);
 export function statusOf(u: BU): { k: string; n: number }[] {
   const out: { k: string; n: number }[] = [];
   const put = (k: string, n: number): void => { if (n > 0) out.push({ k, n }); };
-  put('charging', u.charging ? 1 : 0); put('taunt', u.taunt); put('stun', u.stun); put('burn', u.burn); put('poison', u.poison); put('bind', u.bind); put('slow', u.slow); put('atkdn', u.atkdn);
+  put('charging', u.charging ? 1 : 0); put('enrage', u.mad ? 1 : 0); put('taunt', u.taunt); put('stun', u.stun); put('burn', u.burn); put('poison', u.poison); put('bind', u.bind); put('slow', u.slow); put('atkdn', u.atkdn);
   put('wet', u.wet); put('shock', u.shock); put('bleed', u.bleed); put('shield', u.shield > 0 ? 1 : 0); put('defup', u.defupT); put('dmgdn', u.dmgdnT); put('haste', u.hasteT); put('atkup', u.atkupT);
   return out;
 }
@@ -101,6 +103,7 @@ export class Battle {
       burn: 0, burnDmg: 0, poison: 0, poisonT: 0, poisonPm: 10, stun: 0, bind: 0, slow: 0, atkdn: 0, taunt: 0,
       defup: 0, defupT: 0, dmgdn: 0, dmgdnT: 0, haste: 0, hasteT: 0, atkup: 0, atkupT: 0,
       wet: 0, shock: 0, bleed: 0, avg: 0, pas: side === 0 || s.pas ? [def.pas, ...(s.ex ?? [])] : [...(s.ex ?? [])],
+      enr: side === 1 && !!s.enr, mad: false,
       rest: false, revived: false, charging: false, dead: false,
     });
   }
@@ -129,13 +132,13 @@ export class Battle {
   alive(side: number): BU[] { return this.units.filter((u) => u.side === side && !u.dead); }
 
   speed(u: BU): number {
-    let p = 100 + u.haste - (u.slow > 0 ? K.slowPct : 0);
+    let p = 100 + u.haste - (u.slow > 0 ? K.slowPct : 0) + (u.mad ? K.xEnrSpd : 0);
     if (u.side === 0 && this.set.wind) p += this.set.wind;
     if (u.side === 1 && this.set.gravity) p -= this.set.gravity;
     return Math.max(10, pct(u.spd, p));
   }
   attack(u: BU): number {
-    let p = 100 + u.atkup + u.avg - (u.atkdn > 0 ? K.atkdnPct : 0);
+    let p = 100 + u.atkup + u.avg - (u.atkdn > 0 ? K.atkdnPct : 0) + (u.mad ? K.xEnrAtk : 0);
     if (u.side === 0 && this.set.dark) p += this.set.dark * this.dark;
     if (this.pas(u, 'rage').length) p += Math.floor((100 - Math.floor((Math.max(0, u.hp) * 100) / u.max)) / 2);
     return Math.max(1, pct(u.atk, p));
@@ -185,6 +188,8 @@ export class Battle {
     if (u.dead) { this.check(); return false; }
     if (u.elem === 'nature' && u.hp < u.max) this.heal(u, pct(u.max, 2));
     if (u.gfx.includes('regen') && u.hp < u.max) this.heal(u, pct(u.max, 3));
+    // 고유 능력: 자기 턴마다 가장 약한 아군을 회복시킨다
+    for (const p of this.pas(u, 'mend')) { const low = this.lowest(this.alive(u.side).filter((x) => x.hp < x.max)); if (low) this.heal(low, pct(low.max, p.v ?? 0)); }
     if (u.rest) { u.rest = false; this.ev.push({ t: 'skip', u: u.i, why: 'rest' }); this.finish(u); return false; }
     if (u.stun > 0) { u.stun--; this.ev.push({ t: 'skip', u: u.i, why: 'stun' }); this.finish(u); return false; }
     return true;
@@ -428,12 +433,15 @@ export class Battle {
     if (d.side === 0 && this.set.earth) red += this.set.earth;
     if (d.gfx.includes('guard')) red += 10;
     dmg = Math.max(1, pct(dmg, 100 - Math.min(red, 70)));
-    const soak = Math.min(d.shield, dmg);
+    // 고유 능력: 보호막을 무시한다
+    const soak = this.pas(u, 'pierce').length ? 0 : Math.min(d.shield, dmg);
     d.shield -= soak;
     d.hp -= dmg - soak;
     d.gauge = Math.min(100, d.gauge + K.gaugeHurt);
     this.ev.push({ t: 'hit', u: u.i, tg: d.i, dmg, crit, edge: e, a, splash, hp: Math.max(0, d.hp), sh: d.shield });
     if (d.hp <= 0) this.kill(d, u);
+    // 지옥의 보스: 체력이 절반 아래로 내려가면 한 번 격노한다
+    if (!d.dead && d.enr && !d.mad && d.hp * 2 < d.max) { d.mad = true; this.ev.push({ t: 'st', tg: d.i, k: 'enrage' }); }
     if (!d.dead) {
       if (bolt) { d.wet = 0; d.shock = Math.max(d.shock, K.shockTurns); this.ev.push({ t: 'st', tg: d.i, k: 'shock' }); }
       else if (u.elem === 'water') { if (d.wet === 0) this.ev.push({ t: 'st', tg: d.i, k: 'wet' }); d.wet = Math.max(d.wet, K.wetTurns); }
