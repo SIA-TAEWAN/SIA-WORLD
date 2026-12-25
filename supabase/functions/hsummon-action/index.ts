@@ -1,5 +1,5 @@
 /**
- * hsummon-action: 해피소환사의 동작 하나를 서버 시각 · 서버 난수로 처리한다 (*_hsummon.sql).
+ * hsummon-action: 엘리멘탈 소환사의 동작 하나를 서버 시각 · 서버 난수로 처리한다 (*_hsummon.sql).
  * 입력 { action, args } (사용자 JWT 로 호출). 규칙은 _shared/hsummon/rules.ts — 화면 · 테스트 모드와 같은 코드 한 벌.
  *
  *   hsummon_load(user) → 규칙(runAction) → hsummon_commit(user, version, state, spend, took)

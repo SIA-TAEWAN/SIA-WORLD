@@ -20,7 +20,7 @@ try:
 except OSError:
     font = ImageFont.load_default()
 d = ImageDraw.Draw(card)
-text = '해피소환사'
+text = '엘리멘탈 소환사'
 w = d.textlength(text, font=font)
 d.text(((W - w) / 2, 22), text, font=font, fill=(255, 255, 255, 255), stroke_width=6, stroke_fill=(27, 23, 69, 255))
 card.convert('RGB').save(os.path.join(ROOT, 'shared', 'images', 'card-hsummon.png'), optimize=True)

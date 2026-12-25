@@ -2,7 +2,7 @@
  * 20261225025137_lock_notice_firsts_disputes.sql 을 실제 Postgres(PGlite)에서 확인한다:
  *   A. my_reward_lock(): 내 잠금 상태만 (잠긴 새 계정 = _reward_lock 값, 옛 계정 · 관리자 = null, 로그인 없으면 거절, 인자 없음)
  *      mission_today · fruit_missions: 잠금 동안 코인이 0 인 게임만 locked: true (팡팡은 아님), 보상 셈은 그대로
- *   B. _ach_firsts: 엘리멘탈 나이츠 키우기 · 해피소환사 1위가 한 개씩 는다 (관리자는 0, 닫힌 게임은 세지 않는다, 해피코인은 그대로)
+ *   B. _ach_firsts: 엘리멘탈 나이츠 키우기 · 엘리멘탈 소환사 1위가 한 개씩 는다 (관리자는 0, 닫힌 게임은 세지 않는다, 해피코인은 그대로)
  *   C. admin_pvp_disputes(): 관리자만 (많은 순 · 50줄까지 · 닉네임 / 게임 / 횟수 / 마지막 시각만), 다른 사람은 'not admin'
  *
  *   node --experimental-strip-types scripts/pg-lock-notice.ts <pg 폴더> [마이그레이션 폴더]
@@ -138,7 +138,7 @@ const t0 = await total();
 await db.query(`insert into public.idle_profiles (user_id, best_stage, best_at) values ($1, 9, now()), ($2, 5, now()), ($3, 99, now())`, [oldA, oldB, admin]);
 ok((await firsts(oldA)) === f0 + 1 && (await firsts(oldB)) === g0, '키우기 1위(관리자 빼고)만 1위 수 +1');
 await db.query(`insert into public.hsummon_profiles (user_id, best_floor, best_at) values ($1, 3, now()), ($2, 7, now()), ($3, 50, now())`, [oldA, oldB, admin]);
-ok((await firsts(oldA)) === f0 + 1 && (await firsts(oldB)) === g0 + 1, '해피소환사 1위(관리자 빼고)만 1위 수 +1');
+ok((await firsts(oldA)) === f0 + 1 && (await firsts(oldB)) === g0 + 1, '엘리멘탈 소환사 1위(관리자 빼고)만 1위 수 +1');
 ok((await firsts(admin)) === 0, '관리자는 0');
 await db.exec(`update public.app_settings set value = 'false'::jsonb where key = 'game_open:idle'`);
 ok((await firsts(oldA)) === f0, '닫힌 게임(키우기)은 세지 않는다');

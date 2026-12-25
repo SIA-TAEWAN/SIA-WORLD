@@ -102,7 +102,7 @@ export const GAMES = [
   { id: 'hduel', name: '엘리멘탈 듀얼', desc: '네 원소의 기사와 보스 5장으로 덱을 짜고, 소환하고 합쳐 겨루는 1:1 대결 · 세로 화면 · 1인용',
     path: 'games/hduel/', image: 'shared/images/card-hduel.png', open: false, channels: ['hduel-lobby'] },
   // 가챠 RPG: 상태를 서버가 계산한다 (hsummon-action). 해피코인은 쓰기만 한다 (판 기록 sia_coin_logs 없음 → plays: [])
-  { id: 'hsummon', name: '해피소환사', desc: '엘리멘탈 나이츠의 기사 · 보스 · 몬스터 41종을 뽑아 4명 팀으로 싸우는 턴제 RPG · 세로 화면 · 1인용',
+  { id: 'hsummon', name: '엘리멘탈 소환사', desc: '엘리멘탈 나이츠의 기사 · 보스 · 몬스터 41종을 뽑아 4명 팀으로 싸우는 턴제 RPG · 세로 화면 · 1인용',
     path: 'games/hsummon/', image: 'shared/images/card-hsummon.png', open: false, channels: ['hsummon-lobby'], plays: [] },
   // 다른 저장소의 게임(Godot 브라우저판): 랭킹 · 해피코인은 없다 (tabs: [])
   { id: 'knights', name: '엘리멘탈 나이츠', desc: '네 원소의 기사가 되어 함께 사냥하고 겨루는 온라인 RPG · 가로 화면 · 파티 · 결투 · 기사단',
@@ -116,7 +116,7 @@ export const GAMES = [
  * image (선택): 묶음 카드 전용 그림 (저장소 맨 위 기준 주소, 16:10). 없거나 못 불러오면 로비가 멤버 카드 콜라주를 그린다.
  * 가로본능: 가로 화면 전용 게임 (shared/orientation.js 로 세로면 '가로로 돌려주세요' 안내). 시아탱크가 첫 게임, 시아산책 · 시아보글 · 시아대전 · 시아던전 · 시아요괴행 · 시아피구 · 시아공성전 · 해피에이스 3D가 뒤를 잇는다.
  *   게임 주소(games/tank/)·id·game_open:tank·접속자 채널·랭킹은 그대로 — 로비에서 보이는 묶음만 바뀐다.
- * top (선택): 로비 맨 위에 고정 (NEW · 많이 한 순서보다 앞). 엘리멘탈 = 엘리멘탈 나이츠 · 엘리멘탈 나이츠 키우기 · 엘리멘탈 듀얼 · 해피소환사 (2026-12-24 주인.
+ * top (선택): 로비 맨 위에 고정 (NEW · 많이 한 순서보다 앞). 엘리멘탈 = 엘리멘탈 나이츠 · 엘리멘탈 나이츠 키우기 · 엘리멘탈 듀얼 · 엘리멘탈 소환사 (2026-12-24 주인.
  *   그 전에는 엘리멘탈 나이츠 하나뿐인 묶음 'knights' 였다). 전용 그림이 없어 멤버 카드 콜라주로 그린다.
  *   다른 묶음처럼 누르면 #g=elemental 로 네 게임이 나온다. 보이는(열린) 게임이 하나뿐이면 그 게임 카드처럼 그리고 바로 게임으로 간다.
  */

@@ -523,7 +523,7 @@
         <div id="admin-games"></div>
         <p class="err" id="admin-err"></p>
         <div id="admin-weekend"></div>
-        <!-- 해피소환사 이벤트 · 쿠폰 (shared/hsummon-admin.js — 관리자만 받는다) -->
+        <!-- 엘리멘탈 소환사 이벤트 · 쿠폰 (shared/hsummon-admin.js — 관리자만 받는다) -->
         <div id="admin-hsummon"></div>
         <h3 style="margin-top: 14px">🚪 가입 제한</h3>
         <p>새로 가입할 수 있는 수예요. 넘으면 그 시간 동안 가입이 막혀요 (이미 가입한 사람의 로그인은 그대로). 오픈하는 날에는 올렸다가 끝나면 다시 내려 주세요. 0 이면 가입을 모두 막아요.</p>
@@ -1472,7 +1472,7 @@
       $('#board').classList.toggle('hidden', !t);
       return t;
     }
-    // 관리자: 해피소환사 이벤트 · 쿠폰 (shared/hsummon-admin.js, 20261224165927_hsummon_events.sql). 관리자가 아니면 파일도 받지 않는다
+    // 관리자: 엘리멘탈 소환사 이벤트 · 쿠폰 (shared/hsummon-admin.js, 20261224165927_hsummon_events.sql). 관리자가 아니면 파일도 받지 않는다
     async function loadHsummonAdmin(user) {
       $('#admin-hsummon').replaceChildren();
       if (!user.isAdmin) return;

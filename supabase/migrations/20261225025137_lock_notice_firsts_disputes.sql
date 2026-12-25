@@ -2,7 +2,7 @@
 --   A. 새 계정 보상 잠금 안내: my_reward_lock() (내 잠금 상태만) · mission_today 에 locked 표시
 --      잠금 동안 서바이벌 · 디펜스 · 피구 · 과일 · 오픈빌리지 · 해피에이스 3D 는 판 코인 · 미션 코인을 안 주는데
 --      (20261224234105_sec_coin_lock.sql) 화면에 아무 말이 없었다. 로비 🌟 해피코인 칸과 미션 카드가 이 값을 읽어 한 줄로 알린다.
---   B. _ach_firsts 에 엘리멘탈 나이츠 키우기(idle_ranking) · 해피소환사(hsummon_ranking) 두 줄
+--   B. _ach_firsts 에 엘리멘탈 나이츠 키우기(idle_ranking) · 엘리멘탈 소환사(hsummon_ranking) 두 줄
 --      로비 전체랭킹(shared/ranking-dialog.js BOARDS)은 두 게임의 1위를 이미 세는데 프로필의 '🥇 1등' 수 · 업적(first1 · first3 · first5,
 --      칭호만 있고 해피코인은 없다)은 세지 않아 서로 달랐다.
 --   C. admin_pvp_disputes(): 관리자만 읽는 pvp_disputes 목록 (20261224234417_pvp_disputes.sql — 지금까지는 SQL 편집기로만 볼 수 있었다)

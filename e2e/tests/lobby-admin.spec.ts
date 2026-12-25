@@ -3,7 +3,7 @@ import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * 로비 '관리자 설정' 의 해피소환사 이벤트 · 쿠폰 (shared/hsummon-admin.js).
+ * 로비 '관리자 설정' 의 엘리멘탈 소환사 이벤트 · 쿠폰 (shared/hsummon-admin.js).
  * 운영 Supabase 에는 닿지 않는다: 로그인 세션을 localStorage 에 넣어 두고, supabase.co 로 가는 요청은 모두 여기서 대답한다
  * (my_profile 로 관리자 여부, admin_hsummon_* 다섯 함수는 아래의 작은 가짜 서버가 SQL 과 같은 말로 대답, 나머지는 빈 값).
  * 화면 그림: SHOT_DIR=<폴더> 를 주면 360×700 · 1280×800 으로 찍어 둔다.
@@ -106,7 +106,7 @@ async function shot(page: Page, name: string) {
   await box(page).screenshot({ path: path.join(SHOT_DIR, `${name}-${vp.width}.png`) });
 }
 
-test('관리자가 아니면 해피소환사 운영 칸이 없다', async ({ page }) => {
+test('관리자가 아니면 엘리멘탈 소환사 운영 칸이 없다', async ({ page }) => {
   const f = fakeServer();
   let fetched = false;
   page.on('request', (r) => { if (r.url().includes('hsummon-admin.js')) fetched = true; });
@@ -119,7 +119,7 @@ test('관리자가 아니면 해피소환사 운영 칸이 없다', async ({ pag
 });
 
 for (const [w, hgt] of [[360, 700], [1280, 800]] as const) {
-  test(`해피소환사 이벤트 · 쿠폰 운영 (${w}px)`, async ({ page }) => {
+  test(`엘리멘탈 소환사 이벤트 · 쿠폰 운영 (${w}px)`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: hgt });
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(String(e?.stack ?? e)));
