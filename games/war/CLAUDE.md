@@ -64,7 +64,7 @@ Latest definition of each SQL object (`supabase/migrations/`):
 | `war_state`, table `war_pvp_matches` | `178_war_pvp_match.sql` |
 | `war_finish_verified` · `_war_pvp_missions` | `20261208070407_war_missions.sql` |
 | `war_pvp_report_verified` (a disputed match adds 1 to `pvp_disputes` for both players, or for the one who changed his own claim) | `20261224234420_war_pvp_dispute_count.sql` |
-| `pvp_disputes` · `_pvp_dispute_add` (service-only; shared with tank · volleyball) | `20261224234417_pvp_disputes.sql` |
+| `pvp_disputes` · `_pvp_dispute_add` (service-only; shared with siege · tank · volleyball) | `20261224234417_pvp_disputes.sql` |
 | `_war_pvp_record` | `20261218035941_review_2026_12_18.sql` |
 | `war_pvp_record_verified` (internal only) | `169_war_pvp_owed.sql` |
 | `_war_pvp_const` · `_war_pvp_settle` | `20261207073856_war_pvp_settle_wait_longer.sql` |
@@ -82,6 +82,7 @@ Latest definition of each SQL object (`supabase/migrations/`):
 - 1:1 rooms pair only on equal `ROOM_VERSION` = `WAR_RULES × 100 + PVP_PROTO`. Change `PVP_PROTO` when the messages change without a rules bump.
 - 1:1 seed and players come from the server (`war_pvp_open` / `war_pvp_join`); war-finish ignores those fields in the request body.
 - Drawing never changes the sim: lane stagger, cavalry falls, roof `PROFILE`, screen shake, flash, confetti, region flash and count-up are render-only. They are skipped under `prefers-reduced-motion`.
+- Loading / drawing (2026-12-25): the map canvas draws only while the map screen is shown — `MapView.setActive(on)` (`mapview.ts`) stops / restarts its ticker. Solo: `app.ts` `show()` calls `mapView?.setActive(s === 'map')`. 1:1: `pvp.ts` turns it off when a battle or action view opens and on again in `closeView`. A new screen over the map, or a new way back to it, must call it, or the map stays frozen (or keeps drawing behind the battle).
 - Keep writing emoji in code. `watchEmojiArt()` swaps them for `icon-*` pictures; it never touches inputs or `data-nobrand` text.
 - `public/art/horse.png` stays PNG — `games/dungeon` imports it. Everything else there is `.webp`.
 - `src/main.ts` line 1 must import `shared/canvas-guard.js` (`scripts/check-games.mjs` checks it).

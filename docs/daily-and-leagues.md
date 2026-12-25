@@ -8,7 +8,8 @@ The 카지노 주간리그 is in `docs/card-games.md`.
 
 All three work the same way: a start RPC inserts a normal row into `<game>_runs` with a marker column (`daily` = day, `league` = week, `duel` = id); the game's **unchanged** `*-finish` Edge Function re-plays it; the latest `<game>_finish_verified` sees the marker and sends the result only to `_daily_record` / `_pleague_record` / `_duel_record`.
 
-- A marked run gives no stars, best, progress, weekly board, missions or per-play 해피코인. `_mark_play` still records it as a finished play (weekend event).
+- A league or duel run gives no stars, best, progress, weekly board, missions or per-play 해피코인. `_mark_play` still records it as a finished play (weekend event).
+- A daily run gives no stars, best, progress or weekly board either, but it **does** pay the per-play 해피코인 (`_grant_sia_coin`, same limits) and counts for the 하루 미션 like a normal run (every daily game's latest finish does both; 카드배틀's coin is per cleared act as in its other modes).
 - When you redefine a `<game>_finish_verified`, start from its latest definition so these branches are not lost (`migration-reviewer` checks this).
 
 ## 오늘의 도전 (daily)

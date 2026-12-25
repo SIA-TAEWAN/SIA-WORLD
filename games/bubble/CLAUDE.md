@@ -55,7 +55,7 @@ Latest definitions:
 | `_bubble_const` | `20261213005408_bubble_rules8.sql` |
 | `bubble_solo_ranking`, `bubble_duo_ranking` | `20261210133708_ranking_no_admin.sql` |
 | `_bubble_pay_owed` | `20261217031117_coin_economy_limits.sql` |
-| `_coin_min_sec` (bubble 30 s) | `20261218035941_review_2026_12_18.sql` |
+| `_coin_min_sec` (bubble 30 s; shared, redefined often — grep) | `20261224234105_sec_coin_lock.sql` |
 | `bubble_profiles.max_round`, `_village_game_stats` | `20261207063222_bubble_max_round.sql` |
 | `bubble_diag_logs`, `bubble_diag_put`, cleanup cron | `20261207020831_bubble_diag_logs.sql` |
 
@@ -72,6 +72,7 @@ Latest definitions:
 - A sent chunk is pinned (same content on every retry of that seq). `stale seq` with server seq = ours + 1 counts as delivered; other 4xx = `dead`.
 - iPhone Safari: `#game` is `position:fixed; height:100dvh`, and `game.scale.refresh()` runs on resize / rotate, again after 150 and 600 ms.
 - Solo only: the Phaser loop sleeps behind the pause popup and the solo result (`restLoop` / `wakeLoop` in `main.ts`); `enterPlay` and `toTitleScene` wake it. Anything new that changes scenes or needs the canvas to redraw must call `wakeLoop()` first. Duo never sleeps (the host keeps stepping).
+- Start-up (`main.ts`): `bubble_state` and the owned characters (reads only) are fetched while the presence channel is being joined. Only reads may start before the capacity check.
 - `enterLandscape()` must be called synchronously in the tap that starts a run (`#go`, 다시 하기).
 - Realtime presence is rate-limited by the server. Never call `track` in a loop or per frame; go through `TrackPacer` (`DUO.md`).
 - Do not change how duo messages travel without a test on two real phones (`DUO.md`).

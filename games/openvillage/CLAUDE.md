@@ -26,7 +26,7 @@ One shared land (30×30 cells, growing outward) where every player builds their 
 
 Run inside `games/openvillage`: `npm run dev` (port 5312, page at `/games/openvillage/`) · `npm test` · `npm run build`.
 
-SQL check (PGlite ≥ 0.4 installed in some folder): `node --experimental-strip-types scripts/pg-ov-fun.ts <pglite folder>` — weekly views, `ov_load` trophy + names, rules → `ov_commit` → `ov_load` round trip, grants, no 해피코인.
+SQL check (PGlite ≥ 0.4 installed in some folder): from the repository root, `node --experimental-strip-types scripts/pg-ov-fun.ts <pglite folder>` — weekly views, `ov_load` trophy + names, rules → `ov_commit` → `ov_load` round trip, grants, no 해피코인.
 
 ## Dev flags
 
@@ -44,7 +44,7 @@ SQL check (PGlite ≥ 0.4 installed in some folder): `node --experimental-strip-
 - **World is saved only when `worldChanged`** (`mustSaveWorld`). Not saved: changes that are only finished jobs (`finishJobs` depends only on the item, the time and the owner's stored `seen`) and/or my `seen`. Exception: a `seen` older than 1 hour is written. An action that touches a just-finished item again is saved.
 - **Version polling**: the client sends `worldVersion`; if this request did not save the World and the stored version equals it, the reply has `world: null` and the client keeps its World and runs `finishJobs` on it. A mismatch re-fetches with `state`, never repeating the action.
 - Replies carry only my own `World.mail` and an empty `net`. One log line per request: `openvillage-action <action> world=<chars> tries=<n> saved=<bool> sent=<bool>`.
-- **해피코인**: landmarks (`landmark:<seq>`) and paint (`paint:<seq>`) spend through `_spend_sia_coin`; each 알바 grants one through `_grant_sia_coin('openvillage', 'alba:<day>:<n>')` (reply `coinGot: false` when refused, e.g. the 15 s limit). Nothing else pays or spends 해피코인.
+- **해피코인**: landmarks (`landmark:<seq>`) and paint (`paint:<seq>`) spend through `_spend_sia_coin`; each 알바 grants one through `_grant_sia_coin('openvillage', 'alba:<day>:<n>')` (reply `coinGot: false` when refused: the 15 s limit, or — since `20261224234105_sec_coin_lock.sql`, openvillage is in `_coin_unverified_games()` — always while the account's new-account reward lock is set, `docs/economy.md`). Nothing else pays or spends 해피코인.
 - **Second accounts**: the function stores salted SHA-256 tags (12 hex) of the device id and the IP in `World.net[user]` (up to 4 device tags + the latest IP tag). `sameNet(owner)` blocks 서리 · 알바 · 흔적 · demolishing a 폐가 between accounts sharing a tag. Device id and `x-forwarded-for` come from the client, so this stops only casual second accounts.
 - **Trophies / plays**: `ov_load` reads plays of defense / survival / card / dungeon from `sia_coin_logs` and trophy stats from `dodge_profiles.league` / `siege_profiles`.
 - No rules-version constant: nothing is replayed. Changing the JSON shape needs only `state-json.ts` (new fields optional or defaulted so old saves open — tested in `fun.test.ts`); SQL stores it as is.
@@ -74,6 +74,7 @@ Ranking tab `openvillage` in `shared/ranking-dialog.js`; the two weekly views ar
 - The `festival` building is owned by `VILLAGE_OWNER` (`'*'`): never a ruin, no income, cannot be demolished / robbed / rebuilt.
 - The `heist` broadcast is only a notice; the screen also finds heists from the World at every poll and the server judges by `heist.at`. The server does not check where the player is looking for `grab` / `trade`.
 - Wording: particles after a name go through `josa(word, '이', '가')` — never write '이(가)' by hand; amounts are written without a particle. Other people's names go under `data-nobrand`.
+- Loading / drawing (2026-12-25): `ui/map.ts` keeps its draw lists (`listItems` · `listRoads` · `listSolid`) and rebuilds them only when the World object or `o.rev()` changes (`app.ts` passes `rev: () => snap`). `net/api.ts` keeps the same World object on a `world: null` reply and changes it in place, so anything that changes the World must replace `snap` (or the map keeps drawing the old lists).
 - Playwright: no endless transform animation on a clickable element (buttons do not animate their own transform).
 - Known gap: `_delete_character` does not clean `week` / `wanted` / `coop.donors` / `marks` / `event.by`; a deleted id stays until it ages out. The views join `rank_profiles` and the screen shows '이웃' for an unknown id.
 

@@ -112,7 +112,7 @@ The engines and their tests are the source of truth; this is only orientation.
 - Solo matgo (device play → `replay`) settles through the same `apply_round_result` league branch; the matgo engine caps a loss at the stack, which in a league room is the league chips.
 - The Runner reads the engine stack from `store.leagueStacks`; `begin_round` / `apply_round_result` branch on `league_week` (`_league_can_play` / `_league_apply`: league chips + plays only, no wallet, no 해피코인 per hand — `_mark_play` keeps the weekend-event 'played' check). A hand left mid-way counts.
 - Ranking: chips desc → fewer hands → earlier `reached_at`. Admins are left out of every ranking (status, board, settlement).
-- Settlement: pg_cron `sia-league-weekly` Mon 00:15 KST runs `_league_settle_due()`: `final_place`, 200 · 100 · 50 to `wallets.sia_coins` (only in a week with 3 or more ranked players, `_prize_min_players`; not `sia_coin_logs`), `league_prizes` (shown once via `league_notices`, counted in `_ach_stats` coins · `league_wins` · `league_top3`).
+- Settlement: pg_cron `sia-league-weekly` Mon 00:15 KST runs `_league_settle_due()`: `final_place`, 200 · 100 · 50 to `wallets.sia_coins` (only in a week with 3 or more ranked players, `_prize_min_players`, counting and paying only accounts whose new-account reward lock was clear when the week ended — `_reward_lock_at(user, _league_week_end(week))`, latest `_league_settle` in `20261224234105_sec_coin_lock.sql`; a locked account in the top 3 keeps its place but gets no prize and the prize is not passed down, `docs/economy.md`; not `sia_coin_logs`), `league_prizes` (shown once via `league_notices`, counted in `_ach_stats` coins · `league_wins` · `league_top3`).
 
 ## Still shared with the rest of the site
 

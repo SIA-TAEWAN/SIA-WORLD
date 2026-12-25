@@ -1,6 +1,6 @@
 # 시아트래픽 (games/traffic)
 
-Game-specific notes. Repository-wide rules (deploy, SQL conventions, `shared/*.js`, adding a game, daily-mission and puzzle-league frameworks) are in the root `CLAUDE.md`. Spec: `PRD.md` (code comments cite its sections 7 · 9 · 12-1 · 14 — keep those numbers). Art: `ASSETS.md`.
+Game-specific notes. Repository-wide rules (deploy, SQL conventions, `shared/*.js`, adding a game) are in the root `CLAUDE.md`; the daily-mission framework is in `docs/economy.md` and the puzzle league in `docs/daily-and-leagues.md`. Spec: `PRD.md` (code comments cite its sections 7 · 9 · 12-1 · 14 — keep those numbers). Art: `ASSETS.md`.
 
 One-player "clear the road" puzzle (car-escape rules). Rows of zodiac friends (2 or 3 cells) sit on a grid; tapping a row sends it out of the board in the direction it faces; a blocked row bumps and costs a heart (3 hearts, no undo). **No stage select**: the server keeps one number per player (`traffic_profiles.stage`); a cleared stage can't be replayed or skipped. No stars or score. 300 levels (30 chapters of 10). Modelled on 시아상자 (`games/box`).
 
@@ -10,7 +10,7 @@ One-player "clear the road" puzzle (car-escape rules). Rows of zodiac friends (2
 | --- | --- |
 | `supabase/functions/_shared/traffic/` | Rules + data shared with the server: `config.ts` (constants; **level and log formats in the top comment**), `engine.ts` (pure tap function; top comment = API), `verify.ts` `verifyRun`, `levels.ts` (300 levels), `missions.ts` |
 | `src/rules.ts` | Re-exports the folder above |
-| `src/main.ts` | Boot: saved theme → login → presence capacity → state + themes + missions → connection-failed screen |
+| `src/main.ts` | Boot: saved theme → login → presence capacity (themes + missions, reads only, are fetched meanwhile) → state → connection-failed screen. `api.state()` stays after the capacity check: it also sends kept runs |
 | `src/ui/app.ts` | All screens and input; `board.ts` geometry and drawing; `fx.ts` particles; `art.ts` hero sheets; `floors.ts` 40 floors; `themes.ts` · `theme-data.ts` · `theme-shop.ts` |
 | `src/net/api.ts` | The only server contract the screen uses (doc comment at top). `local.ts` flags, `resume.ts` [이어서], `owed.ts` owed coins, `world.ts` shared modules at runtime |
 | `src/bot.ts` | Greedy solver + `levelStats` |
@@ -68,7 +68,8 @@ Latest definition of each SQL object:
 | `traffic_finish_verified` (7 args, missions + league) | `20261207094056_puzzle_league.sql` |
 | `traffic_state`, `traffic_ranking`, `traffic_weekly_ranking`, `traffic_weekly_last_top` (admins left out) | `20261210133708_ranking_no_admin.sql` |
 | `_mission_const('traffic')` | `20261223080556_hduel.sql` |
-| `puzzle_league_*` | `20261215051434_bls.sql` |
+| `puzzle_league_start` / `_forfeit`, `_pleague_stage` | `20261215051434_bls.sql` |
+| `puzzle_league_status` / `_board` / `_notices` · `_pleague_settle` · `_pleague_games` | `20261207094056_puzzle_league.sql` · `20261224234105_sec_coin_lock.sql` · `20261224234106_sec_fruit_league.sql` |
 
 ## Invariants and gotchas
 
@@ -81,6 +82,7 @@ Latest definition of each SQL object:
 - Art from other games is **imported at build time** (`import.meta.glob(..., { query: '?url', eager: true })`), not loaded from `../twelve/art/` at runtime — that would 404 in PR CI when the other game isn't rebuilt. `scripts/changed-packages.mjs` rebuilds this package when `games/<x>/public/` changes. Face icons load at runtime from `shared/images/zodiac/face/`.
 - Effects added 2026-12-24 (hop at departure, edge sparkle, streak praise, confetti, number pop) are screen-only, never in the log, and are skipped under `prefers-reduced-motion`. Buttons must not carry an endless transform animation (Playwright can't click a moving element).
 - `src/main.ts` first line must stay `import '../../../shared/canvas-guard.js'` (`scripts/check-games.mjs`).
+- Loading / drawing (2026-12-25, `frame()` in `src/ui/app.ts`): on a still screen (paused / result / failed with nothing moving) the board is drawn once and again only when `boardDirty` is set; the home logo is redrawn only when its frame key (`logoKey`) or the theme changes. Whatever must repaint a still screen sets `boardDirty = true` / `logoKey = -1` (as resize, `redrawStatic` and `onArtLoad` do) or is added to the `still` test — otherwise a new effect there never shows.
 - World wiring: ranking tab `'traffic'`, presence channel `'traffic-lobby'`, sounds `trafficGo` · `trafficThud` · `trafficHeart` · `trafficFail` in `shared/sound.js`, BGM `shared/audio/bgm/traffic/main.mp3` · `boss.mp3` (every chapter's 10th stage).
 
 ## Ship together

@@ -81,6 +81,7 @@ Server checks in SQL (`_box_const` = `LIMITS` in `src/net/api.ts`): own run, not
 - League run = a test run with `league: true` (`makeReport` → `test` + `league`, finished through `box-finish`). The result's `stage` / `cleared` are normal progress and are not applied. Its moves live under `<who>:league` in `resume.ts`, its unsent record in `siabox:league-pending:<uid>` — never mixed with the normal slots. The HUD clock is display only; the server measures time.
 - Stuck warning uses **dead squares** (`stuckBoxes(st, 'dead', deadSquares(board))`, cached per board), not corners only: corner-only missed 32 % of a novice bot's hopeless states on stages 1–30 (2026-12-10 review). Screen only, no rule.
 - Theme ids and price live in `src/ui/theme-data.ts` and must equal `_box_theme_ids()` / the latest `_box_theme_price()` (`tests/sql.test.ts`).
+- Start-up (`main.ts`): state, themes and missions are requested while the presence channel is being joined — but only when `pendingCount()` is 0. With an unsent clear `state()` uploads it first (a write), so it then waits for the capacity check.
 - Spirit art and the spirit yard are imported from `games/pang` at build time. Changing pang's spirits changes this game.
 - Juice (2026-12-24: clear ring / flash / shake, HUD number pop, result confetti and count-up) is presentation only and follows `prefers-reduced-motion` (`REDUCED` in `fx.ts`).
 - Playwright: never put an endless transform animation on a clickable element (it never becomes "stable"). The ↩️ pulse is a ring on `.btn.nudge::after`, not the button itself.

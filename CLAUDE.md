@@ -18,7 +18,7 @@ HAPPY WORLD: a set of browser games behind one login.
 - `games/<folder>/` — one Vite + TypeScript package per game, each with its own `package.json`, `node_modules` and tests. `games/<folder>/CLAUDE.md` (loaded automatically when files there are read) holds that game's structure, latest-migration map, commands and dev URL flags: read it before changing a game, and keep game details there, not here. Newer games also keep `PRD.md` (spec) and `ASSETS.md` (art notes).
 - `games/` itself is also one package: the card games (`games/matgo`, `games/casino`, shell in `games/lib/`), which are off the main lobby and reached from their own page `cards/index.html` (no build step). → `docs/card-games.md`
 - `supabase/migrations/` — SQL migrations (rules below).
-- `supabase/functions/` — one folder per Edge Function + `_shared/`: one `_shared/<game>/` folder of rules per game, and the card-game engines at its top level.
+- `supabase/functions/` — one folder per Edge Function + `_shared/`: one `_shared/<game>/` folder of rules per game (none for dodge · ace3d · knights), and the card-game engines at its top level.
 - `scripts/` — site checks, deploy helpers, `pg-*.ts` PGlite checks of migrations.
 - `e2e/` — Playwright smoke test of every game.
 - `docs/` — topic files (index below). `art/` — sources and build scripts for generated art.
@@ -100,19 +100,20 @@ npx vitest run <file>  # one test file;  add  -t "<name>"  for one test
 Pushing to `main` runs `.github/workflows/deploy.yml`:
 
 1. Shared checks (`scripts/check-shared.sh`) + Edge Function type check + one matrix job per package (every `games/**/package.json`, found by `scripts/changed-packages.mjs --all`), all in parallel.
-2. Every package is built; it is **tested only if this push changed it** (shared files, a manual run or a force-push mean all). Slow bot suites run only for directly changed packages (`SLOW_TESTS`).
-3. Collect the site (`scripts/assemble-site.sh` → `_site/`), then the **E2E smoke test** of every game on it (3 shards).
+2. Every package is built; it is **tested only if it changed since the last successful deploy** (shared files, a manual run or a force-push mean all). Slow bot suites run only for directly changed packages (`SLOW_TESTS`).
+3. Collect the site (`scripts/place-dists.sh` puts each package's uploaded build back in `<package>/dist`, `scripts/assemble-site.sh` → `_site/`), then the **E2E smoke test** of every game on it (3 shards).
 4. `supabase db push --include-all` — **runs new migrations against production**.
 5. Deploy the Edge Functions changed since the last successful deploy (`scripts/changed-functions.mjs` follows relative imports from each `index.ts`). A changed function without a `deploy_fn` line in `deploy.yml` fails the step.
 6. Publish Pages.
 
 A failing test in a tested package blocks the whole deploy. Check with `gh run watch`.
+Workflow permissions are read-only (`contents` · `actions`); `pages: write` + `id-token: write` are given to the `deploy` job only, and lists such as the package list reach shell steps through `env`, never pasted into the command line.
 
-Every PR to `main` first runs `.github/workflows/ci.yml`: the same shared checks, then test + build for the packages the PR touches (shared / workflow / scripts / e2e changes mean all), then the E2E smoke test for those games. **Merge only when `gh pr checks <n> --watch` is green.**
+Every PR to `main` first runs `.github/workflows/ci.yml`: the same shared checks and Edge Function type check (`deno check`), then test + build for the packages the PR touches (shared / workflow / scripts / e2e changes mean all), then the E2E smoke test for those games. **Merge only when `gh pr checks <n> --watch` is green.**
 
 Checks that guard the whole site:
 
-- `scripts/check-shared.sh` — migration names, `node --check` on `shared/*.js`, `sw.js` and the lobby's inline scripts, named imports between shared modules, `scripts/check-games.mjs` (game registration), and `scripts/check-shared-types.mjs`: TypeScript `checkJs` over `shared/*.js` that fails only on errors **not** in `scripts/shared-types-baseline.txt`. Fix a new error or annotate with JSDoc (`/** @type {HTMLInputElement} */ (el)`); after removing old ones run `node scripts/check-shared-types.mjs --update`.
+- `scripts/check-shared.sh` — migration names, `node --check` on `shared/*.js`, `sw.js` and the inline scripts of `index.html` · `cards/index.html`, named imports between shared modules, `scripts/check-games.mjs` (game registration), `scripts/check-webp.mjs` (an up-to-date `.webp` next to the shared card · zodiac · 화투 PNGs), `scripts/check-globs.mjs` (a file named exactly in an `import.meta.glob` exists), the `__SW_VERSION__` placeholder in `sw.js`, `manifest.webmanifest` parses, `deploy.yml` has a `package-lock.json` per package and a `deploy_fn` line per Edge Function, and `scripts/check-shared-types.mjs`: TypeScript `checkJs` over `shared/*.js` that fails only on errors **not** in `scripts/shared-types-baseline.txt`. Fix a new error or annotate with JSDoc (`/** @type {HTMLInputElement} */ (el)`); after removing old ones run `node scripts/check-shared-types.mjs --update`.
 - `e2e/` — Playwright (Chromium, Pixel 7 size; landscape games in landscape). `e2e/tests/games.ts` lists every game with the button path from its first screen to actual play. The test fails on an uncaught page error, a 4xx / 5xx for our own files, or a blank screen. Supabase requests are blocked.
   - Run locally: build the packages you changed, `bash scripts/assemble-site.sh`, then `cd e2e && npm ci && npx playwright install chromium && npx playwright test` (`-g 집사` for one game; failures leave screenshots + traces in `e2e/test-results/`).
   - When a game's first screen or start button changes, update its `start` path in `e2e/tests/games.ts`.
@@ -156,7 +157,7 @@ Pick one; details, models and the full registration checklist are in `docs/new-g
 
 Exception: 시아피구 (`games/dodge`, real-time float sim) and 해피에이스 3D (`games/ace3d`) can't be re-played bit-identically, so they have no Edge Function — SQL range-checks the result (owner's casual anti-cheat rule; `games/dodge/CLAUDE.md`).
 
-Packages import from each other at build time (not copied): block · swipe · box use pang's spirit art, traffic uses 열두길 hero sheets, hduel uses idle's art and rig. `scripts/changed-packages.mjs` follows these imports when choosing what to test.
+Packages import from each other at build time (not copied): block · swipe · box use pang's spirit art, traffic uses 열두길 hero sheets, hduel uses idle's art and rig. All of them (importer → `../../<pkg>/`): block · box · swipe → pang; bubble · dodge · war → twelve; siege · village → defense; hduel → idle; hsummon → hduel · idle; hive → card · defense · twelve · village; openvillage → card · defense · village; yokai → ace · bubble · dungeon; walk → ace · bubble · defense · running · twelve; dungeon → bubble · card · defense · finger · twelve · village · war; traffic → ace · charge · defense · nyang · tower · twelve · village. `scripts/changed-packages.mjs` follows these imports when choosing what to test.
 
 ## Docs index
 

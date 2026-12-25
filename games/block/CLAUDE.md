@@ -61,7 +61,7 @@ Latest definition of each SQL object:
 | `block_owned_themes` · `block_theme_pick`, `block_themes` · `block_buy_theme` · `block_set_theme`, `_block_theme_ids` | `129_block_themes.sql` |
 | `_block_theme_price` (40) | `175_coin_discount.sql` |
 
-Per-run coin: `_coin_min_sec('block')` = 30 s (root `CLAUDE.md`, 해피코인 limits).
+Per-run coin: `_coin_min_sec('block')` = 30 s (`docs/economy.md`, 해피코인 limits).
 
 Modes inside `block_finish_verified`, in order: league run (`block_runs.league`) → only `_pleague_record`; duel run (`.duel`) → only `_duel_record`; daily run (`.daily`) → only `_daily_record` + coin; normal run → best / weekly / coin. Missions are added for every verified daily or normal run.
 
@@ -73,6 +73,7 @@ Modes inside `block_finish_verified`, in order: league run (`block_runs.league`)
 - Mission coins go straight into `wallets.sia_coins` (not `sia_coin_logs`); `_ach_stats` adds `block_missions.coins`.
 - A league or duel run has no 처음부터 in the pause menu, no mission watch, no best / coin; its `res.best` / `weekBest` must not be copied into the home info. Leaving a league run uses the attempt with no record; leaving a duel run counts as 0 points after 3 h.
 - 오늘의 도전 is hidden on every game except 시아레이스 since 2026-12-10 (`shared/daily.js` `DAILY_ON = false`, `shared/theme.css` `.daily-entry`). The button, SQL and tests stay; while hidden the day's 1st gets no reward for block (`_daily_top_games` = running only).
+- Start-up (`main.ts`): state, themes and missions are requested while the presence channel is being joined. Only reads may start before the capacity check.
 - Pictures fall back to code drawing when they fail to load. `onArt` clears the tile cache and `artVersion()` is part of the cells cache key in `app.ts` — keep both when adding pictures.
 - Picture URLs: `new URL('../art/…', import.meta.url)` or a relative `url()` inside the CSS file. Do not put a relative URL into a CSS variable.
 - Effects (2026-12-24: score count-up, bump, line sweep, landing pop, shake, confetti) are render-side only; `prefers-reduced-motion` turns most of them off. Confetti fires only after the server confirmed a new best.

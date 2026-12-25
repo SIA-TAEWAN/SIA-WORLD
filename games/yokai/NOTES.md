@@ -38,7 +38,7 @@ Overflow of `CLAUDE.md`. Read before changing the sim, the camera / boss room, t
 
 ## Client
 
-- `main.ts`: `requireLogin` → presence `yokai-lobby` (full → message) → `getApi` → `startApp`. Season fx only on menu screens (`body.in-game` off). `mountLandscape` at boot; `exitLandscape` when a link to the lobby is clicked.
+- `main.ts`: `requireLogin` → presence `yokai-lobby` (full → message); `loadSound`, `getApi` and `state()` are started before the presence wait and awaited after it (the early `state()` is skipped when `api.pendingCount() > 0`, see `CLAUDE.md`) → `startApp`. Season fx only on menu screens (`body.in-game` off). `mountLandscape` at boot; `exitLandscape` when a link to the lobby is clicked.
 - `play.ts`: 60 Hz accumulator, max 8 ticks a frame, one `LogWriter` entry per tick. Touch device held upright or tab hidden → pause popup. `pagehide` (in `app.ts`) → give-up report (or the finish if the run had ended).
 - First-play guide: map 1, once per device (`siayokai:guide`), `GUIDE` in `play.ts`. The death banner names the cause.
 - Character select preview = the real sim on a tiny flat map (`PREVIEW_MAP` in `app.ts`) with `god`, level tabs 1–3.
