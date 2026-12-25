@@ -1,15 +1,16 @@
 /**
  * 추천 편성 (PRD '편의 기능'). 화면 없이도 돌아가는 계산만 둔다 (tests/reco.test.ts 가 실제 전투로 확인한다).
  * 캐릭터 종류마다 가장 센 한 명만 보고, 점수 = 전투력 × (1 + 그 전투의 적에 대한 상성 평균 × K.edge%).
+ * 그 전투의 보스에 맞서기 좋은 캐릭터 (BOSS_HINT.pick) 는 점수를 RECO.counter% 더 쳐 준다.
  * 점수가 높은 순서로 넷을 고르되 역할을 맞춘다:
  *   · 딜러(근접 · 빠른 · 원거리)가 둘 이상 — 탱커 · 지원 · 제어는 합쳐서 둘까지 (탱커만 서넛이면 30턴 안에 못 끝낸다)
  *   · 지원 · 제어가 하나도 없으면, 바꿀 자리 점수의 RECO.helper% 이상인 지원 · 제어를 하나 넣는다
  *   · 앞줄에 설 근접(원거리가 아닌 역할)이 하나는 있게 한다
  */
-import { CHAR, K, ROLE, edge, frontRank, powerOf, type Fight } from '../../../supabase/functions/_shared/hsummon/data.ts';
+import { BOSS_HINT, CHAR, K, ROLE, edge, frontRank, powerOf, type Fight } from '../../../supabase/functions/_shared/hsummon/data.ts';
 import { specOf, type HsState } from '../../../supabase/functions/_shared/hsummon/rules.ts';
 
-export const RECO = { nonDealers: 2, helper: 70 } as const;
+export const RECO = { nonDealers: 2, helper: 70, counter: 10 } as const;
 interface Cand { u: number; c: string; score: number }
 const role = (x: Cand): string => CHAR[x.c].role;
 const isTank = (x: Cand): boolean => role(x) === 'tank';
@@ -20,12 +21,14 @@ const isMelee = (x: Cand): boolean => !ROLE[CHAR[x.c].role].ranged;
 /** 팀 네 칸의 캐릭터 번호 (모자라면 0). 같은 상태 · 같은 전투면 늘 같은 답 */
 export function recommend(s: HsState, f: Fight): number[] {
   const foes = f.waves.flat().map((x) => CHAR[x.c].elem);
+  const bossC = f.waves.flat().find((x) => x.boss)?.c;
+  const counter = (bossC && BOSS_HINT[bossC]?.pick) || [];
   const best = new Map<string, Cand>();
   for (const ch of s.chars) {
     if (!CHAR[ch.c]) continue;
     const e = CHAR[ch.c].elem;
     const adv = foes.reduce((a, fe) => a + edge(e, fe) - edge(fe, e), 0) / Math.max(1, foes.length * 2);
-    const score = Math.floor((powerOf(specOf(s, ch)) * (100 + Math.round(K.edge * adv))) / 100);
+    const score = Math.floor((powerOf(specOf(s, ch)) * (100 + Math.round(K.edge * adv)) * (100 + (counter.includes(ch.c) ? RECO.counter : 0))) / 10000);
     const old = best.get(ch.c);
     if (!old || score > old.score) best.set(ch.c, { u: ch.u, c: ch.c, score });
   }

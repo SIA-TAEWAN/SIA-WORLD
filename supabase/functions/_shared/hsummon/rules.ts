@@ -10,7 +10,7 @@
 import { Battle, replay, type Result } from './battle.ts';
 import {
   BOSSES, CHAR, CHARS, DG, ELEMS, GEAR, GEARS, HS_RULES, K, KNIGHTS, MOBS, STAGES, STARTERS,
-  dayOf, dgFight, dowOf, isBossStage, maxStage, pickupOf, seasonOf, stageFight, stageLevel, dgLevel, towerFight, weekOf,
+  dayOf, dgFight, dowOf, hardLevel, isBossStage, maxStage, pickupOf, seasonOf, stageFight, stageLevel, dgLevel, towerFight, weekOf,
   type Fight, type Spec,
 } from './data.ts';
 import { EV, cleanCfg, cleanReward, dgMul, evDefault, isWeekend, openOn, pullsClaimOn, pullsOn, type EvCfg } from './events.ts';
@@ -23,6 +23,7 @@ export interface Gear { u: number; g: string; p: number; lk: number }
 /** pick = 전설 보스 선택권 (pickC) */
 export interface Reward { dia?: number; gold?: number; exp?: number; stone?: number; tc?: number; tg?: number; hsel?: number; pick?: number; gear?: string[]; chars?: string[] }
 export interface Mail { i: number; t: string; r: Reward; at: number }
+/** tier = 던전의 단계. 스테이지에서는 난이도 (0 보통 · 1 어려움) */
 export interface Run { k: 'stage' | 'tower' | 'dg'; id: number; tier: number; seed: number; my: (Spec | null)[]; at: number; v: number }
 export interface HsState {
   v: number; at: number; born: number; nid: number;
@@ -32,8 +33,11 @@ export interface HsState {
   starter: string; free10: number;
   chars: Char[]; gears: Gear[]; team: number[]; teams: { n: string; t: number[] }[];
   stars: number[];
+  /** 어려움 난이도의 별 (스테이지마다 0 … 3). 옛 저장에는 없다 — 모두 0 으로 읽는다 */
+  hstars: number[];
   day: number; week: number; season: number;
-  sweep: { used: number; bought: number };
+  /** 오늘 쓴 소탕 · 산 횟수 · 어려움 소탕 (따로 센다) */
+  sweep: { used: number; bought: number; h: number };
   dg: { best: number[]; used: number[] };
   tower: { best: number; at: number; team: string[]; base: number; tried: number };
   run: Run | null;
@@ -79,9 +83,9 @@ export function newState(now: number): HsState {
     dia: 0, gold: 2000, exp: 30, stone: 0, tc: 0, tg: 0, hsel: 0,
     pc: 0, pg: 0, pickC: 0, pickG: 0, starter: '', free10: 0,
     chars: [], gears: [], team: [0, 0, 0, 0], teams: [],
-    stars: Array.from({ length: STAGES }, () => 0),
+    stars: Array.from({ length: STAGES }, () => 0), hstars: Array.from({ length: STAGES }, () => 0),
     day, week, season: seasonOf(week),
-    sweep: { used: 0, bought: 0 }, dg: { best: [0, 0, 0], used: [0, 0, 0] },
+    sweep: { used: 0, bought: 0, h: 0 }, dg: { best: [0, 0, 0], used: [0, 0, 0] },
     tower: { best: 0, at: 0, team: [], base: 0, tried: 0 },
     run: null,
     att: { day: 0, n: 0, total: 0, got: [] },
@@ -104,6 +108,9 @@ export function cleanState(raw: unknown, now: number): HsState {
   for (const k of ['chars', 'gears', 'mail', 'teams', 'nb', 'story'] as const) if (!Array.isArray(s[k])) (s as unknown as Record<string, unknown>)[k] = [];
   if (!Array.isArray(s.team) || s.team.length !== K.team) s.team = [0, 0, 0, 0];
   if (!Array.isArray(s.stars) || s.stars.length !== STAGES) s.stars = base.stars;
+  // 어려움 기록: 없거나 꼴이 다르면 빈 기록 (옛 저장), 있으면 0 … 3 의 정수로
+  s.hstars = Array.isArray(r.hstars) && r.hstars.length === STAGES ? r.hstars.map((x) => Math.min(3, Math.max(0, Math.floor(n0(x))))) : base.hstars;
+  s.sweep.h = Math.max(0, Math.floor(n0(s.sweep.h)));
   s.chars = s.chars.filter((c) => c && CHAR[c.c]);
   s.gears = s.gears.filter((g) => g && GEAR[g.g]);
   if (s.run && s.run.v !== HS_RULES) s.run = null;
@@ -128,6 +135,13 @@ export const charOf = (s: HsState, u: number): Char | undefined => s.chars.find(
 export const gearOf = (s: HsState, u: number): Gear | undefined => s.gears.find((g) => g.u === u);
 export const cleared = (s: HsState): number => s.stars.filter((x) => x > 0).length;
 export const totalStars = (s: HsState): number => s.stars.reduce((a, b) => a + b, 0);
+export const hardStars = (s: HsState): number => s.hstars.reduce((a, b) => a + b, 0);
+export const hardCleared = (s: HsState): number => s.hstars.filter((x) => x > 0).length;
+/** 어려움 난이도: 그 지역(0 … 6)의 보통 보스를 깨면 지역째로 열린다 */
+export const hardRegionOpen = (s: HsState, region: number): boolean => region >= 0 && region < STAGES / 10 && s.stars[region * 10 + 9] > 0;
+/** 열린 어려움 스테이지인가: 지역이 열렸고, 지역 안에서는 앞 스테이지를 어려움으로 깼어야 한다 */
+export const hardOpen = (s: HsState, id: number): boolean => id >= 0 && id < STAGES && hardRegionOpen(s, Math.floor(id / 10)) && (id % 10 === 0 || s.hstars[id - 1] > 0);
+export const hardSweepMax = (): number => K.hSweepDay;
 /** 도감 칸 수: 종류 + 진급 (최대 143) */
 export const dexCount = (s: HsState): number => Object.keys(s.dex).reduce((a, k) => a + (CHAR[k] ? Math.min(n0(s.dex[k]), maxStage(CHAR[k])) : 0), 0);
 export const wornBy = (s: HsState, gu: number): Char | undefined => s.chars.find((c) => c.g.includes(gu));
@@ -179,6 +193,8 @@ const stageCount = (s: HsState, st: number): number => Object.keys(s.dex).filter
 export const ACH: AchDef[] = [
   { id: 'region', name: '지역 클리어', tiers: [1, 2, 3, 4, 5, 6, 7], val: (s) => [9, 19, 29, 39, 49, 59, 69].filter((i) => s.stars[i] > 0).length },
   { id: 'stars', name: '별 모으기', tiers: [30, 100, 210], val: totalStars },
+  { id: 'hregion', name: '어려움 지역 클리어', tiers: [1, 3, 5, 7], val: (s) => [9, 19, 29, 39, 49, 59, 69].filter((i) => s.hstars[i] > 0).length },
+  { id: 'hstars', name: '어려움 별 모으기', tiers: [30, 100, 210], val: hardStars },
   { id: 'collect', name: '캐릭터 수집', tiers: [10, 20, 30, 41], val: (s) => ownKinds(s, () => true) },
   { id: 'bosses', name: '보스 수집', tiers: [3, 10], val: (s) => ownKinds(s, (k) => CHAR[k].kind === 'boss') },
   { id: 'st2', name: '2단계 캐릭터', tiers: [1, 10, 25], val: (s) => stageCount(s, 2) },
@@ -276,7 +292,7 @@ export function advance(s: HsState, now: number): void {
   const day = dayOf(now), week = weekOf(day), season = seasonOf(week);
   if (day !== s.day) {
     s.day = day;
-    s.sweep = { used: 0, bought: 0 };
+    s.sweep = { used: 0, bought: 0, h: 0 };
     s.dg.used = [0, 0, 0];
     s.dm = { p: [0, 0, 0, 0, 0], c: [0, 0, 0, 0, 0], all: 0 };
   }
@@ -364,7 +380,13 @@ export function dgLoot(kind: number, tier: number, day: number, rnd: () => numbe
   return { stone: (2 + tier) * x, gear };
 }
 export const towerLoot = (f: number): Reward => ({ gold: 1000 + f * 200, stone: 1, dia: f % 5 === 0 ? 20 : 0, tc: f % 10 === 0 ? 1 : 0 });
-export function fightOf(run: Run): Fight { return run.k === 'stage' ? stageFight(run.id) : run.k === 'tower' ? towerFight(run.id) : dgFight(run.id, run.tier); }
+/** 어려움 스테이지의 보상: 골드 · 물약이 보통의 두 배 (적 레벨 기준), 강화석, 희귀 장비가 가끔 */
+function hardLoot(id: number, rnd: () => number): Reward {
+  const lv = hardLevel(id);
+  const gear = rnd() % 100 < K.hDropPct ? [GEARS.filter((g) => g.grade === 1)[rnd() % 9].id] : [];
+  return { gold: lv * K.hGold, exp: lv * K.hExp, stone: K.hStone, gear };
+}
+export function fightOf(run: Run): Fight { return run.k === 'stage' ? stageFight(run.id, run.tier === 1) : run.k === 'tower' ? towerFight(run.id) : dgFight(run.id, run.tier); }
 function countStageClear(s: HsState, my: (Spec | null)[], n: number): void {
   add(s, 'clears', n); dm(s, 0, n); wm(s, 0, n);
   const elems = my.filter((x): x is Spec => !!x).map((x) => CHAR[x.c].elem);
@@ -640,10 +662,10 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
       needStarted();
       const k = args[0] === 'tower' ? 'tower' : args[0] === 'dg' ? 'dg' : 'stage';
       const id = int(args[1]);
-      const tier = k === 'dg' ? int(args[2]) : 0;
+      const tier = k === 'dg' ? int(args[2]) : k === 'stage' && args[2] === 1 ? 1 : 0;
       const my = teamSpecs(s);
       if (!my.some(Boolean)) no('empty team');
-      if (k === 'stage') { if (!stageOpen(s, id)) no('locked'); }
+      if (k === 'stage') { if (!(tier ? hardOpen(s, id) : stageOpen(s, id))) no('locked'); }
       else if (k === 'tower') {
         if (!towerOpen(s) || id !== s.tower.best + 1) no('locked');
         s.tower.tried = 1; dm(s, 4);
@@ -668,12 +690,20 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
       let r: Reward = {};
       if (run.k === 'stage') {
         const stars = 1 + (res.deaths === 0 ? 1 : 0) + (res.rounds <= K.fastRounds ? 1 : 0);
-        const had = s.stars[run.id];
-        r = stageLoot(run.id, rnd);
-        if (!had) { r.dia = (r.dia ?? 0) + (isBossStage(run.id) ? K.firstBossDia : K.firstDia); out.first = true; }
-        if (stars === 3 && had < 3) { r.dia = (r.dia ?? 0) + K.starDia; out.star3 = true; }
-        s.stars[run.id] = Math.max(had, stars);
+        // 어려움은 별 기록 · 첫 클리어 보상이 따로다 (hstars)
+        const hard = run.tier === 1;
+        const rec = hard ? s.hstars : s.stars;
+        const had = rec[run.id];
+        r = hard ? hardLoot(run.id, rnd) : stageLoot(run.id, rnd);
+        if (!had) {
+          r.dia = (r.dia ?? 0) + (isBossStage(run.id) ? (hard ? K.hFirstBossDia : K.firstBossDia) : hard ? K.hFirstDia : K.firstDia);
+          if (hard && isBossStage(run.id)) r.tg = (r.tg ?? 0) + K.hBossTg;
+          out.first = true;
+        }
+        if (stars === 3 && had < 3) { r.dia = (r.dia ?? 0) + (hard ? K.hStarDia : K.starDia); out.star3 = true; }
+        rec[run.id] = Math.max(had, stars);
         out.stars = stars;
+        if (hard) out.hard = true;
         countStageClear(s, run.my, 1);
       } else if (run.k === 'tower') {
         if (run.id === s.tower.best + 1) {
@@ -696,13 +726,15 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
     }
     case 'sweep': {
       const id = int(args[0]);
-      const n = args[1] === 10 ? 10 : args[1] === 5 ? 5 : 1;
-      if (!(id >= 0 && id < STAGES) || s.stars[id] < 3) no('locked');
-      if (s.sweep.used + n > sweepMax(s, now)) no('no entry');
+      const n = args[1] === 10 ? 10 : args[1] === 5 ? 5 : args[1] === 3 ? 3 : 1;
+      // 어려움 소탕 (args[2] === 1): 어려움 별 3개인 곳만, 하루 횟수를 따로 센다
+      const hard = args[2] === 1;
+      if (!(id >= 0 && id < STAGES) || (hard ? s.hstars[id] : s.stars[id]) < 3) no('locked');
+      if (hard ? s.sweep.h + n > hardSweepMax() : s.sweep.used + n > sweepMax(s, now)) no('no entry');
       bagRoom(s, n);
-      s.sweep.used += n;
+      if (hard) s.sweep.h += n; else s.sweep.used += n;
       let r: Reward = {};
-      for (let i = 0; i < n; i++) r = merge(r, stageLoot(id, rnd));
+      for (let i = 0; i < n; i++) r = merge(r, hard ? hardLoot(id, rnd) : stageLoot(id, rnd));
       give(s, r);
       countStageClear(s, teamSpecs(s), n);
       out.reward = r;

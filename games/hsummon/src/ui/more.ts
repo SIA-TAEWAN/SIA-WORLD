@@ -153,7 +153,10 @@ function help(): void {
         <li>${ic('attendance')}<span>매일 새벽 5시에 미션 · 소탕 · 던전 횟수가 새로 차요</span></li></ul>`
       : `<ul class="helpl"><li>${ic('spd')}<span>4명 팀 턴제 · <b>속도</b>가 빠를수록 자주 행동</span></li><li>${ic('skill')}<span>스킬은 쓰고 나면 <b>${K.skillCd}턴</b> 쉬어요</span></li>
         <li>${ic('ult')}<span>필살기는 게이지가 차면 (공격 +${K.gaugeHit} · 피격 +${K.gaugeHurt})</span></li><li>${ic('def')}<span>근접 공격은 <b>앞줄</b>부터 맞아요 · 원거리 · 지원 · 제어는 아무나</span></li>
-        <li>${ic('lock')}<span><b>${K.limit}턴</b> 안에 못 이기면 패배</span></li></ul>`;
+        <li>${ic('lock')}<span><b>${K.limit}턴</b> 안에 못 이기면 패배</span></li>
+        <li>${ic('hsel')}<span>캐릭터마다 <b>고유 능력</b>이 하나씩 · 전투 중 얼굴을 누르면 상태와 함께 보여요</span></li>
+        <li>${ic('control')}<span><b>연계</b> 물로 적시고 번개로 치면 피해 +${K.wetBolt}%와 감전 · 불붙은 적을 바람이 치면 옆으로 번져요 · 출혈은 여러 번 때릴수록 아파요</span></li>
+        <li>${ic('dungeon')}<span>지역 보스를 깨면 그 지역의 <b>어려움</b>이 열려요 · 별과 첫 클리어 보상이 따로</span></li></ul>`;
   const p = pop(`${title('도움말', 'skill')}${seg('ht', [['fight', '전투'], ['elem', '상성'], ['grow', '성장']], hTab)}<div class="help">${body}</div>`, { wide: true, closed: () => { hTab = 'fight'; } });
   onSeg(p, 'ht', (id) => { hTab = id; const keep = id; help(); hTab = keep; });
 }
