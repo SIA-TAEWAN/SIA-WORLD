@@ -1,6 +1,6 @@
 # 엘리멘탈 소환사 그림 · 소리
 
-기사 · 보스 · 몬스터 1단계 · 배경 · 이펙트 · 글꼴 · 소리는 빌드 때 다른 패키지에서 가져온다 — 복사하지 않는다 (`src/battle/looks.ts`). 이 게임에만 있는 그림 (몬스터 2 · 3단계, 천공의 성 몬스터 3종, 아이콘, 키 그림) 은 `public/art` 에 있다. 이 게임에만 있는 효과음은 `public/sfx` 에 있다.
+기사 · 보스 · 몬스터 1단계 · 배경 · 이펙트 · 읽는 글의 글꼴 (Pretendard) · 소리는 빌드 때 다른 패키지에서 가져온다 — 복사하지 않는다 (`src/battle/looks.ts`). 이 게임에만 있는 그림 (몬스터 2 · 3단계, 천공의 성 몬스터 3종, 아이콘, 키 그림) 은 `public/art` 에 있다. 이 게임에만 있는 효과음은 `public/sfx` 에, 화면 글꼴 (주아) 은 `src/fonts` 에 있다 (아래 ‘글꼴’).
 
 | 무엇 | 어디서 |
 | --- | --- |
@@ -9,12 +9,32 @@
 | 몬스터 18 의 2 · 3단계 36장, 천공의 성 3종 1 · 2 · 3단계 9장 | `public/art/units/<id>_<단계>.webp` (높이 256px, 오른쪽을 보는 전신, 투명 배경) |
 | 아이콘 35 · 키 그림 · 장비 뽑기 배너 · 상점 / 더보기 머리 그림 | `public/art/ui/<이름>.webp` (128px · 키 그림은 720×1080 · 배너 `gbanner` 720×480 · 머리 그림 `hd_shop` · `hd_more` 960×320) — `looks.ts` 의 `UI`, `core.ts` 의 `icon()` 이 먼저 찾는다. 키 그림만은 `KEY_PIC` (public 주소 그대로 — 불러오는 화면이 먼저 받는다) |
 | 전투 배경 | 지역 1 … 6: `games/idle/public/art/fields/<n>_{far,ground}.webp` · 천공의 성 · 탑: `games/hduel/public/art/fields/tower.webp` · 일일 던전: `games/idle/public/art/fields/dg_{0,1,2}.webp` |
-| 이펙트 · 그 밖의 아이콘 · 장비 · 글꼴 (틀은 그림이 아니라 `src/style.css` 의 CSS — 크림 테마) | `games/idle/public/art/{fx,icons,items}`, `games/idle/public/fonts`, 새 원소 아이콘 · 탑 문양은 `games/hduel/public/art/icons` |
+| 이펙트 · 그 밖의 아이콘 · 장비 · 읽는 글의 글꼴 Pretendard (틀은 그림이 아니라 `src/style.css` 의 CSS — 크림 테마) | `games/idle/public/art/{fx,icons,items}`, `games/idle/public/fonts`, 새 원소 아이콘 · 탑 문양은 `games/hduel/public/art/icons` |
 | 효과음 | 이 게임의 소리 47개는 `public/sfx/*.mp3` (합성 — 아래 ‘효과음’), 나머지 (동전 · 때리기 · 불 물 바람 땅 스킬 …) 는 `games/idle/public/sfx`. 같은 이름이면 이 게임의 것을 쓴다 (`src/sfx.ts`) |
 | 배경음 | `shared/audio/bgm/hsummon/{main,boss}.mp3` — 이 게임 전용 곡 (Scenario 음악 생성 Lyria 4 로 만들어 끝 3초를 처음에 겹쳐 반복되게 다듬었다. `main` 70초 · `boss` 64초, -18.5 LUFS). 원본 WAV 는 저장소 밖 `hsummon-art/bgm/` |
 | 로비 카드 | `shared/images/card-hsummon.png` (`scripts/make-card.py` — 낮 배경 키 그림의 가운데 띠 + 이름) |
 
 `looks.ts` 는 `public/art/units/<id>_<단계>.webp` 가 있으면 그 단계에 그것을 쓴다. 제 그림을 쓰는 단계에는 치는 · 맞는 모습이 따로 없다 — 대신 `scene.ts` 가 몸짓으로 보여 준다 (칠 때: 움츠렸다 늘어나며 달려들기, 맞을 때: 밀려나며 젖혀지고 하얗게 번쩍 → 붉게).
+
+## 글꼴
+
+화면 글자는 **주아** (Jua — 배달의민족 주아체, Copyright 2018 The Jua Project Authors, **SIL Open Font License 1.1**, 예약된 글꼴 이름 없음. 라이선스 글은 `src/fonts/OFL-Jua.txt`). 원본은 구글 글꼴 저장소의 `ofl/jua/Jua-Regular.ttf` (2.1 MB, 한글 2,367자 · 굵기 하나) 이고, 저장소에는 원본 대신 `scripts/make-font.py` 가 만든 세 파일만 둔다. 구글 글꼴 서버에는 묻지 않는다.
+
+| 파일 (`src/fonts`) | 크기 | 무엇 |
+| --- | --- | --- |
+| `Jua-core.woff2` | 88 kB | 게임 글 (이 게임의 코드 · 서버 규칙의 이름과 스킬 · 랭킹 / 소리 창) 에 나오는 한글 623자 + 영문 · 숫자 · 자모 · 기호 152자. 첫 화면이 받는 것 (빌드가 `preload` 로 알리고 `main.ts` 가 기다린다) |
+| `Jua-rest.woff2` | 137 kB | 나머지 한글 1,744자. CSS 에서는 다른 이름 (`'Jua Rest'`, `unicode-range` = 한글 음절) 이라, 닉네임 · 우편 제목처럼 서버에서 온 글에 core 에 없는 글자가 있을 때에만 받는다 |
+| `Sym.woff2` | 1.3 kB (CSS 에 박힌다) | 주아에 없는 기호 14개 (· × — ‘ ’ … ← ↑ → ↓ ▲ ▶ ▼ ◀). `games/idle/public/fonts/Pretendard-Bold.woff2` (OFL, 예약된 이름 Pretendard — 그래서 안쪽 이름은 `HS Symbols`) 에서 골라낸 것. 이것이 없으면 가운뎃점 하나 때문에 Pretendard 두 파일 (357 kB) 을 받는다 |
+
+스크립트가 원본에서 바꾸는 것 (OFL 이 허락하는 고침, 글자 모양은 그대로):
+
+- **고정폭 숫자**: 주아의 숫자는 너비가 제각각 (1 = 411, 4 = 628) 이고 `tnum` 기능이 없다 → 같은 너비 (628) 의 숫자 글리프를 더하고 `tnum` 으로 이었다. CSS 의 `font-variant-numeric: tabular-nums` 가 듣는다 — 제자리에서 바뀌는 숫자 (재화 줄 · 막대 위 숫자 · 턴 수 · 랭킹 순위) 에만 쓴다. 그 밖의 숫자는 주아의 제 너비.
+- **세로 자리**: 글자가 글자 상자 가운데보다 0.065em 위에 그려져 있어 버튼 안에서 떠 보인다 → 상자 (ascent / descent) 를 65 올렸다. 캔버스 (Phaser) 글자에도 똑같이 듣는다.
+- **쉼표**: 주아의 쉼표는 글줄 위의 작은 점이라 14px 숫자에서 `30,000` 이 `30.000` 으로 읽힌다 → 105 내렸다.
+
+다시 만들기 (글을 많이 고쳤을 때 — 안 해도 화면은 깨지지 않는다, 새 글자가 `Jua-rest` 에서 올 뿐): 원본 ttf 를 받아 `pip install fonttools brotli` 뒤 `py -3 scripts/make-font.py <Jua-Regular.ttf>` (`--check` 는 글자만 살핀다: core 에 담기는 수, 주아에 없는 한글 — 지금은 없음).
+
+읽는 글 (12.5px 아래의 설명 문장 · 뽑기 확률의 규칙 글 · 랭킹 창의 안내) 만 Pretendard (`games/idle/public/fonts`, `var(--f-text)`). 별 ★ 도 Pretendard 의 것 (주아의 별은 작다).
 
 ## 효과음
 

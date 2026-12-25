@@ -20,7 +20,9 @@ async function start(): Promise<void> {
   // 소리 모듈 · 서버 연결 · 글꼴은 로그인 확인과 나란히 받는다 (하나씩 기다리지 않는다)
   const soundP = loadSound().catch(() => null);
   const apiP = getApi().catch(() => null);
-  const fontP = Promise.race([document.fonts.load("700 16px 'Pretendard'"), new Promise((r) => setTimeout(r, 2500))]).catch(() => undefined);
+  const fontP = Promise.race([document.fonts.load("16px 'Jua'"), new Promise((r) => setTimeout(r, 2500))]).catch(() => undefined);
+  // 작은 설명 글의 글꼴은 기다리지 않고 미리 받기만 한다 (첫 화면이 뜬 뒤 늦게 바뀌는 일을 줄인다)
+  void document.fonts.load("12px 'Pretendard'").catch(() => undefined);
   try {
     if (!LOCAL_MODE) {
       const auth = await loadAuth();

@@ -14,11 +14,7 @@
     <script type="module" src="../../shared/pwa.js" vite-ignore></script>
     <meta name="description" content="엘리멘탈 나이츠의 기사 · 보스 · 몬스터 41종을 뽑아 4명 팀으로 싸우는 턴제 RPG" />
     <title>엘리멘탈 소환사</title>
-    <!-- 랭킹 · 소리 설정 창(HAPPY WORLD 공통)의 글꼴. 게임 화면은 Pretendard (src/style.css) -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- 창 글꼴은 화면 그리기를 막지 않게 뒤에서 받는다 (불러오는 화면이 이 CSS 를 기다리지 않는다) -->
-    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+    <!-- 글꼴 (주아) 은 이 게임이 제 파일로 싣는다 (src/style.css · scripts/make-font.py): 구글 글꼴 서버에 묻지 않는다. 첫 화면이 쓰는 파일은 빌드가 preload 로 알린다 (vite.config.ts). 랭킹 · 소리 창 (HAPPY WORLD 공통) 도 같은 'Jua' 를 쓴다 -->
     <link rel="icon" type="image/webp" href="/art/ui/gacha.webp" />
     <!-- 스타일이 오기 전에도 불러오는 화면이 제대로 보이게 (느린 연결) -->
     <style>html,body{margin:0;height:100%;background:#f4ecd9;color:#3b2a14}.hidden{display:none!important}.boot{position:fixed;inset:0;display:grid;place-items:end center;color:#3b2a14;font:700 15px system-ui,sans-serif;text-align:center;padding:24px 24px 12vh;text-shadow:0 0 6px #f4ecd9,0 0 2px #f4ecd9;background:linear-gradient(to bottom,rgba(244,236,217,0) 46%,rgba(244,236,217,.96) 80%),url(/art/ui/key.webp) center/auto 100% no-repeat,#f4ecd9}.bootbox{padding:12px 22px;border-radius:18px;background:rgba(255,250,240,.82);word-break:keep-all;line-height:1.6}.spin{display:block;width:30px;height:30px;margin:0 auto 10px;border-radius:50%;border:4px solid rgba(59,42,20,.18);border-top-color:#e7a51c;animation:bootspin .9s linear infinite}@keyframes bootspin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.spin{animation:none}}</style>

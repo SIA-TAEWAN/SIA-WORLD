@@ -65,11 +65,11 @@ function fixedPublic(): Plugin {
     generateBundle() {
       for (const f of FIXED_PUBLIC) this.emitFile({ type: 'asset', fileName: f, source: readFileSync(resolve(root, 'public', f)) });
     },
-    // 굵은 글꼴은 첫 화면이 기다리는 것 (main.ts) → 스크립트와 나란히 받게 미리 알린다
+    // 주아 (게임 글의 글자만 담은 파일) 는 첫 화면이 기다리는 것 (main.ts) → 스크립트와 나란히 받게 미리 알린다
     transformIndexHtml: {
       order: 'post',
       handler(_html, ctx) {
-        const font = Object.keys(ctx.bundle ?? {}).find((f) => /Pretendard-Bold-[\w-]+\.woff2$/.test(f));
+        const font = Object.keys(ctx.bundle ?? {}).find((f) => /Jua-core-[\w-]+\.woff2$/.test(f));
         return font ? [{ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: './' + font, crossorigin: '' }, injectTo: 'head' }] : [];
       },
     },
