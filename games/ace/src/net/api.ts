@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { SHIPS, type ShipId } from '../data/ships';
-import type { Difficulty } from '../game/sim';
+import { DIFFICULTY, type Difficulty } from '../game/sim';
 import { ACE_RULES, LAST_STAGE, ReplayError, RunReplay, SERVER, type RunInfo, type RunJson, type RunResult } from '../../../../supabase/functions/_shared/ace/replay.ts';
 import { worldSupabase } from './world';
 import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
@@ -19,6 +19,9 @@ export type { MissionView };
  *     mission_today('ace') → MissionView (판 끝 답의 missions = 이 판으로 더한 진행 · 받은 코인)
  *     기기는 스텝마다 넣은 입력 기록만 보낸다 (스테이지를 깰 때 · 4분마다 · 판 끝). 서버가 같은 시뮬레이션으로 다시 돌려
  *     점수 · 시간 · 깬 스테이지(기체 해금) · 보스 러시 완주를 센다 (_shared/ace/replay.ts). 조각 순서 · 다시 보내기는 ./chunks.ts.
+ *   다시 보기 (20261225061211_ace_replay.sql — 읽기만 한다, 아무것도 남기거나 주지 않는다):
+ *     ace_replay_list() → 끝까지 한 내 판 가운데 입력 기록이 남아 있는 최근 3판 [{ id, mode, difficulty, ship, firstStage, daily, rules, result, finishedAt }]
+ *     ace_replay_get(p_run) → 그 한 판 + { seed, chunks: 입력 기록 조각 (순서대로) }. 남의 판 · 끝나지 않은 판은 'no run', 기록이 지워진 판은 'no log'
  * 스테이지 연습은 서버를 부르지 않는다 (해피코인 · 랭킹 없음, 개인 최고 기록은 이 기기에).
  * 테스트 모드(?local=1)는 같은 다시 돌려 보기로 이 기기에만 (createLocalApi).
  */
@@ -62,6 +65,26 @@ export interface ChunkAnswer {
   missions: MissionView | null;
   result: RunResult | null;
 }
+/** 다시 볼 수 있는 지난 판 한 줄 (끝까지 한 내 판 · 입력 기록이 남아 있는 것) */
+export interface ReplayRow {
+  id: string;
+  mode: ServerMode;
+  difficulty: Difficulty;
+  ship: ShipId;
+  firstStage: number;
+  /** 오늘의 도전 판이면 그날 'YYYY-MM-DD' */
+  daily: string | null;
+  /** 그 판을 한 규칙 판본 (지금 ACE_RULES 와 다르면 다시 볼 수 없다) */
+  rules: number;
+  /** 서버가 다시 돌려 남긴 결과 */
+  result: RunResult;
+  /** 끝난 때 (ISO) */
+  finishedAt: string;
+}
+/** 지난 판 하나를 다시 돌리는 데 드는 것: 씨앗 + 입력 기록 조각 (순서대로) */
+export interface ReplayRun extends ReplayRow { seed: number; chunks: string[] }
+/** 다시 보기 목록에 남기는 판 수 (SQL ace_replay_list 의 limit 과 같다 — tests/replay-view.test.ts) */
+export const REPLAY_KEEP = 3;
 export interface AceApi {
   state(): Promise<AceState>;
   start(mode: ServerMode, difficulty: Difficulty, ship: ShipId, stage: number): Promise<StartInfo>;
@@ -69,6 +92,10 @@ export interface AceApi {
   dailyToday(): Promise<DailyToday>;
   dailyStart(): Promise<DailyStart>;
   missions(): Promise<MissionView>;
+  /** 다시 볼 수 있는 내 지난 판 (최근 것부터, 많아야 REPLAY_KEEP). 읽기만 한다 */
+  replayList(): Promise<ReplayRow[]>;
+  /** 내 지난 판 하나의 설정 + 입력 기록. 남의 판 · 없는 판 · 기록이 지워진 판은 ApiError. 읽기만 한다 */
+  replayGet(run: string): Promise<ReplayRun>;
 }
 
 /** 서버 _ace_const (121 · 133) 와 같다 — tests/sql.test.ts. 지금 쓰는 것은 catNeed (고양이호 조건) 뿐 */
@@ -119,7 +146,16 @@ export function createLocalApi(store: Store, key = 'ace:local', now: () => numbe
   const write = (r: LocalRow) => { try { store.setItem(key, JSON.stringify(r)); } catch { /* 저장 못 해도 게임은 계속 */ } };
   let seq = 0;
   const today = () => kstDay(now());
+  // 다시 보기 (테스트 모드): 받은 조각과 끝난 판을 메모리에만 둔다 — 저장소에는 쓰지 않는다 (새로 고치면 사라진다)
+  const tapes = new Map<string, string[]>();
+  const replays: ReplayRun[] = [];
   return {
+    async replayList() { return replays.map(({ seed: _seed, chunks: _chunks, ...row }) => row); },
+    async replayGet(run) {
+      const r = replays.find(x => x.id === run);
+      if (!r) throw new ApiError('no run');
+      return { ...r, chunks: [...r.chunks] };
+    },
     async state() { return read().state; },
     async dailyToday() {
       const r = read(), day = today(), best = r.daily?.[day] ?? null;
@@ -163,6 +199,15 @@ export function createLocalApi(store: Store, key = 'ace:local', now: () => numbe
       }
       if (!all && rp.ticks / 60 > (now() - ru.at) / 1000 + SERVER.timeSlack) throw new ApiError('too fast');
       const res = rp.result(), s = r.state;
+      const tape = tapes.get(run) ?? [];
+      tape.push(log);
+      tapes.clear();
+      if (!final) tapes.set(run, tape);
+      else if (!res.playing && tape.length === sq + 1) {
+        replays.unshift({ id: run, mode: ru.info.mode, difficulty: ru.info.difficulty, ship: ru.info.ship, firstStage: ru.info.firstStage, daily: ru.day ?? null,
+          rules: ACE_RULES, result: res, finishedAt: new Date(now()).toISOString(), seed: ru.info.seed, chunks: tape });
+        replays.length = Math.min(replays.length, REPLAY_KEEP);
+      }
       let unlocked: ShipId[] = [];
       if (ru.info.mode === 'arcade' && res.cleared > s.cleared) { unlocked = SHIP_BY_STAGE.slice(s.cleared, res.cleared); s.cleared = res.cleared; }
       if (res.cleared >= LAST_STAGE) s.allClear = true;
@@ -209,7 +254,7 @@ export interface RpcClient {
   functions?: { invoke(fn: string, o: { body: unknown }): Promise<FnAnswer> };
 }
 /** 서버가 일부러 거절한 까닭 — 다시 보내도 소용없다 */
-const REJECTS = ['game closed', 'locked mode', 'bad mode', 'locked ship', 'bad ship', 'locked character', 'bad character', 'bad stage', 'bad run', 'no run',
+const REJECTS = ['game closed', 'locked mode', 'bad mode', 'locked ship', 'bad ship', 'locked character', 'bad character', 'bad stage', 'bad run', 'no run', 'no log',
   'too fast', 'too late', 'bad result', 'bad log', 'too long', 'bad seq', 'stale seq', 'already finished', 'old rules', 'need login'];
 const rejectOf = (msg: string) => REJECTS.find((x) => msg.includes(x)) ?? null;
 const n0 = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -236,6 +281,31 @@ export function normalizeChunk(d: unknown): ChunkAnswer {
     gotCoin: o.gotCoin === true, siaCoins: n0(o.siaCoins), best: n0(o.best),
     result: o.result && typeof o.result === 'object' ? (o.result as RunResult) : null,
   };
+}
+
+const MODES_OK: readonly string[] = ['arcade', 'rush', 'endless'];
+/** ace_replay_list 의 한 줄. 모양이 이상하면 null (그 줄은 목록에서 뺀다) */
+export function normalizeReplayRow(d: unknown): ReplayRow | null {
+  if (!d || typeof d !== 'object') return null;
+  const o = d as Record<string, unknown>, res = o.result as Record<string, unknown> | null;
+  if (typeof o.id !== 'string' || !o.id || typeof o.mode !== 'string' || !MODES_OK.includes(o.mode)) return null;
+  if (typeof o.difficulty !== 'string' || !(o.difficulty in DIFFICULTY) || typeof o.ship !== 'string' || !(o.ship in SHIPS)) return null;
+  if (!res || typeof res !== 'object' || res.mode !== o.mode || !Number.isFinite(Number(res.ticks)) || !Number.isFinite(Number(res.score))) return null;
+  const first = Number(o.firstStage);
+  return {
+    id: o.id, mode: o.mode as ServerMode, difficulty: o.difficulty as Difficulty, ship: o.ship as ShipId,
+    firstStage: Number.isInteger(first) && first >= 1 && first <= LAST_STAGE ? first : 1,
+    daily: typeof o.daily === 'string' && o.daily ? o.daily : null,
+    rules: n0(o.rules), result: res as unknown as RunResult, finishedAt: typeof o.finishedAt === 'string' ? o.finishedAt : '',
+  };
+}
+/** ace_replay_get 의 답. 씨앗 · 조각이 이상하면 null */
+export function normalizeReplayRun(d: unknown): ReplayRun | null {
+  const row = normalizeReplayRow(d);
+  if (!row) return null;
+  const o = d as Record<string, unknown>, seed = Number(o.seed);
+  if (o.seed == null || !Number.isInteger(seed) || seed < 0 || !Array.isArray(o.chunks) || !o.chunks.length || !o.chunks.every(c => typeof c === 'string')) return null;
+  return { ...row, seed, chunks: o.chunks as string[] };
 }
 
 export function createSupabaseApi(sb: SupabaseClient | RpcClient): AceApi {
@@ -279,6 +349,17 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient): AceApi {
       const m = normalizeMissions(MISSIONS, await call('mission_today', { p_game: 'ace' }));
       if (!m) throw new Error('bad missions');
       return m;
+    },
+    async replayList() {
+      const d: unknown = await call('ace_replay_list');
+      if (!Array.isArray(d)) throw new Error('bad list');
+      return d.map(normalizeReplayRow).filter((x): x is ReplayRow => !!x).slice(0, REPLAY_KEEP);
+    },
+    async replayGet(run) {
+      const r = normalizeReplayRun(await call('ace_replay_get', { p_run: run }));
+      // 조각이 비었거나 모양이 이상한 판: 다시 볼 수 없는 판으로 (다시 물어도 같다)
+      if (!r || r.id !== run) throw new ApiError('no log');
+      return r;
     },
     async chunk(run, seq, log, final) {
       if (!c.functions) throw new Error('no functions');

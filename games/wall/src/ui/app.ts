@@ -13,8 +13,10 @@ import { createMissionWatch, missionView, rowText, type MissionRow, type Mission
 import { MISSIONS, type MissionStats } from '../../../../supabase/functions/_shared/wall/missions.ts';
 import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
 import { loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
+import { REPLAY_REFUSED, aiName, buildReplay, canReplay, sourceOf, whenText, type ReplayLists, type ReplaySource } from '../replay';
 import { boardSvg, guideSvg, hitOf, logoSvg, type Marks } from './board';
 import { MY_FACE, avatar, oppFace, wireFaces, type Side } from './faces';
+import { mountReplay } from './replay';
 
 const app = () => document.querySelector<HTMLElement>('#app')!;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -166,7 +168,7 @@ async function showHome() {
     <div class="main-btns"><button class="btn primary big" id="ai"><span>🤖 AI 대전</span><small>혼자서 연습 · 기록</small></button><button class="btn big" id="mk"><span>👥 방 만들기</span><small>친구와 1:1</small></button></div>
     <div class="panel rooms"><h3>열린 방 <small>누르면 들어가요</small></h3><ul id="rooms"><li class="empty">불러오는 중…</li></ul></div>
     <div class="panel guide"><h3>처음이면 이렇게!</h3>${guideSvg()}</div>
-    <div class="sub-btns"><button class="btn small" id="rank">🏆 랭킹</button><button class="btn small" id="help">📖 규칙</button></div>
+    <div class="sub-btns"><button class="btn small" id="rank">🏆 랭킹</button><button class="btn small" id="help">📖 규칙</button><button class="btn small" id="replays">🎬 다시 보기</button></div>
   </div>`, () => {
     clearInterval(timer);
     document.removeEventListener('visibilitychange', onVis);
@@ -175,6 +177,7 @@ async function showHome() {
   $('#snd').addEventListener('click', () => sound?.openSoundSettings());
   $('#rank').addEventListener('click', () => void openWorldRanking(user.userId).then((ok) => !ok && toast('랭킹은 로그인하면 볼 수 있어요')));
   $('#help').addEventListener('click', showRules);
+  $('#replays').addEventListener('click', () => replaySheet());
   $('#ai').addEventListener('click', aiSheet);
   $('#mk').addEventListener('click', roomSheet);
   let resume: string | null = null;
@@ -355,6 +358,97 @@ function enter(r: Reply) {
   showGame(g, r.record ?? null);
 }
 
+// ---------------- 다시 보기 ----------------
+// 끝난 판을 처음부터 다시 본다 (기보). 보기만 한다: 이 구역이 서버에 하는 일은 목록 읽기와 판 하나 읽기 둘뿐이고,
+// 판을 보여 주는 화면(ui/replay.ts)은 서버 연결을 가져오지도 않는다 — 전적 · 해피코인 · 미션 · 기기 저장에 닿지 않는다 (tests/replay.test.ts 가 지킨다)
+
+/** 다시 보기 화면으로. back = [나가기]를 눌렀을 때 갈 곳. 앞 화면은 setScreen 이 치운다 (판 화면이었으면 그 시계 · 읽기 · 알림 듣기가 꺼진다) */
+function showReplay(src: ReplaySource, back: () => void) {
+  let stop = () => undefined as void;
+  setScreen('<div class="screen replay" id="replay"></div>', () => stop());
+  stop = mountReplay($('#replay'), src, { onExit: back, sfx });
+}
+
+type ReplayTab = 'mine' | 'top';
+
+/** 홈의 [🎬 다시 보기]: 지난 판 목록 (내 대국 · 고수 대국). 줄을 누르면 그 판을 읽어 와서 다시 본다 */
+function replaySheet(tab0: ReplayTab = 'mine') {
+  sfx('click');
+  let tab = tab0;
+  let lists: ReplayLists | null = null;
+  let got: 'loading' | 'ready' | 'failed' = 'loading';
+  let opening = false;
+  const tabBtn = (v: ReplayTab, label: string) => `<button class="${v === tab ? 'on' : ''}" data-v="${v}">${label}</button>`;
+  const w = sheet(`<h2>🎬 지난 판 다시 보기</h2>
+    <div class="seg" data-name="rptab">${tabBtn('mine', '내 대국')}${tabBtn('top', '고수 대국')}</div>
+    <ul class="rp-list" id="rpList" aria-live="polite"></ul>
+    <p class="note" id="rpNote"></p>`);
+  const list = $('#rpList', w);
+  const meta = (at: number, plies: number) => [whenText(at), `${plies}수`].filter(Boolean).join(' · ');
+  // 규칙 버전이 지금과 다른 판은 다시 둘 수 없다 → '이전 버전' (누를 수 없다)
+  const go = (rules: number) => (canReplay(rules) ? '<span class="ri-go">보기 ▶</span>' : '<span class="ri-go old">이전 버전</span>');
+  const item = (id: string, rules: number, body: string) =>
+    `<li><button class="room-item rp-item" data-id="${id}"${canReplay(rules) ? '' : ' disabled'}>${body}${go(rules)}</button></li>`;
+  const paint = () => {
+    $('#rpNote', w).textContent = tab === 'mine' ? '내가 둔 최근 10판이에요' : '랭킹 10위 안에 든 사람의 최근 1:1 대국이에요';
+    if (got !== 'ready' || !lists) {
+      list.innerHTML = `<li class="empty">${got === 'failed' ? '불러오지 못했어요' : '불러오는 중…'}</li>`;
+      return;
+    }
+    const rows = tab === 'mine'
+      ? lists.mine.map((r) => {
+        const res = r.winner === null ? ['draw', '무'] : r.winner === r.seat ? ['win', '승'] : ['lose', '패'];
+        const name = r.kind === 'ai' ? aiName(r.level) : r.opp ?? '상대';
+        return item(r.id, r.rules, `${avatar(oppFace(r.id), 'theirs')}<span class="ri-txt"><span><b data-nobrand>${esc(name)}</b></span><small>${meta(r.at, r.plies)}</small></span><span class="rp-res ${res[0]}">${res[1]}</span>`);
+      })
+      : lists.top.map((r) => {
+        const who = (i: 0 | 1) => `<b data-nobrand${r.winner === i ? ' class="won"' : ''}>${r.winner === i ? '🏆 ' : ''}${esc(r.names[i])}</b>`;
+        return item(r.id, r.rules, `<span class="ri-txt"><span class="rp-vs">${who(0)}<i>vs</i>${who(1)}</span><small>${meta(r.at, r.plies)}${r.winner === null ? ' · 무승부' : ''}</small></span>`);
+      });
+    list.innerHTML = rows.join('') || '<li class="empty">아직 다시 볼 판이 없어요</li>';
+  };
+  const load = async () => {
+    got = 'loading';
+    paint();
+    try {
+      lists = await api.replays();
+      got = 'ready';
+    } catch {
+      got = 'failed';
+    }
+    if (w.isConnected) paint();
+  };
+  wireSegs(w, () => {
+    tab = w.querySelector('.seg[data-name="rptab"] .on')?.getAttribute('data-v') === 'top' ? 'top' : 'mine';
+    // 못 불러왔으면 탭을 누를 때 다시 읽는다
+    if (got === 'failed') void load();
+    else paint();
+  });
+  list.addEventListener('click', async (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('button.rp-item');
+    if (!b || b.disabled || opening) return;
+    opening = true;
+    sfx('click');
+    try {
+      const src = sourceOf(await api.replay(b.dataset.id!));
+      if (!w.isConnected) return; // 그 사이 창을 닫았다
+      // 규칙으로 다시 둔 판이 저장된 판과 다르면 보여 주지 않는다
+      if (!buildReplay(src.state)) return toast(REPLAY_REFUSED);
+      const from = tab;
+      showReplay(src, () => {
+        void showHome();
+        replaySheet(from);
+      });
+    } catch (err) {
+      // 목록에서 빠진 판 · 볼 수 없는 판은 모두 같은 답 ('no game')
+      toast(err instanceof ApiError ? (err.message === 'no game' ? REPLAY_REFUSED : reasonText(err)) : '불러오지 못했어요');
+    } finally {
+      opening = false;
+    }
+  });
+  void load();
+}
+
 // ---------------- 대기실 ----------------
 
 function showRoom(g0: View) {
@@ -509,7 +603,8 @@ function confetti(): string {
 
 type Mode = { k: 'idle' } | { k: 'pick'; p: number } | { k: 'wall'; p: number; to: number } | { k: 'break' };
 
-function showGame(g0: View, record0: Record<string, unknown> | null) {
+/** quiet = 다시 보기에서 끝난 판으로 돌아왔다: 결과 창을 조용히 다시 띄운다 (소리 · 색종이 · 다음 난이도 기억은 처음 한 번만) */
+function showGame(g0: View, record0: Record<string, unknown> | null, quiet = false) {
   let g = g0;
   let mode: Mode = { k: 'idle' };
   let broken: number | null = null;
@@ -521,6 +616,8 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
   let lastPly = g.state?.ply ?? -1;
   let record = record0;
   let resultShown = false;
+  /** 이 판 화면을 떠났다 (홈 · 다시 보기 · 새 판). 그 뒤로는 서버를 읽지 않는다 — 늦게 끝난 읽기가 예약해 둔 다음 읽기도 나가지 않는다 */
+  let closed = false;
   const me = g.seat;
   const opp: Seat = me === 0 ? 1 : 0;
   const oppName = g.kind === 'ai' ? `AI ${{ easy: '쉬움', normal: '보통', hard: '어려움' }[g.level ?? 'normal']}` : g.names[(me === 0 ? g.guest : g.host) ?? ''] ?? '상대';
@@ -554,6 +651,7 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     <div class="hint" id="hint"></div>
     <div class="actions"><button class="btn small" id="leave">나가기</button><button class="btn small hidden" id="brk">🔨 벽 부수기</button><button class="btn small hidden" id="cancel">↩ 다시 고르기</button><button class="btn small primary hidden" id="res">결과 보기</button></div>
   </div>`, () => {
+    closed = true;
     clearInterval(poller);
     clearInterval(ticker);
     unlisten();
@@ -954,10 +1052,10 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     const s = st();
     const r = s.result!;
     const win = r.winner === me, lose = r.winner === opp;
-    sfx(win ? 'win' : lose ? 'lose' : 'flip');
+    if (!quiet) sfx(win ? 'win' : lose ? 'lose' : 'flip');
     const easyWin = win && g.kind === 'ai' && g.level === 'easy';
     // 쉬움을 이겼으면 다음에 AI 대전을 열 때 보통이 골라져 있게
-    if (easyWin && savedLevel() === 'easy') store(LEVEL_KEY, 'normal');
+    if (!quiet && easyWin && savedLevel() === 'easy') store(LEVEL_KEY, 'normal');
     const why = r.reason === 'leave' ? (win ? '상대가 나갔어요' : '나가서 졌어요') : r.reason === 'timeout' ? (win ? '상대가 시간을 3번 넘겼어요' : '시간을 3번 넘겼어요')
       : lose ? '상대 구역이 더 넓었어요. 벽으로 상대 말을 좁은 곳에 가두고, 내 말은 넓은 쪽에 두세요'
       : easyWin ? '잘했어요! 다음엔 보통에 도전해 보세요 — 보통부터 전적 · 해피코인에 들어가요' : '';
@@ -970,14 +1068,14 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     const total = Math.max(1, r.score[me] + r.score[opp]);
     const sideHtml = (seat: Seat, sd: Side, label: string) =>
       `<div class="side ${sd}${r.winner === seat ? ' top' : ''}">${avatar(faces[sd === 'mine' ? 0 : 1], sd, 'big')}<b class="num" data-to="${r.score[seat]}">0</b><small>${label}</small></div>`;
-    w.innerHTML = `${win ? confetti() : ''}<div class="result ${win ? 'win' : lose ? 'lose' : 'draw'}">
+    w.innerHTML = `${win && !quiet ? confetti() : ''}<div class="result ${win ? 'win' : lose ? 'lose' : 'draw'}">
       <h2 class="ribbon"><span>${win ? '이겼어요!' : lose ? '졌어요…' : '무승부'}</span></h2>
       <div class="big-score">${sideHtml(me, 'mine', '내 땅')}<span class="colon">:</span>${sideHtml(opp, 'theirs', '상대 땅')}</div>
       <div class="split" aria-hidden="true"><i class="mine" style="--w:${(r.score[me] / total) * 100}%"></i><i class="theirs" style="--w:${(r.score[opp] / total) * 100}%"></i></div>
       <p class="why">${why || '내 말만 있는 구역의 칸 수예요'}</p>${coin}${note}
       <div id="resMis"></div>
       <div class="row"><button class="btn" id="home">홈으로</button><button class="btn primary" id="again">재대결</button></div>
-      <button class="link" id="see">판 보기</button></div>`;
+      <div class="res-more"><button class="btn small" id="rpl">🎬 다시 보기</button><button class="link" id="see">판 보기</button></div></div>`;
     app().appendChild(w);
     // 오늘의 미션: 이 판을 기록한 답(record.missions)이 있으면 그것, 없으면(상대 기기가 기록함 · 아직 기록 전) 서버에서 다시 읽는다
     const paintMis = (v: MissionView | null) => {
@@ -998,6 +1096,9 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     requestAnimationFrame(() => w.classList.add('show'));
     $('#res').classList.add('hidden');
     const again = $<HTMLButtonElement>('#again', w);
+    const rpl = $<HTMLButtonElement>('#rpl', w);
+    /** 재대결을 보내고 답을 기다리는 중 */
+    let asking = false;
     const paintAgain = () => {
       const left = g.rematch.some((x) => x.startsWith('x:') && x !== `x:${api.me}`);
       const mine = g.rematch.includes(api.me);
@@ -1006,9 +1107,16 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
         again.disabled = left || mine;
         again.textContent = left ? '상대가 나갔어요' : mine ? '상대를 기다리는 중…' : theirs ? '재대결 (상대가 원해요!)' : '재대결';
       }
+      // 재대결을 눌러 둔 동안은 다시 보기로 가지 않는다 (AI 판은 답이 오면, 1:1 은 상대가 받으면 새 판이 바로 시작되고 내 시계가 돈다)
+      rpl.disabled = asking || (g.kind === 'pvp' && mine && !left);
     };
     paintAgain();
     resultRepaint = paintAgain;
+    // 방금 끝난 판을 처음부터 다시 본다 (지금 메모리에 있는 판 그대로 — 서버를 부르지 않는다). 나가면 이 결과 창으로 돌아온다
+    rpl.addEventListener('click', () => {
+      sfx('click');
+      showReplay({ id: g.id, state: g.state, me, names: me === 0 ? [myName, oppName] : [oppName, myName] }, () => showGame(g, record, true));
+    });
     $('#home', w).addEventListener('click', () => void leaveTo());
     $('#see', w).addEventListener('click', () => {
       w.remove();
@@ -1017,13 +1125,17 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     });
     again.addEventListener('click', async () => {
       again.disabled = true;
+      asking = true;
+      rpl.disabled = true;
       try {
         const res = await api.act('rematch', { id: g.id });
         if (g.kind === 'pvp') api.ping(g.id);
         if (res.game && res.game.id !== g.id) return enter(res);
         if (res.game) g = res.game;
+        asking = false;
         paintAgain();
       } catch (e) {
+        asking = false;
         toast(reasonText(e));
         paintAgain();
       }
@@ -1038,6 +1150,7 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
   /** 알림(ping)으로 부른 읽기: 내 차례여도 읽는다 (상대가 내 차례에 나갔을 수 있다) */
   let pinged = false;
   const pollNow = async (ping = false) => {
+    if (closed) return;
     if (ping) pinged = true;
     if (sending || animating || polling) {
       again = true;
@@ -1052,7 +1165,7 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     polling = true;
     try {
       const r = await api.act('state', { id: g.id });
-      if (!document.querySelector('.screen.game')) return;
+      if (closed || !document.querySelector('.screen.game')) return;
       if (r.game?.next_id && g.status === 'done') {
         return enter(await api.act('rematch', { id: g.id }));
       }

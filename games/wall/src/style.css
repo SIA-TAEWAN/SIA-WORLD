@@ -459,6 +459,86 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
   100% { transform: translateY(-16px); opacity: 0; }
 }
 
+/* ---------- 다시 보기 (기보) ---------- */
+/* 위 줄(나가기 · 표시 · 속도) → 상대 띠 → 판 → 내 띠 → 수 세기 · 끝난 모습 → 조작 버튼. 판은 보기만 한다 (누를 수 없다) */
+/* --rp-rest = 판을 뺀 나머지 높이 (위 줄 · 띠 둘 · 수 세기 · 조작 버튼 + 그 사이 간격 + 화면 위아래 여백 18px). 간격 · 글자 크기를 바꾸면 같이 고친다 */
+.screen.replay { position: absolute; gap: 8px; justify-content: center; padding-left: 6px; padding-right: 6px; --rp-rest: 324px; }
+.screen.replay .board-wrap {
+  /* 판은 들어가는 만큼 크게: 너비 가득, 또는 나머지와 기기의 안전 영역(노치 · 홈 막대)을 뺀 높이만큼 */
+  width: min(100%, calc((100cqh - var(--rp-rest) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) * 730 / 742)); pointer-events: none;
+}
+.rp-top .rp-label {
+  /* 늘 끝까지 보인다: 좁은 화면(너비 350px 아래)에서는 글자를 조금 줄이고, 그래도 모자라면 두 줄로 (말줄임 없음) */
+  flex: 0 1 auto; min-width: 0; text-align: center; word-break: keep-all; line-height: 1.2; font-size: clamp(11px, 3.7cqw, 13px); padding: 5px 10px;
+  background: var(--panel); color: var(--ink); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-pill);
+}
+.rp-top #rpSpeed, .rp-gap { flex: none; min-width: 56px; }
+/* 마지막 수: 방금 세운 벽에 노란 테두리 (옮긴 말의 노란 고리 · 지나온 길은 판이 이미 그린다) */
+.screen.replay .board .wall.art.last .w-hl { opacity: 1; }
+.screen.replay .board .wall.last:not(.art) .w-body { stroke: var(--primary); stroke-width: 5; }
+.tag.won { background: var(--win); color: var(--white); }
+.rp-status {
+  display: flex; flex-direction: column; gap: 3px; background: var(--panel); border: var(--line-thin) solid var(--outline);
+  border-radius: var(--radius-item); padding: 5px 12px 6px;
+}
+.rp-count { display: flex; align-items: center; gap: 10px; }
+.rp-count b { flex: none; min-width: 82px; font-weight: normal; font-size: 16px; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rp-count .gauge { flex: 1; width: auto; height: 9px; margin: 0; border: var(--line-thin) solid var(--outline); box-sizing: content-box; }
+/* 끝난 모습 (누가 · 어떻게): 자리는 처음부터 잡아 두고 마지막 수에서만 보인다 — 판이 밀리지 않게 */
+.rp-end { margin: 0; display: flex; align-items: baseline; justify-content: center; gap: 8px; height: 20px; font-size: 15px; line-height: 20px; white-space: nowrap; }
+.rp-end b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: normal; }
+.rp-end span { flex: none; font-size: 14px; color: var(--ink-soft); }
+.rp-end.off { visibility: hidden; }
+.rp-ctrl { display: flex; justify-content: center; gap: 8px; }
+.rp-ctrl .btn { flex: 1; max-width: 72px; min-height: 46px; padding: 6px 0; }
+.rp-ctrl .btn.primary { flex: 1.35; max-width: 98px; }
+.rp-ctrl svg { display: block; width: 26px; height: 26px; fill: var(--ink); pointer-events: none; }
+/* 다시 볼 수 없는 판 */
+.screen.replay.refused { justify-content: flex-start; }
+.rp-refused { margin: auto 6px; padding: 28px 14px; text-align: center; font-size: 18px; word-break: keep-all; }
+.rp-refused p { margin: 0; }
+@container (min-height: 780px) {
+  .screen.replay { gap: 12px; --rp-rest: 408px; }
+  .screen.replay .pbar { padding: 9px 12px; font-size: 19px; }
+  .screen.replay .pbar .ava { width: 52px; height: 52px; }
+  .screen.replay .tag { font-size: 14px; padding: 1px 9px; }
+  .screen.replay .score { padding: 3px 16px 4px; }
+  .screen.replay .score b { font-size: 28px; }
+  .screen.replay .score em { font-size: 14px; }
+  .screen.replay .rp-label { font-size: clamp(12px, 4cqw, 15px); padding: 6px 14px; }
+  .screen.replay .rp-status { padding: 8px 16px 9px; gap: 5px; }
+  .screen.replay .rp-count b { min-width: 98px; font-size: 19px; }
+  .screen.replay .rp-end { height: 26px; font-size: 18px; line-height: 26px; }
+  .screen.replay .rp-end span { font-size: 16px; }
+  .screen.replay .rp-ctrl .btn { min-height: 56px; max-width: 84px; }
+  .screen.replay .rp-ctrl .btn.primary { max-width: 112px; }
+  .screen.replay .rp-ctrl svg { width: 30px; height: 30px; }
+}
+@media (max-height: 700px) {
+  .screen.replay { gap: 6px; --rp-rest: 314px; }
+}
+/* 지난 판 목록 (홈의 아래 창) · 결과 창의 다시 보기 버튼 */
+.rp-list { list-style: none; margin: 2px 0 0; padding: 0 2px 4px; display: flex; flex-direction: column; gap: 8px; min-height: 124px; max-height: 46cqh; overflow-y: auto; }
+.rp-list .empty { margin: auto 0; padding: 28px 8px; text-align: center; font-size: 15px; color: var(--ink-soft); border: var(--line-thin) dashed var(--empty-line); border-radius: var(--radius-item); }
+.rp-item:disabled { cursor: default; opacity: 0.62; box-shadow: none; }
+.rp-item:disabled:active { transform: none; }
+.rp-res { flex: none; display: grid; place-items: center; width: 30px; height: 30px; font-size: 15px; color: var(--white); border: var(--line-thin) solid var(--outline); border-radius: 50%; }
+.rp-res.win { background: var(--win); }
+.rp-res.lose { background: var(--lose); }
+.rp-res.draw { background: var(--draw); }
+.room-item .ri-go.old { background: var(--track); color: var(--ink-soft); border-color: var(--empty-line); }
+/* 두 이름이 한 줄에 안 들어가면 (8자 이름 둘) 뒤 이름이 다음 줄로 내려간다 — 이름을 자르지 않는다 */
+.room-item .ri-txt > .rp-vs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; white-space: normal; }
+.rp-vs b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-vs i { flex: none; font-style: normal; font-size: 12px; color: var(--ink-soft); }
+.res-more { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.res-more .btn.small { min-height: 38px; padding: 5px 14px; font-size: 15px; }
+/* 좁은 화면(너비 350px 아래): 홈 아래의 버튼 셋(랭킹 · 규칙 · 다시 보기)이 한 줄에 여유 있게 들어가게 */
+@container (max-width: 350px) {
+  .sub-btns { gap: 6px; }
+  .sub-btns .btn.small { padding: 6px 9px; font-size: 14px; }
+}
+
 /* 작은 휴대폰 (높이가 낮을 때) */
 @media (max-height: 700px) {
   .screen { gap: 8px; }
@@ -479,6 +559,9 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
   .ava.big { width: 60px; height: 60px; }
   .big-score .num { font-size: 44px; }
   .big-score .colon { padding-top: 50px; }
+  /* 결과 창은 미션 줄까지 들어가면 낮은 화면을 꽉 채운다: [다시 보기] 줄만큼 늘어난 높이를 간격에서 되돌린다 (창이 예전보다 길어지지 않게) */
+  .result { gap: 6px; padding-bottom: 10px; }
+  .res-more .btn.small { min-height: 32px; padding: 3px 12px; }
 }
 
 /* 움직임 줄이기: 꾸밈 움직임을 모두 끈다 (효과 조각은 바탕이 안 보여서 그냥 나오지 않는다. 차례 알림은 가만히 떴다 사라진다) */

@@ -14,13 +14,14 @@ import { ENDLESS_STAGE, RUSH_STAGE, STAGES } from './data/stages';
 import { SHIPS, SHIP_ORDER, type ShipId } from './data/ships';
 import { RUSH } from './data/bosses';
 import { LAST_STAGE, MODES, PLAY_DIFFICULTIES, loadProgress, recordClear, saveProgress, shipOpen, unlockedBy } from './game/progress';
-import { StageScene, shared, type HudState } from './scenes/StageScene';
-import { ApiError, LIMITS, getApi, type AceApi, type ChunkAnswer, type DailyToday, type ServerMode } from './net/api';
+import { StageScene, shared, type HudState, type PlaybackHooks } from './scenes/StageScene';
+import { Playback, checkReplay, type ReplaySource } from './game/playback';
+import { ApiError, LIMITS, getApi, type AceApi, type ChunkAnswer, type DailyToday, type ReplayRow, type ReplayRun, type ServerMode } from './net/api';
 import { createMissionWatch, kstDay, missionView, rowText, type MissionRow } from '../../../supabase/functions/_shared/missions.ts';
 import { DAILY_DIFFICULTY, DAILY_MODE, MISSIONS, dailyShip } from '../../../supabase/functions/_shared/ace/missions.ts';
 import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../shared/missions-ui.js';
 import { ChunkSender } from './net/chunks';
-import { LogWriter, simOptions, type RunInfo } from '../../../supabase/functions/_shared/ace/replay.ts';
+import { ACE_RULES, LogWriter, simOptions, type RunInfo, type RunResult } from '../../../supabase/functions/_shared/ace/replay.ts';
 import { LOCAL_MODE } from './net/local';
 import { COLOR, css } from './theme';
 import { mountSeason } from '../../../shared/season.js';
@@ -53,6 +54,12 @@ const run = { mode: 'arcade' as Mode, stage: 1, rankScore: 0, continued: false, 
   acc: { kills: 0, bosses: 0, frames: 0, clears: 0 } };
 /** 오늘의 도전 메뉴 카드 (서버에서 못 받으면 null — 기체는 날짜로 계산) */
 let dailyInfo: DailyToday | null = null;
+/** 다시 볼 판 하나: 설정 · 규칙 판본 · 입력 기록 조각 · 저장된 결과 (+ 오늘의 도전 판이면 그날) */
+type ReplayTake = ReplaySource & { day: string };
+/** 다시 보기용: 이번 서버 판에서 보낸 입력 기록 조각을 (보내는 글자 그대로) 메모리에만 모아 둔다 — 어디에도 저장하지 않는다 */
+let tape: { info: RunInfo; chunks: string[]; ticks: number } | null = null;
+/** 방금 끝난 서버 판 (결과 창의 [🎬 다시 보기]). 새 판을 시작하거나 타이틀로 가면 버린다 */
+let lastRun: ReplayTake | null = null;
 
 const LOCK = '<svg class="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>';
 const face = (id: string) => shared(`images/zodiac/face/${id}.webp`);
@@ -93,6 +100,15 @@ app.innerHTML = `
     </div>
     <button class="bombbtn" id="bombBtn" type="button" aria-label="폭탄">💣<em id="bombs">2</em></button>
   </div>
+  <div class="rp hidden" id="rp">
+    <div class="rp-tag" id="rpTag">다시 보기 — 기록되지 않아요</div>
+    <div class="rp-bar">
+      <button class="btn sm" id="rpPause" type="button" aria-label="멈춤">⏸</button>
+      <button class="btn sm" id="rpSpeed" type="button" aria-label="빠르기">1×</button>
+      <button class="btn sm" id="rpNext" type="button">다음 스테이지로</button>
+      <button class="btn sm" id="rpExit" type="button">나가기</button>
+    </div>
+  </div>
   <div class="weather hidden" id="weather"></div>
   <div class="coach hidden" id="coach">
     <div class="panel coach-card">
@@ -109,6 +125,11 @@ app.innerHTML = `
   </div>
   <div class="menu" id="menu"><div class="loading">불러오는 중…</div></div>
   <div class="overlay hidden" id="overlay"><div class="panel pop" id="pop"></div></div>
+  <div class="overlay hidden" id="rpEnd"><div class="panel pop">
+    <h3>다시 보기 끝</h3>
+    <div class="chap" id="rpEndNote"></div>
+    <div class="row"><button class="btn primary" id="rpAgain" type="button">한 번 더</button><button class="btn" id="rpLeave" type="button">나가기</button></div>
+  </div></div>
   <div class="toast" id="toast"></div>`;
 
 // 메뉴 화면은 9:16 판 밖 위아래 여백까지 쓴다 (판보다 키 큰 폰에서 알약 줄 · 미션 카드가 잘리지 않게, menu.css).
@@ -209,8 +230,12 @@ function popup(html: string, bind?: (el: HTMLElement) => void) {
   $('overlay').classList.remove('hidden');
   applyBombSide();
   bind?.($('pop'));
+  // 결과 창의 [🎬 다시 보기] (withReplay): 방금 끝난 판을 처음부터 구경한다
+  $('pop').querySelector('#replay')?.addEventListener('click', () => { sfx('click'); if (lastRun) void watchRun(lastRun, 'result'); });
   $('pop').querySelector<HTMLElement>('.btn.primary')?.focus({ preventScroll: true });
 }
+/** 판 끝 결과 창의 아래 줄: 방금 끝난 서버 판이 있으면 [🎬 다시 보기] 를 other 와 한 줄에 (창이 길어지지 않게), 없으면 other 만 */
+const withReplay = (other: string) => (lastRun ? `<div class="row"><button class="btn" id="replay" type="button">🎬 다시 보기</button>${other}</div>` : other);
 function closePop() { $('overlay').classList.add('hidden'); }
 function toast(msg: string) {
   const t = $('toast'); t.textContent = msg; t.classList.add('on');
@@ -279,8 +304,10 @@ function applyAnswer(r: ChunkAnswer) {
 
 /** 지금까지 쌓인 입력 기록을 한 조각으로 서버에 (보내기는 뒤에서 · 연습이면 아무것도 안 함) */
 function sendPiece() {
+  if (replay) return;
   if (!run.id || !run.sender || !scene.rec) return;
   const { log, ticks } = scene.rec.take();
+  if (tape) { tape.chunks.push(log); tape.ticks += ticks; }
   void run.sender.push({ log, ticks, final: false });
 }
 
@@ -289,10 +316,14 @@ function sendPiece() {
  * 서버가 끝 조각까지 받았으면 true. 연습이면 false. 못 보냈으면 까닭을 알리고 false
  */
 async function endRun(): Promise<ChunkAnswer | null | false> {
+  if (replay) return false;
   const sender = run.sender, rec = scene.rec;
   if (!run.id || !sender) return false;
   run.id = ''; run.info = null; run.sender = null; scene.rec = null;
   const { log, ticks } = rec ? rec.take() : { log: '', ticks: 0 };
+  // 다시 보기용: 이 판의 기록을 메모리에 남긴다. 맞춰 볼 결과는 이 기기가 아는 스텝 수 · 점수, 서버 답이 오면 서버가 다시 돌린 결과로
+  const kept = tape ? (lastRun = { info: tape.info, rules: ACE_RULES, chunks: [...tape.chunks, log], want: { ticks: tape.ticks + ticks, score: Math.floor(scene.sim.score) }, day: run.day }) : null;
+  tape = null;
   await sender.push({ log, ticks, final: true });
   if (!sender.finished) {
     if (sender.stalled) await sender.retry();
@@ -300,6 +331,7 @@ async function endRun(): Promise<ChunkAnswer | null | false> {
   }
   // 끝 조각이 닿았는데 답만 잃은 경우('already finished')에는 last 가 없거나 앞 조각의 답이다 → 기록은 남은 것으로 치고 서버 상태만 다시 읽는다
   const r = sender.last;
+  if (kept && r?.final && r.result) kept.want = r.result;
   if (r?.final && r.gotCoin) toast(`해피코인 +1 (모두 ${r.siaCoins.toLocaleString()}개)`);
   if (r?.final && r.missions) { mis.set(r.missions); watch.rebase(r.missions); if (r.missions.gained) sfx('coin'); }
   if (r?.final && r.daily && dailyInfo && dailyInfo.day === r.daily.day && !r.daily.late) dailyInfo = { ...dailyInfo, best: r.daily.best, place: r.daily.place, total: r.daily.total };
@@ -323,6 +355,7 @@ let noteSeq = 0;
 const verifyNote = () => `<div class="note" id="verifyNote${noteSeq}">기록 확인 중…</div>`;
 /** 판 끝을 보내고 그 판 결과 창의 '기록 확인 중…' 을 바꾼다 */
 function finishRun() {
+  if (replay) return;
   const id = 'verifyNote' + (++noteSeq);
   const note = (r: ChunkAnswer | null | false) => {
     const el = document.getElementById(id);
@@ -338,6 +371,8 @@ let viewSeq = 0;
 function showTitle() {
   viewSeq++;
   inGame = false;
+  // 방금 끝난 판의 [🎬 다시 보기] 는 결과 창에서만 (타이틀에서는 [🎬 지난 판 다시 보기] 목록으로)
+  tape = null; lastRun = null;
   menuSnow(true);
   closePop();
   $('hud').classList.add('hidden');
@@ -368,11 +403,12 @@ function showTitle() {
       ${mode('👹', '보스 러시', `보스 ${RUSH.length}마리 연속 · 목숨 3`, progress.rushBest ? `최단<b>${mmss(progress.rushBest)}</b>` : '', ALL || MODES.bossRush(progress), 'rush', '아케이드 끝까지 먼저')}
       ${mode('♾️', '끝없는 모드', '점점 빨라지는 적 · 목숨 1', progress.endlessBest ? `최장<b>${mmss(progress.endlessBest)}</b>` : '', ALL || MODES.endless(progress), 'endless', '스테이지 6 먼저')}
     </div>
-    <div class="pills"><span class="pill">✈️ 기체 ${open} / 13</span><button class="pill soundpill" id="soundBtn" type="button" aria-label="소리 설정">⚙️</button></div>
+    <div class="pills"><span class="pill">✈️ 기체 ${open} / 13</span><button class="pill rppill" id="replayBtn" type="button">🎬 지난 판 다시 보기</button><button class="pill soundpill" id="soundBtn" type="button" aria-label="소리 설정">⚙️</button></div>
     <div class="panel sia-homemis hidden" id="homeMissions" aria-live="polite"></div>`;
   renderHomeMissions($('homeMissions'), mis.today(), misText);
   bgm('main');
   $('soundBtn').addEventListener('click', openSound);
+  $('replayBtn').addEventListener('click', showReplays);
   $('menu').querySelectorAll<HTMLButtonElement>('.mode').forEach(b => b.addEventListener('click', () => {
     sfx('click');
     if (b.dataset.need) { toast(`${b.dataset.need} 깨야 열려요`); return; }
@@ -511,6 +547,8 @@ async function startServerRun(mode: ServerMode, go: () => void, stage = 1) {
 function beginServerRun(id: string, info: RunInfo) {
   run.id = id;
   run.info = info;
+  tape = { info, chunks: [], ticks: 0 };
+  lastRun = null;
   run.acc = { kills: 0, bosses: 0, frames: 0, clears: 0 };
   const sender = run.sender = new ChunkSender(api, id);
   sender.onResult = applyAnswer;
@@ -542,14 +580,19 @@ async function startDaily() {
   }
 }
 
-function enterGame(st: StageDef) {
-  closePop();
+/** 스테이지 화면 모양만: 메뉴를 걷고 HUD · 날씨 · 바람 알약 · 목숨 얼굴 (실제 판과 다시 보기가 같이 쓴다) */
+function showStage(st: Pick<Partial<StageDef>, 'fog' | 'snow' | 'lava' | 'wind'>, ship: ShipId) {
   $('menu').className = 'menu hidden';
   $('hud').classList.remove('hidden');
   $('bossbar').classList.add('hidden');
   $('weather').className = 'weather' + (st.fog ? ' fog' : st.snow ? ' snow' : st.lava ? ' lava' : ' hidden');
   $('windChip').classList.toggle('hidden', !st.wind);
-  $<HTMLImageElement>('lifeFace').src = face(run.id && run.info ? run.info.ship : progress.ship);
+  $<HTMLImageElement>('lifeFace').src = face(ship);
+}
+
+function enterGame(st: StageDef) {
+  closePop();
+  showStage(st, run.id && run.info ? run.info.ship : progress.ship);
   inGame = true;
   menuSnow(false);
   slowTicks = 0;
@@ -635,6 +678,8 @@ function setLite(on: boolean, save = true) {
 }
 
 function pause() {
+  // 다시 보기 중에는 멈춤 창 (그만하기 · 설정) 이 아니라 다시 보기를 멈출 뿐이다
+  if (replay) { replayPause(true); return; }
   if (!inGame || scene.paused || scene.sim.state !== 'play') return;
   scene.setPaused(true);
   pauseMenu();
@@ -695,6 +740,7 @@ function overHelp(sim: Sim) {
 }
 
 function over(s: HudState) {
+  if (replay) return;
   const sim = scene.sim;
   bgm('lose');
   sfx('lose');
@@ -707,7 +753,7 @@ function over(s: HudState) {
       <div class="chap">📅 오늘의 도전 · ${SHIPS[ship].name} · ${mmss(sec)} · 격추 ${s.kills}</div>
       <div class="total">${s.score.toLocaleString()}</div>
       ${prev != null ? `<div class="note">오늘 최고 ${Math.max(prev, s.score).toLocaleString()}점</div>` : ''}${server ? verifyNote() : ''}
-      <div class="col"><button class="btn primary" id="again" type="button">다시 도전 ▶</button><button class="btn" id="toTitle" type="button">타이틀로</button></div>`, el => {
+      <div class="col"><button class="btn primary" id="again" type="button">다시 도전 ▶</button>${withReplay('<button class="btn" id="toTitle" type="button">타이틀로</button>')}</div>`, el => {
       el.querySelector('#again')!.addEventListener('click', () => void startDaily());
       el.querySelector('#toTitle')!.addEventListener('click', showTitle);
     });
@@ -720,7 +766,7 @@ function over(s: HudState) {
       <div class="chap">끝없는 모드 · 격추 ${s.kills} · ${s.score.toLocaleString()}점</div>
       <div class="total">${mmss(sec)}</div>
       <div class="note">최장 ${mmss(Math.max(sec, progress.endlessBest))} 버팀</div>${server ? verifyNote() : ''}
-      <div class="col"><button class="btn primary" id="again" type="button">다시 하기 ▶</button><button class="btn" id="toTitle" type="button">타이틀로</button></div>`, el => {
+      <div class="col"><button class="btn primary" id="again" type="button">다시 하기 ▶</button>${withReplay('<button class="btn" id="toTitle" type="button">타이틀로</button>')}</div>`, el => {
       el.querySelector('#again')!.addEventListener('click', () => void startServerRun('endless', () => startScript(ENDLESS_STAGE, 1)));
       el.querySelector('#toTitle')!.addEventListener('click', showTitle);
     });
@@ -733,7 +779,7 @@ function over(s: HudState) {
       <div class="chap">보스 러시 · ${sim.bossKills} / ${RUSH.length} 격파 · ${mmss(s.seconds)}</div>
       <div class="total">${s.score.toLocaleString()}</div>
       <div class="note">보스 러시 기록은 끝까지 깼을 때 시간으로 남아요</div>${server ? verifyNote() : ''}
-      <div class="col"><button class="btn primary" id="again" type="button">다시 하기 ▶</button><button class="btn" id="toTitle" type="button">타이틀로</button></div>`, el => {
+      <div class="col"><button class="btn primary" id="again" type="button">다시 하기 ▶</button>${withReplay('<button class="btn" id="toTitle" type="button">타이틀로</button>')}</div>`, el => {
       el.querySelector('#again')!.addEventListener('click', () => void startServerRun('rush', () => startScript(RUSH_STAGE, 3)));
       el.querySelector('#toTitle')!.addEventListener('click', showTitle);
     });
@@ -752,7 +798,7 @@ function over(s: HudState) {
     <div class="total">${s.score.toLocaleString()}</div>${overHelp(sim)}${server ? verifyNote() : ''}
     <div class="note">${canContinue ? '이어하면 이 자리에서 다시 시작해요. 점수는 0부터, 랭킹에는 지금 점수가 남아요' : run.mode === 'arcade' ? `${DIFFICULTY[progress.difficulty].label} 최고 ${Math.max(progress.best[progress.difficulty], run.rankScore).toLocaleString()}` : '연습 기록이 남았어요'}</div>
     <div class="col">${canContinue ? '<button class="btn primary" id="cont" type="button">이어하기 (1회) ▶</button><button class="btn" id="giveUp" type="button">그만하기</button>'
-      : `<button class="btn primary" id="again" type="button">${run.mode === 'arcade' ? '처음부터 다시 ▶' : '다시 하기 ▶'}</button><button class="btn" id="toTitle" type="button">타이틀로</button>`}</div>`, el => {
+      : `<button class="btn primary" id="again" type="button">${run.mode === 'arcade' ? '처음부터 다시 ▶' : '다시 하기 ▶'}</button>${withReplay('<button class="btn" id="toTitle" type="button">타이틀로</button>')}`}</div>`, el => {
     el.querySelector('#cont')?.addEventListener('click', () => {
       run.rankScore = s.score; run.continued = true;
       closePop();
@@ -786,6 +832,7 @@ function confetti(n = 40) {
 
 /** 정산: 줄이 하나씩 찍히고 합계가 올라간다 */
 function clear(sim: Sim) {
+  if (replay) return;
   const t = sim.tally!;
   bgm('win');
   sfx('win');
@@ -816,7 +863,7 @@ function clear(sim: Sim) {
       <div class="chap">보스 ${RUSH.length}마리 · ${t.total.toLocaleString()}점</div>${tally}
       <div class="total" id="total">0:00</div>
       <div class="note">${!full ? `도망간 보스가 ${sim.fled}마리라 기록은 남지 않아요` : best ? '새 최단 기록!' : '최단 ' + mmss(progress.rushBest)}</div>${server ? verifyNote() : ''}
-      <div class="col"><button class="btn primary" id="toTitle" type="button">타이틀로 ▶</button></div>`, el => {
+      <div class="col"><button class="btn primary" id="toTitle" type="button">타이틀로 ▶</button>${withReplay('')}</div>`, el => {
       el.querySelector('#toTitle')!.addEventListener('click', showTitle);
       countUp(el, sec, mmss);
     });
@@ -843,7 +890,7 @@ function clear(sim: Sim) {
     ${arcade && last ? `<div class="note">${run.continued ? `이어하기 전 점수 ${run.rankScore.toLocaleString()}점이 기록돼요` : '보스 러시가 열렸어요!'}</div>` : ''}
     <div class="col">${arcade && !last
       ? `<button class="btn primary" id="next" type="button">다음 스테이지 ▶</button><button class="btn" id="toTitle" type="button">여기서 끝내기</button>`
-      : `<button class="btn primary" id="again" type="button">${arcade ? '타이틀로 ▶' : '다시 하기 ▶'}</button>${arcade ? '' : '<button class="btn" id="toMap" type="button">연습 지도로</button>'}`}</div>`, el => {
+      : `<button class="btn primary" id="again" type="button">${arcade ? '타이틀로 ▶' : '다시 하기 ▶'}</button>${arcade ? withReplay('') : '<button class="btn" id="toMap" type="button">연습 지도로</button>'}`}</div>`, el => {
     el.querySelector('#next')?.addEventListener('click', () => startStage(n + 1, false, sim.carry()));
     el.querySelector('#again')?.addEventListener('click', () => (arcade ? showTitle() : startStage(n, true)));
     // 스테이지를 깬 뒤 끝내면 그 점수로 판을 마친다 (조각은 순서대로 가므로 이 스테이지 해금이 먼저 남는다)
@@ -860,7 +907,7 @@ const underHud = { els: [] as HTMLElement[], rects: [] as DOMRect[], n: 0, stage
 const SHIP_BOX = { half: 55, up: 58, down: 90 };
 function shipUnderHud(x: number, y: number, shown: boolean) {
   const u = underHud;
-  if (!u.els.length) u.els = [...document.querySelectorAll<HTMLElement>('#hud .hud-top > :not(.sp), #hud .hud-bot > .chip, #bombBtn')];
+  if (!u.els.length) u.els = [...document.querySelectorAll<HTMLElement>('#hud .hud-top > :not(.sp), #hud .hud-bot > .chip, #bombBtn, #rpTag, #rp .rp-bar > .btn')];
   if (u.n-- <= 0 || !u.stage) {
     u.n = 30;
     u.stage = $('stage').getBoundingClientRect();
@@ -911,38 +958,324 @@ function hud(s: HudState) {
   }
 }
 
-function onEvent(e: SimEvent) {
+/**
+ * 판에서 생긴 일의 소리 · 알림 (실제 판과 다시 보기가 같이 쓴다 — 기록 · 결과와 상관없는 것만).
+ * mode = 그 판의 모드, label = 스테이지 알약 글자, live = 사람이 지금 하는 판 (진동 · 처음 하는 사람 도움말은 이때만)
+ */
+function eventFx(e: SimEvent, mode: Mode, live: boolean, label: () => string) {
   switch (e.t) {
     case 'kill':
       sfx(e.kind === 'small' ? 'survPop' : 'tankBoom', e.kind === 'small' ? { volume: 0.6 } : undefined);
-      if (e.kind === 'medium') buzz(15);
+      if (e.kind === 'medium' && live) buzz(15);
       break;
     case 'hit':
       sfx('survHurt');
+      if (!live) break;
       buzz([40, 30, 60]);
       // 아직 스테이지 1도 못 깬 사람: 맞은 걸 알아차리게 (남은 목숨)
       if (progress.cleared === 0 && !ALL && scene.sim.lives > 0) toast(`앗, 맞았어요! 남은 목숨 ${scene.sim.lives}`);
       break;
     case 'shield': sfx('tankHeal'); break;
-    case 'bomb': sfx('tankBigBoom'); buzz(50); if (e.kind === 'freeze') cutin('<b>정지!</b>', 'stage', 1200); break;
+    case 'bomb': sfx('tankBigBoom'); if (live) buzz(50); if (e.kind === 'freeze') cutin('<b>정지!</b>', 'stage', 1200); break;
     case 'boom': sfx('tankBoom', { volume: 0.6 }); break;
     case 'charge': sfx(e.kind === 'laser' ? 'tankLaser' : 'tankBoom', { rate: 1 + e.cells * 0.1 }); break;
     case 'pick': sfx(e.kind === 'C' ? 'coin' : 'survLevel'); break;
-    case 'partDown': sfx('tankBoom'); buzz(20); break;
+    case 'partDown': sfx('tankBoom'); if (live) buzz(20); break;
     case 'phase': sfx('survBossWarn', { volume: 0.6 }); break;
     case 'extend': toast('목숨 +1!'); sfx('survLevel'); break;
     case 'bossIn':
       sfx('survBossWarn');
       if (!e.mid) bgm('boss');
-      if (run.mode === 'rush') $('stageChip').textContent = runLabel();
-      cutin(`<small>${e.mid ? '중간 보스' : run.mode === 'rush' ? `보스 ${scene.sim.rushIdx} / ${RUSH.length}` : '경고!'}</small><b>${e.name}</b>`, e.mid ? '' : 'warn', 2200);
+      if (mode === 'rush') $('stageChip').textContent = label();
+      cutin(`<small>${e.mid ? '중간 보스' : mode === 'rush' ? `보스 ${scene.sim.rushIdx} / ${RUSH.length}` : '경고!'}</small><b>${e.name}</b>`, e.mid ? '' : 'warn', 2200);
       break;
     case 'flee': if (!e.mid) bgm('main'); cutin(`<b>${e.mid ? '도망갔어요' : '보스가 도망갔어요'}</b><small>제한 시간이 지났어요</small>`); break;
-    case 'bossDown': sfx('survBossDown'); buzz(e.mid ? [40, 40, 40] : [60, 40, 120]); if (!e.mid) { cutin('<b>격파!</b>', 'win', 1600); if (run.mode !== 'rush') bgm('main'); } break;
+    case 'bossDown': sfx('survBossDown'); if (live) buzz(e.mid ? [40, 40, 40] : [60, 40, 120]); if (!e.mid) { cutin('<b>격파!</b>', 'win', 1600); if (mode !== 'rush') bgm('main'); } break;
     case 'coinLost': $('coinChip').classList.remove('lost'); void $('coinChip').offsetWidth; $('coinChip').classList.add('lost'); break;
   }
 }
+function onEvent(e: SimEvent) { eventFx(e, run.mode, true, runLabel); }
+/** 맞는 소리: 잡몹은 가볍게 · 보스는 묵직하게 (StageScene 이 75ms 에 한 번으로 줄여 부른다) */
+function strikeSfx(boss: boolean) { sfx('logHit', boss ? { volume: 0.36, rate: 0.72 + Math.random() * 0.15 } : { volume: 0.26, rate: 1.05 + Math.random() * 0.25 }); }
+/** 바람 고원: 지금 바람 방향을 알약에 */
+function showWind() {
+  const w = scene.sim.wind;
+  if (scene.stage.wind) $('windChip').textContent = Math.abs(w) < 0.4 ? '🍃 잔잔' : w > 0 ? '🍃 바람 →' : '← 바람 🍃';
+}
 
+// ---------------- 다시 보기 (기록되지 않는다) ----------------
+// 끝까지 한 내 판을 그 판의 입력 기록으로 이 기기에서 다시 돌려 구경만 한다 (결과 창의 [🎬 다시 보기] · 타이틀의 [🎬 지난 판 다시 보기]).
+// 이 구역은 판을 시작하지도 끝내지도 않는다: 판 시작 · 끝 보고 · 조각 보내기 · 진행 저장 · 미션 · 해피코인 · 기록 · 기기 저장소를 쓰지 않는다
+// (tests/replay-view.test.ts 가 이 구역을 훑어 확인한다 — 이 머리글을 바꾸지 말 것). 서버에는 읽기만 하는 replayList · replayGet 만 묻는다.
+// 판은 StageScene 의 다시 보기 (startPlayback) 가 재생기 (game/playback.ts) 로 돌린다: 기록의 이어하기 · 스테이지 넘어가기는 저절로 지나가고,
+// 실제 판의 결과 창 (이어하기 · 정산 · 결과) 은 뜨지 않는다. 실제 판 쪽 함수 (over · clear · sendPiece · endRun · finishRun) 도 replay 가 있으면 첫 줄에서 돌아간다.
+type ReplayFrom = 'result' | 'list';
+interface ReplayView {
+  src: ReplayTake;
+  from: ReplayFrom;
+  /** 보여 주기 전에 화면 없이 끝까지 돌려 확인한 결과 (저장된 결과와 같다) */
+  result: RunResult;
+  /** 보는 사람이 멈췄다 · 기록이 끝났다 · '다음 스테이지로' 로 건너뛰는 중 */
+  paused: boolean;
+  ended: boolean;
+  skipping: boolean;
+  /** 결과 창에서 열었으면 나갈 때 되돌릴 그 판의 화면 (타이틀에서 열었으면 null — 타이틀을 다시 그린다) */
+  back: { chip: string; weather: string; windOff: boolean; wind: string; face: string } | null;
+}
+/** 다시 보기 중이면 그 판 (아니면 null). 실제 판의 기록 · 결과 쪽 함수는 이것이 있으면 아무것도 하지 않는다 */
+let replay: ReplayView | null = null;
+/** 다시 볼 판을 받거나 확인하는 중 (그동안은 다른 것을 열지 않는다) */
+let checking = false;
+const REPLAY_SPEEDS = [1, 2, 4];
+const REPLAY_NO = '이 판은 다시 볼 수 없어요';
+const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+
+/** 그 판을 게임에서 부르는 대로: 모드 · 난이도 · 기체 */
+function replayName(info: RunInfo, day: string) {
+  const mode = day ? '📅 오늘의 도전' : info.mode === 'arcade' ? '아케이드' : info.mode === 'rush' ? '보스 러시' : '끝없는 모드';
+  return `${mode} · ${DIFFICULTY[info.difficulty].label} · ${SHIPS[info.ship].name}`;
+}
+/** 그 판의 결과 한 줄: 아케이드는 간 스테이지 · 랭킹 점수, 보스 러시는 격파 수 · 시간, 끝없는 모드 · 오늘의 도전은 버틴 시간 · 점수 */
+function replayScore(info: RunInfo, r: RunResult) {
+  if (info.mode === 'arcade') return `${stageName(Math.min(LAST_STAGE, Math.max(1, Math.floor(num(r.stage)))))} · ${num(r.rankScore).toLocaleString()}점`;
+  if (info.mode === 'rush') return `${num(r.bossKills)} / ${RUSH.length} 격파 · ${mmss(num(r.seconds))}`;
+  return `${mmss(num(r.seconds))} · ${num(r.score).toLocaleString()}점`;
+}
+function replayWhen(iso: string) {
+  const d = new Date(iso);
+  if (!iso || Number.isNaN(d.getTime())) return '';
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+/** 스테이지 알약 글자 (fresh = 장면을 아직 만드는 중: 판 처음 값으로) */
+function replayLabel(fresh = false) {
+  const rp = replay, sim = fresh ? null : scene.sim;
+  if (!rp) return '';
+  const mode = rp.src.info.mode;
+  if (mode === 'rush') return `보스 러시 ${Math.max(1, sim?.rushIdx ?? 1)} / ${RUSH.length}`;
+  if (mode === 'endless') return `${rp.src.day ? '오늘의 도전' : '끝없는 모드'} ${mmss((sim?.frame ?? 0) / 60)}`;
+  return stageName(scene.options.stage ?? 1);
+}
+
+/** 타이틀의 [🎬 지난 판 다시 보기]: 끝까지 한 내 최근 판 목록 (서버에는 읽기만 묻는다) */
+function showReplays() {
+  if (replay || checking || starting) return;
+  sfx('click');
+  popup(`<h3 class="sm">🎬 지난 판 다시 보기</h3>
+    <div class="rplist" id="rpList"><div class="note">불러오는 중…</div></div>
+    <div class="note">끝까지 한 최근 판만 볼 수 있어요<br>다시 보기는 기록되지 않아요</div>
+    <div class="col"><button class="btn" id="rpClose" type="button">닫기</button></div>`, el => {
+    el.querySelector('#rpClose')!.addEventListener('click', closePop);
+  });
+  const box = $('rpList'), myView = viewSeq;
+  const here = () => myView === viewSeq && box.isConnected;
+  api.replayList().then(rows => {
+    if (!here()) return;
+    if (!rows.length) { box.innerHTML = '<div class="note">아직 다시 볼 판이 없어요</div>'; return; }
+    box.innerHTML = rows.map((r, i) => {
+      const info: RunInfo = { mode: r.mode, seed: 0, ship: r.ship, difficulty: r.difficulty, firstStage: r.firstStage };
+      const old = r.rules !== ACE_RULES;
+      return `<button class="rprow" type="button" data-i="${i}"${old ? ' disabled' : ''}><img src="${face(r.ship)}" alt="">
+        <span class="tx">${replayName(info, r.daily ?? '')}<small>${replayScore(info, r.result)}</small><small>${replayWhen(r.finishedAt)}</small></span>${old ? '<em>이전 버전</em>' : ''}</button>`;
+    }).join('');
+    box.querySelectorAll<HTMLButtonElement>('.rprow').forEach(b => b.addEventListener('click', () => { sfx('click'); void pickReplay(rows[+b.dataset.i!]); }));
+  }, () => { if (here()) box.innerHTML = '<div class="note">불러오지 못했어요</div>'; });
+}
+
+/** 목록에서 고른 판: 서버에서 그 판의 입력 기록을 받아 (읽기만) 다시 보기를 연다 */
+async function pickReplay(row: ReplayRow) {
+  if (replay || checking || starting || row.rules !== ACE_RULES) return;
+  checking = true;
+  const myView = viewSeq;
+  $('app').classList.add('busy');
+  let got: ReplayRun | null = null, why = '';
+  try { got = await api.replayGet(row.id); } catch (e) { why = e instanceof ApiError ? REPLAY_NO : '불러오지 못했어요'; }
+  checking = false;
+  $('app').classList.remove('busy');
+  if (myView !== viewSeq) return;
+  if (!got) { toast(why); return; }
+  await watchRun({
+    info: { mode: got.mode, seed: got.seed, ship: got.ship, difficulty: got.difficulty, firstStage: got.firstStage },
+    rules: got.rules, chunks: got.chunks, want: got.result, day: got.daily ?? '',
+  }, 'list');
+}
+
+/**
+ * 다시 보기를 연다. 먼저 화면 없이 처음부터 끝까지 돌려 본다 (checkReplay): 규칙 판본이 다르거나, 기록이 중간에 끊겼거나,
+ * 저장된 결과와 다르게 나오면 열지 않는다 — 그대로 다시 볼 수 있는 판만 보여 준다
+ */
+async function watchRun(src: ReplayTake, from: ReplayFrom) {
+  if (replay || checking || starting) return;
+  checking = true;
+  const myView = viewSeq;
+  $('app').classList.add('busy');
+  const result = await checkReplay(src, () => new Promise<boolean>(ok => window.setTimeout(() => ok(myView === viewSeq), 0)));
+  checking = false;
+  $('app').classList.remove('busy');
+  if (myView !== viewSeq || replay) return;
+  const view: ReplayView | null = result && {
+    src, from, result, paused: false, ended: false, skipping: false,
+    back: from === 'result' ? {
+      chip: $('stageChip').textContent ?? '', weather: $('weather').className,
+      windOff: $('windChip').classList.contains('hidden'), wind: $('windChip').textContent ?? '', face: $<HTMLImageElement>('lifeFace').src,
+    } : null,
+  };
+  if (!view || !replayStart(view)) toast(REPLAY_NO);
+}
+
+/** 처음부터 보여 준다 (열 때 · [한 번 더]). 입력을 기록하는 판이 열려 있으면 장면이 받지 않는다 — false */
+function replayStart(rp: ReplayView): boolean {
+  let play: Playback;
+  try { play = new Playback(rp.src.info, rp.src.chunks); } catch { return false; }
+  if (!scene.startPlayback(play, replayHooks)) return false;
+  replay = rp;
+  rp.paused = false; rp.ended = false; rp.skipping = false;
+  inGame = true;
+  slowTicks = 0;
+  menuSnow(false);
+  closePop();
+  $('coach').classList.add('hidden');
+  $('rpEnd').classList.add('hidden');
+  $('rp').classList.remove('hidden');
+  $('app').classList.add('replaying');
+  $('rpNext').classList.toggle('hidden', rp.src.info.mode !== 'arcade');
+  showStage(scene.stage, rp.src.info.ship);
+  $('stageChip').textContent = replayLabel(true);
+  replayBar();
+  bgm('main');
+  return true;
+}
+
+/** 장면이 만들어졌다 (처음 · 스테이지가 넘어갈 때마다): 그 스테이지의 화면을 맞추고, 멈춰 두지 않았으면 이어서 보여 준다 */
+function replayReady() {
+  const rp = replay;
+  if (!rp) return;
+  rp.skipping = false;
+  // 만드는 사이 앱이 뒤로 갔거나 창이 초점을 잃었으면 멈춘 채로 둔다 (실제 판의 시작과 같다 — ▶ 로 잇는다)
+  if (document.hidden || !document.hasFocus()) rp.paused = true;
+  const st = scene.stage, info = rp.src.info;
+  showStage(st, info.ship);
+  $('stageChip').textContent = replayLabel();
+  replayBar();
+  bgm('main');
+  cutin(info.mode === 'arcade' ? `<b>스테이지 ${scene.options.stage ?? 1}</b><small>${st.name ?? ''}</small>`
+    : `<b>${rp.src.day ? '📅 오늘의 도전' : st.name ?? ''}</b><small>${SHIPS[info.ship].name}</small>`, 'stage', 2200);
+  if (!rp.paused) scene.setPaused(false);
+}
+
+/** 판에서 생긴 일: 소리 · 알림만 (진동 · 도움말 없이). 스테이지를 깬 것은 작은 글자로만 알린다 (정산 · 색종이 · 승리 음악 없음) */
+function replayEvent(e: SimEvent) {
+  const rp = replay;
+  if (!rp) return;
+  eventFx(e, rp.src.info.mode, false, replayLabel);
+  if (e.t === 'clear' && rp.src.info.mode === 'arcade') cutin(`<b>스테이지 ${scene.options.stage ?? 1} 클리어</b>`, 'stage', 1200);
+}
+
+/** 기록의 이어하기를 지났다 (이어하기 창 없이 그 자리에서 이어진다) */
+function replayResumed() {
+  if (replay) toast('이어하기');
+}
+
+/** 기록 끝: 결과 창 · 승패 음악 없이 작은 창 하나 */
+function replayEnd() {
+  const rp = replay;
+  if (!rp) return;
+  rp.ended = true; rp.skipping = false;
+  replayBar();
+  bgm('main');
+  $('rpEndNote').textContent = `${replayName(rp.src.info, rp.src.day)} · ${replayScore(rp.src.info, rp.result)}`;
+  $('rpEnd').classList.remove('hidden');
+  $('rpAgain').focus({ preventScroll: true });
+}
+
+const replayHooks: PlaybackHooks = { hud, ship: shipUnderHud, strike: strikeSfx, event: replayEvent, ready: replayReady, resumed: replayResumed, end: replayEnd };
+
+/** 다음 스테이지가 있나 (아케이드에서 지금 보는 스테이지가 그 판의 마지막 스테이지가 아닐 때) */
+function replayCanSkip(rp: ReplayView) {
+  return rp.src.info.mode === 'arcade' && !rp.ended && !rp.skipping && (scene.options.stage ?? 1) < num(rp.result.stage);
+}
+/** 아래 조작 줄을 지금 상태로 */
+function replayBar() {
+  const rp = replay;
+  if (!rp) return;
+  const p = $('rpPause');
+  p.textContent = rp.paused ? '▶' : '⏸';
+  p.setAttribute('aria-label', rp.paused ? '계속' : '멈춤');
+  $('rpSpeed').textContent = scene.speed + '×';
+  $<HTMLButtonElement>('rpNext').disabled = !replayCanSkip(rp);
+}
+/** ⏸ / ▶ (on 을 주면 그 상태로). 장면을 만드는 중 · 건너뛰는 중이면 다 됐을 때 (replayReady) 이 값대로 이어 간다 */
+function replayPause(on?: boolean) {
+  const rp = replay;
+  if (!rp || rp.ended) return;
+  rp.paused = on ?? !rp.paused;
+  replayBar();
+  if (!rp.skipping) scene.setPaused(rp.paused);
+}
+/** 1× → 2× → 4× → 1× */
+function replaySpeed() {
+  const rp = replay;
+  if (!rp || rp.ended) return;
+  scene.speed = REPLAY_SPEEDS[(REPLAY_SPEEDS.indexOf(scene.speed) + 1) % REPLAY_SPEEDS.length];
+  replayBar();
+}
+/** 다음 스테이지로: 다음 스테이지가 시작할 때까지 화면 없이 돌린다 (화면이 굳지 않게 조금씩 나눠서) */
+function replaySkip() {
+  const rp = replay;
+  if (!rp || !replayCanSkip(rp)) return;
+  rp.skipping = true;
+  replayBar();
+  scene.setPaused(true);
+  const more = () => {
+    // 그사이 나갔거나 다 됐으면 (다음 스테이지 장면 = replayReady, 기록 끝 = replayEnd) 그만
+    if (replay !== rp || !rp.skipping) return;
+    if (!scene.playSkip(3000)) window.setTimeout(more, 0);
+  };
+  more();
+}
+/** 나가기: 다시 보기를 닫고 연 곳 (결과 창 · 타이틀) 으로. 장면은 열기 전의 판으로 되돌린다 */
+function replayExit() {
+  const rp = replay;
+  if (!rp) return;
+  replay = null;
+  $('rp').classList.add('hidden');
+  $('rpEnd').classList.add('hidden');
+  $('app').classList.remove('replaying');
+  $('cutin').classList.add('hidden');
+  scene.stopPlayback();
+  if (!rp.back) { showTitle(); return; }
+  // 방금 끝난 판의 결과 창으로: 그 판의 스테이지 알약 · 날씨 · 바람 · 얼굴을 되돌린다 (점수 · 목숨 · 보스 체력은 장면이 그 판을 다시 그리며 알려 준다)
+  $('stageChip').textContent = rp.back.chip;
+  $('weather').className = rp.back.weather;
+  $('windChip').classList.toggle('hidden', rp.back.windOff);
+  $('windChip').textContent = rp.back.wind;
+  $<HTMLImageElement>('lifeFace').src = rp.back.face;
+  $('overlay').classList.remove('hidden');
+  bgm('main');
+}
+/** 0.5초마다 (다시 보기 중): 끝없는 모드의 시간 · 바람 방향 · 조작 줄 */
+function replayTick() {
+  const rp = replay;
+  if (!rp) return;
+  if (rp.src.info.mode === 'endless') $('stageChip').textContent = replayLabel();
+  showWind();
+  replayBar();
+}
+/** Esc = 멈춤 · 계속 */
+function replayKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') replayPause();
+}
+/** 조작 줄 · 끝 창 버튼 (boot 에서 한 번) */
+function bindReplay() {
+  const on = (id: string, f: () => void) => $(id).addEventListener('click', () => { sfx('click'); f(); });
+  on('rpPause', () => replayPause());
+  on('rpSpeed', replaySpeed);
+  on('rpNext', replaySkip);
+  on('rpExit', replayExit);
+  on('rpLeave', replayExit);
+  on('rpAgain', () => { const rp = replay; if (rp?.ended && !replayStart(rp)) replayExit(); });
+}
+
+// ---------------- 시작 ----------------
 function fail(html: string) {
   $('menu').className = 'menu title';
   $('menu').innerHTML = `<div class="loading">${html}</div>`;
@@ -984,9 +1317,7 @@ async function boot() {
   }
   await font;
   scene = new StageScene({
-    hud, over, clear, event: onEvent, cut: sendPiece, ship: shipUnderHud,
-    // 맞는 소리: 잡몹은 가볍게 · 보스는 묵직하게 (StageScene 이 75ms 에 한 번으로 줄여 부른다)
-    strike: boss => sfx('logHit', boss ? { volume: 0.36, rate: 0.72 + Math.random() * 0.15 } : { volume: 0.26, rate: 1.05 + Math.random() * 0.25 }),
+    hud, over, clear, event: onEvent, cut: sendPiece, ship: shipUnderHud, strike: strikeSfx,
     ready: () => { const f = readyThen; readyThen = null; f?.(); },
   }, { seed: 1, ship: progress.ship, difficulty: progress.difficulty, waves: STAGES[0], stage: 1, stress });
   // 테스트 모드(?local=1, localhost 에서만): 개발용 스크립트가 판을 들여다볼 수 있게 (연출 확인용)
@@ -1009,7 +1340,9 @@ async function boot() {
   // 폭탄 버튼: 누르는 순간 (드래그하는 손가락과 따로)
   $('bombBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); scene.bomb(); });
   $('pauseBtn').addEventListener('click', pause);
+  bindReplay();
   window.addEventListener('keydown', e => {
+    if (replay) { replayKey(e); return; }
     if (e.key === 'Escape' && inGame) { if (scene.paused && !$('overlay').classList.contains('hidden') && scene.sim.state === 'play') resume(); else pause(); }
     if (inGame && (e.key === ' ' || e.key === 'Shift')) e.preventDefault();
   });
@@ -1024,17 +1357,17 @@ async function boot() {
   setInterval(() => {
     if (showFps) $('fps').textContent = `${Math.round(game.loop.actualFps)}fps · 탄 ${scene.sim?.ebCount ?? 0}`;
     if (!inGame || !scene.sim) return;
-    // 느린 폰: 판 중에 4초 넘게 45fps 아래면 가벼운 화면으로 (멈춤 화면에서 다시 끌 수 있다)
+    // 느린 폰: 판 중에 4초 넘게 45fps 아래면 가벼운 화면으로 (멈춤 화면에서 다시 끌 수 있다). 다시 보기도 실제 판처럼 — 이번에만 (저장하지 않는다)
     if (!scene.paused && !scene.lite) {
       slowTicks = game.loop.actualFps < 45 ? slowTicks + 1 : 0;
-      if (slowTicks >= 8) { setLite(true, false); toast('화면이 느려서 가벼운 화면으로 바꿨어요 (멈춤에서 끌 수 있어요)'); }
+      if (slowTicks >= 8) { setLite(true, false); toast('화면이 느려서 가벼운 화면으로 바꿨어요' + (replay ? '' : ' (멈춤에서 끌 수 있어요)')); }
     }
+    // 다시 보기 중: 그 판의 알약만 고친다 (스테이지 알약 · 미션 알림은 실제 판의 것 — 아래로 가지 않는다)
+    if (replay) { replayTick(); return; }
     if (run.mode === 'endless') $('stageChip').textContent = runLabel();
     // 하루 미션 알림 (서버 판만)
     if (run.id && scene.sim.state === 'play') watch.update(liveStats());
-    // 바람 고원: 지금 바람 방향
-    const w = scene.sim.wind;
-    if (scene.stage.wind) $('windChip').textContent = Math.abs(w) < 0.4 ? '🍃 잔잔' : w > 0 ? '🍃 바람 →' : '← 바람 🍃';
+    showWind();
   }, 500);
   $('fps').classList.toggle('hidden', !showFps);
 }

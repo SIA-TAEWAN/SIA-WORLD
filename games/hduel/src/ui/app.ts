@@ -1,13 +1,16 @@
 /**
- * 화면 (HTML): 덱 짜기 · 준비 · 전투 · 강화 고르기 · 결과 · 유닛 고르기. 전장 그림은 board/scene.ts, 규칙은 _shared/hduel.
+ * 화면 (HTML): 덱 짜기 · 준비 · 전투 · 강화 고르기 · 결과 · 유닛 고르기 · 다시 보기. 전장 그림은 board/scene.ts, 규칙은 _shared/hduel.
  * 판의 입력은 모두 log 에 쌓았다가 끝날 때 서버(hduel-finish)에 보낸다.
+ * 다시 보기 (끝난 내 판을 같은 규칙 코드로 다시 돌려 본다)는 보기만 한다: 아래 '다시 보기' 구역은 기록하는 함수를 하나도 부르지 않고,
+ * 기록하는 함수들은 다시 보는 중이면 첫 줄에서 돌아간다 (tests/replay.test.ts 가 둘 다 지킨다).
  */
-import { BOOST, ELEMS, ELEM_NAME, K, PAIR, PAIR_NOTE, ROLE, STRONG, UNIT, UNITS, edge, starMul, type Elem, type OppKind } from '../../../../supabase/functions/_shared/hduel/data.ts';
+import { BOOST, ELEMS, ELEM_NAME, HDUEL_RULES, K, PAIR, PAIR_NOTE, ROLE, STRONG, UNIT, UNITS, edge, starMul, type Elem, type OppKind } from '../../../../supabase/functions/_shared/hduel/data.ts';
 import { RuleError, applyInput, canSummon, newMatch, previewRound, type Input, type Match } from '../../../../supabase/functions/_shared/hduel/match.ts';
 import { missionView, rowText, type MissionRow } from '../../../../supabase/functions/_shared/missions.ts';
 import { MISSIONS } from '../../../../supabase/functions/_shared/hduel/missions.ts';
 import { createMissionStore, ensureMissionsCss, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
 import { ApiError, type Finished, type HduelApi, type Person, type Profile, type Started } from '../net/api';
+import { ReplayFeeder, canReplay, type ReplayData, type ReplayRow, type ReplayStep } from '../replay';
 import type { BoardApi } from '../board/scene';
 import { ELEM_CSS, ICON, awakenArt, elemIcon, faceOf, tintCss } from '../board/looks';
 
@@ -29,6 +32,10 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const OPP_NAME: Record<OppKind, string> = { easy: 'AI 쉬움 (연습)', normal: 'AI 보통', hard: 'AI 어려움', saved: '다른 사람의 덱', friend: '고른 사람의 덱', tower: '도전의 탑' };
 const OPP_ICON: Record<OppKind, string> = { easy: 'ghost', normal: 'skill', hard: 'dungeon', saved: 'rank', friend: 'party', tower: 'tower' };
+/** 판 화면 · 다시 보기 목록에 쓰는 상대 이름 */
+const oppLabel = (kind: OppKind, level: number, name: string): string => (kind === 'tower' ? `탑 ${level}단계` : name || OPP_NAME[kind]);
+/** 다시 보는 중인 판: 기록에서 다시 만든 판(feed.match)을 그린다. back = 나갈 때 돌아갈 곳 */
+interface Watching { data: ReplayData; feed: ReplayFeeder; back: () => void; paused: boolean; timer: number; todo: (() => void) | null; todoMs: number; todoFixed: boolean; cheer: number }
 const FAILS: Record<string, string> = {
   'game closed': '지금은 닫혀 있는 게임이에요', 'bad deck': '덱을 다시 골라 주세요', 'no opponent': '아직 겨룰 다른 사람의 덱이 없어요. AI 와 먼저 겨뤄 보세요',
   'old rules': '새 버전이 나왔어요. 새로 고침해 주세요', 'already finished': '이미 끝난 판이에요', 'too late': '너무 오래된 판이라 기록되지 않았어요',
@@ -76,16 +83,20 @@ export function startUi(o: UiOptions): void {
   let log: Input[] = [];
   let speed = 2;
   let busy = false;
+  /** 다시 보는 중 (null = 아님). 켜져 있는 동안 기록하는 함수들은 첫 줄에서 돌아간다: 보기만 한다 */
+  let replay: Watching | null = null;
   const overlay = $('overlay');
 
   // 보내지 못한 판 끝 기록: 다음 판을 시작하기 전에 다시 보낸다 (저장된 덱 대결은 끝내지 않고 새 판을 시작하면 진 것으로 치므로)
   const PENDING = 'sia:hduel:pending';
   const keep = (r: Started | null, l: Input[] = []): void => {
+    if (replay) return;
     if (api.kind !== 'supabase') return;
     try { if (r) localStorage.setItem(PENDING, JSON.stringify({ run: r, log: l })); else localStorage.removeItem(PENDING); } catch { /* 저장 못 해도 판은 이어 간다 */ }
   };
   /** 보관한 기록을 보낸다. 더 보낼 것이 없으면 true (연결 문제로 못 보냈으면 false) */
   async function flush(): Promise<boolean> {
+    if (replay) return false;
     if (api.kind !== 'supabase') return true;
     let saved: { run: Started; log: Input[] } | null = null;
     try { saved = JSON.parse(localStorage.getItem(PENDING) ?? 'null'); } catch { saved = null; }
@@ -247,9 +258,9 @@ export function startUi(o: UiOptions): void {
   let board: BoardApi | null = null;
   const makeBoard = async (): Promise<BoardApi> => board ??= (await loadScene()).createBoard($('stage'), {
     move: (from, to) => act(['m', from, to]),
-    info: (cell) => { const c = match?.sides[0].board[cell]; if (c) showInfo(c.u, c.s); },
-    battleEnd: (cmd) => afterBattle(cmd),
-    progress: (tick, dealt) => renderBattle(tick, dealt),
+    info: (cell) => { const c = replay ? null : match?.sides[0].board[cell]; if (c) showInfo(c.u, c.s); },
+    battleEnd: (cmd) => (replay ? repBattleEnd() : afterBattle(cmd)),
+    progress: (tick, dealt) => { renderBattle(tick, dealt); if (replay) repProgress(tick); },
     sfx,
   });
   /** 덱 화면에서는 전장의 그리기를 재운다 (보이지 않는 캔버스를 1초에 60번 그리지 않게) */
@@ -261,6 +272,7 @@ export function startUi(o: UiOptions): void {
   const hearts = (n: number, brk = false) => { const lost = K.hearts - Math.max(0, n); return '♥'.repeat(Math.max(0, n)) + (brk && lost > 0 ? '<s class="brk">♥</s>' : '') + `<s>${'♥'.repeat(brk && lost > 0 ? lost - 1 : lost)}</s>`; };
 
   async function startMatch(): Promise<void> {
+    if (replay) return;
     if (busy) return;
     if (deck.length !== K.deck) return showToast('덱 5장을 채워 주세요');
     busy = true;
@@ -289,6 +301,7 @@ export function startUi(o: UiOptions): void {
   }
   /** 입력 하나: 규칙에 넣고 기록한다 */
   function act(input: Input): void {
+    if (replay) return;
     const m = match;
     if (!m || busy) return;
     const before = m.sides[0].board.map((c) => (c ? `${c.u}${c.s}` : ''));
@@ -309,13 +322,17 @@ export function startUi(o: UiOptions): void {
     }
     try { applyInput(m, input); } catch (e) { if (e instanceof RuleError) return; throw e; }
     log.push(input);
+    drawPrep(m, input, before);
+    if (m.choice) chooseSummon();
+  }
+  /** 판에 넣은 준비 입력 하나를 그린다 (before = 넣기 전 내 판). 판을 둘 때와 다시 볼 때 같이 쓴다: 그리기 · 소리만 */
+  function drawPrep(m: Match, input: Input, before: string[]): void {
     const b = m.sides[0].board;
     const fresh = b.map((c, i) => (c && `${c.u}${c.s}` !== before[i] && input[0] !== 'm' ? i : -1)).filter((i) => i >= 0);
     const merged = input[0] === 'm' && b[input[2]] && before[input[2]] && `${b[input[2]]!.u}${b[input[2]]!.s}` !== before[input[1]] && b[input[1]] === null && before[input[2]] !== '';
     if (merged) { sfx('job_up'); fresh.push(input[2] as number); if (b[input[2] as number]!.s >= K.maxStar) awakenShow(b[input[2] as number]!.u); } else if (input[0] === 's' || input[0] === 'p') sfx('kill_pop');
     board?.showPrep(b, fresh);
     renderPrep();
-    if (m.choice) chooseSummon();
   }
   let lastWinner = -1;
   /** 전투를 보여 주는 중 (준비 완료 입력은 아직 넣지 않았다) */
@@ -338,7 +355,7 @@ export function startUi(o: UiOptions): void {
     const ob = m.sides[1].board;
     const last = m.round > 1 && ob.some((c) => c) // 상대가 지난 라운드에 세운 판 (앞줄이 왼쪽 = 우리 쪽)
       ? `<span class="mini9" aria-label="상대의 지난 판">${[0, 1, 2].map((r) => [2, 1, 0].map((c) => { const x = ob[r * 3 + c]; return x ? `<i style="--el:${ELEM_CSS[UNIT[x.u].elem]}"><img alt="${UNIT[x.u].name}" src="${faceOf(x.u)}" /><b>${x.s}</b></i>` : '<i></i>'; }).join('')).join('')}</span>` : '';
-    $('oppBar').innerHTML = `<span class="who">${esc(m.kind === 'tower' ? `탑 ${m.level}단계` : run?.oppName || OPP_NAME[m.kind])}</span>${m.sides[1].boost ? `<span class="chip">${BOOST[m.sides[1].boost].name}</span>` : ''}<span class="faces">${m.sides[1].deck.map((u) => `<span style="--el:${ELEM_CSS[UNIT[u].elem]}"><img alt="${UNIT[u].name}" src="${faceOf(u)}" /></span>`).join('')}</span>${last}`;
+    $('oppBar').innerHTML = `<span class="who">${esc(oppLabel(m.kind, m.level, (replay ? replay.data.oppName : run?.oppName) ?? ''))}</span>${m.sides[1].boost ? `<span class="chip">${BOOST[m.sides[1].boost].name}</span>` : ''}<span class="faces">${m.sides[1].deck.map((u) => `<span style="--el:${ELEM_CSS[UNIT[u].elem]}"><img alt="${UNIT[u].name}" src="${faceOf(u)}" /></span>`).join('')}</span>${last}`;
     $('deckStrip').innerHTML = me.deck.map((u) => {
       const up = oppElems.filter((e) => edge(UNIT[u].elem, e) > 0).length;
       const down = oppElems.filter((e) => edge(UNIT[u].elem, e) < 0).length;
@@ -351,23 +368,28 @@ export function startUi(o: UiOptions): void {
     mp.classList.add('hidden');
     if (comebackPop) { comebackPop = false; mp.textContent = `+${K.comeback}`; void mp.offsetWidth; mp.classList.remove('hidden'); }
     const can = canSummon(m);
+    // 다시 보는 중에는 소환 · 준비 완료를 누를 수 없다 (안내 글도 띄우지 않는다)
+    const view = !!replay;
     const sb = $<HTMLButtonElement>('summonBtn');
-    sb.disabled = !can;
+    sb.disabled = !can || view;
     sb.innerHTML = `소환 <img alt="마나" src="${ICON.orb}" /> ${K.summonCost}`;
-    $('readyBtn').classList.toggle('gold', !can);
+    const rb = $<HTMLButtonElement>('readyBtn');
+    rb.disabled = view;
+    rb.classList.toggle('gold', !can && !view);
     const full = me.board.every((c) => c);
-    $('prepNote').textContent = me.boost ? `강화: ${BOOST[me.boost].name}${me.boostElem ? ` (${ELEM_NAME[me.boostElem]})` : ''} · ${BOOST[me.boost].note}` : full && me.mana >= K.summonCost ? '칸이 가득 찼어요. 같은 유닛을 합쳐요' : canMerge(me.board) ? '같은 유닛끼리 끌어서 합쳐요 ★↑' : !me.board.some((c) => c) ? '소환을 눌러 유닛을 불러요' : '';
-    sb.classList.toggle('pulse', can && !me.board.some((c) => c));
+    $('prepNote').textContent = me.boost ? `강화: ${BOOST[me.boost].name}${me.boostElem ? ` (${ELEM_NAME[me.boostElem]})` : ''} · ${BOOST[me.boost].note}` : view ? '' : full && me.mana >= K.summonCost ? '칸이 가득 찼어요. 같은 유닛을 합쳐요' : canMerge(me.board) ? '같은 유닛끼리 끌어서 합쳐요 ★↑' : !me.board.some((c) => c) ? '소환을 눌러 유닛을 불러요' : '';
+    sb.classList.toggle('pulse', !view && can && !me.board.some((c) => c));
   }
   $('summonBtn').addEventListener('click', () => act(['s']));
   $('readyBtn').addEventListener('click', () => {
     const m = match;
-    if (!m || m.phase !== 'prep') return;
+    if (replay || !m || m.phase !== 'prep') return;
     if (!m.sides[0].board.some((c) => c)) return showToast('유닛을 하나 이상 소환해요');
     act(['r']);
   });
-  $('deckStrip').addEventListener('click', (ev) => { const c = (ev.target as HTMLElement).closest<HTMLElement>('.ucard'); if (c) showInfo(c.dataset.u!, 1); });
+  $('deckStrip').addEventListener('click', (ev) => { const c = (ev.target as HTMLElement).closest<HTMLElement>('.ucard'); if (c && !replay) showInfo(c.dataset.u!, 1); });
   $('quitBtn').addEventListener('click', () => {
+    if (replay) return;
     pop(`<h2>판에서 나갈까요?</h2><p>${match?.kind === 'saved' ? '나가면 패배로 기록돼요.' : '이 판은 기록되지 않아요.'}</p><div class="two"><button type="button" class="btn" data-x="stay">계속하기</button><button type="button" class="btn" data-x="quit">나가기</button></div>`, (t) => {
       const x = t.closest<HTMLElement>('[data-x]')?.dataset.x;
       if (!x) return;
@@ -404,17 +426,17 @@ export function startUi(o: UiOptions): void {
     if (html !== dmgShown) { dmgShown = html; $('dmg').innerHTML = html; }
   }
   const setSpeed = (n: number): void => { speed = n; board?.setSpeed(n); $('speed1').classList.toggle('gold', n === 1); $('speed2').classList.toggle('gold', n === 2); };
-  $('speed1').addEventListener('click', () => setSpeed(1));
-  $('speed2').addEventListener('click', () => setSpeed(2));
-  $('skipBtn').addEventListener('click', () => board?.skip());
+  $('speed1').addEventListener('click', () => { if (!replay) setSpeed(1); });
+  $('speed2').addEventListener('click', () => { if (!replay) setSpeed(2); });
+  $('skipBtn').addEventListener('click', () => { if (!replay) board?.skip(); });
   setSpeed(2);
 
   $<HTMLImageElement>('cmdIcon').src = ICON.cheer;
-  $('cmdBtn').addEventListener('click', () => { if (board?.command()) { $<HTMLButtonElement>('cmdBtn').disabled = true; $('cmdText').textContent = '응원 완료'; } });
+  $('cmdBtn').addEventListener('click', () => { if (!replay && board?.command()) { $<HTMLButtonElement>('cmdBtn').disabled = true; $('cmdText').textContent = '응원 완료'; } });
   // 상대의 지난 판을 누르면 크게
   $('oppBar').addEventListener('click', (ev) => {
     const g = (ev.target as HTMLElement).closest<HTMLElement>('.mini9');
-    if (g) pop(`<h2>상대의 지난 판</h2><div class="mini9 big">${g.innerHTML}</div><p><small>왼쪽이 앞줄 (우리 쪽)</small></p><button type="button" class="btn" data-x="1">닫기</button>`, (t) => { if (t.dataset.x) closePop(); }, true);
+    if (g && !replay) pop(`<h2>상대의 지난 판</h2><div class="mini9 big">${g.innerHTML}</div><p><small>왼쪽이 앞줄 (우리 쪽)</small></p><button type="button" class="btn" data-x="1">닫기</button>`, (t) => { if (t.dataset.x) closePop(); }, true);
   });
   /** ★4 각성: 그림과 기술 이름을 크게 한 번 */
   function awakenShow(unit: string): void {
@@ -428,6 +450,7 @@ export function startUi(o: UiOptions): void {
     window.setTimeout(() => el.remove(), 1700);
   }
   function afterBattle(cmd: number): void {
+    if (replay) return;
     const m = match;
     if (!m || !fighting) return;
     fighting = false;
@@ -467,9 +490,12 @@ export function startUi(o: UiOptions): void {
 
   // ---------- 끝 ----------
   async function finish(): Promise<void> {
+    if (replay) return;
     const m = match!;
     const r = run!;
     busy = true;
+    // 방금 끝난 판을 다시 볼 재료: 판을 만든 것과 같은 값들 + 입력 기록 + 이 판의 결과 (이 화면의 기억에만 둔다)
+    const shot: ReplayData = { seed: r.seed, deck: m.sides[0].deck.slice(), oppDeck: r.oppDeck.slice(), kind: r.kind, level: r.level, log: log.slice(), oppName: r.oppName, rules: HDUEL_RULES, winner: m.winner ?? -2, rounds: m.round };
     const crew = `<div class="crew ${m.winner === 0 ? 'win' : m.winner === 1 ? 'lose' : ''}">${m.sides[0].deck.map((u, i) => `<img alt="" src="${faceOf(u)}" style="--i:${i}" />`).join('')}</div>`;
     const won = m.winner === 0;
     /** 이긴 판: 창 뒤에서 도는 빛살 (창 밖에 둔다: 창은 넘치는 것을 자른다) */
@@ -507,17 +533,22 @@ export function startUi(o: UiOptions): void {
     const mv = res?.missions as MissionView | undefined;
     if (mv) mis.set(mv);
     const misCard = mv ? `<div class="hwcard">${missionsHtml(mv, misText, { compact: true })}</div>` : '';
-    pop(`${title}<p>${lines.join('<br/>') || '&nbsp;'}</p>${misCard}<button type="button" class="btn gold big" data-x="1">${profile.offer ? '새 유닛 고르기' : '확인'}</button>`, (t) => {
-      if (!t.closest('[data-x]')) return;
-      closePop();
-      show('home');
-      deck = profile.deck.slice();
-      renderHome();
-      if (profile.offer) pickUnit();
-    });
-    // 같은 창의 내용만 바뀐 것: 다시 튀어나오지 않게. 랭킹 점수는 올라가며 센다
-    overlay.querySelector('.pop')?.classList.add('still');
-    rays();
+    /** 결과 창. 다시 보기에서 나올 때도 이 창으로 돌아온다 (확인을 눌러야 덱 화면 · 새 유닛 고르기로 간다) */
+    const result = (): void => {
+      pop(`${title}<p>${lines.join('<br/>') || '&nbsp;'}</p>${misCard}<button type="button" class="btn gold big" data-x="1">${profile.offer ? '새 유닛 고르기' : '확인'}</button><button type="button" class="btn" data-rep="1">🎬 다시 보기</button>`, (t) => {
+        if (t.closest('[data-rep]')) return void watchReplay(shot, result);
+        if (!t.closest('[data-x]')) return;
+        closePop();
+        show('home');
+        deck = profile.deck.slice();
+        renderHome();
+        if (profile.offer) pickUnit();
+      });
+      // 같은 창의 내용만 바뀐 것: 다시 튀어나오지 않게. 랭킹 점수는 올라가며 센다
+      overlay.querySelector('.pop')?.classList.add('still');
+      rays();
+    };
+    result();
     if (res?.delta) countUp(document.getElementById('ratingNum'), ratingFrom, profile.rating);
     if (err instanceof ApiError && err.message === 'need login') o.needLogin();
   }
@@ -549,6 +580,230 @@ export function startUi(o: UiOptions): void {
     });
   }
 
+  // ---------- 다시 보기 ----------
+  // 끝난 내 판을 다시 본다 (보기만). 입력 기록에서 다시 만든 판(ReplayFeeder)을 같은 전장 · 같은 화면에 그릴 뿐이다.
+  // 이 구역은 판을 기록하거나 보상을 주는 함수를 하나도 부르지 않고, 서버에서는 읽기 둘(api.replays · api.replay)만 쓴다.
+  // tests/replay.test.ts 가 이 구역의 글을 훑는다: 위 머리말 줄을 바꾸지 말 것.
+  let repSpeed = 1;
+  const repWhen = (at: string): string => {
+    const d = new Date(at);
+    if (!at || Number.isNaN(d.getTime())) return '';
+    return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
+  /** 목록 창 (rows = null: 불러오지 못했다) */
+  function showReplays(rows: ReplayRow[] | null): void {
+    const body = !rows ? '<p>불러오지 못했어요</p>' : !rows.length ? '<p>아직 다시 볼 판이 없어요</p>'
+      : `<div class="people">${rows.map((r, i) => {
+        // 지금 규칙으로 시작한 판만 다시 돌린다. 규칙 번호가 다르거나 없는 판은 누를 수 없다
+        const old = r.rules !== HDUEL_RULES;
+        const when = repWhen(r.at);
+        return `<button type="button" class="opt rep" data-i="${i}"${old ? ' disabled' : ''}><i class="res ${r.winner === 0 ? 'win' : r.winner === 1 ? 'lose' : ''}">${r.winner === 0 ? '승' : r.winner === 1 ? '패' : '무'}</i><span><b>${esc(oppLabel(r.kind, r.level, r.oppName))}</b><small>${r.rounds}라운드${when ? ` · ${when}` : ''}</small></span><em>${old ? '이전 버전' : '▶'}</em></button>`;
+      }).join('')}</div>`;
+    pop(`<h2>🎬 지난 판 다시 보기</h2>${body}<button type="button" class="btn" data-x="1">닫기</button>`, (t) => {
+      if (t.closest('[data-x]')) return closePop();
+      const b = t.closest<HTMLButtonElement>('.opt.rep');
+      if (b && !b.disabled && rows) void loadReplay(rows, rows[Number(b.dataset.i)]);
+    }, true);
+  }
+  /** 덱 화면의 '지난 판 다시 보기': 내 끝난 판 최근 5개 */
+  async function openReplays(): Promise<void> {
+    if (busy || replay || match) return;
+    sfx('button');
+    pop('<h2>🎬 지난 판 다시 보기</h2><p><small>불러오는 중…</small></p><button type="button" class="btn" data-x="1">닫기</button>', (t) => { if (t.closest('[data-x]')) closePop(); }, true);
+    const mine = overlay.firstElementChild;
+    let rows: ReplayRow[] | null = null;
+    try { rows = await api.replays(); } catch (e) {
+      if (e instanceof ApiError && e.message === 'need login') { if (overlay.firstElementChild === mine) closePop(); return o.needLogin(); }
+    }
+    // 그사이에 창을 닫았거나 다른 창을 열었으면 그대로 둔다
+    if (overlay.firstElementChild === mine) showReplays(rows);
+  }
+  /** 목록에서 고른 판을 받아 다시 본다 */
+  async function loadReplay(rows: ReplayRow[], row: ReplayRow | undefined): Promise<void> {
+    if (!row || busy || replay || match) return;
+    sfx('button');
+    pop('<h2>🎬 지난 판 다시 보기</h2><p><small>불러오는 중…</small></p>');
+    const mine = overlay.firstElementChild;
+    let d: ReplayData | null = null;
+    let why = '불러오지 못했어요';
+    try { d = await api.replay(row.id); } catch (e) {
+      if (e instanceof ApiError && e.message === 'need login') { if (overlay.firstElementChild === mine) closePop(); return o.needLogin(); }
+      if (e instanceof ApiError) why = '이 판은 다시 볼 수 없어요';
+    }
+    if (overlay.firstElementChild !== mine) return;
+    if (!d) { showReplays(rows); return showToast(why, 2600); }
+    if (!(await watchReplay(d, () => { show('home'); renderHome(); })) && overlay.firstElementChild === mine) showReplays(rows);
+  }
+  /**
+   * 판 하나를 다시 본다. 먼저 기록을 처음부터 다시 돌려 적혀 있는 결과와 같은지 본다 (canReplay): 지금 규칙의 판이 아니거나
+   * 결과가 다르면 보여 주지 않는다 (false). back = 나갈 때 돌아갈 곳 (결과 창 · 덱 화면)
+   */
+  async function watchReplay(d: ReplayData, back: () => void): Promise<boolean> {
+    if (busy || replay || match) return false;
+    if (!canReplay(d)) { showToast('이 판은 다시 볼 수 없어요', 2600); return false; }
+    const mine = overlay.firstElementChild;
+    busy = true;
+    try {
+      // 전장과 이 판의 두 덱 그림을 받는다 (판을 시작할 때와 같다)
+      const b = await makeBoard();
+      b.wake();
+      await b.prepare([...d.deck, ...d.oppDeck], d.kind === 'tower');
+    } catch { busy = false; showToast('연결이 불안정해요. 잠시 뒤에 다시 해 주세요', 2600); return false; }
+    busy = false;
+    // 그림을 받는 사이에 다른 곳으로 갔으면 (결과 창의 확인을 눌렀다) 시작하지 않는다
+    if (overlay.firstElementChild !== mine || replay || match) { if ($('match').classList.contains('hidden')) board?.rest(); return false; }
+    closePop();
+    repSetSpeed(1);
+    repBegin(d, back);
+    return true;
+  }
+  /** 처음부터 그린다 (watchReplay 가 살펴본 판만 온다 · '한 번 더' 는 같은 판을 다시) */
+  function repBegin(d: ReplayData, back: () => void): void {
+    const b = board;
+    if (!b) return;
+    if (replay) window.clearTimeout(replay.timer);
+    const w: Watching = { data: d, feed: new ReplayFeeder(d), back, paused: false, timer: 0, todo: null, todoMs: 0, todoFixed: false, cheer: -1 };
+    replay = w;
+    match = w.feed.match;
+    fighting = false; comebackPop = false;
+    // 방금 이긴 판의 색종이가 아직 날리고 있으면 걷는다: 다시 보는 화면에는 결과 연출이 없다
+    document.querySelectorAll('.confetti').forEach((e) => e.remove());
+    b.setTower(d.kind === 'tower');
+    b.setLocked(true);
+    b.setPaused(false);
+    b.setSpeed(repSpeed);
+    $('match').classList.add('replay');
+    $('repBar').classList.remove('hidden');
+    $('repPause').textContent = '⏸';
+    $('repPause').setAttribute('aria-label', '멈춤');
+    show('match');
+    o.bgm('boss');
+    renderPrep();
+    b.showPrep(w.feed.match.sides[0].board);
+    repLater(700, repStep);
+  }
+  /** 빠르기 1× → 2× → 4×: 준비 입력 사이의 틈과 전투에 같이 쓴다 */
+  function repSetSpeed(n: number): void {
+    repSpeed = n;
+    $('repSpeed').textContent = `${n}×`;
+    board?.setSpeed(n);
+  }
+  /** ms 뒤에 (빠르기만큼 당겨서, fixed 면 그대로) f 를 한다. 멈춘 동안에는 걸어 두기만 하고, 이어 볼 때 다시 센다 */
+  function repLater(ms: number, f: () => void, fixed = false): void {
+    const w = replay;
+    if (!w) return;
+    window.clearTimeout(w.timer);
+    w.todo = f; w.todoMs = ms; w.todoFixed = fixed;
+    if (w.paused) return;
+    w.timer = window.setTimeout(() => { if (replay !== w || w.paused) return; w.todo = null; f(); }, fixed ? ms : ms / repSpeed);
+  }
+  function repPause(on: boolean): void {
+    const w = replay;
+    if (!w || w.paused === on) return;
+    w.paused = on;
+    board?.setPaused(on);
+    $('repPause').textContent = on ? '▶' : '⏸';
+    $('repPause').setAttribute('aria-label', on ? '이어 보기' : '멈춤');
+    window.clearTimeout(w.timer);
+    if (!on && w.todo) repLater(w.todoMs, w.todo, w.todoFixed);
+  }
+  /** 기록의 다음 한 줄: 준비 입력이면 판에 넣어 그리고, 준비 완료면 그 전투를 보여 준다 */
+  function repStep(): void {
+    const w = replay;
+    if (!w) return;
+    let st: ReplayStep;
+    try { st = w.feed.next(); } catch { return repBroken(); }
+    const m = w.feed.match;
+    if (st.k === 'end') return repEnd();
+    if (st.k === 'battle') {
+      sfx('boss_appear');
+      $('prepUi').classList.add('hidden');
+      $('battleUi').classList.remove('hidden');
+      // 응원은 그 판에서 쓴 틱에 전투가 스스로 쓴다: 버튼은 누를 수 없다
+      $<HTMLButtonElement>('cmdBtn').disabled = true;
+      $('cmdText').textContent = '응원!';
+      w.cheer = st.pre.cmd[0];
+      renderEffects(st.pre.setup[0].boost, st.pre.setup[0].board.filter((c) => c).map((c) => c!.u));
+      board?.setSpeed(repSpeed);
+      board?.playBattle(st.pre);
+      return;
+    }
+    const boost = st.input[0] === 'b' ? m.sides[0].boost : null;
+    if (boost) { sfx('job_up'); showToast(`강화: ${esc(BOOST[boost].name)}`, 1500); }
+    drawPrep(m, st.input, st.before);
+    if (m.choice) showToast(`골라 소환: ${m.choice.map((u) => esc(UNIT[u].name)).join(' · ')}`, 1300);
+    repLater(boost ? 1200 : 550, repStep);
+  }
+  /** 전투 중: 그 라운드에 응원을 쓴 틱이 지나면 버튼 글자만 바꾼다 */
+  function repProgress(tick: number): void {
+    const w = replay;
+    if (w && w.cheer > 0 && tick >= w.cheer) { w.cheer = -1; $('cmdText').textContent = '응원 완료'; }
+  }
+  /** 보여 준 전투가 끝났다: 그 준비 완료 입력을 판에 넣고 라운드 결과를 그린다 (승패 소리는 내지 않는다) */
+  function repBattleEnd(): void {
+    const w = replay;
+    if (!w) return;
+    let won: number;
+    try { won = w.feed.commit().result.winner; } catch { return repBroken(); }
+    const m = w.feed.match;
+    renderBars(won === 0 ? 1 : won === 1 ? 0 : -1);
+    roundBanner(won);
+    comebackPop = won === 1 && m.phase !== 'over';
+    if (won === 0 || won === 1) showToast(won === 0 ? '상대 ♥ −1' : m.phase === 'over' ? '내 ♥ −1' : `내 ♥ −1 · 다음 마나 +${K.comeback}`, 1300);
+    // 라운드 결과(전장 위의 큰 글자)는 빠르기와 상관없이 그 글자가 떠 있는 동안 보여 준다
+    repLater(1150, () => {
+      if (m.phase === 'over') return repEnd();
+      board?.showPrep(m.sides[0].board);
+      renderPrep();
+      repLater(500, repStep);
+    }, true);
+  }
+  /** 끝까지 봤다: 결과 창이 아니라 담담한 끝 창 (색종이 · 승패 소리 · 보상 글 없음) */
+  function repEnd(): void {
+    const w = replay;
+    if (!w) return;
+    window.clearTimeout(w.timer);
+    w.todo = null;
+    const d = w.data;
+    pop(`<h2>다시 보기 끝</h2><p><small>${esc(oppLabel(d.kind, d.level, d.oppName))} · ${d.winner === 0 ? '승' : d.winner === 1 ? '패' : '무'} · ${d.rounds}라운드</small></p><div class="two even"><button type="button" class="btn gold" data-x="again">한 번 더</button><button type="button" class="btn" data-x="exit">나가기</button></div>`, (t) => {
+      const x = t.closest<HTMLElement>('[data-x]')?.dataset.x;
+      if (!x || replay !== w) return;
+      closePop();
+      if (x === 'again') repBegin(d, w.back); else repExit();
+    });
+  }
+  /** 다시 보기를 걷고 온 곳으로 돌아간다: 전장을 비우고 손을 댈 수 있게 되돌린다 */
+  function repExit(): void {
+    const w = replay;
+    if (!w) return;
+    window.clearTimeout(w.timer);
+    closePop();
+    replay = null;
+    match = null;
+    fighting = false; comebackPop = false;
+    board?.setPaused(false);
+    board?.setLocked(false);
+    board?.setSpeed(speed);
+    board?.showPrep(new Array(K.cells).fill(null));
+    $('match').classList.remove('replay');
+    $('repBar').classList.add('hidden');
+    $<HTMLButtonElement>('readyBtn').disabled = false;
+    o.bgm('main');
+    w.back();
+  }
+  /** 다시 돌리다 어긋났다 (canReplay 를 지난 판에서는 일어나지 않는다): 보여 주던 것을 걷는다 */
+  function repBroken(): void {
+    repExit();
+    showToast('이 판은 다시 볼 수 없어요', 2600);
+  }
+  $('replayBtn').addEventListener('click', () => { void openReplays(); });
+  $('repPause').addEventListener('click', () => { if (replay) repPause(!replay.paused); });
+  $('repSpeed').addEventListener('click', () => { if (replay) repSetSpeed(repSpeed === 1 ? 2 : repSpeed === 2 ? 4 : 1); });
+  $('repExit').addEventListener('click', () => repExit());
+  // 화면을 떠나면 멈춘다 (보이지 않는 동안 준비 입력만 흘러가지 않게). 돌아와서 ▶ 를 누르면 이어 본다
+  document.addEventListener('visibilitychange', () => { if (document.hidden && replay && !replay.paused) repPause(true); });
+
+  // ---------- 처음 ----------
   renderHome();
   warmBoard();
   if (profile.offer) pickUnit();

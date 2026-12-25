@@ -9,6 +9,7 @@ import { SHIPS } from '../data/ships';
 import { BOSSES, RUSH } from '../data/bosses';
 import type { StageDef, WaveScript } from '../data/waves';
 import { CONTINUE, LogWriter, SERVER, quantize } from '../../../../supabase/functions/_shared/ace/replay.ts';
+import type { PlayStep, Playback } from '../game/playback';
 import { FONT, COLOR, css } from '../theme';
 import { phaserFx, phaserLoadFx } from '../../../../shared/pixelfx.js';
 
@@ -18,19 +19,29 @@ export interface HudState {
   bullets: number; seconds: number; dragging: boolean; coinChain: number; nextCoin: number;
   shield: boolean; boss: BossHud | null;
 }
-export interface StageHooks {
+/** 그리기 · 소리 쪽 알림 (실제 판과 다시 보기가 같이 쓴다 — 결과 · 기록과 상관없는 것만) */
+export interface ShowHooks {
   hud(s: HudState): void;
   event(e: SimEvent): void;
-  over(s: HudState): void;
-  clear(sim: Sim): void;
   /** 장면을 새로 만든 뒤 (그림을 다 읽고 첫 화면을 그린 때) */
   ready?(): void;
-  /** 입력 기록이 한 조각(SERVER.cutTicks)만큼 쌓였다 — 서버로 보낼 때 */
-  cut?(): void;
   /** 매 그림마다 기체 자리 (판 좌표, 보일 때만) — 기체가 지나가는 HUD 알약을 흐리게 하려고 */
   ship?(x: number, y: number, shown: boolean): void;
   /** 내 탄이 적(boss = 보스 몸통 · 부위)을 맞혔다 — 맞는 소리 (화면 쪽에서 너무 잦지 않게 줄여서 부른다) */
   strike?(boss: boolean): void;
+}
+export interface StageHooks extends ShowHooks {
+  over(s: HudState): void;
+  clear(sim: Sim): void;
+  /** 입력 기록이 한 조각(SERVER.cutTicks)만큼 쌓였다 — 서버로 보낼 때 */
+  cut?(): void;
+}
+/** 다시 보기 알림: 결과 · 기록 쪽 (over · clear · cut) 이 아예 없다 */
+export interface PlaybackHooks extends ShowHooks {
+  /** 기록의 이어하기를 지났다 (같은 자리에서 다시 시작) */
+  resumed(): void;
+  /** 기록 끝 (판은 멈춘 상태) */
+  end(): void;
 }
 
 const FX_CAP = 96;
@@ -42,6 +53,8 @@ const HIT_GLOW = 6;
 const STRIKE_SFX_MS = 75;
 const TXT_CAP = 12;
 const STEP_MS = 1000 / 60;
+/** 다시 보기: 스테이지를 깬 모습을 이만큼(ms) 보여 주고 다음 스테이지로 넘어간다 */
+const PLAY_NEXT_MS = 1200;
 /** 에이스 전용 바닥(SpriteCook) → 그 그림이 없을 때 쓰는 열두길 바닥 */
 const FLOOR_BACKUP: Record<string, string | undefined> = { 'floor-lava': 'floor-r10', 'floor-castle': 'floor-r12' };
 /** 보스 그림 칸 이름 */
@@ -88,7 +101,7 @@ export class StageScene extends Phaser.Scene {
   private stopMs = 0;
   private lastStop = -1e9;
   private lastStrike = -1e9;
-  /** WebGL 이 되살아난 뒤 장면을 다시 만들 때: 지금 판(Sim)을 그대로 이어 간다 */
+  /** 장면을 다시 만들 때 지금 판(Sim)을 그대로 둔다 (WebGL 이 되살아나 그림만 새로 · 다시 보기를 닫고 앞의 판으로). 아니면 새 판 */
   private keepSim = false;
   /** 적 칸마다 · 보스의 흰 번쩍임 남은 스텝 (화면만) */
   private enGlow = new Uint8Array(CAP.en);
@@ -108,11 +121,29 @@ export class StageScene extends Phaser.Scene {
   private wantPlay = false;
   /** 서버 판이면 스텝마다 넣은 입력을 여기에 기록한다 (ace-finish 가 같은 입력으로 다시 돌려 본다). 연습은 null */
   rec: LogWriter | null = null;
+  /** 다시 보기 중이면 그 재생기. 이때는 입력을 받지도 기록하지도 않고, 결과(over · clear) · 조각(cut)도 알리지 않는다 */
+  private play: Playback | null = null;
+  private playHooks: PlaybackHooks | null = null;
+  /** 다시 보기를 열기 전의 판 (나가면 그대로 되돌린다) */
+  private playKeep: { sim: Sim; opts: SimOptions; ended: boolean } | null = null;
+  /** 다시 보기: 잠깐 보여 준 뒤 할 일 (다음 스테이지 · 기록의 이어하기 · 끝) 과 남은 시간(ms) */
+  private playNext: 'stage' | 'continue' | 'end' | null = null;
+  private playWait = 0;
+  /** 다시 보기 빠르기 (1 · 2 · 4배) */
+  speed = 1;
+  /** 장면을 다시 만들라고 (remake) 할 때마다 올린다 · 지금 읽는 중인 장면의 번호 (preload 때) */
+  private gen = 0;
+  private bootGen = 0;
+  /** 다시 만들라고 해 둔 것이 아직 시작 전인가 (다음 프레임에 시작한다) */
+  private remakeQueued = false;
 
   constructor(private hooks: StageHooks, opts: SimOptions) {
     super('stage');
     this.simOpts = opts;
   }
+
+  /** 그리기 · 소리 알림을 받는 쪽 (다시 보기 중이면 다시 보기 쪽) */
+  private get show(): ShowHooks { return this.playHooks ?? this.hooks; }
 
   get stage(): WaveScript & Partial<StageDef> { return this.simOpts.waves; }
   get options() { return this.simOpts; }
@@ -134,9 +165,21 @@ export class StageScene extends Phaser.Scene {
     this.simOpts = { ...this.simOpts, ...opts };
     this.wantPlay = play;
     this.paused = true;
-    // 장면을 다시 만드는 일은 루프가 돌아야 진행된다 (메뉴에서는 재워 둔다)
+    this.keepSim = false;
+    this.remake();
+  }
+
+  /**
+   * 장면을 다시 만든다 (다음 프레임에 preload → create). 다시 만드는 일은 루프가 돌아야 진행된다 (메뉴에서는 재워 둔다).
+   * 해 둔 것이 아직 시작 전이면 또 걸지 않는다 — 그 한 번이 지금 설정 (simOpts · keepSim) 으로 만든다. 두 번 걸면 create 가 두 번 돌아
+   * 첫 번째가 keepSim 을 써 버리고 두 번째가 판을 새로 만든다 (다시 보기에서 스테이지가 넘어가는 그 프레임에 나가면 끝난 판 대신 새 판이 남았다)
+   */
+  private remake() {
     this.made = false;
+    this.gen++;
     this.wakeLoop();
+    if (this.remakeQueued) return;
+    this.remakeQueued = true;
     this.scene.restart();
   }
 
@@ -163,6 +206,8 @@ export class StageScene extends Phaser.Scene {
   }
 
   preload() {
+    this.remakeQueued = false;
+    this.bootGen = this.gen;
     this.load.image('face-' + this.simOpts.ship, shared(`images/zodiac/face/${this.simOpts.ship}.webp`));
     const floor = this.stage.floor ?? 'floor-r01';
     // 에이스 전용 바닥이 안 불러와지면 쓸 열두길 바닥도 같이 (바다·구름은 코드 무늬가 대신한다)
@@ -175,6 +220,9 @@ export class StageScene extends Phaser.Scene {
   }
 
   create() {
+    // 그림을 읽는 사이 장면을 또 다시 만들라고 했으면 (다시 보기에서 스테이지가 넘어가는 중에 나가기 등) 이 장면은 건너뛴다:
+    // 다음 프레임에 새 설정의 그림을 읽고 다시 온다. 여기서 만들면 옛 그림으로 한 번 만들고 ready · keepSim 을 먼저 써 버린다
+    if (this.bootGen !== this.gen) return;
     // 장면을 다시 만들 때 예전 그림 칸 목록은 비운다
     for (const a of [this.cells, this.optImgs, this.ebImgs, this.psImgs, this.enImgs, this.itImgs, this.twImgs, this.zoneImgs, this.boltImgs, this.partImgs]) a.length = 0;
     this.fx = []; this.txt = [];
@@ -228,7 +276,7 @@ export class StageScene extends Phaser.Scene {
     // 입력: 화면 어디든 드래그 → 손가락이 움직인 만큼 기체가 움직인다 (기체를 가리지 않게 상대 이동).
     // 손가락을 대고 있는 동안 차지 게이지가 차고, 떼면 차지샷
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      if (this.drag || this.paused) return;
+      if (this.drag || this.paused || this.play) return;
       this.drag = { id: p.id, x: p.x, y: p.y };
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
@@ -260,7 +308,7 @@ export class StageScene extends Phaser.Scene {
     this.newRun({}, this.simOpts.seed);
     this.made = true;
     if (this.wantPlay) { this.wantPlay = false; this.setPaused(false); }
-    this.hooks.ready?.();
+    this.show.ready?.();
     // 아직 멈춘 채면(제목 화면 · 첫 판 안내) 한 장 그리고 재운다
     if (this.paused) this.nap();
   }
@@ -283,17 +331,17 @@ export class StageScene extends Phaser.Scene {
   rebuildArt() {
     if (!this.sim || !this.sys.isActive()) return;
     for (const k of ['sea', 'skyTile']) if (this.textures.exists(k)) this.textures.remove(k);
-    this.keepSim = true;
+    // 다 만들어진 장면이면 판은 그대로. 새 판을 만들라고 해 둔 것이 아직 안 됐으면 (made = false) 그 뜻대로 (keepSim 을 건드리지 않는다)
+    if (this.made) this.keepSim = true;
     this.drag = null;
-    this.made = false;
-    this.wakeLoop();
-    this.scene.restart();
+    this.remake();
   }
 
   /** 새 판 (같은 설정, 씨앗은 seed — 없으면 아무거나: 연습 '처음부터') */
   newRun(opts: Partial<SimOptions> = {}, seed = (Math.random() * 2147483648) | 0) {
     this.simOpts = { ...this.simOpts, ...opts, seed };
-    this.sim = new Sim(this.simOpts);
+    // 다시 보기는 재생기가 연 Sim 을 그대로 그린다 (화면이 Sim 을 따로 만들거나 돌리지 않는다)
+    this.sim = this.play ? this.play.open() : new Sim(this.simOpts);
     this.acc = 0;
     this.stopMs = 0;
     this.enGlow.fill(0); this.bossGlow = 0;
@@ -309,10 +357,11 @@ export class StageScene extends Phaser.Scene {
     this.pushHud();
   }
 
-  bomb() { if (!this.paused) this.bombReq = true; }
+  bomb() { if (!this.paused && !this.play) this.bombReq = true; }
 
   /** 아케이드 이어하기: 그 자리에서 다시 (점수 0) */
   continueRun() {
+    if (this.play) return;
     if (this.sim.state === 'over') this.rec?.mark(CONTINUE);
     this.sim.continueRun();
     this.ended = false;
@@ -332,6 +381,8 @@ export class StageScene extends Phaser.Scene {
 
   update(time: number, delta: number) {
     if (this.paused || !this.sim) return;
+    // 다시 보기는 따로 돈다: 입력 · 입력 기록 · 결과 알림이 있는 아래 길로 가지 않는다
+    if (this.play) { this.playUpdate(time, delta); return; }
     // 타격감: 짧은 멈춤 동안은 Sim 을 돌리지 않는다 (그만큼 늦게 이어 갈 뿐 같은 입력 · 같은 결과)
     if (this.stopMs > 0) { this.stopMs -= Math.min(delta, 100); return; }
     this.acc += Math.min(delta, 100);
@@ -349,15 +400,7 @@ export class StageScene extends Phaser.Scene {
       if (this.sim.state !== 'play' || this.stopMs > 0) break;
     }
     if (steps >= 4 || this.stopMs > 0) this.acc = 0;
-    // 바닥은 판이 진행 중일 때만 흐른다 (끝난 뒤 결과까지 기다리는 동안 적은 멈췄는데 바닥만 흐르지 않게)
-    if (this.sim.freezeT <= 0 && this.sim.state === 'play' && steps) {
-      this.bg.tilePositionY -= (SCROLL / this.bgScale) * steps;
-      if (this.sea) this.sea.tilePositionY -= SCROLL * steps;
-      for (const p of this.pfx) if (p.ground) p.fx.setPosition(p.fx.solid.x, p.fx.solid.y + SCROLL * steps);
-    }
-    this.tickFx(steps);
-    this.render();
-    this.pushHud();
+    this.paint(steps);
     if (this.sim.state !== 'play' && !this.ended) {
       this.ended = true;
       // 마지막 폭발이 보이게 조금 뒤에 결과
@@ -367,6 +410,140 @@ export class StageScene extends Phaser.Scene {
       });
     }
   }
+
+  /** 이번 그림: 바닥 흐르기 · 효과 · 판 · HUD (steps = 이번에 돈 스텝 수) */
+  private paint(steps: number) {
+    // 바닥은 판이 진행 중일 때만 흐른다 (끝난 뒤 결과까지 기다리는 동안 적은 멈췄는데 바닥만 흐르지 않게)
+    if (this.sim.freezeT <= 0 && this.sim.state === 'play' && steps) {
+      this.bg.tilePositionY -= (SCROLL / this.bgScale) * steps;
+      if (this.sea) this.sea.tilePositionY -= SCROLL * steps;
+      for (const p of this.pfx) if (p.ground) p.fx.setPosition(p.fx.solid.x, p.fx.solid.y + SCROLL * steps);
+    }
+    this.tickFx(steps);
+    this.render();
+    this.pushHud();
+  }
+
+  // ---------- 다시 보기 (기록되지 않는다) ----------
+  // 끝난 판의 입력 기록을 재생기(game/playback.ts)로 다시 돌려 그리기만 한다. 이 구역은 손 입력(input_) · 입력 기록(rec) ·
+  // 실제 판의 알림(this.hooks: over · clear · cut)을 쓰지 않고, Sim 을 직접 만들거나 돌리지도 않는다 (재생기의 open · advance · run 만).
+  // tests/replay-view.test.ts 가 이 구역을 훑어 확인한다 — 구역 머리글과 끝 표시를 바꾸지 말 것.
+
+  /**
+   * 다시 보기를 연다 (다 만들면 hooks.ready). 입력을 기록 중인 판 위에서는 열지 않는다 — false.
+   * 지금 판(끝난 판의 마지막 모습 · 타이틀 뒤의 판)은 간직했다가 stopPlayback 에서 그대로 되돌린다
+   */
+  startPlayback(play: Playback, hooks: PlaybackHooks): boolean {
+    if (this.rec || !this.sim) return false;
+    try { play.open(); } catch { return false; }
+    this.playKeep ??= { sim: this.sim, opts: this.simOpts, ended: this.ended };
+    this.play = play;
+    this.playHooks = hooks;
+    this.playNext = null; this.playWait = 0;
+    this.speed = 1;
+    this.stopMs = 0;
+    this.bombReq = false;
+    this.restartWith({ ...play.options(), stress: false }, false);
+    return true;
+  }
+
+  /** 다시 보기를 닫는다: 열기 전의 판 · 그 그림으로 되돌리고 멈춘 채 둔다 (남은 폭발 · 타이머는 장면을 다시 만들며 사라진다) */
+  stopPlayback() {
+    const keep = this.playKeep;
+    if (!this.play || !keep) return;
+    this.play = null;
+    this.playHooks = null;
+    this.playKeep = null;
+    this.playNext = null; this.playWait = 0;
+    this.speed = 1;
+    this.stopMs = 0; this.acc = 0;
+    this.paused = true;
+    this.wantPlay = false;
+    this.simOpts = keep.opts;
+    this.sim = keep.sim;
+    this.ended = keep.ended;
+    this.keepSim = true;
+    this.drag = null;
+    this.remake();
+  }
+
+  /** 다시 보기 한 프레임: 빠르기만큼 기록을 따라 돌리고 그린다 */
+  private playUpdate(time: number, delta: number) {
+    const play = this.play;
+    // 장면을 다시 만드는 중이면 (다음 스테이지 그림을 읽는 중) 다 만들 때까지 기다린다
+    if (!play || !this.made) return;
+    const dt = Math.min(delta, 100) * this.speed, cap = 4 * this.speed;
+    if (this.playNext) this.playWait -= dt;
+    // 타격감 멈춤 (화면만 — 그동안은 기록을 따라가지 않는다)
+    if (this.stopMs > 0) this.stopMs -= dt;
+    else {
+      this.acc += dt;
+      let steps = 0;
+      while (this.acc >= STEP_MS && steps < cap) {
+        this.acc -= STEP_MS; steps++;
+        // 잠깐 보여 주는 동안 (마지막 폭발 · 넘어가는 알림) 은 그리기만 한다
+        if (this.playNext) continue;
+        let r: PlayStep;
+        try { r = play.advance(); } catch { r = 'end'; }
+        if (r === 'end') { this.playAfter('end', 0); break; }
+        if (r === 'continue') { this.lastHud = ''; continue; }
+        for (const e of this.sim.events) this.onEvent(e);
+        this.strikes(time);
+        // 아케이드 스테이지를 깼다: 기록이 더 있으면 다음 스테이지로, 없으면 (여기서 끝낸 판 · 마지막 스테이지) 끝
+        if (r === 'stage') this.playAfter(play.more ? 'stage' : 'end', PLAY_NEXT_MS);
+        // 격추당했다 · 보스 러시가 끝났다: 기록이 더 있으면 이어하기, 없으면 끝
+        else if (this.sim.state !== 'play') this.playAfter(play.more ? 'continue' : 'end', this.sim.state === 'over' ? 900 : 300);
+        if (this.playNext || this.stopMs > 0) break;
+      }
+      if (steps >= cap || this.stopMs > 0) this.acc = 0;
+      this.paint(steps);
+    }
+    if (this.playNext && this.playWait <= 0) this.playTurn();
+  }
+
+  private playAfter(next: 'stage' | 'continue' | 'end', ms: number) {
+    this.playNext = next;
+    this.playWait = ms;
+  }
+
+  /** 잠깐 보여 준 뒤: 다음 스테이지 장면을 만들거나, 기록의 이어하기를 지나거나, 끝을 알린다 */
+  private playTurn() {
+    const play = this.play, hooks = this.playHooks, next = this.playNext;
+    this.playNext = null; this.playWait = 0;
+    if (!play || !hooks) return;
+    let ok = false;
+    try {
+      if (next === 'stage') { play.open(); ok = true; }
+      else if (next === 'continue') ok = play.advance() === 'continue';
+    } catch { ok = false; }
+    if (ok && next === 'stage') { this.restartWith({ ...play.options(), stress: false }, false); return; }
+    if (ok) { this.lastHud = ''; hooks.resumed(); return; }
+    this.setPaused(true);
+    hooks.end();
+  }
+
+  /**
+   * 다시 보기 '다음 스테이지로': 다음 스테이지 시작까지 화면 없이 돌린다. 한 번에 max 칸까지만 돌리고 (화면이 굳지 않게 나눠 부른다)
+   * 다 됐으면 true — 다음 스테이지 장면을 새로 만들었거나 (hooks.ready), 판이 끝나 hooks.end 를 불렀다
+   */
+  playSkip(max: number): boolean {
+    const play = this.play;
+    // 장면을 다시 만드는 중이면 (다음 스테이지가 곧 나온다) 아무것도 하지 않는다
+    if (!play || !this.made) return true;
+    if (this.playNext !== 'stage' && this.playNext !== 'end') {
+      this.playNext = null;
+      let r: 'stage' | 'end' | 'more';
+      try { r = play.run(max, true); } catch { r = 'end'; }
+      if (r === 'more') return false;
+      this.playAfter(r === 'stage' && play.more ? 'stage' : 'end', 0);
+    }
+    this.stopMs = 0; this.acc = 0;
+    // 판이 끝났으면 건너뛴 끝의 모습 한 장을 그리고 멈춘다 (자던 루프를 한 프레임 깨운다)
+    if (this.playNext === 'end') { this.wakeLoop(); this.paint(0); }
+    this.playTurn();
+    return true;
+  }
+  // ---------- 손 입력 ----------
 
   /** 이번 스텝 입력. 드래그 이동량은 첫 스텝에 모두 넣는다 */
   private input_(first: boolean): Input {
@@ -428,7 +605,7 @@ export class StageScene extends Phaser.Scene {
         }
       }
     }
-    if (n && time - this.lastStrike >= STRIKE_SFX_MS) { this.lastStrike = time; this.hooks.strike?.(boss); }
+    if (n && time - this.lastStrike >= STRIKE_SFX_MS) { this.lastStrike = time; this.show.strike?.(boss); }
   }
 
   private onEvent(e: SimEvent) {
@@ -527,7 +704,7 @@ export class StageScene extends Phaser.Scene {
         break;
       }
     }
-    this.hooks.event(e);
+    this.show.event(e);
   }
 
   private spawnFx(frame: string, x: number, y: number, s0: number, s1: number, life: number) {
@@ -575,7 +752,7 @@ export class StageScene extends Phaser.Scene {
     this.ship.setVisible(shown).setPosition(s.px, s.py + lunge).setRotation(this.tilt * 0.12).setScale(1 - Math.abs(this.tilt) * 0.14, 1).setAlpha(blink ? 0.35 : 1);
     this.flame.setVisible(shown).setPosition(s.px - this.tilt * 6, s.py + lunge + 56).setScale(1, 0.8 + ((s.frame >> 1) & 1) * 0.35).setAlpha(blink ? 0.35 : 1);
     this.dot.setVisible(!!this.drag && alive).setPosition(s.px, s.py);
-    this.hooks.ship?.(s.px, s.py + lunge, shown);
+    this.show.ship?.(s.px, s.py + lunge, shown);
     for (let i = 0; i < 2; i++) this.optImgs[i].setVisible(s.power >= 3 && alive).setPosition(s.opts[i].x, s.opts[i].y).setRotation(s.frame * 0.15).setScale(s.ship.option === 'cloud' ? 1.5 : 1);
     // 돌진 기운 · 방어막 (양털·흡수·자석·깃털 폭탄·황소 실드)
     if (DASH.has(act)) this.aura.setVisible(true).setPosition(s.px, s.py - 80).setScale((180 + s.act.cells * 40) / 116).setAlpha(0.8);
@@ -699,7 +876,7 @@ export class StageScene extends Phaser.Scene {
     const key = `${h.score}|${h.lives}|${h.bombs}|${h.power}|${h.coinChain}|${h.shield}|${bk}`;
     if (key === this.lastHud) return;
     this.lastHud = key;
-    this.hooks.hud(h);
+    this.show.hud(h);
   }
 }
 
