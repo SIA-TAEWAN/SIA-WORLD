@@ -88,7 +88,7 @@ function detail(u: number, tab = dTab): void {
     if (inTeam) { const t = s.team.map((x) => (x === u ? 0 : x)); if (!t.some(Boolean)) { G.d.sfx('ui_deny'); return showToast('팀에 한 명은 있어야 해요'); } void setTeam(t).then(() => detail(u)); }
     else { putInTeam(ch); closePop(); }
   });
-  $('#lock', p).onclick = async () => { if (await call('lock', [u])) { G.d.sfx('ui_toggle'); showToast(charOf(G.s, u)?.lk ? '잠갔어요 · 재료나 내보내기에 안 쓰여요' : '잠금을 풀었어요'); detail(u); } };
+  $('#lock', p).onclick = async () => { if (await call('lock', [u])) { G.d.sfx('ui_toggle', charOf(G.s, u)?.lk ? 1 : 0.84); showToast(charOf(G.s, u)?.lk ? '잠갔어요 · 재료나 내보내기에 안 쓰여요' : '잠금을 풀었어요'); detail(u); } };
 }
 function material(ch: Char, list: Char[], action: 'fuse' | 'trans'): void {
   // 덜 키운 것부터 보여 준다
@@ -140,7 +140,7 @@ function gearDetail(gu: number): void {
   if (st) st.onclick = () => void enh(0);
   const mt = p.querySelector<HTMLElement>('#mat');
   if (mt && same) mt.onclick = () => void enh(same.u);
-  $('#lock', p).onclick = async () => { if (await call('glock', [gu])) { G.d.sfx('ui_toggle'); gearDetail(gu); } };
+  $('#lock', p).onclick = async () => { if (await call('glock', [gu])) { G.d.sfx('ui_toggle', g.lk ? 0.84 : 1); gearDetail(gu); } };
 }
 function presets(): void {
   const s = G.s;

@@ -235,7 +235,7 @@ export async function reveal(pulls: Pull[], head = '뽑기 결과'): Promise<voi
       <button class="btn gold big" data-close type="button">확인</button><button class="mini" id="skipAll" type="button" aria-pressed="${SETTINGS.skipGacha}">${label()}</button>`, { lock: true, closed: ok, tint: 'purple' });
     // 소리: 카드마다 한 번, 끝에 가장 높은 등급의 소리 (전설을 이미 크게 보여 줬으면 한 단계 낮춰서)
     gachaSfx(pulls.length, best >= 2 && !spots.length ? 'gacha_legend' : best >= 2 || pulls.some((p) => p.c && CHAR[p.c].grade === 1) ? 'gacha_hero' : best ? 'gacha_rare' : 'gacha_common', skip(), () => el.isConnected);
-    $('#skipAll', el).onclick = () => { G.d.sfx('ui_toggle'); setSetting('skipGacha', !SETTINGS.skipGacha); $('#skipAll', el).innerHTML = label(); $('#skipAll', el).setAttribute('aria-pressed', String(SETTINGS.skipGacha)); el.querySelector('.reveal')!.classList.add('now'); };
+    $('#skipAll', el).onclick = () => { G.d.sfx('ui_toggle', SETTINGS.skipGacha ? 0.84 : 1); setSetting('skipGacha', !SETTINGS.skipGacha); $('#skipAll', el).innerHTML = label(); $('#skipAll', el).setAttribute('aria-pressed', String(SETTINGS.skipGacha)); el.querySelector('.reveal')!.classList.add('now'); };
   });
 }
 /** 뽑기 확률 화면 (PRD '편의 기능'): 등급과 항목마다의 확률 · 천장 · 픽업. 숫자는 규칙(K)에서 그대로 계산한다. 같은 확률인 것끼리 묶어 '하나에 x%' 로 적는다 */

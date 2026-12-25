@@ -6,7 +6,7 @@ This file holds what is specific to this game. The repository-wide rules are in 
 
 An online RPG in landscape (party hunting, duels, guilds). The game itself is **not in this repository**: it is the Godot web export of the private `elemental-knights` repository, which has its own Supabase project and battle server. This package is only the page that signs the player in, downloads the game files and starts the engine.
 
-Lobby: game id `knights`, group 엘리멘탈 (together with 엘리멘탈 나이츠 키우기 `idle`, 엘리멘탈 듀얼 `hduel` and 해피소환사 `hsummon`). It used to be a one-game group that opened straight from the lobby card.
+Lobby: game id `knights`, group 엘리멘탈 (together with 엘리멘탈 나이츠 키우기 `idle`, 엘리멘탈 듀얼 `hduel` and 엘리멘탈 소환사 `hsummon`). It used to be a one-game group that opened straight from the lobby card.
 
 ## Folder map
 

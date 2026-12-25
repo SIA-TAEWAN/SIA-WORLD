@@ -170,7 +170,7 @@ function settings(): void {
     ${row('skipGacha', 'gacha', '뽑기 연출 건너뛰기')}
     ${row('calm', 'auto', '움직임 줄이기', '흔들림 · 번쩍임 · 색종이를 빼요')}</div>`, { wide: true });
   $('#snd', p).onclick = () => G.d.openSound();
-  for (const b of p.querySelectorAll<HTMLElement>('[data-set]')) b.onclick = () => { const k = b.dataset.set as keyof Settings; setSetting(k, !SETTINGS[k]); G.d.sfx('ui_toggle'); settings(); };
+  for (const b of p.querySelectorAll<HTMLElement>('[data-set]')) b.onclick = () => { const k = b.dataset.set as keyof Settings; setSetting(k, !SETTINGS[k]); G.d.sfx('ui_toggle', SETTINGS[k] ? 1 : 0.84); settings(); };
 }
 
 export function drawMore(v: HTMLElement): void {

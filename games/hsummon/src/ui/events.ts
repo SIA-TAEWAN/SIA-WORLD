@@ -79,7 +79,7 @@ export function openEvents(): void {
   const p = pop(`${title('이벤트', 'box_legendary')}<div class="list">${rows.join('')}</div>
     <p class="hint">${ic('mail')}${EV.back.days}일 넘게 쉬다 돌아오면 우편으로 복귀 선물</p>`, { wide: true, tint: 'gold' });
   const open: Record<string, () => void> = { open: openDays, pulls: pullSteps, weekend, tower: towerRank };
-  for (const b of p.querySelectorAll<HTMLElement>('[data-ev]')) b.onclick = () => { G.d.sfx('button'); open[b.dataset.ev!]?.(); };
+  for (const b of p.querySelectorAll<HTMLElement>('[data-ev]')) b.onclick = () => open[b.dataset.ev!]?.();
 }
 
 /** 쿠폰 입력: 글자는 서버만 안다. 맞으면 보상이 우편함으로 온다 */

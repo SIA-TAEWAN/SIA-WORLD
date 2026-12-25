@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""해피소환사 효과음을 합성해서 public/sfx/*.mp3 로 만든다 (받아 오는 소리 없음 — 모두 여기서 계산한다).
+"""엘리멘탈 소환사 효과음을 합성해서 public/sfx/*.mp3 로 만든다 (받아 오는 소리 없음 — 모두 여기서 계산한다).
 
     py -3 scripts/make-sfx.py            # 모두 다시 만든다 + 검사표
     py -3 scripts/make-sfx.py star heal  # 고른 것만
     py -3 scripts/make-sfx.py --check    # 만들지 않고 있는 파일만 검사
+    py -3 scripts/make-sfx.py --file ../idle/public/sfx/hit.mp3   # 여기서 만들지 않은 파일을 같은 자로 잰다
 
 필요한 것: Python 3 + numpy, PATH 의 ffmpeg (mp3 로 묶고, 검사할 때 다시 푼다).
 
@@ -14,6 +15,7 @@
 """
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 import tempfile
@@ -26,7 +28,7 @@ SR = 44100
 OUT = Path(__file__).resolve().parent.parent / "public" / "sfx"
 MAX_BYTES = 40_000
 #: 종류마다의 최고 크기 (dBFS). 화면 소리가 가장 작다
-PEAK = {"ui": -10.0, "soft": -7.5, "reward": -6.0, "battle": -5.0, "big": -4.5}
+PEAK = {"tap": -12.0, "ui": -11.0, "soft": -7.5, "reward": -6.0, "battle": -5.0, "big": -4.5}
 
 # ───────────────────────── 기본 도구 ─────────────────────────
 _SEMI = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
@@ -234,41 +236,87 @@ def run(m: Mix, voice, notes, t0: float, step: float, gain: float = 1.0, **kw) -
         m.add(voice(n, **kw), t0 + i * step, gain)
 
 
-# ───────────────────────── 화면 (ui) ─────────────────────────
-def ui_open(rng):
-    m = Mix(0.3)
-    m.add(chime("G5", 0.2, 0.05), 0.0, 0.8).add(chime("C6", 0.22, 0.07), 0.055)
-    m.add(air(0.12, 3000, 7000, rng), 0.0, 0.05)
-    return reverb(m.buf, 0.08, 0.12)
+# ───────────────────────── 누르기 · 화면 (tap · ui) ─────────────────────────
+# 한 식구: 나무 실로폰 채를 톡 친 것 같은 둥근 '폭' (pok). 사인 하나가 아주 잠깐 음을 미끄러뜨리며 시작하고 (물방울 느낌),
+# 조용한 옥타브 위 배음과 금방 사라지는 어긋난 배음 (2.76배 — 나무 느낌) 이 얹힌다. 어택은 4–5ms 로 둥글게 (딱 소리 없음),
+# 몸통은 40–90ms, 5 kHz 위는 걸러 낸다. 음은 다장조 5음이라 다른 소리 · 연달아 누를 때와 어울린다.
+def adc(dur: float, attack: float, tau: float) -> np.ndarray:
+    """둥근 어택 (올림 코사인) + 지수 감쇠"""
+    t = tt(dur)
+    rise = np.where(t < attack, 0.5 - 0.5 * np.cos(np.pi * t / attack), 1.0)
+    return rise * np.exp(-np.maximum(t - attack, 0.0) / tau)
 
 
-def ui_close(rng):
-    m = Mix(0.28)
-    m.add(chime("C6", 0.18, 0.045), 0.0, 0.8).add(chime("G5", 0.2, 0.06), 0.05)
-    return reverb(m.buf, 0.06, 0.1)
+def pok(f, dur: float = 0.14, tau: float = 0.02, bend: float = 1.22, bend_t: float = 0.012, attack: float = 0.0045, p2: float = 0.16, wood: float = 0.06) -> np.ndarray:
+    """누르는 소리의 목소리. bend > 1 이면 위에서 내려앉고 ('폭'), < 1 이면 아래에서 올라온다 ('뽁')"""
+    f = hz(f)
+    fr = f * (1 + (bend - 1) * np.exp(-tt(dur) / bend_t))
+    out = osc(fr, dur) * adc(dur, attack, tau)
+    out += p2 * osc(2 * fr, dur) * adc(dur, attack, tau * 0.5)
+    out += wood * osc(2.76 * fr, dur) * adc(dur, attack, tau * 0.25)
+    return out / (1 + p2 + wood)
+
+
+def tap(rng):
+    """여느 버튼: 솔 음의 '폭' 하나"""
+    return pok("G5", 0.14, 0.02, 1.22)
+
+
+def tap_main(rng):
+    """금빛 큰 버튼 (전투 시작 · 받기 · 뽑기 · 확인): 낮고 도톰한 '폭' 에 이어 맑은 '딩' (도 → 솔 · 높은 도)"""
+    m = Mix(0.36)
+    m.add(pok("C5", 0.16, 0.03, 1.3, 0.014, p2=0.28, wood=0.08))
+    for n, g, tau in (("C6", 0.5, 0.07), ("G5", 0.3, 0.08)):
+        m.add(osc(hz(n), 0.28) * adc(0.28, 0.006, tau), 0.055, g)
+    return reverb(m.buf, 0.05, 0.1)
+
+
+def tap_back(rng):
+    """뒤로 · 나가기: 더 낮고 부드럽게, 미 음으로 내려앉는다"""
+    return lp(pok("E5", 0.18, 0.028, 1.34, 0.03, 0.006, p2=0.1, wood=0.02), 2500, 2)
+
+
+def tap_card(rng):
+    """카드 · 칸 · 스테이지 고르기: 가볍고 짧은 '틱' (높은 미)"""
+    return pok("E6", 0.1, 0.013, 1.12, 0.008, 0.005, p2=0.1, wood=0.04)
+
+
+def tap_num(rng):
+    """숫자 올리고 내리기 · 단계 · 배속: 아래에서 톡 올라오는 '뽁' (라)"""
+    return pok("A5", 0.11, 0.015, 0.8, 0.014, 0.004, p2=0.14, wood=0.05)
 
 
 def ui_tab(rng):
-    m = Mix(0.14)
-    m.add(pluck("E6", 0.12, 0.035)).add(click(rng, 2000, 6000, 0.004), 0.0, 0.12)
-    return m.buf
+    """탭 넘기기: 누르기보다 밝고 나무 느낌이 짙은 '톡' (높은 도)"""
+    return pok("C6", 0.16, 0.024, 1.1, 0.01, 0.0045, p2=0.2, wood=0.14)
 
 
 def ui_toggle(rng):
-    m = Mix(0.16)
-    d = 0.14
-    m.add(osc(glide(hz("A5"), hz("E6"), d, 0.35), d) * ad(d, 0.003, 0.035))
-    m.add(click(rng, 2500, 7000, 0.003), 0.0, 0.15)
+    """스위치: '또-독' 두 음이 올라간다 (미 → 라). 끌 때는 재생 속도를 낮춰 더 낮게 들린다"""
+    m = Mix(0.2)
+    m.add(pok("E5", 0.1, 0.014, 1.15), 0.0, 0.7).add(pok("A5", 0.14, 0.02, 1.15), 0.048)
     return m.buf
+
+
+def ui_open(rng):
+    """창이 뜬다: 솔 → 높은 도로 올라가는 두 '폭'"""
+    m = Mix(0.3)
+    m.add(pok("G5", 0.2, 0.04, 1.15, wood=0.04), 0.0, 0.7).add(pok("C6", 0.22, 0.055, 1.1, wood=0.04), 0.06)
+    return reverb(m.buf, 0.06, 0.1)
+
+
+def ui_close(rng):
+    """창이 닫힌다: 높은 도 → 솔로 내려가는 두 '폭', 조금 더 어둡게"""
+    m = Mix(0.28)
+    m.add(pok("C6", 0.18, 0.035, 1.1, wood=0.03), 0.0, 0.7).add(pok("G5", 0.2, 0.05, 1.15, wood=0.03), 0.055)
+    return lp(reverb(m.buf, 0.05, 0.1), 3000, 2)
 
 
 def ui_deny(rng):
     """안 돼요: 낮고 둥근 '둡-둡' (솔 → 미). 날카롭지 않게 1.8 kHz 위를 덜어 낸다"""
     m = Mix(0.36)
     for at, n in ((0.0, "G4"), (0.11, "E4")):
-        d = 0.2
-        f = hz(n) * (1 - 0.03 * tt(d) / d)
-        m.add(osc(f, d, "soft") * ad(d, 0.006, 0.055), at)
+        m.add(pok(n, 0.2, 0.055, 0.97, 0.08, 0.007, p2=0.3, wood=0.0), at)
     return lp(m.buf, 1800, 2)
 
 
@@ -703,7 +751,8 @@ def buy(rng):
 
 #: 이름 → (만드는 함수, 크기 종류, 길이 상한 초)
 SOUNDS = {
-    "ui_open": (ui_open, "ui", 0.3), "ui_close": (ui_close, "ui", 0.28), "ui_tab": (ui_tab, "ui", 0.14), "ui_toggle": (ui_toggle, "ui", 0.16), "ui_deny": (ui_deny, "ui", 0.36),
+    "tap": (tap, "tap", 0.14), "tap_main": (tap_main, "ui", 0.34), "tap_back": (tap_back, "tap", 0.18), "tap_card": (tap_card, "tap", 0.1), "tap_num": (tap_num, "tap", 0.11),
+    "ui_open": (ui_open, "ui", 0.3), "ui_close": (ui_close, "ui", 0.28), "ui_tab": (ui_tab, "ui", 0.16), "ui_toggle": (ui_toggle, "ui", 0.2), "ui_deny": (ui_deny, "ui", 0.36),
     "gacha_pull": (gacha_pull, "reward", 0.8), "gacha_flip": (gacha_flip, "soft", 0.2), "gacha_common": (gacha_common, "soft", 0.6), "gacha_rare": (gacha_rare, "reward", 0.8),
     "gacha_hero": (gacha_hero, "reward", 1.1), "gacha_legend": (gacha_legend, "big", 2.0), "gacha_result": (gacha_result, "soft", 0.6),
     "victory": (victory, "big", 1.3), "defeat": (defeat, "battle", 1.1), "star": (star, "reward", 0.4), "ult_cutin": (ult_cutin, "battle", 0.7), "ult_boss": (ult_boss, "battle", 0.85),
@@ -735,23 +784,78 @@ def decode(path: Path) -> np.ndarray:
     return np.frombuffer(raw, dtype="<i2").astype(float) / 32768
 
 
+def envelope(x: np.ndarray) -> np.ndarray:
+    """소리의 겉모양 (해석 신호의 크기) 을 1ms 로 고르게 한 것"""
+    n = len(x)
+    h = np.zeros(n)
+    h[0] = 1
+    h[1 : (n + 1) // 2] = 2
+    if n % 2 == 0:
+        h[n // 2] = 1
+    env = np.abs(np.fft.ifft(np.fft.fft(x) * h))
+    k = max(1, int(SR * 0.001))
+    return np.convolve(env, np.ones(k) / k, "same")
+
+
+def kweight(x: np.ndarray) -> np.ndarray:
+    """귀에 들리는 크기에 가깝게 (ITU-R BS.1770 의 K 가중을 흉내): 1.5 kHz 위를 +4 dB, 38 Hz 아래를 던다"""
+    return _spec_gain(x, lambda f: (1 + (10 ** (4 / 20) - 1) * f**2 / (f**2 + 1500.0**2)) / np.sqrt(1 + (38.0 / np.maximum(f, 1e-6)) ** 4))
+
+
 def measure(path: Path) -> dict:
-    """다시 풀어서 잰다: 길이 · 최고 크기 · 평균 크기 · 잘린 표본 · 소리의 무게중심 (Hz) · 맨 처음과 맨 끝 열두 표본의 크기 (틱 소리가 없는지)"""
+    """다시 풀어서 잰다: 길이 · 최고 크기 · 평균 크기 · 잘린 표본 · 소리의 무게중심 (Hz) · 맨 처음과 맨 끝 열두 표본의 크기 (틱 소리가 없는지)
+    · 어택 (첫 음의 겉모양이 10% → 90% 가 되는 시간, ms) · 몸통 (최고에서 -20 dB 안에 있는 길이, ms) · 꼬리 (최고에서 -40 dB 까지, ms)
+    · 5 kHz 위의 에너지 비율 (dB) · 들리는 크기 (K 가중, 가장 큰 0.1초의 평균 — 짧은 소리는 짧은 만큼 작게 잡힌다. LUFS 와 비슷한 눈금)"""
     x = decode(path)
     peak = float(np.max(np.abs(x)))
     spec = np.abs(np.fft.rfft(x)) ** 2
     f = np.fft.rfftfreq(len(x), 1 / SR)
     edge = 12
+    env = envelope(x)
+    top = float(np.max(env))
+    # 어택은 첫 음의 것: 처음 10% 를 넘은 뒤 30ms 안의 최고를 그 음의 꼭대기로 본다 (두 음짜리는 둘째 음이 더 클 수 있다)
+    i10 = int(np.argmax(env >= 0.1 * top))
+    first = float(np.max(env[i10 : i10 + int(SR * 0.03)]))
+    i90 = i10 + int(np.argmax(env[i10:] >= 0.9 * first))
+    in20 = np.nonzero(env >= top * 0.1)[0]
+    in40 = np.nonzero(env >= top * 0.01)[0]
+    k = kweight(x) ** 2
+    win = int(SR * 0.1)
+    best = float(np.max(np.convolve(k, np.ones(win), "full"))) / win
     return {
         "dur": len(x) / SR, "peak": 20 * np.log10(peak + 1e-12), "rms": 20 * np.log10(np.sqrt(np.mean(x**2)) + 1e-12),
         "clip": int(np.sum(np.abs(x) >= 0.999)), "centroid": float(np.sum(f * spec) / (np.sum(spec) + 1e-12)),
         "edge": 20 * np.log10(max(np.max(np.abs(x[:edge])), np.max(np.abs(x[-edge:]))) + 1e-12), "bytes": path.stat().st_size,
+        "attack": (i90 - i10) / SR * 1000, "body": (in20[-1] - in20[0]) / SR * 1000, "tail": (in40[-1] - int(np.argmax(env))) / SR * 1000,
+        "hi": 10 * np.log10(float(np.sum(spec[f >= 5000])) / (float(np.sum(spec)) + 1e-12) + 1e-12), "loud": 10 * np.log10(best + 1e-12) - 0.691,
     }
 
 
+def volumes() -> dict:
+    """src/sfx.ts 의 VOL (틀 때의 크기 0–1). 적지 않은 것은 0.5"""
+    try:
+        src = (OUT.parent.parent / "src" / "sfx.ts").read_text(encoding="utf-8")
+        body = re.search(r"const VOL[^=]*=\s*\{(.*?)\};", src, re.S).group(1)
+        return {k: float(v) for k, v in re.findall(r"(\w+):\s*([0-9.]+)", body)}
+    except (OSError, AttributeError):
+        return {}
+
+
+HEAD = f"{'name':<16} {'kind':<7} {'sec':>5} {'peak':>6} {'rms':>6} {'loud':>6} {'play':>6} {'cent':>6} {'>5k':>6} {'att':>5} {'body':>5} {'tail':>5} {'edge':>6} {'KB':>5}"
+
+
+def line(name: str, kind: str, s: dict, vol: float) -> str:
+    play = s["loud"] + 20 * np.log10(vol)
+    return (f"{name:<16} {kind:<7} {s['dur']:5.2f} {s['peak']:6.1f} {s['rms']:6.1f} {s['loud']:6.1f} {play:6.1f} {s['centroid']:6.0f} {s['hi']:6.1f} "
+            f"{s['attack']:5.1f} {s['body']:5.0f} {s['tail']:5.0f} {s['edge']:6.1f} {s['bytes'] / 1000:5.1f}")
+
+
 def check(names) -> bool:
+    """검사표. loud = 들리는 크기 (파일), play = 틀 때의 크기 (loud + VOL). att · body · tail 은 ms, >5k 는 5 kHz 위 에너지 (dB)"""
     ok = True
-    print(f"{'name':<16} {'kind':<7} {'sec':>5} {'peak':>6} {'rms':>6} {'cent':>6} {'edge':>6} {'KB':>5}")
+    vol = volumes()
+    play: dict[str, list[float]] = {}
+    print(HEAD)
     for name in names:
         kind = SOUNDS[name][1]
         path = OUT / f"{name}.mp3"
@@ -760,6 +864,8 @@ def check(names) -> bool:
             ok = False
             continue
         s = measure(path)
+        v = vol.get(name, 0.5)
+        play.setdefault(kind, []).append(s["loud"] + 20 * np.log10(v))
         bad = []
         if s["peak"] > -3.0:
             bad.append("too loud")
@@ -777,13 +883,45 @@ def check(names) -> bool:
             bad.append("click at edge")
         if s["bytes"] >= MAX_BYTES:
             bad.append("too big")
+        if kind in ("tap", "ui"):
+            # 누르는 소리: 딱 소리 없이 (어택 2ms 이상), 둥글게 (무게중심 350–2500 Hz), 5 kHz 위는 거의 없게
+            if s["attack"] < 2.0:
+                bad.append("attack too fast")
+            if not 350 <= s["centroid"] <= 2500:
+                bad.append("tap centroid")
+            if s["hi"] > -30:
+                bad.append("harsh >5k")
+        if kind == "tap" and not 30 <= s["body"] <= 100 and name != "tap_main":
+            bad.append("tap body")
         ok &= not bad
-        print(f"{name:<16} {kind:<7} {s['dur']:5.2f} {s['peak']:6.1f} {s['rms']:6.1f} {s['centroid']:6.0f} {s['edge']:6.1f} {s['bytes'] / 1000:5.1f}  {'  '.join(bad)}")
+        print(line(name, kind, s, v), "", "  ".join(bad))
+    # 종류끼리: 누르는 소리는 팡파르보다 뚜렷이 작아야 한다 (틀 때의 크기로)
+    if play.get("big") and (play.get("tap") or play.get("ui")):
+        quiet = max(play.get("tap", []) + play.get("ui", []))
+        gap = min(play["big"]) - quiet
+        print(f"loudest tap/ui {quiet:.1f}  quietest fanfare {min(play['big']):.1f}  gap {gap:.1f} dB")
+        if gap < 6:
+            print("tap/ui too close to fanfares")
+            ok = False
+    for kind, v in play.items():
+        print(f"  {kind:<7} play {min(v):6.1f} … {max(v):6.1f}  (n={len(v)})")
     return ok
+
+
+def files(paths) -> int:
+    """--file <mp3>…: 이 스크립트가 만들지 않은 파일을 같은 자로 잰다 (빌려 쓰는 소리와 견줄 때)"""
+    vol = volumes()
+    print(HEAD)
+    for p in paths:
+        path = Path(p)
+        print(line(path.stem, "file", measure(path), vol.get(path.stem, 0.5)))
+    return 0
 
 
 def main() -> int:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if "--file" in sys.argv:
+        return files(args)
     names = args or list(SOUNDS)
     for n in names:
         if n not in SOUNDS:
@@ -791,12 +929,14 @@ def main() -> int:
             return 2
     if "--check" not in sys.argv:
         OUT.mkdir(parents=True, exist_ok=True)
-        for i, name in enumerate(SOUNDS):
+        # 이름마다 정해진 씨앗: 다시 만들어도 같은 잡음 (누르는 소리 다섯은 잡음을 쓰지 않아 차례에서 뺀다 — 예전 소리의 씨앗이 그대로다)
+        seeded = [n for n in SOUNDS if SOUNDS[n][1] != "tap" and n != "tap_main"]
+        for name in SOUNDS:
             if name not in names:
                 continue
             make, kind, cap = SOUNDS[name]
-            # 이름마다 정해진 씨앗: 다시 만들어도 같은 잡음
-            encode(finish(make(np.random.default_rng(1000 + i)), PEAK[kind], cap), OUT / f"{name}.mp3")
+            seed = 1000 + seeded.index(name) if name in seeded else 900
+            encode(finish(make(np.random.default_rng(seed)), PEAK[kind], cap, 5000.0 if kind in ("tap", "ui") else 11000.0), OUT / f"{name}.mp3")
     good = check(names)
     print("OK" if good else "FAILED", f"({len(names)} sounds, {sum((OUT / f'{n}.mp3').stat().st_size for n in names if (OUT / f'{n}.mp3').exists()) / 1000:.0f} KB)")
     return 0 if good else 1

@@ -10,7 +10,7 @@ const url = (g: Record<string, string>): Record<string, string> =>
   Object.fromEntries(Object.entries(g).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1).replace(/\.(webp|png)$/, ''), v]));
 /**
  * 뼈대 그림: 원작 네 기사(키우기 것) + 새 기사 여섯(public/art/rigs, scripts/make-rigs.py).
- * 키우기 것은 아래 KNIGHT 가 쓰는 여덟 장만 가져온다 (fire · water_f · wind · earth 와 그 _3). 해피소환사도 이 목록을 쓴다 — KNIGHT 를 바꾸면 여기도
+ * 키우기 것은 아래 KNIGHT 가 쓰는 여덟 장만 가져온다 (fire · water_f · wind · earth 와 그 _3). 엘리멘탈 소환사도 이 목록을 쓴다 — KNIGHT 를 바꾸면 여기도
  */
 export const RIG_URL = {
   ...url(import.meta.glob('../../../idle/public/art/rigs/{fire,water_f,wind,earth}{,_3}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>),

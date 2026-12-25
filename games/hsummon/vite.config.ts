@@ -25,7 +25,7 @@ const TYPES: Record<string, string> = {
 };
 
 /**
- * 개발 서버를 배포와 같은 모양으로: 해피소환사는 /games/hsummon/, 나머지 주소(/index.html, /shared/...)는
+ * 개발 서버를 배포와 같은 모양으로: 엘리멘탈 소환사는 /games/hsummon/, 나머지 주소(/index.html, /shared/...)는
  * HAPPY WORLD 최상위 파일을 그대로 보낸다. 그래서 로그인 화면·공통 모듈이 개발 중에도 똑같이 동작한다.
  */
 function siaWorldDev(): Plugin {
@@ -65,11 +65,11 @@ function fixedPublic(): Plugin {
     generateBundle() {
       for (const f of FIXED_PUBLIC) this.emitFile({ type: 'asset', fileName: f, source: readFileSync(resolve(root, 'public', f)) });
     },
-    // 굵은 글꼴은 첫 화면이 기다리는 것 (main.ts) → 스크립트와 나란히 받게 미리 알린다
+    // 주아 (게임 글의 글자만 담은 파일) 는 첫 화면이 기다리는 것 (main.ts) → 스크립트와 나란히 받게 미리 알린다
     transformIndexHtml: {
       order: 'post',
       handler(_html, ctx) {
-        const font = Object.keys(ctx.bundle ?? {}).find((f) => /Pretendard-Bold-[\w-]+\.woff2$/.test(f));
+        const font = Object.keys(ctx.bundle ?? {}).find((f) => /Jua-core-[\w-]+\.woff2$/.test(f));
         return font ? [{ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: './' + font, crossorigin: '' }, injectTo: 'head' }] : [];
       },
     },
