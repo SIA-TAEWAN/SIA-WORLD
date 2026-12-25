@@ -419,7 +419,7 @@ class BattleScene extends Phaser.Scene {
         case 'dot': if (v) { this.hooks.sfx('dot'); v.hp = e.hp; v.draw(); this.num(v.root.x, v.root.y - v.h * 0.7, String(e.dmg), DOT_COLOR[e.k] ?? '#c88bff', Math.max(12, v.h * 0.16)); } await this.wait(160); break;
         case 'heal': if (v) { this.hooks.sfx('heal'); v.hp = e.hp; v.draw(); this.fx('water_heal', v.root.x, v.root.y - v.h * 0.5, v.h * 1.3, null, 500, false); this.num(v.root.x, v.root.y - v.h * 0.7, '+' + e.v, '#8dffa8', Math.max(13, v.h * 0.18)); } await this.wait(next && next.t === 'heal' ? 30 : 200); break;
         case 'shield': if (v) { this.hooks.sfx('shield'); v.sh = e.sh; v.draw(); this.fx('earth_shield', v.root.x, v.root.y - v.h * 0.5, v.h * 1.3, 0x9fe6ff, 500); } await this.wait(next && next.t === 'shield' ? 30 : 200); break;
-        case 'st': if (v) { const x = SAY2[e.k]; v.say(x ? x[0] : ST_NAME[e.k] ?? e.k, x ? x[1] : ST_COLOR[e.k] ?? '#ffffff'); this.hooks.sfx((x ? x[2] : ST_GOOD.has(e.k)) ? 'buff' : 'debuff'); } await this.wait(next && next.t === 'st' ? 20 : 120); break;
+        case 'st': if (v) { const x = SAY2[e.k]; v.say(x ? x[0] : ST_NAME[e.k] ?? e.k, x ? x[1] : ST_COLOR[e.k] ?? '#ffffff'); this.hooks.sfx(e.k === 'enrage' ? 'boss_charge' : (x ? x[2] : ST_GOOD.has(e.k)) ? 'buff' : 'debuff'); } await this.wait(next && next.t === 'st' ? 20 : 120); break;
         case 'die': {
           if (v) {
             v.hp = 0; v.die();
