@@ -1,5 +1,6 @@
 import { RuleError, cleanState, newState, runAction, type ActionId, type Grant, type HsState } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { cleanCfg, couponCode, type EvCfg } from '../../../../supabase/functions/_shared/hsummon/events.ts';
+import { tierOf } from '../../../../supabase/functions/_shared/hsummon/arena.ts';
 import { LOCAL_MODE, params } from './local';
 import { worldSupabase } from './world';
 
@@ -63,6 +64,8 @@ async function createSupabaseApi(): Promise<HsApi> {
  *   &stone=200 강화석 · &tower=4 탑 최고 층 (다음이 5층 보스, 9 면 10층 특별 규칙) · &dup=1 가진 캐릭터마다 한 명 더 (초월 재료 — &level=80 과 함께)
  *   &gear=1 장비 24종 하나씩 · &plus=4 가진 장비 모두 +4 (한 번 더 강화하면 끝) · &badlog=1 전투 결과를 틀린 기록으로 보낸다 ('기록 오류' 창)
  *   이벤트 기간 (서버에서는 관리자 설정): &evopen=-2d 오픈 출석이 이틀 전에 시작 (2d = 이틀 뒤 시작) · &evpulls=-1d 누적 뽑기가 하루 전에 시작해 7일 동안 · off 로 끔
+ *   아레나 (상대는 모두 연습 상대 · 주간 정산은 주가 바뀔 때 기기에서): &arena=1500 들어온 것으로 하고 그 점수로 (2-10 을 깨야 열린다 — &clear=20 과 함께)
+ *     &arused=5 오늘 입장을 그만큼 쓴 것으로 · &arcoin=2000 아레나 코인 · &arwin=19 이번 주 승리 수 (싸운 횟수도) · &arlog=1 방어 기록 세 줄
  *   쿠폰 (서버에서는 표 hsummon_coupons — 여기 것은 이 테스트 모드에만 있다): LOCAL-TEST 되는 것 · LOCAL-OLD 기간이 지난 것
  */
 const LOCAL_COUPONS: Record<string, { title: string; reward: Record<string, number>; expired?: boolean }> = {
@@ -94,6 +97,11 @@ function createLocalApi(): HsApi {
   if (params.has('tower')) state.tower.best = Math.max(state.tower.best, Math.min(999, n('tower')));
   for (let i = 0; i < Math.min(70, n('clear')); i++) state.stars[i] = 3;
   for (let i = 0; i < Math.min(70, n('hclear')); i++) state.hstars[i] = 3;
+  if (params.has('arena')) { state.ar.on = 1; state.ar.r = Math.min(9999, Math.max(0, n('arena'))); state.ar.top = Math.max(state.ar.top, tierOf(state.ar.r)); state.ar.opp = []; }
+  if (params.has('arused')) state.ar.used = Math.max(0, n('arused'));
+  state.ar.ac += n('arcoin');
+  if (params.has('arwin')) { state.ar.ww = Math.max(0, n('arwin')); state.ar.wf = Math.max(state.ar.wf, state.ar.ww); }
+  if (params.get('arlog') === '1') state.ar.log = [{ i: 3, n: '새벽의 용병', r: state.ar.r + 30, win: true, d: -5, at: now() - 12 * 60_000 }, { i: 2, n: '숲속의 사냥꾼', r: state.ar.r - 20, win: false, d: 0, at: now() - 3 * 3_600_000 }, { i: 1, n: '변방의 검사', r: state.ar.r + 90, win: true, d: -7, at: now() - 26 * 3_600_000 }];
   // 이벤트 기간: 주소 옵션이 있으면 그때의 시각 기준으로 정해 저장해 둔다 (다시 불러와도 같은 이벤트)
   let ev: EvCfg = cleanCfg(null);
   try { if (!reset) ev = cleanCfg(JSON.parse(localStorage.getItem(KEY + ':ev') ?? 'null')); } catch { /* 기본값 */ }

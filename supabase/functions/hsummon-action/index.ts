@@ -2,7 +2,7 @@
  * hsummon-action: 엘리멘탈 소환사의 동작 하나를 서버 시각 · 서버 난수로 처리한다 (*_hsummon.sql).
  * 입력 { action, args } (사용자 JWT 로 호출). 규칙은 _shared/hsummon/rules.ts — 화면 · 테스트 모드와 같은 코드 한 벌.
  *
- *   hsummon_load(user) → 규칙(runAction) → hsummon_commit(user, version, state, spend, took)
+ *   hsummon_load(user) → 규칙(runAction) → hsummon_commit_ar(user, version, state, spend, took, ar)  (= hsummon_commit + 아레나)
  *   version 이 그사이 바뀌었으면(다른 탭 · 동시에 누름) 처음부터 다시 (최대 4번)
  *
  * 출력 { state, now, out, sia }: now = 서버 시각(ms), out = 이번 동작의 결과(뽑은 것 · 보상), sia = 지갑의 해피코인.
@@ -12,6 +12,10 @@
  * 이벤트 (*_hsummon_events.sql): hsummon_load 가 주는 기간 설정(ev)을 규칙에 넘기고, 규칙이 상태(evc)에 적는다.
  * 쿠폰('coupon', args[0] = 글자): hsummon_coupon_redeem 이 글자 · 기간 · 한 번만 · 전체 횟수 · 틀린 입력 제한을 확인하고 서버 우편을 넣는다.
  *   그 뒤 여느 동작처럼 읽기 → 규칙 → 저장을 돌면 우편이 게임 우편함에 들어간다 (저장이 실패해도 우편은 남아 다음 읽기에 온다 — 두 번은 없다).
+ *
+ * 아레나 (*_hsummon_arena.sql, 규칙 _shared/hsummon/arena.ts): hsummon_load 가 주는 ar(켜짐 · 내 점수 · 방어 기록)을 규칙에 넘긴다.
+ *   상대 찾기(arFind)는 hsummon_arena_pool 의 후보를, 순위(arRank)는 hsummon_arena_rank 를 더해 넘긴다 — 둘 다 읽기만 한다.
+ *   저장은 hsummon_commit_ar: hsummon_commit 과 같은 트랜잭션에서 방어 팀 스냅숏을 옮겨 적고, 규칙이 돌려준 한 판의 결과(r.ar)만큼 점수를 바꾼다.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { RuleError, cleanState, isAction, newState, runAction } from '../_shared/hsummon/rules.ts';
@@ -71,21 +75,35 @@ Deno.serve(async (req) => {
       if (!Number.isSafeInteger(now)) throw new Error('bad load');
       const sia = Number(loaded?.sia) || 0;
 
+      // 아레나: 읽기 전용 자료를 더한다 (꺼져 있으면 규칙이 'arena off' 로 거절하므로 부르지 않는다)
+      const ar: Record<string, unknown> = loaded.ar && typeof loaded.ar === 'object' ? { ...loaded.ar } : { on: true, rating: null, log: [] };
+      if (ar.on !== false && (action === 'arFind' || action === 'arRank')) {
+        const fn = action === 'arFind' ? 'hsummon_arena_pool' : 'hsummon_arena_rank';
+        const { data: more, error: moreErr } = await sb.rpc(fn, { p_user: userId });
+        if (moreErr) {
+          if (moreErr.message === 'need login') return json({ error: 'need login' }, 401);
+          if (moreErr.message === 'game closed') return json({ error: 'game closed' }, 400);
+          throw new Error(moreErr.message);
+        }
+        if (action === 'arFind') ar.pool = more; else ar.rank = more;
+      }
+
       let r;
       try {
         const before = loaded.state ? cleanState(loaded.state, now) : newState(now);
-        r = runAction(before, action, args, { now, rnd, sia, inbox: Array.isArray(loaded.inbox) ? loaded.inbox : [], ev: loaded.ev ?? null });
+        r = runAction(before, action, args, { now, rnd, sia, inbox: Array.isArray(loaded.inbox) ? loaded.inbox : [], ev: loaded.ev ?? null, ar });
       } catch (e) {
         if (e instanceof RuleError) return json({ error: e.message }, 400);
         throw e;
       }
 
-      const { data: saved, error: saveErr } = await sb.rpc('hsummon_commit', {
+      const { data: saved, error: saveErr } = await sb.rpc('hsummon_commit_ar', {
         p_user: userId,
         p_version: loaded.version,
         p_state: r.state,
         p_spend: r.spend,
         p_took: r.took,
+        p_ar: r.ar ?? null,
       });
       if (saveErr) {
         if (saveErr.message === 'conflict') { await pause(attempt); continue; }

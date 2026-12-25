@@ -15,6 +15,7 @@ import { bindTapSpark, confetti, roll, shakeApp } from './fx';
 import { gachaSfx } from '../sfx';
 import { bindBattle, fight, inBattle, playStory } from './fight';
 import { drawTeam } from './team';
+import { arenaEnter, arenaForfeit, drawArena } from './arena';
 import { drawMore, openAttend, openMail } from './more';
 
 export { showToast };
@@ -47,6 +48,7 @@ function drawTop(): void {
   const d = dots(s, G.d.api.now());
   $('#mailBtn .dot').classList.toggle('hidden', !d.mail);
   $('#attendBtn .dot').classList.toggle('hidden', !d.attend);
+  $('#tabAdv .dot').classList.toggle('hidden', !d.arena);
   $('#tabTeam .dot').classList.toggle('hidden', !d.fuse);
   $('#tabGacha .dot').classList.toggle('hidden', !d.pick);
   $('#tabMore .dot').classList.toggle('hidden', !(d.mission || d.ach || d.dex || d.pass || d.newbie || d.event));
@@ -140,9 +142,10 @@ const DG_REW = (): string[][] => [[CUR.gold.img], [CUR.exp.img], [CUR.stone.img,
 const lockIc = (): string => `<img class="lockic" alt="잠김" src="${icon('lock')}" />`;
 function drawAdv(v: HTMLElement): void {
   const s = G.s, t = G.d.api.now();
-  const tabs = seg('adv', [['stage', '스테이지', 'dungeon'], ['tower', '탑', 'tower'], ['dg', '던전', 'party']], advTab);
+  const tabs = seg('adv', [['stage', '스테이지', 'dungeon'], ['tower', '탑', 'tower'], ['dg', '던전', 'party'], ['arena', '아레나', 'trophy']], advTab).replace('data-adv="arena">', 'data-adv="arena">' + (dots(s, t).arena ? '<i class="dot"></i>' : ''));
   const open = (i: number): boolean => stageOpen(s, i);
-  if (advTab === 'tower') {
+  if (advTab === 'arena') drawArena(v, tabs);
+  else if (advTab === 'tower') {
     const tOpen = towerOpen(s);
     const rule = towerRule(s.tower.best + 1);
     v.innerHTML = `${tabs}<div class="hero tower" style="background-image:url('${UI.tbanner ?? bgOf('tower', 1).far}')"><img alt="" src="${icon('tower')}" /><b>끝없는 탑</b><span class="floor"><b>${s.tower.best + 1}</b>층</span></div>
@@ -201,7 +204,7 @@ function drawAdv(v: HTMLElement): void {
     for (const b of v.querySelectorAll<HTMLElement>('[data-st]')) b.onclick = () => prep('stage', Number(b.dataset.st), hard ? 1 : 0);
     onSeg(v, 'df', (id) => { diff = id; draw(); });
   }
-  onSeg(v, 'adv', (id) => { advTab = id; v.scrollTop = 0; draw(); });
+  onSeg(v, 'adv', (id) => { advTab = id; v.scrollTop = 0; draw(); if (id === 'arena') arenaEnter(); });
 }
 
 // ───── 뽑기 ─────
@@ -407,7 +410,9 @@ export function startUi(deps: Deps): void {
   if (!G.s.starter) starterPop();
   else if (G.s.run) {
     const run = G.s.run;
-    void confirmPop('하던 전투가 있어요', '<p>처음부터 이어서 할까요?</p>', '이어서 하기').then((yes) => { if (yes) void fight(run.k, run.id, run.tier, true); else void call('quit', [], true); });
+    // 아레나는 이어서 하지 못한다: 같은 씨앗의 판을 처음부터 다시 해 볼 수 있으면 질 것 같을 때마다 나갔다 들어오게 된다 → 나간 것과 같이 패배
+    if (run.k === 'arena') void call('quit', [], true).then((r) => arenaForfeit(r?.out));
+    else void confirmPop('하던 전투가 있어요', '<p>처음부터 이어서 할까요?</p>', '이어서 하기').then((yes) => { if (yes) void fight(run.k, run.id, run.tier, true); else void call('quit', [], true); });
   } else if (dots(G.s, G.d.api.now()).attend) openAttend();
   void playStory;
 }

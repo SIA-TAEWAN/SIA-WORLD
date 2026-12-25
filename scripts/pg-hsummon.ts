@@ -6,6 +6,8 @@
  *   - 탑 최고 층 · 이번 주 오른 층이 랭킹에 (관리자 제외), 주간 정산은 한 번만 · 보상은 서버 우편 → 게임 우편으로 한 번만
  *   - 이벤트 (*_hsummon_events.sql): 기간 설정(관리자만) → 규칙, 쿠폰(한 번만 · 기간 · 전체 횟수 · 틀린 입력 제한 · 기기는 못 본다),
  *     늦은 정산(주마다 한 번) · 관리자 제외, 복귀 선물은 한 번만, SQL 에 옮겨 적은 숫자가 규칙(events.ts)과 같은지
+ *   - 아레나 (*_hsummon_arena.sql): 기기는 표 · 함수를 못 건드린다, 상대 후보에는 공개 스냅숏만, 점수는 한 판의 결과로만 바뀐다 (상태를 고쳐도 · 같은 결과를
+ *     두 번 보내도 · 범위 밖의 값을 보내도 안 된다), 방어로 잃는 점수의 하루 상한, 순위(관리자 제외), 주간 정산은 한 번만 · 우편으로, 켜기 · 끄기는 관리자만
  *
  *   node --experimental-strip-types scripts/pg-hsummon.ts <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)
@@ -81,6 +83,7 @@ import { K, weekOf, dayOf } from '../supabase/functions/_shared/hsummon/data.ts'
 import { EV, couponCode, openEnd, towerPrize } from '../supabase/functions/_shared/hsummon/events.ts';
 import { autoPlay } from '../supabase/functions/_shared/hsummon/battle.ts';
 import { cleanState, fightOf, newState, runAction, type ActionId, type HsState } from '../supabase/functions/_shared/hsummon/rules.ts';
+import { AR, softReset, tierOf, weekReward } from '../supabase/functions/_shared/hsummon/arena.ts';
 
 /** service_role 로 부른다 (Edge Function 처럼) */
 async function svc(sql: string, params: unknown[] = []): Promise<any> {
@@ -100,8 +103,11 @@ async function step(u: string, action: ActionId, args: unknown[] = [], at?: numb
   const loaded = await svc('select public.hsummon_load($1) r', [u]);
   const now = at ?? Number(loaded.now);
   const before = loaded.state ? cleanState(loaded.state, now) : newState(now);
-  const r = runAction(before, action, args, { now, rnd, sia: Number(loaded.sia), inbox: loaded.inbox, ev: loaded.ev ?? null });
-  const saved = await svc('select public.hsummon_commit($1, $2, $3, $4, $5) r', [u, loaded.version, JSON.stringify(r.state), r.spend, r.took]);
+  const ar = { ...loaded.ar };
+  if (ar.on !== false && action === 'arFind') ar.pool = await svc('select public.hsummon_arena_pool($1) r', [u]);
+  if (ar.on !== false && action === 'arRank') ar.rank = await svc('select public.hsummon_arena_rank($1) r', [u]);
+  const r = runAction(before, action, args, { now, rnd, sia: Number(loaded.sia), inbox: loaded.inbox, ev: loaded.ev ?? null, ar });
+  const saved = await svc('select public.hsummon_commit_ar($1, $2, $3, $4, $5, $6) r', [u, loaded.version, JSON.stringify(r.state), r.spend, r.took, r.ar ? JSON.stringify(r.ar) : null]);
   return { state: r.state, out: r.out, sia: saved.sia, version: saved.version };
 }
 /** 상태를 손으로 고쳐 저장 (탑을 여는 등 준비용) */
@@ -390,6 +396,256 @@ ok(Number(await one(`select count(*)::int r from public.hsummon_grants where use
   ok(needLogin === calls.length && notAdmin === calls.length, `로그인 정보가 없으면 need login, 관리자가 아니면 not admin (${needLogin} · ${notAdmin})`);
   ok(Number(await one("select count(*)::int r from public.hsummon_coupons where code = 'ANON-TEST-0001'")) === 0
     && (await as(boss, 'select public.admin_hsummon_coupons() r')).some((c: Row) => c.code === code && Date.parse(c.expiresAt) > Date.now()), '거절된 호출은 아무것도 바꾸지 않는다');
+}
+
+// ---------- 아레나 (*_hsummon_arena.sql) ----------
+{
+  const p1 = await signUp('arenaone');
+  const p2 = await signUp('arenatwo');
+  const rating = async (u: string) => Number(await one('select rating r from public.hsummon_arena where user_id = $1', [u]));
+  const row = async (u: string): Promise<Row> => ((await db.query('select * from public.hsummon_arena where user_id = $1', [u])).rows as Row[])[0];
+  /** 한 판의 결과만 바로 넣는다 (규칙을 거치지 않고 SQL 의 확인을 본다) */
+  const op = async (u: string, f: unknown, version?: number) => {
+    const loaded = await svc('select public.hsummon_load($1) r', [u]);
+    return svc('select public.hsummon_commit_ar($1, $2, $3, 0, $4, $5) r', [u, version ?? loaded.version, JSON.stringify(cleanState(loaded.state, Number(loaded.now))), [], JSON.stringify({ f })]);
+  };
+  /** 칸의 순서와 상관없이 견준다 (jsonb 는 칸을 다시 늘어놓는다) */
+  const J = (v: unknown): string => JSON.stringify(v && typeof v === 'object' ? Object.fromEntries(Object.entries(v as object).sort(([x], [y]) => (x < y ? -1 : 1))) : v);
+  const opErr = (u: string, f: unknown, version?: number) => op(u, f, version).then(() => '', (e) => (e as Error).message);
+  const ready = async (u: string, lv: number) => {
+    if (!(await svc('select public.hsummon_load($1) r', [u])).state?.starter) await step(u, 'starter', ['k_fire']);
+    await patch(u, (s) => {
+      s.stars = s.stars.map((x, i) => (i < AR.open ? 3 : x));
+      s.chars = ['k_fire', 'k_water', 'k_wind', 'k_earth'].map((c, i) => ({ u: 500 + i, c, st: lv > 60 ? 4 : 3, lv, tr: 0, lk: 0, g: [0, 0, 0] }));
+      s.nid = 600; s.team = [500, 501, 502, 503];
+    });
+  };
+
+  // 권한
+  for (const q of [`select public.hsummon_arena_pool('${p1}') r`, `select public.hsummon_arena_rank('${p1}') r`, `select public.hsummon_commit_ar('${p1}', 0, '{}'::jsonb, 0, '{}', null) r`,
+    'select public._hsummon_arena_settle_due() r', `select public._hsummon_arena_ctx('${p1}') r`, 'select public._hsummon_arena_on() r', 'select count(*) r from public.hsummon_arena', 'select count(*) r from public.hsummon_arena_log',
+    'select count(*) r from public.hsummon_arena_weeks_done', `update public.hsummon_arena set rating = 9999 where user_id = '${p1}' returning 1 r`, `insert into public.hsummon_arena (user_id, rating) values ('${p1}', 9999) returning 1 r`]) {
+    ok(/permission denied/.test(await err(p1, q)), `아레나: 기기는 못 부른다: ${q.slice(0, 50)}`);
+  }
+  await db.exec('set role anon');
+  const anonView = await db.query('select count(*)::int r from public.hsummon_arena_ranking').then((x: any) => x.rows[0].r, (e: Error) => e.message);
+  const anonTable = await db.query('select count(*)::int r from public.hsummon_arena').then(() => '', (e: Error) => e.message);
+  await db.exec('reset role');
+  ok(anonView === 0 && /permission denied/.test(anonTable), '아레나: 순위 뷰는 누구나 읽고, 표는 못 읽는다');
+  ok(((await db.query(`select string_agg(column_name, ',' order by ordinal_position) r from information_schema.columns where table_name = 'hsummon_arena_ranking'`)).rows as Row[])[0].r === 'user_id,nickname,rating,tier,wins,team,achieved_at,place,total', '순위 뷰에 나가는 것: 이름 · 점수 · 티어 · 승리 · 방어 팀의 캐릭터와 단계뿐');
+
+  // 옮겨 적은 숫자
+  {
+    let same = true;
+    for (const x of [0, 999, 1099, 1100, 1299, 1300, 1499, 1500, 1699, 1700, 1899, 1900, 5000, 9999]) {
+      if (Number(await one('select public._hsummon_arena_tier($1) r', [x])) !== tierOf(x)) same = false;
+      if (Number(await one('select public._hsummon_arena_soft($1) r', [x])) !== softReset(x)) same = false;
+    }
+    ok(same, 'SQL 의 티어 · 정산 뒤 점수 = 규칙의 tierOf · softReset');
+    let rew = true;
+    for (let t = 0; t < AR.tiers.length; t++) for (let pl = 0; pl <= 11; pl++) {
+      if (J(await one('select public._hsummon_arena_week_reward($1, $2) r', [t, pl])) !== J(weekReward(t, pl))) rew = false;
+    }
+    ok(rew, 'SQL 의 주간 보상 = 규칙의 weekReward (티어 6 × 순위 0 ~ 11)');
+    ok(String(await one('select public._hsummon_arena_tier_name(3) r')) === AR.tiers[3].n && String(await one('select public._hsummon_arena_tier_name(5) r')) === AR.tiers[5].n, 'SQL 의 티어 이름 = 규칙');
+    const nowMs = Number((await svc('select public.hsummon_load($1) r', [a])).now);
+    ok(Number(await one('select public._hsummon_day(now()) r')) === dayOf(nowMs), 'SQL 의 날 번호 = 규칙의 dayOf');
+    ok(Number(await one(`select column_default r from information_schema.columns where table_name = 'hsummon_arena' and column_name = 'rating'`)) === AR.start, '표의 시작 점수 = 규칙의 AR.start');
+  }
+
+  // 처음: 줄이 없다 → 들어가면 방어 팀 스냅숏이 올라간다
+  await ready(p1, 30);
+  await ready(p2, 80);
+  const l0 = await svc('select public.hsummon_load($1) r', [p1]);
+  ok(l0.ar.on === true && l0.ar.rating === null && Array.isArray(l0.ar.log) && l0.ar.log.length === 0, '읽기에 아레나 사정이 온다: 켜짐 · 점수 없음 · 빈 기록');
+  ok(Number(await one('select count(*)::int r from public.hsummon_arena where user_id in ($1, $2)', [p1, p2])) === 0, '아레나에 들어가기 전에는 표에 줄이 없다 (남에게 보이지 않는다)');
+  let ar1 = await step(p1, 'arFind');
+  const r1 = await row(p1);
+  ok(r1.rating === AR.start && r1.def.length === 4 && r1.power === ar1.state.ar.pw && r1.power > 0 && r1.def[0].c === 'k_fire' && r1.def[0].lv === 30, '들어가면 방어 팀 스냅숏 · 전투력이 표에 올라간다 (점수 1000)');
+  ok(ar1.state.ar.opp.length === 3 && ar1.state.ar.opp.every((o) => o.bot === 1), '사람이 없으면 상대는 모두 연습 상대');
+  // 관리자도 방어 팀을 올려 둔다
+  await ready(boss, 50);
+  await step(boss, 'arFind');
+  const pool2 = await svc('select public.hsummon_arena_pool($1) r', [p2]);
+  ok(pool2.length === 1 && pool2[0].id === p1 && Object.keys(pool2[0]).sort().join() === 'id,n,pw,r,team' && pool2[0].n === 'arenaone', '상대 후보: 다른 사람의 이름 · 점수 · 전투력 · 방어 팀만 (나 자신 · 관리자는 없다)');
+  ok(Object.keys(pool2[0].team[0]).sort().join() === 'c,dex,gear,lv,st,tr', '방어 팀 스냅숏에는 전투에 필요한 능력치만 있다 (재화 · 보유 목록 없음)');
+  ok((await svc('select public.hsummon_arena_pool($1) r', [boss])).length === 1, '관리자에게는 사람이 보인다 (시험용)');
+  await db.query('update public.hsummon_arena set rating = 1300 where user_id = $1', [p1]);
+  ok((await svc('select public.hsummon_arena_pool($1) r', [p2])).length === 0, '점수가 200 넘게 벌어진 사람은 후보에 없다');
+  await db.query('update public.hsummon_arena set rating = 1000 where user_id = $1', [p1]);
+
+  // 한 판: p2 가 p1 을 이긴다
+  let ar2 = await step(p2, 'arFind');
+  const k = ar2.state.ar.opp.findIndex((o) => o.id === p1);
+  ok(k === 1 && ar2.state.ar.opp[k].bot === 0 && (await rating(p2)) === AR.start, '비슷한 점수 자리에 사람이 나온다');
+  ar2 = await step(p2, 'start', ['arena', k]);
+  ok(ar2.state.run?.k === 'arena' && ar2.state.ar.used === 1, '시작: 입장권을 쓰고 씨앗 · 두 팀을 저장');
+  {
+    // 같은 저장을 본 두 번의 끝내기 (두 번 누름 · 두 탭): 하나만 들어간다
+    const loaded = await svc('select public.hsummon_load($1) r', [p2]);
+    const now = Number(loaded.now);
+    const run = cleanState(loaded.state, now).run!;
+    const inputs = autoPlay(run.my, fightOf(run).waves, run.seed, {}).inputs;
+    const go = () => runAction(cleanState(loaded.state, now), 'finish', [inputs], { now, rnd, sia: 0, inbox: [], ev: null, ar: { ...loaded.ar } });
+    const x1 = go(), x2 = go();
+    ok(x1.ar?.f.win === true && x1.ar.f.def === p1 && x1.ar.f.d === 20 && x1.ar.f.dd === -5, `규칙이 돌려준 한 판의 결과: 승리 +20 · 방어자 −5`);
+    const save = (x: typeof x1) => svc('select public.hsummon_commit_ar($1, $2, $3, $4, $5, $6) r', [p2, loaded.version, JSON.stringify(x.state), x.spend, x.took, JSON.stringify(x.ar)]);
+    const s1 = await save(x1);
+    const e2 = await save(x2).then(() => '', (e) => (e as Error).message);
+    ok(s1.rating === 1020 && e2.includes('conflict'), '끝내기를 두 번 보내면 두 번째는 conflict');
+    ok((await rating(p2)) === 1020 && (await rating(p1)) === 995, '점수: 공격자 1020 · 방어자 995 (한 번만 반영)');
+    let again = '';
+    try { await step(p2, 'finish', [inputs]); } catch (e) { again = (e as Error).message; }
+    ok(again === 'no run' && (await rating(p2)) === 1020, '끝난 판을 다시 끝낼 수 없다 (no run)');
+  }
+  const r2 = await row(p2);
+  ok(r2.wins === 1 && r2.losses === 0 && r2.week_fights === 1 && r2.week === Number(await one('select public._hsummon_week(now()) r')), '공격자의 승리 · 이번 주 싸운 횟수가 적힌다');
+  const l1 = await svc('select public.hsummon_load($1) r', [p1]);
+  ok(l1.ar.rating === 995 && l1.ar.log.length === 1 && l1.ar.log[0].n === 'arenatwo' && l1.ar.log[0].win === true && l1.ar.log[0].d === -5 && l1.ar.log[0].r === 1000, '방어자의 읽기에 방어 기록이 온다 (누가 · 결과 · 점수 변화)');
+  ar1 = await step(p1, 'ping');
+  ok(ar1.state.ar.r === 995 && ar1.state.ar.log.length === 1, '방어자의 상태에 바뀐 점수 · 기록이 적힌다');
+  const d1 = await row(p1);
+  ok(d1.def_lost === 5 && d1.def_day === Number(await one('select public._hsummon_day(now()) r')) && d1.wins === 0 && d1.losses === 0, '방어자: 오늘 방어로 잃은 점수 5 (승패 수는 그대로)');
+
+  // 상태를 고쳐 보내도 점수는 바뀌지 않는다
+  await patch(p2, (s) => { s.ar.r = 9000; s.ar.best = 9000; s.ar.ac = 5; });
+  ok((await rating(p2)) === 1020, '상태(JSON) 안의 점수를 고쳐 저장해도 표의 점수는 그대로');
+  ar2 = await step(p2, 'ping');
+  ok(ar2.state.ar.r === 1020, '다음 동작에서 상태의 점수는 표의 값으로 돌아온다');
+  // 방어 팀을 바꾸면 스냅숏이 바뀐다
+  ar2 = await step(p2, 'arDef', [[500, 0, 0, 0]]);
+  const r2b = await row(p2);
+  ok(r2b.def.length === 1 && r2b.def[0].c === 'k_fire' && r2b.power === ar2.state.ar.pw && r2b.rating === 1020, '방어 팀을 바꾸면 스냅숏만 바뀐다');
+  await step(p2, 'arDef', [[500, 501, 502, 503]]);
+
+  // 한 판의 결과: 범위 밖이면 거절 (그리고 아무것도 저장되지 않는다)
+  {
+    const v0 = Number((await svc('select public.hsummon_load($1) r', [p2])).version);
+    const bad: [string, unknown][] = [
+      ['+41', { def: null, win: true, d: 41, dd: 0 }], ['이겼는데 −', { def: null, win: true, d: -5, dd: 0 }], ['졌는데 +', { def: null, win: false, d: 5, dd: 0 }],
+      ['방어자 −11', { def: p1, win: true, d: 20, dd: -11 }], ['방어자 +', { def: p1, win: true, d: 20, dd: 3 }], ['졌는데 방어자 −', { def: p1, win: false, d: -12, dd: -3 }],
+      ['자기 자신', { def: p2, win: true, d: 20, dd: -5 }], ['계정 번호가 아님', { def: 'bot:1', win: true, d: 20, dd: 0 }], ['소수', { def: null, win: true, d: 1.5, dd: 0 }],
+      ['win 없음', { def: null, d: 5, dd: 0 }], ['글자', { def: null, win: true, d: '20', dd: 0 }],
+    ];
+    let all = true;
+    for (const [, f] of bad) if (!(await opErr(p2, f)).includes('bad state')) all = false;
+    ok(all && (await rating(p2)) === 1020 && (await rating(p1)) === 995 && Number((await svc('select public.hsummon_load($1) r', [p2])).version) === v0, `범위 밖의 결과 ${bad.length}가지는 모두 거절되고 점수 · 저장 버전이 그대로다`);
+    ok((await opErr(p2, { def: null, win: true, d: 20, dd: 0 }, v0 - 1)).includes('conflict') && (await rating(p2)) === 1020, '옛 버전으로 보낸 결과는 conflict (점수 그대로)');
+    ok((await svcErr('select public.hsummon_commit_ar($1, 0, $2, 0, $3, $4) r', ['00000000-0000-4000-8000-000000000001', '{}', [], null])) !== '', '없는 계정으로는 저장할 수 없다');
+  }
+  // 없는 방어자: 공격자만 반영 · 기록 없음
+  {
+    const logs = Number(await one('select count(*)::int r from public.hsummon_arena_log'));
+    await op(p2, { def: '00000000-0000-4000-8000-000000000002', win: true, d: 20, dd: -5 });
+    ok((await rating(p2)) === 1040 && Number(await one('select count(*)::int r from public.hsummon_arena_log')) === logs, '방어자가 표에 없으면 (계정을 지움) 공격자만 반영한다');
+  }
+  // 방어로 잃는 점수: 하루 15점까지
+  {
+    await op(p2, { def: p1, win: true, d: 20, dd: -7 });
+    ok((await rating(p1)) === 988 && (await row(p1)).def_lost === 12, '두 번째 방어 패배: −7 (오늘 12점)');
+    await op(p2, { def: p1, win: true, d: 20, dd: -7 });
+    ok((await rating(p1)) === 985 && (await row(p1)).def_lost === 15, '세 번째: 상한까지 3점만 깎인다 (오늘 15점)');
+    await op(p2, { def: p1, win: true, d: 20, dd: -7 });
+    ok((await rating(p1)) === 985 && (await rating(p2)) === 1100, '상한을 채운 뒤에는 방어자의 점수가 내리지 않는다 (공격자는 오른다)');
+    const lg = (await svc('select public.hsummon_load($1) r', [p1])).ar.log;
+    ok(lg.length === 4 && lg[0].d === 0 && lg[1].d === -3 && lg[2].d === -7 && lg[3].d === -5, '방어 기록에는 실제로 깎인 점수가 적힌다 (새 것부터)');
+    await db.query('update public.hsummon_arena set def_day = def_day - 1 where user_id = $1', [p1]);
+    await op(p2, { def: p1, win: true, d: 20, dd: -7 });
+    ok((await rating(p1)) === 978 && (await row(p1)).def_lost === 7, '날이 바뀌면 상한이 다시 찬다');
+    await db.query('update public.hsummon_arena set rating = 3 where user_id = $1', [p1]);
+    await db.query('update public.hsummon_arena set def_day = def_day - 1 where user_id = $1', [p1]);
+    await op(p2, { def: p1, win: true, d: 20, dd: -7 });
+    ok((await rating(p1)) === 0, '점수는 0 아래로 내려가지 않는다 (방어자)');
+    await db.query('update public.hsummon_arena set rating = 5 where user_id = $1', [p2]);
+    await op(p2, { def: null, win: false, d: -16, dd: 0 });
+    ok((await rating(p2)) === 0 && (await row(p2)).losses === 1, '점수는 0 아래로 내려가지 않는다 (공격자)');
+    await db.query('update public.hsummon_arena set rating = 9990 where user_id = $1', [p2]);
+    await op(p2, { def: null, win: true, d: 28, dd: 0 });
+    ok((await rating(p2)) === 9999, '점수는 9999 를 넘지 않는다');
+  }
+  // 기록은 한 사람에 30줄까지, 읽기에는 10줄
+  {
+    for (let i = 0; i < 34; i++) await op(p2, { def: p1, win: false, d: 0, dd: 0 });
+    ok(Number(await one('select count(*)::int r from public.hsummon_arena_log where def_user = $1', [p1])) === 30, '방어 기록은 한 사람에 30줄까지만 남는다');
+    const lg = (await svc('select public.hsummon_load($1) r', [p1])).ar.log;
+    ok(lg.length === AR.log && lg[0].i > lg[9].i && lg[0].win === false, `읽기에는 최근 ${AR.log}줄 (새 것부터)`);
+    ar1 = await step(p1, 'arSeen');
+    ok(ar1.state.ar.seen === lg[0].i, '기록을 보면 본 곳이 적힌다');
+  }
+
+  // 순위: 싸운 사람만 · 관리자 제외
+  {
+    await db.query('update public.hsummon_arena set rating = 1550 where user_id = $1', [p2]);
+    await db.query('update public.hsummon_arena set rating = 1320 where user_id = $1', [p1]);
+    let rk = await svc('select public.hsummon_arena_rank($1) r', [p1]);
+    ok(rk.total === 1 && rk.rows.length === 1 && rk.rows[0].n === 'arenatwo' && rk.rows[0].me === false && rk.me === null, '순위: 한 판도 공격하지 않은 사람은 없다');
+    await op(p1, { def: null, win: true, d: 0, dd: 0 });
+    await op(boss, { def: null, win: true, d: 28, dd: 0 });
+    await db.query('update public.hsummon_arena set rating = 3000 where user_id = $1', [boss]);
+    rk = await svc('select public.hsummon_arena_rank($1) r', [p1]);
+    ok(rk.total === 2 && rk.rows.map((x: Row) => x.n).join() === 'arenatwo,arenaone' && rk.rows[1].me === true && rk.me.place === 2 && rk.me.r === 1320, '순위: 점수 순서 · 내 등수 · 관리자는 없다 (가장 높아도)');
+    ok(Object.keys(rk.rows[0]).sort().join() === 'me,n,place,r,team,w' && rk.rows[0].team.join() === 'k_fire:4,k_water:4,k_wind:4,k_earth:4', '순위 줄: 이름 · 점수 · 승리 · 방어 팀 (계정 번호는 없다)');
+    const viaRules = await step(p1, 'arRank');
+    ok((viaRules.out.rank as Row).rows.length === 2 && (viaRules.out.rank as Row).me.place === 2, '규칙이 순위를 그대로 화면에 넘긴다');
+  }
+
+  // 주간 정산
+  {
+    const cur = Number(await one('select public._hsummon_week(now()) r'));
+    await db.query('update public.hsummon_arena set week = $2, week_fights = 5 where user_id = $1', [p2, cur - 1]);                         // 1550 플래티넘 1위
+    await db.query('update public.hsummon_arena set week = $2, week_fights = 1, pweek = $3, pweek_fights = 6 where user_id = $1', [p1, cur, cur - 1]); // 1320 골드 2위 (이번 주에도 싸웠다)
+    await db.query('update public.hsummon_arena set week = $2, week_fights = 50 where user_id = $1', [boss, cur - 1]);                      // 관리자: 티어 보상만
+    const c3 = await signUp('arenafew');
+    await db.query('insert into public.hsummon_arena (user_id, rating, week, week_fights, wins) values ($1, 1800, $2, 4, 4)', [c3, cur - 1]); // 4판: 대상 아님
+    ok(Number(await one('select public._hsummon_arena_settle_due() r')) === 3, '주간 정산: 5판 이상 싸운 3명에게 (4판은 빠진다)');
+    const gs = (await db.query(`select p.nickname, g.title, g.reward, g.ref from public.hsummon_grants g join public.profiles p on p.id = g.user_id where g.kind = 'arena' order by p.nickname`)).rows as Row[];
+    const g1 = gs.find((x) => x.nickname === 'arenatwo')!, g2 = gs.find((x) => x.nickname === 'arenaone')!, g3 = gs.find((x) => x.nickname === 'hsumboss')!;
+    ok(gs.length === 3 && J(g1.reward) === J(weekReward(3, 1)) && g1.title === '아레나 주간 보상 (플래티넘 · 1위)' && g1.ref === String(cur - 1), '1위: 플래티넘 보상 + 순위 보상 200 다이아');
+    ok(J(g2.reward) === J(weekReward(2, 2)) && g2.title === '아레나 주간 보상 (골드 · 2위)', '2위: 골드 보상 + 150 다이아 (앞에 활동한 주의 기록 pweek 으로)');
+    ok(J(g3.reward) === J(weekReward(5, 0)) && g3.title === '아레나 주간 보상 (마스터)', '관리자: 티어 보상만 (순위 보상 · 순위 없음)');
+    ok((await rating(p2)) === softReset(1550) && (await rating(p1)) === softReset(1320) && (await rating(boss)) === softReset(3000) && (await rating(c3)) === softReset(1800), '정산 뒤 점수가 되돌려진다 (1300 을 넘는 만큼 절반) — 모든 사람');
+    ok(Number(await one('select public._hsummon_arena_settle_due() r')) === 0 && Number(await one('select public._hsummon_arena_settle_due() r')) === 0 && (await rating(p2)) === softReset(1550), '다시 돌려도 더 주지 않고 점수도 또 깎이지 않는다');
+    // 밀린 옛 주가 뒤늦게 나와도: 보상은 주지만 점수는 또 깎지 않는다
+    await db.query('update public.hsummon_arena set pweek = $2, pweek_fights = 7 where user_id = $1', [p2, cur - 3]);
+    ok(Number(await one('select public._hsummon_arena_settle_due() r')) === 1 && (await rating(p2)) === softReset(1550), '밀린 옛 주: 보상 한 통, 점수는 그대로');
+    await db.query('update public.hsummon_arena set pweek = $2, pweek_fights = 7 where user_id = $1', [p2, cur - 20]);
+    ok(Number(await one('select public._hsummon_arena_settle_due() r')) === 0, '너무 오래된 주(8주 넘음)는 정산하지 않는다');
+    ok((await db.query(`select 1 from public.hsummon_grants where kind = 'arena' group by user_id, ref having count(*) > 1`)).rows.length === 0, '아레나 우편은 사람 · 주마다 하나뿐');
+    ok(String(await one(`select sched r from cron.jobs where name = 'sia-hsummon-arena-weekly'`)) === '6 20 * * 0', '정산 예약: 월요일 05:06 KST');
+    const got = await step(p2, 'ping');
+    const mails = got.state.mail.filter((m) => m.t.startsWith('아레나 주간 보상'));
+    ok(mails.length === 2 && J(mails.find((m) => m.t.includes('1위'))!.r) === J(weekReward(3, 1)) && got.state.ar.r === softReset(1550), '정산 우편이 게임 우편함에 들어오고 (다이아 + 뽑기권), 상태의 점수도 되돌려진 값');
+    const again = await step(p2, 'ping');
+    ok(again.state.mail.filter((m) => m.t.startsWith('아레나 주간 보상')).length === 2 && (await svc('select public.hsummon_load($1) r', [p2])).inbox.length === 0, '우편은 한 번만 들어온다');
+  }
+
+  // 켜기 · 끄기: 관리자만
+  {
+    ok((await err(p1, 'select public.admin_hsummon_arena(false) r')).includes('not admin'), '아레나 끄기: 관리자가 아니면 not admin');
+    await db.exec('set role anon');
+    const anonOff = await db.query('select public.admin_hsummon_arena(false) r').then(() => '', (e: Error) => e.message);
+    await db.exec('reset role');
+    ok(/permission denied/.test(anonOff) && (await svc('select public.hsummon_load($1) r', [p1])).ar.on === true, '로그인하지 않으면 권한 없음 · 설정은 그대로');
+    const st = await as(boss, 'select public.admin_hsummon_arena() r');
+    ok(st.on === true && st.players >= 3 && st.settled === Number(await one('select public._hsummon_week(now()) r')) - 1, '관리자: 상태 보기 (켜짐 · 참가자 수 · 마지막 정산 주)');
+    ok((await as(boss, 'select public.admin_hsummon_arena(false) r')).on === false, '관리자가 끈다');
+    let off = '';
+    try { await step(p1, 'arFind'); } catch (e) { off = (e as Error).message; }
+    let other = '';
+    try { await step(p1, 'ping'); } catch (e) { other = (e as Error).message; }
+    ok(off === 'arena off' && other === '', '꺼져 있으면 아레나 동작만 거절된다 (다른 것은 그대로)');
+    ok((await as(boss, 'select public.admin_hsummon_arena(true) r')).on === true && (await step(p1, 'arFind')).state.ar.opp.length === 3, '다시 켜면 된다');
+  }
+
+  // 계정을 지우면
+  {
+    const mine = Number(await one('select count(*)::int r from public.hsummon_arena_log where def_user = $1 and atk_user = $2', [p1, p2]));
+    await db.query('delete from public.profiles where id = $1', [p2]);
+    ok(mine > 0 && Number(await one('select count(*)::int r from public.hsummon_arena where user_id = $1', [p2])) === 0
+      && Number(await one('select count(*)::int r from public.hsummon_arena_log where def_user = $1 and atk_user is null', [p1])) === mine, '공격자가 계정을 지우면 아레나 줄은 사라지고, 방어 기록은 남는다 (이름만)');
+    await db.query('delete from public.profiles where id = $1', [p1]);
+    ok(Number(await one('select count(*)::int r from public.hsummon_arena_log where def_user = $1', [p1])) === 0, '방어자가 계정을 지우면 그 기록도 사라진다');
+  }
 }
 
 // ---------- 캐릭터 삭제 ----------

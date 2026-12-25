@@ -13,6 +13,7 @@ import {
   dayOf, dgFight, dowOf, hardLevel, isBossStage, maxStage, pickupOf, seasonOf, stageFight, stageLevel, dgLevel, towerFight, weekOf,
   type Fight, type Spec,
 } from './data.ts';
+import { AR_ACTIONS, arAction, arAdvance, arDot, arFight, arFinish, arForfeit, arStart, arSync, cleanAr, isArAction, newAr, type ArCtx, type ArH, type ArOp, type ArState, type Opp } from './arena.ts';
 import { EV, cleanCfg, cleanReward, dgMul, evDefault, isWeekend, openOn, pullsClaimOn, pullsOn, type EvCfg } from './events.ts';
 
 export class RuleError extends Error {}
@@ -24,7 +25,11 @@ export interface Gear { u: number; g: string; p: number; lk: number }
 export interface Reward { dia?: number; gold?: number; exp?: number; stone?: number; tc?: number; tg?: number; hsel?: number; pick?: number; gear?: string[]; chars?: string[] }
 export interface Mail { i: number; t: string; r: Reward; at: number }
 /** tier = 던전의 단계. 스테이지에서는 난이도 (0 보통 · 1 어려움) */
-export interface Run { k: 'stage' | 'tower' | 'dg'; id: number; tier: number; seed: number; my: (Spec | null)[]; at: number; v: number }
+export interface Run {
+  k: 'stage' | 'tower' | 'dg' | 'arena'; id: number; tier: number; seed: number; my: (Spec | null)[]; at: number; v: number;
+  /** 아레나: 상대의 방어 팀 · 상대 (arena.ts) */
+  foe?: Spec[]; opp?: Pick<Opp, 'id' | 'bot' | 'n' | 'r' | 'pw'>;
+}
 export interface HsState {
   v: number; at: number; born: number; nid: number;
   dia: number; gold: number; exp: number; stone: number; tc: number; tg: number; hsel: number;
@@ -57,12 +62,16 @@ export interface HsState {
   ev: { open: { id: number; n: number; day: number }; pulls: { id: number; n: number; got: number[] }; back: number };
   /** 서버가 동작마다 적어 주는 이벤트 설정 (기간) */
   evc: EvCfg;
+  /** 아레나 (arena.ts) */
+  ar: ArState;
 }
 /** 서버가 넣어 주는 우편 (주간 탑 순위 보상은 dia, 쿠폰은 reward) */
 export interface Grant { id: number; title: string; dia?: number; reward?: unknown }
 /** ev = 서버의 이벤트 설정 (없으면 상태에 적힌 것을 그대로 둔다) */
-export interface Ctx { now: number; rnd: () => number; sia?: number; inbox?: Grant[]; ev?: unknown }
-export interface ActionResult { state: HsState; spend: number; out: Record<string, unknown>; took: number[] }
+/** ar = 서버가 주는 아레나 점수 · 방어 기록 · 상대 후보 (테스트 모드에는 없다 — arena.ts) */
+export interface Ctx { now: number; rnd: () => number; sia?: number; inbox?: Grant[]; ev?: unknown; ar?: ArCtx }
+/** ar = 아레나 한 판의 결과: 저장할 때 SQL 이 점수에 더한다 */
+export interface ActionResult { state: HsState; spend: number; out: Record<string, unknown>; took: number[]; ar?: ArOp }
 
 export const ACTIONS = [
   'ping', 'starter', 'free10', 'pull', 'pick', 'hero', 'level', 'fuse', 'fuseAll', 'trans', 'sell', 'lock', 'glock',
@@ -70,6 +79,7 @@ export const ACTIONS = [
   'start', 'finish', 'quit', 'sweep', 'sweepBuy', 'dgSweep', 'attend', 'attendTotal', 'mission', 'missionAll',
   'ach', 'achAll', 'dex', 'dexAll', 'mail', 'mailAll', 'pass', 'passBuy', 'buyDia', 'buySub', 'buyPkg', 'newbie', 'story',
   'evOpen', 'evPulls', 'coupon',
+  ...AR_ACTIONS,
 ] as const;
 export type ActionId = (typeof ACTIONS)[number];
 export const isAction = (a: unknown): a is ActionId => typeof a === 'string' && (ACTIONS as readonly string[]).includes(a);
@@ -93,6 +103,7 @@ export function newState(now: number): HsState {
     cnt: {}, ach: {}, dex: {}, dexGot: {}, gdex: {}, mail: [],
     pass: { xp: 0, f: 0, n: 0, p: 0, bn: 0, bp: 0 }, sub: { n: 0, p: 0, nd: 0, pd: 0 }, pkg: 0, nb: [], story: [],
     ev: { open: { id: 0, n: 0, day: 0 }, pulls: { id: 0, n: 0, got: [] }, back: 0 }, evc: evDefault(),
+    ar: newAr(now),
   };
 }
 /** 저장된 상태를 읽는다: 없는 칸은 새 상태의 값으로 채운다 (칸이 늘어도 옛 저장을 읽을 수 있게) */
@@ -123,6 +134,8 @@ export function cleanState(raw: unknown, now: number): HsState {
     back: n0(e.back),
   };
   s.evc = cleanCfg(r.evc);
+  s.ar = cleanAr(r.ar, now);
+  if (s.run && s.run.k === 'arena' && !Array.isArray(s.run.foe)) s.run = null;
   return s;
 }
 
@@ -207,6 +220,7 @@ export const ACH: AchDef[] = [
   { id: 'mono', name: '같은 속성 4명으로 클리어', tiers: [1, 20], val: (s) => cnt(s, 'mono') },
   { id: 'elems', name: '원소 10종으로 클리어', tiers: [5, 10], val: (s) => { let b = cnt(s, 'elems'), n = 0; while (b) { n += b & 1; b >>= 1; } return n; } },
   { id: 'attend', name: '누적 출석', tiers: [7, 28, 100], val: (s) => s.att.total },
+  { id: 'arwin', name: '아레나 승리', tiers: [10, 50, 200, 500], val: (s) => s.ar.w },
 ];
 export const achReward = (tier: number): Reward => ({ dia: [20, 30, 50, 80, 100, 150, 200][Math.min(tier, 6)], gold: 3000 * (tier + 1) });
 /** 시즌 패스 보상: track f 무료 · n 일반 · p 프리미엄, lv 1 … 30 */
@@ -386,7 +400,7 @@ function hardLoot(id: number, rnd: () => number): Reward {
   const gear = rnd() % 100 < K.hDropPct ? [GEARS.filter((g) => g.grade === 1)[rnd() % 9].id] : [];
   return { gold: lv * K.hGold, exp: lv * K.hExp, stone: K.hStone, gear };
 }
-export function fightOf(run: Run): Fight { return run.k === 'stage' ? stageFight(run.id, run.tier === 1) : run.k === 'tower' ? towerFight(run.id) : dgFight(run.id, run.tier); }
+export function fightOf(run: Run): Fight { return run.k === 'arena' ? arFight(run) : run.k === 'stage' ? stageFight(run.id, run.tier === 1) : run.k === 'tower' ? towerFight(run.id) : dgFight(run.id, run.tier); }
 function countStageClear(s: HsState, my: (Spec | null)[], n: number): void {
   add(s, 'clears', n); dm(s, 0, n); wm(s, 0, n);
   const elems = my.filter((x): x is Spec => !!x).map((x) => CHAR[x.c].elem);
@@ -429,6 +443,11 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
   const out: Record<string, unknown> = {};
   const took: number[] = [];
   advance(s, now);
+  // 아레나: 하루 · 주 넘기기와 서버가 준 점수 받아 적기. 아레나 전투를 끝내지 않고 나가거나 다른 전투를 시작하면 진 것으로 친다
+  const arH: ArH = { no, give, post, teamSpecs, specOf, charOf };
+  const arEnv = { now, rnd, ar: ctx.ar };
+  arAdvance(s, arEnv, arH);
+  let arOp: ArOp | undefined = action === 'start' || action === 'quit' ? arForfeit(s, out, arH) : undefined;
   if (ctx.ev !== undefined) s.evc = cleanCfg(ctx.ev);
   for (const g of ctx.inbox ?? []) {
     if (!g || !Number.isSafeInteger(g.id)) continue;
@@ -660,6 +679,7 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
     }
     case 'start': {
       needStarted();
+      if (args[0] === 'arena') { arStart(s, args, arEnv, arH); break; }
       const k = args[0] === 'tower' ? 'tower' : args[0] === 'dg' ? 'dg' : 'stage';
       const id = int(args[1]);
       const tier = k === 'dg' ? int(args[2]) : k === 'stage' && args[2] === 1 ? 1 : 0;
@@ -681,6 +701,7 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
     case 'finish': {
       const run = s.run ?? no('no run');
       s.run = null;
+      if (run.k === 'arena') { arOp = arFinish(s, run, args[0], out, arH); break; }
       const fight = fightOf(run);
       const res: Result | null = replay(run.my, fight.waves, run.seed, { rule: fight.rule }, args[0]);
       if (!res) { out.bad = true; break; } // 기록이 맞지 않으면 그 판만 버린다 (상태는 저장한다)
@@ -928,9 +949,12 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
     }
     // 쿠폰: 글자 확인 · 한 번만 쓰기 · 횟수 제한은 서버(SQL hsummon_coupon_redeem)가 하고, 보상은 서버 우편(inbox)으로 온다. 규칙은 그 우편을 받아 넣기만 한다
     case 'coupon': break;
-    default: no('bad action');
+    default:
+      if (!isArAction(action)) no('bad action');
+      arAction(s, action, args, arEnv, out, arH);
   }
-  return { state: s, spend, out, took };
+  arSync(s, arH);
+  return { state: s, spend, out, took, ar: arOp };
 }
 
 /** 받을 것이 있나 (빨간 점) */
@@ -951,6 +975,7 @@ export function dots(s: HsState, now: number): Record<string, boolean> {
     fuse: s.chars.some((a) => canFuse(a) && s.chars.some((m) => canFeed(s, a, m))),
     pick: s.pickC > 0 || s.pickG > 0 || s.hsel > 0,
     event: evOpenReady(s, now) || evPullsReady(s, now),
+    arena: arDot(s),
   };
 }
 export { Battle };

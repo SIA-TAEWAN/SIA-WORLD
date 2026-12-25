@@ -9,6 +9,7 @@ import { UI, bgOf } from '../battle/looks';
 import { playStory } from './fight';
 import { SETTINGS, setSetting, type Settings } from '../settings';
 import { openCoupon, openEvents } from './events';
+import { arenaHelp } from './arena';
 
 const got = (r: { out: Record<string, unknown> } | null, snd = 'claim'): void => { if (r) { flash(); G.d.sfx(snd); gotToast(r.out.reward as Reward); } };
 const bar = (v: number, max: number, text = ''): string => `<div class="pbar${text ? ' txt' : ''}"><i style="width:${Math.min(100, (v * 100) / Math.max(1, max))}%"></i>${text ? `<b>${text}</b>` : ''}</div>`;
@@ -144,7 +145,7 @@ function stories(): void {
 }
 let hTab = 'fight';
 function help(): void {
-  const body = hTab === 'elem'
+  const body = hTab === 'arena' ? arenaHelp() : hTab === 'elem'
     ? `<p>유리하면 피해 <b>+${K.edge}%</b> · 불리하면 <b>−${K.edge}%</b></p><div class="edges">${ELEMS.map((e) => `<span>${elDot(e)}<i class="arr"></i>${STRONG[e].map((x) => elDot(x)).join('')}</span>`).join('')}</div>
       <div class="sec">배치 보너스<small>같은 속성 2 · 3 · 4명</small></div><table class="settab">${ELEMS.map((e) => `<tr><th>${elDot(e)}</th><td>${SET[e].note}</td><td><b>${SET[e].v.join(' / ')}${SET[e].unit}</b></td></tr>`).join('')}</table>`
     : hTab === 'grow'
@@ -157,7 +158,7 @@ function help(): void {
         <li>${ic('hsel')}<span>캐릭터마다 <b>고유 능력</b>이 하나씩 · 전투 중 얼굴을 누르면 상태와 함께 보여요</span></li>
         <li>${ic('control')}<span><b>연계</b> 물로 적시고 번개로 치면 피해 +${K.wetBolt}%와 감전 · 불붙은 적을 바람이 치면 옆으로 번져요 · 출혈은 여러 번 때릴수록 아파요</span></li>
         <li>${ic('dungeon')}<span>지역 보스를 깨면 그 지역의 <b>어려움</b>이 열려요 · 별과 첫 클리어 보상이 따로</span></li></ul>`;
-  const p = pop(`${title('도움말', 'skill')}${seg('ht', [['fight', '전투'], ['elem', '상성'], ['grow', '성장']], hTab)}<div class="help">${body}</div>`, { wide: true, closed: () => { hTab = 'fight'; } });
+  const p = pop(`${title('도움말', 'skill')}${seg('ht', [['fight', '전투'], ['elem', '상성'], ['grow', '성장'], ['arena', '아레나']], hTab)}<div class="help">${body}</div>`, { wide: true, closed: () => { hTab = 'fight'; } });
   onSeg(p, 'ht', (id) => { hTab = id; const keep = id; help(); hTab = keep; });
 }
 
