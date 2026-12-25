@@ -51,7 +51,7 @@ function drawTop(): void {
   $('#mailBtn .dot').classList.toggle('hidden', !d.mail);
   $('#attendBtn .dot').classList.toggle('hidden', !d.attend);
   $('#tabAdv .dot').classList.toggle('hidden', !d.arena);
-  $('#tabTeam .dot').classList.toggle('hidden', !d.fuse);
+  $('#tabTeam .dot').classList.toggle('hidden', !(d.fuse || d.bond));
   $('#tabGacha .dot').classList.toggle('hidden', !d.pick);
   $('#tabMore .dot').classList.toggle('hidden', !(d.mission || d.ach || d.dex || d.pass || d.newbie || d.event));
 }

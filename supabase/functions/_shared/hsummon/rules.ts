@@ -14,6 +14,7 @@ import {
   type Fight, type Spec,
 } from './data.ts';
 import { AR_ACTIONS, arAction, arAdvance, arDot, arFight, arFinish, arForfeit, arStart, arSync, cleanAr, isArAction, newAr, type ArCtx, type ArH, type ArOp, type ArState, type Opp } from './arena.ts';
+import { bondAction, bondDot, cleanBond, newBond } from './bonds.ts';
 import { EV, cleanCfg, cleanReward, dgMul, evDefault, featured, isWeekend, openOn, pickKey, pullsClaimOn, pullsOn, type EvCfg, type Featured } from './events.ts';
 
 export class RuleError extends Error {}
@@ -67,6 +68,8 @@ export interface HsState {
   evc: EvCfg;
   /** 아레나 (arena.ts) */
   ar: ArState;
+  /** 인연: 캐릭터 id → 읽은 이야기 수 0 … 3 (bonds.ts). 옛 저장에는 없다 — 빈 기록으로 읽는다 */
+  bond: Record<string, number>;
 }
 /** 서버가 넣어 주는 우편 (주간 탑 순위 보상은 dia, 쿠폰은 reward) */
 export interface Grant { id: number; title: string; dia?: number; reward?: unknown }
@@ -82,6 +85,7 @@ export const ACTIONS = [
   'start', 'finish', 'quit', 'sweep', 'sweepBuy', 'dgSweep', 'attend', 'attendTotal', 'mission', 'missionAll',
   'ach', 'achAll', 'dex', 'dexAll', 'mail', 'mailAll', 'pass', 'passBuy', 'buyDia', 'buySub', 'buyPkg', 'newbie', 'story',
   'evOpen', 'evPulls', 'coupon',
+  'bond',
   ...AR_ACTIONS,
 ] as const;
 export type ActionId = (typeof ACTIONS)[number];
@@ -108,6 +112,7 @@ export function newState(now: number): HsState {
     pass: { xp: 0, f: 0, n: 0, p: 0, bn: 0, bp: 0 }, sub: { n: 0, p: 0, nd: 0, pd: 0 }, pkg: 0, nb: [], story: [],
     ev: { open: { id: 0, n: 0, day: 0 }, pulls: { id: 0, n: 0, got: [] }, back: 0 }, evc: evDefault(),
     ar: newAr(now),
+    bond: newBond(),
   };
 }
 /** 저장된 상태를 읽는다: 없는 칸은 새 상태의 값으로 채운다 (칸이 늘어도 옛 저장을 읽을 수 있게) */
@@ -141,6 +146,7 @@ export function cleanState(raw: unknown, now: number): HsState {
   };
   s.evc = cleanCfg(r.evc);
   s.ar = cleanAr(r.ar, now);
+  s.bond = cleanBond(r.bond);
   if (s.run && s.run.k === 'arena' && !Array.isArray(s.run.foe)) s.run = null;
   return s;
 }
@@ -1022,6 +1028,8 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
     }
     // 쿠폰: 글자 확인 · 한 번만 쓰기 · 횟수 제한은 서버(SQL hsummon_coupon_redeem)가 하고, 보상은 서버 우편(inbox)으로 온다. 규칙은 그 우편을 받아 넣기만 한다
     case 'coupon': break;
+    // 인연: 이야기를 처음 읽었다고 적고 다이아를 준다 (bonds.ts)
+    case 'bond': bondAction(s, args, out, arH); break;
     default:
       if (!isArAction(action)) no('bad action');
       arAction(s, action, args, arEnv, out, arH);
@@ -1049,6 +1057,7 @@ export function dots(s: HsState, now: number): Record<string, boolean> {
     pick: s.pickC > 0 || s.pickG > 0 || s.hsel > 0,
     event: evOpenReady(s, now) || evPullsReady(s, now),
     arena: arDot(s),
+    bond: bondDot(s),
   };
 }
 export { Battle };

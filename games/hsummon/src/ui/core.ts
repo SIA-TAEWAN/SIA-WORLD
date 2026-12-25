@@ -176,16 +176,16 @@ export function gotToast(r: Reward | undefined): void {
 }
 export const elDot = (e: Elem): string => { const u = elemIcon(e); return u ? `<img class="eldot" alt="${ELEM_NAME[e]}" src="${u}" />` : `<i class="eldot" style="--el:${ELEM_CSS[e]}">${ELEM_NAME[e][0]}</i>`; };
 const stars = (st: number, tr = 0): string => `<span class="stg${tr ? ' tr' : ''}">${'★'.repeat(st)}${tr ? '<b>+' + tr + '</b>' : ''}</span>`;
-/** 캐릭터 카드 (종류만 · 또는 가진 캐릭터) */
-export function charCard(c: string, o: { st?: number; lv?: number; tr?: number; u?: number; cls?: string; tag?: string; dim?: boolean; up?: boolean } = {}): string {
+/** 캐릭터 카드 (종류만 · 또는 가진 캐릭터). dot = 오른쪽 위 모서리의 빨간 점 (읽을 새 인연 이야기가 있다) */
+export function charCard(c: string, o: { st?: number; lv?: number; tr?: number; u?: number; cls?: string; tag?: string; dim?: boolean; up?: boolean; dot?: boolean } = {}): string {
   const d = CHAR[c];
   const tint = tintOf(c);
   return `<button class="cc g${d.grade} ${o.cls ?? ''}${o.dim ? ' dim' : ''}" type="button" data-c="${c}"${o.u ? ` data-u="${o.u}"` : ''} style="--el:${ELEM_CSS[d.elem]}">
     <span class="pic"><img alt="" loading="lazy" src="${faceOf(c, o.st ?? 1)}" />${tint ? `<i class="wash" style="background:${tint}"></i>` : ''}${o.st ? stars(o.st, o.tr) : ''}</span>
-    ${elDot(d.elem)}${o.lv ? `<span class="lv">${o.lv}</span>` : ''}${o.tag ? `<span class="tagx">${o.tag}</span>` : ''}${o.up ? `<img class="upic" alt="진급할 수 있음" src="${icon('promote')}" />` : ''}
+    ${elDot(d.elem)}${o.lv ? `<span class="lv">${o.lv}</span>` : ''}${o.tag ? `<span class="tagx">${o.tag}</span>` : ''}${o.up ? `<img class="upic" alt="진급할 수 있음" src="${icon('promote')}" />` : ''}${o.dot ? '<i class="dot" aria-label="새 인연 이야기"></i>' : ''}
     <span class="nm">${d.name}</span></button>`;
 }
-export const ownCard = (ch: Char, o: { cls?: string; tag?: string; up?: boolean } = {}): string => charCard(ch.c, { st: ch.st, lv: ch.lv, tr: ch.tr, u: ch.u, cls: (o.cls ?? '') + (ch.lk ? ' lk' : ''), tag: o.tag, up: o.up });
+export const ownCard = (ch: Char, o: { cls?: string; tag?: string; up?: boolean; dot?: boolean } = {}): string => charCard(ch.c, { st: ch.st, lv: ch.lv, tr: ch.tr, u: ch.u, cls: (o.cls ?? '') + (ch.lk ? ' lk' : ''), tag: o.tag, up: o.up, dot: o.dot });
 export function gearCard(g: Gear | string, o: { cls?: string; tag?: string } = {}): string {
   const id = typeof g === 'string' ? g : g.g;
   const d = GEAR[id];
