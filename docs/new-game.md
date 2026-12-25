@@ -45,6 +45,7 @@ Determinism (rule code runs on iPhone Safari, Chrome and Deno and must be bit-id
 - Character select: `_check_character`, the id in `_character_games` / `CHARACTER_GAMES`, `_cat_progress_<game>` (`docs/client.md`).
 - Per-play 해피코인: `_grant_sia_coin`, a `_coin_min_sec` row (and `_coin_play_ok` for a run-based game), a `_weekend_games()` row (exception: 해피에이스 3D pays a per-play coin but is not in `_weekend_games()` — its results come from the device, `games/ace3d/CLAUDE.md`). Missions: `_mission_const` row + `_mission_add` call. A new reward table: `_ach_stats`, and `_mission_cleanup` for a mission table (`docs/economy.md`).
 - A game with a ranking: a row in `_ach_firsts` (the '전체랭킹 1위' count behind the profile's 🥇 and the title-only achievements `first1` · `first3` · `first5` — no 해피코인; latest `20261225025137_lock_notice_firsts_disputes.sql`) for the same representative board as `BOARDS`. Every game with a `BOARDS` entry has its row (`idle` and `hsummon` were added 2026-12-25).
+- Optional title-only achievements (no 해피코인): rows in `_ach_defs()` over a value the server already keeps — add the stat key to `_ach_stats` if there is none — plus the same ids in `shared/achievements.js` (name · desc · title · emoji, no '시아'; a `RECORDS` line shows the stat on the profile). Copy both functions whole from their latest definition (`docs/sql-conventions.md`). Model: `20261225041238_hive_achievements.sql`, check `scripts/pg-hive-ach.ts`.
 - A PGlite check script for the migration (`docs/sql-conventions.md`).
 
 ## 4. Registration in shared files

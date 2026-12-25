@@ -11,6 +11,7 @@ import { isMaxLevel, passiveSetActive, setActive, setOf } from '../game/weapons'
 import { LIMITS, endlessOpen, enoughKills } from '../game/progress';
 import { canReroll } from '../game/levelup';
 import { activeBoss } from '../game/sim';
+import { runBuild } from '../game/build';
 import { CARD, EV, type Card, type Ev, type State } from '../game/state';
 import { ApiError, LOCAL_MODE } from '../net/api';
 import { rememberMade } from '../net/made';
@@ -22,6 +23,7 @@ import { missionWatch } from './missions';
 import { esc, mmss, nav, openSettings, screen, setProfile, showNumbers, stage, state, toast, type GameResult, type GameSetup } from './app';
 import { DPR } from './dpr';
 import { icon } from './icons';
+import { dmgTableHtml } from './build';
 import { music } from './music';
 import { sfx, weaponSfx } from './sfx';
 import { whyText } from './upgrade';
@@ -564,7 +566,7 @@ export function showGame(setup: GameSetup) {
     showLevelUp(false);
   }
 
-  // ---------- 일시정지: 가진 무기·패시브 확인, 포기 ----------
+  // ---------- 일시정지: 가진 무기·패시브·무기별 피해 확인, 포기 ----------
   let pauseDim: HTMLElement | null = null;
   function openPause() {
     if (ended || pauseDim) return;
@@ -603,6 +605,7 @@ export function showGame(setup: GameSetup) {
             <p class="soft pause-info">${esc(s.char.nick)} · ${esc(s.map.name)}${s.endless ? ' · 무한 모드' : s.hell ? ' · 🔥 헬 모드' : ''} · ${mmss(clockSec())} · Lv ${s.level}</p>
             <h4>무기 ${s.weapons.length}/${LIMIT.weapons}</h4><ul class="own-list">${weapons.join('')}</ul>
             <h4>패시브 ${s.passives.length}/${LIMIT.passives}</h4><ul class="own-list">${passives.join('') || '<li class="none">아직 없어요</li>'}</ul>
+            ${dmgTableHtml(runBuild(s)) || '<h4 class="dmg-head">무기별 피해</h4><ul class="own-list"><li class="none">아직 준 피해가 없어요</li></ul>'}
             <div class="pause-foot"><div class="actions"><button class="btn primary" data-resume>계속하기</button></div>
             <div class="actions"><button class="btn small" data-settings>⚙️ 설정</button><button class="btn small" data-giveup>🏳️ 포기</button></div></div></div>`;
     };

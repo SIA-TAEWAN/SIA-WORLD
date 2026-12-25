@@ -15,9 +15,10 @@ One-player drag puzzle: drag a coloured pit (구덩이, 1–5 cells) over fluffs
 | `src/net/resume.ts` · `owed.ts` · `world.ts` | Unfinished stage log for [이어서] · unpaid 해피코인 · HAPPY WORLD login, lobby, league, sound |
 | `src/ui/app.ts` | Screen, input, `TIPS`, result pop-up, league runs |
 | `src/ui/art.ts` · `fx.ts` · `logo.ts` · `themes.ts` · `theme-shop.ts` · `theme-data.ts` | Canvas drawing, effects, logo, themes (ids and price in `theme-data.ts`) |
+| `src/ui/par.ts` | The result's par line: the clear's drags against the level's `par` (pure) |
 | `src/bot.ts` | Beam-search `solve` (gives `par`), `naiveRun` (novice bot) |
 | `scripts/` | `levelgen.ts`, `solve.ts`, `sqlrows.ts`, `pg-check.ts`, `art.py`, previews `levels.html` · `card.html` |
-| `tests/` | `engine` (level fingerprint), `sql` (level count, limits, themes vs. SQL), `api`, `league`, `missions`, `owed` |
+| `tests/` | `engine` (level fingerprint), `sql` (level count, limits, themes vs. SQL), `api`, `league`, `missions`, `owed`, `par` |
 
 ## Commands
 
@@ -66,7 +67,7 @@ The shared functions in the last four rows are redefined whenever a game is adde
 
 - **Never edit or reorder a shipped level.** Append only, then a new migration that raises `_bls_level_count()` (`npm run sqlrows`). `tests/engine.test.ts` keeps a fingerprint of the levels, `tests/sql.test.ts` checks the count.
 - The engine is pure and has no randomness; the server result must equal the screen's. Anything presentational (shake, flash, rings, `+1` / `×N` text, confetti, count-up, HUD bump — added 2026-12-24) lives in `app.ts` / `fx.ts` / `style.css` and must not touch the state or the log. `REDUCED` (prefers-reduced-motion) skips it.
-- `par` = the solver's answer, an upper bound of the true minimum. Used only by missions (`lean` ≤ 1.5 × par, `best` ≤ par) and previews.
+- `par` = the solver's answer, an upper bound of the true minimum (every one of the 200 levels has one). Used by missions (`lean` ≤ 1.5 × par, `best` ≤ par), previews, and the cleared-stage popup's par line (2026-12-25, `src/ui/par.ts`): `기준 움직임 +N`, `🏅 기준 움직임 달성!`, or `🏅 기준보다 N번 적어요!` when the player beats it. That line is **display only** — nothing is sent, ranked or paid; its medal uses the mission `best` condition (`tests/par.test.ts`), and a league result does not show it.
 - While a pit is held the state is stepped on a working copy; one undo step is kept per drag. The pit walks to the finger's target cell one `stepIn` at a time; the drawn position eases after the logic position.
 - League runs are test runs with `league` set (timed, stage 11–100). Test runs do not count for progress, ranking, 해피코인 or missions.
 - Art files fall back to code drawing when they fail to load; `artVersion()` is part of the static-board cache key.

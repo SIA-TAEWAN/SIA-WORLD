@@ -2,7 +2,7 @@
 
 Game-specific notes. Repository-wide rules (deploy, SQL conventions, `shared/*.js`, adding a game) are in the root `CLAUDE.md`; the daily-mission framework is in `docs/economy.md` and the puzzle league in `docs/daily-and-leagues.md`. Spec: `PRD.md` (code comments cite its sections 7 · 9 · 12-1 · 14 — keep those numbers). Art: `ASSETS.md`.
 
-One-player "clear the road" puzzle (car-escape rules). Rows of zodiac friends (2 or 3 cells) sit on a grid; tapping a row sends it out of the board in the direction it faces; a blocked row bumps and costs a heart (3 hearts, no undo). **No stage select**: the server keeps one number per player (`traffic_profiles.stage`); a cleared stage can't be replayed or skipped. No stars or score. 300 levels (30 chapters of 10). Modelled on 시아상자 (`games/box`).
+One-player "clear the road" puzzle (car-escape rules). Rows of zodiac friends (2 or 3 cells) sit on a grid; tapping a row sends it out of the board in the direction it faces; a blocked row bumps and costs a heart (3 hearts, no undo). **No stage select**: the server keeps one number per player (`traffic_profiles.stage`); a cleared stage can't be replayed or skipped. No stars or score; a clear without a bump gets a 무충돌 badge and a device-kept count (display only). 300 levels (30 chapters of 10). Modelled on 시아상자 (`games/box`).
 
 ## Folder map
 
@@ -11,11 +11,11 @@ One-player "clear the road" puzzle (car-escape rules). Rows of zodiac friends (2
 | `supabase/functions/_shared/traffic/` | Rules + data shared with the server: `config.ts` (constants; **level and log formats in the top comment**), `engine.ts` (pure tap function; top comment = API), `verify.ts` `verifyRun`, `levels.ts` (300 levels), `missions.ts` |
 | `src/rules.ts` | Re-exports the folder above |
 | `src/main.ts` | Boot: saved theme → login → presence capacity (themes + missions, reads only, are fetched meanwhile) → state → connection-failed screen. `api.state()` stays after the capacity check: it also sends kept runs |
-| `src/ui/app.ts` | All screens and input; `board.ts` geometry and drawing; `fx.ts` particles; `art.ts` hero sheets; `floors.ts` 40 floors; `themes.ts` · `theme-data.ts` · `theme-shop.ts` |
+| `src/ui/app.ts` | All screens and input; `board.ts` geometry and drawing; `fx.ts` particles; `art.ts` hero sheets; `floors.ts` 40 floors; `themes.ts` · `theme-data.ts` · `theme-shop.ts`; `clean.ts` 무충돌 badge + device-kept count (pure helpers) |
 | `src/net/api.ts` | The only server contract the screen uses (doc comment at top). `local.ts` flags, `resume.ts` [이어서], `owed.ts` owed coins, `world.ts` shared modules at runtime |
 | `src/bot.ts` | Greedy solver + `levelStats` |
 | `scripts/` | `levelgen.ts`, `solve.ts`, `sqlrows.ts`, `pg-check.ts`, `theme-art.py`, previews `levels.html` · `floors.html` · `card.html` |
-| `tests/` | engine · levels · sql · api · league · missions · owed · floors |
+| `tests/` | engine · levels · sql · api · league · missions · owed · floors · clean |
 
 ## Commands
 
@@ -81,6 +81,7 @@ Latest definition of each SQL object:
 - [이어서] replays stored taps only when `traffic_start` returns the same run (`resumeFits`).
 - Art from other games is **imported at build time** (`import.meta.glob(..., { query: '?url', eager: true })`), not loaded from `../twelve/art/` at runtime — that would 404 in PR CI when the other game isn't rebuilt. `scripts/changed-packages.mjs` rebuilds this package when `games/<x>/public/` changes. Face icons load at runtime from `shared/images/zodiac/face/`.
 - Effects added 2026-12-24 (hop at departure, edge sparkle, streak praise, confetti, number pop) are screen-only, never in the log, and are skipped under `prefers-reduced-motion`. Buttons must not carry an endless transform animation (Playwright can't click a moving element).
+- 무충돌 badge and count (2026-12-25, `src/ui/clean.ts`): a normal clear with `bumps === 0` (no heart lost — the same test as the mission stat `perfect`) shows `🛡️ 무충돌!` on the result, plus `🔥 N판 연속` from the second in a row; the home box line 무충돌 reads `아직 없어요` / `N판` / `N판 · 🔥 M판 연속`. **Display only and device-only.** The server state carries no such count (`traffic_state()` has none; `traffic_runs.bumps` is one number per run), so the screen keeps one character per stage in `localStorage` `sia:traffic:clean:<who>` (`1` clean · `0` bumped · `-` not known on this device) and derives total / streak from the first `cleared` characters only — a clear the server rejected, a stage played again or a wiped progress is never counted twice, and a stage is rewritten when it is cleared again. Another device, or cleared browser data, starts from `아직 없어요`; stages cleared elsewhere are unknown here and end the streak. Nothing is sent, ranked or paid. Admin test runs show the badge without a streak and are not counted; a result the server did not accept also shows the badge without the streak (that stage is played again); league results show neither.
 - `src/main.ts` first line must stay `import '../../../shared/canvas-guard.js'` (`scripts/check-games.mjs`).
 - Loading / drawing (2026-12-25, `frame()` in `src/ui/app.ts`): on a still screen (paused / result / failed with nothing moving) the board is drawn once and again only when `boardDirty` is set; the home logo is redrawn only when its frame key (`logoKey`) or the theme changes. Whatever must repaint a still screen sets `boardDirty = true` / `logoKey = -1` (as resize, `redrawStatic` and `onArtLoad` do) or is added to the `still` test — otherwise a new effect there never shows.
 - World wiring: ranking tab `'traffic'`, presence channel `'traffic-lobby'`, sounds `trafficGo` · `trafficThud` · `trafficHeart` · `trafficFail` in `shared/sound.js`, BGM `shared/audio/bgm/traffic/main.mp3` · `boss.mp3` (every chapter's 10th stage).

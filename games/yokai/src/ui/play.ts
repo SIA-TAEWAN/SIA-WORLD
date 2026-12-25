@@ -72,7 +72,8 @@ export class Play {
   /** 첫 판 안내 (1맵, 이 기기에서 한 번): [틱, 말] — 하나씩 보여 주고 다 보이면 GUIDE_KEY 에 적는다 */
   private guide: [number, string][] = [];
 
-  constructor(run: Run, hooks: PlayHooks) {
+  /** opts.guide false = 첫 판 안내를 띄우지 않고 '봤음'으로 적지도 않는다 (연습 판) */
+  constructor(run: Run, hooks: PlayHooks, opts: { guide?: boolean } = {}) {
     this.run = run;
     this.hooks = hooks;
     this.scene = new Scene(run, run.s.char);
@@ -82,7 +83,7 @@ export class Play {
     this.resize();
     this.hud();
     this.banner(`${run.world.def.id}. ${run.world.def.name}`, '');
-    if (run.world.def.id === 1 && !guideSeen()) this.guide = GUIDE.map(g => [g[0], g[1]]);
+    if (opts.guide !== false && run.world.def.id === 1 && !guideSeen()) this.guide = GUIDE.map(g => [g[0], g[1]]);
   }
 
   // ---------------------------------------------------------------- 크기

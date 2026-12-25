@@ -2,7 +2,7 @@
 
 Game-specific notes. Repository-wide rules (deploy, SQL conventions, `shared/*.js`, adding a game) are in the root `CLAUDE.md`. Spec: `PRD.md`. Art: `ASSETS.md`.
 
-One-player box-pushing puzzle (Sokoban rules: the spirit pushes one box at a time, never pulls; all boxes on goals = cleared). 300 levels in 30 chapters of 10. **No stage select**: the server keeps one number per player (`box_profiles.stage` = the stage to play now). A cleared stage can't be replayed or skipped; leaving keeps the same stage. No stars or score; steps and pushes are only shown. Portrait, login required, lobby group 퍼즐·전략, id `box`.
+One-player box-pushing puzzle (Sokoban rules: the spirit pushes one box at a time, never pulls; all boxes on goals = cleared). 300 levels in 30 chapters of 10. **No stage select**: the server keeps one number per player (`box_profiles.stage` = the stage to play now). A cleared stage can't be replayed or skipped; leaving keeps the same stage. No stars or score; steps and pushes are only shown, and the result compares them with the level's recorded minimum (display only). Portrait, login required, lobby group 퍼즐·전략, id `box`.
 
 ## Folder map
 
@@ -13,10 +13,10 @@ One-player box-pushing puzzle (Sokoban rules: the spirit pushes one box at a tim
 | `src/net/api.ts` | The only server contract the screen uses (read its top comment); `createLocalApi` |
 | `src/net/local.ts` · `resume.ts` · `owed.ts` · `world.ts` | URL flags · [이어서] moves kept on the device · owed-coin claimer · runtime imports of `shared/*.js` |
 | `src/ui/app.ts` | Screens, input, draw loop, league, `checkStuck` |
-| `src/ui/` others | `art.ts` drawing, `sprites.ts` tile sheets, `themes.ts` + `theme-data.ts` + `theme-shop.ts` themes, `fx.ts` effects |
+| `src/ui/` others | `art.ts` drawing, `sprites.ts` tile sheets, `themes.ts` + `theme-data.ts` + `theme-shop.ts` themes, `fx.ts` effects, `par.ts` the result's minimum-pushes / steps line (pure) |
 | `src/bot.ts` | A* solver (min pushes / min steps); also drives `&solve=1` |
 | `scripts/` | Level generator, solver check, SQL rows, PGlite check, `levels.html` (preview), `card.html` (lobby card) |
-| `tests/` | `engine` (incl. fingerprint of shipped levels), `api`, `sql`, `owed`, `league`, `missions` |
+| `tests/` | `engine` (incl. fingerprint of shipped levels), `api`, `sql`, `owed`, `league`, `missions`, `par` |
 
 ## Commands
 
@@ -84,6 +84,7 @@ Server checks in SQL (`_box_const` = `LIMITS` in `src/net/api.ts`): own run, not
 - Start-up (`main.ts`): state, themes and missions are requested while the presence channel is being joined — but only when `pendingCount()` is 0. With an unsent clear `state()` uploads it first (a write), so it then waits for the capacity check.
 - Spirit art and the spirit yard are imported from `games/pang` at build time. Changing pang's spirits changes this game.
 - Juice (2026-12-24: clear ring / flash / shake, HUD number pop, result confetti and count-up) is presentation only and follows `prefers-reduced-motion` (`REDUCED` in `fx.ts`).
+- Result par line (2026-12-25, `src/ui/par.ts`): `parOf(level, result)` compares the clear's pushes / steps with `LEVELS[n].minPushes` / `minSteps` — the exact A* minimums, recorded for all 300 levels. Over the minimum it reads `최소 밀기 +N` / `최소 걸음 +N`; at the minimum `🏅 최소 밀기 달성!` / `🏅 최소 걸음 달성!`, and `👑 완벽한 풀이예요!` when both. **Display only**: nothing is sent, ranked or paid, and it gives no hint during play (shown after the clear). The two medals use the same condition as the mission stats `bestPush` / `bestStep` (`tests/par.test.ts`). The two minimums are searched separately (`bot.ts`: the fewest-steps answer need not be a fewest-pushes answer), so on some levels no single solution reaches both and the crown cannot appear there — the solver's own two answers reach both on 194 of the 300 levels, the other 106 are not known either way. Normal results only — a league result shows its league record instead.
 - Playwright: never put an endless transform animation on a clickable element (it never becomes "stable"). The ↩️ pulse is a ring on `.btn.nudge::after`, not the button itself.
 
 ## Ship together

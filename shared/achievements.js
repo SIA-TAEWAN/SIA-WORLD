@@ -1,5 +1,5 @@
 // HAPPY WORLD 업적 · 칭호.
-// 업적 조건(통계 키 · 목표)은 서버 한 곳: supabase/migrations/20261207020517_achievements_profile_shop.sql 의 _ach_defs().
+// 업적 조건(통계 키 · 목표)은 서버 한 곳: _ach_defs() (처음 20261207023636_achievements_profile_shop.sql, 최신 정의 20261225041238_hive_achievements.sql).
 // 여기는 화면에 보일 이름 · 설명 · 칭호 · 이모지만 (id 는 SQL 과 같아야 한다 — 없으면 화면에서 그 업적을 건너뛴다).
 // 서버가 이미 있는 기록 표(출석 · 해피코인 기록 · 게임 기록)에서 계산하므로 게임마다 훅을 넣지 않는다:
 //   로비에 들어올 때 checkAchievements() → 새로 깬 업적은 fresh 로 와서 '업적 달성!' 알림을 띄운다.
@@ -85,6 +85,9 @@ const ALL_ACHIEVEMENTS = {
   nyang7: { emoji: '🐱', name: '집사 일주일', desc: '고양이 7일 돌보기', title: '초보 집사' },
   nyang30: { emoji: '🐈', name: '집사 한 달', desc: '고양이 30일 돌보기', title: '베테랑 집사' },
   ov10: { emoji: '🏗️', name: '빌리지 개척', desc: '오픈빌리지 10번 정산', title: '개척자' },
+  hive10: { emoji: '🐝', name: '벌집 10판', desc: '벌집 10판 깨기', title: '벌집 새싹' },
+  hive60: { emoji: '🍯', name: '벌집 60판', desc: '벌집 60판 깨기', title: '벌집 전술가' },
+  hive120: { emoji: '🏵️', name: '벌집 120판', desc: '벌집 120판 깨기', title: '벌집 정복자' },
 };
 
 /** 칭호 글자 (업적 id → 칭호). 모르는 id 면 '' */
@@ -132,6 +135,7 @@ export const RECORDS = /** @type {[string, string, string, (v: number) => string
   ['fruit_best', 'fruit', '🍉 최고 점수', (v) => `${n(v)}점`],
   ['box_cleared', 'box', '📦 깬 판', (v) => n(v)],
   ['traffic_cleared', 'traffic', '🚦 깬 판', (v) => n(v)],
+  ['hive_cleared', 'hive', '🐝 깬 판', (v) => n(v)],
   ['wall_wins', 'wall', '🧱 승수', (v) => `${n(v)}승`],
   ['walk_total', 'walk', '🚶 모험 총점', (v) => `${n(v)}점`],
   ['bubble_best', 'bubble', '🫧 최고 점수', (v) => `${n(v)}점`],

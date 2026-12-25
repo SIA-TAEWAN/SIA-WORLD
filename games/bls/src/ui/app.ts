@@ -20,6 +20,7 @@ import { confetti, countUp, createFx, REDUCED, setNum } from './fx.ts';
 import { drawLogo } from './logo.ts';
 import { decorateBoard, theme, themeVersion } from './themes.ts';
 import { openThemes } from './theme-shop.ts';
+import { parHtml, parOf } from './par.ts';
 
 const GOLD_LIGHT = css(COLOR.primaryLight);
 const TEXT_PINK = '#FFB3C8';
@@ -512,12 +513,15 @@ export function startApp(opts: AppOpts) {
     const misCard = mv ? missionsHtml(mv, misText, { compact: true }) : '';
     // 마지막 판: 서버가 받았을 때(또는 서버 진행이 이미 끝을 넘었을 때)만 '모두 깼어요'
     const last = !r.test && r.stage >= LEVELS.length && !!res && (res.verified || res.stage > LEVELS.length);
+    // 두 번째 목표 (화면에만): 이 판의 기준 움직임과 견주기
+    const lv = LEVELS[r.stage - 1];
     popup(`<h3>${fmt(r.stage)}판 깼어요!</h3>
       <div class="stats">
         <div><small>판</small><b>${fmt(r.stage)}</b></div>
         <div><small>움직임</small><b data-n="${st.moves}">${fmt(st.moves)}</b></div>
         <div><small>솜뭉치</small><b data-n="${st.board.init.filter(c => c > 0).length + st.board.gates.reduce((a, g) => a + g.q.length, 0)}">${fmt(st.board.init.filter(c => c > 0).length + st.board.gates.reduce((a, g) => a + g.q.length, 0))}</b></div>
       </div>
+      ${lv ? parHtml(parOf(lv, st.moves)) : ''}
       ${line}${coin}${misCard}
       <div class="row"><button class="btn primary" id="rNext">${last ? '모두 깼어요' : '다음 판 ▶'}</button></div>
       <div class="row"><button class="btn" id="rHome">메인</button><button class="btn" id="rRank">🏆 랭킹</button></div>`, el => {

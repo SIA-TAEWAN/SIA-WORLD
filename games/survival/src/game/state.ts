@@ -376,6 +376,8 @@ export interface State {
   killEv: boolean;
   /** 무기별 준 피해 합 (data/weapons.ts 번호) */
   dmgByWeapon: Float64Array;
+  /** 적에게 준 피해 합 (무기 구분 없이 전부. 집계만 하고 진행에는 쓰지 않는다) */
+  dmgDealt: number;
   /** 받은 피해 합 */
   dmgTaken: number;
   /** 도감용: 이번 판에 만난 요괴·보스, 얻은 무기·패시브 (번호별 0/1) */

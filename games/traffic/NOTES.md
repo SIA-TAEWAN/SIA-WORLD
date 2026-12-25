@@ -18,4 +18,6 @@ Overflow of `CLAUDE.md`. Read before touching `engine.ts`, `src/net/api.ts`, `sr
 
 ## Device storage keys
 
-`sia:traffic:theme` · `sia:traffic:vibe` · `sia:traffic:today:<who>` · `siatraffic:pending:<uid>` · `siatraffic:resume:<who>` · `siatraffic:local`.
+`sia:traffic:theme` · `sia:traffic:vibe` · `sia:traffic:today:<who>` · `sia:traffic:clean:<who>` · `siatraffic:pending:<uid>` · `siatraffic:resume:<who>` · `siatraffic:local`.
+
+`sia:traffic:clean:<who>` (`src/ui/clean.ts`, display only, never sent): one character per stage, index = stage − 1 — `1` cleared without a bump, `0` cleared with a bump, `-` not cleared on this device. Written when a normal (non-test) stage is solved; read only up to the server's cleared count. A value that is not `[01-]*` or is longer than 2,000 characters is ignored.

@@ -87,6 +87,10 @@ button{font:inherit;color:inherit}
 .pop .stats div{background:var(--white);border:2px solid var(--line-soft);border-radius:12px;padding:4px 2px}
 .pop .stats small{display:block;font-size:12px;color:var(--ink-soft)}
 .pop .stats b{font-weight:normal;font-size:22px}
+/* 최소 턴 견주기 (ui/par.ts) */
+.pop .par{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:2px 0 4px;font-size:13px;color:var(--ink-soft)}
+.pop .par span{background:var(--white);border:2px solid var(--line-soft);border-radius:999px;padding:2px 10px}
+.pop .par span.best{background:var(--panel-strong);border-color:var(--primary-deep);color:var(--ink)}
 .pop .ranks{display:flex;justify-content:center;gap:16px;font-size:16px;margin:8px 0 2px}
 .pop .ranks b{font-weight:normal;color:var(--primary-deep);font-size:20px}
 .pop .coin{color:var(--ink-soft);font-size:14px;margin-top:4px}
@@ -121,4 +125,5 @@ button{font:inherit;color:inherit}
 @keyframes statin{from{transform:translateY(8px) scale(.9);opacity:0}}
 .overlay{animation:dimin .18s ease-out}
 @keyframes dimin{from{opacity:0}}
-@media (prefers-reduced-motion:reduce){.pop.fresh .stats div,.overlay{animation:none}}
+.pop.fresh .par{animation:statin .34s cubic-bezier(.3,1.5,.5,1) .32s both}
+@media (prefers-reduced-motion:reduce){.pop.fresh .stats div,.pop.fresh .par,.overlay{animation:none}}

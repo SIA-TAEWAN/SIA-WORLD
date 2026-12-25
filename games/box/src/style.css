@@ -98,6 +98,12 @@ button{font:inherit;color:inherit}
 .pop .stats div{background:var(--white);border:2px solid var(--line-soft);border-radius:12px;padding:4px 2px}
 .pop .stats small{display:block;font-size:12px;color:var(--ink-soft)}
 .pop .stats b{font-weight:normal;font-size:22px}
+/* 최소 밀기 · 걸음 견주기 (ui/par.ts) */
+.pop .par{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:2px 0 4px;font-size:13px;color:var(--ink-soft)}
+.pop .par span{background:var(--white);border:2px solid var(--line-soft);border-radius:999px;padding:2px 10px}
+.pop .par span.best{background:var(--panel-strong);border-color:var(--primary-deep);color:var(--ink)}
+.pop .par em{flex-basis:100%;font-style:normal;font-size:15px;color:var(--primary-deep)}
+.pop.fresh .par{animation:statIn .34s cubic-bezier(.3,1.6,.5,1) .3s both}
 .pop .ranks{display:flex;justify-content:center;gap:16px;font-size:16px;margin:8px 0 2px}
 .pop .ranks b{font-weight:normal;color:var(--primary-deep);font-size:20px}
 .pop .coin{color:var(--ink-soft);font-size:14px;margin-top:4px}
@@ -116,7 +122,7 @@ button{font:inherit;color:inherit}
 .confetti{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .confetti i{position:absolute;top:-14px;width:9px;height:13px;border-radius:2px;opacity:0;animation:confFall 1.8s cubic-bezier(.3,.6,.6,1) both}
 @keyframes confFall{0%{opacity:1;transform:translate(0,0) rotate(0)}85%{opacity:1}100%{opacity:0;transform:translate(var(--dx),100vh) rotate(var(--rot))}}
-@media (prefers-reduced-motion:reduce){.btn{transition:none}.overlay,.statbox b.bump,.pop.fresh h3,.pop.fresh .stats div,body::after{animation:none}.confetti{display:none}}
+@media (prefers-reduced-motion:reduce){.btn{transition:none}.overlay,.statbox b.bump,.pop.fresh h3,.pop.fresh .stats div,.pop.fresh .par,body::after{animation:none}.confetti{display:none}}
 @media (prefers-reduced-motion:reduce){.pop,.btn.nudge::after,.tip,.stucktip{animation:none}}
 /* 테마 창 */
 .btn.small{font-size:15px;min-height:40px;padding:4px 10px;border-radius:12px;box-shadow:0 3px 0 var(--ink);white-space:nowrap}

@@ -460,6 +460,15 @@ em > .ico { margin: 0 auto; }
 .dmg-bars .bar i { display: block; height: 100%; min-width: 2px; background: var(--team-a); border-radius: var(--radius-pill); }
 .dmg-bars li.evo .bar i { background: var(--primary); }
 .dmg-bars b { flex: none; width: 2.9em; text-align: right; font-weight: normal; font-variant-numeric: tabular-nums; }
+.dmg-bars .amt { flex: none; min-width: 3.4em; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+/* 무기별 피해 표의 제목 (오른쪽에 전체 피해) · 진화 무기 안내 — 일시정지 창과 결과 화면이 함께 쓴다 */
+.dmg-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.dmg-head small { font-size: inherit; color: var(--ink); font-variant-numeric: tabular-nums; }
+.build .dmg-head { margin: 8px 0 0; padding-top: 8px; border-top: 2px dashed var(--line-soft); font-weight: normal; font-size: 15px; color: var(--ink-soft); }
+.build .dmg-bars { margin-top: 6px; }
+.dmg-note { margin: 6px 0 0; font-size: 12px; color: var(--ink-soft); text-align: center; }
+.dim.pause .dmg-bars { margin: 0; background: var(--white); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); padding: 6px 8px; }
+.dim.pause .dmg-bars .nm { width: 5.6em; }
 .cheer { position: absolute; left: 0; right: 0; top: 0; height: 100%; pointer-events: none; overflow: hidden; }
 .cheer i { position: absolute; top: -12px; width: 10px; height: 10px; animation: fall 2.4s linear forwards; }
 @keyframes fall { to { transform: translateY(105vh) rotate(540deg); } }

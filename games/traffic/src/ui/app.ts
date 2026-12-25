@@ -23,6 +23,7 @@ import { createFx } from './fx.ts';
 import { drawLogo } from './logo.ts';
 import { decorateBoard, onThemeArt, theme, themeVersion } from './themes.ts';
 import { openThemes } from './theme-shop.ts';
+import { cleanBadgeHtml, cleanHomeText, cleanStats, loadMarks, markClear, saveMarks } from './clean.ts';
 
 const GOLD_LIGHT = css(COLOR.primaryLight);
 const TEXT_PINK = '#FFB3C8';
@@ -180,6 +181,8 @@ export function startApp(opts: AppOpts) {
   /** 이번 판에서 나간 친구 (나간 차례, 줄마다 대장 하나) */
   let exited: string[] = [];
   let today = loadToday(who);
+  /** 무충돌로 깬 판 (화면 · 이 기기에만, ui/clean.ts): 판마다 한 글자 */
+  let cleanMarks = loadMarks(store, who);
   /** 판 깨기: 나간 친구들이 둘레 길을 한 바퀴 */
   let parade: { t: number; ids: string[]; dur: number } | null = null;
   let clearWait = 0;
@@ -292,6 +295,7 @@ export function startApp(opts: AppOpts) {
     $('homeStage').textContent = done ? '다 깼어요' : `${fmt(info.stage)}판`;
     $('homeChapter').textContent = done ? '' : `${Math.ceil(info.stage / 10)}장`;
     $('homeCleared').textContent = `${fmt(info.cleared)}판`;
+    $('homeClean').textContent = cleanHomeText(cleanStats(cleanMarks, info.cleared));
     const wk = $('homeWeek');
     wk.textContent = '';
     if (info.weekTop) {
@@ -535,6 +539,8 @@ export function startApp(opts: AppOpts) {
     if (keepsMoves(r)) clearResume(lsStore, resumeWho(r));
     // 하루 미션은 보통 판만 (리그 판 · 시험 판은 test)
     if (!r.test && LEVELS[r.stage - 1]) watch.update(runStats(LEVELS[r.stage - 1], st));
+    // 무충돌 셈도 보통 판만 (다른 탭이 쓴 글자를 잃지 않게 다시 읽고 이 판 글자만 쓴다)
+    if (!r.test) { cleanMarks = markClear(loadMarks(store, who), r.stage, st.bumps); saveMarks(store, who, cleanMarks); }
     hideTip();
     hud();
     finishing = (async () => {
@@ -607,6 +613,7 @@ export function startApp(opts: AppOpts) {
         <div><small>누른 수</small><b>${fmt(st.taps)}</b></div>
         <div><small>부딪힘</small><b>${fmt(st.bumps)}</b></div>
       </div>
+      ${cleanBadgeHtml(st.bumps, r.test || (res && !res.verified) ? null : cleanStats(cleanMarks, r.stage))}
       ${line}${coin}${misCard}
       <div class="row"><button class="btn primary" id="rNext">${last ? '모두 깼어요' : '다음 판 ▶'}</button></div>
       <div class="row"><button class="btn" id="rHome">메인</button><button class="btn" id="rRank">🏆 랭킹</button></div>`, el => {

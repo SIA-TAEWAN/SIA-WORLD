@@ -92,6 +92,15 @@ const backdate = (run: string, sec: number) => db.query(`update public.hive_runs
 const solLog = (stage: number) => solveAny(parseLevel(LEVELS[stage - 1].rows, LEVELS[stage - 1].maxTurns))!.path;
 /** 기록의 턴 수 (내 수 개수) */
 const turnsOf = (log: string) => log.split(',').length;
+/**
+ * 오늘 벌집 하루 미션으로 받은 해피코인. 미션 코인은 지갑에 바로 더해진다 (sia_coin_logs 에는 없다).
+ * 오늘의 미션은 날마다 다르게 뽑혀서, '판 2개 깨기'가 뽑힌 날에는 2판을 깰 때 지갑에 10이 더 들어온다
+ * → 판 코인만 보는 검사는 지갑에서 이 값을 뺀다 (안 빼면 그런 날에만 틀린다).
+ */
+const misCoins = async (u: string) =>
+  Number((await db.query(`select coalesce(sum(coins), 0)::int n from public.game_missions where user_id = $1 and game = 'hive'`, [u])).rows[0]['n']);
+/** 지갑 값에서 하루 미션 코인을 뺀 것 = 판 코인 */
+const playCoins = async (u: string, wallet: unknown) => Number(wallet) - (await misCoins(u));
 
 /** Edge Function hive-finish 가 하는 일 (읽기 → 다시 돌리기 → 저장) */
 async function finish(user: string, runId: string | null, stage: number, log: string): Promise<{ ok?: any; error?: string }> {
@@ -169,17 +178,19 @@ ok((await finish(a, null, 3, log3)).error?.includes('too fast') === true, 'run �
 await backdate(r1.run, 600);
 
 // 15초 규칙으로 못 받은 2판 코인은 다음 시작 · 깨기 때 (hive_state 는 읽기만)
-ok((await call(a, 'select public.hive_state() r')).ok?.siaCoins === 1, '15초 안이면 아직 못 받음');
+ok((await playCoins(a, (await call(a, 'select public.hive_state() r')).ok?.siaCoins)) === 1, '15초 안이면 아직 못 받음');
+// 여기까지 a 는 두 판을 깼다: 하루 미션은 '판 2개 깨기'가 오늘 뽑혔을 때만 하나 (10) — 판 코인과 따로 센다
+ok([0, 10].includes(await misCoins(a)), `하루 미션 코인은 오늘 미션에 따라 0 또는 10 (지금 ${await misCoins(a)})`);
 await db.query(`update public.sia_coin_logs set created_at = now() - interval '1 minute' where user_id = $1`, [a]);
 s = (await call(a, 'select public.hive_state() r')).ok;
-ok(s?.siaCoins === 1, `hive_state 는 못 준 판 코인을 주지 않는다 ${JSON.stringify(s)}`);
+ok((await playCoins(a, s?.siaCoins)) === 1, `hive_state 는 못 준 판 코인을 주지 않는다 ${JSON.stringify(s)}`);
 const ra3 = (await call(a, 'select public.hive_start() r')).ok;
 ok(ra3?.stage === 3, `3판 시작 ${JSON.stringify(ra3)}`);
 s = (await call(a, 'select public.hive_state() r')).ok;
-ok(s?.siaCoins === 2, `못 받은 판 코인을 hive_start 때 ${JSON.stringify(s)}`);
+ok((await playCoins(a, s?.siaCoins)) === 2, `못 받은 판 코인을 hive_start 때 ${JSON.stringify(s)}`);
 ok((await db.query(`select count(*)::int n from public.sia_coin_logs where user_id = $1 and game = 'hive'`, [a])).rows[0]['n'] === 2, '판마다 한 번');
 await db.query(`update public.sia_coin_logs set created_at = now() - interval '1 minute' where user_id = $1`, [a]);
-ok((await call(a, 'select public.hive_start() r')).ok?.run === ra3.run && (await call(a, 'select public.hive_state() r')).ok?.siaCoins === 2, '더 줄 판 코인이 없으면 그대로');
+ok((await call(a, 'select public.hive_start() r')).ok?.run === ra3.run && (await playCoins(a, (await call(a, 'select public.hive_state() r')).ok?.siaCoins)) === 2, '더 줄 판 코인이 없으면 그대로');
 
 // 다른 사람 판으로 보내기
 const rb = (await call(b, 'select public.hive_start() r')).ok;
@@ -242,7 +253,7 @@ for (const t of ['hive_profiles', 'hive_runs', 'hive_weekly', 'hive_owned_themes
 
 // 테마
 let th = (await call(a, 'select public.hive_themes() r')).ok;
-ok(th?.current === 'basic' && th.owned.length === 0 && th.price === 40 && th.siaCoins === 2, `테마 처음 ${JSON.stringify(th)}`);
+ok(th?.current === 'basic' && th.owned.length === 0 && th.price === 40 && (await playCoins(a, th.siaCoins)) === 2, `테마 처음 ${JSON.stringify(th)}`);
 th = (await call(a, `select public.hive_buy_theme('jelly') r`)).ok;
 ok(th?.ok === false && th.reason === 'coin', '해피코인 모자람');
 ok((await call(a, `select public.hive_buy_theme('basic') r`)).error?.includes('bad theme') === true, 'basic 은 못 삼');

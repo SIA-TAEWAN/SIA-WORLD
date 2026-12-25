@@ -34,6 +34,11 @@ export interface BattleHooks {
   /** Esc · 탭 가림 → 멈춤 창 (닫으면 resume) */
   onPause(): void;
   onEnd(r: BattleResult, log: string): void;
+  /**
+   * 연습 (기록되지 않는 판): 첫 전투 안내는 보여 주되 '봤음'으로 적지 않고 자동(부관)으로 시작하지도 않는다
+   * — 첫 혼자 하기 전투의 안내 · 자동 시작이 연습 때문에 사라지지 않게
+   */
+  practice?: boolean;
 }
 
 /** 1:1 대전 연결 */
@@ -55,6 +60,8 @@ export interface BattleNet {
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+/** 연습 전투에서 이 탭이 이미 보여 준 첫 전투 안내 (기기에는 적지 않으니 탭마다 한 번) */
+let practiceHintShown = false;
 export const TERRAIN_NAME: Record<Terrain, string> = { field: '들판', forest: '숲', mountain: '산', river: '강' };
 export const TERRAIN_TIP: Record<Terrain, string> = {
   field: '탁 트인 들판 — 기병 돌진이 잘 통해요',
@@ -246,7 +253,9 @@ export class BattlePlay {
     let seen = true;
     try { seen = localStorage.getItem('siawar:battleHint') === '1'; } catch { /* 저장 못 함 = 안 보임 */ }
     // 1:1 은 방장 기기가 시간을 재므로 기다리지 않는다 (안내만 보여 준다)
-    $('bHintAuto').classList.toggle('hidden', seen || !!this.net);
+    const practice = !!this.hooks.practice;
+    if (practice && practiceHintShown) seen = true;
+    $('bHintAuto').classList.toggle('hidden', seen || !!this.net || practice);
     if (seen || this.net) {
       if (seen) el.classList.add('hidden');
       else this.showHint(el, () => {});
@@ -255,13 +264,15 @@ export class BattlePlay {
     }
     // 혼자 하기의 이 기기 첫 전투는 🤖 자동(부관)으로 시작한다: 처음 온 사람이 버튼 13개를 모르고 혼자 싸우면
     // 첫 전투를 거의 진다 (서툰 사람 봇: 보통 AI 상대 첫 전투 27% → 부관 57%). 버튼을 누르면 바로 직접 조종(takeOver).
-    this.setAuto(true, false);
+    // 연습은 직접 조종을 익히는 판이라 자동으로 시작하지 않는다 (안내만 보고 닫으면 시작)
+    if (practice) practiceHintShown = true;
+    else this.setAuto(true, false);
     this.showHint(el, go);
   }
 
   private showHint(el: HTMLElement, done: () => void): void {
     // 1:1 에서 본 안내는 '봤음'으로 치지 않는다: 첫 혼자 하기 전투가 자동(부관)으로 시작하도록
-    if (!this.net) {
+    if (!this.net && !this.hooks.practice) {
       try { localStorage.setItem('siawar:battleHint', '1'); } catch { /* 그대로 */ }
     }
     el.classList.remove('hidden');

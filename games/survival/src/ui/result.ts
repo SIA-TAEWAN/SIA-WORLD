@@ -12,11 +12,12 @@ import { dailyScore, dailyWhen } from '../game/daily';
 import { startDaily } from './daily';
 import { zodiacFaceUrl, zodiacFullUrl } from '../assets';
 import { icon } from './icons';
+import { dmgTableHtml } from './build';
 import { esc, mmss, nav, screen, state, type GameResult } from './app';
 import { sfx } from './sfx';
 import { resultMissionsHtml } from './missions';
 
-/** 빌드 요약: 든 무기(레벨·진화)·패시브 아이콘 + 무기별 피해 비율 막대 (많이 준 순) */
+/** 빌드 요약: 든 무기(레벨·진화)·패시브 아이콘 + 무기별 피해 표 (많이 준 순: 막대 · 준 피해 · 비율, ui/build.ts) */
 function buildHtml(b: RunBuild | undefined): string {
   if (!b || (b.weapons.length === 0 && b.passives.length === 0)) return '';
   const chip = (ic: string, lv: number, name: string, evo = false) =>
@@ -24,15 +25,7 @@ function buildHtml(b: RunBuild | undefined): string {
   const shares = damageShares(b);
   const weapons = shares.length ? [...b.weapons].map((w) => shares.find((s) => s.id === w.id)!).filter(Boolean) : [];
   const passives = b.passives.filter((p) => PASSIVE_INDEX[p.id] !== undefined);
-  const bars = shares.some((s) => s.dmg > 0)
-    ? `<ul class="dmg-bars">${shares
-        .map(
-          (s) =>
-            `<li class="${s.evolved ? 'evo' : ''}"><em>${icon('w', s.id)}</em><span class="nm">${esc(s.name)}</span>` +
-            `<span class="bar"><i style="width:${s.bar}%"></i></span><b>${s.pct}%</b></li>`,
-        )
-        .join('')}</ul>`
-    : '';
+  const bars = dmgTableHtml(b);
   return `<section class="build" aria-label="이번 판 빌드">
        <h3>이번 판 빌드</h3>
        <div class="build-own">

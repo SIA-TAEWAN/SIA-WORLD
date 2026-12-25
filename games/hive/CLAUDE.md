@@ -13,7 +13,7 @@ Repository-wide rules are in the root `CLAUDE.md`. Spec: `PRD.md`. Art: `ASSETS.
 | `src/rules.ts` | Re-exports the shared rules |
 | `src/net/api.ts` | The only server contract the screen uses (`state` · `start` · `keep` · `finish` · `flush` · `pendingCount` · `claimOwed` · themes · missions · league); `LIMITS`; `createLocalApi` |
 | `src/net/` others | `local.ts` flags · `resume.ts` unfinished-stage moves · `owed.ts` late coins · `world.ts` lobby/auth/sound |
-| `src/ui/` | `app.ts` whole screen · `geom.ts` board geometry · `art.ts` art + fallbacks · `themes.ts` / `theme-data.ts` / `theme-shop.ts` · `fx.ts` · `logo.ts` |
+| `src/ui/` | `app.ts` whole screen · `geom.ts` board geometry · `art.ts` art + fallbacks · `themes.ts` / `theme-data.ts` / `theme-shop.ts` · `fx.ts` · `logo.ts` · `par.ts` the result's minimum-turns line (pure, `tests/par.test.ts`) |
 | `src/bot.ts` | Solver (`solve` BFS, `beamSolve`, `solveAny`, `nextMove`, `badMove`), lazily loaded |
 | `scripts/` | `levelgen.ts`, `solve.ts`, `sqlrows.ts`, `pg-check.ts`, previews `levels.html` / `card.html` |
 | `art/build.py`, `spritecook-assets.json` | Art pipeline (see `ASSETS.md`) |
@@ -24,7 +24,7 @@ Repository-wide rules are in the root `CLAUDE.md`. Spec: `PRD.md`. Art: `ASSETS.
 - `npm run levels -- <n> [--dry] [--pools <dir>]` — append n generated levels and bump `HIVE_LEVELS`. Late chapters are slow: build pools in parallel (`npm run levels -- --pool <ch> <dir>/ch<ch>.json [count] [seed]`), then `--pools <dir>`.
 - `npm run solve [-- <from> <to>]` — re-solve, compare min turns, verify the solution.
 - `npm run sqlrows` — prints the SQL for a new migration (`_hive_level_count()`).
-- `npm run pgcheck -- <pg folder>` — all migrations on PGlite: state / start / finish / ranking / themes / grants.
+- `npm run pgcheck -- <pg folder>` — all migrations on PGlite: state / start / finish / ranking / themes / grants (65 checks). `<pg folder>` is a folder with `@electric-sql/pglite` installed. Checks of the per-stage coin subtract the day's mission coins (`playCoins`): the day's missions differ by date, and on a day that picks 판 2개 깨기 the wallet gets 10 more at the second clear.
 - Preview: `scripts/levels.html` (all levels, click to play the solution).
 
 ## Dev flags
@@ -61,13 +61,17 @@ Latest SQL definitions:
 | `_pleague_games` (the league's game list) | `20261224234106_sec_fruit_league.sql` |
 | `_mission_const('hive')`, `_weekend_games` (hive ord 28) | `20261223080556_hduel.sql` |
 | `_ach_firsts` (`hive_ranking` 1st = one 전체랭킹 point) | `20261225025137_lock_notice_firsts_disputes.sql` |
+| `_ach_defs` (`hive10` · `hive60` · `hive120`) · `_ach_stats` (`hive_cleared`) | `20261225041238_hive_achievements.sql` |
 
-The shared functions in the last four rows are redefined whole by each new game's migration: copy from the latest file, never from `hive.sql`.
+The shared functions in the last five rows are redefined whole by each new game's migration: copy from the latest file, never from `hive.sql`.
+
+Achievements (2026-12-25): three **title-only** ones — `hive10` 벌집 새싹 · `hive60` 벌집 전술가 · `hive120` 벌집 정복자 — on the stat `hive_cleared` = `hive_profiles.stage − 1` (the progress the server confirmed; test and league runs never move it). `check_achievements()` (lobby) only inserts into `user_achievements`; no 해피코인 anywhere on that path. Names, descriptions, titles and emoji are in `shared/achievements.js` (same ids; a `RECORDS` line shows 🐝 깬 판 on the profile). Check: `node --experimental-strip-types scripts/pg-hive-ach.ts <pg folder>` from the repository root (compares the wallet before and after, and the `_ach_stats` body with the previous definition). While the game is closed the lobby lists only achievements already earned.
 
 ## Invariants and gotchas
 
 - Rules are pure and have no randomness. Foe-AI ties keep the first found: foe cell index (row × w + col), then direction order a–f (E, SE, SW, W, NW, NE). Odd rows are shifted half a cell right. Distance is straight hex distance, ignoring rocks and holes.
 - `minTurns` is exact (BFS) on small boards and a beam-search upper bound on large ones. `maxTurns` = `minTurns × 2 + 4` for every level.
+- Result par line (2026-12-25, `src/ui/par.ts`): the cleared-stage popup compares the clear's turns with `minTurns` — `최소 턴 +N`, `🏅 최소 턴 달성!`, or `🏅 최소 턴보다 N턴 빨라요!` when a large board's upper bound is beaten. **Display only**: nothing is sent, ranked or paid; the medal uses the mission stat `best`'s condition (turns ≤ `minTurns`). Normal results only (a league result shows its league record). It is not a hint: it appears after the clear and the hint rules (`HINT_UPTO`) are unchanged.
 - Stage 2 can only be solved with a bait (step on a red cell on purpose). Its tip teaches that; do not reword it to "red = never".
 - 💡 hint shows on stages ≤ `HINT_UPTO` (10) and never in league runs (they start at 11). Bait toast on stages ≤ `BAIT_UPTO` (5).
 - Test runs (admin stage pick) and league runs (`hive_runs.league` set) give no progress, ranking, coin or mission count.
@@ -87,3 +91,4 @@ The shared functions in the last four rows are redefined whole by each new game'
 - Limits: `SEC_PER_TURN` + SQL `_hive_const()`.
 - Missions: `_shared/hive/missions.ts` + `_mission_const('hive')` in a new migration.
 - Themes: `theme-data.ts` + `themes.ts` + SQL ids/price + art.
+- Achievements: a new migration redefining `_ach_defs` / `_ach_stats` whole from their latest definitions + `shared/achievements.js` (same ids) + `scripts/pg-hive-ach.ts`.
