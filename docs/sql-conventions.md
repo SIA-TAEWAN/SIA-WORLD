@@ -41,6 +41,8 @@ Shared functions that many game migrations redefine (as of 2026-12-24 — verify
 | `apply_round_result` · `begin_round` · `_room_seats_ai` | `20261213040548_ai_bankroll.sql` |
 | `refill` · `_wallet_json` | `20261223080043_refill_5_per_day.sql` |
 | `survival_finish` / `defense_finish` | `20261217070733_survival_mission_time.sql` / `20261217070734_defense_mission_time.sql` |
+| `support_send` · `support_mine` · `support_seen` · `block_user` · `unblock_user` · `my_blocks` · `admin_support_list` · `admin_support_reply` | `20261225090732_support_block.sql` |
+| `duel_create` · `_duel_outcome` (차단 ↔ 도전장; the other `duel_*` / `_duel_*` functions are still in `20261210091849_duel.sql`, `_duel_games` above) | `20261225090732_support_block.sql` |
 
 Each game's own latest-migration map is in its `games/<folder>/CLAUDE.md`.
 
@@ -58,6 +60,13 @@ Each game's own latest-migration map is in its `games/<folder>/CLAUDE.md`.
 - Admin rights are given only by SQL (`profiles.is_admin`); there is no RPC to give or take them (owner 2026-12-18). `admin_list_accounts()` also returns `is_admin`.
 - **A new table must reference `profiles(id)` or `auth.users(id)` with `on delete cascade`** — see 캐릭터 삭제 below.
 - `pvp_disputes` (`20261224234417_pvp_disputes.sql`, no client access): one row per player and game (`tank` · `war` · `volleyball` · `siege`) counting matches that were not recorded because the two devices' reports disagreed. `_pvp_dispute_add(game, users, ref)` is called by the four report functions (`tank_match_report_verified` · `war_pvp_report_verified` · `volleyball_record_verified` · `siege_pvp_report_verified`). Admins read it in the lobby (관리자 설정 → ⚖️ 기록되지 않은 대전) through the read-only `admin_pvp_disputes(p_limit)` (`20261225025137_lock_notice_firsts_disputes.sql`: `'not admin'` for anyone else, at most 50 rows of nickname · game · n · last time; check `scripts/pg-lock-notice.ts`), or in the SQL editor (which also shows `last_ref`).
+- `support_tickets` · `user_blocks` (`20261225090732_support_block.sql`, no client access; check `scripts/pg-support.ts`): 문의 · 신고 and 차단 (`docs/lobby.md`).
+  - Players: `support_send(p_kind, p_body, p_game, p_target, p_reason)` · `support_mine()` · `support_seen()` · `block_user(p_user)` · `unblock_user(p_user)` · `my_blocks()`. A login without a character gets `'need login'` from `support_send` and `block_user`; the other four just find no rows.
+  - Admins (lobby 관리자 설정 → 📮 문의 · 신고): `admin_support_list(p_status default 'open', p_limit default 50)` and `admin_support_reply(p_id, p_reply, p_done default true)`; the same check as `admin_pvp_disputes` (`'need login'`, then `'not admin'`).
+  - The limits are in SQL (5 tickets a KST day, 30 s apart, one report per target a day, body and reply ≤ 500, 100 blocks) and mirrored for the screens in `SUPPORT` (`shared/support.js`) and `BLOCK_MAX` (`shared/blocks.js`) — change them together (the check script compares them, and sends every kind / reason id the screen lists).
+  - `user_blocks` is read by exactly one other function: `duel_create` refuses a blocked pair (`'duel blocked'`, either direction). `block_user` also voids the pending duels that person sent and the blocker has not started (`duels.void_at`, which `_duel_outcome` reads first) — `docs/lobby.md` 차단. Everything else is hidden by the screens only. Another function that should refuse a blocked pair (a room invite, a quick match) has to check the table itself, under a lock `block_user` also takes if a block arriving at that moment matters.
+  - `support_tickets.target` is `on delete set null`, not cascade (like `daily_top_rewards.user_id`): a report outlives the reported character for the operator, and the trigger `support_tickets_target_gone` clears `target_name` with it. `user_id` and both `user_blocks` columns cascade.
+  - No retention job: rows stay until the character is deleted.
 
 ## PGlite checks
 
@@ -67,7 +76,7 @@ Migrations are checked in a real Postgres (PGlite) by scripts, run from the repo
 node --experimental-strip-types scripts/pg-<topic>.ts <pglite folder>
 ```
 
-- Site-wide: `scripts/pg-*.ts` — admin-ops · ai-bankroll · auto-close · character-delete · coin-gift · coin-history · coin-limits · community-event · duel · feed · hive-ach · invite · knights-coin · league · lock-notice · missions · nickname-words · puzzle-league · ranking-no-admin · require-open · reward-lock · sec-accounts · signup-guard · survival-defense-coin · weekend-ach, and the game ones kept at the root: ace3d · hduel · hsummon · idle · ov-fun.
+- Site-wide: `scripts/pg-*.ts` — admin-ops · ai-bankroll · auto-close · character-delete · coin-gift · coin-history · coin-limits · community-event · duel · feed · hive-ach · invite · knights-coin · league · lock-notice · missions · nickname-words · puzzle-league · ranking-no-admin · require-open · reward-lock · sec-accounts · signup-guard · support · survival-defense-coin · weekend-ach, and the game ones kept at the root: ace3d · hduel · hsummon · idle · ov-fun.
 - Per game: `games/<folder>/scripts/pg-check.ts` (or `pg-action-check.ts` for the `*-action` games); how to run them is in that game's `CLAUDE.md`.
 - A check that signs users up should back-date `profiles.created_at`, or the new-account reward lock applies (`scripts/pg-weekend-ach.ts` shows how) — locked accounts get no attendance / event coins, no per-play coin of the games the server does not re-play, and no ranking prize.
 

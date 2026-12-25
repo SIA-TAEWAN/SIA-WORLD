@@ -125,3 +125,53 @@ test('글 파일이 아닌 대답 · 너무 짧은 글 · 실패는 없는 것�
   await expect(page.locator('#empty')).toBeVisible();
   await expect(page.locator('#title')).toHaveText('개인정보 처리방침');
 });
+
+// ---------- 로비 · 로그인 화면의 링크 (index.html 의 [data-legal-links] ← shared/legal.js mountLegalLinks) ----------
+/** 로그인하지 않은 로비 = 로그인 화면. 운영 서버에는 닿지 않게 막는다 */
+async function openLogin(page: Page) {
+  await page.route(/supabase\.co/, (r) => r.abort('internetdisconnected'));
+  await page.routeWebSocket(/supabase\.co/, (ws) => ws.close());
+  await page.goto('/index.html');
+  await expect(page.locator('#login-form')).toBeVisible({ timeout: 20_000 });
+}
+
+test('로그인 · 가입 화면: 본문이 비어 있으면 약관 링크가 어디에도 없다', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  // 두 파일을 받아 본 뒤에도 숨은 채인지 본다 (받기 전에는 어차피 숨어 있다)
+  const got = Promise.all(['terms', 'privacy'].map((id) => page.waitForResponse(new RegExp(`/legal/${id}\\.txt`))));
+  await openLogin(page);
+  await got;
+  await page.waitForTimeout(300);
+  expect(await page.locator('[data-legal-links]').count(), '링크 자리: 로그인 · 가입 · 로비 바닥').toBe(3);
+  expect(await page.locator('[data-legal-links] a').count(), '링크는 하나도 없다').toBe(0);
+  await expect(page.locator('#login-view [data-legal-links]')).toBeHidden();
+  await page.locator('#to-signup').click();
+  await expect(page.locator('#signup-form')).toBeVisible();
+  await expect(page.locator('#signup-view [data-legal-links]')).toBeHidden();
+  // 가입 화면에 동의 문구 · 체크 칸은 없다 (본문이 없는 것에 동의를 받지 않는다)
+  expect(await page.locator('#signup-form input[type="checkbox"]').count()).toBe(0);
+  await expect(page.locator('#signup-form')).not.toContainText(/동의|약관|개인정보/);
+  expect(errors).toEqual([]);
+});
+
+test('로그인 · 가입 화면: 본문이 있는 문서만 링크가 달리고, 누르면 그 문서가 열린다 (360px)', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await serve(page, { terms: TERMS, privacy: null });
+  await openLogin(page);
+  const links = page.locator('#login-view [data-legal-links]');
+  await expect(links).toBeVisible();
+  await expect(links.locator('a')).toHaveText(['이용약관']); // 개인정보 처리방침은 본문이 없어 달리지 않는다
+  await expect(links.locator('a')).toHaveAttribute('href', /\/legal\/\?doc=terms$/);
+  expect((await links.locator('a').boundingBox())!.height, '누르는 자리 40px 이상').toBeGreaterThanOrEqual(39.5);
+  await noSideScroll(page);
+  await page.locator('#to-signup').click();
+  await expect(page.locator('#signup-view [data-legal-links] a')).toHaveText(['이용약관']);
+  await expect(page.locator('#signup-form')).not.toContainText('동의'); // 링크만 있고 동의 문구는 넣지 않았다
+  await page.locator('#signup-view [data-legal-links] a').click();
+  await expect(page).toHaveURL(/\/legal\/\?doc=terms$/);
+  await expect(page.locator('#doc')).toContainText('이 글은 화면 확인용 보기예요.');
+  expect(errors).toEqual([]);
+});

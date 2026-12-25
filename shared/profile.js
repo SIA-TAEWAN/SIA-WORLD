@@ -1,5 +1,6 @@
 // HAPPY WORLD 프로필 · 칭호 표시.
 //   openProfile(userId)        프로필 창: 닉네임 · 칭호 · 대표 캐릭터 · 기록 · 업적 · (내 것이면) 칭호 고르기 · 꾸미기 상점
+//                              · (남의 것이면) 🚨 신고 (shared/support.js) · 🚫 차단 / 차단 풀기 (shared/blocks.js) — 둘 다 그때 받는다
 //   mountLobbyProfile(...)     로비: 닉네임 알약에 칭호 · 꾸미기, 들어올 때 업적 확인 → '업적 달성!' 알림, 로비 배경 무늬
 //   watchRankRows(table, meId) 랭킹 창: 줄이 그려질 때마다 화면에 나온 사람들의 칭호 · 꾸미기를 한 번에 받아(get_public_profiles) 붙이고,
 //                              이름을 누르면 그 사람 프로필 (랭킹 RPC 는 그대로 — 줄의 data-uid, 없으면 닉네임으로 찾는다)
@@ -103,6 +104,9 @@ const CSS = `
 .sia-prof .pf-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .sia-prof .pf-acts button, .sia-prof .pf-small { font-size: 13px; background: #fff; border: 2px solid #2a1a10; border-radius: 12px; padding: 3px 9px;
   box-shadow: 0 2px 0 #2a1a10; white-space: nowrap; }
+/* 남의 프로필의 신고 · 차단 단추: 손가락으로 누를 만하게 40px */
+.sia-prof .pf-acts button.pf-safe { min-height: 40px; padding: 6px 12px; font-size: 14px; }
+.sia-prof .pf-acts button.pf-safe[aria-busy='true'] { opacity: .55; }
 .sia-prof .pf-tabs { display: flex; gap: 6px; margin: 10px 0 8px; }
 .sia-prof .pf-tabs button { flex: 1; min-width: 0; font-size: 15px; background: #fff; border: 2px solid #2a1a10; border-radius: 12px; padding: 7px 4px; white-space: nowrap; }
 .sia-prof .pf-tabs button.sel { background: #ffd34d; box-shadow: 0 3px 0 #2a1a10; }
@@ -418,39 +422,118 @@ export function openProfile(userId, { meId = null, onEditNickname = null, tab = 
   box.setAttribute('aria-modal', 'true');
   box.setAttribute('aria-label', '프로필');
   const head = el('div', 'pf-head');
+  // 머리 아래 한 줄: 남의 프로필에서 차단 · 신고 단추의 안내 (비어 있으면 자리도 없다)
+  const headHint = el('p', 'pf-hint');
+  headHint.setAttribute('role', 'status');
   const tabs = el('div', 'pf-tabs');
   const body = el('div', 'pf-body');
   const closeBtn = el('button', 'pf-close', '닫기');
   closeBtn.type = 'button';
-  box.append(head, tabs, body, closeBtn);
+  box.append(head, headHint, tabs, body, closeBtn);
   dim.append(box);
   document.body.append(dim);
   body.append(el('p', 'pf-msg', '불러오는 중…'));
   const prevOverflow = document.body.style.overflow;
   document.body.style.overflow = 'hidden';
   let closed = false;
+  /** 남의 프로필의 '차단' 단추가 '한 번 더' 를 기다리는 시간 */
+  let blockTimer = 0;
   const close = () => {
     if (closeOpenProfile === close) closeOpenProfile = null;
     if (closed) return; // 두 번 닫아도 overflow 를 덮어쓰지 않게
     closed = true;
     dim.remove();
     window.removeEventListener('keydown', onKey, true);
+    window.clearTimeout(blockTimer);
     document.body.style.overflow = prevOverflow;
   };
   closeOpenProfile = close;
-  // Esc 는 이 창만 닫는다 (뒤에 열린 랭킹 창은 그대로)
-  const onKey = (e) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };
+  // Esc 는 이 창만 닫는다 (뒤에 열린 랭킹 창은 그대로).
+  // 이 창 위에 문의 · 신고 창이 떠 있으면([data-sia-modal] — shared/support.js) 그 창이 닫히게 양보한다
+  const onKey = (e) => {
+    if (e.key !== 'Escape' || document.querySelector('[data-sia-modal]')) return;
+    e.stopImmediatePropagation();
+    close();
+  };
   window.addEventListener('keydown', onKey, true);
   closeBtn.addEventListener('click', close);
   dim.addEventListener('click', (e) => { if (e.target === dim) close(); });
   closeBtn.focus();
 
-  const st = { prof: null, list: [], shop: null, open: null, tab, picking: false, hint: '', hintBad: false };
+  const st = { prof: null, list: [], shop: null, open: null, tab, picking: false, hint: '', hintBad: false, blocked: false, blockArmed: false, blockBusy: false };
   const mine = () => !!st.prof?.me;
+
+  // ----- 남의 프로필: 🚨 신고 · 🚫 차단 -----
+  // shared/blocks.js · shared/support.js 는 남의 프로필을 열었을 때 · 단추를 눌렀을 때 받는다 (모든 게임의 랭킹 창이 이 파일을 받으므로 처음부터 싣지 않는다)
+  /** @type {Promise<typeof import('./blocks.js')> | null} */
+  let blocksMod = null;
+  const loadBlocksMod = () => {
+    if (!blocksMod) {
+      blocksMod = import('./blocks.js');
+      blocksMod.catch(() => { blocksMod = null; }); // 못 받았으면 다음에 다시
+    }
+    return blocksMod;
+  };
+  const sayHead = (text, bad = false) => { headHint.textContent = text; headHint.classList.toggle('bad', bad); };
+  const disarmBlock = () => { window.clearTimeout(blockTimer); st.blockArmed = false; };
+  /** 차단: 처음 누르면 무엇이 가려지는지 알려 주고, 한 번 더 누르면 차단한다. 풀기는 한 번에 */
+  async function toggleBlock() {
+    const p = st.prof;
+    if (!p || p.me || st.blockBusy) return;
+    let m;
+    try {
+      m = await loadBlocksMod();
+    } catch {
+      return sayHead('잠시 후 다시 눌러 주세요', true);
+    }
+    if (closed) return;
+    if (!st.blocked && !st.blockArmed) {
+      st.blockArmed = true;
+      blockTimer = window.setTimeout(() => { disarmBlock(); if (dim.isConnected) { sayHead(''); paintHead(); } }, 8000);
+      sayHead(`차단하면 ${m.BLOCK_HIDES}에서 이 사람이 보이지 않고, ${m.BLOCK_STOPS}. 한 번 더 누르면 차단해요`);
+      return paintHead();
+    }
+    disarmBlock();
+    st.blockBusy = true;
+    paintHead();
+    try {
+      if (st.blocked) {
+        await m.unblockUser(p.id);
+        st.blocked = false;
+        sayHead('차단을 풀었어요');
+      } else {
+        await m.blockUser(p.id);
+        st.blocked = true;
+        sayHead('차단했어요 (로비의 🚫 차단 목록에서도 풀 수 있어요)');
+      }
+    } catch (e) {
+      sayHead(e instanceof Error && e.message ? e.message : '잠시 후 다시 시도해 주세요', true);
+    }
+    st.blockBusy = false;
+    if (dim.isConnected) paintHead();
+  }
+  function openReport() {
+    const p = st.prof;
+    if (!p || p.me) return;
+    import('./support.js').then((m) => m.openSupport({ kind: 'report', target: { id: p.id, name: p.nickname } }),
+      () => sayHead('신고 창을 불러오지 못했어요. 잠시 후 다시 눌러 주세요', true));
+  }
+
   const load = async () => {
     const { data, error } = await supabase.rpc('get_profile', { p_user: userId });
     if (error || !data) throw new Error('profile');
     st.prof = data;
+    // 남의 프로필이면 이미 차단한 사람인지 알아 둔다 ('차단 풀기' 로 보이게). 못 읽으면 '차단' 그대로 — 눌러도 서버가 같은 결과를 준다
+    if (!data.me) {
+      void loadBlocksMod().then(async (m) => {
+        await m.loadBlocks();
+        if (!dim.isConnected || st.blockBusy || st.blocked || !m.isBlocked(data.id)) return;
+        // 목록을 읽기 전에 '차단' 을 한 번 눌러 둔 채였다면 그 물음은 거둔다 ('한 번 더' 가 차단 풀기로 바뀌지 않게)
+        if (st.blockArmed) { disarmBlock(); sayHead(''); }
+        st.blocked = true;
+        paintHead();
+      }, () => {});
+    }
     st.list = Array.isArray(data.list) ? data.list.filter((a) => ACHIEVEMENTS[a.id]) : [];
     /** @type {Promise<unknown>[]} */
     const jobs = [loadGameOpen().then((m) => (st.open = m)).catch(() => (st.open = Object.fromEntries(GAMES.map((g) => [g.id, g.open]))))];
@@ -490,8 +573,25 @@ export function openProfile(userId, { meId = null, onEditNickname = null, tab = 
       c.addEventListener('click', () => { st.picking = !st.picking; paint(); });
       acts.append(c);
       id.append(acts);
+    } else {
+      // 남의 프로필: 운영자에게 신고 · 내 화면에서 가리기
+      const acts = el('div', 'pf-acts');
+      const rep = el('button', 'pf-safe', '🚨 신고');
+      rep.type = 'button';
+      rep.dataset.act = 'report';
+      rep.addEventListener('click', openReport);
+      const blk = el('button', 'pf-safe', st.blockArmed ? '한 번 더' : st.blocked ? '차단 풀기' : '🚫 차단');
+      blk.type = 'button';
+      blk.dataset.act = 'block';
+      if (st.blockBusy) blk.setAttribute('aria-busy', 'true'); // 기다리는 동안 또 눌러도 toggleBlock 이 무시한다 (초점을 잃지 않게 disabled 는 쓰지 않는다)
+      blk.addEventListener('click', () => void toggleBlock());
+      acts.append(rep, blk);
+      id.append(acts);
     }
+    // 다시 그려도 누르던 단추에 초점이 남게 ('한 번 더' 를 키보드로도 누를 수 있게)
+    const focused = /** @type {HTMLElement | null} */ (head.contains(document.activeElement) ? document.activeElement : null)?.dataset.act;
     head.replaceChildren(ch, id);
+    if (focused) /** @type {HTMLElement | null} */ (head.querySelector(`[data-act="${focused}"]`))?.focus();
   }
   function paintTabs() {
     const list = [['rec', '📊 기록'], ['ach', '🏅 업적'], ...(mine() ? [['shop', '🎨 꾸미기']] : [])];

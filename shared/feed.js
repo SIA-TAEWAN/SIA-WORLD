@@ -2,9 +2,12 @@
 // 새 기록을 남기지 않고 이미 있는 기록(업적 · 깬 판 · 최고 기록 · 주간리그 상금 · 오늘 끝낸 판 수)만 읽는다. 관리자와 나 자신은 서버가 뺀다.
 // 줄을 누르면 그 게임으로 간다 (열린 게임만). 닉네임은 남의 것이라 data-nobrand 아래에 둔다 (brand.js 가 건드리지 않게).
 // 반응 (20261210091739_feed_reactions.sql): 줄 오른쪽 🙂 → 👏 🔥 😮 💖 중 하나 (같은 것 다시 = 취소), 받은 반응은 카드 위 한 줄로 한 번.
+// 차단 (shared/blocks.js): 내가 차단한 사람의 소식 줄(줄의 주인 u)과 그 사람이 남긴 반응 알림(닉네임 n — 알림에는 id 가 없다)은 내 화면에서 뺀다.
+//   줄에 붙은 반응 개수(x)는 서버가 합쳐 준 숫자라 차단한 사람의 반응도 들어 있다. 서버 함수는 그대로다.
 import { ACHIEVEMENTS } from './achievements.js';
 import { VISIBLE_GAMES as GAMES } from './games.js'; // 숨긴 게임(hidden: 맞고 · 카지노)의 소식 줄은 그리지 않는다 (gameOf → null)
 import { supabase } from './supabase.js';
+import { loadBlocks, isBlocked, onBlocksChange } from './blocks.js';
 
 /** 처음에 보이는 줄 수 (나머지는 '더 보기') */
 const FEED_SHOWN = 3;
@@ -284,6 +287,9 @@ function reactBox(r, li, say, send) {
     paint();
     try {
       st = await send(r, id);
+      // 줄에도 적어 둔다: 차단 목록이 바뀌어 카드를 다시 그려도(mountFeed 의 paintFeed) 방금 누른 반응이 그대로 보이게
+      r.x = { ...st.x };
+      r.mine = st.mine;
     } catch (e) {
       st = before;
       say(reactError(String(/** @type {Error} */ (e)?.message ?? '')));
@@ -384,22 +390,39 @@ export function feedCard(rows, opts = {}) {
 }
 
 let seq = 0;
+/** 마지막에 읽어 둔 소식 · 반응 알림 (차단 목록이 바뀌면 서버를 다시 읽지 않고 이것으로 다시 그린다 — 반응 알림은 서버가 한 번만 준다) */
+/** @type {{ my: number, slot: HTMLElement, noticeSlot: HTMLElement | null, canOpen: ((id: string) => boolean) | undefined, rows: any[], notices: any[] } | null} */
+let last = null;
 /** 소식 자리를 비운다 (로그아웃 등) */
 export function clearFeed(slot, noticeSlot) {
   seq++;
+  last = null;
   slot?.replaceChildren();
   noticeSlot?.replaceChildren();
 }
-/** slot 에 소식 카드를 (소식이 없으면 비워 둔다), noticeSlot 에 받은 반응 알림을 그린다 (한 번만 오므로 접지 않는 자리). 다시 불러도 된다 */
-export async function mountFeed({ slot, noticeSlot, canOpen }) {
-  const my = ++seq;
+/** 읽어 둔 것으로 카드 · 반응 알림을 그린다. 내가 차단한 사람의 줄 · 알림은 뺀다 ('더 보기' 개수도 뺀 뒤에 센다) */
+function paintFeed() {
+  if (!last || last.my !== seq) return;
   closePick();
-  // 반응 알림은 서버가 읽을 때 본 것으로 적는다 (한 번만). 그사이 로그아웃 등으로 버려진 호출의 알림은 보이지 않는다 (드문 일이라 그대로)
-  const [rows, notices] = await Promise.all([loadFeed(), loadReactNotices()]);
-  if (my !== seq || !slot) return;
+  const { slot, noticeSlot, canOpen } = last;
+  const rows = last.rows.filter((r) => !isBlocked(r?.u, r?.n));
+  const notices = last.notices.filter((r) => !isBlocked(null, r?.n)); // 알림에는 닉네임뿐이다
   const card = feedCard(rows, { canOpen, notices: noticeSlot ? [] : notices });
   slot.replaceChildren(...(card ? [card] : []));
   const note = noticeSlot ? reactNotice(notices) : null;
   if (note) { note.className = 'notice'; note.dataset.nobrand = ''; }
   noticeSlot?.replaceChildren(...(note ? [note] : []));
+}
+// 차단 목록을 다 읽었거나 차단 · 풀기를 하면 다시 그린다
+onBlocksChange(paintFeed);
+/** slot 에 소식 카드를 (소식이 없으면 비워 둔다), noticeSlot 에 받은 반응 알림을 그린다 (한 번만 오므로 접지 않는 자리). 다시 불러도 된다 */
+export async function mountFeed({ slot, noticeSlot, canOpen }) {
+  const my = ++seq;
+  closePick();
+  // 반응 알림은 서버가 읽을 때 본 것으로 적는다 (한 번만). 그사이 로그아웃 등으로 버려진 호출의 알림은 보이지 않는다 (드문 일이라 그대로).
+  // 차단 목록도 함께 기다린다 (읽지 못하면 빈 목록 — 아무도 가리지 않는다)
+  const [rows, notices] = await Promise.all([loadFeed(), loadReactNotices(), loadBlocks()]);
+  if (my !== seq || !slot) return;
+  last = { my, slot, noticeSlot: noticeSlot ?? null, canOpen, rows: Array.isArray(rows) ? rows : [], notices: Array.isArray(notices) ? notices : [] };
+  paintFeed();
 }
