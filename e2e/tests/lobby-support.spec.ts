@@ -957,3 +957,40 @@ test('차단 목록(shared/blocks.js): 늦게 온 읽기의 답이 방금 한 �
   expect(r2.back, '다시 로그인한 사람의 목록을 읽는다').toEqual({ blocked: true, n: 2 });
   expect(errors, '잡히지 않은 오류').toEqual([]);
 });
+
+test('내 문의 탭을 연달아 눌러도(앞의 "본 것으로 적기" 답이 늦게 와도) 점이 남지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 700 });
+  const now = Date.now();
+  const f = fakeServer({
+    nextId: 2,
+    tickets: [ticket({ id: 1, user: ME, kind: 'ask', body: '답을 기다리는 글', at: now - DAY, status: 'done', reply: '답이에요', replied_at: now - HOUR })],
+  });
+  await openLobby(page, f);
+  // support_seen: 서버에는 바로 적히고, 답만 붙잡아 둔다
+  let release = () => {};
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route(/supabase\.co\/rest\/v1\/rpc\/support_seen$/, async (route) => {
+    const r = answer(f, 'support_seen', route.request().postDataJSON() ?? {});
+    await held;
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(r?.data ?? null) });
+  });
+  const btn = page.locator('#support-btn');
+  await expect(btn).toHaveClass(/new/);
+  await btn.click();
+  const dlg = supportDlg(page);
+  const tab = dlg.getByRole('tab', { name: '내 문의' });
+  await expect(tab).toHaveClass(/new/);
+  await tab.click();
+  await expect.poll(() => callsOf(f, 'support_seen').length).toBe(1); // 서버에는 적혔다 (답은 아직)
+  await tab.click(); // 다시 읽으면 안 본 답 0 → 여기서 점이 꺼져야 한다
+  await expect(dlg.locator('.sp-ticket')).toHaveCount(1);
+  await expect(dlg.locator('.sp-ticket.new')).toHaveCount(0);
+  await expect(tab).not.toHaveClass(/new/);
+  await expect(btn).not.toHaveClass(/new/);
+  await expect(page.locator('#note-support')).toBeEmpty();
+  release();
+  await page.waitForTimeout(200);
+  await expect(tab).not.toHaveClass(/new/);
+  await expect(btn).not.toHaveClass(/new/);
+  expect(callsOf(f, 'support_seen'), '두 번째 읽기에는 적을 것이 없다').toHaveLength(1);
+});

@@ -509,7 +509,12 @@ export function openSupport(opts = {}) {
     if (my !== mineSeq || shell.isClosed()) return;
     const head = h('p', { className: 'sp-note', textContent: `최근에 보낸 글 ${SUPPORT.mine}건까지 보여요. 운영자가 답하면 여기에 보여요.` });
     mineBox.replaceChildren(head, got.rows.length ? h('ul', {}, ...got.rows.map(ticketEl)) : h('p', { className: 'sp-empty', textContent: '아직 보낸 글이 없어요' }));
-    if (got.unseen <= 0 || !got.until) return;
+    if (got.unseen <= 0 || !got.until) {
+      // 방금 읽은 수를 그대로 따른다 (탭을 연달아 눌러, 앞의 읽기가 이미 본 것으로 적은 뒤에 온 읽기도 여기서 점을 끈다)
+      setDot(got.unseen > 0);
+      announce(got.unseen);
+      return;
+    }
     // 열어 봤으니 본 것으로 적는다 (이번에 보는 동안의 '새 답' 표시는 그대로 둔다).
     // 지금 화면에 그린 답까지만: 읽은 뒤에 달린 답은 서버가 남겨 두고, 남은 수를 돌려준다 → 점과 로비 알림은 그 수를 따른다
     let left = 0;
