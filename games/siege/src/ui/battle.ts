@@ -117,6 +117,10 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
     /** 화면을 가린 때 · 내 연결이 끊긴 때 (ms, 아니면 0) */
     let hiddenSince = 0;
     let offlineSince = 0;
+    /** 자리를 비우기 시작할 때 상대가 확정해 둔 틱 · 내 틱: 비운 사이 상대가 나아갔을 때만 내가 진 것으로 친다 */
+    let hiddenH = 0;
+    let offlineH = 0;
+    let offlineTick = 0;
     const cleanups: (() => void)[] = [];
     // 처음 하는 사람 말풍선 (혼자하기 · AI 연습만)
     const coach = new Coach(mode.kind === 'solo' || mode.kind === 'ai');
@@ -719,13 +723,14 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
           // 내 연결이 끊긴 동안은 상대를 탓하지 않는다. PEER_TIMEOUT 넘게 끊겼다 돌아오면 내가 진다 (상대는 이미 나를 항복 처리했다)
           const online = mode.link.online?.() !== false && navigator.onLine !== false;
           if (!online) {
-            if (!offlineSince) offlineSince = Date.now();
+            if (!offlineSince) { offlineSince = Date.now(); offlineH = ls.theirH; offlineTick = sim.tick; }
             ls.progress();
           } else if (offlineSince) {
             const gone = Date.now() - offlineSince;
             offlineSince = 0;
             ls.progress();
-            if (gone >= PEER_TIMEOUT_MS) concede();
+            // 끊긴 사이 판이 그대로 돌았으면 (끊겼다는 표시만 틀렸다) 지지 않는다. 상대도 나아가지 못했으면 (둘 다 끊겼거나 상대가 먼저 사라졌다) 지지 않는다
+            if (gone >= PEER_TIMEOUT_MS && sim.tick === offlineTick && ls.theirH > offlineH) concede();
           }
           // 상대를 기다리는 중이 아니면 (내 쪽이 늦거나 잘 돌고 있으면) 끊김 시간을 다시 센다
           if (!ls.waitingPeer(sim.tick)) ls.progress();
@@ -777,6 +782,7 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       const vis = () => {
         if (document.hidden) {
           hiddenSince = Date.now();
+          hiddenH = ls ? ls.theirH : 0;
           return;
         }
         const gone = hiddenSince ? Date.now() - hiddenSince : 0;
@@ -785,7 +791,9 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
         if (ls) ls.progress();
         // 내가 PEER_TIMEOUT 넘게 자리를 비웠다: 상대는 이미 나를 항복 처리했다 → 상대를 끊긴 것으로 치지 않고 내가 진다
         // (전에는 돌아와서 30초 뒤 내 기기도 상대를 항복 처리해 두 기록이 어긋났다)
-        if (gone >= PEER_TIMEOUT_MS) concede();
+        // 다만 비운 사이 상대가 조금이라도 나아갔을 때만이다: 상대가 먼저 사라져 내가 기다리던 판에서 잠깐 다른 앱을 본 사람이 져서는 안 된다
+        // (그때는 다시 센 끊김 시간이 지나면 전처럼 상대를 항복 처리한다)
+        if (gone >= PEER_TIMEOUT_MS && ls && ls.theirH > hiddenH) concede();
         send(performance.now());
       };
       document.addEventListener('visibilitychange', vis);

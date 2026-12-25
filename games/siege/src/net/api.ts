@@ -364,13 +364,15 @@ export function createSupabaseApi(sb: unknown, uid: string, store: Storage): Sie
     if (res.error) {
       const status = res.error.context?.status;
       let msg = res.error.message;
+      let ours = false; // 우리 함수가 { error } 로 답한 거절인가 (게이트웨이의 429 · 413 같은 4xx 가 아니라)
       try {
         const j = (await res.error.context?.json?.()) as { error?: string } | undefined;
-        if (j?.error) msg = j.error;
+        if (typeof j?.error === 'string' && j.error) { msg = j.error; ours = true; }
       } catch { /* 그대로 */ }
       // 401(로그인 만료) · 5xx 는 보관해 두고 다시 보낸다. 우리 함수가 알려 준 까닭(4xx)일 때만 버린다
       const why = status && status < 500 && status !== 401 ? rejectOf(msg) ?? msg : null;
-      throw why ? new ApiError(why) : new Error(msg);
+      if (!why) throw new Error(msg);
+      throw Object.assign(new ApiError(why), { ours });
     }
     return res.data;
   };
@@ -380,7 +382,10 @@ export function createSupabaseApi(sb: unknown, uid: string, store: Storage): Sie
    * 판본이 다르거나 내 판이 아닌 거절은 알릴 것이 없다.
    */
   const NO_VOID = ['old rules', 'no match', 'not player', 'not joined', 'need login'];
-  const voidAfterReject = (body: Record<string, unknown>, why: string) => {
+  const voidAfterReject = (body: Record<string, unknown>, e: ApiError) => {
+    const why = e.message;
+    // 우리 함수까지 닿지 못한 4xx (요청 제한 등) 로는 무효를 알리지 않는다 — 정직한 보고가 무효 알림으로 바뀌어 판이 어긋난 것으로 남는다
+    if (!(e as ApiError & { ours?: boolean }).ours) return;
     if (body.kind !== 'pvp' || body.void || body.check || NO_VOID.some((w) => why.includes(w))) return;
     const key = `pvp:${body.match}`;
     const vb = { kind: 'pvp', match: body.match, void: true, rules: SIEGE_RULES };
@@ -401,7 +406,7 @@ export function createSupabaseApi(sb: unknown, uid: string, store: Storage): Sie
         } catch (e) {
           if (!(e instanceof ApiError)) break;
           writePending(readPending().filter((x) => x.key !== r.key));
-          voidAfterReject(r.body, e.message);
+          voidAfterReject(r.body, e);
           continue;
         }
         writePending(readPending().filter((x) => x.key !== r.key));
@@ -421,7 +426,7 @@ export function createSupabaseApi(sb: unknown, uid: string, store: Storage): Sie
     } catch (e) {
       if (e instanceof ApiError) {
         writePending(readPending().filter((x) => x.key !== key));
-        voidAfterReject(body, e.message);
+        voidAfterReject(body, e);
         return reject(e.message);
       }
       return null;
