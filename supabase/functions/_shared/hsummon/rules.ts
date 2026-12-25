@@ -214,7 +214,7 @@ export const NEWBIE: NewbieDef[] = [
   { goals: [{ name: '3-5 깨기', ok: (s) => s.stars[24] > 0 }, { name: '탑 10층', ok: (s) => s.tower.best >= 10 }], r: { hsel: 1 } },
 ];
 export const newbieDay = (s: HsState, now: number): number => dayOf(now) - dayOf(s.born) + 1;
-export const towerWeekDia = (best: number): number => (best >= 100 ? 80 : best >= 50 ? 60 : best >= 30 ? 40 : best >= 10 ? 20 : 0);
+export const towerWeekDia = (best: number): number => (best >= 60 ? 80 : best >= 40 ? 60 : best >= 20 ? 40 : best >= 10 ? 20 : 0);
 
 // ── 이벤트 (숫자 · 기간은 events.ts) ──
 /** 지금 설정의 오픈 출석 진행 (이벤트가 새로 잡혔으면 처음부터) */
