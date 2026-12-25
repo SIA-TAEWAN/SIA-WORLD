@@ -153,8 +153,8 @@ describe('1:1 판은 서버가 연다 (178_war_pvp_match.sql)', () => {
     const a = new WarRoom(make, 'abcd23', { id: A, name: 'A' }, 'rat', '', now);
     const b = new WarRoom(make, 'abcd23', { id: B, name: 'B' }, 'horse', '', now);
     const opened: [string, string, number][] = [];
-    a.server = { open: (c, o, sd) => { opened.push([c, o, sd]); return apiA.pvpOpen(c, o, sd); }, join: k => apiA.pvpJoin(k) };
-    b.server = { open: (c, o, sd) => apiB.pvpOpen(c, o, sd), join: k => apiB.pvpJoin(k) };
+    a.server = { open: (c, o, sd) => { opened.push([c, o, sd]); return apiA.pvpOpen(c, o, sd); }, join: k => apiA.pvpJoin(k), void: k => apiA.pvpVoid(k) };
+    b.server = { open: (c, o, sd) => apiB.pvpOpen(c, o, sd), join: k => apiB.pvpJoin(k), void: k => apiB.pvpVoid(k) };
     await a.join();
     await b.join();
     a.setSide(0, 'rat');
@@ -216,8 +216,8 @@ describe('1:1 판은 서버가 연다 (178_war_pvp_match.sql)', () => {
     const a = new WarRoom(make, 'abcd23', { id: A, name: 'A' }, 'rat', '', now);
     const b = new WarRoom(make, 'abcd23', { id: B, name: 'B' }, 'horse', '', now);
     // 방장이 서버 씨앗과 다른 씨앗을 보낸다
-    a.server = { open: async (c, o, sd) => { const r = await apiA.pvpOpen(c, o, sd); return r && { ...r, seed: r.seed + 1 }; }, join: k => apiA.pvpJoin(k) };
-    b.server = { open: (c, o, sd) => apiB.pvpOpen(c, o, sd), join: k => apiB.pvpJoin(k) };
+    a.server = { open: async (c, o, sd) => { const r = await apiA.pvpOpen(c, o, sd); return r && { ...r, seed: r.seed + 1 }; }, join: k => apiA.pvpJoin(k), void: k => apiA.pvpVoid(k) };
+    b.server = { open: (c, o, sd) => apiB.pvpOpen(c, o, sd), join: k => apiB.pvpJoin(k), void: k => apiB.pvpVoid(k) };
     const refusedA: boolean[] = [];
     const refusedB: boolean[] = [];
     a.onRefused = mine => refusedA.push(mine);
@@ -235,13 +235,322 @@ describe('1:1 판은 서버가 연다 (178_war_pvp_match.sql)', () => {
     expect(sent.some(x => x.t === 'refuse')).toBe(true);
     expect(a.current).toBeNull();
     expect(refusedA).toEqual([false]);
+    // 손님이 들어갔던 그 판은 서버에서도 없던 일이 됐다 (방장이 뒤에 혼자 '내가 이김'을 보내도 기록되지 않는다)
+    const no = (sent.find(x => x.t === 'start') as unknown as StartMsg).no;
+    expect(await apiA.pvpFinish({ room: `abcd23:${no}`, seed: 0, players: [A, B], log: [['q', 1]] as never }, A)).toMatchObject({ recorded: false, error: 'no game' });
+  });
+
+  /** 두 사람이 서버 판을 시작한 방 (a 방장 · b 손님). voidA = 방장의 '판 접기' 를 바꿔 끼운다 */
+  async function started(voidA?: (k: string, real: (k: string) => Promise<boolean>) => Promise<boolean>) {
+    const { make, sent } = bus();
+    const { apiA, apiB } = pair();
+    let t = 100;
+    const now = () => t++;
+    const a = new WarRoom(make, 'abcd23', { id: A, name: 'A' }, 'rat', '', now);
+    const b = new WarRoom(make, 'abcd23', { id: B, name: 'B' }, 'horse', '', now);
+    const asked: string[] = [];
+    const joinsA: string[] = [];
+    const realA = (k: string) => apiA.pvpVoid(k);
+    a.server = { open: (c, o, sd) => apiA.pvpOpen(c, o, sd), join: k => { joinsA.push(k); return apiA.pvpJoin(k); }, void: (k) => { asked.push(k); return voidA ? voidA(k, realA) : realA(k); } };
+    b.server = { open: (c, o, sd) => apiB.pvpOpen(c, o, sd), join: k => apiB.pvpJoin(k), void: k => apiB.pvpVoid(k) };
+    a.voidRetryMs = [0, 0];
+    const refusedA: boolean[] = [];
+    a.onRefused = mine => refusedA.push(mine);
+    await a.join();
+    await b.join();
+    a.setSide(0, 'rat');
+    b.setSide(1, 'horse');
+    a.setReady(true);
+    b.setReady(true);
+    await tick();
+    expect(a.current).not.toBeNull();
+    expect(b.current).toEqual(a.current);
+    const no = a.current!.no;
+    /** 상대 기기(손님)가 방에 보낸 것처럼 메시지를 넣는다 */
+    const fromB = make<unknown>('war:abcd23', B);
+    return { a, b, apiA, apiB, sent, refusedA, asked, joinsA, no, room: `abcd23:${no}`, say: (msg: NetMsg) => fromB.send(msg) };
+  }
+  const WIN_B = [['q', 0]] as never; // 청군(a) 항복 = 손님 b 가 이겼다는 기록
+
+  it("상대의 'refuse' 만으로는 판을 접지 않는다: 서버가 받아 주지 않으면 판은 그대로 간다 (한 판에 한 번만 묻는다)", async () => {
+    const w = await started(async () => false);
+    // 다른 판 번호 · 내가 보낸 것은 묻지도 않는다 (아직 한 번도 묻지 않은 판에서 본다)
+    w.say({ t: 'refuse', no: w.no + 1, from: B });
+    w.say({ t: 'refuse', no: w.no, from: A });
+    await tick();
+    expect(w.asked).toEqual([]);
+    w.say({ t: 'refuse', no: w.no, from: B });
+    await tick();
+    expect(w.asked).toEqual([w.room]);
+    expect(w.a.current?.no).toBe(w.no);
+    expect(w.refusedA).toEqual([]);
+    w.say({ t: 'refuse', no: w.no, from: B });
+    await tick();
+    expect(w.asked).toHaveLength(1);
+    expect(w.a.current?.no).toBe(w.no);
+  });
+
+  /** 두 사람(파란 쪽 A · 붉은 쪽 B)의 'start' */
+  const startOf = (o: { no: number; seed: number }, other = B): StartMsg => (
+    { t: 'start', no: o.no, seed: o.seed, rules: ROOM_VERSION, players: [{ id: A, name: 'A', side: 0, general: 'rat' }, { id: other, name: 'X', side: 1, general: 'horse' }] });
+
+  it("판 중에 온 다른 판의 'start' 는 받지 않는다: 서버 판에 들어가지 않고, 그 판의 'refuse' 로 두던 판을 접지도 않는다", async () => {
+    const w = await started();
+    // 상대의 고친 기기가 같은 두 사람의 판을 하나 더 열고 'start' 를 보낸다
+    const o = await w.apiB.pvpOpen('abcd23', A, 1);
+    const fake = startOf(o!);
+    expect(fake.no).toBeGreaterThan(w.no);
+    w.say(fake);
+    await tick();
+    expect(w.joinsA).toEqual([]);            // 그 판에 들어가지 않았다
+    expect(w.a.current?.no).toBe(w.no);      // 지금 판은 화면의 판 그대로
+    expect(w.sent.filter(x => x.t === 'refuse' && x.no === fake.no && x.from === A)).toHaveLength(1); // 그 판에 없다고 답한다
+    // 그 판에 '못 들어왔다'고 알려 와도 두던 판은 그대로 간다 (서버에 묻지도 않는다)
+    w.say({ t: 'refuse', no: fake.no, from: B });
+    await tick();
+    expect(w.asked).toEqual([]);
+    expect(w.a.current?.no).toBe(w.no);
+    expect(w.refusedA).toEqual([]);
+    // 들어가지 않은 판이라, 보낸 쪽 혼자 보내는 '내가 이김'은 기록되지 않는다 — 두던 판은 그대로 서버에 있다
+    expect(await w.apiB.pvpFinish({ room: `abcd23:${fake.no}`, seed: 0, players: [A, B], log: WIN_B }, B)).toMatchObject({ recorded: false, error: 'not joined' });
+    expect(await w.apiA.pvpVoid(w.room)).toBe(true); // (막 열린 판이라 아직 무를 수 있다 = 서버에 그대로 있었다)
+    await w.a.leave();
+    await w.b.leave();
+  });
+
+  it("내가 준비하지 않았거나 자리에 없는 사람과의 'start' 는 받지 않는다 (서버 판에 들어가지 않는다)", async () => {
+    const T = '33333333-3333-4333-8333-333333333333';
+    const { make, sent } = bus();
+    const store = mem();
+    const apiA = createLocalApi(store, 'k', { me: A });
+    const apiB = createLocalApi(store, 'k', { me: B });
+    const apiT = createLocalApi(store, 'k', { me: T });
+    let t = 100;
+    const now = () => t++;
+    const a = new WarRoom(make, 'abcd23', { id: A, name: 'A' }, 'rat', '', now);
+    const b = new WarRoom(make, 'abcd23', { id: B, name: 'B' }, 'horse', '', now);
+    const joins: string[] = [];
+    const refused: boolean[] = [];
+    a.server = { open: (c, o, sd) => apiA.pvpOpen(c, o, sd), join: k => { joins.push(k); return apiA.pvpJoin(k); }, void: k => apiA.pvpVoid(k) };
+    a.onRefused = mine => refused.push(mine);
+    await a.join();
+    await b.join();
+    a.setSide(0, 'rat');
+    b.setSide(1, 'horse');
+    const fromB = make<unknown>('war:abcd23', B);
+    const fromT = make<unknown>('war:abcd23', T);
+    const refusals = (no: number) => sent.filter(x => x.t === 'refuse' && x.no === no && x.from === A).length;
+    // ① 나는 아직 준비하지 않았다: 자리의 상대가 판을 열고 'start' 를 보내도 시작되지 않는다
+    const o1 = await apiB.pvpOpen('abcd23', A, 1);
+    fromB.send(startOf(o1!));
+    await tick();
+    expect(joins).toEqual([]);
+    expect(a.current).toBeNull();
+    expect(refusals(o1!.no)).toBe(1);
+    // ② 준비는 했지만 'start' 의 상대가 이 방의 자리에 없는 사람이다 (방 코드를 아는 다른 사람이 자기 판을 열어 보냈다)
+    a.setReady(true);
+    const o2 = await apiT.pvpOpen('abcd23', A, 1);
+    fromT.send(startOf(o2!, T));
+    await tick();
+    expect(joins).toEqual([]);
+    expect(a.current).toBeNull();
+    expect(refusals(o2!.no)).toBe(1);
+    expect(a.mine.ready).toBe(true); // 내 준비는 그대로다 (자리의 상대를 기다린다)
+    expect(refused).toEqual([]);
+    // 들어가지 않았으므로 그 판들은 누구의 기록도 되지 않는다
+    expect(await apiT.pvpFinish({ room: `abcd23:${o2!.no}`, seed: 0, players: [A, T], log: WIN_B }, T)).toMatchObject({ recorded: false, error: 'not joined' });
+    // ③ 준비했고 자리의 상대가 보낸 판은 받는다
+    const o3 = await apiB.pvpOpen('abcd23', A, 1);
+    fromB.send(startOf(o3!));
+    await tick();
+    expect(joins).toEqual([`abcd23:${o3!.no}`]);
+    expect(a.current?.no).toBe(o3!.no);
+    await a.leave();
+    await b.leave();
+  });
+
+  it("서버 판에 들어가는 사이 다른 판이 시작됐으면 늦게 들어간 판은 없던 일로 하고 'refuse' 로 알린다 (보낸 쪽이 혼자 남지 않게)", async () => {
+    for (const firstDone of [0, 1] as const) {
+      const { make, sent } = bus();
+      const { apiA, apiB } = pair();
+      let t = 100;
+      const now = () => t++;
+      const a = new WarRoom(make, 'abcd23', { id: A, name: 'A' }, 'rat', '', now);
+      const b = new WarRoom(make, 'abcd23', { id: B, name: 'B' }, 'horse', '', now);
+      // 들어가기의 답을 손으로 돌려준다 (두 판에 거의 같이 들어가는 중)
+      const waiting: { key: string; go: () => void }[] = [];
+      const voided: string[] = [];
+      const refused: boolean[] = [];
+      a.server = {
+        open: (c, o, sd) => apiA.pvpOpen(c, o, sd),
+        join: (k) => new Promise((done) => { waiting.push({ key: k, go: () => void apiA.pvpJoin(k).then(done) }); }),
+        void: (k) => { voided.push(k); return apiA.pvpVoid(k); },
+      };
+      a.onRefused = mine => refused.push(mine);
+      await a.join();
+      await b.join();
+      a.setSide(0, 'rat');
+      b.setSide(1, 'horse');
+      a.setReady(true);
+      const fromB = make<unknown>('war:abcd23', B);
+      const o1 = await apiB.pvpOpen('abcd23', A, 1);
+      const o2 = await apiB.pvpOpen('abcd23', A, 1);
+      fromB.send(startOf(o1!));
+      fromB.send(startOf(o2!));
+      await tick();
+      expect(waiting.map(x => x.key)).toEqual([`abcd23:${o1!.no}`, `abcd23:${o2!.no}`]);
+      const [won, lost] = firstDone === 0 ? [o1!, o2!] : [o2!, o1!];
+      waiting[firstDone].go();
+      await tick();
+      expect(a.current?.no).toBe(won.no);
+      waiting[1 - firstDone].go();
+      await tick();
+      // 먼저 시작한 판이 화면의 판이다. 늦은 판은 서버에서 없던 일이 되고, 그 판에 없다고 알린다
+      expect(a.current?.no).toBe(won.no);
+      expect(voided).toEqual([`abcd23:${lost.no}`]);
+      expect(sent.filter(x => x.t === 'refuse' && x.no === lost.no && x.from === A)).toHaveLength(1);
+      expect(refused).toEqual([]); // 내 화면은 그대로다 (준비를 풀거나 '못 들어갔다'고 알리지 않는다)
+      expect(await apiB.pvpFinish({ room: `abcd23:${lost.no}`, seed: 0, players: [A, B], log: WIN_B }, B)).toMatchObject({ recorded: false, error: 'no game' });
+      await a.leave();
+      await b.leave();
+    }
+  });
+
+  it("상대의 'refuse' → 서버가 그 판을 없던 일로 해 주면 접는다 — 보낸 쪽이 뒤에 혼자 보내는 '내가 이김'은 기록되지 않는다", async () => {
+    const w = await started();
+    w.say({ t: 'refuse', no: w.no, from: B });
+    await tick();
+    expect(w.asked).toEqual([w.room]);
+    expect(w.a.current).toBeNull();
+    expect(w.refusedA).toEqual([false]);
+    expect(await w.apiB.pvpFinish({ room: w.room, seed: 0, players: [A, B], log: WIN_B }, B)).toMatchObject({ recorded: false, error: 'no game' });
+    expect((await w.apiB.state()).pvpWins).toBe(0);
+    await w.a.leave();
+    await w.b.leave();
+  });
+
+  it('판 접기를 물었는데 답을 못 받으면 몇 번 다시 묻고, 끝내 못 받으면 접지 않는다', async () => {
+    let n = 0;
+    const w = await started(async (k, real) => { if (++n < 3) throw new Error('timeout'); return real(k); });
+    w.say({ t: 'refuse', no: w.no, from: B });
+    await tick();
+    await tick();
+    expect(w.asked).toHaveLength(3);
+    expect(w.a.current).toBeNull();
+    expect(w.refusedA).toEqual([false]);
+    const x = await started(async () => { throw new Error('timeout'); });
+    x.say({ t: 'refuse', no: x.no, from: B });
+    await tick();
+    await tick();
+    expect(x.asked).toHaveLength(3);
+    expect(x.a.current?.no).toBe(x.no);
+    expect(x.refusedA).toEqual([]);
+  });
+
+  it('dropGame: 서버 판이 아니면 (테스트 방) 바로 접고, 판이 없으면 아무것도 하지 않는다', async () => {
+    const { make } = bus();
+    const a = new WarRoom(make, 'abcd23', { id: A, name: 'A' }, 'rat', '');
+    const b = new WarRoom(make, 'abcd23', { id: B, name: 'B' }, 'horse', '');
+    await a.join();
+    await b.join();
+    expect(await a.dropGame()).toBe(false);
+    a.setSide(0, 'rat');
+    b.setSide(1, 'horse');
+    a.setReady(true);
+    b.setReady(true);
+    expect(a.current).not.toBeNull();
+    expect(await a.dropGame()).toBe(true);
+    expect(a.current).toBeNull();
+  });
+
+  it('손님이 서버 판에 들어가는 사이 방을 나가면: 못 들어간 것으로 알리고, 들어가기가 닿은 판은 없던 일이 된다', async () => {
+    for (const landed of [false, true]) {
+      const { make, sent } = bus();
+      const store = mem();
+      const apiA = createLocalApi(store, 'k', { me: A, wait: async () => undefined });
+      const apiB = createLocalApi(store, 'k', { me: B, wait: async () => undefined });
+      const a = new WarRoom(make, 'abcd23', { id: A, name: 'A' }, 'rat', '');
+      const b = new WarRoom(make, 'abcd23', { id: B, name: 'B' }, 'horse', '');
+      let release = () => {};
+      const gate = new Promise<void>((r) => { release = r; });
+      const voided: string[] = [];
+      let lost = landed ? 1 : 0; // 들어가기가 닿은 쪽에서는 손님의 첫 '없던 일로' 가 길에서 사라진다 → 다시 보낸다
+      b.voidRetryMs = [0, 0];
+      a.server = { open: (c, o, sd) => apiA.pvpOpen(c, o, sd), join: k => apiA.pvpJoin(k), void: k => apiA.pvpVoid(k) };
+      // landed = 들어가기는 서버에 닿았고 답만 늦는다 · 아니면 아직 닿지 않았다
+      b.server = {
+        open: (c, o, sd) => apiB.pvpOpen(c, o, sd),
+        join: async (k) => { const m = landed ? await apiB.pvpJoin(k) : null; await gate; return landed ? m : apiB.pvpJoin(k); },
+        void: (k) => { voided.push(k); return lost-- > 0 ? Promise.reject(new Error('timeout')) : apiB.pvpVoid(k); },
+      };
+      const refusedA: boolean[] = [];
+      a.onRefused = mine => refusedA.push(mine);
+      await a.join();
+      await b.join();
+      a.setSide(0, 'rat');
+      b.setSide(1, 'horse');
+      a.setReady(true);
+      b.setReady(true);
+      await tick();
+      // 방장은 판을 시작했고, 손님은 들어가는 중이다
+      const no = a.current!.no;
+      const room = `abcd23:${no}`;
+      expect(b.current).toBeNull();
+      expect(b.joining).toBe(true);
+      await b.leave();
+      await tick();
+      expect(sent.filter(x => x.t === 'refuse')).toEqual([{ t: 'refuse', no, from: B }]);
+      // 방장은 서버에 물어 그 판을 접었다
+      expect(a.current).toBeNull();
+      expect(refusedA).toEqual([false]);
+      release();
+      await tick();
+      // 손님 쪽도 늦게 온 답을 보고 그 판을 없던 일로 해 둔다 (방장의 물음이 닿지 않았어도 판이 남지 않게)
+      expect(b.joining).toBe(false);
+      expect(b.current).toBeNull();
+      expect(voided).toEqual(landed ? [room, room] : [room]);
+      expect(await apiA.pvpFinish({ room, seed: 0, players: [A, B], log: [['q', 1]] as never }, A)).toMatchObject({ recorded: false, error: 'no game' });
+      await a.leave();
+    }
+  });
+
+  it('방장이 판을 여는 사이 방을 나가면 연 판은 없던 일이 된다', async () => {
+    const { make, sent } = bus();
+    const store = mem();
+    const apiA = createLocalApi(store, 'k', { me: A, wait: async () => undefined });
+    const apiB = createLocalApi(store, 'k', { me: B, wait: async () => undefined });
+    const a = new WarRoom(make, 'abcd23', { id: A, name: 'A' }, 'rat', '');
+    const b = new WarRoom(make, 'abcd23', { id: B, name: 'B' }, 'horse', '');
+    let release = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    let key = '';
+    a.server = {
+      open: async (c, o, sd) => { const r = await apiA.pvpOpen(c, o, sd); key = `${c}:${r!.no}`; await gate; return r; },
+      join: k => apiA.pvpJoin(k), void: k => apiA.pvpVoid(k),
+    };
+    b.server = { open: (c, o, sd) => apiB.pvpOpen(c, o, sd), join: k => apiB.pvpJoin(k), void: k => apiB.pvpVoid(k) };
+    await a.join();
+    await b.join();
+    a.setSide(0, 'rat');
+    b.setSide(1, 'horse');
+    a.setReady(true);
+    b.setReady(true);
+    await tick();
+    expect(key).not.toBe('');
+    await a.leave();
+    release();
+    await tick();
+    expect(sent.some(x => x.t === 'start')).toBe(false);
+    // 그 판은 서버에 없다: 손님이 판 번호를 알아내 들어가 보려 해도 못 들어간다
+    expect(await apiB.pvpJoin(key)).toBeNull();
+    await b.leave();
   });
 
   it('서버가 판을 열지 못하면 시작하지 않고 준비를 푼다', async () => {
     const { make, sent } = bus();
     const a = new WarRoom(make, 'abcd23', { id: A, name: 'A' }, 'rat', '');
     const b = new WarRoom(make, 'abcd23', { id: B, name: 'B' }, 'horse', '');
-    a.server = { open: async () => { throw new Error('daily limit'); }, join: async () => null };
+    a.server = { open: async () => { throw new Error('daily limit'); }, join: async () => null, void: async () => true };
     const why: string[] = [];
     a.onOpenFailed = w => why.push(w);
     await a.join();

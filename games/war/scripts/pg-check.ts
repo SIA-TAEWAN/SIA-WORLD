@@ -10,8 +10,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { WAR_RULES, verifySolo, type Difficulty, type Side } from '../src/rules.ts';
+import { PVP_VOID_MS, WAR_RULES, verifySolo, type Difficulty, type Side } from '../src/rules.ts';
 import { autoplay } from '../tests/helpers.ts';
+import { SCENARIOS, WHO, runScenario, type QuickBackend, type Reply, type Who } from '../tests/quick-scenarios.ts';
+import { QUICK_MEET_MS, QUICK_POLL_MS } from '../src/net/quick.ts';
+import { QUICK_GC_MS, QUICK_HOLD_MS, QUICK_KEEP_MS, QUICK_MAX_FAILS, QUICK_STALE_MS } from '../../../supabase/functions/_shared/quick.ts';
+import { PAIR_WIDEN_MS, PAIR_WINDOW, RATED_PAIR_DAY, pairFits, ratedAfter, tierOf } from '../../../supabase/functions/_shared/rating.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2).filter((a) => a !== '--');
@@ -408,6 +412,493 @@ ok((await svc(`select ('war' = any(public._character_games())) r`)).ok === true,
   const r2 = await svc(REP, [room, c, 0, 8, JSON.stringify([{ ...st, battles: 99 }, st])]);
   ok(r2.ok?.recorded === true && (await misToday(c))?.stats?.battles === 10, '두 번째 보고는 다시 더하지 않음');
   ok((await call(c, REP, [room, c, 0, 8, '[]'])).error?.includes('permission') === true, '사용자는 war_pvp_report_verified 를 못 부름');
+}
+
+// ================= 빠른 대전 줄 (20261225145711_war_quick.sql) =================
+// (가) 숫자: SQL _quick_const 와 _shared/quick.ts · rating.ts · 화면(src/net/quick.ts)이 같은 값을 쓴다
+{
+  const c = (await db.query('select public._quick_const() r')).rows[0].r as Row;
+  ok(c.staleMs === QUICK_STALE_MS && c.keepMs === QUICK_KEEP_MS && c.meetMs === QUICK_HOLD_MS && c.gcMin * 60_000 === QUICK_GC_MS && c.maxFails === QUICK_MAX_FAILS,
+    `_quick_const = _shared/quick.ts ${JSON.stringify(c)}`);
+  ok(JSON.stringify(c.window) === JSON.stringify(PAIR_WINDOW.map((w) => (Number.isFinite(w) ? w : null))) && JSON.stringify(c.widenMs) === JSON.stringify(PAIR_WIDEN_MS),
+    '_quick_const 의 점수 차 · 넓히는 때 = rating.ts');
+  ok(QUICK_POLL_MS * 3 < c.staleMs && QUICK_MEET_MS + QUICK_POLL_MS * 2 < c.meetMs, '화면이 묻는 간격 · 만남을 기다리는 시간이 서버 숫자 안이다');
+  let diff = '';
+  for (const gap of [0, 1, 149, 150, 151, 399, 400, 401, 5000, -150, -151, -400, -401]) {
+    for (const waited of [0, 1, 29_999, 30_000, 30_001, 49_999, 50_000, 50_001, 9_999_999]) {
+      const sql = (await db.query('select public._quick_fits($1, $2) r', [gap, waited])).rows[0].r as boolean;
+      // 두 사람 가운데 더 오래 기다린 쪽이 waited 다 (어느 쪽이 오래 기다렸든 같다)
+      if (sql !== pairFits(1000, waited, 1000 + gap, 0) || sql !== pairFits(1000, 0, 1000 + gap, waited)) diff += ` (${gap},${waited})`;
+    }
+  }
+  ok(diff === '', `_quick_fits = rating.ts pairFits${diff}`);
+}
+// (나) 규칙: 시나리오 한 벌 (tests/quick-scenarios.ts) 을 SQL _quick_seek · _quick_open 에 그대로 — vitest 는 같은 것을 _shared/quick.ts 에 돌린다
+{
+  // 같은 차이 · 같은 때면 id 순이다: 글자 순서(a < b …)와 id 순서를 맞춘다
+  const ids = (await Promise.all(WHO.map((w) => signUp(`quick${w}`)))).sort();
+  const id = (w: Who) => ids[WHO.indexOf(w)];
+  const who = (u: string) => WHO[ids.indexOf(u)];
+  const G = 'qtest';
+  const list = (ws: Who[]) => `{${ws.map(id).join(',')}}`;
+  const be: QuickBackend = {
+    async reset() {
+      await db.query('delete from public.quick_seeks where game = $1', [G]);
+      await db.query('delete from public.user_blocks where user_id = any($1::uuid[])', [list(WHO)]);
+    },
+    // 시간이 흐른다 = 줄에 적힌 때를 그만큼 과거로 민다
+    async wait(ms) {
+      await db.query(`update public.quick_seeks set since = since - $2::interval, touched_at = touched_at - $2::interval,
+        paired_at = paired_at - $2::interval, opened_at = opened_at - $2::interval where game = $1`, [G, `${ms} milliseconds`]);
+    },
+    async seek(u, o) {
+      const r = (await db.query('select public._quick_seek($1, $2, $3, $4, $5, $6, $7::uuid[]) r', [G, id(u), o.ver, o.rating, o.how, o.drop, list(o.skip)])).rows[0].r as Row;
+      return { ...r, ...(r.peer ? { peer: who(r.peer) } : {}) } as Reply;
+    },
+    async open(u, code) {
+      try {
+        const r = (await db.query('select public._quick_open($1, $2, $3) r', [G, id(u), code])).rows[0].r as Row;
+        return { peer: who(r.peer), seat: r.seat };
+      } catch (e) {
+        if ((e as Error).message.includes('no pair')) return null;
+        throw e;
+      }
+    },
+    async block(a2, b2) { await db.query('insert into public.user_blocks (user_id, blocked) values ($1, $2)', [id(a2), id(b2)]); },
+    async rows() { return (await db.query('select count(*)::int n from public.quick_seeks where game = $1', [G])).rows[0].n as number; },
+  };
+  for (const sc of SCENARIOS) {
+    const bad = await runScenario(sc, be);
+    ok(bad.length === 0, `줄 시나리오 — ${sc.name}${bad.length ? `\n     ${bad.join('\n     ')}` : ''}`);
+  }
+  await be.reset();
+}
+
+// ================= 시아대전 빠른 대전 · 실력 점수 =================
+{
+  const QK = 'select public.war_quick($1, $2, $3) r';
+  const QOPEN = 'select public.war_quick_open($1) r';
+  const REP5 = 'select public.war_pvp_report_verified($1, $2, $3, $4, $5) r';
+  const VER = WAR_RULES * 100 + 1;
+  const qa = await signUp('warqa');
+  const qb = await signUp('warqb');
+  const qc = await signUp('warqc');
+  const seek = (u: string, how: string | null = null, drop: string | null = null, ver = VER) => call(u, QK, [ver, how, drop]);
+  const prof = async (u: string) => (await db.query('select rating, rated_wins, rated_losses, rating_at, pvp_wins, pvp_games from public.war_profiles where user_id = $1', [u])).rows[0] as Row | undefined;
+  const coins = async (u: string) => Number((await db.query('select sia_coins from public.wallets where user_id = $1', [u])).rows[0]?.sia_coins ?? 0);
+  const clearSeeks = () => db.query(`delete from public.quick_seeks where game = 'war'`);
+  /** 두 사람을 짝지어 판을 열고 손님이 들어온다 → 방 키 · 진영 (둘이 모인 지 2분 지난 것으로) */
+  async function quickMatch(u1: string, u2: string): Promise<{ key: string; blue: string; red: string; code: string }> {
+    await clearSeeks();
+    await seek(u1);
+    // 점수 차가 커도 만나게: 먼저 온 사람이 1분 기다린 것으로 (50초부터는 누구와도 짝이 된다)
+    await db.query(`update public.quick_seeks set since = since - interval '60 seconds' where game = 'war' and user_id = $1`, [u1]);
+    const p = (await seek(u2)).ok as Row;
+    if (p?.state !== 'pair' || p.peer !== u1) throw new Error(`짝이 안 됐다 ${JSON.stringify(p)}`);
+    const host = p.seat === 0 ? u2 : u1;
+    const o = await call(host, QOPEN, [p.code]);
+    if (!o.ok?.no) throw new Error(`판을 못 열었다 ${JSON.stringify(o)}`);
+    const key = `${p.code}:${o.ok.no}`;
+    const j = await call(host === u1 ? u2 : u1, JOIN, [key]);
+    if (j.ok?.seed !== o.ok.seed) throw new Error(`손님이 못 들어왔다 ${JSON.stringify(j)}`);
+    await db.query(`update public.war_pvp_matches set joined_at = now() - interval '120 seconds' where room_key = $1`, [key]);
+    const m = (await db.query('select blue, red from public.war_pvp_matches where room_key = $1', [key])).rows[0] as Row;
+    return { key, blue: m.blue, red: m.red, code: p.code };
+  }
+  /** 청(0) · 홍(1) 이 이긴 것으로 두 사람이 보낸다 (진 사람 먼저 → 바로 기록) → [진 사람이 받은 답, 이긴 사람이 받은 답] */
+  async function settle(m: { key: string; blue: string; red: string }, winner: 0 | 1): Promise<[Row, Row]> {
+    const [w, l] = winner === 0 ? [m.blue, m.red] : [m.red, m.blue];
+    const r1 = (await svc(REP5, [m.key, l, winner, 9, null])).ok as Row;
+    const r2 = (await svc(REP5, [m.key, w, winner, 9, null])).ok as Row;
+    return [r1, r2];
+  }
+
+  // ---- 권한 · 인자 ----
+  ok((await call(null, QK, [VER, null, null])).error?.includes('permission') === true, '로그인 없이 war_quick 못 부름');
+  ok((await call(null, QOPEN, ['abcd12'])).error?.includes('permission') === true, '로그인 없이 war_quick_open 못 부름');
+  ok((await seek(qa, null, null, 0)).error?.includes('bad game') === true && (await seek(qa, 'pause')).error?.includes('bad game') === true
+    && (await seek(qa, null, 'AB')).error?.includes('bad game') === true, 'war_quick 인자 검사');
+  ok((await call(qa, QOPEN, ['AB'])).error?.includes('bad game') === true, 'war_quick_open 방 코드 모양');
+  for (const [sql, params] of [
+    [`select public._quick_seek('war', $1, 1, 1000, null, null, null) r`, [qa]], [`select public._quick_open('war', $1, 'abcd12') r`, [qa]],
+    ['select public._quick_const() r', []], ['select public._quick_fits(0, 0) r', []],
+    [`select public._war_pvp_open($1, 'abcd12', $2, 0, now()) r`, [qa, qb]], [`select public._war_rate('x', $1, $2) r`, [qa, qb]],
+    ['select count(*) r from public.quick_seeks', []],
+  ] as [string, unknown[]][]) {
+    ok((await call(qa, sql, params)).error?.includes('permission') === true, `사용자는 못 부름: ${sql.slice(0, 44)}`);
+  }
+
+  // ---- 찾기 → 짝 → 판 열기 ----
+  const w1 = (await seek(qa)).ok as Row;
+  ok(w1?.state === 'wait' && w1.mine === 1000 && w1.waited >= 0 && w1.code === undefined, `혼자면 기다린다 ${JSON.stringify(w1)}`);
+  ok((await prof(qa))?.rating === 1000, '찾기를 부르면 내 줄(war_profiles)이 생기고 점수는 1000');
+  const p1 = (await seek(qb)).ok as Row;
+  ok(p1?.state === 'pair' && p1.peer === qa && p1.name === 'warqa' && p1.rating === 1000 && p1.mine === 1000 && /^q[0-9a-f]{20}$/.test(p1.code) && p1.opened === false && [0, 1].includes(p1.seat),
+    `둘이면 짝: 상대 이름 · 점수 · 방 · 자리 ${JSON.stringify(p1)}`);
+  const p2 = (await seek(qa)).ok as Row;
+  ok(p2?.state === 'pair' && p2.peer === qb && p2.name === 'warqb' && p2.code === p1.code && p2.seat === 1 - p1.seat, `상대도 같은 방 · 다른 자리 ${JSON.stringify(p2)}`);
+  ok((await call(qc, QOPEN, [p1.code])).error?.includes('no pair') === true, '짝이 아닌 사람은 그 방의 판을 못 연다');
+  ok((await call(qa, QOPEN, ['q00000000000000000000'])).error?.includes('no pair') === true, '다른 방 코드로는 못 연다');
+  const opened = await call(qa, QOPEN, [p1.code]);
+  const key1 = `${p1.code}:${opened.ok?.no}`;
+  const m1 = (await db.query('select blue, red, host, quick_at, rated, rules from public.war_pvp_matches where room_key = $1', [key1])).rows[0] as Row | undefined;
+  ok(opened.ok?.no > 0 && Number.isInteger(opened.ok.seed) && m1?.host === qa && m1.quick_at != null && m1.rated === null && m1.rules === WAR_RULES
+    && (p2.seat === 0 ? m1.blue === qa && m1.red === qb : m1.blue === qb && m1.red === qa), `판 열기: 진영은 서버가 정한 자리 · quick_at ${JSON.stringify(m1)}`);
+  ok((await call(qa, QOPEN, [p1.code])).error?.includes('no pair') === true && (await call(qb, QOPEN, [p1.code])).error?.includes('no pair') === true, '판은 한 번만 열린다');
+  ok((await db.query('select count(*)::int n from public.war_pvp_matches where room_key like $1', [`${p1.code}:%`])).rows[0].n === 1, '그 방의 판은 하나');
+  ok(((await seek(qb)).ok as Row)?.opened === true, '열린 뒤 다시 물으면 opened');
+  ok((await call(qb, JOIN, [key1])).ok?.seed === opened.ok.seed, '손님은 war_pvp_join 그대로');
+  await db.query(`update public.war_pvp_matches set joined_at = now() - interval '120 seconds' where room_key = $1`, [key1]);
+
+  // ---- 점수: 판이 전적에 들어가는 그때 ----
+  const loser1 = m1!.red as string;
+  const winner1 = m1!.blue as string;
+  const c0 = [await coins(winner1), await coins(loser1)];
+  const rl = (await svc(REP5, [key1, loser1, 0, 9, null])).ok as Row;
+  ok(rl?.recorded === true && rl.quick === true && rl.rated?.before === 1000 && rl.rated.after === ratedAfter(1000, 1000)[1], `진 사람의 보고 → 기록 · 점수 ${JSON.stringify(rl)}`);
+  const rw = (await svc(REP5, [key1, winner1, 0, 9, null])).ok as Row;
+  ok(rw?.recorded === true && rw.quick === true && rw.rated?.before === 1000 && rw.rated.after === ratedAfter(1000, 1000)[0], `이긴 사람이 받은 답의 점수 ${JSON.stringify(rw?.rated)}`);
+  const pw = await prof(winner1);
+  const pl = await prof(loser1);
+  ok(pw?.rating === 1016 && pw.rated_wins === 1 && pw.rated_losses === 0 && pw.rating_at != null && pl?.rating === 984 && pl.rated_wins === 0 && pl.rated_losses === 1,
+    `두 사람의 점수 · 승패 ${JSON.stringify([pw, pl])}`);
+  ok(pw?.pvp_wins === 1 && pw.pvp_games === 1 && pl?.pvp_games === 1, '전적(승수 · 판 수)은 전처럼 들어간다');
+  ok((await coins(winner1)) === c0[0] + 1 && (await coins(loser1)) === c0[1] + 1, '해피코인은 전처럼 판당 한 번씩 — 점수로 더 주는 것은 없다');
+  const m1b = (await db.query('select rated, rated_at from public.war_pvp_matches where room_key = $1', [key1])).rows[0] as Row;
+  ok(JSON.stringify(m1b.rated) === JSON.stringify({ by: [[1000, 1016], [1000, 984]] }) && m1b.rated_at != null && !JSON.stringify(m1b.rated).includes(qa.slice(0, 8)),
+    `판에는 자리 순서 [청, 홍] 로 적고 사람 id 는 없다 ${JSON.stringify(m1b.rated)}`);
+  const again = (await svc(REP5, [key1, winner1, 0, 9, null])).ok as Row;
+  ok(again?.rated?.after === 1016 && (await prof(winner1))?.rating === 1016, '다시 보내도 점수는 한 번만');
+  const st = (await call(winner1, 'select public.war_state() r')).ok as Row;
+  ok(st?.rating === 1016 && st.ratedWins === 1 && st.ratedLosses === 0 && st.pvpWins === 1, `war_state 에 실력 점수 ${JSON.stringify([st?.rating, st?.ratedWins, st?.ratedLosses])}`);
+
+  // ---- 방에서 연 판 · 무승부 · 어긋난 판은 점수가 없다 ----
+  {
+    const o = (await call(qa, OPEN, ['roomxy', qb, 0])).ok;
+    const k = `roomxy:${o.no}`;
+    await call(qb, JOIN, [k]);
+    const before = [(await prof(qa))?.rating, (await prof(qb))?.rating];
+    const r = (await svc(REP5, [k, qb, 0, 9, null])).ok as Row;
+    ok(r?.recorded === true && r.quick === false && r.rated === null && (await prof(qa))?.rating === before[0] && (await prof(qb))?.rating === before[1],
+      `방에서 연 판은 전적만 — 점수는 그대로 ${JSON.stringify([r?.quick, r?.rated])}`);
+    ok((await db.query('select quick_at, rated from public.war_pvp_matches where room_key = $1', [k])).rows[0].quick_at === null, 'war_pvp_open 으로 연 판에는 quick_at 이 없다');
+  }
+  {
+    const m = await quickMatch(qa, qb);
+    const before = [(await prof(m.blue))?.rating, (await prof(m.red))?.rating];
+    await svc(REP5, [m.key, m.blue, -1, 12, null]);
+    const r = (await svc(REP5, [m.key, m.red, -1, 12, null])).ok as Row;
+    ok(r?.recorded === false && r.quick === true && r.rated === null && (await prof(m.blue))?.rating === before[0] && (await prof(m.red))?.rating === before[1], '무승부는 점수가 없다');
+  }
+  {
+    const m = await quickMatch(qa, qb);
+    const before = [(await prof(m.blue))?.rating, (await prof(m.red))?.rating];
+    await svc(REP5, [m.key, m.blue, 0, 9, null]);
+    const r = (await svc(REP5, [m.key, m.red, 1, 9, null])).ok as Row;
+    ok(r?.disputed === true && r.rated === null && (await prof(m.blue))?.rating === before[0] && (await prof(m.red))?.rating === before[1], '두 기기의 결과가 어긋난 판은 점수가 없다');
+  }
+  // ---- 이긴 사람만 보낸 판: 전적과 같이 열두 시간쯤 뒤에, 그때의 점수로 ----
+  {
+    const m = await quickMatch(qa, qb);
+    const before = [(await prof(m.blue))!.rating as number, (await prof(m.red))!.rating as number];
+    const r = (await svc(REP5, [m.key, m.blue, 0, 9, null])).ok as Row;
+    ok(r?.pending === true && r.quick === true && r.rated === null && (await prof(m.blue))?.rating === before[0], '이긴 사람만 보냈으면 점수도 기다린다');
+    await db.query(`update public.war_pvp_matches set claim_at = now() - interval '4 minutes', joined_at = now() - interval '721 minutes' where room_key = $1`, [m.key]);
+    await call(m.red, 'select public.war_state() r');
+    const [wa, la] = ratedAfter(before[0], before[1]);
+    ok((await prof(m.blue))?.rating === wa && (await prof(m.red))?.rating === la, `기다리던 판이 기록될 때 점수도 반영 ${JSON.stringify([before, wa, la])}`);
+    const late = (await svc(REP5, [m.key, m.blue, 0, 9, null])).ok as Row;
+    ok(late?.recorded === true && late.rated?.before === before[0] && late.rated.after === wa, '나중에 다시 물으면 그 판의 점수 변화를 받는다');
+  }
+
+  // ---- 같은 두 사람은 하루(한국 시간) 10판까지만 점수에 ----
+  {
+    const u1 = await signUp('warqd');
+    const u2 = await signUp('warqe');
+    const cap = (await db.query(`select (public._rating_const()->>'pairPerDay')::int n`)).rows[0].n as number;
+    ok(cap === RATED_PAIR_DAY, `하루 한도 = rating.ts RATED_PAIR_DAY (${cap})`);
+    for (let i = 0; i < cap; i++) await settle(await quickMatch(u1, u2), 0);
+    const mid = [(await prof(u1))!, (await prof(u2))!];
+    ok(mid[0].rated_wins + mid[0].rated_losses === cap && mid[0].rating + mid[1].rating === 2000, `${cap}판까지는 점수에 들어간다 (두 사람 점수의 합은 그대로) ${JSON.stringify(mid.map((x) => x.rating))}`);
+    const m = await quickMatch(u1, u2);
+    const [r1, r2] = await settle(m, 0);
+    const end = [(await prof(u1))!, (await prof(u2))!];
+    ok(r1?.recorded === true && r1.rated?.skip === 'pair' && r2?.rated?.skip === 'pair' && end[0].rating === mid[0].rating && end[1].rating === mid[1].rating
+      && end[0].rated_wins + end[0].rated_losses === cap && end[0].pvp_games === cap + 1, `그 뒤 판은 전적만 (rated = {"skip":"pair"}) ${JSON.stringify(r1?.rated)}`);
+    // 어제 매긴 판은 오늘 한도에 들어가지 않는다
+    await db.query(`update public.war_pvp_matches set rated_at = rated_at - interval '1 day' where rated ? 'by' and ((blue = $1 and red = $2) or (blue = $2 and red = $1))`, [u1, u2]);
+    const [r3] = await settle(await quickMatch(u1, u2), 0);
+    ok(typeof r3?.rated?.after === 'number', '날이 바뀌면 다시 점수에 들어간다');
+    // 다른 사람과의 판은 따로 센다
+    const [r4] = await settle(await quickMatch(u1, qc), 0);
+    ok(typeof r4?.rated?.after === 'number', '상대가 다르면 한도도 따로다');
+  }
+  // ---- 점수는 0 아래로 내려가지 않는다 · 식은 rating.ts 와 같다 ----
+  {
+    const u1 = await signUp('warqf');
+    const u2 = await signUp('warqg');
+    for (const [w, l] of [[1000, 0], [1500, 1000], [1000, 1500], [3, 2]] as [number, number][]) {
+      const m = await quickMatch(u1, u2);
+      await db.query('update public.war_profiles set rating = $2 where user_id = $1', [m.blue, w]);
+      await db.query('update public.war_profiles set rating = $2 where user_id = $1', [m.red, l]);
+      await settle(m, 0);
+      const [wa, la] = ratedAfter(w, l);
+      ok((await prof(m.blue))?.rating === wa && (await prof(m.red))?.rating === la && la >= 0, `점수 ${w} 가 ${l} 을 이기면 ${wa} · ${la}`);
+    }
+  }
+
+  // ---- 짝이 되지 않는 사이: 차단 · 오늘 판을 다 한 상대 · 판본 ----
+  {
+    const u1 = await signUp('warqh');
+    const u2 = await signUp('warqi');
+    await clearSeeks();
+    await db.query('insert into public.user_blocks (user_id, blocked) values ($1, $2)', [u1, u2]);
+    await seek(u1);
+    ok(((await seek(u2)).ok as Row)?.state === 'wait' && ((await seek(u1)).ok as Row)?.state === 'wait', '차단한 사이는 짝이 되지 않는다');
+    await db.query('delete from public.user_blocks where user_id = $1', [u1]);
+    ok(((await seek(u2)).ok as Row)?.state === 'pair', '차단을 풀면 짝이 된다');
+    await clearSeeks();
+    // 같은 두 사람의 판이 하루 한도(pair_per_day)만큼이면 war_quick 이 그 상대를 건너뛴다 (열어 봐야 'daily limit' 이다)
+    const lim = (await db.query(`select public._war_pvp_const('pair_per_day') n`)).rows[0].n as number;
+    for (let i = 0; i < lim - 1; i++) {
+      await db.query(`insert into public.war_pvp_matches (room_key, blue, red, host, seed, rules, joined_at) values ($1, $2, $3, $2, 1, $4, now())`, [`fill${i}xx:1`, u1, u2, WAR_RULES]);
+    }
+    await seek(u1);
+    ok(((await seek(u2)).ok as Row)?.state === 'pair', `오늘 ${lim - 1}판까지는 짝이 된다`);
+    await clearSeeks();
+    await db.query(`insert into public.war_pvp_matches (room_key, blue, red, host, seed, rules, joined_at) values ('filllastx:1', $2, $1, $2, 1, $3, now())`, [u1, u2, WAR_RULES]);
+    await seek(u1);
+    ok(((await seek(u2)).ok as Row)?.state === 'wait' && ((await seek(u1)).ok as Row)?.state === 'wait', `오늘 ${lim}판을 다 한 상대는 고르지 않는다`);
+    ok(((await seek(qc)).ok as Row)?.state === 'pair', '다른 사람과는 짝이 된다');
+    await clearSeeks();
+    await seek(qa, null, null, VER);
+    ok(((await seek(qc, null, null, VER + 100)).ok as Row)?.state === 'wait', '판본이 다르면 짝이 되지 않는다');
+    await clearSeeks();
+  }
+
+  // ---- 쉬기 · 그만 찾기 · 못 만남 (war_quick 을 거쳐) ----
+  {
+    await clearSeeks();
+    await seek(qa);
+    ok(((await seek(qa, 'rest')).ok as Row)?.state === 'none' && ((await seek(qc)).ok as Row)?.state === 'wait', '쉬는 사람은 고르지 않는다');
+    ok(((await seek(qa)).ok as Row)?.state === 'pair', '돌아오면 다시 찾는다');
+    const code = ((await seek(qc)).ok as Row).code as string;
+    ok(((await seek(qc, null, code)).ok as Row)?.state === 'wait' && ((await seek(qa)).ok as Row)?.state === 'wait', '못 만났다고 알리면 두 줄이 풀리고 서로 다시 고르지 않는다');
+    ok(((await seek(qa, 'stop')).ok as Row)?.state === 'none' && (await db.query(`select count(*)::int n from public.quick_seeks where game = 'war' and user_id = $1`, [qa])).rows[0].n === 0, '그만 찾으면 줄이 지워진다');
+    ok((await call(qc, QOPEN, [code])).error?.includes('no pair') === true, '풀린 짝의 방은 못 연다');
+    // 판을 열지 못하면(같은 상대와 오늘 한도 등) 줄도 그대로다 — 한 트랜잭션
+    await clearSeeks();
+    await seek(qa);
+    const p = (await seek(qc)).ok as Row;
+    await db.query(`insert into public.war_pvp_matches (room_key, blue, red, host, seed, rules, joined_at) select 'cap' || g || 'xx:1', $1, $2, $1, 1, $3, now() from generate_series(1, 20) g`, [qa, qc, WAR_RULES]);
+    const fail = await call(qc, QOPEN, [p.code]);
+    ok(fail.error?.includes('daily limit') === true && (await db.query(`select count(*)::int n from public.quick_seeks where game = 'war' and opened_at is not null`)).rows[0].n === 0,
+      `판을 열지 못하면 줄은 열림이 되지 않는다 ${JSON.stringify(fail)}`);
+    await db.query(`delete from public.war_pvp_matches where room_key like 'cap%'`);
+    await clearSeeks();
+  }
+
+  // ---- 닫힌 게임: 새로 찾기 · 판 열기는 막히고, 그만 찾기 · 쉬기는 된다. 관리자는 지나간다 ----
+  {
+    await clearSeeks();
+    await seek(qa);
+    const p = (await seek(qc)).ok as Row;
+    await db.exec(`update public.app_settings set value = 'false'::jsonb where key = 'game_open:war'`);
+    ok((await seek(qa)).error?.includes('game closed') === true, '닫힌 게임에서는 찾지 못한다');
+    ok((await call(qc, QOPEN, [p.code])).error?.includes('game closed') === true, '닫힌 게임에서는 판을 열지 못한다');
+    ok(((await seek(qa, 'rest')).ok as Row)?.state === 'none' && ((await seek(qc, 'stop')).ok as Row)?.state === 'none', '닫힌 뒤에도 쉬기 · 그만 찾기는 된다');
+    await db.query('update public.profiles set is_admin = true where id = $1', [qc]);
+    ok(((await seek(qc)).ok as Row)?.state === 'wait', '관리자는 닫힌 게임에서도 찾을 수 있다');
+    await db.exec(`update public.app_settings set value = 'true'::jsonb where key = 'game_open:war'`);
+    await clearSeeks();
+  }
+
+  // ---- 실력 점수 랭킹: 점수 판을 한 사람만 · 점수 순 · 관리자는 빠진다 (qc 는 위에서 관리자가 됐다) ----
+  {
+    const rows = await as(null, 'select * from public.war_rating_ranking order by place');
+    ok(rows.length > 0 && rows.every((r, i) => r.place === i + 1 && r.total === rows.length && (i === 0 || rows[i - 1].rating >= r.rating)), `랭킹은 점수 순 (${rows.length}명)`);
+    ok(rows.every((r) => r.wins + r.losses > 0) && !rows.some((r) => r.user_id === qc) && (await prof(qc))!.rated_wins + (await prof(qc))!.rated_losses > 0, '점수 판을 한 사람만 나오고 관리자는 빠진다');
+    const top = rows[0];
+    const tier = (await db.query('select public._rating_tier($1) r', [top.rating])).rows[0].r as Row;
+    ok(top.tier === tier.name && top.tier_id === tier.id && top.tier === tierOf(top.rating).name && typeof top.nickname === 'string' && top.reached_at != null, `등급 이름 = rating.ts ${JSON.stringify([top.rating, top.tier])}`);
+    ok(JSON.stringify(Object.keys(top).sort()) === JSON.stringify(['losses', 'nickname', 'place', 'rating', 'reached_at', 'tier', 'tier_id', 'total', 'user_id', 'wins']), '랭킹 뷰의 열은 벽바둑 것과 같다 (로비가 같은 코드로 읽는다)');
+    ok((await call(qa, `insert into public.war_rating_ranking (user_id) values ('${qa}') returning 1 r`)).error != null, '랭킹 뷰에는 못 쓴다');
+  }
+
+  // ---- 판 접기 (war_pvp_void): 막 열린 판만 없던 일로 한다 — 지운 판은 누구의 기록도 되지 않는다 ----
+  {
+    const VOID = 'select public.war_pvp_void($1) r';
+    const va = await signUp('warva');
+    const vb = await signUp('warvb');
+    const vc = await signUp('warvc');
+    const has = async (k: string) => (await db.query('select count(*)::int n from public.war_pvp_matches where room_key = $1', [k])).rows[0].n === 1;
+    const stateOf = async (k: string) => (await db.query('select state from public.war_pvp_matches where room_key = $1', [k])).rows[0]?.state as string | undefined;
+    /** va = 방장 · 청군(0), vb = 홍군(1) */
+    const open = async (code: string, join: boolean): Promise<string> => {
+      const o = (await call(va, OPEN, [code, vb, 0])).ok;
+      const k = `${code}:${o?.no}`;
+      if (join && (await call(vb, JOIN, [k])).ok?.seed !== o.seed) throw new Error(`손님이 못 들어왔다 ${k}`);
+      return k;
+    };
+    /** 손님이 들어온 지 sec 초 지난 것으로 */
+    const age = (k: string, sec: number) => db.query('update public.war_pvp_matches set joined_at = now() - make_interval(secs => $2) where room_key = $1', [k, sec]);
+
+    // 권한 · 숫자
+    ok((await call(null, VOID, ['voidaa:1'])).error?.includes('permission') === true, '로그인 없이 war_pvp_void 못 부름');
+    ok((await call(va, `select public._war_pvp_const('void_sec') r`)).error?.includes('permission') === true, '사용자는 _war_pvp_const 를 못 부른다');
+    const c = (await db.query(`select public._war_pvp_const('void_sec') v, public._war_pvp_const('pair_per_day') p, public._war_pvp_const('pending_min') pm,
+      public._war_pvp_const('join_min') j, public._war_pvp_const('open_max') o, public._war_pvp_const('settle_min') s`)).rows[0] as Row;
+    ok(c.v * 1000 === PVP_VOID_MS, `_war_pvp_const('void_sec') = duel.ts PVP_VOID_MS (${c.v}초)`);
+    {
+      // 빠른 대전 판에 들어갈 수 있는 시간: 기기가 만나기를 기다리는 시간(QUICK_MEET_MS)보다 길고, 방 판(join_min)보다 훨씬 짧다
+      const qj = Number((await db.query(`select public._war_pvp_const('quick_join_sec') v`)).rows[0].v);
+      ok(qj * 1000 > QUICK_MEET_MS && qj < c.j * 60, `_war_pvp_const('quick_join_sec') ${qj}초: 만나는 시간 ${QUICK_MEET_MS / 1000}초보다 길고 join_min 보다 짧다`);
+    }
+    ok(c.p === 20 && c.pm === 3 && c.j === 5 && c.o === 10 && c.s === 720, `_war_pvp_const 의 다른 숫자는 그대로 ${JSON.stringify(c)}`);
+
+    // 없는 판 · 남의 판: true (접을 판이 서버에 없다) — 남의 판은 건드리지 않는다
+    ok((await call(va, VOID, ['voidaa:1'])).ok === true && (await call(va, VOID, [null])).ok === true, '없는 판은 true');
+    const k0 = await open('voidaa', true);
+    ok((await call(vc, VOID, [k0])).ok === true && (await has(k0)), '남의 판은 true 지만 판은 그대로다');
+    // 손님이 들어온 지 30초 안 + 부른 사람의 보고가 없다 → 지운다 (어느 쪽이든)
+    await age(k0, 20);
+    ok((await call(vb, VOID, [k0])).ok === true && !(await has(k0)), '들어온 지 30초 안이면 없던 일로 한다 (손님)');
+    ok((await svc(REP5, [k0, va, 0, 1, null])).error?.includes('no game') === true && (await svc(REP5, [k0, vb, 1, 1, null])).error?.includes('no game') === true, '지운 판은 누구의 보고도 받지 않는다 (no game)');
+    const k0b = await open('voidaa', true);
+    ok((await call(va, VOID, [k0b])).ok === true && !(await has(k0b)) && (await call(va, VOID, [k0b])).ok === true, '방장도 같다 · 두 번 불러도 true');
+
+    // 손님이 아직 안 들어온 판: 언제든 지운다. 뒤늦은 들어가기는 no game
+    const k1 = await open('voidab', false);
+    await db.query(`update public.war_pvp_matches set created_at = now() - interval '4 minutes' where room_key = $1`, [k1]);
+    ok((await call(vb, VOID, [k1])).ok === true && !(await has(k1)), '안 들어온 판은 손님 자리의 사람도 지운다');
+    ok((await call(vb, JOIN, [k1])).error?.includes('no game') === true, '지운 판에는 뒤늦게 들어가지 못한다');
+    const k1b = await open('voidab', false);
+    ok((await call(va, VOID, [k1b])).ok === true && !(await has(k1b)), '방장이 연 판을 쓰지 않을 때도 지운다');
+
+    // 들어온 지 30초가 지난 판은 무를 수 없다
+    const k2 = await open('voidac', true);
+    await age(k2, 40);
+    ok((await call(va, VOID, [k2])).ok === false && (await call(vb, VOID, [k2])).ok === false && (await has(k2)) && (await stateOf(k2)) === 'open', '들어온 지 30초가 지나면 무를 수 없다 (판은 그대로)');
+    // 보고를 보낸 사람은 무를 수 없다. 상대 혼자 보낸 '내가 이김'이 걸려 있어도 보고가 없는 쪽은 없던 일로 할 수 있다
+    await age(k2, 20);
+    const pend = (await svc(REP5, [k2, va, 0, 1, null])).ok as Row;
+    ok(pend?.pending === true && (await stateOf(k2)) === 'open', `이긴 사람만 보낸 판은 기다린다 ${JSON.stringify(pend)}`);
+    ok((await call(va, VOID, [k2])).ok === false && (await has(k2)), '보고를 보낸 사람은 그 판을 무를 수 없다');
+    // (war_state 가 내 줄을 만든다 — 앞뒤를 같은 모양으로 견주려고 먼저 부른다)
+    await call(va, 'select public.war_state() r');
+    await call(vb, 'select public.war_state() r');
+    const before = [await prof(va), await prof(vb)];
+    ok((await call(vb, VOID, [k2])).ok === true && !(await has(k2)), "상대 혼자 보낸 '내가 이김'이 걸려 있어도 없던 일로 한다");
+    await call(va, 'select public.war_state() r');
+    await call(vb, 'select public.war_state() r');
+    const after = [await prof(va), await prof(vb)];
+    ok(JSON.stringify(after) === JSON.stringify(before) && (after[0]?.pvp_wins ?? 0) === 0 && (after[1]?.pvp_games ?? 0) === 0, `그 보고는 전적이 되지 않는다 ${JSON.stringify(after)}`);
+    // 무승부라고 보낸 사람도 자기 보고가 있으니 무를 수 없다
+    const k2b = await open('voidac', true);
+    await svc(REP5, [k2b, vb, -1, 1, null]);
+    ok((await call(vb, VOID, [k2b])).ok === false && (await has(k2b)) && (await call(va, VOID, [k2b])).ok === true && !(await has(k2b)), '무승부 보고도 보고다: 보낸 사람은 못 무르고 상대는 무른다');
+
+    // 끝난 판은 무를 수 없다: 기록됨 · 어긋남 · 무승부
+    const k3 = await open('voidad', true);
+    const rec = (await svc(REP5, [k3, vb, 0, 1, null])).ok as Row;
+    ok(rec?.recorded === true && (await stateOf(k3)) === 'recorded' && (await call(va, VOID, [k3])).ok === false && (await call(vb, VOID, [k3])).ok === false && (await has(k3)),
+      `기록된 판은 무를 수 없다 (진 사람의 '내가 졌다'는 30초 안이라도 바로 기록된다) ${JSON.stringify(rec?.recorded)}`);
+    const k4 = await open('voidae', true);
+    await svc(REP5, [k4, va, 0, 1, null]);
+    await svc(REP5, [k4, vb, 1, 1, null]);
+    ok((await stateOf(k4)) === 'disputed' && (await call(va, VOID, [k4])).ok === false && (await call(vb, VOID, [k4])).ok === false && (await has(k4)), '어긋난 판은 무를 수 없다');
+    const k5 = await open('voidaf', true);
+    await svc(REP5, [k5, va, -1, 1, null]);
+    await svc(REP5, [k5, vb, -1, 1, null]);
+    ok((await stateOf(k5)) === 'draw' && (await call(va, VOID, [k5])).ok === false && (await has(k5)), '무승부로 닫힌 판은 무를 수 없다');
+
+    // 빠른 대전 판: 열리자마자 한쪽이 혼자 '내가 이김'을 보내도, 상대가 그 판을 접으면 점수도 전적도 움직이지 않는다
+    {
+      const m = await quickMatch(va, vb);
+      await age(m.key, 5);
+      const [w, l] = [m.blue, m.red];
+      const r0 = [await prof(w), await prof(l)];
+      const solo = (await svc(REP5, [m.key, w, 0, 1, null])).ok as Row;
+      ok(solo?.pending === true && solo.quick === true, `빠른 대전: 혼자 보낸 승리는 기다린다 ${JSON.stringify(solo)}`);
+      ok((await call(l, VOID, [m.key])).ok === true && !(await has(m.key)), '빠른 대전 판도 막 열렸으면 없던 일로 한다');
+      // 열두 시간이 지나도 (정산이 돌아도) 기록될 판이 없다
+      await call(w, 'select public.war_state() r');
+      const r1 = [await prof(w), await prof(l)];
+      ok(JSON.stringify(r1) === JSON.stringify(r0), `접은 판은 점수 · 전적에 들어가지 않는다 ${JSON.stringify(r1.map((x) => [x?.rating, x?.pvp_games]))}`);
+      ok((await svc(REP5, [m.key, w, 0, 1, null])).error?.includes('no game') === true, '다시 물어도 no game');
+      // 2분 지난 빠른 대전 판은 무를 수 없다 → 지는 판을 접어 점수를 지킬 수 없다
+      const m2 = await quickMatch(va, vb);
+      ok((await call(m2.red, VOID, [m2.key])).ok === false && (await call(m2.blue, VOID, [m2.key])).ok === false && (await has(m2.key)), '시간이 지난 빠른 대전 판은 무를 수 없다');
+      const [lr] = await settle(m2, 0);
+      ok(lr?.recorded === true && typeof lr.rated?.after === 'number', '그 판은 그대로 기록되고 점수에 들어간다');
+      await clearSeeks();
+    }
+
+    // 빠른 대전 판에는 연 지 quick_join_sec(30초) 안에만 들어갈 수 있다 — 방 판은 join_min(5분) 그대로
+    {
+      await clearSeeks();
+      await seek(va);
+      await db.query(`update public.quick_seeks set since = since - interval '60 seconds' where game = 'war' and user_id = $1`, [va]);
+      const pair = (await seek(vb)).ok as Row;
+      if (pair?.state !== 'pair' || pair.peer !== va) throw new Error(`짝이 안 됐다 ${JSON.stringify(pair)}`);
+      const [host, guest] = [va, vb];
+      const o = (await call(host, QOPEN, [pair.code])).ok as Row;
+      if (!o?.no) throw new Error(`판을 못 열었다 ${JSON.stringify(o)}`);
+      const key = `${pair.code}:${o.no}`;
+      await db.query(`update public.war_pvp_matches set created_at = now() - interval '31 seconds' where room_key = $1`, [key]);
+      ok((await call(guest, JOIN, [key])).error?.includes('too late') === true, '빠른 대전 판: 연 지 31초 뒤에는 들어갈 수 없다 (too late)');
+      ok((await svc(REP5, [key, host, 0, 1, null])).error?.includes('not joined') === true, '들어오지 않은 빠른 대전 판은 기록되지 않는다 (not joined)');
+      await db.query(`update public.war_pvp_matches set created_at = now() - interval '25 seconds' where room_key = $1`, [key]);
+      ok((await call(guest, JOIN, [key])).ok?.seed === o.seed, '빠른 대전 판: 30초 안에는 들어간다');
+      await db.query(`update public.war_pvp_matches set created_at = now() - interval '10 minutes' where room_key = $1`, [key]);
+      ok((await call(guest, JOIN, [key])).ok?.seed === o.seed, '이미 들어온 판은 뒤에 다시 불러도 그대로 답한다');
+      await db.query('delete from public.war_pvp_matches where room_key = $1', [key]);
+      await clearSeeks();
+      // 방 판은 31초 뒤에도 들어간다
+      const kr = await open('voidah', false);
+      await db.query(`update public.war_pvp_matches set created_at = now() - interval '31 seconds' where room_key = $1`, [kr]);
+      ok((await call(vb, JOIN, [kr])).ok?.seed !== undefined, '방 판은 31초 뒤에도 들어간다 (join_min 5분)');
+      await db.query('delete from public.war_pvp_matches where room_key = $1', [kr]);
+    }
+
+    // 판을 연 사람이 무른 판은 '안 들어온 판' 수에 그대로 센다: 열고 무르기를 되풀이해 씨앗을 고를 수 없다 (open_max 10, join_min 5분)
+    {
+      const vd = await signUp('warvd');
+      const ve = await signUp('warve');
+      const voids = async (u: string) => (await db.query('select void_n, void_at from public.war_profiles where user_id = $1', [u])).rows[0] as Row | undefined;
+      let opened = 0;
+      let err = '';
+      const seeds = new Set<number>();
+      for (let i = 0; i < 14 && !err; i++) {
+        const r = await call(vd, OPEN, ['voidsh', ve, 0]);
+        if (r.error) { err = r.error; break; }
+        opened++;
+        seeds.add(r.ok.seed);
+        if ((await call(vd, VOID, [`voidsh:${r.ok.no}`])).ok !== true) err = '무르지 못했다';
+      }
+      ok(opened === c.o && err.includes('busy') && seeds.size > 1, `열고 무르기는 ${c.o}번까지: ${opened}번 뒤 ${err}`);
+      ok((await voids(vd))?.void_n === c.o && (await db.query('select count(*)::int n from public.war_pvp_matches where host = $1', [vd])).rows[0].n === 0, `무른 판 수가 남는다 (${(await voids(vd))?.void_n}) · 판 줄은 없다`);
+      // 손님 자리의 사람이 무른 판은 그 사람의 수에 세지 않는다 (연 사람만 씨앗을 골라 열 수 있다)
+      ok((await voids(ve)) === undefined || (await voids(ve))?.void_n === 0, '손님 자리의 사람은 세지 않는다');
+      // 열린 채 남은 판과 합쳐서 센다
+      await db.query(`update public.war_profiles set void_n = $2 where user_id = $1`, [vd, c.o - 1]);
+      const last = await call(vd, OPEN, ['voidsh', ve, 0]);
+      ok(last.ok?.no != null && (await call(vd, OPEN, ['voidsi', ve, 0])).error?.includes('busy') === true, '무른 판 9 + 열어 둔 판 1 = 10 → busy');
+      await call(vd, VOID, [`voidsh:${last.ok.no}`]);
+      // join_min 이 지나면 다시 연다 · 그 뒤 첫 무르기에서 1 부터 다시 센다
+      await db.query(`update public.war_profiles set void_at = now() - interval '6 minutes' where user_id = $1`, [vd]);
+      const again = await call(vd, OPEN, ['voidsh', ve, 0]);
+      ok(again.ok?.no != null, '5분이 지나면 다시 열 수 있다');
+      await call(vd, VOID, [`voidsh:${again.ok.no}`]);
+      ok((await voids(vd))?.void_n === 1, `지난 셈은 버리고 1 부터 다시 센다 (${(await voids(vd))?.void_n})`);
+    }
+
+    // 닫힌 게임에서도 접을 수 있다 (닫기만 하므로 _require_open 을 부르지 않는다)
+    const k6 = await open('voidag', true);
+    await db.exec(`update public.app_settings set value = 'false'::jsonb where key = 'game_open:war'`);
+    ok((await call(va, VOID, [k6])).ok === true && !(await has(k6)), '닫힌 게임에서도 판 접기는 된다');
+    await db.exec(`update public.app_settings set value = 'true'::jsonb where key = 'game_open:war'`);
+  }
 }
 
 console.log(`${checks - fails}/${checks} 통과`);

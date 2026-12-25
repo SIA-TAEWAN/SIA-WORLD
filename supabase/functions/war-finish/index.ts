@@ -12,7 +12,9 @@
  *   씨앗 · 두 사람은 war_pvp_matches 에서 읽고, 보낸 사람이 두 사람 중 하나여야 한다. _shared/war/duel.ts checkPvpReport 가
  *   기록을 처음부터 다시 돌려 이긴 진영을 정하고 war_pvp_report_verified(room, user, claim, turns) 로 보낸다
  *   (진 사람의 결과 · 두 사람이 같은 결과면 기록, 어긋나면 남기지 않음, 이긴 사람만 보냈으면 잠깐 기다렸다 기록).
- *   출력: { recorded, pending, disputed, winnerWins, gotCoin(부른 사람이 해피코인을 받았는가), missions(부른 사람의 하루 미션, 판이 기록됐을 때), winner(청 0 · 홍 1 · 무승부 -1), why, turns }.
+ *   출력: { recorded, pending, disputed, winnerWins, gotCoin(부른 사람이 해피코인을 받았는가), missions(부른 사람의 하루 미션, 판이 기록됐을 때), winner(청 0 · 홍 1 · 무승부 -1), why, turns,
+ *           quick(빠른 대전 판인가 — war_quick_open 이 연 판), rated(부른 사람의 실력 점수 {before, after} · 점수가 없는 까닭 {skip: 'pair' | 'gone'} · 아직 기록 전이면 null) }.
+ *   실력 점수는 SQL 이 판을 전적에 넣는 그때(_war_pvp_record → _war_rate) 정한다 — 이 함수는 결과를 그대로 실어 보낼 뿐이다.
  *   하루 미션 통계는 두 사람 몫(p_stats [청, 홍])을 보내고, SQL 이 판이 기록될 때(_war_pvp_record) 두 사람 모두에게 더한다.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
@@ -77,7 +79,12 @@ Deno.serve(async (req) => {
         throw new Error(error.message);
       }
       const d = (data ?? {}) as Record<string, unknown>;
-      return json({ recorded: d.recorded === true, pending: d.pending === true, disputed: d.disputed === true, winnerWins: d.winnerWins ?? null, gotCoin: d.gotCoin === true, missions: d.missions ?? null, ...info });
+      return json({
+        recorded: d.recorded === true, pending: d.pending === true, disputed: d.disputed === true, winnerWins: d.winnerWins ?? null, gotCoin: d.gotCoin === true, missions: d.missions ?? null,
+        // 빠른 대전 판인가 · 내 실력 점수 변화 ({before, after} · 점수가 없는 까닭 {skip} · 아직 기록 전이면 null) — 정하는 것은 SQL 이다
+        quick: d.quick === true, rated: d.rated ?? null,
+        ...info,
+      });
     }
     // 규칙 6 으로 시작한 판(저장해 둔 판 · 배포 때 두던 탭)은 예전 AI 로 다시 돌린다 (run.ts verifySolo).
     // war_runs 에 판본을 따로 적지 않아 기기가 보낸 판본을 믿는다 (친목용: 조작 방지는 가볍게 — 6 을 골라도 예전 AI 와 싸우는 것뿐)

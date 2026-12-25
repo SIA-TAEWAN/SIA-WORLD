@@ -261,7 +261,23 @@ canvas{display:block;touch-action:none}
 .roomrow b{flex:1;font-weight:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .roomrow small{color:var(--ink-soft);font-size:13px}
 .roomrow:disabled{opacity:.55;cursor:default}
-.roommake{width:clamp(220px,32vw,300px);display:flex;flex-direction:column;gap:8px;padding:10px 14px;align-self:center}
+/* 오른쪽 칸: 빠른 대전 + 방 만들기 (낮은 화면에서 넘치면 이 칸만 스크롤) */
+.pvpside{width:clamp(220px,32vw,300px);display:flex;flex-direction:column;gap:10px;align-self:center;max-height:100%;overflow-y:auto;padding:0 2px 6px}
+.quickbox{display:flex;flex-direction:column;gap:6px;padding:10px 14px;flex:none}
+.quickbox .hint{margin:0;text-align:center}
+.roommake{display:flex;flex-direction:column;gap:8px;padding:10px 14px;flex:none}
+.roommake .hint{margin:0}
+@media (max-height:440px){.roommake .hint{display:none}.pvpside{gap:8px}.quickbox,.roommake{padding:8px 12px}}
+/* 빠른 대전 창: 찾는 중 · 찾았다, 결과 창의 점수 줄 */
+.quickpop .qkstate{font-size:20px;margin:8px 0 2px}
+.quickpop .qkfoe{font-size:17px}
+.quickpop .qkdots::after{content:'…'}
+.rate{margin:6px 0 2px;font-size:17px}
+.rate b{font-weight:normal;font-size:21px}
+.rate em{font-style:normal;margin-left:2px}
+.rate.up em{color:var(--win)}
+.rate.down em{color:var(--lose)}
+.rate small{color:var(--ink-soft);font-size:13px;margin-left:4px}
 .roommake input{font:inherit;font-size:17px;border:3px solid var(--ink);border-radius:12px;padding:6px 10px;min-height:42px;-webkit-user-select:text;user-select:text}
 .lab2{font-size:15px;color:var(--ink-soft)}
 .seats{display:flex;flex-direction:column;gap:10px;width:clamp(220px,34vw,320px);justify-content:center}

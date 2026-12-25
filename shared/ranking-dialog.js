@@ -134,11 +134,13 @@ const PANG_INFO = { label: '💖 팡팡', note: '모은 별 순 (같으면 깬 �
  * 보스 러시는 12마리를 다 깬 시간이 짧은 순, 끝없는 모드는 버틴 시간이 긴 순. 고르기 줄은 이 탭에만 (.amodes)
  */
 /**
- * 시아대전: 1:1 대전 승수 많은 순 · 혼자 하기 어려움 가장 적은 승리 턴 순 (156_war.sql 의 war_ranking, mode 'pvp' | 'hard'). 고르기 줄은 이 탭에만 (.warmodes)
+ * 시아대전: 1:1 대전 승수 많은 순 · 혼자 하기 어려움 가장 적은 승리 턴 순 (156_war.sql 의 war_ranking, mode 'pvp' | 'hard') ·
+ * 빠른 대전 실력 점수 순 (war_rating_ranking, mode 'rating'). 고르기 줄은 이 탭에만 (.warmodes)
  */
 const WAR_INFO = { label: '⚔️ 대전', note: '같으면 먼저 달성한 사람이 위' };
 export const WAR_MODES = [
   { id: 'pvp', name: '1:1 대전 승수', note: '1:1 대전 · 이긴 판 수 순' },
+  { id: 'rating', name: '⚡ 실력 점수', note: '빠른 대전 점수 순 (1000점에서 시작 · 방에서 한 판은 빼고)' },
   { id: 'hard', name: '어려움 최단 턴', note: '혼자 하기 어려움 · 가장 적은 턴으로 이긴 순' },
 ];
 /**
@@ -427,10 +429,20 @@ export async function getVolleyRanking(meId = null) {
  * → { rows: 상위 100명 [{ key, nickname, wins, losses, place, rating?, tier?, at? }], mine: 내 줄(100위 밖이어도) | null, total }
  */
 export async function getWallRanking(meId = null, mode = 'wins') {
-  const rated = mode === 'rating';
-  const view = rated ? 'wall_rating_ranking' : 'wall_ranking';
-  const cols = rated ? 'user_id,nickname,rating,tier,wins,losses,reached_at,place,total' : 'user_id,nickname,wins,losses,place,total';
-  const { data, error } = await supabase.from(view).select(cols).order('place', { ascending: true }).limit(VOLLEY_TOP);
+  if (mode === 'rating') return getRatingRanking('wall_rating_ranking', meId, VOLLEY_TOP);
+  return getDuelRanking('wall_ranking', 'user_id,nickname,wins,losses,place,total', meId, VOLLEY_TOP);
+}
+/**
+ * 빠른 대전 실력 점수 랭킹 — 벽바둑 wall_rating_ranking · 대전 war_rating_ranking (두 뷰의 열이 같다: 점수 → 먼저 달성한 순, 승패는 점수 판만).
+ * → { rows: 상위 top명 [{ key, nickname, rating, tier, wins, losses, at, place }], mine: 내 줄(top 밖이어도) | null, total }
+ */
+export function getRatingRanking(view, meId = null, top = VOLLEY_TOP) {
+  return getDuelRanking(view, 'user_id,nickname,rating,tier,wins,losses,reached_at,place,total', meId, top);
+}
+/** 승패 랭킹 뷰 하나를 읽는다 (열에 rating 이 있으면 점수 · 등급 · 달성한 때도) */
+async function getDuelRanking(view, cols, meId, top) {
+  const rated = cols.includes('rating');
+  const { data, error } = await supabase.from(view).select(cols).order('place', { ascending: true }).limit(top);
   if (error) throw new Error('랭킹을 불러오지 못했어요');
   const map = (r) => ({
     key: r.user_id, nickname: r.nickname, wins: Number(r.wins), losses: Number(r.losses), place: Number(r.place),
@@ -439,7 +451,7 @@ export async function getWallRanking(meId = null, mode = 'wins') {
   const rows = (data ?? []).map(map);
   let mine = meId ? (rows.find((r) => r.key === meId) ?? null) : null;
   let total = Number(data?.[0]?.total ?? 0);
-  if (meId && !mine && rows.length >= VOLLEY_TOP) {
+  if (meId && !mine && rows.length >= top) {
     const res = await supabase.from(view).select(cols).eq('user_id', meId).maybeSingle();
     if (res.data) {
       mine = map(res.data);
@@ -1004,8 +1016,10 @@ export async function getBoxRanking(meId = null, weekly = false) {
 /**
  * 시아대전 랭킹 (war_ranking, mode 'pvp' 승수 | 'hard' 최단 턴).
  * → { rows: 상위 100명 [{ key, nickname, value, at, place }], mine: 내 줄(100위 밖이어도) | null, total }
+ * mode 'rating' 은 빠른 대전 실력 점수 (war_rating_ranking) — 줄 모양은 getRatingRanking 의 것 (value 대신 rating · tier · wins · losses).
  */
 export async function getWarRanking(mode, meId = null) {
+  if (mode === 'rating') return getRatingRanking('war_rating_ranking', meId, DEFENSE_TOP);
   const cols = 'user_id,nickname,value,achieved_at,place,total';
   const view = () => supabase.from('war_ranking').select(cols).eq('mode', mode);
   const { data, error } = await view().order('place', { ascending: true }).limit(DEFENSE_TOP);
@@ -2294,13 +2308,19 @@ export function openRanking({ meId = null, first = null } = {}) {
       if (shown === 'wall' && wallMode === m.id) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
-  /** 시아대전: 1:1 대전 승수 / 어려움 최단 턴. 줄마다 순위 · 등급 · 닉네임 · 승수나 턴 · 달성 날짜 */
+  /**
+   * 시아대전: 1:1 대전 승수 / 빠른 대전 실력 점수 / 어려움 최단 턴.
+   * 줄마다 순위 · 등급 · 닉네임 · 승수나 턴 (실력 점수는 점수 · 등급 이름 · 점수 판의 승패) · 달성 날짜
+   */
   let warMode = WAR_MODES[0].id;
   async function showWar(mode = warMode) {
     const m = WAR_MODES.find((v) => v.id === mode) ?? WAR_MODES[0];
     warMode = m.id;
+    const rated = m.id === 'rating';
     dim.querySelectorAll('.warmodes button').forEach((b) => b.classList.toggle('sel', /** @type {HTMLElement} */ (b).dataset.xm === m.id));
-    const val = (r) => (m.id === 'pvp' ? `${r.value.toLocaleString('ko-KR')}승` : `${r.value}턴`);
+    const rec = (r) => `${r.wins}승 ${r.losses}패`;
+    const val = (r) => (rated ? `${r.rating}점 · ${esc(r.tier)}` : m.id === 'pvp' ? `${r.value.toLocaleString('ko-KR')}승` : `${r.value}턴`);
+    const sub = (r) => (rated ? `${rec(r)} · ${esc(dateText(r.at))}` : esc(dateText(r.at)));
     $('.note').textContent = `${m.note} · ${WAR_INFO.note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
     $('.me-line').textContent = '불러오는 중…';
     $('table').innerHTML = '';
@@ -2309,14 +2329,14 @@ export function openRanking({ meId = null, first = null } = {}) {
       if (shown !== 'war' || warMode !== m.id) return;
       const tier = (r) => tierOfPlace(r.place, total);
       $('.me-line').innerHTML = mine
-        ? `내 순위 <b>${mine.place}위</b> / ${total}명 · ${tierSvg(tier(mine), 20)} · ${val(mine)}`
-        : '아직 이 랭킹 기록이 없어요';
+        ? `내 순위 <b>${mine.place}위</b> / ${total}명 · ${tierSvg(tier(mine), 20)} · ${val(mine)}${rated ? ` · ${rec(mine)}` : ''}`
+        : rated ? '아직 빠른 대전 기록이 없어요' : '아직 이 랭킹 기록이 없어요';
       $('table').innerHTML =
         rows
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
-              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${val(r)}<small>${esc(dateText(r.at))}</small></td></tr>`,
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${val(r)}<small>${sub(r)}</small></td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
     } catch {

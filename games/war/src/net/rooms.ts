@@ -233,15 +233,23 @@ export class WarLobby {
 // ---------------------------------------------------------------- 방
 
 const START_RESEND_MS = [400, 1200, 2400] as const;
+/** 판 접기(dropGame)를 서버에 물었는데 답을 못 받았을 때 다시 묻는 간격 */
+const VOID_RETRY_MS: readonly number[] = [1500, 4000];
 
 /**
  * 서버가 여는 1:1 판 (178_war_pvp_match.sql). 있으면 방장은 판 번호 · 씨앗을 서버에서 받아 'start' 를 보내고,
  * 손님은 'start' 를 받으면 join 해서 서버의 씨앗 · 두 사람이 같을 때만 시작한다 (아니면 'refuse' 를 보내 방장도 방으로).
  * 없으면 (테스트) 예전처럼 방장 기기가 정한다.
+ *
+ * 서버에 열린 · 들어간 판은 기록될 수 있는 판이다. 그 판을 이 기기가 하지 않게 되면 (상대가 못 들어왔다고 알려 왔다 ·
+ * 들어가는 사이 방을 나갔다 · 연 판을 쓰지 않는다) void 로 없던 일로 한다 — 그냥 두면 내 기기에 없는 판이 서버에 남아,
+ * 상대 혼자 보낸 '내가 이김'이 열두 시간 뒤 기록된다 (…_war_quick.sql '판 접기').
  */
 export interface PvpServer {
   open(code: string, opp: string, side: Side): Promise<{ no: number; seed: number } | null>;
   join(room: string): Promise<{ seed: number; players: [string, string] } | null>;
+  /** 막 열린 판을 없던 일로 한다 (war_pvp_void). true = 서버에 그 판이 (이제) 없다 · false = 서버가 받아 주지 않았다. 통신 실패는 던진다 */
+  void(room: string): Promise<boolean>;
 }
 
 export class WarRoom {
@@ -269,6 +277,12 @@ export class WarRoom {
   private opening = false;
   /** 손님: 이 판 번호로 서버에 들어가는 중 · 들어감 */
   private joiningNo = 0;
+  /** 손님: 서버 판에 들어가기를 보내고 답을 기다리는 수 */
+  private joinFlight = 0;
+  /** 판 접기(dropGame)를 서버에 물어본 판 번호 (한 판에 한 번만 묻는다) */
+  private dropAsked = 0;
+  /** 판 접기 답을 못 받았을 때 다시 묻는 간격 (테스트가 줄인다) */
+  voidRetryMs: readonly number[] = VOID_RETRY_MS;
   /** 서버에 판을 열지 못했다 (방장, 까닭 글) */
   onOpenFailed: ((why: string) => void) | null = null;
   /** 판에 들어가지 못했다 (손님: 내가 못 들어감 · 방장: 상대가 못 들어옴) */
@@ -313,19 +327,30 @@ export class WarRoom {
       return;
     }
     if (m.t === 'refuse') {
-      // 상대가 서버 판에 들어가지 못했다: 이 판은 기록되지 않으니 방으로
+      // 상대가 서버 판에 들어가지 못했다고 알려 왔다. 그 말만 믿고 접지 않는다: 서버가 그 판을 없던 일로 해 줬을 때만 방으로 (dropGame)
       if (this.current && this.current.no === Number(m.no) && m.from !== this.me.id) {
-        this.endGame();
-        this.onRefused?.(false);
+        void this.dropGame().then((ok) => { if (ok) this.onRefused?.(false); });
       }
       return;
     }
     this.msgFns.forEach((f) => f(m));
   }
 
+  /**
+   * 'start' 를 받는다 (own = 내가 방장으로 보낸 것).
+   * 남이 보낸 'start' 는 내가 하려던 판일 때만 받는다 — 판 중이 아니고 · 내가 준비했고 · 두 사람이 지금 이 방의 두 자리일 때.
+   * 그렇지 않으면 서버 판에 들어가지도 않고 'refuse' 로 답한다 (보낸 기기가 그 판을 두고 있으면 서버에 물어 접는다 — dropGame):
+   *   · 판 중에 다른 판을 받으면 지금 판(current)이 화면의 판과 달라진다. 그러면 그 새 판을 '없던 일'로 한 답으로 두고 있던 판을
+   *     보고 없이 접게 되고 (dropGame 은 current 를 묻는다), 들어가 둔 새 판에는 상대 혼자 보낸 '내가 이김'이 남는다.
+   *   · 준비하지 않은 사람 · 자리에 없는 사람과의 판은 누가 방 채널에 'start' 만 보내도 시작돼 버린다.
+   */
   private applyStart(raw: unknown, own = false): void {
     const s = cleanStart(raw);
     if (!s || s.no <= this.lastNo || !s.players.some((p) => p.id === this.me.id)) return;
+    if (!own && this.current) {
+      this.ch.send({ t: 'refuse', no: s.no, from: this.me.id });
+      return;
+    }
     if (s.rules !== this.rules) {
       // 다른 규칙으로 돌리면 지도가 어긋난다: 받지 않고 준비를 푼다 (화면이 새로고침 안내)
       if (s.no !== this.refusedNo) {
@@ -335,24 +360,92 @@ export class WarRoom {
       }
       return;
     }
+    if (!own && !this.wanted(s)) {
+      this.ch.send({ t: 'refuse', no: s.no, from: this.me.id });
+      return;
+    }
     if (!own && this.server) {
       // 손님: 서버 판에 들어가 씨앗 · 두 사람이 같은지 본다 (다시 보낸 'start' 는 한 번만)
       if (this.joiningNo >= s.no) return;
       this.joiningNo = s.no;
+      this.joinFlight++;
       void this.server.join(`${this.code}:${s.no}`).catch(() => null).then((m) => {
-        if (this.left || s.no <= this.lastNo) return;
-        const ok = !!m && m.seed === s.seed && s.players.every((p) => m.players[p.side] === p.id);
-        if (!ok) {
-          this.ch.send({ t: 'refuse', no: s.no, from: this.me.id });
-          if (this.meta.ready) this.update({ ready: false });
-          this.onRefused?.(true);
+        this.joinFlight--;
+        // 들어가는 사이 방을 나갔다 · 다른 판이 시작됐다(또는 그 판까지 끝났다): 내 화면은 그 판의 것이다
+        const moved = this.left || s.no <= this.lastNo || !!this.current;
+        if (!moved && !!m && m.seed === s.seed && s.players.every((p) => m.players[p.side] === p.id)) {
+          this.begin(s);
           return;
         }
-        this.begin(s);
+        // 이 판은 하지 않는다 (그사이 다른 데로 갔다 · 서버 판과 다르다 · 들어가지 못했다). 들어가기가 서버에 닿았을 수 있으니
+        // (답만 잃었을 수도 있다) 없던 일로 해 둔다 — 서버에 '들어온 판'으로 남으면 상대 혼자 보낸 결과가 기록된다
+        this.unuse(s.no);
+        if (this.left) return; // 방을 나갈 때 이미 알렸다 (leave)
+        // 보낸 쪽은 이 판을 두고 있다: 내가 없다고 알려 서버에 묻고 접게 한다 (알리지 않으면 혼자 남아 끊김 규칙을 기다린다)
+        this.ch.send({ t: 'refuse', no: s.no, from: this.me.id });
+        if (moved) return;
+        if (this.meta.ready) this.update({ ready: false });
+        this.onRefused?.(true);
       });
       return;
     }
     this.begin(s);
+  }
+
+  /** 남이 보낸 'start' 가 내가 하려던 판인가: 내가 준비했고, 두 사람이 지금 이 방의 두 자리다 */
+  private wanted(s: StartMsg): boolean {
+    const seats = playersOf(this.members);
+    return this.meta.ready && s.players.every((p) => seats.some((m) => m.id === p.id));
+  }
+
+  /** 손님: 'start' 를 받아 서버 판에 들어가는 중이다 (곧 판이 시작되거나 'refuse' 를 보낸다) */
+  get joining(): boolean {
+    return this.joinFlight > 0;
+  }
+
+  /** 이 기기가 하지 않을 서버 판을 없던 일로 한다 (답은 기다리지 않는다. 답을 못 받으면 몇 번 다시 보낸다 — 방을 나간 뒤에도) */
+  private unuse(no: number): void {
+    const server = this.server;
+    if (!server) return;
+    const room = `${this.code}:${no}`;
+    void (async () => {
+      for (let i = 0; i <= this.voidRetryMs.length; i++) {
+        if (i > 0) await new Promise((done) => setTimeout(done, this.voidRetryMs[i - 1]));
+        try {
+          await server.void(room);
+          return;
+        } catch { /* 다시 보낸다 */ }
+      }
+    })();
+  }
+
+  /**
+   * 지금 판을 접는다 — 상대가 이 판에 없다고 알려 왔을 때 (못 들어왔다 'refuse' · 빠른 대전에서 만나기를 그만뒀다 'bye').
+   * 상대의 말만 믿고 접지 않는다: 접으면 내 보고가 없어, 상대 혼자 보낸 '내가 이김'이 뒤에 기록된다.
+   * 서버가 그 판을 없던 일로 해 줬을 때만 접고 true (PvpServer.void — 막 열린 판만 받아 준다).
+   * 받아 주지 않았거나 답을 못 받았으면 판은 그대로 간다 (상대가 정말 없으면 끊김 규칙이 맡는다). 한 판에 한 번만 묻는다.
+   */
+  async dropGame(): Promise<boolean> {
+    const cur = this.current;
+    if (!cur || this.left) return false;
+    if (!this.server) {
+      this.endGame();
+      return true;
+    }
+    if (this.dropAsked === cur.no) return false;
+    this.dropAsked = cur.no;
+    const room = `${this.code}:${cur.no}`;
+    let gone: boolean | null = null;
+    for (let i = 0; gone === null && i <= this.voidRetryMs.length; i++) {
+      if (i > 0) {
+        await new Promise((done) => setTimeout(done, this.voidRetryMs[i - 1]));
+        if (this.left || this.current !== cur) return false;
+      }
+      gone = await this.server.void(room).catch(() => null);
+    }
+    if (gone !== true || this.left || this.current !== cur) return false;
+    this.endGame();
+    return true;
   }
 
   private begin(s: StartMsg): void {
@@ -404,14 +497,22 @@ export class WarRoom {
     this.server.open(this.code, opp.id, mine.side).then(
       (r) => {
         this.opening = false;
-        if (this.left || this.current) return;
+        // 여는 사이 방을 나갔거나 다른 판이 시작됐다: 연 판은 쓰지 않는다 → 없던 일로
+        if (this.left || this.current) {
+          if (r) this.unuse(r.no);
+          return;
+        }
         if (!r) {
           this.onOpenFailed?.('통신이 잠깐 안 돼요 — 다시 준비해 주세요');
           if (this.meta.ready) this.update({ ready: false });
           return;
         }
-        // 기다리는 사이 상대가 나갔거나 준비를 풀었다: 이 판은 쓰지 않는다
-        if (!this.isHost() || !canStart(this.members) || !same()) { this.check(); return; }
+        // 기다리는 사이 상대가 나갔거나 준비를 풀었다: 이 판은 쓰지 않는다 (없던 일로)
+        if (!this.isHost() || !canStart(this.members) || !same()) {
+          this.unuse(r.no);
+          this.check();
+          return;
+        }
         this.sendStart(r.no, r.seed, players);
       },
       (e: unknown) => {
@@ -428,7 +529,10 @@ export class WarRoom {
   }
 
   private sendStart(no: number, seed: number, players: StartPlayer[]): void {
-    if (no <= this.lastNo) return;
+    if (no <= this.lastNo) {
+      this.unuse(no);
+      return;
+    }
     const msg: StartMsg = { t: 'start', no, seed, players, rules: this.rules };
     this.ch.send(msg);
     for (const ms of START_RESEND_MS) this.resend.push(setTimeout(() => { if (!this.left && this.current?.no === msg.no) this.ch.send(msg); }, ms));
@@ -521,6 +625,9 @@ export class WarRoom {
   }
   async leave(): Promise<void> {
     if (this.left) return;
+    // 서버 판에 들어가는 중에 나간다: 들어가기가 서버에 닿으면 상대는 없는 나를 기다리게 된다 → 못 들어간 것으로 알린다
+    // (상대는 서버에 물어 그 판을 접는다. 내 쪽도 답이 오면 그 판을 없던 일로 한다 — applyStart)
+    if (this.joinFlight > 0 && this.joiningNo > this.lastNo) this.ch.send({ t: 'refuse', no: this.joiningNo, from: this.me.id });
     this.left = true;
     this.resend.forEach((t) => clearTimeout(t));
     this.changeFns.clear();

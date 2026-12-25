@@ -54,6 +54,11 @@ export interface DuelResult {
 export const DUEL_DIFFICULTY: Difficulty = 'normal';
 /** 지도 턴 제한 (ms) · 습격 고르기 제한 · 요새 · 열차 (팝업 + 액션) 제한 · 끊긴 상대를 기다리는 시간 (이 안에 돌아오면 이어서 한다) */
 export const DUEL_TIME = { orders: 60_000, raid: 30_000, action: 110_000, away: 120_000 } as const;
+/**
+ * 막 열린 판을 없던 일로 할 수 있는 시간 (ms): 손님이 판에 들어온 뒤 이 안에만 (서버 war_pvp_void · SQL _war_pvp_const('void_sec') 와 같다 —
+ * games/war/scripts/pg-check.ts 가 견준다). 한 판이 끝날 수 없는 시간이어야 한다: 지고 있는 판을 무를 수 없게.
+ */
+export const PVP_VOID_MS = 30_000;
 
 const isLog = (v: unknown) => typeof v === 'string' && v.length <= LOG_CAP.chars;
 

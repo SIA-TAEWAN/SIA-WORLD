@@ -74,7 +74,7 @@ Everything between the 공지 and the game list is folded behind three buttons (
 - 🏆 전체랭킹 is always first: per open game, 1 point if the player is 1st on that game's **one representative board** — the board its tab shows first. Endless / 무한 modes, duo boards, other maps, daily and weekly boards are not counted (owner 2026-12-06). 카드배틀 counts its 숙련 board `card_mastery_ranking`.
 - 🧩 퍼즐리그 comes right after 전체랭킹 and is not counted there (`docs/daily-and-leagues.md`).
 - Every ranking leaves admins out (`docs/sql-conventions.md`).
-- 벽바둑 has two boards in its tab, chosen with a row of buttons above the list (`.wallmodes`, drawn like 대전's `.warmodes`): 승수 (view `wall_ranking`) and ⚡ 실력 점수 (view `wall_rating_ranking`: quick-match rating, players with at least one rated game — `games/wall/CLAUDE.md`). The list is `WALL_MODES`; the choice is kept while the dialog is open, and 전체랭킹 counts only 승수 (the board the tab shows first). E2E: `e2e/tests/lobby-wall-rating.spec.ts` (fake session + its own Supabase answers).
+- 벽바둑 has two boards in its tab, chosen with a row of buttons above the list (`.wallmodes`, drawn like 대전's `.warmodes`): 승수 (view `wall_ranking`) and ⚡ 실력 점수 (view `wall_rating_ranking`: quick-match rating, players with at least one rated game — `games/wall/CLAUDE.md`). The list is `WALL_MODES`; the choice is kept while the dialog is open, and 전체랭킹 counts only 승수 (the board the tab shows first). 대전 has the same ⚡ 실력 점수 board as the second of its three (`WAR_MODES`: 1:1 대전 승수 · ⚡ 실력 점수 · 어려움 최단 턴; view `war_rating_ranking` — `games/war/CLAUDE.md`). The two rating views have the same columns and are read by one function, `getRatingRanking(view, meId, top)`; a third game's rating board should give its view those columns and reuse it. E2E for both tabs: `e2e/tests/lobby-wall-rating.spec.ts` (fake session + its own Supabase answers).
 
 ## 게임 소식 (news popups)
 
@@ -142,7 +142,7 @@ Checks: `node --experimental-strip-types scripts/pg-support.ts <pglite folder>` 
 ### 차단 (blocks)
 
 - Table `user_blocks (user_id, blocked, created_at)` (RLS, no client access, both → `profiles` cascade). RPCs `block_user(user)` → `{ id, name, at }` (idempotent; `block self` · `no user` · `block limit` at **100**), `unblock_user(user)` → boolean, `my_blocks()` → `[{ id, name, at }]` with the current nicknames.
-- **Hiding is done by the screen**, so only places that ask `blocks.js` are filtered. **The server enforces two things: 도전장 (list under the table) and the pairing of 시아벽바둑's 빠른 대전** — `wall-action` reads `user_blocks` on every pick and never pairs two players while either blocks the other (`games/wall/CLAUDE.md`). A block made after the two were paired does not end that game, and the game's room list is not filtered.
+- **Hiding is done by the screen**, so only places that ask `blocks.js` are filtered. **The server enforces two things: 도전장 (list under the table) and the pairing of 빠른 대전 (시아벽바둑 · 시아대전)** — `wall-action` and the shared queue function `_quick_seek` read `user_blocks` on every pick and never pair two players while either blocks the other (`games/wall/CLAUDE.md`, `games/war/NOTES.md` §3). A block made after the two were paired does not end that game, and the game's room list is not filtered.
 
 | Hidden on my screen | Where | By |
 |---|---|---|

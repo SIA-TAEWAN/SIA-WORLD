@@ -49,7 +49,7 @@ async function start() {
     const me = user ? { id: user.userId, name: user.nickname } : localMe();
     // 기록 불러오기(war_state)는 접속 인원 채널 들어가기와 동시에 (서버 왕복을 차례로 기다리지 않게). 정원이 차면 결과는 버린다
     const loaded = (async () => {
-      const api = await getApi(LOCAL_MODE, user?.userId ?? null, { seed: LOCAL_SEED, coins: LOCAL_COINS, reset: LOCAL_RESET, cat: LOCAL_CAT, me: me.id });
+      const api = await getApi(LOCAL_MODE, user?.userId ?? null, { seed: LOCAL_SEED, coins: LOCAL_COINS, reset: LOCAL_RESET, cat: LOCAL_CAT, me: me.id, name: me.name });
       const [info, missions] = await Promise.all([api.state(), api.missions().catch(() => null)]);
       return { api, info, missions };
     })();

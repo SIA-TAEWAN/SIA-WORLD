@@ -8,14 +8,21 @@
  * 다시 들어오기: 판을 시작하면 net/rejoin.ts 로 이 기기에 적어 두고, 새로고침 · 닫았다 2분 안에 돌아오면 같은 방에 손님으로 들어가
  *   상대에게 전체 기록을 받아(DuelSync rejoin) 지도 · 전투(처음부터 받은 틱으로 따라감) · 요새 / 열차(받은 틱으로 따라봄)를 이어 간다.
  * 끝: 두 기기 모두 war-finish(mode 'pvp')로 기록을 보낸다 — 서버가 다시 돌려 보고 방 판마다 한 번만 기록 (해피코인 +1 씩).
+ * 빠른 대전 (⚡): 방을 만들지 않고 서버가 비슷한 실력의 두 사람을 짝짓는다 (net/quick.ts 가 2초마다 war_quick 을 부른다).
+ *   짝이 되면 서버가 정한 방 · 진영으로 들어가 준비까지 저절로 하고 (enterQuickRoom), 방장 자리가 war_quick_open 으로 판을 연다 — 그 판만 실력 점수가 걸린다.
+ *   이 방은 방 목록에 올리지 않고 대기실도 그리지 않는다 (quickCode). 판이 끝나면 결과 창에 점수 변화와 [⚡ 다른 상대 찾기] ('한 판 더'는 없다).
+ *   만나다 그만두는 쪽은 방에 'bye' 를 남긴다: 상대는 판을 열기 전이면 바로 다른 상대를 찾고, 그 사이 판을 열었으면
+ *   서버에 물어 (war_pvp_void) 그 판을 없던 일로 해 준 때만 접는다 — 상대의 말만 믿고 접으면 상대 혼자 보낸 결과가 기록된다.
  */
 import { orderAct,
   DUEL_TIME, MAP, MapAi, REGIONS, TPS, actionLimit, SIDE_NAME, SIDE_ZODIAC, decodeLog, mixSeed, regionCount, total,
   type Army, type DuelAct, type Side,
 } from '../rules.ts';
-import { rejectText, type WarApi, type WarInfo } from '../net/api.ts';
+import { rejectText, type QuickPair, type Rated, type WarApi, type WarInfo } from '../net/api.ts';
+import { createQuickSearch, quickServer, settledResult, type QuickEnd, type QuickSearch } from '../net/quick.ts';
+import { RATED_PAIR_DAY, pairStage, tierOf, tierText } from '../../../../supabase/functions/_shared/rating.ts';
 import type { MissionView } from '../../../../supabase/functions/_shared/missions.ts';
-import { channelFactory } from '../net/channel.ts';
+import { channelFactory, type NetMsg } from '../net/channel.ts';
 import { DuelSync, TickStream, closeOnDecision, joinBattleLogs, packTick, type SyncMsg } from '../net/duelSync.ts';
 import { ROOM_VERSION, WarLobby, WarRoom, newRoomCode, rulesGap, sideOwner, validRoomCode, type ChannelFactory, type RoomInfo, type StartMsg } from '../net/rooms.ts';
 import { enterLandscape } from '../net/world.ts';
@@ -80,6 +87,27 @@ const IN_EVERY_MS = 300;
 const REJOIN_GIVEUP_MS = 15_000;
 /** 이 탭 (같은 계정 다른 탭과 다시 들어오기 기록을 나눈다, 새로고침해도 같다) */
 const TAB = tabId();
+/** 빠른 대전 안내를 본 적이 있다 (이 기기) */
+const QUICK_SEEN = 'siawar:quick-seen';
+const QUICK_END: Record<QuickEnd, string> = {
+  meet: '상대와 만나지 못했어요 — 잠시 뒤 다시 찾아 주세요',
+  giveup: '지금은 찾는 사람이 없어요 — 잠시 뒤 다시 찾거나, 방을 만들어 친구를 불러 보세요',
+  closed: '지금은 이 게임이 닫혀 있어요',
+  lost: '통신이 잠깐 안 돼요 — 잠시 뒤 다시 찾아 주세요',
+  refused: '빠른 대전을 시작하지 못했어요 — 새로고침한 뒤 다시 해 주세요',
+};
+/** 빠른 대전 결과 창의 실력 점수 줄 (rated = 서버가 판을 기록하며 정한 내 점수 변화, 아직이면 null) */
+export function rateHtml(rated: Rated | null, draw: boolean, pending: boolean): string {
+  if (rated && 'after' in rated) {
+    const d = rated.after - rated.before;
+    return `<p class="rate ${d > 0 ? 'up' : d < 0 ? 'down' : 'same'}">⚡ 실력 점수 ${rated.before} → <b>${rated.after}</b> <em>${d > 0 ? '+' : d < 0 ? '' : '±'}${d}</em> <small>${esc(tierOf(rated.after).name)}</small></p>`;
+  }
+  const why = draw ? '무승부는 실력 점수가 그대로예요'
+    : rated && rated.skip === 'pair' ? `같은 상대와는 하루 ${RATED_PAIR_DAY}판까지만 실력 점수에 들어가요`
+      : rated ? '이 판은 실력 점수에 들어가지 않았어요'
+        : pending ? '실력 점수는 이 판이 기록될 때 바뀌어요' : '';
+  return why ? `<p class="hint">⚡ ${why}</p>` : '';
+}
 
 const expand = (log: string): number[] => {
   const out: number[] = [];
@@ -96,6 +124,12 @@ export function createPvp(ctx: PvpCtx) {
   let game: DuelGame | null = null;
   /** 끝난 판의 기록 — 상대가 다시 들어와 물으면(need) 이걸로 답한다 (내가 이미 방으로 돌아갔어도) */
   let lastDone: { gameId: string; acts: DuelAct[] } | null = null;
+  /** 빠른 대전: 찾기 제어기 (처음 찾을 때 만든다) */
+  let quick: QuickSearch | null = null;
+  /** 빠른 대전으로 들어간 방의 코드 (보통 방이면 null) — 이 방은 방 목록에 올리지 않고 대기실을 그리지 않는다 */
+  let quickCode: string | null = null;
+  /** 이 기기에서 판이 시작된 빠른 대전 방 (그 방을 나갈 때는 'bye' 를 보내지 않는다 — 'bye' 는 만나기를 그만둘 때만) */
+  let quickPlayed: string | null = null;
 
   async function factory(): Promise<ChannelFactory> {
     make ??= await channelFactory(ctx.local);
@@ -127,6 +161,9 @@ export function createPvp(ctx: PvpCtx) {
   function renderWins() {
     const i = ctx.info();
     $('pvpWins').textContent = `🏅 ${i.pvpWins}승 / ${i.pvpGames}판`;
+    // 내 실력 점수는 빠른 대전 단추 아래에 (점수 판을 한 적이 없으면 처음 점수)
+    const n = i.ratedWins + i.ratedLosses;
+    $('quickMine').textContent = `내 실력 점수 ${tierText(i.rating)}${n ? ` · ${n}판` : ''}`;
   }
   function renderRooms() {
     if (!lobby) return;
@@ -163,16 +200,30 @@ export function createPvp(ctx: PvpCtx) {
     ctx.onBtn(pop, 'rvLater', ctx.closePop);
     ctx.onBtn(pop, 'rvReload', () => location.reload());
   }
-  async function enterRoom(code: string, title: string, resume: StartMsg | null = null): Promise<void> {
+  /** 방 안에서 받은 메시지: 한마디 · 판 중 메시지 */
+  function onRoomMsg(r: WarRoom, m: NetMsg) {
+    if (m.t === 'emo' && typeof m.i === 'number') showSay(String(m.from ?? ''), m.i);
+    else if (game) game.receive(m as SyncMsg);
+    // 끝난 판을 상대가 다시 들어와 물으면 끝난 기록으로 답한다 (판 화면을 이미 닫았어도)
+    if (m.t === 'need' && lastDone && m.g === lastDone.gameId && (!game || game.sync.gameId !== m.g)) r.send({ t: 'sync', g: lastDone.gameId, acts: lastDone.acts, el: 0 });
+  }
+  /** isQuick = 빠른 대전으로 만난 판에 다시 들어온다 (그 방에는 대기실이 없다: 이어 할 판이 있을 때만 들어간다) */
+  async function enterRoom(code: string, title: string, resume: StartMsg | null = null, isQuick = false): Promise<void> {
     if (room) await leaveRoom(false);
     const f = await factory();
     const r = new WarRoom(f, code, ctx.me, myGeneral, title);
     if (resume && !r.resume(resume)) resume = null;
+    if (isQuick && !resume) {
+      void r.leave();
+      ctx.toast('대전으로 돌아가지 못했어요');
+      return;
+    }
     room = r;
+    quickCode = isQuick ? code : null;
     reloadAsked = false;
     r.onRulesRefused = (rules) => { if (room === r) rulesNotice(rules > ROOM_VERSION ? 'mine' : 'theirs'); };
     // 1:1 판은 서버가 연다 (방장 war_pvp_open · 손님 war_pvp_join, 178_war_pvp_match.sql)
-    r.server = { open: (c, opp, side) => ctx.api.pvpOpen(c, opp, side), join: (key) => ctx.api.pvpJoin(key) };
+    r.server = { open: (c, opp, side) => ctx.api.pvpOpen(c, opp, side), join: (key) => ctx.api.pvpJoin(key), void: (key) => ctx.api.pvpVoid(key) };
     r.onOpenFailed = (why) => { if (room === r) ctx.toast(why, 3500); };
     r.onRefused = (mine) => {
       if (room !== r) return;
@@ -182,12 +233,7 @@ export function createPvp(ctx: PvpCtx) {
     roomOff = [
       r.onChange(() => { if (room === r) { renderRoom(); syncLobby(); } }),
       r.onStart(s => startGame(r, s)),
-      r.onMsg(m => {
-        if (m.t === 'emo' && typeof m.i === 'number') showSay(String(m.from ?? ''), m.i);
-        else if (game) game.receive(m as SyncMsg);
-        // 끝난 판을 상대가 다시 들어와 물으면 끝난 기록으로 답한다 (판 화면을 이미 닫았어도)
-        if (m.t === 'need' && lastDone && m.g === lastDone.gameId && (!game || game.sync.gameId !== m.g)) r.send({ t: 'sync', g: lastDone.gameId, acts: lastDone.acts, el: 0 });
-      }),
+      r.onMsg(m => onRoomMsg(r, m)),
     ];
     $('pvpList').classList.add('hidden');
     $('pvpRoom').classList.remove('hidden');
@@ -211,18 +257,25 @@ export function createPvp(ctx: PvpCtx) {
   }
   function syncLobby() {
     if (!lobby) return;
-    lobby.setRoom(room ? { code: room.code, title: room.mine.title, at: room.joinedAt, busy: !!room.current } : null);
+    // 빠른 대전 방은 올리지 않는다 (남이 들어올 방이 아니다)
+    lobby.setRoom(room && room.code !== quickCode ? { code: room.code, title: room.mine.title, at: room.joinedAt, busy: !!room.current } : null);
   }
+  /** 방이 없는 주소 (초대 링크의 room 을 뗀다) */
+  const plainUrl = () => location.pathname + (ctx.local ? '?local=1' : '');
   async function leaveRoom(toList = true): Promise<void> {
     const r = room;
+    // 빠른 대전 방을 판이 시작되기 전에 나간다 = 만나기를 그만둔다: 상대가 그 사이 판을 열었으면 접게 알린다
+    if (r && r.code === quickCode && !game && quickPlayed !== r.code) r.send({ t: 'bye', from: ctx.me.id });
     room = null;
+    quickCode = null;
     game?.dispose();
     game = null;
     roomOff.forEach(f => f());
     roomOff = [];
     if (r) await r.leave();
     syncLobby();
-    history.replaceState(null, '', location.pathname + (ctx.local ? '?local=1' : ''));
+    // (나가는 사이 다른 방에 들어갔으면 그 방의 주소를 지우지 않는다)
+    if (!room) history.replaceState(null, '', plainUrl());
     if (toList) { await open(); }
   }
   function inviteUrl(code: string): string {
@@ -288,7 +341,7 @@ export function createPvp(ctx: PvpCtx) {
 
   function renderRoom() {
     const r = room;
-    if (!r || game) return;
+    if (!r || game || r.code === quickCode) return;
     const ps = r.players();
     const seats = $('seats');
     seats.innerHTML = [0, 1].map(i => {
@@ -347,15 +400,26 @@ export function createPvp(ctx: PvpCtx) {
   let gameBack: (() => void) | null = null;
   function startGame(r: WarRoom, s: StartMsg, rejoin = false) {
     if (room !== r || game) return;
+    const isQuick = r.code === quickCode;
+    if (isQuick) {
+      // 판이 섰다: 그만 찾는다. 주소에 방을 적어 두어 새로고침하면 바로 이 판으로 돌아온다
+      quickPlayed = r.code;
+      quick?.started();
+      stopQuickPop();
+      history.replaceState(null, '', inviteUrl(r.code));
+    }
     ctx.closePop();
     enterLandscape();
     const now = Date.now();
-    saveMatch(ctx.me.id, { code: r.code, start: s, at: now, title: r.customTitle(), tab: TAB, beat: now });
+    saveMatch(ctx.me.id, { code: r.code, start: s, at: now, title: r.customTitle(), tab: TAB, beat: now, ...(isQuick ? { quick: true } : {}) });
     const hooks: GameHooks = {
+      quick: isQuick,
       say,
       ended: (gameId, acts) => {
         lastDone = { gameId, acts };
         clearMatch(ctx.me.id, s.no);
+        // 빠른 대전: 끝난 방은 주소에서 지운다 (새로고침해도 그 방으로 다시 들어가지 않게)
+        if (isQuick && room === r) history.replaceState(null, '', plainUrl());
       },
       giveUp: () => {
         // 기록은 남긴다: 처음 화면의 '대전으로 돌아가기'로 다시 해 볼 수 있다 (REJOIN_MS 가 지나면 loadMatch 가 버린다)
@@ -372,6 +436,12 @@ export function createPvp(ctx: PvpCtx) {
         game = null;
         r.endGame(true);
         ctx.setMapHooks(null);
+        if (isQuick) {
+          // 빠른 대전에는 대기실이 없다: 방을 나와 방 목록으로 간 뒤 바로 다른 상대를 찾는다
+          void ctx.refreshInfo().then(renderWins);
+          void leaveRoom().then(beginQuick);
+          return;
+        }
         ctx.show('pvp');
         $('pvpList').classList.add('hidden');
         $('pvpRoom').classList.remove('hidden');
@@ -399,11 +469,154 @@ export function createPvp(ctx: PvpCtx) {
     if (game) return;
     await open(null);
     try {
-      await enterRoom(m.code, m.title ?? '', m.start);
+      await enterRoom(m.code, m.title ?? '', m.start, m.quick === true);
     } catch {
       ctx.toast('대전으로 돌아가지 못했어요');
     }
   }
+
+  // ---------------------------------------------------------------- 빠른 대전
+  /** 찾기 창의 '기다린 시간': 서버가 알려 준 값에서 이어 센다 */
+  let quickWait = { ms: 0, at: 0 };
+  let quickTick = 0;
+  function stopQuickPop() {
+    clearInterval(quickTick);
+    quickTick = 0;
+  }
+  function drawQuickWait() {
+    const el = document.getElementById('qkState');
+    const hint = document.getElementById('qkHint');
+    if (!el || !hint || quick?.pair()) return;
+    const ms = quickWait.ms + (Date.now() - quickWait.at);
+    el.textContent = `상대를 찾는 중… ${Math.floor(ms / 1000)}초`;
+    const stage = pairStage(ms);
+    hint.textContent = stage === 0 ? '비슷한 실력의 상대부터 찾아요' : stage === 1 ? '조금 더 넓혀서 찾고 있어요' : '지금 찾고 있는 누구와도 만나요';
+  }
+  /** 찾기 창: 닫는 길은 [그만 찾기] 하나 */
+  function openQuickPop() {
+    const pop = ctx.openPop(`<h2>⚡ 빠른 대전</h2><p class="qkstate" id="qkState"></p><p class="hint" id="qkHint"></p>
+      <div class="popbtns"><button class="btn" id="qkStop" type="button">그만 찾기</button></div>`, 'quickpop');
+    ctx.onBtn(pop, 'qkStop', () => { void stopQuick(); });
+    quickWait = { ms: 0, at: Date.now() };
+    stopQuickPop();
+    quickTick = window.setInterval(drawQuickWait, 500);
+    drawQuickWait();
+  }
+  async function stopQuick(): Promise<void> {
+    stopQuickPop();
+    if (document.getElementById('qkState')) ctx.closePop();
+    // 만나는 중이었으면 제어기가 방에서도 내보낸다 (onUnpair)
+    await quick?.stop();
+  }
+  /** 찾기 시작 (끝난 판 뒤의 [다른 상대 찾기]도 여기로) */
+  function beginQuick() {
+    if (game) return;
+    quick ??= createQuickSearch((ver, o) => ctx.api.quick(ver, o), ROOM_VERSION, {
+      onWait: (ms) => {
+        quickWait = { ms, at: Date.now() };
+        drawQuickWait();
+      },
+      onPair: (p) => {
+        ctx.sfx('turn');
+        ctx.vibe(30);
+        const el = document.getElementById('qkState');
+        const hint = document.getElementById('qkHint');
+        if (el && hint) {
+          el.textContent = '상대를 찾았어요!';
+          hint.innerHTML = `<span class="qkfoe"><b data-nobrand>${esc(p.name || '상대')}</b> · ${esc(tierText(p.rating))}</span><br/>곧 시작해요…`;
+        }
+        void enterQuickRoom(p);
+      },
+      onUnpair: () => {
+        if (room && room.code === quickCode && !game) void leaveRoom(false);
+        drawQuickWait();
+      },
+      onEnd: (why) => {
+        stopQuickPop();
+        const pop = ctx.openPop(`<h2>⚡ 빠른 대전</h2><p>${esc(QUICK_END[why])}</p><div class="popbtns"><button class="btn primary" id="qkOk" type="button">확인</button></div>`, 'dismiss');
+        ctx.onBtn(pop, 'qkOk', ctx.closePop);
+      },
+    });
+    openQuickPop();
+    quick.start();
+    // 가린 탭에서 시작됐다 (판이 접힌 뒤 저절로 다시 찾을 때): 보는 사람이 없으니 쉬는 채로 둔다 — 화면으로 돌아오면 이어 찾는다 (visibilitychange)
+    if (document.hidden) quick.rest();
+  }
+  /**
+   * 서버가 정해 준 짝의 방에 들어가 진영 · 준비까지 한다. 두 사람이 모이면 방장 자리가 판을 연다 (WarRoom 이 하던 그대로 —
+   * 여는 길만 war_quick_open 이다). 만나지 못하면 제어기에 알려(fail) 방에서 나오고 다른 상대를 찾는다.
+   */
+  async function enterQuickRoom(p: QuickPair): Promise<void> {
+    if (room) await leaveRoom(false);
+    const f = await factory();
+    // 기다리는 사이 짝이 풀렸거나 다른 방에 들어갔다
+    if (quick?.pair()?.code !== p.code || room || game) return;
+    const r = new WarRoom(f, p.code, ctx.me, myGeneral, '');
+    room = r;
+    quickCode = p.code;
+    reloadAsked = false;
+    const fail = () => { if (room === r) quick?.fail(p.code); };
+    r.onRulesRefused = fail;
+    // 판은 짝이 된 그 사람과, 서버가 정한 진영으로만 연다 (다른 사람이 방에 끼어도 열리지 않는다)
+    r.server = quickServer(ctx.api, ctx.me.id, p);
+    r.onOpenFailed = fail;
+    r.onRefused = (mine) => {
+      if (room !== r) return;
+      if (mine) { fail(); return; }
+      ctx.toast('상대가 판에 들어오지 못했어요 — 다른 상대를 찾아요', 3000);
+      gameBack?.();
+    };
+    roomOff = [
+      r.onStart(s => startGame(r, s)),
+      r.onMsg(m => {
+        if (m.t === 'bye') {
+          if (m.from !== p.peer || room !== r) return;
+          // 상대가 만나기를 그만뒀다. 판이 시작되기 전이면 바로 다른 상대를 찾는다.
+          // 다만 'start' 를 받아 서버 판에 들어가는 중이면 듣지 않는다: 판을 연 방장은 'bye' 를 보내지 않는다 (판을 열기 전에만 보낸다)
+          if (!game) {
+            if (!r.joining) fail();
+            return;
+          }
+          // 내 기기에서 판이 이미 시작됐다: 그 말만 믿고 접지 않는다 — 서버가 이 판을 없던 일로 해 준 때만 접는다 (rooms.ts dropGame)
+          void r.dropGame().then((ok) => {
+            if (!ok || room !== r) return;
+            ctx.toast('상대가 나갔어요 — 다른 상대를 찾아요', 3000);
+            gameBack?.();
+          });
+          return;
+        }
+        onRoomMsg(r, m);
+      }),
+    ];
+    try {
+      await r.join();
+    } catch {
+      fail();
+      return;
+    }
+    if (room !== r) return;
+    // 진영은 서버가 정했다 (두 사람이 서로 다른 자리). 장군은 그 진영에서 내가 쓰던 것
+    r.setSide(p.seat, genFor(p.seat));
+    r.setReady(true);
+  }
+  $('quickBtn').addEventListener('click', () => {
+    ctx.sfx('click');
+    // 가로 화면 · 전체 화면은 누른 순간에만 된다 (판은 통신으로 시작된다)
+    enterLandscape();
+    let seen = false;
+    try { seen = localStorage.getItem(QUICK_SEEN) === '1'; } catch { seen = false; }
+    if (seen) { beginQuick(); return; }
+    const pop = ctx.openPop(`<h2>⚡ 빠른 대전</h2>
+      <ul class="howto"><li>비슷한 실력의 상대를 찾아 바로 겨뤄요. 진영은 서버가 정해요.</li>
+      <li>이기면 <b>실력 점수</b>가 오르고 지면 내려가요 (방에서 하는 판은 점수가 없어요).</li>
+      <li>한 판은 15~20분쯤 걸려요. 판 중에 나가서 2분 안에 돌아오지 않으면 <b>패배</b>로 기록돼요.</li></ul>
+      <div class="popbtns"><button class="btn" id="qkNo" type="button">다음에</button><button class="btn primary" id="qkGo" type="button">상대 찾기</button></div>`, 'dismiss');
+    ctx.onBtn(pop, 'qkNo', ctx.closePop);
+    ctx.onBtn(pop, 'qkGo', () => {
+      try { localStorage.setItem(QUICK_SEEN, '1'); } catch { /* 저장 못 함 */ }
+      beginQuick();
+    });
+  });
   /** 이어서 할 수 있는 판 (처음 화면의 '대전으로 돌아가기') */
   const savedMatch = () => {
     const now = Date.now();
@@ -421,16 +634,23 @@ export function createPvp(ctx: PvpCtx) {
   document.addEventListener('visibilitychange', () => {
     game?.onVisibility(document.hidden);
     room?.setAway(document.hidden);
+    // 빠른 대전을 찾는 중: 가린 동안에는 짝이 되지 않게 쉰다 (판 중에는 아무 일도 없다)
+    if (document.hidden) quick?.rest();
+    else quick?.resume();
   });
-  window.addEventListener('pagehide', () => { game?.touch(true); void room?.leave(); void lobby?.leave(); });
+  // 떠날 때는 찾기 창도 닫는다 (뒤로 가기 캐시에서 되살아난 화면이 '찾는 중'으로 멈춰 있지 않게)
+  window.addEventListener('pagehide', () => { game?.touch(true); void stopQuick(); void room?.leave(); void lobby?.leave(); });
 
-  return { open, rejoin, savedMatch, playingElsewhere, inRoom: () => !!room, game: () => game };
+  return { open, rejoin, savedMatch, playingElsewhere, inRoom: () => !!room, game: () => game, quick: () => quick?.phase() ?? 'idle' };
 }
 
 // ================================================================ 한 판
 
 interface GameHooks {
+  /** 빠른 대전으로 만난 판 (실력 점수가 걸린다 · 끝나면 '한 판 더' 대신 '다른 상대 찾기') */
+  quick: boolean;
   say(i: number): void;
+  /** 방으로 (빠른 대전: 방을 나와 다른 상대 찾기) */
   back(): void;
   leave(): void;
   /** 판이 끝났다 (다시 들어오기 기록 지우기 · 끝난 기록 남기기) */
@@ -463,6 +683,8 @@ export class DuelGame {
   private popKey = '';
   private turnKey = '';
   private over = false;
+  /** 판 화면을 치웠다 (dispose) — 늦게 온 답이 다른 판의 창을 건드리지 않게 */
+  private gone = false;
   private wasHost = false;
   private off: (() => void)[] = [];
   private lastTick = '';
@@ -522,6 +744,7 @@ export class DuelGame {
   }
 
   dispose(): void {
+    this.gone = true;
     clearInterval(this.timer);
     this.off.forEach(f => f());
     this.off = [];
@@ -914,7 +1137,7 @@ export class DuelGame {
     this.ctx.onBtn(pop, 'mmSound', () => { this.ctx.closePop(); this.ctx.openSound(); });
     this.ctx.onBtn(pop, 'mmHelp', this.ctx.openHelp);
     this.ctx.onBtn(pop, 'mmResign', () => {
-      const p2 = this.ctx.openPop(`<h2>항복할까요?</h2><p>이 판은 진 것으로 기록돼요 (해피코인 1개는 받아요).</p>
+      const p2 = this.ctx.openPop(`<h2>항복할까요?</h2><p>이 판은 진 것으로 기록돼요 (해피코인 1개는 받아요).${this.hooks.quick ? ' 실력 점수도 내려가요.' : ''}</p>
         <div class="popbtns"><button class="btn" id="rsNo">아니요</button><button class="btn primary" id="rsYes">항복</button></div>`, 'dismiss');
       this.ctx.onBtn(p2, 'rsNo', this.ctx.closePop);
       this.ctx.onBtn(p2, 'rsYes', () => { this.ctx.closePop(); this.resign(); });
@@ -1056,20 +1279,35 @@ export class DuelGame {
     this.ctx.openPop(`${head}<p>${esc(why)}</p><p>기록을 보내는 중…</p></div>`);
     const players: [string, string] = ['', ''];
     for (const p of this.start.players) players[p.side] = p.id;
-    let res = null;
-    try {
-      res = await this.ctx.api.pvpFinish({ room: this.sync.gameId, seed: this.start.seed, players, log: g.acts }, this.ctx.me.id);
-    } catch { res = null; }
+    const send = () => this.ctx.api.pvpFinish({ room: this.sync.gameId, seed: this.start.seed, players, log: g.acts }, this.ctx.me.id);
+    type Res = Awaited<ReturnType<typeof send>>;
+    let res: Res = null;
+    try { res = await send(); } catch { res = null; }
     await this.ctx.refreshInfo().catch(() => undefined);
-    const info = this.ctx.info();
-    const extra = !res ? '<p class="hint">기록을 보내지 못했어요 (상대 기기가 보냈으면 기록돼요)</p>'
-      : res.error ? `<p class="hint">${esc(rejectText(res.error))}</p>`
-        : res.disputed ? '<p class="hint">두 기기의 결과가 달라 이 판은 기록하지 않았어요</p>'
-          : `${draw ? '<p class="hint">무승부는 승수에 들어가지 않아요</p>' : res.pending ? '<p class="hint">상대 기록을 기다려요 — 상대가 보내지 않으면 판을 시작하고 열두 시간쯤 지나 시아대전을 다시 열 때 기록돼요</p>' : res.gotCoin ? '<span class="coin">🪙 해피코인 +1</span>' : ''}<p class="hint">1:1 대전 ${info.pvpWins}승 / ${info.pvpGames}판</p>${this.ctx.missionCard(res.missions)}`;
-    const pop = this.ctx.openPop(`${head}<p>${esc(why)}</p><p class="hint">${SIDE_NAME[this.me]} · ${r.turns}턴 · 전투 ${r.played + r.auto}</p>${extra}</div>
-      <div class="popbtns"><button class="btn" id="rsHome">나가기</button><button class="btn primary" id="rsAgain">방으로 (한 판 더)</button></div>`);
-    this.ctx.onBtn(pop, 'rsHome', () => { this.ctx.closePop(); this.hooks.leave(); });
-    this.ctx.onBtn(pop, 'rsAgain', () => { this.ctx.closePop(); this.hooks.back(); });
+    // 실력 점수 줄은 서버가 빠른 대전 판이라고 한 판에만 (단추는 이 기기가 아는 대로 — 빠른 대전으로 만난 방에는 대기실이 없다)
+    const quick = this.hooks.quick;
+    const show = (res: Res) => {
+      const info = this.ctx.info();
+      const extra = !res ? '<p class="hint">기록을 보내지 못했어요 (상대 기기가 보냈으면 기록돼요)</p>'
+        : res.error ? `<p class="hint">${esc(rejectText(res.error))}</p>`
+          : res.disputed ? '<p class="hint">두 기기의 결과가 달라 이 판은 기록하지 않았어요</p>'
+            : `${draw ? '<p class="hint">무승부는 승수에 들어가지 않아요</p>' : res.pending ? '<p class="hint">상대 기록을 기다려요 — 상대가 보내지 않으면 판을 시작하고 열두 시간쯤 지나 시아대전을 다시 열 때 기록돼요</p>' : res.gotCoin ? '<span class="coin">🪙 해피코인 +1</span>' : ''}${res.quick ? rateHtml(res.rated ?? null, draw, res.pending === true) : ''}<p class="hint">1:1 대전 ${info.pvpWins}승 / ${info.pvpGames}판</p>${this.ctx.missionCard(res.missions)}`;
+      const pop = this.ctx.openPop(`${head}<p>${esc(why)}</p><p class="hint">${SIDE_NAME[this.me]} · ${r.turns}턴 · 전투 ${r.played + r.auto}</p>${extra}</div>
+        <div class="popbtns"><button class="btn" id="rsHome">나가기</button><button class="btn primary" id="rsAgain">${quick ? '⚡ 다른 상대 찾기' : '방으로 (한 판 더)'}</button></div>`);
+      this.ctx.onBtn(pop, 'rsHome', () => { this.ctx.closePop(); this.hooks.leave(); });
+      this.ctx.onBtn(pop, 'rsAgain', () => { this.ctx.closePop(); this.hooks.back(); });
+    };
+    if (this.gone) return;
+    show(res);
+    // 빠른 대전: 내(이긴 쪽) 보고가 먼저 닿았으면 '기다리는 중'이다 — 상대 보고는 보통 몇 초 안에 닿는다.
+    // 이 창이 떠 있는 동안 다시 물어, 기록됐으면 해피코인 · 점수 줄을 채운다
+    if (res && res.quick && res.pending && !res.error) {
+      const alive = () => !this.gone && !!document.getElementById('rsAgain');
+      const done = await settledResult(send, alive);
+      if (!done) return;
+      await this.ctx.refreshInfo().catch(() => undefined);
+      if (alive()) show(done);
+    }
   }
 }
 

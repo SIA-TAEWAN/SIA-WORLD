@@ -66,7 +66,7 @@ Server column: `*-finish` = the Edge Function re-plays the device's input log, `
 | `tank` | 5173 | 시아탱크 | `tank-finish` | artillery duel, Realtime rooms |
 | `walk` | 5307 | 시아산책 | `walk-finish` | side-scroll jumper |
 | `bubble` | 5308 | 시아보글 | `bubble-finish` (chunks) | bubble action, 1–2 players |
-| `war` | 5309 | 시아대전 | `war-finish` | strategy action + 1:1 |
+| `war` | 5309 | 시아대전 | `war-finish` | strategy action, 1:1 rooms · rated quick match |
 | `dungeon` | 5310 | 시아던전 | `dungeon-finish` (chunks) | belt-scroll action, 1–2 players |
 | `yokai` | 5315 | 시아요괴행 | `yokai-finish` | side-scroll action, 12 maps |
 | `dodge` | 5314 | 시아피구 | SQL (exception, see below) | 4:4 dodgeball league · 1:1 |

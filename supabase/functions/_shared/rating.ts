@@ -5,6 +5,7 @@
  * 점수를 바꾸는 것은 SQL 뿐이다: _rating_const · _rating_gain · _rating_tier (…_wall_quick.sql).
  * 여기는 화면에 보이는 값(등급 이름) · 짝 고르기(기다린 시간에 따라 넓어지는 점수 차) · 테스트 모드의 흉내만 한다.
  * 숫자를 바꾸면 새 마이그레이션으로 _rating_const · _rating_gain 도 같이 바꾼다 (games/wall/scripts/pg-check.ts 가 두 쪽을 견준다).
+ * 짝 고르기 숫자(PAIR_WINDOW · PAIR_WIDEN_MS)는 SQL _quick_const 에도 있다 (…_war_quick.sql — games/war/scripts/pg-check.ts 가 견준다).
  */
 
 /** 처음 점수 */
