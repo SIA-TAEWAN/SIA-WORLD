@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Lockstep, type LsMsg } from '../src/net/lockstep.ts';
-import { END_TICKS, Rng, SiegeAi, createSim, hashState, replay, stepSim, type MatchConfig, type Side, type Sim } from '../src/rules.ts';
+import { Lockstep, SIDE_INPUT_MAX, type LsMsg, type WireInput } from '../src/net/lockstep.ts';
+import { END_TICKS, MAX_INPUTS, Rng, SiegeAi, createSim, hashState, replay, stepSim, type MatchConfig, type Side, type Sim } from '../src/rules.ts';
 
 const CFG: MatchConfig = {
   mode: 'pvp',
@@ -71,6 +71,93 @@ describe('락스텝', () => {
     expect(sim.over).toBe(true);
     expect(sim.winner).toBe(0);
     expect(replay(CFG, a.log(sim.endTick)).winner).toBe(0);
+  });
+
+  it('상대 입력 한도: 한 메시지 · 한 판에 SIDE_INPUT_MAX 넘게 보내면 받지 않고 overflow (서버 한도 MAX_INPUTS 를 넘기지 못한다)', () => {
+    expect(SIDE_INPUT_MAX * 2 + 1).toBeLessThanOrEqual(MAX_INPUTS);
+    const flood = (n: number, from: number): WireInput[] => Array.from({ length: n }, (_, k) => [from + (k % 50), 'j'] as WireInput);
+    // 한 메시지에 너무 많다
+    const a = new Lockstep(0, 'm', 0);
+    expect(a.receive({ t: 'ls', m: 'm', f: 0, h: 60, a: 0, i: flood(SIDE_INPUT_MAX + 1, 0) }, 0)).toBe(false);
+    expect(a.overflow).toBe(true);
+    expect(a.theirH).toBe(0);
+    // 여러 메시지로 나눠 한도를 넘긴다
+    const b = new Lockstep(0, 'm', 0);
+    let h = 0;
+    for (let k = 0; k < 3; k++) {
+      expect(b.receive({ t: 'ls', m: 'm', f: h, h: h + 50, a: 0, i: flood(SIDE_INPUT_MAX / 3 | 0, h) }, 0)).toBe(true);
+      h += 50;
+    }
+    expect(b.overflow).toBe(false);
+    expect(b.receive({ t: 'ls', m: 'm', f: h, h: h + 50, a: 0, i: flood(200, h) }, 0)).toBe(false);
+    expect(b.overflow).toBe(true);
+    expect(b.theirH).toBe(h);
+    // 받은 것 + 내 것 + 끊긴 상대의 항복까지 서버 한도 안
+    for (let k = 0; k < SIDE_INPUT_MAX + 50; k++) b.push('jar');
+    b.push('quit');
+    b.advance(0);
+    b.forfeitPeer();
+    const log = b.log(END_TICKS);
+    expect(log.length).toBeLessThanOrEqual(MAX_INPUTS);
+    expect(log.filter((x) => x[1] === 0).length).toBe(SIDE_INPUT_MAX);
+    expect(() => replay(CFG, log)).not.toThrow();
+  });
+
+  it('끊김 시간은 상대의 끝이 늘어날 때만 다시 센다 — 끝을 늘리지 않는 ls · 해시로는 붙잡아 둘 수 없다', () => {
+    const a = new Lockstep(0, 'm', 1000);
+    expect(a.lastProgress).toBe(1000);
+    a.receive({ t: 'ls', m: 'm', f: 0, h: 10, a: 0, i: [] }, 2000);
+    expect(a.lastProgress).toBe(2000);
+    // 같은 끝을 되풀이 · 사이가 빠진 메시지 · 해시: 나아간 것이 없다
+    a.receive({ t: 'ls', m: 'm', f: 0, h: 10, a: 0, i: [] }, 9000);
+    a.receive({ t: 'ls', m: 'm', f: 50, h: 90, a: 0, i: [] }, 9500);
+    a.receiveHash({ t: 'h', m: 'm', k: 100, v: 1 });
+    expect(a.lastProgress).toBe(2000);
+    expect(a.waitingPeer(10)).toBe(true);
+    expect(a.waitingPeer(9)).toBe(false);
+    a.progress(12000);
+    expect(a.lastProgress).toBe(12000);
+    a.receive({ t: 'ls', m: 'm', f: 10, h: 11, a: 0, i: [] }, 13000);
+    expect(a.lastProgress).toBe(13000);
+  });
+
+  it('자리를 비운 기기는 상대를 끊긴 것으로 치지 않고 스스로 진다 (두 기기 모두 같은 편이 이긴 기록)', () => {
+    const a = new Lockstep(0, 'm', 0);
+    const b = new Lockstep(1, 'm', 0);
+    const simA = createSim(CFG);
+    const simB = createSim(CFG);
+    // 20틱쯤 같이 간다
+    for (let k = 0; k < 20; k++) {
+      a.advance(simA.tick);
+      b.advance(simB.tick);
+      a.receive(b.outgoing(), 0);
+      b.receive(a.outgoing(), 0);
+      if (a.ready(simA.tick)) stepSim(simA, a.inputsAt(simA.tick));
+      if (b.ready(simB.tick)) stepSim(simB, b.inputsAt(simB.tick));
+    }
+    // b 가 화면을 가렸다: a 는 30초 뒤 b 를 항복 처리하고 이긴다
+    a.forfeitPeer();
+    for (let k = 0; k < 200 && !simA.over; k++) {
+      a.advance(simA.tick);
+      if (a.ready(simA.tick)) stepSim(simA, a.inputsAt(simA.tick));
+    }
+    expect(simA.over && simA.winner === 0).toBe(true);
+    // b 가 돌아왔다: a 를 항복 처리하지 않고 내가 진다 (a 의 메시지는 더 오지 않는다)
+    b.push('jar');
+    const at = b.concede();
+    expect(b.quitting).toBe(true);
+    for (let k = 0; k < 200 && !simB.over; k++) {
+      b.advance(simB.tick);
+      if (b.ready(simB.tick)) stepSim(simB, b.inputsAt(simB.tick));
+    }
+    expect(simB.over).toBe(true);
+    expect(simB.endTick).toBe(at);
+    expect(simB.winner).toBe(0);
+    expect(replay(CFG, a.log(simA.endTick)).winner).toBe(0);
+    expect(replay(CFG, b.log(simB.endTick)).winner).toBe(0);
+    // 다시 불러도 항복은 하나
+    b.concede();
+    expect(b.log(END_TICKS).filter((x) => x[2] === 'quit').length).toBe(1);
   });
 
   it('4:00 시간 끝 판: 마지막 틱(END_TICKS)에 넣은 입력은 기록에서 빠져 replay 가 거절하지 않는다', () => {

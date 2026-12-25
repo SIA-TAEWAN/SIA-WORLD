@@ -253,6 +253,9 @@ await ageCoins(b);
   ok(r1?.recorded === false && r1.pending === true, `이긴 사람만 보냄 = 기다림 ${JSON.stringify(r1)}`);
   const r2 = (await svc(REP, [k, a, 0, 7])).ok;
   ok(r2?.recorded === false && r2.disputed === true, `두 결과가 다르면 기록 안 함 ${JSON.stringify(r2)}`);
+  // 보안 점검 12-25: 어긋난 판은 두 사람 모두 pvp_disputes 에 한 번 (다시 보내도 더 세지 않는다)
+  await svc(REP, [k, a, 0, 7]);
+  ok(Number((await db.query(`select n from public.pvp_disputes where user_id = $1 and game = 'war'`, [a])).rows[0]?.n ?? 0) === 1 && Number((await db.query(`select n from public.pvp_disputes where user_id = $1 and game = 'war'`, [b])).rows[0]?.n ?? 0) === 1, '어긋난 판: 두 사람 모두 pvp_disputes 1');
   await db.query(`update public.war_pvp_matches set claim_at = now() - interval '1 hour' where room_key = $1`, [k]);
   await call(b, 'select public.war_state() r');
   ok((await db.query('select count(*)::int n from public.war_pvp_results where room_key = $1', [k])).rows[0].n === 0, '어긋난 판은 시간이 지나도 기록 안 함');
@@ -293,6 +296,11 @@ await ageCoins(b);
   ok((await svc(REP, [k, a, 0, 5])).ok?.pending === true, '청군 이김 기다림');
   const r = (await svc(REP, [k, a, 1, 5])).ok;
   ok(r?.recorded === false && r.disputed === true, `한 사람이 결과를 바꾸면 기록 안 함 ${JSON.stringify(r)}`);
+  {
+    const na = Number((await db.query(`select n from public.pvp_disputes where user_id = $1 and game = 'war'`, [a])).rows[0]?.n ?? 0);
+    const nb = Number((await db.query(`select n from public.pvp_disputes where user_id = $1 and game = 'war'`, [b])).rows[0]?.n ?? 0);
+    ok(na >= 2 && nb === na - 1, `혼자 말을 바꾼 판은 그 사람만 센다 (a ${na} · b ${nb})`);
+  }
   ok((await db.query('select count(*)::int n from public.war_pvp_results where room_key = $1', [k])).rows[0].n === 0, '그 판은 기록 없음');
 }
 {

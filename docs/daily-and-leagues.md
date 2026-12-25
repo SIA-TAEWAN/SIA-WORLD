@@ -29,6 +29,7 @@ All three work the same way: a start RPC inserts a normal row into `<game>_runs`
   - pg_cron `sia-daily-top` at 00:10 KST pays the previous day's 1st (score desc, then earliest `best_at`) 50 해피코인 per daily game into `daily_top_rewards` (one row per game + day). After that `_daily_record` returns `late` and no longer records that day.
   - Only the dailies shown on screen are paid: `_daily_top_games()` = running only while `DAILY_ON` is false.
   - Only on days with `_prize_min_players()` = 3 or more non-admin players, counting only records made before `_daily_top_cutoff(day)` (the next day 00:10 KST).
+  - Only accounts whose new-account reward lock was clear at that day's cutoff (`_reward_lock_at(user, _daily_top_cutoff(day))`, not at settle time — the settle re-looks at 3 days) are counted and paid: the best record among them gets the prize (`20261224234105_sec_coin_lock.sql`).
   - The lobby shows unseen rewards once (`daily_top_notices()`, `shared/daily-top.js`).
 
 ## 퍼즐 주간리그 (pleague)
@@ -37,7 +38,8 @@ All three work the same way: a start RPC inserts a normal row into `<game>_runs`
 
 - Screens from the same module: lobby banner · prize notice · admin row (through `shared/rewards.js`), the 🧩 퍼즐리그 tab in `shared/ranking-dialog.js`, and the in-game home card · one-attempt confirm · result line (loaded at runtime by the puzzle games).
 - A week is Mon 00:00–Sun 24:00 KST. Tables `pleague_weeks` · `pleague_entries` · `pleague_prizes`.
-- The week's game — pang · block · box · fruit · swipe · traffic · hive · bls — = hash of the week date (`_pleague_pick`), never last week's game, closed games (`game_open:<id>` false) skipped.
+- **시아과일 is out of the league** (`20261224234106_sec_fruit_league.sql`: its score is the device's claim, only bounded): `_pleague_games()` no longer has it, so it is never picked, the admin cannot pick it and `puzzle_league_start('fruit')` raises 'bad game'. A fruit week that was already running with entries when this shipped stays fruit: nobody new can start (the start buttons are hidden for `old` games and 'bad game' has its own wording), places are recorded, and **`_pleague_settle` pays no prize for a week whose game is not in `_pleague_games()`** (unverified scores). Past fruit weeks keep their rows; `PUZZLE_LEAGUE_GAMES.fruit` stays in `shared/puzzle-league.js` with `old: true` for showing them.
+- The week's game — pang · block · box · swipe · traffic · hive · bls — = hash of the week date (`_pleague_pick`), never last week's game, closed games (`game_open:<id>` false) skipped.
 - Admin `set_puzzle_league_game`: auto | off stay in `app_settings 'puzzle_league_game'`; a picked game is this week only and only before anyone has started ('league started').
 - Same board for everyone: stage ranges pang 11–120 · box 11–60 · traffic 11–100 · hive 11–120 · bls 11–100 (`_pleague_stage`, latest `20261215051434_bls.sql`; no unlock needed) and the seed `_daily_seed('pleague:<game>', week)`.
 - **One attempt per player per week** (owner):
@@ -45,15 +47,15 @@ All three work the same way: a start RPC inserts a normal row into `<game>_runs`
   - A second call raises 'league played', except box / traffic / hive / bls return the same unfinished run (`resume`, time keeps running).
   - Abandoned = attempt used, no record. `puzzle_league_forfeit(game)` ends it without a record (traffic calls it when the hearts run out, so the run can't be resumed with fresh hearts).
 - The finish returns `league { recorded, score, timeMs, moves, place, total, late }`.
-  - Score games: block · swipe · pang record the server's re-played score (pang also when the stage is lost), fruit only when its checks pass.
+  - Score games: block · swipe · pang record the server's re-played score (pang also when the stage is lost). (A fruit league run started before the removal still records when its checks pass.)
   - box · traffic · hive · bls: time = server time from start to finish; ties → fewer steps / taps / turns, then earlier.
-- Settlement: pg_cron `sia-pleague-weekly` Mon 00:20 KST → `_pleague_settle_due()`: admins excluded, 200 · 100 · 50 to `wallets.sia_coins` (only with 3 or more ranked players), `pleague_prizes` (shown once via `puzzle_league_notices`), counted in `_ach_stats` coins and in `league_wins` / `league_top3` together with the casino league.
+- Settlement: pg_cron `sia-pleague-weekly` Mon 00:20 KST → `_pleague_settle_due()`: admins excluded, 200 · 100 · 50 to `wallets.sia_coins` (only with 3 or more ranked players whose reward lock was clear when the week ended — `_reward_lock_at(user, _league_week_end(week))`; a locked account in the top 3 keeps its place but gets no prize, and the prize is not passed down), `pleague_prizes` (shown once via `puzzle_league_notices`), counted in `_ach_stats` coins and in `league_wins` / `league_top3` together with the casino league.
 
 ## 도전장 (duel)
 
 `20261210091849_duel.sql` + `shared/duel.js`. Check: `node --experimental-strip-types scripts/pg-duel.ts <pglite folder>`.
 
-- A 1:1 asynchronous match on the same board between two players: block · swipe · fruit · pang (`_duel_games`).
+- A 1:1 asynchronous match on the same board between two players: block · swipe · pang (`_duel_games`, latest `20261224234106_sec_fruit_league.sql`; the send list in `shared/duel.js` is `DUEL_GAMES` without the `old` rows). 시아과일 was removed (device-claimed score); fruit duels already sent can still be played.
 - Not to be confused with 엘리멘탈 듀얼 (`games/hduel`, SQL prefix `hduel_`), which is a game.
 - Lobby card and result notices are mounted by `mountDuel` at the end of `shared/rewards.js`; the game side is loaded at runtime via `loadDuel` / `takeDuelParam` in each game's `src/net/world.ts`.
 - `duel_create(game, to)` picks the seed (pang also a stage 11–120, no unlock needed) and stores a `duels` row (from / to sides: run, started, finished, score, seen). Limits: not yourself, one pending duel per pair + game (either direction), 5 pending sent per player, `_require_open`.

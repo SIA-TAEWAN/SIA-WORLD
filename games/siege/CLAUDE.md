@@ -8,7 +8,7 @@ Repository-wide rules are in the root `CLAUDE.md`. Spec: `PRD.md`. Art: `ASSETS.
 
 - `supabase/functions/_shared/siege/` — **the rules, one copy** for the browser (`src/rules.ts` re-exports), `siege-finish` and the scripts.
   - `data.ts` every number (heroes 13, yokai 9, bosses 12, `STAGE_POW` → `STAGES` 36, `ECON`, `TIERS`).
-  - `sim.ts` (engine + yokai director; the top comment lists the tick order) · `replay.ts` · `ai.ts` (`SiegeAi`) · `modes.ts` (endless, daily) · `missions.ts` (15 daily missions) · `rng.ts` · `index.ts`.
+  - `sim.ts` (engine + yokai director; the top comment lists the tick order) · `replay.ts` · `ai.ts` (`SiegeAi`) · `modes.ts` (endless, daily) · `missions.ts` (15 daily missions) · `pvp.ts` (`checkPvpReport`, used by `siege-finish` only — not exported from `index.ts`) · `rng.ts` · `index.ts`.
 - `src/net/`: `api.ts` (`SiegeApi`, `createLocalApi`, `LOCAL_FLAGS`, unsent-finish queue `localStorage siege:pending:<uid>`), `lockstep.ts`, `room.ts` (`Room`, `QuickSearch`, `botFactory`), `channel.ts`, `world.ts` (runtime imports of `shared/*.js`).
 - `src/progress.ts` state shape + lock rules (same as SQL) · `src/assets.ts` every picture address.
 - `src/ui/`: `app.ts` (menu screens, ban phase, special modes), `battle.ts` (`runBattle`: solo / ai / pvp / replay), `draw.ts` (`FieldView`), `coach.ts`, `hero.ts`, `dom.ts`.
@@ -42,7 +42,18 @@ E2E (`e2e/tests/games.ts`) has five siege entries (solo, bot 1:1, endless, daily
 
 ## Server
 
-- Edge Function `siege-finish`: `{kind:'solo', run, inputs}` / `{kind:'pvp', match, decks, skills, bans, inputs}`. Reads the run / match with the service role, answers 'old rules' (409) when its `rules` is not `SIEGE_RULES` (or a plain run of a version in `SIEGE_RULES_COMPAT`), re-plays, then calls `siege_finish_verified` / `siege_special_verified` (run `kind` daily · endless) / `siege_pvp_verified`. Mission stats come from the server's replay.
+- Edge Function `siege-finish`: `{kind:'solo', run, inputs}` / `{kind:'pvp', match, inputs, bans}` (also `{…, void:true}` and `{…, check:true}`). Reads the run / match with the service role, answers 'old rules' (409) when its `rules` is not `SIEGE_RULES` (or a plain run of a version in `SIEGE_RULES_COMPAT`), re-plays, then calls `siege_finish_verified` / `siege_special_verified` (run `kind` daily · endless) / `siege_pvp_report_verified`. Mission stats come from the server's replay.
+- **1:1 is recorded from two reports** (2026-12-25, same scheme as 시아대전; `20261224234203_siege_pvp_two_reports.sql`, check in `scripts/pg-check.ts`):
+  - Decks and skills live on the server. The host calls `siege_pvp_open(opp, mode, deck, skill, opp_deck, opp_skill)` (own deck checked for ownership; the opponent's as seen in the room), the guest calls `siege_pvp_join(match, deck, skill)` and must send exactly what the host wrote (`bad deck` / `bad skill`, ownership checked), and gets the stored `decks` / `skills` back to build the sim. `siege-finish` re-plays with `siege_matches.decks` / `skills` only and ignores any deck in the body. A match without stored decks (opened the old way) answers 'old rules'.
+  - Each device sends the merged input log + the bans (bans are agreed between the devices, so they are part of the claim). `siege_pvp_report_verified`: the **loser's** report or **two equal reports** (winner + bans) record the match once (`_siege_pvp_record`: Elo, wins, 엽전, 해피코인, replay, missions for both); a **winner-only / draw-only** report waits (`pending`) and pays nothing; different reports, a changed claim or a `void` report = `disputed`, nothing paid, no Elo.
+  - A waiting claim is recorded by `_siege_pvp_settle(user)` once `claim_at` is 3 min old **and** `joined_at` is 15 min old (`_siege_pvp_const`), called from `siege_state` · `siege_pvp_open` · `siege_pvp_report_verified` — no cron. **One match per call / transaction** (each record locks both players' profile rows). A `void` or a different report arriving any time before that record makes it `disputed`.
+  - **A participant's invalid report becomes that player's `void`** (`checkPvpReport` → `void: true` for replay / ban errors; `siege-finish` also does it after SQL 'too fast' / 'bad result'): otherwise an opponent could make the honest report invalid (input flood) and have a solo win claim recorded. The client sends `void` too after a final 4xx (`voidAfterReject` in `api.ts`).
+  - Same pair, quick matches: only the first `rated_pair_day` (10) per KST day move Elo / wins / losses (`deltas[].rated`); later ones still pay 엽전 / 해피코인 / missions. This limits Elo trading by instant quits between two accounts.
+  - Disputes are counted per user: `siege_pvp_report_verified` calls `_pvp_dispute_add('siege', array[host, guest], 'pvp:<id>')` (table `pvp_disputes`, `20261224234417_pvp_disputes.sql`; read it in the SQL editor to find accounts that keep disputing).
+  - A device concedes after its own absence (hidden or offline ≥ 30 s) only when the peer's confirmed tick advanced meanwhile — a player who was already waiting for a vanished opponent and looked away does not lose. The client sends a void after a rejected finish only when the rejection came from our function (`{ error }` body), never for a gateway 4xx.
+  - A report whose replay is longer than the time since `joined_at` (`ticks > seconds × tps`) is refused with 'too fast'.
+  - Early quit (< 600 ticks) is unchanged: no 엽전 / 해피코인, but wins / losses / Elo are kept — only for a match recorded by the rules above.
+  - Client: `finishPvp` sends inputs + bans; `voidPvp` after a hash mismatch or a match that never started; on `pending` the result screen says so and asks again with `pvpStatus` a few times (`PVP_RECHECK_MS`); the rest arrives with the next `siege_state`.
 - **Rules version**: `SIEGE_RULES = 3`, `SIEGE_RULES_COMPAT = []`. Bump `SIEGE_RULES` **and** `rules` in a new `_siege_const()` migration whenever the same config + inputs can give a different result (any number in `data.ts`, tick order, targeting, director, AI). Old clients get a reload prompt; runs in flight get 'old rules'.
 - `tests/sql.test.ts` compares the latest `_siege_const()` with `data.ts` (`ECON`, `SIEGE_RULES`, `TIERS`, costs). Change a number in `data.ts` → redefine `_siege_const()` in a new migration.
 - Latest definitions:
@@ -50,7 +61,8 @@ E2E (`e2e/tests/games.ts`) has five siege entries (solo, bot 1:1, endless, daily
 | Object | Migration |
 |---|---|
 | `_siege_const` | `20261224011357_siege_rules3.sql` |
-| `_siege_state`, `siege_start`, `siege_pvp_verified` (6 args; keeps the early-quit rule), `siege_save_skill`, `siege_special_start` / `_verified`, `siege_daily_ranking`, `siege_replay_list` / `_get`, `_siege_daily_seed`, tables `siege_daily` · `siege_replays`, view `siege_endless_ranking` | `20261223112024_siege_fun.sql` |
+| `siege_state` (+ settle), `siege_pvp_open` (6 args), `siege_pvp_join` (3 args), `siege_pvp_report_verified`, `_siege_pvp_record` (the payout; keeps the early-quit rule), `_siege_pvp_settle`, `_siege_pvp_const`, `_siege_deck_shape`, `_siege_bans`, `siege_matches.claim_*` · status `disputed`. `siege_pvp_verified` and the old open / join signatures are dropped | `20261224234203_siege_pvp_two_reports.sql` |
+| `_siege_state`, `siege_start`, `siege_save_skill`, `siege_special_start` / `_verified`, `siege_daily_ranking`, `siege_replay_list` / `_get`, `_siege_daily_seed`, tables `siege_daily` · `siege_replays`, view `siege_endless_ranking` | `20261223112024_siege_fun.sql` |
 | `siege_finish_verified` (with `p_stats`) | `20261208070414_siege_missions.sql` |
 | everything else `siege_*` / `_siege_*`, `_cat_progress_siege`, tables `siege_profiles` · `siege_stages` · `siege_runs` · `siege_matches`, views `siege_stage_ranking` · `siege_pvp_ranking` | `20261208022333_siege.sql` |
 | `_character_games` | `20261208030521_yokai.sql` |
@@ -70,8 +82,10 @@ E2E (`e2e/tests/games.ts`) has five siege entries (solo, bot 1:1, endless, daily
 
 - Rule code: integers only, `+ − × ÷ Math.floor/min/max/abs/imul`, all randomness through the seeded `Rng` — bit-identical on iPhone Safari, Chrome and Deno. Never read art or screen size from rules; lane length (2400 px) never depends on the screen.
 - All damage of a tick is decided from the tick-start state; inputs inside a tick are sorted canonically (side, then quit → drum → jar → summon by slot), so arrival order never matters.
-- Lockstep: input delay 4 ticks (grows to 12), a tick runs only when both sides' inputs are known, `hashState` compared every 100 ticks (mismatch = void, nothing reported). `forfeitPeer()` writes the silent peer's `quit` after 30 s. Both devices send the same merged log; the first valid report records the match.
-- Hidden tab = no frames = no ticks and no messages (the other side waits, then wins).
+- Lockstep: input delay 4 ticks (grows to 12), a tick runs only when both sides' inputs are known, `hashState` compared every 100 ticks (mismatch = void, nothing reported). `forfeitPeer()` writes the silent peer's `quit` after 30 s. Both devices send the same merged log and the server compares the two reports (Server → 1:1). After a hash mismatch the device sends `void`, so the other side's report alone is never recorded.
+- Peer timeout (30 s) counts **no progress of the peer's confirmed tick** (`Lockstep.lastProgress`, reset while this device is not waiting for the peer) — `ls` without a higher `h`, hashes and emotes do not reset it.
+- Peer inputs are capped (`SIDE_INPUT_MAX` = `MAX_INPUTS / 2 − 1` per message and per match; own inputs too): overflow = void, so the merged log never exceeds the server's `MAX_INPUTS`.
+- Hidden tab = no frames = no ticks and no messages (the other side waits, then wins). A device that was itself hidden or offline (`PvpLink.online`, `navigator.onLine`) for ≥ 30 s **concedes** when it comes back (`Lockstep.concede()` → its own quit → loser report) instead of forfeiting the peer. It never concedes just because the opponent already claimed — that would let a fake claim + stall win.
 - Guest view is mirrored (`FieldView.mirror`): own castle always left and blue. The HUD reads `sim.decks`, not the config (a `fixed` daily swaps the deck).
 - Yokai / bosses have **one still picture each** (`src/art/side/`); walking is procedural in `draw.ts` `drawUnit` (hop with a landing squash, waddle tilt, air units flap, bosses slower). Real walk frames were not made.
 - Effects (shake, confetti, number pop) are screen-only and off under `prefers-reduced-motion`.
@@ -82,5 +96,6 @@ E2E (`e2e/tests/games.ts`) has five siege entries (solo, bot 1:1, endless, daily
 ## Ship together
 
 - A `data.ts` number → `SIEGE_RULES` + a new `_siege_const()` migration (`ECON` is checked by `tests/sql.test.ts`) + `npm run balance`.
-- A new `MatchConfig` field → `siege-finish` body + the SQL that stores it + the local API in `api.ts`.
+- A new `MatchConfig` field → `siege-finish` body + the SQL that stores it + the local API in `api.ts`. For 1:1 it must be stored at `siege_pvp_open` / `siege_pvp_join` (or compared between the two reports like `bans`), never taken from one report.
+- 1:1 contract (`siege_pvp_open` / `_join` arguments, `siege-finish` pvp body, `PvpFinish` flags) → SQL + `siege-finish` + `api.ts` + `app.ts` in one push.
 - A first-screen or start-button change → `e2e/tests/games.ts`.

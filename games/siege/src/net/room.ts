@@ -5,6 +5,8 @@
  *   방장 = 먼저 들어온 사람 (meta.at 이 작은 쪽, 같으면 id) = 0편. 둘 다 준비되면 방장 기기가 siege_pvp_open → 'go' 를 보낸다
  *   { t:'go', m: 판, s: 씨앗, d: [덱0, 덱1], n: [이름0, 이름1], mode } (손님이 락스텝 메시지를 보낼 때까지 1.5초마다 다시).
  *   손님은 siege_pvp_join 으로 동의하고 같은 판을 시작한다. 재대결 = 둘 다 'rm' → 방장이 새 판을 연다.
+ *   덱 · 필살기는 서버에도 적힌다: 방장이 siege_pvp_open 에 자기 것과 대기실에서 본 상대 것을 내고, 손님이 siege_pvp_join 에 자기 것을 낸다
+ *   (다르면 서버가 받지 않는다). 손님은 join 의 답(서버에 적힌 것)으로 판을 만든다 — 끝 기록은 서버가 그것으로 다시 돌린다.
  *   go 에는 k: [필살기0, 필살기1] (presence meta.skill) 과 ban: 밴 단계를 거치는가 (빠른 대전) 도 실린다.
  *   밴 단계 (빠른 대전, 10초): 저마다 상대 덱에서 1장을 고른다. 손님은 'bp' { m, b: 방장 덱의 칸 } 를 방장에게 (받았다는 'bs' 가 올 때까지 1초마다),
  *   방장은 둘 다 골랐거나 시간이 다 되면 'bs' { m, b: [0편 덱의 금지 칸, 1편 덱의 금지 칸] } (−1 = 없음) 를 보내고 (손님의 첫 락스텝 메시지까지 1초마다) 판을 시작한다.
@@ -138,7 +140,7 @@ export class Room {
     return this.meta.at < p.at || (this.meta.at === p.at && this.meta.id < p.id);
   }
   link(): PvpLink {
-    return { send: (m) => this.send(m), on: (cb) => this.on(cb), peerHere: () => !!this.peer() };
+    return { send: (m) => this.send(m), on: (cb) => this.on(cb), peerHere: () => !!this.peer(), online: () => this.ch.connected() };
   }
   async leave() {
     if (this.closed) return;

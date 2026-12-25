@@ -64,7 +64,11 @@ Deno.serve(async (req) => {
     try {
       v = verifyRun(row.run_data, Number(row.run_seed), body?.log, end);
     } catch (e) {
-      if (e instanceof ReplayError) return json({ error: e.message === 'old rules' ? 'old rules' : 'bad log', why: e.message }, e.message === 'old rules' ? 409 : 400);
+      // 어디서 어긋났는지(다시 돌리기의 까닭)는 기록에만 남긴다 — 화면에는 정해진 말만 (보안 점검 12-25)
+      if (e instanceof ReplayError) {
+        if (e.message !== 'old rules') console.warn(`[tower-finish] ${userId} ${runNo} 거절: ${e.message}`);
+        return json({ error: e.message === 'old rules' ? 'old rules' : 'bad log' }, e.message === 'old rules' ? 409 : 400);
+      }
       throw e;
     }
 
