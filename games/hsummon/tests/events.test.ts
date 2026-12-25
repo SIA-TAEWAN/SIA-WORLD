@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DAY_MS, dayOf, dowOf, weekOf } from '../../../supabase/functions/_shared/hsummon/data.ts';
-import { EV, cleanCfg, cleanReward, couponCode, dayStart, dgMul, isWeekend, openEnd, openOn, pullsClaimOn, pullsOn, towerPrize, weekEnd, weekendEdge, type EvCfg } from '../../../supabase/functions/_shared/hsummon/events.ts';
+import { EV, cleanCfg, cleanReward, couponCode, dayStart, dgMul, isWeekend, openEnd, openOn, pickOff, pullsClaimOn, pullsOn, towerPrize, weekEnd, weekendEdge, type EvCfg } from '../../../supabase/functions/_shared/hsummon/events.ts';
 import { Rng } from '../../../supabase/functions/_shared/hsummon/rng.ts';
 import { RuleError, cleanState, dgLoot, dgOpenToday, dots, evOpenReady, evOpenSt, evPullsReady, evPullsSt, newState, runAction, type ActionId, type Grant, type HsState } from '../../../supabase/functions/_shared/hsummon/rules.ts';
 
@@ -40,11 +40,13 @@ describe('이벤트 숫자 · 기간', () => {
     expect(EV.open.days).toBeGreaterThanOrEqual(7);
   });
   it('설정 읽기: 없는 칸은 기본값(꺼짐), 이상한 값은 꺼짐', () => {
-    expect(cleanCfg(null)).toEqual({ open: 0, pulls: [0, 0] });
-    expect(cleanCfg({ open: T0, pulls: [T0, T0 + DAY_MS] })).toEqual({ open: T0, pulls: [T0, T0 + DAY_MS] });
-    expect(cleanCfg({ open: -5, pulls: [T0, T0] })).toEqual({ open: 0, pulls: [0, 0] });
-    expect(cleanCfg({ open: 'x', pulls: 'y' })).toEqual({ open: 0, pulls: [0, 0] });
-    expect(cleanCfg({ open: 1.5, pulls: [T0 + 1, T0] })).toEqual({ open: 0, pulls: [0, 0] });
+    // 운영자 픽업 칸(pick)은 tests/pickup.test.ts 가 따로 본다 — 여기서는 없으면 꺼짐인 것만
+    const off = { open: 0, pulls: [0, 0], pick: pickOff() };
+    expect(cleanCfg(null)).toEqual(off);
+    expect(cleanCfg({ open: T0, pulls: [T0, T0 + DAY_MS] })).toEqual({ open: T0, pulls: [T0, T0 + DAY_MS], pick: pickOff() });
+    expect(cleanCfg({ open: -5, pulls: [T0, T0] })).toEqual(off);
+    expect(cleanCfg({ open: 'x', pulls: 'y' })).toEqual(off);
+    expect(cleanCfg({ open: 1.5, pulls: [T0 + 1, T0] })).toEqual(off);
   });
   it('주의 끝 · 주말의 경계 · 순위 다이아', () => {
     expect(dowOf(dayOf(weekEnd(T0)))).toBe(1);
@@ -329,10 +331,10 @@ describe('옛 저장', () => {
     delete old.ev; delete old.evc;
     const s = cleanState(old, T0);
     expect(s.ev).toEqual({ open: { id: 0, n: 0, day: 0 }, pulls: { id: 0, n: 0, got: [] }, back: 0 });
-    expect(s.evc).toEqual({ open: 0, pulls: [0, 0] });
+    expect(s.evc).toEqual({ open: 0, pulls: [0, 0], pick: pickOff() });
     const bad = cleanState({ ...old, ev: { open: 'x', pulls: { n: -3, got: 'no' }, back: null }, evc: 7 }, T0);
     expect(bad.ev).toEqual({ open: { id: 0, n: 0, day: 0 }, pulls: { id: 0, n: 0, got: [] }, back: 0 });
-    expect(bad.evc).toEqual({ open: 0, pulls: [0, 0] });
+    expect(bad.evc).toEqual({ open: 0, pulls: [0, 0], pick: pickOff() });
     expect(() => runAction(bad, 'ping', [], { now: T0, rnd: () => 0 })).not.toThrow();
     expect(dots(bad, T0).event).toBe(false);
   });

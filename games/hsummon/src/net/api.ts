@@ -1,5 +1,5 @@
 import { RuleError, cleanState, newState, runAction, type ActionId, type Grant, type HsState } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
-import { cleanCfg, couponCode, type EvCfg } from '../../../../supabase/functions/_shared/hsummon/events.ts';
+import { EV, cleanCfg, couponCode, pickOff, type EvCfg } from '../../../../supabase/functions/_shared/hsummon/events.ts';
 import { tierOf } from '../../../../supabase/functions/_shared/hsummon/arena.ts';
 import { LOCAL_MODE, params } from './local';
 import { worldSupabase } from './world';
@@ -65,6 +65,8 @@ async function createSupabaseApi(): Promise<HsApi> {
  *   &stone=200 강화석 · &tower=4 탑 최고 층 (다음이 5층 보스, 9 면 10층 특별 규칙) · &dup=1 가진 캐릭터마다 한 명 더 (초월 재료 — &level=80 과 함께, &level=100 까지)
  *   &gear=1 장비 24종 하나씩 · &plus=4 가진 장비 모두 +4 (한 번 더 강화하면 끝) · &badlog=1 전투 결과를 틀린 기록으로 보낸다 ('기록 오류' 창)
  *   이벤트 기간 (서버에서는 관리자 설정): &evopen=-2d 오픈 출석이 이틀 전에 시작 (2d = 이틀 뒤 시작) · &evpulls=-1d 누적 뽑기가 하루 전에 시작해 7일 동안 · off 로 끔
+ *   기간 한정 픽업 (서버에서는 관리자 설정): &evpick=b_dragon:-1d 서리 드래곤 픽업이 하루 전에 시작해 7일(EV.pick.days) 동안 (2d = 이틀 뒤 시작, -8d = 이미 끝남,
+ *     보스 글자만 적으면 지금부터) · off 로 끔. 전설 보스(b_…)만 된다 — 다른 글자는 규칙이 버려서 주간 픽업 그대로
  *   아레나 (상대는 모두 연습 상대 · 주간 정산은 주가 바뀔 때 기기에서): &arena=1500 들어온 것으로 하고 그 점수로 (2-10 을 깨야 열린다 — &clear=20 과 함께)
  *     &arused=5 오늘 입장을 그만큼 쓴 것으로 · &arcoin=2000 아레나 코인 · &arwin=19 이번 주 승리 수 (싸운 횟수도) · &arlog=1 방어 기록 세 줄
  *   쿠폰 (서버에서는 표 hsummon_coupons — 여기 것은 이 테스트 모드에만 있다): LOCAL-TEST 되는 것 · LOCAL-OLD 기간이 지난 것
@@ -113,6 +115,12 @@ function createLocalApi(): HsApi {
     const m = /^(-?\d+(?:\.\d+)?)([smhd])$/.exec(params.get(k) ?? '');
     const at = m ? Math.floor(now() + Number(m[1]) * { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[m[2] as 's' | 'm' | 'h' | 'd']) : 0;
     if (k === 'evopen') ev = { ...ev, open: at }; else ev = { ...ev, pulls: at ? [at, at + 7 * 86_400_000] : [0, 0] };
+  }
+  if (params.has('evpick')) {
+    const m = /^([a-z0-9_]{1,40})(?::(-?\d+(?:\.\d+)?)([smhd]))?$/.exec(params.get('evpick') ?? '');
+    const at = m ? Math.floor(now() + (m[2] ? Number(m[2]) * { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[m[3] as 's' | 'm' | 'h' | 'd'] : 0)) : 0;
+    // 서버와 같이 규칙의 cleanCfg 를 거친다: 올릴 수 없는 캐릭터 · 'off' 는 꺼짐이 된다
+    ev = cleanCfg({ ...ev, pick: m ? { c: m[1], from: at, to: at + EV.pick.days * 86_400_000 } : pickOff() });
   }
   let couponFails = 0;
   const usedCoupons = (): string[] => { try { const v = JSON.parse(localStorage.getItem(KEY + ':coupons') ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };

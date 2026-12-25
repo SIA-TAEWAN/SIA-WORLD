@@ -10,11 +10,11 @@
 import { Battle, replay, type Result } from './battle.ts';
 import {
   BOSSES, CHAR, CHARS, DG, ELEMS, GEAR, GEARS, HS_RULES, K, KNIGHTS, MOBS, STAGES, STARTERS,
-  dayOf, dgFight, dowOf, hardLevel, hellLevel, isBossStage, maxStage, pickupOf, seasonOf, stageFight, stageLevel, dgLevel, towerFight, weekOf,
+  dayOf, dgFight, dowOf, hardLevel, hellLevel, isBossStage, maxStage, seasonOf, stageFight, stageLevel, dgLevel, towerFight, weekOf,
   type Fight, type Spec,
 } from './data.ts';
 import { AR_ACTIONS, arAction, arAdvance, arDot, arFight, arFinish, arForfeit, arStart, arSync, cleanAr, isArAction, newAr, type ArCtx, type ArH, type ArOp, type ArState, type Opp } from './arena.ts';
-import { EV, cleanCfg, cleanReward, dgMul, evDefault, isWeekend, openOn, pullsClaimOn, pullsOn, type EvCfg } from './events.ts';
+import { EV, cleanCfg, cleanReward, dgMul, evDefault, featured, isWeekend, openOn, pickKey, pullsClaimOn, pullsOn, type EvCfg, type Featured } from './events.ts';
 
 export class RuleError extends Error {}
 const no = (m: string): never => { throw new RuleError(m); };
@@ -356,12 +356,16 @@ export function advance(s: HsState, now: number): void {
 
 // ── 뽑기 ──
 export interface Pull { c?: string; g?: string; pick?: boolean; fresh?: boolean }
-function rollChar(rnd: () => number, week: number, hero: boolean): string {
+/**
+ * 캐릭터 하나를 뽑는다. f = 지금의 픽업 (events.ts featured: 주간 로테이션 또는 운영자 픽업), hero = 10번째의 영웅 이상 확정 칸.
+ * 등급 칸(전설 K.rateBoss · 영웅 K.rateKnight · 나머지 일반)은 픽업과 상관없이 같고, 전설 칸 안에서만 픽업 보스가 f.num / f.den 을 차지한다.
+ * 이 함수의 숫자를 바꾸면 charRate (확률 창이 쓰는 표) 도 같이 바꾼다 — tests/pickup.test.ts 가 둘을 모든 경우로 견준다.
+ */
+export function rollChar(rnd: () => number, f: Featured, hero: boolean): string {
   const r = hero ? rnd() % (K.rateBoss + K.rateKnight) : rnd() % 10000;
   if (r < K.rateBoss) {
-    const up = pickupOf(week);
-    if (rnd() % 2 === 0) return up;
-    const rest = BOSSES.filter((b) => b !== up);
+    if (rnd() % f.den < f.num) return f.c;
+    const rest = BOSSES.filter((b) => b !== f.c);
     return rest[rnd() % rest.length];
   }
   if (r < K.rateBoss + K.rateKnight) return KNIGHTS[rnd() % KNIGHTS.length];
@@ -369,18 +373,35 @@ function rollChar(rnd: () => number, week: number, hero: boolean): string {
   const list = MOBS.filter((m) => CHAR[m].elem === e);
   return list[rnd() % list.length];
 }
+/** 캐릭터 c 가 한 번에 나올 확률 (%). rollChar 와 같은 숫자 · 같은 갈래로만 계산한다 — 확률 창(app.ts ratesPop)이 이 값을 그대로 적는다 */
+export function charRate(c: string, f: Featured, hero = false): number {
+  const all = hero ? K.rateBoss + K.rateKnight : 10000;
+  if (BOSSES.includes(c)) {
+    const slot = (K.rateBoss * 100) / all;
+    return c === f.c ? (slot * f.num) / f.den : (slot * (f.den - f.num)) / f.den / BOSSES.filter((b) => b !== f.c).length;
+  }
+  if (KNIGHTS.includes(c)) return (K.rateKnight * 100) / all / KNIGHTS.length;
+  if (MOBS.includes(c)) return (((all - K.rateBoss - K.rateKnight) * 100) / all) / ELEMS.length / MOBS.filter((m) => CHAR[m].elem === CHAR[c].elem).length;
+  return 0;
+}
+/**
+ * 화면이 보여 준 픽업 (key = events.ts pickKey) 이 지금 서버의 픽업 f 와 같은가 — 다르면 뽑지 않는다 ('pickup changed'):
+ * 적힌 확률과 다른 확률로 뽑히지 않게 (픽업이 바뀌는 순간 · 운영자가 방금 바꾼 때).
+ * 표시를 보내지 않는 옛 화면: 주간 픽업은 그 화면도 바르게 보여 주므로 받아 주고, 운영자 픽업 동안에는 받지 않는다 (그 화면은 주간 픽업을 보여 주고 있다).
+ */
+const samePick = (key: unknown, f: Featured): boolean => (typeof key === 'string' ? key === pickKey(f) : !f.op);
 function rollGear(rnd: () => number, rare: boolean): string {
   const r = rare ? rnd() % (K.rateGL + K.rateGR) : rnd() % 10000;
   const grade = r < K.rateGL ? 2 : r < K.rateGL + K.rateGR ? 1 : 0;
   const list = GEARS.filter((g) => g.grade === grade);
   return list[rnd() % list.length].id;
 }
-function pullChars(s: HsState, n: number, rnd: () => number): Pull[] {
+function pullChars(s: HsState, n: number, rnd: () => number, f: Featured): Pull[] {
   const out: Pull[] = [];
   for (let i = 0; i < n; i++) {
     if (s.pc + 1 >= K.pityC) { s.pc = 0; s.pickC++; out.push({ pick: true }); continue; }
     const need = n === 10 && i === 9 && !out.some((p) => p.pick || (p.c && CHAR[p.c].grade >= 1));
-    const c = rollChar(rnd, s.week, need);
+    const c = rollChar(rnd, f, need);
     if (CHAR[c].grade === 2) s.pc = 0; else s.pc++;
     out.push({ c, fresh: addChar(s, c) });
   }
@@ -510,8 +531,11 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
     case 'free10': {
       needStarted();
       if (s.free10) no('already');
+      const f = featured(s.evc, now);
+      // 화면이 아는 픽업 (args[0]) 이 서버의 것과 다르면 뽑지 않는다 — 무료여도 적힌 확률 그대로만 (samePick)
+      if (!samePick(args[0], f)) no('pickup changed');
       s.free10 = 1;
-      out.pulls = pullChars(s, 10, rnd);
+      out.pulls = pullChars(s, 10, rnd, f);
       break;
     }
     case 'pull': {
@@ -520,6 +544,9 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
       const n = args[1] === 10 ? 10 : 1;
       const ticket = !!args[2];
       if (kind === 'g' && !gearOpen(s)) no('locked');
+      const f = featured(s.evc, now);
+      // 캐릭터 뽑기: 화면이 보여 준 픽업 (args[3]) 이 지금 서버의 픽업과 다르면 뽑지 않는다 (samePick). 장비 뽑기는 픽업과 상관없다
+      if (kind === 'c' && !samePick(args[3], f)) no('pickup changed');
       bagRoom(s, n);
       if (ticket) {
         const key = kind === 'c' ? 'tc' : 'tg';
@@ -530,7 +557,7 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
         if (s.dia < cost) no('no dia');
         s.dia -= cost;
       }
-      out.pulls = kind === 'c' ? pullChars(s, n, rnd) : pullGears(s, n, rnd);
+      out.pulls = kind === 'c' ? pullChars(s, n, rnd, f) : pullGears(s, n, rnd);
       // 누적 뽑기 이벤트: 기간 안에 다이아 · 뽑기권으로 뽑은 횟수 (처음 무료 10번은 세지 않는다)
       if (pullsOn(s.evc, now)) { const st = evPullsSt(s); s.ev.pulls = { id: st.id, n: Math.min(999999, st.n + n), got: st.got.slice() }; }
       break;

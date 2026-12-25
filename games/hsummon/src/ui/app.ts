@@ -1,15 +1,16 @@
 /** 화면의 뼈대: 재화 줄 · 탭 다섯 · 모험 · 뽑기 · 상점. 기사단은 team.ts, 더보기의 창들은 more.ts */
 import {
   BOSSES, BOSS_HINT, CHAR, DG, GEAR, GEARS, HARD, HELL, TIER_NAME, tierLevel, K, KNIGHTS, REGIONS, RULE_NOTE, STARTERS, TRAIT_NOTE,
-  CHARS, MOBS, ELEMS, dgFight, dgLevel, isBossStage, pasNote, pickupOf, powerOf, stageFight, stageName, towerFight, towerLevel, towerRule, frontRank, type Fight,
+  CHARS, MOBS, dgFight, dgLevel, isBossStage, pasNote, powerOf, stageFight, stageName, towerFight, towerLevel, towerRule, frontRank, type Fight,
 } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import {
-  dgMax, dgOpen, dgOpenToday, dots, gearOpen, hardRegionOpen, hardSweepMax, hellRegionOpen, hellSweepMax, starsOf, tierOpen, isWeekend, stageOpen, subOn, sweepMax, teamSpecs, towerOpen, towerWeekDia, type Pull,
+  charRate, dgMax, dgOpen, dgOpenToday, dots, gearOpen, hardRegionOpen, hardSweepMax, hellRegionOpen, hellSweepMax, starsOf, tierOpen, isWeekend, stageOpen, subOn, sweepMax, teamSpecs, towerOpen, towerWeekDia, type Pull,
 } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
+import { featured, pickKey, weekEnd, type Featured } from '../../../../supabase/functions/_shared/hsummon/events.ts';
 import { LOCAL_MODE } from '../net/local';
 import { recommend } from '../reco';
 import { ELEM_CSS, KEY_PIC, UI, bgOf, faceOf } from '../battle/looks';
-import { $, calm, CUR, G, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStatHtml, gotToast, gradeName, gearGradeName, hideToast, lastReply, ic, icon, num, onSeg, pop, rewardHtml, rewardTiles, roleTag, seg, showToast, strongIcons, title, type Deps } from './core';
+import { $, calm, CUR, G, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStatHtml, gotToast, gradeName, gearGradeName, hideToast, lastReply, ic, icon, now, num, onSeg, pop, rewardHtml, rewardTiles, roleTag, seg, showToast, strongIcons, title, type Deps } from './core';
 import { SETTINGS, setSetting } from '../settings';
 import { bindTapSpark, confetti, roll, shakeApp } from './fx';
 import { gachaSfx } from '../sfx';
@@ -17,6 +18,7 @@ import { bindBattle, fight, inBattle, playStory } from './fight';
 import { drawTeam } from './team';
 import { arenaEnter, arenaForfeit, drawArena } from './arena';
 import { drawMore, openAttend, openMail } from './more';
+import { leftText } from './events';
 
 export { showToast };
 type Tab = 'adv' | 'team' | 'gacha' | 'shop' | 'more';
@@ -247,34 +249,67 @@ export async function reveal(pulls: Pull[], head = '뽑기 결과'): Promise<voi
     $('#skipAll', el).onclick = () => { G.d.sfx('ui_toggle', SETTINGS.skipGacha ? 0.84 : 1); setSetting('skipGacha', !SETTINGS.skipGacha); $('#skipAll', el).innerHTML = label(); $('#skipAll', el).setAttribute('aria-pressed', String(SETTINGS.skipGacha)); el.querySelector('.reveal')!.classList.add('now'); };
   });
 }
-/** 뽑기 확률 화면 (PRD '편의 기능'): 등급과 항목마다의 확률 · 천장 · 픽업. 숫자는 규칙(K)에서 그대로 계산한다. 같은 확률인 것끼리 묶어 '하나에 x%' 로 적는다 */
+/**
+ * 뽑기 화면이 지금 보여 주는 픽업 (규칙 events.ts 의 featured: 주간 픽업 또는 운영자가 연 기간 한정 픽업).
+ * 배너 · 확률 창 · 뽑을 때 함께 보내는 표시(pickKey)가 모두 이 하나에서 나온다 — 화면에 적힌 것과 다른 확률로 뽑히지 않는다.
+ */
+let pickNow: Featured | null = null;
+let pickTimer = 0;
+/** 픽업 몫을 글로: 1/2 = '절반은' · 3/4 = '75%는' */
+const shareText = (f: Featured): string => (f.num * 2 === f.den ? '절반은' : `${Math.round((f.num * 1000) / f.den) / 10}%는`);
+/** 남은 시간 글을 30초마다 고치고, 픽업이 바뀌는 시각에는 뽑기 화면을 다시 그린다 (주간 ↔ 기간 한정 · 주가 바뀜) */
+function armPick(): void {
+  clearTimeout(pickTimer);
+  const f = pickNow;
+  if (!f) return;
+  pickTimer = window.setTimeout(() => {
+    if (tab !== 'gacha' || inBattle()) return;
+    if (now() >= f.until) return draw();
+    const el = document.querySelector<HTMLElement>('#view .gleft');
+    if (el) el.textContent = leftText(f.until - now()) + ' 남음';
+    armPick();
+  }, Math.min(30_000, Math.max(250, f.until - now() + 250)));
+}
+/** 확률 창이 열려 있는데 픽업이 바뀌었으면 연 채로 다시 그린다 — 적힌 확률이 늘 지금 것이게 */
+function refreshRates(f: Featured): void {
+  const p = document.querySelector<HTMLElement>('#overlay:not(.hidden) .pop[data-rates]');
+  if (p && p.dataset.pick !== pickKey(f)) ratesPop(p.dataset.rates);
+}
+/**
+ * 뽑기 확률 화면 (PRD '편의 기능'): 등급과 항목마다의 확률 · 천장 · 픽업. 같은 확률인 것끼리 묶어 '하나에 x%' 로 적는다.
+ * 캐릭터의 숫자는 모두 규칙의 charRate (뽑는 코드 rollChar 와 같은 숫자 · 같은 갈래 — tests/pickup.test.ts 가 견준다) 에 지금의 픽업을 넣어 얻는다.
+ */
 function ratesPop(kind = gachaTab): void {
-  const up = pickupOf(G.s.week);
-  const pct = (x: number): string => String(Math.round(x * 1000) / 1000) + '%';
+  const t = now(), f = featured(G.s.evc, t), up = f.c;
+  // 소수 넷째 자리까지: 다른 보스 한 종의 몫처럼 작은 값이 그대로 적히게 (0.0625% 를 셋째 자리에서 끊으면 0.063% 가 된다). 끝의 0 은 적지 않는다
+  const pct = (x: number): string => String(Math.round(x * 10000) / 10000) + '%';
   const nchip = (name: string, img: string, cls = ''): string => `<span class="nchip ${cls}"><img alt="" src="${img}" />${name}</span>`;
   const group = (each: number, chips: string[], lead = ''): string => `<div class="rgroup"><span class="each">${lead}하나에 <b>${pct(each)}</b></span><div class="nchips">${chips.join('')}</div></div>`;
   const rule = (tag: string, text: string): string => `<li><b>${tag}</b><span>${text}</span></li>`;
   const head = (cls: string, name: string, all: number, n: number, note = ''): string => `<div class="sec ${cls}">${name}<b class="tot">${pct(all)}</b><small>${n}종${note}</small></div>`;
   let body: string;
   if (kind === 'c') {
-    const boss = K.rateBoss / 100, knight = K.rateKnight / 100, mob = 100 - boss - knight;
+    const rate = (c: string, hero = false): number => charRate(c, f, hero);
+    const sum = (list: readonly string[], hero = false): number => list.reduce((a, c) => a + rate(c, hero), 0);
     const cface = (c: string, cls = ''): string => nchip(CHAR[c].name, faceOf(c), cls);
-    const mobRate = (c: string): number => mob / ELEMS.length / MOBS.filter((m) => CHAR[m].elem === CHAR[c].elem).length;
+    const rest = BOSSES.filter((c) => c !== up);
     const mobGroups = new Map<string, string[]>();
-    for (const c of MOBS) { const k = pct(mobRate(c)); mobGroups.set(k, [...(mobGroups.get(k) ?? []), c]); }
-    const sure = Math.round((K.rateBoss * 1000) / (K.rateBoss + K.rateKnight)) / 10;
-    body = `<ul class="rules">${rule('×10', `앞의 9번에 영웅 이상이 없으면 10번째는 영웅 이상 확정 (전설 ${sure}% · 영웅 ${Math.round((100 - sure) * 10) / 10}%)`)}
+    for (const c of MOBS) { const k = pct(rate(c)); mobGroups.set(k, [...(mobGroups.get(k) ?? []), c]); }
+    body = `<ul class="rules">${rule('×10', `앞의 9번에 영웅 이상이 없으면 10번째는 영웅 이상 확정 (전설 ${pct(sum(BOSSES, true))} · 영웅 ${pct(sum(KNIGHTS, true))})`)}
       ${rule('천장', `전설 없이 ${K.pityC - 1}번을 뽑으면 ${K.pityC}번째에 전설 보스 선택권 (전설이 나오면 다시 셈)`)}
-      ${rule('픽업', '전설이 나오면 절반은 이번 주 픽업 보스 (매주 월요일 새벽 5시에 바뀜)')}</ul>
-      ${head('g2', '전설 (보스)', boss, BOSSES.length)}${group(boss / 2, [cface(up, 'up')], '픽업 · ')}${group(boss / 2 / (BOSSES.length - 1), BOSSES.filter((c) => c !== up).map((c) => cface(c)))}
-      ${head('g1', '영웅 (기사)', knight, KNIGHTS.length)}${group(knight / KNIGHTS.length, KNIGHTS.map((c) => cface(c)))}
-      ${head('g0', '일반 (몬스터)', mob, MOBS.length)}<p class="hint tl">먼저 속성 하나를 고른 뒤, 그 속성의 몬스터 중 하나가 나와요</p>${[...mobGroups.values()].map((list) => group(mobRate(list[0]), list.map((c) => cface(c)))).join('')}`;
+      ${rule('픽업', f.op ? `전설이 나오면 ${shareText(f)} 기간 한정 픽업 보스<br/>${leftText(f.until - t)} 남음 · 끝나면 주간 픽업으로`
+        : `전설이 나오면 ${shareText(f)} 이번 주 픽업 보스${f.until < weekEnd(t) ? `<br/>${leftText(f.until - t)} 뒤 기간 한정 픽업으로 바뀜` : ' (매주 월요일 새벽 5시에 바뀜)'}`)}</ul>
+      ${head('g2', '전설 (보스)', sum(BOSSES), BOSSES.length)}${group(rate(up), [cface(up, 'up')], '픽업 · ')}${group(rate(rest[0]), rest.map((c) => cface(c)))}
+      ${head('g1', '영웅 (기사)', sum(KNIGHTS), KNIGHTS.length)}${group(rate(KNIGHTS[0]), KNIGHTS.map((c) => cface(c)))}
+      ${head('g0', '일반 (몬스터)', sum(MOBS), MOBS.length)}<p class="hint tl">먼저 속성 하나를 고른 뒤, 그 속성의 몬스터 중 하나가 나와요</p>${[...mobGroups.values()].map((list) => group(rate(list[0]), list.map((c) => cface(c)))).join('')}`;
   } else {
     const gl = K.rateGL / 100, gr = K.rateGR / 100, gn = 100 - gl - gr;
     body = `<ul class="rules">${rule('×10', '10번째는 희귀 이상 확정')}${rule('천장', `전설 없이 ${K.pityG - 1}번을 뽑으면 ${K.pityG}번째에 전설 장비 선택권`)}</ul>
       ${[2, 1, 0].map((g) => { const list = GEARS.filter((x) => x.grade === g); const all = g === 2 ? gl : g === 1 ? gr : gn; return head('g' + g, gearGradeName(list[0].id), all, list.length) + group(all / list.length, list.map((x) => nchip(x.name, icon(x.art)))); }).join('')}`;
   }
   const p = pop(`${title('뽑기 확률', 'gacha')}${seg('rt', [['c', '캐릭터 ' + CHARS.length + '종', 'tc'], ['g', '장비 ' + GEARS.length + '종', 'tg']], kind)}${body}`, { wide: true, tint: 'purple' });
+  // 어느 탭 · 어느 픽업으로 그렸는지 적어 둔다 (refreshRates 가 픽업이 바뀌면 다시 그린다)
+  p.dataset.rates = kind; p.dataset.pick = pickKey(f);
   onSeg(p, 'rt', (id) => ratesPop(id));
 }
 function pickPop(kind: 'c' | 'g' | 'h'): void {
@@ -288,14 +323,19 @@ function pickPop(kind: 'c' | 'g' | 'h'): void {
     if (r) await reveal(r.out.pulls as Pull[], '획득!');
   };
 }
+/** 화면이 보여 준 픽업의 표시 (규칙의 pickKey). 캐릭터 뽑기와 함께 보낸다: 서버의 픽업과 다르면 서버가 뽑지 않고 ('pickup changed') 화면을 다시 맞춘다 */
+const shownPick = (): string => pickKey(pickNow ?? featured(G.s.evc, now()));
 async function doPull(kind: 'c' | 'g', n: number, ticket: boolean): Promise<void> {
   G.d.sfx('gacha_pull');
-  const r = await call('pull', [kind, n, ticket]);
+  const r = await call('pull', kind === 'c' ? [kind, n, ticket, shownPick()] : [kind, n, ticket]);
   if (r) await reveal(r.out.pulls as Pull[]);
 }
 function drawGacha(v: HTMLElement): void {
-  const s = G.s;
-  const up = pickupOf(s.week);
+  const s = G.s, t = now();
+  const f = featured(s.evc, t), up = f.c;
+  pickNow = f;
+  armPick();
+  refreshRates(f);
   const gOpen = gearOpen(s);
   const k = gachaTab === 'g' ? 'g' : 'c';
   // 받아 둔 선택권: 한 줄에 나란히 (받을 것이 있다는 금빛 테두리) — 뽑기 버튼을 아래로 밀어내지 않게 짧게 적는다
@@ -306,8 +346,8 @@ function drawGacha(v: HTMLElement): void {
   const free = k === 'c' && !s.free10;
   const legend = GEARS.filter((g) => g.grade === 2).slice(0, 3);
   const banner = k === 'c'
-    ? `<div class="gbanner" style="--el:${ELEM_CSS[CHAR[up].elem]};background-image:url('${KEY_PIC}')"><i class="glow"></i><img class="gch" alt="" src="${faceOf(up)}" />
-        <div class="gt"><span class="rib">PICK UP</span><b>${CHAR[up].name}</b><small>${elDot(CHAR[up].elem)}전설이 나오면 절반은 이 보스</small></div></div>`
+    ? `<div class="gbanner${f.op ? ' op' : ''}" style="--el:${ELEM_CSS[CHAR[up].elem]};background-image:url('${KEY_PIC}')"><i class="glow"></i><img class="gch" alt="" src="${faceOf(up)}" />
+        <div class="gt"><span class="ribs"><span class="rib${f.op ? ' op' : ''}">${f.op ? '기간 한정 픽업' : 'PICK UP'}</span><span class="gleft">${leftText(f.until - t)} 남음</span></span><b>${CHAR[up].name}</b><small>${elDot(CHAR[up].elem)}전설이 나오면 ${shareText(f)} 이 보스</small></div></div>`
     : `<div class="gbanner gear" style="--el:#e0a020;background-image:url('${UI.gbanner ?? ''}')">
         <div class="gt"><span class="rib">전설 장비</span><b>${legend.map((g) => g.name).slice(0, 1).join('')} 외</b></div></div>`;
   const body = k === 'g' && !gOpen ? `<p class="locknote">${lockIc()}1-${K.gearOpen} 클리어 뒤 열려요</p>` : `
@@ -320,8 +360,8 @@ function drawGacha(v: HTMLElement): void {
   onSeg(v, 'ga', (id) => { gachaTab = id; v.scrollTop = 0; draw(); });
   const rb = v.querySelector<HTMLElement>('#ratesBtn');
   if (rb) rb.onclick = () => ratesPop(k);
-  const f = v.querySelector<HTMLElement>('#free10');
-  if (f) f.onclick = async () => { G.d.sfx('gacha_pull'); const r = await call('free10'); if (r) await reveal(r.out.pulls as Pull[], '무료 10번 뽑기'); };
+  const fb = v.querySelector<HTMLElement>('#free10');
+  if (fb) fb.onclick = async () => { G.d.sfx('gacha_pull'); const r = await call('free10', [shownPick()]); if (r) await reveal(r.out.pulls as Pull[], '무료 10번 뽑기'); };
   for (const b of v.querySelectorAll<HTMLElement>('[data-pull]')) b.onclick = () => { const [kk, n, t] = b.dataset.pull!.split(':'); void doPull(kk as 'c' | 'g', Number(n), t === '1'); };
   for (const b of v.querySelectorAll<HTMLElement>('[data-pick]')) b.onclick = () => pickPop(b.dataset.pick as 'c' | 'g' | 'h');
 }
@@ -379,7 +419,8 @@ function starterPop(): void {
     if (!(await call('starter', [b.dataset.s]))) return starterPop();
     closePop();
     G.d.sfx('job_up');
-    const r = await call('free10');
+    // 지금의 픽업을 같이 보낸다 (뽑기 화면의 단추와 같은 약속 — 운영자 픽업 동안에는 이 표시가 없으면 서버가 뽑아 주지 않는다)
+    const r = await call('free10', [pickKey(featured(G.s.evc, now()))]);
     if (r) await reveal(r.out.pulls as Pull[], '환영 선물 · 무료 10번');
     // 뽑은 동료로 팀을 채운다 (앞줄부터)
     const s = G.s;

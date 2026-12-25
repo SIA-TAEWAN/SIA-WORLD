@@ -3,9 +3,9 @@ import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * 로비 '관리자 설정' 의 엘리멘탈 소환사 이벤트 · 쿠폰 (shared/hsummon-admin.js).
+ * 로비 '관리자 설정' 의 엘리멘탈 소환사 이벤트 · 기간 한정 픽업 · 쿠폰 (shared/hsummon-admin.js).
  * 운영 Supabase 에는 닿지 않는다: 로그인 세션을 localStorage 에 넣어 두고, supabase.co 로 가는 요청은 모두 여기서 대답한다
- * (my_profile 로 관리자 여부, admin_hsummon_* 다섯 함수는 아래의 작은 가짜 서버가 SQL 과 같은 말로 대답, 나머지는 빈 값).
+ * (my_profile 로 관리자 여부, admin_hsummon_* 여섯 함수는 아래의 작은 가짜 서버가 SQL 과 같은 말로 대답, 나머지는 빈 값).
  * 화면 그림: SHOT_DIR=<폴더> 를 주면 360×700 · 1280×800 으로 찍어 둔다.
  */
 
@@ -14,13 +14,14 @@ const UID = '00000000-0000-4000-8000-000000000001';
 const DAY = 86_400_000;
 
 interface Coupon { code: string; title: string; reward: Record<string, number>; startsAt: string; expiresAt: string; maxUses: number | null; used: number }
-interface Fake { open: number; pulls: [number, number]; coupons: Coupon[]; calls: { name: string; args: any }[]; fail: Record<string, string> }
+/** pick: 기간 한정 픽업. null = 서버 설정에 아직 칸이 없다 (픽업을 한 번도 정하지 않음) */
+interface Fake { open: number; pulls: [number, number]; pick: { c: string; from: number; to: number } | null; coupons: Coupon[]; calls: { name: string; args: any }[]; fail: Record<string, string> }
 
 const iso = (ms: number) => new Date(ms).toISOString();
 function fakeServer(): Fake {
   const now = Date.now();
   return {
-    open: 0, pulls: [0, 0], calls: [], fail: {},
+    open: 0, pulls: [0, 0], pick: null, calls: [], fail: {},
     coupons: [
       { code: 'HAPPY-OPEN-7Q2M', title: '오픈 축하 쿠폰', reward: { dia: 100, tc: 3 }, startsAt: iso(now - 2 * DAY), expiresAt: iso(now + 20 * DAY), maxUses: null, used: 37 },
       { code: 'FIRST-100-K8WZ', title: '선착순 100명', reward: { gold: 50000, stone: 10, pick: 1 }, startsAt: iso(now + 3 * DAY), expiresAt: iso(now + 10 * DAY), maxUses: 100, used: 0 },
@@ -28,12 +29,22 @@ function fakeServer(): Fake {
     ],
   };
 }
-/** admin_hsummon_* 를 SQL(20261224165927_hsummon_events.sql)과 같은 말로 대답한다. 오류는 { error } */
+/** admin_hsummon_* 를 SQL(20261224165927_hsummon_events.sql · 20261225050753_hsummon_pickup.sql)과 같은 말로 대답한다. 오류는 { error } */
 function answer(f: Fake, name: string, a: any): { data?: unknown; error?: string } {
   f.calls.push({ name, args: a });
   if (f.fail[name]) return { error: f.fail[name] };
-  const ev = () => ({ open: f.open, pulls: f.pulls });
+  const ev = () => ({ open: f.open, pulls: f.pulls, ...(f.pick ? { pick: f.pick } : {}) });
   if (name === 'admin_hsummon_events') return { data: ev() };
+  if (name === 'admin_hsummon_set_pickup') {
+    if (a.p_char == null || (a.p_from == null && a.p_to == null)) f.pick = { c: '', from: 0, to: 0 };
+    else {
+      if (!/^[a-z0-9_]{1,40}$/.test(a.p_char)) return { error: 'bad char' };
+      const from = a.p_from ? Date.parse(a.p_from) : 0, to = a.p_to ? Date.parse(a.p_to) : 0;
+      if (!from || !to || to <= from || to <= Date.now() || to - from > 60 * DAY) return { error: 'bad period' };
+      f.pick = { c: a.p_char, from, to };
+    }
+    return { data: ev() };
+  }
   if (name === 'admin_hsummon_coupons') return { data: f.coupons };
   if (name === 'admin_hsummon_set_event') {
     const from = a.p_from ? Date.parse(a.p_from) : 0, to = a.p_to ? Date.parse(a.p_to) : 0;
@@ -119,7 +130,7 @@ test('관리자가 아니면 엘리멘탈 소환사 운영 칸이 없다', async
 });
 
 for (const [w, hgt] of [[360, 700], [1280, 800]] as const) {
-  test(`엘리멘탈 소환사 이벤트 · 쿠폰 운영 (${w}px)`, async ({ page }) => {
+  test(`엘리멘탈 소환사 이벤트 · 픽업 · 쿠폰 운영 (${w}px)`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: hgt });
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(String(e?.stack ?? e)));
@@ -190,6 +201,89 @@ for (const [w, hgt] of [[360, 700], [1280, 800]] as const) {
     await twice(page, '.row[data-ev="pulls"]', '끄기');
     await expect(pulls).toContainText('누적 뽑기 · 꺼짐');
 
+    // 기간 한정 픽업: 처음에는 꺼짐 (서버 설정에 칸이 아직 없다) · 지금 도는 주간 픽업을 알려 준다 · 보스는 명단(HS_PICKUP)에서만 고른다
+    const pick = page.locator('#admin-hsummon .row[data-ev="pick"]'), pkForm = 'form[data-form="pickup"]';
+    const pkHint = box(page).locator('.hint').nth(1);
+    const pkSet = () => f.calls.filter((c) => c.name === 'admin_hsummon_set_pickup');
+    const save = () => page.locator(pkForm).getByRole('button', { name: '저장' }).click();
+    const pk0 = Math.floor(Date.now() / 60_000) * 60_000; // 입력칸은 분 단위: 기준 시각을 한 번만 잡아 기간이 정확히 맞게
+    await expect(pick).toContainText('기간 한정 픽업 · 꺼짐');
+    await expect(pick).toContainText('주간 픽업: ');
+    await expect(pick.getByRole('button')).toHaveCount(0);
+    // 고르기 + 전설 보스 모두 (화면이 받은 모듈의 명단 그대로 — 보스가 늘어도 이 검사는 고치지 않는다)
+    // (글자로 넘긴다: 함수로 넘기면 테스트를 옮겨 적는 과정이 import() 를 바꿔 버릴 수 있다)
+    const roster = await page.evaluate("import(new URL('./shared/hsummon-admin.js', location.href).href).then((m) => m.HS_PICKUP)") as [string, string][];
+    expect(roster.length).toBeGreaterThanOrEqual(10);
+    await expect(page.locator(`${pkForm} select option`)).toHaveText(['고르기', ...roster.map(([, name]) => name)]);
+    expect(await page.locator(`${pkForm} select option`).evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).toEqual(['', ...roster.map(([id]) => id)]);
+    await expect(page.locator(`${pkForm} select`)).toHaveValue('');
+    expect(await page.locator(`${pkForm} input`).nth(0).inputValue()).toMatch(/T05:00$/);
+    // 보스를 고르지 않거나 60일을 넘으면 화면에서 막는다 (서버를 부르지 않는다)
+    await save();
+    await expect(pkHint).toContainText('픽업 보스를 골라 주세요');
+    await expect(pkHint).toHaveClass(/bad/);
+    await page.locator(`${pkForm} select`).selectOption('b_dragon');
+    await page.locator(`${pkForm} input`).nth(0).fill(at(pk0 - DAY));
+    await page.locator(`${pkForm} input`).nth(1).fill(at(pk0 + 70 * DAY));
+    await save();
+    await expect(pkHint).toContainText('최대 60일');
+    await page.locator(`${pkForm} input`).nth(1).fill(at(pk0 - 3_600_000));
+    await save();
+    await expect(pkHint).toContainText('이미 지났어요');
+    expect(pkSet(), '검사에서 걸리면 서버를 부르지 않는다').toHaveLength(0);
+    // 한 번 누르면 묻기만 (무엇이 어떻게 되는지) → 한 번 더 누르면 저장. 이미 지난 시작 = 바로 진행 중
+    await page.locator(`${pkForm} input`).nth(1).fill(at(pk0 + 6 * DAY));
+    await save();
+    await expect(pkHint).toContainText('서리 드래곤 픽업: ');
+    await expect(pkHint).toContainText('전설의 75%');
+    await expect(pkHint).toContainText('바로 시작');
+    await expect(pkHint).not.toHaveClass(/bad/);
+    expect(pkSet()).toHaveLength(0);
+    await shot(page, 'p1-pickup-confirm');
+    await page.locator(pkForm).getByRole('button', { name: '한 번 더' }).click();
+    await expect(pick).toContainText('기간 한정 픽업 · 진행 중');
+    await expect(pick).toContainText('서리 드래곤 · ');
+    await expect(pick).toContainText('끝나면 주간 픽업으로 돌아가요');
+    await expect(pkHint).toContainText('서리 드래곤 픽업을 시작했어요');
+    expect(pkSet()).toHaveLength(1);
+    expect(pkSet()[0].args.p_char).toBe('b_dragon');
+    expect(Date.parse(pkSet()[0].args.p_to) - Date.parse(pkSet()[0].args.p_from), '한국 시간 입력을 그대로 보낸다 (분 단위)').toBe(7 * DAY);
+    expect(f.pick).toMatchObject({ c: 'b_dragon' });
+    // 진행 중에도 저장 칸이 있고 (끄지 않고 바로 바꿀 수 있다) 저장된 값이 채워져 있다
+    await expect(page.locator(`${pkForm} select`)).toHaveValue('b_dragon');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), '가로 스크롤 없음').toBe(true);
+    await shot(page, 'p2-pickup-on');
+    // 다른 보스로 바꾸기: 지금 것이 바뀐다고 알려 준다. 서버가 거절하면 쉬운 말로, 고르던 값은 남고 지금 모습은 서버 값 그대로
+    await page.locator(`${pkForm} select`).selectOption('b_sky');
+    await save();
+    await expect(pkHint).toContainText('지금 저장된 서리 드래곤 픽업은 이것으로 바뀌어요');
+    f.fail.admin_hsummon_set_pickup = 'bad period';
+    await page.locator(pkForm).getByRole('button', { name: '한 번 더' }).click();
+    await expect(pkHint).toContainText('픽업 기간을 다시 확인해 주세요');
+    await expect(pkHint).toHaveClass(/bad/);
+    await expect(page.locator(`${pkForm} select`)).toHaveValue('b_sky');
+    await expect(pick).toContainText('서리 드래곤 · ');
+    delete f.fail.admin_hsummon_set_pickup;
+    await twice(page, pkForm, '저장');
+    await expect(pick).toContainText('천공의 군주 · ');
+    await expect(pkHint).toContainText('천공의 군주 픽업을 시작했어요');
+    // 예약 (시작이 뒤)
+    await page.locator(`${pkForm} input`).nth(0).fill(at(pk0 + 2 * DAY));
+    await page.locator(`${pkForm} input`).nth(1).fill(at(pk0 + 9 * DAY));
+    await twice(page, pkForm, '저장');
+    await expect(pick).toContainText('기간 한정 픽업 · 예약됨');
+    await expect(pkHint).toContainText('천공의 군주 픽업을 예약했어요');
+    await shot(page, 'p3-pickup-soon');
+    // 끄기: 셋 다 null 로 보낸다
+    await twice(page, '.row[data-ev="pick"]', '끄기');
+    await expect(pick).toContainText('기간 한정 픽업 · 꺼짐');
+    await expect(pkHint).toContainText('기간 한정 픽업을 껐어요');
+    expect(pkSet().at(-1)!.args).toEqual({ p_char: null, p_from: null, p_to: null });
+    expect(f.pick).toEqual({ c: '', from: 0, to: 0 });
+    await expect(page.locator(`${pkForm} select`)).toHaveValue('');
+    // 오픈 출석 · 누적 뽑기의 글은 그대로 첫 번째 안내 칸에 있다 (픽업의 글과 섞이지 않는다)
+    await expect(evHint).toContainText('누적 뽑기를 껐어요');
+
     // 쿠폰 만들기: 빈 칸 · 짧은 글자 · 상한 초과 · 보상 없음은 화면에서 막는다
     const cpHint = box(page).locator('.hint').last();
     const make = () => page.locator(cpForm).getByRole('button', { name: '쿠폰 만들기' }).click();
@@ -257,8 +351,17 @@ for (const [w, hgt] of [[360, 700], [1280, 800]] as const) {
     await expect(page.locator('#admin-hsummon')).toContainText('이벤트 설정을 읽지 못했어요', { timeout: 20_000 });
     await expect(page.locator('#admin-hsummon form')).toHaveCount(0);
     delete f.fail.admin_hsummon_events;
+    // 그사이 다른 곳(SQL 편집기)에서 픽업으로 쓸 수 없는 값이 들어간 경우: 꺼짐이 아니라 '잘못된 값' 으로 알려 주고, 끄기로 지운다
+    f.pick = { c: '<img src=x onerror="window.__xss=1">', from: Date.now() - DAY, to: Date.now() + DAY };
     await page.locator('#admin-hsummon').getByRole('button', { name: '다시 불러오기' }).click();
     await expect(box(page).locator('form[data-form="coupon"]')).toBeVisible();
+    await expect(pick).toContainText('기간 한정 픽업 · 잘못된 값');
+    await expect(pick).toContainText('게임에서는 꺼진 것으로 돌아요');
+    expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss), '서버 글자를 HTML 로 넣지 않는다').toBeUndefined();
+    await expect(box(page).locator('img')).toHaveCount(0);
+    await shot(page, 'p4-pickup-bad');
+    await twice(page, '.row[data-ev="pick"]', '끄기');
+    await expect(pick).toContainText('기간 한정 픽업 · 꺼짐');
     expect(errors, '잡히지 않은 오류').toEqual([]);
   });
 }

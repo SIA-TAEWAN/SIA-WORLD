@@ -27,6 +27,7 @@ const FAILS: Record<string, string> = {
   'coupon ended': '모두 소진된 쿠폰이에요', 'coupon wait': '여러 번 틀렸어요. 10분 뒤에 다시 해 주세요',
   'no opponent': '상대 목록이 바뀌었어요. 다시 찾아 주세요', 'arena off': '아레나는 지금 점검 중이에요', 'no arena coin': '아레나 코인이 부족해요', 'sold out': '다 팔렸어요',
   'game closed': '지금은 닫혀 있는 게임이에요', 'need login': '다시 로그인해 주세요', conflict: '다른 기기에서 바뀌었어요. 다시 해 주세요', 'no char': '없는 캐릭터예요', 'no gear': '없는 장비예요',
+  'pickup changed': '픽업이 바뀌었어요. 확인하고 다시 뽑아 주세요',
 };
 let toastT = 0;
 export function showToast(html: string, ms = 1800): void {
@@ -63,8 +64,10 @@ export function call(action: ActionId, args: unknown[] = [], quiet = false): Pro
       if (e instanceof ApiError && e.message === 'need login') G.d.needLogin();
       if (!quiet) showToast(e instanceof ApiError ? FAILS[e.message] ?? '처리하지 못했어요' : '연결이 불안정해요. 잠시 뒤에 다시 해 주세요', 2600);
       if (!quiet) G.d.sfx('ui_deny');
-      // 응답을 못 받은 동작은 서버에서는 됐을 수 있다 (뽑기 · 구매): 조용히 한 번 다시 읽어 화면을 서버와 맞춘다
-      if (!(e instanceof ApiError) && action !== 'ping' && !resync) { resync = true; window.setTimeout(() => { void call('ping', [], true).finally(() => { resync = false; }); }, 1500); }
+      // 응답을 못 받은 동작은 서버에서는 됐을 수 있다 (뽑기 · 구매): 조용히 한 번 다시 읽어 화면을 서버와 맞춘다.
+      // 'pickup changed' = 화면이 옛 픽업을 보여 주고 있었다 (픽업이 바뀌는 순간 · 운영자가 방금 바꿈): 뽑히지 않았고, 바로 다시 읽어 새 픽업을 그린다
+      const stale = e instanceof ApiError && e.message === 'pickup changed';
+      if ((stale || !(e instanceof ApiError)) && action !== 'ping' && !resync) { resync = true; window.setTimeout(() => { void call('ping', [], true).finally(() => { resync = false; }); }, stale ? 0 : 1500); }
       return null;
     } finally {
       G.busy = false;
