@@ -51,7 +51,7 @@ function drawTop(): void {
   $('#mailBtn .dot').classList.toggle('hidden', !d.mail);
   $('#attendBtn .dot').classList.toggle('hidden', !d.attend);
   $('#tabAdv .dot').classList.toggle('hidden', !d.arena);
-  $('#tabTeam .dot').classList.toggle('hidden', !d.fuse);
+  $('#tabTeam .dot').classList.toggle('hidden', !(d.fuse || d.bond));
   $('#tabGacha .dot').classList.toggle('hidden', !d.pick);
   $('#tabMore .dot').classList.toggle('hidden', !(d.mission || d.ach || d.dex || d.pass || d.newbie || d.event));
 }
@@ -125,7 +125,7 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
   const side = canSweep ? `<button class="btn big quiet" id="sw" type="button" aria-label="소탕">${ic('sweep')}소탕</button>` : dgSweep ? `<button class="btn big quiet" id="dgSw" type="button"${dgLeft <= 0 ? ' disabled' : ''}>${ic('sweep')}소탕</button>` : '';
   const p = pop(`${title(name, kind === 'tower' ? 'tower' : 'dungeon')}
     <div class="pstage" style="background-image:url('${bgOf(kind, id).far}')">
-      <div class="pinfo"><span class="chip">권장 Lv.${lv}</span><span class="waves" aria-label="적 ${f.waves.length}번">${'<i></i>'.repeat(f.waves.length)}</span>${f.boss ? '<span class="chip bossc">BOSS</span>' : ''}${kind === 'dg' ? `<span class="chip">오늘 ${dgLeft}회</span>${isWeekend(s.day) ? '<span class="rib x2">2배</span>' : ''}` : ''}</div>
+      <div class="pinfo"><span class="chip">${hell ? `권장 Lv.${K.lvCap[3]} · 초월` : `권장 Lv.${lv}`}</span><span class="waves" aria-label="적 ${f.waves.length}번">${'<i></i>'.repeat(f.waves.length)}</span>${f.boss ? '<span class="chip bossc">BOSS</span>' : ''}${kind === 'dg' ? `<span class="chip">오늘 ${dgLeft}회</span>${isWeekend(s.day) ? '<span class="rib x2">2배</span>' : ''}` : ''}</div>
       ${foes(f)}
     </div>
     ${f.rule ? `<p class="rule">${RULE_NOTE[f.rule]}</p>` : ''}${affixHtml}${hintHtml}

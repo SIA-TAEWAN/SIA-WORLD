@@ -1,6 +1,7 @@
 import { RuleError, cleanState, newState, runAction, type ActionId, type Grant, type HsState } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { EV, cleanCfg, couponCode, pickOff, type EvCfg } from '../../../../supabase/functions/_shared/hsummon/events.ts';
 import { tierOf } from '../../../../supabase/functions/_shared/hsummon/arena.ts';
+import { BOND_N } from '../../../../supabase/functions/_shared/hsummon/bonds.ts';
 import { LOCAL_MODE, params } from './local';
 import { worldSupabase } from './world';
 
@@ -69,6 +70,7 @@ async function createSupabaseApi(): Promise<HsApi> {
  *     보스 글자만 적으면 지금부터) · off 로 끔. 전설 보스(b_…)만 된다 — 다른 글자는 규칙이 버려서 주간 픽업 그대로
  *   아레나 (상대는 모두 연습 상대 · 주간 정산은 주가 바뀔 때 기기에서): &arena=1500 들어온 것으로 하고 그 점수로 (2-10 을 깨야 열린다 — &clear=20 과 함께)
  *     &arused=5 오늘 입장을 그만큼 쓴 것으로 · &arcoin=2000 아레나 코인 · &arwin=19 이번 주 승리 수 (싸운 횟수도) · &arlog=1 방어 기록 세 줄
+ *   인연 (화면 확인용 · 보상 없이): &bond=1 가진 캐릭터마다 이야기 한 편을 읽은 것으로 (0 … 3 · 0 은 모두 안 읽은 것으로). 이야기는 레벨 10 · 30 · 50 에 열린다 — &level=30 과 함께
  *   쿠폰 (서버에서는 표 hsummon_coupons — 여기 것은 이 테스트 모드에만 있다): LOCAL-TEST 되는 것 · LOCAL-OLD 기간이 지난 것
  */
 const LOCAL_COUPONS: Record<string, { title: string; reward: Record<string, number>; expired?: boolean }> = {
@@ -178,6 +180,8 @@ function createLocalApi(): HsApi {
         if (params.has('plus')) for (const g of state.gears) g.p = Math.min(5, Math.max(g.p, n('plus')));
         const lv = n('level');
         if (lv) for (const c of state.chars) { c.lv = Math.min(c.c[0] === 'm' ? 80 : 100, Math.max(1, lv)); c.st = Math.max(c.st, Math.min(c.c[0] === 'm' ? 3 : 4, Math.ceil(c.lv / 20))); state.dex[c.c] = Math.max(state.dex[c.c] ?? 1, c.st); }
+        // 인연: 가진 캐릭터마다 앞의 몇 편을 읽은 것으로 (보상 없이)
+        if (params.has('bond')) { const k = Math.min(BOND_N, Math.max(0, Math.floor(n('bond')))); state.bond = {}; if (k) for (const c of state.chars) state.bond[c.c] = k; }
       }
       save();
       return { state: JSON.parse(JSON.stringify(state)), out: r.out, sia };

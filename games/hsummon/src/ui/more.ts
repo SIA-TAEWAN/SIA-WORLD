@@ -1,10 +1,11 @@
 /** 더보기: 미션 · 업적 · 도감 · 시즌 패스 · 신규 7일 · 출석 · 우편 · 스토리 · 랭킹 · 소리 · 도움말 */
+import { BOND } from '../../../../supabase/functions/_shared/hsummon/bonds.ts';
 import { CHAR, CHARS, ELEMS, ELEM_NAME, K, REGIONS, SET, STRONG, maxStage } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import {
   ACH, ATT_TOTAL, DAILY, NEWBIE, WEEKLY, achReward, attendReward, dexCount, dots, newbieDay, passLevel, passReward, type Reward,
 } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { LOCAL_MODE } from '../net/local';
-import { $, CUR, G, call, charCard, cur, elDot, esc, flash, gotToast, ic, icon, num, onSeg, pop, rewardHtml, rewardTiles, seg, showToast, title } from './core';
+import { $, CUR, G, call, charCard, cur, elDot, esc, flash, gotToast, ic, icon, num, onSeg, pop, rewardHtml, rewardTiles, seg, setVal, showToast, title } from './core';
 import { UI, bgOf } from '../battle/looks';
 import { playStory } from './fight';
 import { SETTINGS, setSetting, type Settings } from '../settings';
@@ -147,10 +148,11 @@ let hTab = 'fight';
 function help(): void {
   const body = hTab === 'arena' ? arenaHelp() : hTab === 'elem'
     ? `<p>유리하면 피해 <b>+${K.edge}%</b> · 불리하면 <b>−${K.edge}%</b></p><div class="edges">${ELEMS.map((e) => `<span>${elDot(e)}<i class="arr"></i>${STRONG[e].map((x) => elDot(x)).join('')}</span>`).join('')}</div>
-      <div class="sec">배치 보너스<small>같은 속성 2 · 3 · 4명</small></div><table class="settab">${ELEMS.map((e) => `<tr><th>${elDot(e)}</th><td>${SET[e].note}</td><td><b>${SET[e].v.join(' / ')}${SET[e].unit}</b></td></tr>`).join('')}</table>`
+      <div class="sec">배치 보너스<small>같은 속성 2 · 3 · 4명</small></div><table class="settab">${ELEMS.map((e) => `<tr><th>${elDot(e)}</th><td>${SET[e].note}</td><td><b>${setVal(e, SET[e].v)}</b></td></tr>`).join('')}</table>`
     : hTab === 'grow'
       ? `<ul class="helpl"><li>${ic('exp')}<span>레벨 상한 <b>20 · 40 · 60 · 100</b> (4단계는 100까지)</span></li><li>${ic('promote')}<span>상한에 닿으면 <b>같은 캐릭터 1명</b>으로 진급</span></li>
         <li>${ic('ult')}<span>기사 · 보스의 4단계 각성은 같은 캐릭터나 같은 속성 3단계 몬스터로</span></li><li>${ic('hsel')}<span>Lv.80부터 4단계끼리 초월 (+5까지) · <b>원소 정수</b> ${K.trEss}개로도 돼요</span></li>
+        <li>${ic('story')}<span>레벨 <b>${BOND.lv.join(' · ')}</b>에 캐릭터의 <b>인연</b> 이야기가 열려요</span></li>
         <li>${ic('attendance')}<span>매일 새벽 5시에 미션 · 소탕 · 던전 횟수가 새로 차요</span></li></ul>`
       : `<ul class="helpl"><li>${ic('spd')}<span>4명 팀 턴제 · <b>속도</b>가 빠를수록 자주 행동</span></li><li>${ic('skill')}<span>스킬은 쓰고 나면 <b>${K.skillCd}턴</b> 쉬어요</span></li>
         <li>${ic('ult')}<span>필살기는 게이지가 차면 (공격 +${K.gaugeHit} · 피격 +${K.gaugeHurt})</span></li><li>${ic('def')}<span>근접 공격은 <b>앞줄</b>부터 맞아요 · 원거리 · 지원 · 제어는 아무나</span></li>

@@ -755,6 +755,33 @@ html.calm .rb-m img, html.calm .gch, html.calm .gitems img, html.calm .dimg, htm
 .kv.arbonus { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .kv.arbonus b { font-size: 14px; }
 @media (prefers-reduced-motion: reduce) { .hero.arhero .tb, .arres.up .tb { animation: none; } }
 
+/* ───── 인연 (ui/bond.ts · 규칙은 bonds.ts): 캐릭터 창의 '인연' 탭 · 인사 말풍선 · 이야기 줄 · 카드의 빨간 점 · 대화 창의 소환사 · 승리 한마디 ───── */
+/* 인사 말풍선 (인연 탭에서만): 그림이 왼쪽으로 48px 비키고, 그 오른쪽에 그림의 가운데 높이로 말풍선이 선다 (24자까지 · 좁은 화면에서는 네 줄) */
+.dhero.says .dimg { margin-right: 96px; } .dhero.says::before { margin-left: -123px; }
+.bsay { position: absolute; left: calc(50% + 26px); right: 8px; top: 71px; transform: translateY(-50%); padding: 7px 9px 8px; border-radius: 13px; background: var(--raised); border: 1.5px solid var(--line2); box-shadow: 0 2px 0 var(--shade); font-size: 13px; line-height: 1.35; text-align: left; word-break: keep-all; overflow-wrap: anywhere; quotes: none; }
+.bsay::before { content: ''; position: absolute; left: -6.5px; top: 50%; width: 10px; height: 10px; margin-top: -5px; background: var(--raised); border-left: 1.5px solid var(--line2); border-bottom: 1.5px solid var(--line2); transform: rotate(45deg); }
+/* 소개 한 줄 + 이야기 세 줄: 읽음 (체크) · 새 이야기 (금빛 줄 + 빨간 점 + 받을 다이아) · 잠김 (자물쇠 + 필요한 레벨) */
+.pop p.bintro { font-size: 14px; line-height: 1.45; word-break: keep-all; }
+.bch { min-height: 56px; padding: 7px 12px 7px 10px; } .bch:active { background: var(--t-reward); }
+.bch > .chk, .bch > .lockic, .bch > .bno { flex: none; width: 26px; height: 26px; }
+.bch > .chk.on::after { left: 7.5px; top: 3px; width: 6px; height: 12px; }
+.bch > .bno { display: grid; place-items: center; border-radius: 50%; background: var(--goldbtn); border: 1.5px solid var(--goldline); color: var(--btnink); font-size: 14px; }
+.bch > .lockic { padding: 4px; opacity: .55; }
+.bch > .cv { flex: none; font-size: 14.5px; } .bch > .cv img { width: 20px; height: 20px; }
+.bch.ready { border-color: var(--gold); background: var(--t-reward); animation: readyglow 1.8s ease-in-out infinite; }
+.bch.lock, .bch.wait { background: var(--off); border-color: var(--mute); box-shadow: none; } .bch.lock b, .bch.wait b { color: var(--dim); } .bch.lock > .cv, .bch.wait > .cv { opacity: .5; }
+/* 새 이야기가 있는 캐릭터 카드: 오른쪽 위 모서리 밖으로 빨간 점 (레벨 딱지를 가리지 않게) */
+.cc > .dot { top: -5px; right: -5px; z-index: 2; }
+/* 대화 창 (.story): 소환사는 얼굴 대신 소환 문양 · 이름은 청록, 잠깐 나오는 다른 캐릭터의 이름은 옅게 */
+.story.sum b { color: var(--teal2); } .story.sum img { padding: 9px; } .story.guest b { color: var(--dim); }
+/* 승리 한마디 (전투 결과 창): 살아남은 한 명의 얼굴 + 말풍선 한 줄 (24자까지 · 좁으면 두 줄) */
+.winsay { display: flex; align-items: center; justify-content: center; gap: 11px; }
+.winsay img { flex: none; width: 46px; height: 46px; object-fit: contain; filter: drop-shadow(0 2px 2px rgba(var(--dk), .35)); }
+.winsay q { position: relative; min-width: 0; padding: 6px 12px 7px; border-radius: 13px; background: var(--raised); border: 1.5px solid var(--line2); box-shadow: 0 2px 0 var(--shade); font-size: 14px; line-height: 1.35; text-align: left; word-break: keep-all; quotes: none; }
+.winsay q::before { content: ''; position: absolute; left: -6.5px; top: 50%; width: 10px; height: 10px; margin-top: -5px; background: var(--raised); border-left: 1.5px solid var(--line2); border-bottom: 1.5px solid var(--line2); transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) { .bch.ready { animation: none; } }
+html.calm .bch.ready { animation: none; }
+
 /* ───── HAPPY WORLD 공용 창 (shared/sound.js 의 소리 설정 · shared/ranking-dialog.js 의 랭킹) 을 이 게임 안에서만 크림 테마로 ─────
    두 창은 document 에 붙는 여느 DOM 이고 제 <style> 을 나중에 넣는다 → body 를 앞에 붙여 우선순위를 높인다. shared 는 고치지 않는다.
    소리 창은 var(--dim) · var(--ink) … 를 읽는데 이 게임의 --dim 은 글자색이라 가림막이 불투명해진다 → 여기서 다시 정한다 */

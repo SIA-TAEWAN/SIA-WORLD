@@ -6,8 +6,11 @@ import type { BU } from '../../../../supabase/functions/_shared/hsummon/battle.t
 import { ELEM_CSS, faceOf } from '../battle/looks';
 import './cutin.css';
 
-/** el (#cutin) 에 컷인을 그린다. ms = 떠 있는 시간 (배속으로 나눈 값): 그 뒤에 숨기는 것은 부른 쪽이 한다 */
-export function showCutin(el: HTMLElement, u: BU, name: string, ms: number): void {
+/**
+ * el (#cutin) 에 컷인을 그린다. ms = 떠 있는 시간 (배속으로 나눈 값): 그 뒤에 숨기는 것은 부른 쪽이 한다.
+ * say = 그 캐릭터의 한마디 (인연의 필살기 대사, 없으면 안 그린다): 스킬 이름 아래에 작은 말풍선으로. 이름표와 함께 움직일 뿐 시간을 늘리지 않는다
+ */
+export function showCutin(el: HTMLElement, u: BU, name: string, ms: number, say = ''): void {
   el.textContent = '';
   const box = document.createElement('div');
   box.className = 'ux' + (u.side ? ' foe' : '');
@@ -18,10 +21,11 @@ export function showCutin(el: HTMLElement, u: BU, name: string, ms: number): voi
   img.alt = '';
   img.src = faceOf(u.c, Math.min(u.st, 4));
   const plate = document.createElement('div');
-  plate.className = 'ux-name';
+  plate.className = 'ux-name' + (say ? ' says' : '');
   const b = document.createElement('b');
   b.textContent = name;
   plate.append(Object.assign(document.createElement('small'), { textContent: u.def.name }), b);
+  if (say) plate.append(Object.assign(document.createElement('q'), { className: 'ux-say', textContent: say }));
   for (const c of ['ux-flash', 'ux-wipe', 'ux-lines']) box.append(Object.assign(document.createElement('i'), { className: c }));
   box.append(img, plate);
   el.append(box);
