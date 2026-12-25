@@ -162,8 +162,9 @@ ok((await as(U, 'select public.claim_attendance() r')).siaGot === 0 && (await co
 // mission — 과일(미션 + 수박 팡) · 팡팡(game_missions) · 블록 · 엘리멘탈 나이츠 키우기. 모든 게임을 합친 하루 상한(150) 안에서 받는다
 const statsOf = async (fn: string, n: number) => Object.fromEntries(((await one(`select ${fn}->'stats' r`)) as string[]).map((k) => [k, n]));
 const mFruit = await one('select public._fruit_mission_add($1, $2, 2) r', [U, await statsOf('public._fruit_mission_const()', 999999)]);
-const mPang = await one(`select public._mission_add('pang', $1, $2) r`, [U, await statsOf(`public._mission_const('pang')`, 5)]);
-const mBlock = await one('select public._block_mission_add($1, $2) r', [U, await statsOf('public._block_mission_const()', 5)]);
+// 값은 그날 뽑힌 미션이 무엇이든 깨지게 넉넉히 준다 (작은 값이면 쉬운 미션이 안 뽑힌 날에는 0 이 된다 — 날짜에 따라 검사가 갈리면 안 된다)
+const mPang = await one(`select public._mission_add('pang', $1, $2) r`, [U, await statsOf(`public._mission_const('pang')`, 999999)]);
+const mBlock = await one('select public._block_mission_add($1, $2) r', [U, await statsOf('public._block_mission_const()', 999999)]);
 const fr = (await db.query('select coins, melon_coins from public.fruit_missions where user_id = $1 and day = public._daily_day()', [U])).rows[0] as Row;
 const cFruit = Number(fr.coins) + Number(fr.melon_coins);
 const cPang = Number(await one(`select coins r from public.game_missions where user_id = $1 and game = 'pang' and day = public._daily_day()`, [U]));
