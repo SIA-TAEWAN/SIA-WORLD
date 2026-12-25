@@ -7,7 +7,7 @@
  * 출력: server.ts 의 Reply. 규칙 · 동작이 거절하면 400 { error }, 로그인 안 됨 401, 닫힌 게임 400 'game closed', 서버 문제 5xx.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { ActError, act, rowFrom, type NewRow, type Row, type Store } from '../_shared/wall/server.ts';
+import { ActError, QUICK_CANDS, act, rowFrom, type NewRow, type Row, type Store } from '../_shared/wall/server.ts';
 import { RATING_START } from '../_shared/rating.ts';
 
 const CORS = {
@@ -46,8 +46,11 @@ function trim<T>(m: Map<string, T>) {
 }
 /** 판 안에서 쓰는 동작 — 게임이 닫혀도 하던 판은 끝까지 둘 수 있고, 열림 확인 왕복도 줄인다 */
 const IN_GAME = new Set(['state', 'move', 'timeout', 'leave']);
-// 빠른 대전은 찾는 동안 2초마다 quick 을 부른다: 열림 확인(wall_check)은 사람마다 이 시간에 한 번만 (닫은 뒤 이만큼은 더 찾을 수 있다)
-const OPEN_TTL_MS = 30_000;
+// 빠른 대전은 찾는 동안 2초마다 quick 을 부른다: 열림 확인(wall_check)은 사람마다 이 시간에 한 번만.
+// wall_check 가 거절하는 것은 둘이다 — 닫힌 게임 (닫은 뒤 이만큼은 더 찾고 짝이 될 수 있다: 닫기 직전에 시작한 판과 같다),
+// 캐릭터가 없는 사람 (그사이 지워졌어도 줄을 만들거나 남의 줄에 들어가지 못한다: wall_games.host · guest 가 profiles 를 가리킨다).
+// 끊긴 토큰은 위 TOKEN_TTL_MS 가 따로 막는다
+const OPEN_TTL_MS = 10_000;
 const openCache = new Map<string, number>();
 const UUID = /^[0-9a-f-]{36}$/;
 
@@ -79,10 +82,13 @@ function dbStore(clock: () => number): Store {
       fail('waiting', error);
       return (data ?? []).map(rowFrom);
     },
-    async quickWaiting(since) {
-      const { data, error } = await sb.from('wall_games').select('*').eq('status', 'waiting').eq('kind', 'pvp').is('guest', null)
-        .not('quick_at', 'is', null).gte('touched_at', new Date(since).toISOString())
-        .order('quick_at', { ascending: true }).order('id', { ascending: true }).limit(30);
+    async quickWaiting(live, user, before) {
+      if (!UUID.test(user)) return [];
+      // 내 줄은 빼고, 나보다 먼저(같은 때 포함) 찾기 시작한 줄만 읽는다 — 찾는 사람이 많아도 내가 고를 수 있는 줄이 잘려 나가지 않게
+      let q = sb.from('wall_games').select('*').eq('status', 'waiting').eq('kind', 'pvp').is('guest', null)
+        .not('quick_at', 'is', null).neq('host', user).gte('touched_at', new Date(live).toISOString());
+      if (before !== null) q = q.lte('quick_at', new Date(before).toISOString());
+      const { data, error } = await q.order('quick_at', { ascending: true }).order('id', { ascending: true }).limit(QUICK_CANDS);
       fail('quick waiting', error);
       return (data ?? []).map(rowFrom);
     },
@@ -181,9 +187,11 @@ Deno.serve(async (req) => {
     const action = typeof body?.action === 'string' ? body.action : '';
     const args = body?.args && typeof body.args === 'object' ? (body.args as Record<string, unknown>) : {};
 
-    // 열림 확인 (관리자는 닫혀도): 새 판 · 방에 들어가는 동작만. 판 안의 동작은 내 판인지만 server.ts 가 확인한다
+    // 열림 확인 (관리자는 닫혀도): 새 판 · 방에 들어가는 동작만. 판 안의 동작은 내 판인지만 server.ts 가 확인한다.
+    // 빠른 대전의 그만 찾기 · 쉬기 (quick { stop | rest }) 도 묻지 않는다: 내 찾는 줄을 닫기만 한다 (게임이 닫힌 뒤에도 줄은 닫을 수 있게)
     const openAt = action === 'quick' ? openCache.get(userId) : undefined;
-    if (!IN_GAME.has(action) && !(openAt !== undefined && t0 - openAt < OPEN_TTL_MS)) {
+    const closing = action === 'quick' && (args.stop === true || args.rest === true);
+    if (!IN_GAME.has(action) && !closing && !(openAt !== undefined && t0 - openAt < OPEN_TTL_MS)) {
       const { error: chkErr } = await sb.rpc('wall_check', { p_user: userId });
       if (chkErr) {
         openCache.delete(userId);

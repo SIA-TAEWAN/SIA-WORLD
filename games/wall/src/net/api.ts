@@ -15,6 +15,13 @@ const loc = typeof location === 'undefined' ? null : location;
 const params = new URLSearchParams(loc?.search ?? '');
 export const LOCAL_MODE =
   !!loc && params.get('local') === '1' && (import.meta.env.DEV || ['localhost', '127.0.0.1'].includes(loc.hostname));
+/** 테스트 모드의 ?short=1: 메모리 저장소도 서버처럼 시작 20초(SHORT_MS) 안에 끝난 판을 기록하지 않는다 */
+const LOCAL_SHORT = params.get('short') === '1';
+/**
+ * 시작하고 20초가 안 돼 끝난 판을 기록하지 않는가 (화면의 나가기 안내가 쓴다). 서버는 늘 그렇다 (wall_record).
+ * 테스트 모드는 ?short=1 을 붙였을 때만 — 기본은 바로 끝난 판도 기록한다 (판마다 20초를 기다리지 않고 결과 화면을 시험하게)
+ */
+export const SHORT_RULE = !LOCAL_MODE || LOCAL_SHORT;
 
 /** 서버가 거절한 까닭 (영어 글자 — 화면은 reasonText 로 한국어로) */
 export class ApiError extends Error {}
@@ -166,6 +173,7 @@ export function createSupabaseApi(sb: SupabaseClient, me: string): Api {
 /**
  * 테스트 모드의 봇 상대 (?bot=1): 내가 만든 방에 1초 뒤 들어오고 (빠른 대전을 찾으면 1초 뒤 짝이 되고),
  * 자기 차례면 0.7초 뒤 쉬움 AI 로 두고, 재대결을 받아 준다. ?botquit=<ms> 를 붙이면 판이 시작되고 그만큼 뒤에 나간다.
+ * 빠른 대전에서는 봇이 방장 자리일 수도 있다 (내가 오래 쉬다 돌아와 봇보다 늦게 찾기 시작한 셈이 되면 내가 봇의 줄에 들어간다) — 어느 자리든 둔다.
  * 1:1 화면(대기실 · 빠른 대전 · 상대 차례 · 결과 · 재대결)을 서버 없이 시험하는 용도. 내가 서버를 부를 때마다 한 걸음씩 움직인다.
  */
 async function botStep(store: Store & { rows: Map<string, Row> }, quitMs = 0) {
@@ -173,19 +181,23 @@ async function botStep(store: Store & { rows: Map<string, Row> }, quitMs = 0) {
   for (const r of [...store.rows.values()]) {
     try {
       if (r.kind !== 'pvp') continue;
+      /** 이 판에서 봇의 자리 (방장 0 · 손님 1 · 없으면 -1) */
+      const seat = r.host === 'bot' ? 0 : r.guest === 'bot' ? 1 : -1;
       // ?botquit=<ms>: 판이 시작되고 이만큼 지나면 봇이 나간다 ('상대가 나갔어요' 결과 화면을 시험)
-      if (quitMs > 0 && r.status === 'playing' && r.guest === 'bot' && r.started_at !== null && t - r.started_at > quitMs) {
+      if (quitMs > 0 && r.status === 'playing' && seat >= 0 && r.started_at !== null && t - r.started_at > quitMs) {
         await act(store, 'bot', 'leave', { id: r.id });
         continue;
       }
       // 빠른 대전을 찾는 줄에는 봇도 quick 으로 들어온다 (서버가 짝을 고른다 → 내가 다음에 부를 때 확인되어 판이 시작된다)
       if (r.status === 'waiting' && r.host === 'local' && !r.guest && r.quick_at !== null) {
         if (t - r.quick_at > 1000) await act(store, 'bot', 'quick');
-      } else if (r.status === 'waiting' && r.host === 'local' && !r.guest && t - r.touched_at > 1000) await act(store, 'bot', 'join', { id: r.id });
-      else if (r.status === 'playing' && r.guest === 'bot' && r.state && r.state.turn === 1 && r.deadline !== null && t > r.deadline - TURN_MS + 700) {
-        const m = decide(r.state, 1, 'easy', aiRng(r.state));
+      // 내가 봇의 찾는 줄에 들어갔다: 봇(방장)이 확인해야 판이 시작된다
+      } else if (r.status === 'waiting' && r.host === 'bot' && r.guest === 'local' && r.quick_at !== null) await act(store, 'bot', 'quick');
+      else if (r.status === 'waiting' && r.host === 'local' && !r.guest && t - r.touched_at > 1000) await act(store, 'bot', 'join', { id: r.id });
+      else if (r.status === 'playing' && seat >= 0 && r.state && r.state.turn === seat && r.deadline !== null && t > r.deadline - TURN_MS + 700) {
+        const m = decide(r.state, seat as 0 | 1, 'easy', aiRng(r.state));
         if (m) await act(store, 'bot', 'move', { id: r.id, ply: r.state.ply, move: m });
-      } else if (r.status === 'done' && r.guest === 'bot' && r.rematch.includes('local') && !r.rematch.includes('bot') && !r.next_id) {
+      } else if (r.status === 'done' && seat >= 0 && r.rematch.includes('local') && !r.rematch.includes('bot') && !r.next_id) {
         await act(store, 'bot', 'rematch', { id: r.id });
       }
     } catch { /* 봇은 실패해도 다음에 */ }
@@ -202,7 +214,12 @@ export function createLocalApi(name: string, keep: MissionKeep = browserKeep()):
     const { view } = addRun(MISSIONS, m, st);
     keep.save(m);
     return view;
-  });
+  }, LOCAL_SHORT);
+  // 개발 스크립트 · E2E 용: 메모리 저장소의 줄을 들여다본다 (화면에서 한 일이 '서버'에 어떻게 남았는지 — 찾는 줄이 닫혔는지 같은 것)
+  if (LOCAL_MODE) {
+    (window as unknown as { __wallRows?: unknown }).__wallRows = () =>
+      [...store.rows.values()].map((r) => ({ id: r.id, host: r.host, guest: r.guest, status: r.status, quick: r.quick_at !== null, touched: r.touched_at }));
+  }
   const bot = params.get('bot') === '1';
   const botQuit = Math.max(0, Number(params.get('botquit') ?? 0) || 0);
   /** 내가 둔 끝난 판 (다시 보기 목록 · 판 하나 읽기) */

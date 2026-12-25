@@ -10,8 +10,12 @@ import { test, expect, type Page } from '@playwright/test';
  *  - 상대가 나가면 결과 창에 실력 점수 줄(1000 → 1016 +16)과 [다른 상대 찾기] 단추가 나온다
  *  - ⚡ 다른 상대 찾기 → 다시 찾기 화면 → 그만 찾기 → 홈의 실력 점수가 바뀌어 있다
  *  - 찾다가 그만두면 홈으로 돌아온다 · 판에서 나가면 진 것으로 쳐서 점수가 내려간다 (1000 → 984)
+ *  - 탭이 가려지면 찾기를 쉰다: 서버의 내 줄이 죽은 줄이 되어 안 보는 사이에 판이 시작되지 않고, 돌아오면 같은 줄로 이어서 찾아 판이 시작된다
+ *  - 잠깐 쉬고 돌아오면 기다린 시간을 이어 세고, 오래 (1분) 쉬고 돌아오면 0초부터 다시 센다
+ *  - 20초 규칙을 켜면 (&short=1 — 서버는 늘 이렇다): 시작 20초 안에 나가면 기록 없이 끝난다고 알리고 전적 · 점수가 그대로다,
+ *    상대가 20초 안에 나가면 결과 창에 점수 줄 대신 까닭이 나온다
  * 짝짓기 · 점수 규칙 자체는 games/wall/tests/server.test.ts 와 games/wall/scripts/pg-check.ts 가 본다.
- * 테스트 모드의 기록에는 20초 규칙이 없어서 (SQL 에만 있다) 바로 끝난 판도 점수가 바뀐다.
+ * 테스트 모드의 기록은 기본으로 20초 규칙이 꺼져 있어서 바로 끝난 판도 점수가 바뀐다 (&short=1 이 켠다).
  */
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SITE = process.env.SITE_DIR ? path.resolve(process.env.SITE_DIR) : path.join(REPO, '_site');
@@ -27,6 +31,28 @@ async function open(page: Page, query: string) {
   await expect(page.locator('#quick')).toBeVisible();
   return errors;
 }
+
+/** 테스트 모드의 '서버'(메모리 저장소)에 남은 줄 */
+type StoreRow = { id: string; host: string; guest: string | null; status: string; quick: boolean; touched: number };
+const rows = (page: Page) => page.evaluate(() => (window as unknown as { __wallRows: () => StoreRow[] }).__wallRows());
+/** 내가 찾는 중인 줄 (내 줄이거나 내가 들어가 있는 줄) */
+const seeking = async (page: Page) => (await rows(page)).filter((r) => r.quick && r.status === 'waiting' && (r.host === 'local' || r.guest === 'local'));
+/** 탭 보임 / 가림을 흉내 낸다 (visibilitychange) — 바꾼 직후의 찾은 시간 글 (#qsec) 을 돌려준다 */
+const setHidden = (page: Page, hidden: boolean) => page.evaluate((h) => {
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+  document.dispatchEvent(new Event('visibilitychange'));
+  return document.querySelector('#qsec')?.textContent ?? '';
+}, hidden);
+/**
+ * 내 찾는 줄이 쉬는 중인가: 줄은 그대로 있고 (닫지 않는다) 상대도 없는데, 마지막으로 다녀간 때가 QUICK_STALE_MS (8초) 보다 전이다
+ * = 죽은 줄 — 아무도 들어오지 못한다. 살아 있으면 false
+ */
+const resting = async (page: Page) => {
+  const mine = await seeking(page);
+  const now = await page.evaluate(() => Date.now());
+  return mine.length === 1 && mine[0].host === 'local' && !mine[0].guest && now - mine[0].touched > 8000;
+};
 
 test.describe('시아벽바둑 빠른 대전', () => {
   test.skip(!built, '벽바둑 빌드가 _site 에 없어요 (games/wall 을 빌드하고 scripts/assemble-site.sh)');
@@ -87,10 +113,13 @@ test.describe('시아벽바둑 빠른 대전', () => {
     await page.click('#quick');
     await expect(page.locator('.screen.quick')).toBeVisible();
     await expect(page.locator('#coachGo')).toHaveCount(0);
-    // 봇이 들어오기 전에 그만둔다: 홈으로 돌아오고 하던 판이 없다
+    // 봇이 들어오기 전에 그만둔다: 홈으로 돌아오고 하던 판이 없다 — 서버의 내 줄도 닫혔다 (아무도 들어오지 못한다)
+    await expect.poll(async () => (await seeking(page)).length).toBe(1);
     await page.click('#out');
     await expect(page.locator('#quick')).toBeVisible();
     await expect(page.locator('.room-item.resume')).toHaveCount(0);
+    expect(await seeking(page)).toEqual([]);
+    expect((await rows(page)).map((r) => r.status)).toEqual(['cancelled']);
     await expect(page.locator('#qrate')).toHaveText('내 실력 점수 🥉 청동 1000');
 
     // 다시 찾아서 판이 시작되면 나간다 (나가기 안내에 점수 이야기가 있다)
@@ -105,6 +134,107 @@ test.describe('시아벽바둑 빠른 대전', () => {
     await expect(page.locator('#quick')).toBeVisible();
     await expect(page.locator('#qrate')).toHaveText('내 실력 점수 🪨 돌 984 · 1판');
     await expect(page.locator('.stat.lose b')).toHaveText('1');
+    expect(errors).toEqual([]);
+  });
+
+  test('탭이 가려지면 찾기를 쉰다: 안 보는 사이에는 판이 시작되지 않고, 돌아오면 같은 줄로 이어서 찾아 판이 시작된다', async ({ page }) => {
+    const errors = await open(page, 'bot=1');
+    await page.evaluate(() => localStorage.setItem('siawall:coached', '1'));
+    // 찾기를 누르자마자 가린다 (봇은 내 줄이 1초가 되어야 들어온다 — 그 전에 쉬게 한다).
+    // 보낸 첫 요청의 답이 쉬는 중에 와도 그 답이 만든 줄까지 쉬게 된다
+    await page.click('#quick');
+    const atHide = await setHidden(page, true);
+    await expect.poll(() => resting(page)).toBe(true);
+    const [row] = await seeking(page);
+    // 봇이 들어오고도 남을 시간 동안 가려 둔다: 화면은 그대로 (시계도 멈춘다), 판도 봇의 줄도 생기지 않는다
+    await page.waitForTimeout(3200);
+    await expect(page.locator('.screen.quick')).toBeVisible();
+    await expect(page.locator('#qsec')).toHaveText(atHide);
+    expect(await resting(page)).toBe(true);
+    expect((await rows(page)).map((r) => r.id)).toEqual([row.id]);
+    // 돌아왔다: 잠깐 쉰 것이라 기다린 시간을 이어 센다 (3초 넘게 쉬었다) → 같은 줄이 다시 살아나 봇과 짝이 되고 판이 시작된다
+    expect(Number.parseInt(await setHidden(page, false), 10)).toBeGreaterThanOrEqual(3);
+    await expect(page.locator('#qopp')).toHaveText('찾는 중…');
+    await expect(page.locator('.screen.game svg.board')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.tag.quick')).toBeVisible();
+    expect((await rows(page)).filter((r) => r.status === 'playing').map((r) => r.id)).toEqual([row.id]);
+    expect(errors).toEqual([]);
+  });
+
+  test('쉬는 동안 서버의 내 줄은 죽은 줄이다 · 잠깐 쉬고 돌아오면 이어서 세고, 오래 (1분) 쉬고 돌아오면 0초부터 다시 센다', async ({ page }) => {
+    // 시계를 손으로 돌린다 (설치한 뒤에도 시간은 그대로 흐르고, fastForward 가 건너뛴다)
+    await page.clock.install();
+    const errors = await open(page, '');
+    await page.evaluate(() => localStorage.setItem('siawall:coached', '1'));
+    const sec = page.locator('#qsec');
+    const note = page.locator('#qnote');
+    await page.click('#quick');
+    await expect.poll(async () => (await seeking(page)).length).toBe(1);
+    const [row] = await seeking(page);
+    expect(await resting(page)).toBe(false);
+    // 5초를 찾았다
+    await page.clock.fastForward(5000);
+    await expect(sec).toHaveText(/^[5-7]초$/);
+    // 가린다: 서버의 내 줄이 죽은 줄이 된다 (닫지는 않는다). 20초를 쉰다 — 화면의 시계는 그대로다
+    const atHide = await setHidden(page, true);
+    await expect.poll(() => resting(page)).toBe(true);
+    await page.clock.fastForward(20_000);
+    await expect(sec).toHaveText(atHide);
+    expect(await resting(page)).toBe(true);
+    // 돌아왔다 (QUICK_KEEP_MS 안): 기다린 시간을 이어 센다 — 25초쯤. 같은 줄이 다시 살아난다 (새 줄을 만들지 않는다)
+    expect(Number.parseInt(await setHidden(page, false), 10)).toBeGreaterThanOrEqual(25);
+    await expect.poll(() => resting(page)).toBe(false);
+    expect((await rows(page)).map((r) => [r.id, r.status])).toEqual([[row.id, 'waiting']]);
+    // 20초를 넘게 찾았으니 '찾는 사람이 적어요' 안내로 바뀐다
+    await expect(note).toContainText('지금은 찾는 사람이 적어요');
+    // 다시 가리고 1분을 쉰다 (QUICK_KEEP_MS 를 넘겼다) → 돌아오면 0초부터, 안내도 처음 글로
+    await setHidden(page, true);
+    await expect.poll(() => resting(page)).toBe(true);
+    await page.clock.fastForward(60_000);
+    expect(await setHidden(page, false)).toBe('0초');
+    await expect(note).toContainText('비슷한 실력의 상대를 찾고 있어요');
+    await expect.poll(() => resting(page)).toBe(false);
+    expect((await rows(page)).map((r) => [r.id, r.status])).toEqual([[row.id, 'waiting']]);
+    await expect(page.locator('.screen.quick')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('20초 규칙(&short=1): 시작 20초 안에 나가면 기록 없이 끝난다고 알리고, 전적 · 점수가 그대로다', async ({ page }) => {
+    const errors = await open(page, 'bot=1&short=1');
+    await page.evaluate(() => localStorage.setItem('siawall:coached', '1'));
+    await page.click('#quick');
+    await expect(page.locator('.screen.game svg.board')).toBeVisible({ timeout: 15_000 });
+    await page.click('#leave');
+    const what = page.locator('.sheet #leaveWhat');
+    await expect(what).toContainText('지금 나가면 기록 없이 끝나요');
+    await expect(what).toContainText('20초가 지나면 패배로 기록돼요 (실력 점수도 내려가요)');
+    await page.click('.sheet #yes');
+    // 홈: 진 판도, 점수 판도 없다
+    await expect(page.locator('#quick')).toBeVisible();
+    await expect(page.locator('#qrate')).toHaveText('내 실력 점수 🥉 청동 1000');
+    await expect(page.locator('.stat.lose b')).toHaveText('0');
+    expect(errors).toEqual([]);
+  });
+
+  test('20초 규칙(&short=1): 상대가 20초 안에 나가면 결과 창에 점수 줄 대신 까닭이 나온다', async ({ page }) => {
+    const errors = await open(page, 'bot=1&botquit=1500&short=1');
+    await page.evaluate(() => localStorage.setItem('siawall:coached', '1'));
+    await page.click('#quick');
+    await expect(page.locator('.screen.game svg.board')).toBeVisible({ timeout: 15_000 });
+    const result = page.locator('.result-wrap .result');
+    const can = page.locator('svg.board rect.cell.can').first();
+    await expect(can.or(result)).toBeVisible({ timeout: 10_000 });
+    if (!(await result.isVisible())) await can.click({ force: true });
+    await expect(result).toBeVisible({ timeout: 15_000 });
+    await expect(result.locator('.ribbon')).toHaveText('이겼어요!');
+    await expect(result.locator('#resRate .note')).toHaveText('20초 안에 끝난 판은 기록하지 않아요 (실력 점수도 그대로예요)');
+    await expect(result.locator('#resRate .rate')).toHaveCount(0);
+    await expect(result.locator('#requeue')).toBeVisible();
+    // 홈: 이긴 판도, 점수 판도 없다
+    await result.locator('#home').click();
+    await expect(page.locator('#quick')).toBeVisible();
+    await expect(page.locator('#qrate')).toHaveText('내 실력 점수 🥉 청동 1000');
+    await expect(page.locator('.stat.win b')).toHaveText('0');
     expect(errors).toEqual([]);
   });
 });

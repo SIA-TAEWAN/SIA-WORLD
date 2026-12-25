@@ -7,7 +7,9 @@
  * 시간 초과는 누가 판을 읽든(state · timeout) 마감이 지났으면 그때 대신 둔다.
  *
  * 빠른 대전 (quick): 찾는 사람마다 'waiting' 줄 하나 (quick_at = 찾기 시작한 때). 화면이 찾는 동안 quick 을 계속 부르고,
- * 부를 때마다 서버가 짝을 고른다 — 아래 quick 의 (가)~(마). 점수는 판이 끝난 뒤 wall_record 가 정한다 (여기는 고르기만).
+ * 부를 때마다 서버가 짝을 고른다 — 아래 quick 의 (가)~(마). quick { stop: true } 는 그만 찾기 (찾는 줄만 닫는다),
+ * quick { rest: true } 는 쉬기 (탭이 가려졌다 — 내 줄을 죽은 줄로 돌린다).
+ * 점수는 판이 끝난 뒤 wall_record 가 정한다 (여기는 고르기만).
  */
 import { decideMove, aiRng, LEVELS, type Level } from './ai.ts';
 import {
@@ -82,8 +84,11 @@ export interface Store {
   unrecorded?(user: string, before: number): Promise<string[]>;
   names(ids: string[]): Promise<Record<string, string>>;
   stats(user: string): Promise<Stats>;
-  /** 빠른 대전: 상대를 찾는 살아 있는 줄 (since 뒤로 방장이 다녀간 줄, 상대가 아직 없는 것) — 먼저 찾기 시작한 순 */
-  quickWaiting(since: number): Promise<Row[]>;
+  /**
+   * 빠른 대전: 내가 고를 수 있는 줄 — 상대를 찾는 살아 있는 남의 줄 (live 뒤로 방장이 다녀갔고 상대가 아직 없다),
+   * before 가 있으면 그때까지(같은 때 포함) 찾기 시작한 줄만. 먼저 찾기 시작한 순으로 QUICK_CANDS 개까지
+   */
+  quickWaiting(live: number, user: string, before: number | null): Promise<Row[]>;
   /** 실력 점수 (없는 사람은 빠진다 → 처음 점수로 본다) */
   ratings(ids: string[]): Promise<Record<string, number>>;
   /** 내가 차단했거나 나를 차단한 사람들 (빠른 대전에서 서로 만나지 않는다) */
@@ -103,10 +108,20 @@ export const REMATCH_MS = 60_000;
 export const GRACE_MS = 1_500;
 export const AI_LEVELS = LEVELS;
 export const PER_DAY = 30;
+/**
+ * 시작하고 이만큼이 안 돼 끝난 판은 기록하지 않는다 (전적 · 해피코인 · 실력 점수 — wall_record 의 '20 seconds').
+ * 규칙은 SQL 에 있다: 화면은 나가기 안내를 고를 때만 쓴다 (games/wall/scripts/pg-check.ts 가 두 쪽을 견준다)
+ */
+export const SHORT_MS = 20_000;
 /** 빠른 대전: 화면이 찾는 동안 quick 을 부르는 간격 */
 export const QUICK_POLL_MS = 2_000;
 /** 빠른 대전: 찾는 사람의 줄은 방장이 이만큼 안 다녀가면 죽은 줄이다 (화면은 찾는 동안 QUICK_POLL_MS 마다 부른다) */
 export const QUICK_STALE_MS = 8_000;
+/**
+ * 빠른 대전: 죽은 내 줄 (탭을 가렸다 · 닫았다 · 확인을 놓쳤다) 로 마지막으로 다녀간 뒤 이 안에 돌아오면 기다린 시간을 잇는다.
+ * 넘으면 찾기를 지금부터 다시 센다 — 어제 닫은 줄의 '기다린 시간'이 하루가 되지 않게
+ */
+export const QUICK_KEEP_MS = 60_000;
 /** 빠른 대전: 찾는 줄에 '다녀갔어요'를 적는 간격 (부를 때마다 저장하지 않게) */
 export const QUICK_TOUCH_MS = 3_000;
 /**
@@ -114,6 +129,8 @@ export const QUICK_TOUCH_MS = 3_000;
  * 탭을 닫고 떠난 사람의 줄에 들어가도 판이 시작되지 않게 — 시작하는 순간 두 기기가 모두 방금까지 살아 있었다
  */
 export const QUICK_CONFIRM_MS = 6_000;
+/** 빠른 대전: 한 번에 살펴보는 상대 후보 (먼저 찾기 시작한 순) */
+export const QUICK_CANDS = 100;
 /** 빠른 대전의 옵션은 늘 같다 (점수가 걸린 판) */
 export const QUICK_OPTS: Options = { breaker: false, first: 'random' };
 /**
@@ -143,6 +160,8 @@ export interface View {
   /** 빠른 대전 판인가 · 그 판의 점수 결과 (기록 전 · 빠른 대전이 아니면 null) */
   quick: boolean;
   rated: Rated | null;
+  /** 판이 시작한 때 (서버 시각, 시작 전이면 null) — 화면이 나가기 안내를 고를 때 쓴다 (SHORT_MS) */
+  started: number | null;
 }
 
 export interface Reply {
@@ -256,7 +275,7 @@ async function view(store: Store, r: Row, user: string): Promise<View> {
   return {
     id: r.id, kind: r.kind, level: r.level, host: r.host, guest: r.guest, opts: r.opts, status: r.status, state: r.state,
     version: r.version, deadline: r.deadline, rematch: r.rematch, next_id: r.next_id, seat, names,
-    quick: r.quick_at !== null, rated: r.rated ?? null,
+    quick: r.quick_at !== null, rated: r.rated ?? null, started: r.started_at,
   };
 }
 
@@ -283,6 +302,14 @@ async function closeOld(store: Store, user: string, keep: string | null): Promis
       if ((r.status as Row['status']) === 'done') await recordRow(store, r);
     }
   }
+}
+
+/** 빠른 대전을 찾는 사람의 줄 (since = 찾기 시작한 때) */
+function quickRow(user: string, t: number, since = t): NewRow {
+  return {
+    kind: 'pvp', level: null, host: user, guest: null, opts: { ...QUICK_OPTS }, status: 'waiting', state: null,
+    deadline: null, started_at: null, done_at: null, touched_at: t, rematch: [], next_id: null, quick_at: since,
+  };
 }
 
 function freshAi(store: Store, user: string, level: Level, opts: Options): NewRow {
@@ -354,6 +381,25 @@ async function once(store: Store, user: string, action: string, a: Record<string
       // (가) 내 빠른 대전 판이 이미 시작됐다 (들어간 줄의 방장이 확인했다 · 하던 판으로 돌아왔다) → 그 판으로
       const going = mine.find((r) => r.quick_at !== null && r.status === 'playing');
       if (going) return reply(going);
+      // 그만 찾기 (stop — 화면의 [그만 찾기]) · 쉬기 (rest — 탭이 가려졌다). 어느 쪽이든 이미 시작된 판은 건드리지 않는다
+      //   (바로 위에서 그 판을 돌려준다 — 나갈지는 화면이 정한다). 방 · AI 판도 그대로 둔다.
+      //   stop: 내 찾는 줄을 닫고, 들어가 있던 줄에서 나온다.
+      //   rest: 내 줄을 죽은 줄로 돌린다 — 안 보는 사이에 아무도 못 들어온다. QUICK_KEEP_MS 안에 돌아와 부르면 기다린 시간을 이어 다시 살아난다.
+      //         들어가 있던 줄에서는 나온다 (방장이 확인해 판이 시작되지 않게). 상대가 들어와 있는 내 줄은 그대로 둔다
+      //         (내가 확인하지 않으면 판은 시작되지 않는다: 곧 돌아와 부르면 시작하고, 아니면 상대가 마감 뒤 나가며 죽은 줄로 돌린다)
+      if (a.stop === true || a.rest === true) {
+        for (const r of mine) {
+          if (r.quick_at === null || r.status !== 'waiting') continue;
+          let next: Row;
+          if (r.host !== user) next = { ...r, guest: null, deadline: null };
+          else if (a.stop === true) next = { ...r, status: 'cancelled' };
+          // 이미 죽은 줄은 다시 적지 않는다 (쉬기를 여러 번 불러도 '마지막으로 다녀간 때'가 늦춰지지 않는다)
+          else if (r.guest || t - r.touched_at > QUICK_STALE_MS) continue;
+          else next = { ...r, touched_at: t - QUICK_STALE_MS - 1 };
+          if (!(await store.save(next, r.version))) return 'conflict';
+        }
+        return { now: t };
+      }
       const own = mine.find((r) => r.quick_at !== null && r.status === 'waiting' && r.host === user) ?? null;
       const joined = mine.find((r) => r.quick_at !== null && r.status === 'waiting' && r.guest === user) ?? null;
       const cur = joined ?? own;
@@ -361,13 +407,23 @@ async function once(store: Store, user: string, action: string, a: Record<string
       if (mine.some((r) => r.id !== cur?.id)) await closeOld(store, user, cur?.id ?? null);
       const seeking = (id: string, matched: boolean): Reply => ({ now: t, quick: { matched, id } });
 
-      // (나) 남의 줄에 들어가 방장의 확인을 기다리는 중. 마감이 지났으면 (방장이 떠났다) 그 줄에서 나와 처음부터 다시 찾는다.
-      //      그 줄은 죽은 줄로 돌려놓는다 (touched_at 0) — 아니면 나나 다른 사람이 같은 줄에 또 들어가 또 기다린다. 방장이 돌아와 부르면 다시 살아난다
+      // (나) 남의 줄에 들어가 방장의 확인을 기다리는 중. 마감이 지났으면 (방장이 떠났다) 그 줄에서 나와 다시 찾는다.
+      //      그 줄은 죽은 줄로 돌려놓는다 (touched_at 을 QUICK_STALE_MS 보다 조금 더 전으로) — 아니면 나나 다른 사람이 같은 줄에 또 들어가 또 기다린다.
+      //      방장이 돌아와 부르면 다시 살아난다.
+      //      내 새 줄은 그 줄의 찾기 시작 시각을 잇는다: 짝이 될 때 쓴 '기다린 시간'(둘 중 오래 기다린 쪽 = 방장)을 그대로 —
+      //      지금부터 다시 세면 떠난 방장 때문에 내 차례와 넓어진 점수 폭을 잃는다
       if (joined) {
         if (joined.deadline !== null && t <= joined.deadline) return seeking(joined.id, true);
-        await store.save({ ...joined, guest: null, deadline: null, touched_at: 0 }, joined.version);
+        if (await store.save({ ...joined, guest: null, deadline: null, touched_at: t - QUICK_STALE_MS - 1 }, joined.version)) {
+          await store.insert(quickRow(user, t, joined.quick_at ?? t));
+        }
         return 'conflict';
       }
+
+      // 오래 부르지 않은 내 줄 (탭을 닫았다 · 오래 가려 두었다) 로 돌아왔으면 찾기를 지금부터 다시 센다 (QUICK_KEEP_MS 안이면 잇는다).
+      //   그대로 두면 어제 닫은 줄의 '기다린 시간'이 하루가 되어 점수 차가 아무리 커도 짝이 되고,
+      //   나보다 먼저 온 사람이 없으니 나는 아무도 고르지 못한다 (남이 골라 주기만 기다린다)
+      const since = own && t - own.touched_at <= QUICK_KEEP_MS ? own.quick_at! : t;
 
       // (다) 내 줄에 상대가 들어왔다: 제때면 판을 시작한다 (시작하는 순간 두 기기가 모두 방금까지 살아 있었다),
       //      늦었으면 (내가 한동안 부르지 않았다 — 상대는 기다리다 떠났다) 내보내고 계속 찾는다
@@ -380,19 +436,19 @@ async function once(store: Store, user: string, action: string, a: Record<string
           if (!(await store.save(r, own.version))) return 'conflict';
           return reply({ ...r, version: own.version + 1 });
         }
-        if (!(await store.save({ ...own, guest: null, deadline: null, touched_at: t }, own.version))) return 'conflict';
+        if (!(await store.save({ ...own, guest: null, deadline: null, touched_at: t, quick_at: since }, own.version))) return 'conflict';
         return seeking(own.id, false);
       }
 
       // (라) 고를 상대: 나보다 먼저 찾기 시작한 사람의 살아 있는 줄. 늦게 온 쪽만 고른다 — 둘이 서로의 줄에 동시에 들어가 엇갈리지 않게
-      const older = (r: Row) => !own || r.quick_at! < own.quick_at! || (r.quick_at === own.quick_at && r.id < own.id);
-      const cands = (await store.quickWaiting(t - QUICK_STALE_MS))
+      const older = (r: Row) => !own || r.quick_at! < since || (r.quick_at === since && r.id < own.id);
+      const cands = (await store.quickWaiting(t - QUICK_STALE_MS, user, own ? since : null))
         .filter((r) => r.quick_at !== null && r.status === 'waiting' && r.host !== user && !r.guest && older(r));
       let pick: Row | null = null;
       if (cands.length) {
         const [ratings, blocked] = await Promise.all([store.ratings([user, ...cands.map((r) => r.host)]), store.blockedWith(user)]);
         const myRating = ratings[user] ?? RATING_START;
-        const waited = own ? t - own.quick_at! : 0;
+        const waited = t - since;
         let gap = Infinity;
         for (const r of cands) {
           // 차단한 · 나를 차단한 사람과는 만나지 않는다
@@ -408,21 +464,23 @@ async function once(store: Store, user: string, action: string, a: Record<string
         }
       }
       if (pick) {
-        // 내 줄을 먼저 닫는다 (그사이 누가 내 줄에 들어왔으면 그쪽이 먼저다 → 다시 돈다)
+        // 내 줄을 먼저 닫는다 (그사이 누가 내 줄에 들어왔으면 그쪽이 먼저다 → 다시 돈다). 닫아 둔 동안에는 아무도 내 줄에 못 들어온다 — 두 줄에 한꺼번에 짝이 되지 않는다
         if (own && !(await store.save({ ...own, status: 'cancelled' }, own.version))) return 'conflict';
-        if (!(await store.save({ ...pick, guest: user, deadline: t + QUICK_CONFIRM_MS }, pick.version))) return 'conflict';
+        if (!(await store.save({ ...pick, guest: user, deadline: t + QUICK_CONFIRM_MS }, pick.version))) {
+          // 고른 줄을 놓쳤다 (다른 사람이 먼저 들어갔다 · 방장이 방금 '다녀갔어요'를 적었다): 닫았던 내 줄을 되살린다 —
+          //   새 줄로 시작하면 기다린 시간이 0 이 되어 차례와 넓어진 점수 폭을 잃는다 (되살리지 못하면 새 줄로 시작한다)
+          if (own) await store.save({ ...own, touched_at: t, quick_at: since }, own.version + 1);
+          return 'conflict';
+        }
         return seeking(pick.id, true);
       }
 
       // (마) 아직 없다: 내 줄을 만들거나, 다녀갔다고 적는다 (화면이 찾는 동안 계속 부른다 — 안 부르면 QUICK_STALE_MS 뒤에 죽은 줄이 된다)
       if (!own) {
-        const r = await store.insert({
-          kind: 'pvp', level: null, host: user, guest: null, opts: { ...QUICK_OPTS }, status: 'waiting', state: null,
-          deadline: null, started_at: null, done_at: null, touched_at: t, rematch: [], next_id: null, quick_at: t,
-        });
+        const r = await store.insert(quickRow(user, t));
         return seeking(r.id, false);
       }
-      if (t - own.touched_at >= QUICK_TOUCH_MS && !(await store.save({ ...own, touched_at: t }, own.version))) return 'conflict';
+      if (t - own.touched_at >= QUICK_TOUCH_MS && !(await store.save({ ...own, touched_at: t, quick_at: since }, own.version))) return 'conflict';
       return seeking(own.id, false);
     }
     case 'join': {
@@ -594,11 +652,12 @@ export function rowFrom(d: Record<string, unknown>): Row {
 }
 
 /**
- * 메모리 Store (테스트 모드 · vitest). record 는 전적만 센다.
+ * 메모리 Store (테스트 모드 · vitest). record 는 전적 · 실력 점수만 센다 (해피코인 없음).
+ * shortRule = 서버처럼 시작 SHORT_MS 안에 끝난 판을 기록하지 않는다 (기본은 끔 — 테스트 모드의 ?short=1 이 켠다).
  * mission = 하루 미션 (테스트 모드가 기기에 저장 — 기록한 판에서 끝까지 남은 사람마다 부르고, 돌려준 값을 record.missions[사람] 에)
  */
 export function memoryStore(clock: () => number = () => Date.now(), names: Record<string, string> = {},
-  mission?: (user: string, stats: MissionStats) => unknown): Store & { rows: Map<string, Row>; recs: Map<string, Stats>; blocks: Set<string> } {
+  mission?: (user: string, stats: MissionStats) => unknown, shortRule = false): Store & { rows: Map<string, Row>; recs: Map<string, Stats>; blocks: Set<string> } {
   const rows = new Map<string, Row>();
   const recs = new Map<string, Stats>();
   /** 차단: '<누가>><누구를>' (테스트가 넣는다) */
@@ -640,6 +699,12 @@ export function memoryStore(clock: () => number = () => Date.now(), names: Recor
       r.recorded = true;
       const res = r?.state?.result;
       const quick = r.kind === 'pvp' && r.quick_at !== null;
+      // 시작하고 SHORT_MS 가 안 돼 끝난 판은 기록하지 않는다 — 서버(wall_record)는 늘 이렇고, 여기서는 shortRule 을 켰을 때만
+      //   (끄면 바로 끝난 판도 기록한다: 테스트가 판마다 20초를 기다리지 않게)
+      if (shortRule && res && r.started_at !== null && (r.done_at ?? clock()) - r.started_at < SHORT_MS) {
+        if (quick) r.rated = { skip: 'short' };
+        return { status: 'short', ...(quick ? { rated: r.rated } : {}) };
+      }
       if (!r || !res || res.winner === null) {
         // 빠른 대전 판이 무승부면 까닭을 판에 적는다 (서버의 wall_record 와 같다)
         if (!quick || !res) return { status: 'none' };
@@ -687,10 +752,12 @@ export function memoryStore(clock: () => number = () => Date.now(), names: Recor
     async stats(user) {
       return { ...statOf(user) };
     },
-    async quickWaiting(since) {
+    async quickWaiting(live, user, before) {
       return [...rows.values()]
-        .filter((r) => r.quick_at !== null && r.status === 'waiting' && !r.guest && r.touched_at >= since)
+        .filter((r) => r.quick_at !== null && r.status === 'waiting' && !r.guest && r.host !== user && r.touched_at >= live
+          && (before === null || r.quick_at <= before))
         .sort((a, b) => a.quick_at! - b.quick_at! || (a.id < b.id ? -1 : 1))
+        .slice(0, QUICK_CANDS)
         .map(copy);
     },
     async ratings(ids) {

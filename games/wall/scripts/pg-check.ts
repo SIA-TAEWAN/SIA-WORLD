@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { RATED_PAIR_DAY, RATING_K, RATING_START, RATING_TIERS, ratedAfter, ratingGain, tierOf } from '../../../supabase/functions/_shared/rating.ts';
+import { SHORT_MS } from '../../../supabase/functions/_shared/wall/server.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2).filter((a) => a !== '--');
@@ -124,6 +125,14 @@ ok((await stats(b)).wins === 1 && (await stats(a)).losses === 1, '나간 사람(
 ok((await coins(a)) === 0 && (await coins(b)) === 1, '나간 사람은 해피코인 없음');
 ok((await rec(await finished('pvp', null, b, result(null)))).status === 'draw', '무승부는 기록 없음');
 ok((await rec(await finished('pvp', null, b, result(0), 10))).status === 'short', '20초 안에 끝난 판은 기록 없음');
+// 경계 = 화면의 SHORT_MS (나가기 안내가 이 숫자로 '기록 없이 끝나요'를 고른다): 1ms 모자라면 기록 없음, 딱 그만큼이면 기록
+{
+  const w0 = (await stats(a)).wins;
+  ok((await rec(await finished('pvp', null, b, result(0), (SHORT_MS - 1) / 1000))).status === 'short' && (await stats(a)).wins === w0,
+    `시작 ${SHORT_MS - 1}ms 에 끝난 판은 기록 없음 (SHORT_MS = SQL 의 20초)`);
+  ok((await rec(await finished('pvp', null, b, result(0), SHORT_MS / 1000))).status === 'done' && (await stats(a)).wins === w0 + 1,
+    `시작 ${SHORT_MS}ms 에 끝난 판은 기록`);
+}
 ok((await rec(await finished('ai', 'easy', null, result(0)))).status === 'easy', 'AI 쉬움은 기록 없음');
 const before = await stats(a);
 const ai1 = await rec(await finished('ai', 'hard', null, result(0)));

@@ -7,9 +7,9 @@ import type { Reply, View } from '../../../../supabase/functions/_shared/wall/se
 import {
   TURN_MS, breakable, clone, freeSides, play, reach, territory, type FirstOpt, type Move, type Options, type Seat, type State,
 } from '../../../../supabase/functions/_shared/wall/rules.ts';
-import { PER_DAY, QUICK_POLL_MS } from '../../../../supabase/functions/_shared/wall/server.ts';
+import { PER_DAY, QUICK_KEEP_MS, QUICK_POLL_MS, QUICK_STALE_MS, SHORT_MS } from '../../../../supabase/functions/_shared/wall/server.ts';
 import { RATED_PAIR_DAY, tierOf, tierText } from '../../../../supabase/functions/_shared/rating.ts';
-import { ApiError, LOCAL_MODE, reasonText, recordMissions, type Api } from '../net/api';
+import { ApiError, LOCAL_MODE, SHORT_RULE, reasonText, recordMissions, type Api } from '../net/api';
 import { createMissionWatch, missionView, rowText, type MissionRow, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
 import { MISSIONS, type MissionStats } from '../../../../supabase/functions/_shared/wall/missions.ts';
 import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
@@ -460,7 +460,8 @@ function replaySheet(tab0: ReplayTab = 'mine') {
 
 // ---------------- 빠른 대전 (상대 찾기) ----------------
 // 찾는 동안 QUICK_POLL_MS 마다 서버(quick)를 부른다. 짝은 서버가 고르고, 판이 시작되면 답에 판이 실려 온다.
-// 탭이 가려지면 부르지 않는다 — 내 줄이 곧 죽은 줄이 되어, 안 보는 사이에 판이 시작되지 않는다.
+// 탭이 가려지면 (다른 앱 · 화면 잠금 · 탭 닫기) 찾기를 쉰다: 서버의 내 줄을 바로 쉬게 해서 (quick { rest }), 안 보는 사이에 짝이 되어
+// 판이 시작되지 않게 한다. 다시 보이면 이어서 찾는다 — 오래 쉬었으면 (QUICK_KEEP_MS) 서버가 기다린 시간을 처음부터 다시 센다.
 
 /** 이만큼 찾아도 없으면 그만 찾는다 (찾는 사람이 없는 시간에 화면만 켜 두지 않게) */
 const QUICK_GIVE_UP_MS = 180_000;
@@ -471,18 +472,23 @@ const RATE_WAIT_MS = 20_000;
 
 function showQuick() {
   sfx('click');
-  const began = Date.now();
+  /** 찾기를 시작한 때 (오래 쉬었다 돌아오면 다시 센다 — 서버도 그때부터 다시 센다) */
+  let began = Date.now();
   let closed = false;
+  /** 탭이 가려져 찾기를 쉬는 중 (서버의 내 줄도 쉰다) · 쉬기 시작한 때 */
+  let resting = false;
+  let restedAt = 0;
   /** 보낸 quick 의 답을 기다리는 중 (그만 찾기는 이것이 끝난 뒤에 줄을 닫는다) */
   let flight: Promise<void> | null = null;
-  /** 내가 있는 줄 (내 줄이거나 들어간 상대의 줄) — 알림 채널 · 그만 찾기에 쓴다 */
+  /** 내가 있는 줄 (내 줄이거나 들어간 상대의 줄) — 알림 채널 이름 */
   let rowId = '';
   let unlisten = () => undefined as void;
+  const NOTE = '비슷한 실력의 상대를 찾고 있어요. 찾으면 바로 시작해요!';
   setScreen(`<div class="screen quick">
     <header class="top"><button class="btn small" id="out">← 그만 찾기</button><span class="me">⚡ 빠른 대전</span><span></span></header>
     <div class="panel players"><div class="slot mine">${avatar(MY_FACE, 'mine', 'big')}<b data-nobrand>${esc(user.nickname)}</b><small>나</small></div>
       <div class="vs">VS</div><div class="slot theirs wait"><span class="ava big empty">?</span><b id="qopp">찾는 중…</b><small id="qsec">0초</small></div></div>
-    <p class="note" id="qnote" aria-live="polite">비슷한 실력의 상대를 찾고 있어요. 찾으면 바로 시작해요!</p>
+    <p class="note" id="qnote" aria-live="polite">${NOTE}</p>
     <div class="panel"><h3>빠른 대전은</h3><ul class="rules">
       <li>이기면 <b>실력 점수</b>가 오르고 지면 내려가요.</li>
       <li>선은 무작위로 정하고, 벽 부수기는 없어요.</li>
@@ -495,6 +501,8 @@ function showQuick() {
     clearInterval(clock);
     unlisten();
     document.removeEventListener('visibilitychange', onVis);
+    window.removeEventListener('pagehide', rest);
+    window.removeEventListener('pageshow', onVis);
   });
   const listenTo = (id: string) => {
     if (!id || id === rowId) return;
@@ -506,13 +514,12 @@ function showQuick() {
   const once = async () => {
     try {
       const r = await api.act('quick');
-      const id = r.game?.id ?? r.quick?.id ?? '';
-      if (closed) {
-        // 그만 찾기를 누른 뒤에 온 답: 화면은 그대로 두고, 닫을 줄만 기억한다
-        if (id) rowId = id;
-        return;
-      }
+      // 그만 찾기를 누른 뒤에 온 답: 화면은 그대로 둔다 (stop 이 서버에 다시 물어 정리한다)
+      if (closed) return;
+      // 쉬는 중에 온 답 (가려지기 직전에 보낸 것): 그 답이 살려 놓은 줄도 다시 쉬게 한다
+      if (resting) return rest();
       if (r.game) {
+        const id = r.game.id;
         rowId = id;
         sfx('turn');
         // 판을 시작한 쪽(방장)이 상대에게 바로 알린다 (상대는 알림을 받고 다시 불러 판에 들어온다). 오래 붙잡지는 않는다
@@ -535,15 +542,36 @@ function showQuick() {
     }
   };
   const poll = () => {
-    if (closed || flight || document.hidden) return;
+    if (closed || resting || flight || document.hidden) return;
     flight = once().finally(() => (flight = null));
   };
-  /** 그만 찾는다: 보낸 것이 끝나기를 기다렸다가 내 줄을 닫는다 (그사이 판이 시작됐으면 그 판에서 나간다 — 20초 안이라 기록은 없다) */
+  /**
+   * 찾기를 쉰다 (탭이 가려졌다 · 닫힌다): 서버의 내 줄을 쉬게 한다 — 아무도 내 줄에 못 들어오고, 들어가 있던 줄에서는 나온다.
+   * 이미 시작된 판은 그대로 둔다 (돌아오면 그 판으로 들어간다). 여러 번 불러도 된다
+   */
+  const rest = () => {
+    if (closed) return;
+    if (!resting) restedAt = Date.now();
+    resting = true;
+    rowId = '';
+    unlisten();
+    unlisten = () => undefined;
+    void api.act('quick', { rest: true }).catch(() => undefined);
+  };
+  /**
+   * 그만 찾는다: 보낸 것이 끝나기를 기다렸다가 서버의 내 줄을 닫는다. 그사이 판이 시작됐으면 그 판에서 나간다
+   * (방금 시작된 판이라 기록은 없다 — SHORT_MS). 전부터 두던 판이 있었으면 (답이 오기 전에 눌렀다) 그 판으로 간다
+   */
   const stop = async (msg?: string) => {
     if (closed) return;
     closed = true;
     await flight?.catch(() => undefined);
-    if (rowId) await api.act('leave', { id: rowId }).catch(() => undefined);
+    const r = await api.act('quick', { stop: true }).catch(() => null);
+    if (r?.game?.status === 'playing') {
+      // 넉넉히 SHORT_MS 의 절반 안: 나가기가 서버에 닿을 때까지도 기록 없는 판이게
+      if (r.game.started === null || r.now - r.game.started >= SHORT_MS / 2) return enter(r);
+      await api.act('leave', { id: r.game.id }).catch(() => undefined);
+    }
     void showHome();
     if (msg) toast(msg);
   };
@@ -551,10 +579,30 @@ function showQuick() {
     $<HTMLButtonElement>('#out').disabled = true;
     void stop();
   });
-  const onVis = () => document.visibilityState === 'visible' && poll();
+  const onVis = () => {
+    if (document.visibilityState !== 'visible') return rest();
+    if (closed) return;
+    if (resting) {
+      // 돌아왔다: 이어서 찾는다. 오래 쉬었으면 서버가 기다린 시간을 지금부터 다시 센다 (QUICK_KEEP_MS — 서버는 마지막으로 다녀간 때부터,
+      //   화면은 가려진 때부터 재서 QUICK_STALE_MS 만큼 일찍 잡는다) → 화면의 시계도 0초부터
+      resting = false;
+      if (Date.now() - restedAt > QUICK_KEEP_MS - QUICK_STALE_MS) {
+        began = Date.now();
+        $('#qnote').textContent = NOTE;
+      }
+      $('#qsec').textContent = `${Math.floor((Date.now() - began) / 1000)}초`;
+      $('#qopp').textContent = '찾는 중…';
+    }
+    poll();
+  };
   document.addEventListener('visibilitychange', onVis);
+  window.addEventListener('pagehide', rest);
+  // 뒤로 가기로 되살아난 화면 (bfcache): 보임 알림이 안 오는 브라우저에서도 이어서 찾게
+  window.addEventListener('pageshow', onVis);
   const timer = setInterval(poll, QUICK_POLL_MS);
   const clock = setInterval(() => {
+    // 쉬는 동안에는 화면을 그대로 둔다 (돌아오면 이어서 센다)
+    if (resting) return;
     const ms = Date.now() - began;
     $('#qsec').textContent = `${Math.floor(ms / 1000)}초`;
     if (ms > QUICK_HINT_MS) $('#qnote').textContent = '지금은 찾는 사람이 적어요. 조금 더 기다리거나 AI 대전 · 방 만들기를 해 보세요';
@@ -1151,7 +1199,13 @@ function showGame(g0: View, record0: Record<string, unknown> | null, quiet = fal
   $('#leave').addEventListener('click', () => {
     if (g.status !== 'playing') return void leaveTo();
     const recorded = g.kind === 'pvp' || g.level !== 'easy';
-    const w = sheet(`<h2>나갈까요?</h2><p>${recorded ? `지금 나가면 <b>패배</b>로 기록돼요${g.quick ? ' (실력 점수도 내려가요)' : ''}.` : '쉬움은 기록하지 않아요.'}</p>
+    // 시작하고 SHORT_MS 가 안 된 판은 기록하지 않는다 (wall_record) — 그때 나가면 패배도, 실력 점수 변화도 없다
+    const early = SHORT_RULE && g.started !== null && api.now() - g.started < SHORT_MS;
+    const lose = `<b>패배</b>로 기록돼요${g.quick ? ' (실력 점수도 내려가요)' : ''}`;
+    const what = !recorded ? '쉬움은 기록하지 않아요.'
+      : early ? `시작한 지 ${SHORT_MS / 1000}초가 안 돼서 지금 나가면 기록 없이 끝나요. ${SHORT_MS / 1000}초가 지나면 ${lose}.`
+      : `지금 나가면 ${lose}.`;
+    const w = sheet(`<h2>나갈까요?</h2><p id="leaveWhat">${what}</p>
       <div class="row"><button class="btn" id="no">계속 하기</button><button class="btn danger" id="yes">나가기</button></div>`);
     $('#no', w).addEventListener('click', () => w.remove());
     $('#yes', w).addEventListener('click', () => void leaveTo());
@@ -1192,7 +1246,8 @@ function showGame(g0: View, record0: Record<string, unknown> | null, quiet = fal
       const mine = g.rated?.by?.[g.seat];
       if (mine) {
         const d = mine[1] - mine[0];
-        return `<p class="rate ${d >= 0 ? 'up' : 'down'}">⚡ 실력 점수 ${mine[0]} → <b>${mine[1]}</b> <em>${d >= 0 ? '+' : ''}${d}</em> <small>${esc(tierOf(mine[1]).name)}</small></p>`;
+        // 그대로면 (0점에서 진 판) 오른 것도 내린 것도 아니다
+        return `<p class="rate ${d > 0 ? 'up' : d < 0 ? 'down' : 'same'}">⚡ 실력 점수 ${mine[0]} → <b>${mine[1]}</b> <em>${d > 0 ? '+' : d < 0 ? '' : '±'}${d}</em> <small>${esc(tierOf(mine[1]).name)}</small></p>`;
       }
       const skip = g.rated?.skip;
       const why = skip === 'short' ? '20초 안에 끝난 판은 기록하지 않아요 (실력 점수도 그대로예요)'
