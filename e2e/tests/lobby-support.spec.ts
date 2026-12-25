@@ -616,7 +616,7 @@ for (const [w, hgt] of VIEWS) {
     const dlg = blockDlg(page);
     await expect(dlg).toBeVisible();
     const hint = dlg.locator('.sp-hint');
-    await expect(dlg).toContainText('차단한 사람은 로비의 접속 중 목록 · 받은 도전장 · 친구 소식에서 보이지 않고, 서로 도전장을 보낼 수 없어요. 상대방에게 따로 알리지는 않아요.');
+    await expect(dlg).toContainText('차단한 사람은 로비의 접속 중 목록 · 받은 도전장 · 친구 소식 · 탱크 채팅에서 보이지 않고, 서로 도전장을 보낼 수 없어요. 상대방에게 따로 알리지는 않아요.');
     await expect(dlg).toContainText('차단한 사람 2 / 100명');
     await expect(dlg.locator('.sp-blocked')).toHaveCount(2);
     await expect(dlg.locator('.sp-blocked .sp-who').first()).toHaveText('나쁜이');
@@ -732,7 +732,7 @@ for (const [w, hgt] of VIEWS) {
       for (let i = 0; i < 400 && btn().textContent !== '한 번 더'; i++) await new Promise((r) => setTimeout(r, 5));
       btn().click();
     });
-    await expect(headHint).toHaveText('차단하면 로비의 접속 중 목록 · 받은 도전장 · 친구 소식에서 이 사람이 보이지 않고, 서로 도전장을 보낼 수 없어요. 한 번 더 누르면 차단해요');
+    await expect(headHint).toHaveText('차단하면 로비의 접속 중 목록 · 받은 도전장 · 친구 소식 · 탱크 채팅에서 이 사람이 보이지 않고, 서로 도전장을 보낼 수 없어요. 한 번 더 누르면 차단해요');
     await expect(block).toHaveText('한 번 더');
     await page.waitForTimeout(150);
     expect(callsOf(f, 'block_user'), '두 번 두드리기 · 안내 직후의 누름으로는 차단되지 않는다').toEqual([]);

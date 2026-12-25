@@ -3411,3 +3411,38 @@ a.btn { text-decoration: none; text-align: center; }
     padding-bottom: 8px;
   }
 }
+
+/* ---------- 차단 (HAPPY WORLD 공용 목록) ----------
+   이름 단추(.who-btn): 누르면 그 사람의 프로필 창 (신고 · 차단). 글자처럼 보이되 눌리는 것임을 밑줄로 알린다.
+   차단한 사람(.blocked): 명단에서 지우지 않고 흐리게 + 🚫 (같은 방에 들어가게 되는지 알 수 있게). */
+.who-btn {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  -webkit-tap-highlight-color: transparent;
+}
+.who-btn:hover b,
+.who-btn:hover .rk-name {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.who-btn:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 1px;
+}
+.people li.blocked {
+  background: #f1ece2;
+  border-style: dashed;
+}
+.people li.blocked .rk-name,
+.pslot.blocked .pn .rk-name {
+  opacity: 0.55;
+}
+.blk {
+  color: #b3402e;
+}
+.rn small.blk {
+  white-space: normal;
+}

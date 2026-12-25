@@ -8,8 +8,8 @@ import type { MatchSummary } from '../scenes/GameScene';
 import { TEAM_COLORS, TEAM_NAMES } from './teams';
 import { getBackend, lobbyCode, lobbyLink, clientId } from '../net';
 import { RejectError, allReady, friendly, hostOf, type Backend, type MatchFinish, type Room, type RoomPlayer } from '../net/backend';
-import { LobbyFullError, LobbySession } from '../net/lobby';
-import { worldHome, openWorldRanking } from '../net/world';
+import { LobbyFullError, LobbySession, visibleChat, type ChatMsg } from '../net/lobby';
+import { worldHome, openWorldRanking, initBlocks, isBlocked, onBlocks, openWorldProfile } from '../net/world';
 import { showManualModal } from './manual';
 import { RoomSession } from '../net/room';
 import { roomMap, roomOptions, roomSetups } from '../game/replay';
@@ -59,20 +59,63 @@ const myPlayer = (room?: Room): RoomPlayer => {
   return { id: clientId(), name: state.name, tank: state.tank, team: p?.team ?? 0, items: [...state.shop[0]], ready: p?.ready ?? false };
 };
 
-/** 대기실 채팅과 게임방 채팅이 같은 모양으로 그려진다 */
+// ---------- 차단 (HAPPY WORLD 공용 목록 — shared/blocks.js) ----------
+// 차단한 사람의 채팅 · 말풍선 · 감정 표현은 내 화면에 나오지 않고, 접속자 · 게임방 명단에는 🚫 로 표시된다
+// (명단에서 지우지는 않는다: 같은 방에 들어가게 되는지 알아야 피할 수 있다). 이름을 누르면 프로필 창 → 🚨 신고 · 🚫 차단.
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** 내가 차단한 다른 사람인가 */
+const blockedOther = (id: string | undefined, name: string) => id !== clientId() && isBlocked(id, name);
+/**
+ * 이름 단추: 누르면 그 사람의 HAPPY WORLD 프로필 (🚨 신고 · 🚫 차단 단추가 거기 있다).
+ * 나 자신이거나 누구인지 알 수 없으면(예전 판본이 보낸 말 등) 글자만.
+ */
+const whoBtn = (id: string | undefined, inner: string) =>
+  id && id !== clientId() && UUID_RE.test(id) ? `<button type="button" class="who-btn" data-uid="${escapeHtml(id)}" title="프로필 · 신고 · 차단">${inner}</button>` : inner;
+
+/** 화면 한 장에 한 번: 이름 단추를 누르면 프로필 창 (줄은 그릴 때마다 바뀌므로 화면 뿌리에 붙인다) */
+function bindWho(root: HTMLElement) {
+  root.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('button.who-btn[data-uid]');
+    const uid = b?.dataset.uid;
+    if (!uid) return;
+    sfx.click();
+    void openWorldProfile(uid, clientId()).then((ok) => ok || toast('프로필을 열지 못했어요. 잠시 후 다시 시도해 주세요'));
+  });
+}
+
+let blocksWired = false;
+/** 차단 목록을 읽어 두고, 바뀔 때마다(처음 읽었을 때 · 차단 · 풀기) 대기실 · 게임방 화면을 다시 그린다 */
+function wireBlocks() {
+  if (!blocksWired) {
+    blocksWired = true;
+    onBlocks(() => lobby?.repaint());
+    // 다른 탭(HAPPY WORLD 로비의 차단 목록 등)에서 바꾸고 돌아왔을 때: 다시 읽는다 (간격은 initBlocks 가 둔다)
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && lobby) void initBlocks();
+    });
+  }
+  // 이미 받았으면 새로 읽고, 앞에서 못 받았으면 다시 받는다
+  void initBlocks();
+}
+
+/** 대기실 채팅 */
 interface ChatSource {
-  chat: { name: string; text: string; system?: boolean }[];
+  chat: ChatMsg[];
   sendChat(text: string): void;
+  /** 이 말을 보낸 사람의 ID (말에 적혀 있지 않으면 — 예전 판본 — 지금 접속자 가운데 같은 이름) */
+  senderId(c: ChatMsg): string | undefined;
 }
 
 function chatHtml(sess: ChatSource) {
-  return sess.chat
+  return visibleChat(sess.chat, isBlocked)
     .slice(-40)
-    .map((c) => (c.system ? `<p class="sys">${escapeHtml(c.text)}</p>` : `<p><b>${escapeHtml(c.name)}</b> ${escapeHtml(c.text)}</p>`))
+    .map((c) => (c.system ? `<p class="sys">${escapeHtml(c.text)}</p>` : `<p>${whoBtn(sess.senderId(c), `<b>${escapeHtml(c.name)}</b>`)} ${escapeHtml(c.text)}</p>`))
     .join('');
 }
 
-function bindChat(root: HTMLElement, sess: ChatSource) {
+/** 글 보내기 칸 (대기실 채팅 · 게임방의 말하기) */
+function bindChat(root: HTMLElement, sess: { sendChat(text: string): void }) {
   const form = $<HTMLFormElement>(root, '.chat-form');
   const input = $<HTMLInputElement>(root, '.chat-form input');
   form.addEventListener('submit', (e) => {
@@ -84,8 +127,12 @@ function bindChat(root: HTMLElement, sess: ChatSource) {
 
 function renderChatLog(root: HTMLElement, sess: ChatSource) {
   const log = $(root, '.chat-log');
+  const html = chatHtml(sess);
+  // 같은 내용이면 다시 넣지 않는다 (8초마다 방 목록을 읽을 때도 그리므로 — 누르려던 이름 단추가 바뀌지 않게)
+  if (log.dataset.html === html) return;
   const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
-  log.innerHTML = chatHtml(sess);
+  log.innerHTML = html;
+  log.dataset.html = html;
   if (atBottom) log.scrollTop = log.scrollHeight;
 }
 
@@ -138,6 +185,7 @@ async function openLobby(): Promise<() => void> {
       return () => nav.entry();
     }
     lobby = sess;
+    wireBlocks();
     // 포인트는 누구나 게임마다 1,000 (이기고 져도 바뀌지 않는다. 랭킹은 승패 순)
     state.points = 1000;
     // 랭킹(이름 옆 등급 · 내 전적)은 화면을 먼저 열고 뒤에서 받는다 — 도착하면 다시 그린다
@@ -212,8 +260,9 @@ function renderLobby(sess: LobbySession) {
             const playing = r.status === 'playing';
             const label = inIt ? '돌아가기' : playing ? '게임 중' : full ? '가득 참' : '입장';
             const can = inIt || (!playing && !full);
-            return `<div class="room-row ${playing ? 'playing' : ''}">
-              <div class="rn">${escapeHtml(r.name)}<small>${r.map === 'random' ? '랜덤 맵' : MAPS[r.map].name} · ${r.players.map((p) => rankedName(p.name, 14, p.id)).join(', ')}</small></div>
+            const hasBlocked = r.players.some((p) => blockedOther(p.id, p.name));
+            return `<div class="room-row ${playing ? 'playing' : ''}${hasBlocked ? ' has-blocked' : ''}">
+              <div class="rn">${escapeHtml(r.name)}<small>${r.map === 'random' ? '랜덤 맵' : MAPS[r.map].name} · ${r.players.map((p) => (blockedOther(p.id, p.name) ? '🚫 ' : '') + rankedName(p.name, 14, p.id)).join(', ')}</small>${hasBlocked ? '<small class="blk">🚫 차단한 사람이 있는 방이에요</small>' : ''}</div>
               <span class="cnt">${r.players.length}/4</span>
               <span class="st">${playing ? '게임 중' : '대기'}</span>
               <button class="btn small-btn ${can ? 'primary' : ''}" data-id="${r.id}" ${can ? '' : 'disabled'}>${label}</button>
@@ -227,17 +276,32 @@ function renderLobby(sess: LobbySession) {
       void leaveLobby(nav.setup);
     });
     root.querySelectorAll<HTMLElement>('.room-row button[data-id]').forEach((b) => b.addEventListener('click', () => enterRoom(b.dataset.id!)));
-    $(root, '#people').innerHTML = sess.members
+    const peopleHtml = sess.members
       .map((m) => {
         const r = m.meta.room ? sess.room(m.meta.room) : undefined;
-        return `<li class="${m.key === clientId() ? 'me' : ''}">${rankedName(m.meta.name, 16, m.key)}${r ? `<small>${r.status === 'playing' ? '게임 중' : '게임방'}</small>` : ''}</li>`;
+        const blocked = blockedOther(m.key, m.meta.name);
+        return `<li class="${m.key === clientId() ? 'me' : ''}${blocked ? ' blocked' : ''}">${whoBtn(m.key, rankedName(m.meta.name, 16, m.key))}${blocked ? '<small class="blk">🚫 차단</small>' : ''}${r ? `<small>${r.status === 'playing' ? '게임 중' : '게임방'}</small>` : ''}</li>`;
       })
       .join('');
-    renderChatLog(root, sess);
+    const peopleEl = $(root, '#people');
+    // 같은 내용이면 다시 넣지 않는다 (이름 단추를 누르는 사이 줄이 바뀌면 누름이 사라진다)
+    if (peopleEl.dataset.html !== peopleHtml) {
+      peopleEl.innerHTML = peopleHtml;
+      peopleEl.dataset.html = peopleHtml;
+    }
+    renderChatLog(root, chatSrc);
+  };
+  const chatSrc: ChatSource = {
+    get chat() {
+      return sess.chat;
+    },
+    sendChat: (t) => sess.sendChat(t),
+    senderId: (c) => c.from ?? sess.members.find((m) => m.meta.name === c.name)?.key,
   };
   const unsub = sess.subscribe(draw);
   draw();
-  bindChat(root, sess);
+  bindChat(root, chatSrc);
+  bindWho(root);
 
   $(root, '#ai').addEventListener('click', () => {
     sfx.click();
@@ -322,6 +386,8 @@ async function enterRoom(id: string) {
   if (!roomSess || roomSess.roomId !== id) {
     await roomSess?.leave();
     roomSess = new RoomSession(backend!, id, me());
+    // 차단한 사람의 말 · 감정 표현은 받는 자리에서 버린다 (말풍선 · 게임 중 채팅 · 알림 어디에도 나오지 않는다)
+    roomSess.muted = isBlocked;
     roomSess.onNewerVersion = () => toast('새 버전이 있어요. 새로고침해 주세요');
     await roomSess.join().catch(() => undefined);
   }
@@ -468,13 +534,15 @@ function renderRoom(id: string) {
       if (!p) return `<div class="pslot empty">빈자리</div>`;
       const away = !rs.present.has(p.id);
       const isHost = p.id === host;
-      return `<div class="pslot ${p.id === clientId() ? 'me' : ''} ${p.ready && !isHost ? 'ready' : ''}" data-pid="${escapeHtml(p.id)}" style="--c:${TEAM_COLORS[p.team]}">
-        ${sayHtml(p.id)}
+      const blocked = blockedOther(p.id, p.name);
+      return `<div class="pslot ${p.id === clientId() ? 'me' : ''} ${p.ready && !isHost ? 'ready' : ''}${blocked ? ' blocked' : ''}" data-pid="${escapeHtml(p.id)}" style="--c:${TEAM_COLORS[p.team]}">
+        ${blocked ? '' : sayHtml(p.id)}
         ${isHost ? '<div class="badge host">👑 방장</div>' : p.ready ? '<div class="badge ready">READY</div>' : '<div class="badge wait">준비 중</div>'}
         <div class="pic">${tankSvg(p.tank, 70, p.team === 1)}</div>
-        <div class="pn">${rankedName(p.name, 16, p.id)}${p.id === clientId() ? ' <small>(나)</small>' : ''}</div>
+        <div class="pn">${whoBtn(p.id, rankedName(p.name, 16, p.id))}${p.id === clientId() ? ' <small>(나)</small>' : ''}</div>
         <div class="pt"><span class="team-dot" style="--c:${TEAM_COLORS[p.team]}"></span>${TEAM_NAMES[p.team]} · ${p.tank === 'random' ? '랜덤' : TANKS[tankOr(p.tank)].name}</div>
         ${p.items.length ? `<div class="pi">아이템 ${p.items.length}개</div>` : ''}
+        ${blocked ? '<div class="pi blk">🚫 차단한 사람</div>' : ''}
         ${away ? '<div class="away">연결 확인 중…</div>' : ''}
         ${iAmHost && room.status === 'waiting' && p.id !== clientId() ? `<button class="kick" data-kick="${escapeHtml(p.id)}" data-name="${escapeHtml(p.name)}" title="강퇴">✕ 강퇴</button>` : ''}
       </div>`;
@@ -629,6 +697,7 @@ function renderRoom(id: string) {
   const unsubA = sess.subscribe(draw);
   const unsubB = rs.onPresence(draw);
   const unsubC = rs.onChat(onRoomChat);
+  bindWho(root);
   // 잠긴 고양이: 칸이나 아래 '해피코인 80개로 열기' 를 누르면 확인 글 → 한 번 더 누르면 산다. 열리면 골라 둔다
   // (탱크 칸 클릭은 그릴 때마다 다시 붙어 겹칠 수 있으므로, 열기는 여기서 한 번만 붙인다)
   const unlockHooks: UnlockHooks = {

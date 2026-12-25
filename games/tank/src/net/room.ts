@@ -1,5 +1,5 @@
 import type { Backend, Channel, Member, NetMsg } from './backend';
-import type { ChatMsg } from './lobby';
+import { senderOf, type ChatMsg, type Muted } from './lobby';
 import { EMOTE_COOLDOWN_MS, EmoteGate, parseEmote } from '../game/emote';
 
 /**
@@ -72,6 +72,12 @@ export class RoomSession {
   private joined = false;
   /** 이 방 사람끼리만 보는 채팅 */
   chat: ChatMsg[] = [];
+  /**
+   * 차단한 사람인가 (화면이 정한다 — net/world.ts 의 isBlocked). 그 사람의 말 · 감정 표현은 받을 때 버린다:
+   * 방의 말은 말풍선 · 게임 중 채팅 · 알림으로 잠깐 떴다 사라지므로, 받은 뒤에 거르는 곳을 셋으로 나누지 않는다.
+   * 판 진행에 쓰는 메시지(턴 기록 등)는 거르지 않는다 — 차단해도 같은 판은 그대로 이어진다.
+   */
+  muted: Muted = () => false;
   private names = new Map<string, string>();
   private seen = false;
   private toldNewer = false;
@@ -86,14 +92,16 @@ export class RoomSession {
     this.ch = backend.channel<RoomMeta>(`room:${roomId}`, me.id);
     this.ch.onMessage((m) => {
       if (m.t === 'chat') {
-        this.push({ name: String(m.name).slice(0, 10), text: String(m.text).slice(0, 120), at: Date.now(), from: typeof m.from === 'string' ? m.from.slice(0, 64) : undefined });
+        const c: ChatMsg = { name: String(m.name).slice(0, 10), text: String(m.text).slice(0, 120), at: Date.now(), from: senderOf(m.from) };
+        if (this.isMuted(c.from, c.name)) return;
+        this.push(c);
         return;
       }
       if (m.t === 'emote') {
         // 빠른 감정 표현: 누가(from) 몇 번 문구(i)를 눌렀는지만 온다. 모르는 번호·너무 잦은 것은 버린다
         const i = parseEmote(m.i);
         const from = typeof m.from === 'string' ? m.from : '';
-        if (i === null || !from || from === me.id) return;
+        if (i === null || !from || from === me.id || this.isMuted(from, null)) return;
         let gate = this.emoteSeen.get(from);
         if (!gate) this.emoteSeen.set(from, (gate = new EmoteGate(1000)));
         if (gate.try(Date.now())) this.emoteFns.forEach((f) => f(from, i));
@@ -205,6 +213,15 @@ export class RoomSession {
 
   send(m: NetMsg) {
     this.ch.send(m);
+  }
+
+  /** muted 가 예외를 내도(공용 모듈 쪽 문제) 말은 그대로 보인다 */
+  private isMuted(id: string | undefined, name: string | null): boolean {
+    try {
+      return !!this.muted(id, name);
+    } catch {
+      return false;
+    }
   }
 
   private push(c: ChatMsg) {

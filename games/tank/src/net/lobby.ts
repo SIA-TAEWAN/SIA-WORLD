@@ -15,8 +15,30 @@ export interface ChatMsg {
   text: string;
   at: number;
   system?: boolean;
-  /** 보낸 사람 ID (게임방 말풍선을 그 사람 자리에 띄울 때. 예전 판본이 보낸 글에는 없다 → 이름으로 찾는다) */
+  /** 보낸 사람 ID (게임방 말풍선을 그 사람 자리에 띄울 때 · 차단한 사람의 말을 가릴 때. 예전 판본이 보낸 글에는 없다 → 이름으로 찾는다) */
   from?: string;
+  /** 안내 글(system)이 누구 이야기인가 (들어왔어요 · 나갔어요 의 그 사람 ID) — 차단한 사람의 안내를 가릴 때 */
+  about?: string;
+}
+
+/**
+ * 차단한 사람인가 (shared/blocks.js 의 isBlocked 와 같은 모양: id 를 알면 id 로만, 모를 때만 이름으로).
+ * 화면이 넘긴다 (net/world.ts 의 isBlocked) — 이 파일은 차단 목록을 모른다.
+ */
+export type Muted = (id: string | null | undefined, name: string | null | undefined) => boolean;
+
+/**
+ * 화면에 보일 채팅: 차단한 사람이 보낸 말과 그 사람이 들고 난 안내를 뺀다.
+ * 받을 때 버리지 않고 그릴 때 거른다 → 차단하면 앞서 온 말도 바로 사라지고, 풀면 다시 보인다.
+ * 보낸 사람은 기기가 스스로 적어 보내는 값이다 (고친 프로그램은 꾸밀 수 있다) — 보통의 화면에서 가리는 것까지가 이 기능의 몫이다.
+ */
+export function visibleChat<T extends ChatMsg>(chat: readonly T[], muted: Muted): T[] {
+  return chat.filter((c) => (c.system ? !(c.about && muted(c.about, null)) : !muted(c.from, c.name)));
+}
+
+/** 받은 값에서 보낸 사람 ID 를 꺼낸다 (글자가 아니거나 비었으면 없음) */
+export function senderOf(v: unknown): string | undefined {
+  return typeof v === 'string' && v ? v.slice(0, 64) : undefined;
 }
 
 export class LobbyFullError extends Error {}
@@ -73,10 +95,10 @@ export class LobbySession {
       // 들고 나는 사람 알림
       const keys = new Set(sorted.map((m) => m.key));
       if (this.known.size) {
-        for (const m of sorted) if (!this.known.has(m.key) && m.key !== me.id) this.system(`${m.meta.name} 님이 들어왔어요`);
+        for (const m of sorted) if (!this.known.has(m.key) && m.key !== me.id) this.system(`${m.meta.name} 님이 들어왔어요`, m.key);
         for (const k of this.known) if (!keys.has(k)) {
           const old = this.members.find((m) => m.key === k);
-          if (old) this.system(`${old.meta.name} 님이 나갔어요`);
+          if (old) this.system(`${old.meta.name} 님이 나갔어요`, k);
         }
       }
       this.known = keys;
@@ -85,15 +107,16 @@ export class LobbySession {
     });
     this.ch.onMessage((m) => {
       if (m.t === 'chat') {
-        this.chat.push({ name: String(m.name).slice(0, 10), text: String(m.text).slice(0, 120), at: Date.now() });
+        this.chat.push({ name: String(m.name).slice(0, 10), text: String(m.text).slice(0, 120), at: Date.now(), from: senderOf(m.from) });
         this.trimChat();
         this.emit();
       }
     });
   }
 
-  private system(text: string) {
-    this.chat.push({ name: '', text, at: Date.now(), system: true });
+  /** about: 누구 이야기인가 (그 사람 ID. 대기실 자체의 안내는 없음) */
+  private system(text: string, about?: string) {
+    this.chat.push({ name: '', text, at: Date.now(), system: true, about });
     this.trimChat();
   }
 
@@ -210,8 +233,9 @@ export class LobbySession {
   sendChat(text: string) {
     const t = text.trim().slice(0, 120);
     if (!t) return;
-    this.ch.send({ t: 'chat', name: this.me.name, text: t });
-    this.chat.push({ name: this.me.name, text: t, at: Date.now() });
+    // from: 받는 쪽이 보낸 사람을 가려낼 때 쓴다 (차단 · 프로필 열기). 예전 판본은 이 값을 무시한다
+    this.ch.send({ t: 'chat', name: this.me.name, text: t, from: this.me.id });
+    this.chat.push({ name: this.me.name, text: t, at: Date.now(), from: this.me.id });
     this.trimChat();
     this.emit();
   }

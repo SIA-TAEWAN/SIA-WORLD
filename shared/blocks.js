@@ -22,7 +22,7 @@ import { supabase } from './supabase.js';
 /** 한 사람이 차단할 수 있는 수 (서버 block_user 와 같은 숫자) */
 export const BLOCK_MAX = 100;
 /** 차단하면 가려지는 곳 (차단 목록 창 · 프로필 창의 안내에 그대로 쓴다. 가리는 곳이 늘면 여기도 고친다) */
-export const BLOCK_HIDES = '로비의 접속 중 목록 · 받은 도전장 · 친구 소식';
+export const BLOCK_HIDES = '로비의 접속 중 목록 · 받은 도전장 · 친구 소식 · 탱크 채팅';
 /** 차단하면 서버가 막는 것 (duel_create 의 'duel blocked'). 안내 글에 BLOCK_HIDES 와 함께 쓴다 */
 export const BLOCK_STOPS = '서로 도전장을 보낼 수 없어요';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

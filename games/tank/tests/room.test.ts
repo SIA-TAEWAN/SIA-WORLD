@@ -79,3 +79,83 @@ describe('RoomSession 방 화면 표시', () => {
     expect(rs.isSweeper(['a', 'b'])).toBe(true);
   });
 });
+
+describe('RoomSession: 차단한 사람의 말 · 감정 표현은 받을 때 버린다', () => {
+  const ME = '11111111-1111-4111-8111-111111111111';
+  const BAD = '22222222-2222-4222-8222-222222222222';
+  const OK = '33333333-3333-4333-8333-333333333333';
+
+  function fake() {
+    let msg: ((m: NetMsg) => void) | null = null;
+    const ch: Channel<RoomMeta> = {
+      onPresence: () => undefined,
+      onMessage: (cb) => void (msg = cb),
+      join: async () => undefined,
+      track: async () => undefined,
+      send: (_m: NetMsg) => undefined,
+      leave: async () => undefined,
+    } as Channel<RoomMeta>;
+    const backend = { channel: () => ch } as unknown as Backend;
+    return { backend, message: (m: NetMsg) => msg!(m) };
+  }
+  /** shared/blocks.js 의 isBlocked 와 같은 규칙: id 를 알면 id 로만, 모를 때만 이름으로 */
+  const muted = (id: string | null | undefined, name: string | null | undefined) => (id ? id === BAD : name === '나쁜말');
+
+  it('채팅: 차단한 사람의 말은 기록에도 알림에도 들어가지 않는다 (ID 가 없으면 이름으로)', () => {
+    const f = fake();
+    const rs = new RoomSession(f.backend, 'r1', { id: ME, name: '가' });
+    rs.muted = muted;
+    let told = 0;
+    rs.onChat(() => told++);
+    f.message({ t: 'chat', name: '나쁜말', text: '싫은 말', from: BAD });
+    f.message({ t: 'chat', name: '나쁜말', text: '예전 판본으로 보낸 싫은 말' });
+    expect(rs.chat).toEqual([]);
+    expect(told).toBe(0);
+    f.message({ t: 'chat', name: '다', text: '안녕', from: OK });
+    // 이름은 같아도 ID 가 다른 사람은 가리지 않는다
+    f.message({ t: 'chat', name: '나쁜말', text: '닉네임만 같은 사람', from: OK });
+    expect(rs.chat.map((c) => c.text)).toEqual(['안녕', '닉네임만 같은 사람']);
+    expect(told).toBe(2);
+    // 내가 보낸 말은 그대로
+    rs.sendChat('내 말');
+    expect(rs.chat.at(-1)).toMatchObject({ text: '내 말', from: ME });
+  });
+
+  it('감정 표현: 차단한 사람의 것은 알리지 않는다', () => {
+    const f = fake();
+    const rs = new RoomSession(f.backend, 'r1', { id: ME, name: '가' });
+    rs.muted = muted;
+    const got: [string, number][] = [];
+    rs.onEmote((from, i) => got.push([from, i]));
+    f.message({ t: 'emote', from: BAD, i: 0 });
+    f.message({ t: 'emote', from: OK, i: 1 });
+    expect(got).toEqual([[OK, 1]]);
+  });
+
+  it('판 진행 메시지는 차단과 상관없이 그대로 전달된다 (같은 판은 이어진다)', () => {
+    const f = fake();
+    const rs = new RoomSession(f.backend, 'r1', { id: ME, name: '가' });
+    rs.muted = () => true;
+    const got: NetMsg[] = [];
+    rs.on((m) => got.push(m));
+    f.message({ t: 'turn', from: BAD, n: 3 });
+    expect(got).toEqual([{ t: 'turn', from: BAD, n: 3 }]);
+  });
+
+  it('muted 가 예외를 내면 말은 그대로 보인다', () => {
+    const f = fake();
+    const rs = new RoomSession(f.backend, 'r1', { id: ME, name: '가' });
+    rs.muted = () => {
+      throw new Error('공용 모듈 오류');
+    };
+    f.message({ t: 'chat', name: '다', text: '안녕', from: OK });
+    expect(rs.chat.map((c) => c.text)).toEqual(['안녕']);
+  });
+
+  it('기본값: 아무도 가리지 않는다', () => {
+    const f = fake();
+    const rs = new RoomSession(f.backend, 'r1', { id: ME, name: '가' });
+    f.message({ t: 'chat', name: '나쁜말', text: '보임', from: BAD });
+    expect(rs.chat).toHaveLength(1);
+  });
+});

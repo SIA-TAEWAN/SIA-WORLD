@@ -62,6 +62,84 @@ export async function openWorldRanking(meId: string, first: 'tank' | 'target' = 
   }
 }
 
+interface BlocksModule {
+  loadBlocks(opts?: { fresh?: boolean }): Promise<unknown>;
+  isBlocked(id?: string | null, name?: string | null): boolean;
+  onBlocksChange(fn: () => void): () => void;
+}
+let blocks: BlocksModule | null = null;
+let blocksJob: Promise<void> | null = null;
+/** 서버에서 목록을 마지막으로 읽은 때 (다시 읽기 간격을 둘 때) */
+let blocksReadAt = 0;
+/** 다시 읽기 사이의 가장 짧은 간격 */
+export const BLOCKS_REFRESH_MS = 30_000;
+const blockFns = new Set<() => void>();
+const tellBlocks = () => blockFns.forEach((f) => f());
+
+/**
+ * HAPPY WORLD 차단 목록 (shared/blocks.js) 을 읽어 둔다. 여러 번 불러도 모듈은 한 번만 받는다 (못 받았으면 다음에 다시).
+ * 못 불러와도 게임은 그대로다 — 그때는 아무도 가려지지 않는다.
+ * 이미 읽어 둔 뒤에 다시 부르면 서버에서 새로 읽는다 (다른 탭 · 기기에서 차단 · 풀기를 했을 수 있다) — 30초(BLOCKS_REFRESH_MS)에 한 번까지.
+ * 대기실에 들어올 때와, 가려졌던 탭이 다시 보일 때 부른다.
+ */
+export function initBlocks(): Promise<void> {
+  if (blocks && blocksJob) {
+    const mod = blocks;
+    if (Date.now() - blocksReadAt >= BLOCKS_REFRESH_MS) {
+      blocksReadAt = Date.now();
+      // 목록이 달라졌으면 모듈이 알린다 (onBlocksChange → tellBlocks). loadBlocks 는 던지지 않는다
+      void mod.loadBlocks({ fresh: true }).catch(() => undefined);
+    }
+    return blocksJob;
+  }
+  blocksJob ??= (async () => {
+    try {
+      const mod = (await import(/* @vite-ignore */ new URL('shared/blocks.js', root()).href)) as BlocksModule;
+      mod.onBlocksChange(tellBlocks);
+      blocks = mod;
+      blocksReadAt = Date.now();
+      await mod.loadBlocks();
+      tellBlocks();
+    } catch {
+      blocks = null;
+      blocksJob = null;
+    }
+  })();
+  return blocksJob;
+}
+
+/** 내가 차단한 사람인가 (id 를 알면 id 로만, 모를 때만 이름으로. 목록을 읽기 전 · 못 읽었을 때는 false) */
+export function isBlocked(id?: string | null, name?: string | null): boolean {
+  try {
+    return !!blocks?.isBlocked(id ?? null, name ?? null);
+  } catch {
+    return false;
+  }
+}
+
+/** 차단 목록이 바뀔 때 (처음 읽었을 때 · 차단 · 풀기) — 화면을 다시 그린다. 돌려받은 함수를 부르면 그만 듣는다 */
+export function onBlocks(fn: () => void): () => void {
+  blockFns.add(fn);
+  return () => blockFns.delete(fn);
+}
+
+interface ProfileModule {
+  openProfile(userId: string, opts?: { meId?: string | null }): unknown;
+}
+let profileMod: Promise<ProfileModule> | null = null;
+
+/** HAPPY WORLD 프로필 창 (shared/profile.js): 남의 프로필에는 🚨 신고 · 🚫 차단 단추가 있다. 못 불러오면 false */
+export async function openWorldProfile(userId: string, meId: string): Promise<boolean> {
+  try {
+    profileMod ??= import(/* @vite-ignore */ new URL('shared/profile.js', root()).href) as Promise<ProfileModule>;
+    (await profileMod).openProfile(userId, { meId });
+    return true;
+  } catch {
+    profileMod = null;
+    return false;
+  }
+}
+
 export interface SoundModule {
   play(name: string, opts?: { delay?: number; volume?: number; rate?: number }): void;
   isMuted(): boolean;
