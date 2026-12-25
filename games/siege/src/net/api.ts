@@ -6,9 +6,12 @@
  *   saveDecks(decks) · levelUp(hero) · upgrade(kind) → SiegeState    거절은 ApiError ('not enough coins' · 'max level' · 'locked hero' …)
  *   start(stage, deck)            → { run, seed, levels, upgrades, rules }
  *   finishSolo(run, inputs)       → SoloFinish | null   null = 보내지 못함 (기기에 보관, 다음 state() · flush() 때 다시)
- *   pvpOpen(opp, mode)            → { match, seed }    방장 (0편)
- *   pvpJoin(match)                → { match, seed, host, guest, mode }   손님 (1편)
- *   finishPvp(match, decks, inputs) → PvpFinish | null
+ *   pvpOpen(opp, mode, load)      → { match, seed }    방장 (0편). load = 내 덱 · 필살기 + 상대가 대기실에 보여 준 덱 · 필살기 (서버가 판에 적어 둔다)
+ *   pvpJoin(match, deck, skill)   → { match, seed, decks?, skills? }   손님 (1편). 내 덱 · 필살기가 방장이 적은 것과 같아야 한다 → 서버에 적힌 두 덱 · 필살기
+ *   finishPvp(match, decks, inputs, extra) → PvpFinish | null   서버에는 입력 · 밴만 보낸다 (덱 · 필살기는 서버에 적힌 것으로 다시 돌린다).
+ *                                   pending = 상대 보고를 기다림, disputed = 두 기기 기록이 달라 남기지 않음
+ *   voidPvp(match)                → 이 기기에서 무효가 된 판 알리기 (해시 어긋남 · 시작 못 함)
+ *   pvpStatus(match)              → PvpFinish | null   기다리는 판이 기록됐는지 다시 묻기 (다시 돌리지 않는다)
  *   catOwned() · buyCat()         고양이 (shared/characters.js 'siege')
  *   missions()                    → 오늘의 미션 + 내 진행 (mission_today('siege')). 끝 기록 답에도 missions (서버가 센 판만, 아니면 null)
  *   saveSkill(skill)              → SiegeState   성 필살기 고르기 (siege_save_skill)
@@ -118,6 +121,12 @@ export interface PvpFinish {
   reason?: string;
   winner: number;
   recorded: boolean;
+  /** 판이 기록됐다 (이 보고로든 상대 보고로든) — winner · delta · coins 는 이때만 뜻이 있다 */
+  done: boolean;
+  /** 내 보고는 받았고 상대 보고를 기다린다 (아직 아무것도 주지 않았다) */
+  pending: boolean;
+  /** 두 기기의 기록이 달라 이 판은 남기지 않는다 */
+  disputed: boolean;
   rating: number | null;
   delta: number;
   coins: number;
@@ -129,6 +138,16 @@ export interface PvpFinish {
 export interface PvpMatch {
   match: string;
   seed: number;
+  /** 서버에 적힌 두 덱 · 필살기 (손님의 pvpJoin 답) */
+  decks?: [string[], string[]];
+  skills?: [SkillId, SkillId];
+}
+/** 판을 열 때 서버에 적어 둘 것 */
+export interface PvpLoad {
+  deck: string[];
+  skill: SkillId;
+  oppDeck: string[];
+  oppSkill: SkillId;
 }
 
 export interface SiegeApi {
@@ -139,9 +158,11 @@ export interface SiegeApi {
   upgrade(kind: keyof Upgrades): Promise<SiegeState>;
   start(stage: string, deck: string[]): Promise<StartResult>;
   finishSolo(run: string, inputs: Input[]): Promise<SoloFinish | null>;
-  pvpOpen(opp: string, mode: 'quick' | 'friend'): Promise<PvpMatch>;
-  pvpJoin(match: string): Promise<PvpMatch>;
+  pvpOpen(opp: string, mode: 'quick' | 'friend', load: PvpLoad): Promise<PvpMatch>;
+  pvpJoin(match: string, deck: string[], skill: SkillId): Promise<PvpMatch>;
   finishPvp(match: string, decks: [string[], string[]], inputs: Input[], extra?: PvpExtra): Promise<PvpFinish | null>;
+  voidPvp(match: string): Promise<void>;
+  pvpStatus(match: string): Promise<PvpFinish | null>;
   saveSkill(skill: SkillId): Promise<SiegeState>;
   specialStart(kind: SpecialKind, deck: string[]): Promise<StartResult>;
   finishSpecial(run: string, inputs: Input[]): Promise<SpecialFinish | null>;
@@ -176,6 +197,7 @@ export const rejectText = (why: string): string =>
         : why.includes('too fast') ? '판이 너무 빨리 끝나 기록하지 않았어요'
         : why.includes('not joined') ? '상대가 대전에 들어오지 않아 기록하지 않았어요'
         : why.includes('need login') ? '다시 로그인해 주세요'
+        : why.includes('bad deck') || why.includes('bad skill') ? '덱 · 필살기가 맞지 않아요 — 다시 준비해 주세요'
         : why.includes('bad character') ? '고를 수 없는 영웅이 있어요'
         : why.includes('locked hero') ? '아직 열리지 않은 영웅이 있어요'
           : why.includes('locked stage') ? '아직 열리지 않은 판이에요'
@@ -299,6 +321,10 @@ function normalizePvp(d: unknown): PvpFinish {
     ok: o.ok !== false,
     winner: Number(o.winner ?? -1),
     recorded: !!o.recorded,
+    // 옛 서버 답(done 없음)은 오지 않는다 — 새 siege-finish 만 이 모양을 준다
+    done: !!o.done,
+    pending: !!o.pending,
+    disputed: !!o.disputed,
     rating: o.rating == null ? null : Number(o.rating),
     delta: Number(o.delta) || 0,
     coins: Number(o.coins) || 0,
@@ -338,15 +364,36 @@ export function createSupabaseApi(sb: unknown, uid: string, store: Storage): Sie
     if (res.error) {
       const status = res.error.context?.status;
       let msg = res.error.message;
+      let ours = false; // 우리 함수가 { error } 로 답한 거절인가 (게이트웨이의 429 · 413 같은 4xx 가 아니라)
       try {
         const j = (await res.error.context?.json?.()) as { error?: string } | undefined;
-        if (j?.error) msg = j.error;
+        if (typeof j?.error === 'string' && j.error) { msg = j.error; ours = true; }
       } catch { /* 그대로 */ }
       // 401(로그인 만료) · 5xx 는 보관해 두고 다시 보낸다. 우리 함수가 알려 준 까닭(4xx)일 때만 버린다
       const why = status && status < 500 && status !== 401 ? rejectOf(msg) ?? msg : null;
-      throw why ? new ApiError(why) : new Error(msg);
+      if (!why) throw new Error(msg);
+      throw Object.assign(new ApiError(why), { ours });
     }
     return res.data;
+  };
+  /**
+   * 1:1 끝 기록을 서버가 받아 주지 않았다 (입력 목록이 틀림 등): 이 기기에서는 무효라고 알린다 —
+   * 내 보고가 사라진 채 상대의 '내가 이겼다' 만 남아 기록되지 않게 (서버도 같은 일을 하지만 한 번 더).
+   * 판본이 다르거나 내 판이 아닌 거절은 알릴 것이 없다.
+   */
+  const NO_VOID = ['old rules', 'no match', 'not player', 'not joined', 'need login'];
+  const voidAfterReject = (body: Record<string, unknown>, e: ApiError) => {
+    const why = e.message;
+    // 우리 함수까지 닿지 못한 4xx (요청 제한 등) 로는 무효를 알리지 않는다 — 정직한 보고가 무효 알림으로 바뀌어 판이 어긋난 것으로 남는다
+    if (!(e as ApiError & { ours?: boolean }).ours) return;
+    if (body.kind !== 'pvp' || body.void || body.check || NO_VOID.some((w) => why.includes(w))) return;
+    const key = `pvp:${body.match}`;
+    const vb = { kind: 'pvp', match: body.match, void: true, rules: SIEGE_RULES };
+    writePending([...readPending().filter((x) => x.key !== key), { key, body: vb }]);
+    void send(vb).then(
+      () => writePending(readPending().filter((x) => !(x.key === key && x.body.void))),
+      (e) => { if (e instanceof ApiError) writePending(readPending().filter((x) => !(x.key === key && x.body.void))); },
+    );
   };
   let chain: Promise<unknown> = Promise.resolve();
   const flush = (): Promise<number> => {
@@ -358,6 +405,9 @@ export function createSupabaseApi(sb: unknown, uid: string, store: Storage): Sie
           n++;
         } catch (e) {
           if (!(e instanceof ApiError)) break;
+          writePending(readPending().filter((x) => x.key !== r.key));
+          voidAfterReject(r.body, e);
+          continue;
         }
         writePending(readPending().filter((x) => x.key !== r.key));
       }
@@ -376,6 +426,7 @@ export function createSupabaseApi(sb: unknown, uid: string, store: Storage): Sie
     } catch (e) {
       if (e instanceof ApiError) {
         writePending(readPending().filter((x) => x.key !== key));
+        voidAfterReject(body, e);
         return reject(e.message);
       }
       return null;
@@ -427,21 +478,38 @@ export function createSupabaseApi(sb: unknown, uid: string, store: Storage): Sie
         ...normalizeSolo({}), ok: false, reason: why,
       }));
     },
-    async pvpOpen(opp, mode) {
-      const d = (await call('siege_pvp_open', { p_opp: opp, p_mode: mode })) as Record<string, unknown>;
+    async pvpOpen(opp, mode, load) {
+      const d = (await call('siege_pvp_open', {
+        p_opp: opp, p_mode: mode, p_deck: load.deck, p_skill: load.skill, p_opp_deck: load.oppDeck, p_opp_skill: load.oppSkill,
+      })) as Record<string, unknown>;
       if (!d || d.match == null || !Number.isInteger(Number(d.seed))) throw new Error('bad open');
       return { match: String(d.match), seed: Number(d.seed) >>> 0 };
     },
-    async pvpJoin(match) {
-      const d = (await call('siege_pvp_join', { p_match: Number(match) })) as Record<string, unknown>;
+    async pvpJoin(match, deck, skill) {
+      const d = (await call('siege_pvp_join', { p_match: Number(match), p_deck: deck, p_skill: skill })) as Record<string, unknown>;
       if (!d || !Number.isInteger(Number(d.seed))) throw new Error('bad join');
-      return { match: String(d.match ?? match), seed: Number(d.seed) >>> 0 };
+      const dk = d.decks, sk = d.skills;
+      const isDeck = (v: unknown): v is string[] => Array.isArray(v) && v.length === 6 && v.every((h) => typeof h === 'string' && !!HERO[h]) && new Set(v).size === 6;
+      // 서버에 적힌 덱 · 필살기 (siege-finish 가 이것으로 다시 돌린다) — 모양이 틀리면 판을 시작하지 않는다
+      if (!Array.isArray(dk) || dk.length !== 2 || !isDeck(dk[0]) || !isDeck(dk[1]) || !Array.isArray(sk) || !isSkill(sk[0]) || !isSkill(sk[1])) throw new Error('bad join');
+      return { match: String(d.match ?? match), seed: Number(d.seed) >>> 0, decks: [dk[0], dk[1]], skills: [sk[0], sk[1]] };
     },
-    finishPvp(match, decks, inputs, extra) {
-      const more = extra ? { skills: extra.skills, bans: extra.bans } : {};
-      return finish(`pvp:${match}`, { kind: 'pvp', match: Number(match), decks, inputs, rules: SIEGE_RULES, ...more }, normalizePvp, (why) => ({
+    finishPvp(match, _decks, inputs, extra) {
+      // 덱 · 필살기는 보내지 않는다: 서버가 판을 열 때 적어 둔 것으로 다시 돌린다
+      return finish(`pvp:${match}`, { kind: 'pvp', match: Number(match), inputs, bans: extra?.bans ?? [-1, -1], rules: SIEGE_RULES }, normalizePvp, (why) => ({
         ...normalizePvp({}), ok: false, reason: why,
       }));
+    },
+    async voidPvp(match) {
+      // 보내지 못하면 보관했다 다시 보낸다 (상대의 '내가 이겼다' 만 남아 기록되지 않게)
+      await finish(`pvp:${match}`, { kind: 'pvp', match: Number(match), void: true, rules: SIEGE_RULES }, normalizePvp, () => normalizePvp({}));
+    },
+    async pvpStatus(match) {
+      try {
+        return normalizePvp(await send({ kind: 'pvp', match: Number(match), check: true }));
+      } catch {
+        return null;
+      }
     },
     async missions() {
       const m = normalizeMissions(MISSIONS, await call('mission_today', { p_game: 'siege' }));
@@ -775,8 +843,12 @@ export function createLocalApi(store: Storage, opts: LocalOpts = {}): SiegeApi {
       return later({ match: `L${Date.now().toString(36)}`, seed: rndSeed() });
     },
     async pvpJoin(match) {
-      // 테스트 모드: 씨앗은 방장이 방 메시지로 알려 준 값을 쓴다 (서버가 없다)
+      // 테스트 모드: 씨앗 · 덱은 방장이 방 메시지로 알려 준 값을 쓴다 (서버가 없다)
       return later({ match, seed: 0 });
+    },
+    async voidPvp() { /* 테스트 모드는 기록하지 않는다 */ },
+    async pvpStatus() {
+      return null;
     },
     async finishPvp(match, decks, inputs, extra) {
       try {
@@ -791,7 +863,7 @@ export function createLocalApi(store: Storage, opts: LocalOpts = {}): SiegeApi {
             store.setItem(RKEY, JSON.stringify([row, ...readReplays().filter((x) => x.match !== match)].slice(0, 5)));
           } catch { /* 보관 못 해도 계속 */ }
         }
-        return later({ ok: true, winner: out.winner, recorded: false, rating: s.rating, delta: 0, coins: 0, gotCoin: false, state: view(), missions: null });
+        return later({ ok: true, winner: out.winner, recorded: false, done: true, pending: false, disputed: false, rating: s.rating, delta: 0, coins: 0, gotCoin: false, state: view(), missions: null });
       } catch (e) {
         return { ...normalizePvp({}), ok: false, reason: (e as Error).message };
       }

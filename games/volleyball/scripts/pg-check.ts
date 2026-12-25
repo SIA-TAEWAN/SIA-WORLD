@@ -13,7 +13,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { play, playAi } from '../tests/play';
 import { decide, decideAi } from '../../../supabase/functions/_shared/volleyball/finish.ts';
-import { checkAiPart, type AiPart, type Part } from '../../../supabase/functions/_shared/volleyball/verify.ts';
+import { checkAiPart, type AiPart, type HostPart, type Part } from '../../../supabase/functions/_shared/volleyball/verify.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2).filter((a) => a !== '--');
@@ -125,6 +125,9 @@ const open = (u: string, room: string, opp: string, ch = 'tiger') => call(u, 'se
 const join2 = (u: string, m: string, ch = 'pig') => call(u, 'select public.volleyball_join($1, $2) r', [m, ch]);
 const settle = (u: string, m: string) => call(u, 'select public.volleyball_settle($1) r', [m]);
 const rank = async (u: string) => (await db.query('select wins, losses from public.volleyball_rankings where user_id = $1', [u])).rows[0] as Row | undefined ?? { wins: 0, losses: 0 };
+/** 진짜 이어받은 방장의 몫 모양: 기록이 이어받은 틱(T)에서 끊긴다 */
+const cutAt = (h: HostPart, T: number): HostPart => ({ ...h, take: T, end: T, inp: h.inp.filter((_, i, x) => x[i - (i % 2)] < T), sw: h.sw.filter((_, i, x) => x[i - (i % 2)] < T) });
+const disputes = async (u: string) => Number((await db.query(`select n from public.pvp_disputes where user_id = $1 and game = 'volleyball'`, [u])).rows[0]?.n ?? 0);
 const matchRow = async (m: string) => (await db.query('select * from public.volleyball_matches where id = $1', [m])).rows[0] as Row;
 /** 같은 사람의 판 열기 간격(0.8초)을 넘기도록 그 사람의 판을 과거로 */
 const age = (u: string, sec = 30) =>
@@ -255,12 +258,44 @@ ok((await finish(b, o.ok.match, { v: 1, side: 0, end: 10, inp: [], sw: [], pk: [
   ok(JSON.stringify(await rank(b)) === JSON.stringify(rb), '그때 b 전적은 그대로');
 }
 {
-  // AI 가 이어받았다는 방장 몫 + 아무도 나갔다고 하지 않는 상대 몫 → 무효
+  // AI 가 이어받았다는 방장 몫(기록이 이어받은 틱에서 끊김) + 아무도 나갔다고 하지 않는 상대 몫 → 무효
   const { id, seed } = await startMatch(a, b, 'room6');
   const g = play(seed, 60, 0, 0);
-  ok((await finish(a, id, { ...g.hostPart, take: 300 })).ok?.status === 'waiting', 'AI 가 이어받은 방장 몫만으로는 기록하지 않는다');
+  const da = await disputes(a), dbb = await disputes(b);
+  ok((await finish(a, id, cutAt(g.hostPart, 300))).ok?.status === 'waiting', 'AI 가 이어받은 방장 몫만으로는 기록하지 않는다');
   ok((await finish(b, id, g.guestPart)).ok?.status === 'void', '상대 몫이 와도 누가 나갔는지 모르면 무효');
   ok((await matchRow(id)).forfeit_at !== null, '(그 사이 걸어 둔 사라진 사람 패는 두 몫이 와서 쓰이지 않음)');
+  ok((await disputes(a)) === da + 1 && (await disputes(b)) === dbb + 1, '무효 판: 몫을 올린 두 사람 모두 pvp_disputes 1');
+  ok((await call(a, 'select count(*) r from public.pvp_disputes')).error?.includes('permission') === true, 'pvp_disputes 직접 못 읽음');
+}
+{
+  // 보안 점검 12-25: 진 쪽이 몫에 take 만 적어 올려도, 끝까지 다시 돌려 두 몫이 맞으면 그 결과로 기록한다 (무효로 만들 수 없다)
+  const { id, seed } = await startMatch(a, b, 'room6b');
+  const g = play(seed, 60, 0, 0);
+  const w = g.results[0]!.winner;
+  const ra = await rank(a), rb = await rank(b);
+  // 진 사람이 먼저 take 를 적은 몫을 올린다
+  const first = w === 0 ? await finish(b, id, { ...g.guestPart, take: 300 }) : await finish(a, id, { ...g.hostPart, take: 300 });
+  ok(first.ok?.status === 'waiting', `진 쪽의 take 몫만 → 기다림 ${JSON.stringify(first.ok)}`);
+  const second = w === 0 ? await finish(a, id, g.hostPart) : await finish(b, id, g.guestPart);
+  const m = await matchRow(id);
+  ok(second.ok?.status === 'done' && m.ended_reason === 'normal' && m.winner_id === (w === 0 ? a : b), `이긴 쪽의 끝까지 한 몫이 오면 정상 기록 ${JSON.stringify(second.ok)}`);
+  const ra2 = await rank(a), rb2 = await rank(b);
+  ok(ra2.wins + rb2.wins === ra.wins + rb.wins + 1 && ra2.losses + rb2.losses === ra.losses + rb.losses + 1, '승 1 · 패 1');
+}
+{
+  // 진짜 이어받은 몫(take 뒤로 받은 스냅샷이 없다): 방장의 기록이 끝까지 맞아도 전처럼 무효 — 끝 무렵 조용해진 방장이 이기지 못한다
+  const { id, seed } = await startMatch(a, b, 'room6c');
+  const g = play(seed, 60, 0, 0);
+  const sn = g.guestPart.sn;
+  const ra = await rank(a), rb = await rank(b);
+  const first = await finish(b, id, { ...g.guestPart, take: sn[sn.length - 5]! });
+  ok(first.ok?.status === 'waiting', `끝 무렵 이어받은 상대 몫만 → 기다림 ${JSON.stringify(first.ok)}`);
+  const second = await finish(a, id, g.hostPart);
+  const m = await matchRow(id);
+  ok(second.ok?.status === 'void' && m.winner_id === null, `방장의 끝까지 맞는 몫이 와도 무효 ${JSON.stringify(second.ok)}`);
+  const ra2 = await rank(a), rb2 = await rank(b);
+  ok(ra2.wins === ra.wins && rb2.wins === rb.wins && ra2.losses === ra.losses && rb2.losses === rb.losses, '무효: 전적 그대로');
 }
 
 // ---- 사라진 사람(앱을 끔): 남은 쪽 몫만 오고 3분 동안 상대 몫이 없으면 사라진 사람 패 ----
@@ -282,6 +317,8 @@ function vanishAt(g: ReturnType<typeof play>) {
   const m0 = await matchRow(id);
   ok(m0.forfeit_side === 1 && m0.forfeit_left === v.l && m0.forfeit_right === v.r && m0.forfeit_at !== null, `사라진 상대 패를 걸어 둠 (이어받은 때 점수 ${v.l}:${v.r})`);
   ok((await settle(a, id)).ok?.status === 'waiting', '3분 전에는 settle 해도 기다림');
+  // 보안 점검 12-25: 경기가 시작된 지 forfeit_min_sec(30분 = 한 경기 최대 길이)이 되기 전에는 '사라진 사람 패'를 기록하지 않는다
+  ok(new Date(m0.forfeit_at).getTime() >= new Date(m0.live_at).getTime() + 1800_000 - 1000, `forfeit_at 은 경기 시작 30분 뒤보다 이르지 않다 (${m0.live_at} → ${m0.forfeit_at})`);
   await dueNow(id);
   // 판과 상관없는 사람(c · b2)이 판을 열면 오래된 것 정리에서 기록된다
   const c2 = await signUp('volleye');
@@ -303,11 +340,11 @@ function vanishAt(g: ReturnType<typeof play>) {
   ok(s2.ok?.status === 'done' && s2.ok.reason === 'leave' && s2.ok.leaver_id === b, `settle 에서 기록 ${JSON.stringify(s2.ok)}`);
 }
 {
-  // 3) 3분 안에 상대 몫(정상으로 끝까지 했다)이 오면 두 몫으로 정한다 → 이어받기 + 이어받지 않음 = 무효
+  // 3) 그 전에 상대 몫(정상으로 끝까지 했다)이 오면 두 몫으로 정한다 → 이어받은 틱에서 끊긴 방장 기록 + 이어받지 않음 = 무효
   const { id, seed } = await startMatch(a, b, 'room12');
   const g = play(seed, 60, 0, 0);
   const v = vanishAt(g);
-  await finish(a, id, { ...g.hostPart, take: v.T });
+  await finish(a, id, cutAt(g.hostPart, v.T));
   ok((await finish(b, id, g.guestPart)).ok?.status === 'void', '상대 몫이 제때 오면 무효 (누가 사라졌는지 모름)');
   await dueNow(id);
   ok((await settle(a, id)).ok?.status === 'void', '무효 판은 나중에 패로 바뀌지 않는다');
@@ -329,7 +366,21 @@ function vanishAt(g: ReturnType<typeof play>) {
   const v = vanishAt(g);
   const gp = { ...g.guestPart, take: v.T + 600, sn: g.guestPart.sn.slice(0, v.k + 5) };
   ok((await finish(b, id, gp)).ok?.status === 'waiting', '상대 몫(이어받기)만 → 기다림');
-  ok((await matchRow(id)).forfeit_side === 0, '사라진 방장 패를 걸어 둠');
+  const m5 = await matchRow(id);
+  ok(m5.forfeit_side === 0, '사라진 방장 패를 걸어 둠');
+  ok(new Date(m5.forfeit_at).getTime() >= new Date(m5.live_at).getTime() + 1800_000 - 1000, '상대 몫만으로 건 방장 패도 경기 시작 30분 뒤보다 이르지 않다');
+  // 경기가 시작된 지 30분이 넘은 판이면 전처럼 몫이 온 뒤 3분
+  {
+    const o = await startMatch(a, b, 'room14b');
+    const go = play(o.seed, 60, 0, 0);
+    const vo = vanishAt(go);
+    await db.query(`update public.volleyball_matches set live_at = now() - interval '40 minutes' where id = $1`, [o.id]);
+    await finish(b, o.id, { ...go.guestPart, take: vo.T + 600, sn: go.guestPart.sn.slice(0, vo.k + 5) });
+    const mo = await matchRow(o.id);
+    const wait = new Date(mo.forfeit_at).getTime() - Date.now();
+    ok(mo.forfeit_side === 0 && wait > 120_000 && wait < 240_000, `40분 된 판: 몫이 온 뒤 3분 (${Math.round(wait / 1000)}초)`);
+    await db.query(`update public.volleyball_matches set status = 'void' where id = $1`, [o.id]);
+  }
   await dueNow(id);
   // b 가 다음 판에 들어갈 때(join) 정산
   await age(a);

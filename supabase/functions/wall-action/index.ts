@@ -33,8 +33,9 @@ const fail = (where: string, e: { message: string } | null) => {
 };
 
 // 같은 인스턴스가 이어서 받는 요청(판 중 0.5~2초마다)은 로그인 확인 · 닉네임 읽기를 다시 하지 않는다 — 한 수에 서버 왕복 2번을 줄인다.
-// 토큰은 getUser 로 한 번 확인한 것만 60초 동안 기억한다 (토큰 만료보다 훨씬 짧다).
-const TOKEN_TTL_MS = 60_000;
+// 토큰은 getUser 로 한 번 확인한 것만 15초 동안 기억한다 (보안 점검 12-25: 60초 → 15초. 로그아웃 · 다른 기기 로그인으로
+// 끊긴 토큰이 그만큼만 더 통한다. 판 중 요청은 0.5~2초마다라 15초여도 왕복은 거의 그대로 줄어든다).
+const TOKEN_TTL_MS = 15_000;
 const NAME_TTL_MS = 5 * 60_000;
 const tokenCache = new Map<string, { user: string; at: number }>();
 const nameCache = new Map<string, { name: string; at: number }>();

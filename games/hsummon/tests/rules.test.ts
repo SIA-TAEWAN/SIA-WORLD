@@ -3,7 +3,7 @@ import rankingDialog from '../../../shared/ranking-dialog.js?raw';
 import { Battle, autoPlay, replay } from '../../../supabase/functions/_shared/hsummon/battle.ts';
 import { BOSSES, CHAR, CHARS, ELEMS, GEARS, K, MOBS, STAGES, dayOf, dgFight, dowOf, edge, stageFight, statsOf, towerFight, weekOf, type Spec } from '../../../supabase/functions/_shared/hsummon/data.ts';
 import { Rng } from '../../../supabase/functions/_shared/hsummon/rng.ts';
-import { ACH, RuleError, cleanState, dexCount, lvCost, newState, runAction, sweepMax, type ActionId, type HsState } from '../../../supabase/functions/_shared/hsummon/rules.ts';
+import { ACH, DAILY, RuleError, achReward, cleanState, dexCount, dots, lvCost, newState, runAction, sweepMax, type ActionId, type HsState } from '../../../supabase/functions/_shared/hsummon/rules.ts';
 
 const T0 = Date.UTC(2026, 11, 24, 3, 0, 0); // 목요일 정오(한국)
 const DAY = 86_400_000;
@@ -238,7 +238,7 @@ describe('동작', () => {
     w.act('sweep', 0, 5);
     expect(w.s.dm.p[0]).toBe(10);
     w.act('mission', 'd', 0);
-    expect(w.s.dia).toBe(100 - 10 + 3);
+    expect(w.s.dia).toBe(100 - 10 + K.dmDia);
     expect(w.s.pass.xp).toBe(K.dmXp);
     w.skip(DAY);
     w.act('ping');
@@ -344,6 +344,71 @@ describe('밸런스 숫자', () => {
       let win = 0;
       for (let i = 0; i < 5; i++) if (autoPlay(my, f.waves, 100 + i, { rule: f.rule }).result.win) win++;
       expect(win).toBeGreaterThanOrEqual(4);
+    }
+  });
+  it('일일 미션: 하나에 다이아 10, 다섯을 다 깨면 20 더 (하루 70)', () => {
+    expect([K.dmDia, K.dmAll]).toEqual([10, 20]);
+    const w = world(21);
+    w.act('starter', 'k_fire');
+    const s = w.s; s.dm.p = DAILY.map((d) => d.need); w.s = s;
+    const dia = w.s.dia;
+    expect(w.act('mission', 'd', 0).out.reward).toMatchObject({ dia: 10 });
+    w.act('missionAll');
+    expect(w.s.dia - dia).toBe(DAILY.length * 10 + 20);
+    expect(w.s.dia - dia).toBe(70);
+    expect(err(() => w.act('missionAll'))).toBe('nothing');
+  });
+  it('끝없는 탑 업적은 10 · 20 · 40 · 60층', () => {
+    expect(ACH.find((a) => a.id === 'tower')!.tiers).toEqual([10, 20, 40, 60]);
+    const w = world(22);
+    w.act('starter', 'k_fire');
+    const s = w.s; s.tower.best = 20; w.s = s;
+    expect(w.act('ach', 'tower').out.reward).toMatchObject(achReward(0));
+    expect(w.act('ach', 'tower').out.reward).toMatchObject(achReward(1));
+    expect(err(() => w.act('ach', 'tower'))).toBe('nothing');
+    const s2 = w.s; s2.tower.best = 60; w.s = s2;
+    w.act('achAll');
+    expect(w.s.ach.tower).toBe(4);
+    expect(err(() => w.act('ach', 'tower'))).toBe('nothing');
+  });
+  it('옛 단계(10 · 30 · 50 · 100층)로 받아 둔 탑 업적: 받은 횟수가 그대로라 두 번 받지도, 잃지도 않는다', () => {
+    const load = (got: number, best: number): HsState => {
+      const w = world(23);
+      w.act('starter', 'k_fire');
+      const raw = JSON.parse(JSON.stringify(w.s)) as HsState;
+      raw.ach.tower = got; raw.tower.best = best;
+      return cleanState(raw, T0);
+    };
+    const claim = (s: HsState): { err: string; dia: number; got: number } => {
+      const dia = s.dia;
+      try { const r = runAction(s, 'ach', ['tower'], { now: T0, rnd: () => 1, sia: 0 }); return { err: '', dia: r.state.dia - dia, got: r.state.ach.tower }; }
+      catch (e) { if (e instanceof RuleError) return { err: e.message, dia: 0, got: s.ach.tower }; throw e; }
+    };
+    // 10 · 30층을 받고 35층에 있던 계정: 새 2번째(20층)는 이미 받은 것으로 치고, 3번째(40층)는 아직
+    expect(claim(load(2, 35))).toEqual({ err: 'nothing', dia: 0, got: 2 });
+    expect(dots(load(2, 35), T0).ach).toBe(false);
+    // 같은 계정이 40층에 닿으면 3번째 보상을 한 번만
+    expect(claim(load(2, 40))).toEqual({ err: '', dia: achReward(2).dia, got: 3 });
+    // 10층만 받고 25층에 있던 계정: 새 2번째(20층)를 바로 받을 수 있다
+    expect(claim(load(1, 25))).toEqual({ err: '', dia: achReward(1).dia, got: 2 });
+    // 10 · 30 · 50층을 다 받은 계정: 55층에서는 더 없고 60층에서 마지막 하나
+    expect(claim(load(3, 55)).err).toBe('nothing');
+    expect(claim(load(3, 60))).toEqual({ err: '', dia: achReward(3).dia, got: 4 });
+    // 다 받은 계정 · 이상한 값
+    expect(claim(load(4, 200)).err).toBe('nothing');
+    expect(claim(load(9, 200)).err).toBe('nothing');
+  });
+  it('바람 기사 · 자연 기사의 기술 배율 (가장 센 기사를 넘지 않는다)', () => {
+    expect([CHAR.k_wind.sk.mul, CHAR.k_wind.sk.hits, CHAR.k_wind.ult.mul]).toEqual([80, 3, 140]);
+    expect([CHAR.k_nature.sk.mul, CHAR.k_nature.ult.mul]).toEqual([160, 140]);
+    const others = CHARS.filter((c) => c.kind === 'knight' && c.id !== 'k_wind' && c.id !== 'k_nature');
+    const atk = (id: string): number => statsOf({ c: id, st: 1, lv: 1 }).atk;
+    // 적 하나에게 주는 스킬 피해 합 · 전체 필살기 피해 (역할의 공격력까지 넣어서) 가 불 · 번개 · 어둠 기사 가운데 가장 센 값 이하
+    const skill = (c: typeof others[number]): number => (c.sk.tg === 'one' ? (c.sk.mul ?? 0) * (c.sk.hits ?? 1) * atk(c.id) : 0);
+    const ult = (c: typeof others[number]): number => (c.ult.tg === 'all' ? (c.ult.mul ?? 0) * atk(c.id) : 0);
+    for (const id of ['k_wind', 'k_nature']) {
+      expect(skill(CHAR[id])).toBeLessThanOrEqual(Math.max(...others.map(skill)));
+      expect(ult(CHAR[id])).toBeLessThanOrEqual(Math.max(...others.map(ult)));
     }
   });
 });

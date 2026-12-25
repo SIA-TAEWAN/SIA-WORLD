@@ -59,15 +59,21 @@ describe('시아공성전 미션 표 · 고르기', () => {
     expect(MISSION_REWARD).toBe(10);
     expect(MISSION_BONUS).toBe(20);
   });
-  it('최신 siege_finish_verified · siege_pvp_verified 가 미션을 더하고(표가 있을 때만) missions 를 돌려준다', () => {
-    for (const fn of ['siege_finish_verified', 'siege_pvp_verified']) {
-      const body = lastDef(fn);
-      expect(body).toContain("_mission_add('siege'");
-      expect(body).toContain("_mission_const('siege') is not null");
-      expect(body).toContain("'missions', v_mis");
-      expect(body).toContain('p_stats jsonb default null');
-    }
-    expect(lastDef('siege_finish_verified')).toMatch(/if not quick and[^\n]*_mission_const/);
+  it('최신 siege_finish_verified · _siege_pvp_record 가 미션을 더하고(표가 있을 때만) missions 를 돌려준다', () => {
+    const solo = lastDef('siege_finish_verified');
+    expect(solo).toContain("_mission_add('siege'");
+    expect(solo).toContain("_mission_const('siege') is not null");
+    expect(solo).toContain("'missions', v_mis");
+    expect(solo).toContain('p_stats jsonb default null');
+    expect(solo).toMatch(/if not quick and[^\n]*_mission_const/);
+    // 1:1 은 판이 기록될 때(_siege_pvp_record) 두 사람에게 한 번, 보고한 사람 몫을 siege_pvp_report_verified 가 돌려준다
+    const rec = lastDef('_siege_pvp_record');
+    expect(rec).toContain("_mission_add('siege', m.host");
+    expect(rec).toContain("_mission_add('siege', m.guest");
+    expect(rec).toContain("_mission_const('siege') is not null");
+    const rep = lastDef('siege_pvp_report_verified');
+    expect(rep).toContain('p_stats jsonb default null');
+    expect(rep).toContain("'missions', v_mis");
   });
 });
 

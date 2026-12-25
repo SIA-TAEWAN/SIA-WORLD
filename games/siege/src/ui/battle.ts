@@ -25,6 +25,8 @@ export interface PvpLink {
   on(cb: (msg: NetMsg) => void): () => void;
   /** 상대가 방(presence)에 있는가 */
   peerHere(): boolean;
+  /** 내 기기가 연결돼 있는가 (없으면 연결된 것으로 본다) */
+  online?(): boolean;
 }
 
 export type BattleMode =
@@ -112,6 +114,13 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
     let muteEmo = false;
     let lastEmo = 0;
     let peerGone = false;
+    /** 화면을 가린 때 · 내 연결이 끊긴 때 (ms, 아니면 0) */
+    let hiddenSince = 0;
+    let offlineSince = 0;
+    /** 자리를 비우기 시작할 때 상대가 확정해 둔 틱 · 내 틱: 비운 사이 상대가 나아갔을 때만 내가 진 것으로 친다 */
+    let hiddenH = 0;
+    let offlineH = 0;
+    let offlineTick = 0;
     const cleanups: (() => void)[] = [];
     // 처음 하는 사람 말풍선 (혼자하기 · AI 연습만)
     const coach = new Coach(mode.kind === 'solo' || mode.kind === 'ai');
@@ -563,7 +572,6 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
           if (m.t === 'ls') ls.receive(m as unknown as LsMsg);
           else if (m.t === 'h') ls.receiveHash(m as unknown as HashMsg);
           else if (m.t === 'emo' && m.m === mode.match) {
-            ls.lastHeard = Date.now();
             if (!muteEmo) showEmo(1, Number(m.e));
           }
         }),
@@ -596,6 +604,13 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
         cleanup();
         resolve({ result: r, inputs });
       }, 1900);
+    }
+
+    /** 내가 자리를 비운 판: 내 항복으로 끝낸다 */
+    function concede() {
+      if (!ls || ended || sim.over || ls.quitting || peerGone) return;
+      ls.concede();
+      toast('자리를 비운 동안 대전이 끝났어요', 2500);
     }
 
     function voidMatch() {
@@ -705,7 +720,21 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
             stallWindow = now;
           }
           if (now - lastSend >= 100) send(now);
-          const silent = Date.now() - ls.lastHeard;
+          // 내 연결이 끊긴 동안은 상대를 탓하지 않는다. PEER_TIMEOUT 넘게 끊겼다 돌아오면 내가 진다 (상대는 이미 나를 항복 처리했다)
+          const online = mode.link.online?.() !== false && navigator.onLine !== false;
+          if (!online) {
+            if (!offlineSince) { offlineSince = Date.now(); offlineH = ls.theirH; offlineTick = sim.tick; }
+            ls.progress();
+          } else if (offlineSince) {
+            const gone = Date.now() - offlineSince;
+            offlineSince = 0;
+            ls.progress();
+            // 끊긴 사이 판이 그대로 돌았으면 (끊겼다는 표시만 틀렸다) 지지 않는다. 상대도 나아가지 못했으면 (둘 다 끊겼거나 상대가 먼저 사라졌다) 지지 않는다
+            if (gone >= PEER_TIMEOUT_MS && sim.tick === offlineTick && ls.theirH > offlineH) concede();
+          }
+          // 상대를 기다리는 중이 아니면 (내 쪽이 늦거나 잘 돌고 있으면) 끊김 시간을 다시 센다
+          if (!ls.waitingPeer(sim.tick)) ls.progress();
+          const silent = Date.now() - ls.lastProgress;
           const wait = $('waitNote');
           if (stalledSince && now - stalledSince > 700) {
             wait.classList.remove('hidden');
@@ -718,7 +747,7 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
             ls.forfeitPeer();
             toast('상대의 연결이 끊겨 내 승리예요', 2500);
           }
-          if (ls.desync >= 0) voidMatch();
+          if (ls.desync >= 0 || ls.overflow) voidMatch();
         }
       }
       // 카메라 키
@@ -751,10 +780,20 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       banner('대전 시작!', '', 1200);
       // 다른 탭으로 갔다 와도 바로 이어서 보낸다
       const vis = () => {
-        if (document.hidden) return;
+        if (document.hidden) {
+          hiddenSince = Date.now();
+          hiddenH = ls ? ls.theirH : 0;
+          return;
+        }
+        const gone = hiddenSince ? Date.now() - hiddenSince : 0;
+        hiddenSince = 0;
         // 화면을 잠갔다 돌아온 첫 프레임에 '상대가 30초 조용했다'고 잘못 판정하지 않게 다시 센다
-        // (내가 자리를 비운 동안 상대가 나를 항복 처리했다면 상대 메시지/서버 결과가 그쪽으로 정한다)
-        if (ls) ls.lastHeard = Date.now();
+        if (ls) ls.progress();
+        // 내가 PEER_TIMEOUT 넘게 자리를 비웠다: 상대는 이미 나를 항복 처리했다 → 상대를 끊긴 것으로 치지 않고 내가 진다
+        // (전에는 돌아와서 30초 뒤 내 기기도 상대를 항복 처리해 두 기록이 어긋났다)
+        // 다만 비운 사이 상대가 조금이라도 나아갔을 때만이다: 상대가 먼저 사라져 내가 기다리던 판에서 잠깐 다른 앱을 본 사람이 져서는 안 된다
+        // (그때는 다시 센 끊김 시간이 지나면 전처럼 상대를 항복 처리한다)
+        if (gone >= PEER_TIMEOUT_MS && ls && ls.theirH > hiddenH) concede();
         send(performance.now());
       };
       document.addEventListener('visibilitychange', vis);

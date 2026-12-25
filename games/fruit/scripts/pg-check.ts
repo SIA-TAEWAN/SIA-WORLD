@@ -61,8 +61,12 @@ const ok = (cond: unknown, msg: string) => {
   if (!cond) fails++;
 };
 type Row = Record<string, unknown>;
-const signUp = async (login: string): Promise<string> =>
-  ((await db.query('insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id', [`${login}@sia-world.local`, { nickname: login }])).rows[0] as Row).id as string;
+const signUp = async (login: string): Promise<string> => {
+  const id = ((await db.query('insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id', [`${login}@sia-world.local`, { nickname: login }])).rows[0] as Row).id as string;
+  // 새 계정 보상 잠금(_reward_lock)에 걸리지 않게 잠금 전에 가입한 것으로 (서버가 다시 돌려 보지 않는 게임은 잠긴 계정에 판당 코인이 없다)
+  await db.query(`update public.profiles set created_at = timestamptz '2026-12-01 00:00:00+00' where id = $1`, [id]);
+  return id;
+};
 async function as(uid: string | null, role: string, sql: string, params: unknown[] = []): Promise<Row[]> {
   await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${uid ?? ''}', false);`);
   if (role !== 'postgres') await db.exec(`set role ${role}`);

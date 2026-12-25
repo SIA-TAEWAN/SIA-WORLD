@@ -185,7 +185,7 @@ export const ACH: AchDef[] = [
   { id: 'st3', name: '3단계 캐릭터', tiers: [1, 10, 25], val: (s) => stageCount(s, 3) },
   { id: 'st4', name: '4단계 각성', tiers: [1, 5, 20], val: (s) => stageCount(s, 4) },
   { id: 'trans', name: '초월', tiers: [1, 5, 20], val: (s) => cnt(s, 'trans') },
-  { id: 'tower', name: '끝없는 탑', tiers: [10, 30, 50, 100], val: (s) => s.tower.best },
+  { id: 'tower', name: '끝없는 탑', tiers: [10, 20, 40, 60], val: (s) => s.tower.best },
   { id: 'pulls', name: '뽑기', tiers: [100, 500, 1000], val: (s) => cnt(s, 'pulls') },
   { id: 'ults', name: '필살기 사용', tiers: [20, 200, 1000], val: (s) => cnt(s, 'ults') },
   { id: 'mono', name: '같은 속성 4명으로 클리어', tiers: [1, 20], val: (s) => cnt(s, 'mono') },
@@ -214,7 +214,7 @@ export const NEWBIE: NewbieDef[] = [
   { goals: [{ name: '3-5 깨기', ok: (s) => s.stars[24] > 0 }, { name: '탑 10층', ok: (s) => s.tower.best >= 10 }], r: { hsel: 1 } },
 ];
 export const newbieDay = (s: HsState, now: number): number => dayOf(now) - dayOf(s.born) + 1;
-export const towerWeekDia = (best: number): number => (best >= 100 ? 80 : best >= 50 ? 60 : best >= 30 ? 40 : best >= 10 ? 20 : 0);
+export const towerWeekDia = (best: number): number => (best >= 60 ? 80 : best >= 40 ? 60 : best >= 20 ? 40 : best >= 10 ? 20 : 0);
 
 // ── 이벤트 (숫자 · 기간은 events.ts) ──
 /** 지금 설정의 오픈 출석 진행 (이벤트가 새로 잡혔으면 처음부터) */

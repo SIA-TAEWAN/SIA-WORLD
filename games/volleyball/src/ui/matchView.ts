@@ -289,7 +289,7 @@ export function showMatch(setup: MatchSetup) {
     const takenOver = () => match instanceof OnlineMatch && match.solo;
     const note = () =>
       online && takenOver()
-        ? '상대가 나간 경기라 지금 나가도 패배가 아니에요 · 상대가 3분 안에 돌아오지 않으면 승리로 기록돼요'
+        ? '상대가 나간 경기라 지금 나가도 패배가 아니에요 · 상대가 돌아오지 않으면 경기 시작 30분쯤 뒤 승리로 기록돼요'
         : online || forfeit
           ? '지금 나가면 패배로 기록돼요'
           : '지금 나가면 이 경기는 기록되지 않아요';

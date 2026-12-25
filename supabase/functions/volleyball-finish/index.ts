@@ -8,7 +8,9 @@
  *   2) 두 몫이 모였다 → _shared/volleyball/verify.ts replayMatch 로 방장 계산을 처음부터 다시 돌려 그 점수 · 승자를 기록.
  *      어긋나면(지어낸 패킷 · 고친 조작 · 끝나지 않음 · AI가 이어받았는데 아무도 나갔다고 하지 않음) 무효
  *   3) 방장 몫만 있고 다시 돌린 결과가 방장의 패배 → 기록 (진 쪽은 거짓으로 질 까닭이 없다)
- *   4) 한쪽 몫만 있고 그 기기의 AI 가 사라진 상대를 이어받았다 → 'forfeit_later' 를 걸어 둔다 (3분 뒤 SQL 이 사라진 사람 패로 기록)
+ *      (한쪽 몫에 take 만 적혀 있어도 끝까지 다시 돌려 두 몫이 맞으면 정상 경기로 기록한다 — finish.ts)
+ *   4) 한쪽 몫만 있고 그 기기의 AI 가 사라진 상대를 이어받았다 → 'forfeit_later' 를 걸어 둔다
+ *      (3분 뒤, 그리고 경기 시작 30분 뒤보다 이르지 않게 SQL 이 사라진 사람 패로 기록 — 20261224234421_volleyball_forfeit_floor.sql)
  *   그 밖에는 { status: 'waiting' } — 화면이 volleyball_settle 로 다시 물어본다.
  * 출력 _volleyball_result 모양 { status: 'waiting' | 'done' | 'void', wins, losses, … }
  * AI 대전은 입력 { ai: '<ai_matches id>', part: AiPart } (188, 아래 finishAi).
@@ -79,7 +81,8 @@ async function finishAi(userId: string, id: string, raw: unknown): Promise<Respo
   const d = decideAi(Number(r.seed), Number(r.started_ms), part, Date.now());
   if ('reject' in d) {
     console.warn(`[volleyball-finish] AI ${id} 거절: ${d.reject}`);
-    return json({ error: 'bad result', detail: d.reject }, 400);
+    // 까닭(d.reject)은 위 기록에만 남긴다 — 화면에는 정해진 말만 (보안 점검 12-25)
+    return json({ error: 'bad result' }, 400);
   }
   const stats = d.score ? matchStats(d.score[0], d.score[1], d.won) : null;
   const { data, error } = await sb.rpc('ai_match_finish_verified', { p_user: userId, p_id: id, p_won: d.won, p_stats: stats });

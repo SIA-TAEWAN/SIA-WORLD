@@ -2,7 +2,7 @@
  * 해피소환사의 모든 숫자 · 캐릭터 41종 · 장비 24종 · 스테이지 (games/hsummon/PRD.md). 화면과 서버(hsummon-action)가 같은 파일을 쓴다.
  * 같은 상태 · 같은 입력이 다른 결과를 내게 바뀌면 HS_RULES 를 올린다 (진행 중이던 전투는 '옛 규칙'으로 버려진다).
  */
-export const HS_RULES = 2;
+export const HS_RULES = 3;
 
 export type Elem = 'fire' | 'water' | 'wind' | 'earth' | 'lightning' | 'nature' | 'poison' | 'gravity' | 'light' | 'dark';
 export const ELEMS: Elem[] = ['fire', 'water', 'wind', 'earth', 'lightning', 'nature', 'poison', 'gravity', 'light', 'dark'];
@@ -93,8 +93,8 @@ export const CHARS: CharDef[] = [
     { n: '치유의 물줄기', d: '가장 약한 아군 회복', tg: 'ally', fx: [{ k: 'heal', v: 30 }] },
     { n: '대해일', d: '적 전체 피해, 아군 전체 회복', tg: 'all', mul: 110, team: [{ k: 'heal', v: 20 }] }, '창을 든 물의 기사. 동료를 돌본다.'),
   C('k_wind', '바람 기사', 'wind', 'fast', 0,
-    { n: '질풍 연참', d: '적 하나를 3번 벰', tg: 'one', mul: 70, hits: 3 },
-    { n: '천공의 회오리', d: '적 전체 피해, 아군 전체 속도 증가', tg: 'all', mul: 130, team: [{ k: 'haste', v: 20, t: 2 }] }, '쌍검을 든 바람의 기사. 누구보다 빠르다.'),
+    { n: '질풍 연참', d: '적 하나를 3번 벰', tg: 'one', mul: 80, hits: 3 },
+    { n: '천공의 회오리', d: '적 전체 피해, 아군 전체 속도 증가', tg: 'all', mul: 140, team: [{ k: 'haste', v: 20, t: 2 }] }, '쌍검을 든 바람의 기사. 누구보다 빠르다.'),
   C('k_earth', '땅 기사', 'earth', 'tank', 0,
     { n: '지진', d: '앞줄 적 전체 피해와 기절', tg: 'front', mul: 110, fx: [{ k: 'stun', p: 50, t: 1 }] },
     { n: '대지의 분노', d: '적 전체 피해, 아군 전체 받는 피해 감소', tg: 'all', mul: 120, team: [{ k: 'dmgdn', v: 20, t: 2 }] }, '방패와 망치를 든 땅의 기사. 앞줄을 지킨다.'),
@@ -102,8 +102,8 @@ export const CHARS: CharDef[] = [
     { n: '연쇄 번개', d: '적 3명에게 튐', tg: 'chain', mul: 110, hits: 3 },
     { n: '뇌신 강림', d: '적 전체 피해, 기절 확률', tg: 'all', mul: 150, fx: [{ k: 'stun', p: 30, t: 1 }] }, '투창을 던지는 번개의 기사.'),
   C('k_nature', '자연 기사', 'nature', 'ranged', 0,
-    { n: '덩굴 화살', d: '적 하나 피해와 속박', tg: 'one', mul: 140, fx: [{ k: 'bind', t: 2 }] },
-    { n: '숲의 분노', d: '적 전체 피해와 속박', tg: 'all', mul: 120, fx: [{ k: 'bind', p: 60, t: 2 }] }, '활을 쏘는 자연의 기사. 멀리서 견제한다.'),
+    { n: '덩굴 화살', d: '적 하나 피해와 속박', tg: 'one', mul: 160, fx: [{ k: 'bind', t: 2 }] },
+    { n: '숲의 분노', d: '적 전체 피해와 속박', tg: 'all', mul: 140, fx: [{ k: 'bind', p: 60, t: 2 }] }, '활을 쏘는 자연의 기사. 멀리서 견제한다.'),
   C('k_poison', '독 기사', 'poison', 'fast', 0,
     { n: '독안개', d: '적 전체에 독', tg: 'all', mul: 30, fx: [{ k: 'poison', n: 1 }] },
     { n: '맹독의 늪', d: '적 전체 독 3겹, 걸린 독이 바로 터짐', tg: 'all', mul: 60, fx: [{ k: 'poison', n: 3 }], detonate: true }, '단검 두 자루의 독 기사. 서서히 무너뜨린다.'),
@@ -272,7 +272,7 @@ export const K = {
   dgDay: 2, dgTiers: 10, towerOpen: 20, dgOpen: 10, gearOpen: 5,
   // ── 도감 · 미션 ──
   dexDia: 10, dexBonus: 2,
-  dmDia: 3, dmAll: 5, wmDia: 25, wmTickets: 2, dmXp: 10, wmXp: 50, passXp: 55, passLv: 30,
+  dmDia: 10, dmAll: 20, wmDia: 25, wmTickets: 2, dmXp: 10, wmXp: 50, passXp: 55, passLv: 30,
   mailDays: 30, newbieDays: 14,
   // ── 상점 (해피코인) ──
   diaPacks: [[30, 30], [100, 110], [300, 345], [500, 600]] as [number, number][],

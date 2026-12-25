@@ -324,7 +324,7 @@ export function createLocalBackend(me: () => { id: string; name: string }): Back
         if (!r.players.length) rooms.splice(i, 1);
       });
     },
-    async quitGame(id, playerId) {
+    async quitGame(id, playerId, _chose) {
       const r0 = readDb().find((x) => x.id === id);
       if (r0 && r0.status !== 'playing') return this.leaveRoom(id, playerId);
       mutate((rooms) => {

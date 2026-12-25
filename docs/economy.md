@@ -12,28 +12,29 @@ Run the `economy-reviewer` subagent on a PR that touches this area.
 - Every payout locks the wallet row first (`for update`) and is keyed so it can be paid once (run / day / week / mission / batch).
 - A new reward table must be added to the coins sum in `_ach_stats` (latest: `20261223053558_idle.sql`), and a mission table also to `_mission_cleanup`.
 - A new reward that needs no verified play must check `_reward_lock`.
-- Weekly leagues and the daily 1st prize pay only when `_prize_min_players()` = 3 or more non-admin players are ranked.
+- Weekly leagues and the daily 1st prize pay only when `_prize_min_players()` = 3 or more non-admin players are ranked, **counting and paying only accounts whose reward lock was clear when that day / week closed** (`_reward_lock_at(user, time)` — the daily cutoff or `_league_week_end(week)`, not the time of the settle run, because settles re-run for 3 days / 3 weeks; `20261224234105_sec_coin_lock.sql`; the ranking itself still shows everyone). `_reward_lock_at` mirrors `_reward_lock` (3 days, 10 plays, same games left out) — change both together; `scripts/pg-sec-accounts.ts` compares them. League: a locked account in places 1–3 gets nothing and its prize is not passed down. Daily 1st: the best record among unlocked accounts gets it.
 - Admins are left out of every ranking and settlement.
 
 ## Per-play coin — `_grant_sia_coin(user, game, ref)`
 
-Latest: `20261217031117_coin_economy_limits.sql`. Check: `node --experimental-strip-types scripts/pg-coin-limits.ts <pglite folder>`.
+Latest: `20261224234105_sec_coin_lock.sql`. Checks: `node --experimental-strip-types scripts/pg-coin-limits.ts <pglite folder>` · `scripts/pg-sec-accounts.ts`.
 
 - 1 coin per finished play, at most 100 a KST day, 15 s since any other coin.
 - A play is paid only if its run lasted `_coin_min_sec(game)` of server time, and that time is also the gap to the previous coin of the same game. A too-short play is neither paid nor marked.
-- `_coin_min_sec` (latest: `20261223091817_ace3d.sql`):
+- **Games the server does not re-play** (`_coin_unverified_games()`: survival · defense · dodge · fruit · openvillage 알바 · ace3d — the same list `_reward_lock` leaves out of its play count) **pay no per-play coin while the account's `_reward_lock` is set**; the play is still recorded in `play_marks`. A new account must first unlock with 10 plays of re-played games + 3 days.
+- `_coin_min_sec` (latest: `20261224234105_sec_coin_lock.sql`):
 
   | Seconds | Games |
   |---|---|
-  | 20 | walk · charge · finger · dodge (a lost run; a win or a 1:1 needs `minWinSec` of `_dodge_const`) |
+  | 20 | walk · charge · finger |
   | 30 | bubble · war · ace · block · swipe · siege · fruit |
-  | 60 | survival · defense · hduel · ace3d |
+  | 60 | survival · defense · hduel · ace3d · dodge (a lost run; a win or a 1:1 needs `minWinSec` of `_dodge_const`; coins of dodge are 60 s apart either way) |
 
 - `_coin_play_ok` looks the run up from the ref (`run:<id>`); a new run-based game adds a row there. walk · bubble also need that much re-played game time. War 1:1 counts from when both joined.
 - 시아서바이벌 · 시아디펜스 have no re-play (`20261217070732_survival_defense_coin_time.sql`, check `scripts/pg-survival-defense-coin.ts`): one coin per real 60 s of the same game; their refs are not `run:` so `_coin_play_ok` passes and each finish keeps its own 60 s test. A run enters the daily missions only if the server-measured time is at least run time / max speed (2) − 3 s (latest `survival_finish` · `defense_finish`: `20261217070733_survival_mission_time.sql` · `20261217070734_defense_mission_time.sql`).
 - No coin: 백발백중 (`target`); a volleyball 1:1 the opponent left within 30 s of `live_at`; a war 1:1 shorter than 30 s (no missions either); a roulette spin whose bets pay on every result.
 - `_walk_pay_owed` · `_bubble_pay_owed` · `_war_pay_owed` skip too-short runs.
-- Games that pay differently: 엘리멘탈 나이츠 키우기 pays only its five daily missions, 1 coin each, capped at 5 a KST day in `idle_commit` (no `sia_coin_logs` → `plays: []`). 엘리멘탈 나이츠 never pays; it **spends** 해피코인 through `knights_wallet` / `knights_pay` (check `scripts/pg-knights-coin.ts`, `games/knights/CLAUDE.md`). Stage games (box · hive · bls · traffic …) pay 1 per first clear (their own `CLAUDE.md`).
+- `knights_pay` answers `ok:false, reason:'ref'` when an order number is reused with a different amount (`20261224234105_sec_coin_lock.sql`). Games that pay differently: 엘리멘탈 나이츠 키우기 pays only its five daily missions, 1 coin each, capped at 5 a KST day in `idle_commit` (no `sia_coin_logs` → `plays: []`). 엘리멘탈 나이츠 never pays; it **spends** 해피코인 through `knights_wallet` / `knights_pay` (check `scripts/pg-knights-coin.ts`, `games/knights/CLAUDE.md`). Stage games (box · hive · bls · traffic …) pay 1 per first clear (their own `CLAUDE.md`).
 
 ## New-account reward lock — `_reward_lock(user)`
 
@@ -46,7 +47,7 @@ Latest: `20261217031117_coin_economy_limits.sql`. Check: `node --experimental-st
   - `weekend_event` does not grant (returns `locked`; paid on a later call in the same weekend once unlocked),
   - `community_event_claim` raises 'reward locked',
   - invite rewards wait (below).
-- Per-play coins and missions are not locked.
+- Per-play coins and missions of re-played games are not locked. The daily missions counted from device-reported stats — survival · defense (`_mission_add`) and fruit incl. 수박 팡 (`_fruit_mission_add`) — pay 0 while locked: the mission still counts as done and the result carries `locked: true` (no screen wording yet). Per-play coins of the games the server does not re-play **are** held back (`_grant_sia_coin`, above), and so are the ranking prizes (weekly leagues, daily 1st).
 - Wording: `rewardLockText` in `shared/attendance.js`.
 - PGlite checks that sign users up should back-date `profiles.created_at` (see `scripts/pg-weekend-ach.ts`).
 
@@ -79,7 +80,7 @@ Shared framework: `20261207085547_puzzle_missions_cleanup.sql`. Check: `node --e
   - table `game_missions (user_id, game, day, stats, done, bonus, coins)`;
   - `_mission_const(game)` — pool · stats · max-stats, generated from `supabase/functions/_shared/<game>/missions.ts`, which uses `_shared/missions.ts` `makeTable`;
   - `_missions_of(game, day)` — one easy / normal / hard per KST day by `_block_fnv('<game>-mission:<day>:<tier>')`;
-  - `_mission_add(game, user, stats)` — called only from that game's `*_finish_verified` (server-verified runs), wallet row locked first;
+  - `_mission_add(game, user, stats)` (latest `20261224234105_sec_coin_lock.sql`, as is `_fruit_mission_add`) — called only from that game's `*_finish_verified` (server-verified runs), wallet row locked first;
   - `mission_today(game)` for the card.
 - Pay: 10 per mission + 20 when all three, max 50 a day per game. Mission coins of all games together stop at `_mission_day_cap()` = 150 a KST day (`_mission_day_left`; the mission still counts as done, the result carries `capped`).
 - Games whose stats come from the device pay half (`_mission_pay`): survival · defense 5 + 10, fruit 5 · 10 · 수박 팡 5.

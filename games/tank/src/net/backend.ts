@@ -118,8 +118,12 @@ export interface Backend {
   finishAi(id: string, log: TurnLog[]): Promise<Record<string, unknown>>;
   /** 백발백중 랭킹 (최고 점수 높은 순) */
   getTargetRanking(): Promise<TargetEntry[]>;
-  /** 게임 중 나가기 (모두 나가면 방이 사라진다) */
-  quitGame(id: string, playerId: string): Promise<void>;
+  /**
+   * 게임 중 나가기 (모두 나가면 방이 사라진다).
+   * chose: [나가기]를 눌러 스스로 나갔다 — 그때만 서버가 '이 사람은 결과를 보내지 않는다'로 적는다 (tank_quit).
+   * 내 탱크를 AI 가 넘겨받았다는 방 메시지로 내보내진 것 · 다시 들어오지 못한 것 · 오래된 방 정리는 false (방 메시지는 꾸밀 수 있다)
+   */
+  quitGame(id: string, playerId: string, chose?: boolean): Promise<void>;
   /** 방에 아직 사람이 있다는 신호 */
   touchRoom(id: string, playerId: string): Promise<void>;
   /** 2분 넘게 신호가 없는 방 정리 */
