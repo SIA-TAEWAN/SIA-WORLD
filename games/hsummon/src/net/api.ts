@@ -59,9 +59,10 @@ async function createSupabaseApi(): Promise<HsApi> {
 /**
  * 테스트 모드: 같은 규칙으로 이 기기(localStorage)에만 저장한다. 해피코인은 시험용 1,000개. 주소 옵션 (주소에 붙어 있는 동안 불러올 때마다 적용 — 한 번 쓰고 지운다):
  *   &reset=1 처음부터 · &skip=1d 그만큼 지난 것처럼 (s · m · h · d) · &dia=3000 · &gold=100000 · &clear=20 스테이지 20개를 별 3개로
- *   &hclear=10 어려움 스테이지 10개를 별 3개로 (어려움은 그 지역의 보통 보스를 깨야 열린다 — &clear=70 과 함께)
- *   &all=1 캐릭터 41종 모두 · &level=40 가진 캐릭터 모두 그 레벨 · &seed=7 뽑기 · 전투 씨앗 고정
- *   &stone=200 강화석 · &tower=4 탑 최고 층 (다음이 5층 보스, 9 면 10층 특별 규칙) · &dup=1 가진 캐릭터마다 한 명 더 (초월 재료 — &level=80 과 함께)
+ *   &hclear=10 어려움 스테이지 10개를 별 3개로 (어려움은 그 지역의 보통 보스를 깨야 열린다 — &clear=100 과 함께)
+ *   &xclear=10 지옥 스테이지 10개를 별 3개로 (지옥은 그 지역의 어려움 보스를 깨야 열린다 — &clear=100&hclear=100 과 함께) · &ess=120 원소 정수
+ *   &all=1 캐릭터 53종 모두 · &level=40 가진 캐릭터 모두 그 레벨 · &seed=7 뽑기 · 전투 씨앗 고정
+ *   &stone=200 강화석 · &tower=4 탑 최고 층 (다음이 5층 보스, 9 면 10층 특별 규칙) · &dup=1 가진 캐릭터마다 한 명 더 (초월 재료 — &level=80 과 함께, &level=100 까지)
  *   &gear=1 장비 24종 하나씩 · &plus=4 가진 장비 모두 +4 (한 번 더 강화하면 끝) · &badlog=1 전투 결과를 틀린 기록으로 보낸다 ('기록 오류' 창)
  *   이벤트 기간 (서버에서는 관리자 설정): &evopen=-2d 오픈 출석이 이틀 전에 시작 (2d = 이틀 뒤 시작) · &evpulls=-1d 누적 뽑기가 하루 전에 시작해 7일 동안 · off 로 끔
  *   아레나 (상대는 모두 연습 상대 · 주간 정산은 주가 바뀔 때 기기에서): &arena=1500 들어온 것으로 하고 그 점수로 (2-10 을 깨야 열린다 — &clear=20 과 함께)
@@ -95,8 +96,10 @@ function createLocalApi(): HsApi {
   if (skip) skew += Number(skip[1]) * { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[skip[2] as 's' | 'm' | 'h' | 'd'];
   state.dia += n('dia'); state.gold += n('gold'); state.stone += n('stone');
   if (params.has('tower')) state.tower.best = Math.max(state.tower.best, Math.min(999, n('tower')));
-  for (let i = 0; i < Math.min(70, n('clear')); i++) state.stars[i] = 3;
-  for (let i = 0; i < Math.min(70, n('hclear')); i++) state.hstars[i] = 3;
+  for (let i = 0; i < Math.min(state.stars.length, n('clear')); i++) state.stars[i] = 3;
+  for (let i = 0; i < Math.min(state.stars.length, n('hclear')); i++) state.hstars[i] = 3;
+  for (let i = 0; i < Math.min(state.stars.length, n('xclear')); i++) state.xstars[i] = 3;
+  state.ess += n('ess');
   if (params.has('arena')) { state.ar.on = 1; state.ar.r = Math.min(9999, Math.max(0, n('arena'))); state.ar.top = Math.max(state.ar.top, tierOf(state.ar.r)); state.ar.opp = []; }
   if (params.has('arused')) state.ar.used = Math.max(0, n('arused'));
   state.ar.ac += n('arcoin');
@@ -166,7 +169,7 @@ function createLocalApi(): HsApi {
         }
         if (params.has('plus')) for (const g of state.gears) g.p = Math.min(5, Math.max(g.p, n('plus')));
         const lv = n('level');
-        if (lv) for (const c of state.chars) { c.lv = Math.min(80, Math.max(1, lv)); c.st = Math.max(c.st, Math.min(c.c[0] === 'm' ? 3 : 4, Math.ceil(c.lv / 20))); state.dex[c.c] = Math.max(state.dex[c.c] ?? 1, c.st); }
+        if (lv) for (const c of state.chars) { c.lv = Math.min(c.c[0] === 'm' ? 80 : 100, Math.max(1, lv)); c.st = Math.max(c.st, Math.min(c.c[0] === 'm' ? 3 : 4, Math.ceil(c.lv / 20))); state.dex[c.c] = Math.max(state.dex[c.c] ?? 1, c.st); }
       }
       save();
       return { state: JSON.parse(JSON.stringify(state)), out: r.out, sia };

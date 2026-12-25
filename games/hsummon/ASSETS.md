@@ -226,3 +226,34 @@
 | `towerbg.webp` | 탑 · 천공의 성 전투 배경 (`looks.ts` 의 `bgOf`; 없으면 hduel 의 `tower.webp`) | 하늘 성 꼭대기의 열린 전당, 크림색 돌기둥과 청록 깃발, 밝은 낮 하늘, 아래 절반은 빈 크림색 돌바닥 (참고 그림: 탑 배너) | `asset_rQ46RTzUikJVSpLpryAQeuQa` · `asset_RkdZk97w8E8YSdkmogjujR9C` (7 CU) |
 | `hd_shop.webp` | 상점 머리 그림 (`.vhead`, 아래 띠에 해피코인 안내) | 하늘 섬의 줄무늬 차양 가게, 다이아가 가득한 보물 상자 둘 | `asset_SVuAa3wDYZ95ykS2BtneEtLb` · `asset_zmG8zm5pGJukLmXSbiJ3yUTE` |
 | `hd_more.webp` | 더보기 머리 그림 (`.vhead`) | 창가의 모험가 책상: 발자국 책 · 두루마리 · 금 트로피 · 봉인 편지 · 깃펜 · 메달 | `asset_QjMigvgCWTzKCPJ5DmEHE4vd` · `asset_bAU8GH3fhY8Q7GKgfFbwQLm3` |
+
+## 새 지역 8 … 10 · 지옥 난이도의 그림 (2026-12-25)
+
+지역 8 … 10 의 몬스터 9종 (1 · 2 · 3단계) · 보스 3종 (1 · 2 · 4단계 — 3단계는 2단계 그림을 쓴다) · 전투 배경 3장 · 원소 정수 아이콘. 모두 `model_openai-gpt-image-2-5-sunburst` (quality medium, 1024 × 1024), 한 장 4 CU 로 40장 **160 CU** (다시 그린 것 없음). 원본은 `C:\Claude\hsummon-art\regions\` (`manifest.txt` 에 이름 → asset id), `py -3 scripts/make-art.py <원본 폴더>` 로 바꾼다 (`b_*` 는 몬스터와 같은 꼴, `bg_<지역>` 은 가로 1024px).
+
+- 참고 그림: 몬스터 1단계는 기존 몬스터 원본 두 장, 2 · 3단계와 보스 2 · 4단계는 그 캐릭터의 1단계, 보스 1단계는 서리 드래곤 · 천공의 군주 원본, 배경은 `towerbg` 원본, 아이콘은 `stone` · `dia`.
+- 프롬프트 틀은 위 '프롬프트 틀' 과 같다 (오른쪽을 보는 전신, 투명 배경, 굵은 외곽선).
+
+| 캐릭터 (`public/art/units/<id>_<단계>.webp`) | 이름 | asset (단계: id) |
+| --- | --- | --- |
+| `m_crab` | 거품 소라게 (물) | 1: `asset_v9qxTe4zjqwenq7D4tcJE89C` · 2: `asset_Ct2XpTABXKuyyNXy5DD4VsEq` · 3: `asset_YcRGEgWRi3ey1onuNmbESpy9` |
+| `m_jelly` | 전기 해파리 (번개) | 1: `asset_UH3hWJTxWVU9R5yYT9Cigpv7` · 2: `asset_xFG5PSPCCkzVyJgnGmJ6k6Xj` · 3: `asset_6wFEMqLyBJvpp1vgEjDfofUp` |
+| `m_puffer` | 가시 복어 (독) | 1: `asset_vTPPq4T1nEymXCccWLABeTWM` · 2: `asset_AUjpjAkUW3E9dD2LVXADED9s` · 3: `asset_eWAtemH9iQnUFXKSmwfcvNbn` |
+| `m_fairy` | 꽃 요정 (자연) | 1: `asset_VXNrvXZBCbhV3A1eQsc7NRVA` · 2: `asset_CR1occmjfCQo9MnjGwJKKQmM` · 3: `asset_nGw2vunNrYrkaGk67V1Qo6mY` |
+| `m_sylph` | 바람 정령 (바람) | 1: `asset_D4fcYC4LqrcHQe4EoQtHUGVo` · 2: `asset_8MZZoaeqxdz9RSBrxL97GPta` · 3: `asset_tbKZsZ5ZxRS9SWrpWsBRSwvM` |
+| `m_deer` | 빛 사슴 (빛) | 1: `asset_waZfkEjE9E3vkzotquAjLmNh` · 2: `asset_7Tc1Q5xB2UZDF85RYNtJWwoF` · 3: `asset_sJVBDt3r1Dn3qCWL94fDkUR8` |
+| `m_prism` | 프리즘 골렘 (땅) | 1: `asset_VvC3FnZjT1KucgnANuWJZcmX` · 2: `asset_dnT2Pk9hhao6sKoAVtrx4HB5` · 3: `asset_v5LDebtF2gTK9edtLvh9HR8o` |
+| `m_wisp` | 중력 위습 (중력) | 1: `asset_VGzi8Abkyi48VMhd4QaSk41J` · 2: `asset_SFj4nzJZppUFHBoA76nvUuVb` · 3: `asset_ZQmC6Qrbv7aZVFKx2F4MUUrV` |
+| `m_shadow` | 그림자 궁수 (어둠) | 1: `asset_LUsndQ2EpYS9CqWWDD8R1CBP` · 2: `asset_HDkzpMufDmvqVPMebWz7iGZR` · 3: `asset_rFYuFYKYCehB5PxtwXmVTwkh` |
+| `b_kraken` | 심해의 크라켄 (물) | 1: `asset_MUzN9q1T2a41gQPxxPmAp6ta` · 2: `asset_ETYKPo8xVAVWLcPy6Mgrq7Y7` · 4: `asset_9aVJVE2SPpzWifNPWEQM5fML` |
+| `b_queen` | 정원의 여왕 (자연) | 1: `asset_osgaHHuJVbsqhCkH1jPkauER` · 2: `asset_zWwPHcSMF9bfzu9DaK83mccq` · 4: `asset_oMqX297MQNfKLam3v12TgbRd` |
+| `b_shade` | 결정의 그림자 (어둠) | 1: `asset_ehFV7fyMpgbuyDg9LapBWYwG` · 2: `asset_awrDFvV8PaHBzJEgYn3rjoGk` · 4: `asset_EzBe8vUsRCH1iGA5HCKY9JZW` |
+
+| 파일 (`public/art/ui`) | 쓰는 곳 | 그린 것 | asset |
+| --- | --- | --- | --- |
+| `bg_8.webp` | 심해 신전 전투 배경 · 지역 배너 · 이야기 (`bgOf`) | 공기 방울에 싸인 바다 밑 신전의 열린 전당, 청록 물빛 | `asset_6wNZpzDJJ6c7RySEenNA3Ujg` |
+| `bg_9.webp` | 정령의 정원 | 구름 위에 뜬 꽃 정원의 전당, 분홍 · 연두 | `asset_rTjVsRk9mhMaPmrwPATbSkiD` |
+| `bg_10.webp` | 결정의 심장 | 보라 · 흰 결정으로 된 거울 전당 (아주 밝다 — `bright` 로 바닥을 눌러 쓴다) | `asset_VHPgKZLktZwcyMj94EUxyrcd` |
+| `ess.webp` | 원소 정수 (지옥 보상 · 초월 재료) | 보라 · 하늘 · 금빛이 소용돌이치는 물방울 보석 | `asset_TRPWxajLX2VmE3STVGgjWS2w` |
+
+지금까지 쓴 Scenario CU 는 모두 489 (앞의 329 + 이번 160).

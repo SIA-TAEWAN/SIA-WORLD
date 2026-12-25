@@ -1,10 +1,10 @@
 /** 화면의 뼈대: 재화 줄 · 탭 다섯 · 모험 · 뽑기 · 상점. 기사단은 team.ts, 더보기의 창들은 more.ts */
 import {
-  BOSSES, BOSS_HINT, CHAR, DG, GEAR, GEARS, HARD, K, KNIGHTS, REGIONS, RULE_NOTE, STARTERS, TRAIT_NOTE,
-  CHARS, MOBS, ELEMS, dgFight, dgLevel, hardLevel, isBossStage, pasNote, pickupOf, powerOf, stageFight, stageLevel, stageName, towerFight, towerLevel, towerRule, frontRank, type Fight,
+  BOSSES, BOSS_HINT, CHAR, DG, GEAR, GEARS, HARD, HELL, TIER_NAME, tierLevel, K, KNIGHTS, REGIONS, RULE_NOTE, STARTERS, TRAIT_NOTE,
+  CHARS, MOBS, ELEMS, dgFight, dgLevel, isBossStage, pasNote, pickupOf, powerOf, stageFight, stageName, towerFight, towerLevel, towerRule, frontRank, type Fight,
 } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import {
-  dgMax, dgOpen, dgOpenToday, dots, gearOpen, hardOpen, hardRegionOpen, hardSweepMax, isWeekend, stageOpen, subOn, sweepMax, teamSpecs, towerOpen, towerWeekDia, type Pull,
+  dgMax, dgOpen, dgOpenToday, dots, gearOpen, hardRegionOpen, hardSweepMax, hellRegionOpen, hellSweepMax, starsOf, tierOpen, isWeekend, stageOpen, subOn, sweepMax, teamSpecs, towerOpen, towerWeekDia, type Pull,
 } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { LOCAL_MODE } from '../net/local';
 import { recommend } from '../reco';
@@ -79,17 +79,18 @@ const foePower = (f: Fight): number => Math.max(...f.waves.map((w) => w.reduce((
 /** 추천 편성: 계산은 src/reco.ts (역할 균형 → 상성) */
 export const recommendTeam = (f: Fight): number[] => recommend(G.s, f);
 /** 소탕 창 (스테이지 준비 창에서 한 번 더 들어온다): 남은 횟수 · ×1 ×5 ×10 · 횟수 사기 */
-function sweepPop(id: number, hard = false): void {
+function sweepPop(id: number, tier = 0): void {
+  const hard = tier > 0;
   const s = G.s, t = G.d.api.now();
   // 어려움 소탕은 하루 횟수가 따로다 (사서 늘릴 수 없다)
-  const left = hard ? hardSweepMax() - s.sweep.h : sweepMax(s, t) - s.sweep.used;
+  const left = tier === 2 ? hellSweepMax() - s.sweep.x : hard ? hardSweepMax() - s.sweep.h : sweepMax(s, t) - s.sweep.used;
   const ns = hard ? [1, 3] : [1, 5, 10];
-  const p = pop(`${title(hard ? '어려움 소탕' : '소탕', 'sweep')}<p class="bignum">${ic('sweep', '남은 소탕')}<b>${left}</b><small>회 남음</small></p>
+  const p = pop(`${title(hard ? TIER_NAME[tier] + ' 소탕' : '소탕', 'sweep')}<p class="bignum">${ic('sweep', '남은 소탕')}<b>${left}</b><small>회 남음</small></p>
     <div class="${hard ? 'two' : 'three'}">${ns.map((n) => `<button class="btn" data-sw="${n}" type="button"${left < n ? ' disabled' : ''}>×${n}</button>`).join('')}</div>
     ${!hard && s.sweep.bought < K.sweepBuyMax ? `<button class="btn quiet" id="swBuy" type="button">+${K.sweepBuyN}회 ${cur('dia', K.sweepBuyDia)}</button>` : ''}
     <button class="btn quiet" id="back" type="button">돌아가기</button>`, { closed: undefined });
-  $('#back', p).onclick = () => prep('stage', id, hard ? 1 : 0);
-  for (const b of p.querySelectorAll<HTMLElement>('[data-sw]')) b.onclick = async () => { const r = await call('sweep', hard ? [id, Number(b.dataset.sw), 1] : [id, Number(b.dataset.sw)]); if (r) gotToast(r.out.reward as never); sweepPop(id, hard); };
+  $('#back', p).onclick = () => prep('stage', id, tier);
+  for (const b of p.querySelectorAll<HTMLElement>('[data-sw]')) b.onclick = async () => { const r = await call('sweep', hard ? [id, Number(b.dataset.sw), tier] : [id, Number(b.dataset.sw)]); if (r) gotToast(r.out.reward as never); sweepPop(id, tier); };
   const buy = p.querySelector<HTMLElement>('#swBuy');
   // 다이아를 쓰는 일이라 한 번 묻는다 (상점의 구매 확인과 같은 꼴: 무엇을 · 값 · 가진 것)
   if (buy) buy.onclick = async () => {
@@ -101,19 +102,21 @@ function sweepPop(id: number, hard = false): void {
 }
 function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
   const s = G.s, t = G.d.api.now();
-  // 스테이지의 tier 는 난이도 (1 = 어려움)
-  const hard = kind === 'stage' && tier === 1;
-  const f = kind === 'stage' ? stageFight(id, hard) : kind === 'tower' ? towerFight(id) : dgFight(id, tier);
-  const lv = kind === 'stage' ? (hard ? hardLevel(id) : stageLevel(id)) : kind === 'tower' ? towerLevel(id) : dgLevel(tier);
+  // 스테이지의 tier 는 난이도 (1 = 어려움 · 2 = 지옥)
+  const hard = kind === 'stage' && tier >= 1, hell = kind === 'stage' && tier === 2;
+  const f = kind === 'stage' ? stageFight(id, tier) : kind === 'tower' ? towerFight(id) : dgFight(id, tier);
+  const lv = kind === 'stage' ? tierLevel(id, tier) : kind === 'tower' ? towerLevel(id) : dgLevel(tier);
   // 보스가 하는 일과 맞서는 법 한 줄 (가진 추천 캐릭터는 얼굴이 밝다) · 어려움은 지역 특성 한 줄
   const bossC = f.waves.flat().find((x) => x.boss)?.c;
   const hint = bossC ? BOSS_HINT[bossC] : undefined;
   const hintHtml = hint ? `<div class="bhint"><p><b>보스</b>${hint.does}<span>${hint.tip}</span></p><span class="bh-f">${hint.pick.map((c) => `<img class="${s.chars.some((x) => x.c === c) ? '' : 'no'}" alt="${CHAR[c].name}" src="${faceOf(c)}" />`).join('')}</span></div>` : '';
-  const affix = hard ? HARD.affix[Math.floor(id / 10)] : null;
-  const affixHtml = affix ? `<p class="rule hardrule"><b>${affix.n}</b>적 모두: ${pasNote(affix.pas)}<br/><small>적들이 저마다 고유 능력도 써요</small></p>` : '';
-  const name = kind === 'stage' ? stageName(id) + ' ' + REGIONS[Math.floor(id / 10)].name + (hard ? ' · 어려움' : '') : kind === 'tower' ? '끝없는 탑 ' + id + '층' : DG[id].name + ' ' + tier + '단계';
+  const affix = hard && !hell ? HARD.affix[Math.floor(id / 10)] : null;
+  const xaffix = hell ? HELL.affix[Math.floor(id / 10)] : null;
+  const affixHtml = xaffix ? `<p class="rule hardrule hellrule"><b>${xaffix.n}</b>적 모두: ${xaffix.pas.map(pasNote).join(' · ')}<br/><small>${f.boss ? '보스는 체력이 절반 아래로 내려가면 격노해요 (공격 +' + K.xEnrAtk + '%)' : xaffix.tip}</small></p>`
+    : affix ? `<p class="rule hardrule"><b>${affix.n}</b>적 모두: ${pasNote(affix.pas)}<br/><small>적들이 저마다 고유 능력도 써요</small></p>` : '';
+  const name = kind === 'stage' ? stageName(id) + ' ' + REGIONS[Math.floor(id / 10)].name + (hard ? ' · ' + TIER_NAME[tier] : '') : kind === 'tower' ? '끝없는 탑 ' + id + '층' : DG[id].name + ' ' + tier + '단계';
   const mine = myPower(), theirs = foePower(f);
-  const canSweep = kind === 'stage' && (hard ? s.hstars[id] : s.stars[id]) >= 3;
+  const canSweep = kind === 'stage' && starsOf(s, tier)[id] >= 3;
   const dgLeft = kind === 'dg' ? dgMax(s, t) - s.dg.used[id] : 0;
   const team = s.team.map((u) => { const ch = s.chars.find((c) => c.u === u); return ch ? charCard(ch.c, { st: ch.st, lv: ch.lv, tr: ch.tr, cls: 'small' }) : '<span class="cc small empty"></span>'; }).join('');
   const dgSweep = kind === 'dg' && tier <= s.dg.best[id];
@@ -126,7 +129,7 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
     ${f.rule ? `<p class="rule">${RULE_NOTE[f.rule]}</p>` : ''}${affixHtml}${hintHtml}
     <div class="vsbar"><span class="${mine >= theirs ? 'up' : 'down'}">${ic('power', '내 전투력')}<b>${num(mine)}</b></span><i class="vsline"><i style="width:${Math.round((mine * 100) / Math.max(1, mine + theirs))}%"></i></i><span>${ic('power', '적 전투력')}<b>${num(theirs)}</b></span></div>
     <div class="teamline"><div class="cards four">${team}</div><button class="btn tool" id="reco" type="button" aria-label="추천 편성">${ic('reco')}<span>추천</span></button></div>
-    <div class="${side ? 'two go2' : ''}"><button class="btn gold big" id="go" type="button"${kind === 'dg' && dgLeft <= 0 ? ' disabled' : ''}>전투 시작</button>${side}</div>`, { tint: f.boss || hard ? 'red' : '' });
+    <div class="${side ? 'two go2' : ''}"><button class="btn gold big" id="go" type="button"${kind === 'dg' && dgLeft <= 0 ? ' disabled' : ''}>전투 시작</button>${side}</div>`, { tint: hell ? 'purple' : f.boss || hard ? 'red' : '' });
   $('#go', p).onclick = () => { void fight(kind, id, tier); };
   $('#reco', p).onclick = async () => {
     const t = recommendTeam(f);
@@ -134,7 +137,7 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
     if (await call('team', [t])) { G.d.sfx('button'); showToast('추천 편성으로 바꿨어요'); prep(kind, id, tier); }
   };
   const sw = p.querySelector<HTMLElement>('#sw');
-  if (sw) sw.onclick = () => sweepPop(id, hard);
+  if (sw) sw.onclick = () => sweepPop(id, tier);
   const ds = p.querySelector<HTMLElement>('#dgSw');
   if (ds) ds.onclick = async () => { const r = await call('dgSweep', [id, tier]); if (r) { gotToast(r.out.reward as never); if (r.out.x2) showToast('<span class="rib x2">주말 2배</span>' + rewardHtml(r.out.reward as never), 2200); prep(kind, id, tier); } };
 }
@@ -174,34 +177,37 @@ function drawAdv(v: HTMLElement): void {
     const reg = REGIONS[region];
     // 어려움: 보통 1지역 보스를 깬 뒤부터 고를 수 있다 (그 전에는 단추도 안 보인다)
     const hardSeen = hardRegionOpen(s, 0);
-    if (!hardSeen) diff = 'n';
-    const hard = diff === 'h';
-    const rec = hard ? s.hstars : s.stars;
-    const hOpen = hardRegionOpen(s, region);
+    // 지옥: 어려움 1지역 보스를 깬 뒤부터 보인다
+    const hellSeen = hellRegionOpen(s, 0);
+    if (!hardSeen || (diff === 'x' && !hellSeen)) diff = 'n';
+    const hell = diff === 'x', hard = diff === 'h' || hell;
+    const tier = hell ? 2 : hard ? 1 : 0;
+    const rec = starsOf(s, tier);
+    const hOpen = hardRegionOpen(s, region), xOpen = hellRegionOpen(s, region);
     const stages = Array.from({ length: 10 }, (_, k) => {
       const id = region * 10 + k;
-      const ok = hard ? hardOpen(s, id) : open(id);
+      const ok = hard ? tierOpen(s, id, tier) : open(id);
       const next = ok && !rec[id];
       const boss = isBossStage(id);
       // 그 스테이지에 나오는 적의 얼굴 (보스 스테이지는 보스)
       const f = stageFight(id);
       const lead = boss ? reg.boss : f.waves[0][k % f.waves[0].length].c;
-      return `<button class="stage${hard ? ' hard' : ''}${ok ? '' : ' off'}${next ? ' next' : ''}${boss ? ' boss' : ''}" type="button" data-st="${id}"${ok ? '' : ' disabled'}>
+      return `<button class="stage${hard ? ' hard' : ''}${hell ? ' hell' : ''}${ok ? '' : ' off'}${next ? ' next' : ''}${boss ? ' boss' : ''}" type="button" data-st="${id}"${ok ? '' : ' disabled'}>
         <img class="sf" alt="" src="${faceOf(lead)}" /><b>${stageName(id)}</b>${boss ? '<em>BOSS</em>' : ''}
         <span class="st3">${ok ? [1, 2, 3].map((i) => `<i class="${i <= rec[id] ? 'on' : ''}">★</i>`).join('') : lockIc()}</span></button>`;
     }).join('');
     const sum = (a: number[]): number => a.slice(region * 10, region * 10 + 10).reduce((x, y) => x + y, 0);
-    const got = sum(s.stars), hgot = sum(s.hstars);
-    const diffSeg = hardSeen ? seg('df', [['n', '보통'], ['h', '어려움']], diff) : '';
-    const hardNote = hard && !hOpen ? `<p class="rule soft hardlock">${lockIc()}${region + 1}-10 보스를 보통으로 깨면 열려요</p>` : hard ? `<p class="rule hardrule"><b>${HARD.affix[region].n}</b>적 모두: ${pasNote(HARD.affix[region].pas)}</p>` : '';
+    const got = sum(s.stars), hgot = sum(s.hstars), xgot = sum(s.xstars);
+    const diffSeg = hardSeen ? seg('df', hellSeen ? [['n', '보통'], ['h', '어려움'], ['x', '지옥']] : [['n', '보통'], ['h', '어려움']], diff) : '';
+    const hardNote = hell ? (!xOpen ? `<p class="rule soft hardlock">${lockIc()}${region + 1}-10 보스를 어려움으로 깨면 열려요</p>` : `<p class="rule hardrule hellrule"><b>${HELL.affix[region].n}</b>적 모두: ${HELL.affix[region].pas.map(pasNote).join(' · ')}<span class="essn">${cur('ess', s.ess)}</span></p>`) : hard && !hOpen ? `<p class="rule soft hardlock">${lockIc()}${region + 1}-10 보스를 보통으로 깨면 열려요</p>` : hard ? `<p class="rule hardrule"><b>${HARD.affix[region].n}</b>적 모두: ${pasNote(HARD.affix[region].pas)}</p>` : '';
     v.innerHTML = `${tabs}<div class="regwrap"><div class="chips regions">${REGIONS.map((r, i) => `<button class="chip${i === region ? ' on' : ''}${open(i * 10) ? '' : ' off'}" type="button" data-rg="${i}">${open(i * 10) ? '' : lockIc()}${i + 1}. ${r.name}</button>`).join('')}</div></div>
       <div class="rbanner" style="background-image:url('${bgOf('stage', region * 10).far}')">
         <span class="rb-m">${reg.mobs.map((m, i) => `<img alt="" src="${faceOf(m)}" style="animation-delay:${-i * 0.7}s" />`).join('')}<img class="b" alt="" src="${faceOf(reg.boss)}" /></span>
-        <div class="rb-t"><b>${region + 1}. ${reg.name}</b><span class="rb-s${hOpen ? ' two' : ''}"><span${hard ? '' : ' class="cur"'}>${hOpen ? '<small>보통</small>' : ''}<i>★</i>${got}/30</span>${hOpen ? `<span class="h${hard ? ' cur' : ''}"><small>어려움</small><i>★</i>${hgot}/30</span>` : ''}</span></div></div>
+        <div class="rb-t"><b>${region + 1}. ${reg.name}</b><span class="rb-s${hOpen ? ' two' : ''}"><span${hard ? '' : ' class="cur"'}>${hOpen ? '<small>보통</small>' : ''}<i>★</i>${got}/30</span>${hOpen ? `<span class="h${hard && !hell ? ' cur' : ''}"><small>어려움</small><i>★</i>${hgot}/30</span>` : ''}${xOpen ? `<span class="x${hell ? ' cur' : ''}"><small>지옥</small><i>★</i>${xgot}/30</span>` : ''}</span></div></div>
       ${diffSeg}${hardNote}<div class="stages${hard ? ' hardgrid' : ''}">${stages}</div>`;
     v.querySelector('.regions .on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
     for (const b of v.querySelectorAll<HTMLElement>('[data-rg]')) b.onclick = () => { region = Number(b.dataset.rg); v.scrollTop = 0; draw(); };
-    for (const b of v.querySelectorAll<HTMLElement>('[data-st]')) b.onclick = () => prep('stage', Number(b.dataset.st), hard ? 1 : 0);
+    for (const b of v.querySelectorAll<HTMLElement>('[data-st]')) b.onclick = () => prep('stage', Number(b.dataset.st), tier);
     onSeg(v, 'df', (id) => { diff = id; draw(); });
   }
   onSeg(v, 'adv', (id) => { advTab = id; v.scrollTop = 0; draw(); if (id === 'arena') arenaEnter(); });

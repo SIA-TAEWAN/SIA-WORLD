@@ -28,7 +28,7 @@ const ST_COLOR: Record<string, string> = { burn: '#ff9d5c', poison: '#c88bff', s
 
 export interface ViewHooks { sfx(name: string): void; tap(i: number): void; /** 고를 대상이 아닌 유닛을 눌렀다 (정보 창) */ info?(i: number): void; cutin(u: BU, name: string): Promise<void> }
 /** 새 상태 · 고유 능력이 낸 말풍선 (이름 · 색 · 좋은 효과인가). 예전 상태는 위의 ST_NAME · ST_COLOR */
-const SAY2: Record<string, [string, string, boolean]> = { wet: ['젖음', '#8fd0ff', false], shock: ['감전', '#ffe86b', false], bleed: ['출혈', '#ff8a8a', false], immune: ['면역', '#e8f6ff', true], counter: ['반격!', '#ffd766', true], cleanse: ['정화', '#aef0ff', true] };
+const SAY2: Record<string, [string, string, boolean]> = { wet: ['젖음', '#8fd0ff', false], shock: ['감전', '#ffe86b', false], bleed: ['출혈', '#ff8a8a', false], immune: ['면역', '#e8f6ff', true], counter: ['반격!', '#ffd766', true], cleanse: ['정화', '#aef0ff', true], enrage: ['격노!', '#ff5c5c', false] };
 const DOT_COLOR: Record<string, string> = { burn: '#ff9d5c', poison: '#c88bff', bleed: '#ff7a7a', thorns: '#e8d9a8' };
 export interface BattleView {
   /** units = 이 전투에 나오는 캐릭터 전부 (내 팀 + 모든 웨이브): 그 그림만 받는다 */
@@ -444,7 +444,7 @@ class BattleScene extends Phaser.Scene {
       const p = this.pos(u);
       if (Math.abs(p.x - v.tx) > 1 || Math.abs(p.y - v.ty) > 1) v.place(p.x, p.y);
       v.hp = u.hp; v.sh = u.shield; v.draw();
-      v.setTag([u.charging ? '준비!' : '', u.taunt > 0 ? '도발' : '', u.stun > 0 ? '기절' : '', u.burn > 0 ? '화상' : '', u.poison > 0 ? '독' + u.poison : '', u.bind > 0 ? '속박' : '', u.slow > 0 ? '둔화' : '', u.wet > 0 ? '젖음' : '', u.shock > 0 ? '감전' : '', u.bleed > 0 ? '출혈' : ''].filter(Boolean).slice(0, 3).join(' '));
+      v.setTag([u.charging ? '준비!' : '', u.mad ? '격노' : '', u.taunt > 0 ? '도발' : '', u.stun > 0 ? '기절' : '', u.burn > 0 ? '화상' : '', u.poison > 0 ? '독' + u.poison : '', u.bind > 0 ? '속박' : '', u.slow > 0 ? '둔화' : '', u.wet > 0 ? '젖음' : '', u.shock > 0 ? '감전' : '', u.bleed > 0 ? '출혈' : ''].filter(Boolean).slice(0, 3).join(' '));
     }
   }
   update(_t: number, ms: number): void {

@@ -27,7 +27,8 @@ export type { Look };
 const STAND_IN: Record<string, { img: string; tint: number }> = {};
 const mobKey = (c: string): string => STAND_IN[c]?.img ?? c.slice(2);
 export function lookOf(c: string, st: number): Look {
-  const own = OWN[c + '_' + st];
+  // 새 지역의 보스는 3단계 그림이 없다 — 2단계 그림을 쓴다
+  const own = OWN[c + '_' + st] ?? (c[0] === 'b' && OWN[c + '_1'] ? OWN[c + '_' + (st - 1)] ?? OWN[c + '_1'] : undefined);
   const d = CHAR[c];
   if (d.kind !== 'mob') return own ? { img: own, scale: 1 } : duelLook(c, st);
   if (own) return { img: own, scale: [0.8, 0.95, 1.1][st - 1] ?? 1 };
@@ -39,6 +40,8 @@ export const poseOf = (c: string, pose: 'hit' | 'hurt', st = 1): string | undefi
 export function faceOf(c: string, st = 1): string {
   const d = CHAR[c];
   if (d.kind === 'mob') return OWN[c + '_' + st] ?? OWN[c + '_1'] ?? MOB[mobKey(c)];
+  // 새 지역의 보스는 제 그림이 있다 (1 · 2 · 4단계 — 3단계는 2단계 그림)
+  if (OWN[c + '_1']) return OWN[c + '_' + st] ?? OWN[c + '_' + (st - 1)] ?? OWN[c + '_1'];
   if (st >= 4) return awakenArt(c);
   return OWN[c + '_' + st] ?? duelFace(c);
 }
@@ -50,6 +53,8 @@ export interface Bg { far: string; ground?: string; /** 밝은 낮 그림: 전�
 export function bgOf(kind: 'stage' | 'tower' | 'dg', id: number): Bg {
   if (kind === 'dg') return { far: FIELDS['dg_' + (id % 3)] };
   const region = kind === 'tower' ? 7 : Math.floor(id / 10) + 1;
+  // 지역 8 … 10 은 제 그림 (bg_8 … bg_10)
+  if (region >= 8 && UI['bg_' + region]) return { far: UI['bg_' + region], bright: true };
   if (region >= 7) return { far: TOWER, bright: !!UI.towerbg };
   return { far: FIELDS[region + '_far'], ground: FIELDS[region + '_ground'] };
 }

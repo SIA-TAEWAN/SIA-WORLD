@@ -149,15 +149,16 @@ function help(): void {
     ? `<p>유리하면 피해 <b>+${K.edge}%</b> · 불리하면 <b>−${K.edge}%</b></p><div class="edges">${ELEMS.map((e) => `<span>${elDot(e)}<i class="arr"></i>${STRONG[e].map((x) => elDot(x)).join('')}</span>`).join('')}</div>
       <div class="sec">배치 보너스<small>같은 속성 2 · 3 · 4명</small></div><table class="settab">${ELEMS.map((e) => `<tr><th>${elDot(e)}</th><td>${SET[e].note}</td><td><b>${SET[e].v.join(' / ')}${SET[e].unit}</b></td></tr>`).join('')}</table>`
     : hTab === 'grow'
-      ? `<ul class="helpl"><li>${ic('exp')}<span>레벨 상한 <b>20 · 40 · 60 · 80</b></span></li><li>${ic('promote')}<span>상한에 닿으면 <b>같은 캐릭터 1명</b>으로 진급</span></li>
-        <li>${ic('ult')}<span>기사 · 보스의 4단계 각성은 같은 캐릭터나 같은 속성 3단계 몬스터로</span></li><li>${ic('hsel')}<span>4단계끼리는 초월 (+5까지)</span></li>
+      ? `<ul class="helpl"><li>${ic('exp')}<span>레벨 상한 <b>20 · 40 · 60 · 100</b> (4단계는 100까지)</span></li><li>${ic('promote')}<span>상한에 닿으면 <b>같은 캐릭터 1명</b>으로 진급</span></li>
+        <li>${ic('ult')}<span>기사 · 보스의 4단계 각성은 같은 캐릭터나 같은 속성 3단계 몬스터로</span></li><li>${ic('hsel')}<span>Lv.80부터 4단계끼리 초월 (+5까지) · <b>원소 정수</b> ${K.trEss}개로도 돼요</span></li>
         <li>${ic('attendance')}<span>매일 새벽 5시에 미션 · 소탕 · 던전 횟수가 새로 차요</span></li></ul>`
       : `<ul class="helpl"><li>${ic('spd')}<span>4명 팀 턴제 · <b>속도</b>가 빠를수록 자주 행동</span></li><li>${ic('skill')}<span>스킬은 쓰고 나면 <b>${K.skillCd}턴</b> 쉬어요</span></li>
         <li>${ic('ult')}<span>필살기는 게이지가 차면 (공격 +${K.gaugeHit} · 피격 +${K.gaugeHurt})</span></li><li>${ic('def')}<span>근접 공격은 <b>앞줄</b>부터 맞아요 · 원거리 · 지원 · 제어는 아무나</span></li>
         <li>${ic('lock')}<span><b>${K.limit}턴</b> 안에 못 이기면 패배</span></li>
         <li>${ic('hsel')}<span>캐릭터마다 <b>고유 능력</b>이 하나씩 · 전투 중 얼굴을 누르면 상태와 함께 보여요</span></li>
         <li>${ic('control')}<span><b>연계</b> 물로 적시고 번개로 치면 피해 +${K.wetBolt}%와 감전 · 불붙은 적을 바람이 치면 옆으로 번져요 · 출혈은 여러 번 때릴수록 아파요</span></li>
-        <li>${ic('dungeon')}<span>지역 보스를 깨면 그 지역의 <b>어려움</b>이 열려요 · 별과 첫 클리어 보상이 따로</span></li></ul>`;
+        <li>${ic('dungeon')}<span>지역 보스를 깨면 그 지역의 <b>어려움</b>이 열려요 · 별과 첫 클리어 보상이 따로</span></li>
+        <li>${ic('ess')}<span>어려움 보스를 깨면 <b>지옥</b>이 열려요 · 지역 특성이 둘, 보스는 체력 절반에서 격노 · 원소 정수를 얻어요</span></li></ul>`;
   const p = pop(`${title('도움말', 'skill')}${seg('ht', [['fight', '전투'], ['elem', '상성'], ['grow', '성장'], ['arena', '아레나']], hTab)}<div class="help">${body}</div>`, { wide: true, closed: () => { hTab = 'fight'; } });
   onSeg(p, 'ht', (id) => { hTab = id; const keep = id; help(); hTab = keep; });
 }
@@ -186,7 +187,7 @@ export function drawMore(v: HTMLElement): void {
     item('mAch', icon('goal'), '업적', '', d.ach, 'gold'),
     item('mDex', icon('dex'), '도감', String(dexCount(s)), d.dex, 'blue'),
     item('mRank', icon('rank'), '랭킹', '', false, 'blue'),
-    item('mStory', icon('story'), '이야기', s.story.length + '/21', false, 'purple'),
+    item('mStory', icon('story'), '이야기', s.story.length + '/' + REGIONS.length * 3, false, 'purple'),
     item('mCoupon', icon('box_epic'), '쿠폰'),
     item('mHelp', icon('skill'), '도움말'),
     item('mSound', icon('settings'), '설정'),
