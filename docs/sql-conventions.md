@@ -25,11 +25,11 @@ Shared functions that many game migrations redefine (as of 2026-12-24 — verify
 |---|---|
 | `_mission_const` · `_weekend_games` | `20261223080556_hduel.sql` |
 | `_ach_firsts` · `_reward_lock` | `20261223091817_ace3d.sql` |
-| `_coin_min_sec` · `_grant_sia_coin` · `_daily_top_settle` · `_league_settle` · `_pleague_settle` · `knights_pay` · `dodge_league_begin` | `20261224234105_sec_coin_lock.sql` |
-| `admin_reset_password` · `check_legacy` · `claim_legacy_records` | `20261224234103_sec_accounts.sql` |
+| `_coin_min_sec` · `_grant_sia_coin` · `_mission_add` · `_fruit_mission_add` · `_daily_top_settle` · `_league_settle` · `_pleague_settle` · `knights_pay` · `dodge_league_begin` | `20261224234105_sec_coin_lock.sql` |
+| `admin_reset_password` · `change_password` · `check_legacy` · `claim_legacy_records` | `20261224234103_sec_accounts.sql` |
 | `_pleague_games` · `_duel_games` | `20261224234106_sec_fruit_league.sql` |
 | `_ach_stats` | `20261223053558_idle.sql` |
-| `_coin_play_ok` · `_mission_add` · `_mission_pay` · `_daily_top_games` · `_prize_min_players` | `20261217031117_coin_economy_limits.sql` |
+| `_coin_play_ok` · `_mission_pay` · `_daily_top_games` · `_prize_min_players` | `20261217031117_coin_economy_limits.sql` |
 | `_ai_min` · `roulette_pay` · `_invite_settle` | `20261218035941_review_2026_12_18.sql` |
 | `lobby_feed` · `_pleague_stage` · `puzzle_league_start` | `20261215051434_bls.sql` |
 | `_character_games` | `20261208030521_yokai.sql` |
@@ -50,7 +50,7 @@ Each game's own latest-migration map is in its `games/<folder>/CLAUDE.md`.
 - A new game inserts its `game_open:<id>` row, and every start / join / resume RPC calls `_require_open('<id>')` first (`189_require_open.sql`; check `scripts/pg-require-open.ts`).
 - Rule numbers are not copied into SQL — only a rules version number (`docs/new-game.md`). The documented exceptions keep small mirrored lists and a check script that compares them (e.g. `scripts/pg-hduel.ts`, `scripts/pg-nickname-words.ts`).
 - **Rankings leave admins out** (`20261210133708_ranking_no_admin.sql`, check `scripts/pg-ranking-no-admin.ts`): ranking views / functions join `public.rank_profiles` (= `profiles` where not `is_admin`, no client access) instead of `profiles`; tank boards read the views `tank_points_ranking` · `tank_target_ranking`; `_ach_firsts` gives admins 0. A new ranking joins `rank_profiles` too.
-- `admin_reset_password(user)` sets a random 10-character temporary password and returns it once (`20261224234103_sec_accounts.sql`; it used to set the login id). The legacy 시아탱크 password checks `check_legacy` (anon) / `claim_legacy_records` allow 10 wrong tries per legacy id per hour (`legacy_pw_attempts`), then answer `'limit'` / 0. Check: `scripts/pg-sec-accounts.ts`.
+- `admin_reset_password(user)` sets a random 10-character temporary password and returns it once (`20261224234103_sec_accounts.sql`; it used to set the login id). `change_password` refuses a new password equal to the login id (`'password is id'`). The legacy 시아탱크 password checks `check_legacy` (anon) / `claim_legacy_records` count wrong tries per hour in `legacy_pw_attempts`: 10 per caller (`_legacy_pw_client()`: `cf-connecting-ip`, else the first `x-forwarded-for` address of `request.headers`, hashed with `_signup_ip_hash`; no address = one shared key) and 100 per legacy id, then answer `'limit'` / 0; a correct password is never counted. Check: `scripts/pg-sec-accounts.ts`.
 - Admin rights are given only by SQL (`profiles.is_admin`); there is no RPC to give or take them (owner 2026-12-18). `admin_list_accounts()` also returns `is_admin`.
 - **A new table must reference `profiles(id)` or `auth.users(id)` with `on delete cascade`** — see 캐릭터 삭제 below.
 

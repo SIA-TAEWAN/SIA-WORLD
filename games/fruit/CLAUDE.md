@@ -56,7 +56,8 @@ Latest definitions:
 | `fruit_state`, `fruit_weekly_last_top`, views `fruit_ranking` / `fruit_weekly_ranking` (admins excluded) | `20261210133708_ranking_no_admin.sql` |
 | `fruit_daily_start`, `fruit_runs.daily` | `20261207020549_daily_more_games.sql` |
 | table `fruit_missions`, `fruit_missions()`, `_fruit_missions_of`, `_fruit_mission_view` | `20261207055342_fruit_melon_missions.sql` |
-| `_fruit_mission_add`, `_fruit_mission_const`, `_mission_day_cap` (150) | `20261217031117_coin_economy_limits.sql` |
+| `_fruit_mission_add` (pays 0 while the account's `_reward_lock` is set) | `20261224234105_sec_coin_lock.sql` |
+| `_fruit_mission_const`, `_mission_day_cap` (150) | `20261217031117_coin_economy_limits.sql` |
 | `_coin_min_sec` (`fruit` = 30 s) | `20261223091817_ace3d.sql` |
 | league (`puzzle_league_*`, `_pleague_record`) | `20261207094056_puzzle_league.sql` |
 

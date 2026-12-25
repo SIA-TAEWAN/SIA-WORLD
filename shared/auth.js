@@ -403,6 +403,7 @@ export async function changePassword(oldPassword, newPassword, newPassword2) {
     const m = error.message ?? '';
     if (m.includes('wrong password')) throw new AuthError('지금 비밀번호가 맞지 않아요', 'oldpw');
     if (m.includes('bad password')) throw new AuthError(`비밀번호는 ${PASSWORD_MIN}자 이상이에요`, 'newpw');
+    if (m.includes('password is id')) throw new AuthError(SAME_AS_ID, 'newpw');
     throw new AuthError(NET_ERROR);
   }
 }

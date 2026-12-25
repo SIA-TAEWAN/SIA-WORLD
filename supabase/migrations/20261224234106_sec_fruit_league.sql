@@ -6,12 +6,13 @@
 --     시작(puzzle_league_start)이 모두 이 목록을 본다 → 과일 주는 더 생기지 않고, 과일 리그 판은 새로 시작할 수 없다.
 --   · _duel_games (← 20261210091849_duel.sql): duel_create 가 본다 → 과일 도전장은 새로 만들 수 없다.
 -- 그대로 두는 것:
---   · pleague_weeks.game 검사(과일 포함)와 지난 과일 주의 기록 · 상금.
+--   · pleague_weeks.game 검사(과일 포함)와 지난 과일 주의 기록 · 이미 준 상금.
 --   · 이미 시작한 과일 리그 판 · 이미 보낸 과일 도전장: fruit_finish_verified 의 갈래와 duel_start 는 목록을 보지 않으므로 끝까지 치를 수 있다.
 --   · 화면의 shared/puzzle-league.js · shared/duel.js 에는 과일 줄이 '옛 기록 보여 주기' 용으로 남는다 (고르기 목록에서만 뺐다).
 -- 이번 주가 과일인 경우:
 --   · 아직 아무도 시작하지 않았으면 지금 다른 게임으로 다시 고른다.
---   · 누가 이미 시작했으면 그 주는 그대로 둔다 (새로 시작은 못 하고, 정산은 pleague_weeks 줄만 보므로 전처럼 된다).
+--   · 누가 이미 시작했으면 그 주는 과일로 남는다: 새로 시작은 못 하고(화면은 도전 단추를 감춘다), 순위는 적지만
+--     상금은 없다 (_pleague_settle 이 목록에서 빠진 게임의 주에는 주지 않는다 — 20261224234105_sec_coin_lock.sql).
 --
 -- 확인: node --experimental-strip-types scripts/pg-puzzle-league.ts <pglite 폴더> · scripts/pg-duel.ts <pglite 폴더>
 

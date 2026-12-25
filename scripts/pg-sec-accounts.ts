@@ -74,12 +74,14 @@ const one = async (sql: string, params: unknown[] = []): Promise<any> => ((await
 /** 가입. old = 보상 잠금 전에 가입한 계정 (잠기지 않는다), 아니면 방금 가입한 새 계정 (잠긴다) */
 const signUp = async (login: string, old = true): Promise<string> => {
   const id = (await db.query('insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id', [`${login}@sia-world.local`, { nickname: login.slice(0, 8) }])).rows[0].id;
-  if (old) await db.query(`update public.profiles set created_at = timestamptz '2026-12-01 00:00:00+00' where id = $1`, [id]);
+  if (old) await db.query(`update public.profiles set created_at = timestamptz '2019-06-01 00:00:00+00' where id = $1`, [id]);
   return id;
 };
 const coins = async (u: string) => Number(await one('select coalesce((select sia_coins from public.wallets where user_id = $1), 0) r', [u]));
 const locked = async (u: string) => (await one('select public._reward_lock($1) r', [u])) !== null;
 await db.exec(`update public.app_settings set value = 'true'::jsonb where key like 'game_open:%'`);
+// 이 검사에서는 2020년부터 가입한 계정을 '새 계정'으로 본다 (운영 값은 배포 시각 2026-12-17 — 지난 날 · 지난 주의 잠금을 만들어 보려고)
+await db.exec(`create or replace function public._reward_lock_from() returns timestamptz language sql immutable as $$ select timestamptz '2020-01-01 00:00:00+00' $$`);
 
 const admin = await signUp('secadmin');
 await db.query('update public.profiles set is_admin = true where id = $1', [admin]);
@@ -101,6 +103,14 @@ ok(pw2 !== pw1 && (await one(`select encrypted_password = extensions.crypt($2, e
 ok(/not admin/.test(await err(olds[1], 'select public.admin_reset_password($1) r', [target])), '관리자가 아니면 not admin');
 ok(/permission denied/.test(await err(null, 'select public.admin_reset_password($1) r', [target], 'anon')), 'anon 은 부를 수 없다');
 ok(/user not found/.test(await err(admin, `select public.admin_reset_password(gen_random_uuid()) r`)), '없는 계정은 user not found');
+
+// change_password: 아이디와 같은 비밀번호는 거절 (임시 비밀번호로 들어온 본인이 바꾸는 길)
+ok(/password is id/.test(await err(target, 'select public.change_password($1, $2) r', [pw2, 'secold0'])), '비밀번호 바꾸기: 아이디와 같으면 password is id');
+ok(/password is id/.test(await err(target, 'select public.change_password($1, $2) r', [pw2, 'SecOld0'])), '비밀번호 바꾸기: 대소문자만 달라도 거절');
+ok(/wrong password/.test(await err(target, 'select public.change_password($1, $2) r', ['nope', 'fine-pw-1'])), '비밀번호 바꾸기: 지금 비밀번호가 틀리면 wrong password (그대로)');
+ok(/bad password/.test(await err(target, 'select public.change_password($1, $2) r', [pw2, 'abc'])), '비밀번호 바꾸기: 짧으면 bad password (그대로)');
+ok((await err(target, 'select public.change_password($1, $2) r', [pw2, 'fine-pw-1'])) === ''
+  && (await one(`select encrypted_password = extensions.crypt('fine-pw-1', encrypted_password) r from auth.users where id = $1`, [target])) === true, '비밀번호 바꾸기: 다른 값이면 바뀐다');
 
 // ---------- 2. knights_pay: 같은 주문 번호 · 다른 값 ----------
 const buyer = olds[1];
@@ -150,14 +160,43 @@ const b1 = await begin(lg);
 // 연승전 판(6시간 안)은 닫지 않는다
 const sid = await one(`insert into public.dodge_streaks (user_id, team) values ($1, $2) returning id r`, [lg, TEAM]);
 const srun = await one(`insert into public.dodge_runs (user_id, level, stage, team, seed, streak) values ($1, 'easy', 1, $2, 1, $3) returning id r`, [lg, TEAM, sid]);
+// 방금 시작한 판 · 39분 된 판(결과가 오는 중일 수 있다)은 두고, 41분 넘은 판만 닫는다
+await db.query(`update public.dodge_runs set started_at = now() - interval '45 minutes' where id = $1 or id = $2`, [b1.run, srun]);
+const bMid = await begin(lg);
+await db.query(`update public.dodge_runs set started_at = now() - interval '39 minutes' where id = $1`, [bMid.run]);
 const b2 = await begin(lg);
+const b3 = await begin(lg);
 const r1 = (await db.query('select finished_at, won from public.dodge_runs where id = $1', [b1.run])).rows[0] as Row;
-ok(r1.finished_at !== null && r1.won === false, '새 리그 경기를 시작하면 앞의 열린 리그 경기는 진 것으로 닫힌다');
-ok((await one('select finished_at is null r from public.dodge_runs where id = $1', [b2.run])) === true, '새 경기는 열려 있다');
-ok((await one('select finished_at is null r from public.dodge_runs where id = $1', [srun])) === true, '연승전 판은 닫지 않는다');
-await db.query(`update public.dodge_runs set started_at = now() - interval '120 seconds' where id = $1`, [b1.run]);
+ok(r1.finished_at !== null && r1.won === false, '새 리그 경기를 시작하면 40분 넘게 열려 있던 리그 경기는 진 것으로 닫힌다');
+ok((await one('select count(*)::int r from public.dodge_runs where id in ($1, $2, $3) and finished_at is null', [bMid.run, b2.run, b3.run])) === 3, '40분이 안 된 판(39분 · 방금)은 닫지 않는다');
+ok((await one('select finished_at is null r from public.dodge_runs where id = $1', [srun])) === true, '연승전 판은 45분이 지나도 닫지 않는다 (6시간 규칙 그대로)');
 const late = await as(lg, 'select public.dodge_league_finish($1, true, $2) r', [b1.run, {}]);
 ok(late?.recorded === false && late.reason === 'done' && late.gotCoin === false, `닫힌 경기의 결과는 기록되지 않는다 (${JSON.stringify({ recorded: late?.recorded, reason: late?.reason })})`);
+// 못 보낸 승리: 새 경기를 시작한 뒤에 와도 40분 안의 판이면 그대로 기록된다
+const kept = await as(lg, 'select public.dodge_league_finish($1, true, $2) r', [bMid.run, { sec: 120, hits: 6, catches: 2, specials: 1, left: 2, oppLeft: 0 }]);
+ok(kept?.recorded === true && kept.won === true, `다음 경기를 시작한 뒤에 온 승리도 기록된다 (${JSON.stringify({ recorded: kept?.recorded, reason: kept?.reason })})`);
+
+// 하루 미션: 기기가 보낸 값으로 세는 게임은 잠금 동안 코인 0 (미션은 깬 것으로 남는다)
+const big = async (game: string) => Object.fromEntries(((await one('select public._mission_const($1) r', [game])).stats as string[]).map((k) => [k, 999999]));
+const mNew = news[3], mOld = olds[3];
+let c1 = await coins(mNew);
+let mv = await one(`select public._mission_add('survival', $1, $2) r`, [mNew, await big('survival')]);
+ok(mv.gained === 0 && mv.locked === true && mv.newly.length === 3 && (await coins(mNew)) === c1, `서바이벌 미션: 잠긴 새 계정은 코인 0 · 미션은 깸 (${mv.newly.length}개)`);
+c1 = await coins(mOld);
+mv = await one(`select public._mission_add('defense', $1, $2) r`, [mOld, await big('defense')]);
+ok(mv.gained === 25 && mv.locked === undefined && (await coins(mOld)) === c1 + 25, '디펜스 미션: 잠기지 않은 계정은 그대로 5 × 3 + 10');
+c1 = await coins(mNew);
+mv = await one(`select public._mission_add('pang', $1, $2) r`, [mNew, await big('pang')]);
+ok(mv.gained === 50 && mv.locked === undefined && (await coins(mNew)) === c1 + 50, '팡팡 미션(서버가 다시 돌린 판): 잠긴 계정도 그대로');
+const fk = (await one('select public._fruit_mission_const() r')) as Row;
+const fstats = Object.fromEntries((fk.stats as string[]).map((k) => [k, 999999]));
+c1 = await coins(mNew);
+mv = await one('select public._fruit_mission_add($1, $2, 3) r', [mNew, fstats]);
+ok(mv.gained === 0 && mv.locked === true && (await coins(mNew)) === c1
+  && (await one('select melons + melon_coins + coins r from public.fruit_missions where user_id = $1', [mNew])) === 0, '과일 미션 · 수박 팡: 잠긴 새 계정은 코인 0');
+c1 = await coins(olds[2]);
+mv = await one('select public._fruit_mission_add($1, $2, 1) r', [olds[2], fstats]);
+ok(mv.gained === 25 && mv.locked === undefined && (await coins(olds[2])) === c1 + 30, '과일 미션: 잠기지 않은 계정은 그대로 (미션 25 + 수박 팡 5)');
 
 // ---------- 4. 순위 상금: 잠금이 풀린 계정만 ----------
 const yday = await one(`select (public._daily_day() - 1)::text r`);
@@ -175,6 +214,40 @@ await score(yday, news[0], 999);
 ok(Number(await one('select public._daily_top_settle($1::date) r', [yday])) === 1, '오늘의 도전: 옛 계정 3명이면 보상 1개');
 ok((await coins(olds[0])) === c0[0] + 50 && (await coins(news[0])) === c0[4], '오늘의 도전: 잠긴 1등은 0 · 잠기지 않은 사람 가운데 1등이 50');
 ok((await one(`select user_id::text r from public.daily_top_rewards where game = 'running' and day = $1::date`, [yday])) === olds[0], '보상 줄의 주인 = 옛 계정');
+
+// 잠금은 정산하는 때가 아니라 그날 마감 때로 본다: 그날은 잠겨 있던 계정이 뒤늦은 정산(사흘 치를 다시 본다)에서 받지 않는다
+for (const u of [...olds, ...news]) ok((await one('select public._reward_lock_at($1, now()) r', [u])) === (await locked(u)), '_reward_lock_at(지금) = _reward_lock');
+const d3 = await one(`select (public._daily_day() - 3)::text r`);
+const cutoff3 = await one(`select public._daily_top_cutoff($1::date)::text r`, [d3]);
+// late: 마감 하루 전에 가입(그날은 3일이 안 됨) → 지금은 가입 3일 넘고 10판을 채워 잠금이 풀림. 판은 모두 마감 뒤에 했다
+const lateU = await signUp('seclate', false);
+await db.query(`update public.profiles set created_at = $2::timestamptz - interval '1 day' where id = $1`, [lateU, cutoff3]);
+await db.query(`insert into public.sia_coin_logs (user_id, game, ref, created_at) select $1, 'race', 'late' || i, now() - interval '1 hour' from generate_series(1, 10) i`, [lateU]);
+// plays: 오래전에 가입했지만 그날 마감 때는 판이 모자랐다 (10판은 마감 뒤에)
+const playsU = await signUp('secplays', false);
+await db.query(`update public.profiles set created_at = $2::timestamptz - interval '10 days' where id = $1`, [playsU, cutoff3]);
+await db.query(`insert into public.play_marks (user_id, game, ref, created_at) select $1, 'race', 'pl' || i, now() - interval '1 hour' from generate_series(1, 10) i`, [playsU]);
+ok(!(await locked(lateU)) && !(await locked(playsU)), '준비: 두 계정 모두 지금은 잠금이 풀려 있다');
+ok((await one('select public._reward_lock_at($1, $2::timestamptz) r', [lateU, cutoff3])) === true
+  && (await one('select public._reward_lock_at($1, $2::timestamptz) r', [playsU, cutoff3])) === true, '그날 마감 때는 둘 다 잠겨 있었다 (가입 3일 전 · 판 수 모자람)');
+const cl0 = [await coins(lateU), await coins(playsU), await coins(olds[0])];
+await score(d3, lateU, 999);
+await score(d3, playsU, 998);
+for (let i = 0; i < 2; i++) await score(d3, olds[i], 100 - i);
+ok(Number(await one('select public._daily_top_settle($1::date) r', [d3])) === 0, '뒤늦은 정산: 그날 잠겨 있던 2명 + 옛 계정 2명 → 3명이 안 돼 보상 없음');
+await score(d3, olds[2], 50);
+ok(Number(await one('select public._daily_top_settle($1::date) r', [d3])) === 1
+  && (await coins(lateU)) === cl0[0] && (await coins(playsU)) === cl0[1] && (await coins(olds[0])) === cl0[2] + 50, '뒤늦은 정산: 그날 잠겨 있던 1 · 2등은 0, 옛 계정 1등이 50');
+// 주간리그도 그 주가 끝난 때로 본다
+const w3 = await one(`select (public._league_week(public._kst_today()) - 21)::text r`);
+const wEnd = await one('select public._league_week_end($1::date)::text r', [w3]);
+await db.query(`update public.profiles set created_at = $2::timestamptz - interval '1 day' where id = $1`, [lateU, wEnd]);
+ok(!(await locked(lateU)) && (await one('select public._reward_lock_at($1, $2::timestamptz) r', [lateU, wEnd])) === true, '준비: 3주 전 주가 끝날 때는 잠겨 있었고 지금은 풀림');
+const cw = [await coins(lateU), await coins(olds[0]), await coins(olds[1])];
+await db.query(`insert into public.pleague_entries (week, user_id, game, run_id, score, recorded_at) values ($1::date, $2, 'block', gen_random_uuid(), 9999, now())`, [w3, lateU]);
+for (let i = 0; i < 3; i++) await db.query(`insert into public.pleague_entries (week, user_id, game, run_id, score, recorded_at) values ($1::date, $2, 'block', gen_random_uuid(), $3, now())`, [w3, olds[i], 500 - i]);
+ok(Number(await one('select public._pleague_settle($1::date) r', [w3])) === 2
+  && (await coins(lateU)) === cw[0] && (await coins(olds[0])) === cw[1] + 100 && (await coins(olds[1])) === cw[2] + 50, '뒤늦은 퍼즐 리그 정산: 그 주에 잠겨 있던 1등은 0 · 2등 100 · 3등 50');
 
 const wk = (k: number) => one(`select (public._league_week(public._kst_today()) - $1 * 7)::text r`, [k]);
 const [w1, w2] = [await wk(1), await wk(2)];
@@ -202,26 +275,44 @@ await db.exec(`
   insert into public.accounts (name, pw_hash) values ('OldTank', extensions.crypt('tank-pw', extensions.gen_salt('bf', 4)));
   insert into public.player_points (legacy_id, points) values ('OldTank', 1500);
 `);
-const legacy = (login: string, pw: string) => as(null, 'select public.check_legacy($1, $2) r', [login, pw], 'anon');
+/** 요청 머리말의 주소(ip)에서 온 것처럼 부른다. ip 가 null 이면 머리말 없음 */
+async function from<T>(ip: string | null, hdr: 'x-forwarded-for' | 'cf-connecting-ip', fn: () => Promise<T>): Promise<T> {
+  await db.query(`select set_config('request.headers', $1, false)`, [ip === null ? '' : JSON.stringify({ [hdr]: ip })]);
+  try { return await fn(); } finally { await db.query(`select set_config('request.headers', '', false)`); }
+}
+const legacy = (login: string, pw: string, ip: string | null = '203.0.113.7', hdr: 'x-forwarded-for' | 'cf-connecting-ip' = 'x-forwarded-for') =>
+  from(ip, hdr, () => as(null, 'select public.check_legacy($1, $2) r', [login, pw], 'anon'));
+const failsOf = (key: string) => one('select coalesce((select fails from public.legacy_pw_attempts where key = $1), 0) r', [key]);
+ok((await one('select public._legacy_pw_max_client() r')) === 10 && (await one('select public._legacy_pw_max_name() r')) === 100, '한도: 부르는 곳 10 · 아이디 100 (1시간)');
 ok((await legacy('oldtank', '')) === 'wrong' && (await legacy('nobody', '')) === 'none', '기록 있는지만 묻기: 그대로 (wrong = 있음 · none = 없음)');
 ok((await legacy('nobody', 'x')) === 'none' && (await one('select count(*)::int r from public.legacy_pw_attempts')) === 0, '없는 아이디는 세지 않는다');
-ok((await legacy('oldtank', 'tank-pw')) === 'ok', '맞는 비밀번호: ok');
+ok((await legacy('oldtank', 'tank-pw')) === 'ok' && (await one('select count(*)::int r from public.legacy_pw_attempts')) === 0, '맞는 비밀번호: ok · 맞은 확인은 세지 않는다');
+// 한 곳(203.0.113.7, 뒤에 프록시 주소가 붙어 와도 첫 주소)에서 10번 틀리면 그곳만 막힌다
 let wrongs = 0;
-for (let i = 0; i < 10; i++) if ((await legacy('OldTank', `guess${i}`)) === 'wrong') wrongs++;
-ok(wrongs === 10 && (await one(`select fails r from public.legacy_pw_attempts where name = 'oldtank'`)) === 10, '틀린 비밀번호 10번까지는 wrong');
-ok((await legacy('oldtank', 'guess-more')) === 'limit', '11번째부터 limit');
-ok((await legacy('oldtank', 'tank-pw')) === 'limit', '막힌 동안에는 맞는 비밀번호도 보지 않는다 (limit)');
+for (let i = 0; i < 10; i++) if ((await legacy('OldTank', `guess${i}`, i % 2 ? '203.0.113.7, 10.0.0.1' : '203.0.113.7')) === 'wrong') wrongs++;
+ok(wrongs === 10 && (await failsOf('name:oldtank')) === 10 && (await one(`select count(*)::int r from public.legacy_pw_attempts where key like 'ip:%' and fails = 10`)) === 1, '틀린 비밀번호 10번까지는 wrong (아이디 10 · 그곳 10)');
+ok((await legacy('oldtank', 'guess-more')) === 'limit', '같은 곳의 11번째부터 limit');
+ok((await legacy('oldtank', 'tank-pw')) === 'limit', '막힌 곳에서는 맞는 비밀번호도 보지 않는다 (limit)');
 ok((await legacy('oldtank', '')) === 'wrong', '막힌 동안에도 기록이 있는지는 알려 준다');
-ok((await one(`select fails r from public.legacy_pw_attempts where name = 'oldtank'`)) === 10, '막힌 동안의 시도는 더 세지 않는다');
+ok((await failsOf('name:oldtank')) === 10, '막힌 동안의 시도는 더 세지 않는다');
+// 남이 틀려도 진짜 주인(다른 곳)은 막히지 않는다
+ok((await legacy('oldtank', 'tank-pw', '198.51.100.20')) === 'ok', '다른 곳에서 온 진짜 주인은 그대로 ok (남이 10번 틀려도 막히지 않는다)');
+ok((await legacy('oldtank', 'tank-pw', '198.51.100.21', 'cf-connecting-ip')) === 'ok' && (await failsOf('name:oldtank')) === 10, 'cf-connecting-ip 로 온 주소도 읽는다 · 맞은 확인은 세지 않는다');
+// 주소를 못 읽는 요청은 모두 한 열쇠를 같이 쓴다
+ok((await legacy('oldtank', 'no-header', null)) === 'wrong' && (await failsOf('ip:none')) === 1, '머리말이 없으면 ip:none 으로 센다');
+ok((await legacy('oldtank', 'bad-addr', 'not-an-ip')) === 'wrong' && (await failsOf('ip:none')) === 2, '읽을 수 없는 주소도 ip:none');
+// 주소를 바꿔 가며 대입: 아이디마다 100번에서 막힌다 → 그때는 누구나 limit
+await db.exec(`update public.legacy_pw_attempts set fails = 99 where key = 'name:oldtank'`);
+ok((await legacy('oldtank', 'rotating', '192.0.2.99')) === 'wrong' && (await failsOf('name:oldtank')) === 100, '아이디 100번째 틀림');
+ok((await legacy('oldtank', 'tank-pw', '198.51.100.20')) === 'limit', '아이디 한도(100)를 넘으면 다른 곳에서도 limit');
 // 가입한 뒤 claim_legacy_records 로 대 보는 길도 같은 횟수
 const heir = await signUp('oldtank');
-ok((await as(heir, 'select public.claim_legacy_records($1) r', ['tank-pw'])) === 0
-  && (await one(`select count(*)::int r from public.player_points where user_id = $1`, [heir])) === 0, '막힌 동안에는 이어받기도 안 된다');
+const claim = (pw: string, ip = '198.51.100.20') => from(ip, 'x-forwarded-for', () => as(heir, 'select public.claim_legacy_records($1) r', [pw]));
+ok((await claim('tank-pw')) === 0 && (await one(`select count(*)::int r from public.player_points where user_id = $1`, [heir])) === 0, '아이디가 막힌 동안에는 이어받기도 안 된다');
 await db.exec(`update public.legacy_pw_attempts set first_at = now() - interval '61 minutes'`);
-ok((await as(heir, 'select public.claim_legacy_records($1) r', ['nope'])) === 0
-  && (await one(`select fails r from public.legacy_pw_attempts where name = 'oldtank'`)) === 1, '1시간이 지나면 다시 셈 · 틀린 이어받기도 센다');
-ok((await as(heir, 'select public.claim_legacy_records($1) r', ['tank-pw'])) === 1
-  && (await one(`select count(*)::int r from public.player_points where user_id = $1`, [heir])) === 1, '맞는 비밀번호로 이어받기 1건');
+ok((await claim('nope')) === 0 && (await failsOf('name:oldtank')) === 1, '1시간이 지나면 다시 셈 · 틀린 이어받기도 센다');
+ok((await claim('tank-pw')) === 1 && (await failsOf('name:oldtank')) === 1
+  && (await one(`select count(*)::int r from public.player_points where user_id = $1`, [heir])) === 1, '맞는 비밀번호로 이어받기 1건 (세지 않는다)');
 ok(/permission denied/.test(await err(heir, 'select count(*) r from public.legacy_pw_attempts')), '횟수 표는 아무도 직접 못 읽는다');
 ok(/permission denied/.test(await err(heir, `select public._legacy_pw_fail('x') r`)), '_legacy_pw_fail 은 직접 못 부른다');
 

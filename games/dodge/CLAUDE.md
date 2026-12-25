@@ -42,7 +42,7 @@ Latest definitions (redefine on top of these files):
 | --- | --- |
 | `20261208012054_dodge.sql` | tables `dodge_profiles` · `dodge_runs` · `dodge_pvp`; `_dodge_check_team`, `_dodge_unlocked`, `_dodge_base` · `_dodge_extra`, `_dodge_owns_cat`, `_dodge_pvp_sweep`, `dodge_pvp_settle`, `_cat_progress_dodge`, `game_open:dodge` |
 | `20261209034102_dodge_pvp_fixes.sql` | `_dodge_pvp_try`, `dodge_pvp_begin`, `dodge_pvp_report` |
-| `20261224234105_sec_coin_lock.sql` | `dodge_league_begin` (starting a league match closes my other unfinished league matches as lost), `_coin_min_sec` dodge 60 |
+| `20261224234105_sec_coin_lock.sql` | `dodge_league_begin` (starting a league match closes my other league matches left open for more than 40 minutes as lost — 30 min max match + time to re-send; the client's `leagueStart` refuses with 'unsent result' while `siadodge:pending` is not empty after the flush), `_coin_min_sec` dodge 60 |
 | `20261223112415_dodge_fun.sql` | `_dodge_const`, `_dodge_stats_ok`, `dodge_state`, old `dodge_league_start` wrapper, `dodge_league_finish`, `dodge_forfeit`, view `dodge_ranking`, table `dodge_streaks`, `dodge_streak_start` · `dodge_streak_finish`, `_dodge_streak_level`, `_dodge_uniforms`, `dodge_set_uniform` |
 
 `20261208081345_dodge_onehit.sql` is superseded. `_character_games`, `_weekend_games`, `_coin_min_sec`, `_coin_play_ok` are repo-wide — grep for their latest file.

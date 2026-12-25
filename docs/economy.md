@@ -12,7 +12,7 @@ Run the `economy-reviewer` subagent on a PR that touches this area.
 - Every payout locks the wallet row first (`for update`) and is keyed so it can be paid once (run / day / week / mission / batch).
 - A new reward table must be added to the coins sum in `_ach_stats` (latest: `20261223053558_idle.sql`), and a mission table also to `_mission_cleanup`.
 - A new reward that needs no verified play must check `_reward_lock`.
-- Weekly leagues and the daily 1st prize pay only when `_prize_min_players()` = 3 or more non-admin players are ranked, **counting and paying only accounts whose `_reward_lock` is clear** (`20261224234105_sec_coin_lock.sql`; the ranking itself still shows everyone). League: a locked account in places 1–3 gets nothing and its prize is not passed down. Daily 1st: the best record among unlocked accounts gets it.
+- Weekly leagues and the daily 1st prize pay only when `_prize_min_players()` = 3 or more non-admin players are ranked, **counting and paying only accounts whose reward lock was clear when that day / week closed** (`_reward_lock_at(user, time)` — the daily cutoff or `_league_week_end(week)`, not the time of the settle run, because settles re-run for 3 days / 3 weeks; `20261224234105_sec_coin_lock.sql`; the ranking itself still shows everyone). `_reward_lock_at` mirrors `_reward_lock` (3 days, 10 plays, same games left out) — change both together; `scripts/pg-sec-accounts.ts` compares them. League: a locked account in places 1–3 gets nothing and its prize is not passed down. Daily 1st: the best record among unlocked accounts gets it.
 - Admins are left out of every ranking and settlement.
 
 ## Per-play coin — `_grant_sia_coin(user, game, ref)`
@@ -47,7 +47,7 @@ Latest: `20261224234105_sec_coin_lock.sql`. Checks: `node --experimental-strip-t
   - `weekend_event` does not grant (returns `locked`; paid on a later call in the same weekend once unlocked),
   - `community_event_claim` raises 'reward locked',
   - invite rewards wait (below).
-- Per-play coins of re-played games and missions are not locked. Per-play coins of the games the server does not re-play **are** held back (`_grant_sia_coin`, above), and so are the ranking prizes (weekly leagues, daily 1st).
+- Per-play coins and missions of re-played games are not locked. The daily missions counted from device-reported stats — survival · defense (`_mission_add`) and fruit incl. 수박 팡 (`_fruit_mission_add`) — pay 0 while locked: the mission still counts as done and the result carries `locked: true` (no screen wording yet). Per-play coins of the games the server does not re-play **are** held back (`_grant_sia_coin`, above), and so are the ranking prizes (weekly leagues, daily 1st).
 - Wording: `rewardLockText` in `shared/attendance.js`.
 - PGlite checks that sign users up should back-date `profiles.created_at` (see `scripts/pg-weekend-ach.ts`).
 
@@ -80,7 +80,7 @@ Shared framework: `20261207085547_puzzle_missions_cleanup.sql`. Check: `node --e
   - table `game_missions (user_id, game, day, stats, done, bonus, coins)`;
   - `_mission_const(game)` — pool · stats · max-stats, generated from `supabase/functions/_shared/<game>/missions.ts`, which uses `_shared/missions.ts` `makeTable`;
   - `_missions_of(game, day)` — one easy / normal / hard per KST day by `_block_fnv('<game>-mission:<day>:<tier>')`;
-  - `_mission_add(game, user, stats)` — called only from that game's `*_finish_verified` (server-verified runs), wallet row locked first;
+  - `_mission_add(game, user, stats)` (latest `20261224234105_sec_coin_lock.sql`, as is `_fruit_mission_add`) — called only from that game's `*_finish_verified` (server-verified runs), wallet row locked first;
   - `mission_today(game)` for the card.
 - Pay: 10 per mission + 20 when all three, max 50 a day per game. Mission coins of all games together stop at `_mission_day_cap()` = 150 a KST day (`_mission_day_left`; the mission still counts as done, the result carries `capped`).
 - Games whose stats come from the device pay half (`_mission_pay`): survival · defense 5 + 10, fruit 5 · 10 · 수박 팡 5.
