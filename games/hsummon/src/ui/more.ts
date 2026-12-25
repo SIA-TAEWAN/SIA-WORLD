@@ -20,6 +20,7 @@ const state = (ready: boolean, done: boolean): string => (done ? '<i class="chk 
 /** 보상 줄 하나 (누르면 받는다 — 받을 수 있을 때만 눌린다) */
 export const taskRow = (attr: string, name: string, v: number, need: number, rew: string, ready: boolean, done: boolean): string =>
   `<button class="row plate task${ready ? ' ready' : ''}${done ? ' done' : ''}" type="button" ${attr}${ready ? '' : ' disabled'}><span><b>${name}</b>${bar(v, need, Math.min(v, need) + '/' + need)}</span><span class="rw">${rew}</span>${state(ready, done)}</button>`;
+/** '모두 받기' 는 언제나 목록 위에 둔다: 목록이 길어도 (업적 · 우편) 창을 열자마자 보인다 */
 const allBtn = (on: boolean): string => `<button class="btn gold big" id="all" type="button"${on ? '' : ' disabled'}>모두 받기</button>`;
 
 let mTab = 'd';
@@ -33,9 +34,9 @@ function missions(): void {
   }).join('');
   const n = defs.filter((_, k) => m.c[k]).length;
   const allReady = !m.all && n >= defs.length;
-  const p = pop(`${title('미션', 'quest')}${seg('mt', [['d', '오늘'], ['w', '주간']], mTab)}<div class="list">${rows}
+  const p = pop(`${title('미션', 'quest')}${seg('mt', [['d', '오늘'], ['w', '주간']], mTab)}${allBtn(dots(s, G.d.api.now()).mission)}<div class="list">${rows}
     ${taskRow(`data-m="${mTab}:-1"`, '모두 완료 보너스', n, defs.length, w ? cur('tc', K.wmTickets) : cur('dia', K.dmAll), allReady, !!m.all).replace('task', 'task bonus')}</div>
-    <p class="hint">${w ? '월요일 ' : ''}새벽 5시에 새로</p>${allBtn(dots(s, G.d.api.now()).mission)}`, { wide: true, tint: 'gold' });
+    <p class="hint">${w ? '월요일 ' : ''}새벽 5시에 새로</p>`, { wide: true, tint: 'gold' });
   onSeg(p, 'mt', (id) => { mTab = id; missions(); });
   for (const b of p.querySelectorAll<HTMLElement>('[data-m]')) b.onclick = async () => { const [k, i] = b.dataset.m!.split(':'); got(await call('mission', [k, Number(i)]), 'quest'); missions(); };
   $('#all', p).onclick = async () => { got(await call('missionAll'), 'quest'); missions(); };
@@ -48,7 +49,7 @@ function achievements(): void {
     const r = achReward(Math.min(tier, a.tiers.length - 1));
     return taskRow(`data-a="${a.id}"`, `${a.name} ${max ? '' : num(need)}`, v, need, max ? '' : cur('dia', r.dia ?? 0) + cur('gold', r.gold ?? 0), !max && v >= need, max);
   }).join('');
-  const p = pop(`${title('업적', 'goal')}<div class="list">${rows}</div>${allBtn(dots(s, G.d.api.now()).ach)}`, { wide: true, tint: 'gold' });
+  const p = pop(`${title('업적', 'goal')}${allBtn(dots(s, G.d.api.now()).ach)}<div class="list">${rows}</div>`, { wide: true, tint: 'gold' });
   for (const b of p.querySelectorAll<HTMLElement>('[data-a]')) b.onclick = async () => { got(await call('ach', [b.dataset.a]), 'quest'); achievements(); };
   $('#all', p).onclick = async () => { got(await call('achAll'), 'quest'); achievements(); };
 }
@@ -132,7 +133,7 @@ export function openAttend(): void {
 export function openMail(): void {
   const s = G.s;
   const rows = s.mail.slice().reverse().map((m) => `<button class="row plate task ready" type="button" data-i="${m.i}"><span><b>${esc(m.t)}</b><span class="rw left">${rewardHtml(m.r)}</span><small>${Math.max(0, K.mailDays - Math.floor((G.d.api.now() - m.at) / 86_400_000))}일 남음</small></span><span class="claim">받기</span></button>`).join('');
-  const p = pop(`${title('우편함', 'mail')}${rows ? `<div class="list">${rows}</div>${allBtn(true)}` : `<p class="emptyst">${ic('mail')}<small>받을 우편이 없어요</small></p>`}`, { wide: true });
+  const p = pop(`${title('우편함', 'mail')}${rows ? `${allBtn(true)}<div class="list">${rows}</div>` : `<p class="emptyst">${ic('mail')}<small>받을 우편이 없어요</small></p>`}`, { wide: true });
   for (const b of p.querySelectorAll<HTMLElement>('[data-i]')) b.onclick = async () => { got(await call('mail', [Number(b.dataset.i)])); openMail(); };
   const all = p.querySelector<HTMLElement>('#all');
   if (all) all.onclick = async () => { got(await call('mailAll')); openMail(); };
@@ -140,7 +141,9 @@ export function openMail(): void {
 function stories(): void {
   const s = G.s;
   const names = ['시작', '보스 앞', '보스 뒤'];
-  const rows = REGIONS.map((r, i) => `<div class="srow" style="background-image:url('${bgOf('stage', i * 10).far}')"><b>${i + 1}. ${r.name}</b><small>${r.story}</small><div class="three">${[0, 1, 2].map((k) => `<button class="btn" type="button" data-s="${i * 3 + k}"${s.story.includes(i * 3 + k) ? '' : ' disabled'}>${s.story.includes(i * 3 + k) ? '' : lockIc()}${names[k]}</button>`).join('')}</div></div>`).join('');
+  // 본 이야기만 열린다. '보스 뒤' 는 첫 클리어 직후 한 번만 뜨므로, 그때 못 봤어도 (앱을 닫음 · 저장 실패) 그 지역의 보스를 깼으면 여기서 볼 수 있다
+  const seen = (i: number, k: number): boolean => s.story.includes(i * 3 + k) || (k === 2 && s.stars[i * 10 + 9] > 0);
+  const rows = REGIONS.map((r, i) => `<div class="srow" style="background-image:url('${bgOf('stage', i * 10).far}')"><b>${i + 1}. ${r.name}</b><small>${r.story}</small><div class="three">${[0, 1, 2].map((k) => `<button class="btn" type="button" data-s="${i * 3 + k}"${seen(i, k) ? '' : ' disabled'}>${seen(i, k) ? '' : lockIc()}${names[k]}</button>`).join('')}</div></div>`).join('');
   const p = pop(`${title('지난 이야기', 'story')}<div class="list">${rows}</div>`, { wide: true });
   for (const b of p.querySelectorAll<HTMLElement>('[data-s]')) b.onclick = () => { void playStory(Number(b.dataset.s), true).then(stories); };
 }
@@ -155,12 +158,12 @@ function help(): void {
         <li>${ic('story')}<span>레벨 <b>${BOND.lv.join(' · ')}</b>에 캐릭터의 <b>인연</b> 이야기가 열려요</span></li>
         <li>${ic('attendance')}<span>매일 새벽 5시에 미션 · 소탕 · 던전 횟수가 새로 차요</span></li></ul>`
       : `<ul class="helpl"><li>${ic('spd')}<span>4명 팀 턴제 · <b>속도</b>가 빠를수록 자주 행동</span></li><li>${ic('skill')}<span>스킬은 쓰고 나면 <b>${K.skillCd}턴</b> 쉬어요</span></li>
-        <li>${ic('ult')}<span>필살기는 게이지가 차면 (공격 +${K.gaugeHit} · 피격 +${K.gaugeHurt})</span></li><li>${ic('def')}<span>근접 공격은 <b>앞줄</b>부터 맞아요 · 원거리 · 지원 · 제어는 아무나</span></li>
+        <li>${ic('ult')}<span>필살기는 게이지가 차면 (행동 +${K.gaugeHit} · 피격 +${K.gaugeHurt})</span></li><li>${ic('def')}<span>근접 공격은 <b>앞줄</b>부터 맞아요 · 원거리 · 지원 · 제어는 아무나</span></li>
         <li>${ic('lock')}<span><b>${K.limit}턴</b> 안에 못 이기면 패배</span></li>
         <li>${ic('hsel')}<span>캐릭터마다 <b>고유 능력</b>이 하나씩 · 전투 중 얼굴을 누르면 상태와 함께 보여요</span></li>
-        <li>${ic('control')}<span><b>연계</b> 물로 적시고 번개로 치면 피해 +${K.wetBolt}%와 감전 · 불붙은 적을 바람이 치면 옆으로 번져요 · 출혈은 여러 번 때릴수록 아파요</span></li>
+        <li>${ic('control')}<span><b>연계</b> 젖은 적을 번개로 치면 피해 +${K.wetBolt}%와 감전 · 불붙은 적을 바람으로 치면 옆으로 번져요</span></li>
         <li>${ic('dungeon')}<span>지역 보스를 깨면 그 지역의 <b>어려움</b>이 열려요 · 별과 첫 클리어 보상이 따로</span></li>
-        <li>${ic('ess')}<span>어려움 보스를 깨면 <b>지옥</b>이 열려요 · 지역 특성이 둘, 보스는 체력 절반에서 격노 · 원소 정수를 얻어요</span></li></ul>`;
+        <li>${ic('ess')}<span>어려움 보스를 깨면 <b>지옥</b>이 열려요 · 지역 특성 2개 · 보스 격노 · 원소 정수</span></li></ul>`;
   const p = pop(`${title('도움말', 'skill')}${seg('ht', [['fight', '전투'], ['elem', '상성'], ['grow', '성장'], ['arena', '아레나']], hTab)}<div class="help">${body}</div>`, { wide: true, closed: () => { hTab = 'fight'; } });
   onSeg(p, 'ht', (id) => { hTab = id; const keep = id; help(); hTab = keep; });
 }

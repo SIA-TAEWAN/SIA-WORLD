@@ -73,7 +73,7 @@ export function drawArena(v: HTMLElement, tabs: string): void {
     return `<button class="arstep${ready ? ' ready' : ''}${done ? ' done' : ''}" type="button" data-wk="${i}"${ready ? '' : ' disabled'}><small>${x.need}승</small>${x.ac ? ac(x.ac) : rewardHtml(x.r).replace('<div class="rew">', '').replace('</div>', '')}${done ? '<i class="chk on" aria-label="받음"></i>' : ''}</button>`;
   }).join('');
   v.innerHTML = `${tabs}
-    <div class="plate arhead">${tb(t)}<div class="ar-r"><span><b>${AR.tiers[t].n}</b><em>${num(a.r)}점</em></span><div class="pbar gold"><i style="width:${pct}%"></i></div><small>${left > 0 ? `${AR.tiers[t + 1].n}까지 ${num(left)}점` : '가장 높은 티어'} · ${a.w}승 ${a.l}패</small></div></div>
+    <div class="plate arhead">${tb(t)}<div class="ar-r"><span><b>${AR.tiers[t].n}</b><em>${num(a.r)}점</em></span><div class="pbar gold"><i style="width:${pct}%"></i></div><small>${left > 0 ? `${AR.tiers[t + 1].n} 티어까지 ${num(left)}점` : '가장 높은 티어'} · ${a.w}승 ${a.l}패</small></div></div>
     <div class="arbar"><button class="artk" type="button" id="arBuy" aria-label="입장권 ${tix}장 · 더 사기"><span class="pips">${Array.from({ length: Math.max(AR.free, max) }, (_, i) => `<i class="${i < tix ? 'on' : ''}"></i>`).join('')}</span><b>입장 ${tix}/${max}</b><i class="plus">+</i></button>${ac(a.ac)}</div>
     ${stale ? `<p class="locknote arnone">${tb(t, 'tbg')}${a.opp.length && a.od === a.day ? '세 상대와 모두 싸웠어요' : '새 상대를 찾아요'}</p><button class="btn gold big" type="button" id="arFind">상대 찾기</button>`
       : `<div class="list">${opps}</div><button class="btn quiet" type="button" id="arRf"${arRefreshLeft(s) > 0 ? '' : ' disabled'}>${ic('release')}다른 상대 찾기 <small>${arRefreshLeft(s)}/${AR.refresh}</small></button>`}
@@ -148,8 +148,8 @@ export function arenaResult(out: Record<string, unknown>): void {
     <div class="arres${x.up ? ' up' : ''}">${tb(x.t1, 'tbl')}<b>${AR.tiers[x.t1].n}${x.up ? ' 승급!' : ''}</b>
       <p class="bignum"><b>${num(x.r1)}</b><small class="${x.d >= 0 ? 'up' : 'down'}">${signed(x.d)}</small></p></div>
     <div class="rewbox"><span class="rts"><span class="rt"><img alt="아레나 코인" src="${COIN_ART}" /><b>${x.ac}</b></span>${rewardTiles(x.reward).replace('<span class="rts">', '')}</div>
-    ${x.first ? `<p class="hint">오늘 첫 승리 보너스 ${ac('+' + AR.firstAc)}</p>` : ''}${x.up && x.tierDia ? `<p class="hint">${AR.tiers[x.t1].n} 첫 달성 ${cur('dia', x.tierDia)}</p>` : ''}
-    ${x.win && x.weak ? '<p class="hint">방어 팀이 약한 상대라 점수가 조금만 올랐어요</p>' : ''}${down ? '<p class="hint">티어가 한 단계 내려갔어요</p>' : ''}${out.left ? '<p class="hint">전투 중에 나가서 패배로 처리됐어요</p>' : !x.win && !out.bad ? '<p class="hint">방어 쪽은 자동으로 싸워요. 속성이 유리한 캐릭터로 바꿔 보세요</p>' : ''}
+    ${x.first ? `<p class="hint">오늘 첫 승리 보너스 ${ac('+' + AR.firstAc)}</p>` : ''}${x.up && x.tierDia ? `<p class="hint">${AR.tiers[x.t1].n} 티어 첫 달성 ${cur('dia', x.tierDia)}</p>` : ''}
+    ${x.win && x.weak ? '<p class="hint">방어 팀이 약한 상대라 점수가 조금만 올랐어요</p>' : ''}${down ? '<p class="hint">티어가 한 단계 내려갔어요</p>' : ''}${out.left ? '<p class="hint">전투 중에 나가서 패배로 처리됐어요</p>' : out.bad ? '<p class="hint">전투 기록이 맞지 않아 패배로 처리됐어요</p>' : !x.win ? '<p class="hint">방어 쪽은 자동으로 싸워요. 속성이 유리한 캐릭터로 바꿔 보세요</p>' : ''}
     <button class="btn gold big" type="button" id="ok">확인</button>`, { lock: true, tint: x.win ? 'gold' : 'red' });
   $('#ok', p).onclick = () => closePop();
   if (x.up) { confetti('jackpot'); bigText(AR.tiers[x.t1].n + ' 승급!', 'gold high'); window.setTimeout(() => G.d.sfx('record'), 500); }
@@ -229,7 +229,7 @@ async function rankPop(fetch = true): Promise<void> {
     body = `<p class="hint">이번 주에 <b>${AR.minFights}판</b> 이상 싸우면 월요일에 우편으로 받아요 · 지금 ${Math.min(a.wf, AR.minFights)}/${AR.minFights}</p>
       <div class="list">${AR.tiers.map((x, t) => `<div class="row plate arrew${t === tierOf(a.r) ? ' on' : ''}">${tb(t, 'tbs')}<span><b>${x.n}</b><small>${num(x.min)}점부터</small></span>${rewardHtml(weekReward(t, 0))}</div>`).reverse().join('')}</div>
       <div class="sec">순위 보너스</div><div class="kv arbonus">${AR.rankDia.map((d, i) => `<span><small>${i + 1}위</small><b>${cur('dia', '+' + d)}</b></span>`).join('')}<span><small>4 ~ 10위</small><b>${cur('dia', '+' + AR.rank10)}</b></span></div>
-      <p class="hint">보상을 받은 뒤에는 ${num(AR.soft)}점을 넘는 만큼이 절반으로 줄어요</p>`;
+      <p class="hint">월요일마다 ${num(AR.soft)}점을 넘는 만큼은 절반으로 줄어요</p>`;
   } else if (!rank) body = '<p class="emptyst">순위를 불러오지 못했어요</p>';
   else {
     const rows = rank.rows.map((x) => `<div class="row plate arrk${x.me ? ' on' : ''}">${medal(x.place)}${tb(tierOf(x.r), 'tbs')}<span><b>${esc(x.n)}</b><small>${num(x.r)}점 · ${num(x.w)}승</small></span>${faces(x.team.map((y) => { const [c, st] = String(y).split(':'); return { c, st: Number(st) || 1 }; }))}</div>`).join('');
@@ -256,7 +256,7 @@ function logPop(): void {
 
 /** 도움말의 아레나 쪽 (more.ts) */
 export const arenaHelp = (): string => `<ul class="helpl"><li>${ic('dungeon')}<span><b>2-10</b>을 깨면 모험의 아레나가 열려요</span></li>
-  <li>${ic('power')}<span>하루 <b>${AR.free}번</b> 무료 · 다이아 ${AR.buyDia}개로 ${AR.buyMax}번까지 더 · 상대의 방어 팀은 자동으로 싸워요</span></li>
+  <li>${ic('power')}<span>하루 <b>${AR.free}번</b> 무료 · 다이아 ${AR.buyDia}개에 1번씩 ${AR.buyMax}번 더 · 상대의 방어 팀은 자동으로 싸워요</span></li>
   <li>${ic('spd')}<span>아레나에서는 양쪽 공격이 <b>${AR.atk / 100}배</b> · ${K.limit}턴 안에 못 이기거나 나가면 패배</span></li>
   <li><img class="ic" alt="" src="${tierArt(2)}" /><span>${AR.tiers.map((x) => x.n).join(' → ')} · 높은 상대를 이길수록 많이 올라요</span></li>
   <li>${ic('def')}<span>방어에 지면 점수가 조금 내려요 (하루 ${AR.defDayCap}점까지) · 같은 상대와는 하루 한 번</span></li>

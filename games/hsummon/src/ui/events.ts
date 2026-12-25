@@ -103,5 +103,6 @@ export function openCoupon(): void {
     showToast('우편함으로 보냈어요');
   };
   $('#useCode', p).onclick = () => { void use(); };
-  input.onkeydown = (e) => { if (e.key === 'Enter') void use(); };
+  // 엔터를 누르고 있으면 같은 쿠폰이 여러 번 간다 (받은 직후 '이미 쓴 쿠폰' · 틀린 번호가 여러 번 세어진다) → 한 번만
+  input.onkeydown = (e) => { if (e.key === 'Enter' && !e.repeat && !G.busy) void use(); };
 }

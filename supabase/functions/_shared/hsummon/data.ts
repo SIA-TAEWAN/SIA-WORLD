@@ -2,7 +2,7 @@
  * 엘리멘탈 소환사의 모든 숫자 · 캐릭터 53종 · 장비 24종 · 스테이지 (games/hsummon/PRD.md). 화면과 서버(hsummon-action)가 같은 파일을 쓴다.
  * 같은 상태 · 같은 입력이 다른 결과를 내게 바뀌면 HS_RULES 를 올린다 (진행 중이던 전투는 '옛 규칙'으로 버려진다).
  */
-export const HS_RULES = 5;
+export const HS_RULES = 6;
 
 export type Elem = 'fire' | 'water' | 'wind' | 'earth' | 'lightning' | 'nature' | 'poison' | 'gravity' | 'light' | 'dark';
 export const ELEMS: Elem[] = ['fire', 'water', 'wind', 'earth', 'lightning', 'nature', 'poison', 'gravity', 'light', 'dark'];
@@ -30,7 +30,7 @@ export const SET: Record<Elem, { note: string; v: [number, number, number]; unit
   poison: { note: '공격에 독 1겹', v: [10, 15, 20], unit: '‰' },
   gravity: { note: '적 전체 속도 감소', v: [8, 12, 15], unit: '%' },
   light: { note: '시작 때 팀 보호막', v: [8, 12, 15], unit: '%' },
-  dark: { note: '처치할 때마다 팀 공격 증가', v: [5, 8, 10], unit: '%' },
+  dark: { note: '쓰러뜨릴 때마다 팀 공격 증가', v: [5, 8, 10], unit: '%' },
 };
 
 export type Role = 'tank' | 'melee' | 'fast' | 'ranged' | 'support' | 'control';
@@ -100,8 +100,8 @@ export const ST_INFO: Record<string, { n: string; d: string; good?: boolean }> =
   atkdn: { n: '공격 감소', d: '공격 −20%' },
   wet: { n: '젖음', d: '물 속성에게 맞으면 젖어요. 번개 속성에게 맞으면 피해 +30%에 감전' },
   shock: { n: '감전', d: '받는 피해 +15%' },
-  bleed: { n: '출혈', d: '맞을 때마다 최대 체력의 1.5% 피해 (보스는 절반)' },
-  taunt: { n: '도발', d: '적이 이 유닛부터 노려요', good: true },
+  bleed: { n: '출혈', d: '맞을 때마다 최대 체력의 1.5% 피해 (보스는 0.8%)' },
+  taunt: { n: '도발', d: '적이 이 캐릭터부터 노려요', good: true },
   shield: { n: '보호막', d: '체력 대신 피해를 받아 줘요', good: true },
   defup: { n: '방어 증가', d: '방어가 올라요', good: true },
   dmgdn: { n: '피해 감소', d: '받는 피해가 줄어요', good: true },
@@ -171,14 +171,14 @@ export const CHARS: CharDef[] = [
     { n: '질풍 연참', d: '적 하나를 3번 벰', tg: 'one', mul: 80, hits: 3 },
     { n: '천공의 회오리', d: '적 전체 피해, 아군 전체 속도 증가', tg: 'all', mul: 140, team: [{ k: 'haste', v: 20, t: 2 }] }, '쌍검을 든 바람의 기사. 누구보다 빠르다.'),
   C('k_earth', '땅 기사', 'earth', 'tank', 0,
-    { n: '지진', d: '앞줄 적 전체 피해와 기절', tg: 'front', mul: 110, fx: [{ k: 'stun', p: 50, t: 1 }] },
+    { n: '지진', d: '앞줄 적 전체 피해와 기절 확률', tg: 'front', mul: 110, fx: [{ k: 'stun', p: 50, t: 1 }] },
     { n: '대지의 분노', d: '적 전체 피해, 아군 전체 받는 피해 감소', tg: 'all', mul: 120, team: [{ k: 'dmgdn', v: 20, t: 2 }] }, '방패와 망치를 든 땅의 기사. 앞줄을 지킨다.'),
   C('k_lightning', '번개 기사', 'lightning', 'ranged', 0,
     { n: '연쇄 번개', d: '적 3명에게 튐', tg: 'chain', mul: 110, hits: 3 },
     { n: '뇌신 강림', d: '적 전체 피해, 기절 확률', tg: 'all', mul: 150, fx: [{ k: 'stun', p: 30, t: 1 }] }, '투창을 던지는 번개의 기사.'),
   C('k_nature', '자연 기사', 'nature', 'ranged', 0,
     { n: '덩굴 화살', d: '적 하나 피해와 속박', tg: 'one', mul: 160, fx: [{ k: 'bind', t: 2 }] },
-    { n: '숲의 분노', d: '적 전체 피해와 속박', tg: 'all', mul: 140, fx: [{ k: 'bind', p: 60, t: 2 }] }, '활을 쏘는 자연의 기사. 멀리서 견제한다.'),
+    { n: '숲의 분노', d: '적 전체 피해와 속박 확률', tg: 'all', mul: 140, fx: [{ k: 'bind', p: 60, t: 2 }] }, '활을 쏘는 자연의 기사. 멀리서 견제한다.'),
   C('k_poison', '독 기사', 'poison', 'fast', 0,
     { n: '독안개', d: '적 전체에 독', tg: 'all', mul: 30, fx: [{ k: 'poison', n: 1 }] },
     { n: '맹독의 늪', d: '적 전체 독 3겹, 걸린 독이 바로 터짐', tg: 'all', mul: 60, fx: [{ k: 'poison', n: 3 }], detonate: true }, '단검 두 자루의 독 기사. 서서히 무너뜨린다.'),
@@ -190,14 +190,14 @@ export const CHARS: CharDef[] = [
     { n: '여명', d: '쓰러진 아군 하나를 되살리고 아군 전체 회복', tg: 'allies', fx: [{ k: 'revive', v: 40 }, { k: 'heal', v: 25 }] }, '지팡이 창을 든 빛의 기사. 모두를 감싼다.'),
   C('k_dark', '어둠 기사', 'dark', 'melee', 0,
     { n: '그림자 베기', d: '체력이 낮은 적에게 추가 피해', tg: 'one', mul: 160, exec: 60 },
-    { n: '월식', d: '적 전체 피해, 쓰러뜨리면 게이지를 돌려받음', tg: 'all', mul: 150, refund: true }, '큰 낫을 든 어둠의 기사. 마무리를 맡는다.'),
+    { n: '월식', d: '적 전체 피해, 쓰러뜨리면 게이지 절반을 돌려받음', tg: 'all', mul: 150, refund: true }, '큰 낫을 든 어둠의 기사. 마무리를 맡는다.'),
   // ── 보스 10종 (전설) ──
   C('b_slime', '킹 슬라임', 'water', 'tank', 0,
     { n: '몸통 박치기', d: '적 하나 피해, 자기 보호막', tg: 'one', mul: 130, self: [{ k: 'shield', v: 15 }] },
     { n: '왕의 내려찍기', d: '적 전체 피해와 둔화', tg: 'all', mul: 130, fx: [{ k: 'slow', t: 2 }] }, '초원의 왕. 쓰러져도 한 번 다시 일어난다.'),
   C('b_treant', '고목 트렌트', 'nature', 'tank', 0,
     { n: '뿌리 감기', d: '자기 회복, 앞줄 적 속박', tg: 'front', mul: 0, fx: [{ k: 'bind', t: 2 }], self: [{ k: 'heal', v: 20 }] },
-    { n: '숲의 땅 울림', d: '적 전체 피해와 속박', tg: 'all', mul: 120, fx: [{ k: 'bind', p: 70, t: 2 }] }, '천 년을 산 숲의 수호자.'),
+    { n: '숲의 땅 울림', d: '적 전체 피해와 속박 확률', tg: 'all', mul: 120, fx: [{ k: 'bind', p: 70, t: 2 }] }, '천 년을 산 숲의 수호자.'),
   C('b_serpent', '지하 호수의 대뱀', 'poison', 'ranged', 0,
     { n: '독 뱉기', d: '한 줄 전체에 독', tg: 'row', mul: 80, fx: [{ k: 'poison', n: 1 }] },
     { n: '호수 쓸기', d: '적 전체 피해와 독 2겹', tg: 'all', mul: 120, fx: [{ k: 'poison', n: 2 }] }, '지하 호수 깊은 곳의 주인.'),
@@ -205,13 +205,13 @@ export const CHARS: CharDef[] = [
     { n: '태양 광선', d: '한 줄을 꿰뚫음', tg: 'row', mul: 130 },
     { n: '태양의 심판', d: '적 전체 피해와 화상', tg: 'all', mul: 150, fx: [{ k: 'burn', t: 2 }] }, '사막의 수수께끼를 지키는 자.'),
   C('b_dragon', '서리 드래곤', 'wind', 'control', 0,
-    { n: '서리 숨결', d: '앞줄 적을 1턴 얼림', tg: 'front', mul: 70, fx: [{ k: 'stun', p: 80, t: 1 }] },
+    { n: '서리 숨결', d: '앞줄 적을 얼려 피해와 기절 확률', tg: 'front', mul: 70, fx: [{ k: 'stun', p: 80, t: 1 }] },
     { n: '눈보라 낙하', d: '적 전체 피해와 둔화', tg: 'all', mul: 130, fx: [{ k: 'slow', t: 2 }] }, '설산 꼭대기의 흰 용.'),
   C('b_fallen', '타락한 원소 기사', 'dark', 'melee', 0,
     { n: '타락의 일격', d: '적 하나에 큰 피해와 출혈', tg: 'one', mul: 185, fx: [{ k: 'bleed', t: 2 }] },
     { n: '타락의 돌진', d: '적 하나에 아주 큰 피해, 쓰러뜨리면 한 번 더', tg: 'one', mul: 320, again: true }, '조각의 기운에 물든 검은 기사. 체력이 낮을수록 강해진다.'),
   C('b_tower', '탑의 주인', 'earth', 'tank', 0,
-    { n: '내려찍기', d: '앞줄 적 피해와 기절', tg: 'front', mul: 110, fx: [{ k: 'stun', p: 60, t: 1 }] },
+    { n: '내려찍기', d: '앞줄 적 피해와 기절 확률', tg: 'front', mul: 110, fx: [{ k: 'stun', p: 60, t: 1 }] },
     { n: '탑의 심판', d: '적 전체 피해, 적마다 약한 원소로 침', tg: 'all', mul: 130, weak: true }, '기사의 탑 꼭대기에서 도전자를 기다린다.'),
   C('b_giant', '결정을 삼킨 거인', 'lightning', 'melee', 0,
     { n: '방전', d: '적 전체에 작은 피해', tg: 'all', mul: 70 },
@@ -224,7 +224,7 @@ export const CHARS: CharDef[] = [
     { n: '천공 붕괴', d: '적 전체 피해와 2턴 둔화', tg: 'all', mul: 130, fx: [{ k: 'slow', t: 2 }] }, '천공의 성에서 모든 것을 내려다보는 군주.'),
   // ── 새 지역의 보스 3종 (전설) ──
   C('b_kraken', '심해의 크라켄', 'water', 'control', 0,
-    { n: '촉수 휘감기', d: '한 줄 전체 피해와 속박', tg: 'row', mul: 90, fx: [{ k: 'bind', p: 80, t: 2 }] },
+    { n: '촉수 휘감기', d: '한 줄 전체 피해와 속박 확률', tg: 'row', mul: 90, fx: [{ k: 'bind', p: 80, t: 2 }] },
     { n: '대소용돌이', d: '적 전체 피해, 뒷줄 하나를 끌어오고 기절 확률', tg: 'all', mul: 130, fx: [{ k: 'pull' }, { k: 'stun', p: 40, t: 1 }] }, '심해 신전의 샘을 휘감은 바다의 주인. 젖은 적을 놓치지 않는다.'),
   C('b_queen', '정원의 여왕', 'nature', 'support', 0,
     { n: '생명의 꽃', d: '아군 회복과 방어 증가', tg: 'allies', fx: [{ k: 'heal', v: 18 }, { k: 'defup', v: 30, t: 2 }] },
@@ -301,7 +301,7 @@ export const CHARS: CharDef[] = [
     { n: '거품 가두기', d: '적 하나 2턴 속박', tg: 'one', mul: 60, any: true, fx: [{ k: 'bind', t: 2 }] },
     { n: '거품 폭풍', d: '적 전체 피해와 둔화', tg: 'all', mul: 80, fx: [{ k: 'slow', t: 2 }] }, '진주빛 소라 껍데기를 지고 다니는 신전의 문지기.'),
   C('m_jelly', '전기 해파리', 'lightning', 'ranged', 8,
-    { n: '전기 촉수', d: '적 2명에게 튀는 감전', tg: 'chain', mul: 95, hits: 2, fx: [{ k: 'shock', p: 50, t: 2 }] },
+    { n: '전기 촉수', d: '적 2명에게 튀는 피해와 감전 확률', tg: 'chain', mul: 95, hits: 2, fx: [{ k: 'shock', p: 50, t: 2 }] },
     { n: '방전 해류', d: '적 전체 피해와 기절 확률', tg: 'all', mul: 110, fx: [{ k: 'stun', p: 25, t: 1 }] }, '물살을 타고 떠다니며 찌릿한 촉수를 늘어뜨린다.'),
   C('m_puffer', '가시 복어', 'poison', 'melee', 8,
     { n: '독가시 돌진', d: '적 하나 피해와 독', tg: 'one', mul: 140, fx: [{ k: 'poison', n: 1 }] },
@@ -370,6 +370,9 @@ export const K = {
   edge: 20, critBase: 5, critMul: 150,
   /** 턴: 속도 100 이 한 바퀴(10틱)에 한 번. 30턴이 지나면 패배, 15턴 안이면 별 */
   ready: 1000, roundTicks: 10, limit: 30, fastRounds: 15,
+  // 이긴 스테이지의 결과를 받는 가장 이른 때 (ms): 시작한 뒤 fightMinBase + 행동 하나마다 fightMinAct.
+  // 화면은 3배속으로도 행동 하나에 80ms 넘게 걸리므로 (battle/scene.ts 의 wait: 200 + 40 을 3으로 나눔) 그 절반 — 사람의 전투는 걸리지 않는다
+  fightMinBase: 300, fightMinAct: 40,
   gaugeHit: 25, gaugeHurt: 10, skillCd: 3, poisonCap: 5, poisonTurns: 3, slowPct: 30, atkdnPct: 20, burnPct: 30,
   /** 젖음 · 감전 · 출혈 (PRD '상태와 연계'): 젖은 적을 번개가 치면 피해 +wetBolt% 에 감전, 감전은 받는 피해 +shockPct%, 출혈은 맞을 때마다 최대 체력의 bleedPm‰ (보스는 bleedBossPm‰) */
   wetTurns: 2, wetBolt: 30, shockTurns: 2, shockPct: 15, bleedPm: 15, bleedBossPm: 8, counterMul: 60, avengeMax: 3,
@@ -555,9 +558,9 @@ export const tierLevel = (id: number, tier: number): number => (tier === 2 ? hel
 export const BOSS_HINT: Record<string, { does: string; tip: string; pick: string[] }> = {
   b_slime: { does: '쓰러져도 한 번 되살아난다', tip: '번개 · 땅 속성 추천', pick: ['k_lightning', 'k_earth', 'm_scorpion'] },
   b_treant: { does: '스스로 회복하고 가시로 되받아친다', tip: '독(회복 절반) · 불 속성 추천', pick: ['k_poison', 'k_fire', 'm_mushroom'] },
-  b_serpent: { does: '독을 겹겹이 쌓는다', tip: '독을 지우는 물 속성 추천', pick: ['k_water', 'm_droplet', 'm_mummy'] },
+  b_serpent: { does: '독을 겹겹이 쌓는다', tip: '독을 지우는 물 기사 · 물방울 정령 추천', pick: ['k_water', 'm_droplet', 'm_mummy'] },
   b_sphinx: { does: '화상을 걸고, 불붙으면 더 세게 친다', tip: '화상을 지우는 물 속성 추천', pick: ['k_water', 'm_droplet', 'm_mummy'] },
-  b_dragon: { does: '앞줄을 얼리고, 언 적을 더 세게 친다', tip: '얼지 않는 땅 기사 · 수호 갑옷 추천', pick: ['k_earth', 'm_armor', 'k_fire'] },
+  b_dragon: { does: '앞줄을 얼려 기절시키고, 기절한 적을 더 세게 친다', tip: '기절하지 않는 땅 기사 · 수호 갑옷 추천', pick: ['k_earth', 'm_armor', 'k_fire'] },
   b_fallen: { does: '체력이 낮아질수록 강해진다', tip: '빛 속성 · 보호막 추천', pick: ['k_light', 'b_guardian', 'k_water'] },
   b_tower: { does: '공격받으면 반격한다', tip: '자연 속성 · 회복 추천', pick: ['k_nature', 'k_water', 'b_treant'] },
   b_giant: { does: '치명타로 체력을 되찾는다', tip: '땅 · 자연 속성 추천', pick: ['k_earth', 'k_nature', 'm_sand_lizard'] },

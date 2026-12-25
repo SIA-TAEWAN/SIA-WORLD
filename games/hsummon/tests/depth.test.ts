@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Battle, autoPlay, replay, statusOf, type BU } from '../../../supabase/functions/_shared/hsummon/battle.ts';
 import { BOSSES, BOSS_HINT, CHAR, CHARS, HARD, HS_RULES, K, REGIONS, ST_INFO, STAGES, basicOf, hardLevel, pasNote, stageFight, stageLevel, towerFight, type Pas, type Spec } from '../../../supabase/functions/_shared/hsummon/data.ts';
 import { Rng } from '../../../supabase/functions/_shared/hsummon/rng.ts';
-import { ACH, RuleError, cleanState, hardOpen, hardRegionOpen, hardStars, newState, runAction, type ActionId, type HsState } from '../../../supabase/functions/_shared/hsummon/rules.ts';
+import { ACH, RuleError, cleanState, fightMinMs, hardOpen, hardRegionOpen, hardStars, newState, runAction, type ActionId, type HsState } from '../../../supabase/functions/_shared/hsummon/rules.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const T0 = Date.UTC(2026, 11, 24, 3, 0, 0);
@@ -309,6 +309,7 @@ describe('어려움 난이도', () => {
     const f = stageFight(id, hard);
     const a = autoPlay(run.my, f.waves, run.seed, { rule: f.rule });
     expect(a.result.win, `stage ${id} hard ${hard}`).toBe(true);
+    w.skip(fightMinMs(a.result.acts)); // 전투에 걸리는 시간 (바로 낸 승리는 'too fast')
     return w.act('finish', a.inputs).out;
   };
   it('적: 레벨 61 … 89, 모든 적이 고유 능력 + 지역 특성, 보통보다 세다', () => {

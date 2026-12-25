@@ -85,7 +85,7 @@ const one = async (sql: string, params: unknown[] = []): Promise<any> => ((await
 import { BOSSES, CHAR, K, KNIGHTS, MOBS, weekOf, dayOf, pickupOf } from '../supabase/functions/_shared/hsummon/data.ts';
 import { EV, cleanCfg, couponCode, featured, openEnd, pickKey, towerPrize } from '../supabase/functions/_shared/hsummon/events.ts';
 import { autoPlay } from '../supabase/functions/_shared/hsummon/battle.ts';
-import { cleanState, fightOf, newState, runAction, type ActionId, type HsState } from '../supabase/functions/_shared/hsummon/rules.ts';
+import { cleanState, fightMinMs, fightOf, newState, runAction, type ActionId, type HsState } from '../supabase/functions/_shared/hsummon/rules.ts';
 import { AR, softReset, tierOf, weekReward } from '../supabase/functions/_shared/hsummon/arena.ts';
 
 /** service_role 로 부른다 (Edge Function 처럼) */
@@ -176,6 +176,15 @@ ok(!!r.state.run && r.state.run.k === 'stage', '전투 시작: 씨앗과 팀이 
   const play = autoPlay(run.my, f.waves, run.seed, { rule: f.rule });
   const bad = await step(b, 'starter', ['k_water']);
   ok(bad.state.starter === 'k_water', '다른 사람도 시작');
+  if (play.result.win) {
+    // 시작하자마자 낸 승리는 받지 않는다 (화면 없이 start · finish 만 되풀이하지 못하게) — 전투는 남아 있고, 전투에 걸리는 시간이 지나면 받는다.
+    // 지금은 기사 하나뿐인 이 팀이 져서 여기를 지나지 않는다 (규칙 자체는 tests/rules.test.ts 가 본다). 숫자가 바뀌어 이기게 되면 아래의 기다림이 없이는 'too fast' 로 멈춘다
+    let early = '';
+    try { await step(a, 'finish', [play.inputs]); } catch (e) { early = (e as Error).message; }
+    const kept = (await step(a, 'ping')).state.run;
+    ok(early === 'too fast' && !!kept && kept.seed === run.seed, '바로 낸 승리는 too fast 로 거절되고 전투는 그대로 남는다');
+    await new Promise((done) => setTimeout(done, fightMinMs(play.result.acts) + 50));
+  }
   r = await step(a, 'finish', [play.inputs]);
   ok(r.out.win === play.result.win && !r.out.bad && r.state.run === null, `기록을 다시 돌려 같은 결과 (승리 ${play.result.win})`);
   ok(!play.result.win || r.state.stars[0] > 0, '이기면 별이 남는다');
@@ -463,7 +472,7 @@ ok(Number(await one(`select count(*)::int r from public.hsummon_grants where use
 {
   const t = Number((await svc('select public.hsummon_load($1) r', [a])).now);
   r = await step(a, 'ping', [], t + 8 * 86_400_000);
-  const gifts = (s: HsState) => s.mail.filter((m) => m.t === '돌아온 모험가 선물').length;
+  const gifts = (s: HsState) => s.mail.filter((m) => m.t === '복귀 선물').length;
   ok(gifts(r.state) === 1 && r.state.mail.some((m) => m.r.dia === EV.back.r.dia && m.r.tc === EV.back.r.tc), '8일 쉬다 오면 복귀 선물 한 통');
   r = await step(a, 'ping', [], t + 8 * 86_400_000 + 1000);
   r = await step(a, 'ping', [], t + 17 * 86_400_000);

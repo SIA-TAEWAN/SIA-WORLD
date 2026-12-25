@@ -5,8 +5,10 @@ import { BOND_TEXT } from '../../../../supabase/functions/_shared/hsummon/bonds-
 import { fightOf, tierOpen, type Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import type { BattleView } from '../battle/scene';
 import { bgOf, faceOf } from '../battle/looks';
-import { $, calm, G, call, closePop, confirmPop, esc, pop, rewardTiles, showToast, flash, title as popTitle } from './core';
+import { $, calm, G, call, closePop, confirmPop, esc, ic, icon, pop, rewardTiles, showToast, flash, title as popTitle } from './core';
 import { SETTINGS } from '../settings';
+import { OPEN_AT, TOOL_NAME, autoOpen, newlyOpen, speedOpen, type Tool } from '../unlock';
+import { starCrit } from '../stars';
 import { ambient, bigText, confetti, shakeApp } from './fx';
 import { STORY } from './story';
 import { sfxPace, starSfx } from '../sfx';
@@ -23,9 +25,21 @@ export function warmBattle(): void {
 let tapTarget: ((i: number) => void) | null = null;
 let auto = localStorage.getItem('sia:hsummon:auto') === '1';
 let speed = Math.min(3, Math.max(1, Number(localStorage.getItem('sia:hsummon:speed')) || 1));
+/**
+ * 배속 · 자동은 처음부터 쓰지 못한다: 배속은 1-3, 자동은 1-5 를 깬 뒤에 열린다 (src/unlock.ts — 처음 몇 판은 손으로 익히게).
+ * auto · speed 는 저장해 둔 취향이고, 전투에는 autoNow() · speedNow() 를 쓴다 (잠겨 있으면 손 · 1배)
+ */
+const canAuto = (): boolean => !!G.s && autoOpen(G.s);
+const canSpeed = (): boolean => !!G.s && speedOpen(G.s);
+const autoNow = (): boolean => auto && canAuto();
+const speedNow = (): number => (canSpeed() ? speed : 1);
+/** 방금 열려서 아직 눌러 보지 않은 단추 (다음 전투에서 반짝인다) */
+const fresh = new Set<Tool>();
 let playing = false;
 let abort: (() => void) | null = null;
 export const inBattle = (): boolean => playing;
+/** 전투 중이거나 막 시작하는 중 (서버 답 · 그림을 기다리는 사이 포함) */
+export const fightBusy = (): boolean => playing || starting;
 
 /** 대화 한 줄: cls = 꾸밈 (me · boss · n · sum · it — style.css 의 .story) · face 가 없으면 얼굴 없는 해설 */
 export interface TalkLine { cls: string; face: string; name: string; text: string }
@@ -57,12 +71,12 @@ export function playStory(i: number, force = false): Promise<void> {
 
 function cutin(u: BU, name: string): Promise<void> {
   const el = $('#cutin');
-  if (calm() || !SETTINGS.cutin || speed >= 3) return Promise.resolve();
+  if (calm() || !SETTINGS.cutin || speedNow() >= 3) return Promise.resolve();
   // 내 편이면 스킬 이름 아래에 그 캐릭터의 한마디 (인연의 필살기 대사). 떠 있는 시간은 그대로다
-  showCutin(el, u, name, 680 / speed, u.side ? '' : BOND_TEXT[u.c]?.ult ?? '');
+  showCutin(el, u, name, 680 / speedNow(), u.side ? '' : BOND_TEXT[u.c]?.ult ?? '');
   el.classList.remove('hidden');
   G.d.sfx(u.side ? 'ult_boss' : 'ult_cutin');
-  return new Promise((ok) => window.setTimeout(() => { el.classList.add('hidden'); ok(); }, 680 / speed));
+  return new Promise((ok) => window.setTimeout(() => { el.classList.add('hidden'); ok(); }, 680 / speedNow()));
 }
 
 function hud(b: Battle, title: string): void {
@@ -119,7 +133,7 @@ let hudKey: [string, string] = ['', ''];
 
 function buttons(b: Battle, u: BU | null): void {
   const basic = $<HTMLButtonElement>('#actBasic'), sk = $<HTMLButtonElement>('#actSkill'), ult = $<HTMLButtonElement>('#actUlt');
-  const on = !!u && !auto;
+  const on = !!u && !autoNow();
   basic.disabled = !on;
   sk.disabled = !on || !b.canSkill(u!);
   ult.disabled = !on || !b.canUlt(u!);
@@ -166,24 +180,45 @@ function choose0(b: Battle, u: BU, done: (a: number, t: number) => void): void {
 }
 let autoHook: (() => void) | null = null;
 
+/** 자동 · 배속 단추의 모습을 지금 상태에 맞춘다 (잠겼으면 자물쇠 그림 · 흐리게). 전투를 시작할 때마다 부른다 — 그사이에 열렸을 수 있다 */
+function syncTools(): void {
+  const a = $('#autoBtn'), sp = $('#speedBtn');
+  const ca = canAuto(), cs = canSpeed();
+  a.classList.toggle('locked', !ca);
+  a.classList.toggle('on', autoNow());
+  a.classList.toggle('fresh', fresh.has('auto'));
+  a.setAttribute('aria-pressed', String(autoNow()));
+  a.setAttribute('aria-disabled', String(!ca));
+  a.setAttribute('aria-label', ca ? '자동 전투' : `자동 전투 · 1-${OPEN_AT.auto} 클리어 뒤 열려요`);
+  $<HTMLImageElement>('img', a).src = icon(ca ? 'auto' : 'lock');
+  sp.classList.toggle('locked', !cs);
+  sp.classList.toggle('on', speedNow() > 1);
+  sp.classList.toggle('fresh', fresh.has('speed'));
+  sp.setAttribute('aria-disabled', String(!cs));
+  sp.setAttribute('aria-label', cs ? '배속' : `배속 · 1-${OPEN_AT.speed} 클리어 뒤 열려요`);
+  $<HTMLImageElement>('img', sp).src = icon(cs ? 'speed' : 'lock');
+  $('span', sp).textContent = '×' + speedNow();
+}
 function setAuto(on: boolean): void {
   auto = on;
   localStorage.setItem('sia:hsummon:auto', on ? '1' : '0');
-  $('#autoBtn').classList.toggle('on', on);
-  $('#autoBtn').setAttribute('aria-pressed', String(on));
-  if (on) autoHook?.();
+  fresh.delete('auto');
+  syncTools();
+  if (autoNow()) autoHook?.();
 }
 function setSpeed(n: number): void {
   speed = n;
   localStorage.setItem('sia:hsummon:speed', String(n));
-  $('span', $('#speedBtn')).textContent = '×' + n;
-  $('#speedBtn').classList.toggle('on', n > 1);
-  view?.setSpeed(n);
-  if (playing) sfxPace(n);
+  fresh.delete('speed');
+  syncTools();
+  view?.setSpeed(speedNow());
+  if (playing) sfxPace(speedNow());
 }
+/** 잠긴 단추를 눌렀다: 언제 열리는지 알려 준다 */
+const lockedTap = (k: Tool): void => { G.d.sfx('ui_deny'); showToast(`${TOOL_NAME[k]}${k === 'auto' ? '는' : '은'} 1-${OPEN_AT[k]} 클리어 뒤 열려요`); };
 export function bindBattle(): void {
-  $('#autoBtn').onclick = () => { G.d.sfx('ui_toggle', auto ? 0.84 : 1); setAuto(!auto); };
-  $('#speedBtn').onclick = () => { G.d.sfx('tap_num', [1.12, 1.26, 1][speed - 1]); setSpeed((speed % 3) + 1); };
+  $('#autoBtn').onclick = () => { if (!canAuto()) return lockedTap('auto'); G.d.sfx('ui_toggle', auto ? 0.84 : 1); setAuto(!auto); };
+  $('#speedBtn').onclick = () => { if (!canSpeed()) return lockedTap('speed'); G.d.sfx('tap_num', [1.12, 1.26, 1][speed - 1]); setSpeed((speed % 3) + 1); };
   $('#bSound').onclick = () => G.d.openSound();
   // 차례 줄 · 아군 줄의 얼굴을 누르면 그 유닛의 상태와 고유 능력
   for (const id of ['#order', '#allies']) $(id).onclick = (e) => { const t = (e.target as HTMLElement).closest<HTMLElement>('[data-u]'); if (t) showInfo(Number(t.dataset.u)); };
@@ -191,7 +226,7 @@ export function bindBattle(): void {
     if (!playing) return;
     if (await confirmPop('전투에서 나갈까요?', G.s.run?.k === 'arena' ? '<p>지금 나가면 <b>패배</b>로 처리돼요.</p>' : '<p>보상 없이 나가요.<br/>횟수는 줄지 않아요.</p>', '나가기')) abort ? abort() : (quitAsked = true);
   };
-  setAuto(auto); setSpeed(speed);
+  syncTools();
 }
 let quitAsked = false;
 
@@ -224,14 +259,17 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   const hard = kind === 'stage' && run.tier >= 1, hell = kind === 'stage' && run.tier === 2;
   const bg = kind === 'arena' ? bgOf('tower', 1) : bgOf(kind, id);
   const title = kind === 'arena' ? 'vs ' + (run.opp?.n ?? '상대') : kind === 'stage' ? stageName(id) + ' ' + REGIONS[region - 1].name + (hell ? ' · 지옥' : hard ? ' · 어려움' : '') : kind === 'tower' ? '끝없는 탑 ' + id + '층' : DG[id].name + ' ' + tier + '단계';
+  // 이 전투를 시작할 때의 진행 (끝난 뒤와 견줘, 새로 열린 배속 · 자동을 결과 창에 알린다)
+  const starsBefore = { stars: G.s.stars.slice() };
   playing = true; quitAsked = false;
+  syncTools();
   document.body.classList.add('infight');
   closePop();
   $('#battle').classList.remove('hidden');
   G.d.bgm(f.boss ? 'boss' : 'main');
   view ??= (await loadScene()).createBattleView($('#stage'), { sfx: G.d.sfx, tap: (i) => tapTarget?.(i), info: showInfo, cutin });
-  view.setSpeed(speed);
-  sfxPace(speed);
+  view.setSpeed(speedNow());
+  sfxPace(speedNow());
   $('#bName').textContent = title;
   // 그림을 불러오는 동안: 그 전투의 배경을 먼저 깔고, 버튼은 눌리지 않게 · 차례와 아군 줄은 바로 보이게
   $('#stage').style.backgroundImage = `url("${bg.far}")`;
@@ -254,7 +292,7 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
       if (u.side === 1) [a, t] = b.ai(u);
       else {
         view.focus(u.i);
-        [a, t] = auto ? b.ai(u) : await ask(b, u);
+        [a, t] = autoNow() ? b.ai(u) : await ask(b, u);
         inputs.push([a, t]);
       }
       buttons(b, null);
@@ -265,15 +303,18 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   buttons(b, null);
   view.stop();
   sfxPace(1);
+  fresh.clear(); // 반짝임은 열린 뒤의 첫 전투 한 판만
   const leave = (): void => { playing = false; hudB = null; infoOf = -1; document.body.classList.remove('infight'); $('#battle').classList.add('hidden'); view?.rest(); hudKey = ['', '']; G.d.bgm('main'); G.redraw(); };
   if (quit) { const q = await call('quit', [], true); leave(); return kind === 'arena' && q?.out.forfeit ? { win: false, kind, id, tier, out: { arena: q.out.forfeit } } : null; }
   // 결과를 보낸다 (연결이 끊기면 다시 보낼 수 있게)
   let rep = await call('finish', [inputs], true);
   while (!rep) {
+    // 답만 못 받았을 수 있다 (서버에는 이미 반영됐다): 상태를 다시 읽어, 진행 중인 전투가 없으면 끝난 것이다 — 다시 보내면 'no run' 만 되풀이된다
+    if ((await call('ping', [], true)) && !G.s.run) { leave(); showToast('결과는 저장됐어요', 2400); return null; }
     if (!(await confirmPop('결과를 보내지 못했어요', '<p>연결을 확인하고 다시 보내 주세요.</p>', '다시 보내기'))) { leave(); return null; }
     rep = await call('finish', [inputs], true);
   }
-  const out = rep.out as { win?: boolean; bad?: boolean; stars?: number; first?: boolean; floor?: number; reward?: Reward; rounds?: number; x2?: boolean };
+  const out = rep.out as { win?: boolean; bad?: boolean; stars?: number; first?: boolean; floor?: number; reward?: Reward; rounds?: number; deaths?: number; x2?: boolean; none?: boolean };
   const win = !!out.win && !out.bad;
   // 보스 곡은 전투까지만: 결과 소리가 울리는 동안 배경음이 물러났다가 여느 곡으로 돌아온다 (sfx.ts 의 HUSH)
   G.d.bgm('main');
@@ -289,12 +330,18 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   const alive = win ? b.units.filter((u) => u.side === 0 && !u.dead && BOND_TEXT[u.c]) : [];
   const hero = alive.length ? alive[Math.floor(Math.random() * alive.length)] : null;
   const winSay = hero ? `<div class="winsay"><img alt="" src="${faceOf(hero.c, Math.min(hero.st, 4))}" /><q>${esc(BOND_TEXT[hero.c].win)}</q></div>` : '';
+  // 이번 승리로 열린 전투 기능 (배속 1-3 · 자동 1-5): 결과 창에 한 줄씩, 다음 전투에서 그 단추가 반짝인다
+  const opened = newlyOpen(starsBefore, G.s);
+  for (const k of opened) fresh.add(k);
+  const openedHtml = opened.map((k) => `<p class="opened">${ic(k)}<span><b>${TOOL_NAME[k]}</b>${k === 'auto' ? '가' : '이'} 열렸어요</span></p>`).join('');
   const act = await new Promise<string>((ok) => {
     const tips = '<p><small>레벨을 올리거나, 적 속성에 강한 캐릭터로 바꿔 보세요.</small></p>';
     const crit = ['클리어', '모두 생존', K.fastRounds + '턴 안에'];
+    // 채운 조건에만 표시한다. 별 2개가 '모두 생존' 인지 '빨리 깸' 인지는 서버가 보낸 쓰러진 수 · 턴 수로 가린다 (src/stars.ts)
+    const critOk = starCrit(out, K.fastRounds);
     const p = pop(`<div class="bigt ${win ? 'win' : 'lose'}">${out.bad ? '기록 오류' : win ? '승리!' : '패배'}</div>${hell ? '<p class="hardtag helltag">지옥</p>' : hard ? '<p class="hardtag">어려움</p>' : ''}
-      ${win && out.stars ? `<div class="bigstars">${[1, 2, 3].map((i) => `<i class="${i <= out.stars! ? 'on' : ''}" style="animation-delay:${i * 0.18}s">★</i>`).join('')}</div>${out.stars < 3 ? `<div class="crit">${crit.map((c, i) => `<span class="${i < out.stars! ? 'ok' : ''}">${c}</span>`).join('')}</div>` : ''}` : ''}
-      ${win && out.floor ? `<p class="bignum"><b>${out.floor}</b><small>층 돌파!</small></p>` : ''}${winSay}${win && out.reward ? `<div class="rewbox">${out.x2 ? '<span class="rib x2">주말 2배</span>' : ''}${rewardTiles(out.reward)}</div>` : ''}${win ? '' : out.bad ? '<p><small>전투 기록이 맞지 않아 이번 판은 기록되지 않았어요.</small></p>' : tips}
+      ${win && out.stars ? `<div class="bigstars">${[1, 2, 3].map((i) => `<i class="${i <= out.stars! ? 'on' : ''}" style="animation-delay:${i * 0.18}s">★</i>`).join('')}</div>${out.stars < 3 ? `<div class="crit">${crit.map((c, i) => `<span class="${critOk[i] ? 'ok' : ''}">${c}</span>`).join('')}</div>` : ''}` : ''}
+      ${win && out.floor ? `<p class="bignum"><b>${out.floor}</b><small>층 돌파!</small></p>` : ''}${winSay}${win && out.reward ? `<div class="rewbox">${out.x2 ? '<span class="rib x2">주말 2배</span>' : ''}${rewardTiles(out.reward)}</div>` : ''}${win && out.none ? '<p class="hint">오늘은 이 던전의 보상을 더 받을 수 없어요</p>' : ''}${openedHtml}${win ? '' : out.bad ? '<p><small>전투 기록이 맞지 않아 이번 판은 기록되지 않았어요.</small></p>' : tips}
       <div class="two">${win && nextId >= 0 ? '<button class="btn gold big" id="next" type="button">다음 스테이지</button>' : win && kind === 'tower' ? '<button class="btn gold big" id="next" type="button">다음 층</button>' : win ? '' : '<button class="btn gold big" id="again" type="button">다시 도전</button>'}
       <button class="btn big${win && nextId < 0 && kind !== 'tower' ? ' gold' : ' quiet'}" id="ok" type="button">확인</button></div>`, { lock: true, tint: win ? 'gold' : 'red' });
     if (win && out.stars) starSfx(out.stars, () => p.isConnected);
