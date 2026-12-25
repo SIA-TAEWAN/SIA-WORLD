@@ -6,9 +6,12 @@
 --   _quick_const · _quick_fits · _quick_seek · _quick_open
 --                          짝짓기 (안에서만 부른다). 숫자는 supabase/functions/_shared/rating.ts · games/war/src/net/quick.ts 와 같다
 --                          (games/war/scripts/pg-check.ts 가 견준다).
---   war_quick(ver, how, drop)   찾기 한 걸음 (화면이 2초마다 부른다) · 그만 찾기('stop') · 쉬기('rest', 화면을 가렸다)
+--   war_quick(ver, how, drop)   찾기 한 걸음 (화면이 2초마다 부른다) · 그만 찾기('stop') · 쉬기('rest', 화면을 가렸다).
+--                          찾기는 서버가 아는 판본(_war_const().rules × 100 + _war_pvp_const('proto'))의 기기만 한다 — 다르면 'old rules'
+--                          (옛 탭 둘이 짝이 되면 판을 열어도 서로 시작하지 못하거나, 끝난 판이 'old rules' 로 거절돼 기록되지 않는다)
 --   war_quick_open(code)        짝이 된 두 사람이 방에서 만났다 → 서버가 판을 연다 (판에 quick_at 이 적힌다 = 점수가 걸린 판)
 --   war_pvp_void(room)          막 열린 1:1 판을 없던 일로 한다 (방 · 빠른 대전 모두) — 아래 '판 접기'
+--   war_pvp_status(room)        이 판이 지금 어떻게 됐나 (방 · 빠른 대전 모두) — 비웠다 돌아온 기기가 상대에게서 답을 못 받을 때 묻는다
 --   war_pvp_matches.quick_at · rated · rated_at
 --                          빠른 대전 판 표시(짝이 된 때) · 점수 결과 {"by": [[청 전, 후], [홍 전, 후]]} 또는 {"skip": "pair" | "gone"} · 점수를 매긴 때.
 --                          자리(청 · 홍) 순서로 적고 사람 id 는 적지 않는다.
@@ -55,7 +58,7 @@
 --   그 뒤에는 다른 결과를 보내 어긋나게 하는 길뿐이고, 그것은 pvp_disputes 에 남는다.
 --
 -- 다시 정의하는 함수 (이전 최신 정의):
---   _war_pvp_const(text)               — 20261207073856_war_pvp_settle_wait_longer.sql 그대로 + void_sec · quick_join_sec
+--   _war_pvp_const(text)               — 20261207073856_war_pvp_settle_wait_longer.sql 그대로 + void_sec · quick_join_sec · proto
 --   war_pvp_join(text)                 — 189_require_open.sql 그대로 + 빠른 대전 판은 quick_join_sec 안에만
 --   war_pvp_open(text, uuid, int)      — 189_require_open.sql 그대로. 몸통을 _war_pvp_open 으로 옮겼다 (빠른 대전도 같은 한도 · 치우기를 쓴다)
 --   _war_pvp_record(text)              — 20261218035941_review_2026_12_18.sql 그대로 + 빠른 대전 판의 점수 (_war_rate)
@@ -316,6 +319,7 @@ grant execute on function public.war_pvp_open(text, uuid, int) to authenticated;
 -- 1:1 숫자: 20261207073856_war_pvp_settle_wait_longer.sql 그대로 + void_sec (손님이 들어온 판을 없던 일로 할 수 있는 초.
 --   _shared/war/duel.ts PVP_VOID_MS 와 같다 — games/war/scripts/pg-check.ts 가 견준다)
 --   + quick_join_sec (빠른 대전 판에 손님이 들어갈 수 있는 초. 기기 쪽 숫자는 없다: 손님은 'start' 를 받자마자 들어간다)
+--   + proto (1:1 메시지 판본. games/war/src/net/rooms.ts PVP_PROTO 와 같다 — tests/quick-api.test.ts 가 견준다. 둘은 같은 배포로 나간다)
 create or replace function public._war_pvp_const(p_name text) returns int
 language sql immutable as $$
   select case p_name
@@ -326,6 +330,7 @@ language sql immutable as $$
     when 'settle_min' then 720
     when 'void_sec' then 30
     when 'quick_join_sec' then 30
+    when 'proto' then 1
   end
 $$;
 revoke all on function public._war_pvp_const(text) from public, anon, authenticated;
@@ -367,6 +372,28 @@ end $$;
 revoke all on function public.war_pvp_void(text) from public, anon;
 grant execute on function public.war_pvp_void(text) to authenticated;
 
+-- 이 판이 지금 어떻게 됐나 (그 판의 두 사람이 묻는다). 자리를 비웠다 돌아온 기기가 방에서 상대의 답을 못 받으면 이것부터 본다:
+--   끝난 판인 줄 모르고 혼자 이어 가면 '상대가 2분 넘게 없다'며 자기가 이긴 것으로 보고해, 상대가 먼저 보낸 결과와 어긋난다 (disputed — 이긴 사람의 기록이 사라진다).
+--   · 'win' · 'lose' : 기록됐다 (부른 사람이 이겼다 · 졌다)
+--   · 'claimed'      : 열려 있는데 상대의 보고가 와 있다 = 상대 기기에서는 끝난 판이다. 상대의 말일 뿐이라, 잠깐 비웠던 기기는 이것만 믿고 그만두지 않는다:
+--                      고친 기기가 '내가 이김'을 먼저 보내고 조용히 있으면 어긋남도 남기지 않고 이기게 된다 (games/war/src/ui/pvp.ts CLAIM_TRUST_MS)
+--   · 'open'         : 열려 있고 상대의 보고가 없다 → 이어 가도 된다
+--   · 'none'         : 이어 갈 판도 기록도 없다 (지운 판 · 어긋났거나 무승부로 닫힌 판 · 내 판이 아닌 판 — 남의 판이 있는지는 알려 주지 않는다)
+--   읽기만 하므로 _require_open 을 부르지 않는다 (게임이 닫혀도 두던 판은 끝까지 간다).
+create or replace function public.war_pvp_status(p_room text) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := auth.uid(); m public.war_pvp_matches; w uuid;
+begin
+  if me is null then raise exception 'need login'; end if;
+  select winner into w from public.war_pvp_results where room_key = p_room and me in (winner, loser);
+  if w is not null then return case when w = me then 'win' else 'lose' end; end if;
+  select * into m from public.war_pvp_matches where room_key = p_room;
+  if m.room_key is null or me not in (m.blue, m.red) or m.state <> 'open' then return 'none'; end if;
+  return case when (case when me = m.blue then m.claim_red else m.claim_blue end) is null then 'open' else 'claimed' end;
+end $$;
+revoke all on function public.war_pvp_status(text) from public, anon;
+grant execute on function public.war_pvp_status(text) to authenticated;
+
 -- war_pvp_join: 189_require_open.sql 그대로 + 빠른 대전 판은 연 지 quick_join_sec 안에만 들어갈 수 있다 (이 파일 맨 위 '판 접기')
 create or replace function public.war_pvp_join(p_room text) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -388,7 +415,7 @@ end $$;
 revoke all on function public.war_pvp_join(text) from public, anon;
 grant execute on function public.war_pvp_join(text) to authenticated;
 
--- 빠른 대전 찾기 한 걸음 (화면이 2초마다) · 그만 찾기 · 쉬기. p_ver = 기기의 대전 판본 (ROOM_VERSION)
+-- 빠른 대전 찾기 한 걸음 (화면이 2초마다) · 그만 찾기 · 쉬기. p_ver = 기기의 대전 판본 (ROOM_VERSION) — 서버의 판본과 다르면 찾지 못한다
 -- → _quick_seek 의 답 + 짝이면 name · rating (상대 닉네임 · 점수) + mine (내 점수)
 create or replace function public.war_quick(p_ver int, p_how text default null, p_drop text default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -402,6 +429,8 @@ begin
     raise exception 'bad game';
   end if;
   if p_how is null then
+    -- (숫자를 읽지 못하면 찾을 수 없는 쪽으로: null 과는 늘 다르다)
+    if p_ver is distinct from (public._war_const()->>'rules')::int * 100 + public._war_pvp_const('proto') then raise exception 'old rules'; end if;
     r := public._war_row(me);
     -- 오늘 판을 다 한 상대는 고르지 않는다 (_war_pvp_open 이 'daily limit' 으로 거절한다)
     select array_agg(x.other) into skip from (

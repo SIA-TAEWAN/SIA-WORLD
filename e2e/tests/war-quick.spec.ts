@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Browser, type Page } from '@playwright/test';
+import { cut, cuttable } from './cut';
 
 /**
  * 시아대전 빠른 대전: 같은 브라우저의 두 탭(테스트 모드 ?local=1 — 찾는 줄은 IndexedDB, 방은 BroadcastChannel)으로
@@ -11,6 +12,9 @@ import { test, expect, type Page } from '@playwright/test';
  *
  * 둘째 테스트: 상대 기기가 방에 보낸 '나갔다'(bye)만 믿고 판을 접지 않는다 — 접으면 내 보고가 없어, 상대 혼자 보낸 '내가 이김'이 기록된다.
  * 서버(테스트 모드에서는 같은 규칙의 흉내)가 그 판을 없던 일로 해 준 때만 접고, 그렇게 접은 판은 누구의 기록도 되지 않는다.
+ *
+ * 셋째 테스트: 판이 끝나는 순간 끊겼던 쪽. 이긴 쪽이 바로 다른 상대를 찾으러 나갔어도 끝을 받고, 이긴 쪽이 아주 떠났으면
+ * 서버에 물어 끝난 판인 것을 안다 — 혼자 이어 가 이긴 것으로 보고하면 두 결과가 어긋나 기록이 사라진다. 끝난 방의 주소로는 들어가지 않는다.
  */
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SITE = process.env.SITE_DIR ? path.resolve(process.env.SITE_DIR) : path.join(REPO, '_site');
@@ -24,7 +28,7 @@ async function watch(page: Page) {
   return errors;
 }
 
-type Duel = { sync: { gameId: string; duel: { acts: unknown[]; s: { pending: { k: string; side?: number } } }; me: number } } | null;
+type Duel = { sync: { gameId: string; host: boolean; duel: { acts: unknown[]; s: { pending: { k: string; side?: number } } }; me: number } } | null;
 type War = { __war: { duel(): Duel } };
 const acts = (p: Page) => p.evaluate(() => ((window as unknown as War).__war.duel()?.sync.duel.acts ?? []).length);
 const state = (p: Page) => p.evaluate(() => JSON.stringify((window as unknown as War).__war.duel()?.sync.duel.s ?? null));
@@ -33,6 +37,7 @@ const myTurn = (p: Page) => p.evaluate(() => {
   const d = (window as unknown as War).__war.duel();
   return !!d && d.sync.duel.s.pending.k === 'orders' && d.sync.duel.s.pending.side === d.sync.me;
 });
+const isHost = (p: Page) => p.evaluate(() => (window as unknown as War).__war.duel()?.sync.host ?? false);
 /** ⚡ 빠른 대전을 누른다 (처음이면 안내 창의 [상대 찾기]까지) */
 async function seek(p: Page) {
   await p.click('#quickBtn');
@@ -52,6 +57,31 @@ async function resign(p: Page) {
   await p.click('#mmResign');
   await expect(p.locator('#pop')).toContainText('실력 점수도 내려가요');
   await p.click('#rsYes');
+}
+
+/** 두 탭이 같은 판에 들어갈 때까지 (was = 앞 판의 번호) */
+async function met(a: Page, b: Page, was = '') {
+  await expect(a.locator('#map')).toBeVisible({ timeout: 30_000 });
+  await expect(b.locator('#map')).toBeVisible({ timeout: 30_000 });
+  await expect.poll(async () => { const g = await gameId(a); return g !== '' && g !== was && g === (await gameId(b)); }, { timeout: 10_000 }).toBe(true);
+  return gameId(a);
+}
+/** 끊을 수 있는 두 탭을 열어 빠른 대전으로 만나게 한다 → 방장 자리의 탭 · 손님 자리의 탭 */
+async function duel(browser: Browser) {
+  const ctx = await browser.newContext({ viewport: { width: 915, height: 412 }, hasTouch: true, isMobile: true });
+  const a = await ctx.newPage();
+  const b = await ctx.newPage();
+  const errs = [await watch(a), await watch(b)];
+  for (const p of [a, b]) await cuttable(p);
+  await a.goto('/games/war/index.html?local=1&reset=1');
+  await b.goto('/games/war/index.html?local=1');
+  for (const p of [a, b]) { await p.click('#pvpBtn'); await seek(p); }
+  const first = await met(a, b);
+  return { ctx, errs, first, ...(await seats(a, b)) };
+}
+async function seats(a: Page, b: Page): Promise<{ host: Page; guest: Page }> {
+  await expect.poll(async () => (await isHost(a)) !== (await isHost(b)), { timeout: 10_000 }).toBe(true);
+  return (await isHost(a)) ? { host: a, guest: b } : { host: b, guest: a };
 }
 
 test('대전 빠른 대전 — 두 탭이 짝이 되어 점수 판을 하고, 다른 상대 찾기로 다시 만난다', async ({ browser }) => {
@@ -222,5 +252,50 @@ test("대전 빠른 대전 — 상대가 보낸 '나갔다'는 말만 믿고 판
 
   expect(errA, 'A 화면 오류').toEqual([]);
   expect(errB, 'B 화면 오류').toEqual([]);
+  await ctx.close();
+});
+
+test('대전 빠른 대전 — 끝나는 순간 끊긴 쪽도 결과를 받고, 이미 끝난 판을 혼자 이어 가지 않는다', async ({ browser }) => {
+  test.skip(!built, '_site/games/war 가 없음 (빌드 · assemble-site 먼저)');
+  test.setTimeout(150_000);
+  const { ctx, errs, first, host: win, guest: lose } = await duel(browser);
+
+  // 손님의 항복은 방장에게 닿았는데, 끝났다는 답을 받기 전에 끊겼다. 이긴 쪽은 결과를 보자마자 다른 상대를 찾으러 나간다
+  await cut(lose, 'in');
+  await resign(lose);
+  await expect(win.locator('.result .big')).toHaveText('승리!', { timeout: 15_000 });
+  await win.click('#rsAgain');
+  await expect(win.locator('#qkState')).toBeVisible({ timeout: 10_000 });
+  await expect(lose.locator('#mHint')).toContainText('연결이 끊겼어요');
+  await expect(lose.locator('.result')).toHaveCount(0);
+  // 다시 이어지자 끝을 받는다 (이긴 쪽이 화면은 떠났지만 채널을 잠깐 열어 두었다)
+  await cut(lose, null);
+  await expect(lose.locator('.result .big')).toHaveText('패배…', { timeout: 10_000 });
+  await expect(lose.locator('.result .rate')).toContainText('1000 → 984', { timeout: 10_000 });
+
+  // 둘째 판: 이번에는 이긴 쪽이 창을 닫아 버렸다 → 답할 상대가 없다. 서버에 물어 끝난 판인 것을 알고 그만둔다
+  await lose.click('#rsAgain');
+  await met(win, lose, first);
+  const { host: gone, guest: back } = await seats(win, lose);
+  await cut(back, 'in');
+  await resign(back);
+  await expect(gone.locator('.result .big')).toHaveText('승리!', { timeout: 15_000 });
+  await expect(gone.locator('.result .rate')).toBeVisible({ timeout: 10_000 });
+  await gone.close({ runBeforeUnload: false });
+  await cut(back, null);
+  await expect(back.locator('#pop')).toContainText('이미 끝난 판이에요', { timeout: 15_000 });
+  await expect(back.locator('#pop')).toContainText('패배로 기록됐어요');
+  await back.click('#rjOk');
+  await expect(back.locator('#title')).toBeVisible({ timeout: 10_000 });
+  // 끝난 판이니 '대전으로 돌아가기'도 없다
+  await expect(back.locator('#rejoinBtn')).toBeHidden();
+
+  // 끝난 빠른 대전 방의 주소를 열면: 대기실 대신 방 목록이 뜨고 주소도 지워진다
+  await back.goto(`/games/war/index.html?local=1&room=${first.split(':')[0]}`);
+  await expect(back.locator('#pvpList')).toBeVisible({ timeout: 15_000 });
+  await expect(back.locator('#pvpRoom')).toBeHidden();
+  await expect.poll(() => new URL(back.url()).searchParams.get('room')).toBeNull();
+
+  expect(errs, '화면 오류').toEqual([[], []]);
   await ctx.close();
 });

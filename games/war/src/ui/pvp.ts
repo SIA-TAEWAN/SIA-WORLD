@@ -7,24 +7,29 @@
  *   요새 · 열차: 공격하는 사람이 하고 틱 입력을 'ab' 로 보낸다 (상대는 지켜본다).
  * 다시 들어오기: 판을 시작하면 net/rejoin.ts 로 이 기기에 적어 두고, 새로고침 · 닫았다 2분 안에 돌아오면 같은 방에 손님으로 들어가
  *   상대에게 전체 기록을 받아(DuelSync rejoin) 지도 · 전투(처음부터 받은 틱으로 따라감) · 요새 / 열차(받은 틱으로 따라봄)를 이어 간다.
+ *   화면을 가렸거나 연결이 끊겼다 돌아온 기기도 같다: 남아 있던 상대가 그대로 방장이고 (WarRoom yieldHost), 상대의 기록부터 받는다 (DuelSync reask).
+ *   답이 없으면 (상대도 화면을 가렸다 · 나갔다) 서버에 이 판이 어떻게 됐는지 묻는다 (war_pvp_status): 아직이면 내 기록으로 이어 가고,
+ *   끝난 판이면 그만둔다 — 끝난 판을 혼자 이어 가 이긴 것으로 보고하면 두 결과가 어긋난다 (unanswered).
  * 끝: 두 기기 모두 war-finish(mode 'pvp')로 기록을 보낸다 — 서버가 다시 돌려 보고 방 판마다 한 번만 기록 (해피코인 +1 씩).
  * 빠른 대전 (⚡): 방을 만들지 않고 서버가 비슷한 실력의 두 사람을 짝짓는다 (net/quick.ts 가 2초마다 war_quick 을 부른다).
  *   짝이 되면 서버가 정한 방 · 진영으로 들어가 준비까지 저절로 하고 (enterQuickRoom), 방장 자리가 war_quick_open 으로 판을 연다 — 그 판만 실력 점수가 걸린다.
  *   이 방은 방 목록에 올리지 않고 대기실도 그리지 않는다 (quickCode). 판이 끝나면 결과 창에 점수 변화와 [⚡ 다른 상대 찾기] ('한 판 더'는 없다).
  *   만나다 그만두는 쪽은 방에 'bye' 를 남긴다: 상대는 판을 열기 전이면 바로 다른 상대를 찾고, 그 사이 판을 열었으면
  *   서버에 물어 (war_pvp_void) 그 판을 없던 일로 해 준 때만 접는다 — 상대의 말만 믿고 접으면 상대 혼자 보낸 결과가 기록된다.
+ * 끝난 뒤: 기기는 자기 화면에서 판이 끝나면 방에 'done' 을 남긴다. 상대의 'done' 을 듣기 전에 방을 나가면 채널만 잠깐 열어 두고
+ *   (release · rooms.ts linger), 끝을 놓친 상대가 물으면('need') 끝난 기록으로 답한다 (방에서 한 판 · 빠른 대전 모두).
  */
 import { orderAct,
   DUEL_TIME, MAP, MapAi, REGIONS, TPS, actionLimit, SIDE_NAME, SIDE_ZODIAC, decodeLog, mixSeed, regionCount, total,
   type Army, type DuelAct, type Side,
 } from '../rules.ts';
-import { rejectText, type QuickPair, type Rated, type WarApi, type WarInfo } from '../net/api.ts';
+import { rejectText, type MatchStatus, type QuickPair, type Rated, type WarApi, type WarInfo } from '../net/api.ts';
 import { createQuickSearch, quickServer, settledResult, type QuickEnd, type QuickSearch } from '../net/quick.ts';
 import { RATED_PAIR_DAY, pairStage, tierOf, tierText } from '../../../../supabase/functions/_shared/rating.ts';
 import type { MissionView } from '../../../../supabase/functions/_shared/missions.ts';
 import { channelFactory, type NetMsg } from '../net/channel.ts';
 import { DuelSync, TickStream, closeOnDecision, joinBattleLogs, packTick, type SyncMsg } from '../net/duelSync.ts';
-import { ROOM_VERSION, WarLobby, WarRoom, newRoomCode, rulesGap, sideOwner, validRoomCode, type ChannelFactory, type RoomInfo, type StartMsg } from '../net/rooms.ts';
+import { ROOM_VERSION, WarLobby, WarRoom, isQuickCode, newRoomCode, rulesGap, sideOwner, validRoomCode, type ChannelFactory, type RoomInfo, type StartMsg } from '../net/rooms.ts';
 import { enterLandscape } from '../net/world.ts';
 import { faceUrl, preloadWar } from '../assets.ts';
 import { MapView } from './mapview.ts';
@@ -85,11 +90,31 @@ const FLUSH_MS = 100;
 const IN_EVERY_MS = 300;
 /** 다시 들어왔는데 이만큼 기록을 못 받으면 포기 (상대가 나갔거나 판이 끝나고 방도 나감) */
 const REJOIN_GIVEUP_MS = 15_000;
+/** 화면이 그대로 보이는데도 이만큼 멈춰 있었으면 (노트북 잠자기) 자리를 비운 것으로 본다 */
+const FROZEN_MS = 3000;
+/** 상대에게 물었는데 이만큼 답이 없으면 서버에 판이 어떻게 됐는지 묻는다 · 서버의 답을 못 받았을 때 다시 묻기까지 */
+const ASK_SERVER_MS = 4000;
+const ASK_AGAIN_MS = 1500;
+/**
+ * 서버에 상대의 보고만 와 있을 때 ('claimed') 그 말을 믿고 판을 그만두는 것은 이만큼 넘게 비웠을 때만. 상대 기기는 2분을 기다려야 이 판을 끝낼 수 있는데,
+ * 끊긴 것을 내 기기가 늦게 알 수 있어 (길면 50초) 넉넉히 뺐다. 그보다 짧게 비웠으면 이어 간다: 그 말이 거짓이면 내 보고와 어긋나 기록되지 않는다
+ */
+const CLAIM_TRUST_MS = 60_000;
+/** 비운 사이 끝난 판의 안내 (서버의 답마다 · null = 서버의 답도 못 받았다) */
+const LATE_END: Record<Exclude<MatchStatus, 'open'>, [string, string]> = {
+  win: ['🎉 이긴 판이에요', '자리를 비운 사이 판이 끝나 <b>승리</b>로 기록됐어요.'],
+  lose: ['⚔️ 이미 끝난 판이에요', '자리를 비운 사이 판이 끝나 <b>패배</b>로 기록됐어요.'],
+  claimed: ['⚔️ 이미 끝난 판이에요', '자리를 비운 사이 상대 기기에서 판이 끝났어요.'],
+  none: ['⚔️ 이미 끝난 판이에요', '이 판은 전적에 남지 않아요.'],
+};
 /** 이 탭 (같은 계정 다른 탭과 다시 들어오기 기록을 나눈다, 새로고침해도 같다) */
 const TAB = tabId();
 /** 빠른 대전 안내를 본 적이 있다 (이 기기) */
 const QUICK_SEEN = 'siawar:quick-seen';
-const QUICK_END: Record<QuickEnd, string> = {
+/** 끝난 판의 방을 나온 뒤 채널을 열어 두는 시간: 상대를 '나갔다'고 보기까지 기다려 주는 2분과 같다 */
+const LINGER_MS = DUEL_TIME.away;
+/** 찾기가 저절로 끝난 까닭 → 글 ('old' = 옛 판본은 새로고침 안내 창으로) */
+const QUICK_END: Record<Exclude<QuickEnd, 'old'>, string> = {
   meet: '상대와 만나지 못했어요 — 잠시 뒤 다시 찾아 주세요',
   giveup: '지금은 찾는 사람이 없어요 — 잠시 뒤 다시 찾거나, 방을 만들어 친구를 불러 보세요',
   closed: '지금은 이 게임이 닫혀 있어요',
@@ -122,8 +147,12 @@ export function createPvp(ctx: PvpCtx) {
   let roomOff: (() => void)[] = [];
   let myGeneral = ctx.info().general;
   let game: DuelGame | null = null;
-  /** 끝난 판의 기록 — 상대가 다시 들어와 물으면(need) 이걸로 답한다 (내가 이미 방으로 돌아갔어도) */
-  let lastDone: { gameId: string; acts: DuelAct[] } | null = null;
+  /** 끝난 판의 기록 (code = 그 방, at = 끝난 때) — 상대가 다시 들어와 물으면(need) 이걸로 답한다 (내가 이미 방으로 돌아갔어도) */
+  let lastDone: { code: string; gameId: string; acts: DuelAct[]; at: number } | null = null;
+  /** 상대 기기에서도 끝났다고 알려 온 ('done') 마지막 판 */
+  let oppDone = '';
+  /** 나왔지만 끝난 기록에 답하려고 채널을 열어 둔 방 (release) */
+  const lingering = new Set<WarRoom>();
   /** 빠른 대전: 찾기 제어기 (처음 찾을 때 만든다) */
   let quick: QuickSearch | null = null;
   /** 빠른 대전으로 들어간 방의 코드 (보통 방이면 null) — 이 방은 방 목록에 올리지 않고 대기실을 그리지 않는다 */
@@ -138,6 +167,13 @@ export function createPvp(ctx: PvpCtx) {
 
   // ---------------------------------------------------------------- 방 목록
   async function open(code: string | null = null): Promise<void> {
+    if (code && isQuickCode(code)) {
+      // 빠른 대전 방에는 이어 할 판이 있을 때만 들어간다 (rejoin). 남은 것은 끝났거나 오래된 판의 주소다:
+      // 대기실로 들어가면 아무도 오지 않을 방이 방 목록에 올라간다 → 주소만 지우고 방 목록을 보여 준다
+      code = null;
+      history.replaceState(null, '', plainUrl());
+      ctx.toast('그 빠른 대전은 끝났어요 — 다시 찾아 주세요', 3500);
+    }
     ctx.show('pvp');
     $('pvpList').classList.remove('hidden');
     $('pvpRoom').classList.add('hidden');
@@ -203,13 +239,34 @@ export function createPvp(ctx: PvpCtx) {
   /** 방 안에서 받은 메시지: 한마디 · 판 중 메시지 */
   function onRoomMsg(r: WarRoom, m: NetMsg) {
     if (m.t === 'emo' && typeof m.i === 'number') showSay(String(m.from ?? ''), m.i);
+    else if (m.t === 'done') oppDone = String(m.g);
     else if (game) game.receive(m as SyncMsg);
     // 끝난 판을 상대가 다시 들어와 물으면 끝난 기록으로 답한다 (판 화면을 이미 닫았어도)
     if (m.t === 'need' && lastDone && m.g === lastDone.gameId && (!game || game.sync.gameId !== m.g)) r.send({ t: 'sync', g: lastDone.gameId, acts: lastDone.acts, el: 0 });
   }
+  /**
+   * 방 채널을 닫는다. 이 방에서 막 끝난 판이 있고 상대도 끝을 받았는지 아직 모르면, 채널은 뒤에 열어 두고 바로 돌아온다:
+   * 끝을 놓친 상대가 물으면 끝난 기록으로 답하고, 상대가 끝을 받았거나('done') 시간이 지나면 그때 닫는다 (rooms.ts linger)
+   */
+  function release(r: WarRoom): Promise<void> {
+    const d = lastDone;
+    const left = d ? LINGER_MS - (Date.now() - d.at) : 0;
+    if (!d || d.code !== r.code || oppDone === d.gameId || !(left > 0)) return r.leave();
+    lingering.add(r);
+    void r.linger(left, (m) => {
+      if (m.t === 'need' && m.g === d.gameId) r.send({ t: 'sync', g: d.gameId, acts: d.acts, el: 0 });
+      return m.t === 'done' && m.g === d.gameId;
+    }).finally(() => lingering.delete(r));
+    return Promise.resolve();
+  }
+  /** 열어 둔 방을 아주 나간다 (code = 그 방만 — 같은 방에 다시 들어가기 전에) */
+  async function endLinger(code: string | null = null): Promise<void> {
+    await Promise.all([...lingering].filter((r) => code === null || r.code === code).map((r) => r.leave()));
+  }
   /** isQuick = 빠른 대전으로 만난 판에 다시 들어온다 (그 방에는 대기실이 없다: 이어 할 판이 있을 때만 들어간다) */
   async function enterRoom(code: string, title: string, resume: StartMsg | null = null, isQuick = false): Promise<void> {
     if (room) await leaveRoom(false);
+    await endLinger(code);
     const f = await factory();
     const r = new WarRoom(f, code, ctx.me, myGeneral, title);
     if (resume && !r.resume(resume)) resume = null;
@@ -220,6 +277,8 @@ export function createPvp(ctx: PvpCtx) {
     }
     room = r;
     quickCode = isQuick ? code : null;
+    // 이미 시작한 빠른 대전이다: 들어가기에 실패해 나가더라도 '만나기를 그만뒀다'('bye')고 알리지 않는다 (leaveRoom)
+    if (isQuick) quickPlayed = code;
     reloadAsked = false;
     r.onRulesRefused = (rules) => { if (room === r) rulesNotice(rules > ROOM_VERSION ? 'mine' : 'theirs'); };
     // 1:1 판은 서버가 연다 (방장 war_pvp_open · 손님 war_pvp_join, 178_war_pvp_match.sql)
@@ -272,11 +331,12 @@ export function createPvp(ctx: PvpCtx) {
     game = null;
     roomOff.forEach(f => f());
     roomOff = [];
-    if (r) await r.leave();
+    // 화면 · 주소 · 방 목록은 바로 바꾸고 채널만 뒤에서 닫는다 — 닫히기를 기다렸다 바꾸면 그사이 들어간 방 · 시작된 판의 화면을 덮는다
     syncLobby();
-    // (나가는 사이 다른 방에 들어갔으면 그 방의 주소를 지우지 않는다)
-    if (!room) history.replaceState(null, '', plainUrl());
-    if (toList) { await open(); }
+    history.replaceState(null, '', plainUrl());
+    const shown = toList ? open() : null;
+    if (r) await release(r);
+    await shown;
   }
   function inviteUrl(code: string): string {
     const q = new URLSearchParams(ctx.local ? { local: '1', room: code } : { room: code });
@@ -416,18 +476,24 @@ export function createPvp(ctx: PvpCtx) {
       quick: isQuick,
       say,
       ended: (gameId, acts) => {
-        lastDone = { gameId, acts };
+        lastDone = { code: r.code, gameId, acts, at: Date.now() };
+        // 내 화면에서 끝났다 = 끝난 기록을 가졌다: 상대가 나를 기다리지 않고 방을 닫아도 된다 (release)
+        r.send({ t: 'done', g: gameId });
         clearMatch(ctx.me.id, s.no);
         // 빠른 대전: 끝난 방은 주소에서 지운다 (새로고침해도 그 방으로 다시 들어가지 않게)
         if (isQuick && room === r) history.replaceState(null, '', plainUrl());
       },
-      giveUp: () => {
-        // 기록은 남긴다: 처음 화면의 '대전으로 돌아가기'로 다시 해 볼 수 있다 (REJOIN_MS 가 지나면 loadMatch 가 버린다)
+      giveUp: (ended) => {
+        // 끝난 판이 아니면 기록은 남긴다: 처음 화면의 '대전으로 돌아가기'로 다시 해 볼 수 있다 (REJOIN_MS 가 지나면 loadMatch 가 버린다)
+        if (ended) {
+          clearMatch(ctx.me.id, s.no);
+          void ctx.refreshInfo();
+        }
         game?.dispose();
         game = null;
         r.endGame(false);
         ctx.setMapHooks(null);
-        void leaveRoom(false).then(() => { void lobby?.leave(); lobby = null; ctx.backToTitle(); });
+        toTitle();
       },
       back: () => {
         gameBack = null;
@@ -437,9 +503,11 @@ export function createPvp(ctx: PvpCtx) {
         r.endGame(true);
         ctx.setMapHooks(null);
         if (isQuick) {
-          // 빠른 대전에는 대기실이 없다: 방을 나와 방 목록으로 간 뒤 바로 다른 상대를 찾는다
+          // 빠른 대전에는 대기실이 없다: 방을 나와 방 목록으로 가서 바로 다른 상대를 찾는다.
+          // 방 나가기 · 방 목록 연결은 기다리지 않는다 — 통신이 느리면 (길게는 15초) 그사이 다른 화면으로 간 사람에게 찾기 창이 늦게 뜬다
           void ctx.refreshInfo().then(renderWins);
-          void leaveRoom().then(beginQuick);
+          void leaveRoom();
+          beginQuick();
           return;
         }
         ctx.show('pvp');
@@ -456,12 +524,19 @@ export function createPvp(ctx: PvpCtx) {
         r.endGame(true);
         ctx.setMapHooks(null);
         void ctx.refreshInfo();
-        void leaveRoom(false).then(() => { void lobby?.leave(); lobby = null; ctx.backToTitle(); });
+        toTitle();
       },
     };
     game = new DuelGame(ctx, r, s, hooks, rejoin);
     gameBack = () => hooks.back();
     syncLobby();
+  }
+  /** 판에서 바로 처음 화면으로 (방 채널이 닫히기를 기다리지 않는다) */
+  function toTitle() {
+    void leaveRoom(false);
+    void lobby?.leave();
+    lobby = null;
+    ctx.backToTitle();
   }
 
   /** 다시 들어오기: 적어 둔 판의 방으로 (손님으로) 들어가 상대에게 기록을 받는다 */
@@ -533,6 +608,7 @@ export function createPvp(ctx: PvpCtx) {
       },
       onEnd: (why) => {
         stopQuickPop();
+        if (why === 'old') { reloadAsked = false; rulesNotice('mine'); return; }
         const pop = ctx.openPop(`<h2>⚡ 빠른 대전</h2><p>${esc(QUICK_END[why])}</p><div class="popbtns"><button class="btn primary" id="qkOk" type="button">확인</button></div>`, 'dismiss');
         ctx.onBtn(pop, 'qkOk', ctx.closePop);
       },
@@ -639,7 +715,7 @@ export function createPvp(ctx: PvpCtx) {
     else quick?.resume();
   });
   // 떠날 때는 찾기 창도 닫는다 (뒤로 가기 캐시에서 되살아난 화면이 '찾는 중'으로 멈춰 있지 않게)
-  window.addEventListener('pagehide', () => { game?.touch(true); void stopQuick(); void room?.leave(); void lobby?.leave(); });
+  window.addEventListener('pagehide', () => { game?.touch(true); void stopQuick(); void room?.leave(); void endLinger(); void lobby?.leave(); });
 
   return { open, rejoin, savedMatch, playingElsewhere, inRoom: () => !!room, game: () => game, quick: () => quick?.phase() ?? 'idle' };
 }
@@ -655,18 +731,19 @@ interface GameHooks {
   leave(): void;
   /** 판이 끝났다 (다시 들어오기 기록 지우기 · 끝난 기록 남기기) */
   ended(gameId: string, acts: DuelAct[]): void;
-  /** 다시 들어왔는데 기록을 못 받았다 → 처음 화면으로 */
-  giveUp(): void;
+  /** 돌아왔는데 상대의 기록을 못 받았다 → 처음 화면으로 (ended = 서버에서 끝난 판이다: 다시 들어오기 기록도 지운다) */
+  giveUp(ended: boolean): void;
 }
 
 type View =
   | {
-    k: 'battle'; key: number; play: BattlePlay; stream: TickStream;
+    /** key = 이 화면이 맡은 결정의 번호 · what = 그 결정 (기록이 바뀌어 다른 결정이 됐는지 본다) */
+    k: 'battle'; key: number; what: string; play: BattlePlay; stream: TickStream;
     /** 상대(손님) 자리: 받은 입력 · 자동 켜짐 (방장이 상대 자리 자동 AI 를 돌린다, 상대가 사라지면 자동으로) */
     seat: RemoteSeat;
     lastIn: number; lastAuto: boolean; lastInAt: number; lastBneed: number; ended: boolean;
   }
-  | { k: 'action'; key: number; play: ActionPlay; stream: TickStream; attacker: boolean; lastNeed: number; ended: boolean };
+  | { k: 'action'; key: number; what: string; play: ActionPlay; stream: TickStream; attacker: boolean; lastNeed: number; ended: boolean };
 
 export class DuelGame {
   readonly sync: DuelSync;
@@ -689,6 +766,12 @@ export class DuelGame {
   private off: (() => void)[] = [];
   private lastTick = '';
   private touchedAt = 0;
+  /** 이 판을 마지막으로 보고 있던 때 (화면이 보이고 연결돼 있던 때) */
+  private hereAt = Date.now();
+  /** 상대와 판이 맞아 있던 마지막 때 (비운 동안 · 돌아와 묻는 동안은 멈춘다 → 지금까지가 놓쳤을 수 있는 시간) */
+  private syncedAt = Date.now();
+  /** 답이 없어 서버에 물은 기다림 (sync.rejoinAt — 한 번의 기다림에 한 번만 묻는다) */
+  private askedAt = 0;
   private readonly wasRejoin: boolean;
 
   constructor(private ctx: PvpCtx, private room: WarRoom, readonly start: StartMsg, private hooks: GameHooks, rejoin = false) {
@@ -705,6 +788,8 @@ export class DuelGame {
       gameId: `${room.code}:${start.no}`, setup: { seed: start.seed }, me: this.me, send: m => room.send(m), now: () => Date.now(),
       onRefuse: () => ctx.toast('지금은 할 수 없어요'),
       rejoin,
+      enteredAt: () => room.mine.at,
+      onReturn: (at) => room.standBehind(this.oppId, at),
     });
     this.off.push(this.sync.onChange(a => this.changed(a)), this.sync.onBattle(() => this.render()));
     preloadWar([...SIDE_ZODIAC[0], ...SIDE_ZODIAC[1], this.generals[0], this.generals[1]]);
@@ -794,9 +879,10 @@ export class DuelGame {
 
   receive(m: SyncMsg): void {
     if (!m || typeof m !== 'object' || m.g !== this.sync.gameId) return;
-    // 끝났거나 포기한 판: 늦게 온 기록은 받지 않는다 (끝난 판은 늦게 다시 들어온 상대의 'need' 에만 답한다)
+    // 끝났거나 그만둔 판: 늦게 온 기록은 받지 않는다. 끝난 판은 늦게 다시 들어온 상대의 'need' 에만 답한다 —
+    // 끝까지 받지 못하고 그만둔 판(stopWaiting)은 답하지 않는다: 옛 기록을 받은 상대가 서버에서 이미 끝난 판을 혼자 이어 가게 된다
     if (this.over) {
-      if (m.t === 'need') this.sync.receive(m);
+      if (m.t === 'need' && this.sync.duel.over) this.sync.receive(m);
       return;
     }
     const v = this.view;
@@ -809,7 +895,9 @@ export class DuelGame {
         }
         return;
       case 'bneed':
-        if (v?.k === 'battle' && m.k === v.key && this.sync.host) this.room.send({ t: 'bt', g: this.sync.gameId, k: v.key, from: m.have, d: v.stream.from(m.have) });
+        // 처음부터 달라는 물음(have 0)에는 방장이 아니어도 가진 것을 준다: 돌아온 상대가 접속 순서로 방장이 될 차례면 답할 방장이 없다 —
+        // 못 받으면 옛 틱으로 이어 가 전투가 되감긴다
+        if (v?.k === 'battle' && m.k === v.key && (this.sync.host || (m.have === 0 && v.stream.v.length > 0))) this.room.send({ t: 'bt', g: this.sync.gameId, k: v.key, from: m.have, d: v.stream.from(m.have) });
         return;
       case 'in':
         if (v?.k === 'battle' && m.k === v.key && m.side === this.opp && Number.isInteger(m.b)) {
@@ -841,15 +929,15 @@ export class DuelGame {
     }
   }
 
-  private bneed(v: Extract<View, { k: 'battle' }>): void {
+  private bneed(v: Extract<View, { k: 'battle' }>, have = v.stream.v.length): void {
     if (Date.now() - v.lastBneed < 500) return;
     v.lastBneed = Date.now();
-    this.room.send({ t: 'bneed', g: this.sync.gameId, k: v.key, have: v.stream.v.length });
+    this.room.send({ t: 'bneed', g: this.sync.gameId, k: v.key, have });
   }
 
   onVisibility(hidden: boolean): void {
     // 숨기기 전에 방장이 계산한 전투 틱을 모두 보낸다 (손님이 이어받는다)
-    if (hidden) this.flush(true);
+    if (hidden) { this.flush(true); this.sync.absent = true; }
     // 다시 들어오기 기록: 숨기는 때 = 마지막으로 판을 본 때 (상대의 자리 비움 2분도 이때부터)
     this.touch(false, true);
   }
@@ -866,22 +954,36 @@ export class DuelGame {
   private loop(): void {
     if (this.over) return;
     const now = Date.now();
-    if (now - this.touchedAt >= TOUCH_MS) { this.touchedAt = now; this.touch(); }
-    if (this.sync.rejoining && now - this.sync.rejoinAt >= REJOIN_GIVEUP_MS) {
-      // 상대가 답하지 않는다: 이미 나갔거나 판이 끝나고 방도 나갔다
-      clearInterval(this.timer);
-      this.over = true;
-      const pop = this.ctx.openPop(`<h2>⚔️ 대전으로 돌아가지 못했어요</h2><p>상대가 방을 나갔거나 판이 이미 끝났어요.</p>
-        <div class="popbtns"><button class="btn primary" id="rjOk">확인</button></div>`);
-      this.ctx.onBtn(pop, 'rjOk', () => { this.ctx.closePop(); this.hooks.giveUp(); });
-      return;
+    const online = this.room.online();
+    if (document.hidden || !online) {
+      if (!online && !this.sync.absent) {
+        // 다시 이어졌을 때 남아 있던 상대가 그대로 방장이게 지금 자리를 넘겨 둔다
+        this.room.yieldHost();
+        this.ctx.toast('📴 연결이 끊겼어요 — 다시 잇는 중…', 3000);
+        this.render();
+      }
+      this.sync.absent = true;
+    } else {
+      const gone = now - this.hereAt;
+      this.hereAt = now;
+      if (this.sync.absent || gone >= FROZEN_MS) this.back(gone);
+      if (!this.sync.rejoining) this.syncedAt = now;
     }
-    const host = this.room.isHost() && !document.hidden && !this.sync.rejoining;
+    if (now - this.touchedAt >= TOUCH_MS) { this.touchedAt = now; this.touch(); }
+    // 상대의 기록을 기다리는 중 (화면을 보고 있고 이어져 있을 때만 센다: 또 비웠다 돌아오면 back 이 처음부터 다시 센다)
+    if (this.sync.rejoining && !this.sync.absent) {
+      const at = this.sync.rejoinAt;
+      if (now - at >= REJOIN_GIVEUP_MS) { this.stopWaiting(null); return; }
+      if (now - at >= ASK_SERVER_MS && this.askedAt !== at) { this.askedAt = at; void this.unanswered(at); }
+    }
+    // 끊긴 기기는 방장을 맡지 않는다: 상대가 보지 못하는 판을 혼자 나아가지 않게
+    const host = this.room.isHost() && !document.hidden && online && !this.sync.rejoining;
     if (host !== this.wasHost) {
       // 역할이 바뀐다: 전투 중이면 받아 둔 틱을 먼저 모두 돌린다
       const v = this.view;
       if (v?.k === 'battle') {
-        if (host) { v.play.drain(); v.stream.sent = v.stream.v.length; }
+        // 새 방장은 틱을 처음부터 다 보낸다 (지도의 'sync' 와 같다): 상대 화면이 내 것과 다르게 나아간 곳이 있으면 맞춰진다
+        if (host) { v.play.drain(); v.stream.sent = 0; }
         else v.stream.read = v.stream.v.length;
       }
       this.wasHost = host;
@@ -891,6 +993,45 @@ export class DuelGame {
     this.sync.tick();
     this.flush(false);
     this.hud();
+  }
+
+  /** gone ms 를 비웠다 돌아왔다 (화면을 가렸다 · 연결이 끊겼다 · 기기가 멈췄다): 놓친 것이 있을 수 있으니 상대의 기록부터 받는다 */
+  private back(gone: number): void {
+    this.sync.absent = false;
+    // 가렸거나 끊긴 기기는 이미 자리를 넘겼다. 아무 신호 없이 멈췄던 기기만 여기서 넘긴다
+    if (this.room.isHost()) this.room.yieldHost();
+    this.sync.reask(gone);
+    // 전투 중이면 틱도 처음부터 받아 견준다 (내 기기 혼자 나아간 곳이 있으면 상대 것으로 다시 돌린다)
+    const v = this.view;
+    if (v?.k === 'battle') { v.lastBneed = 0; this.bneed(v, 0); }
+    this.render();
+  }
+
+  /**
+   * at 부터 물었는데 상대가 답하지 않는다: 상대도 화면을 가렸거나 · 나갔거나 · 판이 끝나고 방도 나갔다. 어느 쪽인지는 서버가 안다 —
+   * 끝난 판이면 그만두고, 아직 열려 있으면 가진 기록으로 이어 간다. 상대의 보고만 와 있으면 오래 비웠을 때만 믿는다 (CLAIM_TRUST_MS).
+   */
+  private async unanswered(at: number): Promise<void> {
+    /** 묻는 사이 상대의 기록이 왔다 · 또 비웠다 돌아왔다 (그때부터 다시 센다) · 판을 떠났다 */
+    const moved = () => this.over || this.gone || !this.sync.rejoining || this.sync.rejoinAt !== at;
+    while (!moved()) {
+      const st = await this.ctx.api.pvpStatus(this.sync.gameId);
+      if (moved()) return;
+      if (st === 'open' || (st === 'claimed' && Date.now() - this.syncedAt < CLAIM_TRUST_MS)) { this.sync.keep(); return; }
+      if (st !== null) { this.stopWaiting(st); return; }
+      // 서버의 답도 못 받았으면 다시 묻는다 (REJOIN_GIVEUP_MS 가 되면 loop 가 그만둔다)
+      await new Promise((r) => setTimeout(r, ASK_AGAIN_MS));
+    }
+  }
+
+  /** 상대의 기록을 받지 못했다: 판을 그만둔다 (st = 서버가 알려 준 이 판의 끝, null = 모른다) */
+  private stopWaiting(st: Exclude<MatchStatus, 'open'> | null): void {
+    clearInterval(this.timer);
+    this.over = true;
+    const [head, text] = st ? LATE_END[st] : ['⚔️ 대전으로 돌아가지 못했어요', '상대가 방을 나갔거나 판이 이미 끝났어요.'];
+    const pop = this.ctx.openPop(`<h2>${head}</h2><p>${text}</p>${st === 'win' || st === 'none' ? '' : '<p class="hint">2분 넘게 자리를 비우면 진 것으로 기록돼요.</p>'}
+      <div class="popbtns"><button class="btn primary" id="rjOk">확인</button></div>`);
+    this.ctx.onBtn(pop, 'rjOk', () => { this.ctx.closePop(); this.hooks.giveUp(st !== null); });
   }
 
   private flush(force: boolean): void {
@@ -926,7 +1067,10 @@ export class DuelGame {
       if (!this.sync.duel.over) { this.ctx.toast('대전으로 돌아왔어요!'); this.ctx.sfx('turn'); }
     }
     const v = this.view;
-    if (v && this.sync.k > v.key) {
+    if (v && a === null && this.sync.k <= v.key && (this.sync.k < v.key || this.pendingKey() !== v.what)) {
+      // 상대의 기록으로 바꿨더니 이 화면이 맡은 결정이 없어졌다 (끊긴 줄 모르고 혼자 나아갔던 기기)
+      this.closeView();
+    } else if (v && this.sync.k > v.key) {
       // 이 화면의 결정이 났다: 받은 기록으로 끝까지 그리고 닫는다 (못 그리면 바로 닫기).
       // 끝 장면이 이미 지나갔으면(onEnd 가 먼저 불렸으면 — 손님 쪽 공격 · 손님 전투) 지금 닫는다.
       // 아직 끝 장면 중이면 onEnd 가 k > key 를 보고 닫는다.
@@ -950,6 +1094,9 @@ export class DuelGame {
     this.render();
   }
 
+  private pendingKey(): string {
+    return JSON.stringify(this.sync.duel.s.pending);
+  }
   private closeView(): void {
     const v = this.view;
     if (!v) return;
@@ -971,6 +1118,8 @@ export class DuelGame {
     // 다시 들어와서 아직 판을 못 받았다: 기다린다
     if (this.sync.rejoining) { this.map.locked = true; return; }
     if (g.over) { void this.finish(); return; }
+    // 연결이 끊겼다: 다시 이어질 때까지 명령을 받지 않는다 (hud 가 까닭을 보인다)
+    if (!this.room.online()) { this.map.locked = true; return; }
     const p = s.pending;
     const key = `${this.sync.k}:${p.k}`;
     if (p.k === 'orders') {
@@ -1048,12 +1197,16 @@ export class DuelGame {
     $('mRed').textContent = `홍군 💰${s.money[1]} · 🚩${regionCount(s, 1)}`;
     const p = s.pending;
     const myOrders = p.k === 'orders' && p.side === this.me;
+    // 끊겼거나 상대의 기록을 기다리는 동안은 명령을 받지 않는다
+    const wait = this.over ? '' : !this.room.online() ? '📴 연결이 끊겼어요 — 다시 잇는 중…' : this.sync.rejoining ? '상대와 판을 맞추는 중…' : '';
     const end = $<HTMLButtonElement>('endBtn');
-    end.disabled = !myOrders || this.over;
+    end.disabled = !myOrders || this.over || !!wait;
     const left = s.armies.filter(a => a.side === this.me && !a.moved).length;
-    end.classList.toggle('glow', myOrders && left === 0);
+    end.classList.toggle('glow', myOrders && !wait && left === 0);
     renderMapInfo(s, this.me, myOrders && !this.over);
-    if (!this.map.sel) $('mHint').textContent = this.over ? '' : myOrders ? (left ? '내 부대를 눌러 고르세요' : '모두 움직였어요 — 턴 끝 ▶') : p.k === 'orders' ? `${this.names[this.opp]}님 차례` : '';
+    if (wait) $('mHint').textContent = wait;
+    else if (this.map.sel) $('mHint').textContent = '';
+    else $('mHint').textContent = this.over ? '' : myOrders ? (left ? '내 부대를 눌러 고르세요' : '모두 움직였어요 — 턴 끝 ▶') : p.k === 'orders' ? `${this.names[this.opp]}님 차례` : '';
     // 남은 시간 · 상대 자리 비움
     const ms = this.sync.timeLeft();
     const away = this.sync.awaySince !== null ? Math.max(0, DUEL_TIME.away - (Date.now() - this.sync.awaySince)) : null;
@@ -1168,7 +1321,7 @@ export class DuelGame {
     const key = this.sync.k;
     const stream = new TickStream();
     const v = {
-      k: 'battle' as const, key, stream, lastIn: -1, lastAuto: true, lastInAt: 0, lastBneed: 0, ended: false,
+      k: 'battle' as const, key, what: this.pendingKey(), stream, lastIn: -1, lastAuto: true, lastInAt: 0, lastBneed: 0, ended: false,
       // 상대 자리는 상대의 첫 'in' 이 올 때까지 자동 AI (상대 화면은 직접 조종으로 열려 곧 'in' auto:false 를 보낸다)
       seat: new RemoteSeat(this.opp, cfg.seed),
       play: null as unknown as BattlePlay,
@@ -1229,7 +1382,7 @@ export class DuelGame {
     const side = p.side;
     this.ctx.show('action');
     this.map.setActive(false);
-    const v = { k: 'action' as const, key, stream, attacker, lastNeed: 0, ended: false, play: null as unknown as ActionPlay };
+    const v = { k: 'action' as const, key, what: this.pendingKey(), stream, attacker, lastNeed: 0, ended: false, play: null as unknown as ActionPlay };
     v.play = new ActionPlay(cfg, side, this.generals[side], {
       sfx: this.ctx.sfx, vibe: this.ctx.vibe,
       onPause: () => {

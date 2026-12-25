@@ -183,6 +183,30 @@ describe('빠른 대전 찾기 제어기', () => {
     expect(h.s.phase()).toBe('seek');
   });
 
+  it('만나는 중에 가렸다 돌아오면: 버린 짝을 첫 걸음에 알리고, 서버가 그 짝을 다시 말해도 들어가지 않는다', async () => {
+    const h = harness();
+    h.fallback = PAIR('room1');
+    h.s.start();
+    await flush();
+    expect(h.log).toEqual(['pair room1']);
+    h.s.rest();
+    await flush();
+    expect(h.log).toEqual(['pair room1', 'unpair']);
+    // 상대가 그사이 판을 열었으면 서버는 쉬기로 그 짝을 풀지 않는다 → 돌아온 사람에게 떠난 방을 다시 말한다
+    h.fallback = PAIR('room1', true);
+    const n = h.calls.length;
+    h.s.resume();
+    await flush();
+    expect(h.calls[n]).toEqual({ drop: 'room1' });
+    await tick(QUICK_POLL_MS * 2);
+    expect(h.log.filter((x) => x === 'pair room1')).toHaveLength(1);
+    expect(h.s.pair()).toBeNull();
+    // 새 짝에는 들어간다
+    h.fallback = PAIR('room2');
+    await tick(QUICK_POLL_MS);
+    expect(h.log.at(-1)).toBe('pair room2');
+  });
+
   it('만나는 중에 가리면 방에서 나온다', async () => {
     const h = harness();
     h.answers.push(PAIR('room1'));
@@ -244,6 +268,17 @@ describe('빠른 대전 찾기 제어기', () => {
     expect(c.ends).toEqual([]);
     await tick(QUICK_POLL_MS * 2);
     expect(c.ends).toEqual(['lost']);
+  });
+
+  it("서버가 'old rules' 로 거절하면 (이 탭이 옛 판본) 'old' 로 끝난다", async () => {
+    const h = harness();
+    h.answers.push(new ApiError('old rules'));
+    h.s.start();
+    await flush();
+    expect(h.ends).toEqual(['old']);
+    expect(h.s.phase()).toBe('idle');
+    await tick(QUICK_POLL_MS * 3);
+    expect(h.calls.filter((c) => !c.how)).toHaveLength(1);
   });
 
   it('찾는 중에 start 를 또 불러도 줄을 다시 닫지 않는다', async () => {

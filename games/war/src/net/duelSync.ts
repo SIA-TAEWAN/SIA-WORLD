@@ -11,6 +11,12 @@
  * 다시 들어오기 (rejoin): 새로고침 · 닫았다가 2분 안에 돌아온 기기는 rejoin 으로 만든다. 방장 자리를 맡지 않고(손님)
  *   1초마다 'need'(re) 를 보내 상대에게 전체 기록('sync', el = 지금 결정이 시작된 지 ms)을 받으면 그때부터 보통 손님이 된다.
  *   're' 묻기에는 방장이 아니어도 답한다 (상대가 숨긴 탭이라 둘 다 손님일 때도 이어지게). 다시 들어오는 중인 기기는 답하지 않는다.
+ * 자리를 비웠다 돌아오기 (reask): 가렸던 화면 · 끊겼던 연결로 돌아온 기기도 그동안의 결정을 놓쳤을 수 있다 (휴대폰은 가린 화면을 멈춘다).
+ *   묻지 않으면 옛 기록으로 이어 가다 상대가 둔 것을 되돌리거나, 상대가 이미 끝낸 판을 혼자 이어 가 어긋난 결과를 보낸다.
+ *   그래서 rejoin 처럼 전체 기록부터 묻고, 남아 있던 상대의 기록을 따른다. 새로고침한 기기와 달리 내 기록이 있어 (kept)
+ *   · 끊긴 줄 모르고 내 차례에 넣은 결정이 상대에게 없으면 다시 요청한다 (unsent)
+ *   · 둘 다 돌아와 서로 물으면 기록이 긴 쪽이 답하고, 아무도 답하지 않으면 화면이 서버에 판이 끝났는지 물어 정한다 (keep = 내 기록으로 이어 간다).
+ *   자리를 비운 채인 기기(absent)는 자기 기록이 상대보다 짧으면 답하지 않는다 — 놓친 것이 있을 수 있어, 상대가 나아간 것을 되돌리게 된다.
  * 전투 · 액션 틱 입력은 TickStream 으로 쌓고 덩어리(encodeTicks)로 보낸다 — 받는 쪽은 같은 입력으로 같은 시뮬을 돌려 그린다.
  * 방장이 바뀌면(숨긴 탭은 방장을 넘긴다) 새 방장이 'sync' 를 보내고 시간 재기를 이어받는다.
  */
@@ -24,10 +30,10 @@ export type SyncMsg =
   | { t: 'req'; g: string; n: number; a: DuelAct; side: Side }
   /** 방장이 손님의 결정 n 을 넣지 못했다 (그 사이 상태가 바뀜) */
   | { t: 'no'; g: string; n: number }
-  /** 가진 기록 수 (re = 다시 들어와서 묻는다: 누구든 전체 기록으로 답한다) */
-  | { t: 'need'; g: string; have: number; re?: boolean }
-  /** 전체 기록 · el = 지금 결정이 시작된 지 (ms, 보낸 기기 시계) */
-  | { t: 'sync'; g: string; acts: DuelAct[]; el?: number }
+  /** 가진 기록 수 (re = 다시 들어와서 묻는다: 누구든 전체 기록으로 답한다 · kept = 내 기록은 있다, 비웠다 돌아왔을 뿐이다) */
+  | { t: 'need'; g: string; have: number; re?: boolean; kept?: boolean }
+  /** 전체 기록 · el = 지금 결정이 시작된 지 (ms, 보낸 기기 시계) · at = 보낸 사람이 방에 들어온 때 (rooms.ts PlayerMeta.at — 돌아온 상대가 그 뒤에 선다. 옛 판본 탭은 싣지 않는다) */
+  | { t: 'sync'; g: string; acts: DuelAct[]; el?: number; at?: number }
   | { t: 'bgo'; g: string; k: number }
   /** 전투 틱 packTick(팀0, 팀1) = 팀0 + 팀1 × 16384 방장 → 손님 */
   | { t: 'bt'; g: string; k: number; from: number; d: string }
@@ -164,6 +170,13 @@ export interface SyncOpts {
   onRefuse?(a: DuelAct): void;
   /** 다시 들어온 기기 (상대에게 전체 기록을 받을 때까지 방장을 맡지 않는다) */
   rejoin?: boolean;
+  /** 내가 방에 들어온 때 (전체 기록을 보낼 때 함께 싣는다) */
+  enteredAt?(): number;
+  /**
+   * 비웠다 돌아와 (다시 들어와) 상대의 기록을 받았다 = 상대가 남아 있었다. at = 그 상대가 방에 들어온 때
+   * (답이 없어 내 기록으로 이어 갈 때 · 내가 답한 쪽일 때는 부르지 않는다)
+   */
+  onReturn?(at?: number): void;
 }
 
 /** 손님: 답이 없으면 같은 결정을 다시 보내는 간격 · 번호 묻기 간격 · 줄 길이 */
@@ -190,8 +203,12 @@ export class DuelSync {
   live: { k: number } | null = null;
   /** 다시 들어와서 상대의 전체 기록을 아직 못 받았다 (이동안은 방장을 맡지 않는다) */
   rejoining: boolean;
-  /** 다시 들어오기 시작한 때 */
-  readonly rejoinAt: number;
+  /** 다시 들어오기 시작한 때 (비웠다 돌아왔으면 묻기 시작한 때) */
+  rejoinAt: number;
+  /** 다시 들어오는 중이지만 내 기록이 있다 (reask) */
+  private kept = false;
+  /** 화면을 가렸거나 연결이 끊긴 채다 (ui/pvp.ts 가 적는다): 놓친 결정이 있을 수 있다 */
+  absent = false;
   private fns = new Set<Listener>();
   private battleFns = new Set<(k: number) => void>();
   private lastNeed = 0;
@@ -299,10 +316,10 @@ export class DuelSync {
     this.o.send({ t: 'req', g: this.gameId, n: this.k, a, side: this.me });
   }
 
-  /** 손님: 기록이 늘었으면 기다리던 결정은 끝 — 줄의 다음 것을 (아직 낼 수 있으면) 보낸다 */
+  /** 손님: 기록이 늘었으면 기다리던 결정은 끝 — 줄의 다음 것을 (아직 낼 수 있으면) 보낸다. 항복은 판이 끝날 때까지 기다린다 */
   private advance(): void {
     if (this.host) return;
-    if (this.inflight && (this.k > this.inflight.n || this.duel.over)) this.inflight = null;
+    if (this.inflight && (this.duel.over || (this.k !== this.inflight.n && this.inflight.a[0] !== 'q'))) this.inflight = null;
     if (this.duel.over) { this.queue = []; return; }
     while (!this.inflight && this.queue.length) {
       const a = this.queue.shift()!;
@@ -325,14 +342,43 @@ export class DuelSync {
     if (h === this.host) return;
     this.host = h;
     if (h) {
-      // 손님 때 줄 세운 결정은 버린다 (방장이 된 뒤에는 바로 넣는다)
+      // 손님 때 보냈지만 답을 못 받은 결정들은 이제 내가 넣는다 (사람은 이미 눌렀다. 그사이 낼 수 없게 된 것은 버린다)
+      const wait = [...(this.inflight ? [this.inflight.a] : []), ...this.queue];
       this.inflight = null;
       this.queue = [];
       // 새 방장: 내 기록을 알리고 시간을 새로 잰다
       this.since = this.o.now();
-      this.o.send({ t: 'sync', g: this.gameId, acts: this.duel.acts, el: 0 });
+      this.sendSync();
       if (this.live) this.o.send({ t: 'bgo', g: this.gameId, k: this.live.k });
+      for (const a of wait) if (!this.duel.over && this.mayAct(this.me, a)) this.commit(a);
     }
+  }
+
+  /**
+   * gone ms 를 비웠다 돌아왔다: 그동안 놓친 결정이 있을 수 있으니 상대의 전체 기록부터 묻는다 (이미 묻는 중이면 지금부터 다시 센다).
+   * → 내 기록이 있는가 (false = 새로고침하고 아직 아무것도 못 받았다 · 끝난 판)
+   */
+  reask(gone = 0): boolean {
+    if (this.duel.over) return false;
+    const now = this.o.now();
+    // 내가 못 본 동안은 상대도 비웠는지 알 수 없다: 그만큼은 세지 않는다
+    if (this.awaySince !== null) this.awaySince = Math.min(now, this.awaySince + gone);
+    if (!this.rejoining) {
+      this.rejoining = this.kept = true;
+      this.host = false;
+    }
+    this.rejoinAt = now;
+    this.lastPoll = 0;
+    return this.kept;
+  }
+  /** 비웠다 돌아와 물었지만 답이 없다: 가진 기록으로 이어 간다 (reask 한 기기만 — 새로고침한 기기에는 이어 갈 기록이 없다) */
+  keep(): void {
+    if (this.rejoining && this.kept) this.rejoined();
+  }
+  private rejoined(): void {
+    this.rejoining = false;
+    this.kept = false;
+    this.fns.forEach((f) => f(null));
   }
 
   /** 상대가 방에 있는가 (숨긴 탭 · 끊김 = 없음) */
@@ -373,19 +419,33 @@ export class DuelSync {
         }
         return;
       case 'need':
+        // 나는 자리를 비운 채이고 상대는 비웠다 돌아와 나보다 더 가졌다: 답하지 않는다 (상대가 자기 기록으로 이어 간다)
+        if (m.kept && this.absent && this.k < m.have) return;
         // 다시 들어오는 중인 기기는 답하지 않는다 (빈 기록을 퍼뜨리지 않게).
         // re = 다시 들어와서 묻는다 → 방장이 아니어도 답한다. 그 밖에는 방장이 (또는 상대가 나보다 덜 가졌을 때) 답한다
-        if (this.rejoining) return;
+        if (this.rejoining) {
+          // 나도 비웠다 돌아와 묻는 중이다. 상대도 묻는다 = 어느 쪽에서도 판이 끝나지 않았다 → 한쪽만 자기 기록으로 답하고 이어 간다
+          // (기록이 긴 쪽, 같으면 청군. 새로고침한 상대는 기록이 없으니 내가 답한다)
+          const first = !m.kept || this.k > m.have || (this.k === m.have && this.me === 0);
+          if (!m.re || !this.kept || !first) return;
+          this.rejoined();
+        }
         if (m.re || (m.have !== this.k && (this.host || m.have < this.k))) this.sendSync();
         return;
       case 'sync':
         if (this.host) return;
-        // 다시 들어와 처음 받는 기록: 하나씩 알리지 않고 조용히 다시 만든 뒤 한 번만 알린다 (지난 함락 소리 · 소식 줄이 쏟아지지 않게)
-        if (!this.adopt(m.acts, m.el, this.rejoining) && this.rejoining) return;
         if (this.rejoining) {
-          this.rejoining = false;
-          this.fns.forEach((f) => f(null));
-        }
+          const mine = this.kept ? this.unsent(m.acts) : [];
+          // 다시 들어와 처음 받는 기록: 하나씩 알리지 않고 조용히 다시 만든 뒤 한 번만 알린다 (지난 함락 소리 · 소식 줄이 쏟아지지 않게).
+          // 비웠다 돌아온 기기는 내 기록에 이어 놓친 것만 더한다
+          if (!this.adopt(m.acts, m.el, !this.kept)) return;
+          this.o.onReturn?.(m.at);
+          this.rejoined();
+          if (mine.length) {
+            this.queue = [...mine, ...(this.inflight ? [this.inflight.a] : []), ...this.queue];
+            this.inflight = null;
+          }
+        } else this.adopt(m.acts, m.el);
         this.advance();
         return;
       case 'bgo':
@@ -394,8 +454,24 @@ export class DuelSync {
     }
   }
 
+  /**
+   * 상대의 기록(acts) 뒤로 내가 더 이어 둔 결정: 연결이 끊긴 줄 모르고 방장으로 넣은 것이다. 모두 내 차례에 내가 정한 것이면 다시 요청한다.
+   * 상대 차례 · 전투가 섞였으면 빈 목록 — 상대 없이 나아간 것이라 남아 있던 상대의 기록이 맞다 (손 놓은 상대와 싸워 이긴 전투를 들고 올 수 없게)
+   */
+  private unsent(acts: unknown): DuelAct[] {
+    const mine = this.duel.acts;
+    if (!Array.isArray(acts) || acts.length >= mine.length || !acts.every((a, i) => JSON.stringify(a) === JSON.stringify(mine[i]))) return [];
+    const d = new Duel(this.duel.setup);
+    for (let i = 0; i < mine.length; i++) {
+      if (i >= acts.length && d.actor !== this.me) return [];
+      d.act(mine[i]);
+    }
+    return mine.slice(acts.length);
+  }
+
   private sendSync(): void {
-    this.o.send({ t: 'sync', g: this.gameId, acts: this.duel.acts, el: Math.max(0, this.o.now() - this.since) });
+    const at = this.o.enteredAt?.();
+    this.o.send({ t: 'sync', g: this.gameId, acts: this.duel.acts, el: Math.max(0, this.o.now() - this.since), ...(at === undefined ? {} : { at }) });
   }
 
   private need(): void {
@@ -452,13 +528,13 @@ export class DuelSync {
       // 다시 들어옴: 전체 기록을 받을 때까지 자주 묻는다 (판이 이미 끝났어도 상대가 끝난 기록으로 답한다)
       if (now - this.lastPoll >= REJOIN_POLL_MS) {
         this.lastPoll = now;
-        this.o.send({ t: 'need', g: this.gameId, have: this.k, re: true });
+        this.o.send({ t: 'need', g: this.gameId, have: this.k, re: true, ...(this.kept ? { kept: true } : {}) });
       }
       return;
     }
     if (this.duel.over) return;
     const f = this.inflight;
-    if (f && this.k === f.n && now - f.at >= REQ_RESEND_MS) {
+    if (f && (this.k === f.n || f.a[0] === 'q') && now - f.at >= REQ_RESEND_MS) {
       f.at = now;
       this.o.send({ t: 'req', g: this.gameId, n: f.n, a: f.a, side: this.me });
     }

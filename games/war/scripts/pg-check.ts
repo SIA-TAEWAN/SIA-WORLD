@@ -479,7 +479,8 @@ ok((await svc(`select ('war' = any(public._character_games())) r`)).ok === true,
   const QK = 'select public.war_quick($1, $2, $3) r';
   const QOPEN = 'select public.war_quick_open($1) r';
   const REP5 = 'select public.war_pvp_report_verified($1, $2, $3, $4, $5) r';
-  const VER = WAR_RULES * 100 + 1;
+  // 방 판본 = ROOM_VERSION (src/net/rooms.ts — 지워지는 문법만 쓰는 파일이 아니라 불러오지 않고 숫자만 읽는다)
+  const VER = WAR_RULES * 100 + Number(/export const PVP_PROTO = (\d+);/.exec(readFileSync(join(here, '../src/net/rooms.ts'), 'utf8'))?.[1]);
   const qa = await signUp('warqa');
   const qb = await signUp('warqb');
   const qc = await signUp('warqc');
@@ -671,8 +672,14 @@ ok((await svc(`select ('war' = any(public._character_games())) r`)).ok === true,
     ok(((await seek(u2)).ok as Row)?.state === 'wait' && ((await seek(u1)).ok as Row)?.state === 'wait', `오늘 ${lim}판을 다 한 상대는 고르지 않는다`);
     ok(((await seek(qc)).ok as Row)?.state === 'pair', '다른 사람과는 짝이 된다');
     await clearSeeks();
-    await seek(qa, null, null, VER);
-    ok(((await seek(qc, null, null, VER + 100)).ok as Row)?.state === 'wait', '판본이 다르면 짝이 되지 않는다');
+    // 서버의 판본과 다른 기기는 찾지 못한다 (옛 탭 · 새 탭 모두). 줄도 생기지 않는다 — 그만 찾기 · 쉬기는 판본을 보지 않는다
+    const olds = [VER - 100, VER - 1, VER + 1, VER + 100, WAR_RULES];
+    const errs: unknown[] = [];
+    for (const v of olds) errs.push((await seek(qa, null, null, v)).error?.includes('old rules'));
+    ok(errs.every((e) => e === true), `판본이 다르면 찾지 못한다 — old rules ${JSON.stringify(errs)}`);
+    ok((await db.query(`select count(*)::int n from public.quick_seeks where game = 'war'`)).rows[0].n === 0, '거절된 찾기는 줄을 만들지 않는다');
+    ok(((await seek(qa)).ok as Row)?.state === 'wait', `지금 판본(${VER})은 찾는다`);
+    ok(((await seek(qa, 'rest', null, VER - 100)).ok as Row)?.state === 'none' && ((await seek(qa, 'stop', null, VER - 100)).ok as Row)?.state === 'none', '옛 탭도 쉬기 · 그만 찾기는 된다');
     await clearSeeks();
   }
 
@@ -811,6 +818,31 @@ ok((await svc(`select ('war' = any(public._character_games())) r`)).ok === true,
     await svc(REP5, [k5, va, -1, 1, null]);
     await svc(REP5, [k5, vb, -1, 1, null]);
     ok((await stateOf(k5)) === 'draw' && (await call(va, VOID, [k5])).ok === false && (await has(k5)), '무승부로 닫힌 판은 무를 수 없다');
+
+    // war_pvp_status: 비웠다 돌아온 기기가 상대의 답을 못 받을 때 묻는다 — 끝난 판을 혼자 이어 가지 않게
+    {
+      const STATUS = 'select public.war_pvp_status($1) r';
+      const seen = async (k: string | null) => [(await call(va, STATUS, [k])).ok, (await call(vb, STATUS, [k])).ok, (await call(vc, STATUS, [k])).ok].join();
+      ok((await call(null, STATUS, [k3])).error?.includes('permission') === true, '로그인 없이 war_pvp_status 못 부름');
+      ok((await seen('voidzz:1')) === 'none,none,none' && (await seen(null)) === 'none,none,none', "없는 판은 'none'");
+      ok((await seen(k3)) === 'win,lose,none', `기록된 판은 이겼는지 졌는지 (남에게는 'none') ${await seen(k3)}`);
+      ok((await seen(k4)) === 'none,none,none' && (await seen(k5)) === 'none,none,none', "어긋난 판 · 무승부로 닫힌 판은 'none' (전적에 남지 않는다)");
+      // 진 사람이 뒤에 다른 결과를 또 보내도 (고친 기기) 기록된 결과를 말한다
+      await svc(REP5, [k3, va, 1, 1, null]);
+      ok((await seen(k3)) === 'win,lose,none', '기록된 뒤에 온 보고는 답을 바꾸지 않는다');
+      // 판 줄이 치워진 뒤에도 기록(war_pvp_results)으로 답한다
+      await db.query('delete from public.war_pvp_matches where room_key = $1', [k3]);
+      ok((await seen(k3)) === 'win,lose,none', '사흘 지나 치워진 판도 기록으로 답한다');
+      const k6 = await open('voidag', true);
+      ok((await seen(k6)) === 'open,open,none', "열려 있고 보고가 없으면 두 사람에게만 'open'");
+      await svc(REP5, [k6, va, 0, 1, null]);
+      ok((await seen(k6)) === 'open,claimed,none' && (await stateOf(k6)) === 'open', "상대의 보고가 와 있으면 'claimed' (내 보고만 있으면 'open')");
+      await db.query(`update public.app_settings set value = 'false'::jsonb where key = 'game_open:war'`);
+      ok((await seen(k6)) === 'open,claimed,none', '게임이 닫혀 있어도 물을 수 있다');
+      await db.query(`update public.app_settings set value = 'true'::jsonb where key = 'game_open:war'`);
+      await call(vb, VOID, [k6]);
+      ok((await seen(k6)) === 'none,none,none', "없던 일이 된 판은 'none'");
+    }
 
     // 빠른 대전 판: 열리자마자 한쪽이 혼자 '내가 이김'을 보내도, 상대가 그 판을 접으면 점수도 전적도 움직이지 않는다
     {

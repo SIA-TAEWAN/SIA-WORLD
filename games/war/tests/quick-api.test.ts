@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createLocalApi, normalizeInfo, normalizePvp, normalizeQuick, normalizeRated, rejectOf, type QuickPair, type Store } from '../src/net/api.ts';
+import { createLocalApi, createSupabaseApi, normalizeInfo, normalizePvp, normalizeQuick, normalizeRated, rejectOf, type QuickPair, type Store } from '../src/net/api.ts';
 import { quickServer } from '../src/net/quick.ts';
 import { ROOM_VERSION, WarRoom } from '../src/net/rooms.ts';
 import { loadMatch, saveMatch, type KV } from '../src/net/rejoin.ts';
@@ -225,6 +225,55 @@ describe('테스트 모드 빠른 대전 (서버 war_quick · war_quick_open 흉
     w.clock.t += 120_000;
     expect(await apiA.pvpVoid(k3)).toBe(true);
     expect(await apiB.pvpJoin(k3)).toBeNull();
+  });
+
+  it("pvpStatus (서버 war_pvp_status 흉내): 두고 있는 판 'open' · 기록된 판 'win' / 'lose' · 없는 판 · 남의 판 · 무승부 'none'", async () => {
+    const w = world();
+    const apiA = w.api(A, '가람');
+    const apiB = w.api(B, '나래');
+    const open = async () => {
+      const o = await apiA.pvpOpen('abcd23', B, 0);
+      const room = `abcd23:${o!.no}`;
+      await apiB.pvpJoin(room);
+      return room;
+    };
+    const seen = (room: string) => Promise.all([apiA, apiB, w.api(C, '다솜')].map(x => x.pvpStatus(room)));
+    expect(await seen('abcd23:1')).toEqual(['none', 'none', 'none']);
+    const r1 = await open();
+    expect(await seen(r1)).toEqual(['open', 'open', 'none']);
+    await apiB.pvpFinish({ room: r1, seed: 0, players: [A, B], log: [['q', 1]] as never }, B);
+    expect(await seen(r1)).toEqual(['win', 'lose', 'none']);
+    w.clock.t += 1000;
+    const r2 = await open();
+    await apiA.pvpVoid(r2);
+    expect(await seen(r2)).toEqual(['none', 'none', 'none']);
+    // 무승부: 전적에 남지 않는다 (저장소의 판에 결과만 적힌다)
+    w.clock.t += 1000;
+    const r3 = await open();
+    const raw = JSON.parse(w.store.getItem('k')!);
+    raw.pvpMatches[r3].winner = -1;
+    w.store.setItem('k', JSON.stringify(raw));
+    expect(await seen(r3)).toEqual(['none', 'none', 'none']);
+  });
+
+  it('pvpStatus: 서버의 답이 아는 것이 아니거나 답을 못 받았으면 null (화면이 다시 묻는다)', async () => {
+    const asked: unknown[] = [];
+    let next: () => Promise<{ data: unknown; error: { message: string } | null }> = async () => ({ data: 'open', error: null });
+    const api = createSupabaseApi({ rpc: async (fn: string, args: unknown) => { asked.push([fn, args]); return next(); } } as never, A, mem());
+    expect(await api.pvpStatus('q1:7')).toBe('open');
+    expect(asked).toEqual([['war_pvp_status', { p_room: 'q1:7' }]]);
+    for (const s of ['win', 'lose', 'claimed', 'none']) {
+      next = async () => ({ data: s, error: null });
+      expect(await api.pvpStatus('q1:7')).toBe(s);
+    }
+    for (const bad of [true, null, 'later', { state: 'open' }]) {
+      next = async () => ({ data: bad, error: null });
+      expect(await api.pvpStatus('q1:7')).toBeNull();
+    }
+    next = async () => { throw new Error('timeout'); };
+    expect(await api.pvpStatus('q1:7')).toBeNull();
+    next = async () => ({ data: null, error: { message: 'need login' } });
+    expect(await api.pvpStatus('q1:7')).toBeNull();
   });
 
   it('방에서 연 판은 점수가 없다', async () => {
