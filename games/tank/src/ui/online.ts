@@ -857,7 +857,7 @@ function startOnline(room: Room, game: OnlineGame | null, resume?: Parameters<ty
         // 하루 미션: 이번 호출로 판이 주어졌으면 결과 화면에 (테스트 모드는 이 기기에서 판 요약으로)
         if (!s.practice) fillResultMissions(resMis?.isConnected ? resMis : null, res.missions, s);
         if (res.disputed) return void toast('기기마다 결과가 달라 이번 판은 기록되지 않았어요');
-        if (res.pending) return void toast('상대 기기의 결과를 기다리는 중이에요. 곧 전적에 반영돼요');
+        if (res.pending) return void toast('상대 기기의 결과를 기다리는 중이에요. 상대 결과가 오지 않으면 한 시간쯤 뒤 전적에 반영돼요');
         // 내 전적 (승패가 난 판만 기록된다)
         const mine = ranking().find((r) => r.key === clientId());
         if (res.recorded && mine) toast(`🏅 내 전적 ${mine.wins}승 ${mine.losses}패`);

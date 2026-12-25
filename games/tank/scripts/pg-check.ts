@@ -136,6 +136,9 @@ function playRoom(room: Row, botSeed: number) {
   const mapId = roomMap(room.map, Number(room.seed));
   return botPlay(roomSetups(room.players, Number(room.seed), room.map), mapId, Number(room.seed), roomOptions(room.wind, room.mode, mapId), botSeed);
 }
+const matchRow = async (id: string) => (await db.query('select * from public.tank_matches where id = $1', [id])).rows[0] as Row;
+const stateOf = (m: Row) => m.state as string;
+const disputes = async (u: string) => Number((await db.query(`select n from public.pvp_disputes where user_id = $1 and game = 'tank'`, [u])).rows[0]?.n ?? 0);
 const backdate = (id: string) => db.query(`update public.tank_matches set created_at = now() - interval '5 minutes' where id = $1`, [id]);
 
 const a = await signUp('tanka');
@@ -191,8 +194,44 @@ const before2 = await points(winner2);
 const r2 = await finishMatch(winner2, g2.room.id, g2.room.game_no, p2.log);
 ok(r2.ok?.pending === true && r2.ok.recorded === false && (await points(winner2)).wins === before2.wins, `이긴 팀만 보냄 → 기다림 ${JSON.stringify(r2.ok)}`);
 await db.query(`update public.tank_matches set claim_at = now() - interval '10 minutes' where id = $1`, [g2.match.id]);
-await call(winner2, 'select public.end_game($1, $2, $3, $4) r', [g2.room.id, g2.room.game_no, [a, b], null]);
-ok((await points(winner2)).wins === before2.wins + 1, '기다린 뒤 (다음 부름에서) 기록');
+// 보안 점검 12-25: 상대가 아직 판에 있으면(스스로 나가지 않았고 판을 연 지 settle_min 60분이 안 됐다) pending_min 이 지나도 기록하지 않는다
+const loser2 = winner2 === a ? b : a;
+await db.query('select public._tank_match_settle_due(20)');
+await call(c, 'select public.tank_target_start(1) r');
+ok(stateOf(await matchRow(g2.match.id)) === 'open' && (await points(winner2)).wins === before2.wins, '이긴 팀만 보냄 + 상대가 아직 판에 있음 → 3분이 지나도 기록 안 함');
+// 지어낸 사람이 end_game 으로 방을 대기로 돌리고 상대를 present 에서 빼도 기록되지 않는다
+await call(winner2, 'select public.end_game($1, $2, $3, $4) r', [g2.room.id, g2.room.game_no, [winner2], winner2 === a ? teamOf(a, g2.room) : teamOf(b, g2.room)]);
+await db.query('select public._tank_match_settle_due(20)');
+ok(stateOf(await matchRow(g2.match.id)) === 'open' && (await points(winner2)).wins === before2.wins, 'end_game 으로 방을 닫아도 (상대가 스스로 나간 것이 아니면) 기록 안 함');
+// 그 뒤에 온 상대의 다른 결과 → disputed (먼저 기록돼 버려지지 않는다) + 두 사람 모두 어긋난 판 1
+const late2 = await svc(REPORT, [g2.match.id, loser2, teamOf(loser2, g2.room), 30, null]);
+ok(late2.ok?.disputed === true && (await points(winner2)).wins === before2.wins, `늦게 온 다른 결과 → disputed ${JSON.stringify(late2.ok)}`);
+ok((await disputes(winner2)) === 1 && (await disputes(loser2)) === 1, '어긋난 판: 결과를 보낸 두 사람 모두 pvp_disputes 1');
+ok((await call(a, 'select count(*) r from public.pvp_disputes')).error?.includes('permission') === true, 'pvp_disputes 직접 못 읽음');
+ok((await call(a, `select public._pvp_dispute_add('tank', array[$1::uuid], 'x') r`, [b])).error?.includes('permission') === true, '사용자는 _pvp_dispute_add 를 못 부름');
+// 판을 연 지 settle_min(60분)이 지나면 상대가 나가지 않았어도 기록한다
+{
+  await ageCoins();
+  const g = await openGame(a, b);
+  await backdate(g.match.id);
+  const pl = playRoom(g.room, 2);
+  const w = teamOf(a, g.room) === pl.match.winner ? a : b;
+  const before = await points(w);
+  ok((await finishMatch(w, g.room.id, g.room.game_no, pl.log)).ok?.pending === true, '이긴 팀만 보냄 → 기다림 (60분 판)');
+  await db.query(`update public.tank_matches set claim_at = now() - interval '10 minutes', created_at = now() - interval '59 minutes' where id = $1`, [g.match.id]);
+  await db.query('select public._tank_match_settle_due(20)');
+  ok(stateOf(await matchRow(g.match.id)) === 'open', '판을 연 지 59분: 아직 기록 안 함');
+  await db.query(`update public.tank_matches set created_at = now() - interval '61 minutes' where id = $1`, [g.match.id]);
+  await call(w, 'select public.end_game($1, $2, $3, $4) r', [g.room.id, g.room.game_no, [a, b], null]);
+  ok(stateOf(await matchRow(g.match.id)) === 'recorded' && (await points(w)).wins === before.wins + 1, '판을 연 지 61분: 기다린 뒤 (다음 부름에서) 기록');
+}
+// 다시 돌린 턴 수가 흐른 시간보다 많으면 받지 않는다 (한 턴에 적어도 1초)
+{
+  const g = await openGame(a, b);
+  await db.query(`update public.tank_matches set created_at = now() - interval '25 seconds' where id = $1`, [g.match.id]);
+  ok((await svc(REPORT, [g.match.id, a, 1 - teamOf(a, g.room), 30, null])).error?.includes('too fast') === true, '25초에 30턴 → too fast');
+  ok((await svc(REPORT, [g.match.id, a, 1 - teamOf(a, g.room), 20, null])).ok?.recorded === true, '25초에 20턴 (진 사람의 결과) → 기록');
+}
 
 // ---- 이긴 쪽만 보낸 판: 다른 사람의 부름 · cron 으로도 기록된다 ----
 ok((await db.query(`select cmd from cron.jobs where name = 'sia-tank-settle'`)).rows[0]?.cmd?.includes('_tank_match_settle_due') === true, '1분마다 cron 이 기다린 판을 기록');
@@ -209,6 +248,13 @@ for (const [label, poke] of [
   const r = await finishMatch(w, g.room.id, g.room.game_no, pl.log);
   ok(r.ok?.pending === true, `${label}: 이긴 쪽만 보냄 → 기다림`);
   await db.query(`update public.tank_matches set claim_at = now() - interval '10 minutes' where id = $1`, [g.match.id]);
+  // 상대는 판 도중 스스로 나갔다 (quit_game — 본인만): 더 기다릴 결과가 없으므로 pending_min 뒤 기록한다
+  const l = w === a ? b : a;
+  ok((await call(w, 'select public.quit_game($1, $2) r', [g.room.id, l])).error?.includes('need login') === true, `${label}: 남을 대신 나가게 할 수 없다`);
+  await db.query('select public._tank_match_settle_due(20)');
+  ok((await matchRow(g.match.id)).state === 'open', `${label}: 상대가 나가기 전에는 기록 안 함`);
+  await call(l, 'select public.quit_game($1, $2) r', [g.room.id, l]);
+  ok(JSON.stringify((await matchRow(g.match.id)).quit) === JSON.stringify([l]), `${label}: 나간 사람이 판 줄에 남는다`);
   await poke();
   const st = (await db.query('select state from public.tank_matches where id = $1', [g.match.id])).rows[0]?.state;
   ok(st === 'recorded' && (await points(w)).wins === before.wins + 1, `${label} 로 기록 (${st})`);
@@ -241,10 +287,12 @@ await ageCoins();
 const g3 = await openGame(a, b);
 await backdate(g3.match.id);
 const pa = (await points(a)).wins + (await points(a)).losses;
+const dis3 = [await disputes(a), await disputes(b)];
 const ok3a = await svc(REPORT, [g3.match.id, a, teamOf(a, g3.room), 30, null]);
 const ok3b = await svc(REPORT, [g3.match.id, b, teamOf(b, g3.room), 30, null]);
 ok(ok3a.ok?.pending === true && ok3b.ok?.disputed === true, `서로 이겼다고 보냄 → disputed ${JSON.stringify([ok3a.ok, ok3b.ok])}`);
 ok((await points(a)).wins + (await points(a)).losses === pa, '어긋난 판은 승패 없음');
+ok((await disputes(a)) === dis3[0] + 1 && (await disputes(b)) === dis3[1] + 1, '어긋난 판은 두 사람 모두 한 번 센다');
 ok((await svc(REPORT, [g3.match.id, a, 3, 30, null])).error?.includes('bad result') === true, '없는 팀');
 
 // ---- 판 4: 한 사람이 결과를 바꿔 보내면 disputed ----
@@ -254,6 +302,7 @@ const ta = teamOf(a, g4.room);
 await svc(REPORT, [g4.match.id, a, ta, 30, null]);
 const r4 = await svc(REPORT, [g4.match.id, a, 1 - ta, 30, null]);
 ok(r4.ok?.disputed === true, '처음과 다른 결과 → disputed');
+ok((await disputes(a)) === dis3[0] + 2 && (await disputes(b)) === dis3[1] + 1, '혼자 말을 바꾼 판은 그 사람만 센다');
 
 // ---- 백발백중 방 (온라인) ----
 await ageCoins();

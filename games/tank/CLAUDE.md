@@ -26,7 +26,7 @@ npm run balance:par -- 2 normal       # AI vs AI, every pairing, parallel
 SUDDEN=30 npm run balance -- 2 easy   # with sudden death: long games / longest game
 npm run duel -- hard normal 120       # AI difficulty vs difficulty; SHARD=i/n JSON=1 to split; OLD=<old ai.ts copy> … old:easy
 npm run novice -- normal 120 normal   # clumsy-human bot vs AI <diff>, mode <normal|easy>
-npm run pgcheck -- <pg folder>        # 185 + 187 on PGlite (<pg folder> has @electric-sql/pglite ≥ 0.4)
+npm run pgcheck -- <pg folder>        # 185 + 187 + claim settle on PGlite (<pg folder> has @electric-sql/pglite ≥ 0.4); '해피코인 · 판 수' and 'AI 판 시작' fail since before 2026-12-25 (stale checks)
 ```
 
 URL flags: `?local=1` (no login / Supabase, localhost only; tabs of one browser talk to each other), `?l=<code>` (another lobby), `?cat=0` / `?cat=cond` (local mode: cat locked / progress condition not met). Dev builds expose `window.__match`. E2E start path: `#ai` → `#start` (landscape).
@@ -35,7 +35,7 @@ URL flags: `?local=1` (no login / Supabase, localhost only; tabs of one browser 
 
 The device never reports a winner or score. It sends the full turn log to the Edge Function `tank-finish`, which re-plays it (`replay.ts`).
 
-- **Online** (mode `match`): `start_game` picks the seed (client `p_seed` ignored), normalizes seats (`_tank_clean_seat`) and stores `tank_matches`. `replayRoom` → `tank_match_report_verified`. A losing-team claim records at once; a winners-only claim waits `pending_min` (3 min; `_tank_match_settle_due` runs from cron `sia-tank-settle` every minute and from any tank RPC). Differing claims → `disputed`. Draws and matches under 20 s are not recorded. Wins/losses go to every seat; coin, cat play count and missions only to reporters (`_tank_match_pay`). `end_game` only returns the room to waiting.
+- **Online** (mode `match`): `start_game` picks the seed (client `p_seed` ignored), normalizes seats (`_tank_clean_seat`) and stores `tank_matches`. `replayRoom` → `tank_match_report_verified`. A losing-team claim records at once. A winners-only claim is `pending` and is settled (`_tank_match_due`; `_tank_match_settle_due` runs from cron `sia-tank-settle` every minute and from any tank RPC) only after `pending_min` (3 min) **and** one of: every human who has not reported left the match himself (`quit_game`, self only, stored in `tank_matches.quit`), or the match is older than `settle_min` (60 min). The room going back to waiting is not a signal — any member can call `end_game`. Differing claims → `disputed`, nothing recorded, and each claimant gets +1 in `pvp_disputes` (service-only table; the two logs cannot show who lied, because turns never pass through the server — a player's own moves in his own report can be rewritten after the fact just as the other's moves can be invented). Draws, matches under 20 s and claims with more turns than seconds since the start (`turn_ms` 1000) are not recorded ('too fast'). Wins/losses go to every seat; coin, cat play count and missions only to reporters (`_tank_match_pay`). `end_game` only returns the room to waiting.
 - **AI 1:1** 보통 · 어려움 + mode 일반 (mode `ai`): `tank_ai_start` gives the seed; no seed → played unrecorded. `replayAi` re-plays my turns and **re-runs the AI** (`Rng(seed ^ AI_RNG_SALT)`), rejecting any AI turn that differs. At most `AI_TURNS_PER_CALL` (10) AI turns per call; the rest resumes from `ai_matches.progress` (`backend.finishAi` loops while `{ more: true }`). Then `ai_match_finish_verified` (shared with 시아배구; daily 30). Leaving = `tank_ai_forfeit` (loss after 20 s, else deleted).
 - **백발백중** (mode `target`): `tank_target_start` → `replayTarget` → `tank_target_finish_verified`. Taken out of the game 2026-12-07 (owner): hidden from map pickers (`!MAPS[id].practice`), ranking and achievements; engine and SQL stay for old records.
 - **`TANK_RULES` (`replay.ts`) = SQL `_tank_const('rules')`**, both 2; checked by `tests/verify.test.ts`. Bump both, and `CLIENT_VERSION`, when the same log would give a different result — including any change to the AI's choices in `ai.ts`. `SKILL` numbers of every difficulty count: the 쉬움 AI also fills online seats.
@@ -47,9 +47,10 @@ Latest definitions (check again before changing — later files win):
 | Thing | Migration |
 | --- | --- |
 | `start_game` · `tank_target_start` · `tank_ai_start` (`_require_open('tank')`) | `189_require_open.sql` |
-| `tank_matches` · `end_game` · `_tank_match_record` · `_tank_match_settle_due` + cron · `_tank_clean_seat` · `_tank_check_player` · `_valid_player` · `_tank_item_price` · `tank_target_finish_verified` | `185_tank_verify.sql` |
-| `tank_match_report_verified` · `_tank_match_pay` | `20261208070324_tank_missions.sql` |
-| `_tank_const` | `20261207050348_ai_human_rules.sql` |
+| `tank_matches` · `end_game` · `_tank_match_record` · cron `sia-tank-settle` · `_tank_clean_seat` · `_tank_check_player` · `_valid_player` · `_tank_item_price` · `tank_target_finish_verified` | `185_tank_verify.sql` |
+| `_tank_match_pay` | `20261208070324_tank_missions.sql` |
+| `tank_match_report_verified` · `_tank_const` (`settle_min` · `turn_ms`) · `_tank_match_due` · `_tank_match_settle_due` · `_tank_match_settle` · `quit_game` (wrapper) · `tank_matches.quit` | `20261224234418_tank_claim_settle.sql` |
+| `pvp_disputes` · `_pvp_dispute_add` (shared with war · volleyball) | `20261224234417_pvp_disputes.sql` |
 | `tank_ai_forfeit` · `tank_ai_progress_verified` · `ai_match_finish` (refuses tank) | `187_tank_ai_verify.sql` |
 | `ai_match_finish_verified` | `20261208070754_volleyball_missions.sql` |
 | `ai_matches` table (`per_day` 30) | `056_ai_matches.sql` |
