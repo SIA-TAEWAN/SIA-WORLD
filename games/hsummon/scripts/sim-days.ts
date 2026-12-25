@@ -162,7 +162,8 @@ class Sim {
     if (!this.act('start', k, id, tier)) return null;
     const run = this.s.run;
     const fr = R.fightOf(run);
-    const { inputs } = B.autoPlay(run.my, fr.waves, run.seed, { rule: fr.rule });
+    const { inputs, result } = B.autoPlay(run.my, fr.waves, run.seed, { rule: fr.rule });
+    this.now += R.fightMinMs(result.acts); // 전투에 걸리는 시간 (바로 낸 승리는 서버가 'too fast' 로 거절한다)
     const r = this.act('finish', inputs);
     this.budget--; this.battles++;
     if (!r || r.out.bad) throw new Error('replay refused');

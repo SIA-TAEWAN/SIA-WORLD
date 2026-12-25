@@ -3,7 +3,7 @@ import rankingDialog from '../../../shared/ranking-dialog.js?raw';
 import { Battle, autoPlay, replay } from '../../../supabase/functions/_shared/hsummon/battle.ts';
 import { BOSSES, CHAR, CHARS, ELEMS, GEARS, K, MOBS, STAGES, dayOf, dgFight, dowOf, edge, stageFight, statsOf, towerFight, weekOf, type Spec } from '../../../supabase/functions/_shared/hsummon/data.ts';
 import { Rng } from '../../../supabase/functions/_shared/hsummon/rng.ts';
-import { ACH, DAILY, RuleError, achReward, cleanState, dexCount, dots, lvCost, newState, runAction, sweepMax, type ActionId, type HsState } from '../../../supabase/functions/_shared/hsummon/rules.ts';
+import { ACH, BAG_MAX, DAILY, RuleError, achReward, cleanState, dexCount, dots, fightMinMs, fightOf, lvCost, newState, runAction, sweepMax, type ActionId, type HsState } from '../../../supabase/functions/_shared/hsummon/rules.ts';
 
 const T0 = Date.UTC(2026, 11, 24, 3, 0, 0); // 목요일 정오(한국)
 const DAY = 86_400_000;
@@ -158,6 +158,13 @@ describe('동작', () => {
     const a = autoPlay(run.my, f.waves, run.seed);
     expect(a.result.win).toBe(true);
     const gold = w.s.gold;
+    // 시작하자마자 낸 승리는 받지 않는다 (전투는 그대로 남는다) — 전투에 걸리는 시간이 지나면 받는다
+    expect(err(() => w.act('finish', a.inputs))).toBe('too fast');
+    expect(w.s.run).not.toBeNull();
+    expect(w.s.gold).toBe(gold);
+    w.skip(fightMinMs(a.result.acts) - 1);
+    expect(err(() => w.act('finish', a.inputs))).toBe('too fast');
+    w.skip(1);
     const r = w.act('finish', a.inputs);
     expect(r.out.win).toBe(true);
     expect(w.s.stars[0]).toBeGreaterThan(0);
@@ -224,7 +231,9 @@ describe('동작', () => {
     w.act('enhAll');
     expect(w.s.gears.find((g) => g.u === 800)!.p).toBe(2);
     expect(w.s.gears.some((g) => g.u === 804)).toBe(false);
-    expect(err(() => w.act('enhAll'))).toBe('nothing');
+    // 더 강화할 것이 없을 때의 답은 '받을 것이 없어요' 가 아니라 따로 (화면이 '강화에 쓸 남는 장비가 없어요' 라고 알린다)
+    expect(err(() => w.act('enhAll'))).toBe('no enhance');
+    expect(err(() => w.act('fuseAll'))).toBe('no fuse');
   });
   it('소탕: 별 3개만, 하루 횟수 · 추가 구매 · 다음 날 다시', () => {
     const w = world(6);
@@ -410,5 +419,90 @@ describe('밸런스 숫자', () => {
       expect(skill(CHAR[id])).toBeLessThanOrEqual(Math.max(...others.map(skill)));
       expect(ult(CHAR[id])).toBeLessThanOrEqual(Math.max(...others.map(ult)));
     }
+  });
+});
+
+describe('전체 검사(2026-12-25)에서 고친 규칙', () => {
+  /** 2-10까지 깬, 키운 팀의 계정 */
+  const grown = (seed: number) => {
+    const w = world(seed);
+    w.act('starter', 'k_fire');
+    const s = w.s;
+    s.chars = ['k_earth', 'k_fire', 'k_water', 'k_lightning'].map((c, i) => ({ u: i + 1, c, st: 4, lv: 80, tr: 0, lk: 0, g: [0, 0, 0] }));
+    s.nid = 100; s.team = [1, 2, 3, 4];
+    for (let i = 0; i < 20; i++) s.stars[i] = 3;
+    w.s = s;
+    return w;
+  };
+  const playDg = (w: ReturnType<typeof world>, kind: number) => {
+    w.act('start', 'dg', kind, 1);
+    const run = w.s.run!, f = fightOf(run);
+    const a = autoPlay(run.my, f.waves, run.seed, { rule: f.rule });
+    expect(a.result.win).toBe(true);
+    return a.inputs;
+  };
+
+  it('전투 시작 효과 (장비의 보호막 15% · 게이지 30%, 초월 5의 게이지 30%) 는 적 편의 유닛도 받는다 — 아레나의 방어 팀', () => {
+    const who: Spec = { c: 'k_earth', st: 4, lv: 80, tr: 5, gear: [['w_l1', 0], ['a_l1', 0]] };
+    const mine = new Battle([who], [[{ c: 'm_slime', st: 1, lv: 1 }]], 1).units.find((u) => u.side === 0)!;
+    const foe = new Battle([{ c: 'm_slime', st: 1, lv: 1 }], [[{ ...who, pas: true }]], 1).units.find((u) => u.side === 1)!;
+    expect(mine.gauge).toBe(60);
+    expect(mine.shield).toBeGreaterThan(0);
+    expect(foe.gauge).toBe(mine.gauge);
+    expect(foe.shield).toBe(mine.shield);
+    // 장비도 초월도 없는 적 (스테이지 · 탑 · 던전) 은 그대로다
+    const plain = new Battle([who], stageFight(0).waves, 1).units.filter((u) => u.side === 1);
+    expect(plain.every((u) => u.gauge === 0)).toBe(true);
+  });
+
+  it('던전: 들고 있던 전투를 그 던전이 닫힌 날에 끝내면 보상이 없다 (열린 날이면 그날의 횟수로 센다)', () => {
+    // T0 = 목요일. 골드 던전(0)은 월 · 목 · 주말에 열린다
+    const w = grown(21);
+    const held = playDg(w, 0);
+    w.skip(DAY); // 금요일: 골드 던전이 닫힌 날
+    const gold = w.s.gold;
+    const r = w.act('finish', held);
+    expect(r.out.win).toBe(true);
+    expect(r.out.none).toBe(true);
+    expect(r.out.reward).toBeUndefined();
+    expect(w.s.gold).toBe(gold);
+    expect(w.s.dg.used[0]).toBe(0);
+    expect(w.s.run).toBeNull();
+    // 같은 날에 끝내면 받는다
+    const w2 = grown(22);
+    const now = playDg(w2, 0);
+    const g2 = w2.s.gold;
+    const r2 = w2.act('finish', now);
+    expect(r2.out.none).toBeUndefined();
+    expect(w2.s.gold).toBeGreaterThan(g2);
+    expect(w2.s.dg.used[0]).toBe(1);
+    // 주말로 넘겨 끝내면 (열린 날) 그날의 한 번으로 센다
+    const w3 = grown(23);
+    const later = playDg(w3, 0);
+    w3.skip(2 * DAY); // 토요일
+    const g3 = w3.s.gold;
+    w3.act('finish', later);
+    expect(w3.s.gold).toBeGreaterThan(g3);
+    expect(w3.s.dg.used[0]).toBe(1);
+  });
+
+  it('가방: 넣으려는 쪽만 본다 — 장비 가방이 가득 차도 캐릭터 뽑기 · 다이아뿐인 우편은 된다', () => {
+    const w = grown(24);
+    const s = w.s;
+    s.dia = 100_000;
+    s.gears = Array.from({ length: BAG_MAX + 1 }, (_, i) => ({ u: 1000 + i, g: 'w_c1', p: 0, lk: 0 })); // 전투 보상으로 300을 넘긴 가방
+    s.nid = 5000;
+    s.mail.push({ i: 4000, t: '다이아', r: { dia: 7 }, at: w.now }, { i: 4001, t: '장비', r: { gear: ['w_c1'] }, at: w.now });
+    w.s = s;
+    expect(err(() => w.act('pull', 'g', 1, false))).toBe('bag full');
+    expect((w.act('pull', 'c', 10, false).out.pulls as unknown[]).length).toBe(10);
+    const dia = w.s.dia;
+    w.act('mail', 4000);
+    expect(w.s.dia).toBe(dia + 7);
+    expect(err(() => w.act('mail', 4001))).toBe('bag full'); // 장비가 든 우편은 자리가 나야 받는다
+    expect(err(() => w.act('sweep', 0, 1))).toBe('bag full');
+    // 골드 던전 소탕은 장비를 주지 않으므로 된다 (한 번 깬 단계만 소탕할 수 있다)
+    const t = w.s; t.dg.best[0] = 1; w.s = t;
+    expect(w.act('dgSweep', 0, 1).out.reward).toBeTruthy();
   });
 });

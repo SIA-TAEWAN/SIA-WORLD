@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Battle, autoPlay, type BU } from '../../../supabase/functions/_shared/hsummon/battle.ts';
 import { BOSSES, BOSS_HINT, CHAR, CHARS, ELEMS, GEARS, HARD, HELL, K, MOBS, REGIONS, STAGES, basicOf, dgFight, hardLevel, hellLevel, pasNote, pickupOf, stageFight, stageLevel, tierLevel, towerBoss, towerFight, type Spec } from '../../../supabase/functions/_shared/hsummon/data.ts';
 import { Rng } from '../../../supabase/functions/_shared/hsummon/rng.ts';
-import { ACH, RuleError, canTrans, cleanState, dexCount, hardOpen, hardRegionOpen, hellCleared, hellOpen, hellRegionOpen, hellStars, lvCost, newState, runAction, stageOpen, type ActionId, type HsState } from '../../../supabase/functions/_shared/hsummon/rules.ts';
+import { ACH, RuleError, canTrans, cleanState, dexCount, fightMinMs, hardOpen, hardRegionOpen, hellCleared, hellOpen, hellRegionOpen, hellStars, lvCost, newState, runAction, stageOpen, type ActionId, type HsState } from '../../../supabase/functions/_shared/hsummon/rules.ts';
 import { STORY } from '../src/ui/story.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -36,6 +36,7 @@ const win = (w: ReturnType<typeof world>, id: number, tier: number): ReturnType<
   const f = stageFight(id, tier);
   const a = autoPlay(run.my, f.waves, run.seed, { rule: f.rule });
   expect(a.result.win, `stage ${id} tier ${tier}`).toBe(true);
+  w.skip(fightMinMs(a.result.acts)); // 전투에 걸리는 시간 (바로 낸 승리는 'too fast')
   return w.act('finish', a.inputs).out;
 };
 const duel = (my: (string | Spec)[], foes: (string | Spec)[], seed = 5): Battle => {
@@ -291,6 +292,7 @@ describe('지옥 난이도', () => {
       if (!a.result.win) continue;
       const tc = x.s.tc, pk = x.s.pickC, e0 = x.s.ess;
       won++;
+      x.skip(fightMinMs(a.result.acts));
       const o = x.act('finish', a.inputs).out;
       expect(o.first).toBe(true);
       expect(x.s.tc - tc).toBe(K.xBossTc);

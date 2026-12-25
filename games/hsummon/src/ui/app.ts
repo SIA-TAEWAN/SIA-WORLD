@@ -15,7 +15,7 @@ import { $, calm, CUR, G, call, charCard, closePop, confirmPop, cur, elDot, flas
 import { SETTINGS, setSetting } from '../settings';
 import { bindTapSpark, confetti, roll, shakeApp } from './fx';
 import { gachaSfx } from '../sfx';
-import { bindBattle, fight, inBattle, playStory } from './fight';
+import { bindBattle, fight, fightBusy, inBattle, playStory } from './fight';
 import { drawTeam } from './team';
 import { arenaEnter, arenaForfeit, drawArena } from './arena';
 import { drawMore, openAttend, openMail } from './more';
@@ -189,11 +189,13 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
       recoB.disabled = true;
       const cur = await needAsync(needK, now0, f, alive);
       const rec = cur && await needAsync(needK, t.map((u) => { const ch = u ? charOf(s, u) : undefined; return ch ? specOf(s, ch) : null; }), f, alive);
-      if (!alive()) return;
+      // 재는 사이에 창이 닫혔거나 전투를 시작했으면 그만둔다 (전투 위에 준비 창이 다시 뜨지 않게)
+      if (!alive() || fightBusy()) return;
       recoB.disabled = false;
       if (cur && rec && cur.s < rec.s) return showToast('지금 팀이 이 전투에 더 잘 맞아요');
     }
-    if (await call('team', [t])) { G.d.sfx('button'); showToast('추천 편성으로 바꿨어요'); prep(kind, id, tier); }
+    if (fightBusy()) return;
+    if ((await call('team', [t])) && !fightBusy()) { G.d.sfx('button'); showToast('추천 편성으로 바꿨어요'); prep(kind, id, tier); }
   };
   const sw = p.querySelector<HTMLElement>('#sw');
   if (sw) sw.onclick = () => sweepPop(id, tier);
@@ -211,7 +213,7 @@ function drawAdv(v: HTMLElement): void {
     const tOpen = towerOpen(s);
     const rule = towerRule(s.tower.best + 1);
     v.innerHTML = `${tabs}<div class="hero tower" style="background-image:url('${UI.tbanner ?? bgOf('tower', 1).far}')"><img alt="" src="${icon('tower')}" /><b>끝없는 탑</b><span class="floor"><b>${s.tower.best + 1}</b>층</span></div>
-      ${tOpen ? `<div class="kv"><span><small>최고</small><b>${s.tower.best}층</b></span><span><small>이번 주 보상</small><b>${cur('dia', towerWeekDia(s.tower.best))}</b></span></div>
+      ${tOpen ? `<div class="kv"><span><small>최고</small><b>${s.tower.best}층</b></span><span><small>${s.tower.tried || !towerWeekDia(s.tower.best) ? '이번 주 보상' : '한 번 도전하면'}</small><b>${cur('dia', towerWeekDia(s.tower.best))}</b></span></div>
         <p class="rule${rule ? '' : ' soft'}">${rule ? RULE_NOTE[rule] : '5층마다 보스 · 10층마다 특별 규칙'}</p>` : `<p class="locknote">${lockIc()}2-10 클리어 뒤 열려요</p>`}
       <button class="btn gold big" type="button" id="towerBtn"${tOpen ? '' : ' disabled'}>${s.tower.best + 1}층 도전</button>`;
     $('#towerBtn', v).onclick = () => prep('tower', s.tower.best + 1);
@@ -224,7 +226,7 @@ function drawAdv(v: HTMLElement): void {
       const on = dOpen && today;
       return `<button class="dgc${on ? '' : ' off'}" type="button" data-dg="${i}"${on ? '' : ' disabled'} style="background-image:url('${bgOf('dg', i).far}')"><img class="df" alt="" src="${faceOf(d.boss)}" />
         <span class="dt"><b>${d.name}${on && isWeekend(s.day) ? '<em class="rib x2">2배</em>' : ''}</b><span class="dr">${rew[i].map((u) => `<img alt="" src="${u}" />`).join('')}</span></span>
-        <span class="dn">${!dOpen ? lockIc() : today ? `<b>${left}</b>/${dgMax(s, t)}` : `<small>${d.days.map((x) => '일월화수목금토'[x]).join(' · ')}</small>`}</span></button>`;
+        <span class="dn">${!dOpen ? lockIc() : today ? `<b>${left}</b>/${dgMax(s, t)}` : `<small>${[...d.days.filter((x) => x !== 0 && x !== 6).map((x) => '일월화수목금토'[x]), '주말'].join(' · ')}</small>`}</span></button>`;
     }).join('')}`;
     for (const b of v.querySelectorAll<HTMLElement>('[data-dg]')) b.onclick = () => {
       const i = Number(b.dataset.dg);
@@ -289,7 +291,9 @@ export async function reveal(pulls: Pull[], head = '뽑기 결과'): Promise<voi
   const best = Math.max(0, ...pulls.map(gradeOf));
   const skip = (): boolean => SETTINGS.skipGacha || calm();
   const spots = skip() ? [] : pulls.filter((x) => x.c && CHAR[x.c].grade === 2).slice(0, 3);
-  for (const p of spots) await spotlight(p.c!, !!p.fresh);
+  // 연출 동안에는 창이 없어 아래의 뽑기 단추가 그대로 눌린다: 넘기려고 누른 손가락이 한 번 더 뽑지 않게 화면을 잠근다 (style.css body.hold)
+  if (spots.length) document.body.classList.add('hold');
+  try { for (const p of spots) await spotlight(p.c!, !!p.fresh); } finally { document.body.classList.remove('hold'); }
   return new Promise((ok) => {
     if (best >= 2) flash('gold');
     if (!skip() && best >= 1) confetti(best >= 2 ? 'big' : 'win');
@@ -361,7 +365,7 @@ function ratesPop(kind = gachaTab): void {
       ${head('g0', '일반 (몬스터)', sum(MOBS), MOBS.length)}<p class="hint tl">먼저 속성 하나를 고른 뒤, 그 속성의 몬스터 중 하나가 나와요</p>${[...mobGroups.values()].map((list) => group(rate(list[0]), list.map((c) => cface(c)))).join('')}`;
   } else {
     const gl = K.rateGL / 100, gr = K.rateGR / 100, gn = 100 - gl - gr;
-    body = `<ul class="rules">${rule('×10', '10번째는 희귀 이상 확정')}${rule('천장', `전설 없이 ${K.pityG - 1}번을 뽑으면 ${K.pityG}번째에 전설 장비 선택권`)}</ul>
+    body = `<ul class="rules">${rule('×10', `앞의 9번에 희귀 이상이 없으면 10번째는 희귀 이상 확정 (전설 ${pct((K.rateGL / (K.rateGL + K.rateGR)) * 100)} · 희귀 ${pct((K.rateGR / (K.rateGL + K.rateGR)) * 100)})`)}${rule('천장', `전설 없이 ${K.pityG - 1}번을 뽑으면 ${K.pityG}번째에 전설 장비 선택권`)}</ul>
       ${[2, 1, 0].map((g) => { const list = GEARS.filter((x) => x.grade === g); const all = g === 2 ? gl : g === 1 ? gr : gn; return head('g' + g, gearGradeName(list[0].id), all, list.length) + group(all / list.length, list.map((x) => nchip(x.name, icon(x.art)))); }).join('')}`;
   }
   const p = pop(`${title('뽑기 확률', 'gacha')}${seg('rt', [['c', '캐릭터 ' + CHARS.length + '종', 'tc'], ['g', '장비 ' + GEARS.length + '종', 'tg']], kind)}${body}`, { wide: true, tint: 'purple' });
@@ -446,7 +450,7 @@ function drawShop(v: HTMLElement): void {
     passp: `<span>${ic('tg')}장비 뽑기권</span><span>${ic('dia')}다이아</span><span>${ic('hsel')}Lv.30 영웅 선택권</span>`,
   };
   const list = shopTab === 'sub'
-    ? `<div class="pgrid">${card('subn', 'sub', icon('sub_n'), '일반' + days('n'), BODY.subn, K.subN.coin)}${card('subp', 'sub prem', icon('sub_p'), '프리미엄' + days('p'), BODY.subp, K.subP.coin)}</div><p class="shopnote">${K.subDays}일 동안 매일 우편으로 받아요</p>`
+    ? `<div class="pgrid">${card('subn', 'sub', icon('sub_n'), '일반' + days('n'), BODY.subn, K.subN.coin)}${card('subp', 'sub prem', icon('sub_p'), '프리미엄' + days('p'), BODY.subp, K.subP.coin)}</div><p class="shopnote">${K.subDays}일 동안, 접속한 날마다 우편으로 받아요</p>`
     : shopTab === 'pass'
       ? `<div class="pgrid">${card('passn', 'pass', icon('pass'), '일반 패스', BODY.passn, K.passN, s.pass.bn ? '구매함' : '')}${card('passp', 'pass prem', icon('pass_p'), '프리미엄 패스', BODY.passp, K.passP, s.pass.bp ? '구매함' : '')}</div><p class="shopnote">보상은 더보기 → 시즌 패스에서 받아요</p>`
       : `${s.pkg ? '' : `<div class="pcard wide pkg"><span class="rib">첫 구매 · 한 번만</span><img class="pimg" alt="" src="${CUR.hsel.img}" /><div class="pkw"><b class="pn">모험가 패키지</b>${BODY.pkg}</div>${price('pkg', K.pkgFirst.coin)}</div>`}
@@ -473,7 +477,9 @@ function starterPop(): void {
     <div class="picks two2">${STARTERS.map((c) => { const d = CHAR[c]; return `<button class="opt col" type="button" data-s="${c}" id="pick_${c}" style="--el:${ELEM_CSS[d.elem]}"><img alt="" src="${faceOf(c)}" /><b>${d.name}</b>${roleTag(d.role)}<small>${TRAIT_NOTE[d.elem]}</small>${strongIcons(d.elem)}</button>`; }).join('')}</div>
     <p><small>나머지 기사도 뽑기로 만나요</small></p>`, { lock: true });
   for (const b of p.querySelectorAll<HTMLElement>('[data-s]')) b.onclick = async () => {
-    if (!(await call('starter', [b.dataset.s]))) return starterPop();
+    // 답만 못 받았을 수 있다: 다시 읽어 서버에 이미 골라져 있으면 그대로 이어 간다 (그러지 않으면 누를 때마다 '이미 받았어요' 만 뜨는 창에 갇힌다)
+    if (!(await call('starter', [b.dataset.s])) && !G.s.starter) await call('ping', [], true);
+    if (!G.s.starter) return starterPop();
     closePop();
     G.d.sfx('job_up');
     // 지금의 픽업을 같이 보낸다 (뽑기 화면의 단추와 같은 약속 — 운영자 픽업 동안에는 이 표시가 없으면 서버가 뽑아 주지 않는다)
@@ -505,7 +511,7 @@ export function startUi(deps: Deps): void {
   bindBattle();
   bindTapSpark();
   // 가장 멀리 간 지역부터 보여 준다
-  region = Math.min(6, Math.floor(G.s.stars.filter((x) => x > 0).length / 10));
+  region = Math.min(REGIONS.length - 1, Math.floor(G.s.stars.filter((x) => x > 0).length / 10));
   draw();
   // 날이 바뀌면 (새벽 5시) 다시 읽는다
   window.setInterval(() => { if (!document.hidden && !inBattle() && !G.busy) void call('ping', [], true); }, 5 * 60_000);
@@ -516,7 +522,7 @@ export function startUi(deps: Deps): void {
     const run = G.s.run;
     // 아레나는 이어서 하지 못한다: 같은 씨앗의 판을 처음부터 다시 해 볼 수 있으면 질 것 같을 때마다 나갔다 들어오게 된다 → 나간 것과 같이 패배
     if (run.k === 'arena') void call('quit', [], true).then((r) => arenaForfeit(r?.out));
-    else void confirmPop('하던 전투가 있어요', '<p>처음부터 이어서 할까요?</p>', '이어서 하기').then((yes) => { if (yes) void fight(run.k, run.id, run.tier, true); else void call('quit', [], true); });
+    else void confirmPop('하던 전투가 있어요', '<p>그 전투를 처음부터 다시 할까요?</p>', '다시 하기').then((yes) => { if (yes) void fight(run.k, run.id, run.tier, true); else void call('quit', [], true); });
   } else if (dots(G.s, G.d.api.now()).attend) openAttend();
   void playStory;
 }

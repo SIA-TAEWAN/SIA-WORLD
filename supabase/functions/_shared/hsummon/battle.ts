@@ -84,13 +84,20 @@ export class Battle {
     for (const u of this.units) {
       if (this.set.nature) { u.max = pct(u.max, 100 + this.set.nature); u.hp = u.max; }
       if (this.set.light) u.shield += pct(u.max, this.set.light);
-      if (u.gfx.includes('shield')) u.shield += pct(u.max, 15);
-      if (u.gfx.includes('gauge')) u.gauge += 30;
-      if (u.tr >= 5) u.gauge += 30;
-      u.gauge = Math.min(100, u.gauge);
+      this.gearStart(u);
     }
     for (const u of this.units.slice()) this.enter(u);
     this.spawn(0);
+  }
+  /**
+   * 장비 · 초월이 전투 시작 때 주는 것 (보호막 15% · 게이지 30%). 그 유닛의 것이라 양쪽 모두 받는다 — 아레나의 방어 팀 · 연습 상대도
+   * (스테이지 · 탑 · 던전의 적은 장비도 초월도 없어 달라지지 않는다). 세트 효과는 내 팀의 것이라 여기 없다.
+   */
+  private gearStart(u: BU): void {
+    if (u.gfx.includes('shield')) u.shield += pct(u.max, 15);
+    if (u.gfx.includes('gauge')) u.gauge += 30;
+    if (u.tr >= 5) u.gauge += 30;
+    u.gauge = Math.min(100, u.gauge);
   }
 
   private add(s: Spec, side: 0 | 1, slot: number): void {
@@ -112,7 +119,9 @@ export class Battle {
     this.wave = n;
     this.waves[n].slice(0, K.team).forEach((s, slot) => this.add(s, 1, slot));
     this.ev.push({ t: 'wave', n, of: this.waves.length });
-    for (const u of this.alive(1)) this.enter(u);
+    const foes = this.alive(1);
+    for (const u of foes) this.gearStart(u);
+    for (const u of foes) this.enter(u);
   }
   /** 전투(적은 웨이브)에 들어설 때 켜지는 고유 능력: 보호막 · 먼저 움직이기 */
   private enter(u: BU): void {

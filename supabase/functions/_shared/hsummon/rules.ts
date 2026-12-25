@@ -211,7 +211,7 @@ export const DAILY = [
   { name: '캐릭터 레벨업 3번', need: 3 }, { name: '끝없는 탑 1번 도전', need: 1 },
 ];
 export const WEEKLY = [
-  { name: '스테이지 30번 깨기', need: 30 }, { name: '일일 던전 10번 깨기', need: 10 }, { name: '합성 진급 1번', need: 1 }, { name: '탑 5층 오르기', need: 5 },
+  { name: '스테이지 30번 깨기', need: 30 }, { name: '일일 던전 10번 깨기', need: 10 }, { name: '캐릭터 진급 1번', need: 1 }, { name: '탑 5층 오르기', need: 5 },
 ];
 export const ATT_TOTAL: { days: number; r: Reward }[] = [
   { days: 7, r: { gold: 5000, exp: 100 } }, { days: 14, r: { gold: 10000, tc: 3 } }, { days: 28, r: { gold: 20000, stone: 10, dia: 20 } },
@@ -244,7 +244,7 @@ export const ACH: AchDef[] = [
   { id: 'pulls', name: '뽑기', tiers: [100, 500, 1000], val: (s) => cnt(s, 'pulls') },
   { id: 'ults', name: '필살기 사용', tiers: [20, 200, 1000], val: (s) => cnt(s, 'ults') },
   { id: 'mono', name: '같은 속성 4명으로 클리어', tiers: [1, 20], val: (s) => cnt(s, 'mono') },
-  { id: 'elems', name: '원소 10종으로 클리어', tiers: [5, 10], val: (s) => { let b = cnt(s, 'elems'), n = 0; while (b) { n += b & 1; b >>= 1; } return n; } },
+  { id: 'elems', name: '클리어에 쓴 원소 종류', tiers: [5, 10], val: (s) => { let b = cnt(s, 'elems'), n = 0; while (b) { n += b & 1; b >>= 1; } return n; } },
   { id: 'attend', name: '누적 출석', tiers: [7, 28, 100], val: (s) => s.att.total },
   { id: 'arwin', name: '아레나 승리', tiers: [10, 50, 200, 500], val: (s) => s.ar.w },
 ];
@@ -264,7 +264,7 @@ export const NEWBIE: NewbieDef[] = [
   { goals: [{ name: '1-5 깨기', ok: (s) => s.stars[4] > 0 }, { name: '뽑기 10번', ok: (s) => cnt(s, 'pulls') >= 10 }], r: { tc: 3 } },
   { goals: [{ name: '1-10 깨기', ok: (s) => s.stars[9] > 0 }, { name: '장비 3칸 채우기', ok: (s) => anyChar(s, (c) => c.g.every((x) => x > 0)) }], r: { tg: 3 } },
   { goals: [{ name: '캐릭터 하나 20레벨', ok: (s) => anyChar(s, (c) => c.lv >= 20) }, { name: '일일 던전 깨기', ok: (s) => cnt(s, 'dg') >= 1 }], r: { exp: 300 } },
-  { goals: [{ name: '합성 진급 1번', ok: (s) => cnt(s, 'fuses') >= 1 }, { name: '2-5 깨기', ok: (s) => s.stars[14] > 0 }], r: { gold: 20000, stone: 10 } },
+  { goals: [{ name: '캐릭터 진급 1번', ok: (s) => cnt(s, 'fuses') >= 1 }, { name: '2-5 깨기', ok: (s) => s.stars[14] > 0 }], r: { gold: 20000, stone: 10 } },
   { goals: [{ name: '2-10 깨기', ok: (s) => s.stars[19] > 0 }, { name: '탑 5층', ok: (s) => s.tower.best >= 5 }], r: { dia: 50 } },
   { goals: [{ name: '같은 속성 2명으로 깨기', ok: (s) => cnt(s, 'duo') >= 1 }, { name: '장비 강화 3번', ok: (s) => cnt(s, 'enh') >= 3 }], r: { tc: 5 } },
   { goals: [{ name: '3-5 깨기', ok: (s) => s.stars[24] > 0 }, { name: '탑 10층', ok: (s) => s.tower.best >= 10 }], r: { hsel: 1 } },
@@ -355,7 +355,7 @@ export function advance(s: HsState, now: number): void {
   // 복귀 선물: 마지막으로 한 날(s.at, 서버 시각)에서 며칠 넘게 지났으면 우편 한 통. 받은 시각을 적어 한동안은 다시 주지 않는다
   if (s.starter && dayOf(now) - dayOf(s.at) >= EV.back.days && now - s.ev.back >= EV.back.coolDays * 86_400_000) {
     s.ev.back = now;
-    post(s, '돌아온 모험가 선물', { ...EV.back.r }, now);
+    post(s, '복귀 선물', { ...EV.back.r }, now);
   }
   if (now > s.at) s.at = now;
 }
@@ -469,7 +469,12 @@ function countStageClear(s: HsState, my: (Spec | null)[], n: number): void {
   for (const e of elems) bits |= 1 << ELEMS.indexOf(e);
   s.cnt.elems = bits;
 }
-const bagRoom = (s: HsState, n: number): void => { if (s.chars.length + n > BAG_MAX || s.gears.length + n > BAG_MAX) no('bag full'); };
+/** 이긴 스테이지의 결과를 받는 가장 이른 때 (ms, 전투를 시작한 때부터). acts = 그 전투에서 양쪽이 한 행동의 수 */
+export const fightMinMs = (acts: number): number => K.fightMinBase + K.fightMinAct * acts;
+/** 가방에 자리가 있나. 넣으려는 쪽만 본다 — 장비 가방이 가득 찼다고 캐릭터 뽑기나 다이아뿐인 우편까지 막지 않는다 (전투 보상은 자리를 보지 않아 300을 넘을 수 있다) */
+const bagRoom = (s: HsState, chars: number, gears: number): void => {
+  if ((chars > 0 && s.chars.length + chars > BAG_MAX) || (gears > 0 && s.gears.length + gears > BAG_MAX)) no('bag full');
+};
 
 /** 진급 재료로 쓸 수 있나 */
 export function canFeed(s: HsState, a: Char, m: Char): boolean {
@@ -553,7 +558,7 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
       const f = featured(s.evc, now);
       // 캐릭터 뽑기: 화면이 보여 준 픽업 (args[3]) 이 지금 서버의 픽업과 다르면 뽑지 않는다 (samePick). 장비 뽑기는 픽업과 상관없다
       if (kind === 'c' && !samePick(args[3], f)) no('pickup changed');
-      bagRoom(s, n);
+      bagRoom(s, kind === 'c' ? n : 0, kind === 'g' ? n : 0);
       if (ticket) {
         const key = kind === 'c' ? 'tc' : 'tg';
         if (s[key] < n) no('no ticket');
@@ -629,7 +634,7 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
         s.dex[a.c] = Math.max(n0(s.dex[a.c]), a.st);
         add(s, 'fuses'); wm(s, 2); done.push(a.u);
       }
-      if (!done.length) no('nothing');
+      if (!done.length) no('no fuse');
       out.done = done;
       break;
     }
@@ -715,7 +720,7 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
           g.p++; n++;
         }
       }
-      if (!n) no('nothing');
+      if (!n) no('no enhance');
       add(s, 'enh', n);
       out.done = n;
       break;
@@ -777,6 +782,9 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
       const fight = fightOf(run);
       const res: Result | null = replay(run.my, fight.waves, run.seed, { rule: fight.rule }, args[0]);
       if (!res) { out.bad = true; break; } // 기록이 맞지 않으면 그 판만 버린다 (상태는 저장한다)
+      // 스테이지는 횟수 제한 없이 돌 수 있다 — 드는 것은 시간뿐이다. 그래서 시작하자마자 낸 승리는 받지 않는다 (화면 없이 start · finish 만 되풀이해 보상을 끝없이 모으는 것을 막는다).
+      // 전투는 그대로 두고 거절만 한다: 조금 뒤에 다시 보내면 받는다. 탑 · 던전 · 아레나는 횟수가 정해져 있어 보지 않는다.
+      if (res.win && run.k === 'stage' && now - run.at < fightMinMs(res.acts)) { s.run = run; no('too fast'); }
       add(s, 'ults', res.ults);
       out.win = res.win; out.rounds = res.rounds; out.deaths = res.deaths;
       if (!res.win) break;
@@ -813,7 +821,8 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
           out.floor = run.id;
         }
       } else {
-        if (s.dg.used[run.id] >= dgMax(s, now)) break;
+        // 오늘 횟수를 다 썼거나, 전날 시작해 들고 있다가 그 던전이 닫힌 날에 끝냈으면 보상이 없다 (start 와 같은 조건을 끝낼 때도 본다)
+        if (s.dg.used[run.id] >= dgMax(s, now) || !dgOpenToday(run.id, s.day)) { out.none = true; break; }
         s.dg.used[run.id]++;
         s.dg.best[run.id] = Math.max(s.dg.best[run.id], run.tier);
         r = dgLoot(run.id, run.tier, s.day, rnd);
@@ -831,7 +840,7 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
       const hard = args[2] === 1, hell = args[2] === 2;
       if (!(id >= 0 && id < STAGES) || starsOf(s, hell ? 2 : hard ? 1 : 0)[id] < 3) no('locked');
       if (hell ? s.sweep.x + n > hellSweepMax() : hard ? s.sweep.h + n > hardSweepMax() : s.sweep.used + n > sweepMax(s, now)) no('no entry');
-      bagRoom(s, n);
+      bagRoom(s, 0, n); // 소탕 한 번에 장비가 많아야 하나
       if (hell) s.sweep.x += n; else if (hard) s.sweep.h += n; else s.sweep.used += n;
       let r: Reward = {};
       for (let i = 0; i < n; i++) r = merge(r, hell ? hellLoot(id, rnd) : hard ? hardLoot(id, rnd) : stageLoot(id, rnd));
@@ -850,7 +859,7 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
       const kind = int(args[0]), tier = int(args[1]);
       if (!dgOpen(s) || kind < 0 || kind > 2 || !dgOpenToday(kind, s.day) || tier < 1 || tier > s.dg.best[kind]) no('locked');
       if (s.dg.used[kind] >= dgMax(s, now)) no('no entry');
-      bagRoom(s, 2);
+      bagRoom(s, 0, kind === 2 ? 2 : 0); // 장비 던전만 장비를 준다 (주말 두 배면 2개)
       s.dg.used[kind]++;
       const r = dgLoot(kind, tier, s.day, rnd);
       give(s, r); add(s, 'dg'); dm(s, 1); wm(s, 1);
@@ -935,7 +944,7 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
       if (!list.length) no('nothing');
       let r: Reward = {};
       for (const m of list) r = merge(r, m.r);
-      bagRoom(s, (r.gear?.length ?? 0) + (r.chars?.length ?? 0));
+      bagRoom(s, r.chars?.length ?? 0, r.gear?.length ?? 0);
       const ids = new Set(list.map((m) => m.i));
       s.mail = s.mail.filter((m) => !ids.has(m.i));
       give(s, r); out.reward = r;
@@ -972,7 +981,7 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
       const k = args[0] === 'p' ? 'p' : 'n';
       const def = k === 'p' ? K.subP : K.subN;
       const from = Math.max(s.sub[k], now);
-      if (from + K.subDays * 86_400_000 > now + K.subMaxDays * 86_400_000) no('max level');
+      if (from + K.subDays * 86_400_000 > now + K.subMaxDays * 86_400_000) no('sub max');
       pay(def.coin);
       s.sub[k] = from + K.subDays * 86_400_000;
       s.dia += def.now;
