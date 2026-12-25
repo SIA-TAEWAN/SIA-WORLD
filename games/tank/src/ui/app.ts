@@ -72,6 +72,7 @@ soundBtn.onclick = () => sfx.openSettings();
 document.body.append(soundBtn);
 
 export function screen(html: string, cls: string, cleanup?: () => void) {
+  dropOver(); // 다시 보기 중에 다른 화면이 열리면 다시 보기부터 닫는다
   document.body.classList.remove('in-game');
   music.menu();
   cleanupScreen?.();
@@ -98,7 +99,7 @@ export const $ = <T extends HTMLElement = HTMLElement>(root: ParentNode, s: stri
 type PhaserGame = import('phaser').Game;
 let game: PhaserGame | null = null;
 /** 게임 엔진(Phaser)은 처음 화면에 필요 없으므로 따로 불러온다 */
-let engine: Promise<[typeof import('phaser'), typeof import('../scenes/GameScene')]> | null = null;
+let engine: Promise<Engine> | null = null;
 let launchToken = 0;
 
 export function loadEngine() {
@@ -114,43 +115,51 @@ export function prefetchEngine() {
   else setTimeout(go, 1200);
 }
 
+type Engine = [typeof import('phaser'), typeof import('../scenes/GameScene')];
+
+/** 판 화면(Phaser + GameScene)을 올린다. 메뉴 화면(#app)은 숨기기만 한다 — 비울지는 부른 쪽이 정한다 */
+function bootGame([PhaserMod, { GameScene }]: Engine, cfg: Omit<GameConfig, 'touch' | 'hudParent'>) {
+  const Phaser = ((PhaserMod as unknown as { default?: typeof PhaserMod }).default ?? PhaserMod) as typeof PhaserMod;
+  app.classList.add('hidden');
+  document.body.classList.add('in-game');
+  music.play('main');
+  gameEl.classList.remove('hidden');
+  hudEl.classList.remove('hidden');
+  if (game) destroyGame(game);
+  const g = new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: gameEl,
+    transparent: true,
+    scale: { mode: Phaser.Scale.NONE, width: window.innerWidth * DPR, height: window.innerHeight * DPR, zoom: 1 / DPR },
+    render: { antialias: true, roundPixels: false },
+    input: { keyboard: false },
+    banner: false,
+  });
+  fixStaleTouches(g); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
+  // 휴대폰이 백그라운드에서 지운 그림(땅 · 캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
+  guardGl(g, { onRestored: () => (g.scene.getScene('game') as unknown as { redrawAfterGl?: () => void } | null)?.redrawAfterGl?.() });
+  g.scene.add('game', GameScene, true, { ...cfg, touch, hudParent: hudEl });
+  game = g;
+  // 창 크기가 바뀌면 캔버스도 (기기 픽셀 기준으로) 맞춘다
+  onResize = () => {
+    g.scale.resize(window.innerWidth * DPR, window.innerHeight * DPR);
+    g.scale.setZoom(1 / DPR);
+  };
+  window.addEventListener('resize', onResize);
+}
+
 export function launchGame(cfg: Omit<GameConfig, 'touch' | 'hudParent'>) {
+  dropOver(); // 다시 보기 중에 새 판이 열리면 다시 보기부터 닫는다
   cleanupScreen?.();
   cleanupScreen = null;
   const token = ++launchToken;
   app.innerHTML = '<div class="screen center"><div class="connecting"><div class="spinner"></div>게임을 불러오는 중…</div></div>';
   app.classList.remove('hidden');
   loadEngine().then(
-    ([PhaserMod, { GameScene }]) => {
+    (engine) => {
       if (token !== launchToken) return;
-      const Phaser = ((PhaserMod as unknown as { default?: typeof PhaserMod }).default ?? PhaserMod) as typeof PhaserMod;
-      app.classList.add('hidden');
       app.innerHTML = '';
-      document.body.classList.add('in-game');
-      music.play('main');
-      gameEl.classList.remove('hidden');
-      hudEl.classList.remove('hidden');
-      if (game) destroyGame(game);
-      const g = new Phaser.Game({
-        type: Phaser.AUTO,
-        parent: gameEl,
-        transparent: true,
-        scale: { mode: Phaser.Scale.NONE, width: window.innerWidth * DPR, height: window.innerHeight * DPR, zoom: 1 / DPR },
-        render: { antialias: true, roundPixels: false },
-        input: { keyboard: false },
-        banner: false,
-      });
-      fixStaleTouches(g); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
-      // 휴대폰이 백그라운드에서 지운 그림(땅 · 캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
-      guardGl(g, { onRestored: () => (g.scene.getScene('game') as unknown as { redrawAfterGl?: () => void } | null)?.redrawAfterGl?.() });
-      g.scene.add('game', GameScene, true, { ...cfg, touch, hudParent: hudEl });
-      game = g;
-      // 창 크기가 바뀌면 캔버스도 (기기 픽셀 기준으로) 맞춘다
-      onResize = () => {
-        g.scale.resize(window.innerWidth * DPR, window.innerHeight * DPR);
-        g.scale.setZoom(1 / DPR);
-      };
-      window.addEventListener('resize', onResize);
+      bootGame(engine, cfg);
     },
     () => {
       if (token !== launchToken) return;
@@ -158,6 +167,52 @@ export function launchGame(cfg: Omit<GameConfig, 'touch' | 'hudParent'>) {
       app.querySelector('#reload')?.addEventListener('click', () => location.reload());
     },
   );
+}
+
+// ---------- 결과 화면 위에 여는 판 화면 (방금 판 다시 보기) ----------
+// 결과 화면(#app 안의 글 · 버튼 · 그 화면의 정리 함수)은 지우지 않고 숨겨만 두었다가, 닫으면 그대로 다시 보인다.
+// 다른 화면(screen)이나 새 판(launchGame)이 열리면 먼저 닫히고, 그때 연 쪽에 알린다 (gone).
+
+/** 지금 결과 화면 위에 열려 있는 판 화면이 '남이 닫았다'를 알릴 곳 (없으면 null) */
+let over: (() => void) | null = null;
+
+/** 열려 있으면 닫는다 (결과 화면은 다시 보이지 않는다 — 곧 다른 화면이 온다) */
+function dropOver() {
+  if (!over) return;
+  const gone = over;
+  over = null;
+  closeGame();
+  gone();
+}
+
+/**
+ * 지금 화면(결과 화면)을 그대로 둔 채 그 위에 판 화면을 연다. 이미 열려 있으면 그것을 닫고 새로 연다 (한 번 더).
+ * gone: 이 판 화면이 스스로(closeOver) 닫히지 않고 치워졌을 때 — 다른 화면 · 새 판이 열렸다 · 판 화면을 불러오지 못했다
+ */
+export function launchOver(cfg: Omit<GameConfig, 'touch' | 'hudParent'>, gone: () => void) {
+  dropOver();
+  const token = ++launchToken;
+  over = gone;
+  loadEngine().then(
+    (engine) => {
+      if (token !== launchToken) return;
+      bootGame(engine, cfg);
+    },
+    () => {
+      if (token !== launchToken) return;
+      dropOver();
+    },
+  );
+}
+
+/** 결과 화면 위에 연 판 화면을 닫고 그 결과 화면으로 돌아간다 (결과 음악은 다시 틀지 않는다 — 기본 곡) */
+export function closeOver() {
+  if (!over) return;
+  over = null;
+  closeGame();
+  document.body.classList.remove('in-game');
+  music.play('main');
+  app.classList.remove('hidden');
 }
 
 /** Phaser 게임을 치우면서 WebGL 컨텍스트도 놓는다 (Phaser destroy 는 loseContext 를 부르지 않는다 — 아이폰은 컨텍스트 수 · GPU 메모리가 빠듯하다) */

@@ -25,6 +25,7 @@ import { pressUnlock, type UnlockHooks } from './unlockBtn';
 import { lockBadge, lockNote, lockTitle } from './lock';
 import { showResult } from './offline';
 import { fillResultMissions, mountMissionButton } from './missions';
+import { offerReplay } from './replay';
 
 let backend: Backend | null = null;
 let lobby: LobbySession | null = null;
@@ -890,6 +891,8 @@ function startOnline(room: Room, game: OnlineGame | null, resume?: Parameters<ty
         primary: '게임방으로',
         onPrimary: () => backToRoom(room.id),
       });
+      // 방금 판 다시 보기 (보기만): 이 기기가 처음부터의 턴 기록을 가진 판만 — 중간에 판 상태를 받아 이어 왔는데 앞 기록을 못 받은 기기에는 없다
+      offerReplay(s.replay);
       // 결과 화면에 머무는 동안에도 방에 사람이 있다는 신호 (30초마다). 안 보내면 2분 뒤 sweep_rooms 가 방을 지운다
       const rsNow = roomSess;
       const resultBeat = setInterval(() => {
