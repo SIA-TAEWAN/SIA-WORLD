@@ -4,8 +4,8 @@
 --   quick_seeks            빠른 대전에서 상대를 찾는 사람의 줄 (게임 · 사람마다 하나). 서버가 여기서 두 사람을 짝짓는다.
 --                          시아대전이 처음 쓰고 시아탱크가 이어 쓴다 (시아벽바둑은 판 줄이 곧 찾는 줄이라 wall-action 이 직접 짝짓는다).
 --   _quick_const · _quick_fits · _quick_seek · _quick_open
---                          짝짓기 (안에서만 부른다). 숫자는 supabase/functions/_shared/rating.ts · games/war/src/net/quick.ts 와 같다
---                          (games/war/scripts/pg-check.ts 가 견준다).
+--                          짝짓기 (안에서만 부른다). 숫자는 supabase/functions/_shared/rating.ts · _shared/quick.ts 와 같다
+--                          (games/war/tests/quick-sql.test.ts · scripts/pg-check.ts 가 견준다).
 --   war_quick(ver, how, drop)   찾기 한 걸음 (화면이 2초마다 부른다) · 그만 찾기('stop') · 쉬기('rest', 화면을 가렸다).
 --                          찾기는 서버가 아는 판본(_war_const().rules × 100 + _war_pvp_const('proto'))의 기기만 한다 — 다르면 'old rules'
 --                          (옛 탭 둘이 짝이 되면 판을 열어도 서로 시작하지 못하거나, 끝난 판이 'old rules' 로 거절돼 기록되지 않는다)
@@ -98,7 +98,7 @@ create index if not exists quick_seeks_peer_idx on public.quick_seeks (peer) whe
 alter table public.quick_seeks enable row level security;
 revoke all on public.quick_seeks from public, anon, authenticated;
 
--- 숫자 한 벌 (_shared/rating.ts 의 PAIR_WINDOW · PAIR_WIDEN_MS, games/war/src/net/quick.ts 의 QUICK_STALE_MS · QUICK_KEEP_MS · QUICK_HOLD_MS)
+-- 숫자 한 벌 (supabase/functions/_shared/rating.ts 의 PAIR_WINDOW · PAIR_WIDEN_MS, _shared/quick.ts 의 QUICK_STALE_MS · QUICK_KEEP_MS · QUICK_HOLD_MS)
 create or replace function public._quick_const() returns jsonb language sql immutable as $$
   select '{"staleMs": 8000, "keepMs": 60000, "meetMs": 20000, "gcMin": 10, "maxFails": 3,
            "window": [150, 400, null], "widenMs": [30000, 50000]}'::jsonb
