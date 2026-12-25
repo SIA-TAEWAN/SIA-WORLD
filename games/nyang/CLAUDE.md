@@ -59,7 +59,7 @@ Console (local mode): `__nyang.act(slot, 'tower' | 'groom' | 'sleep:<furniture i
 ## Server side
 
 Every state change is one call to Edge Function `nyang-action` with `{ action, args }`:
-`nyang_load(user)` → `runAction` (server time) → `nyang_commit(user, version, t, state, spend, entry)`. Both SQL functions are service-role only. `nyang_commit` uses an optimistic lock on `nyang_profiles.version`; on `'conflict'` the function retries (4 attempts). Rule rejections return 400 `{ error }` (`RuleError` text).
+`nyang_load(user)` → `runAction` (server time) → `nyang_commit(user, version, t, state, spend, entry)`. Both SQL functions are service-role only. `nyang_commit` uses an optimistic lock on `nyang_profiles.version`; on `'conflict'` the function retries (4 attempts). Rule rejections return 400 `{ error }` (`RuleError` text). The periodic reload (`state` with `false`) skips `nyang_commit` when the rules changed nothing, no 해피코인 is due (`siaDue` 0) and every cat was saved within `LOVE_SAVE_SEC` (600 s); the screen still gets the computed state.
 
 There is **no rules-version constant and no SQL copy of the rules**. A rules or balance change needs no migration.
 
@@ -101,6 +101,7 @@ What SQL still does: storage, grants / RLS, spending 해피코인 (`spend` → `
 - Pattern (`tuxedo` · `calico`) is looks only. A pattern cat is drawn from its own sheet whatever its `color`, and falls back to the plain colour if the file fails to load. Album rows store no pattern: a redrawn photo uses the current cat of that slot.
 - The screen drops late states (older server `now`).
 - Presents are rolled only on entry (`state(true)`), never while the screen stays open.
+- Loading / drawing (2026-12-25): `src/main.ts` starts `getApi()` during the lobby-capacity wait, but `api.state(true)` (it records the entry) stays after the verdict so a refused player is not recorded as entered. `ui/room.ts` skips the 60 s refresh while the tab is hidden and, on return, re-asks only when the last reply is older than 30 s (`ui/home-visit.ts` has the same 30 s rule). `ui/catart.ts` builds only `FIRST_ART` (sit + walk cycle) up front; the other poses go through one shared `restQueue`, one sheet at a time, dropped when the room scale changes. Visit / praise RPCs wait at most `FN_TIMEOUT_MS` (20 s).
 - Photos: `captureRoom` (`modern-screenshot`, JPEG ≈640 px) uploads to the private bucket `nyang-photos/<user>/<photo id>.jpg` (512 KB, JPEG only). PGlite has no `storage` schema, so that migration skips itself there. The album falls back to a redraw from `nyang_album` fields. Deleting a photo or releasing a cat also removes the files.
 - Playwright: no endless `transform` animation on a clickable element. Buttons do not animate their own transform; the "needs care" wobble is on the inner `.pic`.
 - 키우기 games are excluded from the auto-close (`_auto_close_excluded`, `20261207085853_game_auto_close.sql`).

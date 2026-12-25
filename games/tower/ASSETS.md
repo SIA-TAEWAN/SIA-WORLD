@@ -14,7 +14,7 @@
 | 로비 카드 | `shared/images/card-tower.png` | 640×400 | `art/build.py` |
 | 불러올 파일 목록 | `public/art/manifest.json` | | `art/draw.py` |
 | 효과 그림 | `shared/images/pixelfx/*.webp` (공용) | | 저장소 맨 위 `art/pixelfx/build.py` |
-| 배경음 | `shared/audio/bgm/tower/main.mp3` · `boss.mp3` | | |
+| 배경음 | `shared/audio/bgm/tower/main.mp3` · `boss.mp3` (지금은 main 과 같은 파일) | | |
 
 게임에 들어가는 그림은 SpriteCook 그림이다(얼굴 · 턱 · 칼만 코드에 적은 손도트). 받은 원본 시트는 `art/spritecook/*.png`, asset id 와 설명은 `spritecook-assets.json`.
 
@@ -142,7 +142,7 @@ python games/tower/art/guide.py --char <원본> <나올 파일>   # 받은 캐�
 
 ## 소리
 
-- 배경음: `src/ui/music.ts` 가 `playBgm('tower', main|boss|win|lose)` 로 공용 파일을 튼다. 처음 화면 · 보통 층 · 휴식층 = main, 보스층 = boss, 보스층 돌파 · 엔딩 = win, 쓰러짐 = lose.
+- 배경음: `src/ui/music.ts` 가 `playBgm('tower', main|boss|win|lose)` 로 공용 파일을 튼다. 처음 화면 · 보통 층 · 휴식층 = main, 보스층 = boss (지금은 `boss.mp3` 가 `main.mp3` 와 같은 파일이라 `music.ts` 의 `track()` 이 boss 를 main 으로 바꿔 튼다 — 진짜 보스 곡을 넣으면 그 바꿔치기를 지운다), 보스층 돌파 · 엔딩 = win, 쓰러짐 = lose.
 - 효과음은 새 파일 없이 공용 `shared/sound.js` 의 이름을 쓴다: `twelveSlash` · `survPop` · `survSlash` · `twelveHurt` · `twelveLevel` · `survChest` · `twelveRare` · `tankBuild` · `toggle` · `tankBoom` · `boost` · `cutin` · `survBossWarn` · `survBossDown` · `tankHeal` · `newRecord` · `coin` · `goal` · `lose` · `click`. 구슬 스킬 소리는 `app.ts` 의 `SKILL_SFX`.
 
 ## SpriteCook 으로 새로 받을 때

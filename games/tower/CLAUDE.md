@@ -81,7 +81,7 @@ Latest definitions:
 ## Invariants and gotchas
 
 - **Determinism.** Rules code must not use `Math.sin/cos/atan2/hypot/pow` or `**` (V8 and JavaScriptCore can differ in the last bit, and the replay drifts). Use `dmath.ts` (`sin`, `cos`, `atan2`, `hypot`, `ipow`, `dpow`). `+ - * /` and `Math.sqrt/floor/round/abs/min/max/sign` are fine. All randomness through the passed `Rng`. `tests/replay.test.ts` checks it.
-- **Anything that changes run state mid-floor goes through `Recorder.cmd`** (equip, awaken, use item, buy). A direct mutation is not in the log and the server answers `bad log`. The bot does the same (`Bot.act`).
+- **Anything that changes run state mid-floor goes through `Recorder.cmd`** (equip, awaken, use item, buy). A direct mutation is not in the log and the server answers `bad log` (the exact replay reason is only in the `tower-finish` function log, not in the reply). The bot does the same (`Bot.act`).
 - One floor's log holds at most `MAX_TICKS` (40 minutes of play).
 - `too fast`: real time since the run opened must be at least `ticks / 60 × 0.95 − 2 s`.
 - One open run per account: a second device or tab makes the first one's log `stale run`.
@@ -91,6 +91,7 @@ Latest definitions:
 - Effects (sprite knock-back, pop-out damage numbers, rings, camera shake, fades, boss-down bursts — `GameScene.ts`, `shared/pixelfx.js`) are drawing only and never touch the sim. `prefers-reduced-motion` drops shake and flashes. The boss-floor result card waits `BOSS_SHOW_MS` for the bursts.
 - An art file is loaded only if listed in `public/art/manifest.json`; a missing or wrong-size file falls back to the code-drawn art of the same name.
 - New tile kinds go at the **end** of `TILE_ORDER` (`src/art/sheets.ts`).
+- Loading / drawing (2026-12-25, `src/ui/app.ts`): `openMenu()` puts the Phaser loop to sleep (`game.loop.sleep()`). Keep its three partners: `setPaused(false)` wakes it; `leavePlay` calls `game.loop.wake()` **before** `game.destroy` (a sleeping loop never runs the destroy); the resize watcher and `guardGl`'s `onRestored` draw one frame with `game.loop.tick()` while it sleeps. A new pause overlay must go through `setPaused`. `src/main.ts` starts `getApi` + `state()` during the lobby-capacity wait, but skips that early `state()` when `api.pending()` (it would upload kept floor logs for a player who is then refused). `music.ts` plays `boss` as `main` (see `ASSETS.md`).
 - E2E (Playwright): no endless transform animation on a clickable element (the click never becomes "stable"). Buttons do not animate their own transform.
 
 ## Ships together

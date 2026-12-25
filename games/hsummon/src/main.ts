@@ -4,7 +4,7 @@ import { ApiError, getApi, type Reply } from './net/api';
 import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type WorldUser } from './net/world';
 import { showToast, startUi } from './ui/app';
 import { warmBattle } from './ui/fight';
-import { initSfx, sfx } from './sfx';
+import { bgm, initSfx, sfx } from './sfx';
 
 const boot = document.querySelector<HTMLElement>('#boot')!;
 function failed(msg: string): void {
@@ -56,10 +56,10 @@ async function start(): Promise<void> {
     sfx,
     openSound: () => { sound?.openSoundSettings(); },
     openRanking: () => { if (LOCAL_MODE) showToast('테스트 모드에는 랭킹이 없어요'); else void openWorldRanking(user.userId).then((ok) => { if (!ok) showToast('랭킹을 불러오지 못했어요'); }); },
-    bgm: (scene) => { sound?.playBgm('hsummon', scene); },
+    bgm,
     needLogin,
   });
-  sound?.playBgm('hsummon', 'main');
+  bgm('main');
   // 화면이 떴다: index.html 의 '못 불러왔어요' 감시를 끈다
   (window as Window & { __hsUp?: boolean }).__hsUp = true;
   warmBattle();

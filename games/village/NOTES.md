@@ -6,7 +6,7 @@ Overflow of `CLAUDE.md`: how each feature is saved and drawn, and the owner deci
 
 | Action | Reads | Saves with | Notes |
 |---|---|---|---|
-| Most actions | `village_load(user, stats)` | `village_commit(user, version, t, state, action, spend, spend_ref, entry)` | `stats` (other games' records) are read only for `state` [true] (entry) and `monuments`, not for the 1-minute reload |
+| Most actions | `village_load(user, stats)` | `village_commit(user, version, t, state, action, spend, spend_ref, entry)` | `stats` (other games' records) are read only for `state` [true] (entry) and `monuments`, not for the 1-minute reload. A non-entry `state` that changed nothing (`unchanged`) and spends nothing is not saved |
 | `praise` [target] | same | `village_praise_commit(user, version, t, state, target, points)` | Locks both rows (smaller user id first). SQL-only rejections: `'no village'`, `'already praised'`, `'praise limit'`. Adds the `village_praises` row and the target's `praise_count`, `prosperity`, `version` |
 | `seori` [target, building] · `seori_look` [target] | + `village_load_target(user)` (returns `null`, never creates a village) | `village_seori_commit(user, version, t, state, target, target_version, target_state)` | Checks **both** versions. The target is saved with `p_action 'seori_victim'`. `seori_look` saves nothing |
 | `fest_give` · `fest_claim` · `fest_look` | + `village_fest_info` (totals, `ActionCtx.fest`) | `village_fest_commit` (village + gift in one transaction) | Month = KST `yyyymm`. Admins are not counted |
@@ -63,6 +63,7 @@ Overflow of `CLAUDE.md`: how each feature is saved and drawn, and the owner deci
 - The rest loads after `create`, two at a time (`artCold`). A building whose picture is not there yet goes through `scene.artKey(key)`: a code drawing under `fb:<key>` now, the file through the urgent queue (`artHot`), then `swapArt`. Failed files stay code-drawn (`artFailed`).
 - Visits call `scene.ensureArt(artKeysFor(thatVillage), 1500)` first.
 - If the scene is not ready within `BOOT_WAIT_MS` 60 s the loading mark becomes 다시 시도.
+- Reload throttle (2026-12-25, `ui/village.ts`): the periodic tick does nothing while `document.hidden`; on becoming visible `reload()` / `loadInbox()` run only when the last reply / inbox read is older than `FRESH_MS` (30 s).
 - Small pictures in sheets (`art()`) are plain file URLs with `loading="lazy"`, falling back to code drawings on error.
 
 ## 7. Residents on screen

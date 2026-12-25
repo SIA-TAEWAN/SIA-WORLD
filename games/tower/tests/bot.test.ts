@@ -77,7 +77,7 @@ describe('봇: 1층 → 10층 골렘 → 체크포인트 11', () => {
     }
   });
 
-  it('한 층 (일반·정예): 봇 첫 도전 평균 1.2~3.5분 (사람은 더 느리다 — PROGRESS.md), 1층 30~55초 · 2층 45~110초 (12-10 초반 짧게)', () => {
+  it('한 층 (일반·정예): 봇 첫 도전 평균 1.2~3.5분 (사람은 더 느리다 — PRD.md), 1층 30~55초 · 2층 45~110초 (12-10 초반 짧게)', () => {
     const avgOf = (f: number) => zone1.reduce((a, z) => a + firstTry(z.log, f).time, 0) / zone1.length;
     expect(avgOf(1), '1층').toBeGreaterThanOrEqual(30);
     expect(avgOf(1), '1층').toBeLessThanOrEqual(55);

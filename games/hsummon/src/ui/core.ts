@@ -10,7 +10,7 @@ export { calm };
 
 export interface Deps {
   api: HsApi; first: Reply;
-  sfx(name: string): void; openSound(): void; openRanking(): void; bgm(scene: 'main' | 'boss'): void; needLogin(): void;
+  sfx(name: string, rate?: number): void; openSound(): void; openRanking(): void; bgm(scene: 'main' | 'boss'): void; needLogin(): void;
 }
 export const G: { s: HsState; sia: number; d: Deps; busy: boolean; redraw: () => void } = { s: null as unknown as HsState, sia: 0, d: null as unknown as Deps, busy: false, redraw: () => undefined };
 export const $ = <T extends HTMLElement = HTMLElement>(q: string, root: ParentNode = document): T => root.querySelector<T>(q)!;

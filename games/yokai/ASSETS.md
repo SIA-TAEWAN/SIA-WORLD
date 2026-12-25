@@ -2,7 +2,7 @@
 
 - 그림 주소는 `src/assets.ts` 한 곳. 요괴 · 보스 → 시트 짝과 테마 모양은 `src/ui/looks.ts` (`FOE_ART` · `BOSS_ART` · `THEMES` · `LIQUID`).
 - 그림은 화면에만 쓴다. 판정 크기 (`_shared/yokai/chars.ts` · `enemies.ts`) 와 충돌 칸은 그림과 상관없다.
-- 못 읽으면: 이 게임 그림 → 빌려 쓰던 그림 (`artFailed`) → `src/ui/scene.ts` 의 코드 도형.
+- 못 읽으면: 이 게임 그림 → 빌려 쓰던 그림 (`artFailed`) → `src/ui/scene.ts` 의 코드 도형. 메뉴 · 지도 카드 · 이야기 배경은 CSS `url()` 을 하나만 쓴다 (`src/ui/app.ts` `bgCss`: 이 게임 그림을 못 읽은 뒤에만 빌려 쓰던 그림으로 바꾼다 — 둘을 겹쳐 두면 가려진 그림까지 받는다).
 
 ## 1. 이 게임 그림 (`public/art/`, 실행 중 주소 `ownArt`)
 
@@ -46,7 +46,8 @@
 | 쓰는 곳 | 그림 | 어떻게 |
 |---|---|---|
 | 캐릭터 13명 (판 · 미리 보기) | `shared/images/side/<id>.png` (960×384, 192 px 칸 5×2, 오른쪽 보기) | `sideUrl`, 칸은 `src/ui/hero.ts` 의 `FRAME` (대기 · 달리기 4 · 뛰어오름 · 떨어짐 · 맞음 · 공격 · 매달림) |
-| 캐릭터 메뉴 그림 | `shared/images/zodiac/full/<id>.png` | `fullUrl` |
+| 캐릭터 메뉴 그림 | `shared/images/zodiac/full/<id>.webp` | `fullUrl` |
+| 지도 카드의 십이지 얼굴 | `shared/images/zodiac/face/<id>.webp` | `faceUrl` |
 | 아이템 | `games/ace/public/art/item-clock · item-coin · item-coinbig.png`, `games/bubble/public/art/food-pouch · food-treasure.png` | 빌드 때 가져옴 (`itemUrl`): 시계 · 엽전 · 금괴 · 복주머니 · 보물 |
 | 효과 | `shared/images/pixelfx/<이름>.webp` | `shared/pixelfx.js` 로 재생 (아래) |
 | 이 게임 그림을 못 읽을 때만 | `shared/images/regions/rNN.webp` (배경), 시아던전 foe · boss 시트 (`FOE_ART[].sheet` · `BOSS_ART[].sheet`), 시아던전 `bg/title · map · room · ending-moon-roof · ending-moon-shrine.webp` (`storyUrl`) | 예전 그대로 |

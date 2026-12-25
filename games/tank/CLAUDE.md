@@ -26,7 +26,7 @@ npm run balance:par -- 2 normal       # AI vs AI, every pairing, parallel
 SUDDEN=30 npm run balance -- 2 easy   # with sudden death: long games / longest game
 npm run duel -- hard normal 120       # AI difficulty vs difficulty; SHARD=i/n JSON=1 to split; OLD=<old ai.ts copy> … old:easy
 npm run novice -- normal 120 normal   # clumsy-human bot vs AI <diff>, mode <normal|easy>
-npm run pgcheck -- <pg folder>        # 185 + 187 + claim settle on PGlite (<pg folder> has @electric-sql/pglite ≥ 0.4); '해피코인 · 판 수' and 'AI 판 시작' fail since before 2026-12-25 (stale checks)
+npm run pgcheck -- <pg folder>        # 185 + 187 + claim settle on PGlite (<pg folder> has @electric-sql/pglite ≥ 0.4); '해피코인 · 판 수' (three checks carry this text) and 'AI 판 시작' (expects rules 1) fail since before 2026-12-25 (stale checks)
 ```
 
 URL flags: `?local=1` (no login / Supabase, localhost only; tabs of one browser talk to each other), `?l=<code>` (another lobby), `?cat=0` / `?cat=cond` (local mode: cat locked / progress condition not met). Dev builds expose `window.__match`. E2E start path: `#ai` → `#start` (landscape).
@@ -50,7 +50,7 @@ Latest definitions (check again before changing — later files win):
 | `tank_matches` · `end_game` · `_tank_match_record` · cron `sia-tank-settle` · `_tank_clean_seat` · `_tank_check_player` · `_valid_player` · `_tank_item_price` · `tank_target_finish_verified` | `185_tank_verify.sql` |
 | `_tank_match_pay` | `20261208070324_tank_missions.sql` |
 | `tank_match_report_verified` · `_tank_const` (`settle_min` · `turn_ms`) · `_tank_match_due` · `_tank_match_settle_due` · `_tank_match_settle` · `tank_quit` · `tank_matches.quit` · `_tank_match_owe` · `_tank_match_pay_owed` · `tank_matches.coin_owed` | `20261224234418_tank_claim_settle.sql` |
-| `pvp_disputes` · `_pvp_dispute_add` (shared with war · volleyball) | `20261224234417_pvp_disputes.sql` |
+| `pvp_disputes` · `_pvp_dispute_add` (shared with siege · war · volleyball) | `20261224234417_pvp_disputes.sql` |
 | `tank_ai_forfeit` · `tank_ai_progress_verified` · `ai_match_finish` (refuses tank) | `187_tank_ai_verify.sql` |
 | `ai_match_finish_verified` | `20261208070754_volleyball_missions.sql` |
 | `ai_matches` table (`per_day` 30) | `056_ai_matches.sql` |
@@ -72,6 +72,7 @@ Latest definitions (check again before changing — later files win):
 - **New players**: an empty `siatank:v1` (`firstVisit` in `ui/app.ts`) starts on AI 쉬움 + mode 초보.
 - **Styling**: tank does not load `shared/theme.css`; mission card tokens and the short-landscape layout are at the end of `src/style.css`. Landscape: `src/main.ts` wires `mountLandscape` / `enterLandscape` (on `.start-bar #start` taps) / `exitLandscape` (HAPPY WORLD link) from `shared/orientation.js`.
 - **Shell art**: every name in `SHELL_LOOKS` (`shells.ts`) needs `public/shells/<name>.webp`.
+- **Loading / drawing** (2026-12-25): the lobby's 8 s room-list poll (`net/lobby.ts`) is skipped while the tab is hidden or `lobby.busy()` is true (`ui/online.ts` sets `sess.busy = () => !!online`, a game on screen); `watchRooms` still reports changes, the tab becoming visible reads once, and the screen must call `sess.refetch()` when a game ends. Every RPC / table read in `net/supabase.ts` goes through `timed` (`RPC_TIMEOUT_MS` 10 s, then it throws like a network failure) — wrap new reads too. Lobby entry runs `getLobbyMax` + channel join together and pre-reads `listRooms` (read only, dropped when the lobby is full); `initUnlock` runs alongside from `main.ts` and `showLobby` waits for it at most 4 s; the ranking arrives after the first paint (`sess.repaint()`).
 - Playwright: no endless transform animation on a clickable element.
 
 ## Ship together

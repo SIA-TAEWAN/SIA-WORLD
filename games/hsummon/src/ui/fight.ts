@@ -135,8 +135,8 @@ function setSpeed(n: number): void {
   if (playing) sfxPace(n);
 }
 export function bindBattle(): void {
-  $('#autoBtn').onclick = () => { G.d.sfx('ui_toggle'); setAuto(!auto); };
-  $('#speedBtn').onclick = () => { G.d.sfx('ui_toggle'); setSpeed((speed % 3) + 1); };
+  $('#autoBtn').onclick = () => { G.d.sfx('ui_toggle', auto ? 0.84 : 1); setAuto(!auto); };
+  $('#speedBtn').onclick = () => { G.d.sfx('tap_num', [1.12, 1.26, 1][speed - 1]); setSpeed((speed % 3) + 1); };
   $('#bSound').onclick = () => G.d.openSound();
   $('#quitBtn').onclick = async () => {
     if (!playing) return;
@@ -223,6 +223,8 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg', id: number, tier: numbe
   }
   const out = rep.out as { win?: boolean; bad?: boolean; stars?: number; first?: boolean; floor?: number; reward?: Reward; rounds?: number; x2?: boolean };
   const win = !!out.win && !out.bad;
+  // 보스 곡은 전투까지만: 결과 소리가 울리는 동안 배경음이 물러났다가 여느 곡으로 돌아온다 (sfx.ts 의 HUSH)
+  G.d.bgm('main');
   G.d.sfx(win ? 'victory' : out.bad ? 'ui_deny' : 'defeat');
   // 승리: 빛과 색종이 (첫 클리어 · 별 3개 · 탑 최고 층이면 더 많이). 패배: 제목이 쿵 떨어진다 (style.css .bigt.lose)
   const record = win && kind === 'tower' && G.s.tower.best > bestBefore;

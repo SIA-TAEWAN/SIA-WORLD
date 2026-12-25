@@ -51,5 +51,5 @@ argument-hint: <folder> <한글이름>
 - 가능하면 E2E: 빌드 → `bash scripts/assemble-site.sh` → `cd e2e && npx playwright test -g <이름>`.
 
 ## 6. 마무리 보고 (한국어)
-- BGM 안내: Pixabay Music(https://pixabay.com/music/)에서 받을 main / boss 검색어(모두 `instrumental`로 끝남), 폴더 `C:\Claude\SIA-WORLD\shared\audio\bgm\$0`, 파일 이름 `main.mp3`, `boss.mp3`.
+- BGM 안내: Pixabay Music(https://pixabay.com/music/)에서 받을 main / boss 검색어(모두 `instrumental`로 끝남), 폴더는 이 저장소 맨 위 + `shared\audio\bgm\$0` 의 전체 경로(드라이브는 PC 마다 다르다), 파일 이름 `main.mp3`, `boss.mp3`.
 - 배포까지 가려면 `/ship`.

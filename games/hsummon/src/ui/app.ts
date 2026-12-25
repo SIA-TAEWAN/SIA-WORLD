@@ -1,12 +1,13 @@
 /** 화면의 뼈대: 재화 줄 · 탭 다섯 · 모험 · 뽑기 · 상점. 기사단은 team.ts, 더보기의 창들은 more.ts */
 import {
-  BOSSES, CHAR, DG, GEAR, GEARS, K, KNIGHTS, REGIONS, RULE_NOTE, STARTERS, TRAIT_NOTE, ROLE,
-  CHARS, MOBS, ELEMS, edge, dgFight, dgLevel, isBossStage, pickupOf, powerOf, stageFight, stageLevel, stageName, towerFight, towerLevel, towerRule, frontRank, type Fight,
+  BOSSES, CHAR, DG, GEAR, GEARS, K, KNIGHTS, REGIONS, RULE_NOTE, STARTERS, TRAIT_NOTE,
+  CHARS, MOBS, ELEMS, dgFight, dgLevel, isBossStage, pickupOf, powerOf, stageFight, stageLevel, stageName, towerFight, towerLevel, towerRule, frontRank, type Fight,
 } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import {
-  dgMax, dgOpen, dgOpenToday, dots, gearOpen, isWeekend, specOf, stageOpen, subOn, sweepMax, teamSpecs, towerOpen, towerWeekDia, type Pull,
+  dgMax, dgOpen, dgOpenToday, dots, gearOpen, isWeekend, stageOpen, subOn, sweepMax, teamSpecs, towerOpen, towerWeekDia, type Pull,
 } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { LOCAL_MODE } from '../net/local';
+import { recommend } from '../reco';
 import { ELEM_CSS, KEY_PIC, UI, bgOf, faceOf } from '../battle/looks';
 import { $, calm, CUR, G, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStatHtml, gotToast, gradeName, gearGradeName, hideToast, lastReply, ic, icon, num, onSeg, pop, rewardHtml, rewardTiles, roleTag, seg, showToast, strongIcons, title, type Deps } from './core';
 import { SETTINGS, setSetting } from '../settings';
@@ -71,43 +72,8 @@ const foes = (f: Fight): string => {
 };
 const myPower = (): number => teamSpecs(G.s).reduce((a, x) => a + (x ? powerOf(x) : 0), 0);
 const foePower = (f: Fight): number => Math.max(...f.waves.map((w) => w.reduce((a, x) => a + powerOf(x), 0)));
-/**
- * 추천 편성 (PRD '편의 기능'): 그 전투의 적 원소에 유리하고 역할이 고른 네 명. 캐릭터 종류마다 가장 센 한 명만 본다.
- * 점수 = 전투력 × (1 + 상성 평균 × K.edge%). 앞줄에 설 근접이 하나는 있게 하고, 지원 · 제어가 크게 처지지 않으면 하나 넣는다.
- */
-export function recommendTeam(f: Fight): number[] {
-  const s = G.s;
-  const foes = f.waves.flat().map((x) => CHAR[x.c].elem);
-  const best = new Map<string, { u: number; c: string; score: number }>();
-  for (const ch of s.chars) {
-    const e = CHAR[ch.c].elem;
-    const adv = foes.reduce((a, fe) => a + edge(e, fe) - edge(fe, e), 0) / Math.max(1, foes.length * 2);
-    const score = Math.floor((powerOf(specOf(s, ch)) * (100 + Math.round(K.edge * adv))) / 100);
-    const old = best.get(ch.c);
-    if (!old || score > old.score) best.set(ch.c, { u: ch.u, c: ch.c, score });
-  }
-  const all = [...best.values()].sort((a, z) => z.score - a.score);
-  const pick = all.slice(0, 4);
-  const rest = all.slice(4);
-  const melee = (x: { c: string }): boolean => !ROLE[CHAR[x.c].role].ranged;
-  const helper = (x: { c: string }): boolean => CHAR[x.c].role === 'support' || CHAR[x.c].role === 'control';
-  const swapIn = (ok: (x: { c: string }) => boolean, floor: number): void => {
-    if (pick.length < 4 || pick.some(ok)) return;
-    const cand = rest.find(ok);
-    const last = pick[pick.length - 1];
-    if (!cand || cand.score * 100 < last.score * floor) return;
-    // 가장 약한 자리를 바꾸되, 하나뿐인 근접은 남긴다
-    const i = [...pick.keys()].reverse().find((k) => !(melee(pick[k]) && pick.filter(melee).length === 1)) ?? pick.length - 1;
-    rest.splice(rest.indexOf(cand), 1);
-    pick[i] = cand;
-  };
-  swapIn(melee, 0);
-  swapIn(helper, 70);
-  pick.sort((a, z) => frontRank(a.c) - frontRank(z.c));
-  const team = pick.map((x) => x.u);
-  while (team.length < 4) team.push(0);
-  return team;
-}
+/** 추천 편성: 계산은 src/reco.ts (역할 균형 → 상성) */
+export const recommendTeam = (f: Fight): number[] => recommend(G.s, f);
 /** 소탕 창 (스테이지 준비 창에서 한 번 더 들어온다): 남은 횟수 · ×1 ×5 ×10 · 횟수 사기 */
 function sweepPop(id: number): void {
   const s = G.s, t = G.d.api.now();
@@ -247,7 +213,7 @@ export async function reveal(pulls: Pull[], head = '뽑기 결과'): Promise<voi
       <button class="btn gold big" data-close type="button">확인</button><button class="mini" id="skipAll" type="button" aria-pressed="${SETTINGS.skipGacha}">${label()}</button>`, { lock: true, closed: ok, tint: 'purple' });
     // 소리: 카드마다 한 번, 끝에 가장 높은 등급의 소리 (전설을 이미 크게 보여 줬으면 한 단계 낮춰서)
     gachaSfx(pulls.length, best >= 2 && !spots.length ? 'gacha_legend' : best >= 2 || pulls.some((p) => p.c && CHAR[p.c].grade === 1) ? 'gacha_hero' : best ? 'gacha_rare' : 'gacha_common', skip(), () => el.isConnected);
-    $('#skipAll', el).onclick = () => { G.d.sfx('ui_toggle'); setSetting('skipGacha', !SETTINGS.skipGacha); $('#skipAll', el).innerHTML = label(); $('#skipAll', el).setAttribute('aria-pressed', String(SETTINGS.skipGacha)); el.querySelector('.reveal')!.classList.add('now'); };
+    $('#skipAll', el).onclick = () => { G.d.sfx('ui_toggle', SETTINGS.skipGacha ? 0.84 : 1); setSetting('skipGacha', !SETTINGS.skipGacha); $('#skipAll', el).innerHTML = label(); $('#skipAll', el).setAttribute('aria-pressed', String(SETTINGS.skipGacha)); el.querySelector('.reveal')!.classList.add('now'); };
   });
 }
 /** 뽑기 확률 화면 (PRD '편의 기능'): 등급과 항목마다의 확률 · 천장 · 픽업. 숫자는 규칙(K)에서 그대로 계산한다. 같은 확률인 것끼리 묶어 '하나에 x%' 로 적는다 */

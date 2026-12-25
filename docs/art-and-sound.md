@@ -54,7 +54,7 @@ Looks only, no SQL.
 - `playBgm(game, scene)` plays them; a missing `boss.mp3` falls back to the game's `main.mp3`, then to `common/main.mp3`.
 - `shared/audio/bgm/README.md` lists every folder and its search words (`check-games.mjs` requires the folder and the row).
 - **The owner downloads the tracks himself** from Pixabay Music (https://pixabay.com/music/); the Pixabay API does not serve music, so never try to download tracks from code.
-- 엘리멘탈 나이츠 키우기 and 엘리멘탈 듀얼 use the original game's field and boss tracks (same two files in `idle/` and `hduel/`); 엘리멘탈 나이츠 carries its music inside the game.
+- 엘리멘탈 나이츠 키우기, 엘리멘탈 듀얼 and 해피소환사 use the original game's field and boss tracks (same two files in `idle/`, `hduel/` and `hsummon/`); 엘리멘탈 나이츠 carries its music inside the game.
 - Steps when a game is added: `docs/new-game.md` §5.
 
 ## Pixel effects (pixelfx)
@@ -69,7 +69,7 @@ MIT library; skill `/pixelfx` (`.claude/skills/pixelfx`, copied unchanged — se
 ## Generated art
 
 - SpriteCook is the default source; asset ids are recorded in each game's `spritecook-assets.json` (site-wide: `art/spritecook/spritecook-assets.json`, `shared/images/spritecook-assets.json`). Sources and build scripts are under `art/spritecook/` and each game's `art/`.
-- The Elemental games (idle · hduel) use pictures from the `elemental-knights` repository and Scenario; ids and prompts are in their `ASSETS.md`. Never generate paid art without being asked.
+- The Elemental games (idle · hduel · hsummon) use pictures from the `elemental-knights` repository and Scenario; ids and prompts are in their `ASSETS.md`. Never generate paid art without being asked.
 - Keep a code-drawn fallback for when an image fails to load.
 - `art/spritecook/REDRAW-QUEUE.md` is the list of pictures to redraw when credits are available.
 - Lobby pictures: game cards `shared/images/card-<id>.png` (+ `.webp`, `scripts/make-webp.py`), group cards `shared/images/group-<id>.webp` (`art/spritecook/lobby/build.py`), app icons `scripts/make-app-icons.py`, trump card back `scripts/make-card-back.py`.
