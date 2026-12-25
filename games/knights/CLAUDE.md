@@ -77,7 +77,7 @@ The engine's own resizing always fills the whole window, so rounded corners and 
 - No Edge Function and no shared rules folder in this repository. The records live in the other database.
 - `game_open:knights` (default false): `supabase/migrations/20261215070917_knights.sql`.
 - No ranking tab (`tabs: []`), no missions, and the game never pays out 해피코인.
-- It **spends** 해피코인 (월정액 · 시즌 패스 · 꾸러미). `elemental-knights`' Edge Function `sia-pay` calls `knights_wallet(p_refs)` / `knights_pay(p_ref, p_amount)` with the player's own token. Latest definition of both: `supabase/migrations/20261215090237_knights_coin.sql`. One order id is charged once (`sia_coin_spends`, game `knights`); prices and grants live in the game.
+- It **spends** 해피코인 (월정액 · 시즌 패스 · 꾸러미). `elemental-knights`' Edge Function `sia-pay` calls `knights_wallet(p_refs)` / `knights_pay(p_ref, p_amount)` with the player's own token. Latest definitions: `knights_wallet` in `supabase/migrations/20261215090237_knights_coin.sql`, `knights_pay` in `20261224234105_sec_coin_lock.sql`. One order id is charged once (`sia_coin_spends`, game `knights`); the same id again with the same amount answers `ok:true` without charging, with a different amount `ok:false, reason:'ref'` (+ `paid` = what was charged). Prices and grants live in the game.
 - Check: `scripts/pg-knights-coin.ts` (repository root).
 
 ## Gotchas

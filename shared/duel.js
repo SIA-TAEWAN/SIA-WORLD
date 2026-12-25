@@ -1,4 +1,5 @@
-// 도전장 (duel): 친구에게 같은 판으로 1:1 비동기 대결. 시아블록 · 시아스와이프 · 시아과일 · 시아팡팡 (퍼즐 주간리그의 점수 게임 넷).
+// 도전장 (duel): 친구에게 같은 판으로 1:1 비동기 대결. 시아블록 · 시아스와이프 · 시아팡팡 (서버가 판을 다시 돌려 점수를 확인하는 게임).
+// 시아과일은 뺐다 (20261224234106_sec_fruit_league.sql: 서버가 물리를 다시 돌리지 않는다) — 이미 보낸 과일 도전장은 끝까지 치를 수 있다.
 // 보낸 사람 · 받은 사람이 같은 시드(팡팡은 같은 판 번호도)로 한 판씩, 점수 높은 쪽 승 · 같으면 무승부. 한 사람 한 번, 중간에 나가면 0점.
 // 만든 지 3일이 지나면 안 한 쪽 기권패, 둘 다 안 했으면 무효. 상대 점수는 내 판이 끝나기 전엔 안 보인다. 해피코인 · 보상 · 랭킹 · 업적 없음.
 // SQL 20261210091849_duel.sql
@@ -15,13 +16,15 @@
 import { supabase } from './supabase.js';
 import { GAMES, loadGameOpen } from './games.js';
 
-/** 도전장 게임 → 이모지 · 주소(HAPPY WORLD 최상위 기준) (SQL _duel_games 순서) */
+/** 도전장 게임 → 이모지 · 주소(HAPPY WORLD 최상위 기준). old: 이제 새로 보낼 수 없는 게임 (옛 도전장을 보여 줄 때만 쓴다) */
 export const DUEL_GAMES = {
   block: { emoji: '🧩', path: 'games/block/' },
   swipe: { emoji: '🔢', path: 'games/swipe/' },
-  fruit: { emoji: '🍉', path: 'games/fruit/' },
+  fruit: { emoji: '🍉', path: 'games/fruit/', old: true },
   pang: { emoji: '💖', path: 'games/pang/' },
 };
+/** 새로 보낼 수 있는 게임 (SQL _duel_games 와 같은 목록 · 순서) */
+const SEND_GAMES = Object.keys(DUEL_GAMES).filter((id) => !DUEL_GAMES[id].old);
 /** 한 사람이 보낼 수 있는 진행 중 도전장 수 (SQL duel_create 와 같다) */
 export const DUEL_MAX_SENT = 5;
 
@@ -293,7 +296,7 @@ export function openDuelDialog(opts = {}) {
     seg.className = 'duel-seg';
     let game = '';
     let to = '';
-    const gameBtns = Object.keys(DUEL_GAMES).map((id) => {
+    const gameBtns = SEND_GAMES.map((id) => {
       const b = Object.assign(document.createElement('button'), { type: 'button', textContent: `${DUEL_GAMES[id].emoji} ${duelGameName(id)}` });
       b.setAttribute('aria-pressed', 'false');
       b.addEventListener('click', () => { game = id; gameBtns.forEach((x) => x.setAttribute('aria-pressed', String(x === b))); sync(); });
@@ -341,7 +344,7 @@ export function openDuelDialog(opts = {}) {
       all = list.filter((u) => u && typeof u.id === 'string').map((u) => ({ id: u.id, nickname: String(u.nickname ?? ''), recent: u.recent === true }));
       draw();
       if (open && !opts.isAdmin) gameBtns.forEach((b, i) => {
-        const id = Object.keys(DUEL_GAMES)[i];
+        const id = SEND_GAMES[i];
         if (open[id] !== false) return;
         b.disabled = true;
         // 열림 여부를 받기 전에 골라 둔 닫힌 게임은 푼다
@@ -398,7 +401,7 @@ export async function mountDuel(slot, opts = {}) {
   if (!ok()) return;
   for (const s of [slot, noticeSlot]) s?.querySelectorAll(':scope > [data-duel]').forEach((x) => x.remove());
   const canOpen = (id) => !!user?.isAdmin || !open || open[id] !== false;
-  const canSend = Object.keys(DUEL_GAMES).some(canOpen);
+  const canSend = SEND_GAMES.some(canOpen);
   const has = (k) => Array.isArray(list?.[k]) && list[k].length > 0;
   // 보낼 게임도 없고 보여 줄 도전장도 없으면 카드를 두지 않는다
   const card = !canSend && !has('received') && !has('sent') && !has('recent') ? null : duelCard(list, {
