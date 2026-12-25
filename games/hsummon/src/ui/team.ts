@@ -59,8 +59,10 @@ function detail(u: number, tab = dTab): void {
       ${canUp ? `<div class="promo${atCap ? '' : ' wait'}"><div class="pv"><img alt="" src="${faceOf(ch.c, ch.st)}" /><i class="arr"></i><img class="nx" alt="" src="${faceOf(ch.c, ch.st + 1)}" /><span class="stg">${'★'.repeat(ch.st + 1)}</span></div>
           <ul class="needs"><li class="${atCap ? 'ok' : ''}"><i class="chk${atCap ? ' on' : ''}"></i>Lv.${cap}</li><li class="${feeds.length ? 'ok' : ''}"><i class="chk${feeds.length ? ' on' : ''}"></i>${need} 1명 <small>(${feeds.length}명 있음)</small></li></ul>
           <button class="btn${fuseOk ? ' gold' : ''} big" id="fuse" type="button"${fuseOk ? '' : ' disabled'}>${ic('promote')}진급 ${cur('gold', (ch.st + 1) * K.fuseGold)}</button></div>`
-        : canTrans(ch) ? `<div class="promo"><ul class="needs"><li class="${trFeeds.length ? 'ok' : ''}"><i class="chk${trFeeds.length ? ' on' : ''}"></i>같은 4단계 캐릭터 1명 <small>(${trFeeds.length}명 있음)</small></li></ul>
-          <button class="btn${trFeeds.length ? ' gold' : ''} big" id="trans" type="button"${trFeeds.length ? '' : ' disabled'}>${ic('promote')}초월 +${ch.tr + 1} ${cur('gold', K.trGold)}</button></div>` : atCap ? '<p class="rule soft">끝까지 키웠어요</p>' : ''}`;
+        : canTrans(ch) ? `<div class="promo"><ul class="needs"><li class="${trFeeds.length ? 'ok' : ''}"><i class="chk${trFeeds.length ? ' on' : ''}"></i>같은 4단계 캐릭터 1명 <small>(${trFeeds.length}명 있음)</small></li>
+            <li class="${s.ess >= K.trEss ? 'ok' : ''}"><i class="chk${s.ess >= K.trEss ? ' on' : ''}"></i>또는 원소 정수 ${K.trEss}개 <small>(${s.ess}개 있음 · 지옥 난이도)</small></li></ul>
+          <button class="btn${trFeeds.length ? ' gold' : ''} big" id="trans" type="button"${trFeeds.length ? '' : ' disabled'}>${ic('promote')}초월 +${ch.tr + 1} ${cur('gold', K.trGold)}</button>
+          ${s.ess >= K.trEss || s.xstars.some((x) => x > 0) ? `<button class="btn${s.ess >= K.trEss ? ' gold' : ''} big" id="transE" type="button"${s.ess >= K.trEss ? '' : ' disabled'}>정수로 초월 ${cur('ess', K.trEss)} ${cur('gold', K.trGold)}</button>` : ''}</div>` : atCap ? '<p class="rule soft">끝까지 키웠어요</p>' : ''}`;
   } else if (tab === 'gear') {
     const slots = [0, 1, 2].map((i) => { const g = ch.g[i] ? gearOf(s, ch.g[i]) : undefined; return g ? gearCard(g).replace('<button', `<button data-slot="${i}"`) : `<button class="cc empty gslot" type="button" data-slot="${i}" aria-label="${SLOT_NAME[i]} 비어 있음"><span class="pic"><img alt="" src="${icon(SLOT_IC[i])}" /></span><span class="nm">${SLOT_NAME[i]}</span></button>`; }).join('');
     body = gOpen ? `<div class="cards three3">${slots}</div><button class="btn big" id="autoEq" type="button">${ic('reco')}자동 장착</button>` : `<p class="locknote"><img class="lockic" alt="잠김" src="${icon('lock')}" />1-${K.gearOpen} 클리어 뒤 열려요</p>`;
@@ -82,6 +84,10 @@ function detail(u: number, tab = dTab): void {
   on('#lv10', () => void lv(10));
   on('#fuse', () => material(ch, feeds, 'fuse'));
   on('#trans', () => material(ch, trFeeds, 'trans'));
+  on('#transE', async () => {
+    const r = await call('trans', [u, 0]);
+    if (r) { flash('gold'); G.d.sfx('awaken'); showToast('초월 +' + r.out.tr + '!', 2200); detail(u); confetti('jackpot'); }
+  });
   on('#autoEq', async () => { const r = await call('autoEquip', [u]); if (r) { if (r.out.changed) G.d.sfx('equip'); showToast(r.out.changed ? '더 좋은 장비로 바꿨어요' : '이미 가장 좋은 장비예요'); detail(u); } });
   for (const b of p.querySelectorAll<HTMLElement>('[data-slot]')) b.onclick = () => gearPick(u, Number(b.dataset.slot));
   on('#teamBtn', () => {

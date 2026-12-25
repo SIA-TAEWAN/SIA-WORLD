@@ -799,3 +799,18 @@ body .sia-rank .wk .left { background: var(--t-reward); border: 1.5px solid var(
 
 /* 전투 중에는 가려진 메뉴 화면의 움직임을 멈춘다 (보이지 않는 것을 그리지 않는다) */
 body.infight #view *, body.infight #tabs * { animation-play-state: paused !important; }
+
+/* ── 새 지역 (8 … 10) · 지옥 난이도 ── */
+:root { --hell: #4a2a8c; --t-hell: #e4dcf7; --hellstar: #c9a6ff; }
+.rule.hardrule.hellrule { background: var(--t-hell); border-color: var(--hell); } .rule.hardrule.hellrule b { background: var(--hell); }
+.rule .essn { display: inline-flex; margin-left: 8px; vertical-align: middle; font-weight: 700; } .rule .essn .cv img { width: 18px; height: 18px; }
+.stage.hard.hell { background: linear-gradient(var(--raised), var(--t-hell)); border-color: var(--hell); }
+.stage.hard.hell.boss { background: linear-gradient(var(--t-hell), var(--t-danger)); } .stage.hard.hell.boss em { background: var(--hell); }
+.stage.hard.hell.next { border-color: var(--gold); }
+.stage.hard.hell.off, .stage.hard.hell.boss.off { background: var(--off); border-color: var(--mute); }
+.rb-s .x i { color: var(--hellstar); }
+.rb-s.two > span { line-height: 1.22; }
+.hardtag.helltag { background: var(--hell); }
+.sb.sb-enrage { background: #c8323c; }
+.amb.bubble i { width: 9px; height: 9px; background: rgba(190, 235, 255, .25); border: 1.5px solid rgba(210, 242, 255, .8); animation-name: ambrise; top: auto; bottom: -12px; }
+.amb.shard i { width: 6px; height: 10px; border-radius: 1px; background: #d9c8ff; box-shadow: 0 0 6px 2px rgba(190, 160, 255, .7); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); animation-name: ambtwinkle; }

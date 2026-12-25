@@ -24,15 +24,15 @@ const err = (f: () => unknown): string => { try { f(); } catch (e) { if (e insta
 const team = (lv: number, st = 1): Spec[] => [{ c: 'k_earth', st, lv }, { c: 'k_fire', st, lv }, { c: 'k_water', st, lv }, { c: 'm_imp', st: Math.min(3, st), lv }];
 
 describe('데이터', () => {
-  it('캐릭터 41종 · 장비 24종 · 원소마다 기사 1 · 보스 1', () => {
-    expect(CHARS.length).toBe(41);
-    expect(MOBS.length).toBe(21);
+  it('캐릭터 53종 · 장비 24종 · 원소마다 기사 1 · 몬스터 3', () => {
+    expect(CHARS.length).toBe(53);
+    expect(MOBS.length).toBe(30);
     expect(GEARS.length).toBe(24);
-    expect(new Set(CHARS.map((c) => c.id)).size).toBe(41);
+    expect(new Set(CHARS.map((c) => c.id)).size).toBe(53);
     for (const e of ELEMS) {
       expect(CHARS.filter((c) => c.elem === e && c.kind === 'knight').length).toBe(1);
-      expect(CHARS.filter((c) => c.elem === e && c.kind === 'boss').length).toBe(1);
-      expect(CHARS.filter((c) => c.elem === e && c.kind === 'mob').length).toBe(e === 'fire' ? 3 : 2);
+      expect(CHARS.filter((c) => c.elem === e && c.kind === 'boss').length).toBe(e === 'water' || e === 'nature' || e === 'dark' ? 2 : 1);
+      expect(CHARS.filter((c) => c.elem === e && c.kind === 'mob').length).toBe(3);
     }
     for (const slot of [0, 1, 2]) expect(GEARS.filter((g) => g.slot === slot).map((g) => g.grade).sort().join('')).toBe('00011122');
   });
@@ -57,7 +57,7 @@ describe('데이터', () => {
     expect(dowOf(mon)).toBe(1);
     expect(weekOf(mon)).toBe(weekOf(sun) + 1);
   });
-  it('스테이지 70개 · 탑 · 던전의 적이 만들어진다', () => {
+  it('스테이지 100개 · 탑 · 던전의 적이 만들어진다', () => {
     for (let i = 0; i < STAGES; i++) { const f = stageFight(i); expect(f.waves.length).toBeGreaterThanOrEqual(2); for (const w of f.waves) { expect(w.length).toBeGreaterThan(0); expect(w.length).toBeLessThanOrEqual(4); } }
     expect(stageFight(9).waves[1][0].c).toBe('b_slime');
     expect(towerFight(10).rule).toBe('hard');
@@ -324,8 +324,8 @@ describe('밸런스 숫자', () => {
     expect(lvCost(80)).toEqual({ gold: 24000, exp: 480 });
   });
   it('스테이지의 적은 지역마다 세지고, 탑 · 던전의 적은 그대로', () => {
-    expect(K.rHp.length).toBe(7);
-    expect(K.rAtk.length).toBe(7);
+    expect(K.rHp.length).toBe(10);
+    expect(K.rAtk.length).toBe(10);
     const foe = (id: number) => stageFight(id).waves[0].find((x) => x)!;
     expect([foe(0).hpM, foe(0).atkM]).toEqual([60, 105]);
     expect([foe(60).hpM, foe(60).atkM]).toEqual([190, 460]);
