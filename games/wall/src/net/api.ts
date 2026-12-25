@@ -8,6 +8,7 @@ import { TURN_MS } from '../../../../supabase/functions/_shared/wall/rules.ts';
 import { aiRng, decide } from '../../../../supabase/functions/_shared/wall/ai.ts';
 import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
 import { MISSIONS, type MissionStats } from '../../../../supabase/functions/_shared/wall/missions.ts';
+import { REPLAY_LIST_MAX, REPLAY_TOP_MIN_PLIES, cleanGame, cleanLists, type ReplayGame, type ReplayLists } from '../replay';
 import { worldSupabase } from './world';
 
 const loc = typeof location === 'undefined' ? null : location;
@@ -34,6 +35,13 @@ export interface Api {
   ping(id: string): Promise<void>;
   /** 오늘의 미션 + 내 진행 (mission_today('wall'), 20261207085547_puzzle_missions_cleanup.sql) */
   missions(): Promise<MissionView>;
+  /**
+   * 다시 볼 판 목록 — 요약만: 내 끝난 판 최근 10개 + 고수 대국 최근 10개 (wall_replay_list, 20261225053102_wall_replay.sql).
+   * 읽기만 한다 (판 · 전적 · 해피코인 · 미션을 건드리지 않는다). 테스트 모드는 이 기기 메모리에 남은 내 끝난 판 (고수 대국 = 그 가운데 1:1 판)
+   */
+  replays(): Promise<ReplayLists>;
+  /** 다시 볼 판 하나 (wall_replay_get): 내 끝난 판이거나 지금 고수 대국 목록에 있는 판만. 아니면 ApiError('no game'). 읽기만 한다 */
+  replay(id: string): Promise<ReplayGame>;
 }
 
 /** 기록 결과(record.missions[나])의 오늘 미션 — 이 판이 미션에 들어가지 않았으면 null */
@@ -50,6 +58,23 @@ const leaving = new Map<string, Promise<void>>();
 export function createSupabaseApi(sb: SupabaseClient, me: string): Api {
   let offset = 0;
   const channels = new Map<string, ReturnType<SupabaseClient['channel']>>();
+  /** 읽기 전용 SQL 함수 하나 (다시 보기). 함수가 거절한 까닭('no game' · 'need login')은 ApiError, 그 밖은 연결 문제 */
+  const read = async (fn: string, args?: Record<string, unknown>): Promise<unknown> => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), FN_TIMEOUT_MS);
+    let res: { data: unknown; error: { code?: string; message?: string } | null };
+    try {
+      res = await sb.rpc(fn, args).abortSignal(ctrl.signal);
+    } catch {
+      throw new Error('network');
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!res.error) return res.data;
+    // P0001 = 함수가 raise 한 것
+    const m = res.error.code === 'P0001' ? /^[a-z][a-z ]+$/.exec(res.error.message ?? '') : null;
+    throw m ? new ApiError(m[0]) : new Error('network');
+  };
   return {
     local: false,
     me,
@@ -88,6 +113,16 @@ export function createSupabaseApi(sb: SupabaseClient, me: string): Api {
       const m = error ? null : normalizeMissions(MISSIONS, data);
       if (!m) throw new Error('bad missions');
       return m;
+    },
+    async replays() {
+      const lists = cleanLists(await read('wall_replay_list'));
+      if (!lists) throw new Error('network');
+      return lists;
+    },
+    async replay(id) {
+      const g = cleanGame(await read('wall_replay_get', { p_id: id }));
+      if (!g) throw new Error('network');
+      return g;
     },
     async act(action, args = {}) {
       const ctrl = new AbortController();
@@ -160,6 +195,9 @@ export function createLocalApi(name: string, keep: MissionKeep = browserKeep()):
     return view;
   });
   const bot = params.get('bot') === '1';
+  /** 내가 둔 끝난 판 (다시 보기 목록 · 판 하나 읽기) */
+  const doneMine = (r: Row) => r.status === 'done' && !!r.state && (r.host === 'local' || r.guest === 'local');
+  const nick = (u: string | null) => (u === 'local' ? name : u === 'bot' ? '봇 친구' : null);
   /** ?lag=<ms>: 서버 왕복 시간 흉내 (기본 60ms) — 느린 연결에서 화면 반응을 시험 */
   const lag = Math.min(5000, Math.max(0, Number(params.get('lag') ?? 60) || 0));
   return {
@@ -171,6 +209,30 @@ export function createLocalApi(name: string, keep: MissionKeep = browserKeep()):
     async missions() {
       const m = loadMis();
       return missionView(MISSIONS, m.day, m.stats, m.done, m.bonus, m.coins, 0, []);
+    },
+    // 다시 보기: 이 기기 메모리에 남아 있는 내 끝난 판 (새로 고치면 사라진다). 서버의 wall_replay_list · wall_replay_get 과 같은 모양이고 읽기만 한다.
+    // 고수 대국: 여기서는 랭킹에 나 혼자뿐이라 내 1:1 판(?bot=1 의 봇 상대)이 그대로 고수 대국이다 (서버와 같이 6수 미만은 뺀다)
+    async replays() {
+      await new Promise((r) => setTimeout(r, lag));
+      const done = [...store.rows.values()].filter(doneMine).sort((a, b) => (b.done_at ?? 0) - (a.done_at ?? 0));
+      const base = (r: Row) => ({ id: r.id, at: r.done_at, winner: r.state?.result?.winner ?? null, plies: r.state?.log.length ?? 0, rules: r.state?.rules ?? 0 });
+      const mine = done.slice(0, REPLAY_LIST_MAX).map((r) => ({
+        ...base(r), kind: r.kind, level: r.level, opp: nick(r.host === 'local' ? r.guest : r.host), seat: r.host === 'local' ? 0 : 1,
+      }));
+      const top = done.filter((r) => r.kind === 'pvp' && !!r.guest && (r.state?.log.length ?? 0) >= REPLAY_TOP_MIN_PLIES).slice(0, REPLAY_LIST_MAX)
+        .map((r) => ({ ...base(r), names: [nick(r.host), nick(r.guest)] }));
+      const lists = cleanLists(JSON.parse(JSON.stringify({ mine, top })));
+      if (!lists) throw new Error('network');
+      return lists;
+    },
+    async replay(id) {
+      await new Promise((r) => setTimeout(r, lag));
+      const r = store.rows.get(id);
+      const g = r && doneMine(r) ? cleanGame(JSON.parse(JSON.stringify({
+        id: r.id, kind: r.kind, level: r.level, me: r.host === 'local' ? 0 : 1, names: [nick(r.host), nick(r.guest)], state: r.state,
+      }))) : null;
+      if (!g) throw new ApiError('no game');
+      return g;
     },
     async act(action, args = {}) {
       await new Promise((r) => setTimeout(r, lag));
