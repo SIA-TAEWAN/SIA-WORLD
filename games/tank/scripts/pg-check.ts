@@ -145,6 +145,9 @@ async function openDecided(a: string, b: string, botSeed: number): Promise<{ roo
     const g = await openGame(a, b);
     const play = playRoom(g.room, botSeed);
     if (play.match.over && (play.match.winner === 0 || play.match.winner === 1)) return { ...g, play };
+    // 버리는 판은 흔적 없이 지운다 (열린 판 · 방이 남으면 뒤 검사의 정산이 그 판까지 훑는다)
+    await db.query('delete from public.tank_matches where id = $1', [g.match.id]);
+    await db.query('delete from public.rooms where id = $1', [g.room.id]);
   }
   throw new Error('승패가 갈린 봇 판이 나오지 않는다');
 }

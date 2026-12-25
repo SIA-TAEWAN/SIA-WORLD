@@ -144,8 +144,12 @@ async function start() {
     setProfile(await profileTask);
     profileOk = true;
     // 올린 판마다 서버가 돌려준 새 프로필은 api.onProfile(setProfile)로 들어온다 — 그래서 읽은 프로필을 먼저 넣고 보낸다
-    const sent = api ? await api.resend().catch(() => 0) : 0;
-    if (sent > 0) toast(`지난번에 올리지 못한 결과 ${sent}판을 올렸어요`, 3200);
+    // 첫 화면은 기다리지 않는다 (보관한 판마다 왕복 한 번). 올린 판이 있으면 미션 카드도 다시 읽는다
+    void api?.resend().catch(() => 0).then((sent) => {
+      if (sent <= 0) return;
+      toast(`지난번에 올리지 못한 결과 ${sent}판을 올렸어요`, 3200);
+      loadMissions();
+    });
   } catch {
     toast('서버에 연결하지 못했어요. 지금은 기록되지 않아요', 3600);
   }
