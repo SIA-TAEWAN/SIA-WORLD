@@ -3,7 +3,7 @@ import rankingDialog from '../../../shared/ranking-dialog.js?raw';
 import { Battle, autoPlay, replay } from '../../../supabase/functions/_shared/hsummon/battle.ts';
 import { BOSSES, CHAR, CHARS, ELEMS, GEARS, K, MOBS, STAGES, dayOf, dgFight, dowOf, edge, stageFight, statsOf, towerFight, weekOf, type Spec } from '../../../supabase/functions/_shared/hsummon/data.ts';
 import { Rng } from '../../../supabase/functions/_shared/hsummon/rng.ts';
-import { ACH, RuleError, cleanState, dexCount, newState, runAction, sweepMax, type ActionId, type HsState } from '../../../supabase/functions/_shared/hsummon/rules.ts';
+import { ACH, RuleError, cleanState, dexCount, lvCost, newState, runAction, sweepMax, type ActionId, type HsState } from '../../../supabase/functions/_shared/hsummon/rules.ts';
 
 const T0 = Date.UTC(2026, 11, 24, 3, 0, 0); // 목요일 정오(한국)
 const DAY = 86_400_000;
@@ -313,5 +313,37 @@ describe('동작', () => {
     const m = /HSUMMON_NAMES = (\{[^\n]*\})/.exec(rankingDialog as string);
     expect(m).toBeTruthy();
     expect(JSON.parse(m![1])).toEqual(Object.fromEntries(CHARS.map((c) => [c.id, c.name])));
+  });
+});
+
+describe('밸런스 숫자', () => {
+  it('레벨업 값은 구간(20 · 40 · 60 · 80)마다 1 · 2 · 4 · 6배', () => {
+    expect(lvCost(20)).toEqual({ gold: 1000, exp: 20 });
+    expect(lvCost(21)).toEqual({ gold: 2100, exp: 42 });
+    expect(lvCost(41)).toEqual({ gold: 8200, exp: 164 });
+    expect(lvCost(80)).toEqual({ gold: 24000, exp: 480 });
+  });
+  it('스테이지의 적은 지역마다 세지고, 탑 · 던전의 적은 그대로', () => {
+    expect(K.rHp.length).toBe(7);
+    expect(K.rAtk.length).toBe(7);
+    const foe = (id: number) => stageFight(id).waves[0].find((x) => x)!;
+    expect([foe(0).hpM, foe(0).atkM]).toEqual([60, 105]);
+    expect([foe(60).hpM, foe(60).atkM]).toEqual([190, 460]);
+    const boss = stageFight(69).waves.flat().find((x) => x && x.boss)!;
+    expect([boss.hpM, boss.atkM]).toEqual([Math.floor((190 * K.bossHp) / 100), Math.floor((460 * K.bossAtk) / 100)]);
+    expect(towerFight(1).waves[0].find((x) => x && !x.boss)!.hpM).toBe(K.eHp);
+    expect(dgFight(0, 1).waves[0].find((x) => x && !x.boss)!.atkM).toBe(K.eAtk);
+    for (let r = 1; r < 7; r++) { expect(K.rHp[r]).toBeGreaterThanOrEqual(K.rHp[r - 1]); expect(K.rAtk[r]).toBeGreaterThanOrEqual(K.rAtk[r - 1]); }
+  });
+  it('권장 레벨에 맞게 키운 팀은 지역 보스를 자동 전투로 이긴다', () => {
+    const gear: [string, number][] = [['w_r1', 0], ['a_r1', 0], ['x_r1', 0]];
+    for (let r = 1; r <= 7; r++) {
+      const lv = r * 10, st = Math.min(4, Math.ceil(lv / 20));
+      const my: Spec[] = ['k_earth', 'k_fire', 'k_water', 'k_lightning'].map((c) => ({ c, st, lv, gear: r >= 2 ? gear : [] }));
+      const f = stageFight(r * 10 - 1);
+      let win = 0;
+      for (let i = 0; i < 5; i++) if (autoPlay(my, f.waves, 100 + i, { rule: f.rule }).result.win) win++;
+      expect(win).toBeGreaterThanOrEqual(4);
+    }
   });
 });

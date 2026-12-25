@@ -2,7 +2,7 @@
  * 해피소환사의 모든 숫자 · 캐릭터 41종 · 장비 24종 · 스테이지 (games/hsummon/PRD.md). 화면과 서버(hsummon-action)가 같은 파일을 쓴다.
  * 같은 상태 · 같은 입력이 다른 결과를 내게 바뀌면 HS_RULES 를 올린다 (진행 중이던 전투는 '옛 규칙'으로 버려진다).
  */
-export const HS_RULES = 1;
+export const HS_RULES = 2;
 
 export type Elem = 'fire' | 'water' | 'wind' | 'earth' | 'lightning' | 'nature' | 'poison' | 'gravity' | 'light' | 'dark';
 export const ELEMS: Elem[] = ['fire', 'water', 'wind', 'earth', 'lightning', 'nature', 'poison', 'gravity', 'light', 'dark'];
@@ -251,14 +251,20 @@ export const K = {
   /** 턴: 속도 100 이 한 바퀴(10틱)에 한 번. 30턴이 지나면 패배, 15턴 안이면 별 */
   ready: 1000, roundTicks: 10, limit: 30, fastRounds: 15,
   gaugeHit: 25, gaugeHurt: 10, skillCd: 3, poisonCap: 5, poisonTurns: 3, slowPct: 30, atkdnPct: 20, burnPct: 30,
-  /** 적 능력치 배율(%) · 보스 체력 · 중간 대장 */
+  /** 적 능력치 배율(%) — 탑 · 일일 던전 · 보스 체력 · 중간 대장 */
   eHp: 70, eAtk: 105, bossHp: 165, bossAtk: 110, bigHp: 200, bigAtk: 115,
+  /**
+   * 스테이지의 적 능력치 배율(%), 지역 1 … 7. 권장 레벨의 팀(레벨에 맞는 단계 · 장비)이 이기고 한 단계 아래 팀은 막히게 맞춘 값이다.
+   * 1지역은 첫날 보스에서 30턴을 넘겨 지지 않도록 체력을 조금 낮췄다. 바꾼 뒤에는 scripts/sim.ts 로 권장 레벨의 승률을 본다.
+   */
+  rHp: [60, 70, 95, 110, 120, 150, 190], rAtk: [105, 130, 190, 250, 280, 380, 460],
   // ── 뽑기 ──
   pullC: 30, pullG: 20, pityC: 50, pityG: 40,
   /** 캐릭터: 10000 중 보스 300 · 기사 1700 · 몬스터 8000. 장비: 전설 500 · 희귀 2500 · 일반 7000 */
   rateBoss: 300, rateKnight: 1700, rateGL: 500, rateGR: 2500,
   // ── 성장 ──
-  lvGold: 50, fuseGold: 5000, trGold: 30000, stoneGold: 2000,
+  /** 레벨업 값: 골드 = 레벨 × lvGold × 구간 배율, 물약 = 레벨 × 구간 배율. 구간은 레벨 상한(20 · 40 · 60 · 80)과 같다 */
+  lvGold: 50, lvBand: [1, 2, 4, 6], fuseGold: 5000, trGold: 30000, stoneGold: 2000,
   sellGold: [500, 3000, 10000], sellExp: [10, 40, 100],
   // ── 스테이지 보상 ──
   firstDia: 20, firstBossDia: 50, starDia: 10, dropPct: 10,
@@ -266,7 +272,7 @@ export const K = {
   dgDay: 2, dgTiers: 10, towerOpen: 20, dgOpen: 10, gearOpen: 5,
   // ── 도감 · 미션 ──
   dexDia: 10, dexBonus: 2,
-  dmDia: 3, dmAll: 5, wmDia: 25, wmTickets: 2, dmXp: 10, wmXp: 50, passXp: 70, passLv: 30,
+  dmDia: 3, dmAll: 5, wmDia: 25, wmTickets: 2, dmXp: 10, wmXp: 50, passXp: 55, passLv: 30,
   mailDays: 30, newbieDays: 14,
   // ── 상점 (해피코인) ──
   diaPacks: [[30, 30], [100, 110], [300, 345], [500, 600]] as [number, number][],
@@ -287,7 +293,7 @@ export const REGIONS: Region[] = [
   { name: '천공의 성', mobs: ['m_armor', 'm_doll', 'm_crow'], boss: 'b_sky', story: '모든 것을 조종한 천공의 군주와의 마지막 싸움.' },
 ];
 export const STAGES = 70;
-/** 스테이지 번호 0 … 69 → 지역(1 … 7) · 순서(1 … 10) · 권장 레벨 */
+/** 스테이지 번호 0 … 69 → 지역(1 … 7) · 순서(1 … 10) · 권장 레벨 (적의 레벨이기도 하다. 적의 세기는 K.rHp · K.rAtk 가 지역마다 더한다) */
 export const stageRegion = (id: number): number => Math.floor(id / 10) + 1;
 export const stageNo = (id: number): number => (id % 10) + 1;
 export const stageLevel = (id: number): number => id + 1;
@@ -345,8 +351,8 @@ export const powerOf = (s: Spec): number => { const t = statsOf(s); return Math.
 const FRONT_ORDER: Role[] = ['tank', 'melee', 'fast', 'control', 'support', 'ranged'];
 export const frontRank = (id: string): number => FRONT_ORDER.indexOf(CHAR[id].role);
 const line = (list: Spec[]): Spec[] => list.slice().sort((a, b) => (a.boss ? -1 : 0) - (b.boss ? -1 : 0) || frontRank(a.c) - frontRank(b.c));
-const mob = (c: string, lv: number, st = 1): Spec => ({ c, st, lv, hpM: K.eHp, atkM: K.eAtk });
-const boss = (c: string, lv: number): Spec => ({ c, st: 1, lv, hpM: Math.floor((K.eHp * K.bossHp) / 100), atkM: Math.floor((K.eAtk * K.bossAtk) / 100), boss: true });
+const foe = (c: string, lv: number, st = 1, hp: number = K.eHp, atk: number = K.eAtk): Spec => ({ c, st, lv, hpM: hp, atkM: atk });
+const boss = (c: string, lv: number, hp: number = K.eHp, atk: number = K.eAtk): Spec => ({ c, st: 1, lv, hpM: Math.floor((hp * K.bossHp) / 100), atkM: Math.floor((atk * K.bossAtk) / 100), boss: true });
 
 /** 전투의 규칙 (탑 10층마다 하나) */
 export type Rule = '' | 'hard' | 'swift' | 'rage' | 'time' | 'dry';
@@ -367,9 +373,12 @@ export function stageFight(id: number): Fight {
   const prev = r > 1 ? REGIONS[r - 2].mobs : own;
   const pick = (i: number): string => own[(n + i) % 3];
   const st = r >= 5 ? 2 : 1;
-  if (n === 10) return { boss: true, rule: '', waves: [line([mob(pick(0), lv, st), mob(pick(1), lv, st), mob(pick(2), lv, st)]), line([boss(REGIONS[r - 1].boss, lv), mob(pick(1), lv, st), mob(pick(2), lv, st)])] };
+  // 이 지역의 적 배율 (K.rHp · K.rAtk)
+  const eh = K.rHp[r - 1], ea = K.rAtk[r - 1];
+  const mob = (c: string, l: number, t: number): Spec => foe(c, l, t, eh, ea);
+  if (n === 10) return { boss: true, rule: '', waves: [line([mob(pick(0), lv, st), mob(pick(1), lv, st), mob(pick(2), lv, st)]), line([boss(REGIONS[r - 1].boss, lv, eh, ea), mob(pick(1), lv, st), mob(pick(2), lv, st)])] };
   if (n === 5) {
-    const big: Spec = { ...mob(pick(0), lv, st), hpM: Math.floor((K.eHp * K.bigHp) / 100), atkM: Math.floor((K.eAtk * K.bigAtk) / 100), big: true };
+    const big: Spec = { ...mob(pick(0), lv, st), hpM: Math.floor((eh * K.bigHp) / 100), atkM: Math.floor((ea * K.bigAtk) / 100), big: true };
     return { boss: false, rule: '', waves: [line([mob(pick(1), lv, st), mob(pick(2), lv, st), mob(pick(0), lv, st)]), line([big, mob(pick(1), lv, st), mob(pick(2), lv, st)])] };
   }
   if (n < 5) {
@@ -390,7 +399,7 @@ export const towerBoss = (f: number): string => BOSSES[(f / 5 - 1) % BOSSES.leng
 export function towerFight(f: number): Fight {
   const lv = towerLevel(f);
   const st = f >= 40 ? 3 : f >= 15 ? 2 : 1;
-  const m = (i: number): Spec => mob(MOBS[(f * 7 + i * 3) % MOBS.length], lv, st);
+  const m = (i: number): Spec => foe(MOBS[(f * 7 + i * 3) % MOBS.length], lv, st);
   const rule = towerRule(f);
   if (f % 5 === 0) return { boss: true, rule, waves: withRule([line([m(0), m(1), m(2)]), line([boss(towerBoss(f), lv), m(3), m(4)])], rule) };
   return { boss: false, rule, waves: withRule([line([m(0), m(1), m(2)]), line([m(3), m(4), m(5), m(6)])], rule) };
@@ -405,7 +414,7 @@ export const dgLevel = (tier: number): number => tier * 8;
 export function dgFight(kind: number, tier: number): Fight {
   const lv = dgLevel(tier);
   const st = tier >= 8 ? 3 : tier >= 4 ? 2 : 1;
-  const m = (i: number): Spec => mob(MOBS[(kind * 5 + tier * 3 + i * 4) % MOBS.length], lv, st);
+  const m = (i: number): Spec => foe(MOBS[(kind * 5 + tier * 3 + i * 4) % MOBS.length], lv, st);
   return { boss: true, rule: '', waves: [line([m(0), m(1), m(2), m(3)]), line([boss(DG[kind].boss, lv), m(4), m(5)])] };
 }
 

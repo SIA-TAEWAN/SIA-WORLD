@@ -183,8 +183,10 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg', id: number, tier: numbe
   $('#bName').textContent = title;
   // 그림을 불러오는 동안: 그 전투의 배경을 먼저 깔고, 버튼은 눌리지 않게 · 차례와 아군 줄은 바로 보이게
   $('#stage').style.backgroundImage = `url("${bgOf(kind, id).far}")`;
+  $('#stage').classList.add('loading');
   buttons(b, null); hud(b, title);
   await view.begin(b, bgOf(kind, id), [...run.my.filter((x): x is NonNullable<typeof x> => !!x), ...f.waves.flat()]);
+  $('#stage').classList.remove('loading');
   ambient($('#stage'), kind === 'stage' ? region : kind === 'tower' ? 7 : 0);
   if (f.rule) showToast(RULE_NOTE[f.rule], 2600);
   const inputs: [number, number][] = [];
