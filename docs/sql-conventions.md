@@ -49,6 +49,7 @@ Each game's own latest-migration map is in its `games/<folder>/CLAUDE.md`.
 - **Rankings leave admins out** (`20261210133708_ranking_no_admin.sql`, check `scripts/pg-ranking-no-admin.ts`): ranking views / functions join `public.rank_profiles` (= `profiles` where not `is_admin`, no client access) instead of `profiles`; tank boards read the views `tank_points_ranking` · `tank_target_ranking`; `_ach_firsts` gives admins 0. A new ranking joins `rank_profiles` too.
 - Admin rights are given only by SQL (`profiles.is_admin`); there is no RPC to give or take them (owner 2026-12-18). `admin_list_accounts()` also returns `is_admin`.
 - **A new table must reference `profiles(id)` or `auth.users(id)` with `on delete cascade`** — see 캐릭터 삭제 below.
+- `pvp_disputes` (`20261224234417_pvp_disputes.sql`, no client access): one row per player and game (`tank` · `war` · `volleyball`) counting matches that were not recorded because the two devices' reports disagreed. `_pvp_dispute_add(game, users, ref)` is called by the three report functions. Read it in the SQL editor to find players who keep voiding losses.
 
 ## PGlite checks
 
