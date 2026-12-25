@@ -44,7 +44,7 @@ Determinism (rule code runs on iPhone Safari, Chrome and Deno and must be bit-id
 - Rankings join `rank_profiles`. Tables reference `profiles(id)` / `auth.users(id)` with cascade.
 - Character select: `_check_character`, the id in `_character_games` / `CHARACTER_GAMES`, `_cat_progress_<game>` (`docs/client.md`).
 - Per-play 해피코인: `_grant_sia_coin`, a `_coin_min_sec` row (and `_coin_play_ok` for a run-based game), a `_weekend_games()` row (exception: 해피에이스 3D pays a per-play coin but is not in `_weekend_games()` — its results come from the device, `games/ace3d/CLAUDE.md`). Missions: `_mission_const` row + `_mission_add` call. A new reward table: `_ach_stats`, and `_mission_cleanup` for a mission table (`docs/economy.md`).
-- A game with a ranking: a row in `_ach_firsts` (the '전체랭킹 1위' achievement count; latest `20261223091817_ace3d.sql`) for the same representative board as `BOARDS`. Current state: `idle` and `hsummon` have a `BOARDS` entry but no `_ach_firsts` row — not decided whether that is intended; ask the owner before adding or relying on it.
+- A game with a ranking: a row in `_ach_firsts` (the '전체랭킹 1위' count behind the profile's 🥇 and the title-only achievements `first1` · `first3` · `first5` — no 해피코인; latest `20261225025137_lock_notice_firsts_disputes.sql`) for the same representative board as `BOARDS`. Every game with a `BOARDS` entry has its row (`idle` and `hsummon` were added 2026-12-25).
 - A PGlite check script for the migration (`docs/sql-conventions.md`).
 
 ## 4. Registration in shared files

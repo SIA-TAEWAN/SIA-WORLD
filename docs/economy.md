@@ -47,8 +47,9 @@ Latest: `20261224234105_sec_coin_lock.sql`. Checks: `node --experimental-strip-t
   - `weekend_event` does not grant (returns `locked`; paid on a later call in the same weekend once unlocked),
   - `community_event_claim` raises 'reward locked',
   - invite rewards wait (below).
-- Per-play coins and missions of re-played games are not locked. The daily missions counted from device-reported stats — survival · defense (`_mission_add`) and fruit incl. 수박 팡 (`_fruit_mission_add`) — pay 0 while locked: the mission still counts as done and the result carries `locked: true` (no screen wording yet). Per-play coins of the games the server does not re-play **are** held back (`_grant_sia_coin`, above), and so are the ranking prizes (weekly leagues, daily 1st).
-- Wording: `rewardLockText` in `shared/attendance.js`.
+- Per-play coins and missions of re-played games are not locked. The daily missions counted from device-reported stats — survival · defense (`_mission_add`) and fruit incl. 수박 팡 (`_fruit_mission_add`) — pay 0 while locked: the mission still counts as done and the result carries `locked: true`; `mission_today` and `fruit_missions()` carry the same flag for the home card (`20261225025137_lock_notice_firsts_disputes.sql`). Per-play coins of the games the server does not re-play **are** held back (`_grant_sia_coin`, above), and so are the ranking prizes (weekly leagues, daily 1st).
+- Wording: `rewardLockText` in `shared/attendance.js` (attendance · weekend · invite cards).
+- **What the player is told** (`20261225025137_lock_notice_firsts_disputes.sql`, check `scripts/pg-lock-notice.ts`): `my_reward_lock()` (read-only, `auth.uid()` only, no argument) returns the caller's own `_reward_lock` value or null. The lobby reads it after attendance and shows `rewardLockNotice` (`shared/attendance.js`) in `#w-lock` inside the 🌟 해피코인 fold while locked: the unlock condition with progress, what is not paid meanwhile, and that the six games' plays don't count. The mission cards of survival · defense (`MISSION_LOCK_TEXT` in `shared/missions-ui.js`) and fruit (`games/fruit/src/ui/missions.ts`) show one line when the server says `locked`. dodge · ace3d · openvillage have no mission card, so only the lobby tells them. Keep the game list in `LOCK_SKIP_GAMES` (`shared/attendance.js`) equal to `_coin_unverified_games()`.
 - PGlite checks that sign users up should back-date `profiles.created_at` (see `scripts/pg-weekend-ach.ts`).
 
 ## Attendance and weekend event
@@ -81,7 +82,7 @@ Shared framework: `20261207085547_puzzle_missions_cleanup.sql`. Check: `node --e
   - `_mission_const(game)` — pool · stats · max-stats, generated from `supabase/functions/_shared/<game>/missions.ts`, which uses `_shared/missions.ts` `makeTable`;
   - `_missions_of(game, day)` — one easy / normal / hard per KST day by `_block_fnv('<game>-mission:<day>:<tier>')`;
   - `_mission_add(game, user, stats)` (latest `20261224234105_sec_coin_lock.sql`, as is `_fruit_mission_add`) — called only from that game's `*_finish_verified` (server-verified runs), wallet row locked first;
-  - `mission_today(game)` for the card.
+  - `mission_today(game)` for the card (latest `20261225025137_lock_notice_firsts_disputes.sql`: adds `locked` while the reward lock holds this game's mission coins).
 - Pay: 10 per mission + 20 when all three, max 50 a day per game. Mission coins of all games together stop at `_mission_day_cap()` = 150 a KST day (`_mission_day_left`; the mission still counts as done, the result carries `capped`).
 - Games whose stats come from the device pay half (`_mission_pay`): survival · defense 5 + 10, fruit 5 · 10 · 수박 팡 5.
 - Exceptions to "verified runs only": 시아서바이벌 `survival_finish` and 시아디펜스 `defense_finish` have no re-play and count only values their SQL already range-checks (owner 2026-12-08: all server-checked games get missions, casual anti-cheat).

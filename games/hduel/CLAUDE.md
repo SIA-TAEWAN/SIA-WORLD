@@ -55,7 +55,7 @@ Latest definition of each SQL object:
 | `_hduel_rules()`, columns `mastery` · `tower` · `hduel_runs.level`, `_hduel_json`, `hduel_people()`, `hduel_start(p_deck, p_opp, p_rules, p_target)`, `hduel_finish_verified` | `20261223110350_hduel_fun.sql` |
 | Shared `_mission_const`, `_weekend_games` (hduel rows) | `20261223080556_hduel.sql` — grep first, every new game redefines them |
 | Shared `_coin_min_sec` (hduel = 60) | `20261224234105_sec_coin_lock.sql` — same caveat |
-| Shared `_ach_firsts` | `20261223091817_ace3d.sql` — same caveat |
+| Shared `_ach_firsts` | `20261225025137_lock_notice_firsts_disputes.sql` — same caveat |
 
 ## Invariants and gotchas
 

@@ -65,7 +65,7 @@ node --experimental-strip-types scripts/novice.ts [map=1] [players=10] [novice|d
 | `_yokai_const` (rules 5, `maxScore[12]`) | `20261210112134_yokai_rules5.sql` |
 | Views `yokai_score_ranking` · `yokai_time_ranking`, RPCs `yokai_map_ranking` · `yokai_total_ranking` (admins left out) | `20261210133708_ranking_no_admin.sql` |
 | `_mission_const` (`yokai` row), `_weekend_games` (yokai = 27) | `20261223080556_hduel.sql` |
-| `_ach_firsts` (yokai row) | `20261223091817_ace3d.sql` |
+| `_ach_firsts` (yokai row) | `20261225025137_lock_notice_firsts_disputes.sql` |
 
 - `_yokai_const().maxScore`: the score is **clamped**, not rejected — keep each cap ≥ `sim.ts maxScore(map)`. Other consts: `NOTES.md`.
 - Deploy: `yokai-finish` is deployed by `.github/workflows/deploy.yml` (JWT check on).

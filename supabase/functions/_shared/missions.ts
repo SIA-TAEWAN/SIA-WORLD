@@ -103,6 +103,8 @@ export interface MissionView {
   newly: string[];
   /** 오늘 미션 코인 상한(MISSION_DAY_CAP)에 걸려 이번 보상을 다 받지 못했다 */
   capped?: boolean;
+  /** 새 계정 보상 잠금 동안이라 이 게임의 미션 코인이 0 이다 (서버가 판을 다시 돌리지 않는 게임만, SQL _mission_add · mission_today) */
+  locked?: boolean;
 }
 
 export function missionView<K extends string>(t: MissionTable<K>, day: string, stats: Partial<Record<K, number>>, done: readonly string[],
@@ -133,6 +135,7 @@ export function normalizeMissions<K extends string>(t: MissionTable<K>, d: unkno
     day: o.day, list, bonus: o.bonus === true, coins: num(o.coins), gained: num(o.gained),
     newly: Array.isArray(o.newly) ? o.newly.filter((v): v is string => typeof v === 'string') : [],
     ...(o.capped === true ? { capped: true } : {}),
+    ...(o.locked === true ? { locked: true } : {}),
   };
 }
 

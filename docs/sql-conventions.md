@@ -24,7 +24,8 @@ Shared functions that many game migrations redefine (as of 2026-12-24 — verify
 | Function | Latest definition |
 |---|---|
 | `_mission_const` · `_weekend_games` | `20261223080556_hduel.sql` |
-| `_ach_firsts` · `_reward_lock` | `20261223091817_ace3d.sql` |
+| `_reward_lock` | `20261223091817_ace3d.sql` |
+| `_ach_firsts` · `mission_today` · `fruit_missions` | `20261225025137_lock_notice_firsts_disputes.sql` |
 | `_coin_min_sec` · `_coin_unverified_games` · `_grant_sia_coin` · `_reward_lock_at` · `_league_week_end` · `_mission_add` · `_fruit_mission_add` · `_daily_top_settle` · `_league_settle` · `_pleague_settle` · `knights_pay` · `dodge_league_begin` | `20261224234105_sec_coin_lock.sql` |
 | `admin_reset_password` · `change_password` · `check_legacy` · `claim_legacy_records` | `20261224234103_sec_accounts.sql` |
 | `_pleague_games` · `_duel_games` | `20261224234106_sec_fruit_league.sql` |
@@ -54,7 +55,7 @@ Each game's own latest-migration map is in its `games/<folder>/CLAUDE.md`.
 - `admin_reset_password(user)` sets a random 10-character temporary password and returns it once (`20261224234103_sec_accounts.sql`; it used to set the login id). `change_password` refuses a new password equal to the login id (`'password is id'`). The legacy 시아탱크 password checks `check_legacy` (anon) / `claim_legacy_records` count wrong tries per hour in `legacy_pw_attempts` (helpers `_legacy_pw_fail` · `_legacy_pw_limited`, limits `_legacy_pw_max_client()` · `_legacy_pw_max_name()`): 10 per caller (`_legacy_pw_client()`: `cf-connecting-ip`, else the first `x-forwarded-for` address of `request.headers`, hashed with `_signup_ip_hash`; no address = one shared key) and 100 per legacy id, then answer `'limit'` / 0; a correct password is never counted. Check: `scripts/pg-sec-accounts.ts`.
 - Admin rights are given only by SQL (`profiles.is_admin`); there is no RPC to give or take them (owner 2026-12-18). `admin_list_accounts()` also returns `is_admin`.
 - **A new table must reference `profiles(id)` or `auth.users(id)` with `on delete cascade`** — see 캐릭터 삭제 below.
-- `pvp_disputes` (`20261224234417_pvp_disputes.sql`, no client access): one row per player and game (`tank` · `war` · `volleyball` · `siege`) counting matches that were not recorded because the two devices' reports disagreed. `_pvp_dispute_add(game, users, ref)` is called by the four report functions (`tank_match_report_verified` · `war_pvp_report_verified` · `volleyball_record_verified` · `siege_pvp_report_verified`). Read it in the SQL editor to find players who keep voiding losses.
+- `pvp_disputes` (`20261224234417_pvp_disputes.sql`, no client access): one row per player and game (`tank` · `war` · `volleyball` · `siege`) counting matches that were not recorded because the two devices' reports disagreed. `_pvp_dispute_add(game, users, ref)` is called by the four report functions (`tank_match_report_verified` · `war_pvp_report_verified` · `volleyball_record_verified` · `siege_pvp_report_verified`). Admins read it in the lobby (관리자 설정 → ⚖️ 기록되지 않은 대전) through the read-only `admin_pvp_disputes(p_limit)` (`20261225025137_lock_notice_firsts_disputes.sql`: `'not admin'` for anyone else, at most 50 rows of nickname · game · n · last time; check `scripts/pg-lock-notice.ts`), or in the SQL editor (which also shows `last_ref`).
 
 ## PGlite checks
 
@@ -64,7 +65,7 @@ Migrations are checked in a real Postgres (PGlite) by scripts, run from the repo
 node --experimental-strip-types scripts/pg-<topic>.ts <pglite folder>
 ```
 
-- Site-wide: `scripts/pg-*.ts` — admin-ops · ai-bankroll · auto-close · character-delete · coin-gift · coin-limits · community-event · duel · feed · invite · knights-coin · league · missions · nickname-words · puzzle-league · ranking-no-admin · require-open · reward-lock · sec-accounts · signup-guard · survival-defense-coin · weekend-ach, and the game ones kept at the root: ace3d · hduel · hsummon · idle · ov-fun.
+- Site-wide: `scripts/pg-*.ts` — admin-ops · ai-bankroll · auto-close · character-delete · coin-gift · coin-limits · community-event · duel · feed · invite · knights-coin · league · lock-notice · missions · nickname-words · puzzle-league · ranking-no-admin · require-open · reward-lock · sec-accounts · signup-guard · survival-defense-coin · weekend-ach, and the game ones kept at the root: ace3d · hduel · hsummon · idle · ov-fun.
 - Per game: `games/<folder>/scripts/pg-check.ts` (or `pg-action-check.ts` for the `*-action` games); how to run them is in that game's `CLAUDE.md`.
 - A check that signs users up should back-date `profiles.created_at`, or the new-account reward lock applies (`scripts/pg-weekend-ach.ts` shows how) — locked accounts get no attendance / event coins, no per-play coin of the games the server does not re-play, and no ranking prize.
 

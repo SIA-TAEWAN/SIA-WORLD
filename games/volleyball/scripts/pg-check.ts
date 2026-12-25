@@ -13,7 +13,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { play, playAi } from '../tests/play';
 import { decide, decideAi } from '../../../supabase/functions/_shared/volleyball/finish.ts';
-import { checkAiPart, type AiPart, type HostPart, type Part } from '../../../supabase/functions/_shared/volleyball/verify.ts';
+import { VOLLEY_RULES, checkAiPart, type AiPart, type HostPart, type Part } from '../../../supabase/functions/_shared/volleyball/verify.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2).filter((a) => a !== '--');
@@ -171,7 +171,7 @@ ok(!!(await call(null, "select public.volleyball_open('room1', $1, 'tiger') r", 
 
 // ---- 판 열기 · 방장 정하기 ----
 let o = await open(a, 'room1', b);
-ok(!!o.ok?.match && Number.isInteger(o.ok.seed) && o.ok.rules === 1 && o.ok.no > 0, `a 가 판을 연다 ${JSON.stringify(o)}`);
+ok(!!o.ok?.match && Number.isInteger(o.ok.seed) && o.ok.rules === VOLLEY_RULES && o.ok.no > 0, `a 가 판을 연다 ${JSON.stringify(o)}`);
 ok((await open(b, 'room1', a)).error?.includes('opponent hosts') === true, 'a 가 먼저 열었으면 b 는 방장이 아니다 (opponent hosts)');
 ok((await open(a, 'room1', b)).error?.includes('too soon') === true, '0.8초 안에 다시 열면 too soon');
 ok((await open(a, 'room1', a)).error?.includes('bad opponent') === true, '나 자신과는 못 연다');
@@ -445,7 +445,7 @@ const aiAge = (id: string, sec: number) => db.query(`update public.ai_matches se
   ok(!!(await call(null, "select public.volleyball_ai_start('tiger') r")).error, '로그인 안 하면 AI 판을 못 연다');
   ok(!!(await call(d, "select public.volleyball_ai_start('nope') r")).error, '없는 캐릭터는 거절');
   const st = (await call(d, "select public.volleyball_ai_start('tiger') r")).ok;
-  ok(typeof st?.id === 'string' && Number.isInteger(st.seed) && st.rules === 1 && st.min_sec === 15 && st.per_day === 30, `AI 판 열기 → 씨앗 ${JSON.stringify(st)}`);
+  ok(typeof st?.id === 'string' && Number.isInteger(st.seed) && st.rules === VOLLEY_RULES && st.min_sec === 15 && st.per_day === 30, `AI 판 열기 → 씨앗 ${JSON.stringify(st)}`);
   ok((await svc('select public.volleyball_ai_load($1, $2) r', [a, st.id])).error?.includes('no match') === true, '남의 AI 판은 읽지 못한다');
   // 서버 씨앗으로 한 판 (카운트다운 중에 받은 것처럼)
   const g = playAi(1, { reseed: st.seed });

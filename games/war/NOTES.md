@@ -131,7 +131,7 @@ Numbers measured when the rules were set (not re-run since):
 
 Game length: about 7–8 turns and 7 battles of 30–40 s, 15–20 min.
 
-`pgcheck` note: the six 1:1 pending-settle checks in `scripts/pg-check.ts` were written before the `joined_at` wait (`settle_min`) and were reported failing; the script was not updated.
+`pgcheck` note: 90 / 90 pass (2026-12-25). The 1:1 pending-settle checks follow the `joined_at` wait (`settle_min` 720 min: still waiting at 4 min and at 719 min, recorded at 721 min), and the 1:1 mission check backdates `joined_at` (missions count only for matches older than `_coin_min_sec('war')` since both joined).
 
 ## 6. Open points
 

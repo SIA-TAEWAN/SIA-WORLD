@@ -58,7 +58,7 @@ Latest definition of each object:
 | mission range check 0–5 on both tables · `_ace3d_missions()` · `_ace3d_json()` (`all` = admin) · `ace3d_start(mission, diff)` | `20261223112347_ace3d_campaign.sql` |
 | `ace3d_finish(run, won, time, kills, base, hp)` | `20261223120230_ace3d_wingman.sql` |
 
-Shared functions with an ace3d row: `_coin_min_sec` (ace3d = 60 s; latest `20261224234105_sec_coin_lock.sql`), `_reward_lock` (ace3d plays don't count) and `_ach_firsts` (both latest `20261223091817_ace3d.sql`) — later migrations may hold newer copies of those; find the latest before editing.
+Shared functions with an ace3d row: `_coin_min_sec` (ace3d = 60 s; latest `20261224234105_sec_coin_lock.sql`), `_reward_lock` (ace3d plays don't count; latest `20261223091817_ace3d.sql`) and `_ach_firsts` (latest `20261225025137_lock_notice_firsts_disputes.sql`) — later migrations may hold newer copies of those; find the latest before editing.
 
 - `ace3d_start`: `'locked mission'` unless the mission before has a best (admins pass). It deletes the player's unfinished run, so the client waits for the pending `finish` (`saving` in `game.js`) before starting the next run.
 - `ace3d_finish` errors: `no run` · `already finished` · `bad result` · `too early` · `too late`. `api.ts` `REJECT` treats these as final (no retry).
