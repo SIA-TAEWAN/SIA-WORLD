@@ -1199,13 +1199,24 @@ function drawTexts(k) {
 
 // ---------- loop ----------
 let last = performance.now(), T0 = 0;
+/** 창(멈춤 · 결과)에 가려진 동안 건너뛴 그리기 수 */
+let coveredSkip = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; T0 += dt;
   if (G && phase !== 'none') {
     if (phase === 'bonus') bonusTick();
     else if (phase === 'resultWin') showResult(true);
     else if (phase === 'resultLose') showResult(false);
-    if (G) { if (phase !== 'end' || dying.length || parts.length) step(dt); drawBoard(T0, dt); if (scene.st.on) { scene.update(dt); scene.draw(); } }
+    if (G) {
+      if (phase !== 'end' || dying.length || parts.length) step(dt);
+      // 멈춤 · 결과 창이 판을 가리고 움직이는 연출이 없으면 판 · 배경을 매 프레임 다시 그리지 않는다 (0.5초에 한 번만 — 늦게 받은 그림 · 화면 크기 변화는 따라간다).
+      // 판 진행(step)은 그대로 돈다
+      const covered = (phase === 'idle' || phase === 'end') && !dying.length && !parts.length && !texts.length && !shake && !$('overlay').classList.contains('hidden');
+      if (!covered || ++coveredSkip >= 30) {
+        coveredSkip = 0;
+        drawBoard(T0, dt); if (scene.st.on) { scene.update(dt); scene.draw(); }
+      }
+    }
   }
   for (const ic of iconCanvases) drawGoalIcon(ic.x, ic.g, T0);
   requestAnimationFrame(frame);

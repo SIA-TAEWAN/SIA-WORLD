@@ -5,7 +5,7 @@
 //
 // - ffmpeg 가 있으면 앞쪽 무음을 잘라서 넣는다 (누르자마자 소리가 나도록). 없으면 그대로 복사.
 // - 출처는 shared/sounds/CREDITS.md 에 적는다 (CC0 라 필수는 아니지만 관리용).
-// - shared/sound.js 는 shared/sounds/<이름>.mp3 가 있으면 자동으로 그 파일을 쓴다 (코드 수정 없음).
+// - shared/sound.js 는 FILE_SOUNDS 에 적힌 이름만 shared/sounds/<이름>.mp3 를 찾아 쓴다: 고른 뒤 그 이름을 FILE_SOUNDS 에 더한다.
 import fs from 'node:fs';
 import path from 'node:path';
 import cp from 'node:child_process';
@@ -79,4 +79,4 @@ if (!trimmed) {
 }
 setCredit(name, `- ${name}: "${it.name}" by ${it.username} — ${it.url} (CC0)`);
 writeIndex();
-console.log(`✔ ${name} ← ${it.n}번 "${it.name}" (${it.username})\n  shared/sounds/${name}.mp3 에 넣었어요. 게임을 새로고침하면 바로 바뀌어요.`);
+console.log(`✔ ${name} ← ${it.n}번 "${it.name}" (${it.username})\n  shared/sounds/${name}.mp3 에 넣었어요. shared/sound.js 의 FILE_SOUNDS 에 '${name}' 을 더하면 게임에서 쓰여요.`);

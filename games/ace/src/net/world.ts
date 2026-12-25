@@ -101,6 +101,13 @@ interface CharactersModule {
   buyCharacter(game: string, id: string): Promise<BuyResult>;
   buyMessage(r: BuyResult, id?: string): string;
 }
+let dailyMod: Promise<boolean> | null = null;
+/** 오늘의 도전이 화면에 켜져 있나 (shared/daily.js DAILY_ON). 모듈을 못 읽으면 켜진 것으로 (예전처럼 묻는다) */
+export function dailyOn(): Promise<boolean> {
+  dailyMod ??= (import(/* @vite-ignore */ new URL('shared/daily.js', root()).href) as Promise<{ DAILY_ON?: boolean }>).then(m => m.DAILY_ON !== false, () => true);
+  return dailyMod;
+}
+
 let charMod: Promise<CharactersModule> | null = null;
 /** 고양이호 구매 (shared/characters.js · 071 의 buy_character, 게임 이름 'ace') */
 export function loadCharacters(): Promise<CharactersModule> {

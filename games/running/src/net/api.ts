@@ -138,6 +138,8 @@ export class GoTooSoonError extends Error {
 
 /** race-finish 를 기다리는 최대 시간 (넘으면 통신 실패로 보고 다시) */
 const FN_TIMEOUT_MS = 15_000;
+/** RPC (서버 시각 · GO · 고스트 · 미션) 를 기다리는 최대 시간 — 멈춘 요청에 화면이 끝없이 기다리지 않게 */
+const RPC_TIMEOUT_MS = 8_000;
 const withTimeout = <T>(p: PromiseLike<T>, ms: number) =>
   Promise.race([Promise.resolve(p), new Promise<T>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
@@ -262,25 +264,44 @@ export function createLocalApi(uid: string): RaceApi {
 }
 
 function createSupabaseApi(sb: SupabaseClient, uid: string): RaceApi {
+  /** 세 번 물어 가장 빨리 돌아온 답으로 맞춘다 → 다 맞췄으면 true */
+  const syncOnce = async (): Promise<boolean> => {
+    let best = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const t0 = Date.now();
+      let res;
+      try {
+        res = await withTimeout(sb.rpc('race_now'), RPC_TIMEOUT_MS);
+      } catch {
+        return false;
+      }
+      const t1 = Date.now();
+      if (res.error || typeof res.data !== 'number') return false;
+      if (t1 - t0 < best) {
+        best = t1 - t0;
+        offset = res.data - (t0 + t1) / 2;
+      }
+    }
+    return true;
+  };
+  /** 진행 중이거나 이미 끝난 시계 맞추기 (못 맞췄으면 비워서 다음에 다시) */
+  let clock: Promise<void> | null = null;
   return {
     kind: 'supabase',
-    async syncClock() {
-      // 세 번 물어 가장 빨리 돌아온 답으로 맞춘다
-      let best = Infinity;
-      for (let i = 0; i < 3; i++) {
-        const t0 = Date.now();
-        const { data, error } = await sb.rpc('race_now');
-        const t1 = Date.now();
-        if (error || typeof data !== 'number') return;
-        if (t1 - t0 < best) {
-          best = t1 - t0;
-          offset = data - (t0 + t1) / 2;
-        }
-      }
+    // 들어올 때(getApi) 한 번 시작해 두고, 첫 경기(solo.ts go)는 그 약속을 기다린다 —
+    // 예전엔 시작을 누른 뒤 race_now 3번을 차례로 다시 오갔다 (그 뒤의 시계는 race_go 답이 빨리 올 때마다 다시 맞춘다)
+    syncClock() {
+      if (clock) return clock;
+      const p: Promise<void> = syncOnce().then(
+        (ok) => { if (!ok && clock === p) clock = null; },
+        () => { if (clock === p) clock = null; },
+      );
+      clock = p;
+      return p;
     },
     async go(room) {
       const t0 = Date.now();
-      const { data, error } = await sb.rpc('race_go', { p_room_key: room });
+      const { data, error } = await withTimeout(sb.rpc('race_go', { p_room_key: room }), RPC_TIMEOUT_MS);
       const t1 = Date.now();
       const d = data as { round: number; ready_at: number; go_at: number; now: number } | null;
       // 너무 빨리 다시 불렀다: 기기 시계로 대신 열지 않는다 (solo.ts 가 남은 시간 뒤에 다시 묻는다)
@@ -368,7 +389,7 @@ function createSupabaseApi(sb: SupabaseClient, uid: string): RaceApi {
     },
     async ghostTop(day) {
       try {
-        const { data, error } = await sb.rpc('race_ghost_top', { p_day: day });
+        const { data, error } = await withTimeout(sb.rpc('race_ghost_top', { p_day: day }), RPC_TIMEOUT_MS);
         return error ? null : ghostTopOf(data);
       } catch {
         return null;
@@ -385,7 +406,7 @@ function createSupabaseApi(sb: SupabaseClient, uid: string): RaceApi {
       }
     },
     async missions() {
-      const { data, error } = await sb.rpc('mission_today', { p_game: 'race' });
+      const { data, error } = await withTimeout(sb.rpc('mission_today', { p_game: 'race' }), RPC_TIMEOUT_MS);
       if (error) throw new Error(error.message);
       const m = normalizeMissions(MISSIONS, data);
       if (!m) throw new Error('bad missions');

@@ -28,6 +28,8 @@ export interface Api {
   state(): Promise<Info>;
   start(mission: number, diff: number): Promise<string>;
   finish(run: string, r: Result): Promise<FinishResult | null>;
+  /** 못 보낸 결과가 기기에 남아 있나 (있으면 state() 가 그것부터 보낸다) */
+  hasPending(): boolean;
 }
 
 const params = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
@@ -46,6 +48,8 @@ export function friendly(e: unknown): string {
 }
 /** 다시 보내도 같은 답인 거절 */
 const REJECT = ['no run', 'already finished', 'bad result', 'too early', 'too late', 'need login'];
+/** 서버 요청 하나를 기다리는 가장 긴 시간 */
+const RPC_TIMEOUT_MS = 10_000;
 const rejected = (e: unknown) => REJECT.some((r) => String((e as Error)?.message ?? '').includes(r));
 
 interface RawInfo { best?: Record<string, number>; siaCoins?: number; all?: boolean }
@@ -61,7 +65,12 @@ class ServerApi implements Api {
     this.key = `sia:ace3d:pending:${uid}`;
   }
   private async rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
-    const { data, error } = await this.sb.rpc(fn, args);
+    // 답이 오지 않는 요청은 10초에서 끊는다 (통신 실패와 같은 길: 다시 보내기 · 기기에 보관) — 아니면 버튼 · 불러오는 화면이 끝없이 기다린다
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), RPC_TIMEOUT_MS); });
+    let res: { data: unknown; error: { message: string } | null };
+    try { res = await Promise.race([Promise.resolve(this.sb.rpc(fn, args)), late]); } finally { clearTimeout(timer); }
+    const { data, error } = res;
     if (error) throw new Error(error.message);
     return data as T;
   }
@@ -77,6 +86,9 @@ class ServerApi implements Api {
     if (!p) return;
     try { await this.send(p.run, p.r); } catch (e) { if (!rejected(e)) throw e; }
     localStorage.removeItem(this.key);
+  }
+  hasPending() {
+    try { return localStorage.getItem(this.key) != null; } catch { return false; }
   }
   async state() {
     await this.flush().catch(() => undefined);
@@ -104,6 +116,7 @@ class ServerApi implements Api {
 class LocalApi implements Api {
   private key = 'sia:ace3d:local';
   private open = { mission: 0, diff: 1 };
+  hasPending() { return false; }
   async state(): Promise<Info> {
     const all = params.get('all') === '1';
     try { return { best: JSON.parse(localStorage.getItem(this.key) ?? '{}'), siaCoins: 0, all }; } catch { return { best: {}, siaCoins: 0, all }; }

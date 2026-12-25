@@ -318,6 +318,8 @@ export function startUi(d: UiDeps): void {
   const text = (sel: string, v: string) => { const el = $(sel); if (el.textContent !== v) el.textContent = v; };
   const rollGold = roller($('#vGold'), fmt);
   function refresh(): void {
+    // 가려진 탭에서는 다시 그리지 않는다 (0.2초마다 탭 전체의 HTML 을 만들어 비교한다). 돌아오면 바로 한 번 그린다
+    if (document.hidden) return;
     const s = store.cur;
     const now = store.now();
     rollGold(s.gold);
@@ -432,6 +434,7 @@ export function startUi(d: UiDeps): void {
   setTab('train');
   refresh();
   window.setInterval(refresh, 200);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 }
 /** 토스트만 따로 쓰는 곳 (해피코인 · 거절 알림) */
 export function showToast(html: string): void {

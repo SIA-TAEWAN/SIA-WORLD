@@ -86,10 +86,23 @@ export class MapView {
     else this.hooks.onSelect(a);
   }
 
+  private gone = false;
   dispose(): void {
+    this.gone = true;
     this.ticker.stop();
     this.off.forEach(f => f());
     this.off = [];
+  }
+
+  /**
+   * 지도 화면이 가려진 동안(전투 · 액션 화면)은 그리지 않는다 — 안 그러면 전투 내내 보이지 않는 지도 전체를 매 프레임 그린다.
+   * 다시 켜면 크기를 다시 맞추고 다음 프레임에 지금 상태로 새로 그린다
+   */
+  setActive(on: boolean): void {
+    if (this.gone) return;
+    if (!on) return this.ticker.stop();
+    this.resize();
+    this.ticker.start();
   }
 
   select(id: number | null): void {

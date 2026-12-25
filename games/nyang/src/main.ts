@@ -24,6 +24,7 @@ async function start() {
   // 효과음 모듈(shared/sound.js)은 로그인 확인과 동시에 받아 둔다 (아래 loadSound() 는 같은 약속을 다시 쓴다. 실패하면 거기서 다시 시도)
   void loadSound().catch(() => undefined);
   let user: WorldUser | null = null;
+  let apiP: ReturnType<typeof getApi> | null = null;
   try {
     if (!LOCAL_MODE) {
       const auth = await loadAuth();
@@ -31,6 +32,10 @@ async function start() {
       // 닫힌 게임 막기 · 한 계정 한 접속(user_sessions)도 requireLogin 이 한다
       user = await auth.requireLogin();
       auth.onSignedOut(() => location.replace(auth.loginUrl()));
+      // 접속 인원 채널에 들어가는 데 1초쯤 걸린다 → 그 사이 API 모듈(Supabase)을 받아 둔다.
+      // 상태 요청(api.state(true) = 들어옴 처리)은 정원 확인 뒤에 — 못 들어온 사람이 들어온 것으로 남지 않게
+      apiP = getApi();
+      apiP.catch(() => undefined); // 정원이 차서 그냥 끝나도 처리 안 된 거절이 남지 않게 (아래 await 에서 다시 받는다)
       // 접속 인원 (로비에 보인다). 정원이 차면 들어가지 않는다
       const lobby = await enterLobby(user);
       if (lobby?.full) {
@@ -47,7 +52,7 @@ async function start() {
   const meId = user?.userId ?? null;
   const openRanking = LOCAL_MODE ? undefined : () => openWorldRanking(meId);
   try {
-    const api = await getApi();
+    const api = await (apiP ?? getApi());
     const { state, away } = await api.state(true);
     await soundP;
     /** 방 열기 · 더 입양하러 보호소로 (5단계: 첫 고양이 친밀도 CAT_NEED = 4 · 6 · 8) → 입양하면 새 고양이와 함께 방 */

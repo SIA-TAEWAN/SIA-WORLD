@@ -2,8 +2,8 @@ import './style.css';
 import { stageOf } from './data/stages';
 import { getApi } from './net/api';
 import { LOCAL_MODE } from './net/local';
-import { enterLobby, loadAuth, worldHome, type WorldUser } from './net/world';
-import { boot, showMain, startGame } from './ui/app';
+import { enterLobby, loadAuth, loadOwnedCharacters, worldHome, type WorldUser } from './net/world';
+import { boot, showMain, startGame, type EarlyData } from './ui/app';
 import { mountSeason } from '../../../shared/season.js';
 import { reloadOnStaleChunk } from '../../../shared/stale-reload.js';
 
@@ -24,6 +24,7 @@ function message(html: string) {
 async function start() {
   message('<div class="spinner"></div><p>불러오는 중…</p>');
   let user: WorldUser | null = null;
+  let early: EarlyData | undefined;
   try {
     if (!LOCAL_MODE) {
       const auth = await loadAuth();
@@ -31,6 +32,11 @@ async function start() {
       user = await auth.requireLogin();
       auth.onSignedOut(() => location.replace(auth.loginUrl()));
       // 접속 인원 (로비에 보인다). 정원이 차면 들어가지 않는다
+      // 채널에 들어가는 동안(구독 + 길어야 0.9초) 서버 연결과 기록 · 가진 캐릭터(읽기만 하는 요청)를 같이 받아 둔다 — 못 보낸 기록 올리기는 정원 확인 뒤 boot 에서 한다.
+      // 관리자 계정은 charge_profile 이 시험용 코인을 맞추므로(쓰기) 전처럼 정원 확인 뒤에 받는다
+      const admin = !!user.isAdmin;
+      early = { profile: getApi(user.userId).then((a) => (admin ? null : a.loadProfile())), owned: loadOwnedCharacters() };
+      early.profile.catch(() => {}); // 정원이 차서 그만둘 때 처리 안 된 실패로 남지 않게
       const lobby = await enterLobby(user);
       if (lobby?.full) {
         void lobby.leave();
@@ -38,7 +44,7 @@ async function start() {
         return;
       }
     }
-    await boot(await getApi(user?.userId ?? 'local'), user);
+    await boot(await getApi(user?.userId ?? 'local'), user, early);
   } catch {
     const app = message(`HAPPY WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>
       <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);

@@ -114,7 +114,26 @@ export class GameScene extends Phaser.Scene {
   private run!: RunState;
   private hooks!: SceneHooks;
   private acc = 0;
-  paused = false;
+  private _paused = false;
+  /** 멈춘 동안에도 이 시각까지는 그린다 (nudge) */
+  private restAt = 0;
+  get paused() {
+    return this._paused;
+  }
+  /** 멈추면 update 가 한 장만 그리고 반복을 재운다. 풀면 바로 깨운다 */
+  set paused(v: boolean) {
+    this._paused = v;
+    if (!v) this.nudge(0);
+  }
+  /** 자고 있던 반복을 깨워 ms 동안 그린다 (멈춘 채면 그 뒤 다시 쉰다). 화면이 아직 없거나 이미 치워졌으면 아무 일도 없다 */
+  nudge(ms = 600) {
+    this.restAt = performance.now() + ms;
+    try {
+      (this.game as Phaser.Game | undefined)?.loop.wake();
+    } catch {
+      /* 이미 치운 화면 */
+    }
+  }
   private endT = -1;
   private ended = false;
 
@@ -390,6 +409,8 @@ export class GameScene extends Phaser.Scene {
     }
     this.draw(this.paused ? 0 : dt);
     this.hooks.onFrame(s);
+    // 멈춤 창이 떠 있는 동안은 이 한 장만 그리고 쉰다 (계속하기 · nudge 가 깨운다)
+    if (this._paused && performance.now() >= this.restAt) this.game.loop.sleep();
   }
 
   private sfx(name: string, gap = 70, opts?: { volume?: number; rate?: number }) {

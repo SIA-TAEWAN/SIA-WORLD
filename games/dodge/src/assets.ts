@@ -3,16 +3,16 @@
  *  - 시아피구 전용 그림 src/art/*.webp (SpriteCook, art/build.py 가 만든다 — 배경 · 공 · 요괴 동작 · 필살슛 꼬리 · 맞음 효과 · 필살 맞음 효과 · 컷인 집중선 · 아이콘 · 트로피)
  *  - 십이지 · 고양이: 공용 옆모습 동작 시트 shared/images/side/<id>.png (960×384, 192px 칸 5×2, 오른쪽을 봄) — 실행 중에 부른다
  *    칸: 0 서기 · 1~4 달리기 · 5 뛰어오르기 · 6 떨어지기 · 7 맞음 · 8 공격(던지기) · 9 매달리기(받기 — 두 팔을 듦). 발끝 y 186, 서 있는 키 168
- *  - 컷인 얼굴: shared/images/zodiac/face/<id>.png
+ *  - 컷인 얼굴: shared/images/zodiac/face/<id>.webp
  *  - 요괴: 시아열두길 public/art 의 e-* · b-* (왼쪽을 봄) — 빌드할 때 가져온다 (import.meta.glob)
  *  못 불러오면 코드로 그린 동그라미 얼굴로 대신한다 (scene.ts).
  */
 const worldRoot = () => new URL('../../', document.baseURI);
 export const sideUrl = (id: string) => new URL(`shared/images/side/${id}.png`, worldRoot()).href;
-export const faceUrl = (id: string) => new URL(`shared/images/zodiac/face/${id}.png`, worldRoot()).href;
+export const faceUrl = (id: string) => new URL(`shared/images/zodiac/face/${id}.webp`, worldRoot()).href;
 /** pixelfx 효과 그림 (shared/images/pixelfx, 실행 중 주소) */
 export const pfxUrl = (name: string) => new URL(`shared/images/pixelfx/${name}.webp`, worldRoot()).href;
-export const fullUrl = (id: string) => new URL(`shared/images/zodiac/full/${id}.png`, worldRoot()).href;
+export const fullUrl = (id: string) => new URL(`shared/images/zodiac/full/${id}.webp`, worldRoot()).href;
 
 const YOKAI_ART = import.meta.glob([
   '../../twelve/public/art/b-gumiho.png',

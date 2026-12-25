@@ -400,9 +400,12 @@ export function mountPraiseNote(h: PraiseHost) {
     sfx('click');
     seen();
   });
+  /** 마지막으로 알림을 받은 때 (ms) */
+  let loadedAt = 0;
   const load = async () => {
     try {
       const r = await h.api.praiseInbox();
+      loadedAt = Date.now();
       if (!note.isConnected) return;
       inbox = r;
       const n = praiseNotice(r);
@@ -421,7 +424,8 @@ export function mountPraiseNote(h: PraiseHost) {
   // 화면으로 돌아왔을 때 다시 (방이 닫혀 알림이 떨어져 나가면 그만)
   const onVisible = () => {
     if (!note.isConnected) return document.removeEventListener('visibilitychange', onVisible);
-    if (document.visibilityState === 'visible') void load();
+    // 탭을 잠깐 오갈 때마다 묻지 않는다 (30초)
+    if (document.visibilityState === 'visible' && Date.now() - loadedAt > 30_000) void load();
   };
   document.addEventListener('visibilitychange', onVisible);
 }

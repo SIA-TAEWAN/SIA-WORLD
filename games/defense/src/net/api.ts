@@ -433,6 +433,7 @@ export async function lobbyNet(): Promise<LobbyNet> {
   const sb = await worldSupabase();
   return {
     channel: <M>(name: string, key: string) => new SupaChannel<M>(sb, name, key),
+    serverOrdered: true,
     async now() {
       const t0 = Date.now();
       // 답이 4초 안에 오지 않으면 기기 시각을 쓴다

@@ -370,8 +370,16 @@ if (typeof document !== 'undefined' && typeof addEventListener === 'function') {
 
 const soundsBase = () => new URL('sounds/', import.meta.url).href;
 
+/**
+ * shared/sounds/ 에 파일로 넣어 둔 효과음의 이름. 여기 있는 이름만 파일을 찾는다 — 전에는 효과음마다 처음 날 때
+ * 없는 파일 둘(.ogg · .mp3)을 물어 404 를 두 번씩 받았다 (게임 도중에, 방문할 때마다).
+ * scripts/sound-pick.mjs 로 파일을 넣으면 그 이름을 여기에 더한다.
+ */
+const FILE_SOUNDS = new Set([]);
+
 /** shared/sounds/<이름>.ogg|.mp3 가 있으면 그것을 쓴다 (한 번만 확인) */
 function checkFile(name) {
+  if (!FILE_SOUNDS.has(name)) return undefined;
   if (fileChecked.has(name)) return fileChecked.get(name);
   const p = (async () => {
     const a = audio();

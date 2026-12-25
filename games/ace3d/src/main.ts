@@ -40,11 +40,24 @@ function toast(text: string) {
 async function start() {
   let user: WorldUser | null = null;
   let api, info;
+  // 소리 모듈 · 배경음 확인 · HUD(캔버스) 글꼴은 로그인 · 기록과 같이 받는다 (글꼴은 1.5초만 기다린다 — 늦으면 기본 글꼴로 시작)
+  const assets = Promise.all([loadSound().catch(() => null), hasBgm()]);
+  const font = Promise.race([
+    Promise.resolve(document.fonts?.load('16px Jua', '속도')).catch(() => undefined),
+    new Promise<void>((ok) => setTimeout(ok, 1500)),
+  ]);
   try {
     if (!LOCAL_MODE) {
       const auth = await loadAuth();
       user = await auth.requireLogin();
       auth.onSignedOut(() => location.replace(auth.loginUrl()));
+    }
+    // 접속 인원 채널에 들어가는 동안(구독 + 0.9초) 서버 모듈 · 기록을 같이 받아 둔다.
+    // 기록(state)은 읽기만 할 때만 미리 받는다: 못 보낸 결과가 있으면 state() 가 그것부터 보내므로 정원 확인 뒤에 받는다
+    const apiP = getApi(user?.userId ?? null);
+    const early = apiP.then((a) => (a.hasPending() ? null : a.state()));
+    early.catch(() => {}); // 정원이 차서 그만둘 때 처리 안 된 실패로 남지 않게
+    if (user) {
       const lobby = await enterLobby(user);
       if (lobby?.full) {
         void lobby.leave();
@@ -52,16 +65,16 @@ async function start() {
         return;
       }
     }
-    api = await getApi(user?.userId ?? null);
-    info = await api.state();
+    api = await apiP;
+    info = (await early) ?? (await api.state());
   } catch {
     message(`HAPPY WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>
       <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);
     $('retry').addEventListener('click', () => location.reload());
     return;
   }
-  const [sound, bgm] = await Promise.all([loadSound().catch(() => null), hasBgm()]);
-  await document.fonts?.load('16px Jua', '속도').catch(() => undefined); // HUD(캔버스) 글꼴
+  const [sound, bgm] = await assets;
+  await font;
   try {
     startGame({
       api, info, sound, toast, friendly, enterLandscape,

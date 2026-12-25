@@ -12,10 +12,16 @@ export type BgmScene = 'main' | 'boss' | 'win' | 'lose';
 let snd: SoundModule | null = null;
 let want: BgmScene | null = null;
 
+/**
+ * 지금 shared/audio/bgm/tower/boss.mp3 는 main.mp3 와 같은 파일(3.6 MB)이다 — 보스층에서 같은 곡을 한 번 더 받고 처음부터 다시 틀던 것을 막으려고
+ * 'boss' 를 'main' 으로 튼다. 진짜 보스 곡을 넣으면 이 바꿔치기를 지운다.
+ */
+const track = (s: BgmScene): BgmScene => (s === 'boss' ? 'main' : s);
+
 function apply() {
   try {
     if (!snd) return;
-    if (want) snd.playBgm('tower', want);
+    if (want) snd.playBgm('tower', track(want));
     else snd.stopBgm();
   } catch {
     /* 배경음은 없어도 된다 */

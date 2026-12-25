@@ -275,11 +275,17 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     return left > 0 ? `⏳ ${Math.ceil(left / 60000)}분 뒤` : null;
   }
 
+  /** #evdot 에 써 둔 값 */
+  let evShown = -1;
   /** 잔치의 남은 시간 */
   function tickHud() {
     const n = Object.values(eventsTodo(state, api.now())).reduce((a, b) => a + b, 0);
-    $('#evdot').textContent = String(n);
-    $('#evdot').classList.toggle('hidden', n === 0);
+    // 값이 바뀔 때만 쓴다 (0.5초마다 같은 글자를 다시 쓰지 않는다)
+    if (n !== evShown) {
+      evShown = n;
+      $('#evdot').textContent = String(n);
+      $('#evdot').classList.toggle('hidden', n === 0);
+    }
     const el = root.querySelector('#feasttx');
     if (!el) return;
     const left = state.profile.feastUntil - api.now();
@@ -352,10 +358,15 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     return run;
   }
 
+  /** 서버의 새 상태를 마지막으로 받은 때 · 받은 칭찬을 마지막으로 읽은 때 (화면으로 돌아올 때 30초 안이면 다시 묻지 않는다) */
+  let lastReply = Date.now();
+  let lastInbox = 0;
+  const FRESH_MS = 30_000;
   /** 새 상태를 화면에 반영한다. 레벨업 · 완공을 알린다 */
   function apply(next: VillageState) {
     const prev = state;
     state = next;
+    lastReply = Date.now();
     if (next.profile.news[0]?.t !== prev.profile.news[0]?.t) setTimeout(tellNews, 0);
     if (window.__village) window.__village.state = state;
     for (const b of next.buildings) {
@@ -570,6 +581,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       .then(
         (r) => {
           inbox = r;
+          lastInbox = Date.now();
           inboxFailed = false;
           noteOff = false;
         },
@@ -2359,6 +2371,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   setTimeout(tellNews, 1500);
   // 판의 남은 시간 · 쌓인 양, 잔치의 남은 시간
   setInterval(() => {
+    // 가려진 탭에서는 쉰다 (돌아오면 아래 visibilitychange 가 바로 한 번 맞춘다)
+    if (document.hidden) return;
     tickSheet();
     tickHud();
   }, 500);
@@ -2367,7 +2381,11 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   setInterval(() => document.visibilityState === 'visible' && !visiting && void reload(), 60000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
-    void reload();
-    void loadInbox();
+    tickSheet();
+    tickHud();
+    // 방금(30초 안) 서버 답을 받았으면 다시 묻지 않는다 (탭을 잠깐 오갈 때마다 두 번씩 묻던 것). 1분마다 읽기는 그대로
+    const now = Date.now();
+    if (now - lastReply > FRESH_MS) void reload();
+    if (now - lastInbox > FRESH_MS) void loadInbox();
   });
 }

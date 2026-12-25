@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#4aa8ff" />
   <title>HAPPY WORLD</title>
   <!-- 글꼴은 서비스 워커가 캐시해 둔 것이 있으면 그것으로, 없으면 기기 글꼴 -->
-  <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <style>
     /* 인터넷이 끊겼을 때 서비스 워커(sw.js)가 대신 보여 주는 화면. 다른 파일 없이 혼자 뜬다 (값은 shared/theme.css 와 같게) */
     :root {

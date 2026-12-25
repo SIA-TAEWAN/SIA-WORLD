@@ -56,6 +56,8 @@ export function img(url: string | null): HTMLImageElement | null {
   el.src = url;
   return null;
 }
+/** 그 그림은 읽지 못했다 (주소 없음 포함). 아직 부르지 않았거나 받는 중이면 false */
+export const imgFailed = (url: string | null): boolean => !url || cache.get(url) === null;
 export const preload = (urls: (string | null)[]) => urls.forEach((u) => img(u));
 
 // ---------- 그림 아래 빈칸 ----------

@@ -31,11 +31,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# 사이트를 올리는 권한(pages · id-token)은 올리는 작업(deploy)에만 준다: 패키지마다 npm ci · 빌드를 돌리는 작업들이
+# 그 권한을 같이 들고 있으면, 의존 패키지 하나가 오염됐을 때 운영 사이트에 제 스크립트를 올릴 수 있다
 permissions:
   contents: read
   actions: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -170,8 +170,11 @@ jobs:
           path: _dists
       - name: 사이트 파일 모으기
         # 로비 + shared + 앱(PWA) 파일 + 각 게임 dist 를 _site/ 에 (scripts/assemble-site.sh — PR 검사와 같은 스크립트)
+        # 목록은 env 로 넘긴다 (값을 셸 줄에 그대로 붙이면 폴더 이름에 든 따옴표가 명령이 된다)
+        env:
+          PACKAGES: ${{ needs.plan.outputs.packages }}
         run: |
-          bash scripts/place-dists.sh '${{ needs.plan.outputs.packages }}'
+          bash scripts/place-dists.sh "$PACKAGES"
           bash scripts/assemble-site.sh "$GITHUB_SHA"
       - uses: actions/upload-pages-artifact@v5
         with:
@@ -200,8 +203,11 @@ jobs:
           pattern: dist-*
           path: _dists
       - name: 사이트 파일 모으기
+        # 목록은 env 로 넘긴다 (값을 셸 줄에 그대로 붙이면 폴더 이름에 든 따옴표가 명령이 된다)
+        env:
+          PACKAGES: ${{ needs.plan.outputs.packages }}
         run: |
-          bash scripts/place-dists.sh '${{ needs.plan.outputs.packages }}'
+          bash scripts/place-dists.sh "$PACKAGES"
           bash scripts/assemble-site.sh "$GITHUB_SHA"
       # 브라우저 내려받기는 Playwright 판본마다 캐시한다 (시스템 라이브러리는 매번 설치)
       - id: pw
@@ -359,6 +365,9 @@ jobs:
   deploy:
     needs: [build, migrate, functions]
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

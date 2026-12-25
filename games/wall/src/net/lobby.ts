@@ -42,7 +42,7 @@ export class LobbyFullError extends Error {
   }
 }
 
-/** 다른 사람 정보가 도착하기를 기다리는 시간 (ms) */
+/** 다른 사람 정보가 도착하기를 기다리는 가장 긴 시간 (ms). 내 정보가 목록에 보이면 바로 끝낸다 */
 const SETTLE_MS = 900;
 /** 채널 연결을 기다리는 최대 시간 (ms): 넘으면 인원 확인 없이 들어간다 */
 const JOIN_MS = 6000;
@@ -54,8 +54,13 @@ const JOIN_MS = 6000;
 export async function enterLobby(sb: SupabaseClient, me: { id: string; name: string }, seen: number, max = LOBBY_MAX): Promise<RealtimeChannel | null> {
   const ch = sb.channel(LOBBY_CHANNEL, { config: { presence: { key: me.id } } });
   let members: Member[] = [];
+  /** 정원 판정을 기다리는 중이면: 내 정보가 목록에 보일 때 부른다 */
+  let onMine: (() => void) | null = null;
+  /** 이번에 올린 내 정보(seen 이 같은 것)가 받은 목록에 들어와 있는가 */
+  const hasMine = () => (ch.presenceState<{ meta: { seen: number } }>()[me.id] ?? []).some((x) => x?.meta?.seen === seen);
   ch.on('presence', { event: 'sync' }, () => {
     members = Object.entries(ch.presenceState<{ meta: { seen: number } }>()).map(([key, metas]) => ({ key, meta: metas[metas.length - 1]?.meta }));
+    if (onMine && hasMine()) onMine();
   });
   const ok = await new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => resolve(false), JOIN_MS);
@@ -73,7 +78,18 @@ export async function enterLobby(sb: SupabaseClient, me: { id: string; name: str
     void sb.removeChannel(ch).catch(() => undefined);
     return null;
   }
-  await new Promise((r) => setTimeout(r, SETTLE_MS));
+  // 서버는 들어올 때 그때까지의 전체 목록을 먼저 보내고, 그 전에 온 변경(내 정보 포함)은 목록 뒤에 반영한다 →
+  // 내 정보가 목록에 보이면 먼저 와 있던 사람들은 이미 다 들어와 있으니 바로 판정한다. 안 보이면 예전처럼 0.9초 뒤 (shared/presence.js 와 같은 방식)
+  await new Promise<void>((r) => {
+    const t = setTimeout(finish, SETTLE_MS);
+    function finish() {
+      clearTimeout(t);
+      onMine = null;
+      r();
+    }
+    onMine = finish;
+    if (hasMine()) finish();
+  });
   if (lobbyPlace(members, me.id) >= max) {
     await sb.removeChannel(ch).catch(() => undefined);
     throw new LobbyFullError(max);

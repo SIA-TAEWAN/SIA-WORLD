@@ -136,6 +136,8 @@ export function startApp(opts: AppOpts) {
   function show(s: Screen) {
     screen = s;
     for (const id of ['title', 'side', 'pvp', 'map', 'battle', 'action'] as const) $(id).classList.toggle('hidden', id !== s);
+    // 지도는 보일 때만 그린다 (전투 · 액션 화면 뒤에서 매 프레임 그리지 않게). 1:1 의 지도는 pvp.ts 가 같은 식으로 켜고 끈다
+    mapView?.setActive(s === 'map');
     document.body.classList.toggle('in-game', s !== 'title' && s !== 'side' && s !== 'pvp');
     bgm(s === 'battle' || s === 'action' ? 'boss' : 'main');
   }

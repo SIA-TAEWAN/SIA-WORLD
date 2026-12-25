@@ -8,6 +8,13 @@ import { VOLLEY_RULES, type Part } from '../../../../supabase/functions/_shared/
 
 /** Edge Function 을 기다리는 한도 (ms) */
 const FN_TIMEOUT_MS = 20000;
+/** 짧은 RPC(시각 · 경기 열기 · 들어가기)를 기다리는 시간 (ms). 넘으면 통신 실패로 본다 (답이 없는 연결에 끝없이 매달리지 않게) */
+const RPC_TIMEOUT_MS = 10000;
+/** 서버 시각을 맞춘 지 이만큼 지나면 뒤에서 다시 맞춘다 (ms) */
+const CLOCK_FRESH_MS = 5 * 60_000;
+/** 시간 안에 답이 없으면 null */
+const inTime = <T>(call: PromiseLike<T>, ms = RPC_TIMEOUT_MS): Promise<T | null> =>
+  Promise.race([call, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
 
 /**
  * 서버 연결 (시아레이스 games/running/src/net/api.ts 와 같은 모양).
@@ -96,25 +103,48 @@ function createSupabaseApi(sb: SupabaseClient, uid: string): VolleyApi {
     }
     return { status: d.status, wins: d.wins, losses: d.losses };
   };
+  /** 서버 시각 맞추기: 진행 중인 것 · 마지막으로 맞춘 때 (기기 시각 ms. 0 = 아직) */
+  let syncing: Promise<void> | null = null;
+  let syncedAt = 0;
+  const sync = async () => {
+    // 세 번 물어 가장 빨리 돌아온 답으로 맞춘다
+    let best = Infinity;
+    try {
+      for (let i = 0; i < 3; i++) {
+        const t0 = Date.now();
+        const res = await inTime(sb.rpc('volleyball_now'));
+        const t1 = Date.now();
+        if (!res || res.error || typeof res.data !== 'number') return;
+        if (t1 - t0 < best) {
+          best = t1 - t0;
+          offset = res.data - (t0 + t1) / 2;
+        }
+      }
+    } finally {
+      // 한 번이라도 답을 받았으면 맞춘 것으로 친다 (하나도 못 받았으면 다음에 부를 때 다시 묻는다)
+      if (best < Infinity) syncedAt = Date.now();
+    }
+  };
   return {
     kind: 'supabase',
     channel: <M>(name: string, key: string) => new SupaChannel<M>(sb, name, key),
-    async syncClock() {
-      // 세 번 물어 가장 빨리 돌아온 답으로 맞춘다
-      let best = Infinity;
-      for (let i = 0; i < 3; i++) {
-        const t0 = Date.now();
-        const { data, error } = await sb.rpc('volleyball_now');
-        const t1 = Date.now();
-        if (error || typeof data !== 'number') return;
-        if (t1 - t0 < best) {
-          best = t1 - t0;
-          offset = data - (t0 + t1) / 2;
-        }
-      }
+    syncClock() {
+      // 맞추는 중이면 그것을 같이 기다린다 (시작할 때 · 대기실 · 방에 들어갈 때마다 세 번씩 다시 묻지 않는다)
+      // 한 번 맞춘 뒤 오래돼서 뒤에서 다시 맞추는 중이면 기다리지 않는다
+      if (syncing) return syncedAt > 0 ? Promise.resolve() : syncing;
+      const fresh = syncedAt > 0 && Date.now() - syncedAt < CLOCK_FRESH_MS;
+      if (fresh) return Promise.resolve();
+      const job = sync().catch(() => undefined).finally(() => {
+        if (syncing === job) syncing = null;
+      });
+      syncing = job;
+      // 한 번 맞춘 뒤 오래됐을 뿐이면 기다리지 않는다: 지금 값으로 가고 뒤에서 다시 맞춘다
+      return syncedAt > 0 ? Promise.resolve() : job;
     },
     async open(room, opponent, character) {
-      const { data, error } = await sb.rpc('volleyball_open', { p_room_key: room, p_opponent: opponent, p_character: character });
+      const res = await inTime(sb.rpc('volleyball_open', { p_room_key: room, p_opponent: opponent, p_character: character }));
+      if (!res) return null;
+      const { data, error } = res;
       const d = data as { match?: string; no?: number; seed?: number } | null;
       if (error || !d?.match || !Number.isFinite(d.no) || !Number.isFinite(d.seed)) {
         if (error) console.warn('[시아배구] 경기를 서버에 열지 못했어요', error.message);
@@ -123,7 +153,9 @@ function createSupabaseApi(sb: SupabaseClient, uid: string): VolleyApi {
       return { match: d.match, no: Number(d.no), seed: Number(d.seed) };
     },
     async join(match, character) {
-      const { data, error } = await sb.rpc('volleyball_join', { p_match: match, p_character: character });
+      const res = await inTime(sb.rpc('volleyball_join', { p_match: match, p_character: character }));
+      if (!res) return null;
+      const { data, error } = res;
       const d = data as { seed?: number; no?: number } | null;
       if (error || !d || !Number.isFinite(d.seed)) {
         if (error) console.warn('[시아배구] 경기에 들어가지 못했어요 (이 경기는 기록되지 않아요)', error.message);

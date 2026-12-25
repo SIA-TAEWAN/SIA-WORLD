@@ -444,8 +444,13 @@ export function startApp(ctx: AppCtx) {
         const res = await api.leagueFinish(run.run, won, statsOf(e.ms, 0, e.sets));
         if (res?.recorded) info = { ...info, siaCoins: res.siaCoins, leagueWins: res.leagueWins };
         if (res?.recorded && res.uniforms) noteUniforms(res.uniforms);
-        await refresh();
+        // 새로 열린 선수는 바로 넣어 둔다 ([다음 팀] 을 진행을 다시 받기 전에 눌러도 팀 화면에 보이게)
+        const nu = res?.recorded ? res.newUnlock : null;
+        if (nu && (CHAR_IDS as readonly string[]).includes(nu) && !info.unlocked.includes(nu as (typeof info.unlocked)[number])) info = { ...info, unlocked: [...info.unlocked, nu as (typeof info.unlocked)[number]] };
+        // 결과 창은 받은 답(res)만으로 채운다. 전체 진행(dodge_state)은 뒤에서 받는다 — 기다리면 창이 왕복 두 번만큼 늦는다
         if (popOpen(no)) resultPop(e, { kind: 'league', level, stage, res });
+        // 진행을 받은 뒤 리그 화면이 떠 있으면 다시 그린다 (결과 창을 바로 닫으면 옛 진행으로 그려져 있다)
+        void refresh().then(() => { if (!$('league').classList.contains('hidden')) paintLeague(); });
       },
     });
   }

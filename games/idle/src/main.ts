@@ -3,7 +3,6 @@ import { LOCAL_MODE } from './net/local';
 import { ApiError, getApi } from './net/api';
 import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from './net/world';
 import { Store } from './game/store';
-import { createBattle } from './battle/scene';
 import { failText, showToast, startUi } from './ui/app';
 import { art } from './util/fmt';
 import { celebrate, flyTo, startTaps } from './ui/juice';
@@ -41,8 +40,18 @@ function makeSfx(sound: SoundModule | null): (name: string) => void {
   };
 }
 
+/** 전투 화면 (Phaser) 은 첫 화면 묶음에 넣지 않는다: 제목 화면은 HTML 이라 먼저 뜨고, 이것은 그동안 따로 받는다 */
+const loadScene = (): Promise<typeof import('./battle/scene')> => import('./battle/scene');
+
 async function start(): Promise<void> {
   let user: WorldUser = { userId: 'local', loginId: 'local', nickname: '시아' };
+  // 로그인 확인을 기다리는 동안 전투 화면 · 소리 · API 모듈 · 글꼴을 함께 받는다 (하나씩 차례로 기다리지 않는다)
+  const sceneP = loadScene();
+  sceneP.catch(() => undefined);
+  const soundP = loadSound().catch(() => null);
+  const apiP = getApi();
+  apiP.catch(() => undefined);
+  const fontP = Promise.race([document.fonts.load("700 16px 'Pretendard'"), new Promise((r) => setTimeout(r, 2500))]).catch(() => undefined);
   try {
     if (!LOCAL_MODE) {
       const auth = await loadAuth();
@@ -53,12 +62,10 @@ async function start(): Promise<void> {
   } catch {
     return failed('HAPPY WORLD에 연결하지 못했어요.');
   }
-  const sound = await loadSound().catch(() => null);
   let store: Store;
   try {
-    const api = await getApi();
-    const first = await api.act('ping');
-    await Promise.race([document.fonts.load("700 16px 'Pretendard'"), new Promise((r) => setTimeout(r, 2500))]).catch(() => undefined);
+    const api = await apiP;
+    const [first] = await Promise.all([api.act('ping'), fontP]);
     store = new Store(api, first, {
       change: () => undefined,
       coins: (n) => showToast(`<img alt="" src="${art('icons/happycoin.webp')}" />해피코인 +${n}`),
@@ -70,6 +77,7 @@ async function start(): Promise<void> {
   } catch (e) {
     return failed(e instanceof ApiError && e.message === 'game closed' ? '지금은 닫혀 있는 게임이에요.' : '기사단을 불러오지 못했어요.<br/>잠시 뒤에 다시 시도해 주세요.');
   }
+  const sound = await soundP;
   if (!LOCAL_MODE) void enterLobby(user);
   const sfx = makeSfx(sound);
   // 첫 화면에서 '게임 시작' 을 눌러야 들어간다 (전투 화면은 그 뒤에 만든다: 가려진 동안에는 크기를 알 수 없다)
@@ -77,6 +85,9 @@ async function start(): Promise<void> {
   const startBtn = document.querySelector<HTMLElement>('#startBtn')!;
   startBtn.classList.remove('hidden');
   await new Promise<void>((go) => startBtn.addEventListener('click', () => go(), { once: true }));
+  // 전투 화면 모듈: 보통은 제목 화면을 보는 동안 이미 받았다. 못 받았으면 한 번 더 받아 본다
+  let createBattle: typeof import('./battle/scene').createBattle;
+  try { ({ createBattle } = await sceneP.catch(loadScene)); } catch { return failed('기사단을 불러오지 못했어요.<br/>잠시 뒤에 다시 시도해 주세요.'); }
   sfx('enter');
   const title = document.querySelector<HTMLElement>('#title')!;
   title.classList.add('out');

@@ -134,7 +134,32 @@ export class StageScene extends Phaser.Scene {
     this.simOpts = { ...this.simOpts, ...opts };
     this.wantPlay = play;
     this.paused = true;
+    // 장면을 다시 만드는 일은 루프가 돌아야 진행된다 (메뉴에서는 재워 둔다)
+    this.made = false;
+    this.wakeLoop();
     this.scene.restart();
+  }
+
+  /** create() 가 끝나 그릴 것이 다 있나 (장면을 다시 만드는 동안은 false — 그동안은 루프가 돌아야 한다) */
+  private made = false;
+  private napQueued = false;
+  /**
+   * 멈춘 동안(제목 · 기체 고르기 · 멈춤 창 · 결과 창)은 Phaser 루프를 재운다 — 메뉴 뒤에서 60fps 로 같은 그림을 다시 그리지 않게.
+   * 멈춘 모습 한 장을 그린 뒤에 재운다. 깨우기는 setPaused(false) · restartWith() · rebuildArt()
+   */
+  private nap() {
+    if (this.napQueued || !this.made) return;
+    this.napQueued = true;
+    this.game.events.once(Phaser.Core.Events.POST_RENDER, () => {
+      this.napQueued = false;
+      if (this.paused && this.made) this.game.loop.sleep();
+    });
+  }
+  private wakeLoop() {
+    const loop = this.game?.loop;
+    if (!loop || loop.running) return;
+    loop.resetDelta(); // 자던 시간이 첫 프레임의 delta 로 들어가지 않게
+    loop.wake();
   }
 
   preload() {
@@ -228,11 +253,16 @@ export class StageScene extends Phaser.Scene {
       if (this.sim.state !== 'play' && !this.paused) this.ended = false;
       this.render();
       this.pushHud();
+      this.made = true;
+      if (this.paused) this.nap();
       return;
     }
     this.newRun({}, this.simOpts.seed);
+    this.made = true;
     if (this.wantPlay) { this.wantPlay = false; this.setPaused(false); }
     this.hooks.ready?.();
+    // 아직 멈춘 채면(제목 화면 · 첫 판 안내) 한 장 그리고 재운다
+    if (this.paused) this.nap();
   }
 
   private ctxHooked = false;
@@ -255,6 +285,8 @@ export class StageScene extends Phaser.Scene {
     for (const k of ['sea', 'skyTile']) if (this.textures.exists(k)) this.textures.remove(k);
     this.keepSim = true;
     this.drag = null;
+    this.made = false;
+    this.wakeLoop();
     this.scene.restart();
   }
 
@@ -295,6 +327,7 @@ export class StageScene extends Phaser.Scene {
     // pixelfx 폭발도 같이 멈춘다 (그림 재생 · 사라지는 트윈)
     for (const { fx } of this.pfx) for (const sp of [fx.solid, fx.glow]) { if (p) sp.anims?.pause(); else sp.anims?.resume(); }
     if (p) this.tweens?.pauseAll(); else this.tweens?.resumeAll();
+    if (p) this.nap(); else this.wakeLoop();
   }
 
   update(time: number, delta: number) {

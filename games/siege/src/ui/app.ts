@@ -1444,12 +1444,17 @@ export function startApp(o: AppOpts) {
     void enterRoom(newRoomCode(), 'friend');
   } else home();
 
-  // 다른 탭에서 돌아오면 메인 숫자 새로
+  // 다른 탭에서 돌아오면 메인 숫자 새로 (탭을 잠깐 오갈 때마다 묻지 않게 30초에 한 번)
+  let stateAt = Date.now();
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && !$('home').classList.contains('hidden')) void api.state().then((s) => {
+    if (document.hidden || $('home').classList.contains('hidden') || Date.now() - stateAt < 30_000) return;
+    stateAt = Date.now();
+    void api.state().then((s) => {
       st = s;
       renderHome();
-    }).catch(() => {});
+    }).catch(() => {
+      stateAt = 0; // 못 받았으면 다음에 돌아올 때 바로 다시
+    });
   });
 }
 

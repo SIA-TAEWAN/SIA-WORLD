@@ -122,8 +122,13 @@ export async function initUnlock(load: OwnedLoader, isLocal: boolean, catParam: 
   }
   loader = load;
   progLoader = loadProgress ?? null;
-  setOwned((await load(GAME_ID, false)) ?? []);
-  await refreshProgress();
+  // 연 목록과 구매 조건 진행을 함께 읽는다 (예전엔 차례로 두 번 오갔다). 진행은 잠긴 캐릭터가 있을 때만 쓴다
+  const [list, prog] = await Promise.all([load(GAME_ID, false), progLoader ? progLoader(GAME_ID).catch(() => null) : null]);
+  setOwned(list ?? []);
+  if (prog && hasLocked()) {
+    setProgress(prog);
+    if (Array.isArray(prog.owned)) setOwned(prog.owned);
+  }
   if (typeof document !== 'undefined')
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;

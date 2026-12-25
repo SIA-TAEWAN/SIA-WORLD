@@ -2247,7 +2247,6 @@ export function startGame(ctx) {
         cam.position.addScaledVector(P.vel, 0.0);
         tv.copy(P.pos);
       }
-      P.mesh.visible && P.mesh.traverse((o) => {});
       cam.fov = lerp(cam.fov, 60 + clamp((P.sp - 210) / 12, -4, 12), damp(3, dt));
       shake = max(0, shake - dt * 1.6);
       if (shake) cam.position.add(tv.randomDirection().multiplyScalar(shake * 1.1));
@@ -2306,7 +2305,11 @@ export function startGame(ctx) {
   const HC = '#c9ffd8',
     RED = '#ff5a3c',
     FN = 'Jua,"Malgun Gothic",sans-serif';
+  /** 멈춘 동안은 다시 그려야 할 때만 그린다 (멈춘 순간 · 화면 크기 변화 · 탭으로 돌아옴) */
+  let dirty = true;
+  addEventListener('visibilitychange', () => (dirty = true));
   function resize() {
+    dirty = true;
     W = innerWidth;
     H = innerHeight;
     R.setPixelRatio(ratio);
@@ -2699,11 +2702,17 @@ export function startGame(ctx) {
     const raw = (t - last) / 1000;
     last = t;
     const dt = min(raw, 0.05);
-    if (G.mode != 'pause') tick(dt);
+    const paused = G.mode == 'pause';
+    if (!paused) tick(dt);
     snd.music(G.mode == 'play' && ctx.synthMusic());
     if (G.mode != 'play') snd.engine(0, false);
-    draw();
-    if (raw < 0.2) {
+    // 멈춤 화면은 한 장만 (3D 장면을 매 프레임 다시 그리지 않는다)
+    if (!paused || dirty) {
+      draw();
+      dirty = !paused;
+    }
+    // 느린 기기 재기도 멈춘 동안은 쉰다
+    if (!paused && raw < 0.2) {
       slow = lerp(slow, raw, 0.03);
       if (++fr > 60 && slow > 0.027) {
         // 느린 기기: 먼저 후처리를 끄고(직접 '높음'을 고른 사람은 그대로), 그래도 느리면 그리는 크기를 줄인다

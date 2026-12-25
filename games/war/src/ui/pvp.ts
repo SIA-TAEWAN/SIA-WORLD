@@ -734,7 +734,7 @@ export class DuelGame {
     v.play.dispose();
     $('battle').classList.remove('watch');
     $('action').classList.remove('watch');
-    if (!this.over) { this.ctx.show('map'); this.render(); }
+    if (!this.over) { this.ctx.show('map'); this.map.setActive(true); this.render(); }
   }
 
   private render(): void {
@@ -951,6 +951,7 @@ export class DuelGame {
       play: null as unknown as BattlePlay,
     };
     this.ctx.show('battle');
+    this.map.setActive(false); // 전투를 보는 동안 지도는 그리지 않는다 (closeView 가 다시 켠다)
     document.documentElement.style.setProperty('--me-color', this.me === 0 ? 'var(--team-a)' : 'var(--team-b)');
     document.documentElement.style.setProperty('--foe-color', this.me === 0 ? 'var(--team-b)' : 'var(--team-a)');
     v.play = new BattlePlay(cfg, null, this.me, this.generals[this.me], {
@@ -1004,6 +1005,7 @@ export class DuelGame {
     const stream = new TickStream();
     const side = p.side;
     this.ctx.show('action');
+    this.map.setActive(false);
     const v = { k: 'action' as const, key, stream, attacker, lastNeed: 0, ended: false, play: null as unknown as ActionPlay };
     v.play = new ActionPlay(cfg, side, this.generals[side], {
       sfx: this.ctx.sfx, vibe: this.ctx.vibe,

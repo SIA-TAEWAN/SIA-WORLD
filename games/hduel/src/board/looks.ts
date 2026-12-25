@@ -8,9 +8,12 @@ import { UNIT, type Elem } from '../../../../supabase/functions/_shared/hduel/da
 
 const url = (g: Record<string, string>): Record<string, string> =>
   Object.fromEntries(Object.entries(g).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1).replace(/\.(webp|png)$/, ''), v]));
-/** 뼈대 그림: 원작 네 기사(키우기 것) + 새 기사 여섯(public/art/rigs, scripts/make-rigs.py) */
+/**
+ * 뼈대 그림: 원작 네 기사(키우기 것) + 새 기사 여섯(public/art/rigs, scripts/make-rigs.py).
+ * 키우기 것은 아래 KNIGHT 가 쓰는 여덟 장만 가져온다 (fire · water_f · wind · earth 와 그 _3). 해피소환사도 이 목록을 쓴다 — KNIGHT 를 바꾸면 여기도
+ */
 export const RIG_URL = {
-  ...url(import.meta.glob('../../../idle/public/art/rigs/{fire,water,wind,earth}*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>),
+  ...url(import.meta.glob('../../../idle/public/art/rigs/{fire,water_f,wind,earth}{,_3}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>),
   ...url(import.meta.glob('../../public/art/rigs/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>),
 };
 registerRigs(OWN_RIGS);
@@ -21,7 +24,7 @@ export const ICON = {
   ...url(import.meta.glob('../../public/art/icons/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>), // 새 원소 여섯의 아이콘
 };
 export const SKILL_ICON = url(import.meta.glob('../../../idle/public/art/skills/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
-export const FX = url(import.meta.glob('../../../idle/public/art/fx/{fire,water,wind,earth}_{burst,slash,bolt}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+export const FX = url(import.meta.glob('../../../idle/public/art/fx/{fire,water,wind,earth}_{burst,slash}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 export const FX2 = url(import.meta.glob('../../../idle/public/art/fx/{spark,ring,rune_circle,star,smoke,water_heal,earth_shield}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 export const FIELD = url(import.meta.glob('../../../idle/public/art/fields/2_{far,ground}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 /** 도전의 탑 배경 (한 장) */

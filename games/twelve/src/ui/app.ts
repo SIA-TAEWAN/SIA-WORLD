@@ -295,7 +295,8 @@ function takeMissions(v: MissionView | null | undefined) {
 }
 
 /** 처음 한 번: 기록을 불러온다 */
-export async function boot(a: TwelveApi, user: WorldUser | null) {
+/** owned0 = 미리 시작해 둔 '연 캐릭터' 읽기 (main.ts 가 정원 판정과 함께 시작한다. 없으면 여기서 읽는다) */
+export async function boot(a: TwelveApi, user: WorldUser | null, owned0?: Promise<string[] | null>) {
   api = a;
   initSkin(); // 쉼터 틀 · 단추 그림 (받는 동안 화면은 기다리지 않는다)
   me = user;
@@ -307,7 +308,7 @@ export async function boot(a: TwelveApi, user: WorldUser | null) {
   void mis.refresh();
   loadSettings();
   // 기록과 연 캐릭터는 서로 기다릴 까닭이 없다: 동시에 묻는다 (loadOwnedCharacters 는 실패해도 null 로 끝난다)
-  const [p, owned] = await Promise.all([api.loadProfile(), LOCAL_MODE ? null : loadOwnedCharacters()]);
+  const [p, owned] = await Promise.all([api.loadProfile(), LOCAL_MODE ? null : (owned0 ?? loadOwnedCharacters())]);
   profile = view(p);
   if (LOCAL_MODE) cat = localCatOwned();
   else {
@@ -879,7 +880,9 @@ function closeGame() {
         }, 0),
       );
     }
+    // 멈춤 창에서 쉬고 있던 반복은 치우기를 건 뒤에 깨운다: Phaser 는 다음 틱에 치우는데, 먼저 깨우면 그 틱의 update 가 (아직 멈춤이라) 다시 재워 끝내 안 치워진다
     game.destroy(true);
+    try { game.loop.wake(); } catch { /* 이미 치웠다 */ }
   }
   game = null;
 }
@@ -1072,6 +1075,8 @@ function playRun(run: RunState, o: PlayOpts) {
   // 탭을 가리거나 창을 닫으면 멈춘다 (가려진 사이에 쓰러지지 않게)
   const onHide = () => {
     if (document.hidden) pause();
+    // 멈춘 채 돌아왔다: 쉬고 있던 화면을 잠깐 깨워 다시 그린다 (백그라운드에서 지워진 그림을 되살린 것이 보이게)
+    else scene.nudge();
   };
   const unwatch = () => {
     document.removeEventListener('visibilitychange', onHide);
@@ -1157,7 +1162,7 @@ function playRun(run: RunState, o: PlayOpts) {
     banner: false,
   });
   fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
-  guardGl(game); // 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
+  guardGl(game, { onRestored: () => setTimeout(() => { try { if (game && !game.loop.running) game.loop.tick(); } catch { /* 이미 치운 화면 */ } }, 0) }); // 그리기가 자는 동안(멈춤 창) 되살아난 그림은 한 장 다시 그린다 · 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
   if (typeof ResizeObserver !== 'undefined') {
     // refresh() 만 부르면 안 된다: 그 안의 가운데 맞추기가 새 자리 크기를 읽어 가 버려서(옛 크기로 그린 채), 그 뒤로는 Phaser 가 '바뀐 것 없음'으로 본다.
     // 자리 크기를 먼저 읽히고 나서 맞춘다 (느린 기기에서 그림판이 화면보다 작게 굳던 문제)
