@@ -1,4 +1,4 @@
-// 관리자: 해피소환사 이벤트 · 쿠폰 (로비 '관리자 설정' 안, 관리자만 이 파일을 받는다).
+// 관리자: 엘리멘탈 소환사 이벤트 · 쿠폰 (로비 '관리자 설정' 안, 관리자만 이 파일을 받는다).
 // 서버: supabase/migrations/20261224165927_hsummon_events.sql
 //   admin_hsummon_events()                         → { open: 시작 ms, pulls: [시작 ms, 끝 ms] } (0 = 꺼짐)
 //   admin_hsummon_set_event(p_key, p_from, p_to)   → 바뀐 설정. 켜져 있는 이벤트의 시작을 바꾸려 하면 'turn off first'
@@ -208,7 +208,7 @@ export function clearHsummonAdmin(slot) {
 }
 
 /**
- * 관리자 설정 안에 '해피소환사 이벤트 · 쿠폰' 을 그린다.
+ * 관리자 설정 안에 '엘리멘탈 소환사 이벤트 · 쿠폰' 을 그린다.
  * slot: 넣을 자리, supabase: 로비의 클라이언트, isCurrent: 아직 같은 사람이 로비에 있나 (기다리는 사이 로그아웃하면 그리지 않는다)
  */
 export async function mountHsummonAdmin({ slot, supabase, isCurrent = () => true, now = () => Date.now() }) {
@@ -460,7 +460,7 @@ export async function mountHsummonAdmin({ slot, supabase, isCurrent = () => true
     say(cpHint, text, bad);
   });
 
-  const head = h('h3', { textContent: '🎪 해피소환사 이벤트 · 쿠폰' });
+  const head = h('h3', { textContent: '🎪 엘리멘탈 소환사 이벤트 · 쿠폰' });
   head.style.marginTop = '14px';
   const box = h('div', { className: 'hs-admin' },
     head,
@@ -483,7 +483,7 @@ export async function mountHsummonAdmin({ slot, supabase, isCurrent = () => true
     // 읽지 못했으면 다시 불러 보는 단추만 (칸을 보여 주면 지금 상태를 모른 채 바꾸게 된다)
     const again = h('button', { type: 'button', className: 'btn small', textContent: '다시 불러오기' });
     again.addEventListener('click', () => void mountHsummonAdmin({ slot, supabase, isCurrent, now }));
-    const failHead = h('h3', { textContent: '🎪 해피소환사 이벤트 · 쿠폰' });
+    const failHead = h('h3', { textContent: '🎪 엘리멘탈 소환사 이벤트 · 쿠폰' });
     failHead.style.marginTop = '14px';
     slot.replaceChildren(h('div', { className: 'hs-admin' }, failHead, h('p', { className: 'hint bad', textContent: `이벤트 설정을 읽지 못했어요. ${errorText(err)}` }), again));
     return;

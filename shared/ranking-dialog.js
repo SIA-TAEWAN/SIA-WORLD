@@ -113,9 +113,9 @@ const TOWER_INFO = { label: '🗼 탑', note: '오른 최고 층 순 (같으면 
 const IDLE_INFO = { label: '⚔️ 키우기', note: '가장 멀리 깬 스테이지 순 (같으면 먼저 달성한 사람이 위)' };
 /** 해피에이스 3D: 임무 6개의 최고 점수 합 → 먼저 달성한 순 (*_ace3d.sql 의 ace3d_ranking). 임무를 하나라도 완료한 사람만 */
 const ACE3D_INFO = { label: '✈️ 에이스 3D', note: '임무마다 가장 높은 점수를 더한 순 (같으면 먼저 달성한 사람이 위)' };
-/** 해피소환사: 끝없는 탑 최고 층 → 먼저 오른 순 (*_hsummon.sql 의 hsummon_ranking). 1층이라도 깬 사람만 */
+/** 엘리멘탈 소환사: 끝없는 탑 최고 층 → 먼저 오른 순 (*_hsummon.sql 의 hsummon_ranking). 1층이라도 깬 사람만 */
 const HSUMMON_INFO = { label: '🔮 소환사', note: '끝없는 탑 최고 층 순 (같으면 먼저 오른 사람이 위)' };
-/** 해피소환사 캐릭터 이름 (supabase/functions/_shared/hsummon/data.ts 의 CHARS 와 같다 — games/hsummon/tests 가 비교한다) */
+/** 엘리멘탈 소환사 캐릭터 이름 (supabase/functions/_shared/hsummon/data.ts 의 CHARS 와 같다 — games/hsummon/tests 가 비교한다) */
 const HSUMMON_NAMES = {"k_fire":"불 기사","k_water":"물 기사","k_wind":"바람 기사","k_earth":"땅 기사","k_lightning":"번개 기사","k_nature":"자연 기사","k_poison":"독 기사","k_gravity":"중력 기사","k_light":"빛 기사","k_dark":"어둠 기사","b_slime":"킹 슬라임","b_treant":"고목 트렌트","b_serpent":"지하 호수의 대뱀","b_sphinx":"태양 스핑크스","b_dragon":"서리 드래곤","b_fallen":"타락한 원소 기사","b_tower":"탑의 주인","b_giant":"결정을 삼킨 거인","b_guardian":"정령성의 수호 거신","b_sky":"천공의 군주","m_slime":"슬라임","m_rabbit":"뿔토끼","m_bee":"꽃벌","m_mushroom":"버섯 요정","m_treant":"나무 정령","m_boar":"멧돼지","m_bat":"박쥐","m_spider":"동굴 거미","m_droplet":"물방울 정령","m_scorpion":"전갈","m_sand_lizard":"모래 도마뱀","m_mummy":"미라","m_snow_wolf":"눈 늑대","m_ice_golem":"얼음 골렘","m_yeti":"설인","m_lava_slime":"용암 슬라임","m_fire_lizard":"화염 도마뱀","m_imp":"불꽃 임프","m_armor":"수호 갑옷","m_doll":"마법 인형","m_crow":"그림자 까마귀"};
 /** 엘리멘탈 듀얼: 다른 사람의 덱과 겨뤄 얻은 점수 → 먼저 달성한 순 (*_hduel.sql 의 hduel_ranking). 그 대결을 한 번이라도 한 사람만 */
 const HDUEL_INFO = { label: '⚔️ 엘리멘탈 듀얼', note: '다른 사람의 덱과 겨룬 점수 순 (이기면 +20 · 지면 −10, 같으면 먼저 달성한 사람이 위)' };
@@ -629,7 +629,7 @@ export async function getIdleRanking(meId = null) {
   return { rows, mine, total };
 }
 /**
- * 해피소환사 랭킹 (hsummon_ranking 뷰: 끝없는 탑 최고 층 → 먼저 오른 순).
+ * 엘리멘탈 소환사 랭킹 (hsummon_ranking 뷰: 끝없는 탑 최고 층 → 먼저 오른 순).
  * → { rows: 상위 100명 [{ key, nickname, floor, team, at, place }], mine: 내 줄(100위 밖이어도) | null, total }
  */
 export async function getHsummonRanking(meId = null) {
@@ -2031,7 +2031,7 @@ export function openRanking({ meId = null, first = null } = {}) {
       if (shown === 'idle') $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
-  /** 해피소환사: 탑 최고 층 · 그 층을 깬 팀 · 달성 날짜. 상위 100명 + 내 순위 */
+  /** 엘리멘탈 소환사: 탑 최고 층 · 그 층을 깬 팀 · 달성 날짜. 상위 100명 + 내 순위 */
   async function showHsummon() {
     $('.note').textContent = `${HSUMMON_INFO.note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
     $('.me-line').textContent = '불러오는 중…';

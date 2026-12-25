@@ -34,7 +34,7 @@ Determinism (rule code runs on iPhone Safari, Chrome and Deno and must be bit-id
 - Phaser: `guardGl(game)` right after `new Phaser.Game`. Canvas 2D: `import '../../../shared/canvas-guard.js'` as the first line of `src/main.ts` (`docs/client.md`).
 - No relative `url(...)` in a CSS custom property (`docs/client.md` 'Production paths').
 - No endless `transform` animation on a clickable element (Playwright never sees it as stable).
-- Design: `DESIGN.md` + `shared/theme.css` / `shared/theme.js`; all screen text Korean. (The Elemental games keep their own skin: idle · hduel navy / gold — `games/idle/CLAUDE.md`, `games/hduel/CLAUDE.md`; 해피소환사 cream / gold — `games/hsummon/CLAUDE.md`.)
+- Design: `DESIGN.md` + `shared/theme.css` / `shared/theme.js`; all screen text Korean. (The Elemental games keep their own skin: idle · hduel navy / gold — `games/idle/CLAUDE.md`, `games/hduel/CLAUDE.md`; 엘리멘탈 소환사 cream / gold — `games/hsummon/CLAUDE.md`.)
 - `games/<folder>/CLAUDE.md` for the game's own details (structure, latest-migration map, commands, dev URL flags); `PRD.md` for the spec, `ASSETS.md` for art.
 
 ## 3. Migration

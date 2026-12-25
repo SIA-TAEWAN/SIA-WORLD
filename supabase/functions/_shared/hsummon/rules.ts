@@ -1,5 +1,5 @@
 /**
- * 해피소환사의 상태와 동작 (PRD). 서버(hsummon-action)가 서버 시각 · 서버 난수로 돌리고, 테스트 모드(?local=1)는 같은 코드를 기기에서 돌린다.
+ * 엘리멘탈 소환사의 상태와 동작 (PRD). 서버(hsummon-action)가 서버 시각 · 서버 난수로 돌리고, 테스트 모드(?local=1)는 같은 코드를 기기에서 돌린다.
  *
  *   runAction(state, action, args, { now, rnd, sia, inbox }) → { state, spend, out, took }
  *     spend = 이 동작에 쓰는 해피코인 (저장할 때 SQL 이 지갑에서 뺀다) · out = 화면에 보여 줄 결과 · took = 받아 넣은 서버 우편 번호

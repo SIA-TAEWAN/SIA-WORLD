@@ -25,7 +25,7 @@ const TYPES: Record<string, string> = {
 };
 
 /**
- * 개발 서버를 배포와 같은 모양으로: 해피소환사는 /games/hsummon/, 나머지 주소(/index.html, /shared/...)는
+ * 개발 서버를 배포와 같은 모양으로: 엘리멘탈 소환사는 /games/hsummon/, 나머지 주소(/index.html, /shared/...)는
  * HAPPY WORLD 최상위 파일을 그대로 보낸다. 그래서 로그인 화면·공통 모듈이 개발 중에도 똑같이 동작한다.
  */
 function siaWorldDev(): Plugin {
