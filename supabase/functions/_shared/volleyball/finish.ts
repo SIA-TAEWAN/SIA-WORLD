@@ -2,9 +2,14 @@
  * volleyball-finish 가 두 기기의 몫으로 결과를 정하는 규칙 (Edge Function 과 테스트 · PGlite 확인이 같이 쓴다).
  *   1) 한쪽이 스스로 나갔다(몫에 left) → 나간 사람 패, 남은 사람 승 (AI와 혼자 하던 중에 나간 것이면 나간 사람 패만)
  *   2) 두 몫이 모였다 → replayMatch 로 방장 계산을 처음부터 다시 돌려 그 점수 · 승자. 어긋나면 무효(void)
+ *      한쪽 몫에 take(이어받음)가 적혀 있어도 먼저 take 를 빼고 끝까지 다시 돌려 본다 (보안 점검 12-25): 방장 기록이 3점까지 가고
+ *      상대가 보낸 패킷 · 끝 무렵까지 받은 스냅샷과 모두 맞으면 그 경기는 정상으로 끝난 것이다 — 진 쪽이 take 한 칸을 적어
+ *      경기를 무효로 만들 수 없다. 진짜 이어받은 경기는 이 확인을 통과하지 못해(방장 기록이 이어받은 뒤를 담지 않거나,
+ *      상대가 끝 무렵 스냅샷을 받지 못했다) 전처럼 무효다
  *   3) 방장 몫만 있고 다시 돌린 결과가 방장의 패배 → 그 결과 (진 쪽은 거짓으로 질 까닭이 없다)
  *   4) 한쪽 몫만 있고 그 기기의 AI 가 상대 자리를 이어받았다(take: 상대가 앱을 끄는 등 사라짐) →
- *      'forfeit_later': 상대 몫이 FORFEIT_SEC(SQL 186 _volleyball_pvp_const 'forfeit_sec') 안에 오지 않으면 사라진 사람 패, 남은 사람 승.
+ *      'forfeit_later': 상대 몫이 FORFEIT_SEC(SQL _volleyball_pvp_const 'forfeit_sec') 안에, 그리고 경기 시작 뒤 'forfeit_min_sec'
+ *      (한 경기 최대 길이 — 상대가 아직 경기 중일 수 있는 동안에는 기록하지 않는다) 안에 오지 않으면 사라진 사람 패, 남은 사람 승.
  *      점수는 이어받은 때의 것 (방장: 기록을 take 틱까지 다시 돌린 점수, 상대: 마지막으로 받은 스냅샷의 점수 — 스냅샷이 그 전에 끊겼어야 한다).
  *      그 안에 상대 몫이 오면 2)로 (둘 다 이어받았으면 무효)
  *   그 밖에는 null (상대 몫을 기다린다)
@@ -17,6 +22,13 @@ import { VerifyError, replayAi, replayHostUntilTake, replayMatch, type AiPart, t
 export const TICK_SLACK = 600;
 
 export type Decision = { kind: 'normal' | 'forfeit' | 'forfeit_solo' | 'forfeit_later' | 'void'; left: number; right: number; winner: number | null; leaver: number | null; why?: string } | null;
+
+/** take(이어받음) 칸을 뺀 몫 (끝까지 다시 돌려 볼 때) */
+function noTake<T extends Part>(p: T): T {
+  const rest = { ...p };
+  delete rest.take;
+  return rest;
+}
 
 /** 두 몫으로 결과를 정한다 (정할 수 없으면 null: 상대 몫을 기다린다) */
 export function decide(seed: number, liveMs: number, host: Part | null, guest: Part | null, nowMs: number): Decision {
@@ -42,13 +54,14 @@ export function decide(seed: number, liveMs: number, host: Part | null, guest: P
   // 방장 기록이 경기가 시작된 뒤 흐른 시간보다 길 수는 없다
   if (Number.isFinite(liveMs) && host.end > ((nowMs - liveMs) / STEP_MS) + TICK_SLACK) return { kind: 'void', left: 0, right: 0, winner: null, leaver: null, why: 'too long' };
   if (guest) {
-    // AI가 이어받았는데(어느 쪽이든) 아무도 나갔다고 하지 않는다: 누가 나갔는지 모른다
-    if (host.take != null || guest.take != null) return { kind: 'void', left: 0, right: 0, winner: null, leaver: null, why: 'takeover' };
+    // 한쪽 몫에 take 가 적혀 있어도 그것만으로 무효로 하지 않는다: take 를 빼고 끝까지 다시 돌려 모두 맞으면 정상 경기다
+    const taken = host.take != null || guest.take != null;
     try {
-      const o = replayMatch(seed, host, guest);
+      const o = replayMatch(seed, taken ? noTake(host) : host, taken ? noTake(guest) : guest);
       return { kind: 'normal', left: o.score[0], right: o.score[1], winner: o.winner, leaver: null };
     } catch (e) {
-      if (e instanceof VerifyError) return { kind: 'void', left: 0, right: 0, winner: null, leaver: null, why: e.message };
+      // AI가 이어받았는데(어느 쪽이든) 아무도 나갔다고 하지 않고 끝까지 맞는 기록도 없다: 누가 나갔는지 모른다
+      if (e instanceof VerifyError) return { kind: 'void', left: 0, right: 0, winner: null, leaver: null, why: taken ? 'takeover' : e.message };
       throw e;
     }
   }

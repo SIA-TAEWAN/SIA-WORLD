@@ -5,9 +5,9 @@ Overflow of `CLAUDE.md`. Read it before changing `supabase/functions/_shared/vol
 ## How a result is decided (`finish.ts decide`)
 
 - A part that says "I left" → leave: leaver loses, stayer wins (if the stayer was alone with the AI, only the leaver's loss).
-- Both parts → `replayMatch`; mismatch → void.
+- Both parts → `replayMatch`; mismatch → void. A `take` on either part does not void by itself (2026-12-25): the parts are replayed with `take` removed, and if the host log runs to 3 points and matches the guest's packets and snapshots up to the end, that result is recorded — the loser cannot void a finished match by adding `take`. A real takeover never passes (the host log stops at the takeover, or the guest has no snapshots near the end) → void `takeover` as before. A part with trimmed snapshots or changed packets still voids the match: the two parts cannot show who changed them, so each uploader gets +1 in `pvp_disputes`.
 - Host part only and the host lost → record.
-- One part only and that device's AI took over the opponent (`take`; for a guest part the received snapshots must have stopped before) → `forfeit_later`: if the missing part does not arrive within 180 s (`forfeit_sec`), `_volleyball_settle_one` records the missing player's loss. Score is the score at takeover (`replayHostUntilTake` for the host, last snapshot for the guest).
+- One part only and that device's AI took over the opponent (`take`; for a guest part the received snapshots must have stopped before) → `forfeit_later`: if the missing part does not arrive within 180 s (`forfeit_sec`) **and** before the match is 30 min old (`forfeit_min_sec` 1800 = `MAX_TICKS`, the longest a log can be — 2026-12-25), `_volleyball_settle_one` records the missing player's loss. Before that floor, a part with `take` uploaded early in a match made the other player lose while he was still playing (his part arrives only when his match ends). Score is the score at takeover (`replayHostUntilTake` for the host, last snapshot for the guest).
 - Otherwise wait. A host record longer than time since start + 10 s (`TICK_SLACK`) is void.
 - Settling runs on both players' open · join · part upload · settle, and on anyone's open (`_volleyball_pvp_settle(null)`).
 
