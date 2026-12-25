@@ -34,6 +34,10 @@ export interface BoardApi {
   /** 덱 화면에 있는 동안 그리기를 쉰다 · 판에 들어오면 깨운다 */
   rest(): void;
   wake(): void;
+  /** 다시 보기: 손을 대지 못하게 한다 (끌기 · 눌러 보기 · 응원) */
+  setLocked(on: boolean): void;
+  /** 다시 보기: 전투와 움직임을 멈춘다 · 다시 돌린다 */
+  setPaused(on: boolean): void;
 }
 
 const ATTACK: Record<string, AttackKind> = { tank: 'slam', melee: 'slash', fast: 'combo', ranged: 'thrust', support: 'cast' };
@@ -169,6 +173,8 @@ class BoardScene extends Phaser.Scene {
   private seq = 0;
   /** 지금 떠 있는 조각 수 (×2 배속에서도 넘치지 않게) · 마지막 흔들림 시각 */
   private bits = 0; private shookAt = 0;
+  /** 다시 보기: 손을 댈 수 없다 · 멈춰 있다 (그리기만의 상태 — 전투 결과는 바뀌지 않는다) */
+  private locked = false; private paused = false;
   constructor(private hooks: BoardHooks) { super('board'); }
 
   /** 어느 판에나 쓰는 것만 먼저 받는다: 들판 · 공통 효과 · 응원의 빛. 유닛 그림은 판마다 ensure 가 받는다 */
@@ -332,7 +338,7 @@ class BoardScene extends Phaser.Scene {
     }
   }
   private down(p: Phaser.Input.Pointer): void {
-    if (this.mode !== 'prep' || this.drag) return;
+    if (this.locked || this.mode !== 'prep' || this.drag) return;
     const cell = this.cellAt(p.x, p.y);
     const view = this.views.get(cell);
     if (!view) return;
@@ -362,7 +368,9 @@ class BoardScene extends Phaser.Scene {
 
   // ----- 전투 -----
   setTower(on: boolean): void { this.tower = on; this.when(() => this.layout(true)); }
-  command(): boolean { return this.mode === 'battle' && !!this.battle && this.endIn < 0 && this.battle.command(0); }
+  command(): boolean { return !this.locked && this.mode === 'battle' && !!this.battle && this.endIn < 0 && this.battle.command(0); }
+  setLocked(on: boolean): void { this.locked = on; }
+  setPaused(on: boolean): void { this.paused = on; this.when(() => { this.tweens.paused = on; }); }
   playBattle(play: RoundPreview): void {
     this.when(() => this.after(play.setup.flatMap((x) => x.board.filter((c) => c).map((c) => ({ u: c!.u, s: c!.s }))), () => {
       this.clearViews();
@@ -525,6 +533,7 @@ class BoardScene extends Phaser.Scene {
     }
   }
   update(_t: number, ms: number): void {
+    if (this.paused) return;
     const dt = Math.min(0.05, ms / 1000);
     for (const v of this.views.values()) v.step(dt);
     const b = this.battle;
@@ -574,5 +583,7 @@ export function createBoard(parent: HTMLElement, hooks: BoardHooks): BoardApi {
     prepare: (units, tower) => Promise.race([scene.prepare(units, tower), new Promise<void>((ok) => window.setTimeout(ok, 10_000))]),
     rest: () => { game.loop.sleep(); },
     wake: () => { game.loop.wake(); fit(); },
+    setLocked: (on) => scene.setLocked(on),
+    setPaused: (on) => scene.setPaused(on),
   };
 }

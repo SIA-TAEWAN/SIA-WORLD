@@ -4,6 +4,7 @@
  */
 import { HDUEL_RULES, K, STARTERS, UNIT_IDS, isDeck, type OppKind } from '../../../../supabase/functions/_shared/hduel/data.ts';
 import { aiDeck, verifyRun, type Input, type Stats } from '../../../../supabase/functions/_shared/hduel/match.ts';
+import { cleanReplay, cleanReplayRow, type ReplayData, type ReplayRow } from '../replay';
 import { LOCAL_MODE, params } from './local';
 import { worldSupabase } from './world';
 
@@ -37,6 +38,10 @@ export interface HduelApi {
   pick(unit: string): Promise<Profile>;
   /** 오늘의 미션 (테스트 모드에는 없다) */
   missions(): Promise<unknown>;
+  /** 다시 보기: 내 끝난 판 최근 5개 (새 것부터). 읽기만 한다 */
+  replays(): Promise<ReplayRow[]>;
+  /** 다시 볼 판 하나 (내 판만). 없거나 볼 수 없으면 ApiError('no run'). 읽기만 한다 */
+  replay(id: string): Promise<ReplayData>;
 }
 
 const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -70,7 +75,7 @@ async function createSupabaseApi(): Promise<HduelApi> {
     let res;
     try { res = await withTimeout(sb.rpc(name, args)); } catch { throw new Error('network'); }
     if (res.error) {
-      const m = /(game closed|need login|bad deck|no opponent|no offer|bad unit|old rules)/.exec(res.error.message);
+      const m = /(game closed|need login|bad deck|no opponent|no offer|bad unit|old rules|no run)/.exec(res.error.message);
       if (m) throw new ApiError(m[1]);
       throw new Error('network');
     }
@@ -110,12 +115,23 @@ async function createSupabaseApi(): Promise<HduelApi> {
     },
     pick: async (unit) => cleanProfile(await rpc('hduel_pick', { p_unit: unit })),
     missions: () => rpc('mission_today', { p_game: 'hduel' }),
+    async replays() {
+      const d = await rpc('hduel_replay_list');
+      return (Array.isArray(d) ? d : []).map(cleanReplayRow).filter((x): x is ReplayRow => !!x);
+    },
+    async replay(id) {
+      const d = cleanReplay(await rpc('hduel_replay_get', { p_run: id }));
+      if (!d) throw new ApiError('no run');
+      return d;
+    },
   };
 }
 
 function createLocalApi(): HduelApi {
   const KEY = 'sia:hduel:local';
-  interface Save { units: string[]; deck: string[]; wins: number; rating: number; rated: number; offer: string[] | null; coins: number; mastery?: Record<string, number>; tower?: number }
+  /** 끝난 판 (다시 보기용): 서버의 hduel_runs 한 줄과 같은 것 */
+  type Kept = ReplayData & { id: string; at: string };
+  interface Save { units: string[]; deck: string[]; wins: number; rating: number; rated: number; offer: string[] | null; coins: number; mastery?: Record<string, number>; tower?: number; replays?: Kept[] }
   const read = (): Save => {
     let s: Save | null = null;
     try { s = params.get('reset') === '1' ? null : (JSON.parse(localStorage.getItem(KEY) ?? 'null') as Save | null); } catch { /* 처음부터 */ }
@@ -156,6 +172,8 @@ function createLocalApi(): HduelApi {
         if (run.kind === 'tower') save.tower = Math.max(save.tower ?? 0, run.level);
       }
       if (run.kind === 'saved' && v.winner >= 0) { delta = v.winner === 0 ? 20 : -Math.min(10, save.rating); save.rating += delta; save.rated++; }
+      // 다시 보기 목록에 나올 판: 끝난 판 최근 5개만 둔다 (서버는 hduel_runs 에 남는다)
+      save.replays = [{ id: `${Date.now()}-${run.run}`, at: new Date().toISOString(), seed: run.seed, deck: save.deck.slice(), oppDeck: run.oppDeck.slice(), kind: run.kind, level: run.level, log: log.slice(), oppName: run.oppName, rules: HDUEL_RULES, winner: v.winner, rounds: v.rounds }, ...(Array.isArray(save.replays) ? save.replays : [])].slice(0, 5);
       offerIfDue(); write();
       return { winner: v.winner, counted, gotCoin: false, delta, profile: profile() };
     },
@@ -164,6 +182,12 @@ function createLocalApi(): HduelApi {
       if (!save.offer?.includes(unit)) throw new ApiError('no offer');
       save.units.push(unit); save.offer = null; offerIfDue(); write();
       return profile();
+    },
+    replays: async () => (Array.isArray(save.replays) ? save.replays : []).map(cleanReplayRow).filter((x): x is ReplayRow => !!x),
+    async replay(id) {
+      const d = cleanReplay((Array.isArray(save.replays) ? save.replays : []).find((x) => x?.id === id));
+      if (!d) throw new ApiError('no run');
+      return d;
     },
   };
 }

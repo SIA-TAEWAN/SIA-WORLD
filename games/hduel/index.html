@@ -37,10 +37,13 @@
         <footer>
           <div class="two"><button class="btn" id="oppBtn" type="button">상대 · AI 보통 ▾</button><button class="btn" id="rankBtn" type="button">랭킹</button></div>
           <button class="btn gold big" id="startBtn" type="button">대결 시작</button>
+          <button class="btn" id="replayBtn" type="button">🎬 지난 판 다시 보기</button>
           <div class="note" id="homeNote"></div>
         </footer>
       </section>
       <section id="match" class="hidden">
+        <!-- 다시 보기 (끝난 내 판을 다시 돌려 본다): 보는 동안 내내 떠 있는 알림 줄 + 멈춤 · 빠르기 · 나가기 -->
+        <div class="repbar hidden" id="repBar"><b id="repLabel">다시 보기 — 기록되지 않아요</b><button class="repbtn" id="repPause" type="button" aria-label="멈춤">⏸</button><button class="repbtn" id="repSpeed" type="button" aria-label="빠르기">1×</button><button class="repbtn" id="repExit" type="button">나가기</button></div>
         <div class="plate roundbar"><b id="roundText">라운드 1</b><span class="hearts">나 <i id="myHearts"></i></span><span class="hearts">상대 <i id="oppHearts"></i></span><button class="mini" id="quitBtn" type="button">나가기</button></div>
         <div class="plate oppbar" id="oppBar"></div>
         <div id="stage"></div>

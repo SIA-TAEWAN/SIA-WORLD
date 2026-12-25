@@ -214,3 +214,22 @@ img.eldot { background: none; border: 0; object-fit: contain; }
 .confetti i { position: absolute; top: -14px; width: 8px; height: 13px; border-radius: 2px; animation: confall 2s ease-in both; }
 @keyframes confall { from { transform: translate(0, 0) rotate(0); opacity: 1; } 85% { opacity: 1; } to { transform: translate(var(--dx), 105vh) rotate(var(--r)); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .overlay:not(.hidden), .pop, #home:not(.hidden), #match:not(.hidden), .hearts i s.brk, .rbanner i, .rbanner b, .overlay .rays, .pop .bigt.win { animation: none; } }
+/* 다시 보기 (끝난 내 판을 다시 돌려 본다): 보는 동안 내내 떠 있는 줄 (멈춤 · 빠르기 · 나가기) · 덱 화면의 단추 · 목록 · 끝 창. 움직이는 것은 없다 */
+.repbar { flex: none; margin: 6px 8px 0; display: flex; align-items: center; gap: 6px; min-height: 46px; padding: 4px 6px 4px 10px; border-radius: 12px; background: #2b2208; border: 2px solid var(--gold); color: var(--gold); position: relative; z-index: 45; }
+/* 알림 줄은 보는 내내 보여야 한다: 화면을 다 덮는 ★4 각성 연출(.awaken, 평소 60)은 다시 보는 동안 줄 아래(44)에 깐다. 창(.overlay 50)은 줄 위 */
+#app:has(#match.replay) ~ .awaken { z-index: 44; }
+.repbar b { flex: 1 1 auto; min-width: 0; font-size: 13px; line-height: 1.25; word-break: keep-all; }
+.repbtn { position: relative; flex: none; min-width: 44px; height: 34px; padding: 0 10px; border-radius: 17px; border: 2px solid var(--gold); background: #14113a; color: #fff3cf; font-size: 14px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.repbtn::after { content: ''; position: absolute; inset: -5px 0; }
+/* ⏸ ↔ ▶ · 1× ↔ 4× 로 바뀌어도 줄이 밀리지 않게 폭을 정해 둔다 */
+#repPause, #repSpeed { width: 46px; padding: 0; }
+.repbtn:active { background: #2a2458; }
+#match.replay #quitBtn, #match.replay #battleUi .three { display: none; }
+.two.even { grid-template-columns: 1fr 1fr; }
+.opt.rep small { color: var(--dim); }
+.opt.rep:disabled { opacity: .55; cursor: default; }
+.opt.rep em { flex: none; font-style: normal; font-size: 12px; font-weight: 700; color: var(--dim); white-space: nowrap; }
+.opt.rep:not(:disabled) em { color: var(--gold); font-size: 16px; }
+.res { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: 15px; background: #2a2458; color: #cfc9ff; }
+.res.win { background: #ffd24a; color: #3a2400; } .res.lose { background: #4a4766; color: #e7e4ff; }
+.opt.rep > span { min-width: 0; overflow-wrap: anywhere; }

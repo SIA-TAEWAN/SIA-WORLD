@@ -11,7 +11,8 @@ Stack: Vite + TypeScript + Phaser 3.90 (the board only; every other screen is HT
 | Path | What |
 | --- | --- |
 | `supabase/functions/_shared/hduel/` | The rules, pure TS, shared with the Edge Function (`.ts` import extensions): `data.ts` (units, every number in `K`, `HDUEL_RULES`), `battle.ts` (`Battle`), `match.ts` (`applyInput` · `previewRound` · `verifyRun` · opponent AI · `botInputs`), `missions.ts`, `rng.ts` |
-| `src/main.ts`, `src/ui/app.ts` | Boot, login, sound · all HTML screens, the match flow and the input log |
+| `src/main.ts`, `src/ui/app.ts` | Boot, login, sound · all HTML screens, the match flow and the input log, the 다시 보기 viewer (its own section in `app.ts`) |
+| `src/replay.ts` | 다시 보기 without any screen: `cleanReplay` · `cleanReplayRow` (shape the server / local rows), `canReplay` (re-runs the log with `verifyRun` and compares with the stored result), `ReplayFeeder` (hands the log to the screen one step at a time). Imports only the two rules files, so vitest and `scripts/pg-hduel-replay.ts` run the same code as the screen |
 | `src/board/scene.ts` | Phaser: prep grid (drag, tap for info) and battle playback (steps the same `Battle`, draws its events) |
 | `src/board/looks.ts` | Which picture or rig a unit uses; globs `games/idle/public/art` at build time |
 | `src/net/api.ts`, `src/net/world.ts` | Supabase API or the `?local=1` save; `world.ts` loads `shared/*.js` at run time |
@@ -23,18 +24,19 @@ Stack: Vite + TypeScript + Phaser 3.90 (the board only; every other screen is HT
 
 ```bash
 npm run dev        # http://localhost:5320/games/hduel/?local=1
-npm test           # vitest: rules, same seed → same result, rejected logs, mission table
+npm test           # vitest: rules, same seed → same result, rejected logs, mission table; tests/replay.test.ts (다시 보기)
 npm run build      # tsc --noEmit && vite build
 node --experimental-strip-types scripts/sim.ts 3000   # bot vs bot: win rate per unit, ★4 frequency
 # from the repository root: all migrations in a real Postgres (PGlite >= 0.4 installed in <pg folder>)
 node --experimental-strip-types scripts/pg-hduel.ts <pg folder>
+node --experimental-strip-types scripts/pg-hduel-replay.ts <pg folder>   # 다시 보기: hduel_runs.rules, hduel_replay_list / _get
 ```
 
 Art scripts: see `ASSETS.md`.
 
 ## Dev URL flags
 
-`?local=1` works only on the dev server or localhost. No login, no server; the save is `localStorage` `sia:hduel:local`. No coin, missions or ranking in this mode.
+`?local=1` works only on the dev server or localhost. No login, no server; the save is `localStorage` `sia:hduel:local`. No coin, missions or ranking in this mode. The save also keeps the last 5 finished duels (`replays`: seed, decks, level, log, rules, result) — the 다시 보기 list reads them.
 
 Extra flags: `&reset=1` (wipe the save), `&units=all` (own all 20 units), `&wins=N` (win count), `&seed=N` (fixed match seed).
 
@@ -46,13 +48,15 @@ Rig viewer: `dev-rigs.html?act=idle|walk|hurt|dead|slash|thrust|slam|cast|combo|
 - Inputs: `['s']` summon, `['m', from, to]` move / merge / swap, `['p', 0|1]` pick of the 'choose' boost, `['r']` or `['r', tick]` ready (tick = when the player pressed 응원), `['b', 0|1|2]` boost pick. `MAX_LOG` = 1500.
 - Rules version: `HDUEL_RULES` in `data.ts` (now 3) = SQL `_hduel_rules()`. Bump both, with a new migration, whenever the same seed + inputs could give a different result. Runs of another version are refused (`old rules`) by `hduel_start` and by `hduel-finish`. `scripts/pg-hduel.ts` passes the number literally — update it too.
 - Finish guards in SQL: `too fast` (under rounds × 3 s), `too late` (over 6 h), `already finished`. An unfinished `saved` run counts as a loss at the next `hduel_start`. The client keeps an unsent log in `localStorage` `sia:hduel:pending` and resends it before the next match.
+- 다시 보기 (read-only): `hduel_start` writes the run's rules version to `hduel_runs.rules` (null on runs started before 2026-12-25 → shown as `이전 버전`, never re-played). `hduel_replay_list()` returns my last 5 finished runs that have a log (`id, kind, oppName, level, winner, rounds, at, rules`); `hduel_replay_get(p_run)` returns one of them with what rebuilds it (`seed, deck, oppDeck` — null for AI kinds, rebuilt with `aiDeck(seed, kind)` exactly like `hduel-finish` — `level, log, rules`) and the stored `winner` · `rounds`. Both: `stable`, `security definer`, `authenticated` only, `need login` without a user, `no run` for another user's / unfinished / log-less run, no `_require_open` (reading works while the game is closed). Runs closed without a log (an abandoned `saved` run) are left out.
 
 Latest definition of each SQL object:
 
 | Object | Migration |
 | --- | --- |
 | Tables `hduel_profiles` · `hduel_runs` · `hduel_rated_days`, `_hduel_units()` · `_hduel_starters()` · `_hduel_pick_wins()`, `_hduel_offer`, `hduel_state()`, `hduel_pick(p_unit)`, view `hduel_ranking`, the `game_open:hduel` row | `20261223080556_hduel.sql` |
-| `_hduel_rules()`, columns `mastery` · `tower` · `hduel_runs.level`, `_hduel_json`, `hduel_people()`, `hduel_start(p_deck, p_opp, p_rules, p_target)`, `hduel_finish_verified` | `20261223110350_hduel_fun.sql` |
+| `_hduel_rules()`, columns `mastery` · `tower` · `hduel_runs.level`, `_hduel_json`, `hduel_people()`, `hduel_finish_verified` | `20261223110350_hduel_fun.sql` |
+| `hduel_start(p_deck, p_opp, p_rules, p_target)` (now also stores `rules`), column `hduel_runs.rules`, index `hduel_runs_replay_idx`, `hduel_replay_list()`, `hduel_replay_get(p_run)` | `20261225053221_hduel_replay.sql` |
 | Shared `_mission_const`, `_weekend_games` (hduel rows) | `20261223080556_hduel.sql` — grep first, every new game redefines them |
 | Shared `_coin_min_sec` (hduel = 60) | `20261224234105_sec_coin_lock.sql` — same caveat |
 | Shared `_ach_firsts` | `20261225025137_lock_notice_firsts_disputes.sql` — same caveat |
@@ -69,6 +73,11 @@ Latest definition of each SQL object:
 - **Reuse of `games/idle`**: its `public/art`, `public/sfx` and `src/battle/rig.ts` are imported at build time, never copied. Hence `resolve.dedupe: ['phaser']` in `vite.config.ts` and the `phaser` path in `tsconfig.json`. A change to idle's rig or art can break this game — build both.
 - **Unit pictures**: a file `public/art/units/<unit>_<star>.webp` wins over the rig or the idle picture. The six new knights are rigs for ★1–★3, so they must have no `_1`–`_3` file — only `_4` and `_face`.
 - **해피코인**: 1 per counted, server-re-played match that lasted 60 s or more of server time (`_grant_sia_coin(…, 'hduel', 'run:<id>')`), plus the shared daily missions.
+- **다시 보기 is view-only (never recorded, never paid)**: a playback re-runs one of the player's own finished duels from its input log through `ReplayFeeder` and draws it on the same board and HUD. Three things keep it off every record / payout path, and `tests/replay.test.ts` pins all three by reading the source — keep them when editing:
+  1. The mode flag `replay` in `startUi`: `finish`, `keep`, `flush`, `act`, `afterBattle` and `startMatch` return on their **first line** while it is set; the board's `battleEnd` goes to `repBattleEnd` instead of `afterBattle`.
+  2. The section of `app.ts` between the comment lines `// ---------- 다시 보기 ----------` and `// ---------- 처음 ----------` calls none of those functions, no `api.*` except the two reads `api.replays` · `api.replay`, no `localStorage`, missions, profile, confetti or win / lose sound. Do not rename those two comment lines (the test cuts the section by them).
+  3. `watchReplay` calls `canReplay` first: only a run of the current `HDUEL_RULES` whose log re-plays to the stored `winner` and `rounds` is shown; anything else gets `이 판은 다시 볼 수 없어요`. Bumping `HDUEL_RULES` therefore turns every earlier run into `이전 버전` with no further change.
+  During a playback the board is locked (`board.setLocked`: no drag, tap or 응원) and pausable (`board.setPaused` freezes `update` and the tweens); the logged 응원 tick comes from `['r', tick]` through `previewRound(...).cmd[0]`. The label `다시 보기 — 기록되지 않아요` (`#repBar`) stays up for the whole playback — the bar has `z-index: 45` and the full-screen ★4 awakening show is put under it while watching (`#app:has(#match.replay) ~ .awaken { z-index: 44 }`; popups at 50 stay above). The end is a neutral popup (`다시 보기 끝`), not the result popup; the round result banner stays, the round win / lose sound does not play.
 - **Playwright**: a clickable element must not run an endless transform animation. E2E (`e2e/tests/games.ts`) clicks `#startBtn`, `#summonBtn` twice, `#readyBtn` — keep those ids.
 - **Loading (keep it this way)**: the first screen does not contain Phaser — `src/board/scene.ts` is a separate chunk fetched by `loadScene()` in `app.ts` (`warmBoard()` fetches it when the browser is idle after the deck screen shows; `startMatch` awaits it before `api.start` and starts nothing if it cannot be fetched). Nothing outside `scene.ts` may import `phaser` or `games/idle/src/battle/rig.ts` (rig data without Phaser is `rig-data.ts`). The board is created at the first match; its loop sleeps on the deck screen (`board.rest()` / `wake()` in `show`). `BoardScene.preload` loads only the field and the common effects; `board.prepare(both decks, tower)` loads those units' rigs / pictures at every ★ and their element effects before the prep screen, and `showPrep` / `playBattle` load anything still missing before drawing — never preload all 20 units again (that was about 4.4 MB on the deck screen). `RIG_URL` in `looks.ts` globs only the eight idle rig sheets `KNIGHT` uses (`games/hsummon` reads the same list). `renderBattle` writes the damage rows only when their HTML changed.
 - New art is made by the owner with Scenario and costs credits: never generate it unasked.
@@ -78,3 +87,4 @@ Latest definition of each SQL object:
 - A rule change: the rules files + `HDUEL_RULES` + a migration raising `_hduel_rules()` + the client build + the `hduel-finish` deploy (`.github/workflows/deploy.yml`).
 - A unit, starter or pick-win change: `data.ts` + the SQL lists, with `pg-hduel.ts` passing.
 - A mission change: `missions.ts` + `_mission_const('hduel')`.
+- A change to what `hduel_replay_get` / `hduel_replay_list` return: the SQL + `cleanReplay` / `cleanReplayRow` in `src/replay.ts` + the local stub in `src/net/api.ts`, with `pg-hduel-replay.ts` passing.
