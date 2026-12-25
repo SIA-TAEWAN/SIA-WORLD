@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { artUrl, zodiacFaceUrl, zodiacFullUrl } from '../assets';
 import { choose } from '../game/autopilot';
 import { hintJoined, hintPath, hintSearch, type HintSearch } from '../game/hint';
+import type { ReplayFeed } from '../game/replay';
 import { DEV_AUTO, DEV_SPEED } from '../net/local';
 import {
   DEBUFF_NAMES,
@@ -182,6 +183,13 @@ export class GameScene extends Phaser.Scene {
   /** 자동 플레이: 고른 수와 쏠 시각 */
   private autoPick: { inp: ShotInput; at: number } | null = null;
   private autoAt = 0;
+  /**
+   * 다시 보기 (방금 끝난 판): 조작을 손가락 대신 이 기록에서 받는다. 이때는 당기기 · 필살기 버튼 · 힌트 · 누르고 있기(2배속)를 모두 받지 않는다.
+   * 판이 끝나면 hooks.onEnd 를 부르는 것은 같지만, 다시 보기는 화면 쪽이 기록 · 보상과 상관없는 자기 hooks 를 준다 (ui/app.ts 다시 보기 구역)
+   */
+  private replay: ReplayFeed | null = null;
+  /** 다시 보기 빠르기 (1 · 2 · 4배). 보통 판은 늘 1 */
+  private rate = 1;
   /** 힌트 한 수 (game/hint.ts): 계산 중인 탐색 · 보여 주는 조준 (쏘면 사라진다) */
   private hintJob: HintSearch | null = null;
   private hint: ShotInput | null = null;
@@ -216,13 +224,17 @@ export class GameScene extends Phaser.Scene {
   private trailAt = 0;
   private lastShakeAt = 0;
 
-  constructor() {
-    super('game');
+  /** key: 한 Phaser.Game 안에서 장면을 갈아 끼울 때(다시 보기) 서로 다른 이름을 준다 */
+  constructor(key = 'game') {
+    super(key);
   }
 
-  init(data: { run: RunState; hooks: SceneHooks; ground?: string; grounds?: string[]; region?: number }) {
+  init(data: { run: RunState; hooks: SceneHooks; ground?: string; grounds?: string[]; region?: number; replay?: ReplayFeed; rate?: number }) {
     this.run = data.run;
     this.hooks = data.hooks;
+    this.replay = data.replay ?? null;
+    this.rate = data.replay ? (data.rate ?? 1) : 1;
+    this.endAt = 0;
     this.ground = `tile-${data.ground ?? 'field'}`;
     this.grounds = (data.grounds ?? []).map((g) => `tile-${g}`);
     this.region = data.region ?? this.run.room.region ?? 1;
@@ -394,8 +406,8 @@ export class GameScene extends Phaser.Scene {
     const s = this.run;
     const { w, h } = s.cfg;
     this.efx = new Fx(this, RX, RY, w, h);
-    // 개발용 배속(?speed=)이면 효과도 같이 빨라진다
-    this.tweens.timeScale = DEV_SPEED;
+    // 개발용 배속(?speed=) · 다시 보기 빠르기면 효과도 같이 빨라진다
+    this.tweens.timeScale = this.speed;
     // 바닥 · 벽 · 장애물 (끝없는 탑은 층이 바뀌면 다시 그린다).
     // TileSprite 는 보이는 크기만큼 캔버스를 만든다 → 반 크기로 만들고 2배로 늘인다 (아이폰 메모리)
     // 처음 깔 바닥: 지역 바닥 그림이 읽혔으면 그것, 아니면 옛 바닥(못 읽었으면 그것도 판이 열린 뒤 받는다)
@@ -456,6 +468,19 @@ export class GameScene extends Phaser.Scene {
     this.input.on('pointerup', up);
     this.input.on('pointerupoutside', up);
     this.input.keyboard?.on('keydown-SPACE', () => this.toggleSpecial());
+    // 이미 끝난 판으로 열었다 (다시 보기를 나와 결과 창으로 돌아갈 때): 판은 그리기만 하고, 끝 띠를 다시 건다
+    if (this.mode === 'end') this.endMark();
+  }
+
+  /** 끝난 판의 띠 (클리어 · 실패) — 결과 창 뒤의 판이 진짜 판이 끝났을 때와 같은 모습이게. 소리 · 색종이 · 진동은 없다 */
+  private endMark() {
+    const s = this.run;
+    if (s.phase === 'clear') this.efx.banner('클리어!', HEX.primary, 88, 0);
+    else if (s.phase === 'fail') {
+      this.efx.dim();
+      // 판 규칙(endTurn)과 같은 순서: 모두 쓰러졌으면 그것, 아니면 턴을 다 쓴 것
+      this.efx.banner(s.heroes.every((h) => h.fallen) ? '모두 쓰러졌어요' : '턴을 다 썼어요', HEX.lose, 52, 0);
+    }
   }
 
   /** 방 그림: 테두리 · 돌기둥 · 장애물 (지금 방이 바뀌었을 때만 다시 그린다) */
@@ -582,8 +607,21 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /** 화면 진행 빠르기: 개발용 배속(?speed=) × 다시 보기 빠르기. 판 계산은 고정 스텝이라 빠르기와 상관없이 결과가 같다 */
+  private get speed(): number {
+    return DEV_SPEED * this.rate;
+  }
+
+  /** 다시 보기 빠르기를 바꾼다 (1 · 2 · 4배). 다시 보기가 아니면 아무것도 하지 않는다 */
+  setRate(rate: number) {
+    if (!this.replay) return;
+    this.rate = rate;
+    if (this.sys.isActive()) this.tweens.timeScale = this.speed;
+  }
+
   /** 필살기 켜기/끄기 (버튼 · 스페이스) */
   toggleSpecial() {
+    if (this.replay) return; // 다시 보기: 조작을 받지 않는다
     if (this.paused || this.mode !== 'aim' || DEV_AUTO) return;
     if (!canSpecial(this.run)) {
       this.armed = false;
@@ -601,6 +639,7 @@ export class GameScene extends Phaser.Scene {
 
   /** 힌트 상태 (HUD 버튼): 쓸 수 있음 · 계산 중 · 보여 주는 중 · 지금은 못 씀(날아가는 중 등) */
   get hintState(): 'ready' | 'thinking' | 'shown' | 'off' {
+    if (this.replay) return 'off'; // 다시 보기: 힌트 없음
     if (this.mode !== 'aim' || DEV_AUTO) return 'off';
     return this.hintJob ? 'thinking' : this.hint ? 'shown' : 'ready';
   }
@@ -623,6 +662,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private down(p: Phaser.Input.Pointer) {
+    if (this.replay) return; // 다시 보기: 당기기 · 필살기 버튼 · 누르고 있기(2배속)를 받지 않는다
     if (this.paused) return;
     if (p.y >= BAR_Y) {
       if (p.x >= SP_X) this.toggleSpecial();
@@ -637,6 +677,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private up(p: Phaser.Input.Pointer) {
+    if (this.replay) return; // 다시 보기: 조작을 받지 않는다
     if (this.fastId !== null && p.id === this.fastId) this.fastId = null;
     const d = this.drag;
     if (!d || p.id !== d.id) return;
@@ -690,13 +731,14 @@ export class GameScene extends Phaser.Scene {
   update(time: number, deltaMs: number) {
     const s = this.run;
     if (!this.paused) {
-      if (this.mode === 'aim' && DEV_AUTO) this.autoStep(time);
+      if (this.mode === 'aim' && this.replay) this.replayStep(time);
+      else if (this.mode === 'aim' && DEV_AUTO) this.autoStep(time);
       if (this.mode === 'aim' && this.hintJob) this.hintStep();
       if (this.mode === 'fly' && (time < this.holdUntil || time < this.freezeUntil)) {
         // 필살기 컷인이 지나가는 중 · 타격 멈춤
       } else if (this.mode === 'fly') {
         if (this.heldSpecial || this.held.length) this.release();
-        const mul = (this.fastId !== null ? 2 : 1) * DEV_SPEED;
+        const mul = (this.fastId !== null ? 2 : 1) * this.speed;
         this.acc = Math.min(this.acc + (deltaMs / 1000) * mul, 0.25 * mul);
         while (this.acc >= STEP && this.mode === 'fly') {
           this.acc -= STEP;
@@ -705,7 +747,7 @@ export class GameScene extends Phaser.Scene {
           this.handle(sev);
           if (shotDone(s)) {
             this.mode = 'wait';
-            this.waitUntil = time + 220 / DEV_SPEED;
+            this.waitUntil = time + 220 / this.speed;
           }
         }
       } else if (this.mode === 'wait' && time >= this.waitUntil) {
@@ -726,9 +768,35 @@ export class GameScene extends Phaser.Scene {
 
   private autoStep(time: number) {
     if (!this.autoPick) {
-      if (!this.autoAt) this.autoAt = time + 450 / DEV_SPEED;
+      if (!this.autoAt) this.autoAt = time + 450 / this.speed;
       if (time < this.autoAt) return;
-      this.autoPick = { inp: choose(this.run), at: time + 450 / DEV_SPEED };
+      this.autoPick = { inp: choose(this.run), at: time + 450 / this.speed };
+      return;
+    }
+    if (time < this.autoPick.at) return;
+    const inp = this.autoPick.inp;
+    this.autoPick = null;
+    this.autoAt = 0;
+    this.fire(inp);
+  }
+
+  /**
+   * 다시 보기의 조준 차례: 고르지 않고 기록의 다음 조작을 받아, 조준선으로 잠깐 보여 준 뒤 그대로 쏜다 (autoStep 과 같은 모양).
+   * 기록이 바닥났거나 판이 기록과 달라졌으면 (ReplayFeed.next 가 null) 바로 끝으로 넘긴다 — 화면 쪽이 끝 상태를 보고 닫는다
+   */
+  private replayStep(time: number) {
+    if (!this.autoPick) {
+      if (!this.autoAt) this.autoAt = time + 350 / this.speed;
+      if (time < this.autoAt) return;
+      const inp = this.replay!.next(this.run);
+      if (!inp) {
+        this.mode = 'end';
+        this.endAt = time;
+        return;
+      }
+      // 그 턴에 필살기를 켜고 쐈으면 버튼도 켜진 모습으로
+      this.armed = inp.s === 1 && canSpecial(this.run);
+      this.autoPick = { inp, at: time + 550 / this.speed };
       return;
     }
     if (time < this.autoPick.at) return;
@@ -745,14 +813,14 @@ export class GameScene extends Phaser.Scene {
       this.handle([e]);
       const wait = e.t === 'wave' ? 700 : e.t === 'attack' ? 420 : e.t === 'spawn' || e.t === 'foeHeal' || e.t === 'rise' || e.t === 'tick' ? 300 : 0;
       if (wait) {
-        this.nextEventAt = time + wait / DEV_SPEED;
+        this.nextEventAt = time + wait / this.speed;
         return;
       }
     }
     const s = this.run;
     if (s.phase === 'clear' || s.phase === 'fail') {
       this.mode = 'end';
-      this.endAt = time + (s.phase === 'clear' ? 1500 : 1200) / DEV_SPEED;
+      this.endAt = time + (s.phase === 'clear' ? 1500 : 1200) / this.speed;
     } else {
       this.mode = 'aim';
       this.announce();
@@ -773,7 +841,7 @@ export class GameScene extends Phaser.Scene {
   /** 타격 멈춤 (화면만). 빨리 감기 중이거나 방금 멈췄으면 하지 않는다 */
   private freeze(ms: number) {
     const now = this.time.now;
-    if (CALM || this.fastId !== null || DEV_SPEED > 1 || now < this.freezeUntil + 160) return;
+    if (CALM || this.fastId !== null || this.speed > 1 || now < this.freezeUntil + 160) return;
     this.freezeUntil = now + ms;
   }
 
@@ -992,7 +1060,7 @@ export class GameScene extends Phaser.Scene {
           // 컷인이 지나가 지워지면 그 그림은 텍스처에서 뺀다 (게이지가 다시 차 가면 브라우저 캐시에서 다시 받는다)
           const ms = fx.cutin(this.has(cut) ? cut : `face-${h.id}`, this.has(cut), d.name, title, desc, ringOf(h.type), () => this.dropArt(cut));
           // 컷인이 지나가는 동안 발사를 멈춘다 (화면만 — 판 계산은 이미 끝났다)
-          this.holdUntil = this.time.now + ms / DEV_SPEED;
+          this.holdUntil = this.time.now + ms / this.speed;
           this.heldSpecial = e;
           this.buzz(30);
           break;
