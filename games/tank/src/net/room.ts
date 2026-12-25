@@ -224,6 +224,17 @@ export class RoomSession {
     }
   }
 
+  /**
+   * 들고 있던 말 가운데 차단한 사람의 것을 버린다 (차단 목록이 바뀌었을 때 화면이 부른다).
+   * 받을 때 거르는 것만으로는, 말을 받은 뒤에 차단한 사람의 줄이 게임 중 채팅(최근 6줄)에 다시 나온다.
+   */
+  dropMuted() {
+    const kept = this.chat.filter((c) => c.system || c.from === this.me.id || !this.isMuted(c.from, c.name));
+    if (kept.length === this.chat.length) return;
+    this.chat.splice(0, this.chat.length, ...kept);
+    this.chatFns.forEach((f) => f());
+  }
+
   private push(c: ChatMsg) {
     this.chat.push(c);
     if (this.chat.length > 60) this.chat.splice(0, this.chat.length - 60);

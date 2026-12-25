@@ -43,6 +43,9 @@ export function senderOf(v: unknown): string | undefined {
 
 export class LobbyFullError extends Error {}
 
+/** 대기실에서 본 사람을 몇 명까지 기억하나 (오래 안 보인 사람부터 잊는다) */
+export const SEEN_MAX = 200;
+
 /**
  * 다른 기기가 presence 로 보낸 meta 는 그 기기가 마음대로 정한다 → 쓰기 전에 모양을 맞춘다.
  * meta 가 없는 항목은 버리고, 이름은 글자(16자까지) · 들어온 시각은 숫자 · 방은 글자 또는 null.
@@ -77,10 +80,20 @@ export class LobbySession {
   private poll: ReturnType<typeof setInterval> | null = null;
   private refetchTimer: ReturnType<typeof setTimeout> | null = null;
   private known = new Set<string>();
+  /**
+   * 이 대기실에서 접속자 명단으로 본 사람 (ID → 그때의 이름): 지금 있는 사람과, 있다가 나간 사람.
+   * 채팅 줄의 이름 단추가 누구의 프로필을 여는지 확인할 때 쓴다 (seenName) — 말에 적힌 보낸 사람만 믿지 않는다.
+   */
+  private seen = new Map<string, string>();
   /** 이 대기실의 최대 인원 (들어갈 때 서버 설정을 읽는다) */
   max = LOBBY_MAX;
   /** 게임이 화면에 떠 있나 (화면 쪽이 정한다) — 그동안은 8초마다 방 목록을 다시 읽지 않는다 */
   busy: () => boolean = () => false;
+  /**
+   * 차단한 사람인가 (화면이 정한다 — net/world.ts 의 isBlocked). 여기서는 채팅이 넘칠 때 무엇부터 버릴지에만 쓴다:
+   * 그릴 때 가리는 것은 visibleChat 이 한다 (받은 말은 들고 있어야 풀었을 때 다시 보인다).
+   */
+  muted: Muted = () => false;
   private onShow: (() => void) | null = null;
 
   constructor(
@@ -103,6 +116,11 @@ export class LobbySession {
       }
       this.known = keys;
       this.members = sorted;
+      for (const m of sorted) {
+        this.seen.delete(m.key); // 다시 넣어 맨 뒤로 → 지금 있는 사람은 잊히지 않는다
+        this.seen.set(m.key, m.meta.name);
+      }
+      while (this.seen.size > SEEN_MAX) this.seen.delete(this.seen.keys().next().value as string);
       this.emit();
     });
     this.ch.onMessage((m) => {
@@ -114,14 +132,34 @@ export class LobbySession {
     });
   }
 
+  /** 그 ID 로 이 대기실 명단에서 본 사람의 이름 (지금 있거나, 있다가 나간 사람). 본 적이 없으면 undefined */
+  seenName(id: string | null | undefined): string | undefined {
+    return id ? this.seen.get(id) : undefined;
+  }
+
   /** about: 누구 이야기인가 (그 사람 ID. 대기실 자체의 안내는 없음) */
   private system(text: string, about?: string) {
     this.chat.push({ name: '', text, at: Date.now(), system: true, about });
     this.trimChat();
   }
 
+  /**
+   * 60줄까지 들고 있는다. 넘치면 가려진 줄(차단한 사람의 말 · 그 사람이 들고 난 안내)부터 버린다 —
+   * 가려진 줄도 자리를 차지하므로, 오래된 순서로만 버리면 차단한 사람이 말을 쏟아 낼 때 남들의 말이 내 화면에서 밀려 나간다.
+   */
   private trimChat() {
-    if (this.chat.length > 60) this.chat.splice(0, this.chat.length - 60);
+    while (this.chat.length > 60) {
+      const i = this.chat.findIndex((c) => this.hidden(c));
+      this.chat.splice(i >= 0 ? i : 0, 1);
+    }
+  }
+
+  private hidden(c: ChatMsg): boolean {
+    try {
+      return visibleChat([c], this.muted).length === 0;
+    } catch {
+      return false;
+    }
   }
 
   /** 들어가서 정원(운영 설정, 기본 30명)을 확인한다 (사람은 계정 ID로 구분하므로 이름 중복은 없다) */

@@ -158,4 +158,26 @@ describe('RoomSession: 차단한 사람의 말 · 감정 표현은 받을 때 �
     f.message({ t: 'chat', name: '나쁜말', text: '보임', from: BAD });
     expect(rs.chat).toHaveLength(1);
   });
+
+  it('dropMuted: 받은 뒤에 차단한 사람의 말을 버리고 알린다 (내 말 · 남의 말은 그대로)', () => {
+    const f = fake();
+    const rs = new RoomSession(f.backend, 'r1', { id: ME, name: '가' });
+    f.message({ t: 'chat', name: '나쁜말', text: '차단하기 전에 온 말', from: BAD });
+    f.message({ t: 'chat', name: '다', text: '안녕', from: OK });
+    rs.sendChat('내 말');
+    const same = rs.chat;
+    let told = 0;
+    rs.onChat(() => told++);
+    // 아직 차단하지 않았다 → 그대로, 알리지 않는다
+    rs.dropMuted();
+    expect(rs.chat).toHaveLength(3);
+    expect(told).toBe(0);
+    rs.muted = muted;
+    rs.dropMuted();
+    expect(rs.chat.map((c) => c.text)).toEqual(['안녕', '내 말']);
+    expect(rs.chat).toBe(same); // 같은 배열을 고친다 (게임 중 채팅이 이 배열을 들고 있다)
+    expect(told).toBe(1);
+    rs.dropMuted();
+    expect(told).toBe(1);
+  });
 });

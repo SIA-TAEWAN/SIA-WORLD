@@ -89,7 +89,11 @@ let blocksWired = false;
 function wireBlocks() {
   if (!blocksWired) {
     blocksWired = true;
-    onBlocks(() => lobby?.repaint());
+    onBlocks(() => {
+      // 게임방: 이미 받아 둔 말 가운데 방금 차단한 사람의 것을 버린다 (게임 중 채팅에 다시 나오지 않게)
+      roomSess?.dropMuted();
+      lobby?.repaint();
+    });
     // 다른 탭(HAPPY WORLD 로비의 차단 목록 등)에서 바꾸고 돌아왔을 때: 다시 읽는다 (간격은 initBlocks 가 둔다)
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && lobby) void initBlocks();
@@ -103,7 +107,7 @@ function wireBlocks() {
 interface ChatSource {
   chat: ChatMsg[];
   sendChat(text: string): void;
-  /** 이 말을 보낸 사람의 ID (말에 적혀 있지 않으면 — 예전 판본 — 지금 접속자 가운데 같은 이름) */
+  /** 이 말을 보낸 사람으로 볼 접속자의 ID (이름 단추가 열 프로필). 확인할 수 없으면 없음 → 이름은 글자만 */
   senderId(c: ChatMsg): string | undefined;
 }
 
@@ -177,6 +181,8 @@ async function openLobby(): Promise<() => void> {
     }
     const sess = new LobbySession(backend, lobbyCode(), me());
     sess.busy = () => !!online;
+    // 채팅이 넘칠 때 가려진 말부터 버리게 (차단한 사람이 말을 쏟아 내도 남의 말이 밀려 나가지 않는다)
+    sess.muted = isBlocked;
     try {
       await sess.enter();
     } catch (e) {
@@ -296,7 +302,12 @@ function renderLobby(sess: LobbySession) {
       return sess.chat;
     },
     sendChat: (t) => sess.sendChat(t),
-    senderId: (c) => c.from ?? sess.members.find((m) => m.meta.name === c.name)?.key,
+    // 이름 단추는 그 사람의 프로필(신고 · 차단)로 가는 길이다. 말에 적힌 보낸 사람은 보낸 기기가 적은 값이므로,
+    // 그 ID 가 이 대기실 접속자 명단에 있었고(지금 있거나, 있다가 나간 사람) 그 이름이 말의 이름과 같을 때만 단추로 만든다
+    // → 단추는 언제나 '그 이름으로 이 대기실에 있던 사람' 을 연다 (다른 사람의 ID 를 적어 보낸 말이 엉뚱한 사람의 프로필을 열지 않는다).
+    // ID 가 없는 말(예전 탭)은 글자만 — 그 사람은 접속자 명단에서 누르면 된다.
+    // 명단에 있던 사람의 이름과 ID 를 그대로 베껴 보낸 말까지는 가려낼 수 없다 (방송 메시지에는 보낸 사람 증명이 없다 — games/tank/CLAUDE.md 차단)
+    senderId: (c) => (c.from && sess.seenName(c.from)?.slice(0, 10) === c.name ? c.from : undefined),
   };
   const unsub = sess.subscribe(draw);
   draw();
@@ -529,7 +540,7 @@ function renderRoom(id: string) {
       drawShop();
     }
     $(root, '#title').innerHTML = `${escapeHtml(room.name)} <small>${room.players.length}/4</small>`;
-    $(root, '#slots').innerHTML = Array.from({ length: 4 }, (_, i) => {
+    const slotsHtml = Array.from({ length: 4 }, (_, i) => {
       const p = room.players[i];
       if (!p) return `<div class="pslot empty">빈자리</div>`;
       const away = !rs.present.has(p.id);
@@ -547,7 +558,16 @@ function renderRoom(id: string) {
         ${iAmHost && room.status === 'waiting' && p.id !== clientId() ? `<button class="kick" data-kick="${escapeHtml(p.id)}" data-name="${escapeHtml(p.name)}" title="강퇴">✕ 강퇴</button>` : ''}
       </div>`;
     }).join('');
-    root.querySelectorAll<HTMLButtonElement>('[data-kick]').forEach((b) =>
+    // 같은 내용이면 다시 넣지 않는다: 접속 신호 · 방 목록 읽기 때마다 그리므로, 그대로 두어야 이름 단추 · 강퇴를 누르는 사이 단추가 바뀌지 않는다.
+    // (말풍선은 onRoomChat 이 자리에 직접 붙였다 떼고, 그 사이 다시 그릴 때는 sayHtml 이 넣는다 — 내용이 달라지므로 그때는 새로 넣는다)
+    const slotsEl = $(root, '#slots');
+    const slotsNew = slotsEl.dataset.html !== slotsHtml;
+    if (slotsNew) {
+      slotsEl.innerHTML = slotsHtml;
+      slotsEl.dataset.html = slotsHtml;
+    }
+    // 강퇴 단추는 자리를 새로 넣었을 때만 붙인다 (그대로 둔 단추에 또 붙이면 한 번 눌러 두 번 묻는다)
+    (slotsNew ? root.querySelectorAll<HTMLButtonElement>('[data-kick]') : []).forEach((b) =>
       b.addEventListener('click', async () => {
         if (sess.room(id)?.status !== 'waiting') return toast('게임 중에는 강퇴할 수 없어요');
         if (!confirm(`${b.dataset.name}님을 게임방에서 강퇴할까요?`)) return;

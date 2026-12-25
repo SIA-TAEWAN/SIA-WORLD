@@ -4,6 +4,7 @@
  * 그래야 로비와 시아탱크가 같은 Supabase 클라이언트·로그인 세션을 쓴다.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { spaced } from './spaced';
 
 export interface WorldUser {
   userId: string;
@@ -66,11 +67,13 @@ interface BlocksModule {
   loadBlocks(opts?: { fresh?: boolean }): Promise<unknown>;
   isBlocked(id?: string | null, name?: string | null): boolean;
   onBlocksChange(fn: () => void): () => void;
+  /** 지금 로그인한 사람의 목록을 서버에서 다 읽었나 (못 읽은 것과 빈 목록을 가른다) */
+  blocksLoaded?(): boolean;
 }
 let blocks: BlocksModule | null = null;
 let blocksJob: Promise<void> | null = null;
-/** 서버에서 목록을 마지막으로 읽은 때 (다시 읽기 간격을 둘 때) */
-let blocksReadAt = 0;
+/** 목록을 (다시) 읽는다 — 간격은 spaced 가 둔다 */
+let readBlocks: (() => void) | null = null;
 /** 다시 읽기 사이의 가장 짧은 간격 */
 export const BLOCKS_REFRESH_MS = 30_000;
 const blockFns = new Set<() => void>();
@@ -79,29 +82,33 @@ const tellBlocks = () => blockFns.forEach((f) => f());
 /**
  * HAPPY WORLD 차단 목록 (shared/blocks.js) 을 읽어 둔다. 여러 번 불러도 모듈은 한 번만 받는다 (못 받았으면 다음에 다시).
  * 못 불러와도 게임은 그대로다 — 그때는 아무도 가려지지 않는다.
- * 이미 읽어 둔 뒤에 다시 부르면 서버에서 새로 읽는다 (다른 탭 · 기기에서 차단 · 풀기를 했을 수 있다) — 30초(BLOCKS_REFRESH_MS)에 한 번까지.
- * 대기실에 들어올 때와, 가려졌던 탭이 다시 보일 때 부른다.
+ * 부를 때마다 서버에서 새로 읽는다 (다른 탭 · 기기에서 차단 · 풀기를 했을 수 있다). 30초(BLOCKS_REFRESH_MS) 안에 또 부르면
+ * 버리지 않고 남은 시간 뒤에 한 번 읽는다. 앞의 읽기가 실패해 목록이 아직 없으면 간격 없이 바로 다시 읽는다.
+ * 대기실에 들어올 때와, 가려졌던 탭이 다시 보일 때 부른다. 목록이 달라지면 모듈이 알린다 (onBlocksChange → onBlocks).
  */
 export function initBlocks(): Promise<void> {
   if (blocks && blocksJob) {
-    const mod = blocks;
-    if (Date.now() - blocksReadAt >= BLOCKS_REFRESH_MS) {
-      blocksReadAt = Date.now();
-      // 목록이 달라졌으면 모듈이 알린다 (onBlocksChange → tellBlocks). loadBlocks 는 던지지 않는다
-      void mod.loadBlocks({ fresh: true }).catch(() => undefined);
-    }
+    readBlocks?.();
     return blocksJob;
   }
   blocksJob ??= (async () => {
     try {
       const mod = (await import(/* @vite-ignore */ new URL('shared/blocks.js', root()).href)) as BlocksModule;
       mod.onBlocksChange(tellBlocks);
+      const loaded = () => {
+        try {
+          return mod.blocksLoaded?.() !== false;
+        } catch {
+          return true;
+        }
+      };
+      // loadBlocks 는 던지지 않는다 (못 읽으면 빈 목록 · blocksLoaded() false)
+      readBlocks = spaced(() => void mod.loadBlocks({ fresh: true }).catch(() => undefined), BLOCKS_REFRESH_MS, loaded);
       blocks = mod;
-      blocksReadAt = Date.now();
-      await mod.loadBlocks();
-      tellBlocks();
+      readBlocks();
     } catch {
       blocks = null;
+      readBlocks = null;
       blocksJob = null;
     }
   })();
@@ -124,19 +131,46 @@ export function onBlocks(fn: () => void): () => void {
 }
 
 interface ProfileModule {
+  /** 돌려주는 것: 그 창을 닫는 함수 (ID 모양이 아니면 열지 않고 undefined) */
   openProfile(userId: string, opts?: { meId?: string | null }): unknown;
 }
 let profileMod: Promise<ProfileModule> | null = null;
+/** 여기서 연 프로필 창을 닫는 함수 */
+let profileClose: (() => void) | null = null;
+/** 여는 중인 요청 번호 — 모듈을 받는 사이 판이 시작됐으면(closeWorldProfile) 그 요청은 열지 않는다 */
+let profileSeq = 0;
 
 /** HAPPY WORLD 프로필 창 (shared/profile.js): 남의 프로필에는 🚨 신고 · 🚫 차단 단추가 있다. 못 불러오면 false */
 export async function openWorldProfile(userId: string, meId: string): Promise<boolean> {
+  const my = ++profileSeq;
   try {
     profileMod ??= import(/* @vite-ignore */ new URL('shared/profile.js', root()).href) as Promise<ProfileModule>;
-    (await profileMod).openProfile(userId, { meId });
+    const mod = await profileMod;
+    if (my !== profileSeq) return true; // 그 사이 판이 시작됐거나 다른 사람을 눌렀다
+    const close = mod.openProfile(userId, { meId });
+    profileClose = typeof close === 'function' ? (close as () => void) : null;
     return true;
   } catch {
     profileMod = null;
     return false;
+  }
+}
+
+/**
+ * 여기서 연 프로필 창을 닫는다 (이미 닫혔으면 아무 일도 없다). 판이 시작될 때 부른다:
+ * 게임방에서 남의 프로필을 보는 사이 방장이 시작하면, 창이 판을 가린 채 내 턴 시간이 흐른다.
+ * 그 위에 신고 창이 떠 있으면([data-sia-modal] — shared/support.js) 둘 다 그대로 둔다: 쓰던 글이 있고,
+ * 아래 창만 먼저 닫으면 두 창이 차례로 되돌리는 화면 스크롤 잠금이 어긋난다. 그때는 본인이 닫는다.
+ */
+export function closeWorldProfile(): void {
+  profileSeq++;
+  if (typeof document !== 'undefined' && document.querySelector('[data-sia-modal]')) return;
+  const close = profileClose;
+  profileClose = null;
+  try {
+    close?.();
+  } catch {
+    /* 닫지 못해도 판은 그대로 */
   }
 }
 
