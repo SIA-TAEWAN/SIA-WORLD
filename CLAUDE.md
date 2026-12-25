@@ -56,7 +56,7 @@ Server column: `*-finish` = the Edge Function re-plays the device's input log, `
 | `traffic` | 5306 | 시아트래픽 | `traffic-finish` | clear-the-jam puzzle |
 | `hive` | 5317 | 시아벌집 | `hive-finish` | hex turn tactics |
 | `bls` | 5318 | 시아블럭스와이프 | `bls-finish` | drag-the-pit colour puzzle |
-| `wall` | 5313 | 시아벽바둑 | `wall-action` (server plays every move) | 7×7 wall game, 1:1 · AI |
+| `wall` | 5313 | 시아벽바둑 | `wall-action` (server plays every move) | 7×7 wall game, 1:1 rooms · rated quick match · AI |
 | `defense` | 5293 | 시아디펜스 | SQL | tower defense |
 | **키우기** (`grow`) | | | | |
 | `village` | 5294 | 시아마을 | `village-action` | village builder |

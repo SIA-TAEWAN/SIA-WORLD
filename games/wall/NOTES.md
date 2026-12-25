@@ -21,6 +21,12 @@ Overflow from `CLAUDE.md`. Read before changing `supabase/functions/_shared/wall
 | `REMATCH_MS` | 60 s | A 1:1 rematch vote later than this after the end is refused ('rematch expired') |
 | `RECORD_RETRY_MS` | 5 s | A finished game with `recorded = false` is recorded again after this |
 | `PER_DAY` | 30 | AI games recorded per day (KST) |
+| `QUICK_POLL_MS` | 2 s | The quick-match search screen calls `quick` this often |
+| `QUICK_STALE_MS` | 8 s | A search row whose owner has not called for this long is dead: nobody is paired with it. A row whose owner missed a confirmation is marked dead at once (`touched_at` 0) and comes back to life on the owner's next call |
+| `QUICK_TOUCH_MS` | 3 s | A search row's `touched_at` is rewritten at most this often |
+| `QUICK_CONFIRM_MS` | 6 s | After someone enters my search row I must call `quick` within this for the game to start; otherwise they are put out |
+| `PAIR_WINDOW` · `PAIR_WIDEN_MS` (`_shared/rating.ts`) | 150 → 400 after 30 s → anyone after 50 s | Rating gap a quick-match pairing accepts; the longer wait of the two counts |
+| `RATED_PAIR_DAY` (`_shared/rating.ts`, SQL `_rating_const`) | 10 | Quick games of the same two people that count for rating per KST day |
 
 ## AI (`ai.ts`, `WALL_AI` = 2)
 
@@ -91,6 +97,8 @@ Polling and Realtime:
 | Home room list (`lobby`) | 8 s (`HOME_POLL_MS`); skipped while the tab is hidden or a sheet (`.sheet-wrap`) is open; at once when the tab becomes visible |
 | Waiting room | 4.5 s while the Realtime channel is connected (`ROOM_POLL_LIVE_MS`); 1.5 s before it connects and while it is down |
 | Game (`state`) | 2 s in 1:1, 2.5 s vs AI; at once when the tab becomes visible |
+| Quick-match search (`quick`) | 2 s (`QUICK_POLL_MS`); paused while the tab is hidden, at once when it becomes visible or a ping arrives on the row's channel; stops by itself after 180 s (`QUICK_GIVE_UP_MS`) |
+| Result popup of a quick game without `rated` yet | the game poll goes on for up to 20 s (`RATE_WAIT_MS`) so the rating line appears when the other device ended the game |
 | Timer ring `tick` | 250 ms |
 
 - 1:1: after every action the mover sends a Realtime broadcast `ping` on `wall-game:<id>` (`api.listen` / `api.ping`, broadcast only, no DB). The other device reads `state` at once — also on my own turn, so an opponent leaving mid-turn ends the game at once. Polling is the fallback.
@@ -116,7 +124,15 @@ Effects (presentation only):
 Layout:
 
 - `#app` is a size container. Board width = `min(100%, (100cqh − 250px) × 730 / 742)`. Screens taller than 780 px get bigger bars / hint / buttons (`@container`).
-- Home: the room list shrinks to its content and the 3-step guide (`guideSvg`) sits under it. On short screens the subtitle is hidden so 360 × 640 needs no scrolling.
+- Home: the room list shrinks to its content and the 3-step guide (`guideSvg`) sits under it. On short screens the subtitle is hidden. With the mission card the home scrolls at 360 × 640; the three main buttons (AI 대전 · 방 만들기 · ⚡ 빠른 대전, the last one full width with my rating inside it, `#qrate`) stay above the fold — do not add a row above them.
+- Result popup: `.result-wrap` (dim layer) > `.result-scroll` > `.result`. The card is centred when it fits and starts at the top and scrolls when it does not (a quick-match result has one more button row; at 360 × 640 it is taller than the screen). Confetti and rays stay direct children of `.result-wrap`.
+
+Quick match (`showQuick`):
+
+- `#quick` on the home → (first-time players: `coachSheet` first) → `.screen.quick` (me VS ?, seconds waited, `#out` 그만 찾기). Each `quick` answer is either `quick: { matched, id }` (still searching; `id` = the row whose Realtime channel to listen on) or `game` (started → `enter`). The host pings the row's channel when the game starts so the guest reads at once.
+- 그만 찾기 / leaving waits for the request in flight, then sends `leave` for the row it knows (`rowId`), so a game that started in that moment is resigned rather than left running.
+- An answer that arrives after the screen was closed is not shown; errors `game closed` · `need login` · `bad action` (an Edge Function that does not know `quick` yet) go back home with a toast.
+- In the game a quick game shows the tag `⚡ 빠른 대전` on the opponent bar and the leave dialog adds '실력 점수도 내려가요'. The result popup shows the rating line (`#resRate`, from `g.rated.by[g.seat]`, or the reason it was skipped), `⚡ 다른 상대 찾기` (`#requeue` → `leaveTo(showQuick)`) as the main button and 재대결 as `재대결 (점수 없이)`.
 
 First-game helper:
 

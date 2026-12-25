@@ -164,15 +164,24 @@ export function createSupabaseApi(sb: SupabaseClient, me: string): Api {
 }
 
 /**
- * 테스트 모드의 봇 상대 (?bot=1): 내가 만든 방에 1초 뒤 들어오고, 자기 차례면 0.7초 뒤 쉬움 AI 로 두고, 재대결을 받아 준다.
- * 1:1 화면(대기실 · 상대 차례 · 재대결)을 서버 없이 시험하는 용도. 내가 서버를 부를 때마다 한 걸음씩 움직인다.
+ * 테스트 모드의 봇 상대 (?bot=1): 내가 만든 방에 1초 뒤 들어오고 (빠른 대전을 찾으면 1초 뒤 짝이 되고),
+ * 자기 차례면 0.7초 뒤 쉬움 AI 로 두고, 재대결을 받아 준다. ?botquit=<ms> 를 붙이면 판이 시작되고 그만큼 뒤에 나간다.
+ * 1:1 화면(대기실 · 빠른 대전 · 상대 차례 · 결과 · 재대결)을 서버 없이 시험하는 용도. 내가 서버를 부를 때마다 한 걸음씩 움직인다.
  */
-async function botStep(store: Store & { rows: Map<string, Row> }) {
+async function botStep(store: Store & { rows: Map<string, Row> }, quitMs = 0) {
   const t = Date.now();
   for (const r of [...store.rows.values()]) {
     try {
       if (r.kind !== 'pvp') continue;
-      if (r.status === 'waiting' && r.host === 'local' && !r.guest && t - r.touched_at > 1000) await act(store, 'bot', 'join', { id: r.id });
+      // ?botquit=<ms>: 판이 시작되고 이만큼 지나면 봇이 나간다 ('상대가 나갔어요' 결과 화면을 시험)
+      if (quitMs > 0 && r.status === 'playing' && r.guest === 'bot' && r.started_at !== null && t - r.started_at > quitMs) {
+        await act(store, 'bot', 'leave', { id: r.id });
+        continue;
+      }
+      // 빠른 대전을 찾는 줄에는 봇도 quick 으로 들어온다 (서버가 짝을 고른다 → 내가 다음에 부를 때 확인되어 판이 시작된다)
+      if (r.status === 'waiting' && r.host === 'local' && !r.guest && r.quick_at !== null) {
+        if (t - r.quick_at > 1000) await act(store, 'bot', 'quick');
+      } else if (r.status === 'waiting' && r.host === 'local' && !r.guest && t - r.touched_at > 1000) await act(store, 'bot', 'join', { id: r.id });
       else if (r.status === 'playing' && r.guest === 'bot' && r.state && r.state.turn === 1 && r.deadline !== null && t > r.deadline - TURN_MS + 700) {
         const m = decide(r.state, 1, 'easy', aiRng(r.state));
         if (m) await act(store, 'bot', 'move', { id: r.id, ply: r.state.ply, move: m });
@@ -195,6 +204,7 @@ export function createLocalApi(name: string, keep: MissionKeep = browserKeep()):
     return view;
   });
   const bot = params.get('bot') === '1';
+  const botQuit = Math.max(0, Number(params.get('botquit') ?? 0) || 0);
   /** 내가 둔 끝난 판 (다시 보기 목록 · 판 하나 읽기) */
   const doneMine = (r: Row) => r.status === 'done' && !!r.state && (r.host === 'local' || r.guest === 'local');
   const nick = (u: string | null) => (u === 'local' ? name : u === 'bot' ? '봇 친구' : null);
@@ -237,7 +247,7 @@ export function createLocalApi(name: string, keep: MissionKeep = browserKeep()):
     async act(action, args = {}) {
       await new Promise((r) => setTimeout(r, lag));
       try {
-        if (bot) await botStep(store);
+        if (bot) await botStep(store, botQuit);
         return JSON.parse(JSON.stringify(await act(store, 'local', action, args))) as Reply;
       } catch (e) {
         if (e instanceof ActError) throw new ApiError(e.message);

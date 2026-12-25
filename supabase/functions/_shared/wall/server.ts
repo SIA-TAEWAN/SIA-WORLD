@@ -2,15 +2,28 @@
  * 시아벽바둑 서버 동작 (Edge Function wall-action 과 화면 테스트 모드가 같이 쓴다).
  * 저장은 Store 로 (서버 = wall_games 표, 테스트 모드 = 이 기기 메모리). 규칙은 rules.ts · ai.ts.
  *
- * 동작: lobby · create · join · opts · start · ai · state · move · timeout · leave · rematch
+ * 동작: lobby · create · join · opts · start · ai · quick · state · move · timeout · leave · rematch
  * 판은 서버가 심판이다: 수마다 규칙으로 확인하고, AI 판이면 AI 수까지 둔 뒤 저장한다.
  * 시간 초과는 누가 판을 읽든(state · timeout) 마감이 지났으면 그때 대신 둔다.
+ *
+ * 빠른 대전 (quick): 찾는 사람마다 'waiting' 줄 하나 (quick_at = 찾기 시작한 때). 화면이 찾는 동안 quick 을 계속 부르고,
+ * 부를 때마다 서버가 짝을 고른다 — 아래 quick 의 (가)~(마). 점수는 판이 끝난 뒤 wall_record 가 정한다 (여기는 고르기만).
  */
 import { decideMove, aiRng, LEVELS, type Level } from './ai.ts';
 import {
   RuleError, TURN_MS, cleanMove, newGame, play, resign, type FirstOpt, type Options, type Seat, type State,
 } from './rules.ts';
 import { recordStats, type MissionStats } from './missions.ts';
+import { RATED_PAIR_DAY, RATING_START, pairFits, ratedAfter } from '../rating.ts';
+
+/**
+ * 끝난 빠른 대전 판의 점수 결과: by = 자리마다 [전, 후] ([방장, 상대] 순서 — 사람 id 는 적지 않는다: 캐릭터를 지운 사람의 id 가 상대의 판에 남지 않게)
+ * · skip = 점수가 없는 까닭 ('short' 20초 안 · 'draw' 무승부 · 'pair' 같은 상대 하루 한도 · 'gone')
+ */
+export interface Rated {
+  by?: [[number, number], [number, number]];
+  skip?: string;
+}
 
 export interface Row {
   id: string;
@@ -32,14 +45,21 @@ export interface Row {
   next_id: string | null;
   /** wall_record 를 마쳤나 (표의 recorded, 읽기만 — 저장은 wall_record 만 한다). 모르면 undefined */
   recorded?: boolean;
+  /** 빠른 대전 판 = 방장이 상대를 찾기 시작한 때 (ms). 방에서 한 판 · AI 판 · 재대결은 null */
+  quick_at: number | null;
+  /** 끝난 빠른 대전 판의 점수 결과 (표의 rated, 읽기만 — wall_record 만 쓴다) */
+  rated?: Rated | null;
 }
-export type NewRow = Omit<Row, 'id' | 'version' | 'recorded'>;
+export type NewRow = Omit<Row, 'id' | 'version' | 'recorded' | 'rated'>;
 
 export interface Stats {
   wins: number;
   losses: number;
   /** 오늘 기록된 AI 판 */
   aiToday: number;
+  /** 실력 점수 (빠른 대전, 1000 에서 시작) · 점수에 들어간 판 수 */
+  rating: number;
+  rated: number;
 }
 
 export interface Store {
@@ -62,6 +82,12 @@ export interface Store {
   unrecorded?(user: string, before: number): Promise<string[]>;
   names(ids: string[]): Promise<Record<string, string>>;
   stats(user: string): Promise<Stats>;
+  /** 빠른 대전: 상대를 찾는 살아 있는 줄 (since 뒤로 방장이 다녀간 줄, 상대가 아직 없는 것) — 먼저 찾기 시작한 순 */
+  quickWaiting(since: number): Promise<Row[]>;
+  /** 실력 점수 (없는 사람은 빠진다 → 처음 점수로 본다) */
+  ratings(ids: string[]): Promise<Record<string, number>>;
+  /** 내가 차단했거나 나를 차단한 사람들 (빠른 대전에서 서로 만나지 않는다) */
+  blockedWith(user: string): Promise<string[]>;
 }
 
 /** 방장이 이만큼 안 보이면 방 목록에서 뺀다 */
@@ -77,6 +103,19 @@ export const REMATCH_MS = 60_000;
 export const GRACE_MS = 1_500;
 export const AI_LEVELS = LEVELS;
 export const PER_DAY = 30;
+/** 빠른 대전: 화면이 찾는 동안 quick 을 부르는 간격 */
+export const QUICK_POLL_MS = 2_000;
+/** 빠른 대전: 찾는 사람의 줄은 방장이 이만큼 안 다녀가면 죽은 줄이다 (화면은 찾는 동안 QUICK_POLL_MS 마다 부른다) */
+export const QUICK_STALE_MS = 8_000;
+/** 빠른 대전: 찾는 줄에 '다녀갔어요'를 적는 간격 (부를 때마다 저장하지 않게) */
+export const QUICK_TOUCH_MS = 3_000;
+/**
+ * 빠른 대전: 상대가 내 줄에 들어온 뒤 내가 이만큼 안에 확인(다음 quick)해야 판이 시작된다.
+ * 탭을 닫고 떠난 사람의 줄에 들어가도 판이 시작되지 않게 — 시작하는 순간 두 기기가 모두 방금까지 살아 있었다
+ */
+export const QUICK_CONFIRM_MS = 6_000;
+/** 빠른 대전의 옵션은 늘 같다 (점수가 걸린 판) */
+export const QUICK_OPTS: Options = { breaker: false, first: 'random' };
 /**
  * 끝난 판의 기록(wall_record)이 실패했으면 (Edge Function 이 오류를 삼킨다) 나중에 판을 읽을 때 다시 한다.
  * 판을 끝낸 요청이 바로 이어서 기록하므로, 그 사이에 다른 기기가 먼저 기록해 가지 않게 끝난 뒤 이만큼 지난 판만
@@ -101,6 +140,9 @@ export interface View {
   /** 내 자리 */
   seat: Seat;
   names: Record<string, string>;
+  /** 빠른 대전 판인가 · 그 판의 점수 결과 (기록 전 · 빠른 대전이 아니면 null) */
+  quick: boolean;
+  rated: Rated | null;
 }
 
 export interface Reply {
@@ -112,6 +154,8 @@ export interface Reply {
   active?: string | null;
   /** 이 동작으로 끝난 판의 기록 결과 */
   record?: Record<string, unknown> | null;
+  /** 빠른 대전을 찾는 중: matched = 상대의 줄에 들어가 확인을 기다린다 · id = 내가 있는 줄 (알림 채널 이름) */
+  quick?: { matched: boolean; id: string };
 }
 
 const FIRSTS: FirstOpt[] = ['random', 'host', 'guest'];
@@ -121,8 +165,26 @@ export function cleanOpts(v: unknown): Options {
 }
 
 const seatOf = (r: Row, user: string): Seat | null => (r.host === user ? 0 : r.guest === user ? 1 : null);
-/** 끝난 판 기록 (미션 통계와 같이) */
-const recordRow = (store: Store, r: Row) => store.record(r.id, recordStats(r));
+/** 점수 결과의 모양을 확인한다 (표 · 기록 답에서 읽은 것) */
+export function cleanRated(v: unknown): Rated | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o.skip === 'string') return { skip: o.skip };
+  if (!Array.isArray(o.by) || o.by.length !== 2) return null;
+  const pair = (p: unknown): [number, number] | null =>
+    Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === 'number' && Number.isFinite(n)) ? [Math.trunc(p[0] as number), Math.trunc(p[1] as number)] : null;
+  const host = pair(o.by[0]);
+  const guest = pair(o.by[1]);
+  return host && guest ? { by: [host, guest] } : null;
+}
+
+/** 끝난 판 기록 (미션 통계와 같이). 빠른 대전 판이면 점수 결과를 줄에도 옮긴다 — 이 답에 바로 보이게 (표에는 wall_record 가 적었다) */
+async function recordRow(store: Store, r: Row) {
+  const rec = await store.record(r.id, recordStats(r));
+  const rated = cleanRated(rec?.rated);
+  if (rated) r.rated = rated;
+  return rec;
+}
 
 /** AI 자리 (AI 판에서 나는 늘 0) */
 const AI_SEAT: Seat = 1;
@@ -194,6 +256,7 @@ async function view(store: Store, r: Row, user: string): Promise<View> {
   return {
     id: r.id, kind: r.kind, level: r.level, host: r.host, guest: r.guest, opts: r.opts, status: r.status, state: r.state,
     version: r.version, deadline: r.deadline, rematch: r.rematch, next_id: r.next_id, seat, names,
+    quick: r.quick_at !== null, rated: r.rated ?? null,
   };
 }
 
@@ -207,7 +270,10 @@ async function closeOld(store: Store, user: string, keep: string | null): Promis
     if (seat === null) continue;
     if (r.status === 'waiting') {
       if (seat === 0) r.status = 'cancelled';
-      else r.guest = null;
+      else {
+        r.guest = null;
+        r.deadline = null;
+      }
     } else if (r.status === 'playing' && r.state) {
       r.state = resign(r.state, seat);
       afterMove(r, t);
@@ -223,7 +289,7 @@ function freshAi(store: Store, user: string, level: Level, opts: Options): NewRo
   const t = store.now();
   const r: NewRow = {
     kind: 'ai', level, host: user, guest: null, opts, status: 'playing', state: newGame(opts, store.seed()),
-    deadline: t + TURN_MS, started_at: t, done_at: null, touched_at: t, rematch: [], next_id: null,
+    deadline: t + TURN_MS, started_at: t, done_at: null, touched_at: t, rematch: [], next_id: null, quick_at: null,
   };
   // AI 가 먼저면 생각한 시간만큼 내 마감을 늦춘다
   r.deadline = t + TURN_MS + runAi(r as Row);
@@ -259,9 +325,10 @@ async function once(store: Store, user: string, action: string, a: Record<string
         }
       }
       const [rooms, mine, stats] = await Promise.all([store.waiting(t - ROOM_STALE_MS), store.mine(user), store.stats(user)]);
-      const open = rooms.filter((r) => r.kind === 'pvp' && !r.guest && r.host !== user);
+      // 빠른 대전을 찾는 줄은 방이 아니다: 방 목록에도, '하던 판으로 돌아가기'에도 나오지 않는다
+      const open = rooms.filter((r) => r.kind === 'pvp' && !r.guest && r.host !== user && r.quick_at === null);
       const names = await store.names(open.map((r) => r.host));
-      const active = mine.find((r) => r.status === 'playing') ?? mine.find((r) => r.status === 'waiting') ?? null;
+      const active = mine.find((r) => r.status === 'playing') ?? mine.find((r) => r.status === 'waiting' && r.quick_at === null) ?? null;
       return {
         now: t, stats, active: active?.id ?? null,
         rooms: open.map((r) => ({ id: r.id, host: r.host, name: names[r.host] ?? '?', opts: r.opts })),
@@ -271,7 +338,7 @@ async function once(store: Store, user: string, action: string, a: Record<string
       await closeOld(store, user, null);
       const r = await store.insert({
         kind: 'pvp', level: null, host: user, guest: null, opts: cleanOpts(a.opts), status: 'waiting', state: null,
-        deadline: null, started_at: null, done_at: null, touched_at: t, rematch: [], next_id: null,
+        deadline: null, started_at: null, done_at: null, touched_at: t, rematch: [], next_id: null, quick_at: null,
       });
       return reply(r);
     }
@@ -282,8 +349,86 @@ async function once(store: Store, user: string, action: string, a: Record<string
       const r = await store.insert(freshAi(store, user, level, cleanOpts(a.opts)));
       return reply(r);
     }
+    case 'quick': {
+      const mine = await store.mine(user);
+      // (가) 내 빠른 대전 판이 이미 시작됐다 (들어간 줄의 방장이 확인했다 · 하던 판으로 돌아왔다) → 그 판으로
+      const going = mine.find((r) => r.quick_at !== null && r.status === 'playing');
+      if (going) return reply(going);
+      const own = mine.find((r) => r.quick_at !== null && r.status === 'waiting' && r.host === user) ?? null;
+      const joined = mine.find((r) => r.quick_at !== null && r.status === 'waiting' && r.guest === user) ?? null;
+      const cur = joined ?? own;
+      // 하던 다른 판 · 기다리던 방은 정리한다 (방 만들기 · AI 대전과 같다: 두던 판은 기권)
+      if (mine.some((r) => r.id !== cur?.id)) await closeOld(store, user, cur?.id ?? null);
+      const seeking = (id: string, matched: boolean): Reply => ({ now: t, quick: { matched, id } });
+
+      // (나) 남의 줄에 들어가 방장의 확인을 기다리는 중. 마감이 지났으면 (방장이 떠났다) 그 줄에서 나와 처음부터 다시 찾는다.
+      //      그 줄은 죽은 줄로 돌려놓는다 (touched_at 0) — 아니면 나나 다른 사람이 같은 줄에 또 들어가 또 기다린다. 방장이 돌아와 부르면 다시 살아난다
+      if (joined) {
+        if (joined.deadline !== null && t <= joined.deadline) return seeking(joined.id, true);
+        await store.save({ ...joined, guest: null, deadline: null, touched_at: 0 }, joined.version);
+        return 'conflict';
+      }
+
+      // (다) 내 줄에 상대가 들어왔다: 제때면 판을 시작한다 (시작하는 순간 두 기기가 모두 방금까지 살아 있었다),
+      //      늦었으면 (내가 한동안 부르지 않았다 — 상대는 기다리다 떠났다) 내보내고 계속 찾는다
+      if (own && own.guest) {
+        if (own.deadline !== null && t <= own.deadline) {
+          const r: Row = {
+            ...own, opts: { ...QUICK_OPTS }, status: 'playing', state: newGame({ ...QUICK_OPTS }, store.seed()),
+            started_at: t, deadline: t + TURN_MS, touched_at: t,
+          };
+          if (!(await store.save(r, own.version))) return 'conflict';
+          return reply({ ...r, version: own.version + 1 });
+        }
+        if (!(await store.save({ ...own, guest: null, deadline: null, touched_at: t }, own.version))) return 'conflict';
+        return seeking(own.id, false);
+      }
+
+      // (라) 고를 상대: 나보다 먼저 찾기 시작한 사람의 살아 있는 줄. 늦게 온 쪽만 고른다 — 둘이 서로의 줄에 동시에 들어가 엇갈리지 않게
+      const older = (r: Row) => !own || r.quick_at! < own.quick_at! || (r.quick_at === own.quick_at && r.id < own.id);
+      const cands = (await store.quickWaiting(t - QUICK_STALE_MS))
+        .filter((r) => r.quick_at !== null && r.status === 'waiting' && r.host !== user && !r.guest && older(r));
+      let pick: Row | null = null;
+      if (cands.length) {
+        const [ratings, blocked] = await Promise.all([store.ratings([user, ...cands.map((r) => r.host)]), store.blockedWith(user)]);
+        const myRating = ratings[user] ?? RATING_START;
+        const waited = own ? t - own.quick_at! : 0;
+        let gap = Infinity;
+        for (const r of cands) {
+          // 차단한 · 나를 차단한 사람과는 만나지 않는다
+          if (blocked.includes(r.host)) continue;
+          const theirs = ratings[r.host] ?? RATING_START;
+          // 받아들이는 점수 차는 기다린 시간에 따라 넓어진다 (둘 중 오래 기다린 쪽 기준). 가장 가까운 사람, 같으면 먼저 온 사람
+          if (!pairFits(myRating, waited, theirs, t - r.quick_at!)) continue;
+          const d = Math.abs(myRating - theirs);
+          if (d < gap) {
+            gap = d;
+            pick = r;
+          }
+        }
+      }
+      if (pick) {
+        // 내 줄을 먼저 닫는다 (그사이 누가 내 줄에 들어왔으면 그쪽이 먼저다 → 다시 돈다)
+        if (own && !(await store.save({ ...own, status: 'cancelled' }, own.version))) return 'conflict';
+        if (!(await store.save({ ...pick, guest: user, deadline: t + QUICK_CONFIRM_MS }, pick.version))) return 'conflict';
+        return seeking(pick.id, true);
+      }
+
+      // (마) 아직 없다: 내 줄을 만들거나, 다녀갔다고 적는다 (화면이 찾는 동안 계속 부른다 — 안 부르면 QUICK_STALE_MS 뒤에 죽은 줄이 된다)
+      if (!own) {
+        const r = await store.insert({
+          kind: 'pvp', level: null, host: user, guest: null, opts: { ...QUICK_OPTS }, status: 'waiting', state: null,
+          deadline: null, started_at: null, done_at: null, touched_at: t, rematch: [], next_id: null, quick_at: t,
+        });
+        return seeking(r.id, false);
+      }
+      if (t - own.touched_at >= QUICK_TOUCH_MS && !(await store.save({ ...own, touched_at: t }, own.version))) return 'conflict';
+      return seeking(own.id, false);
+    }
     case 'join': {
       const r0 = await load();
+      // 빠른 대전을 찾는 줄에는 방 목록 · 초대 링크로 들어갈 수 없다 (서버가 고른 짝만)
+      if (r0.quick_at !== null) throw new ActError('room closed');
       if (r0.guest === user) return reply(r0);
       if (r0.status !== 'waiting' || r0.kind !== 'pvp') throw new ActError('room closed');
       if (r0.host === user) return reply(r0);
@@ -296,14 +441,15 @@ async function once(store: Store, user: string, action: string, a: Record<string
     }
     case 'opts': {
       const r0 = await load();
-      if (r0.host !== user || r0.status !== 'waiting') throw new ActError('not host');
+      if (r0.host !== user || r0.status !== 'waiting' || r0.quick_at !== null) throw new ActError('not host');
       const r = { ...r0, opts: cleanOpts(a.opts), touched_at: t };
       if (!(await store.save(r, r0.version))) return 'conflict';
       return reply({ ...r, version: r0.version + 1 });
     }
     case 'start': {
       const r0 = await load();
-      if (r0.host !== user || r0.status !== 'waiting') throw new ActError('not host');
+      // 빠른 대전 줄은 quick 이 확인 마감 안에서만 시작한다
+      if (r0.host !== user || r0.status !== 'waiting' || r0.quick_at !== null) throw new ActError('not host');
       if (!r0.guest) throw new ActError('no guest');
       const r: Row = { ...r0, status: 'playing', state: newGame(r0.opts, store.seed()), started_at: t, deadline: t + TURN_MS, touched_at: t };
       if (!(await store.save(r, r0.version))) return 'conflict';
@@ -315,7 +461,7 @@ async function once(store: Store, user: string, action: string, a: Record<string
       const r = { ...r0 };
       let changed = settleOverdue(r, t);
       // 기다리는 방장: 방 목록에 남아 있게 (10초에 한 번만 저장)
-      if (r.status === 'waiting' && r.host === user && t - r.touched_at > 10_000) {
+      if (r.status === 'waiting' && r.host === user && r.quick_at === null && t - r.touched_at > 10_000) {
         r.touched_at = t;
         changed = true;
       }
@@ -356,7 +502,10 @@ async function once(store: Store, user: string, action: string, a: Record<string
       const r = { ...r0 };
       if (r.status === 'waiting') {
         if (seat === 0) r.status = 'cancelled';
-        else r.guest = null;
+        else {
+          r.guest = null;
+          r.deadline = null;
+        }
       } else if (r.status === 'playing' && r.state) {
         r.state = resign(r.state, seat);
         afterMove(r, t);
@@ -395,10 +544,11 @@ async function once(store: Store, user: string, action: string, a: Record<string
         if (!(await store.save(r, r0.version))) return 'conflict';
         return reply({ ...r, version: r0.version + 1 });
       }
-      // 둘 다 눌렀다: 같은 방 · 같은 옵션으로 새 판 (선 정하기가 무작위면 새 씨앗으로 다시 뽑힌다)
+      // 둘 다 눌렀다: 같은 방 · 같은 옵션으로 새 판 (선 정하기가 무작위면 새 씨앗으로 다시 뽑힌다).
+      // 빠른 대전 판의 재대결은 친선 판이다 (quick_at 없음 → 실력 점수에 들어가지 않는다: 아는 사이가 된 두 사람이 점수를 주고받지 못하게)
       const nx = await store.insert({
         kind: 'pvp', level: null, host: r0.host, guest: r0.guest, opts: r0.opts, status: 'playing', state: newGame(r0.opts, store.seed()),
-        deadline: t + TURN_MS, started_at: t, done_at: null, touched_at: t, rematch: [], next_id: null,
+        deadline: t + TURN_MS, started_at: t, done_at: null, touched_at: t, rematch: [], next_id: null, quick_at: null,
       });
       const r = { ...r0, rematch: votes, next_id: nx.id };
       if (!(await store.save(r, r0.version))) return dropped(store, nx);
@@ -438,6 +588,8 @@ export function rowFrom(d: Record<string, unknown>): Row {
     rematch: Array.isArray(d.rematch) ? d.rematch.filter((x): x is string => typeof x === 'string') : [],
     next_id: d.next_id ? String(d.next_id) : null,
     ...(typeof d.recorded === 'boolean' ? { recorded: d.recorded } : {}),
+    quick_at: ms(d.quick_at),
+    rated: cleanRated(d.rated),
   };
 }
 
@@ -446,15 +598,18 @@ export function rowFrom(d: Record<string, unknown>): Row {
  * mission = 하루 미션 (테스트 모드가 기기에 저장 — 기록한 판에서 끝까지 남은 사람마다 부르고, 돌려준 값을 record.missions[사람] 에)
  */
 export function memoryStore(clock: () => number = () => Date.now(), names: Record<string, string> = {},
-  mission?: (user: string, stats: MissionStats) => unknown): Store & { rows: Map<string, Row>; recs: Map<string, Stats> } {
+  mission?: (user: string, stats: MissionStats) => unknown): Store & { rows: Map<string, Row>; recs: Map<string, Stats>; blocks: Set<string> } {
   const rows = new Map<string, Row>();
   const recs = new Map<string, Stats>();
+  /** 차단: '<누가>><누구를>' (테스트가 넣는다) */
+  const blocks = new Set<string>();
   let n = 0;
   const copy = (r: Row): Row => JSON.parse(JSON.stringify(r));
-  const statOf = (u: string) => recs.get(u) ?? { wins: 0, losses: 0, aiToday: 0 };
+  const statOf = (u: string) => recs.get(u) ?? { wins: 0, losses: 0, aiToday: 0, rating: RATING_START, rated: 0 };
   return {
     rows,
     recs,
+    blocks,
     now: clock,
     seed: () => (Math.random() * 2 ** 31) >>> 0,
     async get(id) {
@@ -462,15 +617,15 @@ export function memoryStore(clock: () => number = () => Date.now(), names: Recor
       return r ? copy(r) : null;
     },
     async insert(r) {
-      const row: Row = { ...copy(r as Row), id: `g${++n}`, version: 0, recorded: false };
+      const row: Row = { ...copy(r as Row), id: `g${++n}`, version: 0, recorded: false, rated: null };
       rows.set(row.id, row);
       return copy(row);
     },
     async save(r, version) {
       const cur = rows.get(r.id);
       if (!cur || cur.version !== version) return false;
-      // recorded 는 기록(record)만 바꾼다 (표의 저장도 그 칸을 쓰지 않는다)
-      rows.set(r.id, { ...copy(r), version: version + 1, recorded: cur.recorded });
+      // recorded · rated 는 기록(record)만 바꾼다 (표의 저장도 그 칸들을 쓰지 않는다)
+      rows.set(r.id, { ...copy(r), version: version + 1, recorded: cur.recorded, rated: cur.rated });
       return true;
     },
     async waiting(since) {
@@ -484,7 +639,13 @@ export function memoryStore(clock: () => number = () => Date.now(), names: Recor
       if (!r || r.status !== 'done' || r.recorded) return { status: 'none' };
       r.recorded = true;
       const res = r?.state?.result;
-      if (!r || !res || res.winner === null) return { status: 'none' };
+      const quick = r.kind === 'pvp' && r.quick_at !== null;
+      if (!r || !res || res.winner === null) {
+        // 빠른 대전 판이 무승부면 까닭을 판에 적는다 (서버의 wall_record 와 같다)
+        if (!quick || !res) return { status: 'none' };
+        r.rated = { skip: 'draw' };
+        return { status: 'none', rated: r.rated };
+      }
       if (r.kind === 'ai' && r.level === 'easy') return { status: 'easy' };
       const ps = [r.host, r.guest];
       ps.forEach((u, seat) => {
@@ -497,7 +658,23 @@ export function memoryStore(clock: () => number = () => Date.now(), names: Recor
       });
       const missions: Record<string, unknown> = {};
       if (mission) for (const [u, st] of Object.entries(stats ?? {})) if (u === r.host || u === r.guest) missions[u] = mission(u, st);
-      return { status: 'done', coins: {}, ...(Object.keys(missions).length ? { missions } : {}) };
+      // 실력 점수: 서버의 _wall_rate 와 같은 규칙 (같은 상대 한도는 날짜를 가리지 않고 이 메모리에 있는 판으로 센다)
+      let rated: Rated | undefined;
+      if (quick && r.guest) {
+        const w = res.winner === 0 ? r.host : r.guest;
+        const l = res.winner === 0 ? r.guest : r.host;
+        const both = (x: Row) => x.id !== r.id && !!x.rated?.by && [x.host, x.guest].includes(w) && [x.host, x.guest].includes(l);
+        if ([...rows.values()].filter(both).length >= RATED_PAIR_DAY) rated = { skip: 'pair' };
+        else {
+          const sw = statOf(w), sl = statOf(l);
+          const [aw, al] = ratedAfter(sw.rating, sl.rating);
+          rated = { by: res.winner === 0 ? [[sw.rating, aw], [sl.rating, al]] : [[sl.rating, al], [sw.rating, aw]] };
+          recs.set(w, { ...sw, rating: aw, rated: sw.rated + 1 });
+          recs.set(l, { ...sl, rating: al, rated: sl.rated + 1 });
+        }
+        r.rated = rated;
+      }
+      return { status: 'done', coins: {}, ...(Object.keys(missions).length ? { missions } : {}), ...(rated ? { rated } : {}) };
     },
     async unrecorded(user, before) {
       return [...rows.values()]
@@ -509,6 +686,24 @@ export function memoryStore(clock: () => number = () => Date.now(), names: Recor
     },
     async stats(user) {
       return { ...statOf(user) };
+    },
+    async quickWaiting(since) {
+      return [...rows.values()]
+        .filter((r) => r.quick_at !== null && r.status === 'waiting' && !r.guest && r.touched_at >= since)
+        .sort((a, b) => a.quick_at! - b.quick_at! || (a.id < b.id ? -1 : 1))
+        .map(copy);
+    },
+    async ratings(ids) {
+      return Object.fromEntries(ids.filter((u) => recs.has(u)).map((u) => [u, recs.get(u)!.rating]));
+    },
+    async blockedWith(user) {
+      const out: string[] = [];
+      for (const b of blocks) {
+        const [who, whom] = b.split('>');
+        if (who === user) out.push(whom);
+        else if (whom === user) out.push(who);
+      }
+      return out;
     },
   };
 }
