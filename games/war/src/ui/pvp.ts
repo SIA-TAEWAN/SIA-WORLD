@@ -891,7 +891,13 @@ export class DuelGame {
         if (v?.k === 'battle' && m.k === v.key && !this.sync.host) {
           const r = v.stream.add(m.from, m.d);
           if (r === 'gap') this.bneed(v);
-          else if (r === 'reset') v.play.restart();
+          else if (r === 'reset' && !v.ended) v.play.restart();
+          else if (r === 'reset') {
+            // 끊긴 줄 모르고 혼자 끝까지 갔던 전투다: 끝난 화면은 다시 돌릴 수 없으니 새로 열어 상대의 전투를 처음부터 따라간다
+            this.closeView();
+            const nv = this.view as View | null;
+            if (nv?.k === 'battle' && nv.key === m.k) nv.stream.add(m.from, m.d);
+          }
         }
         return;
       case 'bneed':
@@ -989,6 +995,7 @@ export class DuelGame {
       this.wasHost = host;
     }
     this.sync.setHost(host);
+    this.settleBattle();
     this.sync.setOpponentPresent(this.room.opponentHere(this.oppId));
     this.sync.tick();
     this.flush(false);
@@ -1024,10 +1031,15 @@ export class DuelGame {
     }
   }
 
-  /** 상대의 기록을 받지 못했다: 판을 그만둔다 (st = 서버가 알려 준 이 판의 끝, null = 모른다) */
+  /**
+   * 상대의 기록을 받지 못했다: 판을 그만둔다 (st = 서버가 알려 준 이 판의 끝, null = 모른다).
+   * 방은 안내 창을 닫기 전에 바로 나간다 — 창을 띄워 둔 채 방에 남아 있으면, 돌아온 상대에게는 내가 먼저 있던 사람(방장)으로 보여
+   * 대답 없는 방장을 기다리며 판이 멈춘다 (자리를 비운 것도 아니라 끊김 규칙도 돌지 않는다)
+   */
   private stopWaiting(st: Exclude<MatchStatus, 'open'> | null): void {
     clearInterval(this.timer);
     this.over = true;
+    void this.room.leave();
     const [head, text] = st ? LATE_END[st] : ['⚔️ 대전으로 돌아가지 못했어요', '상대가 방을 나갔거나 판이 이미 끝났어요.'];
     const pop = this.ctx.openPop(`<h2>${head}</h2><p>${text}</p>${st === 'win' || st === 'none' ? '' : '<p class="hint">2분 넘게 자리를 비우면 진 것으로 기록돼요.</p>'}
       <div class="popbtns"><button class="btn primary" id="rjOk">확인</button></div>`);
@@ -1340,10 +1352,9 @@ export class DuelGame {
       }),
       onPause: () => this.ctx.openSound(),
       onEnd: () => {
-        // 방장: 두 팀 기록으로 전투 결과를 넣는다 (손님은 방장의 결정을 기다린다)
         if (this.view !== v) return;
         v.ended = true;
-        if (this.sync.host && this.sync.k === key) this.sync.request(['b', 1, v.play.log.toString(), v.play.log1.toString()]);
+        this.settleBattle();
         if (this.sync.k > key) this.closeView();
         else this.ctx.mapBanner('결과를 맞추는 중…', 1500);
       },
@@ -1368,6 +1379,18 @@ export class DuelGame {
     this.view = v;
     const p = g.s.pending;
     $('bTerrain').textContent = `${p.k === 'battle' ? `${REGIONS[p.region].name} · ` : ''}${TERRAIN_NAME[cfg.terrain]} 전투 · vs ${this.names[this.opp]}`;
+  }
+
+  /**
+   * 전투가 끝 장면까지 지났으면 방장이 두 팀 기록으로 결과를 넣는다 (손님은 방장의 결정을 기다린다).
+   * 끝난 뒤에 방장이 된 기기도 넣는다: 방장이 결과를 넣기 전에 끊기면 방장은 남은 쪽이 맡고 돌아온 사람은 되찾지 않는다 —
+   * 남은 쪽이 넣지 않으면 아무도 넣지 않아 판이 멈춘다 (전투에는 시간 제한이 없다)
+   */
+  private settleBattle(): void {
+    const v = this.view;
+    if (v?.k !== 'battle' || !v.ended || !this.sync.host || this.sync.k !== v.key) return;
+    // 넣지 못했으면 (이 화면의 기록이 온전하지 않다) 전투를 새로 연다 — 멈춘 채로 두지 않는다
+    if (!this.sync.request(['b', 1, v.play.log.toString(), v.play.log1.toString()])) this.closeView();
   }
 
   // ---------------------------------------------------------------- 요새 · 열차

@@ -686,7 +686,8 @@ export class WarRoom {
   private update(patch: Partial<PlayerMeta>): void {
     this.meta = { ...this.meta, ...patch };
     this.members = sortMembers(this.members.map((m) => (m.id === this.me.id ? { id: m.id, ...this.meta } : m)));
-    void this.ch.track(this.meta);
+    // 나간 방에는 올리지 않는다 (판 화면은 방을 나간 뒤에도 잠깐 남는다 — ui/pvp.ts stopWaiting)
+    if (!this.left) void this.ch.track(this.meta);
     this.emit();
     this.check();
   }

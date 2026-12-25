@@ -287,6 +287,24 @@ describe('1:1 대전 방 규칙', () => {
       await w.b.leave();
     }
   });
+
+  it('나간 방에는 내 정보를 더 올리지 않는다 (판 화면은 방을 나간 뒤에도 안내 창을 닫을 때까지 남는다)', async () => {
+    const w = await playing();
+    w.start();
+    // 돌아오기를 그만둔 기기: 판을 둔 채 방부터 나간다 → 상대가 바로 방장이다
+    await w.a.leave();
+    expect(w.b.opponentHere('a')).toBe(false);
+    expect(w.b.isHost()).toBe(true);
+    // 그 뒤에 화면을 가렸다 다시 보고 · 창을 닫는다 — 다시 '방에 있는 사람'으로 보이지 않는다
+    w.a.setAway(true);
+    w.a.setAway(false);
+    w.a.yieldHost();
+    w.a.endGame();
+    expect(w.a.current).toBeNull();
+    expect(w.b.opponentHere('a')).toBe(false);
+    expect(w.b.isHost()).toBe(true);
+    await w.b.leave();
+  });
 });
 
 describe('1:1 판은 서버가 연다 (178_war_pvp_match.sql)', () => {
