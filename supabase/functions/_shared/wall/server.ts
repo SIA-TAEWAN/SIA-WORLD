@@ -385,9 +385,13 @@ async function once(store: Store, user: string, action: string, a: Record<string
       //   (바로 위에서 그 판을 돌려준다 — 나갈지는 화면이 정한다). 방 · AI 판도 그대로 둔다.
       //   stop: 내 찾는 줄을 닫고, 들어가 있던 줄에서 나온다.
       //   rest: 내 줄을 죽은 줄로 돌린다 — 안 보는 사이에 아무도 못 들어온다. QUICK_KEEP_MS 안에 돌아와 부르면 기다린 시간을 이어 다시 살아난다.
-      //         들어가 있던 줄에서는 나온다 (방장이 확인해 판이 시작되지 않게). 상대가 들어와 있는 내 줄은 그대로 둔다
+      //         들어가 있던 줄에서는 나온다 (방장이 확인해 판이 시작되지 않게). 그때는 내 죽은 줄을 새로 남긴다 — 내 줄은 그 줄에 들어가며
+      //         닫았으니, 남기지 않으면 돌아왔을 때 기다린 시간이 0 이 된다. 찾기 시작 시각은 (나) 와 같이 그 줄의 것을 잇는다.
+      //         상대가 들어와 있는 내 줄은 그대로 둔다
       //         (내가 확인하지 않으면 판은 시작되지 않는다: 곧 돌아와 부르면 시작하고, 아니면 상대가 마감 뒤 나가며 죽은 줄로 돌린다)
       if (a.stop === true || a.rest === true) {
+        const dead = t - QUICK_STALE_MS - 1;
+        const hasOwn = mine.some((r) => r.quick_at !== null && r.status === 'waiting' && r.host === user);
         for (const r of mine) {
           if (r.quick_at === null || r.status !== 'waiting') continue;
           let next: Row;
@@ -395,8 +399,9 @@ async function once(store: Store, user: string, action: string, a: Record<string
           else if (a.stop === true) next = { ...r, status: 'cancelled' };
           // 이미 죽은 줄은 다시 적지 않는다 (쉬기를 여러 번 불러도 '마지막으로 다녀간 때'가 늦춰지지 않는다)
           else if (r.guest || t - r.touched_at > QUICK_STALE_MS) continue;
-          else next = { ...r, touched_at: t - QUICK_STALE_MS - 1 };
+          else next = { ...r, touched_at: dead };
           if (!(await store.save(next, r.version))) return 'conflict';
+          if (r.host !== user && a.stop !== true && !hasOwn) await store.insert({ ...quickRow(user, t, r.quick_at), touched_at: dead });
         }
         return { now: t };
       }

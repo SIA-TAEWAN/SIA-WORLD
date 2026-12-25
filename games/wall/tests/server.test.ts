@@ -449,6 +449,48 @@ describe('빠른 대전: 짝짓기', () => {
     tick(500);
     expect((await quick('a')).game!.guest).toBe('b');
   });
+  it('quick { rest }: 남의 줄에 들어가 있다가 쉬면 내 죽은 줄이 남아, 돌아왔을 때 기다린 시간을 잇는다', async () => {
+    const { store, tick, quick } = quickWorld();
+    const rest = (u: string) => act(store, u, 'quick', { rest: true });
+    const stop = (u: string) => act(store, u, 'quick', { stop: true });
+    const hosted = (u: string) => [...store.rows.values()].filter((r) => r.host === u && r.status === 'waiting');
+    const rowA = (await quick('a')).quick!.id;
+    const beganA = store.rows.get(rowA)!.quick_at!;
+    tick(1000);
+    // b 는 자기 줄 없이 바로 a 의 줄에 들어갔다 → 쉰다: a 의 줄에서 나오고, b 의 죽은 줄이 생긴다 (찾기 시작 시각은 그 줄의 것)
+    expect((await quick('b')).quick).toEqual({ matched: true, id: rowA });
+    expect(hosted('b')).toEqual([]);
+    await rest('b');
+    expect(store.rows.get(rowA)).toMatchObject({ status: 'waiting', guest: null, deadline: null });
+    expect(hosted('b')).toHaveLength(1);
+    const rowB = hosted('b')[0].id;
+    expect(store.rows.get(rowB)).toMatchObject({ kind: 'pvp', guest: null, quick_at: beganA, opts: QUICK_OPTS });
+    expect(store.now() - store.rows.get(rowB)!.touched_at).toBeGreaterThan(QUICK_STALE_MS);
+    // 쉬기를 또 불러도 줄이 더 생기지 않는다
+    await rest('b');
+    expect(hosted('b').map((r) => r.id)).toEqual([rowB]);
+    // 그 줄은 죽은 줄이다: a 가 그만 찾은 뒤에 온 c 는 아무와도 짝이 되지 않는다
+    await stop('a');
+    tick(500);
+    const c1 = await quick('c');
+    expect(c1.quick!.matched).toBe(false);
+    // b 가 돌아왔다: 같은 줄이 그 시각 그대로 다시 살아나고, 늦게 온 c 가 그 줄로 들어온다
+    tick(3000);
+    await quick('c');
+    expect((await quick('b')).quick).toEqual({ matched: false, id: rowB });
+    expect(store.rows.get(rowB)).toMatchObject({ quick_at: beganA, touched_at: store.now() });
+    expect((await quick('c')).quick).toEqual({ matched: true, id: rowB });
+    // (있을 수 없는 일이지만) 내 줄이 이미 있는데 남의 줄에도 들어가 있었다면, 나오기만 하고 줄을 또 만들지 않는다
+    const w = quickWorld();
+    const rowD = (await w.quick('d')).quick!.id;
+    w.tick(10_000);
+    const rowE = (await w.quick('e')).quick!.id;
+    expect(rowE).not.toBe(rowD);
+    w.store.rows.set(rowD, { ...w.store.rows.get(rowD)!, guest: 'e', deadline: w.store.now() + QUICK_CONFIRM_MS, touched_at: w.store.now() });
+    await act(w.store, 'e', 'quick', { rest: true });
+    expect(w.store.rows.get(rowD)!.guest).toBeNull();
+    expect([...w.store.rows.values()].filter((r) => r.host === 'e').map((r) => r.id)).toEqual([rowE]);
+  });
   it('quick { rest }: 들어가 있던 줄에서는 나오고 (방장은 계속 찾는다), 상대가 들어와 있는 내 줄 · 시작된 판 · 방은 그대로 둔다', async () => {
     const { store, tick, quick } = quickWorld();
     const rest = (u: string) => act(store, u, 'quick', { rest: true });
@@ -567,6 +609,8 @@ describe('빠른 대전: 짝짓기', () => {
     expect((await quick('c')).quick).toEqual({ matched: true, id: rowB });
     expect(await stop('c')).toEqual({ now: store.now() });
     expect(store.rows.get(rowB)).toMatchObject({ status: 'waiting', host: 'b', guest: null, deadline: null });
+    // 그만 찾기는 내 줄을 남기지 않는다 (찾기가 끝났다 — 쉬기와 다르다)
+    expect([...store.rows.values()].filter((r) => r.host === 'c')).toEqual([]);
     tick(500);
     expect((await quick('b')).quick).toEqual({ matched: false, id: rowB });
     // 이미 시작된 판은 건드리지 않고 그 판을 돌려준다 (나갈지는 화면이 정한다)

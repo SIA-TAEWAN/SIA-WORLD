@@ -467,6 +467,13 @@ function replaySheet(tab0: ReplayTab = 'mine') {
 const QUICK_GIVE_UP_MS = 180_000;
 /** 이만큼 지나도 없으면 다른 방법을 알려 준다 */
 const QUICK_HINT_MS = 20_000;
+/** 쉬기 요청의 답을 이만큼까지만 기다렸다가 다시 찾는다 */
+const REST_WAIT_MS = 1500;
+/**
+ * 나가기 안내의 여유. 시작한 지 SHORT_MS 가 되기 이만큼 전부터는 '기록 없이 끝나요'라고 하지 않는다:
+ * 서버는 나가기가 닿은 때로 재니까, 경계 바로 앞에서 누르면 닿았을 때는 이미 지나 있을 수 있다 (알린 것보다 나쁘게 끝나지 않게)
+ */
+const LEAVE_MARGIN_MS = 3000;
 /** 빠른 대전 결과 창에서 점수 결과를 기다리며 판을 더 읽는 시간 (기록이 한 번 실패해도 서버가 5초 뒤 다시 한다) */
 const RATE_WAIT_MS = 20_000;
 
@@ -478,6 +485,11 @@ function showQuick() {
   /** 탭이 가려져 찾기를 쉬는 중 (서버의 내 줄도 쉰다) · 쉬기 시작한 때 */
   let resting = false;
   let restedAt = 0;
+  /**
+   * 보낸 쉬기 요청들. 다시 찾을 때는 이것들이 서버에 닿은 뒤에 부른다 — 요청은 보낸 순서대로 닿는다는 보장이 없어서,
+   * 늦게 닿은 쉬기가 방금 다시 살린 내 줄을 또 쉬게 하거나 방금 들어간 줄에서 나를 빼내지 않게
+   */
+  let rests: Promise<unknown> = Promise.resolve();
   /** 보낸 quick 의 답을 기다리는 중 (그만 찾기는 이것이 끝난 뒤에 줄을 닫는다) */
   let flight: Promise<void> | null = null;
   /** 내가 있는 줄 (내 줄이거나 들어간 상대의 줄) — 알림 채널 이름 */
@@ -513,6 +525,9 @@ function showQuick() {
   };
   const once = async () => {
     try {
+      await rests;
+      // 기다리는 사이에 닫혔거나 또 가려졌으면 부르지 않는다
+      if (closed || resting) return;
       const r = await api.act('quick');
       // 그만 찾기를 누른 뒤에 온 답: 화면은 그대로 둔다 (stop 이 서버에 다시 물어 정리한다)
       if (closed) return;
@@ -556,7 +571,9 @@ function showQuick() {
     rowId = '';
     unlisten();
     unlisten = () => undefined;
-    void api.act('quick', { rest: true }).catch(() => undefined);
+    // 답을 오래 기다리지는 않는다 (끊긴 연결에서 돌아와도 찾기는 이어지게)
+    const sent = api.act('quick', { rest: true }).catch(() => undefined);
+    rests = Promise.all([rests, Promise.race([sent, new Promise((res) => setTimeout(res, REST_WAIT_MS))])]);
   };
   /**
    * 그만 찾는다: 보낸 것이 끝나기를 기다렸다가 서버의 내 줄을 닫는다. 그사이 판이 시작됐으면 그 판에서 나간다
@@ -1199,14 +1216,22 @@ function showGame(g0: View, record0: Record<string, unknown> | null, quiet = fal
   $('#leave').addEventListener('click', () => {
     if (g.status !== 'playing') return void leaveTo();
     const recorded = g.kind === 'pvp' || g.level !== 'easy';
-    // 시작하고 SHORT_MS 가 안 된 판은 기록하지 않는다 (wall_record) — 그때 나가면 패배도, 실력 점수 변화도 없다
-    const early = SHORT_RULE && g.started !== null && api.now() - g.started < SHORT_MS;
     const lose = `<b>패배</b>로 기록돼요${g.quick ? ' (실력 점수도 내려가요)' : ''}`;
-    const what = !recorded ? '쉬움은 기록하지 않아요.'
-      : early ? `시작한 지 ${SHORT_MS / 1000}초가 안 돼서 지금 나가면 기록 없이 끝나요. ${SHORT_MS / 1000}초가 지나면 ${lose}.`
-      : `지금 나가면 ${lose}.`;
-    const w = sheet(`<h2>나갈까요?</h2><p id="leaveWhat">${what}</p>
+    // 시작하고 SHORT_MS 가 안 된 판은 기록하지 않는다 (wall_record) — 그때 나가면 패배도, 실력 점수 변화도 없다.
+    // 창을 열어 둔 사이에 그 시간이 지나면 글이 바뀐다 (연 때 한 번만 정하면, 읽고 누르는 사이에 지나가 알린 것과 다르게 끝난다)
+    const what = () => {
+      if (!recorded) return '쉬움은 기록하지 않아요.';
+      const early = SHORT_RULE && g.started !== null && api.now() - g.started < SHORT_MS - LEAVE_MARGIN_MS;
+      return early ? `시작한 지 ${SHORT_MS / 1000}초가 안 돼서 지금 나가면 기록 없이 끝나요. ${SHORT_MS / 1000}초가 지나면 ${lose}.` : `지금 나가면 ${lose}.`;
+    };
+    let shown = what();
+    const w = sheet(`<h2>나갈까요?</h2><p id="leaveWhat" aria-live="polite">${shown}</p>
       <div class="row"><button class="btn" id="no">계속 하기</button><button class="btn danger" id="yes">나가기</button></div>`);
+    const live = setInterval(() => {
+      if (!w.isConnected) return clearInterval(live);
+      const now = what();
+      if (now !== shown) $('#leaveWhat', w).innerHTML = shown = now;
+    }, 250);
     $('#no', w).addEventListener('click', () => w.remove());
     $('#yes', w).addEventListener('click', () => void leaveTo());
   });

@@ -218,7 +218,7 @@ export function createLocalApi(name: string, keep: MissionKeep = browserKeep()):
   // 개발 스크립트 · E2E 용: 메모리 저장소의 줄을 들여다본다 (화면에서 한 일이 '서버'에 어떻게 남았는지 — 찾는 줄이 닫혔는지 같은 것)
   if (LOCAL_MODE) {
     (window as unknown as { __wallRows?: unknown }).__wallRows = () =>
-      [...store.rows.values()].map((r) => ({ id: r.id, host: r.host, guest: r.guest, status: r.status, quick: r.quick_at !== null, touched: r.touched_at }));
+      [...store.rows.values()].map((r) => ({ id: r.id, host: r.host, guest: r.guest, status: r.status, quick: r.quick_at !== null, touched: r.touched_at, started: r.started_at }));
   }
   const bot = params.get('bot') === '1';
   const botQuit = Math.max(0, Number(params.get('botquit') ?? 0) || 0);

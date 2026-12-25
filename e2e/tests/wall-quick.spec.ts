@@ -13,6 +13,7 @@ import { test, expect, type Page } from '@playwright/test';
  *  - 탭이 가려지면 찾기를 쉰다: 서버의 내 줄이 죽은 줄이 되어 안 보는 사이에 판이 시작되지 않고, 돌아오면 같은 줄로 이어서 찾아 판이 시작된다
  *  - 잠깐 쉬고 돌아오면 기다린 시간을 이어 세고, 오래 (1분) 쉬고 돌아오면 0초부터 다시 센다
  *  - 20초 규칙을 켜면 (&short=1 — 서버는 늘 이렇다): 시작 20초 안에 나가면 기록 없이 끝난다고 알리고 전적 · 점수가 그대로다,
+ *    나가기 창을 열어 둔 사이에 그 시간이 지나면 안내가 '패배로 기록돼요'로 바뀌고 그때 나가면 정말 패배 · 점수가 기록된다,
  *    상대가 20초 안에 나가면 결과 창에 점수 줄 대신 까닭이 나온다
  * 짝짓기 · 점수 규칙 자체는 games/wall/tests/server.test.ts 와 games/wall/scripts/pg-check.ts 가 본다.
  * 테스트 모드의 기록은 기본으로 20초 규칙이 꺼져 있어서 바로 끝난 판도 점수가 바뀐다 (&short=1 이 켠다).
@@ -33,7 +34,7 @@ async function open(page: Page, query: string) {
 }
 
 /** 테스트 모드의 '서버'(메모리 저장소)에 남은 줄 */
-type StoreRow = { id: string; host: string; guest: string | null; status: string; quick: boolean; touched: number };
+type StoreRow = { id: string; host: string; guest: string | null; status: string; quick: boolean; touched: number; started: number | null };
 const rows = (page: Page) => page.evaluate(() => (window as unknown as { __wallRows: () => StoreRow[] }).__wallRows());
 /** 내가 찾는 중인 줄 (내 줄이거나 내가 들어가 있는 줄) */
 const seeking = async (page: Page) => (await rows(page)).filter((r) => r.quick && r.status === 'waiting' && (r.host === 'local' || r.guest === 'local'));
@@ -213,6 +214,34 @@ test.describe('시아벽바둑 빠른 대전', () => {
     await expect(page.locator('#quick')).toBeVisible();
     await expect(page.locator('#qrate')).toHaveText('내 실력 점수 🥉 청동 1000');
     await expect(page.locator('.stat.lose b')).toHaveText('0');
+    expect(errors).toEqual([]);
+  });
+
+  test('20초 규칙(&short=1): 나가기 창을 열어 둔 사이에 시간이 지나면 안내가 바뀌고, 그때 나가면 패배 · 점수가 기록된다', async ({ page }) => {
+    // 시계를 손으로 돌린다 (설치한 뒤에도 시간은 그대로 흐르고, fastForward 가 건너뛴다)
+    await page.clock.install();
+    const errors = await open(page, 'bot=1&short=1');
+    await page.evaluate(() => localStorage.setItem('siawall:coached', '1'));
+    await page.click('#quick');
+    await expect(page.locator('.screen.game svg.board')).toBeVisible({ timeout: 15_000 });
+    await page.click('#leave');
+    const what = page.locator('.sheet #leaveWhat');
+    await expect(what).toContainText('지금 나가면 기록 없이 끝나요');
+    const started = (await rows(page)).find((r) => r.status === 'playing')!.started!;
+    // 창을 열어 둔 채 시간이 간다 (시계를 그 시각에 멈춰 놓고 본다). 시작한 지 16.5초: 아직 '기록 없이'
+    await page.clock.pauseAt(started + 16_500);
+    await expect(what).toContainText('지금 나가면 기록 없이 끝나요');
+    // 17.5초: 20초가 되기 3초 전부터는 '기록 없이'라고 하지 않는다 (누른 것이 서버에 닿을 때는 20초가 지나 있을 수 있다)
+    await page.clock.pauseAt(started + 17_500);
+    await expect(what).toHaveText('지금 나가면 패배로 기록돼요 (실력 점수도 내려가요).');
+    // 20초를 넘겨서 나간다: 알린 대로 패배와 점수가 기록된다 (1000 → 984)
+    await page.clock.pauseAt(started + 20_500);
+    await expect(what).toHaveText('지금 나가면 패배로 기록돼요 (실력 점수도 내려가요).');
+    await page.clock.resume();
+    await page.click('.sheet #yes');
+    await expect(page.locator('#quick')).toBeVisible();
+    await expect(page.locator('#qrate')).toHaveText('내 실력 점수 🪨 돌 984 · 1판');
+    await expect(page.locator('.stat.lose b')).toHaveText('1');
     expect(errors).toEqual([]);
   });
 
