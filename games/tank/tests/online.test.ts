@@ -259,6 +259,25 @@ describe('OnlineGame', () => {
     }
   });
 
+  it('기준 기기 후보가 아닌 기기가 보낸 넘겨받은 목록 · takeover 로는 나가지도, 남을 AI로 바꾸지도 않는다', () => {
+    // 순서 a, b, c 에서 c 는 셋째 — 기준 기기도 다음 후보도 아니다. 보낸 사람이 없는 것도 마찬가지
+    for (const msg of [
+      { t: 'sync', turn: 1, hash: 'x', from: 'c', taken: ['b', 'a'] },
+      { t: 'sync', turn: 1, hash: 'x', taken: ['b'] },
+      { t: 'takeover', id: 'b', from: 'c' },
+      { t: 'takeover', id: 'b' },
+      { t: 'takeover', id: 'a', from: 'c' },
+    ]) {
+      const { g, f, sc } = make('b');
+      const kicked = vi.fn();
+      g.whenKicked(kicked);
+      f.recv(msg);
+      expect(kicked).not.toHaveBeenCalled();
+      expect(g.frozen()).toBe(false);
+      expect(sc.calls.takeover).toEqual([]);
+    }
+  });
+
   it('sync 에 실린 넘겨받은 목록으로 다른 탱크도 AI로 바꾼다', () => {
     const { f, sc } = make('c');
     f.recv({ t: 'sync', turn: 1, hash: 'x', from: 'a', taken: ['b'] });

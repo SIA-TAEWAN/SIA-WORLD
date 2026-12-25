@@ -17,12 +17,13 @@ import { supabase } from './supabase.js';
 import { GAMES } from './games.js';
 import { ensureWeekendStyle, weekendLeftText } from './weekend.js';
 
-/** 리그 게임 → 이모지 · 주소(HAPPY WORLD 최상위 기준) · 시간 게임인지 · 그 주 스테이지가 있는지 · 동점 비교 단위 (SQL _pleague_games 순서) */
+/** 리그 게임 → 이모지 · 주소(HAPPY WORLD 최상위 기준) · 시간 게임인지 · 그 주 스테이지가 있는지 · 동점 비교 단위 (SQL _pleague_games 순서).
+ *  old: 이제 리그에 나오지 않는 게임 (20261224234106_sec_fruit_league.sql — 시아과일은 서버가 물리를 다시 돌리지 않는다). 지난 주 기록을 보여 줄 때만 쓴다 */
 export const PUZZLE_LEAGUE_GAMES = {
   pang: { emoji: '💖', path: 'games/pang/', timed: false, stage: true },
   block: { emoji: '🧩', path: 'games/block/', timed: false, stage: false },
   box: { emoji: '📦', path: 'games/box/', timed: true, stage: true, moves: '걸음' },
-  fruit: { emoji: '🍉', path: 'games/fruit/', timed: false, stage: false },
+  fruit: { emoji: '🍉', path: 'games/fruit/', timed: false, stage: false, old: true },
   swipe: { emoji: '🔢', path: 'games/swipe/', timed: false, stage: false },
   traffic: { emoji: '🚗', path: 'games/traffic/', timed: true, stage: true, moves: '번 누름' },
   hive: { emoji: '🐝', path: 'games/hive/', timed: true, stage: true, moves: '턴' },
@@ -83,6 +84,8 @@ export async function loadPuzzleLeagueFor(game) {
 /** 이번 주 도전 상태: 'ready'(도전 1번 남음) · 'resume'(이어하기) · 'done'(끝) · 'closed'(정산 끝 · 닫힘) */
 export function leagueChance(st) {
   if (!st || st.active !== true) return 'closed';
+  // 리그에서 뺀 게임(old)의 주가 남아 있으면 새로 시작할 수 없다 (서버가 'bad game' 으로 거절한다)
+  if (PUZZLE_LEAGUE_GAMES[st.game]?.old) return 'closed';
   const me = st.me && typeof st.me === 'object' ? st.me : null;
   if (me?.resumable) return st.settled ? 'closed' : 'resume';
   if (me?.started) return 'done';
@@ -100,6 +103,7 @@ export async function startPuzzleLeague(game) {
 export function puzzleLeagueErrorText(e) {
   const m = String(e?.message ?? e ?? '');
   if (/league played/.test(m)) return '이번 주 도전은 이미 했어요. 다음 주에 다시 만나요!';
+  if (/bad game/.test(m)) return '이 게임은 이제 퍼즐 주간리그에 나오지 않아요. 다음 주에 다른 게임으로 만나요!';
   if (/league game/.test(m)) return '이번 주 퍼즐 주간리그는 다른 게임이에요';
   if (/league closed/.test(m)) return '퍼즐 주간리그가 쉬는 중이에요';
   if (/league over/.test(m)) return '이번 주 리그는 정산이 끝났어요';
@@ -205,7 +209,8 @@ export function puzzleLeagueBanner(st, opts = {}) {
   txt.append(meLine, left);
   box.append(txt);
   if (chance === 'done' || chance === 'closed') {
-    box.append(Object.assign(document.createElement('span'), { className: 'wk-done', textContent: '✅ 이번 주 도전 끝' }));
+    // 리그에서 뺀 게임의 주: 도전도 상금도 없다
+    box.append(Object.assign(document.createElement('span'), { className: 'wk-done', textContent: g.old ? '이번 주는 쉬어요 (상금 없음)' : '✅ 이번 주 도전 끝' }));
   } else if (st.open !== false || opts.isAdmin) {
     box.append(Object.assign(document.createElement('a'), {
       className: 'btn small primary', href: `${g.path}?league=1`, textContent: chance === 'resume' ? '이어하기 →' : '도전하기 →',
@@ -371,7 +376,7 @@ export async function mountPuzzleLeagueAdmin(el, isAdmin, isCurrent = () => true
   const sel = document.createElement('select');
   sel.setAttribute('aria-label', '퍼즐 주간리그 게임');
   const opt = (value, text) => Object.assign(document.createElement('option'), { value, textContent: text });
-  sel.append(opt('auto', '자동 (주마다 무작위)'), opt('off', '끄기'), ...Object.keys(PUZZLE_LEAGUE_GAMES).map((id) => opt(id, `이번 주 ${puzzleGameName(id)}`)));
+  sel.append(opt('auto', '자동 (주마다 무작위)'), opt('off', '끄기'), ...Object.keys(PUZZLE_LEAGUE_GAMES).filter((id) => !PUZZLE_LEAGUE_GAMES[id].old).map((id) => opt(id, `이번 주 ${puzzleGameName(id)}`)));
   sel.value = typeof info.setting === 'string' ? info.setting : 'auto';
   let saved = sel.value;
   const hint = document.createElement('p');

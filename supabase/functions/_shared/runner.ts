@@ -86,6 +86,9 @@ const MAX_AUTO_STEPS = 5000;
 // deno-lint-ignore no-explicit-any
 export type AnyEngine = Engine<any, any, any, any, any>;
 
+/** 확정 베팅을 기록하지 못했을 때 화면에 보이는 말 (DB 오류 글자는 내보내지 않는다) */
+export const BET_FAILED = '베팅을 처리하지 못했어요. 다시 시도해 주세요';
+
 export class GameError extends Error {
   constructor(
     message: string,
@@ -401,7 +404,10 @@ export class Runner {
           if (/not enough money/.test(msg)) throw new GameError('not enough money');
           if (/spin closed|not playing/.test(msg)) throw new GameError('베팅 시간이 끝났어요', 409);
           if (/already bet/.test(msg)) throw new GameError('이미 확정했어요', 409);
-          throw new GameError(msg);
+          if (/bad bets|bad total/.test(msg)) throw new GameError('bad bets');
+          // 그 밖의 것(DB 오류 글자 등)은 화면에 그대로 내보내지 않는다 (보안 점검 12-25): 기록만 남기고 정해진 말로
+          console.error('[runner] placeBet', msg);
+          throw new GameError(BET_FAILED);
         }
       }
       const saved = await this.advance(roomId, room, seats, engine, deck.version, state, engine.spinResult ? engine.spinResult(deck.state) : null);

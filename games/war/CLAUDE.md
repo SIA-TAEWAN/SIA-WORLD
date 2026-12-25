@@ -62,7 +62,9 @@ Latest definition of each SQL object (`supabase/migrations/`):
 | `_war_const` | `20261207052538_war_rules7_ai.sql` |
 | `war_start` · `war_load` · `war_pvp_open` · `war_pvp_join` | `189_require_open.sql` |
 | `war_state`, table `war_pvp_matches` | `178_war_pvp_match.sql` |
-| `war_finish_verified` · `war_pvp_report_verified` · `_war_pvp_missions` | `20261208070407_war_missions.sql` |
+| `war_finish_verified` · `_war_pvp_missions` | `20261208070407_war_missions.sql` |
+| `war_pvp_report_verified` (a disputed match adds 1 to `pvp_disputes` for both players, or for the one who changed his own claim) | `20261224234420_war_pvp_dispute_count.sql` |
+| `pvp_disputes` · `_pvp_dispute_add` (service-only; shared with tank · volleyball) | `20261224234417_pvp_disputes.sql` |
 | `_war_pvp_record` | `20261218035941_review_2026_12_18.sql` |
 | `war_pvp_record_verified` (internal only) | `169_war_pvp_owed.sql` |
 | `_war_pvp_const` · `_war_pvp_settle` | `20261207073856_war_pvp_settle_wait_longer.sql` |

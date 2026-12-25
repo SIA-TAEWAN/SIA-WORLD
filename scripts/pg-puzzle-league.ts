@@ -61,8 +61,12 @@ const ok = (cond: boolean, msg: string) => {
   console.log(`${cond ? 'OK  ' : 'FAIL'} ${msg}`);
   if (!cond) fails++;
 };
-const signUp = async (login: string): Promise<string> =>
-  (await db.query('insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id', [`user${login}@sia-world.local`, { nickname: login }])).rows[0].id;
+const signUp = async (login: string): Promise<string> => {
+  const id = (await db.query('insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id', [`user${login}@sia-world.local`, { nickname: login }])).rows[0].id;
+  // 새 계정 보상 잠금(_reward_lock)에 걸리지 않게 잠금 전에 가입한 것으로 (다시 돌려 보지 않는 게임의 코인 · 순위 상금은 잠긴 계정에 안 나온다)
+  await db.query(`update public.profiles set created_at = timestamptz '2026-12-01 00:00:00+00' where id = $1`, [id]);
+  return id;
+};
 async function as(uid: string | null, sql: string, params: unknown[] = [], role = 'authenticated'): Promise<any> {
   await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${uid ?? ''}', false); set role ${role}`);
   try {
@@ -89,7 +93,8 @@ const start = (u: string, game: string) => as(u, 'select public.puzzle_league_st
 const status = (u: string) => as(u, 'select public.puzzle_league_status() r');
 /** 판 줄 시작 시각을 앞당긴다 ('too fast' 를 피하고, 상자 · 트래픽 시간은 이 값으로 정해진다) */
 const backdate = (table: string, run: string, sec: number) => db.query(`update public.${table} set started_at = now() - make_interval(secs => $2) where id = $1`, [run, sec]);
-const GAMES = ['pang', 'block', 'box', 'fruit', 'swipe', 'traffic', 'hive', 'bls'];
+// 시아과일은 리그에서 뺐다 (20261224234106_sec_fruit_league.sql: 서버가 물리를 다시 돌리지 않는 게임)
+const GAMES = ['pang', 'block', 'box', 'swipe', 'traffic', 'hive', 'bls'];
 
 const admin = await signUp('admin');
 await db.query('update public.profiles set is_admin = true where id = $1', [admin]);
@@ -107,6 +112,7 @@ for (let i = 0; i < 12; i++) {
   ok((await one('select public._pleague_pick($1::date, $2) r', [wk, prev])) === g, `${wk} 같은 주는 같은 게임`);
   picks.push(g);
 }
+ok(!picks.includes('fruit') && (await one(`select 'fruit' = any (public._pleague_games()) r`)) === false, '과일은 주의 게임으로 뽑히지 않는다');
 ok(new Set(picks).size >= 3, `12주에 여러 게임 (${picks.join(',')})`);
 await db.exec(`update public.app_settings set value = 'false'::jsonb where key in ('game_open:pang', 'game_open:block', 'game_open:box', 'game_open:fruit', 'game_open:swipe', 'game_open:hive', 'game_open:bls')`);
 ok((await one(`select public._pleague_pick('2026-12-07', null) r`)) === 'traffic', '열린 게임(트래픽)만 고른다');
@@ -300,6 +306,12 @@ ok((await one('select coalesce(total_stars, 0) r from public.pang_profiles where
 ok((await one(`select count(*)::int r from public.sia_coin_logs where user_id = $1 and game = 'pang'`, [ua])) === 0, '팡팡 해피코인 없음');
 
 // ---------- 8. 과일 주 (검사 실패 = 기록 없이 끝) ----------
+// 과일은 리그에서 빠졌다: 관리자도 고를 수 없고 새로 시작할 수 없다.
+// 빼기 전에 시작한 판은 끝까지 치를 수 있어야 하므로, 옛 목록으로 잠깐 과일 주를 만들어 시작만 해 둔다
+await today('2027-01-06');
+ok(/bad value/.test(await err(admin, `select public.set_puzzle_league_game('fruit') r`)), '관리자도 과일을 고를 수 없다 (bad value)');
+ok(/bad game/.test(await err(ua, `select public.puzzle_league_start('fruit') r`)), '과일 리그 판은 새로 시작할 수 없다 (bad game)');
+await db.exec(`create or replace function public._pleague_games() returns text[] language sql immutable as $$ select array['pang', 'block', 'box', 'fruit', 'swipe', 'traffic', 'hive', 'bls']::text[] $$`);
 await week('2027-01-06', 'fruit');
 const sf = await start(ua, 'fruit');
 await backdate('fruit_runs', sf.run, 600);
@@ -308,6 +320,8 @@ const ff = await svc('select public.fruit_finish_verified($1, $2, $3, $4, $5) r'
 ok(ff?.verified === false && ff?.league?.recorded === false && ff?.league?.finished === true, `과일 검사 실패 → 기록 없이 끝 (${JSON.stringify(ff?.league)})`);
 ok(/league played/.test(await err(ua, `select public.puzzle_league_start('fruit') r`)), '과일 다시 못 함');
 const sf2 = await start(ub, 'fruit');
+await db.exec(`create or replace function public._pleague_games() returns text[] language sql immutable as $$ select array['pang', 'block', 'box', 'swipe', 'traffic', 'hive', 'bls']::text[] $$`);
+ok(/bad game/.test(await err(uc, `select public.puzzle_league_start('fruit') r`)), '과일 주가 남아 있어도 새로 시작은 못 한다');
 await backdate('fruit_runs', sf2.run, 600);
 const ff2 = await svc('select public.fruit_finish_verified($1, $2, $3, $4, $5) r',
   [ub, sf2.run, JSON.stringify({ score: 1200, drops: 30, merges: 20, maxChain: 3, topFruit: 7, lastMs: 100000 }), true, '[]']);

@@ -5,13 +5,15 @@
  * 혼자하기: { kind: 'solo', run, inputs } — siege_runs 에서 판(주인 · 안 끝남 · 시드 · 판 · 덱 · 레벨 · 강화 · 판본)을 읽고
  *   같은 규칙(_shared/siege)으로 다시 돌려 → siege_finish_verified(run, result) (service_role 만)
  *   → { ok, winner, stars, newStars, coins, firstClear, unlocked, codexNew, gotCoin, state }
- * 1:1: { kind: 'pvp', match, decks: [덱0, 덱1], inputs } (양쪽 입력) — siege_matches 의 시드로 다시 돌려 →
- *   siege_pvp_verified(match, reporter, result, decks): 처음 확인된 보고 하나만 기록, 다음 보고는 저장된 결과
- *   → { ok, winner, recorded, rating, delta, coins, gotCoin, state, missions }
+ * 1:1: { kind: 'pvp', match, inputs, bans } (양쪽 입력 · 기기끼리 정한 밴) — siege_matches 의 시드 · 덱 · 필살기로 다시 돌려 →
+ *   siege_pvp_report_verified(match, reporter, result, stats, extra) (20261224234203_siege_pvp_two_reports.sql):
+ *   진 사람의 보고 · 두 사람이 같은 결과면 기록, 이긴 사람만 보냈으면 기다림(pending), 다르면 disputed (아무것도 주지 않는다).
+ *   { void: true } = 그 기기에서 무효가 된 판, { check: true } = 상태만 묻기. 기기가 보낸 decks · skills 는 읽지 않는다 (_shared/siege/pvp.ts).
+ *   → { ok, winner, recorded, done, pending, disputed, rating, delta, coins, gotCoin, state, missions }
  * 오늘의 도전 · 무한 방어 (siege_runs.kind = 'daily' | 'endless', 20261223112024_siege_fun.sql): 같은 { kind: 'solo', run, inputs } 로 온다 —
  *   판의 kind 로 설정을 만들고 (modes.ts) siege_special_verified(run, result, score) → { ok, kind, score, best, improved, place, total, coins, state }.
  *   점수 = 오늘의 도전 dailyScore(다시 돌린 결과), 무한 방어 = 버틴 틱. 엽전만 (해피코인 · 미션 없음).
- * 1:1 의 skills (편별 성 필살기) · bans (편별 금지 칸, 빠른 대전만) 는 덱처럼 보고한 기기가 보낸다 — 같은 설정으로 다시 돌린다.
+ * 1:1 의 덱 · 필살기는 판을 열 때(siege_pvp_open · siege_pvp_join) 서버에 적어 둔 것, 밴(빠른 대전만)은 보고의 한 부분이다.
  *   빠른 대전의 입력 목록은 다시 보기용으로 보관한다 (siege_replays).
  * 판본: 판의 rules 가 SIEGE_RULES 와 다르면 'old rules'. 단 SIEGE_RULES_COMPAT 의 판본이고 새 칸을 쓰지 않은 판은 받는다 (결과가 같다).
  * 하루 미션: 다시 돌린 결과로 만든 통계(_shared/siege/missions.ts missionStats)를 p_stats 로 넘긴다 (혼자하기 = 나, 1:1 = [0편, 1편]).
@@ -20,10 +22,11 @@
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import {
-  ConfigError, HERO, ReplayError, SIEGE_RULES, SIEGE_RULES_COMPAT, dailyScore, isSkill, replay,
+  ConfigError, ReplayError, SIEGE_RULES, SIEGE_RULES_COMPAT, dailyScore, isSkill, replay,
   type MatchConfig, type ReplayOutput, type SkillId,
 } from '../_shared/siege/index.ts';
 import { missionStats } from '../_shared/siege/missions.ts';
+import { checkPvpReport, slimResult as slim } from '../_shared/siege/pvp.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -50,18 +53,6 @@ const REJECTS: [string, number][] = [
 ];
 
 const isId = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
-/** 서로 다른 아는 영웅 6명 */
-const isDeck = (d: unknown): d is string[] =>
-  Array.isArray(d) && d.length === 6 && d.every((h) => typeof h === 'string' && !!HERO[h]) && new Set(d).size === 6;
-
-/** 기록에 남길 결과 (영웅별 통계는 뺀다) */
-const slim = (r: ReplayOutput) => ({
-  winner: r.winner, ticks: r.ticks, stars: r.stars, castle: r.castle, mvp: r.mvp, foesSeen: r.foesSeen,
-  bossKilled: r.bossKilled, overtime: r.overtime, quitBy: r.quitBy ?? null, hash: r.hash, wave: r.wave ?? null,
-});
-/** 밴 칸: -1(없음) 또는 0..5 */
-const isBan = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= -1 && v <= 5;
-
 /** 다시 돌리기. 입력 · 설정이 틀리면 { error } */
 function run(cfg: MatchConfig, inputs: unknown): ReplayOutput | { error: string } {
   try {
@@ -126,34 +117,30 @@ Deno.serve(async (req) => {
       if (!isId(body.match)) return json({ error: 'no match' }, 404);
       const { data: m, error: mErr } = await sb
         .from('siege_matches')
-        .select('id, host, guest, seed, rules, status, joined_at, mode')
+        .select('id, host, guest, seed, rules, status, joined_at, mode, decks, skills')
         .eq('id', body.match)
         .maybeSingle();
       if (mErr) throw new Error(mErr.message);
-      if (!m) return json({ error: 'no match' }, 404);
-      if (userId !== m.host && userId !== m.guest) return json({ error: 'not player' }, 403);
-      if (!m.joined_at) return json({ error: 'not joined' }, 409);
-      // 이미 기록된 판: 다시 돌리지 않고 저장된 결과를 받는다
-      if (m.status === 'done') return await rpc('siege_pvp_verified', { p_match: m.id, p_reporter: userId, p_result: null, p_decks: null });
-      // 필살기 · 밴 (없으면 천둥 북 · 밴 없음 = 판본 1 과 같은 판)
-      const sk = body.skills ?? ['drum', 'drum'];
-      if (!Array.isArray(sk) || sk.length !== 2 || !isSkill(sk[0]) || !isSkill(sk[1])) return json({ error: 'bad skill' }, 400);
-      const bn = body.bans ?? [-1, -1];
-      if (!Array.isArray(bn) || bn.length !== 2 || !isBan(bn[0]) || !isBan(bn[1])) return json({ error: 'bad ban' }, 400);
-      // 밴은 빠른 대전만
-      if (m.mode !== 'quick' && (bn[0] >= 0 || bn[1] >= 0)) return json({ error: 'bad ban' }, 400);
-      const plain = sk[0] === 'drum' && sk[1] === 'drum' && bn[0] < 0 && bn[1] < 0;
-      if (m.rules !== SIEGE_RULES && !(SIEGE_RULES_COMPAT.includes(m.rules) && plain)) return json({ error: 'old rules' }, 409);
-      const decks = body.decks;
-      if (!Array.isArray(decks) || decks.length !== 2 || !isDeck(decks[0]) || !isDeck(decks[1])) return json({ error: 'bad deck' }, 400);
-      const out = run({ mode: 'pvp', seed: Number(m.seed), decks: [decks[0], decks[1]], skills: [sk[0], sk[1]], bans: [bn[0], bn[1]] }, body.inputs);
-      if ('error' in out) return json({ error: out.error }, 400);
-      // 하루 미션: 양쪽(0편 방장 · 1편 손님) 통계 — SQL 이 처음 기록할 때만 두 사람에게 더한다
-      return await rpc('siege_pvp_verified', {
-        p_match: m.id, p_reporter: userId, p_result: slim(out), p_decks: [decks[0], decks[1]],
-        p_stats: [missionStats(out, 0, 'pvp'), missionStats(out, 1, 'pvp')],
-        p_extra: { skills: [sk[0], sk[1]], bans: [bn[0], bn[1]], inputs: m.mode === 'quick' ? body.inputs : null },
+      // 덱 · 필살기는 판에 적힌 것으로 다시 돌린다 (기기가 보낸 것은 쓰지 않는다)
+      const c = checkPvpReport(m, userId, body);
+      const base = { p_match: m?.id, p_reporter: userId };
+      /** 두 사람 중 하나의 틀린 보고: 그 사람의 무효로 남긴다 (상대가 혼자 보낸 승리가 기록되지 않게). 답은 그대로 거절 */
+      const voidIt = async () => {
+        const { error } = await sb.rpc('siege_pvp_report_verified', { ...base, p_result: { void: true } });
+        if (error) throw new Error(error.message);
+      };
+      if (!c.ok) {
+        if (c.void) await voidIt();
+        return json({ error: c.error }, c.status);
+      }
+      if (c.kind === 'status') return await rpc('siege_pvp_report_verified', { ...base, p_result: null });
+      if (c.kind === 'void') return await rpc('siege_pvp_report_verified', { ...base, p_result: { void: true } });
+      const res = await rpc('siege_pvp_report_verified', {
+        ...base, p_result: c.result, p_stats: c.stats, p_extra: { bans: c.bans, inputs: c.inputs },
       });
+      // SQL 이 결과를 거절했다 (흐른 시간보다 긴 판 · 틀린 결과): 이것도 그 사람의 무효
+      if (res.status === 400) await voidIt();
+      return res;
     }
 
     return json({ error: 'bad kind' }, 400);

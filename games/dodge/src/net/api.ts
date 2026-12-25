@@ -123,6 +123,7 @@ const ERRORS: Record<string, string> = {
   'need login': '로그인이 필요해요',
   'locked uniform': '아직 열리지 않은 유니폼이에요',
   'bad uniform': '고를 수 없는 유니폼이에요',
+  'unsent result': '아직 보내지 못한 경기 결과가 있어요. 통신이 되면 다시 해 주세요',
 };
 export function friendly(e: unknown): string {
   const m = String((e as { message?: string })?.message ?? e ?? '');
@@ -218,6 +219,9 @@ class ServerApi implements DodgeApi {
   }
   async leagueStart(level: Level, stage: number, team: string[], bo3 = false) {
     await this.flush().catch(() => undefined); // 못 보낸 승리가 있으면 먼저 — 아니면 다음 팀이 '잠김' 으로 막힌다
+    // 그래도 못 보낸 결과가 남아 있으면 새 경기를 시작하지 않는다: 서버가 새 경기를 시작할 때 오래 열려 있던 판을 진 것으로 닫으므로
+    // (dodge_league_begin) 남은 승리가 사라질 수 있다
+    if (this.pendingCount() > 0) throw new ApiError('unsent result');
     const d = await this.rpc<{ run: string; seed: number }>('dodge_league_begin', { p_level: level, p_stage: stage, p_team: team, p_sets: bo3 ? 2 : 1 });
     return { run: String(d.run), seed: Number(d.seed) >>> 0 };
   }

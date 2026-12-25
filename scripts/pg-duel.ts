@@ -124,7 +124,11 @@ const d1s = await create(ub, 'swipe', ua);
 ok(d1s?.game === 'swipe', '다른 게임이면 또 보낼 수 있음');
 // 보낸 것 5개까지
 const extra: string[] = [];
+// 과일 도전장은 새로 만들 수 없다 (20261224234106_sec_fruit_league.sql). 빼기 전에 보낸 것은 끝까지 치를 수 있어야 하므로 옛 목록으로 잠깐 만들어 둔다
+ok(/bad game/.test(await err(ua, `select public.duel_create('fruit', $1) r`, [uc])), '과일 도전장은 새로 만들 수 없다 (bad game)');
+await db.exec(`create or replace function public._duel_games() returns text[] language sql immutable as $$ select array['block', 'swipe', 'fruit', 'pang']::text[] $$`);
 for (const [g, to] of [['swipe', uc], ['fruit', uc], ['pang', uc], ['block', ud]] as [string, string][]) extra.push((await create(ua, g, to)).id);
+await db.exec(`create or replace function public._duel_games() returns text[] language sql immutable as $$ select array['block', 'swipe', 'pang']::text[] $$`);
 ok(/duel limit/.test(await err(ua, `select public.duel_create('block', $1) r`, [ue])), '보낸 진행 중 도전장은 5개까지');
 ok((await create(uc, 'block', ua))?.side === 'from', '받은 것은 개수에 안 듦 (c → a)');
 

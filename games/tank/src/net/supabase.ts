@@ -228,7 +228,11 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
       if (error) throw new Error(error.message);
       return ((data ?? []) as unknown as (RankRowDb & { best: number })[]).map((r) => ({ key: keyOf(r), name: nameOf(r), best: r.best }));
     },
-    quitGame: (id, playerId) => rpc<void>('quit_game', { p_id: id, p_player: playerId }),
+    // 스스로 나간 것만 tank_quit (20261224234418_tank_claim_settle.sql). 그 함수가 아직 없으면(배포 사이) 예전 quit_game 으로
+    quitGame: (id, playerId, chose) =>
+      chose
+        ? rpc<void>('tank_quit', { p_id: id, p_player: playerId }).catch(() => rpc<void>('quit_game', { p_id: id, p_player: playerId }))
+        : rpc<void>('quit_game', { p_id: id, p_player: playerId }),
     touchRoom: (id, playerId) => rpc<void>('touch_room', { p_id: id, p_player: playerId }),
     sweepRooms: (lobby) => rpc<void>('sweep_rooms', { p_lobby: lobby }),
   };

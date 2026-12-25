@@ -389,9 +389,10 @@ export class OnlineGame implements NetHooks {
         break;
       }
       case 'sync':
-        // 넘겨받은 탱크는 늘어나기만 하므로 누가 보냈든 합친다 (내가 들어 있으면 판에서 나간다)
-        this.mergeTaken(m.taken);
         if (m.from === this.me || !this.trusted(m.from)) break;
+        // 넘겨받은 목록은 기준 기기(와 다음 후보)가 보낸 것만 합친다 (내가 들어 있으면 판에서 나간다).
+        // 넘겨받기는 그 기기들만 하고 기준 기기가 턴마다 목록을 다시 싣는다 — 다른 기기가 지어낸 목록으로 남을 내보내지 못하게
+        this.mergeTaken(m.taken);
         this.hostHashes.set(m.turn, m.hash);
         // 서든데스 켬 여부가 기준 기기와 다르면(시작할 때 기기마다 접속 정보가 달랐음) 기준 기기 판 상태(설정 포함)를 받는다
         if (typeof m.sudden === 'number' && this.scene && m.sudden !== this.suddenOpt()) this.requestSnap();
@@ -437,8 +438,10 @@ export class OnlineGame implements NetHooks {
         break;
       }
       case 'takeover':
+        // 넘겨받기는 기준 기기(와 다음 후보)만 한다: 다른 기기가 보낸 것은 나를 내보내지도 못한다
+        if (!this.trusted(m.from)) break;
         if (m.id === this.me) this.kick();
-        else if (this.trusted(m.from)) this.applyTakeover(m.id);
+        else this.applyTakeover(m.id);
         break;
     }
   }
