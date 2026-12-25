@@ -1,5 +1,5 @@
 /** 화면들이 같이 쓰는 것: 지금 상태 · 서버 부르기 · 창 · 알림 · 카드 그림 */
-import { CHAR, ELEM_NAME, GEAR, GRADE_NAME, GEAR_GRADE_NAME, ROLE, STRONG, type Elem, type Role } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { CHAR, ELEM_NAME, GEAR, GRADE_NAME, GEAR_GRADE_NAME, ROLE, SET, STRONG, type Elem, type Role } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import type { ActionId, Char, Gear, HsState, Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { ApiError, type HsApi, type Reply } from '../net/api';
 import { ELEM_CSS, ICON, ITEM, SKILL_ICON, UI, elemIcon, faceOf, tintOf } from '../battle/looks';
@@ -174,6 +174,8 @@ export function gotToast(r: Reward | undefined): void {
   if (r.dia) flyTo(document.querySelector('#curDia'), CUR.dia.img, Math.min(6, 2 + Math.floor(r.dia / 20)));
   if (r.gold) flyTo(document.querySelector('#curGold'), CUR.gold.img, 4);
 }
+/** 배치 보너스 값을 적는 글자. 독은 규칙이 천분율로 들고 있어 (10 = 1%) %로 바꿔 적는다 — 화면에는 ‰ 를 쓰지 않는다 */
+export const setVal = (e: Elem, list: number[]): string => list.map((v) => (SET[e].unit === '‰' ? v / 10 : v)).join(' / ') + '%';
 export const elDot = (e: Elem): string => { const u = elemIcon(e); return u ? `<img class="eldot" alt="${ELEM_NAME[e]}" src="${u}" />` : `<i class="eldot" style="--el:${ELEM_CSS[e]}">${ELEM_NAME[e][0]}</i>`; };
 const stars = (st: number, tr = 0): string => `<span class="stg${tr ? ' tr' : ''}">${'★'.repeat(st)}${tr ? '<b>+' + tr + '</b>' : ''}</span>`;
 /** 캐릭터 카드 (종류만 · 또는 가진 캐릭터). dot = 오른쪽 위 모서리의 빨간 점 (읽을 새 인연 이야기가 있다) */

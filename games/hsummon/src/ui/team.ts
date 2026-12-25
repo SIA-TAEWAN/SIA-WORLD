@@ -3,7 +3,7 @@ import { CHAR, ELEMS, GEAR, GRADE_NAME, K, ROLE, SET, SLOT_NAME, TRAIT_NOTE, has
 import { bondNews } from '../../../../supabase/functions/_shared/hsummon/bonds.ts';
 import { BAG_MAX, canFeed, canFuse, canTrans, charOf, gearOf, gearOpen, lvCost, specOf, wornBy, type Char } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { ELEM_CSS, faceOf } from '../battle/looks';
-import { $, G, ROLE_IC, SLOT_IC, calm, call, closePop, confirmPop, cur, elDot, esc, flash, gearCard, gearGradeName, gearStatHtml, gotToast, gradeName, ic, icon, num, onSeg, ownCard, pop, popOpen, roleTag, seg, showToast, strongIcons, title } from './core';
+import { $, G, ROLE_IC, SLOT_IC, calm, call, closePop, confirmPop, cur, elDot, esc, flash, gearCard, gearGradeName, gearStatHtml, gotToast, gradeName, ic, icon, num, onSeg, ownCard, pop, popOpen, roleTag, seg, setVal, showToast, strongIcons, title } from './core';
 import { bondBody, bondHi, bondNew, onBond } from './bond';
 import { bigText, confetti, ringAt } from './fx';
 import { sfx } from '../sfx';
@@ -213,7 +213,7 @@ export function drawTeam(v: HTMLElement): void {
     }).join('');
     const cnt = new Map<Elem, number>();
     for (const u of s.team) { const ch = charOf(s, u); if (ch) cnt.set(CHAR[ch.c].elem, (cnt.get(CHAR[ch.c].elem) ?? 0) + 1); }
-    const sets = [...cnt].filter(([, n]) => n >= 2).map(([e, n]) => `<span class="chip on">${elDot(e)}×${n} ${SET[e].note} ${SET[e].v[n - 2]}${SET[e].unit}</span>`).join('');
+    const sets = [...cnt].filter(([, n]) => n >= 2).map(([e, n]) => `<span class="chip on">${elDot(e)}×${n} ${SET[e].note} ${setVal(e, [SET[e].v[n - 2]])}</span>`).join('');
     const total = s.team.reduce((a, u) => { const ch = charOf(s, u); return a + (ch ? power(ch) : 0); }, 0);
     const bench = pickSlot >= 0 ? s.chars.filter((c) => !s.team.includes(c.u)).sort((a, z) => power(z) - power(a)) : [];
     html = `<div class="teamhead"><span class="pw">${ic('power', '전투력')}<b>${num(total)}</b></span><button class="btn tool" id="presetBtn" type="button" aria-label="팀 저장">${ic('party')}<span>저장</span></button></div>
