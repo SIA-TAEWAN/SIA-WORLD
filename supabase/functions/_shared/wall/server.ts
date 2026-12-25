@@ -304,6 +304,16 @@ async function closeOld(store: Store, user: string, keep: string | null): Promis
   }
 }
 
+/**
+ * 들어가 있던 남의 줄(r)에서 나올 때 내 새 줄이 이을 찾기 시작 시각. 그 줄의 것을 잇되 (짝이 될 때 쓴 '기다린 시간'),
+ * 확인 마감이 QUICK_KEEP_MS 넘게 지났으면 지금부터 다시 센다 — 마감 뒤로는 나도 부르지 않았다는 뜻이다 (불렀으면 그때 나왔다).
+ * 내 줄의 규칙과 같다: 그대로 이으면 어제 들어가 둔 줄(방장도 나도 앱을 닫았다)의 기다린 시간이 하루가 되어,
+ * 점수 차가 아무리 커도 바로 짝이 되고 나보다 먼저 온 사람이 없어 나는 아무도 고르지 못한다.
+ */
+function keptSince(r: Row, t: number): number {
+  return r.quick_at !== null && r.deadline !== null && t - r.deadline <= QUICK_KEEP_MS ? r.quick_at : t;
+}
+
 /** 빠른 대전을 찾는 사람의 줄 (since = 찾기 시작한 때) */
 function quickRow(user: string, t: number, since = t): NewRow {
   return {
@@ -386,7 +396,7 @@ async function once(store: Store, user: string, action: string, a: Record<string
       //   stop: 내 찾는 줄을 닫고, 들어가 있던 줄에서 나온다.
       //   rest: 내 줄을 죽은 줄로 돌린다 — 안 보는 사이에 아무도 못 들어온다. QUICK_KEEP_MS 안에 돌아와 부르면 기다린 시간을 이어 다시 살아난다.
       //         들어가 있던 줄에서는 나온다 (방장이 확인해 판이 시작되지 않게). 그때는 내 죽은 줄을 새로 남긴다 — 내 줄은 그 줄에 들어가며
-      //         닫았으니, 남기지 않으면 돌아왔을 때 기다린 시간이 0 이 된다. 찾기 시작 시각은 (나) 와 같이 그 줄의 것을 잇는다.
+      //         닫았으니, 남기지 않으면 돌아왔을 때 기다린 시간이 0 이 된다. 찾기 시작 시각은 (나) 와 같이 그 줄의 것을 잇는다 (keptSince).
       //         상대가 들어와 있는 내 줄은 그대로 둔다
       //         (내가 확인하지 않으면 판은 시작되지 않는다: 곧 돌아와 부르면 시작하고, 아니면 상대가 마감 뒤 나가며 죽은 줄로 돌린다)
       if (a.stop === true || a.rest === true) {
@@ -401,7 +411,7 @@ async function once(store: Store, user: string, action: string, a: Record<string
           else if (r.guest || t - r.touched_at > QUICK_STALE_MS) continue;
           else next = { ...r, touched_at: dead };
           if (!(await store.save(next, r.version))) return 'conflict';
-          if (r.host !== user && a.stop !== true && !hasOwn) await store.insert({ ...quickRow(user, t, r.quick_at), touched_at: dead });
+          if (r.host !== user && a.stop !== true && !hasOwn) await store.insert({ ...quickRow(user, t, keptSince(r, t)), touched_at: dead });
         }
         return { now: t };
       }
@@ -416,11 +426,12 @@ async function once(store: Store, user: string, action: string, a: Record<string
       //      그 줄은 죽은 줄로 돌려놓는다 (touched_at 을 QUICK_STALE_MS 보다 조금 더 전으로) — 아니면 나나 다른 사람이 같은 줄에 또 들어가 또 기다린다.
       //      방장이 돌아와 부르면 다시 살아난다.
       //      내 새 줄은 그 줄의 찾기 시작 시각을 잇는다: 짝이 될 때 쓴 '기다린 시간'(둘 중 오래 기다린 쪽 = 방장)을 그대로 —
-      //      지금부터 다시 세면 떠난 방장 때문에 내 차례와 넓어진 점수 폭을 잃는다
+      //      지금부터 다시 세면 떠난 방장 때문에 내 차례와 넓어진 점수 폭을 잃는다.
+      //      다만 마감이 QUICK_KEEP_MS 넘게 지났으면 (나도 한참 부르지 않았다) 지금부터 다시 센다 (keptSince)
       if (joined) {
         if (joined.deadline !== null && t <= joined.deadline) return seeking(joined.id, true);
         if (await store.save({ ...joined, guest: null, deadline: null, touched_at: t - QUICK_STALE_MS - 1 }, joined.version)) {
-          await store.insert(quickRow(user, t, joined.quick_at ?? t));
+          await store.insert(quickRow(user, t, keptSince(joined, t)));
         }
         return 'conflict';
       }
