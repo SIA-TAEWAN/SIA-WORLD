@@ -113,8 +113,11 @@ jobs:
           pattern: dist-*
           path: _dists
       - name: 빌드 결과를 제자리로 (dist-games_tank → games/tank/dist)
+        # 목록은 env 로 넘긴다 (값을 셸 줄에 그대로 붙이면 폴더 이름에 든 따옴표가 명령이 된다)
+        env:
+          PACKAGES: ${{ needs.plan.outputs.packages }}
         run: |
-          bash scripts/place-dists.sh '${{ needs.plan.outputs.packages }}'
+          bash scripts/place-dists.sh "$PACKAGES"
           bash scripts/assemble-site.sh "$GITHUB_SHA"
       - name: 스모크 테스트
         working-directory: e2e

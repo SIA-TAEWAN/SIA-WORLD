@@ -36,6 +36,9 @@ function localUser(): WorldUser {
 async function start() {
   screen('<div class="connecting"><div class="spinner"></div><p>불러오는 중…</p></div>', 'center', null);
   let user: WorldUser;
+  const startUnlock = () => initUnlock(loadOwnedCharacters, LOCAL_MODE, new URLSearchParams(location.search).get('cat'), loadCharacterProgress);
+  let unlockP: Promise<void> | null = null;
+  let apiP: ReturnType<typeof getApi> | null = null;
   try {
     if (LOCAL_MODE) user = localUser();
     else {
@@ -43,6 +46,11 @@ async function start() {
       // 로그인 안 했으면 HAPPY WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다
       user = await auth.requireLogin();
       auth.onSignedOut(() => location.replace(auth.loginUrl()));
+      // 접속 인원 채널에 들어가는 데 1초쯤 걸린다 → 그 사이 연 캐릭터 · API(서버 시계 맞추기)를 함께 받아 둔다 (모두 읽기만 — 정원이 차면 버린다)
+      unlockP = startUnlock();
+      unlockP.catch(() => undefined); // 정원이 차서 그냥 끝나도 처리 안 된 거절이 남지 않게 (아래 await 에서 다시 받는다)
+      apiP = getApi(user.userId);
+      apiP.catch(() => undefined);
       // 접속 인원 (HAPPY WORLD 로비에 인원·이름이 보인다). 정원(30명)이 차면 들어가지 않는다. 연결을 못 하면 막지 않는다
       const lobby = await enterLobby(user);
       if (lobby?.full) {
@@ -69,9 +77,9 @@ async function start() {
   }
   state.user = { id: user.userId, name: user.nickname };
   // 연 추가 캐릭터(고양이)를 먼저 불러온다: 저장된 캐릭터가 잠겨 있으면 기본 캐릭터로
-  await initUnlock(loadOwnedCharacters, LOCAL_MODE, new URLSearchParams(location.search).get('cat'), loadCharacterProgress);
+  await (unlockP ?? startUnlock());
   state.char = loadChar();
-  state.api = await getApi(user.userId);
+  state.api = await (apiP ?? getApi(user.userId));
   // 예전 초대 링크(?room=코드): 방 경기는 없어졌다. 주소에서 ?room 을 빼고 첫 화면으로
   const clean = dropRoomParam(location.href);
   if (clean) {

@@ -98,6 +98,9 @@ async function start() {
   }
   state.user = { id: user.userId, name: user.nickname };
   state.char = loadChar();
+  // 이 게임에서 연 추가 캐릭터(고양이)는 로그인 직후부터 다른 것들과 함께 읽는다 (읽기만 — 예전엔 맨 끝에 따로 기다렸다)
+  let ownedAt = Date.now();
+  const ownedTask = refreshOwned(false).catch(() => undefined);
   try {
     state.api = await getApi(user.userId);
   } catch {
@@ -147,11 +150,15 @@ async function start() {
     toast('서버에 연결하지 못했어요. 지금은 기록되지 않아요', 3600);
   }
 
-  // 이 게임에서 연 추가 캐릭터(고양이). 마지막으로 고른 캐릭터가 잠긴 고양이면 기본 캐릭터로
-  await refreshOwned(false);
+  // 이 게임에서 연 추가 캐릭터(고양이). 마지막으로 고른 캐릭터가 잠긴 고양이면 기본 캐릭터로.
+  // 답이 멈춰도 첫 화면을 4초 넘게 붙잡지 않는다 (늦게 오면 refreshOwned 가 그때 화면을 다시 그린다)
+  await Promise.race([ownedTask, new Promise((r) => setTimeout(r, 4000))]);
   // 다른 기기·탭에서 고양이를 열고 이 탭으로 돌아오면 새로고침 없이 쓸 수 있게 다시 묻는다
+  // (30초에 한 번만, 판을 하는 동안에는 묻지 않는다 — 판이 끝나고 돌아올 때 묻는다)
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void refreshOwned(true);
+    if (document.visibilityState !== 'visible' || Date.now() - ownedAt < 30_000 || document.querySelector('#app canvas')) return;
+    ownedAt = Date.now();
+    void refreshOwned(true);
   });
 
   // 개발용 테스트 설정: ?local=1&map=field&char=tiger&upg=10&t=120 → 메뉴를 건너뛰고 그 상태로 바로 시작

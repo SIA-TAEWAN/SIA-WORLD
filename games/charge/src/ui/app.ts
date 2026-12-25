@@ -188,7 +188,13 @@ function errText(e: unknown) {
 }
 
 /** 처음 한 번: 기록을 불러오고 메인으로 */
-export async function boot(a: ChargeApi, user: WorldUser | null) {
+/** 접속 인원 확인과 동시에 미리 받기 시작한 값 (main.ts). profile 이 null 이면 여기서 받는다 */
+export interface EarlyData {
+  profile: Promise<ChargeProfile | null>;
+  owned: Promise<string[] | null>;
+}
+
+export async function boot(a: ChargeApi, user: WorldUser | null, early?: EarlyData) {
   api = a;
   me = user;
   // 🎯 오늘의 미션: 메인 카드 값 (못 받으면 카드를 숨긴다). 개발용 ?all=1 은 기록하지 않으므로 받지 않는다
@@ -201,8 +207,8 @@ export async function boot(a: ChargeApi, user: WorldUser | null) {
   }
   codex = createCodex(store, user?.userId ?? 'local');
   // 가진 캐릭터(고양이)는 기록과 함께 묻는다 (서버 왕복 한 번을 줄인다. 못 읽으면 null 이라 던지지 않는다)
-  const ownedP = LOCAL_MODE ? null : loadOwnedCharacters();
-  profile = await api.loadProfile();
+  const ownedP = LOCAL_MODE ? null : (early?.owned ?? loadOwnedCharacters());
+  profile = (await early?.profile) ?? (await api.loadProfile());
   if (DEV_ALL) {
     // 개발용 ?local=1&all=1: 모든 스테이지·대장을 연 상태로 본다 (저장하지 않음)
     profile = { ...profile, coins: Math.max(profile.coins, 99999), stages: Object.fromEntries(STAGES.map((s) => [s.id, 3])) };
@@ -211,9 +217,14 @@ export async function boot(a: ChargeApi, user: WorldUser | null) {
   // 다른 기기에서 열었을 수 있으니 화면이 다시 보이면 또 묻는다 (못 읽으면 가진 목록을 그대로 둔다)
   applyOwned(LOCAL_MODE ? DEV_OWNED : ((await ownedP) ?? []));
   if (!LOCAL_MODE) {
+    /** 가진 캐릭터를 마지막으로 물은 때 (ms) — 앱을 오가며 화면이 보일 때마다 묻지 않게 30초 안이면 건너뛴다 */
+    let ownedAt = Date.now();
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
+      if (Date.now() - ownedAt < OWNED_FRESH_MS) return;
+      ownedAt = Date.now();
       void loadOwnedCharacters(true).then((ids) => {
+        ownedAt = Date.now();
         const was = leadersOf(profile).join();
         const wasLeader = leader;
         applyOwned(ids);
@@ -789,6 +800,8 @@ function loadGameMods() {
   return gameMods;
 }
 let busy = false;
+/** 화면이 다시 보일 때 가진 캐릭터를 다시 묻지 않는 시간 (마지막 응답이 이보다 새것이면 그대로 쓴다) */
+const OWNED_FRESH_MS = 30_000;
 /** 판을 시작하기 전 못 보낸 기록을 기다리는 최대 시간: 넘으면 보내기는 뒤에서 계속하고 판을 시작한다 */
 const RESEND_WAIT_MS = 4000;
 
@@ -797,9 +810,33 @@ let stopHideWatch = () => {};
 
 function closeGame() {
   stopHideWatch();
+  // 재워 둔(일시정지 · 결과 창) 게임은 깨워야 치워진다: Phaser 는 다음 프레임에서 destroy 를 처리한다
+  if (game) wakeGame(game);
   if (game) destroyGame(game);
   game = null;
 }
+
+/** 재워 둔 게임 (일시정지 창 · 결과 창 뒤: 화면이 바뀌지 않으니 Phaser 루프를 멈춰 매 프레임 그리기 · HUD 계산을 쉰다. 마지막 그림은 캔버스에 남는다) */
+let resting: Phaser.Game | null = null;
+function restGame(g: Phaser.Game) {
+  if (!g.isRunning) return; // 아직 뜨는 중(시작도 하기 전에 멈춘 판)이면 그대로 둔다
+  g.loop.sleep();
+  resting = g;
+}
+function wakeGame(g: Phaser.Game) {
+  if (resting !== g) return;
+  resting = null;
+  g.loop.wake();
+}
+// 자는 동안 다른 앱에 다녀오면 휴대폰이 캔버스 그림을 비웠을 수 있다 → 잠깐 깨워 다시 그리고(gl-guard 가 0.4초 안에 그림을 되살린다) 도로 재운다
+document.addEventListener('visibilitychange', () => {
+  const g = resting;
+  if (document.hidden || !g) return;
+  g.loop.wake();
+  setTimeout(() => {
+    if (resting === g) g.loop.sleep();
+  }, 700);
+});
 
 /** Phaser 게임을 치우면서 WebGL 컨텍스트도 놓는다 (Phaser destroy 는 loseContext 를 부르지 않는다 — 아이폰은 컨텍스트 수 · GPU 메모리가 빠듯하다) */
 function destroyGame(g: { renderer: unknown; events: { once(ev: string, fn: () => void): unknown }; destroy(removeCanvas: boolean): void }) {
@@ -906,7 +943,7 @@ export async function startGame(stage: StageDef, endless: boolean) {
   });
   game = g;
   fixStaleTouches(g); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
-  guardGl(g); // 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
+  guardGl(g, { onRestored: () => setTimeout(() => { try { if (!g.loop.running) g.loop.tick(); } catch { /* 이미 치운 화면 */ } }, 0) }); // 그리기가 자는 동안(멈춤 창) 되살아난 그림은 한 장 다시 그린다 · 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
   const finish = async (s: RunState) => {
     if (sent) return null;
     sent = true;
@@ -975,6 +1012,10 @@ export async function startGame(stage: StageDef, endless: boolean) {
         const wait = DEV_ALL ? null : waitBox('기록 확인 중…');
         const out = await finish(s).finally(() => wait?.remove());
         showResult(s, endless, out?.result ?? null, out?.note ?? null, newFoes, why);
+        // 결과 창 뒤에서는 더 그릴 것이 없다: 색종이(길어야 2.3초)가 다 내린 뒤 Phaser 루프를 재운다 (다음 판은 새 게임, 나가면 closeGame 이 깨워서 치운다)
+        setTimeout(() => {
+          if (game === g) restGame(g);
+        }, 2500);
       },
     },
   });
@@ -984,6 +1025,7 @@ export async function startGame(stage: StageDef, endless: boolean) {
     // 판이 끝난 뒤(클리어·전멸 연출 1~1.4초 동안)에는 멈추지 않는다: 그만하기가 클리어를 실패로 덮어쓰지 않게
     if (scene.paused || sent || run.phase === 'clear' || run.phase === 'fail') return;
     scene.paused = true;
+    restGame(g);
     const box = document.createElement('div');
     box.className = 'overlay';
     box.innerHTML = `<div class="card pop"><h3>일시정지</h3>
@@ -994,6 +1036,7 @@ export async function startGame(stage: StageDef, endless: boolean) {
     box.querySelector('#resume')!.addEventListener('click', () => {
       play('click');
       scene.paused = false;
+      wakeGame(g);
       box.remove();
     });
     box.querySelector('#quit')!.addEventListener('click', async () => {
@@ -1002,6 +1045,7 @@ export async function startGame(stage: StageDef, endless: boolean) {
       // 창이 떠 있는 사이 판이 끝났으면 그 결과(클리어 등)를 그대로 둔다
       if (sent || run.phase === 'clear' || run.phase === 'fail') {
         scene.paused = false;
+        wakeGame(g);
         return;
       }
       run.phase = 'fail';

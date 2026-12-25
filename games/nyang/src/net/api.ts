@@ -126,7 +126,8 @@ async function createSupabaseApi(): Promise<NyangApi> {
     const t0 = Date.now() / 1000;
     let res;
     try {
-      res = await sb.rpc(fn, args);
+      // 구경 · 칭찬 RPC 도 멈춘 요청을 끝없이 기다리지 않는다 ("이웃집에 가는 중…" 에 멈춰 있었다)
+      res = await withTimeout(sb.rpc(fn, args), FN_TIMEOUT_MS);
     } catch {
       throw new Error('network');
     }

@@ -98,8 +98,9 @@ function myRecord(): string {
 async function refreshRanking() {
   if (!backend) return;
   try {
-    setRanking(await backend.getRanking());
-    setTargetRanking(await backend.getTargetRanking());
+    const [pts, tg] = await Promise.all([backend.getRanking(), backend.getTargetRanking()]);
+    setRanking(pts);
+    setTargetRanking(tg);
   } catch {
     /* 랭킹을 못 받아도 게임은 계속 */
   }
@@ -107,37 +108,51 @@ async function refreshRanking() {
 
 // ---------- 대기실 ----------
 
-export async function showLobby() {
+/**
+ * ready: 처음 들어올 때 main.ts 가 함께 시작한 '연 캐릭터 읽기'. 대기실에 들어가는 동안 같이 돌고, 화면은 그것이 끝난 뒤에 연다
+ * (답이 멈춰도 4초 넘게 기다리지 않는다 — 늦게 오면 그때 잠금 표시가 바뀐다)
+ */
+export async function showLobby(ready?: Promise<unknown>) {
+  const next = await openLobby();
+  if (ready) await Promise.race([ready, new Promise((r) => setTimeout(r, 4000))]);
+  next();
+}
+
+/** 대기실에 들어간다 → 다음에 열 화면 */
+async function openLobby(): Promise<() => void> {
   if (!lobby) {
     screen(`<div class="connecting"><div class="spinner"></div><p>대기실에 들어가는 중…</p></div>`, 'center');
     backend = await getBackend();
     if (!backend) {
       toast('서버에 연결하지 못했어요. 잠시 후 다시 시도해주세요');
-      return nav.entry();
+      return () => nav.entry();
     }
     const sess = new LobbySession(backend, lobbyCode(), me());
+    sess.busy = () => !!online;
     try {
       await sess.enter();
     } catch (e) {
       if (e instanceof LobbyFullError) toast(`대기실이 가득 찼습니다 (최대 ${sess.max}명)`);
       else toast('서버에 연결하지 못했어요. 잠시 후 다시 시도해주세요');
-      return nav.entry();
+      return () => nav.entry();
     }
     lobby = sess;
     // 포인트는 누구나 게임마다 1,000 (이기고 져도 바뀌지 않는다. 랭킹은 승패 순)
     state.points = 1000;
-    await refreshRanking();
+    // 랭킹(이름 옆 등급 · 내 전적)은 화면을 먼저 열고 뒤에서 받는다 — 도착하면 다시 그린다
+    void refreshRanking().then(() => sess.repaint());
     const mine = sess.rooms.find((r) => r.players.some((p) => p.id === clientId()) && !(r.gone ?? []).includes(clientId()));
     if (mine) {
       // 게임 중에 끊겼다가 바로 돌아왔으면 그 게임으로 돌아간다 (최근 신호가 있는 진행 중인 방만)
       const age = Date.now() - new Date(mine.updated_at ?? 0).getTime();
-      if (mine.status === 'playing' && age < 75_000) return enterRoom(mine.id);
+      if (mine.status === 'playing' && age < 75_000) return () => void enterRoom(mine.id);
       // 끝난 게임·오래된 방에 남아 있던 내 자리는 정리한다
       await (mine.status === 'playing' ? backend.quitGame(mine.id, clientId()) : backend.leaveRoom(mine.id, clientId())).catch(() => undefined);
       await sess.refetch();
     }
   }
-  renderLobby(lobby);
+  const sess = lobby;
+  return () => renderLobby(sess);
 }
 
 /** 대기실에서 나가 다른 화면(AI 1:1 등)으로 */
@@ -184,6 +199,9 @@ function renderLobby(sess: LobbySession) {
 
   const draw = () => {
     $(root, '#count').textContent = `${sess.members.length}/${sess.max}명 · ${sess.code === 'main' ? '기본' : escapeHtml(sess.code)}`;
+    // 내 전적 · 등급: 랭킹은 화면이 열린 뒤에 도착한다 (showLobby)
+    $(root, '.my-points').textContent = `🏅 ${myRecord()}`;
+    $(root, '.who-me').innerHTML = `${rankedName(state.name, 16, clientId())}님`;
     const rooms = sess.visibleRooms();
     $(root, '#rooms').innerHTML = rooms.length
       ? rooms

@@ -176,6 +176,9 @@ export class PlayScene extends Phaser.Scene {
 
   setPaused(on: boolean) { this.dim.setVisible(on); }
 
+  /** 루프를 재웠다 깨울 때: 잔 시간을 지나간 시간으로 치지 않는다 */
+  skipTime() { this.lastNow = performance.now(); }
+
   private clearPools() {
     for (const m of [this.bubbles, this.foes, this.items, this.shots, this.fireballs] as Map<number, Phaser.GameObjects.GameObject>[]) {
       for (const o of m.values()) o.destroy();

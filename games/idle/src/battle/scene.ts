@@ -31,7 +31,9 @@ const DG_FIELD = 7;
 /** 날아다니는 펫 (나머지는 걷는다): 천사 · 주작 · 청룡 · 악마 */
 const PET_FLY = [true, false, false, true, true, true];
 interface Pet { img: Phaser.GameObjects.Image; i: number; fly: boolean; slot: number }
-const FX = ['rune_circle', ...['fire', 'water', 'wind', 'earth'].flatMap((e) => [`${e}_pillar`, `${e}_ring`]), 'slash', 'spark', 'star', 'crit', 'ring', 'smoke', 'water_heal', 'fire_slash', 'water_slash', 'wind_slash', 'earth_slash', 'fire_burst', 'water_burst', 'wind_burst', 'earth_burst', 'ult_phoenix', 'ult_deluge', 'ult_tempest', 'ult_gaia'];
+/** 처음에 받는 효과 그림: 어느 기사단에나 쓰는 것. 원소마다의 것은 지금 기사단의 원소만 (FX_ELEM), 나머지는 쓰일 때 받는다 (fxReady) */
+const FX_COMMON = ['rune_circle', 'slash', 'spark', 'star', 'crit', 'ring', 'water_heal'];
+const FX_ELEM = ['pillar', 'ring', 'slash', 'burst'];
 /** 궁극기 효과 그림 */
 const ULT_FX: Record<Elem, string> = { fire: 'ult_phoenix', water: 'ult_deluge', wind: 'ult_tempest', earth: 'ult_gaia' };
 const ELEM_ORDER: readonly Elem[] = ['fire', 'water', 'wind', 'earth'];
@@ -99,7 +101,17 @@ class Battle extends Phaser.Scene {
   constructor(private store: Store, private hooks: BattleHooks) { super('battle'); }
 
   preload(): void {
-    for (const f of FX) this.load.image(`fx:${f}`, art(`fx/${f}.webp`));
+    // 전에는 효과 그림 28장을 첫 장면 앞에 다 받았다. 지금 기사단이 쓰는 것만 먼저, 나머지 (새 기사 · 궁극기 · 보스 폭발) 는 쓰일 때
+    const want = new Set(FX_COMMON);
+    for (const k of this.store.cur.knights) for (const f of FX_ELEM) want.add(`${k}_${f}`);
+    for (const f of want) this.load.image(`fx:${f}`, art(`fx/${f}.webp`));
+  }
+  /** 효과 그림이 준비됐는가. 아니면 받기 시작하고, 이번 한 번은 그 효과 없이 지나간다 */
+  private fxReady(fx: string): boolean { return this.ready(`fx:${fx}`, art(`fx/${fx}.webp`)); }
+  /** 첫 장면을 막지 않고 뒤에서 받아 둔다: 기사단 원소의 효과 · 궁극기 그림 (누른 순간에 없으면 안 되므로), 보스가 터질 때의 불꽃 */
+  private warmFx(elems: (Elem | null)[]): void {
+    for (const k of elems) { if (!k) { this.fxReady('water_pillar'); continue; } for (const f of FX_ELEM) this.fxReady(`${k}_${f}`); this.fxReady(ULT_FX[k]); }
+    this.fxReady('fire_burst');
   }
   create(): void {
     this.far = this.add.tileSprite(0, 0, 8, 8, '__DEFAULT').setOrigin(0, 0).setDepth(0);
@@ -214,6 +226,7 @@ class Battle extends Phaser.Scene {
     for (const w of want) ok = this.ready(rigTexture(w.key), rigUrl(w.key)) && ok;
     if (!ok) { this.partyBusy = sig; return; }
     this.partyBusy = '';
+    this.warmFx(want.map((w) => w.elem));
     for (const h of this.heroes) h.rig.destroy();
     this.heroes = order.map((i, n) => {
       cutRigTexture(this, want[i].key);
@@ -406,7 +419,7 @@ class Battle extends Phaser.Scene {
   }
   /** 퍼지는 충격 고리 (바닥에 눕힌 모양) */
   private shock(x: number, y: number, fx: string, tint: number, size: number): void {
-    if (!this.textures.exists(`fx:${fx}`)) return;
+    if (!this.fxReady(fx)) return;
     const img = this.add.image(x, y, `fx:${fx}`).setDepth(7).setTint(tint).setBlendMode(Phaser.BlendModes.ADD);
     const k = size / Math.max(img.width, 1);
     img.setScale(k * 0.2, k * 0.08);
@@ -414,7 +427,7 @@ class Battle extends Phaser.Scene {
   }
   /** 솟는 기둥 */
   private pillar(x: number, fx: string, h: number): void {
-    if (!this.textures.exists(`fx:${fx}`)) return;
+    if (!this.fxReady(fx)) return;
     const img = this.add.image(x, this.feetY + this.H * 0.03, `fx:${fx}`).setOrigin(0.5, 1).setDepth(19).setBlendMode(Phaser.BlendModes.ADD);
     const k = h / Math.max(img.height, 1);
     img.setScale(k * 0.7, k * 0.15);
@@ -427,7 +440,7 @@ class Battle extends Phaser.Scene {
     this.cameras.main.shake(ms, power);
   }
   private burst(x: number, y: number, fx: string, tint: number, size: number, add = true): void {
-    if (!this.textures.exists(`fx:${fx}`)) return;
+    if (!this.fxReady(fx)) return;
     const img = this.add.image(x, y, `fx:${fx}`).setDepth(20).setTint(tint);
     if (add) img.setBlendMode(Phaser.BlendModes.ADD);
     const k = size / Math.max(img.width, img.height);

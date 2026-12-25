@@ -270,7 +270,7 @@ const resumeText = (mode: RunMode) => {
 
 // ---------- 서버 ----------
 
-async function initServer() {
+async function initServer(admitted: Promise<boolean>) {
   if (LOCAL_MODE || !ctx.user) return;
   try {
     ctx.api = createApi(await worldSupabase(), ctx.user.userId, localStorage);
@@ -278,6 +278,8 @@ async function initServer() {
     return;
   }
   await Promise.all([refreshState(), refreshOwned(), mis.refresh()]);
+  // 정원이 차서 들어가지 못했으면 기록을 올리지 않는다 (위의 읽기 요청은 접속 인원 확인과 동시에 한다)
+  if (!(await admitted.catch(() => false))) return;
   // 못 보낸 막 기록이 있으면 다시 보낸다 → 상태도 다시
   // 처음 화면이 이미 그려졌으면 바뀐 상태로 다시 그린다 (끝난 판의 '이어하기' 단추가 남지 않게)
   void ctx.api.flush().then(async (n) => {
@@ -437,10 +439,11 @@ function send(i: Input) {
 
 // ---------- 시작 ----------
 
-export function boot(user: WorldUser | null) {
+/** admitted: 접속 인원 확인 결과 (정원이 찼으면 false) — 서버 상태는 그 전에 읽기 시작하고, 못 보낸 기록은 확인 뒤에 올린다 */
+export function boot(user: WorldUser | null, admitted: Promise<boolean> = Promise.resolve(true)) {
   ctx.user = user;
   if (DEV_RESET) for (const m of ['normal', 'endless', 'daily'] as const) clearRun(m);
-  ctx.ready = initServer().then(() => {
+  ctx.ready = initServer(admitted).then(() => {
     // 서버 상태가 늦게 왔으면 처음 화면을 다시 그린다 (이어하기 · 숙련 · 오늘의 도전)
     if (ctx.view === 'title' && !ctx.game) showTitle();
   });

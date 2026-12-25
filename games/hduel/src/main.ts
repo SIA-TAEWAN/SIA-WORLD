@@ -43,6 +43,10 @@ function makeSfx(sound: SoundModule | null): (name: string) => void {
 async function start(): Promise<void> {
   let user: WorldUser = { userId: 'local', loginId: 'local', nickname: '시아' };
   let needLogin = (): void => undefined;
+  // 로그인 확인을 기다리는 동안 소리 · API 모듈 · 글꼴을 함께 받는다 (하나씩 차례로 기다리지 않는다)
+  const soundP = loadSound().catch(() => null);
+  const apiP = getApi().catch(() => null);
+  const fontP = Promise.race([document.fonts.load("700 16px 'Pretendard'"), new Promise((r) => setTimeout(r, 2500))]).catch(() => undefined);
   try {
     if (!LOCAL_MODE) {
       const auth = await loadAuth();
@@ -53,18 +57,16 @@ async function start(): Promise<void> {
   } catch {
     return failed('HAPPY WORLD에 연결하지 못했어요.');
   }
-  const sound = await loadSound().catch(() => null);
   let profile: Profile;
   let missions: unknown = null;
-  const api = await getApi().catch(() => null);
+  const api = await apiP;
   if (!api) return failed('HAPPY WORLD에 연결하지 못했어요.');
   try {
-    profile = await api.state();
-    missions = await api.missions().catch(() => null);
-    await Promise.race([document.fonts.load("700 16px 'Pretendard'"), new Promise((r) => setTimeout(r, 2500))]).catch(() => undefined);
+    [profile, missions] = await Promise.all([api.state(), api.missions().catch(() => null), fontP]);
   } catch (e) {
     return failed(e instanceof ApiError && e.message === 'game closed' ? '지금은 닫혀 있는 게임이에요.' : '엘리멘탈 듀얼을 불러오지 못했어요.<br/>잠시 뒤에 다시 시도해 주세요.');
   }
+  const sound = await soundP;
   if (!LOCAL_MODE) void enterLobby(user);
   boot.classList.add('hidden');
   document.querySelector('#app')!.classList.remove('hidden');

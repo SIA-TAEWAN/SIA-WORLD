@@ -625,7 +625,7 @@ function enterPlay() {
   input.clear();
   input.enabled = true;
   input.onPause = () => togglePause();
-  pauseMenu = false;
+  setPauseMenu(false);
   input.pausedNow = () => pauseMenu && !!current && !current.ended && current.run.paused;
   bossCache = {};
   uiCache = {};
@@ -678,6 +678,23 @@ function enterPlay() {
 
 /** 멈춤 창(togglePause)으로 멈춘 상태 — Esc/P 로 다시 풀 수 있다 (링 고르기 등 다른 멈춤과 구분) */
 let pauseMenu = false;
+/**
+ * 혼자 하는 판의 멈춤 창이 떠 있는 동안 Phaser 루프를 재워 둔다 — 판이 멈춰 있어 같은 그림을 초당 60번 다시 그릴 뿐이다 (마지막 그림은 캔버스에 남는다).
+ * 둘이 하기 방은 멈추지 않으므로 재우지 않는다. 멈춤 창에서 연 조작법 · 소리 · 그만둘까요 창 동안에도 pauseMenu 는 그대로라 계속 잔다
+ */
+let resting = false;
+function setPauseMenu(on: boolean) {
+  pauseMenu = on;
+  if (on && current && !current.online && game?.isRunning) {
+    if (!resting) { resting = true; game.loop.sleep(); }
+  } else if (resting) { resting = false; game.loop.wake(); }
+}
+// 자는 동안 다른 앱에 다녀오면 휴대폰이 캔버스 그림을 비웠을 수 있다 → 잠깐 깨워 다시 그리고(gl-guard 가 0.4초 안에 그림을 되살린다) 도로 재운다
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !resting) return;
+  game.loop.wake();
+  setTimeout(() => { if (resting) game.loop.sleep(); }, 700);
+});
 function togglePause() {
   const cur = current;
   if (!cur || cur.ended) return;
@@ -689,9 +706,9 @@ function togglePause() {
     return;
   }
   if (cur.run.s.phase === 'dead') return;
-  if (cur.run.paused) { pauseMenu = false; cur.run.paused = false; closePop(); input.enabled = true; return; }
+  if (cur.run.paused) { setPauseMenu(false); cur.run.paused = false; closePop(); input.enabled = true; return; }
   cur.run.paused = true;
-  pauseMenu = true;
+  setPauseMenu(true);
   input.enabled = false;
   touch.reset();
   popup(`<h3>멈춤</h3>
@@ -769,7 +786,7 @@ function endRun() {
   const cur = current;
   if (!cur) return;
   // 끝나는 연출 사이에 연 멈춤 · 링 창이 결과 화면 위에 남지 않게
-  closePop(); pauseMenu = false;
+  closePop(); setPauseMenu(false);
   const online = cur.online;
   // 서버 판을 도중에 그만둠: 지금까지를 보내 둔다 (판은 닫지 않는다 — 저장 지점(장 시작 · 상점 · 갈림길 입구)부터 이어할 수 있다).
   // 친구가 나가 혼자 계속하던 둘이 판은 누구도 이어할 수 없으므로 (서버 savedDuo · saved 어디에도 안 나옴) 여기서 닫는다.
@@ -1345,13 +1362,17 @@ async function connect(): Promise<boolean> {
     const auth = await loadAuth();
     me = await auth.requireLogin();
     auth.onSignedOut(() => location.replace(auth.loginUrl()));
+    // 접속 인원 채널에 들어가는 동안(구독 + 길어야 0.9초) 서버 연결 모듈을 같이 받아 둔다.
+    // 기록 읽기(dungeon_state)는 '이어할 수 없게 된 판' 알림을 한 번만 주고 지우므로(서버에 쓰기) 정원 확인 뒤에 한다
+    const sb = worldSupabase();
+    sb.catch(() => {}); // 정원이 차서 그만둘 때 처리 안 된 실패로 남지 않게
     const lobby = await enterLobby(me);
     if (lobby?.full) {
       void lobby.leave();
       message(`지금은 시아던전에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);
       return false;
     }
-    api = createServerApi(await worldSupabase());
+    api = createServerApi(await sb);
     info = await api.state();
     if (info.rules && info.rules !== DUNGEON_RULES) {
       message(`게임이 새로 바뀌었어요.<br/>새로 고침해 주세요.<br/><br/><button class="btn primary" id="reload" type="button">새로 고침</button>`);
@@ -1370,8 +1391,14 @@ async function connect(): Promise<boolean> {
 }
 
 async function main() {
-  if (!LOCAL_MODE && !(await connect())) return;
+  // 서버 접속(로그인 · 접속 인원 · 기록 읽기)을 기다리지 않고 글꼴과 Phaser(BootScene 이 그림 5 MB 남짓을 내려받는다)를 같이 시작한다.
+  // 메뉴는 둘 다 끝난 뒤에 연다 (그때까지는 '불러오는 중')
+  const connected = LOCAL_MODE ? Promise.resolve(true) : connect();
+  let refused = false;
+  void connected.then((ok) => { refused = !ok; });
   try { await Promise.race([document.fonts.load('28px Jua'), new Promise((r) => setTimeout(r, 1500))]); } catch { /* 기본 글꼴 */ }
+  // 글꼴을 기다리는 사이 이미 접속에 실패했으면(안내가 떠 있다) 그림을 받지 않는다
+  if (refused) return;
   game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game',
@@ -1384,8 +1411,11 @@ async function main() {
     render: { antialias: true, roundPixels: false },
     scene: [BootScene, TitleScene, PlayScene],
   });
-  guardGl(game); // 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
-  await new Promise<void>((r) => game.events.once('dungeon-ready', () => r()));
+  guardGl(game, { onRestored: () => setTimeout(() => { try { if (!game.loop.running) game.loop.tick(); } catch { /* 이미 치운 화면 */ } }, 0) }); // 그리기가 자는 동안(멈춤 창) 되살아난 그림은 한 장 다시 그린다 · 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
+  const ready = new Promise<void>((r) => game.events.once('dungeon-ready', () => r()));
+  // 접속하지 못했으면(연결 실패 · 사람이 많음 · 새 판본) connect 가 띄운 안내만 남긴다: 받던 그림 · 그리기를 멈춘다
+  if (!(await connected)) { game.destroy(true); return; }
+  await ready;
   // 화면을 돌리거나 전체 화면 · 주소창이 바뀔 때 캔버스를 다시 맞춘다 (ui/dpr.ts keepFit)
   keepFit(game);
   (window as unknown as { __dungeon?: unknown }).__dungeon = LOCAL_MODE ? {

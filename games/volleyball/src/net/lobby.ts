@@ -35,6 +35,8 @@ export class LobbyFullError extends Error {
 
 /** 다른 사람 정보가 도착하기를 기다리는 시간 (ms). 그 뒤에 내 순번을 본다 */
 const SETTLE_MS = 900;
+/** 내 정보가 목록에 보인 뒤 조금 더 기다리는 시간 (ms). 그때까지 온 사람들로 순번을 본다 */
+const GRACE_MS = 300;
 
 /** 방 목록 한 줄 */
 export interface RoomInfo {
@@ -155,7 +157,23 @@ export class VolleyLobby {
     await this.api.syncClock().catch(() => undefined);
     await this.join();
     if (this.status !== 'ok' || !this.ch) return;
-    await new Promise((r) => setTimeout(r, SETTLE_MS));
+    // 서버는 들어올 때 그때까지의 전체 목록을 먼저 보내고 내 정보는 그 뒤에 온다 → 내 정보(이번에 올린 seen)가 보이면
+    // 먼저 온 사람들은 이미 목록에 있다: 조금만 더 기다리고 순번을 본다. 안 보이면 예전처럼 0.9초 뒤 (shared/presence.js 와 같은 방식)
+    await new Promise<void>((r) => {
+      let grace: ReturnType<typeof setTimeout> | null = null;
+      const finish = () => {
+        clearTimeout(cap);
+        if (grace) clearTimeout(grace);
+        off();
+        r();
+      };
+      const cap = setTimeout(finish, SETTLE_MS);
+      const check = () => {
+        if (!grace && this.members.some((m) => m.key === this.me.id && m.meta?.seen === this.meta.seen)) grace = setTimeout(finish, GRACE_MS);
+      };
+      const off = this.onChange(check);
+      check();
+    });
     if (lobbyPlace(this.members, this.me.id) >= this.max) {
       const ch = this.ch;
       this.ch = null;

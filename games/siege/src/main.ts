@@ -5,7 +5,7 @@ import '../../../shared/canvas-guard.js'; // 휴대폰이 백그라운드에서 
  */
 import './style.css';
 import { mountSeason } from '../../../shared/season.js';
-import { LOCAL_FLAGS, LOCAL_MODE, getApi } from './net/api.ts';
+import { LOCAL_FLAGS, LOCAL_MODE, getApi, type SiegeApi } from './net/api.ts';
 import { resetCoach } from './ui/coach.ts';
 import { enterLobby, exitLandscape, loadAuth, loadSound, mountLandscape, openWorldRanking, worldHome, type WorldUser } from './net/world.ts';
 import { cleanRoomCode } from './net/room.ts';
@@ -44,12 +44,19 @@ function message(html: string) {
 
 async function start() {
   let user: WorldUser | null = null;
+  let apiP: ReturnType<typeof getApi> | null = null;
+  let stateP: Promise<Awaited<ReturnType<SiegeApi['state']>> | null> | null = null;
   try {
     if (!LOCAL_MODE) {
       const auth = await loadAuth();
       // 로그인 안 했으면 HAPPY WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다 (게스트 플레이 없음)
       user = await auth.requireLogin();
       auth.onSignedOut(() => location.replace(auth.loginUrl()));
+      // 접속 인원 채널에 들어가는 데 1초쯤 걸린다 (구독 + 먼저 온 사람 기다리기) → 그 사이 API 와 내 상태를 함께 받아 둔다.
+      // 단 못 보낸 끝 기록이 기기에 남아 있으면 state() 가 그것부터 올리므로, 그때는 정원 확인 뒤에 부른다 (못 들어온 사람의 기록을 올리지 않게)
+      apiP = getApi(LOCAL_MODE, user.userId);
+      stateP = apiP.then((a) => (a.pending() ? null : a.state()));
+      stateP.catch(() => undefined); // 정원이 차서 그냥 끝나도 처리 안 된 거절이 남지 않게 (아래 await 에서 다시 받는다)
       const lobby = await enterLobby(user);
       if (lobby?.full) {
         void lobby.leave();
@@ -59,8 +66,8 @@ async function start() {
     }
     const me = user ? { id: user.userId, name: user.nickname } : localMe();
     if (LOCAL_FLAGS.reset) resetCoach();
-    const api = await getApi(LOCAL_MODE, user?.userId ?? null);
-    const state = await api.state();
+    const api = await (apiP ?? getApi(LOCAL_MODE, user?.userId ?? null));
+    const state = (await stateP) ?? (await api.state());
     boot.classList.add('hidden');
     document.getElementById('main')!.classList.remove('hidden');
     const meId = user?.userId ?? null;

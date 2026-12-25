@@ -29,6 +29,11 @@ export interface BoardApi {
   skip(): void;
   /** 도전의 탑 배경으로 바꾼다 */
   setTower(on: boolean): void;
+  /** 이 판에 나오는 유닛(두 덱)의 그림을 받아 둔다. 못 받아도 풀린다 */
+  prepare(units: string[], tower: boolean): Promise<void>;
+  /** 덱 화면에 있는 동안 그리기를 쉰다 · 판에 들어오면 깨운다 */
+  rest(): void;
+  wake(): void;
 }
 
 const ATTACK: Record<string, AttackKind> = { tank: 'slam', melee: 'slash', fast: 'combo', ranged: 'thrust', support: 'cast' };
@@ -158,19 +163,57 @@ class BoardScene extends Phaser.Scene {
   private tower = false;
   private acc = 0; private speed = 1; private endIn = -1;
   private drag: { cell: number; view: UnitView; x0: number; y0: number; moved: boolean } | null = null;
-  private pending: (() => void) | null = null;
+  private pending: (() => void)[] = [];
   private live = false;
+  /** 그림을 기다리는 그리기 가운데 마지막 것만 한다 */
+  private seq = 0;
   /** 지금 떠 있는 조각 수 (×2 배속에서도 넘치지 않게) · 마지막 흔들림 시각 */
   private bits = 0; private shookAt = 0;
   constructor(private hooks: BoardHooks) { super('board'); }
 
+  /** 어느 판에나 쓰는 것만 먼저 받는다: 들판 · 공통 효과 · 응원의 빛. 유닛 그림은 판마다 ensure 가 받는다 */
   preload(): void {
-    for (const [k, u] of Object.entries(RIG_URL)) this.load.image(rigTexture(k), u);
-    for (const [k, u] of Object.entries(FX)) this.load.image(`fx:${k}`, u);
     for (const [k, u] of Object.entries(FX2)) this.load.image(`fx2:${k}`, u);
     for (const [k, u] of Object.entries(FIELD)) this.load.image(`field:${k}`, u);
-    if (TOWER_BG) this.load.image('field:tower', TOWER_BG);
-    for (const id of Object.keys(UNIT)) for (let s = 1; s <= K.maxStar; s++) { const l = lookOf(id, s); if (l.img) this.load.image(`u:${id}:${s}`, l.img); }
+    const cheer = `${FX_ELEM.light}_burst`;
+    if (FX[cheer]) this.load.image(`fx:${cheer}`, FX[cheer]);
+  }
+  /**
+   * 이 유닛들의 그림만 받는다 (전에는 첫 화면에서 20종 · 모든 ★ · 모든 효과 약 4.4MB 를 다 받았다).
+   * s 를 주지 않으면 그 유닛의 모든 ★ (판 도중에 합쳐서 오르므로 판을 시작할 때는 다 받아 둔다).
+   * 이미 받은 것은 건너뛴다: 받을 것이 없으면 null. 못 받은 그림이 있어도 풀린다 (그 자리는 빈 그림).
+   */
+  private ensure(units: { u: string; s?: number }[], tower = false): Promise<void> | null {
+    const want = new Map<string, string>();
+    const rigs = RIG_URL as Record<string, string>;
+    for (const { u, s } of units) {
+      const d = UNIT[u];
+      if (!d) continue;
+      for (let star = s ?? 1; star <= (s ?? K.maxStar); star++) {
+        const l = lookOf(u, star);
+        if (l.rig && rigs[l.rig]) want.set(rigTexture(l.rig), rigs[l.rig]);
+        else if (l.img) want.set(`u:${u}:${star}`, l.img);
+      }
+      for (const kind of ['burst', 'slash']) { const k = `${FX_ELEM[d.elem]}_${kind}`; if (FX[k]) want.set(`fx:${k}`, FX[k]); }
+    }
+    if (tower && TOWER_BG) want.set('field:tower', TOWER_BG);
+    const todo = [...want].filter(([k]) => !this.textures.exists(k));
+    if (!todo.length) return null;
+    return new Promise((ok) => {
+      for (const [k, u] of todo) this.load.image(k, u);
+      this.load.once(Phaser.Loader.Events.COMPLETE, () => ok());
+      if (!this.load.isLoading()) this.load.start();
+    });
+  }
+  /** 판을 시작할 때: 두 덱의 그림 (모든 ★) · 그 원소의 효과 · 탑 배경 */
+  prepare(units: string[], tower: boolean): Promise<void> {
+    return new Promise((ok) => this.when(() => { const p = this.ensure(units.map((u) => ({ u })), tower); if (p) void p.then(ok); else ok(); }));
+  }
+  /** 그릴 유닛의 그림이 다 있으면 바로, 아니면 받은 뒤에 그린다 (그 사이에 다른 그리기가 오면 그것만) */
+  private after(units: { u: string; s: number }[], f: () => void): void {
+    const n = ++this.seq;
+    const p = this.ensure(units);
+    if (p) void p.then(() => { if (n === this.seq) f(); }); else f();
   }
   create(): void {
     this.far = this.add.image(0, 0, 'field:2_far').setOrigin(0.5, 0);
@@ -184,10 +227,9 @@ class BoardScene extends Phaser.Scene {
     this.scale.on('resize', () => this.layout(true));
     this.live = true;
     this.layout(true);
-    this.pending?.();
-    this.pending = null;
+    for (const f of this.pending.splice(0)) f();
   }
-  private when(f: () => void): void { if (this.live) f(); else this.pending = f; }
+  private when(f: () => void): void { if (this.live) f(); else this.pending.push(f); }
 
   // ----- 자리 -----
   private get W(): number { return this.scale.width; }
@@ -258,7 +300,7 @@ class BoardScene extends Phaser.Scene {
 
   // ----- 준비 -----
   showPrep(board: Board, fresh: number[] = []): void {
-    this.when(() => {
+    this.when(() => this.after(board.filter((c) => c).map((c) => ({ u: c!.u, s: c!.s })), () => {
       const was = this.mode;
       this.mode = 'prep'; this.battle = null; this.endIn = -1; this.drag = null;
       if (was !== 'prep') this.clearViews();
@@ -276,7 +318,7 @@ class BoardScene extends Phaser.Scene {
       this.board = board.map((c) => (c ? { ...c } : null));
       this.layout(was !== 'prep');
       this.marks();
-    });
+    }));
   }
   /** 합칠 수 있는 유닛은 금색 테두리 */
   private marks(over = -1): void {
@@ -322,7 +364,7 @@ class BoardScene extends Phaser.Scene {
   setTower(on: boolean): void { this.tower = on; this.when(() => this.layout(true)); }
   command(): boolean { return this.mode === 'battle' && !!this.battle && this.endIn < 0 && this.battle.command(0); }
   playBattle(play: RoundPreview): void {
-    this.when(() => {
+    this.when(() => this.after(play.setup.flatMap((x) => x.board.filter((c) => c).map((c) => ({ u: c!.u, s: c!.s }))), () => {
       this.clearViews();
       this.mode = 'battle';
       this.battle = new Battle(play.setup, play.seed, play.cmd);
@@ -335,7 +377,7 @@ class BoardScene extends Phaser.Scene {
       }
       this.layout(true);
       if (this.battle.done) this.endIn = 0.6;
-    });
+    }));
   }
   setSpeed(n: number): void { this.speed = n; }
   private cheerWinners(b: Battle, sec: number): void { for (const u of b.units) if (!u.dead && u.side === b.winner) this.views.get(u.id)?.cheer(sec); }
@@ -528,5 +570,9 @@ export function createBoard(parent: HTMLElement, hooks: BoardHooks): BoardApi {
     skip: () => scene.skip(),
     command: () => scene.command(),
     setTower: (on) => scene.setTower(on),
+    // 장면이 끝내 뜨지 않아도 (그래픽 오류) 판은 시작한다: 그림은 그릴 때 다시 받는다
+    prepare: (units, tower) => Promise.race([scene.prepare(units, tower), new Promise<void>((ok) => window.setTimeout(ok, 10_000))]),
+    rest: () => { game.loop.sleep(); },
+    wake: () => { game.loop.wake(); fit(); },
   };
 }

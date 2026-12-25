@@ -29,7 +29,7 @@ import { mountSeason } from '../../../shared/season.js';
 let menuOn = true;
 mountSeason({ zIndex: 3, density: 0.8, when: () => menuOn });
 const menuSnow = (on: boolean) => { menuOn = on; };
-import { enterLobby, loadAuth, loadCharacters, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from './net/world';
+import { dailyOn, enterLobby, loadAuth, loadCharacters, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from './net/world';
 import { fixStaleTouches } from '../../../shared/phaser-touch.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -251,7 +251,11 @@ function runLabel() {
 // ---------------- 서버 기록 ----------------
 /** 서버 상태를 화면 진행에 맞춘다 (해금 · 최고 기록은 서버가 기준) */
 async function syncState() {
-  const [s, d, m] = await Promise.all([api.state(), api.dailyToday().catch(() => null), api.missions().catch(() => null)]);
+  // 오늘의 도전은 화면에서 꺼져 있는 동안(shared/daily.js DAILY_ON) 묻지 않는다. 테스트 모드는 기기에서 바로 나오니 그대로.
+  // 산 캐릭터(고양이호)도 같이 묻는다 — 따로 한 번 더 기다리지 않게
+  const daily = OFFLINE ? api.dailyToday() : dailyOn().then(on => (on ? api.dailyToday() : null));
+  const cats = OFFLINE ? null : loadCharacters().then(c => c.loadOwnedCharacters('ace', true)).catch(() => null);
+  const [s, d, m, owned] = await Promise.all([api.state(), daily.catch(() => null), api.missions().catch(() => null), cats]);
   if (d) dailyInfo = d;
   if (m) mis.set(m);
   progress.cleared = s.cleared;
@@ -261,9 +265,7 @@ async function syncState() {
   progress.endlessBest = s.endlessBest;
   siaCoins = s.siaCoins;
   if (s.admin) ALL = true;
-  if (!OFFLINE) {
-    try { const owned = await (await loadCharacters()).loadOwnedCharacters('ace', true); if (owned) progress.catOwned = owned.includes('cat'); } catch { /* 못 읽으면 그대로 */ }
-  }
+  if (owned) progress.catOwned = owned.includes('cat'); // 못 읽으면 그대로
   saveProgress(progress);
 }
 
@@ -947,6 +949,12 @@ function fail(html: string) {
 }
 
 async function boot() {
+  // 로그인 · 접속 인원을 기다리는 동안 같이 받아 둔다: 캔버스 글자(P·B·떠오르는 점수)의 Jua 글꼴 (1.5초까지만, 못 읽어도 시작),
+  // 공통 모듈 (서버 · 캐릭터 · 오늘의 도전 켜짐)
+  const font = (async () => { try { await Promise.race([document.fonts.load('28px Jua'), new Promise(r => setTimeout(r, 1500))]); } catch { /* 기본 글꼴 */ } })();
+  const apiP = getApi(OFFLINE, ALL);
+  apiP.catch(() => {});
+  if (!OFFLINE) { void loadCharacters().catch(() => null); void dailyOn(); }
   // 로그인 (시험 판 · ?local=1 은 로그인 없이 이 기기에만)
   try {
     if (!OFFLINE) {
@@ -954,6 +962,11 @@ async function boot() {
       // 로그인 안 했으면 HAPPY WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다 (게스트 플레이 없음)
       me = await auth.requireLogin();
       auth.onSignedOut(() => location.replace(auth.loginUrl()));
+    }
+    // 서버 상태는 접속 인원 채널에 들어가는 동안(구독 + 0.9초 기다림) 같이 받는다 (읽기만 하는 요청이라 정원이 차서 못 들어가도 괜찮다)
+    const data = apiP.then(async a => { api = a; await syncState(); });
+    data.catch(() => {}); // 정원이 차서 그만둘 때 처리 안 된 실패로 남지 않게
+    if (me) {
       // 접속 인원 (로비에 보인다). 정원이 차면 들어가지 않는다
       const lobby = await enterLobby(me);
       if (lobby?.full) {
@@ -962,16 +975,14 @@ async function boot() {
         return;
       }
     }
-    api = await getApi(OFFLINE, ALL);
-    await syncState();
+    await data;
   } catch {
     fail(`HAPPY WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>
       <button class="btn primary" id="retry" type="button">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);
     document.getElementById('retry')?.addEventListener('click', () => location.reload());
     return;
   }
-  // 캔버스 글자(P·B·떠오르는 점수)가 Jua 로 나오게 글꼴을 먼저 읽는다 (못 읽어도 시작)
-  try { await Promise.race([document.fonts.load('28px Jua'), new Promise(r => setTimeout(r, 1500))]); } catch { /* 기본 글꼴 */ }
+  await font;
   scene = new StageScene({
     hud, over, clear, event: onEvent, cut: sendPiece, ship: shipUnderHud,
     // 맞는 소리: 잡몹은 가볍게 · 보스는 묵직하게 (StageScene 이 75ms 에 한 번으로 줄여 부른다)

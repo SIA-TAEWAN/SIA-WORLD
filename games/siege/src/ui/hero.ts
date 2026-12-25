@@ -4,7 +4,7 @@
  * 땅 자세는 칸 안 발끝이 y=186 (BASE), 서 있는 키 168 (닭 152 · 뱀 151 — 그대로 작게 둔다). 매달리기는 손이 칸 맨 위(y≈3).
  * 가로는 알파 무게중심이 칸 가운데(96). 시트를 못 읽으면 전신 그림 한 장(shared/images/zodiac/full) → 그것도 없으면 동그란 몸.
  */
-import { fullUrl, img, sideUrl } from '../assets.ts';
+import { fullUrl, img, imgFailed, sideUrl } from '../assets.ts';
 
 const CELL = 192;
 /** 땅 자세의 발끝 (칸 안 y) */
@@ -26,8 +26,20 @@ export const FRAME = {
 
 export interface HeroArt { sheet: HTMLImageElement | null; full: HTMLImageElement | null }
 
+const arts = new Map<string, HeroArt>();
+/**
+ * 유닛마다 프레임마다 부른다 → 캐릭터마다 한 개를 두고 돌려쓴다 (예전엔 부를 때마다 새로 만들었다).
+ * 전신 그림(약 70 KB)은 동작 시트를 못 읽었을 때만 받는다 — 예전엔 쓰지도 않을 전신 그림을 캐릭터마다 받았다.
+ */
 export function heroArt(id: string): HeroArt {
-  return { sheet: img(sideUrl(id)), full: img(fullUrl(id)) };
+  let a = arts.get(id);
+  if (!a) arts.set(id, (a = { sheet: null, full: null }));
+  if (!a.sheet) {
+    const url = sideUrl(id);
+    a.sheet = img(url);
+    if (!a.sheet && !a.full && imgFailed(url)) a.full = img(fullUrl(id));
+  }
+  return a;
 }
 
 /**

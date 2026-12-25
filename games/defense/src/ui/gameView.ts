@@ -104,6 +104,30 @@ export function showGame(setup: GameSetup, begun: StartInfo | null = null) {
   run.speed = loadSpeed();
   const s = run.state;
   let game: Phaser.Game | null = null;
+  /** 일시정지 창이 떠 있는 동안 Phaser 루프를 재워 둔다 (판이 멈춰 있어 그릴 것이 없다 — 마지막 그림은 캔버스에 남는다) */
+  let resting = false;
+  let peekTimer: ReturnType<typeof setTimeout> | null = null;
+  const rest = () => {
+    if (resting || !game?.isRunning) return; // 아직 뜨는 중이면 그대로 둔다
+    game.loop.sleep();
+    resting = true;
+  };
+  /** 깨운다 (재워 둔 게임은 깨워야 치워진다: Phaser 는 다음 프레임에서 destroy 를 처리한다) */
+  const unrest = () => {
+    if (!resting) return;
+    resting = false;
+    if (peekTimer) clearTimeout(peekTimer);
+    game?.loop.wake();
+  };
+  /** 자는 동안 다시 그려야 할 때 (다른 앱에 다녀와 그림이 비었을 수 있음 · 화면 크기가 바뀜): 잠깐 깨웠다가 도로 재운다 */
+  const peek = () => {
+    if (!resting || !game) return;
+    game.loop.wake();
+    if (peekTimer) clearTimeout(peekTimer);
+    peekTimer = setTimeout(() => {
+      if (resting) game?.loop.sleep();
+    }, 700);
+  };
   let ro: ResizeObserver | null = null;
   let endTimer: ReturnType<typeof setTimeout> | null = null;
   let cutTimer: ReturnType<typeof setTimeout> | null = null;
@@ -155,6 +179,7 @@ export function showGame(setup: GameSetup, begun: StartInfo | null = null) {
       ro?.disconnect();
       if (endTimer) clearTimeout(endTimer);
       if (cutTimer) clearTimeout(cutTimer);
+      unrest();
       if (game) destroyGame(game);
       game = null;
       if (window.__def?.run === run) delete window.__def;
@@ -492,6 +517,7 @@ export function showGame(setup: GameSetup, begun: StartInfo | null = null) {
   // 다른 앱으로 넘어가면 저절로 멈춘다
   const onHide = () => {
     if (document.hidden && !ended && !run.paused && s.phase === 'play') openPause();
+    else if (!document.hidden) peek();
   };
   window.addEventListener('keydown', onKey);
   document.addEventListener('visibilitychange', onHide);
@@ -595,6 +621,7 @@ export function showGame(setup: GameSetup, begun: StartInfo | null = null) {
     stage.append(dim);
     pauseDim = dim;
     sfx('click');
+    rest();
   }
   function closePause() {
     if (!pauseDim || restarting) return;
@@ -602,6 +629,7 @@ export function showGame(setup: GameSetup, begun: StartInfo | null = null) {
     pauseDim.remove();
     pauseDim = null;
     run.paused = false;
+    unrest();
   }
   function togglePause() {
     if (pauseDim) closePause();
@@ -638,6 +666,7 @@ export function showGame(setup: GameSetup, begun: StartInfo | null = null) {
     if (ended) return;
     ended = true;
     run.paused = true;
+    unrest();
     const summary = run.summary();
     // 판이 끝날 때 한 번 저장한다. 통신이 안 되면 기기에 보관해 두었다가 다음 접속 때 다시 보낸다
     const saved: GameResult['saved'] = started.then(async (id) => {
@@ -895,7 +924,7 @@ export function showGame(setup: GameSetup, begun: StartInfo | null = null) {
       scene: [],
     });
     fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
-    guardGl(game); // 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
+    guardGl(game, { onRestored: () => setTimeout(() => { try { if (game && !game.loop.running) game.loop.tick(); } catch { /* 이미 치운 화면 */ } }, 0) }); // 그리기가 자는 동안(멈춤 창) 되살아난 그림은 한 장 다시 그린다 · 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
     if (window.__def?.run === run) window.__def.game = game;
     // 점검용: 한 프레임을 계산하고 그리는 데 걸린 시간
     let t0 = 0;
@@ -914,6 +943,7 @@ export function showGame(setup: GameSetup, begun: StartInfo | null = null) {
         // 화면 크기가 바뀌면 캔버스와 카메라만 다시 맞춘다 (판은 그대로)
         game.scale.resize(Math.round(z.w * DPR), Math.round(z.h * DPR));
         scene()?.setView(z.u * DPR, z.offY);
+        peek();
       }, 150);
     });
     ro.observe(fieldEl);

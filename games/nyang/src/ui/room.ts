@@ -704,6 +704,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   let shownTop: number | null = null;
   /** 받은 상태 수 (늦게 온 refresh 답이 그사이 바뀐 상태를 덮지 않게) */
   let applied = 0;
+  /** 서버 상태를 마지막으로 받은 때 (ms) — 화면으로 돌아올 때 30초 안이면 다시 묻지 않는다 */
+  let lastReply = Date.now();
   function apply(r: { state: NyangState }) {
     // 방을 닫은 뒤 온 답 (사진 · 쓰다듬기 · 약) 은 버린다 — 다음 화면의 요소를 찾다 오류가 났다
     if (!alive) return;
@@ -713,6 +715,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     if (r.state.now != null && state.now != null && r.state.now < state.now) return;
     state = r.state;
     applied++;
+    lastReply = Date.now();
     paint();
     levelUps();
   }
@@ -1869,7 +1872,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       /* 다음에 */
     }
   };
-  const timer = setInterval(refresh, 60_000);
+  // 숨겨진 동안은 묻지 않는다 (돌아오면 아래 onVisible 이 맞춘다)
+  const timer = setInterval(() => { if (!document.hidden) void refresh(); }, 60_000);
   /** 화면이 숨겨진 때 (게임 시각) — 오래 떠나 있다 돌아오면 들어올 때처럼 선물 · 마중 · 요약 */
   let hiddenAt = 0;
   const onVisible = async () => {
@@ -1879,7 +1883,11 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     }
     const gone = hiddenAt ? now() - hiddenAt : 0;
     hiddenAt = 0;
-    if (gone < SUMMARY_SEC) return void refresh();
+    // 탭을 잠깐 오갈 때마다 묻지 않는다 — 마지막 답이 30초 안이면 그대로 둔다
+    if (gone < SUMMARY_SEC) {
+      if (Date.now() - lastReply > 30_000) void refresh();
+      return;
+    }
     try {
       const r = await api.state(true);
       if (!alive) return;

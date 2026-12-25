@@ -332,17 +332,24 @@ async function checkSession() {
   }
   await supabase.auth.signOut({ scope: 'local' });
 }
+/** 확인이 이미 가는 중이면 그것을 같이 쓴다 (화면으로 돌아올 때 visibilitychange 와 focus 가 같이 와 두 번 묻던 것) */
+let checking = null;
+function checkSoon() {
+  checking ??= checkSession().finally(() => { checking = null; });
+  return checking;
+}
 /** 내 접속이 아직 유효한지 지켜본다 (로그인한 페이지마다 한 번) */
 function watchSession() {
   if (watching) return;
   watching = true;
-  watchTimer = setInterval(() => void checkSession(), CHECK_MS);
+  // 가려진 화면에서는 묻지 않는다 (돌아올 때 바로 확인한다)
+  watchTimer = setInterval(() => { if (!document.hidden) void checkSoon(); }, CHECK_MS);
   // 화면으로 돌아올 때의 확인은 한 번만 붙인다 (로그아웃 뒤 다시 로그인해 지켜보기를 다시 시작해도 늘어나지 않게.
   // 지켜보지 않는 동안에는 checkSession 이 바로 돌아간다)
   if (listening) return;
   listening = true;
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void checkSession());
-  window.addEventListener('focus', () => void checkSession());
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void checkSoon());
+  window.addEventListener('focus', () => void checkSoon());
 }
 
 /** 로그인돼 있는 페이지에서: 표식이 없으면 올리고(예전부터 로그인해 있던 브라우저), 지켜보기 시작 */

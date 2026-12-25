@@ -188,6 +188,12 @@ export function startApp(opts: AppOpts) {
   let dpr = 1;
   let L: Layout = layoutOf(1, 1, 30);
   let staticCv: HTMLCanvasElement | null = null, staticKey = '';
+  /** 멈춘 화면(멈춤 · 결과 · 실패 창 뒤)을 한 번 더 그려야 한다: 크기 · 그림 · 테마가 바뀌었을 때 */
+  let needRedraw = false;
+  /** 멈춘 화면을 이미 한 번 그렸다 (그 뒤로는 같은 그림이라 건너뛴다) · 그때의 테마 */
+  let drewStill = false, stillTheme = -1;
+  /** 메인 화면 그림을 마지막으로 그린 때 (ms) */
+  let logoAt = 0;
   const safeBottom = () => $('sab')?.offsetHeight ?? 0;
   function resize() {
     dpr = window.devicePixelRatio || 1;
@@ -203,9 +209,12 @@ export function startApp(opts: AppOpts) {
     const pw = Math.round(L.W * dpr), ph = Math.round(L.H * dpr);
     if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
     staticKey = '';
+    needRedraw = true;
   }
   addEventListener('resize', resize);
-  onArtLoad(() => { staticKey = ''; });
+  onArtLoad(() => { staticKey = ''; needRedraw = true; });
+  // 다른 앱에 다녀오면 휴대폰이 캔버스를 비웠을 수 있다 → 멈춘 화면도 한 번 다시 그린다
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) needRedraw = true; });
 
   /** 움직이지 않는 것: 판 바탕 · 구멍 칸 장식 · 모든 칸(빈 칸 색) · 바위 */
   function ensureStatic() {
@@ -1080,9 +1089,9 @@ export function startApp(opts: AppOpts) {
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.draw();
     // 베기 · 펑
-    slashes = slashes.filter(s => T - s.at < 0.45);
+    if (slashes.length) slashes = slashes.filter(s => T - s.at < 0.45);
     for (const s of slashes) { const [cx, cy] = center(L, s.cell); drawSlash(x, cx, cy - R * 0.3, R, (T - s.at) / 0.45); }
-    pops = pops.filter(p => T - p.at < 0.5);
+    if (pops.length) pops = pops.filter(p => T - p.at < 0.5);
     for (const p of pops) { const [cx, cy] = center(L, p.cell); drawPop(x, cx, cy - R * 0.3, R, (T - p.at) / 0.5); }
     decorateBoard(x, L.W, L.H, T);
     // 졌을 때: 판이 서서히 어두워진다 (다시 하기 · 되돌리기로 풀린다)
@@ -1126,8 +1135,17 @@ export function startApp(opts: AppOpts) {
       const t = leagueClock();
       if (t !== clockText) { clockText = t; $('chapterNum').textContent = t; }
     }
-    if (G && phase !== 'home') drawBoard(T0, k);
-    else if (phase === 'home') drawLogo($<HTMLCanvasElement>('logoArt'), T0, Math.min(info.stage, LEVELS.length));
+    if (G && phase !== 'home') {
+      // 멈춤 · 결과 · 실패 창이 판을 가리고 있고 남은 연출이 없으면 같은 그림이다 → 한 번만 그리고 쉰다 (창이 닫히거나 크기 · 그림 · 테마가 바뀌면 다시)
+      const still = (phase === 'paused' || phase === 'result' || (phase === 'lost' && T0 - lostAt > 0.7)) && !$('overlay').classList.contains('hidden')
+        && !fx.busy() && shake === 0 && !slashes.length && !pops.length && !mover;
+      if (!still || !drewStill || needRedraw || stillTheme !== themeVersion()) { drawBoard(T0, k); needRedraw = false; stillTheme = themeVersion(); }
+      drewStill = still;
+    } else if (phase === 'home' && now - logoAt >= 50) {
+      // 메인 그림은 느린 흔들림뿐이라 초당 20번이면 충분하다
+      logoAt = now;
+      drawLogo($<HTMLCanvasElement>('logoArt'), T0, Math.min(info.stage, LEVELS.length));
+    }
     requestAnimationFrame(frame);
   }
   renderHome();

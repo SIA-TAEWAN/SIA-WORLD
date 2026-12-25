@@ -60,10 +60,15 @@ async function start() {
   setPlayer(user.userId, user.nickname);
   state.name = user.nickname;
   state.isAdmin = !!user.isAdmin;
-  // 연 추가 캐릭터(고양이)를 불러온다: 저장된 탱크가 잠긴 고양이면 기본 탱크로
-  await initUnlock(loadOwnedCharacters, LOCAL_MODE, new URLSearchParams(location.search).get('cat'), loadCharacterProgress);
-  state.tank = openTankOr(state.tank);
-  nav.lobby();
+  // 연 추가 캐릭터(고양이)를 불러온다: 저장된 탱크가 잠긴 고양이면 기본 탱크로.
+  // 대기실에 들어가는 것(채널 입장 + 정원 확인)과 함께 한다 — 차례로 하면 그만큼 첫 화면이 늦다. 대기실 화면은 이것이 끝난 뒤에 열린다 (showLobby)
+  const unlocked = initUnlock(loadOwnedCharacters, LOCAL_MODE, new URLSearchParams(location.search).get('cat'), loadCharacterProgress).then(
+    () => undefined,
+    () => undefined,
+  ).then(() => {
+    state.tank = openTankOr(state.tank);
+  });
+  void showLobby(unlocked);
 }
 
 void start();

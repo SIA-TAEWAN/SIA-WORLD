@@ -12,7 +12,7 @@ import {
   type FinishResult, type RankBoard, type RunReport, type StartResult, type YokaiApi, type YokaiInfo,
 } from '../net/api.ts';
 import { enterLandscape, type BuyCharacterResult, type SoundModule } from '../net/world.ts';
-import { bgUrl, fullUrl, onArt, ownStoryUrl, preload, regionUrl, sideUrl, storyUrl, type OwnStory, type StoryArt } from '../assets.ts';
+import { artFailed, bgUrl, faceUrl, fullUrl, img, onArt, ownStoryUrl, preload, regionUrl, sideUrl, storyUrl, type OwnStory, type StoryArt } from '../assets.ts';
 import { FRAME, drawHero, heroArt } from './hero.ts';
 import { ANIMAL, FOE_ART, KIND_TEXT, MAP_ZODIAC, NICK, themeOf } from './looks.ts';
 import { drawFoeIcon, drawShotShape, drawSwing } from './scene.ts';
@@ -86,9 +86,26 @@ export function startApp(opts: AppOpts) {
   const menuBg = document.createElement('div');
   menuBg.className = 'menubg';
   menuBg.setAttribute('aria-hidden', 'true');
-  // 겹친 배경: 앞 = 이 게임 그림, 뒤 = 못 읽을 때 보이는 공용 그림
-  menuBg.style.backgroundImage = `url("${bgUrl('graveyard')}"), url("${regionUrl(11)}")`;
+  /**
+   * 배경 그림 값: 이 게임 그림 하나만. 못 읽었으면(artFailed) 그때 대신 쓸 그림으로 바꾼다.
+   * (둘을 겹쳐 두면 브라우저가 가려진 뒤 그림까지 모두 받는다 — 지도 화면에서만 공용 지역 그림 12장)
+   * img(own) 으로 같은 그림을 읽어 실패를 알아챈다 (같은 주소라 한 번만 받는다)
+   */
+  const bgCss = (own: string, fallback: string | null) => {
+    img(own);
+    return `url("${artFailed(own) && fallback ? fallback : own}")`;
+  };
+  const paintMenuBg = () => { menuBg.style.backgroundImage = bgCss(bgUrl('graveyard'), regionUrl(11)); };
+  paintMenuBg();
   document.body.prepend(menuBg);
+  /** 지도 카드를 그릴 때 못 읽은 맵 배경 수 (늘면 다시 그려 대신 쓸 그림으로) */
+  let mapFails = 0;
+  const mapFailCount = () => MAPS.filter((m: MapDef) => artFailed(bgUrl(m.theme))).length;
+  let menuFell = false;
+  onArt(() => {
+    if (!menuFell && artFailed(bgUrl('graveyard'))) { menuFell = true; paintMenuBg(); }
+    if (screen === 'map' && mapFailCount() !== mapFails) renderMap();
+  });
   preload([sideUrl(hero), fullUrl(hero), bgUrl('graveyard'), ownStoryUrl('story-1')]);
 
   // ---------- 공통 ----------
@@ -210,14 +227,19 @@ export function startApp(opts: AppOpts) {
   function openStory(pages: Page[], done: () => void) {
     show('story');
     let i = 0;
+    /** 지금 장의 그림을 못 읽은 것으로 그렸는가 (못 읽은 것을 알게 되면 한 번 다시 그린다) */
+    let fell = false;
     const draw = () => {
       const u = storyUrl(pages[i].old);
-      $('storyPic').style.backgroundImage = `url("${ownStoryUrl(pages[i].pic)}")${u ? `, url("${new URL(u, location.href).href}")` : ''}`;
+      const own = ownStoryUrl(pages[i].pic);
+      $('storyPic').style.backgroundImage = bgCss(own, u ? new URL(u, location.href).href : null);
+      fell = artFailed(own);
       $('storyText').textContent = pages[i].text;
       $('storyDots').innerHTML = pages.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('');
       $('storyNext').textContent = i === pages.length - 1 ? '시작! ▶' : '다음 ▶';
     };
-    const finish = () => { $('storyNext').onclick = null; $('storySkip').onclick = null; done(); };
+    const off = onArt(() => { if (screen === 'story' && !fell && artFailed(ownStoryUrl(pages[i].pic))) draw(); });
+    const finish = () => { off(); $('storyNext').onclick = null; $('storySkip').onclick = null; done(); };
     $('storyNext').onclick = () => { sfx('click'); if (++i >= pages.length) finish(); else draw(); };
     $('storySkip').onclick = () => { sfx('click'); finish(); };
     draw();
@@ -236,6 +258,7 @@ export function startApp(opts: AppOpts) {
     $('mCoins').textContent = coinsHtml();
     $('mHero').innerHTML = `<img src="${fullUrl(hero)}" alt="" />${esc(heroName(hero))}`;
     const box = $('maps');
+    mapFails = mapFailCount();
     box.innerHTML = MAPS.map((m: MapDef) => {
       const n = m.id;
       const open = mapOpen(info, n);
@@ -245,8 +268,8 @@ export function startApp(opts: AppOpts) {
       const isNext = open && !done;
       const boss = m.bosses.map(id => BOSSES[id]?.name ?? id).join(' · ');
       return `<button type="button" class="mapcard${open ? '' : ' locked'}${done ? ' clear' : ''}${isNext ? ' next' : ''}" data-map="${n}" style="--band:${look.band}">
-        <span class="mpic" style="background-image:url('${bgUrl(m.theme)}'),url('${regionUrl(look.bg)}')"><span class="mnum">${n}</span>${done ? '<span class="mdone">깸</span>' : ''}
-          <img class="mz" src="${fullUrl(MAP_ZODIAC[n - 1])}" alt="" />${open ? '' : `<span class="mlock">🔒 ${n - 1}맵을 깨면</span>`}</span>
+        <span class="mpic" style='background-image:${bgCss(bgUrl(m.theme), regionUrl(look.bg))}'><span class="mnum">${n}</span>${done ? '<span class="mdone">깸</span>' : ''}
+          <img class="mz" src="${faceUrl(MAP_ZODIAC[n - 1])}" alt="" />${open ? '' : `<span class="mlock">🔒 ${n - 1}맵을 깨면</span>`}</span>
         <span class="mname">${esc(m.name)}</span>
         <span class="mboss">👹 ${esc(boss)}</span>
         <span class="mbest">${b?.ticks != null ? `⏱ ${fmtTime(b.ticks)} · ${fmt(b.score)}점` : open ? `⏳ 제한 ${Math.floor(m.limit / 60)}분${m.limit % 60 ? ` ${m.limit % 60}초` : ''}` : ''}</span>

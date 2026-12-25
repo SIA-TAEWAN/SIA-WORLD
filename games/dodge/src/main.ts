@@ -31,6 +31,14 @@ async function start() {
       const auth = await loadAuth();
       user = await auth.requireLogin();
       auth.onSignedOut(() => location.replace(auth.loginUrl()));
+    }
+    // 접속 인원 채널에 들어가는 동안(구독 + 0.9초) 서버 모듈 · 소리 모듈을 같이 받아 둔다.
+    // 진행(state)은 읽기만 할 때만 미리 받는다: 못 보낸 결과가 있으면 state() 가 그것부터 보내므로 정원 확인 뒤에 받는다
+    const apiP = getApi(LOCAL_MODE, user?.userId ?? null);
+    const early = apiP.then((a) => (a.pendingCount() ? null : a.state()));
+    early.catch(() => {}); // 정원이 차서 그만둘 때 처리 안 된 실패로 남지 않게
+    void loadSound().catch(() => null);
+    if (user) {
       const lobby = await enterLobby(user);
       if (lobby?.full) {
         void lobby.leave();
@@ -38,8 +46,8 @@ async function start() {
         return;
       }
     }
-    const api = await getApi(LOCAL_MODE, user?.userId ?? null);
-    const info = await api.state();
+    const api = await apiP;
+    const info = (await early) ?? (await api.state());
     boot.classList.add('hidden');
     document.getElementById('main')!.classList.remove('hidden');
     const params = new URLSearchParams(location.search);

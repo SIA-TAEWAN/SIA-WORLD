@@ -27,6 +27,8 @@ export interface MapView {
 export interface MapOpts {
   canvas: HTMLCanvasElement;
   world: () => World;
+  /** 서버 답마다 바뀌는 값 (스냅숏 객체). 땅 객체는 같은 채 안쪽만 바뀌는 때를 알아챈다 — 없으면 땅 객체만 본다 */
+  rev?: () => unknown;
   me: () => string;
   now: () => number;
   onTap: (x: number, y: number) => void;
@@ -61,6 +63,15 @@ export function createMap(o: MapOpts): MapView {
   const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let walkSync = 0;
   let walkWorld: World | null = null;
+  /**
+   * 그릴 목록 (바닥 · 도로 칸 · 아래쪽 순서로 줄 세운 건물): 땅이 바뀔 때만 다시 만든다 — 예전엔 그릴 때마다 (초당 8~60번) 땅 전체를 훑고 줄 세웠다.
+   * 땅 객체가 같아도 서버 답이 새로 오면 (o.rev) 다시 만든다: net/api.ts 는 땅이 그대로라는 답에 가진 땅을 제자리에서 고친다 (끝난 공사 마무리 — 재건축은 건물 종류가 바뀐다)
+   */
+  let listWorld: World | null = null;
+  let listRev: unknown = null;
+  let listItems: Placed[] = [];
+  let listRoads = new Set<string>();
+  let listSolid: Placed[] = [];
   const walkOn = () => !calm && cell() >= WALK_MIN_CELL && document.visibilityState === 'visible' && !o.paused?.();
 
   const resize = () => {
@@ -165,9 +176,17 @@ export function createMap(o: MapOpts): MapView {
     c.lineWidth = 3;
     c.strokeRect(a.x, a.y, span, span);
 
-    const items = Object.values(w.items);
+    const rev = o.rev?.();
+    if (w !== listWorld || rev !== listRev) {
+      listWorld = w;
+      listRev = rev;
+      listItems = Object.values(w.items);
+      listRoads = new Set(listItems.filter((p) => DECO_BY_ID[p.t]?.road).map((p) => `${p.x},${p.y}`));
+      listSolid = listItems.filter((p) => !DECO_BY_ID[p.t]?.road).sort((p, q) => p.y + sizeOf(p) - (q.y + sizeOf(q)) || p.x - q.x);
+    }
+    const items = listItems;
     // 바닥 · 도로 먼저
-    const roads = new Set(items.filter((p) => DECO_BY_ID[p.t]?.road).map((p) => `${p.x},${p.y}`));
+    const roads = listRoads;
     for (const p of items) {
       const d = DECO_BY_ID[p.t];
       if (!d?.road) continue;
@@ -206,7 +225,7 @@ export function createMap(o: MapOpts): MapView {
       }
     };
     // 건물 · 장식: 아래쪽(앞)일수록 나중에 (주민도 같은 순서에 끼워 그린다 — 건물 뒤로 지나가게)
-    const solid = items.filter((p) => !DECO_BY_ID[p.t]?.road).sort((p, q) => p.y + sizeOf(p) - (q.y + sizeOf(q)) || p.x - q.x);
+    const solid = listSolid;
     for (const p of solid) {
       drawWalkersUpTo(p.y + sizeOf(p));
       const size = sizeOf(p) * s;

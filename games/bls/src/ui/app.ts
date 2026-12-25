@@ -446,7 +446,7 @@ export function startApp(opts: AppOpts) {
     if (!r.test && lv) { try { watch.update(runStats(lv, verifyRun(r.stage, report))); } catch { /* 알림만 못 함 */ } }
     $('tip').classList.add('hidden');
     hud();
-    finishing = (async () => {
+    const sending = (async () => {
       let res: FinishResult | null = null;
       try { res = await api.finish(report); } catch { res = null; }
       if (res && !res.test) {
@@ -466,7 +466,8 @@ export function startApp(opts: AppOpts) {
       if (r.league) void refreshLeague();
       if (G === st && (phase as Phase) === 'result') renderResult(st, r, res, false);
       if ((phase as Phase) === 'home') renderHome();
-    })().finally(() => { finishing = null; });
+    })().finally(() => { if (finishing === sending) finishing = null; }); // 느린 앞 판이 뒤 판의 표시를 지우지 않게
+    finishing = sending;
     // 연출: 마지막 구덩이가 닫힌 뒤 솜털 폭죽
     later(0.45, () => {
       sfx('blsClear'); vibe([30, 40, 30, 40, 80]);

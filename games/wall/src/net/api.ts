@@ -28,7 +28,8 @@ export interface Api {
    * 판 · 방 알림 듣기 (Realtime broadcast `wall-game:<id>`): 상대가 수를 두거나 방에 들어오면 ping 이 와서 바로 다시 읽는다.
    * 폴링은 그대로 두고 (놓친 알림 대비) 이것은 빠르게 하는 용도만. 돌려준 함수로 끊는다. 테스트 모드는 아무 일도 안 한다.
    */
-  listen(id: string, onPing: () => void, onReady?: () => void): () => void;
+  /** onReady = 채널이 이어졌다 (다시 이어질 때마다) · onDown = 끊겼다 (그동안은 폴링을 예전 간격으로 돌린다) */
+  listen(id: string, onPing: () => void, onReady?: () => void, onDown?: () => void): () => void;
   /** 듣고 있는 판에 '바뀌었어요' 알리기 (보내기가 끝나면 풀린다 — 채널을 끊기 전에 기다릴 때) */
   ping(id: string): Promise<void>;
   /** 오늘의 미션 + 내 진행 (mission_today('wall'), 20261207085547_puzzle_missions_cleanup.sql) */
@@ -52,7 +53,7 @@ export function createSupabaseApi(sb: SupabaseClient, me: string): Api {
   return {
     local: false,
     me,
-    listen(id, onPing, onReady) {
+    listen(id, onPing, onReady, onDown) {
       // supabase-js 는 같은 이름의 채널이 남아 있으면 그것을 돌려준다. 대기실 → 판처럼 같은 id 로 바로 다시 들으면
       // 나가는 중인 채널에 subscribe 해서 아무것도 안 온다 (시아대전 channel.ts 와 같은 문제) — 앞의 나가기를 기다리고 남은 것을 치운 뒤 만든다
       const name = `wall-game:${id}`;
@@ -65,6 +66,7 @@ export function createSupabaseApi(sb: SupabaseClient, me: string): Api {
         ch = sb.channel(name, { config: { broadcast: { self: false, ack: false } } });
         ch.on('broadcast', { event: 'ping' }, () => onPing()).subscribe((status) => {
           if (status === 'SUBSCRIBED') onReady?.();
+          else onDown?.();
         });
         channels.set(id, ch);
       })();

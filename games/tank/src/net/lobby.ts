@@ -57,6 +57,9 @@ export class LobbySession {
   private known = new Set<string>();
   /** 이 대기실의 최대 인원 (들어갈 때 서버 설정을 읽는다) */
   max = LOBBY_MAX;
+  /** 게임이 화면에 떠 있나 (화면 쪽이 정한다) — 그동안은 8초마다 방 목록을 다시 읽지 않는다 */
+  busy: () => boolean = () => false;
+  private onShow: (() => void) | null = null;
 
   constructor(
     readonly backend: Backend,
@@ -100,9 +103,11 @@ export class LobbySession {
 
   /** 들어가서 정원(운영 설정, 기본 30명)을 확인한다 (사람은 계정 ID로 구분하므로 이름 중복은 없다) */
   async enter() {
-    this.max = await this.backend.getLobbyMax().catch(() => LOBBY_MAX);
-    await this.ch.join(this.meta);
-    // 다른 사람 정보가 도착할 시간을 잠깐 준다
+    // 정원 설정 읽기와 채널 입장은 함께 (예전엔 차례로)
+    const [max] = await Promise.all([this.backend.getLobbyMax().catch(() => LOBBY_MAX), this.ch.join(this.meta)]);
+    this.max = max;
+    // 다른 사람 정보가 도착할 시간을 잠깐 준다. 그 사이 방 목록을 미리 읽어 둔다 (읽기만 — 정원이 차면 버린다)
+    const first = this.backend.listRooms(this.code).catch(() => null);
     await new Promise((r) => setTimeout(r, 900));
     const idx = this.members.findIndex((m) => m.key === this.me.id);
     if (idx >= this.max) {
@@ -111,8 +116,25 @@ export class LobbySession {
     }
     this.system(`대기실에 들어왔어요 (${this.code === 'main' ? '기본 대기실' : this.code})`);
     this.unwatch = this.backend.watchRooms(this.code, () => this.refetchSoon());
-    this.poll = setInterval(() => this.refetch(), 8000);
-    await this.refetch();
+    // 가려진 탭 · 게임 중에는 8초마다 읽지 않는다 (방이 바뀌면 watchRooms 가 알려 준다. 게임이 끝나면 화면 쪽이 refetch 를 부른다)
+    const hidden = () => typeof document !== 'undefined' && document.hidden;
+    this.poll = setInterval(() => {
+      if (!hidden() && !this.busy()) void this.refetch();
+    }, 8000);
+    if (typeof document !== 'undefined') {
+      // 가려졌다 돌아오면 한 번 바로 읽는다
+      this.onShow = () => {
+        if (!hidden() && !this.busy()) void this.refetch();
+      };
+      document.addEventListener('visibilitychange', this.onShow);
+    }
+    const rooms = await first;
+    if (rooms) {
+      this.rooms = rooms;
+      this.emit();
+      // 오래 비어 있는 방 정리는 화면을 붙잡지 않고 뒤에서 (지워지면 watchRooms 가 목록을 다시 읽게 한다)
+      this.sweep();
+    } else await this.refetch();
   }
 
   private refetchSoon() {
@@ -122,12 +144,20 @@ export class LobbySession {
 
   private lastSweep = 0;
 
+  /** 오래 비어 있는 방은 가끔 (30초에 한 번) 서버에서 정리한다 — 기다리지 않는다 */
+  private sweep() {
+    if (Date.now() - this.lastSweep <= 30_000) return;
+    this.lastSweep = Date.now();
+    void this.backend.sweepRooms(this.code).catch(() => undefined);
+  }
+
+  /** 화면을 다시 그리게 알린다 (랭킹이 늦게 도착했을 때 등) */
+  repaint() {
+    this.emit();
+  }
+
   async refetch() {
-    // 오래 비어 있는 방은 가끔 서버에서 정리한다
-    if (Date.now() - this.lastSweep > 30_000) {
-      this.lastSweep = Date.now();
-      await this.backend.sweepRooms(this.code).catch(() => undefined);
-    }
+    this.sweep();
     try {
       this.rooms = await this.backend.listRooms(this.code);
       this.emit();
@@ -199,6 +229,8 @@ export class LobbySession {
     await this.leaveRoom();
     this.unwatch?.();
     if (this.poll) clearInterval(this.poll);
+    if (this.onShow) document.removeEventListener('visibilitychange', this.onShow);
+    this.onShow = null;
     this.listeners.clear();
     await this.ch.leave();
   }

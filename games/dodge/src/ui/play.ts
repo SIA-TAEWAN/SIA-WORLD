@@ -126,7 +126,7 @@ export class MatchView {
     $('pauseBtn').setAttribute('aria-label', o.mode === 'solo' ? '멈춤' : '항복');
     $('emotes').classList.toggle('hidden', o.mode === 'solo');
     this.buildHud();
-    const onResize = () => this.scene.resize();
+    const onResize = () => { this.scene.resize(); this.kick(); };
     window.addEventListener('resize', onResize);
     this.offs.push(() => window.removeEventListener('resize', onResize));
     const onKey = (e: KeyboardEvent) => {
@@ -153,6 +153,7 @@ export class MatchView {
     const vis = () => {
       if (document.hidden) { if (!this.hiddenAt) this.hiddenAt = performance.now(); } else this.backFromHidden();
       if ((document.hidden || upright()) && o.mode === 'solo' && !this.paused) this.pause(true);
+      if (!document.hidden) this.kick(); // 멈춘 채 쉬던 화면: 돌아오면 한 장 다시 그린다
     };
     document.addEventListener('visibilitychange', vis);
     window.addEventListener('resize', vis);
@@ -293,7 +294,8 @@ export class MatchView {
 
   private loop(t: number) {
     if (this.ended) return;
-    this.raf = requestAnimationFrame((n) => this.loop(n));
+    // 혼자 하는 판을 멈췄으면 이번 한 장만 그리고 쉰다 (계속 · 화면 크기 변화 · 탭으로 돌아올 때 kick() 이 다시 돌린다). 대전은 멈춤이 없다
+    this.raf = this.paused && this.o.mode === 'solo' ? 0 : requestAnimationFrame((n) => this.loop(n));
     if (this.hiddenAt && !document.hidden && this.backFromHidden()) return;
     let dt = t - this.last;
     this.last = t;
@@ -316,6 +318,13 @@ export class MatchView {
     }
     this.drawScene();
     this.paintHud();
+  }
+
+  /** 쉬고 있던 그리기를 다시 돌린다 (멈춘 동안은 한 장 더 그리고 다시 쉰다) */
+  private kick() {
+    if (this.ended || this.raf) return;
+    this.last = performance.now();
+    this.raf = requestAnimationFrame((n) => this.loop(n));
   }
 
   /** 화면이 다시 보일 때: 대전에서 30초 넘게 비웠으면 내가 진 것 (상대는 'left' 로 이긴다). 끝냈으면 true */
@@ -524,6 +533,7 @@ export class MatchView {
       $('pQuit').onclick = () => this.end(-1, 'quit');
     }
     this.last = performance.now();
+    this.kick();
   }
 
   private askQuit() {

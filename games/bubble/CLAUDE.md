@@ -71,6 +71,7 @@ Latest definitions:
 - `PlayScene` measures frame time itself (`performance.now()`); Phaser's smoothed delta made slow devices play in slow motion.
 - A sent chunk is pinned (same content on every retry of that seq). `stale seq` with server seq = ours + 1 counts as delivered; other 4xx = `dead`.
 - iPhone Safari: `#game` is `position:fixed; height:100dvh`, and `game.scale.refresh()` runs on resize / rotate, again after 150 and 600 ms.
+- Solo only: the Phaser loop sleeps behind the pause popup and the solo result (`restLoop` / `wakeLoop` in `main.ts`); `enterPlay` and `toTitleScene` wake it. Anything new that changes scenes or needs the canvas to redraw must call `wakeLoop()` first. Duo never sleeps (the host keeps stepping).
 - `enterLandscape()` must be called synchronously in the tap that starts a run (`#go`, 다시 하기).
 - Realtime presence is rate-limited by the server. Never call `track` in a loop or per frame; go through `TrackPacer` (`DUO.md`).
 - Do not change how duo messages travel without a test on two real phones (`DUO.md`).

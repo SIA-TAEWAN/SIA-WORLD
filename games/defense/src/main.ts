@@ -246,10 +246,15 @@ async function start() {
       return true;
     };
     // 다른 기기에서 열었으면 화면이 다시 보일 때 반영한다. 못 읽었으면(null) 가진 목록을 그대로 둔다
+    // 앱을 오가며 화면이 보일 때마다 묻지 않게: 마지막으로 물은 지 30초가 안 됐거나 판을 하는 중이면 건너뛴다 (판이 끝난 뒤 다시 보일 때 묻는다)
+    let askedAt = Date.now();
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
+      if (Date.now() - askedAt < 30_000 || app.querySelector('.screen.game')) return;
+      askedAt = Date.now();
       // 처음 읽기가 끝나기 전에는 그쪽이 읽는다 (늦게 온 처음 답이 새 목록을 덮지 않게)
       void ownedJob.then(() => loadOwnedCharacters(true)).then((list) => {
+        askedAt = Date.now();
         if (list) applyOwned(list);
       });
       void loadProgress();
@@ -267,6 +272,10 @@ async function start() {
   if (api) loadMissions();
   // 접속 인원 채널(defense-lobby): 정원(최대 30명)을 확인한다. 게임을 하는 동안에도 채널에 남아 있는다 (시아서바이벌과 같은 방식)
   // 채널 연결이 안 되면 인원 확인 없이 들어간다. 테스트 모드에서는 ?lobbymax=2 처럼 정원을 줄여 볼 수 있다
+  // 채널에 들어가 정원을 보는 동안(서버 시각 왕복 + 구독 + 길어야 0.9초) 프로필(읽기만 하는 요청) · 연 캐릭터 목록을 같이 받아 둔다.
+  // 못 보낸 결과 올리기는 정원 확인 뒤에 한다. 관리자 계정은 defense_profile 이 시험용 코인을 맞추므로(쓰기) 전처럼 확인 뒤에 읽는다
+  const earlyProfile = api && !user.isAdmin ? api.loadProfile() : null;
+  earlyProfile?.catch(() => {}); // 정원이 차서 그만둘 때 처리 안 된 실패로 남지 않게
   if (api) {
     const testMax = LOCAL_MODE ? Number(new URLSearchParams(location.search).get('lobbymax')) : 0;
     try {
@@ -293,7 +302,9 @@ async function start() {
     // 느린 망에서 오래 걸리면 RESEND_WAIT_MS 만 기다리고 화면을 연다 (올리기는 뒤에서 계속하고, 끝나면 resendPending 처럼 알린다)
     const job = resendOnce(api);
     const sent = await Promise.race([job, wait(RESEND_WAIT_MS).then(() => -1)]);
-    setProfile(await api.loadProfile());
+    // 올린 판이 없으면 미리 읽어 둔 프로필이 그대로 맞다. 올렸으면(또는 미리 읽지 못했으면) 그 뒤의 프로필을 새로 읽는다
+    const early = sent === 0 && earlyProfile ? await earlyProfile.catch(() => null) : null;
+    setProfile(early ?? (await api.loadProfile()));
     if (sent > 0) toast(`지난번에 올리지 못한 결과 ${sent}판을 올렸어요`, 3200);
     else if (sent < 0) {
       void job.then(async (n) => {

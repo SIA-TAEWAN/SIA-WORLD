@@ -117,6 +117,8 @@ export async function preloadTeams(ids: string[]): Promise<void> {
     const d = playerDef(id);
     if (d.art === 'zodiac') { urls.push(sideUrl(id), faceUrl(id)); } else urls.push(yokaiUrl(d.img!), capUrl(id), actUrl(id), walkUrl(id));
   }
+  // 요괴 필살슛 꼬리 시트(490 KB)는 요괴가 뛰는 경기에만
+  if (ids.some((id) => playerDef(id).art !== 'zodiac')) urls.push(artUrl('shotfx2'));
   await Promise.all(urls.map(loadImg));
 }
 
@@ -172,7 +174,8 @@ export class Scene {
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
     this.pfx.load(PFX);
-    for (const n of ['ball', 'shotfx', 'shotfx2', 'cutin', 'hitfx', 'spfx']) void loadImg(artUrl(n));
+    // shotfx2(요괴 꼬리)는 preloadTeams 가 요괴 있는 경기에만 부른다
+    for (const n of ['ball', 'shotfx', 'cutin', 'hitfx', 'spfx']) void loadImg(artUrl(n));
   }
 
   resize() {
@@ -850,6 +853,8 @@ export class Scene {
     }
     // 요괴 필살은 요괴 꼬리 시트에서 (못 불렀으면 예전처럼 공용 도깨비불 칸)
     const im2 = img(artUrl('shotfx2'));
+    // 아직 안 불렀는데 요괴 필살이 나오면 지금 부른다 (오기 전까지는 공용 도깨비불 칸)
+    if (!im2 && SHOT_FX2_OF.has(name)) void loadImg(artUrl('shotfx2'));
     const i2 = im2 ? SHOT_FX2_OF.get(name) : undefined;
     const sheet = i2 !== undefined && im2 ? im2 : im;
     const idx = i2 ?? SHOT_FX_OF.get(name) ?? SHOT_FX.yokai;

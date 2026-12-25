@@ -5,6 +5,8 @@ import { LOBBY_MAX } from './lobby';
 
 /** tank-finish 한 번 기다리는 시간 */
 const FN_TIMEOUT_MS = 20_000;
+/** RPC · 표 읽기를 기다리는 최대 시간 */
+const RPC_TIMEOUT_MS = 10_000;
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : Number(v) || 0);
 
 class SupaChannel<M> implements Channel<M> {
@@ -87,8 +89,12 @@ const nameOf = (r: RankRowDb) => r.nickname ?? r.legacy_id ?? '?';
 /** sb: HAPPY WORLD 공통 클라이언트 (로그인 세션을 그대로 쓴다. 서버는 auth.uid()로 본인을 확인) */
 export function createSupabaseBackend(sb: SupabaseClient): Backend {
 
+  /** RPC · 표 읽기가 답하지 않을 때 화면이 끝없이 기다리지 않게 — 넘으면 통신 실패처럼 던진다 (다른 게임과 같은 10초) */
+  const timed = <T>(p: PromiseLike<T>): Promise<T> =>
+    Promise.race([Promise.resolve(p), new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), RPC_TIMEOUT_MS))]);
+
   const rpc = async <T>(fn: string, args: Record<string, unknown>): Promise<T> => {
-    const { data, error } = await sb.rpc(fn, args);
+    const { data, error } = await timed(sb.rpc(fn, args));
     if (error) throw new Error(error.message);
     return data as T;
   };
@@ -130,7 +136,7 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
     kind: 'supabase',
     channel: <M>(name: string, key: string) => new SupaChannel<M>(sb, name, key),
     async listRooms(lobby) {
-      const { data, error } = await sb.from('rooms').select('*').eq('lobby', lobby).order('created_at');
+      const { data, error } = await timed(sb.from('rooms').select('*').eq('lobby', lobby).order('created_at'));
       if (error) throw new Error(error.message);
       return (data ?? []) as Room[];
     },
@@ -152,12 +158,14 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
     startGame: (id, host, seed) => rpc<Room>('start_game', { p_id: id, p_host: host, p_seed: seed }),
     endGame: (id, gameNo, present, winner) => rpc<void>('end_game', { p_id: id, p_game_no: gameNo, p_present: present, p_winner: winner ?? null }),
     async getRanking(): Promise<RankEntry[]> {
-      const { data, error } = await sb
-        .from('tank_points_ranking') // 관리자 뺀 뷰 (20261210133708_ranking_no_admin.sql)
-        .select('user_id,legacy_id,points,wins,losses,nickname')
-        .order('wins', { ascending: false })
-        .order('losses', { ascending: true })
-        .limit(1000);
+      const { data, error } = await timed(
+        sb
+          .from('tank_points_ranking') // 관리자 뺀 뷰 (20261210133708_ranking_no_admin.sql)
+          .select('user_id,legacy_id,points,wins,losses,nickname')
+          .order('wins', { ascending: false })
+          .order('losses', { ascending: true })
+          .limit(1000),
+      );
       if (error) throw new Error(error.message);
       return ((data ?? []) as unknown as (RankRowDb & { points: number; wins: number; losses: number })[]).map((r) => ({
         key: keyOf(r),
@@ -168,13 +176,13 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
       }));
     },
     async getLobbyMax() {
-      const { data } = await sb.from('app_settings').select('value').eq('key', 'tank_lobby_max').maybeSingle();
+      const { data } = await timed(sb.from('app_settings').select('value').eq('key', 'tank_lobby_max').maybeSingle());
       const n = Number((data as { value: unknown } | null)?.value);
       return Number.isFinite(n) && n >= 2 ? n : LOBBY_MAX;
     },
     setLobbyMax: (n) => rpc<number>('set_app_setting', { p_key: 'tank_lobby_max', p_value: Math.round(n) }),
     async getPoints(userId) {
-      const { data, error } = await sb.from('player_points').select('points').eq('user_id', userId).maybeSingle();
+      const { data, error } = await timed(sb.from('player_points').select('points').eq('user_id', userId).maybeSingle());
       if (error) throw new Error(error.message);
       return (data as { points: number } | null)?.points ?? 1000;
     },
@@ -210,11 +218,13 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
       };
     },
     async getTargetRanking(): Promise<TargetEntry[]> {
-      const { data, error } = await sb
-        .from('tank_target_ranking') // 관리자 뺀 뷰
-        .select('user_id,legacy_id,best,nickname')
-        .order('best', { ascending: false })
-        .limit(1000);
+      const { data, error } = await timed(
+        sb
+          .from('tank_target_ranking') // 관리자 뺀 뷰
+          .select('user_id,legacy_id,best,nickname')
+          .order('best', { ascending: false })
+          .limit(1000),
+      );
       if (error) throw new Error(error.message);
       return ((data ?? []) as unknown as (RankRowDb & { best: number })[]).map((r) => ({ key: keyOf(r), name: nameOf(r), best: r.best }));
     },

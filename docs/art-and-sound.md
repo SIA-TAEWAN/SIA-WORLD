@@ -36,7 +36,7 @@ Looks only, no SQL.
 ## Sound effects — `shared/sound.js`
 
 - All effects are made in code (ZzFX style); the list of names is the `SOUNDS` table in `shared/sound.js`. Mood: short, bouncy, bright. No sound before the first touch; a minimum gap per name; at most 6 at once.
-- A file `shared/sounds/<name>.mp3|ogg` replaces the code sound when it exists (the folder is created by the first pick; the E2E test allows these probes to 404).
+- A file `shared/sounds/<name>.mp3|ogg` replaces the code sound when it exists (the folder is created by the first pick). Only names listed in `FILE_SOUNDS` in `shared/sound.js` are looked up — add the name there after a pick (the set is empty today, so no game asks for a file that is not there).
 - Freesound workflow:
   - `node scripts/sound-find.mjs [names…]` searches Freesound (CC0, short, by rating) with the words in `scripts/sound-search.json` and downloads preview MP3 candidates to `shared/sounds/_candidates/` (git-ignored; `index.html` there compares them with the current code sound).
   - `node scripts/sound-pick.mjs <name> <n|off>` copies one in (trimming leading silence with ffmpeg if present) and records it in `shared/sounds/CREDITS.md`.

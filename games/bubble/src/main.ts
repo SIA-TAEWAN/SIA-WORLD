@@ -356,9 +356,34 @@ function lockedInfo(id: string, done: () => void) {
   });
 }
 
+// ---------------- Phaser 루프 재우기 (혼자 하는 판) ----------------
+/**
+ * 혼자 하는 판의 멈춤 창 · 결과 창 동안은 Phaser 루프를 재운다 (가려진 판을 60fps 로 다시 그리지 않게).
+ * 둘이 하기는 재우지 않는다 — 방장이 판을 계속 돌려야 한다. 깨우기는 계속하기 · 타이틀로 · 새 판 (wakeLoop)
+ */
+let resting = false, restQueued = false;
+function restLoop() {
+  if (!game) return;
+  resting = true;
+  if (restQueued) return;
+  restQueued = true;
+  // 멈춘 모습(어둡게 덮은 판) 한 장을 그린 뒤에 재운다
+  game.events.once(Phaser.Core.Events.POST_RENDER, () => { restQueued = false; if (resting) game.loop.sleep(); });
+}
+function wakeLoop() {
+  resting = false;
+  if (!game || game.loop.running) return;
+  play()?.skipTime(); // 잔 시간이 판 시간으로 들어가지 않게
+  game.loop.resetDelta();
+  game.loop.wake();
+}
+// 재운 채 탭으로 돌아오면 한 장만 다시 그린다 (휴대폰이 백그라운드에서 그림을 비웠다 되살린 뒤 빈 화면으로 남지 않게)
+document.addEventListener('visibilitychange', () => { if (!document.hidden && resting && game && !game.loop.running) { wakeLoop(); restLoop(); } });
+
 // ---------------- 판 ----------------
 function toTitleScene() {
   if (!game) return;
+  wakeLoop();
   const p = play();
   if (p) p.run = null;
   if (game.scene.isActive('play')) game.scene.stop('play');
@@ -494,6 +519,7 @@ function enterPlay() {
       },
     });
   };
+  wakeLoop(); // 결과 창에서 재워 둔 루프 (장면을 다시 만들려면 돌아야 한다)
   if (game.scene.isActive('title')) game.scene.stop('title');
   // 장면이 만들어진 뒤 begin (start 가 바로 만들 수도 있어서 먼저 듣는다)
   const sc = play()!;
@@ -573,6 +599,7 @@ function pause(on: boolean) {
   input.enabled = !on;
   input.clear();
   play()?.setPaused(on);
+  if (on) restLoop(); else wakeLoop();
   if (!on) { closePop(); return; }
   sfx('click');
   popup(`
@@ -855,6 +882,8 @@ function countUp(el: HTMLElement | null, to: number, ms = 900) {
 
 function showResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: Promise<void>) {
   const cur = current!;
+  restLoop(); // 혼자 하는 판의 결과 창: 뒤의 판은 더 그리지 않는다
+
   const p = s.players[0];
   const head = kind === 'ending' ? '🎉 엔딩!' : kind === 'quit' ? '판을 마쳤어요' : '게임 오버';
   const cleared = s.regionsCleared;
@@ -1096,7 +1125,7 @@ async function bootGame(): Promise<void> {
     render: { antialias: true, roundPixels: false },
     scene: [BootScene, TitleScene, PlayScene],
   });
-  guardGl(game); // 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
+  guardGl(game, { onRestored: () => setTimeout(() => { try { if (!game.loop.running) game.loop.tick(); } catch { /* 이미 치운 화면 */ } }, 0) }); // 그리기가 자는 동안(멈춤 창) 되살아난 그림은 한 장 다시 그린다 · 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
   await new Promise<void>((r) => game.events.once('bubble-ready', () => r()));
 }
 
@@ -1109,6 +1138,7 @@ async function start() {
   const booted = bootGame();
   let channel: ChannelFactory;
   let who: { id: string; name: string };
+  let early: Promise<{ a: BubbleApi; st: BubbleInfo; owned: string[] | null }> | null = null;
   try {
     if (LOCAL_MODE) {
       api = createLocalApi({ coins: LOCAL_COINS, locked: LOCAL_LOCKED, seed: LOCAL_SEED });
@@ -1119,6 +1149,13 @@ async function start() {
       const auth = await loadAuth();
       me = await auth.requireLogin();
       auth.onSignedOut(() => location.replace(auth.loginUrl()));
+      // 진행 · 산 캐릭터는 접속 인원 채널에 들어가는 동안(구독 + 0.9초 기다림) 같이 받아 둔다 (읽기만 하는 요청이라 정원이 차서 못 들어가도 괜찮다)
+      const sbInfo = worldSupabaseInfo();
+      early = sbInfo.then(({ sb }) => {
+        const a = createSupabaseApi(sb);
+        return Promise.all([a.state(), loadOwnedCharacters(true)]).then(([st, owned]) => ({ a, st, owned }));
+      });
+      early.catch(() => {}); // 정원이 차서 그만둘 때 처리 안 된 실패로 남지 않게
       const lobby = await enterLobby(me);
       if (lobby?.full) {
         void lobby.leave();
@@ -1126,14 +1163,13 @@ async function start() {
         stopBoot(booted);
         return;
       }
-      const { sb, url, key } = await worldSupabaseInfo();
-      api = createSupabaseApi(sb);
+      const { sb, url, key } = await sbInfo;
       setupDiag({ local: false, sb, url, key });
       who = { id: me.userId, name: me.nickname };
       channel = (name, key) => new SupaChannel(sb, name, key);
     }
-    // 서로 기다릴 일이 없는 두 요청은 동시에
-    const [st, owned] = await Promise.all([api.state(), api.local ? Promise.resolve(null) : loadOwnedCharacters(true)]);
+    let st: BubbleInfo, owned: string[] | null;
+    if (early) { const e = await early; api = e.a; st = e.st; owned = e.owned; } else { st = await api.state(); owned = null; }
     info = st;
     // 언제나 1지역부터 (2026-12-02). &region= 은 테스트 모드에서만
     region = LOCAL_MODE ? Math.min(LOCAL_REGION ?? 1, info.unlockedRegion) : 1;

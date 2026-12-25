@@ -172,9 +172,28 @@ export function catArt(color: ColorId, art: PatternArt, pattern: string | null =
   return p;
 }
 
-/** 한 색(무늬)의 모든 자세를 미리 만들어 둔다 (자세를 바꿀 때 깜빡이지 않게) */
+/** 방이 열리자마자 쓰는 자세: 앉기 + 걷기 8칸 (지금 자세는 CatActor 가 스스로 부른다) */
+const FIRST_ART: readonly ArtName[] = ['sit', ...WALK_CYCLE.map((p) => POSE_IMAGE[p])];
+/** 나머지 자세를 한 장씩 만드는 줄 (고양이 여러 마리가 한 줄을 같이 쓴다) */
+let restQueue: Promise<void> = Promise.resolve();
+/**
+ * 한 색(무늬)의 모든 자세를 미리 만들어 둔다 (자세를 바꿀 때 깜빡이지 않게).
+ * 31자세를 한꺼번에 만들면 (4마리면 124장: 픽셀 읽기 · 털 색 바꾸기 · PNG 만들기가 모두 메인 스레드) 방이 열릴 때 화면이 멈춰서,
+ * 바로 쓰는 자세만 먼저 만들고 나머지는 한 장씩 사이를 두고 만든다. 그 전에 필요해진 자세는 catArt 를 부른 쪽이 먼저 만든다 (같은 캐시).
+ */
 export async function preloadColor(color: ColorId, pattern: string | null = null, scale = 1): Promise<void> {
-  await Promise.all((Object.keys(POSE_ART) as ArtName[]).map((a) => catArt(color, a, pattern, scale).catch(() => '')));
+  await Promise.all(FIRST_ART.map((a) => catArt(color, a, pattern, scale).catch(() => '')));
+  const rest = (Object.keys(POSE_ART) as ArtName[]).filter((a) => !FIRST_ART.includes(a));
+  const job = restQueue.then(async () => {
+    for (const a of rest) {
+      // 그 사이 방 배율이 바뀌었으면 (옛 배율 그림은 setArtScale 이 버렸다) 그만 — 새 배율로 다시 부른다
+      if (scale !== 1 && scale !== artScale) return;
+      await catArt(color, a, pattern, scale).catch(() => '');
+      await new Promise<void>((r) => setTimeout(r, 0));
+    }
+  });
+  restQueue = job;
+  await job;
 }
 /** 방에서 쓰는 배율 (setArtScale) */
 export const roomArtScale = () => artScale;

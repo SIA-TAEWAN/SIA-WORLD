@@ -28,6 +28,8 @@ export interface LobbyNet {
   channel<M>(name: string, key: string): Channel<M>;
   /** 지금 서버 시각 (ms). 못 물어보면 기기 시각 */
   now(): Promise<number>;
+  /** 서버가 '전체 목록 먼저, 내 정보는 그 뒤' 순서로 보내는 채널인가 (Supabase Realtime) — 그러면 내 정보가 보이는 순간 정원을 판정할 수 있다 */
+  serverOrdered?: boolean;
 }
 
 /**
@@ -90,7 +92,23 @@ export class DefenseLobby {
   async enter(): Promise<void> {
     await this.join();
     if (this.status !== 'ok' || !this.ch) return;
-    await new Promise((r) => setTimeout(r, SETTLE_MS));
+    // 먼저 와 있던 사람들의 정보가 도착할 때까지 기다린다 (길어야 SETTLE_MS).
+    // 서버는 들어올 때 그때까지의 전체 목록을 먼저 보내고, 내 정보는 그 뒤에 반영된다 → 내 정보가 목록에 보이면
+    // 먼저 와 있던 사람들은 이미 다 들어와 있으니 바로 판정한다 (shared/presence.js 와 같은 방식). 보이지 않으면 예전처럼 0.9초 뒤에
+    await new Promise<void>((r) => {
+      // (테스트 모드의 채널은 내 정보가 처음부터 목록에 있어 이 판정을 쓸 수 없다 → serverOrdered 일 때만)
+      const mine = () => !!this.net.serverOrdered && this.members.some((m) => m.key === this.me.id && m.meta?.seen === this.meta.seen);
+      const finish = () => {
+        clearTimeout(t);
+        off();
+        r();
+      };
+      const t = setTimeout(finish, SETTLE_MS);
+      const off = this.onChange(() => {
+        if (mine()) finish();
+      });
+      if (mine()) finish();
+    });
     if (lobbyPlace(this.members, this.me.id) >= this.max) {
       const ch = this.ch;
       this.ch = null;

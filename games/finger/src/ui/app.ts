@@ -276,12 +276,13 @@ function soundButton(root: HTMLElement) {
 }
 
 /** 처음 한 번: 기록을 불러오고, 못 보낸 결과가 있으면 다시 보낸다 */
-export async function boot(a: FingerApi, user: WorldUser | null) {
+/** early: 접속 인원 확인과 동시에 미리 받기 시작한 기록 (main.ts). 없거나 null 이면 여기서 받는다 */
+export async function boot(a: FingerApi, user: WorldUser | null, early?: Promise<FingerProfile | null>) {
   api = a;
   me = user;
   // 🎯 오늘의 미션: 메인 카드 값 (못 받으면 카드를 숨긴다). 개발용 ?all=1 은 기록하지 않으므로 받지 않는다
   if (!DEV_ALL) setMissionFetcher(() => api.missions());
-  profile = await api.loadProfile();
+  profile = (await early) ?? (await api.loadProfile());
   lastParty = loadParty(userKey());
   watchOwned();
   if (DEV_ALL) {
@@ -307,9 +308,14 @@ export async function boot(a: FingerApi, user: WorldUser | null) {
  */
 function watchOwned() {
   if (LOCAL_MODE) return;
+  /** 마지막으로 물은 때 (ms) — 앱을 오가며 화면이 보일 때마다 묻지 않게, 30초 안이면 건너뛴다 (처음 값은 방금 받은 프로필) */
+  let askedAt = Date.now();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
+    if (Date.now() - askedAt < 30_000) return;
+    askedAt = Date.now();
     void loadOwnedCharacters(true).then((list) => {
+      askedAt = Date.now();
       if (!list) return;
       const owned = EXTRA_HERO_IDS.filter((id) => list.includes(id) || profile.owned.includes(id));
       if (owned.length === profile.owned.length) return;
@@ -1026,12 +1032,18 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
   /** 엽전이 날아오는 동안에는 숫자를 잠깐 붙잡아 둔다 (닿을 때 오르게). 닿지 못해도 이 시각이 지나면 맞춘다 */
   let coinHold = 0;
   const calm = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  /** 알약에 적어 둔 웨이브 (바뀔 때만 다시 쓴다) */
+  let hudWave = -1;
   /** 웨이브(층) · 턴 알약 — 판 그림이 뜨기 전에도 빈 알약이 보이지 않게 처음 값을 바로 채운다 */
   const paintHud = (s: RunState) => {
-    if (tower) {
-      const tf = towerFloor(s.wave + 1);
-      waveEl.textContent = `${s.wave + 1}층${tf.boss ? ' · 보스' : tf.chief ? ' · 작은 대장' : ''} · ${REGION_NAMES[tf.region - 1]}`;
-    } else waveEl.textContent = `웨이브 ${s.wave + 1}/${s.cfg.waves.length}`;
+    // 웨이브(층)가 바뀔 때만 글자를 새로 만든다 (매 프레임 넣으면 스타일 계산 · 공용 brand.js 의 MutationObserver 가 매번 돈다)
+    if (s.wave !== hudWave) {
+      hudWave = s.wave;
+      if (tower) {
+        const tf = towerFloor(s.wave + 1);
+        waveEl.textContent = `${s.wave + 1}층${tf.boss ? ' · 보스' : tf.chief ? ' · 작은 대장' : ''} · ${REGION_NAMES[tf.region - 1]}`;
+      } else waveEl.textContent = `웨이브 ${s.wave + 1}/${s.cfg.waves.length}`;
+    }
     // 별 기준 턴(par)과 판의 상한(maxTurns)은 따로: par 를 넘어도 빨갛게 하지 않고, 상한이 가까울 때만 '남은 턴' 경고 (ui/tips.ts)
     const t = hudTurns(s.turn, tower ? 0 : s.cfg.par, s.cfg.maxTurns);
     if (turnsEl.textContent !== t.text) turnsEl.textContent = t.text;

@@ -175,6 +175,8 @@ function normInfo(d: Record<string, unknown>): DodgeInfo {
 
 interface Pending { run: string; won: boolean; stats: MatchStats }
 const REJECT = ['no run', 'bad ', 'need login', 'game closed', 'too many'];
+/** 서버 요청 하나를 기다리는 가장 긴 시간 */
+const RPC_TIMEOUT_MS = 12_000;
 
 class ServerApi implements DodgeApi {
   readonly local = false;
@@ -183,7 +185,12 @@ class ServerApi implements DodgeApi {
     this.key = `siadodge:pending:${uid}`;
   }
   private async rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
-    const { data, error } = await this.sb.rpc(fn, args);
+    // 답이 오지 않는 요청은 12초에서 끊는다 (통신 실패와 같은 길: 보관 · 다시 보내기 · 알림) — 아니면 버튼 · 결과 창이 끝없이 기다린다
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new ApiError('timeout')), RPC_TIMEOUT_MS); });
+    let res: { data: unknown; error: { message: string } | null };
+    try { res = await Promise.race([Promise.resolve(this.sb.rpc(fn, args)), late]); } finally { clearTimeout(timer); }
+    const { data, error } = res;
     if (error) throw new ApiError(error.message);
     return data as T;
   }

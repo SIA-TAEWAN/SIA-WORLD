@@ -8,8 +8,19 @@ import { missionView, rowText, type MissionRow } from '../../../../supabase/func
 import { MISSIONS } from '../../../../supabase/functions/_shared/hduel/missions.ts';
 import { createMissionStore, ensureMissionsCss, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
 import { ApiError, type Finished, type HduelApi, type Person, type Profile, type Started } from '../net/api';
-import { createBoard, type BoardApi } from '../board/scene';
+import type { BoardApi } from '../board/scene';
 import { ELEM_CSS, ICON, awakenArt, elemIcon, faceOf, tintCss } from '../board/looks';
+
+/**
+ * 전장 그림 (Phaser) 은 처음 화면에 넣지 않고 따로 받는다: 덱 화면이 먼저 뜬다. warmBoard 가 한가할 때 미리 받아 둔다.
+ * 그래서 board/scene.ts 밖에서는 phaser 도, games/idle/src/battle/rig.ts 도 가져오지 않는다 (타입만).
+ */
+const loadScene = (): Promise<typeof import('../board/scene')> => import('../board/scene');
+function warmBoard(): void {
+  const go = (): void => { void loadScene().catch(() => undefined); };
+  const idle = (window as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+  if (idle) idle(go, { timeout: 4000 }); else window.setTimeout(go, 1500);
+}
 
 export interface UiOptions { api: HduelApi; profile: Profile; missions: unknown; sfx(name: string): void; openSound(): void; openRanking(): void; bgm(scene: 'main' | 'boss'): void; needLogin(): void }
 type MissionView = Parameters<typeof missionsHtml>[0];
@@ -232,14 +243,20 @@ export function startUi(o: UiOptions): void {
   }
 
   // ---------- 한 판 ----------
-  const board: BoardApi = createBoard($('stage'), {
+  /** 전장은 첫 판을 시작할 때 만든다 (그 전에는 Phaser 를 받지도 돌리지도 않는다) */
+  let board: BoardApi | null = null;
+  const makeBoard = async (): Promise<BoardApi> => board ??= (await loadScene()).createBoard($('stage'), {
     move: (from, to) => act(['m', from, to]),
     info: (cell) => { const c = match?.sides[0].board[cell]; if (c) showInfo(c.u, c.s); },
     battleEnd: (cmd) => afterBattle(cmd),
     progress: (tick, dealt) => renderBattle(tick, dealt),
     sfx,
   });
-  const show = (id: 'home' | 'match'): void => { $('home').classList.toggle('hidden', id !== 'home'); $('match').classList.toggle('hidden', id !== 'match'); };
+  /** 덱 화면에서는 전장의 그리기를 재운다 (보이지 않는 캔버스를 1초에 60번 그리지 않게) */
+  const show = (id: 'home' | 'match'): void => {
+    $('home').classList.toggle('hidden', id !== 'home'); $('match').classList.toggle('hidden', id !== 'match');
+    if (id === 'match') board?.wake(); else board?.rest();
+  };
   /** brk = 방금 하나 잃었다: 그 하트가 깨진다 */
   const hearts = (n: number, brk = false) => { const lost = K.hearts - Math.max(0, n); return '♥'.repeat(Math.max(0, n)) + (brk && lost > 0 ? '<s class="brk">♥</s>' : '') + `<s>${'♥'.repeat(brk && lost > 0 ? lost - 1 : lost)}</s>`; };
 
@@ -249,18 +266,24 @@ export function startUi(o: UiOptions): void {
     busy = true;
     sfx('enter');
     try {
+      // 전장 그림 모듈이 아직 없으면 (아주 느린 연결) 판을 시작하기 전에 받는다: 못 받으면 서버에 판을 만들지 않고 그만둔다
+      try { await loadScene(); } catch { busy = false; return showToast('연결이 불안정해요. 잠시 뒤에 다시 해 주세요', 2600); }
       if (!(await flush())) throw new Error('network');
       if (opp === 'friend' && !target) { opp = 'normal'; renderHome(); }
       run = await api.start(deck, opp, target?.id);
       match = newMatch(run.seed, deck, run.oppDeck, run.kind, run.level);
-      board.setTower(run.kind === 'tower');
+      const b = await makeBoard();
+      // 이 판의 두 덱 그림만 받는다 (모든 ★: 판 도중에 합쳐서 오른다). 다 받은 뒤에 준비 화면을 연다
+      b.wake();
+      await b.prepare([...deck, ...run.oppDeck], run.kind === 'tower');
+      b.setTower(run.kind === 'tower');
       fighting = false;
       log = [];
       profile.deck = deck.slice();
       show('match');
       o.bgm('boss');
       renderPrep();
-      board.showPrep(match.sides[0].board);
+      b.showPrep(match.sides[0].board);
     } catch (e) { fail(e); }
     busy = false;
   }
@@ -280,8 +303,8 @@ export function startUi(o: UiOptions): void {
       $<HTMLButtonElement>('cmdBtn').disabled = false;
       $('cmdText').textContent = '응원!';
       renderEffects(pre.setup[0].boost, pre.setup[0].board.filter((c) => c).map((c) => c!.u));
-      board.setSpeed(speed);
-      board.playBattle(pre);
+      board?.setSpeed(speed);
+      board?.playBattle(pre);
       return;
     }
     try { applyInput(m, input); } catch (e) { if (e instanceof RuleError) return; throw e; }
@@ -290,7 +313,7 @@ export function startUi(o: UiOptions): void {
     const fresh = b.map((c, i) => (c && `${c.u}${c.s}` !== before[i] && input[0] !== 'm' ? i : -1)).filter((i) => i >= 0);
     const merged = input[0] === 'm' && b[input[2]] && before[input[2]] && `${b[input[2]]!.u}${b[input[2]]!.s}` !== before[input[1]] && b[input[1]] === null && before[input[2]] !== '';
     if (merged) { sfx('job_up'); fresh.push(input[2] as number); if (b[input[2] as number]!.s >= K.maxStar) awakenShow(b[input[2] as number]!.u); } else if (input[0] === 's' || input[0] === 'p') sfx('kill_pop');
-    board.showPrep(b, fresh);
+    board?.showPrep(b, fresh);
     renderPrep();
     if (m.choice) chooseSummon();
   }
@@ -368,23 +391,26 @@ export function startUi(o: UiOptions): void {
     const pairs = (Object.keys(PAIR) as Elem[]).filter((e) => PAIR[e].every((u) => units.includes(u)));
     $('effects').innerHTML = pairs.map((e) => `<span class="chip on">${elDot(e)} ${PAIR_NOTE[e]}</span>`).join('') + (boost ? `<span class="chip">${BOOST[boost].name}</span>` : '');
   }
+  /** 전투 틱마다 (1초에 20~40번) 불린다: 글자 · 피해 줄은 바뀐 때만 다시 쓴다 (같은 내용으로 그림 5장을 계속 다시 만들지 않게) */
+  let timeShown = ''; let dmgShown = '';
   function renderBattle(tick: number, dealt: number[]): void {
-    const left = Math.max(0, Math.ceil((K.battleTicks - tick) / K.tps));
+    const left = `${Math.max(0, Math.ceil((K.battleTicks - tick) / K.tps))}초`;
     $('timeFill').style.width = `${(tick / K.battleTicks) * 100}%`;
-    $('timeText').textContent = `${left}초`;
+    if (left !== timeShown) { timeShown = left; $('timeText').textContent = left; }
     const b = match?.sides[0].board ?? [];
     const rows = dealt.map((d, i) => ({ d, c: b[i] })).filter((r) => r.c).sort((x, y) => y.d - x.d).slice(0, 5);
     const max = Math.max(1, ...rows.map((r) => r.d));
-    $('dmg').innerHTML = rows.map((r) => `<div class="drow"><img alt="" src="${faceOf(r.c!.u)}" /><div class="pbar"><i style="width:${(r.d / max) * 100}%"></i></div><b>${r.d.toLocaleString('ko-KR')}</b></div>`).join('');
+    const html = rows.map((r) => `<div class="drow"><img alt="" src="${faceOf(r.c!.u)}" /><div class="pbar"><i style="width:${(r.d / max) * 100}%"></i></div><b>${r.d.toLocaleString('ko-KR')}</b></div>`).join('');
+    if (html !== dmgShown) { dmgShown = html; $('dmg').innerHTML = html; }
   }
-  const setSpeed = (n: number): void => { speed = n; board.setSpeed(n); $('speed1').classList.toggle('gold', n === 1); $('speed2').classList.toggle('gold', n === 2); };
+  const setSpeed = (n: number): void => { speed = n; board?.setSpeed(n); $('speed1').classList.toggle('gold', n === 1); $('speed2').classList.toggle('gold', n === 2); };
   $('speed1').addEventListener('click', () => setSpeed(1));
   $('speed2').addEventListener('click', () => setSpeed(2));
-  $('skipBtn').addEventListener('click', () => board.skip());
+  $('skipBtn').addEventListener('click', () => board?.skip());
   setSpeed(2);
 
   $<HTMLImageElement>('cmdIcon').src = ICON.cheer;
-  $('cmdBtn').addEventListener('click', () => { if (board.command()) { $<HTMLButtonElement>('cmdBtn').disabled = true; $('cmdText').textContent = '응원 완료'; } });
+  $('cmdBtn').addEventListener('click', () => { if (board?.command()) { $<HTMLButtonElement>('cmdBtn').disabled = true; $('cmdText').textContent = '응원 완료'; } });
   // 상대의 지난 판을 누르면 크게
   $('oppBar').addEventListener('click', (ev) => {
     const g = (ev.target as HTMLElement).closest<HTMLElement>('.mini9');
@@ -422,13 +448,13 @@ export function startUi(o: UiOptions): void {
       if (match !== m) return;
       if (m.phase === 'over') return void finish();
       if (m.phase === 'boost') return chooseBoost();
-      board.showPrep(m.sides[0].board);
+      board?.showPrep(m.sides[0].board);
       renderPrep();
     }, 1100);
   }
   function chooseBoost(): void {
     const m = match!;
-    board.showPrep(m.sides[0].board);
+    board?.showPrep(m.sides[0].board);
     renderPrep();
     pop(`<h2>강화 고르기</h2>${m.offer!.map((id, i) => `<button type="button" class="opt" data-i="${i}"><img alt="" src="${ICON[BOOST[id].icon] ?? ICON.skill}" /><span><b>${BOOST[id].name}</b><small>${id === 'elem' ? '내 덱의 원소 하나 · ' : ''}${BOOST[id].note}</small></span></button>`).join('')}`, (t) => {
       const b = t.closest<HTMLElement>('.opt');
@@ -524,6 +550,7 @@ export function startUi(o: UiOptions): void {
   }
 
   renderHome();
+  warmBoard();
   if (profile.offer) pickUnit();
   void flush().then(() => renderHome());
 }

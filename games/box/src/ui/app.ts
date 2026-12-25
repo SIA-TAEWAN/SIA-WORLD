@@ -466,7 +466,7 @@ export function startApp(opts: AppOpts) {
     if (!r.test && LEVELS[r.stage - 1]) watch.update(runStats(LEVELS[r.stage - 1], st));
     $('tip').classList.add('hidden');
     hud();
-    finishing = (async () => {
+    const sending = (async () => {
       let res: FinishResult | null = null;
       try { res = await api.finish(report); } catch { res = null; }
       if (res && !res.test) {
@@ -486,7 +486,8 @@ export function startApp(opts: AppOpts) {
       if (r.league) void refreshLeague();
       if (G === st && (phase as Phase) === 'result') renderResult(st, r, res, false);
       if ((phase as Phase) === 'home') renderHome();
-    })().finally(() => { finishing = null; });
+    })().finally(() => { if (finishing === sending) finishing = null; }); // 느린 앞 판이 뒤 판의 표시를 지우지 않게
+    finishing = sending;
     // 연출: 모든 상자에서 정령이 튀어나와 뛰논다
     later(STEP_T + 0.15, () => {
       sfx('boxClear'); vibe([30, 40, 30, 40, 80]);

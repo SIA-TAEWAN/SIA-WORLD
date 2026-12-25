@@ -16,7 +16,7 @@ import type { MissionView } from '../net/api.ts';
 import { createMissionWatch, missionView, rowText, type MissionRow } from '../../../../supabase/functions/_shared/missions.ts';
 import { MISSIONS, runStats } from '../../../../supabase/functions/_shared/traffic/missions.ts';
 import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
-import { drawDizzy, drawFriend, faceImg, preloadFriends } from './art.ts';
+import { drawDizzy, drawFriend, faceImg, onArtLoad, preloadFriends } from './art.ts';
 import { geoOf, LEAD_SIZE, paintStatic, pushPiece, ROAD, VEC, type Geo, type Sprite } from './board.ts';
 import { floorOf, preloadFloor } from './floors.ts';
 import { createFx } from './fx.ts';
@@ -199,6 +199,10 @@ export function startApp(opts: AppOpts) {
   let dpr = 1;
   let g: Geo = { S: 40, R: 36, W: 400, H: 400 };
   let staticCv: HTMLCanvasElement | null = null, staticKey = '', artV = 0;
+  /** 멈춰 있는 화면(멈춤 · 결과 · 실패 창)에서는 판을 매 프레임 그리지 않는다: 다시 그려야 하면 true */
+  let boardDirty = true;
+  /** 메인 그림을 마지막으로 그린 걸음 칸 (바뀔 때만 다시 그린다. -1 = 다시 그리기) · 그때의 테마 판 */
+  let logoKey = -1, drawnTheme = -1;
   const safeBottom = () => $('sab')?.offsetHeight ?? 0;
   function resize() {
     dpr = window.devicePixelRatio || 1;
@@ -215,11 +219,14 @@ export function startApp(opts: AppOpts) {
     const pw = Math.round(g.W * dpr), ph = Math.round(g.H * dpr);
     if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
     staticKey = '';
+    boardDirty = true; logoKey = -1;
     layoutToday();
   }
   addEventListener('resize', resize);
-  const redrawStatic = () => { artV++; };
+  const redrawStatic = () => { artV++; boardDirty = true; logoKey = -1; };
   onThemeArt(redrawStatic);
+  // 친구 그림(대원 시트)이 늦게 도착해도 멈춰 있는 판 · 메인 그림을 한 번 다시 그린다
+  onArtLoad(() => { boardDirty = true; logoKey = -1; });
 
   function ensureStatic() {
     if (!G) return;
@@ -878,7 +885,7 @@ export function startApp(opts: AppOpts) {
         if (!a.hit && a.t >= a.goT) { a.hit = true; onHit(a); }
         if (a.t >= a.goT + HIT_HOLD + a.backT) {
           anims.delete(i);
-          if (phase === 'failing' && ![...anims.values()].some(q => q.kind === 'bump')) later(0.25, showFail);
+          if (phase === 'failing' && !hasAnim('bump')) later(0.25, showFail);
         }
       }
     }
@@ -965,6 +972,12 @@ export function startApp(opts: AppOpts) {
     for (const s of list) s.draw();
   }
 
+  /** 그 종류의 연출이 남아 있는가 (매 프레임 배열을 새로 만들지 않는다) */
+  function hasAnim(kind: Anim['kind']) {
+    for (const a of anims.values()) if (a.kind === kind) return true;
+    return false;
+  }
+
   // ---------- 반복 ----------
   let last = performance.now(), T0 = 0;
   function frame(now: number) {
@@ -978,15 +991,27 @@ export function startApp(opts: AppOpts) {
     }
     if (phase === 'clearing') {
       if (!parade) {
-        if (![...anims.values()].some(a => a.kind === 'exit')) { clearWait += dt; if (clearWait > 0.15) startParade(); }
+        if (!hasAnim('exit')) { clearWait += dt; if (clearWait > 0.15) startParade(); }
       } else if (parade.t > parade.dur + 0.2) showResult();
     }
     if (run?.league && G && phase !== 'home') {
       const t = leagueClock();
       if (t !== clockText) { clockText = t; $('chapterNum').textContent = t; }
     }
-    if (G && phase !== 'home') drawBoard(T0, k, dt);
-    else if (phase === 'home') drawLogo($<HTMLCanvasElement>('logoArt'), T0);
+    if (G && phase !== 'home') {
+      // 멈춤 · 결과 · 실패 창이 떠 있고 움직이는 것이 없으면 마지막 한 장만 그리고 쉰다 (크기 · 그림 · 테마가 바뀌면 다시 한 장)
+      const still = (phase === 'paused' || phase === 'result' || phase === 'failed')
+        && !anims.size && !wobble.size && !shake && !fx.busy() && (!parade || parade.t > parade.dur + 0.2);
+      if (!still || boardDirty || drawnTheme !== themeVersion()) {
+        drawnTheme = themeVersion();
+        drawBoard(T0, k, dt);
+        boardDirty = !still;
+      }
+    } else if (phase === 'home') {
+      // 메인 그림은 걸음이 1/14초마다 바뀐다 → 그때만 다시 그린다 (매 프레임 그리지 않는다)
+      const key = Math.floor(T0 * 14);
+      if (key !== logoKey || drawnTheme !== themeVersion()) { logoKey = key; drawnTheme = themeVersion(); drawLogo($<HTMLCanvasElement>('logoArt'), T0); }
+    }
     requestAnimationFrame(frame);
   }
   renderHome();

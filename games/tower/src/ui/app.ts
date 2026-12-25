@@ -13,7 +13,7 @@ import { Recorder, countEvents, startRun, type RunEnd, type Seen } from '../game
 import { createMissionWatch, missionView, rowText, type MissionRow } from '../../../../supabase/functions/_shared/missions.ts';
 import { MISSIONS, liveStats } from '../../../../supabase/functions/_shared/tower/missions.ts';
 import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
-import { ApiError, type FinishResult, type RunTicket, type TowerApi } from '../net/api';
+import { ApiError, type FinishResult, type RunTicket, type TowerApi, type TowerState } from '../net/api';
 import { DEV_AWAKEN, DEV_COINS, DEV_ENDING, DEV_FLOOR, DEV_GOD, DEV_LEVEL, DEV_ORBS, DEV_RESET, DEV_SHARDS, LOCAL_MODE } from '../net/local';
 import { loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
 import type { GameScene, SceneArt, SceneHooks } from '../scenes/GameScene';
@@ -139,9 +139,10 @@ function misSlot(r: FinishResult | null) {
 }
 
 // ---------- 시작 ----------
-export async function boot(api: TowerApi, user: WorldUser | null) {
+/** first: 들어오며 미리 받아 둔 내 상태 (main.ts — 접속 인원 확인과 함께 읽는다). 없으면 여기서 읽는다 */
+export async function boot(api: TowerApi, user: WorldUser | null, first?: TowerState) {
   if (LOCAL_MODE && DEV_RESET) localStorage.removeItem('siatower:local');
-  const st = await api.state();
+  const st = first ?? (await api.state());
   ctx = { api, user, look: st.look, data: st.data, siaCoins: st.siaCoins, lookPrice: st.lookPrice, sound: null, next: null, finishing: null };
   mis = createMissionStore({
     fetch: () => api.missions(),
@@ -638,6 +639,10 @@ async function startPlay(floor: number | null) {
     canvases: () => [document.getElementById('mini') as HTMLCanvasElement | null, ...Object.values(art.themes)],
     onRestored: () => {
       if (cur) cur.miniKey = '';
+      // 메뉴가 열려 그리기가 자는 동안이면 되살린 그림으로 한 장만 그린다 (안 그러면 메뉴 뒤가 빈 화면으로 남는다)
+      setTimeout(() => {
+        if (cur?.game === game && !game.loop.running) game.loop.tick();
+      }, 0);
     },
   });
   if (LOCAL_MODE) (window as unknown as { __towerGame?: typeof game }).__towerGame = game;
@@ -647,6 +652,8 @@ async function startPlay(floor: number | null) {
     gameWatch = new ResizeObserver(() => {
       game.scale.getParentBounds();
       game.scale.refresh();
+      // 메뉴가 열려 그리기가 자는 동안이면 바뀐 크기로 한 장만 그린다 (그림판 크기가 바뀌면 그림이 지워진다)
+      if (!game.loop.running) game.loop.tick();
     });
     gameWatch.observe(document.getElementById('game')!);
   }
@@ -796,6 +803,8 @@ function leavePlay(to: () => void) {
         }, 0),
       );
     }
+    // 메뉴를 연 채 나가면 그리기가 자고 있다 — Phaser 는 다음 돌리기에서 치우므로 깨워야 치워진다
+    game.loop.wake();
     game.destroy(true);
     cur = null;
   }
@@ -819,6 +828,8 @@ function setPaused(p: boolean) {
   const sc = sceneOf();
   if (sc) sc.paused = p;
   cur.controls.release();
+  // 메뉴를 열며 재운 그리기를 깨운다 (자고 있지 않으면 아무 일도 없다)
+  if (!p) cur.game.loop.wake();
 }
 
 function floorBanner(floor: number) {
@@ -1447,6 +1458,9 @@ let menuOrb: string | null = null;
 function openMenu() {
   if (!cur || cur.paused || cur.ended) return;
   setPaused(true);
+  // 메뉴가 떠 있는 동안은 판이 멈춰 있어 다시 그릴 것이 없다 → Phaser 돌리기를 재운다 (닫을 때 setPaused(false) 가 깨운다).
+  // 마지막에 그린 화면은 그대로 남는다. 화면 크기가 바뀌면 gameWatch 가 한 장만 다시 그린다
+  cur.game.loop.sleep();
   cur.dirty = false;
   const ov = overlay('<div class="card pop menu"></div>');
   const box = ov.querySelector<HTMLElement>('.menu')!;

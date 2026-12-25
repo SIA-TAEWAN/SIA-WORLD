@@ -3,9 +3,18 @@ import { drawFoe, drawHero, drawSlash, zodOf } from './art.ts';
 import { SQ3 } from './geom.ts';
 import { paintTile, theme, type TileKind } from './themes.ts';
 
+/** 잰 캔버스 크기 — 그릴 때마다 clientWidth 를 읽으면 레이아웃 계산을 부른다. 한 번 재 두고 창 크기가 바뀌면 다시 잰다 */
+let sized: { cv: HTMLCanvasElement; W: number; H: number } | null = null;
+if (typeof addEventListener === 'function') addEventListener('resize', () => { sized = null; });
+
 export function drawLogo(cv: HTMLCanvasElement, T = 0.6, stage = 1) {
   const dpr = window.devicePixelRatio || 1;
-  const W = cv.clientWidth || 260, H = cv.clientHeight || 118;
+  if (sized?.cv !== cv) {
+    // 아직 보이지 않아 크기가 0 이면 적어 두지 않는다 (다음에 다시 잰다)
+    const w = cv.clientWidth, h = cv.clientHeight;
+    sized = w && h ? { cv, W: w, H: h } : null;
+  }
+  const W = sized?.W ?? 260, H = sized?.H ?? 118;
   if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const x = cv.getContext('2d')!;
   x.setTransform(dpr, 0, 0, dpr, 0, 0);

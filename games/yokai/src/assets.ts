@@ -87,8 +87,8 @@ export const preload = (urls: (string | null)[]) => urls.forEach(u => img(u));
 const worldRoot = () => new URL('../../', document.baseURI);
 /** pixelfx 효과 그림 (shared/images/pixelfx, 실행 중 주소) */
 export const pfxUrl = (name: string) => new URL(`shared/images/pixelfx/${name}.webp`, worldRoot()).href;
-export const fullUrl = (id: string) => new URL(`shared/images/zodiac/full/${id}.png`, worldRoot()).href;
-export const faceUrl = (id: string) => new URL(`shared/images/zodiac/face/${id}.png`, worldRoot()).href;
+export const fullUrl = (id: string) => new URL(`shared/images/zodiac/full/${id}.webp`, worldRoot()).href;
+export const faceUrl = (id: string) => new URL(`shared/images/zodiac/face/${id}.webp`, worldRoot()).href;
 /** 옆모습 동작 시트 (960×384, 192px 칸 5×2, 오른쪽 보기 — `ui/hero.ts` 의 FRAME) */
 export const sideUrl = (id: string) => new URL(`shared/images/side/${id}.png`, worldRoot()).href;
 /** 지역 배경 r01~r12 (1920×960, 좌우가 이어짐, 아래 약 20% 는 땅 색 띠) */

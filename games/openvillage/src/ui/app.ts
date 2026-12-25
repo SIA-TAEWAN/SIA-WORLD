@@ -120,6 +120,7 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
   map = createMap({
     canvas: $<HTMLCanvasElement>('#map'),
     world: () => snap.world,
+    rev: () => snap,
     me: () => snap.me,
     now: () => api.now(),
     onTap: (x, y) => tapCell(x, y),

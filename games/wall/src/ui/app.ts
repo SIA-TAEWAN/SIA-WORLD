@@ -152,6 +152,11 @@ function wireSegs(root: ParentNode, onChange?: () => void) {
 
 // ---------------- 홈 ----------------
 
+/** 홈의 전적 · 열린 방을 다시 읽는 간격 (ms) */
+const HOME_POLL_MS = 8000;
+/** 대기실: 알림 채널이 이어져 있는 동안의 폴링 간격 (ms). 이어지기 전 · 끊긴 동안은 1.5초 그대로 */
+const ROOM_POLL_LIVE_MS = 4500;
+
 async function showHome() {
   setScreen(`<div class="screen home">
     <header class="top"><a class="btn small" href="${worldHome()}">🌏</a><span class="me" data-nobrand>${esc(user.nickname)}</span><button class="btn small" id="snd">⚙️</button></header>
@@ -162,7 +167,10 @@ async function showHome() {
     <div class="panel rooms"><h3>열린 방 <small>누르면 들어가요</small></h3><ul id="rooms"><li class="empty">불러오는 중…</li></ul></div>
     <div class="panel guide"><h3>처음이면 이렇게!</h3>${guideSvg()}</div>
     <div class="sub-btns"><button class="btn small" id="rank">🏆 랭킹</button><button class="btn small" id="help">📖 규칙</button></div>
-  </div>`, () => clearInterval(timer));
+  </div>`, () => {
+    clearInterval(timer);
+    document.removeEventListener('visibilitychange', onVis);
+  });
   paintHomeMissions();
   $('#snd').addEventListener('click', () => sound?.openSoundSettings());
   $('#rank').addEventListener('click', () => void openWorldRanking(user.userId).then((ok) => !ok && toast('랭킹은 로그인하면 볼 수 있어요')));
@@ -170,6 +178,8 @@ async function showHome() {
   $('#ai').addEventListener('click', aiSheet);
   $('#mk').addEventListener('click', roomSheet);
   let resume: string | null = null;
+  /** #stats · #rooms 에 써 둔 내용 */
+  let statsHtml = '', roomsHtml = '';
   const refresh = async () => {
     let r: Reply;
     try {
@@ -186,15 +196,18 @@ async function showHome() {
     if (!document.querySelector('.screen.home')) return;
     const st = r.stats;
     if (st) {
-      $('#stats').innerHTML = `<div class="stat win"><em>승</em><b>${st.wins}</b></div><div class="stat lose"><em>패</em><b>${st.losses}</b></div>
+      const html = `<div class="stat win"><em>승</em><b>${st.wins}</b></div><div class="stat lose"><em>패</em><b>${st.losses}</b></div>
         <div class="stat wide"><em>오늘 AI 기록</em><b>${st.aiToday}<small>/${PER_DAY}</small></b><i class="gauge"><u style="width:${Math.min(100, (st.aiToday / PER_DAY) * 100)}%"></u></i></div>`;
+      // 바뀐 것이 있을 때만 다시 쓴다 (읽을 때마다 같은 내용을 다시 그리지 않는다)
+      if (html !== statsHtml) $('#stats').innerHTML = statsHtml = html;
     }
     resume = r.active ?? null;
     const list = $('#rooms');
     const items = (r.rooms ?? []).map((x) =>
       `<li><button class="room-item" data-id="${x.id}">${avatar(oppFace(x.id), 'theirs')}<span class="ri-txt"><span><b data-nobrand>${esc(x.name)}</b>의 방</span><small>선 ${FIRST_LABEL(false)[x.opts.first]} · 벽 부수기 ${x.opts.breaker ? '켬' : '끔'}</small></span><span class="ri-go">입장 ▶</span></button></li>`);
     if (resume) items.unshift(`<li><button class="room-item resume" data-id="${resume}">${avatar(MY_FACE, 'mine')}<span class="ri-txt"><span>하던 판으로 돌아가기</span><small>아직 끝나지 않은 판이 있어요</small></span><span class="ri-go">이어서 ▶</span></button></li>`);
-    list.innerHTML = items.join('') || '<li class="empty">열린 방이 없어요. <span>방을 만들어 친구를 불러 보세요!</span></li>';
+    const html = items.join('') || '<li class="empty">열린 방이 없어요. <span>방을 만들어 친구를 불러 보세요!</span></li>';
+    if (html !== roomsHtml) list.innerHTML = roomsHtml = html;
   };
   $('#rooms').addEventListener('click', async (e) => {
     const b = (e.target as Element).closest<HTMLButtonElement>('button.room-item');
@@ -208,7 +221,13 @@ async function showHome() {
       void refresh();
     }
   });
-  const timer = setInterval(() => void refresh(), 3000);
+  // 8초마다 다시 읽는다. 가려진 탭 · 창(AI · 방 만들기 등)이 떠 있는 동안은 쉬고, 화면으로 돌아오면 바로 한 번 읽는다
+  const timer = setInterval(() => {
+    if (document.hidden || document.querySelector('.sheet-wrap')) return;
+    void refresh();
+  }, HOME_POLL_MS);
+  const onVis = () => document.visibilityState === 'visible' && void refresh();
+  document.addEventListener('visibilitychange', onVis);
   await refresh();
 }
 
@@ -381,9 +400,12 @@ function showRoom(g0: View) {
     }
   };
   let inFlight = false;
+  /** 알림 채널이 이어져 있는가 · 마지막으로 읽기 시작한 때 */
+  let live = false, polledAt = 0;
   const poll = async () => {
     if (busy || inFlight) return;
     inFlight = true;
+    polledAt = Date.now();
     try {
       const r = await api.act('state', { id: g.id });
       if (!document.querySelector('.screen.room')) return;
@@ -402,7 +424,10 @@ function showRoom(g0: View) {
     }
   };
   // 상대가 들어오거나 방장이 시작하면 알림이 와서 바로 읽는다. 들어오자마자 '나 왔어요'를 한 번 알린다
-  const unlisten = api.listen(g.id, () => void poll(), () => api.ping(g.id));
+  const unlisten = api.listen(g.id, () => void poll(), () => {
+    live = true;
+    void api.ping(g.id);
+  }, () => (live = false));
   const onVis = () => document.visibilityState === 'visible' && void poll();
   document.addEventListener('visibilitychange', onVis);
   $('#out').addEventListener('click', async () => {
@@ -430,7 +455,11 @@ function showRoom(g0: View) {
       toast(reasonText(e));
     }
   });
-  const timer = setInterval(() => void poll(), 1500);
+  // 놓친 알림 대비 폴링: 알림 채널이 이어져 있으면 4.5초마다, 아니면 예전처럼 1.5초마다
+  const timer = setInterval(() => {
+    if (live && Date.now() - polledAt < ROOM_POLL_LIVE_MS - 50) return;
+    void poll();
+  }, 1500);
   paint();
 }
 
