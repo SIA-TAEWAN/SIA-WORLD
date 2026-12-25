@@ -13,6 +13,9 @@ cp index.html _site/
 # 카드 페이지 (맞고 · 카지노의 로비, 빌드 없음): …/cards/
 cp -r cards _site/
 test -f _site/cards/index.html
+# 이용약관 · 개인정보 처리방침 (빌드 없음): …/legal/ — 본문 legal/*.txt 가 비어 있으면 어디에도 링크가 달리지 않는다 (shared/legal.js)
+cp -r legal _site/
+test -f _site/legal/index.html
 cp -r shared _site/
 # 앱(PWA): manifest·오프라인 화면·서비스 워커 (아이콘은 shared/images/app/ 에 있어 위에서 같이 복사된다)
 cp manifest.webmanifest offline.html _site/
