@@ -277,15 +277,23 @@ export class BattlePlay {
     }
     el.classList.remove('hidden');
     let shut = false;
-    const close = () => {
-      if (shut) return;
+    const stage = $('battle');
+    /** 안내를 치운다 (한 번만): 타이머 · 누름 듣기를 함께 거둔다 */
+    const hide = (): boolean => {
+      if (shut) return false;
       shut = true;
+      window.clearTimeout(timer);
+      stage.removeEventListener('pointerdown', close, true);
       el.classList.add('hidden');
-      done();
+      return true;
     };
+    const close = () => { if (hide()) done(); };
     // 안내를 누르거나 전투 화면 어디를 눌러도 닫힌다 (누른 버튼은 그대로 들어간다)
-    $('battle').addEventListener('pointerdown', close, { once: true, capture: true });
-    window.setTimeout(close, 15000);
+    stage.addEventListener('pointerdown', close, { once: true, capture: true });
+    const timer = window.setTimeout(close, 15000);
+    // 안내가 떠 있는 채로 전투가 치워지면 (연습 그만하기 · 포기) 안내만 거두고 done 은 부르지 않는다
+    // — 남은 타이머 · 누름이 끝난 전투의 '전투 준비!' 와 그리기를 뒤늦게 시작하지 않게
+    this.off.push(() => { hide(); });
   }
 
   /** 내가 누른 버튼 입력 (후퇴 빼고) */
