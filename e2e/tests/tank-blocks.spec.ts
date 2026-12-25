@@ -21,11 +21,12 @@ const SITE = process.env.SITE_DIR ? path.resolve(process.env.SITE_DIR) : path.jo
 const built = fs.existsSync(path.join(SITE, 'games', 'tank', 'index.html'));
 
 const FAKE_BLOCKS = `
-const ids = new Set();
+const ids = new Set(window.__preBlocked || []);
 const fns = new Set();
 window.__blocks = {
   loads: 0,
   loaded: true,
+  at: performance.now(),
   set(id, on) { if (on) ids.add(id); else ids.delete(id); for (const f of [...fns]) f(); },
 };
 export async function loadBlocks() { window.__blocks.loads++; return { ids, names: new Set() }; }
@@ -44,20 +45,26 @@ export function openProfile(userId, opts) {
 `;
 
 type Win = {
-  __blocks: { loads: number; loaded: boolean; set(id: string, on: boolean): void };
+  __blocks: { loads: number; loaded: boolean; at: number; set(id: string, on: boolean): void };
+  __preBlocked?: string[];
+  __blockedAt?: number;
   __profiles: { userId: string; meId: string | null }[];
   __profileClosed: number;
   __forge?: BroadcastChannel;
 };
 type Marked = HTMLElement & { __kept?: boolean; __old?: boolean };
 
-async function open(page: Page) {
+/** blocksDelayMs: 차단 목록 모듈을 이만큼 늦게 준다 (화면을 먼저 그린 뒤에 모듈이 오는 경우) */
+async function open(page: Page, blocksDelayMs = 0) {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e?.stack ?? e)));
   await page.route(/supabase\.co/, (r) => r.abort('internetdisconnected'));
   await page.routeWebSocket(/supabase\.co/, (ws) => ws.close());
   const js = (body: string) => ({ status: 200, contentType: 'text/javascript; charset=utf-8', body });
-  await page.route(/\/shared\/blocks\.js(\?.*)?$/, (r) => r.fulfill(js(FAKE_BLOCKS)));
+  await page.route(/\/shared\/blocks\.js(\?.*)?$/, async (r) => {
+    if (blocksDelayMs) await new Promise((done) => setTimeout(done, blocksDelayMs));
+    await r.fulfill(js(FAKE_BLOCKS)).catch(() => undefined); // 기다리는 사이 화면이 닫혔으면 그만
+  });
   await page.route(/\/shared\/profile\.js(\?.*)?$/, (r) => r.fulfill(js(FAKE_PROFILE)));
   await page.goto('/games/tank/index.html?local=1');
   await expect(page.locator('.screen.lobby')).toBeVisible({ timeout: 20_000 });
@@ -307,6 +314,43 @@ test('탱크: 판이 시작되면 열어 둔 프로필 창이 닫히고, 말을 
   await expect(logA).not.toContainText('게임 중 상대 말');
   // 상대 화면에는 자기가 한 말이 다 남아 있다 (상대는 모른다)
   await expect(logB).toContainText('차단 전에 한 말');
+
+  expect(errA, 'A 화면 오류').toEqual([]);
+  expect(errB, 'B 화면 오류').toEqual([]);
+  await ctx.close();
+});
+
+test('탱크: 차단 목록 모듈이 화면보다 늦게 와도, 받자마자 그려 둔 화면에 차단을 적용한다', async ({ browser }) => {
+  test.skip(!built, '_site/games/tank 가 없음 (빌드 · assemble-site 먼저)');
+  test.setTimeout(90_000);
+  const ctx = await browser.newContext({ viewport: { width: 915, height: 412 }, hasTouch: true, isMobile: true });
+  const b = await ctx.newPage();
+  const errB = await open(b);
+  const idB = await myId(b);
+  // A: 이 페이지는 B 를 차단한 목록을 이미 갖고 있다 (같은 모듈을 쓰는 프로필 창이 먼저 읽어 둔 경우) — 새로 읽어도 목록이 같아 모듈은 알리지 않는다.
+  // 모듈은 3초 뒤에 온다 → 그 전에 대기실은 B 를 차단 표시 없이 그려 둔다
+  const a = await ctx.newPage();
+  await a.addInitScript((id) => {
+    (window as unknown as Win).__preBlocked = [id];
+  }, idB);
+  const errA = await open(a, 3_000);
+  const liB = a.locator(`#people li:has(button.who-btn[data-uid="${idB}"])`);
+  await expect(liB).toHaveCount(1, { timeout: 15_000 });
+  await a.evaluate((uid) => {
+    const w = window as unknown as Win;
+    const check = () => {
+      if (w.__blockedAt === undefined && document.querySelector(`#people li.blocked button.who-btn[data-uid="${uid}"]`)) w.__blockedAt = performance.now();
+    };
+    new MutationObserver(check).observe(document.body, { childList: true, subtree: true, attributes: true });
+    check();
+  }, idB);
+  await expect(liB).toHaveClass(/blocked/, { timeout: 15_000 });
+  // 다른 일(방 목록 읽기 등)로 다시 그려질 때까지 기다린 것이 아니라, 모듈을 받은 그때 그렸다
+  const gap = await a.evaluate(() => {
+    const w = window as unknown as Win;
+    return (w.__blockedAt ?? Infinity) - w.__blocks.at;
+  });
+  expect(gap, '모듈을 받은 뒤 차단 표시가 나오기까지 (ms)').toBeLessThan(1_500);
 
   expect(errA, 'A 화면 오류').toEqual([]);
   expect(errB, 'B 화면 오류').toEqual([]);

@@ -105,6 +105,9 @@ export function initBlocks(): Promise<void> {
       // loadBlocks 는 던지지 않는다 (못 읽으면 빈 목록 · blocksLoaded() false)
       readBlocks = spaced(() => void mod.loadBlocks({ fresh: true }).catch(() => undefined), BLOCKS_REFRESH_MS, loaded);
       blocks = mod;
+      // 지금부터 isBlocked 가 모듈의 목록으로 답한다. 이 페이지가 목록을 이미 읽어 두었을 수 있고(랭킹 → 프로필 창이 같은 모듈을 쓴다),
+      // 그때는 새로 읽어도 목록이 같아 모듈이 알리지 않는다 → 먼저 그려 둔 화면을 여기서 한 번 다시 그린다
+      tellBlocks();
       readBlocks();
     } catch {
       blocks = null;
