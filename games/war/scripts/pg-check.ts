@@ -414,6 +414,67 @@ ok((await svc(`select ('war' = any(public._character_games())) r`)).ok === true,
   ok((await call(c, REP, [room, c, 0, 8, '[]'])).error?.includes('permission') === true, '사용자는 war_pvp_report_verified 를 못 부름');
 }
 
+// ---- 늦게 기록되는 1:1 판의 코인 · 하루 미션 (20261226123930_war_late_coin.sql) ----
+// 이긴 사람만 결과를 보낸 판은 상대를 기다려 12시간 뒤에 기록된다. 30초(_coin_min_sec('war'))는 첫 결과가 온 때까지로 잰다:
+// 기록된 때로 재면 들어오자마자 끝낸 판도 두 사람 모두 받는다
+{
+  const REP = 'select public.war_pvp_report_verified($1, $2, $3, $4, $5) r';
+  const st = { runs: 1, wins: 1, strong: 0, battles: 3, regions: 4, turns: 8 };
+  const count = async (sql: string, args: unknown[]): Promise<number> => (await db.query(sql, args)).rows[0].n;
+  const x = await signUp('latex');
+  const y = await signUp('latey');
+  /**
+   * 둘이 모인 지 secs 초에 이긴 사람(방장)만 결과를 보내고 after 초가 지났다. 그 뒤:
+   * settle = 정산된다 · agree = 진 사람이 같은 결과를 보낸다 · both = 정산된 다음 진 사람이 보낸다 · gone = 정산되고 사흘이 지나 판 줄이 지워진다
+   * → 코인 · 미션을 받은 사람 (이긴 사람 / 진 사람)
+   */
+  const late = async (code: string, secs: number, after: number, how: 'settle' | 'agree' | 'both' | 'gone'): Promise<string> => {
+    const h = await signUp(`${code}h`);
+    const g = await signUp(`${code}g`);
+    const key = `${code}:${(await call(h, OPEN, [code, g, 0])).ok.no}`;
+    await call(g, JOIN, [key]);
+    await db.query('update public.war_pvp_matches set joined_at = now() - make_interval(secs => $2) where room_key = $1', [key, secs]);
+    const first = (await svc(REP, [key, h, 0, 3, JSON.stringify([st, st])])).ok;
+    const age = (col: string, by: number) => db.query(`update public.war_pvp_matches set ${col} = ${col} - make_interval(secs => $2) where room_key = $1`, [key, by]);
+    for (const col of ['created_at', 'joined_at', 'claim_at']) await age(col, after);
+    if (how !== 'agree') await call(h, 'select public.war_state() r');
+    if (how === 'agree' || how === 'both') await svc(REP, [key, g, 0, 3, JSON.stringify([st, st])]);
+    if (how === 'gone') {
+      await age('created_at', 72 * 3600);
+      await call(x, OPEN, [`${code}x`, y, 0]);   // 누가 판을 열 때 사흘 지난 판 줄을 치운다
+      ok((await count('select count(*)::int n from public.war_pvp_matches where room_key = $1', [key])) === 0, '사흘 지난 판 줄이 지워짐');
+    }
+    const got: number[] = [];
+    for (const u of [h, g]) {
+      // 밀린 코인으로 다시 와도 같은 답이다
+      for (let i = 0; i < 2; i++) {
+        await ageCoins(u);
+        await db.query('select public._war_pay_owed($1)', [u]);
+      }
+      got.push(await count(`select count(*)::int n from public.sia_coin_logs where user_id = $1 and game = 'war' and ref = $2`, [u, `pvp:${key}`]));
+      got.push(await count(`select count(*)::int n from public.game_missions where user_id = $1 and game = 'war'`, [u]));
+    }
+    const recorded = await count('select count(*)::int n from public.war_pvp_results where room_key = $1', [key]);
+    return `기다림 ${first?.pending} · 기록 ${recorded} · 코인 ${got[0]}/${got[2]} · 미션 ${got[1]}/${got[3]}`;
+  };
+  const H13 = 13 * 3600;
+  const paid = (who: string) => `기다림 true · 기록 1 · 코인 ${who} · 미션 ${who}`;
+  const cases: [string, string, number, number, 'settle' | 'agree' | 'both' | 'gone', string][] = [
+    ['1초 판이 13시간 뒤 정산됨', 'latea', 1, H13, 'settle', '0/0'],
+    ['1초 판을 진 사람이 13시간 뒤에 보냄', 'lateb', 1, H13, 'agree', '0/0'],
+    ['1초 판이 정산된 다음 진 사람이 보냄', 'latec', 1, H13, 'both', '0/0'],
+    ['1초 판이 정산되고 판 줄이 지워진 뒤의 밀린 코인', 'lated', 1, H13, 'gone', '0/0'],
+    ['25초 판이 13시간 뒤 정산됨', 'latee', 25, H13, 'settle', '0/0'],
+    ['31초 판이 13시간 뒤 정산됨', 'latef', 31, H13, 'settle', '1/1'],
+    ['31초 판을 진 사람이 13시간 뒤에 보냄', 'lateg', 31, H13, 'agree', '1/1'],
+    ['상대가 5초에 미리 보낸 판을 20분 두고 짐: 진 사람은 받는다', 'latei', 5, 1200, 'agree', '0/1'],
+  ];
+  for (const [name, code, secs, after, how, who] of cases) {
+    const got = await late(code, secs, after, how);
+    ok(got === paid(who), `${name}: ${got} (기대: ${paid(who)})`);
+  }
+}
+
 // ================= 빠른 대전 줄 (20261225145711_war_quick.sql) =================
 // (가) 숫자: SQL _quick_const 와 _shared/quick.ts · rating.ts · 화면(src/net/quick.ts)이 같은 값을 쓴다
 {

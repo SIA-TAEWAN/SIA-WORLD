@@ -32,7 +32,8 @@ Shared functions that many game migrations redefine (as of 2026-12-24 — verify
 | `_weekend_auto_pick` | `20261224040137_weekend_skip_card_games.sql` |
 | `_ach_defs` · `_ach_stats` | `20261225041238_hive_achievements.sql` |
 | `my_coin_history` (redefined whenever a way to pay or spend 해피코인 is added — `docs/economy.md` 코인 내역) | `20261225090507_coin_history.sql` |
-| `_coin_play_ok` · `_mission_pay` · `_daily_top_games` · `_prize_min_players` | `20261217031117_coin_economy_limits.sql` |
+| `_coin_play_ok` · `_war_pvp_record` | `20261226123930_war_late_coin.sql` |
+| `_mission_pay` · `_daily_top_games` · `_prize_min_players` | `20261217031117_coin_economy_limits.sql` |
 | `_ai_min` · `roulette_pay` · `_invite_settle` | `20261218035941_review_2026_12_18.sql` |
 | `lobby_feed` · `_pleague_stage` · `puzzle_league_start` | `20261215051434_bls.sql` |
 | `_character_games` | `20261208030521_yokai.sql` |
