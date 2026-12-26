@@ -469,6 +469,8 @@ const QUICK_GIVE_UP_MS = 180_000;
 const QUICK_HINT_MS = 20_000;
 /** 쉬기 요청의 답을 이만큼까지만 기다렸다가 다시 찾는다 */
 const REST_WAIT_MS = 1500;
+/** ⚡ 를 누르고 이만큼까지만 '시작하는 부름'을 보낸다 (showQuick 의 started) */
+const QUICK_START_MS = 10_000;
 /**
  * 나가기 안내의 여유. 시작한 지 SHORT_MS 가 되기 이만큼 전부터는 '기록 없이 끝나요'라고 하지 않는다:
  * 서버는 나가기가 닿은 때로 재니까, 경계 바로 앞에서 누르면 닿았을 때는 이미 지나 있을 수 있다 (알린 것보다 나쁘게 끝나지 않게)
@@ -484,9 +486,12 @@ function showQuick() {
   let closed = false;
   /**
    * 서버가 찾기 시작을 받았다. 시작하는 부름 ({ start: true }) 만 하던 방 · 판을 정리한다 (방 만들기 · AI 대전과 같다).
-   * 이어서 부르는 것 ({ start: false }) 은 정리하지 않는다 — 찾는 사이에 다른 창에서 연 방 · 판이 2초 만에 닫히거나 기권되지 않게
+   * 이어서 부르는 것 ({ start: false }) 은 정리하지 않는다 — 찾는 사이에 다른 창에서 연 방 · 판이 2초 만에 닫히거나 기권되지 않게.
+   * 답을 못 받으면 시작하는 부름을 다시 보내되, 누른 지 QUICK_START_MS 까지만: 연결이 오래 끊겼다 돌아온 기기가
+   * 그 사이 다른 기기에서 시작한 판을 정리하지 않게 (그때까지 못 닫은 예전 판이 있으면 서버가 알려 주고 찾기가 끝난다)
    */
   let started = false;
+  const pressed = Date.now();
   /** 탭이 가려져 찾기를 쉬는 중 (서버의 내 줄도 쉰다) · 쉬기 시작한 때 */
   let resting = false;
   let restedAt = 0;
@@ -533,7 +538,7 @@ function showQuick() {
       await rests;
       // 기다리는 사이에 닫혔거나 또 가려졌으면 부르지 않는다
       if (closed || resting) return;
-      const r = await api.act('quick', { start: !started });
+      const r = await api.act('quick', { start: !started && Date.now() - pressed < QUICK_START_MS });
       started = true;
       // 그만 찾기를 누른 뒤에 온 답: 화면은 그대로 둔다 (stop 이 서버에 다시 물어 정리한다)
       if (closed) return;
@@ -542,7 +547,7 @@ function showQuick() {
       if (r.elsewhere) {
         // 찾는 사이에 다른 창 · 다른 기기에서 방을 열었거나 판을 시작했다: 그쪽은 그대로 두고 여기서는 그만 찾는다 (내 찾는 줄은 서버가 닫았다)
         void showHome();
-        toast('다른 창에서 연 방이나 판이 있어서 찾기를 그만뒀어요');
+        toast('아직 열려 있는 방이나 판이 있어서 찾기를 그만뒀어요');
         return;
       }
       if (r.game) {

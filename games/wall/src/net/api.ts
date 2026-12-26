@@ -217,6 +217,7 @@ export function createLocalApi(name: string, keep: MissionKeep = browserKeep()):
   }, LOCAL_SHORT);
   // 개발 스크립트 · E2E 용: 메모리 저장소의 줄을 들여다본다 (화면에서 한 일이 '서버'에 어떻게 남았는지 — 찾는 줄이 닫혔는지 같은 것)
   // __wallAct = 다른 창 · 다른 기기에서 내가 한 일 (화면을 거치지 않고 같은 '서버'에)
+  // __wallLose = 끊긴 연결 흉내: 'request' 요청이 서버에 닿지 않는다 · 'answer' 서버는 했는데 답이 오지 않는다
   if (LOCAL_MODE) {
     const w = window as unknown as { __wallRows?: unknown; __wallAct?: unknown };
     w.__wallRows = () =>
@@ -266,9 +267,13 @@ export function createLocalApi(name: string, keep: MissionKeep = browserKeep()):
     },
     async act(action, args = {}) {
       await new Promise((r) => setTimeout(r, lag));
+      const lose = LOCAL_MODE ? (window as unknown as { __wallLose?: 'request' | 'answer' }).__wallLose : undefined;
+      if (lose === 'request') throw new Error('network');
       try {
         if (bot) await botStep(store, botQuit);
-        return JSON.parse(JSON.stringify(await act(store, 'local', action, args))) as Reply;
+        const out = JSON.parse(JSON.stringify(await act(store, 'local', action, args))) as Reply;
+        if (lose === 'answer') throw new Error('network');
+        return out;
       } catch (e) {
         if (e instanceof ActError) throw new ApiError(e.message);
         throw e;
