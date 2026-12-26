@@ -44,7 +44,7 @@ This file holds what is specific to this game. The repository-wide rules are in 
 | `src/ui/app.ts` | Title → town → floor choice → fight → result, input, game loop |
 | `src/ui/panels.ts` · `core.ts` | Windows (bag, smith, shop, stash, skills, bounties, gate, settings) · shared pieces |
 | `src/ui/talk.ts` · `guide.ts` | Town talk and boss lines · one-time tips by level |
-| `src/ui/gearart.ts` | SVG picture of every item kind; set pieces reuse the shape in the set's colours |
+| `src/ui/gearart.ts` | Painted icons (`art/ic-<name>.webp`, 144 px) for gear, stats, quests, gems and shrines; set pieces are tinted by CSS filter (`--t`) |
 | `src/ui/together.ts` | Co-op side of the screens: room list, ally chips, invite link, joins `party` + `coop` to the running world |
 | `src/net/coop.ts` · `party.ts` · `channel.ts` · `p2p.ts` | Sync of a floor · rooms · Realtime or local-tab channel · WebRTC |
 | `src/net/{api,local,world}.ts` | `ServerApi` / local mode, shared modules loaded at runtime |
