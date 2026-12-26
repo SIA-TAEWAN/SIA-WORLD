@@ -8,7 +8,7 @@ import {
 } from '../src/rules.ts';
 import { Run } from '../src/game/run.ts';
 import { GuestSession, HostSession, type Link } from '../src/duo/session.ts';
-import {
+import { defang,
   GuestCommands, GuestFeed, GuestInputQueue, HostFeed, RemoteTrack, combine2, decodeRuns, encodeRuns, predictAll, readGuestCmd, readHostInput, split2,
 } from '../src/net/sync.ts';
 import type { NetMsg } from '../src/net/channel.ts';
@@ -484,5 +484,22 @@ describe('예측 성능 (PRD: 90틱 다시 계산 4ms 이내 — 이 PC 기준 �
     const ms = (performance.now() - t0) / N;
     console.log(`[성능] 90틱 예측 한 번 ${ms.toFixed(2)}ms (요괴 ${s.enemies.length} · 투사체 ${s.shots.length})`);
     expect(ms).toBeLessThan(20);
+  });
+});
+
+describe('상대가 보낸 상태에서 HTML 이 될 수 있는 글자를 뺀다', () => {
+  const BAD = '<img src=x onerror=1>';
+  const wrap = (n: number): unknown => { let v: unknown = BAD; for (let i = 0; i < n; i++) v = [v]; return v; };
+  it('몇 겹으로 싸도 화면 글자에 < 가 남지 않는다', () => {
+    for (const n of [0, 1, 2, 37, 38, 39, 40, 41, 45, 200]) {
+      const s = defang({ players: [{ score: wrap(n) }] }) as unknown as { players: { score: unknown }[] };
+      expect(`${s.players[0].score}`, `${n}겹`).not.toMatch(/[<>"'`]/);
+      expect(JSON.stringify(s), `${n}겹`).not.toContain('<');
+    }
+  });
+  it('이름에 든 것도 빼고, 제대로 된 값은 그대로 둔다', () => {
+    expect(JSON.stringify(defang({ [BAD]: 1, a: { [BAD]: 2, b: 3 } }))).toBe('{"a":{"b":3}}');
+    const good = { tick: 3, players: [{ id: 'tiger', x: 1.5, items: [1, null, true, 'a#.'] }] };
+    expect(defang(structuredClone(good))).toEqual(good);
   });
 });

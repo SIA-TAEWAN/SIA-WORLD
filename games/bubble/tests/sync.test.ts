@@ -5,7 +5,7 @@ import { BUBBLE, INPUT, TILE, createGame, replayChunk, resultOf } from '../src/r
 import { DT, Run } from '../src/game/run.ts';
 import { Input, fireInfoOf } from '../src/game/input.ts';
 (globalThis as unknown as { document: unknown }).document ??= { addEventListener() {}, hidden: false };
-import {
+import { defang,
   DRAIN_TICKS, FIRE_HOLD, REMOTE, type RemoteCfg, GuestFeed, GuestInputQueue, GuestInputs, HostFeed, QUEUE_MAX, holdFire, STALE_MS, decodeRuns, encodeRuns, predictAll, readHostInput, syncHash,
 } from '../src/net/sync.ts';
 import { GuestSession, HostSession, type Link } from '../src/duo/session.ts';
@@ -577,5 +577,22 @@ describe('밀린 줄 줄이기 · 거품 누름 미루기 (작은 것)', () => {
     expect(hold).toEqual({ carry: 0, n: 0 });
     s.players[1].fireCd = FIRE_HOLD + 2; // 너무 이르면 미루지 않는다 (원래처럼 버려짐)
     expect(holdFire(s, 1, INPUT.FIRE, hold)).toBe(INPUT.FIRE);
+  });
+});
+
+describe('상대가 보낸 상태에서 HTML 이 될 수 있는 글자를 뺀다', () => {
+  const BAD = '<img src=x onerror=1>';
+  const wrap = (n: number): unknown => { let v: unknown = BAD; for (let i = 0; i < n; i++) v = [v]; return v; };
+  it('몇 겹으로 싸도 화면 글자에 < 가 남지 않는다', () => {
+    for (const n of [0, 1, 2, 37, 38, 39, 40, 41, 45, 200]) {
+      const s = defang({ players: [{ score: wrap(n) }] }) as unknown as { players: { score: unknown }[] };
+      expect(`${s.players[0].score}`, `${n}겹`).not.toMatch(/[<>"'`]/);
+      expect(JSON.stringify(s), `${n}겹`).not.toContain('<');
+    }
+  });
+  it('이름에 든 것도 빼고, 제대로 된 값은 그대로 둔다', () => {
+    expect(JSON.stringify(defang({ [BAD]: 1, a: { [BAD]: 2, b: 3 } }))).toBe('{"a":{"b":3}}');
+    const good = { tick: 3, players: [{ id: 'tiger', x: 1.5, items: [1, null, true, 'a#.'] }] };
+    expect(defang(structuredClone(good))).toEqual(good);
   });
 });
