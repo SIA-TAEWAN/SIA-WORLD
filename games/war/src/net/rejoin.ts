@@ -22,6 +22,8 @@ export interface SavedMatch {
   tab?: string;
   /** 그 탭이 마지막으로 살아 있던 때 (떠나면 0) */
   beat?: number;
+  /** 빠른 대전으로 만난 판 (방 화면이 없고, 끝나면 '다른 상대 찾기'가 뜬다) */
+  quick?: boolean;
 }
 
 /** 판 중 기록 간격 */
@@ -70,6 +72,7 @@ export function loadMatch(me: string, now: number, st: KV | null = kv(), rules: 
     code: m!.code!, start: start!, at: m!.at!, title: cleanTitle(m!.title),
     ...(typeof m!.tab === 'string' ? { tab: m!.tab } : {}),
     ...(Number.isFinite(m!.beat) ? { beat: m!.beat } : {}),
+    ...(m!.quick === true ? { quick: true } : {}),
   };
 }
 

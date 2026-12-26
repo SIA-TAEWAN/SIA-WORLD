@@ -1,8 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { LOG_CAP, SIDE_ZODIAC, VerifyError, WAR_RULES, checkPvpReport, verifySolo, type DuelAct, type Difficulty, type Side, type SoloAct, type EndWhy } from '../rules.ts';
+import { LOG_CAP, PVP_VOID_MS, SIDE_ZODIAC, VerifyError, WAR_RULES, checkPvpReport, verifySolo, type DuelAct, type Difficulty, type Side, type SoloAct, type EndWhy } from '../rules.ts';
 import { loadCharacters, worldSupabase, type BuyCharacterResult } from './world.ts';
 import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
 import { MISSIONS, missionStats, type MissionStats } from '../../../../supabase/functions/_shared/war/missions.ts';
+import { RATING_START, ratedAfter } from '../../../../supabase/functions/_shared/rating.ts';
+import { idbQuickTx, normalizeQuick, quickOpenOn, quickStepOn, storeQuickTx, type QuickAnswer, type QuickTx } from '../../../../supabase/functions/_shared/quick-search.ts';
+/** 빠른 대전의 짝 · 답 (게임들이 같이 쓴다 — _shared/quick-search.ts) */
+export { normalizeQuick, type QuickAnswer, type QuickPair } from '../../../../supabase/functions/_shared/quick-search.ts';
 
 /**
  * 시아대전 서버 통신 (156_war.sql · war-finish). 화면은 이 파일의 WarApi 만 쓴다.
@@ -19,8 +23,17 @@ import { MISSIONS, missionStats, type MissionStats } from '../../../../supabase/
  *   api.pvpOpen(code, opp, side)     → { no, seed } | null   방장: 1:1 판을 서버에 연다 (war_pvp_open, 서버가 판 번호 · 씨앗을 정한다)
  *                                        거절은 ApiError ('daily limit' = 같은 상대와 오늘 판이 너무 많다), null = 통신 실패
  *   api.pvpJoin(room)                → { seed, players } | null   손님: 방장이 연 판에 들어간다 (war_pvp_join = 이 판에 동의)
+ *   api.pvpVoid(room)                → boolean   막 열린 판을 없던 일로 한다 (war_pvp_void). true = 서버에 그 판이 (이제) 없다: 누구의 기록도 되지 않는다.
+ *                                        상대가 '못 들어왔다 · 그만뒀다'고 알려 온 판을 접기 전에 묻고, true 일 때만 접는다 (rooms.ts dropGame).
+ *                                        false = 서버가 받아 주지 않았다 (늦었다 · 내 보고가 이미 있다 · 끝난 판). 통신 실패는 던진다
+ *   api.pvpStatus(room)              → MatchStatus | null   이 판이 지금 어떻게 됐나 (war_pvp_status). null = 답을 못 받았다.
+ *                                        자리를 비웠다 돌아왔는데 상대가 답하지 않을 때 묻는다 — 끝난 판을 혼자 이어 가지 않게 (pvp.ts unanswered)
  *   api.pvpFinish(report, me)        → PvpResult | null   1:1 대전 끝 (war-finish mode 'pvp'). 두 기기 모두 보낸다.
  *                                        진 사람 결과 · 두 사람이 같은 결과 = 기록, 어긋남 = disputed, 이긴 사람만 = pending (잠시 뒤 기록). null = 보내지 못함
+ *   api.quick(ver, { how?, drop? })  → QuickAnswer | null   빠른 대전 찾기 한 걸음 (war_quick, 화면이 2초마다) · 그만 찾기 'stop' · 쉬기 'rest'.
+ *                                        서버가 비슷한 실력의 두 사람을 짝짓고 만날 방(code) · 자리(seat)를 정한다. 거절은 ApiError ('game closed'), null = 통신 실패
+ *   api.quickOpen(code)              → { no, seed } | null   짝이 된 두 사람이 방에서 만났다: 방장이 판을 연다 (war_quick_open — 이 판만 실력 점수가 걸린다).
+ *                                        거절은 ApiError ('no pair' = 짝이 풀렸다), null = 통신 실패. 손님은 pvpJoin 그대로
  *   api.ownedCat() · api.catProgress() · api.buyCat()   고양이 장군 (shared/characters.js, 'war')
  *   api.missions()                    → MissionView  오늘의 미션 + 내 진행 (mission_today('war')). finish · pvpFinish 결과의 missions = 이 판으로 바뀐 진행
  *
@@ -55,6 +68,10 @@ export interface WarInfo {
   hardRank: number | null;
   /** 아직 못 보낸 끝 기록 수 */
   pending: number;
+  /** 빠른 대전 실력 점수 (처음 1000) · 점수에 들어간 승 · 패 */
+  rating: number;
+  ratedWins: number;
+  ratedLosses: number;
 }
 export interface StartResult {
   run: string;
@@ -113,18 +130,46 @@ export interface PvpResult {
   winner: -1 | 0 | 1;
   /** 하루 미션 (판이 기록돼 이 사람 진행이 바뀌었을 때) */
   missions?: MissionView | null;
+  /** 빠른 대전 판이다 (서버가 짝지어 war_quick_open 으로 연 판 — 실력 점수가 걸린다) */
+  quick?: boolean;
+  /** 내 실력 점수: 바뀐 값 · 점수가 없는 까닭 ('pair' = 같은 상대와 오늘 판이 많다) · 아직 기록 전이면 null */
+  rated?: Rated | null;
   error?: string;
+}
+export type Rated = { before: number; after: number } | { skip: string };
+/**
+ * 서버가 보는 이 판의 지금: 'win' · 'lose' 기록됐다 (내가 이겼다 · 졌다) · 'claimed' 열려 있는데 상대의 보고가 와 있다 (상대 기기에서는 끝났다) ·
+ * 'open' 열려 있다 · 'none' 이어 갈 판도 기록도 없다 (지운 판 · 어긋났거나 무승부로 닫힌 판)
+ */
+export type MatchStatus = 'win' | 'lose' | 'claimed' | 'open' | 'none';
+const STATUSES: readonly unknown[] = ['win', 'lose', 'claimed', 'open', 'none'] satisfies MatchStatus[];
+export function normalizeRated(v: unknown): Rated | null {
+  const o = (v ?? null) as Record<string, unknown> | null;
+  if (!o || typeof o !== 'object') return null;
+  if (typeof o.skip === 'string') return { skip: o.skip };
+  return Number.isFinite(o.before) && Number.isFinite(o.after) ? { before: o.before as number, after: o.after as number } : null;
 }
 export function normalizePvp(d: unknown): PvpResult {
   const o = (d ?? {}) as Record<string, unknown>;
   const w = num(o.winner, -1);
-  return { recorded: o.recorded === true, pending: o.pending === true, disputed: o.disputed === true, winnerWins: numOrNull(o.winnerWins), gotCoin: o.gotCoin === true, winner: w === 0 || w === 1 ? w : -1, missions: normalizeMissions(MISSIONS, o.missions) };
+  return {
+    recorded: o.recorded === true, pending: o.pending === true, disputed: o.disputed === true, winnerWins: numOrNull(o.winnerWins), gotCoin: o.gotCoin === true, winner: w === 0 || w === 1 ? w : -1, missions: normalizeMissions(MISSIONS, o.missions),
+    quick: o.quick === true, rated: normalizeRated(o.rated),
+  };
 }
 
 export interface WarApi {
   pvpOpen(code: string, opp: string, side: Side): Promise<{ no: number; seed: number } | null>;
   pvpJoin(room: string): Promise<PvpMatch | null>;
+  /** 막 열린 판을 없던 일로 한다 → 서버에 그 판이 (이제) 없으면 true. 통신 실패는 던진다 */
+  pvpVoid(room: string): Promise<boolean>;
+  /** 이 판이 지금 어떻게 됐나. null = 답을 못 받았다 */
+  pvpStatus(room: string): Promise<MatchStatus | null>;
   pvpFinish(report: PvpReport, me: string): Promise<PvpResult | null>;
+  /** 빠른 대전 찾기 한 걸음 (ver = 방 판본 ROOM_VERSION). how 'stop' 그만 찾기 · 'rest' 쉬기, drop = 만나지 못한 짝의 방 */
+  quick(ver: number, o?: { how?: 'stop' | 'rest'; drop?: string | null }): Promise<QuickAnswer | null>;
+  /** 짝이 된 판을 연다 (방장). 손님은 pvpJoin */
+  quickOpen(code: string): Promise<{ no: number; seed: number } | null>;
   state(): Promise<WarInfo>;
   start(difficulty: Difficulty, side: Side, general: string): Promise<StartResult>;
   /** rules = 이 판을 시작한 규칙 판본 (기본 WAR_RULES — 규칙 6 으로 저장해 둔 판은 6 으로 이어 간다) */
@@ -190,6 +235,7 @@ export function normalizeInfo(d: unknown, pending = 0): WarInfo {
     stars: diffs(o.stars), soloWins: num(o.soloWins), pvpWins: num(o.pvpWins), pvpGames: num(o.pvpGames), hardBest: numOrNull(o.hardBest),
     plays: num(o.plays), general: typeof o.general === 'string' ? o.general : 'rat', saved: normalizeSaved(o.saved), siaCoins: num(o.siaCoins),
     pvpRank: numOrNull(o.pvpRank), hardRank: numOrNull(o.hardRank), pending,
+    rating: num(o.rating, RATING_START), ratedWins: num(o.ratedWins), ratedLosses: num(o.ratedLosses),
   };
 }
 export function normalizeFinish(d: unknown): FinishResult {
@@ -209,6 +255,8 @@ const rejected = (reason: string): FinishResult => ({ ...normalizeFinish({}), ve
 
 const RPC_TIMEOUT_MS = 10_000;
 const FN_TIMEOUT_MS = 30_000;
+/** 빠른 대전 찾기 한 걸음은 2초마다 다시 부른다: 답이 늦으면 일찍 버린다 (서버의 살아 있는 줄 8초보다 짧게) */
+const QUICK_TIMEOUT_MS = 6_000;
 const PENDING_MAX = 5;
 
 interface Answer {
@@ -221,7 +269,7 @@ interface ServerClient {
 }
 
 /** 서버가 일부러 거절한 까닭 — 다시 보내도 소용없다 */
-const REJECTS = ['game closed', 'daily limit', 'no game', 'not joined', 'already finished', 'too fast', 'too late', 'no run', 'old rules', 'after end', 'too long', 'locked character', 'wrong side', 'need login', 'busy', 'bad '];
+const REJECTS = ['game closed', 'daily limit', 'no game', 'no pair', 'not joined', 'already finished', 'too fast', 'too late', 'no run', 'old rules', 'after end', 'too long', 'locked character', 'wrong side', 'need login', 'busy', 'bad '];
 export const rejectOf = (msg: string): string | null => {
   const w = REJECTS.find(x => msg.includes(x));
   return w ? (w === 'bad ' ? (msg.match(/bad \w+/)?.[0] ?? 'bad log') : w) : null;
@@ -259,8 +307,8 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       else store.setItem(pKey, JSON.stringify(list.slice(-PENDING_MAX)));
     } catch { /* 보관하지 못해도 게임은 계속 */ }
   };
-  const call = async (fn: string, args?: Record<string, unknown>) => {
-    const res = await withTimeout(c.rpc(fn, args), RPC_TIMEOUT_MS);
+  const call = async (fn: string, args?: Record<string, unknown>, ms = RPC_TIMEOUT_MS) => {
+    const res = await withTimeout(c.rpc(fn, args), ms);
     if (res.error) {
       const why = rejectOf(res.error.message);
       throw why ? new ApiError(why) : new Error(res.error.message);
@@ -344,6 +392,41 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
     async pvpJoin(room) {
       try { return normalizeMatch(await call('war_pvp_join', { p_room: room })); } catch { return null; }
     },
+    async pvpVoid(room) {
+      try {
+        return (await call('war_pvp_void', { p_room: room })) === true;
+      } catch (e) {
+        // 서버가 일부러 거절했다 (로그인이 풀렸다 등): 접지 않는다. 통신 실패는 던진다 — 부른 쪽이 다시 묻는다
+        if (e instanceof ApiError) return false;
+        throw e;
+      }
+    },
+    async pvpStatus(room) {
+      try {
+        const d = await call('war_pvp_status', { p_room: room }, QUICK_TIMEOUT_MS);
+        return STATUSES.includes(d) ? (d as MatchStatus) : null;
+      } catch {
+        return null;
+      }
+    },
+    async quick(ver, o = {}) {
+      try {
+        return normalizeQuick(await call('war_quick', { p_ver: ver, p_how: o.how ?? null, p_drop: o.drop ?? null }, QUICK_TIMEOUT_MS));
+      } catch (e) {
+        if (e instanceof ApiError) throw e;
+        return null;
+      }
+    },
+    async quickOpen(code) {
+      try {
+        const d = (await call('war_quick_open', { p_code: code })) as Record<string, unknown> | null;
+        const no = Number(d?.no);
+        return Number.isSafeInteger(no) && no > 0 && Number.isInteger(d?.seed) ? { no, seed: d!.seed as number } : null;
+      } catch (e) {
+        if (e instanceof ApiError) throw e;
+        return null;
+      }
+    },
     async pvpFinish(report) {
       for (let i = 0; i < 3; i++) {
         try {
@@ -393,6 +476,10 @@ export interface LocalOptions {
   me?: string;
   /** pvpJoin 이 아직 안 보이는 판을 다시 읽기 전에 기다리는 방법 (테스트가 바꾼다, 기본 setTimeout) */
   wait?: (ms: number) => Promise<void>;
+  /** 빠른 대전에서 상대에게 보일 내 이름 */
+  name?: string;
+  /** 빠른 대전 줄을 읽고 고치는 방법 (기본: 브라우저는 IndexedDB — 두 탭이 한 번에 하나씩, 그 밖에는 store) */
+  quickTx?: QuickTx;
 }
 /**
  * 테스트 모드 pvpJoin 이 판을 다시 읽어 보는 횟수 · 간격.
@@ -402,9 +489,15 @@ export interface LocalOptions {
 const LOCAL_JOIN_TRIES = 10;
 const LOCAL_JOIN_WAIT_MS = 100;
 interface LocalRow {
-  stars: Difficulty[]; soloWins: number; pvpBy?: Record<string, { wins: number; games: number }>; pvpRooms?: string[];
-  /** 이 기기에서 연 1:1 판 (서버 war_pvp_matches 대신, 같은 브라우저 두 탭이 같이 쓴다) */
-  pvpMatches?: Record<string, { seed: number; players: [string, string]; host: string; joined: boolean; at: number }>; hardBest: number | null; plays: number; general: string; siaCoins: number; cat: boolean;
+  stars: Difficulty[]; soloWins: number;
+  /** 사람마다: 1:1 승 · 판 수, 빠른 대전 실력 점수 (없으면 처음 점수) · 점수에 들어간 승 · 패 */
+  pvpBy?: Record<string, { wins: number; games: number; rating?: number; ratedWins?: number; ratedLosses?: number }>; pvpRooms?: string[];
+  /**
+   * 이 기기에서 연 1:1 판 (서버 war_pvp_matches 대신, 같은 브라우저 두 탭이 같이 쓴다).
+   * quick = 빠른 대전으로 연 판, rated = 그 판의 점수 [[청 전, 후], [홍 전, 후]] (기록한 탭이 적는다)
+   */
+  pvpMatches?: Record<string, { seed: number; players: [string, string]; host: string; joined: boolean; at: number; joinedAt?: number; quick?: boolean; winner?: -1 | 0 | 1; rated?: [[number, number], [number, number]] }>;
+  hardBest: number | null; plays: number; general: string; siaCoins: number; cat: boolean;
   /** acts = 저장한 그대로 (packSaved, 옛 기록은 표시 없음) */
   runs: Record<string, { difficulty: Difficulty; side: Side; general: string; seed: number; at: number; acts: unknown[]; savedAt: string | null }>;
   /** 오늘의 미션 (테스트 모드, 이 기기) */
@@ -434,6 +527,18 @@ export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOp
     const e = Object.entries(r.runs).sort((a, b) => b[1].at - a[1].at)[0];
     return e ? { run: e[0], difficulty: e[1].difficulty, side: e[1].side, general: e[1].general, seed: e[1].seed, ...unpackSaved(e[1].acts), savedAt: e[1].savedAt } : null;
   };
+  const quickTx: QuickTx = opts.quickTx ?? (typeof indexedDB !== 'undefined' ? idbQuickTx('siawar-quick') : storeQuickTx(store, `${key}:quick`));
+  /** 1:1 판을 연다 (서버 _war_pvp_open). quick = 빠른 대전으로 짝이 된 판 */
+  const openMatch = (code: string, opp: string, side: Side, quick: boolean): { no: number; seed: number } => {
+    const r = read();
+    const no = Math.max(now(), ...Object.keys(r.pvpMatches ?? {}).filter(k => k.startsWith(`${code}:`)).map(k => Number(k.split(':')[1]) + 1));
+    const seed = opts.seed ?? Math.floor(Math.random() * 0x7fffffff);
+    const players: [string, string] = side === 0 ? [opts.me ?? '', opp] : [opp, opts.me ?? ''];
+    const all = Object.entries(r.pvpMatches ?? {}).filter(([, m]) => now() - m.at < 3600_000);
+    r.pvpMatches = Object.fromEntries([...all, [`${code}:${no}`, { seed, players, host: opts.me ?? '', joined: false, at: now(), ...(quick ? { quick: true } : {}) }]]);
+    write(r);
+    return { no, seed };
+  };
   /** 확인된 판 하나를 오늘 미션에 더한다 (서버 _mission_add 와 같은 셈, 받은 코인은 해피코인에) */
   const addMissions = (r: LocalRow, stats: MissionStats): MissionView => {
     const m = localDay(r.mis, kstDay(now()));
@@ -446,7 +551,10 @@ export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOp
     async state() {
       const r = read();
       const pv = r.pvpBy?.[opts.me ?? ''];
-      return { stars: r.stars, soloWins: r.soloWins, pvpWins: pv?.wins ?? 0, pvpGames: pv?.games ?? 0, hardBest: r.hardBest, plays: r.plays, general: r.general, saved: savedOf(r), siaCoins: r.siaCoins, pvpRank: null, hardRank: null, pending: 0 };
+      return {
+        stars: r.stars, soloWins: r.soloWins, pvpWins: pv?.wins ?? 0, pvpGames: pv?.games ?? 0, hardBest: r.hardBest, plays: r.plays, general: r.general, saved: savedOf(r), siaCoins: r.siaCoins, pvpRank: null, hardRank: null, pending: 0,
+        rating: pv?.rating ?? RATING_START, ratedWins: pv?.ratedWins ?? 0, ratedLosses: pv?.ratedLosses ?? 0,
+      };
     },
     async start(difficulty, side, general) {
       const r = read();
@@ -505,14 +613,16 @@ export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOp
       };
     },
     async pvpOpen(code, opp, side) {
-      const r = read();
-      const no = Math.max(now(), ...Object.keys(r.pvpMatches ?? {}).filter(k => k.startsWith(`${code}:`)).map(k => Number(k.split(':')[1]) + 1));
-      const seed = Math.floor(Math.random() * 0x7fffffff);
-      const players: [string, string] = side === 0 ? [opts.me ?? '', opp] : [opp, opts.me ?? ''];
-      const all = Object.entries(r.pvpMatches ?? {}).filter(([, m]) => now() - m.at < 3600_000);
-      r.pvpMatches = Object.fromEntries([...all, [`${code}:${no}`, { seed, players, host: opts.me ?? '', joined: false, at: now() }]]);
-      write(r);
-      return { no, seed };
+      return openMatch(code, opp, side, false);
+    },
+    async quick(ver, o = {}) {
+      const by = read().pvpBy ?? {};
+      return quickTx((q) => quickStepOn(q, { id: opts.me ?? '', name: opts.name ?? '' }, ver, o, (id) => by[id]?.rating ?? RATING_START, now()));
+    },
+    async quickOpen(code) {
+      const o = await quickTx((q) => quickOpenOn(q, opts.me ?? '', code, now()) ?? { q, out: null });
+      if (!o) throw new ApiError('no pair');
+      return openMatch(code, o.peer, o.seat, true);
     },
     async pvpJoin(room) {
       let r = read();
@@ -522,9 +632,28 @@ export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOp
       }
       const m = r.pvpMatches?.[room];
       if (!m || m.host === opts.me || !m.players.includes(opts.me ?? '')) return null;
+      if (!m.joined) m.joinedAt = now();
       m.joined = true;
       write(r);
       return { seed: m.seed, players: m.players };
+    },
+    async pvpVoid(room) {
+      // 서버 war_pvp_void 와 같은 규칙 (테스트 모드에는 '내 보고' 가 따로 없다: 보고하면 바로 기록된다)
+      const r = read();
+      const m = r.pvpMatches?.[room];
+      if (!m || !m.players.includes(opts.me ?? '')) return true;
+      if ((r.pvpRooms ?? []).includes(room)) return false;
+      if (m.joined && now() - (m.joinedAt ?? m.at) > PVP_VOID_MS) return false;
+      delete r.pvpMatches![room];
+      write(r);
+      return true;
+    },
+    async pvpStatus(room) {
+      // 서버 war_pvp_status 흉내 (테스트 모드는 어느 쪽이든 보고하면 바로 기록된다 → 'claimed' 는 없다)
+      const m = read().pvpMatches?.[room];
+      const seat = m ? m.players.indexOf(opts.me ?? '') : -1;
+      if (!m || seat < 0 || m.winner === -1) return 'none';
+      return m.winner === undefined ? 'open' : m.winner === seat ? 'win' : 'lose';
     },
     async pvpFinish(report, me) {
       const m = read().pvpMatches?.[report.room];
@@ -537,15 +666,35 @@ export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOp
       const rooms = r.pvpRooms ?? [];
       const winner = c.result.winner;
       const by = (r.pvpBy ??= {});
+      const seat = m.players[0] === me ? 0 : 1;
+      const quick = m.quick === true;
+      /** 내 점수 변화 (빠른 대전 판이 기록됐을 때) */
+      const ratedOf = (by2: [[number, number], [number, number]] | undefined) => (quick && by2 ? { before: by2[seat][0], after: by2[seat][1] } : null);
       // 이 기기 저장소는 두 탭이 같이 쓴다: 해피코인은 한 번 더하지만 두 사람 모두 받은 것으로
-      if ('draw' in c || rooms.includes(c.room)) return { recorded: false, winnerWins: 'draw' in c ? null : by[c.winner]?.wins ?? 0, gotCoin: !('draw' in c), winner };
+      if ('draw' in c || rooms.includes(c.room)) {
+        if ('draw' in c && r.pvpMatches?.[report.room]) { r.pvpMatches[report.room].winner = -1; write(r); }
+        return { recorded: false, winnerWins: 'draw' in c ? null : by[c.winner]?.wins ?? 0, gotCoin: !('draw' in c), winner, quick, rated: 'draw' in c ? null : ratedOf(r.pvpMatches?.[report.room]?.rated) };
+      }
       r.pvpRooms = [...rooms, c.room].slice(-50);
-      for (const u of [c.winner, c.loser]) by[u] = { wins: (by[u]?.wins ?? 0) + (u === c.winner ? 1 : 0), games: (by[u]?.games ?? 0) + 1 };
+      if (r.pvpMatches?.[report.room]) r.pvpMatches[report.room].winner = winner;
+      for (const u of [c.winner, c.loser]) by[u] = { ...by[u], wins: (by[u]?.wins ?? 0) + (u === c.winner ? 1 : 0), games: (by[u]?.games ?? 0) + 1 };
+      // 빠른 대전 판: 실력 점수 (서버 _war_rate 와 같은 식 — 하루 판 수 한도는 테스트 모드에 없다). 판에 [청, 홍] 순서로 적어 나중에 보낸 탭도 같은 값을 읽는다
+      let rated: [[number, number], [number, number]] | undefined;
+      if (quick) {
+        const wr = by[c.winner].rating ?? RATING_START;
+        const lr = by[c.loser].rating ?? RATING_START;
+        const [wa, la] = ratedAfter(wr, lr);
+        by[c.winner] = { ...by[c.winner], rating: wa, ratedWins: (by[c.winner].ratedWins ?? 0) + 1 };
+        by[c.loser] = { ...by[c.loser], rating: la, ratedLosses: (by[c.loser].ratedLosses ?? 0) + 1 };
+        rated = m.players[0] === c.winner ? [[wr, wa], [lr, la]] : [[lr, la], [wr, wa]];
+        const row = r.pvpMatches?.[report.room];
+        if (row) row.rated = rated;
+      }
       r.siaCoins++;
       // 하루 미션: 이 기기 저장소는 두 탭이 같이 쓴다 — 기록한 탭의 사람 몫만
-      const missions = addMissions(r, missionStats(c.result, (m.players[0] === me ? 0 : 1) as Side, null));
+      const missions = addMissions(r, missionStats(c.result, seat as Side, null));
       write(r);
-      return { recorded: true, winnerWins: by[c.winner].wins, gotCoin: true, winner, missions };
+      return { recorded: true, winnerWins: by[c.winner].wins, gotCoin: true, winner, missions, quick, rated: ratedOf(rated) };
     },
     pendingCount: () => 0,
     async missions() {

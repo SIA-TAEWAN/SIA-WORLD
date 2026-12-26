@@ -147,6 +147,9 @@ const cases: Case[] = [
   plain('war_load', 'war'),
   plain('war_pvp_open', 'war'),
   plain('war_pvp_join', 'war'),
+  // 189 뒤에 생긴 것: 빠른 대전 찾기 (how 없이 = 찾는다) · 짝이 된 판 열기 (20261225145711_war_quick.sql)
+  plain('war_quick', 'war'),
+  plain('war_quick_open', 'war'),
   plain('dungeon_start', 'dungeon'),
   plain('dungeon_join', 'dungeon'),
   plain('dungeon_load', 'dungeon'),

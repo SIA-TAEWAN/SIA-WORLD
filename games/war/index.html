@@ -83,11 +83,17 @@
             <div class="rlhead"><b>방 목록</b><span class="spacer"></span><span class="hint" id="rlStatus"></span></div>
             <div class="rooms" id="rooms"></div>
           </div>
-          <div class="panel roommake">
-            <label class="lab2" for="roomName">방 이름</label>
-            <input id="roomName" maxlength="16" placeholder="비우면 '○○의 방'" autocomplete="off" />
-            <button class="btn primary big" id="makeRoom" type="button">방 만들기</button>
-            <p class="hint">방을 만들고 [링크로 초대]로 친구를 불러요.<br/>대화는 이모티콘과 짧은 말만 돼요.</p>
+          <div class="pvpside">
+            <div class="panel quickbox">
+              <button class="btn primary big" id="quickBtn" type="button">⚡ 빠른 대전</button>
+              <p class="hint" id="quickMine">비슷한 실력의 상대와 바로 겨뤄요</p>
+            </div>
+            <div class="panel roommake">
+              <label class="lab2" for="roomName">방 이름</label>
+              <input id="roomName" maxlength="16" placeholder="비우면 '○○의 방'" autocomplete="off" />
+              <button class="btn primary big" id="makeRoom" type="button">방 만들기</button>
+              <p class="hint">방을 만들고 [링크로 초대]로 친구를 불러요.<br/>대화는 이모티콘과 짧은 말만 돼요.</p>
+            </div>
           </div>
         </div>
         <div class="pvpwrap hidden" id="pvpRoom">
