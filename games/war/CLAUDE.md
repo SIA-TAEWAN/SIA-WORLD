@@ -66,7 +66,8 @@ Latest definition of each SQL object (`supabase/migrations/`):
 | `_war_const` | `20261207052538_war_rules7_ai.sql` |
 | `war_start` · `war_load` | `189_require_open.sql` |
 | Table `war_pvp_matches` (columns `quick_at` · `rated` · `rated_at` added by `20261225145711_war_quick.sql`) | `178_war_pvp_match.sql` |
-| `war_state` · `war_pvp_open` · `_war_pvp_open` · `_war_pvp_record` · `war_pvp_report_verified` (a disputed match adds 1 to `pvp_disputes` for both players, or for the one who changed his own claim) | `20261225145711_war_quick.sql` (header = the quick-match contract) |
+| `war_state` · `war_pvp_open` · `_war_pvp_open` · `war_pvp_report_verified` (a disputed match adds 1 to `pvp_disputes` for both players, or for the one who changed his own claim) | `20261225145711_war_quick.sql` (header = the quick-match contract) |
+| `_war_pvp_record` (the late settle also passes the '30 s or longer' coin check) | `20261226123930_war_late_coin.sql` |
 | `war_pvp_void` (undo a match that only just opened; a host's void counts in `war_profiles.void_n` · `void_at`), `war_pvp_join` (a quick match can be joined for `quick_join_sec` 30 s only), `war_pvp_status` (how a match ended, for its two players), `_war_pvp_const` (+ `void_sec` · `quick_join_sec` · `proto`) | `20261225145711_war_quick.sql` |
 | Quick match: `war_quick` · `war_quick_open` · `_war_rate`, view `war_rating_ranking`, columns `war_profiles.rating` · `rated_wins` · `rated_losses` · `rating_at` | `20261225145711_war_quick.sql` |
 | Shared queue (시아탱크 uses it too — a change to it changes both games): table `quick_seeks`, `_quick_const` · `_quick_fits` · `_quick_seek` · `_quick_open` | `20261225145711_war_quick.sql` |
