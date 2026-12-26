@@ -4,7 +4,7 @@ import { KINDS, SETS, SET_C, UNIQUE, setKind, uniqId, regionSet } from '../../..
 import { PET, PETS } from '../../../../supabase/functions/_shared/edungeon/pets.ts';
 import { SKILL_NODE, STATS, TREE } from '../../../../supabase/functions/_shared/edungeon/tree.ts';
 import { JOURNEY, MIX_N, MYTH, MYTHIC, TIDES, WORDS, journeyReward, seasonEnd, tideOf } from '../../../../supabase/functions/_shared/edungeon/season.ts';
-import { GAMBLE_FIND, abyssOpen, canWord, forgeGold, journeyNow, mixOf, wordCost, canImprint, canWear, gambleGold, gradePct, deedNow, deedReward, imprintCost, rerollCost, uniqOf, bountyReward, buyGold, enhanceCost, enhancePct, floorsOpen, gemOutGold, itemName, meltDust, nextNode, nodeRank, nodeWhy, pieceOf, nextDayAt, regionOpen, resetGold, sellGold, skillNow, skillPoints, statPoints, statsOf, type Item, type Reward } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { GAMBLE_FIND, abyssOpen, optSpan, canWord, forgeGold, journeyNow, mixOf, wordCost, canImprint, canWear, gambleGold, gradePct, deedNow, deedReward, imprintCost, rerollCost, uniqOf, bountyReward, buyGold, enhanceCost, enhancePct, floorsOpen, gemOutGold, itemName, meltDust, nextNode, nodeRank, nodeWhy, pieceOf, nextDayAt, regionOpen, resetGold, sellGold, skillNow, skillPoints, statPoints, statsOf, type Item, type Reward } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { sfx } from '../sfx';
 import { gearArt } from './gearart';
 import { saveSet, set } from '../settings';
@@ -101,20 +101,20 @@ function extract(it: Item, back: () => void): void {
   const u = UNIQUE[it.s][uniqOf(it)];
   ask('효과 추출', `<span class="uq">★ ${u.d}</span><br/>이 장비는 사라지고, 효과는 다른 장비에 몇 번이든 새길 수 있어요.`, '추출', () => void act('extract', it.id).then((r) => { if (r) { sfx('gacha_legend'); back(); toast(`${u.n} 효과를 책에 적었어요`); } }));
 }
-const optRow = (o: keyof typeof OPTS, v: number): string => { const [lo, hi] = OPTS[o].v; return `<span class="grow" style="text-align:left">${OPTS[o].n}</span><b class="good">+${v}%</b><small class="dim">${lo}~${hi}</small>`; };
+const optRow = (o: keyof typeof OPTS, v: number, g: number): string => { const [lo, hi] = optSpan(o, g); return `<span class="grow" style="text-align:left">${OPTS[o].n}</span><b class="good">+${v}%</b><small class="dim">${lo}~${hi}</small>`; };
 /** 옵션 한 줄 다시 뽑기: 줄을 고르면 새 옵션 둘이 나오고, 셋 중 하나를 고른다 */
 function reroll(id: number, done: () => void): void {
   const st = G.st, q = st.roll; if (q) { const old = find(q.id); if (old) { choose(old, done); return; } }
   const it = find(id); if (!it) { unpop(); return; } const c = rerollCost(it), ok = st.gold >= c.gold && st.dust >= c.dust; let i = it.r ?? 0;
   const show = () => {
-    const p = pop(`<h3>옵션 다시 뽑기</h3><div class="row" style="align-items:center;margin:0 0 10px">${itemCell(it, { big: true })}<div style="color:${itemColor(it)}">${itemName(it)}</div></div>${it.o.map(([o, v], k) => `<button class="btn orow ${k === i ? 'sel' : ''}" type="button" data-o="${k}" ${it.r !== undefined && it.r !== k ? 'disabled' : ''}>${optRow(o, v)}</button>`).join('')}
+    const p = pop(`<h3>옵션 다시 뽑기</h3><div class="row" style="align-items:center;margin:0 0 10px">${itemCell(it, { big: true })}<div style="color:${itemColor(it)}">${itemName(it)}</div></div>${it.o.map(([o, v], k) => `<button class="btn orow ${k === i ? 'sel' : ''}" type="button" data-o="${k}" ${it.r !== undefined && it.r !== k ? 'disabled' : ''}>${optRow(o, v, it.g)}</button>`).join('')}
       <p class="t c dim">${it.r === undefined ? '장비 하나에 한 줄만 바꿀 수 있어요' : '이 장비는 고른 한 줄만 바꿀 수 있어요'}</p><p class="t c" style="margin:0">골드 <span class="${st.gold < c.gold ? 'bad' : 'goldc'}">${num(c.gold)}</span> · 조각 <span class="${st.dust < c.dust ? 'bad' : 'goldc'}">${num(c.dust)}</span></p><div class="row"><button class="btn" type="button" data-b>돌아가기</button><button class="btn gold" type="button" data-y ${ok ? '' : 'disabled'}>뽑기</button></div>`);
     on(p, '[data-o]', (e) => { i = Number(e.dataset.o); show(); }); on(p, '[data-b]', done); on(p, '[data-y]', () => void act('reroll', id, i).then((r) => { if (r) { sfx('enhance'); choose(find(id)!, done); } }));
   };
   show();
 }
 function choose(it: Item, done: () => void): void {
-  const q = G.st.roll!, l = [it.o[q.i], ...q.c], p = pop(`<h3>하나를 고르세요</h3><p class="c t" style="color:${itemColor(it)}">${itemName(it)}</p>${l.map(([o, v], k) => `<button class="btn orow ${k ? 'new' : ''}" type="button" data-k="${k}">${k ? '' : '<small class="dim">지금</small>'}${optRow(o, v)}</button>`).join('')}`);
+  const q = G.st.roll!, l = [it.o[q.i], ...q.c], p = pop(`<h3>하나를 고르세요</h3><p class="c t" style="color:${itemColor(it)}">${itemName(it)}</p>${l.map(([o, v], k) => `<button class="btn orow ${k ? 'new' : ''}" type="button" data-k="${k}">${k ? '' : '<small class="dim">지금</small>'}${optRow(o, v, it.g)}</button>`).join('')}`);
   on(p, '[data-k]', (e) => void act('rerollPick', Number(e.dataset.k)).then((r) => { if (r) { sfx('promote'); done(); } }));
 }
 let sTab: 'up' | 'roll' | 'book' | 'mix' = 'up', sSlot: SlotId = 'weapon';

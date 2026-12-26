@@ -13,7 +13,7 @@ import { FAM_SLOTS, MASTERY, KINDS, PREFIX, SETS, SET_BOSS_PCT, SET_PCT, UNIQUE,
 import { LOAD, LOAD0, MOD_NODE, NODES, SKILL_NODE, STATS, STAT_PER_LV, STAT_PLAN, TREE, planOf, type KeyId } from './tree.ts';
 import { PET, PETS } from './pets.ts';
 import { JOURNEY, MIX_N, MYTH, MYTHIC, WORDS, journeyReward, seasonOf, tideOf } from './season.ts';
-import { genFloor, goalOf, type Floor } from './floor.ts';
+import { genFloor, goalOf, leastMs, type Floor } from './floor.ts';
 import { RULES } from './foes.ts';
 import { Rng } from './rng.ts';
 
@@ -48,7 +48,7 @@ export interface EdState {
   /** 업적마다 받은 단계 수 */ deed: number[];
   /** 펫마다 별(0 = 없다) · 조각 · 희귀한 색을 얻었나. 캐릭터끼리 함께 쓴다 */ pets: { s: number[]; n: number[]; c: number[] };
   /** 데리고 다니는 펫 (−1 = 없음) · 희귀한 색으로 */ pet: number; petc: 0 | 1;
-  /** 신화 조각 */ shard: number;
+  /** 신화 조각 */ shard: number; /** 보스 보상의 걸음: 이 시각 + 8초부터 다음 보스를 친다 (계정마다) */ pace: number;
   /** 이번 시즌의 가장 깊은 심연 (시즌이 바뀌면 이 기록만 새로 잰다) · 받은 여정. 캐릭터끼리 함께 쓴다 */ season: { n: number; best: number; ms: number; got: number[] };
   bag: Item[]; /** 캐릭터끼리 함께 쓴다 */ stash: Item[]; eq: Record<string, Item>; gems: Record<string, number>;
   /** 기사마다 스킬 트리에 찍은 점수 (tree.ts 노드 차례) */
@@ -69,7 +69,7 @@ export interface EdState {
 }
 
 /** 쉬는 캐릭터: 함께 쓰는 것(창고 · 펫 · 장비 번호 · 칸)을 뺀 나머지 */
-export type Char = Omit<EdState, 'stash' | 'season' | 'pets' | 'nid' | 'slot' | 'alts'>;
+export type Char = Omit<EdState, 'stash' | 'season' | 'pets' | 'nid' | 'slot' | 'alts' | 'pace'>;
 
 const zeros = () => REGIONS.map(() => 0);
 const newSeason = (n: number, got = JOURNEY.map(() => 0)): EdState['season'] => ({ n, best: 0, ms: 0, got });
@@ -78,7 +78,7 @@ const perKnight = (n: number) => Object.fromEntries(ELEMS.map((e) => [e, Array<n
 const loads = () => Object.fromEntries(ELEMS.map((e) => [e, [...LOAD0]])) as Record<Elem, number[]>;
 export function newState(now: number, seed: number, nid = 1): EdState {
   const st: EdState = {
-    first: null, v: EDUNGEON_STATE, knight: 'fire', lv: 1, xp: 0, gold: 100, dust: 0, nid, pity: 0, look: {}, slot: 0, alts: Array<null>(K.slots).fill(null), deed: DEEDS.map(() => 0), pets: { s: noPets(), n: noPets(), c: noPets() }, pet: -1, petc: 0, shard: 0, season: newSeason(seasonOf(now)), bag: [], stash: [], eq: {}, gems: {},
+    first: null, v: EDUNGEON_STATE, knight: 'fire', lv: 1, xp: 0, gold: 100, dust: 0, nid, pity: 0, look: {}, slot: 0, alts: Array<null>(K.slots).fill(null), deed: DEEDS.map(() => 0), pets: { s: noPets(), n: noPets(), c: noPets() }, pet: -1, petc: 0, shard: 0, pace: 0, season: newSeason(seasonOf(now)), bag: [], stash: [], eq: {}, gems: {},
     tree: perKnight(NODES), load: loads(), codex: [], roll: null, stat: perKnight(STATS.length),
     cleared: DIFFS.map(zeros), abyss: { best: 0, ms: 0 }, shop: { day: 0, items: [] }, bounty: { day: 0, ids: [], n: [], got: [] },
     run: null, last: null, tot: { kills: 0, elites: 0, bosses: 0, floors: 0 },
@@ -88,7 +88,7 @@ export function newState(now: number, seed: number, nid = 1): EdState {
   daily(st, now, new Rng(seed));
   return st;
 }
-function toChar(st: EdState): Char { const { stash: _s, season: _e, pets: _p, nid: _n, slot: _o, alts: _a, ...c } = st; return c; }
+function toChar(st: EdState): Char { const { stash: _s, season: _e, pets: _p, nid: _n, slot: _o, alts: _a, pace: _w, ...c } = st; return c; }
 /** 저장된 상태를 지금 모양으로 (빠진 칸은 새 상태의 값으로) */
 export function cleanState(raw: unknown, now: number, inner = false): EdState {
   const base = newState(now, 1);
@@ -104,7 +104,7 @@ export function cleanState(raw: unknown, now: number, inner = false): EdState {
   { const q = (l: unknown, hi: number) => PETS.map((_, i) => Math.max(0, Math.min(hi, Math.floor(Number((l as number[] | undefined)?.[i]) || 0)))); out.pets = { s: q(s.pets?.s, PET.stars), n: q(s.pets?.n, 1e6), c: q(s.pets?.c, 1) }; }
   if (!Number.isInteger(out.pet) || !PETS[out.pet] || (!inner && !out.pets.s[out.pet])) out.pet = -1;
   if (out.pet < 0 || (!inner && !out.pets.c[out.pet])) out.petc = 0;
-  { const q = s.season, n = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0)); out.season = { n: n(q?.n) || base.season.n, best: n(q?.best), ms: n(q?.ms), got: JOURNEY.map((_, i) => (q?.got?.[i] ? 1 : 0)) }; out.shard = n(s.shard); }
+  { const q = s.season, n = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0)); out.season = { n: n(q?.n) || base.season.n, best: n(q?.best), ms: n(q?.ms), got: JOURNEY.map((_, i) => (q?.got?.[i] ? 1 : 0)) }; out.shard = n(s.shard); out.pace = n(s.pace); }
   if (out.run) out.run.box ??= {};
   delete (out as { sk?: unknown }).sk;
   out.deed = DEEDS.map((_, i) => s.deed?.[i] ?? 0);
@@ -182,6 +182,8 @@ export function itemMain(it: Item): { atk: number; hp: number } {
   const s = slotOf(it.s), m = curve(it.l) * GRADES[it.g].mul * (1 + 0.08 * it.e);
   return { atk: s.atk * BASE.heroAtk * m, hp: s.hp * BASE.heroHp * m };
 }
+/** 등급마다 나올 수 있는 옵션 값 [작게, 크게]: 신화는 위쪽 절반에서 */
+export const optSpan = (o: OptId, g: number): readonly [number, number] => { const [lo, hi] = OPTS[o].v; return [g > 4 ? Math.ceil((lo + hi) / 2) : lo, hi]; };
 export function rollItem(st: EdState, r: Rng, lv: number, o: { min?: number; find?: number; force?: number; /** 나올 수 있는 세트 */ sets?: number[]; /** 꼭 세트로 */ set?: boolean; /** 이 칸들이 pct% 로 */ like?: { slots: SlotId[]; pct: number }; /** 이 칸으로, 지금 직업의 것만 (뽑기) */ slot?: SlotId } = {}): Item {
   let g = 0;
   if (o.set) g = 3;
@@ -203,7 +205,7 @@ export function rollItem(st: EdState, r: Rng, lv: number, o: { min?: number; fin
   const pool = [...OPT_IDS], opts: [OptId, number][] = [];
   // 전설은 넷 가운데 하나가 칸마다 정해진 고유 효과라 숫자 옵션은 셋
   for (let i = g === 4 ? 3 : GRADES[g].opts; i > 0; i--) {
-    const id = pool.splice(r.int(pool.length), 1)[0], [lo0, hi] = OPTS[id].v, lo = g > 4 ? Math.ceil((lo0 + hi) / 2) : lo0; // 신화의 옵션은 위쪽 절반에서
+    const id = pool.splice(r.int(pool.length), 1)[0], [lo, hi] = optSpan(id, g);
     opts.push([id, lo + r.int(hi - lo + 1)]);
   }
   return { id: st.nid++, s, g, l: Math.max(1, Math.min(lv, 100)), o: opts, e: 0, j: Array(GRADES[g].sockets).fill(''), k, b, ...(g >= 4 ? { u: r.int(UNIQUE[s].length) } : {}) };
@@ -453,7 +455,7 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
       if (it.r !== undefined && it.r !== i) deny('chosen');
       const c = rerollCost(it); pay(c.gold, c.dust);
       const pool = OPT_IDS.filter((o) => !it.o.some((x, q) => q !== i && x[0] === o)), two: [OptId, number][] = [];
-      for (let q = 0; q < 2; q++) { const o = pool.splice(r.int(pool.length), 1)[0], [lo, hi] = OPTS[o].v; two.push([o, lo + r.int(hi - lo + 1)]); }
+      for (let q = 0; q < 2; q++) { const o = pool.splice(r.int(pool.length), 1)[0], [lo, hi] = optSpan(o, it.g); two.push([o, lo + r.int(hi - lo + 1)]); }
       it.r = i; it.rn = (it.rn ?? 0) + 1; st.roll = { id: it.id, i, c: two };
       break;
     }
@@ -588,9 +590,9 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
 
 /** 칸 i 의 캐릭터로 (비었으면 새로 만들 준비). 창고 · 펫 · 장비 번호 · 칸은 그대로 */
 function enter(st: EdState, i: number, cx: Ctx, r: Rng): void {
-  const { stash, season, pets, alts, nid } = st, next = alts[i], c = next ?? newState(cx.now, cx.rnd(), nid), top = next ? nid : (c as EdState).nid; alts[i] = null;
+  const { stash, season, pets, alts, nid, pace } = st, next = alts[i], c = next ?? newState(cx.now, cx.rnd(), nid), top = next ? nid : (c as EdState).nid; alts[i] = null;
   for (const k of Object.keys(st)) delete (st as unknown as Record<string, unknown>)[k];
-  Object.assign(st, c, { stash, season, pets, alts, slot: i, nid: top }); daily(st, cx.now, r);
+  Object.assign(st, c, { stash, season, pets, alts, pace, slot: i, nid: top }); daily(st, cx.now, r);
 }
 /**
  * join: 남의 판에 들어간다. args[0] = 그 판의 { region, floor, diff, seed } — 기기가 아니라 서버(Edge Function)가 그 판에서 읽어 넣는다.
@@ -660,16 +662,22 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
   if (!run || run.id !== id) return deny('no run');
   const q = (args[1] ?? {}) as Record<string, unknown>, f = floorOf(run);
   const ms = int(q.ms, 0, 6 * 3_600_000), pots = int(q.pots, 0, K.potions + K.manas + 2);
-  const kills = ids(q.kills, f.mobs.length, f.mobs.length - 1), dead = new Set(kills), picks = ids(q.picks, f.mobs.length, f.mobs.length - 1), open = ids(q.open ?? [], f.spots.length, f.spots.length - 1);
+  let kills = ids(q.kills, f.mobs.length, f.mobs.length - 1), picks = ids(q.picks, f.mobs.length, f.mobs.length - 1); const dead = new Set(kills), open = ids(q.open ?? [], f.spots.length, f.spots.length - 1);
   // 다 깨 가는 판에 막 들어온 사람은 너무 짧아서 깬 것으로 치지 않는다 (잡은 것과 주운 것은 받는다)
   const won = q.won === true && !(run.join && Number(q.ms) < K.minRunMs);
+  const least = leastMs(f);
   // 말이 되는 판인가: 서버가 잰 시간보다 오래 싸웠을 수 없고, 시간에 견줘 너무 많이 잡았을 수 없다
   if (cx.now - run.at < ms - 3000 || kills.length > 60 + (ms / 1000) * 12) deny('bad result');
-  if (won && (!dead.has(goalOf(f)) || ms < K.minRunMs)) deny('bad result');
+  if (won && (!dead.has(goalOf(f)) || ms < least)) deny('bad result');
   if (run.mode === 'abyss' && won && ms > K.abyssSec * 1000 + 500) deny('bad result');
   if (picks.some((i) => !dead.has(i) || !run.drops[i])) deny('bad result');
   // 상자는 하나에 4초 넘게 걸린다 (들어가자마자 다 열었다고 할 수 없게)
   if (open.some((i) => f.spots[i].kind !== 'chest') || open.length * 4000 > ms) deny('bad result');
+  // 닿을 수 없는 시간에 잡았다는 보스는 치지 않는다. 보스는 여러 판을 이어서 8초에 하나꼴(다섯까지는 몰아서)로만 친다:
+  // 들어갔다 나오기를 되풀이해 조각 · 신화 · 펫을 받지 못하게. 층을 읽고 결과를 보는 시간이 있어 정직한 사람은 걸리지 않는다
+  let early = !run.join && Math.min(ms, cx.now - run.at) < least;
+  if (!early && kills.some((i) => f.mobs[i].role === 'boss')) { const from = Math.max(st.pace, cx.now - K.minRunMs * 5); if (from + K.minRunMs > cx.now) early = true; else st.pace = from + K.minRunMs; }
+  if (early) { const slow = (i: number): boolean => f.mobs[i].role !== 'boss'; kills = kills.filter(slow); picks = picks.filter(slow); }
 
   const lvFrom = st.lv, gm = run.mode === 'abyss' ? 1.2 : DIFFS[run.diff].gold, s = statsOf(st);
   let xp = 0, gold = 0, elites = 0, bosses = 0;
@@ -719,7 +727,8 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
         }
       }
     } else {
-      const q = st.season; if (run.floor > q.best || (run.floor === q.best && ms < q.ms)) { q.best = run.floor; q.ms = ms; rw.season = true; }
+      // 시즌 기록은 그 시즌에 들어간 판만
+      const q = st.season; if (seasonOf(run.at) === q.n && (run.floor > q.best || (run.floor === q.best && ms < q.ms))) { q.best = run.floor; q.ms = ms; rw.season = true; }
       if (run.floor > st.abyss.best || (run.floor === st.abyss.best && ms < st.abyss.ms)) { st.abyss = { best: run.floor, ms }; rw.record = true; }
     }
   }
