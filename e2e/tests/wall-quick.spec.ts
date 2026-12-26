@@ -236,7 +236,7 @@ test.describe('시아벽바둑 빠른 대전', () => {
     expect(errors).toEqual([]);
   });
 
-  test('찾기의 첫 답을 못 받은 채 끊겼다 돌아와도 그 사이 다른 기기에서 시작한 판을 닫지 않는다 · 바로 다시 닿으면 하던 판을 정리하고 찾는다', async ({ page }) => {
+  test('찾기의 첫 답을 못 받은 채 끊겼다 돌아와도 그 사이 다른 기기에서 시작한 판을 닫지 않는다 · 곧 다시 닿으면 하던 판을 정리하고 찾는다', async ({ page }) => {
     // 시계를 손으로 돌린다 (설치한 뒤에도 시간은 그대로 흐르고, fastForward 가 건너뛴다)
     await page.clock.install();
     const errors = await open(page, '');
@@ -248,7 +248,7 @@ test.describe('시아벽바둑 빠른 대전', () => {
     await expect.poll(async () => (await seeking(page)).length).toBe(1);
     await lose('request');
     const ai = await elsewhere(page, 'ai', { level: 'easy' });
-    await page.clock.fastForward(12_000);
+    await page.clock.fastForward(21_000);
     await expect(page.locator('.screen.quick'), '끊긴 동안에는 계속 찾는 화면이다').toBeVisible();
     // 다시 닿았다: 그 판은 그대로 두고 찾기를 끝낸다
     await lose();
@@ -257,10 +257,10 @@ test.describe('시아벽바둑 빠른 대전', () => {
     expect(await statusOf(page, ai)).toBe('playing');
     expect(await seeking(page)).toEqual([]);
 
-    // 누르자마자 한 번 놓친 것은 다시 '시작'이다: 하던 판을 정리하고 찾는다
+    // 첫 요청이 답 없이 끊긴 것(15초까지 기다린다)만으로는 다시 '시작'이다: 하던 판을 정리하고 찾는다
     await lose('request');
     await page.click('#quick');
-    await page.waitForTimeout(500);
+    await page.clock.fastForward(16_000);
     expect(await statusOf(page, ai)).toBe('playing');
     await lose();
     await expect.poll(() => statusOf(page, ai), { timeout: 8_000 }).toBe('done');

@@ -9,7 +9,7 @@ import {
 } from '../../../../supabase/functions/_shared/wall/rules.ts';
 import { PER_DAY, QUICK_KEEP_MS, QUICK_POLL_MS, QUICK_STALE_MS, SHORT_MS } from '../../../../supabase/functions/_shared/wall/server.ts';
 import { RATED_PAIR_DAY, tierOf, tierText } from '../../../../supabase/functions/_shared/rating.ts';
-import { ApiError, LOCAL_MODE, SHORT_RULE, reasonText, recordMissions, type Api } from '../net/api';
+import { ApiError, FN_TIMEOUT_MS, LOCAL_MODE, SHORT_RULE, reasonText, recordMissions, type Api } from '../net/api';
 import { createMissionWatch, missionView, rowText, type MissionRow, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
 import { MISSIONS, type MissionStats } from '../../../../supabase/functions/_shared/wall/missions.ts';
 import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
@@ -469,8 +469,8 @@ const QUICK_GIVE_UP_MS = 180_000;
 const QUICK_HINT_MS = 20_000;
 /** 쉬기 요청의 답을 이만큼까지만 기다렸다가 다시 찾는다 */
 const REST_WAIT_MS = 1500;
-/** ⚡ 를 누르고 이만큼까지만 '시작하는 부름'을 보낸다 (showQuick 의 started) */
-const QUICK_START_MS = 10_000;
+/** ⚡ 를 누르고 이만큼까지만 '시작하는 부름'을 보낸다 (showQuick 의 started). 첫 부름이 답 없이 끊겨도 한 번은 더 보낼 수 있게 그 시간보다 길다 */
+const QUICK_START_MS = FN_TIMEOUT_MS + 5_000;
 /**
  * 나가기 안내의 여유. 시작한 지 SHORT_MS 가 되기 이만큼 전부터는 '기록 없이 끝나요'라고 하지 않는다:
  * 서버는 나가기가 닿은 때로 재니까, 경계 바로 앞에서 누르면 닿았을 때는 이미 지나 있을 수 있다 (알린 것보다 나쁘게 끝나지 않게)

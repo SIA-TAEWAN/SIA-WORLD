@@ -57,7 +57,8 @@ export function recordMissions(record: Record<string, unknown> | null | undefine
   return m && typeof m === 'object' ? normalizeMissions(MISSIONS, (m as Record<string, unknown>)[me]) : null;
 }
 
-const FN_TIMEOUT_MS = 15_000;
+/** 서버 부름 하나를 이만큼까지 기다린다 */
+export const FN_TIMEOUT_MS = 15_000;
 
 /** 이름별로 아직 끝나지 않은 채널 나가기 */
 const leaving = new Map<string, Promise<void>>();
