@@ -155,3 +155,15 @@ export function genFloor(seed: number, floor: number, boss: boolean, region = 0,
 }
 /** 이 층을 깨려면 잡아야 하는 몬스터: 보스, 보스가 없으면 마지막 방의 정예 */
 export const goalOf = (f: Floor): number => f.mobs.length - 1;
+/** 이 층의 목표에 가장 빨리 손이 닿는 시간(ms). 이보다 빨리 깼다는 결과만 거짓이다.
+ * 넉넉하게 잡아 정직한 사람은 절대 걸리지 않는다: 가장 짧은 길을, 가장 빠른 직업이 이동 속도를 끝까지 올리고 모든 가속을 겹친 채 달린다 */
+export function leastMs(f: Floor): number {
+  const D = new Int32Array(f.w * f.h).fill(1e9), g = f.mobs[goalOf(f)], at = (p: { x: number; z: number }) => Math.floor(p.z) * f.w + Math.floor(p.x), ok = (i: number) => f.cells[i] === 1 || f.cells[i] === 3, q = [at(f.start)]; D[q[0]] = 0;
+  // 칸 사이는 5, 비스듬히는 7. 여덟 방향으로만 걸은 길은 곧은 길보다 많아야 8% 길다
+  for (let k = 0; k < q.length; k++) { const c = q[k]; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const n = c + dx + dz * f.w, d = D[c] + (dx && dz ? 7 : 5); if (d >= D[n] || !ok(n) || !ok(c + dx) || !ok(c + dz * f.w)) continue; D[n] = d; q.push(n); } }
+  if (D[at(g)] === 1e9) return RUSH.least;
+  const far = (D[at(g)] / 5) * 0.92 - RUSH.free, swift = f.spots.some((s) => s.kind === 'shrine') ? 1.25 : 1;
+  return Math.max(RUSH.least, Math.round((far / (RUSH.speed * swift)) * 1000));
+}
+/** 바람 기사 5.7 × 신발 1.35 × 궁극기 1.2 × 전설 신발 1.25 × 질풍의 층 1.15. free = 돌진 두세 번(12) + 멀리서 닿는 공격(12) */
+const RUSH = { speed: 5.7 * 1.35 * 1.2 * 1.25 * 1.15, free: 24, least: 2000 };
