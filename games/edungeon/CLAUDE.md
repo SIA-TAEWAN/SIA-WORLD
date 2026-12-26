@@ -8,6 +8,8 @@ This file holds what is specific to this game. The repository-wide rules are in 
 
 - **State is on the server** (`edungeon-action` + `_shared/edungeon/rules.ts`, optimistic `version`): level, gear, gems, skills, shop, bounties, progress. The seed of a floor and everything it will drop are decided at `start`.
 - **Combat runs on the device** at a fixed 60 Hz step (`src/sim/world.ts`) and is *not* re-played. `finish` sends only killed indexes, picked indexes, time, potions and won; `rules.ts` range-checks them against the stored run and the server's clock. So it follows the rules of the games that are not re-played: in `_coin_unverified_games`, not counted by `_reward_lock`, not in `_weekend_games`.
+- **Plausibility of a finish** (`FAIR` in `rules.ts`, numbers are several times the best of 576 bot floors): kills fit the server's elapsed time, an abyss goal must be killable with that attack (`mobLife`, also used by `world.ts`), new floors and abyss records come at most one per 10 s (`st.step`, burst 5), boss rewards one per 8 s (`st.pace`). After a balance change that makes heroes much stronger, run `scripts/bot.ts` for all knights: an honest run must never get `bad result`.
+- **Loot comes from an account seed** (`st.luck`): restarting a floor shows the same loot, and what was taken is skipped. The seed changes in `finish` when the goal is killed or after 30 s.
 - 해피코인: 1 per run of ≥ 60 s with ≥ 10 kills (`K.coinMs`, `K.coinKills`; the same two numbers are in `edungeon_commit`, compared by `scripts/pg-edungeon.ts`).
 - Ranking: `edungeon_ranking` — deepest 끝없는 심연 floor, then the shorter clear time.
 - An unsent result is kept on the device (`pending` in `src/net/api.ts`) and sent again at the next start; `finish` of the same run id is idempotent.

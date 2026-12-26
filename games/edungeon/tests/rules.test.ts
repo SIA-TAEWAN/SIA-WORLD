@@ -199,6 +199,28 @@ describe('층 결과 검사', () => {
     const was = { ...g.st.cap }; g.act('slot', 1); expect(g.st.cap).toEqual(was); g.now = nextDayAt(g.now) + 1; g.act('ping'); expect(g.st.cap).toMatchObject({ n: 0, m: 0 });
     const old = JSON.parse(JSON.stringify(g.st)); delete old.cap; delete old.pace; expect(cleanState(old, g.now)).toMatchObject({ cap: { day: 0, n: 0, m: 0 }, pace: 0 });
   });
+  it('싸우지 않고 깼다고 되풀이해도 빨리 나아가지 못한다', () => {
+    // 처치 수는 지난 시간만큼만
+    const g = game(); g.act('start', 'story', 0, 1, 0); const id = g.st.run!.id, n = floorOf(g.st.run!).mobs.length - 1; g.now += 400;
+    expect(why(() => g.act('finish', id, { won: false, ms: 400, kills: Array.from({ length: Math.min(n, 40) }, (_, i) => i), picks: [], pots: 0, open: [] }))).toBe('bad result');
+    // 새로 깬 층은 다섯까지는 몰아서, 그 뒤로는 10초에 하나꼴 (캐릭터를 바꿔도 같다)
+    const q = game(); q.st.lv = 80; const from = q.now; let done = 0;
+    for (let i = 0; i < 60; i++) { const r = q.st.cleared[0].findIndex((c) => c < 5); if (r < 0) break; q.act('start', 'story', r, q.st.cleared[0][r] + 1, 0); const run = q.st.run!, f = floorOf(run), ms = leastMs(f); q.now += ms; try { q.act('finish', run.id, { won: true, ms, kills: [goalOf(f)], picks: [], pots: 0, open: [] }); done++; } catch { /* 걸음에 걸렸다 */ } }
+    expect(done).toBeGreaterThan(5); expect(done).toBeLessThanOrEqual(5 + (q.now - from) / 10_000); const was = q.st.step; q.act('slot', 1); expect(q.st.step).toBe(was);
+    // 심연은 그 공격력으로 잡을 수 있는 목표만
+    const a = game(); a.st.cleared[0].fill(5); a.st.abyss.best = 199; a.act('start', 'abyss', 200); expect(why(() => a.win(200_000))).toBe('bad result');
+  });
+  it('끝내지 않고 다시 시작해도 떨어질 것이 바뀌지 않고, 받은 것은 다시 나오지 않는다', () => {
+    const g = game(5); g.st.lv = 80; for (const c of g.st.cleared) c.fill(5); const bare = (l: { b: number; g: number }[]) => l.map((x) => [x.b, x.g].join());
+    const box = () => { g.act('start', 'story', 4, 5, 2); return bare(g.st.run!.box.b.items as never).join('|'); }, one = box(); for (let i = 0; i < 30; i++) expect(box()).toBe(one);
+    // 바로 끝내도 (목표를 잡지 않았으면) 그대로
+    const id = g.st.run!.id; g.now += 1000; g.act('finish', id, { won: false, ms: 900, kills: [], picks: [], pots: 0, open: [] }); expect(box()).toBe(one);
+    // 하나를 줍고 바로 나가면 그것은 다시 나오지 않는다
+    const run = g.st.run!, i = Number(Object.keys(run.drops)[0]); g.now += 3000; g.act('finish', run.id, { won: false, ms: 2900, kills: [i], picks: [i], pots: 0, open: [] }); expect(g.st.luck.no).toContain('m' + i); expect(box()).toBe(one); expect(g.st.run!.drops[i]).toBeUndefined();
+    // 보스를 잡으면 새로 정해진다
+    const last = g.st.run!, b = goalOf(floorOf(last)); g.now += 60_000; g.act('finish', last.id, { won: true, ms: 59_000, kills: [b], picks: [], pots: 0, open: [] }); expect(g.st.luck.no).toEqual([]); expect(box()).not.toBe(one);
+    const old = JSON.parse(JSON.stringify(g.st)); delete old.luck; delete old.step; expect(cleanState(old, g.now)).toMatchObject({ luck: { s: 0, no: [] }, step: 0 });
+  });
   it('가장 빠른 시간: 가장 빠른 기사가 곧장 달린 것보다 늘 짧다', () => {
     for (let region = 0; region < 5; region++) for (let floor = 1; floor <= 5; floor++) for (let i = 0; i < 12; i++) {
       const f = genFloor(i * 7919 + region * 13 + floor, floor, floor === 5, region, i % 3), g = f.mobs[goalOf(f)], crow = Math.hypot(g.x - f.start.x, g.z - f.start.z), ms = leastMs(f);

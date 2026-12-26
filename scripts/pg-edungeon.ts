@@ -91,9 +91,10 @@ import { SEASON, seasonEnd, seasonOf } from '../supabase/functions/_shared/edung
 import { cleanState, floorOf, newState, runAction, type ActionId, type EdState } from '../supabase/functions/_shared/edungeon/rules.ts';
 
 const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0];
-/** Edge Function 한 번 (지금 시각을 앞으로 돌려 볼 수 있다) */
+/** Edge Function 한 번 (ahead 만큼 시계를 앞으로 돌린다. 시계는 뒤로 가지 않는다) */
+let clock = 0;
 async function act(uid: string, action: ActionId, args: unknown[] = [], ahead = 0): Promise<{ state: EdState; paid: number; out: Record<string, unknown> }> {
-  const l = await svc('select public.edungeon_load($1) r', [uid]), now = Number(l.now) + ahead;
+  const l = await svc('select public.edungeon_load($1) r', [uid]), now = Number(l.now) + (clock += ahead);
   const r = runAction(l.state ? cleanState(l.state, now) : newState(now, rnd()), action, args, { now, rnd, uuid: () => crypto.randomUUID() });
   const s = await svc('select public.edungeon_commit($1, $2, $3, $4) r', [uid, l.version, JSON.stringify(r.state), r.run ? JSON.stringify(r.run) : null]);
   return { state: r.state, paid: s.paid, out: r.out };

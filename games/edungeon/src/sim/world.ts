@@ -5,7 +5,7 @@
 import { BASE, CHESTS, DIFFS, ELITE, GOBLIN, K, KNIGHTS, MOB, REGIONS, SHRINES, curve, elemMul, mobAtkRamp, mobHpRamp, type BossMove, type Elem, type Role, type Sex, type ShrineId } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { KINDS, type Arm } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
 import { RULES, VARY, bossMoves, type Art } from '../../../../supabase/functions/_shared/edungeon/foes.ts';
-import { floorOf, sexOf, wildOf, skillNow, statsOf, type EdState, type Run, type SkillNow, type Stats } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { floorOf, mobLife, sexOf, wildOf, skillNow, statsOf, type EdState, type Run, type SkillNow, type Stats } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { PET, PETS } from '../../../../supabase/functions/_shared/edungeon/pets.ts';
 import { goalOf, type Floor } from '../../../../supabase/functions/_shared/edungeon/floor.ts';
 
@@ -117,7 +117,7 @@ export class World {
     const vy = role === 'boss' || role === 'goblin' ? null : VARY[role][o.v ?? 0], tiny = o.tiny ? { hp: 0.35, scale: 0.68 } : { hp: 1, scale: 1 };
     const b = MOB[role], d = this.run?.mode === 'abyss' ? { hp: 1 + (this.run.floor - 1) * 0.012, atk: 1 + (this.run.floor - 1) * 0.008 } : DIFFS[this.run?.diff ?? 0];
     const c = curve(this.lv), scale = (trait ? ELITE.scale * (trait === 8 ? 1.12 : 1) : 1) * (vy?.scale ?? 1) * tiny.scale;
-    const hp = BASE.mobHp * mobHpRamp(this.lv) * c * b.hp * d.hp * (trait ? ELITE.hp * (trait === 2 ? 1.6 : trait === 8 ? 0.8 : 1) : 1) * (vy?.hp ?? 1) * tiny.hp * this.mul;
+    const hp = mobLife(this.run, { role, trait, v: o.v, tiny: o.tiny }, this.lv) * this.mul;
     return { id, role, trait, x, z, r: b.r * scale, dir: this.rnd() * 6.28, hp, max: hp, atk: BASE.mobAtk * mobAtkRamp(this.lv) * c * b.atk * d.atk * (trait ? ELITE.atk : o.tiny ? 0.5 : 1), speed: b.speed * (vy?.speed ?? 1) * (this.rule === 'frenzy' ? 1.2 : 1) * (trait === 1 ? 1.45 : 1) * (0.92 + this.rnd() * 0.16), scale, st: 'idle', t: 0, kx: 0, kz: 0, flash: 0, walk: this.rnd() * 6, stat: 0, tick: 0, dead: false, pulse: 3, room, summoned, cd: this.rnd() * 1.5, v: o.v ?? 0, kin: o.kin ?? this.region, tiny: o.tiny, artT: 1.5 + this.rnd() * 3 };
   }
 
