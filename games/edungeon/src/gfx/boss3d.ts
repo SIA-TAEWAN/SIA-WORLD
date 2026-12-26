@@ -46,18 +46,28 @@ function shells(g: T.BufferGeometry, low = Infinity): number[][] {
 }
 const got: (T.Group | undefined)[] = [], asked: (Promise<void> | undefined)[] = [];
 /** 다 받았으면 새 보스, 아니면 null (받는 대로 done). 못 받으면 임시 모델로 계속 한다 */
-export function loadBoss(region: number, done: () => void): BossModel | null {
+export function loadBoss(region: number, done: () => void, hue = 0): BossModel | null {
   if (!FILES[region]) return null;
-  if (got[region]) return make(region, got[region]!);
+  if (got[region]) return make(region, got[region]!, hue);
   asked[region] ??= Promise.all([new GLTFLoader().loadAsync(FILES[region][0]), new T.TextureLoader().loadAsync(FILES[region][1])]).then(([g, map]) => {
     map.flipY = false; map.anisotropy = 4; map.colorSpace = T.SRGBColorSpace; g.scene.userData.map = map; got[region] = g.scene;
   });
   asked[region]!.then(done, () => { asked[region] = undefined; }); return null;
 }
 
-function make(region: number, src: T.Group): BossModel {
+/** 색을 돌린다 (희귀한 색 펫). 0 이면 그대로 */
+const HUE = 'uniform float uHue; vec3 turnHue(vec3 c) { float a = uHue, s = sin(a), k = cos(a); vec3 u = vec3(0.57735); return max(vec3(0.0), c * k + cross(u, c) * s + u * dot(u, c) * (1.0 - k)); }\n';
+/** 펫: 보스를 작게, 머리는 크게. 보스마다 [크기, 머리 배수] */
+const BABY: [number, number][] = [[0.3, 1.45], [0.31, 1], [0.32, 1.5], [0.29, 1.5], [0.28, 1.45]];
+/** 희귀한 색 (라디안) */
+const RARE = [2.5, 0.95, 2.2, 3.4, -1.5];
+export function loadPal(i: number, rare: boolean, done: () => void): BossModel | null {
+  const m = loadBoss(i, done, rare ? RARE[i] : 0); if (!m) return null; const [k, h] = BABY[i]; m.root.scale.setScalar(k); m.parts.head?.scale.setScalar(h); return m;
+}
+
+function make(region: number, src: T.Group, hue = 0): BossModel {
   const R = RIGS[region], flash = { value: 0 }, map = src.userData.map as T.Texture, mat = toon({ map, color: '#c4bebe', emissive: '#3a3a40', emissiveMap: map, side: T.DoubleSide }); // 날개막은 한 겹이다
-  mat.onBeforeCompile = (s) => { s.uniforms.uFlash = flash; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFlash;').replace('#include <opaque_fragment>', KEEP + RIM + 'outgoingLight = mix(outgoingLight, vec3(1.0, 0.96, 0.88), uFlash * 0.6);\n#include <opaque_fragment>'); };
+  mat.onBeforeCompile = (s) => { s.uniforms.uFlash = flash; s.uniforms.uHue = { value: hue }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFlash;' + HUE).replace('#include <map_fragment>', '#include <map_fragment>\nif (uHue != 0.0) diffuseColor.rgb = turnHue(diffuseColor.rgb);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (uHue != 0.0) totalEmissiveRadiance = turnHue(totalEmissiveRadiance);').replace('#include <opaque_fragment>', KEEP + RIM + 'outgoingLight = mix(outgoingLight, vec3(1.0, 0.96, 0.88), uFlash * 0.6);\n#include <opaque_fragment>'); };
   let geo!: T.BufferGeometry; src.traverse((o) => { if (o instanceof T.Mesh) geo = o.geometry as T.BufferGeometry; }); geo = geo.clone();
   const base = new T.Bone(), bones: T.Bone[] = [base], parts: Record<string, T.Object3D> = {}, idx: Record<string, number> = {}, bone = (n: string, x: number, y: number, z: number) => { const b = new T.Bone(); b.position.set(x, y, z); base.add(b); idx[n] = bones.push(b) - 1; parts[n] = b; };
   for (const [n, [x, y, z]] of Object.entries(R.at)) { bone(n, x, y, z); if (n.endsWith('R')) bone(n.slice(0, -1) + 'L', -x, y, z); }

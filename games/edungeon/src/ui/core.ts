@@ -9,13 +9,13 @@ import { set } from '../settings';
 import { sfx } from '../sfx';
 
 export const $ = <E extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document): E => r.querySelector<E>(s)!;
-export const G = { api: null as unknown as Api, st: null as unknown as EdState, paid: 0, needLogin: (): void => undefined, openRanking: (): void => undefined, openSound: (): void => undefined, roster: (): void => undefined, redraw: (): void => undefined };
+export const G = { api: null as unknown as Api, st: null as unknown as EdState, paid: 0, needLogin: (): void => undefined, openRanking: (): void => undefined, openSound: (): void => undefined, roster: (): void => undefined, redraw: (): void => undefined, /** 마을에 선 펫을 바꾼다 */ repet: (): void => undefined };
 const url = (g: Record<string, unknown>) => Object.fromEntries(Object.entries(g).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, k.lastIndexOf('.')), v as string]));
 const SK = { ...url(import.meta.glob('../../../idle/public/art/skills/*.webp', { eager: true, query: '?url', import: 'default' })), ...Object.fromEntries(Object.entries(url(import.meta.glob('../art/sk-*.webp', { eager: true, query: '?url', import: 'default' }))).map(([k, v]) => [k.slice(3), v])) };
 const IC = url({ ...import.meta.glob('../../../hduel/public/art/icons/{el_lightning,el_dark}.webp', { eager: true, query: '?url', import: 'default' }), ...import.meta.glob('../../../idle/public/art/icons/{el_*,skill,settings,quest,rank,lock,happycoin,exp,guild}.webp', { eager: true, query: '?url', import: 'default' }) });
 const IT = url(import.meta.glob('../../../idle/public/art/items/{coin,box_epic,scroll}.webp', { eager: true, query: '?url', import: 'default' }));
 const PICS = url(import.meta.glob('../art/pic-*.webp', { eager: true, query: '?url', import: 'default' }));
-/** 게임 모델로 찍은 그림 (scripts/portraits.mjs): hero-<원소>-<남 m · 여 f> · boss-<지역> · smith · shop · stash · bounty · gate */
+/** 게임 모델로 찍은 그림 (scripts/portraits.mjs): hero-<원소>-<남 m · 여 f> · boss-<지역> · smith · shop · stash · bounty · gate · pet-<번호>(희귀한 색은 r) · egg-<번호> */
 export const pic = (id: string): string => `<img alt="" src="${PICS['pic-' + id]}" />`;
 /** 직업 얼굴 */
 export const face = (e: Elem = G.st.knight, s: Sex = sexOf(G.st, e)): string => pic(`hero-${e}-${s}`);

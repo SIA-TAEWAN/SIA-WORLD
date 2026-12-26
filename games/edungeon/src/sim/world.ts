@@ -5,6 +5,7 @@
 import { BASE, CHESTS, DIFFS, ELITE, GOBLIN, K, KNIGHTS, MOB, REGIONS, SHRINES, curve, elemMul, mobAtkRamp, mobHpRamp, type BossMove, type Elem, type Role, type Sex, type ShrineId } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { KINDS, type Arm } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
 import { floorOf, sexOf, skillNow, statsOf, type EdState, type Run, type SkillNow, type Stats } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { PET, PETS } from '../../../../supabase/functions/_shared/edungeon/pets.ts';
 import { goalOf, type Floor } from '../../../../supabase/functions/_shared/edungeon/floor.ts';
 
 export const DT = 1 / 60;
@@ -23,7 +24,7 @@ export type Ev =
   | { t: 'skill'; i: number; x: number; z: number; dir: number; r: number }
   | { t: 'zap'; x: number; z: number; tx: number; tz: number }
   | { t: 'boom'; x: number; z: number; r: number; elem: Elem }
-  | { t: 'cut'; x: number; z: number; dir: number } | { t: 'pet'; x: number; z: number } | { t: 'chest'; x: number; z: number; v: number; items: number[] } | { t: 'shrine'; x: number; z: number; id: ShrineId } | { t: 'goblin'; how: 'seen' | 'gone' | 'got'; items?: number[] } | { t: 'block' }
+  | { t: 'cut'; x: number; z: number; dir: number } | { t: 'pet'; x: number; z: number } | /** 데리고 다니는 펫이 쳤다 */ { t: 'pal'; x: number; z: number; tx: number; tz: number; elem: Elem; far: boolean } | { t: 'chest'; x: number; z: number; v: number; items: number[] } | { t: 'shrine'; x: number; z: number; id: ShrineId } | { t: 'goblin'; how: 'seen' | 'gone' | 'got'; items?: number[] } | { t: 'block' }
   | { t: 'drop'; loot: Loot } | { t: 'pick'; loot: Loot } | { t: 'potion' } | { t: 'step' }
   | { t: 'boss' } | { t: 'phase' } | { t: 'aggro' } | { t: 'shoot'; x: number; z: number } | { t: 'nomana' } | { t: 'locked' } | /** 보스의 큰 공격이 터졌다 */ { t: 'blast'; tell: Tell } | { t: 'warp'; x: number; z: number; tx: number; tz: number } | { t: 'drain'; x: number; z: number } | { t: 'revive' } | /** 같이 하기: 쓰러졌다 · 동료 곁에서 일어났다 */ { t: 'down' } | { t: 'rise' } | { t: 'end'; won: boolean };
 
@@ -40,6 +41,8 @@ export interface Shot { x: number; z: number; vx: number; vz: number; r: number;
 export interface Zone { x: number; z: number; r: number; t: number; every: number; next: number; dmg: number; pull: boolean; follow: boolean; kind: 'skill' | 'trail' | 'meteor' | 'spike'; /** 작은 운석 */ small?: boolean; /** 나아가는 회오리 */ vx?: number; vz?: number; stun?: number; /** 솟은 뒤로 흐른 시간 */ up?: number }
 /** 함께 싸우는 것: 물 정령(따라다니며 쏜다) · 돌 거인과 그림자 하인(쫓아가 친다) · 번개 탑(제자리에서 쏜다) */
 export interface Pet { elem: Elem; x: number; z: number; dir: number; t: number; max: number; next: number; every: number; k: SkillNow; hit: number; walk: number }
+/** 데리고 다니는 펫 (보스의 알). i = PETS 번호 */
+export interface Pal { i: number; rare: boolean; x: number; z: number; dir: number; next: number; hit: number; walk: number }
 /** 상자 · 성소. used: 연 뒤로 흐른 시간 (0 = 아직) */
 export interface Thing { i: number; kind: 'chest' | 'shrine'; v: number; x: number; z: number; room: number; used: number }
 /** 같은 층에 있는 동료 (net/coop.ts 가 매 순간 채운다). hp 는 0 ~ 1 */
@@ -68,6 +71,14 @@ const SWING = [0.3, 0.3, 0.44];
 const COMBO_M = [1, 1.1, 1.6];
 const hyp = Math.hypot;
 
+export const newPal = (i: number, rare: boolean, h: { x: number; z: number }): Pal => ({ i, rare, x: h.x, z: h.z, dir: Math.PI, next: 1, hit: 0, walk: 0 });
+/** 펫의 걸음: 적이 있으면 적에게, 없으면 기사 뒤쪽 곁으로 (동료의 펫도 같이 쓴다) */
+export function walkPal(p: Pal, h: { x: number; z: number; dir: number }, to: { x: number; z: number } | null, dt: number, go: (dx: number, dz: number) => void): void {
+  const gx = to ? to.x : h.x - Math.sin(h.dir - 1.15) * 1.7, gz = to ? to.z : h.z - Math.cos(h.dir - 1.15) * 1.7, d = hyp(gx - p.x, gz - p.z);
+  if (hyp(h.x - p.x, h.z - p.z) > 11) { p.x = h.x; p.z = h.z; return; }
+  if (d < 0.35) return; const v = Math.min(d, (to ? 6 : Math.min(9, 2.5 + d * 2.4)) * dt), dx = ((gx - p.x) / d) * v, dz = ((gz - p.z) / d) * v; go(dx, dz); p.walk += v;
+  const a = Math.atan2(dx, dz) - p.dir; p.dir += Math.atan2(Math.sin(a), Math.cos(a)) * Math.min(1, dt * 10);
+}
 /** 고블린은 체력 8% 를 잃을 때마다 동전을 흘린다 */
 const mineCoin = (m: Mob, dmg: number): boolean => Math.floor((m.hp + dmg) / (m.max * 0.08)) > Math.floor(Math.max(0, m.hp) / (m.max * 0.08));
 /** 화면 없이도 쓰는 던전 (마을은 몬스터 없는 층) */
@@ -75,7 +86,7 @@ export interface Setup { st: EdState; run: Run | null; town?: Floor; rnd?: () =>
 
 export class World {
   readonly floor: Floor; readonly run: Run | null; readonly stats: Stats; readonly skills: SkillNow[]; readonly elem: Elem; readonly sex: Sex; readonly arm: Arm; /** 멀리서 쏘는 직업 */ readonly far: boolean; readonly foe: Elem;
-  readonly hero: Hero; mobs: Mob[] = []; shots: Shot[] = []; zones: Zone[] = []; tells: Tell[] = []; loot: Loot[] = []; pets: Pet[] = []; things: Thing[] = []; opened: number[] = [];
+  readonly hero: Hero; mobs: Mob[] = []; shots: Shot[] = []; zones: Zone[] = []; tells: Tell[] = []; loot: Loot[] = []; pets: Pet[] = []; pal: Pal | null = null; private palM = 0; things: Thing[] = []; opened: number[] = [];
   events: Ev[] = [];
   /** 싸운 시간(초). 멈춤은 세지 않는다 */ time = 0; stop = 0; pots: number; potCd = 0; done: 'won' | 'lost' | null = null; endT = 0;
   kills: number[] = []; picks: number[] = []; gold = 0; boss: Mob | null = null; bossSeen = false; phase = 0; moveI = 0; weak = 0; callN = 0;
@@ -90,6 +101,7 @@ export class World {
     this.foe = o.run ? REGIONS[o.run.region].elem : 'fire'; this.lv = o.run?.lv ?? 1; this.pots = K.potions + (this.stats.uniq.belt2 ? 1 : 0);
     const f = this.floor;
     this.hero = { x: f.start.x, z: f.start.z, dir: Math.PI, hp: this.stats.hp, mp: K.maxMp * 0.6, vx: 0, vz: 0, walk: 0, moving: false, combo: 0, atkT: 0, atkLen: 0, struck: true, chain: 0, queued: false, cds: [0, 0, 0, 0, 0], cast: 0, castI: 0, dash: null, shield: 0, shieldT: 0, hurtT: 0, rage: 0, haste: 0, dead: false, gust: 0, hunt: 0, thornCd: 0, volt: 0, egg: this.stats.key === 'phoenix', buff: null, cuts: null, bar: null, bless: null, feast: 0, feastT: 0, greed: 0, second: !!this.stats.uniq.armor4, safe: 0, beat: 8, surge: 0, oath: 0, foot: 0 };
+    if (PETS[o.st.pet]) { this.pal = newPal(o.st.pet, !!o.st.petc, this.hero); this.palM = PET.m[Math.max(1, o.st.pets.s[o.st.pet]) - 1]; }
     f.spots.forEach((p, i) => this.things.push({ i, kind: p.kind, v: p.v, x: p.x, z: p.z, room: p.room, used: 0 }));
     this.flow = new Int16Array(f.w * f.h);
     f.mobs.forEach((m, i) => this.mobs.push(this.mob(i, m.role, m.trait, m.x, m.z, m.room, false)));
@@ -166,7 +178,7 @@ export class World {
     this.stepHelp();
     if (this.guest) this.stepCopies(); else this.stepMobs();
     this.stepShots();
-    this.stepZones(); this.stepPets(); this.stepThings();
+    this.stepZones(); this.stepPets(); this.stepPal(); this.stepThings();
     this.stepTells();
     this.stepLoot();
     this.mobs = this.mobs.filter((m) => !m.dead);
@@ -533,6 +545,15 @@ export class World {
       this.events.push({ t: 'pet', x: p.x, z: p.z });
     }
     this.pets = this.pets.filter((p) => p.t > 0);
+  }
+  /** 펫: 곁을 따라다니다가 싸움이 붙은 적만 친다 (자는 방을 깨우지 않는다). 기사의 효과(흡혈 · 치명타)는 타지 않는다 */
+  private stepPal(): void {
+    const p = this.pal; if (!p) return; const P = PETS[p.i], reach = P.far ? 6 : 1.1; let to: Mob | null = null, best = 7;
+    p.next -= DT; p.hit = Math.max(0, p.hit - DT);
+    if (this.run && !this.done && !this.hero.dead) for (const m of this.mobs) { if (m.dead || m.st === 'idle') continue; const d = hyp(m.x - p.x, m.z - p.z) - m.r; if (d < best && hyp(m.x - this.hero.x, m.z - this.hero.z) < 8 && this.sees(m, !P.far, p)) { best = d; to = m; } }
+    const near = !!to && best <= reach; walkPal(p, this.hero, near ? null : to, DT, (dx, dz) => this.slide(p, dx, dz, 0.25)); if (to && near) p.dir = Math.atan2(to.x - p.x, to.z - p.z);
+    if (!to || !near || p.next > 0) return;
+    p.next = PET.every; p.hit = 0.35; this.events.push({ t: 'pal', x: p.x, z: p.z, tx: to.x, tz: to.z, elem: P.elem, far: P.far }); this.strike(to, this.palM * this.stats.atk, { dot: true });
   }
   /** 상자는 다가가면 열리고, 성소는 밟으면 축복을 준다 */
   private stepThings(): void {

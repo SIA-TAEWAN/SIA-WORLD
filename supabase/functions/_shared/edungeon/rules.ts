@@ -11,6 +11,7 @@ import {
 } from './data.ts';
 import { FAM_SLOTS, MASTERY, KINDS, PREFIX, SETS, SET_BOSS_PCT, SET_PCT, UNIQUE, armOf, regionSet, setKind, uniqId, type UniqId } from './gear.ts';
 import { LOAD, LOAD0, MOD_NODE, NODES, SKILL_NODE, STATS, STAT_PER_LV, STAT_PLAN, TREE, planOf, type KeyId } from './tree.ts';
+import { PET, PETS } from './pets.ts';
 import { genFloor, goalOf, type Floor } from './floor.ts';
 import { Rng } from './rng.ts';
 
@@ -33,13 +34,16 @@ export type Mode = 'story' | 'abyss';
 export interface Run { id: string; mode: Mode; region: number; floor: number; diff: number; lv: number; seed: number; at: number; drops: Record<string, Item>; gems: Record<string, string>;
   /** 남의 판에 들어왔다 */ join?: boolean;
   /** 상자('0', '1' … = floor.spots 번호)와 고블린('g')에 든 것 */ box: Record<string, { items: Item[]; gem: string }> }
-export interface Reward { id: string; won: boolean; xp: number; gold: number; items: Item[]; melted: number; dust: number; gems: string[]; lvFrom: number; lvTo: number; first: boolean; unlocked: string[]; record: boolean; coin?: boolean; /** 연 상자 수 */ chests?: number }
+export interface Reward { id: string; won: boolean; xp: number; gold: number; items: Item[]; melted: number; dust: number; gems: string[]; lvFrom: number; lvTo: number; first: boolean; unlocked: string[]; record: boolean; coin?: boolean; /** 연 상자 수 */ chests?: number;
+  /** 보스에게서 얻은 펫 알 · 조각. star = 알을 깐 뒤의 별 (0 = 조각만), dust = 별이 다 차서 받은 강화 조각 */ pet?: { i: number; bits: number; star: number; isNew: boolean; rare: boolean; dust: number } }
 export interface EdState {
   /** 이 캐릭터의 직업 (아직 안 만든 칸이면 null) */ first: Elem | null;
   v: number; knight: Elem; lv: number; xp: number; gold: number; dust: number; nid: number; pity: number;
   /** 직업마다 고른 모습 (없으면 처음 직업과 같은 쪽) */ look: Partial<Record<Elem, Sex>>;
   /** 지금 캐릭터의 칸 번호와, 쉬는 캐릭터들 (지금 칸 · 빈칸은 null) */ slot: number; alts: (Char | null)[];
   /** 업적마다 받은 단계 수 */ deed: number[];
+  /** 펫마다 별(0 = 없다) · 조각 · 희귀한 색을 얻었나. 캐릭터끼리 함께 쓴다 */ pets: { s: number[]; n: number[]; c: number[] };
+  /** 데리고 다니는 펫 (−1 = 없음) · 희귀한 색으로 */ pet: number; petc: 0 | 1;
   bag: Item[]; /** 캐릭터끼리 함께 쓴다 */ stash: Item[]; eq: Record<string, Item>; gems: Record<string, number>;
   /** 기사마다 스킬 트리에 찍은 점수 (tree.ts 노드 차례) */
   tree: Record<Elem, number[]>;
@@ -58,15 +62,16 @@ export interface EdState {
   tot: { kills: number; elites: number; bosses: number; floors: number };
 }
 
-/** 쉬는 캐릭터: 함께 쓰는 것(창고 · 장비 번호 · 칸)을 뺀 나머지 */
-export type Char = Omit<EdState, 'stash' | 'nid' | 'slot' | 'alts'>;
+/** 쉬는 캐릭터: 함께 쓰는 것(창고 · 펫 · 장비 번호 · 칸)을 뺀 나머지 */
+export type Char = Omit<EdState, 'stash' | 'pets' | 'nid' | 'slot' | 'alts'>;
 
 const zeros = () => REGIONS.map(() => 0);
+const noPets = () => PETS.map(() => 0);
 const perKnight = (n: number) => Object.fromEntries(ELEMS.map((e) => [e, Array<number>(n).fill(0)])) as Record<Elem, number[]>;
 const loads = () => Object.fromEntries(ELEMS.map((e) => [e, [...LOAD0]])) as Record<Elem, number[]>;
 export function newState(now: number, seed: number, nid = 1): EdState {
   const st: EdState = {
-    first: null, v: EDUNGEON_STATE, knight: 'fire', lv: 1, xp: 0, gold: 100, dust: 0, nid, pity: 0, look: {}, slot: 0, alts: Array<null>(K.slots).fill(null), deed: DEEDS.map(() => 0), bag: [], stash: [], eq: {}, gems: {},
+    first: null, v: EDUNGEON_STATE, knight: 'fire', lv: 1, xp: 0, gold: 100, dust: 0, nid, pity: 0, look: {}, slot: 0, alts: Array<null>(K.slots).fill(null), deed: DEEDS.map(() => 0), pets: { s: noPets(), n: noPets(), c: noPets() }, pet: -1, petc: 0, bag: [], stash: [], eq: {}, gems: {},
     tree: perKnight(NODES), load: loads(), codex: [], roll: null, stat: perKnight(STATS.length),
     cleared: DIFFS.map(zeros), abyss: { best: 0, ms: 0 }, shop: { day: 0, items: [] }, bounty: { day: 0, ids: [], n: [], got: [] },
     run: null, last: null, tot: { kills: 0, elites: 0, bosses: 0, floors: 0 },
@@ -76,7 +81,7 @@ export function newState(now: number, seed: number, nid = 1): EdState {
   daily(st, now, new Rng(seed));
   return st;
 }
-function toChar(st: EdState): Char { const { stash: _s, nid: _n, slot: _o, alts: _a, ...c } = st; return c; }
+function toChar(st: EdState): Char { const { stash: _s, pets: _p, nid: _n, slot: _o, alts: _a, ...c } = st; return c; }
 /** 저장된 상태를 지금 모양으로 (빠진 칸은 새 상태의 값으로) */
 export function cleanState(raw: unknown, now: number, inner = false): EdState {
   const base = newState(now, 1);
@@ -89,6 +94,9 @@ export function cleanState(raw: unknown, now: number, inner = false): EdState {
   for (const it of [...out.bag, ...out.stash, ...Object.values(out.eq)]) if (it.s === 'weapon') it.b ??= armOf(out.knight);
   if (out.eq.weapon && !canWear(out, out.eq.weapon)) out.eq.weapon.b = armOf(out.knight);
   out.load = loads(); for (const e of ELEMS) { const l = s.load?.[e]; if (Array.isArray(l) && l.length === 3) l.push([1, 2, 3, 4, 5, 6].find((i) => !l.includes(i))!); /* 칸이 셋이던 때 */ if (Array.isArray(l) && l.length === LOAD && new Set(l).size === LOAD && l.every((i) => i > 0 && !!KNIGHTS[e].skills[i])) out.load[e] = l; }
+  { const q = (l: unknown, hi: number) => PETS.map((_, i) => Math.max(0, Math.min(hi, Math.floor(Number((l as number[] | undefined)?.[i]) || 0)))); out.pets = { s: q(s.pets?.s, PET.stars), n: q(s.pets?.n, 1e6), c: q(s.pets?.c, 1) }; }
+  if (!Number.isInteger(out.pet) || !PETS[out.pet] || (!inner && !out.pets.s[out.pet])) out.pet = -1;
+  if (out.pet < 0 || (!inner && !out.pets.c[out.pet])) out.petc = 0;
   if (out.run) out.run.box ??= {};
   delete (out as { sk?: unknown }).sk;
   out.deed = DEEDS.map((_, i) => s.deed?.[i] ?? 0);
@@ -222,6 +230,7 @@ export function statsOf(st: EdState, eq: Record<string, Item> = st.eq): Stats {
   SETS.forEach((x, i) => x.fx.forEach((f) => { if (sets[i] < f.n) return; if (f.o) for (const [o, v] of f.o) b[o] += v; else fx++; }));
   let key: KeyId | null = null;
   TREE[st.knight].forEach((nd, i) => { const n = st.tree[st.knight][i]; if (!n) return; if (nd.o) b[nd.o[0]] += nd.o[1] * n; if (nd.key) key = nd.key; });
+  if (PETS[st.pet]) { const [o, v] = PETS[st.pet].o; b[o] += v * (st.pets.s[st.pet] ?? 0); }
   // 찍은 능력치: 힘 · 체력은 장비 옵션과 곱해진다
   const p = Object.fromEntries(OPT_IDS.map((i) => [i, 0])) as Record<OptId, number>;
   STATS.forEach((x, i) => { for (const [o, v] of x.v) p[o] += v * st.stat[st.knight][i]; });
@@ -272,8 +281,8 @@ export interface Ctx { now: number; rnd(): number; uuid(): string }
 export interface RunOp { op: 'start' | 'end'; id: string; ms?: number; kills?: number; won?: boolean }
 export interface Out { state: EdState; out: Record<string, unknown>; /** 판 기록 (해피코인 · 랭킹은 SQL 이 이것으로) */ run: RunOp | null }
 
-export type ActionId = 'load' | 'gamble' | 'reroll' | 'rerollPick' | 'extract' | 'imprint' | 'ping' | 'start' | 'join' | 'finish' | 'equip' | 'unequip' | 'melt' | 'sell' | 'enhance' | 'gem' | 'gemUp' | 'skill' | 'skillAuto' | 'skillReset' | 'stat' | 'statAuto' | 'statReset' | 'knight' | 'slot' | 'drop' | 'deed' | 'stash' | 'lock' | 'buy' | 'bounty';
-const ACTIONS = new Set<string>(['load', 'gamble', 'reroll', 'rerollPick', 'extract', 'imprint', 'ping', 'start', 'join', 'finish', 'equip', 'unequip', 'melt', 'sell', 'enhance', 'gem', 'gemUp', 'skill', 'skillAuto', 'skillReset', 'stat', 'statAuto', 'statReset', 'knight', 'slot', 'drop', 'deed', 'stash', 'lock', 'buy', 'bounty']);
+export type ActionId = 'load' | 'gamble' | 'reroll' | 'rerollPick' | 'extract' | 'imprint' | 'ping' | 'start' | 'join' | 'finish' | 'equip' | 'unequip' | 'melt' | 'sell' | 'enhance' | 'gem' | 'gemUp' | 'skill' | 'skillAuto' | 'skillReset' | 'stat' | 'statAuto' | 'statReset' | 'knight' | 'slot' | 'drop' | 'deed' | 'stash' | 'lock' | 'buy' | 'bounty' | 'pet';
+const ACTIONS = new Set<string>(['load', 'gamble', 'reroll', 'rerollPick', 'extract', 'imprint', 'ping', 'start', 'join', 'finish', 'equip', 'unequip', 'melt', 'sell', 'enhance', 'gem', 'gemUp', 'skill', 'skillAuto', 'skillReset', 'stat', 'statAuto', 'statReset', 'knight', 'slot', 'drop', 'deed', 'stash', 'lock', 'buy', 'bounty', 'pet']);
 export const isAction = (a: unknown): a is ActionId => typeof a === 'string' && ACTIONS.has(a);
 
 const int = (v: unknown, lo: number, hi: number): number => (typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : deny('bad input'));
@@ -491,6 +500,12 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
       pay(buyGold(it)); st.bag.push(it); st.shop.items[i] = null;
       break;
     }
+    case 'pet': { // 데리고 다닐 펫 (−1 = 쉬게 한다), 희귀한 색으로
+      const i = int(args[0], -1, PETS.length - 1), c = int(args[1] ?? 0, 0, 1) as 0 | 1;
+      if (i >= 0 && (!st.pets.s[i] || (c && !st.pets.c[i]))) deny('locked');
+      st.pet = i; st.petc = i < 0 ? 0 : c;
+      break;
+    }
     case 'bounty': {
       const i = int(args[0], 0, 2), b = st.bounty;
       if (b.got[i]) deny('claimed');
@@ -505,11 +520,11 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
   return res;
 }
 
-/** 칸 i 의 캐릭터로 (비었으면 새로 만들 준비). 창고 · 장비 번호 · 칸은 그대로 */
+/** 칸 i 의 캐릭터로 (비었으면 새로 만들 준비). 창고 · 펫 · 장비 번호 · 칸은 그대로 */
 function enter(st: EdState, i: number, cx: Ctx, r: Rng): void {
-  const { stash, alts, nid } = st, next = alts[i], c = next ?? newState(cx.now, cx.rnd(), nid), top = next ? nid : (c as EdState).nid; alts[i] = null;
+  const { stash, pets, alts, nid } = st, next = alts[i], c = next ?? newState(cx.now, cx.rnd(), nid), top = next ? nid : (c as EdState).nid; alts[i] = null;
   for (const k of Object.keys(st)) delete (st as unknown as Record<string, unknown>)[k];
-  Object.assign(st, c, { stash, alts, slot: i, nid: top }); daily(st, cx.now, r);
+  Object.assign(st, c, { stash, pets, alts, slot: i, nid: top }); daily(st, cx.now, r);
 }
 /**
  * join: 남의 판에 들어간다. args[0] = 그 판의 { region, floor, diff, seed } — 기기가 아니라 서버(Edge Function)가 그 판에서 읽어 넣는다.
@@ -560,6 +575,17 @@ function start(st: EdState, args: unknown[], cx: Ctx, r: Rng, join = false): Run
   return { op: 'start', id: run.id };
 }
 
+/** 펫: 보스를 잡은 뒤에 여기서 정한다 (판을 시작할 때 정하면 기기가 미리 보고 알이 나올 때까지 다시 시작할 수 있다). 첫 지역의 보스는 첫 알을 꼭 준다.
+ * 조각이 다 모이면 그 자리에서 알이 된다. 같은 펫의 알은 별이 되고, 별이 다 찼으면 강화 조각 */
+function hatch(st: EdState, i: number, diff: number, r: Rng, rw: Reward): NonNullable<Reward['pet']> {
+  const P = st.pets, had = P.s[i], egg = (i === 0 && !had) || r.chance(PET.egg[diff]), color = egg && r.chance(PET.rare[diff]), bits = egg ? 0 : PET.bits[diff]; let eggs = egg ? 1 : 0, dust = 0; P.n[i] += bits;
+  if (P.n[i] >= PET.need) { P.n[i] -= PET.need; eggs++; }
+  for (let q = 0; q < eggs; q++) if (P.s[i] < PET.stars) P.s[i]++; else dust += PET.dust;
+  const rare = color && !P.c[i]; if (color) P.c[i] = 1;
+  if (eggs && !had && st.pet < 0) { st.pet = i; st.petc = color ? 1 : 0; } // 첫 펫은 바로 따라나선다
+  rw.dust += dust; st.dust += dust;
+  return { i, bits, star: eggs ? P.s[i] : 0, isNew: !had && eggs > 0, rare, dust };
+}
 /** args: 판 번호, { won, ms, kills: 번호[], picks: 번호[], pots, open: 연 상자의 번호[] } */
 function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
   const id = args[0];
@@ -607,6 +633,7 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
   }
   st.dust += rw.dust;
   for (const g of gems) st.gems[g] = (st.gems[g] ?? 0) + 1;
+  if (bosses) rw.pet = hatch(st, run.region, run.diff, new Rng(cx.rnd()), rw);
   st.tot.kills += kills.length; st.tot.elites += elites; st.tot.bosses += bosses;
 
   if (won) {

@@ -15,7 +15,8 @@
 import { KNIGHTS, type BossMove, type Elem, type Role, type Sex } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { goalOf } from '../../../../supabase/functions/_shared/edungeon/floor.ts';
 import type { SkillNow } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
-import { type Ally, type Cue, type Ev, type Hero, type Hit, type Mob, type Pet, type Shot, type World, type Zone } from '../sim/world.ts';
+import { type Ally, type Cue, type Ev, type Hero, type Hit, type Mob, type Pal, type Pet, type Shot, type World, type Zone, newPal, walkPal } from '../sim/world.ts';
+import { PETS } from '../../../../supabase/functions/_shared/edungeon/pets.ts';
 
 /** 보내는 간격 (ms): 직접 연결 · 방 채널(초당 20번 한도) */
 export const EVERY = { direct: 33, relay: 100 };
@@ -25,7 +26,7 @@ export const MAX = 4;
 /** 사람이 하나 늘 때마다 몬스터 체력 +60% */
 export const hpOf = (n: number): number => 1 + 0.6 * (n - 1);
 
-export interface Info { name: string; elem: Elem; sex: Sex; arm: number; lv: number; load: number[] }
+export interface Info { name: string; elem: Elem; sex: Sex; arm: number; lv: number; load: number[]; /** 펫 번호 (−1 없음) · 희귀한 색 */ pet?: number; petc?: number }
 /** 통신 길 (party.ts). path: 지금 그 사람에게 가는 길 */
 export interface Wire { path(id: string): 'direct' | 'relay' | null; send(id: string, p: Packet): void }
 type Item = [ts: number, kind: string, ...rest: unknown[]];
@@ -198,6 +199,7 @@ export class Coop {
     g.shots = g.shots.filter((s) => s.life > 0);
     for (const o of g.zones) { o.t -= dt; o.next -= dt; if (o.follow) { o.x = g.hero.x; o.z = g.hero.z; } if (o.vx || o.vz) { const x = o.x + o.vx! * dt, z = o.z + o.vz! * dt; if (this.w.open(x, z)) { o.x = x; o.z = z; } } if (o.kind === 'meteor' && o.next <= 0) o.t = 0; if (o.up !== undefined && o.next <= 0) o.up += dt; }
     g.zones = g.zones.filter((o) => o.t > 0);
+    if (g.pal) { const q = g.pal; walkPal(q, g.hero, null, dt, (dx, dz) => { q.x += dx; q.z += dz; }); } // 동료의 펫은 주고받지 않고 곁을 걷게만 한다
     const p = g.pets[0]; if (!pet) { if (p) g.pets = []; return; } const [x, z, d, hit, walk] = pet.map((v) => num(v, -1e6, 1e6) / 100);
     if (!p) g.pets = [{ elem: g.elem, x, z, dir: d, t: 9, max: 9.3, next: 1, every: 1, k: g.skills[1], hit, walk }]; else { const k = 1 - Math.exp(-dt / 0.06); if (hyp(p.x - x, p.z - z) > 4) { p.x = x; p.z = z; } p.x += (x - p.x) * k; p.z += (z - p.z) * k; p.dir = turn(p.dir, d, k); p.hit = hit; p.walk = walk; p.t = 9; }
   }
@@ -327,12 +329,12 @@ function goodCue(v: unknown): boolean {
 const ids = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x): x is number => Number.isInteger(x)).slice(0, 2000) : []);
 export function readInfo(v: unknown): Info | null {
   const i = v as Partial<Info> | null; if (!i || typeof i !== 'object' || !i.elem || !Object.hasOwn(KNIGHTS, i.elem)) return null;
-  return { name: String(i.name ?? '').slice(0, 16) || '기사', elem: i.elem, sex: i.sex === 'f' ? 'f' : 'm', arm: R(num(i.arm, 0, 99)), lv: R(num(i.lv, 1, 99)), load: Array.isArray(i.load) && i.load.length === 4 && i.load.every((x) => Number.isInteger(x) && x >= 1 && x <= 6) ? [...i.load] : [1, 2, 3, 4] };
+  return { name: String(i.name ?? '').slice(0, 16) || '기사', elem: i.elem, sex: i.sex === 'f' ? 'f' : 'm', arm: R(num(i.arm, 0, 99)), lv: R(num(i.lv, 1, 99)), load: Array.isArray(i.load) && i.load.length === 4 && i.load.every((x) => Number.isInteger(x) && x >= 1 && x <= 6) ? [...i.load] : [1, 2, 3, 4], pet: Number.isInteger(i.pet) && PETS[i.pet!] ? i.pet! : -1, petc: i.petc === 1 ? 1 : 0 };
 }
 /** 동료를 그리기 위한 껍데기: 층과 몬스터는 내 판의 것을 보고, 기사 · 화살 · 장판만 따로 갖는다 */
 function ghost(w: World, i: Info): World {
   const skills = [0, ...i.load].map((n) => ({ ...KNIGHTS[i.elem].skills[n], i: n, open: true, dur0: 1, dur: 1, hits: 1, stun: 0, heal: 0 }) as unknown as SkillNow);
   const hero: Hero = { ...w.hero, x: w.hero.x, z: w.hero.z, dead: false, dash: null, buff: null, cuts: null, bar: null, bless: null, cds: [0, 0, 0, 0, 0], hurtT: 0, atkT: 0, cast: 0, shield: 0, rage: 0, haste: 0, walk: 0, combo: 0 };
-  const own = { elem: i.elem, sex: i.sex, skills, hero, stats: { ...w.stats, arm: i.arm, hp: 1000 }, shots: [] as Shot[], zones: [] as Zone[], pets: [] as Pet[], events: [] as Ev[] };
+  const own = { elem: i.elem, sex: i.sex, skills, hero, stats: { ...w.stats, arm: i.arm, hp: 1000 }, shots: [] as Shot[], zones: [] as Zone[], pets: [] as Pet[], pal: (i.pet !== undefined && i.pet >= 0 ? newPal(i.pet, !!i.petc, w.hero) : null) as Pal | null, events: [] as Ev[] };
   return Object.create(w, Object.fromEntries(Object.entries(own).map(([k, value]) => [k, { value, writable: true }]))) as World;
 }

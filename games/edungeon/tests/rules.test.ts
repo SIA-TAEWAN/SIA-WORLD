@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BOSS_LOOT, BOUNTIES, DEEDS, DIFFS, ELEMS, GRADES, K, KNIGHTS, OPTS, REGIONS, SHRINES, SLOTS } from '../../../supabase/functions/_shared/edungeon/data.ts';
 import { KINDS, SETS, UNIQUE, FAM_SLOTS, MASTERY, armOf, setKind } from '../../../supabase/functions/_shared/edungeon/gear.ts';
 import { NODES, TREE } from '../../../supabase/functions/_shared/edungeon/tree.ts';
+import { PET, PETS } from '../../../supabase/functions/_shared/edungeon/pets.ts';
 import { hasArt } from '../src/ui/gearart.ts';
 import { genFloor, goalOf } from '../../../supabase/functions/_shared/edungeon/floor.ts';
 import { Rng } from '../../../supabase/functions/_shared/edungeon/rng.ts';
@@ -21,6 +22,33 @@ function game(seed = 1) {
   return g;
 }
 const why = (f: () => unknown): string => { try { f(); return ''; } catch (e) { return (e as Error).message; } };
+
+describe('펫', () => {
+  const upTo = (g: ReturnType<typeof game>, region = 0) => { for (let q = 1; q <= 5; q++) g.clear(region, q); };
+  it('첫 지역의 보스가 첫 알을 꼭 주고, 첫 펫은 바로 따라나선다', () => {
+    for (let s = 1; s <= 12; s++) { const g = game(s); expect(g.st.pet).toBe(-1); upTo(g); expect(g.st.pets.s).toEqual([1, 0, 0, 0, 0]); expect(g.st.pet).toBe(0); expect(g.st.last!.pet).toMatchObject({ i: 0, star: 1, isNew: true }); }
+  });
+  it('보스를 못 잡으면 없다', () => {
+    const g = game(); for (let q = 1; q <= 4; q++) g.clear(0, q); g.act('start', 'story', 0, 5, 0); g.now += 60_000; g.act('finish', g.st.run!.id, { won: false, ms: 60_000, kills: [], picks: [], pots: 0 }); expect([g.st.pets.s[0], g.st.last!.pet]).toEqual([0, undefined]);
+  });
+  it('알 아니면 조각이 나오고, 조각이 모이면 알이 된다. 별이 다 차면 강화 조각으로', () => {
+    const g = game(3); upTo(g); let eggs = 0;
+    for (let q = 0; q < 60; q++) { const was = structuredClone(g.st.pets); g.clear(0, 5); const r = g.st.last!.pet!; if (r.star) eggs++; expect(g.st.pets.s[0]).toBeLessThanOrEqual(PET.stars); expect(g.st.pets.n[0]).toBeLessThan(PET.need); if (r.star && was.s[0] === PET.stars) expect(r.dust).toBeGreaterThan(0); else expect(r.dust).toBe(0); }
+    expect(eggs).toBeGreaterThan(5); expect(g.st.pets.s[0]).toBe(PET.stars);
+  });
+  it('알이 나올지는 판을 시작할 때 기기에 알리지 않고, 다시 보낸 끝내기는 같은 답을 준다', () => {
+    const g = game(); for (let q = 1; q <= 4; q++) g.clear(0, q); g.act('start', 'story', 0, 5, 0); expect(JSON.stringify(g.st.run)).not.toContain('egg'); const id = g.st.run!.id, r = g.win(); g.act('finish', id, r); const was = JSON.stringify([g.st.pets, g.st.last]); g.act('finish', id, r); expect(JSON.stringify([g.st.pets, g.st.last])).toBe(was); expect(g.st.pets.s[0]).toBe(1);
+  });
+  it('없는 펫 · 못 얻은 색은 고를 수 없고, 데려가면 능력이 오른다', () => {
+    const g = game(); expect(why(() => g.act('pet', 0))).toBe('locked'); upTo(g); expect(why(() => g.act('pet', 1))).toBe('locked'); expect(why(() => g.act('pet', 0, 1))).toBe('locked'); expect(why(() => g.act('pet', 9))).toBe('bad input');
+    const on = statsOf(g.st).atk; g.act('pet', -1); expect(statsOf(g.st).atk).toBeLessThan(on); g.st.pets.c[0] = 1; g.act('pet', 0, 1); expect([g.st.pet, g.st.petc]).toEqual([0, 1]);
+  });
+  it('캐릭터끼리 함께 쓰고, 예전 저장과 이상한 값도 읽는다', () => {
+    const g = game(); upTo(g); g.act('slot', 2); expect([g.st.pets.s[0], g.st.pet]).toEqual([1, -1]); g.act('knight', 'water'); g.act('pet', 0); g.act('slot', 0); expect([g.st.pet, g.st.pets.s[0]]).toEqual([0, 1]); const c = cleanState(JSON.parse(JSON.stringify(g.st)), g.now); expect([c.pet, c.pets.s, c.alts[2]!.pet]).toEqual([0, [1, 0, 0, 0, 0], 0]);
+    const old = JSON.parse(JSON.stringify(g.st)); delete old.pets; delete old.pet; delete old.petc; const o = cleanState(old, g.now); expect([o.pet, o.petc, o.pets.s]).toEqual([-1, 0, [0, 0, 0, 0, 0]]); const bad = cleanState({ ...old, pet: 3, petc: 1, pets: { s: [99, 'x', -4] } }, g.now); expect([bad.pet, bad.petc, bad.pets.s]).toEqual([-1, 0, [5, 0, 0, 0, 0]]);
+    expect(PETS).toHaveLength(REGIONS.length);
+  });
+});
 
 describe('층 만들기', () => {
   it('씨앗이 같으면 똑같고, 모든 몬스터까지 걸어갈 수 있다', () => {
