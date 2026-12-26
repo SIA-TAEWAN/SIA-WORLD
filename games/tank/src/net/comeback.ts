@@ -71,7 +71,11 @@ export async function reenter(resume: (ms: number) => Promise<SnapReply | 'denie
     if (st !== null && st !== 'open') return { over: st };
     r = await resume(RESUME_MS[1]);
   }
-  if (r === 'denied') return r;
+  if (r === 'denied') {
+    // AI 가 이어받은 판이 이미 끝났을 수 있다 (상대가 결과 화면에 있으면 방이 남아 있다): 그러면 서버가 아는 결과를 알린다
+    const now = await status();
+    return now !== null && now !== 'open' ? { over: now } : r;
+  }
   if (r !== 'timeout') return { snap: r };
   return st === null ? 'cut' : 'alone';
 }
@@ -82,11 +86,14 @@ export const SETTLE_WAIT_MS = 5000;
 /**
  * 판이 끝난 방을 닫는다 (end = SQL end_game, 실패하면 몇 번 더 · playing = 방이 아직 이 판을 하는 중인지 다시 읽는다).
  * - 보통 방: 기준 기기가 닫는다. 다른 기기는 기다렸다가 아직 열려 있을 때만 (화면이 어긋난 기기가 먼저 닫지 않게).
- * - 빠른 대전 방: 두 기기가 다 바로 부른다. 서버가 부른 사람만 끝낸 것으로 적으므로 (20261226093819_tank_quick_guard.sql)
- *   남이 부른 것은 내 새로고침을 막아 주지 않는다: 부르기 전에 새로고침하면 끝난 판으로 돌아간다
+ * - 빠른 대전 방 (upload = 결과 보내기가 끝나는 때 → 더 보낼 것이 없나): 서버가 부른 사람만 끝낸 것으로 적으므로 (20261226093819_tank_quick_guard.sql)
+ *   두 기기가 다 부른다. 보내기가 끝난 뒤에 부른다: 그 전에 새로고침한 사람은 판으로 돌아가 결과를 보내야 한다.
+ *   결과가 서버에 닿지 않았으면(false) 부르지 않는다 — 새로고침하면 판으로 돌아가 다시 보낸다 (나가기를 누르면 그때 나간 것으로 적힌다)
  */
-export async function closeEnded(o: { quick: boolean; host: boolean; end: () => Promise<void>; playing: () => Promise<boolean> }): Promise<void> {
-  if (!o.host && !o.quick) {
+export async function closeEnded(o: { upload: Promise<boolean> | null; host: boolean; end: () => Promise<void>; playing: () => Promise<boolean> }): Promise<void> {
+  if (o.upload) {
+    if (!(await o.upload)) return;
+  } else if (!o.host) {
     await sleep(SETTLE_WAIT_MS);
     if (!(await o.playing())) return;
   }

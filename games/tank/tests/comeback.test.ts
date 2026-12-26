@@ -175,8 +175,14 @@ describe('하던 판에 다시 들어가기 (reenter)', () => {
   });
 
   it('AI 가 이어받았다고 하면 들어가지 못한다', async () => {
-    expect(await back(['denied'], null)).toEqual(['denied', [FIRST]]);
-    for (const st of ['open', null] as const) expect(await back(['timeout', 'denied'], st)).toEqual(['denied', [FIRST, '서버에', MORE]]);
+    for (const st of ['open', null] as const) {
+      expect(await back(['denied'], st)).toEqual(['denied', [FIRST, '서버에']]);
+      expect(await back(['timeout', 'denied'], st)).toEqual(['denied', [FIRST, '서버에', MORE, '서버에']]);
+    }
+  });
+
+  it('AI 가 이어받은 판이 이미 끝났으면 서버가 아는 결과를 알린다', async () => {
+    for (const st of MATCH_STATUS) if (st !== 'open') expect(await back(['denied'], st)).toEqual([{ over: st }, [FIRST, '서버에']]);
   });
 
   it('아무도 답하지 않는데 서버가 끝난 판이라고 하면 더 기다리지 않는다', async () => {
@@ -190,12 +196,12 @@ describe('하던 판에 다시 들어가기 (reenter)', () => {
 });
 
 describe('판이 끝난 방 닫기 (closeEnded)', () => {
-  /** 부른 때(ms)들. fail = 앞의 몇 번은 서버에 닿지 않는다 · open = 다시 읽어도 게임 중인 방 */
-  async function calls(o: { quick: boolean; host: boolean; fail?: number; open?: boolean }) {
+  /** 부른 때(ms)들. sent = 빠른 대전 방: 결과 보내기가 700ms 뒤에 끝난다 (더 보낼 것이 없나) · fail = 앞의 몇 번은 서버에 닿지 않는다 · open = 다시 읽어도 게임 중인 방 */
+  async function calls(o: { sent?: boolean; host: boolean; fail?: number; open?: boolean }) {
     const t0 = Date.now();
     const at: number[] = [];
     await run(closeEnded({
-      quick: o.quick,
+      upload: o.sent === undefined ? null : lag(700).then(() => o.sent!),
       host: o.host,
       end: async () => {
         at.push(Date.now() - t0);
@@ -206,19 +212,23 @@ describe('판이 끝난 방 닫기 (closeEnded)', () => {
     return at;
   }
 
-  it('빠른 대전 방은 기준 기기가 아니어도 바로 부른다 (남이 부른 것은 내 새로고침을 막아 주지 않는다)', async () => {
-    for (const host of [true, false]) for (const open of [true, false]) expect(await calls({ quick: true, host, open }), `${host} ${open}`).toEqual([0]);
+  it('빠른 대전 방은 두 기기가 다 부른다 — 결과를 보낸 뒤에 (보내기 전에 새로고침한 사람은 판으로 돌아가 보낸다)', async () => {
+    for (const host of [true, false]) for (const open of [true, false]) expect(await calls({ sent: true, host, open }), `${host} ${open}`).toEqual([700]);
+  });
+
+  it('빠른 대전 결과가 서버에 닿지 않았으면 부르지 않는다 (새로고침하면 판으로 돌아가 다시 보낸다)', async () => {
+    for (const host of [true, false]) expect(await calls({ sent: false, host })).toEqual([]);
   });
 
   it('보통 방은 기준 기기가 닫고, 다른 기기는 기다렸다가 아직 열려 있을 때만 닫는다', async () => {
-    expect(await calls({ quick: false, host: true })).toEqual([0]);
-    expect(await calls({ quick: false, host: false, open: false })).toEqual([]);
-    expect(await calls({ quick: false, host: false, open: true })).toEqual([SETTLE_WAIT_MS]);
+    expect(await calls({ host: true })).toEqual([0]);
+    expect(await calls({ host: false, open: false })).toEqual([]);
+    expect(await calls({ host: false, open: true })).toEqual([SETTLE_WAIT_MS]);
   });
 
   it('서버에 닿지 않으면 몇 번 더 부르고 그만둔다', async () => {
-    expect(await calls({ quick: true, host: false, fail: 2 })).toEqual([0, 1500, 4500]);
-    expect(await calls({ quick: true, host: false, fail: 9 })).toHaveLength(4);
+    expect(await calls({ host: true, fail: 2 })).toEqual([0, 1500, 4500]);
+    expect(await calls({ sent: true, host: false, fail: 9 })).toHaveLength(4);
   });
 });
 

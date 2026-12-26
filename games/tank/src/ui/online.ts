@@ -1062,8 +1062,11 @@ function startOnline(room: Room, game: OnlineGame | null, resume?: Parameters<ty
       // 백발백중은 승패를 기록하지 않는다 (점수는 백발백중 랭킹으로)
       const winner = s.winner === -1 || s.practice ? null : s.winner;
       lastWinner = winner;
+      /** 결과 보내기가 끝났다 → 더 보낼 것이 없나 (false = 서버에 닿지 않았다) */
+      let uploaded: (ok: boolean) => void = () => undefined;
+      const upload = new Promise<boolean>((r) => (uploaded = r));
       const done = closeEnded({
-        quick: quickGame,
+        upload: quickGame ? upload : null,
         host: g.isHost(),
         end: () => backend!.endGame(room.id, g.gameNo, present, winner),
         playing: async () => {
@@ -1092,6 +1095,7 @@ function startOnline(room: Room, game: OnlineGame | null, resume?: Parameters<ty
             toast(e instanceof RejectError ? '결과를 확인하지 못해 이번 판은 기록되지 않았어요' : '서버에 닿지 않아 결과를 올리지 못했어요');
           }
         }
+        uploaded(fault !== 'failed');
         if (quickGame) {
           // 결과 화면(아래 showResult)이 그려진 뒤에 채운다 — 올릴 기록이 없는 기기는 여기까지 기다림 없이 온다
           await Promise.resolve();
