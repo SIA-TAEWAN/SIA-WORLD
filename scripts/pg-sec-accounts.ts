@@ -136,10 +136,10 @@ for (const g of ['survival', 'defense', 'openvillage']) {
   ok((await one('select count(*)::int r from public.play_marks where user_id = $1 and game = $2 and ref = $3', [fresh, g, `sec-${g}`])) === 1, `${g}: 판은 끝낸 판으로 남는다`);
   n++;
 }
-for (const [g, table] of [['fruit', 'fruit_runs'], ['ace3d', 'ace3d_runs']] as [string, string][]) {
+for (const [g, table] of [['fruit', 'fruit_runs'], ['ace3d', 'ace3d_runs'], ['edungeon', 'edungeon_runs']] as [string, string][]) {
   ok((await one('select $1 = any (public._coin_unverified_games()) r', [g])) === true, `${g}: 다시 돌려 보지 않는 게임 목록에 있다 (${table})`);
 }
-ok((await one(`select public._coin_unverified_games() = array['survival', 'defense', 'dodge', 'fruit', 'openvillage', 'ace3d'] r`)) === true, '목록 = _reward_lock 이 판 수에서 빼는 게임');
+ok((await one(`select public._coin_unverified_games() = array['survival', 'defense', 'dodge', 'fruit', 'openvillage', 'ace3d', 'edungeon'] r`)) === true, '목록 = _reward_lock 이 판 수에서 빼는 게임');
 ok((await one(`select count(*)::int r from public.sia_coin_logs where user_id = $1`, [fresh])) === 0 && (await locked(fresh)), `새 계정: 코인 기록 없음 · 여전히 잠김 (${n}판)`);
 ok((await grant(fresh, 'race', 'sec-race')) === true && (await coins(fresh)) === 1, '서버가 다시 돌리는 게임(레이스)은 잠긴 계정도 그대로 1코인');
 const oldp = olds[2];

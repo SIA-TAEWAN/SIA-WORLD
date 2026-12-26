@@ -46,6 +46,7 @@ Pixabay Music(https://pixabay.com/music/)에서 받은 MP3를 게임 폴더에 �
 | hduel | 엘리멘탈 듀얼 | (원작 엘리멘탈 나이츠의 필드 곡, idle 과 같은 파일) | (원작의 보스 곡, idle 과 같은 파일) |
 | hsummon | 엘리멘탈 소환사 | (이 게임 전용 곡 · Scenario 음악 생성으로 만든 밝은 판타지 곡, 70초 반복) | (전용 보스 곡, 64초 반복) |
 | ace3d | 해피에이스 3D | 90s fighter jet rock synth instrumental | epic orchestral dogfight boss battle instrumental |
+| edungeon | 엘리멘탈 던전 | dark fantasy dungeon instrumental | epic boss battle instrumental |
 | siege | 시아공성전 | asian fantasy march battle instrumental | epic taiko war drums instrumental |
 
 새 게임을 추가하면 이 표에 한 줄을 추가하고 폴더를 만들어 주세요 (`| <폴더> |` 로 시작하는 줄 — `scripts/check-games.mjs` 가 폴더와 이 줄을 확인해요). 순서와 안내 문구는 `docs/new-game.md` 5장.

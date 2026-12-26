@@ -5,7 +5,7 @@ HAPPY WORLD 의 로비와 모든 게임은 이 문서를 따른다. 기준 화�
 - 공통 값은 `shared/theme.css`(CSS 변수)와 `shared/theme.js`(Phaser · 캔버스용 숫자 색)에서 한 번만 정한다. **두 파일을 함께 고친다.** 새 화면은 색 코드를 직접 쓰지 않고 이 값만 쓴다.
 - 아래 표의 값은 시아탱크(`games/tank/src/style.css`)의 실제 값이다. 시아탱크에 없는 값(결과 색, 게임별 넓은 면 색)은 이 문서에서 정했다.
 - 장 번호(1~9장)는 코드 주석이 가리키므로 바꾸지 않는다 (예: "DESIGN.md 6장").
-- 예외: 엘리멘탈 나이츠 키우기(`games/idle`) · 엘리멘탈 듀얼(`games/hduel`)은 원작 엘리멘탈 나이츠의 모습(남색 판 · 금테 · 청록 보석 · Pretendard)을 쓴다. 엘리멘탈 소환사(`games/hsummon`)도 제 모습(크림색 종이 판 · 금색 강조 · 짙은 갈색 글자 · Pretendard, `games/hsummon/CLAUDE.md`)을 쓴다. 로비로 돌아가는 길과 공용 랭킹 창만 이 문서의 모습이다. 엘리멘탈 나이츠(`games/knights`)는 다른 저장소의 게임이다.
+- 예외: 엘리멘탈 나이츠 키우기(`games/idle`) · 엘리멘탈 듀얼(`games/hduel`)은 원작 엘리멘탈 나이츠의 모습(남색 판 · 금테 · 청록 보석 · Pretendard)을 쓴다. 엘리멘탈 소환사(`games/hsummon`)도 제 모습(크림색 종이 판 · 금색 강조 · 짙은 갈색 글자 · Pretendard, `games/hsummon/CLAUDE.md`)을 쓴다. 엘리멘탈 던전(`games/edungeon`)은 어두운 돌 바탕 · 불씨 금색 · 주아 글꼴을 쓴다. 로비로 돌아가는 길과 공용 랭킹 창만 이 문서의 모습이다. 엘리멘탈 나이츠(`games/knights`)는 다른 저장소의 게임이다.
 - 맞고 · 카지노는 로비에서 빠져 별도 페이지 `cards/` 에 있지만(`docs/card-games.md`) 디자인은 이 문서 그대로다 (2 · 7 · 8장).
 
 ---

@@ -23,14 +23,14 @@ Latest: `20261224234105_sec_coin_lock.sql`. Checks: `node --experimental-strip-t
 
 - 1 coin per finished play, at most 100 a KST day, 15 s since any other coin.
 - A play is paid only if its run lasted `_coin_min_sec(game)` of server time, and that time is also the gap to the previous coin of the same game. A too-short play is neither paid nor marked.
-- **Games the server does not re-play** (`_coin_unverified_games()`: survival · defense · dodge · fruit · openvillage 알바 · ace3d — the same list `_reward_lock` leaves out of its play count) **pay no per-play coin while the account's `_reward_lock` is set**; the play is still recorded in `play_marks`. A new account must first unlock with 10 plays of re-played games + 3 days.
+- **Games the server does not re-play** (`_coin_unverified_games()`: survival · defense · dodge · fruit · openvillage 알바 · ace3d · edungeon — the same list `_reward_lock` leaves out of its play count) **pay no per-play coin while the account's `_reward_lock` is set**; the play is still recorded in `play_marks`. A new account must first unlock with 10 plays of re-played games + 3 days.
 - `_coin_min_sec` (latest: `20261224234105_sec_coin_lock.sql`):
 
   | Seconds | Games |
   |---|---|
   | 20 | walk · charge · finger |
   | 30 | bubble · war · ace · block · swipe · siege · fruit |
-  | 60 | survival · defense · hduel · ace3d · dodge (a lost run; a win or a 1:1 needs `minWinSec` of `_dodge_const`; coins of dodge are 60 s apart either way) |
+  | 60 | survival · defense · hduel · ace3d · edungeon · dodge (a lost run; a win or a 1:1 needs `minWinSec` of `_dodge_const`; coins of dodge are 60 s apart either way) |
 
 - `_coin_play_ok` looks the run up from the ref (`run:<id>`); a new run-based game adds a row there. walk · bubble also need that much re-played game time. War 1:1 counts from when both joined.
 - 시아서바이벌 · 시아디펜스 have no re-play (`20261217070732_survival_defense_coin_time.sql`, check `scripts/pg-survival-defense-coin.ts`): one coin per real 60 s of the same game; their refs are not `run:` so `_coin_play_ok` passes and each finish keeps its own 60 s test. A run enters the daily missions only if the server-measured time is at least run time / max speed (2) − 3 s (latest `survival_finish` · `defense_finish`: `20261217070733_survival_mission_time.sql` · `20261217070734_defense_mission_time.sql`).
@@ -40,10 +40,10 @@ Latest: `20261224234105_sec_coin_lock.sql`. Checks: `node --experimental-strip-t
 
 ## New-account reward lock — `_reward_lock(user)`
 
-`20261217065157_new_account_reward_lock.sql` (owner 2026-12-17, against farming coins with many accounts); latest `_reward_lock`: `20261223091817_ace3d.sql`. Check: `node --experimental-strip-types scripts/pg-reward-lock.ts <pglite folder>`.
+`20261217065157_new_account_reward_lock.sql` (owner 2026-12-17, against farming coins with many accounts); latest `_reward_lock`: `20261226075350_edungeon.sql`. Check: `node --experimental-strip-types scripts/pg-reward-lock.ts <pglite folder>`.
 
 - Returns null, or `{ plays, needPlays, needDays, unlockAt }` while an account created after `_reward_lock_from()` (the deploy time; older accounts and admins are never locked) is younger than 3 days **or** has fewer than 10 finished plays.
-- Finished plays = `sia_coin_logs` ∪ `play_marks`, one per game + ref. Plays of games the server does not re-play are not counted: survival · defense · dodge · fruit · openvillage · ace3d.
+- Finished plays = `sia_coin_logs` ∪ `play_marks`, one per game + ref. Plays of games the server does not re-play are not counted: survival · defense · dodge · fruit · openvillage · ace3d · edungeon.
 - While locked, the coins that need no real play are held back:
   - `claim_attendance` pays 0 해피코인 (streak, 칩 · 냥 unchanged; returns `locked` once a day),
   - `weekend_event` does not grant (returns `locked`; paid on a later call in the same weekend once unlocked),
@@ -51,14 +51,14 @@ Latest: `20261224234105_sec_coin_lock.sql`. Checks: `node --experimental-strip-t
   - invite rewards wait (below).
 - Per-play coins and missions of re-played games are not locked. The daily missions counted from device-reported stats — survival · defense (`_mission_add`) and fruit incl. 수박 팡 (`_fruit_mission_add`) — pay 0 while locked: the mission still counts as done and the result carries `locked: true`; `mission_today` and `fruit_missions()` carry the same flag for the home card (`20261225025137_lock_notice_firsts_disputes.sql`). Per-play coins of the games the server does not re-play **are** held back (`_grant_sia_coin`, above), and so are the ranking prizes (weekly leagues, daily 1st).
 - Wording: `rewardLockText` in `shared/attendance.js` (attendance · weekend · invite cards).
-- **What the player is told** (`20261225025137_lock_notice_firsts_disputes.sql`, check `scripts/pg-lock-notice.ts`): `my_reward_lock()` (read-only, `auth.uid()` only, no argument) returns the caller's own `_reward_lock` value or null. The lobby reads it after attendance and shows `rewardLockNotice` (`shared/attendance.js`) in `#w-lock` inside the 🌟 해피코인 fold while locked: the unlock condition with progress, what is not paid meanwhile, and that the six games' plays don't count. The mission cards of survival · defense (`MISSION_LOCK_TEXT` in `shared/missions-ui.js`) and fruit (`games/fruit/src/ui/missions.ts`) show one line when the server says `locked`. dodge · ace3d · openvillage have no mission card, so only the lobby tells them. Keep the game list in `LOCK_SKIP_GAMES` (`shared/attendance.js`) equal to `_coin_unverified_games()`.
+- **What the player is told** (`20261225025137_lock_notice_firsts_disputes.sql`, check `scripts/pg-lock-notice.ts`): `my_reward_lock()` (read-only, `auth.uid()` only, no argument) returns the caller's own `_reward_lock` value or null. The lobby reads it after attendance and shows `rewardLockNotice` (`shared/attendance.js`) in `#w-lock` inside the 🌟 해피코인 fold while locked: the unlock condition with progress, what is not paid meanwhile, and that the seven games' plays don't count. The mission cards of survival · defense (`MISSION_LOCK_TEXT` in `shared/missions-ui.js`) and fruit (`games/fruit/src/ui/missions.ts`) show one line when the server says `locked`. dodge · ace3d · openvillage have no mission card, so only the lobby tells them. Keep the game list in `LOCK_SKIP_GAMES` (`shared/attendance.js`) equal to `_coin_unverified_games()`.
 - PGlite checks that sign users up should back-date `profiles.created_at` (see `scripts/pg-weekend-ach.ts`).
 
 ## Attendance and weekend event
 
 - Attendance (`20261207020547_attendance_coins.sql`, `claim_attendance`): 10 해피코인 a KST day + 100 on every 7th day of a streak. Card: `shared/attendance.js`.
 - Weekend event (`20261207020548_weekend_event.sql`, `weekend_event()`): Sat–Sun, one game, one finished play → 100 (once a weekend). Judged from `sia_coin_logs` / `character_play_counts` / `play_marks` (no per-game hook).
-- The weekend game rotates weekly over the **open** games in `_weekend_games()` (latest: `20261223080556_hduel.sql`; 키우기 games and 해피에이스 3D are not in it), skipping matgo and casino (`_weekend_auto_pick`, `20261224040137_weekend_skip_card_games.sql`), or is set by the admin (`set_weekend_game`: auto / off / id, `app_settings.weekend_game`). A new game with per-play 해피코인 joins with a row there — id, its `sia_coin_logs` ids, order (해피에이스 3D did not: device-reported results, `games/ace3d/CLAUDE.md`).
+- The weekend game rotates weekly over the **open** games in `_weekend_games()` (latest: `20261223080556_hduel.sql`; 키우기 games, 해피에이스 3D and 엘리멘탈 던전 are not in it), skipping matgo and casino (`_weekend_auto_pick`, `20261224040137_weekend_skip_card_games.sql`), or is set by the admin (`set_weekend_game`: auto / off / id, `app_settings.weekend_game`). A new game with per-play 해피코인 joins with a row there — id, its `sia_coin_logs` ids, order (해피에이스 3D did not: device-reported results, `games/ace3d/CLAUDE.md`).
 - Banner + admin row: `shared/weekend.js`, mounted by `shared/rewards.js`. Check: `scripts/pg-weekend-ach.ts`.
 
 ## 함께 이벤트 (community event)

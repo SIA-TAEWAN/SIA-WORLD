@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- viewport: 안드로이드는 viewport-fit=cover 없이 (games/tank/index.html 과 같은 이유) -->
+    <script>(function () { var c = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'; if (/Android/i.test(navigator.userAgent)) c = c.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, ''); document.write('<meta name="viewport" content="' + c + '" />'); })();</script>
+    <meta name="theme-color" content="#120c12" />
+    <!-- HAPPY WORLD 앱(PWA): 로비와 같은 manifest·아이콘·서비스 워커. vite-ignore = Vite 가 건드리지 않고 그대로 둔다 -->
+    <link rel="manifest" href="../../manifest.webmanifest" vite-ignore />
+    <link rel="apple-touch-icon" href="../../shared/images/app/apple-touch-icon.png" vite-ignore />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="HAPPY WORLD" />
+    <script type="module" src="../../shared/pwa.js" vite-ignore></script>
+    <meta name="description" content="원소 기사가 심연을 내려가며 몬스터 무리를 쓸고 장비를 모으는 3D 액션 RPG" />
+    <title>엘리멘탈 던전</title>
+    <link rel="icon" href="../../shared/images/app/apple-touch-icon.png" vite-ignore />
+    <style>html,body{margin:0;height:100%;background:#120c12;color:#f7ead2}.hidden{display:none!important}.boot{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#120c12;color:#f7ead2;font:700 15px system-ui,sans-serif;text-align:center;line-height:1.6}.spin{display:block;width:30px;height:30px;margin:0 auto 10px;border-radius:50%;border:4px solid rgba(255,214,140,.2);border-top-color:#ffb13a;animation:bs .9s linear infinite}@keyframes bs{to{transform:rotate(360deg)}}</style>
+  </head>
+  <body>
+    <div id="boot" class="boot"><div><i class="spin" aria-hidden="true"></i><span>불러오는 중…</span></div></div>
+    <div id="app" class="hidden">
+      <canvas id="game" aria-label="게임 화면"></canvas>
+      <canvas id="hud" aria-hidden="true"></canvas>
+      <div id="shade" aria-hidden="true"></div>
+      <div id="touch" aria-hidden="true"><div id="stick" class="hidden"><i></i></div></div>
+
+      <header id="top"></header>
+      <div id="bossbar" class="hidden"><b></b><div class="bar"><i></i></div></div>
+      <div id="call" role="status"></div>
+      <div id="tip" class="hidden"></div>
+
+      <section id="fight" class="hidden" aria-label="전투 버튼">
+        <button id="bPot" class="act pot" type="button" aria-label="물약"><svg viewBox="0 0 32 32"><path d="M12 3h8v3l-1 1v5l7 11a4 4 0 0 1-4 6H10a4 4 0 0 1-4-6l7-11V7l-1-1z" fill="#ffe9d6" stroke="#4a1a1a" stroke-width="1.6"/><path d="M11 18h10l4 6a2.6 2.6 0 0 1-2.5 3.500H9.5A2.6 2.6 0 0 1 7 24z" fill="#ff4a5a"/><circle cx="13" cy="23" r="1.5" fill="#ffc0c6"/></svg><b></b></button>
+        <button id="bS1" class="act sk" type="button"><img alt="" /><i></i><b></b></button>
+        <button id="bS2" class="act sk" type="button"><img alt="" /><i></i><b></b></button>
+        <button id="bS3" class="act sk ult" type="button"><img alt="" /><i></i><b></b></button>
+        <button id="bAtk" class="act atk" type="button" aria-label="공격"><svg viewBox="0 0 48 48"><path d="M39 5 21 23l4 4L43 9V5z" fill="#fff4dc" stroke="#5a2a12" stroke-width="2"/><path d="m14 22 12 12-3 3-5-3-7 7-4-4 7-7-3-5z" fill="#ffb13a" stroke="#5a2a12" stroke-width="2"/></svg></button>
+      </section>
+
+      <section id="town" class="hidden" aria-label="거점">
+        <button id="talk" class="btn gold hidden" type="button"></button>
+        <button id="goBtn" class="btn gold big" type="button">던전 입장</button>
+        <nav id="nav" aria-label="메뉴"></nav>
+      </section>
+
+      <section id="title" class="hidden" aria-label="시작 화면">
+        <div class="logo"><small>원소의 심연</small><h1>엘리멘탈 던전</h1></div>
+        <div class="tbtm"><button id="startBtn" class="btn gold big" type="button">시작하기</button><a class="btn quiet" id="lobby" href="../../index.html">로비로</a></div>
+      </section>
+    </div>
+    <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true"></div>
+    <div id="pop" class="pop hidden" role="dialog" aria-modal="true"></div>
+    <div id="toast" role="status"></div>
+    <!-- 게임 묶음을 못 받았거나 시작하다 멈추면: 끝없는 '불러오는 중' 대신 다시 시도 단추 -->
+    <script>(function () {
+      var boot = document.getElementById('boot');
+      function fail() {
+        if (window.__edUp || !boot || boot.getAttribute('data-f')) return;
+        boot.setAttribute('data-f', '1'); boot.classList.remove('hidden');
+        boot.innerHTML = '<div>엘리멘탈 던전을 불러오지 못했어요.<br><button type="button" onclick="location.reload()" style="min-height:44px;padding:0 22px;margin:12px 4px 0;font:700 15px system-ui,sans-serif;color:#3a1c08;background:#ffc04a;border:0;border-radius:12px">다시 시도</button><a href="../../index.html" style="display:inline-block;line-height:44px;padding:0 16px;color:#f7ead2">로비로</a></div>';
+      }
+      var own = function (u) { return !!u && u.indexOf(location.origin) === 0 && /\/(assets|src)\//.test(u); };
+      window.addEventListener('error', function (e) { var t = e.target; if (t && t !== window && (t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && t.rel === 'stylesheet'))) { if (own(t.src || t.href)) fail(); } else if (own(e.filename)) fail(); }, true);
+    })();</script>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
