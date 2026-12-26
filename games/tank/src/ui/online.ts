@@ -1,6 +1,5 @@
 import { TANKS, TANK_IDS, tankOr, type TankChoice } from '../game/data';
 import { MAPS, MAP_IDS, type MapId } from '../data/maps';
-import type { PlayerSetup } from '../game/types';
 import type { WindMode } from '../game/match';
 import { SUDDEN_TURN } from '../game/sudden';
 import { randomSeed } from '../game/rng';
@@ -12,8 +11,9 @@ import { LobbyFullError, LobbySession, visibleChat, type ChatMsg } from '../net/
 import { worldHome, openWorldRanking, initBlocks, isBlocked, onBlocks, openWorldProfile } from '../net/world';
 import { showManualModal } from './manual';
 import { RoomSession } from '../net/room';
-import { roomMap, roomOptions, roomSetups } from '../game/replay';
 import { OnlineGame, type OverStatus } from '../net/online';
+import { gameOf } from '../net/trust';
+import { askAgain, findGame, readQuickGame } from '../net/comeback';
 import { $, closeGame, launchGame, nav, screen, setScreenCleanup, state, toast } from './app';
 import { escapeHtml } from './hud';
 import { renderShop } from './shop';
@@ -44,6 +44,8 @@ const LINGER_MS = 120_000;
 let quick: QuickUi | null = null;
 /** 게임방별로 이미 시작한 판 번호 (같은 판을 두 번 열지 않도록) */
 const started = new Map<string, number>();
+/** 대기실 화면에 서 있다 (방 · 판으로 들어가는 중도, 떠나는 중도 아니다) — 하던 판을 뒤늦게 찾았을 때 그리로 데려가도 되는 때 */
+let idle = false;
 
 const me = () => ({ id: clientId(), name: state.name });
 /** 내가 이 방 사람인가 (게임 중에 나간 사람(gone)은 판이 끝날 때까지 방 사람이 아니다) */
@@ -181,10 +183,26 @@ export async function showLobby(ready?: Promise<unknown>) {
   next();
 }
 
+const connecting = (text: string) => screen(`<div class="connecting"><div class="spinner"></div><p>${text}</p></div>`, 'center');
+
+/** 하던 빠른 대전 판이 있는지 다시 묻고 있는 대기실 */
+let asking: LobbySession | null = null;
+/**
+ * 하던 빠른 대전 판이 있는지 서버의 답을 받지 못했다: 대기실 화면에 있는 동안 답을 받을 때까지 다시 묻고, 있으면 그 판으로 간다 (net/comeback.ts).
+ * 찾는 동안에는 묻지 않는다 — 찾기의 답이 같은 것을 알려 준다 ('play')
+ */
+async function lookForQuickGame(sess: LobbySession) {
+  if (asking === sess) return;
+  asking = sess;
+  const live = await askAgain(() => sess.backend.quickRoom(), () => (lobby !== sess ? 'stop' : idle && !document.hidden && !quick?.busy() ? 'ask' : 'wait'));
+  if (asking === sess) asking = null;
+  if (live) quick?.enter(live);
+}
+
 /** 대기실에 들어간다 → 다음에 열 화면 */
 async function openLobby(): Promise<() => void> {
   if (!lobby) {
-    screen(`<div class="connecting"><div class="spinner"></div><p>대기실에 들어가는 중…</p></div>`, 'center');
+    connecting('대기실에 들어가는 중…');
     backend = await getBackend();
     if (!backend) {
       toast('서버에 연결하지 못했어요. 잠시 후 다시 시도해주세요');
@@ -195,8 +213,8 @@ async function openLobby(): Promise<() => void> {
     // 채팅이 넘칠 때 가려진 말부터 버리게 (차단한 사람이 말을 쏟아 내도 남의 말이 밀려 나가지 않는다)
     sess.muted = isBlocked;
     const be = backend;
-    // 하던 빠른 대전 판이 있나 (아래에서 쓴다) — 읽기만 하므로 들어가는 동안 같이 묻는다
-    const quickGame = be.quickRoom().catch(() => null);
+    // 하던 빠른 대전 판이 있나 (아래 findGame 이 쓴다) — 읽기만 하므로 들어가는 동안 같이 묻는다
+    const quickGame = readQuickGame(be);
     try {
       await sess.enter();
     } catch (e) {
@@ -217,35 +235,22 @@ async function openLobby(): Promise<() => void> {
         if (roomSess?.roomId === id) await leaveSession();
       },
       start: (room) => startOnline(room, null),
-      rejoin: (room) => {
-        sess.follow(room.id, room);
-        void enterRoom(room.id);
+      rejoin: async (room, left) => {
+        idle = false;
+        connecting(REJOIN_TEXT);
+        await left;
+        await enterRoom(room.id);
       },
+      unsure: () => void lookForQuickGame(sess),
     });
     // 포인트는 누구나 게임마다 1,000 (이기고 져도 바뀌지 않는다. 랭킹은 승패 순)
     state.points = 1000;
     // 랭킹(이름 옆 등급 · 내 전적)은 화면을 먼저 열고 뒤에서 받는다 — 도착하면 다시 그린다
     void refreshRanking().then(() => sess.repaint());
-    // 새로고침 · 끊겼다 돌아옴: 하던 빠른 대전 판이 있으면 그 판으로 (빠른 대전 방은 대기실 목록에 없어 서버에 따로 묻는다)
-    const live = await quickGame;
-    if (live) {
-      const age = Date.now() - new Date(live.updated_at ?? 0).getTime();
-      if (age < 75_000) {
-        sess.follow(live.id, live);
-        return () => void enterRoom(live.id);
-      }
-      // 신호가 끊긴 지 오래된 판: 나간 것으로 적고 대기실로 (다음 찾기에서 서버가 이 판을 다시 말하지 않게)
-      await be.quitGame(live.id, clientId()).catch(() => undefined);
-    }
-    const mine = sess.rooms.find((r) => r.players.some((p) => p.id === clientId()) && !(r.gone ?? []).includes(clientId()));
-    if (mine) {
-      // 게임 중에 끊겼다가 바로 돌아왔으면 그 게임으로 돌아간다 (최근 신호가 있는 진행 중인 방만)
-      const age = Date.now() - new Date(mine.updated_at ?? 0).getTime();
-      if (mine.status === 'playing' && age < 75_000) return () => void enterRoom(mine.id);
-      // 끝난 게임·오래된 방에 남아 있던 내 자리는 정리한다
-      await (mine.status === 'playing' ? backend.quitGame(mine.id, clientId()) : backend.leaveRoom(mine.id, clientId())).catch(() => undefined);
-      await sess.refetch();
-    }
+    // 새로고침 · 끊겼다 돌아옴: 하던 판이 있으면 그 판으로
+    const { room, unsure } = await findGame(sess, quickGame);
+    if (unsure) void lookForQuickGame(sess);
+    if (room) return () => void enterRoom(room.id);
   }
   const sess = lobby;
   return () => renderLobby(sess);
@@ -253,8 +258,10 @@ async function openLobby(): Promise<() => void> {
 
 /** 대기실에서 나가 다른 화면(AI 1:1 등)으로 */
 async function leaveLobby(next: () => void) {
-  // 찾는 중 · 만나는 중이면 그만둔다 (찾기 창도 닫는다)
-  await quick?.dispose();
+  if (!idle) return;
+  idle = false;
+  // 찾는 중 · 만나는 중이면 그만둔다 (찾기 창도 닫는다). 그 사이 판이 시작됐으면 떠나지 않는다 — 그 판으로 들어가는 중이다
+  if (quick && !(await quick.leave())) return;
   quick = null;
   await leaveSession();
   await lobby?.leave();
@@ -263,6 +270,7 @@ async function leaveLobby(next: () => void) {
 }
 
 function renderLobby(sess: LobbySession) {
+  idle = true;
   const root = screen(
     `<header class="bar">
       <a class="btn ghost" id="exit" href="${worldHome()}">🌏 HAPPY WORLD로</a>
@@ -409,11 +417,13 @@ function renderLobby(sess: LobbySession) {
     if (creating) return;
     creating = true;
     createBtn.disabled = true;
+    idle = false;
     sfx.click();
     try {
       const r = await sess.createRoom(myPlayer());
       await enterRoom(r.id);
     } catch (e) {
+      idle = true;
       toast(friendly(e));
     } finally {
       creating = false;
@@ -474,7 +484,10 @@ async function openRoomSession(id: string): Promise<RoomSession> {
   return rs;
 }
 
+const REJOIN_TEXT = '진행 중인 게임에 다시 들어가는 중…';
+
 async function enterRoom(id: string) {
+  idle = false;
   const sess = lobby!;
   let room = sess.room(id);
   if (!room) {
@@ -935,21 +948,12 @@ function renderRoom(id: string) {
 
 // ---------- 온라인 대전 ----------
 
-/** 판의 탱크 설정: 모든 기기와 서버(tank-finish)가 같은 규칙으로 (_shared/tank/replay.ts roomSetups — 잠긴 열두빛 · 넘치는 아이템도 같게 고친다) */
-function setupsOf(room: Room): PlayerSetup[] {
-  return roomSetups(room.players, room.seed ?? 1, room.map);
-}
-
-function mapOf(room: Room): MapId {
-  return roomMap(room.map, room.seed ?? 0);
-}
-
 /** 이 판이 서버에서 지금 어떻게 됐나 (비웠다 돌아온 기기가 묻는다 — net/online.ts) */
 const statusOf = (room: Room) => () => backend!.matchStatus(room.id, room.game_no);
 
 async function resumeGame(room: Room) {
   if (!amIn(room)) return renderLobby(lobby!);
-  screen(`<div class="connecting"><div class="spinner"></div><p>진행 중인 게임에 다시 들어가는 중…</p></div>`, 'center');
+  connecting(REJOIN_TEXT);
   const game = new OnlineGame(roomSess!, room, clientId(), statusOf(room));
   let r = await game.resume(5000);
   let over: Exclude<MatchStatus, 'open'> | null = null;
@@ -1039,15 +1043,16 @@ function startOnline(room: Room, game: OnlineGame | null, resume?: Parameters<ty
   };
   /** 빠른 대전 판 (서버가 짝지어 연 판): 결과 화면에 실력 점수 줄, '게임방으로' 대신 '다른 상대 찾기' */
   const quickGame = !!room.quick_code;
+  // 판 설정은 받은 답을 다시 돌려 확인할 때(net/trust.ts) · 서버가 결과를 정할 때와 같은 것이어야 한다
+  const { setups, mapId, seed, options } = gameOf(room);
   launchGame({
-    setups: setupsOf(room),
-    mapId: mapOf(room),
-    seed: room.seed ?? 1,
+    setups,
+    mapId,
+    seed,
     speed: room.speed ?? 1.5,
-    mode: room.mode ?? 'normal',
-    wind: room.wind ?? 'slow',
-    // 서든데스: 늘 켠다 (서버가 다시 돌릴 때도 켠 판으로 계산한다. 예전 탭이 있으면 시작 자체를 막는다)
-    sudden: roomOptions(room.wind ?? 'slow', room.mode ?? 'normal', mapOf(room)).sudden,
+    mode: options.mode,
+    wind: options.wind,
+    sudden: options.sudden,
     chat: roomSess ?? undefined,
     net: g,
     resume,

@@ -305,6 +305,26 @@ describe('보급 상자·십이지신', () => {
     expect(b.stateHash()).toBe(m.stateHash());
   });
 
+  it('판 상태에서 이어 두어도 그 판 상태는 그대로다 (같은 턴의 처음으로 다시 돌아갈 수 있다)', () => {
+    const m = new Match(duo('tiger', 'rat'), 'valley', 7);
+    m.startTurn();
+    m.cur.items = ['double', 'repair', null];
+    m.cur.hp -= 200;
+    const snap = m.snapshot();
+    const was = JSON.stringify(snap);
+    for (let round = 0; round < 2; round++) {
+      const b = Match.fromSnapshot(snap);
+      expect(b.useItemNow(1)).not.toBeNull();
+      for (let i = 0; i < 12 && !b.over; i++) {
+        if (i) b.startTurn();
+        if (b.over) break;
+        b.moveStep(1);
+        b.fire({ angle: b.cur.angle, facing: b.cur.facing, power: 40, weapon: 0, itemSlot: i ? null : 0 });
+      }
+      expect(JSON.stringify(snap)).toBe(was);
+    }
+  });
+
   it('랜덤 선택은 약 10% 확률로 십이지신, 십이지신은 평균보다 20% 튼튼하다', async () => {
     const { randomTank, TANKS, TANK_IDS } = await import('../src/game/data');
     let n = 0;

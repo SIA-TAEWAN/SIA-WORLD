@@ -5,7 +5,7 @@ import { TURN_SECONDS, ITEMS } from '../game/data';
 import type { PlayerSetup, ShotResult, SimEvent, TankState, TurnInput, Zone } from '../game/types';
 import { MAPS, type MapId } from '../data/maps';
 import { Terrain } from '../physics/terrain';
-import { BACKUP_OVERDUE, type LiveState, type NetHooks, type SceneApi, type TurnRecord } from '../net/protocol';
+import { BACKUP_OVERDUE, HOST_OVERDUE, type LiveState, type NetHooks, type SceneApi, type TurnRecord } from '../net/protocol';
 import { recordOf, type ReplayData } from '../game/replayFeed';
 import { decideMove, decideShot } from '../ai/ai';
 import { buildTerrainArt, drawBackground, hex, TEAM_COLORS, TERRAIN_TEX, type TexPixels } from './art';
@@ -1005,13 +1005,15 @@ export class GameScene extends Phaser.Scene {
     const t = this.match.cur;
     const { turn } = this.match;
     const net = this.cfg.net;
-    // 미리 온 이번 턴 기록: 보낸 사람을 확인하고 받는다 (먼저 온 가짜 기록이 진짜를 막지 않게 하나씩)
-    const early = this.early.filter((r) => r.turn === turn);
+    const own = this.controlOf(t);
+    // 미리 온 이번 턴 기록: 써도 되는 것인지 하나씩 확인하고 받는다 (먼저 온 가짜 기록이 진짜를 막지 않게)
+    const came = [this.records.get(turn), ...this.early.filter((r) => r.turn === turn)];
     this.early = this.early.filter((r) => r.turn > turn);
-    const rec = this.records.get(turn) ?? early.find((r) => !net || net.turnFrom(r.from, t.idx, !!t.ai, r.input === null));
+    const rec = came.find((r) => r && (!net || net.accepts(r, t.idx, !!t.ai, own !== 'remote')));
     if (rec) this.records.set(turn, rec);
+    else this.records.delete(turn);
     // 이미 끝난 턴이면(비웠다 돌아와 판 상태와 그 뒤 기록을 받았다) 내 차례 · AI 차례라도 다시 두지 않고 기록대로 돌린다
-    const ctrl = net && rec ? 'remote' : this.controlOf(t);
+    const ctrl = net && rec ? 'remote' : own;
     this.timeLeft = TURN_SECONDS - elapsed;
     this.power = 0;
     this.charging = false;
@@ -1635,6 +1637,8 @@ export class GameScene extends Phaser.Scene {
   onRemoteLive(l: LiveState) {
     if (this.phase !== 'remote' || l.turn !== this.match.turn || this.remote.stage !== 'wait') return;
     const t = this.match.cur;
+    // 앞서 보여 준 걸음 · 아이템에 이어지는 것만: 걸음은 판에 그대로 적용되므로 어긋나는 것(늦게 온 옛 소식 · 꾸민 소식)은 버린다
+    if (!this.shownFits(l)) return;
     // 상대가 방금 쓴 수리킷은 그 걸음에 맞춰 바로 보여준다
     this.remote.liveRuns = l.runs;
     this.applyRemoteSteps(l.runs, 999, l);
@@ -1656,16 +1660,26 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     // 사람 탱크의 턴은 그 사람 기기가 보낸 것만, 시간 초과 · AI 탱크(넘겨받은 탱크 포함)의 턴은 기준 기기가 보낸 것만
-    // (자리를 비웠다 온 기기의 오래된 기록 · 남의 턴을 흉내 낸 기록은 버린다)
+    // (자리를 비웠다 온 기기의 오래된 기록 · 남의 턴을 흉내 낸 기록은 버린다). 이 기기가 둘 차례를 방송으로 대신하지도 못한다
     const net = this.cfg.net;
     const cur = this.match.cur;
-    if (net && this.records.get(rec.turn) !== rec && !net.turnFrom(rec.from, cur.idx, !!cur.ai, rec.input === null)) return;
-    if (!this.records.has(rec.turn)) this.records.set(rec.turn, rec);
+    const have = this.records.get(rec.turn);
+    if (have ? have !== rec : net && !net.accepts(rec, cur.idx, !!cur.ai, this.controlOf(cur) !== 'remote')) return;
+    this.records.set(rec.turn, rec);
     if (this.phase !== 'remote' || this.remote.stage !== 'wait') return;
-    this.remote.rec = this.records.get(rec.turn);
+    // 보여 주던 걸음 · 아이템이 기록과 다르면 이 턴의 처음부터 기록대로 다시 그린다 (그대로 이으면 화면의 판이 기록과 달라진다)
+    if (!this.shownFits(rec) && net?.redraw(rec)) return;
+    this.remote.rec = rec;
     this.remote.stage = 'move';
     // 상대가 이번 턴에 걸음 전에 바로 쓴 아이템(수리킷)을 먼저 적용
-    this.applyDueItems(this.remote.rec);
+    this.applyDueItems(rec);
+  }
+
+  /** 이번 턴에 이미 보여 준 것(걸음 · 바로 쓴 아이템)이 이것의 앞부분인가 */
+  private shownFits(x: { runs: number[]; used?: number[]; usedAt?: number[] }): boolean {
+    const shown = this.flatSteps(this.remote.liveRuns).slice(0, this.remote.applied);
+    const steps = this.flatSteps(x.runs);
+    return shown.every((s, i) => s === steps[i]) && this.usedNow.every((slot, i) => slot === x.used?.[i] && this.usedAt[i] === (x.usedAt?.[i] ?? 0));
   }
 
   private updateRemote(dt: number) {
@@ -1677,7 +1691,7 @@ export class GameScene extends Phaser.Scene {
 
     if (r.stage === 'wait') {
       // 기준 기기가 멈춰(화면을 가렸는데 접속은 살아 있음 등) 턴 시간을 한참 넘겼으면 다음 후보 기기가 대신한다
-      const overdue = this.timeLeft < -4 - BACKUP_OVERDUE && net.isBackup();
+      const overdue = this.timeLeft < -HOST_OVERDUE - BACKUP_OVERDUE && net.isBackup();
       // 조종하던 사람 대신 AI가 넘겨받았으면 기준 기기가 이어서 둔다
       if (this.controlOf(t) === 'ai' || (t.ai && this.timeLeft < -BACKUP_OVERDUE && net.isBackup())) {
         if (r.applied === 0) this.startAi();
@@ -1690,7 +1704,7 @@ export class GameScene extends Phaser.Scene {
         return;
       }
       // 시간이 넘었는데 아무 입력도 안 오면 기준 기기가 턴을 넘긴다
-      if ((this.timeLeft < -4 && net.isHost()) || overdue) {
+      if ((this.timeLeft < -HOST_OVERDUE && net.isHost()) || overdue) {
         // 상대가 시간 안에 이미 쓴 수리킷도 기록에 넣는다 (빠지면 서버 재생이 달라진다)
         const rec: TurnRecord = { turn: m.turn, runs: [...r.liveRuns], input: null, facing: t.facing, used: [...this.usedNow], usedAt: [...this.usedAt] };
         this.records.set(rec.turn, rec);

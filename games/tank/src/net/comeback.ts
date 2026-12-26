@@ -1,0 +1,77 @@
+import type { Backend, Room } from './backend';
+import type { LobbySession } from './lobby';
+
+/**
+ * 하던 판으로 돌아가기: 대기실에 막 들어온 기기(새로고침 · 앱을 닫았다 다시 연 것)가 낀, 아직 하고 있는 판을 찾는다.
+ * 화면은 없다 — ui/online.ts 가 쓴다 (tests/comeback.test.ts).
+ *
+ * - 기기의 시계로 판의 나이를 재지 않는다. 방의 신호 시각(updated_at)은 서버 시계로 적혀 있어서, 시계가 몇 분 빠른 기기는
+ *   멀쩡히 하던 판을 오래된 판으로 보고 스스로 나가 버린다 (내 탱크는 AI 가 이어받는다). 오래됐는지는 서버가 정한다:
+ *   빠른 대전 방은 tank_quick_room 이 '하고 있는 판'만 알려 주고, 보통 방은 sweep_rooms 가 신호가 2분 없는 방을 지운다.
+ * - '답을 받지 못했다'는 '판이 없다'가 아니다. 없는 것으로 넘기면 AI 가 내 탱크로 둔 점수 판이 나 모르게 끝난다 → 답을 받을 때까지 다시 묻는다.
+ */
+
+/** 하던 빠른 대전 판의 방: null = 없다 · undefined = 답을 받지 못했다 */
+export type QuickBack = Room | null | undefined;
+
+/** 하던 빠른 대전 판이 있나 (읽기만 한다 — 대기실에 들어가는 동안 미리 묻는다) */
+export const readQuickGame = (be: Backend): Promise<QuickBack> => be.quickRoom().catch(() => undefined);
+
+/** 하던 보통 방이 아직 살아 있는지 확인하는 데 기다리는 최대 시간: 끊긴 지 30초가 지나면 AI 가 이어받으므로, 서버가 늦으면 확인하지 않고 들어간다 */
+const TIDY_MS = 3000;
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * 돌아갈 방을 찾는다 (sess = 막 들어온 대기실 · quick = 미리 물은 readQuickGame 의 답).
+ * room = 돌아갈 방 (없으면 null) · unsure = 하던 빠른 대전 판이 있는지 아직 모른다 → 대기실을 열고 다시 묻는다 (askAgain)
+ */
+export async function findGame(sess: LobbySession, quick: Promise<QuickBack>): Promise<{ room: Room | null; unsure: boolean }> {
+  const live = await quick;
+  if (live) {
+    // 빠른 대전 방은 대기실 목록에 없다
+    sess.follow(live.id, live);
+    return { room: live, unsure: false };
+  }
+  const unsure = live === undefined;
+  const me = sess.me.id;
+  const seated = () => sess.rooms.find((r) => r.players.some((p) => p.id === me) && !(r.gone ?? []).includes(me));
+  if (seated()?.status === 'playing') await Promise.race([sess.tidy(), sleep(TIDY_MS)]);
+  const mine = seated();
+  if (mine?.status === 'playing') return { room: mine, unsure };
+  if (mine) {
+    // 끝난 판의 방에 남아 있던 내 자리는 정리한다
+    await sess.backend.leaveRoom(mine.id, me).catch(() => undefined);
+    await sess.refetch();
+  }
+  return { room: null, unsure };
+}
+
+/** 답을 받지 못한 것을 다시 묻기까지 기다리는 시간 (마지막 값을 되풀이한다) */
+export const AGAIN_MS: readonly number[] = [3000, 5000, 10_000, 20_000, 30_000];
+
+/**
+ * 답을 받을 때까지 다시 묻는다 (실패하면 던지는 ask 를 waits 간격으로).
+ * now: 'ask' 물어도 된다 · 'wait' 지금은 답을 쓸 수 없다 (방 · 판에 들어가 있다 — 되면 그때 묻는다) · 'stop' 그만둔다
+ * → 답. 그만뒀으면 undefined
+ */
+export async function askAgain<T>(ask: () => Promise<T>, now: () => 'ask' | 'wait' | 'stop', waits: readonly number[] = AGAIN_MS): Promise<T | undefined> {
+  for (let n = 0; ; ) {
+    await sleep(waits[Math.min(n, waits.length - 1)]);
+    const s = now();
+    if (s === 'stop') return undefined;
+    if (s === 'wait') {
+      n = 0;
+      continue;
+    }
+    n++;
+    let got: T;
+    try {
+      got = await ask();
+    } catch {
+      continue;
+    }
+    // 묻는 사이 다른 방 · 판에 들어갔으면 이 답은 버린다 (다시 물을 때는 이미 끝난 판일 수 있다)
+    if (now() === 'ask') return got;
+  }
+}

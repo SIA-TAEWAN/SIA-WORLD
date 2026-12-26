@@ -894,7 +894,8 @@ export class Match {
     m.wall = s.wall ? { ...s.wall } : null;
     if (s.targets) m.targets = s.targets.map((g) => ({ ...g }));
     m.water = typeof s.water === 'number' ? s.water : null;
-    s.tanks.forEach((d, i) => Object.assign(m.tanks[i], d));
+    // 아이템 칸은 옮겨 담는다: 판을 이어 가도 받은 판 상태는 그대로여야 한다 (그 턴의 처음으로 다시 돌아갈 수 있다 — games/tank/src/net/online.ts redraw)
+    s.tanks.forEach((d, i) => Object.assign(m.tanks[i], d, { items: [...d.items] }));
     // 예전 판본이 보낸 판 상태에는 없다 → 그때부터 다시 센다
     m.awards = parseAwardStats(s.awards, m.tanks.length) ?? newAwardStats(m.tanks.length);
     // 예전 판본이 보낸 판 상태에는 없다 → AI 는 처음 쏘는 것처럼 (판 결과에는 상관없다)

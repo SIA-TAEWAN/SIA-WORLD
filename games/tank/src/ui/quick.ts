@@ -10,6 +10,7 @@
  *
  * 판이 열렸는데 이 기기가 모르고 떠나는 일이 없게: 서버는 내가 낀 판이 열려 있으면 무엇을 물었든(찾기 · 그만 찾기 · 쉬기)
  * 'play' 로 답한다 → 여기서는 그 답을 받으면 찾기를 멈추고 그 판으로 들어간다 (방 채널을 떠난 뒤였으면 다시 붙어 판 상태를 받는다).
+ * 대기실을 떠날 때(leave)도 그만 찾기의 답까지 기다리고, 답을 받지 못했으면 '판이 없다'로 치지 않고 대기실이 다시 묻게 한다 (QuickHost.unsure).
  *
  * 이 파일은 판 · 방 채널을 직접 만들지 않는다 (ui/online.ts 가 가진 것을 QuickHost 로 받아 쓴다).
  */
@@ -68,8 +69,13 @@ export interface QuickHost {
   closeRoom(id: string): Promise<void>;
   /** 판을 처음부터 연다 (시작 전부터 방 채널에 붙어 있던 기기) */
   start(room: Room): void;
-  /** 이미 흐르는 판에 들어간다 (방 채널에 다시 붙어 판 상태를 받는다) */
-  rejoin(room: Room): void;
+  /**
+   * 이미 흐르는 판에 들어간다: left 가 끝난 뒤 방 채널에 다시 붙어 판 상태를 받는다.
+   * 판이 화면에 떴거나, 들어가지 못해 대기실로 돌아왔을 때 끝난다
+   */
+  rejoin(room: Room, left: Promise<void>): Promise<void>;
+  /** 서버의 답을 받지 못해, 내가 낀 판이 시작됐는지 모른다: 대기실에 있는 동안 다시 묻는다 (있으면 QuickUi.enter 를 부른다) */
+  unsure(): void;
 }
 
 interface Meeting {
@@ -89,20 +95,30 @@ export interface QuickUi {
   begin(ready?: Promise<unknown>): void;
   /** 찾는 중 · 만나는 중인가 */
   busy(): boolean;
-  /** 대기실을 떠난다: 찾기를 그만두고 창을 닫는다 */
-  dispose(): Promise<void>;
+  /** 서버가 알려 준, 내가 낀 판으로 들어간다 (찾던 중이면 그만두고) */
+  enter(room: Room): void;
+  /**
+   * 대기실을 떠난다: 찾기를 그만두고 창을 닫는다. → 떠나도 되는가.
+   * 그만두는 사이에 판이 시작됐으면 그 판으로 들어가고 false (떠나면 내 탱크를 AI 가 조종하는 점수 판이 나 모르게 끝난다)
+   */
+  leave(): Promise<boolean>;
 }
 
 export function createQuickUi(host: QuickHost): QuickUi {
   let search: QuickSearch | null = null;
   let meet: Meeting | null = null;
-  /** 들어가는 중인 판의 방 (같은 판에 두 번 들어가지 않게) */
+  /** 들어간 판의 방 (같은 판에 두 번 들어가지 않게) */
   let entering: string | null = null;
+  /** 판으로 들어가는 중이다 (방 채널에 다시 붙어 판 상태를 받는다) */
+  let coming = false;
+  /** 마지막 물음에 서버의 답을 받지 못했다: 그 사이 판이 시작됐는지 모른다 */
+  let unanswered = false;
   let pop: HTMLElement | null = null;
   let tick = 0;
   let wait = { ms: 0, at: 0 };
   let mine: number | null = null;
-  let disposed = false;
+  /** 대기실을 떠났다 */
+  let gone = false;
 
   // ---------- 창 ----------
   const closePop = () => {
@@ -170,7 +186,7 @@ export function createQuickUi(host: QuickHost): QuickUi {
   };
 
   // ---------- 만나기 ----------
-  /** 걷는 일은 차례로 한다 (dispose 가 끝까지 기다릴 수 있게) */
+  /** 걷는 일은 차례로 한다 (leave 가 끝까지 기다릴 수 있게) */
   let leaving: Promise<void> = Promise.resolve();
   /** 만나던 것을 걷는다: 자리 · 방 채널 · 따라가기 (판이 열린 뒤에는 부르지 않는다) */
   const leaveMeet = (): Promise<void> => {
@@ -193,7 +209,7 @@ export function createQuickUi(host: QuickHost): QuickUi {
 
   /** 판으로 들어간다 (방이 게임 중이 됐다) */
   const enter = (room: Room) => {
-    if (disposed || entering === room.id || host.inGame()) return;
+    if (gone || coming || entering === room.id || host.inGame()) return;
     entering = room.id;
     const m = meet;
     meet = null;
@@ -213,10 +229,11 @@ export function createQuickUi(host: QuickHost): QuickUi {
         void host.closeRoom(m.roomId);
       }
       // 방 채널을 떠나는 중이면 (그만 찾기 · 쉬기 뒤에 'play' 가 왔다) 다 떠난 뒤에 다시 붙는다 — 떠나기와 붙기가 같은 방에서 겹치지 않게
-      const go = () => {
-        if (!disposed) host.rejoin(room);
+      coming = true;
+      const done = () => {
+        coming = false;
       };
-      void leaving.then(go, go);
+      host.rejoin(room, leaving).then(done, done);
     }
   };
 
@@ -283,7 +300,10 @@ export function createQuickUi(host: QuickHost): QuickUi {
 
   // ---------- 찾기 ----------
   const ask: QuickAsk = async (ver, o) => {
+    // (서버가 일부러 거절해 던지는 것은 답을 받은 것이다)
+    unanswered = false;
     const a = await host.backend.quick(ver, o);
+    unanswered = !a;
     if (a && a.state === 'play') {
       // 내가 낀 판이 이미 열렸다 (그만 찾기 · 쉬기 · 못 만남 알림이 시작보다 늦게 닿았다): 그 판으로 들어간다
       enter(a.room);
@@ -301,9 +321,11 @@ export function createQuickUi(host: QuickHost): QuickUi {
     closePop();
     // 만나는 중이었으면 제어기가 onUnpair 로 자리 · 방 채널도 걷는다
     await search?.stop();
+    // 그만 찾기의 답을 받지 못했다: 그 앞에 상대가 판을 시작했을 수 있다
+    if (unanswered) host.unsure();
   };
   const begin = (ready?: Promise<unknown>) => {
-    if (disposed || host.inGame()) return;
+    if (gone || host.inGame()) return;
     entering = null;
     search ??= createQuickSearch(ask, CLIENT_VERSION, {
       onWait: (ms, my) => {
@@ -325,13 +347,18 @@ export function createQuickUi(host: QuickHost): QuickUi {
         void leaveMeet();
         drawWait();
       },
-      onEnd: (why) => (why === 'old' ? oldNotice() : notice(QUICK_END[why])),
+      onEnd: (why) => {
+        if (why === 'old') oldNotice();
+        else notice(QUICK_END[why]);
+        // 통신이 끊겨 끝났다: 만나던 중이었으면 (방 채널에는 아직 내가 보인다) 그 사이 상대가 판을 시작했을 수 있다
+        if (why === 'lost') host.unsure();
+      },
     });
     openSearchPop();
     const s = search;
     const mineTurn = ++turn;
     const go = () => {
-      if (mineTurn !== turn || disposed || host.inGame()) return;
+      if (mineTurn !== turn || gone || host.inGame()) return;
       holding = false;
       s.start();
       // 가린 탭에서 시작됐다: 보는 사람이 없으니 쉬는 채로 둔다 — 화면으로 돌아오면 이어 찾는다
@@ -356,7 +383,7 @@ export function createQuickUi(host: QuickHost): QuickUi {
 
   /** 안내 + 내 탱크 고르기 → [상대 찾기] */
   const open = () => {
-    if (disposed || host.inGame() || busy()) return;
+    if (gone || host.inGame() || busy()) return;
     const tanks = () =>
       TANK_IDS.map((t) => {
         const lock = !isTankOpen(t);
@@ -398,13 +425,16 @@ export function createQuickUi(host: QuickHost): QuickUi {
     open,
     begin,
     busy,
-    async dispose() {
-      disposed = true;
+    enter,
+    async leave() {
+      // 그만 찾기의 답까지 받는다: 그 사이 판이 시작됐으면 답이 'play' 이고, 위의 enter 가 그 판으로 들어간다
+      await stop();
+      if (coming || host.inGame()) return false;
+      gone = true;
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('pagehide', onHide);
-      await stop();
       await leaveMeet();
-      closePop();
+      return true;
     },
   };
 }

@@ -1,7 +1,9 @@
 import type { Match, MatchSnapshot } from '../game/match';
 import type { TurnLog } from '../game/replay';
 
-/** 기준 기기가 턴 시간을 이만큼(초) 더 넘겨도 턴을 넘기지 않으면 다음 후보 기기가 대신 넘긴다 */
+/** 턴 시간을 이만큼(초) 더 넘겨도 아무 입력이 오지 않으면 기준 기기가 그 턴을 넘긴다 */
+export const HOST_OVERDUE = 4;
+/** 기준 기기가 그보다 이만큼(초) 더 지나도 턴을 넘기지 않으면 다음 후보 기기가 대신 넘긴다 */
 export const BACKUP_OVERDUE = 10;
 
 /**
@@ -54,10 +56,14 @@ export interface NetHooks {
   /** 기준 기기만 보내는 것(AI 탱크의 턴)을 이 기기가 보냈다고 믿을 수 있는가 (보낸 사람이 없으면 false) */
   trusted(from?: string): boolean;
   /**
-   * 이 턴 기록을 받아도 되는가: 사람 탱크(idx)의 턴은 그 사람 기기가 보낸 것,
-   * 시간 초과로 넘긴 턴(skip) · AI 탱크(ai)의 턴은 기준 기기(또는 대신 넘기는 다음 후보)가 보낸 것만
+   * 지금 턴(탱크 idx, ai = AI 탱크)을 이 기록대로 돌려도 되는가.
+   * 남이 두는 턴: 사람 탱크는 그 사람 기기가 보낸 것, 시간 초과로 넘긴 턴 · AI 탱크의 턴은 기준 기기(또는 대신 넘기는 다음 후보)가 보낸 것만.
+   * 이 기기가 둘 턴(mine — 내 탱크 · 기준 기기로서 두는 AI): 이미 지나간 턴일 때만 (청해 받아 확인한 기록 · 내가 이미 보낸 기록 · 시간이 지나 넘어간 내 차례).
+   * 방송은 보낸 사람을 꾸밀 수 있어, 방송만으로는 내 차례를 대신하지 못한다
    */
-  turnFrom(from: string | undefined, idx: number, ai: boolean, skip: boolean): boolean;
+  accepts(rec: TurnRecord, idx: number, ai: boolean, mine: boolean): boolean;
+  /** 보여 주던 걸음(live)이 그 턴의 기록과 다르다: 턴의 처음부터 기록대로 다시 그린다 (loadSnapshot). 못 하면 false */
+  redraw(rec: TurnRecord): boolean;
   sendLive(l: LiveState): void;
   sendTurn(r: TurnRecord): void;
   /** 턴을 계산한 직후의 상태 지문 */

@@ -587,18 +587,24 @@ ok((await svc('select public.ai_match_finish_verified($1, $2, null) r', [d, v1.i
   ok((await db.query('select count(*)::int n from public.rooms where quick_code is not null')).rows[0].n === 0, '짝이 됐을 뿐 방은 아직 없다');
   ok((await call(qa, SEAT, ['q00000000000000000000', 'tiger'])).error?.includes('no pair') === true, '다른 방 코드에는 못 앉는다');
   ok((await call(qc, SEAT, [pb.code, 'tiger'])).error?.includes('no pair') === true, '짝이 아닌 사람은 못 앉는다');
-  const r1 = (await call(qa, SEAT, [pb.code, 'zodiac'])).ok as Row;
+  const r1 = (await call(qa, SEAT, [pb.code, 'rabbit'])).ok as Row;
   ok(r1?.lobby === '~quick' && r1.quick_code === pb.code && r1.status === 'waiting' && r1.game_no === 0 && r1.players.length === 1 && r1.players[0].id === qa
-    && r1.players[0].tank === 'random' && same(r1.players[0].items, []) && r1.players[0].team === pa.seat && r1.players[0].ready === true,
-    `첫 사람이 앉으면 방이 생긴다 (바로 못 고르는 탱크는 랜덤으로) ${JSON.stringify(r1)}`);
-  ok(((await call(qa, SEAT, [pb.code, 'tiger'])).ok as Row)?.players.length === 1, '두 번 앉아도 한 자리');
+    && same(r1.players[0].items, []) && r1.players[0].team === pa.seat && r1.players[0].ready === true,
+    `첫 사람이 앉으면 방이 생긴다 ${JSON.stringify(r1)}`);
+  // 방 줄은 누구나 읽는다 → 고른 탱크는 시작할 때까지 아무도 못 읽는 줄(quick_seeks.pick)에만 있다
+  ok(r1?.players[0].tank === 'random' && (await roomRow(r1.id))?.players[0].tank === 'random' && (await seekRow(qa))?.pick === 'rabbit',
+    '고른 탱크는 방에 적히지 않는다 (먼저 앉은 사람의 탱크를 보고 고르지 못하게)');
+  ok((await call(qb, 'select pick r from public.quick_seeks')).error?.includes('permission') === true
+    && !JSON.stringify((await seek(qb)).ok).includes('rabbit'), '상대는 고른 탱크를 읽을 길이 없다 (줄 직접 읽기 · 찾기의 답)');
+  ok(((await call(qa, SEAT, [pb.code, 'tiger'])).ok as Row)?.players.length === 1 && (await seekRow(qa))?.pick === 'rabbit', '두 번 앉아도 한 자리 · 고른 탱크도 그대로');
   ok((await call(qa, START, [r1.id, qa, 1])).error?.includes('no pair') === true, '혼자 앉은 방은 시작되지 않는다');
   ok((await call(qc, 'select (public.join_room($1, $2)).id r', [r1.id, seat(qc, 'tiger')])).error?.includes('room not found') === true
     && (await call(qb, 'select (public.join_room($1, $2)).id r', [r1.id, seat(qb, 'tiger')])).error?.includes('room not found') === true
     && (await roomRow(r1.id))?.players.length === 1, '빠른 대전 방은 join_room 으로 못 들어간다 (짝인 사람도 tank_quick_seat 으로만)');
-  const r2 = (await call(qb, SEAT, [pb.code, 'tiger'])).ok as Row;
-  ok(r2?.id === r1.id && r2.players.length === 2 && r2.players[1].id === qb && r2.players[1].team === pb.seat && r2.players[1].tank === 'tiger' && r2.players[1].name === 'tqkb',
-    `둘째 사람이 같은 방에 앉는다 (이름은 서버의 닉네임) ${JSON.stringify(r2?.players)}`);
+  const r2 = (await call(qb, SEAT, [pb.code, 'zodiac'])).ok as Row;
+  ok(r2?.id === r1.id && r2.players.length === 2 && r2.players[1].id === qb && r2.players[1].team === pb.seat && r2.players[1].name === 'tqkb'
+    && (r2.players as Row[]).every((p) => p.tank === 'random') && (await seekRow(qb))?.pick === 'random',
+    `둘째 사람이 같은 방에 앉는다 (이름은 서버의 닉네임 · 첫 사람의 탱크는 보이지 않는다 · 바로 못 고르는 탱크는 랜덤으로) ${JSON.stringify(r2?.players)}`);
   ok((await call(qc, SEAT, [pb.code, 'tiger'])).error?.includes('no pair') === true, '두 사람이 앉은 방에도 남은 못 앉는다');
   // 자리 · 방 설정을 바꿔 두어도 시작 때 서버 것으로 덮인다
   await call(qb, 'select public.update_player($1, $2) r', [r1.id, { ...seat(qb, 'dog', ['power'], false), team: pa.seat }]);
@@ -617,6 +623,7 @@ ok((await svc('select public.ai_match_finish_verified($1, $2, null) r', [d, v1.i
     && Number(rs.speed) === 1.5 && Number(rs.seed) !== 777, `시작: 맵 · 모드 · 바람 · 속도 · 씨앗은 서버가 정한다 ${st.error ?? JSON.stringify({ ...rs, players: undefined })}`);
   ok(seatOf(rs, qa).team === pa.seat && seatOf(rs, qb).team === pb.seat && (rs.players as Row[]).every((p) => p.ready === true && same(p.items, [])),
     `팀 = 서버가 정한 자리 · 아이템 없음 ${JSON.stringify(rs.players)}`);
+  ok(seatOf(rs, qa).tank === 'rabbit' && seatOf(rs, qb).tank === 'random' && same((await roomRow(r1.id))?.players, rs.players), '시작하면 두 사람이 고른 탱크가 방에 적힌다');
   const m1 = (await db.query('select * from public.tank_matches where room_id = $1', [r1.id])).rows[0] as Row;
   ok(m1?.quick_at != null && m1.state === 'open' && m1.practice === false && same(m1.players, rs.players) && m1.map === 'random' && m1.mode === 'normal' && m1.rated === null,
     `판 줄에 quick_at 이 적힌다 (= 점수가 걸린 판) ${JSON.stringify({ q: m1?.quick_at, s: m1?.state })}`);
@@ -633,6 +640,13 @@ ok((await svc('select public.ai_match_finish_verified($1, $2, null) r', [d, v1.i
     '줄이 없는 판 중인 사람이 찾아도 새 줄이 생기지 않는다 (기다리던 다른 사람과 짝이 되지 않는다)');
   await seek(qc, 'stop');
   ok(((await call(qa, MYROOM)).ok as Row)?.id === r1.id && (await call(qc, MYROOM)).ok === null, 'tank_quick_room: 내가 낀 판의 방 · 남에게는 null');
+  // 오래된 판인지는 서버 시각으로 정한다 (기기는 방 줄의 시각을 보지 않는다): 신호가 2분 넘게 없으면 아무도 없는 방이다
+  const signal = (sec: number) => db.query('update public.rooms set updated_at = now() - make_interval(secs => $2) where id = $1', [r1.id, sec]);
+  await signal(110);
+  ok(((await call(qa, MYROOM)).ok as Row)?.id === r1.id && (await seek(qa, 'stop')).ok?.state === 'play', '신호가 2분 안에 있었으면 하고 있는 판이다');
+  await signal(121);
+  ok((await call(qa, MYROOM)).ok === null && (await seek(qa, 'stop')).ok?.state === 'none', '신호가 2분 넘게 끊긴 방은 (아직 지워지지 않았어도) 하고 있는 판이 아니다');
+  await signal(0);
   // 나간 사람(quit_game — gone)에게는 더는 하고 있는 판이 아니다
   await call(qb, 'select public.quit_game($1, $2) r', [r1.id, qb]);
   ok((await call(qb, MYROOM)).ok === null && (await seek(qb, 'stop')).ok?.state === 'none' && ((await call(qa, MYROOM)).ok as Row)?.id === r1.id, '판에서 나간 사람은 play 를 받지 않는다 (남은 사람은 그대로)');

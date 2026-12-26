@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { RejectError, quickStepOf, ratedOf, roomOf, type Backend, type Room, type RoomPlayer } from '../src/net/backend';
 import { createLocalBackend } from '../src/net/local';
-import type { QuickX } from '../src/net/localQuick';
+import { ROOM_STALE_MS, type QuickX } from '../src/net/localQuick';
 import { QUICK_MEET_MS, QUICK_POLL_MS, storeQuickTx, type QuickPair, type QuickTx } from '../src/net/quickSearch';
 import { CLIENT_VERSION } from '../src/net/room';
 import { RATED_PAIR_DAY, RATING_START, ratedAfter } from '../src/game/rating';
@@ -69,7 +69,8 @@ async function openGame(w: World, a: Backend, b: Backend, ida: string, idb: stri
   const [pa] = await pairUp(w, a, b);
   await a.quickSeat(pa.code, 'tiger');
   const seated = await b.quickSeat(pa.code, 'rabbit');
-  const g = decidedGame(seated.players);
+  // 고른 탱크는 시작해야 방에 적힌다 (그 전에는 '랜덤') — 여기서는 고른 대로 둔 판의 씨앗을 찾는다
+  const g = decidedGame(seated.players.map((p) => ({ ...p, tank: p.id === ida ? 'tiger' : 'rabbit' })));
   const room = await (starter === 'a' ? a : b).startGame(seated.id, starter === 'a' ? ida : idb, g.seed);
   const win = room.players.find((p) => p.team === g.winner)!.id;
   return { room, log: g.log, winner: g.winner, win: win === ida ? a : b, lose: win === ida ? b : a, winId: win, loseId: win === ida ? idb : ida };
@@ -100,15 +101,15 @@ describe('테스트 모드 빠른 대전: 짝 → 자리 → 시작', () => {
     await expect(a.quickSeat('zzzz99', 'tiger')).rejects.toThrow('no pair');
     const r1 = await a.quickSeat(pa.code, 'tiger');
     expect(r1).toMatchObject({ lobby: '~quick', quick_code: pa.code, status: 'waiting', game_no: 0, map: 'random', mode: 'normal', wind: 'normal', speed: 1.5 });
-    expect(r1.players).toEqual([{ id: A, name: '가람', tank: 'tiger', team: pa.seat, items: [], ready: true }]);
-    // 다시 앉아도 그대로다 (앉은 뒤에는 탱크를 바꾸지 못한다)
-    expect((await a.quickSeat(pa.code, 'rabbit')).players[0].tank).toBe('tiger');
+    // 고른 탱크(호랑이)는 방에 적히지 않는다: 방은 누구나 읽는다 → 먼저 앉은 사람의 탱크를 보고 고르지 못하게
+    expect(r1.players).toEqual([{ id: A, name: '가람', tank: 'random', team: pa.seat, items: [], ready: true }]);
+    // 다시 앉아도 그대로다 (앉은 뒤에는 탱크를 바꾸지 못한다 — 아래에서 시작한 판이 호랑이다)
+    expect(await a.quickSeat(pa.code, 'rabbit')).toEqual(r1);
     // 혼자 앉은 방은 열리지 않는다 · 남은 들어오지 못한다
     await expect(a.startGame(r1.id, A, 5)).rejects.toThrow('no pair');
     await expect(c.joinRoom(r1.id, { id: C, name: '다온', tank: 'tiger', team: 0, items: [] })).rejects.toThrow('room not found');
-    // 고를 수 없는 탱크(열두빛)는 막지 않고 고친다
     const r2 = await b.quickSeat(pb.code, 'zodiac');
-    expect(r2.players.map((p) => [p.id, p.tank, p.team])).toEqual([[A, 'tiger', pa.seat], [B, 'tiger', pb.seat]]);
+    expect(r2.players.map((p) => [p.id, p.tank, p.team])).toEqual([[A, 'random', pa.seat], [B, 'random', pb.seat]]);
     // 자리 · 방 설정은 바꿀 수 없다
     await a.updatePlayer(r1.id, { id: A, name: '가람', tank: 'rabbit', team: pb.seat, items: ['repair'], ready: false });
     await a.setMap(r1.id, A, 'valley');
@@ -120,7 +121,9 @@ describe('테스트 모드 빠른 대전: 짝 → 자리 → 시작', () => {
     // 방장이 아닌 쪽이 열어도 된다: 먼저 부른 쪽이 열고 방장이 된다. 두 번은 안 열린다
     const open = await b.startGame(r1.id, B, 777);
     expect(open).toMatchObject({ status: 'playing', game_no: 1, seed: 777, host_id: B, map: 'random', mode: 'normal', wind: 'normal', speed: 1.5, gone: [] });
-    expect(open.players.map((p) => [p.id, p.team, p.items, p.ready])).toEqual([[A, pa.seat, [], true], [B, pb.seat, [], true]]);
+    // 시작하면 고른 탱크가 방에 적힌다. 고를 수 없는 탱크(열두빛)는 막지 않고 고친다
+    expect(open.players.map((p) => [p.id, p.tank, p.team, p.items, p.ready])).toEqual([[A, 'tiger', pa.seat, [], true], [B, 'tiger', pb.seat, [], true]]);
+    expect((await a.getRoom(r1.id))?.players).toEqual(open.players);
     await expect(a.startGame(r1.id, A, 5)).rejects.toThrow('no pair');
     await expect(c.startGame(r1.id, C, 5)).rejects.toThrow('no pair');
     // 열린 판의 짝에는 다시 앉지 못한다 (이미 앉은 사람도 — 서버는 짝이 살아 있는지부터 본다)
@@ -150,6 +153,19 @@ describe('테스트 모드 빠른 대전: 짝 → 자리 → 시작', () => {
     // 둘 다 나가면 방이 지워진다
     await b.quitGame(g.room.id, B, true);
     expect(await b.getRoom(g.room.id)).toBeNull();
+  });
+
+  it('신호가 오래 끊긴 방은 아직 지워지지 않았어도 하고 있는 판이 아니다', async () => {
+    const w = world();
+    const [a, b] = [w.user(A, '가람'), w.user(B, '나래')];
+    const g = await openGame(w, a, b, A, B);
+    w.pass(ROOM_STALE_MS - 1000);
+    expect((await a.quickRoom())?.id).toBe(g.room.id);
+    w.pass(2000);
+    expect(await a.quickRoom()).toBeNull();
+    // 상대가 다시 신호를 보내면 (판은 이어지고 있었다) 하고 있는 판이다
+    await b.touchRoom(g.room.id, B);
+    expect((await a.quickRoom())?.id).toBe(g.room.id);
   });
 
   it('만나기를 그만둔 것이 먼저 닿으면 판은 열리지 않는다', async () => {

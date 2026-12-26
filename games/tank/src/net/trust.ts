@@ -1,0 +1,285 @@
+import { Match, type MatchSnapshot } from '../game/match';
+import { MAX_TURNS, applyTurn, checkTurn, roomMap, roomOptions, roomSetups, type TurnLog } from '../game/replay';
+import { TURN_SECONDS } from '../game/data';
+import type { NetMsg, Room } from './backend';
+import { HOST_OVERDUE, type LiveState, type TurnRecord } from './protocol';
+
+/**
+ * 다른 기기의 말을 어디까지 믿나 — net/online.ts 가 쓴다 (화면 · 통신 없음, tests/trust.test.ts).
+ *
+ * 온라인 판의 턴은 기기끼리만 오가고, 판이 끝나면 기기마다 자기가 본 기록을 보내 서버가 다시 돌린다. 방 메시지는 꾸밀 수 있으므로
+ * 남의 말로 내 판이 바뀌면 내 기기가 스스로 '졌다'고 보내게 된다. 그래서 비웠다 돌아와 판을 받을 때(checkAnswer):
+ *  - 받은 '판 상태'(체력 · 지형 …)는 쓰지 않는다. 턴 기록만 받아, 서버가 정한 판 설정으로 처음부터 다시 돌린 것이 판 상태다 (tank-finish 와 같은 방법).
+ *  - 내 차례는 내가 보낸 그대로이거나, 시간이 지나 넘어간 것뿐이다: 걸음은 내가 걸은 데까지만, 넘길 만큼의 시간이 정말 지났을 때만.
+ *  - 내가 보낸 기록이 없던 일이 되는 것은, 끊긴 줄 모르고 보낸 것이거나 한 판에 두 번까지뿐이다 (방송은 가끔 빠지고, 느린 기기는 시간이 넘어서야 보낸다).
+ *  - 답한 기기가 나에게 보냈던 기록은 그 답에도 그대로 있어야 한다.
+ * 어긋나는 답은 없는 답으로 친다 (null). 그러면 가진 판으로 이어 가고, 끝에 결과가 서로 다르면 서버가 기록하지 않는다 (disputed):
+ * 꾸민 패배가 남는 것보다 낫다.
+ */
+
+/** 내 차례가 시간이 지나 넘어가려면, 시작될 수 있던 때부터 적어도 이만큼(ms) 지나야 한다 (기준 기기가 넘기는 때에서 통신 지연 몫 3초를 뺐다) */
+export const SKIP_MS = (TURN_SECONDS + HOST_OVERDUE - 3) * 1000;
+/** 끊긴 줄 모르고 쏜 내 턴이 답 하나에서 넘어간 것으로 바뀌어 있어도 되는 수 (소켓이 죽은 것을 아는 데 1분쯤 — 그 사이 쏘는 것은 많아야 두세 번) */
+const LOST_MAX = 3;
+
+/** 걸음 기록을 한 걸음씩 (부호 = 방향) */
+const steps = (runs: readonly number[]) => runs.flatMap((n) => Array.from({ length: Math.abs(n) }, () => Math.sign(n)));
+/** a 가 b 의 앞부분인가 */
+const begins = (a: readonly unknown[], b: readonly unknown[]) => a.length <= b.length && a.every((v, i) => v === b[i]);
+
+/** 턴 기록의 모양을 보고 아는 칸만 옮겨 담는다 (모르는 칸 · 숫자가 아닌 값이 화면까지 가지 않게). 틀리면 null */
+export function cleanTurn(v: unknown, turn = (v as TurnLog | null)?.turn): TurnRecord | null {
+  if (!Number.isInteger(turn) || turn! < 1 || turn! > MAX_TURNS) return null;
+  let r: TurnRecord;
+  try {
+    r = checkTurn(v, turn!);
+  } catch {
+    return null;
+  }
+  const i = r.input;
+  const used = [...(r.used ?? [])];
+  const out: TurnRecord = {
+    turn: r.turn,
+    runs: [...r.runs],
+    input: i && { angle: i.angle, facing: i.facing, power: i.power, weapon: i.weapon, itemSlot: i.itemSlot },
+    facing: r.facing,
+    used,
+    usedAt: r.usedAt ? [...r.usedAt] : used.map(() => 0),
+  };
+  if (r.ai) out.ai = 1;
+  if (typeof r.from === 'string') out.from = r.from;
+  return out;
+}
+
+/** 실시간 진행 상황의 모양을 본다 (걸음은 내 판에 그대로 적용된다). 틀리면 null */
+export function cleanLive(v: unknown): LiveState | null {
+  const l = v as LiveState | null;
+  if (!l || typeof l !== 'object') return null;
+  const { angle, power, facing, weapon, itemSlot } = l;
+  const r = cleanTurn({ turn: l.turn, runs: l.runs, input: { angle, power, facing, weapon, itemSlot }, facing, used: l.used, usedAt: l.usedAt });
+  if (!r) return null;
+  const out: LiveState = { turn: r.turn, runs: r.runs, angle, facing, power, charging: !!l.charging, weapon, itemSlot, used: r.used, usedAt: r.usedAt };
+  if (typeof l.from === 'string') out.from = l.from;
+  return out;
+}
+
+const canon = (r: TurnLog) => {
+  const i = r.input;
+  const used = r.used ?? [];
+  return JSON.stringify([r.runs, i && [i.angle, i.facing, i.power, i.weapon, i.itemSlot ?? null], r.facing, used, r.usedAt ?? used.map(() => 0), r.ai ?? 0]);
+};
+/** 같은 턴을 두었나 (보낸 기기 from 은 보지 않는다) */
+export const sameTurn = (a: TurnLog | undefined, b: TurnLog | undefined): boolean => !!a && !!b && a.turn === b.turn && canon(a) === canon(b);
+
+/** 어떤 차례에 한 것: 걸음 · 바로 쓴 아이템 */
+type Doing = Pick<TurnLog, 'turn' | 'runs' | 'used'>;
+
+/** 내 차례를 '시간이 지나 넘겼다'는 기록인가: 쏘지 않았고, 걸음 · 쓴 아이템이 내가 한 데까지다 (넘기는 기기는 받은 데까지만 안다) */
+const isSkip = (r: TurnLog, did?: Doing): boolean =>
+  r.input === null && !r.ai && begins(steps(r.runs), steps(did?.runs ?? [])) && begins(r.used ?? [], did?.used ?? []);
+
+/** 한 턴에 대해 이 기기가 아는 것 */
+interface Page {
+  /** 그 턴의 기록을 안 때 (보낸 때 · 처음 받은 때) */
+  at: number;
+  /** 내 판에 적용한 기록을 보낸(알려 준) 기기 */
+  by?: string;
+  /** 내 탱크로 둔 차례라면: 내가 보낸 기록 */
+  sent?: TurnRecord;
+  /** 끊긴 줄 모르고 보냈다 (닿지 않았다) */
+  lost?: boolean;
+}
+
+/** 이 기기가 보고 들은 것을 턴마다 적은 장부: 남의 말이 그것과 맞는지 볼 때 쓴다. 때(now)는 모두 이 기기의 시계다 */
+export class Book {
+  private pages = new Map<number, Page>();
+  private doing: Doing | null = null;
+
+  constructor(
+    readonly me: string,
+    /** 첫 턴이 시작됐을 수 있는 가장 이른 때 */
+    private start: number,
+  ) {}
+
+  page(turn: number): Readonly<Page> | undefined {
+    return this.pages.get(turn);
+  }
+
+  /** 그 턴이 시작됐을 수 있는 가장 이른 때: 앞의 기록을 모두 안 때 */
+  openAt(turn: number): number {
+    let at = this.start;
+    for (const [n, p] of this.pages) if (n < turn && p.at > at) at = p.at;
+    return at;
+  }
+
+  /** 그 턴의 기록을 받았다 */
+  hear(turn: number, now: number) {
+    if (!this.pages.has(turn)) this.pages.set(turn, { at: now });
+  }
+
+  /** 받은 기록을 내 판에 적용한다 */
+  use(rec: TurnRecord, now: number) {
+    this.hear(rec.turn, now);
+    this.pages.get(rec.turn)!.by = rec.from;
+  }
+
+  /** 내 차례에 한 데까지 알렸다 */
+  walk(l: Doing) {
+    this.doing = { turn: l.turn, runs: [...l.runs], used: [...(l.used ?? [])] };
+  }
+
+  /** 내 기기에서 턴을 끝내고 보냈다 (mine = 내 탱크의 차례. 아니면 기준 기기로서 넘겼거나 AI 를 두었다) */
+  send(rec: TurnRecord, now: number, mine: boolean, lost = false) {
+    this.pages.set(rec.turn, { at: now, by: this.me, sent: mine ? rec : undefined, lost });
+  }
+
+  /** 연결이 끊겼다 이어졌다: 그 앞에 마지막으로 무언가 들은 때(since) 뒤에 보낸 것은 닿지 않았다 */
+  cut(since: number) {
+    for (const p of this.pages.values()) if (p.by === this.me && p.at > since) p.lost = true;
+  }
+
+  /** 그 차례에 내가 한 것 (끝내지 않았으면 알린 데까지) */
+  did(turn: number): Doing | undefined {
+    return this.pages.get(turn)?.sent ?? (this.doing?.turn === turn ? this.doing : undefined);
+  }
+
+  /** 내 차례를 이 기록으로 지나가도 되는가: 내가 이미 보낸 바로 그 기록이거나, 시간이 정말 지나 넘어간 것 */
+  passed(rec: TurnRecord, now: number): boolean {
+    if (rec.from === this.me) return this.pages.get(rec.turn)?.sent === rec;
+    return isSkip(rec, this.did(rec.turn)) && now >= this.openAt(rec.turn) + SKIP_MS;
+  }
+
+  /**
+   * 확인한 답을 내 판으로 삼았다 (from = 답한 기기, at = 답의 턴이 시작된 때, asked = 청한 때).
+   * 내 판에 없던 턴 · 달라진 턴은 그 기기에게서 들은 것이 된다. 갈라졌으면 그 뒤의 것은 지운다 (청한 뒤에 오간 것은 남긴다)
+   */
+  take(c: Checked, from: string, at: number, asked: number, now: number) {
+    const next = c.snap.turn + c.records.length;
+    if (!c.same) for (const [n, p] of this.pages) if (n >= next && p.at < asked) this.pages.delete(n);
+    for (const n of c.news) this.pages.set(n, { ...this.pages.get(n), at: n < c.snap.turn ? at : now, by: from });
+  }
+}
+
+/** 답을 받는 이 기기가 아는 것 */
+export interface Known {
+  /** 내 탱크의 번호 */
+  me: number;
+  /** 답한 기기 */
+  from: string;
+  /** 이 기기가 1턴부터 적용한 기록. 새로고침해서 아는 것이 없으면 null — 그때는 규칙대로 둔 판인지만 볼 수 있다 */
+  log: readonly TurnLog[] | null;
+  book: Book;
+  /** 닿았을 내 기록이 없던 일이 되는 것을 몇 번까지 받아 주나 */
+  undo: number;
+  now: number;
+}
+
+/** 확인을 마친 답 */
+export interface Checked {
+  /** 답한 기기가 있는 턴을 막 시작한 판 (이 기기가 다시 돌린 것) */
+  snap: MatchSnapshot;
+  /** 1턴부터 그 앞 턴까지의 기록 */
+  log: TurnRecord[];
+  /** 그 턴부터 이미 둔 기록 (빠짐없이 이어지는 데까지) */
+  records: TurnRecord[];
+  /** 위의 기록이 내 판과 한 턴도 다르지 않다 (한쪽이 더 나아갔을 수는 있다) */
+  same: boolean;
+  /** 내 판에 없거나 내 판과 다른 턴 */
+  news: number[];
+  /** snap 의 턴이 시작됐을 수 있는 가장 이른 때 */
+  since: number;
+  /** 닿았을 내 기록 가운데 없던 일이 되는 수 (known.undo 에서 뺀다) */
+  undone: number;
+}
+export type Checker = (answer: NetMsg, known: Known) => Checked | null;
+
+/** 방의 판 설정: 모든 기기와 서버(tank-finish)가 같은 규칙으로 정한다 (_shared/tank/replay.ts — 잠긴 열두빛 · 넘치는 아이템도 같게 고친다. 서든데스는 늘 켠다) */
+export function gameOf(room: Room) {
+  const seed = room.seed ?? 1;
+  const mapId = roomMap(room.map, room.seed ?? 0);
+  return { setups: roomSetups(room.players, seed, room.map), mapId, seed, options: roomOptions(room.wind ?? 'slow', room.mode ?? 'normal', mapId) };
+}
+
+/** 이 방의 판에서 받은 답을 확인하는 함수 */
+export function checkerOf(room: Room): Checker {
+  const g = gameOf(room);
+  return (answer, known) => {
+    try {
+      return checkAnswer(new Match(g.setups, g.mapId, g.seed, g.options), answer, known);
+    } catch {
+      // 다시 돌리다 멈춘 기록 (규칙에 없는 값): 없는 답
+      return null;
+    }
+  };
+}
+
+function checkAnswer(m: Match, a: NetMsg, k: Known): Checked | null {
+  const turn: unknown = a.snap?.turn;
+  const lists: unknown[] = [a.log, a.records ?? []];
+  if (typeof turn !== 'number' || !Number.isInteger(turn) || turn < 1 || turn > MAX_TURNS || !lists.every((x) => Array.isArray(x) && x.length <= MAX_TURNS)) return null;
+  const given = new Map<unknown, unknown>();
+  for (const r of (lists as unknown[][]).flat()) {
+    const n = (r as TurnLog | null)?.turn;
+    if (!given.has(n)) given.set(n, r);
+  }
+  const { book } = k;
+  const out: Checked = { snap: null as unknown as MatchSnapshot, log: [], records: [], same: true, news: [], since: 0, undone: 0 };
+  let lost = 0;
+  /** 내 판과 갈라진 뒤에 그 판의 턴이 시작됐을 수 있는 가장 이른 때 (내 판의 때는 갈라진 데까지만 쓸 수 있다) */
+  let at = 0;
+  const openAt = (n: number) => (out.same ? Math.max(at, book.openAt(n)) : at);
+  for (let n = 1; ; n++) {
+    m.startTurn();
+    // 물이 차올라 끝났다: 답한 기기가 있는 턴은 시작한 턴이므로 그 앞에서 끝날 수 없다
+    if (m.over) return n > turn && reaches(n) ? out : null;
+    if (n === turn) {
+      out.snap = m.snapshot();
+      if (k.log) out.since = openAt(n);
+    }
+    const raw = given.get(n);
+    if (raw === undefined) return n >= turn && reaches(n) ? out : null;
+    const rec = cleanTurn(raw, n);
+    if (!rec) return null;
+    const mine = m.current === k.me;
+    // 내 탱크를 AI 가 두고 있는 판에는 다시 들어가지 않는다 (그런 기기는 판 상태가 아니라 거절을 보낸다)
+    if (mine && (m.cur.ai || rec.ai)) return null;
+    if (!k.log) out.news.push(n);
+    else if (!fits(n, rec, mine)) return null;
+    applyTurn(m, rec);
+    (n < turn ? out.log : out.records).push(rec);
+    if (m.over) return n >= turn && reaches(n + 1) ? out : null;
+  }
+
+  /** n 턴의 기록(rec)이 이 기기가 아는 것과 맞는가 */
+  function fits(n: number, rec: TurnRecord, mine: boolean): boolean {
+    const p = book.page(n);
+    const had = k.log![n - 1] ?? p?.sent;
+    if (sameTurn(rec, had)) {
+      if (!k.log![n - 1]) out.news.push(n);
+      return true;
+    }
+    // 그 기기가 전에 나에게 보낸 것과 다르다
+    if (had && p?.by === k.from) return false;
+    at = openAt(n);
+    if (mine && !sameTurn(rec, p?.sent)) {
+      if (!isSkip(rec, book.did(n))) return false;
+      at += SKIP_MS;
+      if (at > k.now) return false;
+    }
+    // 내가 보낸 기록이 없던 일이 된다 (내 차례를 쏘지 않고 넘긴 것이었으면 잃는 것이 없다)
+    if (had && p?.by === book.me && !(mine && !had.input)) {
+      if (!p.lost) out.undone++;
+      else if (mine) lost++;
+      if (out.undone > k.undo || lost > LOST_MAX) return false;
+    }
+    if (had) out.same = false;
+    out.news.push(n);
+    return true;
+  }
+
+  /** 답이 next 앞까지다: 답한 기기가 나에게 보냈던 기록까지는 들어 있어야 한다 (이미 둔 판을 되돌리지 못하게) */
+  function reaches(next: number): boolean {
+    for (let n = next; n <= (k.log?.length ?? 0); n++) if (book.page(n)?.by === k.from) return false;
+    return true;
+  }
+}

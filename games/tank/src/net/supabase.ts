@@ -9,7 +9,8 @@ const FN_TIMEOUT_MS = 20_000;
 const RPC_TIMEOUT_MS = 10_000;
 /**
  * 빠른 대전 찾기 한 걸음(tank_quick)을 기다리는 최대 시간. 걸음은 한 번에 하나씩 보내므로, 답이 멈춘 한 번이
- * 서버가 내 줄을 살아 있다고 보는 8초(QUICK_STALE_MS)를 넘기지 않게 짧게 둔다
+ * 서버가 내 줄을 살아 있다고 보는 8초(QUICK_STALE_MS)를 넘기지 않게 짧게 둔다.
+ * 하던 판이 있는지(tank_quick_room)도 같다: 답이 멈추면 곧 다시 묻는다 (net/comeback.ts)
  */
 const QUICK_TIMEOUT_MS = 6_000;
 /** 판이 어떻게 됐는지(tank_match_status) 기다리는 최대 시간: 돌아온 기기가 멈춰 있는 동안 묻는다 — 답이 없으면 곧 다시 묻는다 */
@@ -271,7 +272,7 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
       if (!r) throw new Error('no room');
       return r;
     },
-    quickRoom: async () => roomOf(await rpc<unknown>('tank_quick_room', {})),
+    quickRoom: async () => roomOf(await rpc<unknown>('tank_quick_room', {}, QUICK_TIMEOUT_MS)),
     async getRoom(id) {
       const { data, error } = await timed(sb.from('rooms').select('*').eq('id', id).maybeSingle());
       if (error) throw new Error(error.message);

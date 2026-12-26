@@ -1,7 +1,9 @@
 import type { Match, MatchSnapshot } from '../game/match';
+import { MAX_TURNS } from '../game/replay';
 import type { MatchStatus, NetMsg, Room } from './backend';
 import { BACKUP_OVERDUE, type LiveState, type NetHooks, type SceneApi, type TurnRecord } from './protocol';
 import type { RoomSession } from './room';
+import { Book, SKIP_MS, checkerOf, cleanLive, cleanTurn, type Checked, type Checker } from './trust';
 
 export const DISCONNECT_GRACE = 30;
 /** 화면을 이만큼 넘게 가리면 자리 비움(away)으로 알리고, 돌아오면 판 상태를 다시 받는다 */
@@ -24,6 +26,16 @@ const CLAIM_TRUST_MS = 60_000;
 const FROZEN_MS = 10_000;
 /** 다른 기기는 이미 지나간 턴의 기록을 이만큼은 기다려 본다 (checkMissing) */
 const MISSED_MS = 2000;
+/** 이어 가며 판 상태를 청했을 때(requestSnap) 이만큼 안에 온 답만 본다. 그 밖의 것은 청하지 않은 답이다 */
+const ANSWER_MS = 5000;
+/** 이만큼 아무 말도 듣지 못하다 다시 이어졌으면, 그 사이 내 탱크를 AI 가 넘겨받았을 수 있다 (통신 지연 몫 5초를 뺐다) */
+const OUT_MS = (DISCONNECT_GRACE - 5) * 1000;
+/** 다시 이어졌다는 소식보다 이만큼까지는 먼저 새 연결의 말이 들릴 수 있다 (cameBack) */
+const BACK_MS = 10_000;
+/** 다른 기기는 이 기기보다 이만큼 앞서 판을 시작했을 수 있다 (게임 화면을 불러오는 시간의 차이) */
+const LOAD_SLACK_MS = 10_000;
+/** 닿았을 내 기록이 없던 일이 되는 것을 한 판에 몇 번까지 받아 주나 (net/trust.ts) */
+const UNDO_MAX = 2;
 
 export interface HostView {
   me: string;
@@ -60,34 +72,13 @@ export function adoptOrder(mine: readonly string[], theirs: unknown): string[] {
   return out;
 }
 
-/**
- * 다른 기기가 보낸 판 상태를 쓰기 전에: 그 안의 글자에서 HTML 을 만들 수 있는 문자(< > " ' `)를 뺀다 (그런 이름의 칸은 지운다).
- * 숫자 자리(ult · damageDealt …)에 글자를 넣어 보내면 HUD · 결과 표의 innerHTML 로 그대로 들어가 내 화면에서 스크립트가 돌 수 있었다 (2026-12-16 보안 검사).
- * 제대로 된 상태의 글자는 id 뿐이라 바뀌는 것이 없다 (지형 terrain 은 부호화한 글자라 건드리지 않는다 — 화면 글자로 쓰이지 않는다).
- */
-function defang<T>(v: T, depth = 0): T {
-  if (typeof v === 'string') return v.replace(/[<>"'`]/g, '') as unknown as T;
-  if (v && typeof v === 'object' && depth < 40) {
-    const o = v as unknown as Record<string, unknown>;
-    for (const k of Object.keys(o)) {
-      if (/[<>"'`]/.test(k)) {
-        delete o[k];
-        continue;
-      }
-      if (depth === 0 && k === 'terrain') continue;
-      const x = o[k];
-      if (typeof x === 'string' || (x && typeof x === 'object')) o[k] = defang(x, depth + 1);
-    }
-  }
-  return v;
-}
-
+/** 이어 갈 판 상태 (이 기기가 기록을 다시 돌려 확인한 것 — net/trust.ts) */
 export interface SnapReply {
   snap: MatchSnapshot;
-  /** 그 턴(snap.turn)의 기록 (이미 둔 턴이면). 그 뒤 턴의 기록은 장면이 보낸 사람을 확인하며 따로 받는다 (load · attach) */
+  /** 그 턴(snap.turn)부터 이미 둔 기록 (빠짐없이 이어지는 데까지) */
   records: TurnRecord[];
   elapsed: number;
-  /** 판 처음부터 snap.turn 앞까지의 턴 기록 (판 끝에 tank-finish 로 보낸다). 예전 기기는 보내지 않는다 */
+  /** 판 처음부터 snap.turn 앞까지의 턴 기록 (판 끝에 tank-finish 로 보낸다) */
   log?: TurnRecord[];
 }
 
@@ -105,6 +96,9 @@ export type OverStatus = Exclude<MatchStatus, 'open'> | null;
  * - 화면을 가린 기기(다른 탭·창 내리기)는 Phaser가 멈추므로 자리 비움(away)으로 알리고 기준 기기에서 빠진다.
  *   자리를 비우거나 끊긴 기기는 순서 맨 뒤로 가고, 돌아오면 판 상태를 다시 받은 뒤에야 움직인다.
  * - sync·snap·takeover·AI 턴 기록은 기준 기기(또는 바뀌는 순간의 다음 후보)가 보낸 것만 받는다.
+ * - 방송은 꾸밀 수 있다 (판 하나를 상대 기기의 말만으로 이어 간다): 받은 말만으로 내 판이 바뀌지 않는다 (net/trust.ts).
+ *   내 차례는 방송이 대신하지 못하고(accepts), 판 상태는 청한 것만 · 기록을 이 기기가 다시 돌려 맞을 때만 받으며(snap · adopt),
+ *   'AI 가 내 탱크를 넘겨받았다'는 말은 내 연결이 정말 그만큼 끊겼을 때만 듣는다(mayBeTaken).
  *
  * 비웠다 돌아온 기기 (rejoin — 화면을 가렸다 · 연결이 끊겼다 · 기기가 잠들었다): 가진 상태로 먼저 움직이지 않는다.
  *   ① 방의 다른 기기에게 판 상태를 청한다. 기준 기기가 답하고, 보고 있는 기기가 하나도 없으면 가장 앞선 기기가(leads), 판이 이미 끝났으면 끝까지 본 기기가(ended) 답한다.
@@ -127,8 +121,25 @@ export class OnlineGame implements NetHooks {
   private takenOver = new Set<string>();
   private goneAt = new Map<string, number>();
   private lastSnapReq = 0;
-  /** 마지막으로 판 상태를 청한 뒤에 오간 턴 기록 (받을 판 상태에 아직 안 들어 있을 수 있다 — adoptSnap). 답이 겹쳐 두 번 올 수 있어, 다음에 청할 때만 비운다 */
+  /** 마지막으로 청한 뒤에 답을 확인해 본 기기 (답 하나마다 판을 처음부터 다시 돌리므로, 한 번 청할 때 기기마다 하나만 본다) */
+  private answered = new Set<string>();
+  /** 마지막으로 판 상태를 청한 뒤에 오간 턴 기록 (받을 판 상태에 아직 안 들어 있을 수 있다 — adopt). 답이 겹쳐 두 번 올 수 있어, 다음에 청할 때만 비운다 */
   private fresh: TurnRecord[] = [];
+  /** 이 기기가 보고 들은 것 (받은 답이 그것과 맞는지 본다) */
+  private book: Book;
+  /** 닿았을 내 기록이 없던 일이 되는 것을 앞으로 몇 번 받아 주나 */
+  private undo = UNDO_MAX;
+  /** 이미 확인한 답에서 받은 기록 */
+  private checked = new WeakSet<TurnRecord>();
+  /** 그때의 기준 기기가 보낸 기록: 내가 기준 기기가 된 뒤에도, 이미 지나간 AI 턴이면 그대로 쓴다 */
+  private byHost = new WeakSet<TurnRecord>();
+  /** 방 채널에서 마지막으로 판 소식을 들은 때 · 방금 끝난 침묵 (끊겨 있는 동안에는 아무것도 듣지 못한다 — cameBack) */
+  private heardAt = Date.now();
+  private quiet = { from: 0, to: 0 };
+  /** 내 탱크를 AI 가 넘겨받을 만큼 오래 끊겼다가 돌아왔고, 아직 판을 다시 받지 못했다 */
+  private wasOut = false;
+  /** 새로고침해서 아는 것이 없다: 판을 처음 받는 중 (resume) */
+  private blank = false;
   private timer: ReturnType<typeof setInterval>;
   private off: (() => void)[] = [];
   /** 판 메시지 듣기: 판이 끝난 뒤(end)에도 남는다. dispose 가 끊는다 */
@@ -144,7 +155,7 @@ export class OnlineGame implements NetHooks {
   private awayTimer: ReturnType<typeof setTimeout> | null = null;
   /** 돌아와서 판 상태를 다시 받는 중 (그동안 화면 진행·전송을 멈춘다) */
   private resyncing = false;
-  /** 이번에 돌아와 처음 청한 때 */
+  /** 이번에 처음 청한 때 (fresh 를 비운 때) */
   private askedAt = 0;
   /** 서버가 이 판은 이어 가도 된다고 했다 (이번에 돌아온 뒤) */
   private goesOn = false;
@@ -181,7 +192,10 @@ export class OnlineGame implements NetHooks {
     private me: string,
     /** 이 판이 서버에서 지금 어떻게 됐나 (Backend.matchStatus — 답을 받지 못했으면 null) */
     private status: () => Promise<MatchStatus | null>,
+    /** 받은 답을 확인하는 방법 (시험에서만 바꾼다) */
+    private check: Checker = checkerOf(room),
   ) {
+    this.book = new Book(me, Date.now() - LOAD_SLACK_MS);
     this.ids = room.players.map((p) => p.id);
     this.myIdx = this.ids.indexOf(me);
     this.gameNo = room.game_no;
@@ -230,12 +244,34 @@ export class OnlineGame implements NetHooks {
     return from === c[0] || from === c[1];
   }
 
-  turnFrom(from: string | undefined, idx: number, ai: boolean, skip: boolean): boolean {
+  /** 남이 두는 턴의 기록을 보낸 기기가 맞는가 */
+  private turnFrom(from: string | undefined, idx: number, ai: boolean, skip: boolean): boolean {
     if (typeof from !== 'string') return false;
     const owner = this.ids[idx];
     if (!ai && owner !== undefined && from === owner) return true;
     // 시간 초과로 넘긴 사람 탱크의 턴 · AI 탱크의 턴: 기준 기기(또는 대신 넘기는 다음 후보)만
     return (ai || skip) && this.trusted(from);
+  }
+
+  accepts(rec: TurnRecord, idx: number, ai: boolean, mine: boolean): boolean {
+    const ok =
+      this.checked.has(rec) ||
+      (!mine ? this.turnFrom(rec.from, idx, ai, rec.input === null)
+      : ai ? this.byHost.has(rec)
+      : (rec.from === this.me || this.trusted(rec.from)) && this.book.passed(rec, Date.now()));
+    // 남에게 답할 때 싣는 기록도 내 판에 쓴 것과 같게 (먼저 온 꾸민 기록이 남아 있지 않게)
+    if (ok) {
+      this.records.set(rec.turn, rec);
+      if (!this.checked.has(rec) && rec.from !== this.me) this.book.use(rec, Date.now());
+    } else if (this.records.get(rec.turn) === rec) this.records.delete(rec.turn);
+    return ok;
+  }
+
+  redraw(rec: TurnRecord): boolean {
+    const s = this.lastSnap;
+    if (!this.scene || s?.snap.turn !== rec.turn) return false;
+    this.load({ snap: s.snap, records: [rec], elapsed: (Date.now() - s.at) / 1000, log: this.scene.fullLog()?.filter((x) => x.turn < rec.turn) });
+    return true;
   }
 
   private candidates(): string[] {
@@ -302,10 +338,39 @@ export class OnlineGame implements NetHooks {
   /** 소켓이 다시 이어짐: 남들은 내가 나갔다 들어온 것으로 보고 나를 순서 뒤로 보냈으므로 나도 뒤로 가서 판 상태를 다시 받는다 */
   private onReconnect() {
     if (this.gone) return;
+    this.cameBack();
     this.setLost(false);
     this.regrace();
     if (this.scene) void this.rejoin();
     else this.missed = true;
+  }
+
+  /** 판 소식을 들었다 */
+  private hear() {
+    const now = Date.now();
+    const q = this.quiet;
+    if (now - q.to > BACK_MS || now - this.heardAt >= q.to - q.from) this.quiet = { from: this.heardAt, to: now };
+    this.heardAt = now;
+  }
+
+  /**
+   * 끊겼던 방 채널이 다시 이어졌다: 마지막으로 무언가 들은 뒤에 보낸 것은 닿지 않았고, 침묵이 길었으면 그 사이 내 탱크를 AI 가 넘겨받았을 수 있다.
+   * 이어졌다는 소식보다 새 연결의 첫 말이 먼저 들렸을 수도 있다 — 그때는 방금 끝난 침묵이 끊겨 있던 동안이다
+   */
+  private cameBack() {
+    const now = Date.now();
+    const q = this.quiet;
+    const since = now - q.to < BACK_MS && q.to - q.from > now - this.heardAt ? q.from : this.heardAt;
+    this.book.cut(since);
+    if (now - since >= OUT_MS) this.wasOut = true;
+  }
+
+  /**
+   * 내 탱크를 AI 가 넘겨받았다는 말을 들을 때인가: 새로고침해서 아는 것이 없거나, 정말 그만큼(30초) 끊겼던 때만.
+   * 그 말은 누구나 꾸며 보낼 수 있고, 들으면 결과를 보내지 못한 채 판에서 나가게 된다
+   */
+  private mayBeTaken(): boolean {
+    return this.blank || this.wasOut;
   }
 
   /** 방 채널이 끊겼다 / 다시 이어졌다 */
@@ -401,15 +466,19 @@ export class OnlineGame implements NetHooks {
     this.syncedAt = now;
   }
 
-  /** 받은 판 상태로 화면을 다시 맞춘다 */
+  /** 판 상태로 화면을 다시 맞춘다 */
   private load(r: SnapReply) {
     if (!this.scene) return;
     this.syncedAt = Date.now();
     this.myHashes.clear();
     this.scene.loadSnapshot(r.snap, r.records, r.elapsed, r.log);
-    // 그 뒤 턴의 기록 (기다리는 사이에 받은 것 · 답한 기기가 모아 둔 것): 그 턴이 시작되면 장면이 보낸 사람을 확인하고 쓴다
-    for (const rec of this.records.values()) if (rec.turn > r.snap.turn) this.scene.onRemoteTurn(rec);
+    this.feed();
     this.reapplyTaken();
+  }
+
+  /** 아직 확인하지 않은 기록을 장면에 넘긴다: 지난 턴의 것은 장면이 버리고, 나머지는 그 턴이 시작될 때 써도 되는지 하나씩 묻는다 (accepts). 확인한 것은 판 상태와 함께 이미 넘겼다 */
+  private feed() {
+    for (const rec of new Set([...this.records.values(), ...this.fresh])) if (!this.checked.has(rec)) this.scene?.onRemoteTurn(rec);
   }
 
   /** 내 탱크를 AI가 넘겨받았을 때 (자리를 오래 비움) → 화면이 판에서 나간다. 이미 그랬으면 바로 부른다 */
@@ -442,7 +511,7 @@ export class OnlineGame implements NetHooks {
   attach(scene: SceneApi) {
     this.scene = scene;
     // 게임을 불러오는 동안 도착한 턴 기록을 넘겨준다
-    for (const r of this.records.values()) scene.onRemoteTurn(r);
+    this.feed();
     // 판 상태(턴 시작 때 찍은 것)에는 턴 중간에 넘겨받은 AI 가 빠져 있을 수 있다
     this.reapplyTaken();
     this.tick();
@@ -463,12 +532,15 @@ export class OnlineGame implements NetHooks {
 
   sendLive(l: LiveState) {
     if (this.stale) return;
+    this.book.walk(l);
     this.send({ t: 'live', l: { ...l, from: this.me } });
   }
 
   sendTurn(r: TurnRecord) {
-    if (this.stale) return;
     const rec: TurnRecord = { ...r, from: this.me };
+    const cur = this.scene?.matchState.cur;
+    this.book.send(rec, Date.now(), cur?.idx === this.myIdx && !cur.ai, this.stale);
+    if (this.stale) return;
     this.records.set(rec.turn, rec);
     this.note(rec);
     this.send({ t: 'turn', r: rec });
@@ -480,25 +552,28 @@ export class OnlineGame implements NetHooks {
   }
 
   /**
-   * 받은 판 상태를 내 것으로 기억한다: 내가 기준 기기가 되면 남에게 이걸로 답한다 (옛 턴 · 답 없음이 되지 않게).
-   * 들고 있던 기록은 버린다 — 끊긴 줄 모르고 혼자 이어 간 기록일 수 있다. 청한 뒤에 오간 기록만, 받은 상태에 없는 턴에 남긴다
-   * (답한 기기가 상태를 보낸 바로 그 순간에 온 기록이 빠지면, 그 턴에서 멈춰 버린다)
+   * 확인한 답(c)을 내 판으로 삼는다: 내가 기준 기기가 되면 남에게도 이걸로 답한다 (옛 턴 · 답 없음이 되지 않게).
+   * 들고 있던 기록은 버린다 — 끊긴 줄 모르고 혼자 이어 간 기록일 수 있다. 두 가지만 남긴다:
+   *  · 답이 내 판의 앞부분일 뿐이면(한 턴도 다르지 않다) 내 판의 나머지. 내가 둔 것은 그 기기에 닿지 않은 것이므로 다시 보낸다
+   *  · 청한 뒤에 오간 기록 (답한 기기가 상태를 보낸 바로 그 순간에 온 기록이 빠지면, 그 턴에서 멈춰 버린다)
    */
-  private adoptSnap(r: SnapReply, later: TurnRecord[]) {
-    const { snap } = r;
-    const t = snap.tanks?.[snap.current];
-    const got = new Map<number, TurnRecord>();
-    const add = (rec: TurnRecord) => {
-      if (rec.turn >= snap.turn && !got.has(rec.turn)) got.set(rec.turn, rec);
-    };
-    r.records.forEach(add);
-    later.forEach(add);
-    // 이번 턴의 기록은 바로 쓰이므로 여기서 보낸 사람을 확인한다 (그 뒤 턴은 장면이 확인한다)
-    for (const rec of this.fresh) if (rec.turn !== snap.turn || (t && this.turnFrom(rec.from, snap.current, !!t.ai, rec.input === null))) add(rec);
-    r.records = [...got.values()].filter((x) => x.turn === snap.turn);
-    this.lastSnap = { snap, at: Date.now() - r.elapsed * 1000 };
-    this.records = got;
+  private adopt(c: Checked, m: NetMsg, now: number): SnapReply {
+    const { snap } = c;
+    const next = snap.turn + c.records.length;
+    const rest = (c.same && this.scene?.fullLog()?.slice(next - 1).map((r): TurnRecord => ({ ...r, from: this.book.page(r.turn)?.by }))) || [];
+    const records = [...c.records, ...rest];
+    for (const r of records) this.checked.add(r);
+    // 그 턴이 시작된 때는 답한 기기의 말이지만, 내가 아는 가장 이른 때보다 앞설 수는 없다 (내 차례의 남은 시간이 줄지 않게)
+    const at = Math.min(now, Math.max(c.since, now - (Number(m.elapsed) || 0) * 1000));
+    this.book.take(c, m.from, at, this.askedAt, now);
+    this.undo -= c.undone;
+    this.wasOut = false;
     this.missed = false;
+    this.lastSnap = { snap, at };
+    this.records.clear();
+    for (const r of [...records, ...this.fresh]) if (r.turn >= snap.turn && !this.records.has(r.turn)) this.records.set(r.turn, r);
+    for (const r of rest) if (r.from === this.me) this.send({ t: 'turn', r });
+    return { snap, records, elapsed: (now - at) / 1000, log: c.log };
   }
 
   turnStarted(m: Match) {
@@ -511,14 +586,8 @@ export class OnlineGame implements NetHooks {
     this.myHashes.set(turn, hash);
     if (this.stale) return;
     // 넘겨받은 탱크 목록도 함께 보낸다 (오래 자리를 비웠다 돌아온 기기가 알 수 있게)
-    // 서든데스 켬 여부도 함께 보낸다 (기기마다 따로 정했으면 기준 기기 값으로 맞춘다)
-    if (this.isHost()) this.send({ t: 'sync', turn, hash, from: this.me, taken: [...this.takenOver], sudden: this.suddenOpt() });
+    if (this.isHost()) this.send({ t: 'sync', turn, hash, from: this.me, taken: [...this.takenOver] });
     else this.compare(turn);
-  }
-
-  /** 이 기기 판의 서든데스 설정 (Match options.sudden) */
-  private suddenOpt(): number {
-    return this.scene?.matchState.options?.sudden ?? 0;
   }
 
   private compare(turn: number) {
@@ -534,11 +603,13 @@ export class OnlineGame implements NetHooks {
   private requestSnap() {
     if (Date.now() - this.lastSnapReq < 2500) return;
     this.fresh = [];
+    this.askedAt = Date.now();
     this.sendReq();
   }
 
   private sendReq() {
     this.lastSnapReq = Date.now();
+    this.answered.clear();
     this.send({ t: 'snapreq', from: this.me, at: this.progress() });
   }
 
@@ -568,7 +639,9 @@ export class OnlineGame implements NetHooks {
 
   /** 재접속(새로고침): 방의 다른 기기에게 판 상태를 받아온다 */
   async resume(timeoutMs = 15000): Promise<SnapReply | 'denied' | 'timeout'> {
+    this.blank = true;
     const r = await this.ask(timeoutMs);
+    this.blank = false;
     return r === 'lead' ? 'timeout' : r;
   }
 
@@ -636,9 +709,10 @@ export class OnlineGame implements NetHooks {
     if (m.g !== this.gameNo) return;
     // 판이 끝난 기기는 끝을 못 본 기기의 물음과 '끝까지 봤다'만 듣는다
     if (this.gone && !(this.ended && !this.disposed && (m.t === 'snapreq' || m.t === 'done'))) return;
+    this.hear();
     switch (m.t) {
       case 'live': {
-        const l = m.l as LiveState;
+        const l = cleanLive(m.l);
         const cur = this.scene?.matchState.cur;
         if (!l || !cur || typeof l.from !== 'string') break;
         // 지금 턴 탱크의 기기가 보낸 것만 (AI 탱크면 기준 기기)
@@ -647,8 +721,11 @@ export class OnlineGame implements NetHooks {
         break;
       }
       case 'turn': {
-        const r = m.r as TurnRecord;
-        if (!r || typeof r !== 'object' || typeof r.turn !== 'number' || typeof r.from !== 'string' || !this.ids.includes(r.from)) break;
+        const r = cleanTurn(m.r);
+        // 내 이름으로 온 것은 꾸민 것이다 (내가 보낸 방송은 나에게 돌아오지 않는다)
+        if (!r || typeof r.from !== 'string' || r.from === this.me || !this.ids.includes(r.from)) break;
+        if (r.from === this.currentHost()) this.byHost.add(r);
+        this.book.hear(r.turn, Date.now());
         // 이미 받은(적용한) 턴 기록은 덮어쓰지 않는다: 늦게 온 다른 기록이 스냅샷 답장에 실리면 다시 맞춘 기기가 어긋난다
         if (!this.records.has(r.turn)) this.records.set(r.turn, r);
         this.note(r);
@@ -660,45 +737,54 @@ export class OnlineGame implements NetHooks {
         // 넘겨받은 목록은 기준 기기(와 다음 후보)가 보낸 것만 합친다 (내가 들어 있으면 판에서 나간다).
         // 넘겨받기는 그 기기들만 하고 기준 기기가 턴마다 목록을 다시 싣는다 — 다른 기기가 지어낸 목록으로 남을 내보내지 못하게
         this.mergeTaken(m.taken);
+        if (!Number.isInteger(m.turn) || m.turn < 1 || m.turn > MAX_TURNS || typeof m.hash !== 'string') break;
         this.hostHashes.set(m.turn, m.hash);
-        // 서든데스 켬 여부가 기준 기기와 다르면(시작할 때 기기마다 접속 정보가 달랐음) 기준 기기 판 상태(설정 포함)를 받는다
-        if (typeof m.sudden === 'number' && this.scene && m.sudden !== this.suddenOpt()) this.requestSnap();
-        else this.compare(m.turn);
+        this.compare(m.turn);
         break;
       case 'snapreq':
         if (typeof m.from === 'string' && m.from !== this.me) this.answer(m.from, m.at);
         break;
       case 'snap': {
-        if (m.to !== this.me) break;
+        if (m.to !== this.me || m.from === this.me || !this.ids.includes(m.from)) break;
+        const waiting = this.waitingSnap;
         if (m.denied) {
           // 다시 들어오려다 거절됐거나, 판 중간에 거절됐으면(내 탱크를 AI가 넘겨받음) 판에서 나간다
-          if (this.waitingSnap) this.waitingSnap('denied');
-          else this.kick();
+          if (!this.mayBeTaken()) break;
+          if (waiting) waiting('denied');
+          else if (this.trusted(m.from)) this.kick();
           break;
         }
-        // 끝난 판의 상태(end)는 돌아온 내가 기다리는 동안에만 쓴다
-        if (!this.waitingSnap && (m.end || !this.scene || this.stale || !this.trusted(m.from))) break;
-        const snap = defang(m.snap as MatchSnapshot);
-        const recs = (Array.isArray(m.records) ? defang(m.records as TurnRecord[]) : []).filter((x) => x && typeof x === 'object' && typeof x.turn === 'number');
-        const reply: SnapReply = { snap, records: recs.filter((x) => x.turn === snap.turn), elapsed: Number(m.elapsed) || 0, log: Array.isArray(m.log) ? defang(m.log) : undefined };
-        this.adoptSnap(reply, recs.filter((x) => x.turn > snap.turn));
-        if (this.waitingSnap) {
-          // 내가 청한 답: 보낸 기기가 아는 순서·넘겨받은 목록으로 맞춘다
-          this.hostOrder = adoptOrder(this.hostOrder, m.order);
-          this.mergeTaken(m.taken, false);
-          if (m.end && this.ids.includes(m.from)) this.doneFrom.add(m.from);
-          this.waitingSnap(reply);
-        } else this.load(reply);
+        const now = Date.now();
+        // 이어 가며 청했으면 기준 기기의 답만, 청한 지 얼마 안 됐을 때만. 끝난 판의 상태(end)는 돌아온 내가 기다리는 동안에만 쓴다
+        if (!waiting && (m.end || !this.scene || this.stale || !this.trusted(m.from) || now - this.lastSnapReq > ANSWER_MS)) break;
+        // 이 기기에서 이미 승패가 났으면 바꿀 것이 없다
+        if (this.scene?.matchState.over || this.answered.has(m.from)) break;
+        this.answered.add(m.from);
+        const c = this.check(m, { me: this.myIdx, from: m.from, log: this.scene ? (this.scene.fullLog() ?? []) : null, book: this.book, undo: this.undo, now });
+        // 내가 아는 것과 어긋나는 답은 없는 답이다. 이어 가던 중이면 새로 알려 주는 것이 있을 때만 화면을 다시 맞춘다
+        if (!c || (!waiting && !c.news.length)) break;
+        const reply = this.adopt(c, m, now);
+        if (!waiting) {
+          this.load(reply);
+          break;
+        }
+        // 기다리던 답: 보낸 기기가 아는 순서 · 넘겨받은 목록을 따른다 (내가 끊긴 줄 모르고 남의 탱크를 AI 로 넘겼을 수 있다 — 그 목록이 남으면 그 사람이 거절된다)
+        this.hostOrder = adoptOrder(this.hostOrder, m.order);
+        this.takenOver.clear();
+        this.mergeTaken(m.taken, false);
+        if (m.end) this.doneFrom.add(m.from);
+        waiting(reply);
         break;
       }
       case 'takeover':
         // 넘겨받기는 기준 기기(와 다음 후보)만 한다: 다른 기기가 보낸 것은 나를 내보내지도 못한다
         if (!this.trusted(m.from)) break;
-        if (m.id === this.me) this.kick();
-        else this.applyTakeover(m.id);
+        if (m.id !== this.me) this.applyTakeover(m.id);
+        else if (this.mayBeTaken()) this.kick();
         break;
       case 'done':
-        if (m.from === this.me || !this.ids.includes(m.from)) break;
+        // 한 기기가 한 번만 알린다 (되풀이해 보내 나를 자꾸 멈춰 세우지 못하게 — checkMissing)
+        if (m.from === this.me || !this.ids.includes(m.from) || this.doneFrom.has(m.from)) break;
         this.doneFrom.add(m.from);
         if (!this.ended) this.endSeen = true;
         else if (this.allDone()) this.onAllDone?.();
@@ -711,7 +797,7 @@ export class OnlineGame implements NetHooks {
     for (const id of list) {
       if (typeof id !== 'string' || !this.ids.includes(id)) continue;
       if (id !== this.me) this.applyTakeover(id);
-      else if (kickMe) this.kick();
+      else if (kickMe && this.mayBeTaken()) this.kick();
     }
   }
 
@@ -746,6 +832,7 @@ export class OnlineGame implements NetHooks {
       return;
     }
     if (this.lost) {
+      this.cameBack();
       this.setLost(false);
       void this.rejoin();
     } else if (!this.hidden && slept >= FROZEN_MS) void this.rejoin();
@@ -773,10 +860,12 @@ export class OnlineGame implements NetHooks {
 
   /**
    * 다른 기기는 이미 지나간 턴인데 나에게는 그 기록이 없다 (방송은 가끔 빠진다): 잠시 기다려도 오지 않으면 판 상태를 다시 받는다.
-   * 그대로 두면 이 턴에서 멈춰 있다가 (판이 이미 끝났으면) 혼자 다른 결과로 끝내게 된다
+   * 그대로 두면 이 턴에서 멈춰 있다가 (판이 이미 끝났으면) 혼자 다른 결과로 끝내게 된다.
+   * 내 차례는 시간이 지나 넘어갔을 수 있을 때부터만 의심한다: 꾸민 소식(done · sync)이 두고 있는 나를 멈춰 세우지 못하게
    */
   private checkMissing(match: Match, now: number) {
-    const missing = !this.stale && !match.over && match.current >= 0 && !this.records.has(match.turn) && (this.endSeen || this.hostHashes.has(match.turn));
+    const mine = match.current === this.myIdx && !match.cur.ai && now < this.book.openAt(match.turn) + SKIP_MS;
+    const missing = !this.stale && !match.over && match.current >= 0 && !mine && !this.records.has(match.turn) && (this.endSeen || this.hostHashes.has(match.turn));
     if (!missing) this.missingAt = 0;
     else if (!this.missingAt) this.missingAt = now;
     else if (now - this.missingAt >= MISSED_MS) {

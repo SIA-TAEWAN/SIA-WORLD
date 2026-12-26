@@ -3,16 +3,17 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MATCH_STATUS } from '../src/net/backend';
+import { ROOM_STALE_MS } from '../src/net/localQuick';
 import { CLIENT_VERSION } from '../src/net/room';
 
 const MIG = new URL('../../../supabase/migrations/', import.meta.url);
 const files = readdirSync(MIG).filter((f) => /^\d+_.*\.sql$/.test(f)).sort();
-/** 함수의 마지막 정의 (파일 이름 순서 = 적용 순서) */
-function lastDef(fn: string): string {
+/** 함수의 마지막 정의 (파일 이름 순서 = 적용 순서). args = 인자 목록의 앞부분 (같은 이름의 함수가 여럿일 때) */
+function lastDef(fn: string, args = ''): string {
   let body = '';
   for (const f of files) {
     const t = readFileSync(new URL(f, MIG), 'utf8');
-    const m = [...t.matchAll(new RegExp(`create (or replace )?function public\\.${fn}\\(`, 'g'))].pop();
+    const m = [...t.matchAll(new RegExp(`create (or replace )?function public\\.${fn}\\(${args}`, 'g'))].pop();
     if (m) body = t.slice(m.index, t.indexOf('$$;', m.index));
   }
   expect(body, `${fn} 의 정의가 없다`).not.toBe('');
@@ -23,6 +24,15 @@ describe('빠른 대전 · 판 상태: SQL = 기기', () => {
   it('판본: 서버가 받는 판본이 이 빌드의 CLIENT_VERSION 이다 (어긋나면 모든 사람의 찾기가 old rules 로 끝난다)', () => {
     expect(Number(/when 'client' then (\d+)/.exec(lastDef('_tank_const'))?.[1])).toBe(CLIENT_VERSION);
     expect(lastDef('tank_quick')).toContain(`if p_how is null and p_ver is distinct from public._tank_const('client') then raise exception 'old rules'; end if;`);
+  });
+
+  it('신호가 끊긴 방: 치우는 것(sweep_rooms) · 하고 있는 판으로 치지 않는 것(_tank_quick_live) · 테스트 모드가 같은 시간을 쓴다', () => {
+    const ms = (body: string) => {
+      const m = /updated_at [<>] now\(\) - interval '(\d+) (seconds?|minutes?)'/.exec(body)!;
+      return Number(m[1]) * (m[2].startsWith('second') ? 1000 : 60_000);
+    };
+    expect(ms(lastDef('sweep_rooms', 'p_lobby'))).toBe(ROOM_STALE_MS);
+    expect(ms(lastDef('_tank_quick_live'))).toBe(ROOM_STALE_MS);
   });
 
   it('tank_match_status 가 하는 말을 기기가 모두 안다 (모르는 말이면 답이 없는 것이 되어 끝난 판에서 30초를 기다린다)', () => {

@@ -221,6 +221,16 @@ export class LobbySession {
     void this.backend.sweepRooms(this.code).catch(() => undefined);
   }
 
+  /**
+   * 신호가 끊긴 방을 서버가 치우게 하고 (오래됐는지는 서버 시각으로 정한다) 목록을 다시 읽는다.
+   * 그래도 남아 있는 '게임 중'인 방은 아직 누가 하고 있는 판이다
+   */
+  async tidy() {
+    this.lastSweep = Date.now();
+    await this.backend.sweepRooms(this.code).catch(() => undefined);
+    await this.refetch();
+  }
+
   /** 화면을 다시 그리게 알린다 (랭킹이 늦게 도착했을 때 등) */
   repaint() {
     this.emit();

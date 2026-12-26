@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OnlineGame, adoptOrder, demote, hostCandidates, type HostView } from '../src/net/online';
-import type { MatchStatus, NetMsg, Room } from '../src/net/backend';
+import type { NetMsg } from '../src/net/backend';
 import type { RoomSession } from '../src/net/room';
 import type { SceneApi, TurnRecord } from '../src/net/protocol';
+import type { Checker } from '../src/net/trust';
+import { linkedRoom, roomOf } from './linked';
 
 const view = (p: Partial<HostView> = {}): HostView => ({
   me: 'a',
@@ -88,18 +90,16 @@ function fakeSession(present: string[]) {
   };
 }
 
-const room = (ids: string[]): Room => ({
-  id: 'r',
-  lobby: 'l',
-  name: 'n',
-  map: 'hill' as Room['map'],
-  status: 'playing',
-  players: ids.map((id) => ({ id, name: id, tank: 'rat' as never, team: 0, items: [] })),
-  seed: 1,
-  host_id: ids[0],
-  game_no: 1,
-  created_at: '',
-});
+/**
+ * 답을 그대로 믿는다: 이 파일의 장면에는 진짜 판이 없다. 누가 언제 묻고 답하는지만 본다
+ * (답을 정말로 확인하는 것은 trust.test.ts, 진짜 판으로 이어 가는 것은 online-play.test.ts)
+ */
+const believe: Checker = (a) => {
+  const turn: number = a.snap.turn ?? 1;
+  const records: TurnRecord[] = [];
+  for (let r; (r = (a.records as TurnRecord[]).find((x) => x.turn === turn + records.length)); ) records.push(r);
+  return { snap: a.snap, log: a.log ?? [], records, same: false, news: [turn], since: 0, undone: 0 };
+};
 
 function fakeScene(nTanks: number) {
   const calls = { takeover: [] as number[], loaded: 0, turns: [] as TurnRecord[], lives: [] as unknown[], loads: [] as { turn: number; records: TurnRecord[] }[] };
@@ -123,7 +123,7 @@ describe('OnlineGame', () => {
   const games: OnlineGame[] = [];
   const make = (me: string, ids = ['a', 'b', 'c']) => {
     const f = fakeSession(ids);
-    const g = new OnlineGame(f.session, room(ids), me, async () => 'open');
+    const g = new OnlineGame(f.session, roomOf(ids), me, async () => 'open', believe);
     games.push(g);
     const sc = fakeScene(ids.length);
     g.attach(sc.scene);
@@ -169,18 +169,20 @@ describe('OnlineGame', () => {
   });
 
   it('턴 기록: 사람 탱크는 그 사람 기기만, 시간 초과 · AI 탱크는 기준 기기만', () => {
+    const input = { angle: 45, facing: 1, power: 50, weapon: 0, itemSlot: null } as const;
+    const ok = (g: OnlineGame, from: string | undefined, idx: number, ai: boolean, skip: boolean) => g.accepts({ turn: 2, runs: [], input: skip ? null : input, facing: 1, from }, idx, ai, false);
     const { g } = make('c');
     // b 의 탱크(1번) 턴
-    expect(g.turnFrom('b', 1, false, false)).toBe(true);
-    expect(g.turnFrom('a', 1, false, false)).toBe(false); // 기준 기기라도 남의 발사는 안 된다
-    expect(g.turnFrom('a', 1, false, true)).toBe(true); // 기준 기기의 시간 초과
-    expect(g.turnFrom('c', 1, false, true)).toBe(false); // 기준 기기가 아닌 사람의 시간 초과
-    expect(g.turnFrom(undefined, 1, false, false)).toBe(false);
+    expect(ok(g, 'b', 1, false, false)).toBe(true);
+    expect(ok(g, 'a', 1, false, false)).toBe(false); // 기준 기기라도 남의 발사는 안 된다
+    expect(ok(g, 'a', 1, false, true)).toBe(true); // 기준 기기의 시간 초과
+    expect(ok(g, 'c', 1, false, true)).toBe(false); // 기준 기기가 아닌 사람의 시간 초과
+    expect(ok(g, undefined, 1, false, false)).toBe(false);
     // AI 탱크 (넘겨받은 탱크 · 2:1 의 AI)
-    expect(g.turnFrom('a', 3, true, false)).toBe(true);
+    expect(ok(g, 'a', 3, true, false)).toBe(true);
     const four = make('d', ['a', 'b', 'c', 'd']).g;
-    expect(four.turnFrom('c', 2, true, false)).toBe(false); // 넘겨받은 내 탱크의 오래된 기록 (c 는 기준 기기 후보가 아니다)
-    expect(four.turnFrom('c', 2, false, false)).toBe(true);
+    expect(ok(four, 'c', 2, true, false)).toBe(false); // 넘겨받은 내 탱크의 오래된 기록 (c 는 기준 기기 후보가 아니다)
+    expect(ok(four, 'c', 2, false, false)).toBe(true);
   });
 
   it('받은 턴 기록은 보낸 기기가 방 사람일 때만 화면에 넘긴다', () => {
@@ -226,18 +228,6 @@ describe('OnlineGame', () => {
     expect(f.sent.some((m) => m.t === 'snapreq')).toBe(true);
   });
 
-  it('sync 에 서든데스 설정을 싣고, 내 설정과 다르면 지문이 같아도 기준 기기 판 상태를 받는다', () => {
-    const host = make('a');
-    host.g.turnDone(1, 'h');
-    expect(host.f.sent.at(-1)).toMatchObject({ t: 'sync', sudden: 0 });
-    const { g, f } = make('b');
-    g.turnDone(1, 'h');
-    f.recv({ t: 'sync', turn: 1, hash: 'h', from: 'a', sudden: 0 });
-    expect(f.sent.some((m) => m.t === 'snapreq')).toBe(false);
-    f.recv({ t: 'sync', turn: 1, hash: 'h', from: 'a', sudden: 30 });
-    expect(f.sent.some((m) => m.t === 'snapreq')).toBe(true);
-  });
-
   it('takeover 는 기준 기기(또는 다음 후보)가 보낸 것만 받는다', () => {
     const { f, sc } = make('c', ['a', 'b', 'c', 'd']);
     f.recv({ t: 'takeover', id: 'b', from: 'd' });
@@ -246,17 +236,27 @@ describe('OnlineGame', () => {
     expect(sc.calls.takeover).toEqual([1]);
   });
 
-  it('내 탱크를 넘겨받았다는 소식(sync 목록·takeover·판 중간 거절)이 오면 판에서 나간다', () => {
-    for (const msg of [
-      { t: 'sync', turn: 1, hash: 'x', from: 'a', taken: ['b'] },
-      { t: 'takeover', id: 'b', from: 'a' },
-      { t: 'snap', to: 'b', from: 'a', denied: true },
-    ]) {
+  it('30초 가까이 끊겼다 돌아온 뒤에 내 탱크를 넘겨받았다는 소식(sync 목록·takeover·거절)이 오면 판에서 나간다', () => {
+    vi.useFakeTimers();
+    for (const [out, msg] of [
+      [27_000, { t: 'sync', turn: 1, hash: 'x', from: 'a', taken: ['b'] }],
+      [27_000, { t: 'takeover', id: 'b', from: 'a' }],
+      [27_000, { t: 'snap', to: 'b', from: 'a', denied: true }],
+      [20_000, { t: 'takeover', id: 'b', from: 'a' }],
+      [20_000, { t: 'snap', to: 'b', from: 'a', denied: true }],
+    ] as const) {
       const { g, f } = make('b');
       const kicked = vi.fn();
       g.whenKicked(kicked);
+      f.raw.up = false;
+      vi.advanceTimersByTime(out);
+      f.raw.up = true;
+      vi.advanceTimersByTime(500);
+      expect(g.frozen()).toBe(true);
       f.recv(msg);
-      expect(kicked).toHaveBeenCalledTimes(1);
+      // 그만큼 끊기지 않았으면 믿지 않는다 (꾸민 말 한마디로 나를 내보내지 못하게)
+      expect(kicked).toHaveBeenCalledTimes(out > 25_000 ? 1 : 0);
+      if (out < 25_000) continue;
       expect(g.frozen()).toBe(true);
       // 나간 뒤에는 아무것도 보내지 않는다
       const n = f.sent.length;
@@ -326,67 +326,49 @@ describe('OnlineGame', () => {
     expect(g.isHost()).toBe(true);
   });
 
-  it('청하지 않은 snap 은 기준 기기가 보낸 것만 불러온다', () => {
-    const { f, sc } = make('c', ['a', 'b', 'c', 'd']);
-    f.recv({ t: 'snap', to: 'c', from: 'd', snap: {}, records: [], elapsed: 0 });
+  it('이어 가는 중에 온 snap 은 내가 방금 청했을 때, 기준 기기의 답 하나만 본다', () => {
+    vi.useFakeTimers();
+    const { g, f, sc } = make('c', ['a', 'b', 'c', 'd']);
+    const say = (from: string) => f.recv({ t: 'snap', to: 'c', from, snap: {}, records: [], elapsed: 0 });
+    say('a');
     expect(sc.calls.loaded).toBe(0);
-    f.recv({ t: 'snap', to: 'c', from: 'a', snap: {}, records: [], elapsed: 0 });
+    const ask = () => {
+      g.turnDone(1, 'mine');
+      f.recv({ t: 'sync', turn: 1, hash: 'other' + Date.now(), from: 'a' });
+    };
+    ask();
+    expect(f.sent.filter((m) => m.t === 'snapreq').length).toBe(1);
+    say('d');
+    say('c');
+    expect(sc.calls.loaded).toBe(0);
+    say('a');
+    say('a');
+    expect(sc.calls.loaded).toBe(1);
+    // 한참 뒤에 온 것은 청한 답이 아니다
+    vi.advanceTimersByTime(6000);
+    ask();
+    vi.advanceTimersByTime(5500);
+    say('a');
     expect(sc.calls.loaded).toBe(1);
   });
 });
 
-// ---------- 여러 기기를 잇는 가짜 채널 (메시지·자리 비움이 서로에게 간다) ----------
+// ---------- 이어진 여러 기기 (장면은 가짜) ----------
 
 type Vis = { onVisibility(h: boolean): void; currentHost(): string };
 
 function linkedNet(ids: string[]) {
-  const devs = new Map<string, { msgFns: Set<(m: NetMsg) => void>; presFns: Set<() => void>; reconnFns: Set<() => void>; present: Set<string>; away: Set<string>; awayMe: boolean; sent: NetMsg[]; awayCalls: boolean[]; up: boolean; status: MatchStatus | null; asked: number }>();
-  /** true 면 자리 비움(presence) 변화가 남에게 가지 않는다 (늦거나 잃어버림) */
-  const net = { dropPresence: false };
-  const later = (f: () => void) => queueMicrotask(f);
-  for (const id of ids) devs.set(id, { msgFns: new Set(), presFns: new Set(), reconnFns: new Set(), present: new Set(ids), away: new Set(), awayMe: false, sent: [], awayCalls: [], up: true, status: 'open', asked: 0 });
-  const session = (me: string) => {
-    const d = devs.get(me)!;
-    return {
-      present: d.present,
-      away: d.away,
-      on: (fn: (m: NetMsg) => void) => (d.msgFns.add(fn), () => d.msgFns.delete(fn)),
-      onPresence: (fn: () => void) => (d.presFns.add(fn), () => d.presFns.delete(fn)),
-      onReconnect: (fn: () => void) => (d.reconnFns.add(fn), () => d.reconnFns.delete(fn)),
-      online: () => d.up,
-      send(m: NetMsg) {
-        d.sent.push(m);
-        if (!d.up) return;
-        // 받는 쪽은 복사본을 받는다 (방송은 글자로 오간다)
-        for (const [id, o] of devs) if (id !== me && o.up && o.present.has(me)) later(() => o.msgFns.forEach((f) => f(JSON.parse(JSON.stringify(m)))));
-      },
-      async setAway(v: boolean) {
-        d.awayCalls.push(v);
-        if (d.awayMe === v) return;
-        d.awayMe = v;
-        if (net.dropPresence || !d.up) return;
-        for (const [id, o] of devs) {
-          if (id === me || !o.up) continue;
-          if (v) o.away.add(me);
-          else o.away.delete(me);
-          later(() => o.presFns.forEach((f) => f()));
-        }
-      },
-    } as unknown as RoomSession;
-  };
+  const link = linkedRoom(ids);
+  const { session, status } = link;
   const games = new Map<string, OnlineGame>();
   const scenes = new Map<string, ReturnType<typeof fakeScene>>();
-  const status = (id: string) => async () => {
-    devs.get(id)!.asked++;
-    return devs.get(id)!.status;
-  };
   /** 그 기기에서 turn 턴이 시작됐다 (판 상태 = 그 턴) */
   const at = (id: string, turn: number) => {
     Object.assign(scenes.get(id)!.scene.matchState, { turn, current: turn % ids.length });
     games.get(id)!.turnStarted({ snapshot: () => ({ turn, current: turn % ids.length, tanks: ids.map(() => ({ ai: null })) }), turn } as never);
   };
   for (const id of ids) {
-    const g = new OnlineGame(session(id), room(ids), id, status(id));
+    const g = new OnlineGame(session(id), roomOf(ids), id, status(id), believe);
     const sc = fakeScene(ids.length);
     g.attach(sc.scene);
     games.set(id, g);
@@ -395,8 +377,7 @@ function linkedNet(ids: string[]) {
     at(id, 1);
   }
   return {
-    net,
-    devs,
+    ...link,
     at,
     g: (id: string) => games.get(id)!,
     sc: (id: string) => scenes.get(id)!.calls,
@@ -405,48 +386,13 @@ function linkedNet(ids: string[]) {
     /** 그 기기가 새로고침했다: 판 상태 없는 새 OnlineGame (장면은 아직 없다) */
     reload(id: string) {
       games.get(id)!.dispose();
-      const g = new OnlineGame(session(id), room(ids), id, status(id));
+      const g = new OnlineGame(session(id), roomOf(ids), id, status(id), believe);
       games.set(id, g);
       return g;
-    },
-    /** 연결이 끊긴다: 그 기기의 말은 나가지도 들어오지도 않고, 서로의 접속 목록에서 빠진다 */
-    cut(...who: string[]) {
-      for (const id of who) devs.get(id)!.up = false;
-      for (const [k, o] of devs) {
-        for (const id of who) if (k !== id) o.present.delete(id);
-        if (who.includes(k)) o.present.forEach((x) => x !== k && o.present.delete(x));
-      }
-      for (const o of devs.values()) o.presFns.forEach((f) => f());
-    },
-    /** 다시 이어진다 (같은 때에 여럿일 수 있다) */
-    heal(...who: string[]) {
-      for (const id of who) devs.get(id)!.up = true;
-      const on = [...devs].filter(([, o]) => o.up).map(([k]) => k);
-      for (const [k, o] of devs) {
-        if (!o.up) continue;
-        for (const x of on) {
-          o.present.add(x);
-          if (x !== k && devs.get(x)!.awayMe) o.away.add(x);
-          else o.away.delete(x);
-        }
-        o.presFns.forEach((f) => f());
-      }
-      for (const id of who) devs.get(id)!.reconnFns.forEach((f) => f());
     },
     vis: (id: string, h: boolean) => (games.get(id)! as unknown as Vis).onVisibility(h),
     /** 기기마다 생각하는 기준 기기 */
     hosts: () => ids.map((id) => (games.get(id)! as unknown as Vis).currentHost()),
-    /** 다른 기기들이 본 접속 목록에서 id 가 빠졌다 들어온다 (id 자신은 모른다) */
-    blip(id: string) {
-      for (const [k, o] of devs) {
-        if (k === id) continue;
-        o.present.delete(id);
-        o.presFns.forEach((f) => f());
-        o.present.add(id);
-        o.presFns.forEach((f) => f());
-      }
-    },
-    reconnect: (id: string) => devs.get(id)!.reconnFns.forEach((f) => f()),
     dispose: () => games.forEach((g) => g.dispose()),
   };
 }
@@ -788,11 +734,11 @@ describe('비웠다 돌아온 기기', () => {
     const got = g.resume(5000);
     await pass(100);
     const r = await got;
-    expect(typeof r === 'object' && [r.snap.turn, r.records.map((x) => x.turn)]).toEqual([5, [5]]);
-    // 그 뒤 턴의 기록은 장면이 붙을 때 넘겨받는다
+    expect(typeof r === 'object' && [r.snap.turn, r.records.map((x) => x.turn)]).toEqual([5, [5, 6]]);
+    // 확인한 기록은 판 상태와 함께 넘긴 것뿐이다 (장면이 붙을 때 또 넘기지 않는다)
     const sc = fakeScene(2);
     g.attach(sc.scene);
-    expect(sc.calls.turns.map((x) => x.turn)).toEqual([5, 6]);
+    expect(sc.calls.turns).toEqual([]);
     // 이어 갈 기기는 보고 있는 쪽이다
     expect(n.hosts()).toEqual(['a', 'a']);
   });
@@ -812,23 +758,49 @@ describe('비웠다 돌아온 기기', () => {
   });
 
   it('기다리는 사이에 온 기록이 받은 판 상태에 없으면 다시 넘긴다 (빠지면 그 턴에서 멈춘다)', async () => {
-    const n = start('a', 'b');
+    const n = start('a', 'b', 'c');
     n.at('a', 5);
     n.at('b', 5);
     n.vis('a', true);
     await pass(2500);
     n.vis('a', false);
-    // 이 턴(5 — b 의 차례)과 다음 턴의 기록이 판 상태보다 먼저 닿는다
+    // 이 턴(5)과 다음 턴의 기록이 판 상태보다 먼저 닿는다. 5턴은 c 가 꾸민 것이 b 의 것보다 먼저 왔다
     const d = n.devs.get('a')!;
     const say = (m: NetMsg) => d.msgFns.forEach((f) => f({ g: 1, ...m }));
+    say({ t: 'turn', r: rec(5, 'c') });
     say({ t: 'turn', r: rec(5, 'b') });
     say({ t: 'turn', r: { ...rec(6, 'b'), input: null } });
+    const before = n.sc('a').turns.length;
     say({ t: 'snap', to: 'a', from: 'b', order: ['b', 'a'], taken: [], snap: { turn: 5, current: 1, tanks: [{ ai: null }, { ai: null }] }, records: [], elapsed: 1 });
     await pass(0);
-    // b 도 물음에 답했다 = 같은 답이 두 번 왔다. 두 번째 답에도 그 기록이 없지만 버리지 않는다
-    const kept = { turn: 5, records: [expect.objectContaining({ turn: 5, from: 'b' })] };
-    expect(n.sc('a').loads).toEqual([kept, kept]);
-    expect(n.sc('a').turns.at(-1)).toMatchObject({ turn: 6 });
+    // 판 상태를 불러온 뒤에 다시 넘긴다: 써도 되는 기록인지는 장면이 그 턴이 시작될 때 묻는다 (b 의 진짜 답도 왔지만 한 번 청할 때 기기마다 하나만 본다)
+    expect(n.sc('a').loads).toEqual([{ turn: 5, records: [] }]);
+    expect(n.sc('a').turns.slice(before).map((x) => [x.turn, x.from]).sort()).toEqual([[5, 'b'], [5, 'c'], [6, 'b']]);
+  });
+
+  it.each([
+    [true, [3, 4], [3]],
+    [false, [], []],
+  ])('답이 내 판의 앞부분일 뿐이면 내 판의 나머지를 이어 붙이고 내가 둔 것은 다시 보낸다. 갈라진 판이면 버린다 (같은 판 = %s)', async (same, kept, again) => {
+    vi.useFakeTimers();
+    const f = fakeSession(['a', 'b']);
+    const g = new OnlineGame(f.session, roomOf(['a', 'b']), 'a', async () => 'open', (a, k) => ({ ...believe(a, k)!, same }));
+    const sc = fakeScene(2);
+    const log = [1, 2, 3, 4].map((turn): TurnRecord => ({ turn, runs: [], input: null, facing: 1, used: [], usedAt: [] }));
+    sc.scene.fullLog = () => log;
+    sc.cur.idx = 0;
+    g.attach(sc.scene);
+    g.sendTurn(log[2]);
+    f.raw.up = false;
+    await pass(1000);
+    f.raw.up = true;
+    await pass(500);
+    f.sent.length = 0;
+    f.recv({ t: 'snap', to: 'a', from: 'b', order: ['b', 'a'], taken: [], snap: { turn: 3 }, log: log.slice(0, 2), records: [], elapsed: 1 });
+    await pass(0);
+    expect(sc.calls.loads.map((l) => l.records.map((r) => r.turn))).toEqual([kept]);
+    expect(f.sent.filter((m) => m.t === 'turn').map((m) => (m.r as TurnRecord).turn)).toEqual(again);
+    g.dispose();
   });
 
   it('끊긴 줄 모르고 혼자 이어 간 기록은 판 상태를 받으면 버린다', async () => {
@@ -849,11 +821,17 @@ describe('비웠다 돌아온 기기', () => {
     expect(n.sc('a').turns).toEqual([]);
   });
 
-  it('기준 기기가 이미 계산한 턴의 기록이 오지 않으면 판 상태를 다시 청한다', async () => {
+  it('기준 기기가 이미 계산한 턴의 기록이 오지 않으면 판 상태를 다시 청한다 (내 차례는 시간이 지나 넘어갔을 수 있을 때부터)', async () => {
     const n = start('a', 'b');
+    // 5턴은 b 의 차례다
     n.at('a', 5);
     n.at('b', 5);
-    n.devs.get('b')!.msgFns.forEach((f) => f({ g: 1, t: 'sync', turn: 5, hash: 'x', from: 'a', taken: [], sudden: 0 }));
+    n.tell('b', { t: 'sync', turn: 5, hash: 'x', from: 'a', taken: [] });
+    await pass(15_000);
+    expect(sent('b', 'snapreq')).toEqual([]);
+    n.at('a', 6);
+    n.at('b', 6);
+    n.tell('b', { t: 'sync', turn: 6, hash: 'x', from: 'a', taken: [] });
     await pass(1500);
     expect(sent('b', 'snapreq')).toEqual([]);
     await pass(1500);

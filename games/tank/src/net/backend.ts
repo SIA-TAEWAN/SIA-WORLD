@@ -37,7 +37,7 @@ export interface Room {
   wind?: WindMode;
   /** 게임 모드 (없으면 일반) */
   mode?: GameMode;
-  /** 마지막으로 방에 사람이 있다는 신호가 온 때 */
+  /** 마지막으로 방에 사람이 있다는 신호가 온 때 (서버 시각 — 기기의 시계와 견주지 않는다: net/comeback.ts) */
   updated_at?: string | number;
   /**
    * 빠른 대전 방 (서버가 짝지은 두 사람의 방 — tank_quick_seat 이 만든다). 대기실 목록에 나오지 않고 대기 화면도 없다:
@@ -143,9 +143,15 @@ export interface Backend {
    * 통신 실패 · 알 수 없는 답은 null (다음 걸음에 다시 묻는다), 서버가 일부러 거절한 것(닫힌 게임 등)은 RejectError 로 던진다
    */
   quick(ver: number, o?: { how?: 'stop' | 'rest'; drop?: string | null }): Promise<QuickStep | null>;
-  /** 짝이 된 방에 앉는다 (tank_quick_seat): 첫 사람이면 방이 생긴다. 팀 · 이름은 서버가 정하고 아이템은 없다 → 그 방 */
+  /**
+   * 짝이 된 방에 앉는다 (tank_quick_seat): 첫 사람이면 방이 생긴다. 팀 · 이름은 서버가 정하고 아이템은 없다 → 그 방.
+   * 고른 탱크는 판이 시작될 때 방에 적힌다 (그 전에는 두 자리 모두 'random' 으로 보인다 — 상대의 탱크를 보고 고르지 못하게)
+   */
   quickSeat(code: string, tank: TankChoice): Promise<Room>;
-  /** 내가 낀, 지금 하고 있는 빠른 대전 판의 방 (tank_quick_room, 없으면 null) — 새로고침한 기기가 판으로 돌아갈 때 */
+  /**
+   * 내가 낀, 지금 하고 있는 빠른 대전 판의 방 (tank_quick_room, 없으면 null) — 새로고침한 기기가 판으로 돌아갈 때.
+   * 신호가 오래 끊긴 방은 서버가 서버 시각으로 걸러 준다. 읽지 못했으면 던진다 ('없다'와 다르다 — net/comeback.ts)
+   */
   quickRoom(): Promise<Room | null>;
   /** 방 하나 (없으면 null). 빠른 대전 방은 대기실 목록(listRooms)에 없어서 따로 읽는다 */
   getRoom(id: string): Promise<Room | null>;

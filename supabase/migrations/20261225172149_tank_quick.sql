@@ -10,6 +10,7 @@
 --   tank_quick_room()            내가 낀, 지금 하고 있는 빠른 대전 판의 방 (없으면 null) — 새로고침한 기기가 판으로 돌아갈 때 읽는다
 --   tank_match_status(room, no)  내가 낀 온라인 판이 지금 어떻게 됐나 (읽기만, 보통 방도) — 아래 '비웠다 돌아온 기기'
 --   rooms.quick_code             빠른 대전 방 표시 (짝의 code). 보통 방은 null
+--   quick_seeks.pick             짝이 된 사람이 고른 탱크 — 판이 시작될 때까지 여기에만 있다 (기기가 읽지 못하는 표)
 --   tank_matches.quick_at · rated · rated_at
 --                                빠른 대전 판 표시(짝이 된 때) · 점수 결과 {"by": [[0팀 전, 후], [1팀 전, 후]]} 또는 {"skip": "pair" | "gone"} · 점수를 매긴 때.
 --                                팀(0 · 1) 순서로 적고 사람 id 는 적지 않는다.
@@ -25,6 +26,7 @@
 --   3. 두 기기가 방 채널에서 서로 보이면 둘 중 누구든 start_game 을 부른다. 빠른 대전 방의 start_game 은
 --        · 그 방의 첫 판만 · 두 사람이 다 앉아 있을 때만 · 짝이 아직 살아 있을 때만 연다 (_quick_open — 한 번만 된다)
 --        · 설정은 서버가 정한다: 랜덤 맵 · 일반 모드 · 바람 보통 · 1.5배 · 아이템 없음 · 팀 = 서버가 정한 자리
+--        · 두 사람이 고른 탱크를 이때 방에 적는다 (그 전에는 두 자리 모두 '랜덤'으로 보인다)
 --        · 판에 quick_at 을 적는다 = 점수가 걸린 판
 --      방에서 방장이 고칠 수 있는 것(맵 · 모드 · 속도 · 팀)은 시작할 때 덮어쓰므로 빠른 대전 판에 닿지 않는다.
 --   4. 판은 보통 온라인 판과 똑같이 흐른다 (기기끼리 턴을 주고받고, 끝나면 tank-finish 가 다시 돌려 tank_match_report_verified).
@@ -32,8 +34,9 @@
 --
 -- 빠른 대전 방에 앉는 길은 tank_quick_seat 하나다
 --   join_room 은 빠른 대전 방을 받지 않는다 (자리에 없는 사람에게는 '없는 방'). 그래서 그 방의 두 자리는 서버가 짝지은 두 사람이고,
---   상대를 골라 점수를 주고받을 수 없다. 앉은 뒤에는 탱크를 바꿀 수 없다 (update_player 는 빠른 대전 방에서 아무것도 하지 않는다) —
---   상대의 탱크를 본 뒤에 고쳐 고르지 못하게. 판이 끝난 방은 다시 시작되지 않는다 ('한 판 더'는 고른 상대와의 판이다).
+--   상대를 골라 점수를 주고받을 수 없다. 판이 끝난 방은 다시 시작되지 않는다 ('한 판 더'는 고른 상대와의 판이다).
+--   상대의 탱크를 보고 고르지도 못한다: 방 줄(rooms)은 누구나 읽으므로 고른 탱크는 시작할 때까지 방에 적지 않고 (quick_seeks.pick),
+--   앉은 뒤에는 바꿀 수 없다 (다시 앉아도 그대로이고, update_player 는 빠른 대전 방에서 아무것도 하지 않는다).
 --
 -- 시작된 판은 서버가 알려 준다 (tank_quick 의 답 'play') — 기기가 판이 열린 줄 모르고 떠나는 일이 없게
 --   한쪽이 만나기를 그만두는(그만 찾기 · 화면 가림 · 못 만남 알림) 바로 그때 다른 쪽이 판을 시작할 수 있다. 그만둔 기기가 모르고 떠나면
@@ -43,7 +46,9 @@
 --     · start_game 이 먼저 닿았다 → 판이 열렸다. 뒤에 온 tank_quick 은 (무엇을 물었든) {"state":"play","room":방} 으로 답하고,
 --       기기는 찾기를 멈추고 그 판으로 들어간다. 찾는 걸음에서는 줄을 건드리지 않는다 (판 중에 다른 상대와 짝이 되지 않게).
 --   '내가 낀, 지금 하고 있는 판' (_tank_quick_live): 빠른 대전 방이 게임 중이고 · 내 자리가 있고 · 내가 나간 사람(gone)이 아니고 ·
---   그 판에 내 결과를 아직 보내지 않았다. 판이 끝났거나 내가 나간 뒤에는 보통 찾기로 돌아간다.
+--   그 판에 내 결과를 아직 보내지 않았고 · 방의 신호가 2분 안에 있었다. 판이 끝났거나 내가 나간 뒤에는 보통 찾기로 돌아간다.
+--   신호가 2분 없는 방은 아무도 없는 방이라 sweep_rooms 가 지운다 (아직 지우지 않았어도 하고 있는 판이 아니다).
+--   이것을 서버 시각으로 정하고 기기는 방 줄의 시각을 보지 않는다: 시계가 몇 분 빠른 기기는 하던 판을 오래된 판으로 보고 스스로 나가게 된다.
 --   떠나는 기기가 대기 중인 방에서 자리를 빼는 것은 예전부터 있던 leave_room 이다 (못 빼도 그 방은 시작되지 않고 2분 뒤 치워진다).
 --
 -- 옛 판본 탭
@@ -80,6 +85,8 @@
 
 alter table public.rooms add column if not exists quick_code text check (quick_code is null or quick_code ~ '^[a-z0-9]{4,24}$');
 create unique index if not exists rooms_quick_code_key on public.rooms (quick_code) where quick_code is not null;
+-- 짝이 된 뒤 시작할 때까지 맡아 두는 고른 탱크 (tank_quick_seat 이 적고 start_game 이 방에 옮긴다). 줄이 다른 짝으로 넘어가면 그 방에 앉을 때 다시 적힌다
+alter table public.quick_seeks add column if not exists pick text;
 alter table public.tank_matches add column if not exists quick_at timestamptz;
 alter table public.tank_matches add column if not exists rated jsonb;
 alter table public.tank_matches add column if not exists rated_at timestamptz;
@@ -114,6 +121,8 @@ language sql stable security definer set search_path = public as $$
   where r.quick_code is not null and r.status = 'playing'
     and r.players @> jsonb_build_array(jsonb_build_object('id', p_user::text))
     and not (p_user::text = any (r.gone))
+    -- 신호가 끊긴 방 (sweep_rooms 와 같은 2분 — games/tank/tests/quick-sql.test.ts 가 견준다)
+    and r.updated_at > now() - interval '2 minutes'
     and not exists (select 1 from public.tank_matches m where m.room_id = r.id and m.game_no = r.game_no and m.claims ? p_user::text)
   order by r.started_at desc nulls last
   limit 1
@@ -193,7 +202,8 @@ grant execute on function public.tank_quick(int, text, text) to authenticated;
 
 -- 짝이 된 방에 앉는다 (두 사람이 저마다 부른다). → 방 줄
 --   · 짝이 살아 있을 때만: 내 줄과 상대 줄이 서로를 같은 code 로 가리키고, 판이 아직 열리지 않았다. 아니면 'no pair'
---   · 자리: 고른 탱크 (못 쓰는 탱크는 막지 않고 랜덤으로 고친다 — _tank_clean_seat), 아이템 없음, 팀 = 서버가 정한 자리
+--   · 자리: 아이템 없음, 팀 = 서버가 정한 자리. 탱크는 '랜덤'으로 적고, 고른 것(못 쓰는 탱크는 막지 않고 랜덤으로 고친다 — _tank_clean_seat)은
+--     내 줄(pick)에 둔다 — 방 줄은 누구나 읽으므로, 먼저 앉은 사람의 탱크를 보고 고르지 못하게
 --   · 다시 불러도 자리는 그대로다 (앉은 뒤에는 탱크를 바꾸지 못한다)
 create or replace function public.tank_quick_seat(p_code text, p_tank text) returns public.rooms
 language plpgsql security definer set search_path = public as $$
@@ -214,6 +224,8 @@ begin
   if found and exists (select 1 from jsonb_array_elements(r.players) x where x->>'id' = me::text) then return r; end if;
   p := public._tank_clean_seat(jsonb_build_object('id', me::text, 'name', nick, 'tank', coalesce(p_tank, 'random'), 'items', '[]'::jsonb))
        || jsonb_build_object('team', s.seat, 'ready', true);
+  update public.quick_seeks set pick = p->>'tank' where game = 'tank' and user_id = me;
+  p := p || jsonb_build_object('tank', 'random');
   if r.id is null then
     insert into public.rooms (lobby, name, map, mode, wind, speed, players, host_id, quick_code)
       values ('~quick', '빠른 대전', 'random', 'normal', 'normal', 1.5, jsonb_build_array(p), me::text, p_code)
@@ -276,9 +288,10 @@ begin
     -- 짝이 아직 살아 있을 때만, 한 번만 (풀렸거나 이미 열었으면 'no pair')
     q := public._quick_open('tank', auth.uid(), qc);
     if not exists (select 1 from jsonb_array_elements(r.players) x where x->>'id' = q->>'peer') then raise exception 'no pair'; end if;
-    -- 설정은 서버가 정한다. 부른 사람이 방장이 된다 (둘 중 먼저 부른 쪽이 연다)
+    -- 설정은 서버가 정한다. 부른 사람이 방장이 된다 (둘 중 먼저 부른 쪽이 연다). 고른 탱크는 여기서 처음 방에 적힌다 (quick_seeks.pick)
     update public.rooms set map = 'random', mode = 'normal', wind = 'normal', speed = 1.5, host_id = p_host,
       players = (select jsonb_agg(x || jsonb_build_object('items', '[]'::jsonb, 'ready', true,
+                   'tank', coalesce((select k.pick from public.quick_seeks k where k.game = 'tank' and k.code = qc and k.user_id::text = x->>'id'), 'random'),
                    'team', case when x->>'id' = p_host then (q->>'seat')::int else 1 - (q->>'seat')::int end) order by ord)
                  from jsonb_array_elements(r.players) with ordinality as t(x, ord))
       where id = p_id;
