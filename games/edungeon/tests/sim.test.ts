@@ -35,6 +35,29 @@ it('펫은 곁을 따라오고, 자는 적은 깨우지 않고, 싸움이 붙은
     w.mobs = []; w.hero.x = w.floor.start.x; w.hero.z = w.floor.start.z; for (let k = 0; k < 240; k++) w.step(inp); expect(Math.hypot(p.x - w.hero.x, p.z - w.hero.z)).toBeLessThan(2.4); expect(w.open(p.x, p.z)).toBe(true);
   }
 });
+describe('신화와 시즌의 힘', () => {
+  const lab = (mod: (s: World['stats']) => void, n = 6) => { const { w } = world(1, 5); mod(w.stats); w.stats.crit = 0; w.mobs = w.mobs.slice(0, n); w.mobs.forEach((m, i) => { m.hp = m.max = 1e7; m.atk = 0; m.speed = 0; m.st = 'stun'; m.t = 1e9; m.x = w.hero.x + (i % 3) - 1; m.z = w.hero.z - 1.2 - Math.floor(i / 3); }); return w; };
+  const hurt = (w: World, d: number) => (w as unknown as { hurt(d: number): void }).hurt(d), run = (w: World, sec: number, inp = idle()) => { for (let i = 0; i < sec / DT; i++) w.step(inp); }, hit = { ...idle(), attack: true };
+  const lost = (w: World) => w.mobs.reduce((a, m) => a + m.max - m.hp, 0);
+  it('무기: 세 번째 공격마다 큰 칼날이 나아간다', () => { const w = lab((s) => { s.myth.weapon = true; }); let n = 0; for (let i = 0; i < 90; i++) { w.step(hit); if (w.shots.some((s) => s.wave)) n++; } expect(n).toBeGreaterThan(5); });
+  it('보조 무기: 10초마다 한 번 막는다', () => { const w = lab((s) => { s.myth.off = true; }), hp = w.hero.hp; hurt(w, 20); expect(w.hero.hp).toBe(hp); hurt(w, 20); expect(w.hero.hp).toBeLessThan(hp); });
+  it('투구 · 목걸이: 스킬을 쓰면 별자리가 쌓이고, 궁극기는 다른 스킬을 되돌린다', () => { const w = lab((s) => { s.myth.helm = s.myth.neck = true; }); w.skills.forEach((k) => { k.open = true; }); w.hero.cds[1] = 9; w.hero.mp = 100; const u = w.skills.findIndex((k) => k.ult); w.step({ ...idle(), skill: u }); expect(w.hero.stars).toBe(1); expect(w.hero.cds[1]).toBe(0); expect(w.hero.cds[u]).toBeGreaterThan(1); run(w, 11); expect(w.hero.stars).toBe(0); });
+  it('갑옷: 쓰러질 때 되살아나 3초 무적, 60초 안에는 다시 못 한다', () => { const w = lab((s) => { s.myth.armor = true; }); hurt(w, 1e9); expect(w.hero.dead).toBe(false); const hp = w.hero.hp; hurt(w, 1e9); expect(w.hero.hp).toBe(hp); run(w, 3.2); hurt(w, 1e9); expect(w.hero.dead).toBe(true); });
+  it('장갑: 때릴수록 빨라진다', () => { const n = (on: boolean) => { const w = lab((s) => { if (on) s.myth.gloves = true; }); let c = 0; for (let i = 0; i < 600; i++) { w.events = []; w.mobs.forEach((m, k) => { m.kx = m.kz = 0; m.x = w.hero.x + (k % 3) - 1; m.z = w.hero.z - 1.2; }); w.step(hit); c += w.events.filter((e) => e.t === 'swing').length; } return c; }; expect(n(true)).toBeGreaterThan(n(false) * 1.25); });
+  it('허리띠 · 신발 · 반지', () => {
+    const b = lab((s) => { s.myth.belt = true; }); b.hero.hp = 1; run(b, 2); expect(b.hero.hp).toBeGreaterThan(b.stats.hp * 0.015);
+    const f = lab((s) => { s.myth.boots = true; }); let m = 0; for (let i = 0; i < 180; i++) { f.step({ ...idle(), mx: Math.sin(i / 20), mz: Math.cos(i / 20) }); if (f.zones.some((z) => z.kind === 'meteor')) m++; } expect(m).toBeGreaterThan(0);
+    const r = lab((s) => { s.myth.ring = true; }); r.stats.crit = 100; run(r, 3, hit); expect(r.hero.loop).toBeGreaterThan(0);
+  });
+  it('시즌의 힘 넷이 저마다 일한다', () => {
+    const kill = (w: World, n: number) => { for (let i = 0; i < n; i++) { const m = { ...w.mobs[0], id: 900 + i, summoned: true, dead: false, trait: 0 }; w.mobs.push(m); (w as unknown as { die(m: unknown, b: boolean): void }).die(m, true); } };
+    const s0 = lab((s) => { s.tide = 0; }); kill(s0, 19); expect(s0.zones).toHaveLength(0); kill(s0, 1); expect(s0.zones).toHaveLength(6); run(s0, 2); expect(lost(s0)).toBeGreaterThan(0);
+    const s1 = lab((s) => { s.tide = 1; }); kill(s1, 30); expect(s1.hero.moon).toBe(20);
+    const s2 = lab((s) => { s.tide = 2; }); run(s2, 5.2); expect(lost(s2)).toBeGreaterThan(0);
+    const s3 = lab((s) => { s.tide = 3; }); s3.mobs.forEach((m) => { m.st = 'move'; }); s3.skills.forEach((k) => { k.open = true; }); s3.hero.mp = 100; s3.step({ ...idle(), skill: 1 }); expect(s3.mobs.filter((m) => m.st === 'stun').length).toBeGreaterThan(2);
+    const no = lab(() => undefined); kill(no, 30); run(no, 6); expect([no.hero.moon, no.zones.length, lost(no)]).toEqual([0, 0, 0]);
+  });
+});
 it('방패형은 정면에서 맞으면 피해가 절반', () => {
   const hit = (dir: number) => { const { w } = world(4, 5, (x) => { x.cleared[0][0] = 3; }), m = w.mobs.find((x) => x.role === 'shield')!; w.mobs = [m]; w.stats.crit = 0; m.st = 'rest'; m.t = 9; m.hp = m.max = 1e6; m.x = w.hero.x; m.z = w.hero.z - 1.4; m.dir = dir; const inp = idle(); inp.attack = true; let s = 0; for (let i = 0; i < 6; i++) { w.step(inp); inp.attack = false; } for (const e of w.events) if (e.t === 'hit') s += e.dmg; return s; };
   const front = hit(0), back = hit(Math.PI); expect(front).toBeGreaterThan(0); expect(front / back).toBeGreaterThan(0.38); expect(front / back).toBeLessThan(0.62);
@@ -65,3 +88,13 @@ describe('멀리서 싸우는 두 직업', () => {
   it('운석은 떨어진 뒤에 맞는다', () => { const { w, m } = far('dark'), inp = idle(); inp.skill = 3; w.step(inp); inp.skill = 0; const hp = m.hp; for (let i = 0; i < 6; i++) w.step(inp); expect(m.hp).toBe(hp); for (let i = 0; i < 120; i++) w.step(inp); expect(m.hp).toBeLessThan(hp); });
 });
 it('넷째 스킬은 15레벨부터 쓴다', () => { for (const lv of [14, 15]) { const { w } = world(1, 5, (s) => { s.lv = lv; s.tree[s.knight].fill(5); }); expect(w.skills).toHaveLength(5); expect(w.skills[4].open).toBe(lv === 15); } });
+
+describe('마나 물약 · 자동 물약', () => {
+  it('마나 물약은 셋까지, 마력 50. 가득하면 마시지 않는다', () => { const { w } = world(), inp = idle(); w.mobs = []; w.hero.mp = 100; inp.mana = true; w.step(inp); expect(w.manas).toBe(3); for (let i = 0; i < 5; i++) { w.hero.mp = 10; inp.mana = true; w.step(inp); if (i < 3) expect(w.hero.mp).toBeCloseTo(60, 0); for (let j = 0; j < 70; j++) w.step(inp); } expect(w.manas).toBe(0); expect(w.result().pots).toBe(3); expect(w.pots).toBe(3); });
+  it('자동: 정한 % 아래에서만, 끄면 마시지 않는다', () => {
+    const { w } = world(), inp = idle(), h = w.hero, at = (hp: number, mp: number, a: number, b: number) => { h.hp = w.stats.hp * hp; h.mp = mp; w.potCd = w.manaCd = 0; inp.potion = inp.mana = false; w.autoDrink(inp, a, b); return [inp.potion, !!inp.mana]; };
+    const m = w.mobs[0]; w.mobs = [m]; m.x = h.x + 3; m.z = h.z; m.st = 'move';
+    expect(at(0.4, 20, 50, 30)).toEqual([true, true]); expect(at(0.6, 40, 50, 30)).toEqual([false, false]); expect(at(0.1, 0, 0, 0)).toEqual([false, false]);
+    m.st = 'idle'; expect(at(0.4, 20, 50, 30)).toEqual([true, false]); w.pots = w.manas = 0; m.st = 'move'; expect(at(0.1, 0, 50, 30)).toEqual([false, false]); w.pots = 1; h.dead = true; expect(at(0, 0, 50, 30)).toEqual([false, false]);
+  });
+});

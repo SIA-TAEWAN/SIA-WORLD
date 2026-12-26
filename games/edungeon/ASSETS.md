@@ -17,6 +17,7 @@
 | 무기 12가지의 그림과 손에 든 모양 | 코드 (`src/ui/gearart.ts` · `src/gfx/knight.ts`) |
 | 원소 · 메뉴 · 장비 · 스킬 아이콘 | `games/idle/public/art/{icons,items,skills}` 를 빌드할 때 가져옴 |
 | 보조 무기 · 허리띠 · 목걸이 · 조각 · 가방 · 보석 | `src/ui/core.ts` 의 SVG |
+| 마나 물약 `src/art/ic-mpotion.webp` | 체력 물약 그림의 붉은 부분만 푸르게 바꿈 (크레딧 0) |
 | 글꼴 | 주아 `games/hsummon/src/fonts`, Pretendard `games/idle/public/fonts` |
 | 효과음 | 목록은 `src/sfx.ts` (다른 게임의 파일을 빌드할 때 가져옴) |
 | 배경음 | `shared/audio/bgm/edungeon/main.mp3` · `boss.mp3` (이 게임 전용 곡. Scenario Lyria 4 로 만들어 이음새 없이 반복되게 잘랐다. 파일이 없으면 시아던전 곡을 튼다: `vite.config.ts` 의 `__OWN_BGM__`) |

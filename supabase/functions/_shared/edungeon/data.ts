@@ -18,7 +18,7 @@ export const elemMul = (a: Elem, d: Elem): number => (BEATS[a].includes(d) ? 1.2
 
 export const K = {
   maxLv: 99, bag: 25, /** 캐릭터끼리 함께 쓰는 창고 */ stash: 25, /** 캐릭터 칸 */ slots: 6, /** 넷째 스킬 칸이 열리는 레벨 */ slot4: 15, maxEnh: 10,
-  potions: 3, potionHeal: 0.4, orbHeal: 0.15, manaPerHit: 3, maxMp: 100,
+  potions: 3, potionHeal: 0.4, /** 마나 물약: 개수 · 채우는 양 */ manas: 3, manaHeal: 50, orbHeal: 0.15, manaPerHit: 3, maxMp: 100,
   dropMob: 8, dropElite: 60, pity: 200,
   floors: 5, abyssSec: 240, minRunMs: 8_000, coinMs: 60_000, coinKills: 10,
 } as const;
@@ -67,7 +67,7 @@ const late = (lv: number, k: number): number => 1 + k * Math.max(0, lv - 15);
 export const BASE = { mobHp: 60, mobAtk: 3.3, gold: 3, xp: 10, heroAtk: 9, heroHp: 105 } as const;
 
 /** 보스의 큰 공격: 내려찍기(원) · 광선(긴 네모) · 고리 · 부채꼴 · 여러 곳 낙하 · 부하 부르기 */
-export type BossMove = 'slam' | 'beam' | 'ring' | 'cone' | 'rain' | 'call';
+export type BossMove = 'slam' | 'beam' | 'ring' | 'cone' | 'rain' | 'call' | /** 악몽 · 지옥에서만 (foes.ts) */ 'cross' | 'march' | 'spiral';
 export interface Region {
   id: string; name: string; elem: Elem; mobs: [string, string, string, string]; boss: string;
   /** 앞 절반 · 뒤 절반(체력 50% 아래)의 공격 순서 */
@@ -219,6 +219,8 @@ export const GRADES = [
   { n: '희귀', c: '#5aa9ff', pct: 11, opts: 2, mul: 1.26, sockets: 1 },
   { n: '영웅', c: '#c583ff', pct: 3.5, opts: 3, mul: 1.42, sockets: 1 },
   { n: '전설', c: '#ff9d3c', pct: 0.5, opts: 4, mul: 1.6, sockets: 2 },
+  /** 신화: 보통 드롭에는 안 나온다 (season.ts MYTHIC) */
+  { n: '신화', c: '#ff4f86', pct: 0, opts: 4, mul: 1.8, sockets: 3 },
 ] as const;
 export type SlotId = 'weapon' | 'off' | 'helm' | 'armor' | 'gloves' | 'belt' | 'boots' | 'neck' | 'ring';
 export const SLOTS: { id: SlotId; n: string; atk: number; hp: number }[] = [

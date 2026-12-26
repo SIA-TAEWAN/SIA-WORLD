@@ -3,11 +3,12 @@
  * 서버는 이 목록으로 '누구를 잡았나'(번호)를 확인하고, 떨어질 장비를 번호마다 정해 둔다.
  */
 import { FIND, PACK, ROLES, SHRINES, TRAITS, type Role } from './data.ts';
+import { KIN_PCT, RULES, RULE_PCT, type RuleId } from './foes.ts';
 import { Rng } from './rng.ts';
 
 /** 한 칸 = 1 (미터쯤) */
 export interface Room { x: number; z: number; w: number; h: number; cx: number; cz: number }
-export interface MobSpot { role: Role; x: number; z: number; room: number; /** 0 보통 · 1 … TRAITS 번호 */ trait: number }
+export interface MobSpot { role: Role; x: number; z: number; room: number; /** 0 보통 · 1 … TRAITS 번호 */ trait: number; /** 변종 0 ~ 2 (foes.ts VARY) */ v?: number; /** 다른 지역에서 온 몬스터 */ kin?: number; /** 떼의 층: 작고 약하다 */ tiny?: boolean }
 /** 상자(v: 0 나무 · 1 황금)와 성소(v: SHRINES 번호) */
 export interface Spot { kind: 'chest' | 'shrine'; v: number; x: number; z: number; room: number }
 export type Layout = 'walk' | 'stair' | 'loop' | 'star' | 'field';
@@ -15,7 +16,7 @@ export interface Floor {
   w: number; h: number;
   /** 0 벽 · 1 걸을 수 있다 · 2 가운데 조형물(막힘) · 3 못(용암 · 물 · 구덩이: 못 걷지만 화살과 눈길은 넘어간다) */ cells: Uint8Array;
   rooms: Room[]; mobs: MobSpot[]; spots: Spot[]; start: { x: number; z: number }; boss: boolean;
-  layout: Layout; /** 지역마다 두 가지 모습 (앞 두 층 · 뒤 세 층) */ look: number; /** 가운데 조형물 자리 */ decor: { x: number; z: number }[];
+  layout: Layout; /** 지역마다 두 가지 모습 (앞 두 층 · 뒤 세 층) */ look: number; /** 가운데 조형물 자리 */ decor: { x: number; z: number }[]; /** 특별 규칙 (RULES 번호) */ rule: number;
 }
 const STEP = 23, LAYOUTS: Layout[] = ['walk', 'stair', 'loop', 'star', 'field'];
 type P = [number, number];
@@ -38,8 +39,8 @@ function plan(r: Rng, layout: Layout, boss: boolean): { at: P[]; links: P[] } {
   return { at, links };
 }
 
-/** region: 정예의 종류를 고른다 (첫 지역 앞 층은 쉬운 셋만) */
-export function genFloor(seed: number, floor: number, boss: boolean, region = 0): Floor {
+/** region: 정예의 종류를 고른다 (첫 지역 앞 층은 쉬운 셋만). wild: 0 보통 · 1 악몽 · 2 지옥 (변종 · 섞임 · 특별 규칙) */
+export function genFloor(seed: number, floor: number, boss: boolean, region = 0, wild = 0): Floor {
   const r = new Rng(seed);
   const layout: Layout = !region && floor === 1 ? 'walk' : boss ? LAYOUTS[r.int(2)] : LAYOUTS[r.int(5)];
   const { at, links } = plan(r, layout, boss), n = at.length; if (layout === 'field') links.push([at[6][0] ? 5 : 4, 6]);
@@ -135,7 +136,22 @@ export function genFloor(seed: number, floor: number, boss: boolean, region = 0)
   if (q.chance(FIND.shrine)) place('shrine', q.int(SHRINES.length), mid());
   // 목표(맨 뒤)의 바로 앞에 끼운다
   if (!boss && floor >= FIND.goblinFloor && q.chance(FIND.goblin)) { const room = 1 + q.int(n - 2); mobs.splice(mobs.length - 1, 0, { role: 'goblin', ...middle(rooms[room]), room, trait: 0 }); }
-  return { w, h, cells, rooms, mobs, spots, start: { x: rooms[0].cx + 0.5, z: rooms[0].cz + 0.5 }, boss, layout, look: floor > 2 ? 1 : 0, decor };
+  // 특별 규칙과 변종도 따로 뽑는다. 첫 두 층은 배우는 층이라 그대로 둔다
+  const e = new Rng((seed ^ 0x2f6e2b1d) >>> 0), learn = !region && !wild && floor < 3; let rule = 0;
+  if (!boss && !learn && e.chance(RULE_PCT[wild])) rule = 1 + e.int(RULES.length - 1);
+  const id: RuleId = RULES[rule].id, before = (m: MobSpot) => { mobs.splice(mobs.length - 1, 0, m); };
+  /** 목표보다 앞 번호로 넣는다 */
+  const add = (role: Role, room: number, trait: number, tiny = false) => { const o = rooms[room]; for (let t = 0; t < 30; t++) { const x = o.x + 1 + e.int(o.w - 2), z = o.z + 1 + e.int(o.h - 2); if (roomy(x, z)) { before({ role, x: x + 0.5, z: z + 0.5, room, trait, ...(tiny ? { tiny } : {}) }); return; } } };
+  if (id === 'horde') for (let i = 1; i < n; i++) for (let k = 0; k < 10; k++) add('rush', i, 0, true);
+  if (id === 'den') for (let i = 1; i < n - 1; i++) if (!mobs.some((m) => m.room === i && m.trait)) add(ROLES[e.int(3)], i, 1 + e.int(kinds));
+  if (id === 'hoard') { for (let i = 1; i < n; i++) if (!spots.some((s) => s.room === i && s.kind === 'chest')) place('chest', i === n - 1 ? 1 : 0, i); if (!mobs.some((m) => m.role === 'goblin')) { const room = 1 + e.int(n - 2); before({ role: 'goblin', ...middle(rooms[room]), room, trait: 0 }); } }
+  // 방마다 종류마다 한 무리가 같은 모습이다
+  const alt = ROLES.map(() => (region + 1 + e.int(4)) % 5), top = !region && !wild ? floor - 2 : 2;
+  for (let i = 1; i < n; i++) ROLES.forEach((role, k) => {
+    const a = e.int(100), v = a < 40 ? 0 : a < 70 ? 1 : 2, far = e.chance(KIN_PCT[wild]);
+    if (!learn) for (const m of mobs) if (m.room === i && m.role === role && !m.tiny) { if (v && v <= top) m.v = v; if (far) m.kin = alt[k]; }
+  });
+  return { rule, w, h, cells, rooms, mobs, spots, start: { x: rooms[0].cx + 0.5, z: rooms[0].cz + 0.5 }, boss, layout, look: floor > 2 ? 1 : 0, decor };
 }
 /** 이 층을 깨려면 잡아야 하는 몬스터: 보스, 보스가 없으면 마지막 방의 정예 */
 export const goalOf = (f: Floor): number => f.mobs.length - 1;

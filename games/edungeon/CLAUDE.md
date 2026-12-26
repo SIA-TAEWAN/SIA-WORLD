@@ -14,6 +14,9 @@ This file holds what is specific to this game. The repository-wide rules are in 
 
 - **Pets**: five baby bosses (`_shared/edungeon/pets.ts`, append only, index = region). A killed boss gives an egg or shards (`hatch` in `rules.ts`, rolled at `finish`, never at `start`: the device could see it and restart); the first region 1 boss always gives an egg, 20 shards make an egg, repeats raise stars (max 5), nightmare and hell can give a rare colour. `pets` is shared by the characters, `pet` / `petc` is per character. `World.pal` walks beside the knight and hits only awake mobs. Models are the boss files made small (`loadPal` in `boss3d.ts`). Pets are not sold and not in the gamble
 - **Classes**: six (`ELEMS` = four knights + `lightning` archer + `dark` mage), male or female per class (`look`), two own weapon kinds each (`Kind.who` / `arm` in `gear.ts`). Six character slots (`slot`, `alts`): the character in play lies flat in the state, the others are kept as `Char`; bag, gear, level, tree and progress are per character, `stash` (25) is shared. Six skills per class, four carried (`load`; the fourth from level `K.slot4`). Armor of the class's family (`fam`, `MASTERY` in `gear.ts`) in the five body slots gives the mastery passive; set pieces fit every class. Gems, regions and monsters use the four `CORE` elements only.
+- **Monster variety** (`_shared/edungeon/foes.ts`): two variants per role (`VARY`, index saved in `MobSpot.v`), monsters of other regions in nightmare and hell (`kin`), special floors (`RULES`, `Floor.rule`), extra boss moves (`bossMoves`). All come from the floor seed with their own `Rng`, so both sides agree. Every skill shows a tell first; one monster hits at most once per 0.3 s (`bitAt`).
+- **Potions**: health and mana, three each (`K.potions`, `K.manas`); `World.autoDrink` with the levels in `set.hpot` / `set.mpot` (0 = off). `pots` in the result counts both.
+- **Crafting, myth, season** (`_shared/edungeon/season.ts`): 섞기 / 조합식 / 신화 at the smith, mythic grade 5 (rolled at `finish`), eight-week seasons with their own characters, stash (`boxOf`) and ranking (`edungeon_season_ranking`). `SEASON.at` must equal the date in `_edungeon_season()` in the SQL (compared by `scripts/pg-edungeon.ts`): set both to the opening day with a new migration.
 
 ## Co-op (같이 하기)
 
@@ -54,7 +57,7 @@ Look: dark stone, ember gold, Jua font. Smooth, crisp 3D: no pixelation and no d
 
 ## SQL
 
-`*_edungeon.sql` and `*_edungeon_party.sql` (`edungeon_party`, for `join`): tables `edungeon_profiles` · `edungeon_runs`, `edungeon_load` · `edungeon_commit` (service role only), view `edungeon_ranking`.
+`*_edungeon.sql`, `*_edungeon_party.sql` (`edungeon_party`, for `join`) and `*_edungeon_season.sql` (season columns, `edungeon_season_ranking`): tables `edungeon_profiles` · `edungeon_runs`, `edungeon_load` · `edungeon_commit` (service role only), view `edungeon_ranking`.
 
 ## Commands (run in `games/edungeon`)
 
@@ -74,4 +77,4 @@ node --experimental-strip-types scripts/pg-edungeon.ts <pglite folder>
 
 Co-op: open two tabs with different `&me=aa` · `&name=시아`; `&room=<code>` joins; `&lag=50&jitter=60&loss=2` (ms, ms, %) spoils the tab channel, `&p2p=0` forces the relay.
 
-`&reset=1` · `&lv=30` · `&gold=` · `&dust=` · `&clear=5` (floors cleared, 5 per region, 25 = all of 보통) · `&load=1234` (carried skills) · `&gear=0…4` · `&gems=1` · `&knight=water` · `&sex=f` · `&arm=1` (second weapon) · `&depth=12` · `&seed=7` · `&go=1.5` (region.floor[.difficulty], only open floors) · `&go=abyss` · `&auto=1` (bot plays) · `&speed=4`. In the console `__ed` holds the running world and view.
+`&reset=1` · `&lv=30` · `&gold=` · `&dust=` · `&clear=5` (floors cleared, 5 per region, 25 = all of 보통) · `&load=1234` (carried skills) · `&gear=0…5` · `&shard=` · `&sea=1` (season character) · `&rule=1…6` (special floor) · `&gems=1` · `&knight=water` · `&sex=f` · `&arm=1` (second weapon) · `&depth=12` · `&seed=7` · `&go=1.5` (region.floor[.difficulty], only open floors) · `&go=abyss` · `&auto=1` (bot plays) · `&speed=4`. In the console `__ed` holds the running world and view.

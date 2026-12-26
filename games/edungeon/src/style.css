@@ -139,3 +139,20 @@ body.fight:has(#bossbar:not(.hidden)) #guide { top: calc(var(--sat) + 138px); le
 @media (max-height: 560px) and (min-width: 640px) { .sheet:not(.hidden):has(.nfoot) { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 280px; } .sheet:has(.nfoot) .shead { grid-column: 1 / -1; } .sheet:has(.nfoot) .sfoot { border-top: 0; border-left: 1px solid var(--line); align-items: flex-start; overflow: auto; } .nfoot .row { flex-wrap: wrap; } .nfoot .grow { flex-basis: 100%; } }
 .nfoot .t { word-break: keep-all; }
 @media (min-height: 561px) { #call { top: 55%; } }
+
+/* 조합 · 신화 · 시즌 */
+.tabs.sub button { min-height: 34px; font-size: 13px; } .mixrow { display: flex; justify-content: center; gap: 8px; } .mixrow .it { width: 56px; } .pickg .it:disabled { opacity: .3; } .pickg [data-sel] { outline: 3px solid var(--gold); outline-offset: 1px; }
+.word { display: flex; align-items: center; gap: 10px; } .word b { font-weight: 400; color: #8fe0ff; } .word.lit { border-color: #5fc4ff; } .word .gems { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 4px 10px; margin-top: 6px; font-size: 13px; } .word .gems span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; } .word .gems .ico { width: 20px; height: 20px; }
+.wdq { color: #8fe0ff; } .myq { color: #ff8fb4; } .mythc { border-color: #ff4f86; background: linear-gradient(#3a1728, #24151f); }
+.it.my { background: radial-gradient(circle, #6a1f3f, #2a1220); box-shadow: 0 0 10px 1px rgba(255, 79, 134, .55); }
+.tide { display: flex; align-items: center; gap: 10px; border-color: var(--tc); text-align: left; } .tide b { font-weight: 400; color: var(--tc); } .tide > .dim { flex: none; } .sea { font-style: normal; color: #8fe0ff; } .seas { margin: 10px 0 0; } .seas + .tide { margin: 8px 0 0; padding: 8px 10px; }
+@media (max-height: 560px) { .seas { margin-top: 6px; } .parm { display: none; } .pcard .seas button { min-height: 32px; } }
+.rwd { flex-wrap: wrap; white-space: nowrap; }
+.shic .ico { width: 26px; height: 26px; vertical-align: middle; }
+#shade.dark { background: radial-gradient(circle min(52vw, 250px) at 50% 50%, transparent 40%, rgba(5, 3, 10, .93) 100%); } #call small b { font-weight: 400; }
+/* 물약 둘 */
+#bPot { bottom: 74px; } #bMana { right: 184px; bottom: 14px; border-color: #5f8fd0; } #bMana b { background: #1a2c52; border-color: #9cc4ff; } #fight.s4 #bPot { right: 194px; bottom: 72px; } #fight.s4 #bMana { right: 194px; bottom: 12px; }
+.pot.auto:not(.off)::after { content: '자동'; position: absolute; top: -7px; left: -4px; padding: 1px 5px; font-size: 11px; line-height: 14px; color: #fff2cf; background: #2c2030; border: 1px solid #b98a4e; border-radius: 8px; }
+.set.wr { flex-wrap: wrap; padding: 6px 0; } .set.wr span { display: flex; align-items: center; gap: 6px; } .set.wr span img { width: 26px; height: 26px; object-fit: contain; }
+@media (max-height: 560px) { .pcard > .row { position: sticky; bottom: -8px; z-index: 2; margin: 6px -10px -8px; padding: 6px 10px 8px; background: #1f151d; border-radius: 0 0 16px 16px; } }
+@media (max-height: 560px) { .pcard { display: flex; flex-direction: column; } .pcard > * { flex: none; } .pcard > .tabs { order: -2; } .pcard > .seas { order: -1; margin: 0 0 6px; } .pcard > .tide { display: none; } }
