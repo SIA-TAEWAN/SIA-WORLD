@@ -38,6 +38,7 @@ Everything is in `*_edungeon.sql`: tables `edungeon_profiles` · `edungeon_runs`
 
 ```bash
 npm run dev        # port 5323 → http://localhost:5323/games/edungeon/?local=1
+node scripts/portraits.mjs   # menu pictures (src/art/pic-*.webp) from the game's own models; needs the dev server; rerun after changing a model
 npm test           # rules, floors, combat, foot sliding, bot clear, model sizes
 npm run build
 node --experimental-strip-types scripts/bot.ts fire 60 1 0      # balance: knight, runs, seed, highest difficulty (0–2), abyss runs

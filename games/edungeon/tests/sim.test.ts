@@ -42,3 +42,10 @@ it.each(ELEMS)('%s: 봇이 1층을 깨고, 그 결과를 규칙이 받아들인�
   }
   expect(won, KNIGHTS[e].name).toBe(1);
 });
+it('길 안내를 따라가면 목표 앞에 닿는다', () => {
+  for (const [floor, seed] of [[1, 5], [5, 9], [10, 3]]) {
+    const { w } = world(floor, seed, (s) => { s.cleared[0][0] = 10; }), h = w.hero; let a = w.guide(), n = 0;
+    for (; a !== null && n < 4000; n++) { const s = Math.sin(a) * 0.1, c = Math.cos(a) * 0.1; if (w.open(h.x + s, h.z)) h.x += s; if (w.open(h.x, h.z + c)) h.z += c; a = w.guide(); }
+    const g = w.mobs[w.mobs.length - 1]; expect(n).toBeGreaterThan(20); expect(a).toBeNull(); expect(Math.hypot(g.x - h.x, g.z - h.z)).toBeLessThan(10);
+  }
+});

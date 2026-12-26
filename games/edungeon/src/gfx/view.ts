@@ -11,7 +11,7 @@ import { Fx, TONE } from './fx';
 import { G, Herd, build, glow, skin, softTex } from './kit';
 import { Knight } from './knight';
 import { Hero3D, loadHero } from './hero3d';
-import { boss, mobGeo, npc, type BossModel, type NpcId } from './models';
+import { boss, mobGeo, npc, townDecor, type BossModel, type NpcId } from './models';
 import { buildStage, type Stage } from './stage';
 
 /** 화면 세로에 들어오는 길이 (칸) */
@@ -26,6 +26,7 @@ export class View {
   private stage: Stage | null = null; private knight: Knight | Hero3D | null = null; private herds: Partial<Record<Role, Herd>> = {}; private blobs: T.InstancedMesh; private bossM: BossModel | null = null; readonly fx = new Fx();
   private tells = new Map<Tell, { a: T.Mesh; b: T.Mesh }>(); private loots = new Map<Loot, T.Group>(); private shotM: T.InstancedMesh; private zoneM: T.InstancedMesh; private npcs: T.Group[] = []; private rings: T.Mesh; private shieldM: T.Mesh;
   private hud: CanvasRenderingContext2D; private nums: Num[] = []; private map: HTMLCanvasElement | null = null; private seen: Uint8Array = new Uint8Array(0);
+  private corpses: { m: Mob; t: number; x: number; z: number; spin: number }[] = []; private bossDie = -1; private calmT = 0;
   private shake = 0; private t = 0; private cx = 0; private cz = 0; private W = 1; private H = 1; private dpr = 1; 
   /** 0 모두 · 1 그림자 끔 · 2 이펙트 반 · · 해상도 조금 낮춤 · 3 해상도 많이 낮춤 */ level = 0; private slow = 0; private ms = 16; spots: TownSpot[] = []; mapOn = true; labels = true; private sat = 0; private lost = false;
 
@@ -53,17 +54,17 @@ export class View {
   }
   /** 새 판 (또는 거점) */
   load(w: World, region: number, seed: number, spots: TownSpot[] = []): void {
-    if (this.stage) { this.scene.remove(this.stage.group); this.stage.dispose(); }
-    for (const h of Object.values(this.herds)) { this.scene.remove(h.mesh); h.dispose(); } this.herds = {};
+    // 앞 판의 재질은 새 판을 다 만든 뒤에 버린다 (같은 셰이더를 다시 만들지 않게)
+    const oldStage = this.stage, oldHerds = Object.values(this.herds); if (oldStage) this.scene.remove(oldStage.group); for (const h of oldHerds) this.scene.remove(h.mesh); this.herds = {}; this.corpses = []; this.bossDie = -1; this.calmT = 0;
     if (this.bossM) { this.scene.remove(this.bossM.root); drop(this.bossM.root); this.bossM = null; }
     for (const n of this.npcs) { this.scene.remove(n); drop(n); } this.npcs = []; for (const [, g] of this.loots) this.scene.remove(g); this.loots.clear(); for (const [, m] of this.tells) this.scene.remove(m.a, m.b); this.tells.clear(); this.nums = [];
     this.stage = buildStage(w.floor, region, seed, spots.map((s) => ({ x: s.x, z: s.z, r: 2.6 }))); this.scene.add(this.stage.group);
     const th = this.stage.theme; this.scene.background = new T.Color(th.bg); this.sky.color.set(th.sky); this.sky.groundColor.set(th.ground); this.sun.color.set(th.sun); this.torch.color.set(th.lamp);
     this.hero(w);
     if (region < 4) { for (const role of ['rush', 'shoot', 'shield', 'bomb'] as const) { const g = mobGeo(region, role), h = new Herd(g, 160); g.dispose(); this.herds[role] = h; this.scene.add(h.mesh); } if (w.boss) { this.bossM = boss(region); this.scene.add(this.bossM.root); } }
-    this.spots = spots; for (const s of spots) { const g = npc(s.id); g.position.set(s.x, 0, s.z); this.npcs.push(g); this.scene.add(g); }
+    this.spots = spots; for (const s of spots) { const g = npc(s.id); g.position.set(s.x, 0, s.z); this.npcs.push(g); this.scene.add(g); } if (spots.length) { const g = townDecor(w.floor.start.x, w.floor.start.z); this.npcs.push(g); this.scene.add(g); }
     this.cx = w.hero.x; this.cz = w.hero.z; this.drawMap(w); this.torch.visible = true;
-    this.gl.compile(this.scene, this.cam);
+    this.gl.compile(this.scene, this.cam); oldStage?.dispose(); for (const h of oldHerds) h.dispose();
   }
   hero(w: World): void { if (this.knight) { this.scene.remove(this.knight.root); this.knight.dispose(); } const m = loadHero(w.elem, () => { if (this.knight && this.knight.elem === w.elem && !(this.knight instanceof Hero3D)) this.hero(w); }); this.knight = m ? new Hero3D(w.elem, m) : new Knight(w.elem); this.scene.add(this.knight.root); (this.rings.material as T.MeshBasicMaterial).color.set(TONE[w.elem][1]); }
 
@@ -81,7 +82,7 @@ export class View {
         if (this.nums.length < (e.kind === 'dot' ? 10 : 26)) this.nums.push({ x: e.x + (Math.random() - 0.5) * (w.boss ? 2.4 : 0.7), y: 1.3 + Math.random() * (w.boss ? 1.6 : 0.4), z: e.z, t: 0, s: String(Math.max(1, Math.round(e.dmg))), c: e.crit ? '#ffe14a' : e.kind === 'good' ? '#ffb27a' : e.kind === 'bad' ? '#a9b4c6' : e.kind === 'dot' ? '#ff9a6a' : '#ffffff', size: e.crit ? 21 : e.kind === 'dot' ? 11 : 15, dx: (Math.random() - 0.5) * 1.1 });
         break;
       }
-      case 'kill': { const [ma, mb] = TONE[w.foe], big = e.mob.role === 'boss' ? 5 : e.mob.trait ? 2.4 : 1; fx.spark(e.x, 0.5, e.z, 8 * big, ma, { v: 3 + big, up: 4, s: 0.2 }); fx.spark(e.x, 0.6, e.z, 5 * big, mb, { v: 2.5 + big, up: 5, s: 0.14 }); if (big > 1) { fx.ringAt(e.x, e.z, 2.2 * big, mb, 0.5); fx.column(e.x, e.z, big, 5, mb, 0.6); } break; }
+      case 'kill': { if (e.mob.role === 'boss') this.bossDie = 0; else if (e.mob.st !== 'fuse' && this.corpses.length < 40) this.corpses.push({ m: e.mob, t: 0, x: e.x, z: e.z, spin: (Math.random() - 0.5) * 1.6 }); const [ma, mb] = TONE[w.foe], big = e.mob.role === 'boss' ? 5 : e.mob.trait ? 2.4 : 1; fx.spark(e.x, 0.5, e.z, 8 * big, ma, { v: 3 + big, up: 4, s: 0.2 }); fx.spark(e.x, 0.6, e.z, 5 * big, mb, { v: 2.5 + big, up: 5, s: 0.14 }); if (big > 1) { fx.ringAt(e.x, e.z, 2.2 * big, mb, 0.5); fx.column(e.x, e.z, big, 5, mb, 0.6); } break; }
       case 'hurt': this.nums.push({ x: h.x, y: 2, z: h.z, t: 0, s: '-' + Math.max(1, Math.round(e.dmg)), c: '#ff5a5a', size: 17, dx: 0 }); break;
       case 'heal': this.nums.push({ x: h.x, y: 2.1, z: h.z, t: 0, s: '+' + Math.round(e.v), c: '#8dff9a', size: 16, dx: 0 }); fx.spark(h.x, 0.4, h.z, 5, '#8dff9a', { v: 1, up: 4, g: 1, life: 0.6 }); break;
       case 'shake': if (set.shake && !calm) this.shake = Math.max(this.shake, e.v); break;
@@ -123,7 +124,7 @@ export class View {
     this.rings.position.set(h.x, 0.05, h.z); this.rings.visible = !h.dead; this.shieldM.visible = h.shield > 0; this.shieldM.position.set(h.x, 0.95, h.z); this.shieldM.rotation.y = this.t;
     if (h.dash) this.fx.spark(h.x, 0.6, h.z, 3, TONE[w.elem][1], { v: 1, up: 1.5, s: 0.24, life: 0.4, spread: 0.4 });
     if (h.rage > 0 || h.haste > 0) this.fx.spark(h.x, 0.2, h.z, 1, h.rage > 0 ? '#ff6a4a' : '#c8ffe6', { v: 0.6, up: 2.4, g: 0, s: 0.12 });
-    this.drawMobs(w); this.drawTells(w); this.drawLoot(w, dt); this.drawShots(w);
+    this.drawMobs(w, w.stop > 0 ? 0 : dt); this.dropBoss(w, dt); this.drawTells(w); this.drawLoot(w, dt); this.drawShots(w);
     for (const n of this.npcs) { const f = n.getObjectByName('float'); if (f) { f.position.y = 1.7 + Math.sin(this.t * 2) * 0.1; f.rotation.y = this.t; } const p = n.getObjectByName('portal'); if (p) { p.rotation.z = -this.t * 0.8; if (Math.random() < 0.2) this.fx.spark(n.position.x, 1.5, n.position.z + 0.2, 1, '#ffb03a', { v: 1.2, up: 1.8, g: -0.5, s: 0.13, life: 1, spread: 0.7 }); } }
     // 떠다니는 불티 · 눈
     if (Math.random() < dt * 9 * this.fx.rate) this.fx.spark(this.cx + (Math.random() - 0.5) * 12, 0.1 + Math.random() * 2, this.cz + (Math.random() - 0.5) * 22, 1, this.stage.theme.mote, { v: 0.5, up: 0.9, g: -0.2, s: 0.08, life: 1.8 });
@@ -137,7 +138,7 @@ export class View {
     this.ms += (dt * 1000 - this.ms) * 0.03; if (this.ms > 23) this.slow += dt; else this.slow = Math.max(0, this.slow - dt * 2);
     if (this.slow > 2.5 && this.level < 3) { this.level++; this.slow = 0; this.ms = 17; this.fx.rate = this.level >= 2 ? 0.45 : 1; if (this.level >= 2) this.resize(); }
   }
-  private drawMobs(w: World): void {
+  private drawMobs(w: World, dt: number): void {
     for (const h of Object.values(this.herds)) h.begin();
     let n = 0; const blob = (x: number, z: number, r: number) => { if (n < 330) this.blobs.setMatrixAt(n++, M.compose(P.set(x, 0.025, z), Q.identity(), S.set(r, 1, r * 0.85))); };
     if (this.level >= 1) blob(w.hero.x, w.hero.z, 0.5);
@@ -145,24 +146,44 @@ export class View {
       if (m.dead || Math.abs(m.x - this.cx) > this.cam.right + 3 || Math.abs(m.z - this.cz) > 18) continue;
       if (m.role === 'boss') { this.drawBoss(m, w); if (this.level >= 1) blob(m.x, m.z, 2); continue; }
       const herd = this.herds[m.role]; if (!herd) continue;
-      const wind = m.st === 'wind' ? 1 : 0, sc = m.scale * (m.st === 'fuse' ? 1 + (1 - m.t) * 0.4 : 1), hop = m.role === 'rush' || m.role === 'bomb' ? Math.abs(Math.sin(m.walk * 2.4)) * 0.12 : Math.sin(this.t * 3 + m.id) * 0.03 + 0.03, sq = 1 + Math.sin(m.walk * 4.8 + m.id) * 0.05;
-      const lunge = m.st === 'rest' && m.t > 0.4 ? 0.28 : wind ? -0.16 : 0;
-      M.compose(P.set(m.x + Math.sin(m.dir) * lunge, hop, m.z + Math.cos(m.dir) * lunge), Q.setFromEuler(E.set(wind ? -0.28 : m.st === 'stun' ? 0.2 : 0, m.dir, m.st === 'stun' ? Math.sin(this.t * 12) * 0.12 : 0, 'YXZ')), S.set(sc / Math.sqrt(sq), sc * sq * (wind ? 0.92 : 1), sc / Math.sqrt(sq)));
+      // 때리기: 몸을 뒤로 젖혔다가(wind) 앞으로 내지른다(jab)
+      const wind = m.st === 'wind' ? 1 - Math.min(1, m.t / 0.4) * 0.8 : 0, q0 = m.st === 'rest' ? (0.55 - m.t) / 0.4 : 1, jab = q0 >= 0 && q0 < 1 ? Math.sin(Math.pow(q0, 0.45) * Math.PI) : 0, sc = m.scale * (m.st === 'fuse' ? 1 + (1 - m.t) * 0.4 : 1), hop = m.role === 'rush' || m.role === 'bomb' ? Math.abs(Math.sin(m.walk * 2.4)) * 0.12 : Math.sin(this.t * 3 + m.id) * 0.03 + 0.03, sq = 1 + Math.sin(m.walk * 4.8 + m.id) * 0.05;
+      const lunge = m.role === 'shoot' ? jab * -0.2 : jab * 0.5 - wind * 0.2;
+      M.compose(P.set(m.x + Math.sin(m.dir) * lunge, hop, m.z + Math.cos(m.dir) * lunge), Q.setFromEuler(E.set(m.st === 'stun' ? 0.2 : jab * (m.role === 'shoot' ? -0.25 : 0.42) - wind * 0.34, m.dir, m.st === 'stun' ? Math.sin(this.t * 12) * 0.12 : 0, 'YXZ')), S.set(sc / Math.sqrt(sq), sc * sq * (1 - wind * 0.1), sc / Math.sqrt(sq)));
       const tint = m.trait === 1 ? C.setRGB(0.75, 1.25, 1.35) : m.trait === 2 ? C.setRGB(1.05, 1.0, 0.62) : m.trait === 3 ? C.setRGB(1.35, 0.8, 1.3) : C.setRGB(1, 1, 1); if (m.stat > 0) tint.lerp(C2.set(TONE[w.elem][1]), 0.35 + Math.sin(this.t * 14 + m.id) * 0.12);
       herd.add(M, tint, m.walk * 4.4, m.st === 'move' ? 0.75 : 0, Math.min(1, m.flash * 11)); blob(m.x, m.z, m.r * 1.12);
       if (m.stat > 0 && Math.random() < 0.05 * this.fx.rate) this.fx.spark(m.x, 0.6, m.z, 1, TONE[w.elem][1], { v: 0.6, up: 2, g: 0, s: 0.12 });
       if (m.trait && Math.random() < 0.12) this.fx.spark(m.x, 0.3, m.z, 1, ['', '#7fe9ff', '#ffd45e', '#ff8af0'][m.trait], { v: 0.7, up: 2, g: 0, s: 0.12, spread: 0.4 });
     }
+    // 쓰러짐: 맞은 쪽으로 밀리며 뒤로 넘어지고, 작아지며 사라진다
+    this.corpses = this.corpses.filter((c) => {
+      const p = (c.t += dt) / 0.6, herd = this.herds[c.m.role]; if (p >= 1 || !herd) return false;
+      c.x += c.m.kx * dt * 0.7; c.z += c.m.kz * dt * 0.7; const f = Math.exp(-dt * 6); c.m.kx *= f; c.m.kz *= f;
+      const tip = 1 - Math.pow(1 - Math.min(1, p / 0.55), 2), out = Math.max(0, (p - 0.62) / 0.38), s = c.m.scale * (1 - out);
+      M.compose(P.set(c.x, Math.sin(Math.min(1, p / 0.5) * Math.PI) * 0.35 + tip * 0.12, c.z), Q.setFromEuler(E.set(-tip * 1.45, c.m.dir + c.spin * tip, 0, 'YXZ')), S.set(s, s, s)); herd.add(M, C.setRGB(0.8, 0.76, 0.8), 0, 0, Math.max(0, 0.8 - p * 5)); blob(c.x, c.z, c.m.r * (1 - out)); return true;
+    });
     for (const h of Object.values(this.herds)) h.end(); this.blobs.count = n; this.blobs.instanceMatrix.needsUpdate = true;
   }
   private drawBoss(m: Mob, w: World): void {
     const b = this.bossM; if (!b) return; const p = b.parts, t = this.t, wind = m.st === 'wind' ? 1 - Math.max(0, m.t) : 0, weak = w.weak > 0 ? 1 : 0, R = w.run!.region;
-    b.root.visible = true; b.root.position.set(m.x, (R === 3 ? 0.25 + Math.sin(t * 2) * 0.12 : 0) - weak * 0.12, m.z); b.root.rotation.set(weak * 0.12, m.dir, weak ? Math.sin(t * 9) * 0.03 : 0, 'YXZ');
+    // 공격마다 다른 몸짓: 준비 e (0 → 1), 터진 직후 hit (1 → 0)
+    const mv = m.mv, q = m.st === 'wind' && mv ? 1 - Math.max(0, m.t) / (m.mvLen || 1) : 0, e = q * q * (3 - 2 * q), hit = m.st === 'rest' && mv ? Math.max(0, 1 - (2 - m.t) / 0.55) : 0, jump = mv === 'slam' ? 1.9 : mv === 'ring' ? 1.1 : 0;
+    const pitch = mv === 'slam' ? hit * 0.32 - e * 0.22 : mv === 'cone' ? hit * 0.4 - e * 0.34 : mv === 'beam' ? hit * 0.2 - e * 0.16 : mv === 'rain' || mv === 'call' ? -e * 0.2 : 0, fwd = mv === 'cone' ? hit * 1 - e * 0.5 : mv === 'beam' ? -hit * 0.5 : 0, yaw = mv === 'ring' ? e * 6.283 : mv === 'cone' ? Math.sin(hit * 6.28) * 0.35 : 0;
+    const headX = mv === 'beam' ? hit * 0.45 - e * 0.35 : mv === 'rain' || mv === 'call' ? -e * 0.55 : 0, armX = mv === 'slam' ? hit * 0.8 - e * 1.2 : mv === 'rain' || mv === 'call' ? -e * 1.1 : mv === 'cone' ? hit * 0.6 : 0, press = 1 - (jump ? hit * 0.2 : 0) - (jump && q < 0.25 ? Math.sin(q * 12.56) * 0.12 : 0);
+    b.root.visible = true; b.root.position.set(m.x + Math.sin(m.dir) * fwd, (R === 3 ? 0.25 + Math.sin(t * 2) * 0.12 : 0) - weak * 0.12 + jump * Math.max(0, (e - 0.2) / 0.8), m.z + Math.cos(m.dir) * fwd); b.root.rotation.set(weak * 0.12 + pitch, m.dir + yaw, weak ? Math.sin(t * 9) * 0.03 : 0, 'YXZ'); b.root.scale.set(1 / Math.sqrt(press), press, 1 / Math.sqrt(press));
     b.mat.flash.value = Math.max(w.phase ? 0.06 + Math.sin(t * 8) * 0.05 : 0, Math.min(0.12, m.flash * 1.5)); const step = Math.sin(m.walk * 2.2), breathe = Math.sin(t * 2.4);
-    if (p.head) p.head.rotation.set(weak * 0.35 - wind * 0.3 + breathe * 0.03, 0, 0); if (p.halo) p.halo.rotation.z = t * (w.phase ? 1.6 : 0.6);
-    if (p.armL) { p.armL.rotation.x = -wind * 1.1 + step * 0.2; p.armR.rotation.x = -wind * 1.1 - step * 0.2; } if (R === 3) { p.armL.position.y = 1.3 + breathe * 0.12 + wind * 1.6; p.armR.position.y = 1.3 - breathe * 0.12 + wind * 1.6; }
+    if (p.head) p.head.rotation.set(weak * 0.35 - wind * 0.3 + breathe * 0.03 + headX, 0, 0); if (p.halo) { p.halo.rotation.z = t * (w.phase ? 1.6 : 0.6) + e * 5; p.halo.scale.setScalar(1 + e * 0.25); }
+    if (p.armL) { p.armL.rotation.x = armX - wind * 0.5 + step * 0.2; p.armR.rotation.x = armX - wind * 0.5 - step * 0.2; } if (R === 3) { p.armL.position.y = 1.3 + breathe * 0.12 + wind * 1.6 - hit * 0.7; p.armR.position.y = 1.3 - breathe * 0.12 + wind * 1.6 - hit * 0.7; }
     if (p.wingL) { const f = Math.sin(t * (wind ? 14 : 4)) * 0.3; p.wingL.rotation.z = -f - wind * 0.3; p.wingR.rotation.z = f + wind * 0.3; } if (p.tail) p.tail.rotation.y = Math.sin(t * 2) * 0.35;
-    if (R === 1) { const s = 1 + Math.sin(t * 3 + m.walk * 3) * 0.05 - wind * 0.22; b.root.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s)); }
+    if (R === 1) { const s = 1 + Math.sin(t * 3 + m.walk * 3) * 0.05 - wind * 0.22; b.root.scale.x /= Math.sqrt(s); b.root.scale.y *= s; b.root.scale.z /= Math.sqrt(s); }
+  }
+  /** 보스가 쓰러진다: 떨다가 넘어지고, 빛과 함께 사라진다 */
+  private dropBoss(w: World, dt: number): void {
+    const b = this.bossM; if (!b || this.bossDie < 0 || !b.root.visible) return; const t = (this.bossDie += dt), R = w.run!.region, tip = Math.pow(Math.min(1, Math.max(0, (t - 0.45) / 0.55)), 2), out = Math.max(0, (t - 1.25) / 0.35), r = b.root;
+    r.rotation.z = tip * (R === 2 ? 1.2 : R === 1 ? 0 : 0.5) + (t < 0.5 ? Math.sin(t * 60) * 0.05 : 0); r.rotation.x = R === 0 || R === 3 ? tip * 0.5 : 0; r.position.y = R === 3 ? 0.25 * (1 - tip) - tip * 0.4 : -tip * 0.15;
+    const s = Math.max(0.001, 1 - out); r.scale.set(s * (R === 1 ? 1 + tip * 0.6 : 1), s * (R === 1 ? 1 - tip * 0.72 : 1), s * (R === 1 ? 1 + tip * 0.6 : 1)); b.mat.flash.value = t < 0.5 ? 0.25 : out * 0.7; if (b.parts.head) b.parts.head.rotation.x = 0.3 + tip * 0.5;
+    if (Math.random() < dt * 16) { const a = Math.random() * 6.28; this.fx.boom(w.foe, r.position.x + Math.sin(a) * 1.6, r.position.z + Math.cos(a) * 1.6, 1.1); }
+    if (out >= 1) { r.visible = false; this.fx.boom(w.foe, r.position.x, r.position.z, 4.5); this.fx.column(r.position.x, r.position.z, 2.4, 10, TONE[w.foe][1], 0.9); }
   }
   private drawTells(w: World): void {
     for (const [t, m] of this.tells) if (!w.tells.includes(t)) { this.scene.remove(m.a, m.b); m.a.geometry.dispose(); m.b.geometry.dispose(); (m.a.material as T.Material).dispose(); (m.b.material as T.Material).dispose(); this.tells.delete(t); }
@@ -207,8 +228,15 @@ export class View {
       g.font = `${Math.round(n.size * k)}px 'Jua','Jua Rest',sans-serif`; g.lineWidth = 4; g.strokeStyle = 'rgba(20,8,10,.9)'; g.strokeText(n.s, p.x, p.y); g.fillStyle = n.c; g.fillText(n.s, p.x, p.y); return true;
     }); g.globalAlpha = 1;
     for (const l of w.loot) if (l.kind === 'item' && !l.want && Math.hypot(l.x - w.hero.x, l.z - w.hero.z) < 7) { const p = this.project(l.x, 0.95, l.z); g.font = "700 12px 'Pretendard',sans-serif"; const s = GRADES[l.g].n; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(s, p.x, p.y); g.fillStyle = GRADES[l.g].c; g.fillText(s, p.x, p.y); }
-    if (!w.run) { if (this.labels) for (const s of this.spots) { const p = this.project(s.x, s.id === 'gate' ? 4.6 : s.id === 'shop' ? 3 : 2.3, s.z); g.font = `${near === s.id ? 17 : 15}px 'Jua','Jua Rest',sans-serif`; g.lineWidth = 4; g.strokeStyle = 'rgba(14,10,20,.9)'; g.strokeText(s.name, p.x, p.y); g.fillStyle = near === s.id ? '#ffd45e' : '#fff3dc'; g.fillText(s.name, p.x, p.y); } return; }
-    // 목표가 화면 밖이면 가장자리 화살표 (목표가 있는 방을 아직 못 봤으면 감춘다)
+    if (!w.run) { if (this.labels) for (const s of this.spots) { const p = this.project(s.x, s.id === 'gate' ? -0.6 : s.id === 'shop' ? 3 : 2.3, s.z); g.font = `${near === s.id ? 17 : 15}px 'Jua','Jua Rest',sans-serif`; g.lineWidth = 4; g.strokeStyle = 'rgba(14,10,20,.9)'; g.strokeText(s.name, p.x, p.y); g.fillStyle = near === s.id ? '#ffd45e' : '#fff3dc'; g.fillText(s.name, p.x, p.y); } return; }
+    // 둘레에 싸우는 적이 없으면 목표 쪽으로 발밑 화살표
+    this.calmT = w.done || w.mobs.some((m) => m.st !== 'idle' && Math.hypot(m.x - w.hero.x, m.z - w.hero.z) < 11) ? 0 : this.calmT + dt;
+    const way = this.calmT > 0.8 ? w.guide() : null;
+    if (way !== null) {
+      const sn = Math.sin(way), cs = Math.cos(way), at = (f: number, s: number) => this.project(w.hero.x + sn * f + cs * s, 0.05, w.hero.z + cs * f - sn * s); g.lineCap = 'round';
+      for (let i = 0; i < 2; i++) { const f = 1.5 + i * 0.5, a = at(f, 0.42), b = at(f + 0.42, 0), c = at(f, -0.42); g.globalAlpha = Math.min(1, (this.calmT - 0.8) * 3) * (0.45 + 0.5 * Math.max(0, Math.sin(this.t * 6 - i * 1.2))); for (const [lw, col] of [[8, 'rgba(20,10,8,.7)'], [4.5, '#ffd45e']] as [number, string][]) { g.lineWidth = lw; g.strokeStyle = col; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineTo(c.x, c.y); g.stroke(); } }
+      g.globalAlpha = 1;
+    }
     if (!this.mapOn || !this.map) return; this.reveal(w);
     const size = 86, x0 = this.W - size - 10, y0 = 58 + this.sat, f = w.floor, z = 1.55; g.save(); g.beginPath(); g.roundRect(x0, y0, size, size, 10); g.fillStyle = 'rgba(12,8,14,.62)'; g.fill(); g.clip(); g.imageSmoothingEnabled = false;
     g.translate(x0 + size / 2 - w.hero.x * z, y0 + size / 2 - w.hero.z * z); g.drawImage(this.map, 0, 0, f.w * z, f.h * z);

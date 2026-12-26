@@ -123,13 +123,28 @@ function swirl(): T.CanvasTexture {
   for (let i = 0; i < 7; i++) { g.strokeStyle = i % 2 ? 'rgba(255,240,180,.5)' : 'rgba(60,8,8,.35)'; for (let k = 0; k < 26; k++) { const q = (r: number) => i * 0.898 + r * 0.032, r0 = 14 + k * 4.2, r1 = r0 + 4.8; g.lineWidth = 3 + 9 * Math.sin((k / 26) * Math.PI); g.beginPath(); g.moveTo(Math.cos(q(r0)) * r0, Math.sin(q(r0)) * r0); g.lineTo(Math.cos(q(r1)) * r1, Math.sin(q(r1)) * r1); g.stroke(); } }
   swirlT = new T.CanvasTexture(c); swirlT.colorSpace = T.SRGBColorSpace; return swirlT;
 }
+/** 거점 장식: 가운데 원소 문양, 화로 둘, 무기 걸이, 짐 */
+export function townDecor(cx: number, cz: number): T.Group {
+  const g = new T.Group(), add = (b: Bit[], x: number, z: number) => { const m = mesh(b); m.position.set(cx + x, 0, cz + z); m.castShadow = true; g.add(m); };
+  const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const q = c.getContext('2d')!; q.translate(N / 2, N / 2); q.lineCap = 'round';
+  const ring = (r: number, w: number, s: string) => { q.lineWidth = w; q.strokeStyle = s; q.beginPath(); q.arc(0, 0, r, 0, 7); q.stroke(); };
+  q.fillStyle = 'rgba(38,24,44,.62)'; q.beginPath(); q.arc(0, 0, 236, 0, 7); q.fill(); ring(236, 9, '#c9964a'); ring(214, 3, 'rgba(255,214,140,.6)'); ring(96, 6, '#c9964a');
+  for (let i = 0; i < 24; i++) { const a = i * 0.2618; q.strokeStyle = 'rgba(255,214,140,.55)'; q.lineWidth = 3; q.beginPath(); q.moveTo(Math.cos(a) * 214, Math.sin(a) * 214); q.lineTo(Math.cos(a) * (i % 6 ? 204 : 190), Math.sin(a) * (i % 6 ? 204 : 190)); q.stroke(); }
+  ['#ff7a3a', '#4fb4ff', '#6fe0a8', '#e0a84a'].forEach((col, i) => { q.save(); q.rotate(i * 1.5708); q.translate(0, -154); q.fillStyle = col; q.globalAlpha = 0.9; q.beginPath(); q.moveTo(0, -42); q.quadraticCurveTo(34, 4, 0, 42); q.quadraticCurveTo(-34, 4, 0, -42); q.fill(); q.globalAlpha = 0.5; q.fillStyle = '#fff'; q.beginPath(); q.ellipse(0, 12, 7, 15, 0, 0, 7); q.fill(); q.restore(); });
+  q.fillStyle = '#d8a452'; for (let i = 0; i < 4; i++) { q.save(); q.rotate(i * 1.5708); q.beginPath(); q.moveTo(0, -84); q.lineTo(17, -17); q.lineTo(0, 0); q.lineTo(-17, -17); q.fill(); q.restore(); }
+  const tx = new T.CanvasTexture(c); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 4; const e = new T.Mesh(new T.PlaneGeometry(4.6, 4.6).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ map: tx, transparent: true, depthWrite: false })); e.position.set(cx, 0.015, cz); e.receiveShadow = true; g.add(e);
+  for (const k of [-1, 1]) add([{ g: G.rod(6, 0.7), c: '#4c4860', p: [0, 0.4, 0], s: [0.44, 0.8, 0.44] }, { g: G.rod(8, 1.5), c: '#6a5a4c', p: [0, 0.9, 0], s: [0.5, 0.3, 0.5] }, { g: G.drop(), c: '#ff7a1f', p: [0, 1.28, 0], s: [0.46, 0.8, 0.46], e: 1 }, { g: G.drop(), c: '#ffe08a', p: [0, 1.18, 0.08], s: [0.24, 0.46, 0.24], e: 1 }], 2.45 * k, -5.2);
+  add([...[-0.5, 0.5].map((x) => ({ g: box, c: '#5a3c26', p: [x, 0.5, 0], s: [0.12, 1, 0.12] }) as Bit), { g: box, c: '#7a5233', p: [0, 0.8, 0], s: [1.2, 0.1, 0.14] }, ...[-0.28, 0.04, 0.34].flatMap((x, i) => [{ g: box, c: '#cfd6e4', p: [x, 0.62, 0.12], r: [-0.12, 0, 0], s: [0.1, 0.8, 0.04] }, { g: box, c: ['#ffb13a', '#c8443a', '#5aa9ff'][i], p: [x, 1.02, 0.08], s: [0.26, 0.07, 0.08] }] as Bit[])], -2.6, 5);
+  add([{ g: box, c: '#8a5a30', p: [0, 0.32, 0], r: [0, 0.2, 0], s: [0.64, 0.64, 0.64] }, { g: box, c: '#a06a38', p: [0.06, 0.86, 0], r: [0, -0.3, 0], s: [0.46, 0.46, 0.46] }, { g: G.rod(8), c: '#7a4a2a', p: [-0.7, 0.36, 0.1], s: [0.54, 0.72, 0.54] }, { g: G.ring(0.05), c: '#c9a04a', p: [-0.7, 0.36, 0.1], r: [1.57, 0, 0], s: [0.57, 0.57, 1] }], 3, 5);
+  return g;
+}
 export type NpcId = 'smith' | 'shop' | 'stash' | 'gate' | 'bounty' | 'skill';
 export function npc(id: NpcId): T.Group {
   const g = new T.Group(), add = (b: Bit[], at: [number, number, number] = [0, 0, 0]) => { const m = mesh(b); m.position.set(...at); m.castShadow = true; g.add(m); };
   if (id === 'smith') {
     add(person('#7a3b26', '#3a2a24', '#5b4636', [{ g: box, c: '#8a6a52', p: [0, 0.94, 0.26], s: [0.4, 0.2, 0.12] }, { g: G.rod(5), c: '#6b4a2c', p: [0.46, 0.75, 0.3], r: [0.5, 0, 0], s: [0.09, 0.6, 0.09] }, { g: box, c: '#9aa3b4', p: [0.46, 1.04, 0.44], s: [0.2, 0.2, 0.4] }]));
     add([{ g: box, c: '#4a4d5c', p: [0, 0.42, 0], s: [1, 0.24, 0.46] }, { g: box, c: '#373a48', p: [0, 0.17, 0], s: [0.5, 0.34, 0.36] }, { g: G.cone(4), c: '#4a4d5c', p: [0.66, 0.44, 0], r: [0, 0, -1.57], s: [0.2, 0.4, 0.4] }], [0, 0, 0.95]);
-    add([{ g: box, c: '#5a4a48', p: [0, 0.6, 0], s: [1.5, 1.2, 1] }, { g: box, c: '#ff7a1f', p: [0, 0.45, 0.5], s: [0.8, 0.5, 0.06], e: 1 }, { g: box, c: '#463a3a', p: [0, 1.6, -0.1], s: [0.7, 0.9, 0.6] }], [-1.5, 0, -0.3]);
+    add([{ g: box, c: '#5a4a48', p: [0, 0.6, 0], s: [1.5, 1.2, 1] }, { g: box, c: '#ff7a1f', p: [0, 0.45, 0.5], s: [0.8, 0.5, 0.06], e: 1 }, { g: box, c: '#463a3a', p: [0, 1.6, -0.1], s: [0.7, 0.9, 0.6] }], [-0.75, 0, -1.35]);
   } else if (id === 'shop') {
     add(person('#3f6b52', '#d8b04a', '#8a4a2c'));
     add([{ g: box, c: '#7a5233', p: [0, 0.4, 0], s: [2.2, 0.8, 0.6] }, ...[-0.7, 0, 0.7].map((x, i) => ({ g: i === 1 ? G.gem() : G.ball(0), c: ['#ff5a5a', '#ffd45e', '#5aa9ff'][i], p: [x, 0.98, 0.02], s: 0.3, e: 0.5 }) as Bit)], [0, 0, 0.85]);

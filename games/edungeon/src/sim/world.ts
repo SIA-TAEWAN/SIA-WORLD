@@ -28,6 +28,7 @@ export interface Mob {
   id: number; role: Role; trait: number; x: number; z: number; r: number; dir: number; hp: number; max: number; atk: number; speed: number; scale: number;
   st: 'idle' | 'move' | 'wind' | 'rest' | 'fuse' | 'stun'; t: number; kx: number; kz: number; flash: number; walk: number;
   /** 원소 상태가 남은 시간 · 다음 지속 피해까지 */ stat: number; tick: number; dead: boolean; pulse: number; room: number; summoned: boolean; cd: number;
+  /** 보스: 지금 하는 큰 공격과 그 준비 시간 (몸짓을 고르는 데 쓴다) */ mv?: BossMove | null; mvLen?: number;
 }
 export interface Shot { x: number; z: number; vx: number; vz: number; r: number; life: number; dmg: number; mine: boolean; hit: Set<number> | null }
 export interface Zone { x: number; z: number; r: number; t: number; every: number; next: number; dmg: number; pull: boolean; follow: boolean; kind: 'skill' | 'trail' }
@@ -57,7 +58,7 @@ export class World {
   events: Ev[] = [];
   /** 싸운 시간(초). 멈춤은 세지 않는다 */ time = 0; stop = 0; pots: number; potCd = 0; done: 'won' | 'lost' | null = null; endT = 0;
   kills: number[] = []; picks: number[] = []; gold = 0; boss: Mob | null = null; bossSeen = false; phase = 0; moveI = 0; weak = 0; callN = 0;
-  private flow: Int16Array; private flowT = 0; private rnd: () => number; private lv: number; private byCell = new Map<number, Mob[]>(); private autoPick: number; private stepAcc = 0; private drink = 0;
+  private flow: Int16Array; private way: Int16Array | null = null; private flowT = 0; private rnd: () => number; private lv: number; private byCell = new Map<number, Mob[]>(); private autoPick: number; private stepAcc = 0; private drink = 0;
 
   constructor(o: Setup) {
     this.run = o.run; this.floor = o.town ?? floorOf(o.run!); this.rnd = o.rnd ?? Math.random; this.autoPick = o.autoPick ?? 0;
@@ -111,6 +112,18 @@ export class World {
     for (const n of [c - 1, c + 1, c - w, c + w, c - w - 1, c - w + 1, c + w - 1, c + w + 1]) if (this.flow[n] >= 0 && this.flow[n] < bd) { bd = this.flow[n]; best = n; }
     const tx = (best % w) + 0.5 - m.x, tz = ((best / w) | 0) + 0.5 - m.z, l = hyp(tx, tz) || 1;
     return [tx / l, tz / l];
+  }
+
+  /** 길 안내: 목표(정예 · 보스)까지 가는 길에서 지금 갈 방향. 가까우면 null */
+  guide(): number | null {
+    const g = this.mobs.find((m) => m.id === goalOf(this.floor) && !m.summoned), { w, h, cells } = this.floor, me = this.hero; if (!g || !this.run) return null;
+    if (!this.way) {
+      const f = (this.way = new Int16Array(w * h).fill(-1)), s = (g.z | 0) * w + (g.x | 0), q = [s]; f[s] = 0;
+      for (let i = 0; i < q.length; i++) for (const n of [q[i] - 1, q[i] + 1, q[i] - w, q[i] + w]) if (n >= 0 && n < w * h && cells[n] === 1 && f[n] < 0) { f[n] = f[q[i]] + 1; q.push(n); }
+    }
+    let c = (me.z | 0) * w + (me.x | 0); if (this.way[c] < 9) return null;
+    for (let i = 0; i < 6; i++) { let b = c; for (const n of [c - 1, c + 1, c - w, c + w]) if (this.way[n] >= 0 && this.way[n] < this.way[b]) b = n; c = b; }
+    return Math.atan2((c % w) + 0.5 - me.x, ((c / w) | 0) + 0.5 - me.z);
   }
 
   // ── 한 걸음 ──
@@ -423,7 +436,7 @@ export class World {
   }
   private stepBoss(b: Mob, d: number): void {
     const h = this.hero, R = REGIONS[this.run!.region];
-    if (!this.phase && b.hp < b.max / 2) { this.phase = 1; this.moveI = 0; b.st = 'rest'; b.t = 1.1; this.weak = 0; this.tells = []; this.events.push({ t: 'phase' }, { t: 'shake', v: 0.4 }); return; }
+    if (!this.phase && b.hp < b.max / 2) { this.phase = 1; this.moveI = 0; b.mv = null; b.st = 'rest'; b.t = 1.1; this.weak = 0; this.tells = []; this.events.push({ t: 'phase' }, { t: 'shake', v: 0.4 }); return; }
     this.weak = Math.max(0, this.weak - DT);
     if (b.t > 0) { b.t -= DT; if (b.t <= 0 && b.st === 'wind') { b.st = 'rest'; b.t = 2; this.weak = 2; } else if (b.t <= 0) { b.st = 'move'; b.cd = this.phase ? 1.1 : 1.8; } return; }
     const [ax, az] = this.toward(b); b.dir = Math.atan2(ax, az);
@@ -445,6 +458,7 @@ export class World {
       case 'rain': for (let i = 0; i < 7; i++) { const a = this.rnd() * 6.28, q = i ? 1.5 + this.rnd() * 5 : 0; tell({ x: h.x + Math.sin(a) * q, z: h.z + Math.cos(a) * q, r: 1.9, t: 1 + i * 0.14, max: 1 + i * 0.14, dmg: dmg * 0.75 }); } b.t = 1.9; break;
       case 'call': for (let i = 0; i < 5; i++) { if (this.mobs.length > 14) break; const a = (i / 5) * 6.28, x = b.x + Math.sin(a) * 3, z = b.z + Math.cos(a) * 3; if (!this.free(x, z, 0.5)) continue; const m = this.mob(100_000 + this.callN++, 'rush', 0, x, z, -1, true); m.st = 'move'; this.mobs.push(m); this.events.push({ t: 'boom', x, z, r: 0.8, elem: this.foe }); } b.t = 0.8; break;
     }
+    b.mv = mv; b.mvLen = b.t;
   }
   private inTell(t: Tell, x: number, z: number, r: number): boolean {
     const dx = x - t.x, dz = z - t.z, d = hyp(dx, dz), a = Math.atan2(dx, dz) - t.dir;

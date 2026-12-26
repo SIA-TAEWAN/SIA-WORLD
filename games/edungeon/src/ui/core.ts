@@ -10,6 +10,11 @@ const url = (g: Record<string, unknown>) => Object.fromEntries(Object.entries(g)
 const SK = url(import.meta.glob('../../../idle/public/art/skills/*.webp', { eager: true, query: '?url', import: 'default' }));
 const IC = url(import.meta.glob('../../../idle/public/art/icons/{el_*,skill,settings,quest,rank,lock,happycoin,exp,guild}.webp', { eager: true, query: '?url', import: 'default' }));
 const IT = url(import.meta.glob('../../../idle/public/art/items/{armor,coin,gloves,helmet,ring,shoes,weapon,box_epic,scroll}.webp', { eager: true, query: '?url', import: 'default' }));
+const PICS = url(import.meta.glob('../art/pic-*.webp', { eager: true, query: '?url', import: 'default' }));
+/** 게임 모델로 찍은 그림 (scripts/portraits.mjs): hero-<원소> · boss-<지역> · smith · shop · stash · bounty · gate */
+export const pic = (id: string): string => `<img alt="" src="${PICS['pic-' + id]}" />`;
+/** 창 위의 그림 띠 */
+export const banner = (id: string, text: string, c = '#ff9a3a'): string => `<div class="ban" style="--bc:${c}"><div class="grow">${text}</div>${pic(id)}</div>`;
 export const skillImg = (id: string): string => SK[id] ?? SK.basic;
 export const icon = (id: string): string => `<img alt="" src="${IC[id] ?? IT[id]}" />`;
 export const el = (e: Elem): string => icon('el_' + e);
@@ -17,6 +22,12 @@ export const el = (e: Elem): string => icon('el_' + e);
 const svg = (b: string) => `<svg viewBox="0 0 48 48" aria-hidden="true">${b}</svg>`;
 const DRAW: Record<string, string> = {
   off: svg('<path d="M24 4 41 10v13c0 11-8 17-17 21C15 40 7 34 7 23V10z" fill="#c9793a" stroke="#4a2614" stroke-width="3" stroke-linejoin="round"/><path d="M24 9 36 13v10c0 8-5 12-12 16z" fill="#f0b05a"/><path d="M24 15l3.500 6 6.500 1-5 5 1.200 7L24 31l-6.200 3 1.200-7-5-5 6.500-1z" fill="#fff0c4" stroke="#7a4218" stroke-width="1.500"/>'),
+  kill: svg('<path d="M24 5c11 0 18 7 18 17 0 6-3 9-6 11v7H12v-7c-3-2-6-5-6-11C6 12 13 5 24 5z" fill="#fff3dc" stroke="#4a2614" stroke-width="3" stroke-linejoin="round"/><circle cx="16.500" cy="23" r="4.800" fill="#e0452e"/><circle cx="31.500" cy="23" r="4.800" fill="#e0452e"/><path d="m24 27 3 5h-6zM19 35v5M24 35v5M29 35v5" fill="#4a2614" stroke="#4a2614" stroke-width="2"/>'),
+  elite: svg('<path d="M5 14l10 8 9-15 9 15 10-8-4 25H9z" fill="#ffc84a" stroke="#6b3a10" stroke-width="3" stroke-linejoin="round"/><path d="M10 34h28" stroke="#6b3a10" stroke-width="2.500"/><path d="m24 20 5 6-5 7-5-7z" fill="#ff5a4a" stroke="#6b1a10" stroke-width="2" stroke-linejoin="round"/>'),
+  floor: svg('<path d="M4 42V32h10v-8h10v-8h10V8h10v34z" fill="#8f86a8" stroke="#2c2438" stroke-width="3" stroke-linejoin="round"/><path d="M6 33h8M16 25h8M26 17h8M36 10h6" stroke="#d8d0ea" stroke-width="3"/><path d="M12 6v12m-5-5 5 6 5-6" fill="none" stroke="#ffc84a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'),
+  boss: svg('<path d="M8 6c1 8 4 11 9 12h14c5-1 8-4 9-12 5 8 4 17-3 21l-3 12-10 5-10-5-3-12C4 23 3 14 8 6z" fill="#b5422e" stroke="#431410" stroke-width="3" stroke-linejoin="round"/><path d="m13 25 8 4-6 3zM35 25l-8 4 6 3z" fill="#ffe07a"/><path d="M18 37h12l-2 4-2-3-2 3-2-3-2 3z" fill="#fff3dc"/>'),
+  pure: svg('<path d="M18 4h12v5l-2 2v8l10 16c2 5-1 9-6 9H16c-5 0-8-4-6-9l10-16v-8l-2-2z" fill="#ffe9d6" stroke="#4a1a1a" stroke-width="3" stroke-linejoin="round"/><path d="M16 29h16l5 8c1 3 0 5-4 5H15c-4 0-5-2-4-5z" fill="#ff4a5a"/><path d="M7 7l34 34" stroke="#2a1014" stroke-width="8" stroke-linecap="round"/><path d="M7 7l34 34" stroke="#ffc84a" stroke-width="4" stroke-linecap="round"/>'),
+  fast: svg('<path d="M20 3h8v6h-8z" fill="#c9793a" stroke="#4a2614" stroke-width="3"/><circle cx="24" cy="27" r="17" fill="#fff3dc" stroke="#4a2614" stroke-width="3"/><path d="M24 27V14a13 13 0 0 1 12 9z" fill="#ff8a3a"/><path d="M24 16v11l7 5" fill="none" stroke="#4a2614" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"/>'),
   belt: svg('<path d="M3 20c9-5 33-5 42 0v11c-9 5-33 5-42 0z" fill="#8a4f2c" stroke="#40210f" stroke-width="3" stroke-linejoin="round"/><path d="M5 22c9-4 29-4 38 0" fill="none" stroke="#c98350" stroke-width="2"/><rect x="15" y="14" width="18" height="21" rx="4" fill="#ffc84a" stroke="#6b3a10" stroke-width="3"/><rect x="20" y="20" width="8" height="9" rx="2" fill="#d8483a" stroke="#6b3a10" stroke-width="2"/>'),
   neck: svg('<path d="M9 6c0 17 6 24 15 24S39 23 39 6" fill="none" stroke="#6b3a10" stroke-width="6"/><path d="M9 6c0 17 6 24 15 24S39 23 39 6" fill="none" stroke="#ffc84a" stroke-width="3"/><path d="m24 25 8 8-8 11-8-11z" fill="#5ab4ff" stroke="#1d3f7a" stroke-width="3" stroke-linejoin="round"/><path d="m24 28 4 5-4 3-4-3z" fill="#d9f1ff"/>'),
   dust: svg('<path d="m24 4 11 14-11 26L13 18z" fill="#ff9a4a" stroke="#6b2a10" stroke-width="3" stroke-linejoin="round"/><path d="m24 8 6 10-6 5-6-5z" fill="#ffe2a8"/><path d="m8 26 5 5-4 10-6-9zm32 0 6 6-6 9-4-10z" fill="#ffc278" stroke="#6b2a10" stroke-width="2.500" stroke-linejoin="round"/>'),

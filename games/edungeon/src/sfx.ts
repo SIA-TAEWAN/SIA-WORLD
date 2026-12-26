@@ -14,7 +14,7 @@ export function initSfx(s: SoundModule | null): void {
   addEventListener('pointerdown', () => { on = true; }, { once: true, capture: true });
   addEventListener('keydown', () => { on = true; }, { once: true, capture: true });
 }
-export function bgm(s: 'main' | 'boss'): void { scene = s; sound?.playBgm('edungeon', scene); }
+export function bgm(s: 'main' | 'boss'): void { scene = s; sound?.playBgm(__OWN_BGM__ ? 'edungeon' : 'dungeon', scene); }
 export function sfx(name: string, rate = 1): void {
   const url = URLS[name], now = performance.now();
   if (!url || !on || document.hidden || sound?.isMuted() || now - (last.get(name) ?? -1e9) < (GAP[name] ?? 50)) return;

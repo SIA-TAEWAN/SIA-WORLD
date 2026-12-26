@@ -10,7 +10,7 @@ import { saveSet, set } from '../settings';
 import { bgm, sfx } from '../sfx';
 import { Bot } from '../sim/bot.ts';
 import { DT, World, type Ev, type Input } from '../sim/world.ts';
-import { $, G, act, ask, draw, el, gain, icon, itemCell, mmss, num, on, sheet, sheetOpen, shut, skillImg, toast, unpop } from './core';
+import { $, G, act, ask, draw, gain, gemPic, icon, itemCell, mmss, num, on, pic, sheet, sheetOpen, shut, skillImg, toast, unpop } from './core';
 import { bag, best, bounties, detail, gate, settings, shop, skills, smith, stash } from './panels';
 
 let view: View, w: World, scene: 'title' | 'town' | 'fight' | 'result' = 'title', paused = false, saving = false, near: NpcId | null = null, last = 0, acc = 0, hudKey = '', callT = 0;
@@ -21,12 +21,12 @@ const auto = opt('auto') === '1', speed = Math.max(1, Math.min(12, Number(opt('s
 const josa = (n: string): string => n + ((n.charCodeAt(n.length - 1) - 0xac00) % 28 ? '이' : '가');
 
 // ── 거점 지도 ──
-const SPOTS: TownSpot[] = [{ id: 'gate', x: 9.5, z: 4, name: '심연 입구' }, { id: 'smith', x: 6.6, z: 8.6, name: '대장장이' }, { id: 'shop', x: 12.6, z: 8.6, name: '상인' }, { id: 'stash', x: 6.4, z: 13.4, name: '보관함' }, { id: 'bounty', x: 12.6, z: 13.4, name: '의뢰 게시판' }, { id: 'skill', x: 9.5, z: 16, name: '원소 제단' }];
+const SPOTS: TownSpot[] = [{ id: 'gate', x: 9.5, z: 4, name: '심연 입구' }, { id: 'smith', x: 7.1, z: 8.6, name: '대장장이' }, { id: 'shop', x: 12.2, z: 8.6, name: '상인' }, { id: 'stash', x: 6.8, z: 13.4, name: '보관함' }, { id: 'bounty', x: 12.3, z: 13.4, name: '의뢰 게시판' }, { id: 'skill', x: 9.5, z: 16, name: '원소 제단' }];
 function townFloor(): Floor {
   const W = 19, H = 24, cells = new Uint8Array(W * H); for (let z = 3; z < 20; z++) for (let x = 3; x < 16; x++) { const cx = Math.min(x - 3, 15 - x), cz = Math.min(z - 3, 19 - z); if (cx + cz > 1) cells[z * W + x] = 1; }
   // 물건이 선 자리는 지나갈 수 없다
   const block = (x0: number, z0: number, x1: number, z1: number) => { for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) cells[z * W + x] = 2; };
-  block(8, 3, 10, 4); block(4, 7, 6, 9); block(11, 8, 13, 9); block(6, 13, 6, 13); block(12, 13, 13, 13); block(9, 15, 9, 16);
+  block(8, 3, 10, 4); block(5, 7, 7, 9); block(11, 8, 13, 9); block(6, 13, 6, 13); block(11, 13, 12, 13); block(9, 15, 9, 16);
   return { w: W, h: H, cells, rooms: [], mobs: [], start: { x: 9.5, z: 11 }, boss: false };
 }
 const OPEN: Record<NpcId, () => void> = { gate: () => gate(go), smith, shop, stash, bounty: bounties, skill: skills };
@@ -53,8 +53,8 @@ function drawTop(): void {
   const st = G.st, cap = st.lv >= levelCap(st);
   if (scene === 'title') { $('#top').innerHTML = ''; return; }
   $('#top').innerHTML = scene === 'town'
-    ? `<div><span class="face">${el(st.knight)}<b>${st.lv}</b></span><div class="bars"><div style="text-shadow:0 1px 3px #000">${KNIGHTS[st.knight].name} <span class="goldc">${num(statsOf(st).power)}</span></div><div class="bar xp" role="img" aria-label="경험치"><i style="transform:scaleX(${cap ? 1 : st.xp / xpNeed(st.lv)})"></i></div></div><span class="grow"></span><span class="chip">${icon('coin')}${num(st.gold)}</span><span class="chip">${draw('dust')}${num(st.dust)}</span></div>`
-    : `<div><span class="face">${el(st.knight)}<b>${st.lv}</b></span><div class="bars"><div class="bar" id="hpBar"><i></i><span></span></div><div class="bar mp" id="mpBar"><i></i></div></div><span class="grow"></span><span class="chip" id="where"></span><button class="round" id="pauseBtn" type="button" aria-label="멈춤"><svg viewBox="0 0 24 24"><path d="M7 4v16M17 4v16" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg></button></div>`;
+    ? `<div><span class="face">${pic('hero-' + st.knight)}<b>${st.lv}</b></span><div class="bars"><div style="text-shadow:0 1px 3px #000">${KNIGHTS[st.knight].name} <span class="goldc">${num(statsOf(st).power)}</span></div><div class="bar xp" role="img" aria-label="경험치"><i style="transform:scaleX(${cap ? 1 : st.xp / xpNeed(st.lv)})"></i></div></div><span class="grow"></span><span class="chip">${icon('coin')}${num(st.gold)}</span><span class="chip">${draw('dust')}${num(st.dust)}</span></div>`
+    : `<div><span class="face">${pic('hero-' + st.knight)}<b>${st.lv}</b></span><div class="bars"><div class="bar" id="hpBar"><i></i><span></span></div><div class="bar mp" id="mpBar"><i></i></div></div><span class="grow"></span><span class="chip" id="where"></span><button class="round" id="pauseBtn" type="button" aria-label="멈춤"><svg viewBox="0 0 24 24"><path d="M7 4v16M17 4v16" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg></button></div>`;
   if (scene === 'town') {
     const dots: Record<string, boolean> = { bag: st.bag.some((x) => gain(x).d > 0), skills: skillPoints(st, st.knight) > 0, bounty: st.bounty.ids.some((_, i) => !st.bounty.got[i] && st.bounty.n[i] >= BOUNTIES[st.bounty.ids[i]].goal) };
     $('#nav').innerHTML = NAV.map(([k, ic, n]) => `<button type="button" data-n="${k}">${ic()}${n}${dots[k] ? '<i class="dot"></i>' : ''}</button>`).join(''); on($('#nav'), '[data-n]', (e) => NAV.find((x) => x[0] === e.dataset.n)![3]());
@@ -103,12 +103,12 @@ function result(r: Reward, won: boolean, left: boolean, ms: number, kills: numbe
   scene = 'result'; paused = false; $('#tip').classList.add('hidden'); const run = w.run!, st = G.st, boss = run.floor === K.floors && run.mode === 'story'; sfx(won ? 'victory' : 'defeat'); bgm('main');
   const show = () => {
     const items = r.items.filter((x) => G.st.bag.some((y) => y.id === x.id) || G.st.stash.some((y) => y.id === x.id)), next = run.mode === 'abyss' ? run.floor + 1 : run.floor < K.floors ? run.floor + 1 : 0;
-    const p = sheet('result', '', `<div class="res" style="padding-top:3vh"><h2>${won ? (run.mode === 'abyss' ? `심연 ${run.floor}층 돌파` : `${run.floor}층 클리어`) : left ? '귀환' : '쓰러졌다'}</h2>
+    const p = sheet('result', '', `<div class="res"><div class="who ${won ? '' : 'lost'}">${pic('hero-' + st.knight)}</div><h2>${won ? (run.mode === 'abyss' ? `심연 ${run.floor}층 돌파` : `${run.floor}층 클리어`) : left ? '귀환' : '쓰러졌다'}</h2>
       ${r.record ? '<p class="c goldc">새 기록!</p>' : ''}${won && boss && r.first ? `<p class="t c dim">${REGIONS[run.region].outro}</p>` : ''}
       <div class="nums"><div><b>${mmss(ms)}</b><span class="dim">시간</span></div><div><b>${num(kills)}</b><span class="dim">처치</span></div><div><b>+${num(r.gold)}</b><span class="dim">골드</span></div></div>
       <div class="card"><div class="opt"><span>${r.lvTo > r.lvFrom ? `<span class="goldc">레벨 ${r.lvFrom} → ${r.lvTo}</span>` : `레벨 ${G.st.lv}`}</span><span class="dim">경험치 +${num(r.xp)}</span></div><div class="bar xp"><i style="transform:scaleX(${st.lv >= levelCap(st) ? 1 : st.xp / xpNeed(st.lv)})"></i></div>${r.lvTo > r.lvFrom ? `<div class="t c good" style="margin-top:8px">스킬 포인트 +${r.lvTo - r.lvFrom}</div>` : ''}</div>
       ${r.unlocked.length ? `<div class="card c">${r.unlocked.map((x) => `<div class="goldc">${x} 열림!</div>`).join('')}</div>` : ''}
-      <div class="card"><div class="opt"><span>얻은 장비 ${r.items.length}</span>${r.melted ? `<span class="dim">가방이 차서 ${r.melted}개 분해</span>` : ''}</div>${items.length ? `<div class="grid">${items.map((x) => itemCell(x, { id: `data-i="${x.id}"`, up: true })).join('')}</div>` : `<div class="c dim">${r.items.length ? '모두 정리했어요' : '없음'}</div>`}${r.gems.length ? `<div class="t c" style="margin-top:8px">보석 ${r.gems.length}개</div>` : ''}</div>
+      <div class="card"><div class="opt"><span>얻은 장비 ${r.items.length}</span>${r.melted ? `<span class="dim">가방이 차서 ${r.melted}개 분해</span>` : ''}</div>${items.length ? `<div class="grid">${items.map((x) => itemCell(x, { id: `data-i="${x.id}"`, up: true })).join('')}</div>` : `<div class="c dim">${r.items.length ? '모두 정리했어요' : '없음'}</div>`}${r.gems.length ? `<div class="gems" role="img" aria-label="보석 ${r.gems.length}개">${r.gems.slice(0, 8).map((k) => gemPic(String(k))).join('')}</div>` : ''}</div>
       ${G.paid ? `<p class="c goldc">해피코인 +${G.paid}</p>` : ''}</div>`,
     `<button class="btn" type="button" data-t>거점으로</button>${items.some((x) => gain(x).d > 0) ? '<button class="btn" type="button" data-b>좋은 장비 끼우기</button>' : ''}<button class="btn gold" type="button" data-n>${won && next ? '다음 층' : won ? '심연 입구' : '다시 도전'}</button>`);
     on(p, '[data-t]', () => { shut(); town(); }); on(p, '[data-i]', (e) => detail(Number(e.dataset.i), show)); on(p, '[data-b]', () => void best().then(show));

@@ -12,5 +12,7 @@
 | 보조 무기 · 허리띠 · 목걸이 · 조각 · 가방 · 보석 | `src/ui/core.ts` 의 SVG |
 | 글꼴 | 주아 `games/hsummon/src/fonts`, Pretendard `games/idle/public/fonts` |
 | 효과음 | 목록은 `src/sfx.ts` (다른 게임의 파일을 빌드할 때 가져옴) |
-| 배경음 | `shared/audio/bgm/edungeon/main.mp3` · `boss.mp3` (아직 없음, 없으면 조용하다) |
+| 배경음 | `shared/audio/bgm/edungeon/main.mp3` · `boss.mp3` (아직 없음. 없는 동안은 시아던전 곡을 튼다: `vite.config.ts` 의 `__OWN_BGM__`) |
+| 창 그림 `src/art/pic-*.webp` 13장 (기사 얼굴 · 보스 · 거점 사람과 물건 · 심연 입구) | 이 게임의 3D 모델을 찍은 것 (`scripts/portraits.mjs`, 모델을 바꾸면 다시 돌린다) |
+| 의뢰 아이콘 6개 | 코드로 그린 SVG (`src/ui/core.ts` `DRAW`) |
 | 로비 카드 `shared/images/card-edungeon.png` | 이 게임의 보스전 화면 (640×400) |
