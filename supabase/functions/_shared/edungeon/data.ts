@@ -146,7 +146,7 @@ export const KNIGHTS: Record<Elem, Knight> = {
     { id: 'gaia_wrath', n: '대지의 분노', d: '땅을 갈라 주변 전체를 기절시킨다', shape: 'nova', cd: 20, mp: 40, m: 5, r: 5.8, stun: 1.8, br: [
       { n: '갈라진 대지', d: '피해 +30%', m: 1.3 }, { n: '잦은 분노', d: '재사용 시간 −25%', cd: 0.75 }] },
   ] },
-  lightning: { elem: 'lightning', name: '번개 궁수', role: '멀리서 연사', atk: 1, hp: 0.82, aspd: 1.1, speed: 5.5, status: { n: '감전', sec: 3 }, skills: [
+  lightning: { elem: 'lightning', name: '번개 궁수', role: '멀리서 연사', atk: 1.12, hp: 0.82, aspd: 1.1, speed: 5.5, status: { n: '감전', sec: 3 }, skills: [
     { id: 'bolt_shot', n: '번개 화살', d: '멀리 화살을 쏜다. 세 번째는 더 세게 쏜다', shape: 'bow', cd: 0, mp: 0, m: 1, r: 8, br: [
       { n: '긴 시위', d: '사거리 +25%', r: 1.25 }, { n: '벼린 화살촉', d: '피해 +15%', m: 1.15 }] },
     { id: 'volt_roll', n: '번개 구르기', d: '구르면서 번개 화살을 부채꼴로 쏜다', shape: 'roll', cd: 5, mp: 15, m: 0.8, r: 0.7, dur: 3.6, hits: 5, br: [

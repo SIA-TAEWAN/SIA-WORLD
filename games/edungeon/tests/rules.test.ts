@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { BOUNTIES, DIFFS, ELEMS, GRADES, K, KNIGHTS, OPTS, REGIONS, SLOTS } from '../../../supabase/functions/_shared/edungeon/data.ts';
-import { KINDS, SETS, UNIQUE, armOf, setKind } from '../../../supabase/functions/_shared/edungeon/gear.ts';
+import { KINDS, SETS, UNIQUE, FAM_SLOTS, MASTERY, armOf, setKind } from '../../../supabase/functions/_shared/edungeon/gear.ts';
 import { NODES, TREE } from '../../../supabase/functions/_shared/edungeon/tree.ts';
 import { hasArt } from '../src/ui/gearart.ts';
 import { genFloor, goalOf } from '../../../supabase/functions/_shared/edungeon/floor.ts';
 import { Rng } from '../../../supabase/functions/_shared/edungeon/rng.ts';
-import { canWear, cleanState, dayOf, enhanceCost, floorOf, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState } from '../../../supabase/functions/_shared/edungeon/rules.ts';
+import { canWear, cleanState, dayOf, enhanceCost, fits, floorOf, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState } from '../../../supabase/functions/_shared/edungeon/rules.ts';
 
 const T0 = 1_800_000_000_000;
 function game(seed = 1) {
@@ -175,6 +175,15 @@ describe('장비의 종류와 세트', () => {
   });
   it('착용 레벨이 없다: 1레벨도 높은 레벨 장비를 낀다', () => { const g = game(), it = rollItem(g.st, new Rng(2), 90, { force: 4 }); it.s = 'weapon'; it.b = 0; g.st.bag = [it]; const a = statsOf(g.st).atk; g.act('equip', it.id); expect(g.st.eq.weapon.id).toBe(it.id); expect(statsOf(g.st).atk).toBeGreaterThan(a * 5); });
   it('종류가 없던 예전 장비도 읽는다', () => { const st = newState(T0, 1); delete st.eq.weapon.b; expect(itemName(st.eq.weapon)).toBe('장검'); expect(statsOf(st).atk).toBeGreaterThan(0); });
+});
+
+describe('방어구 숙련', () => {
+  const wear = (e: (typeof ELEMS)[number], fam: string, n = 5) => { const st = newState(T0, 1), r = new Rng(3); st.knight = e; st.eq = {}; for (const s of FAM_SLOTS.slice(0, n)) { const it = rollItem(st, r, 10, { force: 0 }); st.eq[s] = { ...it, s, b: KINDS[s].findIndex((k) => k.fam === fam) }; } return statsOf(st); };
+  it('칸마다 세 갈래가 다 있고, 다른 칸에는 없다', () => { for (const s of SLOTS) expect(new Set(KINDS[s.id].map((k) => k.fam)).size, s.id).toBe(FAM_SLOTS.includes(s.id) ? 3 : 1); });
+  it('맞는 갈래를 입은 수만큼 켜지고, 맞춰 입는 쪽이 늘 더 세다', () => {
+    for (const e of ELEMS) { const own = MASTERY[e].fam; expect(wear(e, own).mast).toBe(5); expect(wear(e, own, 3).mast).toBe(3); for (const f of ['heavy', 'light', 'cloth']) if (f !== own) { expect(wear(e, f).mast).toBe(0); expect(wear(e, own).power, `${e} ${f}`).toBeGreaterThan(wear(e, f).power * 1.1); } }
+  });
+  it('세트 조각은 모든 직업에 맞는다', () => { const st = newState(T0, 1), r = new Rng(4); for (const e of ELEMS) { st.knight = e; for (let i = 0; i < 30; i++) { const it = rollItem(st, r, 1, { set: true }); expect(fits(e, it)).toBe(FAM_SLOTS.includes(it.s)); } } });
 });
 
 describe('직업의 무기와 남녀', () => {

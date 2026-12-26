@@ -9,7 +9,7 @@ import {
   BASE, BOUNTIES, CORE, DIFFS, ELEMS, ELITE, GEM_MAX, GEM_OPT, GRADES, K, KNIGHTS, MOB, OPTS, OPT_IDS, REGIONS, SLOTS, WEAR,
   abyssLevel, curve, gemValue, monsterLevel, rankMul, type Core, type Elem, type Sex, type OptId, type SlotId,
 } from './data.ts';
-import { KINDS, PREFIX, SETS, SET_BOSS_PCT, SET_PCT, UNIQUE, armOf, setKind, uniqId, type UniqId } from './gear.ts';
+import { FAM_SLOTS, MASTERY, KINDS, PREFIX, SETS, SET_BOSS_PCT, SET_PCT, UNIQUE, armOf, setKind, uniqId, type UniqId } from './gear.ts';
 import { MOD_NODE, NODES, SKILL_NODE, STATS, STAT_PER_LV, STAT_PLAN, TREE, planOf, type KeyId } from './tree.ts';
 import { genFloor, goalOf, type Floor } from './floor.ts';
 import { Rng } from './rng.ts';
@@ -157,7 +157,7 @@ export function rollItem(st: EdState, r: Rng, lv: number, o: { min?: number; fin
   // 무기는 지금 직업 것. 직업이 여럿 열렸으면 가끔 다른 직업 것도
   let who = st.knight;
   if (s === 'weapon') { const l = ELEMS.filter((e) => st.first && knightOpen(st, e)); if (l.length > 1 && r.chance(15)) who = l[r.int(l.length)]; }
-  const b = k >= 0 ? setKind(k, s, who) : s === 'weapon' ? armOf(who, r.int(2)) : r.int(KINDS[s].length);
+  const b = k >= 0 ? setKind(k, s, who) : s === 'weapon' ? armOf(who, r.int(2)) : FAM_SLOTS.includes(s) && r.chance(40) ? KINDS[s].findIndex((x) => x.fam === MASTERY[st.knight].fam) : r.int(KINDS[s].length);
   const pool = [...OPT_IDS], opts: [OptId, number][] = [];
   // 전설은 넷 가운데 하나가 칸마다 정해진 고유 효과라 숫자 옵션은 셋
   for (let i = g === 4 ? 3 : GRADES[g].opts; i > 0; i--) {
@@ -166,6 +166,8 @@ export function rollItem(st: EdState, r: Rng, lv: number, o: { min?: number; fin
   }
   return { id: st.nid++, s, g, l: Math.max(1, Math.min(lv, 100)), o: opts, e: 0, j: Array(GRADES[g].sockets).fill(''), k, b, ...(g === 4 ? { u: r.int(2) } : {}) };
 }
+/** 직업의 숙련에 맞는 방어구인가 (세트 조각은 모두 맞는다) */
+export const fits = (e: Elem, it: Item): boolean => FAM_SLOTS.includes(it.s) && (!!pieceOf(it) || kindOf(it).fam === MASTERY[e].fam);
 /** 무기는 자기 직업 것만 */
 export const canWear = (st: EdState, it: Item): boolean => it.s !== 'weapon' || kindOf(it).who === st.knight;
 export const sexOf = (st: EdState, k: Elem = st.knight): Sex => st.look[k] ?? st.look[st.first ?? k] ?? 'm';
@@ -177,7 +179,7 @@ export const itemName = (it: Item): string => pieceOf(it) || (it.g === 4 ? UNIQU
 // ── 기사 능력치 ──
 export interface Stats {
   atk: number; hp: number; crit: number; cdmg: number; speed: number; aspd: number; status: number; cdr: number; skill: number; mana: number; gold: number; dr: number; /** 스킬 범위 +% */ area: number;
-  uniq: Partial<Record<UniqId, true>>; /** 세트마다 끼운 조각 수 */ sets: number[]; /** 든 무기 (KINDS.weapon 번호) */ arm: number; /** 찍은 비기 */ key: KeyId | null; power: number;
+  uniq: Partial<Record<UniqId, true>>; /** 세트마다 끼운 조각 수 */ sets: number[]; /** 든 무기 (KINDS.weapon 번호) */ arm: number; /** 숙련에 맞는 방어구 수 */ mast: number; /** 찍은 비기 */ key: KeyId | null; power: number;
 }
 /** eq 를 넘기면 그 장비로 (비교 창) */
 export function statsOf(st: EdState, eq: Record<string, Item> = st.eq): Stats {
@@ -193,7 +195,8 @@ export function statsOf(st: EdState, eq: Record<string, Item> = st.eq): Stats {
     if (it.g === 4) uniq[uniqId(it.s, it.u ?? 0)] = true;
     if (pieceOf(it)) on[it.k].add(it.s); // 같은 조각 둘(반지)은 하나로 센다
   }
-  const sets = on.map((x) => x.size);
+  const sets = on.map((x) => x.size), ma = MASTERY[st.knight], mast = FAM_SLOTS.filter((x) => eq[x] && fits(st.knight, eq[x])).length;
+  b[ma.each[0]] += ma.each[1] * mast; if (mast === FAM_SLOTS.length) for (const [o, v] of ma.full) b[o] += v;
   let fx = 0;
   SETS.forEach((x, i) => x.fx.forEach((f) => { if (sets[i] < f.n) return; if (f.o) for (const [o, v] of f.o) b[o] += v; else fx++; }));
   let key: KeyId | null = null;
@@ -206,7 +209,7 @@ export function statsOf(st: EdState, eq: Record<string, Item> = st.eq): Stats {
   const s = {
     atk: atk * kn.atk * (1 + b.atk / 100) * (1 + p.atk / 100), hp: Math.round(hp * kn.hp * (1 + b.hp / 100) * (1 + p.hp / 100)),
     crit: Math.min(75, 5 + b.crit), cdmg: 50 + b.cdmg, speed: kn.speed * (1 + Math.min(35, b.speed) / 100), aspd: kn.aspd * A.spd * (1 + Math.min(60, b.aspd) / 100),
-    status: b.status, cdr: Math.min(45, b.cdr), skill: b.skill, mana: b.mana, gold: b.gold, dr: Math.min(60, b.dr), area: Math.min(60, b.area), uniq, sets, arm, key,
+    status: b.status, cdr: Math.min(45, b.cdr), skill: b.skill, mana: b.mana, gold: b.gold, dr: Math.min(60, b.dr), area: Math.min(60, b.area), uniq, sets, arm, key, mast,
   };
   const dps = s.atk * (1 + (s.crit / 100) * (s.cdmg / 100)) * s.aspd * A.m * (1 + s.skill / 200 + s.cdr / 150 + s.area / 300 + s.mana / 600 + s.status / 800);
   return { ...s, power: Math.round((dps * 6 + (s.hp / (1 - s.dr / 100)) * 0.5) * (1 + 0.1 * Object.keys(uniq).length + 0.08 * fx)) };

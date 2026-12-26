@@ -6,7 +6,7 @@ import { abyssOpen, canWear, knightNeed, sexOf, bountyReward, buyGold, enhanceCo
 import { sfx } from '../sfx';
 import { gearArt } from './gearart';
 import { saveSet, set } from '../settings';
-import { G, act, ask, banner, draw, el, face, gain, gemPic, gemText, gemTitle, icon, itemCell, itemColor, itemInfo, knightName, mmss, num, on, pct, pic, pop, setLines, sheet, skillImg, toast, unpop } from './core';
+import { G, act, ask, banner, draw, el, face, gain, gemPic, gemText, gemTitle, icon, itemCell, itemColor, itemInfo, knightName, mastLines, mastName, mmss, num, on, pct, pic, pop, setLines, sheet, skillImg, toast, unpop } from './core';
 
 const purse = (): string => `<span class="chip">${icon('coin')}${num(G.st.gold)}</span><span class="chip">${draw('dust')}${num(G.st.dust)}</span>`;
 const sortBag = (l: Item[]): Item[] => [...l].sort((a, b) => b.g - a.g || b.k - a.k || b.l - a.l || a.s.localeCompare(b.s));
@@ -20,7 +20,7 @@ export function bag(): void {
   const gems = Object.entries(st.gems).sort(), sp = statPoints(st), mine = st.stat[st.knight];
   const own = new Set([...st.bag, ...st.stash, ...Object.values(st.eq)].filter(pieceOf).map((x) => `${x.k}.${x.s}`)), wornSet = new Set(Object.values(st.eq).filter(pieceOf).map((x) => `${x.k}.${x.s}`));
   const p = sheet('bag', '가방', `
-    <div class="card"><div class="row" style="align-items:center;margin-bottom:10px"><span class="face">${face()}<b>${st.lv}</b></span><div class="grow">${knightName(st.knight)}<br/><span class="dim t">${KNIGHTS[st.knight].role}</span></div><div class="c"><span class="dim t">전투력</span><br/><span class="pw">${num(s.power)}</span></div></div><div class="wear">${wear}</div></div>
+    <div class="card"><div class="row" style="align-items:center;margin-bottom:10px"><span class="face">${face()}<b>${st.lv}</b></span><div class="grow">${knightName(st.knight)}<br/><span class="dim t">${KNIGHTS[st.knight].role}</span></div><div class="c"><span class="dim t">전투력</span><br/><span class="pw">${num(s.power)}</span></div></div><div class="wear">${wear}</div><button class="mast" type="button" data-mast><span>${mastName()}</span><i>${[0, 1, 2, 3, 4].map((i) => `<u class="${i < s.mast ? 'on' : ''}"></u>`).join('')}</i><b class="${s.mast === 5 ? 'good' : ''}">${s.mast}/5</b></button></div>
     <div class="tabs"><button type="button" data-t="bag" class="${bagTab === 'bag' ? 'on' : ''}">장비 ${st.bag.length}/${K.bag}</button><button type="button" data-t="stat" class="${bagTab === 'stat' ? 'on' : ''}">능력치${sp ? '<i class="dot in"></i>' : ''}</button><button type="button" data-t="set" class="${bagTab === 'set' ? 'on' : ''}">세트</button></div>
     ${bagTab === 'bag' ? `<div class="grid">${sortBag(st.bag).map((x) => itemCell(x, { id: `data-i="${x.id}"`, up: true })).join('')}</div>${st.bag.length ? '' : '<p class="c dim">던전에서 장비를 주워 오세요</p>'}`
       : bagTab === 'set' ? SETS.map((x, k) => { const n = s.sets[k], P = Object.entries(x.piece) as [Item['s'], [string, number]][]; return `<div class="card${n >= x.fx[0].n ? ' lit' : ''}"><div class="row" style="align-items:baseline;margin:0 0 8px"><span class="setn grow">${x.n}</span><span class="dim t">${x.from}</span></div><div class="pcs">${P.map(([slot, [name]]) => `<div class="${wornSet.has(`${k}.${slot}`) ? 'worn' : own.has(`${k}.${slot}`) ? 'own' : ''}"><span>${gearArt(kindPic(k, slot), k)}</span>${name}</div>`).join('')}</div>${setLines(k, n)}</div>`; }).join('')
@@ -33,6 +33,7 @@ export function bag(): void {
   on(p, '[data-sr]', () => ask('능력치 초기화', `${num(resetGold(G.st))}골드가 들어요.`, '초기화', () => void act('statReset').then((r) => { if (r) { sfx('claim'); bag(); } })));
   on(p, '[data-t]', (e) => { bagTab = e.dataset.t as 'bag'; bag(); }); on(p, '[data-i]', (e) => detail(Number(e.dataset.i), bag)); on(p, '[data-e]', (e) => { const it = G.st.eq[e.dataset.e!]; if (it) detail(it.id, bag, e.dataset.e); else toast('빈 칸이에요'); });
   on(p, '[data-g]', (e) => { const k = e.dataset.g!, n = G.st.gems[k], lv = Number(k.slice(-1)), q = pop(`<h3>${gemTitle(k)}</h3><p class="c">${gemText(k)}</p><p class="c t dim">홈이 있는 장비를 눌러 넣어요</p><div class="row"><button class="btn" type="button" data-x>닫기</button><button class="btn gold" type="button" data-up ${n >= 3 && lv < GEM_MAX ? '' : 'disabled'}>3개 합치기</button></div>`); on(q, '[data-up]', () => void act('gemUp', k).then((r) => { if (r) { sfx('promote'); unpop(); bag(); toast(gemTitle(String(r.gem)) + ' 완성!'); } })); });
+  on(p, '[data-mast]', () => pop(`<h3>${mastName()} ${s.mast}/5</h3><p class="c t">투구 · 갑옷 · 장갑 · 허리띠 · 신발</p>${mastLines(s.mast)}<div class="row"><button class="btn quiet" type="button" data-x>닫기</button></div>`));
   on(p, '[data-best]', () => void best()); on(p, '[data-melt]', meltMany);
 }
 const kindPic = (k: number, s: Item['s']): string => KINDS[s][setKind(k, s, G.st.knight)].pic;

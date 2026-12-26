@@ -5,7 +5,7 @@
 import { ELEMS, type Elem, type OptId, type SlotId } from './data.ts';
 
 /** pic: 그림 이름 (ui/gearart.ts) · o: 타고난 옵션 */
-export interface Kind { n: string; pic: string; o: [OptId, number]; /** 무기만: 쓰는 직업 · 치는 방식 */ who?: Elem; arm?: Arm }
+export interface Kind { n: string; pic: string; o: [OptId, number]; /** 무기만: 쓰는 직업 · 치는 방식 */ who?: Elem; arm?: Arm; /** 방어구 다섯 칸만: 갈래 */ fam?: Family }
 /** 무기의 치는 방식: 피해 m · 빠르기 spd · 닿는 거리 r 배율, 부채꼴 반각 arc(도), 밀어내기 push 배율.
  *  멀리 쏘는 무기: 한 번에 쏘는 수 n(세 번째 공격 n3) · 꿰뚫는 수 pierce · 터지는 넓이 boom · 쫓아가기 home */
 export interface Arm { d: string; m: number; spd: number; r: number; arc: number; push?: number; n?: number; n3?: number; pierce?: number; boom?: number; home?: boolean }
@@ -26,13 +26,25 @@ export const KINDS: Record<SlotId, Kind[]> = {
     { n: '마도서', pic: 'tome', o: ['mana', 15], who: 'dark', arm: { d: '적을 쫓아가는 구슬 셋을 던진다', m: 1.12, spd: 1.08, r: 0.95, arc: 0, n: 3, n3: 5, pierce: 1, home: true } },
   ],
   off: [{ n: '방패', pic: 'shield', o: ['dr', 3] }, { n: '기록서', pic: 'book', o: ['skill', 9] }, { n: '수정구', pic: 'orb', o: ['mana', 15] }, { n: '송곳칼', pic: 'spike', o: ['crit', 4] }],
-  helm: [{ n: '투구', pic: 'helm', o: ['hp', 6] }, { n: '두건', pic: 'hood', o: ['crit', 4] }, { n: '왕관', pic: 'crown', o: ['cdr', 4] }],
-  armor: [{ n: '판금 갑옷', pic: 'plate', o: ['dr', 3] }, { n: '사슬 갑옷', pic: 'mail', o: ['hp', 7] }, { n: '로브', pic: 'robe', o: ['skill', 8] }, { n: '가죽 갑옷', pic: 'leather', o: ['speed', 3] }],
-  gloves: [{ n: '건틀릿', pic: 'gauntlet', o: ['atk', 5] }, { n: '가죽 장갑', pic: 'glove', o: ['aspd', 5] }, { n: '마법 장갑', pic: 'mitt', o: ['status', 15] }],
-  belt: [{ n: '벨트', pic: 'belt', o: ['hp', 5] }, { n: '사슬 띠', pic: 'chain', o: ['dr', 2] }, { n: '비단 띠', pic: 'sash', o: ['mana', 12] }],
-  boots: [{ n: '장화', pic: 'boots', o: ['speed', 4] }, { n: '철 신발', pic: 'greaves', o: ['dr', 2] }, { n: '깃털 신', pic: 'feather', o: ['cdr', 3] }],
+  helm: [{ n: '투구', pic: 'helm', o: ['hp', 6], fam: 'heavy' }, { n: '두건', pic: 'hood', o: ['crit', 4], fam: 'light' }, { n: '왕관', pic: 'crown', o: ['cdr', 4], fam: 'cloth' }],
+  armor: [{ n: '판금 갑옷', pic: 'plate', o: ['dr', 3], fam: 'heavy' }, { n: '사슬 갑옷', pic: 'mail', o: ['hp', 7], fam: 'heavy' }, { n: '로브', pic: 'robe', o: ['skill', 8], fam: 'cloth' }, { n: '가죽 갑옷', pic: 'leather', o: ['speed', 3], fam: 'light' }],
+  gloves: [{ n: '건틀릿', pic: 'gauntlet', o: ['atk', 5], fam: 'heavy' }, { n: '가죽 장갑', pic: 'glove', o: ['aspd', 5], fam: 'light' }, { n: '마법 장갑', pic: 'mitt', o: ['status', 15], fam: 'cloth' }],
+  belt: [{ n: '벨트', pic: 'belt', o: ['hp', 5], fam: 'light' }, { n: '사슬 띠', pic: 'chain', o: ['dr', 2], fam: 'heavy' }, { n: '비단 띠', pic: 'sash', o: ['mana', 12], fam: 'cloth' }],
+  boots: [{ n: '장화', pic: 'boots', o: ['speed', 4], fam: 'light' }, { n: '철 신발', pic: 'greaves', o: ['dr', 2], fam: 'heavy' }, { n: '깃털 신', pic: 'feather', o: ['cdr', 3], fam: 'cloth' }],
   neck: [{ n: '목걸이', pic: 'neck', o: ['skill', 7] }, { n: '부적', pic: 'charm', o: ['status', 15] }, { n: '펜던트', pic: 'pendant', o: ['crit', 4] }],
   ring: [{ n: '금반지', pic: 'band', o: ['gold', 12] }, { n: '보석 반지', pic: 'gemring', o: ['atk', 4] }, { n: '문장 반지', pic: 'signet', o: ['cdmg', 10] }],
+};
+/** 방어구의 갈래와 직업마다의 숙련: 맞는 갈래를 입은 칸마다 each, 다섯 칸을 다 맞추면 full 이 더해진다. 세트 조각은 어느 직업에나 맞는다 */
+export type Family = 'heavy' | 'light' | 'cloth';
+export const FAMILY: Record<Family, string> = { heavy: '판금', light: '가죽', cloth: '천' };
+export const FAM_SLOTS: SlotId[] = ['helm', 'armor', 'gloves', 'belt', 'boots'];
+export const MASTERY: Record<Elem, { fam: Family; each: [OptId, number]; full: [OptId, number][] }> = {
+  fire: { fam: 'heavy', each: ['atk', 5], full: [['atk', 15], ['dr', 5]] },
+  water: { fam: 'cloth', each: ['skill', 8], full: [['atk', 20], ['hp', 24]] },
+  wind: { fam: 'light', each: ['atk', 5], full: [['atk', 20], ['hp', 12], ['aspd', 10]] },
+  earth: { fam: 'heavy', each: ['atk', 5], full: [['atk', 15], ['dr', 8]] },
+  lightning: { fam: 'light', each: ['atk', 5], full: [['atk', 15], ['aspd', 10]] },
+  dark: { fam: 'cloth', each: ['skill', 8], full: [['atk', 20], ['hp', 12], ['cdr', 8]] },
 };
 /** 첫 옵션이 붙이는 이름 */
 export const PREFIX: Record<OptId, string> = {

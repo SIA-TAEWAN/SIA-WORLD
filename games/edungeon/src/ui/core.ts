@@ -1,8 +1,8 @@
 /** 화면들이 같이 쓰는 것: 상태 · 서버 부르기 · 창 · 그림 조각 */
 import { GRADES, KNIGHTS, OPTS, SLOTS, GEM_NAME, GEM_OPT, gemValue, type Core, type Elem, type Sex, type SlotId } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { KINDS, SETS, SET_C, UNIQUE } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
-import { armOf } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
-import { canWear, itemMain, itemName, kindOf, pieceOf, sexOf, statsOf, type ActionId, type EdState, type Item } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { FAMILY, FAM_SLOTS, MASTERY, armOf } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
+import { canWear, fits, itemMain, itemName, kindOf, pieceOf, sexOf, statsOf, type ActionId, type EdState, type Item } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { gearArt } from './gearart';
 import { friendly, type Api } from '../net/api';
 import { sfx } from '../sfx';
@@ -75,10 +75,14 @@ export function itemCell(it: Item | null | undefined, o: { id?: string; up?: boo
 export const pct = (v: number): string => `${Math.round(v * 10) / 10}%`;
 /** 세트 효과 줄: 켜진 것은 초록 */
 export const setLines = (k: number, worn: number): string => SETS[k].fx.map((f) => `<div class="fxl ${worn >= f.n ? 'good' : 'dim'}"><b>${f.n}</b>${f.d}</div>`).join('');
+/** 방어구 숙련: 이름 · 효과 줄 */
+export const mastName = (e: Elem = G.st.knight): string => `${FAMILY[MASTERY[e].fam]} 숙련`;
+export const mastLines = (n: number, e: Elem = G.st.knight): string => { const m = MASTERY[e], o = (x: [keyof typeof OPTS, number], k = 1) => `${OPTS[x[0]].n} +${x[1] * k}%`; return `<div class="fxl ${n ? 'good' : 'dim'}"><b>1</b>한 칸마다 ${o(m.each)}</div><div class="fxl ${n >= FAM_SLOTS.length ? 'good' : 'dim'}"><b>${FAM_SLOTS.length}</b>${m.full.map((x) => o(x)).join(', ')}</div>`; };
 export function itemInfo(it: Item): string {
   const m = itemMain(it), c = itemColor(it), set = pieceOf(it), [ko, kv] = kindOf(it).o;
   const line = (n: string, v: string) => `<div class="opt"><span>${n}</span><b>${v}</b></div>`;
   return `<div class="row" style="align-items:center;margin:0 0 8px">${itemCell(it, { big: true })}<div><div style="color:${c};font-size:18px">${itemName(it)}${it.e ? ' +' + it.e : ''}</div><div class="dim">${set ? '세트' : GRADES[it.g].n} · ${kindOf(it).n}${kindOf(it).who ? ` · <span class="${canWear(G.st, it) ? '' : 'bad'}">${KNIGHTS[kindOf(it).who!].name}</span>` : ''}</div></div></div>${kindOf(it).arm ? `<div class="t c goldc" style="margin-bottom:6px">${kindOf(it).arm!.d}</div>` : ''}
+    ${FAM_SLOTS.includes(it.s) ? `<div class="t c ${fits(G.st.knight, it) ? 'good' : 'dim'}" style="margin-bottom:6px">${set ? '모든 직업' : FAMILY[kindOf(it).fam!]} · ${mastName()} ${fits(G.st.knight, it) ? '✓' : '✕'}</div>` : ''}
     ${m.atk ? line('공격력', '+' + num(Math.max(1, m.atk))) : ''}${m.hp ? line('최대 체력', '+' + num(m.hp)) : ''}${line(OPTS[ko].n, `+${pct(kv)}`)}${it.o.map(([o, v]) => line(OPTS[o].n, `<span class="good">+${v}%</span>`)).join('')}
     ${it.g === 4 ? `<div class="uq">★ ${UNIQUE[it.s][it.u ?? 0].d}</div>` : ''}${it.j.map((j) => `<div class="opt"><span class="${j ? '' : 'dim'}">${j ? gemTitle(j) : '빈 홈'}</span><b class="good">${j ? gemText(j) : ''}</b></div>`).join('')}
     ${set ? `<div class="setbox"><div class="setn">${SETS[it.k].n} <span>${statsOf(G.st).sets[it.k]}/${Object.keys(SETS[it.k].piece).length}</span></div>${setLines(it.k, statsOf(G.st).sets[it.k])}</div>` : ''}`;

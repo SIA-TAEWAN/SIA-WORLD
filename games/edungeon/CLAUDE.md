@@ -12,7 +12,7 @@ This file holds what is specific to this game. The repository-wide rules are in 
 - Ranking: `edungeon_ranking` — deepest 끝없는 심연 floor, then the shorter clear time.
 - An unsent result is kept on the device (`pending` in `src/net/api.ts`) and sent again at the next start; `finish` of the same run id is idempotent.
 
-- **Classes**: six (`ELEMS` = four knights + `lightning` archer + `dark` mage), male or female per class (`look`), two own weapon kinds each (`Kind.who` / `arm` in `gear.ts`). `st.arms` keeps the weapon of the classes not in use. Gems, regions and monsters use the four `CORE` elements only.
+- **Classes**: six (`ELEMS` = four knights + `lightning` archer + `dark` mage), male or female per class (`look`), two own weapon kinds each (`Kind.who` / `arm` in `gear.ts`). `st.arms` keeps the weapon of the classes not in use. Armor of the class's family (`fam`, `MASTERY` in `gear.ts`) in the five body slots gives the mastery passive; set pieces fit every class. Gems, regions and monsters use the four `CORE` elements only.
 
 ## Folder map
 
