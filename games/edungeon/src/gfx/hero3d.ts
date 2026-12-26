@@ -8,7 +8,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Elem } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { STRIKE, type World } from '../sim/world.ts';
-import { mesh, skin, toon } from './kit';
+import { RIM, mesh, skin, toon } from './kit';
 import { LOOK, weapon } from './knight';
 import fireGlb from '../art/knight-fire.glb?url';
 import fireTex from '../art/knight-fire.webp?url';
@@ -21,15 +21,13 @@ const got: Partial<Record<Elem, HeroModel>> = {}, asked: Partial<Record<Elem, Pr
 export function loadHero(e: Elem, done: () => void): HeroModel | null {
   const f = FILES[e]; if (!f || got[e]) return got[e] ?? null;
   asked[e] ??= Promise.all([new GLTFLoader().loadAsync(f[0]), new T.TextureLoader().loadAsync(f[1])]).then(([g, map]) => {
-    map.flipY = false; map.colorSpace = T.SRGBColorSpace; const c = (n: Clip) => g.animations.find((a) => a.name === n)!;
+    map.flipY = false; map.anisotropy = 4; map.colorSpace = T.SRGBColorSpace; const c = (n: Clip) => g.animations.find((a) => a.name === n)!;
     got[e] = { scene: g.scene, map, clips: { idle: c('idle'), run: c('run'), atk: c('atk') } };
   });
   asked[e]!.then(done, () => { delete asked[e]; }); return null;
 }
 
 const SCALE = 1.3;
-/** 그림이 있는 모델은 명암 차를 줄이고 어둡게 받는다: 그대로 두면 횃불 빛에 색이 날아가고 머리카락이 자글거린다 */
-const soft = new T.DataTexture(new Uint8Array([165, 165, 165, 255, 205, 205, 205, 255, 255, 255, 255, 255]), 3, 1); soft.minFilter = soft.magFilter = T.NearestFilter; soft.needsUpdate = true;
 /** 카메라가 위에서 45도로 보므로 고개를 들어 얼굴이 보이게 한다 */
 const CHIN = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -0.42);
 /** 달리기 한 바퀴(두 걸음)에 나아가는 거리: 디딘 발이 뒤로 가는 빠르기를 재서 정했다 */
@@ -40,16 +38,13 @@ const LOWER = /^(Hips|LeftUpLeg|LeftLeg|LeftFoot|LeftToeBase|RightUpLeg|RightLeg
 interface Joint { b: T.Object3D; low: boolean; q: Partial<Record<Clip, T.Interpolant>> }
 
 export class Hero3D {
-  readonly root = new T.Group(); readonly mat: T.MeshToonMaterial; private line = new T.MeshBasicMaterial({ color: '#1c0d12', side: T.BackSide }); private bits = skin(); private flash = { value: 0 }; readonly triangles: number;
+  readonly root = new T.Group(); readonly mat: T.MeshToonMaterial; private bits = skin(); private flash = { value: 0 }; readonly triangles: number;
   private joints: Joint[] = []; private hips!: T.Object3D; private hipY: Partial<Record<Clip, T.Interpolant>> = {}; private cape: T.Mesh; private capeAt = new T.Group(); private t = 0; private amp = 0; private fall = 0; private lean = 0;
   constructor(readonly elem: Elem, private m: HeroModel) {
-    const flash = this.flash; this.mat = toon({ map: m.map, gradientMap: soft, color: '#77706f', emissive: '#8c8c92', emissiveMap: m.map });
-    this.mat.onBeforeCompile = (s) => { s.uniforms.uFlash = flash; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFlash;').replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, vec3(1.0), uFlash);\n#include <opaque_fragment>'); };
+    const flash = this.flash; this.mat = toon({ map: m.map, color: '#b4aeae', emissive: '#3a3a40', emissiveMap: m.map });
+    this.mat.onBeforeCompile = (s) => { s.uniforms.uFlash = flash; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFlash;').replace('#include <opaque_fragment>', RIM + 'outgoingLight = mix(outgoingLight, vec3(1.0), uFlash);\n#include <opaque_fragment>'); };
     const body = clone(m.scene); this.root.add(body); let n = 0; const skins: T.SkinnedMesh[] = [];
-    // 외곽선: 살짝 부풀린 뒷면을 어둡게 한 번 더 그린다 (바닥과 몸이 섞이지 않게)
-    this.line.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * 0.022;').replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z += 0.004;'); };
     body.traverse((o) => { if (o instanceof T.Mesh) { o.material = this.mat; o.castShadow = true; o.frustumCulled = false; if (o instanceof T.SkinnedMesh) skins.push(o); n += (o.geometry.index?.count ?? 0) / 3; } });
-    for (const o of skins) { const e = new T.SkinnedMesh(o.geometry, this.line); e.bind(o.skeleton, o.bindMatrix); e.frustumCulled = false; e.position.copy(o.position); e.quaternion.copy(o.quaternion); e.scale.copy(o.scale); o.parent!.add(e); }
     for (const c of ['idle', 'run', 'atk'] as const) for (const tr of m.clips[c].tracks) {
       const at = tr.name.lastIndexOf('.'), name = tr.name.slice(0, at), b = body.getObjectByName(name); if (!b) continue;
       const it = (tr as T.KeyframeTrack & { createInterpolant(): T.Interpolant }).createInterpolant();
@@ -91,7 +86,7 @@ export class Hero3D {
     for (let i = 0; i < g.count; i++) { const v = REST[i * 3 + 1] / -CAPE; g.setZ(i, -v * v * 0.1 + Math.sin(this.t * 9 - v * 4 + REST[i * 3] * 5) * 0.055 * v * (0.35 + this.amp)); }
     g.needsUpdate = true; this.capeAt.quaternion.slerp(Q.setFromAxisAngle(X, up0), dt > 0 ? 1 - Math.exp(-dt / 0.09) : 0);
   }
-  dispose(): void { this.mat.dispose(); this.line.dispose(); this.bits.dispose(); this.cape.geometry.dispose(); (this.cape.material as T.Material).dispose(); this.root.traverse((o) => { if (o instanceof T.SkinnedMesh) o.skeleton.dispose(); }); }
+  dispose(): void { this.mat.dispose(); this.bits.dispose(); this.cape.geometry.dispose(); (this.cape.material as T.Material).dispose(); this.root.traverse((o) => { if (o instanceof T.SkinnedMesh) o.skeleton.dispose(); }); }
 }
 const Q = new T.Quaternion(), X = new T.Vector3(1, 0, 0), CAPE = 0.72, REST: number[] = [];
 /** 끝이 불꽃처럼 갈라진 망토: 위는 어두운 색, 끝은 밝은 색 */

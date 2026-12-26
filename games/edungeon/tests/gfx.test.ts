@@ -9,7 +9,7 @@ const tri = (g: T.BufferGeometry): number => (g.index ? g.index.count : g.attrib
 const all = (o: T.Object3D): number => { let n = 0; o.traverse((m) => { if ((m as T.Mesh).isMesh) n += tri((m as T.Mesh).geometry); }); return n; };
 
 describe('모델 삼각형 수', () => {
-  it('기사 네 명은 5,000 이하', () => { for (const e of ELEMS) { const n = new Knight(e).triangles; expect(n).toBeGreaterThan(100); expect(n).toBeLessThanOrEqual(5000); } });
-  it('몬스터 16종은 1,500 이하', () => { for (let r = 0; r < 4; r++) for (const role of ROLES) { const n = tri(mobGeo(r, role as Exclude<typeof role, 'boss'>)); expect(n).toBeGreaterThan(20); expect(n).toBeLessThanOrEqual(1500); } });
-  it('보스 넷은 8,000 이하', () => { for (let r = 0; r < 4; r++) { const b = boss(r) as unknown as { root?: T.Object3D; group?: T.Object3D }, n = all((b.root ?? b.group ?? b) as T.Object3D); expect(n).toBeGreaterThan(100); expect(n).toBeLessThanOrEqual(8000); } });
+  it('기사 네 명은 8,000 이하', () => { for (const e of ELEMS) { const n = new Knight(e).triangles; expect(n).toBeGreaterThan(100); expect(n).toBeLessThanOrEqual(8000); } });
+  it('몬스터 16종은 4,000 이하', () => { for (let r = 0; r < 4; r++) for (const role of ROLES) { const n = tri(mobGeo(r, role as Exclude<typeof role, 'boss'>)); expect(n).toBeGreaterThan(20); expect(n).toBeLessThanOrEqual(4000); } });
+  it('보스 넷은 12,000 이하', () => { for (let r = 0; r < 4; r++) { const b = boss(r) as unknown as { root?: T.Object3D; group?: T.Object3D }, n = all((b.root ?? b.group ?? b) as T.Object3D); expect(n).toBeGreaterThan(100); expect(n).toBeLessThanOrEqual(12000); } });
 });

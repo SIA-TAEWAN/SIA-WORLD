@@ -1,7 +1,7 @@
 /**
  * 기사 GLB 만들기: Meshy 가 동작마다 따로 준 파일(idle · run · atk)을 뼈대 하나 · 동작 셋인 파일로 합치고 가볍게 줄인다.
  *   node scripts/knight-glb.mjs <원본 폴더> <만들 파일.glb>     (e2e 폴더의 playwright 를 쓴다)
- * 하는 일: 그림을 512px webp 파일로 빼냄 · 엉덩이의 앞뒤좌우 이동을 뺌(자리는 게임이 정한다) · 쓰지 않는 트랙을 버림
+ * 하는 일: 그림을 1024px webp 파일로 빼냄 · 엉덩이의 앞뒤좌우 이동을 뺌(자리는 게임이 정한다) · 쓰지 않는 트랙을 버림
  */
 import http from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -21,7 +21,7 @@ const clips = all.map((g, i) => {
   if (names[i] === 'atk') { c.tracks.forEach((t) => t.trim(0, 2.95)); c.resetDuration(); }
   return c.optimize();
 });
-scene.traverse((o) => { if (!o.isMesh) return; const m = o.material, c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(m.map.image, 0, 0, 512, 512);
+scene.traverse((o) => { if (!o.isMesh) return; const m = o.material, c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(m.map.image, 0, 0, 1024, 1024);
   window.tex = c.toDataURL('image/webp', 0.9).split(',')[1]; o.geometry.deleteAttribute('tangent'); o.material = new T.MeshStandardMaterial(); o.name = 'body'; });
 const b = await new GLTFExporter().parseAsync(scene, { binary: true, animations: clips });
 let s = ''; const u = new Uint8Array(b); for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); window.out = btoa(s);

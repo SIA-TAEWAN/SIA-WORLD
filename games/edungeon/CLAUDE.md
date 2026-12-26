@@ -21,13 +21,14 @@ This file holds what is specific to this game. The repository-wide rules are in 
 | `…/rules.ts` | `newState`, `cleanState`, `runAction`, `statsOf` |
 | `src/sim/world.ts` | Combat (no Three.js, no DOM); `events` are drained by the UI for effects and sound |
 | `src/sim/bot.ts` · `gait.ts` | Bot for tests, balance and `&auto=1` · foot placement without sliding |
-| `src/gfx/view.ts` | Low-resolution canvas (~480 px tall) scaled up, camera snapped to pixels, HUD canvas, quality levels |
+| `src/gfx/view.ts` | Full-resolution antialiased canvas (pixel ratio ≤ 2, ≤ 1,800 px tall), HUD canvas, quality levels |
+| `src/gfx/stone.ts` | Floor, brick and wall-top textures drawn in code |
 | `src/gfx/{knight,models,stage,fx,kit}.ts` | Models built in code, floors, effects, toon material |
 | `src/ui/app.ts` | Title → town → floor choice → fight → result, input, game loop |
 | `src/ui/panels.ts` · `core.ts` | Windows (bag, smith, shop, stash, skills, bounties, gate, settings) · shared pieces |
 | `src/net/*` | `ServerApi` / local mode, shared modules loaded at runtime |
 
-Look: dark stone, ember gold, Jua font. Text and buttons are never pixelated. Triangle limits (knight 5,000 · monster 1,500 · boss 8,000) are checked in `tests/gfx.test.ts`.
+Look: dark stone, ember gold, Jua font. Smooth, crisp 3D: no pixelation and no dark outlines (owner's decision); shapes read by soft shading plus rim light (`RIM` in `kit.ts`). Triangle limits (knight 8,000 · monster 4,000 · boss 12,000) are checked in `tests/gfx.test.ts`.
 
 ## SQL
 

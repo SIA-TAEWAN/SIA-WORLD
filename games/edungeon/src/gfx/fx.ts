@@ -1,7 +1,7 @@
-/** 이펙트: 네모 알갱이(한 번에 그린다) · 베기 궤적 · 바닥 고리 · 빛기둥. 만들어 둔 것을 돌려쓴다 */
+/** 이펙트: 빛나는 알갱이(한 번에 그린다, 날아가는 쪽으로 길어진다) · 베기 궤적 · 바닥 고리 · 빛기둥. 만들어 둔 것을 돌려쓴다 */
 import * as T from 'three';
 import type { Elem } from '../../../../supabase/functions/_shared/edungeon/data.ts';
-import { glow } from './kit';
+import { glow, softTex } from './kit';
 
 export const TONE: Record<Elem, [string, string, string]> = { fire: ['#ff5a1f', '#ffb03a', '#fff0b0'], water: ['#2f8fe8', '#6fd6ff', '#eafaff'], wind: ['#2fae78', '#6fe3a8', '#d2ffe4'], earth: ['#b8782e', '#ffc95e', '#fff2c4'] };
 const MAX = 420, M = new T.Matrix4(), Q = new T.Quaternion(), P = new T.Vector3(), S = new T.Vector3(), E = new T.Euler(), C = new T.Color();
@@ -12,13 +12,16 @@ export class Fx {
   /** 0 … 1: 느린 기기에서는 알갱이를 줄인다 */ rate = 1;
   private arcs: T.BufferGeometry[]; private ring: T.BufferGeometry; private disc: T.BufferGeometry; private pillar: T.BufferGeometry; private spare = new Map<T.BufferGeometry, T.Mesh[]>();
   constructor() {
-    this.inst = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ transparent: true, depthWrite: false }), MAX); this.inst.frustumCulled = false; this.inst.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    this.inst = new T.InstancedMesh(new T.PlaneGeometry(1, 1), glow({ map: softTex }), MAX); this.inst.frustumCulled = false; this.inst.instanceMatrix.setUsage(T.DynamicDrawUsage);
     for (let i = 0; i < MAX; i++) { this.inst.setMatrixAt(i, M.makeScale(0, 0, 0)); this.inst.setColorAt(i, C.set('#fff')); }
     this.group.add(this.inst);
     const flat = (g: T.BufferGeometry) => { g.rotateX(-Math.PI / 2); return g; };
     // 부채꼴 궤적: 가운데가 +z 를 보게. 바깥으로 갈수록 밝다
-    const arc = (a: number) => { const g = flat(new T.RingGeometry(0.45, 1, 22, 2, -Math.PI / 2 - a, a * 2)); const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const d = Math.hypot(g.attributes.position.getX(i), g.attributes.position.getZ(i)), v = d < 0.6 ? 0 : d < 0.85 ? 0.55 : 1; c.set([v, v, v], i * 3); } g.setAttribute('color', new T.BufferAttribute(c, 3)); return g; };
-    this.arcs = [arc(1.22), arc(Math.PI)]; this.ring = flat(new T.RingGeometry(0.8, 1, 28)); this.disc = flat(new T.CircleGeometry(1, 24)); this.pillar = new T.CylinderGeometry(0.5, 0.7, 1, 10, 1, true); this.pillar.translate(0, 0.5, 0);
+    const paint = (g: T.BufferGeometry, f: (d: number, a: number, y: number) => number) => { const p = g.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const v = Math.max(0, f(Math.hypot(p.getX(i), p.getZ(i)), Math.atan2(p.getX(i), p.getZ(i)), p.getY(i))); c.set([v, v, v], i * 3); } g.setAttribute('color', new T.BufferAttribute(c, 3)); return g; };
+    const edge = (d: number, at: number, w: number) => Math.max(0, 1 - Math.abs(d - at) / w);
+    const arc = (a: number) => paint(flat(new T.RingGeometry(0.3, 1, 44, 8, -Math.PI / 2 - a, a * 2)), (d, q) => (Math.pow(Math.min(1, d / 0.9), 5) * Math.min(1, (1 - d) / 0.1)) * (a > 3 ? 1 : Math.pow(Math.max(0, Math.cos((q / a) * 1.571)), 1.3)));
+    this.arcs = [arc(1.22), arc(Math.PI)]; this.ring = paint(flat(new T.RingGeometry(0.6, 1, 56, 8)), (d) => edge(d, 0.9, 0.1) + edge(d, 0.8, 0.2) * 0.35); this.disc = paint(flat(new T.RingGeometry(0, 1, 44, 8)), (d) => (d > 0.99 ? 0 : 0.35 + d * d * 0.65));
+    const pg = new T.CylinderGeometry(0.5, 0.7, 1, 24, 6, true); pg.translate(0, 0.5, 0); this.pillar = paint(pg, (_d, _q, y) => Math.pow(1 - y, 1.4));
   }
   spark(x: number, y: number, z: number, n: number, color: string, o: { v?: number; up?: number; s?: number; life?: number; g?: number; spread?: number } = {}): void {
     n = Math.max(1, Math.round(n * this.rate));
@@ -45,7 +48,7 @@ export class Fx {
   boom(e: Elem, x: number, z: number, r: number): void { const [a, b, c] = TONE[e]; this.discAt(x, z, r, a, 0.28, 0.6); this.ringAt(x, z, r * 1.1, b); this.spark(x, 0.4, z, 10 + r * 5, b, { v: r * 2.2, up: 5, s: 0.22, spread: r * 0.3 }); this.spark(x, 0.5, z, 6, c, { v: r, up: 6 }); }
   update(dt: number): void {
     let any = false;
-    for (let i = 0; i < MAX; i++) { const b = this.bits[i]; if (!b) continue; any = true; if ((b.t -= dt) <= 0) { this.bits[i] = null; this.inst.setMatrixAt(i, M.makeScale(0, 0, 0)); continue; } b.vy -= b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; if (b.y < 0.05) { b.y = 0.05; b.vy *= -0.3; b.vx *= 0.6; b.vz *= 0.6; } const s = b.s * Math.min(1, (b.t / b.max) * 1.6); this.inst.setMatrixAt(i, M.compose(P.set(b.x, b.y, b.z), Q.setFromEuler(E.set(b.r, b.r * 2 + b.t * 6, 0)), S.setScalar(s))); }
+    for (let i = 0; i < MAX; i++) { const b = this.bits[i]; if (!b) continue; any = true; if ((b.t -= dt) <= 0) { this.bits[i] = null; this.inst.setMatrixAt(i, M.makeScale(0, 0, 0)); continue; } b.vy -= b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; if (b.y < 0.05) { b.y = 0.05; b.vy *= -0.3; b.vx *= 0.6; b.vz *= 0.6; } const s = b.s * 2.3 * Math.min(1, (b.t / b.max) * 1.6), vx = b.vx, vy = (b.vy - b.vz) * Math.SQRT1_2, l = 1 + Math.min(2.2, Math.hypot(vx, vy) * 0.22); this.inst.setMatrixAt(i, M.compose(P.set(b.x, b.y, b.z), Q.setFromEuler(E.set(-Math.PI / 4, 0, Math.atan2(vy, vx))), S.set(s * l, s / Math.sqrt(l), 1))); }
     if (any) this.inst.instanceMatrix.needsUpdate = true;
     this.flashes = this.flashes.filter((f) => {
       f.t -= dt; if (f.t <= 0) { this.group.remove(f.m); this.spare.get(f.m.geometry)!.push(f.m); return false; }

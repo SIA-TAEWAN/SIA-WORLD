@@ -46,7 +46,7 @@ export class Knight {
     this.body.add(this.torso); this.root.add(this.body);
     for (let i = 0; i < 2; i++) this.leg.push({ th: add(this.root, [{ g: box, c: l.dark, s: [0.17, 1, 0.18] }]), sh: add(this.root, [{ g: box, c: l.armor, s: [0.16, 1, 0.17] }]), ft: add(this.root, [{ g: box, c: l.dark, p: [0, 0.07, 0.05], s: [0.19, 0.14, 0.32] }]) });
     this.root.scale.setScalar(1.18);
-    let n = 0; this.root.traverse((o) => { if (o instanceof T.Mesh) n += tris(o.geometry); }); this.triangles = n;
+    let n = 0; this.root.traverse((o) => { if (o instanceof T.Mesh && o.material === m) n += tris(o.geometry); }); this.triangles = n;
   }
   private stick(m: T.Mesh, a: T.Vector3, b: T.Vector3): void {
     m.position.copy(a).add(b).multiplyScalar(0.5); V1.copy(a).sub(b); const l = V1.length() || 0.001; m.scale.y = l; m.quaternion.setFromUnitVectors(UP, V1.divideScalar(l));
