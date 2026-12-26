@@ -25,6 +25,8 @@ interface Dev {
   sent: NetMsg[];
   awayCalls: boolean[];
   up: boolean;
+  /** 잠든 동안 온 말 (깨어나면 한꺼번에 듣는다). null = 깨어 있다 */
+  held: NetMsg[] | null;
   /** 이 기기가 물으면 서버가 하는 답 · 물은 수 */
   status: MatchStatus | null;
   asked: number;
@@ -39,9 +41,12 @@ export function linkedRoom(ids: string[]) {
    */
   const net = { dropPresence: false, lose: (_m: NetMsg, _to: string): boolean => false, unaware: new Set<string>() };
   const later = (f: () => void) => queueMicrotask(f);
-  for (const id of ids) devs.set(id, { msgFns: new Set(), presFns: new Set(), reconnFns: new Set(), present: new Set(ids), away: new Set(), awayMe: false, sent: [], awayCalls: [], up: true, status: 'open', asked: 0 });
+  for (const id of ids) devs.set(id, { msgFns: new Set(), presFns: new Set(), reconnFns: new Set(), present: new Set(ids), away: new Set(), awayMe: false, sent: [], awayCalls: [], up: true, held: null, status: 'open', asked: 0 });
   // 받는 쪽은 복사본을 받는다 (방송은 글자로 오간다)
-  const deliver = (o: Dev, m: NetMsg) => later(() => o.msgFns.forEach((f) => f(JSON.parse(JSON.stringify(m)))));
+  const deliver = (o: Dev, m: NetMsg) => {
+    if (o.held) o.held.push(m);
+    else later(() => o.msgFns.forEach((f) => f(JSON.parse(JSON.stringify(m)))));
+  };
 
   const session = (me: string) => {
     const d = devs.get(me)!;
@@ -116,6 +121,15 @@ export function linkedRoom(ids: string[]) {
         o.present.add(id);
         o.presFns.forEach((f) => f());
       }
+    },
+    /** 기기가 잠든다: 소켓은 살아 있어 그동안 온 말이 쌓인다 */
+    hold: (id: string) => void (devs.get(id)!.held = []),
+    /** 깨어나 쌓인 말을 듣는다 */
+    release(id: string) {
+      const d = devs.get(id)!;
+      const all = d.held ?? [];
+      d.held = null;
+      all.forEach((m) => deliver(d, m));
     },
     reconnect: (id: string) => devs.get(id)!.reconnFns.forEach((f) => f()),
   };

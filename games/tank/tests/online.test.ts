@@ -236,6 +236,22 @@ describe('OnlineGame', () => {
     expect(sc.calls.takeover).toEqual([1]);
   });
 
+  it('그 사람이 이미 둔 턴을 돌리는 중에 넘겨받으면, 그 턴이 끝난 뒤에 AI 로 바꾼다 (사람이 쏜 한 발의 계산이 달라지지 않게)', () => {
+    const input = { angle: 45, facing: 1, power: 50, weapon: 0, itemSlot: null } as const;
+    const { g, f, sc } = make('c');
+    Object.assign(sc.scene.matchState, { turn: 4, current: 1 });
+    expect(g.accepts({ turn: 4, runs: [], input, facing: 1, from: 'b' }, 1, false, false)).toBe(true);
+    f.recv({ t: 'takeover', id: 'b', from: 'a' });
+    expect(sc.calls.takeover).toEqual([]);
+    g.turnDone(4, 'h4');
+    expect(sc.calls.takeover).toEqual([1]);
+    // 아직 두지 않은 턴이면 바로
+    const m = make('c');
+    Object.assign(m.sc.scene.matchState, { turn: 4, current: 1 });
+    m.f.recv({ t: 'takeover', id: 'b', from: 'a' });
+    expect(m.sc.calls.takeover).toEqual([1]);
+  });
+
   it('30초 가까이 끊겼다 돌아온 뒤에 내 탱크를 넘겨받았다는 소식(sync 목록·takeover·거절)이 오면 판에서 나간다', () => {
     vi.useFakeTimers();
     for (const [out, msg] of [

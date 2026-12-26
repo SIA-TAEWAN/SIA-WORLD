@@ -117,6 +117,8 @@ export function createQuickUi(host: QuickHost): QuickUi {
   let tick = 0;
   let wait = { ms: 0, at: 0 };
   let mine: number | null = null;
+  /** 대기실을 떠나는 중이다 (그만 찾기의 답을 기다린다): 새로 찾지 않는다 */
+  let closing = false;
   /** 대기실을 떠났다 */
   let gone = false;
 
@@ -325,7 +327,7 @@ export function createQuickUi(host: QuickHost): QuickUi {
     if (unanswered) host.unsure();
   };
   const begin = (ready?: Promise<unknown>) => {
-    if (gone || host.inGame()) return;
+    if (closing || gone || host.inGame()) return;
     entering = null;
     search ??= createQuickSearch(ask, CLIENT_VERSION, {
       onWait: (ms, my) => {
@@ -383,7 +385,7 @@ export function createQuickUi(host: QuickHost): QuickUi {
 
   /** 안내 + 내 탱크 고르기 → [상대 찾기] */
   const open = () => {
-    if (gone || host.inGame() || busy()) return;
+    if (closing || gone || host.inGame() || busy()) return;
     const tanks = () =>
       TANK_IDS.map((t) => {
         const lock = !isTankOpen(t);
@@ -428,7 +430,9 @@ export function createQuickUi(host: QuickHost): QuickUi {
     enter,
     async leave() {
       // 그만 찾기의 답까지 받는다: 그 사이 판이 시작됐으면 답이 'play' 이고, 위의 enter 가 그 판으로 들어간다
+      closing = true;
       await stop();
+      closing = false;
       if (coming || host.inGame()) return false;
       gone = true;
       document.removeEventListener('visibilitychange', onVis);

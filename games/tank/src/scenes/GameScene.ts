@@ -1666,6 +1666,9 @@ export class GameScene extends Phaser.Scene {
     const have = this.records.get(rec.turn);
     if (have ? have !== rec : net && !net.accepts(rec, cur.idx, !!cur.ai, this.controlOf(cur) !== 'remote')) return;
     this.records.set(rec.turn, rec);
+    // 내 차례(기준 기기로서 두는 AI 차례)를 아직 두고 있는데 이 턴은 이미 끝났다 — 화면이 느린 기기는 턴 시계도 늦게 가서 남들이 먼저 넘긴다:
+    // 턴의 처음부터 기록대로 다시 그린다 (그대로 두면 이미 넘어간 턴을 다르게 끝내 판이 갈라진다)
+    if ((this.phase === 'aim' || this.phase === 'ai') && net?.redraw(rec)) return;
     if (this.phase !== 'remote' || this.remote.stage !== 'wait') return;
     // 보여 주던 걸음 · 아이템이 기록과 다르면 이 턴의 처음부터 기록대로 다시 그린다 (그대로 이으면 화면의 판이 기록과 달라진다)
     if (!this.shownFits(rec) && net?.redraw(rec)) return;

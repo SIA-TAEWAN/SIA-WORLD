@@ -260,6 +260,8 @@ async function openLobby(): Promise<() => void> {
 async function leaveLobby(next: () => void) {
   if (!idle) return;
   idle = false;
+  // 통신이 늦으면 몇 초 걸린다: 그 사이 대기실의 다른 단추(방 만들기 · 입장 …)를 누르지 못하게 화면부터 바꾼다
+  connecting('대기실에서 나가는 중…');
   // 찾는 중 · 만나는 중이면 그만둔다 (찾기 창도 닫는다). 그 사이 판이 시작됐으면 떠나지 않는다 — 그 판으로 들어가는 중이다
   if (quick && !(await quick.leave())) return;
   quick = null;

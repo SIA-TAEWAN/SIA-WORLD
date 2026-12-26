@@ -24,6 +24,10 @@ const ASKING_MS = ASK_EVERY_MS + 1000;
 const CLAIM_TRUST_MS = 60_000;
 /** 화면을 보고 있는데 0.5초마다 도는 확인이 이만큼 멈췄으면 기기가 잠들었다 깬 것이다 → 돌아온 것처럼 다시 맞춘다 */
 const FROZEN_MS = 10_000;
+/** 그 확인이 이만큼 멈췄으면 그동안 온 말은 이제야 들린다 (sentSince) */
+const NAP_MS = 3000;
+/** 깨어난 뒤 이만큼까지 들리는 말은 잠든 사이에 온 것일 수 있다 */
+const WAKE_MS = 10_000;
 /** 다른 기기는 이미 지나간 턴의 기록을 이만큼은 기다려 본다 (checkMissing) */
 const MISSED_MS = 2000;
 /** 이어 가며 판 상태를 청했을 때(requestSnap) 이만큼 안에 온 답만 본다. 그 밖의 것은 청하지 않은 답이다 */
@@ -167,7 +171,9 @@ export class OnlineGame implements NetHooks {
   private missed = false;
   /** 마지막으로 판을 제대로 따라가던 때 */
   private syncedAt = Date.now();
+  /** 이 기기가 마지막으로 깨어 있던 때 (0.5초마다) · 방금 끝난 잠 (타이머가 멈춰 있던 동안: 잠든 때 → 깨어난 때) */
   private tickAt = Date.now();
+  private nap = { from: 0, to: 0 };
   /** 내 탱크 위에 붙인 표시 */
   private label: string | null = null;
   /** 다른 기기는 이미 둔 턴의 기록이 나에게 없는 것을 본 때 (0 = 그런 일 없음) */
@@ -311,8 +317,8 @@ export class OnlineGame implements NetHooks {
     }
     if (this.awayTimer) clearTimeout(this.awayTimer);
     this.awayTimer = null;
-    // 가려 둔 동안 느려진 타이머를 '기기가 잠들었다'로 세지 않게 (tick)
-    this.tickAt = Date.now();
+    // 가려 둔 동안 느려진 타이머 때문에 또 다시 맞추지 않게 (tick)
+    this.beat(Date.now());
     // 아이폰은 잠그는 순간 타이머가 멈춰 away를 못 보낼 수 있어 가려져 있던 시간으로도 판단한다
     const long = this.hiddenAt > 0 && Date.now() - this.hiddenAt >= AWAY_AFTER_MS;
     this.hiddenAt = 0;
@@ -345,12 +351,30 @@ export class OnlineGame implements NetHooks {
     else this.missed = true;
   }
 
+  /** 이 기기는 지금 깨어 있다 → 타이머가 멈춰 있던 시간 */
+  private beat(now: number): number {
+    const from = this.tickAt;
+    this.tickAt = now;
+    if (now - from >= NAP_MS) this.nap = { from, to: now };
+    return now - from;
+  }
+
+  /**
+   * 지금 들은 말이 보내졌을 수 있는 가장 이른 때. 잠들었던 기기는 그동안 온 말을 깨어나서 한꺼번에 듣는다:
+   * 들은 때로 적으면 이미 지나간 내 차례가 방금 시작된 것이 되고(accepts · checkAnswer 가 진짜 답을 거절한다), 끊겨 있던 것도 모른다(cameBack).
+   * 남이 말이 없던 시간은 보지 않는다 (일부러 늦게 보낸 것일 수 있다) — 내가 잠들었던 것만 센다
+   */
+  private sentSince(now: number): number {
+    if (now - this.tickAt >= NAP_MS) return this.tickAt;
+    return now - this.nap.to < WAKE_MS ? this.nap.from : now;
+  }
+
   /** 판 소식을 들었다 */
   private hear() {
     const now = Date.now();
     const q = this.quiet;
     if (now - q.to > BACK_MS || now - this.heardAt >= q.to - q.from) this.quiet = { from: this.heardAt, to: now };
-    this.heardAt = now;
+    this.heardAt = Math.max(this.heardAt, this.sentSince(now));
   }
 
   /**
@@ -584,6 +608,7 @@ export class OnlineGame implements NetHooks {
 
   turnDone(turn: number, hash: string) {
     this.myHashes.set(turn, hash);
+    this.markTaken();
     if (this.stale) return;
     // 넘겨받은 탱크 목록도 함께 보낸다 (오래 자리를 비웠다 돌아온 기기가 알 수 있게)
     if (this.isHost()) this.send({ t: 'sync', turn, hash, from: this.me, taken: [...this.takenOver] });
@@ -725,7 +750,7 @@ export class OnlineGame implements NetHooks {
         // 내 이름으로 온 것은 꾸민 것이다 (내가 보낸 방송은 나에게 돌아오지 않는다)
         if (!r || typeof r.from !== 'string' || r.from === this.me || !this.ids.includes(r.from)) break;
         if (r.from === this.currentHost()) this.byHost.add(r);
-        this.book.hear(r.turn, Date.now());
+        this.book.hear(r, this.sentSince(Date.now()));
         // 이미 받은(적용한) 턴 기록은 덮어쓰지 않는다: 늦게 온 다른 기록이 스냅샷 답장에 실리면 다시 맞춘 기기가 어긋난다
         if (!this.records.has(r.turn)) this.records.set(r.turn, r);
         this.note(r);
@@ -760,9 +785,9 @@ export class OnlineGame implements NetHooks {
         // 이 기기에서 이미 승패가 났으면 바꿀 것이 없다
         if (this.scene?.matchState.over || this.answered.has(m.from)) break;
         this.answered.add(m.from);
-        const c = this.check(m, { me: this.myIdx, from: m.from, log: this.scene ? (this.scene.fullLog() ?? []) : null, book: this.book, undo: this.undo, now });
-        // 내가 아는 것과 어긋나는 답은 없는 답이다. 이어 가던 중이면 새로 알려 주는 것이 있을 때만 화면을 다시 맞춘다
-        if (!c || (!waiting && !c.news.length)) break;
+        const c = this.check(m, { me: this.myIdx, from: m.from, log: this.scene ? (this.scene.fullLog() ?? []) : null, book: this.book, undo: this.undo, on: !waiting, now });
+        // 내가 아는 것과 어긋나는 답은 없는 답이다. 이어 가던 중이면 새로 알려 주는 것이 있거나 내 화면이 틀렸을 때만 다시 맞춘다
+        if (!c || (!waiting && !c.news.length && !this.strayed(c))) break;
         const reply = this.adopt(c, m, now);
         if (!waiting) {
           this.load(reply);
@@ -792,6 +817,12 @@ export class OnlineGame implements NetHooks {
     }
   }
 
+  /** 기록은 같은데 내 화면의 판이 그 기록대로가 아니다 (확인한 답은 이 기기가 처음부터 다시 돌린 것이다) */
+  private strayed(c: Checked): boolean {
+    const mine = c.end && this.myHashes.get(c.end.turn);
+    return mine !== undefined && mine !== c.end!.hash;
+  }
+
   private mergeTaken(list: unknown, kickMe = true) {
     if (!Array.isArray(list)) return;
     for (const id of list) {
@@ -801,31 +832,38 @@ export class OnlineGame implements NetHooks {
     }
   }
 
-  /** 판 상태를 다시 불러온 뒤 넘겨받은 탱크를 다시 AI 로 (scene.takeover 는 이미 AI 면 그대로) */
-  private reapplyTaken() {
+  /**
+   * 넘겨받은 탱크를 장면에 AI 로 적는다. 그 사람이 이미 둔 턴을 돌리는 중이면 그 턴이 끝난 뒤에 적는다 (turnDone 이 다시 부른다):
+   * 초보 모드의 유도는 사람이 쏜 것에만 걸리므로, 지금 바꾸면 그 한 발이 기록과 달라진다
+   */
+  private markTaken() {
+    const m = this.scene?.matchState;
+    const rec = m && this.records.get(m.turn);
     for (const id of this.takenOver) {
       const i = this.ids.indexOf(id);
-      if (i >= 0) {
-        this.scene?.takeover(i);
-        // 판 상태에 이미 ai 가 들어 있으면 takeover 가 바로 끝나 표시가 빠진다 — 'AI 조종 중' 을 다시 단다
-        this.scene?.setConn(i, 'AI 조종 중');
-      }
+      if (!m?.tanks[i] || m.tanks[i].ai || (m.current === i && rec && !rec.ai && !this.myHashes.has(m.turn))) continue;
+      this.scene!.takeover(i);
     }
+  }
+
+  /** 판 상태를 다시 불러온 뒤 넘겨받은 탱크를 다시 AI 로 */
+  private reapplyTaken() {
+    this.markTaken();
+    // 판 상태에 이미 ai 가 들어 있는 탱크에는 표시가 빠져 있다
+    for (const [i, id] of this.ids.entries()) if (this.takenOver.has(id)) this.scene?.setConn(i, 'AI 조종 중');
   }
 
   private applyTakeover(id: string) {
     if (this.takenOver.has(id)) return;
     this.takenOver.add(id);
     this.goneAt.delete(id);
-    const idx = this.ids.indexOf(id);
-    if (idx >= 0) this.scene?.takeover(idx);
+    this.markTaken();
   }
 
   /** 0.5초마다 (접속 목록이 바뀔 때도): 내 연결 · 빠진 기록 · 남의 접속 끊김 확인 */
   private tick() {
     const now = Date.now();
-    const slept = now - this.tickAt;
-    this.tickAt = now;
+    const slept = this.beat(now);
     if (!this.scene || this.gone) return;
     if (!this.session.online()) {
       this.setLost(true);

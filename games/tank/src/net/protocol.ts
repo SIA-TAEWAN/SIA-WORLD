@@ -62,7 +62,7 @@ export interface NetHooks {
    * 방송은 보낸 사람을 꾸밀 수 있어, 방송만으로는 내 차례를 대신하지 못한다
    */
   accepts(rec: TurnRecord, idx: number, ai: boolean, mine: boolean): boolean;
-  /** 보여 주던 걸음(live)이 그 턴의 기록과 다르다: 턴의 처음부터 기록대로 다시 그린다 (loadSnapshot). 못 하면 false */
+  /** 화면이 그 턴의 기록과 다르다 (보여 주던 걸음 live 이 다르다 · 이미 끝난 턴을 아직 두고 있다): 턴의 처음부터 기록대로 다시 그린다 (loadSnapshot). 못 하면 false */
   redraw(rec: TurnRecord): boolean;
   sendLive(l: LiveState): void;
   sendTurn(r: TurnRecord): void;

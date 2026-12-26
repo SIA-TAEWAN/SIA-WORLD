@@ -176,6 +176,26 @@ describe('대기실을 떠나는 순간 상대가 판을 시작했다', () => {
     expect(w.log).toEqual([]);
   });
 
+  it('떠나는 동안에는 새로 찾지 않는다 (떠난 뒤에 못 보는 점수 판이 열린다)', async () => {
+    const w = world();
+    const start = await w.meet();
+    const left = w.ui.leave();
+    await vi.advanceTimersByTimeAsync(LAG / 4);
+    // 답을 기다리는 사이에 [빠른 대전] → [상대 찾기]
+    press.clear();
+    w.ui.open();
+    expect([...press.keys()]).toEqual([]);
+    w.ui.begin();
+    expect(await run(left)).toBe(true);
+    await expect(start()).rejects.toThrow('no pair');
+    expect(w.ui.busy()).toBe(false);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect((await w.foe.quick(CLIENT_VERSION))?.state).toBe('wait');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect((await w.foe.quick(CLIENT_VERSION))?.state).toBe('wait');
+    expect(w.log).toEqual([]);
+  });
+
   it('찾지 않던 사람은 바로 떠난다', async () => {
     const w = world();
     expect(await run(w.ui.leave())).toBe(true);

@@ -196,6 +196,21 @@ describe('받은 판 상태 확인', () => {
     expect(got([-3])).toBeNull();
   });
 
+  it('판을 다시 받아 그 턴을 처음부터 다시 했으면, 앞서 알린 걸음으로 넘어갔을 수도 있다', () => {
+    const mine = log.slice(0, 6);
+    const { book, known } = deviceA(mine);
+    book.walk({ turn: 7, runs: [5], used: [] });
+    // 화면을 잠깐 가렸다 돌아와 처음부터 다시: 남은 앞의 것(5걸음)을 들고 있을 수 있다
+    book.walk({ turn: 7, runs: [], used: [] });
+    book.walk({ turn: 7, runs: [-2], used: [] });
+    const got = (runs: number[]) => check(answer(play(DUO, mine, { power: null, runs })), known());
+    for (const runs of [[], [3], [5], [-2]]) expect(got(runs), JSON.stringify(runs)).not.toBeNull();
+    for (const runs of [[6], [-3], [5, -2]]) expect(got(runs), JSON.stringify(runs)).toBeNull();
+    // 그 뒤에 쏜 것을 보냈어도 (닿지 않아 넘어갔다)
+    book.send({ ...play(DUO, mine, { runs: [-2] })[6], from: 'a' }, at(7), true);
+    expect(got([5])?.undone).toBe(1);
+  });
+
   it('닿았을 내 한 발이 없던 일이 되는 것은 정해진 수까지만 받아 준다', () => {
     const mine = log.slice(0, 6);
     const { known } = deviceA(mine);
@@ -208,6 +223,20 @@ describe('받은 판 상태 확인', () => {
     const twice = answer(play(DUO, log.slice(0, 2), { power: null }, {}, { power: null }, {}));
     expect(check(twice, known())).toBeNull();
     expect(check(twice, known({ undo: 2 }))?.undone).toBe(2);
+  });
+
+  it('이어 가던 중에: 시작하는 것도 못 본 내 차례가 넘어갔다는 것도 그 수에 넣는다', () => {
+    // b 의 6턴을 기다리고 있는데, b 는 이미 쏘았고 내 7턴도 넘어갔다고 한다
+    const { known } = deviceA(log.slice(0, 5));
+    const late = { now: at(5) + 2 * SKIP_MS };
+    const gone = answer(play(DUO, log.slice(0, 5), {}, { power: null }));
+    expect(check(gone, known({ ...late, on: true }))?.undone).toBe(1);
+    expect(check(gone, known({ ...late, on: true, undo: 0 }))).toBeNull();
+    // 비웠다 돌아온 것이면 그럴 수 있다
+    expect(check(gone, known({ ...late, undo: 0 }))?.undone).toBe(0);
+    // 두고 있던 내 차례가 넘어간 것은 시간만 본다
+    const { known: mine } = deviceA(log.slice(0, 6));
+    expect(check(answer(play(DUO, log.slice(0, 6), { power: null })), mine({ on: true, undo: 0 }))?.undone).toBe(0);
   });
 
   it('끊긴 줄 모르고 쏜 것은 그 수에 넣지 않는다 (그래도 끝없이는 아니다)', () => {
@@ -272,6 +301,13 @@ describe('받은 판 상태 확인', () => {
     expect([c.snap.turn, c.records.map((r) => r.turn), c.news]).toEqual([36, [36], [36]]);
   });
 
+  it('마지막 기록까지 둔 판의 지문을 함께 준다 (내 화면의 판이 기록대로인지 볼 수 있게)', () => {
+    const { known } = deviceA(log.slice(0, 6));
+    expect(check(answer(log.slice(0, 6)), known())!.end).toEqual({ turn: 6, hash: hashOf(DUO, log.slice(0, 6)) });
+    expect(check(answer(log.slice(0, 6), 6), known())!.end).toEqual({ turn: 6, hash: hashOf(DUO, log.slice(0, 6)) });
+    expect(check(answer([], 1), deviceA([]).known())!.end).toBeUndefined();
+  });
+
   it('빠지거나 깨진 답은 없는 답이다 (예외를 던지지 않는다)', () => {
     const { known } = deviceA(log.slice(0, 6));
     const m = answer(log.slice(0, 6));
@@ -333,11 +369,26 @@ describe('장부 (Book)', () => {
   it('턴이 시작됐을 수 있는 가장 이른 때 = 앞의 기록을 모두 안 때', () => {
     const b = new Book('a', T0);
     expect(b.openAt(1)).toBe(T0);
-    b.hear(1, T0 + 5000);
-    b.hear(1, T0 + 9000);
+    // 적용한 때가 아니라 들은 때다 (내 화면이 앞 턴을 보여 주는 동안 먼저 왔다)
+    const r = rec(1, 'b');
+    b.hear(r, T0 + 5000);
+    b.use(r, T0 + 9000);
     expect([b.openAt(1), b.openAt(2), b.openAt(3)]).toEqual([T0, T0 + 5000, T0 + 5000]);
     b.send(rec(2, 'a', shot), T0 + 20_000, true);
     expect(b.openAt(3)).toBe(T0 + 20_000);
+  });
+
+  it('미리 보낸 꾸민 기록은 그 턴의 때를 앞당기지 못한다 (내 차례를 시작하자마자 넘기려고)', () => {
+    const b = new Book('a', T0);
+    b.hear(rec(2, 'b', shot), T0 + 10);
+    b.send(rec(1, 'a', shot), T0 + 1000, true);
+    expect(b.openAt(3)).toBe(T0 + 1000);
+    const real = rec(2, 'b', shot, [4]);
+    b.hear(real, T0 + 40_000);
+    b.use(real, T0 + 40_100);
+    expect(b.openAt(3)).toBe(T0 + 40_000);
+    expect(b.passed(rec(3, 'b'), T0 + 41_000)).toBe(false);
+    expect(b.passed(rec(3, 'b'), T0 + 40_000 + SKIP_MS)).toBe(true);
   });
 
   it('내 차례를 지나갈 수 있는 것은 내가 보낸 바로 그 기록, 아니면 시간이 지나 넘어간 것뿐이다', () => {
@@ -369,11 +420,11 @@ describe('장부 (Book)', () => {
     expect(book.openAt(7)).toBe(now - 3000);
     // 다시 내 한 발로 (유리한 쪽을 골라 가며) 바꾸지 못한다
     expect(check(answer(log), known({ log: other, now: now + 1000, undo: 9 }))).toBeNull();
-    // 갈라진 뒤의 것은 지운다: 청한 뒤에 온 것만 남긴다
-    book.hear(8, now - 5000);
-    book.hear(9, now - 100);
+    // 갈라진 뒤의 것은 지운다: 청한 뒤의 것만 남긴다
+    book.use(rec(8, 'b'), now - 5000);
+    book.use(rec(9, 'b'), now - 100);
     book.take({ ...c, snap: { ...c.snap, turn: 7 } }, 'b', now - 3000, now - 500, now);
-    expect([book.page(8), book.page(9)]).toEqual([undefined, { at: now - 100 }]);
+    expect([book.page(8), book.page(9)]).toEqual([undefined, { at: now - 100, by: 'b' }]);
   });
 });
 

@@ -12,6 +12,7 @@ import { HOST_OVERDUE, type LiveState, type TurnRecord } from './protocol';
  *  - 받은 '판 상태'(체력 · 지형 …)는 쓰지 않는다. 턴 기록만 받아, 서버가 정한 판 설정으로 처음부터 다시 돌린 것이 판 상태다 (tank-finish 와 같은 방법).
  *  - 내 차례는 내가 보낸 그대로이거나, 시간이 지나 넘어간 것뿐이다: 걸음은 내가 걸은 데까지만, 넘길 만큼의 시간이 정말 지났을 때만.
  *  - 내가 보낸 기록이 없던 일이 되는 것은, 끊긴 줄 모르고 보낸 것이거나 한 판에 두 번까지뿐이다 (방송은 가끔 빠지고, 느린 기기는 시간이 넘어서야 보낸다).
+ *    이어 가던 중에 '네가 시작하는 것도 못 본 네 차례가 넘어갔다'는 것도 그 두 번에 넣는다 (Known.on).
  *  - 답한 기기가 나에게 보냈던 기록은 그 답에도 그대로 있어야 한다.
  * 어긋나는 답은 없는 답으로 친다 (null). 그러면 가진 판으로 이어 가고, 끝에 결과가 서로 다르면 서버가 기록하지 않는다 (disputed):
  * 꾸민 패배가 남는 것보다 낫다.
@@ -73,14 +74,16 @@ export const sameTurn = (a: TurnLog | undefined, b: TurnLog | undefined): boolea
 
 /** 어떤 차례에 한 것: 걸음 · 바로 쓴 아이템 */
 type Doing = Pick<TurnLog, 'turn' | 'runs' | 'used'>;
+/** 한 것 a 에 이어서 b 까지 했나 */
+const grows = (a: Pick<Doing, 'runs' | 'used'>, b: Doing) => begins(steps(a.runs), steps(b.runs)) && begins(a.used ?? [], b.used ?? []);
 
-/** 내 차례를 '시간이 지나 넘겼다'는 기록인가: 쏘지 않았고, 걸음 · 쓴 아이템이 내가 한 데까지다 (넘기는 기기는 받은 데까지만 안다) */
-const isSkip = (r: TurnLog, did?: Doing): boolean =>
-  r.input === null && !r.ai && begins(steps(r.runs), steps(did?.runs ?? [])) && begins(r.used ?? [], did?.used ?? []);
+/** 내 차례를 '시간이 지나 넘겼다'는 기록인가: 쏘지 않았고, 걸음 · 쓴 아이템이 내가 한 것(did 가운데 하나)의 앞부분이다 (넘기는 기기는 받은 데까지만 안다) */
+const isSkip = (r: TurnLog, did: readonly Doing[]): boolean =>
+  r.input === null && !r.ai && ((!r.runs.length && !r.used?.length) || did.some((d) => grows(r, d)));
 
-/** 한 턴에 대해 이 기기가 아는 것 */
+/** 이 기기의 판에 들어온 턴 하나 (내가 보낸 것 · 적용한 것 · 확인한 답에서 받은 것. 듣기만 한 것은 적지 않는다) */
 interface Page {
-  /** 그 턴의 기록을 안 때 (보낸 때 · 처음 받은 때) */
+  /** 그 턴이 끝났을 수 있는 가장 이른 때 = 내가 보낸 때 · 적용한 방송이 보내졌을 수 있는 가장 이른 때 */
   at: number;
   /** 내 판에 적용한 기록을 보낸(알려 준) 기기 */
   by?: string;
@@ -93,7 +96,10 @@ interface Page {
 /** 이 기기가 보고 들은 것을 턴마다 적은 장부: 남의 말이 그것과 맞는지 볼 때 쓴다. 때(now)는 모두 이 기기의 시계다 */
 export class Book {
   private pages = new Map<number, Page>();
-  private doing: Doing | null = null;
+  /** 방송으로 들은 기록마다, 그것이 보내졌을 수 있는 가장 이른 때 (기록에만 붙여 둔다: 미리 보낸 꾸민 기록이 그 턴의 때를 앞당기지 못한다) */
+  private heard = new WeakMap<TurnRecord, number>();
+  /** 턴마다 내가 한 데까지 남에게 알린 것. 판을 다시 받으면 그 턴의 처음부터 다시 하므로 한 턴에 여러 벌일 수 있고, 남은 그 가운데 어느 것이든 들고 있을 수 있다 */
+  private shown = new Map<number, Doing[]>();
 
   constructor(
     readonly me: string,
@@ -112,20 +118,23 @@ export class Book {
     return at;
   }
 
-  /** 그 턴의 기록을 받았다 */
-  hear(turn: number, now: number) {
-    if (!this.pages.has(turn)) this.pages.set(turn, { at: now });
+  /** 방송으로 기록을 들었다 (at = 보내졌을 수 있는 가장 이른 때). 아직 믿지 않는다 */
+  hear(rec: TurnRecord, at: number) {
+    this.heard.set(rec, at);
   }
 
   /** 받은 기록을 내 판에 적용한다 */
   use(rec: TurnRecord, now: number) {
-    this.hear(rec.turn, now);
-    this.pages.get(rec.turn)!.by = rec.from;
+    this.pages.set(rec.turn, { ...this.pages.get(rec.turn), at: this.heard.get(rec) ?? now, by: rec.from });
   }
 
   /** 내 차례에 한 데까지 알렸다 */
   walk(l: Doing) {
-    this.doing = { turn: l.turn, runs: [...l.runs], used: [...(l.used ?? [])] };
+    const list = this.shown.get(l.turn) ?? [];
+    const last = list[list.length - 1];
+    if (last && grows(last, l)) list.pop();
+    list.push({ turn: l.turn, runs: [...l.runs], used: [...(l.used ?? [])] });
+    this.shown.set(l.turn, list);
   }
 
   /** 내 기기에서 턴을 끝내고 보냈다 (mine = 내 탱크의 차례. 아니면 기준 기기로서 넘겼거나 AI 를 두었다) */
@@ -138,9 +147,10 @@ export class Book {
     for (const p of this.pages.values()) if (p.by === this.me && p.at > since) p.lost = true;
   }
 
-  /** 그 차례에 내가 한 것 (끝내지 않았으면 알린 데까지) */
-  did(turn: number): Doing | undefined {
-    return this.pages.get(turn)?.sent ?? (this.doing?.turn === turn ? this.doing : undefined);
+  /** 그 차례에 내가 한 것: 보낸 기록 · 알린 것 */
+  did(turn: number): Doing[] {
+    const sent = this.pages.get(turn)?.sent;
+    return [...(sent ? [sent] : []), ...(this.shown.get(turn) ?? [])];
   }
 
   /** 내 차례를 이 기록으로 지나가도 되는가: 내가 이미 보낸 바로 그 기록이거나, 시간이 정말 지나 넘어간 것 */
@@ -151,7 +161,7 @@ export class Book {
 
   /**
    * 확인한 답을 내 판으로 삼았다 (from = 답한 기기, at = 답의 턴이 시작된 때, asked = 청한 때).
-   * 내 판에 없던 턴 · 달라진 턴은 그 기기에게서 들은 것이 된다. 갈라졌으면 그 뒤의 것은 지운다 (청한 뒤에 오간 것은 남긴다)
+   * 내 판에 없던 턴 · 달라진 턴은 그 기기에게서 들은 것이 된다. 갈라졌으면 그 뒤의 것은 지운다 (청한 뒤의 것은 남긴다)
    */
   take(c: Checked, from: string, at: number, asked: number, now: number) {
     const next = c.snap.turn + c.records.length;
@@ -169,8 +179,10 @@ export interface Known {
   /** 이 기기가 1턴부터 적용한 기록. 새로고침해서 아는 것이 없으면 null — 그때는 규칙대로 둔 판인지만 볼 수 있다 */
   log: readonly TurnLog[] | null;
   book: Book;
-  /** 닿았을 내 기록이 없던 일이 되는 것을 몇 번까지 받아 주나 */
+  /** 닿았을 내 기록이 없던 일이 되는 것(과 아래 on)을 몇 번까지 받아 주나 */
   undo: number;
+  /** 이어 가며 청했다 (비웠다 돌아온 것이 아니다): 그동안 시작하는 것도 못 본 내 차례가 넘어갔다는 것은 undo 에 넣는다 — 상대가 제 턴을 알려 주지 않고 시간을 끈 것일 수 있다 */
+  on?: boolean;
   now: number;
 }
 
@@ -190,6 +202,8 @@ export interface Checked {
   since: number;
   /** 닿았을 내 기록 가운데 없던 일이 되는 수 (known.undo 에서 뺀다) */
   undone: number;
+  /** 마지막 기록까지 둔 판의 지문: 내 기록과 같은데 이것이 내 화면의 지문과 다르면, 내 화면의 판이 기록과 어긋난 것이다 */
+  end?: { turn: number; hash: string };
 }
 export type Checker = (answer: NetMsg, known: Known) => Checked | null;
 
@@ -247,6 +261,7 @@ function checkAnswer(m: Match, a: NetMsg, k: Known): Checked | null {
     else if (!fits(n, rec, mine)) return null;
     applyTurn(m, rec);
     (n < turn ? out.log : out.records).push(rec);
+    if (m.over || !given.has(n + 1)) out.end = { turn: n, hash: m.stateHash() };
     if (m.over) return n >= turn && reaches(n + 1) ? out : null;
   }
 
@@ -265,13 +280,14 @@ function checkAnswer(m: Match, a: NetMsg, k: Known): Checked | null {
       if (!isSkip(rec, book.did(n))) return false;
       at += SKIP_MS;
       if (at > k.now) return false;
+      if (k.on && n > k.log!.length + 1) out.undone++;
     }
     // 내가 보낸 기록이 없던 일이 된다 (내 차례를 쏘지 않고 넘긴 것이었으면 잃는 것이 없다)
     if (had && p?.by === book.me && !(mine && !had.input)) {
       if (!p.lost) out.undone++;
       else if (mine) lost++;
-      if (out.undone > k.undo || lost > LOST_MAX) return false;
     }
+    if (out.undone > k.undo || lost > LOST_MAX) return false;
     if (had) out.same = false;
     out.news.push(n);
     return true;

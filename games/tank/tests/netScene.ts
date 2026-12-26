@@ -23,6 +23,8 @@ export class NetScene implements SceneApi {
   hidden = false;
   /** 내 차례에 이만큼(초) 생각하고 쏜다. null = 가만히 있는다 */
   auto: number | null = 2;
+  /** 이 기기의 시계가 가는 빠르기 (화면이 느린 기기는 턴 시간도 천천히 간다 — GameScene.update 의 dt 한도) */
+  rate = 1;
   /** 내 차례를 시작한 턴 번호들 */
   readonly aimed: number[] = [];
   loads = 0;
@@ -71,7 +73,8 @@ export class NetScene implements SceneApi {
   }
 
   /** 0.1초쯤마다 (GameScene.update) */
-  step(dt: number) {
+  step(real: number) {
+    const dt = real * this.rate;
     if (this.hidden || this.phase === 'over' || this.net.frozen()) return;
     if (this.phase === 'start' || this.phase === 'fly') {
       this.wait -= dt;
@@ -194,6 +197,7 @@ export class NetScene implements SceneApi {
     const have = this.records.get(rec.turn);
     if (have ? have !== rec : !this.net.accepts(rec, m.cur.idx, !!m.cur.ai, this.control(m.cur) !== 'remote')) return;
     this.records.set(rec.turn, rec);
+    if ((this.phase === 'aim' || this.phase === 'ai') && this.net.redraw(rec)) return;
     if (this.phase !== 'remote') return;
     if (!this.fits(rec.runs) && this.net.redraw(rec)) return;
     this.apply(rec.runs);
