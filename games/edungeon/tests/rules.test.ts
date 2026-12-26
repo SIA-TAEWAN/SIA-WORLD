@@ -174,13 +174,13 @@ describe('층 결과 검사', () => {
     const g = game(); g.act('start', 'story', 0, 1, 0); const run = g.st.run!, all = floorOf(run).mobs.map((_, i) => i), no = all.find((i) => !run.drops[i])!;
     const send = (q: object, wait = 60_000) => { g.now = T0 + wait; return why(() => g.act('finish', run.id, { won: true, ms: 50_000, kills: all, picks: [], pots: 0, ...q })); };
     expect(send({}, 10_000)).toBe('bad result'); // 시계보다 오래 싸웠다
-    expect(send({ ms: 1900, kills: [all.length - 1] })).toBe('bad result'); // 너무 빨리 깼다
+    expect(send({ ms: 1900, kills: [all.length - 1] }, 1900)).toBe('bad result'); // 너무 빨리 깼다
     expect(send({ kills: all.slice(0, -1) })).toBe('bad result'); // 목표를 안 잡고 이겼다
     expect(send({ picks: [no] })).toBe('bad result'); // 떨어지지 않은 장비
     expect(send({ kills: [...all, 0] })).toBe('bad input'); // 같은 몬스터를 두 번
     expect(send({ kills: [9999] })).toBe('bad input');
     expect(send({ pots: 9 })).toBe('bad input');
-    expect(send({ won: false, ms: 500 })).toBe('bad result'); // 0.5초에 모두
+    expect(send({ won: false, ms: 500 }, 500)).toBe('bad result'); // 0.5초에 모두
     expect(send({})).toBe('');
   });
   it('들어가자마자 잡았다는 보스는 치지 않는다 (조각 · 신화 · 펫을 되풀이해 받지 못하게)', () => {
@@ -218,8 +218,21 @@ describe('층 결과 검사', () => {
     // 하나를 줍고 바로 나가면 그것은 다시 나오지 않는다
     const run = g.st.run!, i = Number(Object.keys(run.drops)[0]); g.now += 3000; g.act('finish', run.id, { won: false, ms: 2900, kills: [i], picks: [i], pots: 0, open: [] }); expect(g.st.luck.no).toContain('m' + i); expect(box()).toBe(one); expect(g.st.run!.drops[i]).toBeUndefined();
     // 보스를 잡으면 새로 정해진다
-    const last = g.st.run!, b = goalOf(floorOf(last)); g.now += 60_000; g.act('finish', last.id, { won: true, ms: 59_000, kills: [b], picks: [], pots: 0, open: [] }); expect(g.st.luck.no).toEqual([]); expect(box()).not.toBe(one);
-    const old = JSON.parse(JSON.stringify(g.st)); delete old.luck; delete old.step; expect(cleanState(old, g.now)).toMatchObject({ luck: { s: 0, no: [] }, step: 0 });
+    const last = g.st.run!, b = goalOf(floorOf(last)); g.now += 60_000; g.act('finish', last.id, { won: true, ms: 59_000, kills: [b], picks: [], pots: 0, open: [] }); expect(g.st.luck.no).toEqual([]); const two = box(); expect(two).not.toBe(one);
+    // 깼다고 하지 않고 목표만 잡아서는 씨앗이 바뀌지 않는다
+    { const run = g.st.run!; g.act('finish', run.id, { won: false, ms: 0, kills: [goalOf(floorOf(run))], picks: [], pots: 0, open: [] }); expect(box()).toBe(two); }
+    // 받은 것이 있어도 30초가 지나 다시 들어가면 새로 정해진다 (상자가 비지 않는다)
+    { const run = g.st.run!, i = Number(Object.keys(run.drops)[0]); g.now += 5000; g.act('finish', run.id, { won: false, ms: 4900, kills: [i], picks: [i], pots: 0, open: [] }); expect(g.st.luck.no.length).toBeGreaterThan(0); g.now += 30_000; g.act('start', 'story', 4, 5, 2); expect(g.st.luck.no).toEqual([]); }
+    const old = JSON.parse(JSON.stringify(g.st)); delete old.luck; delete old.step; delete old.work; expect(cleanState(old, g.now)).toMatchObject({ luck: { s: 0, at: 0, no: [] }, step: 0, work: 0 });
+  });
+  it('이미 깬 층을 쉬지 않고 돌아도 처치는 초당 12마리꼴', () => {
+    const g = game(); g.st.lv = 80; for (const c of g.st.cleared) c.fill(5); const from = g.now; let kills = 0;
+    for (let i = 0; i < 120; i++) { g.act('start', 'story', 4, 3, 2); const run = g.st.run!, n = floorOf(run).mobs.length; g.now += 5500; try { g.act('finish', run.id, { won: true, ms: 5500, kills: Array.from({ length: n }, (_, k) => k), picks: [], pots: 0, open: [] }); kills += n; } catch { /* 걸음에 걸렸다 */ } }
+    expect(kills).toBeGreaterThan(720); expect(kills).toBeLessThanOrEqual(720 + ((g.now - from) / 1000) * 12);
+  });
+  it('같이 하다 화면이 꺼졌던 사람도 보상을 받는다 (기기의 시간은 멈춰 있었다)', () => {
+    const g = game(); g.act('start', 'story', 0, 1, 0); const run = g.st.run!, all = floorOf(run).mobs.map((_, i) => i); g.now += 54_000;
+    expect(why(() => g.act('finish', run.id, { won: true, ms: 1900, kills: all, picks: [], pots: 0, open: [] }))).toBe(''); expect(g.st.cleared[0][0]).toBe(1);
   });
   it('가장 빠른 시간: 가장 빠른 기사가 곧장 달린 것보다 늘 짧다', () => {
     for (let region = 0; region < 5; region++) for (let floor = 1; floor <= 5; floor++) for (let i = 0; i < 12; i++) {
