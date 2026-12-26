@@ -54,7 +54,7 @@ function mark(text: string): number {
  * 끝나지 않은 판 · 처음부터의 턴 기록이 없는 기기(log 가 null) · 백발백중 · 모양이 틀려 뜰 수 없는 기록은 null.
  *
  * 절대 던지지 않는다: 판 끝(GameScene.finish)이 결과 화면을 띄우기 전에 부른다 — 여기서 던지면 결과 화면이 뜨지 않는다.
- * 중간에 다른 기기에서 판 상태를 받아 이어 온 기기의 앞 기록은 턴 번호만 확인한 것(completeLog)이라 모양이 틀릴 수 있다.
+ * 다른 기기에서 받은 기록은 모양을 다듬고 다시 돌려 본 것이지만(net/trust.ts), 뜰 수 없는 것이 섞여 있어도 여기서 멈추지 않는다.
  * 모양은 맞지만 내용이 틀린 기록은 여기서 가리지 않는다 — 열 때 끝까지 돌려 보고 거절한다 (openReplay)
  */
 export function recordOf(m: Match, log: readonly TurnLog[] | null, speed: number): ReplayData | null {
