@@ -21,6 +21,15 @@ Overflow from `CLAUDE.md`. Read before changing `supabase/functions/_shared/wall
 | `REMATCH_MS` | 60 s | A 1:1 rematch vote later than this after the end is refused ('rematch expired') |
 | `RECORD_RETRY_MS` | 5 s | A finished game with `recorded = false` is recorded again after this |
 | `PER_DAY` | 30 | AI games recorded per day (KST) |
+| `SHORT_MS` | 20 s | A game that ended sooner than this after its start is not recorded (record, 해피코인, rating). The rule is SQL (`wall_record`); this copy only picks the text of the leave dialog. `npm run pgcheck` compares the two |
+| `QUICK_POLL_MS` | 2 s | The quick-match search screen calls `quick` this often |
+| `QUICK_STALE_MS` | 8 s | A search row whose owner has not called for this long is dead: nobody is paired with it. A row is marked dead at once (`touched_at` = now − `QUICK_STALE_MS` − 1) when its owner missed a confirmation and when its owner's tab was hidden (`quick { rest: true }`). A dead row comes back to life on its owner's next call |
+| `QUICK_KEEP_MS` | 60 s | Coming back to my dead row within this of its `touched_at` keeps my waited time (`quick_at`); later the search counts from that moment (`quick_at` is rewritten) — an abandoned row must not return with a day of 'waited time'. After a rest the row's `touched_at` is already `QUICK_STALE_MS` old, so a rest keeps the time for about 52 s. The same limit applies to the `quick_at` I take over from a row I entered (`keptSince`): only while that row's confirmation `deadline` is at most this old |
+| `QUICK_TOUCH_MS` | 3 s | A search row's `touched_at` is rewritten at most this often |
+| `QUICK_CONFIRM_MS` | 6 s | After someone enters my search row I must call `quick` within this for the game to start; otherwise they are put out |
+| `QUICK_CANDS` | 100 | Candidate rows one `quick` call looks at (other people's live rows that started no later than mine, oldest first) |
+| `PAIR_WINDOW` · `PAIR_WIDEN_MS` (`_shared/rating.ts`) | 150 → 400 after 30 s → anyone after 50 s | Rating gap a quick-match pairing accepts; the longer wait of the two counts |
+| `RATED_PAIR_DAY` (`_shared/rating.ts`, SQL `_rating_const`) | 10 | Quick games of the same two people that count for rating per KST day |
 
 ## AI (`ai.ts`, `WALL_AI` = 2)
 
@@ -91,6 +100,8 @@ Polling and Realtime:
 | Home room list (`lobby`) | 8 s (`HOME_POLL_MS`); skipped while the tab is hidden or a sheet (`.sheet-wrap`) is open; at once when the tab becomes visible |
 | Waiting room | 4.5 s while the Realtime channel is connected (`ROOM_POLL_LIVE_MS`); 1.5 s before it connects and while it is down |
 | Game (`state`) | 2 s in 1:1, 2.5 s vs AI; at once when the tab becomes visible |
+| Quick-match search (`quick`) | 2 s (`QUICK_POLL_MS`), at once when a ping arrives on the row's channel. When the tab is hidden the search **rests**: one `quick { rest: true }` makes my row dead on the server and nothing is polled; when it is visible again it polls at once and goes on in the same row. Stops by itself 180 s after the search began (`QUICK_GIVE_UP_MS`; a short rest counts, a long one restarts the count) |
+| Result popup of a quick game without `rated` yet | the game poll goes on for up to 20 s (`RATE_WAIT_MS`) so the rating line appears when the other device ended the game |
 | Timer ring `tick` | 250 ms |
 
 - 1:1: after every action the mover sends a Realtime broadcast `ping` on `wall-game:<id>` (`api.listen` / `api.ping`, broadcast only, no DB). The other device reads `state` at once — also on my own turn, so an opponent leaving mid-turn ends the game at once. Polling is the fallback.
@@ -116,7 +127,17 @@ Effects (presentation only):
 Layout:
 
 - `#app` is a size container. Board width = `min(100%, (100cqh − 250px) × 730 / 742)`. Screens taller than 780 px get bigger bars / hint / buttons (`@container`).
-- Home: the room list shrinks to its content and the 3-step guide (`guideSvg`) sits under it. On short screens the subtitle is hidden so 360 × 640 needs no scrolling.
+- Home: the room list shrinks to its content and the 3-step guide (`guideSvg`) sits under it. On short screens the subtitle is hidden. With the mission card the home scrolls at 360 × 640; the three main buttons (AI 대전 · 방 만들기 · ⚡ 빠른 대전, the last one full width with my rating inside it, `#qrate`) stay above the fold — do not add a row above them.
+- Result popup: `.result-wrap` (dim layer) > `.result-scroll` > `.result`. The card is centred when it fits and starts at the top and scrolls when it does not (a quick-match result has one more button row; at 360 × 640 it is taller than the screen). Confetti and rays stay direct children of `.result-wrap`.
+
+Quick match (`showQuick`):
+
+- `#quick` on the home → (first-time players: `coachSheet` first) → `.screen.quick` (me VS ?, seconds waited, `#out` 그만 찾기). Each `quick` answer is either `quick: { matched, id }` (still searching; `id` = the row whose Realtime channel to listen on) or `game` (started → `enter`). The host pings the row's channel when the game starts so the guest reads at once.
+- 그만 찾기 waits for the request in flight, then sends `quick { stop: true }` (the server closes my search row, or takes me out of the row I entered — it finds them itself). If the answer carries a game, it started in that moment: one that started less than `SHORT_MS / 2` ago is left at once (it ends unrecorded), an older one — a game I was already playing — is entered instead of resigned.
+- Hidden tab / `pagehide` (`rest`): `quick { rest: true }`, sent without waiting, and again when a `quick` answer arrives while resting (the request in flight may have created or revived a row after the rest). The server makes my row dead (nobody can enter it) and takes me out of a row I had entered (leaving a dead row of mine with that row's `quick_at`); a game that had already started is left alone — coming back enters it. While resting the seconds counter stands still.
+- Visible again (`onVis`, also on `pageshow` for a page restored from the back/forward cache): polls at once; `once` first waits for the rest requests still on their way (`rests`, at most `REST_WAIT_MS` 1.5 s each) so a rest that arrives late cannot undo the resumed search. The counter goes on from when the search began, the rest included — the server counts the same way (`quick_at` is kept). After a rest longer than `QUICK_KEEP_MS − QUICK_STALE_MS` (52 s) the counter and the note restart, because the server restarts `quick_at` then.
+- An answer that arrives after the screen was closed is not shown; errors `game closed` · `need login` · `bad action` (an Edge Function that does not know `quick` yet) go back home with a toast.
+- In the game a quick game shows the tag `⚡ 빠른 대전` on the opponent bar and the leave dialog adds '실력 점수도 내려가요'. In the first `SHORT_MS` of any recorded game (1:1, quick, AI normal · hard) the leave dialog says the game ends unrecorded instead (`#leaveWhat`; `View.started` + `api.now()`). The text is re-evaluated every 250 ms while the dialog is open, and from `LEAVE_MARGIN_MS` (3 s) before the boundary it already shows the loss text — the server judges by when the leave arrives, so the dialog must never promise more than the player gets. The result popup shows the rating line (`#resRate`, from `g.rated.by[g.seat]`, or the reason it was skipped), `⚡ 다른 상대 찾기` (`#requeue` → `leaveTo(showQuick)`) as the main button and 재대결 as `재대결 (점수 없이)`.
 
 First-game helper:
 

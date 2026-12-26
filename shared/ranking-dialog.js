@@ -232,6 +232,11 @@ const SIEGE_HERO_EMOJI = { rat: '🐭', ox: '🐮', tiger: '🐯', rabbit: '🐰
 const NYANG_INFO = { label: '🐱 집사', note: '고양이들의 친밀도 합 순 (같으면 돌본 날이 많은 사람, 그다음 먼저 달성한 사람이 위)' };
 /** 오픈빌리지: 발전도 순 → 먼저 달성한 순 (20261205053830_openvillage.sql 의 ov_ranking) */
 const WALL_INFO = { label: '🧱 벽바둑', note: '승수 순 · 1:1 대전 + AI 보통 · 어려움 (같으면 승률, 그다음 먼저 달성한 사람이 위)' };
+/** 벽바둑 탭 안의 방식: 승수 (wall_ranking) · 실력 점수 (wall_rating_ranking — 빠른 대전만). 고르기 줄은 이 탭에만 (.wallmodes) */
+export const WALL_MODES = [
+  { id: 'wins', name: '승수', note: WALL_INFO.note },
+  { id: 'rating', name: '⚡ 실력 점수', note: '빠른 대전 점수 순 (1000점에서 시작 · 방에서 한 판 · 재대결 · AI 대전은 빼고 · 같으면 먼저 달성한 사람이 위)' },
+];
 const OPENVILLAGE_INFO = { label: '🏘️ 빌리지', note: '발전도 순 (공공 건물 · 장식 · 랜드마크. 같으면 먼저 달성한 사람이 위)' };
 const VILLAGE_INFO = { label: '🏡 마을', note: '번영도 순 (건물 레벨 · 장식물 · 기념물 · 주민 친밀도 · 받은 칭찬. 같으면 먼저 달성한 마을이 위)' };
 export const VILLAGE_TOP = 100;
@@ -417,19 +422,25 @@ export async function getVolleyRanking(meId = null) {
   return { rows, mine, total };
 }
 /**
- * 시아벽바둑 랭킹 (wall_ranking 뷰: 승수 → 승률 → 먼저 달성한 순, 20261205143037_wall.sql).
- * → { rows: 상위 100명 [{ key, nickname, wins, losses, place }], mine: 내 줄(100위 밖이어도) | null, total }
+ * 시아벽바둑 랭킹. mode 'wins' = wall_ranking 뷰 (승수 → 승률 → 먼저 달성한 순, 20261205143037_wall.sql),
+ * 'rating' = wall_rating_ranking 뷰 (빠른 대전 실력 점수 → 먼저 달성한 순, 승패는 점수 판만, 20261225121802_wall_quick.sql).
+ * → { rows: 상위 100명 [{ key, nickname, wins, losses, place, rating?, tier?, at? }], mine: 내 줄(100위 밖이어도) | null, total }
  */
-export async function getWallRanking(meId = null) {
-  const cols = 'user_id,nickname,wins,losses,place,total';
-  const { data, error } = await supabase.from('wall_ranking').select(cols).order('place', { ascending: true }).limit(VOLLEY_TOP);
+export async function getWallRanking(meId = null, mode = 'wins') {
+  const rated = mode === 'rating';
+  const view = rated ? 'wall_rating_ranking' : 'wall_ranking';
+  const cols = rated ? 'user_id,nickname,rating,tier,wins,losses,reached_at,place,total' : 'user_id,nickname,wins,losses,place,total';
+  const { data, error } = await supabase.from(view).select(cols).order('place', { ascending: true }).limit(VOLLEY_TOP);
   if (error) throw new Error('랭킹을 불러오지 못했어요');
-  const map = (r) => ({ key: r.user_id, nickname: r.nickname, wins: Number(r.wins), losses: Number(r.losses), place: Number(r.place) });
+  const map = (r) => ({
+    key: r.user_id, nickname: r.nickname, wins: Number(r.wins), losses: Number(r.losses), place: Number(r.place),
+    ...(rated ? { rating: Number(r.rating), tier: String(r.tier ?? ''), at: r.reached_at } : {}),
+  });
   const rows = (data ?? []).map(map);
   let mine = meId ? (rows.find((r) => r.key === meId) ?? null) : null;
   let total = Number(data?.[0]?.total ?? 0);
   if (meId && !mine && rows.length >= VOLLEY_TOP) {
-    const res = await supabase.from('wall_ranking').select(cols).eq('user_id', meId).maybeSingle();
+    const res = await supabase.from(view).select(cols).eq('user_id', meId).maybeSingle();
     if (res.data) {
       mine = map(res.data);
       total = Number(res.data.total);
@@ -1296,11 +1307,11 @@ const CSS = `
 .sia-rank .cmodes button { flex: 1 0 auto; white-space: nowrap; font: inherit; font-size: 14px; color: #2a1a10; cursor: pointer;
   background: #ffffff; border: 2px solid #2a1a10; border-radius: 12px; padding: 3px 8px; }
 .sia-rank .cmodes button.sel { background: #ffd34d; box-shadow: 0 3px 0 #2a1a10; }
-.sia-rank .warmodes { display: none; gap: 6px; margin-bottom: 6px; }
-.sia-rank .warmodes.on { display: flex; flex-wrap: wrap; }
-.sia-rank .warmodes button { flex: 1 0 auto; white-space: nowrap; font: inherit; font-size: 14px; color: #2a1a10; cursor: pointer;
+.sia-rank .warmodes, .sia-rank .wallmodes { display: none; gap: 6px; margin-bottom: 6px; }
+.sia-rank .warmodes.on, .sia-rank .wallmodes.on { display: flex; flex-wrap: wrap; }
+.sia-rank .warmodes button, .sia-rank .wallmodes button { flex: 1 0 auto; white-space: nowrap; font: inherit; font-size: 14px; color: #2a1a10; cursor: pointer;
   background: #ffffff; border: 2px solid #2a1a10; border-radius: 12px; padding: 3px 8px; }
-.sia-rank .warmodes button.sel { background: #ffd34d; box-shadow: 0 3px 0 #2a1a10; }
+.sia-rank .warmodes button.sel, .sia-rank .wallmodes button.sel { background: #ffd34d; box-shadow: 0 3px 0 #2a1a10; }
 .sia-rank .ymodes, .sia-rank .ymaps { display: none; gap: 6px; margin-bottom: 6px; }
 .sia-rank .ymodes.on, .sia-rank .ymaps.on { display: flex; flex-wrap: wrap; }
 .sia-rank .ymodes button { flex: 1 0 auto; white-space: nowrap; font: inherit; font-size: 14px; color: #2a1a10; cursor: pointer;
@@ -1408,6 +1419,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     <div class="wmodes">${WALK_MODES.map((m, i) => `<button type="button" data-wm="${i}">${m.name}</button>`).join('')}${DAILY_ON ? `<button type="button" data-wm="${DAILY_MODE}">${DAILY_NAME}</button>` : ''}</div>
     <div class="bmodes">${BUBBLE_MODES.map((m) => `<button type="button" data-bm="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="warmodes">${WAR_MODES.map((m) => `<button type="button" data-xm="${m.id}">${m.name}</button>`).join('')}</div>
+    <div class="wallmodes">${WALL_MODES.map((m) => `<button type="button" data-wallm="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="ymodes">${YOKAI_MODES.map((m) => `<button type="button" data-ym="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="ymaps">${Array.from({ length: YOKAI_MAPS }, (_, i) => `<button type="button" data-yp="${i + 1}" aria-label="맵 ${i + 1}">${i + 1}</button>`).join('')}</div>
     <div class="dodgemodes">${DODGE_MODES.map((m) => `<button type="button" data-pm="${m.id}">${m.name}</button>`).join('')}</div>
@@ -1452,6 +1464,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     if (bm) void showBubble(bm.dataset.bm);
     const xm = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-xm]'));
     if (xm) void showWar(xm.dataset.xm);
+    const wallm = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-wallm]'));
+    if (wallm) void showWall(wallm.dataset.wallm);
     const ym = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-ym]'));
     if (ym) void showYokai(ym.dataset.ym);
     const yp = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-yp]'));
@@ -1488,6 +1502,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     $('.bmodes').classList.toggle('on', game === 'bubble' || game === 'dungeon');
     // 시아대전 고르기 줄 (1:1 대전 승수 · 어려움 최단 턴)
     $('.warmodes').classList.toggle('on', game === 'war');
+    // 시아벽바둑 고르기 줄 (승수 · 실력 점수)
+    $('.wallmodes').classList.toggle('on', game === 'wall');
     // 시아요괴행 고르기 줄 (전체 점수 · 맵별 최단 시간). 맵 고르기 줄은 showYokai 가 맵별일 때만 켠다
     $('.ymodes').classList.toggle('on', game === 'yokai');
     $('.ymaps').classList.remove('on');
@@ -2242,28 +2258,40 @@ export function openRanking({ meId = null, first = null } = {}) {
       if (still()) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
-  /** 시아벽바둑: 승수 순 상위 100명 + 내 순위. 줄마다 순위 · 등급 · 닉네임 · 승 패 · 승률 */
-  async function showWall() {
-    $('.note').textContent = `${WALL_INFO.note} · 상위 ${VOLLEY_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름 (1승도 없으면 구름)`;
+  /** 벽바둑 탭 안의 방식: 'wins' 승수 · 'rating' 실력 점수 (WALL_MODES) */
+  let wallMode = WALL_MODES[0].id;
+  /**
+   * 시아벽바둑: 승수 순 / 빠른 대전 실력 점수 순 상위 100명 + 내 순위.
+   * 줄마다 순위 · 등급 · 닉네임 · 승 패 · 승률 (실력 점수는 점수 · 등급 이름 · 점수 판의 승패)
+   */
+  async function showWall(mode = wallMode) {
+    const m = WALL_MODES.find((v) => v.id === mode) ?? WALL_MODES[0];
+    wallMode = m.id;
+    const rated = m.id === 'rating';
+    dim.querySelectorAll('.wallmodes button').forEach((b) => b.classList.toggle('sel', /** @type {HTMLElement} */ (b).dataset.wallm === m.id));
+    $('.note').textContent = `${m.note} · 상위 ${VOLLEY_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름${rated ? '' : ' (1승도 없으면 구름)'}`;
     $('.me-line').textContent = '불러오는 중…';
     $('table').innerHTML = '';
     try {
-      const { rows, mine, total } = await getWallRanking(meId);
-      if (shown !== 'wall') return;
-      const tier = (r) => tierOfPlace(r.place, total, r.wins > 0);
+      const { rows, mine, total } = await getWallRanking(meId, m.id);
+      if (shown !== 'wall' || wallMode !== m.id) return;
+      const tier = (r) => tierOfPlace(r.place, total, rated || r.wins > 0);
+      const rec = (r) => `${r.wins}승 ${r.losses}패`;
+      const main = (r) => (rated ? `${r.rating}점 · ${esc(r.tier)}` : rec(r));
+      const sub = (r) => (rated ? `${rec(r)} · ${esc(dateText(r.at))}` : `승률 ${volleyRate(r.wins, r.losses)}`);
       $('.me-line').innerHTML = mine
-        ? `내 순위 <b>${mine.place}위</b> / ${total}명 · ${tierSvg(tier(mine), 20)} · ${mine.wins}승 ${mine.losses}패 (승률 ${volleyRate(mine.wins, mine.losses)})`
-        : '아직 전적이 없어요';
+        ? `내 순위 <b>${mine.place}위</b> / ${total}명 · ${tierSvg(tier(mine), 20)} · ${rated ? `${main(mine)} · ${rec(mine)}` : `${rec(mine)} (승률 ${volleyRate(mine.wins, mine.losses)})`}`
+        : rated ? '아직 빠른 대전 기록이 없어요' : '아직 전적이 없어요';
       $('table').innerHTML =
         rows
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
-              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${r.wins}승 ${r.losses}패<small>승률 ${volleyRate(r.wins, r.losses)}</small></td><td class="go"></td></tr>`,
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${main(r)}<small>${sub(r)}</small></td><td class="go"></td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
     } catch {
-      if (shown === 'wall') $('.me-line').textContent = '랭킹을 불러오지 못했어요';
+      if (shown === 'wall' && wallMode === m.id) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
   /** 시아대전: 1:1 대전 승수 / 어려움 최단 턴. 줄마다 순위 · 등급 · 닉네임 · 승수나 턴 · 달성 날짜 */
