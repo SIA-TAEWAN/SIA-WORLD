@@ -89,6 +89,6 @@ export const pending = {
 const WHY: Record<string, string> = {
   'no gold': '골드가 모자라요', 'no dust': '강화 조각이 모자라요', 'bag full': '가방이 가득 찼어요', 'stash full': '공용 창고가 가득 찼어요', locked: '아직 열리지 않았어요', max: '더 올릴 수 없어요',
   'no point': '포인트가 없어요', 'level low': '레벨이 모자라요', 'need node': '앞의 스킬을 먼저 올려야 해요', 'no gem': '보석이 모자라요', 'socket used': '이미 보석이 있어요', 'not yet': '아직 다 하지 못했어요', claimed: '이미 받았어요', 'bad result': '기록에 문제가 있어 저장하지 못했어요',
-  'no run': '이미 끝난 판이에요', 'need login': '다시 로그인해 주세요', 'game closed': '지금은 닫혀 있는 게임이에요', 'no item': '장비를 찾지 못했어요', chosen: '하나만 고를 수 있어요', 'bad input': '지금은 할 수 없어요',
+  'no run': '이미 끝난 판이에요', 'no party': '방이 사라졌어요', 'need login': '다시 로그인해 주세요', 'game closed': '지금은 닫혀 있는 게임이에요', 'no item': '장비를 찾지 못했어요', chosen: '하나만 고를 수 있어요', 'bad input': '지금은 할 수 없어요',
 };
 export const friendly = (e: unknown): string => (e instanceof ApiError ? (WHY[e.message] ?? '지금은 할 수 없어요') : '연결이 불안정해요. 잠시 뒤 다시 해 주세요');

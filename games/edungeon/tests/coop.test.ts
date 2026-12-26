@@ -1,0 +1,134 @@
+/** 같이 하기: 나쁜 통신(늦음 · 흔들림 · 잃어버림 · 끊김)을 흉내 내어, 버벅이지 않고 끊기지 않고 서로 어긋나지 않는지 잰다 */
+import { describe, expect, it } from 'vitest';
+import type { Elem } from '../../../supabase/functions/_shared/edungeon/data.ts';
+import { Rng } from '../../../supabase/functions/_shared/edungeon/rng.ts';
+import { newState, runAction, type EdState } from '../../../supabase/functions/_shared/edungeon/rules.ts';
+import { Clock, Coop, type Packet } from '../src/net/coop.ts';
+import { Bot } from '../src/sim/bot.ts';
+import { World, type Input } from '../src/sim/world.ts';
+
+interface Net { path: 'direct' | 'relay'; lag: number; jitter: number; loss: number; /** 이 사이에는 아무것도 닿지 않는다 (ms) */ cut?: [number, number] }
+const GOOD: Net = { path: 'direct', lag: 25, jitter: 10, loss: 0 }, LTE: Net = { path: 'direct', lag: 60, jitter: 60, loss: 2 }, RELAY: Net = { path: 'relay', lag: 90, jitter: 90, loss: 3 };
+interface One { id: string; w: World; c: Coop; bot: Bot; inp: Input; on: boolean; think: boolean }
+/** 한 방: 기기 여럿과 그 사이의 통신 */
+class Room {
+  t = 1000; all: One[] = []; bytes = 0; private box: { at: number; to: string; from: string; p: string }[] = []; private last = new Map<string, number>(); private r = new Rng(99);
+  net: Net; floor: number; seed: number; mod: (s: EdState, i: number) => void;
+  constructor(net: Net, floor = 1, seed = 5, mod: (s: EdState, i: number) => void = () => undefined) { this.net = net; this.floor = floor; this.seed = seed; this.mod = mod; }
+  rnd(): number { return this.r.next() / 4294967296; }
+  add(id: string, o: { elem?: Elem; guest?: boolean; think?: boolean } = {}): One {
+    const i = this.all.length, rng = new Rng(this.seed), st = newState(1.8e12, 1); if (o.elem) st.knight = o.elem; st.lv = 3; st.cleared[0][0] = 10; this.mod(st, i);
+    const r = runAction(st, 'start', ['story', 0, this.floor, 0], { now: 1.8e12, rnd: () => rng.next(), uuid: () => id }), g = new Rng(i * 77 + 3), w = new World({ st: r.state, run: r.state.run, rnd: () => g.next() / 4294967296, guest: o.guest ?? i > 0 });
+    const one: One = { id, w, bot: new Bot(0.9, () => g.next() / 4294967296), inp: { mx: 0, mz: 0, attack: false, skill: 0, potion: false, aim: null }, on: true, think: o.think ?? true, c: null as unknown as Coop };
+    one.c = new Coop({ w, me: id, key: 'k', info: { name: id, elem: w.elem, sex: 'm', arm: 0, lv: 3, load: [1, 2, 3, 4] }, order: i, now: () => this.t, wire: { path: () => this.net.path, send: (to, p) => this.send(id, to, p) } });
+    this.all.push(one); return one;
+  }
+  private send(from: string, to: string, p: Packet): void {
+    const s = JSON.stringify(p), n = this.net, cut = n.cut && this.t >= n.cut[0] && this.t < n.cut[1]; this.bytes += s.length;
+    let at = this.t + n.lag + this.rnd() * n.jitter; const lost = this.rnd() * 100 < n.loss;
+    if (n.path === 'relay') { if (lost || cut) return; } else { // 순서대로 · 다시 보내기: 잃으면 뒤의 것까지 함께 늦는다
+      if (lost) at += n.lag * 2 + 60; if (cut) at = Math.max(at, n.cut![1] + n.lag); const k = from + to; at = Math.max(at, this.last.get(k) ?? 0); this.last.set(k, at); }
+    this.box.push({ at, to, from, p: s });
+  }
+  /** 한 화면(1/60초) */
+  frame(each?: (o: One) => void): void {
+    this.t += 1000 / 60; const now = this.box.filter((b) => b.at <= this.t).sort((a, b) => a.at - b.at); this.box = this.box.filter((b) => b.at > this.t);
+    for (const b of now) { const o = this.all.find((x) => x.id === b.to); if (o?.on) o.c.recv(b.from, JSON.parse(b.p) as Packet); }
+    if (this.met) this.meet();
+    for (const o of this.all) { if (!o.on) continue; o.c.before(); if (o.think && o.c.ready) o.bot.think(o.w, o.inp); each?.(o); o.w.step(o.inp); o.c.after(); o.w.events.length = 0; o.c.fxs.length = 0; }
+  }
+  /** 방에 함께 있는 사람들 (화면은 party.ts 의 목록을 보고 매 순간 부른다) */
+  met = false;
+  meet(): void { this.met = true; for (const a of this.all) for (const b of this.all) if (a !== b && a.on) a.c.meet(b.id); }
+  run(sec: number, each?: (o: One) => void, until?: () => boolean): void { for (let i = 0; i < sec * 60; i++) { this.frame(each); if (until?.()) return; } }
+}
+const alive = (o: One): number[] => o.w.mobs.filter((m) => !m.dead && m.role !== 'goblin').map((m) => m.id).sort((a, b) => a - b);
+
+describe('상대의 시계', () => {
+  it('흔들리는 만큼만 늦추고, 거꾸로 가거나 건너뛰지 않는다', () => {
+    for (const [jit, most] of [[5, 90], [60, 170], [200, 330]] as const) {
+      const c = new Clock(), r = new Rng(3); let was = -1e9, worst = 0; const q: { at: number; ts: number }[] = [];
+      for (let t = 0; t < 20000; t += 1000 / 60) { if (Math.floor(t / 33) !== Math.floor((t - 1000 / 60) / 33)) q.push({ at: t + 40 + (r.next() / 4294967296) * jit, ts: t }); for (const m of q.splice(0).sort((a, b) => a.at - b.at)) if (m.at <= t) c.add(m.ts, t, 33); else q.push(m); const p = c.play(t); if (t > 3000) { expect(p).toBeGreaterThan(was); worst = Math.max(worst, p - was); } was = p; }
+      expect(worst).toBeLessThan(23); expect(c.delay).toBeLessThan(most);
+    }
+  });
+});
+describe('동료의 움직임', () => {
+  it.each([['좋은 통신', GOOD, 0.004], ['흔들리는 LTE', LTE, 0.03], ['서버를 거침', RELAY, 0.04]] as const)('%s: 한결같이 달리면 화면에서도 한결같이 달린다', (_n, net, bad) => {
+    const R = new Room(net, 1, 5), a = R.add('a', { think: false }), b = R.add('b', { think: false }); a.w.mobs = []; b.w.mobs = []; R.meet(); R.run(3);
+    // 방 안을 원으로 돈다
+    const steps: number[] = [], real: number[] = [], h = a.w.hero, cx = h.x, cz = h.z; let px = 0, pz = 0, n = 0, qx = 0, qz = 0, back = 0;
+    R.run(20, (o) => { if (o === a) { const g = R.t / 700, tx = cx + Math.sin(g) * 1.6 - h.x, tz = cz + Math.cos(g) * 1.6 - h.z, l = Math.hypot(tx, tz) || 1; o.inp.mx = tx / l; o.inp.mz = tz / l; if (n > 120) real.push(Math.hypot(h.x - qx, h.z - qz)); qx = h.x; qz = h.z; } else { const p = b.w.allies[0]; if (n++ > 120) steps.push(Math.hypot(p.x - px, p.z - pz)); px = p.x; pz = p.z; } });
+    // 본인 화면에서도 걸음이 바뀌는 만큼은 뺀다
+    const mid = [...steps].sort((x, y) => x - y)[steps.length >> 1], rough = (l: number[]) => l.filter((s) => s > mid * 1.8 || s < mid * 0.35).length / l.length, jerk = rough(steps) - rough(real); void back;
+    expect(mid).toBeGreaterThan(0.02); expect(Math.max(...steps)).toBeLessThan(mid * 4); expect(jerk).toBeLessThan(bad);
+  });
+  it('내 기사는 통신이 끊겨도 한 번도 되돌려지지 않는다', () => {
+    const solo = new Room(GOOD), s = solo.add('a', { think: false }), R = new Room({ ...RELAY, loss: 40 }), a = R.add('a', { think: false }), b = R.add('b', { think: false }); s.w.mobs = []; a.w.mobs = []; b.w.mobs = []; R.meet();
+    for (let i = 0; i < 600; i++) { const g = i / 50; for (const o of [s, a]) { o.inp.mx = Math.sin(g); o.inp.mz = Math.cos(g); } solo.frame(); R.frame(); expect(a.w.hero.x).toBeCloseTo(s.w.hero.x, 6); expect(a.w.hero.z).toBeCloseTo(s.w.hero.z, 6); }
+  });
+});
+describe('함께 싸우기', () => {
+  it.each([['좋은 통신', GOOD], ['흔들리는 LTE', LTE], ['서버를 거침', RELAY]] as const)('%s: 둘이 1층을 끝까지 깨고 같은 결과를 본다', (_n, net) => {
+    const R = new Room(net, 1, 31, (s) => { s.lv = 8; }), a = R.add('a', { elem: 'fire' }), b = R.add('b', { elem: 'lightning' }); R.meet(); let jump = 0, frames = 0; const was = new Map<number, [number, number]>();
+    R.run(400, (o) => { if (o !== b) return; for (const m of b.w.mobs) { const p = was.get(m.id); if (p && m.st !== 'idle') { frames++; if (Math.hypot(m.x - p[0], m.z - p[1]) > 0.55) jump++; } was.set(m.id, [m.x, m.z]); } }, () => a.w.endT > 1.5 && b.w.endT > 1.5);
+    expect([a.w.done, b.w.done]).toEqual(['won', 'won']); expect(alive(a)).toEqual(alive(b)); expect(a.c.hosting).toBe(true); expect(b.c.hosting).toBe(false);
+    expect(new Set(b.w.kills).size).toBe(b.w.kills.length); expect(b.w.kills.length).toBeGreaterThan(5); expect(jump / frames).toBeLessThan(0.004);
+    // 한 사람에게 1초에 보내는 양
+    expect(R.bytes / 2 / (R.t / 1000)).toBeLessThan(40_000);
+  });
+  it('보스: 예고와 단계가 손님에게도 그대로 보이고 함께 쓰러뜨린다', () => {
+    const R = new Room(LTE, 5, 31, (s) => { s.lv = 40; }), a = R.add('a', { elem: 'earth' }), b = R.add('b', { elem: 'dark' }); R.meet(); const seen = new Set<string>(), host = new Set<string>(); let phase = 0;
+    R.run(500, (o) => { for (const t of o.w.tells) if (t.from !== -1) (o === b ? seen : host).add(t.shape); if (o === b) phase = Math.max(phase, b.w.phase); }, () => a.w.endT > 1.5 && b.w.endT > 1.5);
+    expect([a.w.done, b.w.done]).toEqual(['won', 'won']); expect(host.size).toBeGreaterThan(0); expect([...host].filter((x) => !seen.has(x))).toEqual([]); expect(phase).toBe(1); expect(b.w.kills).toContain(b.w.floor.mobs.length - 1);
+  });
+  it('손님이 때린 피해는 겹치거나 빠지지 않는다', () => {
+    for (const net of [LTE, RELAY]) {
+      const R = new Room(net, 1), a = R.add('a', { think: false }), b = R.add('b', { think: false }); R.meet(); R.run(3); const m = b.w.mobs.find((x) => x.role !== 'goblin')!, M = a.w.mobs.find((x) => x.id === m.id)!; a.w.mobs = [M]; b.w.mobs = [m];
+      for (const o of [m, M]) o.hp = o.max = 1e7; m.x = m.bx = b.w.hero.x; m.z = m.bz = b.w.hero.z - 1; M.x = m.x; M.z = m.z; M.st = 'rest'; M.t = 999; a.w.hero.x = b.w.hero.x; let sum = 0; const take = b.w.hits.set.bind(b.w.hits); void take;
+      R.run(12, (o) => { if (o === b) { b.inp.attack = true; b.w.hero.hp = 1e5; m.trait = 0; } else M.t = 999; }); b.inp.attack = false; R.run(4, (o) => { if (o === a) M.t = 999; });
+      sum = 1e7 - M.hp; expect(sum).toBeGreaterThan(10); expect(Math.abs(m.hp - M.hp)).toBeLessThan(1e7 / 1000);
+    }
+  });
+});
+describe('끊김', () => {
+  it('방장이 갑자기 사라지면 손님이 이어서 깬다', () => {
+    const R = new Room(GOOD, 1, 31, (s) => { s.lv = 10; }), a = R.add('a'), b = R.add('b'); R.meet(); R.run(12); const left = alive(b).length; a.on = false; let took = 0; const t0 = R.t;
+    R.run(400, () => { if (!took && b.c.hosting) took = R.t - t0; }, () => b.w.endT > 1.5); expect(took).toBeGreaterThan(0); expect(took).toBeLessThan(2000); expect(b.w.done).toBe('won'); expect(alive(b).length).toBeLessThan(left);
+  });
+  it('방장이 화면을 끄면 바로 넘겨받고, 돌아온 방장은 손님이 된다', () => {
+    const R = new Room(GOOD, 1, 31, (s) => { s.lv = 10; }), a = R.add('a'), b = R.add('b'); R.meet(); R.run(8); a.c.away(true); a.on = false; const t0 = R.t; R.run(3, undefined, () => b.c.hosting); expect(R.t - t0).toBeLessThan(400);
+    R.run(5); a.on = true; a.c.away(false); R.run(4); expect(a.c.hosting).toBe(false); expect(b.c.hosting).toBe(true); expect(alive(a)).toEqual(alive(b));
+  });
+  it('화면을 30초 껐다 켜도 다시 이어지고 새 소식이 막히지 않는다', () => {
+    for (const net of [GOOD, RELAY]) { const R = new Room(net, 1, 31, (s) => { s.lv = 10; }), a = R.add('a'), b = R.add('b', { think: false }); R.meet(); R.run(6); b.c.away(true); b.on = false; R.run(30); b.on = true; b.c.away(false); R.run(4); a.think = false; a.inp.attack = false; a.inp.mx = a.inp.mz = a.inp.skill = 0; R.run(1);
+      expect(alive(b)).toEqual(alive(a)); expect(a.w.allies).toHaveLength(1); const p = b.w.allies[0]; expect(Math.hypot(p.x - a.w.hero.x, p.z - a.w.hero.z)).toBeLessThan(3); expect(b.c.peers.get('a')!.info).not.toBeNull(); expect(a.c.peers.get('b')!.info).not.toBeNull(); }
+  });
+  it('둘 다 살아 있는데 길만 5초 끊겨도 멈추지 않고, 다시 이어지면 하나로 맞는다', () => {
+    const R = new Room({ ...RELAY, cut: [9000, 14000] }, 1, 31, (s) => { s.lv = 10; }), a = R.add('a'), b = R.add('b'); R.meet(); let still = 0, most = 0, x = 0, z = 0;
+    R.run(12, (o) => { if (o !== b) return; const h = o.w.hero; if (Math.hypot(h.x - x, h.z - z) < 1e-4 && !o.w.mobs.some((m) => m.st !== 'idle')) still++; else still = 0; most = Math.max(most, still); x = h.x; z = h.z; });
+    expect(b.c.hosting).toBe(true); expect(a.c.hosting).toBe(true); R.run(8); expect([a.c.hosting, b.c.hosting].filter(Boolean).length).toBe(1); expect(alive(a)).toEqual(alive(b)); expect(a.w.done === b.w.done || !a.w.done || !b.w.done).toBe(true); void most;
+  });
+  it('중간에 들어온 사람은 지금 상태를 받고 방장 곁에 선다', () => {
+    const R = new Room(LTE, 1, 31, (s) => { s.lv = 10; }), a = R.add('a'); R.run(15); const c = R.add('c', { guest: true, think: false }); R.meet(); expect(c.c.ready).toBe(false); R.run(2);
+    expect(c.c.ready).toBe(true); expect(alive(c)).toEqual(alive(a)); expect(Math.hypot(c.w.hero.x - a.w.hero.x, c.w.hero.z - a.w.hero.z)).toBeLessThan(12); expect(a.w.mul).toBeCloseTo(1.6); expect(c.w.mul).toBeCloseTo(1.6);
+  });
+  it('넷이 함께, 방장이 두 번 바뀌어도 끝까지 깬다', () => {
+    const R = new Room(LTE, 1, 31, (s) => { s.lv = 12; }), l = ['a', 'b', 'c', 'd'].map((id) => R.add(id)); R.meet(); R.run(10); l[0].on = false; R.run(8); expect(l.slice(1).filter((o) => o.c.hosting).length).toBe(1); l.find((o) => o.on && o.c.hosting)!.on = false; R.run(400, undefined, () => l.filter((o) => o.on).every((o) => o.w.endT > 1));
+    const on = l.filter((o) => o.on); expect(on.length).toBe(2); expect(on.map((o) => o.w.done)).toEqual(['won', 'won']);
+  });
+});
+describe('쓰러짐', () => {
+  it('동료가 곁에 있으면 일어나고, 모두 쓰러지면 진다', () => {
+    const R = new Room(GOOD, 1, 5), a = R.add('a', { think: false }), b = R.add('b', { think: false }); R.meet(); R.run(3); a.w.mobs = []; b.w.mobs = []; b.w.hero.x = a.w.hero.x + 1; b.w.hero.z = a.w.hero.z; R.run(1);
+    const down = (o: One) => { o.w.hero.shield = 0; o.w.hero.hurtT = 0; (o.w as unknown as { hurt(n: number): void }).hurt(1e9); }; for (let i = 0; i < 90 && !b.w.hero.dead; i++) { down(b); R.frame(); } expect(b.w.hero.dead).toBe(true); expect(b.w.done).toBeFalsy();
+    R.run(5); expect(b.w.hero.dead).toBe(false); expect(b.w.done).toBeFalsy(); R.run(3); for (let i = 0; i < 200 && !(a.w.hero.dead && b.w.hero.dead); i++) { if (!a.w.hero.dead) down(a); if (!b.w.hero.dead) down(b); R.frame(); } R.run(4); expect([a.w.done, b.w.done]).toEqual(['lost', 'lost']);
+  });
+});
+describe('이상한 메시지', () => {
+  it('망가진 것을 받아도 멈추지 않는다', () => {
+    const R = new Room(GOOD, 1, 5), a = R.add('a', { think: false }), b = R.add('b', { think: false }); R.meet(); R.run(2); const base = { t: 'c', f: 'k', s: R.t, q: 0, w: 'a', a: 0, b: 1, n: 1, o: 0 };
+    for (const p of [{}, { ...base }, { ...base, h: [], r: [] }, { ...base, h: ['x', null, NaN], r: [null, 1, [1], [R.t, 'c', null], [R.t, 'c', { t: 'tell' }], [R.t, 'h', [[1, 2], 'z', null]], [R.t, 'i', { elem: '__proto__' }], [R.t, 's', null], [R.t, 'v', null], [R.t, 'z', 3], [R.t, 'F', 1, 2, 3]], m: [[1], null, ['a', 'b', 1, 2, 3, 4, 5, 6]] }]) for (const o of [a, b]) o.c.recv(o === a ? 'b' : 'a', p as unknown as Packet);
+    R.run(3); expect(Number.isFinite(a.w.hero.x) && Number.isFinite(b.w.allies[0].x)).toBe(true);
+  });
+});

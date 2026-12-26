@@ -226,3 +226,11 @@ it('스킬 칸은 넷, 셋이던 저장은 하나를 채운다', () => {
   const g = game(); expect(g.st.load.fire).toHaveLength(4); const old = JSON.parse(JSON.stringify(g.st)) as EdState; old.load.fire = [4, 1, 6]; expect(cleanState(old, T0).load.fire).toEqual([4, 1, 6, 2]);
   g.st.lv = 40; g.act('skillAuto'); g.act('load', 3, 1); expect(g.st.load.fire[3]).toBe(1); expect(new Set(g.st.load.fire).size).toBe(4); expect(why(() => g.act('load', 4, 1))).toBe('bad input');
 });
+describe('같이 하기: 남의 판에 들어가기', () => {
+  const host = (n = 0) => { const h = game(9); h.st.cleared[0][0] = n; h.act('start', 'story', 0, n + 1, 0); return h; };
+  const at = (g: ReturnType<typeof game>) => { const { region, floor, diff, seed } = g.st.run!; return { region, floor, diff, seed }; };
+  it('같은 층이 열리고 떨어지는 것은 따로 정해진다', () => { const h = host(), g = game(3); g.act('join', at(h)); expect(floorOf(g.st.run!)).toEqual(floorOf(h.st.run!)); expect(JSON.stringify(g.st.run!.drops)).not.toBe(JSON.stringify(h.st.run!.drops)); g.win(); expect(g.st.cleared[0][0]).toBe(1); });
+  it('앞선 층도 함께 깰 수 있지만 진행은 차례대로만 오른다', () => { const h = host(3), g = game(3); expect(why(() => g.act('start', 'story', 0, 4, 0))).toBe('locked'); g.act('join', at(h)); const r = g.win(); expect((r.out.reward as { won: boolean; first: boolean })).toMatchObject({ won: true, first: false }); expect(g.st.cleared[0][0]).toBe(0); });
+  it('닫힌 지역 · 이상한 층은 거절한다', () => { const g = game(3); expect(why(() => g.act('join', { region: 2, floor: 1, diff: 0, seed: 5 }))).toBe('locked'); expect(why(() => g.act('join', { region: 0, floor: 1, diff: 1, seed: 5 }))).toBe('locked'); expect(why(() => g.act('join', 'x'))).toBe('no party'); for (const a of [undefined, {}, { region: 0, floor: 9, diff: 0, seed: 5 }, { region: 0, floor: 1, diff: 0, seed: -1 }, { region: 0, floor: 1, diff: 0, seed: 1.5 }]) expect(why(() => g.act('join', a))).toBe('bad input'); });
+  it('끝나 갈 때 들어온 사람은 깬 것으로 치지 않고 주운 것만 받는다', () => { const h = host(), g = game(3); g.act('join', at(h)); const r = g.win(5000); expect((r.out.reward as { won: boolean }).won).toBe(false); expect(g.st.cleared[0][0]).toBe(0); expect(why(() => { h.win(5000); })).toBe('bad result'); });
+});

@@ -105,6 +105,8 @@ export async function act(a: ActionId, ...args: unknown[]): Promise<Record<strin
 }
 /** 전체 창. 그릴 때마다 굴린 자리를 지킨다 */
 let sheetKey = '', onShut: (() => void) | null = null, back: HTMLElement | null = null;
+/** 남이 정한 글자(이름)를 그대로 넣지 않게 */
+export const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const sheetOpen = (): string => sheetKey;
 export function sheet(key: string, title: string, body: string, foot = '', o: { noClose?: boolean; shut?: () => void; right?: string } = {}): HTMLElement {
   const s = $('#sheet'), top = sheetKey === key ? (s.querySelector('.sbody')?.scrollTop ?? 0) : 0; if (!sheetKey) { back = document.activeElement as HTMLElement | null; sfx('ui_open'); } sheetKey = key; onShut = o.shut ?? null;

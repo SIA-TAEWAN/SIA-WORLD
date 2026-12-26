@@ -31,6 +31,7 @@ export interface Item {
 }
 export type Mode = 'story' | 'abyss';
 export interface Run { id: string; mode: Mode; region: number; floor: number; diff: number; lv: number; seed: number; at: number; drops: Record<string, Item>; gems: Record<string, string>;
+  /** 남의 판에 들어왔다 */ join?: boolean;
   /** 상자('0', '1' … = floor.spots 번호)와 고블린('g')에 든 것 */ box: Record<string, { items: Item[]; gem: string }> }
 export interface Reward { id: string; won: boolean; xp: number; gold: number; items: Item[]; melted: number; dust: number; gems: string[]; lvFrom: number; lvTo: number; first: boolean; unlocked: string[]; record: boolean; coin?: boolean; /** 연 상자 수 */ chests?: number }
 export interface EdState {
@@ -271,8 +272,8 @@ export interface Ctx { now: number; rnd(): number; uuid(): string }
 export interface RunOp { op: 'start' | 'end'; id: string; ms?: number; kills?: number; won?: boolean }
 export interface Out { state: EdState; out: Record<string, unknown>; /** 판 기록 (해피코인 · 랭킹은 SQL 이 이것으로) */ run: RunOp | null }
 
-export type ActionId = 'load' | 'gamble' | 'reroll' | 'rerollPick' | 'extract' | 'imprint' | 'ping' | 'start' | 'finish' | 'equip' | 'unequip' | 'melt' | 'sell' | 'enhance' | 'gem' | 'gemUp' | 'skill' | 'skillAuto' | 'skillReset' | 'stat' | 'statAuto' | 'statReset' | 'knight' | 'slot' | 'drop' | 'deed' | 'stash' | 'lock' | 'buy' | 'bounty';
-const ACTIONS = new Set<string>(['load', 'gamble', 'reroll', 'rerollPick', 'extract', 'imprint', 'ping', 'start', 'finish', 'equip', 'unequip', 'melt', 'sell', 'enhance', 'gem', 'gemUp', 'skill', 'skillAuto', 'skillReset', 'stat', 'statAuto', 'statReset', 'knight', 'slot', 'drop', 'deed', 'stash', 'lock', 'buy', 'bounty']);
+export type ActionId = 'load' | 'gamble' | 'reroll' | 'rerollPick' | 'extract' | 'imprint' | 'ping' | 'start' | 'join' | 'finish' | 'equip' | 'unequip' | 'melt' | 'sell' | 'enhance' | 'gem' | 'gemUp' | 'skill' | 'skillAuto' | 'skillReset' | 'stat' | 'statAuto' | 'statReset' | 'knight' | 'slot' | 'drop' | 'deed' | 'stash' | 'lock' | 'buy' | 'bounty';
+const ACTIONS = new Set<string>(['load', 'gamble', 'reroll', 'rerollPick', 'extract', 'imprint', 'ping', 'start', 'join', 'finish', 'equip', 'unequip', 'melt', 'sell', 'enhance', 'gem', 'gemUp', 'skill', 'skillAuto', 'skillReset', 'stat', 'statAuto', 'statReset', 'knight', 'slot', 'drop', 'deed', 'stash', 'lock', 'buy', 'bounty']);
 export const isAction = (a: unknown): a is ActionId => typeof a === 'string' && ACTIONS.has(a);
 
 const int = (v: unknown, lo: number, hi: number): number => (typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : deny('bad input'));
@@ -331,6 +332,7 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
   switch (action) {
     case 'ping': break;
     case 'start': res.run = start(st, args, cx, r); break;
+    case 'join': res.run = start(st, args, cx, r, true); break;
     case 'finish': res.run = finish(st, args, cx); res.out.reward = st.last; break;
     case 'equip': {
       const f = own(args[0]);
@@ -509,14 +511,20 @@ function enter(st: EdState, i: number, cx: Ctx, r: Rng): void {
   for (const k of Object.keys(st)) delete (st as unknown as Record<string, unknown>)[k];
   Object.assign(st, c, { stash, alts, slot: i, nid: top }); daily(st, cx.now, r);
 }
-function start(st: EdState, args: unknown[], cx: Ctx, r: Rng): RunOp {
+/**
+ * join: 남의 판에 들어간다. args[0] = 그 판의 { region, floor, diff, seed } — 기기가 아니라 서버(Edge Function)가 그 판에서 읽어 넣는다.
+ * 층은 같고, 떨어지는 것은 내 난수로 따로 정한다 (서로 뺏지 않는다). 지역만 열려 있으면 앞선 층에도 들어갈 수 있고, 진행은 차례대로 깬 층만 오른다
+ */
+function start(st: EdState, args: unknown[], cx: Ctx, r: Rng, join = false): RunOp {
   st.first ??= st.knight;
+  const p = join ? ((args[0] ?? {}) as Record<string, unknown>) : null; if (join && (!p || typeof p !== 'object')) deny('no party');
+  if (p) args = ['story', p.region, p.floor, p.diff];
   const mode: Mode = args[0] === 'abyss' ? 'abyss' : args[0] === 'story' ? 'story' : deny('bad input');
   let region = 0, floor = 1, diff = 0, lv = 1;
-  const seed = cx.rnd() >>> 0;
+  const seed = p ? int(p.seed, 0, 0xffffffff) : cx.rnd() >>> 0;
   if (mode === 'story') {
     region = int(args[1], 0, REGIONS.length - 1); floor = int(args[2], 1, K.floors); diff = int(args[3], 0, DIFFS.length - 1);
-    if (!floorsOpen(st, region, diff).includes(floor)) deny('locked');
+    if (p ? !regionOpen(st, region, diff) : !floorsOpen(st, region, diff).includes(floor)) deny('locked');
     lv = monsterLevel(region, floor, diff);
   } else {
     if (!abyssOpen(st)) deny('locked');
@@ -526,6 +534,7 @@ function start(st: EdState, args: unknown[], cx: Ctx, r: Rng): RunOp {
     lv = abyssLevel(floor); region = seed % REGIONS.length;
   }
   const run: Run = { id: `${cx.uuid()}:${region}.${diff}.${mode === 'abyss' ? 0 : floor}`, mode, region, floor, diff, lv, seed, at: cx.now, drops: {}, gems: {}, box: {} };
+  if (p) run.join = true;
   const f = floorOf(run), find = mode === 'abyss' ? Math.min(3, 1 + floor / 25) : DIFFS[diff].find;
   let k = 0;
   // 세트: 그 지역 것. 심연은 심연 것, 악몽 · 지옥은 별의 인도도 섞여 나온다
@@ -560,7 +569,8 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
   const q = (args[1] ?? {}) as Record<string, unknown>, f = floorOf(run);
   const ms = int(q.ms, 0, 6 * 3_600_000), pots = int(q.pots, 0, K.potions + 1);
   const kills = ids(q.kills, f.mobs.length, f.mobs.length - 1), dead = new Set(kills), picks = ids(q.picks, f.mobs.length, f.mobs.length - 1), open = ids(q.open ?? [], f.spots.length, f.spots.length - 1);
-  const won = q.won === true;
+  // 다 깨 가는 판에 막 들어온 사람은 너무 짧아서 깬 것으로 치지 않는다 (잡은 것과 주운 것은 받는다)
+  const won = q.won === true && !(run.join && Number(q.ms) < K.minRunMs);
   // 말이 되는 판인가: 서버가 잰 시간보다 오래 싸웠을 수 없고, 시간에 견줘 너무 많이 잡았을 수 없다
   if (cx.now - run.at < ms - 3000 || kills.length > 60 + (ms / 1000) * 12) deny('bad result');
   if (won && (!dead.has(goalOf(f)) || ms < K.minRunMs)) deny('bad result');
@@ -603,7 +613,7 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
     st.tot.floors++;
     if (run.mode === 'story') {
       const c = st.cleared[run.diff];
-      if (run.floor > c[run.region]) {
+      if (run.floor === c[run.region] + 1) {
         c[run.region] = run.floor; rw.first = true;
         if (run.floor === K.floors) {
           if (run.diff === 0 && REGIONS[run.region + 1]) rw.unlocked.push(REGIONS[run.region + 1].name);

@@ -160,6 +160,18 @@ ok(K.coinMs === 60_000 && K.coinKills === 10 && (await one(`select public._coin_
 ok((await one(`select public._coin_min_sec('ace3d') r`)) === 60 && (await one(`select public._coin_min_sec('dodge') r`)) === 60 && (await one(`select public._coin_min_sec('walk') r`)) === 20, '다른 게임의 최소 시간은 그대로');
 ok((await one(`select 'edungeon' = any (public._coin_unverified_games()) r`)) === true, '다시 돌려 보지 않는 게임 목록에 있다');
 
+// ── 같이 하기 ──
+await act(b, 'ping'); r = await act(a, 'start', ['story', 0, 1, 0]);
+const rid = r.state.run!.id.split(':')[0], party = (u: string, i = rid) => svc('select public.edungeon_party($1, $2) r', [u, i]), pt = await party(b);
+ok(pt?.seed === r.state.run!.seed && pt.floor === 1 && pt.region === 0 && Object.keys(pt).length === 4, '남의 판의 층만 알려 준다 (떨어질 장비는 없다)');
+ok((await party(a)) === null && (await party(b, crypto.randomUUID())) === null, '내 판이나 없는 판에는 못 들어간다');
+ok((await err(b, 'select public.edungeon_party($1, $2) r', [b, rid])).includes('permission denied'), '기기는 edungeon_party 를 못 부른다');
+const g = await act(b, 'join', [pt]); ok(g.state.run!.seed === r.state.run!.seed && g.state.run!.join === true && g.state.run!.id !== r.state.run!.id, '들어가면 같은 층의 내 판이 따로 열린다');
+await age(b, 90); const g2 = await act(b, 'finish', [g.state.run!.id, winOf(g.state, 80_000)], 90_000); ok(g2.state.cleared[0][0] === 1, '함께 깬 층은 내 진행으로 남는다');
+await db.query('insert into public.user_blocks (user_id, blocked) values ($1, $2)', [a, b]); ok((await party(b)) === null, '차단한 사이면 없는 판으로 답한다'); await db.query('delete from public.user_blocks where user_id = $1', [a]);
+await age(a, 4 * 3600); ok((await party(b)) === null, '오래된 판에는 못 들어간다'); await age(a, 90);
+await act(a, 'finish', [r.state.run!.id, { won: false, ms: 1000, kills: [], picks: [], pots: 0 }], 90_000); ok((await party(b)) === null, '끝난 판에는 못 들어간다'); await quiet(a); await quiet(b);
+
 // ── 랭킹 ──
 const deep = async (uid: string, best: number, ms: number) => { const l = await svc('select public.edungeon_load($1) r', [uid]); const st = l.state ?? newState(Number(l.now), 1); st.abyss = { best, ms }; await svc('select public.edungeon_commit($1, $2, $3, null) r', [uid, l.version, JSON.stringify(st)]); };
 ok((await one('select count(*)::int r from public.edungeon_ranking')) === 0, '심연을 깬 사람이 없으면 랭킹이 비어 있다');

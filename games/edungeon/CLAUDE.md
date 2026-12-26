@@ -2,7 +2,7 @@
 
 This file holds what is specific to this game. The repository-wide rules are in the root `CLAUDE.md`. The spec (Korean) is `PRD.md`; art and sound sources are in `ASSETS.md`.
 
-3D hack-and-slash action RPG in Three.js, one player, portrait first (landscape and PC work). Lobby group `elemental`. **Not `games/dungeon`** (시아던전). Id and SQL prefix `edungeon`. Starts closed: `open: false` in `shared/games.js`, `game_open:edungeon` = false.
+3D hack-and-slash action RPG in Three.js, one to four players, portrait first (landscape and PC work). Lobby group `elemental`. **Not `games/dungeon`** (시아던전). Id and SQL prefix `edungeon`. Starts closed: `open: false` in `shared/games.js`, `game_open:edungeon` = false.
 
 ## How it works
 
@@ -13,6 +13,14 @@ This file holds what is specific to this game. The repository-wide rules are in 
 - An unsent result is kept on the device (`pending` in `src/net/api.ts`) and sent again at the next start; `finish` of the same run id is idempotent.
 
 - **Classes**: six (`ELEMS` = four knights + `lightning` archer + `dark` mage), male or female per class (`look`), two own weapon kinds each (`Kind.who` / `arm` in `gear.ts`). Six character slots (`slot`, `alts`): the character in play lies flat in the state, the others are kept as `Char`; bag, gear, level, tree and progress are per character, `stash` (25) is shared. Six skills per class, four carried (`load`; the fourth from level `K.slot4`). Armor of the class's family (`fam`, `MASTERY` in `gear.ts`) in the five body slots gives the mastery passive; set pieces fit every class. Gems, regions and monsters use the four `CORE` elements only.
+
+## Co-op (같이 하기)
+
+- **Rooms** (`src/net/party.ts`): a story floor opens a room by itself (`set.room` 모두 / 친구만 / 혼자). The lobby is the Realtime channel `edungeon-rooms`, a room is `edungeon:<code>` (max 4). Data goes over a WebRTC DataChannel (`p2p.ts`), over the room channel when that fails (`relay`, few messages per second). Players connected directly can see each other's IP address, as in 시아던전 and 시아보글.
+- **Server**: action `join` with the other player's run id. `edungeon_party` (service role) returns only region, floor, difficulty and seed; the drops of the joiner are rolled apart. A joined run that is too short counts as not won. Combat results stay range-checked per player.
+- **Sync** (`src/net/coop.ts`): every device decides its own hero (moves, hits taken, potions) and is never corrected. The host simulates monsters, guests interpolate with an adaptive delay (`Clock`). Hits, deaths and boss warnings are numbered items that are resent until acknowledged; positions are not resent. The host is the highest `term`, then the smaller id; when it leaves or hides, the next one takes over from its own copy.
+- `World` stays playable alone: `allies`, `guest`, `mul`, `hits`, `cues` are empty or neutral then. Nothing may stop the world while `together.live` (menus, boss entrance, slow motion).
+- Everything received from another device is validated (`readInfo`, `goodCue`, `goodEv`, `readFloor`); names go through `esc`.
 
 ## Folder map
 
@@ -34,20 +42,22 @@ This file holds what is specific to this game. The repository-wide rules are in 
 | `src/ui/panels.ts` · `core.ts` | Windows (bag, smith, shop, stash, skills, bounties, gate, settings) · shared pieces |
 | `src/ui/talk.ts` · `guide.ts` | Town talk and boss lines · one-time tips by level |
 | `src/ui/gearart.ts` | SVG picture of every item kind; set pieces reuse the shape in the set's colours |
-| `src/net/*` | `ServerApi` / local mode, shared modules loaded at runtime |
+| `src/ui/together.ts` | Co-op side of the screens: room list, ally chips, invite link, joins `party` + `coop` to the running world |
+| `src/net/coop.ts` · `party.ts` · `channel.ts` · `p2p.ts` | Sync of a floor · rooms · Realtime or local-tab channel · WebRTC |
+| `src/net/{api,local,world}.ts` | `ServerApi` / local mode, shared modules loaded at runtime |
 
 Look: dark stone, ember gold, Jua font. Smooth, crisp 3D: no pixelation and no dark outlines (owner's decision); shapes read by soft shading plus rim light (`RIM` in `kit.ts`). Triangle limits (knight 8,000 · monster 4,000 · boss 12,000) are checked in `tests/gfx.test.ts`.
 
 ## SQL
 
-Everything is in `*_edungeon.sql`: tables `edungeon_profiles` · `edungeon_runs`, `edungeon_load` · `edungeon_commit` (service role only), view `edungeon_ranking`.
+`*_edungeon.sql` and `*_edungeon_party.sql` (`edungeon_party`, for `join`): tables `edungeon_profiles` · `edungeon_runs`, `edungeon_load` · `edungeon_commit` (service role only), view `edungeon_ranking`.
 
 ## Commands (run in `games/edungeon`)
 
 ```bash
 npm run dev        # port 5323 → http://localhost:5323/games/edungeon/?local=1
 node scripts/portraits.mjs   # menu pictures (src/art/pic-*.webp) from the game's own models; needs the dev server; rerun after changing a model
-npm test           # rules, floors, combat, foot sliding, bot clear, model sizes
+npm test           # co-op over simulated networks, rooms, rules, floors, combat, foot sliding, bot clear, model sizes
 npm run build
 node --experimental-strip-types scripts/bot.ts fire 60 1 0      # balance (ARM=1 for the second weapon): class, runs, seed, highest difficulty (0–2), abyss runs
 # from the repository root
@@ -57,5 +67,7 @@ node --experimental-strip-types scripts/pg-edungeon.ts <pglite folder>
 `sim/`, `_shared/` and `scripts/` are run by Node's type stripping: no parameter properties or enums there.
 
 ## Local-mode flags (`?local=1`, dev server or localhost only)
+
+Co-op: open two tabs with different `&me=aa` · `&name=시아`; `&room=<code>` joins; `&lag=50&jitter=60&loss=2` (ms, ms, %) spoils the tab channel, `&p2p=0` forces the relay.
 
 `&reset=1` · `&lv=30` · `&gold=` · `&dust=` · `&clear=5` (floors cleared, 5 per region, 25 = all of 보통) · `&load=1234` (carried skills) · `&gear=0…4` · `&gems=1` · `&knight=water` · `&sex=f` · `&arm=1` (second weapon) · `&depth=12` · `&seed=7` · `&go=1.5` (region.floor[.difficulty], only open floors) · `&go=abyss` · `&auto=1` (bot plays) · `&speed=4`. In the console `__ed` holds the running world and view.

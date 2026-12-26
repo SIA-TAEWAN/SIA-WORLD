@@ -2,6 +2,8 @@
  * HAPPY WORLD 공통 모듈(shared/*.js) 연결. 공통 모듈은 빌드에 넣지 않고 실행 중에 ../../shared/ 에서 불러온다
  * (로비와 같은 Supabase 클라이언트 · 로그인 세션을 쓴다).
  */
+import type { RealtimeClient } from './channel';
+
 /** 공용 Supabase 클라이언트에서 쓰는 부분만 */
 export interface SupabaseClient {
   functions: { invoke(name: string, opts: { body: unknown }): Promise<{ data: unknown; error: unknown }> };
@@ -40,6 +42,11 @@ export async function openWorldRanking(meId: string): Promise<boolean> {
     return false;
   }
 }
+/** 같은 클라이언트의 실시간 채널 (같이 하기 방 — ./channel.ts) */
+export async function worldRealtime(): Promise<RealtimeClient> { return (await worldSupabase()) as unknown as RealtimeClient; }
+export interface BlocksModule { loadBlocks(): Promise<unknown>; isBlocked(id?: string | null, name?: string | null): boolean; onBlocksChange(cb: () => void): () => void }
+/** 내가 차단한 사람 (shared/blocks.js). 못 읽으면 null */
+export async function loadBlocks(): Promise<BlocksModule | null> { try { const m = await load<BlocksModule>('blocks.js'); void m.loadBlocks(); return m; } catch { return null; } }
 export interface SoundModule {
   isMuted(): boolean;
   openSoundSettings(onClose?: () => void): HTMLElement;

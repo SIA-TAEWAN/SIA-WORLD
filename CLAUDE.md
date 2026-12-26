@@ -35,7 +35,7 @@ Server column: `*-finish` = the Edge Function re-plays the device's input log, `
 | `idle` | 5319 | 엘리멘탈 나이츠 키우기 | `idle-action` | 방치형 RPG |
 | `hduel` | 5320 | 엘리멘탈 듀얼 | `hduel-finish` | 1:1 deck duel against AI / saved decks |
 | `hsummon` | 5322 | 엘리멘탈 소환사 | `hsummon-action` (state on the server, battles re-played from the input log; spends 해피코인 only) | gacha RPG: 53 characters, 4-member team, turn-based battles, 100 stages × 3 difficulties |
-| `edungeon` | 5323 | 엘리멘탈 던전 | `edungeon-action` (state, floors and drops on the server; real-time combat only range-checked) | 3D hack-and-slash action RPG (Three.js, low-res pixel look; not `dungeon`) |
+| `edungeon` | 5323 | 엘리멘탈 던전 | `edungeon-action` (state, floors and drops on the server; real-time combat only range-checked) | 3D hack-and-slash action RPG (Three.js, 1–4 players over WebRTC with a Realtime relay; not `dungeon`) |
 | **모험·RPG** (`rpg`) | | | | |
 | `twelve` | 5297 | 시아열두길 | `twelve-action` | action RPG |
 | `tower` | 5298 | 시아의탑 | `tower-finish` (per floor) | pixel action RPG, 100 floors |

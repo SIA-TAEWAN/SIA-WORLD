@@ -33,6 +33,7 @@ export class View {
   private tells = new Map<Tell, { a: T.Mesh; b: T.Mesh }>(); private loots = new Map<Loot, T.Group>(); private shotM: T.InstancedMesh; private zoneM: T.InstancedMesh; private npcs: T.Group[] = []; private rings: T.Mesh; private shieldM: T.Mesh; private heroW: World | null = null;
   /** 떨어지는 운석 · 검은 구멍의 가운데 */ private rocks: T.InstancedMesh; private hole: T.Mesh;
   /** 상자 · 성소 · 함께 싸우는 것 */ private things = new Map<Thing, T.Group>(); private pets = new Map<Pet, T.Group>(); /** 솟는 바위 · 굴러가는 덩어리 · 회오리 */ private spikes: T.InstancedMesh; private balls: T.InstancedMesh; private lances: T.InstancedMesh; private funnel: T.Group;
+  /** 같이 하는 사람들 (ui/app.ts 가 매 순간 넣는다). w 는 그 사람의 껍데기 판 (net/coop.ts ghost) */ mates: { id: string; name: string; w: World; dead: boolean; away: boolean; hp: number; /** 일으키는 정도 */ help: number }[] = []; private pals = new Map<string, { m: Knight | Hero3D; ring: T.Mesh; w: World }>();
   private hud: CanvasRenderingContext2D; private nums: Num[] = []; private map: HTMLCanvasElement | null = null; private seen: Uint8Array = new Uint8Array(0);
   private corpses: { m: Mob; t: number; x: number; z: number; spin: number }[] = []; private bossDie = -1; private world: World | null = null; private calmT = 0;
   /** 기사 고르기: 기사를 가까이서 비춘다 */ close = false;
@@ -79,6 +80,7 @@ export class View {
     for (const m of [this.things, this.pets]) { for (const g of m.values()) { this.scene.remove(g); drop(g); } m.clear(); }
     this.stage = buildStage(w.floor, region, seed, spots.map((s) => ({ x: s.x, z: s.z, r: 2.6 }))); this.scene.add(this.stage.group);
     const th = this.stage.theme; this.scene.background = new T.Color(th.bg); this.sky.color.set(th.sky); this.sky.groundColor.set(th.ground); this.sun.color.set(th.sun); this.torch.color.set(th.lamp);
+    this.mates = []; this.drawMates(0);
     this.hero(w);
     if (region < TOWN) { for (const role of ['rush', 'shoot', 'shield', 'bomb', 'goblin'] as const) { if (role === 'goblin' && !w.mobs.some((m) => m.role === role)) continue; const g = mobGeo(region, role), h = new Herd(g, role === 'goblin' ? 4 : 160); g.dispose(); this.herds[role] = h; this.scene.add(h.mesh); } this.putBoss(w, region); }
     for (const o of w.things) { const g = o.kind === 'chest' ? chest(o.v === 1) : shrine(SHRINES[o.v].c); g.position.set(o.x, 0, o.z); if (o.kind === 'chest') g.rotation.y = !w.open(o.x - 1.6, o.z) ? 0.9 : !w.open(o.x + 1.6, o.z) ? -0.9 : 0; this.things.set(o, g); this.scene.add(g); }
@@ -93,6 +95,20 @@ export class View {
   }
   hero(w: World): void { this.heroW = w; if (this.knight) { this.scene.remove(this.knight.root); this.knight.dispose(); } const m = loadHero(w.elem, w.sex, () => { if (this.heroW === w && !(this.knight instanceof Hero3D)) this.hero(w); }); this.knight = m ? new Hero3D(w.elem, m, w.sex, w.stats.arm) : new Knight(w.elem, w.stats.arm); this.scene.add(this.knight.root); (this.rings.material as T.MeshBasicMaterial).color.set(TONE[w.elem][1]); }
 
+  /** 카메라를 기사 자리로 바로 옮긴다 */
+  jump(w: World): void { this.cx = w.hero.x; this.cz = w.hero.z; }
+  /** 동료의 모델: 들어오면 만들고 나가면 버린다 */
+  private drawMates(dt: number): void {
+    for (const [id, p] of this.pals) if (!this.mates.some((m) => m.id === id && m.w === p.w)) { this.scene.remove(p.m.root, p.ring); p.m.dispose(); (p.ring.material as T.Material).dispose(); this.pals.delete(id); }
+    for (const q of this.mates) {
+      const w = q.w, h = w.hero, tone = TONE[w.elem]; let p = this.pals.get(q.id);
+      if (!p || !(p.m instanceof Hero3D)) { const g = loadHero(w.elem, w.sex, () => undefined); if (!p || g) { if (p) { this.scene.remove(p.m.root); p.m.dispose(); } const m = g ? new Hero3D(w.elem, g, w.sex, w.stats.arm) : new Knight(w.elem, w.stats.arm); if (p) p.m = m; else { const ring = new T.Mesh(this.rings.geometry, glow({ color: '#7fe0ff', opacity: 0.6 })); this.scene.add(ring); this.pals.set(q.id, (p = { m, ring, w })); } this.scene.add(m.root); } }
+      p.m.pose(w, dt); if (h.dash?.land) { const u = Math.min(1, Math.max(0, 1 - h.dash.t / (h.dash.len || 0.42))); p.m.root.position.y += Math.sin(u * Math.PI) * 2.8; }
+      p.m.root.visible = !q.away; p.ring.position.set(h.x, 0.05, h.z); p.ring.visible = !h.dead && !q.away; if (q.away) continue;
+      if (h.dash) this.fx.spark(h.x, 0.6, h.z, 2, tone[1], { v: 1, up: 1.5, s: 0.22, life: 0.35, spread: 0.4 }); if (h.buff && Math.random() < 0.5) this.fx.spark(h.x, 0.6, h.z, 1, tone[1], { v: 0.8, up: 2, g: 0, s: 0.26, life: 0.45, spread: 0.6 });
+      if (h.dead && Math.random() < dt * 10) this.fx.spark(h.x, 0.2, h.z, 1, '#7fe0ff', { v: 0.5, up: 2.4, g: 0, s: 0.16, life: 0.9, spread: 0.6 });
+    }
+  }
   /** 화면 좌표(CSS px) → 바닥 */
   ground(sx: number, sy: number): { x: number; z: number } { const u = VIEW_H / this.H, x = (sx - this.W / 2) * u, y = (this.H / 2 - sy) * u; return { x: this.cx + x, z: this.cz - y / SQ }; }
   /** 자리 → 화면 좌표(CSS px) */
@@ -135,6 +151,7 @@ export class View {
       case 'boom': fx.boom(e.elem, e.x, e.z, e.r); break;
       case 'drop': if (e.loot.kind === 'item' && e.loot.g >= 2) fx.column(e.loot.x, e.loot.z, 0.9, 9, lootC(e.loot), 0.7); break;
       case 'pick': if (e.loot.kind !== 'gold') fx.spark(h.x, 1, h.z, 5, e.loot.kind === 'item' ? lootC(e.loot) : '#fff', { v: 1.6, up: 3, s: 0.12 }); break;
+      case 'rise': fx.column(h.x, h.z, 1.4, 6, '#7fe0ff', 0.7); fx.ringAt(h.x, h.z, 2.2, '#c8f2ff', 0.5); fx.spark(h.x, 0.4, h.z, 20, '#7fe0ff', { v: 2.4, up: 6, g: 1, life: 0.8 }); break;
       case 'potion': fx.column(h.x, h.z, 1, 3, '#ff6a7a', 0.5); fx.spark(h.x, 0.4, h.z, 12, '#ff9aa6', { v: 1.4, up: 5, g: 2, life: 0.7 }); break;
       case 'step': fx.spark(h.x, 0.05, h.z, 2, '#a89a90', { v: 0.8, up: 0.9, s: 0.11, life: 0.3 }); break;
       case 'phase': if (w.boss) { fx.boom(w.foe, w.boss.x, w.boss.z, 5); fx.column(w.boss.x, w.boss.z, 2.6, 8, TONE[w.foe][0], 0.9); } break;
@@ -178,6 +195,7 @@ export class View {
     if (this.stage.flames) (this.stage.flames.material as T.MeshBasicMaterial).opacity = 0.5 + Math.sin(this.t * 6) * 0.05 + Math.sin(this.t * 17) * 0.02;
     if (this.stage.pool) this.stage.pool.offset.set(Math.sin(this.t * 0.16) * 0.12 + this.t * 0.012, this.t * 0.02);
     this.knight.pose(w, w.stop > 0 ? 0 : dt);
+    this.drawMates(dt);
     if (h.dash?.land) { const q = Math.min(1, Math.max(0, 1 - h.dash.t / (h.dash.len || 0.42))); this.knight.root.position.y += Math.sin(q * Math.PI) * 2.8; }
     if (h.dash && !h.dash.land && (this.trail += dt) > 0.03) { this.trail = 0; const q = TONE[w.elem]; this.fx.discAt(h.x, h.z, 1.15, q[0], 0.5, 0.75); this.fx.column(h.x, h.z, 0.5, 2.2, q[1], 0.35); this.fx.spark(h.x, 0.7, h.z, 4, q[2], { v: 1.6, up: 2.6, s: 0.24, life: 0.5, spread: 0.4 }); }
     if (h.buff && (this.trail += dt) > 0.4) { this.trail = 0; this.fx.ringAt(h.x, h.z, 1.7, TONE[w.elem][1], 0.6); }
@@ -209,8 +227,9 @@ export class View {
       if (f) { f.rotation.y = this.t * 1.4; if (o.used) { f.position.y += (1.35 - f.position.y) * Math.min(1, dt * 3); f.scale.setScalar(Math.max(0.35, 1 - o.used * 0.8)); } else { f.position.y = 1.72 + Math.sin(this.t * 2.2) * 0.1; if (Math.random() < 0.18) this.fx.spark(o.x, 1.5, o.z, 1, SHRINES[o.v].c, { v: 0.7, up: 1.8, g: -0.4, s: 0.14, life: 1, spread: 0.3 }); } }
       if (lid) { const q = Math.min(1, o.used / 0.35), e = 1 - (1 - q) * (1 - q); lid.rotation.x = -1.9 * e - (q > 0 && q < 1 ? 0.2 * Math.sin(q * 9) : 0); g.getObjectByName('coins')!.visible = o.used > 0 && o.used < 6; if (!o.used && Math.random() < 0.06) this.fx.spark(o.x, 0.9, o.z, 1, '#ffe9a0', { v: 0.4, up: 1.6, g: 0, s: 0.12, life: 0.9, spread: 0.45 }); }
     }
-    for (const [p, g] of this.pets) if (!w.pets.includes(p)) { this.scene.remove(g); drop(g); this.pets.delete(p); this.fx.boom(p.elem, p.x, p.z, 1.2); }
-    for (const p of w.pets) {
+    const all = this.mates.length ? [...w.pets, ...this.mates.flatMap((m) => m.w.pets)] : w.pets;
+    for (const [p, g] of this.pets) if (!all.includes(p)) { this.scene.remove(g); drop(g); this.pets.delete(p); this.fx.boom(p.elem, p.x, p.z, 1.2); }
+    for (const p of all) {
       let g = this.pets.get(p); if (!g) { g = pet(p.elem); this.pets.set(p, g); this.scene.add(g); }
       const born = Math.min(1, (p.max - p.t) / 0.3), hit = Math.sin(Math.min(1, p.hit / 0.3) * Math.PI), fly = p.elem === 'water' ? 0.35 + Math.sin(this.t * 3) * 0.12 : p.elem === 'dark' ? 0.12 + Math.sin(this.t * 4) * 0.07 : p.elem === 'earth' ? Math.abs(Math.sin(p.walk * 2)) * 0.1 : 0;
       g.position.set(p.x + Math.sin(p.dir) * hit * (p.elem === 'lightning' ? 0 : 0.4), fly, p.z + Math.cos(p.dir) * hit * (p.elem === 'lightning' ? 0 : 0.4)); g.rotation.set(p.elem === 'lightning' ? 0 : hit * 0.45, p.elem === 'lightning' ? this.t * 0.6 : p.dir, p.elem === 'earth' ? Math.sin(p.walk * 2) * 0.07 : 0, 'YXZ'); g.scale.setScalar(born * (p.t < 0.3 ? p.t / 0.3 : 1) * (p.elem === 'lightning' ? 1 + hit * 0.08 : 1));
@@ -292,17 +311,18 @@ export class View {
       const pop = Math.min(1, l.t / 0.35); g.position.set(l.x, Math.sin(pop * Math.PI) * 1.1, l.z); const m = g.children[0]; m.rotation.y += dt * 2.4; m.position.y = 0.34 + Math.sin(this.t * 3 + l.mob) * 0.06; if (g.children[1]) (((g.children[1] as T.Mesh).material as T.MeshBasicMaterial).opacity = 0.32 + Math.sin(this.t * 4) * 0.08); g.scale.setScalar(l.want ? 1 : 0.8);
     }
   }
-  private drawShots(w: World): void {
-    let bn = 0, ln = 0; for (const s of w.shots) if (s.wave) { // 굴러가는 불덩이 · 어둠의 창
+  /** 내 것과 동료의 것을 함께 (색은 쏜 사람의 원소) */
+  private drawShots(me: World): void {
+    const ws = [me, ...this.mates.map((m) => m.w)]; let bn = 0, ln = 0; for (const w of ws) for (const s of w.shots) if (s.wave) { // 굴러가는 불덩이 · 어둠의 창
       const dir = Math.atan2(s.vx, s.vz), fire = w.elem === 'fire', tone = TONE[w.elem];
       if (fire && bn < 4) this.balls.setMatrixAt(bn++, M.compose(P.set(s.x, s.r * 0.72, s.z), Q.setFromEuler(E.set(this.t * 9, dir, 0, 'YXZ')), S.setScalar(s.r * 0.86))); else if (!fire && ln < 4) this.lances.setMatrixAt(ln++, M.compose(P.set(s.x, 0.95, s.z), Q.setFromEuler(E.set(0, dir, this.t * 6, 'YXZ')), S.setScalar(0.62 + s.r * 0.4)));
       this.fx.spark(s.x - s.vx * 0.06, 0.8, s.z - s.vz * 0.06, 3, tone[1], { v: 1.6, up: 2.6, g: 2, s: 0.34, life: 0.45, spread: s.r * 0.5 }); this.fx.spark(s.x - s.vx * 0.1, 0.6, s.z - s.vz * 0.1, 1, tone[0], { v: 1, up: 2, g: 0, s: 0.4, life: 0.6, spread: s.r * 0.5 });
     }
     this.balls.count = bn; this.balls.instanceMatrix.needsUpdate = true; this.lances.count = ln; this.lances.instanceMatrix.needsUpdate = true;
-    let n = 0; for (const s of w.shots) { if (n >= 80) break; if (s.wave) continue; const big = s.mine && !s.basic && !s.arrow, r = s.mine ? s.r * (big ? 1.9 : 1.1) : 0.26, orb = s.mine && !!s.basic && !s.arrow; this.shotM.setMatrixAt(n, M.compose(P.set(s.x, s.mine ? 0.85 : 0.7, s.z), Q.setFromEuler(E.set(0, Math.atan2(s.vx, s.vz), s.arrow ? 0 : this.t * 12)), s.arrow ? S.set(0.07 + r * 0.12, 0.07 + r * 0.12, 0.62 + r * 0.7) : orb ? S.setScalar(r * (0.75 + Math.sin(this.t * 30 + n) * 0.08)) : S.set(r, r * (s.mine ? 0.35 : 1), r * 1.5))); this.shotM.setColorAt(n++, C.set(s.mine ? TONE[w.elem][2] : '#ff5a4a')); if (big) { this.fx.spark(s.x, 0.85, s.z, 2, TONE[w.elem][1], { v: 0.7, up: 1, g: 1, s: 0.34, life: 0.4, spread: 0.15 }); this.fx.spark(s.x, 0.85, s.z, 1, TONE[w.elem][0], { v: 0.3, up: 0.6, g: 0, s: 0.44, life: 0.5 }); } else if (Math.random() < (orb ? 0.75 : 0.3) * this.fx.rate) this.fx.spark(s.x, s.mine ? 0.85 : 0.7, s.z, 1, orb && Math.random() < 0.5 ? TONE[w.elem][0] : s.mine ? TONE[w.elem][1] : '#ff9a5a', { v: 0.5, up: 0.6, g: 1, s: 0.12, life: 0.3 }); }
+    let n = 0; for (const w of ws) for (const s of w.shots) { if (n >= 80) break; if (s.wave) continue; const big = s.mine && !s.basic && !s.arrow, r = s.mine ? s.r * (big ? 1.9 : 1.1) : 0.26, orb = s.mine && !!s.basic && !s.arrow; this.shotM.setMatrixAt(n, M.compose(P.set(s.x, s.mine ? 0.85 : 0.7, s.z), Q.setFromEuler(E.set(0, Math.atan2(s.vx, s.vz), s.arrow ? 0 : this.t * 12)), s.arrow ? S.set(0.07 + r * 0.12, 0.07 + r * 0.12, 0.62 + r * 0.7) : orb ? S.setScalar(r * (0.75 + Math.sin(this.t * 30 + n) * 0.08)) : S.set(r, r * (s.mine ? 0.35 : 1), r * 1.5))); this.shotM.setColorAt(n++, C.set(s.mine ? TONE[w.elem][2] : '#ff5a4a')); if (big) { this.fx.spark(s.x, 0.85, s.z, 2, TONE[w.elem][1], { v: 0.7, up: 1, g: 1, s: 0.34, life: 0.4, spread: 0.15 }); this.fx.spark(s.x, 0.85, s.z, 1, TONE[w.elem][0], { v: 0.3, up: 0.6, g: 0, s: 0.44, life: 0.5 }); } else if (Math.random() < (orb ? 0.75 : 0.3) * this.fx.rate) this.fx.spark(s.x, s.mine ? 0.85 : 0.7, s.z, 1, orb && Math.random() < 0.5 ? TONE[w.elem][0] : s.mine ? TONE[w.elem][1] : '#ff9a5a', { v: 0.5, up: 0.6, g: 1, s: 0.12, life: 0.3 }); }
     this.shotM.count = n; this.shotM.instanceMatrix.needsUpdate = true; if (this.shotM.instanceColor) this.shotM.instanceColor.needsUpdate = true;
-    n = 0; const tone = TONE[w.elem]; let rk = 0, sn = 0; this.hole.visible = this.funnel.visible = false;
-    for (const z of w.zones) { if (n >= 38) break;
+    n = 0; let rk = 0, sn = 0; this.hole.visible = this.funnel.visible = false;
+    for (const w of ws) for (const z of w.zones) { if (n >= 38) break; const tone = TONE[w.elem];
       if (z.kind === 'spike') { const u = z.up ?? 0; if (u > 0 && sn < 12) { const k = u < 0.1 ? u / 0.1 : z.t < 0.25 ? Math.max(0, z.t / 0.25) : 1; if (u < 0.03) this.fx.spark(z.x, 0.2, z.z, 10, tone[1], { v: 3.5, up: 5, s: 0.22, life: 0.5 }); this.spikes.setMatrixAt(sn++, M.compose(P.set(z.x, (k - 1) * 1.6, z.z), Q.setFromEuler(E.set(0, z.x * 7, 0)), S.setScalar(z.r * 0.95))); } continue; }
       if (z.vx !== undefined) { this.funnel.visible = true; this.funnel.position.set(z.x, 0, z.z); this.funnel.scale.setScalar(z.r / 1.35); this.funnel.children.forEach((c, i) => { c.rotation.z = -this.t * (13 - i * 1.4); c.position.x = Math.sin(this.t * 5 + i) * 0.1 * i * 0.6; }); } const p = 1 + Math.sin(this.t * 14) * 0.04; this.zoneM.setMatrixAt(n, M.compose(P.set(z.x, 0.07, z.z), Q.identity(), S.set(z.r * p, 1, z.r * p))); this.zoneM.setColorAt(n++, C.set(tone[0])); this.zoneM.setMatrixAt(n, M.compose(P.set(z.x, 0.08, z.z), Q.identity(), S.set(z.r * 0.6 * p, 1, z.r * 0.6 * p))); this.zoneM.setColorAt(n++, C.set(tone[1]));
       if (z.kind === 'meteor') { // 비스듬히 떨어진다
@@ -327,6 +347,12 @@ export class View {
       n.t += dt; if (n.t > 0.75) return false; const p = this.project(n.x + n.dx * Math.min(1, n.t * 3), n.y + 1.3 * Math.sin(Math.min(1, n.t / 0.45) * 1.57), n.z), k = n.t < 0.09 ? 1.5 - n.t * 5.5 : 1; g.globalAlpha = n.t > 0.5 ? 1 - (n.t - 0.5) / 0.25 : 1;
       g.font = `${Math.round(n.size * k)}px 'Jua','Jua Rest',sans-serif`; g.lineWidth = 4; g.strokeStyle = 'rgba(20,8,10,.9)'; g.strokeText(n.s, p.x, p.y); g.fillStyle = n.c; g.fillText(n.s, p.x, p.y); return true;
     }); g.globalAlpha = 1;
+    for (const m of this.mates) { if (m.away) continue; // 이름표. 화면 밖이면 가장자리에 방향
+      const h = m.w.hero, p = this.project(h.x, h.dead ? 1.3 : 2.75, h.z), c = this.project(h.x, 0.9, h.z), off = c.x < 6 || c.x > this.W - 6 || c.y < this.sat + 40 || c.y > this.H - 30, x = off ? Math.max(34, Math.min(this.W - 34, p.x)) : p.x, y = off ? Math.max(this.sat + 150, Math.min(this.H - 190, p.y)) : p.y; g.font = "700 12px 'Pretendard',sans-serif"; g.lineWidth = 3.5; g.strokeStyle = 'rgba(8,14,22,.85)';
+      if (off) { const a = Math.atan2(p.y - y, p.x - x); g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(17, 0); g.lineTo(6, -8); g.lineTo(6, 8); g.closePath(); g.fillStyle = m.dead ? '#ff8a7a' : '#7fe0ff'; g.stroke(); g.fill(); g.restore(); }
+      const ty = off ? y + 16 : y; g.strokeText(m.name, x, ty); g.fillStyle = m.dead ? '#ffb0a4' : '#c8f2ff'; g.fillText(m.name, x, ty); if (!off && !m.dead) { g.fillStyle = 'rgba(0,0,0,.65)'; g.fillRect(x - 19, ty + 8, 38, 5); g.fillStyle = '#6fe08a'; g.fillRect(x - 18, ty + 9, 36 * Math.max(0, Math.min(1, m.hp)), 3); }
+      if (m.dead) this.helpRing(h.x, h.z, m.help); }
+    if (w.hero.dead && this.mates.length && !w.done) this.helpRing(w.hero.x, w.hero.z, w.help);
     for (const l of w.loot) if (l.kind === 'item' && !l.want && Math.hypot(l.x - w.hero.x, l.z - w.hero.z) < 7) { const p = this.project(l.x, 0.95, l.z); g.font = "700 12px 'Pretendard',sans-serif"; const s = l.set ? '세트' : GRADES[l.g].n; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(s, p.x, p.y); g.fillStyle = lootC(l); g.fillText(s, p.x, p.y); }
     if (!w.run) { if (this.labels) for (const s of this.spots) { const p = this.project(s.x, s.id === 'gate' ? -0.6 : s.id === 'shop' ? 3 : 2.3, s.z); g.font = `${near === s.id ? 17 : 15}px 'Jua','Jua Rest',sans-serif`; g.lineWidth = 4; g.strokeStyle = 'rgba(14,10,20,.9)'; g.strokeText(s.name, p.x, p.y); g.fillStyle = near === s.id ? '#ffd45e' : '#fff3dc'; g.fillText(s.name, p.x, p.y); if (this.marks.has(s.id)) { const y = p.y - 30 + Math.sin(this.t * 5) * 4; g.font = "30px 'Jua',sans-serif"; g.lineWidth = 6; g.strokeText('!', p.x, y); g.fillStyle = '#ffd45e'; g.fillText('!', p.x, y); } }
       if (this.labels && this.say && (this.say.t -= dt) > 0) { const s = this.spots.find((x) => x.id === this.say!.id)!, p = this.project(s.x, s.id === 'shop' ? 4 : 3.4, s.z), T0 = this.say.text; g.globalAlpha = Math.min(1, this.say.t * 2); g.font = "600 13px 'Pretendard',sans-serif"; const W = g.measureText(T0).width + 22, x = Math.max(6, Math.min(this.W - W - 6, p.x - W / 2)), y = p.y - 26; g.fillStyle = '#fff6e2'; g.beginPath(); g.roundRect(x, y, W, 26, 10); g.fill(); g.beginPath(); g.moveTo(p.x - 6, y + 25); g.lineTo(p.x + 6, y + 25); g.lineTo(p.x, y + 33); g.fill(); g.fillStyle = '#3a2430'; g.fillText(T0, x + W / 2, y + 14); g.globalAlpha = 1; }
@@ -345,8 +371,11 @@ export class View {
     for (const m of w.mobs) if (!m.dead && this.seen[m.room]) { g.fillStyle = m.role === 'boss' ? '#ff3a3a' : m.role === 'goblin' ? '#7fff6a' : m.trait ? '#ff9a2a' : '#ff6a5a'; const s = m.role === 'boss' ? 7 : m.trait || m.role === 'goblin' ? 5 : 2.2; g.fillRect(m.x * z - s / 2, m.z * z - s / 2, s, s); }
     for (const o of w.things) if (!o.used && this.seen[o.room]) { g.fillStyle = o.kind === 'chest' ? '#ffd34a' : SHRINES[o.v].c; if (o.kind === 'chest') g.fillRect(o.x * z - 3, o.z * z - 2, 6, 4.5); else { g.beginPath(); g.moveTo(o.x * z, o.z * z - 4); g.lineTo(o.x * z + 3.2, o.z * z); g.lineTo(o.x * z, o.z * z + 4); g.lineTo(o.x * z - 3.2, o.z * z); g.fill(); } }
     for (const l of w.loot) if (l.kind === 'item') { g.fillStyle = lootC(l); g.fillRect(l.x * z - 1.5, l.z * z - 1.5, 3, 3); }
+    for (const m of this.mates) if (!m.away) { g.fillStyle = m.dead ? '#ff8a7a' : '#5fd8ff'; g.beginPath(); g.arc(m.w.hero.x * z, m.w.hero.z * z, 3, 0, 7); g.fill(); }
     g.fillStyle = '#fff'; g.beginPath(); g.arc(w.hero.x * z, w.hero.z * z, 3, 0, 7); g.fill(); g.restore(); g.strokeStyle = 'rgba(255,214,140,.4)'; g.lineWidth = 1; g.beginPath(); g.roundRect(x0, y0, size, size, 10); g.stroke();
   }
+  /** 쓰러진 사람 둘레의 일으키는 고리 */
+  private helpRing(x: number, z: number, v: number): void { const g = this.hud, p = this.project(x, 0.3, z); g.lineCap = 'round'; g.lineWidth = 7; g.strokeStyle = 'rgba(8,14,22,.6)'; g.beginPath(); g.arc(p.x, p.y, 30, 0, 6.284); g.stroke(); if (v > 0) { g.lineWidth = 5; g.strokeStyle = '#7fe0ff'; g.beginPath(); g.arc(p.x, p.y, 30, -1.571, -1.571 + 6.283 * v); g.stroke(); } }
   info() { const i = this.gl.info.render; return { calls: i.calls, triangles: i.triangles, knight: this.knight?.triangles, size: [this.canvas.width, this.canvas.height], level: this.level }; }
 }
 const M = new T.Matrix4(), Q = new T.Quaternion(), P = new T.Vector3(), S = new T.Vector3(), E = new T.Euler(), C = new T.Color(), C2 = new T.Color();

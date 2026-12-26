@@ -7,6 +7,7 @@ import { sfx } from '../sfx';
 import { gearArt } from './gearart';
 import { saveSet, set } from '../settings';
 import { buzz, G, act, ask, banner, draw, el, face, gain, gemPic, gemText, gemTitle, icon, itemCell, itemColor, itemInfo, knightName, mastLines, mastName, mmss, num, on, pct, pic, pop, setLines, sheet, skillImg, slotName, slotPic, toast, unpop, shut } from './core';
+import { together } from './together';
 
 const purse = (): string => `<span class="chip">${icon('coin')}${num(G.st.gold)}</span><span class="chip">${draw('dust')}${num(G.st.dust)}</span>`;
 const sortBag = (l: Item[]): Item[] => [...l].sort((a, b) => b.g - a.g || b.k - a.k || b.l - a.l || a.s.localeCompare(b.s));
@@ -190,17 +191,17 @@ export function bounties(): void {
 // ── 층 선택 ──
 const RC: Record<Elem, [string, string]> = { fire: ['#ff8a3a', '#4a2018'], water: ['#5fc4ff', '#163650'], wind: ['#a8f0d0', '#2a4258'], earth: ['#ffcf6a', '#453620'], lightning: ['#ffe07a', '#3a3058'], dark: ['#d08cff', '#2e1a4a'] };
 let gTab: 'story' | 'abyss' = 'story', gR = -1, gD = 0;
-export function gate(go: (mode: 'story' | 'abyss', a: number, b?: number, c?: number) => void): void {
+export function gate(go: (mode: 'story' | 'abyss', a: number, b?: number, c?: number) => void, visit: (code: string) => void): void {
   const st = G.st;
   if (gR < 0 || !regionOpen(st, gR, gD)) { gD = 0; gR = 0; while (gR < REGIONS.length - 1 && regionOpen(st, gR + 1, 0) && st.cleared[0][gR] >= K.floors) gR++; }
   const R = REGIONS[gR], open = floorsOpen(st, gR, gD), c = st.cleared[gD][gR], [rc, rb] = RC[R.elem], best = st.abyss.best;
-  const again = () => gate(go);
-  const story = `<div class="tabs">${REGIONS.map((x, i) => `<button type="button" data-r="${i}" class="${i === gR ? 'on' : ''}" ${regionOpen(st, i, gD) ? '' : 'disabled'} aria-label="${x.name}"><span style="display:inline-block;width:22px;height:22px;vertical-align:middle">${el(x.elem).replace('/>', 'width="22" height="22"/>')}</span></button>`).join('')}</div>
+  const again = () => gate(go, visit);
+  const story = `<div id="rooms"></div><div class="tabs">${REGIONS.map((x, i) => `<button type="button" data-r="${i}" class="${i === gR ? 'on' : ''}" ${regionOpen(st, i, gD) ? '' : 'disabled'} aria-label="${x.name}"><span style="display:inline-block;width:22px;height:22px;vertical-align:middle">${el(x.elem).replace('/>', 'width="22" height="22"/>')}</span></button>`).join('')}</div>
     <div class="reg" style="--rc:${rc};--rb:${rb}"><div class="rpic">${pic('boss-' + gR)}</div><h3>${R.name}</h3><div class="t dim">${c >= K.floors ? R.outro : R.intro}</div><div class="fls">${Array.from({ length: K.floors }, (_, i) => `<i class="${i < c ? 'on' : ''}"></i>`).join('')}</div>
     <div class="tabs">${DIFFS.map((d, i) => `<button type="button" data-d="${i}" class="${i === gD ? 'on' : ''}" ${regionOpen(st, 0, i) ? '' : 'disabled'}>${d.name}</button>`).join('')}</div>
     <div class="fbtn">${[...open].reverse().map((f) => `<button type="button" class="btn ${f === Math.min(K.floors, c + 1) ? 'gold' : ''}" data-f="${f}"><span>${f}층${f === K.floors ? ` · ${R.boss}` : ''}</span><span style="font-size:14px">${monsterLevel(gR, f, gD)}레벨</span></button>`).join('')}</div><div class="loots"><span>보스 전리품</span>${BOSS_LOOT[gR].slots.map((x) => `<i role="img" aria-label="${slotName(x)}">${slotPic(x)}</i>`).join('')}<b>${SETS[regionSet(gR)].n} 세트</b></div></div>
     `;  const abyss = `<div class="reg" style="--rc:#c58bff;--rb:#2c1c44"><div class="rpic">${pic('gate')}</div><h3>끝없는 심연</h3><div class="t dim">4분 안에 정예를 잡고 더 깊이 내려가요</div><p class="c">내 기록 <span class="pw">${best}층</span>${best ? ` <span class="dim">${mmss(st.abyss.ms)}</span>` : ''}</p><div class="fbtn"><button class="btn gold" type="button" data-a="${best + 1}"><span>${best + 1}층 도전</span><span style="font-size:14px">${10 + (best + 1) * 2}레벨</span></button>${best ? `<button class="btn" type="button" data-a="${best}"><span>${best}층 기록 줄이기</span><span style="font-size:14px">${10 + best * 2}레벨</span></button>` : ''}${best > 5 ? `<button class="btn" type="button" data-a="${best - 5}"><span>${best - 5}층</span><span style="font-size:14px">${10 + (best - 5) * 2}레벨</span></button>` : ''}</div></div>`;
-  const p = sheet('gate', '심연 입구', `<div class="tabs"><button type="button" data-g="story" class="${gTab === 'story' ? 'on' : ''}">지역</button><button type="button" data-g="abyss" class="${gTab === 'abyss' ? 'on' : ''}" ${abyssOpen(st) ? '' : 'disabled'}>끝없는 심연${abyssOpen(st) ? '' : ' 🔒'}</button></div>${gTab === 'abyss' && abyssOpen(st) ? abyss : story}`);
+  const p = sheet('gate', '심연 입구', `<div class="tabs"><button type="button" data-g="story" class="${gTab === 'story' ? 'on' : ''}">지역</button><button type="button" data-g="abyss" class="${gTab === 'abyss' ? 'on' : ''}" ${abyssOpen(st) ? '' : 'disabled'}>끝없는 심연${abyssOpen(st) ? '' : ' 🔒'}</button></div>${gTab === 'abyss' && abyssOpen(st) ? abyss : story}`, '', { shut: () => together.roomsOff() }); const box = p.querySelector<HTMLElement>('#rooms'); if (box) together.rooms(box, visit);
   on(p, '[data-g]', (e) => { gTab = e.dataset.g as 'story'; again(); }); on(p, '[data-r]', (e) => { gR = Number(e.dataset.r); again(); }); on(p, '[data-d]', (e) => { gD = Number(e.dataset.d); while (gR && !regionOpen(st, gR, gD)) gR--; again(); });
   on(p, '[data-f]', (e) => go('story', gR, Number(e.dataset.f), gD)); on(p, '[data-a]', (e) => go('abyss', Number(e.dataset.a)));
 }
@@ -209,7 +210,8 @@ export function gate(go: (mode: 'story' | 'abyss', a: number, b?: number, c?: nu
 export function settings(done: () => void, extra = ''): void {
   const seg = (k: string, l: [string, string][], v: string) => `<div class="tabs" data-seg="${k}">${l.map(([a, b]) => `<button type="button" data-v="${a}" class="${a === v ? 'on' : ''}">${b}</button>`).join('')}</div>`;
   const p = sheet('settings', '설정', `<div class="card"><div class="set">소리<button class="btn sm" type="button" data-snd>소리 설정</button></div><div class="set">진동${seg('vib', [['1', '켜기'], ['0', '끄기']], set.vib ? '1' : '0')}</div><div class="set">화면 흔들림${seg('shake', [['1', '켜기'], ['0', '끄기']], set.shake ? '1' : '0')}</div><div class="set">그래픽${seg('gfx', [['auto', '자동'], ['high', '높음'], ['low', '낮음']], set.gfx)}</div></div>
+    <div class="card"><div class="set">같이 하기${seg('room', [['all', '모두'], ['friend', '친구만'], ['solo', '혼자']], set.room)}</div></div>
     <div class="card"><div style="margin-bottom:8px">자동 줍기</div>${seg('pick', GRADES.map((g, i) => [String(i), i ? g.n + '↑' : '모두'] as [string, string]), String(set.pick))}<div class="t dim">나머지는 바닥에서 눌러 주워요</div></div>
     <div class="card t"><b>PC 조작</b><br/>이동 W A S D · 공격 마우스 왼쪽 · 스킬 1 2 3 4 · 물약 Q · 메뉴 Esc</div>${extra}${document.body.className === 'town' ? '<button class="btn" type="button" data-ro style="width:100%">캐릭터 바꾸기</button>' : ''}`, '', { shut: done });
-  on(p, '[data-snd]', () => G.openSound()); on(p, '[data-ro]', () => { shut(); G.roster(); }); on(p, '[data-seg] button', (e) => { const k = (e.parentElement as HTMLElement).dataset.seg, v = e.dataset.v!; if (k === 'shake') set.shake = v === '1'; else if (k === 'vib') { set.vib = v === '1'; buzz(40); } else if (k === 'gfx') { set.gfx = v as 'auto'; toast('다음 판부터 바뀌어요'); } else set.pick = Number(v); saveSet(); sfx('tap'); settings(done, extra); });
+  on(p, '[data-snd]', () => G.openSound()); on(p, '[data-ro]', () => { shut(); G.roster(); }); on(p, '[data-seg] button', (e) => { const k = (e.parentElement as HTMLElement).dataset.seg, v = e.dataset.v!; if (k === 'shake') set.shake = v === '1'; else if (k === 'vib') { set.vib = v === '1'; buzz(40); } else if (k === 'gfx') { set.gfx = v as 'auto'; toast('다음 판부터 바뀌어요'); } else if (k === 'room') { set.room = v as 'all'; if (document.body.className.includes('fight')) toast('다음 층부터 바뀌어요'); } else set.pick = Number(v); saveSet(); sfx('tap'); settings(done, extra); });
 }
