@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BOSS_LOOT, BOUNTIES, DEEDS, DIFFS, ELEMS, GRADES, K, KNIGHTS, OPTS, REGIONS, SLOTS } from '../../../supabase/functions/_shared/edungeon/data.ts';
+import { BOSS_LOOT, BOUNTIES, DEEDS, DIFFS, ELEMS, GRADES, K, KNIGHTS, OPTS, REGIONS, SHRINES, SLOTS } from '../../../supabase/functions/_shared/edungeon/data.ts';
 import { KINDS, SETS, UNIQUE, FAM_SLOTS, MASTERY, armOf, setKind } from '../../../supabase/functions/_shared/edungeon/gear.ts';
 import { NODES, TREE } from '../../../supabase/functions/_shared/edungeon/tree.ts';
 import { hasArt } from '../src/ui/gearart.ts';
@@ -234,4 +235,8 @@ describe('같이 하기: 남의 판에 들어가기', () => {
   it('닫힌 지역 · 이상한 층은 거절한다', () => { const g = game(3); expect(why(() => g.act('join', { region: 2, floor: 1, diff: 0, seed: 5 }))).toBe('locked'); expect(why(() => g.act('join', { region: 0, floor: 1, diff: 1, seed: 5 }))).toBe('locked'); expect(why(() => g.act('join', 'x'))).toBe('no party'); for (const a of [undefined, {}, { region: 0, floor: 9, diff: 0, seed: 5 }, { region: 0, floor: 1, diff: 0, seed: -1 }, { region: 0, floor: 1, diff: 0, seed: 1.5 }]) expect(why(() => g.act('join', a))).toBe('bad input'); });
   it('끝나 갈 때 들어온 사람은 깬 것으로 치지 않고 주운 것만 받는다', () => { const h = host(), g = game(3); g.act('join', at(h)); const r = g.win(5000); expect((r.out.reward as { won: boolean }).won).toBe(false); expect(g.st.cleared[0][0]).toBe(0); expect(why(() => { h.win(5000); })).toBe('bad result'); });
   it('제 차례가 아닌 보스 층에 따라 들어가면 첫 처치 보상을 되풀이해 받지 못한다', () => { const low = (n: number) => { let k = 0; for (let i = 0; i < 60; i++) { const g = game(500 + i); g.st.cleared[0][0] = n; g.act('join', { region: 0, floor: 5, diff: 0, seed: 900 + i }); const r = g.st.run!, boss = floorOf(r).mobs.findIndex((m) => m.role === 'boss'); if (r.drops[boss].g < 2) k++; } return k; }; expect(low(0)).toBeGreaterThan(10); expect(low(4)).toBe(0); });
+  it('화면에 쓰는 아이콘은 모두 파일이 있다', () => {
+    const src = ['app', 'core', 'guide', 'panels', 'together', 'talk'].map((f) => readFileSync(new URL(`../src/ui/${f}.ts`, import.meta.url), 'utf8')).join('\n'), used = [...src.matchAll(/\b(?:draw|ic|ico)\('([a-z_0-9-]+)'\)/g)].map((m) => m[1]);
+    expect(used.length).toBeGreaterThan(10); for (const n of [...used, 'gem-fire', 'gem-water', 'gem-wind', 'gem-earth', ...SHRINES.map((x) => 'sh_' + x.id), 'st0', 'st1', 'st2', 'st3', 'potion']) expect(hasArt(n), n).toBe(true);
+  });
 });

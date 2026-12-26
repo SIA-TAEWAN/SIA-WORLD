@@ -20,6 +20,8 @@ const pics = await p.evaluate(async () => {
     const a = w / h, cam = new T.OrthographicCamera((-view * a) / 2, (view * a) / 2, view / 2, -view / 2, 0.1, 80), t = new T.Vector3(cx, cy, 0); cam.position.set(cx, cy + Math.sin(pitch) * 30, Math.cos(pitch) * 30); cam.lookAt(t);
     gl.setSize(w, h, false); gl.render(s, cam); const b = await new Promise((r) => gl.domElement.toBlob(r, 'image/webp', q)), u = new Uint8Array(await b.arrayBuffer()); let x = ''; for (const c of u) x += String.fromCharCode(c); return btoa(x);
   };
+  // 3D 파일을 다 받은 뒤에 찍는다 (받는 동안은 코드 모양이 서 있다)
+  const P = await mod('src/gfx/prop3d.ts'); await Promise.all(Object.keys(P.PROPS).map((n) => new Promise((ok) => { if (P.loadProp(n, ok)) ok(); })));
   const r = {}, w0 = window.__ed.w;
   for (const e of ['fire', 'water', 'wind', 'earth', 'lightning', 'dark']) for (const sex of ['m', 'f']) {
     const m = await new Promise((ok) => { const n = H.loadHero(e, sex, () => ok(H.loadHero(e, sex, () => 0))); if (n) ok(n); }), k = new H.Hero3D(e, m, sex), w = Object.create(w0, { elem: { value: e }, hero: { value: { ...w0.hero, x: 0, z: 0, dir: 0 } } });
