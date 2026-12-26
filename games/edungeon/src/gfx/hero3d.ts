@@ -9,7 +9,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Elem, Sex, Shape } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { STRIKE, type World } from '../sim/world.ts';
-import { RIM, mesh, skin, toon } from './kit';
+import { KEEP, RIM, mesh, skin, toon } from './kit';
+import { prop } from './prop3d';
 import { LOOK, weapon } from './knight';
 import movesGlb from '../art/knight-moves.glb?url';
 
@@ -32,8 +33,6 @@ export function loadHero(elem: Elem, sex: Sex, done: () => void): HeroModel | nu
   asked[e]!.then(done, () => { delete asked[e]; }); return null;
 }
 
-/** 등불 빛이 주황 · 초록이라 하늘색 머리가 회색으로 보인다: 밝기만 받고 빛의 색은 조금만 받는다 */
-export const KEEP = 'float kL = dot(outgoingLight, vec3(0.3, 0.59, 0.11)) / max(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), 0.03); outgoingLight = mix(outgoingLight, diffuseColor.rgb * kL, 0.75);\n';
 const SCALE = 1.3;
 /** 카메라가 위에서 45도로 보므로 고개를 들어 얼굴이 보이게 한다 */
 const CHIN = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -0.42);
@@ -76,7 +75,7 @@ export class Hero3D {
     const v = arm % 2, aim = elem === 'lightning' || (elem === 'dark' && v === 1); // 활 · 석궁 · 마도서는 왼손
     for (const side of elem === 'wind' ? ['Right', 'Left'] : [aim ? 'Left' : 'Right']) { // 바람은 두 손에
       const hand = body.getObjectByName(side + 'Hand')!; hand.getWorldPosition(A); body.getObjectByName(side + 'ForeArm')!.getWorldPosition(B); const arm3 = A.clone().sub(B).normalize();
-      const w = mesh(weapon(elem, LOOK[elem], v), this.bits); w.castShadow = true; w.frustumCulled = false; w.scale.setScalar(0.72);
+      const w = prop('w-' + elem + v, () => { const o = mesh(weapon(elem, LOOK[elem], v), this.bits); o.castShadow = true; o.frustumCulled = false; return o; }, {}, (_m, slot) => { if (elem === 'lightning' && v === 0) slot.add(new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(0, 0.83, -0.12), new T.Vector3(0, -0.83, -0.12)]), new T.LineBasicMaterial({ color: '#fff2b8' }))); }); w.scale.setScalar(0.72);
       w.position.copy(A).addScaledVector(arm3, 0.09); w.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), arm3.clone().multiplyScalar(0.55).add(new T.Vector3(0, 0, 1)).normalize());
       if (aim) { const f = arm3, up = new T.Vector3(0, 0, 1).addScaledVector(f, -f.z).normalize(); w.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3().crossVectors(up, f), up, f)); if (elem === 'dark') w.position.addScaledVector(up, 0.1); }
       if (v && (elem === 'water' || elem === 'earth')) w.rotateY(Math.PI / 2); // 날이 휘두르는 쪽을 보게

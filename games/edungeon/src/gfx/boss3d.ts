@@ -4,8 +4,7 @@
  */
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { KEEP } from './hero3d';
-import { G, RIM, mesh, skin, toon, type Bit } from './kit';
+import { G, KEEP, RIM, mesh, skin, toon, type Bit } from './kit';
 import { starHalo, sunHalo, type BossModel } from './models';
 import glb0 from '../art/boss-0.glb?url';
 import tex0 from '../art/boss-0.webp?url';

@@ -38,16 +38,18 @@ This file holds what is specific to this game. The repository-wide rules are in 
 | `src/gfx/stone.ts` | Floor, brick and wall-top textures drawn in code |
 | `src/gfx/hero3d.ts` | Generated class models (`art/knight-<elem>-<m,f>`), clips shared by all twelve bodies (`art/knight-moves.glb`), weapon in hand, cape. `knight.ts` has the weapon shapes and the stand-in while a model loads |
 | `src/gfx/boss3d.ts` | Generated boss models: bones are planted by vertex position at load, poses are shared with the code-made fallback in `models.ts` (`drawBoss` in `view.ts`) |
+| `src/gfx/mob3d.ts` | Generated monster models (`art/mob-<region>-<role>`), drawn instanced by `Herd` in `kit.ts`; no bones, legs and sway are planted per vertex (`LOOKS`) |
+| `src/gfx/prop3d.ts` | Generated props, buildings, townspeople, weapons and summons (`art/prop-<name>.glb`, picture shared per kit). Size, facing and grip in `PROPS`; `prop()` / `many()` show the code shape until the file arrives. Convert raw files with `scripts/knight-glb.mjs mob` or `kit` |
 | `src/gfx/{knight,models,stage,fx,kit}.ts` | Models built in code, floors, effects, toon material |
 | `src/ui/app.ts` | Title → town → floor choice → fight → result, input, game loop |
 | `src/ui/panels.ts` · `core.ts` | Windows (bag, smith, shop, stash, skills, bounties, gate, settings) · shared pieces |
 | `src/ui/talk.ts` · `guide.ts` | Town talk and boss lines · one-time tips by level |
-| `src/ui/gearart.ts` | SVG picture of every item kind; set pieces reuse the shape in the set's colours |
+| `src/ui/gearart.ts` | Painted icons (`art/ic-<name>.webp`, 144 px) for gear, stats, quests, gems and shrines; set pieces are tinted by CSS filter (`--t`) |
 | `src/ui/together.ts` | Co-op side of the screens: room list, ally chips, invite link, joins `party` + `coop` to the running world |
 | `src/net/coop.ts` · `party.ts` · `channel.ts` · `p2p.ts` | Sync of a floor · rooms · Realtime or local-tab channel · WebRTC |
 | `src/net/{api,local,world}.ts` | `ServerApi` / local mode, shared modules loaded at runtime |
 
-Look: dark stone, ember gold, Jua font. Smooth, crisp 3D: no pixelation and no dark outlines (owner's decision); shapes read by soft shading plus rim light (`RIM` in `kit.ts`). Triangle limits (knight 8,000 · monster 4,000 · boss 12,000) are checked in `tests/gfx.test.ts`.
+Look: dark stone, ember gold, Jua font. Smooth, crisp 3D: no pixelation and no dark outlines (owner's decision); shapes read by soft shading plus rim light (`RIM` in `kit.ts`). Triangle limits (knight 8,000 · monster 5,000 · prop 7,000 · boss 12,000) are checked in `tests/gfx.test.ts`.
 
 ## SQL
 

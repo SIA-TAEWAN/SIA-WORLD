@@ -51,6 +51,8 @@ export function build(bits: Bit[]): T.BufferGeometry {
 export const mesh = (bits: Bit[], mat: T.Material = shared): T.Mesh => new T.Mesh(build(bits), mat);
 export const tris = (g: T.BufferGeometry): number => g.attributes.position.count / 3;
 
+/** 등불 빛이 주황 · 초록이라 하늘색 머리가 회색으로 보인다: 밝기만 받고 빛의 색은 조금만 받는다 */
+export const KEEP = 'float kL = dot(outgoingLight, vec3(0.3, 0.59, 0.11)) / max(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), 0.03); outgoingLight = mix(outgoingLight, diffuseColor.rgb * kL, 0.75);\n';
 /** 가장자리 빛 */
 export const RIM = 'outgoingLight += (diffuseColor.rgb * 0.8 + 0.08) * pow(1.0 - clamp(normal.z, 0.0, 1.0), 2.5) * 0.75; ';
 /** 정점 색 + 스스로 빛나는 조각(limb.z) + 하얗게 번쩍임(flash) */
@@ -69,27 +71,29 @@ export const shared = skin();
 
 /**
  * 같은 몬스터를 한 번에 그리는 묶음: 걸음(다리 정점을 셰이더에서 돌린다) · 번쩍임 · 색 바꾸기가 마리마다 다르다.
- * anim = [걸음 위상, 걸음 크기, 번쩍임, 0]
+ * anim = [걸음 위상, 걸음 크기, 번쩍임, 흔들림 위상]. 3D 모델(map)은 limb.z 가 빛 대신 흔들리는 정도다 (꼬리 · 불꽃 · 촉수)
  */
 const WALK = `if (limb.x != 0.0) { float a = sin(anim.x + (limb.x > 0.0 ? 0.0 : 3.14159)) * anim.y * abs(limb.x); float y = transformed.y - limb.y; float cs = cos(a), sn = sin(a); transformed.y = limb.y + y * cs + max(0.0, cos(anim.x + (limb.x > 0.0 ? 0.0 : 3.14159))) * anim.y * 0.12; transformed.z += y * sn; }`;
+const SWAY = 'transformed.x += sin(anim.w + position.y * 3.0) * limb.z; transformed.z += cos(anim.w * 0.8 + position.y * 3.0) * limb.z * 0.5;';
 export class Herd {
   readonly mesh: T.InstancedMesh; private anim: T.InstancedBufferAttribute; private n = 0;
-  constructor(geo: T.BufferGeometry, max: number) {
+  constructor(geo: T.BufferGeometry, max: number, readonly map: T.Texture | null = null) {
     const g = geo.clone(); this.anim = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.anim.setUsage(T.DynamicDrawUsage); g.setAttribute('anim', this.anim);
-    const m = toon({ vertexColors: true });
+    const m = map ? toon({ map, color: '#c4bebe', emissive: '#3a3a40', emissiveMap: map, side: T.DoubleSide }) : toon({ vertexColors: true });
+    m.customProgramCacheKey = () => (map ? 'herd3d' : 'herd');
     m.onBeforeCompile = (s) => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 limb; attribute vec4 anim; varying float vGlow; varying float vFl;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = limb.z; vFl = anim.z;\n' + WALK);
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\nvGlow = ${map ? '0.0' : 'limb.z'}; vFl = anim.z;\n` + WALK + (map ? SWAY : ''));
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow; varying float vFl;')
-        .replace('#include <opaque_fragment>', RIM + 'outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.25, vGlow); outgoingLight = mix(outgoingLight, vec3(1.0, 0.96, 0.88), vFl * 0.6);\n#include <opaque_fragment>');
+        .replace('#include <opaque_fragment>', (map ? KEEP : '') + RIM + 'outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.25, vGlow); outgoingLight = mix(outgoingLight, vec3(1.0, 0.96, 0.88), vFl * 0.6);\n#include <opaque_fragment>');
     };
     this.mesh = new T.InstancedMesh(g, m, max); this.mesh.frustumCulled = false; this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); this.mesh.count = 0;
     this.mesh.setColorAt(0, new T.Color(1, 1, 1)); this.mesh.castShadow = true;
   }
   begin(): void { this.n = 0; }
-  add(m: T.Matrix4, tint: T.Color, walk: number, amp: number, flash: number): void {
+  add(m: T.Matrix4, tint: T.Color, walk: number, amp: number, flash: number, sway = 0): void {
     if (this.n >= this.mesh.instanceMatrix.count) return;
-    this.mesh.setMatrixAt(this.n, m); this.mesh.setColorAt(this.n, tint); this.anim.setXYZW(this.n, walk, amp, flash, 0); this.n++;
+    this.mesh.setMatrixAt(this.n, m); this.mesh.setColorAt(this.n, tint); this.anim.setXYZW(this.n, walk, amp, flash, sway); this.n++;
   }
   end(): void { this.mesh.count = this.n; this.mesh.instanceMatrix.needsUpdate = true; this.anim.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true; }
   dispose(): void { this.mesh.geometry.dispose(); (this.mesh.material as T.Material).dispose(); this.mesh.dispose(); }
