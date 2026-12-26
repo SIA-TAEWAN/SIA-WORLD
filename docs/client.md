@@ -1,6 +1,6 @@
 # Shared client modules (`shared/*.js`)
 
-Read this when a game uses, or you change, one of the shared modules: game names, landscape handling, characters, lost-picture guard, PWA, realtime rooms.
+Read this when a game uses, or you change, one of the shared modules: game names, landscape handling, characters, lost-picture guard, PWA, realtime rooms, blocks and the 문의 · 신고 dialogs.
 
 - `shared/*.js` are plain ES modules **loaded at runtime by every game, not bundled**, so all games share one login session (and one `pwa.js`). A change affects every game at once, including pages built weeks ago.
 - A few are bundled at build time instead because they hold no shared state: `shared/missions-ui.js`, `shared/gl-guard.js`, `shared/canvas-guard.js`, `shared/pixelfx.js`, `shared/phaser-touch.js`, `shared/stale-reload.js`.
@@ -77,6 +77,25 @@ One app for the whole site.
 - 탱크 and 배구 use Supabase Realtime Presence / Broadcast rooms with a host-authoritative, fixed-timestep simulation kept in pure modules with vitest tests.
 - **A hidden tab must not stay host.** Tank marks presence `away`; in the waiting room every device on the room screen sends `touch_room`, and only a visible device on the room screen (`isSweeper`) removes dropped players. Keep this in mind when adding host-only duties.
 - Presence channels per game come from `GAMES[].channels`; the name a game gives `enterGame` must match.
+
+## 차단 · 문의 · 신고 — `shared/blocks.js`, `shared/support.js`, `shared/support-admin.js`
+
+Tables, RPCs, limits, what a block hides and what it cannot: `docs/lobby.md` (문의 · 신고 · 차단).
+
+- `blocks.js` is the small data module (it imports only `supabase.js`):
+  - `loadBlocks()` → `{ ids: Set, names: Set }` — reads `my_blocks()` once per page and account, then answers from the cache (`{ fresh: true }` reads again). **It never throws**: logged out or unreadable = empty sets.
+    - When the session itself cannot be read (an expired token that could not be refreshed) the owner is unknown and the current list is **kept** — emptying it would show every blocked person again for a moment. Only a definite other account or logout clears it.
+    - An answer of `my_blocks` that was requested before a block / unblock finished is thrown away and read again (a slow read must not bring back the person just blocked).
+  - `isBlocked(id?, name?)` — synchronous, `false` until the list has loaded, so a screen need not wait for it: it draws, and redraws from `onBlocksChange(fn)` (returns the unsubscribe function; called when the list is read and after a block / unblock).
+  - `blockUser(id)` / `unblockUser(id)` update the cache and notify; `openBlockList()` opens the list dialog (it fetches `support.js`).
+  - Also exported: `blockedList()` · `blocksLoaded()` · `BLOCK_MAX` · `BLOCK_HIDES` (what a block hides) · `BLOCK_STOPS` (what the server refuses: 도전장) · `blockErrorText`.
+- `support.js` holds both dialogs — `openSupport({ kind?, target?, game?, tab? })` and `openBlockListDialog()`. `support-admin.js` (`mountSupportAdmin`) is the admin list; the lobby imports it for admins only.
+- The open dialog closes and the half-written text is dropped when the person goes away: on Supabase's `SIGNED_OUT`, and on the window event `sia:user-gone` that the lobby fires when its user is cleared (logout, or an account changed in another tab).
+- **Fetch them on demand.** `profile.js` (in every game through the ranking dialog) and `duel.js` (imported at runtime by pang · block · swipe · fruit) reach these modules with `import()` only: `profile.js` gets `blocks.js` when another player's profile is opened and `support.js` on the 🚨 신고 press; `duel.js` gets `blocks.js` inside `mountDuel` / `openDuelDialog`. `feed.js` is lobby-only and imports `blocks.js` statically. Keep it that way so a game's first screen does not grow.
+- Game pages have no `shared/theme.css`, so `support.js` writes its colours as hex values (as `profile.js` does); `support-admin.js` runs only in the lobby and uses the theme variables and lobby classes.
+- Dialog layers: ranking dialog 1000 < profile 1100 < support / block list 1150. The support dialogs mark their backdrop with `data-sia-modal`, and `profile.js` leaves Esc alone while such an element exists, so one Esc closes only the top dialog. A new dialog that can open above the profile dialog marks its backdrop the same way.
+- Text a player wrote (ticket body, nickname, reply) goes in with `textContent` — never `innerHTML` — and under `data-nobrand`.
+- A game that shows other players' text or names (chat, room list, waiting list) filters with `isBlocked` and redraws on `onBlocksChange`; the snippet is in `docs/lobby.md`. No game does yet.
 
 ## Sound settings
 

@@ -3,7 +3,7 @@
 // 보낸 사람 · 받은 사람이 같은 시드(팡팡은 같은 판 번호도)로 한 판씩, 점수 높은 쪽 승 · 같으면 무승부. 한 사람 한 번, 중간에 나가면 0점.
 // 만든 지 3일이 지나면 안 한 쪽 기권패, 둘 다 안 했으면 무효. 상대 점수는 내 판이 끝나기 전엔 안 보인다. 해피코인 · 보상 · 랭킹 · 업적 없음.
 // SQL 20261210091849_duel.sql
-//   duel_create(game, to_user) → 보낸 도전장 (오류 'duel self' · 'duel exists' · 'duel limit' · 'game closed' · 'no user')
+//   duel_create(game, to_user) → 보낸 도전장 (오류 'duel self' · 'duel blocked' · 'duel exists' · 'duel limit' · 'game closed' · 'no user')
 //   duel_start(id)             → { run, seed, stage, game, duel, opponent } (한 사람 한 번: 두 번째는 'duel played')
 //   duel_get(id)               → 도전장 하나 (게임 화면 ?duel=<id>)
 //   duel_list()                → 로비 카드 { received, sent, recent, record, maxSent }
@@ -13,6 +13,10 @@
 // 로비는 shared/rewards.js 가 mountDuel 로 카드 · 결과 알림을 붙이고, 각 게임은 이 모듈을 런타임 import 로 불러
 // 확인 창(confirmDuel) · 시작(startDuel) · 결과 줄(duelResultEl)을 쓴다 (게임 화면은 shared/theme.css 를 읽지 않으므로 게임용 모양은 GAME_CSS 에 DESIGN.md 값 그대로).
 // 남의 닉네임은 data-nobrand 아래 (shared/brand.js 가 '시아' 를 내 닉네임으로 바꾸지 않게). 게임 이름은 그 밖의 DOM 글자로 둔다.
+// 차단 (shared/blocks.js): 로비 카드는 내가 차단한 사람의 '받은 도전장 · 최근 결과 · 결과 알림 · 상대 고르기 목록' 을 내 화면에서 뺀다 (mountDuel · openDuelDialog).
+//   서버 (20261225090732_support_block.sql): 한쪽이라도 상대를 차단했으면 duel_create 가 'duel blocked' 로 거절하고,
+//   차단하는 순간 그 사람이 보낸 · 내가 아직 시작하지 않은 도전장은 무효(void)가 된다 → 가려진 판으로 기권패가 쌓이지 않는다.
+//   그래서 무효에는 두 가지가 있다: 기한이 지나도록 아무도 하지 않은 것, 차단으로 무효가 된 것 (이때는 보낸 사람이 판을 했을 수도 있다).
 import { supabase } from './supabase.js';
 import { GAMES, loadGameOpen } from './games.js';
 
@@ -66,6 +70,7 @@ export function duelErrorText(e) {
   if (/duel played/.test(m)) return '이 도전장은 이미 했어요 (한 번뿐이에요)';
   if (/duel over/.test(m)) return '이미 끝났거나 기한이 지난 도전장이에요';
   if (/duel self/.test(m)) return '나 자신에게는 보낼 수 없어요';
+  if (/duel blocked/.test(m)) return '이 친구에게는 도전장을 보낼 수 없어요'; // 한쪽이 차단했다 (누가 했는지는 서버도 알려 주지 않는다)
   if (/duel exists/.test(m)) return '이 친구와 이 게임으로 진행 중인 도전장이 이미 있어요';
   if (/duel limit/.test(m)) return `진행 중인 보낸 도전장은 ${DUEL_MAX_SENT}개까지예요`;
   if (/no duel/.test(m)) return '도전장을 찾지 못했어요';
@@ -265,7 +270,7 @@ export function duelCard(list, opts = {}) {
       const tx = document.createElement('span');
       tx.className = 'tx';
       tx.append(`${DUEL_GAMES[d.game]?.emoji ?? '⚔️'} `, nick(d.opponent?.nickname), `님 · ${duelGameName(d.game)}`);
-      tx.append(Object.assign(document.createElement('small'), { textContent: d.result === 'void' ? '아무도 하지 않음' : `나 : 상대 = ${duelScoreText(d)}${d.forfeit ? ' · 기권' : ''}` }));
+      tx.append(Object.assign(document.createElement('small'), { textContent: d.result === 'void' ? (d.me?.state === 'none' && d.them?.state === 'none' ? '아무도 하지 않음' : '무효가 됐어요') : `나 : 상대 = ${duelScoreText(d)}${d.forfeit ? ' · 기권' : ''}` }));
       li.append(tx, Object.assign(document.createElement('span'), { className: `st ${d.result}`, textContent: RESULT_TEXT[d.result] ?? '' }));
       return li;
     }));
@@ -339,9 +344,11 @@ export function openDuelDialog(opts = {}) {
       users.replaceChildren(...(rows.length ? rows : [Object.assign(document.createElement('small'), { textContent: all.length ? '찾는 닉네임이 없어요' : '보낼 수 있는 친구가 없어요' })]));
     };
     find.addEventListener('input', draw);
-    void Promise.all([call('duel_users').catch(() => null), loadGameOpen().catch(() => null)]).then(([list, open]) => {
+    void Promise.all([call('duel_users').catch(() => null), loadGameOpen().catch(() => null), loadBlockFilter()]).then(([list, open, blocks]) => {
       if (!Array.isArray(list)) { users.textContent = '친구 목록을 불러오지 못했어요'; return; }
-      all = list.filter((u) => u && typeof u.id === 'string').map((u) => ({ id: u.id, nickname: String(u.nickname ?? ''), recent: u.recent === true }));
+      // 내가 차단한 사람은 상대 목록에 없다 (shared/blocks.js)
+      all = list.filter((u) => u && typeof u.id === 'string' && !blocks?.isBlocked(u.id, u.nickname))
+        .map((u) => ({ id: u.id, nickname: String(u.nickname ?? ''), recent: u.recent === true }));
       draw();
       if (open && !opts.isAdmin) gameBtns.forEach((b, i) => {
         const id = SEND_GAMES[i];
@@ -380,6 +387,25 @@ export function openDuelDialog(opts = {}) {
   });
 }
 
+/**
+ * 차단 목록 (shared/blocks.js) — 로비에서 도전장을 그릴 때만 받는다 (이 파일은 도전장 게임 4개도 받으므로 맨 위에서 가져오지 않는다).
+ * 목록을 읽어 둔 모듈을 준다. 받지 못하면 null (그러면 아무도 가리지 않는다).
+ * @returns {Promise<typeof import('./blocks.js') | null>}
+ */
+async function loadBlockFilter() {
+  try {
+    const m = await import('./blocks.js');
+    await m.loadBlocks();
+    return m;
+  } catch {
+    return null;
+  }
+}
+/** 마지막에 그린 도전장을 다시 그린다 (차단 목록이 바뀌었을 때. 서버는 다시 읽지 않는다 — 결과 알림은 서버가 한 번만 준다) */
+/** @type {null | (() => void)} */
+let repaint = null;
+let watchingBlocks = false;
+
 let seq = 0;
 /** 서버가 본 것으로 적고 돌려준 결과 알림 (사람 id → 목록) — 다시 그려도 이 페이지에 있는 동안은 보이게 (리그 상금 알림과 같은 까닭) */
 const kept = new Map();
@@ -395,25 +421,38 @@ export async function mountDuel(slot, opts = {}) {
   const my = ++seq;
   const ok = () => my === seq && current();
   const key = user?.userId ?? '';
-  const [list, fresh, open] = await Promise.all([loadDuels(), loadDuelNotices(), loadGameOpen().catch(() => null)]);
+  const [raw, fresh, open, blocks] = await Promise.all([loadDuels(), loadDuelNotices(), loadGameOpen().catch(() => null), loadBlockFilter()]);
   const notes = [...(kept.get(key) ?? []), ...fresh];
   if (key) kept.set(key, notes);
   if (!ok()) return;
-  for (const s of [slot, noticeSlot]) s?.querySelectorAll(':scope > [data-duel]').forEach((x) => x.remove());
   const canOpen = (id) => !!user?.isAdmin || !open || open[id] !== false;
   const canSend = SEND_GAMES.some(canOpen);
-  const has = (k) => Array.isArray(list?.[k]) && list[k].length > 0;
-  // 보낼 게임도 없고 보여 줄 도전장도 없으면 카드를 두지 않는다
-  const card = !canSend && !has('received') && !has('sent') && !has('recent') ? null : duelCard(list, {
-    canOpen,
-    canSend,
-    onSend: () => { void openDuelDialog({ isAdmin: !!user?.isAdmin }).then((s) => { if (s && ok()) void mountDuel(slot, { user, current, noticeSlot }); }); },
-  });
-  // 결과 알림은 다른 알림(리그 상금 · 1위 보상)처럼 맨 위에, 카드는 맨 끝에
-  const notices = notes.map((d) => duelNotice(d));
-  [...notices, ...(card ? [card] : [])].forEach((x) => { x.dataset.duel = ''; });
-  noticeSlot?.prepend(...notices);
-  if (card) slot.append(card);
+  const paint = () => {
+    for (const s of [slot, noticeSlot]) s?.querySelectorAll(':scope > [data-duel]').forEach((x) => x.remove());
+    // 내가 차단한 사람이 보낸 도전장 · 그 사람과의 결과는 내 화면에서 뺀다 — 빨간 점 · 개수를 세기 전에 (shared/blocks.js).
+    // 내가 보낸 것(sent)은 그대로 둔다: 내 판을 해야 하고, 보낼 수 있는 수(5개)에 들어간다. 승패 합계(record)는 서버가 센 값 그대로다
+    const shown = (d) => !blocks?.isBlocked(d?.opponent?.id, d?.opponent?.nickname);
+    const pick = (rows) => (Array.isArray(rows) ? rows.filter(shown) : rows);
+    const list = raw && typeof raw === 'object' ? { ...raw, received: pick(raw.received), recent: pick(raw.recent) } : raw;
+    const has = (k) => Array.isArray(list?.[k]) && list[k].length > 0;
+    // 보낼 게임도 없고 보여 줄 도전장도 없으면 카드를 두지 않는다
+    const card = !canSend && !has('received') && !has('sent') && !has('recent') ? null : duelCard(list, {
+      canOpen,
+      canSend,
+      onSend: () => { void openDuelDialog({ isAdmin: !!user?.isAdmin }).then((s) => { if (s && ok()) void mountDuel(slot, { user, current, noticeSlot }); }); },
+    });
+    // 결과 알림은 다른 알림(리그 상금 · 1위 보상)처럼 맨 위에, 카드는 맨 끝에
+    const notices = notes.filter(shown).map((d) => duelNotice(d));
+    [...notices, ...(card ? [card] : [])].forEach((x) => { x.dataset.duel = ''; });
+    noticeSlot?.prepend(...notices);
+    if (card) slot.append(card);
+  };
+  repaint = () => { if (ok()) paint(); };
+  if (blocks && !watchingBlocks) {
+    watchingBlocks = true;
+    blocks.onBlocksChange(() => repaint?.());
+  }
+  paint();
 }
 
 // ---------- 게임 화면 (시작 확인 · 결과 줄) ----------

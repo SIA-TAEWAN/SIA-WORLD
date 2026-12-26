@@ -59,10 +59,12 @@ All three work the same way: a start RPC inserts a normal row into `<game>_runs`
 - A 1:1 asynchronous match on the same board between two players: block · swipe · pang (`_duel_games`, latest `20261224234106_sec_fruit_league.sql`; the send list in `shared/duel.js` is `DUEL_GAMES` without the `old` rows). 시아과일 was removed (device-claimed score); fruit duels already sent can still be played.
 - Not to be confused with 엘리멘탈 듀얼 (`games/hduel`, SQL prefix `hduel_`), which is a game.
 - Lobby card and result notices are mounted by `mountDuel` at the end of `shared/rewards.js`; the game side is loaded at runtime via `loadDuel` / `takeDuelParam` in each game's `src/net/world.ts`.
-- `duel_create(game, to)` picks the seed (pang also a stage 11–120, no unlock needed) and stores a `duels` row (from / to sides: run, started, finished, score, seen). Limits: not yourself, one pending duel per pair + game (either direction), 5 pending sent per player, `_require_open`.
+- `duel_create(game, to)` picks the seed (pang also a stage 11–120, no unlock needed) and stores a `duels` row (from / to sides: run, started, finished, score, seen). Limits: not yourself, one pending duel per pair + game (either direction), 5 pending sent per player, `_require_open`, and **not while either player blocks the other** (`duel blocked`).
+- 차단 (`docs/lobby.md` 문의 · 신고 · 차단): `duel_create` and `_duel_outcome` are redefined in `20261225090732_support_block.sql`, which also adds `duels.void_at`. `block_user` sets it on every pending duel the blocked person sent that the blocker has not started. A duel with `void_at` is **void whatever was played** and gives no notice to either side, so 'void' now has two meanings: nobody played before the deadline, or voided by a block (the sender may have played; the finish still records the run and shows '⌛ 무효'). Check: the last section of `scripts/pg-support.ts`.
 - `duel_start(id)` = one attempt per side ('duel played'); inserts the run with `duel` = id. The finish returns `duel { recorded, late, result, me, them, opponent … }` (fruit: a failed check = 0, pang: a lost stage still scores).
 - **No 해피코인 or reward of any kind** (owner — so two friends can't farm each other); not in rankings or achievements.
 - Outcome is computed on read (`_duel_outcome`, no cron):
+  - `void_at` set → void (above), before anything else;
   - a side is done when finished, or started and unfinished for 3 h / past the deadline (= 0);
   - both done → higher score wins, equal = draw;
   - after 3 days (`expires_at`) the side that never started forfeits; neither = void.

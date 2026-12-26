@@ -1,6 +1,6 @@
 # Lobby (`index.html`)
 
-Read this when you change the lobby page, the game list, the ranking dialog, the news popups or the friend feed.
+Read this when you change the lobby page, the game list, the ranking dialog, the news popups, the friend feed or 문의 · 신고 · 차단.
 The lobby is one HTML file with inline scripts and no build step; it loads `shared/*.js` directly.
 
 ## Game list: `shared/games.js`
@@ -55,7 +55,8 @@ Everything between the 공지 and the game list is folded behind three buttons (
 | 🌟 해피코인 | `#fold-coin` | wallet (the count is on the button, `#fold-coins`); `#w-lock` = the new-account reward-lock notice, shown only while locked (`docs/economy.md`); `#coinlog-btn` 📒 코인 내역 → the coin history dialog `#coinlog-dim` |
 
 - All closed on entry, one open at a time, not remembered.
-- Notices the server returns only once go to `#note-rewards` · `#note-invite` · `#note-feed`, which are never folded. A new one-time notice belongs there.
+- Notices the server returns only once go to `#note-rewards` · `#note-invite` · `#note-feed`, which are never folded. A new one-time notice belongs there. `#note-support` next to them holds the 문의 답 notice, which stays until the player opens 내 문의 (below).
+- Under the game list, `#lobby-foot` holds 📮 문의 · 신고 and 🚫 차단 목록 (see 문의 · 신고 · 차단). Under it — and under the login and sign-up cards — a `[data-legal-links]` row holds the 이용약관 · 개인정보 처리방침 links; it stays hidden while those texts are empty (see 이용약관 · 개인정보 처리방침).
 - A card with something to claim or answer sets `data-fold-new` → pink dot on its button. `data-fold-new="once"` = only to be seen (today's attendance): the dot goes when the fold is opened.
 - `shared/rewards.js` (`mountRewards`) mounts the reward cards and notices — attendance, weekend event, 함께 이벤트, both league banners, daily-top and coin-gift notices, the three admin rows — and calls `mountDuel` last. The feed is mounted after the rewards.
 - 📒 코인 내역 (`#coinlog-btn` in the wallet pill → `#coinlog-dim`): the player's own 해피코인 history of the last 30 days, read-only (`my_coin_history()`; kinds, rules and the wording of hidden games in `docs/economy.md` 코인 내역).
@@ -107,15 +108,103 @@ Everything between the 공지 and the game list is folded behind three buttons (
   - pg_cron `sia-feed-react-cleanup` 05:10 KST → `_feed_react_cleanup()` (reactions older than 14 days).
   - A new feed source needs its `ref` rule in `lobby_feed`'s `top` CTE and in `feed_react`'s key check.
 
+## 문의 · 신고 · 차단 (support tickets, reports, blocks)
+
+`20261225090732_support_block.sql` + `shared/support.js` · `shared/blocks.js` · `shared/support-admin.js` (2026-12-25).
+Checks: `node --experimental-strip-types scripts/pg-support.ts <pglite folder>` (SQL) and `e2e/tests/lobby-support.spec.ts` (screens, fake session).
+
+- Entry points:
+  - the foot row `#lobby-foot` under the game list — 📮 문의 · 신고 (`openSupport()`) and 🚫 차단 목록 (`openBlockList()`);
+  - the profile dialog of **another** player (`openProfile` in `shared/profile.js`, opened from a ranking row — also inside games and on `cards/`) — 🚨 신고 (`openSupport({ kind: 'report', target })`) and 🚫 차단 / 차단 풀기 (blocking asks once more and says what gets hidden);
+  - for admins, `#admin-support` at the top of 관리자 설정.
+- The dialogs are fetched on the click (`import()`); only the small data module `blocks.js` loads with the lobby (`index.html` and `feed.js` import it). Non-admins never fetch `support-admin.js`.
+- The dialogs belong to the person who opened them. When the lobby's user goes away — logout, or another tab changed the account and the page came back from the back-forward cache — `clearWallet()` in `index.html` fires the window event `sia:user-gone`, and `support.js` closes its open dialog (문의 · 신고 or 차단 목록) and forgets the half-written text. It also listens for Supabase's `SIGNED_OUT`, which covers pages without that event (games, `cards/`). A new lobby dialog that shows one person's data should listen for `sia:user-gone` too.
+- Not built yet: hooking the in-game chats to `blocks.js`, sanctions (정지 · 채팅 금지), a word filter, a server-side chat log. The 이용약관 · 개인정보 pages exist only as a shell without text (below). The screens therefore state no reply deadline, contact or legal text — only '운영자가 확인하는 데 시간이 걸릴 수 있어요'. Do not invent any.
+- **Security**: ticket bodies, nicknames and replies are written by players and shown to an admin session. In all three modules they go into the DOM with `textContent` / `append(string)` only — never `innerHTML`; the E2E test sends `<img src=x onerror=…>` through the player and the admin screens. Elements holding player text carry `data-nobrand`; game names do not (so `brand.js` still rewrites them).
+
+### 문의 · 신고 (tickets)
+
+- Table `support_tickets` (RLS, no client access): `user_id` (→ `profiles`, cascade) · `kind` `ask` 문의 / `bug` 오류 제보 / `idea` 건의 / `report` 신고 · `game` (a `games.js` id, format only) · `target` (→ `profiles`, set null) + `target_name` (nickname when reported) · `reason` `chat` / `cheat` / `name` / `etc` · `body` · `status` `open` / `done` · `reply` · `replied_at` · `seen_at`.
+- Player RPCs:
+  - `support_send(kind, body, game?, target?, reason?)` → `{ id }`. Limits: body 5–500 characters after trimming, **5 tickets a KST day**, **30 s** after the previous one, **one report per target per KST day**. A report needs a real target (not yourself) and a reason; other kinds drop both.
+  - `support_mine()` → `{ list, unseen, until }`: my last **30** tickets (latest activity first) with the reply, how many replies I have not seen, and `until` — the time of the latest of those unseen replies (null when none). Read only.
+  - `support_seen(until)` → `{ seen, unseen }`: marks as seen only the replies written **up to `until`** and returns how many are still unseen. The screen passes back the `until` of the list it has just drawn, so a reply that arrived after that read keeps its dot instead of being marked without ever being shown. 내 문의 reads the list again every time it is shown (no cache) for the same reason.
+  - Error words (the screen turns them into Korean, `supportErrorText`): `need login` · `bad kind` · `bad body` · `bad game` · `need target` · `report self` · `no user` · `bad reason` · `support wait` · `already reported` · `support limit`.
+- Admin RPCs (same admin check as `admin_pvp_disputes`; `not admin`):
+  - `admin_support_list(status = 'open' | 'done', limit = 50, max 100)` → `{ list, open }`: open tickets oldest first, closed ones latest reply first; each row has the writer's nickname, and for a report the target's current nickname, the nickname when reported (`target_was`) and how many reports / distinct reporters that target got in the last **30 days**.
+  - `admin_support_reply(id, reply, done = true)`: reply 1–500 characters, or empty to close without a reply; `done = false` keeps / reopens it (no button for that yet). A new reply clears `seen_at`. Errors `bad status` · `bad reply` · `no ticket`.
+- **A report is only information for the operator.** No function here sanctions anyone, and the server stores no chat — so the report form asks the player to write what happened.
+- `openSupport({ kind?, target?: { id, name }, game?, tab? })`: tabs ✏️ 보내기 / 📬 내 문의. Without a `target` a report finds the player by exact nickname (`get_public_profiles`); with one it cannot be changed. The game list is the open games of `VISIBLE_GAMES` (so 맞고 · 카지노 never appear in the main lobby) plus the game the caller passed.
+- Unseen reply: the lobby reads `support_mine().unseen` on entry → pink dot on 📮 문의 · 신고 and a notice in `#note-support` with '답 보기'. Both follow the count `support_seen` returns after 내 문의 is opened (normally 0); `support.js` tells the lobby through the window event `sia:support` (`detail.unseen`).
+- Admin screen (`mountSupportAdmin`): 열린 글 N / 닫힌 글 보기 / 다시 불러오기; '답 보내기' and '답 없이 닫기' need a second press ('한 번 더', 8 s — the rule of the other admin rows). A ticket closed without a reply shows the player '확인 완료'.
+
+### 차단 (blocks)
+
+- Table `user_blocks (user_id, blocked, created_at)` (RLS, no client access, both → `profiles` cascade). RPCs `block_user(user)` → `{ id, name, at }` (idempotent; `block self` · `no user` · `block limit` at **100**), `unblock_user(user)` → boolean, `my_blocks()` → `[{ id, name, at }]` with the current nicknames.
+- **Hiding is done by the screen**, so only places that ask `blocks.js` are filtered. **The server enforces one thing: 도전장** (list under the table).
+
+| Hidden on my screen | Where | By |
+|---|---|---|
+| 접속 중 목록 and its head-count | `paintOnline` in `index.html` | id |
+| 받은 도전장 · 최근 결과 · 결과 알림 · 상대 고르기 목록 (filtered before the red dot and the counts) | `mountDuel` / `openDuelDialog` in `shared/duel.js` | opponent id |
+| 친구 소식 lines | `mountFeed` in `shared/feed.js` | owner key `u` |
+| 소식 반응 알림 | same | nickname `n` (the notice has no id) |
+
+Enforced by the server — 도전장 (`duel_create` · `_duel_outcome` are redefined and `duels.void_at` is added in the same migration; rules of the duel itself in `docs/daily-and-leagues.md`):
+
+- While either of two players blocks the other, **neither can send the other a 도전장**: `duel_create` raises `duel blocked` → '이 친구에게는 도전장을 보낼 수 없어요' (`duelErrorText`). The wording does not say who blocked whom.
+- `block_user` **voids** every pending duel that person sent me and I have **not started** (`void_at`), and marks its result as seen for both sides: no win, no loss, no notice. Without this the duel would sit hidden on my screen and turn into my 기권패 after 3 days.
+- Not voided: a duel I already started (blocking must not be a way out of a round I am losing — it is decided within 3 h anyway) and duels I sent (`sent` stays visible: I may still have to play my round, and they count toward the limit of 5).
+- Unblocking allows new duels; a voided duel stays void. The sender sees it under 최근 결과 as '무효가 됐어요' (a duel nobody played reads '아무도 하지 않음'), and a sender who was mid-run when it was voided gets '⌛ 무효' on the game's result line.
+- A block and a send at the same moment cannot slip past each other: `block_user` takes the pair lock `duel-pair:<smaller id><larger id>` before voiding and `duel_create` takes the same lock before its block check, so that duel is either refused or voided. (`block_user` holds its own `block:<me>` lock first; `duel_create` takes `duel-user:<me>` after the pair lock — no cycle.)
+
+Not hidden — know these before promising more on a screen:
+
+- The other person's screen. They are not told and still see me everywhere; the only thing they can notice is that a 도전장 to me is refused or voided.
+- Reaction counts on a feed line (`x` is summed by the server); a blocked person can still react to my lines.
+- Rankings, the ranking dialog and the profile dialog itself (차단 풀기 is there), the invite notice, and the card page `cards/` (it has no foot row either; its ranking → profile dialog does show 🚨 신고 · 🚫 차단).
+- Everything inside games — rooms, waiting lists, chat — until those games call `blocks.js`.
+- A block made in another tab or device shows after the next read: page load, return from the back-forward cache, or opening 🚫 차단 목록 (`loadBlocks({ fresh: true })`). A nickname-based filter (reaction notices) can be off until then if the blocked person renamed.
+
+Using it from a game (chat, room list, waiting list) — keep this interface:
+
+```js
+import { loadBlocks, isBlocked, onBlocksChange } from '<shared>/blocks.js';
+void loadBlocks();                               // once on entry; never throws (empty when logged out or unreadable)
+if (isBlocked(senderId, senderName)) return;     // when drawing; false until loaded. With an id only the id is used — pass (null, name) when there is none
+const off = onBlocksChange(() => redraw());      // list read, or block / unblock — redraw only, do not refetch
+```
+
+`blockUser(id)` / `unblockUser(id)` update the cache and notify; they reject with a Korean message ready to show. In the profile dialog a block needs a second press at least 0.5 s after the explanation appeared (`BLOCK_CONFIRM_MS` in `profile.js`), so a double tap only shows the explanation. `BLOCK_HIDES` (what gets hidden) and `BLOCK_STOPS` (what the server refuses) are the wording the profile dialog and the block list show — update them (and the lists above) when a new place starts filtering or a new server rule is added.
+
+### Retention
+
+No automatic deletion. Deleting a character removes that player's tickets and block rows (cascade). When a **reported** player's character is deleted, the ticket stays but `target` and `target_name` are cleared (trigger `support_tickets_target_gone`); a nickname typed inside a body cannot be cleaned.
+How long tickets are kept is the owner's decision and belongs in the 개인정보 처리방침 text; until that is decided nothing is deleted and no screen states a period.
+
+**Deleting a character also lifts every block against that player and unlinks the reports about them** (the `blocked` side cascades too; character deletion wipes everything keyed to the player by design — `docs/sql-conventions.md` 캐릭터 삭제). With the same login and a new character they show up again for the people who had blocked them, and the report count in the admin list starts from 0. Today only an admin deletes characters (self-deletion is off), so this is the operator's own action; **before switching self-deletion back on**, decide whether blocks and report links should follow the login instead — otherwise deleting the character is a way out of both.
+
+## 이용약관 · 개인정보 처리방침 (legal pages)
+
+`legal/index.html` + `shared/legal.js` + the texts `legal/terms.txt` · `legal/privacy.txt` (2026-12-25). E2E: `e2e/tests/legal.spec.ts`.
+
+- **The texts are the owner's.** Both files are empty until the owner supplies them: they need facts only the owner has (operator, contact, what is collected, how long it is kept). Never write, complete or 'improve' them from code or from memory — paste what the owner gives.
+- A text counts as present only when its file answers `text/plain` with 20 characters or more (`loadLegalText`; asked with `cache: 'no-cache'`, and `sw.js` does not cache it). Anything else — empty, missing, an HTML error page — is 'not there'.
+- While a text is not there, **nothing links to it**: `mountLegalLinks(el)` adds an `<a>` only for present texts and hides the row when there is none. The rows are the three `[data-legal-links]` in `index.html` (login card, sign-up card, under `#lobby-foot`). Opened directly, `legal/?doc=terms|privacy` shows '아직 준비 중이에요'.
+- The sign-up screen has **no consent sentence or checkbox**. Adding one ('가입하면 … 동의') is a legal statement: do it only with the texts in place and the owner's wording.
+- The page draws the text as characters only (`renderLegalText` → `textContent`): `# ` / `## ` lines become headings, `- ` lines a list, blank lines split paragraphs; tags in the file stay visible as text.
+- `legalHref(id)` is an absolute address built from the module's own URL, so it works from any page; `cards/index.html` has no row yet. `scripts/assemble-site.sh` copies `legal/` and `scripts/check-shared.sh` checks the inline scripts of `legal/index.html`.
+
 ## Admin rows
 
-Everything an admin can change in the lobby is in `#admin-box` ('🔧 관리자 설정', shown only when `my_profile().is_admin`): 공지 한 줄, 게임 오픈 설정, 주말 이벤트 · 리그 rows (`shared/rewards.js`), 🎪 엘리멘탈 소환사 이벤트 · 쿠폰 (`#admin-hsummon`, `shared/hsummon-admin.js`: the two events, 🌟 기간 한정 픽업 and the coupons — details in `games/hsummon/CLAUDE.md` Events · Pickup), 가입 제한, 해피코인 보내기, ⚖️ 기록되지 않은 대전, 비밀번호 초기화 · 캐릭터 삭제. E2E: `e2e/tests/lobby-admin.spec.ts` opens the lobby with a stored fake session and answers every Supabase request itself (a pattern to reuse for other logged-in lobby tests).
+Everything an admin can change in the lobby is in `#admin-box` ('🔧 관리자 설정', shown only when `my_profile().is_admin`): 📮 문의 · 신고 (`#admin-support`, `shared/support-admin.js`, first so waiting tickets are seen — see 문의 · 신고 · 차단), 공지 한 줄, 게임 오픈 설정, 주말 이벤트 · 리그 rows (`shared/rewards.js`), 🎪 엘리멘탈 소환사 이벤트 · 쿠폰 (`#admin-hsummon`, `shared/hsummon-admin.js`: the two events, 🌟 기간 한정 픽업 and the coupons — details in `games/hsummon/CLAUDE.md` Events · Pickup), 가입 제한, 해피코인 보내기, ⚖️ 기록되지 않은 대전, 비밀번호 초기화 · 캐릭터 삭제. E2E: `e2e/tests/lobby-admin.spec.ts` opens the lobby with a stored fake session and answers every Supabase request itself (a pattern to reuse for other logged-in lobby tests; `e2e/tests/lobby-support.spec.ts` also fakes the Realtime socket to put people in the online list).
 
 - Game rows (open / close, 마지막 접속) read `admin_game_activity()` (`loadGameActivity` in `games.js`).
 - Last visit = `max(game_visits.last_at)` of non-admins. `requireLogin` calls `log_game_visit`, so a game page must call `requireLogin`. Counted from no earlier than `game_open_stamps.opened_at` (a trigger on `app_settings` stamps it whenever a `game_open:` row is written `true`).
 - **Auto close is off** (owner 2026-12-18, `20261218004231_auto_close_off.sql`): the pg_cron job `sia-game-auto-close` is removed and `_auto_close_idle_games` closes nothing; games are closed only by an admin. Old `game_auto_close_log` rows still mark a game the old job closed. Check: `node --experimental-strip-types scripts/pg-auto-close.ts <pglite folder>`.
 - ⚖️ 기록되지 않은 대전 (`#dispute-log`, read only, no buttons): `admin_pvp_disputes(limit ≤ 50)` (`20261225025137_lock_notice_firsts_disputes.sql`; `adminPvpDisputes` in `shared/auth.js`) lists `pvp_disputes` — nickname · game · count · last time, highest count first. It cannot tell which of the two players changed the result (`docs/sql-conventions.md`).
 - 관리자 설정 also holds 🚪 가입 제한 (`docs/sql-conventions.md`), 🎁 해피코인 보내기 (`docs/economy.md`), weekend-game and league-game rows, and account rows with '캐릭터 삭제'.
+- **Ids are unique across the whole of `index.html`**, not per view: the login, sign-up, character and lobby views are all in the document at once, and `$()` returns the first match. The 가입 제한 form is `#signup-guard-form` because `#signup-form` is the sign-up card — while both had that id (2026-12-17 → 12-25) the save handler sat on the sign-up form and pressing 저장 only reloaded the page. `lobby-admin.spec.ts` saves the limits and fails on any duplicated id.
 
 ## Nickname and character
 

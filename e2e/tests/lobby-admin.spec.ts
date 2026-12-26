@@ -365,3 +365,34 @@ for (const [w, hgt] of [[360, 700], [1280, 800]] as const) {
     expect(errors, '잡히지 않은 오류').toEqual([]);
   });
 }
+
+test('관리자: 가입 제한 저장 — 페이지를 새로 읽지 않고 서버에 적는다', async ({ page }) => {
+  // 이 양식이 가입 화면의 양식과 같은 id(#signup-form)를 쓰던 때에는 저장 처리가 가입 양식에 붙어,
+  // 저장을 누르면 아무것도 적지 않고 페이지만 새로 읽혔다 (양식의 기본 동작). 양식마다 id 가 하나뿐인지도 함께 본다
+  await page.setViewportSize({ width: 360, height: 700 });
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e?.stack ?? e)));
+  const f = fakeServer();
+  await openLobby(page, f, true);
+  const saved: unknown[] = [];
+  const guard = (ipDay: number, hour: number, day: number) => ({ hour, day, ipDay, lastHour: 2, lastDay: 9, requests: 14 });
+  // 뒤에 건 길이 먼저 대답한다 (openLobby 의 길은 이 둘에 null 을 준다)
+  await page.route(/supabase\.co\/rest\/v1\/rpc\/set_signup_limits$/, async (route) => {
+    const a = route.request().postDataJSON();
+    saved.push(a);
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(guard(a.p_ip_day, a.p_hour, a.p_day)) });
+  });
+  await expect(page.locator('#admin-box')).toBeVisible();
+  await page.locator('#signup-hour').fill('30');
+  await page.locator('#signup-day').fill('200');
+  await page.locator('#signup-ip').fill('5');
+  await page.evaluate(() => { (window as unknown as { __kept: number }).__kept = 1; });
+  await page.locator('#signup-save').click();
+  await expect(page.locator('#signup-hint')).toContainText('저장했어요');
+  expect(saved, '서버에 적은 값').toEqual([{ p_ip_day: 5, p_hour: 30, p_day: 200 }]);
+  expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept), '페이지를 새로 읽지 않았다').toBe(1);
+  expect(new URL(page.url()).search, '주소에 물음표가 붙지 않았다').toBe('');
+  const ids = await page.evaluate(() => [...document.querySelectorAll('[id]')].map((x) => x.id));
+  expect([...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))], '같은 id 를 가진 요소').toEqual([]);
+  expect(errors, '잡히지 않은 오류').toEqual([]);
+});

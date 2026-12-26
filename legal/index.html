@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <!-- viewport: 안드로이드는 viewport-fit=cover 없이 (../index.html 과 같은 이유) -->
+  <script>(function () { var c = 'width=device-width, initial-scale=1, viewport-fit=cover'; if (/Android/i.test(navigator.userAgent)) c = c.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, ''); document.write('<meta name="viewport" content="' + c + '" />'); })();</script>
+  <meta name="theme-color" content="#4aa8ff" />
+  <title>약관 · 정책 · HAPPY WORLD</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="../shared/images/app/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="48x48" href="../shared/images/app/favicon-48.png" />
+  <!-- HAPPY WORLD 앱(PWA): 로비 · 게임과 같은 manifest · 서비스 워커 -->
+  <link rel="manifest" href="../manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="../shared/images/app/apple-touch-icon.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="HAPPY WORLD" />
+  <script type="module" src="../shared/pwa.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="../shared/theme.css" />
+  <style>
+    /* 이용약관 · 개인정보 처리방침 (읽기만 하는 곳, 로그인 없이 열린다). DESIGN.md 를 따른다 — 값은 shared/theme.css 의 변수만.
+       본문은 여기에 쓰지 않는다: legal/terms.txt · legal/privacy.txt (쓰는 법은 shared/legal.js 머리말) */
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      font-family: var(--font); font-size: var(--fs-body); color: var(--ink);
+      background: var(--sky-gradient); background-attachment: fixed; min-height: 100vh;
+    }
+    [hidden] { display: none !important; }
+    .top { display: flex; align-items: center; gap: 10px;
+      padding: calc(10px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 10px calc(16px + env(safe-area-inset-left, 0px)); }
+    .top .logo { font-size: 26px; margin: 0; flex: 1; white-space: nowrap; font-weight: normal; color: var(--primary);
+      -webkit-text-stroke: 2px var(--outline); paint-order: stroke fill; text-shadow: 0 3px 0 var(--outline); }
+    .top .logo b { color: var(--white); font-weight: inherit; }
+    .back { flex: 0 0 auto; display: inline-flex; align-items: center; min-height: 40px; padding: 5px 14px; font-size: 15px; white-space: nowrap;
+      text-decoration: none; color: var(--ink); background: var(--white); border: var(--line) solid var(--outline);
+      border-radius: var(--radius-button); box-shadow: 0 3px 0 var(--outline); transition: transform var(--press-ms), box-shadow var(--press-ms); }
+    .back:active { transform: translateY(var(--press)); box-shadow: 0 1px 0 var(--outline); }
+    .back:focus-visible, .tabs a:focus-visible { outline: var(--line) solid var(--sky-deep); outline-offset: 2px; }
+    main { max-width: 760px; margin: 0 auto;
+      padding: 4px calc(16px + env(safe-area-inset-right, 0px)) calc(48px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px)); }
+    h1 { margin: 0 0 12px; font-size: var(--fs-title); font-weight: normal; color: var(--white); overflow-wrap: anywhere;
+      -webkit-text-stroke: 2px var(--outline); paint-order: stroke fill; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+    .tabs a { display: inline-flex; align-items: center; min-height: 40px; padding: 5px 14px; font-size: 15px; text-decoration: none; color: var(--ink);
+      background: var(--white); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-pill); }
+    .tabs a[aria-current='page'] { background: var(--primary-gradient); }
+    .doc, .empty { background: var(--panel); border: var(--line) solid var(--outline); border-radius: var(--radius-panel);
+      box-shadow: 0 var(--depth-panel) 0 var(--outline); padding: 18px 18px 22px; }
+    /* 긴 글: 읽기 편한 줄 간격. 줄바꿈은 쓴 그대로 보인다 */
+    .doc { font-family: var(--font-body); line-height: 1.75; overflow-wrap: anywhere; }
+    .doc h2 { margin: 22px 0 8px; font-family: var(--font); font-size: var(--fs-panel); font-weight: normal; line-height: 1.35; }
+    .doc h3 { margin: 18px 0 6px; font-family: var(--font); font-size: 17px; font-weight: normal; line-height: 1.35; }
+    .doc > :first-child { margin-top: 0; }
+    .doc p { margin: 0 0 12px; white-space: pre-line; }
+    .doc ul { margin: 0 0 12px; padding-left: 22px; }
+    .doc li { margin: 0 0 4px; }
+    .doc > :last-child { margin-bottom: 0; }
+    .empty { text-align: center; color: var(--ink-soft); }
+    .empty b { display: block; margin-bottom: 4px; font-weight: normal; font-size: var(--fs-panel); color: var(--ink); }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <p class="logo">HAPPY <b>WORLD</b></p>
+    <a class="back" href="../">← 돌아가기</a>
+  </header>
+  <main>
+    <h1 id="title">약관 · 정책</h1>
+    <nav class="tabs" id="tabs" aria-label="문서 고르기" hidden></nav>
+    <article class="doc" id="doc" hidden></article>
+    <div class="empty" id="empty" hidden><b>아직 준비 중이에요</b>내용이 준비되면 이곳에서 볼 수 있어요.</div>
+  </main>
+  <script type="module">
+    import { mountLegalPage } from '../shared/legal.js';
+    const el = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
+    void mountLegalPage({ title: el('title'), body: el('doc'), tabs: el('tabs'), empty: el('empty') });
+  </script>
+</body>
+</html>
