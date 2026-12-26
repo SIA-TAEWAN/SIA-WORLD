@@ -239,11 +239,11 @@ describe('다시 보기는 기록 · 보상 길에 닿지 않는다 (ui/app.ts �
     expect(code.match(/\bwatchReplay\(/g)?.length).toBe(2); // 만든 곳 · 목록에서 고른 판 (결과 창의 단추는 구역 밖)
   });
   it('정해진 글자', () => {
-    for (const s of ['🎬 지난 판 다시 보기', '이전 버전', '아직 다시 볼 판이 없어요', '불러오지 못했어요', '이 판은 다시 볼 수 없어요', '다시 보기 끝', '한 번 더', '나가기']) expect(part, s).toContain(s);
-    expect(src).toContain('>🎬 다시 보기</button>');
+    for (const s of ['지난 판 다시 보기', '이전 버전', '아직 다시 볼 판이 없어요', '불러오지 못했어요', '이 판은 다시 볼 수 없어요', '다시 보기 끝', '한 번 더', '나가기']) expect(part, s).toContain(s);
+    expect(src).toContain('다시 보기</button>');
     const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
     expect(html).toContain('<b id="repLabel">다시 보기 — 기록되지 않아요</b>');
-    expect(html).toMatch(/<button class="btn" id="replayBtn" type="button">🎬 지난 판 다시 보기<\/button>/);
+    expect(html).toMatch(/<button class="tab" id="replayBtn" type="button">.*다시 보기<\/span><\/button>/);
     for (const id of ['repPause', 'repSpeed', 'repExit', 'startBtn', 'summonBtn', 'readyBtn']) expect(html, id).toContain(`id="${id}"`);
     expect(part).toMatch(/repSpeed === 1 \? 2 : repSpeed === 2 \? 4 : 1/);
     expect(part).toContain("on ? '▶' : '⏸'");

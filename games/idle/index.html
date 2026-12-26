@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <!-- viewport: 안드로이드는 viewport-fit=cover 없이 (games/tank/index.html 과 같은 이유) -->
     <script>(function () { var c = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'; if (/Android/i.test(navigator.userAgent)) c = c.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, ''); document.write('<meta name="viewport" content="' + c + '" />'); })();</script>
-    <meta name="theme-color" content="#17133A" />
+    <meta name="theme-color" content="#f4ecd9" />
     <!-- HAPPY WORLD 앱(PWA): 로비와 같은 manifest·아이콘·서비스 워커. vite-ignore = Vite 가 건드리지 않고 그대로 둔다 -->
     <link rel="manifest" href="../../manifest.webmanifest" vite-ignore />
     <link rel="apple-touch-icon" href="../../shared/images/app/apple-touch-icon.png" vite-ignore />
@@ -14,11 +14,9 @@
     <script type="module" src="../../shared/pwa.js" vite-ignore></script>
     <meta name="description" content="네 원소 기사를 모아 자동으로 싸우게 하고, 꺼 둔 동안 쌓인 보상으로 키우는 방치형 RPG" />
     <title>엘리멘탈 나이츠 키우기</title>
-    <!-- 랭킹 · 소리 설정 창(HAPPY WORLD 공통)의 글꼴. 게임 화면은 Pretendard (src/style.css) -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚔️</text></svg>" />
+    <!-- 스타일이 오기 전에도 불러오는 화면이 크림색으로 보이게 (느린 연결) -->
+    <style>html,body{margin:0;height:100%;background:#efe4cc;color:#3b2a14}.hidden{display:none!important}.boot{font:700 15px system-ui,sans-serif;text-align:center}</style>
   </head>
   <body>
     <!-- 첫 화면: 그림 + 이름. 불러오는 동안은 '불러오는 중', 다 되면 시작 단추 -->
@@ -38,9 +36,9 @@
         </div>
         <div class="stageplate plate">
           <div class="stagename"><img alt="" id="stageElem" /><span id="stageName"></span></div>
-          <div class="pbar"><i id="stageFill"></i></div>
+          <div class="pbar txt"><i id="stageFill"></i><b id="stageCount"></b></div>
         </div>
-        <div class="dgbar plate hidden" id="dgBar"><b id="dgName"></b><button class="chip" id="dgSkip" type="button">건너뛰기</button></div>
+        <div class="dgbar plate hidden" id="dgBar"><b id="dgName"></b><button class="mini" id="dgSkip" type="button">건너뛰기</button></div>
         <a class="hwback" id="worldLink" href="../../index.html" aria-label="HAPPY WORLD 로비로">← 로비</a>
         <div class="side">
           <button class="round" id="rankBtn" type="button" aria-label="랭킹"><img alt="" data-art="icons/rank.webp" /></button>
@@ -51,14 +49,14 @@
         <div id="ults" aria-label="궁극기"></div>
         <button class="wisp hidden" id="wisp" type="button" aria-label="정령: 누르면 잠깐 버프"><img alt="" data-art="icons/ghost.webp" /></button>
         <div class="chip buff hidden" id="buffChip" role="status"></div>
-        <button class="chip" id="autoBtn" type="button">자동 도전 <b>끔</b></button>
+        <button class="chip" id="autoBtn" type="button" role="switch" aria-checked="false">보스 자동 도전 <i class="sw"></i></button>
         <div class="chip warn hidden" id="offline">다시 연결하는 중…</div>
       </section>
       <div id="actions">
-        <button class="btn" id="leadBtn" type="button"><img alt="" id="leadIcon" /><span>선봉</span></button>
-        <button class="btn gold" id="bossBtn" type="button"><span id="bossText">보스 도전</span></button>
-        <button class="btn" id="dungeonBtn" type="button"><img alt="" data-art="icons/dungeon.webp" /><span>던전</span><i class="dot hidden" id="dungeonDot"></i></button>
-        <button class="btn" id="rewardBtn" type="button"><img alt="" data-art="items/box_epic.webp" /><span>보상</span><i class="dot hidden" id="rewardDot"></i></button>
+        <button class="btn tool" id="leadBtn" type="button"><img alt="" id="leadIcon" /><span>선봉</span><i class="dot hidden" id="leadDot"></i></button>
+        <button class="btn tool" id="dungeonBtn" type="button"><img alt="" data-art="icons/dungeon.webp" /><span>던전</span><i class="dot hidden" id="dungeonDot"></i></button>
+        <button class="btn tool" id="rewardBtn" type="button"><img alt="" data-art="items/box_epic.webp" /><span>보상</span><i class="dot hidden" id="rewardDot"></i></button>
+        <button class="btn" id="bossBtn" type="button"><span id="bossText">보스 도전</span></button>
       </div>
       <main id="panel"></main>
       <nav id="tabs" aria-label="성장 메뉴">

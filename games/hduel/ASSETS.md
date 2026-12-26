@@ -9,7 +9,7 @@
 | 유닛 그림 (이 게임 것, 51장) | `public/art/units/<유닛 id>_<★>.webp`, 대표 그림 `<유닛 id>_face.webp` | 256px WebP, 오른쪽을 보는 옆모습, 투명 배경, 발이 아래 선 |
 | 새 기사 여섯의 뼈대 (12장) | `public/art/rigs/<키>.webp` + `src/data/rigs.gen.json` | 부위를 한 장에 모은 그림. 키 `k_<원소>` = ★1 · ★2, `k_<원소>_3` = ★3 |
 | 뼈대 원본 | `art/rigs/side/` (몸, 높이 256px) · `weapons/` · `specs/<키>.json` (자르는 선) · `faces/<키>/head_*.png` · `faces.json` | `art/rigs/out/`은 만들 때 생기는 폴더 (git 제외) |
-| 아이콘 (11장) | `public/art/icons/` — `el_<원소>.webp` 여섯 (96px), `tower` · `cheer` · `medal_1~3` | WebP |
+| 아이콘 (12장) | `public/art/icons/` — `el_<원소>.webp` 여섯 (96px), `tower` · `cheer` · `medal_1~3` · `replay` (엘리멘탈 소환사의 `auto.webp` 와 같은 그림) | WebP |
 | 도전의 탑 배경 | `public/art/fields/tower.webp` | 1024px, 불투명 |
 | 원작 기사 넷의 뼈대 (★1~★3) | `games/idle/public/art/rigs/{fire,water,wind,earth}*.webp` | 뼈대 코드는 `games/idle/src/battle/rig.ts` |
 | 층 보스 여섯의 ★3 | `games/idle/public/art/mobs/{king_slime,old_treant,lake_serpent,sphinx,frost_dragon,fallen_knight}.webp` | |

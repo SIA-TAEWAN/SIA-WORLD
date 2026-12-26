@@ -69,11 +69,13 @@ export function startUi(d: UiDeps): void {
     $('#overlay').classList.add('hidden');
     $('#overlay').innerHTML = '';
   }
-  /** 팝업: title 은 금색 띠, body 는 HTML. data-close 단추 · 바깥을 누르면 닫는다 (must 면 바깥으로는 안 닫힌다) */
-  function pop(id: string, title: string, body: string, must = false): HTMLElement {
+  /** 팝업: title 은 금색 이름판 (icon 그림과 함께), body 는 HTML. 오른쪽 위 ✕ · data-close 단추 · 바깥을 누르면 닫는다 (must 면 ✕ 가 없고 바깥으로도 안 닫힌다).
+   *  본문에 닫는 단추가 이미 있으면 (좋아요 · 그만두기) ✕ 를 또 두지 않는다. 같은 창을 다시 그릴 때는 튀어나오지 않는다 (still) */
+  function pop(id: string, title: string, body: string, must = false, icon = ''): HTMLElement {
+    const still = popOpen === id;
     popOpen = id;
     const o = $('#overlay');
-    o.innerHTML = `<div class="panel pop" role="dialog" aria-modal="true" data-pop="${id}"><h2>${title}</h2>${body}</div>`;
+    o.innerHTML = `<div class="panel pop ${still ? 'still' : ''}" role="dialog" aria-modal="true" data-pop="${id}">${must || body.includes('data-close') ? '' : '<button class="xbtn" data-close type="button" aria-label="닫기"></button>'}<div class="popin"><h2 class="ttl">${icon ? `<img alt="" src="${art(icon)}" />` : ''}<span>${title}</span></h2>${body}</div></div>`;
     o.classList.remove('hidden');
     o.dataset.must = must ? '1' : '';
     return o.firstElementChild as HTMLElement;
@@ -82,7 +84,7 @@ export function startUi(d: UiDeps): void {
     const t = e.target as HTMLElement;
     if ((t === e.currentTarget && !$('#overlay').dataset.must) || t.closest('[data-close]')) { d.sfx('button'); closePop(); }
   });
-  const info = (title: string, lines: string[]) => pop('info', title, `<p>${lines.slice(0, 3).join('<br/>')}</p><button class="btn closex" data-close type="button">닫기</button>`);
+  const info = (title: string, lines: string[], icon = '') => pop('info', title, `<p>${lines.slice(0, 3).join('<br/>')}</p>`, false, icon);
   /** 크게 반짝일 일 (성장하는 순간) */
   const BIG = new Set(['merge', 'mergeAll', 'enhance', 'relic', 'master', 'rebirth', 'pick', 'feed', 'claim', 'ach', 'attend', 'equipBest']);
   const act = (a: Parameters<Store['do']>[0], args: unknown[] = [], sound = 'button') => {
@@ -118,13 +120,14 @@ export function startUi(d: UiDeps): void {
       const step = Math.max(1, p.n);
       const now = k === 'crit' ? pct(critChance(s)) : `${Math.round(powi(B.trainRate, n) * 100).toLocaleString('ko-KR')}%`;
       const next = k === 'crit' ? pct(B.critBase + B.critPer * Math.min(B.critMaxN, n + step)) : `${Math.round(powi(B.trainRate, n + step) * 100).toLocaleString('ko-KR')}%`;
-      const label = p.max ? '최대' : p.n ? `${coin()}${fmt(p.cost)}` : '골드 부족';
-      return `<div class="card row"><img class="ico" alt="" src="${art(icon)}" /><div class="txt"><div class="name">${name} Lv.${n}</div>
-        <div class="sub">${p.max ? now : `${now} → <b>${next}</b>${p.n ? '' : ` · ${fmt(p.one)}`}`}</div></div>
-        <button class="btn gold" type="button" data-train="${k}" ${p.n ? '' : 'disabled'}>${label}</button></div>`;
+      // 단추에는 늘 값이 보인다. 모자라면 값이 붉은 글자로
+      const label = p.max ? '최대' : `<span>올리기${p.n > 1 ? ` +${p.n}` : ''}</span><small class="cost">${coin()}${fmt(p.n ? p.cost : p.one)}</small>`;
+      return `<div class="card row"><img class="ico" alt="" src="${art(icon)}" /><div class="txt"><div class="name">${name} <small>Lv.${n}</small></div>
+        <div class="sub big">${p.max ? now : `${now} → <b>${next}</b>`}</div></div>
+        <button class="btn gold up2" type="button" data-train="${k}" ${p.n ? '' : 'disabled'}>${label}</button></div>`;
     });
-    const m = (v: number, t: string) => `<button class="btn ${mult === v ? 'gold' : ''}" type="button" data-mult="${v}">${t}</button>`;
-    return `<div class="three">${m(1, '×1')}${m(10, '×10')}${m(0, '최대')}</div>${rows.join('')}`;
+    const m = (v: number, t: string) => `<button class="segb ${mult === v ? 'on' : ''}" type="button" data-mult="${v}">${t}</button>`;
+    return `<div class="seg">${m(1, '×1')}${m(10, '×10')}${m(0, '최대')}</div>${rows.join('')}`;
   }
 
   // ---------- 장비 ----------
@@ -144,24 +147,27 @@ export function startUi(d: UiDeps): void {
   function gearHtml(s: IdleState): string {
     const slots = [0, 1, 2, 3, 4, 5].map((i) => {
       const it = s.equip[i];
-      return `<button class="slot ${it ? `g${it[1]}` : 'empty'} ${i === slot ? 'sel' : ''}" type="button" data-slot="${i}" aria-label="${SLOT_NAME[i]}"><img alt="" src="${art(`items/${SLOT_ICON[i]}.webp`)}" />${s.enh[i] ? `<em>+${s.enh[i]}</em>` : ''}${better(s, i) ? '<i class="dot"></i>' : ''}</button>`;
+      return `<button class="slot ${it ? `g${it[1]}` : 'empty'} ${i === slot ? 'sel' : ''}" type="button" data-slot="${i}" aria-label="${SLOT_NAME[i]}"><img alt="" src="${art(`items/${SLOT_ICON[i]}.webp`)}" />${s.enh[i] ? `<em>+${s.enh[i]}</em>` : ''}${better(s, i) || mergeOf(s, i).n >= 3 ? '<i class="dot"></i>' : ''}</button>`;
     }).join('');
     const it = s.equip[slot];
     const kind = B.slotAtk[slot] > 0 ? '공격' : '체력';
     const lv = s.enh[slot];
-    const name = it ? `<span class="t${it[1]}">${GRADE_NAME[it[1]]} ${SLOT_NAME[slot]}${lv ? ` +${lv}` : ''}</span> <small>${it[2]}단계</small>` : `${SLOT_NAME[slot]} 없음`;
+    const name = it ? `<span class="t${it[1]}">${GRADE_NAME[it[1]]} ${SLOT_NAME[slot]}</span> <small>${it[2]}단계</small>` : `${SLOT_NAME[slot]} 없음`;
     const sub = it ? `${kind} +${pct(slotValue(it, slot, lv))}${lv < B.enhMax ? ` → <b>+${pct(slotValue(it, slot, lv + 1))}</b>` : ''}` : '몬스터가 떨어뜨려요';
     const mg = mergeOf(s, slot);
-    const enh = lv >= B.enhMax ? '최대' : !it ? '장비 없음' : s.gold < B.enhCost[lv] ? '골드 부족' : `${coin()}강화 ${fmt(B.enhCost[lv])}`;
+    const enh = !it ? '' : lv >= B.enhMax ? '<button class="btn" type="button" disabled>최대</button>'
+      : `<button class="btn gold up2" type="button" data-enh ${s.gold >= B.enhCost[lv] ? '' : 'disabled'}><span>강화 +${lv + 1}</span><small class="cost">${coin()}${fmt(B.enhCost[lv])}</small></button>`;
+    // 지금 할 일이 있을 때만 맨 위에 뜬다: 더 좋은 장비 → 합성
+    const tip = [0, 1, 2, 3, 4, 5].some((i) => better(s, i))
+      ? `<div class="tip"><img alt="" src="${art('items/box_epic.webp')}" /><span>더 좋은 장비가 있어요</span><button class="btn gold" type="button" data-best>모두 바꾸기</button></div>`
+      : canMergeAny(s) ? `<div class="tip"><img alt="" src="${art('icons/smithy.webp')}" /><span>합성할 장비가 있어요</span><button class="btn gold" type="button" data-mergeall>모두 합성</button></div>` : '';
     const counts = [0, 1, 2, 3, 4, 5].map((g) => [g, s.bag.filter((x) => x[0] === slot && x[1] === g).length]).filter((x) => x[1] > 0);
-    return `<div class="slots">${slots}</div>
-      <div class="card row"><img class="ico" alt="" src="${art(`items/${SLOT_ICON[slot]}.webp`)}" /><div class="txt"><div class="name">${name}</div><div class="sub">${sub}</div></div></div>
-      <div class="two"><button class="btn" type="button" data-merge ${mg.n >= 3 ? '' : 'disabled'}>합성 ${Math.min(mg.n, 3)}/3</button>
-        <button class="btn gold" type="button" data-enh ${it && lv < B.enhMax && s.gold >= B.enhCost[lv] ? '' : 'disabled'}>${enh}</button></div>
-      <div class="two"><button class="btn" type="button" data-mergeall ${canMergeAny(s) ? '' : 'disabled'}>모두 합성</button>
-        <button class="btn ${[0, 1, 2, 3, 4, 5].some((i) => better(s, i)) ? 'gold' : ''}" type="button" data-best ${[0, 1, 2, 3, 4, 5].some((i) => better(s, i)) ? '' : 'disabled'}>모두 좋은 것으로</button></div>
-      <div class="bag">${counts.map(([g, n]) => `<span class="t${g}">${GRADE_NAME[g]} ${n}</span>`).join('')}</div>
-      <div class="note">가방 ${s.bag.length}/${B.bagMax}</div>`;
+    const pips = [0, 1, 2].map((i) => `<i class="${i < mg.n ? `on g${mg.grade}` : ''}"></i>`).join('');
+    return `${tip}<div class="slots">${slots}</div>
+      <div class="card row"><span class="slot view ${it ? `g${it[1]}` : 'empty'}"><img alt="" src="${art(`items/${SLOT_ICON[slot]}.webp`)}" />${lv ? `<em>+${lv}</em>` : ''}</span><div class="txt"><div class="name">${name}</div><div class="sub big">${sub}</div></div>${enh}</div>
+      <div class="card row"><span class="pips" role="img" aria-label="합성 ${Math.min(mg.n, 3)}/3">${pips}</span><div class="txt"><div class="name">3개를 합성</div><div class="sub">${mg.n ? `<span class="t${mg.grade}">${GRADE_NAME[mg.grade]}</span> → <span class="t${mg.grade + 1}">${GRADE_NAME[mg.grade + 1]}</span>` : '가방에 없어요'}</div></div>
+        <button class="btn" type="button" data-merge ${mg.n >= 3 ? '' : 'disabled'}>합성 ${Math.min(mg.n, 3)}/3</button></div>
+      <div class="bag"><b>가방 ${s.bag.length}/${B.bagMax}</b>${counts.map(([g, n]) => `<span class="t${g}">${GRADE_NAME[g]} ${n}</span>`).join('')}</div>`;
   }
 
   // ---------- 기사 ----------
@@ -169,27 +175,27 @@ export function startUi(d: UiDeps): void {
     const job = jobOf(s.level);
     const need = s.level >= B.maxLevel ? 0 : EXP[s.level - 1];
     const nextJob = B.jobLevel[job];
-    const head = `<div class="head"><span>기사단 Lv.${s.level}</span><div class="pbar gold"><i style="width:${need ? Math.min(100, (s.exp / need) * 100) : 100}%"></i></div><small>${JOB_NAME[job]}${nextJob ? ` · Lv.${nextJob} 전직` : ''}</small><span class="amt"><img alt="기술서" src="${art(ICON.book)}" />${s.books}</span></div>`;
+    const head = `<div class="head"><span>Lv.${s.level}</span><div class="pbar gold txt"><i style="width:${need ? Math.min(100, (s.exp / need) * 100) : 100}%"></i><b>${JOB_NAME[job]}${nextJob ? ` · Lv.${nextJob} 전직` : ''}</b></div><span class="amt"><img alt="전투력" src="${art('items/weapon.webp')}" />${fmt(powerShown(s))}</span><span class="amt"><img alt="기술서" src="${art(ICON.book)}" />${s.books}</span></div>`;
     const foe = stageElem(s.stage);
     const lead = leadElem(s);
     const cards = s.knights.map((k, i) => {
       const rec = STRONG[k] === foe;
       const skills = SKILLS[k].map(([id, name, lv]) => `<button type="button" class="${s.level >= lv ? '' : 'lock'}" data-skill="${esc(name)}|${lv}" aria-label="${esc(name)}"><img alt="" src="${art(`skills/${id}.webp`)}" /></button>`).join('');
       const kl = s.kl[ELEMS.indexOf(k)];
-      return `<div class="card row"><button class="facebtn" type="button" data-look="${ELEMS.indexOf(k)}" aria-label="${ELEM_NAME[k]}의 기사 모습 바꾸기"><img class="face ${k === lead ? 'lead' : ''}" alt="" src="${faceUrl(k, s)}" /><i>⇄</i></button>
-        <div class="txt"><div class="name"><img alt="" src="${art(`icons/el_${k}.webp`)}" style="width:16px;height:16px;vertical-align:-2px" /> ${ELEM_NAME[k]}의 기사${rec ? '<span class="tagrec">추천</span>' : ''}</div><div class="sub">${ROLE[k]}${kl ? ` · 수련 Lv.${kl}` : ''}</div><div class="skills">${skills}</div></div>
-        <div class="col"><button class="btn small ${k !== lead && rec ? 'gold' : ''}" type="button" data-lead="${i}" ${k === lead ? 'disabled' : ''}>${k === lead ? '선봉 ✓' : '선봉으로'}</button>
+      return `<div class="card row ${k === lead ? 'islead' : ''}"><button class="facebtn" type="button" data-look="${ELEMS.indexOf(k)}" aria-label="${ELEM_NAME[k]}의 기사 모습 바꾸기"><img class="face ${k === lead ? 'lead' : ''}" alt="" src="${faceUrl(k, s)}" /><i>⇄</i></button>
+        <div class="txt"><div class="name"><img class="eli" alt="" src="${art(`icons/el_${k}.webp`)}" />${ELEM_NAME[k]}의 기사${rec ? '<span class="tagrec">추천</span>' : ''}</div><div class="sub">${ROLE[k]}${kl ? ` · 수련 Lv.${kl}` : ''}</div><div class="skills">${skills}</div></div>
+        <div class="col">${k === lead ? '<span class="leadtag">선봉</span>' : `<button class="btn small ${rec ? 'gold' : 'quiet'}" type="button" data-lead="${i}">선봉으로</button>`}
         ${masterBtn(s, k)}</div></div>`;
     });
     const open = knightSlots(s);
     for (let i = s.knights.length; i < 4; i++) {
       cards.push(i < open
         ? `<div class="card row"><img class="ico" alt="" src="${art('icons/party.webp')}" /><div class="txt"><div class="name">새 기사</div><div class="sub">합류할 기사를 골라요</div></div><button class="btn gold" type="button" data-pick>기사 고르기</button></div>`
-        : `<div class="card row"><img class="ico" alt="" src="${art('icons/lock.webp')}" /><div class="txt"><div class="name">빈 자리</div><div class="sub">${B.join[i]}스테이지를 깨면 합류</div></div></div>`);
+        : `<div class="card row off"><img class="ico" alt="" src="${art('icons/lock.webp')}" /><div class="txt"><div class="name">빈 자리</div><div class="sub">${B.join[i]}스테이지를 깨면 합류</div></div></div>`);
     }
-    if (!s.knights.length) cards.unshift(`<div class="card row"><img class="ico" alt="" src="${art('icons/skill.webp')}" /><div class="txt"><div class="name">견습기사</div><div class="sub">1스테이지를 깨면 원소를 골라요</div></div>
-      <button class="btn small" type="button" data-look="4">${s.female[4] ? '여 → 남' : '남 → 여'}</button></div>`);
-    return head + cards.join('') + `<div class="note"><span class="amt"><img alt="전투력" src="${art('items/weapon.webp')}" />${fmt(powerShown(s))}</span></div>`;
+    if (!s.knights.length) cards.unshift(`<div class="card row"><img class="ico" alt="" src="${art('icons/skill.webp')}" /><div class="txt"><div class="name">견습기사</div><div class="sub wrap">1스테이지를 깨면 원소를 골라요</div></div>
+      <button class="btn small quiet" type="button" data-look="4">${s.female[4] ? '남자로' : '여자로'}</button></div>`);
+    return head + cards.join('');
   }
   function pickPop(s: IdleState): void {
     let female = false;
@@ -197,8 +203,8 @@ export function startUi(d: UiDeps): void {
     const draw = () => {
       const cards = ELEMS.map((k) => `<button class="pick ${chosen === k ? 'sel' : ''}" type="button" data-el="${k}" ${s.knights.includes(k) ? 'disabled' : ''}>
         <img alt="" src="${art(`knights/${k}${female ? '_f' : ''}.webp`)}" /><b>${ELEM_NAME[k]}의 기사</b><small>${s.knights.includes(k) ? '함께하는 중' : ROLE[k]}</small></button>`).join('');
-      const el = pop('pick', '기사 고르기', `<div class="picks">${cards}</div><div class="two"><button class="btn" type="button" data-sex>${female ? '여자 모습' : '남자 모습'}</button>
-        <button class="btn gold" type="button" data-go ${chosen ? '' : 'disabled'}>${chosen ? '함께하기' : '기사를 골라요'}</button></div>`);
+      const el = pop('pick', '기사 고르기', `<div class="picks">${cards}</div><div class="seg"><button class="segb ${female ? '' : 'on'}" type="button" ${female ? 'data-sex' : ''}>남자 모습</button><button class="segb ${female ? 'on' : ''}" type="button" ${female ? '' : 'data-sex'}>여자 모습</button></div>
+        <button class="btn gold big" type="button" data-go ${chosen ? '' : 'disabled'}>${chosen ? '함께하기' : '기사를 골라요'}</button>`, false, 'icons/party.webp');
       el.addEventListener('click', (e) => {
         const t = (e.target as HTMLElement).closest<HTMLElement>('button');
         if (!t) return;
@@ -210,12 +216,12 @@ export function startUi(d: UiDeps): void {
     draw();
   }
   function leadPop(s: IdleState): void {
-    if (!s.knights.length) { info('선봉', ['1스테이지를 깨고 첫 기사를 고르면', '선봉을 정할 수 있어요']); return; }
+    if (!s.knights.length) { info('선봉', ['1스테이지를 깨고 첫 기사를 고르면', '선봉을 정할 수 있어요'], 'icons/party.webp'); return; }
     const foe = stageElem(s.stage);
     const lead = leadElem(s);
     const rows = s.knights.map((k, i) => `<button class="pick ${k === lead ? 'sel' : ''}" type="button" data-i="${i}"><img alt="" src="${faceUrl(k, s)}" /><b>${ELEM_NAME[k]}${STRONG[k] === foe ? '<span class="tagrec">추천</span>' : ''}</b>
-      <small>${STRONG[k] === foe ? '모두 공격 +30%' : STRONG[foe] === k ? '불리' : '보통'}</small></button>`).join('');
-    const el = pop('lead', '선봉 고르기', `<p><img alt="" src="${art(`icons/el_${foe}.webp`)}" style="width:18px;height:18px;vertical-align:-3px" /> 이곳 몬스터는 ${ELEM_NAME[foe]} 원소</p><div class="picks">${rows}</div><button class="btn closex" data-close type="button">닫기</button>`);
+      <small class="${STRONG[k] === foe ? 'good' : STRONG[foe] === k ? 'bad' : ''}">${STRONG[k] === foe ? '모두 공격 +30%' : STRONG[foe] === k ? '불리' : '보통'}</small></button>`).join('');
+    const el = pop('lead', '선봉 고르기', `<p><img class="eli" alt="" src="${art(`icons/el_${foe}.webp`)}" />이곳 몬스터는 ${ELEM_NAME[foe]} 원소</p><div class="picks">${rows}</div>`, false, 'icons/party.webp');
     el.addEventListener('click', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLElement>('[data-i]');
       if (t) { closePop(); void act('lead', [Number(t.dataset.i)]); }
@@ -226,17 +232,17 @@ export function startUi(d: UiDeps): void {
   function petHtml(s: IdleState): string {
     const rows = REGIONS.map((r, i) => {
       const lv = s.pets[i];
-      if (!lv) return `<div class="card row"><img class="petimg none" alt="" src="${art(`pets/${r.pet}_1.webp`)}" /><div class="txt"><div class="name">???</div><div class="sub">${r.name} 보스를 잡으면 만나요</div></div></div>`;
+      if (!lv) return `<div class="card row off"><img class="petimg none" alt="" src="${art(`pets/${r.pet}_1.webp`)}" /><div class="txt"><div class="name">???</div><div class="sub">${r.name} 보스를 잡으면 만나요</div></div><img class="lockic" alt="" src="${art('icons/lock.webp')}" /></div>`;
       const need = lv < 3 ? B.petFeed[lv - 1] : 0;
       const eff = `${PET_EFFECT[i]} +${pct(B.petRate[lv], 0)}${lv < 3 ? ` → <b>+${pct(B.petRate[lv + 1], 0)}</b>` : ''}`;
       const on = petShown()[i];
       return `<div class="card row pet"><button class="petpick ${on ? 'on' : ''}" type="button" data-show="${i}" aria-pressed="${on}" aria-label="${r.petName} 데리고 다니기"><img class="petimg" alt="" src="${art(`pets/${r.pet}_${lv}.webp`)}" /><i></i></button><div class="txt"><div class="name">${r.petName} ${lv}단계</div><div class="sub">${eff}</div></div>
-        <button class="btn feed ${lv < 3 && s.food > 0 ? 'gold' : ''}" type="button" data-feed="${i}" ${lv < 3 && s.food > 0 ? '' : 'disabled'}>${lv >= 3 ? '다 자람' : `<img alt="먹이" src="${art(ICON.food)}" />${s.fed[i]}/${need}`}</button></div>`;
+        <button class="btn feed ${lv < 3 && s.food > 0 ? 'gold' : ''}" type="button" data-feed="${i}" ${lv < 3 && s.food > 0 ? '' : 'disabled'}>${lv >= 3 ? '다 자람' : `먹이 <img alt="" src="${art(ICON.food)}" />${s.fed[i]}/${need}`}</button></div>`;
     });
     const tn = s.food >= B.foodPerBook * 10 ? 10 : 1;
     const can = s.food >= B.foodPerBook;
     const trade = `<div class="card row pet"><img class="ico" alt="" src="${art(ICON.book)}" /><div class="txt"><div class="name">먹이 바꾸기</div><div class="sub"><span class="amt"><img alt="먹이" src="${art(ICON.food)}" />${B.foodPerBook * tn}</span>→ <span class="amt"><img alt="기술서" src="${art(ICON.book)}" />${tn}</span></div></div><button class="btn feed ${can ? 'gold' : ''}" type="button" data-trade="${tn}" ${can ? '' : 'disabled'}>바꾸기</button></div>`;
-    return `<div class="head"><span class="amt"><img alt="먹이" src="${art(ICON.food)}" />${s.food}</span></div>${rows.join('')}${trade}`;
+    return `<div class="head"><span>펫을 누르면 같이 다녀요</span><span class="amt"><img alt="먹이" src="${art(ICON.food)}" />${s.food}</span></div>${rows.join('')}${trade}`;
   }
 
   // ---------- 환생 ----------
@@ -245,19 +251,21 @@ export function startUi(d: UiDeps): void {
     const ok = canRebirth(s);
     const need = Math.max(B.rebirthStage, s.rebirthAt + B.rebirthGap);
     const why = s.stones || s.rebirthAt ? `${need}스테이지를 깨면 다시 환생할 수 있어요` : `${need}스테이지를 깨면 열려요`;
-    const b = (k: string, t: string, n: number) => `<button class="btn ${ok ? 'gold' : ''}" type="button" data-rebirth="${k}" ${ok ? '' : 'disabled'}>${t}${n ? ` ×${n}` : ''}</button>`;
+    const b = (k: string, t: string, n: number) => `<button class="gift" type="button" data-rebirth="${k}" ${ok ? '' : 'disabled'}>${t}${n ? `<em>×${n}</em>` : ''}</button>`;
     const cur = rebSub || (cleared >= B.rebirthStage || s.stones || s.rebirthAt ? 'rebirth' : 'relic');
-    const seg = (id: string, name: string, dot: boolean) => `<button type="button" class="seg ${id === cur ? 'sel' : ''}" data-rsub="${id}">${name}${dot ? '<i class="dot"></i>' : ''}</button>`;
-    const segs = `<div class="segs half">${seg('rebirth', '환생', ok)}${seg('relic', '유물', relicReady(s))}</div>`;
+    const seg = (id: string, name: string, dot: boolean) => `<button type="button" class="segb ${id === cur ? 'on' : ''}" data-rsub="${id}">${name}${dot ? '<i class="dot"></i>' : ''}</button>`;
+    const segs = `<div class="seg">${seg('rebirth', '환생', ok)}${seg('relic', '유물', relicReady(s))}</div>`;
     if (cur === 'relic') return segs + relicHtml(s);
-    return `${segs}<div class="card"><div class="stone"><img alt="" src="${art('icons/orb.webp')}" /><div><b>정령석 ${s.stones}</b><span>공격 · 체력 ${fmt(powi(2, s.stones))}배 → <b class="up">${fmt(powi(2, s.stones + 1))}배</b></span></div></div></div>
-      <div class="note">${ok ? `지금 환생하면 ${stageName(rebirthStart(cleared))}에서 다시 시작해요` : why}</div>
-      <div class="three">${b('gold', `<img alt="골드" src="${art('items/coin.webp')}" />+${pct(B.pickGold, 0)}`, s.picks.gold)}${b('exp', `<img alt="경험치" src="${art('icons/exp.webp')}" />+${pct(B.pickExp, 0)}`, s.picks.exp)}${b('gear', `<img alt="장비 확률" src="${art('items/box_epic.webp')}" />+${pct(B.pickGear, 0)}`, s.picks.gear)}</div>`;
+    const gift = (icon: string, name: string, v: string) => `<img alt="" src="${art(icon)}" /><b>${name}</b><span>${v}</span>`;
+    return `${segs}<div class="card"><div class="stone"><img alt="" src="${art('icons/orb.webp')}" /><div><b>정령석 ${s.stones} → <i class="up">${s.stones + 1}</i></b><span>공격 · 체력 ${fmt(powi(2, s.stones))}배 → <b class="up">${fmt(powi(2, s.stones + 1))}배</b></span></div></div></div>
+      <div class="note ${ok ? '' : 'locked'}">${ok ? '함께 받을 선물을 누르면 환생해요' : `<img class="lockic" alt="" src="${art('icons/lock.webp')}" />${why}`}</div>
+      <div class="three">${b('gold', gift('items/coin.webp', '골드', `+${pct(B.pickGold, 0)}`), s.picks.gold)}${b('exp', gift('icons/exp.webp', '경험치', `+${pct(B.pickExp, 0)}`), s.picks.exp)}${b('gear', gift('items/box_epic.webp', '장비 확률', `+${pct(B.pickGear, 0)}`), s.picks.gear)}</div>`;
   }
   function rebirthPop(s: IdleState, pick: string): void {
-    const name = { gold: `골드 +${pct(B.pickGold, 0)}`, exp: `경험치 +${pct(B.pickExp, 0)}`, gear: `장비 확률 +${pct(B.pickGear, 0)}` }[pick] ?? '';
-    const el = pop('rebirth', '환생', `<p class="bigt">정령석 +1</p><p><img alt="" src="${art(ICON.shard)}" style="width:18px;height:18px;vertical-align:-3px" /> 정령 조각 +${B.rebirthShards + Math.floor((s.stage - 1) / B.rebirthShardPer)}</p><p>공격 · 체력이 두 배가 되고 <b class="up">${name}</b><br/><small>${stageName(rebirthStart(s.stage - 1))}에서 다시 시작 · 골드와 훈련은 처음으로</small></p>
-      <div class="two"><button class="btn" data-close type="button">그만두기</button><button class="btn gold" data-go type="button">환생하기</button></div>`);
+    const name = { gold: `골드 +${pct(B.pickGold, 0)}`, exp: `경험치 +${pct(B.pickExp, 0)}`, gear: `장비 +${pct(B.pickGear, 0)}` }[pick] ?? '';
+    const el = pop('rebirth', '환생', `<div class="loot"><div><img alt="" src="${art('icons/orb.webp')}" />정령석 +1</div><div><img alt="" src="${art(ICON.shard)}" />조각 +${B.rebirthShards + Math.floor((s.stage - 1) / B.rebirthShardPer)}</div><div><img alt="" src="${art({ gold: 'items/coin.webp', exp: 'icons/exp.webp', gear: 'items/box_epic.webp' }[pick] ?? '')}" />${name}</div></div>
+      <p><b class="up">공격 · 체력이 두 배</b></p><p class="warnbox">${stageName(rebirthStart(s.stage - 1))}에서 다시 시작해요<br/>골드와 훈련은 처음으로 돌아가요</p>
+      <div class="two even"><button class="btn quiet" data-close type="button">그만두기</button><button class="btn gold" data-go type="button">환생하기</button></div>`, false, 'icons/orb.webp');
     el.querySelector('[data-go]')!.addEventListener('click', () => { closePop(); void act('rebirth', [pick], 'job_up'); });
   }
 
@@ -275,15 +283,15 @@ export function startUi(d: UiDeps): void {
       void act('claim', [], 'coin').then((ok) => { if (ok && store.cur.level > before) toast(`기사단 Lv.${store.cur.level}`); });
     });
   }
-  function idlePop(s: IdleState): void { claimWire(pop('idle', '쌓인 보상', idleHtml(s), true)); }
+  function idlePop(s: IdleState): void { claimWire(pop('idle', '쌓인 보상', idleHtml(s), true, 'items/box_epic.webp')); }
   function missionHtml(s: IdleState): string {
     const rows = MISSIONS.map((m) => {
       const need = B.missionNeed[m];
       const done = s.paid.includes(m);
-      return `<div class="mis ${done ? 'done' : ''}"><span>${MISSION_NAME[m]}<div class="pbar gold"><i style="width:${Math.round(Math.min(1, s.mis[m] / need) * 100)}%"></i></div></span><b>${Math.min(s.mis[m], need)}/${need}</b><img alt="${done ? '받음' : ''}" src="${art('icons/happycoin.webp')}" /></div>`;
+      return `<div class="mis ${done ? 'done' : ''}"><span>${MISSION_NAME[m]}<div class="pbar gold"><i style="width:${Math.round(Math.min(1, s.mis[m] / need) * 100)}%"></i></div></span><b>${Math.min(s.mis[m], need)}/${need}</b><img alt="${done ? '받음' : '해피코인'}" src="${art(done ? 'icons/check.webp' : 'icons/happycoin.webp')}" /></div>`;
     }).join('');
     const pend = s.pending.sec > 0 ? idleHtml(s) : '';
-    return `${pend}<div class="card">${rows}</div><div class="wallet"><span class="amt"><img alt="오늘 받은 해피코인" src="${art('icons/happycoin.webp')}" />${Math.min(s.paid.length, B.coinDay)} / ${B.coinDay}</span></div>`;
+    return `${pend}<div class="sec"><span>하루 임무</span><small class="wallet"><span class="amt"><img alt="오늘 받은 해피코인" src="${art('icons/happycoin.webp')}" />${Math.min(s.paid.length, B.coinDay)} / ${B.coinDay}</span></small></div><div class="card">${rows}</div>`;
   }
   const more = startMore({ store, sfx: d.sfx, pop, toast, act, missionHtml, wireMission: claimWire, battle: d.battle, close: closePop });
 
@@ -311,7 +319,7 @@ export function startUi(d: UiDeps): void {
     // 등장 연출은 탭을 바꾼 그때만: 표시를 남겨 두면 단추를 누르거나 숫자가 바뀌어 다시 그릴 때마다 목록 전체가 사라졌다 떠오른다
     window.clearTimeout(swapT);
     swapT = window.setTimeout(() => $('#panel').classList.remove('jz-swap'), 420);
-    for (const b of document.querySelectorAll<HTMLElement>('#tabs .tab')) b.classList.toggle('sel', b.dataset.tab === t);
+    for (const b of document.querySelectorAll<HTMLElement>('#tabs .tab')) b.classList.toggle('on', b.dataset.tab === t);
     $('#panel').scrollTop = 0;
     drawPanel(true);
   }
@@ -335,26 +343,29 @@ export function startUi(d: UiDeps): void {
     if (s.fight) {
       // 보스: 남은 시간 (30초)
       bar.classList.add('boss');
+      text('#stageCount', `${Math.max(0, Math.ceil(s.fight.lim - (now - s.fight.start) / 1000))}초`);
       fill.style.width = `${Math.max(0, Math.min(100, (1 - (now - s.fight.start) / (s.fight.lim * 1000)) * 100))}%`;
     } else {
       bar.classList.remove('boss');
+      text('#stageCount', `${Math.min(B.killsPerStage, Math.floor(s.kills + s.acc))}/${B.killsPerStage}`);
       fill.style.width = `${Math.min(100, ((s.kills + s.acc) / B.killsPerStage) * 100)}%`;
     }
     const lead = leadElem(s);
     const li = $<HTMLImageElement>('#leadIcon');
     const lsrc = lead ? art(`icons/el_${lead}.webp`) : art('icons/party.webp');
     if (li.dataset.src !== lsrc) { li.dataset.src = lsrc; li.src = lsrc; }
-    $('#leadBtn').classList.toggle('gold', !!lead && STRONG[lead] !== foe && s.knights.some((k) => STRONG[k] === foe));
+    $('#leadDot').classList.toggle('hidden', !(!!lead && STRONG[lead] !== foe && s.knights.some((k) => STRONG[k] === foe)));
+    $('#leadBtn').classList.toggle('lock', !s.knights.length);
     const boss = $<HTMLButtonElement>('#bossBtn');
     // 언제든 도전할 수 있다. 금색은 '지금 할 일' (보스 스테이지) 일 때만
     boss.disabled = !!s.fight;
     boss.classList.toggle('gold', isBoss(s.stage) || !!s.fight);
-    const bossHtml = s.fight ? '싸우는 중' : isBoss(s.stage) ? '보스 도전' : `보스 도전<br/><small>${10 - (s.stage % 10)}스테이지 앞</small>`;
+    const bossHtml = s.fight ? '싸우는 중' : isBoss(s.stage) ? '보스 도전!' : `보스 도전<br/><small>${10 - (s.stage % 10)}스테이지 앞</small>`;
     const bt = $('#bossText');
     if (bt.dataset.h !== bossHtml) { bt.dataset.h = bossHtml; bt.innerHTML = bossHtml; }
     const auto = $('#autoBtn');
     auto.classList.toggle('on', s.auto);
-    text('#autoBtn b', s.auto ? '켬' : '끔');
+    auto.setAttribute('aria-checked', String(s.auto));
     $('#offline').classList.toggle('hidden', !store.offline);
     const dots: [string, boolean][] = [
       ['#tabGear', [0, 1, 2, 3, 4, 5].some((i) => better(s, i)) || canMergeAny(s)],
@@ -382,7 +393,7 @@ export function startUi(d: UiDeps): void {
       seenFight = s.last.at;
       if (s.last.win && s.last.pet >= 0) {
         const r = REGIONS[s.last.pet];
-        pop('pet', '새 펫', `<p><img alt="" src="${art(`pets/${r.pet}_1.webp`)}" style="width:120px;height:120px;object-fit:contain" /></p><p class="bigt">${r.petName}</p><p>${PET_EFFECT[s.last.pet]} +${pct(B.petRate[1], 0)}</p><button class="btn gold big" data-close type="button">좋아요</button>`);
+        pop('pet', '새 펫', `<p><img class="newpet" alt="" src="${art(`pets/${r.pet}_1.webp`)}" /></p><p class="bigt">${r.petName}</p><p>${PET_EFFECT[s.last.pet]} +${pct(B.petRate[1], 0)}</p><button class="btn gold big" data-close type="button">좋아요</button>`);
       } else if (!s.last.win) toast(s.last.why === 'dead' ? '체력 훈련이 더 필요해요' : '공격이 조금 모자라요');
     }
   }
@@ -426,10 +437,10 @@ export function startUi(d: UiDeps): void {
   $('#autoBtn').addEventListener('click', () => void act('auto', [!store.cur.auto]));
   $('#soundBtn').addEventListener('click', () => d.openSound());
   $('#rankBtn').addEventListener('click', () => { d.sfx('button'); d.openRanking(); });
-  $('#curGold').addEventListener('click', () => info('골드', ['몬스터를 잡으면 얻어요', '훈련과 강화에 써요']));
-  $('#curStone').addEventListener('click', () => info('정령석', ['환생하면 1개씩 얻어요', '1개마다 공격 · 체력이 두 배', '함께 받는 정령 조각으로 유물을 키워요']));
-  $('#curLevel').addEventListener('click', () => info('기사단 레벨', ['네 기사가 함께 써요', '10 · 50 · 80레벨에 전직해요']));
-  $('#curSia').addEventListener('click', () => info('해피코인', ['하루 임무 하나에 1개', `하루 ${B.coinDay}개까지 받아요`]));
+  $('#curGold').addEventListener('click', () => info('골드', ['몬스터를 잡으면 얻어요', '훈련과 강화에 써요'], 'items/coin.webp'));
+  $('#curStone').addEventListener('click', () => info('정령석', ['환생하면 1개씩 얻어요', '1개마다 공격 · 체력이 두 배', '함께 받는 정령 조각으로 유물을 키워요'], 'icons/orb.webp'));
+  $('#curLevel').addEventListener('click', () => info('기사단 레벨', ['네 기사가 함께 써요', '10 · 50 · 80레벨에 전직해요'], 'icons/exp.webp'));
+  $('#curSia').addEventListener('click', () => info('해피코인', ['하루 임무 하나에 1개', `하루 ${B.coinDay}개까지 받아요`], 'icons/happycoin.webp'));
 
   setTab('train');
   refresh();
