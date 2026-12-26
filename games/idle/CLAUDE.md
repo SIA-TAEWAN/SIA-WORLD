@@ -52,6 +52,7 @@ There is no `window` debug handle. E2E clicks `#startBtn` first (`e2e/tests/game
 - Idle time, dungeons and attendance ignore wisp buffs (`NOBUFF`). Idle kills never fill a mission.
 - `kill` picks the dex slot by `total % 3`, the same monster the scene shows (`foeWanted` in `scene.ts`). Change both together.
 - The scene is a pure view: `acc` under the walk part = walking, the rest = fighting, `total` going up = a kill. Hit-stop only slows the scene's `dt` (`stop`), never the store clock.
+- Region backgrounds (`art/fields/<1~6>_*.webp`) are tiled sideways (`TileSprite`), so their left and right edges must meet: `scripts/seamless.py` overlaps them (`LAP` in `copy-art.py`). Never drop in a picture that has not been through it.
 - Dungeon show: `BattleApi.dungeon(kind, lv)` draws a made-up winning fight (5.6 s, `skipDungeon()` ends it) on the dungeon background while real hunting goes on underneath; `more.ts` sends the `dungeon` action only afterwards.
 - 자동 궁극기 is the client pressing `ult` when ready (needs the 지휘관의 잔 relic; `autoUlt`), not while the tab is hidden.
 - Title screen `#title` doubles as the loading screen. The battle is created only after `#startBtn` is pressed: while `#app` is hidden its size is unknown.
