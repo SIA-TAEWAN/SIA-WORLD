@@ -101,7 +101,7 @@ async function round(u: string, room: string, deltas: Record<string, number>): P
 }
 
 // ---------- 1. 주 · 종목 순환 ----------
-for (const [wk, g] of [['2026-12-07', 'poker'], ['2026-12-14', 'holdem'], ['2026-12-21', 'blackjack'], ['2026-12-28', 'matgo'], ['2027-01-04', 'poker'], ['2026-11-30', 'matgo'], ['2026-11-23', 'blackjack']]) {
+for (const [wk, g] of [['2026-12-07', 'poker'], ['2026-12-14', 'holdem'], ['2026-12-21', 'blackjack'], ['2026-12-28', 'poker'], ['2027-01-04', 'holdem'], ['2026-11-30', 'blackjack'], ['2026-11-23', 'holdem']]) {
   ok((await one('select public._league_auto_game($1::date) r', [wk])) === g, `${wk} 주 자동 종목 ${g}`);
 }
 ok(String(await one(`select public._league_week('2026-12-13'::date)::text r`)) === '2026-12-07', '일요일 → 그 주 월요일');
@@ -271,9 +271,9 @@ await as(u6, `select public.set_league_game('blackjack') r`);
 ok((await as(u1, 'select public.league_status() r'))?.game === 'blackjack', '관리자가 블랙잭으로');
 ok((await entry(u1, '2026-12-14'))?.game === 'blackjack', '판 안 한 참가자는 새 종목으로');
 ok((await as(u6, 'select public.league_admin_info() r'))?.setting === 'blackjack', '관리자 정보: 이번 주에 고른 종목');
-// 고른 종목은 그 주만: 다음 주는 다시 자동 차례 (12-21 = 블랙잭 차례라 그다음 주 12-28 맞고로 본다)
+// 고른 종목은 그 주만: 다음 주는 다시 자동 차례 (12-21 = 블랙잭 차례라 그다음 주 12-28 포커로 본다)
 await today('2026-12-28');
-ok((await as(u1, 'select public.league_status() r'))?.game === 'matgo', '관리자가 고른 종목은 그 주만, 다음 주는 자동 차례');
+ok((await as(u1, 'select public.league_status() r'))?.game === 'poker', '관리자가 고른 종목은 그 주만, 다음 주는 자동 차례');
 await today('2026-12-14');
 await as(u6, `select public.set_league_game('off') r`);
 st = await as(u1, 'select public.league_status() r');
@@ -289,9 +289,12 @@ ok(/game closed/.test(await err(u1, `select public.league_enter('holdem', 'tiger
 await db.exec(`update public.app_settings set value = 'true'::jsonb where key = 'game_open:casino'`);
 
 // ---------- 7b. 맞고 주 (20261207074431_league_matgo.sql) ----------
-await as(u6, `select public.set_league_game('matgo') r`);
+// 맞고는 이제 고를 수 없다 (20261227090200_tank_room_league.sql). 이미 맞고로 열린 주는 그대로 돌아가야 하므로 종목을 직접 적어서 본다
+ok(/bad value/.test(await err(u6, `select public.set_league_game('matgo') r`)), '맞고는 고를 수 없다');
+await db.exec(`update public.league_entries set game = 'matgo' where week = '2026-12-14';
+  update public.league_weeks set game = 'matgo', picked_by = 'admin' where week = '2026-12-14'`);
 st = await as(u1, 'select public.league_status() r');
-ok(st?.game === 'matgo' && st?.open === true, `관리자가 맞고로 (${st?.game})`);
+ok(st?.game === 'matgo' && st?.open === true, `맞고로 열린 주 (${st?.game})`);
 ok((await entry(u1, '2026-12-14'))?.game === 'matgo', '판 안 한 참가자는 맞고로');
 ok((await as(u6, 'select public.league_admin_info() r'))?.setting === 'matgo', '관리자 정보: 맞고');
 ok((await one(`select public._league_min_chips('matgo') r`)) === 700, '맞고 한 판 최소 리그 칩 700 (7점 × 100)');

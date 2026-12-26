@@ -1,11 +1,11 @@
-// 카지노 주간리그 (카지노 · 맞고, 화면 이름. 퍼즐 주간리그는 shared/puzzle-league.js): 한 주(월~일, 한국 시간)마다 종목 하나 (포커 → 홀덤 → 블랙잭 → 맞고 차례로).
+// 카지노 주간리그 (카지노 · 맞고, 화면 이름. 퍼즐 주간리그는 shared/puzzle-league.js): 한 주(월~일, 한국 시간)마다 종목 하나 (포커 → 홀덤 → 블랙잭 차례로).
 // 참가하면 리그 전용 칩 30,000 으로 최대 10판 (지갑 칩과 별개, 충전 없음). 남은 리그 칩 순위,
 // 월요일 00:15 에 1 · 2 · 3등에게 해피코인 200 · 100 · 50 (순위에 든 사람이 3명 이상인 주만 — SQL _prize_min_players).
 // SQL 20261207050049_casino_weekly_league.sql (+ 20261207074431_league_matgo.sql 맞고)
 //   league_status()        → 이번 주 종목 · 남은 시간 · 참가자 수 · 내 리그 칩 · 판 수
 //   league_board()         → 랭킹 '카지노 주간리그' 보드 (이번 주 순위 + 지난 주 1~3등)
 //   league_notices()       → 아직 안 본 상금 (한 번만)
-//   set_league_game(v)     → 관리자: 'auto' | 'off' | 'poker' | 'holdem' | 'blackjack' | 'matgo' (종목은 이번 주만, 판이 시작되기 전까지)
+//   set_league_game(v)     → 관리자: 'auto' | 'off' | 'poker' | 'holdem' | 'blackjack' (종목은 이번 주만, 판이 시작되기 전까지)
 //   league_admin_info()    → 관리자 화면용
 // 판은 그 게임 테이블에서 한다: '참가하기' = games/casino/<종목>/?league=1 · games/matgo/?league=1 → games/lib/shell.ts 가 league_enter 로 리그 방에 들어간다.
 // 맞고 주의 리그 칩은 맞고 화면처럼 '냥' 으로 부른다 (unit, 같은 league_entries.chips).
@@ -14,12 +14,12 @@ import { isHidden } from './games.js';
 import { supabase } from './supabase.js';
 import { ensureWeekendStyle, weekendLeftText } from './weekend.js';
 
-/** 리그 종목 → 이름 · 테이블 주소 (HAPPY WORLD 최상위 기준) · 리그 칩을 부르는 말 (자동 차례 순서와 같다) · site = shared/games.js 의 게임 id */
+/** 리그 종목 → 이름 · 테이블 주소 (HAPPY WORLD 최상위 기준) · 리그 칩을 부르는 말 (자동 차례 순서와 같다) · site = shared/games.js 의 게임 id · old = 이제 고르지 않는 종목 (지난 기록만, 20261227090200_tank_room_league.sql) */
 export const LEAGUE_GAMES = {
   poker: { name: '세븐포커', emoji: '♠️', path: 'games/casino/poker/', unit: '칩', site: 'casino' },
   holdem: { name: '텍사스 홀덤', emoji: '♥️', path: 'games/casino/holdem/', unit: '칩', site: 'casino' },
   blackjack: { name: '블랙잭', emoji: '🃏', path: 'games/casino/blackjack/', unit: '칩', site: 'casino' },
-  matgo: { name: '맞고', emoji: '🎴', path: 'games/matgo/', unit: '냥', site: 'matgo' },
+  matgo: { name: '맞고', emoji: '🎴', path: 'games/matgo/', unit: '냥', site: 'matgo', old: true },
 };
 /** 그 종목을 화면에 보여도 되나: 그 게임이 숨긴 게임(games.js hidden)이면 아니다 */
 export const leagueShown = (game) => !!LEAGUE_GAMES[game] && !isHidden(LEAGUE_GAMES[game].site);
@@ -175,17 +175,17 @@ export async function mountLeagueAdmin(el, isAdmin, isCurrent = () => true) {
   if (!isCurrent()) return;
   ensureWeekendStyle();
   const name = (id) => LEAGUE_GAMES[id]?.name ?? id;
-  const h = Object.assign(document.createElement('h3'), { textContent: '🏆 카지노 주간리그 (포커 · 홀덤 · 블랙잭 · 맞고)' });
+  const h = Object.assign(document.createElement('h3'), { textContent: '🏆 카지노 주간리그 (포커 · 홀덤 · 블랙잭)' });
   h.style.marginTop = '14px';
   const p = Object.assign(document.createElement('p'), {
-    textContent: `주마다 종목 하나 (자동: 포커 → 홀덤 → 블랙잭 → 맞고). 리그 칩 ${fmt(LEAGUE_START_CHIPS)} · 최대 ${LEAGUE_MAX_PLAYS}판, 월요일에 1~3등 해피코인 ${LEAGUE_PRIZES.join(' · ')}.`,
+    textContent: `주마다 종목 하나 (자동: 포커 → 홀덤 → 블랙잭). 리그 칩 ${fmt(LEAGUE_START_CHIPS)} · 최대 ${LEAGUE_MAX_PLAYS}판, 월요일에 1~3등 해피코인 ${LEAGUE_PRIZES.join(' · ')}.`,
   });
   const row = document.createElement('div');
   row.className = 'row wk-admin';
   const sel = document.createElement('select');
   sel.setAttribute('aria-label', '카지노 주간리그 종목');
   const opt = (value, text) => Object.assign(document.createElement('option'), { value, textContent: text });
-  sel.append(opt('auto', '자동 (주마다 차례대로)'), opt('off', '끄기'), ...Object.keys(LEAGUE_GAMES).filter(leagueShown).map((id) => opt(id, `이번 주 ${name(id)}`)));
+  sel.append(opt('auto', '자동 (주마다 차례대로)'), opt('off', '끄기'), ...Object.keys(LEAGUE_GAMES).filter((id) => leagueShown(id) && !LEAGUE_GAMES[id].old).map((id) => opt(id, `이번 주 ${name(id)}`)));
   sel.value = typeof info.setting === 'string' ? info.setting : 'auto';
   let saved = sel.value;
   const hint = document.createElement('p');

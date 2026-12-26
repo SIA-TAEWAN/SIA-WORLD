@@ -6,7 +6,7 @@ import {
 import type { MissionRow, MissionView } from '../net/api.ts';
 
 const fmt = (n: number) => Math.round(n).toLocaleString('ko-KR');
-const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 function row(m: MissionRow, fresh: boolean): string {
   const have = Math.min(m.have, m.need);
