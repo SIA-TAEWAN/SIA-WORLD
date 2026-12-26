@@ -1,7 +1,7 @@
-import { DIFFS, ELEMS, K, REGIONS, SLOTS, type Elem, type SlotId } from '../../../../supabase/functions/_shared/edungeon/data.ts';
-import { KINDS, SETS } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
+import { CORE, DIFFS, ELEMS, K, REGIONS, SLOTS, type Elem, type Sex, type SlotId } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { KINDS, SETS, armOf, setKind } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
 import { Rng } from '../../../../supabase/functions/_shared/edungeon/rng.ts';
-import { RuleError, cleanState, newState, rollItem, runAction, type ActionId, type EdState } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { canWear, RuleError, cleanState, newState, rollItem, runAction, type ActionId, type EdState } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { LOCAL_MODE, opt, params } from './local';
 import { worldSupabase } from './world';
 
@@ -42,7 +42,7 @@ async function serverApi(): Promise<Api> {
 /**
  * 테스트 모드: 같은 규칙으로 이 기기(localStorage)에만 저장한다. 주소 옵션:
  *   &reset=1 처음부터 · &lv=30 레벨 · &gold=100000 · &dust=5000 · &clear=10 보통 난이도에서 깬 층 수 (40 이면 네 지역 모두)
- *   &gear=4 그 등급(0 … 4) 장비를 칸마다 하나씩 가방에 · &set=0 그 세트(0 … 5) 조각 모두 · &gems=1 보석 · &knight=water 기사 · &depth=12 심연 기록 · &seed=7 난수 고정
+ *   &gear=4 그 등급(0 … 4) 장비를 칸마다 하나씩 가방에 · &set=0 그 세트(0 … 5) 조각 모두 · &gems=1 보석 · &knight=water 직업(lightning 궁수 · dark 법사) · &sex=f 여자 · &arm=1 둘째 무기 · &depth=12 심연 기록 · &seed=7 난수 고정
  *   화면 쪽 옵션은 ui/app.ts: &go=1.5 바로 1지역 5층 · &go=abyss · &auto=1 스스로 싸우기 · &speed=4 빨리 감기
  */
 function localApi(): Api {
@@ -55,11 +55,13 @@ function localApi(): Api {
   if (n('lv')) { st.lv = Math.min(K.maxLv, n('lv')); st.xp = 0; }
   if (params.has('clear')) { let c = n('clear'); for (let d = 0; d < DIFFS.length; d++) for (let r = 0; r < REGIONS.length; r++) { st.cleared[d][r] = Math.max(0, Math.min(K.floors, c)); c -= K.floors; } }
   if (n('depth')) st.abyss = { best: n('depth'), ms: 150_000 };
-  if (params.has('clear') || params.has('knight')) st.first ??= 'fire';
-  if (ELEMS.includes(params.get('knight') as Elem)) st.knight = params.get('knight') as Elem;
-  if (params.has('gear')) st.bag = SLOTS.map((s) => { const it = rollItem(st, rng, st.lv, { force: Math.max(0, Math.min(4, n('gear'))) }); it.s = s.id; it.k = -1; it.b = rng.int(KINDS[s.id].length); return it; });
-  if (params.has('set')) { const k = Math.max(0, Math.min(SETS.length - 1, n('set'))); st.bag.push(...(Object.keys(SETS[k].piece) as SlotId[]).map((s) => ({ ...rollItem(st, rng, st.lv, { set: true, sets: [k] }), s, b: SETS[k].piece[s]![1] }))); }
-  if (params.get('gems') === '1') for (const e of ELEMS) st.gems[e + 1] = 6;
+  if (params.has('clear') || params.has('knight')) st.first ??= ELEMS.includes(params.get('knight') as Elem) ? (params.get('knight') as Elem) : 'fire';
+  if (ELEMS.includes(params.get('knight') as Elem)) { st.knight = params.get('knight') as Elem; if (st.eq.weapon && !canWear(st, st.eq.weapon)) st.eq.weapon.b = armOf(st.knight); }
+  if (params.get('sex') === 'f' || params.get('sex') === 'm') st.look[st.knight] = params.get('sex') as Sex;
+  if (params.has('arm') && st.eq.weapon) st.eq.weapon.b = armOf(st.knight, n('arm') ? 1 : 0);
+  if (params.has('gear')) st.bag = SLOTS.map((s) => { const it = rollItem(st, rng, st.lv, { force: Math.max(0, Math.min(4, n('gear'))) }); it.s = s.id; it.k = -1; it.b = s.id === 'weapon' ? armOf(st.knight, rng.int(2)) : rng.int(KINDS[s.id].length); return it; });
+  if (params.has('set')) { const k = Math.max(0, Math.min(SETS.length - 1, n('set'))); st.bag.push(...(Object.keys(SETS[k].piece) as SlotId[]).map((s) => ({ ...rollItem(st, rng, st.lv, { set: true, sets: [k] }), s, b: setKind(k, s, st.knight) }))); }
+  if (params.get('gems') === '1') for (const e of CORE) st.gems[e + 1] = 6;
   return {
     now,
     async act(action, args = []) {

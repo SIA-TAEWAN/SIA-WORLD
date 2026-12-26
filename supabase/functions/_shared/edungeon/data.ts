@@ -2,13 +2,19 @@
  * 엘리멘탈 던전의 숫자와 이름 (games/edungeon/PRD.md). 능력치 · 드롭 확률 · 몬스터 배치는 모두 여기에만 있다.
  * 화면 · 테스트 모드 · 서버(edungeon-action)가 같이 쓴다. 시작값이며, 고친 뒤에는 games/edungeon/scripts/bot.ts 로 난이도를 다시 잰다.
  */
-export type Elem = 'fire' | 'water' | 'wind' | 'earth';
-export const ELEMS: Elem[] = ['fire', 'water', 'wind', 'earth'];
-export const ELEM_NAME: Record<Elem, string> = { fire: '불', water: '물', wind: '바람', earth: '땅' };
-/** 강한 상대 (games/hduel/PRD.md 상성표에서 이 게임에 나오는 네 원소) */
-export const BEATS: Record<Elem, Elem> = { fire: 'wind', water: 'fire', wind: 'earth', earth: 'water' };
+/** 지역 · 보석의 네 원소 */
+export type Core = 'fire' | 'water' | 'wind' | 'earth';
+/** 직업의 원소: 기사 넷 + 번개 궁수 + 어둠 법사 */
+export type Elem = Core | 'lightning' | 'dark';
+export const CORE: Core[] = ['fire', 'water', 'wind', 'earth'];
+/** 직업의 차례. 무기 번호(gear.ts)와 열리는 차례가 여기에 걸려 있다: 새것은 맨 뒤에 */
+export const ELEMS: Elem[] = [...CORE, 'lightning', 'dark'];
+export const ELEM_NAME: Record<Elem, string> = { fire: '불', water: '물', wind: '바람', earth: '땅', lightning: '번개', dark: '어둠' };
+export type Sex = 'm' | 'f';
+/** 강한 상대 (games/hduel/PRD.md 상성표에서 이 게임에 나오는 원소) */
+export const BEATS: Record<Elem, Elem[]> = { fire: ['wind'], water: ['fire', 'dark'], wind: ['earth'], earth: ['water', 'lightning'], lightning: ['water'], dark: ['fire'] };
 /** 상성 배율: 유리 +20%, 불리 −20% */
-export const elemMul = (a: Elem, d: Elem): number => (BEATS[a] === d ? 1.2 : BEATS[d] === a ? 0.8 : 1);
+export const elemMul = (a: Elem, d: Elem): number => (BEATS[a].includes(d) ? 1.2 : BEATS[d].includes(a) ? 0.8 : 1);
 
 export const K = {
   maxLv: 99, bag: 40, stash: 100, maxEnh: 10,
@@ -62,7 +68,7 @@ export const BASE = { mobHp: 60, mobAtk: 3.3, gold: 3, xp: 10, heroAtk: 9, heroH
 /** 보스의 큰 공격: 내려찍기(원) · 광선(긴 네모) · 고리 · 부채꼴 · 여러 곳 낙하 · 부하 부르기 */
 export type BossMove = 'slam' | 'beam' | 'ring' | 'cone' | 'rain' | 'call';
 export interface Region {
-  id: string; name: string; elem: Elem; mobs: [string, string, string, string]; boss: string;
+  id: string; name: string; elem: Core; mobs: [string, string, string, string]; boss: string;
   /** 앞 절반 · 뒤 절반(체력 50% 아래)의 공격 순서 */
   moves: [BossMove[], BossMove[]];
   intro: string; outro: string;
@@ -85,8 +91,9 @@ export const REGIONS: Region[] = [
 // ── 기사와 기술 ──
 /** 갈래가 바꾸는 값: 배율(피해 m · 넓이 r · 재사용 cd · 지속 dur · 마력 mp)과 더하는 값(때리는 수 hits · 기절 초 stun · 회복 heal) */
 export interface Branch { n: string; d: string; m?: number; r?: number; cd?: number; dur?: number; mp?: number; hits?: number; stun?: number; heal?: number }
-/** 모양: combo 기본 3연타 · dash 돌진 · zone 바닥 지속 · nova 주변 폭발 · shots 날리기 · storm 몸 둘레 지속 · jet 앞으로 긴 줄기 · guard 보호막 */
-export type Shape = 'combo' | 'dash' | 'zone' | 'nova' | 'shots' | 'storm' | 'jet' | 'guard';
+/** 모양: combo 기본 3연타 · dash 돌진 · zone 바닥 지속 · nova 주변 폭발 · shots 날리기 · storm 몸 둘레 지속 · jet 앞으로 긴 줄기 · guard 보호막
+ *  bow · orb 멀리 쏘는 기본 공격 · roll 구르며 쏘기 · blink 순간이동 · meteor 잠시 뒤 떨어지는 운석 */
+export type Shape = 'combo' | 'dash' | 'zone' | 'nova' | 'shots' | 'storm' | 'jet' | 'guard' | 'bow' | 'orb' | 'roll' | 'blink' | 'meteor';
 export interface Skill {
   id: string; n: string; d: string; shape: Shape; cd: number; mp: number; m: number; r: number;
   dur?: number; hits?: number; stun?: number; heal?: number; pull?: boolean;
@@ -94,7 +101,8 @@ export interface Skill {
 }
 export interface Knight {
   elem: Elem; name: string; role: string; atk: number; hp: number; aspd: number; speed: number;
-  /** 원소 상태: 불 화상(지속 피해) · 물 젖음(느려짐) · 바람 표식(받는 피해) · 땅 균열(주는 피해 감소) */
+  /** 원소 상태: 불 화상(지속 피해) · 물 젖음(느려짐) · 바람 표식(받는 피해) · 땅 균열(주는 피해 감소)
+   *  번개 감전(맞으면 옆 적에게 튄다) · 어둠 저주(받는 피해, 처치하면 마력) */
   status: { n: string; sec: number }; skills: [Skill, Skill, Skill, Skill];
 }
 export const KNIGHTS: Record<Elem, Knight> = {
@@ -138,6 +146,26 @@ export const KNIGHTS: Record<Elem, Knight> = {
     { id: 'gaia_wrath', n: '대지의 분노', d: '땅을 갈라 주변 전체를 기절시킨다', shape: 'nova', cd: 20, mp: 40, m: 5, r: 5.8, stun: 1.8, br: [
       { n: '갈라진 대지', d: '피해 +30%', m: 1.3 }, { n: '잦은 분노', d: '재사용 시간 −25%', cd: 0.75 }] },
   ] },
+  lightning: { elem: 'lightning', name: '번개 궁수', role: '멀리서 연사', atk: 1, hp: 0.82, aspd: 1.1, speed: 5.5, status: { n: '감전', sec: 3 }, skills: [
+    { id: 'bolt_shot', n: '번개 화살', d: '멀리 화살을 쏜다. 세 번째는 더 세게 쏜다', shape: 'bow', cd: 0, mp: 0, m: 1, r: 8, br: [
+      { n: '긴 시위', d: '사거리 +25%', r: 1.25 }, { n: '벼린 화살촉', d: '피해 +15%', m: 1.15 }] },
+    { id: 'volt_roll', n: '번개 구르기', d: '구르면서 번개 화살을 부채꼴로 쏜다', shape: 'roll', cd: 5, mp: 15, m: 0.8, r: 0.7, dur: 3.6, hits: 5, br: [
+      { n: '쏟아지는 화살', d: '화살 +2', hits: 2 }, { n: '번쩍임', d: '재사용 시간 −25%', cd: 0.75 }] },
+    { id: 'thunder_lance', n: '꿰뚫는 번개', d: '앞쪽의 적을 모두 꿰뚫는 번개를 쏜다', shape: 'jet', cd: 7, mp: 25, m: 3.4, r: 0.9, dur: 11, stun: 0.6, br: [
+      { n: '굵은 번개', d: '범위 +35%', r: 1.35 }, { n: '천둥의 창', d: '피해 +30%', m: 1.3 }] },
+    { id: 'thunder_rain', n: '뇌우', d: '적이 모인 자리에 번개 화살비를 쏟는다', shape: 'zone', cd: 20, mp: 40, m: 0.8, r: 4.2, dur: 3, hits: 14, br: [
+      { n: '먹구름', d: '범위 +25%', r: 1.25 }, { n: '그치지 않는 비', d: '지속 시간 +40%', dur: 1.4 }] },
+  ] },
+  dark: { elem: 'dark', name: '어둠 법사', role: '한꺼번에 터뜨리기', atk: 1.12, hp: 0.78, aspd: 0.85, speed: 5, status: { n: '저주', sec: 4 }, skills: [
+    { id: 'dark_orb', n: '어둠 구슬', d: '멀리 구슬을 던진다. 세 번째는 더 크게 터진다', shape: 'orb', cd: 0, mp: 0, m: 1, r: 7, br: [
+      { n: '먼 어둠', d: '사거리 +25%', r: 1.25 }, { n: '짙은 어둠', d: '피해 +15%', m: 1.15 }] },
+    { id: 'shadow_blink', n: '그림자 이동', d: '순간이동하며 떠난 자리와 닿은 자리를 터뜨린다', shape: 'blink', cd: 6, mp: 15, m: 1.5, r: 2.4, dur: 4.5, br: [
+      { n: '넓은 그림자', d: '범위 +30%', r: 1.3 }, { n: '잦은 그림자', d: '재사용 시간 −25%', cd: 0.75 }] },
+    { id: 'black_hole', n: '검은 구멍', d: '적을 가운데로 빨아들이며 갉아먹는다', shape: 'zone', cd: 9, mp: 25, m: 0.62, r: 3.4, dur: 2.5, hits: 10, pull: true, br: [
+      { n: '깊은 구멍', d: '범위 +25%', r: 1.25 }, { n: '오래 열린 구멍', d: '지속 시간 +40%', dur: 1.4 }] },
+    { id: 'dark_meteor', n: '어둠 운석', d: '적이 모인 자리에 커다란 운석을 떨어뜨린다', shape: 'meteor', cd: 20, mp: 40, m: 7, r: 4.6, br: [
+      { n: '거대한 운석', d: '범위 +25%', r: 1.25 }, { n: '타락한 별', d: '피해 +30%', m: 1.3 }] },
+  ] },
 };
 /** 기술 등급: 1등급이 기본, 하나 오를 때마다 피해 +7% */
 export const rankMul = (rank: number): number => 1 + 0.07 * Math.max(0, rank - 1);
@@ -175,10 +203,10 @@ export const OPT_IDS = Object.keys(OPTS) as OptId[];
 // ── 보석 ── 열쇠 = '<원소><단계>' (fire1 … earth5). 셋을 합치면 다음 단계
 export const GEM_MAX = 5;
 export const GEM_V = [0, 3, 5, 8, 12, 18];
-export const GEM_OPT: Record<Elem, OptId> = { fire: 'atk', water: 'hp', wind: 'cdmg', earth: 'dr' };
+export const GEM_OPT: Record<Core, OptId> = { fire: 'atk', water: 'hp', wind: 'cdmg', earth: 'dr' };
 /** 받는 피해 감소는 값이 세서 3분의 1 */
-export const gemValue = (e: Elem, lv: number): number => (e === 'earth' ? Math.ceil(GEM_V[lv] / 3) : e === 'wind' ? GEM_V[lv] * 1.5 : GEM_V[lv]);
-export const GEM_NAME: Record<Elem, string> = { fire: '불의 보석', water: '물의 보석', wind: '바람의 보석', earth: '땅의 보석' };
+export const gemValue = (e: Core, lv: number): number => (e === 'earth' ? Math.ceil(GEM_V[lv] / 3) : e === 'wind' ? GEM_V[lv] * 1.5 : GEM_V[lv]);
+export const GEM_NAME: Record<Core, string> = { fire: '불의 보석', water: '물의 보석', wind: '바람의 보석', earth: '땅의 보석' };
 
 // ── 현상금 ── 새벽 5시(한국 시간)에 바뀌고 하루 셋
 export type BountyId = 'kill' | 'elite' | 'floor' | 'boss' | 'pure' | 'fast';

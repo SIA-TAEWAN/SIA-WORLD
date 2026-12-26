@@ -28,7 +28,8 @@ export class View {
   readonly gl: T.WebGLRenderer; private scene = new T.Scene(); private cam = new T.OrthographicCamera(-5, 5, 10, -10, 0.1, 120);
   private sun = new T.DirectionalLight('#fff', 3.1); private sky = new T.HemisphereLight('#fff', '#444', 1.55); private torch = new T.PointLight('#ffb35a', 14, 9, 1.6);
   private stage: Stage | null = null; private knight: Knight | Hero3D | null = null; private herds: Partial<Record<Role, Herd>> = {}; private blobs: T.InstancedMesh; private bossM: BossModel | null = null; readonly fx = new Fx();
-  private tells = new Map<Tell, { a: T.Mesh; b: T.Mesh }>(); private loots = new Map<Loot, T.Group>(); private shotM: T.InstancedMesh; private zoneM: T.InstancedMesh; private npcs: T.Group[] = []; private rings: T.Mesh; private shieldM: T.Mesh;
+  private tells = new Map<Tell, { a: T.Mesh; b: T.Mesh }>(); private loots = new Map<Loot, T.Group>(); private shotM: T.InstancedMesh; private zoneM: T.InstancedMesh; private npcs: T.Group[] = []; private rings: T.Mesh; private shieldM: T.Mesh; private heroW: World | null = null;
+  /** 떨어지는 운석 · 검은 구멍의 가운데 */ private rocks: T.InstancedMesh; private hole: T.Mesh;
   private hud: CanvasRenderingContext2D; private nums: Num[] = []; private map: HTMLCanvasElement | null = null; private seen: Uint8Array = new Uint8Array(0);
   private corpses: { m: Mob; t: number; x: number; z: number; spin: number }[] = []; private bossDie = -1; private world: World | null = null; private calmT = 0;
   /** 기사 고르기: 기사를 가까이서 비춘다 */ close = false;
@@ -47,6 +48,8 @@ export class View {
     const zd = new T.PlaneGeometry(2, 2); zd.rotateX(-Math.PI / 2); this.zoneM = new T.InstancedMesh(zd, glow({ map: zoneTex(), opacity: 0.6 }), 40); this.zoneM.frustumCulled = false; this.zoneM.setColorAt(0, C.set('#fff')); this.scene.add(this.zoneM);
     const rg = new T.RingGeometry(0.66, 0.71, 48); rg.rotateX(-Math.PI / 2); this.rings = new T.Mesh(rg, glow({ opacity: 0.55 })); this.scene.add(this.rings);
     this.shieldM = new T.Mesh(new T.IcosahedronGeometry(1.15, 5), glow({ color: '#ffd77a', opacity: 0.22 })); this.scene.add(this.shieldM);
+    this.rocks = new T.InstancedMesh(build([{ g: G.rock(), c: '#3a2450', s: 1 }, { g: G.ball(1), c: '#e06cff', p: [0, -0.16, 0], s: 0.82, e: 1 }]), skin(), 6); this.rocks.frustumCulled = false; this.rocks.count = 0; this.scene.add(this.rocks);
+    this.hole = new T.Mesh(G.ball(2), new T.MeshBasicMaterial({ color: '#0c0414' })); this.hole.add(new T.Mesh(G.ball(2), new T.MeshBasicMaterial({ color: '#d65cff', side: T.BackSide }))); this.hole.children[0].scale.setScalar(1.14); this.hole.visible = false; this.scene.add(this.hole);
     this.cam.rotation.x = -Math.PI / 4; if (set.gfx === 'low') this.level = 3; this.resize();
   }
   resize(): void {
@@ -77,7 +80,7 @@ export class View {
     const m = loadBoss(region, () => { if (this.bossM && !this.bossM.rig && this.bossDie < 0 && w.run?.region === region && this.world === w) this.putBoss(w, region); }); if (!w.boss) return;
     if (this.bossM) { this.scene.remove(this.bossM.root); drop(this.bossM.root); } this.bossM = m ?? boss(region); this.scene.add(this.bossM.root);
   }
-  hero(w: World): void { if (this.knight) { this.scene.remove(this.knight.root); this.knight.dispose(); } const m = loadHero(w.elem, () => { if (this.knight && this.knight.elem === w.elem && !(this.knight instanceof Hero3D)) this.hero(w); }); this.knight = m ? new Hero3D(w.elem, m) : new Knight(w.elem); this.scene.add(this.knight.root); (this.rings.material as T.MeshBasicMaterial).color.set(TONE[w.elem][1]); }
+  hero(w: World): void { this.heroW = w; if (this.knight) { this.scene.remove(this.knight.root); this.knight.dispose(); } const m = loadHero(w.elem, w.sex, () => { if (this.heroW === w && !(this.knight instanceof Hero3D)) this.hero(w); }); this.knight = m ? new Hero3D(w.elem, m, w.sex, w.stats.arm) : new Knight(w.elem, w.stats.arm); this.scene.add(this.knight.root); (this.rings.material as T.MeshBasicMaterial).color.set(TONE[w.elem][1]); }
 
   /** 화면 좌표(CSS px) → 바닥 */
   ground(sx: number, sy: number): { x: number; z: number } { const u = VIEW_H / this.H, x = (sx - this.W / 2) * u, y = (this.H / 2 - sy) * u; return { x: this.cx + x, z: this.cz - y / SQ }; }
@@ -87,7 +90,8 @@ export class View {
   on(e: Ev, w: World): void {
     const [a, b, c] = TONE[w.elem], h = w.hero, fx = this.fx;
     switch (e.t) {
-      case 'swing': fx.slash(w.elem, e.x, e.z, e.dir, e.r, e.n, e.full); break;
+      case 'swing': if (e.far) { const x = e.x + Math.sin(e.dir) * 0.9, z = e.z + Math.cos(e.dir) * 0.9; fx.spark(x, 0.9, z, e.n === 3 ? 8 : 4, b, { v: 2.6, up: 1.6, s: 0.16, life: 0.22, g: 2 }); if (e.n === 3) fx.ringAt(x, z, 1.1, c, 0.18); if (e.full) fx.slash(w.elem, e.x, e.z, e.dir, 2.8, 3, true); break; }
+        fx.slash(w.elem, e.x, e.z, e.dir, e.r, e.n, e.full); break;
       case 'hit': {
         fx.spark(e.x, 0.7, e.z, e.kind === 'dot' ? 1 : e.crit ? 5 : 2, e.crit ? c : b, { v: 4, up: 3, s: 0.13, life: 0.3 });
         if (this.nums.length < (e.kind === 'dot' ? 10 : 26)) this.nums.push({ x: e.x + (Math.random() - 0.5) * (w.boss ? 2.4 : 0.7), y: 1.3 + Math.random() * (w.boss ? 1.6 : 0.4), z: e.z, t: 0, s: String(Math.max(1, Math.round(e.dmg))), c: e.crit ? '#ffe14a' : e.kind === 'good' ? '#ffb27a' : e.kind === 'bad' ? '#a9b4c6' : e.kind === 'dot' ? '#ff9a6a' : '#ffffff', size: e.crit ? 21 : e.kind === 'dot' ? 11 : 15, dx: (Math.random() - 0.5) * 1.1 });
@@ -99,6 +103,7 @@ export class View {
       case 'shake': if (set.shake && !calm) this.shake = Math.max(this.shake, e.v); break;
       case 'skill': this.skill(e, w); break;
       case 'revive': fx.column(h.x, h.z, 2.2, 9, '#ffb13a', 1); this.shake = Math.max(this.shake, set.shake && !calm ? 0.4 : 0); break;
+      case 'zap': fx.zap(e.x, e.z, e.tx, e.tz, b, c); break;
       case 'boom': fx.boom(e.elem, e.x, e.z, e.r); break;
       case 'drop': if (e.loot.kind === 'item' && e.loot.g >= 2) fx.column(e.loot.x, e.loot.z, 0.9, 9, lootC(e.loot), 0.7); break;
       case 'pick': if (e.loot.kind !== 'gold') fx.spark(h.x, 1, h.z, 5, e.loot.kind === 'item' ? lootC(e.loot) : '#fff', { v: 1.6, up: 3, s: 0.12 }); break;
@@ -114,7 +119,11 @@ export class View {
     if (s.shape === 'nova' || s.shape === 'guard') {
       fx.discAt(e.x, e.z, e.r, a, 0.4, 0.75); fx.ringAt(e.x, e.z, e.r, c, 0.32); fx.ringAt(e.x, e.z, e.r * 1.12, b, 0.5); fx.spark(e.x, 0.4, e.z, 26, b, { v: e.r * 2.4, up: 5, s: 0.24, life: 0.6 });
       if (e.i === 3) { fx.column(e.x, e.z, 1.8, 9, b, 0.6); for (let i = 0; i < 10; i++) { const q = (i / 10) * 6.283; fx.column(e.x + Math.sin(q) * e.r * 0.62, e.z + Math.cos(q) * e.r * 0.62, 0.7, 4.5, i % 2 ? a : b, 0.45 + (i % 3) * 0.08); } fx.spark(e.x, 1, e.z, 40, a, { v: e.r * 1.8, up: 8, s: 0.3, life: 0.8 }); }
-    } else if (s.shape === 'zone') { fx.ringAt(e.x, e.z, e.r, c, 0.4); fx.column(e.x, e.z, e.r * 0.7, 5, a, 0.5); }
+    } else if (s.shape === 'roll') { fx.discAt(h.x, h.z, 1.5, a, 0.3, 0.6); fx.spark(h.x, 0.6, h.z, 12, b, { v: 5, up: 2, s: 0.18, life: 0.3 }); }
+    else if (s.shape === 'blink') { fx.column(h.x, h.z, 1.1, 4.5, a, 0.45); fx.spark(h.x, 0.8, h.z, 18, b, { v: 2.4, up: 4, s: 0.24, life: 0.5 }); }
+    else if (s.shape === 'meteor') { fx.ringAt(e.x, e.z, e.r, c, 0.5); fx.column(h.x, h.z, 1, 6, a, 0.5); }
+    else if (s.shape === 'jet' && w.elem === 'lightning') { const L = e.r, tx = h.x + dx * L, tz = h.z + dz * L; for (let i = 0; i < 3; i++) fx.zap(h.x, h.z, tx, tz, i ? b : a, c, 0.18 + i * 0.07); for (let i = 0; i < 8; i++) { const q = (i + 0.6) * (L / 8); fx.spark(h.x + dx * q, 0.8, h.z + dz * q, 3, i % 2 ? b : c, { v: 2.6, up: 2.4, s: 0.18, life: 0.4, spread: 0.4 }); fx.discAt(h.x + dx * q, h.z + dz * q, 1.1, a, 0.3, 0.5); } }
+    else if (s.shape === 'zone') { fx.ringAt(e.x, e.z, e.r, c, 0.4); fx.column(e.x, e.z, e.r * 0.7, 5, a, 0.5); }
     else if (s.shape === 'jet') for (let i = 0; i < 9; i++) { const q = (i + 0.5) * (e.r / 9); fx.spark(h.x + dx * q, 0.7, h.z + dz * q, 5, i % 2 ? b : c, { v: 2.4, up: 3, s: 0.24, life: 0.45, spread: 0.5 }); if (i % 2) fx.discAt(h.x + dx * q, h.z + dz * q, 1.5, a, 0.35, 0.6); }
     else if (s.shape === 'shots') fx.slash(w.elem, h.x, h.z, e.dir, 2.4, 1, false);
     else if (s.shape === 'dash') { fx.discAt(h.x, h.z, 1.6, a, 0.35, 0.6); for (let i = 0; i < 6; i++) { const q = (i / 6) * e.r; fx.spark(h.x + dx * q, 0.4, h.z + dz * q, 4, b, { v: 1.6, up: 2.6, s: 0.2, life: 0.5, spread: 0.4 }); } }
@@ -223,11 +232,15 @@ export class View {
     }
   }
   private drawShots(w: World): void {
-    let n = 0; for (const s of w.shots) { if (n >= 80) break; const r = s.mine ? s.r * 1.1 : 0.26; this.shotM.setMatrixAt(n, M.compose(P.set(s.x, 0.7, s.z), Q.setFromEuler(E.set(0, Math.atan2(s.vx, s.vz), this.t * 12)), S.set(r, r * (s.mine ? 0.35 : 1), r * 1.5))); this.shotM.setColorAt(n++, C.set(s.mine ? TONE[w.elem][2] : '#ff5a4a')); if (Math.random() < 0.3 * this.fx.rate) this.fx.spark(s.x, 0.7, s.z, 1, s.mine ? TONE[w.elem][1] : '#ff9a5a', { v: 0.5, up: 0.6, g: 1, s: 0.12, life: 0.3 }); }
+    let n = 0; for (const s of w.shots) { if (n >= 80) break; const r = s.mine ? s.r * 1.1 : 0.26, orb = s.mine && !!s.basic && !s.arrow; this.shotM.setMatrixAt(n, M.compose(P.set(s.x, s.mine ? 0.85 : 0.7, s.z), Q.setFromEuler(E.set(0, Math.atan2(s.vx, s.vz), s.arrow ? 0 : this.t * 12)), s.arrow ? S.set(0.07 + r * 0.12, 0.07 + r * 0.12, 0.62 + r * 0.7) : orb ? S.setScalar(r * (0.75 + Math.sin(this.t * 30 + n) * 0.08)) : S.set(r, r * (s.mine ? 0.35 : 1), r * 1.5))); this.shotM.setColorAt(n++, C.set(s.mine ? TONE[w.elem][2] : '#ff5a4a')); if (Math.random() < (orb ? 0.75 : 0.3) * this.fx.rate) this.fx.spark(s.x, s.mine ? 0.85 : 0.7, s.z, 1, orb && Math.random() < 0.5 ? TONE[w.elem][0] : s.mine ? TONE[w.elem][1] : '#ff9a5a', { v: 0.5, up: 0.6, g: 1, s: 0.12, life: 0.3 }); }
     this.shotM.count = n; this.shotM.instanceMatrix.needsUpdate = true; if (this.shotM.instanceColor) this.shotM.instanceColor.needsUpdate = true;
-    n = 0; const tone = TONE[w.elem];
+    n = 0; const tone = TONE[w.elem]; let rk = 0; this.hole.visible = false;
     for (const z of w.zones) { if (n >= 38) break; const p = 1 + Math.sin(this.t * 14) * 0.04; this.zoneM.setMatrixAt(n, M.compose(P.set(z.x, 0.07, z.z), Q.identity(), S.set(z.r * p, 1, z.r * p))); this.zoneM.setColorAt(n++, C.set(tone[0])); this.zoneM.setMatrixAt(n, M.compose(P.set(z.x, 0.08, z.z), Q.identity(), S.set(z.r * 0.6 * p, 1, z.r * 0.6 * p))); this.zoneM.setColorAt(n++, C.set(tone[1]));
-      if (z.kind === 'skill') { if (z.pull) { const a = this.t * 9; for (let i = 0; i < 3; i++) { const q = a + i * 2.09, rr = z.r * (0.5 + 0.45 * Math.random()); this.fx.spark(z.x + Math.sin(q) * rr, 0.3 + Math.random() * 1.6, z.z + Math.cos(q) * rr, 1, tone[1 + (i & 1)], { v: 1, up: 2, s: 0.2, life: 0.35 }); } } else for (let i = 0; i < 3; i++) this.fx.spark(z.x, 0.2, z.z, 1, tone[i], { v: 0.8, up: 6, g: 5, s: 0.28, life: 0.5, spread: z.r * 0.7 }); } else if (Math.random() < 0.25) this.fx.spark(z.x, 0.1, z.z, 1, tone[1], { v: 0.4, up: 3, g: 2, s: 0.18, spread: z.r * 0.6 }); }
+      if (z.kind === 'meteor') { // 비스듬히 떨어진다
+        const q = Math.min(1, Math.max(0, z.next / 0.6)), s = z.small ? 0.8 : 1.7, y = 0.5 + q * 11, x = z.x + q * 4; if (z.next < 0.7 && rk < 6) { this.rocks.setMatrixAt(rk++, M.compose(P.set(x, y, z.z), Q.setFromEuler(E.set(this.t * 5, this.t * 3, 0)), S.setScalar(s))); this.fx.spark(x, y, z.z, 3, tone[1], { v: 1.4, up: 3, g: -2, s: 0.4, life: 0.35, spread: s * 0.3 }); this.fx.spark(x, y, z.z, 1, tone[0], { v: 1, up: 4, g: -2, s: 0.5, life: 0.5, spread: s * 0.3 }); }
+      } else if (z.kind === 'skill') { if (z.pull && w.elem === 'dark') { this.hole.visible = true; this.hole.position.set(z.x, 0.9, z.z); this.hole.scale.setScalar(1.25 + Math.sin(this.t * 20) * 0.06); }
+        if (w.elem === 'lightning') { if (Math.random() < 0.4) { const q = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * z.r * 0.9, x = z.x + Math.sin(q) * rr, y = z.z + Math.cos(q) * rr; this.fx.column(x, y, 0.22, 7, Math.random() < 0.6 ? tone[1] : tone[0], 0.2); this.fx.spark(x, 0.2, y, 4, tone[2], { v: 3, up: 3, s: 0.16, life: 0.25 }); this.fx.ringAt(x, y, 0.7, tone[1], 0.2); } } else if (z.pull) { const a = this.t * 9; for (let i = 0; i < 3; i++) { const q = a + i * 2.09, rr = z.r * (0.5 + 0.45 * Math.random()); this.fx.spark(z.x + Math.sin(q) * rr, 0.3 + Math.random() * 1.6, z.z + Math.cos(q) * rr, 1, tone[1 + (i & 1)], { v: 1, up: 2, s: 0.2, life: 0.35 }); } } else for (let i = 0; i < 3; i++) this.fx.spark(z.x, 0.2, z.z, 1, tone[i], { v: 0.8, up: 6, g: 5, s: 0.28, life: 0.5, spread: z.r * 0.7 }); } else if (Math.random() < 0.25) this.fx.spark(z.x, 0.1, z.z, 1, tone[1], { v: 0.4, up: 3, g: 2, s: 0.18, spread: z.r * 0.6 }); }
+    this.rocks.count = rk; this.rocks.instanceMatrix.needsUpdate = true;
     this.zoneM.count = n; this.zoneM.instanceMatrix.needsUpdate = true; if (this.zoneM.instanceColor) this.zoneM.instanceColor.needsUpdate = true;
   }
 

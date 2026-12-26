@@ -2,13 +2,30 @@
  * 장비의 종류와 세트. 종류마다 타고난 옵션이 하나씩 있다 (등급 · 무작위 옵션과 따로).
  * 저장된 장비는 번호로 가리키므로(Item.b · u · k) 차례를 바꾸거나 사이에 끼워 넣지 않는다 — 새것은 맨 뒤에.
  */
-import type { OptId, SlotId } from './data.ts';
+import { ELEMS, type Elem, type OptId, type SlotId } from './data.ts';
 
 /** pic: 그림 이름 (ui/gearart.ts) · o: 타고난 옵션 */
-export interface Kind { n: string; pic: string; o: [OptId, number] }
+export interface Kind { n: string; pic: string; o: [OptId, number]; /** 무기만: 쓰는 직업 · 치는 방식 */ who?: Elem; arm?: Arm }
+/** 무기의 치는 방식: 피해 m · 빠르기 spd · 닿는 거리 r 배율, 부채꼴 반각 arc(도), 밀어내기 push 배율.
+ *  멀리 쏘는 무기: 한 번에 쏘는 수 n(세 번째 공격 n3) · 꿰뚫는 수 pierce · 터지는 넓이 boom · 쫓아가기 home */
+export interface Arm { d: string; m: number; spd: number; r: number; arc: number; push?: number; n?: number; n3?: number; pierce?: number; boom?: number; home?: boolean }
 export const KINDS: Record<SlotId, Kind[]> = {
-  weapon: [{ n: '장검', pic: 'sword', o: ['atk', 6] }, { n: '단검', pic: 'dagger', o: ['aspd', 7] }, { n: '도끼', pic: 'axe', o: ['cdmg', 18] }, { n: '망치', pic: 'hammer', o: ['area', 8] }, { n: '지팡이', pic: 'staff', o: ['skill', 12] }],
-  off: [{ n: '방패', pic: 'shield', o: ['dr', 3] }, { n: '마도서', pic: 'book', o: ['skill', 9] }, { n: '수정구', pic: 'orb', o: ['mana', 15] }, { n: '송곳칼', pic: 'spike', o: ['crit', 4] }],
+  // 직업마다 둘 (ELEMS 차례 × 2)
+  weapon: [
+    { n: '장검', pic: 'sword', o: ['atk', 6], who: 'fire', arm: { d: '고르게 벤다', m: 1, spd: 1, r: 1, arc: 70 } },
+    { n: '대검', pic: 'great', o: ['cdmg', 18], who: 'fire', arm: { d: '느리지만 넓고 세게 벤다', m: 1.42, spd: 0.74, r: 1.2, arc: 85 } },
+    { n: '창', pic: 'spear', o: ['skill', 12], who: 'water', arm: { d: '멀리 있는 적까지 찌른다', m: 1.05, spd: 1, r: 1.18, arc: 45 } },
+    { n: '언월도', pic: 'glaive', o: ['area', 8], who: 'water', arm: { d: '넓게 휩쓴다', m: 1.02, spd: 0.94, r: 1, arc: 105 } },
+    { n: '쌍검', pic: 'twin', o: ['atk', 6], who: 'wind', arm: { d: '고르게 벤다', m: 1, spd: 1, r: 1, arc: 70 } },
+    { n: '쌍단검', pic: 'dagger', o: ['crit', 6], who: 'wind', arm: { d: '짧지만 아주 빠르다', m: 0.79, spd: 1.32, r: 0.92, arc: 70 } },
+    { n: '망치', pic: 'hammer', o: ['area', 8], who: 'earth', arm: { d: '맞은 적을 멀리 밀어낸다', m: 1.05, spd: 0.96, r: 1, arc: 75, push: 1.6 } },
+    { n: '도끼', pic: 'axe', o: ['cdmg', 18], who: 'earth', arm: { d: '가볍고 빠르게 찍는다', m: 0.88, spd: 1.18, r: 0.96, arc: 65 } },
+    { n: '활', pic: 'bow', o: ['aspd', 7], who: 'lightning', arm: { d: '빠르게 쏘고, 세 번째는 세 발을 쏜다', m: 1.3, spd: 1.05, r: 1, arc: 0, n: 1, n3: 3, pierce: 2 } },
+    { n: '석궁', pic: 'xbow', o: ['cdmg', 18], who: 'lightning', arm: { d: '느리지만 적을 꿰뚫는다', m: 2.3, spd: 0.7, r: 1.1, arc: 0, n: 1, n3: 1, pierce: 4 } },
+    { n: '지팡이', pic: 'staff', o: ['skill', 12], who: 'dark', arm: { d: '크게 터지는 구슬을 던진다', m: 1.15, spd: 1.05, r: 1, arc: 0, n: 1, n3: 1, pierce: 1, boom: 2 } },
+    { n: '마도서', pic: 'tome', o: ['mana', 15], who: 'dark', arm: { d: '적을 쫓아가는 구슬 셋을 던진다', m: 1.12, spd: 1.08, r: 0.95, arc: 0, n: 3, n3: 5, pierce: 1, home: true } },
+  ],
+  off: [{ n: '방패', pic: 'shield', o: ['dr', 3] }, { n: '기록서', pic: 'book', o: ['skill', 9] }, { n: '수정구', pic: 'orb', o: ['mana', 15] }, { n: '송곳칼', pic: 'spike', o: ['crit', 4] }],
   helm: [{ n: '투구', pic: 'helm', o: ['hp', 6] }, { n: '두건', pic: 'hood', o: ['crit', 4] }, { n: '왕관', pic: 'crown', o: ['cdr', 4] }],
   armor: [{ n: '판금 갑옷', pic: 'plate', o: ['dr', 3] }, { n: '사슬 갑옷', pic: 'mail', o: ['hp', 7] }, { n: '로브', pic: 'robe', o: ['skill', 8] }, { n: '가죽 갑옷', pic: 'leather', o: ['speed', 3] }],
   gloves: [{ n: '건틀릿', pic: 'gauntlet', o: ['atk', 5] }, { n: '가죽 장갑', pic: 'glove', o: ['aspd', 5] }, { n: '마법 장갑', pic: 'mitt', o: ['status', 15] }],
@@ -24,8 +41,8 @@ export const PREFIX: Record<OptId, string> = {
 
 /** 전설의 고유 효과: 칸마다 둘 (Item.u) */
 export const UNIQUE: Record<SlotId, { n: string; d: string }[]> = {
-  weapon: [{ n: '꺼지지 않는 검', d: '첫 번째 스킬이 지나간 자리에 원소가 남아 적을 태운다' }, { n: '폭풍을 부르는 자', d: '세 번째 공격이 원소 칼날 셋을 날린다' }],
-  off: [{ n: '둥근 달의 방패', d: '세 번째 공격이 몸 둘레 전체를 벤다' }, { n: '메아리치는 벽', d: '스킬을 쓰면 체력 8%만큼 보호막이 생긴다' }],
+  weapon: [{ n: '꺼지지 않는 원소', d: '첫 번째 스킬이 지나간 자리에 원소가 남아 적을 태운다' }, { n: '폭풍을 부르는 자', d: '세 번째 공격이 원소 칼날 셋을 날린다' }],
+  off: [{ n: '둥근 달의 방패', d: '세 번째 공격이 몸 둘레 전체를 친다' }, { n: '메아리치는 벽', d: '스킬을 쓰면 체력 8%만큼 보호막이 생긴다' }],
   helm: [{ n: '사냥꾼의 투구', d: '상태 이상에 걸린 적에게 주는 피해 +25%' }, { n: '현자의 관', d: '세 번째 스킬의 재사용 시간 −25%' }],
   armor: [{ n: '마지막 보루', d: '체력이 30% 아래면 받는 피해 −40%' }, { n: '가시 갑옷', d: '맞으면 주변에 가시가 솟는다' }],
   gloves: [{ n: '연쇄의 손길', d: '적을 처치하면 20% 확률로 폭발한다' }, { n: '거인의 손', d: '정예와 보스에게 주는 피해 +20%' }],
@@ -38,7 +55,7 @@ export const UNIQUE: Record<SlotId, { n: string; d: string }[]> = {
 export type UniqId = SlotId | `${SlotId}2`;
 export const uniqId = (s: SlotId, u: number): UniqId => (u ? `${s}2` : s);
 
-/** 세트: 0 … 3 은 지역(REGIONS 순서), 4 심연, 5 악몽 · 지옥 */
+/** 세트: 0 … 3 은 지역(REGIONS 순서), 4 심연, 5 악몽 · 지옥. 무기 조각의 번호는 그 직업의 첫째(0) · 둘째(1) 무기 */
 export interface GearSet { n: string; from: string; piece: Partial<Record<SlotId, [string, number]>>; fx: { n: number; d: string; o?: [OptId, number][] }[] }
 export const SETS: GearSet[] = [
   { n: '타오르는 맹세', from: '불타는 심연', piece: { helm: ['불씨 왕관', 2], armor: ['잿빛 흉갑', 0], gloves: ['화인 장갑', 2], belt: ['용암 띠', 0], boots: ['재를 밟는 장화', 0], neck: ['태양의 눈물', 0] },
@@ -51,7 +68,7 @@ export const SETS: GearSet[] = [
     fx: [{ n: 2, d: '받는 피해 −10%', o: [['dr', 10]] }, { n: 4, d: '세 번째 공격이 충격파를 일으킨다' }, { n: 6, d: '충격파의 피해와 넓이 두 배' }] },
   { n: '심연의 사냥꾼', from: '끝없는 심연', piece: { weapon: ['그림자 송곳니', 1], off: ['밤의 칼집', 3], neck: ['사냥꾼의 표식', 2], ring: ['굶주린 고리', 2] },
     fx: [{ n: 2, d: '정예와 보스에게 주는 피해 +15%' }, { n: 3, d: '재사용 시간 −10%', o: [['cdr', 10]] }, { n: 4, d: '정예를 처치하면 10초 동안 공격력 +40%' }] },
-  { n: '별의 인도', from: '악몽 · 지옥', piece: { weapon: ['별빛 지팡이', 4], off: ['하늘의 기록', 1], gloves: ['은하수 장갑', 2], boots: ['유성 신발', 2] },
+  { n: '별의 인도', from: '악몽 · 지옥', piece: { weapon: ['별빛 인도자', 0], off: ['하늘의 기록', 1], gloves: ['은하수 장갑', 2], boots: ['유성 신발', 2] },
     fx: [{ n: 2, d: '공격력 +12%', o: [['atk', 12]] }, { n: 3, d: '마력 회복 +40%', o: [['mana', 40]] }, { n: 4, d: '스킬을 쓰면 20% 확률로 바로 다시 쓸 수 있다' }] },
 ];
 /** 영웅 장비가 세트일 확률 · 보스가 그 지역 세트를 떨어뜨릴 확률 (%) */
@@ -59,3 +76,8 @@ export const SET_PCT = 50;
 export const SET_BOSS_PCT = 30;
 /** 세트의 색 (등급 색과 겹치지 않게) */
 export const SET_C = '#2fe0c8';
+
+/** 직업의 무기 번호 (v: 첫째 0 · 둘째 1) */
+export const armOf = (e: Elem, v = 0): number => ELEMS.indexOf(e) * 2 + v;
+/** 세트 조각의 종류 번호 (무기는 직업에 맞춘다) */
+export const setKind = (k: number, s: SlotId, e: Elem): number => { const b = SETS[k].piece[s]![1]; return s === 'weapon' ? armOf(e, b) : b; };

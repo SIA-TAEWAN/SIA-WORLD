@@ -12,12 +12,14 @@ This file holds what is specific to this game. The repository-wide rules are in 
 - Ranking: `edungeon_ranking` — deepest 끝없는 심연 floor, then the shorter clear time.
 - An unsent result is kept on the device (`pending` in `src/net/api.ts`) and sent again at the next start; `finish` of the same run id is idempotent.
 
+- **Classes**: six (`ELEMS` = four knights + `lightning` archer + `dark` mage), male or female per class (`look`), two own weapon kinds each (`Kind.who` / `arm` in `gear.ts`). `st.arms` keeps the weapon of the classes not in use. Gems, regions and monsters use the four `CORE` elements only.
+
 ## Folder map
 
 | File | What |
 |---|---|
 | `supabase/functions/_shared/edungeon/data.ts` | All numbers and names: regions, monsters, skills, grades, slots, `DIFFS`, `K` |
-| `…/tree.ts` | Skill tree (21 nodes per knight, same shape for all), stat points, recommended order. Saved by node index: never reorder |
+| `…/tree.ts` | Skill tree (21 nodes per class, same shape for all), stat points, recommended order. Saved by node index: never reorder |
 | `…/gear.ts` | Item kinds, legendary effects, six sets. Saved by index: only append. No level requirement to wear gear (owner's decision) |
 | `…/floor.ts` · `rng.ts` | Floor from a seed · seeded random |
 | `…/rules.ts` | `newState`, `cleanState`, `runAction`, `statsOf` |
@@ -25,6 +27,7 @@ This file holds what is specific to this game. The repository-wide rules are in 
 | `src/sim/bot.ts` · `gait.ts` | Bot for tests, balance and `&auto=1` · foot placement without sliding |
 | `src/gfx/view.ts` | Full-resolution antialiased canvas (pixel ratio ≤ 2, ≤ 1,800 px tall), HUD canvas, quality levels |
 | `src/gfx/stone.ts` | Floor, brick and wall-top textures drawn in code |
+| `src/gfx/hero3d.ts` | Generated class models (`art/knight-<elem>-<m,f>`), clips shared by all twelve bodies (`art/knight-moves.glb`), weapon in hand, cape. `knight.ts` has the weapon shapes and the stand-in while a model loads |
 | `src/gfx/boss3d.ts` | Generated boss models: bones are planted by vertex position at load, poses are shared with the code-made fallback in `models.ts` (`drawBoss` in `view.ts`) |
 | `src/gfx/{knight,models,stage,fx,kit}.ts` | Models built in code, floors, effects, toon material |
 | `src/ui/app.ts` | Title → town → floor choice → fight → result, input, game loop |
@@ -45,7 +48,7 @@ npm run dev        # port 5323 → http://localhost:5323/games/edungeon/?local=1
 node scripts/portraits.mjs   # menu pictures (src/art/pic-*.webp) from the game's own models; needs the dev server; rerun after changing a model
 npm test           # rules, floors, combat, foot sliding, bot clear, model sizes
 npm run build
-node --experimental-strip-types scripts/bot.ts fire 60 1 0      # balance: knight, runs, seed, highest difficulty (0–2), abyss runs
+node --experimental-strip-types scripts/bot.ts fire 60 1 0      # balance (ARM=1 for the second weapon): class, runs, seed, highest difficulty (0–2), abyss runs
 # from the repository root
 node --experimental-strip-types scripts/pg-edungeon.ts <pglite folder>
 ```
@@ -54,4 +57,4 @@ node --experimental-strip-types scripts/pg-edungeon.ts <pglite folder>
 
 ## Local-mode flags (`?local=1`, dev server or localhost only)
 
-`&reset=1` · `&lv=30` · `&gold=` · `&dust=` · `&clear=10` (floors cleared, 40 = all of 보통) · `&gear=0…4` · `&gems=1` · `&knight=water` · `&depth=12` · `&seed=7` · `&go=1.5` (region.floor[.difficulty], only open floors) · `&go=abyss` · `&auto=1` (bot plays) · `&speed=4`. In the console `__ed` holds the running world and view.
+`&reset=1` · `&lv=30` · `&gold=` · `&dust=` · `&clear=10` (floors cleared, 40 = all of 보통) · `&gear=0…4` · `&gems=1` · `&knight=water` · `&sex=f` · `&arm=1` (second weapon) · `&depth=12` · `&seed=7` · `&go=1.5` (region.floor[.difficulty], only open floors) · `&go=abyss` · `&auto=1` (bot plays) · `&speed=4`. In the console `__ed` holds the running world and view.

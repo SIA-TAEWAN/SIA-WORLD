@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { BOUNTIES, DIFFS, ELEMS, GRADES, K, KNIGHTS, OPTS, REGIONS, SLOTS } from '../../../supabase/functions/_shared/edungeon/data.ts';
-import { KINDS, SETS, UNIQUE } from '../../../supabase/functions/_shared/edungeon/gear.ts';
+import { KINDS, SETS, UNIQUE, armOf, setKind } from '../../../supabase/functions/_shared/edungeon/gear.ts';
 import { NODES, TREE } from '../../../supabase/functions/_shared/edungeon/tree.ts';
 import { hasArt } from '../src/ui/gearart.ts';
 import { genFloor, goalOf } from '../../../supabase/functions/_shared/edungeon/floor.ts';
 import { Rng } from '../../../supabase/functions/_shared/edungeon/rng.ts';
-import { cleanState, dayOf, enhanceCost, floorOf, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState } from '../../../supabase/functions/_shared/edungeon/rules.ts';
+import { canWear, cleanState, dayOf, enhanceCost, floorOf, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState } from '../../../supabase/functions/_shared/edungeon/rules.ts';
 
 const T0 = 1_800_000_000_000;
 function game(seed = 1) {
@@ -39,7 +39,7 @@ describe('층 만들기', () => {
 
 describe('표', () => {
   it('등급 확률의 합은 100%', () => expect(GRADES.reduce((a, g) => a + g.pct, 0)).toBeCloseTo(100));
-  it('기사 넷, 기술 넷, 갈래 둘 · 지역 넷', () => { expect(ELEMS.every((e) => KNIGHTS[e].skills.length === 4 && KNIGHTS[e].skills.every((s) => s.br.length === 2))).toBe(true); expect(REGIONS).toHaveLength(4); });
+  it('직업 여섯, 기술 넷, 갈래 둘 · 지역 넷', () => { expect(ELEMS.every((e) => KNIGHTS[e].skills.length === 4 && KNIGHTS[e].skills.every((s) => s.br.length === 2))).toBe(true); expect(ELEMS).toHaveLength(6); expect(REGIONS).toHaveLength(4); });
 });
 
 describe('장비', () => {
@@ -165,7 +165,7 @@ describe('장비의 종류와 세트', () => {
   });
   it('나온 장비의 종류 · 세트가 표 안에 있고, 세트는 그 칸에만 나온다', () => {
     const st = newState(T0, 1), r = new Rng(9), kinds = new Set<string>(); let sets = 0;
-    for (let i = 0; i < 20_000; i++) { const it = rollItem(st, r, 10, { find: 3, sets: [i % SETS.length] }); kinds.add(kindOf(it).pic); expect(itemName(it)).not.toMatch(/undefined/); if (it.k >= 0) { sets++; expect(it.g).toBe(3); expect(pieceOf(it)).toBeTruthy(); expect(it.b).toBe(SETS[it.k].piece[it.s]![1]); } }
+    for (let i = 0; i < 24_000; i++) { st.knight = ELEMS[i % 6]; const it = rollItem(st, r, 10, { find: 3, sets: [i % SETS.length] }); kinds.add(kindOf(it).pic); expect(itemName(it)).not.toMatch(/undefined/); if (it.k >= 0) { sets++; expect(it.g).toBe(3); expect(pieceOf(it)).toBeTruthy(); expect(it.b).toBe(setKind(it.k, it.s, it.s === 'weapon' ? kindOf(it).who! : st.knight)); } }
     expect(kinds.size).toBe(SLOTS.reduce((a, s) => a + KINDS[s.id].length, 0)); expect(sets).toBeGreaterThan(500);
   });
   it('세트 효과는 조각 수대로 켜지고, 같은 조각 둘은 하나로 센다', () => {
@@ -175,6 +175,20 @@ describe('장비의 종류와 세트', () => {
   });
   it('착용 레벨이 없다: 1레벨도 높은 레벨 장비를 낀다', () => { const g = game(), it = rollItem(g.st, new Rng(2), 90, { force: 4 }); it.s = 'weapon'; it.b = 0; g.st.bag = [it]; const a = statsOf(g.st).atk; g.act('equip', it.id); expect(g.st.eq.weapon.id).toBe(it.id); expect(statsOf(g.st).atk).toBeGreaterThan(a * 5); });
   it('종류가 없던 예전 장비도 읽는다', () => { const st = newState(T0, 1); delete st.eq.weapon.b; expect(itemName(st.eq.weapon)).toBe('장검'); expect(statsOf(st).atk).toBeGreaterThan(0); });
+});
+
+describe('직업의 무기와 남녀', () => {
+  it('직업마다 무기가 둘이고, 줍는 무기는 거의 지금 직업 것이다', () => {
+    for (const e of ELEMS) { expect(KINDS.weapon.filter((k) => k.who === e)).toHaveLength(2); expect(KINDS.weapon[armOf(e, 0)].who).toBe(e); expect(KINDS.weapon[armOf(e, 1)].who).toBe(e); }
+    const st = newState(T0, 1), r = new Rng(11); st.knight = st.first = 'dark'; let own = 0, n = 0; for (let i = 0; i < 6000; i++) { const it = rollItem(st, r, 5); if (it.s === 'weapon') { n++; if (kindOf(it).who === 'dark') own++; } } expect(own / n).toBeGreaterThan(0.8);
+  });
+  it('다른 직업의 무기는 못 끼고, 직업을 바꾸면 무기도 제 것으로 바뀌었다가 돌아온다', () => {
+    const g = game(); g.act('knight', 'fire'); const it = rollItem(g.st, new Rng(1), 5, { force: 4 }); it.s = 'weapon'; it.b = armOf('water', 1); it.o = []; it.j = []; g.st.bag = [it]; expect(canWear(g.st, it)).toBe(false); expect(why(() => g.act('equip', it.id))).toBe('other knight');
+    const mine = g.st.eq.weapon.id; g.st.cleared[0][0] = 10; g.act('knight', 'water'); expect(g.st.eq.weapon ? kindOf(g.st.eq.weapon).who : 'water').toBe('water'); g.act('equip', it.id); expect(g.st.eq.weapon.id).toBe(it.id);
+    g.act('knight', 'fire'); expect(g.st.eq.weapon.id).toBe(mine); g.act('knight', 'water'); expect(g.st.eq.weapon.id).toBe(it.id);
+  });
+  it('남녀는 직업마다 기억한다', () => { const g = game(); g.act('knight', 'dark', 'f'); expect(sexOf(g.st)).toBe('f'); g.act('knight', 'dark', 'm'); expect(sexOf(g.st)).toBe('m'); g.act('knight', 'dark'); expect(sexOf(g.st)).toBe('m'); });
+  it('여섯째 직업까지 차례로 열린다', () => { const g = game(); g.act('knight', 'dark'); const rest = ELEMS.filter((e) => e !== 'dark'); g.st.cleared[0] = [10, 10, 10, 10]; for (const e of rest.slice(0, 4)) g.act('knight', e); expect(why(() => g.act('knight', rest[4]))).toBe('locked'); g.st.cleared[1][0] = 10; g.act('knight', rest[4]); expect(g.st.knight).toBe(rest[4]); });
 });
 
 describe('하루', () => {

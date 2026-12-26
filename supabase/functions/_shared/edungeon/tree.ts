@@ -1,13 +1,13 @@
 /**
- * 스킬 트리와 능력치. 기사마다 노드 21개, 자리와 잇는 선은 네 기사가 같고 이름 · 효과만 다르다.
+ * 스킬 트리와 능력치. 직업마다 노드 21개, 자리와 잇는 선은 모두 같고 이름 · 효과만 다르다.
  *   가운데 줄 = 기본 공격 → 스킬 1 → 2 → 3 → 숙련, 그 양옆 = 스킬마다 둘 중 하나만 고르는 강화,
  *   맨 왼쪽(공격) · 맨 오른쪽(생존) = 늘 켜져 있는 힘 셋과 맨 아래 비기 (비기도 둘 중 하나만)
  * 저장은 노드 차례대로 찍은 점수 (EdState.tree). 노드의 차례를 바꾸면 저장된 트리가 어긋난다.
  */
-import { ELEM_NAME, KNIGHTS, OPTS, type Elem, type OptId } from './data.ts';
+import { ELEMS, ELEM_NAME, KNIGHTS, OPTS, type Elem, type OptId } from './data.ts';
 
 /** 비기: 전투(sim/world.ts)에서 켜지는 효과 */
-export type KeyId = 'ash' | 'phoenix' | 'freeze' | 'spring' | 'blades' | 'gust' | 'shatter' | 'thorns';
+export type KeyId = 'ash' | 'phoenix' | 'freeze' | 'spring' | 'blades' | 'gust' | 'shatter' | 'thorns' | 'overload' | 'static' | 'echo' | 'drain';
 export interface Node {
   n: string; d: string; x: number; y: number; /** 필요한 레벨 */ lv: number; max: number;
   kind: 'skill' | 'mod' | 'passive' | 'key';
@@ -27,6 +27,10 @@ const PAS: Record<Elem, { l: [Pas, Pas, Pas]; r: [Pas, Pas, Pas]; k: [string, st
     k: [['바람의 칼날', '세 번째 공격이 바람 칼날 셋을 날린다', 'blades'], ['질풍', '스킬을 쓰면 4초 동안 공격 속도 +30%', 'gust']] },
   earth: { l: [['묵직함', 'atk', 2], ['넓은 울림', 'area', 3], ['땅의 힘', 'skill', 3]], r: [['바위 몸', 'hp', 4], ['단단한 피부', 'dr', 1.5], ['대지의 숨', 'mana', 6]],
     k: [['지각 변동', '기절하거나 지친 적에게 주는 피해 +40%', 'shatter'], ['가시 바위', '맞으면 주변에 바위 가시가 솟는다', 'thorns']] },
+  lightning: { l: [['날 선 눈', 'crit', 1], ['빠른 손', 'aspd', 2], ['번개의 급소', 'cdmg', 6]], r: [['가벼운 걸음', 'speed', 1], ['흐르는 전기', 'mana', 6], ['번개 갑주', 'dr', 1.5]],
+    k: [['과부하', '감전된 적에게서 튀는 번개가 둘로 늘고 피해가 두 배', 'overload'], ['정전기', '3초마다 가까이 온 적을 밀어내며 기절시킨다', 'static']] },
+  dark: { l: [['어둠의 힘', 'skill', 3], ['번지는 어둠', 'area', 3], ['잔혹한 저주', 'cdmg', 5]], r: [['검은 피', 'hp', 4], ['마르지 않는 어둠', 'mana', 6], ['그림자 장막', 'dr', 1.5]],
+    k: [['운석의 메아리', '운석이 떨어진 곁에 작은 운석 둘이 더 떨어진다', 'echo'], ['영혼 흡수', '저주에 걸린 적을 처치하면 체력 2% 회복', 'drain']] },
 };
 export const NODE = { basic: 0, s1: 3, s2: 8, s3: 13, mastery: 18 } as const;
 /** 스킬 번호 → 노드 */
@@ -48,12 +52,12 @@ function build(e: Elem): Node[] {
   key(0, 11, 20); mod(3, 0, 4, 18); add(2, 4, 18, 10, 'passive', { n: `${ELEM_NAME[e]}의 숙련`, d: OPTS.skill.n, o: ['skill', 2], need: [13, 5] }); mod(3, 1, 4, 18); key(1, 15, 16);
   return out;
 }
-export const TREE: Record<Elem, Node[]> = { fire: build('fire'), water: build('water'), wind: build('wind'), earth: build('earth') };
+export const TREE = Object.fromEntries(ELEMS.map((e) => [e, build(e)])) as Record<Elem, Node[]>;
 export const NODES = TREE.fire.length;
 /** 추천대로 찍는 차례: [노드, 등급]. 갈래는 MOD(스킬 번호)로 적고 기사마다 PICK 이 고른다 */
-const PICK: Record<Elem, number[]> = { fire: [1, 1, 1, 0], water: [1, 0, 1, 0], wind: [1, 0, 0, 1], earth: [1, 1, 0, 0] };
+const PICK: Record<Elem, number[]> = { fire: [1, 1, 1, 0], water: [1, 0, 1, 0], wind: [1, 0, 0, 1], earth: [1, 1, 0, 0], lightning: [1, 0, 1, 0], dark: [1, 0, 0, 1] };
 /** 기사마다 어울리는 비기: 0 공격 · 1 생존 */
-const KEY_PICK: Record<Elem, number> = { fire: 0, water: 1, wind: 1, earth: 0 };
+const KEY_PICK: Record<Elem, number> = { fire: 0, water: 1, wind: 1, earth: 0, lightning: 0, dark: 1 };
 export function planOf(e: Elem): [number, number][] {
   const m = (i: number): [number, number] => [MOD_NODE[i][PICK[e][i]], 1], [a, b] = KEY_PICK[e] ? [[5, 10, 15, 20], [1, 6, 11]] : [[1, 6, 11, 16], [5, 10, 15]];
   return [[3, 2], [8, 1], [3, 3], [8, 2], [13, 1], [3, 5], m(1), [0, 5], m(0), [a[0], 3], [8, 5], m(2), [a[1], 3], [13, 5], m(3), [a[2], 5], [a[3], 1], [b[0], 3], [3, 10], [8, 10], [13, 10], [0, 10],
@@ -67,4 +71,4 @@ export const STATS: { n: string; v: [OptId, number][] }[] = [
   { n: '힘', v: [['atk', 0.5]] }, { n: '체력', v: [['hp', 0.6], ['dr', 0.05]] }, { n: '민첩', v: [['crit', 0.15], ['speed', 0.05]] }, { n: '지혜', v: [['skill', 0.6], ['mana', 0.5]] },
 ];
 /** 추천 비율 [힘, 체력, 민첩, 지혜] */
-export const STAT_PLAN: Record<Elem, number[]> = { fire: [3, 2, 1, 2], water: [2, 3, 1, 2], wind: [3, 2, 2, 1], earth: [3, 3, 0, 2] };
+export const STAT_PLAN: Record<Elem, number[]> = { fire: [3, 2, 1, 2], water: [2, 3, 1, 2], wind: [3, 2, 2, 1], earth: [3, 3, 0, 2], lightning: [3, 2, 2, 1], dark: [2, 3, 0, 3] };

@@ -6,10 +6,10 @@
  * 장비 · 골드 · 강화 · 기술은 모두 여기서만 바뀐다.
  */
 import {
-  BASE, BOUNTIES, DIFFS, ELEMS, ELITE, GEM_MAX, GEM_OPT, GRADES, K, KNIGHTS, MOB, OPTS, OPT_IDS, REGIONS, SLOTS, WEAR,
-  abyssLevel, curve, gemValue, monsterLevel, rankMul, type Elem, type OptId, type SlotId,
+  BASE, BOUNTIES, CORE, DIFFS, ELEMS, ELITE, GEM_MAX, GEM_OPT, GRADES, K, KNIGHTS, MOB, OPTS, OPT_IDS, REGIONS, SLOTS, WEAR,
+  abyssLevel, curve, gemValue, monsterLevel, rankMul, type Core, type Elem, type Sex, type OptId, type SlotId,
 } from './data.ts';
-import { KINDS, PREFIX, SETS, SET_BOSS_PCT, SET_PCT, UNIQUE, uniqId, type UniqId } from './gear.ts';
+import { KINDS, PREFIX, SETS, SET_BOSS_PCT, SET_PCT, UNIQUE, armOf, setKind, uniqId, type UniqId } from './gear.ts';
 import { MOD_NODE, NODES, SKILL_NODE, STATS, STAT_PER_LV, STAT_PLAN, TREE, planOf, type KeyId } from './tree.ts';
 import { genFloor, goalOf, type Floor } from './floor.ts';
 import { Rng } from './rng.ts';
@@ -31,8 +31,10 @@ export type Mode = 'story' | 'abyss';
 export interface Run { id: string; mode: Mode; region: number; floor: number; diff: number; lv: number; seed: number; at: number; drops: Record<string, Item>; gems: Record<string, string> }
 export interface Reward { id: string; won: boolean; xp: number; gold: number; items: Item[]; melted: number; dust: number; gems: string[]; lvFrom: number; lvTo: number; first: boolean; unlocked: string[]; record: boolean; coin?: boolean }
 export interface EdState {
-  /** 처음 고른 기사 (아직 안 골랐으면 null). 나머지는 지역 보스를 깰 때마다 ELEMS 차례로 열린다 */ first: Elem | null;
+  /** 처음 고른 직업 (아직 안 골랐으면 null). 나머지는 보스를 깰 때마다 ELEMS 차례로 열린다 (knightNeed) */ first: Elem | null;
   v: number; knight: Elem; lv: number; xp: number; gold: number; dust: number; nid: number; pity: number;
+  /** 직업마다 고른 모습 (없으면 처음 직업과 같은 쪽) */ look: Partial<Record<Elem, Sex>>;
+  /** 쉬는 직업의 무기: 무기는 직업마다 따로 낀다. 열쇠가 없으면 아직 써 본 적 없는 직업 */ arms: Partial<Record<Elem, Item | null>>;
   bag: Item[]; stash: Item[]; eq: Record<string, Item>; gems: Record<string, number>;
   /** 기사마다 스킬 트리에 찍은 점수 (tree.ts 노드 차례) */
   tree: Record<Elem, number[]>;
@@ -51,12 +53,12 @@ const zeros = () => REGIONS.map(() => 0);
 const perKnight = (n: number) => Object.fromEntries(ELEMS.map((e) => [e, Array<number>(n).fill(0)])) as Record<Elem, number[]>;
 export function newState(now: number, seed: number): EdState {
   const st: EdState = {
-    first: null, v: EDUNGEON_STATE, knight: 'fire', lv: 1, xp: 0, gold: 100, dust: 0, nid: 1, pity: 0, bag: [], stash: [], eq: {}, gems: {},
+    first: null, v: EDUNGEON_STATE, knight: 'fire', lv: 1, xp: 0, gold: 100, dust: 0, nid: 1, pity: 0, look: {}, arms: {}, bag: [], stash: [], eq: {}, gems: {},
     tree: perKnight(NODES), stat: perKnight(STATS.length),
     cleared: DIFFS.map(zeros), abyss: { best: 0, ms: 0 }, shop: { day: 0, items: [] }, bounty: { day: 0, ids: [], n: [], got: [] },
     run: null, last: null, tot: { kills: 0, elites: 0, bosses: 0, floors: 0 },
   };
-  st.eq.weapon = { id: st.nid++, s: 'weapon', g: 0, l: 1, o: [], e: 0, j: [], k: -1 };
+  st.eq.weapon = { id: st.nid++, s: 'weapon', g: 0, l: 1, o: [], e: 0, j: [], k: -1, b: 0 };
   st.eq.armor = { id: st.nid++, s: 'armor', g: 0, l: 1, o: [], e: 0, j: [], k: -1 };
   daily(st, now, new Rng(seed));
   return st;
@@ -69,6 +71,9 @@ export function cleanState(raw: unknown, now: number): EdState {
   const out = { ...base, ...s, tot: { ...base.tot, ...s.tot }, abyss: { ...base.abyss, ...s.abyss } } as EdState;
   // 트리 · 능력치가 생기기 전이거나 노드 수가 달라졌으면 점수를 모두 돌려준다
   for (const [k, n] of [['tree', NODES], ['stat', STATS.length]] as const) { out[k] = perKnight(n); for (const e of ELEMS) if (s[k]?.[e]?.length === n) out[k][e] = s[k]![e]; }
+  // 직업 무기가 생기기 전의 무기는 지금 직업의 첫째 무기로
+  for (const it of [...out.bag, ...out.stash, ...Object.values(out.eq)]) if (it.s === 'weapon') it.b ??= armOf(out.knight);
+  if (out.eq.weapon && !canWear(out, out.eq.weapon)) out.eq.weapon.b = armOf(out.knight);
   delete (out as { sk?: unknown }).sk;
   // 고르는 화면이 생기기 전의 저장: 한 층이라도 깼으면 불 기사로 시작한 것
   if (s.first === undefined && s.cleared?.[0]?.some((x) => x > 0)) out.first = 'fire';
@@ -149,7 +154,10 @@ export function rollItem(st: EdState, r: Rng, lv: number, o: { min?: number; fin
   let s = SLOTS[r.int(SLOTS.length)].id, k = -1;
   // 세트는 영웅 등급에서만. 칸은 그 세트에 있는 것으로 다시 고른다
   if (o.set || (g === 3 && r.chance(SET_PCT))) { const from = o.sets ?? [0, 1, 2, 3]; k = from[r.int(from.length)]; const in_ = Object.keys(SETS[k].piece) as SlotId[]; s = in_[r.int(in_.length)]; }
-  const b = k >= 0 ? SETS[k].piece[s]![1] : r.int(KINDS[s].length);
+  // 무기는 지금 직업 것. 직업이 여럿 열렸으면 가끔 다른 직업 것도
+  let who = st.knight;
+  if (s === 'weapon') { const l = ELEMS.filter((e) => st.first && knightOpen(st, e)); if (l.length > 1 && r.chance(15)) who = l[r.int(l.length)]; }
+  const b = k >= 0 ? setKind(k, s, who) : s === 'weapon' ? armOf(who, r.int(2)) : r.int(KINDS[s].length);
   const pool = [...OPT_IDS], opts: [OptId, number][] = [];
   // 전설은 넷 가운데 하나가 칸마다 정해진 고유 효과라 숫자 옵션은 셋
   for (let i = g === 4 ? 3 : GRADES[g].opts; i > 0; i--) {
@@ -158,6 +166,9 @@ export function rollItem(st: EdState, r: Rng, lv: number, o: { min?: number; fin
   }
   return { id: st.nid++, s, g, l: Math.max(1, Math.min(lv, 100)), o: opts, e: 0, j: Array(GRADES[g].sockets).fill(''), k, b, ...(g === 4 ? { u: r.int(2) } : {}) };
 }
+/** 무기는 자기 직업 것만 */
+export const canWear = (st: EdState, it: Item): boolean => it.s !== 'weapon' || kindOf(it).who === st.knight;
+export const sexOf = (st: EdState, k: Elem = st.knight): Sex => st.look[k] ?? st.look[st.first ?? k] ?? 'm';
 export const kindOf = (it: Item) => KINDS[it.s][it.b ?? 0] ?? KINDS[it.s][0];
 /** 예전 저장의 세트 번호가 이 칸에 없는 조각을 가리키면 세트가 아니다 */
 export const pieceOf = (it: Item): string => SETS[it.k]?.piece[it.s]?.[0] ?? '';
@@ -166,7 +177,7 @@ export const itemName = (it: Item): string => pieceOf(it) || (it.g === 4 ? UNIQU
 // ── 기사 능력치 ──
 export interface Stats {
   atk: number; hp: number; crit: number; cdmg: number; speed: number; aspd: number; status: number; cdr: number; skill: number; mana: number; gold: number; dr: number; /** 스킬 범위 +% */ area: number;
-  uniq: Partial<Record<UniqId, true>>; /** 세트마다 끼운 조각 수 */ sets: number[]; /** 찍은 비기 */ key: KeyId | null; power: number;
+  uniq: Partial<Record<UniqId, true>>; /** 세트마다 끼운 조각 수 */ sets: number[]; /** 든 무기 (KINDS.weapon 번호) */ arm: number; /** 찍은 비기 */ key: KeyId | null; power: number;
 }
 /** eq 를 넘기면 그 장비로 (비교 창) */
 export function statsOf(st: EdState, eq: Record<string, Item> = st.eq): Stats {
@@ -178,7 +189,7 @@ export function statsOf(st: EdState, eq: Record<string, Item> = st.eq): Stats {
     if (!it) continue;
     const m = itemMain(it), [o, v] = kindOf(it).o; atk += m.atk; hp += m.hp; b[o] += v;
     for (const [o, v] of it.o) b[o] += v;
-    for (const j of it.j) if (j) { const e = j.slice(0, -1) as Elem; b[GEM_OPT[e]] += gemValue(e, Number(j.slice(-1))); }
+    for (const j of it.j) if (j) { const e = j.slice(0, -1) as Core; b[GEM_OPT[e]] += gemValue(e, Number(j.slice(-1))); }
     if (it.g === 4) uniq[uniqId(it.s, it.u ?? 0)] = true;
     if (pieceOf(it)) on[it.k].add(it.s); // 같은 조각 둘(반지)은 하나로 센다
   }
@@ -191,12 +202,13 @@ export function statsOf(st: EdState, eq: Record<string, Item> = st.eq): Stats {
   const p = Object.fromEntries(OPT_IDS.map((i) => [i, 0])) as Record<OptId, number>;
   STATS.forEach((x, i) => { for (const [o, v] of x.v) p[o] += v * st.stat[st.knight][i]; });
   for (const o of OPT_IDS) if (o !== 'atk' && o !== 'hp') b[o] = Math.round((b[o] + p[o]) * 10) / 10;
+  const arm = eq.weapon && canWear(st, eq.weapon) ? (eq.weapon.b ?? 0) : armOf(st.knight), A = KINDS.weapon[arm].arm!;
   const s = {
     atk: atk * kn.atk * (1 + b.atk / 100) * (1 + p.atk / 100), hp: Math.round(hp * kn.hp * (1 + b.hp / 100) * (1 + p.hp / 100)),
-    crit: Math.min(75, 5 + b.crit), cdmg: 50 + b.cdmg, speed: kn.speed * (1 + Math.min(35, b.speed) / 100), aspd: kn.aspd * (1 + Math.min(60, b.aspd) / 100),
-    status: b.status, cdr: Math.min(45, b.cdr), skill: b.skill, mana: b.mana, gold: b.gold, dr: Math.min(60, b.dr), area: Math.min(60, b.area), uniq, sets, key,
+    crit: Math.min(75, 5 + b.crit), cdmg: 50 + b.cdmg, speed: kn.speed * (1 + Math.min(35, b.speed) / 100), aspd: kn.aspd * A.spd * (1 + Math.min(60, b.aspd) / 100),
+    status: b.status, cdr: Math.min(45, b.cdr), skill: b.skill, mana: b.mana, gold: b.gold, dr: Math.min(60, b.dr), area: Math.min(60, b.area), uniq, sets, arm, key,
   };
-  const dps = s.atk * (1 + (s.crit / 100) * (s.cdmg / 100)) * s.aspd * (1 + s.skill / 200 + s.cdr / 150 + s.area / 300 + s.mana / 600 + s.status / 800);
+  const dps = s.atk * (1 + (s.crit / 100) * (s.cdmg / 100)) * s.aspd * A.m * (1 + s.skill / 200 + s.cdr / 150 + s.area / 300 + s.mana / 600 + s.status / 800);
   return { ...s, power: Math.round((dps * 6 + (s.hp / (1 - s.dr / 100)) * 0.5) * (1 + 0.1 * Object.keys(uniq).length + 0.08 * fx)) };
 }
 /** 기술의 지금 값 (등급 · 갈래 · 스킬 범위까지). rank 를 주면 그 등급으로 (다음 등급 보기) */
@@ -229,9 +241,11 @@ const lastFloor = (st: EdState): { region: number; diff: number; floor: number }
 export const regionOpen = (st: EdState, region: number, diff: number): boolean =>
   !!REGIONS[region] && !!DIFFS[diff] && (region === 0 || st.cleared[diff][region - 1] >= K.floors) && (diff === 0 || st.cleared[diff - 1][region] >= K.floors);
 export const abyssOpen = (st: EdState): boolean => st.cleared[0][0] >= K.floors;
-/** 기사가 열리는 차례: 처음 고른 기사, 그다음 나머지 */
+/** 직업이 열리는 차례: 처음 고른 직업, 그다음 나머지 */
 export const knightOrder = (st: EdState): Elem[] => { const f = st.first ?? 'fire'; return [f, ...ELEMS.filter((e) => e !== f)]; };
-export const knightOpen = (st: EdState, k: Elem): boolean => { const i = knightOrder(st).indexOf(k); return !st.first || i === 0 || st.cleared[0][i - 1] >= K.floors; };
+/** i 번째 직업을 여는 보스 [난이도, 지역]: 보통 네 지역, 그다음은 악몽 첫 지역 */
+export const knightNeed = (i: number): [number, number] => (i <= REGIONS.length ? [0, i - 1] : [1, i - 1 - REGIONS.length]);
+export const knightOpen = (st: EdState, k: Elem): boolean => { const i = knightOrder(st).indexOf(k), [d, g] = knightNeed(i); return !st.first || i === 0 || st.cleared[d][g] >= K.floors; };
 export const floorOf = (run: Run): Floor => genFloor(run.seed, run.mode === 'abyss' ? 10 : run.floor, run.mode === 'story' && run.floor === K.floors);
 const mobGold = (lv: number): number => Math.round(BASE.gold * (1 + 0.15 * (lv - 1)));
 
@@ -292,6 +306,7 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
       if (f.at !== 'bag') deny('no item');
       let key = f.it.s as string;
       if (f.it.s === 'ring') key = args[1] === 'ring1' || args[1] === 'ring2' ? (args[1] as string) : !st.eq.ring1 ? 'ring1' : 'ring2';
+      if (!canWear(st, f.it)) deny('other knight');
       const old = st.eq[key];
       st.bag.splice(f.i, 1); st.eq[key] = f.it;
       if (old) st.bag.push(old);
@@ -361,7 +376,18 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
       break;
     }
     case 'statReset': pay(resetGold(st)); st.stat[st.knight].fill(0); break;
-    case 'knight': { const k = elem(args[0]); if (!knightOpen(st, k)) deny('locked'); st.first ??= k; st.knight = k; break; }
+    case 'knight': { const k = elem(args[0]); if (!knightOpen(st, k)) deny('locked');
+      if (args[1] === 'm' || args[1] === 'f') st.look[k] = args[1];
+      if (!st.first) { // 처음 고르기: 첫 무기와 오늘의 상점을 그 직업에 맞춘다
+        st.first = st.knight = k; if (st.eq.weapon) st.eq.weapon.b = armOf(k);
+        st.shop.day = 0; daily(st, cx.now, r);
+      } else if (k !== st.knight) { // 무기는 직업마다 따로. 처음 쓰는 직업에게는 제 레벨의 무기를 준다
+        st.arms[st.knight] = st.eq.weapon ?? null; delete st.eq.weapon; st.knight = k;
+        const it = k in st.arms ? st.arms[k] : { ...rollItem(st, r, st.lv, { force: 1 }), s: 'weapon' as const, b: armOf(k) };
+        if (it) st.eq.weapon = it; st.arms[k] = null;
+      }
+      break;
+    }
     case 'stash': { // 보관함으로(true) · 가방으로(false)
       const [a, b, cap, full] = args[1] ? [st.bag, st.stash, K.stash, 'stash full'] as const : [st.stash, st.bag, K.bag, 'bag full'] as const;
       const i = a.findIndex((x) => x.id === args[0]);
@@ -383,7 +409,7 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
       if (b.got[i]) deny('claimed');
       if (b.n[i] < BOUNTIES[b.ids[i]].goal) deny('not yet');
       b.got[i] = 1;
-      const w = bountyReward(st), gem = ELEMS[r.int(4)] + (1 + Math.min(2, Math.floor(st.lv / 35)));
+      const w = bountyReward(st), gem = CORE[r.int(4)] + (1 + Math.min(2, Math.floor(st.lv / 35)));
       st.gold += w.gold; st.dust += w.dust; st.gems[gem] = (st.gems[gem] ?? 0) + 1;
       res.out = { ...w, gem };
       break;
@@ -422,7 +448,7 @@ function start(st: EdState, args: unknown[], cx: Ctx, r: Rng): RunOp {
     run.drops[i] = rollItem(st, r, lv, { find, sets, min: first ? 2 : boss ? 1 : 0, force: pity ? 4 : undefined, set: boss && !pity && r.chance(SET_BOSS_PCT) });
   });
   f.mobs.forEach((m, i) => {
-    if (m.role === 'boss' || (m.trait && r.chance(20))) run.gems[i] = ELEMS[r.chance(50) ? region : r.int(4)] + (1 + Math.min(2, Math.floor(lv / 35)));
+    if (m.role === 'boss' || (m.trait && r.chance(20))) run.gems[i] = CORE[r.chance(50) ? region : r.int(4)] + (1 + Math.min(2, Math.floor(lv / 35)));
   });
   st.run = run; st.last = st.last ? { ...st.last, items: [] } : null;
   return { op: 'start', id: run.id };
@@ -477,7 +503,8 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
       if (run.floor > c[run.region]) {
         c[run.region] = run.floor; rw.first = true;
         if (run.floor === K.floors) {
-          if (run.diff === 0 && REGIONS[run.region + 1]) rw.unlocked.push(REGIONS[run.region + 1].name, KNIGHTS[knightOrder(st)[run.region + 1]].name);
+          if (run.diff === 0 && REGIONS[run.region + 1]) rw.unlocked.push(REGIONS[run.region + 1].name);
+          knightOrder(st).forEach((e, i) => { const [d, g] = knightNeed(i); if (i && d === run.diff && g === run.region) rw.unlocked.push(KNIGHTS[e].name); });
           if (run.diff === 0 && run.region === 0) rw.unlocked.push('끝없는 심연');
           if (DIFFS[run.diff + 1] && regionOpen(st, run.region, run.diff + 1)) rw.unlocked.push(`${REGIONS[run.region].name} ${DIFFS[run.diff + 1].name}`);
         }

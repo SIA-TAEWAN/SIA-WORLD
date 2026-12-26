@@ -2,8 +2,9 @@
  * 전투 한 판 (그리기 · 소리와 떨어진 순수 계산). 화면(gfx/)은 여기 값을 그리고 events 를 연출로 바꾼다.
  * scripts/bot.ts 와 tests/ 는 화면 없이 이것만 돌린다. 1/60초씩 step() 한다.
  */
-import { BASE, DIFFS, ELITE, K, KNIGHTS, MOB, REGIONS, curve, elemMul, mobAtkRamp, mobHpRamp, type BossMove, type Elem, type Role } from '../../../../supabase/functions/_shared/edungeon/data.ts';
-import { floorOf, skillNow, statsOf, type EdState, type Run, type SkillNow, type Stats } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { BASE, DIFFS, ELITE, K, KNIGHTS, MOB, REGIONS, curve, elemMul, mobAtkRamp, mobHpRamp, type BossMove, type Elem, type Role, type Sex } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { KINDS, type Arm } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
+import { floorOf, sexOf, skillNow, statsOf, type EdState, type Run, type SkillNow, type Stats } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { goalOf, type Floor } from '../../../../supabase/functions/_shared/edungeon/floor.ts';
 
 export const DT = 1 / 60;
@@ -15,11 +16,12 @@ export interface Input {
   aim: { x: number; z: number } | null;
 }
 export type Ev =
-  | { t: 'swing'; n: number; x: number; z: number; dir: number; r: number; full: boolean }
+  | { t: 'swing'; n: number; x: number; z: number; dir: number; r: number; full: boolean; /** 멀리 쏘는 공격 */ far?: boolean }
   | { t: 'hit'; x: number; z: number; dmg: number; crit: boolean; kind: 'good' | 'bad' | 'plain' | 'dot' }
   | { t: 'kill'; x: number; z: number; mob: Mob }
   | { t: 'hurt'; dmg: number } | { t: 'heal'; v: number } | { t: 'shake'; v: number }
   | { t: 'skill'; i: number; x: number; z: number; dir: number; r: number }
+  | { t: 'zap'; x: number; z: number; tx: number; tz: number }
   | { t: 'boom'; x: number; z: number; r: number; elem: Elem }
   | { t: 'drop'; loot: Loot } | { t: 'pick'; loot: Loot } | { t: 'potion' } | { t: 'step' }
   | { t: 'boss' } | { t: 'phase' } | { t: 'aggro' } | { t: 'shoot'; x: number; z: number } | { t: 'nomana' } | { t: 'locked' } | { t: 'revive' } | { t: 'end'; won: boolean };
@@ -30,31 +32,31 @@ export interface Mob {
   /** 원소 상태가 남은 시간 · 다음 지속 피해까지 */ stat: number; tick: number; dead: boolean; pulse: number; room: number; summoned: boolean; cd: number;
   /** 보스: 지금 하는 큰 공격과 그 준비 시간 (몸짓을 고르는 데 쓴다) */ mv?: BossMove | null; mvLen?: number;
 }
-export interface Shot { x: number; z: number; vx: number; vz: number; r: number; life: number; dmg: number; mine: boolean; hit: Set<number> | null }
-export interface Zone { x: number; z: number; r: number; t: number; every: number; next: number; dmg: number; pull: boolean; follow: boolean; kind: 'skill' | 'trail' }
+export interface Shot { x: number; z: number; vx: number; vz: number; r: number; life: number; dmg: number; mine: boolean; hit: Set<number> | null;
+  /** 기본 공격(마력을 채운다) · 남은 꿰뚫기 · 터지는 넓이 · 적을 쫓아간다 · 화살 모양 */ basic?: boolean; pierce?: number; boom?: number; home?: boolean; arrow?: boolean }
+export interface Zone { x: number; z: number; r: number; t: number; every: number; next: number; dmg: number; pull: boolean; follow: boolean; kind: 'skill' | 'trail' | 'meteor'; /** 운석의 메아리 */ small?: boolean }
 /** 바닥의 빨간 예고 */
 export interface Tell { shape: 'circle' | 'beam' | 'ring' | 'cone'; x: number; z: number; r: number; dir: number; w: number; t: number; max: number; dmg: number; hurtMobs: boolean; from: number }
 export interface Loot { x: number; z: number; kind: 'gold' | 'item' | 'orb' | 'gem'; mob: number; g: number; v: number; t: number; gone: boolean; want: boolean; /** 세트 조각 */ set?: boolean; /** 손가락으로 골랐다: 멀리서도 끌려온다 */ tap?: boolean }
 export interface Hero {
   x: number; z: number; dir: number; hp: number; mp: number; vx: number; vz: number; walk: number; moving: boolean;
   /** 0 쉼 · 1~3 몇 타째 */ combo: number; atkT: number; atkLen: number; struck: boolean; chain: number; queued: boolean;
-  cds: number[]; cast: number; castI: number; dash: { t: number; vx: number; vz: number; hit: Set<number>; sk: SkillNow; n: number } | null;
+  cds: number[]; cast: number; castI: number; dash: { t: number; vx: number; vz: number; hit: Set<number>; sk: SkillNow; n: number; /** 구르기: 부딪쳐도 때리지 않는다 */ soft?: boolean } | null;
   shield: number; shieldT: number; hurtT: number; rage: number; haste: number; dead: boolean;
-  /** 남은 시간: 질풍(공격 속도) · 사냥꾼 세트(공격력) · 가시가 다시 솟을 때까지 */ gust: number; hunt: number; thornCd: number; /** 불사조로 일어날 수 있다 */ egg: boolean;
+  /** 남은 시간: 질풍(공격 속도) · 사냥꾼 세트(공격력) · 가시가 다시 솟을 때까지 */ gust: number; hunt: number; thornCd: number; /** 정전기가 다시 터질 때까지 */ volt: number; /** 불사조로 일어날 수 있다 */ egg: boolean;
 }
 
 /** 공격 판정이 나는 때 (누른 뒤 0.1초 안) · 한 번 휘두르는 시간 */
 export const STRIKE = 0.07;
 const SWING = [0.3, 0.3, 0.44];
 const COMBO_M = [1, 1.1, 1.6];
-const ARC = Math.cos((70 * Math.PI) / 180);
 const hyp = Math.hypot;
 
 /** 화면 없이도 쓰는 던전 (마을은 몬스터 없는 층) */
 export interface Setup { st: EdState; run: Run | null; town?: Floor; rnd?: () => number; /** 이 등급부터 저절로 줍는다 */ autoPick?: number }
 
 export class World {
-  readonly floor: Floor; readonly run: Run | null; readonly stats: Stats; readonly skills: SkillNow[]; readonly elem: Elem; readonly foe: Elem;
+  readonly floor: Floor; readonly run: Run | null; readonly stats: Stats; readonly skills: SkillNow[]; readonly elem: Elem; readonly sex: Sex; readonly arm: Arm; /** 멀리서 쏘는 직업 */ readonly far: boolean; readonly foe: Elem;
   readonly hero: Hero; mobs: Mob[] = []; shots: Shot[] = []; zones: Zone[] = []; tells: Tell[] = []; loot: Loot[] = [];
   events: Ev[] = [];
   /** 싸운 시간(초). 멈춤은 세지 않는다 */ time = 0; stop = 0; pots: number; potCd = 0; done: 'won' | 'lost' | null = null; endT = 0;
@@ -63,10 +65,10 @@ export class World {
 
   constructor(o: Setup) {
     this.run = o.run; this.floor = o.town ?? floorOf(o.run!); this.rnd = o.rnd ?? Math.random; this.autoPick = o.autoPick ?? 0;
-    this.stats = statsOf(o.st); this.skills = [0, 1, 2, 3].map((i) => skillNow(o.st, i, this.stats.area)); this.elem = o.st.knight;
+    this.stats = statsOf(o.st); this.skills = [0, 1, 2, 3].map((i) => skillNow(o.st, i, this.stats.area)); this.elem = o.st.knight; this.sex = sexOf(o.st); this.arm = KINDS.weapon[this.stats.arm].arm!; this.far = !!this.arm.n;
     this.foe = o.run ? REGIONS[o.run.region].elem : 'fire'; this.lv = o.run?.lv ?? 1; this.pots = K.potions + (this.stats.uniq.belt2 ? 1 : 0);
     const f = this.floor;
-    this.hero = { x: f.start.x, z: f.start.z, dir: Math.PI, hp: this.stats.hp, mp: K.maxMp * 0.6, vx: 0, vz: 0, walk: 0, moving: false, combo: 0, atkT: 0, atkLen: 0, struck: true, chain: 0, queued: false, cds: [0, 0, 0, 0], cast: 0, castI: 0, dash: null, shield: 0, shieldT: 0, hurtT: 0, rage: 0, haste: 0, dead: false, gust: 0, hunt: 0, thornCd: 0, egg: this.stats.key === 'phoenix' };
+    this.hero = { x: f.start.x, z: f.start.z, dir: Math.PI, hp: this.stats.hp, mp: K.maxMp * 0.6, vx: 0, vz: 0, walk: 0, moving: false, combo: 0, atkT: 0, atkLen: 0, struck: true, chain: 0, queued: false, cds: [0, 0, 0, 0], cast: 0, castI: 0, dash: null, shield: 0, shieldT: 0, hurtT: 0, rage: 0, haste: 0, dead: false, gust: 0, hunt: 0, thornCd: 0, volt: 0, egg: this.stats.key === 'phoenix' };
     this.flow = new Int16Array(f.w * f.h);
     f.mobs.forEach((m, i) => this.mobs.push(this.mob(i, m.role, m.trait, m.x, m.z, m.room, false)));
     this.boss = this.mobs.find((m) => m.role === 'boss') ?? null;
@@ -99,7 +101,7 @@ export class World {
       for (const n of [c - 1, c + 1, c - w, c + w]) if (n >= 0 && n < w * h && cells[n] && f[n] < 0) { f[n] = d; q.push(n); }
     }
   }
-  private sees(m: { x: number; z: number }): boolean {
+  sees(m: { x: number; z: number }): boolean {
     const h = this.hero, d = hyp(h.x - m.x, h.z - m.z), n = Math.ceil(d * 2);
     for (let i = 1; i < n; i++) if (!this.open(m.x + ((h.x - m.x) * i) / n, m.z + ((h.z - m.z) * i) / n)) return false;
     return true;
@@ -166,7 +168,10 @@ export class World {
   private face(inp: Input, range: number): void {
     const h = this.hero;
     if (inp.aim) { h.dir = Math.atan2(inp.aim.x - h.x, inp.aim.z - h.z); return; }
-    const m = this.nearest(range);
+    let m = this.nearest(range);
+    if (m && this.far && !this.sees(m)) { // 멀리 쏠 때는 벽 뒤가 아니라 보이는 적부터
+      let bd = range; for (const o of this.mobs) { const d = hyp(o.x - h.x, o.z - h.z) - o.r; if (!o.dead && d < bd && this.sees(o)) { bd = d; m = o; } }
+    }
     if (m) h.dir = Math.atan2(m.x - h.x, m.z - h.z);
     else if (inp.mx || inp.mz) h.dir = Math.atan2(inp.mx, inp.mz);
   }
@@ -174,7 +179,8 @@ export class World {
     const h = this.hero, s = this.stats;
     if (h.dead) return;
     for (let i = 1; i < 4; i++) h.cds[i] = Math.max(0, h.cds[i] - DT);
-    this.potCd = Math.max(0, this.potCd - DT); h.hurtT = Math.max(0, h.hurtT - DT); h.rage = Math.max(0, h.rage - DT); h.haste = Math.max(0, h.haste - DT); h.gust = Math.max(0, h.gust - DT); h.hunt = Math.max(0, h.hunt - DT); h.thornCd = Math.max(0, h.thornCd - DT);
+    this.potCd = Math.max(0, this.potCd - DT); h.hurtT = Math.max(0, h.hurtT - DT); h.rage = Math.max(0, h.rage - DT); h.haste = Math.max(0, h.haste - DT); h.gust = Math.max(0, h.gust - DT); h.hunt = Math.max(0, h.hunt - DT); h.thornCd = Math.max(0, h.thornCd - DT); h.volt = Math.max(0, h.volt - DT);
+    if (s.key === 'static' && h.volt <= 0 && !this.done && this.nearest(2)) { h.volt = 3; this.burst(h.x, h.z, 2.8, 0.6 * s.atk, { stun: 0.8, push: 5 }); }
     if (h.shieldT > 0 && (h.shieldT -= DT) <= 0) h.shield = 0;
     h.mp = Math.min(K.maxMp, h.mp + 1.5 * DT);
     if (inp.potion && this.pots > 0 && this.potCd <= 0 && h.hp < s.hp && !this.done) {
@@ -188,7 +194,7 @@ export class World {
     if (h.dash) {
       const d = h.dash, ox = h.x, oz = h.z;
       this.slide(h, d.vx * DT, d.vz * DT, 0.35);
-      for (const m of this.mobs) if (!m.dead && !d.hit.has(m.id) && hyp(m.x - h.x, m.z - h.z) < d.sk.r + m.r) {
+      if (!d.soft) for (const m of this.mobs) if (!m.dead && !d.hit.has(m.id) && hyp(m.x - h.x, m.z - h.z) < d.sk.r + m.r) {
         d.hit.add(m.id);
         for (let k = 0; k < d.sk.hits && !m.dead; k++) this.strike(m, d.sk.m * s.atk, { skill: true, push: k ? 0 : 3 });
         if (d.hit.size === 1) this.freeze(0.04);
@@ -212,7 +218,7 @@ export class World {
     }
     if (h.cast > 0) h.cast -= DT;
     // 걷기: 휘두르는 동안에도 느리게 움직이고, 방향은 바로 바뀐다
-    const slow = h.atkT > 0 ? 0.42 : h.cast > 0 ? 0.3 : 1, sp = s.speed * (h.haste > 0 ? 1.25 : 1) * slow;
+    const slow = h.atkT > 0 ? (this.far ? 0.6 : 0.42) : h.cast > 0 ? 0.3 : 1, sp = s.speed * (h.haste > 0 ? 1.25 : 1) * slow;
     h.moving = l > 0.12 && !this.done;
     // 0 → 최고 속도까지 0.06초: 입력이 늦다는 느낌이 없게
     const k = 1 - Math.exp(-DT / 0.03);
@@ -230,21 +236,35 @@ export class World {
   private beginAttack(inp: Input): void {
     const h = this.hero;
     h.queued = false; h.combo = (h.combo % 3) + 1; h.atkLen = h.atkT = SWING[h.combo - 1] / (this.stats.aspd * (h.gust > 0 ? 1.3 : 1)); h.struck = false;
-    this.face(inp, 3.6);
+    this.face(inp, this.far ? this.skills[0].r * this.arm.r : 3.6);
   }
   private swing(): void {
-    const h = this.hero, s = this.stats, sk = this.skills[0], last = h.combo === 3, full = last && !!s.uniq.off, r = sk.r * (last ? 1.15 : 1);
+    const h = this.hero, s = this.stats, sk = this.skills[0], A = this.arm, last = h.combo === 3, full = last && !!s.uniq.off, r = sk.r * A.r * (last ? 1.15 : 1);
+    if (this.far) this.loose(last, full); else {
+    const arc = Math.cos((A.arc * Math.PI) / 180);
     this.events.push({ t: 'swing', n: h.combo, x: h.x, z: h.z, dir: h.dir, r, full });
     let n = 0;
     for (const m of this.mobs) {
       const dx = m.x - h.x, dz = m.z - h.z, d = hyp(dx, dz);
       if (m.dead || d > r + m.r) continue;
-      if (!full && d > 0.7 + m.r && (dx * Math.sin(h.dir) + dz * Math.cos(h.dir)) / d < ARC) continue;
-      n++; this.strike(m, sk.m * COMBO_M[h.combo - 1] * s.atk, { push: last ? (this.elem === 'earth' ? 9 : 7) : 1.6 });
+      if (!full && d > 0.7 + m.r && (dx * Math.sin(h.dir) + dz * Math.cos(h.dir)) / d < arc) continue;
+      n++; this.strike(m, sk.m * A.m * COMBO_M[h.combo - 1] * s.atk, { push: (last ? 7 : 1.6) * (A.push ?? 1) });
     }
     if (n) { h.mp = Math.min(K.maxMp, h.mp + (K.manaPerHit + (s.uniq.ring2 ? 3 : 0)) * (1 + s.mana / 100)); this.freeze(last ? 0.08 : 0.04); if (last) this.events.push({ t: 'shake', v: 0.18 }); }
+    }
     if (last && s.sets[3] >= 4) { const big = s.sets[3] >= 6 ? 2 : 1; this.burst(h.x + Math.sin(h.dir) * 2, h.z + Math.cos(h.dir) * 2, 2.6 * Math.sqrt(big), 0.9 * big * s.atk); }
     if (last && (s.key === 'blades' || s.uniq.weapon2)) for (const a of [-0.28, 0, 0.28]) this.shots.push({ x: h.x, z: h.z, vx: Math.sin(h.dir + a) * 15, vz: Math.cos(h.dir + a) * 15, r: 0.5, life: 0.55, dmg: (s.key === 'blades' && s.uniq.weapon2 ? 1.2 : 0.7) * s.atk, mine: true, hit: new Set() });
+  }
+  /** 멀리 쏘는 기본 공격. 한 번 쏘는 피해를 화살 · 구슬 수로 나눈다 */
+  private loose(last: boolean, full: boolean): void {
+    const h = this.hero, s = this.stats, sk = this.skills[0], A = this.arm, n = (last ? A.n3 : A.n)!, bow = sk.shape === 'bow', v = bow ? 21 : A.home ? 11 : 13;
+    const dmg = (sk.m * A.m * COMBO_M[h.combo - 1] * s.atk * (n > 1 ? 1.15 : 1)) / n;
+    for (let q = 0; q < n; q++) {
+      const a = h.dir + (q - (n - 1) / 2) * (A.home ? 0.42 : 0.15);
+      this.shots.push({ x: h.x, z: h.z, vx: Math.sin(a) * v, vz: Math.cos(a) * v, r: (bow ? 0.3 : A.home ? 0.26 : 0.4) * (last && n === 1 ? 1.4 : 1), life: (sk.r * A.r) / v, dmg, mine: true, hit: new Set(), basic: true, pierce: A.pierce! + (last && bow && n === 1 ? 3 : 0), boom: A.boom ? A.boom * (last ? 1.5 : 1) : 0, home: A.home, arrow: bow });
+    }
+    this.events.push({ t: 'swing', n: h.combo, x: h.x, z: h.z, dir: h.dir, r: 1, full, far: true });
+    if (full) this.burst(h.x, h.z, 2.8, sk.m * s.atk);
   }
   private freeze(t: number): void { this.stop = Math.max(this.stop, t); }
   private burst(x: number, z: number, r: number, dmg: number, o: { skill?: boolean; stun?: number; push?: number } = {}): number {
@@ -265,6 +285,7 @@ export class World {
     if (s.uniq.off2) { h.shield = Math.max(h.shield, s.hp * 0.08); h.shieldT = Math.max(h.shieldT, 5); } h.atkT = 0; h.struck = true; h.queued = false; h.castI = i; h.cast = 0.28;
     const r = k.r * (i === 2 && s.uniq.neck ? 1.4 : 1);
     this.face(inp, 9);
+    const aimed = h.dir;
     // 돌진은 이동 방향이 먼저 (빠져나갈 때도 쓴다)
     if (k.shape === 'dash' && !inp.aim && (inp.mx || inp.mz)) h.dir = Math.atan2(inp.mx, inp.mz);
     const fx = Math.sin(h.dir), fz = Math.cos(h.dir);
@@ -272,6 +293,28 @@ export class World {
     if (k.heal && k.shape !== 'guard') this.heal(k.heal * s.hp);
     switch (k.shape) {
       case 'dash': { const t = 0.2; h.dash = { t, vx: (fx * k.dur) / t, vz: (fz * k.dur) / t, hit: new Set(), sk: k, n: 0 }; break; }
+      case 'roll': { // 적을 보며 쏘고, 미는 쪽(없으면 뒤)으로 구른다
+        for (let q = 0; q < k.hits; q++) { const a = aimed + (q - (k.hits - 1) / 2) * 0.16; this.shots.push({ x: h.x, z: h.z, vx: Math.sin(a) * 21, vz: Math.cos(a) * 21, r: k.r * 0.6, life: 9 / 21, dmg: k.m * s.atk, mine: true, hit: new Set(), arrow: true }); }
+        const go = inp.mx || inp.mz ? Math.atan2(inp.mx, inp.mz) : aimed + Math.PI, t = 0.28;
+        h.dash = { t, vx: (Math.sin(go) * k.dur) / t, vz: (Math.cos(go) * k.dur) / t, hit: new Set(), sk: k, n: 0, soft: true };
+        break;
+      }
+      case 'blink': { // 미는 쪽으로. 가만히 있으면 가까운 적 반대쪽, 적이 멀면 앞으로
+        const m = this.nearest(4), go = inp.mx || inp.mz ? Math.atan2(inp.mx, inp.mz) : m ? aimed + Math.PI : aimed, ox = h.x, oz = h.z;
+        for (let q = 0; q < k.dur; q += 0.2) this.slide(h, Math.sin(go) * 0.2, Math.cos(go) * 0.2, 0.35);
+        h.dash = { t: 0.1, vx: 0, vz: 0, hit: new Set(), sk: k, n: 1, soft: true };
+        for (const [x, z] of [[ox, oz], [h.x, h.z]]) this.burst(x, z, r, k.m * s.atk);
+        if (s.uniq.weapon) this.zones.push({ x: ox, z: oz, r, t: 3, every: 0.5, next: 0.2, dmg: 0.35 * s.atk, pull: false, follow: false, kind: 'trail' });
+        px = h.x; pz = h.z;
+        break;
+      }
+      case 'meteor': {
+        const p = inp.aim && hyp(inp.aim.x - h.x, inp.aim.z - h.z) < 9 ? inp.aim : this.crowd(9, r); px = p.x; pz = p.z;
+        const fall = (x: number, z: number, rr: number, t: number, m: number, small: boolean) => this.zones.push({ x, z, r: rr, t: t + 0.03, every: 9, next: t, dmg: m * s.atk, pull: false, follow: false, kind: 'meteor', small });
+        fall(px, pz, r, 0.6, k.m, false);
+        if (s.key === 'echo') for (const a of [0.8, 0.8 + Math.PI]) fall(px + Math.sin(a) * r * 0.8, pz + Math.cos(a) * r * 0.8, r * 0.6, 0.95, k.m * 0.35, true);
+        break;
+      }
       case 'zone': {
         const p = inp.aim && hyp(inp.aim.x - h.x, inp.aim.z - h.z) < 9 ? inp.aim : this.crowd(9, r);
         px = p.x; pz = p.z;
@@ -290,12 +333,12 @@ export class World {
       case 'jet':
         for (const m of this.mobs) {
           const dx = m.x - h.x, dz = m.z - h.z, along = dx * fx + dz * fz, off = Math.abs(dx * fz - dz * fx);
-          if (!m.dead && along > -0.5 && along < k.dur && off < r + m.r) this.strike(m, k.m * s.atk, { skill: true, push: 5 });
+          if (!m.dead && along > -0.5 && along < k.dur && off < r + m.r && (!this.far || this.sees(m))) this.strike(m, k.m * s.atk, { skill: true, push: 5, stun: k.stun });
         }
         if (s.uniq.weapon) for (let q = 1; q < 5; q++) this.zones.push({ x: h.x + fx * q * 1.5, z: h.z + fz * q * 1.5, r: 1.1, t: 3, every: 0.5, next: 0.2, dmg: 0.35 * s.atk, pull: false, follow: false, kind: 'trail' });
         this.freeze(0.04);
         break;
-      case 'combo': break;
+      case 'combo': case 'bow': case 'orb': break;
     }
     if (i === 1 && s.uniq.weapon && k.shape === 'nova') this.zones.push({ x: h.x, z: h.z, r, t: 3, every: 0.5, next: 0.2, dmg: 0.35 * s.atk, pull: false, follow: false, kind: 'trail' });
     this.events.push({ t: 'skill', i, x: px, z: pz, dir: h.dir, r: k.shape === 'dash' || k.shape === 'jet' ? k.dur : r });
@@ -307,7 +350,7 @@ export class World {
   }
 
   /** 적에게 피해. o.fx · fz = 밀어내는 가운데 (없으면 기사) */
-  private strike(m: Mob, dmg: number, o: { skill?: boolean; push?: number; stun?: number; dot?: boolean; fx?: number; fz?: number } = {}): void {
+  private strike(m: Mob, dmg: number, o: { skill?: boolean; push?: number; stun?: number; dot?: boolean; /** 옆 적에게 튄 번개 (다시 튀지 않는다) */ zap?: boolean; fx?: number; fz?: number } = {}): void {
     if (m.dead) return;
     const s = this.stats, h = this.hero, em = elemMul(this.elem, this.foe);
     dmg *= em * (0.92 + this.rnd() * 0.16);
@@ -317,7 +360,7 @@ export class World {
     if (m.trait || m.role === 'boss') dmg *= (s.uniq.gloves2 ? 1.2 : 1) * (s.sets[4] >= 2 ? 1.15 : 1);
     if (s.sets[1] >= 6 && h.hp > s.hp * 0.7) dmg *= 1.3;
     if (s.key === 'shatter' && (m.st === 'stun' || (m.role === 'boss' && this.weak > 0))) dmg *= 1.4;
-    if (m.stat > 0) { if (s.uniq.helm) dmg *= 1.25; if (s.key === 'freeze') dmg *= 1.25; if (this.elem === 'wind') dmg *= 1.15; }
+    if (m.stat > 0) { if (s.uniq.helm) dmg *= 1.25; if (s.key === 'freeze') dmg *= 1.25; if (this.elem === 'wind') dmg *= 1.15; if (this.elem === 'dark') dmg *= 1.1; }
     if (m.role === 'boss' && this.weak > 0) dmg *= 1.3;
     const crit = !o.dot && this.rnd() * 100 < s.crit;
     if (crit) { dmg *= 1 + s.cdmg / 100; if (s.uniq.ring) for (let i = 1; i < 4; i++) h.cds[i] = Math.max(0, h.cds[i] - 0.2); }
@@ -333,6 +376,10 @@ export class World {
       if (o.push) { const dx = m.x - (o.fx ?? h.x), dz = m.z - (o.fz ?? h.z), l = hyp(dx, dz) || 1; m.kx += (dx / l) * o.push * heavy; m.kz += (dz / l) * o.push * heavy; if (o.push >= 5 && heavy === 1 && m.st === 'wind') { m.st = 'rest'; m.t = 0.3; } }
       if (o.stun && m.role !== 'boss') { m.st = 'stun'; m.t = o.stun * (m.trait ? 0.5 : 1); }
     }
+    if (this.elem === 'lightning' && m.stat > 0 && !o.dot && !o.zap) { // 감전: 옆 적에게 번개가 튄다
+      let n = s.key === 'overload' ? 2 : 1;
+      for (const x of this.mobs) if (n > 0 && x !== m && !x.dead && hyp(x.x - m.x, x.z - m.z) < 3.2) { n--; this.events.push({ t: 'zap', x: m.x, z: m.z, tx: x.x, tz: x.z }); this.strike(x, dmg * (s.key === 'overload' ? 0.5 : 0.25), { dot: true, zap: true }); }
+    }
     if (m.hp <= 0) this.die(m, true);
   }
   private die(m: Mob, mine: boolean): void {
@@ -341,6 +388,7 @@ export class World {
     this.events.push({ t: 'kill', x: m.x, z: m.z, mob: m });
     if (mine && (m.trait || m.role === 'boss')) { this.freeze(0.08); }
     const h = this.hero;
+    if (mine && this.elem === 'dark' && m.stat > 0) { h.mp = Math.min(K.maxMp, h.mp + 4); if (this.stats.key === 'drain') this.heal(this.stats.hp * 0.02); }
     if (this.stats.uniq.boots) h.haste = 2;
     if (m.trait && this.stats.sets[4] >= 4) h.hunt = 10;
     if (!m.summoned) {
@@ -500,7 +548,19 @@ export class World {
     for (const s of this.shots) {
       s.x += s.vx * DT; s.z += s.vz * DT; s.life -= DT;
       if (!this.open(s.x, s.z)) { s.life = 0; continue; }
-      if (s.mine) { for (const m of this.mobs) if (!m.dead && !s.hit!.has(m.id) && hyp(m.x - s.x, m.z - s.z) < s.r + m.r) { s.hit!.add(m.id); this.strike(m, s.dmg, { skill: true, push: 2 }); } }
+      if (s.mine) {
+        if (s.home) { // 가장 가까운 적 쪽으로 휜다
+          const m = this.nearest(5, s.x, s.z); if (m) { const v = hyp(s.vx, s.vz), want = Math.atan2(m.x - s.x, m.z - s.z), now = Math.atan2(s.vx, s.vz), d = Math.atan2(Math.sin(want - now), Math.cos(want - now)), a = now + Math.max(-0.16, Math.min(0.16, d)); s.vx = Math.sin(a) * v; s.vz = Math.cos(a) * v; }
+        }
+        for (const m of this.mobs) {
+          if (m.dead || s.life <= 0 || s.hit!.has(m.id) || hyp(m.x - s.x, m.z - s.z) >= s.r + m.r) continue;
+          if (s.basic && !s.hit!.size) { const h = this.hero; h.mp = Math.min(K.maxMp, h.mp + ((K.manaPerHit + (this.stats.uniq.ring2 ? 3 : 0)) * (1 + this.stats.mana / 100)) / (this.arm.home ? 2.4 : this.arm.n3! > 1 ? 1.2 : 1)); }
+          s.hit!.add(m.id);
+          if (s.boom) { this.events.push({ t: 'boom', x: s.x, z: s.z, r: s.boom, elem: this.elem }); for (const o of this.mobs) if (!o.dead && hyp(o.x - s.x, o.z - s.z) < s.boom + o.r) this.strike(o, s.dmg, { push: 2.5, fx: s.x, fz: s.z }); }
+          else this.strike(m, s.dmg, { skill: !s.basic, push: 2 });
+          if (s.pierce && !--s.pierce) s.life = 0;
+        }
+      }
       else if (hyp(this.hero.x - s.x, this.hero.z - s.z) < s.r + 0.35) { this.hurt(s.dmg); s.life = 0; }
     }
     this.shots = this.shots.filter((s) => s.life > 0);
@@ -510,7 +570,8 @@ export class World {
       o.t -= DT;
       if (o.follow) { o.x = this.hero.x; o.z = this.hero.z; }
       if (o.pull) for (const m of this.mobs) { const dx = o.x - m.x, dz = o.z - m.z, d = hyp(dx, dz); if (!m.dead && m.role !== 'boss' && d < o.r + 1 && d > (o.follow ? 1.3 : 0.5)) this.slide(m, (dx / d) * 3.2 * DT, (dz / d) * 3.2 * DT, m.r); }
-      if ((o.next -= DT) <= 0) { o.next += o.every; for (const m of this.mobs) if (!m.dead && hyp(m.x - o.x, m.z - o.z) < o.r + m.r) this.strike(m, o.dmg, { skill: true }); }
+      if ((o.next -= DT) <= 0 && o.kind === 'meteor') { o.next = 99; o.t = 0; this.burst(o.x, o.z, o.r, o.dmg, { push: 7 }); this.freeze(0.06); this.events.push({ t: 'shake', v: o.small ? 0.2 : 0.45 }); }
+      else if (o.next <= 0) { o.next += o.every; for (const m of this.mobs) if (!m.dead && hyp(m.x - o.x, m.z - o.z) < o.r + m.r) this.strike(m, o.dmg, { skill: true }); }
     }
     this.zones = this.zones.filter((o) => o.t > 0);
   }

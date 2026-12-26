@@ -5,7 +5,7 @@
  */
 import { DIFFS, ELEMS, K, KNIGHTS, REGIONS, type Elem } from '../../../supabase/functions/_shared/edungeon/data.ts';
 import { Rng } from '../../../supabase/functions/_shared/edungeon/rng.ts';
-import { enhanceCost, enhancePct, newState, regionOpen, runAction, nextNode, statPoints, statsOf, type ActionId, type EdState, type Reward } from '../../../supabase/functions/_shared/edungeon/rules.ts';
+import { canWear, enhanceCost, enhancePct, newState, regionOpen, runAction, nextNode, statPoints, statsOf, type ActionId, type EdState, type Reward } from '../../../supabase/functions/_shared/edungeon/rules.ts';
 import { Bot } from '../src/sim/bot.ts';
 import { World, type Input } from '../src/sim/world.ts';
 
@@ -21,7 +21,7 @@ function outfit(): void {
   // 더 센 장비로 갈아 끼우고 나머지는 분해, 남는 재료로 무기 · 갑옷 강화, 기술 점수
   for (let again = true; again;) {
     again = false;
-    for (const it of st.bag) for (const key of it.s === 'ring' ? ['ring1', 'ring2'] : [it.s]) if (statsOf(st, { ...st.eq, [key]: it }).power > statsOf(st).power * 1.005) { act('equip', it.id, key); again = true; break; }
+    for (const it of st.bag) if (canWear(st, it)) for (const key of it.s === 'ring' ? ['ring1', 'ring2'] : [it.s]) if (statsOf(st, { ...st.eq, [key]: it }).power > statsOf(st).power * 1.005) { act('equip', it.id, key); again = true; break; }
   }
   if (st.bag.length) attempt('melt', st.bag.map((x) => x.id));
   for (let i = 0; i < 40; i++) {
@@ -45,6 +45,7 @@ for (let run = 0; run < Number(maxS); run++) {
   if (streak >= 2) { floor = floor > 5 ? 5 : 1; streak = 0; }
   const want = ELEMS.includes(who as Elem) ? (who as Elem) : ELEMS[(region + 1) % 4];
   if (st.knight !== want) attempt('knight', want);
+  if (process.env.ARM && st.eq.weapon) st.eq.weapon.b = ELEMS.indexOf(want) * 2 + Number(process.env.ARM);
   act('start', 'story', region, floor, diff);
   const w = new World({ st, run: st.run, rnd }), bot = new Bot(0.7, rnd), inp: Input = { mx: 0, mz: 0, attack: false, skill: 0, potion: false, aim: null };
   const drops = Object.values(st.run!.drops).map((x) => x.g), lv = st.lv, pw = statsOf(st).power;

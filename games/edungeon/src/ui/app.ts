@@ -1,7 +1,8 @@
 /** 흐름: 시작 화면 → 거점 → 층 선택 → 전투 → 결과. 판을 돌리고, 손가락 · 키보드 입력을 전투에 넘긴다 */
-import { BOUNTIES, ELEMS, GRADES, K, KNIGHTS, REGIONS, type Elem } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { BOUNTIES, ELEMS, GRADES, K, KNIGHTS, REGIONS, type Elem, type Sex } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import type { Floor } from '../../../../supabase/functions/_shared/edungeon/floor.ts';
-import { levelCap, nextNode, statPoints, statsOf, xpNeed, type Item, type Reward } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { KINDS, armOf } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
+import { levelCap, sexOf, nextNode, statPoints, statsOf, xpNeed, type Item, type Reward } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { STAT_PER_LV } from '../../../../supabase/functions/_shared/edungeon/tree.ts';
 import type { NpcId } from '../gfx/models';
 import { View, type TownSpot } from '../gfx/view';
@@ -11,7 +12,8 @@ import { saveSet, set } from '../settings';
 import { bgm, sfx } from '../sfx';
 import { Bot } from '../sim/bot.ts';
 import { DT, World, type Ev, type Input } from '../sim/world.ts';
-import { $, G, act, ask, draw, gain, gemPic, icon, itemCell, mmss, num, on, pic, sheet, sheetOpen, shut, skillImg, toast, unpop } from './core';
+import { $, G, act, ask, draw, el, face, gain, gemPic, icon, itemCell, mmss, num, on, sheet, sheetOpen, shut, skillImg, toast, unpop } from './core';
+import { gearArt } from './gearart';
 import { bag, best, bounties, detail, gate, settings, shop, skills, smith, stash } from './panels';
 
 let view: View, w: World, scene: 'title' | 'pick' | 'town' | 'fight' | 'result' = 'title', paused = false, saving = false, near: NpcId | null = null, last = 0, acc = 0, hudKey = '', callT = 0;
@@ -35,7 +37,7 @@ const TALK: Record<NpcId, string> = { gate: '던전 입장', smith: '강화하�
 
 export function startApp(): void {
   view = new View($('#game'), $('#hud')); addEventListener('resize', () => view.resize()); bindInput();
-  G.redraw = () => { if (scene === 'pick') return; if (scene === 'town' || scene === 'title') { if (w.elem !== G.st.knight) { const at = w.hero; town(at.x, at.z, scene); } drawTop(); } };
+  G.redraw = () => { if (scene === 'pick') return; if (scene === 'town' || scene === 'title') { if (w.elem !== G.st.knight || w.sex !== sexOf(G.st) || w.stats.arm !== statsOf(G.st).arm) { const at = w.hero; town(at.x, at.z, scene); } drawTop(); } };
   town(undefined, undefined, 'title');
   $('#startBtn').addEventListener('click', () => { sfx('enter'); $('#title').classList.add('hidden'); if (G.st.first) town(); else pickKnight(G.st.knight); void resend(); });
   $('#goBtn').addEventListener('click', () => gate(go)); $('#talk').addEventListener('click', () => { if (near) OPEN[near](); });
@@ -44,17 +46,19 @@ export function startApp(): void {
   const g = opt('go'); if (g) void (auto ? best().then(shut) : Promise.resolve()).then(() => { $('#title').classList.add('hidden'); town(); if (g === 'abyss') go('abyss', G.st.abyss.best + 1); else { const [a, b, c] = g.split('.').map(Number); go('story', (a || 1) - 1, b || 1, c || 0); } });
   Object.assign(window, { __ed: { get w() { return w; }, view, get scene() { return scene; }, G, inp } });
 }
-/** 처음 한 번: 기사 고르기. 고르면 한 번 휘둘러 보인다 */
-function pickKnight(e: Elem): void {
+/** 처음 한 번: 직업과 남녀 고르기. 고르면 한 번 휘둘러 보인다 */
+function pickKnight(e: Elem, sex: Sex = 'm'): void {
   const k = KNIGHTS[e], best = Math.max(...ELEMS.map((x) => KNIGHTS[x].atk)), bar = (n: string, v: number) => `<span>${n}</span><i><b style="width:${Math.round(v * 100)}%"></b></i>`;
-  if (scene !== 'pick' || w.elem !== e) { w = new World({ st: { ...G.st, knight: e }, run: null, town: townFloor() }); w.hero.dir = 0; if (scene !== 'pick') view.load(w, 4, 4, SPOTS); else view.hero(w); w.hero.queued = true; }
+  if (scene !== 'pick' || w.elem !== e || w.sex !== sex) { w = new World({ st: { ...G.st, knight: e, look: { [e]: sex }, eq: {} }, run: null, town: townFloor() }); w.hero.dir = 0; if (scene !== 'pick') view.load(w, 4, 4, SPOTS); else view.hero(w); w.hero.queued = true; }
   scene = 'pick'; document.body.className = 'pick'; view.close = true; view.labels = false; near = null; clearInput(); $('#top').innerHTML = ''; $('#shade').className = ''; $('#town').classList.add('hidden');
   const p = $('#pick'); p.classList.remove('hidden');
-  p.innerHTML = `<h2>함께할 기사를 고르세요</h2><div class="pcard"><div class="kn">${ELEMS.map((x) => `<button type="button" data-k="${x}" aria-pressed="${x === e}" class="${x === e ? 'on' : ''}">${pic('hero-' + x)}${KNIGHTS[x].name}</button>`).join('')}</div>
-    <div class="pinfo"><div><b class="goldc">${k.role}</b><div class="pbar">${bar('공격', k.atk / best)}${bar('체력', k.hp / Math.max(...ELEMS.map((x) => KNIGHTS[x].hp)))}${bar('속도', k.aspd / Math.max(...ELEMS.map((x) => KNIGHTS[x].aspd)))}</div></div><div class="psk">${k.skills.slice(1).map((s) => `<span><img alt="" src="${skillImg(s.id)}" />${s.n}</span>`).join('')}</div></div>
-    <button class="btn gold big" type="button" data-go>${k.name}로 시작</button><p class="t dim">다른 기사는 지역 보스를 깨면 열려요</p></div>`;
-  on(p, '[data-k]', (b) => { sfx('tap'); pickKnight(b.dataset.k as Elem); });
-  on(p, '[data-go]', () => void act('knight', e).then((r) => { if (r) { sfx('enter'); town(); } }));
+  p.innerHTML = `<h2>직업을 고르세요</h2><div class="pcard"><div class="tabs">${(['m', 'f'] as const).map((s) => `<button type="button" data-sex="${s}" aria-pressed="${s === sex}" class="${s === sex ? 'on' : ''}">${s === 'm' ? '남자' : '여자'}</button>`).join('')}</div><div class="kn">${ELEMS.map((x) => `<button type="button" data-k="${x}" aria-pressed="${x === e}" class="${x === e ? 'on' : ''}">${face(x, sex)}<span>${KNIGHTS[x].name}</span></button>`).join('')}</div>
+    <div class="pinfo"><div><b class="goldc"><span class="pel">${el(e)}</span>${k.role}</b><div class="pbar">${bar('공격', k.atk / best)}${bar('체력', k.hp / Math.max(...ELEMS.map((x) => KNIGHTS[x].hp)))}${bar('속도', k.aspd / Math.max(...ELEMS.map((x) => KNIGHTS[x].aspd)))}</div></div><div class="psk">${k.skills.slice(1).map((s) => `<span><img alt="" src="${skillImg(s.id)}" />${s.n}</span>`).join('')}</div></div>
+    <div class="parm">${[0, 1].map((v) => { const a = KINDS.weapon[armOf(e, v)]; return `<span>${gearArt(a.pic)}${a.n}</span>`; }).join('')}</div>
+    <button class="btn gold big" type="button" data-go>${k.name}로 시작</button><p class="t dim">다른 직업은 보스를 깨면 열려요</p></div>`;
+  on(p, '[data-k]', (b) => { sfx('tap'); pickKnight(b.dataset.k as Elem, sex); });
+  on(p, '[data-sex]', (b) => { sfx('tap'); pickKnight(e, b.dataset.sex as Sex); });
+  on(p, '[data-go]', () => void act('knight', e, sex).then((r) => { if (r) { sfx('enter'); town(); } }));
 }
 function town(x?: number, z?: number, to: 'town' | 'title' = 'town'): void {
   scene = to; paused = false; document.body.className = to; view.close = false; $('#pick').classList.add('hidden'); $('#fight').classList.add('hidden'); $('#bossbar').classList.add('hidden'); $('#tip').classList.add('hidden'); $('#town').classList.toggle('hidden', to !== 'town'); $('#title').classList.toggle('hidden', to !== 'title'); $('#shade').className = '';
@@ -66,8 +70,8 @@ function drawTop(): void {
   const st = G.st, cap = st.lv >= levelCap(st);
   if (scene === 'title') { $('#top').innerHTML = ''; return; }
   $('#top').innerHTML = scene === 'town'
-    ? `<div><span class="face">${pic('hero-' + st.knight)}<b>${st.lv}</b></span><div class="bars"><div style="text-shadow:0 1px 3px #000">${KNIGHTS[st.knight].name} <span class="goldc">${num(statsOf(st).power)}</span></div><div class="bar xp" role="img" aria-label="경험치"><i style="transform:scaleX(${cap ? 1 : st.xp / xpNeed(st.lv)})"></i></div></div><span class="grow"></span><span class="chip">${icon('coin')}${num(st.gold)}</span><span class="chip">${draw('dust')}${num(st.dust)}</span></div>`
-    : `<div><span class="face">${pic('hero-' + st.knight)}<b>${st.lv}</b></span><div class="bars"><div class="bar" id="hpBar"><i></i><span></span></div><div class="bar mp" id="mpBar"><i></i></div></div><span class="grow"></span><span class="chip" id="where"></span><button class="round" id="pauseBtn" type="button" aria-label="멈춤"><svg viewBox="0 0 24 24"><path d="M7 4v16M17 4v16" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg></button></div>`;
+    ? `<div><span class="face">${face()}<b>${st.lv}</b></span><div class="bars"><div style="text-shadow:0 1px 3px #000">${KNIGHTS[st.knight].name} <span class="goldc">${num(statsOf(st).power)}</span></div><div class="bar xp" role="img" aria-label="경험치"><i style="transform:scaleX(${cap ? 1 : st.xp / xpNeed(st.lv)})"></i></div></div><span class="grow"></span><span class="chip">${icon('coin')}${num(st.gold)}</span><span class="chip">${draw('dust')}${num(st.dust)}</span></div>`
+    : `<div><span class="face">${face()}<b>${st.lv}</b></span><div class="bars"><div class="bar" id="hpBar"><i></i><span></span></div><div class="bar mp" id="mpBar"><i></i></div></div><span class="grow"></span><span class="chip" id="where"></span><button class="round" id="pauseBtn" type="button" aria-label="멈춤"><svg viewBox="0 0 24 24"><path d="M7 4v16M17 4v16" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg></button></div>`;
   if (scene === 'town') {
     const dots: Record<string, boolean> = { bag: statPoints(st) > 0 || st.bag.some((x) => gain(x).d > 0), skills: nextNode(st) >= 0, bounty: st.bounty.ids.some((_, i) => !st.bounty.got[i] && st.bounty.n[i] >= BOUNTIES[st.bounty.ids[i]].goal) };
     $('#nav').innerHTML = NAV.map(([k, ic, n]) => `<button type="button" data-n="${k}">${ic()}${n}${dots[k] ? '<i class="dot"></i>' : ''}</button>`).join(''); on($('#nav'), '[data-n]', (e) => NAV.find((x) => x[0] === e.dataset.n)![3]());
@@ -80,6 +84,7 @@ async function go(mode: 'story' | 'abyss', a: number, b = 1, c = 0): Promise<voi
   shut(); unpop(); const run = G.st.run; scene = 'fight'; paused = false; document.body.className = 'fight';
   w = new World({ st: G.st, run, autoPick: set.pick }); bot = auto ? new Bot(0.8) : null; view.load(w, run.region, run.seed); clearInput(); hudKey = '';
   $('#town').classList.add('hidden'); $('#title').classList.add('hidden'); $('#fight').classList.remove('hidden'); drawTop(); sfx('enter'); bgm('main');
+  $('#bAtk').innerHTML = gearArt(KINDS.weapon[w.stats.arm].pic);
   KNIGHTS[G.st.knight].skills.forEach((s, i) => { if (!i) return; const e = $(`#bS${i}`); $<HTMLImageElement>('img', e).src = skillImg(s.id); e.setAttribute('aria-label', s.n); e.classList.toggle('lock', !w.skills[i].open); });
   call(run.mode === 'abyss' ? `심연 ${run.floor}층` : `${run.floor}층`, run.mode === 'abyss' ? '4분 안에 정예를 쓰러뜨리세요' : run.floor === K.floors ? `${josa(REGIONS[run.region].boss)} 기다린다` : REGIONS[run.region].name);
   tut = set.tut < 3 && mode === 'story' && a === 0 ? 1 : 0; tutAt = 0;
@@ -90,7 +95,7 @@ let tut = 0, tutAt = 0;
 const touchy = (): boolean => matchMedia('(pointer: coarse)').matches;
 function tutor(): void {
   const t = $('#tip'); if (!tut) { t.classList.add('hidden'); return; } const p = touchy();
-  const L = [p ? '왼쪽을 누른 채 움직여 보세요' : 'W A S D로 움직여 보세요', p ? '칼 버튼을 누르고 있으면 계속 벤다' : '마우스 왼쪽을 누르고 있으면 계속 벤다', p ? '스킬로 몬스터 무리를 쓸어 보세요' : '1 2 3 스킬로 무리를 쓸어 보세요'];
+  const L = [p ? '왼쪽을 누른 채 움직여 보세요' : 'W A S D로 움직여 보세요', p ? '공격 버튼을 누르고 있으면 계속 공격해요' : '마우스 왼쪽을 누르고 있으면 계속 공격해요', p ? '스킬로 몬스터 무리를 쓸어 보세요' : '1 2 3 스킬로 무리를 쓸어 보세요'];
   if (tut === 1 && w.hero.walk > 4) tut = 2; if (tut === 2 && w.kills.length > 2) { tut = 3; tutAt = w.time; } if (tut === 3 && (w.hero.cds.some((x) => x > 0) || w.time - tutAt > 20)) { tut = 0; set.tut = 3; saveSet(); return; }
   if (t.textContent !== L[tut - 1]) t.textContent = L[tut - 1]; t.classList.toggle('hidden', !!w.done);
 }
@@ -116,7 +121,7 @@ function result(r: Reward, won: boolean, left: boolean, ms: number, kills: numbe
   scene = 'result'; paused = false; $('#tip').classList.add('hidden'); const run = w.run!, st = G.st, boss = run.floor === K.floors && run.mode === 'story'; sfx(won ? 'victory' : 'defeat'); bgm('main');
   const show = () => {
     const items = r.items.filter((x) => G.st.bag.some((y) => y.id === x.id) || G.st.stash.some((y) => y.id === x.id)), next = run.mode === 'abyss' ? run.floor + 1 : run.floor < K.floors ? run.floor + 1 : 0;
-    const p = sheet('result', '', `<div class="res"><div class="who ${won ? '' : 'lost'}">${pic('hero-' + st.knight)}</div><h2>${won ? (run.mode === 'abyss' ? `심연 ${run.floor}층 돌파` : `${run.floor}층 클리어`) : left ? '귀환' : '쓰러졌다'}</h2>
+    const p = sheet('result', '', `<div class="res"><div class="who ${won ? '' : 'lost'}">${face()}</div><h2>${won ? (run.mode === 'abyss' ? `심연 ${run.floor}층 돌파` : `${run.floor}층 클리어`) : left ? '귀환' : '쓰러졌다'}</h2>
       ${r.record ? '<p class="c goldc">새 기록!</p>' : ''}${won && boss && r.first ? `<p class="t c dim">${REGIONS[run.region].outro}</p>` : ''}
       <div class="nums"><div><b>${mmss(ms)}</b><span class="dim">시간</span></div><div><b>${num(kills)}</b><span class="dim">처치</span></div><div><b>+${num(r.gold)}</b><span class="dim">골드</span></div></div>
       <div class="card"><div class="opt"><span>${r.lvTo > r.lvFrom ? `<span class="goldc">레벨 ${r.lvFrom} → ${r.lvTo}</span>` : `레벨 ${G.st.lv}`}</span><span class="dim">경험치 +${num(r.xp)}</span></div><div class="bar xp"><i style="transform:scaleX(${st.lv >= levelCap(st) ? 1 : st.xp / xpNeed(st.lv)})"></i></div>${r.lvTo > r.lvFrom ? `<div class="t c good" style="margin-top:8px">능력치 +${(r.lvTo - r.lvFrom) * STAT_PER_LV} · 스킬 +${r.lvTo - r.lvFrom}</div>` : ''}</div>
@@ -134,7 +139,7 @@ function result(r: Reward, won: boolean, left: boolean, ms: number, kills: numbe
 function onEv(e: Ev): void {
   view.on(e, w); const el0 = w.elem as Elem;
   switch (e.t) {
-    case 'swing': sfx('swing', e.n === 3 ? 0.8 : 1); break; case 'hit': if (e.kind !== 'dot') sfx(e.crit ? 'crit' : 'hit'); break; case 'kill': sfx(e.mob.role === 'boss' || e.mob.trait ? 'hit_heavy' : 'monster_die'); break;
+    case 'swing': sfx('swing', (e.n === 3 ? 0.8 : 1) * (e.far ? 1.5 : 1)); break; case 'hit': if (e.kind !== 'dot') sfx(e.crit ? 'crit' : 'hit'); break; case 'kill': sfx(e.mob.role === 'boss' || e.mob.trait ? 'hit_heavy' : 'monster_die'); break;
     case 'skill': sfx(e.i === 3 ? 'ult_cutin' : 'skill_' + el0); if (e.i === 3) { sfx('skill_' + el0, 0.8); } break;
     case 'hurt': { sfx('hurt'); const s = $('#shade'); s.classList.add('hurt'); window.setTimeout(() => s.classList.remove('hurt'), 110); if (e.dmg > w.stats.hp * 0.12) navigator.vibrate?.(30); break; }
     case 'heal': sfx('heal'); break; case 'potion': sfx('heal'); break; case 'nomana': sfx('ui_deny'); break; case 'locked': sfx('ui_deny'); toast('스킬 창에서 먼저 배우세요'); break; case 'revive': call('불사조!'); sfx('ult_cutin'); break; case 'phase': call('분노!', '공격이 달라진다'); sfx('boss_charge'); break;
@@ -160,7 +165,7 @@ function loop(now: number): void {
   if (!stop) {
     if (scene === 'pick') clearInput(); else if (!bot) readKeys(); acc += dt * (scene === 'fight' ? speed : 1); let n = 0;
     while (acc >= DT && n++ < 6 * speed) { acc -= DT; bot?.think(w, inp); w.step(inp); } if (n >= 6 * speed) acc = 0;
-    if (scene === 'fight') { for (const e of w.events) onEv(e); drawFight(); tutor(); if (w.done && w.endT > (w.done === 'won' ? 1.9 : 1.6) && !saving) { paused = true; void finish(); } } else { for (const e of w.events) if (e.t === 'step' || e.t === 'swing') view.on(e, w); if (scene === 'town') talk(); }
+    if (scene === 'fight') { for (const e of w.events) onEv(e); drawFight(); tutor(); if (w.done && w.endT > (w.done === 'won' ? 1.9 : 1.6) && !saving) { paused = true; void finish(); } } else { for (const e of w.events) if (e.t === 'step' || e.t === 'swing' || e.t === 'boom') view.on(e, w); if (scene === 'town') talk(); }
     w.events.length = 0;
   }
   if (sheetOpen() && scene !== 'title' && !saving) return; // 전체 창이 덮고 있으면 그리지 않는다

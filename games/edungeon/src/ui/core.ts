@@ -1,7 +1,8 @@
 /** 화면들이 같이 쓰는 것: 상태 · 서버 부르기 · 창 · 그림 조각 */
-import { GRADES, KNIGHTS, OPTS, SLOTS, GEM_NAME, GEM_OPT, gemValue, type Elem, type SlotId } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { GRADES, KNIGHTS, OPTS, SLOTS, GEM_NAME, GEM_OPT, gemValue, type Core, type Elem, type Sex, type SlotId } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { KINDS, SETS, SET_C, UNIQUE } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
-import { itemMain, itemName, kindOf, pieceOf, statsOf, type ActionId, type EdState, type Item } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { armOf } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
+import { canWear, itemMain, itemName, kindOf, pieceOf, sexOf, statsOf, type ActionId, type EdState, type Item } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { gearArt } from './gearart';
 import { friendly, type Api } from '../net/api';
 import { sfx } from '../sfx';
@@ -9,12 +10,14 @@ import { sfx } from '../sfx';
 export const $ = <E extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document): E => r.querySelector<E>(s)!;
 export const G = { api: null as unknown as Api, st: null as unknown as EdState, paid: 0, needLogin: (): void => undefined, openRanking: (): void => undefined, openSound: (): void => undefined, redraw: (): void => undefined };
 const url = (g: Record<string, unknown>) => Object.fromEntries(Object.entries(g).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, k.lastIndexOf('.')), v as string]));
-const SK = url(import.meta.glob('../../../idle/public/art/skills/*.webp', { eager: true, query: '?url', import: 'default' }));
-const IC = url(import.meta.glob('../../../idle/public/art/icons/{el_*,skill,settings,quest,rank,lock,happycoin,exp,guild}.webp', { eager: true, query: '?url', import: 'default' }));
+const SK = { ...url(import.meta.glob('../../../idle/public/art/skills/*.webp', { eager: true, query: '?url', import: 'default' })), ...Object.fromEntries(Object.entries(url(import.meta.glob('../art/sk-*.webp', { eager: true, query: '?url', import: 'default' }))).map(([k, v]) => [k.slice(3), v])) };
+const IC = url({ ...import.meta.glob('../../../hduel/public/art/icons/{el_lightning,el_dark}.webp', { eager: true, query: '?url', import: 'default' }), ...import.meta.glob('../../../idle/public/art/icons/{el_*,skill,settings,quest,rank,lock,happycoin,exp,guild}.webp', { eager: true, query: '?url', import: 'default' }) });
 const IT = url(import.meta.glob('../../../idle/public/art/items/{coin,box_epic,scroll}.webp', { eager: true, query: '?url', import: 'default' }));
 const PICS = url(import.meta.glob('../art/pic-*.webp', { eager: true, query: '?url', import: 'default' }));
-/** 게임 모델로 찍은 그림 (scripts/portraits.mjs): hero-<원소> · boss-<지역> · smith · shop · stash · bounty · gate */
+/** 게임 모델로 찍은 그림 (scripts/portraits.mjs): hero-<원소>-<남 m · 여 f> · boss-<지역> · smith · shop · stash · bounty · gate */
 export const pic = (id: string): string => `<img alt="" src="${PICS['pic-' + id]}" />`;
+/** 직업 얼굴 */
+export const face = (e: Elem = G.st.knight, s: Sex = sexOf(G.st, e)): string => pic(`hero-${e}-${s}`);
 /** 창 위의 그림 띠 */
 export const banner = (id: string, text: string, c = '#ff9a3a'): string => `<div class="ban" style="--bc:${c}"><div class="grow">${text}</div>${pic(id)}</div>`;
 export const skillImg = (id: string): string => SK[id] ?? SK.basic;
@@ -47,20 +50,21 @@ const DRAW: Record<string, string> = {
 };
 for (const k of Object.keys(DRAW)) DRAW[k] = DRAW[k].replace(/(\d)\.(\d)00/g, '$1.$2');
 export const draw = (k: string): string => DRAW[k];
-export const slotPic = (s: SlotId): string => gearArt(KINDS[s][0].pic);
+export const slotPic = (s: SlotId): string => gearArt(KINDS[s][s === 'weapon' ? armOf(G.st.knight) : 0].pic);
 export const slotName = (s: SlotId): string => SLOTS.find((x) => x.id === s)!.n;
-const GEMC: Record<Elem, [string, string]> = { fire: ['#ff5a3a', '#ffc0a0'], water: ['#3f9bff', '#c8e6ff'], wind: ['#3fcf8a', '#d0ffe4'], earth: ['#d99a3a', '#ffe9b8'] };
-export const gemPic = (key: string): string => { const [a, b] = GEMC[key.slice(0, -1) as Elem]; return svg(`<path d="M14 6h20l9 12-19 25L5 18z" fill="${a}" stroke="#24141c" stroke-width="3" stroke-linejoin="round"/><path d="M14 6l3 12h14l3-12zM5 18h12l7 25z" fill="${b}" opacity=".55"/>`); };
-export const gemText = (key: string): string => { const e = key.slice(0, -1) as Elem, l = Number(key.slice(-1)); return `${OPTS[GEM_OPT[e]].n} +${gemValue(e, l)}%`; };
-export const gemTitle = (key: string): string => `${GEM_NAME[key.slice(0, -1) as Elem]} ${key.slice(-1)}단계`;
+const GEMC: Record<Core, [string, string]> = { fire: ['#ff5a3a', '#ffc0a0'], water: ['#3f9bff', '#c8e6ff'], wind: ['#3fcf8a', '#d0ffe4'], earth: ['#d99a3a', '#ffe9b8'] };
+export const gemPic = (key: string): string => { const [a, b] = GEMC[key.slice(0, -1) as Core]; return svg(`<path d="M14 6h20l9 12-19 25L5 18z" fill="${a}" stroke="#24141c" stroke-width="3" stroke-linejoin="round"/><path d="M14 6l3 12h14l3-12zM5 18h12l7 25z" fill="${b}" opacity=".55"/>`); };
+export const gemText = (key: string): string => { const e = key.slice(0, -1) as Core, l = Number(key.slice(-1)); return `${OPTS[GEM_OPT[e]].n} +${gemValue(e, l)}%`; };
+export const gemTitle = (key: string): string => `${GEM_NAME[key.slice(0, -1) as Core]} ${key.slice(-1)}단계`;
 export const num = (n: number): string => (n >= 1e8 ? (n / 1e8).toFixed(1) + '억' : n >= 1e5 ? (n / 1e4).toFixed(n >= 1e6 ? 0 : 1) + '만' : Math.round(n).toLocaleString('ko-KR'));
 export const mmss = (ms: number): string => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 /** 등급 색. 세트 조각은 세트 색 */
 export const itemColor = (it: Item): string => (pieceOf(it) ? SET_C : GRADES[it.g].c);
 export const itemPic = (it: Item): string => gearArt(kindOf(it).pic, pieceOf(it) ? it.k : -1);
 
-/** 끼울 수 있는 칸 가운데 가장 이득인 칸과 전투력 차이 */
+/** 끼울 수 있는 칸 가운데 가장 이득인 칸과 전투력 차이 (다른 직업의 무기는 0) */
 export function gain(it: Item, st = G.st): { key: string; d: number } {
+  if (!canWear(st, it)) return { key: it.s, d: 0 };
   const now = statsOf(st).power, keys = it.s === 'ring' ? ['ring1', 'ring2'] : [it.s as string];
   return keys.map((key) => ({ key, d: statsOf(st, { ...st.eq, [key]: it }).power - now })).sort((a, b) => b.d - a.d)[0];
 }
@@ -74,7 +78,7 @@ export const setLines = (k: number, worn: number): string => SETS[k].fx.map((f) 
 export function itemInfo(it: Item): string {
   const m = itemMain(it), c = itemColor(it), set = pieceOf(it), [ko, kv] = kindOf(it).o;
   const line = (n: string, v: string) => `<div class="opt"><span>${n}</span><b>${v}</b></div>`;
-  return `<div class="row" style="align-items:center;margin:0 0 8px">${itemCell(it, { big: true })}<div><div style="color:${c};font-size:18px">${itemName(it)}${it.e ? ' +' + it.e : ''}</div><div class="dim">${set ? '세트' : GRADES[it.g].n} · ${kindOf(it).n}</div></div></div>
+  return `<div class="row" style="align-items:center;margin:0 0 8px">${itemCell(it, { big: true })}<div><div style="color:${c};font-size:18px">${itemName(it)}${it.e ? ' +' + it.e : ''}</div><div class="dim">${set ? '세트' : GRADES[it.g].n} · ${kindOf(it).n}${kindOf(it).who ? ` · <span class="${canWear(G.st, it) ? '' : 'bad'}">${KNIGHTS[kindOf(it).who!].name}</span>` : ''}</div></div></div>${kindOf(it).arm ? `<div class="t c goldc" style="margin-bottom:6px">${kindOf(it).arm!.d}</div>` : ''}
     ${m.atk ? line('공격력', '+' + num(Math.max(1, m.atk))) : ''}${m.hp ? line('최대 체력', '+' + num(m.hp)) : ''}${line(OPTS[ko].n, `+${pct(kv)}`)}${it.o.map(([o, v]) => line(OPTS[o].n, `<span class="good">+${v}%</span>`)).join('')}
     ${it.g === 4 ? `<div class="uq">★ ${UNIQUE[it.s][it.u ?? 0].d}</div>` : ''}${it.j.map((j) => `<div class="opt"><span class="${j ? '' : 'dim'}">${j ? gemTitle(j) : '빈 홈'}</span><b class="good">${j ? gemText(j) : ''}</b></div>`).join('')}
     ${set ? `<div class="setbox"><div class="setn">${SETS[it.k].n} <span>${statsOf(G.st).sets[it.k]}/${Object.keys(SETS[it.k].piece).length}</span></div>${setLines(it.k, statsOf(G.st).sets[it.k])}</div>` : ''}`;

@@ -22,12 +22,16 @@ export class Bot {
       return;
     }
     if (near && close < 8) {
-      let crowd = 0; for (const m of w.mobs) if (Math.hypot(m.x - h.x, m.z - h.z) < 5) crowd += m.role === 'boss' ? 9 : m.trait ? 4 : 1;
+      const o = w.far ? near : h; let crowd = 0; for (const m of w.mobs) if (Math.hypot(m.x - o.x, m.z - o.z) < (w.far ? 3.5 : 5)) crowd += m.role === 'boss' ? 9 : m.trait ? 4 : 1;
+      const see = !w.far || w.sees(near);
+      if (w.far && close < 2.6 && w.canCast(1) === 'ok') { inp.skill = 1; inp.mx = (h.x - near.x) / (close + 1); inp.mz = (h.z - near.z) / (close + 1); return; }
       if (crowd >= 6 && w.canCast(3) === 'ok') inp.skill = 3;
       else if (crowd >= 4 && w.canCast(2) === 'ok') inp.skill = 2;
-      else if (crowd >= 2 && w.canCast(1) === 'ok' && h.mp > 30) inp.skill = 1;
+      else if (!w.far && crowd >= 2 && w.canCast(1) === 'ok' && h.mp > 30) inp.skill = 1;
       if (inp.skill === 0 && w.hero.hp < w.stats.hp * 0.7 && w.skills[1].heal && w.canCast(1) === 'ok') inp.skill = 1;
-      if (close > w.skills[0].r * 0.8) { const p = this.step(w, near.x, near.z); inp.mx = p[0]; inp.mz = p[1]; }
+      // 멀리 쏘는 직업: 쏘면서 물러난다
+      if (w.far && see && close < w.skills[0].r * 0.85) { inp.attack = true; if (close < 4) { const d = Math.hypot(h.x - near.x, h.z - near.z) || 1, x = (h.x - near.x) / d, z = (h.z - near.z) / d; if (w.open(h.x + x, h.z + z)) { inp.mx = x; inp.mz = z; } else { inp.mx = -z; inp.mz = x; } } return; }
+      if (!see || close > w.skills[0].r * 0.8) { const p = this.step(w, near.x, near.z); inp.mx = p[0]; inp.mz = p[1]; }
       else inp.attack = true;
       return;
     }
