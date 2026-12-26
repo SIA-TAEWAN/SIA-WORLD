@@ -35,6 +35,21 @@ describe('빠른 대전 · 판 상태: SQL = 기기', () => {
     expect(ms(lastDef('_tank_quick_live'))).toBe(ROOM_STALE_MS);
   });
 
+  it('시작: 상대가 아직 찾고 있을 때만 판을 연다 (다시 정의할 때 빠지지 않게 — 하는 일은 pg-check · 테스트 모드는 quick-local.test.ts)', () => {
+    const body = lastDef('start_game');
+    const at = (s: string) => body.indexOf(s);
+    expect(at(`o.touched_at >= t - make_interval(secs => (k->>'staleMs')::numeric / 1000)`)).toBeGreaterThan(at(`pg_advisory_xact_lock(hashtext('quick:tank'))`));
+    expect(at(`o.paired_at >= t - make_interval(secs => (k->>'meetMs')::numeric / 1000)`)).toBeGreaterThan(0);
+    expect(at(`public._quick_open('tank'`)).toBeGreaterThan(at('o.touched_at'));
+  });
+
+  it('방 닫기: 빠른 대전 판이 정해지기 전에는 아무것도 하지 않는다 (상대가 판이 있는 것을 알 수 있게)', () => {
+    const body = lastDef('end_game', 'p_id uuid').replace(/\s+/g, ' ');
+    const guard = `if r.quick_code is not null and exists (select 1 from public.tank_matches m where m.room_id = r.id and m.game_no = r.game_no and m.state = 'open') then return; end if;`;
+    expect(body).toContain(guard);
+    expect(body.indexOf(guard)).toBeLessThan(body.indexOf('delete from public.rooms'));
+  });
+
   it('tank_match_status 가 하는 말을 기기가 모두 안다 (모르는 말이면 답이 없는 것이 되어 끝난 판에서 30초를 기다린다)', () => {
     const said = [...lastDef('tank_match_status').matchAll(/(?:return|then|else) '([a-z]+)'/g)].map((x) => x[1]);
     // 판의 상태(state)를 그대로 돌려주는 것: 기록된 판(승패로 바꿔 말한다) · 열린 판(보낸 결과를 본다) 말고 나머지

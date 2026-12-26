@@ -18,6 +18,7 @@ import type { TankChoice } from '../game/data';
 import { RejectError, type MatchFinish, type MatchStatus, type QuickStep, type Room, type RoomPlayer } from './backend';
 import { CLIENT_VERSION } from './room';
 import { quickOpenOn, quickStepOn, type LocalQuick, type QuickTx } from './quickSearch';
+import { QUICK_HOLD_MS, QUICK_STALE_MS } from '../../../../supabase/functions/_shared/quick.ts';
 
 /** 빠른 대전 방의 id 앞머리 (서버는 uuid 다. 테스트 모드는 짝의 code 로 정해서 두 탭이 같은 방을 가리킨다) */
 const QUICK_ROOM = 'quick-';
@@ -206,6 +207,9 @@ export function createLocalQuick(me: () => { id: string; name: string }, opts: L
         const r = x.rooms[id];
         if (!r || r.status !== 'waiting' || r.game_no !== 0 || r.players.length !== 2 || !r.players.some((p) => p.id === host)) return { err: 'no pair' };
         const t = now();
+        // 상대의 기기가 아직 찾고 있을 때만 (짝이 된 뒤 꺼지거나 끊긴 사람을 본 적 없는 점수 판에 앉히지 않는다)
+        const peer = q.rows.find((s) => s.peer === host && s.code === r.quick_code);
+        if (!peer || peer.touched < t - QUICK_STALE_MS || (peer.pairedAt ?? 0) < t - QUICK_HOLD_MS) return { err: 'no pair' };
         const open = quickOpenOn(q, host, r.quick_code ?? '', t);
         if (!open || !r.players.some((p) => p.id === open.out.peer)) return { err: 'no pair' };
         // 설정은 서버가 정한다. 부른 사람이 방장이 된다 (둘 중 먼저 부른 쪽이 연다). 고른 탱크는 여기서 처음 방에 적힌다
@@ -225,6 +229,8 @@ export function createLocalQuick(me: () => { id: string; name: string }, opts: L
       return run<void>((_q, x) => {
         const r = x.rooms[id];
         if (!r || r.status !== 'playing' || r.game_no !== gameNo) return { out: undefined };
+        // 판이 정해질 때까지 방은 그대로다: 방이 게임 중이어야 서버가 상대에게 판이 있다고 알려 준다 (방은 두 사람이 나가면 지워진다)
+        if (x.matches[matchKey(r)]?.state === 'open') return { out: undefined };
         const players = r.players.filter((p) => present.includes(p.id) && !(r.gone ?? []).includes(p.id)).map((p) => ({ ...p, items: [], ready: false }));
         if (!players.length) delete x.rooms[id];
         else x.rooms[id] = { ...r, players, gone: [], status: 'waiting', host_id: players.some((p) => p.id === r.host_id) ? r.host_id : players[0].id };

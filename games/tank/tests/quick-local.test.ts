@@ -194,6 +194,55 @@ describe('테스트 모드 빠른 대전: 짝 → 자리 → 시작', () => {
     await expect(b.startGame(r.id, B, 9)).rejects.toThrow('no pair');
   });
 
+  it('짝이 된 뒤 사라진 사람과는 판이 열리지 않는다 (끊긴 기기를 본 적 없는 점수 판에 앉히지 않는다) · 돌아와 다시 부르면 열린다', async () => {
+    const w = world();
+    const [a, b] = [w.user(A, '가람'), w.user(B, '나래')];
+    const [pa] = await pairUp(w, a, b);
+    await a.quickSeat(pa.code, 'tiger');
+    const r = await b.quickSeat(pa.code, 'rabbit');
+    // 나래의 기기가 끊겼다: '그만 찾기'는 닿지 않고, 짝과 자리는 그대로 남아 있다
+    w.pass(QUICK_STALE_MS + 1);
+    expect(await a.quick(VER)).toMatchObject({ state: 'pair' });
+    await expect(a.startGame(r.id, A, 9)).rejects.toThrow('no pair');
+    expect(await a.getRoom(r.id)).toMatchObject({ status: 'waiting', game_no: 0 });
+    expect(await b.quickRoom()).toBeNull();
+    expect(await b.quick(VER)).toMatchObject({ state: 'pair' });
+    expect(await a.startGame(r.id, A, 9)).toMatchObject({ status: 'playing', game_no: 1 });
+  });
+
+  it('짝이 된 지 20초가 지났으면 방금 부른 상대와도 열리지 않는다 (서버가 짝을 붙들어 두는 시간)', async () => {
+    const w = world();
+    const [a, b] = [w.user(A, '가람'), w.user(B, '나래')];
+    const [pa] = await pairUp(w, a, b);
+    await a.quickSeat(pa.code, 'tiger');
+    const r = await b.quickSeat(pa.code, 'rabbit');
+    // (pairUp 은 짝이 된 다음 걸음에 돌아온다 — 이미 QUICK_POLL_MS 가 지났다)
+    w.pass(QUICK_HOLD_MS - QUICK_POLL_MS);
+    expect(await b.quick(VER)).toMatchObject({ state: 'pair' });
+    w.pass(1);
+    await expect(a.startGame(r.id, A, 9)).rejects.toThrow('no pair');
+    expect(await a.getRoom(r.id)).toMatchObject({ status: 'waiting', game_no: 0 });
+  });
+
+  it('판이 정해지기 전에는 방이 닫히지 않는다: 연 사람이 바로 닫아도 상대는 판이 있다는 답을 받는다', async () => {
+    const w = world();
+    const [a, b] = [w.user(A, '가람'), w.user(B, '나래')];
+    const g = await openGame(w, a, b, A, B);
+    for (const present of [[], [A]]) {
+      await a.endGame(g.room.id, 1, present, null);
+      expect(await b.quick(VER)).toMatchObject({ state: 'play', room: { id: g.room.id } });
+      expect((await b.quickRoom())?.players.map((p) => p.id).sort()).toEqual([A, B]);
+    }
+    // 이겼다고 보낸 뒤에도 아직 정해지지 않았다
+    expect(await g.win.finishMatch(g.room.id, 1, g.log)).toMatchObject({ pending: true });
+    await g.win.endGame(g.room.id, 1, [g.winId], g.winner);
+    expect((await g.lose.quickRoom())?.id).toBe(g.room.id);
+    // 진 사람의 결과가 닿아 정해지면 닫힌다
+    expect(await g.lose.finishMatch(g.room.id, 1, g.log)).toMatchObject({ recorded: true });
+    await g.win.endGame(g.room.id, 1, [A, B], g.winner);
+    expect((await a.getRoom(g.room.id))?.status).toBe('waiting');
+  });
+
   it('옛 판본 탭은 찾지 못한다 (그만 찾기 · 쉬기는 된다)', async () => {
     const w = world();
     const [a, b] = [w.user(A, '가람'), w.user(B, '나래')];

@@ -7,6 +7,7 @@
  * → ai_match_finish_verified · 무승부 · tank_ai_forfeit · 탱크 판을 받지 않는 ai_match_finish / ai_match_draw · 배구 ai_match_finish 는 그대로.
  * 20261225172149_tank_quick.sql: 빠른 대전 tank_quick(짝 · 시작된 판은 'play') → tank_quick_seat(자리) → start_game(서버 설정 · quick_at)
  * → 보고 → 실력 점수(_tank_rate: 진 사람의 보고 · 기다린 판 · 하루 10판 · 무승부 / 어긋남) · 방 판은 점수 없음 · tank_rating_ranking · 닫힌 게임.
+ * 20261226093819_tank_quick_guard.sql: 짝이 된 뒤 사라진 사람과는 start_game 이 판을 열지 않고, 점수 판이 정해지기 전에는 end_game 이 방을 닫지 않는다.
  *
  *   npm run pgcheck -- <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)
@@ -574,6 +575,49 @@ ok((await svc('select public.ai_match_finish_verified($1, $2, null) r', [d, v1.i
   for (const v of [VER - 1, VER + 1]) {
     ok((await seek(qa, null, null, v)).error?.includes('old rules') === true && (await seekRow(qa)) === undefined
       && (await seek(qa, 'stop', null, v)).ok?.state === 'none' && (await seek(qa, 'rest', null, v)).ok?.state === 'none', `다른 판본(${v})은 찾지 못한다 (줄도 없다) · 그만 찾기 · 쉬기는 된다`);
+  }
+
+  // ---- 상대가 모르는 점수 판을 만들지 못한다 (짝이 된 뒤 사라진 사람 · 열자마자 닫은 방) ----
+  {
+    const ga = await signUp('tqga');
+    const gb = await signUp('tqgb');
+    const p = await pairUp(ga, gb);
+    for (const u of [ga, gb]) await call(u, SEAT, [p.code, 'random']);
+    const id = (await db.query('select id from public.rooms where quick_code = $1', [p.code])).rows[0].id as string;
+    const ago = (u: string, col: 'touched_at' | 'paired_at', sec: number) =>
+      db.query(`update public.quick_seeks set ${col} = clock_timestamp() - make_interval(secs => ${sec}) where game = 'tank' and user_id = $1`, [u]);
+    const games = async () => (await db.query('select count(*)::int n from public.tank_matches where room_id = $1', [id])).rows[0].n as number;
+    /** 시작이 거절되고 방 · 짝 · 판이 그대로인가 */
+    const shut = async () => (await call(gb, START, [id, gb, 1])).error?.includes('no pair') === true
+      && (await roomRow(id))?.status === 'waiting' && (await seekRow(gb))?.peer === ga && (await seekRow(gb))?.opened_at === null && (await games()) === 0;
+    await ago(ga, 'touched_at', 9);
+    ok(await shut(), '8초 넘게 부르지 않은 상대와는 열리지 않는다 (방 · 짝은 그대로 · 판 줄 없음)');
+    await seek(ga);
+    for (const u of [ga, gb]) await ago(u, 'paired_at', 21);
+    ok(await shut(), '짝이 된 지 20초가 지났으면 방금 부른 상대와도 열리지 않는다');
+    for (const u of [ga, gb]) await ago(u, 'paired_at', 15);
+    await ago(ga, 'touched_at', 5);
+    const s = await call(gb, START, [id, gb, 1]);
+    ok(!s.error && (s.ok as Row).status === 'playing' && (await games()) === 1, `5초 전에 부른 상대와는 열린다 ${s.error ?? ''}`);
+    // 연 사람이 바로 방을 닫는다 (남는 사람 없음 · 저 혼자) → 상대는 그래도 판이 있다는 답을 받는다
+    const END = 'select public.end_game($1, $2, $3, $4) r';
+    const known = async () => (await roomRow(id))?.status === 'playing' && (await roomRow(id))?.players.length === 2
+      && (await seek(ga)).ok?.state === 'play' && (await call(ga, MYROOM)).ok?.id === id;
+    const ends: (string | undefined)[] = [];
+    for (const present of [[], [gb]]) ends.push((await call(gb, END, [id, 1, present, null])).error);
+    ok(ends.every((e) => e === undefined) && (await known()), `점수 판이 정해지기 전에는 방이 닫히지 않는다 (상대의 찾기 · 새로고침은 play) ${JSON.stringify(ends)}`);
+    const m = (await db.query('select * from public.tank_matches where room_id = $1', [id])).rows[0] as Row;
+    await backdate(m.id);
+    const claim = await svc(REPORT, [m.id, gb, seatOf(s.ok as Row, gb).team, 30, null]);
+    await call(gb, END, [id, 1, [gb], null]);
+    ok(claim.ok?.pending === true && (await known()), '이겼다고 보낸 뒤에 닫아도 그대로다 (아직 정해지지 않았다)');
+    // 정해진 판의 방은 닫힌다
+    await db.query(`update public.tank_matches set state = 'disputed' where id = $1`, [m.id]);
+    await call(gb, END, [id, 1, [ga, gb], null]);
+    ok((await roomRow(id))?.status === 'waiting' && (await call(ga, MYROOM)).ok === null, '정해진 판의 방은 대기로 돌아간다');
+    await db.query('delete from public.tank_matches where room_id = $1', [id]);
+    await closeRoom(id);
+    await clearSeeks();
   }
 
   // ---- 짝 → 자리 → 시작 ----
