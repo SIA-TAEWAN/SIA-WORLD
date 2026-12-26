@@ -52,17 +52,18 @@ There is no `window` debug handle. E2E clicks `#startBtn` first (`e2e/tests/game
 - Idle time, dungeons and attendance ignore wisp buffs (`NOBUFF`). Idle kills never fill a mission.
 - `kill` picks the dex slot by `total % 3`, the same monster the scene shows (`foeWanted` in `scene.ts`). Change both together.
 - The scene is a pure view: `acc` under the walk part = walking, the rest = fighting, `total` going up = a kill. Hit-stop only slows the scene's `dt` (`stop`), never the store clock.
+- Region backgrounds (`art/fields/<1~6>_*.webp`) are tiled sideways (`TileSprite`), so their left and right edges must meet: `scripts/seamless.py` overlaps them (`LAP` in `copy-art.py`). Never drop in a picture that has not been through it.
 - Dungeon show: `BattleApi.dungeon(kind, lv)` draws a made-up winning fight (5.6 s, `skipDungeon()` ends it) on the dungeon background while real hunting goes on underneath; `more.ts` sends the `dungeon` action only afterwards.
 - 자동 궁극기 is the client pressing `ult` when ready (needs the 지휘관의 잔 relic; `autoUlt`), not while the tab is hidden.
 - Title screen `#title` doubles as the loading screen. The battle is created only after `#startBtn` is pressed: while `#app` is hidden its size is unknown.
 - Loading (keep it this way): `src/main.ts` must not import `./battle/scene` statically — Phaser is a separate chunk fetched (together with sound, the API module and the font) while the login check runs, and awaited after `#startBtn`. The scene preloads only the common effect pictures and those of the current knights' elements; the rest (ultimate pictures, a new knight's element) is warmed in the background by `warmFx` and fetched through `ready()` on first use — an effect whose picture is not there yet is skipped for that frame. `refresh` in `app.ts` (every 0.2 s) does nothing while the tab is hidden.
 - Never put an endless `transform` animation on a clickable element (Playwright waits forever for it to be 'stable'). Animate a child, a pseudo-element or `filter`.
 - Juice (`juice.ts`, scene effects) is presentation only; reduced under `prefers-reduced-motion`.
-- Nine-patch frames are CSS `border-image` in `src/style.css`. Their URLs are absolute (`/art/ui/…`, Vite rewrites them); do not put relative URLs in CSS variables.
+- Frames, buttons, dialogs and the tab bar are plain CSS in `src/skin/skin.css`, shared with `games/hduel` (same look as `games/hsummon`). `src/style.css` holds only this game's screens. Do not put relative URLs in CSS variables.
 
 ## Decisions that differ from the other games
 
-- Look: the Elemental Knights skin (navy panels, gold frames, cyan gems, Pretendard), not the cream `DESIGN.md` look; only the lobby link and the shared ranking dialog keep the HAPPY WORLD look. Follow `PRD.md` '화면 디자인 규칙'.
+- Look: the cream / parchment skin of `games/hsummon` with the Jua font (Pretendard for small text and ★). After adding Korean text run `games/hsummon/scripts/make-font.py <Jua TTF> --skin`. Follow `PRD.md` '화면 디자인 규칙'.
 - Separate from the original game (`games/knights` / the `elemental-knights` repository): no shared accounts, database, currency or items. Only pictures, sounds, names and element rules are copied.
 - The extras (ult, wisp, attendance, dungeon, achievements, dex, relics, mastery, trade) pay no 해피코인 and live in the same state JSON, no extra SQL.
 

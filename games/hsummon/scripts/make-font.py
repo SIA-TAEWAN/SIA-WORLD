@@ -3,6 +3,7 @@
 
     py -3 scripts/make-font.py <Jua-Regular.ttf>      # src/fonts/Jua-core.woff2 · Jua-rest.woff2 · Sym.woff2 를 다시 만든다
     py -3 scripts/make-font.py <Jua-Regular.ttf> --check   # 만들지 않고 글자만 살핀다
+    py -3 scripts/make-font.py <Jua-Regular.ttf> --skin    # 엘리멘탈 듀얼 · 키우기가 같이 쓰는 것 (games/idle/src/skin/fonts) 을 만든다
 
 원본: https://github.com/google/fonts/tree/main/ofl/jua (Jua-Regular.ttf, 2.1 MB, 한글 2,367자). pip install fonttools brotli
 
@@ -39,6 +40,13 @@ SOURCES = [
     *sorted((WORLD / 'supabase/functions/_shared/hsummon').glob('*.ts')),
     WORLD / 'shared/ranking-dialog.js', WORLD / 'shared/sound.js', WORLD / 'games/lib/fx.ts',
 ]
+if '--skin' in sys.argv:     # 같은 크림 스킨을 쓰는 두 게임 (games/idle/src/skin/skin.css) 의 글
+    OUT = WORLD / 'games/idle/src/skin/fonts'
+    SOURCES = [
+        *(f for g in ('idle', 'hduel') for f in sorted((WORLD / 'games' / g / 'src').rglob('*.ts'))), *(WORLD / 'games' / g / 'index.html' for g in ('idle', 'hduel')),
+        *(f for g in ('idle', 'hduel') for f in sorted((WORLD / 'supabase/functions/_shared' / g).glob('*.ts'))), WORLD / 'supabase/functions/_shared/missions.ts',
+        WORLD / 'shared/ranking-dialog.js', WORLD / 'shared/sound.js', WORLD / 'shared/missions-ui.js',
+    ]
 SYM_SRC = WORLD / 'games/idle/public/fonts/Pretendard-Bold.woff2'
 SYM_EXTRA = '·×…—−←↑→↓▲▼▶◀‘’'      # 글에 아직 없어도 흔히 쓰는 것
 VSHIFT = 65

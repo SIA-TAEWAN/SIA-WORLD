@@ -7,6 +7,7 @@
  *     ONLY=f2p,ev,casual,heavy,light,mid,gear  돌릴 묶음 (없으면 전부 — 오래 걸린다. 보통은 ONLY=f2p)
  *     OVR='{"K":{"lvBand":[1,2,4,6,14]},"HELL":{"hp":[...]}}'  숫자를 바꿔 보기
  *     OUT=<폴더>  결과를 out-<label>.txt · .json 으로도 남긴다 (없으면 화면에만)
+ *     FLOG=<파일>  싸운 판마다 한 줄씩 남긴다 (JSON: seed · day · k · id · tier · win · rounds · my)
  */
 import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -26,6 +27,8 @@ const { K, CHAR, GEAR, ROLE, BOSSES, KNIGHTS, STAGES } = D;
 // 실험용 덮어쓰기: OVR='{"K":{"lvBand":[1,2,4,6,14]},"HARD":{"hp":[...]},"HELL":{"atk":[...]}}'
 if (process.env.OVR) { const o = JSON.parse(process.env.OVR); for (const t of ['K', 'HARD', 'HELL']) for (const [k, v] of Object.entries(o[t] ?? {})) (D[t] as any)[k] = v; }
 
+/** FLOG=<파일>: 싸운 판마다 한 줄 (누가 · 어디서 · 이겼나) — 준비 창의 필요한 전투력이 맞는지 볼 때 쓴다 (scripts/need-check.ts) */
+const FLOG: string[] | null = process.env.FLOG ? [] : null;
 const MON = D.dayOf(Date.UTC(2027, 0, 4, 3)); // 2027-01-04 는 월요일
 if (D.dowOf(MON) !== 1) throw new Error('base day is not Monday');
 
@@ -159,10 +162,12 @@ class Sim {
     if (!this.act('start', k, id, tier)) return null;
     const run = this.s.run;
     const fr = R.fightOf(run);
-    const { inputs } = B.autoPlay(run.my, fr.waves, run.seed, { rule: fr.rule });
+    const { inputs, result } = B.autoPlay(run.my, fr.waves, run.seed, { rule: fr.rule });
+    this.now += R.fightMinMs(result.acts); // 전투에 걸리는 시간 (바로 낸 승리는 서버가 'too fast' 로 거절한다)
     const r = this.act('finish', inputs);
     this.budget--; this.battles++;
     if (!r || r.out.bad) throw new Error('replay refused');
+    FLOG?.push(JSON.stringify({ seed: this.o.seed, day: this.day, k, id, tier, win: r.out.win ? 1 : 0, rounds: r.out.rounds, my: run.my }));
     if (process.env.TRACE && Number(process.env.TRACE) === this.o.seed && this.day <= Number(process.env.TRACED ?? 1)) console.log(`d${this.day} ${k} ${k === 'dg' ? id + ':' + tier : k === 'stage' ? D.stageName(id) : id} ${r.out.win ? 'WIN' : 'lose'} r${r.out.rounds} dead${r.out.deaths} | ${run.my.filter(Boolean).map((x: any) => x.c + ':' + x.st + ':' + x.lv + (x.gear?.length ? 'g' + x.gear.length : '')).join(' ')} | gold ${this.s.gold} exp ${this.s.exp} dia ${this.s.dia}`);
     return !!r.out.win;
   }
@@ -639,6 +644,7 @@ if (want('mid')) all.push(batch('Mid payer (light + premium sub 99 + premium pas
 if (want('gear')) all.push(batch('F2P, events, 30% of dia 10-pulls on gear', { events: true, gearPct: 30 }));
 const text = all.map((b) => b.text).join('\n');
 console.log(text);
+if (FLOG) writeFileSync(process.env.FLOG!, FLOG.join('\n') + '\n');
 const dir = process.env.OUT;
 if (dir) {
   writeFileSync(`${dir}/out-${LABEL}.txt`, text + '\n');

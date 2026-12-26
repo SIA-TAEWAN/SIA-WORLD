@@ -27,6 +27,8 @@ export interface BattleApi {
 }
 interface DungeonRun { kind: number; lv: number; start: number; len: number; over: boolean; done: () => void }
 /** 던전 배경은 지역 배경(1~6) 뒤 번호 */
+/** 전투 화면 글자: 화면과 같은 주아 (src/skin/skin.css) */
+const F_UI = 'Jua, "Jua Rest", "HS Sym", Pretendard, sans-serif';
 const DG_FIELD = 7;
 /** 날아다니는 펫 (나머지는 걷는다): 천사 · 주작 · 청룡 · 악마 */
 const PET_FLY = [true, false, false, true, true, true];
@@ -145,9 +147,12 @@ class Battle extends Phaser.Scene {
   private fitField(): void {
     if (!this.field) return;
     const { W, H } = this;
-    const fit = (t: Phaser.GameObjects.TileSprite, key: string, top: number, h: number) => {
-      const th = this.textures.get(key).getSourceImage().height;
-      t.setPosition(0, top).setSize(W, h).setTileScale(h / th).setVisible(true);
+    const fit = (t: Phaser.GameObjects.TileSprite, key: string, top: number, h: number, minW = 0) => {
+      const src = this.textures.get(key).getSourceImage();
+      const k = Math.max(h / (src.height - 2), minW / src.width);
+      t.setPosition(0, top).setSize(W, h).setTileScale(k).setVisible(true);
+      // 위아래를 똑같이, 적어도 한 줄씩은 자른다: 맨 끝 줄에는 반대쪽 끝이 번져 옅은 가로선이 보인다
+      t.tilePositionY = (src.height - h / k) / 2;
     };
     if (this.field >= DG_FIELD) {
       // 던전: 한 장을 화면에 가득 (가운데 맞춤)
@@ -161,8 +166,8 @@ class Battle extends Phaser.Scene {
       this.ground.setVisible(false);
       return;
     }
-    this.far.tilePositionY = 0;
-    fit(this.far, `field:${this.field}_far`, 0, H * 0.86);
+    // 먼 풍경 한 장은 화면보다 해의 폭만큼 더 넓게 둔다: 좁으면 되풀이되어 해가 둘로 보인다
+    fit(this.far, `field:${this.field}_far`, 0, H * 0.86, W * 1.16);
     fit(this.near, `field:${this.field}_near`, this.feetY + H * 0.03 - H * 0.5, H * 0.5);
     fit(this.ground, `field:${this.field}_ground`, H * 0.725, H * 0.275);
   }
@@ -395,11 +400,11 @@ class Battle extends Phaser.Scene {
   // ---------- 혼잣말 ----------
   private talk(h: Hero, text: string): void {
     const pad = 6 * this.u;
-    const t = this.add.text(0, 0, text, { fontFamily: 'Pretendard, sans-serif', fontStyle: 'bold', fontSize: `${Math.round(13 * this.u)}px`, color: '#2a1640' }).setOrigin(0.5);
+    const t = this.add.text(0, 0, text, { fontFamily: F_UI, fontSize: `${Math.round(13 * this.u)}px`, color: '#3b2a14' }).setOrigin(0.5);
     const w = t.width + pad * 2.4;
     const hh = t.height + pad * 1.4;
     const g = this.add.graphics();
-    g.fillStyle(0xffffff, 0.96).fillRoundedRect(-w / 2, -hh / 2, w, hh, hh / 2);
+    g.fillStyle(0xfffaf0, 0.96).fillRoundedRect(-w / 2, -hh / 2, w, hh, hh / 2);
     g.fillTriangle(-5 * this.u, hh / 2 - 1, 5 * this.u, hh / 2 - 1, 0, hh / 2 + 7 * this.u);
     const c = this.add.container(Math.max(w / 2 + 4, h.x), this.feetY + h.rig.top - 26 * this.u, [g, t]).setDepth(26).setScale(0.3).setAlpha(0);
     this.tweens.add({ targets: c, scale: 1, alpha: 1, duration: 180, ease: 'Back.easeOut' });
@@ -450,7 +455,7 @@ class Battle extends Phaser.Scene {
   private float(text: string, x: number, y: number, color: string, size: number, big = false, hold = 420): void {
     y -= Math.random() * 22 * this.u; // 여러 명이 같이 때려도 숫자가 한자리에 겹치지 않게
     const t = this.add.text(x + (Math.random() - 0.5) * 44 * this.u, y, text, {
-      fontFamily: 'Pretendard, sans-serif', fontStyle: 'bold', fontSize: `${Math.round(size * this.u)}px`, color, stroke: '#2a1640', strokeThickness: Math.round(4 * this.u),
+      fontFamily: F_UI, fontSize: `${Math.round(size * this.u)}px`, color, stroke: '#3a2208', strokeThickness: Math.round(4 * this.u),
     }).setOrigin(0.5, 1).setDepth(25);
     if (big) t.setScale(1.5);
     this.tweens.add({ targets: t, y: y - 34 * this.u, scale: 1, duration: big ? 300 : 200, ease: 'Back.easeOut' });
@@ -459,7 +464,7 @@ class Battle extends Phaser.Scene {
   private say(text: string, color: number, sec: number): void {
     this.banner?.destroy();
     const t = (this.banner = this.add.text(this.W / 2, this.H * 0.45, text, {
-      fontFamily: 'Pretendard, sans-serif', fontStyle: 'bold', fontSize: `${Math.round(30 * this.u)}px`, color: `#${color.toString(16).padStart(6, '0')}`, stroke: '#1b1240', strokeThickness: Math.round(6 * this.u),
+      fontFamily: F_UI, fontSize: `${Math.round(30 * this.u)}px`, color: `#${color.toString(16).padStart(6, '0')}`, stroke: '#3a2208', strokeThickness: Math.round(6 * this.u),
     }).setOrigin(0.5).setDepth(40).setScale(0.6).setAlpha(0));
     this.tweens.add({ targets: t, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });
     this.tweens.add({ targets: t, alpha: 0, delay: sec * 1000, duration: 300, onComplete: () => { t.destroy(); if (this.banner === t) this.banner = null; } });

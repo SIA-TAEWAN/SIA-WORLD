@@ -2,6 +2,7 @@
 """원작(elemental-knights 저장소)의 그림 · 글꼴 · 소리를 키우기용으로 옮긴다. 원작 폴더는 읽기만 한다.
 
     python games/idle/scripts/copy-art.py <elemental-knights 폴더> [--ffmpeg <ffmpeg 실행 파일>] [--card]
+    python games/idle/scripts/copy-art.py <elemental-knights 폴더> --fields      지역 배경만 다시 만든다
 
 필요: Pillow, fonttools + brotli (글꼴을 woff2 로 줄일 때). ffmpeg 을 주면 효과음 · 배경음도 mp3 로 만든다.
 만드는 것 (모두 다시 만들 수 있다):
@@ -16,8 +17,11 @@ import os
 import shutil
 import subprocess
 import sys
+from multiprocessing import Pool
 
 from PIL import Image, ImageDraw, ImageFont
+
+import seamless
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 IDLE = os.path.normpath(os.path.join(HERE, '..'))
@@ -40,16 +44,23 @@ SKILLS = ['basic', 'flame_slash', 'flame_storm', 'phoenix_descent', 'healing_str
 FX = ['slash', 'spark', 'smoke', 'star', 'crit', 'ring', 'rune_circle', 'water_heal', 'earth_shield', 'ult_phoenix', 'ult_deluge', 'ult_tempest', 'ult_gaia'] + \
      [e + '_' + k for e in ELEMS for k in ('slash', 'burst', 'ring', 'bolt', 'pillar')]
 PETS = ['angel', 'tiger', 'tortoise', 'vermilion', 'azure', 'devil']
+# 지역 배경은 옆으로 되풀이해 깔린다 (scene.ts 의 TileSprite). 원작 그림은 양 끝이 맞지 않아 세로 줄이 보이므로 오른쪽 끝을 왼쪽 끝에
+# 폭의 이만큼 겹쳐 잇는다 (seamless.py). 0.05~0.2 를 훑어 두 끝이 가장 비슷하게 만나는 값을 눈으로 보고 골랐다
+LAP = {'far': [0.12, 0.105, 0.165, 0.18, 0.18, 0.105], 'near': [0.075, 0.18, 0.105, 0.075, 0.06, 0.075], 'ground': [0.06, 0.125, 0.055, 0.185, 0.11, 0.11]}
 SFX = ['button', 'coin', 'crit', 'hit', 'hit_heavy', 'hurt', 'job_up', 'kill_pop', 'levelup', 'monster_die', 'skill_fire', 'skill_water',
        'skill_wind', 'skill_earth', 'swing', 'boss_appear', 'enter']
 
 
+def shrink(img, max_side):
+    if not max_side or max(img.size) <= max_side:
+        return img
+    k = max_side / max(img.size)
+    return img.resize((max(1, round(img.width * k)), max(1, round(img.height * k))), Image.LANCZOS)
+
+
 def webp(img, path, q=86, max_side=None):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    if max_side and max(img.size) > max_side:
-        k = max_side / max(img.size)
-        img = img.resize((max(1, round(img.width * k)), max(1, round(img.height * k))), Image.LANCZOS)
-    img.save(path, 'WEBP', quality=q, method=6)
+    shrink(img, max_side).save(path, 'WEBP', quality=q, method=6)
 
 
 def pack(images, max_w=1024, pad=2):
@@ -135,10 +146,6 @@ def pictures(game):
         webp(im, os.path.join(OUT, 'art', 'mobs', b + '.webp'), 88)
     with open(os.path.join(IDLE, 'src', 'data', 'mobs.gen.json'), 'w', encoding='utf-8') as f:
         json.dump(sizes, f, separators=(',', ':'))
-    for n in range(1, 7):
-        webp(Image.open(os.path.join(art, 'fields', '%d_far.jpg' % n)).convert('RGB'), os.path.join(OUT, 'art', 'fields', '%d_far.webp' % n), 78, 960)
-        webp(Image.open(os.path.join(art, 'fields', '%d_near.png' % n)).convert('RGBA'), os.path.join(OUT, 'art', 'fields', '%d_near.webp' % n), 80, 1024)
-        webp(Image.open(os.path.join(art, 'fields', '%d_ground.png' % n)).convert('RGBA'), os.path.join(OUT, 'art', 'fields', '%d_ground.webp' % n), 82)
     os.makedirs(os.path.join(OUT, 'art', 'ui'), exist_ok=True)
     for u in UI:  # 아홉 조각 틀은 가장자리가 흐려지지 않게 PNG 그대로
         shutil.copyfile(os.path.join(art, 'ui', u + '.png'), os.path.join(OUT, 'art', 'ui', u + '.png'))
@@ -157,6 +164,19 @@ def pictures(game):
         for g in ('', '_f'):
             webp(Image.open(os.path.join(art, 'knights', e + g + '.png')).convert('RGBA'), os.path.join(OUT, 'art', 'knights', e + g + '.webp'), 88, 320)
     print('pictures ok')
+
+
+def field(game, n, layer):
+    ext, mode, q, side = {'far': ('jpg', 'RGB', 78, 960), 'near': ('png', 'RGBA', 80, 1024), 'ground': ('png', 'RGBA', 82, None)}[layer]
+    img = Image.open(os.path.join(game, 'art', 'fields', '%d_%s.%s' % (n, layer, ext))).convert(mode)
+    webp(seamless.join(shrink(img, side), LAP[layer][n - 1]), os.path.join(OUT, 'art', 'fields', '%d_%s.webp' % (n, layer)), q)
+
+
+def fields(game):
+    """지역 배경 세 겹 (먼 풍경 · 가까운 풍경 · 땅). 되풀이해 깔아도 이어지게 만든다. 한 장에 3초쯤 걸려 한꺼번에 돌린다"""
+    with Pool() as p:
+        p.starmap(field, [(game, n, layer) for layer in LAP for n in range(1, 7)])
+    print('fields ok')
 
 
 def fonts(game):
@@ -238,10 +258,14 @@ def card(game):
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     if not args or not os.path.isdir(os.path.join(args[0], 'game', 'art')):
-        sys.exit('쓰는 법: copy-art.py <elemental-knights 폴더> [--ffmpeg <ffmpeg>] [--card]')
+        sys.exit('쓰는 법: copy-art.py <elemental-knights 폴더> [--ffmpeg <ffmpeg>] [--card] | --fields')
     game = os.path.join(args[0], 'game')
+    if '--fields' in sys.argv:
+        fields(game)
+        return
     rigs(game)
     pictures(game)
+    fields(game)
     try:
         fonts(game)
     except ImportError:

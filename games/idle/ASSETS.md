@@ -13,12 +13,13 @@
 | `art/knights/` (8장) | 기사 한 장 그림 (원소 넷 × 남녀) | `copy-art.py` |
 | `art/mobs/` (78장) | 몬스터 18종 × 자세 넷(기본, `_hit`, `_hurt`, `_wind`) + 지역 보스 6종(기본만) | `copy-art.py` |
 | `src/data/mobs.gen.json` | 몬스터 그림마다 `[폭, 높이]` | `copy-art.py` |
-| `art/fields/<1~6>_{far,near,ground}.webp` | 지역 배경 세 겹 (far 960×540, near 1024×426, ground 1024×240) | `copy-art.py` |
+| `art/fields/<1~6>_{far,near,ground}.webp` | 지역 배경 세 겹 (높이 far 540 · near 426 · ground 240, 폭은 그림마다 788~968). 옆으로 되풀이해 깔리므로 양 끝이 이어져 있다. 엘리멘탈 듀얼 · 소환사도 쓴다 | `copy-art.py` + `seamless.py` |
 | `art/fields/dg_{0,1,2}.webp` | 던전 배경 한 장씩 (골드 · 먹이 · 장비, 1152×768). 코드의 배경 번호 7~9 | Scenario |
 | `art/title.webp` | 첫 화면 그림 (768×1152) | Scenario |
-| `art/ui/*.png` (19장) | 아홉 조각 틀 · 버튼 · 막대 (PNG 그대로) | `copy-art.py` |
+| `art/ui/*.png` (19장) | 보석 아이콘 `gem.png` 만 화면에 쓴다. 나머지 아홉 조각 틀 · 버튼은 크림 스킨으로 바꾼 뒤 쓰지 않음 | `copy-art.py` |
 | `art/icons/`, `art/items/`, `art/skills/`, `art/fx/`, `art/pets/` | 아이콘 26 · 아이템 12 · 기술 13 · 효과 33 · 펫 6종 × 3단계 | `copy-art.py` |
 | `fonts/Pretendard-{Regular,Bold}.woff2`, `OFL.txt` | 한글 2,350자 + 영문 · 숫자 · 기호만 남긴 글꼴과 라이선스 | `copy-art.py` |
+| `src/skin/fonts/Jua-{core,rest}.woff2`, `Sym.woff2`, `OFL-Jua.txt` | 화면 글꼴 주아 (이 게임과 엘리멘탈 듀얼이 같이 쓴다)와 라이선스 | `games/hsummon/scripts/make-font.py --skin` |
 | `sfx/*.mp3` (17개) | 효과음 | `copy-art.py --ffmpeg` |
 | `shared/audio/bgm/idle/{main,boss}.mp3` | 배경음 (원작 필드 곡 · 보스 곡) | `copy-art.py --ffmpeg` |
 | `shared/images/card-idle.png` | 로비 카드 | `copy-art.py --card` |
@@ -28,10 +29,12 @@
 
 ```
 python games/idle/scripts/copy-art.py <elemental-knights 폴더> [--ffmpeg <ffmpeg 실행 파일>] [--card]
+python games/idle/scripts/copy-art.py <elemental-knights 폴더> --fields
 ```
 
 - 필요한 것: Pillow, fonttools + brotli. `--ffmpeg`을 주면 효과음과 배경음도 mp3로 만듭니다.
 - `--card`는 로비 카드도 다시 그립니다. 그 뒤에 `python3 scripts/make-webp.py`를 돌립니다.
+- `--fields`는 지역 배경만 다시 만듭니다 (10초쯤). 원작 그림은 양 끝이 맞지 않아 그대로 깔면 세로 줄이 보이므로, 오른쪽 끝을 왼쪽 끝에 겹쳐 잇습니다 (`seamless.py`). 겹치는 폭은 그림마다 `copy-art.py`의 `LAP`에 있습니다. 배경을 바꾸면 두 장을 나란히 놓고 이은 자리를 눈으로 보며 값을 고릅니다.
 - 스크립트는 자기가 만드는 파일만 덮어씁니다. `dg_*.webp`와 `title.webp`는 건드리지 않습니다.
 
 ## Scenario로 만든 그림

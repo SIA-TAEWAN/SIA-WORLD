@@ -5,13 +5,14 @@ import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type Soun
 import { Store } from './game/store';
 import { failText, showToast, startUi } from './ui/app';
 import { art } from './util/fmt';
+import { warmArt } from './util/warm';
 import { celebrate, flyTo, startTaps } from './ui/juice';
 
 const boot = document.querySelector<HTMLElement>('#boot')!;
 function failed(msg: string): void {
   boot.classList.remove('hidden');
   document.querySelector('#app')!.classList.add('hidden');
-  boot.innerHTML = `<div>${msg}<br/><button class="btn gold" id="retry" type="button">다시 시도</button><a class="btn" href="${worldHome()}">로비로</a></div>`;
+  boot.innerHTML = `<div>${msg}<br/><button class="btn gold" id="retry" type="button">다시 시도</button><a class="btn quiet" href="${worldHome()}">로비로</a></div>`;
   boot.querySelector('#retry')!.addEventListener('click', () => location.reload());
 }
 
@@ -51,7 +52,7 @@ async function start(): Promise<void> {
   const soundP = loadSound().catch(() => null);
   const apiP = getApi();
   apiP.catch(() => undefined);
-  const fontP = Promise.race([document.fonts.load("700 16px 'Pretendard'"), new Promise((r) => setTimeout(r, 2500))]).catch(() => undefined);
+  const fontP = Promise.race([Promise.all([document.fonts.load("16px 'Jua'"), document.fonts.load("400 16px 'Pretendard'", '★')]), new Promise((r) => setTimeout(r, 2500))]).catch(() => undefined);
   try {
     if (!LOCAL_MODE) {
       const auth = await loadAuth();
@@ -84,6 +85,7 @@ async function start(): Promise<void> {
   boot.classList.add('hidden');
   const startBtn = document.querySelector<HTMLElement>('#startBtn')!;
   startBtn.classList.remove('hidden');
+  warmArt();
   await new Promise<void>((go) => startBtn.addEventListener('click', () => go(), { once: true }));
   // 전투 화면 모듈: 보통은 제목 화면을 보는 동안 이미 받았다. 못 받았으면 한 번 더 받아 본다
   let createBattle: typeof import('./battle/scene').createBattle;
@@ -103,7 +105,12 @@ async function start(): Promise<void> {
       if (kind === 'level') celebrate('LEVEL UP', text, '#9fe8ff', stageEl);
       else if (kind === 'region') {
         // 보스를 이겨 새 지역으로 넘어가면 '승리!' 와 같은 순간에 온다 → 승리 연출이 끝난 뒤에 (글자 · 빛줄기가 겹치지 않게)
-        window.setTimeout(() => { celebrate(text, '새 지역', '#9cf27a', stageEl); sfx('job_up'); }, Math.max(0, winAt + 1300 - performance.now()));
+        // 새 펫 창이 떠 있으면 닫은 뒤에 (큰 글자가 창을 덮지 않게)
+        const show = (left: number): void => {
+          if (left > 0 && document.querySelector('#overlay:not(.hidden)')) { window.setTimeout(() => show(left - 1), 300); return; }
+          celebrate(text, '새 지역', '#9cf27a', stageEl); sfx('job_up');
+        };
+        window.setTimeout(() => show(60), Math.max(0, winAt + 1300 - performance.now()));
       } else { winAt = performance.now(); celebrate(text, '', '#ffe27a', stageEl); }
     },
   });

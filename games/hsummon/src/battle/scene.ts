@@ -46,6 +46,8 @@ export interface BattleView {
 /** 고유 필살기 그림이 있는 기사 */
 const ULT_FX: Record<string, string> = { k_fire: 'ult_phoenix', k_water: 'ult_deluge', k_earth: 'ult_gaia', k_wind: 'ult_tempest' };
 /** 어느 전투에나 쓰는 이펙트 */
+/** 전투 그림 한 장을 기다리는 가장 긴 시간 (느린 연결에서도 넉넉하게: 그림은 장당 수십 KB) */
+const LOAD_TIMEOUT_MS = 15_000;
 const FX_COMMON = ['rune_circle', 'ring', 'crit', 'smoke', 'star', 'water_heal', 'earth_shield'];
 const FX_PER_ELEM = ['burst', 'bolt', 'slash', 'pillar', 'ring'];
 
@@ -64,6 +66,8 @@ class UnitView {
   private lunge = 0; private flash = 0; private gone = 0; private pulse = Math.random() * 6; private base = 1; private pose = 0; private key = '';
   /** 실제 그림의 키 (체력 막대 · 상태 글자가 머리 바로 위에 오게) */
   private top: number;
+  /** 발밑의 오라 (끝없이 반짝인다 — destroy 에서 멈춘다) */
+  private aura?: Phaser.GameObjects.Image;
   readonly facing: number;
   constructor(private scene: Phaser.Scene, readonly u: BU, readonly h: number) {
     this.facing = u.side === 0 ? 1 : -1;
@@ -82,7 +86,8 @@ class UnitView {
       const aura = scene.add.image(0, -size * 0.06, 'fx:rune_circle').setBlendMode(Phaser.BlendModes.ADD).setTint(u.tr > 0 ? 0xff5d6c : color);
       aura.setDisplaySize(size * 1.25, size * 0.5).setAlpha(0.8);
       this.body.add(aura);
-      if (!calm()) scene.tweens.add({ targets: aura, alpha: 0.4, duration: 700, yoyo: true, repeat: -1 });
+      // 끝없이 도는 반짝임: 캐릭터를 지울 때 같이 멈춘다 (destroy) — 그러지 않으면 전투마다 몇 개씩 남아 계속 돈다
+      if (!calm()) { this.aura = aura; scene.tweens.add({ targets: aura, alpha: 0.4, duration: 700, yoyo: true, repeat: -1 }); }
     }
     if (look.rig && scene.textures.exists(rigTexture(look.rig))) {
       cutRigTexture(scene, look.rig);
@@ -186,7 +191,7 @@ class UnitView {
       this.img.setAngle(ang);
     }
   }
-  destroy(): void { this.root.destroy(true); }
+  destroy(): void { if (this.aura) this.scene.tweens.killTweensOf(this.aura); this.root.destroy(true); }
 }
 
 class BattleScene extends Phaser.Scene {
@@ -229,8 +234,11 @@ class BattleScene extends Phaser.Scene {
     const todo = [...want].filter(([k]) => !this.textures.exists(k));
     if (!todo.length) return Promise.resolve();
     return new Promise((ok) => {
-      for (const [k, u] of todo) this.load.image(k, u);
-      this.load.once(Phaser.Loader.Events.COMPLETE, () => ok());
+      // 응답이 멎은 그림 하나 때문에 전투가 '불러오는 중' 에 갇히지 않게: 요청마다 시간 제한을 두고 (Phaser 가 두 번 더 받아 본 뒤 그 그림은 빼고 끝난다),
+      // 그 전에라도 LOAD_TIMEOUT_MS + 5초가 지나면 받은 것만으로 시작한다. 시간 제한은 파일마다 줘야 한다 — this.load.xhr.timeout 은 파일의 기본값 0 에 덮인다 (MergeXHRSettings)
+      const late = window.setTimeout(() => ok(), LOAD_TIMEOUT_MS + 5000);
+      for (const [k, u] of todo) this.load.image(k, u, { responseType: 'blob', timeout: LOAD_TIMEOUT_MS });
+      this.load.once(Phaser.Loader.Events.COMPLETE, () => { window.clearTimeout(late); ok(); });
       this.load.start();
     });
   }

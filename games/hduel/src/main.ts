@@ -46,7 +46,7 @@ async function start(): Promise<void> {
   // 로그인 확인을 기다리는 동안 소리 · API 모듈 · 글꼴을 함께 받는다 (하나씩 차례로 기다리지 않는다)
   const soundP = loadSound().catch(() => null);
   const apiP = getApi().catch(() => null);
-  const fontP = Promise.race([document.fonts.load("700 16px 'Pretendard'"), new Promise((r) => setTimeout(r, 2500))]).catch(() => undefined);
+  const fontP = Promise.race([Promise.all([document.fonts.load("16px 'Jua'"), document.fonts.load("400 16px 'Pretendard'", '★')]), new Promise((r) => setTimeout(r, 2500))]).catch(() => undefined);
   try {
     if (!LOCAL_MODE) {
       const auth = await loadAuth();

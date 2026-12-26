@@ -1,5 +1,5 @@
 /** 화면들이 같이 쓰는 것: 지금 상태 · 서버 부르기 · 창 · 알림 · 카드 그림 */
-import { CHAR, ELEM_NAME, GEAR, GRADE_NAME, GEAR_GRADE_NAME, ROLE, SET, STRONG, type Elem, type Role } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { CHAR, ELEM_NAME, GEAR, GRADE_NAME, GEAR_GRADE_NAME, K, ROLE, SET, STRONG, type Elem, type Role } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import type { ActionId, Char, Gear, HsState, Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { ApiError, type HsApi, type Reply } from '../net/api';
 import { ELEM_CSS, ICON, ITEM, SKILL_ICON, UI, elemIcon, faceOf, tintOf } from '../battle/looks';
@@ -22,7 +22,7 @@ const FAILS: Record<string, string> = {
   'no dia': '다이아가 부족해요', 'no gold': '골드가 부족해요', 'no coins': '해피코인이 부족해요', 'not enough coin': '해피코인이 부족해요', 'no ticket': '뽑기권이 없어요', 'no stone': '강화석이 부족해요',
   'no entry': '오늘 횟수를 다 썼어요', locked: '아직 열리지 않았어요', 'bag full': '가방이 가득 찼어요. 캐릭터나 장비를 정리해 주세요', 'max level': '더 올릴 수 없어요',
   'not ready': '아직 조건이 안 됐어요', 'bad material': '재료로 쓸 수 없어요', 'same char': '같은 캐릭터는 한 팀에 한 명만', 'empty team': '팀에 한 명은 있어야 해요',
-  already: '이미 받았어요', nothing: '받을 것이 없어요', 'need starter': '먼저 기사를 골라 주세요', 'no run': '진행 중인 전투가 없어요', 'no pick': '선택권이 없어요', 'no essence': '원소 정수가 모자라요',
+  already: '이미 받았어요', nothing: '받을 것이 없어요', 'no fuse': '진급할 수 있는 캐릭터가 없어요', 'no enhance': '강화에 쓸 남는 장비가 없어요', 'sub max': '월정액은 ' + K.subMaxDays + '일까지만 쌓을 수 있어요', 'need starter': '먼저 기사를 골라 주세요', 'no run': '진행 중인 전투가 없어요', 'no pick': '선택권이 없어요', 'no essence': '원소 정수가 모자라요',
   ended: '끝난 이벤트예요', 'bad coupon': '없는 쿠폰이에요', 'coupon used': '이미 쓴 쿠폰이에요. 우편함을 확인해 주세요', 'coupon expired': '기간이 지난 쿠폰이에요',
   'coupon ended': '모두 소진된 쿠폰이에요', 'coupon wait': '여러 번 틀렸어요. 10분 뒤에 다시 해 주세요',
   'no opponent': '상대 목록이 바뀌었어요. 다시 찾아 주세요', 'arena off': '아레나는 지금 점검 중이에요', 'no arena coin': '아레나 코인이 부족해요', 'sold out': '다 팔렸어요',
@@ -91,6 +91,7 @@ export function closePop(): void {
 }
 /** 창 뒤의 그림 (이야기 장면): 지역의 전투 배경을 크림빛으로 씻어 깐다. 없으면 여느 어두운 가림막 */
 function setScene(o: HTMLElement, bg: { far: string; ground?: string } | undefined): void {
+  o.classList.toggle('hall', !!bg && !bg.ground);
   o.classList.toggle('scene', !!bg);
   if (bg) { o.style.setProperty('--far', `url("${bg.far}")`); o.style.setProperty('--ground', bg.ground ? `url("${bg.ground}")` : 'none'); }
   else { o.style.removeProperty('--far'); o.style.removeProperty('--ground'); }
@@ -112,6 +113,8 @@ export function pop(html: string, opts: { wide?: boolean; lock?: boolean; closed
   sameTitle = titleOf(o);
   o.onclick = (e) => {
     const t = e.target as HTMLElement;
+    // 서버 답을 기다리는 동안에는 바깥을 눌러도 닫지 않는다: 창 안의 단추도 그동안 눌리지 않고, 닫아도 답이 오면 다시 뜬다
+    if (G.busy && t === o) return;
     if (t.closest('[data-close]') || (t === o && !opts.lock)) closePop();
   };
   onClose = opts.closed ?? null;
@@ -154,14 +157,14 @@ export const cur = (k: string, v: number | string): string => `<span class="cv">
 export function rewardTiles(r: Reward): string {
   const out: string[] = [];
   if (r.pick) out.push(`<span class="rt g2"><img alt="${CUR.pick.name}" src="${CUR.pick.img}" /><b>전설 ${r.pick}</b></span>`);
-  for (const k of ['dia', 'gold', 'exp', 'stone', 'ess', 'tc', 'tg', 'hsel'] as const) if (r[k]) out.push(`<span class="rt"><img alt="${CUR[k].name}" src="${CUR[k].img}" /><b>${r[k]! >= 10000 ? num(r[k]! / 1000) + 'k' : num(r[k]!)}</b></span>`);
+  for (const k of ['dia', 'gold', 'exp', 'stone', 'ess', 'tc', 'tg', 'hsel'] as const) if (r[k]) out.push(`<span class="rt"><img alt="${CUR[k].name}" src="${CUR[k].img}" /><b>${r[k]! >= 10000 ? String(Math.floor(r[k]! / 1000) / 10) + '만' : num(r[k]!)}</b></span>`);
   for (const g of r.gear ?? []) out.push(`<span class="rt"><img alt="${GEAR[g].name}" src="${ITEM[GEAR[g].art]}" /><b>1</b></span>`);
   for (const c of r.chars ?? []) out.push(`<span class="rt"><img alt="${CHAR[c].name}" src="${faceOf(c)}" /><b>1</b></span>`);
   return `<span class="rts">${out.join('')}</span>`;
 }
 export function rewardHtml(r: Reward): string {
   const out: string[] = [];
-  if (r.pick) out.push(`<span class="cv g2"><img alt="${CUR.pick.name}" src="${CUR.pick.img}" />전설 선택권 ${r.pick}</span>`);
+  if (r.pick) out.push(`<span class="cv g2"><img alt="${CUR.pick.name}" src="${CUR.pick.img}" />전설 보스 선택권 ${r.pick}</span>`);
   for (const k of ['dia', 'gold', 'exp', 'stone', 'ess', 'tc', 'tg', 'hsel'] as const) if (r[k]) out.push(cur(k, r[k]!));
   for (const g of r.gear ?? []) out.push(`<span class="cv g${GEAR[g].grade}"><img alt="" src="${ITEM[GEAR[g].art]}" />${GEAR[g].name}</span>`);
   for (const c of r.chars ?? []) out.push(`<span class="cv"><img alt="" src="${faceOf(c)}" />${CHAR[c].name}</span>`);

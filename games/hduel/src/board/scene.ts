@@ -43,7 +43,9 @@ export interface BoardApi {
 const ATTACK: Record<string, AttackKind> = { tank: 'slam', melee: 'slash', fast: 'combo', ranged: 'thrust', support: 'cast' };
 /** 움직임 줄이기를 켠 기기: 흔들림 · 조각 · 숨쉬기를 뺀다 */
 const CALM = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const STAR_STYLE = { fontFamily: 'Pretendard, sans-serif', fontStyle: 'bold', color: '#ffd766', stroke: '#3a2400', strokeThickness: 4 } as const;
+/** 전장 글자: 화면과 같은 주아 (src/skin/skin.css). ★ 만 Pretendard */
+const F_UI = 'Jua, "Jua Rest", "HS Sym", Pretendard, sans-serif';
+const STAR_STYLE = { fontFamily: 'Pretendard, sans-serif', color: '#ffd766', stroke: '#3a2400', strokeThickness: 4 } as const;
 
 class UnitView {
   root: Phaser.GameObjects.Container;
@@ -113,7 +115,7 @@ class UnitView {
     g.clear();
     if (!u || u.dead) return;
     const y = -this.h * 1.0 + 2;
-    g.fillStyle(0x0e0b26, 0.9).fillRoundedRect(-w / 2 - 1, y - 1, w + 2, 7, 3);
+    g.fillStyle(0x3a2208, 0.9).fillRoundedRect(-w / 2 - 1, y - 1, w + 2, 7, 3);
     g.fillStyle(u.side === 0 ? 0x6fe08a : 0xff6b6b).fillRoundedRect(-w / 2, y, Math.max(0, (w * Math.max(0, u.hp)) / u.maxHp), 5, 2);
     if (u.shield > 0) g.fillStyle(0x9fe6ff).fillRect(-w / 2, y - 1, Math.min(w, (w * u.shield) / u.maxHp), 2);
     if (u.gauge > 0) g.fillStyle(0xffd766).fillRect(-w / 2, y + 5, (w * Math.min(100, u.gauge)) / 100, 2);
@@ -225,7 +227,7 @@ class BoardScene extends Phaser.Scene {
     this.far = this.add.image(0, 0, 'field:2_far').setOrigin(0.5, 0);
     this.ground = this.add.image(0, 0, 'field:2_ground').setOrigin(0.5, 1);
     this.grid = this.add.graphics();
-    for (let i = 0; i < 4; i++) this.tags.push(this.add.text(0, 0, i === 0 ? `♥ +${K.centerHp}%` : `⚔ +${K.rowAtk}%`, { fontFamily: 'Pretendard, sans-serif', fontStyle: 'bold', fontSize: '12px', color: i === 0 ? '#9dffb4' : '#ffc46b', stroke: '#1a0f33', strokeThickness: 3 }).setOrigin(i === 0 ? 0 : 1, 0).setDepth(60).setVisible(false));
+    for (let i = 0; i < 4; i++) this.tags.push(this.add.text(0, 0, i === 0 ? `♥ +${K.centerHp}%` : `⚔ +${K.rowAtk}%`, { fontFamily: F_UI, fontSize: '12px', color: i === 0 ? '#9dffb4' : '#ffc46b', stroke: '#3a2208', strokeThickness: 3 }).setOrigin(i === 0 ? 0 : 1, 0).setDepth(60).setVisible(false));
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.down(p));
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.moveDrag(p));
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.up(p));
@@ -262,15 +264,15 @@ class BoardScene extends Phaser.Scene {
       const geo = this.prepGeo();
       for (let c = 0; c < K.cells; c++) {
         const x = (c % 3) * geo.cw; const y = geo.top + Math.floor(c / 3) * geo.ch;
-        g.fillStyle(0x1b1745, c % 3 === 2 ? 0.5 : 0.36).fillRoundedRect(x + 4, y + 4, geo.cw - 8, geo.ch - 8, 12);
-        g.lineStyle(2, c === K.centerCell ? 0x7dffa0 : c % 3 === 2 ? 0xffd766 : 0x8f84d6, c === K.centerCell ? 0.8 : 0.55).strokeRoundedRect(x + 4, y + 4, geo.cw - 8, geo.ch - 8, 12);
+        g.fillStyle(0xfffaf0, c % 3 === 2 ? 0.5 : 0.34).fillRoundedRect(x + 4, y + 4, geo.cw - 8, geo.ch - 8, 12);
+        g.lineStyle(2, c === K.centerCell ? 0x2fa85a : c % 3 === 2 ? 0xe7a51c : 0x9c7638, c === K.centerCell ? 0.9 : 0.7).strokeRoundedRect(x + 4, y + 4, geo.cw - 8, geo.ch - 8, 12);
       }
       this.cellTags(g);
       for (const [c, v] of this.views) { const p = this.prepPos(c); v.resize(p.h); v.place(p.x, p.y, now); }
     } else {
       const geo = this.battleGeo();
       for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) {
-        g.fillStyle(c < 3 ? 0x1b2a6b : 0x5a1b3a, 0.3).fillRoundedRect(c * geo.cw + 2, geo.top + r * geo.ch + 2, geo.cw - 4, geo.ch - 4, 8);
+        g.fillStyle(c < 3 ? 0xdff0fb : 0xfbddd8, 0.3).fillRoundedRect(c * geo.cw + 2, geo.top + r * geo.ch + 2, geo.cw - 4, geo.ch - 4, 8);
       }
       for (const t of this.tags) t.setVisible(false);
       g.lineStyle(2, 0xffffff, 0.25).lineBetween(W / 2, geo.top, W / 2, geo.top + geo.ch * 3);
@@ -280,10 +282,10 @@ class BoardScene extends Phaser.Scene {
   /** 칸 효과 글자: 가운데 칸, 그리고 같은 원소가 둘 이상 선 줄 */
   private cellTags(g: Phaser.GameObjects.Graphics): void {
     const geo = this.prepGeo();
-    // 유닛 머리 위의 ★ 과 겹치지 않게: 가운데 칸 글자는 칸의 왼쪽 위, 줄 글자는 오른쪽 위
-    const size = `${Math.round(Math.max(10, geo.cw * 0.085))}px`;
+    // 유닛 머리 위의 ★ (둘 · 셋이면 칸 위쪽을 넓게 쓴다) 과 겹치지 않게: 두 글자 모두 칸의 왼쪽 아래
+    const px = Math.round(Math.max(10, geo.cw * 0.085)); const size = `${px}px`;
     const c = K.centerCell;
-    this.tags[0].setFontSize(size).setPosition((c % 3) * geo.cw + 9, geo.top + Math.floor(c / 3) * geo.ch + 8).setVisible(true);
+    this.tags[0].setFontSize(size).setOrigin(0, 1).setPosition((c % 3) * geo.cw + 9, geo.top + (Math.floor(c / 3) + 1) * geo.ch - 7).setVisible(true);
     // 가운데 칸: 바닥에 초록 빛 무늬
     const cx = (c % 3 + 0.5) * geo.cw; const cy = geo.top + (Math.floor(c / 3) + 0.86) * geo.ch;
     for (let i = 3; i > 0; i--) g.fillStyle(0x7dffa0, 0.1).fillEllipse(cx, cy, geo.cw * 0.28 * i, geo.ch * 0.09 * i);
@@ -299,7 +301,8 @@ class BoardScene extends Phaser.Scene {
       g.lineStyle(10, col, 0.22).lineBetween(x0, y, x1, y);
       g.lineStyle(4, col, 0.85).lineBetween(x0, y, x1, y);
       for (const i of cells) g.fillStyle(col, 0.95).fillCircle((i % 3 + 0.5) * geo.cw, y, 6);
-      t.setPosition((first % 3 + 1) * geo.cw - 9, geo.top + r * geo.ch + 8).setVisible(true);
+      // 가운데 칸에서 시작하는 줄이면 가운데 칸 글자 바로 위
+      t.setOrigin(0, 1).setPosition((first % 3) * geo.cw + 9, geo.top + (r + 1) * geo.ch - 7 - (first === c ? px * 1.5 : 0)).setVisible(true);
     }
   }
   private clearViews(): void { for (const v of this.views.values()) v.destroy(); this.views.clear(); }
@@ -414,7 +417,7 @@ class BoardScene extends Phaser.Scene {
     this.hooks.progress(b.tick, dealt);
   }
   private text(x: number, y: number, s: string, color: string, size: number, pop = 0): void {
-    const t = this.add.text(x, y, s, { fontFamily: 'Pretendard, sans-serif', fontStyle: 'bold', fontSize: `${Math.round(size)}px`, color, stroke: '#1a0f33', strokeThickness: 4 }).setOrigin(0.5, 1).setDepth(100);
+    const t = this.add.text(x, y, s, { fontFamily: F_UI, fontSize: `${Math.round(size)}px`, color, stroke: '#3a2208', strokeThickness: 4 }).setOrigin(0.5, 1).setDepth(100);
     this.tweens.add({ targets: t, y: y - size * 1.6, alpha: 0, duration: 800, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
     // 피해 숫자: 크게 튀어나왔다가 제 크기로
     if (pop > 0 && !CALM) { t.setScale(pop); this.tweens.add({ targets: t, scale: 1, duration: 200, ease: 'Back.easeOut' }); }
@@ -465,7 +468,7 @@ class BoardScene extends Phaser.Scene {
       // 화면이 번쩍이고 큰 글자가 지나간다
       const mine = e.a === 0;
       this.cameras.main.flash(260, 255, mine ? 236 : 150, mine ? 150 : 150);
-      const big = this.add.text(mine ? -this.W * 0.3 : this.W * 1.3, this.H * 0.42, mine ? '응원!' : '상대 응원!', { fontFamily: 'Pretendard, sans-serif', fontStyle: 'bold', fontSize: `${Math.round(this.W * 0.13)}px`, color: mine ? '#ffe36b' : '#ff9a9a', stroke: '#1a0f33', strokeThickness: 8 }).setOrigin(0.5).setDepth(120).setAngle(-6);
+      const big = this.add.text(mine ? -this.W * 0.3 : this.W * 1.3, this.H * 0.42, mine ? '응원!' : '상대 응원!', { fontFamily: F_UI, fontSize: `${Math.round(this.W * 0.13)}px`, color: mine ? '#ffe36b' : '#ff9a9a', stroke: '#3a2208', strokeThickness: 8 }).setOrigin(0.5).setDepth(120).setAngle(-6);
       this.tweens.add({ targets: big, x: this.W / 2, duration: 220, ease: 'Back.easeOut', onComplete: () => this.tweens.add({ targets: big, x: mine ? this.W * 1.3 : -this.W * 0.3, alpha: 0, delay: 380, duration: 240, onComplete: () => big.destroy() }) });
       return;
     }

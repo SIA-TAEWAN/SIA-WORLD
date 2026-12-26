@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <!-- viewport: 안드로이드는 viewport-fit=cover 없이 (games/tank/index.html 과 같은 이유) -->
     <script>(function () { var c = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'; if (/Android/i.test(navigator.userAgent)) c = c.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, ''); document.write('<meta name="viewport" content="' + c + '" />'); })();</script>
-    <meta name="theme-color" content="#17133A" />
+    <meta name="theme-color" content="#f4ecd9" />
     <!-- HAPPY WORLD 앱(PWA): 로비와 같은 manifest·아이콘·서비스 워커. vite-ignore = Vite 가 건드리지 않고 그대로 둔다 -->
     <link rel="manifest" href="../../manifest.webmanifest" vite-ignore />
     <link rel="apple-touch-icon" href="../../shared/images/app/apple-touch-icon.png" vite-ignore />
@@ -15,6 +15,8 @@
     <meta name="description" content="네 원소의 기사와 보스 5장으로 덱을 짜고, 소환하고 합쳐 겨루는 1:1 대결" />
     <title>엘리멘탈 듀얼</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚔️</text></svg>" />
+    <!-- 스타일이 오기 전에도 불러오는 화면이 크림색으로 보이게 (느린 연결) -->
+    <style>html,body{margin:0;height:100%;background:#efe4cc;color:#3b2a14}.hidden{display:none!important}.boot{position:fixed;inset:0;display:grid;place-items:center;font:700 15px system-ui,sans-serif;text-align:center}</style>
   </head>
   <body>
     <div id="boot" class="boot">불러오는 중…</div>
@@ -26,40 +28,58 @@
           <span class="cur"><img alt="해피코인" id="coinIcon" /><b id="vSia">0</b></span>
           <button class="round" id="soundBtn" type="button" aria-label="소리 설정"><img alt="" id="soundIcon" /></button>
         </header>
-        <div class="scroll">
-          <div class="sec"><span>내 덱</span><b id="deckCount">5/5</b><small id="record"></small></div>
-          <div id="deck" class="cards five"></div>
-          <div id="synergy" class="chips"></div>
-          <div class="sec"><span>유닛</span></div>
-          <div id="units" class="cards four"></div>
-          <div id="homeMissions" class="hwcard hidden"></div>
+        <!-- 대결: 내 덱 → 상대 → 시작 이 위에서 아래로 한눈에 -->
+        <div class="scroll" id="vDuel">
+          <button class="hero" id="hero" type="button" aria-label="내 덱: 누르면 덱을 바꿔요">
+            <span class="htop"><span class="tagd">내 덱</span><span class="tagd" id="record"></span></span>
+            <span class="hteam" id="heroTeam"></span>
+            <span class="hsyn" id="heroSyn"></span>
+          </button>
+          <div class="nextu hidden" id="homeNote"></div>
+          <div class="sec"><span>누구와 겨룰까요?</span></div>
+          <div class="opps" id="opps" role="radiogroup" aria-label="상대"></div>
         </div>
-        <footer>
-          <div class="two"><button class="btn" id="oppBtn" type="button">상대 · AI 보통 ▾</button><button class="btn" id="rankBtn" type="button">랭킹</button></div>
-          <button class="btn gold big" id="startBtn" type="button">대결 시작</button>
-          <button class="btn" id="replayBtn" type="button">🎬 지난 판 다시 보기</button>
-          <div class="note" id="homeNote"></div>
-        </footer>
+        <!-- 덱: 위 = 지금 덱, 아래 = 가진 유닛 -->
+        <div class="scroll hidden" id="vDeck">
+          <div class="deckbox">
+            <div class="sec"><span>내 덱</span><b class="cntb" id="deckCount">5/5</b><small id="deckHint"></small></div>
+            <div id="deck" class="cards five"></div>
+            <div id="synergy" class="chips center"></div>
+          </div>
+          <div class="sec"><span>유닛</span><small id="unitCount"></small></div>
+          <div id="units" class="cards four"></div>
+        </div>
+        <div class="scroll hidden" id="vMis">
+          <div id="homeMissions" class="hwcard hidden"></div>
+          <p class="emptyst hidden" id="misEmpty">지금은 미션을 볼 수 없어요</p>
+        </div>
+        <footer id="startRow"><button class="btn gold big" id="startBtn" type="button"><span>대결 시작</span><small id="startOpp"></small></button></footer>
+        <nav id="tabs" aria-label="메뉴">
+          <button class="tab on" data-view="vDuel" type="button"><img alt="" data-icon="cheer" /><span>대결</span></button>
+          <button class="tab" id="tabDeck" data-view="vDeck" type="button"><img alt="" data-icon="guild" /><span>덱</span></button>
+          <button class="tab" id="tabMis" data-view="vMis" type="button"><img alt="" data-icon="quest" /><span>미션</span></button>
+          <button class="tab" id="rankBtn" type="button"><img alt="" data-icon="rank" /><span>랭킹</span></button>
+          <button class="tab" id="replayBtn" type="button"><img alt="" data-icon="replay" /><span>다시 보기</span></button>
+        </nav>
       </section>
       <section id="match" class="hidden">
         <!-- 다시 보기 (끝난 내 판을 다시 돌려 본다): 보는 동안 내내 떠 있는 알림 줄 + 멈춤 · 빠르기 · 나가기 -->
         <div class="repbar hidden" id="repBar"><b id="repLabel">다시 보기 — 기록되지 않아요</b><button class="repbtn" id="repPause" type="button" aria-label="멈춤">⏸</button><button class="repbtn" id="repSpeed" type="button" aria-label="빠르기">1×</button><button class="repbtn" id="repExit" type="button">나가기</button></div>
-        <div class="plate roundbar"><b id="roundText">라운드 1</b><span class="hearts">나 <i id="myHearts"></i></span><span class="hearts">상대 <i id="oppHearts"></i></span><button class="mini" id="quitBtn" type="button">나가기</button></div>
-        <div class="plate oppbar" id="oppBar"></div>
+        <div class="plate roundbar"><span class="side me"><small>나</small><i class="hearts" id="myHearts"></i></span><b id="roundText">라운드 1</b><span class="side opp"><i class="hearts" id="oppHearts"></i><small>상대</small></span><button class="mini" id="quitBtn" type="button">나가기</button></div>
+        <div class="oppbar" id="oppBar"></div>
         <div id="stage"></div>
         <div id="prepUi">
           <div id="deckStrip" class="strip5"></div>
           <div class="manarow"><img alt="마나" id="manaIcon" /><div class="pbar"><i id="manaFill"></i></div><b id="manaText">0</b><em id="manaPlus" class="hidden"></em></div>
-          <button class="btn gold big" id="summonBtn" type="button">소환</button>
-          <button class="btn big" id="readyBtn" type="button">준비 완료</button>
-          <div class="note" id="prepNote"></div>
+          <p class="coach" id="prepNote"></p>
+          <div class="two even"><button class="btn gold big" id="summonBtn" type="button">소환</button><button class="btn big" id="readyBtn" type="button">준비 완료</button></div>
         </div>
         <div id="battleUi" class="hidden">
           <div class="timerow"><span>전투 중</span><div class="pbar gold"><i id="timeFill"></i></div><b id="timeText">30초</b></div>
           <div id="effects" class="chips"></div>
           <button class="btn gold big" id="cmdBtn" type="button"><img alt="" id="cmdIcon" /><span id="cmdText">응원!</span><small>♥+ ⚡+</small></button>
-          <div class="panel dmg"><div class="dmgtitle">준 피해</div><div id="dmg"></div></div>
-          <div class="three"><button class="btn" id="speed1" type="button">×1</button><button class="btn gold" id="speed2" type="button">×2</button><button class="btn" id="skipBtn" type="button">건너뛰기</button></div>
+          <div class="dmg"><div class="dmgtitle">준 피해</div><div id="dmg"></div></div>
+          <div class="spd"><div class="seg"><button class="segb" id="speed1" type="button" aria-label="배속 1">×1</button><button class="segb on" id="speed2" type="button" aria-label="배속 2">×2</button></div><button class="btn quiet" id="skipBtn" type="button">건너뛰기</button></div>
         </div>
       </section>
     </div>

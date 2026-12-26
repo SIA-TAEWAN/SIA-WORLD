@@ -50,10 +50,25 @@ function siaWorldDev(): Plugin {
   };
 }
 
+/** 주아 (두 게임의 글자만 담은 파일, games/idle/src/skin) 는 첫 화면이 기다리는 것 (main.ts) → 스크립트와 나란히 받게 미리 알린다 */
+function fontPreload(): Plugin {
+  return {
+    name: 'cream-font-preload',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        const font = Object.keys(ctx.bundle ?? {}).find((f) => /Jua-core-[\w-]+\.woff2$/.test(f));
+        return font ? [{ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: './' + font, crossorigin: '' }, injectTo: 'head' }] : [];
+      },
+    },
+  };
+}
+
 // 배포: https://<owner>.github.io/SIA-WORLD/games/idle/ (상대 경로로 빌드해서 어느 주소에 올려도 동작)
 export default defineConfig(({ command }) => ({
   base: command === 'serve' ? '/games/idle/' : './',
-  plugins: [siaWorldDev()],
+  plugins: [siaWorldDev(), fontPreload()],
   // 규칙은 supabase/functions/_shared/idle 에 있다 (서버와 같이 쓴다) → 저장소 최상위까지 읽게 한다
   server: { fs: { allow: [worldOf(fileURLToPath(new URL('.', import.meta.url))), worldOf(process.cwd())] } },
   build: { chunkSizeWarningLimit: 2000 },
