@@ -1,10 +1,11 @@
 /** 흐름: 시작 화면 → 거점 → 층 선택 → 전투 → 결과. 판을 돌리고, 손가락 · 키보드 입력을 전투에 넘긴다 */
-import { BOUNTIES, ELEMS, GRADES, K, KNIGHTS, REGIONS, type Elem, type Sex } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { BOUNTIES, CHESTS, DIFFS, ELEMS, GOBLIN, GRADES, K, KNIGHTS, REGIONS, SHRINES, type Elem, type Sex } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import type { Floor } from '../../../../supabase/functions/_shared/edungeon/floor.ts';
 import { KINDS, armOf } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
-import { levelCap, sexOf, nextNode, statPoints, statsOf, xpNeed, type Item, type Reward } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { sexOf, nextNode, statPoints, statsOf, xpNeed, type EdState, type Item, type Reward } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { STAT_PER_LV } from '../../../../supabase/functions/_shared/edungeon/tree.ts';
 import type { NpcId } from '../gfx/models';
+import { TOWN } from '../gfx/stage';
 import { View, type TownSpot } from '../gfx/view';
 import { ApiError, friendly, pending, type Pending } from '../net/api';
 import { opt } from '../net/local';
@@ -12,9 +13,11 @@ import { saveSet, set } from '../settings';
 import { bgm, sfx } from '../sfx';
 import { Bot } from '../sim/bot.ts';
 import { DT, World, type Ev, type Input } from '../sim/world.ts';
-import { $, G, act, ask, draw, el, face, gain, gemPic, icon, itemCell, mmss, num, on, sheet, sheetOpen, shut, skillImg, toast, unpop } from './core';
+import { $, G, act, ask, buzz, draw, el, face, gain, gemPic, icon, itemCell, mmss, num, on, sheet, sheetOpen, shut, skillImg, toast, unpop } from './core';
 import { gearArt } from './gearart';
-import { bag, best, bounties, detail, gate, settings, shop, skills, smith, stash } from './panels';
+import { areaName, fightTip, hideTip, rankOf, sayOf, tickTip, townTip } from './guide';
+import { BOSS_SAY, chat, forget, fresh, hush, talking } from './talk';
+import { bag, best, bounties, deedReady, detail, gate, settings, shop, skills, smith, stash } from './panels';
 
 let view: View, w: World, scene: 'title' | 'pick' | 'town' | 'fight' | 'result' = 'title', paused = false, saving = false, near: NpcId | null = null, last = 0, acc = 0, hudKey = '', callT = 0;
 const inp: Input = { mx: 0, mz: 0, attack: false, skill: 0, potion: false, aim: null }, keys = new Set<string>();
@@ -24,57 +27,81 @@ const auto = opt('auto') === '1', speed = Math.max(1, Math.min(12, Number(opt('s
 const josa = (n: string): string => n + ((n.charCodeAt(n.length - 1) - 0xac00) % 28 ? '이' : '가');
 
 // ── 거점 지도 ──
-const SPOTS: TownSpot[] = [{ id: 'gate', x: 9.5, z: 4, name: '심연 입구' }, { id: 'smith', x: 7.1, z: 8.6, name: '대장장이' }, { id: 'shop', x: 12.2, z: 8.6, name: '상인' }, { id: 'stash', x: 6.8, z: 13.4, name: '보관함' }, { id: 'bounty', x: 12.3, z: 13.4, name: '의뢰 게시판' }, { id: 'skill', x: 9.5, z: 16, name: '원소 제단' }];
+const SPOTS: TownSpot[] = [{ id: 'gate', x: 9.5, z: 4, name: '심연 입구' }, { id: 'smith', x: 7.1, z: 8.6, name: '대장장이' }, { id: 'shop', x: 12.2, z: 8.6, name: '상인' }, { id: 'stash', x: 6.8, z: 13.4, name: '공용 창고' }, { id: 'bounty', x: 12.3, z: 13.4, name: '의뢰 게시판' }, { id: 'skill', x: 9.5, z: 16, name: '원소 제단' }];
 function townFloor(): Floor {
   const W = 19, H = 24, cells = new Uint8Array(W * H); for (let z = 3; z < 20; z++) for (let x = 3; x < 16; x++) { const cx = Math.min(x - 3, 15 - x), cz = Math.min(z - 3, 19 - z); if (cx + cz > 1) cells[z * W + x] = 1; }
   // 물건이 선 자리는 지나갈 수 없다
   const block = (x0: number, z0: number, x1: number, z1: number) => { for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) cells[z * W + x] = 2; };
   block(8, 3, 10, 4); block(5, 7, 7, 9); block(11, 8, 13, 9); block(6, 13, 6, 13); block(11, 13, 12, 13); block(9, 15, 9, 16);
-  return { w: W, h: H, cells, rooms: [], mobs: [], start: { x: 9.5, z: 11 }, boss: false };
+  return { w: W, h: H, cells, rooms: [], mobs: [], spots: [], start: { x: 9.5, z: 11 }, boss: false, layout: 'walk', look: 0, decor: [] };
 }
 const OPEN: Record<NpcId, () => void> = { gate: () => gate(go), smith, shop, stash, bounty: bounties, skill: skills };
-const TALK: Record<NpcId, string> = { gate: '던전 입장', smith: '강화하기', shop: '거래하기', stash: '보관함 열기', bounty: '의뢰 보기', skill: '스킬 배우기' };
+const TALK: Record<NpcId, string> = { gate: '던전 입장', smith: '강화하기', shop: '거래하기', stash: '창고 열기', bounty: '의뢰 보기', skill: '스킬 배우기' };
 
+/** 사람에게 말 걸기: 새 이야기가 있으면 듣고 나서 창을 연다 */
+function meet(id: NpcId): void { if (talking()) return; if (fresh(G.st, id)) { clearInput(); $('#town').classList.add('hidden'); chat(G.st, id, () => { if (scene !== 'town') return; $('#town').classList.remove('hidden'); marks(); OPEN[id](); }); } else OPEN[id](); }
+function marks(): void { view.marks = new Set((['smith', 'shop', 'bounty'] as NpcId[]).filter((x) => fresh(G.st, x))); }
+/** 다음에 깰 곳 */
+function goal(): string { const st = G.st; for (let d = 0; d < DIFFS.length; d++) for (let r = 0; r < REGIONS.length; r++) if (st.cleared[d][r] < K.floors) return `${d ? DIFFS[d].name + ' ' : ''}${REGIONS[r].name} ${st.cleared[d][r] + 1}층`; return `끝없는 심연 ${st.abyss.best + 1}층`; }
 export function startApp(): void {
   view = new View($('#game'), $('#hud')); addEventListener('resize', () => view.resize()); bindInput();
   G.redraw = () => { if (scene === 'pick') return; if (scene === 'town' || scene === 'title') { if (w.elem !== G.st.knight || w.sex !== sexOf(G.st) || w.stats.arm !== statsOf(G.st).arm) { const at = w.hero; town(at.x, at.z, scene); } drawTop(); } };
   town(undefined, undefined, 'title');
-  $('#startBtn').addEventListener('click', () => { sfx('enter'); $('#title').classList.add('hidden'); if (G.st.first) town(); else pickKnight(G.st.knight); void resend(); });
-  $('#goBtn').addEventListener('click', () => gate(go)); $('#talk').addEventListener('click', () => { if (near) OPEN[near](); });
+  $('#startBtn').addEventListener('click', () => { sfx('enter'); $('#title').classList.add('hidden'); void resend().then(() => { if (some()) roster(); else pickKnight(G.st.knight); }); }); G.roster = roster;
+  $('#goBtn').addEventListener('click', () => gate(go)); $('#talk').addEventListener('click', () => { if (near) meet(near); });
   requestAnimationFrame(loop);
   document.addEventListener('visibilitychange', () => { if (document.hidden && scene === 'fight' && !w.done) pause(); });
   const g = opt('go'); if (g) void (auto ? best().then(shut) : Promise.resolve()).then(() => { $('#title').classList.add('hidden'); town(); if (g === 'abyss') go('abyss', G.st.abyss.best + 1); else { const [a, b, c] = g.split('.').map(Number); go('story', (a || 1) - 1, b || 1, c || 0); } });
   Object.assign(window, { __ed: { get w() { return w; }, view, get scene() { return scene; }, G, inp } });
 }
-/** 처음 한 번: 직업과 남녀 고르기. 고르면 한 번 휘둘러 보인다 */
+const some = (): boolean => !!G.st.first || G.st.alts.some((c) => c);
+/** 고르는 화면의 배경: 그 캐릭터를 가까이서 비춘다 */
+function stand(world: World): void { const was = scene === 'pick'; w = world; w.hero.dir = 0; if (was) view.hero(w); else view.load(w, TOWN, 4, SPOTS); w.hero.queued = true; hideTip(); scene = 'pick'; document.body.className = 'pick'; view.close = true; view.labels = false; near = null; clearInput(); $('#top').innerHTML = ''; $('#shade').className = ''; $('#town').classList.add('hidden'); $('#title').classList.add('hidden'); }
+/** 캐릭터 고르기: 여섯 칸. 창고만 함께 쓰고 나머지는 저마다 따로 */
+let rosterAt = '';
+function roster(): void {
+  const st = G.st; if (!st.first) { const i = st.alts.findIndex((c) => c); if (i < 0) { pickKnight('fire'); return; } void act('slot', i).then((r) => r && roster()); return; }
+  const at = `${st.slot}.${st.knight}.${sexOf(st)}`; if (scene !== 'pick' || rosterAt !== at) { rosterAt = at; stand(new World({ st, run: null, town: townFloor() })); }
+  const all = st.alts.map((c, i) => (i === st.slot ? st : c)) as (EdState | null)[], far = (c: EdState) => { const d = Math.max(0, c.cleared.map((l) => l.some((n) => n > 0)).lastIndexOf(true)), r = Math.max(0, c.cleared[d].map((n) => n > 0).lastIndexOf(true)); return c.cleared[d][r] ? `${d ? DIFFS[d].name + ' ' : ''}${r + 1}지역 ${c.cleared[d][r]}층` : '새 모험'; };
+  const p = $('#pick'); p.classList.remove('hidden');
+  p.innerHTML = `<h2>캐릭터 선택</h2><div class="pcard"><div class="slots6">${all.map((c, i) => (c ? `<button type="button" data-s="${i}" aria-pressed="${i === st.slot}" class="${i === st.slot ? 'on' : ''}">${face(c.knight, sexOf(c))}<span><b>${KNIGHTS[c.knight].name}</b><small>Lv ${c.lv}</small><small class="dim">${far(c)}</small></span></button>` : `<button type="button" data-s="${i}" class="new" aria-label="새 캐릭터 만들기"><i>＋</i><span>새 캐릭터</span></button>`)).join('')}</div>
+    <div class="rinfo"><span class="t">${rankOf(st.lv)}</span><b class="goldc">전투력 ${num(statsOf(st).power)}</b><div class="tabs">${(['m', 'f'] as const).map((s) => `<button type="button" data-sex="${s}" class="${s === sexOf(st) ? 'on' : ''}">${s === 'm' ? '남자' : '여자'}</button>`).join('')}</div></div>
+    <div class="row"><button class="btn" type="button" data-del>지우기</button><button class="btn gold big" type="button" data-play>시작</button></div></div>`;
+  on(p, '[data-s]', (b) => { const i = Number(b.dataset.s); if (i === G.st.slot) return; void act('slot', i).then((r) => { if (!r) return; if (G.st.first) roster(); else pickKnight(ELEMS.find((e) => !G.st.alts.some((c) => c?.knight === e)) ?? 'fire'); }); });
+  on(p, '[data-sex]', (b) => void act('knight', G.st.knight, b.dataset.sex).then((r) => r && roster()));
+  on(p, '[data-play]', () => { sfx('enter'); town(); });
+  on(p, '[data-del]', () => ask('캐릭터 지우기', `<b class="goldc">${KNIGHTS[st.knight].name} Lv ${st.lv}</b><br/>레벨 · 장비 · 골드가 모두 사라지고 되돌릴 수 없어요.<br/>공용 창고는 그대로 남아요.`, '지우기', () => { const i = G.st.slot; void act('drop', i).then((r) => { if (r) { forget(i); toast('캐릭터를 지웠어요'); roster(); } }); }));
+}
+/** 새 캐릭터: 직업과 남녀 고르기. 고르면 한 번 휘둘러 보인다 */
 function pickKnight(e: Elem, sex: Sex = 'm'): void {
   const k = KNIGHTS[e], best = Math.max(...ELEMS.map((x) => KNIGHTS[x].atk)), bar = (n: string, v: number) => `<span>${n}</span><i><b style="width:${Math.round(v * 100)}%"></b></i>`;
-  if (scene !== 'pick' || w.elem !== e || w.sex !== sex) { w = new World({ st: { ...G.st, knight: e, look: { [e]: sex }, eq: {} }, run: null, town: townFloor() }); w.hero.dir = 0; if (scene !== 'pick') view.load(w, 4, 4, SPOTS); else view.hero(w); w.hero.queued = true; }
-  scene = 'pick'; document.body.className = 'pick'; view.close = true; view.labels = false; near = null; clearInput(); $('#top').innerHTML = ''; $('#shade').className = ''; $('#town').classList.add('hidden');
+  if (scene !== 'pick' || w.elem !== e || w.sex !== sex) stand(new World({ st: { ...G.st, knight: e, look: { [e]: sex }, eq: {} }, run: null, town: townFloor() })); rosterAt = '';
   const p = $('#pick'); p.classList.remove('hidden');
   p.innerHTML = `<h2>직업을 고르세요</h2><div class="pcard"><div class="tabs">${(['m', 'f'] as const).map((s) => `<button type="button" data-sex="${s}" aria-pressed="${s === sex}" class="${s === sex ? 'on' : ''}">${s === 'm' ? '남자' : '여자'}</button>`).join('')}</div><div class="kn">${ELEMS.map((x) => `<button type="button" data-k="${x}" aria-pressed="${x === e}" class="${x === e ? 'on' : ''}">${face(x, sex)}<span>${KNIGHTS[x].name}</span></button>`).join('')}</div>
-    <div class="pinfo"><div><b class="goldc"><span class="pel">${el(e)}</span>${k.role}</b><div class="pbar">${bar('공격', k.atk / best)}${bar('체력', k.hp / Math.max(...ELEMS.map((x) => KNIGHTS[x].hp)))}${bar('속도', k.aspd / Math.max(...ELEMS.map((x) => KNIGHTS[x].aspd)))}</div></div><div class="psk">${k.skills.slice(1).map((s) => `<span><img alt="" src="${skillImg(s.id)}" />${s.n}</span>`).join('')}</div></div>
+    <div class="pinfo"><div><b class="goldc"><span class="pel">${el(e)}</span>${k.role}</b><div class="pbar">${bar('공격', k.atk / best)}${bar('체력', k.hp / Math.max(...ELEMS.map((x) => KNIGHTS[x].hp)))}${bar('속도', k.aspd / Math.max(...ELEMS.map((x) => KNIGHTS[x].aspd)))}</div></div><div class="psk">${k.skills.slice(1).map((s) => `<span class="${s.ult ? 'u' : ''}"><img alt="" src="${skillImg(s.id)}" />${s.n}</span>`).join('')}</div></div>
     <div class="parm">${[0, 1].map((v) => { const a = KINDS.weapon[armOf(e, v)]; return `<span>${gearArt(a.pic)}${a.n}</span>`; }).join('')}</div>
-    <button class="btn gold big" type="button" data-go>${k.name}로 시작</button><p class="t dim">다른 직업은 보스를 깨면 열려요</p></div>`;
+    <div class="row">${some() ? '<button class="btn" type="button" data-back>뒤로</button>' : ''}<button class="btn gold big" type="button" data-go>${k.name}로 시작</button></div></div>`; on(p, '[data-back]', roster);
   on(p, '[data-k]', (b) => { sfx('tap'); pickKnight(b.dataset.k as Elem, sex); });
   on(p, '[data-sex]', (b) => { sfx('tap'); pickKnight(e, b.dataset.sex as Sex); });
-  on(p, '[data-go]', () => void act('knight', e, sex).then((r) => { if (r) { sfx('enter'); town(); } }));
+  on(p, '[data-go]', () => void act('knight', e, sex).then((r) => { if (r) { forget(G.st.slot); sfx('enter'); town(); } }));
 }
 function town(x?: number, z?: number, to: 'town' | 'title' = 'town'): void {
-  scene = to; paused = false; document.body.className = to; view.close = false; $('#pick').classList.add('hidden'); $('#fight').classList.add('hidden'); $('#bossbar').classList.add('hidden'); $('#tip').classList.add('hidden'); $('#town').classList.toggle('hidden', to !== 'town'); $('#title').classList.toggle('hidden', to !== 'title'); $('#shade').className = '';
+  scene = to; paused = false; document.body.className = to; view.close = false; $('#pick').classList.add('hidden'); $('#fight').classList.add('hidden'); $('#bless').classList.add('hidden'); $('#bossbar').classList.add('hidden'); $('#tip').classList.add('hidden'); $('#town').classList.toggle('hidden', to !== 'town'); $('#title').classList.toggle('hidden', to !== 'title'); $('#shade').className = '';
   w = new World({ st: G.st, run: null, town: townFloor() }); if (x !== undefined) { w.hero.x = x; w.hero.z = z!; } w.hero.dir = 0; w.hero.hp = w.stats.hp;
-  view.load(w, 4, 4, SPOTS); view.labels = to === 'town'; near = null; hudKey = ''; clearInput(); drawTop(); bgm('main');
+  view.load(w, TOWN, 4, SPOTS); view.labels = to === 'town'; near = null; hudKey = ''; clearInput(); drawTop(); bgm('main'); hideTip(); hush(); view.say = null; view.focus = null; cine = slowT = 0; streak = 0; document.body.classList.remove('cine'); marks(); $('#goBtn').innerHTML = `던전 입장<small>${goal()}</small>`;
+  document.querySelectorAll('.hint').forEach((e) => e.classList.remove('hint'));
+  if (to === 'town' && x === undefined) { const q = townTip(G.st); if (q) $(q).classList.add('hint'); else view.say = { ...sayOf(G.st), t: 5 }; }
 }
 const NAV: [string, () => string, string, () => void][] = [['bag', () => draw('bag'), '가방', () => bag()], ['skills', () => icon('skill'), '스킬', () => skills()], ['bounty', () => icon('quest'), '의뢰', () => bounties()], ['rank', () => icon('rank'), '랭킹', () => G.openRanking()], ['set', () => icon('settings'), '설정', () => settings(() => undefined)]];
 function drawTop(): void {
-  const st = G.st, cap = st.lv >= levelCap(st);
+  const st = G.st, cap = st.lv >= K.maxLv;
   if (scene === 'title') { $('#top').innerHTML = ''; return; }
   $('#top').innerHTML = scene === 'town'
-    ? `<div><span class="face">${face()}<b>${st.lv}</b></span><div class="bars"><div style="text-shadow:0 1px 3px #000">${KNIGHTS[st.knight].name} <span class="goldc">${num(statsOf(st).power)}</span></div><div class="bar xp" role="img" aria-label="경험치"><i style="transform:scaleX(${cap ? 1 : st.xp / xpNeed(st.lv)})"></i></div></div><span class="grow"></span><span class="chip">${icon('coin')}${num(st.gold)}</span><span class="chip">${draw('dust')}${num(st.dust)}</span></div>`
+    ? `<div><button class="face" type="button" data-ro aria-label="캐릭터 바꾸기">${face()}<b>${st.lv}</b></button><div class="bars"><div style="text-shadow:0 1px 3px #000">${KNIGHTS[st.knight].name} <span class="goldc">${num(statsOf(st).power)}</span></div><div class="bar xp" role="img" aria-label="경험치"><i style="transform:scaleX(${cap ? 1 : st.xp / xpNeed(st.lv)})"></i></div></div><span class="grow"></span><span class="chip">${icon('coin')}${num(st.gold)}</span><span class="chip">${draw('dust')}${num(st.dust)}</span></div>`
     : `<div><span class="face">${face()}<b>${st.lv}</b></span><div class="bars"><div class="bar" id="hpBar"><i></i><span></span></div><div class="bar mp" id="mpBar"><i></i></div></div><span class="grow"></span><span class="chip" id="where"></span><button class="round" id="pauseBtn" type="button" aria-label="멈춤"><svg viewBox="0 0 24 24"><path d="M7 4v16M17 4v16" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg></button></div>`;
   if (scene === 'town') {
-    const dots: Record<string, boolean> = { bag: statPoints(st) > 0 || st.bag.some((x) => gain(x).d > 0), skills: nextNode(st) >= 0, bounty: st.bounty.ids.some((_, i) => !st.bounty.got[i] && st.bounty.n[i] >= BOUNTIES[st.bounty.ids[i]].goal) };
-    $('#nav').innerHTML = NAV.map(([k, ic, n]) => `<button type="button" data-n="${k}">${ic()}${n}${dots[k] ? '<i class="dot"></i>' : ''}</button>`).join(''); on($('#nav'), '[data-n]', (e) => NAV.find((x) => x[0] === e.dataset.n)![3]());
+    const dots: Record<string, boolean> = { bag: statPoints(st) > 0 || st.bag.some((x) => gain(x).d > 0), skills: nextNode(st) >= 0, bounty: deedReady() || st.bounty.ids.some((_, i) => !st.bounty.got[i] && st.bounty.n[i] >= BOUNTIES[st.bounty.ids[i]].goal) };
+    $('#nav').innerHTML = NAV.map(([k, ic, n]) => `<button type="button" data-n="${k}">${ic()}${n}${dots[k] ? '<i class="dot"></i>' : ''}</button>`).join(''); on($('#top'), '[data-ro]', () => { if (!talking()) roster(); }); on($('#nav'), '[data-n]', (e) => NAV.find((x) => x[0] === e.dataset.n)![3]());
   } else $('#pauseBtn').addEventListener('click', pause);
 }
 
@@ -82,11 +109,11 @@ function drawTop(): void {
 async function go(mode: 'story' | 'abyss', a: number, b = 1, c = 0): Promise<void> {
   if (!(await (mode === 'abyss' ? act('start', 'abyss', a) : act('start', 'story', a, b, c))) || !G.st.run) return;
   shut(); unpop(); const run = G.st.run; scene = 'fight'; paused = false; document.body.className = 'fight';
-  w = new World({ st: G.st, run, autoPick: set.pick }); bot = auto ? new Bot(0.8) : null; view.load(w, run.region, run.seed); clearInput(); hudKey = '';
+  w = new World({ st: G.st, run, autoPick: set.pick }); bot = auto ? new Bot(0.8) : null; view.load(w, run.region, run.seed); view.focus = null; cine = slowT = streak = 0; document.body.classList.remove('cine'); $('#combo').classList.remove('on'); clearInput(); hudKey = '';
   $('#town').classList.add('hidden'); $('#title').classList.add('hidden'); $('#fight').classList.remove('hidden'); drawTop(); sfx('enter'); bgm('main');
   $('#bAtk').innerHTML = gearArt(KINDS.weapon[w.stats.arm].pic);
-  KNIGHTS[G.st.knight].skills.forEach((s, i) => { if (!i) return; const e = $(`#bS${i}`); $<HTMLImageElement>('img', e).src = skillImg(s.id); e.setAttribute('aria-label', s.n); e.classList.toggle('lock', !w.skills[i].open); });
-  call(run.mode === 'abyss' ? `심연 ${run.floor}층` : `${run.floor}층`, run.mode === 'abyss' ? '4분 안에 정예를 쓰러뜨리세요' : run.floor === K.floors ? `${josa(REGIONS[run.region].boss)} 기다린다` : REGIONS[run.region].name);
+  $('#fight').classList.toggle('s4', G.st.lv >= K.slot4); w.skills.forEach((s, i) => { if (!i) return; const e = $(`#bS${i}`); $<HTMLImageElement>('img', e).src = skillImg(s.id); e.setAttribute('aria-label', s.n); e.classList.toggle('lock', !s.open); e.classList.toggle('ult', !!s.ult); });
+  call(run.mode === 'abyss' ? `심연 ${run.floor}층` : `${run.floor}층`, run.mode === 'abyss' ? '4분 안에 정예를 쓰러뜨리세요' : run.floor === K.floors ? `${josa(REGIONS[run.region].boss)} 기다린다` : areaName(run.region, w.floor.look, w.floor.layout)); hideTip();
   tut = set.tut < 3 && mode === 'story' && a === 0 ? 1 : 0; tutAt = 0;
 }
 function call(s: string, small = ''): void { const c = $('#call'); c.innerHTML = s + (small ? `<small>${small}</small>` : ''); c.classList.remove('on'); void c.offsetWidth; c.classList.add('on'); clearTimeout(callT); callT = window.setTimeout(() => c.classList.remove('on'), 1700); }
@@ -118,44 +145,59 @@ async function send(p: Pending): Promise<void> { const r = await G.api.act('fini
 async function resend(): Promise<void> { const p = pending.get(); if (!p) return; try { await send(p); drawTop(); toast('지난 판의 결과를 저장했어요'); } catch (e) { if (e instanceof ApiError) pending.set(null); } }
 
 function result(r: Reward, won: boolean, left: boolean, ms: number, kills: number): void {
-  scene = 'result'; paused = false; $('#tip').classList.add('hidden'); const run = w.run!, st = G.st, boss = run.floor === K.floors && run.mode === 'story'; sfx(won ? 'victory' : 'defeat'); bgm('main');
-  const show = () => {
+  scene = 'result'; $('#bless').classList.add('hidden'); paused = false; $('#tip').classList.add('hidden'); const run = w.run!, st = G.st, boss = run.floor === K.floors && run.mode === 'story'; sfx(won ? 'victory' : 'defeat'); bgm('main');
+  let once = true; const show = () => {
     const items = r.items.filter((x) => G.st.bag.some((y) => y.id === x.id) || G.st.stash.some((y) => y.id === x.id)), next = run.mode === 'abyss' ? run.floor + 1 : run.floor < K.floors ? run.floor + 1 : 0;
     const p = sheet('result', '', `<div class="res"><div class="who ${won ? '' : 'lost'}">${face()}</div><h2>${won ? (run.mode === 'abyss' ? `심연 ${run.floor}층 돌파` : `${run.floor}층 클리어`) : left ? '귀환' : '쓰러졌다'}</h2>
       ${r.record ? '<p class="c goldc">새 기록!</p>' : ''}${won && boss && r.first ? `<p class="t c dim">${REGIONS[run.region].outro}</p>` : ''}
       <div class="nums"><div><b>${mmss(ms)}</b><span class="dim">시간</span></div><div><b>${num(kills)}</b><span class="dim">처치</span></div><div><b>+${num(r.gold)}</b><span class="dim">골드</span></div></div>
-      <div class="card"><div class="opt"><span>${r.lvTo > r.lvFrom ? `<span class="goldc">레벨 ${r.lvFrom} → ${r.lvTo}</span>` : `레벨 ${G.st.lv}`}</span><span class="dim">경험치 +${num(r.xp)}</span></div><div class="bar xp"><i style="transform:scaleX(${st.lv >= levelCap(st) ? 1 : st.xp / xpNeed(st.lv)})"></i></div>${r.lvTo > r.lvFrom ? `<div class="t c good" style="margin-top:8px">능력치 +${(r.lvTo - r.lvFrom) * STAT_PER_LV} · 스킬 +${r.lvTo - r.lvFrom}</div>` : ''}</div>
+      <div class="card"><div class="opt"><span>${r.lvTo > r.lvFrom ? `<span class="goldc">레벨 ${r.lvFrom} → ${r.lvTo}</span>` : `레벨 ${G.st.lv}`}</span><span class="dim">경험치 +${num(r.xp)}</span></div><div class="bar xp"><i style="transform:scaleX(${st.lv >= K.maxLv ? 1 : st.xp / xpNeed(st.lv)})"></i></div>${r.lvTo > r.lvFrom ? `<div class="t c good" style="margin-top:8px">능력치 +${(r.lvTo - r.lvFrom) * STAT_PER_LV} · 스킬 +${r.lvTo - r.lvFrom}${rankOf(r.lvTo) !== rankOf(r.lvFrom) ? `<br/><b class="goldc">새 칭호: ${rankOf(r.lvTo)}</b>` : ''}</div>` : ''}</div>
       ${r.unlocked.length ? `<div class="card c">${r.unlocked.map((x) => `<div class="goldc">${x} 열림!</div>`).join('')}</div>` : ''}
-      <div class="card"><div class="opt"><span>얻은 장비 ${r.items.length}</span>${r.melted ? `<span class="dim">가방이 차서 ${r.melted}개 분해</span>` : ''}</div>${items.length ? `<div class="grid">${items.map((x) => itemCell(x, { id: `data-i="${x.id}"`, up: true })).join('')}</div>` : `<div class="c dim">${r.items.length ? '모두 정리했어요' : '없음'}</div>`}${r.gems.length ? `<div class="gems" role="img" aria-label="보석 ${r.gems.length}개">${r.gems.slice(0, 8).map((k) => gemPic(String(k))).join('')}</div>` : ''}</div>
+      ${r.chests ? `<div class="card opt" style="align-items:center;padding:8px 14px"><span><span class="ric">${draw('chest')}</span> 연 보물상자</span><b class="goldc">${r.chests}</b></div>` : ''}<div class="card"><div class="opt"><span>얻은 장비 ${r.items.length}</span>${r.melted ? `<span class="dim">가방이 차서 ${r.melted}개 분해</span>` : ''}<span class="${st.bag.length >= K.bag ? 'bad' : 'dim'}">가방 ${G.st.bag.length}/${K.bag}</span></div>${items.length ? `<div class="grid ${once ? 'fall' : ''}">${items.map((x) => itemCell(x, { id: `data-i="${x.id}"`, up: true })).join('')}</div>` : `<div class="c dim">${r.items.length ? '모두 정리했어요' : '없음'}</div>`}${r.gems.length ? `<div class="gems" role="img" aria-label="보석 ${r.gems.length}개">${r.gems.slice(0, 8).map((k) => gemPic(String(k))).join('')}</div>` : ''}</div>
       ${G.paid ? `<p class="c goldc">해피코인 +${G.paid}</p>` : ''}</div>`,
-    `<button class="btn" type="button" data-t>거점으로</button>${items.some((x) => gain(x).d > 0) ? '<button class="btn" type="button" data-b>좋은 장비 끼우기</button>' : ''}<button class="btn gold" type="button" data-n>${won && next ? '다음 층' : won ? '심연 입구' : '다시 도전'}</button>`);
+    `<button class="btn" type="button" data-t>거점으로</button>${items.some((x) => gain(x).d > 0) ? '<button class="btn" type="button" data-b>좋은 장비 끼우기</button>' : ''}<button class="btn gold" type="button" data-n>${won && next ? '다음 층' : won ? (r.first ? '심연 입구' : '한 번 더') : '다시 도전'}</button>`);
     on(p, '[data-t]', () => { shut(); town(); }); on(p, '[data-i]', (e) => detail(Number(e.dataset.i), show)); on(p, '[data-b]', () => void best().then(show));
-    on(p, '[data-n]', () => { if (won && !next) { shut(); town(); gate(go); } else if (run.mode === 'abyss') void go('abyss', won ? next : run.floor); else void go('story', run.region, won ? next : run.floor, run.diff); });
+    on(p, '[data-n]', () => { if (won && !next && r.first) { shut(); town(); gate(go); } else if (run.mode === 'abyss') void go('abyss', won ? next : run.floor); else void go('story', run.region, won && next ? next : run.floor, run.diff); }); once = false;
   };
   show(); if (r.lvTo > r.lvFrom) window.setTimeout(() => sfx('levelup'), 700); const top = Math.max(-1, ...r.items.map((x: Item) => x.g)); if (top >= 3) window.setTimeout(() => sfx(top === 4 ? 'gacha_legend' : 'gacha_hero'), 1100);
 }
 
 // ── 연출 ──
+/** 보스 등장(초) · 느린 화면(초) · 연속 처치 */
+let cine = 0, slowT = 0, streak = 0, streakAt = 0;
+const CHEER: Record<number, string> = { 15: '좋았어!', 30: '휩쓸기!', 60: '폭풍 같다!', 100: '전설의 기사!' };
+function flash(c: string): void { const f = $('#flash'); f.style.setProperty('--c', c); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
+function cutin(name: string): void { const c = $('#cutin'); c.innerHTML = `${face()}<b>${name}</b>`; c.classList.remove('on'); void c.offsetWidth; c.classList.add('on'); }
+function combo(): void {
+  streak = w.time - streakAt < 3 ? streak + 1 : 1; streakAt = w.time; if (streak < 5) return;
+  const c = $('#combo'); c.innerHTML = `<b>${streak}</b><span>연속 처치</span>`; c.classList.add('on'); c.classList.remove('hop'); void c.offsetWidth; c.classList.add('hop'); if (CHEER[streak]) { call(CHEER[streak]); sfx('promote'); }
+}
+const EC: Record<Elem, string> = { fire: '#ff7a2a', water: '#4ab8ff', wind: '#8affc4', earth: '#ffc85a', lightning: '#c58bff', dark: '#b04aff' };
 function onEv(e: Ev): void {
   view.on(e, w); const el0 = w.elem as Elem;
   switch (e.t) {
-    case 'swing': sfx('swing', (e.n === 3 ? 0.8 : 1) * (e.far ? 1.5 : 1)); break; case 'hit': if (e.kind !== 'dot') sfx(e.crit ? 'crit' : 'hit'); break; case 'kill': sfx(e.mob.role === 'boss' || e.mob.trait ? 'hit_heavy' : 'monster_die'); break;
-    case 'skill': sfx(e.i === 3 ? 'ult_cutin' : 'skill_' + el0); if (e.i === 3) { sfx('skill_' + el0, 0.8); } break;
-    case 'hurt': { sfx('hurt'); const s = $('#shade'); s.classList.add('hurt'); window.setTimeout(() => s.classList.remove('hurt'), 110); if (e.dmg > w.stats.hp * 0.12) navigator.vibrate?.(30); break; }
+    case 'swing': sfx('swing', (e.n === 3 ? 0.8 : 1) * (e.far ? 1.5 : 1)); break; case 'hit': if (e.kind !== 'dot') sfx(e.crit ? 'crit' : 'hit', 1 + Math.min(0.35, streak * 0.007)); break; case 'kill': sfx(e.mob.role === 'boss' || e.mob.trait ? 'hit_heavy' : 'monster_die'); combo(); if (e.mob.role === 'boss') { slowT = 1.1; view.punch = 1.6; flash('#fff2cf'); buzz([60, 40, 140]); sfx('ult_cutin'); } else if (e.mob.trait) { view.punch = Math.max(view.punch, 0.5); buzz(18); } break;
+    case 'skill': sfx(w.skills[e.i].ult ? 'ult_cutin' : 'skill_' + el0); if (w.skills[e.i].ult) { sfx('skill_' + el0, 0.8); cutin(w.skills[e.i].n); flash(EC[el0]); view.punch = 1; w.stop = Math.max(w.stop, 0.14); buzz(35); } break;
+    case 'hurt': { sfx('hurt'); const s = $('#shade'); s.classList.add('hurt'); window.setTimeout(() => s.classList.remove('hurt'), 110); if (e.dmg > w.stats.hp * 0.12) buzz(30); break; }
     case 'heal': sfx('heal'); break; case 'potion': sfx('heal'); break; case 'nomana': sfx('ui_deny'); break; case 'locked': sfx('ui_deny'); toast('스킬 창에서 먼저 배우세요'); break; case 'revive': call('불사조!'); sfx('ult_cutin'); break; case 'phase': call('분노!', '공격이 달라진다'); sfx('boss_charge'); break;
-    case 'boss': { const r = REGIONS[w.run!.region]; call(r.boss, r.name); sfx('boss_appear'); bgm('boss'); $('#bossbar').classList.remove('hidden'); $('#bossbar b').textContent = r.boss; break; }
+    case 'boss': { const r = REGIONS[w.run!.region]; call(r.boss, `“${BOSS_SAY[w.run!.region]}”`); if (w.boss && !bot) { cine = 1.9; view.focus = { x: w.boss.x, z: w.boss.z }; document.body.classList.add('cine'); } sfx('boss_appear'); buzz([30, 60, 30]); bgm('boss'); $('#bossbar').classList.remove('hidden'); $('#bossbar b').textContent = r.boss; break; }
     case 'drop': if (e.loot.kind === 'item' && e.loot.g >= 2) { sfx(['', '', 'gacha_rare', 'gacha_hero', 'gacha_legend'][e.loot.g]); if (e.loot.g === 4) call('전설!', '빛기둥을 따라가세요'); else if (e.loot.set) call('세트!', '빛기둥을 따라가세요'); } break;
     case 'pick': sfx(e.loot.kind === 'gold' ? 'coin' : e.loot.kind === 'orb' ? 'heal' : 'get_ticket', e.loot.kind === 'item' ? 1 + e.loot.g * 0.05 : 1); if (e.loot.kind === 'item' && e.loot.g >= 2) toast(`${e.loot.set ? '세트' : GRADES[e.loot.g].n} 장비를 주웠어요`); break;
-    case 'end': if (e.won) call('클리어!'); else { const r = w.hero.dead; call(r ? '쓰러졌다' : '시간 끝'); } $('#bossbar').classList.add('hidden'); break;
+    case 'cut': sfx('swing', 1.3); break; case 'warp': sfx('swing', 0.6); break; case 'block': sfx('shield'); break;
+    case 'chest': sfx('claim'); sfx('coin'); toast(`${CHESTS[e.v].n}를 열었어요`); if (Math.max(0, ...e.items) >= 3) window.setTimeout(() => sfx('gacha_hero'), 250); break;
+    case 'shrine': { const s = SHRINES.find((x) => x.id === e.id)!; sfx('shield'); sfx('promote'); call(s.n, s.d); break; }
+    case 'goblin': if (e.how === 'seen') { sfx('gacha_rare'); call(`${GOBLIN.n}!`, '달아나기 전에 잡으세요'); } else if (e.how === 'got') { sfx('record'); sfx('coin'); call('보물을 빼앗았다!', `장비 ${e.items?.length ?? 0}개`); } else toast('고블린이 달아났어요'); break;
+    case 'end': $('#combo').classList.remove('on'); if (e.won) { call('클리어!'); slowT = Math.max(slowT, 0.7); } else { const r = w.hero.dead; call(r ? '쓰러졌다' : '시간 끝'); } $('#bossbar').classList.add('hidden'); break;
   }
 }
 function drawFight(): void {
   const h = w.hero, s = w.stats, hp = Math.ceil(h.hp), run = w.run!;
-  const left = run.mode === 'abyss' ? mmss(Math.max(0, K.abyssSec - w.time) * 1000) : '', key = [hp, h.mp | 0, h.shield | 0, w.pots, left, ...h.cds.map((c) => Math.ceil(c * 12)), Math.ceil(w.potCd), w.boss?.hp ?? 0, w.weak > 0].join();
+  const left = run.mode === 'abyss' ? mmss(Math.max(0, K.abyssSec - w.time) * 1000) : '', key = [hp, h.mp | 0, h.shield | 0, w.pots, left, ...h.cds.map((c) => Math.ceil(c * 12)), Math.ceil(w.potCd), w.boss?.hp ?? 0, w.weak > 0, h.bless ? h.bless.id + Math.ceil(h.bless.t) : ''].join();
   if (key === hudKey) return; hudKey = key; const f = hp / s.hp;
   $('#hpBar i').style.transform = `scaleX(${f})`; $('#hpBar').classList.toggle('sh', h.shield > 0); $('#hpBar span').textContent = `${num(hp)}${h.shield > 0 ? ` +${num(h.shield)}` : ''}`; $('#mpBar i').style.transform = `scaleX(${h.mp / K.maxMp})`; $('#shade').classList.toggle('low', f < 0.3 && !h.dead);
   $('#where').innerHTML = run.mode === 'abyss' ? `${run.floor}층 <span class="${w.time > K.abyssSec - 30 ? 'bad' : 'goldc'}">${left}</span>` : `${run.floor}층`;
-  for (let i = 1; i < 4; i++) { const b = $(`#bS${i}`), cd = h.cds[i], max = w.cdOf(i); $('i', b).style.setProperty('--cd', (cd / max) * 100 + '%'); $('b', b).textContent = cd > 0 ? (cd < 1 ? cd.toFixed(1) : String(Math.ceil(cd))) : ''; b.classList.toggle('nomp', h.mp < w.skills[i].mp); }
+  for (let i = 1; i < 5; i++) { const b = $(`#bS${i}`), cd = h.cds[i], max = w.cdOf(i); $('i', b).style.setProperty('--cd', (cd / max) * 100 + '%'); $('b', b).textContent = cd > 0 ? (cd < 1 ? cd.toFixed(1) : String(Math.ceil(cd))) : ''; b.classList.toggle('nomp', h.mp < w.skills[i].mp); }
+  const bl = $('#bless'); bl.classList.toggle('hidden', !h.bless); if (h.bless) { const S = SHRINES.find((x) => x.id === h.bless!.id)!; bl.style.setProperty('--c', S.c); bl.innerHTML = `${draw('sh_' + S.id)}<b>${Math.ceil(h.bless.t)}</b>`; bl.setAttribute('aria-label', S.n); }
   $('#bPot b').textContent = String(w.pots); $('#bPot').classList.toggle('off', !w.pots);
   if (w.boss && w.bossSeen) { $('#bossbar .bar i').style.transform = `scaleX(${Math.max(0, w.boss.hp / w.boss.max)})`; $('#bossbar').classList.toggle('weak', w.weak > 0); }
 }
@@ -163,16 +205,18 @@ function loop(now: number): void {
   requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now; if (document.hidden) return;
   const stop = paused || (scene === 'town' && !!sheetOpen()) || scene === 'title' || scene === 'result';
   if (!stop) {
-    if (scene === 'pick') clearInput(); else if (!bot) readKeys(); acc += dt * (scene === 'fight' ? speed : 1); let n = 0;
+    if (scene === 'pick' || talking()) clearInput(); else if (!bot) readKeys();
+    if (cine > 0 && (cine -= dt) <= 0) { view.focus = null; document.body.classList.remove('cine'); } slowT = Math.max(0, slowT - dt); if (streak && w.time - streakAt > 3) { streak = 0; $('#combo').classList.remove('on'); }
+    acc += dt * (cine > 0 ? 0 : scene === 'fight' ? speed * (slowT > 0 ? 0.28 : 1) : 1); let n = 0;
     while (acc >= DT && n++ < 6 * speed) { acc -= DT; bot?.think(w, inp); w.step(inp); } if (n >= 6 * speed) acc = 0;
-    if (scene === 'fight') { for (const e of w.events) onEv(e); drawFight(); tutor(); if (w.done && w.endT > (w.done === 'won' ? 1.9 : 1.6) && !saving) { paused = true; void finish(); } } else { for (const e of w.events) if (e.t === 'step' || e.t === 'swing' || e.t === 'boom') view.on(e, w); if (scene === 'town') talk(); }
+    if (scene === 'fight') { for (const e of w.events) onEv(e); drawFight(); tutor(); if (!tut) fightTip(w); if (w.done) hideTip(); if (w.done && slowT <= 0 && w.endT > (w.done === 'won' ? 1.9 : 1.6) && !saving) { paused = true; void finish(); } } else { for (const e of w.events) if (e.t === 'step' || e.t === 'swing' || e.t === 'boom') view.on(e, w); if (scene === 'town') talk(); }
     w.events.length = 0;
   }
   if (sheetOpen() && scene !== 'title' && !saving) return; // 전체 창이 덮고 있으면 그리지 않는다
-  view.render(w, stop && scene !== 'title' ? 0.0001 : dt, near);
+  tickTip(); view.render(w, stop && scene !== 'title' ? 0.0001 : dt, near);
 }
 function talk(): void {
-  let b: NpcId | null = null, bd = 2.7; for (const s of SPOTS) { const d = Math.hypot(s.x - w.hero.x, s.z + 0.8 - w.hero.z); if (d < bd) { bd = d; b = s.id; } }
+  let b: NpcId | null = null, bd = 2.7; for (const s of SPOTS) { const d = Math.hypot(s.x - w.hero.x, s.z + 0.8 - w.hero.z); if (d < bd) { bd = d; b = s.id; } } if (talking()) return;
   if (b !== near) { near = b; const t = $('#talk'); t.classList.toggle('hidden', !b || b === 'gate'); if (b) t.textContent = TALK[b]; }
 }
 
@@ -201,15 +245,15 @@ function bindInput(): void {
     if (d > R) { sx += dx * (1 - R / d); sy += dy * (1 - R / d); st.style.left = sx + 'px'; st.style.top = sy + 'px'; dx *= R / d; dy *= R / d; }
     nub.style.transform = `translate(${dx}px,${dy}px)`; const m = Math.min(1, Math.hypot(dx, dy) / 30), a = Math.atan2(dx, dy); inp.mx = m < 0.2 ? 0 : Math.sin(a) * m; inp.mz = m < 0.2 ? 0 : Math.cos(a) * m;
   });
-  const up = (e: PointerEvent) => { if (tapSpot && e.pointerId === tapSpot.p) { const s = tapSpot; tapSpot = null; if (e.type === 'pointerup' && Math.hypot(e.clientX - s.x, e.clientY - s.y) < 12 && scene === 'town') { stickId = -1; inp.mx = inp.mz = 0; st.classList.add('hidden'); OPEN[s.id](); return; } } if (e.pointerId === stickId) { stickId = -1; inp.mx = inp.mz = 0; st.classList.add('hidden'); } if (e.pointerId === atkId) atkId = -1; if (e.pointerType === 'mouse') mouse = false; };
+  const up = (e: PointerEvent) => { if (tapSpot && e.pointerId === tapSpot.p) { const s = tapSpot; tapSpot = null; if (e.type === 'pointerup' && Math.hypot(e.clientX - s.x, e.clientY - s.y) < 12 && scene === 'town') { stickId = -1; inp.mx = inp.mz = 0; st.classList.add('hidden'); meet(s.id); return; } } if (e.pointerId === stickId) { stickId = -1; inp.mx = inp.mz = 0; st.classList.add('hidden'); } if (e.pointerId === atkId) atkId = -1; if (e.pointerType === 'mouse') mouse = false; };
   addEventListener('pointerup', up); addEventListener('pointercancel', up);
   const press = (id: string, f: (e: PointerEvent) => void) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); f(e); });
-  press('#bAtk', (e) => { atkId = e.pointerId; w.hero.queued = true; }); for (const i of [1, 2, 3]) press(`#bS${i}`, () => { inp.skill = i; }); press('#bPot', () => { inp.potion = true; });
+  press('#bAtk', (e) => { atkId = e.pointerId; w.hero.queued = true; }); for (const i of [1, 2, 3, 4]) press(`#bS${i}`, () => { inp.skill = i; }); press('#bPot', () => { inp.potion = true; });
   // 화면 읽기 · 키보드로 단추를 누른 때
-  for (const i of [1, 2, 3]) $(`#bS${i}`).addEventListener('click', (e) => { if (!e.detail) inp.skill = i; }); $('#bAtk').addEventListener('click', (e) => { if (!e.detail) w.hero.queued = true; }); $('#bPot').addEventListener('click', (e) => { if (!e.detail) inp.potion = true; });
+  for (const i of [1, 2, 3, 4]) $(`#bS${i}`).addEventListener('click', (e) => { if (!e.detail) inp.skill = i; }); $('#bAtk').addEventListener('click', (e) => { if (!e.detail) w.hero.queued = true; }); $('#bPot').addEventListener('click', (e) => { if (!e.detail) inp.potion = true; });
   addEventListener('keydown', (e) => {
     if (e.code === 'Escape') { if (!$('#pop').classList.contains('hidden')) unpop(); else if (sheetOpen() && sheetOpen() !== 'result' && sheetOpen() !== 'net') shut(); else pause(); return; } if (sheetOpen() || e.ctrlKey || e.metaKey) return;
-    keys.add(e.code); if (e.repeat) return; if (/^(Digit|Numpad)[123]$/.test(e.code)) inp.skill = Number(e.code.slice(-1)); if (e.code === 'KeyQ') inp.potion = true; if (scene === 'town' && (e.code === 'KeyE' || e.code === 'Enter') && near && document.activeElement === document.body) OPEN[near](); if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+    keys.add(e.code); if (e.repeat) return; if (/^(Digit|Numpad)[1234]$/.test(e.code)) inp.skill = Number(e.code.slice(-1)); if (e.code === 'KeyQ') inp.potion = true; if (scene === 'town' && (e.code === 'KeyE' || e.code === 'Enter') && near && document.activeElement === document.body) meet(near); if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   });
   addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); mouse = false; }); addEventListener('contextmenu', (e) => e.preventDefault());
 }

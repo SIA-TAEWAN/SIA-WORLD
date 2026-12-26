@@ -40,12 +40,13 @@ for (let run = 0; run < Number(maxS); run++) {
   let region = -1, diff = 0;
   for (let d = 0; d <= maxDiff && region < 0; d++) for (let r = 0; r < REGIONS.length; r++) if (regionOpen(st, r, d) && st.cleared[d][r] < K.floors) { region = r; diff = d; break; }
   if (region < 0) { console.log('모두 깼다'); break; }
-  // 두 번 이어 지면 한 층 아래(1층 · 5층)에서 키운다
+  // 두 번 이어 지면 한 층 아래(1층 · 3층)에서 키운다
   let floor = Math.min(K.floors, st.cleared[diff][region] + 1);
-  if (streak >= 2) { floor = floor > 5 ? 5 : 1; streak = 0; }
+  if (streak >= 2) { floor = floor > 3 ? 3 : 1; streak = 0; }
   const want = ELEMS.includes(who as Elem) ? (who as Elem) : ELEMS[(region + 1) % 4];
   if (st.knight !== want) attempt('knight', want);
   if (process.env.ARM && st.eq.weapon) st.eq.weapon.b = ELEMS.indexOf(want) * 2 + Number(process.env.ARM);
+  if (process.env.LOAD) st.load[want] = [...process.env.LOAD].map(Number);
   act('start', 'story', region, floor, diff);
   const w = new World({ st, run: st.run, rnd }), bot = new Bot(0.7, rnd), inp: Input = { mx: 0, mz: 0, attack: false, skill: 0, potion: false, aim: null };
   const drops = Object.values(st.run!.drops).map((x) => x.g), lv = st.lv, pw = statsOf(st).power;

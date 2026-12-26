@@ -2,7 +2,7 @@
 type Pal = [main: string, light: string, dark: string, accent: string];
 const STEEL: Pal = ['#aebccb', '#eef5fb', '#34303f', '#e0503a'], GOLD: Pal = ['#f3b63a', '#fff0b4', '#5e3410', '#e0452e'], LEATHER: Pal = ['#a8673a', '#dfa26a', '#40210f', '#ffc84a'], CLOTH: Pal = ['#7a5cc8', '#c3adf5', '#2b1c50', '#ffc84a'];
 /** 세트마다의 색 (SETS 차례) */
-const SETP: Pal[] = [['#e0592e', '#ffc07a', '#4a1610', '#ffe07a'], ['#3f8fe0', '#bfe6ff', '#14305e', '#e8fbff'], ['#6fd3b4', '#e4fff4', '#1c4a44', '#fff6b0'], ['#b98a4e', '#f0d39a', '#42290f', '#8fd06a'], ['#5c4a86', '#b9a4ee', '#1e1436', '#ff5a7a'], ['#4e62c4', '#d6deff', '#1a2150', '#ffe98a']];
+const SETP: Pal[] = [['#e0592e', '#ffc07a', '#4a1610', '#ffe07a'], ['#3f8fe0', '#bfe6ff', '#14305e', '#e8fbff'], ['#6fd3b4', '#e4fff4', '#1c4a44', '#fff6b0'], ['#b98a4e', '#f0d39a', '#42290f', '#8fd06a'], ['#5c4a86', '#b9a4ee', '#1e1436', '#ff5a7a'], ['#4e62c4', '#d6deff', '#1a2150', '#ffe98a'], ['#6a2ca8', '#f0c8ff', '#1c0a34', '#ffe07a']];
 const ln = (d: string, c: string, w: number) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
 const sh = (d: string, f: string, s: string, w = 2.6) => `<path d="${d}" fill="${f}" stroke="${s}" stroke-width="${w}" stroke-linejoin="round"/>`;
 const ci = (x: number, y: number, r: number, f: string, s: string, w = 2.4) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" stroke="${s}" stroke-width="${w}"/>`;

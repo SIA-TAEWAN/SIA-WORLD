@@ -51,6 +51,15 @@ export class Fx {
   /** 두 자리를 잇는 번개 */
   zap(x: number, z: number, tx: number, tz: number, a: string, b: string, t = 0.16): void { const l = Math.hypot(tx - x, tz - z), dir = Math.atan2(tx - x, tz - z); for (const [c, op] of [[a, 1], [b, 0.9]] as const) this.flash(this.bolt, c, x, 0.8, z, { t, from: l, to: l * 1.0001, dir, op, h: (Math.random() < 0.5 ? -1 : 1) * l * (0.7 + Math.random() * 0.6) }); this.spark(tx, 0.8, tz, 4, b, { v: 3.5, up: 2.5, s: 0.14, life: 0.25 }); }
   boom(e: Elem, x: number, z: number, r: number): void { const [a, b, c] = TONE[e]; this.discAt(x, z, r, a, 0.28, 0.6); this.ringAt(x, z, r * 1.1, b); this.spark(x, 0.4, z, 10 + r * 5, b, { v: r * 2.2, up: 5, s: 0.22, spread: r * 0.3 }); this.spark(x, 0.5, z, 6, c, { v: r, up: 6 }); }
+  /** 보스의 힘이 바닥에서 솟는다: 원소마다 다르게 (s = 크기) */
+  gush(e: Elem, x: number, z: number, s = 1): void {
+    const [a, b, c] = TONE[e];
+    if (e === 'fire') { this.column(x, z, 0.62 * s, 5 * s, a, 0.55); this.column(x, z, 0.32 * s, 3.4 * s, c, 0.4); this.spark(x, 0.4, z, 7, b, { v: 1.8, up: 8, g: 4, s: 0.34 * s, life: 0.75, spread: 0.4 * s }); }
+    else if (e === 'water') { this.column(x, z, 0.8 * s, 3.4 * s, b, 0.5); this.ringAt(x, z, 1.5 * s, c, 0.45); this.spark(x, 0.3, z, 9, c, { v: 3, up: 9, g: 20, s: 0.26 * s, life: 0.8, spread: 0.3 * s }); }
+    else if (e === 'wind') { this.column(x, z, 0.4 * s, 4.6 * s, '#bfeaff', 0.65); this.column(x + 0.36 * s, z + 0.2, 0.26 * s, 2.8 * s, '#ffffff', 0.5); this.spark(x, 0.5, z, 8, '#e4f8ff', { v: 4.5, up: 4, g: 9, s: 0.24 * s, life: 0.6 }); }
+    else if (e === 'earth') { this.discAt(x, z, 1.1 * s, a, 0.6, 0.8); this.column(x, z, 0.9 * s, 2.6 * s, a, 0.45); this.spark(x, 0.3, z, 8, b, { v: 3.4, up: 8, g: 24, s: 0.4 * s, life: 0.8, spread: 0.4 * s }); }
+    else { this.column(x, z, 0.6 * s, 5.4 * s, a, 0.65); this.ringAt(x, z, 1.3 * s, b, 0.5); this.spark(x, 0.6, z, 7, b, { v: 1.4, up: 5, g: -2, s: 0.32 * s, life: 0.8, spread: 0.6 * s }); }
+  }
   update(dt: number): void {
     let any = false;
     for (let i = 0; i < MAX; i++) { const b = this.bits[i]; if (!b) continue; any = true; if ((b.t -= dt) <= 0) { this.bits[i] = null; this.inst.setMatrixAt(i, M.makeScale(0, 0, 0)); continue; } b.vy -= b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; if (b.y < 0.05) { b.y = 0.05; b.vy *= -0.3; b.vx *= 0.6; b.vz *= 0.6; } const s = b.s * 2.3 * Math.min(1, (b.t / b.max) * 1.6), vx = b.vx, vy = (b.vy - b.vz) * Math.SQRT1_2, l = 1 + Math.min(2.2, Math.hypot(vx, vy) * 0.22); this.inst.setMatrixAt(i, M.compose(P.set(b.x, b.y, b.z), Q.setFromEuler(E.set(-Math.PI / 4, 0, Math.atan2(vy, vx))), S.set(s * l, s / Math.sqrt(l), 1))); }

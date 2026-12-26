@@ -9,7 +9,7 @@ const { chromium } = createRequire(new URL('../../../e2e/package.json', import.m
 const base = process.argv[2] ?? 'http://localhost:5323/games/edungeon/', out = fileURLToPath(new URL('../src/art/', import.meta.url));
 const br = await chromium.launch({ args: ['--use-angle=d3d11', '--enable-gpu'] }), p = await br.newPage({ viewport: { width: 400, height: 700 } });
 p.on('pageerror', (e) => console.log('오류', e.message));
-await p.goto(base + '?local=1&reset=1&lv=16&clear=9'); await p.waitForFunction(() => window.__ed?.view);
+await p.goto(base + '?local=1&reset=1&lv=16&clear=4'); await p.waitForFunction(() => window.__ed?.view);
 const pics = await p.evaluate(async () => {
   // 게임이 이미 읽은 모듈을 그대로 쓴다 (주소 뒤의 ?t= 까지 같아야 같은 모듈)
   const url = (s) => performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.includes(s)).pop(), mod = (s) => import(/* @vite-ignore */ url(s));
@@ -26,7 +26,9 @@ const pics = await p.evaluate(async () => {
     for (let i = 0; i < 40; i++) k.pose(w, 1 / 30); const g = new T.Group(); g.add(k.root); k.root.updateMatrixWorld(true); const at = k.root.getObjectByName('Head').getWorldPosition(new T.Vector3()); k.root.position.x -= at.x; r[`hero-${e}-${sex}`] = await shot(g, 256, 256, [0, at.y + 0.12, 1.35, 0.35, 0.36], 0.9);
   }
   const B = [[0.1, 2.35, 5.4], [0, 1.75, 4.1], [0, 1.95, 4.6], [0, 2.1, 4.7]]; for (let i = 0; i < 4; i++) { const b = await new Promise((ok) => { const n = D.loadBoss(i, () => ok(D.loadBoss(i, () => 0))); if (n) ok(n); }); r['boss-' + i] = await shot(b.root, 640, 440, [...B[i], -0.45, 0.24]); }
+  { const b = M.boss(4), g = new T.Group(); g.add(b.root); r['boss-4'] = await shot(g, 640, 440, [0, 2.1, 5.2, -0.35, 0.2]); }
   r.smith = await shot(M.npc('smith'), 640, 300, [-0.1, 0.95, 2.5, 0, 0.35]); r.shop = await shot(M.npc('shop'), 640, 300, [0, 1.35, 3, 0, 0.3]); r.gate = await shot(M.npc('gate'), 640, 440, [0, 2, 5, 0, 0.12]); r.bounty = await shot(M.npc('bounty'), 640, 300, [0, 0.95, 2.1, 0, 0.2]); r.stash = await shot(M.npc('stash'), 640, 300, [0, 0.55, 1.9, -0.4, 0.45]);
+  for (const [id, x] of [['smith', 0], ['shop', 0], ['bounty', -1.28]]) { const n = M.npc(id), p = n.getObjectByName('idle'), g = new T.Group(); p.position.set(0, 0, 0); g.add(p); r['talk-' + id] = await shot(g, 300, 372, [0, id === 'smith' ? 0.92 : 1.05, 1.75, 0.3, 0.12], 0.9); }
   return r;
 });
 let sum = 0; for (const [k, v] of Object.entries(pics)) { const b = Buffer.from(v, 'base64'); sum += b.length; writeFileSync(`${out}pic-${k}.webp`, b); console.log(k, (b.length / 1024).toFixed(1) + 'KB'); }

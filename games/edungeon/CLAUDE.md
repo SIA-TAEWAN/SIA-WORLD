@@ -12,15 +12,15 @@ This file holds what is specific to this game. The repository-wide rules are in 
 - Ranking: `edungeon_ranking` — deepest 끝없는 심연 floor, then the shorter clear time.
 - An unsent result is kept on the device (`pending` in `src/net/api.ts`) and sent again at the next start; `finish` of the same run id is idempotent.
 
-- **Classes**: six (`ELEMS` = four knights + `lightning` archer + `dark` mage), male or female per class (`look`), two own weapon kinds each (`Kind.who` / `arm` in `gear.ts`). `st.arms` keeps the weapon of the classes not in use. Armor of the class's family (`fam`, `MASTERY` in `gear.ts`) in the five body slots gives the mastery passive; set pieces fit every class. Gems, regions and monsters use the four `CORE` elements only.
+- **Classes**: six (`ELEMS` = four knights + `lightning` archer + `dark` mage), male or female per class (`look`), two own weapon kinds each (`Kind.who` / `arm` in `gear.ts`). Six character slots (`slot`, `alts`): the character in play lies flat in the state, the others are kept as `Char`; bag, gear, level, tree and progress are per character, `stash` (25) is shared. Six skills per class, four carried (`load`; the fourth from level `K.slot4`). Armor of the class's family (`fam`, `MASTERY` in `gear.ts`) in the five body slots gives the mastery passive; set pieces fit every class. Gems, regions and monsters use the four `CORE` elements only.
 
 ## Folder map
 
 | File | What |
 |---|---|
 | `supabase/functions/_shared/edungeon/data.ts` | All numbers and names: regions, monsters, skills, grades, slots, `DIFFS`, `K` |
-| `…/tree.ts` | Skill tree (21 nodes per class, same shape for all), stat points, recommended order. Saved by node index: never reorder |
-| `…/gear.ts` | Item kinds, legendary effects, six sets. Saved by index: only append. No level requirement to wear gear (owner's decision) |
+| `…/tree.ts` | Skill tree (same nodes per class, same shape for all), stat points, recommended order. Saved by node index: never reorder |
+| `…/gear.ts` | Item kinds, legendary effects, seven sets. Saved by index: only append. No level requirement to wear gear (owner's decision) |
 | `…/floor.ts` · `rng.ts` | Floor from a seed · seeded random |
 | `…/rules.ts` | `newState`, `cleanState`, `runAction`, `statsOf` |
 | `src/sim/world.ts` | Combat (no Three.js, no DOM); `events` are drained by the UI for effects and sound |
@@ -32,6 +32,7 @@ This file holds what is specific to this game. The repository-wide rules are in 
 | `src/gfx/{knight,models,stage,fx,kit}.ts` | Models built in code, floors, effects, toon material |
 | `src/ui/app.ts` | Title → town → floor choice → fight → result, input, game loop |
 | `src/ui/panels.ts` · `core.ts` | Windows (bag, smith, shop, stash, skills, bounties, gate, settings) · shared pieces |
+| `src/ui/talk.ts` · `guide.ts` | Town talk and boss lines · one-time tips by level |
 | `src/ui/gearart.ts` | SVG picture of every item kind; set pieces reuse the shape in the set's colours |
 | `src/net/*` | `ServerApi` / local mode, shared modules loaded at runtime |
 
@@ -57,4 +58,4 @@ node --experimental-strip-types scripts/pg-edungeon.ts <pglite folder>
 
 ## Local-mode flags (`?local=1`, dev server or localhost only)
 
-`&reset=1` · `&lv=30` · `&gold=` · `&dust=` · `&clear=10` (floors cleared, 40 = all of 보통) · `&gear=0…4` · `&gems=1` · `&knight=water` · `&sex=f` · `&arm=1` (second weapon) · `&depth=12` · `&seed=7` · `&go=1.5` (region.floor[.difficulty], only open floors) · `&go=abyss` · `&auto=1` (bot plays) · `&speed=4`. In the console `__ed` holds the running world and view.
+`&reset=1` · `&lv=30` · `&gold=` · `&dust=` · `&clear=5` (floors cleared, 5 per region, 25 = all of 보통) · `&load=1234` (carried skills) · `&gear=0…4` · `&gems=1` · `&knight=water` · `&sex=f` · `&arm=1` (second weapon) · `&depth=12` · `&seed=7` · `&go=1.5` (region.floor[.difficulty], only open floors) · `&go=abyss` · `&auto=1` (bot plays) · `&speed=4`. In the console `__ed` holds the running world and view.

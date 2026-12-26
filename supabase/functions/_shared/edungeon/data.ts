@@ -17,12 +17,10 @@ export const BEATS: Record<Elem, Elem[]> = { fire: ['wind'], water: ['fire', 'da
 export const elemMul = (a: Elem, d: Elem): number => (BEATS[a].includes(d) ? 1.2 : BEATS[d].includes(a) ? 0.8 : 1);
 
 export const K = {
-  maxLv: 99, bag: 40, stash: 100, maxEnh: 10,
+  maxLv: 99, bag: 25, /** 캐릭터끼리 함께 쓰는 창고 */ stash: 25, /** 캐릭터 칸 */ slots: 6, /** 넷째 스킬 칸이 열리는 레벨 */ slot4: 15, maxEnh: 10,
   potions: 3, potionHeal: 0.4, orbHeal: 0.15, manaPerHit: 3, maxMp: 100,
   dropMob: 8, dropElite: 60, pity: 200,
-  floors: 10, abyssSec: 240, minRunMs: 8_000, coinMs: 60_000, coinKills: 10,
-  /** 지역을 깰 때마다 오르는 최고 레벨 */
-  capByRegion: [30, 50, 75, 99, 99],
+  floors: 5, abyssSec: 240, minRunMs: 8_000, coinMs: 60_000, coinKills: 10,
 } as const;
 
 /** 레벨 하나의 크기: 몬스터 · 장비 · 기사가 같은 곡선을 탄다 */
@@ -34,16 +32,17 @@ export function curve(l: number): number {
 
 // ── 난이도 ──
 export const DIFFS = [
-  { name: '보통', lv: 0, hp: 1, atk: 1, find: 1, gold: 1 },
-  { name: '악몽', lv: 30, hp: 1.55, atk: 1.45, find: 1.6, gold: 1.3 },
-  { name: '지옥', lv: 60, hp: 1.9, atk: 1.8, find: 2.4, gold: 1.7 },
+  { name: '보통', lv: 1, per: 2, hp: 1, atk: 1, find: 1, gold: 1 },
+  { name: '악몽', lv: 51, per: 1, hp: 1.55, atk: 1.45, find: 1.6, gold: 1.3 },
+  { name: '지옥', lv: 76, per: 1, hp: 1.9, atk: 1.8, find: 2.4, gold: 1.7 },
 ] as const;
-export const monsterLevel = (region: number, floor: number, diff: number): number => 1 + region * 10 + (floor - 1) + DIFFS[diff].lv;
+/** 보통 1~50 (한 층에 둘씩, 보스는 하나 더) · 악몽 51~75 · 지옥 76~100 (한 층에 하나씩) */
+export const monsterLevel = (region: number, floor: number, diff: number): number => DIFFS[diff].lv + ((region * 10 + (floor - 1) * 2 + (floor === K.floors ? 1 : 0)) * DIFFS[diff].per >> 1);
 export const abyssLevel = (depth: number): number => 10 + depth * 2;
 
 // ── 몬스터 ──
-/** 돌격형 · 원거리형 · 방패형 · 자폭형 · 보스 */
-export type Role = 'rush' | 'shoot' | 'shield' | 'bomb' | 'boss';
+/** 돌격형 · 원거리형 · 방패형 · 자폭형 · 보물 고블린(때리지 않고 달아난다) · 보스 */
+export type Role = 'rush' | 'shoot' | 'shield' | 'bomb' | 'goblin' | 'boss';
 export const ROLES: Role[] = ['rush', 'shoot', 'shield', 'bomb'];
 export interface MobStat { hp: number; atk: number; speed: number; r: number; xp: number }
 export const MOB: Record<Role, MobStat> = {
@@ -51,15 +50,17 @@ export const MOB: Record<Role, MobStat> = {
   shoot: { hp: 0.8, atk: 0.9, speed: 2.6, r: 0.42, xp: 1.2 },
   shield: { hp: 2.4, atk: 1.3, speed: 2.1, r: 0.55, xp: 2 },
   bomb: { hp: 0.6, atk: 2.6, speed: 4.1, r: 0.38, xp: 1.1 },
+  goblin: { hp: 9, atk: 0, speed: 4.5, r: 0.42, xp: 12 },
   boss: { hp: 78, atk: 2.1, speed: 2.4, r: 1.5, xp: 40 },
 };
-export const PACK: Record<Exclude<Role, 'boss'>, [number, number]> = { rush: [8, 12], shoot: [3, 5], shield: [1, 2], bomb: [2, 4] };
+export const PACK: Record<Exclude<Role, 'boss' | 'goblin'>, [number, number]> = { rush: [8, 12], shoot: [3, 5], shield: [1, 2], bomb: [2, 4] };
 /** 정예: 1 빠름 · 2 단단함 · 3 원소 폭발 */
-export const TRAITS = ['', '빠름', '단단함', '원소 폭발'] as const;
+/** 정예의 종류 (차례가 저장된 판의 층을 정한다: 뒤에만 더한다) */
+export const TRAITS = ['', '빠름', '단단함', '원소 폭발', '지휘관', '흡혈', '소환사', '순간이동', '분열', '탄막'] as const;
 export const ELITE = { hp: 7, atk: 1.5, xp: 8, scale: 1.5 } as const;
 /** 장비 칸이 차고 기술 등급이 오르는 만큼 몬스터도 따라 는다 (1레벨은 무기 · 갑옷뿐이라 약하게) */
 export const mobHpRamp = (lv: number): number => (1 + Math.min(2.2, 0.22 * (lv - 1)) + 0.03 * lv) * late(lv, 0.014);
-export const mobAtkRamp = (lv: number): number => (1 + Math.min(1, 0.1 * (lv - 1)) + 0.01 * lv) * late(lv, 0.012) * Math.min(1, 0.52 + 0.12 * (lv - 1));
+export const mobAtkRamp = (lv: number): number => (1 + Math.min(1, 0.1 * (lv - 1)) + 0.01 * lv) * late(lv, 0.012) * Math.min(1, 0.46 + 0.09 * (lv - 1));
 /** 능력치 · 스킬 트리 · 세트가 쌓이는 만큼 (15레벨부터). 처음 네 층은 스킬이 하나뿐이라 약하게 때린다 */
 const late = (lv: number, k: number): number => 1 + k * Math.max(0, lv - 15);
 /** 몬스터 기본값 × curve(레벨) */
@@ -68,7 +69,7 @@ export const BASE = { mobHp: 60, mobAtk: 3.3, gold: 3, xp: 10, heroAtk: 9, heroH
 /** 보스의 큰 공격: 내려찍기(원) · 광선(긴 네모) · 고리 · 부채꼴 · 여러 곳 낙하 · 부하 부르기 */
 export type BossMove = 'slam' | 'beam' | 'ring' | 'cone' | 'rain' | 'call';
 export interface Region {
-  id: string; name: string; elem: Core; mobs: [string, string, string, string]; boss: string;
+  id: string; name: string; elem: Elem; mobs: [string, string, string, string]; boss: string;
   /** 앞 절반 · 뒤 절반(체력 50% 아래)의 공격 순서 */
   moves: [BossMove[], BossMove[]];
   intro: string; outro: string;
@@ -85,25 +86,30 @@ export const REGIONS: Region[] = [
     intro: '눈보라가 그치지 않는 골짜기. 바람은 산 자의 이름을 부른다.', outro: '용의 숨이 멎자 눈이 그쳤다. 이제 땅의 가장 깊은 곳만 남았다.' },
   { id: 'earth', name: '무너진 심연', elem: 'earth', mobs: ['멧돼지', '모래 도마뱀', '수호 갑옷', '버섯 요정'], boss: '탑의 주인',
     moves: [['slam', 'ring', 'beam'], ['ring', 'slam', 'rain', 'call', 'beam', 'ring']],
-    intro: '심연의 바닥에는 무너진 탑이 거꾸로 박혀 있었다. 그 주인은 아직 깨어 있다.', outro: '탑의 주인이 무릎을 꿇었다. 그러나 심연은 끝이 없다.' },
+    intro: '심연의 바닥에는 무너진 탑이 거꾸로 박혀 있었다. 그 주인은 아직 깨어 있다.', outro: '탑의 주인이 무릎을 꿇었다. 그 발밑에서 별 하나 없는 밤이 입을 벌렸다.' },
+  { id: 'dark', name: '별 없는 심연', elem: 'dark', mobs: ['밤 사냥개', '떠도는 눈', '묘지 기사', '저주 호박'], boss: '별을 삼킨 자',
+    moves: [['cone', 'rain', 'ring'], ['beam', 'rain', 'call', 'ring', 'slam', 'rain']],
+    intro: '하늘도 바닥도 없는 밤. 봉인을 깬 것이 이곳에서 별을 삼키고 있다.', outro: '삼켜진 별이 하나씩 하늘로 돌아갔다. 그러나 심연은 끝이 없다.' },
 ];
 
 // ── 기사와 기술 ──
 /** 갈래가 바꾸는 값: 배율(피해 m · 넓이 r · 재사용 cd · 지속 dur · 마력 mp)과 더하는 값(때리는 수 hits · 기절 초 stun · 회복 heal) */
 export interface Branch { n: string; d: string; m?: number; r?: number; cd?: number; dur?: number; mp?: number; hits?: number; stun?: number; heal?: number }
 /** 모양: combo 기본 3연타 · dash 돌진 · zone 바닥 지속 · nova 주변 폭발 · shots 날리기 · storm 몸 둘레 지속 · jet 앞으로 긴 줄기 · guard 보호막
- *  bow · orb 멀리 쏘는 기본 공격 · roll 구르며 쏘기 · blink 순간이동 · meteor 잠시 뒤 떨어지는 운석 */
-export type Shape = 'combo' | 'dash' | 'zone' | 'nova' | 'shots' | 'storm' | 'jet' | 'guard' | 'bow' | 'orb' | 'roll' | 'blink' | 'meteor';
+ *  bow · orb 멀리 쏘는 기본 공격 · roll 구르며 쏘기 · blink 순간이동 · meteor 잠시 뒤 떨어지는 운석(hits 번)
+ *  wave 꿰뚫고 나아가는 덩어리 · buff 기본 공격 강화 · twister 나아가는 회오리 · cuts 분신이 하나씩 벤다 · spikes 줄지어 솟는 바위
+ *  summon 함께 싸우는 것 · leap 뛰어올라 찍기 · chain 튀는 번개 · barrage 사방으로 쏘기 */
+export type Shape = 'combo' | 'dash' | 'zone' | 'nova' | 'shots' | 'storm' | 'jet' | 'guard' | 'bow' | 'orb' | 'roll' | 'blink' | 'meteor' | 'wave' | 'buff' | 'twister' | 'cuts' | 'spikes' | 'summon' | 'leap' | 'chain' | 'barrage';
 export interface Skill {
   id: string; n: string; d: string; shape: Shape; cd: number; mp: number; m: number; r: number;
-  dur?: number; hits?: number; stun?: number; heal?: number; pull?: boolean;
+  dur?: number; hits?: number; stun?: number; heal?: number; pull?: boolean; /** 궁극기 */ ult?: boolean;
   br: [Branch, Branch];
 }
 export interface Knight {
   elem: Elem; name: string; role: string; atk: number; hp: number; aspd: number; speed: number;
   /** 원소 상태: 불 화상(지속 피해) · 물 젖음(느려짐) · 바람 표식(받는 피해) · 땅 균열(주는 피해 감소)
    *  번개 감전(맞으면 옆 적에게 튄다) · 어둠 저주(받는 피해, 처치하면 마력) */
-  status: { n: string; sec: number }; skills: [Skill, Skill, Skill, Skill];
+  status: { n: string; sec: number }; /** 기본 공격 + 여섯. 여섯 가운데 넷을 끼운다 (EdState.load) */ skills: Skill[];
 }
 export const KNIGHTS: Record<Elem, Knight> = {
   fire: { elem: 'fire', name: '불 기사', role: '한 방 딜러', atk: 1, hp: 1, aspd: 1, speed: 5.2, status: { n: '화상', sec: 3 }, skills: [
@@ -113,8 +119,14 @@ export const KNIGHTS: Record<Elem, Knight> = {
       { n: '긴 질주', d: '돌진 거리 +40%', dur: 1.4 }, { n: '타는 칼날', d: '피해 +30%', m: 1.3 }] },
     { id: 'flame_storm', n: '불꽃 폭풍', d: '적이 모인 자리를 2초 동안 태운다', shape: 'zone', cd: 8, mp: 25, m: 0.75, r: 2.8, dur: 2, hits: 8, br: [
       { n: '큰 불길', d: '범위 +30%', r: 1.3 }, { n: '꺼지지 않는 불', d: '지속 시간 +50%', dur: 1.5 }] },
-    { id: 'phoenix_descent', n: '피닉스 강림', d: '주변 전체 피해. 화상에 걸린 적은 두 배', shape: 'nova', cd: 20, mp: 40, m: 5.5, r: 5.5, br: [
+    { id: 'phoenix_descent', n: '피닉스 강림', d: '주변 전체 피해. 화상에 걸린 적은 두 배', shape: 'nova', cd: 20, mp: 40, m: 5.5, r: 5.5, ult: true, br: [
       { n: '되살아나는 불새', d: '체력 20% 회복', heal: 0.2 }, { n: '잦은 강림', d: '재사용 시간 −25%', cd: 0.75 }] },
+    { id: 'fire_wave', n: '구르는 불덩이', d: '앞으로 굴러가며 모두 태우는 불덩이를 던진다', shape: 'wave', cd: 6, mp: 20, m: 2.8, r: 1.5, dur: 9, br: [
+      { n: '커다란 불덩이', d: '범위 +35%', r: 1.35 }, { n: '펄펄 끓는 불', d: '피해 +30%', m: 1.3 }] },
+    { id: 'flame_blade', n: '불꽃 칼날', d: '칼에 불을 붙여 기본 공격이 빨라지고 불꽃이 터진다', shape: 'buff', cd: 15, mp: 25, m: 0.55, r: 1.5, dur: 7, br: [
+      { n: '오래 타는 칼날', d: '지속 시간 +40%', dur: 1.4 }, { n: '새하얀 불꽃', d: '피해 +40%', m: 1.4 }] },
+    { id: 'fire_rain', n: '불벼락', d: '적이 모인 자리에 불덩이를 여섯 번 떨어뜨린다', shape: 'meteor', cd: 20, mp: 40, m: 2.3, r: 2.6, hits: 6, ult: true, br: [
+      { n: '쏟아지는 불벼락', d: '불덩이 +2', hits: 2 }, { n: '잦은 불벼락', d: '재사용 시간 −25%', cd: 0.75 }] },
   ] },
   water: { elem: 'water', name: '물 기사', role: '회복', atk: 0.88, hp: 1.12, aspd: 1, speed: 5.1, status: { n: '젖음', sec: 3 }, skills: [
     { id: 'basic', n: '물결 3연타', d: '창으로 앞쪽을 세 번 친다. 세 번째는 밀어낸다', shape: 'combo', cd: 0, mp: 0, m: 1, r: 2.8, br: [
@@ -123,8 +135,14 @@ export const KNIGHTS: Record<Elem, Knight> = {
       { n: '맑은 샘', d: '회복 +8%', heal: 0.08 }, { n: '거센 물살', d: '피해 +40%', m: 1.4 }] },
     { id: 'whirlpool', n: '소용돌이', d: '적을 가운데로 끌어모으며 친다', shape: 'zone', cd: 9, mp: 25, m: 0.65, r: 3.4, dur: 2.5, hits: 10, pull: true, br: [
       { n: '깊은 소용돌이', d: '범위 +25%', r: 1.25 }, { n: '휘몰아침', d: '피해 +30%', m: 1.3 }] },
-    { id: 'great_deluge', n: '대해일', d: '주변 전체를 쓸고 체력을 회복한다', shape: 'nova', cd: 20, mp: 40, m: 5, r: 6, heal: 0.2, br: [
+    { id: 'great_deluge', n: '대해일', d: '주변 전체를 쓸고 체력을 회복한다', shape: 'nova', cd: 20, mp: 40, m: 5, r: 6, heal: 0.2, ult: true, br: [
       { n: '생명의 바다', d: '회복 +15%', heal: 0.15 }, { n: '해일 파도', d: '피해 +30%', m: 1.3 }] },
+    { id: 'ice_spear', n: '얼음 창', d: '꿰뚫는 얼음 창 셋을 날려 적을 얼린다', shape: 'shots', cd: 6, mp: 20, m: 1.9, r: 0.8, dur: 9, hits: 3, stun: 0.8, br: [
+      { n: '더 많은 창', d: '창 +2', hits: 2 }, { n: '깊은 냉기', d: '얼리는 시간 +0.8초', stun: 0.8 }] },
+    { id: 'water_spirit', n: '물의 정령', d: '따라다니며 적을 쏘는 정령을 부른다', shape: 'summon', cd: 16, mp: 25, m: 1.1, r: 7, dur: 10, hits: 16, br: [
+      { n: '오래 머무는 정령', d: '지속 시간 +40%', dur: 1.4 }, { n: '치유하는 정령', d: '쏠 때마다 체력 1% 회복', heal: 0.01 }] },
+    { id: 'ice_prison', n: '얼음 감옥', d: '주변의 모든 적을 얼음에 가둔다', shape: 'nova', cd: 20, mp: 40, m: 4.2, r: 6, stun: 2.6, ult: true, br: [
+      { n: '긴 겨울', d: '가두는 시간 +1.2초', stun: 1.2 }, { n: '깨지는 얼음', d: '피해 +35%', m: 1.35 }] },
   ] },
   wind: { elem: 'wind', name: '바람 기사', role: '빠른 딜러', atk: 0.8, hp: 0.9, aspd: 1.3, speed: 5.7, status: { n: '표식', sec: 4 }, skills: [
     { id: 'basic', n: '쌍검 3연타', d: '쌍검으로 빠르게 세 번 벤다. 세 번째는 밀어낸다', shape: 'combo', cd: 0, mp: 0, m: 1, r: 2.4, br: [
@@ -133,8 +151,14 @@ export const KNIGHTS: Record<Elem, Knight> = {
       { n: '여섯 번 베기', d: '때리는 수 +2', hits: 2 }, { n: '숨 돌릴 틈 없이', d: '재사용 시간 −25%', cd: 0.75 }] },
     { id: 'storm_blades', n: '폭풍 칼날', d: '꿰뚫는 바람 칼날을 부채꼴로 날린다', shape: 'shots', cd: 7, mp: 25, m: 1.9, r: 0.8, dur: 9, hits: 5, br: [
       { n: '더 많은 칼날', d: '칼날 +2', hits: 2 }, { n: '예리한 바람', d: '피해 +30%', m: 1.3 }] },
-    { id: 'sky_tempest', n: '천공의 회오리', d: '몸 둘레에 회오리를 일으켜 움직이며 벤다', shape: 'storm', cd: 20, mp: 40, m: 0.75, r: 3.4, dur: 4, hits: 16, br: [
+    { id: 'sky_tempest', n: '천공의 회오리', d: '몸 둘레에 회오리를 일으켜 움직이며 벤다', shape: 'storm', cd: 20, mp: 40, m: 0.75, r: 3.4, dur: 4, hits: 16, ult: true, br: [
       { n: '거대한 회오리', d: '범위 +25%', r: 1.25 }, { n: '긴 회오리', d: '지속 시간 +40%', dur: 1.4 }] },
+    { id: 'tornado', n: '회오리 보내기', d: '적을 빨아들이며 나아가는 회오리를 보낸다', shape: 'twister', cd: 7, mp: 20, m: 0.62, r: 2, dur: 3, hits: 10, pull: true, br: [
+      { n: '커다란 회오리', d: '범위 +30%', r: 1.3 }, { n: '거센 회오리', d: '피해 +30%', m: 1.3 }] },
+    { id: 'wind_dance', n: '바람의 춤', d: '몸이 가벼워져 빨라지고 기본 공격에 바람이 터진다', shape: 'buff', cd: 14, mp: 25, m: 0.4, r: 1.4, dur: 7, br: [
+      { n: '끝나지 않는 춤', d: '지속 시간 +40%', dur: 1.4 }, { n: '칼바람', d: '피해 +40%', m: 1.4 }] },
+    { id: 'thousand_cuts', n: '천 갈래 베기', d: '바람의 분신이 주변 적을 번갈아 벤다', shape: 'cuts', cd: 20, mp: 40, m: 1.7, r: 6.5, dur: 1.8, hits: 20, ult: true, br: [
+      { n: '더 많은 분신', d: '베는 수 +6', hits: 6 }, { n: '잦은 분신', d: '재사용 시간 −25%', cd: 0.75 }] },
   ] },
   earth: { elem: 'earth', name: '땅 기사', role: '앞에서 버티기', atk: 0.95, hp: 1.3, aspd: 0.88, speed: 4.9, status: { n: '균열', sec: 4 }, skills: [
     { id: 'basic', n: '망치 3연타', d: '망치를 세 번 휘두른다. 세 번째는 크게 밀어낸다', shape: 'combo', cd: 0, mp: 0, m: 1.1, r: 2.5, br: [
@@ -143,8 +167,14 @@ export const KNIGHTS: Record<Elem, Knight> = {
       { n: '긴 여진', d: '기절 +0.8초', stun: 0.8 }, { n: '넓은 균열', d: '범위 +30%', r: 1.3 }] },
     { id: 'guardian_wall', n: '수호의 방벽', d: '보호막을 두르고 주변을 밀어낸다', shape: 'guard', cd: 12, mp: 25, m: 1.8, r: 3, dur: 6, heal: 0.25, br: [
       { n: '두꺼운 방벽', d: '보호막 +15%', heal: 0.15 }, { n: '가시 방벽', d: '피해 두 배', m: 2 }] },
-    { id: 'gaia_wrath', n: '대지의 분노', d: '땅을 갈라 주변 전체를 기절시킨다', shape: 'nova', cd: 20, mp: 40, m: 5, r: 5.8, stun: 1.8, br: [
+    { id: 'gaia_wrath', n: '대지의 분노', d: '땅을 갈라 주변 전체를 기절시킨다', shape: 'nova', cd: 20, mp: 40, m: 5, r: 5.8, stun: 1.8, ult: true, br: [
       { n: '갈라진 대지', d: '피해 +30%', m: 1.3 }, { n: '잦은 분노', d: '재사용 시간 −25%', cd: 0.75 }] },
+    { id: 'rock_spikes', n: '솟는 바위', d: '앞으로 바위가 줄지어 솟아 적을 띄운다', shape: 'spikes', cd: 6, mp: 20, m: 2.1, r: 1.5, dur: 8, hits: 5, stun: 0.6, br: [
+      { n: '굵은 바위', d: '범위 +30%', r: 1.3 }, { n: '날카로운 바위', d: '피해 +30%', m: 1.3 }] },
+    { id: 'stone_golem', n: '돌 거인', d: '주변을 내려치며 함께 싸우는 돌 거인을 부른다', shape: 'summon', cd: 18, mp: 25, m: 1.9, r: 2.4, dur: 12, hits: 10, br: [
+      { n: '오래 버티는 거인', d: '지속 시간 +40%', dur: 1.4 }, { n: '무거운 주먹', d: '피해 +35%', m: 1.35 }] },
+    { id: 'mountain_drop', n: '산 떨어뜨리기', d: '높이 뛰어올라 적이 모인 자리를 내려찍는다', shape: 'leap', cd: 20, mp: 40, m: 5.8, r: 4.6, dur: 7, stun: 1.2, ult: true, br: [
+      { n: '커다란 산', d: '범위 +25%', r: 1.25 }, { n: '무너지는 산', d: '피해 +30%', m: 1.3 }] },
   ] },
   lightning: { elem: 'lightning', name: '번개 궁수', role: '멀리서 연사', atk: 1.12, hp: 0.82, aspd: 1.1, speed: 5.5, status: { n: '감전', sec: 3 }, skills: [
     { id: 'bolt_shot', n: '번개 화살', d: '멀리 화살을 쏜다. 세 번째는 더 세게 쏜다', shape: 'bow', cd: 0, mp: 0, m: 1, r: 8, br: [
@@ -153,8 +183,14 @@ export const KNIGHTS: Record<Elem, Knight> = {
       { n: '쏟아지는 화살', d: '화살 +2', hits: 2 }, { n: '번쩍임', d: '재사용 시간 −25%', cd: 0.75 }] },
     { id: 'thunder_lance', n: '꿰뚫는 번개', d: '앞쪽의 적을 모두 꿰뚫는 번개를 쏜다', shape: 'jet', cd: 7, mp: 25, m: 3.4, r: 0.9, dur: 11, stun: 0.6, br: [
       { n: '굵은 번개', d: '범위 +35%', r: 1.35 }, { n: '천둥의 창', d: '피해 +30%', m: 1.3 }] },
-    { id: 'thunder_rain', n: '뇌우', d: '적이 모인 자리에 번개 화살비를 쏟는다', shape: 'zone', cd: 20, mp: 40, m: 0.8, r: 4.2, dur: 3, hits: 14, br: [
+    { id: 'thunder_rain', n: '뇌우', d: '적이 모인 자리에 번개 화살비를 쏟는다', shape: 'zone', cd: 20, mp: 40, m: 0.8, r: 4.2, dur: 3, hits: 14, ult: true, br: [
       { n: '먹구름', d: '범위 +25%', r: 1.25 }, { n: '그치지 않는 비', d: '지속 시간 +40%', dur: 1.4 }] },
+    { id: 'chain_bolt', n: '연쇄 번개', d: '적에서 적으로 튀는 번개를 쏜다', shape: 'chain', cd: 5, mp: 20, m: 2.1, r: 9, hits: 6, br: [
+      { n: '긴 사슬', d: '튀는 수 +3', hits: 3 }, { n: '센 번개', d: '피해 +30%', m: 1.3 }] },
+    { id: 'thunder_totem', n: '번개 탑', d: '세운 자리에서 적을 쏘는 탑을 세운다', shape: 'summon', cd: 16, mp: 25, m: 1.25, r: 8, dur: 10, hits: 18, br: [
+      { n: '오래가는 탑', d: '지속 시간 +40%', dur: 1.4 }, { n: '빠른 탑', d: '쏘는 수 +6', hits: 6 }] },
+    { id: 'arrow_storm', n: '백 발의 화살', d: '움직이면서 사방으로 번개 화살을 쏟아 낸다', shape: 'barrage', cd: 20, mp: 40, m: 0.75, r: 0.6, dur: 2.6, hits: 20, ult: true, br: [
+      { n: '이백 발의 화살', d: '지속 시간 +40%', dur: 1.4 }, { n: '벼락 화살', d: '피해 +30%', m: 1.3 }] },
   ] },
   dark: { elem: 'dark', name: '어둠 법사', role: '한꺼번에 터뜨리기', atk: 1.12, hp: 0.78, aspd: 0.85, speed: 5, status: { n: '저주', sec: 4 }, skills: [
     { id: 'dark_orb', n: '어둠 구슬', d: '멀리 구슬을 던진다. 세 번째는 더 크게 터진다', shape: 'orb', cd: 0, mp: 0, m: 1, r: 7, br: [
@@ -163,8 +199,14 @@ export const KNIGHTS: Record<Elem, Knight> = {
       { n: '넓은 그림자', d: '범위 +30%', r: 1.3 }, { n: '잦은 그림자', d: '재사용 시간 −25%', cd: 0.75 }] },
     { id: 'black_hole', n: '검은 구멍', d: '적을 가운데로 빨아들이며 갉아먹는다', shape: 'zone', cd: 9, mp: 25, m: 0.62, r: 3.4, dur: 2.5, hits: 10, pull: true, br: [
       { n: '깊은 구멍', d: '범위 +25%', r: 1.25 }, { n: '오래 열린 구멍', d: '지속 시간 +40%', dur: 1.4 }] },
-    { id: 'dark_meteor', n: '어둠 운석', d: '적이 모인 자리에 커다란 운석을 떨어뜨린다', shape: 'meteor', cd: 20, mp: 40, m: 7, r: 4.6, br: [
+    { id: 'dark_meteor', n: '어둠 운석', d: '적이 모인 자리에 커다란 운석을 떨어뜨린다', shape: 'meteor', cd: 20, mp: 40, m: 7, r: 4.6, ult: true, br: [
       { n: '거대한 운석', d: '범위 +25%', r: 1.25 }, { n: '타락한 별', d: '피해 +30%', m: 1.3 }] },
+    { id: 'dark_lance', n: '어둠의 창', d: '모두 꿰뚫는 어둠의 창을 던진다', shape: 'wave', cd: 6, mp: 20, m: 3, r: 1.2, dur: 11, br: [
+      { n: '굵은 창', d: '범위 +35%', r: 1.35 }, { n: '짙은 창', d: '피해 +30%', m: 1.3 }] },
+    { id: 'shadow_servant', n: '그림자 하인', d: '적을 쫓아가 할퀴는 하인을 부른다', shape: 'summon', cd: 16, mp: 25, m: 1.5, r: 1.8, dur: 12, hits: 18, br: [
+      { n: '충실한 하인', d: '지속 시간 +40%', dur: 1.4 }, { n: '굶주린 하인', d: '피해 +35%', m: 1.35 }] },
+    { id: 'soul_storm', n: '영혼 폭풍', d: '몸 둘레에 영혼을 불러 움직이며 갉아먹는다', shape: 'storm', cd: 20, mp: 40, m: 0.85, r: 3.8, dur: 4, hits: 16, ult: true, br: [
+      { n: '커다란 폭풍', d: '범위 +25%', r: 1.25 }, { n: '긴 폭풍', d: '지속 시간 +40%', dur: 1.4 }] },
   ] },
 };
 /** 기술 등급: 1등급이 기본, 하나 오를 때마다 피해 +7% */
@@ -200,6 +242,24 @@ export const OPTS: Record<OptId, { n: string; v: [number, number] }> = {
 export const OPT_IDS = Object.keys(OPTS) as OptId[];
 // 장비의 종류 · 전설 고유 효과 · 세트는 gear.ts
 
+// ── 던전에서 만나는 것 ── 상자 · 성소 · 보물 고블린
+/** 층마다 나오는 확률(%): 나무 상자 둘째 · 황금 상자 · 성소 · 고블린 */
+export const FIND = { chest2: 45, gold: 25, shrine: 60, goblin: 12, goblinFloor: 2 } as const;
+/** 보스마다 잘 나오는 칸 (지역 차례). 노리는 장비를 주는 보스를 골라 다시 잡는다 */
+export const BOSS_LOOT: { slots: SlotId[]; /** 덤으로 주는 장비 수 */ items: number; pct: number; /** 희귀 이상이 나올 확률 배수 */ find: number } [] = ([['weapon', 'neck'], ['helm', 'ring'], ['armor', 'gloves'], ['off', 'belt'], ['boots', 'weapon']] as SlotId[][]).map((slots) => ({ slots, items: 2, pct: 65, find: 2 }));
+/** 상자의 보상: 장비가 나올 확률(%)과 수 · 최소 등급 · 골드(일반 몬스터 몇 마리 몫) · 보석 확률(%) */
+export const CHESTS = [
+  { n: '나무 상자', item: 60, items: 1, min: 0, gold: 8, gem: 10 },
+  { n: '황금 상자', item: 100, items: 2, min: 1, gold: 25, gem: 50 },
+] as const;
+/** 고블린의 보상 */
+export const GOBLIN = { n: '보물 고블린', items: 3, min: 1, gold: 50, sec: 18 } as const;
+export type ShrineId = 'rage' | 'swift' | 'ward' | 'focus' | 'storm';
+export const SHRINES: { id: ShrineId; n: string; d: string; c: string; sec: number }[] = [
+  { id: 'rage', n: '분노의 성소', d: '주는 피해 +35%', c: '#ff5a3a', sec: 25 }, { id: 'swift', n: '질주의 성소', d: '이동 · 공격 속도 +25%', c: '#6fe3a8', sec: 25 }, { id: 'ward', n: '수호의 성소', d: '받는 피해 −40%', c: '#6fb6ff', sec: 25 },
+  { id: 'focus', n: '집중의 성소', d: '스킬이 두 배 빨리 돌아온다', c: '#c583ff', sec: 25 }, { id: 'storm', n: '번개의 성소', d: '가까운 적에게 번개가 친다', c: '#ffd83a', sec: 20 },
+];
+
 // ── 보석 ── 열쇠 = '<원소><단계>' (fire1 … earth5). 셋을 합치면 다음 단계
 export const GEM_MAX = 5;
 export const GEM_V = [0, 3, 5, 8, 12, 18];
@@ -209,8 +269,15 @@ export const gemValue = (e: Core, lv: number): number => (e === 'earth' ? Math.c
 export const GEM_NAME: Record<Core, string> = { fire: '불의 보석', water: '물의 보석', wind: '바람의 보석', earth: '땅의 보석' };
 
 // ── 현상금 ── 새벽 5시(한국 시간)에 바뀌고 하루 셋
-export type BountyId = 'kill' | 'elite' | 'floor' | 'boss' | 'pure' | 'fast';
+export type BountyId = 'kill' | 'elite' | 'floor' | 'boss' | 'pure' | 'fast' | 'chest';
+/** 업적: 캐릭터마다 센다. 단계마다 보상 (번호로 저장하므로 뒤에만 더한다) */
+export const DEEDS: { id: BountyId | 'depth' | 'codex' | 'level'; n: string; goals: number[] }[] = [
+  { id: 'kill', n: '몬스터 처치', goals: [500, 3000, 10000, 30000, 100000] }, { id: 'elite', n: '정예 처치', goals: [20, 100, 400, 1200, 4000] },
+  { id: 'boss', n: '보스 처치', goals: [1, 5, 15, 40, 100] }, { id: 'floor', n: '층 클리어', goals: [5, 25, 75, 200, 500] },
+  { id: 'level', n: '레벨 달성', goals: [10, 30, 50, 75, 99] }, { id: 'depth', n: '끝없는 심연', goals: [5, 10, 20, 35, 50] }, { id: 'codex', n: '전설 효과 추출', goals: [1, 5, 12, 25, 54] },
+];
 export const BOUNTIES: { id: BountyId; n: string; goal: number }[] = [
   { id: 'kill', n: '몬스터 300마리 처치', goal: 300 }, { id: 'elite', n: '정예 5마리 처치', goal: 5 }, { id: 'floor', n: '던전 3층 클리어', goal: 3 },
-  { id: 'boss', n: '보스 1마리 처치', goal: 1 }, { id: 'pure', n: '물약 없이 1층 클리어', goal: 1 }, { id: 'fast', n: '3분 안에 1층 클리어', goal: 1 },
+  { id: 'boss', n: '보스 1마리 처치', goal: 1 }, { id: 'pure', n: '물약 없이 1층 클리어', goal: 1 }, { id: 'fast', n: '4분 안에 1층 클리어', goal: 1 },
+  { id: 'chest', n: '보물상자 3개 열기', goal: 3 },
 ];

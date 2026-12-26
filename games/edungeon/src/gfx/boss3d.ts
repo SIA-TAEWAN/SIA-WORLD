@@ -44,6 +44,7 @@ function shells(g: T.BufferGeometry, low = Infinity): number[][] {
 const got: (T.Group | undefined)[] = [], asked: (Promise<void> | undefined)[] = [];
 /** 다 받았으면 새 보스, 아니면 null (받는 대로 done). 못 받으면 임시 모델로 계속 한다 */
 export function loadBoss(region: number, done: () => void): BossModel | null {
+  if (!FILES[region]) return null;
   if (got[region]) return make(region, got[region]!);
   asked[region] ??= Promise.all([new GLTFLoader().loadAsync(FILES[region][0]), new T.TextureLoader().loadAsync(FILES[region][1])]).then(([g, map]) => {
     map.flipY = false; map.anisotropy = 4; map.colorSpace = T.SRGBColorSpace; g.scene.userData.map = map; got[region] = g.scene;

@@ -47,7 +47,7 @@ const LOWER = /^(Hips|LeftUpLeg|LeftLeg|LeftFoot|LeftToeBase|RightUpLeg|RightLeg
 /** 스킬 동작 [동작, 시작, 맞는 순간, 끝 (동작 안의 초), 전체 길이(초)]. 피해는 누르는 순간 들어가므로 휘두르기 직전부터 시작한다 */
 type Act = [Clip, number, number, number, number];
 const ACT: Record<'dash' | 'jet' | 'nova' | 'spin' | 'bow' | 'roll' | 'cast' | 'raise' | 'press', Act> = { bow: ['bow', 2.2, 2.45, 3.4, 0.5], roll: ['roll', 0.45, 0.72, 1.75, 0.42], cast: ['cast', 0.42, 0.68, 1.15, 0.36], raise: ['ritual', 1.55, 1.9, 2.3, 0.7], press: ['ritual', 0.42, 0.72, 1.3, 0.55], dash: ['thrust', 0.6, 0.82, 1.0, 0.3], jet: ['thrust', 0.66, 0.86, 1.0, 0.42], nova: ['ult', 0.88, 1.22, 1.6, 0.55], spin: ['charge', 1.03, 1.26, 1.5, 0.42] };
-const actOf = (s: Shape, e: Elem): Act => ACT[s === 'roll' ? 'roll' : s === 'blink' ? 'cast' : s === 'meteor' ? 'raise' : e === 'lightning' ? 'bow' : e === 'dark' ? 'press' : s === 'dash' || s === 'jet' || s === 'nova' ? s : 'spin'];
+const actOf = (s: Shape, e: Elem): Act => ACT[s === 'roll' ? 'roll' : s === 'blink' ? 'cast' : e === 'dark' && (s === 'meteor' || s === 'summon' || s === 'storm') ? 'raise' : e === 'dark' && s === 'wave' ? 'cast' : e === 'lightning' ? 'bow' : e === 'dark' ? 'press' : s === 'dash' || s === 'jet' || s === 'nova' ? s : s === 'leap' || s === 'spikes' || s === 'summon' || s === 'buff' || s === 'meteor' ? 'nova' : 'spin'];
 /** 쓰러지는 동작에서 쓰는 구간과 걸리는 시간 */
 const FALL = [1.24, 2.72, 1.05];
 interface Joint { b: T.Object3D; low: boolean; pre: T.Quaternion; post: T.Quaternion; q: Partial<Record<Clip, T.Interpolant>> }

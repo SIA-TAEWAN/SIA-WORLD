@@ -43,8 +43,8 @@ it.each(ELEMS)('%s: 봇이 1층을 깨고, 그 결과를 규칙이 받아들인�
   expect(won, KNIGHTS[e].name).toBe(1);
 });
 it('길 안내를 따라가면 목표 앞에 닿는다', () => {
-  for (const [floor, seed] of [[1, 5], [5, 9], [10, 3]]) {
-    const { w } = world(floor, seed, (s) => { s.cleared[0][0] = 10; }), h = w.hero; let a = w.guide(), n = 0;
+  for (const [floor, seed] of [[1, 5], [3, 9], [5, 3]]) {
+    const { w } = world(floor, seed, (s) => { s.cleared[0][0] = 5; }), h = w.hero; let a = w.guide(), n = 0;
     for (; a !== null && n < 4000; n++) { const s = Math.sin(a) * 0.1, c = Math.cos(a) * 0.1; if (w.open(h.x + s, h.z)) h.x += s; if (w.open(h.x, h.z + c)) h.z += c; a = w.guide(); }
     const g = w.mobs[w.mobs.length - 1]; expect(n).toBeGreaterThan(20); expect(a).toBeNull(); expect(Math.hypot(g.x - h.x, g.z - h.z)).toBeLessThan(10);
   }
@@ -55,3 +55,4 @@ describe('멀리서 싸우는 두 직업', () => {
   it('그림자 이동 · 번개 구르기는 자리를 옮긴다', () => { for (const e of ['lightning', 'dark'] as const) { const { w } = far(e), inp = idle(), x = w.hero.x, z = w.hero.z; inp.skill = 1; w.step(inp); inp.skill = 0; for (let i = 0; i < 40; i++) w.step(inp); expect(Math.hypot(w.hero.x - x, w.hero.z - z), e).toBeGreaterThan(1); expect(w.open(w.hero.x, w.hero.z)).toBe(true); } });
   it('운석은 떨어진 뒤에 맞는다', () => { const { w, m } = far('dark'), inp = idle(); inp.skill = 3; w.step(inp); inp.skill = 0; const hp = m.hp; for (let i = 0; i < 6; i++) w.step(inp); expect(m.hp).toBe(hp); for (let i = 0; i < 120; i++) w.step(inp); expect(m.hp).toBeLessThan(hp); });
 });
+it('넷째 스킬은 15레벨부터 쓴다', () => { for (const lv of [14, 15]) { const { w } = world(1, 5, (s) => { s.lv = lv; s.tree[s.knight].fill(5); }); expect(w.skills).toHaveLength(5); expect(w.skills[4].open).toBe(lv === 15); } });
