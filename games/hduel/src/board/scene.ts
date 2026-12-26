@@ -282,10 +282,10 @@ class BoardScene extends Phaser.Scene {
   /** 칸 효과 글자: 가운데 칸, 그리고 같은 원소가 둘 이상 선 줄 */
   private cellTags(g: Phaser.GameObjects.Graphics): void {
     const geo = this.prepGeo();
-    // 유닛 머리 위의 ★ 과 겹치지 않게: 가운데 칸 글자는 칸의 왼쪽 위, 줄 글자는 오른쪽 위
-    const size = `${Math.round(Math.max(10, geo.cw * 0.085))}px`;
+    // 유닛 머리 위의 ★ (둘 · 셋이면 칸 위쪽을 넓게 쓴다) 과 겹치지 않게: 두 글자 모두 칸의 왼쪽 아래
+    const px = Math.round(Math.max(10, geo.cw * 0.085)); const size = `${px}px`;
     const c = K.centerCell;
-    this.tags[0].setFontSize(size).setPosition((c % 3) * geo.cw + 9, geo.top + Math.floor(c / 3) * geo.ch + 8).setVisible(true);
+    this.tags[0].setFontSize(size).setOrigin(0, 1).setPosition((c % 3) * geo.cw + 9, geo.top + (Math.floor(c / 3) + 1) * geo.ch - 7).setVisible(true);
     // 가운데 칸: 바닥에 초록 빛 무늬
     const cx = (c % 3 + 0.5) * geo.cw; const cy = geo.top + (Math.floor(c / 3) + 0.86) * geo.ch;
     for (let i = 3; i > 0; i--) g.fillStyle(0x7dffa0, 0.1).fillEllipse(cx, cy, geo.cw * 0.28 * i, geo.ch * 0.09 * i);
@@ -301,7 +301,8 @@ class BoardScene extends Phaser.Scene {
       g.lineStyle(10, col, 0.22).lineBetween(x0, y, x1, y);
       g.lineStyle(4, col, 0.85).lineBetween(x0, y, x1, y);
       for (const i of cells) g.fillStyle(col, 0.95).fillCircle((i % 3 + 0.5) * geo.cw, y, 6);
-      t.setPosition((first % 3 + 1) * geo.cw - 9, geo.top + r * geo.ch + 8).setVisible(true);
+      // 가운데 칸에서 시작하는 줄이면 가운데 칸 글자 바로 위
+      t.setOrigin(0, 1).setPosition((first % 3) * geo.cw + 9, geo.top + (r + 1) * geo.ch - 7 - (first === c ? px * 1.5 : 0)).setVisible(true);
     }
   }
   private clearViews(): void { for (const v of this.views.values()) v.destroy(); this.views.clear(); }
