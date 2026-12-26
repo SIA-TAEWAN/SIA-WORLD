@@ -758,6 +758,48 @@ describe('비웠다 돌아온 기기', () => {
     }
   });
 
+  it('물음이 하나 빠져도 (때를 두고 거듭 청하는 것이 끊겨 보여도) 더 나아간 기기 하나만 이어 간다', async () => {
+    for (const far of ['a', 'b']) {
+      const n = start('a', 'b');
+      const near = far === 'a' ? 'b' : 'a';
+      n.at('a', 5);
+      n.at('b', 5);
+      n.cut('a', 'b');
+      n.at(far, 6);
+      await pass(8000);
+      let asked = 0;
+      n.net.lose = (m, to) => m.t === 'snapreq' && to === far && ++asked === 2;
+      n.heal('a', 'b');
+      await pass(5000);
+      expect([n.sc(far).loaded, n.sc(near).loaded], far).toEqual([0, 1]);
+      expect(n.sc(near).loads[0].turn).toBe(6);
+      expect([n.g('a').frozen(), n.g('b').frozen(), new Set(n.hosts()).size]).toEqual([false, false, 1]);
+      n.dispose();
+    }
+  });
+
+  it('더 나아간 기기의 물음을 아직 한 번밖에 듣지 못했어도, 뒤진 기기가 먼저 나서서 이어 가지 않는다', async () => {
+    const ids = ['a', 'b', 'c'];
+    const n = start(...ids);
+    ids.forEach((id) => n.at(id, 5));
+    n.cut(...ids);
+    n.at('b', 6);
+    await pass(8000);
+    // b 의 두 번째 물음이 남에게, 남의 두 번째 물음이 b 에게 닿지 않는다: a 는 c 의 물음을 먼저 거듭 듣는다
+    const asked = new Map<string, number>();
+    n.net.lose = (m, to) => {
+      if (m.t !== 'snapreq') return false;
+      const nth = (asked.get(m.from + to) ?? 0) + 1;
+      asked.set(m.from + to, nth);
+      return nth === 2 && (m.from === 'b' || to === 'b');
+    };
+    n.heal(...ids);
+    await pass(6000);
+    expect(ids.map((id) => n.sc(id).loads.map((l) => l.turn))).toEqual([[6], [], [6]]);
+    expect(ids.map((id) => n.g(id).frozen())).toEqual([false, false, false]);
+    expect(new Set(n.hosts()).size).toBe(1);
+  });
+
   it('같은 곳까지 간 두 기기면 자리가 앞선 기기가 이어 간다 (서버가 답하지 않아도)', async () => {
     const n = start('a', 'b');
     n.devs.get('a')!.status = null;
@@ -881,6 +923,105 @@ describe('비웠다 돌아온 기기', () => {
     await pass(0);
     expect(sc.calls.loads.map((l) => l.records.map((r) => r.turn))).toEqual([kept]);
     expect(f.sent.filter((m) => m.t === 'turn').map((m) => (m.r as TurnRecord).turn)).toEqual(again);
+    g.dispose();
+  });
+
+  it.each([
+    ['화면을 그대로 두고 몰랐던 기록만 넘긴다', {}, false],
+    ['처음부터의 기록이 없으면 다시 불러온다 (기록이 다시 갖춰지게)', { log: null }, true],
+    ['화면의 판이 기록과 어긋나 있으면 다시 불러온다', { hash: 'x' }, true],
+    ['끊긴 줄 모르고 AI 로 넘긴 탱크가 있으면 다시 불러온다', { took: true }, true],
+    ['그 기기도 AI 로 알고 있으면 그대로 둔다', { took: true, taken: ['c'] }, false],
+  ] as const)('화면을 가린 기기의 답에 새것이 없는 데까지 이미 와 있다: %s', async (_, opt: { log?: null; hash?: string; took?: boolean; taken?: readonly string[] }, loads) => {
+    vi.useFakeTimers();
+    const ids = ['a', 'b', 'c'];
+    const f = fakeSession(ids);
+    const g = new OnlineGame(f.session, roomOf(ids), 'a', async () => 'open', (a, k) => ({ ...believe(a, k)!, same: true, news: [5, 6], end: { turn: 3, hash: 'h3' } }));
+    const sc = fakeScene(3);
+    const turn = (t: number): TurnRecord => ({ turn: t, runs: [], input: null, facing: 1, used: [], usedAt: [] });
+    sc.scene.fullLog = () => (opt.log === null ? null : [1, 2, 3, 4].map(turn));
+    g.attach(sc.scene);
+    if (opt.took) f.recv({ t: 'takeover', id: 'c', from: 'b' });
+    g.turnDone(3, opt.hash ?? 'h3');
+    Object.assign(sc.scene.matchState, { turn: 5, current: 1 });
+    g.turnStarted({ turn: 5, snapshot: () => ({ turn: 5 }) } as never);
+    const vis = (h: boolean) => (g as unknown as { onVisibility(h: boolean): void }).onVisibility(h);
+    const ask = async () => {
+      vis(true);
+      await pass(2500);
+      vis(false);
+      await pass(0);
+      return f.sent.filter((m) => m.t === 'snapreq').at(-1)!.at;
+    };
+    expect(await ask()).toBe(5);
+    f.recv({ t: 'snap', to: 'a', from: 'b', order: ['a', 'c', 'b'], taken: opt.taken ?? [], snap: { turn: 4 }, log: [1, 2, 3].map(turn), records: [4, 5, 6].map((t) => ({ ...turn(t), from: 'b' })), elapsed: 90 });
+    await pass(0);
+    expect([g.frozen(), g.isHost(), sc.calls.loaded]).toEqual([false, true, loads ? 1 : 0]);
+    expect(sc.calls.turns.map((r) => r.turn)).toEqual(loads ? [] : [5, 6]);
+    // 이제 6턴까지 안다
+    expect(await ask()).toBe(7);
+    g.dispose();
+  });
+
+  it('판 상태로 받아 안 턴이라도, 사람이 쏜 것은 그 탱크의 주인이 보낸 것으로 이어 붙인다 (답해 준 기기가 아니라)', async () => {
+    vi.useFakeTimers();
+    const ids = ['a', 'b', 'c', 'd'];
+    const f = fakeSession(ids);
+    const g = new OnlineGame(f.session, roomOf(ids), 'b', async () => 'open', (a, k) => ({ ...believe(a, k)!, same: true, news: [3, 4].filter((t) => a.records.some((r: TurnRecord) => r.turn === t)) }));
+    const sc = fakeScene(4);
+    const input = { angle: 45, facing: 1, power: 50, weapon: 0, itemSlot: null } as const;
+    // 3턴은 a 가 넘긴 d 의 차례, 4턴은 c 가 쏜 것이다. b 는 둘 다 a 의 답에서 알았다
+    const log: TurnRecord[] = [1, 2, 3, 4].map((turn) => ({ turn, runs: [], input: turn === 4 ? input : null, facing: 1, used: [], usedAt: [] }));
+    sc.scene.fullLog = () => log.slice(0, 2);
+    g.attach(sc.scene);
+    const away = async () => {
+      f.raw.up = false;
+      await pass(1000);
+      f.raw.up = true;
+      await pass(500);
+    };
+    const say = (from: string, records: TurnRecord[]) => f.recv({ t: 'snap', to: 'b', from, order: [from, 'b'], taken: [], snap: { turn: 3 }, log: log.slice(0, 2), records, elapsed: 1 });
+    await away();
+    say('a', [{ ...log[2], from: 'a' }, { ...log[3], from: 'c' }]);
+    await pass(0);
+    sc.scene.fullLog = () => log;
+    for (const [turn, current] of [[3, 3], [4, 2]] as const) {
+      Object.assign(sc.scene.matchState, { turn, current });
+      g.turnDone(turn, 'h' + turn);
+    }
+    // 이번에는 그 두 턴을 모르는 d 가 답한다
+    await away();
+    say('d', []);
+    await pass(0);
+    expect(sc.calls.loads.map((l) => l.records.map((r) => [r.turn, r.from]))).toEqual([[[3, 'a'], [4, 'c']], [[3, 'a'], [4, 'c']]]);
+    g.dispose();
+  });
+
+  it.each([
+    ['넘긴 것', { input: null }],
+    ['AI 로 둔 것', { ai: 1 }],
+  ] as const)('지금 턴이라도 내가 기준 기기로서 %s이면, 그 탱크의 주인이 아니라 내가 보낸 것이다 (닿지 않았으면 다시 보낸다)', async (_, how) => {
+    vi.useFakeTimers();
+    const ids = ['a', 'b', 'c'];
+    const f = fakeSession(ids);
+    const g = new OnlineGame(f.session, roomOf(ids), 'a', async () => 'open', (a, k) => ({ ...believe(a, k)!, same: true, news: [] }));
+    const sc = fakeScene(3);
+    // 4턴은 c 의 차례다
+    Object.assign(sc.scene.matchState, { turn: 4, current: 2 });
+    const log = [1, 2, 3].map((t): TurnRecord => ({ ...rec(t, 'b'), from: undefined }));
+    const last: TurnRecord = { ...rec(4, 'c'), from: undefined, ...how };
+    sc.scene.fullLog = () => [...log, last];
+    g.attach(sc.scene);
+    g.sendTurn(last);
+    g.turnDone(4, 'h4');
+    f.raw.up = false;
+    await pass(1000);
+    f.raw.up = true;
+    await pass(500);
+    f.recv({ t: 'snap', to: 'a', from: 'b', order: ['b', 'a', 'c'], taken: [], snap: { turn: 4 }, log, records: [], elapsed: 1 });
+    await pass(0);
+    expect(f.sent.filter((m) => m.t === 'turn').map((m) => [m.r.turn, m.r.from])).toEqual([[4, 'a'], [4, 'a']]);
+    expect(sc.calls.loads.map((l) => l.records.map((r) => [r.turn, r.from]))).toEqual([[[4, 'a']]]);
     g.dispose();
   });
 

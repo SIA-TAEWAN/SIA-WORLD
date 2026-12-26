@@ -91,6 +91,8 @@ interface Page {
   sent?: TurnRecord;
   /** 끊긴 줄 모르고 보냈다 (닿지 않았다) */
   lost?: boolean;
+  /** 판 상태를 받고서야 알았다: 정말 언제 두었는지는 모른다 (at 은 받은 때) */
+  told?: boolean;
 }
 
 /** 이 기기가 보고 들은 것을 턴마다 적은 장부: 남의 말이 그것과 맞는지 볼 때 쓴다. 때(now)는 모두 이 기기의 시계다 */
@@ -109,8 +111,8 @@ export class Book {
 
   constructor(
     readonly me: string,
-    /** 어느 턴도 이보다 먼저 시작됐을 수 없다: 판이 시작됐을 수 있는 가장 이른 때 (alone 이 옮긴다) */
-    private start: number,
+    /** 어느 턴도 이보다 먼저 시작됐을 수 없다: 판이 시작됐을 수 있는 가장 이른 때 */
+    private readonly start: number,
     /** 화면 시계 (SceneApi.clock) */
     private clock: () => number = () => 0,
   ) {}
@@ -134,11 +136,22 @@ export class Book {
 
   /**
    * 이 화면에서 턴이 시작됐다. 어느 기기에서나 앞 턴의 결과를 다 보여 준 뒤에 시작되므로, 기록을 안 때에 그 시간(포탄이 날아가고 다음 턴이 될 때까지)을 더한다:
-   * 더하지 않으면 상대가 그만큼 내 차례를 일찍 넘길 수 있다. 화면 시계로 재므로, 내 화면이 느려 늦게 시작한 몫은 들어가지 않는다
+   * 더하지 않으면 상대가 그만큼 내 차례를 일찍 넘길 수 있다. 화면 시계로 재므로, 내 화면이 느려 늦게 시작한 몫은 들어가지 않는다.
+   * 판 상태를 받고서야 안 턴(told)에는 더하지 않는다: 답한 기기에서는 그때 이미 날아가고 있었다
    */
   begin(turn: number) {
-    const shown = this.fired.turn === turn - 1 ? this.clock() - this.fired.clock : 0;
+    const shown = this.fired.turn === turn - 1 && !this.pages.get(turn - 1)?.told ? this.clock() - this.fired.clock : 0;
     this.begun.set(turn, this.openAt(turn) + shown * 1000);
+  }
+
+  /**
+   * 이 화면이 멈춰 있던 만큼(ms) 판도 멈춰 있었던 것으로 치고 turn 턴부터 이어 간다 (남에게도 그렇게 알린다 — OnlineGame.thaw):
+   * 그 턴이 시작된 때와 남이 그 턴부터 둔 때를 그만큼 늦춘다. 멈춘 사이에 온 것이면 지금(now)이다. 내가 보낸 것의 때는 그대로다 (닿았는지 볼 때 쓴다 — cut)
+   */
+  thaw(turn: number, ms: number, now: number) {
+    const late = (at: number) => Math.min(now, at + ms);
+    for (const [n, p] of this.pages) if (n >= turn && p.by !== this.me) p.at = late(p.at);
+    for (const [n, b] of this.begun) if (n >= turn) this.begun.set(n, late(b));
   }
 
   /** 방송으로 기록을 들었다 (at = 보내졌을 수 있는 가장 이른 때). 아직 믿지 않는다 */
@@ -153,7 +166,7 @@ export class Book {
 
   /** 받은 기록을 내 판에 적용한다 */
   use(rec: TurnRecord, now: number) {
-    this.pages.set(rec.turn, { ...this.pages.get(rec.turn), at: this.sentAt(rec, now), by: rec.from });
+    this.pages.set(rec.turn, { ...this.pages.get(rec.turn), at: this.sentAt(rec, now), by: rec.from, told: false });
   }
 
   /** 내 차례에 한 데까지 알렸다 */
@@ -188,25 +201,26 @@ export class Book {
   }
 
   /**
-   * 확인한 답을 내 판으로 삼았다 (from = 답한 기기, at = 답의 턴이 시작된 때, asked = 청한 때).
+   * 확인한 답을 내 판으로 삼았다 (from = 답한 기기, at = 답의 턴이 시작된 때, asked = 청한 때, keep = 화면은 그대로 두고 이어 간다).
    * 내 판에 없던 턴 · 달라진 턴은 그 기기에게서 들은 것이 된다. 갈라졌으면 그 뒤의 것은 지운다 (청한 뒤의 것은 남긴다)
    */
-  take(c: Checked, from: string, at: number, asked: number, now: number) {
+  take(c: Checked, from: string, at: number, asked: number, now: number, keep = false) {
     const { turn } = c.snap;
     if (!c.same) for (const [n, p] of this.pages) if (n >= turn + c.records.length && p.at < asked) this.pages.delete(n);
-    for (const n of c.news) this.pages.set(n, { ...this.pages.get(n), at: n < turn ? at : now, by: from });
+    for (const n of c.news) this.pages.set(n, { ...this.pages.get(n), at: n < turn ? at : now, by: from, told: true });
+    this.asked = asked;
+    if (keep) return;
     // 화면은 그 턴의 처음부터 다시 시작한다
     this.begun.clear();
     this.begun.set(turn, at);
-    this.asked = asked;
   }
 
   /**
-   * 청했지만(asked = 그때) 아무도 답하지 않아 가진 상태로 이어 간다: 그 사이에 무슨 일이 언제 있었는지 모르므로 어느 턴이든 청한 때부터 다시 센다.
+   * 청했지만(asked = 그때) 아무도 답하지 않아 가진 상태로 이어 간다: 들었지만 아직 내 판에 적용하지 않은 기록은 언제 둔 것인지 모르므로 청한 때의 것으로 친다.
    * 잠든 사이에 온 말로 치면, 답하지 않은 기기가 이제 막 시작한 내 차례를 바로 넘길 수 있다
    */
   alone(asked: number) {
-    this.start = this.asked = asked;
+    this.asked = asked;
   }
 }
 

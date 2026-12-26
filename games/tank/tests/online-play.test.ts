@@ -219,16 +219,42 @@ describe('이어진 기기들이 진짜 규칙으로 두는 한 판', () => {
       }
     });
 
-    it.each([['쌓인 말을 먼저 듣고', true, 0], ['타이머가 먼저 돌고', false, 0], ['통신이 늦게 살아나 쌓인 말을 4초 뒤에 듣고', false, 4]] as const)('기기가 잠들었다 깨어났다: %s, 그 사이 넘어간 내 차례를 바로 따른다', async (_, first, late) => {
+    it.each([
+      ['쌓인 말을 먼저 듣고', true, 0, false],
+      ['타이머가 먼저 돌고', false, 0, false],
+      ['통신이 늦게 살아나 쌓인 말을 4초 뒤에 듣고', false, 4, false],
+      ['하나만 바로 듣고 나머지는 4초 뒤에 듣고', false, 4, true],
+    ] as const)('기기가 잠들었다 깨어났다: %s, 그 사이 넘어간 내 차례를 바로 따른다', async (_, first, late, one) => {
       const n = start();
       await n.turn('b', 5, 'remote');
       n.sleep('b');
       // a 가 5턴을 쏘고, b 의 6턴을 넘긴다
       await n.pass(45);
+      if (one) setTimeout(() => n.link.devs.get('b')!.msgFns.forEach((f) => f({ g: 1, t: 'sync', turn: 5, hash: 'x', from: 'zz' })), 100);
       await n.wake('b', first, late);
       await n.pass(1);
       expect([n.d('b').net.frozen(), n.shot('b', 5) !== null, n.shot('b', 6)]).toEqual([false, true, null]);
       if (!late) expect(n.d('b').scene.match.turn).toBe(n.d('a').scene.match.turn);
+      await n.agree();
+    });
+
+    it('다시 맞출 만큼은 아닌 짧은 잠에서 깨어, 통신이 조금 늦게 살아나 쌓인 말을 들어도, 상대가 제때 넘긴 내 차례를 바로 따른다', async () => {
+      const n = start();
+      n.vis('a', true);
+      await n.pass(3);
+      n.vis('a', false);
+      await n.turn('a', 6, 'remote');
+      expect(n.d('b').net.isHost()).toBe(true);
+      n.d('a').scene.auto = null;
+      n.sleep('a');
+      // b 는 곧 쏘았고, a 의 7턴이 시작된 지 오래다
+      await n.pass(8);
+      await n.wake('a', false, 2);
+      await n.turn('b', 7, 'fly');
+      await n.pass(0.2);
+      expect([n.d('a').scene.phase, n.log('a')]).toEqual(['fly', n.log('b')]);
+      expect(n.link.devs.get('a')!.sent.filter((m) => m.t === 'snapreq').length).toBe(1);
+      n.d('a').scene.auto = 2;
       await n.agree();
     });
 
@@ -303,6 +329,125 @@ describe('이어진 기기들이 진짜 규칙으로 두는 한 판', () => {
       expect([n.d('a').net.frozen(), n.d('a').scene.match.turn, n.shot('a', 7)]).toEqual([false, 9, null]);
       n.vis('b', false);
       await n.agree();
+    });
+
+    it('화면을 가린 상대가 답해도, 다 본 턴으로 돌아가지 않는다: 두던 차례와 남은 시간이 그대로다', async () => {
+      const n = start();
+      await n.turn('b', 5, 'remote');
+      n.vis('b', true);
+      const a = n.d('a').scene;
+      await n.turn('a', 9, 'aim');
+      a.auto = null;
+      a.walk(5);
+      await n.pass(10);
+      const { x } = a.match.cur;
+      const { timeLeft } = a;
+      n.vis('a', true);
+      await n.pass(40);
+      n.vis('a', false);
+      await n.pass(1);
+      expect([n.d('a').net.frozen(), a.loads, a.match.turn, a.phase, a.match.cur.x]).toEqual([false, 0, 9, 'aim', x]);
+      expect(timeLeft - a.timeLeft).toBeLessThan(1.5);
+      expect([n.d('a').net.isHost(), n.link.devs.get('a')!.asked]).toEqual([true, 1]);
+      a.auto = 2;
+      n.vis('b', false);
+      await n.agree();
+    });
+
+    it('화면을 가린 상대가 내가 못 들은 한 발을 알고 있으면, 그것만 받아 이어 간다', async () => {
+      const n = start();
+      n.link.net.lose = (m, to) => m.t === 'turn' && to === 'a' && (m.r as { turn: number }).turn === 6;
+      await n.turn('b', 6, 'fly');
+      n.vis('b', true);
+      n.vis('a', true);
+      await n.pass(5);
+      expect(n.d('a').scene.match.turn).toBe(6);
+      n.vis('a', false);
+      await n.pass(0.1);
+      expect([n.d('a').scene.loads, n.shot('a', 6)]).toEqual([0, n.shot('b', 6)]);
+      n.vis('b', false);
+      await n.agree();
+    });
+
+    it('화면을 가린 상대에게 다음 차례를 받으면, 상대가 가려 둔 시간은 내 시간에서 빠지지 않는다', async () => {
+      const n = start();
+      await n.turn('a', 6, 'remote');
+      n.sleep('a');
+      // b 가 6턴을 쏘고, a 의 7턴을 넘기고, 8턴을 쏘았다. a 의 9턴이 시작되고 5초 뒤에 화면을 가린다
+      await n.turn('b', 9, 'remote');
+      await n.pass(5);
+      n.vis('b', true);
+      await n.pass(60);
+      n.d('a').scene.auto = null;
+      await n.wake('a');
+      await n.pass(0.1);
+      expect([n.d('a').scene.match.turn, n.d('a').scene.phase]).toEqual([9, 'aim']);
+      expect(n.d('a').scene.timeLeft).toBeGreaterThan(20);
+      n.d('a').scene.auto = 15;
+      n.vis('b', false);
+      await n.agree();
+    });
+
+    it('상대의 한 발이 날아가는 사이에 돌아와 처음부터 다시 보아도, 상대가 제때 넘긴 내 차례를 바로 따른다', async () => {
+      const n = start();
+      for (const id of ['a', 'b']) n.d(id).scene.fly = 8;
+      n.d('a').scene.auto = null;
+      n.link.net.lose = (m, to) => m.t === 'turn' && to === 'a' && (m.r as { turn: number }).turn === 6;
+      await n.turn('a', 6, 'remote');
+      n.vis('a', true);
+      await n.turn('b', 6, 'fly');
+      await n.pass(7);
+      n.vis('a', false);
+      await n.turn('b', 7, 'fly');
+      await n.pass(0.2);
+      expect([n.d('a').scene.phase, n.log('a')]).toEqual(['fly', n.log('b')]);
+      n.d('a').scene.auto = 2;
+      await n.agree();
+    });
+
+    it('둘이 같은 때에 끊겼다 돌아와 내가 이어 간 뒤에도, 상대가 제때 넘긴 내 차례를 바로 따른다', async () => {
+      const n = start();
+      n.d('a').scene.auto = null;
+      await n.turn('a', 5, 'aim');
+      await n.pass(15);
+      n.link.cut('a', 'b');
+      await n.pass(8);
+      n.link.heal('a', 'b');
+      await n.until(() => !n.d('a').net.frozen() && !n.d('b').net.frozen());
+      expect([n.d('a').net.isHost(), n.d('a').scene.loads, n.d('b').scene.loads]).toEqual([true, 0, 1]);
+      // 이어 간 a 가 곧 화면을 가린다: b 가 기준 기기가 되어 남은 시간이 지나면 넘긴다
+      n.vis('a', true);
+      await n.turn('b', 5, 'fly');
+      await n.pass(0.2);
+      expect(n.log('a')).toEqual(n.log('b'));
+      n.vis('a', false);
+      n.d('a').scene.auto = 2;
+      await n.agree();
+      expect(n.shot('a', 5)).toBeNull();
+    });
+
+    it('상대의 한 발이 날아가는 사이에 둘 다 끊겼고 내가 먼저 돌아와 혼자 이어 간 뒤에도, 상대가 제때 넘긴 내 차례를 바로 따른다', async () => {
+      const n = start();
+      for (const id of ['a', 'b']) n.d(id).scene.fly = 14;
+      n.d('a').scene.auto = null;
+      await n.turn('a', 6, 'fly');
+      await n.pass(13);
+      n.link.cut('a', 'b');
+      await n.pass(6);
+      n.link.heal('a');
+      await n.turn('a', 7, 'aim');
+      await n.pass(5);
+      n.link.heal('b');
+      await n.pass(1);
+      expect([n.d('a').net.isHost(), n.d('a').scene.loads, n.d('b').scene.loads]).toEqual([true, 0, 1]);
+      n.vis('a', true);
+      await n.turn('b', 7, 'fly');
+      await n.pass(0.2);
+      expect(n.log('a')).toEqual(n.log('b'));
+      n.vis('a', false);
+      n.d('a').scene.auto = 2;
+      await n.agree();
+      expect(n.shot('a', 7)).toBeNull();
     });
 
     it('걷다가 화면을 잠깐 가렸다: 상대가 앞서 본 걸음까지만 넣고 넘겨도 그대로 따른다', async () => {
@@ -533,6 +678,26 @@ describe('이어진 기기들이 진짜 규칙으로 두는 한 판', () => {
       expect(n.shot('b', 7)).not.toBeNull();
     });
 
+    it('함께 멈춰 있던 시간만큼 내 차례를 일찍 넘기지 못한다', async () => {
+      const n = start();
+      n.d('a').scene.auto = 25;
+      await n.turn('a', 5, 'aim');
+      await n.pass(5);
+      n.link.cut('a', 'b');
+      await n.pass(20);
+      n.link.heal('a', 'b');
+      await n.until(() => !n.d('a').net.frozen() && !n.d('b').net.frozen());
+      expect(n.d('a').scene.loads).toBe(0);
+      await n.pass(8);
+      n.link.tell('a', { t: 'turn', r: skipOf(5, 'b') });
+      await n.pass(0.2);
+      expect(n.d('a').scene.phase).toBe('aim');
+      await n.turn('b', 6);
+      expect(n.shot('b', 5)).not.toBeNull();
+      n.d('a').scene.auto = 2;
+      await n.agree();
+    });
+
     describe('잠들었다 깨어난 나의 새 차례를 바로 넘기지 못한다', () => {
       it('판을 다시 맞춘 뒤에 온 것은 잠든 사이에 보낸 것이 아니다', async () => {
         const n = start();
@@ -559,6 +724,7 @@ describe('이어진 기기들이 진짜 규칙으로 두는 한 판', () => {
         const n = start();
         n.d('b').scene.auto = null;
         await n.turn('a', 6, 'remote');
+        await n.pass(25);
         n.sleep('a');
         await n.pass(25);
         // b 의 기기는 이제 꾸민 말만 한다
@@ -568,7 +734,31 @@ describe('이어진 기기들이 진짜 규칙으로 두는 한 판', () => {
         await n.wake('a');
         n.link.tell('a', { t: 'turn', r: shotOf(6, 'b', 40) });
         await n.turn('a', 7, 'aim');
-        await n.pass(3);
+        await n.pass(15);
+        n.link.tell('a', { t: 'turn', r: skipOf(7, 'b') });
+        await n.pass(1);
+        expect(n.d('a').scene.phase).toBe('aim');
+        fine(n);
+        await n.turn('a', 7, 'fly');
+        expect(n.shot('a', 7)).not.toBeNull();
+      });
+
+      it('답하지 않으면서 보낸 한 발을, 이어 간 뒤에야 적용하게 되어도', async () => {
+        const n = start();
+        n.d('b').scene.auto = null;
+        // 오래 겨누다 쏜 내 한 발이 날아가는 사이에 잠든다
+        n.d('a').scene.auto = 28;
+        await n.turn('a', 5, 'fly');
+        await n.pass(1);
+        n.sleep('a');
+        await n.pass(40);
+        n.link.devs.get('b')!.msgFns.clear();
+        n.d('b').scene.hidden = true;
+        await n.wake('a');
+        n.link.tell('a', { t: 'turn', r: shotOf(6, 'b', 40) });
+        n.d('a').scene.auto = 20;
+        await n.turn('a', 7, 'aim');
+        await n.pass(15);
         n.link.tell('a', { t: 'turn', r: skipOf(7, 'b') });
         await n.pass(1);
         expect(n.d('a').scene.phase).toBe('aim');
@@ -584,6 +774,24 @@ describe('이어진 기기들이 진짜 규칙으로 두는 한 판', () => {
         n.sleep('a');
         await n.pass(8);
         await n.wake('a');
+        n.d('a').scene.auto = 29;
+        await n.turn('a', 7, 'aim');
+        await n.pass(26);
+        n.link.tell('a', { t: 'turn', r: skipOf(7, 'b') });
+        await n.pass(0.5);
+        expect(n.d('a').scene.phase).toBe('aim');
+        n.d('a').scene.auto = 2;
+        await n.agree();
+      });
+
+      it('깨어난 뒤 다른 말을 이미 듣고 있었으면, 곧 온 것도 온 때로 적는다', async () => {
+        const n = start();
+        n.d('b').scene.auto = 10;
+        await n.turn('a', 6, 'remote');
+        n.sleep('a');
+        await n.pass(8);
+        await n.wake('a');
+        n.d('b').scene.walk(1);
         n.d('a').scene.auto = 29;
         await n.turn('a', 7, 'aim');
         await n.pass(26);
@@ -613,6 +821,19 @@ describe('이어진 기기들이 진짜 규칙으로 두는 한 판', () => {
         n.d('b').scene.auto = 2;
         await n.agree();
       });
+    });
+
+    it("'AI 가 두었다'는 표시를 단 기록 하나로 남의 탱크를 AI 의 것으로 만들지 못한다", async () => {
+      // 씨앗 1: 3턴은 b 의 차례다. c 가 꾸민다
+      const n = start(['a', 'b', 'c'], 1);
+      n.d('b').scene.auto = 12;
+      await n.turn('a', 3, 'remote');
+      for (const r of [shotOf(3, 'b'), skipOf(3, 'b'), skipOf(3, 'c')]) n.link.tell('a', { t: 'turn', r: { ...r, ai: 1 } });
+      await n.pass(1);
+      const a = n.d('a').scene;
+      expect([a.match.turn, a.phase, a.match.tanks[1].ai]).toEqual([3, 'remote', null]);
+      await n.agree();
+      expect(n.shot('a', 3)).not.toBeNull();
     });
 
     it('청하지 않은 판 상태는 보지 않는다', async () => {

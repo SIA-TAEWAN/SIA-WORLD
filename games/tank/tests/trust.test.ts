@@ -61,8 +61,8 @@ const T0 = 1_000_000;
 const at = (n: number) => T0 + n * 10_000;
 
 /** a 의 기기: log 를 함께 두었다 (홀수 턴은 a 가 보냈고, 짝수 턴은 b 에게 받았다) */
-function deviceA(log: readonly TurnLog[], opt: { by?: (turn: number) => string } = {}) {
-  const book = new Book('a', T0);
+function deviceA(log: readonly TurnLog[], opt: { by?: (turn: number) => string; clock?: () => number } = {}) {
+  const book = new Book('a', T0, opt.clock);
   for (const r of log) {
     const by = opt.by?.(r.turn) ?? (r.turn % 2 ? 'a' : 'b');
     if (by === 'a') book.send({ ...r, from: 'a' }, at(r.turn), true);
@@ -460,7 +460,7 @@ describe('장부 (Book)', () => {
     book.use(rec(8, 'b'), now + 1000);
     book.use(rec(9, 'b'), now + 5000);
     book.take({ ...c, snap: { ...c.snap, turn: 7 } }, 'b', now - 3000, now + 4000, now + 6000);
-    expect([book.page(8), book.page(9)]).toEqual([undefined, { at: now + 5000, by: 'b' }]);
+    expect([book.page(8), book.page(9)]).toEqual([undefined, { at: now + 5000, by: 'b', told: false }]);
   });
 
   it('판을 다시 맞춘 뒤에 적용하는 방송은 청한 뒤에 보낸 것이다 (잠든 사이에 온 것으로 적혀 있어도)', () => {
@@ -476,19 +476,95 @@ describe('장부 (Book)', () => {
     expect(book.openAt(9)).toBe(now - 500);
   });
 
-  it('아무도 답하지 않아 혼자 이어 가면, 어느 턴이든 청한 때부터 다시 센다', () => {
+  it('판 상태를 받고서야 안 한 발에는 화면에서 보여 준 시간을 더하지 않는다: 답한 기기에서는 그때 이미 날아가고 있었다', () => {
+    let clock = 0;
+    const log = play(DUO, [], ...shots(6));
+    const { book, known } = deviceA(log.slice(0, 5), { clock: () => clock });
+    const now = at(6) + 60_000;
+    const c = check(answer(log, 6), known({ now }))!;
+    expect([c.snap.turn, c.news]).toEqual([6, [6]]);
+    book.take(c, 'b', now - 7000, now - 500, now);
+    // 화면은 6턴의 처음부터 다시 보여 준다 (날아가는 데 6초)
+    clock = 1;
+    book.finish(6);
+    clock = 7;
+    book.begin(7);
+    expect(book.openAt(7)).toBe(now);
+    // 그 뒤의 턴은 다시 들은 때에 보여 준 시간을 더한다
+    book.send(rec(7, 'a', shot), now + 20_000, true);
+    clock = 27;
+    book.finish(7);
+    clock = 33;
+    book.begin(8);
+    expect(book.openAt(8)).toBe(now + 26_000);
+  });
+
+  it('화면은 그대로 두고 몰랐던 턴만 받으면, 이미 시작한 턴의 때는 바뀌지 않는다', () => {
+    const log = play(DUO, [], ...shots(6));
+    const { book, known } = deviceA(log.slice(0, 5));
+    book.begin(6);
+    const now = at(6) + 60_000;
+    const c = check(answer(log, 3), known({ now }))!;
+    expect([c.same, c.news]).toEqual([true, [6]]);
+    book.take(c, 'b', now, now - 500, now, true);
+    expect([book.openAt(6), book.openAt(7), book.page(6)?.by, book.page(5)?.by]).toEqual([at(5), now, 'b', 'a']);
+  });
+
+  it('답에서 안 턴이라도, 갈라졌다가 다시 방송으로 들은 것이면 보여 준 시간을 더한다', () => {
+    let clock = 0;
+    const log = play(DUO, [], ...shots(6));
+    const { book, known } = deviceA(log.slice(0, 5), { clock: () => clock });
+    const now = at(6) + 60_000;
+    book.take(check(answer(log, 6), known({ now }))!, 'b', now - 7000, now - 500, now);
+    const again = rec(6, 'b', shot);
+    book.hear(again, now + 1000);
+    book.use(again, now + 1000);
+    book.finish(6);
+    clock = 6;
+    book.begin(7);
+    expect(book.openAt(7)).toBe(now + 7000);
+  });
+
+  it('멈춰 있던 만큼 늦춘다: 두던 턴이 시작된 때 · 남이 그 턴에 둔 때', () => {
+    const b = new Book('a', T0);
+    b.use(rec(2, 'b', shot), T0 + 10_000);
+    b.begin(3);
+    // 20초를 두다가 8초 동안 멈췄다
+    b.thaw(3, 8000, T0 + 38_000);
+    expect([b.page(2)?.at, b.openAt(3)]).toEqual([T0 + 10_000, T0 + 18_000]);
+    expect(b.passed(rec(3, 'b'), T0 + 18_000 + SKIP_MS - 1)).toBe(false);
+    expect(b.passed(rec(3, 'b'), T0 + 18_000 + SKIP_MS)).toBe(true);
+    b.send(rec(3, 'a', shot), T0 + 40_000, true);
+    // 상대의 4턴이 날아가는 사이에 20초 동안 멈췄다
+    b.begin(4);
+    b.use(rec(4, 'b', shot), T0 + 45_000);
+    b.thaw(4, 20_000, T0 + 67_000);
+    expect(b.openAt(5)).toBe(T0 + 65_000);
+    // 이미 지나간 턴이 시작된 때는 그대로다
+    expect(b.openAt(3)).toBe(T0 + 18_000);
+    // 멈춘 사이에 온 것이면 지금이다
+    b.thaw(4, 20_000, T0 + 70_000);
+    expect(b.openAt(5)).toBe(T0 + 70_000);
+  });
+
+  it('멈춰 있었어도 내가 보낸 것의 때는 그대로다: 그 뒤에 무언가 들었으면 닿은 것이다', () => {
+    const b = new Book('a', T0);
+    b.send(rec(1, 'a', shot), T0 + 10_000, true);
+    b.thaw(1, 30_000, T0 + 45_000);
+    b.cut(T0 + 12_000);
+    expect(b.page(1)).toMatchObject({ at: T0 + 10_000, lost: false });
+  });
+
+  it('아무도 답하지 않아 혼자 이어 가면, 들었지만 아직 적용하지 않은 기록은 청한 때의 것으로 친다', () => {
     const b = new Book('a', T0);
     b.send(rec(1, 'a', shot), T0 + 5000, true);
-    // 잠든 사이에 온 것으로 적힌 기록: 청하고 기다리는 동안 적용했거나, 아직이거나
-    const [now2, now4] = [rec(2, 'b', shot), rec(4, 'b', shot)];
-    b.hear(now2, T0 + 6000);
-    b.hear(now4, T0 + 6000);
-    b.use(now2, T0 + 60_000);
+    // 잠든 사이에 온 것으로 적힌 기록
+    const late = rec(2, 'b', shot);
+    b.hear(late, T0 + 6000);
     b.alone(T0 + 60_000);
+    b.use(late, T0 + 70_000);
     expect(b.openAt(3)).toBe(T0 + 60_000);
     expect(b.passed(rec(3, 'b'), T0 + 61_000)).toBe(false);
-    b.use(now4, T0 + 70_000);
-    expect(b.openAt(5)).toBe(T0 + 60_000);
   });
 });
 

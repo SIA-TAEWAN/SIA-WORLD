@@ -25,6 +25,8 @@ export class NetScene implements SceneApi {
   auto: number | null = 2;
   /** 이 기기의 시계가 가는 빠르기 (화면이 느린 기기는 턴 시간도 천천히 간다 — GameScene.update 의 dt 한도) */
   rate = 1;
+  /** 한 발이 날아가고 다음 턴이 시작될 때까지 (초) */
+  fly = FLY;
   clock = 0;
   /** 내 차례를 시작한 턴 번호들 */
   readonly aimed: number[] = [];
@@ -187,7 +189,7 @@ export class NetScene implements SceneApi {
     else if (rec.input) m.fire(rec.input);
     else m.skipTurn();
     this.phase = 'fly';
-    this.wait = FLY;
+    this.wait = this.fly;
     this.net.turnDone(m.turn, m.stateHash());
   }
 
