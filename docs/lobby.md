@@ -115,11 +115,11 @@ Checks: `node --experimental-strip-types scripts/pg-support.ts <pglite folder>` 
 
 - Entry points:
   - the foot row `#lobby-foot` under the game list — 📮 문의 · 신고 (`openSupport()`) and 🚫 차단 목록 (`openBlockList()`);
-  - the profile dialog of **another** player (`openProfile` in `shared/profile.js`, opened from a ranking row — also inside games and on `cards/`) — 🚨 신고 (`openSupport({ kind: 'report', target })`) and 🚫 차단 / 차단 풀기 (blocking asks once more and says what gets hidden);
+  - the profile dialog of **another** player (`openProfile` in `shared/profile.js`, opened from a ranking row — also inside games and on `cards/` — and from a name in 시아탱크's lobby, chat and room seats) — 🚨 신고 (`openSupport({ kind: 'report', target })`) and 🚫 차단 / 차단 풀기 (blocking asks once more and says what gets hidden);
   - for admins, `#admin-support` at the top of 관리자 설정.
 - The dialogs are fetched on the click (`import()`); only the small data module `blocks.js` loads with the lobby (`index.html` and `feed.js` import it). Non-admins never fetch `support-admin.js`.
 - The dialogs belong to the person who opened them. When the lobby's user goes away — logout, or another tab changed the account and the page came back from the back-forward cache — `clearWallet()` in `index.html` fires the window event `sia:user-gone`, and `support.js` closes its open dialog (문의 · 신고 or 차단 목록) and forgets the half-written text. It also listens for Supabase's `SIGNED_OUT`, which covers pages without that event (games, `cards/`). A new lobby dialog that shows one person's data should listen for `sia:user-gone` too.
-- Not built yet: hooking the in-game chats to `blocks.js`, sanctions (정지 · 채팅 금지), a word filter, a server-side chat log. The 이용약관 · 개인정보 pages exist only as a shell without text (below). The screens therefore state no reply deadline, contact or legal text — only '운영자가 확인하는 데 시간이 걸릴 수 있어요'. Do not invent any.
+- Not built yet: sanctions (정지 · 채팅 금지), a word filter, a server-side chat log. (The only free chat on the site, 시아탱크's, is hooked to `blocks.js` — table below.) The 이용약관 · 개인정보 pages exist only as a shell without text (below). The screens therefore state no reply deadline, contact or legal text — only '운영자가 확인하는 데 시간이 걸릴 수 있어요'. Do not invent any.
 - **Security**: ticket bodies, nicknames and replies are written by players and shown to an admin session. In all three modules they go into the DOM with `textContent` / `append(string)` only — never `innerHTML`; the E2E test sends `<img src=x onerror=…>` through the player and the admin screens. Elements holding player text carry `data-nobrand`; game names do not (so `brand.js` still rewrites them).
 
 ### 문의 · 신고 (tickets)
@@ -133,7 +133,7 @@ Checks: `node --experimental-strip-types scripts/pg-support.ts <pglite folder>` 
 - Admin RPCs (same admin check as `admin_pvp_disputes`; `not admin`):
   - `admin_support_list(status = 'open' | 'done', limit = 50, max 100)` → `{ list, open }`: open tickets oldest first, closed ones latest reply first; each row has the writer's nickname, and for a report the target's current nickname, the nickname when reported (`target_was`) and how many reports / distinct reporters that target got in the last **30 days**.
   - `admin_support_reply(id, reply, done = true)`: reply 1–500 characters, or empty to close without a reply; `done = false` keeps / reopens it (no button for that yet). A new reply clears `seen_at`. Errors `bad status` · `bad reply` · `no ticket`.
-- **A report is only information for the operator.** No function here sanctions anyone, and the server stores no chat — so the report form asks the player to write what happened.
+- **A report is only information for the operator.** No function here sanctions anyone, and the server stores no chat — so the report form asks the player to write what happened. A report opened from a 시아탱크 chat line is no proof of who wrote that line: the sender shown there is what the sending device said (`games/tank/CLAUDE.md` 차단).
 - `openSupport({ kind?, target?: { id, name }, game?, tab? })`: tabs ✏️ 보내기 / 📬 내 문의. Without a `target` a report finds the player by exact nickname (`get_public_profiles`); with one it cannot be changed. The game list is the open games of `VISIBLE_GAMES` (so 맞고 · 카지노 never appear in the main lobby) plus the game the caller passed.
 - Unseen reply: the lobby reads `support_mine().unseen` on entry → pink dot on 📮 문의 · 신고 and a notice in `#note-support` with '답 보기'. Both follow the count `support_seen` returns after 내 문의 is opened (normally 0); `support.js` tells the lobby through the window event `sia:support` (`detail.unseen`).
 - Admin screen (`mountSupportAdmin`): 열린 글 N / 닫힌 글 보기 / 다시 불러오기; '답 보내기' and '답 없이 닫기' need a second press ('한 번 더', 8 s — the rule of the other admin rows). A ticket closed without a reply shows the player '확인 완료'.
@@ -149,6 +149,7 @@ Checks: `node --experimental-strip-types scripts/pg-support.ts <pglite folder>` 
 | 받은 도전장 · 최근 결과 · 결과 알림 · 상대 고르기 목록 (filtered before the red dot and the counts) | `mountDuel` / `openDuelDialog` in `shared/duel.js` | opponent id |
 | 친구 소식 lines | `mountFeed` in `shared/feed.js` | owner key `u` |
 | 소식 반응 알림 | same | nickname `n` (the notice has no id) |
+| 시아탱크 chat: lobby chat and its 들어왔어요 · 나갔어요 notices, room speech bubbles, in-game chat, emotes | `visibleChat` (`net/lobby.ts`, filtered when drawn) · `RoomSession.muted` (`net/room.ts`, dropped on receipt) — `games/tank/CLAUDE.md` 차단 | sender id `from` / `about`; nickname for a message from an older tab |
 
 Enforced by the server — 도전장 (`duel_create` · `_duel_outcome` are redefined and `duels.void_at` is added in the same migration; rules of the duel itself in `docs/daily-and-leagues.md`):
 
@@ -163,8 +164,8 @@ Not hidden — know these before promising more on a screen:
 - The other person's screen. They are not told and still see me everywhere; the only thing they can notice is that a 도전장 to me is refused or voided.
 - Reaction counts on a feed line (`x` is summed by the server); a blocked person can still react to my lines.
 - Rankings, the ranking dialog and the profile dialog itself (차단 풀기 is there), the invite notice, and the card page `cards/` (it has no foot row either; its ranking → profile dialog does show 🚨 신고 · 🚫 차단).
-- Everything inside games — rooms, waiting lists, chat — until those games call `blocks.js`.
-- A block made in another tab or device shows after the next read: page load, return from the back-forward cache, or opening 🚫 차단 목록 (`loadBlocks({ fresh: true })`). A nickname-based filter (reaction notices) can be off until then if the blocked person renamed.
+- Inside games, everything except 시아탱크's chat. 시아탱크 does **not remove** a blocked person from its people list, room rows or seats — it dims the name and marks it 🚫 (a room with one says '차단한 사람이 있는 방이에요'), because the player has to see whom a room would put them with; nothing stops the two from being in the same room or match. The other games have no free chat (bubble · dungeon · war · volleyball send fixed emotes and phrases) and filter nothing: not their emotes, not room names typed by players (bubble · dungeon · volleyball), not room or waiting lists.
+- A block made in another tab or device shows after the next read: page load, return from the back-forward cache, or opening 🚫 차단 목록 (`loadBlocks({ fresh: true })`). 시아탱크 reads again when its lobby is entered or its tab becomes visible (reads at least 30 s apart; a request inside that time runs when it is up). A nickname-based filter (reaction notices) can be off until then if the blocked person renamed.
 
 Using it from a game (chat, room list, waiting list) — keep this interface:
 

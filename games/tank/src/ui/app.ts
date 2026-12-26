@@ -6,6 +6,7 @@ import { load, save } from './storage';
 import { music } from './music';
 import { sfx } from './sfx';
 import { DPR } from './dpr';
+import { closeWorldProfile } from '../net/world';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 import { guardGl } from '../../../../shared/gl-guard.js';
 
@@ -150,6 +151,7 @@ function bootGame([PhaserMod, { GameScene }]: Engine, cfg: Omit<GameConfig, 'tou
 
 export function launchGame(cfg: Omit<GameConfig, 'touch' | 'hudParent'>) {
   dropOver(); // 다시 보기 중에 새 판이 열리면 다시 보기부터 닫는다
+  closeWorldProfile(); // 게임방에서 남의 프로필을 보는 사이 판이 시작되면, 창이 판을 가리지 않게 닫는다
   cleanupScreen?.();
   cleanupScreen = null;
   const token = ++launchToken;
