@@ -20,7 +20,8 @@ This file holds what is specific to this game. The repository-wide rules are in 
 - **Server**: action `join` with the other player's run id. `edungeon_party` (service role) returns only region, floor, difficulty and seed; the drops of the joiner are rolled apart. A joined run that is too short counts as not won. Combat results stay range-checked per player.
 - **Sync** (`src/net/coop.ts`): every device decides its own hero (moves, hits taken, potions) and is never corrected. The host simulates monsters, guests interpolate with an adaptive delay (`Clock`). Hits, deaths and boss warnings are numbered items that are resent until acknowledged; positions are not resent. The host is the highest `term`, then the smaller id; when it leaves or hides, the next one takes over from its own copy.
 - `World` stays playable alone: `allies`, `guest`, `mul`, `hits`, `cues` are empty or neutral then. Nothing may stop the world while `together.live` (menus, boss entrance, slow motion).
-- Everything received from another device is validated (`readInfo`, `goodCue`, `goodEv`, `readFloor`); names go through `esc`.
+- Everything received from another device is validated and clamped (`readInfo`, `goodCue`, `goodEv`, `fit` with `LIM`, `readFloor`); names go through `esc`. A new field in `Ev`, `Shot`, `Zone` or `Tell` that travels needs a range in `LIM`, or it is dropped.
+- `Seat.v` grows with every change: an older presence state never replaces a newer one or brings back someone who left. `party.shut` closes the door (floor over, or alone and paused).
 
 ## Folder map
 

@@ -144,7 +144,7 @@ export const KNIGHTS: Record<Elem, Knight> = {
     { id: 'ice_prison', n: '얼음 감옥', d: '주변의 모든 적을 얼음에 가둔다', shape: 'nova', cd: 20, mp: 40, m: 4.2, r: 6, stun: 2.6, ult: true, br: [
       { n: '긴 겨울', d: '가두는 시간 +1.2초', stun: 1.2 }, { n: '깨지는 얼음', d: '피해 +35%', m: 1.35 }] },
   ] },
-  wind: { elem: 'wind', name: '바람 기사', role: '빠른 딜러', atk: 0.8, hp: 0.9, aspd: 1.3, speed: 5.7, status: { n: '표식', sec: 4 }, skills: [
+  wind: { elem: 'wind', name: '바람 기사', role: '빠른 딜러', atk: 0.8, hp: 1.02, aspd: 1.3, speed: 5.7, status: { n: '표식', sec: 4 }, skills: [
     { id: 'basic', n: '쌍검 3연타', d: '쌍검으로 빠르게 세 번 벤다. 세 번째는 밀어낸다', shape: 'combo', cd: 0, mp: 0, m: 1, r: 2.4, br: [
       { n: '바람 칼날', d: '범위 +25%', r: 1.25 }, { n: '날 선 쌍검', d: '피해 +15%', m: 1.15 }] },
     { id: 'gale_combo', n: '질풍 연참', d: '돌진하며 네 번 벤다', shape: 'dash', cd: 4, mp: 15, m: 0.75, r: 1.6, dur: 5.5, hits: 4, br: [
@@ -277,7 +277,7 @@ export const DEEDS: { id: BountyId | 'depth' | 'codex' | 'level'; n: string; goa
   { id: 'level', n: '레벨 달성', goals: [10, 30, 50, 75, 99] }, { id: 'depth', n: '끝없는 심연', goals: [5, 10, 20, 35, 50] }, { id: 'codex', n: '전설 효과 추출', goals: [1, 5, 12, 25, 54] },
 ];
 export const BOUNTIES: { id: BountyId; n: string; goal: number }[] = [
-  { id: 'kill', n: '몬스터 300마리 처치', goal: 300 }, { id: 'elite', n: '정예 5마리 처치', goal: 5 }, { id: 'floor', n: '던전 3층 클리어', goal: 3 },
-  { id: 'boss', n: '보스 1마리 처치', goal: 1 }, { id: 'pure', n: '물약 없이 1층 클리어', goal: 1 }, { id: 'fast', n: '4분 안에 1층 클리어', goal: 1 },
+  { id: 'kill', n: '몬스터 300마리 처치', goal: 300 }, { id: 'elite', n: '정예 5마리 처치', goal: 5 }, { id: 'floor', n: '던전 3번 클리어', goal: 3 },
+  { id: 'boss', n: '보스 1마리 처치', goal: 1 }, { id: 'pure', n: '물약 없이 1번 클리어', goal: 1 }, { id: 'fast', n: '4분 안에 1번 클리어', goal: 1 },
   { id: 'chest', n: '보물상자 3개 열기', goal: 3 },
 ];

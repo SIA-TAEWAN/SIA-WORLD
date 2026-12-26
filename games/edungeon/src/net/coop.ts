@@ -13,6 +13,7 @@
  *  - 자리와 몸짓은 새 것이 옛 것을 덮으므로 다시 보내지 않는다.
  */
 import { KNIGHTS, type BossMove, type Elem, type Role, type Sex } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { goalOf } from '../../../../supabase/functions/_shared/edungeon/floor.ts';
 import type { SkillNow } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { type Ally, type Cue, type Ev, type Hero, type Hit, type Mob, type Pet, type Shot, type World, type Zone } from '../sim/world.ts';
 
@@ -89,7 +90,8 @@ export class Coop {
     }
     e.theirs = ep; e.heard = now; e.at = num(p.o, 0, 1e15); e.away = !!p.z; e.ally.away = e.away;
     const host = from === this.host || (p.q > this.term && p.w === from), gap = (this.wire.path(from) === 'relay' ? EVERY.relay : EVERY.direct) * (host && this.wire.path(from) !== 'relay' ? 2 : 1);
-    e.clock.add(p.s, now, gap); this.adopt(num(p.q, 0, 1e9), String(p.w), now);
+    e.clock.add(p.s, now, gap); if ((p.w === from || this.peers.has(p.w)) && p.q <= this.term + 1000) this.adopt(num(p.q, 0, 1e9), p.w); // 모르는 사람을 방장이라 하거나 차례를 터무니없이 올린 것은 믿지 않는다
+   
     // 답을 받은 것은 버린다
     while (e.out.length && e.out[0].n <= p.a) e.out.shift(); if (from === this.host) this.sent = this.sent.filter((x) => x.n > p.a);
     if (p.b > e.got + 1) e.got = p.b - 1;
@@ -111,11 +113,11 @@ export class Coop {
     if (this.hosting) this.w.setMul(hpOf(this.count)); else if (id === this.host) this.elect(this.now(), true);
   }
   /** 차례가 더 큰 방장을 따른다 */
-  private adopt(q: number, id: string, now: number): void {
+  private adopt(q: number, id: string): void {
     if (!id || q < this.term || (q === this.term && (id >= this.host && this.host))) return; if (id === this.me) return;
     const was = this.hosting; this.term = q; this.host = id; if (was) this.w.demote();
     this.bufs.clear(); this.net.clear(); this.sent = []; this.mobTs = this.prevTs = 0; for (const m of this.w.mobs) { m.bx = m.x; m.bz = m.z; }
-    const e = this.peers.get(id) ?? this.join(id, now); this.put(e, 'f', this.synced ? [...this.w.dead()] : []);
+    const e = this.peers.get(id)!; this.put(e, 'f', this.synced ? [...this.w.dead()] : []);
   }
   private item(e: Peer, it: Item): void {
     const k = it[1];
@@ -123,13 +125,15 @@ export class Coop {
     if (k === 'i') { const i = readInfo(it[2]); if (i) { const first = !e.info; e.info = i; e.ghost = ghost(this.w, i); if (first) this.onNews('in', e); } return; }
     if (k === 'f') { if (this.hosting) { for (const id of ids(it[2])) this.w.fell(id, 'kill'); e.full = true; } return; }
     if (k === 'F') { if (!this.hosting && e.id === this.host) this.whole(ids(it[2]), ids(it[3]), ids(it[4])); return; }
-    if (e.queue.length < 1500 && (k === 'c' ? goodCue(it[2]) : k === 'v' ? goodEv(it[2]) : k === 's' ? nums(it[2], SHOT) : k === 'z' && nums(it[2], ZONE))) e.queue.push(it);
+    if (e.queue.length < 1500 && (k === 'c' ? goodCue(it[2]) : k === 'v' ? goodEv(it[2]) : k === 's' ? fit(it[2], SHOT) : k === 'z' && fit(it[2], ZONE))) e.queue.push(it);
   }
   /** 방장이 알려 준 층의 상태 전부: 쓰러진 것 · 불려 나온 것 · 움직이고 있는 것 */
   private whole(dead: number[], called: number[], moving: number[]): void {
     const w = this.w, D = new Set(dead), M = new Set(moving), C = new Set(called);
     for (const id of dead) { this.told.add(id); w.fell(id, 'kill', !this.synced); }
     for (const m of [...w.mobs]) { if (m.summoned) { if (!C.has(m.id)) w.fell(m.id, 'gone'); } else if (!D.has(m.id) && !M.has(m.id) && m.st !== 'idle') { const o = w.floor.mobs[m.id]; m.st = 'idle'; m.x = m.bx = o.x; m.z = m.bz = o.z; m.hp = m.max; } }
+    // 목표가 이미 쓰러진 층에 막 들어왔다: 끝나지 않는 층에 남지 않게 바로 끝낸다
+    const goal = goalOf(w.floor); if (!this.synced && D.has(goal)) w.late();
     this.synced = true;
   }
   /** 방장이 보낸 몬스터들 */
@@ -176,11 +180,11 @@ export class Coop {
     // 소식이 끊겨 어림잡던 자리에서 진짜 자리로: 건너뛰지 않고 미끄러져 간다
     if (e.loose && !loose) { e.ex += al.x - (x + e.ex); e.ez += al.z - (z + e.ez); if (hyp(e.ex, e.ez) > 3) e.ex = e.ez = 0; } e.loose = loose;
     const k = Math.exp(-dt / 0.09); e.ex *= k; e.ez *= k; x += e.ex; z += e.ez;
-    al.x = x; al.z = z; al.hp = v[5] / 1000; al.dead = !!(f & 2); e.done = !!(f & 128);
+    al.x = x; al.z = z; al.hp = num(v[5], 0, 1000) / 1000; al.dead = !!(f & 2); e.done = !!(f & 128);
     const g = e.ghost; if (!g) return; const h = g.hero, was = h.walk; if (hyp(x - h.x, z - h.z) < 3) h.walk = was + hyp(x - h.x, z - h.z);
     h.x = x; h.z = z; h.dir = dir; h.vx = vx; h.vz = vz; h.moving = !!(f & 1) && hyp(vx, vz) > 0.4; h.dead = al.dead; h.hp = al.hp * g.stats.hp;
-    h.atkT = Math.max(0, v[7] / 1000 - ago); h.atkLen = v[8] / 1000; h.combo = v[9]; h.cast = Math.max(0, v[10] / 1000 - ago); h.castI = v[11]; h.shield = v[12]; h.hurtT = Math.max(0, v[13] / 1000 - ago);
-    h.dash = f & 4 ? h.dash ?? { t: 0.2, vx: Math.sin(dir), vz: Math.cos(dir), hit: new Set(), sk: g.skills[h.castI] ?? g.skills[1], n: 1, soft: !!(f & 8), land: f & 64 ? g.skills[h.castI] : undefined, len: 0.42 } : null; if (h.dash) { h.dash.t = Math.max(0.01, v[14] / 1000 - ago); h.dash.vx = v[2]; h.dash.vz = v[3]; if (hyp(v[2], v[3]) < 1) { h.dash.vx = Math.sin(dir); h.dash.vz = Math.cos(dir); } }
+    h.atkT = Math.max(0, num(v[7], 0, 5000) / 1000 - ago); h.atkLen = num(v[8], 50, 5000) / 1000; h.combo = R(num(v[9], 0, 3)); h.cast = Math.max(0, num(v[10], 0, 5000) / 1000 - ago); h.castI = R(num(v[11], 0, 4)); h.shield = v[12]; h.hurtT = Math.max(0, v[13] / 1000 - ago);
+    h.dash = f & 4 ? h.dash ?? { t: 0.2, vx: Math.sin(dir), vz: Math.cos(dir), hit: new Set(), sk: g.skills[h.castI] ?? g.skills[1], n: 1, soft: !!(f & 8), land: f & 64 ? g.skills[h.castI] : undefined, len: 0.42 } : null; if (h.dash) { h.dash.t = Math.max(0.01, num(v[14], 0, 3000) / 1000 - ago); h.dash.vx = v[2]; h.dash.vz = v[3]; if (hyp(v[2], v[3]) < 1) { h.dash.vx = Math.sin(dir); h.dash.vz = Math.cos(dir); } }
     h.buff = f & 16 ? h.buff ?? { t: 1, k: g.skills[h.castI] ?? g.skills[1] } : null; h.rage = f & 32 ? 1 : 0;
     this.stepGhost(g, dt, e.pet);
     if (!this.placed && this.synced && e.id === this.host) this.place(x, z);
@@ -305,18 +309,25 @@ function readHits(v: unknown): Hit[] {
   return v.slice(0, 200).filter((a): a is number[] => Array.isArray(a) && a.length === 10).map((a) => ({ id: num(a[0], 0, 1e9), d: num(a[1], 0, 1e12), kx: num(a[2], -60, 60), kz: num(a[3], -60, 60), stun: num(a[4], 0, 8), slow: num(a[5], 0, 20), soft: num(a[6], 0, 20), px: num(a[7], -3, 3), pz: num(a[8], -3, 3), dead: !!(num(a[9], 0, 3) & 1), cut: !!(num(a[9], 0, 3) & 2) }));
 }
 // 남이 보낸 것은 모양을 보고 받는다
-const nums = (v: unknown, keys: string[]): boolean => !!v && typeof v === 'object' && keys.every((k) => Number.isFinite((v as Record<string, unknown>)[k]));
+/** 숫자마다 말이 되는 범위. 넘으면 끝값으로 (큰 값 하나로 화면이 멎지 않게) */
+const LIM: Record<string, [number, number]> = { x: [-9, 600], z: [-9, 600], tx: [-9, 600], tz: [-9, 600], r: [0, 20], w: [0, 20], vx: [-60, 60], vz: [-60, 60], dir: [-7, 7], n: [0, 3], i: [0, 4], v: [0, 1], life: [0, 6], t: [0, 30], next: [0, 30], every: [0.05, 30], max: [0.05, 30], up: [0, 30], pierce: [0, 99], boom: [0, 6], stun: [0, 8], dmg: [0, 1e12], m: [0, 1e9], id: [0, 1e9], from: [-1, 1e9] };
+/** 있어야 할 숫자가 다 있나 보고, 나머지는 범위 안으로 맞추거나 (모르는 것은) 지운다 */
+function fit(v: unknown, keys: string[]): boolean {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false; const o = v as Record<string, unknown>; if (!keys.every((k) => Number.isFinite(o[k]))) return false;
+  for (const k of Object.keys(o)) { const q = o[k]; if (typeof q === 'boolean') continue; if (typeof q === 'number' && Number.isFinite(q) && LIM[k]) o[k] = k === 'dir' ? Math.atan2(Math.sin(q), Math.cos(q)) : num(q, ...LIM[k]); else if (typeof q !== 'string' || q.length > 60 || (LIM[k] && k !== 't')) delete o[k]; }
+  return true;
+}
 const SHOT = ['x', 'z', 'vx', 'vz', 'r', 'life'], ZONE = ['x', 'z', 'r', 't', 'next'], TELL = ['x', 'z', 'r', 'dir', 'w', 't', 'max', 'dmg', 'from'];
 const EV: Record<string, string[]> = { swing: ['x', 'z', 'dir', 'r', 'n'], skill: ['i', 'x', 'z', 'dir', 'r'], cut: ['x', 'z', 'dir'], zap: ['x', 'z', 'tx', 'tz'], pet: ['x', 'z'], potion: [], rise: [], boom: ['x', 'z', 'r'], shoot: ['x', 'z'], drain: ['x', 'z'], warp: ['x', 'z', 'tx', 'tz'], shake: ['v'] };
-function goodEv(v: unknown): boolean { const t = (v as { t?: unknown } | null)?.t; return typeof t === 'string' && Object.hasOwn(EV, t) && nums(v, EV[t]) && (t !== 'skill' || [1, 2, 3, 4].includes((v as { i: number }).i)) && (t !== 'shake' || (v as { v: number }).v <= 1) && (!('elem' in (v as object)) || Object.hasOwn(KNIGHTS, String((v as { elem: unknown }).elem))); }
+function goodEv(v: unknown): boolean { const t = (v as { t?: unknown } | null)?.t; return typeof t === 'string' && Object.hasOwn(EV, t) && fit(v, EV[t]) && (t !== 'skill' || [1, 2, 3, 4].includes((v as { i: number }).i)) && (t !== 'boom' || 'elem' in (v as object)) && (!('elem' in (v as object)) || Object.hasOwn(KNIGHTS, String((v as { elem: unknown }).elem))); }
 function goodCue(v: unknown): boolean {
   const c = v as Cue | null; if (!c || typeof c !== 'object') return false;
-  return c.t === 'tell' ? nums(c.tell, TELL) && ['circle', 'beam', 'ring', 'cone'].includes(c.tell.shape) : c.t === 'shot' ? nums(c.s, SHOT) : c.t === 'ev' ? goodEv(c.e) : c.t === 'bomb' ? nums(c, ['x', 'z', 'dmg']) : c.t === 'hurt' ? nums(c, ['m', 'dmg']) : c.t === 'dead' && nums(c, ['id']);
+  return c.t === 'tell' ? fit(c.tell, TELL) && ['circle', 'beam', 'ring', 'cone'].includes(c.tell.shape) : c.t === 'shot' ? fit(c.s, SHOT) : c.t === 'ev' ? goodEv(c.e) : c.t === 'bomb' ? fit(c, ['x', 'z', 'dmg']) : c.t === 'hurt' ? fit(c, ['m', 'dmg']) : c.t === 'dead' && fit(c, ['id']);
 }
 const ids = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x): x is number => Number.isInteger(x)).slice(0, 2000) : []);
 export function readInfo(v: unknown): Info | null {
   const i = v as Partial<Info> | null; if (!i || typeof i !== 'object' || !i.elem || !Object.hasOwn(KNIGHTS, i.elem)) return null;
-  return { name: String(i.name ?? '').slice(0, 16) || '기사', elem: i.elem, sex: i.sex === 'f' ? 'f' : 'm', arm: R(num(i.arm, 0, 99)), lv: R(num(i.lv, 1, 99)), load: (Array.isArray(i.load) ? i.load : [1, 2, 3, 4]).slice(0, 4).map((x) => R(num(x, 1, 6)) || 1) };
+  return { name: String(i.name ?? '').slice(0, 16) || '기사', elem: i.elem, sex: i.sex === 'f' ? 'f' : 'm', arm: R(num(i.arm, 0, 99)), lv: R(num(i.lv, 1, 99)), load: Array.isArray(i.load) && i.load.length === 4 && i.load.every((x) => Number.isInteger(x) && x >= 1 && x <= 6) ? [...i.load] : [1, 2, 3, 4] };
 }
 /** 동료를 그리기 위한 껍데기: 층과 몬스터는 내 판의 것을 보고, 기사 · 화살 · 장판만 따로 갖는다 */
 function ghost(w: World, i: Info): World {

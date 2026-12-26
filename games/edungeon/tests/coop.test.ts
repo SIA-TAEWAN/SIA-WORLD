@@ -131,4 +131,23 @@ describe('이상한 메시지', () => {
     for (const p of [{}, { ...base }, { ...base, h: [], r: [] }, { ...base, h: ['x', null, NaN], r: [null, 1, [1], [R.t, 'c', null], [R.t, 'c', { t: 'tell' }], [R.t, 'h', [[1, 2], 'z', null]], [R.t, 'i', { elem: '__proto__' }], [R.t, 's', null], [R.t, 'v', null], [R.t, 'z', 3], [R.t, 'F', 1, 2, 3]], m: [[1], null, ['a', 'b', 1, 2, 3, 4, 5, 6]] }]) for (const o of [a, b]) o.c.recv(o === a ? 'b' : 'a', p as unknown as Packet);
     R.run(3); expect(Number.isFinite(a.w.hero.x) && Number.isFinite(b.w.allies[0].x)).toBe(true);
   });
+  it('빠진 것 · 터무니없이 큰 값은 화면에 닿기 전에 버리거나 줄인다', () => {
+    const R = new Room(GOOD, 1, 5), a = R.add('a', { think: false }), b = R.add('b', { think: false }); R.meet(); R.run(2); const b0 = [...a.c.peers.values()][0], got: { t: string; r?: number }[] = [];
+    const say = (r: unknown[], h: number[], q = 0, w = 'a') => a.c.recv('b', { t: 'c', f: 'k', e: b0.theirs, s: R.t, q, w, o: 1, a: 0, b: b0.got + 1, n: b0.got + 1, r, h } as unknown as Packet), T = R.t - 200;
+    say([[T, 'v', { t: 'boom', x: 5, z: 5, r: 1 }], [T, 'v', { t: 'boom', x: 5, z: 5, r: 1e12, elem: 'fire' }], [T, 'v', { t: 'skill', i: 9, x: 1, z: 1, dir: 0, r: 1 }], [T, 's', { x: b.w.hero.x, z: b.w.hero.z, vx: 0, vz: 0, r: 1e9, life: 1e9 }], [T, 'i', { name: 'x', elem: 'fire', load: [] }]], [b.w.hero.x * 100, b.w.hero.z * 100, 0, 0, 0, 1000, 1, 500, 0, 50, 900, 99, 0, 0, 0]);
+    a.c.before(); a.c.after(); for (const x of a.c.fxs) got.push(x.e as { t: string }); const g = b0.ghost!;
+    expect(got.map((x) => x.t)).toEqual(['boom', 'skill']); expect((got[1] as unknown as { i: number }).i).toBeLessThanOrEqual(4); expect(got[0].r).toBeLessThanOrEqual(20); expect(g.skills).toHaveLength(5); expect(g.hero.castI).toBeLessThanOrEqual(4); expect(g.hero.combo).toBeLessThanOrEqual(3); for (const q of g.shots) expect(q.life).toBeLessThanOrEqual(6);
+  });
+  it('모르는 사람을 방장이라 하거나 차례를 크게 올려도 따르지 않는다', () => {
+    const R = new Room(GOOD, 1, 5), a = R.add('a', { think: false }), b = R.add('b', { think: false }); R.meet(); R.run(2); const p = [...a.c.peers.values()][0]; void b;
+    for (let i = 0; i < 100; i++) a.c.recv('b', { t: 'c', f: 'k', e: p.theirs, s: R.t + i, q: 5 + i, w: 'ghost' + i, o: 1, a: 0, b: 1, n: 1, r: [], h: [0, 0, 0, 0, 0, 1000, 0, 0, 0, 0, 0, 0, 0, 0, 0] } as unknown as Packet); expect(a.c.peers.size).toBe(1); expect(a.c.hosting).toBe(true);
+    a.c.recv('b', { t: 'c', f: 'k', e: p.theirs, s: R.t + 200, q: 1e9, w: 'b', o: 1, a: 0, b: 1, n: 1, r: [], h: [0, 0, 0, 0, 0, 1000, 0, 0, 0, 0, 0, 0, 0, 0, 0] } as unknown as Packet); expect(a.c.hosting).toBe(true);
+  });
+});
+describe('이어받기의 빈틈', () => {
+  it('새 방장이 부른 몬스터는 죽은 몬스터의 번호를 다시 쓰지 않는다', () => { const R = new Room(GOOD, 1, 5), b = R.add('b', { guest: true }); for (const i of [100_000, 100_001, 100_004]) b.w.dead().add(i); b.w.promote(); expect((b.w as unknown as { callN: number }).callN).toBe(5); });
+  it('목표가 쓰러진 층에 들어오면 처치도 전리품도 없이 바로 끝난다', () => {
+    const R = new Room(GOOD, 1, 5), a = R.add('a', { think: false }); R.meet(); R.run(1); const goal = a.w.floor.mobs.length - 1, m = a.w.mobs.find((x) => x.id === goal)!; m.hp = 1; a.w.take([{ id: goal, d: 1e9, kx: 0, kz: 0, stun: 0, slow: 0, soft: 0, px: 0, pz: 0, dead: true, cut: false }]); expect(a.w.done).toBe('won');
+    const b = R.add('b', { think: false }); R.run(4); expect(b.w.done).toBe('won'); expect(b.w.kills).toHaveLength(0); expect(b.w.picks).toHaveLength(0);
+  });
 });

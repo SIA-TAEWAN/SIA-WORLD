@@ -133,7 +133,7 @@ export class SupaChannel<M> implements Channel<M> {
       const state = ch.presenceState<{ meta: M }>();
       const list: Member<M>[] = [];
       for (const [k, metas] of Object.entries(state)) {
-        const last = metas[metas.length - 1];
+        const last = [...metas].reverse().find((m) => (m.meta as { r?: unknown } | null)?.r !== null) ?? metas[metas.length - 1]; // 같은 사람의 기기 둘: 방을 올린 쪽을 본다
         if (last) list.push({ key: k, meta: last.meta });
       }
       this.presenceCbs.forEach((cb) => cb(list));

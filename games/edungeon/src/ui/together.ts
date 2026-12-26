@@ -33,7 +33,7 @@ export function invited(): string { const c = inviteCode; inviteCode = ''; if (c
 
 const starter = (t: { region: number; floor: number; diff: number }) => async (): Promise<Floor0 | null> => ((await act('start', 'story', t.region, t.floor, t.diff)) && G.st.run ? floor0(G.st.run) : null);
 const joiner = async (r: Floor0): Promise<Floor0 | null> => ((await act('join', LOCAL_MODE ? r : r.id)) && G.st.run ? floor0(G.st.run) : null);
-const SAY: Record<Why, string> = { full: '방이 가득 찼어요', gone: '방이 사라졌어요', net: '연결이 불안정해요. 잠시 뒤 다시 해 주세요' };
+const SAY: Record<Why, string> = { full: '방이 가득 찼어요', gone: '방이 사라졌어요', net: '연결이 불안정해요. 잠시 뒤 다시 해 주세요', over: '지금은 들어갈 수 없어요. 잠시 뒤 다시 해 주세요' };
 /** 동시에 연 판이 둘로 갈라졌다: 앞사람의 판으로 옮긴다 */
 async function moved(r: Floor0): Promise<void> { const p = party; if (!p) return; const run = await joiner(r); if (!run || p !== party) return; p.settle(run); again(); }
 export const together = {
@@ -46,15 +46,16 @@ export const together = {
   set onWent(f: (m: Mate) => void) { newsOf = f; },
   set onMoved(f: () => void) { again = f; },
   /** 남의 방에 들어간다 */
-  async join(code: string): Promise<boolean> {
-    this.leave(); const p = make(); document.body.classList.add('busy'); toast('들어가는 중…'); let r: Floor0 | Why; try { r = await p.enter(code); } finally { document.body.classList.remove('busy'); }
-    if (typeof r === 'string') { toast(SAY[r]); return false; } if (!regionOpen(G.st, r.region, r.diff)) { p.leave(); toast('아직 열리지 않은 지역이에요'); return false; }
-    const run = await joiner(r); if (!run) { p.leave(); return false; } party = p; p.settle(run); return true;
+  async join(code: string): Promise<'in' | 'no' | 'over'> {
+    if (locked) return 'no'; this.leave(); const my = turn, p = make(); toast('들어가는 중…'); const r = await p.enter(code);
+    if (my !== turn) { p.leave(); return 'no'; } // 그사이 다른 것을 골랐다
+    if (typeof r === 'string') { if (r === 'over') return r; toast(SAY[r]); return 'no'; } if (!regionOpen(G.st, r.region, r.diff)) { p.leave(); toast('아직 열리지 않은 지역이에요'); return 'no'; }
+    locked = true; let run: Floor0 | null; try { run = await joiner(r); } finally { locked = false; } if (!run || my !== turn) { p.leave(); return 'no'; } party = p; p.settle(run); return 'in';
   },
   /** 다음 층 · 다시 도전을 함께 */
   async next(t: { region: number; floor: number; diff: number }, open: boolean): Promise<boolean> {
-    if (!party) return false; const alone = !party.list.length; document.body.classList.add('busy');
-    try { const r = await party.next(t, { start: open ? starter(t) : null, join: joiner }); if (!r && !open) toast(alone ? '아직 열리지 않았어요' : '앞사람이 먼저 들어가야 해요'); return !!r; } finally { document.body.classList.remove('busy'); }
+    const p = party; if (!p) return false; const alone = !p.list.length; document.body.classList.add('busy');
+    try { const r = await p.next(t, { start: open ? starter(t) : null, join: joiner }); if (p !== party) return false; if (!r && !open) toast(alone ? '아직 열리지 않았어요' : '앞사람이 먼저 들어가야 해요'); return !!r; } finally { document.body.classList.remove('busy'); }
   },
   /** 판이 시작됐다. 방이 없으면 뒤에서 만든다 */
   begin(w: World): void {
@@ -66,14 +67,18 @@ export const together = {
       if (k === 'in' ? known.has(e.id) : p.mates.has(e.id)) return; if (k === 'in') known.add(e.id); else known.delete(e.id);
       toast(k === 'out' ? `${n} 님이 나갔어요` : run.join && w.time < 3 ? `${n} 님과 함께해요` : `${n} 님이 들어왔어요`); sfx(k === 'in' ? 'promote' : 'ui_close'); };
   },
-  leave(): void { known.clear(); party?.leave(); party = null; coop = null; chips = ''; const e = document.querySelector('#party'); if (e) e.innerHTML = ''; },
+  /** 서버에 들어가기를 묻는 짧은 동안: 다른 판을 열지 않는다 */
+  get locked(): boolean { return locked; },
+  /** 층이 끝났거나 혼자 멈춰 두었으면 새 사람을 받지 않는다 (친구를 부른 뒤에는 받는다) */
+  door(over: boolean, held: boolean): void { if (party) party.shut = over || (held && !called && !party.list.length); },
+  leave(): void { turn++; called = false; known.clear(); party?.leave(); party = null; coop = null; chips = ''; const e = document.querySelector('#party'); if (e) e.innerHTML = ''; },
   away(on: boolean): void { coop?.away(on); },
   before(view: View): void {
     if (!coop || !party) return; const was = coop.ready; for (const m of party.mates.values()) if (m.run && keyOf(m.run) === coop.key) coop.meet(m.id); else if (coop.peers.has(m.id)) coop.drop(m.id);
     coop.before(); if (!was && coop.ready) view.jump(coop.w);
     view.mates = coop.list.filter((p) => p.ghost && p.info && p.hero.length && !p.done).map((p) => ({ id: p.id, name: p.info!.name, w: p.ghost!, dead: p.ally.dead, away: p.ally.away, hp: p.ally.hp, help: coop!.w.helps.get(p.id) ?? 0 })); this.draw();
   },
-  after(view: View): void { if (!coop) return; coop.after(); for (const x of coop.fxs) { view.on(x.e, x.g); if (x.e.t === 'skill') sfx(x.g.skills[x.e.i]?.ult ? 'ult_cutin' : 'skill_' + x.g.elem, 0.45); else if (x.e.t === 'swing') sfx('swing', 0.3); } coop.fxs.length = 0; },
+  after(view: View): void { if (!coop) return; coop.after(); const l = coop.fxs; coop.fxs = []; for (const x of l) { view.on(x.e, x.g); if (x.e.t === 'skill') sfx(x.g.skills[x.e.i]?.ult ? 'ult_cutin' : 'skill_' + x.g.elem, 0.45); else if (x.e.t === 'swing') sfx('swing', 0.3); } },
   /** 결과 창 · 혼자 멈춘 동안에도 소식은 주고받는다 */
   idle(view: View): void { if (!coop) return; this.before(view); coop.fxs.length = 0; coop.flush(); },
   /** 왼쪽 위의 동료 표시 */
@@ -95,11 +100,11 @@ export const together = {
   /** 친구 초대 링크를 보낸다 */
   async invite(): Promise<void> {
     if (!party?.code || !party.online) { toast('방을 만드는 중이에요. 잠시 뒤 다시 눌러 주세요'); return; }
-    const u = new URL(location.href); u.search = ''; u.hash = ''; if (LOCAL_MODE) u.searchParams.set('local', '1'); u.searchParams.set('room', party.code);
+    called = true; const u = new URL(location.href); u.search = ''; u.hash = ''; if (LOCAL_MODE) u.searchParams.set('local', '1'); u.searchParams.set('room', party.code);
     try { if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share({ title: '엘리멘탈 던전', text: '같이 던전 가요!', url: u.href }); return; } } catch (e) { if ((e as Error).name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(u.href); toast('초대 링크를 복사했어요'); } catch { toast('링크를 복사하지 못했어요'); }
   },
   /** 시험 · 확인용 */
   get debug() { return { party, coop, lobby }; },
 };
-let offT = 0; const known = new Set<string>();
+let offT = 0, turn = 0, locked = false, called = false; const known = new Set<string>();

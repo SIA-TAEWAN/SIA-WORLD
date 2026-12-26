@@ -541,7 +541,7 @@ function start(st: EdState, args: unknown[], cx: Ctx, r: Rng, join = false): Run
   const own = regionSet(region), sets = mode === 'abyss' ? [4, 4, own] : diff ? [own, own, 5] : [own], gem = () => (region < 4 && r.chance(50) ? CORE[region] : CORE[r.int(4)]) + (1 + Math.min(2, Math.floor(lv / 35)));
   f.mobs.forEach((m, i) => {
     if (m.role === 'goblin') return;
-    const boss = m.role === 'boss', first = boss && st.cleared[diff][region] < K.floors;
+    const boss = m.role === 'boss', first = boss && st.cleared[diff][region] < K.floors && (!p || st.cleared[diff][region] === floor - 1); // 남의 판에 따라 들어온 사람은 제 차례일 때만 첫 처치 보상
     if (!boss && !r.chance(m.trait ? K.dropElite : K.dropMob)) return;
     // 200개가 나오는 동안 전설이 없었으면 다음 것은 전설
     const pity = st.pity + ++k > K.pity;

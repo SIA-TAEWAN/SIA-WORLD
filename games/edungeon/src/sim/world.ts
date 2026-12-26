@@ -176,12 +176,16 @@ export class World {
   private finish(how: 'won' | 'lost'): void { if (!this.done) { this.done = how; this.events.push({ t: 'end', won: how === 'won' }); } }
 
   // ── 같이 하기 ──
+  /** 들어와 보니 이미 끝난 층이다: 처치도 전리품도 없이 끝낸다 */
+  late(): void { this.finish('won'); }
   /** 사람 수가 바뀌었다: 몬스터 체력을 그 수에 맞춘다 (남은 비율은 그대로) */
   setMul(k: number): void { const q = k / this.mul; if (q === 1) return; this.mul = k; for (const m of this.mobs) { m.max *= q; m.hp *= q; } }
   /** 방장이 나갔다: 지금 보이는 그대로 내가 이어서 움직인다 */
   promote(): void {
     this.guest = false; this.hits.clear();
     for (const m of this.mobs) { m.ox = m.oz = m.bx = m.bz = undefined; if (m.role === 'boss') m.pulse = this.time + 1; else if (m.role === 'goblin') m.pulse = m.st === 'idle' ? 3 : this.time + GOBLIN.sec * 0.6; m.led = 0; if (m.summoned) this.callN = Math.max(this.callN, m.id - 100_000 + 1); if (m.hp <= 0) m.hp = 1; }
+    // 이미 쓰러진 불려 나온 몬스터의 번호도 다시 쓰지 않는다 (다른 기기는 죽은 번호로 알고 있다)
+    for (const id of this.got) if (id >= 100_000) this.callN = Math.max(this.callN, id - 100_000 + 1);
   }
   /** 다른 사람이 방장이다 */
   demote(): void { this.guest = true; this.cues = []; }

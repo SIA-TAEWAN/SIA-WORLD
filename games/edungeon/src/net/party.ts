@@ -14,7 +14,7 @@ import { hasWebRtc, P2PLink, readSignal, type PcFactory } from './p2p.ts';
 
 /** 어느 판의 어느 층인가 (들어가는 데 필요한 것만) */
 export interface Floor0 { id: string; region: number; floor: number; diff: number; seed: number }
-export interface Seat { ok: boolean; ord: number; name: string; elem: Elem; sex: Sex; lv: number; run: Floor0 | null }
+export interface Seat { /** 고칠 때마다 커진다: 늦게 온 옛 모습이 새 모습을 덮지 않게 */ v: number; ok: boolean; ord: number; name: string; elem: Elem; sex: Sex; lv: number; run: Floor0 | null }
 export interface RoomInfo { code: string; id: string; name: string; elem: Elem; sex: Sex; lv: number; n: number; ids: string[]; run: Floor0 }
 export interface Mate extends Seat { id: string }
 export interface Hooks { channel<M>(name: string, key: string): Promise<Channel<M>>; blocked(id: string, name: string): boolean; now(): number; /** 직접 연결을 쓸 수 있나 */ direct: boolean; makePc?: PcFactory; /** 사람이 바뀌었다 */ change(): void; packet(from: string, p: Packet): void; bye(id: string): void; /** 누가 새 층을 열었다 */ went(m: Mate): void; /** 같은 층을 둘이 동시에 열어 갈라졌다: 차례가 앞인 이 사람의 판으로 옮긴다 */ clash(r: Floor0): void }
@@ -34,14 +34,14 @@ export function readFloor(v: unknown): Floor0 | null {
 const nameOf = (v: unknown): string => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 12) || '이름 없음';
 function readSeat(v: unknown): Seat | null {
   const s = v as Partial<Seat> | null; if (!s || typeof s !== 'object' || !ELEMS.includes(s.elem as Elem) || !KNIGHTS[s.elem as Elem]) return null;
-  return { ok: s.ok === true, ord: whole(s.ord, 0, 1e9) ?? 1e9, name: nameOf(s.name), elem: s.elem as Elem, sex: s.sex === 'f' ? 'f' : 'm', lv: whole(s.lv, 1, 99) ?? 1, run: readFloor(s.run) };
+  return { v: whole(s.v, 0, 1e15) ?? 0, ok: s.ok === true, ord: whole(s.ord, 0, 1e9) ?? 1e9, name: nameOf(s.name), elem: s.elem as Elem, sex: s.sex === 'f' ? 'f' : 'm', lv: whole(s.lv, 1, 99) ?? 1, run: readFloor(s.run) };
 }
 /** 방 목록에 올라온 것들 → 들어갈 수 있는 방 (내가 차단한 사람이 있는 방은 뺀다) */
 export function roomsFrom(l: Member<{ r: RoomInfo | null }>[], me: string, blocked: (id: string, name: string) => boolean): RoomInfo[] {
   const out = new Map<string, RoomInfo>();
   for (const m of l) {
     const r = m.meta?.r as Partial<RoomInfo> | null; if (!r || typeof r !== 'object' || !goodId(m.key) || m.key === me || !validCode(String(r.code))) continue;
-    const s = readSeat({ ...r, ord: 0, ok: true }), run = readFloor(r.run), n = whole(r.n, 1, MAX), ids = Array.isArray(r.ids) ? r.ids.filter(goodId).slice(0, MAX) : []; if (!s || !run || !n) continue;
+    const s = readSeat({ ...r, v: 0, ord: 0, ok: true }), run = readFloor(r.run), n = whole(r.n, 1, MAX), ids = Array.isArray(r.ids) ? r.ids.filter(goodId).slice(0, MAX) : []; if (!s || !run || !n) continue;
     if (n >= MAX || ids.includes(me) || blocked(m.key, s.name) || ids.some((i) => blocked(i, ''))) continue; out.set(r.code!, { code: r.code!, id: m.key, name: s.name, elem: s.elem, sex: s.sex, lv: s.lv, n, ids, run });
   }
   return [...out.values()].slice(0, 30);
@@ -68,33 +68,37 @@ export class Lobby {
   }
   private sent = 'null';
 }
-export type Why = 'full' | 'gone' | 'net';
+export type Why = 'full' | 'gone' | 'net' | 'over';
 export class Party implements Wire {
   code = ''; ord = 1; /** 들어온 사람들 (나는 빼고) */ mates = new Map<string, Mate>();
   private ch: Channel<Seat> | null = null; private links = new Map<string, P2PLink>(); private seats: Member<Seat>[] = []; private lost = new Map<string, number>(); private going = new Map<string, { key: string; at: number; ord: number }>(); private wanted = new Map<string, number>(); private dead = false; private timer: ReturnType<typeof setInterval> | null = null; private answer: ((m: NetMsg) => void) | null = null;
-  readonly me: string; seat: Seat; private h: Hooks; private lobby: Lobby; /** 목록에 보인다 */ open: boolean;
-  constructor(o: { me: string; seat: Omit<Seat, 'ok' | 'ord' | 'run'>; open: boolean; lobby: Lobby; h: Hooks }) { this.me = o.me; this.seat = { ...o.seat, ok: false, ord: 0, run: null }; this.h = o.h; this.lobby = o.lobby; this.open = o.open; }
+  readonly me: string; seat: Seat; private h: Hooks; private lobby: Lobby; private _open: boolean; private _shut = false; /** 떠난 사람과 그때의 자리 번호 */ private left = new Map<string, number>();
+  constructor(o: { me: string; seat: Omit<Seat, 'v' | 'ok' | 'ord' | 'run'>; open: boolean; lobby: Lobby; h: Hooks }) { this.me = o.me; this.seat = { ...o.seat, v: 0, ok: false, ord: 0, run: null }; this.h = o.h; this.lobby = o.lobby; this._open = o.open; }
+  /** 방 목록에 보인다 */
+  get open(): boolean { return this._open; } set open(on: boolean) { if (on !== this._open) { this._open = on; this.post(); } }
+  /** 지금은 들어올 수 없다 (층이 끝났거나, 혼자 멈춰 두었다) */
+  get shut(): boolean { return this._shut; } set shut(on: boolean) { if (on !== this._shut) { this._shut = on; this.post(); } }
   get list(): Mate[] { return [...this.mates.values()].sort((a, b) => a.ord - b.ord || (a.id < b.id ? -1 : 1)); }
   get online(): boolean { return !!this.ch?.connected(); }
 
   // ── 만들기 · 들어가기 ──
   /** 새 방 (층에 들어간 뒤 뒤에서). 안 되면 조용히 다시 해 본다 */
   async create(run: Floor0): Promise<void> {
-    this.seat = { ...this.seat, ok: true, ord: 1, run };
-    for (let i = 0; i < 5 && !this.dead; i++) { this.code = newCode(); if (await this.connect()) { this.post(); return; } await wait(5000 * (i + 1)); }
+    this.seat = { ...this.seat, v: Date.now(), ok: true, ord: 1, run };
+    for (let i = 0; !this.dead; i++) { this.code = newCode(); if (await this.connect()) { if (this.seat.v) void this.ch?.track(this.seat); this.post(); return; } await wait(Math.min(30_000, 5000 * (i + 1))); }
   }
   /** 남의 방에 묻는다. 되면 지금 그 방이 있는 층 */
   async enter(code: string): Promise<Floor0 | Why> {
     this.code = code; if (!(await this.connect())) { this.leave(); return 'net'; }
     for (let i = 0; i < 6 && !this.dead; i++) {
       const got = await new Promise<NetMsg | null>((r) => { this.answer = r; this.ch?.send({ t: 'hi', from: this.me, name: this.seat.name, i }); setTimeout(() => r(null), i ? 1600 : 1100); }); this.answer = null;
-      if (got?.t === 'no') { this.leave(); return got.why === 'full' ? 'full' : 'gone'; }
+      if (got?.t === 'no') { this.leave(); return got.why === 'full' || got.why === 'over' ? got.why : 'gone'; }
       const run = got && readFloor(got.run); if (run) { this.ord = whole(got.ord, 1, 1e9) ?? 9; return run; }
     }
     this.leave(); return 'gone';
   }
   /** 이 층에서 함께한다 (새로 열었거나 들어갔다) */
-  settle(run: Floor0): void { this.settled = this.h.now(); this.seat = { ...this.seat, ok: true, ord: this.ord, run }; this.going.delete(this.me); void this.ch?.track(this.seat); this.ch?.send({ t: 'go', from: this.me, ord: this.ord, seat: this.seat }); this.read(); this.post(); for (const m of this.list) this.split(m); }
+  settle(run: Floor0): void { if (this.dead) return; this._shut = false; this.settled = this.h.now(); this.seat = { ...this.seat, v: Math.max(this.seat.v + 1, Date.now()), ok: true, ord: this.ord, run }; this.going.delete(this.me); void this.ch?.track(this.seat); this.ch?.send({ t: 'go', from: this.me, ord: this.ord, seat: this.seat }); this.read(); this.post(); for (const m of this.list) this.split(m); }
   private settled = -1e9;
   /** 5초 안에 갈라진 것만: 그 뒤에 여는 사람은 이미 앞사람의 판을 알고 있다 */
   private split(m: Mate): void { const a = this.seat.run, b = m.run; if (a && b && this.h.now() - this.settled < 5000 && (m.ord < this.ord || (m.ord === this.ord && m.id < this.me)) && a.region === b.region && a.floor === b.floor && a.diff === b.diff && keyOf(a) !== keyOf(b) && keyOf(b) !== this.done) { this.settled = -1e9; setTimeout(() => { if (!this.dead) this.h.clash(b); }, 0); } }
@@ -120,10 +124,10 @@ export class Party implements Wire {
       if (this.seats.some((m) => m.key === id) || this.links.get(id)?.usable) { this.lost.delete(id); continue; }
       const at = this.lost.get(id); if (!at) this.lost.set(id, now); else if (now - at > 12_000) { this.gone(id); ch = true; }
     }
-    if (ch) { this.h.change(); this.post(); }
+    if (ch) this.h.change(); this.post();
   }
   private sit(id: string, s: Seat): boolean {
-    const old = this.mates.get(id); if (!old && this.mates.size >= MAX - 1) return false; if (this.h.blocked(id, s.name)) s = { ...s, name: '기사' };
+    const old = this.mates.get(id); if ((old && s.v < old.v) || s.v <= (this.left.get(id) ?? -1)) return false; if (!old && this.mates.size >= MAX - 1) return false; if (this.h.blocked(id, s.name)) s = { ...s, name: '기사' };
     this.wanted.delete(id); if (old && JSON.stringify({ ...old, id: undefined }) === JSON.stringify(s)) return false; this.mates.set(id, { ...s, id });
     if (!old && this.seat.ok) this.link(id); if (s.run && this.seat.run && s.run.id !== old?.run?.id && keyOf(s.run) !== keyOf(this.seat.run)) this.h.went(this.mates.get(id)!); this.split(this.mates.get(id)!); return true;
   }
@@ -131,11 +135,11 @@ export class Party implements Wire {
     if (this.links.has(id) || !this.h.direct || (!this.h.makePc && !hasWebRtc())) return;
     const l = new P2PLink((m) => this.ch?.send(m), this.me, id, (m) => { if (m.t === 'c') this.h.packet(id, m as unknown as Packet); else if (m.t === 'bye') this.gone(id, true); }, () => undefined, this.h.makePc); this.links.set(id, l); l.start();
   }
-  private gone(id: string, tell = false): void { if (!this.mates.delete(id)) return; this.links.get(id)?.close(); this.links.delete(id); this.lost.delete(id); this.going.delete(id); this.h.bye(id); if (tell) { this.seats = this.seats.filter((m) => m.key !== id); this.h.change(); this.post(); } }
+  private gone(id: string, tell = false): void { const m = this.mates.get(id); if (!m) return; this.mates.delete(id); if (tell) this.left.set(id, m.v); if (this.left.size > 50) this.left.delete(this.left.keys().next().value!); this.links.get(id)?.close(); this.links.delete(id); this.lost.delete(id); this.going.delete(id); this.h.bye(id); if (tell) { this.seats = this.seats.filter((m) => m.key !== id); this.h.change(); this.post(); } }
   /** 방 목록에는 차례가 가장 앞인 사람만 올린다 */
   private post(): void {
     const s = this.seat, first = !this.list.some((m) => m.ord < this.ord || (m.ord === this.ord && m.id < this.me));
-    this.lobby.post(this.open && !this.dead && s.ok && s.run && first ? { code: this.code, id: this.me, name: s.name, elem: s.elem, sex: s.sex, lv: s.lv, n: this.mates.size + 1, ids: [this.me, ...this.mates.keys()], run: s.run } : null);
+    this.lobby.post(this._open && !this._shut && !this.dead && this.online && s.ok && s.run && first ? { code: this.code, id: this.me, name: s.name, elem: s.elem, sex: s.sex, lv: s.lv, n: this.mates.size + 1, ids: [this.me, ...this.mates.keys()], run: s.run } : null);
   }
   private on(m: NetMsg): void {
     if (this.dead || !m || typeof m !== 'object' || !goodId(m.from) || m.from === this.me) return;
@@ -144,14 +148,15 @@ export class Party implements Wire {
     if (m.t === 'bye') { this.gone(m.from, true); return; }
     if ((m.t === 'ok' || m.t === 'no') && m.to === this.me) { this.answer?.(m); return; }
     if (m.t === 'hi' && this.seat.ok) this.door(m.from, nameOf(m.name), whole(m.i, 0, 20) ?? 0);
-    if (m.t === 'go') { const s = readSeat(m.seat); if (s?.ok && this.mates.has(m.from)) { this.going.delete(m.from); if (this.sit(m.from, s)) this.h.change(); const q = this.seats.find((x) => x.key === m.from); if (q) q.meta = s; } }
-    if (m.t === 'going' && typeof m.key === 'string') this.going.set(m.from, { key: m.key, at: this.h.now(), ord: whole(m.ord, 0, 1e9) ?? 1e9 });
+    if (m.t === 'go') { const s = readSeat(m.seat); if (s?.ok && this.mates.has(m.from)) { this.going.delete(m.from); if (this.sit(m.from, s)) this.h.change(); const q = this.seats.find((x) => x.key === m.from); if (q) q.meta = s; this.post(); } }
+    if (m.t === 'going' && typeof m.key === 'string' && this.mates.has(m.from)) this.going.set(m.from, { key: m.key, at: this.h.now(), ord: whole(m.ord, 0, 1e9) ?? 1e9 });
   }
   /** 문지기: i 번째 물음에는 차례가 i 번째인 사람이 답한다 (앞사람이 화면을 껐어도 들어올 수 있게) */
   private door(id: string, name: string, i: number): void {
     const all = [...this.list.map((m) => ({ id: m.id, ord: m.ord })), { id: this.me, ord: this.ord }].sort((a, b) => a.ord - b.ord || (a.id < b.id ? -1 : 1)); if (all[i % all.length].id !== this.me) return; const now = this.h.now();
     for (const [k, t] of this.wanted) if (now - t > 10_000) this.wanted.delete(k);
     if (this.h.blocked(id, name)) { this.ch?.send({ t: 'no', to: id, from: this.me, why: 'gone' }); return; }
+    if (this._shut) { this.ch?.send({ t: 'no', to: id, from: this.me, why: 'over' }); return; }
     if (!this.mates.has(id) && !this.wanted.has(id) && this.mates.size + this.wanted.size >= MAX - 1) { this.ch?.send({ t: 'no', to: id, from: this.me, why: 'full' }); return; }
     if (!this.mates.has(id)) this.wanted.set(id, now); this.ch?.send({ t: 'ok', to: id, from: this.me, ord: Math.max(...all.map((x) => x.ord)) + 1 + [...this.wanted.keys()].indexOf(id), run: this.seat.run });
   }
@@ -165,11 +170,12 @@ export class Party implements Wire {
    */
   async next(t: { region: number; floor: number; diff: number }, o: { start: (() => Promise<Floor0 | null>) | null; join: (r: Floor0) => Promise<Floor0 | null> }): Promise<Floor0 | null> {
     const last = (this.done = this.seat.run ? keyOf(this.seat.run) : ''), key = `${t.region}.${t.floor}.${t.diff}`, opening = (before: number) => [...this.going].some(([id, g]) => this.mates.has(id) && g.key === key && g.ord < before && this.h.now() - g.at < 6000);
-    const other = async (before: number): Promise<Floor0 | null> => { while (!this.find(t, last, before) && opening(before)) await wait(80); const r = this.find(t, last, before); return r && o.join(r); };
-    let run = await other(1e9); if (!run && o.start) {
+    const other = async (before: number): Promise<Floor0 | null> => { while (!this.dead && !this.find(t, last, before) && opening(before)) await wait(80); const r = this.dead ? null : this.find(t, last, before); return r && o.join(r); };
+    let run = await other(1e9); if (!run && o.start && !this.dead) {
       this.ch?.send({ t: 'going', from: this.me, key, ord: this.ord });
       run = await o.start(); const first = await other(this.ord); if (first) run = first;
     }
+    if (this.dead) return null; // 기다리는 사이에 떠났다
     if (run) this.settle(run); return run;
   }
 

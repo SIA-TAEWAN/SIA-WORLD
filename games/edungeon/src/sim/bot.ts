@@ -2,7 +2,7 @@
 import type { Input, World } from './world.ts';
 
 export class Bot {
-  private t = 0; private stuck = 0; /** 가던 적 (둘 사이를 오가지 않게) */ private aim = -1; private last = { x: 0, z: 0 };
+  private t = 0; private stuck = 0; private out = 0; private way = 0; private n = 0; private at = { x: 0, z: 0 }; /** 가던 적 (둘 사이를 오가지 않게) */ private aim = -1; private last = { x: 0, z: 0 };
   /** 뒤로 갈수록 못하는 사람 (예고를 피할 확률) */
   private skill: number; private rnd: () => number;
   constructor(skill = 0.75, rnd: () => number = Math.random) { this.skill = skill; this.rnd = rnd; }
@@ -51,7 +51,10 @@ export class Bot {
     const { w: W, h: H, cells } = w.floor, h = w.hero, goal = (tz | 0) * W + (tx | 0), s = (h.z | 0) * W + (h.x | 0);
     if (Math.hypot(h.x - this.last.x, h.z - this.last.z) < 0.05) this.stuck++; else this.stuck = 0;
     this.last = { x: h.x, z: h.z };
-    if (this.stuck > 4) { this.stuck = 0; const a = this.rnd() * 6.28; return [Math.sin(a), Math.cos(a)]; }
+    // 갈림길에서 이쪽저쪽 마음을 바꾸며 제자리걸음을 하면 (12번 생각하는 동안 1칸도 못 가면) 한쪽으로 비켜 선다
+    if (++this.n >= 12) { if (Math.hypot(h.x - this.at.x, h.z - this.at.z) < 1) this.stuck = 5; this.at = { x: h.x, z: h.z }; this.n = 0; }
+    if (this.stuck > 4) { this.stuck = 0; this.out = 5; this.way = this.rnd() * 6.28; }
+    if (this.out > 0) { this.out--; return [Math.sin(this.way), Math.cos(this.way)]; } // 기둥 모서리에 걸리면 잠깐 옆으로 비켜 선다
     const prev = new Int32Array(W * H).fill(-1), q = [goal]; prev[goal] = goal;
     const ok = (c: number) => cells[c] === 1 && cells[c - 1] === 1 && cells[c + 1] === 1 && cells[c - W] === 1 && cells[c + W] === 1;
     for (let i = 0; i < q.length && prev[s] < 0; i++) for (const n of [q[i] - 1, q[i] + 1, q[i] - W, q[i] + W]) if (prev[n] < 0 && (ok(n) || n === s || (cells[n] === 1 && i < 40))) { prev[n] = q[i]; q.push(n); }

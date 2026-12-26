@@ -40,3 +40,17 @@ describe('다음 층', () => {
   it('혼자 열 수 없는 층은 앞사람이 열 때까지 못 들어간다', async () => { const [a, b] = await pair(), opened: Floor0[] = []; expect(await b.p.next(T, { ...how(opened), start: null })).toBeNull(); await a.p.next(T, how(opened)); await sleep(40); expect(await b.p.next(T, { ...how(opened), start: null })).not.toBeNull(); });
   it('방금 끝낸 판으로는 다시 들어가지 않는다', async () => { const [a, b] = await pair(), opened: Floor0[] = []; const r = await b.p.next({ region: 0, floor: 1, diff: 0 }, { start: async () => { const x = run(1, 555); opened.push(x); return x; }, join: async (x) => x }); expect(r!.seed).toBe(555); void a; });
 });
+describe('방의 빈틈', () => {
+  const T = { region: 0, floor: 2, diff: 0 };
+  it('늦게 온 옛 자리는 새 자리를 덮지 않고, 떠난 사람을 되살리지 않는다', async () => {
+    const [a, b] = await pair(), r = rooms.get('edungeon:' + a.p.code)!, old = JSON.parse(JSON.stringify(r.get('local-b')!.meta)) as unknown; const stale = () => { for (const f of r.get('local-a')!.p) f([{ key: 'local-b', meta: old }]); };
+    b.p.settle(run(2, 77)); await sleep(60); expect(a.p.list[0].run!.floor).toBe(2); stale(); expect(a.p.list[0].run!.floor).toBe(2);
+    b.p.leave(); await sleep(60); expect(a.p.list).toHaveLength(0); stale(); expect(a.p.list).toHaveLength(0);
+  });
+  it('층이 끝난 방은 목록에서 빠지고 잠깐 기다리라고 답한다. 다음 층을 열면 다시 받는다', async () => {
+    const a = who('a'), b = who('b'), c = who('c'); await a.p.create(run()); c.lobby.read(true); await sleep(80); expect(c.lobby.rooms()).toHaveLength(1); a.p.shut = true; await sleep(80); expect(c.lobby.rooms()).toHaveLength(0); expect(await b.p.enter(a.p.code)).toBe('over');
+    a.p.settle(run(2, 5)); await sleep(80); expect(c.lobby.rooms()).toHaveLength(1); expect(typeof (await who('d').p.enter(a.p.code))).toBe('object');
+  });
+  it('친구만으로 바꾸면 바로 목록에서 빠진다', async () => { const a = who('a'), c = who('c'); await a.p.create(run()); c.lobby.read(true); await sleep(80); a.p.open = false; await sleep(80); expect(c.lobby.rooms()).toHaveLength(0); });
+  it('다음 층을 기다리다 떠나면 판을 열지 않는다', async () => { const [a, b] = await pair(); let n0 = 0; void a.p.next(T, { start: async () => { await sleep(400); return run(2, 9); }, join: async (r) => r }); await sleep(40); const q = b.p.next(T, { start: async () => { n0++; return run(2, 8); }, join: async (r) => { n0++; return r; } }); await sleep(60); b.p.leave(); expect(await q).toBeNull(); expect(n0).toBe(0); });
+});

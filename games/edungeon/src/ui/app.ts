@@ -52,7 +52,7 @@ export function startApp(): void {
   $('#goBtn').addEventListener('click', () => gate(go, visit)); $('#talk').addEventListener('click', () => { if (near) meet(near); });
   requestAnimationFrame(loop);
   // 화면을 끄면: 혼자면 멈추고, 함께면 몬스터를 옆 사람에게 넘긴다 (남은 사람의 판은 끊기지 않는다)
-  document.addEventListener('visibilitychange', () => { if (scene !== 'fight' || w.done) return; const live = together.live; together.away(document.hidden); if (document.hidden && !live) pause(); });
+  document.addEventListener('visibilitychange', () => { if (scene !== 'fight' || w.done) return; const live = together.live; together.away(document.hidden); if (document.hidden && !live) { pause(); together.door(false, true); } });
   together.onMoved = () => { if (scene === 'fight' || scene === 'result') fight(); };
   together.onWent = (m) => { if (scene === 'result' && m.run) toast(`${m.name} 님이 ${m.run.floor}층에 들어갔어요`); };
   const g = opt('go'); if (g) void (auto ? best().then(shut) : Promise.resolve()).then(() => { $('#title').classList.add('hidden'); town(); if (g === 'abyss') go('abyss', G.st.abyss.best + 1); else { const [a, b, c] = g.split('.').map(Number); go('story', (a || 1) - 1, b || 1, c || 0); } });
@@ -60,7 +60,7 @@ export function startApp(): void {
 }
 const some = (): boolean => !!G.st.first || G.st.alts.some((c) => c);
 /** 고르는 화면의 배경: 그 캐릭터를 가까이서 비춘다 */
-function stand(world: World): void { const was = scene === 'pick'; w = world; w.hero.dir = 0; if (was) view.hero(w); else view.load(w, TOWN, 4, SPOTS); w.hero.queued = true; hideTip(); scene = 'pick'; document.body.className = 'pick'; view.close = true; view.labels = false; near = null; clearInput(); $('#top').innerHTML = ''; $('#shade').className = ''; $('#town').classList.add('hidden'); $('#title').classList.add('hidden'); }
+function stand(world: World): void { const was = scene === 'pick'; w = world; w.hero.dir = 0; if (was) view.hero(w); else view.load(w, TOWN, 4, SPOTS); w.hero.queued = true; hideTip(); scene = 'pick'; together.leave(); document.body.className = 'pick'; view.close = true; view.labels = false; near = null; clearInput(); $('#top').innerHTML = ''; $('#shade').className = ''; $('#town').classList.add('hidden'); $('#title').classList.add('hidden'); }
 /** 캐릭터 고르기: 여섯 칸. 창고만 함께 쓰고 나머지는 저마다 따로 */
 let rosterAt = '';
 function roster(): void {
@@ -113,12 +113,15 @@ function drawTop(): void {
 // ── 전투 ──
 /** stay: 함께하던 사람들과 이어서 */
 async function go(mode: 'story' | 'abyss', a: number, b = 1, c = 0, stay = false): Promise<void> {
-  if (stay && mode === 'story' && together.room) { if (!(await together.next({ region: a, floor: b, diff: c }, floorsOpen(G.st, a, c).includes(b)))) return; }
+  if (together.locked) return;
+  if (stay && mode === 'story' && together.room && set.room !== 'solo') { if (!(await together.next({ region: a, floor: b, diff: c }, floorsOpen(G.st, a, c).includes(b)))) return; }
   else { together.leave(); if (!(await (mode === 'abyss' ? act('start', 'abyss', a) : act('start', 'story', a, b, c)))) return; }
   fight();
 }
 /** 남의 방에 들어간다 */
-async function visit(code: string): Promise<void> { if (await together.join(code)) fight(); }
+async function visit(code: string): Promise<void> {
+  const r = await together.join(code); if (r === 'in') fight(); else if (r === 'over' && scene === 'town') ask('잠깐 기다려 주세요', '지금은 이 방에 들어갈 수 없어요.', '다시 들어가기', () => void visit(code));
+}
 function fight(): void {
   if (!G.st.run) return; const mode = G.st.run.mode, a = G.st.run.region;
   shut(); unpop(); const run = G.st.run; scene = 'fight'; paused = false; document.body.className = 'fight';
@@ -142,15 +145,15 @@ function tutor(): void {
 function pause(): void {
   if (scene !== 'fight' || w.done || paused) return; paused = true; clearInput(); const live = together.live;
   const p = sheet('pause', live ? '메뉴' : '잠시 멈춤', `<div class="fbtn" style="padding-top:8vh"><button class="btn gold big" style="justify-content:center" type="button" data-c>계속하기</button><button class="btn" style="justify-content:center" type="button" data-s>설정</button>${together.room ? '<button class="btn" style="justify-content:center" type="button" data-inv>친구 초대</button>' : ''}<button class="btn quiet" style="justify-content:center" type="button" data-q>거점으로 귀환</button></div><p class="c dim t">귀환해도 주운 장비와 경험치는 남아요.<br/>이 층은 처음부터 다시 해요.</p>`, '', { shut: () => { if (!sheetOpen()) paused = false; } });
-  on(p, '[data-inv]', () => void together.invite()); on(p, '[data-c]', shut); on(p, '[data-s]', () => settings(() => { paused = false; pause(); })); on(p, '[data-q]', () => ask('거점으로 귀환', '이 층은 처음부터 다시 해야 해요.', '귀환', () => { w.done = 'lost'; shut(); paused = true; void finish(true); }));
+  on(p, '[data-inv]', () => void together.invite()); on(p, '[data-c]', shut); on(p, '[data-s]', () => settings(() => { paused = false; pause(); })); on(p, '[data-q]', () => ask('거점으로 귀환', '이 층은 처음부터 다시 해야 해요.', '귀환', () => { if (scene !== 'fight' || w.done || saving) return; w.done = 'lost'; shut(); paused = true; void finish(true); }));
 }
 /** 판 끝: 결과를 기기에 적어 두고 보낸다. 통신이 안 되면 결과 창에서 다시 보낸다 */
 async function finish(left = false): Promise<void> {
-  if (saving) return; saving = true; const run = G.st.run!, p: Pending = { id: run.id, res: w.result() }, won = w.done === 'won'; pending.set(p);
+  const run = G.st.run; if (saving || !run) return; saving = true; const p: Pending = { id: run.id, res: w.result() }; pending.set(p);
   const t = w.time * 1000, kills = w.kills.length;
-  try { await send(p); result(G.st.last!, won, left, t, kills); } catch (e) {
+  try { await send(p); result(G.st.last!, G.st.last!.won, left, t, kills); } catch (e) {
     if (e instanceof ApiError) { pending.set(null); toast(friendly(e)); town(); if (e.message === 'need login') G.needLogin(); }
-    else { scene = 'result'; const s = sheet('net', '', `<div class="c" style="padding-top:26vh"><p>결과를 저장하지 못했어요.<br/><span class="dim t">이 기기에 보관해 두었어요. 연결되면 다시 보내요.</span></p></div>`, '<button class="btn" type="button" data-t>거점으로</button><button class="btn gold" type="button" data-r>다시 보내기</button>'); on(s, '[data-t]', () => { shut(); town(); }); on(s, '[data-r]', () => void send(p).then(() => result(G.st.last!, won, left, t, kills)).catch((x) => toast(friendly(x)))); }
+    else { scene = 'result'; const s = sheet('net', '', `<div class="c" style="padding-top:26vh"><p>결과를 저장하지 못했어요.<br/><span class="dim t">이 기기에 보관해 두었어요. 연결되면 다시 보내요.</span></p></div>`, '<button class="btn" type="button" data-t>거점으로</button><button class="btn gold" type="button" data-r>다시 보내기</button>'); on(s, '[data-t]', () => { shut(); town(); }); on(s, '[data-r]', () => void send(p).then(() => result(G.st.last!, G.st.last!.won, left, t, kills)).catch((x) => toast(friendly(x)))); }
   } finally { saving = false; }
 }
 async function send(p: Pending): Promise<void> { const r = await G.api.act('finish', [p.id, p.res]); G.st = r.state; G.paid = r.paid; pending.set(null); }
@@ -160,19 +163,19 @@ async function resend(): Promise<void> { const p = pending.get(); if (!p) return
 function result(r: Reward, won: boolean, left: boolean, ms: number, kills: number): void {
   scene = 'result'; $('#bless').classList.add('hidden'); paused = false; $('#tip').classList.add('hidden'); const run = w.run!, st = G.st, boss = run.floor === K.floors && run.mode === 'story'; sfx(won ? 'victory' : 'defeat'); bgm('main');
   // 함께 보스를 잡았으면 다음 지역까지 이어서 간다
-  const pals = together.mates.map((x) => x.info!), onward = won && boss && pals.length > 0 && run.region + 1 < REGIONS.length;
+  const pals = together.mates.map((x) => x.info!), late = !won && !left && w.done === 'won', on2 = won || late, onward = on2 && boss && pals.length > 0 && run.region + 1 < REGIONS.length;
   let once = true; const show = () => {
     const items = r.items.filter((x) => G.st.bag.some((y) => y.id === x.id) || G.st.stash.some((y) => y.id === x.id)), next = run.mode === 'abyss' ? run.floor + 1 : run.floor < K.floors ? run.floor + 1 : 0;
-    const p = sheet('result', '', `<div class="res"><div class="who ${won ? '' : 'lost'}">${face()}</div><h2>${won ? (run.mode === 'abyss' ? `심연 ${run.floor}층 돌파` : `${run.floor}층 클리어`) : left ? '귀환' : '쓰러졌다'}</h2>
+    const p = sheet('result', '', `<div class="res"><div class="who ${won ? '' : 'lost'}">${face()}</div><h2>${won ? (run.mode === 'abyss' ? `심연 ${run.floor}층 돌파` : `${run.floor}층 클리어`) : left ? '귀환' : late ? '이미 끝난 층이었어요' : '쓰러졌다'}</h2>
       ${r.record ? '<p class="c goldc">새 기록!</p>' : ''}${won && boss && r.first ? `<p class="t c dim">${REGIONS[run.region].outro}</p>` : ''}
       <div class="nums"><div><b>${mmss(ms)}</b><span class="dim">시간</span></div><div><b>${num(kills)}</b><span class="dim">처치</span></div><div><b>+${num(r.gold)}</b><span class="dim">골드</span></div></div>
       <div class="card"><div class="opt"><span>${r.lvTo > r.lvFrom ? `<span class="goldc">레벨 ${r.lvFrom} → ${r.lvTo}</span>` : `레벨 ${G.st.lv}`}</span><span class="dim">경험치 +${num(r.xp)}</span></div><div class="bar xp"><i style="transform:scaleX(${st.lv >= K.maxLv ? 1 : st.xp / xpNeed(st.lv)})"></i></div>${r.lvTo > r.lvFrom ? `<div class="t c good" style="margin-top:8px">능력치 +${(r.lvTo - r.lvFrom) * STAT_PER_LV} · 스킬 +${r.lvTo - r.lvFrom}${rankOf(r.lvTo) !== rankOf(r.lvFrom) ? `<br/><b class="goldc">새 칭호: ${rankOf(r.lvTo)}</b>` : ''}</div>` : ''}</div>
       ${pals.length ? `<div class="card pals">${pals.map((x) => `<span>${face(x.elem, x.sex)}<b>${esc(x.name)}</b></span>`).join('')}</div>` : ''}${r.unlocked.length ? `<div class="card c">${r.unlocked.map((x) => `<div class="goldc">${x} 열림!</div>`).join('')}</div>` : ''}
       ${r.chests ? `<div class="card opt" style="align-items:center;padding:8px 14px"><span><span class="ric">${draw('chest')}</span> 연 보물상자</span><b class="goldc">${r.chests}</b></div>` : ''}<div class="card"><div class="opt"><span>얻은 장비 ${r.items.length}</span>${r.melted ? `<span class="dim">가방이 차서 ${r.melted}개 분해</span>` : ''}<span class="${st.bag.length >= K.bag ? 'bad' : 'dim'}">가방 ${G.st.bag.length}/${K.bag}</span></div>${items.length ? `<div class="grid ${once ? 'fall' : ''}">${items.map((x) => itemCell(x, { id: `data-i="${x.id}"`, up: true })).join('')}</div>` : `<div class="c dim">${r.items.length ? '모두 정리했어요' : '없음'}</div>`}${r.gems.length ? `<div class="gems" role="img" aria-label="보석 ${r.gems.length}개">${r.gems.slice(0, 8).map((k) => gemPic(String(k))).join('')}</div>` : ''}</div>
       ${G.paid ? `<p class="c goldc">해피코인 +${G.paid}</p>` : ''}</div>`,
-    `<button class="btn" type="button" data-t>거점으로</button>${items.some((x) => gain(x).d > 0) ? '<button class="btn" type="button" data-b>좋은 장비 끼우기</button>' : ''}<button class="btn gold" type="button" data-n>${won && next ? '다음 층' : onward ? '다음 지역' : won ? (r.first ? '심연 입구' : '한 번 더') : '다시 도전'}</button>`);
+    `<button class="btn" type="button" data-t>거점으로</button>${items.some((x) => gain(x).d > 0) ? '<button class="btn" type="button" data-b>좋은 장비 끼우기</button>' : ''}<button class="btn gold" type="button" data-n>${on2 && next ? '다음 층' : onward ? '다음 지역' : won ? (r.first ? '심연 입구' : '한 번 더') : '다시 도전'}</button>`);
     on(p, '[data-t]', () => { shut(); town(); }); on(p, '[data-i]', (e) => detail(Number(e.dataset.i), show)); on(p, '[data-b]', () => void best().then(show));
-    on(p, '[data-n]', () => { if (onward) void go('story', run.region + 1, 1, run.diff, true); else if (won && !next && r.first) { shut(); town(); gate(go, visit); } else if (run.mode === 'abyss') void go('abyss', won ? next : run.floor); else void go('story', run.region, won && next ? next : run.floor, run.diff, true); }); once = false;
+    on(p, '[data-n]', () => { if (onward) void go('story', run.region + 1, 1, run.diff, true); else if (won && !next && r.first) { shut(); town(); gate(go, visit); } else if (run.mode === 'abyss') void go('abyss', won ? next : run.floor); else void go('story', run.region, on2 && next ? next : run.floor, run.diff, true); }); once = false;
   };
   show(); if (r.lvTo > r.lvFrom) window.setTimeout(() => sfx('levelup'), 700); const top = Math.max(-1, ...r.items.map((x: Item) => x.g)); if (top >= 3) window.setTimeout(() => sfx(top === 4 ? 'gacha_legend' : 'gacha_hero'), 1100);
 }
@@ -218,14 +221,14 @@ function drawFight(): void {
 }
 function loop(now: number): void {
   requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now; if (document.hidden) return;
-  if (scene === 'fight' || scene === 'result') { if (scene === 'result' || (paused && !together.live)) together.idle(view); else together.before(view); }
+  if (scene === 'fight' || scene === 'result') { together.door(scene === 'result' || !!w.done, paused); if (scene === 'result' || (paused && !together.live)) together.idle(view); else together.before(view); }
   const live = scene === 'fight' && together.live, wait = scene === 'fight' && together.loading, stop = (paused && !live) || (scene === 'town' && !!sheetOpen()) || scene === 'title' || scene === 'result';
   if (!stop) {
     if (scene === 'pick' || talking() || paused || wait) clearInput(); else if (!bot) readKeys();
     if (cine > 0 && (cine -= dt) <= 0) { view.focus = null; document.body.classList.remove('cine'); } slowT = Math.max(0, slowT - dt); if (streak && w.time - streakAt > 3) { streak = 0; $('#combo').classList.remove('on'); }
     acc += dt * (wait ? 0 : live ? 1 : cine > 0 ? 0 : scene === 'fight' ? speed * (slowT > 0 ? 0.28 : 1) : 1); let n = 0;
     while (acc >= DT && n++ < 6 * speed) { acc -= DT; if (!paused) bot?.think(w, inp); w.step(inp); } if (n >= 6 * speed) acc = 0;
-    if (scene === 'fight') { together.after(view); for (const e of w.events) onEv(e); drawFight(); tutor(); if (!tut) fightTip(w); if (w.done) hideTip(); if (w.done && slowT <= 0 && w.endT > (w.done === 'won' ? 1.9 : 1.6) && !saving) { if (sheetOpen()) shut(); paused = true; void finish(); } } else { for (const e of w.events) if (e.t === 'step' || e.t === 'swing' || e.t === 'boom') view.on(e, w); if (scene === 'town') talk(); }
+    if (scene === 'fight') { together.after(view); const evs = w.events; w.events = []; for (const e of evs) onEv(e); drawFight(); tutor(); if (!tut) fightTip(w); if (w.done) hideTip(); if (w.done && slowT <= 0 && w.endT > (w.done === 'won' ? 1.9 : 1.6) && !saving) { unpop(); if (sheetOpen()) shut(); paused = true; void finish(); } } else { for (const e of w.events) if (e.t === 'step' || e.t === 'swing' || e.t === 'boom') view.on(e, w); if (scene === 'town') talk(); }
     w.events.length = 0;
   }
   if (sheetOpen() && scene !== 'title' && !saving) return; // 전체 창이 덮고 있으면 그리지 않는다

@@ -61,7 +61,7 @@ const GEMC: Record<Core, [string, string]> = { fire: ['#ff5a3a', '#ffc0a0'], wat
 export const gemPic = (key: string): string => { const [a, b] = GEMC[key.slice(0, -1) as Core]; return svg(`<path d="M14 6h20l9 12-19 25L5 18z" fill="${a}" stroke="#24141c" stroke-width="3" stroke-linejoin="round"/><path d="M14 6l3 12h14l3-12zM5 18h12l7 25z" fill="${b}" opacity=".55"/>`); };
 export const gemText = (key: string): string => { const e = key.slice(0, -1) as Core, l = Number(key.slice(-1)); return `${OPTS[GEM_OPT[e]].n} +${gemValue(e, l)}%`; };
 export const gemTitle = (key: string): string => `${GEM_NAME[key.slice(0, -1) as Core]} ${key.slice(-1)}단계`;
-export const num = (n: number): string => (n >= 1e8 ? (n / 1e8).toFixed(1) + '억' : n >= 1e5 ? (n / 1e4).toFixed(n >= 1e6 ? 0 : 1) + '만' : Math.round(n).toLocaleString('ko-KR'));
+export const num = (n: number): string => (n >= 1e8 ? Math.floor(n / 1e7) / 10 + '억' : n >= 1e6 ? Math.floor(n / 1e4).toLocaleString('ko-KR') + '만' : n >= 1e5 ? Math.floor(n / 1e3) / 10 + '만' : Math.round(n).toLocaleString('ko-KR'));
 export const mmss = (ms: number): string => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 /** 등급 색. 세트 조각은 세트 색 */
 export const itemColor = (it: Item): string => (pieceOf(it) ? SET_C : GRADES[it.g].c);
