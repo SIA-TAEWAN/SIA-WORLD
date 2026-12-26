@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
-import { MAX_WORKERS, TEST_TIMEOUT, quietRpcTimeout } from '../scripts/vitest-load.ts';
+import { MAX_WORKERS, TEST_TIMEOUT } from '../scripts/vitest-load.ts';
 
 // 규칙 엔진(supabase/functions/_shared/*.test.ts) 단위 테스트
 export default defineConfig({
@@ -11,7 +11,5 @@ export default defineConfig({
     testTimeout: TEST_TIMEOUT,
     maxWorkers: MAX_WORKERS,
   },
-  // 60초 넘게 도는 시험(홀덤 되돌리기) 뒤에 vitest 가 내던 잘못된 경보 — 시험은 다 통과했는데 npm test 가 1 로 끝나던 까닭
-  plugins: [quietRpcTimeout()],
   server: { fs: { allow: ['..'] } },
 });

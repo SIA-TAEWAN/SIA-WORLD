@@ -4,8 +4,6 @@ import { tierOfPlace } from '../src/game/ranking';
 
 // shared/ranking-dialog.js 는 실행 중에 불러오는 공통 모듈: Supabase 클라이언트(CDN) 없이 순수 함수만 확인한다
 vi.mock('../../../shared/supabase.js', () => ({ supabase: {} }));
-const dialogPath = '../../../shared/ranking-dialog.js';
-const rankPath = '../../../shared/rank.js';
 
 type Dialog = {
   raceWeekStart(day: string): string | null;
@@ -13,7 +11,7 @@ type Dialog = {
   raceWeekLeftText(day: string): string;
   raceTierOfPlace(place: number): string;
 };
-const load = async () => (await import(/* @vite-ignore */ dialogPath)) as Dialog;
+const load = async () => (await import('../../../shared/ranking-dialog.js')) as Dialog;
 
 /** 한국 시간 'YYYY-MM-DD HH:MM:SS' → epoch ms */
 const kst = (s: string) => Date.parse(`${s.replace(' ', 'T')}+09:00`);
@@ -54,7 +52,7 @@ describe('주간 랭킹: 한 주 = 한국 시간 월요일 00:00 ~ 일요일 23:
 
   it('등급: 주간은 순위 비율(shared/rank.js tierOfPlace), 최고 기록 탭만 1·2·3위 한 명씩', async () => {
     const d = await load();
-    const rank = (await import(/* @vite-ignore */ rankPath)) as { tierOfPlace(p: number, total: number): string };
+    const rank = (await import('../../../shared/rank.js')) as { tierOfPlace(p: number, total: number): string };
     // 20명 중: 1·2위 해(10%), 3~6위 달(30%), 7~12위 별(60%), 나머지 구름
     expect([1, 2, 3, 6, 7, 12, 13].map((p) => rank.tierOfPlace(p, 20))).toEqual(['gold', 'gold', 'silver', 'silver', 'bronze', 'bronze', 'white']);
     expect([1, 2, 3, 4].map((p) => d.raceTierOfPlace(p))).toEqual([1, 2, 3, 4].map((p) => tierOfPlace(p)));
