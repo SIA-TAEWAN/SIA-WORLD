@@ -8,7 +8,7 @@ import { JOURNEY, MIX_N, MYTH, MYTHIC, SEASON, TIDES, WORDS, journeyReward, seas
 import { hasArt } from '../src/ui/gearart.ts';
 import { genFloor, goalOf } from '../../../supabase/functions/_shared/edungeon/floor.ts';
 import { Rng } from '../../../supabase/functions/_shared/edungeon/rng.ts';
-import { canWear, cleanState, journeyNow, mixOf, mythOf, dayOf, enhanceCost, fits, floorOf, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState } from '../../../supabase/functions/_shared/edungeon/rules.ts';
+import { optSpan, canWear, cleanState, journeyNow, mixOf, mythOf, dayOf, enhanceCost, fits, floorOf, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState } from '../../../supabase/functions/_shared/edungeon/rules.ts';
 
 const T0 = 1_800_000_000_000;
 function game(seed = 1) {
@@ -183,6 +183,12 @@ describe('층 결과 검사', () => {
     expect(send({ won: false, ms: 500 })).toBe('bad result'); // 0.5초에 모두
     expect(send({})).toBe('');
   });
+  it('들어가자마자 잡았다는 보스는 치지 않는다 (조각 · 신화 · 펫을 되풀이해 받지 못하게)', () => {
+    const boss = (ms: number, wait: number) => { const g = game(); g.st.lv = 80; for (const c of g.st.cleared) c.fill(5); g.act('start', 'story', 4, 5, 2); const run = g.st.run!, b = floorOf(run).mobs.findIndex((m) => m.role === 'boss'); g.now += wait; g.act('finish', run.id, { won: false, ms, kills: [b], picks: run.drops[b] ? [b] : [], pots: 0, open: [] }); return [g.st.shard, g.st.tot.bosses, g.st.bag.length > 0, !!g.st.last!.pet]; };
+    expect(boss(0, 300)).toEqual([0, 0, false, false]); expect(boss(9000, 6500)).toEqual([0, 0, false, false]); expect(boss(9000, 9000)).toEqual([MYTHIC.bits[2], 1, true, true]);
+  });
+  it('지난 시즌에 들어간 판은 새 시즌 기록이 되지 않는다', () => { const g = game(); g.now = seasonEnd(1) - 60_000; g.st.cleared[0][0] = 5; g.act('start', 'abyss', 1); g.win(); expect([g.st.season.n, g.st.season.best, g.st.abyss.best]).toEqual([2, 0, 1]); });
+  it('신화의 옵션은 다시 뽑아도 위쪽 절반에서 나온다', () => { const g = game(), it0 = rollItem(g.st, new Rng(3), 50, { force: 5 }); g.st.bag.push(it0); for (let i = 0; i < 60; i++) { g.st.gold = 1e8; g.st.dust = 1e6; for (const [o, v] of (g.act('reroll', it0.id, 0), g.st.roll!.c)) expect(v).toBeGreaterThanOrEqual(optSpan(o, 5)[0]); g.act('rerollPick', 0); } });
   it('쓰러져도 주운 장비와 경험치는 남지만 층은 깨지지 않는다', () => {
     const g = game(); g.act('start', 'story', 0, 1, 0); const run = g.st.run!, d = Number(Object.keys(run.drops)[0]); g.now += 60_000;
     g.act('finish', run.id, { won: false, ms: 50_000, kills: [d], picks: [d], pots: 1 });

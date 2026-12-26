@@ -187,6 +187,7 @@ ok((await one('select public._ach_firsts($1) r', [a])) >= 1, '심연 1위는 전
 // ── 시즌 ──
 for (const t of [0, SEASON.at - 1, SEASON.at, seasonEnd(1) - 1, seasonEnd(1), seasonEnd(6) + 5]) ok((await one('select public._edungeon_season(to_timestamp($1::numeric / 1000)) r', [t])) === seasonOf(t), `시즌 번호가 규칙과 같다: ${new Date(t).toISOString()}`);
 const sea = async (uid: string, n: number, best: number, ms: number) => { const l = await svc('select public.edungeon_load($1) r', [uid]), st = cleanState(l.state, Number(l.now)); st.season = { ...st.season, n, best, ms }; await svc('select public.edungeon_commit($1, $2, $3, null) r', [uid, l.version, JSON.stringify(st)]); };
+ok((await one(`select pg_get_viewdef('public.edungeon_season_ranking'::regclass) ~ to_char(to_timestamp($1::numeric / 1000), 'YYYY-MM-DD HH24:MI:SS') r`, [SEASON.at])) === true, '시즌 랭킹 보기의 첫날이 규칙과 같다');
 const srank = () => as(a, `select jsonb_agg(jsonb_build_array(user_id, depth, place, season) order by place) r from public.edungeon_season_ranking`), cur = seasonOf(Date.now());
 ok((await srank()) === null, '시즌 기록이 없으면 비어 있다');
 await sea(a, cur, 4, 90_000); await sea(b, cur, 4, 80_000); await sea(boss, cur, 30, 80_000);

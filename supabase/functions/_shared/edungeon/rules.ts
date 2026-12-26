@@ -182,6 +182,8 @@ export function itemMain(it: Item): { atk: number; hp: number } {
   const s = slotOf(it.s), m = curve(it.l) * GRADES[it.g].mul * (1 + 0.08 * it.e);
   return { atk: s.atk * BASE.heroAtk * m, hp: s.hp * BASE.heroHp * m };
 }
+/** 등급마다 나올 수 있는 옵션 값 [작게, 크게]: 신화는 위쪽 절반에서 */
+export const optSpan = (o: OptId, g: number): readonly [number, number] => { const [lo, hi] = OPTS[o].v; return [g > 4 ? Math.ceil((lo + hi) / 2) : lo, hi]; };
 export function rollItem(st: EdState, r: Rng, lv: number, o: { min?: number; find?: number; force?: number; /** 나올 수 있는 세트 */ sets?: number[]; /** 꼭 세트로 */ set?: boolean; /** 이 칸들이 pct% 로 */ like?: { slots: SlotId[]; pct: number }; /** 이 칸으로, 지금 직업의 것만 (뽑기) */ slot?: SlotId } = {}): Item {
   let g = 0;
   if (o.set) g = 3;
@@ -203,7 +205,7 @@ export function rollItem(st: EdState, r: Rng, lv: number, o: { min?: number; fin
   const pool = [...OPT_IDS], opts: [OptId, number][] = [];
   // 전설은 넷 가운데 하나가 칸마다 정해진 고유 효과라 숫자 옵션은 셋
   for (let i = g === 4 ? 3 : GRADES[g].opts; i > 0; i--) {
-    const id = pool.splice(r.int(pool.length), 1)[0], [lo0, hi] = OPTS[id].v, lo = g > 4 ? Math.ceil((lo0 + hi) / 2) : lo0; // 신화의 옵션은 위쪽 절반에서
+    const id = pool.splice(r.int(pool.length), 1)[0], [lo, hi] = optSpan(id, g);
     opts.push([id, lo + r.int(hi - lo + 1)]);
   }
   return { id: st.nid++, s, g, l: Math.max(1, Math.min(lv, 100)), o: opts, e: 0, j: Array(GRADES[g].sockets).fill(''), k, b, ...(g >= 4 ? { u: r.int(UNIQUE[s].length) } : {}) };
@@ -453,7 +455,7 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
       if (it.r !== undefined && it.r !== i) deny('chosen');
       const c = rerollCost(it); pay(c.gold, c.dust);
       const pool = OPT_IDS.filter((o) => !it.o.some((x, q) => q !== i && x[0] === o)), two: [OptId, number][] = [];
-      for (let q = 0; q < 2; q++) { const o = pool.splice(r.int(pool.length), 1)[0], [lo, hi] = OPTS[o].v; two.push([o, lo + r.int(hi - lo + 1)]); }
+      for (let q = 0; q < 2; q++) { const o = pool.splice(r.int(pool.length), 1)[0], [lo, hi] = optSpan(o, it.g); two.push([o, lo + r.int(hi - lo + 1)]); }
       it.r = i; it.rn = (it.rn ?? 0) + 1; st.roll = { id: it.id, i, c: two };
       break;
     }
@@ -660,7 +662,7 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
   if (!run || run.id !== id) return deny('no run');
   const q = (args[1] ?? {}) as Record<string, unknown>, f = floorOf(run);
   const ms = int(q.ms, 0, 6 * 3_600_000), pots = int(q.pots, 0, K.potions + K.manas + 2);
-  const kills = ids(q.kills, f.mobs.length, f.mobs.length - 1), dead = new Set(kills), picks = ids(q.picks, f.mobs.length, f.mobs.length - 1), open = ids(q.open ?? [], f.spots.length, f.spots.length - 1);
+  let kills = ids(q.kills, f.mobs.length, f.mobs.length - 1), picks = ids(q.picks, f.mobs.length, f.mobs.length - 1); const dead = new Set(kills), open = ids(q.open ?? [], f.spots.length, f.spots.length - 1);
   // 다 깨 가는 판에 막 들어온 사람은 너무 짧아서 깬 것으로 치지 않는다 (잡은 것과 주운 것은 받는다)
   const won = q.won === true && !(run.join && Number(q.ms) < K.minRunMs);
   // 말이 되는 판인가: 서버가 잰 시간보다 오래 싸웠을 수 없고, 시간에 견줘 너무 많이 잡았을 수 없다
@@ -670,6 +672,8 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
   if (picks.some((i) => !dead.has(i) || !run.drops[i])) deny('bad result');
   // 상자는 하나에 4초 넘게 걸린다 (들어가자마자 다 열었다고 할 수 없게)
   if (open.some((i) => f.spots[i].kind !== 'chest') || open.length * 4000 > ms) deny('bad result');
+  // 들어가자마자 잡았다는 보스는 치지 않는다: 들어갔다 나오기를 되풀이해 조각 · 신화 · 펫을 받지 못하게 (다 끝나 갈 때 들어온 사람도 같다)
+  if (Math.min(ms, cx.now - run.at) < K.minRunMs) { const slow = (i: number): boolean => f.mobs[i].role !== 'boss'; kills = kills.filter(slow); picks = picks.filter(slow); }
 
   const lvFrom = st.lv, gm = run.mode === 'abyss' ? 1.2 : DIFFS[run.diff].gold, s = statsOf(st);
   let xp = 0, gold = 0, elites = 0, bosses = 0;
@@ -719,7 +723,8 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
         }
       }
     } else {
-      const q = st.season; if (run.floor > q.best || (run.floor === q.best && ms < q.ms)) { q.best = run.floor; q.ms = ms; rw.season = true; }
+      // 시즌 기록은 그 시즌에 들어간 판만
+      const q = st.season; if (seasonOf(run.at) === q.n && (run.floor > q.best || (run.floor === q.best && ms < q.ms))) { q.best = run.floor; q.ms = ms; rw.season = true; }
       if (run.floor > st.abyss.best || (run.floor === st.abyss.best && ms < st.abyss.ms)) { st.abyss = { best: run.floor, ms }; rw.record = true; }
     }
   }
