@@ -1074,7 +1074,11 @@ describe('비웠다 돌아온 기기', () => {
     g.dispose();
   });
 
-  it("끝까지 봤다는 말을 듣고 판을 받는 사이에 정말 비웠다 돌아왔으면 비웠다 돌아온 것이다", async () => {
+  it.each([
+    ["끝까지 봤다는 말을 듣고 받는 사이에 정말 비웠다 돌아왔으면 비웠다 돌아온 것이다", 'done', 3000, false],
+    ["끝까지 봤다는 말을 듣고 받는 사이에 잠깐 가렸다 온 것은 비운 것이 아니다", 'done', 300, true],
+    ['정말 비웠다 돌아와 받는 사이에 잠깐 가렸다 와도 비웠다 돌아온 것이다', 'hide', 300, false],
+  ] as const)('판을 다시 받는 까닭: %s', async (_, why, ms, going) => {
     vi.useFakeTimers();
     const ids = ['a', 'b'];
     const f = fakeSession(ids);
@@ -1084,16 +1088,23 @@ describe('비웠다 돌아온 기기', () => {
     Object.assign(sc.scene.matchState, { turn: 5, current: 0 });
     g.attach(sc.scene);
     const hide = (h: boolean) => (g as unknown as { onVisibility(h: boolean): void }).onVisibility(h);
-    f.recv({ t: 'done', from: 'a' });
-    await pass(3000);
+    if (why === 'done') {
+      f.recv({ t: 'done', from: 'a' });
+      await pass(3000);
+    } else {
+      hide(true);
+      await pass(3000);
+      hide(false);
+      await pass(100);
+    }
     expect(g.frozen()).toBe(true);
     hide(true);
-    await pass(3000);
+    await pass(ms);
     hide(false);
     await pass(100);
     f.recv({ t: 'snap', to: 'b', from: 'a', order: ids, taken: [], snap: { turn: 5 }, log: [], records: [], elapsed: 1 });
     await pass(100);
-    expect(on).toEqual([false]);
+    expect(on).toEqual([going]);
     g.dispose();
   });
 
@@ -1154,18 +1165,26 @@ describe('비웠다 돌아온 기기', () => {
       expect(told()).toEqual([5, 5]);
     });
 
-    it('뒤의 것을 보냈어도 앞의 것부터 다시 보낸다: 앞의 것이 없으면 뒤의 것을 돌리지 못한다', async () => {
+    it('뒤의 것을 보냈어도 앞의 것까지 다시 보낸다: 앞의 것이 없으면 뒤의 것을 돌리지 못한다', async () => {
       const { g, news, told } = shoot('b');
       await pass(2000);
       g.sendTurn(rec(7, 'b'));
-      await pass(7000);
-      expect(told()).toEqual([5, 7, 5, 5]);
+      await pass(3500);
+      expect(told()).toEqual([5, 7, 5, 7]);
       news(5, 'a');
       await pass(3500);
-      expect(told()).toEqual([5, 7, 5, 5, 7]);
+      expect(told()).toEqual([5, 7, 5, 7, 7]);
       news(7, 'a');
       await pass(10_000);
-      expect(told()).toEqual([5, 7, 5, 5, 7]);
+      expect(told()).toEqual([5, 7, 5, 7, 7]);
+    });
+
+    it('기준 기기가 끝내 소식이 없어도 가까운 세 개까지만 다시 보낸다', async () => {
+      const { g, told } = shoot('b');
+      for (const t of [6, 7, 8, 9]) g.sendTurn(rec(t, 'b'));
+      const n0 = told().length;
+      await pass(3500);
+      expect(told().slice(n0)).toEqual([7, 8, 9]);
     });
 
     it('화면을 가린 동안에는 보내지 않고, 돌아와 받은 답에 들어 있으면 더 보내지 않는다', async () => {

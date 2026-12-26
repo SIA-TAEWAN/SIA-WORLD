@@ -33,8 +33,9 @@ const LATE_MS = 3000;
 const WAKE_MS = 10_000;
 /** 다른 기기는 이미 지나간 턴의 기록을 이만큼은 기다려 본다 (checkMissing) */
 const MISSED_MS = 2000;
-/** 내 기록을 보낸 뒤 이만큼 안에 기준 기기가 그 턴을 돌렸다는 소식이 없으면 다시 보낸다 (resend) */
+/** 내 기록을 보낸 뒤 이만큼 안에 기준 기기가 그 턴을 돌렸다는 소식이 없으면 다시 보낸다 (resend) · 이어 가며 둔 것은 이 수까지만 기억한다 (기준 기기가 멈춰 있으면 소식이 끝내 없다) */
 const RESEND_MS = 3000;
+const RESEND_MAX = 3;
 /** 이어 가며 판 상태를 청했을 때(requestSnap) 이만큼 안에 온 답만 본다. 그 밖의 것은 청하지 않은 답이다 */
 const ANSWER_MS = 5000;
 /** 이만큼 아무 말도 듣지 못하다 다시 이어졌으면, 그 사이 내 탱크를 AI 가 넘겨받았을 수 있다 (통신 지연 몫 5초를 뺐다) */
@@ -341,7 +342,8 @@ export class OnlineGame implements NetHooks {
       }
       return;
     }
-    if (this.away || long) void this.rejoin();
+    // 다시 맞추는 중에 잠깐 가렸다 온 것이면 away 는 다시 맞추느라 켜 둔 것이다: 비운 것이 아니다
+    if (this.away || long) void this.rejoin(long);
   }
 
   private goAway() {
@@ -443,7 +445,7 @@ export class OnlineGame implements NetHooks {
    * 먼저 away를 알려서 다음 후보가 기준 기기가 되어 답하게 한다.
    */
   private async rejoin(wasAway = true) {
-    this.wasAway = wasAway;
+    this.wasAway = wasAway || (this.resyncing && this.wasAway);
     // 이 기기에서 이미 승패가 났으면 (결과 화면으로 가는 몇 초) 다시 맞출 것이 없다
     if (this.resyncing || this.gone || !this.scene || this.scene.matchState.over) return;
     this.resyncing = true;
@@ -598,7 +600,7 @@ export class OnlineGame implements NetHooks {
     this.note(rec);
     this.tell(rec);
     // 내가 기준 기기면 알려 줄 기기가 없다: 받지 못한 기기가 내 소식을 듣고 청한다 (checkMissing)
-    if (!this.isHost()) this.unheard.push(rec);
+    if (!this.isHost()) this.unheard = [...this.unheard.slice(1 - RESEND_MAX), rec];
   }
 
   private tell(rec: TurnRecord) {
@@ -609,11 +611,11 @@ export class OnlineGame implements NetHooks {
   /**
    * 내 기록이 닿지 않은 것 같으면 다시 보낸다 (방송은 가끔 빠진다): 기준 기기는 그 턴을 돌리면 곧 알린다 (sync).
    * 그대로 두면 기준 기기가 시간이 지났다고 내 차례를 넘겨, 쏜 것이 없던 일이 된다. 두 번 닿아도 받는 기기는 먼저 온 것만 쓴다.
-   * 먼저 둔 것부터 하나씩이다: 앞의 것이 없으면 뒤의 것을 돌리지 못한다. 그 사이 내가 기준 기기가 됐으면 한 번만 더 보낸다 (이제 알려 줄 기기가 없다)
+   * 앞의 것이 없으면 뒤의 것을 돌리지 못하고, 기준 기기만 멈춰 있으면 셋째 기기는 뒤의 것을 기다린다: 모두 다시 보낸다. 그 사이 내가 기준 기기가 됐으면 한 번만 더 보낸다 (이제 알려 줄 기기가 없다)
    */
   private resend(now: number) {
     if (!this.unheard.length || this.stale || now - this.toldAt < RESEND_MS) return;
-    this.tell(this.isHost() ? this.unheard.shift()! : this.unheard[0]);
+    for (const r of this.isHost() ? this.unheard.splice(0) : this.unheard) this.tell(r);
   }
 
   private note(rec: TurnRecord) {
