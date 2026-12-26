@@ -42,7 +42,8 @@ Shared functions that many game migrations redefine (as of 2026-12-24 — verify
 | `apply_round_result` · `begin_round` · `_room_seats_ai` | `20261213040548_ai_bankroll.sql` |
 | `refill` · `_wallet_json` | `20261223080043_refill_5_per_day.sql` |
 | `survival_finish` / `defense_finish` | `20261217070733_survival_mission_time.sql` / `20261217070734_defense_mission_time.sql` |
-| `support_send` · `support_mine` · `support_seen` · `block_user` · `unblock_user` · `my_blocks` · `admin_support_list` · `admin_support_reply` | `20261225090732_support_block.sql` |
+| `_delete_character` · `my_blocks` · `_support_cleanup` | `20261226152050_support_retention.sql` |
+| `support_send` · `support_mine` · `support_seen` · `block_user` · `unblock_user` · `admin_support_list` · `admin_support_reply` | `20261225090732_support_block.sql` |
 | `_rating_const` · `_rating_gain` · `_rating_tier` (quick-match rating shared by games — 시아벽바둑 · 시아대전 · 시아탱크; numbers mirrored in `supabase/functions/_shared/rating.ts`) | `20261225121802_wall_quick.sql` |
 | Table `quick_seeks`, `_quick_const` · `_quick_fits` · `_quick_seek` · `_quick_open` (the quick-match queue shared by games — 시아대전 · 시아탱크; a game wraps them in its own `<game>_quick` / `<game>_quick_open` RPCs. Same state machine in TS: `supabase/functions/_shared/quick.ts`) | `20261225145711_war_quick.sql` |
 | `duel_create` · `_duel_outcome` (차단 ↔ 도전장; the other `duel_*` / `_duel_*` functions are still in `20261210091849_duel.sql`, `_duel_games` above) | `20261225090732_support_block.sql` |
@@ -68,8 +69,8 @@ Each game's own latest-migration map is in its `games/<folder>/CLAUDE.md`.
   - Admins (lobby 관리자 설정 → 📮 문의 · 신고): `admin_support_list(p_status default 'open', p_limit default 50)` and `admin_support_reply(p_id, p_reply, p_done default true)`; the same check as `admin_pvp_disputes` (`'need login'`, then `'not admin'`).
   - The limits are in SQL (5 tickets a KST day, 30 s apart, one report per target a day, body and reply ≤ 500, 100 blocks) and mirrored for the screens in `SUPPORT` (`shared/support.js`) and `BLOCK_MAX` (`shared/blocks.js`) — change them together (the check script compares them, and sends every kind / reason id the screen lists).
   - `user_blocks` is read in three other places: `_quick_seek` (the shared quick-match queue — 시아대전 · 시아탱크; a blocked pair is never picked, either direction; the pick runs under the game's queue lock, not under a lock `block_user` takes, so a block arriving while two people are being paired does not undo that pair), the Edge Function `wall-action` (service role; 시아벽바둑's quick-match pairing skips a blocked pair, either direction — a block arriving while two people are being paired is not locked against, that one game is played) and `duel_create`, which refuses a blocked pair (`'duel blocked'`, either direction). `block_user` also voids the pending duels that person sent and the blocker has not started (`duels.void_at`, which `_duel_outcome` reads first) — `docs/lobby.md` 차단. Everything else is hidden by the screens only. Another function that should refuse a blocked pair (a room invite, another game's quick match) has to check the table itself, under a lock `block_user` also takes if a block arriving at that moment matters.
-  - `support_tickets.target` is `on delete set null`, not cascade (like `daily_top_rewards.user_id`): a report outlives the reported character for the operator, and the trigger `support_tickets_target_gone` clears `target_name` with it. `user_id` and both `user_blocks` columns cascade.
-  - No retention job: rows stay until the character is deleted.
+  - `support_tickets.target` is `on delete set null`, not cascade (like `daily_top_rewards.user_id`): a report outlives the reported character for the operator, and the trigger `support_tickets_target_gone` clears `target_name` with it. `user_id` cascades. `user_blocks.user_id` → `profiles` and `user_blocks.blocked` → `auth.users` both cascade, but `_delete_character` keeps the `blocked` side (`20261226152050_support_retention.sql`).
+  - Tickets are deleted 365 days after their last event: `_support_cleanup(p_days)`, cron `sia-support-cleanup` (05:20 KST).
 
 ## PGlite checks
 
@@ -106,10 +107,10 @@ node --experimental-strip-types scripts/pg-<topic>.ts <pglite folder>
 
 ## 캐릭터 삭제
 
-`20261217070123_character_delete.sql` (owner 2026-12-17). Check: `scripts/pg-character-delete.ts`.
+`20261217070123_character_delete.sql` (owner 2026-12-17; the latest `_delete_character` is in `20261226152050_support_retention.sql`). Check: `scripts/pg-character-delete.ts`.
 
 - Wipes everything of a player including the nickname, keeping only the login (`auth.users`). There is no account deletion.
-- **Self-deletion is switched off** (owner 2026-12-17, `20261217080649_character_self_delete_off.sql`): `delete_my_character` raises 'delete disabled' unless `app_settings` `character_self_delete` is true, and the lobby link is hidden. Only the admin deletion is in use. Before switching it back on, read `docs/lobby.md` (문의 · 신고 · 차단 → Retention): a deletion also lifts the blocks against that player and unlinks reports about them.
+- **Self-deletion is switched off** (owner 2026-12-17, `20261217080649_character_self_delete_off.sql`): `delete_my_character` raises 'delete disabled' unless `app_settings` `character_self_delete` is true, and the lobby link is hidden. Only the admin deletion is in use. Before switching it back on, read `docs/lobby.md` (문의 · 신고 · 차단 → Retention): a deletion unlinks the reports about that player (the blocks against them stay).
 - `delete_my_character(password)` (password checked like `change_password`; not admins; once per 24 h via `character_resets`) and `admin_delete_character(user)` (admins only, never an admin target) both call `_delete_character(user, by_admin)`, in this order:
   1. lock the profile;
   2. card rooms (`_leave`, empty rooms deleted; 'in game' while a non-roulette hand with other humans is running);
@@ -117,7 +118,7 @@ node --experimental-strip-types scripts/pg-<topic>.ts <pglite folder>
   4. tank `rooms` / `tank_matches` (no FK; only the player is taken out — host handed on, the match row kept so the others still get their result; `daily_top_rewards.user_id` is `set null` so a paid day is not paid again);
   5. volleyball claims;
   6. 오픈빌리지 shared world (`ov_world.state` items · seen · joined · mail · net and others' `by`, version bumped);
-  7. **every one-column `on delete cascade` FK to `auth.users(id)`, found in `pg_constraint` at run time** (race_rounds kept with `created_by` moved to another runner when someone else ran it);
+  7. **every one-column `on delete cascade` FK to `auth.users(id)`, found in `pg_constraint` at run time** (`user_blocks` left out: blocks against the player follow the login; race_rounds kept with `created_by` moved to another runner when someone else ran it);
   8. `delete from profiles` (cascades the FK tables);
   9. a `character_resets` row.
 - **A new table must reference `profiles(id)` or `auth.users(id)` with cascade.** A user-like column without an FK (user_id · host · guest · owner · `_by` …) fails the check script unless it is cleaned in `_delete_character` and listed in the script's `NO_FK_OK`.
