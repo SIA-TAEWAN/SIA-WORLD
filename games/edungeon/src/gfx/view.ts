@@ -15,7 +15,7 @@ import { G, Herd, build, glow, skin, softTex, type Bit } from './kit';
 import { Knight } from './knight';
 import { Hero3D, loadHero } from './hero3d';
 import { loadBoss, loadPal } from './boss3d';
-import { loadMob } from './mob3d';
+import { ALT, loadMob, mobName } from './mob3d';
 import { boss, chest, mobGeo, npc, pet, shrine, townDecor, type BossModel, type NpcId } from './models';
 import { TOWN, buildStage, type Stage } from './stage';
 import chestUrl from '../art/ic-chest.webp?url';
@@ -38,7 +38,7 @@ const TRAIT_C = ['', '#6fe0ff', '#ffd45e', '#ff7ae8', '#ff9a3a', '#ff4a68', '#7d
 export class View {
   readonly gl: T.WebGLRenderer; private scene = new T.Scene(); private cam = new T.OrthographicCamera(-5, 5, 10, -10, 0.1, 120);
   private sun = new T.DirectionalLight('#fff', 3.1); private sky = new T.HemisphereLight('#fff', '#444', 1.55); private torch = new T.PointLight('#ffb35a', 14, 9, 1.6);
-  private stage: Stage | null = null; private knight: Knight | Hero3D | null = null; /** '지역-종류' 마다 한 무리 */ private herds: Record<string, Herd | undefined> = {}; private blobs: T.InstancedMesh; private auras: T.InstancedMesh; private bossM: BossModel | null = null; readonly fx = new Fx();
+  private stage: Stage | null = null; private knight: Knight | Hero3D | null = null; /** 모델(mobName)마다 한 무리 */ private herds: Record<string, Herd | undefined> = {}; private blobs: T.InstancedMesh; private auras: T.InstancedMesh; private bossM: BossModel | null = null; readonly fx = new Fx(); /** 기사 모델을 기다린 시간 */ private waitT = 0;
   private tells = new Map<Tell, { a: T.Mesh; b: T.Mesh }>(); private loots = new Map<Loot, T.Group>(); private shotM: T.InstancedMesh; private zoneM: T.InstancedMesh; private npcs: T.Group[] = []; private rings: T.Mesh; private shieldM: T.Mesh; private heroW: World | null = null;
   /** 떨어지는 운석 · 검은 구멍의 가운데 */ private rocks: T.InstancedMesh; private hole: T.Mesh;
   /** 상자 · 성소 · 함께 싸우는 것 */ private things = new Map<Thing, T.Group>(); private pets = new Map<Pet, T.Group>(); /** 데리고 다니는 펫 (나와 동료) */ private pals3 = new Map<Pal, { m: BossModel; t: number }>(); /** 솟는 바위 · 굴러가는 덩어리 · 회오리 */ private spikes: T.InstancedMesh; private balls: T.InstancedMesh; private lances: T.InstancedMesh; private funnel: T.Group;
@@ -92,16 +92,16 @@ export class View {
     const th = this.stage.theme; this.scene.background = new T.Color(th.bg); this.sky.color.set(th.sky); this.sky.groundColor.set(th.ground); this.sun.color.set(th.sun); this.torch.color.set(th.lamp);
     this.mates = []; this.drawMates(0);
     this.hero(w);
-    if (region < TOWN) { for (const k of new Set(['rush', 'shoot', 'shield', 'bomb'].map((r) => `${region}-${r}`).concat(w.mobs.filter((m) => m.role !== 'boss').map((m) => `${m.kin}-${m.role}`)))) this.putHerd(w, Number(k[0]), k.slice(2) as 'rush'); this.putBoss(w, region); }
+    if (region < TOWN) { for (const r of ['rush', 'shoot', 'shield', 'bomb'] as const) this.putHerd(w, region, r, 0); for (const m of w.mobs) if (m.role !== 'boss' && !this.herds[mobName(m.kin, m.role, m.v)]) this.putHerd(w, m.kin, m.role, m.v); this.putBoss(w, region); }
     for (const o of w.things) { const g = o.kind === 'chest' ? chest(o.v === 1) : shrine(SHRINES[o.v].c); g.position.set(o.x, 0, o.z); if (o.kind === 'chest') g.rotation.y = !w.open(o.x - 1.6, o.z) ? 0.9 : !w.open(o.x + 1.6, o.z) ? -0.9 : 0; this.things.set(o, g); this.scene.add(g); }
     this.spots = spots; for (const s of spots) { const g = npc(s.id); g.position.set(s.x, 0, s.z); this.npcs.push(g); this.scene.add(g); } if (spots.length) { const g = townDecor(w.floor.start.x, w.floor.start.z); this.npcs.push(g); this.scene.add(g); }
     this.cx = w.hero.x; this.cz = w.hero.z; this.drawMap(w); this.torch.visible = true;
     this.gl.compile(this.scene, this.cam); oldStage?.dispose(); for (const h of oldHerds) h.dispose();
   }
   /** 몬스터: 3D 모델을 받는 동안은 코드로 만든 모양 */
-  private putHerd(w: World, region: number, role: Exclude<Role, 'boss'>): void {
-    const key = `${region}-${role}`, m = loadMob(region, role, () => { const h = this.herds[key]; if (h && !h.map && this.world === w) this.putHerd(w, region, role); }), old = this.herds[key], g = m ? m.geo : mobGeo(region, role), h = new Herd(g, role === 'goblin' ? 4 : 160, m?.map);
-    if (!m) g.dispose(); if (old) { this.scene.remove(old.mesh); old.dispose(); } this.herds[key] = h; this.scene.add(h.mesh);
+  private putHerd(w: World, region: number, role: Exclude<Role, 'boss'>, v?: number): Herd {
+    const key = mobName(region, role, v), m = loadMob(key, () => { const h = this.herds[key]; if (h && !h.map && this.world === w) this.putHerd(w, region, role, v); }), old = this.herds[key], g = m ? m.geo : mobGeo(region, role), h = new Herd(g, role === 'goblin' ? 4 : 160, m?.map);
+    if (!m) g.dispose(); if (old) { this.scene.remove(old.mesh); old.dispose(); } this.herds[key] = h; this.scene.add(h.mesh); h.begin(); return h;
   }
   /** 보스: 3D 모델을 받는 동안은 임시 모델. 보스가 없는 층에서도 미리 받아 둔다 */
   private putBoss(w: World, region: number): void {
@@ -221,6 +221,8 @@ export class View {
     if (this.stage.flames) (this.stage.flames.material as T.MeshBasicMaterial).opacity = 0.5 + Math.sin(this.t * 6) * 0.05 + Math.sin(this.t * 17) * 0.02;
     if (this.stage.pool) this.stage.pool.offset.set(Math.sin(this.t * 0.16) * 0.12 + this.t * 0.012, this.t * 0.02);
     this.knight.pose(w, w.stop > 0 ? 0 : dt);
+    // 고르는 화면: 모델을 받는 동안은 임시 모델 대신 빛이 돈다 (10초가 지나도 못 받으면 임시 모델이라도)
+    if (this.close && this.knight instanceof Knight) { this.waitT += dt; this.knight.root.visible = this.waitT > 10; if (this.waitT <= 10) for (let i = 0; i < 2; i++) { const a = this.t * 5 + i * 3.14; this.fx.spark(h.x + Math.sin(a) * 0.6, 0.3 + ((this.t * 0.9 + i * 0.5) % 1) * 1.5, h.z + Math.cos(a) * 0.6, 1, TONE[w.elem][i], { v: 0.1, up: 0.5, g: 0, s: 0.2, life: 0.5 }); } } else { this.waitT = 0; this.knight.root.visible = true; }
     this.drawMates(dt);
     if (h.dash?.land) { const q = Math.min(1, Math.max(0, 1 - h.dash.t / (h.dash.len || 0.42))); this.knight.root.position.y += Math.sin(q * Math.PI) * 2.8; }
     if (h.dash && !h.dash.land && (this.trail += dt) > 0.03) { this.trail = 0; const q = TONE[w.elem]; this.fx.discAt(h.x, h.z, 1.15, q[0], 0.5, 0.75); this.fx.column(h.x, h.z, 0.5, 2.2, q[1], 0.35); this.fx.spark(h.x, 0.7, h.z, 4, q[2], { v: 1.6, up: 2.6, s: 0.24, life: 0.5, spread: 0.4 }); }
@@ -282,12 +284,12 @@ export class View {
     for (const m of w.mobs) {
       if (m.dead || Math.abs(m.x - this.cx) > this.cam.right + 3 || Math.abs(m.z - this.cz) > 18) continue;
       if (m.role === 'boss') { this.drawBoss(m, w); if (this.level >= 1) blob(m.x, m.z, 2); continue; }
-      const herd = this.herds[`${m.kin}-${m.role}`]; if (!herd) continue;
+      const herd = this.herds[mobName(m.kin, m.role, m.v)] ?? this.putHerd(w, m.kin, m.role, m.v); // 싸우는 중에 불려 나온 종류는 그때 만든다
       // 때리기: 몸을 뒤로 젖혔다가(wind) 앞으로 내지른다(jab)
       const wind = m.st === 'wind' ? 1 - Math.min(1, m.t / 0.4) * 0.8 : 0, q0 = m.st === 'rest' ? (0.55 - m.t) / 0.4 : 1, jab = q0 >= 0 && q0 < 1 ? Math.sin(Math.pow(q0, 0.45) * Math.PI) : 0, sc = m.scale * (m.st === 'fuse' ? 1 + (1 - m.t) * 0.4 : 1), hop = m.role === 'rush' || m.role === 'bomb' ? Math.abs(Math.sin(m.walk * 2.4)) * 0.12 : Math.sin(this.t * 3 + m.id) * 0.03 + 0.03, hk = m.st === 'fuse' ? 0 : Math.min(1, m.flash * 11), sq = (1 + Math.sin(m.walk * 4.8 + m.id) * 0.05) * (1 - hk * 0.24);
       const lunge = m.role === 'shoot' ? jab * -0.2 : jab * 0.5 - wind * 0.2;
       M.compose(P.set(m.x + Math.sin(m.dir) * lunge, hop, m.z + Math.cos(m.dir) * lunge), Q.setFromEuler(E.set(m.st === 'stun' ? 0.2 : jab * (m.role === 'shoot' ? -0.25 : 0.42) - wind * 0.34, m.dir, m.st === 'stun' ? Math.sin(this.t * 12) * 0.12 : 0, 'YXZ')), S.set(sc / Math.sqrt(sq), sc * sq * (1 - wind * 0.1), sc / Math.sqrt(sq)));
-      const tint = m.trait ? C.set(TRAIT_C[m.trait]).lerp(C2.set('#fff'), 0.42).multiplyScalar(1.3) : m.led && m.led > w.time ? C.setRGB(1.35, 1.0, 0.72) : m.v ? C.set(HUES[m.kin][m.v - 1]).lerp(C2.set('#fff'), 0.3).multiplyScalar(1.35) : C.setRGB(1, 1, 1); if (m.stat > 0) tint.lerp(C2.set(TONE[w.elem][1]), 0.35 + Math.sin(this.t * 14 + m.id) * 0.12);
+      const tint = m.trait ? C.set(TRAIT_C[m.trait]).lerp(C2.set('#fff'), 0.42).multiplyScalar(1.3) : m.led && m.led > w.time ? C.setRGB(1.35, 1.0, 0.72) : m.v && !(herd.map && ALT[m.role as 'rush'] === m.v) ? C.set(HUES[m.kin][m.v - 1]).lerp(C2.set('#fff'), 0.3).multiplyScalar(1.35) : C.setRGB(1, 1, 1); if (m.stat > 0) tint.lerp(C2.set(TONE[w.elem][1]), 0.35 + Math.sin(this.t * 14 + m.id) * 0.12);
       herd.add(M, tint, m.walk * 4.4, m.st === 'move' ? 0.75 : 0, Math.min(1, m.flash * 11), this.t * 3.4 + m.id); blob(m.x, m.z, m.r * 1.12);
       if (m.stat > 0 && Math.random() < 0.05 * this.fx.rate) this.fx.spark(m.x, 0.6, m.z, 1, TONE[w.elem][1], { v: 0.6, up: 2, g: 0, s: 0.12 });
       if (m.trait && an < 40) { this.auras.setMatrixAt(an, M.compose(P.set(m.x, 0.04, m.z), Q.setFromAxisAngle(UP, this.t * 1.4), S.setScalar(m.r * 2 + Math.sin(this.t * 4 + m.id) * 0.06))); this.auras.setColorAt(an++, C.set(TRAIT_C[m.trait])); }
@@ -296,7 +298,7 @@ export class View {
     }
     // 쓰러짐: 맞은 쪽으로 밀리며 뒤로 넘어지고, 작아지며 사라진다
     this.corpses = this.corpses.filter((c) => {
-      const p = (c.t += dt) / 0.6, herd = this.herds[`${c.m.kin}-${c.m.role}`]; if (p >= 1 || !herd) return false;
+      const p = (c.t += dt) / 0.6, herd = this.herds[mobName(c.m.kin, c.m.role as 'rush', c.m.v)]; if (p >= 1 || !herd) return false;
       c.x += c.m.kx * dt * 0.7; c.z += c.m.kz * dt * 0.7; const f = Math.exp(-dt * 6); c.m.kx *= f; c.m.kz *= f;
       const tip = 1 - Math.pow(1 - Math.min(1, p / 0.55), 2), out = Math.max(0, (p - 0.62) / 0.38), s = c.m.scale * (1 - out);
       M.compose(P.set(c.x, Math.sin(Math.min(1, p / 0.5) * Math.PI) * 0.35 + tip * 0.12, c.z), Q.setFromEuler(E.set(-tip * 1.45, c.m.dir + c.spin * tip, 0, 'YXZ')), S.set(s, s, s)); herd.add(M, C.setRGB(0.8, 0.76, 0.8), 0, 0, Math.max(0, 0.8 - p * 5)); blob(c.x, c.z, c.m.r * (1 - out)); return true;

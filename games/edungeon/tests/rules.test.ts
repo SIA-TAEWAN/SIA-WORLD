@@ -8,7 +8,7 @@ import { JOURNEY, MIX_N, MYTH, MYTHIC, SEASON, TIDES, WORDS, journeyReward, seas
 import { hasArt } from '../src/ui/gearart.ts';
 import { genFloor, goalOf } from '../../../supabase/functions/_shared/edungeon/floor.ts';
 import { Rng } from '../../../supabase/functions/_shared/edungeon/rng.ts';
-import { boxOf, canWear, cleanState, journeyNow, mixOf, mythOf, dayOf, enhanceCost, fits, floorOf, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState } from '../../../supabase/functions/_shared/edungeon/rules.ts';
+import { canWear, cleanState, journeyNow, mixOf, mythOf, dayOf, enhanceCost, fits, floorOf, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState } from '../../../supabase/functions/_shared/edungeon/rules.ts';
 
 const T0 = 1_800_000_000_000;
 function game(seed = 1) {
@@ -92,25 +92,23 @@ describe('신화', () => {
 describe('시즌', () => {
   const S0 = SEASON.at + 1000, at = (now: number, seed = 1) => { const g = game(seed); g.now = now; g.st = newState(now, seed); return g; };
   it('여덟 주마다 새벽 5시에 바뀌고, 시즌의 힘은 차례로 돈다', () => {
-    expect([seasonOf(0), seasonOf(SEASON.at), seasonOf(seasonEnd(1) - 1), seasonOf(seasonEnd(1))]).toEqual([1, 1, 1, 2]); expect(new Date(SEASON.at + 9 * 3_600_000).toISOString()).toBe('2026-12-28T05:00:00.000Z'); expect(new Date(SEASON.at + 9 * 3_600_000).getUTCDay()).toBe(1); expect([tideOf(0), tideOf(1), tideOf(4), tideOf(5)]).toEqual([-1, 0, 3, 0]); expect(TIDES).toHaveLength(4);
+    expect([seasonOf(0), seasonOf(SEASON.at), seasonOf(seasonEnd(1) - 1), seasonOf(seasonEnd(1))]).toEqual([1, 1, 1, 2]); expect(new Date(SEASON.at + 9 * 3_600_000).toISOString()).toBe('2026-12-28T05:00:00.000Z'); expect(new Date(SEASON.at + 9 * 3_600_000).getUTCDay()).toBe(1); expect([tideOf(0), tideOf(1), tideOf(4), tideOf(5)]).toEqual([0, 0, 3, 0]); expect(TIDES).toHaveLength(4);
   });
-  it('시즌 캐릭터는 창고를 따로 쓰고, 여정 보상은 한 번씩만 받는다', () => {
-    const g = at(S0), hoard = rollItem(g.st, new Rng(1), 50); g.act('knight', 'fire'); g.st.stash.push(hoard); expect(why(() => g.act('journey', 0))).toBe('no season');
-    g.act('slot', 1); g.act('knight', 'water', 'f', true); expect([g.st.sea, statsOf(g.st).tide]).toEqual([1, 0]); expect(boxOf(g.st)).toEqual([]); expect(why(() => g.act('stash', hoard.id, false))).toBe('no item');
-    const it = rollItem(g.st, new Rng(2), 9); g.st.bag.push(it); g.act('stash', it.id, true); expect([g.st.sstash.length, g.st.stash.length]).toEqual([1, 1]);
-    expect(why(() => g.act('journey', 0))).toBe('not yet'); g.st.lv = 20; const was = g.st.gold; g.act('journey', 0); expect(g.st.gold).toBe(was + journeyReward(0).gold); expect(why(() => g.act('journey', 0))).toBe('claimed');
-    g.act('slot', 0); expect([g.st.sea, statsOf(g.st).tide, g.st.season.got[0]]).toEqual([0, -1, 1]); expect(journeyNow(g.st, 0)).toBe(0); g.act('slot', 2); g.act('knight', 'wind', 'm', true); g.st.lv = 20; expect(why(() => g.act('journey', 0))).toBe('claimed');
+  it('모든 캐릭터가 시즌의 힘을 받고, 여정 보상은 한 번씩만 받는다', () => {
+    const g = at(S0); g.act('knight', 'fire'); expect(statsOf(g.st).tide).toBe(0); expect(why(() => g.act('journey', 0))).toBe('not yet');
+    g.st.lv = 20; const was = g.st.gold; g.act('journey', 0); expect(g.st.gold).toBe(was + journeyReward(0).gold); expect(why(() => g.act('journey', 0))).toBe('claimed');
+    g.act('slot', 1); g.act('knight', 'wind', 'm'); expect([statsOf(g.st).tide, journeyNow(g.st, 0)]).toEqual([0, 1]); g.st.lv = 20; expect(why(() => g.act('journey', 0))).toBe('claimed');
   });
-  it('이미 만든 캐릭터는 시즌 캐릭터로 바꿀 수 없다', () => { const g = at(S0); g.act('knight', 'fire'); g.act('knight', 'fire', 'f', true); expect(g.st.sea).toBe(0); });
-  it('시즌 기록은 시즌 캐릭터의 심연만 센다', () => {
-    const g = at(S0); g.act('knight', 'fire'); g.st.cleared[0][0] = 5; g.act('start', 'abyss', 1); g.win(); expect([g.st.abyss.best, g.st.season.best]).toEqual([1, 0]); g.act('slot', 1); g.act('knight', 'fire', 'm', true); g.st.cleared[0][0] = 5; g.act('start', 'abyss', 1); g.win(); expect([g.st.season.best, g.st.season.ms, g.st.last!.season]).toEqual([1, 120_000, true]); g.act('start', 'abyss', 1); g.win(90_000); expect(g.st.season.ms).toBe(90_000);
+  it('시즌 기록은 그 시즌에 깬 심연을 센다', () => {
+    const g = at(S0); g.act('knight', 'fire'); g.st.cleared[0][0] = 5; g.st.abyss = { best: 9, ms: 5000 }; g.act('start', 'abyss', 1); g.win(); expect([g.st.abyss.best, g.st.season.best, g.st.season.ms, g.st.last!.season, g.st.last!.record]).toEqual([9, 1, 120_000, true, false]); g.act('start', 'abyss', 1); g.win(90_000); expect(g.st.season.ms).toBe(90_000);
   });
-  it('시즌이 끝나면 보통 캐릭터가 되고, 창고의 것은 넘쳐도 잃지 않는다', () => {
-    const g = at(S0), r = new Rng(5); g.act('knight', 'fire', 'm', true); g.st.lv = 33; for (let i = 0; i < 25; i++) { g.st.stash.push(rollItem(g.st, r, 5)); g.st.sstash.push(rollItem(g.st, r, 5)); } g.st.season.got[1] = 1; g.st.season.best = 9; g.act('slot', 1); g.act('knight', 'wind', 'm', true); g.now = seasonEnd(1) + 1; g.act('ping');
-    expect([g.st.sea, g.st.alts[0]!.sea, g.st.alts[0]!.lv, g.st.stash.length, g.st.sstash.length]).toEqual([0, 0, 33, 50, 0]); expect(g.st.season).toEqual({ n: 2, best: 0, ms: 0, got: JOURNEY.map(() => 0) });
+  it('시즌이 바뀌어도 초기화하지 않는다: 시즌 기록만 새로 잰다', () => {
+    const g = at(S0), r = new Rng(5); g.act('knight', 'fire'); g.st.lv = 33; g.st.gold = 777; g.st.shard = 9; g.st.abyss = { best: 9, ms: 5000 }; for (let i = 0; i < 3; i++) { g.st.stash.push(rollItem(g.st, r, 5)); g.st.bag.push(rollItem(g.st, r, 5)); } g.st.season = { n: 1, best: 9, ms: 5000, got: JOURNEY.map((_, i) => (i < 2 ? 1 : 0)) }; g.act('slot', 1); g.act('knight', 'wind'); g.act('slot', 0);
+    const keep = (): string => { const { season: _s, shop: _h, bounty: _b, nid: _n, ...x } = g.st; return JSON.stringify(x); }, was = keep(), got = [...g.st.season.got]; g.now = seasonEnd(1) + 1; g.act('ping');
+    expect(keep()).toBe(was); expect(g.st.season).toEqual({ n: 2, best: 0, ms: 0, got }); expect(statsOf(g.st).tide).toBe(1);
   });
   it('예전 저장도 읽고, 여정을 모두 받으면 신화 하나를 만들 만큼 모인다', () => {
-    const g = at(S0), old = JSON.parse(JSON.stringify(g.st)); for (const k of ['shard', 'sea', 'season', 'sstash']) delete old[k]; const c = cleanState(old, S0); expect([c.shard, c.sea, c.season.n, c.sstash]).toEqual([0, 0, 1, []]); expect(JOURNEY.reduce((a, j) => a + j.shard, 0)).toBe(MYTHIC.need);
+    const g = at(S0), old = JSON.parse(JSON.stringify(g.st)); for (const k of ['shard', 'season']) delete old[k]; const c = cleanState(old, S0); expect([c.shard, c.season.n]).toEqual([0, 1]); expect(JOURNEY.reduce((a, j) => a + j.shard, 0)).toBe(MYTHIC.need);
   });
 });
 

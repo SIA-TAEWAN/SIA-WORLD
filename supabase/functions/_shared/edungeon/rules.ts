@@ -49,9 +49,7 @@ export interface EdState {
   /** 펫마다 별(0 = 없다) · 조각 · 희귀한 색을 얻었나. 캐릭터끼리 함께 쓴다 */ pets: { s: number[]; n: number[]; c: number[] };
   /** 데리고 다니는 펫 (−1 = 없음) · 희귀한 색으로 */ pet: number; petc: 0 | 1;
   /** 신화 조각 */ shard: number;
-  /** 시즌 캐릭터면 그 시즌의 번호. 시즌이 끝나면 0 (보통 캐릭터) */ sea: number;
-  /** 이번 시즌: 시즌 캐릭터의 가장 깊은 심연 · 받은 여정. 캐릭터끼리 함께 쓴다 */ season: { n: number; best: number; ms: number; got: number[] };
-  /** 시즌 캐릭터끼리 쓰는 창고. 시즌이 끝나면 공용 창고로 옮긴다 */ sstash: Item[];
+  /** 이번 시즌의 가장 깊은 심연 (시즌이 바뀌면 이 기록만 새로 잰다) · 받은 여정. 캐릭터끼리 함께 쓴다 */ season: { n: number; best: number; ms: number; got: number[] };
   bag: Item[]; /** 캐릭터끼리 함께 쓴다 */ stash: Item[]; eq: Record<string, Item>; gems: Record<string, number>;
   /** 기사마다 스킬 트리에 찍은 점수 (tree.ts 노드 차례) */
   tree: Record<Elem, number[]>;
@@ -71,16 +69,16 @@ export interface EdState {
 }
 
 /** 쉬는 캐릭터: 함께 쓰는 것(창고 · 펫 · 장비 번호 · 칸)을 뺀 나머지 */
-export type Char = Omit<EdState, 'stash' | 'sstash' | 'season' | 'pets' | 'nid' | 'slot' | 'alts'>;
+export type Char = Omit<EdState, 'stash' | 'season' | 'pets' | 'nid' | 'slot' | 'alts'>;
 
 const zeros = () => REGIONS.map(() => 0);
-const newSeason = (n: number): EdState['season'] => ({ n, best: 0, ms: 0, got: JOURNEY.map(() => 0) });
+const newSeason = (n: number, got = JOURNEY.map(() => 0)): EdState['season'] => ({ n, best: 0, ms: 0, got });
 const noPets = () => PETS.map(() => 0);
 const perKnight = (n: number) => Object.fromEntries(ELEMS.map((e) => [e, Array<number>(n).fill(0)])) as Record<Elem, number[]>;
 const loads = () => Object.fromEntries(ELEMS.map((e) => [e, [...LOAD0]])) as Record<Elem, number[]>;
 export function newState(now: number, seed: number, nid = 1): EdState {
   const st: EdState = {
-    first: null, v: EDUNGEON_STATE, knight: 'fire', lv: 1, xp: 0, gold: 100, dust: 0, nid, pity: 0, look: {}, slot: 0, alts: Array<null>(K.slots).fill(null), deed: DEEDS.map(() => 0), pets: { s: noPets(), n: noPets(), c: noPets() }, pet: -1, petc: 0, shard: 0, sea: 0, season: newSeason(seasonOf(now)), sstash: [], bag: [], stash: [], eq: {}, gems: {},
+    first: null, v: EDUNGEON_STATE, knight: 'fire', lv: 1, xp: 0, gold: 100, dust: 0, nid, pity: 0, look: {}, slot: 0, alts: Array<null>(K.slots).fill(null), deed: DEEDS.map(() => 0), pets: { s: noPets(), n: noPets(), c: noPets() }, pet: -1, petc: 0, shard: 0, season: newSeason(seasonOf(now)), bag: [], stash: [], eq: {}, gems: {},
     tree: perKnight(NODES), load: loads(), codex: [], roll: null, stat: perKnight(STATS.length),
     cleared: DIFFS.map(zeros), abyss: { best: 0, ms: 0 }, shop: { day: 0, items: [] }, bounty: { day: 0, ids: [], n: [], got: [] },
     run: null, last: null, tot: { kills: 0, elites: 0, bosses: 0, floors: 0 },
@@ -90,7 +88,7 @@ export function newState(now: number, seed: number, nid = 1): EdState {
   daily(st, now, new Rng(seed));
   return st;
 }
-function toChar(st: EdState): Char { const { stash: _s, sstash: _t, season: _e, pets: _p, nid: _n, slot: _o, alts: _a, ...c } = st; return c; }
+function toChar(st: EdState): Char { const { stash: _s, season: _e, pets: _p, nid: _n, slot: _o, alts: _a, ...c } = st; return c; }
 /** 저장된 상태를 지금 모양으로 (빠진 칸은 새 상태의 값으로) */
 export function cleanState(raw: unknown, now: number, inner = false): EdState {
   const base = newState(now, 1);
@@ -100,13 +98,13 @@ export function cleanState(raw: unknown, now: number, inner = false): EdState {
   // 트리 · 능력치가 생기기 전이거나 노드 수가 달라졌으면 점수를 모두 돌려준다
   for (const [k, n] of [['tree', NODES], ['stat', STATS.length]] as const) { out[k] = perKnight(n); for (const e of ELEMS) if (s[k]?.[e]?.length === n) out[k][e] = s[k]![e]; }
   // 직업 무기가 생기기 전의 무기는 지금 직업의 첫째 무기로
-  for (const it of [...out.bag, ...out.stash, ...out.sstash, ...Object.values(out.eq)]) if (it.s === 'weapon') it.b ??= armOf(out.knight);
+  for (const it of [...out.bag, ...out.stash, ...Object.values(out.eq)]) if (it.s === 'weapon') it.b ??= armOf(out.knight);
   if (out.eq.weapon && !canWear(out, out.eq.weapon)) out.eq.weapon.b = armOf(out.knight);
   out.load = loads(); for (const e of ELEMS) { const l = s.load?.[e]; if (Array.isArray(l) && l.length === 3) l.push([1, 2, 3, 4, 5, 6].find((i) => !l.includes(i))!); /* 칸이 셋이던 때 */ if (Array.isArray(l) && l.length === LOAD && new Set(l).size === LOAD && l.every((i) => i > 0 && !!KNIGHTS[e].skills[i])) out.load[e] = l; }
   { const q = (l: unknown, hi: number) => PETS.map((_, i) => Math.max(0, Math.min(hi, Math.floor(Number((l as number[] | undefined)?.[i]) || 0)))); out.pets = { s: q(s.pets?.s, PET.stars), n: q(s.pets?.n, 1e6), c: q(s.pets?.c, 1) }; }
   if (!Number.isInteger(out.pet) || !PETS[out.pet] || (!inner && !out.pets.s[out.pet])) out.pet = -1;
   if (out.pet < 0 || (!inner && !out.pets.c[out.pet])) out.petc = 0;
-  { const q = s.season, n = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0)); out.season = { n: n(q?.n) || base.season.n, best: n(q?.best), ms: n(q?.ms), got: JOURNEY.map((_, i) => (q?.got?.[i] ? 1 : 0)) }; out.shard = n(s.shard); out.sea = n(s.sea); if (!Array.isArray(out.sstash)) out.sstash = []; }
+  { const q = s.season, n = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0)); out.season = { n: n(q?.n) || base.season.n, best: n(q?.best), ms: n(q?.ms), got: JOURNEY.map((_, i) => (q?.got?.[i] ? 1 : 0)) }; out.shard = n(s.shard); }
   if (out.run) out.run.box ??= {};
   delete (out as { sk?: unknown }).sk;
   out.deed = DEEDS.map((_, i) => s.deed?.[i] ?? 0);
@@ -123,17 +121,11 @@ export function cleanState(raw: unknown, now: number, inner = false): EdState {
 // ── 날짜 ── 하루는 한국 시간 새벽 5시에 바뀐다
 export const dayOf = (now: number): number => Math.floor((now + 4 * 3_600_000) / 86_400_000);
 export const nextDayAt = (now: number): number => (dayOf(now) + 1) * 86_400_000 - 4 * 3_600_000;
-/** 시즌이 바뀌었으면: 시즌 캐릭터는 보통 캐릭터가 되고, 시즌 창고는 공용 창고로 (넘쳐도 잃지 않는다) */
-function turn(st: EdState, now: number): void {
-  const n = seasonOf(now);
-  if (st.season.n !== n) { st.season = newSeason(n); st.stash.push(...st.sstash); st.sstash = []; }
-  for (const c of [st, ...st.alts]) if (c && c.sea && c.sea !== n) c.sea = 0;
-}
-/** 지금 캐릭터가 쓰는 창고 (시즌 캐릭터끼리는 따로) */
-export const boxOf = (st: EdState): Item[] => (st.sea ? st.sstash : st.stash);
-/** 시즌 여정에서 지금까지 이룬 수 */
+/** 시즌이 바뀌었으면 시즌 기록만 새로 잰다. 캐릭터 · 장비 · 창고 · 받은 여정은 그대로 */
+function turn(st: EdState, now: number): void { const n = seasonOf(now); if (st.season.n !== n) st.season = newSeason(n, st.season.got); }
+/** 여정에서 지금까지 이룬 수 */
 export function journeyNow(st: EdState, i: number): number {
-  if (!st.sea) return 0; const j = JOURNEY[i], c = (d: number) => st.cleared[d].filter((n) => n >= K.floors).length;
+  const j = JOURNEY[i], c = (d: number) => st.cleared[d].filter((n) => n >= K.floors).length;
   return { level: st.lv, elite: st.tot.elites, boss: st.tot.bosses, depth: st.abyss.best, clear0: c(0), clear1: c(1), clear2: c(2) }[j.id];
 }
 function daily(st: EdState, now: number, r: Rng): void {
@@ -206,7 +198,7 @@ export function rollItem(st: EdState, r: Rng, lv: number, o: { min?: number; fin
   if (o.set || (g === 3 && !o.slot && r.chance(SET_PCT))) { const from = o.sets ?? [0, 1, 2, 3, 6]; k = from[r.int(from.length)]; const in_ = Object.keys(SETS[k].piece) as SlotId[]; s = in_[r.int(in_.length)]; }
   // 무기는 지금 직업 것. 키우는 캐릭터가 여럿이면 가끔 다른 캐릭터의 것도 (창고로 건네준다)
   let who = st.knight;
-  if (s === 'weapon' && !o.slot) { const l = st.alts.filter((c) => c && c.knight !== st.knight && !!c.sea === !!st.sea); if (l.length && r.chance(15)) who = l[r.int(l.length)]!.knight; }
+  if (s === 'weapon' && !o.slot) { const l = st.alts.filter((c) => c && c.knight !== st.knight); if (l.length && r.chance(15)) who = l[r.int(l.length)]!.knight; }
   const b = k >= 0 ? setKind(k, s, who) : s === 'weapon' ? armOf(who, r.int(2)) : FAM_SLOTS.includes(s) && r.chance(40) ? KINDS[s].findIndex((x) => x.fam === MASTERY[st.knight].fam) : r.int(KINDS[s].length);
   const pool = [...OPT_IDS], opts: [OptId, number][] = [];
   // 전설은 넷 가운데 하나가 칸마다 정해진 고유 효과라 숫자 옵션은 셋
@@ -267,7 +259,7 @@ export function statsOf(st: EdState, eq: Record<string, Item> = st.eq): Stats {
   const s = {
     atk: atk * kn.atk * (1 + b.atk / 100) * (1 + p.atk / 100), hp: Math.round(hp * kn.hp * (1 + b.hp / 100) * (1 + p.hp / 100)),
     crit: Math.min(75, 5 + b.crit), cdmg: 50 + b.cdmg, speed: kn.speed * (1 + Math.min(35, b.speed) / 100), aspd: kn.aspd * A.spd * (1 + Math.min(60, b.aspd) / 100),
-    status: b.status, cdr: Math.min(45, b.cdr), skill: b.skill, mana: b.mana, gold: b.gold, dr: Math.min(60, b.dr), area: Math.min(60, b.area), uniq, myth, tide: tideOf(st.sea), sets, arm, key, mast,
+    status: b.status, cdr: Math.min(45, b.cdr), skill: b.skill, mana: b.mana, gold: b.gold, dr: Math.min(60, b.dr), area: Math.min(60, b.area), uniq, myth, tide: tideOf(st.season.n), sets, arm, key, mast,
   };
   const dps = s.atk * (1 + (s.crit / 100) * (s.cdmg / 100)) * s.aspd * A.m * (1 + s.skill / 200 + s.cdr / 150 + s.area / 300 + s.mana / 600 + s.status / 800);
   return { ...s, power: Math.round((dps * 6 + (s.hp / (1 - s.dr / 100)) * 0.5) * (1 + 0.1 * Object.keys(uniq).length + 0.2 * Object.keys(myth).length + 0.08 * fx)) };
@@ -511,7 +503,7 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
       const k = elem(args[0]); if (st.first && k !== st.knight) deny('locked');
       if (args[1] === 'm' || args[1] === 'f') st.look[k] = args[1];
       if (!st.first) { // 첫 무기와 오늘의 상점을 그 직업에 맞춘다
-        st.first = st.knight = k; if (args[2] === true) st.sea = st.season.n; if (st.eq.weapon) st.eq.weapon.b = armOf(k);
+        st.first = st.knight = k; if (st.eq.weapon) st.eq.weapon.b = armOf(k);
         st.shop.day = 0; daily(st, cx.now, r);
       }
       break;
@@ -527,7 +519,7 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
       break;
     }
     case 'stash': { // 창고로(true) · 가방으로(false)
-      const [a, b, cap, full] = args[1] ? [st.bag, boxOf(st), K.stash, 'stash full'] as const : [boxOf(st), st.bag, K.bag, 'bag full'] as const;
+      const [a, b, cap, full] = args[1] ? [st.bag, st.stash, K.stash, 'stash full'] as const : [st.stash, st.bag, K.bag, 'bag full'] as const;
       const i = a.findIndex((x) => x.id === args[0]);
       if (i < 0) deny('no item');
       if (b.length >= cap) deny(full);
@@ -575,7 +567,7 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
     }
     case 'journey': {
       const i = int(args[0], 0, JOURNEY.length - 1);
-      if (!st.sea) deny('no season'); if (st.season.got[i]) deny('claimed'); if (journeyNow(st, i) < JOURNEY[i].goal) deny('not yet');
+      if (st.season.got[i]) deny('claimed'); if (journeyNow(st, i) < JOURNEY[i].goal) deny('not yet');
       const w = journeyReward(i), gem = CORE[r.int(4)] + w.gem; st.season.got[i] = 1;
       st.gold += w.gold; st.dust += w.dust; st.shard += w.shard; st.gems[gem] = (st.gems[gem] ?? 0) + 1; res.out = { ...w, gem };
       break;
@@ -596,9 +588,9 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
 
 /** 칸 i 의 캐릭터로 (비었으면 새로 만들 준비). 창고 · 펫 · 장비 번호 · 칸은 그대로 */
 function enter(st: EdState, i: number, cx: Ctx, r: Rng): void {
-  const { stash, sstash, season, pets, alts, nid } = st, next = alts[i], c = next ?? newState(cx.now, cx.rnd(), nid), top = next ? nid : (c as EdState).nid; alts[i] = null;
+  const { stash, season, pets, alts, nid } = st, next = alts[i], c = next ?? newState(cx.now, cx.rnd(), nid), top = next ? nid : (c as EdState).nid; alts[i] = null;
   for (const k of Object.keys(st)) delete (st as unknown as Record<string, unknown>)[k];
-  Object.assign(st, c, { stash, sstash, season, pets, alts, slot: i, nid: top }); daily(st, cx.now, r);
+  Object.assign(st, c, { stash, season, pets, alts, slot: i, nid: top }); daily(st, cx.now, r);
 }
 /**
  * join: 남의 판에 들어간다. args[0] = 그 판의 { region, floor, diff, seed } — 기기가 아니라 서버(Edge Function)가 그 판에서 읽어 넣는다.
@@ -707,7 +699,7 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
   const picked = [...picks.map((i) => run.drops[i]), ...found].sort((a, b) => b.g - a.g);
   for (const it of picked) {
     // 가방이 차면 영웅 이상은 함께 쓰는 창고로, 나머지는 분해. 신화는 넘쳐도 가방에
-    if (st.bag.length < K.bag || it.g > 4) { st.bag.push(it); rw.items.push(it); } else if (it.g >= 3 && boxOf(st).length < K.stash) { boxOf(st).push(it); rw.items.push(it); } else { rw.melted++; rw.dust += meltDust(it); }
+    if (st.bag.length < K.bag || it.g > 4) { st.bag.push(it); rw.items.push(it); } else if (it.g >= 3 && st.stash.length < K.stash) { st.stash.push(it); rw.items.push(it); } else { rw.melted++; rw.dust += meltDust(it); }
   }
   st.dust += rw.dust;
   for (const g of gems) st.gems[g] = (st.gems[g] ?? 0) + 1;
@@ -727,7 +719,7 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
         }
       }
     } else {
-      const q = st.season; if (st.sea === q.n && (run.floor > q.best || (run.floor === q.best && ms < q.ms))) { q.best = run.floor; q.ms = ms; rw.season = true; }
+      const q = st.season; if (run.floor > q.best || (run.floor === q.best && ms < q.ms)) { q.best = run.floor; q.ms = ms; rw.season = true; }
       if (run.floor > st.abyss.best || (run.floor === st.abyss.best && ms < st.abyss.ms)) { st.abyss = { best: run.floor, ms }; rw.record = true; }
     }
   }

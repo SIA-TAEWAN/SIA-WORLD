@@ -1,4 +1,4 @@
--- 엘리멘탈 던전: 시즌 랭킹. 시즌은 8주마다 바뀌고(월요일 새벽 5시, 한국 시간), 시즌 캐릭터로 깬 끝없는 심연의 깊이로 겨룬다.
+-- 엘리멘탈 던전: 시즌 랭킹. 시즌은 8주마다 바뀌고(월요일 새벽 5시, 한국 시간), 그 시즌에 깬 끝없는 심연의 깊이로 겨룬다. 캐릭터 · 장비는 시즌이 바뀌어도 그대로다.
 --
 -- 시즌의 진행 · 보상 · 조합 · 신화는 모두 상태(JSON) 안에 있어 규칙(_shared/edungeon)이 계산한다. 여기에는 랭킹에 쓸 값만 따로 적는다.
 -- _edungeon_season(시각) 은 supabase/functions/_shared/edungeon/season.ts 의 seasonOf 와 같다 (scripts/pg-edungeon.ts 가 본다).
@@ -29,7 +29,7 @@ begin
   depth := least(greatest(coalesce((p_state->'abyss'->>'best')::int, 0), 0), 9999);
   dms := greatest(coalesce((p_state->'abyss'->>'ms')::int, 0), 0);
   better := depth > pr.best_depth or (depth = pr.best_depth and depth > 0 and dms < pr.best_ms);
-  -- 시즌: 시즌 캐릭터의 가장 깊은 심연. 번호는 서버 시각으로 정한 것만 받고, 시즌이 바뀌면 처음부터 다시 센다
+  -- 시즌: 그 시즌에 깬 가장 깊은 심연. 번호는 서버 시각으로 정한 것만 받고, 시즌이 바뀌면 처음부터 다시 센다
   sn := public._edungeon_season(now());
   sd := case when coalesce((p_state->'season'->>'n')::int, 0) = sn then least(greatest(coalesce((p_state->'season'->>'best')::int, 0), 0), 9999) else 0 end;
   sm := greatest(coalesce((p_state->'season'->>'ms')::int, 0), 0);

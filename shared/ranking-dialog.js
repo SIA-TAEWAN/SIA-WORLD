@@ -2220,7 +2220,7 @@ export function openRanking({ meId = null, first = null } = {}) {
   async function showEdungeon(mode = edMode) {
     edMode = mode;
     dim.querySelectorAll('.emodes button').forEach((b) => b.classList.toggle('sel', Number(/** @type {HTMLElement} */ (b).dataset.em) === mode));
-    $('.note').textContent = `${mode ? '이번 시즌, 시즌 캐릭터로 ' : ''}${EDUNGEON_INFO.note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
+    $('.note').textContent = `${mode ? '이번 시즌 · ' : ''}${EDUNGEON_INFO.note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
     $('.me-line').textContent = '불러오는 중…';
     $('table').innerHTML = '';
     try {

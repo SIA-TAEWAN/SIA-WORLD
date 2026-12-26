@@ -3,9 +3,10 @@ import { BOUNTIES, CHESTS, DIFFS, ELEMS, GOBLIN, GRADES, K, KNIGHTS, REGIONS, SH
 import type { Floor } from '../../../../supabase/functions/_shared/edungeon/floor.ts';
 import { RULES } from '../../../../supabase/functions/_shared/edungeon/foes.ts';
 import { KINDS, armOf } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
-import { boxOf, floorsOpen, sexOf, nextNode, statPoints, statsOf, xpNeed, type EdState, type Item, type Reward } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { floorsOpen, sexOf, nextNode, statPoints, statsOf, xpNeed, type EdState, type Item, type Reward } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { PETS } from '../../../../supabase/functions/_shared/edungeon/pets.ts';
 import { STAT_PER_LV } from '../../../../supabase/functions/_shared/edungeon/tree.ts';
+import { warmHeroes } from '../gfx/hero3d';
 import type { NpcId } from '../gfx/models';
 import { TOWN } from '../gfx/stage';
 import { View, type TownSpot } from '../gfx/view';
@@ -20,7 +21,7 @@ import { gearArt } from './gearart';
 import { areaName, fightTip, hideTip, rankOf, sayOf, tickTip, townTip } from './guide';
 import { BOSS_SAY, chat, forget, fresh, hush, talking } from './talk';
 import { invited, together } from './together';
-import { born, journeyReady, seasonCard, bag, best, bounties, deedReady, detail, gate, hatched, settings, shop, skills, smith, stash } from './panels';
+import { born, journeyReady, bag, best, bounties, deedReady, detail, gate, hatched, settings, shop, skills, smith, stash } from './panels';
 
 let view: View, w: World, scene: 'title' | 'pick' | 'town' | 'fight' | 'result' = 'title', paused = false, saving = false, near: NpcId | null = null, last = 0, acc = 0, hudKey = '', callT = 0;
 const inp: Input = { mx: 0, mz: 0, attack: false, skill: 0, potion: false, aim: null }, keys = new Set<string>();
@@ -71,7 +72,7 @@ function roster(): void {
   const at = `${st.slot}.${st.knight}.${sexOf(st)}`; if (scene !== 'pick' || rosterAt !== at) { rosterAt = at; stand(new World({ st, run: null, town: townFloor() })); }
   const all = st.alts.map((c, i) => (i === st.slot ? st : c)) as (EdState | null)[], far = (c: EdState) => { const d = Math.max(0, c.cleared.map((l) => l.some((n) => n > 0)).lastIndexOf(true)), r = Math.max(0, c.cleared[d].map((n) => n > 0).lastIndexOf(true)); return c.cleared[d][r] ? `${d ? DIFFS[d].name + ' ' : ''}${r + 1}지역 ${c.cleared[d][r]}층` : '새 모험'; };
   const p = $('#pick'); p.classList.remove('hidden');
-  p.innerHTML = `<h2>캐릭터 선택</h2><div class="pcard"><div class="slots6">${all.map((c, i) => (c ? `<button type="button" data-s="${i}" aria-pressed="${i === st.slot}" class="${i === st.slot ? 'on' : ''}">${face(c.knight, sexOf(c))}<span><b>${KNIGHTS[c.knight].name}</b><small>Lv ${c.lv}${c.sea ? ` <em class="sea">시즌 ${c.sea}</em>` : ''}</small><small class="dim">${far(c)}</small></span></button>` : `<button type="button" data-s="${i}" class="new" aria-label="새 캐릭터 만들기"><i>＋</i><span>새 캐릭터</span></button>`)).join('')}</div>
+  p.innerHTML = `<h2>캐릭터 선택</h2><div class="pcard"><div class="slots6">${all.map((c, i) => (c ? `<button type="button" data-s="${i}" aria-pressed="${i === st.slot}" class="${i === st.slot ? 'on' : ''}">${face(c.knight, sexOf(c))}<span><b>${KNIGHTS[c.knight].name}</b><small>Lv ${c.lv}</small><small class="dim">${far(c)}</small></span></button>` : `<button type="button" data-s="${i}" class="new" aria-label="새 캐릭터 만들기"><i>＋</i><span>새 캐릭터</span></button>`)).join('')}</div>
     <div class="rinfo"><span class="t">${rankOf(st.lv)}</span><b class="goldc">전투력 ${num(statsOf(st).power)}</b><div class="tabs">${(['m', 'f'] as const).map((s) => `<button type="button" data-sex="${s}" class="${s === sexOf(st) ? 'on' : ''}">${s === 'm' ? '남자' : '여자'}</button>`).join('')}</div></div>
     <div class="row"><button class="btn" type="button" data-del>지우기</button><button class="btn gold big" type="button" data-play>시작</button></div></div>`;
   on(p, '[data-s]', (b) => { const i = Number(b.dataset.s); if (i === G.st.slot) return; void act('slot', i).then((r) => { if (!r) return; if (G.st.first) roster(); else pickKnight(ELEMS.find((e) => !G.st.alts.some((c) => c?.knight === e)) ?? 'fire'); }); });
@@ -80,19 +81,17 @@ function roster(): void {
   on(p, '[data-del]', () => ask('캐릭터 지우기', `<b class="goldc">${KNIGHTS[st.knight].name} Lv ${st.lv}</b><br/>레벨 · 장비 · 골드가 모두 사라지고 되돌릴 수 없어요.<br/>공용 창고는 그대로 남아요.`, '지우기', () => { const i = G.st.slot; void act('drop', i).then((r) => { if (r) { forget(i); toast('캐릭터를 지웠어요'); roster(); } }); }));
 }
 /** 새 캐릭터: 직업과 남녀 고르기. 고르면 한 번 휘둘러 보인다 */
-let pickSea = false;
 function pickKnight(e: Elem, sex: Sex = 'm'): void {
   const k = KNIGHTS[e], best = Math.max(...ELEMS.map((x) => KNIGHTS[x].atk)), bar = (n: string, v: number) => `<span>${n}</span><i><b style="width:${Math.round(v * 100)}%"></b></i>`;
-  if (scene !== 'pick' || w.elem !== e || w.sex !== sex) stand(new World({ st: { ...G.st, knight: e, look: { [e]: sex }, eq: {} }, run: null, town: townFloor() })); rosterAt = '';
+  if (scene !== 'pick' || w.elem !== e || w.sex !== sex) stand(new World({ st: { ...G.st, knight: e, look: { [e]: sex }, eq: {} }, run: null, town: townFloor() })); rosterAt = ''; warmHeroes(e, sex);
   const p = $('#pick'); p.classList.remove('hidden');
   p.innerHTML = `<h2>직업을 고르세요</h2><div class="pcard"><div class="tabs">${(['m', 'f'] as const).map((s) => `<button type="button" data-sex="${s}" aria-pressed="${s === sex}" class="${s === sex ? 'on' : ''}">${s === 'm' ? '남자' : '여자'}</button>`).join('')}</div><div class="kn">${ELEMS.map((x) => `<button type="button" data-k="${x}" aria-pressed="${x === e}" class="${x === e ? 'on' : ''}">${face(x, sex)}<span>${KNIGHTS[x].name}</span></button>`).join('')}</div>
     <div class="pinfo"><div><b class="goldc"><span class="pel">${el(e)}</span>${k.role}</b><div class="pbar">${bar('공격', k.atk / best)}${bar('체력', k.hp / Math.max(...ELEMS.map((x) => KNIGHTS[x].hp)))}${bar('속도', k.aspd / Math.max(...ELEMS.map((x) => KNIGHTS[x].aspd)))}</div></div><div class="psk">${k.skills.slice(1).map((s) => `<span class="${s.ult ? 'u' : ''}"><img alt="" src="${skillImg(s.id)}" />${s.n}</span>`).join('')}</div></div>
     <div class="parm">${[0, 1].map((v) => { const a = KINDS.weapon[armOf(e, v)]; return `<span>${gearArt(a.pic)}${a.n}</span>`; }).join('')}</div>
-    <div class="tabs seas">${[0, 1].map((v) => `<button type="button" data-sea="${v}" aria-pressed="${!!v === pickSea}" class="${!!v === pickSea ? 'on' : ''}">${v ? `시즌 ${G.st.season.n} 캐릭터` : '보통 캐릭터'}</button>`).join('')}</div>${pickSea ? seasonCard() : ''}
     <div class="row">${some() ? '<button class="btn" type="button" data-back>뒤로</button>' : ''}<button class="btn gold big" type="button" data-go>${k.name}로 시작</button></div></div>`; on(p, '[data-back]', roster);
   on(p, '[data-k]', (b) => { sfx('tap'); pickKnight(b.dataset.k as Elem, sex); });
-  on(p, '[data-sex]', (b) => { sfx('tap'); pickKnight(e, b.dataset.sex as Sex); }); on(p, '[data-sea]', (b) => { pickSea = b.dataset.sea === '1'; sfx('tap'); pickKnight(e, sex); });
-  on(p, '[data-go]', () => void act('knight', e, sex, pickSea).then((r) => { if (r) { pickSea = false; forget(G.st.slot); sfx('enter'); town(); } }));
+  on(p, '[data-sex]', (b) => { sfx('tap'); pickKnight(e, b.dataset.sex as Sex); });
+  on(p, '[data-go]', () => void act('knight', e, sex).then((r) => { if (r) { forget(G.st.slot); sfx('enter'); town(); } }));
 }
 function town(x?: number, z?: number, to: 'town' | 'title' = 'town'): void {
   together.leave(); scene = to; paused = false; document.body.className = to; $('#shade').classList.remove('dark'); view.close = false; $('#pick').classList.add('hidden'); $('#fight').classList.add('hidden'); $('#bless').classList.add('hidden'); $('#bossbar').classList.add('hidden'); $('#tip').classList.add('hidden'); $('#town').classList.toggle('hidden', to !== 'town'); $('#title').classList.toggle('hidden', to !== 'title'); $('#shade').className = '';
@@ -173,7 +172,7 @@ function result(r: Reward, won: boolean, left: boolean, ms: number, kills: numbe
   // 함께 보스를 잡았으면 다음 지역까지 이어서 간다
   const pals = together.mates.map((x) => x.info!), late = !won && !left && w.done === 'won', on2 = won || late, onward = on2 && boss && pals.length > 0 && run.region + 1 < REGIONS.length;
   let once = true; const show = () => {
-    const items = r.items.filter((x) => G.st.bag.some((y) => y.id === x.id) || boxOf(G.st).some((y) => y.id === x.id)), next = run.mode === 'abyss' ? run.floor + 1 : run.floor < K.floors ? run.floor + 1 : 0;
+    const items = r.items.filter((x) => G.st.bag.some((y) => y.id === x.id) || G.st.stash.some((y) => y.id === x.id)), next = run.mode === 'abyss' ? run.floor + 1 : run.floor < K.floors ? run.floor + 1 : 0;
     const p = sheet('result', '', `<div class="res"><div class="who ${won ? '' : 'lost'}">${face()}</div><h2>${won ? (run.mode === 'abyss' ? `심연 ${run.floor}층 돌파` : `${run.floor}층 클리어`) : left ? '귀환' : late ? '이미 끝난 층이었어요' : '쓰러졌다'}</h2>
       ${r.record || r.season ? `<p class="c goldc">${r.season ? '시즌 ' : ''}새 기록!</p>` : ''}${won && boss && r.first ? `<p class="t c dim">${REGIONS[run.region].outro}</p>` : ''}
       <div class="nums"><div><b>${mmss(ms)}</b><span class="dim">시간</span></div><div><b>${num(kills)}</b><span class="dim">처치</span></div><div><b>+${num(r.gold)}</b><span class="dim">골드</span></div></div>

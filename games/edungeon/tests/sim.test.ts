@@ -55,7 +55,7 @@ describe('신화와 시즌의 힘', () => {
     const s1 = lab((s) => { s.tide = 1; }); kill(s1, 30); expect(s1.hero.moon).toBe(20);
     const s2 = lab((s) => { s.tide = 2; }); run(s2, 5.2); expect(lost(s2)).toBeGreaterThan(0);
     const s3 = lab((s) => { s.tide = 3; }); s3.mobs.forEach((m) => { m.st = 'move'; }); s3.skills.forEach((k) => { k.open = true; }); s3.hero.mp = 100; s3.step({ ...idle(), skill: 1 }); expect(s3.mobs.filter((m) => m.st === 'stun').length).toBeGreaterThan(2);
-    const no = lab(() => undefined); kill(no, 30); run(no, 6); expect([no.hero.moon, no.zones.length, lost(no)]).toEqual([0, 0, 0]);
+    const no = lab((s) => { s.tide = -1; }); kill(no, 30); run(no, 6); expect([no.hero.moon, no.zones.length, lost(no)]).toEqual([0, 0, 0]);
   });
 });
 it('방패형은 정면에서 맞으면 피해가 절반', () => {

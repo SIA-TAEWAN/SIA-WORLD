@@ -6,15 +6,15 @@ export const SEASON = { at: Date.UTC(2026, 11, 27, 20), weeks: 8 } as const;
 const LEN = SEASON.weeks * 7 * 86_400_000;
 export const seasonOf = (now: number): number => Math.max(1, Math.floor((now - SEASON.at) / LEN) + 1);
 export const seasonEnd = (n: number): number => SEASON.at + n * LEN;
-/** 시즌의 힘: 넷이 차례로 돌아온다. 시즌 캐릭터에게만 */
+/** 시즌의 힘: 넷이 차례로 돌아온다. 모든 캐릭터에게 */
 export const TIDES: { n: string; d: string; c: string }[] = [
   { n: '별똥별의 시즌', d: '적 20마리를 쓰러뜨릴 때마다 별똥별이 쏟아진다', c: '#ffb45e' },
   { n: '붉은 달의 시즌', d: '처치할 때마다 피해 +3%, 스무 번까지 쌓인다', c: '#ff5a6a' },
   { n: '폭풍의 시즌', d: '5초마다 가까운 적 다섯에게 번개가 친다', c: '#8fc4ff' },
   { n: '서리의 시즌', d: '스킬을 쓰면 가까운 적이 얼어붙는다', c: '#9ff0ff' },
 ];
-export const tideOf = (n: number): number => (n > 0 ? (n - 1) % TIDES.length : -1);
-/** 시즌 여정: 시즌 캐릭터로 이룬 것. 보상은 차례대로 커진다. 모두 받으면 조각이 신화 하나만큼 모인다 */
+export const tideOf = (n: number): number => (Math.max(1, n) - 1) % TIDES.length;
+/** 여정: 한 번씩만 받는 큰 목표 (시즌이 바뀌어도 그대로). 보상은 차례대로 커진다. 모두 받으면 조각이 신화 하나만큼 모인다 */
 export type JourneyId = 'level' | 'elite' | 'boss' | 'depth' | 'clear0' | 'clear1' | 'clear2';
 export const JOURNEY: { id: JourneyId; n: string; goal: number; shard: number }[] = [
   { id: 'level', n: '20레벨 달성', goal: 20, shard: 0 }, { id: 'elite', n: '정예 50마리 처치', goal: 50, shard: 0 }, { id: 'clear0', n: '보통 다섯 지역 클리어', goal: 5, shard: 5 },
