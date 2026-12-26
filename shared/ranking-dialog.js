@@ -241,6 +241,14 @@ export const WALL_MODES = [
   { id: 'wins', name: '승수', note: WALL_INFO.note },
   { id: 'rating', name: '⚡ 실력 점수', note: '빠른 대전 점수 순 (1000점에서 시작 · 방에서 한 판 · 재대결 · AI 대전은 빼고 · 같으면 먼저 달성한 사람이 위)' },
 ];
+/**
+ * 탱크 탭 안의 방식: 승수 (지갑 랭킹 — shared/wallet.js RANKINGS.tank) · 실력 점수 (tank_rating_ranking — 빠른 대전만,
+ * 20261225172149_tank_quick.sql). 고르기 줄은 이 탭에만 (.tankmodes)
+ */
+export const TANK_MODES = [
+  { id: 'wins', name: '승수', note: '' },
+  { id: 'rating', name: '⚡ 실력 점수', note: '빠른 대전 점수 순 (1000점에서 시작 · 게임방에서 한 판 · AI 대전은 빼고 · 같으면 먼저 달성한 사람이 위)' },
+];
 const OPENVILLAGE_INFO = { label: '🏘️ 빌리지', note: '발전도 순 (공공 건물 · 장식 · 랜드마크. 같으면 먼저 달성한 사람이 위)' };
 const VILLAGE_INFO = { label: '🏡 마을', note: '번영도 순 (건물 레벨 · 장식물 · 기념물 · 주민 친밀도 · 받은 칭찬. 같으면 먼저 달성한 마을이 위)' };
 export const VILLAGE_TOP = 100;
@@ -1345,11 +1353,11 @@ const CSS = `
 .sia-rank .cmodes button { flex: 1 0 auto; white-space: nowrap; font: inherit; font-size: 14px; color: #2a1a10; cursor: pointer;
   background: #ffffff; border: 2px solid #2a1a10; border-radius: 12px; padding: 3px 8px; }
 .sia-rank .cmodes button.sel { background: #ffd34d; box-shadow: 0 3px 0 #2a1a10; }
-.sia-rank .warmodes, .sia-rank .wallmodes { display: none; gap: 6px; margin-bottom: 6px; }
-.sia-rank .warmodes.on, .sia-rank .wallmodes.on { display: flex; flex-wrap: wrap; }
-.sia-rank .warmodes button, .sia-rank .wallmodes button { flex: 1 0 auto; white-space: nowrap; font: inherit; font-size: 14px; color: #2a1a10; cursor: pointer;
+.sia-rank .warmodes, .sia-rank .wallmodes, .sia-rank .tankmodes { display: none; gap: 6px; margin-bottom: 6px; }
+.sia-rank .warmodes.on, .sia-rank .wallmodes.on, .sia-rank .tankmodes.on { display: flex; flex-wrap: wrap; }
+.sia-rank .warmodes button, .sia-rank .wallmodes button, .sia-rank .tankmodes button { flex: 1 0 auto; white-space: nowrap; font: inherit; font-size: 14px; color: #2a1a10; cursor: pointer;
   background: #ffffff; border: 2px solid #2a1a10; border-radius: 12px; padding: 3px 8px; }
-.sia-rank .warmodes button.sel, .sia-rank .wallmodes button.sel { background: #ffd34d; box-shadow: 0 3px 0 #2a1a10; }
+.sia-rank .warmodes button.sel, .sia-rank .wallmodes button.sel, .sia-rank .tankmodes button.sel { background: #ffd34d; box-shadow: 0 3px 0 #2a1a10; }
 .sia-rank .ymodes, .sia-rank .ymaps { display: none; gap: 6px; margin-bottom: 6px; }
 .sia-rank .ymodes.on, .sia-rank .ymaps.on { display: flex; flex-wrap: wrap; }
 .sia-rank .ymodes button { flex: 1 0 auto; white-space: nowrap; font: inherit; font-size: 14px; color: #2a1a10; cursor: pointer;
@@ -1458,6 +1466,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     <div class="bmodes">${BUBBLE_MODES.map((m) => `<button type="button" data-bm="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="warmodes">${WAR_MODES.map((m) => `<button type="button" data-xm="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="wallmodes">${WALL_MODES.map((m) => `<button type="button" data-wallm="${m.id}">${m.name}</button>`).join('')}</div>
+    <div class="tankmodes">${TANK_MODES.map((m) => `<button type="button" data-tkm="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="ymodes">${YOKAI_MODES.map((m) => `<button type="button" data-ym="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="ymaps">${Array.from({ length: YOKAI_MAPS }, (_, i) => `<button type="button" data-yp="${i + 1}" aria-label="맵 ${i + 1}">${i + 1}</button>`).join('')}</div>
     <div class="dodgemodes">${DODGE_MODES.map((m) => `<button type="button" data-pm="${m.id}">${m.name}</button>`).join('')}</div>
@@ -1504,6 +1513,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     if (xm) void showWar(xm.dataset.xm);
     const wallm = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-wallm]'));
     if (wallm) void showWall(wallm.dataset.wallm);
+    const tkm = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-tkm]'));
+    if (tkm) void showTank(tkm.dataset.tkm);
     const ym = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-ym]'));
     if (ym) void showYokai(ym.dataset.ym);
     const yp = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-yp]'));
@@ -1542,6 +1553,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     $('.warmodes').classList.toggle('on', game === 'war');
     // 시아벽바둑 고르기 줄 (승수 · 실력 점수)
     $('.wallmodes').classList.toggle('on', game === 'wall');
+    // 시아탱크 고르기 줄 (승수 · 실력 점수)
+    $('.tankmodes').classList.toggle('on', game === 'tank');
     // 시아요괴행 고르기 줄 (전체 점수 · 맵별 최단 시간). 맵 고르기 줄은 showYokai 가 맵별일 때만 켠다
     $('.ymodes').classList.toggle('on', game === 'yokai');
     $('.ymaps').classList.remove('on');
@@ -1573,6 +1586,7 @@ export function openRanking({ meId = null, first = null } = {}) {
       swipe: () => showSwipe(swipeMode), fruit: () => showSwipe(swipeMode), ace: () => showAce(aceMode), walk: () => showWalk(walkMode), bubble: () => showBubble(bubbleMode),
       dungeon: () => showBubble(bubbleMode), war: () => showWar(warMode), yokai: () => showYokai(yokaiMode), dodge: () => showDodge(dodgeMode), siege: () => showSiege('stage'), siegepvp: () => showSiege('pvp'), openvillage: () => showOpenVillage(), wall: () => showWall(),
       casino: () => showCasino(casinoMode), matgo: () => showCasino(casinoMode), [PLEAGUE_TAB]: () => showPuzzleLeague(),
+      tank: () => showTank(tankMode),
     };
     if (SHOW[game]) return SHOW[game]();
     return showWallet(game);
@@ -1586,8 +1600,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     $('table').innerHTML = '';
     try {
       const rows = withTiers(await getRanking(game), info.base);
-      // 카지노 · 맞고 탭에서 그 사이 주간리그로 바꿨으면 그리지 않는다
-      if (shown !== game || (game in LEAGUE_TABS && casinoMode !== 'chips')) return;
+      // 카지노 · 맞고 탭에서 그 사이 주간리그로, 탱크 탭에서 실력 점수로 바꿨으면 그리지 않는다
+      if (!walletShown(game)) return;
       const mine = meId ? rows.find((r) => r.key === meId) : null;
       $('.me-line').innerHTML = mine
         ? `내 순위 <b>${mine.place}위</b> / ${rows.length}명 · ${tierSvg(mine.tier, 20)} · ${amountText(mine)}`
@@ -1602,7 +1616,45 @@ export function openRanking({ meId = null, first = null } = {}) {
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
     } catch {
-      if (shown === game && !(game in LEAGUE_TABS && casinoMode !== 'chips')) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
+      if (walletShown(game)) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
+    }
+  }
+  /** 지금 그 지갑 랭킹을 보고 있나 (늦게 온 답이 다른 보기 위에 그려지지 않게) */
+  const walletShown = (game) => shown === game && !(game in LEAGUE_TABS && casinoMode !== 'chips') && !(game === 'tank' && tankMode !== 'wins');
+  /** 탱크 탭 안의 방식: 'wins' 승수 (지갑 랭킹) · 'rating' 빠른 대전 실력 점수 (TANK_MODES) */
+  let tankMode = TANK_MODES[0].id;
+  /**
+   * 시아탱크: 승수 순 (지갑 랭킹 그대로) / 빠른 대전 실력 점수 순 상위 100명 + 내 순위.
+   * 실력 점수 줄은 벽바둑 · 대전 것과 같은 모양 (점수 · 등급 이름, 작은 글에 점수 판의 승패 · 달성한 날)
+   */
+  async function showTank(mode = tankMode) {
+    const m = TANK_MODES.find((v) => v.id === mode) ?? TANK_MODES[0];
+    tankMode = m.id;
+    dim.querySelectorAll('.tankmodes button').forEach((b) => b.classList.toggle('sel', /** @type {HTMLElement} */ (b).dataset.tkm === m.id));
+    if (m.id !== 'rating') return showWallet('tank');
+    const still = () => shown === 'tank' && tankMode === m.id;
+    $('.note').textContent = `${m.note} · 상위 ${VOLLEY_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
+    $('.me-line').textContent = '불러오는 중…';
+    $('table').innerHTML = '';
+    try {
+      const { rows, mine, total } = await getRatingRanking('tank_rating_ranking', meId, VOLLEY_TOP);
+      if (!still()) return;
+      const tier = (r) => tierOfPlace(r.place, total);
+      const rec = (r) => `${r.wins}승 ${r.losses}패`;
+      const main = (r) => `${r.rating}점 · ${esc(r.tier)}`;
+      $('.me-line').innerHTML = mine
+        ? `내 순위 <b>${mine.place}위</b> / ${total}명 · ${tierSvg(tier(mine), 20)} · ${main(mine)} · ${rec(mine)}`
+        : '아직 빠른 대전 기록이 없어요';
+      $('table').innerHTML =
+        rows
+          .map(
+            (r) =>
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${main(r)}<small>${rec(r)} · ${esc(dateText(r.at))}</small></td></tr>`,
+          )
+          .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
+    } catch {
+      if (still()) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
   /** 카지노 · 맞고: 보유 칩 · 냥(지갑 랭킹) · 주간리그 (지금 보이는 탭 shown) */

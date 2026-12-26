@@ -13,6 +13,9 @@ import { EMOTE_COOLDOWN_MS, EmoteGate, parseEmote } from '../game/emote';
  *    dmath.ts 로 계산한다 (마지막 자리가 달라질 수 있다). 턴 기록에 보낸 기기(from) · 수리킷 순서(usedAt) · AI 턴(ai)을 싣고,
  *    판 끝에 처음부터의 기록을 tank-finish 로 보낸다. 서든데스는 늘 켠다. 잠긴 열두빛 · 넘치는 아이템은 모든 기기가 같게 고친다
  * 6: 사람 같은 AI (TANK_RULES 2) — 판 계산은 같지만 서버가 규칙 판본 1 의 기록을 받지 않으므로 예전 탭에 새로고침을 권한다
+ *
+ * 올릴 때는 같은 푸시에서 SQL _tank_const('client') 도 새 마이그레이션으로 올린다: 빠른 대전은 이 숫자와 다른 기기의 찾기를
+ * 받지 않는다 ('old rules' → 새로고침 안내). 어긋나면 모든 사람의 찾기가 막힌다 — tests/quick-sql.test.ts 가 견준다
  */
 export const CLIENT_VERSION = 6;
 /** 서든데스를 아는 판본 */
@@ -264,6 +267,24 @@ export class RoomSession {
   onEmote(fn: (from: string, i: number) => void) {
     this.emoteFns.add(fn);
     return () => this.emoteFns.delete(fn);
+  }
+
+  /** 지금 방 채널이 이어져 있는가 (끊긴 것을 알면 false — 다시 이어지면 onReconnect) */
+  online(): boolean {
+    return (this.ch.connected?.() ?? true) && (typeof navigator === 'undefined' || navigator.onLine !== false);
+  }
+
+  /**
+   * 판이 끝난 방을 화면에서는 떠났지만 채널은 잠시 열어 둔다 (ui/online.ts release — 끝을 못 본 상대에게 답하려고): 판 메시지 듣기만 남긴다.
+   * 접속해 있는 것은 그대로 보인다 (돌아온 상대가 물을 기기가 있다고 안다). 다 됐으면 leave 한다
+   */
+  linger() {
+    this.presFns.clear();
+    this.chatFns.clear();
+    this.emoteFns.clear();
+    this.reconnFns.clear();
+    this.onNewerVersion = null;
+    void this.setWatching(false).catch(() => undefined);
   }
 
   async leave() {

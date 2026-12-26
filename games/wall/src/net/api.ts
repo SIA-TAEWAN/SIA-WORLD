@@ -57,7 +57,8 @@ export function recordMissions(record: Record<string, unknown> | null | undefine
   return m && typeof m === 'object' ? normalizeMissions(MISSIONS, (m as Record<string, unknown>)[me]) : null;
 }
 
-const FN_TIMEOUT_MS = 15_000;
+/** 서버 부름 하나를 이만큼까지 기다린다 */
+export const FN_TIMEOUT_MS = 15_000;
 
 /** 이름별로 아직 끝나지 않은 채널 나가기 */
 const leaving = new Map<string, Promise<void>>();
@@ -216,9 +217,13 @@ export function createLocalApi(name: string, keep: MissionKeep = browserKeep()):
     return view;
   }, LOCAL_SHORT);
   // 개발 스크립트 · E2E 용: 메모리 저장소의 줄을 들여다본다 (화면에서 한 일이 '서버'에 어떻게 남았는지 — 찾는 줄이 닫혔는지 같은 것)
+  // __wallAct = 다른 창 · 다른 기기에서 내가 한 일 (화면을 거치지 않고 같은 '서버'에)
+  // __wallLose = 끊긴 연결 흉내: 'request' 요청이 서버에 닿지 않는다 · 'answer' 서버는 했는데 답이 오지 않는다
   if (LOCAL_MODE) {
-    (window as unknown as { __wallRows?: unknown }).__wallRows = () =>
+    const w = window as unknown as { __wallRows?: unknown; __wallAct?: unknown };
+    w.__wallRows = () =>
       [...store.rows.values()].map((r) => ({ id: r.id, host: r.host, guest: r.guest, status: r.status, quick: r.quick_at !== null, touched: r.touched_at, started: r.started_at }));
+    w.__wallAct = (action: string, args: Record<string, unknown> = {}) => act(store, 'local', action, args);
   }
   const bot = params.get('bot') === '1';
   const botQuit = Math.max(0, Number(params.get('botquit') ?? 0) || 0);
@@ -263,9 +268,13 @@ export function createLocalApi(name: string, keep: MissionKeep = browserKeep()):
     },
     async act(action, args = {}) {
       await new Promise((r) => setTimeout(r, lag));
+      const lose = LOCAL_MODE ? (window as unknown as { __wallLose?: 'request' | 'answer' }).__wallLose : undefined;
+      if (lose === 'request') throw new Error('network');
       try {
         if (bot) await botStep(store, botQuit);
-        return JSON.parse(JSON.stringify(await act(store, 'local', action, args))) as Reply;
+        const out = JSON.parse(JSON.stringify(await act(store, 'local', action, args))) as Reply;
+        if (lose === 'answer') throw new Error('network');
+        return out;
       } catch (e) {
         if (e instanceof ActError) throw new ApiError(e.message);
         throw e;

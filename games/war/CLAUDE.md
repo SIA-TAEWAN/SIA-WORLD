@@ -69,7 +69,7 @@ Latest definition of each SQL object (`supabase/migrations/`):
 | `war_state` · `war_pvp_open` · `_war_pvp_open` · `_war_pvp_record` · `war_pvp_report_verified` (a disputed match adds 1 to `pvp_disputes` for both players, or for the one who changed his own claim) | `20261225145711_war_quick.sql` (header = the quick-match contract) |
 | `war_pvp_void` (undo a match that only just opened; a host's void counts in `war_profiles.void_n` · `void_at`), `war_pvp_join` (a quick match can be joined for `quick_join_sec` 30 s only), `war_pvp_status` (how a match ended, for its two players), `_war_pvp_const` (+ `void_sec` · `quick_join_sec` · `proto`) | `20261225145711_war_quick.sql` |
 | Quick match: `war_quick` · `war_quick_open` · `_war_rate`, view `war_rating_ranking`, columns `war_profiles.rating` · `rated_wins` · `rated_losses` · `rating_at` | `20261225145711_war_quick.sql` |
-| Shared queue (탱크 uses it next): table `quick_seeks`, `_quick_const` · `_quick_fits` · `_quick_seek` · `_quick_open` | `20261225145711_war_quick.sql` |
+| Shared queue (시아탱크 uses it too — a change to it changes both games): table `quick_seeks`, `_quick_const` · `_quick_fits` · `_quick_seek` · `_quick_open` | `20261225145711_war_quick.sql` |
 | Shared rating numbers `_rating_const` · `_rating_gain` · `_rating_tier` | `20261225121802_wall_quick.sql` |
 | `war_finish_verified` · `_war_pvp_missions` | `20261208070407_war_missions.sql` |
 | `pvp_disputes` · `_pvp_dispute_add` (service-only; shared with siege · tank · volleyball) | `20261224234417_pvp_disputes.sql` |

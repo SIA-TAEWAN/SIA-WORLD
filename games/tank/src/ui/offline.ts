@@ -536,6 +536,10 @@ export interface ResultActions {
   /** 없으면 버튼 하나만 */
   secondary?: string;
   onSecondary?: () => void;
+  /** 부제 줄 바로 아래에 넣을 것 (빠른 대전: 실력 점수 줄이 들어갈 칸 — 채워지면 부제 줄 자리를 차지한다. style.css .rate-box) */
+  head?: string;
+  /** 맨 아래 안내 글 (없으면 '다음 판에는 포인트 1,000이 새로 지급돼요') */
+  hint?: string;
 }
 
 /** record: AI 전 전적 기록 (반영되는 판일 때만. 무승부 판은 record.draw()) */
@@ -564,6 +568,7 @@ export function showResult(s: MatchSummary, actions?: ResultActions, record: Pro
       <div class="trophy">${s.winner === -1 ? '🤝' : vsAi ? (meWon ? '🏆' : '💥') : '🏆'}</div>
       <h2 style="color:${s.winner === -1 ? 'var(--cream)' : TEAM_COLORS[s.winner]}">${winText}</h2>
       <p class="sub">${vsAi ? (meWon ? '멋진 포격이었어요!' : '아깝다! 바람을 다시 계산해볼까요?') : ''} · ${s.turns}턴</p>
+      ${act.head ?? ''}
       <div class="result-body ${s.awards?.length ? 'two' : ''}">
       <table class="score">
         <thead><tr><th>플레이어</th><th>팀</th><th>탱크</th><th>가한 피해</th></tr></thead>
@@ -584,7 +589,7 @@ export function showResult(s: MatchSummary, actions?: ResultActions, record: Pro
       </div>
       ${record ? `<p class="rec-line" id="rec">${s.winner === -1 ? '무승부는 전적에 기록되지 않아요' : '기록 확인 중…'}</p>` : ''}
       ${nudge ? `<p class="rec-line ok">${nudge}</p>` : ''}
-      <p class="hint">${record ? 'AI 전은 도중에 나가면 패배로 기록돼요 · ' : ''}다음 판에는 포인트 1,000이 새로 지급돼요</p>
+      <p class="hint">${act.hint ?? `${record ? 'AI 전은 도중에 나가면 패배로 기록돼요 · ' : ''}다음 판에는 포인트 1,000이 새로 지급돼요`}</p>
     </div>`,
     'result',
   );

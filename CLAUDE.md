@@ -64,7 +64,7 @@ Server column: `*-finish` = the Edge Function re-plays the device's input log, `
 | `nyang` | 5303 | 시아집사 | `nyang-action` | cat raising |
 | `openvillage` | 5312 | 오픈빌리지 | `openvillage-action` | one shared world for everyone |
 | **가로본능** (`landscape`, landscape-only) | | | | |
-| `tank` | 5173 | 시아탱크 | `tank-finish` | artillery duel, Realtime rooms |
+| `tank` | 5173 | 시아탱크 | `tank-finish` | artillery duel, Realtime rooms · rated quick match |
 | `walk` | 5307 | 시아산책 | `walk-finish` | side-scroll jumper |
 | `bubble` | 5308 | 시아보글 | `bubble-finish` (chunks) | bubble action, 1–2 players |
 | `war` | 5309 | 시아대전 | `war-finish` | strategy action, 1:1 rooms · rated quick match |

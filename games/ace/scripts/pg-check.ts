@@ -14,7 +14,7 @@ import { ACE_RULES, ReplayError, RunReplay, SERVER, type RunInfo, type RunJson }
 import { VERIFY } from '../src/net/api';
 import { botPlay } from '../tests/bot';
 import { missionConst } from '../../../supabase/functions/_shared/missions.ts';
-import { MISSIONS, dailyShip, missionStats } from '../../../supabase/functions/_shared/ace/missions.ts';
+import { MISSIONS, MISSION_MIN_TICKS, dailyShip, missionStats } from '../../../supabase/functions/_shared/ace/missions.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2).filter((a) => a !== '--');
@@ -193,10 +193,13 @@ const einfo = await infoOf(st3.run);
 const idle = new RunReplay(einfo);
 while (idle.canStep && idle.ticks < 60 * 60 * 8) idle.step(NO_INPUT);
 const er = idle.result();
-await backdate(st3.run, er.ticks / 60 + 1);
+await backdate(st3.run, er.ticks / 60 + 31);   // 실제 시간은 넉넉히: 판 코인은 서버 시간 30초(_coin_min_sec)도 넘어야 준다
 const ef = await finish(b, st3.run, 0, '0*' + er.ticks.toString(36), true);
 ok(er.over && ef.ok?.final === true && ef.ok?.best === er.seconds, `끝없는 모드 ${er.seconds}초 기록 ${JSON.stringify(ef.ok ?? ef.error)}`);
 ok(ef.ok?.gotCoin === (er.ticks >= VERIFY.coinMinSec * 60), `끝없는 모드 해피코인 (${er.ticks}스텝)`);
+// 15초가 안 되는 판은 하루 미션에 세지 않는다 (_shared/ace/missions.ts MISSION_MIN_TICKS)
+const gmb = (await db.query(`select stats from public.game_missions where user_id = $1 and game = 'ace'`, [b])).rows[0] as Row;
+ok(gmb?.stats?.runs === (er.ticks >= MISSION_MIN_TICKS ? 1 : 0), `짧은 판은 미션에 안 셈 (${er.ticks}스텝) ${JSON.stringify(gmb?.stats)}`);
 
 // 다시 보낸 조각이 클리어 둘을 묶어 옴 → 그 사이 기체 둘 다 알림
 const c = await signUp('acec');
@@ -230,13 +233,16 @@ ok(typeof ds?.run === 'string' && ds.ship === dailyShip(today) && ds.day === tod
 ok(ds2?.seed === ds?.seed && ds2?.ship === ds?.ship, '그날 모두 같은 씨앗 · 기체');
 const drow = (await db.query('select mode, difficulty, ship, daily from public.ace_runs where id = $1', [ds.run])).rows[0] as Row;
 ok(drow.mode === 'endless' && drow.difficulty === 'normal' && drow.ship === ds.ship && !!drow.daily, `오늘의 판 줄 ${JSON.stringify(drow)}`);
-// 판 하나: 가만히 있다 끝날 때까지
-const dInfo = await infoOf(ds.run);
-const d1 = new RunReplay(dInfo);
+// 판 하나: 봇이 20초 피하고 나서 가만히 있다 끝날 때까지 (가만히만 있으면 15초 전에 끝나 미션에 안 센다)
+const dBot = botPlay(await infoOf(ds.run), { maxTicks: MISSION_MIN_TICKS + 5 * 60, every: 8 });
+const d1 = dBot.live;
+const botTicks = d1.ticks;
 while (d1.canStep && d1.ticks < 60 * 60 * 8) d1.step(NO_INPUT);
 const d1r = d1.result();
+const dLog = [...dBot.chunks, ...(d1.ticks > botTicks ? ['0*' + (d1.ticks - botTicks).toString(36)] : [])].join(',');
+ok(d1.ticks >= MISSION_MIN_TICKS && d1r.over, `오늘의 판을 15초 넘게 하고 끝남 (${d1.ticks}스텝)`);
 await backdate(ds.run, d1r.ticks / 60 + 1);
-const dEnd = await finish(dd, ds.run, 0, '0*' + d1r.ticks.toString(36), true);
+const dEnd = await finish(dd, ds.run, 0, dLog, true);
 ok(dEnd.ok?.daily?.day === today && dEnd.ok?.daily?.best === d1r.score && dEnd.ok?.daily?.place === 1 && dEnd.ok?.daily?.improved === true,
   `오늘의 도전 기록 ${JSON.stringify(dEnd.ok?.daily ?? dEnd.error)}`);
 ok(dEnd.ok?.best === 0 && !(await as(dd, `select * from public.ace_records where user_id = $1`, [dd])).length, '오늘의 판은 모드 기록 · 랭킹에 없음');
@@ -254,7 +260,7 @@ ok(dt2?.best === d1r.score && dt2?.place === 1 && dt2?.total === 1, `ace_daily_t
 const ds3 = (await call(dd, 'select public.ace_daily_start() r')).ok;
 ok(ds3?.best === d1r.score, `다시 시작하면 오늘 최고가 온다 (${ds3?.best})`);
 await backdate(ds3.run, d1r.ticks / 60 + 1);
-const dEnd2 = await finish(dd, ds3.run, 0, '0*' + d1r.ticks.toString(36), true, true);
+const dEnd2 = await finish(dd, ds3.run, 0, dLog, true, true);
 ok(dEnd2.ok?.daily?.improved === false && dEnd2.ok?.daily?.best === d1r.score, `같은 점수 다시 → improved 아님 ${JSON.stringify(dEnd2.ok?.daily ?? dEnd2.error)}`);
 const gm2 = (await db.query(`select stats from public.game_missions where user_id = $1 and game = 'ace'`, [dd])).rows[0] as Row;
 ok(gm2?.stats?.runs === 2 && gm2?.stats?.total === d1r.score * 2 && gm2?.stats?.score === d1r.score, `옛 함수 판도 미션에 (runs 2) ${JSON.stringify(gm2?.stats)}`);

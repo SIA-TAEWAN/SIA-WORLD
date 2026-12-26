@@ -109,10 +109,14 @@ async function play(uid: string, noise: number, ageSec = 3600) {
 const fin = (uid: string, r: { run: string; v: unknown; log: string }, claimed: number) =>
   call(null, 'select public.swipe_finish_verified($1, $2, $3, $4, $5) r', [uid, r.run, JSON.stringify(r.v), claimed, r.log], 'service_role');
 
+/** 오늘 하루 미션으로 받은 해피코인 (미션은 날마다 달라 첫 판에 깨지는 날도 있다 → 판 코인만 볼 때 뺀다) */
+const missionCoins = async (uid: string) =>
+  Number(((await db.query(`select coalesce(sum(coins), 0)::int n from public.game_missions where user_id = $1`, [uid])).rows[0] as Row).n);
+
 const a = await play(u1, 1);
 ok(a.v.score === a.score, '기기 점수 = 다시 돌린 점수');
 const fa = (await fin(u1, a, a.score)).ok!;
-ok(fa.verified === true && fa.best === a.score && fa.newBest === true && fa.rank === 1 && fa.weekRank === 1 && fa.gotCoin === true && fa.siaCoins === 1, `첫 판 기록 ${JSON.stringify(fa)}`);
+ok(fa.verified === true && fa.best === a.score && fa.newBest === true && fa.rank === 1 && fa.weekRank === 1 && fa.gotCoin === true && Number(fa.siaCoins) - await missionCoins(u1) === 1, `첫 판 기록 ${JSON.stringify(fa)}`);
 ok(fa.bestTile === a.v.maxTile, '가장 큰 숫자 기록');
 ok(/already finished/.test((await fin(u1, a, a.score)).error ?? ''), '같은 판 두 번 거절');
 ok(/no run/.test((await fin(u2, a, a.score)).error ?? ''), '남의 판 거절');

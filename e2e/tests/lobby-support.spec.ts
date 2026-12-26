@@ -813,6 +813,67 @@ test('가로로 낮은 화면(게임 화면 크기)에서도 신고 창이 화�
   expect(errors, '잡히지 않은 오류').toEqual([]);
 });
 
+test('창이 떠 있는 동안 누른 키는 뒤의 화면으로 새지 않고, 게임이 막는 키도 글 칸에 써진다', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const f = fakeServer();
+  await openLobby(page, f);
+  // 게임처럼 window 에서 키를 듣고 기본 동작까지 막는다 (Phaser 의 키 잡기와 같은 모양)
+  type Win = { __keys: string[] };
+  await page.evaluate(() => {
+    const w = window as unknown as Win;
+    w.__keys = [];
+    for (const type of ['keydown', 'keyup'] as const) {
+      window.addEventListener(type, (e) => { w.__keys.push(`${type} ${e.code}`); if (e.code !== 'Tab') e.preventDefault(); });
+    }
+  });
+  /** 그동안 뒤로 새어 나온 키 */
+  const leaked = () => page.evaluate(() => (window as unknown as Win).__keys.splice(0));
+  // 창을 열기 전부터 누르고 있던 키: 누른 채로 창이 뜨면 (되풀이로 오는 눌림은 막고) 떼는 것은 지나가게 둔다 — 게임이 그 키를 계속 눌린 것으로 알지 않게
+  await page.keyboard.down('ArrowLeft');
+  expect(await leaked()).toEqual(['keydown ArrowLeft']);
+  await page.locator('#support-btn').click();
+  const dlg = supportDlg(page);
+  const text = dlg.getByLabel('보낼 글');
+  await text.click();
+  await page.keyboard.down('ArrowLeft');
+  expect(await leaked()).toEqual([]);
+  await page.keyboard.up('ArrowLeft');
+  expect(await leaked()).toEqual(['keyup ArrowLeft']);
+  // 글 칸: 띄어쓰기 · 숫자 · W A S D 가 그대로 써지고 방향키는 커서를 옮긴다
+  await page.keyboard.type('was d 1 2');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('3');
+  await expect(text).toHaveValue('was d 1 32');
+  expect(await leaked(), '글을 쓰는 동안 뒤로 새는 키가 없다').toEqual([]);
+  // 창의 단추는 키보드로 눌린다 (Space 는 떼는 순간 눌린다)
+  await dlg.getByRole('button', { name: '🚨 신고' }).focus();
+  await page.keyboard.press('Space');
+  await expect(dlg.locator('.sp-report')).toBeVisible();
+  // 창 안의 글 칸이 듣는 키(닉네임 칸의 Enter)는 그대로 듣는다
+  await dlg.getByLabel('신고할 사람의 닉네임').fill('나쁜이');
+  await page.keyboard.press('Enter');
+  await expect(dlg.locator('.sp-report .sp-who')).toHaveText('나쁜이');
+  // 포커스가 바탕에 있어도 (창의 빈 곳을 눌렀다) 뒤로 보내지 않는다
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowRight');
+  expect(await leaked()).toEqual([]);
+  // 닫으면 키는 다시 뒤의 화면 것이다
+  await page.keyboard.press('Escape');
+  await expect(dlg).toHaveCount(0);
+  await leaked();
+  await page.keyboard.press('KeyB');
+  expect(await leaked()).toEqual(['keydown KeyB', 'keyup KeyB']);
+  // 누른 채로 닫아도 같다: 닫힌 창이 키를 붙잡고 있지 않는다
+  await page.locator('#support-btn').click();
+  await text.click();
+  await page.keyboard.down('KeyZ');
+  await dlg.getByRole('button', { name: '닫기' }).click();
+  await expect(dlg).toHaveCount(0);
+  await page.keyboard.up('KeyZ');
+  expect(await leaked()).toEqual(['keyup KeyZ']);
+});
+
 test('창을 연 채 로비의 사람이 바뀌면 문의 · 차단 목록 창이 닫히고 쓰다 만 글을 잊는다', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 700 });
   const errors: string[] = [];

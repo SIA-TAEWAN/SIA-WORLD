@@ -31,9 +31,10 @@ export class Input {
       const a = document.activeElement as HTMLElement | null;
       return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && !!a.closest('.game-chat');
     };
-    // 화면을 누르면 버튼·입력칸에 남은 포커스를 푼다 (스페이스가 버튼을 누르지 않게)
+    // 화면을 누르면 버튼·입력칸에 남은 포커스를 푼다 (스페이스가 버튼을 누르지 않게).
+    // 게임 채팅과 판 위에 뜬 신고 창([data-sia-modal] — shared/support.js)은 빼고: 쓰던 글 칸을 다시 눌러도 이어서 쓸 수 있게
     const unfocus = (e: PointerEvent) => {
-      if ((e.target as HTMLElement)?.closest?.('.game-chat')) return;
+      if ((e.target as HTMLElement)?.closest?.('.game-chat, [data-sia-modal]')) return;
       const a = document.activeElement as HTMLElement | null;
       if (a && a !== document.body) setTimeout(() => a.blur(), 0);
     };

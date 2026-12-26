@@ -3,6 +3,8 @@ import type { TurnLog } from '../game/replay';
 import type { MapId } from '../data/maps';
 import type { GameMode, WindMode } from '../game/match';
 import { LOCKED_MSG } from '../game/unlock';
+import { RATING_START } from '../game/rating';
+import { normalizeQuick, type QuickAnswer } from './quickSearch';
 
 export interface RoomPlayer {
   id: string;
@@ -35,8 +37,13 @@ export interface Room {
   wind?: WindMode;
   /** 게임 모드 (없으면 일반) */
   mode?: GameMode;
-  /** 마지막으로 방에 사람이 있다는 신호가 온 때 */
+  /** 마지막으로 방에 사람이 있다는 신호가 온 때 (서버 시각 — 기기의 시계와 견주지 않는다: net/comeback.ts) */
   updated_at?: string | number;
+  /**
+   * 빠른 대전 방 (서버가 짝지은 두 사람의 방 — tank_quick_seat 이 만든다). 대기실 목록에 나오지 않고 대기 화면도 없다:
+   * 두 사람이 앉으면 바로 시작하고, 맵 · 모드 · 바람 · 속도 · 팀은 서버가 정하며 아이템은 없다. 이 방의 판에만 실력 점수가 걸린다
+   */
+  quick_code?: string | null;
 }
 
 export interface Member<M> {
@@ -50,6 +57,8 @@ export interface Channel<M> {
   onMessage(cb: (msg: NetMsg) => void): void;
   /** 끊겼던 연결이 다시 이어졌을 때 (처음 join 은 빼고). 다시 이어지는 일이 없는 채널(로컬)은 없어도 된다 */
   onReconnect?(cb: () => void): void;
+  /** 지금 이어져 있는가 (끊겼거나 다시 잇는 중이면 false). 끊기는 일이 없는 채널(로컬)은 없어도 된다 */
+  connected?(): boolean;
   /** 구독하고 내 정보를 올린다 */
   join(meta: M): Promise<void>;
   track(meta: M): Promise<void>;
@@ -95,7 +104,10 @@ export interface Backend {
   /** 게임 모드 (방장만) */
   setMode(id: string, playerId: string, mode: GameMode): Promise<void>;
   startGame(id: string, host: string, seed: number): Promise<Room>;
-  /** 판 정산 (winner: 이긴 팀, 무승부·모름은 null) */
+  /**
+   * 판이 끝났다: 방을 대기 중으로 (winner: 이긴 팀, 무승부·모름은 null).
+   * 빠른 대전 방은 부른 사람만 나간 것으로 적힌다 — 두 기기가 다 부르면 방이 지워진다 (20261226093819_tank_quick_guard.sql)
+   */
   endGame(id: string, gameNo: number, present: string[], winner?: number | null): Promise<void>;
   /** 사용자별 포인트 (없으면 1000) */
   getPoints(userId: string): Promise<number>;
@@ -128,6 +140,69 @@ export interface Backend {
   touchRoom(id: string, playerId: string): Promise<void>;
   /** 2분 넘게 신호가 없는 방 정리 */
   sweepRooms(lobby: string): Promise<void>;
+  /**
+   * 빠른 대전 찾기 한 걸음 (tank_quick — 화면이 2초마다) · how 'stop' 그만 찾기 · 'rest' 쉬기 (화면을 가렸다).
+   * 내가 낀 빠른 대전 판이 이미 시작됐으면 무엇을 물었든 { state: 'play', room }.
+   * 통신 실패 · 알 수 없는 답은 null (다음 걸음에 다시 묻는다), 서버가 일부러 거절한 것(닫힌 게임 등)은 RejectError 로 던진다
+   */
+  quick(ver: number, o?: { how?: 'stop' | 'rest'; drop?: string | null }): Promise<QuickStep | null>;
+  /**
+   * 짝이 된 방에 앉는다 (tank_quick_seat): 첫 사람이면 방이 생긴다. 팀 · 이름은 서버가 정하고 아이템은 없다 → 그 방.
+   * 고른 탱크는 판이 시작될 때 방에 적힌다 (그 전에는 두 자리 모두 'random' 으로 보인다 — 상대의 탱크를 보고 고르지 못하게)
+   */
+  quickSeat(code: string, tank: TankChoice): Promise<Room>;
+  /**
+   * 내가 낀, 지금 하고 있는 빠른 대전 판의 방 (tank_quick_room, 없으면 null) — 새로고침한 기기가 판으로 돌아갈 때.
+   * 신호가 오래 끊긴 방은 서버가 서버 시각으로 걸러 준다. 읽지 못했으면 던진다 ('없다'와 다르다 — net/comeback.ts)
+   */
+  quickRoom(): Promise<Room | null>;
+  /** 방 하나 (없으면 null). 빠른 대전 방은 대기실 목록(listRooms)에 없어서 따로 읽는다 */
+  getRoom(id: string): Promise<Room | null>;
+  /** 내가 낀 온라인 판이 지금 어떻게 됐나 (tank_match_status). 서버의 답을 받지 못했으면 null — 자리를 비웠다 돌아온 기기가 묻는다 (net/online.ts) */
+  matchStatus(roomId: string, gameNo: number): Promise<MatchStatus | null>;
+}
+
+/**
+ * 서버가 아는 온라인 판의 지금:
+ * open = 아무도 결과를 보내지 않았다 · claimed = 다른 사람의 결과만 와 있다 · sent = 내 결과는 이미 보냈다 ·
+ * win · lose = 전적에 들어간 판의 내 승패 · draw = 무승부 · disputed = 기기마다 결과가 달라 기록하지 않았다 · none = 그런 판이 없다 (또는 내가 낀 판이 아니다)
+ */
+export const MATCH_STATUS = ['open', 'claimed', 'sent', 'win', 'lose', 'draw', 'disputed', 'none'] as const;
+export type MatchStatus = (typeof MATCH_STATUS)[number];
+
+/** 빠른 대전 찾기 한 걸음의 답: 찾기 제어기가 아는 답(none · wait · pair), 또는 내가 낀 판이 이미 시작됐다(play) */
+export type QuickStep = QuickAnswer | { state: 'play'; room: Room; mine: number };
+/** 빠른 대전 판의 내 실력 점수: 바뀐 값 · 점수에 들어가지 않은 까닭 ('pair' = 같은 상대와 오늘 판이 많다) */
+export type Rated = { before: number; after: number } | { skip: string };
+
+/** 서버가 준 방 줄 (id 와 자리 목록이 있어야 방으로 친다) */
+export function roomOf(d: unknown): Room | null {
+  const o = (d ?? null) as Partial<Room> | null;
+  return o && typeof o === 'object' && typeof o.id === 'string' && !!o.id && Array.isArray(o.players) ? (o as Room) : null;
+}
+
+/** tank_quick 의 답 다듬기 (모양이 온전하지 않으면 null — 통신 실패처럼 다음에 다시 묻는다) */
+export function quickStepOf(d: unknown): QuickStep | null {
+  const o = (d ?? null) as Record<string, unknown> | null;
+  if (o && typeof o === 'object' && o.state === 'play') {
+    const room = roomOf(o.room);
+    return room ? { state: 'play', room, mine: typeof o.mine === 'number' && Number.isFinite(o.mine) ? o.mine : RATING_START } : null;
+  }
+  return normalizeQuick(d);
+}
+
+/**
+ * tank_match_report_verified 가 준 rated 에서 내 것만: {"by": [[팀 0 전, 후], [팀 1 전, 후]]} 의 내 팀 줄,
+ * 점수에 들어가지 않았으면 {"skip": 까닭}. 아직 기록 전(또는 점수 판이 아님)이면 null
+ */
+export function ratedOf(v: unknown, team: unknown): Rated | null {
+  const o = (v ?? null) as { by?: unknown; skip?: unknown } | null;
+  if (!o || typeof o !== 'object') return null;
+  if (typeof o.skip === 'string') return { skip: o.skip };
+  const mine: unknown = Array.isArray(o.by) && (team === 0 || team === 1) ? o.by[team] : null;
+  return Array.isArray(mine) && typeof mine[0] === 'number' && typeof mine[1] === 'number' && Number.isFinite(mine[0]) && Number.isFinite(mine[1])
+    ? { before: mine[0], after: mine[1] }
+    : null;
 }
 
 export interface TargetRun {
@@ -153,6 +228,10 @@ export interface MatchFinish {
   best?: number;
   /** 하루 미션 (이번 호출로 판이 주어졌을 때만, ui/missions.ts 가 읽는다) */
   missions?: unknown;
+  /** 빠른 대전 판이다 (서버가 짝지어 연 판 — 실력 점수가 걸린다) */
+  quick?: boolean;
+  /** 내 실력 점수 변화 (판이 기록될 때 서버가 정한다. 아직 기록 전이면 null) */
+  rated?: Rated | null;
 }
 
 /** 서버(tank-finish)가 거절한 까닭 (4xx). 다시 보내도 같다 */
@@ -170,6 +249,7 @@ export function friendly(e: unknown): string {
   if (m.includes('room is full')) return '게임방이 가득 찼어요 (최대 4명)';
   if (m.includes('room is playing') || m.includes('already playing')) return '이미 게임이 진행 중인 방이에요';
   if (m.includes('room not found')) return '게임방이 사라졌어요';
+  if (m.includes('no pair')) return '상대와 만나지 못했어요';
   if (m.includes('need 2')) return '2명 이상이어야 시작할 수 있어요';
   if (m.includes('teams')) return '한 팀에 모두 몰려 있으면 시작할 수 없어요';
   if (m.includes('not host')) return '방장만 할 수 있어요';
