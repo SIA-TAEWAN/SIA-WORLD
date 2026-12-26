@@ -49,7 +49,8 @@ Latest definitions (check again before changing — later files win):
 | Thing | Migration |
 | --- | --- |
 | `tank_target_start` · `tank_ai_start` (`_require_open('tank')`) | `189_require_open.sql` |
-| `start_game` · `end_game` (what they do in a quick room: the file header) | `20261226093819_tank_quick_guard.sql` |
+| `start_game` (what it and `end_game` do in a quick room: the file header) | `20261226093819_tank_quick_guard.sql` |
+| `end_game` (only the host's `p_present` counts) · `leave_room` · `touch_room` (removing someone else needs 45 s without their `touch_room`, `tank_room_seen`) · views `tank_points_ranking` · `tank_target_ranking` | `20261227090200_tank_room_league.sql` |
 | `join_room(uuid, jsonb)` · `update_player` (both know quick rooms) · `_tank_match_record` · `tank_match_report_verified` · `_tank_const` (+ `client`) | `20261225172149_tank_quick.sql` (header = the quick-match contract) |
 | Quick match: `tank_quick` · `tank_quick_seat` · `tank_quick_room` · `_tank_quick_live` · `_tank_rate`, view `tank_rating_ranking`, columns `rooms.quick_code` · `quick_seeks.pick` · `tank_matches.quick_at` / `rated` / `rated_at` · `player_points.rating` / `rated_wins` / `rated_losses` / `rating_at` | `20261225172149_tank_quick.sql` |
 | `tank_match_status` (what became of an online match, for its players; read only, any room) | `20261225172149_tank_quick.sql` |
