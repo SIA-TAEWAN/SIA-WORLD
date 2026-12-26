@@ -84,7 +84,8 @@ Deno.serve(async (req) => {
         if (saveErr.message === 'need login') return json({ error: 'need login' }, 401);
         throw new Error(saveErr.message);
       }
-      return json({ state: r.state, now, out: r.out, paid: Number(saved?.paid) || 0 });
+      // 전리품의 씨앗은 알려 주지 않는다 (미리 계산하지 못하게)
+      return json({ state: { ...r.state, luck: { s: 0, at: 0, no: [] } }, now, out: r.out, paid: Number(saved?.paid) || 0 });
     }
     // 같은 사람의 요청이 계속 겹칠 때 (거의 없다)
     return json({ error: 'busy' }, 503);
