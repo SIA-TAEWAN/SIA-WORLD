@@ -80,6 +80,62 @@ describe('RoomSession 방 화면 표시', () => {
   });
 });
 
+describe('RoomSession: 연결 · 판이 끝난 뒤의 채널', () => {
+  function fake(connected?: () => boolean) {
+    const tracked: RoomMeta[] = [];
+    let pres: ((m: Member<RoomMeta>[]) => void) | null = null;
+    let msg: ((m: NetMsg) => void) | null = null;
+    let left = 0;
+    const ch: Channel<RoomMeta> = {
+      onPresence: (cb) => void (pres = cb),
+      onMessage: (cb) => void (msg = cb),
+      join: async (m) => void tracked.push(m),
+      track: async (m) => void tracked.push(m),
+      send: (_m: NetMsg) => undefined,
+      leave: async () => void left++,
+      ...(connected ? { connected } : {}),
+    } as Channel<RoomMeta>;
+    return { tracked, backend: { channel: () => ch } as unknown as Backend, emit: (l: Member<RoomMeta>[]) => pres!(l), recv: (m: NetMsg) => msg!(m), left: () => left };
+  }
+
+  it('online: 채널이 끊긴 것을 알면 false. 끊긴 것을 말해 주지 않는 채널은 이어진 것으로 본다', () => {
+    let up = true;
+    const rs = new RoomSession(fake(() => up).backend, 'r1', { id: 'a', name: '가' });
+    expect(rs.online()).toBe(true);
+    up = false;
+    expect(rs.online()).toBe(false);
+    expect(new RoomSession(fake().backend, 'r1', { id: 'a', name: '가' }).online()).toBe(true);
+  });
+
+  it('linger: 화면을 떠난 뒤에도 판 메시지는 계속 듣는다. 접속 · 채팅 · 감정 표현 · 새 판본 알림과 방 화면을 보는 표시는 그친다', async () => {
+    const f = fake();
+    const rs = new RoomSession(f.backend, 'r1', { id: 'a', name: '가' });
+    const heard: string[] = [];
+    rs.on((m) => heard.push(m.t));
+    rs.onPresence(() => heard.push('presence'));
+    rs.onChat(() => heard.push('chat'));
+    rs.onEmote(() => heard.push('emote'));
+    rs.onNewerVersion = () => heard.push('newer');
+    await rs.join();
+    await rs.setWatching(true);
+    rs.linger();
+    await Promise.resolve();
+    expect(f.tracked.at(-1)?.watch).toBeUndefined();
+    f.emit([{ key: 'b', meta: { name: '나', ver: 99 } }]);
+    f.recv({ t: 'chat', name: '나', text: '안녕', from: 'b' });
+    f.recv({ t: 'emote', from: 'b', i: 0 });
+    f.recv({ t: 'snapreq', from: 'b' });
+    expect(heard).toEqual(['snapreq']);
+    // 접속 목록은 계속 따라간다 · 채널은 떠날 때까지 열려 있다
+    expect(rs.present.has('b')).toBe(true);
+    expect(f.left()).toBe(0);
+    await rs.leave();
+    f.recv({ t: 'snapreq', from: 'b' });
+    expect(heard).toEqual(['snapreq']);
+    expect(f.left()).toBe(1);
+  });
+});
+
 describe('RoomSession: 차단한 사람의 말 · 감정 표현은 받을 때 버린다', () => {
   const ME = '11111111-1111-4111-8111-111111111111';
   const BAD = '22222222-2222-4222-8222-222222222222';

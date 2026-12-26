@@ -4,7 +4,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 /**
  * 로비 🏆 랭킹 창의 벽바둑 탭: 승수(wall_ranking) ↔ ⚡ 실력 점수(wall_rating_ranking — 빠른 대전만) 고르기.
- * 대전 탭의 ⚡ 실력 점수(war_rating_ranking)도 같은 조회 · 같은 줄 모양이라 여기서 같이 본다.
+ * 대전 탭의 ⚡ 실력 점수(war_rating_ranking) · 탱크 탭의 ⚡ 실력 점수(tank_rating_ranking)도 같은 조회 · 같은 줄 모양이라 여기서 같이 본다.
  * 운영 Supabase 에는 닿지 않는다: 로그인 세션을 localStorage 에 넣어 두고, supabase.co 로 가는 요청은 모두 여기서 대답한다.
  * 뷰가 주는 값(순위 · 등급 이름 · 관리자 제외)은 games/wall/scripts/pg-check.ts 가 본다.
  * 화면 그림: SHOT_DIR=<폴더> 를 주면 창을 찍어 둔다.
@@ -34,6 +34,12 @@ const RATING = [
 const WAR_WINS = [
   { user_id: OTHER, nickname: NAME, value: 12, achieved_at: '2026-12-20T03:00:00Z', place: 1, total: 2 },
   { user_id: UID, nickname: '별이', value: 4, achieved_at: '2026-12-21T03:00:00Z', place: 2, total: 2 },
+];
+
+/** 탱크 탭: 승수 (tank_points_ranking) — 실력 점수는 위 RATING 을 같이 쓴다 */
+const TANK_WINS = [
+  { user_id: OTHER, legacy_id: null, nickname: NAME, wins: 20, losses: 5 },
+  { user_id: UID, legacy_id: null, nickname: '별이', wins: 6, losses: 2 },
 ];
 
 interface Fake { reads: string[]; failRating: boolean }
@@ -67,6 +73,14 @@ async function openRanking(page: Page, f: Fake, tab = 'wall') {
     if (table === 'wall_ranking') {
       f.reads.push('wins');
       return json(WINS);
+    }
+    if (table === 'tank_points_ranking') {
+      f.reads.push('tank-wins');
+      return json(TANK_WINS);
+    }
+    if (table === 'tank_rating_ranking') {
+      f.reads.push('tank-rating');
+      return f.failRating ? json({ code: '42501', message: 'boom', details: null, hint: null }, 403) : json(RATING);
     }
     if (table === 'wall_rating_ranking') {
       f.reads.push('rating');
@@ -210,5 +224,75 @@ test('랭킹 창 대전 탭: 실력 점수를 못 읽으면 안내만 나오고 
   await expect(dlg.locator('table tr')).toHaveCount(0);
   await dlg.locator('.warmodes button[data-xm="pvp"]').click();
   await expect(dlg.locator('table tr')).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
+test('랭킹 창 탱크 탭: 승수 ↔ 실력 점수 고르기', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e?.stack ?? e)));
+  const f: Fake = { reads: [], failRating: false };
+  const dlg = await openRanking(page, f, 'tank');
+  const modes = dlg.locator('.tankmodes button');
+  const rows = dlg.locator('table tr');
+
+  // 처음은 승수 (지갑 랭킹 그대로). 실력 점수 뷰는 고르기 전에는 읽지 않는다
+  await expect(modes).toHaveText(['승수', '⚡ 실력 점수']);
+  await expect(modes.nth(0)).toHaveClass(/\bsel\b/);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).locator('.am')).toContainText('20승 5패');
+  await expect(dlg.locator('.note')).toContainText('대전 승수 순');
+  await expect(dlg.locator('.me-line')).toContainText('내 순위 2위 / 2명');
+  expect(f.reads).not.toContain('tank-rating');
+  await expect(dlg.locator('.wallmodes')).toBeHidden();
+  await expect(dlg.locator('.warmodes')).toBeHidden();
+
+  // 실력 점수: 점수 · 등급 이름, 작은 글에 점수 판의 승패 · 달성 날짜 (벽바둑 · 대전 것과 같은 모양)
+  await modes.nth(1).click();
+  await expect(modes.nth(1)).toHaveClass(/\bsel\b/);
+  await expect(modes.nth(0)).not.toHaveClass(/\bsel\b/);
+  await expect(dlg.locator('.note')).toContainText('빠른 대전 점수 순');
+  await expect(dlg.locator('.note')).toContainText('1000점에서 시작');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toHaveClass(/\bme\b/);
+  await expect(rows.nth(0).locator('.am')).toContainText('1216점 · 금');
+  await expect(rows.nth(0).locator('.am small')).toContainText('9승 3패');
+  await expect(rows.nth(0).locator('.am small')).toContainText('2026.12.25');
+  // 닉네임은 글자 그대로 (HTML 로 그려지지 않는다)
+  await expect(rows.nth(1).locator('.nm')).toHaveText(NAME);
+  await expect(rows.nth(1).locator('.am')).toContainText('984점 · 돌');
+  await expect(dlg.locator('.me-line')).toContainText('내 순위 1위 / 2명');
+  await expect(dlg.locator('.me-line')).toContainText('1216점 · 금 · 9승 3패');
+  expect(f.reads.filter((x) => x === 'tank-rating')).toHaveLength(1);
+  await expect(dlg.locator('table b')).toHaveCount(0);
+  await shot(page, 'tank-rating');
+
+  // 다시 승수로. 다른 탭에 가면 고르기 줄이 사라지고, 돌아오면 고른 방식(실력 점수)이 그대로다
+  await modes.nth(0).click();
+  await expect(rows.nth(0).locator('.am')).toContainText('20승 5패');
+  await expect(dlg.locator('.note')).toContainText('대전 승수 순');
+  await modes.nth(1).click();
+  await expect(rows.nth(0).locator('.am')).toContainText('1216점 · 금');
+  await dlg.locator('.tabs button[data-g="wall"]').click();
+  await expect(dlg.locator('.tankmodes')).toBeHidden();
+  await expect(rows.nth(0).locator('.am')).toContainText('7승 2패');
+  await dlg.locator('.tabs button[data-g="tank"]').click();
+  await expect(dlg.locator('.tankmodes')).toBeVisible();
+  await expect(modes.nth(1)).toHaveClass(/\bsel\b/);
+  await expect(rows.nth(0).locator('.am')).toContainText('1216점 · 금');
+  expect(errors).toEqual([]);
+});
+
+test('랭킹 창 탱크 탭: 실력 점수를 못 읽으면 안내만 나오고 승수로 돌아갈 수 있다', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e?.stack ?? e)));
+  const f: Fake = { reads: [], failRating: true };
+  const dlg = await openRanking(page, f, 'tank');
+  await expect(dlg.locator('table tr')).toHaveCount(2);
+  await dlg.locator('.tankmodes button[data-tkm="rating"]').click();
+  await expect(dlg.locator('.me-line')).toHaveText('랭킹을 불러오지 못했어요');
+  await expect(dlg.locator('table tr')).toHaveCount(0);
+  await dlg.locator('.tankmodes button[data-tkm="wins"]').click();
+  await expect(dlg.locator('table tr')).toHaveCount(2);
+  await expect(dlg.locator('.me-line')).toContainText('내 순위 2위 / 2명');
   expect(errors).toEqual([]);
 });

@@ -1,11 +1,29 @@
 import type { Match, MatchSnapshot } from '../game/match';
-import type { NetMsg, Room } from './backend';
+import type { MatchStatus, NetMsg, Room } from './backend';
 import { BACKUP_OVERDUE, type LiveState, type NetHooks, type SceneApi, type TurnRecord } from './protocol';
 import type { RoomSession } from './room';
 
 export const DISCONNECT_GRACE = 30;
 /** 화면을 이만큼 넘게 가리면 자리 비움(away)으로 알리고, 돌아오면 판 상태를 다시 받는다 */
 export const AWAY_AFTER_MS = 2000;
+/** 판 상태를 청할 때 되풀이하는 간격 */
+const ASK_EVERY_MS = 1500;
+/** 돌아온 기기가 다른 기기의 답을 한 번에 기다리는 시간. 그래도 답이 없으면 서버의 답을 본다 */
+const ASK_MS = 4000;
+/** 화면을 보고 있는 다른 기기가 있으면, 서버가 아직 열린 판이라고 해도 이만큼은 그 기기의 답을 기다린다 (그 기기의 판이 앞서 있다) */
+const ASK_ACTIVE_MS = 8000;
+/** 다른 기기도 서버도 답하지 않으면 이만큼 뒤에 그만둔다 (방 채널이 끊겨 있는 동안은 세지 않는다) */
+const GIVE_UP_MS = 30_000;
+/** 같은 때에 돌아온 기기들의 물음을 이만큼 들어 본 뒤에 누가 이어 갈지 정한다 (저마다 ASK_EVERY_MS 마다 묻는다) */
+const GATHER_MS = ASK_EVERY_MS + 200;
+/** 이만큼 안에 물은 기기는 아직 묻고 있는 것으로 본다 */
+const ASKING_MS = ASK_EVERY_MS + 1000;
+/** 상대의 결과만 와 있는 판(claimed)을 이어 가도 되는, 판을 놓친 시간 (trusts) */
+const CLAIM_TRUST_MS = 60_000;
+/** 화면을 보고 있는데 0.5초마다 도는 확인이 이만큼 멈췄으면 기기가 잠들었다 깬 것이다 → 돌아온 것처럼 다시 맞춘다 */
+const FROZEN_MS = 10_000;
+/** 다른 기기는 이미 지나간 턴의 기록을 이만큼은 기다려 본다 (checkMissing) */
+const MISSED_MS = 2000;
 
 export interface HostView {
   me: string;
@@ -66,11 +84,18 @@ function defang<T>(v: T, depth = 0): T {
 
 export interface SnapReply {
   snap: MatchSnapshot;
+  /** 그 턴(snap.turn)의 기록 (이미 둔 턴이면). 그 뒤 턴의 기록은 장면이 보낸 사람을 확인하며 따로 받는다 (load · attach) */
   records: TurnRecord[];
   elapsed: number;
   /** 판 처음부터 snap.turn 앞까지의 턴 기록 (판 끝에 tank-finish 로 보낸다). 예전 기기는 보내지 않는다 */
   log?: TurnRecord[];
 }
+
+/** 판 상태를 청한 결과: 받은 판 상태 · 거절(내 탱크를 AI 가 넘겨받았다) · 답 없음 · lead = 같은 때에 돌아온 기기들 가운데 내가 이어 간다 */
+type Asked = SnapReply | 'denied' | 'timeout' | 'lead';
+
+/** 서버 말로는 이 판을 이어 갈 수 없다 (이미 끝났다 · 내가 낀 판이 아니다). null = 다른 기기도 서버도 끝내 답하지 않았다 */
+export type OverStatus = Exclude<MatchStatus, 'open'> | null;
 
 /**
  * 온라인 대전 한 판의 동기화.
@@ -80,6 +105,14 @@ export interface SnapReply {
  * - 화면을 가린 기기(다른 탭·창 내리기)는 Phaser가 멈추므로 자리 비움(away)으로 알리고 기준 기기에서 빠진다.
  *   자리를 비우거나 끊긴 기기는 순서 맨 뒤로 가고, 돌아오면 판 상태를 다시 받은 뒤에야 움직인다.
  * - sync·snap·takeover·AI 턴 기록은 기준 기기(또는 바뀌는 순간의 다음 후보)가 보낸 것만 받는다.
+ *
+ * 비웠다 돌아온 기기 (rejoin — 화면을 가렸다 · 연결이 끊겼다 · 기기가 잠들었다): 가진 상태로 먼저 움직이지 않는다.
+ *   ① 방의 다른 기기에게 판 상태를 청한다. 기준 기기가 답하고, 보고 있는 기기가 하나도 없으면 가장 앞선 기기가(leads), 판이 이미 끝났으면 끝까지 본 기기가(ended) 답한다.
+ *   ② 아무도 답하지 않으면 서버에 묻는다 (status = tank_match_status). 아직 열려 있는 판일 때만 가진 상태로 이어 가고, 끝난 판이면 결과를 보내지 않고 그만둔다 (whenOver):
+ *      끝난 판을 이어서 끝내면 다른 결과가 되고, 그러면 제대로 끝낸 사람의 판까지 기록되지 않는다 (disputed).
+ * - 방 채널이 끊겨 있는 동안(lost)은 판을 멈추고 남의 탱크를 AI 로 넘기지도 않는다: 끊긴 것은 나인데 내 접속 목록에서는 남이 나간 것으로 보인다.
+ * - 판이 끝난 기기는 끝을 못 본 기기에게 답하려고 판 메시지를 계속 듣는다 (end). 모두 끝까지 봤거나(whenAllDone) 화면이 정한 시간이 지나면 dispose 한다.
+ * - done · snap 의 end · snapreq 의 at 은 예전 기기가 모르면 그냥 지나친다 — 그래서 CLIENT_VERSION 은 그대로다.
  */
 export class OnlineGame implements NetHooks {
   readonly myIdx: number;
@@ -94,9 +127,13 @@ export class OnlineGame implements NetHooks {
   private takenOver = new Set<string>();
   private goneAt = new Map<string, number>();
   private lastSnapReq = 0;
+  /** 마지막으로 판 상태를 청한 뒤에 오간 턴 기록 (받을 판 상태에 아직 안 들어 있을 수 있다 — adoptSnap). 답이 겹쳐 두 번 올 수 있어, 다음에 청할 때만 비운다 */
+  private fresh: TurnRecord[] = [];
   private timer: ReturnType<typeof setInterval>;
   private off: (() => void)[] = [];
-  private waitingSnap: ((r: SnapReply | 'denied') => void) | null = null;
+  /** 판 메시지 듣기: 판이 끝난 뒤(end)에도 남는다. dispose 가 끊는다 */
+  private offMsg: () => void;
+  private waitingSnap: ((r: Asked) => void) | null = null;
   /** 지난번에 화면을 보고 있던(접속 + away 아님) 다른 기기 */
   private wasActive: Set<string>;
   /** 내 화면이 가려져 있다고 알렸는가 */
@@ -107,21 +144,49 @@ export class OnlineGame implements NetHooks {
   private awayTimer: ReturnType<typeof setTimeout> | null = null;
   /** 돌아와서 판 상태를 다시 받는 중 (그동안 화면 진행·전송을 멈춘다) */
   private resyncing = false;
+  /** 이번에 돌아와 처음 청한 때 */
+  private askedAt = 0;
+  /** 서버가 이 판은 이어 가도 된다고 했다 (이번에 돌아온 뒤) */
+  private goesOn = false;
+  /** 나처럼 판 상태를 청하고 있는 다른 기기: 아는 곳(progress)과 마지막으로 청한 때 */
+  private askers = new Map<string, { at: number; t: number }>();
+  /** 방 채널이 끊겨 있다 (다시 이어지기를 기다리는 중) */
+  private lost = false;
+  /** 장면을 띄우기 전에 연결이 끊겼다 이어졌다 (그사이의 기록을 놓쳤을 수 있다) */
+  private missed = false;
+  /** 마지막으로 판을 제대로 따라가던 때 */
+  private syncedAt = Date.now();
+  private tickAt = Date.now();
+  /** 내 탱크 위에 붙인 표시 */
+  private label: string | null = null;
+  /** 다른 기기는 이미 둔 턴의 기록이 나에게 없는 것을 본 때 (0 = 그런 일 없음) */
+  private missingAt = 0;
+  /** 판을 끝까지 본 다른 기기가 있는데 나는 아직이다 */
+  private endSeen = false;
   private kicked = false;
   private disposed = false;
   private onKicked: (() => void) | null = null;
+  private over: { st: OverStatus } | null = null;
+  private onOver: ((st: OverStatus) => void) | null = null;
+  /** 이 기기에서 판이 끝났다 (log = 처음부터의 턴 기록) */
+  private ended: { log: TurnRecord[] | null } | null = null;
+  /** 판을 끝까지 봤다고 알린 다른 기기 */
+  private doneFrom = new Set<string>();
+  private onAllDone: (() => void) | null = null;
   desyncs = 0;
 
   constructor(
     private session: RoomSession,
     room: Room,
     private me: string,
+    /** 이 판이 서버에서 지금 어떻게 됐나 (Backend.matchStatus — 답을 받지 못했으면 null) */
+    private status: () => Promise<MatchStatus | null>,
   ) {
     this.ids = room.players.map((p) => p.id);
     this.myIdx = this.ids.indexOf(me);
     this.gameNo = room.game_no;
     this.hostOrder = [...new Set([room.host_id ?? this.ids[0], ...this.ids])];
-    this.off.push(session.on((m) => this.onMsg(m)));
+    this.offMsg = session.on((m) => this.onMsg(m));
     this.off.push(session.onPresence(() => this.onPresence()));
     // 연결이 끊겼다 이어지면 남들은 나를 순서 뒤로 보냈다 → 돌아온 것처럼 다시 맞춘다
     this.off.push(session.onReconnect(() => this.onReconnect()));
@@ -136,6 +201,11 @@ export class OnlineGame implements NetHooks {
     }
   }
 
+  /** 이 기기가 이 판에서 할 일이 끝났다 (치웠다 · AI 가 넘겨받았다 · 서버가 끝난 판이라고 했다 · 끝까지 봤다) */
+  private get gone(): boolean {
+    return this.disposed || this.kicked || !!this.over || !!this.ended;
+  }
+
   /** 지금 기준 기기인가 (끊기거나 화면을 가리면 다음 사람이 이어받는다) */
   isHost(): boolean {
     return this.currentHost() === this.me;
@@ -146,9 +216,9 @@ export class OnlineGame implements NetHooks {
     return this.candidates()[1] === this.me;
   }
 
-  /** 판 상태를 다시 받는 중이면 게임 화면은 진행하지 않는다 */
+  /** 판 상태를 다시 받는 중이거나 방 채널이 끊겨 있으면 게임 화면은 진행하지 않는다 */
   frozen(): boolean {
-    return this.resyncing || this.kicked;
+    return this.resyncing || this.lost || this.gone;
   }
 
   /** 기준 기기만 보내는 것(sync·snap·takeover·AI 턴)을 믿을 수 있는 보낸 사람인가 */
@@ -180,6 +250,11 @@ export class OnlineGame implements NetHooks {
     return new Set(this.ids.filter((id) => id !== this.me && this.session.present.has(id) && !this.session.away.has(id)));
   }
 
+  /** 아직 사람이 두는 다른 자리 (AI 가 넘겨받은 자리는 뺀다) */
+  private others(): string[] {
+    return this.ids.filter((id) => id !== this.me && !this.takenOver.has(id));
+  }
+
   private onPresence() {
     // 화면을 가렸거나 끊긴 기기는 순서 맨 뒤로
     const now = this.activeIds();
@@ -191,7 +266,7 @@ export class OnlineGame implements NetHooks {
   /** 화면이 가려지면 잠시 뒤 자리 비움으로 알리고, 돌아오면 판 상태를 다시 받는다 */
   private onVisibility(hidden: boolean) {
     this.hidden = hidden;
-    if (this.kicked || this.disposed) return;
+    if (this.gone) return;
     if (hidden) {
       this.hiddenAt = Date.now();
       if (this.awayTimer) clearTimeout(this.awayTimer);
@@ -200,6 +275,8 @@ export class OnlineGame implements NetHooks {
     }
     if (this.awayTimer) clearTimeout(this.awayTimer);
     this.awayTimer = null;
+    // 가려 둔 동안 느려진 타이머를 '기기가 잠들었다'로 세지 않게 (tick)
+    this.tickAt = Date.now();
     // 아이폰은 잠그는 순간 타이머가 멈춰 away를 못 보낼 수 있어 가려져 있던 시간으로도 판단한다
     const long = this.hiddenAt > 0 && Date.now() - this.hiddenAt >= AWAY_AFTER_MS;
     this.hiddenAt = 0;
@@ -216,7 +293,7 @@ export class OnlineGame implements NetHooks {
 
   private goAway() {
     this.awayTimer = null;
-    if (this.away || this.kicked || this.disposed) return;
+    if (this.away || this.gone) return;
     this.away = true;
     this.hostOrder = demote(this.hostOrder, this.me);
     void this.session.setAway(true).catch(() => undefined);
@@ -224,40 +301,115 @@ export class OnlineGame implements NetHooks {
 
   /** 소켓이 다시 이어짐: 남들은 내가 나갔다 들어온 것으로 보고 나를 순서 뒤로 보냈으므로 나도 뒤로 가서 판 상태를 다시 받는다 */
   private onReconnect() {
-    if (this.kicked || this.disposed || !this.scene) return;
-    void this.rejoin();
+    if (this.gone) return;
+    this.setLost(false);
+    this.regrace();
+    if (this.scene) void this.rejoin();
+    else this.missed = true;
+  }
+
+  /** 방 채널이 끊겼다 / 다시 이어졌다 */
+  private setLost(v: boolean) {
+    if (this.lost === v) return;
+    this.lost = v;
+    if (!v) this.regrace();
+    this.showLabel();
+  }
+
+  /** 끊겨 있던 동안의 접속 목록은 믿을 수 없다: '연결 끊김' 30초를 지금부터 다시 센다 */
+  private regrace() {
+    const now = Date.now();
+    for (const id of this.goneAt.keys()) this.goneAt.set(id, now);
+  }
+
+  /** 멈춰 있는 까닭을 내 탱크 위에 적는다 */
+  private showLabel() {
+    const text = this.gone ? null : this.lost ? '다시 연결하는 중…' : this.resyncing ? '판 상태를 받는 중…' : null;
+    if (text === this.label) return;
+    this.label = text;
+    this.scene?.setConn(this.myIdx, text);
   }
 
   /**
-   * 돌아왔다(화면을 오래 가렸거나 연결이 다시 이어짐): 기준 기기의 판 상태로 맞춘 뒤에야 다시 움직이고 away를 푼다.
+   * 돌아왔다 (이 class 맨 위 '비웠다 돌아온 기기'): 판 상태를 맞춘 뒤에야 다시 움직이고 away를 푼다.
    * away 타이머가 못 돌았으면(아이폰 잠금·탭 타이머 지연) 남들은 아직 나를 기준 기기로 알고 있으므로
    * 먼저 away를 알려서 다음 후보가 기준 기기가 되어 답하게 한다.
    */
   private async rejoin() {
-    if (this.resyncing) return;
+    // 이 기기에서 이미 승패가 났으면 (결과 화면으로 가는 몇 초) 다시 맞출 것이 없다
+    if (this.resyncing || this.gone || !this.scene || this.scene.matchState.over) return;
     this.resyncing = true;
+    this.goesOn = false;
+    this.fresh = [];
+    this.askedAt = Date.now();
     if (!this.away) {
       this.away = true;
       this.hostOrder = demote(this.hostOrder, this.me);
-      await this.session.setAway(true).catch(() => undefined);
-      if (this.disposed || this.kicked) return;
+      // 접속 정보를 올렸다는 답이 늦어도(소켓이 죽은 것을 아직 모른다) 청하는 일은 시작한다: 청하는 말만 듣고도 남들은 나를 뒤로 보낸다
+      await Promise.race([this.session.setAway(true).catch(() => undefined), new Promise((ok) => setTimeout(ok, ASK_EVERY_MS))]);
     }
-    // 판에 남은 다른 사람이 없으면 기다리지 않고 가진 상태로 이어 간다
-    const others = this.ids.some((id) => id !== this.me && !this.takenOver.has(id) && this.session.present.has(id));
-    const r = others ? await this.resume(10000) : 'timeout';
-    if (this.disposed || this.kicked) return;
-    if (r === 'denied') return this.kick();
-    if (r !== 'timeout' && this.scene) {
-      this.myHashes.clear();
-      this.scene.loadSnapshot(r.snap, r.records, r.elapsed, r.log);
-      this.reapplyTaken();
+    let since = Date.now();
+    // 사람이 두는 다른 자리가 없으면 물을 기기도, 따로 끝낸 기기도 없다: 가진 상태로 바로 이어 간다
+    for (let round = 0; !this.gone && this.others().length; round++) {
+      // 보고 있는 기기가 있으면 대개 바로 답한다 → 서버에는 그 답이 없을 때만 묻는다
+      const asked = round > 0 || !this.activeIds().size ? this.askServer() : null;
+      const r = await this.ask(ASK_MS);
+      if (this.gone) return;
+      if (r === 'denied') return this.kick();
+      if (r === 'lead') break;
+      if (r !== 'timeout') {
+        this.load(r);
+        break;
+      }
+      const st = asked && (await asked);
+      if (this.gone) return;
+      if (this.lost) since = Date.now();
+      else if (this.trusts(st)) {
+        if (!this.activeIds().size || Date.now() - since >= ASK_ACTIVE_MS) break;
+      } else if (st !== null && st !== 'open') return this.stopOver(st);
+      else if (Date.now() - since >= GIVE_UP_MS) return this.stopOver(null);
     }
-    // 아무도 답하지 않으면(혼자 남았거나 판이 끝남) 가진 상태로 이어 간다
+    if (this.gone) return;
+    this.thaw();
     this.resyncing = false;
+    this.showLabel();
     // 다시 맞추는 사이에 화면을 또 가렸으면 away 그대로 (돌아오면 다시 맞춘다)
     if (this.hidden) return;
     this.away = false;
     void this.session.setAway(false).catch(() => undefined);
+  }
+
+  private async askServer(): Promise<MatchStatus | null> {
+    const st = await this.status().catch(() => null);
+    this.goesOn = this.trusts(st);
+    return st;
+  }
+
+  /**
+   * 서버의 답을 듣고 가진 상태로 이어 가도 되는가.
+   * 상대의 결과만 와 있는 판(claimed)은 잠깐 비운 사이였을 때만 이어 간다: 내가 잠깐 끊긴 틈에 상대가 혼자 '이겼다'고 보내 두면 내 판이 그대로 끝나 버리지 않게.
+   * 오래 비웠으면 상대의 판이 정말 끝난 것이다 (끊긴 지 30초면 내 탱크를 AI 가 넘겨받는다)
+   */
+  private trusts(st: MatchStatus | null): boolean {
+    return st === 'open' || (st === 'claimed' && Date.now() - this.syncedAt < CLAIM_TRUST_MS);
+  }
+
+  /** 판이 멈춰 있던 시간은 턴 시간으로 세지 않는다 (이 기기의 장면도 멈춰 있었다): 나에게 판 상태를 받는 기기의 남은 시간이 맞게 */
+  private thaw() {
+    const now = Date.now();
+    if (this.lastSnap) this.lastSnap.at += Math.max(0, now - Math.max(this.syncedAt, this.lastSnap.at));
+    this.syncedAt = now;
+  }
+
+  /** 받은 판 상태로 화면을 다시 맞춘다 */
+  private load(r: SnapReply) {
+    if (!this.scene) return;
+    this.syncedAt = Date.now();
+    this.myHashes.clear();
+    this.scene.loadSnapshot(r.snap, r.records, r.elapsed, r.log);
+    // 그 뒤 턴의 기록 (기다리는 사이에 받은 것 · 답한 기기가 모아 둔 것): 그 턴이 시작되면 장면이 보낸 사람을 확인하고 쓴다
+    for (const rec of this.records.values()) if (rec.turn > r.snap.turn) this.scene.onRemoteTurn(rec);
+    this.reapplyTaken();
   }
 
   /** 내 탱크를 AI가 넘겨받았을 때 (자리를 오래 비움) → 화면이 판에서 나간다. 이미 그랬으면 바로 부른다 */
@@ -267,10 +419,24 @@ export class OnlineGame implements NetHooks {
   }
 
   private kick() {
-    if (this.kicked || this.disposed) return;
+    if (this.gone) return;
     this.kicked = true;
     this.resyncing = false;
+    this.waitingSnap?.('denied');
     this.onKicked?.();
+  }
+
+  /** 비운 사이에 판이 끝나 이어 갈 수 없을 때 → 화면이 판에서 나간다 (결과는 보내지 않는다). 이미 그랬으면 바로 부른다 */
+  whenOver(fn: (st: OverStatus) => void) {
+    this.onOver = fn;
+    if (this.over && !this.disposed) fn(this.over.st);
+  }
+
+  private stopOver(st: OverStatus) {
+    if (this.gone) return;
+    this.over = { st };
+    this.resyncing = false;
+    this.onOver?.(st);
   }
 
   attach(scene: SceneApi) {
@@ -280,15 +446,19 @@ export class OnlineGame implements NetHooks {
     // 판 상태(턴 시작 때 찍은 것)에는 턴 중간에 넘겨받은 AI 가 빠져 있을 수 있다
     this.reapplyTaken();
     this.tick();
+    if (this.missed) {
+      this.missed = false;
+      void this.rejoin();
+    }
   }
 
   private send(m: NetMsg) {
     this.session.send({ ...m, g: this.gameNo });
   }
 
-  /** 화면을 가렸거나 다시 맞추는 중이면 보내지 않는다 (오래된 상태로 남을 되돌리지 않게) */
+  /** 화면을 가렸거나 끊겼거나 다시 맞추는 중이면 보내지 않는다 (오래된 상태로 남을 되돌리지 않게) */
   private get stale() {
-    return this.away || this.resyncing || this.kicked;
+    return this.away || this.frozen();
   }
 
   sendLive(l: LiveState) {
@@ -300,13 +470,35 @@ export class OnlineGame implements NetHooks {
     if (this.stale) return;
     const rec: TurnRecord = { ...r, from: this.me };
     this.records.set(rec.turn, rec);
+    this.note(rec);
     this.send({ t: 'turn', r: rec });
   }
 
-  /** 받은 판 상태를 내 것으로 기억한다: 내가 기준 기기가 되면 남에게 이걸로 답한다 (옛 턴 · 답 없음이 되지 않게) */
-  private adoptSnap(r: SnapReply) {
-    this.lastSnap = { snap: r.snap, at: Date.now() - r.elapsed * 1000 };
-    for (const rec of r.records) this.records.set(rec.turn, rec);
+  private note(rec: TurnRecord) {
+    this.fresh.push(rec);
+    if (this.fresh.length > 32) this.fresh.shift();
+  }
+
+  /**
+   * 받은 판 상태를 내 것으로 기억한다: 내가 기준 기기가 되면 남에게 이걸로 답한다 (옛 턴 · 답 없음이 되지 않게).
+   * 들고 있던 기록은 버린다 — 끊긴 줄 모르고 혼자 이어 간 기록일 수 있다. 청한 뒤에 오간 기록만, 받은 상태에 없는 턴에 남긴다
+   * (답한 기기가 상태를 보낸 바로 그 순간에 온 기록이 빠지면, 그 턴에서 멈춰 버린다)
+   */
+  private adoptSnap(r: SnapReply, later: TurnRecord[]) {
+    const { snap } = r;
+    const t = snap.tanks?.[snap.current];
+    const got = new Map<number, TurnRecord>();
+    const add = (rec: TurnRecord) => {
+      if (rec.turn >= snap.turn && !got.has(rec.turn)) got.set(rec.turn, rec);
+    };
+    r.records.forEach(add);
+    later.forEach(add);
+    // 이번 턴의 기록은 바로 쓰이므로 여기서 보낸 사람을 확인한다 (그 뒤 턴은 장면이 확인한다)
+    for (const rec of this.fresh) if (rec.turn !== snap.turn || (t && this.turnFrom(rec.from, snap.current, !!t.ai, rec.input === null))) add(rec);
+    r.records = [...got.values()].filter((x) => x.turn === snap.turn);
+    this.lastSnap = { snap, at: Date.now() - r.elapsed * 1000 };
+    this.records = got;
+    this.missed = false;
   }
 
   turnStarted(m: Match) {
@@ -338,38 +530,112 @@ export class OnlineGame implements NetHooks {
     this.requestSnap();
   }
 
+  /** 판 진행 중에 판 상태를 다시 청한다 (화면이 어긋났다 · 기록이 빠졌다) — 멈추지 않고 이어 가다 답이 오면 맞춘다 */
   private requestSnap() {
-    const now = Date.now();
-    if (now - this.lastSnapReq < 2500) return;
-    this.lastSnapReq = now;
-    this.send({ t: 'snapreq', from: this.me });
+    if (Date.now() - this.lastSnapReq < 2500) return;
+    this.fresh = [];
+    this.sendReq();
   }
 
-  /** 재접속: 기준 기기에게 판 상태를 받아온다 */
-  resume(timeoutMs = 15000): Promise<SnapReply | 'denied' | 'timeout'> {
+  private sendReq() {
+    this.lastSnapReq = Date.now();
+    this.send({ t: 'snapreq', from: this.me, at: this.progress() });
+  }
+
+  /** 이 기기가 아는 곳 = 기록을 아직 모르는 첫 턴 (판 상태가 없으면 -1). 같은 판에서 큰 쪽이 더 나아갔다 */
+  private progress(): number {
+    if (!this.lastSnap) return -1;
+    let t = this.lastSnap.snap.turn;
+    while (this.records.has(t)) t++;
+    return t;
+  }
+
+  /** 판 상태를 청하고 답을 기다린다 (답이 올 때까지 되풀이해 청한다) */
+  private ask(timeoutMs: number): Promise<Asked> {
     return new Promise((resolve) => {
-      const iv = setInterval(() => {
-        this.lastSnapReq = 0;
-        this.requestSnap();
-      }, 1500);
-      const to = setTimeout(() => {
-        clearInterval(iv);
-        this.waitingSnap = null;
-        resolve('timeout');
-      }, timeoutMs);
-      this.waitingSnap = (r) => {
+      const done = (r: Asked) => {
         clearInterval(iv);
         clearTimeout(to);
-        this.waitingSnap = null;
+        if (this.waitingSnap === done) this.waitingSnap = null;
         resolve(r);
       };
-      this.lastSnapReq = 0;
-      this.requestSnap();
+      const iv = setInterval(() => this.sendReq(), ASK_EVERY_MS);
+      const to = setTimeout(() => done('timeout'), timeoutMs);
+      this.waitingSnap = done;
+      this.sendReq();
     });
+  }
+
+  /** 재접속(새로고침): 방의 다른 기기에게 판 상태를 받아온다 */
+  async resume(timeoutMs = 15000): Promise<SnapReply | 'denied' | 'timeout'> {
+    const r = await this.ask(timeoutMs);
+    return r === 'lead' ? 'timeout' : r;
+  }
+
+  /** 판 상태를 청한 기기(from)에게 답한다. at = 그 기기가 아는 곳 (progress — 예전 기기는 보내지 않는다) */
+  private answer(from: string, at: unknown) {
+    // 판이 끝난 기기는 기준 기기가 아니어도 답한다 (기준 기기는 이미 나갔을 수 있다)
+    if (this.ended) return this.reply(from);
+    // 판 상태를 청하는 기기는 기준 기기 노릇을 못 한다 (돌아오는 중). 내가 아직 그 기기를 기준으로 알면
+    // 순서 뒤로 보내 다음 후보(대개 나)가 답하게 한다 — 그 기기도 스스로 뒤로 갔으므로 순서가 같아진다
+    if (this.currentHost() === from) this.hostOrder = demote(this.hostOrder, from);
+    if (!this.stale) {
+      if (this.isHost()) this.reply(from);
+      return;
+    }
+    if (typeof at !== 'number' || !this.leads(from, at)) return;
+    if (!this.resyncing) {
+      // 화면을 가린 채 답한다: 이어 갈 기기는 청한 쪽이다
+      this.hostOrder = demote(this.hostOrder, this.me);
+      return this.reply(from);
+    }
+    // 같은 때에 돌아온 기기들 가운데 내가 이어 간다: 기준 기기도 나
+    this.hostOrder = [this.me, ...this.hostOrder.filter((id) => id !== this.me)];
+    this.thaw();
+    this.reply(from);
+    this.waitingSnap?.('lead');
+  }
+
+  /**
+   * 화면을 보고 있는 기기가 하나도 없을 때(모두 가렸다 · 같은 때에 끊겼다 돌아와 서로 청하고 있다) 내 상태로 이어 갈까:
+   * 가장 많이 나아간 기기, 같으면 자리 순서가 앞선 기기가 답한다. 아무도 답하지 않으면 저마다 기준 기기가 되어 판이 갈라지고, 새로고침한 기기는 판을 잃는다.
+   */
+  private leads(from: string, at: number): boolean {
+    const now = Date.now();
+    this.askers.set(from, { at, t: now });
+    if (this.gone || this.lost || !this.lastSnap) return false;
+    const asking = (id: string) => now - (this.askers.get(id)?.t ?? 0) < ASKING_MS;
+    // 보고 있는 기기가 있으면 그 기기가 답한다 (가린 사이의 오래된 상태로 남을 되돌리지 않게)
+    for (const id of this.activeIds()) if (!asking(id)) return false;
+    const mine = this.progress();
+    const ahead = (id: string, p: number) => mine > p || (mine === p && this.myIdx < this.ids.indexOf(id));
+    if (!ahead(from, at)) return false;
+    // 화면만 가린 기기: 장면은 멈췄지만 기록은 계속 받았다
+    if (!this.resyncing) return true;
+    for (const [id, x] of this.askers) if (asking(id) && !ahead(id, x.at)) return false;
+    // 나도 놓친 것이 있을 수 있다: 다른 자리가 모두 여기 있거나(청하는 중 · 가린 채 접속해 있다), 서버가 아직 열린 판이라고 했을 때만 이어 간다
+    if (this.others().every((id) => asking(id) || (this.session.present.has(id) && this.session.away.has(id)))) return true;
+    return this.goesOn && now - this.askedAt >= GATHER_MS;
+  }
+
+  private reply(to: string) {
+    // AI 가 넘겨받은 사람은 다시 들어오지 못한다
+    if (this.takenOver.has(to)) return this.send({ t: 'snap', to, from: this.me, denied: true });
+    const s = this.lastSnap;
+    if (!s) return;
+    const turn = s.snap.turn;
+    // 그 뒤 턴의 기록도 싣는다: 화면을 가린 기기에는 장면이 멈춘 사이에 받은 기록이 여러 턴 쌓여 있다
+    const records = [...this.records.values()].filter((x) => x.turn >= turn).sort((a, b) => a.turn - b.turn);
+    const all = this.ended ? this.ended.log : this.scene?.fullLog();
+    const m: NetMsg = { t: 'snap', to, from: this.me, order: this.hostOrder, taken: [...this.takenOver], snap: s.snap, records, elapsed: (Date.now() - s.at) / 1000, log: all?.filter((x) => x.turn < turn) ?? undefined };
+    if (this.ended) m.end = true;
+    this.send(m);
   }
 
   private onMsg(m: NetMsg) {
     if (m.g !== this.gameNo) return;
+    // 판이 끝난 기기는 끝을 못 본 기기의 물음과 '끝까지 봤다'만 듣는다
+    if (this.gone && !(this.ended && !this.disposed && (m.t === 'snapreq' || m.t === 'done'))) return;
     switch (m.t) {
       case 'live': {
         const l = m.l as LiveState;
@@ -385,6 +651,7 @@ export class OnlineGame implements NetHooks {
         if (!r || typeof r !== 'object' || typeof r.turn !== 'number' || typeof r.from !== 'string' || !this.ids.includes(r.from)) break;
         // 이미 받은(적용한) 턴 기록은 덮어쓰지 않는다: 늦게 온 다른 기록이 스냅샷 답장에 실리면 다시 맞춘 기기가 어긋난다
         if (!this.records.has(r.turn)) this.records.set(r.turn, r);
+        this.note(r);
         this.scene?.onRemoteTurn(r);
         break;
       }
@@ -398,23 +665,9 @@ export class OnlineGame implements NetHooks {
         if (typeof m.sudden === 'number' && this.scene && m.sudden !== this.suddenOpt()) this.requestSnap();
         else this.compare(m.turn);
         break;
-      case 'snapreq': {
-        if (m.from === this.me) break;
-        // 판 상태를 청하는 기기는 기준 기기 노릇을 못 한다 (돌아오는 중). 내가 아직 그 기기를 기준으로 알면
-        // 순서 뒤로 보내 다음 후보(대개 나)가 답하게 한다 — 그 기기도 스스로 뒤로 갔으므로 순서가 같아진다
-        if (this.currentHost() === m.from) this.hostOrder = demote(this.hostOrder, m.from);
-        if (!this.isHost() || this.stale) break;
-        if (this.takenOver.has(m.from)) {
-          this.send({ t: 'snap', to: m.from, from: this.me, denied: true });
-          break;
-        }
-        const s = this.lastSnap;
-        if (!s) break;
-        const rec = this.records.get(s.snap.turn);
-        const log = this.scene?.fullLog()?.filter((x) => x.turn < s.snap.turn) ?? undefined;
-        this.send({ t: 'snap', to: m.from, from: this.me, order: this.hostOrder, taken: [...this.takenOver], snap: s.snap, records: rec ? [rec] : [], elapsed: (Date.now() - s.at) / 1000, log });
+      case 'snapreq':
+        if (typeof m.from === 'string' && m.from !== this.me) this.answer(m.from, m.at);
         break;
-      }
       case 'snap': {
         if (m.to !== this.me) break;
         if (m.denied) {
@@ -423,18 +676,19 @@ export class OnlineGame implements NetHooks {
           else this.kick();
           break;
         }
-        const reply: SnapReply = { snap: defang(m.snap), records: Array.isArray(m.records) ? defang(m.records) : [], elapsed: Number(m.elapsed) || 0, log: Array.isArray(m.log) ? defang(m.log) : undefined };
-        if (this.waitingSnap || (this.scene && !this.stale && this.trusted(m.from))) this.adoptSnap(reply);
+        // 끝난 판의 상태(end)는 돌아온 내가 기다리는 동안에만 쓴다
+        if (!this.waitingSnap && (m.end || !this.scene || this.stale || !this.trusted(m.from))) break;
+        const snap = defang(m.snap as MatchSnapshot);
+        const recs = (Array.isArray(m.records) ? defang(m.records as TurnRecord[]) : []).filter((x) => x && typeof x === 'object' && typeof x.turn === 'number');
+        const reply: SnapReply = { snap, records: recs.filter((x) => x.turn === snap.turn), elapsed: Number(m.elapsed) || 0, log: Array.isArray(m.log) ? defang(m.log) : undefined };
+        this.adoptSnap(reply, recs.filter((x) => x.turn > snap.turn));
         if (this.waitingSnap) {
           // 내가 청한 답: 보낸 기기가 아는 순서·넘겨받은 목록으로 맞춘다
           this.hostOrder = adoptOrder(this.hostOrder, m.order);
           this.mergeTaken(m.taken, false);
+          if (m.end && this.ids.includes(m.from)) this.doneFrom.add(m.from);
           this.waitingSnap(reply);
-        } else if (this.scene && !this.stale && this.trusted(m.from)) {
-          this.myHashes.clear();
-          this.scene.loadSnapshot(reply.snap, reply.records, reply.elapsed, reply.log);
-          this.reapplyTaken();
-        }
+        } else this.load(reply);
         break;
       }
       case 'takeover':
@@ -442,6 +696,12 @@ export class OnlineGame implements NetHooks {
         if (!this.trusted(m.from)) break;
         if (m.id === this.me) this.kick();
         else this.applyTakeover(m.id);
+        break;
+      case 'done':
+        if (m.from === this.me || !this.ids.includes(m.from)) break;
+        this.doneFrom.add(m.from);
+        if (!this.ended) this.endSeen = true;
+        else if (this.allDone()) this.onAllDone?.();
         break;
     }
   }
@@ -475,11 +735,24 @@ export class OnlineGame implements NetHooks {
     if (idx >= 0) this.scene?.takeover(idx);
   }
 
-  /** 접속 끊김 확인 (0.5초마다) */
+  /** 0.5초마다 (접속 목록이 바뀔 때도): 내 연결 · 빠진 기록 · 남의 접속 끊김 확인 */
   private tick() {
-    if (!this.scene) return;
     const now = Date.now();
+    const slept = now - this.tickAt;
+    this.tickAt = now;
+    if (!this.scene || this.gone) return;
+    if (!this.session.online()) {
+      this.setLost(true);
+      return;
+    }
+    if (this.lost) {
+      this.setLost(false);
+      void this.rejoin();
+    } else if (!this.hidden && slept >= FROZEN_MS) void this.rejoin();
+    this.showLabel();
+    if (!this.stale) this.syncedAt = now;
     const match = this.scene.matchState;
+    this.checkMissing(match, now);
     this.ids.forEach((id, idx) => {
       if (id === this.me || this.takenOver.has(id)) return;
       const tank = match.tanks[idx];
@@ -498,18 +771,69 @@ export class OnlineGame implements NetHooks {
     });
   }
 
+  /**
+   * 다른 기기는 이미 지나간 턴인데 나에게는 그 기록이 없다 (방송은 가끔 빠진다): 잠시 기다려도 오지 않으면 판 상태를 다시 받는다.
+   * 그대로 두면 이 턴에서 멈춰 있다가 (판이 이미 끝났으면) 혼자 다른 결과로 끝내게 된다
+   */
+  private checkMissing(match: Match, now: number) {
+    const missing = !this.stale && !match.over && match.current >= 0 && !this.records.has(match.turn) && (this.endSeen || this.hostHashes.has(match.turn));
+    if (!missing) this.missingAt = 0;
+    else if (!this.missingAt) this.missingAt = now;
+    else if (now - this.missingAt >= MISSED_MS) {
+      this.missingAt = 0;
+      if (this.endSeen) {
+        // 끝까지 본 기기가 이미 나갔으면 답이 없다 — 한 번만 청해 보고 이어 간다
+        this.endSeen = false;
+        void this.rejoin();
+      } else this.requestSnap();
+    }
+  }
+
   presentIds(): string[] {
     return this.ids.filter((id) => id === this.me || this.session.present.has(id));
   }
 
-  dispose() {
-    this.disposed = true;
+  /**
+   * 이 기기에서 판이 끝났다 (결과 화면으로 간다): 판을 따라가는 일은 그만두고, 끝을 못 본 기기(끊겼다 돌아온 상대)에게 끝을 알려 주는 일만 남긴다.
+   * 그 기기가 스스로 끝까지 보고 결과를 보내야 판이 바로 기록된다. 방 채널은 부른 쪽이 dispose 할 때까지 열어 둔다
+   */
+  end() {
+    if (this.disposed || this.ended) return;
+    this.ended = { log: this.scene?.fullLog() ?? null };
+    this.stop();
+    this.send({ t: 'done', from: this.me });
+  }
+
+  /** 사람이 두던 다른 기기가 모두 판을 끝까지 봤는가 (= 더 답할 일이 없다) */
+  allDone(): boolean {
+    return this.others().every((id) => this.doneFrom.has(id));
+  }
+
+  /** 판이 끝난 뒤(end), 다른 기기도 모두 끝까지 봤을 때. 이미 그랬으면 바로 부른다 */
+  whenAllDone(fn: () => void) {
+    this.onAllDone = fn;
+    if (this.ended && !this.disposed && this.allDone()) fn();
+  }
+
+  private stop() {
     clearInterval(this.timer);
     if (this.awayTimer) clearTimeout(this.awayTimer);
+    this.awayTimer = null;
     this.onKicked = null;
+    this.onOver = null;
+    this.waitingSnap?.('timeout');
     // 게임방 채널은 대기방에서도 쓰므로 자리 비움 표시를 지운다
+    this.away = false;
     void this.session.setAway(false).catch(() => undefined);
-    this.off.forEach((f) => f());
+    this.off.splice(0).forEach((f) => f());
     this.scene = null;
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.onAllDone = null;
+    this.stop();
+    this.offMsg();
   }
 }

@@ -13,7 +13,8 @@
     "balance:par": "node --import tsx tools/balance-par.ts",
     "duel": "node --import tsx tools/ai-duel.ts",
     "novice": "node --import tsx tools/novice.ts",
-    "pgcheck": "node --import tsx scripts/pg-check.ts"
+    "pgcheck": "node --import tsx scripts/pg-check.ts",
+    "e2e:seeds": "node --import tsx tools/e2e-seeds.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",

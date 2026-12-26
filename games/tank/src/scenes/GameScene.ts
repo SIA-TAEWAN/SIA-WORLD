@@ -77,7 +77,7 @@ export interface GameConfig {
   hudParent: HTMLElement;
   onEnd: (s: MatchSummary) => void;
   onQuit: () => void;
-  /** 나가기를 물을 때 덧붙일 한 줄 (AI 전: 지금 나가면 패배로 기록되는 판). 부를 때마다 그 순간 기준 */
+  /** 나가기를 물을 때 덧붙일 한 줄 (AI 전: 지금 나가면 패배로 기록되는 판 · 빠른 대전: 나가도 결과가 반영된다). 부를 때마다 그 순간 기준 */
   quitNote?: () => string | null;
   /** 온라인 대전일 때만 */
   net?: NetHooks;
@@ -667,7 +667,8 @@ export class GameScene extends Phaser.Scene {
       // 함께 하는 판도 마찬가지: 끝난 판에서 나가면 정산(end_game)·해피코인을 놓친다
       if (this.phase === 'over') return;
       if (cfg.net) {
-        if (confirm('게임에서 나갈까요? 30초 뒤에는 AI가 대신 조종하고 다시 들어올 수 없어요.')) cfg.onQuit();
+        const more = cfg.quitNote?.() ?? null;
+        if (confirm(`게임에서 나갈까요? 30초 뒤에는 AI가 대신 조종하고 다시 들어올 수 없어요.${more ? `\n${more}` : ''}`)) cfg.onQuit();
         return;
       }
       // 확인 창을 띄워 둔 사이 안내('지금 나가면 패배로 기록돼요')가 바뀌었으면, [확인]을 누른 순간의 안내로 한 번 더 묻는다
@@ -1002,7 +1003,15 @@ export class GameScene extends Phaser.Scene {
 
   private beginTurn(elapsed: number) {
     const t = this.match.cur;
-    const ctrl = this.controlOf(t);
+    const { turn } = this.match;
+    const net = this.cfg.net;
+    // 미리 온 이번 턴 기록: 보낸 사람을 확인하고 받는다 (먼저 온 가짜 기록이 진짜를 막지 않게 하나씩)
+    const early = this.early.filter((r) => r.turn === turn);
+    this.early = this.early.filter((r) => r.turn > turn);
+    const rec = this.records.get(turn) ?? early.find((r) => !net || net.turnFrom(r.from, t.idx, !!t.ai, r.input === null));
+    if (rec) this.records.set(turn, rec);
+    // 이미 끝난 턴이면(비웠다 돌아와 판 상태와 그 뒤 기록을 받았다) 내 차례 · AI 차례라도 다시 두지 않고 기록대로 돌린다
+    const ctrl = net && rec ? 'remote' : this.controlOf(t);
     this.timeLeft = TURN_SECONDS - elapsed;
     this.power = 0;
     this.charging = false;
@@ -1033,13 +1042,8 @@ export class GameScene extends Phaser.Scene {
     else if (ctrl === 'ai') this.startAi();
     else {
       this.phase = 'remote';
-      const rec = this.records.get(this.match.turn);
       if (rec) this.onRemoteTurn(rec);
     }
-    // 미리 온 이번 턴 기록: 보낸 사람을 확인하고 받는다 (먼저 온 가짜 기록이 진짜를 막지 않게 하나씩)
-    const early = this.early.filter((r) => r.turn === this.match.turn);
-    this.early = this.early.filter((r) => r.turn > this.match.turn);
-    for (const r of early) this.onRemoteTurn(r);
   }
 
   private startAi() {

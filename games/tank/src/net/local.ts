@@ -2,11 +2,16 @@ import { LOBBY_MAX } from './lobby';
 import { RejectError, allReady, hostOf, type Backend, type Channel, type Member, type NetMsg, type Room, type RoomPlayer } from './backend';
 import { replayTarget } from '../game/replay';
 import { randomSeed } from '../game/rng';
+import { createLocalQuick, isQuickRoom, type QuickX } from './localQuick';
+import { idbQuickTx, storeQuickTx, type QuickTx } from './quickSearch';
 
 /**
  * 서버 없이 같은 브라우저의 탭끼리 통신하는 테스트용 백엔드.
  * Supabase와 같은 규칙(supabase/migrations/001_rooms.sql)을 흉내 낸다.
  * 주소에 ?local=1 을 붙이면 쓴다.
+ *
+ * 빠른 대전(줄 · 그 방 · 판 · 실력 점수)은 localQuick.ts 가 맡는다. 빠른 대전 방은 아래의 방 목록(localStorage)에 없다:
+ * 방 id 로 가려(isQuickRoom) 그쪽으로 넘긴다.
  */
 const DB_KEY = 'siatank:localdb';
 /** 테스트 모드 백발백중 판 (탭 안에서만) */
@@ -114,15 +119,25 @@ function readDb(): Room[] {
 }
 
 const dbBus = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('siatank:db') : null;
+// 브라우저 밖(vitest)에서는 이 채널이 프로세스를 붙들지 않게 한다
+(dbBus as { unref?: () => void } | null)?.unref?.();
 const dbListeners = new Set<() => void>();
 dbBus?.addEventListener('message', () => dbListeners.forEach((l) => l()));
 
-function writeDb(rooms: Room[]) {
-  localStorage.setItem(DB_KEY, JSON.stringify(rooms));
+/** 방이 바뀌었다고 알린다 (다른 탭 + 이 탭) */
+function announce() {
   dbBus?.postMessage('changed');
   // 같은 탭에도 알림
   setTimeout(() => dbListeners.forEach((l) => l()), 0);
 }
+
+function writeDb(rooms: Room[]) {
+  localStorage.setItem(DB_KEY, JSON.stringify(rooms));
+  announce();
+}
+
+/** 브라우저 밖(vitest)에서 빠른 대전 줄을 두는 곳 (한 프로세스 안의 백엔드들이 같이 쓴다) */
+const memQuick = new Map<string, string>();
 
 type LocalRoom = Room;
 
@@ -149,10 +164,35 @@ function readScores(k: string): LocalScores {
   }
 }
 
-export function createLocalBackend(me: () => { id: string; name: string }): Backend {
+export interface LocalBackendOpts {
+  /** 빠른 대전의 줄 · 방 · 판을 읽고 고치는 방법 (기본: 브라우저는 IndexedDB — 두 탭이 한 번에 하나씩) */
+  quickTx?: QuickTx<QuickX>;
+  now?: () => number;
+}
+
+export function createLocalBackend(me: () => { id: string; name: string }, opts: LocalBackendOpts = {}): Backend {
+  const quick = createLocalQuick(me, {
+    tx: opts.quickTx ?? (typeof indexedDB !== 'undefined'
+      ? idbQuickTx<QuickX>('siatank-quick')
+      : storeQuickTx<QuickX>({ getItem: (k) => memQuick.get(k) ?? null, setItem: (k, v) => void memQuick.set(k, v) }, 'quick')),
+    now: opts.now,
+    changed: announce,
+  });
   return {
     kind: 'local',
     channel: <M>(name: string, key: string) => new LocalChannel<M>(name, key),
+    quick: (ver, o) => quick.quick(ver, o),
+    quickSeat: (code, tank) => quick.quickSeat(code, tank),
+    quickRoom: () => quick.quickRoom(),
+    async getRoom(id) {
+      return isQuickRoom(id) ? quick.getRoom(id) : (readDb().find((r) => r.id === id) ?? null);
+    },
+    async matchStatus(roomId, gameNo) {
+      if (isQuickRoom(roomId)) return quick.matchStatus(roomId, gameNo);
+      // 보통 방: 테스트 모드에는 판 줄(tank_matches)이 없다 — 방이 아직 그 판을 하고 있으면 열려 있는 것으로 본다
+      const r = readDb().find((x) => x.id === roomId);
+      return r?.status === 'playing' && r.game_no === gameNo && r.players.some((p) => p.id === me().id) ? 'open' : 'none';
+    },
     async listRooms(lobby) {
       return readDb().filter((r) => r.lobby === lobby);
     },
@@ -180,6 +220,11 @@ export function createLocalBackend(me: () => { id: string; name: string }): Back
       });
     },
     async joinRoom(id, player) {
+      if (isQuickRoom(id)) {
+        // 빠른 대전 방에 앉는 길은 quickSeat 하나다 (자리에 없는 사람에게는 '없는 방')
+        const r = await quick.getRoom(id);
+        return r?.players.some((p) => p.id === player.id) ? r : fail('room not found');
+      }
       return mutate((rooms) => {
         const r = rooms.find((x) => x.id === id) ?? fail('room not found');
         if (r.players.some((p) => p.id === player.id)) return r;
@@ -193,6 +238,8 @@ export function createLocalBackend(me: () => { id: string; name: string }): Back
       });
     },
     async kickPlayer(id, host, target) {
+      // 빠른 대전 방: 맵 · 모드 · 속도 · 자리는 시작할 때 서버 값으로 덮어쓴다 — 테스트 모드는 아예 받지 않는다 (아래 setMap · setMode · setOptions 도)
+      if (isQuickRoom(id)) return;
       mutate((rooms) => {
         const r = rooms.find((x) => x.id === id);
         if (!r || r.status !== 'waiting') return;
@@ -201,6 +248,7 @@ export function createLocalBackend(me: () => { id: string; name: string }): Back
       });
     },
     async leaveRoom(id, playerId) {
+      if (isQuickRoom(id)) return quick.leaveRoom(id, playerId);
       mutate((rooms) => {
         const i = rooms.findIndex((x) => x.id === id);
         if (i < 0 || rooms[i].status === 'playing') return;
@@ -211,6 +259,8 @@ export function createLocalBackend(me: () => { id: string; name: string }): Back
       });
     },
     async updatePlayer(id, player) {
+      // 빠른 대전 방에 앉은 뒤에는 탱크 · 팀을 바꾸지 못한다
+      if (isQuickRoom(id)) return;
       mutate((rooms) => {
         const r = rooms.find((x) => x.id === id);
         if (!r || r.status !== 'waiting') return;
@@ -220,6 +270,7 @@ export function createLocalBackend(me: () => { id: string; name: string }): Back
       });
     },
     async setMap(id, playerId, map) {
+      if (isQuickRoom(id)) return;
       mutate((rooms) => {
         const r = rooms.find((x) => x.id === id);
         if (!r || r.status !== 'waiting') return;
@@ -228,6 +279,7 @@ export function createLocalBackend(me: () => { id: string; name: string }): Back
       });
     },
     async setMode(id, playerId, mode) {
+      if (isQuickRoom(id)) return;
       mutate((rooms) => {
         const r = rooms.find((x) => x.id === id);
         if (!r || r.status !== 'waiting') return;
@@ -236,6 +288,7 @@ export function createLocalBackend(me: () => { id: string; name: string }): Back
       });
     },
     async setOptions(id, playerId, speed, wind) {
+      if (isQuickRoom(id)) return;
       mutate((rooms) => {
         const r = rooms.find((x) => x.id === id);
         if (!r || r.status !== 'waiting') return;
@@ -245,6 +298,7 @@ export function createLocalBackend(me: () => { id: string; name: string }): Back
       });
     },
     async startGame(id, host, seed) {
+      if (isQuickRoom(id)) return quick.startGame(id, host, seed);
       return mutate((rooms) => {
         const r = rooms.find((x) => x.id === id) ?? fail('room not found');
         if (r.status !== 'waiting') fail('already playing');
@@ -284,8 +338,9 @@ export function createLocalBackend(me: () => { id: string; name: string }): Back
       localStorage.setItem('siatank:localtarget2', JSON.stringify(all));
       return { score: r.score, best: all[id].v };
     },
-    // 온라인 판: 테스트 모드는 승패를 endGame 이 기록한다 (서버 검증 없음)
-    async finishMatch() {
+    // 온라인 판: 테스트 모드는 승패를 endGame 이 기록한다 (서버 검증 없음). 빠른 대전 판만 기록을 다시 돌려 결과 · 점수를 정한다
+    async finishMatch(roomId, gameNo, log) {
+      if (isQuickRoom(roomId)) return quick.finishMatch(roomId, gameNo, log);
       return { recorded: true, pending: false, disputed: false, winner: null };
     },
     // AI 판: 테스트 모드는 서버에 알리지 않는다 (getAiRpc 가 null)
@@ -307,6 +362,7 @@ export function createLocalBackend(me: () => { id: string; name: string }): Back
       return readScores('siatank:localpoints2')[userId]?.v ?? 1000;
     },
     async endGame(id, gameNo, present, winner) {
+      if (isQuickRoom(id)) return quick.endGame(id, gameNo, present);
       mutate((rooms) => {
         const i = rooms.findIndex((x) => x.id === id);
         if (i < 0) return;
@@ -325,6 +381,7 @@ export function createLocalBackend(me: () => { id: string; name: string }): Back
       });
     },
     async quitGame(id, playerId, _chose) {
+      if (isQuickRoom(id)) return quick.quitGame(id, playerId);
       const r0 = readDb().find((x) => x.id === id);
       if (r0 && r0.status !== 'playing') return this.leaveRoom(id, playerId);
       mutate((rooms) => {
@@ -337,6 +394,7 @@ export function createLocalBackend(me: () => { id: string; name: string }): Back
       });
     },
     async touchRoom(id, playerId) {
+      if (isQuickRoom(id)) return quick.touchRoom(id, playerId);
       mutate((rooms) => {
         const r = rooms.find((x) => x.id === id);
         if (r && r.players.some((p) => p.id === playerId)) r.updated_at = Date.now();
