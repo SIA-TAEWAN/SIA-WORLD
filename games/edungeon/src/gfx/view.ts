@@ -1,0 +1,228 @@
+/**
+ * 화면: 3D 를 세로 480픽셀쯤으로 그린 뒤 정수배로 또렷하게 키운다 (도트 느낌). 직교 카메라, 아래로 45도, 돌지 않는다.
+ * 카메라는 픽셀 단위로 멈춰 화면이 자글거리지 않는다. 숫자 · 작은 지도는 원래 해상도의 2D 캔버스(hud)에 그린다.
+ * 느리면 그림자 → 이펙트 수 → 해상도 순으로 저절로 낮춘다 (한 번 낮추면 그 판 동안 유지).
+ */
+import * as T from 'three';
+import { GRADES, type Role } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import type { Ev, Loot, Mob, Tell, World } from '../sim/world.ts';
+import { calm, set } from '../settings';
+import { Fx, TONE } from './fx';
+import { G, Herd, build, glow, skin } from './kit';
+import { Knight } from './knight';
+import { boss, mobGeo, npc, type BossModel, type NpcId } from './models';
+import { buildStage, type Stage } from './stage';
+
+/** 화면 세로에 들어오는 길이 (칸) */
+const VIEW_H = 20;
+const SQ = Math.SQRT1_2;
+interface Num { x: number; y: number; z: number; t: number; s: string; c: string; size: number; dx: number }
+export interface TownSpot { id: NpcId; x: number; z: number; name: string }
+
+export class View {
+  readonly gl: T.WebGLRenderer; private scene = new T.Scene(); private cam = new T.OrthographicCamera(-5, 5, 10, -10, 0.1, 120);
+  private sun = new T.DirectionalLight('#fff', 2.1); private sky = new T.HemisphereLight('#fff', '#444', 1.6); private torch = new T.PointLight('#ffb35a', 14, 9, 1.6);
+  private stage: Stage | null = null; private knight: Knight | null = null; private herds: Partial<Record<Role, Herd>> = {}; private blobs: T.InstancedMesh; private bossM: BossModel | null = null; readonly fx = new Fx();
+  private tells = new Map<Tell, { a: T.Mesh; b: T.Mesh }>(); private loots = new Map<Loot, T.Group>(); private shotM: T.InstancedMesh; private zoneM: T.InstancedMesh; private npcs: T.Group[] = []; private rings: T.Mesh; private shieldM: T.Mesh;
+  private hud: CanvasRenderingContext2D; private nums: Num[] = []; private map: HTMLCanvasElement | null = null; private seen: Uint8Array = new Uint8Array(0);
+  private shake = 0; private t = 0; private cx = 0; private cz = 0; private W = 1; private H = 1; private dpr = 1; private px = 24;
+  /** 0 모두 · 1 그림자 끔 · 2 이펙트 반 · 3 해상도 낮춤 */ level = 0; private slow = 0; private ms = 16; spots: TownSpot[] = []; mapOn = true; private sat = 0; private lost = false;
+
+  constructor(readonly canvas: HTMLCanvasElement, private hudC: HTMLCanvasElement) {
+    this.gl = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); this.gl.shadowMap.type = T.BasicShadowMap; this.gl.shadowMap.enabled = true;
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; });
+    this.hud = hudC.getContext('2d')!;
+    this.sun.castShadow = true; this.sun.shadow.mapSize.set(512, 512); const s = this.sun.shadow.camera; s.left = s.bottom = -9; s.right = s.top = 9; s.near = 1; s.far = 40; this.sun.shadow.bias = -0.002;
+    this.scene.add(this.sun, this.sun.target, this.sky, this.torch, this.fx.group);
+    const disc = new T.CircleGeometry(1, 10); disc.rotateX(-Math.PI / 2);
+    this.blobs = new T.InstancedMesh(disc, new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.38, depthWrite: false }), 330); this.blobs.frustumCulled = false; this.scene.add(this.blobs);
+    this.shotM = new T.InstancedMesh(new T.OctahedronGeometry(1), new T.MeshBasicMaterial(), 80); this.shotM.frustumCulled = false; this.shotM.setColorAt(0, C.set('#fff')); this.scene.add(this.shotM);
+    const zd = new T.CircleGeometry(1, 26); zd.rotateX(-Math.PI / 2); this.zoneM = new T.InstancedMesh(zd, glow({ opacity: 0.3 }), 40); this.zoneM.frustumCulled = false; this.zoneM.setColorAt(0, C.set('#fff')); this.scene.add(this.zoneM);
+    const rg = new T.RingGeometry(0.62, 0.74, 24); rg.rotateX(-Math.PI / 2); this.rings = new T.Mesh(rg, glow({ opacity: 0.55 })); this.scene.add(this.rings);
+    this.shieldM = new T.Mesh(new T.IcosahedronGeometry(1.15, 1), glow({ color: '#ffd77a', opacity: 0.22 })); this.scene.add(this.shieldM);
+    this.cam.rotation.x = -Math.PI / 4; if (set.gfx === 'low') this.level = 3; this.resize();
+  }
+  resize(): void {
+    this.sat = parseFloat(getComputedStyle(document.querySelector('#top') ?? document.body).paddingTop) || 0;
+    this.dpr = Math.min(3, window.devicePixelRatio || 1); this.W = Math.max(1, this.canvas.clientWidth || innerWidth); this.H = Math.max(1, this.canvas.clientHeight || innerHeight);
+    const dh = this.H * this.dpr, want = this.level >= 3 ? 330 : 480, k = Math.max(1, Math.round(dh / want)), h = Math.ceil(dh / k), w = Math.ceil((this.W * this.dpr) / k);
+    this.gl.setPixelRatio(1); this.gl.setSize(w, h, false); this.px = h / VIEW_H; const a = w / h; this.cam.top = VIEW_H / 2; this.cam.bottom = -VIEW_H / 2; this.cam.right = (VIEW_H * a) / 2; this.cam.left = -this.cam.right; this.cam.updateProjectionMatrix();
+    this.hudC.width = Math.round(this.W * this.dpr); this.hudC.height = Math.round(this.H * this.dpr);
+  }
+  /** 새 판 (또는 거점) */
+  load(w: World, region: number, seed: number, spots: TownSpot[] = []): void {
+    if (this.stage) { this.scene.remove(this.stage.group); this.stage.dispose(); }
+    for (const h of Object.values(this.herds)) { this.scene.remove(h.mesh); h.dispose(); } this.herds = {};
+    if (this.bossM) { this.scene.remove(this.bossM.root); drop(this.bossM.root); this.bossM = null; }
+    for (const n of this.npcs) { this.scene.remove(n); drop(n); } this.npcs = []; for (const [, g] of this.loots) this.scene.remove(g); this.loots.clear(); for (const [, m] of this.tells) this.scene.remove(m.a, m.b); this.tells.clear(); this.nums = [];
+    this.stage = buildStage(w.floor, region, seed, spots.map((s) => ({ x: s.x, z: s.z, r: 2.6 }))); this.scene.add(this.stage.group);
+    const th = this.stage.theme; this.scene.background = new T.Color(th.bg); this.sky.color.set(th.sky); this.sky.groundColor.set(th.ground); this.sun.color.set(th.sun); this.torch.color.set(th.lamp);
+    this.hero(w);
+    if (region < 4) { for (const role of ['rush', 'shoot', 'shield', 'bomb'] as const) { const g = mobGeo(region, role), h = new Herd(g, 160); g.dispose(); this.herds[role] = h; this.scene.add(h.mesh); } if (w.boss) { this.bossM = boss(region); this.scene.add(this.bossM.root); } }
+    this.spots = spots; for (const s of spots) { const g = npc(s.id); g.position.set(s.x, 0, s.z); this.npcs.push(g); this.scene.add(g); }
+    this.cx = w.hero.x; this.cz = w.hero.z; this.drawMap(w); this.torch.visible = true;
+    this.gl.compile(this.scene, this.cam);
+  }
+  hero(w: World): void { if (this.knight) { this.scene.remove(this.knight.root); this.knight.dispose(); } this.knight = new Knight(w.elem); this.scene.add(this.knight.root); (this.rings.material as T.MeshBasicMaterial).color.set(TONE[w.elem][1]); }
+
+  /** 화면 좌표(CSS px) → 바닥 */
+  ground(sx: number, sy: number): { x: number; z: number } { const u = VIEW_H / this.H, x = (sx - this.W / 2) * u, y = (this.H / 2 - sy) * u; return { x: this.cx + x, z: this.cz - y / SQ }; }
+  /** 자리 → 화면 좌표(CSS px) */
+  project(x: number, y: number, z: number): { x: number; y: number } { const u = this.H / VIEW_H; return { x: this.W / 2 + (x - this.cx) * u, y: this.H / 2 + ((z - this.cz) * SQ - y * SQ) * u }; }
+
+  on(e: Ev, w: World): void {
+    const [a, b, c] = TONE[w.elem], h = w.hero, fx = this.fx;
+    switch (e.t) {
+      case 'swing': fx.slash(w.elem, e.x, e.z, e.dir, e.r, e.n, e.full); break;
+      case 'hit': {
+        fx.spark(e.x, 0.7, e.z, e.kind === 'dot' ? 1 : e.crit ? 5 : 2, e.crit ? c : b, { v: 4, up: 3, s: 0.13, life: 0.3 });
+        if (this.nums.length < 44) this.nums.push({ x: e.x, y: 1.3, z: e.z, t: 0, s: String(Math.max(1, Math.round(e.dmg))), c: e.crit ? '#ffe14a' : e.kind === 'good' ? '#ffb27a' : e.kind === 'bad' ? '#a9b4c6' : e.kind === 'dot' ? '#ff9a6a' : '#ffffff', size: e.crit ? 21 : e.kind === 'dot' ? 11 : 15, dx: (Math.random() - 0.5) * 1.1 });
+        break;
+      }
+      case 'kill': { const [ma, mb] = TONE[w.foe], big = e.mob.role === 'boss' ? 5 : e.mob.trait ? 2.4 : 1; fx.spark(e.x, 0.5, e.z, 8 * big, ma, { v: 3 + big, up: 4, s: 0.2 }); fx.spark(e.x, 0.6, e.z, 5 * big, mb, { v: 2.5 + big, up: 5, s: 0.14 }); if (big > 1) { fx.ringAt(e.x, e.z, 2.2 * big, mb, 0.5); fx.column(e.x, e.z, big, 5, mb, 0.6); } break; }
+      case 'hurt': this.nums.push({ x: h.x, y: 2, z: h.z, t: 0, s: '-' + Math.max(1, Math.round(e.dmg)), c: '#ff5a5a', size: 17, dx: 0 }); break;
+      case 'heal': this.nums.push({ x: h.x, y: 2.1, z: h.z, t: 0, s: '+' + Math.round(e.v), c: '#8dff9a', size: 16, dx: 0 }); fx.spark(h.x, 0.4, h.z, 5, '#8dff9a', { v: 1, up: 4, g: 1, life: 0.6 }); break;
+      case 'shake': if (set.shake && !calm) this.shake = Math.max(this.shake, e.v); break;
+      case 'skill': this.skill(e, w); break;
+      case 'boom': fx.boom(e.elem, e.x, e.z, e.r); break;
+      case 'drop': if (e.loot.kind === 'item' && e.loot.g >= 2) fx.column(e.loot.x, e.loot.z, 0.9, 9, GRADES[e.loot.g].c, 0.7); break;
+      case 'pick': if (e.loot.kind !== 'gold') fx.spark(h.x, 1, h.z, 5, e.loot.kind === 'item' ? GRADES[e.loot.g].c : '#fff', { v: 1.6, up: 3, s: 0.12 }); break;
+      case 'potion': fx.column(h.x, h.z, 1, 3, '#ff6a7a', 0.5); fx.spark(h.x, 0.4, h.z, 12, '#ff9aa6', { v: 1.4, up: 5, g: 2, life: 0.7 }); break;
+      case 'step': fx.spark(h.x, 0.05, h.z, 2, '#a89a90', { v: 0.8, up: 0.9, s: 0.11, life: 0.3 }); break;
+      case 'phase': if (w.boss) { fx.boom(w.foe, w.boss.x, w.boss.z, 5); fx.column(w.boss.x, w.boss.z, 2.6, 8, TONE[w.foe][0], 0.9); } break;
+      case 'end': if (e.won) { fx.column(h.x, h.z, 1.4, 10, a, 1); fx.ringAt(h.x, h.z, 5, b, 0.7); } break;
+    }
+  }
+  private skill(e: Extract<Ev, { t: 'skill' }>, w: World): void {
+    const fx = this.fx, [a, b, c] = TONE[w.elem], s = w.skills[e.i], h = w.hero, dx = Math.sin(e.dir), dz = Math.cos(e.dir);
+    fx.ringAt(h.x, h.z, 1.4, c, 0.2);
+    if (s.shape === 'nova' || s.shape === 'guard') {
+      fx.discAt(e.x, e.z, e.r, a, 0.4, 0.75); fx.ringAt(e.x, e.z, e.r, c, 0.32); fx.ringAt(e.x, e.z, e.r * 1.12, b, 0.5); fx.spark(e.x, 0.4, e.z, 26, b, { v: e.r * 2.4, up: 5, s: 0.24, life: 0.6 });
+      if (e.i === 3) { fx.column(e.x, e.z, 1.8, 9, b, 0.6); for (let i = 0; i < 10; i++) { const q = (i / 10) * 6.283; fx.column(e.x + Math.sin(q) * e.r * 0.62, e.z + Math.cos(q) * e.r * 0.62, 0.7, 4.5, i % 2 ? a : b, 0.45 + (i % 3) * 0.08); } fx.spark(e.x, 1, e.z, 40, a, { v: e.r * 1.8, up: 8, s: 0.3, life: 0.8 }); }
+    } else if (s.shape === 'zone') { fx.ringAt(e.x, e.z, e.r, c, 0.4); fx.column(e.x, e.z, e.r * 0.7, 5, a, 0.5); }
+    else if (s.shape === 'jet') for (let i = 0; i < 9; i++) { const q = (i + 0.5) * (e.r / 9); fx.spark(h.x + dx * q, 0.7, h.z + dz * q, 5, i % 2 ? b : c, { v: 2.4, up: 3, s: 0.24, life: 0.45, spread: 0.5 }); if (i % 2) fx.discAt(h.x + dx * q, h.z + dz * q, 1.5, a, 0.35, 0.6); }
+    else if (s.shape === 'shots') fx.slash(w.elem, h.x, h.z, e.dir, 2.4, 1, false);
+    else if (s.shape === 'dash') { fx.discAt(h.x, h.z, 1.6, a, 0.35, 0.6); for (let i = 0; i < 6; i++) { const q = (i / 6) * e.r; fx.spark(h.x + dx * q, 0.4, h.z + dz * q, 4, b, { v: 1.6, up: 2.6, s: 0.2, life: 0.5, spread: 0.4 }); } }
+  }
+
+  render(w: World, dt: number, near: NpcId | null = null): void {
+    this.t += dt; if (this.lost || !this.stage || !this.knight) return;
+    this.tune(dt);
+    const h = w.hero;
+    // 카메라: 바로 따라가되 살짝 부드럽게, 픽셀 단위로 멈춤
+    const k = 1 - Math.exp(-dt / 0.07); this.cx += (h.x - this.cx) * k; this.cz += (h.z + (w.run ? 0.4 : -0.6) - this.cz) * k;
+    this.shake = Math.max(0, this.shake - dt * 1.6); const sh = this.shake * this.shake * 2.2, q = 1 / this.px, sx = snap(this.cx + (Math.random() - 0.5) * sh, q), sy = snap(-this.cz * SQ + (Math.random() - 0.5) * sh, q);
+    // 카메라의 위쪽 축 = (0, √½, −√½): 그 축을 따라 sy 만큼
+    this.cam.position.set(sx, sy * SQ + 40 * SQ, -sy * SQ + 40 * SQ);
+    this.sun.position.set(h.x - 7, 14, h.z + 6); this.sun.target.position.set(h.x, 0, h.z); this.torch.position.set(h.x, 2.6, h.z + 1); this.torch.intensity = 13 + Math.sin(this.t * 9) * 1.2;
+    if (this.stage.flames) (this.stage.flames.material as T.MeshBasicMaterial).opacity = 0.16 + Math.sin(this.t * 6) * 0.025;
+    this.knight.pose(w, w.stop > 0 ? 0 : dt);
+    this.rings.position.set(h.x, 0.05, h.z); this.rings.visible = !h.dead; this.shieldM.visible = h.shield > 0; this.shieldM.position.set(h.x, 0.95, h.z); this.shieldM.rotation.y = this.t;
+    if (h.dash) this.fx.spark(h.x, 0.6, h.z, 3, TONE[w.elem][1], { v: 1, up: 1.5, s: 0.24, life: 0.4, spread: 0.4 });
+    if (h.rage > 0 || h.haste > 0) this.fx.spark(h.x, 0.2, h.z, 1, h.rage > 0 ? '#ff6a4a' : '#c8ffe6', { v: 0.6, up: 2.4, g: 0, s: 0.12 });
+    this.drawMobs(w); this.drawTells(w); this.drawLoot(w, dt); this.drawShots(w);
+    for (const n of this.npcs) { const f = n.getObjectByName('float'); if (f) { f.position.y = 1.7 + Math.sin(this.t * 2) * 0.1; f.rotation.y = this.t; } const p = n.getObjectByName('portal'); if (p) { p.rotation.z = -this.t * 0.8; if (Math.random() < 0.2) this.fx.spark(n.position.x, 1.5, n.position.z + 0.2, 1, '#ffb03a', { v: 1.2, up: 1.8, g: -0.5, s: 0.13, life: 1, spread: 0.7 }); } }
+    // 떠다니는 불티 · 눈
+    if (Math.random() < dt * 9 * this.fx.rate) this.fx.spark(this.cx + (Math.random() - 0.5) * 12, 0.1 + Math.random() * 2, this.cz + (Math.random() - 0.5) * 22, 1, this.stage.theme.mote, { v: 0.5, up: 0.9, g: -0.2, s: 0.08, life: 1.8 });
+    this.fx.update(w.stop > 0 ? dt * 0.3 : dt);
+    this.gl.shadowMap.enabled = this.level < 1; this.sun.castShadow = this.level < 1;
+    this.gl.render(this.scene, this.cam); this.drawHud(w, dt, near);
+  }
+  /** 느려지면 한 단계씩 낮춘다 */
+  private tune(dt: number): void {
+    if (set.gfx !== 'auto' || document.hidden || dt > 0.2) return;
+    this.ms += (dt * 1000 - this.ms) * 0.03; if (this.ms > 23) this.slow += dt; else this.slow = Math.max(0, this.slow - dt * 2);
+    if (this.slow > 2.5 && this.level < 3) { this.level++; this.slow = 0; this.ms = 17; this.fx.rate = this.level >= 2 ? 0.45 : 1; if (this.level === 3) this.resize(); }
+  }
+  private drawMobs(w: World): void {
+    for (const h of Object.values(this.herds)) h.begin();
+    let n = 0; const blob = (x: number, z: number, r: number) => { if (n < 330) this.blobs.setMatrixAt(n++, M.compose(P.set(x, 0.025, z), Q.identity(), S.set(r, 1, r * 0.85))); };
+    if (this.level >= 1) blob(w.hero.x, w.hero.z, 0.5);
+    for (const m of w.mobs) {
+      if (m.dead || Math.abs(m.x - this.cx) > this.cam.right + 3 || Math.abs(m.z - this.cz) > 18) continue;
+      if (m.role === 'boss') { this.drawBoss(m, w); if (this.level >= 1) blob(m.x, m.z, 2); continue; }
+      const herd = this.herds[m.role]; if (!herd) continue;
+      const wind = m.st === 'wind' ? 1 : 0, sc = m.scale * (m.st === 'fuse' ? 1 + (1 - m.t) * 0.4 : 1), hop = m.role === 'rush' || m.role === 'bomb' ? Math.abs(Math.sin(m.walk * 2.4)) * 0.12 : Math.sin(this.t * 3 + m.id) * 0.03 + 0.03, sq = 1 + Math.sin(m.walk * 4.8 + m.id) * 0.05;
+      const lunge = m.st === 'rest' && m.t > 0.4 ? 0.28 : wind ? -0.16 : 0;
+      M.compose(P.set(m.x + Math.sin(m.dir) * lunge, hop, m.z + Math.cos(m.dir) * lunge), Q.setFromEuler(E.set(wind ? -0.28 : m.st === 'stun' ? 0.2 : 0, m.dir, m.st === 'stun' ? Math.sin(this.t * 12) * 0.12 : 0, 'YXZ')), S.set(sc / Math.sqrt(sq), sc * sq * (wind ? 0.92 : 1), sc / Math.sqrt(sq)));
+      const tint = m.trait === 1 ? C.setRGB(0.75, 1.25, 1.35) : m.trait === 2 ? C.setRGB(1.05, 1.0, 0.62) : m.trait === 3 ? C.setRGB(1.35, 0.8, 1.3) : C.setRGB(1, 1, 1); if (m.stat > 0) tint.lerp(C2.set(TONE[w.elem][1]), 0.35 + Math.sin(this.t * 14 + m.id) * 0.12);
+      herd.add(M, tint, m.walk * 4.4, m.st === 'move' ? 0.75 : 0, Math.min(1, m.flash * 11)); blob(m.x, m.z, m.r * 1.12);
+      if (m.stat > 0 && Math.random() < 0.05 * this.fx.rate) this.fx.spark(m.x, 0.6, m.z, 1, TONE[w.elem][1], { v: 0.6, up: 2, g: 0, s: 0.12 });
+      if (m.trait && Math.random() < 0.12) this.fx.spark(m.x, 0.3, m.z, 1, ['', '#7fe9ff', '#ffd45e', '#ff8af0'][m.trait], { v: 0.7, up: 2, g: 0, s: 0.12, spread: 0.4 });
+    }
+    for (const h of Object.values(this.herds)) h.end(); this.blobs.count = n; this.blobs.instanceMatrix.needsUpdate = true;
+  }
+  private drawBoss(m: Mob, w: World): void {
+    const b = this.bossM; if (!b) return; const p = b.parts, t = this.t, wind = m.st === 'wind' ? 1 - Math.max(0, m.t) : 0, weak = w.weak > 0 ? 1 : 0, R = w.run!.region;
+    b.root.visible = true; b.root.position.set(m.x, (R === 3 ? 0.25 + Math.sin(t * 2) * 0.12 : 0) - weak * 0.12, m.z); b.root.rotation.set(weak * 0.12, m.dir, weak ? Math.sin(t * 9) * 0.03 : 0, 'YXZ');
+    b.mat.flash.value = Math.max(w.phase ? 0.06 + Math.sin(t * 8) * 0.05 : 0, Math.min(0.75, m.flash * 8)); const step = Math.sin(m.walk * 2.2), breathe = Math.sin(t * 2.4);
+    if (p.head) p.head.rotation.set(weak * 0.35 - wind * 0.3 + breathe * 0.03, 0, 0); if (p.halo) p.halo.rotation.z = t * (w.phase ? 1.6 : 0.6);
+    if (p.armL) { p.armL.rotation.x = -wind * 1.1 + step * 0.2; p.armR.rotation.x = -wind * 1.1 - step * 0.2; } if (R === 3) { p.armL.position.y = 1.3 + breathe * 0.12 + wind * 1.6; p.armR.position.y = 1.3 - breathe * 0.12 + wind * 1.6; }
+    if (p.wingL) { const f = Math.sin(t * (wind ? 14 : 4)) * 0.3; p.wingL.rotation.z = -f - wind * 0.3; p.wingR.rotation.z = f + wind * 0.3; } if (p.tail) p.tail.rotation.y = Math.sin(t * 2) * 0.35;
+    if (R === 1) { const s = 1 + Math.sin(t * 3 + m.walk * 3) * 0.05 - wind * 0.22; b.root.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s)); }
+  }
+  private drawTells(w: World): void {
+    for (const [t, m] of this.tells) if (!w.tells.includes(t)) { this.scene.remove(m.a, m.b); m.a.geometry.dispose(); m.b.geometry.dispose(); (m.a.material as T.Material).dispose(); (m.b.material as T.Material).dispose(); this.tells.delete(t); }
+    for (const t of w.tells) {
+      let m = this.tells.get(t);
+      if (!m) {
+        const g = () => { const q = t.shape === 'circle' ? new T.CircleGeometry(t.r, 32) : t.shape === 'ring' ? new T.RingGeometry(t.w, t.r, 40) : t.shape === 'cone' ? new T.CircleGeometry(t.r, 24, -Math.PI / 2 - t.w, t.w * 2) : new T.PlaneGeometry(t.w * 2, t.r).translate(0, -t.r / 2, 0); return q.rotateX(-Math.PI / 2); };
+        const mk = (o: number, y: number, c: string) => { const x = new T.Mesh(g(), new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: T.DoubleSide })); x.position.set(t.x, y, t.z); x.rotation.y = t.dir; this.scene.add(x); return x; };
+        m = { a: mk(0.34, 0.05, '#ff2a2a'), b: mk(0.5, 0.06, '#ff5a3a') }; this.tells.set(t, m);
+      }
+      const p = 1 - Math.max(0, t.t) / t.max; (m.a.material as T.MeshBasicMaterial).opacity = 0.28 + Math.sin(this.t * 16) * 0.08;
+      if (t.shape === 'ring') (m.b.material as T.MeshBasicMaterial).opacity = p * 0.6; else if (t.shape === 'beam') m.b.scale.set(Math.max(0.01, p), 1, 1); else m.b.scale.setScalar(Math.max(0.01, p));
+    }
+  }
+  private drawLoot(w: World, dt: number): void {
+    for (const [l, g] of this.loots) if (l.gone || !w.loot.includes(l)) { this.scene.remove(g); this.loots.delete(l); }
+    for (const l of w.loot) {
+      let g = this.loots.get(l); if (!g) { g = lootMesh(l); this.loots.set(l, g); this.scene.add(g); }
+      const pop = Math.min(1, l.t / 0.35); g.position.set(l.x, Math.sin(pop * Math.PI) * 1.1, l.z); const m = g.children[0]; m.rotation.y += dt * 2.4; m.position.y = 0.34 + Math.sin(this.t * 3 + l.mob) * 0.06; if (g.children[1]) (((g.children[1] as T.Mesh).material as T.MeshBasicMaterial).opacity = 0.32 + Math.sin(this.t * 4) * 0.08); g.scale.setScalar(l.want ? 1 : 0.8);
+    }
+  }
+  private drawShots(w: World): void {
+    let n = 0; for (const s of w.shots) { if (n >= 80) break; const r = s.mine ? s.r * 1.1 : 0.26; this.shotM.setMatrixAt(n, M.compose(P.set(s.x, 0.7, s.z), Q.setFromEuler(E.set(0, Math.atan2(s.vx, s.vz), this.t * 12)), S.set(r, r * (s.mine ? 0.35 : 1), r * 1.5))); this.shotM.setColorAt(n++, C.set(s.mine ? TONE[w.elem][2] : '#ff5a4a')); if (Math.random() < 0.3 * this.fx.rate) this.fx.spark(s.x, 0.7, s.z, 1, s.mine ? TONE[w.elem][1] : '#ff9a5a', { v: 0.5, up: 0.6, g: 1, s: 0.12, life: 0.3 }); }
+    this.shotM.count = n; this.shotM.instanceMatrix.needsUpdate = true; if (this.shotM.instanceColor) this.shotM.instanceColor.needsUpdate = true;
+    n = 0; const tone = TONE[w.elem];
+    for (const z of w.zones) { if (n >= 38) break; const p = 1 + Math.sin(this.t * 14) * 0.04; this.zoneM.setMatrixAt(n, M.compose(P.set(z.x, 0.07, z.z), Q.identity(), S.set(z.r * p, 1, z.r * p))); this.zoneM.setColorAt(n++, C.set(tone[0])); this.zoneM.setMatrixAt(n, M.compose(P.set(z.x, 0.08, z.z), Q.identity(), S.set(z.r * 0.6 * p, 1, z.r * 0.6 * p))); this.zoneM.setColorAt(n++, C.set(tone[1]));
+      if (z.kind === 'skill') { if (z.pull) { const a = this.t * 9; for (let i = 0; i < 3; i++) { const q = a + i * 2.09, rr = z.r * (0.5 + 0.45 * Math.random()); this.fx.spark(z.x + Math.sin(q) * rr, 0.3 + Math.random() * 1.6, z.z + Math.cos(q) * rr, 1, tone[1 + (i & 1)], { v: 1, up: 2, s: 0.2, life: 0.35 }); } } else for (let i = 0; i < 3; i++) this.fx.spark(z.x, 0.2, z.z, 1, tone[i], { v: 0.8, up: 6, g: 5, s: 0.28, life: 0.5, spread: z.r * 0.7 }); } else if (Math.random() < 0.25) this.fx.spark(z.x, 0.1, z.z, 1, tone[1], { v: 0.4, up: 3, g: 2, s: 0.18, spread: z.r * 0.6 }); }
+    this.zoneM.count = n; this.zoneM.instanceMatrix.needsUpdate = true; if (this.zoneM.instanceColor) this.zoneM.instanceColor.needsUpdate = true;
+  }
+
+  // ── 2D 겹침 ──
+  private drawMap(w: World): void { const f = w.floor, c = document.createElement('canvas'); c.width = f.w; c.height = f.h; this.map = c; this.seen = new Uint8Array(f.rooms.length); }
+  private reveal(w: World): void {
+    const f = w.floor, h = w.hero, g = this.map!.getContext('2d')!;
+    f.rooms.forEach((r, i) => { if (!this.seen[i] && h.x > r.x - 3 && h.x < r.x + r.w + 3 && h.z > r.z - 3 && h.z < r.z + r.h + 3) { this.seen[i] = 1; const x0 = Math.max(0, r.cx - 14), z0 = Math.max(0, r.cz - 14); g.fillStyle = 'rgba(255,238,205,.62)'; for (let z = z0; z < Math.min(f.h, r.cz + 14); z++) for (let x = x0; x < Math.min(f.w, r.cx + 14); x++) if (f.cells[z * f.w + x]) { g.clearRect(x, z, 1, 1); g.fillRect(x, z, 1, 1); } } });
+  }
+  private drawHud(w: World, dt: number, near: NpcId | null): void {
+    const g = this.hud, d = this.dpr; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, this.W, this.H); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    for (const m of w.mobs) if (m.trait && m.st !== 'idle' && !m.dead) { const p = this.project(m.x, 1.9 * m.scale, m.z), W = 46; if (p.x < -40 || p.x > this.W + 40) continue; g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(p.x - W / 2 - 1, p.y - 1, W + 2, 7); g.fillStyle = ['', '#6fe0ff', '#ffd45e', '#ff7ae8'][m.trait]; g.fillRect(p.x - W / 2, p.y, W * Math.max(0, m.hp / m.max), 5); g.font = "700 11px 'Pretendard',sans-serif"; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.75)'; const s = ['', '빠름', '단단함', '원소 폭발'][m.trait]; g.strokeText(s, p.x, p.y - 8); g.fillStyle = '#fff'; g.fillText(s, p.x, p.y - 8); }
+    this.nums = this.nums.filter((n) => {
+      n.t += dt; if (n.t > 0.75) return false; const p = this.project(n.x + n.dx * Math.min(1, n.t * 3), n.y + 1.3 * Math.sin(Math.min(1, n.t / 0.45) * 1.57), n.z), k = n.t < 0.09 ? 1.5 - n.t * 5.5 : 1; g.globalAlpha = n.t > 0.5 ? 1 - (n.t - 0.5) / 0.25 : 1;
+      g.font = `${Math.round(n.size * k)}px 'Jua','Jua Rest',sans-serif`; g.lineWidth = 4; g.strokeStyle = 'rgba(20,8,10,.9)'; g.strokeText(n.s, p.x, p.y); g.fillStyle = n.c; g.fillText(n.s, p.x, p.y); return true;
+    }); g.globalAlpha = 1;
+    for (const l of w.loot) if (l.kind === 'item' && !l.want && Math.hypot(l.x - w.hero.x, l.z - w.hero.z) < 7) { const p = this.project(l.x, 0.95, l.z); g.font = "700 12px 'Pretendard',sans-serif"; const s = GRADES[l.g].n; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(s, p.x, p.y); g.fillStyle = GRADES[l.g].c; g.fillText(s, p.x, p.y); }
+    if (!w.run) { for (const s of this.spots) { const p = this.project(s.x, s.id === 'gate' ? 4.6 : s.id === 'shop' ? 3 : 2.3, s.z); g.font = `${near === s.id ? 17 : 15}px 'Jua','Jua Rest',sans-serif`; g.lineWidth = 4; g.strokeStyle = 'rgba(14,10,20,.9)'; g.strokeText(s.name, p.x, p.y); g.fillStyle = near === s.id ? '#ffd45e' : '#fff3dc'; g.fillText(s.name, p.x, p.y); } return; }
+    // 목표가 화면 밖이면 가장자리 화살표 (목표가 있는 방을 아직 못 봤으면 감춘다)
+    if (!this.mapOn || !this.map) return; this.reveal(w);
+    const size = 86, x0 = this.W - size - 10, y0 = 58 + this.sat, f = w.floor, z = 1.55; g.save(); g.beginPath(); g.roundRect(x0, y0, size, size, 10); g.fillStyle = 'rgba(12,8,14,.62)'; g.fill(); g.clip(); g.imageSmoothingEnabled = false;
+    g.translate(x0 + size / 2 - w.hero.x * z, y0 + size / 2 - w.hero.z * z); g.drawImage(this.map, 0, 0, f.w * z, f.h * z);
+    for (const m of w.mobs) if (!m.dead && this.seen[m.room]) { g.fillStyle = m.role === 'boss' ? '#ff3a3a' : m.trait ? '#ff9a2a' : '#ff6a5a'; const s = m.role === 'boss' ? 7 : m.trait ? 5 : 2.2; g.fillRect(m.x * z - s / 2, m.z * z - s / 2, s, s); }
+    for (const l of w.loot) if (l.kind === 'item') { g.fillStyle = GRADES[l.g].c; g.fillRect(l.x * z - 1.5, l.z * z - 1.5, 3, 3); }
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(w.hero.x * z, w.hero.z * z, 3, 0, 7); g.fill(); g.restore(); g.strokeStyle = 'rgba(255,214,140,.4)'; g.lineWidth = 1; g.beginPath(); g.roundRect(x0, y0, size, size, 10); g.stroke();
+  }
+  info() { const i = this.gl.info.render; return { calls: i.calls, triangles: i.triangles, knight: this.knight?.triangles, size: [this.canvas.width, this.canvas.height], level: this.level }; }
+}
+const M = new T.Matrix4(), Q = new T.Quaternion(), P = new T.Vector3(), S = new T.Vector3(), E = new T.Euler(), C = new T.Color(), C2 = new T.Color();
+const snap = (v: number, q: number): number => Math.round(v / q) * q;
+const drop = (o: T.Object3D): void => o.traverse((x) => { if (x instanceof T.Mesh) x.geometry.dispose(); });
+let LG: Record<string, T.BufferGeometry> | null = null; const lm = skin(), beams = new Map<string, T.MeshBasicMaterial>(), beamG = new T.CylinderGeometry(0.16, 0.22, 7, 7, 1, true).translate(0, 3.5, 0), halo = new T.CircleGeometry(0.5, 14).rotateX(-Math.PI / 2);
+function lootMesh(l: Loot): T.Group {
+  LG ??= { gold: build([{ g: G.rod(8), c: '#ffc93a', r: [1.57, 0, 0], s: [0.34, 0.1, 0.34], e: 0.5 }]), orb: build([{ g: G.ball(1), c: '#ff4a5e', s: 0.46, e: 0.7 }, { g: G.ball(0), c: '#ffd6da', p: [-0.08, 0.1, 0.16], s: 0.14, e: 1 }]), gem: build([{ g: G.gem(), c: '#c58bff', s: [0.34, 0.46, 0.34], e: 0.7 }]), ...Object.fromEntries(GRADES.map((g, i) => ['item' + i, build([{ g: G.box, c: '#5a3c2a', s: [0.5, 0.34, 0.36] }, { g: G.box, c: g.c, p: [0, 0.06, 0], s: [0.54, 0.12, 0.4], e: 0.8 }, { g: G.box, c: '#ffd45e', p: [0, 0.02, 0.19], s: [0.12, 0.14, 0.05], e: 0.6 }])])) };
+  const g = new T.Group(); g.add(new T.Mesh(LG[l.kind === 'item' ? 'item' + l.g : l.kind], lm));
+  if (l.kind === 'item' && l.g >= 1) { const c = GRADES[l.g].c; let m = beams.get(c); if (!m) beams.set(c, (m = glow({ color: c, opacity: 0.35 }))); const b = new T.Mesh(l.g >= 2 ? beamG : halo, m); if (l.g < 2) b.position.y = 0.04; if (l.g === 4) b.scale.set(1.8, 1.4, 1.8); g.add(b); }
+  return g;
+}
+

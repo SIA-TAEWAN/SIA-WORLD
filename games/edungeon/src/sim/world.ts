@@ -33,7 +33,7 @@ export interface Shot { x: number; z: number; vx: number; vz: number; r: number;
 export interface Zone { x: number; z: number; r: number; t: number; every: number; next: number; dmg: number; pull: boolean; follow: boolean; kind: 'skill' | 'trail' }
 /** 바닥의 빨간 예고 */
 export interface Tell { shape: 'circle' | 'beam' | 'ring' | 'cone'; x: number; z: number; r: number; dir: number; w: number; t: number; max: number; dmg: number; hurtMobs: boolean; from: number }
-export interface Loot { x: number; z: number; kind: 'gold' | 'item' | 'orb' | 'gem'; mob: number; g: number; v: number; t: number; gone: boolean; want: boolean }
+export interface Loot { x: number; z: number; kind: 'gold' | 'item' | 'orb' | 'gem'; mob: number; g: number; v: number; t: number; gone: boolean; want: boolean; /** 손가락으로 골랐다: 멀리서도 끌려온다 */ tap?: boolean }
 export interface Hero {
   x: number; z: number; dir: number; hp: number; mp: number; vx: number; vz: number; walk: number; moving: boolean;
   /** 0 쉼 · 1~3 몇 타째 */ combo: number; atkT: number; atkLen: number; struck: boolean; chain: number; queued: boolean;
@@ -488,7 +488,7 @@ export class World {
       if (l.t < 0.35 || h.dead || !l.want) continue;
       if (l.kind === 'orb' && h.hp >= this.stats.hp && !this.done) continue; // 다 찼으면 남겨 둔다
       // 다가가면 끌려온다. 층을 깨면 멀리 있는 것도 모두 온다
-      const pull = l.kind === 'orb' ? 1.1 : 2.6;
+      const pull = l.kind === 'orb' ? 1.1 : l.tap ? 9 : 2.6;
       if (this.done === 'won' || d < pull) { const v = (this.done ? 22 : 9) * DT; if (d > v) { l.x += ((h.x - l.x) / d) * v; l.z += ((h.z - l.z) / d) * v; } }
       if (d < 0.6) {
         l.gone = true;
