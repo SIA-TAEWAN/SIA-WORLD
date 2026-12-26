@@ -16,9 +16,10 @@
 | `art/fields/<1~6>_{far,near,ground}.webp` | 지역 배경 세 겹 (far 960×540, near 1024×426, ground 1024×240) | `copy-art.py` |
 | `art/fields/dg_{0,1,2}.webp` | 던전 배경 한 장씩 (골드 · 먹이 · 장비, 1152×768). 코드의 배경 번호 7~9 | Scenario |
 | `art/title.webp` | 첫 화면 그림 (768×1152) | Scenario |
-| `art/ui/*.png` (19장) | 아홉 조각 틀 · 버튼 · 막대 (PNG 그대로) | `copy-art.py` |
+| `art/ui/*.png` (19장) | 보석 아이콘 `gem.png` 만 화면에 쓴다. 나머지 아홉 조각 틀 · 버튼은 크림 스킨으로 바꾼 뒤 쓰지 않음 | `copy-art.py` |
 | `art/icons/`, `art/items/`, `art/skills/`, `art/fx/`, `art/pets/` | 아이콘 26 · 아이템 12 · 기술 13 · 효과 33 · 펫 6종 × 3단계 | `copy-art.py` |
 | `fonts/Pretendard-{Regular,Bold}.woff2`, `OFL.txt` | 한글 2,350자 + 영문 · 숫자 · 기호만 남긴 글꼴과 라이선스 | `copy-art.py` |
+| `src/skin/fonts/Jua-{core,rest}.woff2`, `Sym.woff2`, `OFL-Jua.txt` | 화면 글꼴 주아 (이 게임과 엘리멘탈 듀얼이 같이 쓴다)와 라이선스 | `games/hsummon/scripts/make-font.py --skin` |
 | `sfx/*.mp3` (17개) | 효과음 | `copy-art.py --ffmpeg` |
 | `shared/audio/bgm/idle/{main,boss}.mp3` | 배경음 (원작 필드 곡 · 보스 곡) | `copy-art.py --ffmpeg` |
 | `shared/images/card-idle.png` | 로비 카드 | `copy-art.py --card` |

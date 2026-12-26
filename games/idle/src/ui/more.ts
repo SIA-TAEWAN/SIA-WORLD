@@ -15,7 +15,7 @@ import { art, fmt } from '../util/fmt';
 export interface MoreDeps {
   store: Store;
   sfx(name: string): void;
-  pop(id: string, title: string, body: string, must?: boolean): HTMLElement;
+  pop(id: string, title: string, body: string, must?: boolean, icon?: string): HTMLElement;
   toast(html: string): void;
   act(a: ActionId, args?: unknown[], sound?: string): Promise<boolean>;
   /** 보상 창의 '임무' 칸 (쌓인 보상 + 하루 임무) */
@@ -61,11 +61,11 @@ export function relicHtml(s: IdleState): string {
     const cost = max ? 0 : relicCost(i, lv);
     const can = !max && s.shards >= cost;
     const btn = i === RL.crown && max
-      ? '<button class="btn feed ' + (s.autoUlt ? 'gold' : '') + '" type="button" data-autoult>' + (s.autoUlt ? '자동 켬' : '자동 끔') + '</button>'
+      ? '<button class="chip ' + (s.autoUlt ? 'on' : '') + '" type="button" role="switch" aria-checked="' + s.autoUlt + '" data-autoult>자동 <i class="sw"></i></button>'
       : '<button class="btn feed ' + (can ? 'gold' : '') + '" type="button" data-relic="' + i + '" ' + (can ? '' : 'disabled') + '>' + (max ? '최대' : img(ICON.shard) + cost) + '</button>';
     return '<div class="card row pet">' + img(r.icon, 'ico') + '<div class="txt"><div class="name">' + r.name + (r.max > 1 ? ' <small>' + lv + '/' + r.max + '</small>' : '') + '</div><div class="sub">' + r.text + '</div></div>' + btn + '</div>';
   });
-  return '<div class="head"><span class="amt">' + img(ICON.shard) + s.shards + '</span></div>' + rows.join('');
+  return '<div class="head"><span>정령 조각으로 키워요</span><span class="amt">' + img(ICON.shard) + s.shards + '</span></div>' + rows.join('');
 }
 export const relicReady = (s: IdleState): boolean => RELICS.some((r, i) => s.relic[i] < r.max && s.shards >= relicCost(i, s.relic[i]));
 export const masterReady = (s: IdleState): boolean => s.knights.some((k) => { const lv = s.kl[ELEMS.indexOf(k)]; return lv < B.klMax && s.books >= masterCost(lv); });
@@ -137,7 +137,7 @@ export function startMore(d: MoreDeps) {
   // ---------- 던전 ----------
   function dungeonPop(res = ''): void {
     const s = store.cur;
-    if (!dungeonOpen(s)) { d.pop('info', '던전', '<p>' + B.dgOpen + '스테이지를 깨면 열려요</p><button class="btn closex" data-close type="button">닫기</button>'); return; }
+    if (!dungeonOpen(s)) { d.pop('info', '던전', '<p>' + B.dgOpen + '스테이지를 깨면 열려요</p>', false, 'icons/dungeon.webp'); return; }
     const lv = dungeonFloor(s);
     const icons = [ICON.coin, ICON.food, ICON.gear];
     const rows = [0, 1, 2].map((i) => {
@@ -145,9 +145,9 @@ export function startMore(d: MoreDeps) {
       const left = B.dgPerDay - s.dg.used[i];
       const what = (gold ? amount(ICON.coin, fmt(gold)) : '') + (food ? amount(ICON.food, String(food)) : '') + (gear ? amount(ICON.gear, String(gear)) + amount(ICON.book, String(books)) : '');
       return '<div class="card row pet">' + img(icons[i], 'ico') + '<div class="txt"><div class="name">' + DUNGEON_NAME[i] + '</div><div class="sub">' + what + '</div></div>'
-        + '<button class="btn feed ' + (left > 0 ? 'gold' : '') + '" type="button" data-dg="' + i + '" ' + (left > 0 ? '' : 'disabled') + '>' + (left > 0 ? '입장 ' + left + '/' + B.dgPerDay : '내일 다시') + '</button></div>';
+        + '<button class="btn feed gold" type="button" data-dg="' + i + '" ' + (left > 0 ? '' : 'disabled') + '>' + (left > 0 ? '입장 ' + left + '/' + B.dgPerDay : '내일 다시') + '</button></div>';
     }).join('');
-    const el = d.pop('dungeon', '던전', '<div class="dghead">' + img('icons/dungeon.webp') + '<div><b>' + lv + '층</b></div></div>' + res + rows + '<button class="btn closex" data-close type="button">닫기</button>');
+    const el = d.pop('dungeon', '던전 ' + lv + '층', res + rows, false, 'icons/dungeon.webp');
     el.addEventListener('click', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-dg]');
       if (!t || t.disabled) return;
@@ -220,17 +220,18 @@ export function startMore(d: MoreDeps) {
     sub = want;
     const s = store.cur;
     const now = store.now();
-    const seg = SUBS.map(([id, name]) => '<button type="button" class="seg ' + (id === sub ? 'sel' : '') + '" data-sub="' + id + '">' + name + (subDot(id, s, now) ? '<i class="dot"></i>' : '') + '</button>').join('');
+    const seg = SUBS.map(([id, name]) => '<button type="button" class="segb ' + (id === sub ? 'on' : '') + '" data-sub="' + id + '">' + name + (subDot(id, s, now) ? '<i class="dot"></i>' : '') + '</button>').join('');
     const body = sub === 'mission' ? d.missionHtml(s) : sub === 'attend' ? attendHtml(s, now) + walletHtml(s) : sub === 'ach' ? walletHtml(s) + achHtml(s) : dexHtml(s);
-    const el = d.pop('hub', '보상', '<div class="segs">' + seg + '</div>' + body + '<button class="btn closex" data-close type="button">닫기</button>');
-    el.scrollTop = keep;
+    const el = d.pop('hub', '보상', '<div class="seg">' + seg + '</div>' + body, false, 'items/box_epic.webp');
+    const scr = el.querySelector<HTMLElement>('.popin')!; // 긴 창은 안쪽이 스크롤된다
+    scr.scrollTop = keep;
     if (sub === 'mission') d.wireMission(el);
     el.addEventListener('click', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
       if (!t || t.disabled) return;
       if (t.dataset.sub) { d.sfx('button'); hub(t.dataset.sub as Sub); }
       else if (t.dataset.attend !== undefined) { const r = ATTEND[attendIndex(store.cur)]; void d.act('attend', [], 'coin'); d.toast('출석 보상 ' + rewardHtml(r, store.cur)); hub('attend'); }
-      else if (t.dataset.ach) { void d.act('ach', [t.dataset.ach], 'coin'); hub('ach', el.scrollTop); }
+      else if (t.dataset.ach) { void d.act('ach', [t.dataset.ach], 'coin'); hub('ach', scr.scrollTop); }
     });
   }
 
@@ -247,6 +248,7 @@ export function startMore(d: MoreDeps) {
     chip.classList.toggle('hidden', !on);
     if (on) { const t = '×' + B.buffMult[s.buff!.k] + ' ' + Math.ceil((s.buff!.until - now) / 1000) + '초'; if (chip.dataset.t !== t) { chip.dataset.t = t; chip.innerHTML = img(BUFF_ICON[s.buff!.k]) + t; chip.setAttribute('aria-label', BUFF_NAME[s.buff!.k]); } }
     $('#rewardDot').classList.toggle('hidden', !(s.pending.sec >= 60 || canAttend(s, now) || achAny(s)));
+    $('#dungeonBtn').classList.toggle('lock', !dungeonOpen(s));
     $('#dungeonDot').classList.toggle('hidden', !(dungeonOpen(s) && s.dg.used.some((u) => u < B.dgPerDay)));
     // 출석: 기사를 둘 모은 뒤부터, 들어온 날 한 번 알아서 연다 (처음 온 사람의 첫 훈련을 막지 않는다)
     if (!popOpen && s.knights.length >= 2 && canAttend(s, now) && attendAsked !== s.day) { attendAsked = s.day; hub('attend'); }

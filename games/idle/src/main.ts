@@ -11,7 +11,7 @@ const boot = document.querySelector<HTMLElement>('#boot')!;
 function failed(msg: string): void {
   boot.classList.remove('hidden');
   document.querySelector('#app')!.classList.add('hidden');
-  boot.innerHTML = `<div>${msg}<br/><button class="btn gold" id="retry" type="button">다시 시도</button><a class="btn" href="${worldHome()}">로비로</a></div>`;
+  boot.innerHTML = `<div>${msg}<br/><button class="btn gold" id="retry" type="button">다시 시도</button><a class="btn quiet" href="${worldHome()}">로비로</a></div>`;
   boot.querySelector('#retry')!.addEventListener('click', () => location.reload());
 }
 
@@ -51,7 +51,7 @@ async function start(): Promise<void> {
   const soundP = loadSound().catch(() => null);
   const apiP = getApi();
   apiP.catch(() => undefined);
-  const fontP = Promise.race([document.fonts.load("700 16px 'Pretendard'"), new Promise((r) => setTimeout(r, 2500))]).catch(() => undefined);
+  const fontP = Promise.race([Promise.all([document.fonts.load("16px 'Jua'"), document.fonts.load("400 16px 'Pretendard'", '★')]), new Promise((r) => setTimeout(r, 2500))]).catch(() => undefined);
   try {
     if (!LOCAL_MODE) {
       const auth = await loadAuth();

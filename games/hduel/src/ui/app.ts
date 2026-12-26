@@ -32,6 +32,10 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const OPP_NAME: Record<OppKind, string> = { easy: 'AI 쉬움 (연습)', normal: 'AI 보통', hard: 'AI 어려움', saved: '다른 사람의 덱', friend: '고른 사람의 덱', tower: '도전의 탑' };
 const OPP_ICON: Record<OppKind, string> = { easy: 'ghost', normal: 'skill', hard: 'dungeon', saved: 'rank', friend: 'party', tower: 'tower' };
+/** 첫 화면의 상대 카드: 이름 · 한 줄 (탑 · 고른 사람은 그릴 때 채운다) */
+const OPP_CARD: [OppKind, string, string][] = [['easy', 'AI 쉬움', '연습'], ['normal', 'AI 보통', '기본'], ['hard', 'AI 어려움', `상대 마나 +${K.ai.hard.mana}`], ['tower', '도전의 탑', ''], ['saved', '랜덤 상대', '점수 +20 / −10'], ['friend', '상대 고르기', '점수 그대로']];
+/** 창 제목 (금빛 이름판 + 아이콘) */
+const title = (text: string, ic = ''): string => `<h2 class="ttl">${ic ? `<img alt="" src="${ICON[ic]}" />` : ''}<span>${text}</span></h2>`;
 /** 판 화면 · 다시 보기 목록에 쓰는 상대 이름 */
 const oppLabel = (kind: OppKind, level: number, name: string): string => (kind === 'tower' ? `탑 ${level}단계` : name || OPP_NAME[kind]);
 /** 다시 보는 중인 판: 기록에서 다시 만든 판(feed.match)을 그린다. back = 나갈 때 돌아갈 곳 */
@@ -74,6 +78,8 @@ export function startUi(o: UiOptions): void {
   let profile = o.profile;
   let deck = profile.deck.slice();
   let sel = -1;
+  /** 덱에 넣으려고 고른 유닛 (덱 화면: 이제 바꿀 자리를 누를 차례) */
+  let adding = '';
   let opp: OppKind = 'normal';
   /** '고른 사람의 덱' 의 상대 */
   let target: Person | null = null;
@@ -115,6 +121,7 @@ export function startUi(o: UiOptions): void {
   });
   mis.set(o.missions as MissionView | null);
 
+  for (const im of document.querySelectorAll<HTMLImageElement>('img[data-icon]')) im.src = ICON[im.dataset.icon!];
   $<HTMLImageElement>('coinIcon').src = ICON.happycoin;
   $<HTMLImageElement>('soundIcon').src = ICON.settings;
   $<HTMLImageElement>('manaIcon').src = ICON.orb;
@@ -126,11 +133,12 @@ export function startUi(o: UiOptions): void {
     showToast(e instanceof ApiError ? FAILS[e.message] ?? '처리하지 못했어요' : '연결이 불안정해요. 잠시 뒤에 다시 해 주세요', 2600);
   };
   const pop = (html: string, onClick?: (t: HTMLElement) => void, dismiss = false): void => {
-    overlay.innerHTML = `<div class="pop panel">${html}</div>`;
+    // 닫아도 되는 창에는 오른쪽 위에 닫기 단추가 붙는다 (바깥을 눌러도 닫힌다)
+    overlay.innerHTML = `<div class="pop panel">${dismiss ? '<button class="xbtn" data-close type="button" aria-label="닫기"></button>' : ''}<div class="popin">${html}</div></div>`;
     overlay.classList.remove('hidden');
     overlay.onclick = (ev) => {
       const t = ev.target as HTMLElement;
-      if (t === overlay) { if (dismiss) closePop(); return; }
+      if (t === overlay || t.closest('[data-close]')) { if (dismiss) closePop(); return; }
       onClick?.(t);
     };
   };
@@ -176,22 +184,52 @@ export function startUi(o: UiOptions): void {
   // ---------- 덱 짜기 ----------
   function renderHome(): void {
     $('vSia').textContent = profile.siaCoins.toLocaleString('ko-KR');
-    $('deckCount').textContent = `${deck.length}/${K.deck}`;
-    $('record').textContent = `${profile.wins}승 · ${profile.rating.toLocaleString('ko-KR')}점`;
-    $('deck').innerHTML = deck.map((u, i) => card(u, '', i === sel ? 'sel' : '')).join('');
     const pairs = (Object.keys(PAIR) as Elem[]).filter((e) => PAIR[e].every((u) => deck.includes(u)));
-    $('synergy').innerHTML = pairs.length
-      ? pairs.map((e) => `<span class="chip on">${elDot(e)} ${PAIR_NOTE[e]}</span>`).join('')
-      : '';
-    $('units').innerHTML = UNITS.map((u) => card(u.id, '', !profile.units.includes(u.id) ? 'lock' : deck.includes(u.id) ? 'indeck' : '')).join('');
-    $('oppBtn').textContent = `상대 · ${opp === 'tower' ? `탑 ${profile.tower + 1}단계` : opp === 'friend' && target ? target.name : OPP_NAME[opp]} ▾`;
-    $('homeNote').textContent = profile.nextPick === null ? '' : profile.nextPick <= 0 ? '새 유닛을 고를 수 있어요!' : `새 유닛까지 ${profile.nextPick}승`;
-    renderHomeMissions($('homeMissions'), mis.today(), misText);
+    const syn = pairs.map((e) => `<span class="chip on">${elDot(e)} ${PAIR_NOTE[e]}</span>`).join('');
+    // 대결: 내 덱이 전장에 서 있고, 아래에서 상대를 눌러 고른다
+    $('record').innerHTML = `<img alt="" src="${ICON.trophy}" />${profile.wins}승 · ${profile.rating.toLocaleString('ko-KR')}점`;
+    $('heroTeam').innerHTML = deck.map((u) => `<img alt="${UNIT[u].name}" src="${faceOf(u)}" />`).join('');
+    $('heroSyn').innerHTML = syn;
+    const np = profile.nextPick;
+    $('homeNote').classList.toggle('hidden', np === null);
+    $('homeNote').innerHTML = np === null ? '' : `<img alt="" src="${ICON.party}" /><span>${np <= 0 ? '새 유닛을 고를 수 있어요!' : `<b>${np}승</b> 더 하면 새 유닛`}</span>`;
+    $('opps').innerHTML = OPP_CARD.map(([k, name, note]) => {
+      const nm = k === 'friend' && target ? esc(target.name) : name;
+      const nt = k === 'tower' ? `${profile.tower + 1}단계` : note;
+      return `<button type="button" class="oppc ${k === opp ? 'on' : ''}" role="radio" aria-checked="${k === opp}" data-k="${k}"><img alt="" src="${ICON[OPP_ICON[k]]}" /><b>${nm}</b><small>${nt}</small></button>`;
+    }).join('');
+    $('startOpp').textContent = opp === 'tower' ? `탑 ${profile.tower + 1}단계` : opp === 'friend' && target ? target.name : OPP_CARD.find((x) => x[0] === opp)![1];
+    // 덱
+    $('deckCount').textContent = `${deck.length}/${K.deck}`;
+    $('deck').innerHTML = deck.map((u, i) => card(u, '', i === sel ? 'sel' : adding ? 'swap' : '')).join('');
+    $('deckHint').textContent = adding ? `${UNIT[adding].name} 넣을 자리를 눌러요` : sel >= 0 ? '아래에서 새 유닛을 눌러요' : '';
+    $('deckHint').classList.toggle('now', !!adding || sel >= 0);
+    $('synergy').innerHTML = syn;
+    $('units').innerHTML = UNITS.map((u) => card(u.id, '', !profile.units.includes(u.id) ? 'lock' : deck.includes(u.id) ? 'indeck' : u.id === adding ? 'sel' : '')).join('');
+    $('unitCount').textContent = `${profile.units.length}/${UNITS.length}`;
+    // 미션
+    const mv = mis.today();
+    renderHomeMissions($('homeMissions'), mv, misText);
+    $('misEmpty').classList.toggle('hidden', !!mv);
   }
+  /** 아래 메뉴: 대결 · 덱 · 미션 (랭킹 · 다시 보기는 창이 뜬다) */
+  function setView(id: string): void {
+    for (const v of ['vDuel', 'vDeck', 'vMis']) $(v).classList.toggle('hidden', v !== id);
+    for (const t of document.querySelectorAll<HTMLElement>('#tabs .tab')) t.classList.toggle('on', t.dataset.view === id);
+    $('startRow').classList.toggle('hidden', id !== 'vDuel');
+    sel = -1; adding = '';
+    renderHome();
+  }
+  $('tabs').addEventListener('click', (ev) => {
+    const v = (ev.target as HTMLElement).closest<HTMLElement>('.tab')?.dataset.view;
+    if (v) { sfx('button'); setView(v); }
+  });
+  $('hero').addEventListener('click', () => { sfx('button'); setView('vDeck'); });
   $('deck').addEventListener('click', (ev) => {
     const c = (ev.target as HTMLElement).closest<HTMLElement>('.ucard');
     if (!c) return;
     const i = deck.indexOf(c.dataset.u!);
+    if (adding) { deck[i] = adding; adding = ''; sfx('enter'); return renderHome(); }
     sel = sel === i ? -1 : i;
     sfx('button');
     renderHome();
@@ -200,33 +238,30 @@ export function startUi(o: UiOptions): void {
     const c = (ev.target as HTMLElement).closest<HTMLElement>('.ucard');
     if (!c) return;
     const u = c.dataset.u!;
+    sfx('button');
     if (!profile.units.includes(u)) return showInfo(u, 1, '이기면 고를 수 있어요');
-    if (deck.includes(u)) { sel = deck.indexOf(u); renderHome(); return showInfo(u, 1); }
-    if (sel < 0) return showInfo(u, 1, '덱에 넣으려면 위에서 바꿀 유닛부터 눌러요');
+    if (deck.includes(u)) return showInfo(u, 1);
+    // 바꿀 자리를 먼저 골라 두었으면 바로 바꾼다. 아니면 어떤 유닛인지 보여 주고 '덱에 넣기'
+    if (sel < 0) return showInfo(u, 1, '', () => { adding = u; renderHome(); $('vDeck').scrollTop = 0; });
     deck[sel] = u; sel = -1;
     sfx('enter');
     renderHome();
   });
-  $('oppBtn').addEventListener('click', () => {
+  $('opps').addEventListener('click', (ev) => {
+    const k = (ev.target as HTMLElement).closest<HTMLElement>('.oppc')?.dataset.k as OppKind | undefined;
+    if (!k) return;
     sfx('button');
-    const row = (k: OppKind, note: string) => `<button type="button" class="opt ${k === opp ? 'sel' : ''}" data-k="${k}"><img class="optic" alt="" src="${ICON[OPP_ICON[k]]}" /><span><b>${OPP_NAME[k]}</b><small>${note}</small></span></button>`;
-    pop(`<h2>상대 고르기</h2>${row('easy', '연습 · 기록 없음')}${row('normal', '기본')}${row('hard', `상대 마나 +${K.ai.hard.mana}`)}${row('tower', `${profile.tower + 1}단계 도전`)}${row('saved', '랭킹 +20 / −10')}${row('friend', '랭킹 변화 없음')}`, (t) => {
-      const b = t.closest<HTMLElement>('.opt');
-      if (!b) return;
-      const k = b.dataset.k as OppKind;
-      if (k === 'friend') return void pickPerson();
-      opp = k;
-      closePop();
-      renderHome();
-    }, true);
+    if (k === 'friend') return void pickPerson();
+    opp = k;
+    renderHome();
   });
   /** 겨룰 사람 고르기 (덱을 저장한 사람, 점수 높은 순) */
   async function pickPerson(): Promise<void> {
-    pop('<h2>겨룰 사람</h2><p><small>불러오는 중…</small></p>', undefined, true);
+    pop(title('겨룰 사람', 'party') + '<p><small>불러오는 중…</small></p>', undefined, true);
     let people: Person[];
     try { people = await api.people(); } catch (e) { closePop(); return fail(e); }
     if (!people.length) { closePop(); return showToast(FAILS['no opponent'], 2600); }
-    pop(`<h2>겨룰 사람</h2><div class="people">${people.map((p, i) => `<button type="button" class="opt" data-i="${i}"><i class="rk r${Math.min(i + 1, 4)}">${i + 1}</i><span><b>${esc(p.name)}</b><small>${p.rating.toLocaleString('ko-KR')}점</small></span><span class="faces">${p.deck.map((u) => `<img alt="" src="${faceOf(u)}" />`).join('')}</span></button>`).join('')}</div>`, (t) => {
+    pop(`${title('겨룰 사람', 'party')}<div class="people">${people.map((p, i) => `<button type="button" class="opt" data-i="${i}"><i class="rk r${Math.min(i + 1, 4)}">${i + 1}</i><span><b>${esc(p.name)}</b><small>${p.rating.toLocaleString('ko-KR')}점</small></span><span class="faces">${p.deck.map((u) => `<img alt="" src="${faceOf(u)}" />`).join('')}</span></button>`).join('')}</div>`, (t) => {
       const b = t.closest<HTMLElement>('.opt');
       if (!b) return;
       target = people[Number(b.dataset.i)];
@@ -237,20 +272,25 @@ export function startUi(o: UiOptions): void {
   }
   $('startBtn').addEventListener('click', () => { void startMatch(); });
 
-  function showInfo(unit: string, star: number, note = ''): void {
+  /** 유닛 창. add 를 주면 아래에 '덱에 넣기' 가 붙는다 */
+  function showInfo(unit: string, star: number, note = '', add?: () => void): void {
     const u = UNIT[unit];
     const r = ROLE[u.role];
     const mul = starMul(star);
     const weak = ELEMS.filter((e) => STRONG[e].includes(u.elem));
-    const st = (icon: string, n: number | string, label: string) => `<span class="st"><img alt="${label}" src="${ICON[icon]}" />${n}</span>`;
-    pop(`<h2>${elDot(u.elem)} ${u.name} ${'★'.repeat(star)}</h2><div class="info"><img alt="" src="${faceOf(unit)}" /><p>${r.name}<br/>`
-      + `${st('stat_vit', (r.hp * mul).toLocaleString('ko-KR'), '체력')}${st('stat_str', (r.atk * mul).toLocaleString('ko-KR'), '공격')}<br/>`
-      + `<span class="edge up">▲ ${STRONG[u.elem].map(elDot).join('')}</span><span class="edge down">▼ ${weak.map(elDot).join('')}</span></p></div>`
-      + `<p class="sk"><img alt="" src="${ICON.skill}" /><span><b>${star >= K.maxStar ? u.awaken : u.skill}</b>${star >= K.maxStar ? '' : `<br/>${u.note}`}</span></p>`
-      + `<p class="sk"><span class="duo"><img alt="${UNIT[PAIR[u.elem][0]].name}" src="${faceOf(PAIR[u.elem][0])}" /><img alt="${UNIT[PAIR[u.elem][1]].name}" src="${faceOf(PAIR[u.elem][1])}" /></span><span>${PAIR_NOTE[u.elem]}</span></p>`
-      + `${masteryOf(unit) ? `<p class="sk">${medal(unit) || `<img class="medal off" alt="" src="${ICON.medal_1}" />`}<span>이 유닛으로 ${masteryOf(unit)}승${K.mastery.find((n) => n > masteryOf(unit)) ? ` <small>(다음 메달 ${K.mastery.find((n) => n > masteryOf(unit))}승)</small>` : ''}</span></p>` : ''}`
-      + `${note ? `<p><small>${note}</small></p>` : ''}<button type="button" class="btn" data-x="1">닫기</button>`,
-      (t) => { if (t.closest('[data-x]')) closePop(); }, true);
+    const st = (icon: string, n: number | string, label: string) => `<span class="stat"><img alt="" src="${ICON[icon]}" /><small>${label}</small><b>${n}</b></span>`;
+    const tint = tintCss(unit);
+    const face = faceOf(unit);
+    const wins = masteryOf(unit);
+    const next = K.mastery.find((n) => n > wins);
+    pop(`<div class="dhero" style="--el:${ELEM_CSS[u.elem]}"><span class="dpic"><img alt="" src="${face}" />${tint ? `<i class="wash" style="background:${tint};-webkit-mask-image:url('${face}');mask-image:url('${face}')"></i>` : ''}</span><h2>${elDot(u.elem)}<span>${u.name}</span></h2><span class="dsub"><i class="stars">${'★'.repeat(star)}</i><span class="rtag">${r.name}</span></span></div>`
+      + `<div class="stats">${st('stat_vit', (r.hp * mul).toLocaleString('ko-KR'), '체력')}${st('stat_str', (r.atk * mul).toLocaleString('ko-KR'), '공격')}</div>`
+      + `<div class="edges"><span class="edge up"><small>강해요</small>${STRONG[u.elem].map(elDot).join('')}</span><span class="edge down"><small>약해요</small>${weak.map(elDot).join('')}</span></div>`
+      + `<div class="sk"><img alt="" src="${ICON.skill}" /><span><b>${star >= K.maxStar ? u.awaken : u.skill}</b>${star >= K.maxStar ? '' : `<small>${u.note}</small>`}</span></div>`
+      + `<div class="sk"><span class="duo"><img alt="${UNIT[PAIR[u.elem][0]].name}" src="${faceOf(PAIR[u.elem][0])}" /><img alt="${UNIT[PAIR[u.elem][1]].name}" src="${faceOf(PAIR[u.elem][1])}" /></span><span><b>둘이 함께면</b><small>${PAIR_NOTE[u.elem]}</small></span></div>`
+      + `${wins ? `<div class="sk">${medal(unit) || `<img class="medal off" alt="" src="${ICON.medal_1}" />`}<span><b>이 유닛으로 ${wins}승</b>${next ? `<small>다음 메달 ${next}승</small>` : ''}</span></div>` : ''}`
+      + `${note ? `<p class="locknote"><img alt="" src="${ICON.lock}" />${note}</p>` : ''}${add ? '<button type="button" class="btn gold big" data-add="1">덱에 넣기</button>' : ''}`,
+      (t) => { if (add && t.closest('[data-add]')) { closePop(); sfx('button'); add(); } }, true);
   }
 
   // ---------- 한 판 ----------
@@ -355,7 +395,7 @@ export function startUi(o: UiOptions): void {
     const ob = m.sides[1].board;
     const last = m.round > 1 && ob.some((c) => c) // 상대가 지난 라운드에 세운 판 (앞줄이 왼쪽 = 우리 쪽)
       ? `<span class="mini9" aria-label="상대의 지난 판">${[0, 1, 2].map((r) => [2, 1, 0].map((c) => { const x = ob[r * 3 + c]; return x ? `<i style="--el:${ELEM_CSS[UNIT[x.u].elem]}"><img alt="${UNIT[x.u].name}" src="${faceOf(x.u)}" /><b>${x.s}</b></i>` : '<i></i>'; }).join('')).join('')}</span>` : '';
-    $('oppBar').innerHTML = `<span class="who">${esc(oppLabel(m.kind, m.level, (replay ? replay.data.oppName : run?.oppName) ?? ''))}</span>${m.sides[1].boost ? `<span class="chip">${BOOST[m.sides[1].boost].name}</span>` : ''}<span class="faces">${m.sides[1].deck.map((u) => `<span style="--el:${ELEM_CSS[UNIT[u].elem]}"><img alt="${UNIT[u].name}" src="${faceOf(u)}" /></span>`).join('')}</span>${last}`;
+    $('oppBar').innerHTML = `<small class="vsl">상대</small><span class="whobox"><span class="who">${esc(oppLabel(m.kind, m.level, (replay ? replay.data.oppName : run?.oppName) ?? ''))}</span>${m.sides[1].boost ? `<span class="chip">${BOOST[m.sides[1].boost].name}</span>` : ''}</span><span class="faces">${m.sides[1].deck.map((u) => `<span style="--el:${ELEM_CSS[UNIT[u].elem]}"><img alt="${UNIT[u].name}" src="${faceOf(u)}" /></span>`).join('')}</span>${last}`;
     $('deckStrip').innerHTML = me.deck.map((u) => {
       const up = oppElems.filter((e) => edge(UNIT[u].elem, e) > 0).length;
       const down = oppElems.filter((e) => edge(UNIT[u].elem, e) < 0).length;
@@ -372,7 +412,7 @@ export function startUi(o: UiOptions): void {
     const view = !!replay;
     const sb = $<HTMLButtonElement>('summonBtn');
     sb.disabled = !can || view;
-    sb.innerHTML = `소환 <img alt="마나" src="${ICON.orb}" /> ${K.summonCost}`;
+    sb.innerHTML = `<span>소환</span><span class="cost"><img alt="마나" src="${ICON.orb}" />${K.summonCost}</span>`;
     const rb = $<HTMLButtonElement>('readyBtn');
     rb.disabled = view;
     rb.classList.toggle('gold', !can && !view);
@@ -390,7 +430,7 @@ export function startUi(o: UiOptions): void {
   $('deckStrip').addEventListener('click', (ev) => { const c = (ev.target as HTMLElement).closest<HTMLElement>('.ucard'); if (c && !replay) showInfo(c.dataset.u!, 1); });
   $('quitBtn').addEventListener('click', () => {
     if (replay) return;
-    pop(`<h2>판에서 나갈까요?</h2><p>${match?.kind === 'saved' ? '나가면 패배로 기록돼요.' : '이 판은 기록되지 않아요.'}</p><div class="two"><button type="button" class="btn" data-x="stay">계속하기</button><button type="button" class="btn" data-x="quit">나가기</button></div>`, (t) => {
+    pop(`${title('판에서 나갈까요?')}<p>${match?.kind === 'saved' ? '나가면 패배로 기록돼요.' : '이 판은 기록되지 않아요.'}</p><div class="two even"><button type="button" class="btn quiet" data-x="quit">나가기</button><button type="button" class="btn" data-x="stay">계속하기</button></div>`, (t) => {
       const x = t.closest<HTMLElement>('[data-x]')?.dataset.x;
       if (!x) return;
       closePop();
@@ -399,7 +439,7 @@ export function startUi(o: UiOptions): void {
   });
   function chooseSummon(): void {
     const m = match!;
-    pop(`<h2>골라 소환</h2><div class="picks two2">${m.choice!.map((u) => card(u)).join('')}</div>`, (t) => {
+    pop(`${title('골라 소환', 'orb')}<div class="picks two2">${m.choice!.map((u) => card(u)).join('')}</div>`, (t) => {
       const c = t.closest<HTMLElement>('.ucard');
       if (!c) return;
       const i = Array.from(c.parentElement!.children).indexOf(c);
@@ -425,7 +465,7 @@ export function startUi(o: UiOptions): void {
     const html = rows.map((r) => `<div class="drow"><img alt="" src="${faceOf(r.c!.u)}" /><div class="pbar"><i style="width:${(r.d / max) * 100}%"></i></div><b>${r.d.toLocaleString('ko-KR')}</b></div>`).join('');
     if (html !== dmgShown) { dmgShown = html; $('dmg').innerHTML = html; }
   }
-  const setSpeed = (n: number): void => { speed = n; board?.setSpeed(n); $('speed1').classList.toggle('gold', n === 1); $('speed2').classList.toggle('gold', n === 2); };
+  const setSpeed = (n: number): void => { speed = n; board?.setSpeed(n); $('speed1').classList.toggle('on', n === 1); $('speed2').classList.toggle('on', n === 2); };
   $('speed1').addEventListener('click', () => { if (!replay) setSpeed(1); });
   $('speed2').addEventListener('click', () => { if (!replay) setSpeed(2); });
   $('skipBtn').addEventListener('click', () => { if (!replay) board?.skip(); });
@@ -436,7 +476,7 @@ export function startUi(o: UiOptions): void {
   // 상대의 지난 판을 누르면 크게
   $('oppBar').addEventListener('click', (ev) => {
     const g = (ev.target as HTMLElement).closest<HTMLElement>('.mini9');
-    if (g && !replay) pop(`<h2>상대의 지난 판</h2><div class="mini9 big">${g.innerHTML}</div><p><small>왼쪽이 앞줄 (우리 쪽)</small></p><button type="button" class="btn" data-x="1">닫기</button>`, (t) => { if (t.dataset.x) closePop(); }, true);
+    if (g && !replay) pop(`${title('상대의 지난 판')}<div class="mini9 big">${g.innerHTML}</div><p><small>왼쪽이 앞줄 (우리 쪽)</small></p>`, undefined, true);
   });
   /** ★4 각성: 그림과 기술 이름을 크게 한 번 */
   function awakenShow(unit: string): void {
@@ -479,7 +519,7 @@ export function startUi(o: UiOptions): void {
     const m = match!;
     board?.showPrep(m.sides[0].board);
     renderPrep();
-    pop(`<h2>강화 고르기</h2>${m.offer!.map((id, i) => `<button type="button" class="opt" data-i="${i}"><img alt="" src="${ICON[BOOST[id].icon] ?? ICON.skill}" /><span><b>${BOOST[id].name}</b><small>${id === 'elem' ? '내 덱의 원소 하나 · ' : ''}${BOOST[id].note}</small></span></button>`).join('')}`, (t) => {
+    pop(`${title('강화 고르기', 'trophy')}${m.offer!.map((id, i) => `<button type="button" class="opt" data-i="${i}"><img alt="" src="${ICON[BOOST[id].icon] ?? ICON.skill}" /><span><b>${BOOST[id].name}</b><small>${id === 'elem' ? '내 덱의 원소 하나 · ' : ''}${BOOST[id].note}</small></span></button>`).join('')}`, (t) => {
       const b = t.closest<HTMLElement>('.opt');
       if (!b) return;
       closePop();
@@ -501,8 +541,8 @@ export function startUi(o: UiOptions): void {
     /** 이긴 판: 창 뒤에서 도는 빛살 (창 밖에 둔다: 창은 넘치는 것을 자른다) */
     const rays = (): void => { if (won) overlay.insertAdjacentHTML('afterbegin', '<i class="rays"></i>'); };
     const ratingFrom = profile.rating;
-    const title = (m.winner === 0 ? '<div class="bigt win">승리!</div>' : m.winner === 1 ? '<div class="bigt lose">패배</div>' : '<div class="bigt">무승부</div>') + crew;
-    pop(`${title}<p><small>기록하는 중…</small></p>`);
+    const head = (m.winner === 0 ? '<div class="bigt win">승리!</div>' : m.winner === 1 ? '<div class="bigt lose">패배</div>' : '<div class="bigt">무승부</div>') + crew;
+    pop(`${head}<p><small>기록하는 중…</small></p>`);
     rays();
     if (won) confetti();
     let res: Finished | null = null;
@@ -535,7 +575,7 @@ export function startUi(o: UiOptions): void {
     const misCard = mv ? `<div class="hwcard">${missionsHtml(mv, misText, { compact: true })}</div>` : '';
     /** 결과 창. 다시 보기에서 나올 때도 이 창으로 돌아온다 (확인을 눌러야 덱 화면 · 새 유닛 고르기로 간다) */
     const result = (): void => {
-      pop(`${title}<p>${lines.join('<br/>') || '&nbsp;'}</p>${misCard}<button type="button" class="btn gold big" data-x="1">${profile.offer ? '새 유닛 고르기' : '확인'}</button><button type="button" class="btn" data-rep="1">🎬 다시 보기</button>`, (t) => {
+      pop(`${head}${lines.length ? `<div class="rewbox">${lines.map((l) => `<p>${l}</p>`).join('')}</div>` : ''}${misCard}<button type="button" class="btn gold big" data-x="1">${profile.offer ? '새 유닛 고르기' : '확인'}</button><button type="button" class="btn quiet" data-rep="1"><img alt="" src="${ICON.replay}" />다시 보기</button>`, (t) => {
         if (t.closest('[data-rep]')) return void watchReplay(shot, result);
         if (!t.closest('[data-x]')) return;
         closePop();
@@ -555,7 +595,7 @@ export function startUi(o: UiOptions): void {
   function pickUnit(): void {
     const offer = profile.offer;
     if (!offer) return;
-    pop(`<h2>새 유닛 고르기</h2><div class="picks">${offer.map((u) => card(u, `<small>${ROLE[UNIT[u].role].name}<br/>${UNIT[u].note}</small>`)).join('')}</div>`, (t) => {
+    pop(`${title('새 유닛 고르기', 'party')}<div class="picks">${offer.map((u) => card(u, `<small>${ROLE[UNIT[u].role].name}<br/>${UNIT[u].note}</small>`)).join('')}</div>`, (t) => {
       const c = t.closest<HTMLElement>('.ucard');
       if (!c || busy) return;
       busy = true;
@@ -592,15 +632,14 @@ export function startUi(o: UiOptions): void {
   };
   /** 목록 창 (rows = null: 불러오지 못했다) */
   function showReplays(rows: ReplayRow[] | null): void {
-    const body = !rows ? '<p>불러오지 못했어요</p>' : !rows.length ? '<p>아직 다시 볼 판이 없어요</p>'
+    const body = !rows ? '<p>불러오지 못했어요</p>' : !rows.length ? `<p class="emptyst"><img alt="" src="${ICON.replay}" />아직 다시 볼 판이 없어요</p>`
       : `<div class="people">${rows.map((r, i) => {
         // 지금 규칙으로 시작한 판만 다시 돌린다. 규칙 번호가 다르거나 없는 판은 누를 수 없다
         const old = r.rules !== HDUEL_RULES;
         const when = repWhen(r.at);
         return `<button type="button" class="opt rep" data-i="${i}"${old ? ' disabled' : ''}><i class="res ${r.winner === 0 ? 'win' : r.winner === 1 ? 'lose' : ''}">${r.winner === 0 ? '승' : r.winner === 1 ? '패' : '무'}</i><span><b>${esc(oppLabel(r.kind, r.level, r.oppName))}</b><small>${r.rounds}라운드${when ? ` · ${when}` : ''}</small></span><em>${old ? '이전 버전' : '▶'}</em></button>`;
       }).join('')}</div>`;
-    pop(`<h2>🎬 지난 판 다시 보기</h2>${body}<button type="button" class="btn" data-x="1">닫기</button>`, (t) => {
-      if (t.closest('[data-x]')) return closePop();
+    pop(`${title('지난 판 다시 보기', 'replay')}${body}`, (t) => {
       const b = t.closest<HTMLButtonElement>('.opt.rep');
       if (b && !b.disabled && rows) void loadReplay(rows, rows[Number(b.dataset.i)]);
     }, true);
@@ -609,7 +648,7 @@ export function startUi(o: UiOptions): void {
   async function openReplays(): Promise<void> {
     if (busy || replay || match) return;
     sfx('button');
-    pop('<h2>🎬 지난 판 다시 보기</h2><p><small>불러오는 중…</small></p><button type="button" class="btn" data-x="1">닫기</button>', (t) => { if (t.closest('[data-x]')) closePop(); }, true);
+    pop(title('지난 판 다시 보기', 'replay') + '<p><small>불러오는 중…</small></p>', undefined, true);
     const mine = overlay.firstElementChild;
     let rows: ReplayRow[] | null = null;
     try { rows = await api.replays(); } catch (e) {
@@ -622,7 +661,7 @@ export function startUi(o: UiOptions): void {
   async function loadReplay(rows: ReplayRow[], row: ReplayRow | undefined): Promise<void> {
     if (!row || busy || replay || match) return;
     sfx('button');
-    pop('<h2>🎬 지난 판 다시 보기</h2><p><small>불러오는 중…</small></p>');
+    pop(title('지난 판 다시 보기', 'replay') + '<p><small>불러오는 중…</small></p>');
     const mine = overlay.firstElementChild;
     let d: ReplayData | null = null;
     let why = '불러오지 못했어요';
@@ -765,7 +804,7 @@ export function startUi(o: UiOptions): void {
     window.clearTimeout(w.timer);
     w.todo = null;
     const d = w.data;
-    pop(`<h2>다시 보기 끝</h2><p><small>${esc(oppLabel(d.kind, d.level, d.oppName))} · ${d.winner === 0 ? '승' : d.winner === 1 ? '패' : '무'} · ${d.rounds}라운드</small></p><div class="two even"><button type="button" class="btn gold" data-x="again">한 번 더</button><button type="button" class="btn" data-x="exit">나가기</button></div>`, (t) => {
+    pop(`${title('다시 보기 끝', 'replay')}<p><small>${esc(oppLabel(d.kind, d.level, d.oppName))} · ${d.winner === 0 ? '승' : d.winner === 1 ? '패' : '무'} · ${d.rounds}라운드</small></p><div class="two even"><button type="button" class="btn gold" data-x="again">한 번 더</button><button type="button" class="btn quiet" data-x="exit">나가기</button></div>`, (t) => {
       const x = t.closest<HTMLElement>('[data-x]')?.dataset.x;
       if (!x || replay !== w) return;
       closePop();
