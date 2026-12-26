@@ -147,9 +147,9 @@ class Battle extends Phaser.Scene {
   private fitField(): void {
     if (!this.field) return;
     const { W, H } = this;
-    const fit = (t: Phaser.GameObjects.TileSprite, key: string, top: number, h: number) => {
-      const th = this.textures.get(key).getSourceImage().height;
-      t.setPosition(0, top).setSize(W, h).setTileScale(h / th).setVisible(true);
+    const fit = (t: Phaser.GameObjects.TileSprite, key: string, top: number, h: number, minW = 0) => {
+      const src = this.textures.get(key).getSourceImage();
+      t.setPosition(0, top).setSize(W, h).setTileScale(Math.max(h / src.height, minW / src.width)).setVisible(true);
     };
     if (this.field >= DG_FIELD) {
       // 던전: 한 장을 화면에 가득 (가운데 맞춤)
@@ -164,7 +164,8 @@ class Battle extends Phaser.Scene {
       return;
     }
     this.far.tilePositionY = 0;
-    fit(this.far, `field:${this.field}_far`, 0, H * 0.86);
+    // 먼 풍경 한 장은 화면보다 해의 폭만큼 더 넓게 둔다: 좁으면 되풀이되어 해가 둘로 보인다 (작은 화면에서는 키우고, 넘치는 아래쪽은 자른다)
+    fit(this.far, `field:${this.field}_far`, 0, H * 0.86, W * 1.16);
     fit(this.near, `field:${this.field}_near`, this.feetY + H * 0.03 - H * 0.5, H * 0.5);
     fit(this.ground, `field:${this.field}_ground`, H * 0.725, H * 0.275);
   }
