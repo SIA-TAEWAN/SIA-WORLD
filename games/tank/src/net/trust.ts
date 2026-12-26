@@ -12,7 +12,7 @@ import { HOST_OVERDUE, type LiveState, type TurnRecord } from './protocol';
  *  - 받은 '판 상태'(체력 · 지형 …)는 쓰지 않는다. 턴 기록만 받아, 서버가 정한 판 설정으로 처음부터 다시 돌린 것이 판 상태다 (tank-finish 와 같은 방법).
  *  - 내 차례는 내가 보낸 그대로이거나, 시간이 지나 넘어간 것뿐이다: 걸음은 내가 걸은 데까지만, 넘길 만큼의 시간이 정말 지났을 때만.
  *  - 내가 보낸 기록이 없던 일이 되는 것은, 끊긴 줄 모르고 보낸 것이거나 한 판에 두 번까지뿐이다 (방송은 가끔 빠지고, 느린 기기는 시간이 넘어서야 보낸다).
- *    이어 가던 중에 '네가 시작하는 것도 못 본 네 차례가 넘어갔다'는 것도 그 두 번에 넣는다 (Known.on).
+ *    이어 가던 중에 '너는 못 들었겠지만 내 턴은 벌써 끝났고 네 차례도 넘어갔다'는 것도 그 두 번에 넣는다 (Known.on).
  *  - 답한 기기가 나에게 보냈던 기록은 그 답에도 그대로 있어야 한다.
  * 어긋나는 답은 없는 답으로 친다 (null). 그러면 가진 판으로 이어 가고, 끝에 결과가 서로 다르면 서버가 기록하지 않는다 (disputed):
  * 꾸민 패배가 남는 것보다 낫다.
@@ -96,26 +96,49 @@ interface Page {
 /** 이 기기가 보고 들은 것을 턴마다 적은 장부: 남의 말이 그것과 맞는지 볼 때 쓴다. 때(now)는 모두 이 기기의 시계다 */
 export class Book {
   private pages = new Map<number, Page>();
+  /** 이 화면에서 시작한 턴마다, 다른 기기에서 그 턴이 시작됐을 수 있는 가장 이른 때 */
+  private begun = new Map<number, number>();
+  /** 이 화면에서 마지막으로 결과를 계산한 턴 (포탄이 날아가기 시작했다) · 그때의 화면 시계 */
+  private fired = { turn: 0, clock: 0 };
   /** 방송으로 들은 기록마다, 그것이 보내졌을 수 있는 가장 이른 때 (기록에만 붙여 둔다: 미리 보낸 꾸민 기록이 그 턴의 때를 앞당기지 못한다) */
   private heard = new WeakMap<TurnRecord, number>();
+  /** 마지막으로 판을 다시 맞추려고 청한 때: 그 뒤에 적용하는 방송은 그보다 먼저 보낸 것일 수 없다 (먼저 보낸 것이면 답에 들어 있다) */
+  private asked = 0;
   /** 턴마다 내가 한 데까지 남에게 알린 것. 판을 다시 받으면 그 턴의 처음부터 다시 하므로 한 턴에 여러 벌일 수 있고, 남은 그 가운데 어느 것이든 들고 있을 수 있다 */
   private shown = new Map<number, Doing[]>();
 
   constructor(
     readonly me: string,
-    /** 첫 턴이 시작됐을 수 있는 가장 이른 때 */
+    /** 어느 턴도 이보다 먼저 시작됐을 수 없다: 판이 시작됐을 수 있는 가장 이른 때 (alone 이 옮긴다) */
     private start: number,
+    /** 화면 시계 (SceneApi.clock) */
+    private clock: () => number = () => 0,
   ) {}
 
   page(turn: number): Readonly<Page> | undefined {
     return this.pages.get(turn);
   }
 
-  /** 그 턴이 시작됐을 수 있는 가장 이른 때: 앞의 기록을 모두 안 때 */
+  /** 다른 기기에서 그 턴이 시작됐을 수 있는 가장 이른 때: 앞의 기록을 모두 안 때 · 이 화면에서도 시작했으면 begin 이 셈한 때 */
   openAt(turn: number): number {
     let at = this.start;
     for (const [n, p] of this.pages) if (n < turn && p.at > at) at = p.at;
+    for (const [n, b] of this.begun) if (n <= turn && b > at) at = b;
     return at;
+  }
+
+  /** 이 화면에서 턴의 결과를 계산했다 (포탄이 날아가기 시작한다) */
+  finish(turn: number) {
+    this.fired = { turn, clock: this.clock() };
+  }
+
+  /**
+   * 이 화면에서 턴이 시작됐다. 어느 기기에서나 앞 턴의 결과를 다 보여 준 뒤에 시작되므로, 기록을 안 때에 그 시간(포탄이 날아가고 다음 턴이 될 때까지)을 더한다:
+   * 더하지 않으면 상대가 그만큼 내 차례를 일찍 넘길 수 있다. 화면 시계로 재므로, 내 화면이 느려 늦게 시작한 몫은 들어가지 않는다
+   */
+  begin(turn: number) {
+    const shown = this.fired.turn === turn - 1 ? this.clock() - this.fired.clock : 0;
+    this.begun.set(turn, this.openAt(turn) + shown * 1000);
   }
 
   /** 방송으로 기록을 들었다 (at = 보내졌을 수 있는 가장 이른 때). 아직 믿지 않는다 */
@@ -123,9 +146,14 @@ export class Book {
     this.heard.set(rec, at);
   }
 
+  /** 방송으로 들은 기록이 보내졌을 수 있는 가장 이른 때 (들은 적 없으면 none) */
+  sentAt(rec: TurnRecord, none = 0): number {
+    return Math.max(this.asked, this.heard.get(rec) ?? none);
+  }
+
   /** 받은 기록을 내 판에 적용한다 */
   use(rec: TurnRecord, now: number) {
-    this.pages.set(rec.turn, { ...this.pages.get(rec.turn), at: this.heard.get(rec) ?? now, by: rec.from });
+    this.pages.set(rec.turn, { ...this.pages.get(rec.turn), at: this.sentAt(rec, now), by: rec.from });
   }
 
   /** 내 차례에 한 데까지 알렸다 */
@@ -164,9 +192,21 @@ export class Book {
    * 내 판에 없던 턴 · 달라진 턴은 그 기기에게서 들은 것이 된다. 갈라졌으면 그 뒤의 것은 지운다 (청한 뒤의 것은 남긴다)
    */
   take(c: Checked, from: string, at: number, asked: number, now: number) {
-    const next = c.snap.turn + c.records.length;
-    if (!c.same) for (const [n, p] of this.pages) if (n >= next && p.at < asked) this.pages.delete(n);
-    for (const n of c.news) this.pages.set(n, { ...this.pages.get(n), at: n < c.snap.turn ? at : now, by: from });
+    const { turn } = c.snap;
+    if (!c.same) for (const [n, p] of this.pages) if (n >= turn + c.records.length && p.at < asked) this.pages.delete(n);
+    for (const n of c.news) this.pages.set(n, { ...this.pages.get(n), at: n < turn ? at : now, by: from });
+    // 화면은 그 턴의 처음부터 다시 시작한다
+    this.begun.clear();
+    this.begun.set(turn, at);
+    this.asked = asked;
+  }
+
+  /**
+   * 청했지만(asked = 그때) 아무도 답하지 않아 가진 상태로 이어 간다: 그 사이에 무슨 일이 언제 있었는지 모르므로 어느 턴이든 청한 때부터 다시 센다.
+   * 잠든 사이에 온 말로 치면, 답하지 않은 기기가 이제 막 시작한 내 차례를 바로 넘길 수 있다
+   */
+  alone(asked: number) {
+    this.start = this.asked = asked;
   }
 }
 
@@ -179,9 +219,14 @@ export interface Known {
   /** 이 기기가 1턴부터 적용한 기록. 새로고침해서 아는 것이 없으면 null — 그때는 규칙대로 둔 판인지만 볼 수 있다 */
   log: readonly TurnLog[] | null;
   book: Book;
+  /** 방송으로 들은 기록 (턴마다 하나. 내 화면이 아직 거기까지 가지 못했을 수 있다) */
+  heard?: ReadonlyMap<number, TurnRecord>;
   /** 닿았을 내 기록이 없던 일이 되는 것(과 아래 on)을 몇 번까지 받아 주나 */
   undo: number;
-  /** 이어 가며 청했다 (비웠다 돌아온 것이 아니다): 그동안 시작하는 것도 못 본 내 차례가 넘어갔다는 것은 undo 에 넣는다 — 상대가 제 턴을 알려 주지 않고 시간을 끈 것일 수 있다 */
+  /**
+   * 이어 가며 청했다 (비웠다 돌아온 것이 아니다): 그 앞 턴이 끝난 것도 이 답에서 처음 알게 된 내 차례가 이미 넘어갔다는 것은 undo 에 넣는다 —
+   * 상대가 제 턴을 알려 주지 않고 시간을 끈 것일 수 있다
+   */
   on?: boolean;
   now: number;
 }
@@ -241,6 +286,8 @@ function checkAnswer(m: Match, a: NetMsg, k: Known): Checked | null {
   let lost = 0;
   /** 내 판과 갈라진 뒤에 그 판의 턴이 시작됐을 수 있는 가장 이른 때 (내 판의 때는 갈라진 데까지만 쓸 수 있다) */
   let at = 0;
+  /** 바로 앞 턴이 끝난 것을 이 답을 받기 전에 알고 있었다 */
+  let knew = true;
   const openAt = (n: number) => (out.same ? Math.max(at, book.openAt(n)) : at);
   for (let n = 1; ; n++) {
     m.startTurn();
@@ -269,6 +316,9 @@ function checkAnswer(m: Match, a: NetMsg, k: Known): Checked | null {
   function fits(n: number, rec: TurnRecord, mine: boolean): boolean {
     const p = book.page(n);
     const had = k.log![n - 1] ?? p?.sent;
+    const heard = k.heard?.get(n);
+    const was = knew;
+    knew = sameTurn(rec, had) || sameTurn(rec, heard);
     if (sameTurn(rec, had)) {
       if (!k.log![n - 1]) out.news.push(n);
       return true;
@@ -280,8 +330,8 @@ function checkAnswer(m: Match, a: NetMsg, k: Known): Checked | null {
       if (!isSkip(rec, book.did(n))) return false;
       at += SKIP_MS;
       if (at > k.now) return false;
-      if (k.on && n > k.log!.length + 1) out.undone++;
-    }
+      if (k.on && !was && !had) out.undone++;
+    } else if (knew) at = Math.max(at, book.sentAt(heard!));
     // 내가 보낸 기록이 없던 일이 된다 (내 차례를 쏘지 않고 넘긴 것이었으면 잃는 것이 없다)
     if (had && p?.by === book.me && !(mine && !had.input)) {
       if (!p.lost) out.undone++;

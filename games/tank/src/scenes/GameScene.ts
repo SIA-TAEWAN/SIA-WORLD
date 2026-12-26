@@ -1354,6 +1354,9 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(900, () => this.nextTurn());
   }
 
+  /** 화면 시계 (SceneApi) */
+  clock = 0;
+
   update(_time: number, deltaMs: number) {
     const dt = Math.min(deltaMs, 50) / 1000;
     const m = this.match;
@@ -1361,6 +1364,7 @@ export class GameScene extends Phaser.Scene {
     if (m.current < 0) return;
     // 화면을 가렸다 돌아와 판 상태를 다시 받는 중이면 오래된 상태로 진행하지 않는다
     if (this.cfg.net?.frozen()) return;
+    this.clock += dt;
     const t = m.cur;
 
     if (this.phase === 'aim') this.updateHuman(dt);
@@ -1672,6 +1676,8 @@ export class GameScene extends Phaser.Scene {
     if (this.phase !== 'remote' || this.remote.stage !== 'wait') return;
     // 보여 주던 걸음 · 아이템이 기록과 다르면 이 턴의 처음부터 기록대로 다시 그린다 (그대로 이으면 화면의 판이 기록과 달라진다)
     if (!this.shownFits(rec) && net?.redraw(rec)) return;
+    // AI 가 둔 턴이면 그 탱크는 AI 다 (applyTurn 과 같다): 초보 모드의 유도가 걸리지 않게
+    if (rec.ai) this.takeover(cur.idx);
     this.remote.rec = rec;
     this.remote.stage = 'move';
     // 상대가 이번 턴에 걸음 전에 바로 쓴 아이템(수리킷)을 먼저 적용

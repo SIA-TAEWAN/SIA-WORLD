@@ -25,10 +25,13 @@ export class NetScene implements SceneApi {
   auto: number | null = 2;
   /** 이 기기의 시계가 가는 빠르기 (화면이 느린 기기는 턴 시간도 천천히 간다 — GameScene.update 의 dt 한도) */
   rate = 1;
+  clock = 0;
   /** 내 차례를 시작한 턴 번호들 */
   readonly aimed: number[] = [];
   loads = 0;
   timeLeft = 0;
+  /** AI 가 쏘기까지 남은 시간 */
+  private think = 0;
   private log: TurnRecord[] | null = [];
   private records = new Map<number, TurnRecord>();
   private early: TurnRecord[] = [];
@@ -76,6 +79,7 @@ export class NetScene implements SceneApi {
   step(real: number) {
     const dt = real * this.rate;
     if (this.hidden || this.phase === 'over' || this.net.frozen()) return;
+    this.clock += dt;
     if (this.phase === 'start' || this.phase === 'fly') {
       this.wait -= dt;
       if (this.wait > 0) return;
@@ -90,9 +94,9 @@ export class NetScene implements SceneApi {
       if (this.auto !== null && this.timeLeft <= TURN_SECONDS - this.auto) this.shoot();
       else if (this.timeLeft <= 0) this.shoot(null);
     } else if (this.phase === 'ai') {
-      if (this.timeLeft <= TURN_SECONDS - 1) this.shoot();
+      if ((this.think -= dt) <= 0) this.shoot();
     } else if (this.control(t) === 'ai' || (t.ai && this.timeLeft < -BACKUP_OVERDUE && this.net.isBackup())) {
-      if (!this.shown.length) this.phase = 'ai';
+      if (!this.shown.length) this.startAi();
       else {
         this.runs = [...this.shown];
         this.shoot(null);
@@ -133,12 +137,17 @@ export class NetScene implements SceneApi {
     if (rec || own === 'remote') {
       this.phase = 'remote';
       if (rec) this.onRemoteTurn(rec);
-    } else if (own === 'ai') this.phase = 'ai';
+    } else if (own === 'ai') this.startAi();
     else {
       this.phase = 'aim';
       this.aimed.push(turn);
       this.live();
     }
+  }
+
+  private startAi() {
+    this.phase = 'ai';
+    this.think = 1;
   }
 
   private live() {
@@ -200,6 +209,7 @@ export class NetScene implements SceneApi {
     if ((this.phase === 'aim' || this.phase === 'ai') && this.net.redraw(rec)) return;
     if (this.phase !== 'remote') return;
     if (!this.fits(rec.runs) && this.net.redraw(rec)) return;
+    if (rec.ai) this.takeover(m.current);
     this.apply(rec.runs);
     this.finish(rec);
   }

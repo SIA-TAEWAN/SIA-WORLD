@@ -43,6 +43,8 @@ export interface SceneApi {
   setConn(idx: number, text: string | null): void;
   takeover(idx: number): void;
   readonly matchState: Match;
+  /** 화면 시계: 이 화면에서 판이 흐른 시간(초). 멈춰 있던 동안은 빠지고, 화면이 느린 기기에서는 실제보다 천천히 간다 (어느 기기에서나 한 발을 보여 주는 데 같은 만큼 걸린다) */
+  readonly clock: number;
 }
 
 /** 게임 화면이 네트워크에 요청하는 것 */

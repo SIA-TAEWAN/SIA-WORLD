@@ -102,18 +102,26 @@ const believe: Checker = (a) => {
 };
 
 function fakeScene(nTanks: number) {
-  const calls = { takeover: [] as number[], loaded: 0, turns: [] as TurnRecord[], lives: [] as unknown[], loads: [] as { turn: number; records: TurnRecord[] }[] };
+  const calls = { order: [] as string[], takeover: [] as number[], loaded: 0, turns: [] as TurnRecord[], lives: [] as unknown[], loads: [] as { turn: number; records: TurnRecord[] }[] };
   const cur = { idx: 1, ai: null as string | null };
   const scene: SceneApi = {
     onRemoteLive: (l) => void calls.lives.push(l),
-    onRemoteTurn: (r) => void calls.turns.push(r),
+    onRemoteTurn: (r) => {
+      calls.turns.push(r);
+      calls.order.push(`turn ${r.turn}`);
+    },
     loadSnapshot: (snap, records) => {
+      calls.order.push('load');
       calls.loaded++;
       calls.loads.push({ turn: snap.turn, records });
     },
     setConn: () => undefined,
-    takeover: (i) => void calls.takeover.push(i),
+    takeover: (i) => {
+      calls.takeover.push(i);
+      calls.order.push(`takeover ${i}`);
+    },
     fullLog: () => [],
+    clock: 0,
     matchState: { tanks: Array.from({ length: nTanks }, () => ({ alive: true })), cur, over: false } as never,
   };
   return { scene, calls, cur };
@@ -250,6 +258,63 @@ describe('OnlineGame', () => {
     Object.assign(m.sc.scene.matchState, { turn: 4, current: 1 });
     m.f.recv({ t: 'takeover', id: 'b', from: 'a' });
     expect(m.sc.calls.takeover).toEqual([1]);
+  });
+
+  it('떠나기 전에 둔 턴이 아직 뒤에 남아 있으면, 그 턴이 끝난 뒤에 AI 로 바꾼다. 차례가 왔는데 둔 것이 없으면 바로', () => {
+    const input = { angle: 45, facing: 1, power: 50, weapon: 0, itemSlot: null } as const;
+    const at = (turn: number, current: number) => ({ turn, current, tanks: [{}, {}, {}], snapshot: () => ({ turn }) });
+    const m = make('c');
+    const go = (turn: number, current: number) => {
+      Object.assign(m.sc.scene.matchState, at(turn, current));
+      m.g.turnStarted(m.sc.scene.matchState);
+    };
+    go(3, 2);
+    m.f.recv({ t: 'turn', r: { turn: 5, runs: [], input, facing: 1, from: 'b' } });
+    m.f.recv({ t: 'takeover', id: 'b', from: 'a' });
+    m.g.turnDone(3, 'h3');
+    go(4, 0);
+    m.g.turnDone(4, 'h4');
+    go(5, 1);
+    expect(m.sc.calls.takeover).toEqual([]);
+    m.g.turnDone(5, 'h5');
+    expect(m.sc.calls.takeover).toEqual([1]);
+    // 뒤 턴의 기록이라고 꾸민 것이 와 있어도, 그 탱크의 차례가 되면 더 기다리지 않는다
+    const k = make('c');
+    Object.assign(k.sc.scene.matchState, at(3, 2));
+    k.f.recv({ t: 'turn', r: { turn: 200, runs: [], input, facing: 1, from: 'b' } });
+    k.f.recv({ t: 'takeover', id: 'b', from: 'a' });
+    expect(k.sc.calls.takeover).toEqual([]);
+    Object.assign(k.sc.scene.matchState, at(5, 1));
+    k.g.turnStarted(k.sc.scene.matchState);
+    expect(k.sc.calls.takeover).toEqual([1]);
+  });
+
+  it('판 상태를 불러온 뒤에는 넘겨받은 탱크를 먼저 AI 로 적고 나서 기록을 넘긴다 (사람 탱크로 보고 AI 의 기록을 버리지 않게)', async () => {
+    vi.useFakeTimers();
+    const { g, f, sc } = make('c');
+    const vis = (h: boolean) => (g as unknown as { onVisibility(h: boolean): void }).onVisibility(h);
+    Object.assign(sc.scene.matchState, { turn: 5, current: 1 });
+    vis(true);
+    vi.advanceTimersByTime(2500);
+    vis(false);
+    f.recv({ t: 'takeover', id: 'b', from: 'a' });
+    f.recv({ t: 'turn', r: { turn: 5, runs: [], input: null, facing: 1, ai: 1, from: 'a' } });
+    sc.calls.order.length = 0;
+    f.recv({ t: 'snap', to: 'c', from: 'a', order: ['a', 'b', 'c'], taken: ['b'], snap: { turn: 5 }, records: [], elapsed: 3 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sc.calls.order.slice(sc.calls.order.indexOf('load'))).toEqual(['load', 'takeover 1', 'turn 5']);
+    // 새로고침한 기기가 게임 화면을 불러오는 동안 온 것도 같다
+    const r = fakeSession(['a', 'b', 'c']);
+    const again = new OnlineGame(r.session, roomOf(['a', 'b', 'c']), 'c', async () => 'open', believe);
+    games.push(again);
+    const got = again.resume(5000);
+    r.recv({ t: 'snap', to: 'c', from: 'a', order: ['a', 'b', 'c'], taken: ['b'], snap: { turn: 5 }, records: [], elapsed: 3 });
+    r.recv({ t: 'turn', r: { turn: 5, runs: [], input: null, facing: 1, ai: 1, from: 'a' } });
+    await got;
+    const late = fakeScene(3);
+    Object.assign(late.scene.matchState, { turn: 5, current: 1 });
+    again.attach(late.scene);
+    expect(late.calls.order).toEqual(['takeover 1', 'turn 5']);
   });
 
   it('30초 가까이 끊겼다 돌아온 뒤에 내 탱크를 넘겨받았다는 소식(sync 목록·takeover·거절)이 오면 판에서 나간다', () => {

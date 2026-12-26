@@ -239,6 +239,19 @@ describe('받은 판 상태 확인', () => {
     expect(check(answer(play(DUO, log.slice(0, 6), { power: null })), mine({ on: true, undo: 0 }))?.undone).toBe(0);
   });
 
+  it('그 앞 턴의 기록을 이미 들었으면 내 화면이 아직 거기까지 가지 못했어도 세지 않는다. 대신 들은 때부터 센다', () => {
+    const { book, known } = deviceA(log.slice(0, 5));
+    const gone = answer(play(DUO, log.slice(0, 6), { power: null }));
+    const heard = { ...log[5], from: 'b' };
+    const from = at(5) + 20_000;
+    book.hear(heard, from);
+    const got = (now: number, r: TurnRecord) => check(gone, known({ on: true, undo: 0, heard: new Map([[6, r]]), now }));
+    expect(got(from + SKIP_MS, heard)?.undone).toBe(0);
+    expect(got(from + SKIP_MS - 1, heard)).toBeNull();
+    // 답과 다른 것을 들었으면 (남이 꾸며 보냈다) 들은 것이 아니다
+    expect(got(from + SKIP_MS, { ...heard, runs: [1] })).toBeNull();
+  });
+
   it('끊긴 줄 모르고 쏜 것은 그 수에 넣지 않는다 (그래도 끝없이는 아니다)', () => {
     const { book, known } = deviceA(log);
     // 1턴이 끝난 뒤로 아무것도 듣지 못했다
@@ -378,6 +391,29 @@ describe('장부 (Book)', () => {
     expect(b.openAt(3)).toBe(T0 + 20_000);
   });
 
+  it('다음 턴은 앞 턴의 결과를 다 보여 준 뒤에 시작된다: 그 시간은 화면 시계로 잰다', () => {
+    let clock = 0;
+    const b = new Book('a', T0, () => clock);
+    b.begin(1);
+    b.send(rec(1, 'a', shot), T0 + 5000, true);
+    clock = 5;
+    b.finish(1);
+    // 내 한 발이 6초 동안 날아가는 사이에 상대의 다음 기록이 왔다
+    const early = rec(2, 'b', shot);
+    b.hear(early, T0 + 6000);
+    clock = 11;
+    b.begin(2);
+    expect(b.openAt(2)).toBe(T0 + 11_000);
+    b.use(early, T0 + 11_000);
+    clock = 12;
+    b.finish(2);
+    clock = 16;
+    b.begin(3);
+    expect(b.openAt(3)).toBe(T0 + 15_000);
+    expect(b.passed(rec(3, 'b'), T0 + 15_000 + SKIP_MS - 1)).toBe(false);
+    expect(b.passed(rec(3, 'b'), T0 + 15_000 + SKIP_MS)).toBe(true);
+  });
+
   it('미리 보낸 꾸민 기록은 그 턴의 때를 앞당기지 못한다 (내 차례를 시작하자마자 넘기려고)', () => {
     const b = new Book('a', T0);
     b.hear(rec(2, 'b', shot), T0 + 10);
@@ -421,10 +457,38 @@ describe('장부 (Book)', () => {
     // 다시 내 한 발로 (유리한 쪽을 골라 가며) 바꾸지 못한다
     expect(check(answer(log), known({ log: other, now: now + 1000, undo: 9 }))).toBeNull();
     // 갈라진 뒤의 것은 지운다: 청한 뒤의 것만 남긴다
-    book.use(rec(8, 'b'), now - 5000);
-    book.use(rec(9, 'b'), now - 100);
-    book.take({ ...c, snap: { ...c.snap, turn: 7 } }, 'b', now - 3000, now - 500, now);
-    expect([book.page(8), book.page(9)]).toEqual([undefined, { at: now - 100, by: 'b' }]);
+    book.use(rec(8, 'b'), now + 1000);
+    book.use(rec(9, 'b'), now + 5000);
+    book.take({ ...c, snap: { ...c.snap, turn: 7 } }, 'b', now - 3000, now + 4000, now + 6000);
+    expect([book.page(8), book.page(9)]).toEqual([undefined, { at: now + 5000, by: 'b' }]);
+  });
+
+  it('판을 다시 맞춘 뒤에 적용하는 방송은 청한 뒤에 보낸 것이다 (잠든 사이에 온 것으로 적혀 있어도)', () => {
+    const log = play(DUO, [], ...shots(6));
+    const { book, known } = deviceA(log);
+    const now = at(6) + 60_000;
+    const c = check(answer(log), known({ now }))!;
+    // 7턴은 내 차례, 8턴은 b 의 차례다
+    book.take(c, 'b', now - 3000, now - 500, now);
+    const late = rec(8, 'b', shot);
+    book.hear(late, at(6));
+    book.use(late, now + 1000);
+    expect(book.openAt(9)).toBe(now - 500);
+  });
+
+  it('아무도 답하지 않아 혼자 이어 가면, 어느 턴이든 청한 때부터 다시 센다', () => {
+    const b = new Book('a', T0);
+    b.send(rec(1, 'a', shot), T0 + 5000, true);
+    // 잠든 사이에 온 것으로 적힌 기록: 청하고 기다리는 동안 적용했거나, 아직이거나
+    const [now2, now4] = [rec(2, 'b', shot), rec(4, 'b', shot)];
+    b.hear(now2, T0 + 6000);
+    b.hear(now4, T0 + 6000);
+    b.use(now2, T0 + 60_000);
+    b.alone(T0 + 60_000);
+    expect(b.openAt(3)).toBe(T0 + 60_000);
+    expect(b.passed(rec(3, 'b'), T0 + 61_000)).toBe(false);
+    b.use(now4, T0 + 70_000);
+    expect(b.openAt(5)).toBe(T0 + 60_000);
   });
 });
 
