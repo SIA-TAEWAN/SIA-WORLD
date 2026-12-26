@@ -31,7 +31,9 @@ let advTab = 'stage', gachaTab = 'c', shopTab = 'dia';
 let diff = 'n';
 const view = (): HTMLElement => $('#view');
 /** 재화 줄: 큰 수는 만 단위로 */
-const short = (n: number): string => (n >= 1_000_000 ? num(n / 10_000) + '만' : num(n));
+const short = (n: number): string => (n >= 1_000_000 ? num(n / 10_000) + '만'
+  // 폭이 아주 좁은 폰 (320) 에서는 여섯 자리가 우편함 단추에 잘려, 10만부터 줄여 쓴다 (90.4만)
+  : n >= 100_000 && innerWidth < 345 ? String(Math.floor(n / 1000) / 10) + '만' : num(n));
 
 /** 재화 줄에 지금 보이는 값 (숫자가 굴러가게 앞의 값을 기억한다) */
 const shown = { dia: -1, gold: -1, sia: -1 };
@@ -259,12 +261,16 @@ function drawAdv(v: HTMLElement): void {
     }).join('');
     const sum = (a: number[]): number => a.slice(region * 10, region * 10 + 10).reduce((x, y) => x + y, 0);
     const got = sum(s.stars), hgot = sum(s.hstars), xgot = sum(s.xstars);
-    const diffSeg = hardSeen ? seg('df', hellSeen ? [['n', '보통'], ['h', '어려움'], ['x', '지옥']] : [['n', '보통'], ['h', '어려움']], diff) : '';
+// 별은 지금 보는 난이도 것만 그림 위에. 나머지는 난이도 단추에 (세 줄을 그림 위에 쓰면 보스를 덮는다)
+    const df = (name: string, on: boolean, n: number): string => (on ? `${name} <small class="dfs"><i>★</i>${n}</small>` : name);
+    const dfs: [string, string][] = [['n', df('보통', hOpen, got)], ['h', df('어려움', hOpen, hgot)]];
+    if (hellSeen) dfs.push(['x', df('지옥', xOpen, xgot)]);
+    const diffSeg = hardSeen ? seg('df', dfs, diff) : '';
     const hardNote = hell ? (!xOpen ? `<p class="rule soft hardlock">${lockIc()}${region + 1}-10 보스를 어려움으로 깨면 열려요</p>` : `<p class="rule hardrule hellrule"><b>${HELL.affix[region].n}</b>적 모두: ${HELL.affix[region].pas.map(pasNote).join(' · ')}<span class="essn">${cur('ess', s.ess)}</span></p>`) : hard && !hOpen ? `<p class="rule soft hardlock">${lockIc()}${region + 1}-10 보스를 보통으로 깨면 열려요</p>` : hard ? `<p class="rule hardrule"><b>${HARD.affix[region].n}</b>적 모두: ${pasNote(HARD.affix[region].pas)}</p>` : '';
     v.innerHTML = `${tabs}<div class="regwrap"><div class="chips regions">${REGIONS.map((r, i) => `<button class="chip${i === region ? ' on' : ''}${open(i * 10) ? '' : ' off'}" type="button" data-rg="${i}">${open(i * 10) ? '' : lockIc()}${i + 1}. ${r.name}</button>`).join('')}</div></div>
-      <div class="rbanner" style="background-image:url('${bgOf('stage', region * 10).far}')">
+      <div class="rbanner${bgOf('stage', region * 10).ground ? '' : ' hall'}" style="background-image:url('${bgOf('stage', region * 10).far}')">
         <span class="rb-m">${reg.mobs.map((m, i) => `<img alt="" src="${faceOf(m)}" style="animation-delay:${-i * 0.7}s" />`).join('')}<img class="b" alt="" src="${faceOf(reg.boss)}" /></span>
-        <div class="rb-t"><b>${region + 1}. ${reg.name}</b><span class="rb-s${hOpen ? ' two' : ''}"><span${hard ? '' : ' class="cur"'}>${hOpen ? '<small>보통</small>' : ''}<i>★</i>${got}/30</span>${hOpen ? `<span class="h${hard && !hell ? ' cur' : ''}"><small>어려움</small><i>★</i>${hgot}/30</span>` : ''}${xOpen ? `<span class="x${hell ? ' cur' : ''}"><small>지옥</small><i>★</i>${xgot}/30</span>` : ''}</span></div></div>
+        <div class="rb-t"><b>${region + 1}. ${reg.name}</b><span class="rb-s${hell ? ' x' : hard ? ' h' : ''}"><i>★</i>${hell ? xgot : hard ? hgot : got}/30</span></div></div>
       ${diffSeg}${hardNote}<div class="stages${hard ? ' hardgrid' : ''}">${stages}</div>`;
     v.querySelector('.regions .on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
     for (const b of v.querySelectorAll<HTMLElement>('[data-rg]')) b.onclick = () => { region = Number(b.dataset.rg); v.scrollTop = 0; draw(); };
