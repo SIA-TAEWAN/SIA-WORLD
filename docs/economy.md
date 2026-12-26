@@ -11,6 +11,7 @@ Run the `economy-reviewer` subagent on a PR that touches this area.
 - `sia_coin_logs` means **"one finished play"**: per-play coins, play counts, the 15 s / 100-a-day limits and weekend / event judging read it. Rewards that are not a play (attendance, weekend, events, missions, league prizes, gifts, invites) add to `wallets.sia_coins` directly and never write `sia_coin_logs`.
 - Every payout locks the wallet row first (`for update`) and is keyed so it can be paid once (run / day / week / mission / batch).
 - A new reward table must be added to the coins sum in `_ach_stats` (latest: `20261225041238_hive_achievements.sql`), and a mission table also to `_mission_cleanup`.
+- **A new way to pay or spend 해피코인 must show up in the player's coin history**: `my_coin_history` · the lists in `scripts/check-coin-sources.mjs` · the wording in `shared/coin-history.js` change together (코인 내역 below; `check-shared.sh` fails on a function that changes `wallets.sia_coins` and is not listed).
 - Achievements pay nothing: `check_achievements()` only inserts into `user_achievements` (a title the player may wear, `set_title`). Per-game ones are rows of `_ach_defs()` over a value the server already keeps (e.g. 시아벌집 `hive_cleared` = `hive_profiles.stage − 1`; check `scripts/pg-hive-ach.ts` compares the wallet before and after).
 - A new reward that needs no verified play must check `_reward_lock`.
 - Weekly leagues and the daily 1st prize pay only when `_prize_min_players()` = 3 or more non-admin players are ranked, **counting and paying only accounts whose reward lock was clear when that day / week closed** (`_reward_lock_at(user, time)` — the daily cutoff or `_league_week_end(week)`, not the time of the settle run, because settles re-run for 3 days / 3 weeks; `20261224234105_sec_coin_lock.sql`; the ranking itself still shows everyone). `_reward_lock_at` mirrors `_reward_lock` (3 days, 10 plays, same games left out) — change both together; `scripts/pg-sec-accounts.ts` compares them. League: a locked account in places 1–3 gets nothing and its prize is not passed down. Daily 1st: the best record among unlocked accounts gets it.
@@ -112,6 +113,50 @@ Shared framework: `20261207085547_puzzle_missions_cleanup.sql`. Check: `node --e
 - Inviter 50 · invitee 100 해피코인 (`_invite_const`), paid to both together by `_invite_settle` (inside `invite_status()`, whichever of the two opens the lobby) **only once the invitee's and the inviter's `_reward_lock` are clear** (3 days + 10 verified plays).
 - Not in `_ach_stats` coins.
 - Lobby card (`#invite-slot`, `inviteCard` · `inviteNotice`): the count, who is waiting, the copy-link button.
+
+## 코인 내역 (coin history)
+
+`20261225090507_coin_history.sql` + `shared/coin-history.js` (lobby 🌟 해피코인 fold → 📒 코인 내역, `docs/lobby.md`). Checks: `node --experimental-strip-types scripts/pg-coin-history.ts <pglite folder>` · `node scripts/check-coin-sources.mjs` (part of `scripts/check-shared.sh`).
+
+- Read-only: a player sees, by date, when and why 해피코인 came in and went out over the last 30 KST days (today included). Nothing here pays or spends, and no pay / spend function was changed for it.
+- `my_coin_history()` — no argument, `auth.uid()` only (`need login` without one), `stable` + `security definer`, granted to `authenticated` only. It never creates a wallet row.
+- Returns `{ balance, days: 30, from, to, got, spent, more, rows }`. A row is `{ d, k, c, g?, n?, r?, t? }`: `d` KST date, `k` kind, `c` coins (+ received, − spent, never 0). Rows are sorted by date descending, then in the order of the table.
+- `got` / `spent` are the sums of the whole window. Spends are one row each, cut at the newest 200 (`more: true`; `spent` still counts all of them).
+- **No row carries another player's id or nickname** (an invite row has only the amount and the side).
+
+| `k` | Function that pays / spends | Read from | Extra values |
+|---|---|---|---|
+| `attend` | `claim_attendance` | `attendance_logs.sia_bonus` (everything attendance paid that day: 10 + 100 on a 7th streak day, 0 while reward-locked) | `n` streak |
+| `gift` | `admin_send_coins` | `coin_gifts.coins`, one row per gift | `t` memo (when not empty) |
+| `invite` | `_invite_settle` | `invites.inviter_coins` (summed per day) · `invitee_coins` | `r` `inviter` (+ `n` friends that day) / `invitee` |
+| `event` | `community_event_claim` | `community_event_claims.coins`, summed per event and day | `t` event name |
+| `weekend` | `weekend_event` | `weekend_claims.coins` | `g` game |
+| `league` | `_league_settle` | `league_prizes.coins` (카지노 주간리그) | `n` place — no game |
+| `pleague` | `_pleague_settle` | `pleague_prizes.coins` | `g` game · `n` place |
+| `top` | `_daily_top_settle` | `daily_top_rewards.coins` | `g` daily-top name (`running` for 시아레이스) |
+| `mission` | `_mission_add` · `_block_mission_add` · `_fruit_mission_add` · `idle_commit` | `game_missions.coins` · `block_missions.coins` · `fruit_missions.coins + melon_coins` · `idle_coin_days.coins` (that day's total per game) | `g` game |
+| `play` | `_grant_sia_coin` | `sia_coin_logs.amount`, summed per day and game | `g` `sia_coin_logs.game` · `n` plays |
+| `spend` | `_spend_sia_coin` (the only way to spend) | `sia_coin_spends.amount`, one row per spend | `g` where · `r` ref |
+
+- The date is the KST day the coins reached the wallet: a prize, a daily-top reward, an invite or a gift is dated by its settle / send time, not by the day played. Mission and attendance rows use their `day`.
+- Why 30 days: mission rows are deleted after 35 days (`_mission_cleanup`); every other record table is kept, so a 30-day window is always complete.
+- Not in the history:
+  - admin test fills — nine game functions set an **admin** account's wallet to 10,000 when it enters the game (`card_state` · `charge_profile` · `defense_profile` · `finger_profile` · `nyang_commit` · `survival_profile` · `tower_state` · `twelve_commit` · `village_commit`); that is an overwrite, not income, so an admin's history does not add up to the wallet;
+  - the one-off 20 % refund of `175_coin_discount.sql`, which lowered `sia_coin_spends.amount` in the same statement, so the spend rows already show the new prices.
+- Rows of a deleted character are gone with it. `invites` rows also go when the *other* side's character is deleted, so an inviter's +50 line can disappear while the coins stay.
+- `sum(rows.c)` equals `wallets.sia_coins` for an account whose every coin event is inside the window and `more` is false. `scripts/pg-coin-history.ts` checks exactly that on a fresh account after running the real pay / spend function of every kind (plus permissions, other players' rows, the 30-day edge, the 200 cut, and that reading changes no table).
+- **A new pay or spend path changes three places together**:
+  1. `my_coin_history` — a new migration that redefines it to read the path's record table;
+  2. `scripts/check-coin-sources.mjs` — `COVERED` (function → kind) and `RECORD` (function → record table);
+  3. `shared/coin-history.js` — the `KIND` table (the wording of a row).
+- `scripts/check-coin-sources.mjs` reads every migration in file-name order, keeps the latest definition of each function (it follows `create or replace`, `drop function`, `alter function … rename to` and functions created inside a `do` block) and fails when:
+  - a function that changes `wallets.sia_coins` is in neither `COVERED` nor `NOT_HISTORY`, or a listed one no longer does;
+  - a `NOT_HISTORY` function does anything but `sia_coins = 10000` under an `is_admin` check;
+  - a statement outside functions changes `sia_coins` and its file is not in `ONE_OFF`;
+  - a `COVERED` function no longer writes its record table, or `my_coin_history` no longer reads it;
+  - the kinds of `COVERED`, the `'k'` values `my_coin_history` emits and the keys of `KIND` differ; `my_coin_history` takes an argument or contains a write.
+  It reads text only (`--list` prints what it found): it cannot see an amount, or an already-listed function that starts paying more without a record — run `pg-coin-history.ts` after changing a pay function.
+- Screen wording (`shared/coin-history.js`): game names come from `games.js` as plain text. A game hidden on this page (`isHidden`: 맞고 · 카지노 in the lobby) or an unknown id is never named, **and its rows are never dropped** (the sum must stay equal to the wallet): its per-play rows become one `다른 게임 N판` line a day, 카지노 주간리그 is `주간리그 N등 상금`, other kinds lose only the small game line. A spend is worded from `(game, ref)` (`spendText`; an unknown shape is `<게임>에서 사용`). Text from the server (gift memo, event name) is inserted with `textContent` only; the memo sits under `data-nobrand`.
 
 ## Other payouts (described elsewhere)
 
