@@ -57,7 +57,7 @@ Latest definitions (by migration file):
 | `ov_load` | `20261223112725_ov_trophy_load.sql` |
 | view `ov_ranking` (dev desc, `dev_at` asc; no admins; unseen 3 days left out) | `20261210133708_ranking_no_admin.sql` |
 | views `ov_week_seori` · `ov_week_caught`, `_ov_week_now()` | `20261223111857_ov_week_ranking.sql` |
-| `_delete_character` (shared; cleans items · seen · joined · mail · net) | `20261217070123_character_delete.sql` |
+| `_delete_character` (shared; cleans items · seen · joined · mail · net) | `20261226152050_support_retention.sql` |
 
 Ranking tab `openvillage` in `shared/ranking-dialog.js`; the two weekly views are modes of that tab and are not in 전체랭킹.
 
