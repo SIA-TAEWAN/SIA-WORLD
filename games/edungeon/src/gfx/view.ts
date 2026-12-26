@@ -10,6 +10,7 @@ import { calm, set } from '../settings';
 import { Fx, TONE } from './fx';
 import { G, Herd, build, glow, skin } from './kit';
 import { Knight } from './knight';
+import { Hero3D, loadHero } from './hero3d';
 import { boss, mobGeo, npc, type BossModel, type NpcId } from './models';
 import { buildStage, type Stage } from './stage';
 
@@ -22,7 +23,7 @@ export interface TownSpot { id: NpcId; x: number; z: number; name: string }
 export class View {
   readonly gl: T.WebGLRenderer; private scene = new T.Scene(); private cam = new T.OrthographicCamera(-5, 5, 10, -10, 0.1, 120);
   private sun = new T.DirectionalLight('#fff', 2.1); private sky = new T.HemisphereLight('#fff', '#444', 1.6); private torch = new T.PointLight('#ffb35a', 14, 9, 1.6);
-  private stage: Stage | null = null; private knight: Knight | null = null; private herds: Partial<Record<Role, Herd>> = {}; private blobs: T.InstancedMesh; private bossM: BossModel | null = null; readonly fx = new Fx();
+  private stage: Stage | null = null; private knight: Knight | Hero3D | null = null; private herds: Partial<Record<Role, Herd>> = {}; private blobs: T.InstancedMesh; private bossM: BossModel | null = null; readonly fx = new Fx();
   private tells = new Map<Tell, { a: T.Mesh; b: T.Mesh }>(); private loots = new Map<Loot, T.Group>(); private shotM: T.InstancedMesh; private zoneM: T.InstancedMesh; private npcs: T.Group[] = []; private rings: T.Mesh; private shieldM: T.Mesh;
   private hud: CanvasRenderingContext2D; private nums: Num[] = []; private map: HTMLCanvasElement | null = null; private seen: Uint8Array = new Uint8Array(0);
   private shake = 0; private t = 0; private cx = 0; private cz = 0; private W = 1; private H = 1; private dpr = 1; private px = 24;
@@ -63,7 +64,7 @@ export class View {
     this.cx = w.hero.x; this.cz = w.hero.z; this.drawMap(w); this.torch.visible = true;
     this.gl.compile(this.scene, this.cam);
   }
-  hero(w: World): void { if (this.knight) { this.scene.remove(this.knight.root); this.knight.dispose(); } this.knight = new Knight(w.elem); this.scene.add(this.knight.root); (this.rings.material as T.MeshBasicMaterial).color.set(TONE[w.elem][1]); }
+  hero(w: World): void { if (this.knight) { this.scene.remove(this.knight.root); this.knight.dispose(); } const m = loadHero(w.elem, () => { if (this.knight && this.knight.elem === w.elem && !(this.knight instanceof Hero3D)) this.hero(w); }); this.knight = m ? new Hero3D(w.elem, m) : new Knight(w.elem); this.scene.add(this.knight.root); (this.rings.material as T.MeshBasicMaterial).color.set(TONE[w.elem][1]); }
 
   /** 화면 좌표(CSS px) → 바닥 */
   ground(sx: number, sy: number): { x: number; z: number } { const u = VIEW_H / this.H, x = (sx - this.W / 2) * u, y = (this.H / 2 - sy) * u; return { x: this.cx + x, z: this.cz - y / SQ }; }

@@ -14,7 +14,7 @@ export const LOOK: Record<Elem, Look> = {
   earth: { hair: '#8a5a34', armor: '#9a7440', dark: '#4a3524', trim: '#ffd77a', cape: '#6b4a2a', lite: '#ffc95e' },
 };
 const HIP = 0.62, THIGH = 0.33, SHIN = 0.33;
-const weapon = (e: Elem, l: Look): Bit[] => {
+export const weapon = (e: Elem, l: Look): Bit[] => {
   if (e === 'fire') return [{ g: box, c: '#5a3a22', p: [0, 0, 0], s: [0.09, 0.24, 0.09] }, { g: box, c: l.trim, p: [0, 0.15, 0], s: [0.36, 0.09, 0.12], e: 0.2 }, { g: box, c: '#ffe9c4', p: [0, 0.68, 0], s: [0.17, 1.0, 0.07], e: 0.35 }, { g: box, c: l.lite, p: [0, 0.66, 0], s: [0.07, 0.92, 0.09], e: 1 }, { g: G.cone(4), c: '#ffe9c4', p: [0, 1.26, 0], s: [0.17, 0.2, 0.08], e: 0.5 }];
   if (e === 'water') return [{ g: G.rod(5), c: '#e8f2ff', p: [0, 0.32, 0], s: [0.08, 1.9, 0.08] }, { g: G.gem(), c: l.lite, p: [0, 1.4, 0], s: [0.26, 0.62, 0.12], e: 0.8 }, { g: box, c: l.trim, p: [0, 1.12, 0], s: [0.4, 0.09, 0.1] }];
   if (e === 'wind') return [{ g: box, c: '#5a4a2a', p: [0, 0, 0], s: [0.08, 0.2, 0.08] }, { g: box, c: '#f0fff6', p: [0, 0.46, 0.02], s: [0.12, 0.74, 0.06], e: 0.3 }, { g: box, c: l.lite, p: [0.05, 0.46, 0], s: [0.05, 0.7, 0.08], e: 1 }];
