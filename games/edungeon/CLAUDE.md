@@ -63,6 +63,7 @@ Look: dark stone, ember gold, Jua font. Smooth, crisp 3D: no pixelation and no d
 
 ```bash
 npm run dev        # port 5323 → http://localhost:5323/games/edungeon/?local=1
+node scripts/card.mjs   # lobby card (shared/images/card-edungeon.png) and title pictures (src/art/title-*.webp) from the game's own models; needs the dev server
 node scripts/portraits.mjs   # menu pictures (src/art/pic-*.webp) from the game's own models; needs the dev server; rerun after changing a model
 npm test           # co-op over simulated networks, rooms, rules, floors, combat, foot sliding, bot clear, model sizes
 npm run build

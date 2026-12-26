@@ -24,4 +24,4 @@
 | 배경음 | `shared/audio/bgm/edungeon/main.mp3` · `boss.mp3` (이 게임 전용 곡. Scenario Lyria 4 로 만들어 이음새 없이 반복되게 잘랐다. 파일이 없으면 시아던전 곡을 튼다: `vite.config.ts` 의 `__OWN_BGM__`) |
 | 창 그림 `src/art/pic-*.webp` (직업 얼굴 12 · 보스 · 거점 사람과 물건 · 심연 입구) | 이 게임의 3D 모델을 찍은 것 (`scripts/portraits.mjs`, 모델을 바꾸면 다시 돌린다) |
 | 의뢰 아이콘 6개 | 코드로 그린 SVG (`src/ui/core.ts` `DRAW`) |
-| 로비 카드 `shared/images/card-edungeon.png` | 이 게임의 보스전 화면 (640×400) |
+| 로비 카드 `shared/images/card-edungeon.png` · 첫 화면 `src/art/title-{p,l}.webp` | 이 게임의 3D 모델(여섯 직업과 심연의 보스)을 찍은 것 (`scripts/card.mjs`) |

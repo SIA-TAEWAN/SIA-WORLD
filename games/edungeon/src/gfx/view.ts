@@ -26,6 +26,8 @@ import coinUrl from '../../../idle/public/art/items/coin.webp?url';
 /** 화면 세로에 들어오는 길이 (칸) */
 const VIEW_H = 18;
 const SQ = Math.SQRT1_2;
+/** 고르는 화면에서 기사를 눕히는 각 · 돌리는 각 */
+const FRONT = [0.55, 0.55];
 interface Num { x: number; y: number; z: number; t: number; s: string; c: string; size: number; dx: number; hurt?: number }
 export interface TownSpot { id: NpcId; x: number; z: number; name: string }
 
@@ -212,8 +214,8 @@ export class View {
     const h = w.hero;
     // 카메라: 바로 따라가되 살짝 부드럽게, 부드럽게
     const k = 1 - Math.exp(-dt / (this.focus ? 0.16 : 0.07)), fo = this.focus ?? h; this.cx += (fo.x - this.cx) * k; this.cz += (fo.z + (w.run ? 0.4 : -0.6) - this.cz) * k; this.punch *= Math.exp(-dt * 5);
-    const wide = this.close && this.W > this.H, zoom = this.close ? (wide ? 2.4 : 3.1) : 1 + (this.punch > 0.02 && !calm ? this.punch * 0.13 : 0); if (this.cam.zoom !== zoom) { this.cam.zoom = zoom; this.cam.updateProjectionMatrix(); }
-    this.shake = Math.max(0, this.shake - dt * 1.6); const sh = this.shake * this.shake * 2.2, sx = this.cx + (wide ? ((this.cam.right - this.cam.left) / zoom) * 0.27 : 0) + (Math.random() - 0.5) * sh, sy = (this.close ? -h.z * SQ + (wide ? 0.6 : -0.72) : -this.cz * SQ) + (Math.random() - 0.5) * sh;
+    const wide = this.close && this.W > this.H, zoom = this.close ? 2.7 : 1 + (this.punch > 0.02 && !calm ? this.punch * 0.13 : 0); if (this.cam.zoom !== zoom) { this.cam.zoom = zoom; this.cam.updateProjectionMatrix(); }
+    this.shake = Math.max(0, this.shake - dt * 1.6); const sh = this.shake * this.shake * 2.2, sx = this.cx + (wide ? ((this.cam.right - this.cam.left) / zoom) * 0.27 : 0) + (Math.random() - 0.5) * sh, sy = (this.close ? -h.z * SQ + (wide ? 0.62 : -0.8) : -this.cz * SQ) + (Math.random() - 0.5) * sh;
     // 카메라의 위쪽 축 = (0, √½, −√½): 그 축을 따라 sy 만큼
     // 그 자리에서 뒤(0, √½, √½)로 물러난 곳
     const far = 40 + this.cz * SQ; this.cam.position.set(sx, (sy + far) * SQ, (far - sy) * SQ);
@@ -221,6 +223,8 @@ export class View {
     if (this.stage.flames) (this.stage.flames.material as T.MeshBasicMaterial).opacity = 0.5 + Math.sin(this.t * 6) * 0.05 + Math.sin(this.t * 17) * 0.02;
     if (this.stage.pool) this.stage.pool.offset.set(Math.sin(this.t * 0.16) * 0.12 + this.t * 0.012, this.t * 0.02);
     this.knight.pose(w, w.stop > 0 ? 0 : dt);
+    // 고르는 화면: 카메라가 위에서 45도로 보므로, 몸을 뒤로 눕혀 정면과 얼굴이 다 보이게 한다
+    if (this.close) this.knight.root.rotation.set(-FRONT[0], FRONT[1], 0, 'YXZ');
     // 고르는 화면: 모델을 받는 동안은 임시 모델 대신 빛이 돈다 (10초가 지나도 못 받으면 임시 모델이라도)
     if (this.close && this.knight instanceof Knight) { this.waitT += dt; this.knight.root.visible = this.waitT > 10; if (this.waitT <= 10) for (let i = 0; i < 2; i++) { const a = this.t * 5 + i * 3.14; this.fx.spark(h.x + Math.sin(a) * 0.6, 0.3 + ((this.t * 0.9 + i * 0.5) % 1) * 1.5, h.z + Math.cos(a) * 0.6, 1, TONE[w.elem][i], { v: 0.1, up: 0.5, g: 0, s: 0.2, life: 0.5 }); } } else { this.waitT = 0; this.knight.root.visible = true; }
     this.drawMates(dt);
