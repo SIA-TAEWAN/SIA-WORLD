@@ -225,6 +225,19 @@ describe('층 결과 검사', () => {
     { const run = g.st.run!, i = Number(Object.keys(run.drops)[0]); g.now += 5000; g.act('finish', run.id, { won: false, ms: 4900, kills: [i], picks: [i], pots: 0, open: [] }); expect(g.st.luck.no.length).toBeGreaterThan(0); g.now += 30_000; g.act('start', 'story', 4, 5, 2); expect(g.st.luck.no).toEqual([]); }
     const old = JSON.parse(JSON.stringify(g.st)); delete old.luck; delete old.step; delete old.work; expect(cleanState(old, g.now)).toMatchObject({ luck: { s: 0, at: 0, no: [] }, step: 0, work: 0 });
   });
+  it('상자를 열고 일찍 쓰러져도 다음 층의 상자가 비지 않고, 다시 시작해도 바뀌지 않는다', () => {
+    let seen = 0;
+    for (let s = 0; s < 20; s++) {
+      const g = game(100 + s), same = new Map<string, string>(); g.st.cleared[0][0] = 3; const chests = () => floorOf(g.st.run!).spots.flatMap((x, i) => (x.kind === 'chest' ? [i] : []));
+      g.act('start', 'story', 0, 3, 0); const open = chests().slice(0, 1); if (!open.length) continue;
+      g.now += 24_000; g.act('finish', g.st.run!.id, { won: false, ms: 23_900, kills: [], picks: [], pots: 0, open }); expect(g.st.luck.no).toContain('x' + open[0]);
+      for (let n = 0; n < 8; n++) {
+        g.act('start', 'story', 0, 3, 0); const run = g.st.run!, f = floorOf(run);
+        for (const i of chests()) { const b = run.box[i]; expect(b).toBeDefined(); seen++; const key = `${i}:${f.spots[i].v}`, what = JSON.stringify([b.items.map((x) => [x.b, x.g]), b.gem]); expect(same.get(key) ?? what).toBe(what); same.set(key, what); }
+      }
+    }
+    expect(seen).toBeGreaterThan(10);
+  });
   it('이미 깬 층을 쉬지 않고 돌아도 처치는 초당 12마리꼴', () => {
     const g = game(); g.st.lv = 80; for (const c of g.st.cleared) c.fill(5); const from = g.now; let kills = 0;
     for (let i = 0; i < 120; i++) { g.act('start', 'story', 4, 3, 2); const run = g.st.run!, n = floorOf(run).mobs.length; g.now += 5500; try { g.act('finish', run.id, { won: true, ms: 5500, kills: Array.from({ length: n }, (_, k) => k), picks: [], pots: 0, open: [] }); kills += n; } catch { /* 걸음에 걸렸다 */ } }

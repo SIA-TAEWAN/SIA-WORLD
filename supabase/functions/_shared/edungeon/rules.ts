@@ -623,13 +623,15 @@ function start(st: EdState, args: unknown[], cx: Ctx, join = false): RunOp {
   // 떨어질 것은 계정의 씨앗에서 정한다: 끝내지 않고 다시 시작하면 같은 것이 나온다 (좋은 것이 나올 때까지 다시 시작하지 못하게). 씨앗은 finish 에서 바뀐다.
   // 받은 것이 있는 씨앗은 30초가 지나면 새로 (일찍 쓰러진 다음 층의 상자가 비지 않게)
   if (!st.luck.s || (st.luck.no.length && cx.now - st.luck.at >= FAIR.fresh * 1000)) st.luck = { s: cx.rnd() || 1, at: cx.now, no: [] };
-  const no = new Set(st.luck.no), luck = (n: number): Rng => new Rng((st.luck.s ^ Math.imul(n + 1, 0x9e3779b1)) >>> 0);
+  // 이미 받은 번호는 받은 횟수만큼 다른 줄기에서 정한다: 다음 층의 같은 번호 상자가 비지 않고, 다시 시작해도 바뀌지 않는다
+  const no = new Map<string, number>(); for (const x of st.luck.no) no.set(x, (no.get(x) ?? 0) + 1);
+  const luck = (n: number, key = ''): Rng => new Rng((st.luck.s ^ Math.imul(n + 1, 0x9e3779b1) ^ Math.imul(no.get(key) ?? 0, 0x85ebca6b)) >>> 0);
   let k = 0;
   // 세트: 그 지역 것. 심연은 심연 것, 악몽 · 지옥은 별의 인도도 섞여 나온다
   const own = regionSet(region), sets = mode === 'abyss' ? [4, 4, own] : diff ? [own, own, 5] : [own], gem = (r: Rng) => (region < 4 && r.chance(50) ? CORE[region] : CORE[r.int(4)]) + (1 + Math.min(2, Math.floor(lv / 35)));
   f.mobs.forEach((m, i) => {
-    if (m.role === 'goblin' || m.tiny || no.has('m' + i)) return;
-    const r = luck(i);
+    if (m.role === 'goblin' || m.tiny) return;
+    const r = luck(i, 'm' + i);
     const boss = m.role === 'boss', first = boss && st.cleared[diff][region] < K.floors && (!p || st.cleared[diff][region] === floor - 1); // 남의 판에 따라 들어온 사람은 제 차례일 때만 첫 처치 보상
     if (!boss && !r.chance(m.trait ? K.dropElite : K.dropMob)) return;
     // 200개가 나오는 동안 전설이 없었으면 다음 것은 전설
@@ -637,12 +639,13 @@ function start(st: EdState, args: unknown[], cx: Ctx, join = false): RunOp {
     if (pity) k = -1e6;
     run.drops[i] = rollItem(st, r, lv, { find, sets, min: first ? 2 : boss ? 1 : 0, force: pity ? 4 : undefined, set: boss && !pity && r.chance(SET_BOSS_PCT) });
   });
-  f.mobs.forEach((m, i) => { const r = luck(1000 + i); if ((m.role === 'boss' || (m.trait && r.chance(20))) && !no.has('e' + i)) run.gems[i] = gem(r); });
-  const fill = (key: string, n: number, min: number, pct: number, r: Rng) => { if (!no.has('x' + key)) run.box[key] = { items: Array.from({ length: n }, () => rollItem(st, r, lv, { find, sets, min })), gem: r.chance(pct) ? gem(r) : '' }; };
-  f.spots.forEach((p, i) => { if (p.kind === 'chest') { const c = CHESTS[p.v], r = luck(2000 + i); fill(String(i), r.chance(c.item) ? c.items : 0, c.min, c.gem, r); } });
+  f.mobs.forEach((m, i) => { const r = luck(1000 + i, 'e' + i); if (m.role === 'boss' || (m.trait && r.chance(20))) run.gems[i] = gem(r); });
+  const fill = (key: string, n: number, min: number, pct: number, r: Rng) => { run.box[key] = { items: Array.from({ length: n }, () => rollItem(st, r, lv, { find, sets, min })), gem: r.chance(pct) ? gem(r) : '' }; };
+  f.spots.forEach((p, i) => { if (p.kind === 'chest') { const c = CHESTS[p.v], r = luck(2000 + i, 'x' + i); fill(String(i), r.chance(c.item) ? c.items : 0, c.min, c.gem, r); } });
   // 보스의 전리품: 그 보스가 잘 주는 칸으로
   if (f.boss) { const like = BOSS_LOOT[region], r = luck(3000); run.box.b = { items: Array.from({ length: like.items }, () => rollItem(st, r, lv, { find: find * like.find, sets, min: 1, like })), gem: '' }; }
-  if (f.mobs.some((m) => m.role === 'goblin')) fill('g', GOBLIN.items, GOBLIN.min, 100, luck(3001));
+  // 고블린은 빨리 되풀이할 수 있어 씨앗마다 한 번만
+  if (!no.has('xg') && f.mobs.some((m) => m.role === 'goblin')) fill('g', GOBLIN.items, GOBLIN.min, 100, luck(3001));
   st.run = run; st.last = st.last ? { ...st.last, items: [], myth: undefined } : null;
   return { op: 'start', id: run.id };
 }
@@ -726,7 +729,7 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
   const gain = deep ? 1 + Math.floor(run.floor / 20) : bosses ? MYTHIC.bits[run.diff] : 0, bits = Math.min(gain, MYTHIC.day - st.cap.n); if (gain) { st.shard += bits; st.cap.n += bits; if (bits) rw.shard = bits; if (st.cap.n >= MYTHIC.day) rw.full = true; }
   // 씨앗: 깼거나 30초 넘게 싸웠으면 새로, 아니면 그대로 두고 받은 것만 지운다
   if (won || sec >= FAIR.fresh) st.luck = { s: cx.rnd() || 1, at: cx.now, no: [] };
-  else st.luck.no = [...new Set([...st.luck.no, ...picks.map((i) => 'm' + i), ...kills.filter((i) => run.gems[i]).map((i) => 'e' + i), ...boxes.map((b) => 'x' + b.key)])].slice(-900);
+  else st.luck.no = [...st.luck.no, ...picks.map((i) => 'm' + i), ...kills.filter((i) => run.gems[i]).map((i) => 'e' + i), ...boxes.map((b) => 'x' + b.key)].slice(-900);
   const picked = [...picks.map((i) => run.drops[i]), ...found].sort((a, b) => b.g - a.g);
   for (const it of picked) {
     // 가방이 차면 영웅 이상은 함께 쓰는 창고로, 나머지는 분해. 신화는 넘쳐도 가방에
