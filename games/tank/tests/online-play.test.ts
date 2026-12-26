@@ -736,13 +736,18 @@ describe('이어진 기기들이 진짜 규칙으로 두는 한 판', () => {
       expect(n.d('a').scene.loads).toBe(0);
     });
 
-    it('제 한 발을 방송하지 않고 답에만 실어도, 그 한 발이 날아가는 시간만큼 내 다음 차례를 일찍 넘기지 못한다', async () => {
+    it.each([
+      ['턴 시간이 다 지나 청해 받을 때', false],
+      ["'끝까지 봤다'고 꾸며 판을 다시 받게 할 때", true],
+    ])('제 한 발을 방송하지 않고 답에만 실어도, 그 한 발이 날아가는 시간만큼 내 다음 차례를 일찍 넘기지 못한다 (%s)', async (_, forged) => {
       const n = start();
       for (const id of ['a', 'b']) n.d(id).scene.fly = 14;
       n.d('a').scene.auto = 28;
       n.link.net.lose = (m, to) => m.t === 'turn' && to === 'b' && (m.r as { turn: number }).turn === 5;
+      await n.turn('a', 5, 'fly');
+      if (forged) n.link.tell('b', { t: 'done', from: 'a' });
       await n.turn('b', 5, 'fly');
-      // a 의 턴 시간이 다 지나도록 소식이 없어 b 가 청해 받았다. a 의 화면에서는 아직 날아가는 중이다
+      // b 가 청해 받았다. a 의 화면에서는 아직 날아가는 중이다
       expect([n.d('b').scene.loads, n.d('a').scene.match.turn]).toEqual([1, 5]);
       n.d('b').scene.auto = null;
       await n.turn('b', 6, 'aim');

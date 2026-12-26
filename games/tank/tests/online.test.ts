@@ -1038,6 +1038,65 @@ describe('비웠다 돌아온 기기', () => {
     g.dispose();
   });
 
+  it("끝까지 봤다는 말을 듣고 판을 받는 것은 비웠다 돌아온 것으로 치지 않는다 (그 말은 꾸밀 수 있다)", async () => {
+    vi.useFakeTimers();
+    const ids = ['a', 'b'];
+    const f = fakeSession(ids);
+    const on: unknown[] = [];
+    const g = new OnlineGame(f.session, roomOf(ids), 'b', async () => 'open', (a, k) => (on.push(k.on), believe(a, k)));
+    const sc = fakeScene(2);
+    // 5턴은 a 의 차례다
+    Object.assign(sc.scene.matchState, { turn: 5, current: 0 });
+    g.attach(sc.scene);
+    const sees = g as unknown as { sentSince(now: number): number; onVisibility(h: boolean): void };
+    const asks = () => f.sent.filter((m) => m.t === 'snapreq').length;
+    const answer = () => f.recv({ t: 'snap', to: 'b', from: 'a', order: ids, taken: [], snap: { turn: 5 }, log: [], records: [], elapsed: 1 });
+    // 5초 잠들었다 깨어난 바로 뒤에 온 '끝까지 봤다': 판을 다시 받기는 하지만, 깨어난 지 4초가 지나 들은 말은 지금 온 것이다
+    await pass(1000);
+    vi.setSystemTime(Date.now() + 5000);
+    await pass(500);
+    f.recv({ t: 'done', from: 'a' });
+    await pass(4000);
+    expect([asks() > 0, g.frozen(), sees.sentSince(Date.now())]).toEqual([true, true, Date.now()]);
+    answer();
+    await pass(100);
+    expect(g.frozen()).toBe(false);
+    // 화면을 가렸다 돌아와 받는 것
+    const n0 = asks();
+    sees.onVisibility(true);
+    await pass(3000);
+    sees.onVisibility(false);
+    await pass(100);
+    expect(asks()).toBeGreaterThan(n0);
+    answer();
+    await pass(100);
+    expect(on).toEqual([true, false]);
+    g.dispose();
+  });
+
+  it("끝까지 봤다는 말을 듣고 판을 받는 사이에 정말 비웠다 돌아왔으면 비웠다 돌아온 것이다", async () => {
+    vi.useFakeTimers();
+    const ids = ['a', 'b'];
+    const f = fakeSession(ids);
+    const on: unknown[] = [];
+    const g = new OnlineGame(f.session, roomOf(ids), 'b', async () => 'open', (a, k) => (on.push(k.on), believe(a, k)));
+    const sc = fakeScene(2);
+    Object.assign(sc.scene.matchState, { turn: 5, current: 0 });
+    g.attach(sc.scene);
+    const hide = (h: boolean) => (g as unknown as { onVisibility(h: boolean): void }).onVisibility(h);
+    f.recv({ t: 'done', from: 'a' });
+    await pass(3000);
+    expect(g.frozen()).toBe(true);
+    hide(true);
+    await pass(3000);
+    hide(false);
+    await pass(100);
+    f.recv({ t: 'snap', to: 'b', from: 'a', order: ids, taken: [], snap: { turn: 5 }, log: [], records: [], elapsed: 1 });
+    await pass(100);
+    expect(on).toEqual([false]);
+    g.dispose();
+  });
+
   describe('보낸 기록이 닿지 않은 것 같으면 다시 보낸다', () => {
     /** 5턴(b 의 차례)을 둔 me 의 기기 */
     const shoot = (me: string) => {
@@ -1052,7 +1111,7 @@ describe('비웠다 돌아온 기기', () => {
       g.sendTurn(me === 'b' ? rec(5, 'b') : { ...rec(5, 'b'), input: null });
       const news = (turn: number, from: string) => f.recv({ t: 'sync', turn, hash: 'x', from, taken: [] });
       const hide = (h: boolean) => (g as unknown as { onVisibility(h: boolean): void }).onVisibility(h);
-      return { f, news, hide, told: () => f.sent.filter((m) => m.t === 'turn').map((m) => m.r.turn) };
+      return { f, g, news, hide, told: () => f.sent.filter((m) => m.t === 'turn').map((m) => m.r.turn) };
     };
 
     it('기준 기기가 그 턴을 돌렸다고 알릴 때까지 3초마다', async () => {
@@ -1083,6 +1142,30 @@ describe('비웠다 돌아온 기기', () => {
       const { told } = shoot('a');
       await pass(10_000);
       expect(told()).toEqual([5]);
+    });
+
+    it('보낸 뒤에 내가 기준 기기가 됐으면 한 번만 더 보낸다 (그 턴의 소식을 보낸 기기가 없다)', async () => {
+      const { f, told } = shoot('b');
+      f.raw.away.add('a');
+      f.presence();
+      await pass(3500);
+      expect(told()).toEqual([5, 5]);
+      await pass(10_000);
+      expect(told()).toEqual([5, 5]);
+    });
+
+    it('뒤의 것을 보냈어도 앞의 것부터 다시 보낸다: 앞의 것이 없으면 뒤의 것을 돌리지 못한다', async () => {
+      const { g, news, told } = shoot('b');
+      await pass(2000);
+      g.sendTurn(rec(7, 'b'));
+      await pass(7000);
+      expect(told()).toEqual([5, 7, 5, 5]);
+      news(5, 'a');
+      await pass(3500);
+      expect(told()).toEqual([5, 7, 5, 5, 7]);
+      news(7, 'a');
+      await pass(10_000);
+      expect(told()).toEqual([5, 7, 5, 5, 7]);
     });
 
     it('화면을 가린 동안에는 보내지 않고, 돌아와 받은 답에 들어 있으면 더 보내지 않는다', async () => {

@@ -164,6 +164,8 @@ export class OnlineGame implements NetHooks {
   private awayTimer: ReturnType<typeof setTimeout> | null = null;
   /** 돌아와서 판 상태를 다시 받는 중 (그동안 화면 진행·전송을 멈춘다) */
   private resyncing = false;
+  /** 다시 맞추는 까닭이 정말 비웠다 돌아온 것인가 (새로고침도). 아니면 끝났다는 말을 듣고 받는 것이다 (back) */
+  private wasAway = true;
   /** 이번에 처음 청한 때 (fresh 를 비운 때) */
   private askedAt = 0;
   /** 서버가 이 판은 이어 가도 된다고 했다 (이번에 돌아온 뒤) */
@@ -183,8 +185,9 @@ export class OnlineGame implements NetHooks {
   private label: string | null = null;
   /** 다른 기기는 이미 둔 턴의 기록이 나에게 없는 것을 본 때 (0 = 그런 일 없음) */
   private missingAt = 0;
-  /** 내가 마지막으로 보낸 기록 · 보낸 때: 기준 기기가 그 턴을 돌렸다는 소식을 들으면 지운다 */
-  private unheard: { rec: TurnRecord; at: number } | null = null;
+  /** 내가 보냈지만 기준 기기가 그 턴을 돌렸다고 하지 않은 기록 (먼저 둔 것부터) · 마지막으로 보낸 때 */
+  private unheard: TurnRecord[] = [];
+  private toldAt = 0;
   /** 판을 끝까지 본 다른 기기가 있는데 나는 아직이다 */
   private endSeen = false;
   private kicked = false;
@@ -374,8 +377,13 @@ export class OnlineGame implements NetHooks {
    */
   private sentSince(now: number): number {
     const { from, to, first } = this.nap;
-    if (now - to >= (this.resyncing ? WAKE_MS : LATE_MS)) return now;
-    return this.resyncing || now - first < BURST_MS ? from : now;
+    if (now - to >= (this.back ? WAKE_MS : LATE_MS)) return now;
+    return this.back || now - first < BURST_MS ? from : now;
+  }
+
+  /** 정말 비웠다 돌아와 판을 다시 받는 중인가. 끝났다는 말(done)을 듣고 받는 것은 이어 가며 청한 것과 같게 본다: 그 말은 꾸밀 수 있다 */
+  private get back() {
+    return this.wasAway && (this.resyncing || !!this.waitingSnap);
   }
 
   /** 판 소식을 들었다 */
@@ -434,7 +442,8 @@ export class OnlineGame implements NetHooks {
    * away 타이머가 못 돌았으면(아이폰 잠금·탭 타이머 지연) 남들은 아직 나를 기준 기기로 알고 있으므로
    * 먼저 away를 알려서 다음 후보가 기준 기기가 되어 답하게 한다.
    */
-  private async rejoin() {
+  private async rejoin(wasAway = true) {
+    this.wasAway = wasAway;
     // 이 기기에서 이미 승패가 났으면 (결과 화면으로 가는 몇 초) 다시 맞출 것이 없다
     if (this.resyncing || this.gone || !this.scene || this.scene.matchState.over) return;
     this.resyncing = true;
@@ -588,22 +597,23 @@ export class OnlineGame implements NetHooks {
     this.records.set(rec.turn, rec);
     this.note(rec);
     this.tell(rec);
+    // 내가 기준 기기면 알려 줄 기기가 없다: 받지 못한 기기가 내 소식을 듣고 청한다 (checkMissing)
+    if (!this.isHost()) this.unheard.push(rec);
   }
 
   private tell(rec: TurnRecord) {
     this.send({ t: 'turn', r: rec });
-    this.unheard = { rec, at: Date.now() };
+    this.toldAt = Date.now();
   }
 
   /**
    * 내 기록이 닿지 않은 것 같으면 다시 보낸다 (방송은 가끔 빠진다): 기준 기기는 그 턴을 돌리면 곧 알린다 (sync).
-   * 그대로 두면 기준 기기가 시간이 지났다고 내 차례를 넘겨, 쏜 것이 없던 일이 된다. 두 번 닿아도 받는 기기는 먼저 온 것만 쓴다
+   * 그대로 두면 기준 기기가 시간이 지났다고 내 차례를 넘겨, 쏜 것이 없던 일이 된다. 두 번 닿아도 받는 기기는 먼저 온 것만 쓴다.
+   * 먼저 둔 것부터 하나씩이다: 앞의 것이 없으면 뒤의 것을 돌리지 못한다. 그 사이 내가 기준 기기가 됐으면 한 번만 더 보낸다 (이제 알려 줄 기기가 없다)
    */
   private resend(now: number) {
-    if (!this.unheard || this.stale || now - this.unheard.at < RESEND_MS) return;
-    // 내가 기준 기기면 알려 줄 기기가 없다: 받지 못한 기기가 내 소식을 듣고 청한다 (checkMissing)
-    if (this.isHost()) this.unheard = null;
-    else this.tell(this.unheard.rec);
+    if (!this.unheard.length || this.stale || now - this.toldAt < RESEND_MS) return;
+    this.tell(this.isHost() ? this.unheard.shift()! : this.unheard[0]);
   }
 
   private note(rec: TurnRecord) {
@@ -627,7 +637,7 @@ export class OnlineGame implements NetHooks {
     for (const r of records) this.checked.add(r);
     // 그 턴이 시작된 때는 답한 기기의 말이지만, 내가 아는 가장 이른 때보다 앞설 수는 없다 (내 차례의 남은 시간이 줄지 않게)
     const at = Math.min(now, Math.max(c.since, now - (Number(m.elapsed) || 0) * 1000));
-    this.book.take(c, m.from, at, this.askedAt, now, keep ? 'keep' : this.waitingSnap ? 'back' : undefined);
+    this.book.take(c, m.from, at, this.askedAt, now, keep ? 'keep' : this.back ? 'back' : undefined);
     this.undo -= c.undone;
     this.wasOut = false;
     this.missed = false;
@@ -635,8 +645,8 @@ export class OnlineGame implements NetHooks {
     this.nap = { from: 0, to: 0, first: 0 };
     this.quiet = { from: 0, to: 0 };
     this.heardAt = now;
-    this.unheard = null;
-    for (const r of rest) if (r.from === this.me) this.tell(r);
+    this.unheard = rest.filter((r) => r.from === this.me);
+    for (const r of this.unheard) this.tell(r);
     if (keep) {
       for (const r of records) this.records.set(r.turn, r);
       for (const r of records) this.scene!.onRemoteTurn(r);
@@ -849,7 +859,7 @@ export class OnlineGame implements NetHooks {
         this.mergeTaken(m.taken);
         if (!Number.isInteger(m.turn) || m.turn < 1 || m.turn > MAX_TURNS || typeof m.hash !== 'string') break;
         this.hostHashes.set(m.turn, m.hash);
-        if (this.unheard && m.turn >= this.unheard.rec.turn) this.unheard = null;
+        this.unheard = this.unheard.filter((r) => r.turn > m.turn);
         this.compare(m.turn);
         break;
       case 'snapreq':
@@ -871,7 +881,7 @@ export class OnlineGame implements NetHooks {
         // 이 기기에서 이미 승패가 났으면 바꿀 것이 없다
         if (this.scene?.matchState.over || this.answered.has(m.from)) break;
         this.answered.add(m.from);
-        const c = this.check(m, { me: this.myIdx, from: m.from, log: this.scene ? (this.scene.fullLog() ?? []) : null, book: this.book, heard: this.records, undo: this.undo, on: !waiting, now });
+        const c = this.check(m, { me: this.myIdx, from: m.from, log: this.scene ? (this.scene.fullLog() ?? []) : null, book: this.book, heard: this.records, undo: this.undo, on: !this.back, now });
         // 내가 아는 것과 어긋나는 답은 없는 답이다. 이어 가던 중이면 새로 알려 주는 것이 있거나 내 화면이 틀렸을 때만 다시 맞춘다
         if (!c || (!waiting && !c.news.length && !this.strayed(c))) break;
         const reply = this.adopt(c, m, now);
@@ -1006,7 +1016,7 @@ export class OnlineGame implements NetHooks {
       if (this.endSeen) {
         // 끝까지 본 기기가 이미 나갔으면 답이 없다 — 한 번만 청해 보고 이어 간다
         this.endSeen = false;
-        void this.rejoin();
+        void this.rejoin(false);
       } else this.requestSnap();
     }
   }
