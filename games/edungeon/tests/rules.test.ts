@@ -102,10 +102,22 @@ describe('층 결과 검사', () => {
 
 describe('진행', () => {
   it('10층 보스가 다음 지역 · 기사 · 심연 · 악몽을 열고 희귀 이상을 준다', () => {
-    const g = game(); expect(why(() => g.act('start', 'story', 1, 1, 0))).toBe('locked'); expect(why(() => g.act('start', 'abyss', 1))).toBe('locked'); expect(why(() => g.act('knight', 'water'))).toBe('locked');
+    const g = game(); g.act('knight', 'fire'); expect(why(() => g.act('start', 'story', 1, 1, 0))).toBe('locked'); expect(why(() => g.act('start', 'abyss', 1))).toBe('locked'); expect(why(() => g.act('knight', 'water'))).toBe('locked');
     for (let f = 1; f <= 10; f++) g.clear(0, f);
     expect(g.st.last!.items.some((x) => x.g >= 2)).toBe(true); expect(g.st.last!.unlocked.length).toBeGreaterThanOrEqual(3);
     g.act('knight', 'water'); g.clear(1, 1); g.act('start', 'story', 0, 1, 1); expect(g.st.run!.diff).toBe(1);
+  });
+  it('처음 한 번은 아무 기사나 고르고, 나머지는 지역 보스를 깰 때마다 차례로 열린다', () => {
+    for (const first of ELEMS) {
+      const g = game(), rest = ELEMS.filter((e) => e !== first); expect(g.st.first).toBe(null); g.act('knight', first); expect([g.st.first, g.st.knight]).toEqual([first, first]);
+      for (const e of rest) expect(why(() => g.act('knight', e))).toBe('locked');
+      for (let f = 1; f <= 10; f++) g.clear(0, f);
+      expect(g.st.last!.unlocked).toContain(KNIGHTS[rest[0]].name); g.act('knight', rest[0]); expect(g.st.first).toBe(first); expect(why(() => g.act('knight', rest[1]))).toBe('locked'); g.act('knight', first);
+    }
+  });
+  it('고르는 화면이 없던 때의 저장은 불 기사로 이어 간다', () => {
+    const old = newState(T0, 1) as Partial<EdState>; delete old.first; expect(cleanState(old, T0).first).toBe(null);
+    old.cleared![0][0] = 3; expect(cleanState(old, T0).first).toBe('fire');
   });
   it('순간이동 지점: 1 · 5 · 10층과 이어서 할 층만', () => { const g = game(); g.st.cleared[0][0] = 7; expect(floorsOpen(g.st, 0, 0)).toEqual([1, 5, 8]); g.st.cleared[0][0] = 10; expect(floorsOpen(g.st, 0, 0)).toEqual([1, 5, 10]); expect(why(() => g.act('start', 'story', 0, 3, 0))).toBe('locked'); });
   it('레벨은 지역마다의 최고 레벨을 넘지 않는다', () => { const g = game(); g.st.lv = 30; g.st.xp = xpNeed(30) - 1; g.clear(0, 1); expect(g.st.lv).toBe(30); });

@@ -27,6 +27,7 @@ export type Mode = 'story' | 'abyss';
 export interface Run { id: string; mode: Mode; region: number; floor: number; diff: number; lv: number; seed: number; at: number; drops: Record<string, Item>; gems: Record<string, string> }
 export interface Reward { id: string; won: boolean; xp: number; gold: number; items: Item[]; melted: number; dust: number; gems: string[]; lvFrom: number; lvTo: number; first: boolean; unlocked: string[]; record: boolean; coin?: boolean }
 export interface EdState {
+  /** 처음 고른 기사 (아직 안 골랐으면 null). 나머지는 지역 보스를 깰 때마다 ELEMS 차례로 열린다 */ first: Elem | null;
   v: number; knight: Elem; lv: number; xp: number; gold: number; dust: number; nid: number; pity: number;
   bag: Item[]; stash: Item[]; eq: Record<string, Item>; gems: Record<string, number>;
   /** 기사마다 기술 등급 [기본, 1, 2, 3] 과 갈래(−1 아직) */
@@ -43,7 +44,7 @@ export interface EdState {
 const zeros = () => REGIONS.map(() => 0);
 export function newState(now: number, seed: number): EdState {
   const st: EdState = {
-    v: EDUNGEON_STATE, knight: 'fire', lv: 1, xp: 0, gold: 100, dust: 0, nid: 1, pity: 0, bag: [], stash: [], eq: {}, gems: {},
+    first: null, v: EDUNGEON_STATE, knight: 'fire', lv: 1, xp: 0, gold: 100, dust: 0, nid: 1, pity: 0, bag: [], stash: [], eq: {}, gems: {},
     sk: Object.fromEntries(ELEMS.map((e) => [e, { r: [0, 0, 0, 0], b: [-1, -1, -1, -1] }])) as EdState['sk'],
     cleared: DIFFS.map(zeros), abyss: { best: 0, ms: 0 }, shop: { day: 0, items: [] }, bounty: { day: 0, ids: [], n: [], got: [] },
     run: null, last: null, tot: { kills: 0, elites: 0, bosses: 0, floors: 0 },
@@ -59,6 +60,8 @@ export function cleanState(raw: unknown, now: number): EdState {
   if (!raw || typeof raw !== 'object') return base;
   const s = structuredClone(raw) as Partial<EdState>;
   const out = { ...base, ...s, tot: { ...base.tot, ...s.tot }, abyss: { ...base.abyss, ...s.abyss }, sk: { ...base.sk, ...s.sk } } as EdState;
+  // 고르는 화면이 생기기 전의 저장: 한 층이라도 깼으면 불 기사로 시작한 것
+  if (s.first === undefined && s.cleared?.[0]?.some((x) => x > 0)) out.first = 'fire';
   out.cleared = DIFFS.map((_, d) => REGIONS.map((__, r) => s.cleared?.[d]?.[r] ?? 0));
   return out;
 }
@@ -181,7 +184,9 @@ const lastFloor = (st: EdState): { region: number; diff: number; floor: number }
 export const regionOpen = (st: EdState, region: number, diff: number): boolean =>
   !!REGIONS[region] && !!DIFFS[diff] && (region === 0 || st.cleared[diff][region - 1] >= K.floors) && (diff === 0 || st.cleared[diff - 1][region] >= K.floors);
 export const abyssOpen = (st: EdState): boolean => st.cleared[0][0] >= K.floors;
-export const knightOpen = (st: EdState, k: Elem): boolean => { const i = ELEMS.indexOf(k); return i === 0 || st.cleared[0][i - 1] >= K.floors; };
+/** 기사가 열리는 차례: 처음 고른 기사, 그다음 나머지 */
+export const knightOrder = (st: EdState): Elem[] => { const f = st.first ?? 'fire'; return [f, ...ELEMS.filter((e) => e !== f)]; };
+export const knightOpen = (st: EdState, k: Elem): boolean => { const i = knightOrder(st).indexOf(k); return !st.first || i === 0 || st.cleared[0][i - 1] >= K.floors; };
 export const floorOf = (run: Run): Floor => genFloor(run.seed, run.mode === 'abyss' ? 10 : run.floor, run.mode === 'story' && run.floor === K.floors);
 const mobGold = (lv: number): number => Math.round(BASE.gold * (1 + 0.15 * (lv - 1)));
 
@@ -298,7 +303,7 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
       break;
     }
     case 'skillReset': pay(resetGold(st)); st.sk[st.knight] = { r: [0, 0, 0, 0], b: [-1, -1, -1, -1] }; break;
-    case 'knight': { const k = elem(args[0]); if (!knightOpen(st, k)) deny('locked'); st.knight = k; break; }
+    case 'knight': { const k = elem(args[0]); if (!knightOpen(st, k)) deny('locked'); st.first ??= k; st.knight = k; break; }
     case 'stash': { // 보관함으로(true) · 가방으로(false)
       const [a, b, cap, full] = args[1] ? [st.bag, st.stash, K.stash, 'stash full'] as const : [st.stash, st.bag, K.bag, 'bag full'] as const;
       const i = a.findIndex((x) => x.id === args[0]);
@@ -330,6 +335,7 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
 }
 
 function start(st: EdState, args: unknown[], cx: Ctx, r: Rng): RunOp {
+  st.first ??= st.knight;
   const mode: Mode = args[0] === 'abyss' ? 'abyss' : args[0] === 'story' ? 'story' : deny('bad input');
   let region = 0, floor = 1, diff = 0, lv = 1;
   const seed = cx.rnd() >>> 0;
@@ -411,7 +417,7 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
       if (run.floor > c[run.region]) {
         c[run.region] = run.floor; rw.first = true;
         if (run.floor === K.floors) {
-          if (run.diff === 0 && REGIONS[run.region + 1]) rw.unlocked.push(REGIONS[run.region + 1].name, KNIGHTS[ELEMS[run.region + 1]].name);
+          if (run.diff === 0 && REGIONS[run.region + 1]) rw.unlocked.push(REGIONS[run.region + 1].name, KNIGHTS[knightOrder(st)[run.region + 1]].name);
           if (run.diff === 0 && run.region === 0) rw.unlocked.push('끝없는 심연');
           if (DIFFS[run.diff + 1] && regionOpen(st, run.region, run.diff + 1)) rw.unlocked.push(`${REGIONS[run.region].name} ${DIFFS[run.diff + 1].name}`);
         }

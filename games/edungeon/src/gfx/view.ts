@@ -11,6 +11,7 @@ import { Fx, TONE } from './fx';
 import { G, Herd, build, glow, skin, softTex } from './kit';
 import { Knight } from './knight';
 import { Hero3D, loadHero } from './hero3d';
+import { loadBoss } from './boss3d';
 import { boss, mobGeo, npc, townDecor, type BossModel, type NpcId } from './models';
 import { buildStage, type Stage } from './stage';
 
@@ -26,7 +27,8 @@ export class View {
   private stage: Stage | null = null; private knight: Knight | Hero3D | null = null; private herds: Partial<Record<Role, Herd>> = {}; private blobs: T.InstancedMesh; private bossM: BossModel | null = null; readonly fx = new Fx();
   private tells = new Map<Tell, { a: T.Mesh; b: T.Mesh }>(); private loots = new Map<Loot, T.Group>(); private shotM: T.InstancedMesh; private zoneM: T.InstancedMesh; private npcs: T.Group[] = []; private rings: T.Mesh; private shieldM: T.Mesh;
   private hud: CanvasRenderingContext2D; private nums: Num[] = []; private map: HTMLCanvasElement | null = null; private seen: Uint8Array = new Uint8Array(0);
-  private corpses: { m: Mob; t: number; x: number; z: number; spin: number }[] = []; private bossDie = -1; private calmT = 0;
+  private corpses: { m: Mob; t: number; x: number; z: number; spin: number }[] = []; private bossDie = -1; private world: World | null = null; private calmT = 0;
+  /** 기사 고르기: 기사를 가까이서 비춘다 */ close = false;
   private shake = 0; private t = 0; private cx = 0; private cz = 0; private W = 1; private H = 1; private dpr = 1; 
   /** 0 모두 · 1 그림자 끔 · 2 이펙트 반 · · 해상도 조금 낮춤 · 3 해상도 많이 낮춤 */ level = 0; private slow = 0; private ms = 16; spots: TownSpot[] = []; mapOn = true; labels = true; private sat = 0; private lost = false;
 
@@ -54,6 +56,7 @@ export class View {
   }
   /** 새 판 (또는 거점) */
   load(w: World, region: number, seed: number, spots: TownSpot[] = []): void {
+    this.world = w;
     // 앞 판의 재질은 새 판을 다 만든 뒤에 버린다 (같은 셰이더를 다시 만들지 않게)
     const oldStage = this.stage, oldHerds = Object.values(this.herds); if (oldStage) this.scene.remove(oldStage.group); for (const h of oldHerds) this.scene.remove(h.mesh); this.herds = {}; this.corpses = []; this.bossDie = -1; this.calmT = 0;
     if (this.bossM) { this.scene.remove(this.bossM.root); drop(this.bossM.root); this.bossM = null; }
@@ -61,10 +64,15 @@ export class View {
     this.stage = buildStage(w.floor, region, seed, spots.map((s) => ({ x: s.x, z: s.z, r: 2.6 }))); this.scene.add(this.stage.group);
     const th = this.stage.theme; this.scene.background = new T.Color(th.bg); this.sky.color.set(th.sky); this.sky.groundColor.set(th.ground); this.sun.color.set(th.sun); this.torch.color.set(th.lamp);
     this.hero(w);
-    if (region < 4) { for (const role of ['rush', 'shoot', 'shield', 'bomb'] as const) { const g = mobGeo(region, role), h = new Herd(g, 160); g.dispose(); this.herds[role] = h; this.scene.add(h.mesh); } if (w.boss) { this.bossM = boss(region); this.scene.add(this.bossM.root); } }
+    if (region < 4) { for (const role of ['rush', 'shoot', 'shield', 'bomb'] as const) { const g = mobGeo(region, role), h = new Herd(g, 160); g.dispose(); this.herds[role] = h; this.scene.add(h.mesh); } this.putBoss(w, region); }
     this.spots = spots; for (const s of spots) { const g = npc(s.id); g.position.set(s.x, 0, s.z); this.npcs.push(g); this.scene.add(g); } if (spots.length) { const g = townDecor(w.floor.start.x, w.floor.start.z); this.npcs.push(g); this.scene.add(g); }
     this.cx = w.hero.x; this.cz = w.hero.z; this.drawMap(w); this.torch.visible = true;
     this.gl.compile(this.scene, this.cam); oldStage?.dispose(); for (const h of oldHerds) h.dispose();
+  }
+  /** 보스: 3D 모델을 받는 동안은 임시 모델. 보스가 없는 층에서도 미리 받아 둔다 */
+  private putBoss(w: World, region: number): void {
+    const m = loadBoss(region, () => { if (this.bossM && !this.bossM.rig && this.bossDie < 0 && w.run?.region === region && this.world === w) this.putBoss(w, region); }); if (!w.boss) return;
+    if (this.bossM) { this.scene.remove(this.bossM.root); drop(this.bossM.root); } this.bossM = m ?? boss(region); this.scene.add(this.bossM.root);
   }
   hero(w: World): void { if (this.knight) { this.scene.remove(this.knight.root); this.knight.dispose(); } const m = loadHero(w.elem, () => { if (this.knight && this.knight.elem === w.elem && !(this.knight instanceof Hero3D)) this.hero(w); }); this.knight = m ? new Hero3D(w.elem, m) : new Knight(w.elem); this.scene.add(this.knight.root); (this.rings.material as T.MeshBasicMaterial).color.set(TONE[w.elem][1]); }
 
@@ -114,7 +122,8 @@ export class View {
     const h = w.hero;
     // 카메라: 바로 따라가되 살짝 부드럽게, 부드럽게
     const k = 1 - Math.exp(-dt / 0.07); this.cx += (h.x - this.cx) * k; this.cz += (h.z + (w.run ? 0.4 : -0.6) - this.cz) * k;
-    this.shake = Math.max(0, this.shake - dt * 1.6); const sh = this.shake * this.shake * 2.2, sx = this.cx + (Math.random() - 0.5) * sh, sy = -this.cz * SQ + (Math.random() - 0.5) * sh;
+    const wide = this.close && this.W > this.H, zoom = this.close ? (wide ? 2.4 : 3.1) : 1; if (this.cam.zoom !== zoom) { this.cam.zoom = zoom; this.cam.updateProjectionMatrix(); }
+    this.shake = Math.max(0, this.shake - dt * 1.6); const sh = this.shake * this.shake * 2.2, sx = this.cx + (wide ? ((this.cam.right - this.cam.left) / zoom) * 0.27 : 0) + (Math.random() - 0.5) * sh, sy = (this.close ? -h.z * SQ + (wide ? 0.6 : -0.72) : -this.cz * SQ) + (Math.random() - 0.5) * sh;
     // 카메라의 위쪽 축 = (0, √½, −√½): 그 축을 따라 sy 만큼
     // 그 자리에서 뒤(0, √½, √½)로 물러난 곳
     const far = 40 + this.cz * SQ; this.cam.position.set(sx, (sy + far) * SQ, (far - sy) * SQ);
@@ -170,17 +179,21 @@ export class View {
     const mv = m.mv, q = m.st === 'wind' && mv ? 1 - Math.max(0, m.t) / (m.mvLen || 1) : 0, e = q * q * (3 - 2 * q), hit = m.st === 'rest' && mv ? Math.max(0, 1 - (2 - m.t) / 0.55) : 0, jump = mv === 'slam' ? 1.9 : mv === 'ring' ? 1.1 : 0;
     const pitch = mv === 'slam' ? hit * 0.32 - e * 0.22 : mv === 'cone' ? hit * 0.4 - e * 0.34 : mv === 'beam' ? hit * 0.2 - e * 0.16 : mv === 'rain' || mv === 'call' ? -e * 0.2 : 0, fwd = mv === 'cone' ? hit * 1 - e * 0.5 : mv === 'beam' ? -hit * 0.5 : 0, yaw = mv === 'ring' ? e * 6.283 : mv === 'cone' ? Math.sin(hit * 6.28) * 0.35 : 0;
     const headX = mv === 'beam' ? hit * 0.45 - e * 0.35 : mv === 'rain' || mv === 'call' ? -e * 0.55 : 0, armX = mv === 'slam' ? hit * 0.8 - e * 1.2 : mv === 'rain' || mv === 'call' ? -e * 1.1 : mv === 'cone' ? hit * 0.6 : 0, press = 1 - (jump ? hit * 0.2 : 0) - (jump && q < 0.25 ? Math.sin(q * 12.56) * 0.12 : 0);
-    b.root.visible = true; b.root.position.set(m.x + Math.sin(m.dir) * fwd, (R === 3 ? 0.25 + Math.sin(t * 2) * 0.12 : 0) - weak * 0.12 + jump * Math.max(0, (e - 0.2) / 0.8), m.z + Math.cos(m.dir) * fwd); b.root.rotation.set(weak * 0.12 + pitch, m.dir + yaw, weak ? Math.sin(t * 9) * 0.03 : 0, 'YXZ'); b.root.scale.set(1 / Math.sqrt(press), press, 1 / Math.sqrt(press));
+    b.root.visible = true; b.root.position.set(m.x + Math.sin(m.dir) * fwd, (R === 3 && !b.rig ? 0.25 + Math.sin(t * 2) * 0.12 : 0) - weak * 0.12 + jump * Math.max(0, (e - 0.2) / 0.8), m.z + Math.cos(m.dir) * fwd); b.root.rotation.set(weak * 0.12 + pitch, m.dir + yaw, weak ? Math.sin(t * 9) * 0.03 : 0, 'YXZ'); b.root.scale.set(1 / Math.sqrt(press), press, 1 / Math.sqrt(press));
     b.mat.flash.value = Math.max(w.phase ? 0.06 + Math.sin(t * 8) * 0.05 : 0, Math.min(0.12, m.flash * 1.5)); const step = Math.sin(m.walk * 2.2), breathe = Math.sin(t * 2.4);
-    if (p.head) p.head.rotation.set(weak * 0.35 - wind * 0.3 + breathe * 0.03 + headX, 0, 0); if (p.halo) { p.halo.rotation.z = t * (w.phase ? 1.6 : 0.6) + e * 5; p.halo.scale.setScalar(1 + e * 0.25); }
-    if (p.armL) { p.armL.rotation.x = armX - wind * 0.5 + step * 0.2; p.armR.rotation.x = armX - wind * 0.5 - step * 0.2; } if (R === 3) { p.armL.position.y = 1.3 + breathe * 0.12 + wind * 1.6 - hit * 0.7; p.armR.position.y = 1.3 - breathe * 0.12 + wind * 1.6 - hit * 0.7; }
+    if (p.head) p.head.rotation.set(weak * 0.35 - wind * 0.3 + breathe * 0.03 + headX - (b.rig ? [0.24, 0, 0.16, 0.2][R] : 0), 0, 0); if (p.halo) { p.halo.rotation.z = t * (w.phase ? 1.6 : 0.6) + e * 5; p.halo.scale.setScalar(1 + e * 0.25); }
+    if (p.armL) { p.armL.rotation.x = armX - wind * 0.5 + step * 0.2; p.armR.rotation.x = armX - wind * 0.5 - step * 0.2; } if (R === 3 && !b.rig) { p.armL.position.y = 1.3 + breathe * 0.12 + wind * 1.6 - hit * 0.7; p.armR.position.y = 1.3 - breathe * 0.12 + wind * 1.6 - hit * 0.7; }
+    if (b.rig) { // 3D 모델: 네 발은 엇갈려 걷고, 탑의 주인은 두 팔을 머리 위로 든다
+      if (p.legL) { p.legL.rotation.x = -step * 0.35; p.legR.rotation.x = step * 0.35; } if (R === 3) for (const [a, k] of [[p.armL, -1], [p.armR, 1]] as const) { a.rotation.x = armX * 2 - wind * 0.4 + step * 0.3 * k; a.rotation.z = k * (e * 0.35 + breathe * 0.03); }
+      if (R === 1) for (const [a, k] of [[p.armL, -1], [p.armR, 1]] as const) { a.position.y = -0.11 + breathe * 0.012 * k; a.rotation.x *= 0.6; } if (p.gems) { p.gems.rotation.y = t * (w.phase ? 1.8 : 0.8) + e * 4; p.gems.position.y = 2.5 + breathe * 0.12; }
+    }
     if (p.wingL) { const f = Math.sin(t * (wind ? 14 : 4)) * 0.3; p.wingL.rotation.z = -f - wind * 0.3; p.wingR.rotation.z = f + wind * 0.3; } if (p.tail) p.tail.rotation.y = Math.sin(t * 2) * 0.35;
     if (R === 1) { const s = 1 + Math.sin(t * 3 + m.walk * 3) * 0.05 - wind * 0.22; b.root.scale.x /= Math.sqrt(s); b.root.scale.y *= s; b.root.scale.z /= Math.sqrt(s); }
   }
   /** 보스가 쓰러진다: 떨다가 넘어지고, 빛과 함께 사라진다 */
   private dropBoss(w: World, dt: number): void {
     const b = this.bossM; if (!b || this.bossDie < 0 || !b.root.visible) return; const t = (this.bossDie += dt), R = w.run!.region, tip = Math.pow(Math.min(1, Math.max(0, (t - 0.45) / 0.55)), 2), out = Math.max(0, (t - 1.25) / 0.35), r = b.root;
-    r.rotation.z = tip * (R === 2 ? 1.2 : R === 1 ? 0 : 0.5) + (t < 0.5 ? Math.sin(t * 60) * 0.05 : 0); r.rotation.x = R === 0 || R === 3 ? tip * 0.5 : 0; r.position.y = R === 3 ? 0.25 * (1 - tip) - tip * 0.4 : -tip * 0.15;
+    r.rotation.z = tip * (R === 2 ? 1.2 : R === 1 ? 0 : 0.5) + (t < 0.5 ? Math.sin(t * 60) * 0.05 : 0); r.rotation.x = R === 0 || R === 3 ? tip * 0.5 : 0; r.position.y = R === 3 && !b.rig ? 0.25 * (1 - tip) - tip * 0.4 : -tip * 0.15;
     const s = Math.max(0.001, 1 - out); r.scale.set(s * (R === 1 ? 1 + tip * 0.6 : 1), s * (R === 1 ? 1 - tip * 0.72 : 1), s * (R === 1 ? 1 + tip * 0.6 : 1)); b.mat.flash.value = t < 0.5 ? 0.25 : out * 0.7; if (b.parts.head) b.parts.head.rotation.x = 0.3 + tip * 0.5;
     if (Math.random() < dt * 16) { const a = Math.random() * 6.28; this.fx.boom(w.foe, r.position.x + Math.sin(a) * 1.6, r.position.z + Math.cos(a) * 1.6, 1.1); }
     if (out >= 1) { r.visible = false; this.fx.boom(w.foe, r.position.x, r.position.z, 4.5); this.fx.column(r.position.x, r.position.z, 2.4, 10, TONE[w.foe][1], 0.9); }

@@ -1,6 +1,6 @@
 /** 거점의 창들: 가방 · 대장간 · 상점 · 보관함 · 스킬 · 의뢰 · 층 선택 · 설정 */
-import { BOUNTIES, DIFFS, ELEMS, GEM_MAX, GRADES, K, KNIGHTS, REGIONS, SETS, WEAR, type Elem } from '../../../../supabase/functions/_shared/edungeon/data.ts';
-import { abyssOpen, bountyReward, buyGold, enhanceCost, enhancePct, floorsOpen, gemOutGold, knightOpen, levelCap, meltDust, nextDayAt, regionOpen, resetGold, sellGold, skillNow, skillPoints, statsOf, type Item } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { BOUNTIES, DIFFS, GEM_MAX, GRADES, K, KNIGHTS, REGIONS, SETS, WEAR, type Elem } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { abyssOpen, bountyReward, buyGold, enhanceCost, enhancePct, floorsOpen, gemOutGold, knightOpen, knightOrder, levelCap, meltDust, nextDayAt, regionOpen, resetGold, sellGold, skillNow, skillPoints, statsOf, type Item } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { sfx } from '../sfx';
 import { saveSet, set } from '../settings';
 import { G, act, ask, banner, draw, el, gain, gemPic, gemText, gemTitle, icon, itemCell, itemInfo, knightName, mmss, num, on, pic, pop, sheet, skillImg, toast, unpop } from './core';
@@ -85,7 +85,7 @@ export function stash(): void {
 // ── 스킬 · 기사 ──
 export function skills(): void {
   const st = G.st, k = KNIGHTS[st.knight], pt = skillPoints(st, st.knight), me = st.sk[st.knight];
-  const p = sheet('skills', '스킬', `<div class="kn" style="margin-bottom:10px">${ELEMS.map((e, i) => `<button type="button" data-k="${e}" class="${e === st.knight ? 'on' : ''}" ${knightOpen(st, e) ? '' : 'disabled'}>${pic('hero-' + e)}${knightName(e)}${knightOpen(st, e) ? '' : `<br/><small class="dim">${i}지역 보스</small>`}</button>`).join('')}</div>
+  const p = sheet('skills', '스킬', `<div class="kn" style="margin-bottom:10px">${knightOrder(st).map((e, i) => `<button type="button" data-k="${e}" class="${e === st.knight ? 'on' : ''}" ${knightOpen(st, e) ? '' : 'disabled'}>${pic('hero-' + e)}${knightName(e)}${knightOpen(st, e) ? '' : `<br/><small class="dim">${i}지역 보스</small>`}</button>`).join('')}</div>
     <p class="c">남은 포인트 <span class="pw">${pt}</span></p>
     ${k.skills.map((s, i) => { const n = skillNow(st, i); return `<div class="card"><div class="sk4"><img alt="" src="${skillImg(s.id)}" /><div class="grow"><h4>${s.n} <span class="goldc">${me.r[i]}</span><span class="dim t">/${K.maxRank}</span></h4><div class="t dim">${s.d}</div><div class="t">피해 ${Math.round(n.m * 100)}%${(n.hits ?? 1) > 1 ? ` × ${n.hits}` : ''}${i ? ` · ${(n.cd * (1 - statsOf(st).cdr / 100)).toFixed(1)}초 · 마력 ${n.mp}` : ''}</div></div><div class="plus"><button class="btn gold sm" type="button" data-s="${i}" ${pt > 0 && me.r[i] < K.maxRank ? '' : 'disabled'} aria-label="${s.n} 올리기">＋</button>${pt >= 5 && me.r[i] + 5 <= K.maxRank ? `<button class="btn sm" type="button" data-s5="${i}" aria-label="${s.n} 5 올리기">＋5</button>` : ''}</div></div>
       <div class="brs">${s.br.map((b, j) => `<button type="button" data-b="${i}.${j}" class="${me.b[i] === j ? 'on' : ''}" ${me.r[i] >= K.branchRank && me.b[i] < 0 ? '' : 'disabled'}>${b.n}<small>${b.d}</small></button>`).join('')}</div>${me.r[i] < K.branchRank ? `<div class="t c dim" style="margin-top:4px">${K.branchRank}등급에 하나를 골라요</div>` : me.b[i] < 0 ? '<div class="t c goldc" style="margin-top:4px">갈래를 하나 고르세요</div>' : ''}</div>`; }).join('')}`,

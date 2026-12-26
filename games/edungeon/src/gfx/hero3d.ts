@@ -40,7 +40,7 @@ export function loadHero(e: Elem, done: () => void): HeroModel | null {
 }
 
 /** 등불 빛이 주황 · 초록이라 하늘색 머리가 회색으로 보인다: 밝기만 받고 빛의 색은 조금만 받는다 */
-const KEEP = 'float kL = dot(outgoingLight, vec3(0.3, 0.59, 0.11)) / max(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), 0.03); outgoingLight = mix(outgoingLight, diffuseColor.rgb * kL, 0.75);\n';
+export const KEEP = 'float kL = dot(outgoingLight, vec3(0.3, 0.59, 0.11)) / max(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), 0.03); outgoingLight = mix(outgoingLight, diffuseColor.rgb * kL, 0.75);\n';
 const SCALE = 1.3;
 /** 카메라가 위에서 45도로 보므로 고개를 들어 얼굴이 보이게 한다 */
 const CHIN = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -0.42);

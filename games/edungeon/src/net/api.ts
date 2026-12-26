@@ -54,6 +54,7 @@ function localApi(): Api {
   if (n('lv')) { st.lv = Math.min(K.maxLv, n('lv')); st.xp = 0; }
   if (params.has('clear')) { let c = n('clear'); for (let d = 0; d < DIFFS.length; d++) for (let r = 0; r < REGIONS.length; r++) { st.cleared[d][r] = Math.max(0, Math.min(K.floors, c)); c -= K.floors; } }
   if (n('depth')) st.abyss = { best: n('depth'), ms: 150_000 };
+  if (params.has('clear') || params.has('knight')) st.first ??= 'fire';
   if (ELEMS.includes(params.get('knight') as Elem)) st.knight = params.get('knight') as Elem;
   if (params.has('gear')) st.bag = SLOTS.map((s) => { const it = rollItem(st, rng, st.lv, { force: Math.max(0, Math.min(4, n('gear'))) }); it.s = s.id; return it; });
   if (params.get('gems') === '1') for (const e of ELEMS) st.gems[e + 1] = 6;

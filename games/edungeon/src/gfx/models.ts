@@ -75,10 +75,12 @@ export const MOB_BITS: Record<Exclude<Role, 'boss'>, () => Bit[]>[] = [
 export const mobGeo = (region: number, role: Exclude<Role, 'boss'>): T.BufferGeometry => build(MOB_BITS[region][role]());
 
 // ── 보스 ── 움직이는 조각은 이름으로 (head · armL · armR · tail · wingL · wingR · body)
-export interface BossModel { root: T.Group; parts: Record<string, T.Object3D>; mat: ReturnType<typeof skin>; h: number }
+export interface BossModel { root: T.Group; parts: Record<string, T.Object3D>; mat: { flash: { value: number } }; h: number; /** 3D 모델이면 참 (boss3d.ts) */ rig?: boolean }
 function part(root: T.Object3D, parts: Record<string, T.Object3D>, name: string, bits: Bit[], mat: T.Material, at: [number, number, number]): void {
   const g = new T.Group(); g.position.set(...at); const m = mesh(bits, mat); m.castShadow = true; g.add(m); root.add(g); parts[name] = g;
 }
+/** 스핑크스 등 뒤의 태양 고리 */
+export const sunHalo = (): Bit[] => [{ g: G.ring(0.06), c: '#ffb62e', s: [3, 3, 2], e: 1 }, ...Array.from({ length: 10 }, (_, i) => ({ g: G.drop(), c: '#ff8a2a', p: [Math.sin(i * 0.628) * 1.85, Math.cos(i * 0.628) * 1.85, 0], r: [0, 0, -i * 0.628], s: [0.3, 0.6, 0.12], e: 1 }) as Bit)];
 export function boss(region: number): BossModel {
   const root = new T.Group(), parts: Record<string, T.Object3D> = {}, mat = skin(), P = (n: string, at: [number, number, number], b: Bit[]) => part(root, parts, n, b, mat, at);
   if (region === 0) { // 태양 스핑크스: 엎드린 사자 몸 · 금빛 두건 · 등 뒤의 태양 고리
@@ -90,7 +92,7 @@ export function boss(region: number): BossModel {
       blob('#d99a5a', [0, 0.45, 0.14], [0.98, 1.06, 0.92]), { g: box, c: '#ffcf4a', p: [0, 0.98, 0], s: [1.2, 0.34, 1], e: 0.25 }, ...[-1, 1].flatMap((k) => [{ g: box, c: '#ffcf4a', p: [0.6 * k, 0.3, -0.05], r: [0, 0, 0.14 * k], s: [0.34, 1.35, 0.7], e: 0.2 }, { g: box, c: '#2b5fa8', p: [0.6 * k, 0.1, 0], r: [0, 0, 0.14 * k], s: [0.36, 0.22, 0.74] }] as Bit[]),
       ...eyes(0.55, 0.53, 0.2, '#ffef7a', 0.17), { g: box, c: '#6b3a1c', p: [0, 0.18, 0.54], s: [0.34, 0.07, 0.06] }, { g: G.cone(5), c: '#ffcf4a', p: [0, -0.12, 0.42], r: [Math.PI, 0, 0], s: [0.22, 0.4, 0.2], e: 0.3 }, { g: G.cone(4), c: '#ff6a2a', p: [0, 1.32, 0.42], s: [0.22, 0.5, 0.22], e: 1 },
     ]);
-    P('halo', [0, 3.1, -0.1], [{ g: G.ring(0.06), c: '#ffb62e', s: [3, 3, 2], e: 1 }, ...Array.from({ length: 10 }, (_, i) => ({ g: G.drop(), c: '#ff8a2a', p: [Math.sin(i * 0.628) * 1.85, Math.cos(i * 0.628) * 1.85, 0], r: [0, 0, -i * 0.628], s: [0.3, 0.6, 0.12], e: 1 }) as Bit)]);
+    P('halo', [0, 3.1, -0.1], sunHalo());
     for (const k of [-1, 1]) P(k < 0 ? 'armL' : 'armR', [0.72 * k, 0.9, 0.9], [blob('#c98a35', [0, -0.5, 0.4], [0.66, 0.76, 1.9]), blob('#dd9f45', [0, -0.66, 1.25], [0.7, 0.5, 0.7]), { g: box, c: '#ffcf4a', p: [0, -0.55, 1], s: [0.62, 0.72, 0.24], e: 0.3 }, ...[-0.18, 0, 0.18].map((x) => ({ g: box, c: '#fff3d0', p: [x, -0.8, 1.46], s: [0.1, 0.14, 0.18] }) as Bit)]);
     P('tail', [0, 1, -1.9], [{ g: G.rod(5), c: '#c0813a', p: [0, 0.5, -0.3], r: [-0.5, 0, 0], s: [0.2, 1.5, 0.2] }, { g: G.drop(), c: '#ff6a2a', p: [0, 1.35, -0.72], s: [0.55, 0.9, 0.55], e: 1 }, { g: G.drop(), c: '#ffd45e', p: [0, 1.26, -0.66], s: [0.3, 0.5, 0.34], e: 1 }]);
   } else if (region === 1) { // 킹 슬라임

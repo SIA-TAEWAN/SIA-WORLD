@@ -1,5 +1,5 @@
 /** 흐름: 시작 화면 → 거점 → 층 선택 → 전투 → 결과. 판을 돌리고, 손가락 · 키보드 입력을 전투에 넘긴다 */
-import { BOUNTIES, GRADES, K, KNIGHTS, REGIONS, type Elem } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { BOUNTIES, ELEMS, GRADES, K, KNIGHTS, REGIONS, type Elem } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import type { Floor } from '../../../../supabase/functions/_shared/edungeon/floor.ts';
 import { levelCap, skillPoints, statsOf, xpNeed, type Item, type Reward } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import type { NpcId } from '../gfx/models';
@@ -13,7 +13,7 @@ import { DT, World, type Ev, type Input } from '../sim/world.ts';
 import { $, G, act, ask, draw, gain, gemPic, icon, itemCell, mmss, num, on, pic, sheet, sheetOpen, shut, skillImg, toast, unpop } from './core';
 import { bag, best, bounties, detail, gate, settings, shop, skills, smith, stash } from './panels';
 
-let view: View, w: World, scene: 'title' | 'town' | 'fight' | 'result' = 'title', paused = false, saving = false, near: NpcId | null = null, last = 0, acc = 0, hudKey = '', callT = 0;
+let view: View, w: World, scene: 'title' | 'pick' | 'town' | 'fight' | 'result' = 'title', paused = false, saving = false, near: NpcId | null = null, last = 0, acc = 0, hudKey = '', callT = 0;
 const inp: Input = { mx: 0, mz: 0, attack: false, skill: 0, potion: false, aim: null }, keys = new Set<string>();
 const auto = opt('auto') === '1', speed = Math.max(1, Math.min(12, Number(opt('speed')) || 1)); let bot: Bot | null = null;
 
@@ -34,17 +34,29 @@ const TALK: Record<NpcId, string> = { gate: '던전 입장', smith: '강화하�
 
 export function startApp(): void {
   view = new View($('#game'), $('#hud')); addEventListener('resize', () => view.resize()); bindInput();
-  G.redraw = () => { if (scene === 'town' || scene === 'title') { if (w.elem !== G.st.knight) { const at = w.hero; town(at.x, at.z, scene); } drawTop(); } };
+  G.redraw = () => { if (scene === 'pick') return; if (scene === 'town' || scene === 'title') { if (w.elem !== G.st.knight) { const at = w.hero; town(at.x, at.z, scene); } drawTop(); } };
   town(undefined, undefined, 'title');
-  $('#startBtn').addEventListener('click', () => { sfx('enter'); $('#title').classList.add('hidden'); town(); void resend(); });
+  $('#startBtn').addEventListener('click', () => { sfx('enter'); $('#title').classList.add('hidden'); if (G.st.first) town(); else pickKnight(G.st.knight); void resend(); });
   $('#goBtn').addEventListener('click', () => gate(go)); $('#talk').addEventListener('click', () => { if (near) OPEN[near](); });
   requestAnimationFrame(loop);
   document.addEventListener('visibilitychange', () => { if (document.hidden && scene === 'fight' && !w.done) pause(); });
   const g = opt('go'); if (g) void (auto ? best().then(shut) : Promise.resolve()).then(() => { $('#title').classList.add('hidden'); town(); if (g === 'abyss') go('abyss', G.st.abyss.best + 1); else { const [a, b, c] = g.split('.').map(Number); go('story', (a || 1) - 1, b || 1, c || 0); } });
   Object.assign(window, { __ed: { get w() { return w; }, view, get scene() { return scene; }, G, inp } });
 }
+/** 처음 한 번: 기사 고르기. 고르면 한 번 휘둘러 보인다 */
+function pickKnight(e: Elem): void {
+  const k = KNIGHTS[e], best = Math.max(...ELEMS.map((x) => KNIGHTS[x].atk)), bar = (n: string, v: number) => `<span>${n}</span><i><b style="width:${Math.round(v * 100)}%"></b></i>`;
+  if (scene !== 'pick' || w.elem !== e) { w = new World({ st: { ...G.st, knight: e }, run: null, town: townFloor() }); w.hero.dir = 0; if (scene !== 'pick') view.load(w, 4, 4, SPOTS); else view.hero(w); w.hero.queued = true; }
+  scene = 'pick'; document.body.className = 'pick'; view.close = true; view.labels = false; near = null; clearInput(); $('#top').innerHTML = ''; $('#shade').className = ''; $('#town').classList.add('hidden');
+  const p = $('#pick'); p.classList.remove('hidden');
+  p.innerHTML = `<h2>함께할 기사를 고르세요</h2><div class="pcard"><div class="kn">${ELEMS.map((x) => `<button type="button" data-k="${x}" aria-pressed="${x === e}" class="${x === e ? 'on' : ''}">${pic('hero-' + x)}${KNIGHTS[x].name}</button>`).join('')}</div>
+    <div class="pinfo"><div><b class="goldc">${k.role}</b><div class="pbar">${bar('공격', k.atk / best)}${bar('체력', k.hp / Math.max(...ELEMS.map((x) => KNIGHTS[x].hp)))}${bar('속도', k.aspd / Math.max(...ELEMS.map((x) => KNIGHTS[x].aspd)))}</div></div><div class="psk">${k.skills.slice(1).map((s) => `<span><img alt="" src="${skillImg(s.id)}" />${s.n}</span>`).join('')}</div></div>
+    <button class="btn gold big" type="button" data-go>${k.name}로 시작</button><p class="t dim">다른 기사는 지역 보스를 깨면 열려요</p></div>`;
+  on(p, '[data-k]', (b) => { sfx('tap'); pickKnight(b.dataset.k as Elem); });
+  on(p, '[data-go]', () => void act('knight', e).then((r) => { if (r) { sfx('enter'); town(); } }));
+}
 function town(x?: number, z?: number, to: 'town' | 'title' = 'town'): void {
-  scene = to; paused = false; document.body.className = to; $('#fight').classList.add('hidden'); $('#bossbar').classList.add('hidden'); $('#tip').classList.add('hidden'); $('#town').classList.toggle('hidden', to !== 'town'); $('#title').classList.toggle('hidden', to !== 'title'); $('#shade').className = '';
+  scene = to; paused = false; document.body.className = to; view.close = false; $('#pick').classList.add('hidden'); $('#fight').classList.add('hidden'); $('#bossbar').classList.add('hidden'); $('#tip').classList.add('hidden'); $('#town').classList.toggle('hidden', to !== 'town'); $('#title').classList.toggle('hidden', to !== 'title'); $('#shade').className = '';
   w = new World({ st: G.st, run: null, town: townFloor() }); if (x !== undefined) { w.hero.x = x; w.hero.z = z!; } w.hero.dir = 0; w.hero.hp = w.stats.hp;
   view.load(w, 4, 4, SPOTS); view.labels = to === 'town'; near = null; hudKey = ''; clearInput(); drawTop(); bgm('main');
 }
@@ -145,9 +157,9 @@ function loop(now: number): void {
   requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now; if (document.hidden) return;
   const stop = paused || (scene === 'town' && !!sheetOpen()) || scene === 'title' || scene === 'result';
   if (!stop) {
-    if (!bot) readKeys(); acc += dt * (scene === 'fight' ? speed : 1); let n = 0;
+    if (scene === 'pick') clearInput(); else if (!bot) readKeys(); acc += dt * (scene === 'fight' ? speed : 1); let n = 0;
     while (acc >= DT && n++ < 6 * speed) { acc -= DT; bot?.think(w, inp); w.step(inp); } if (n >= 6 * speed) acc = 0;
-    if (scene === 'fight') { for (const e of w.events) onEv(e); drawFight(); tutor(); if (w.done && w.endT > (w.done === 'won' ? 1.9 : 1.6) && !saving) { paused = true; void finish(); } } else { for (const e of w.events) if (e.t === 'step' || e.t === 'swing') view.on(e, w); talk(); }
+    if (scene === 'fight') { for (const e of w.events) onEv(e); drawFight(); tutor(); if (w.done && w.endT > (w.done === 'won' ? 1.9 : 1.6) && !saving) { paused = true; void finish(); } } else { for (const e of w.events) if (e.t === 'step' || e.t === 'swing') view.on(e, w); if (scene === 'town') talk(); }
     w.events.length = 0;
   }
   if (sheetOpen() && scene !== 'title' && !saving) return; // 전체 창이 덮고 있으면 그리지 않는다
@@ -168,7 +180,7 @@ function readKeys(): void {
 function bindInput(): void {
   const t = $('#touch'), st = $('#stick'), nub = $('i', st);
   t.addEventListener('pointerdown', (e) => {
-    if (paused) return; e.preventDefault(); mpos = { x: e.clientX, y: e.clientY };
+    if (paused || scene === 'pick') return; e.preventDefault(); mpos = { x: e.clientX, y: e.clientY };
     if (scene === 'fight') { const g = view.ground(e.clientX, e.clientY), l = w.loot.filter((x) => !x.want && x.kind === 'item' && Math.hypot(x.x - g.x, x.z - g.z) < 1.3)[0]; if (l) { l.want = l.tap = true; sfx('tap'); return; } }
     if (scene === 'town') { const g = view.ground(e.clientX, e.clientY + 20), s = SPOTS.find((q) => Math.hypot(q.x - g.x, q.z - g.z) < 1.5); if (s) { tapSpot = { id: s.id, x: e.clientX, y: e.clientY, p: e.pointerId }; } }
     if (e.pointerType === 'mouse' && scene === 'fight') { if (e.button === 0) mouse = true; return; }

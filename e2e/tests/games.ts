@@ -75,7 +75,7 @@ export const GAMES: SmokeGame[] = [
   { dir: 'hduel', name: '엘리멘탈 듀얼', start: ['#startBtn', '#summonBtn', '#summonBtn', '#readyBtn'] },
   { dir: 'hsummon', name: '엘리멘탈 소환사', start: ['#pick_k_fire', '.pop [data-close]', '[data-st="0"]', '#go', '#skip'] },
   // 거점 → 층 선택 → 1층에서 싸운다 (Three.js — CI 는 GPU 없이 그려 느리다: 게임이 알아채고 작게 그린다)
-  { dir: 'edungeon', name: '엘리멘탈 던전', start: ['#startBtn', '#goBtn', '[data-f="1"]'] },
+  { dir: 'edungeon', name: '엘리멘탈 던전', start: ['#startBtn', '#pick [data-go]', '#goBtn', '[data-f="1"]'] },
   // AI 대전 (보통) 시작 → 첫 말 놓기 화면
   { dir: 'wall', name: '벽바둑', start: ['#ai', '#start', '#coachGo', 'svg.board'] },
 ];

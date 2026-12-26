@@ -23,6 +23,7 @@ This file holds what is specific to this game. The repository-wide rules are in 
 | `src/sim/bot.ts` · `gait.ts` | Bot for tests, balance and `&auto=1` · foot placement without sliding |
 | `src/gfx/view.ts` | Full-resolution antialiased canvas (pixel ratio ≤ 2, ≤ 1,800 px tall), HUD canvas, quality levels |
 | `src/gfx/stone.ts` | Floor, brick and wall-top textures drawn in code |
+| `src/gfx/boss3d.ts` | Generated boss models: bones are planted by vertex position at load, poses are shared with the code-made fallback in `models.ts` (`drawBoss` in `view.ts`) |
 | `src/gfx/{knight,models,stage,fx,kit}.ts` | Models built in code, floors, effects, toon material |
 | `src/ui/app.ts` | Title → town → floor choice → fight → result, input, game loop |
 | `src/ui/panels.ts` · `core.ts` | Windows (bag, smith, shop, stash, skills, bounties, gate, settings) · shared pieces |
