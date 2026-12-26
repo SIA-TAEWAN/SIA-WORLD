@@ -5,7 +5,7 @@
 const TIER_NAMES = ['쉬움', '보통', '어려움'];
 
 const fmt = (/** @type {number} */ n) => Math.round(n).toLocaleString('ko-KR');
-const esc = (/** @type {string} */ s) => s.replace(/[&<>"]/g, (c) => /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const esc = (/** @type {string} */ s) => s.replace(/[&<>"']/g, (c) => /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /**
  * @typedef {{ id: string, tier: 0 | 1 | 2, stat: string, need: number, have: number, done: boolean }} MissionRow

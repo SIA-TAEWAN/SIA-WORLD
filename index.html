@@ -389,7 +389,7 @@
         // 아이폰·아이패드(아이패드OS 는 맥처럼 보이지만 터치가 된다)면 사파리, 그 밖(안드로이드 등)은 기본 브라우저
         var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         var browser = ios ? '사파리' : '브라우저';
-        var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+        var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
         l.innerHTML =
           '<div class="stuck"><b>불러오지 못했어요</b>' +
           '<small>인터넷 연결을 확인하고 다시 시도해 주세요' + (kakao ? '. 계속 안 되면 ' + browser + '에서 열어 주세요' : '') + '</small>' +
@@ -897,7 +897,7 @@
       $('#pw-save').disabled = true;
       try {
         await changePassword($('#pw-old').value, $('#pw-new').value, $('#pw-new2').value);
-        setPwMsg('newpw2', '비밀번호를 바꿨어요', true);
+        setPwMsg('newpw2', '비밀번호를 바꿨어요. 다른 기기는 다시 로그인해야 해요', true);
         setTimeout(() => { pwBusy = false; closePw(); }, 900);
       } catch (err) {
         pwBusy = false;
