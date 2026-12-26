@@ -151,6 +151,18 @@ await pvpWar('k2', 200);
 await age(u);
 ok((await grant(u, 'war', 'pvp:k1')) === false, '대전 1:1: 모이자마자 끝난 판은 코인 없음');
 ok((await grant(u, 'war', 'pvp:k2')) === true, '대전 1:1: 200초 판은 1코인');
+// 이긴 쪽만 결과를 보내 13시간 뒤에 적은 판: 첫 결과가 온 때(claim_at)까지로 잰다 (20261226123930_war_late_coin.sql)
+const lateWar = async (key: string, secs: number) => {
+  await pvpWar(key, 13 * 3600);
+  await db.query('update public.war_pvp_matches set claim_at = joined_at + make_interval(secs => $2) where room_key = $1', [key, secs]);
+};
+await lateWar('k3', 1);
+await lateWar('k4', 200);
+await age(u);
+ok((await grant(u, 'war', 'pvp:k3')) === false, '대전 1:1: 1초 만에 끝난 판은 늦게 적어도 코인 없음');
+ok((await grant(u, 'war', 'pvp:k4')) === true, '대전 1:1: 200초 판은 늦게 적어도 1코인');
+await age(u);
+ok((await grant(u, 'war', 'pvp:gone')) === false, '대전 1:1: 판 줄이 지워져 얼마나 뒀는지 모르면 코인 없음');
 
 // 밀린 코인: 짧은 판이 앞에 있어도 뒤의 판을 준다
 const w = await signUp();
