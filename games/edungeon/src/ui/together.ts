@@ -61,7 +61,7 @@ export const together = {
   begin(w: World): void {
     coop = null; chips = ''; $('#party').innerHTML = ''; const run = w.run; if (!run || run.mode !== 'story') { this.leave(); return; } const f = floor0(run);
     if (!party) { if (set.room === 'solo') return; party = make(); void party.create(f); }
-    const p = party; p.open = set.room === 'all'; coop = new Coop({ w, me, key: keyOf(f), info: { ...seat(), arm: statsOf(G.st).arm, load: G.st.load[G.st.knight] }, order: p.ord, wire: p, now: () => performance.now() });
+    const p = party; p.open = set.room === 'all'; coop = new Coop({ w, me, key: keyOf(f), info: { ...seat(), arm: statsOf(G.st).arm, load: G.st.load[G.st.knight], pet: G.st.pet, petc: G.st.petc }, order: p.ord, wire: p, now: () => performance.now() });
     coop.onNews = (k, e) => { if (k === 'host' || !e?.info) return; const n = blocks?.isBlocked(e.id, e.info.name) ? '기사' : e.info.name;
       // 다음 층으로 함께 옮길 때는 알리지 않는다: 처음 만났을 때와 방을 떠났을 때만
       if (k === 'in' ? known.has(e.id) : p.mates.has(e.id)) return; if (k === 'in') known.add(e.id); else known.delete(e.id);

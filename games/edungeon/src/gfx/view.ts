@@ -6,13 +6,13 @@
 import * as T from 'three';
 import { GRADES, SHRINES, TRAITS, type Role } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { SET_C } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
-import type { Ev, Loot, Mob, Pet, Tell, Thing, World } from '../sim/world.ts';
+import type { Ev, Loot, Mob, Pal, Pet, Tell, Thing, World } from '../sim/world.ts';
 import { calm, set } from '../settings';
 import { Fx, TONE } from './fx';
 import { G, Herd, build, glow, skin, softTex, type Bit } from './kit';
 import { Knight } from './knight';
 import { Hero3D, loadHero } from './hero3d';
-import { loadBoss } from './boss3d';
+import { loadBoss, loadPal } from './boss3d';
 import { loadMob } from './mob3d';
 import { boss, chest, mobGeo, npc, pet, shrine, townDecor, type BossModel, type NpcId } from './models';
 import { TOWN, buildStage, type Stage } from './stage';
@@ -33,7 +33,7 @@ export class View {
   private stage: Stage | null = null; private knight: Knight | Hero3D | null = null; private herds: Partial<Record<Role, Herd>> = {}; private blobs: T.InstancedMesh; private auras: T.InstancedMesh; private bossM: BossModel | null = null; readonly fx = new Fx();
   private tells = new Map<Tell, { a: T.Mesh; b: T.Mesh }>(); private loots = new Map<Loot, T.Group>(); private shotM: T.InstancedMesh; private zoneM: T.InstancedMesh; private npcs: T.Group[] = []; private rings: T.Mesh; private shieldM: T.Mesh; private heroW: World | null = null;
   /** 떨어지는 운석 · 검은 구멍의 가운데 */ private rocks: T.InstancedMesh; private hole: T.Mesh;
-  /** 상자 · 성소 · 함께 싸우는 것 */ private things = new Map<Thing, T.Group>(); private pets = new Map<Pet, T.Group>(); /** 솟는 바위 · 굴러가는 덩어리 · 회오리 */ private spikes: T.InstancedMesh; private balls: T.InstancedMesh; private lances: T.InstancedMesh; private funnel: T.Group;
+  /** 상자 · 성소 · 함께 싸우는 것 */ private things = new Map<Thing, T.Group>(); private pets = new Map<Pet, T.Group>(); /** 데리고 다니는 펫 (나와 동료) */ private pals3 = new Map<Pal, { m: BossModel; t: number }>(); /** 솟는 바위 · 굴러가는 덩어리 · 회오리 */ private spikes: T.InstancedMesh; private balls: T.InstancedMesh; private lances: T.InstancedMesh; private funnel: T.Group;
   /** 같이 하는 사람들 (ui/app.ts 가 매 순간 넣는다). w 는 그 사람의 껍데기 판 (net/coop.ts ghost) */ mates: { id: string; name: string; w: World; dead: boolean; away: boolean; hp: number; /** 일으키는 정도 */ help: number }[] = []; private pals = new Map<string, { m: Knight | Hero3D; ring: T.Mesh; w: World }>();
   private hud: CanvasRenderingContext2D; private nums: Num[] = []; private map: HTMLCanvasElement | null = null; private seen: Uint8Array = new Uint8Array(0);
   private corpses: { m: Mob; t: number; x: number; z: number; spin: number }[] = []; private bossDie = -1; private world: World | null = null; private calmT = 0;
@@ -79,6 +79,7 @@ export class View {
     if (this.bossM) { this.scene.remove(this.bossM.root); drop(this.bossM.root); this.bossM = null; }
     for (const n of this.npcs) { this.scene.remove(n); drop(n); } this.npcs = []; for (const [, g] of this.loots) this.scene.remove(g); this.loots.clear(); for (const [, m] of this.tells) this.scene.remove(m.a, m.b); this.tells.clear(); this.nums = [];
     for (const m of [this.things, this.pets]) { for (const g of m.values()) { this.scene.remove(g); drop(g); } m.clear(); }
+    for (const q of this.pals3.values()) { this.scene.remove(q.m.root); drop(q.m.root); } this.pals3.clear();
     this.stage = buildStage(w.floor, region, seed, spots.map((s) => ({ x: s.x, z: s.z, r: 2.6 }))); this.scene.add(this.stage.group);
     const th = this.stage.theme; this.scene.background = new T.Color(th.bg); this.sky.color.set(th.sky); this.sky.groundColor.set(th.ground); this.sun.color.set(th.sun); this.torch.color.set(th.lamp);
     this.mates = []; this.drawMates(0);
@@ -138,6 +139,7 @@ export class View {
       case 'skill': this.skill(e, w); break;
       case 'cut': fx.slash(w.elem, e.x, e.z, e.dir, 2, Math.random() < 0.5 ? 1 : 2, false); fx.spark(e.x, 0.8, e.z, 5, c, { v: 4, up: 2.5, s: 0.16, life: 0.25 }); break;
       case 'pet': fx.spark(e.x, 1.2, e.z, 4, c, { v: 2, up: 2, s: 0.16, life: 0.3 }); break;
+      case 'pal': { const [p0, p1, p2] = TONE[e.elem]; if (e.far) for (let i = 1; i < 6; i++) fx.spark(e.x + ((e.tx - e.x) * i) / 6, 0.8, e.z + ((e.tz - e.z) * i) / 6, 2, i % 2 ? p1 : p2, { v: 0.7, up: 0.8, g: 0, s: 0.2, life: 0.28 }); fx.ringAt(e.tx, e.tz, 0.9, p1, 0.2); fx.spark(e.tx, 0.7, e.tz, 6, p0, { v: 3, up: 2.5, s: 0.17, life: 0.3 }); break; }
       case 'chest': { const col = e.v ? '#ffd34a' : '#ffb45e'; fx.column(e.x, e.z, 1.3, 7, col, 0.9); fx.ringAt(e.x, e.z, 2.4, '#fff0b0', 0.5); fx.spark(e.x, 0.8, e.z, 30, col, { v: 3.4, up: 7, s: 0.2, life: 0.9 }); e.items.forEach((g, i) => { if (g >= 2) fx.column(e.x + (i - 0.5) * 1.2, e.z + 0.7, 0.8, 9, GRADES[g].c, 1.1); }); break; }
       case 'shrine': { const col = SHRINES.find((x) => x.id === e.id)!.c; fx.column(h.x, h.z, 1.8, 9, col, 0.9); fx.ringAt(e.x, e.z, 4, col, 0.6); fx.discAt(e.x, e.z, 3, col, 0.5, 0.6); fx.spark(h.x, 0.6, h.z, 26, col, { v: 3, up: 6, s: 0.2, life: 0.8 }); break; }
       case 'goblin': if (e.how === 'got') { fx.column(w.hero.x, w.hero.z, 1.4, 8, '#ffd34a', 0.9); fx.spark(h.x, 1, h.z, 24, '#ffd34a', { v: 4, up: 7, s: 0.2, life: 0.9 }); } break;
@@ -211,7 +213,7 @@ export class View {
     this.rings.position.set(h.x, 0.05, h.z); this.rings.visible = !h.dead; this.shieldM.visible = h.shield > 0; this.shieldM.position.set(h.x, 0.95, h.z); this.shieldM.rotation.y = this.t;
     if (h.dash) this.fx.spark(h.x, 0.6, h.z, 3, TONE[w.elem][1], { v: 1, up: 1.5, s: 0.24, life: 0.4, spread: 0.4 });
     if (h.rage > 0 || h.haste > 0) this.fx.spark(h.x, 0.2, h.z, 1, h.rage > 0 ? '#ff6a4a' : '#c8ffe6', { v: 0.6, up: 2.4, g: 0, s: 0.12 });
-    this.drawMobs(w, w.stop > 0 ? 0 : dt); this.dropBoss(w, dt); this.drawTells(w); this.drawLoot(w, dt); this.drawShots(w); this.drawThings(w, dt);
+    this.drawMobs(w, w.stop > 0 ? 0 : dt); this.dropBoss(w, dt); this.drawTells(w); this.drawLoot(w, dt); this.drawShots(w); this.drawThings(w, dt); this.drawPals(w, dt);
     for (const n of this.npcs) { const id = n.getObjectByName('idle'), hm = n.getObjectByName('hammer'); if (id) { const q = Math.sin(this.t * 2.4 + n.position.x); id.scale.set(1 - q * 0.012, 1 + q * 0.025, 1 - q * 0.012); id.rotation.y = Math.sin(this.t * 0.7 + n.position.x) * 0.12; }
       if (hm) { const q = (this.t * 0.85) % 1, was = hm.userData.q as number ?? 0; hm.rotation.x = q < 0.55 ? -0.5 * Math.sin((q / 0.55) * 1.571) : q < 0.68 ? -0.5 + ((q - 0.55) / 0.13) * 1.75 : 1.25 * (1 - (q - 0.68) / 0.32); if (q >= 0.67 && was < 0.67) this.fx.spark(n.position.x + 0.1, 0.75, n.position.z + 1, 7, '#ffc04a', { v: 2.6, up: 3, s: 0.13, life: 0.35 }); hm.userData.q = q; if (Math.random() < 0.12) this.fx.spark(n.position.x - 0.65, 2.5, n.position.z - 1.5, 1, '#ff9a4a', { v: 0.4, up: 2, g: -0.3, s: 0.12, life: 1.1, spread: 0.15 }); }
       const f = n.getObjectByName('float'); if (f) { f.position.y = 1.7 + Math.sin(this.t * 2) * 0.1; f.rotation.y = this.t; } const p = n.getObjectByName('portal'); if (p) { p.rotation.z = -this.t * 0.8; if (Math.random() < 0.2) this.fx.spark(n.position.x, 1.5, n.position.z + 0.2, 1, '#ffb03a', { v: 1.2, up: 1.8, g: -0.5, s: 0.13, life: 1, spread: 0.7 }); } }
@@ -242,10 +244,22 @@ export class View {
       if (Math.random() < 0.3 * this.fx.rate) this.fx.spark(p.x, 0.5 + fly, p.z, 1, TONE[p.elem][1], { v: 0.6, up: 1.8, g: 0, s: 0.14, life: 0.5, spread: 0.4 });
     }
   }
+  private drawPals(w: World, dt: number): void {
+    const all: [Pal, World][] = []; if (w.pal && !this.close) all.push([w.pal, w]); for (const q of this.mates) if (q.w.pal && !q.away) all.push([q.w.pal, q.w]);
+    for (const [p, q] of this.pals3) if (!all.some(([x]) => x === p)) { this.scene.remove(q.m.root); drop(q.m.root); this.pals3.delete(p); }
+    for (const [p, o] of all) {
+      let q = this.pals3.get(p); if (!q) { const m = loadPal(p.i, p.rare, () => undefined); if (!m) continue; q = { m, t: 0 }; this.pals3.set(p, q); this.scene.add(m.root); }
+      q.t += dt; const r = q.m.root, t = this.t + p.i, k = r.userData.k ??= r.scale.x, a = q.m.parts, hit = Math.sin(Math.min(1, p.hit / 0.35) * Math.PI), step = Math.sin(p.walk * 5), hop = Math.abs(step) * 0.14, breathe = Math.sin(t * 2.6), fly = p.i === 2 ? 0.45 + breathe * 0.09 : p.i >= 3 ? 0.2 + breathe * 0.07 : hop, sq = p.i === 1 ? 1 + Math.sin(t * 3 + p.walk * 5) * 0.07 : 1, s = k * Math.min(1, q.t / 0.25);
+      r.position.set(p.x + Math.sin(p.dir) * hit * 0.45, fly, p.z + Math.cos(p.dir) * hit * 0.45); r.rotation.set(hit * 0.35 + (o.hero.dead ? 0.25 : 0), p.dir, p.i < 2 ? step * 0.05 : 0, 'YXZ'); r.scale.set(s / Math.sqrt(sq), s * sq, s / Math.sqrt(sq));
+      if (a.head) a.head.rotation.x = breathe * 0.05 - hit * 0.3 + (o.hero.dead ? 0.4 : 0); if (a.legL) { a.legL.rotation.x = -step * 0.5; a.legR.rotation.x = step * 0.5; } if (a.armL) { a.armL.rotation.x = step * 0.45 - hit * 1.1; a.armR.rotation.x = -step * 0.45 - hit * 1.1; }
+      if (a.wingL) { const f = Math.sin(t * 9) * 0.4; a.wingL.rotation.z = -f; a.wingR.rotation.z = f; } if (a.tail) a.tail.rotation.y = Math.sin(t * 4) * 0.45; if (a.halo) a.halo.rotation.z = t * 0.8; if (a.gems) a.gems.rotation.y = t * 1.2;
+      if (p.rare && Math.random() < 0.12 * this.fx.rate) this.fx.spark(p.x, 0.5, p.z, 1, '#fff2b0', { v: 0.5, up: 1.5, g: 0, s: 0.13, life: 0.8, spread: 0.5 });
+    }
+  }
   private drawMobs(w: World, dt: number): void {
     for (const h of Object.values(this.herds)) h.begin();
     let n = 0, an = 0; const blob = (x: number, z: number, r: number) => { if (n < 330) this.blobs.setMatrixAt(n++, M.compose(P.set(x, 0.025, z), Q.identity(), S.set(r, 1, r * 0.85))); };
-    if (this.level >= 1) blob(w.hero.x, w.hero.z, 0.5);
+    if (this.level >= 1) blob(w.hero.x, w.hero.z, 0.5); for (const p of this.pals3.keys()) blob(p.x, p.z, 0.42);
     for (const m of w.mobs) {
       if (m.dead || Math.abs(m.x - this.cx) > this.cam.right + 3 || Math.abs(m.z - this.cz) > 18) continue;
       if (m.role === 'boss') { this.drawBoss(m, w); if (this.level >= 1) blob(m.x, m.z, 2); continue; }

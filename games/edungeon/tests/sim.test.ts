@@ -26,6 +26,15 @@ it('누른 뒤 0.1초 안에 공격 판정이 난다', () => {
 it('이동 입력은 0.1초 안에 최고 속도의 90%에 닿는다', () => { const { w } = world(), inp = idle(); inp.mz = -1; for (let i = 0; i < 6; i++) w.step(inp); expect(Math.hypot(w.hero.vx, w.hero.vz)).toBeGreaterThan(w.stats.speed * 0.9); });
 it('기사는 벽을 지나가지 못한다', () => { const { w, rng } = world(), inp = idle(); w.mobs = []; for (let i = 0; i < 6000; i++) { if (i % 40 === 0) { const a = rng.next(); inp.mx = Math.sin(a); inp.mz = Math.cos(a); } if (i % 200 === 0) { inp.skill = 1; w.hero.cds.fill(0); w.hero.mp = 100; } w.step(inp); expect(w.open(w.hero.x, w.hero.z)).toBe(true); } });
 it('물약은 셋까지, 체력 40%', () => { const { w } = world(), inp = idle(); w.mobs = []; let used = 0; for (let i = 0; i < 5; i++) { w.hero.hp = w.stats.hp * 0.2; inp.potion = true; w.step(inp); if (w.hero.hp > w.stats.hp * 0.55) used++; for (let k = 0; k < 70; k++) w.step(idle()); } expect(used).toBe(K.potions); });
+it('펫은 곁을 따라오고, 자는 적은 깨우지 않고, 싸움이 붙은 적만 친다', () => {
+  for (const i of [0, 1, 2, 3, 4]) {
+    const { w } = world(1, 5, (x) => { x.pets.s[i] = 5; x.pet = i; }), p = w.pal!, m = w.mobs[0], inp = idle(); w.mobs = [m]; w.stats.crit = 100; m.hp = m.max = 1e6; m.x = w.hero.x; m.z = w.hero.z - 1.5; m.atk = 0;
+    m.st = 'idle'; m.speed = 0; (w as unknown as { wake(): void }).wake = () => undefined; let hits = 0; for (let k = 0; k < 120; k++) { m.st = 'idle'; w.step(inp); } expect(m.hp).toBe(1e6);
+    w.events = []; for (let k = 0; k < 600; k++) { m.st = 'stun'; m.t = 9; m.x = w.hero.x; m.z = w.hero.z - 1.5; w.step(inp); } hits = w.events.filter((e) => e.t === 'pal').length; expect(hits).toBeGreaterThanOrEqual(4); expect(hits).toBeLessThanOrEqual(7);
+    expect((1e6 - m.hp) / hits / w.stats.atk).toBeLessThan(0.55 * 1.6); expect(w.events.some((e) => e.t === 'hit' && e.crit)).toBe(false);
+    w.mobs = []; w.hero.x = w.floor.start.x; w.hero.z = w.floor.start.z; for (let k = 0; k < 240; k++) w.step(inp); expect(Math.hypot(p.x - w.hero.x, p.z - w.hero.z)).toBeLessThan(2.4); expect(w.open(p.x, p.z)).toBe(true);
+  }
+});
 it('방패형은 정면에서 맞으면 피해가 절반', () => {
   const hit = (dir: number) => { const { w } = world(4, 5, (x) => { x.cleared[0][0] = 3; }), m = w.mobs.find((x) => x.role === 'shield')!; w.mobs = [m]; w.stats.crit = 0; m.st = 'rest'; m.t = 9; m.hp = m.max = 1e6; m.x = w.hero.x; m.z = w.hero.z - 1.4; m.dir = dir; const inp = idle(); inp.attack = true; let s = 0; for (let i = 0; i < 6; i++) { w.step(inp); inp.attack = false; } for (const e of w.events) if (e.t === 'hit') s += e.dmg; return s; };
   const front = hit(0), back = hit(Math.PI); expect(front).toBeGreaterThan(0); expect(front / back).toBeGreaterThan(0.38); expect(front / back).toBeLessThan(0.62);

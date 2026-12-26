@@ -3,6 +3,7 @@ import { BOUNTIES, CHESTS, DIFFS, ELEMS, GOBLIN, GRADES, K, KNIGHTS, REGIONS, SH
 import type { Floor } from '../../../../supabase/functions/_shared/edungeon/floor.ts';
 import { KINDS, armOf } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
 import { floorsOpen, sexOf, nextNode, statPoints, statsOf, xpNeed, type EdState, type Item, type Reward } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { PETS } from '../../../../supabase/functions/_shared/edungeon/pets.ts';
 import { STAT_PER_LV } from '../../../../supabase/functions/_shared/edungeon/tree.ts';
 import type { NpcId } from '../gfx/models';
 import { TOWN } from '../gfx/stage';
@@ -12,13 +13,13 @@ import { opt } from '../net/local';
 import { saveSet, set } from '../settings';
 import { bgm, sfx } from '../sfx';
 import { Bot } from '../sim/bot.ts';
-import { DT, World, type Ev, type Input } from '../sim/world.ts';
-import { $, G, act, ask, buzz, draw, el, esc, face, gain, gemPic, icon, itemCell, mmss, num, on, sheet, sheetOpen, shut, skillImg, toast, unpop } from './core';
+import { DT, World, type Ev, type Input, newPal } from '../sim/world.ts';
+import { $, G, act, ask, buzz, draw, el, esc, face, gain, gemPic, icon, itemCell, mmss, num, on, pic, sheet, sheetOpen, shut, skillImg, toast, unpop } from './core';
 import { gearArt } from './gearart';
 import { areaName, fightTip, hideTip, rankOf, sayOf, tickTip, townTip } from './guide';
 import { BOSS_SAY, chat, forget, fresh, hush, talking } from './talk';
 import { invited, together } from './together';
-import { bag, best, bounties, deedReady, detail, gate, settings, shop, skills, smith, stash } from './panels';
+import { bag, best, bounties, deedReady, detail, gate, hatched, settings, shop, skills, smith, stash } from './panels';
 
 let view: View, w: World, scene: 'title' | 'pick' | 'town' | 'fight' | 'result' = 'title', paused = false, saving = false, near: NpcId | null = null, last = 0, acc = 0, hudKey = '', callT = 0;
 const inp: Input = { mx: 0, mz: 0, attack: false, skill: 0, potion: false, aim: null }, keys = new Set<string>();
@@ -46,6 +47,7 @@ function marks(): void { view.marks = new Set((['smith', 'shop', 'bounty'] as Np
 function goal(): string { const st = G.st; for (let d = 0; d < DIFFS.length; d++) for (let r = 0; r < REGIONS.length; r++) if (st.cleared[d][r] < K.floors) return `${d ? DIFFS[d].name + ' ' : ''}${REGIONS[r].name} ${st.cleared[d][r] + 1}층`; return `끝없는 심연 ${st.abyss.best + 1}층`; }
 export function startApp(): void {
   view = new View($('#game'), $('#hud')); addEventListener('resize', () => view.resize()); bindInput();
+  G.repet = () => { if (scene !== 'town') return; const h = w.hero, st = G.st; w.pal = PETS[st.pet] ? newPal(st.pet, !!st.petc, h) : null; };
   G.redraw = () => { if (scene === 'pick') return; if (scene === 'town' || scene === 'title') { if (w.elem !== G.st.knight || w.sex !== sexOf(G.st) || w.stats.arm !== statsOf(G.st).arm) { const at = w.hero; town(at.x, at.z, scene); } drawTop(); } };
   town(undefined, undefined, 'title');
   $('#startBtn').addEventListener('click', () => { sfx('enter'); $('#title').classList.add('hidden'); void resend().then(() => { if (some()) roster(); else pickKnight(G.st.knight); }); }); G.roster = roster;
@@ -171,13 +173,13 @@ function result(r: Reward, won: boolean, left: boolean, ms: number, kills: numbe
       <div class="nums"><div><b>${mmss(ms)}</b><span class="dim">시간</span></div><div><b>${num(kills)}</b><span class="dim">처치</span></div><div><b>+${num(r.gold)}</b><span class="dim">골드</span></div></div>
       <div class="card"><div class="opt"><span>${r.lvTo > r.lvFrom ? `<span class="goldc">레벨 ${r.lvFrom} → ${r.lvTo}</span>` : `레벨 ${G.st.lv}`}</span><span class="dim">경험치 +${num(r.xp)}</span></div><div class="bar xp"><i style="transform:scaleX(${st.lv >= K.maxLv ? 1 : st.xp / xpNeed(st.lv)})"></i></div>${r.lvTo > r.lvFrom ? `<div class="t c good" style="margin-top:8px">능력치 +${(r.lvTo - r.lvFrom) * STAT_PER_LV} · 스킬 +${r.lvTo - r.lvFrom}${rankOf(r.lvTo) !== rankOf(r.lvFrom) ? `<br/><b class="goldc">새 칭호: ${rankOf(r.lvTo)}</b>` : ''}</div>` : ''}</div>
       ${pals.length ? `<div class="card pals">${pals.map((x) => `<span>${face(x.elem, x.sex)}<b>${esc(x.name)}</b></span>`).join('')}</div>` : ''}${r.unlocked.length ? `<div class="card c">${r.unlocked.map((x) => `<div class="goldc">${x} 열림!</div>`).join('')}</div>` : ''}
-      ${r.chests ? `<div class="card opt" style="align-items:center;padding:8px 14px"><span><span class="ric">${draw('chest')}</span> 연 보물상자</span><b class="goldc">${r.chests}</b></div>` : ''}<div class="card"><div class="opt"><span>얻은 장비 ${r.items.length}</span>${r.melted ? `<span class="dim">가방이 차서 ${r.melted}개 분해</span>` : ''}<span class="${st.bag.length >= K.bag ? 'bad' : 'dim'}">가방 ${G.st.bag.length}/${K.bag}</span></div>${items.length ? `<div class="grid ${once ? 'fall' : ''}">${items.map((x) => itemCell(x, { id: `data-i="${x.id}"`, up: true })).join('')}</div>` : `<div class="c dim">${r.items.length ? '모두 정리했어요' : '없음'}</div>`}${r.gems.length ? `<div class="gems" role="img" aria-label="보석 ${r.gems.length}개">${r.gems.slice(0, 8).map((k) => gemPic(String(k))).join('')}</div>` : ''}</div>
+      ${r.pet?.bits ? `<div class="card opt" style="align-items:center;padding:8px 14px"><span><span class="ric">${pic('egg-' + r.pet.i)}</span> ${PETS[r.pet.i].n} 조각</span><b class="goldc">+${r.pet.bits}</b></div>` : ''}${r.chests ? `<div class="card opt" style="align-items:center;padding:8px 14px"><span><span class="ric">${draw('chest')}</span> 연 보물상자</span><b class="goldc">${r.chests}</b></div>` : ''}<div class="card"><div class="opt"><span>얻은 장비 ${r.items.length}</span>${r.melted ? `<span class="dim">가방이 차서 ${r.melted}개 분해</span>` : ''}<span class="${st.bag.length >= K.bag ? 'bad' : 'dim'}">가방 ${G.st.bag.length}/${K.bag}</span></div>${items.length ? `<div class="grid ${once ? 'fall' : ''}">${items.map((x) => itemCell(x, { id: `data-i="${x.id}"`, up: true })).join('')}</div>` : `<div class="c dim">${r.items.length ? '모두 정리했어요' : '없음'}</div>`}${r.gems.length ? `<div class="gems" role="img" aria-label="보석 ${r.gems.length}개">${r.gems.slice(0, 8).map((k) => gemPic(String(k))).join('')}</div>` : ''}</div>
       ${G.paid ? `<p class="c goldc">해피코인 +${G.paid}</p>` : ''}</div>`,
     `<button class="btn" type="button" data-t>거점으로</button>${items.some((x) => gain(x).d > 0) ? '<button class="btn" type="button" data-b>좋은 장비 끼우기</button>' : ''}<button class="btn gold" type="button" data-n>${on2 && next ? '다음 층' : onward ? '다음 지역' : won ? (r.first ? '심연 입구' : '한 번 더') : '다시 도전'}</button>`);
     on(p, '[data-t]', () => { shut(); town(); }); on(p, '[data-i]', (e) => detail(Number(e.dataset.i), show)); on(p, '[data-b]', () => void best().then(show));
     on(p, '[data-n]', () => { if (onward) void go('story', run.region + 1, 1, run.diff, true); else if (won && !next && r.first) { shut(); town(); gate(go, visit); } else if (run.mode === 'abyss') void go('abyss', won ? next : run.floor); else void go('story', run.region, on2 && next ? next : run.floor, run.diff, true); }); once = false;
   };
-  show(); if (r.lvTo > r.lvFrom) window.setTimeout(() => sfx('levelup'), 700); const top = Math.max(-1, ...r.items.map((x: Item) => x.g)); if (top >= 3) window.setTimeout(() => sfx(top === 4 ? 'gacha_legend' : 'gacha_hero'), 1100);
+  show(); if (r.pet?.star) window.setTimeout(() => { if (scene === 'result') hatched(r.pet!, show); }, 900); if (r.lvTo > r.lvFrom) window.setTimeout(() => sfx('levelup'), 700); const top = Math.max(-1, ...r.items.map((x: Item) => x.g)); if (top >= 3) window.setTimeout(() => sfx(top === 4 ? 'gacha_legend' : 'gacha_hero'), 1100);
 }
 
 // ── 연출 ──
