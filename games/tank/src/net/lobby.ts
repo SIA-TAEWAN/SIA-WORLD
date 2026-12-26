@@ -94,6 +94,21 @@ export class LobbySession {
    * 그릴 때 가리는 것은 visibleChat 이 한다 (받은 말은 들고 있어야 풀었을 때 다시 보인다).
    */
   muted: Muted = () => false;
+  /** 대기실 목록에서 읽은 방 (rooms = 이것 + 따라가는 방) */
+  private listed: Room[] = [];
+  /**
+   * 따라가는 방 (빠른 대전 방): 대기실 목록(listRooms)에 없는 방 하나를 id 로 같이 읽어 rooms 에 넣는다 —
+   * room(id) · myRoom() 이 보통 방과 똑같이 동작한다. 목록 화면에는 나오지 않는다 (visibleRooms)
+   */
+  private followId: string | null = null;
+  private followed: Room | null = null;
+  /**
+   * 따라가는 방을 읽은 횟수 (시작한 순서) · 지금 가진 줄이 몇 번째 것인가. 먼저 시작했는데 늦게 온 답은 버린다 (take):
+   * 만나던 방을 그만 따라갔다가 판이 열려 다시 따라갈 때, 앞서 읽던 '대기 중'이 이제야 와서 새 줄을 덮으면
+   * 시작하지 않은 방으로 알고 하던 판에서 나가 버린다 (ui/online.ts enterRoom)
+   */
+  private reads = 0;
+  private have = 0;
   private onShow: (() => void) | null = null;
 
   constructor(
@@ -191,7 +206,8 @@ export class LobbySession {
     }
     const rooms = await first;
     if (rooms) {
-      this.rooms = rooms;
+      this.listed = rooms;
+      this.merge();
       this.emit();
       // 오래 비어 있는 방 정리는 화면을 붙잡지 않고 뒤에서 (지워지면 watchRooms 가 목록을 다시 읽게 한다)
       this.sweep();
@@ -212,6 +228,16 @@ export class LobbySession {
     void this.backend.sweepRooms(this.code).catch(() => undefined);
   }
 
+  /**
+   * 신호가 끊긴 방을 서버가 치우게 하고 (오래됐는지는 서버 시각으로 정한다) 목록을 다시 읽는다.
+   * 그래도 남아 있는 '게임 중'인 방은 아직 누가 하고 있는 판이다
+   */
+  async tidy() {
+    this.lastSweep = Date.now();
+    await this.backend.sweepRooms(this.code).catch(() => undefined);
+    await this.refetch();
+  }
+
   /** 화면을 다시 그리게 알린다 (랭킹이 늦게 도착했을 때 등) */
   repaint() {
     this.emit();
@@ -220,17 +246,72 @@ export class LobbySession {
   async refetch() {
     this.sweep();
     try {
-      this.rooms = await this.backend.listRooms(this.code);
+      const id = this.followId;
+      const n = ++this.reads;
+      const [rooms, one] = await Promise.all([this.backend.listRooms(this.code), id ? this.backend.getRoom(id) : null]);
+      this.listed = rooms;
+      if (id) this.take(id, n, one);
+      this.merge();
       this.emit();
     } catch {
       /* 다음 갱신 때 다시 */
     }
   }
 
-  /** 그 방에 아직 들어가 있는 사람이 하나도 없는 방(모두 나갔거나 브라우저를 닫은 경우)은 숨긴다 */
+  private merge() {
+    const f = this.followed;
+    this.rooms = f ? [...this.listed.filter((r) => r.id !== f.id), f] : this.listed;
+  }
+
+  /** n 번째로 읽은 그 방의 줄을 넣는다 → 넣었나. 그 사이 다른 방을 따라가게 됐거나 더 새 줄이 있으면 버린다 */
+  private take(id: string, n: number, one: Room | null): boolean {
+    if (id !== this.followId || n < this.have) return false;
+    this.have = n;
+    this.followed = one;
+    return true;
+  }
+
+  /** 방 하나를 따라가기 시작한다 (room = 방금 서버에서 받은 그 방 줄, 있으면 바로 넣는다). 한 번에 하나만 따라간다 */
+  follow(id: string, room?: Room | null) {
+    if (this.followId !== id) this.followed = null;
+    this.followId = id;
+    if (room && room.id === id) this.followed = room;
+    // 앞서 시작한 읽기는 모두 이보다 옛것이다
+    this.have = ++this.reads;
+    this.merge();
+    this.emit();
+  }
+
+  /** 그 방을 그만 따라간다 (지금 따라가는 방이 그 방일 때만) */
+  unfollow(id: string) {
+    if (this.followId !== id) return;
+    this.followId = null;
+    this.followed = null;
+    this.merge();
+    this.emit();
+  }
+
+  /** 따라가는 방만 다시 읽는다 (목록은 그대로) — 방이 사라졌으면 rooms 에서도 빠진다 */
+  async refollow() {
+    const id = this.followId;
+    if (!id) return;
+    const n = ++this.reads;
+    try {
+      if (!this.take(id, n, await this.backend.getRoom(id))) return;
+      this.merge();
+      this.emit();
+    } catch {
+      /* 다음에 다시 */
+    }
+  }
+
+  /**
+   * 그 방에 아직 들어가 있는 사람이 하나도 없는 방(모두 나갔거나 브라우저를 닫은 경우)은 숨긴다.
+   * 빠른 대전 방(따라가는 방)도 목록에 나오지 않는다: 서버가 짝지은 두 사람만 앉는 방이다
+   */
   visibleRooms(): Room[] {
     const inRoom = new Map(this.members.map((m) => [m.key, m.meta.room]));
-    return this.rooms.filter((r) => r.players.some((p) => inRoom.get(p.id) === r.id && !(r.gone ?? []).includes(p.id)));
+    return this.rooms.filter((r) => !r.quick_code && r.id !== this.followId && r.players.some((p) => inRoom.get(p.id) === r.id && !(r.gone ?? []).includes(p.id)));
   }
 
   room(id: string): Room | undefined {

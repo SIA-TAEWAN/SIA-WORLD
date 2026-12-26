@@ -26,6 +26,24 @@ export const cuttable = (p: Page) => p.addInitScript(() => {
 export const cut = (p: Page, how: 'in' | 'both' | null) => p.evaluate((v) => { (window as unknown as { __cut?: string | null }).__cut = v; }, how);
 
 /**
+ * 이 글이 화면에 뜨는 바로 그때 통신을 통째로 끊는다: 방 채널('both')과, 테스트 모드의 서버인 IndexedDB 까지 (cut(p, null) 이면 둘 다 이어진다).
+ * cuttable 다음에 부르고, 그 탭을 다음에 열 때부터 듣는다
+ */
+export const cutWhen = (p: Page, text: string) => p.addInitScript((t) => {
+  const w = window as unknown as { __cut?: string | null };
+  const real = IDBDatabase.prototype.transaction;
+  IDBDatabase.prototype.transaction = function (this: IDBDatabase, ...a: Parameters<typeof real>) {
+    if (w.__cut === 'both') throw new DOMException('offline', 'NetworkError');
+    return real.apply(this, a);
+  };
+  new MutationObserver((_, o) => {
+    if (!document.body?.textContent?.includes(t)) return;
+    o.disconnect();
+    w.__cut = 'both';
+  }).observe(document, { childList: true, subtree: true });
+}, text);
+
+/**
  * 이 기기의 시계를 ms 만큼 앞서게 한다 (그 탭을 열기 전에 부른다). 두 탭은 같은 컴퓨터의 시계를 쓰지만 실제 두 기기의 시계는 서로 다르다:
  * 기기 시각으로 순서를 정하는 곳(방장 = 먼저 들어온 사람)의 문제가 한 컴퓨터에서는 드러나지 않는다
  */

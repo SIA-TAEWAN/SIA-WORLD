@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LobbySession, SEEN_MAX, cleanLobbyMembers, senderOf, visibleChat, type ChatMsg, type LobbyMeta, type Muted } from '../src/net/lobby';
-import type { Backend, Channel, Member, NetMsg } from '../src/net/backend';
+import type { Backend, Channel, Member, NetMsg, Room } from '../src/net/backend';
 
 describe('대기실 presence 값 정리 (cleanLobbyMembers)', () => {
   it('모양이 이상한 meta 를 맞추고, meta 없는 항목은 버리고, 들어온 순서로 정렬한다', () => {
@@ -176,5 +176,148 @@ describe('차단한 사람의 채팅 가리기 (visibleChat · LobbySession)', (
     expect(sess.seenName(`u${SEEN_MAX + 49}`)).toBe(`n${SEEN_MAX + 49}`);
     // 처음부터 계속 있던 나는 그대로
     expect(sess.seenName(A)).toBe('가');
+  });
+});
+
+describe('방 하나 따라가기 (빠른 대전 방 — 대기실 목록에 없는 방)', () => {
+  const A = '11111111-1111-4111-8111-111111111111';
+  const B = '22222222-2222-4222-8222-222222222222';
+  const room = (id: string, over: Partial<Room> = {}): Room => ({
+    id, lobby: 'main', name: id, map: 'random', status: 'waiting', seed: null, host_id: A, game_no: 0, created_at: '',
+    players: [{ id: A, name: '가', tank: 'tiger', team: 0, items: [] }], ...over,
+  });
+  function fake() {
+    const state = { listed: [] as Room[], one: new Map<string, Room | null>(), reads: [] as string[], hold: null as null | Promise<void> };
+    let pres: ((m: Member<LobbyMeta>[]) => void) | null = null;
+    const ch = {
+      onPresence: (cb: (m: Member<LobbyMeta>[]) => void) => void (pres = cb), onMessage: () => undefined,
+      join: async () => undefined, track: async () => undefined, send: () => undefined, leave: async () => undefined,
+    } as unknown as Channel<LobbyMeta>;
+    const backend = {
+      channel: () => ch,
+      listRooms: async () => state.listed,
+      getRoom: async (id: string) => {
+        state.reads.push(id);
+        const r = state.one.get(id) ?? null;
+        if (state.hold) await state.hold;
+        return r;
+      },
+      sweepRooms: async () => undefined,
+    } as unknown as Backend;
+    const sess = new LobbySession(backend, 'main', { id: A, name: '가' });
+    return { state, sess, presence: (l: Member<LobbyMeta>[]) => pres!(l) };
+  }
+
+  it('따라가는 방은 room(id) 로 보이고, 목록 화면(visibleRooms)에는 나오지 않는다', async () => {
+    const f = fake();
+    const listed = room('r1');
+    const q = room('q1', { lobby: '~quick', quick_code: 'qabcd1' });
+    f.state.listed = [listed];
+    f.presence([{ key: A, meta: { name: '가', at: 1, room: 'r1' } }]);
+    let drawn = 0;
+    f.sess.subscribe(() => drawn++);
+    f.sess.follow('q1', q);
+    expect(drawn).toBe(1);
+    expect(f.sess.room('q1')).toBe(q);
+    // 목록을 다시 읽어도 남는다 (서버가 그 방을 다시 준다)
+    const q2 = { ...q, players: [...q.players, { id: B, name: '나', tank: 'rabbit' as const, team: 1 as const, items: [] }] };
+    f.state.one.set('q1', q2);
+    await f.sess.refetch();
+    expect(f.sess.rooms.map((r) => r.id)).toEqual(['r1', 'q1']);
+    expect(f.sess.room('q1')?.players).toHaveLength(2);
+    expect(f.sess.visibleRooms().map((r) => r.id)).toEqual(['r1']);
+    // 빠른 대전 방 표시가 없는 방이라도 따라가는 방은 목록에 내지 않는다 · 목록에 섞여 온 빠른 대전 방도 내지 않는다
+    f.state.listed = [listed, room('q9', { quick_code: 'qzzzz9' })];
+    f.presence([{ key: A, meta: { name: '가', at: 1, room: 'r1' } }, { key: B, meta: { name: '나', at: 2, room: 'q9' } }]);
+    await f.sess.refetch();
+    expect(f.sess.visibleRooms().map((r) => r.id)).toEqual(['r1']);
+  });
+
+  it('따라가는 방이 사라지면 rooms 에서도 빠진다 · 그만 따라가기는 그 방일 때만', async () => {
+    const f = fake();
+    f.sess.follow('q1', room('q1', { quick_code: 'qabcd1' }));
+    // 다른 방 이름으로는 풀리지 않는다 (늦게 온 정리가 새 방을 놓치게 하지 않는다)
+    f.sess.unfollow('q0');
+    expect(f.sess.room('q1')).toBeDefined();
+    f.state.one.set('q1', null);
+    await f.sess.refollow();
+    expect(f.sess.room('q1')).toBeUndefined();
+    // 방이 다시 보이면 다시 들어온다 (아직 따라가는 중이다)
+    f.state.one.set('q1', room('q1', { status: 'playing', game_no: 1 }));
+    await f.sess.refollow();
+    expect(f.sess.room('q1')?.status).toBe('playing');
+    f.sess.unfollow('q1');
+    expect(f.sess.rooms).toEqual([]);
+    f.state.reads.length = 0;
+    await f.sess.refollow();
+    await f.sess.refetch();
+    expect(f.state.reads).toEqual([]);
+  });
+
+  it('읽는 사이 다른 방을 따라가게 됐으면 늦게 온 답은 버린다', async () => {
+    const f = fake();
+    f.sess.follow('q1', room('q1'));
+    f.state.one.set('q1', room('q1', { status: 'playing', game_no: 1 }));
+    let open!: () => void;
+    f.state.hold = new Promise<void>((r) => (open = r));
+    const slow = f.sess.refollow();
+    const slow2 = f.sess.refetch();
+    f.sess.follow('q2', room('q2'));
+    open();
+    await Promise.all([slow, slow2]);
+    expect(f.sess.rooms.map((r) => [r.id, r.status])).toEqual([['q2', 'waiting']]);
+  });
+
+  it('그만 따라갔다가 같은 방을 다시 따라가면, 그 전에 시작한 읽기의 답은 버린다 (시작된 판이 대기 중으로 되돌아가지 않게)', async () => {
+    for (const read of ['refollow', 'refetch'] as const) {
+      const f = fake();
+      f.sess.follow('q1', room('q1'));
+      f.state.one.set('q1', room('q1'));
+      let open!: () => void;
+      f.state.hold = new Promise<void>((r) => (open = r));
+      const slow = f.sess[read]();
+      f.sess.unfollow('q1');
+      f.sess.follow('q1', room('q1', { status: 'playing', game_no: 1 }));
+      open();
+      await slow;
+      expect(f.sess.room('q1')?.status, read).toBe('playing');
+      // 그 뒤에 시작한 읽기는 받는다
+      f.state.hold = null;
+      f.state.one.set('q1', null);
+      await f.sess[read]();
+      expect(f.sess.room('q1'), read).toBeUndefined();
+    }
+  });
+
+  it('그만 따라간 뒤에 늦게 온 답은 넣지 않는다 (목록에 빠른 대전 방이 나오지 않게)', async () => {
+    for (const read of ['refollow', 'refetch'] as const) {
+      const f = fake();
+      f.sess.follow('q1', room('q1'));
+      f.state.one.set('q1', room('q1'));
+      let open!: () => void;
+      f.state.hold = new Promise<void>((r) => (open = r));
+      const slow = f.sess[read]();
+      f.sess.unfollow('q1');
+      open();
+      await slow;
+      expect(f.sess.rooms, read).toEqual([]);
+    }
+  });
+
+  it('먼저 시작한 읽기의 답이 나중에 와도 새 줄을 덮지 않는다', async () => {
+    for (const read of ['refollow', 'refetch'] as const) {
+      const f = fake();
+      f.sess.follow('q1', room('q1'));
+      f.state.one.set('q1', room('q1'));
+      let open!: () => void;
+      f.state.hold = new Promise<void>((r) => (open = r));
+      const slow = f.sess[read]();
+      f.state.hold = null;
+      f.state.one.set('q1', room('q1', { status: 'playing', game_no: 1 }));
+      await f.sess.refollow();
+      open();
+      await slow;
+      expect(f.sess.room('q1')?.status, read).toBe('playing');
+    }
   });
 });

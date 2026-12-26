@@ -12,14 +12,14 @@ mountSeason({ zIndex: 20, density: 0.8, when: () => !document.body.classList.con
 
 // 가로본능: 시아탱크는 가로 화면 전용. 세로로 들면 '가로로 돌려주세요' 안내 (shared/orientation.js)
 void mountLandscape();
-// 안드로이드: '게임 시작 ▶' · '레디!'(#start)를 누르는 그 터치 안에서 전체 화면 + 가로 잠금.
+// 안드로이드: '게임 시작 ▶' · '레디!'(#start) · 빠른 대전의 '상대 찾기'(#qk-go — 판은 통신으로 시작된다)를 누르는 그 터치 안에서 전체 화면 + 가로 잠금.
 // HAPPY WORLD(로비)로 나가는 링크를 누르면 잠금 · 전체 화면을 풀어 로비가 다시 세로로 보이게 한다
 document.addEventListener(
   'click',
   (e) => {
     const t = e.target instanceof Element ? e.target : null;
     if (!t) return;
-    if (t.closest('.start-bar #start')) enterLandscape();
+    if (t.closest('.start-bar #start, #qk-go')) enterLandscape();
     const a = t.closest('a[href]');
     if (a && (a as HTMLAnchorElement).href === worldHome()) exitLandscape();
   },
