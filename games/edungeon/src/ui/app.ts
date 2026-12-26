@@ -1,7 +1,8 @@
 /** 흐름: 시작 화면 → 거점 → 층 선택 → 전투 → 결과. 판을 돌리고, 손가락 · 키보드 입력을 전투에 넘긴다 */
 import { BOUNTIES, ELEMS, GRADES, K, KNIGHTS, REGIONS, type Elem } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import type { Floor } from '../../../../supabase/functions/_shared/edungeon/floor.ts';
-import { levelCap, skillPoints, statsOf, xpNeed, type Item, type Reward } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { levelCap, nextNode, statPoints, statsOf, xpNeed, type Item, type Reward } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { STAT_PER_LV } from '../../../../supabase/functions/_shared/edungeon/tree.ts';
 import type { NpcId } from '../gfx/models';
 import { View, type TownSpot } from '../gfx/view';
 import { ApiError, friendly, pending, type Pending } from '../net/api';
@@ -68,7 +69,7 @@ function drawTop(): void {
     ? `<div><span class="face">${pic('hero-' + st.knight)}<b>${st.lv}</b></span><div class="bars"><div style="text-shadow:0 1px 3px #000">${KNIGHTS[st.knight].name} <span class="goldc">${num(statsOf(st).power)}</span></div><div class="bar xp" role="img" aria-label="경험치"><i style="transform:scaleX(${cap ? 1 : st.xp / xpNeed(st.lv)})"></i></div></div><span class="grow"></span><span class="chip">${icon('coin')}${num(st.gold)}</span><span class="chip">${draw('dust')}${num(st.dust)}</span></div>`
     : `<div><span class="face">${pic('hero-' + st.knight)}<b>${st.lv}</b></span><div class="bars"><div class="bar" id="hpBar"><i></i><span></span></div><div class="bar mp" id="mpBar"><i></i></div></div><span class="grow"></span><span class="chip" id="where"></span><button class="round" id="pauseBtn" type="button" aria-label="멈춤"><svg viewBox="0 0 24 24"><path d="M7 4v16M17 4v16" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg></button></div>`;
   if (scene === 'town') {
-    const dots: Record<string, boolean> = { bag: st.bag.some((x) => gain(x).d > 0), skills: skillPoints(st, st.knight) > 0, bounty: st.bounty.ids.some((_, i) => !st.bounty.got[i] && st.bounty.n[i] >= BOUNTIES[st.bounty.ids[i]].goal) };
+    const dots: Record<string, boolean> = { bag: statPoints(st) > 0 || st.bag.some((x) => gain(x).d > 0), skills: nextNode(st) >= 0, bounty: st.bounty.ids.some((_, i) => !st.bounty.got[i] && st.bounty.n[i] >= BOUNTIES[st.bounty.ids[i]].goal) };
     $('#nav').innerHTML = NAV.map(([k, ic, n]) => `<button type="button" data-n="${k}">${ic()}${n}${dots[k] ? '<i class="dot"></i>' : ''}</button>`).join(''); on($('#nav'), '[data-n]', (e) => NAV.find((x) => x[0] === e.dataset.n)![3]());
   } else $('#pauseBtn').addEventListener('click', pause);
 }
@@ -79,7 +80,7 @@ async function go(mode: 'story' | 'abyss', a: number, b = 1, c = 0): Promise<voi
   shut(); unpop(); const run = G.st.run; scene = 'fight'; paused = false; document.body.className = 'fight';
   w = new World({ st: G.st, run, autoPick: set.pick }); bot = auto ? new Bot(0.8) : null; view.load(w, run.region, run.seed); clearInput(); hudKey = '';
   $('#town').classList.add('hidden'); $('#title').classList.add('hidden'); $('#fight').classList.remove('hidden'); drawTop(); sfx('enter'); bgm('main');
-  KNIGHTS[G.st.knight].skills.forEach((s, i) => { if (!i) return; const e = $(`#bS${i}`); $<HTMLImageElement>('img', e).src = skillImg(s.id); e.setAttribute('aria-label', s.n); });
+  KNIGHTS[G.st.knight].skills.forEach((s, i) => { if (!i) return; const e = $(`#bS${i}`); $<HTMLImageElement>('img', e).src = skillImg(s.id); e.setAttribute('aria-label', s.n); e.classList.toggle('lock', !w.skills[i].open); });
   call(run.mode === 'abyss' ? `심연 ${run.floor}층` : `${run.floor}층`, run.mode === 'abyss' ? '4분 안에 정예를 쓰러뜨리세요' : run.floor === K.floors ? `${josa(REGIONS[run.region].boss)} 기다린다` : REGIONS[run.region].name);
   tut = set.tut < 3 && mode === 'story' && a === 0 ? 1 : 0; tutAt = 0;
 }
@@ -118,7 +119,7 @@ function result(r: Reward, won: boolean, left: boolean, ms: number, kills: numbe
     const p = sheet('result', '', `<div class="res"><div class="who ${won ? '' : 'lost'}">${pic('hero-' + st.knight)}</div><h2>${won ? (run.mode === 'abyss' ? `심연 ${run.floor}층 돌파` : `${run.floor}층 클리어`) : left ? '귀환' : '쓰러졌다'}</h2>
       ${r.record ? '<p class="c goldc">새 기록!</p>' : ''}${won && boss && r.first ? `<p class="t c dim">${REGIONS[run.region].outro}</p>` : ''}
       <div class="nums"><div><b>${mmss(ms)}</b><span class="dim">시간</span></div><div><b>${num(kills)}</b><span class="dim">처치</span></div><div><b>+${num(r.gold)}</b><span class="dim">골드</span></div></div>
-      <div class="card"><div class="opt"><span>${r.lvTo > r.lvFrom ? `<span class="goldc">레벨 ${r.lvFrom} → ${r.lvTo}</span>` : `레벨 ${G.st.lv}`}</span><span class="dim">경험치 +${num(r.xp)}</span></div><div class="bar xp"><i style="transform:scaleX(${st.lv >= levelCap(st) ? 1 : st.xp / xpNeed(st.lv)})"></i></div>${r.lvTo > r.lvFrom ? `<div class="t c good" style="margin-top:8px">스킬 포인트 +${r.lvTo - r.lvFrom}</div>` : ''}</div>
+      <div class="card"><div class="opt"><span>${r.lvTo > r.lvFrom ? `<span class="goldc">레벨 ${r.lvFrom} → ${r.lvTo}</span>` : `레벨 ${G.st.lv}`}</span><span class="dim">경험치 +${num(r.xp)}</span></div><div class="bar xp"><i style="transform:scaleX(${st.lv >= levelCap(st) ? 1 : st.xp / xpNeed(st.lv)})"></i></div>${r.lvTo > r.lvFrom ? `<div class="t c good" style="margin-top:8px">능력치 +${(r.lvTo - r.lvFrom) * STAT_PER_LV} · 스킬 +${r.lvTo - r.lvFrom}</div>` : ''}</div>
       ${r.unlocked.length ? `<div class="card c">${r.unlocked.map((x) => `<div class="goldc">${x} 열림!</div>`).join('')}</div>` : ''}
       <div class="card"><div class="opt"><span>얻은 장비 ${r.items.length}</span>${r.melted ? `<span class="dim">가방이 차서 ${r.melted}개 분해</span>` : ''}</div>${items.length ? `<div class="grid">${items.map((x) => itemCell(x, { id: `data-i="${x.id}"`, up: true })).join('')}</div>` : `<div class="c dim">${r.items.length ? '모두 정리했어요' : '없음'}</div>`}${r.gems.length ? `<div class="gems" role="img" aria-label="보석 ${r.gems.length}개">${r.gems.slice(0, 8).map((k) => gemPic(String(k))).join('')}</div>` : ''}</div>
       ${G.paid ? `<p class="c goldc">해피코인 +${G.paid}</p>` : ''}</div>`,
@@ -136,10 +137,10 @@ function onEv(e: Ev): void {
     case 'swing': sfx('swing', e.n === 3 ? 0.8 : 1); break; case 'hit': if (e.kind !== 'dot') sfx(e.crit ? 'crit' : 'hit'); break; case 'kill': sfx(e.mob.role === 'boss' || e.mob.trait ? 'hit_heavy' : 'monster_die'); break;
     case 'skill': sfx(e.i === 3 ? 'ult_cutin' : 'skill_' + el0); if (e.i === 3) { sfx('skill_' + el0, 0.8); } break;
     case 'hurt': { sfx('hurt'); const s = $('#shade'); s.classList.add('hurt'); window.setTimeout(() => s.classList.remove('hurt'), 110); if (e.dmg > w.stats.hp * 0.12) navigator.vibrate?.(30); break; }
-    case 'heal': sfx('heal'); break; case 'potion': sfx('heal'); break; case 'nomana': sfx('ui_deny'); break; case 'phase': call('분노!', '공격이 달라진다'); sfx('boss_charge'); break;
+    case 'heal': sfx('heal'); break; case 'potion': sfx('heal'); break; case 'nomana': sfx('ui_deny'); break; case 'locked': sfx('ui_deny'); toast('스킬 창에서 먼저 배우세요'); break; case 'revive': call('불사조!'); sfx('ult_cutin'); break; case 'phase': call('분노!', '공격이 달라진다'); sfx('boss_charge'); break;
     case 'boss': { const r = REGIONS[w.run!.region]; call(r.boss, r.name); sfx('boss_appear'); bgm('boss'); $('#bossbar').classList.remove('hidden'); $('#bossbar b').textContent = r.boss; break; }
-    case 'drop': if (e.loot.kind === 'item' && e.loot.g >= 2) { sfx(['', '', 'gacha_rare', 'gacha_hero', 'gacha_legend'][e.loot.g]); if (e.loot.g === 4) call('전설!', '빛기둥을 따라가세요'); } break;
-    case 'pick': sfx(e.loot.kind === 'gold' ? 'coin' : e.loot.kind === 'orb' ? 'heal' : 'get_ticket', e.loot.kind === 'item' ? 1 + e.loot.g * 0.05 : 1); if (e.loot.kind === 'item' && e.loot.g >= 2) toast(`${GRADES[e.loot.g].n} 장비를 주웠어요`); break;
+    case 'drop': if (e.loot.kind === 'item' && e.loot.g >= 2) { sfx(['', '', 'gacha_rare', 'gacha_hero', 'gacha_legend'][e.loot.g]); if (e.loot.g === 4) call('전설!', '빛기둥을 따라가세요'); else if (e.loot.set) call('세트!', '빛기둥을 따라가세요'); } break;
+    case 'pick': sfx(e.loot.kind === 'gold' ? 'coin' : e.loot.kind === 'orb' ? 'heal' : 'get_ticket', e.loot.kind === 'item' ? 1 + e.loot.g * 0.05 : 1); if (e.loot.kind === 'item' && e.loot.g >= 2) toast(`${e.loot.set ? '세트' : GRADES[e.loot.g].n} 장비를 주웠어요`); break;
     case 'end': if (e.won) call('클리어!'); else { const r = w.hero.dead; call(r ? '쓰러졌다' : '시간 끝'); } $('#bossbar').classList.add('hidden'); break;
   }
 }
@@ -149,7 +150,7 @@ function drawFight(): void {
   if (key === hudKey) return; hudKey = key; const f = hp / s.hp;
   $('#hpBar i').style.transform = `scaleX(${f})`; $('#hpBar').classList.toggle('sh', h.shield > 0); $('#hpBar span').textContent = `${num(hp)}${h.shield > 0 ? ` +${num(h.shield)}` : ''}`; $('#mpBar i').style.transform = `scaleX(${h.mp / K.maxMp})`; $('#shade').classList.toggle('low', f < 0.3 && !h.dead);
   $('#where').innerHTML = run.mode === 'abyss' ? `${run.floor}층 <span class="${w.time > K.abyssSec - 30 ? 'bad' : 'goldc'}">${left}</span>` : `${run.floor}층`;
-  for (let i = 1; i < 4; i++) { const b = $(`#bS${i}`), cd = h.cds[i], max = w.skills[i].cd * (1 - s.cdr / 100); $('i', b).style.setProperty('--cd', (cd / max) * 100 + '%'); $('b', b).textContent = cd > 0 ? (cd < 1 ? cd.toFixed(1) : String(Math.ceil(cd))) : ''; b.classList.toggle('nomp', h.mp < w.skills[i].mp); }
+  for (let i = 1; i < 4; i++) { const b = $(`#bS${i}`), cd = h.cds[i], max = w.cdOf(i); $('i', b).style.setProperty('--cd', (cd / max) * 100 + '%'); $('b', b).textContent = cd > 0 ? (cd < 1 ? cd.toFixed(1) : String(Math.ceil(cd))) : ''; b.classList.toggle('nomp', h.mp < w.skills[i].mp); }
   $('#bPot b').textContent = String(w.pots); $('#bPot').classList.toggle('off', !w.pots);
   if (w.boss && w.bossSeen) { $('#bossbar .bar i').style.transform = `scaleX(${Math.max(0, w.boss.hp / w.boss.max)})`; $('#bossbar').classList.toggle('weak', w.weak > 0); }
 }

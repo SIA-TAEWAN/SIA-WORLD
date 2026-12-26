@@ -11,7 +11,7 @@ export const BEATS: Record<Elem, Elem> = { fire: 'wind', water: 'fire', wind: 'e
 export const elemMul = (a: Elem, d: Elem): number => (BEATS[a] === d ? 1.2 : BEATS[d] === a ? 0.8 : 1);
 
 export const K = {
-  maxLv: 99, bag: 40, stash: 100, maxEnh: 10, maxRank: 25, branchRank: 5,
+  maxLv: 99, bag: 40, stash: 100, maxEnh: 10,
   potions: 3, potionHeal: 0.4, orbHeal: 0.15, manaPerHit: 3, maxMp: 100,
   dropMob: 8, dropElite: 60, pity: 200,
   floors: 10, abyssSec: 240, minRunMs: 8_000, coinMs: 60_000, coinKills: 10,
@@ -52,8 +52,10 @@ export const PACK: Record<Exclude<Role, 'boss'>, [number, number]> = { rush: [8,
 export const TRAITS = ['', '빠름', '단단함', '원소 폭발'] as const;
 export const ELITE = { hp: 7, atk: 1.5, xp: 8, scale: 1.5 } as const;
 /** 장비 칸이 차고 기술 등급이 오르는 만큼 몬스터도 따라 는다 (1레벨은 무기 · 갑옷뿐이라 약하게) */
-export const mobHpRamp = (lv: number): number => 1 + Math.min(2.2, 0.22 * (lv - 1)) + 0.03 * lv;
-export const mobAtkRamp = (lv: number): number => 1 + Math.min(1, 0.1 * (lv - 1)) + 0.01 * lv;
+export const mobHpRamp = (lv: number): number => (1 + Math.min(2.2, 0.22 * (lv - 1)) + 0.03 * lv) * late(lv, 0.014);
+export const mobAtkRamp = (lv: number): number => (1 + Math.min(1, 0.1 * (lv - 1)) + 0.01 * lv) * late(lv, 0.012) * Math.min(1, 0.52 + 0.12 * (lv - 1));
+/** 능력치 · 스킬 트리 · 세트가 쌓이는 만큼 (15레벨부터). 처음 네 층은 스킬이 하나뿐이라 약하게 때린다 */
+const late = (lv: number, k: number): number => 1 + k * Math.max(0, lv - 15);
 /** 몬스터 기본값 × curve(레벨) */
 export const BASE = { mobHp: 60, mobAtk: 3.3, gold: 3, xp: 10, heroAtk: 9, heroHp: 105 } as const;
 
@@ -63,20 +65,20 @@ export interface Region {
   id: string; name: string; elem: Elem; mobs: [string, string, string, string]; boss: string;
   /** 앞 절반 · 뒤 절반(체력 50% 아래)의 공격 순서 */
   moves: [BossMove[], BossMove[]];
-  intro: string; outro: string; set: string;
+  intro: string; outro: string;
 }
 export const REGIONS: Region[] = [
   { id: 'fire', name: '불타는 심연', elem: 'fire', mobs: ['화염 멧돼지', '화염 도마뱀', '용암 슬라임', '불꽃 임프'], boss: '태양 스핑크스',
-    moves: [['beam', 'slam', 'cone'], ['beam', 'rain', 'cone', 'beam', 'ring']], set: '타오르는 맹세',
+    moves: [['beam', 'slam', 'cone'], ['beam', 'rain', 'cone', 'beam', 'ring']],
     intro: '봉인이 갈라지고 땅 밑에서 불길이 치솟았다. 원소 기사는 심연의 첫 문을 연다.', outro: '스핑크스가 재로 흩어지자, 더 깊은 곳에서 물소리가 들려왔다.' },
   { id: 'water', name: '가라앉은 심연', elem: 'water', mobs: ['슬라임', '물방울 정령', '거품 소라게', '가시 복어'], boss: '킹 슬라임',
-    moves: [['slam', 'call', 'ring'], ['slam', 'slam', 'rain', 'call', 'ring']], set: '깊은 물의 숨결',
+    moves: [['slam', 'call', 'ring'], ['slam', 'slam', 'rain', 'call', 'ring']],
     intro: '불길이 꺼진 자리에 검은 물이 차올랐다. 가라앉은 성에 무언가 살아 있다.', outro: '왕관이 물 밑으로 가라앉고, 차가운 바람이 길을 열었다.' },
   { id: 'wind', name: '몰아치는 심연', elem: 'wind', mobs: ['눈 늑대', '바람 정령', '얼음 골렘', '뿔토끼'], boss: '서리 드래곤',
-    moves: [['cone', 'beam', 'slam'], ['cone', 'rain', 'beam', 'ring', 'cone']], set: '폭풍의 발걸음',
+    moves: [['cone', 'beam', 'slam'], ['cone', 'rain', 'beam', 'ring', 'cone']],
     intro: '눈보라가 그치지 않는 골짜기. 바람은 산 자의 이름을 부른다.', outro: '용의 숨이 멎자 눈이 그쳤다. 이제 땅의 가장 깊은 곳만 남았다.' },
   { id: 'earth', name: '무너진 심연', elem: 'earth', mobs: ['멧돼지', '모래 도마뱀', '수호 갑옷', '버섯 요정'], boss: '탑의 주인',
-    moves: [['slam', 'ring', 'beam'], ['ring', 'slam', 'rain', 'call', 'beam', 'ring']], set: '흔들리지 않는 땅',
+    moves: [['slam', 'ring', 'beam'], ['ring', 'slam', 'rain', 'call', 'beam', 'ring']],
     intro: '심연의 바닥에는 무너진 탑이 거꾸로 박혀 있었다. 그 주인은 아직 깨어 있다.', outro: '탑의 주인이 무릎을 꿇었다. 그러나 심연은 끝이 없다.' },
 ];
 
@@ -137,8 +139,8 @@ export const KNIGHTS: Record<Elem, Knight> = {
       { n: '갈라진 대지', d: '피해 +30%', m: 1.3 }, { n: '잦은 분노', d: '재사용 시간 −25%', cd: 0.75 }] },
   ] },
 };
-/** 기술 등급 하나마다 피해 +6% */
-export const rankMul = (rank: number): number => 1 + 0.06 * rank;
+/** 기술 등급: 1등급이 기본, 하나 오를 때마다 피해 +7% */
+export const rankMul = (rank: number): number => 1 + 0.07 * Math.max(0, rank - 1);
 
 // ── 장비 ──
 export const GRADES = [
@@ -159,35 +161,16 @@ export const SLOTS: { id: SlotId; n: string; atk: number; hp: number }[] = [
 export const WEAR: { key: string; slot: SlotId }[] = [
   ...SLOTS.filter((s) => s.id !== 'ring').map((s) => ({ key: s.id as string, slot: s.id })), { key: 'ring1', slot: 'ring' }, { key: 'ring2', slot: 'ring' },
 ];
-export type OptId = 'atk' | 'crit' | 'cdmg' | 'hp' | 'speed' | 'status' | 'cdr' | 'skill' | 'mana' | 'gold' | 'dr';
+export type OptId = 'atk' | 'crit' | 'cdmg' | 'hp' | 'speed' | 'status' | 'cdr' | 'skill' | 'mana' | 'gold' | 'dr' | 'aspd' | 'area';
 /** 옵션: 값 범위(%)는 [가장 낮음, 가장 높음] */
 export const OPTS: Record<OptId, { n: string; v: [number, number] }> = {
   atk: { n: '공격력', v: [4, 10] }, crit: { n: '치명타 확률', v: [2, 5] }, cdmg: { n: '치명타 피해', v: [6, 15] }, hp: { n: '최대 체력', v: [4, 10] },
   speed: { n: '이동 속도', v: [2, 4] }, status: { n: '상태 이상 시간', v: [8, 20] }, cdr: { n: '재사용 시간 감소', v: [2, 5] }, skill: { n: '스킬 피해', v: [5, 12] },
   mana: { n: '마력 회복', v: [6, 15] }, gold: { n: '골드 획득', v: [8, 20] }, dr: { n: '받는 피해 감소', v: [1, 3] },
+  aspd: { n: '공격 속도', v: [2, 5] }, area: { n: '스킬 범위', v: [3, 7] },
 };
 export const OPT_IDS = Object.keys(OPTS) as OptId[];
-/** 전설 고유 효과: 칸마다 하나 */
-export const UNIQUE: Record<SlotId, { n: string; d: string }> = {
-  weapon: { n: '꺼지지 않는 검', d: '첫 번째 스킬이 지나간 자리에 원소가 남아 적을 태운다' },
-  off: { n: '둥근 달의 방패', d: '세 번째 공격이 몸 둘레 전체를 벤다' },
-  helm: { n: '사냥꾼의 투구', d: '상태 이상에 걸린 적에게 주는 피해 +25%' },
-  armor: { n: '마지막 보루', d: '체력이 30% 아래면 받는 피해 −40%' },
-  gloves: { n: '연쇄의 손길', d: '적을 처치하면 20% 확률로 폭발한다' },
-  belt: { n: '용의 허리띠', d: '물약을 마시면 6초 동안 공격력 +30%' },
-  boots: { n: '바람걸음', d: '적을 처치하면 2초 동안 이동 속도 +25%' },
-  neck: { n: '심연의 눈', d: '두 번째 스킬의 범위 +40%' },
-  ring: { n: '모래시계 반지', d: '치명타가 스킬 재사용 시간을 0.2초 줄인다' },
-};
-/** 세트: 영웅 이상의 방어구 · 장신구에서 나온다 (REGIONS 순서) */
-export const SETS: { d2: string; d4: string }[] = [
-  { d2: '스킬 피해 +15%', d4: '상태 이상의 피해 두 배' },
-  { d2: '최대 체력 +15%', d4: '적중할 때마다 체력 0.4% 회복' },
-  { d2: '이동 속도 +8%', d4: '공격 속도 +20%' },
-  { d2: '받는 피해 −10%', d4: '세 번째 공격이 충격파를 일으킨다' },
-];
-export const SET_SLOTS: SlotId[] = ['helm', 'armor', 'gloves', 'belt', 'boots', 'neck'];
-export const SET_PCT = 40;
+// 장비의 종류 · 전설 고유 효과 · 세트는 gear.ts
 
 // ── 보석 ── 열쇠 = '<원소><단계>' (fire1 … earth5). 셋을 합치면 다음 단계
 export const GEM_MAX = 5;

@@ -22,7 +22,7 @@ export type Ev =
   | { t: 'skill'; i: number; x: number; z: number; dir: number; r: number }
   | { t: 'boom'; x: number; z: number; r: number; elem: Elem }
   | { t: 'drop'; loot: Loot } | { t: 'pick'; loot: Loot } | { t: 'potion' } | { t: 'step' }
-  | { t: 'boss' } | { t: 'phase' } | { t: 'aggro' } | { t: 'shoot'; x: number; z: number } | { t: 'nomana' } | { t: 'end'; won: boolean };
+  | { t: 'boss' } | { t: 'phase' } | { t: 'aggro' } | { t: 'shoot'; x: number; z: number } | { t: 'nomana' } | { t: 'locked' } | { t: 'revive' } | { t: 'end'; won: boolean };
 
 export interface Mob {
   id: number; role: Role; trait: number; x: number; z: number; r: number; dir: number; hp: number; max: number; atk: number; speed: number; scale: number;
@@ -34,12 +34,13 @@ export interface Shot { x: number; z: number; vx: number; vz: number; r: number;
 export interface Zone { x: number; z: number; r: number; t: number; every: number; next: number; dmg: number; pull: boolean; follow: boolean; kind: 'skill' | 'trail' }
 /** 바닥의 빨간 예고 */
 export interface Tell { shape: 'circle' | 'beam' | 'ring' | 'cone'; x: number; z: number; r: number; dir: number; w: number; t: number; max: number; dmg: number; hurtMobs: boolean; from: number }
-export interface Loot { x: number; z: number; kind: 'gold' | 'item' | 'orb' | 'gem'; mob: number; g: number; v: number; t: number; gone: boolean; want: boolean; /** 손가락으로 골랐다: 멀리서도 끌려온다 */ tap?: boolean }
+export interface Loot { x: number; z: number; kind: 'gold' | 'item' | 'orb' | 'gem'; mob: number; g: number; v: number; t: number; gone: boolean; want: boolean; /** 세트 조각 */ set?: boolean; /** 손가락으로 골랐다: 멀리서도 끌려온다 */ tap?: boolean }
 export interface Hero {
   x: number; z: number; dir: number; hp: number; mp: number; vx: number; vz: number; walk: number; moving: boolean;
   /** 0 쉼 · 1~3 몇 타째 */ combo: number; atkT: number; atkLen: number; struck: boolean; chain: number; queued: boolean;
   cds: number[]; cast: number; castI: number; dash: { t: number; vx: number; vz: number; hit: Set<number>; sk: SkillNow; n: number } | null;
   shield: number; shieldT: number; hurtT: number; rage: number; haste: number; dead: boolean;
+  /** 남은 시간: 질풍(공격 속도) · 사냥꾼 세트(공격력) · 가시가 다시 솟을 때까지 */ gust: number; hunt: number; thornCd: number; /** 불사조로 일어날 수 있다 */ egg: boolean;
 }
 
 /** 공격 판정이 나는 때 (누른 뒤 0.1초 안) · 한 번 휘두르는 시간 */
@@ -62,10 +63,10 @@ export class World {
 
   constructor(o: Setup) {
     this.run = o.run; this.floor = o.town ?? floorOf(o.run!); this.rnd = o.rnd ?? Math.random; this.autoPick = o.autoPick ?? 0;
-    this.stats = statsOf(o.st); this.skills = [0, 1, 2, 3].map((i) => skillNow(o.st, i)); this.elem = o.st.knight;
-    this.foe = o.run ? REGIONS[o.run.region].elem : 'fire'; this.lv = o.run?.lv ?? 1; this.pots = K.potions;
+    this.stats = statsOf(o.st); this.skills = [0, 1, 2, 3].map((i) => skillNow(o.st, i, this.stats.area)); this.elem = o.st.knight;
+    this.foe = o.run ? REGIONS[o.run.region].elem : 'fire'; this.lv = o.run?.lv ?? 1; this.pots = K.potions + (this.stats.uniq.belt2 ? 1 : 0);
     const f = this.floor;
-    this.hero = { x: f.start.x, z: f.start.z, dir: Math.PI, hp: this.stats.hp, mp: K.maxMp * 0.6, vx: 0, vz: 0, walk: 0, moving: false, combo: 0, atkT: 0, atkLen: 0, struck: true, chain: 0, queued: false, cds: [0, 0, 0, 0], cast: 0, castI: 0, dash: null, shield: 0, shieldT: 0, hurtT: 0, rage: 0, haste: 0, dead: false };
+    this.hero = { x: f.start.x, z: f.start.z, dir: Math.PI, hp: this.stats.hp, mp: K.maxMp * 0.6, vx: 0, vz: 0, walk: 0, moving: false, combo: 0, atkT: 0, atkLen: 0, struck: true, chain: 0, queued: false, cds: [0, 0, 0, 0], cast: 0, castI: 0, dash: null, shield: 0, shieldT: 0, hurtT: 0, rage: 0, haste: 0, dead: false, gust: 0, hunt: 0, thornCd: 0, egg: this.stats.key === 'phoenix' };
     this.flow = new Int16Array(f.w * f.h);
     f.mobs.forEach((m, i) => this.mobs.push(this.mob(i, m.role, m.trait, m.x, m.z, m.room, false)));
     this.boss = this.mobs.find((m) => m.role === 'boss') ?? null;
@@ -173,7 +174,7 @@ export class World {
     const h = this.hero, s = this.stats;
     if (h.dead) return;
     for (let i = 1; i < 4; i++) h.cds[i] = Math.max(0, h.cds[i] - DT);
-    this.potCd = Math.max(0, this.potCd - DT); h.hurtT = Math.max(0, h.hurtT - DT); h.rage = Math.max(0, h.rage - DT); h.haste = Math.max(0, h.haste - DT);
+    this.potCd = Math.max(0, this.potCd - DT); h.hurtT = Math.max(0, h.hurtT - DT); h.rage = Math.max(0, h.rage - DT); h.haste = Math.max(0, h.haste - DT); h.gust = Math.max(0, h.gust - DT); h.hunt = Math.max(0, h.hunt - DT); h.thornCd = Math.max(0, h.thornCd - DT);
     if (h.shieldT > 0 && (h.shieldT -= DT) <= 0) h.shield = 0;
     h.mp = Math.min(K.maxMp, h.mp + 1.5 * DT);
     if (inp.potion && this.pots > 0 && this.potCd <= 0 && h.hp < s.hp && !this.done) {
@@ -228,7 +229,7 @@ export class World {
   }
   private beginAttack(inp: Input): void {
     const h = this.hero;
-    h.queued = false; h.combo = (h.combo % 3) + 1; h.atkLen = h.atkT = SWING[h.combo - 1] / this.stats.aspd; h.struck = false;
+    h.queued = false; h.combo = (h.combo % 3) + 1; h.atkLen = h.atkT = SWING[h.combo - 1] / (this.stats.aspd * (h.gust > 0 ? 1.3 : 1)); h.struck = false;
     this.face(inp, 3.6);
   }
   private swing(): void {
@@ -241,8 +242,9 @@ export class World {
       if (!full && d > 0.7 + m.r && (dx * Math.sin(h.dir) + dz * Math.cos(h.dir)) / d < ARC) continue;
       n++; this.strike(m, sk.m * COMBO_M[h.combo - 1] * s.atk, { push: last ? (this.elem === 'earth' ? 9 : 7) : 1.6 });
     }
-    if (n) { h.mp = Math.min(K.maxMp, h.mp + K.manaPerHit * (1 + s.mana / 100)); this.freeze(last ? 0.08 : 0.04); if (last) this.events.push({ t: 'shake', v: 0.18 }); }
-    if (last && s.sets[3] >= 4) this.burst(h.x + Math.sin(h.dir) * 2, h.z + Math.cos(h.dir) * 2, 2.6, 0.9 * s.atk);
+    if (n) { h.mp = Math.min(K.maxMp, h.mp + (K.manaPerHit + (s.uniq.ring2 ? 3 : 0)) * (1 + s.mana / 100)); this.freeze(last ? 0.08 : 0.04); if (last) this.events.push({ t: 'shake', v: 0.18 }); }
+    if (last && s.sets[3] >= 4) { const big = s.sets[3] >= 6 ? 2 : 1; this.burst(h.x + Math.sin(h.dir) * 2, h.z + Math.cos(h.dir) * 2, 2.6 * Math.sqrt(big), 0.9 * big * s.atk); }
+    if (last && (s.key === 'blades' || s.uniq.weapon2)) for (const a of [-0.28, 0, 0.28]) this.shots.push({ x: h.x, z: h.z, vx: Math.sin(h.dir + a) * 15, vz: Math.cos(h.dir + a) * 15, r: 0.5, life: 0.55, dmg: (s.key === 'blades' && s.uniq.weapon2 ? 1.2 : 0.7) * s.atk, mine: true, hit: new Set() });
   }
   private freeze(t: number): void { this.stop = Math.max(this.stop, t); }
   private burst(x: number, z: number, r: number, dmg: number, o: { skill?: boolean; stun?: number; push?: number } = {}): number {
@@ -251,12 +253,16 @@ export class World {
     for (const m of this.mobs) if (!m.dead && hyp(m.x - x, m.z - z) < r + m.r) { n++; this.strike(m, dmg, { skill: true, push: 4, ...o, fx: x, fz: z }); }
     return n;
   }
-  canCast(i: number): 'ok' | 'cd' | 'mp' { return this.hero.cds[i] > 0 ? 'cd' : this.hero.mp < this.skills[i].mp ? 'mp' : 'ok'; }
+  canCast(i: number): 'ok' | 'cd' | 'mp' | 'lock' { return !this.skills[i].open ? 'lock' : this.hero.cds[i] > 0 ? 'cd' : this.hero.mp < this.skills[i].mp ? 'mp' : 'ok'; }
+  /** 재사용 시간 (초) */
+  cdOf(i: number): number { return this.skills[i].cd * (1 - this.stats.cdr / 100) * (i === 3 && this.stats.uniq.helm2 ? 0.75 : 1); }
   private castSkill(i: number, inp: Input): void {
-    const h = this.hero, s = this.stats, k = this.skills[i], can = this.canCast(i);
+    const h = this.hero, s = this.stats, k = i === 3 && s.sets[0] >= 6 ? { ...this.skills[i], m: this.skills[i].m * 1.6 } : this.skills[i], can = this.canCast(i);
     if (h.dash || h.cast > 0.12) return;
-    if (can !== 'ok') { if (can === 'mp') this.events.push({ t: 'nomana' }); return; }
-    h.mp -= k.mp; h.cds[i] = k.cd * (1 - s.cdr / 100); h.atkT = 0; h.struck = true; h.queued = false; h.castI = i; h.cast = 0.28;
+    if (can !== 'ok') { if (can === 'mp') this.events.push({ t: 'nomana' }); else if (can === 'lock') this.events.push({ t: 'locked' }); return; }
+    h.mp -= k.mp; h.cds[i] = s.sets[5] >= 4 && this.rnd() < 0.2 ? 0.3 : this.cdOf(i);
+    if (s.key === 'gust') h.gust = 4;
+    if (s.uniq.off2) { h.shield = Math.max(h.shield, s.hp * 0.08); h.shieldT = Math.max(h.shieldT, 5); } h.atkT = 0; h.struck = true; h.queued = false; h.castI = i; h.cast = 0.28;
     const r = k.r * (i === 2 && s.uniq.neck ? 1.4 : 1);
     this.face(inp, 9);
     // 돌진은 이동 방향이 먼저 (빠져나갈 때도 쓴다)
@@ -294,7 +300,11 @@ export class World {
     if (i === 1 && s.uniq.weapon && k.shape === 'nova') this.zones.push({ x: h.x, z: h.z, r, t: 3, every: 0.5, next: 0.2, dmg: 0.35 * s.atk, pull: false, follow: false, kind: 'trail' });
     this.events.push({ t: 'skill', i, x: px, z: pz, dir: h.dir, r: k.shape === 'dash' || k.shape === 'jet' ? k.dur : r });
   }
-  heal(v: number): void { const h = this.hero, was = h.hp; if (h.dead) return; h.hp = Math.min(this.stats.hp, h.hp + v); if (h.hp - was > this.stats.hp * 0.01) this.events.push({ t: 'heal', v: h.hp - was }); }
+  heal(v: number): void {
+    const h = this.hero, was = h.hp; if (h.dead) return;
+    if (this.stats.key === 'spring') { v *= 1.4; const over = h.hp + v - this.stats.hp; if (over > 0) { h.shield = Math.max(h.shield, Math.min(this.stats.hp * 0.25, h.shield + over)); h.shieldT = Math.max(h.shieldT, 6); } }
+    h.hp = Math.min(this.stats.hp, h.hp + v); if (h.hp - was > this.stats.hp * 0.01) this.events.push({ t: 'heal', v: h.hp - was });
+  }
 
   /** 적에게 피해. o.fx · fz = 밀어내는 가운데 (없으면 기사) */
   private strike(m: Mob, dmg: number, o: { skill?: boolean; push?: number; stun?: number; dot?: boolean; fx?: number; fz?: number } = {}): void {
@@ -303,7 +313,11 @@ export class World {
     dmg *= em * (0.92 + this.rnd() * 0.16);
     if (o.skill) dmg *= 1 + s.skill / 100;
     if (h.rage > 0) dmg *= 1.3;
-    if (m.stat > 0) { if (s.uniq.helm) dmg *= 1.25; if (this.elem === 'wind') dmg *= 1.15; }
+    if (h.hunt > 0) dmg *= 1.4;
+    if (m.trait || m.role === 'boss') dmg *= (s.uniq.gloves2 ? 1.2 : 1) * (s.sets[4] >= 2 ? 1.15 : 1);
+    if (s.sets[1] >= 6 && h.hp > s.hp * 0.7) dmg *= 1.3;
+    if (s.key === 'shatter' && (m.st === 'stun' || (m.role === 'boss' && this.weak > 0))) dmg *= 1.4;
+    if (m.stat > 0) { if (s.uniq.helm) dmg *= 1.25; if (s.key === 'freeze') dmg *= 1.25; if (this.elem === 'wind') dmg *= 1.15; }
     if (m.role === 'boss' && this.weak > 0) dmg *= 1.3;
     const crit = !o.dot && this.rnd() * 100 < s.crit;
     if (crit) { dmg *= 1 + s.cdmg / 100; if (s.uniq.ring) for (let i = 1; i < 4; i++) h.cds[i] = Math.max(0, h.cds[i] - 0.2); }
@@ -314,7 +328,7 @@ export class World {
     this.events.push({ t: 'hit', x: m.x, z: m.z, dmg, crit, kind: o.dot ? 'dot' : em > 1 ? 'good' : em < 1 ? 'bad' : 'plain' });
     if (!o.dot) {
       if (o.skill) m.stat = Math.max(m.stat, KNIGHTS[this.elem].status.sec * (1 + s.status / 100));
-      if (s.sets[1] >= 4) this.heal(s.hp * 0.004);
+      if (s.sets[1] >= 4) this.heal(s.hp * 0.004); if (s.uniq.neck2) this.heal(s.hp * 0.003);
       const heavy = m.role === 'boss' ? 0 : m.trait ? 0.35 : m.role === 'shield' ? 0.5 : 1;
       if (o.push) { const dx = m.x - (o.fx ?? h.x), dz = m.z - (o.fz ?? h.z), l = hyp(dx, dz) || 1; m.kx += (dx / l) * o.push * heavy; m.kz += (dz / l) * o.push * heavy; if (o.push >= 5 && heavy === 1 && m.st === 'wind') { m.st = 'rest'; m.t = 0.3; } }
       if (o.stun && m.role !== 'boss') { m.st = 'stun'; m.t = o.stun * (m.trait ? 0.5 : 1); }
@@ -328,20 +342,22 @@ export class World {
     if (mine && (m.trait || m.role === 'boss')) { this.freeze(0.08); }
     const h = this.hero;
     if (this.stats.uniq.boots) h.haste = 2;
+    if (m.trait && this.stats.sets[4] >= 4) h.hunt = 10;
     if (!m.summoned) {
       this.kills.push(m.id);
       const drop = (kind: Loot['kind'], g: number, v: number) => {
         const a = this.rnd() * 6.28, d = 0.4 + this.rnd() * 0.9; let x = m.x + Math.sin(a) * d, z = m.z + Math.cos(a) * d;
         if (!this.free(x, z, 0.3)) { x = m.x; z = m.z; }
-        const l: Loot = { x, z, kind, mob: m.id, g, v, t: 0, gone: false, want: kind !== 'item' || g >= this.autoPick };
+        const l: Loot = { x, z, kind, mob: m.id, g, v, t: 0, gone: false, want: kind !== 'item' || g >= this.autoPick, set: kind === 'item' && v === 1 };
         this.loot.push(l); if (kind !== 'gold') this.events.push({ t: 'drop', loot: l });
       };
       if (this.rnd() < 0.35 || m.trait || m.role === 'boss') drop('gold', 0, MOB[m.role].xp * (m.trait ? ELITE.xp : 1));
       if (m.trait || m.role === 'boss' || this.rnd() < 0.015) drop('orb', 0, 0);
-      const it = this.run?.drops[m.id]; if (it) drop('item', it.g, 0);
+      const it = this.run?.drops[m.id]; if (it) drop('item', it.g, it.k >= 0 ? 1 : 0);
       if (this.run?.gems[m.id]) drop('gem', 0, 0);
     }
     if (mine && this.stats.uniq.gloves && this.rnd() < 0.2) this.burst(m.x, m.z, 2.2, 0.8 * this.stats.atk);
+    if (mine && this.stats.key === 'ash' && m.stat > 0) this.burst(m.x, m.z, 2.2, 0.5 * this.stats.atk);
     if (m.trait === 3) this.tells.push({ shape: 'circle', x: m.x, z: m.z, r: 2.6, dir: 0, w: 0, t: 0.8, max: 0.8, dmg: m.atk * 1.6, hurtMobs: false, from: -1 });
     if (m.id === goalOf(this.floor) && !m.summoned) {
       // 목표를 잡으면 남은 적은 물러난다. 떨어진 것은 모두 끌려온다
@@ -355,9 +371,13 @@ export class World {
     if (h.dead || this.done || h.dash) return; // 돌진하는 동안은 맞지 않는다
     dmg *= elemMul(this.foe, this.elem) * (1 - s.dr / 100) * (0.92 + this.rnd() * 0.16);
     if (s.uniq.armor && h.hp < s.hp * 0.3) dmg *= 0.6;
+    if (s.uniq.boots2 && h.moving) dmg *= 0.85;
+    const thorn = (s.key === 'thorns' ? 0.9 : 0) + (s.uniq.armor2 ? 0.7 : 0);
+    if (thorn && h.thornCd <= 0) { h.thornCd = 0.8; this.burst(h.x, h.z, 2.4, thorn * s.atk, { push: 2 }); }
     if (h.shield > 0) { const a = Math.min(h.shield, dmg); h.shield -= a; dmg -= a; }
     if (dmg <= 0) return;
     h.hp -= dmg; h.hurtT = 0.2; this.events.push({ t: 'hurt', dmg });
+    if (h.hp <= 0 && h.egg) { h.egg = false; h.hp = s.hp * 0.5; h.shield = s.hp * 0.3; h.shieldT = 4; this.events.push({ t: 'revive' }); this.burst(h.x, h.z, 4.5, 2.5 * s.atk); return; }
     if (h.hp <= 0) { h.hp = 0; h.dead = true; this.finish('lost'); }
   }
 

@@ -5,7 +5,7 @@
  */
 import { DIFFS, ELEMS, K, KNIGHTS, REGIONS, type Elem } from '../../../supabase/functions/_shared/edungeon/data.ts';
 import { Rng } from '../../../supabase/functions/_shared/edungeon/rng.ts';
-import { enhanceCost, enhancePct, newState, regionOpen, runAction, skillPoints, statsOf, type ActionId, type EdState, type Reward } from '../../../supabase/functions/_shared/edungeon/rules.ts';
+import { enhanceCost, enhancePct, newState, regionOpen, runAction, nextNode, statPoints, statsOf, type ActionId, type EdState, type Reward } from '../../../supabase/functions/_shared/edungeon/rules.ts';
 import { Bot } from '../src/sim/bot.ts';
 import { World, type Input } from '../src/sim/world.ts';
 
@@ -30,7 +30,7 @@ function outfit(): void {
     const c = enhanceCost(it); if (st.gold < c.gold || st.dust < c.dust) break;
     act('enhance', it.id);
   }
-  while (skillPoints(st, st.knight) > 0) { const r = st.sk[st.knight].r, i = [1, 0, 2, 3].filter((x) => r[x] < K.maxRank).sort((a, b) => r[a] - r[b])[0]; if (i === undefined) break; act('skill', i, 1); if (r[i] + 1 === K.branchRank) act('branch', i, 1); }
+  if (nextNode(st) >= 0) act('skillAuto'); if (statPoints(st) > 0) act('statAuto');
   for (const g of Object.keys(st.gems)) while ((st.gems[g] ?? 0) > 0) { const it = Object.values(st.eq).find((x) => x.j.includes('')); if (!it) break; act('gem', it.id, it.j.indexOf(''), g); }
 }
 let total = 0, lost = 0, streak = 0;

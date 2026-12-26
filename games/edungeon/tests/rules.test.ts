@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { BOUNTIES, DIFFS, ELEMS, GRADES, K, KNIGHTS, OPTS, REGIONS, SLOTS } from '../../../supabase/functions/_shared/edungeon/data.ts';
+import { KINDS, SETS, UNIQUE } from '../../../supabase/functions/_shared/edungeon/gear.ts';
+import { NODES, TREE } from '../../../supabase/functions/_shared/edungeon/tree.ts';
+import { hasArt } from '../src/ui/gearart.ts';
 import { genFloor, goalOf } from '../../../supabase/functions/_shared/edungeon/floor.ts';
 import { Rng } from '../../../supabase/functions/_shared/edungeon/rng.ts';
-import { cleanState, dayOf, enhanceCost, floorOf, floorsOpen, newState, rollItem, runAction, skillPoints, statsOf, xpNeed, type ActionId, type EdState } from '../../../supabase/functions/_shared/edungeon/rules.ts';
+import { cleanState, dayOf, enhanceCost, floorOf, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState } from '../../../supabase/functions/_shared/edungeon/rules.ts';
 
 const T0 = 1_800_000_000_000;
 function game(seed = 1) {
@@ -128,12 +131,50 @@ describe('진행', () => {
   });
 });
 
-describe('기술', () => {
-  it('레벨마다 1점, 5등급에 갈래, 골드로 초기화', () => {
-    const g = game(); expect(why(() => g.act('skill', 0))).toBe('no point'); g.st.lv = 11; g.st.gold = 1e5; expect(skillPoints(g.st, 'fire')).toBe(10);
-    expect(why(() => g.act('branch', 1, 0))).toBe('rank low'); g.act('skill', 1, 5); g.act('branch', 1, 0); expect(why(() => g.act('branch', 1, 1))).toBe('chosen');
-    g.act('skillReset'); expect(skillPoints(g.st, 'fire')).toBe(10); expect(g.st.sk.fire.b).toEqual([-1, -1, -1, -1]);
+describe('스킬 트리', () => {
+  it('선 · 갈래가 어긋나지 않고, 추천대로 99레벨까지 모두 쓴다', () => {
+    for (const e of ELEMS) {
+      const T = TREE[e]; expect(T).toHaveLength(NODES);
+      T.forEach((o, i) => { if (o.need) { expect(T[o.need[0]].y).toBeLessThan(o.y); expect(T[o.need[0]].max).toBeGreaterThanOrEqual(o.need[1]); expect(T[o.need[0]].lv).toBeLessThanOrEqual(o.lv); } if (o.not >= 0) expect(T[o.not].not).toBe(i); });
+      for (const lv of [2, 3, 8, 17, 30, 60, 99]) { const g = game(); g.act('knight', e); g.st.lv = lv; g.act('skillAuto'); expect(skillPoints(g.st), `${e} ${lv}`).toBe(0); if (lv >= 8) expect(skillNow(g.st, 3).open).toBe(true); }
+    }
   });
+  it('레벨 · 앞 노드 · 둘 중 하나 · 최고 등급을 지킨다', () => {
+    const g = game(); g.act('knight', 'fire'); g.st.gold = 1e6; expect(why(() => g.act('skill', 3))).toBe('no point'); expect(skillNow(g.st, 1).open).toBe(true); expect(skillNow(g.st, 2).open).toBe(false);
+    g.st.lv = 2; expect(why(() => g.act('skill', 8))).toBe('level low'); g.st.lv = 40; expect(why(() => g.act('skill', 8))).toBe('need node');
+    g.act('skill', 3, 4); g.act('skill', 8); g.act('skill', 7); expect(why(() => g.act('skill', 9))).toBe('chosen'); expect(why(() => g.act('skill', 3, 16))).toBe('max');
+    expect(why(() => g.act('skill', 20))).toBe('need node'); const r = skillNow(g.st, 1).dur; g.act('skillReset'); expect(skillPoints(g.st)).toBe(39); expect(skillNow(g.st, 1).dur).toBeLessThan(r);
+  });
+  it('기사마다 따로 찍고, 예전 저장은 점수를 돌려받는다', () => {
+    const g = game(); g.act('knight', 'fire'); g.st.lv = 20; g.st.cleared[0][0] = 10; g.act('skillAuto'); g.act('knight', 'water'); expect(skillPoints(g.st)).toBe(19);
+    const old = { ...newState(T0, 1), lv: 12, sk: { fire: { r: [5, 6, 0, 0], b: [1, -1, -1, -1] } } } as Partial<EdState>; delete old.tree; delete old.stat; const s = cleanState(old, T0); expect([skillPoints(s), statPoints(s)]).toEqual([11, 33]); expect('sk' in s).toBe(false);
+  });
+});
+describe('능력치', () => {
+  it('레벨마다 3점, 찍으면 오르고 골드로 되돌린다', () => {
+    const g = game(); g.act('knight', 'fire'); expect(why(() => g.act('stat', 0))).toBe('no point'); g.st.lv = 11; g.st.gold = 1e5; expect(statPoints(g.st)).toBe(30); const a = statsOf(g.st);
+    g.act('stat', 0, 10); g.act('stat', 1, 10); g.act('stat', 2, 5); g.act('stat', 3, 5); const b = statsOf(g.st);
+    expect(b.atk).toBeGreaterThan(a.atk); expect(b.hp).toBeGreaterThan(a.hp); expect(b.dr).toBeGreaterThan(a.dr); expect(b.crit).toBeGreaterThan(a.crit); expect(b.speed).toBeGreaterThan(a.speed); expect(b.skill).toBeGreaterThan(a.skill); expect(b.mana).toBeGreaterThan(a.mana);
+    expect(why(() => g.act('stat', 0))).toBe('no point'); g.act('statReset'); expect(statPoints(g.st)).toBe(30); g.act('statAuto'); expect(statPoints(g.st)).toBe(0);
+  });
+});
+describe('장비의 종류와 세트', () => {
+  it('모든 종류 · 세트 조각에 그림과 이름이 있다', () => {
+    for (const s of SLOTS) { expect(KINDS[s.id].length).toBeGreaterThanOrEqual(3); expect(UNIQUE[s.id]).toHaveLength(2); for (const k of KINDS[s.id]) expect(hasArt(k.pic), k.pic).toBe(true); }
+    for (const x of SETS) { const p = Object.entries(x.piece); expect(x.fx.at(-1)!.n).toBeLessThanOrEqual(p.length); for (const [s, [, b]] of p) expect(KINDS[s as keyof typeof KINDS][b], x.n).toBeTruthy(); }
+  });
+  it('나온 장비의 종류 · 세트가 표 안에 있고, 세트는 그 칸에만 나온다', () => {
+    const st = newState(T0, 1), r = new Rng(9), kinds = new Set<string>(); let sets = 0;
+    for (let i = 0; i < 20_000; i++) { const it = rollItem(st, r, 10, { find: 3, sets: [i % SETS.length] }); kinds.add(kindOf(it).pic); expect(itemName(it)).not.toMatch(/undefined/); if (it.k >= 0) { sets++; expect(it.g).toBe(3); expect(pieceOf(it)).toBeTruthy(); expect(it.b).toBe(SETS[it.k].piece[it.s]![1]); } }
+    expect(kinds.size).toBe(SLOTS.reduce((a, s) => a + KINDS[s.id].length, 0)); expect(sets).toBeGreaterThan(500);
+  });
+  it('세트 효과는 조각 수대로 켜지고, 같은 조각 둘은 하나로 센다', () => {
+    const st = newState(T0, 1), r = new Rng(4); st.eq = {}; const put = (k: number, s: string, key = s) => { const it = rollItem(st, r, 1, { set: true, sets: [k] }); st.eq[key] = { ...it, s: s as 'ring', b: SETS[k].piece[s as 'ring']![1], o: [] }; };
+    put(0, 'helm'); const a = statsOf(st).skill; put(0, 'belt'); expect(statsOf(st).sets[0]).toBe(2); expect(statsOf(st).skill).toBe(a + 15);
+    put(4, 'ring', 'ring1'); put(4, 'ring', 'ring2'); expect(statsOf(st).sets[4]).toBe(1);
+  });
+  it('착용 레벨이 없다: 1레벨도 높은 레벨 장비를 낀다', () => { const g = game(), it = rollItem(g.st, new Rng(2), 90, { force: 4 }); it.s = 'weapon'; it.b = 0; g.st.bag = [it]; const a = statsOf(g.st).atk; g.act('equip', it.id); expect(g.st.eq.weapon.id).toBe(it.id); expect(statsOf(g.st).atk).toBeGreaterThan(a * 5); });
+  it('종류가 없던 예전 장비도 읽는다', () => { const st = newState(T0, 1); delete st.eq.weapon.b; expect(itemName(st.eq.weapon)).toBe('장검'); expect(statsOf(st).atk).toBeGreaterThan(0); });
 });
 
 describe('하루', () => {
@@ -148,7 +189,7 @@ describe('하루', () => {
 
 it('이상한 입력은 모두 규칙 오류로 끝난다', () => {
   const g = game(); const bad = [undefined, null, -1, 1.5, 'x', {}, [], '__proto__', 1e99, NaN];
-  for (const a of ['start', 'finish', 'equip', 'unequip', 'melt', 'sell', 'enhance', 'gem', 'gemUp', 'skill', 'branch', 'knight', 'stash', 'lock', 'buy', 'bounty'] as ActionId[])
+  for (const a of ['start', 'finish', 'equip', 'unequip', 'melt', 'sell', 'enhance', 'gem', 'gemUp', 'skill', 'skillAuto', 'stat', 'statAuto', 'knight', 'stash', 'lock', 'buy', 'bounty'] as ActionId[])
     for (const x of bad) for (const y of bad) { try { g.act(a, x, y, x); } catch (e) { expect((e as Error).constructor.name, `${a} ${String(x)} ${String(y)}: ${(e as Error).stack}`).toBe('RuleError'); } }
 });
 it('빠진 칸이 있는 저장도 고쳐 읽는다', () => { const s = cleanState({ lv: 9, cleared: [[3]] } as unknown as EdState, T0); expect(s.lv).toBe(9); expect(s.cleared).toHaveLength(DIFFS.length); expect(s.cleared[0]).toEqual([3, 0, 0, 0]); expect(SLOTS.length).toBe(9); });

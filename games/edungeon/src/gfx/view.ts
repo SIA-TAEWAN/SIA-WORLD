@@ -5,6 +5,7 @@
  */
 import * as T from 'three';
 import { GRADES, type Role } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { SET_C } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
 import type { Ev, Loot, Mob, Tell, World } from '../sim/world.ts';
 import { calm, set } from '../settings';
 import { Fx, TONE } from './fx';
@@ -21,6 +22,8 @@ const SQ = Math.SQRT1_2;
 interface Num { x: number; y: number; z: number; t: number; s: string; c: string; size: number; dx: number }
 export interface TownSpot { id: NpcId; x: number; z: number; name: string }
 
+/** 떨어진 장비의 색: 세트는 세트 색, 나머지는 등급 색 */
+const lootC = (l: Loot): string => (l.set ? SET_C : GRADES[l.g].c);
 export class View {
   readonly gl: T.WebGLRenderer; private scene = new T.Scene(); private cam = new T.OrthographicCamera(-5, 5, 10, -10, 0.1, 120);
   private sun = new T.DirectionalLight('#fff', 3.1); private sky = new T.HemisphereLight('#fff', '#444', 1.55); private torch = new T.PointLight('#ffb35a', 14, 9, 1.6);
@@ -95,9 +98,10 @@ export class View {
       case 'heal': this.nums.push({ x: h.x, y: 2.1, z: h.z, t: 0, s: '+' + Math.round(e.v), c: '#8dff9a', size: 16, dx: 0 }); fx.spark(h.x, 0.4, h.z, 5, '#8dff9a', { v: 1, up: 4, g: 1, life: 0.6 }); break;
       case 'shake': if (set.shake && !calm) this.shake = Math.max(this.shake, e.v); break;
       case 'skill': this.skill(e, w); break;
+      case 'revive': fx.column(h.x, h.z, 2.2, 9, '#ffb13a', 1); this.shake = Math.max(this.shake, set.shake && !calm ? 0.4 : 0); break;
       case 'boom': fx.boom(e.elem, e.x, e.z, e.r); break;
-      case 'drop': if (e.loot.kind === 'item' && e.loot.g >= 2) fx.column(e.loot.x, e.loot.z, 0.9, 9, GRADES[e.loot.g].c, 0.7); break;
-      case 'pick': if (e.loot.kind !== 'gold') fx.spark(h.x, 1, h.z, 5, e.loot.kind === 'item' ? GRADES[e.loot.g].c : '#fff', { v: 1.6, up: 3, s: 0.12 }); break;
+      case 'drop': if (e.loot.kind === 'item' && e.loot.g >= 2) fx.column(e.loot.x, e.loot.z, 0.9, 9, lootC(e.loot), 0.7); break;
+      case 'pick': if (e.loot.kind !== 'gold') fx.spark(h.x, 1, h.z, 5, e.loot.kind === 'item' ? lootC(e.loot) : '#fff', { v: 1.6, up: 3, s: 0.12 }); break;
       case 'potion': fx.column(h.x, h.z, 1, 3, '#ff6a7a', 0.5); fx.spark(h.x, 0.4, h.z, 12, '#ff9aa6', { v: 1.4, up: 5, g: 2, life: 0.7 }); break;
       case 'step': fx.spark(h.x, 0.05, h.z, 2, '#a89a90', { v: 0.8, up: 0.9, s: 0.11, life: 0.3 }); break;
       case 'phase': if (w.boss) { fx.boom(w.foe, w.boss.x, w.boss.z, 5); fx.column(w.boss.x, w.boss.z, 2.6, 8, TONE[w.foe][0], 0.9); } break;
@@ -240,7 +244,7 @@ export class View {
       n.t += dt; if (n.t > 0.75) return false; const p = this.project(n.x + n.dx * Math.min(1, n.t * 3), n.y + 1.3 * Math.sin(Math.min(1, n.t / 0.45) * 1.57), n.z), k = n.t < 0.09 ? 1.5 - n.t * 5.5 : 1; g.globalAlpha = n.t > 0.5 ? 1 - (n.t - 0.5) / 0.25 : 1;
       g.font = `${Math.round(n.size * k)}px 'Jua','Jua Rest',sans-serif`; g.lineWidth = 4; g.strokeStyle = 'rgba(20,8,10,.9)'; g.strokeText(n.s, p.x, p.y); g.fillStyle = n.c; g.fillText(n.s, p.x, p.y); return true;
     }); g.globalAlpha = 1;
-    for (const l of w.loot) if (l.kind === 'item' && !l.want && Math.hypot(l.x - w.hero.x, l.z - w.hero.z) < 7) { const p = this.project(l.x, 0.95, l.z); g.font = "700 12px 'Pretendard',sans-serif"; const s = GRADES[l.g].n; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(s, p.x, p.y); g.fillStyle = GRADES[l.g].c; g.fillText(s, p.x, p.y); }
+    for (const l of w.loot) if (l.kind === 'item' && !l.want && Math.hypot(l.x - w.hero.x, l.z - w.hero.z) < 7) { const p = this.project(l.x, 0.95, l.z); g.font = "700 12px 'Pretendard',sans-serif"; const s = l.set ? '세트' : GRADES[l.g].n; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(s, p.x, p.y); g.fillStyle = lootC(l); g.fillText(s, p.x, p.y); }
     if (!w.run) { if (this.labels) for (const s of this.spots) { const p = this.project(s.x, s.id === 'gate' ? -0.6 : s.id === 'shop' ? 3 : 2.3, s.z); g.font = `${near === s.id ? 17 : 15}px 'Jua','Jua Rest',sans-serif`; g.lineWidth = 4; g.strokeStyle = 'rgba(14,10,20,.9)'; g.strokeText(s.name, p.x, p.y); g.fillStyle = near === s.id ? '#ffd45e' : '#fff3dc'; g.fillText(s.name, p.x, p.y); } return; }
     // 둘레에 싸우는 적이 없으면 목표 쪽으로 발밑 화살표
     this.calmT = w.done || w.mobs.some((m) => m.st !== 'idle' && Math.hypot(m.x - w.hero.x, m.z - w.hero.z) < 11) ? 0 : this.calmT + dt;
@@ -254,7 +258,7 @@ export class View {
     const size = 86, x0 = this.W - size - 10, y0 = 58 + this.sat, f = w.floor, z = 1.55; g.save(); g.beginPath(); g.roundRect(x0, y0, size, size, 10); g.fillStyle = 'rgba(12,8,14,.62)'; g.fill(); g.clip(); g.imageSmoothingEnabled = false;
     g.translate(x0 + size / 2 - w.hero.x * z, y0 + size / 2 - w.hero.z * z); g.drawImage(this.map, 0, 0, f.w * z, f.h * z);
     for (const m of w.mobs) if (!m.dead && this.seen[m.room]) { g.fillStyle = m.role === 'boss' ? '#ff3a3a' : m.trait ? '#ff9a2a' : '#ff6a5a'; const s = m.role === 'boss' ? 7 : m.trait ? 5 : 2.2; g.fillRect(m.x * z - s / 2, m.z * z - s / 2, s, s); }
-    for (const l of w.loot) if (l.kind === 'item') { g.fillStyle = GRADES[l.g].c; g.fillRect(l.x * z - 1.5, l.z * z - 1.5, 3, 3); }
+    for (const l of w.loot) if (l.kind === 'item') { g.fillStyle = lootC(l); g.fillRect(l.x * z - 1.5, l.z * z - 1.5, 3, 3); }
     g.fillStyle = '#fff'; g.beginPath(); g.arc(w.hero.x * z, w.hero.z * z, 3, 0, 7); g.fill(); g.restore(); g.strokeStyle = 'rgba(255,214,140,.4)'; g.lineWidth = 1; g.beginPath(); g.roundRect(x0, y0, size, size, 10); g.stroke();
   }
   info() { const i = this.gl.info.render; return { calls: i.calls, triangles: i.triangles, knight: this.knight?.triangles, size: [this.canvas.width, this.canvas.height], level: this.level }; }
@@ -271,6 +275,6 @@ let LG: Record<string, T.BufferGeometry> | null = null; const lm = skin(), beams
 function lootMesh(l: Loot): T.Group {
   LG ??= { gold: build([{ g: G.rod(8), c: '#ffc93a', r: [1.57, 0, 0], s: [0.34, 0.1, 0.34], e: 0.5 }]), orb: build([{ g: G.ball(1), c: '#ff4a5e', s: 0.46, e: 0.7 }, { g: G.ball(0), c: '#ffd6da', p: [-0.08, 0.1, 0.16], s: 0.14, e: 1 }]), gem: build([{ g: G.gem(), c: '#c58bff', s: [0.34, 0.46, 0.34], e: 0.7 }]), ...Object.fromEntries(GRADES.map((g, i) => ['item' + i, build([{ g: G.box, c: '#5a3c2a', s: [0.5, 0.34, 0.36] }, { g: G.box, c: g.c, p: [0, 0.06, 0], s: [0.54, 0.12, 0.4], e: 0.8 }, { g: G.box, c: '#ffd45e', p: [0, 0.02, 0.19], s: [0.12, 0.14, 0.05], e: 0.6 }])])) };
   const g = new T.Group(), lg = LG[l.kind === 'item' ? 'item' + l.g : l.kind]; g.add(new T.Mesh(lg, lm));
-  if (l.kind === 'item' && l.g >= 1) { const c = GRADES[l.g].c; let m = beams.get(c); if (!m) beams.set(c, (m = glow({ color: c, opacity: 0.35 }))); const b = new T.Mesh(l.g >= 2 ? beamG : halo, m); if (l.g < 2) b.position.y = 0.04; if (l.g === 4) b.scale.set(1.8, 1.4, 1.8); g.add(b); }
+  if (l.kind === 'item' && l.g >= 1) { const c = lootC(l); let m = beams.get(c); if (!m) beams.set(c, (m = glow({ color: c, opacity: 0.35 }))); const b = new T.Mesh(l.g >= 2 ? beamG : halo, m); if (l.g < 2) b.position.y = 0.04; if (l.g === 4) b.scale.set(1.8, 1.4, 1.8); g.add(b); }
   return g;
 }

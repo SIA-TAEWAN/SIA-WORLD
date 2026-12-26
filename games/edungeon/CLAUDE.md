@@ -16,7 +16,9 @@ This file holds what is specific to this game. The repository-wide rules are in 
 
 | File | What |
 |---|---|
-| `supabase/functions/_shared/edungeon/data.ts` | All numbers and names: regions, monsters, skills, gear, sets, `DIFFS`, `K` |
+| `supabase/functions/_shared/edungeon/data.ts` | All numbers and names: regions, monsters, skills, grades, slots, `DIFFS`, `K` |
+| `…/tree.ts` | Skill tree (21 nodes per knight, same shape for all), stat points, recommended order. Saved by node index: never reorder |
+| `…/gear.ts` | Item kinds, legendary effects, six sets. Saved by index: only append. No level requirement to wear gear (owner's decision) |
 | `…/floor.ts` · `rng.ts` | Floor from a seed · seeded random |
 | `…/rules.ts` | `newState`, `cleanState`, `runAction`, `statsOf` |
 | `src/sim/world.ts` | Combat (no Three.js, no DOM); `events` are drained by the UI for effects and sound |
@@ -27,6 +29,7 @@ This file holds what is specific to this game. The repository-wide rules are in 
 | `src/gfx/{knight,models,stage,fx,kit}.ts` | Models built in code, floors, effects, toon material |
 | `src/ui/app.ts` | Title → town → floor choice → fight → result, input, game loop |
 | `src/ui/panels.ts` · `core.ts` | Windows (bag, smith, shop, stash, skills, bounties, gate, settings) · shared pieces |
+| `src/ui/gearart.ts` | SVG picture of every item kind; set pieces reuse the shape in the set's colours |
 | `src/net/*` | `ServerApi` / local mode, shared modules loaded at runtime |
 
 Look: dark stone, ember gold, Jua font. Smooth, crisp 3D: no pixelation and no dark outlines (owner's decision); shapes read by soft shading plus rim light (`RIM` in `kit.ts`). Triangle limits (knight 8,000 · monster 4,000 · boss 12,000) are checked in `tests/gfx.test.ts`.
