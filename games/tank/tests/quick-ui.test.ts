@@ -62,14 +62,20 @@ function world() {
   const mem = new Map<string, string>();
   const tx = storeQuickTx<QuickX>({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v) }, 'q');
   const foe = createLocalBackend(() => ({ id: FOE, name: '나래' }), { quickTx: tx });
-  const net = { up: true };
+  /** hold = 방 줄을 읽은 답이 이것이 풀릴 때까지 오지 않는다 (읽은 때의 줄이 늦게 온다) */
+  const net = { up: true, hold: null as Promise<void> | null };
   const real = createLocalBackend(() => ({ id: ME, name: '가람' }), { quickTx: tx });
   const ch = { onPresence: () => undefined, onMessage: () => undefined, track: async () => undefined } as unknown as Channel<never>;
   const be: Backend = {
     ...real,
     channel: () => ch,
     listRooms: async () => [],
-    getRoom: (id) => (net.up ? real.getRoom(id) : Promise.reject(new Error('offline'))),
+    async getRoom(id) {
+      if (!net.up) throw new Error('offline');
+      const r = await real.getRoom(id);
+      if (net.hold) await net.hold;
+      return r;
+    },
     leaveRoom: (id, who) => (net.up ? real.leaveRoom(id, who) : Promise.reject(new Error('offline'))),
     // 물음은 LAG/2 뒤 서버에 닿고, 그 답은 LAG/2 뒤 돌아온다. 통신이 끊겼으면 답이 없다 (net/supabase.ts 처럼 null)
     async quick(ver, o): Promise<QuickStep | null> {
@@ -124,7 +130,7 @@ function world() {
     expect(room.players.map((x) => x.id).sort()).toEqual([ME, FOE]);
     return () => foe.startGame(room.id, FOE, 5);
   }
-  return { ui, host, log, net, foe, meet, game: () => playing };
+  return { ui, host, log, net, foe, meet, game: () => playing, over: () => void (playing = null) };
 }
 
 describe('대기실을 떠나는 순간 상대가 판을 시작했다', () => {
@@ -162,6 +168,24 @@ describe('대기실을 떠나는 순간 상대가 판을 시작했다', () => {
     expect(await run(w.ui.leave())).toBe(false);
     await vi.advanceTimersByTimeAsync(1000);
     expect(w.game()).not.toBeNull();
+  });
+
+  it('만나는 동안 읽기 시작한 방 정보가 늦게 와도, 시작된 판을 시작하지 않은 방으로 되돌리지 않는다', async () => {
+    const w = world();
+    const start = await w.meet();
+    // 방을 다시 읽는 물음이 떠 있다 (읽은 것은 '대기 중')
+    let open!: () => void;
+    w.net.hold = new Promise<void>((r) => (open = r));
+    await vi.advanceTimersByTimeAsync(2000);
+    const room = await start();
+    press.get('#qk-stop')!();
+    await vi.advanceTimersByTimeAsync(LAG + 20);
+    expect(w.log).toEqual(['rejoin']);
+    // 앞 채널을 떠나는 사이에 옛 답이 왔다 → 하던 판에서 나가지 않고 들어간다 (ui/online.ts enterRoom 은 시작하지 않은 빠른 대전 방이면 나간다)
+    open();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(w.log).toEqual(['rejoin']);
+    expect(w.game()?.id).toBe(room.id);
   });
 
   it('그만 찾기가 먼저 닿았으면 판은 열리지 않고, 떠난다', async () => {
@@ -220,6 +244,28 @@ describe('서버의 답을 받지 못했다: 판이 없다고 치지 않고 대�
     await vi.advanceTimersByTimeAsync(1000);
     expect(w.log).toEqual(['unsure', 'rejoin']);
     expect(w.game()?.id).toBe(room.id);
+  });
+
+  it('들어가는 중에 통신이 끊겨 대기실로 돌아왔으면, 그 판을 다시 찾았을 때 또 들어간다', async () => {
+    const w = world();
+    const start = await w.meet();
+    const room = await start();
+    const ok = w.host.rejoin;
+    w.host.rejoin = async () => void w.log.push('실패');
+    press.get('#qk-stop')!();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(w.log).toEqual(['실패']);
+    expect(w.game()).toBeNull();
+    w.host.rejoin = ok;
+    w.ui.enter(room);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(w.log).toEqual(['실패', 'rejoin']);
+    expect(w.game()?.id).toBe(room.id);
+    // 들어갔던 판이 끝난 뒤에 늦게 온 답으로는 다시 들어가지 않는다
+    w.over();
+    w.ui.enter(room);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(w.log).toEqual(['실패', 'rejoin']);
   });
 
   it('[그만 찾기]의 답이 오지 않았다', async () => {

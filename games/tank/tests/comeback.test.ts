@@ -3,9 +3,10 @@
  * 서버의 시계와 기기의 시계를 따로 두고, 서버의 답이 늦거나 오지 않는 경우까지 본다.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AGAIN_MS, askAgain, findGame, readQuickGame } from '../src/net/comeback';
+import { AGAIN_MS, RESUME_MS, askAgain, findGame, readQuickGame, reenter, type Reentry } from '../src/net/comeback';
 import { LobbySession } from '../src/net/lobby';
-import type { Backend, Channel, Room } from '../src/net/backend';
+import { MATCH_STATUS, type Backend, type Channel, type MatchStatus, type Room } from '../src/net/backend';
+import type { SnapReply } from '../src/net/online';
 
 const ME = '11111111-1111-4111-8111-111111111111';
 const FOE = '22222222-2222-4222-8222-222222222222';
@@ -146,6 +147,45 @@ describe('하던 판 찾기 (findGame)', () => {
     s2.be.sweepRooms = () => Promise.reject(new Error('offline'));
     expect((await run(come(s2.be))).back).toMatchObject({ room: { id: 'r1' } });
     expect([...s.calls, ...s2.calls]).toEqual([]);
+  });
+});
+
+describe('하던 판에 다시 들어가기 (reenter)', () => {
+  const SNAP = { snap: { turn: 3 } } as unknown as SnapReply;
+  const [FIRST, MORE] = RESUME_MS.map((ms) => `기기에게 ${ms}`);
+  /** 방의 기기들이 준 답(차례로)과 서버의 답 → 끝 + 물은 순서 */
+  async function back(replies: (SnapReply | 'denied' | 'timeout')[], st: MatchStatus | null): Promise<[Reentry, string[]]> {
+    const asked: string[] = [];
+    const end = await reenter(
+      async (ms) => {
+        asked.push(`기기에게 ${ms}`);
+        return replies.shift() ?? 'timeout';
+      },
+      async () => {
+        asked.push('서버에');
+        return st;
+      },
+    );
+    return [end, asked];
+  }
+
+  it('다른 기기가 답하면 그 상태로 들어간다 (서버의 답을 받지 못했어도)', async () => {
+    expect(await back([SNAP], null)).toEqual([{ snap: SNAP }, [FIRST]]);
+    for (const st of ['open', null] as const) expect(await back(['timeout', SNAP], st)).toEqual([{ snap: SNAP }, [FIRST, '서버에', MORE]]);
+  });
+
+  it('AI 가 이어받았다고 하면 들어가지 못한다', async () => {
+    expect(await back(['denied'], null)).toEqual(['denied', [FIRST]]);
+    for (const st of ['open', null] as const) expect(await back(['timeout', 'denied'], st)).toEqual(['denied', [FIRST, '서버에', MORE]]);
+  });
+
+  it('아무도 답하지 않는데 서버가 끝난 판이라고 하면 더 기다리지 않는다', async () => {
+    for (const st of MATCH_STATUS) if (st !== 'open') expect(await back(['timeout', SNAP], st)).toEqual([{ over: st }, [FIRST, '서버에']]);
+  });
+
+  it('열린 판인데 아무도 없는 것(alone)과, 서버도 답하지 않은 것(cut — 내 통신이 끊겼다)은 다르다', async () => {
+    expect(await back([], 'open')).toEqual(['alone', [FIRST, '서버에', MORE]]);
+    expect(await back([], null)).toEqual(['cut', [FIRST, '서버에', MORE]]);
   });
 });
 

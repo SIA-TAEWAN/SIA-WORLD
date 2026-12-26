@@ -188,7 +188,7 @@ export function createLocalBackend(me: () => { id: string; name: string }, opts:
       return isQuickRoom(id) ? quick.getRoom(id) : (readDb().find((r) => r.id === id) ?? null);
     },
     async matchStatus(roomId, gameNo) {
-      if (isQuickRoom(roomId)) return quick.matchStatus(roomId, gameNo);
+      if (isQuickRoom(roomId)) return quick.matchStatus(roomId, gameNo).catch(() => null);
       // 보통 방: 테스트 모드에는 판 줄(tank_matches)이 없다 — 방이 아직 그 판을 하고 있으면 열려 있는 것으로 본다
       const r = readDb().find((x) => x.id === roomId);
       return r?.status === 'playing' && r.game_no === gameNo && r.players.some((p) => p.id === me().id) ? 'open' : 'none';

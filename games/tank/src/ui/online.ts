@@ -6,14 +6,14 @@ import { randomSeed } from '../game/rng';
 import type { MatchSummary } from '../scenes/GameScene';
 import { TEAM_COLORS, TEAM_NAMES } from './teams';
 import { getBackend, lobbyCode, lobbyLink, clientId } from '../net';
-import { RejectError, allReady, friendly, hostOf, type Backend, type MatchFinish, type MatchStatus, type Room, type RoomPlayer } from '../net/backend';
+import { RejectError, allReady, friendly, hostOf, type Backend, type MatchFinish, type Room, type RoomPlayer } from '../net/backend';
 import { LobbyFullError, LobbySession, visibleChat, type ChatMsg } from '../net/lobby';
 import { worldHome, openWorldRanking, initBlocks, isBlocked, onBlocks, openWorldProfile } from '../net/world';
 import { showManualModal } from './manual';
 import { RoomSession } from '../net/room';
 import { OnlineGame, type OverStatus } from '../net/online';
 import { gameOf } from '../net/trust';
-import { askAgain, findGame, readQuickGame } from '../net/comeback';
+import { askAgain, findGame, readQuickGame, reenter } from '../net/comeback';
 import { $, closeGame, launchGame, nav, screen, setScreenCleanup, state, toast } from './app';
 import { escapeHtml } from './hud';
 import { renderShop } from './shop';
@@ -957,28 +957,25 @@ async function resumeGame(room: Room) {
   if (!amIn(room)) return renderLobby(lobby!);
   connecting(REJOIN_TEXT);
   const game = new OnlineGame(roomSess!, room, clientId(), statusOf(room));
-  let r = await game.resume(5000);
-  let over: Exclude<MatchStatus, 'open'> | null = null;
-  if (r === 'timeout') {
-    // 아무 기기도 답하지 않는다: 그 사이 끝난 판인지 서버에 묻고, 아직 열린 판이면 조금 더 기다린다
-    const st = await statusOf(room)();
-    if (st !== null && st !== 'open') over = st;
-    else r = await game.resume(10_000);
-  }
-  if (r === 'denied' || r === 'timeout') {
-    game.dispose();
-    // 다시 들어갈 수 없으면 그 판에서 나간 것으로 기록 (모두 나갔으면 방이 지워진다)
-    await backend!.quitGame(room.id, clientId()).catch(() => undefined);
-    await leaveSession();
-    await lobby!.setMyRoom(null);
-    lobby!.unfollow(room.id);
-    started.set(room.id, room.game_no);
-    renderLobby(lobby!);
-    if (over) lateNotice(over, !!room.quick_code);
-    else toast(r === 'denied' ? 'AI가 이어서 조종하고 있어 이 판에는 다시 들어갈 수 없어요' : '게임 상태를 받아오지 못했어요');
-    return;
-  }
-  startOnline(room, game, r);
+  const back = await reenter((ms) => game.resume(ms), statusOf(room));
+  if (typeof back === 'object' && 'snap' in back) return startOnline(room, game, back.snap);
+  game.dispose();
+  const sess = lobby!;
+  // 다시 들어갈 수 없으면 그 판에서 나간 것으로 기록 (모두 나갔으면 방이 지워진다).
+  // 서버에도 닿지 않았으면 (내 통신이 끊겼다) 나가지 않는다: 내 자리는 그대로이고, 통신이 돌아오면 다시 들어갈 수 있다
+  const left = back !== 'cut' && (await backend!.quitGame(room.id, clientId()).then(() => true, () => false));
+  await leaveSession();
+  // (통신이 끊겨 있으면 접속 표시가 바뀌는 데 10초까지 걸린다 — 기다리지 않는다)
+  void sess.setMyRoom(null).catch(() => undefined);
+  sess.unfollow(room.id);
+  started.set(room.id, room.game_no);
+  renderLobby(sess);
+  if (typeof back === 'object') return lateNotice(back.over, !!room.quick_code);
+  if (back === 'denied') return toast('AI가 이어서 조종하고 있어 이 판에는 다시 들어갈 수 없어요');
+  // 보통 방은 목록에 [돌아가기]가 있다. 빠른 대전 방은 목록에 없으므로 답을 받을 때까지 서버에 다시 묻는다
+  if (left || !room.quick_code) return toast('게임 상태를 받아오지 못했어요');
+  toast('통신이 잠깐 안 돼요. 연결되면 하던 판으로 돌아갈게요');
+  void lookForQuickGame(sess);
 }
 
 /** 자리를 비운 사이 끝난 판의 안내 (그 판의 끝을 보지 못하고 대기실로 나왔을 때): 서버가 아는 결과대로 */

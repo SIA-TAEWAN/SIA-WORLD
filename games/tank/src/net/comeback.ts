@@ -1,5 +1,6 @@
-import type { Backend, Room } from './backend';
+import type { Backend, MatchStatus, Room } from './backend';
 import type { LobbySession } from './lobby';
+import type { SnapReply } from './online';
 
 /**
  * 하던 판으로 돌아가기: 대기실에 막 들어온 기기(새로고침 · 앱을 닫았다 다시 연 것)가 낀, 아직 하고 있는 판을 찾는다.
@@ -9,6 +10,7 @@ import type { LobbySession } from './lobby';
  *   멀쩡히 하던 판을 오래된 판으로 보고 스스로 나가 버린다 (내 탱크는 AI 가 이어받는다). 오래됐는지는 서버가 정한다:
  *   빠른 대전 방은 tank_quick_room 이 '하고 있는 판'만 알려 주고, 보통 방은 sweep_rooms 가 신호가 2분 없는 방을 지운다.
  * - '답을 받지 못했다'는 '판이 없다'가 아니다. 없는 것으로 넘기면 AI 가 내 탱크로 둔 점수 판이 나 모르게 끝난다 → 답을 받을 때까지 다시 묻는다.
+ *   판을 찾은 뒤 다시 들어가는 중에 통신이 끊긴 것도 같다 (reenter 의 'cut'): 그 판에서 나간 것으로 하지 않고, 대기실에서 다시 묻는다.
  */
 
 /** 하던 빠른 대전 판의 방: null = 없다 · undefined = 답을 받지 못했다 */
@@ -45,6 +47,30 @@ export async function findGame(sess: LobbySession, quick: Promise<QuickBack>): P
     await sess.refetch();
   }
   return { room: null, unsure };
+}
+
+/** 다시 들어가며 판 상태를 기다리는 시간: 처음 · 서버에 물어 본 뒤 */
+export const RESUME_MS: readonly [number, number] = [5000, 10_000];
+
+/**
+ * 다시 들어가 본 끝: 판 상태를 받았다 · AI 가 이어받아 들어갈 수 없다 · 이미 끝난 판이다 · 'alone' 판은 열려 있는데 답하는 기기가 없다 ·
+ * 'cut' 서버도 답하지 않았다 (내 통신이 끊긴 것이다 — 판이 어떻게 됐는지 모른다)
+ */
+export type Reentry = { snap: SnapReply } | 'denied' | { over: Exclude<MatchStatus, 'open'> } | 'alone' | 'cut';
+
+/** 새로고침한 기기가 방의 다른 기기에게서 판 상태를 받는다 (resume = OnlineGame.resume · status = 이 판이 서버에서 지금 어떻게 됐나) */
+export async function reenter(resume: (ms: number) => Promise<SnapReply | 'denied' | 'timeout'>, status: () => Promise<MatchStatus | null>): Promise<Reentry> {
+  let st: MatchStatus | null = 'open';
+  let r = await resume(RESUME_MS[0]);
+  if (r === 'timeout') {
+    // 아무 기기도 답하지 않는다: 그 사이 끝난 판인지 서버에 묻고, 아니면 조금 더 기다린다
+    st = await status();
+    if (st !== null && st !== 'open') return { over: st };
+    r = await resume(RESUME_MS[1]);
+  }
+  if (r === 'denied') return r;
+  if (r !== 'timeout') return { snap: r };
+  return st === null ? 'cut' : 'alone';
 }
 
 /** 답을 받지 못한 것을 다시 묻기까지 기다리는 시간 (마지막 값을 되풀이한다) */

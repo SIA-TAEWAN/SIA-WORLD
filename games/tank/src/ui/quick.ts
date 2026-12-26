@@ -234,6 +234,8 @@ export function createQuickUi(host: QuickHost): QuickUi {
       coming = true;
       const done = () => {
         coming = false;
+        // 들어가지 못하고 대기실로 돌아왔다: 아직 하고 있는 판이면 서버가 다시 알려 주고, 그때 또 들어간다
+        if (!host.inGame()) entering = null;
       };
       host.rejoin(room, leaving).then(done, done);
     }

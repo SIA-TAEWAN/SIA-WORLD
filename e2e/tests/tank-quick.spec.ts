@@ -2,14 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
-import { cut, cuttable } from './cut';
+import { cut, cuttable, cutWhen } from './cut';
 import { E2E_GAME } from '../../games/tank/tests/e2eSeeds';
 
 /**
  * 시아탱크 빠른 대전: 같은 브라우저의 두 탭(테스트 모드 ?local=1 — 찾는 줄 · 빠른 대전 방 · 판 · 점수는 IndexedDB, 방 채널은 BroadcastChannel).
  *
  * 첫째 테스트: 혼자 찾다 그만두기 → 두 탭이 ⚡ 빠른 대전 → 방 화면 없이 바로 판 → 판을 끝까지 → 두 화면의 결과에 실력 점수 변화 →
- * 둘 다 [다른 상대 찾기] → 다시 만나 둘째 판 → 한 탭 새로고침 → 같은 판으로 돌아옴 → [나가기]의 확인 글에 빠른 대전 안내 →
+ * 둘 다 [다른 상대 찾기] → 다시 만나 둘째 판 → 한 탭 새로고침 → 같은 판으로 돌아옴 → 다시 들어가는 중에 통신이 끊겨도 이어지면 돌아옴 →
+ * [나가기]의 확인 글에 빠른 대전 안내 →
  * 나간 사람은 그 판에 붙들리지 않고 다시 찾을 수 있다.
  * 둘째 테스트: 마지막 턴 바로 앞에서 끊긴 쪽. 이어지면 끝을 본 상대에게서(이미 다른 상대를 찾으러 나갔어도), 그 상대가 창을 닫았으면 서버에서 결과를 받는다.
  *
@@ -158,6 +159,17 @@ test('탱크 빠른 대전 — 두 탭이 짝이 되어 점수 판을 하고, �
 
   // 새로고침한 기기는 하던 판으로 돌아온다 (빠른 대전 방은 대기실 목록에 없어 서버에 따로 묻는다)
   await b.reload();
+  await expect(hud(b)).toBeVisible(SLOW);
+  await expect(b.locator('.screen.lobby')).toHaveCount(0);
+
+  // 다시 들어가는 바로 그때 통신이 끊겼다: 판 상태도 서버의 답도 오지 않는다. 그 판에서 나간 것으로 하지 않고 (AI 가 대신 둔 결과가 나 모르게 점수에 들어간다),
+  // 대기실에서 서버에 다시 묻다가 이어지면 그 판으로 돌아간다
+  await cuttable(b);
+  await cutWhen(b, '다시 들어가는 중');
+  await b.reload();
+  await expect(b.locator('.page-toast')).toContainText('연결되면 하던 판으로', { timeout: 30_000 });
+  await expect(b.locator('.screen.lobby')).toBeVisible();
+  await cut(b, null);
   await expect(hud(b)).toBeVisible(SLOW);
   await expect(b.locator('.screen.lobby')).toHaveCount(0);
 

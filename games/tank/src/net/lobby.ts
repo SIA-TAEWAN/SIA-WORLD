@@ -102,6 +102,13 @@ export class LobbySession {
    */
   private followId: string | null = null;
   private followed: Room | null = null;
+  /**
+   * 따라가는 방을 읽은 횟수 (시작한 순서) · 지금 가진 줄이 몇 번째 것인가. 먼저 시작했는데 늦게 온 답은 버린다 (take):
+   * 만나던 방을 그만 따라갔다가 판이 열려 다시 따라갈 때, 앞서 읽던 '대기 중'이 이제야 와서 새 줄을 덮으면
+   * 시작하지 않은 방으로 알고 하던 판에서 나가 버린다 (ui/online.ts enterRoom)
+   */
+  private reads = 0;
+  private have = 0;
   private onShow: (() => void) | null = null;
 
   constructor(
@@ -240,10 +247,10 @@ export class LobbySession {
     this.sweep();
     try {
       const id = this.followId;
+      const n = ++this.reads;
       const [rooms, one] = await Promise.all([this.backend.listRooms(this.code), id ? this.backend.getRoom(id) : null]);
       this.listed = rooms;
-      // 읽는 사이 다른 방을 따라가게 됐으면 그 방의 것은 버린다
-      if (id && id === this.followId) this.followed = one;
+      if (id) this.take(id, n, one);
       this.merge();
       this.emit();
     } catch {
@@ -256,11 +263,21 @@ export class LobbySession {
     this.rooms = f ? [...this.listed.filter((r) => r.id !== f.id), f] : this.listed;
   }
 
+  /** n 번째로 읽은 그 방의 줄을 넣는다 → 넣었나. 그 사이 다른 방을 따라가게 됐거나 더 새 줄이 있으면 버린다 */
+  private take(id: string, n: number, one: Room | null): boolean {
+    if (id !== this.followId || n < this.have) return false;
+    this.have = n;
+    this.followed = one;
+    return true;
+  }
+
   /** 방 하나를 따라가기 시작한다 (room = 방금 서버에서 받은 그 방 줄, 있으면 바로 넣는다). 한 번에 하나만 따라간다 */
   follow(id: string, room?: Room | null) {
     if (this.followId !== id) this.followed = null;
     this.followId = id;
     if (room && room.id === id) this.followed = room;
+    // 앞서 시작한 읽기는 모두 이보다 옛것이다
+    this.have = ++this.reads;
     this.merge();
     this.emit();
   }
@@ -278,10 +295,9 @@ export class LobbySession {
   async refollow() {
     const id = this.followId;
     if (!id) return;
+    const n = ++this.reads;
     try {
-      const one = await this.backend.getRoom(id);
-      if (id !== this.followId) return;
-      this.followed = one;
+      if (!this.take(id, n, await this.backend.getRoom(id))) return;
       this.merge();
       this.emit();
     } catch {

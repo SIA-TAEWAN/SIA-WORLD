@@ -267,4 +267,57 @@ describe('방 하나 따라가기 (빠른 대전 방 — 대기실 목록에 없
     await Promise.all([slow, slow2]);
     expect(f.sess.rooms.map((r) => [r.id, r.status])).toEqual([['q2', 'waiting']]);
   });
+
+  it('그만 따라갔다가 같은 방을 다시 따라가면, 그 전에 시작한 읽기의 답은 버린다 (시작된 판이 대기 중으로 되돌아가지 않게)', async () => {
+    for (const read of ['refollow', 'refetch'] as const) {
+      const f = fake();
+      f.sess.follow('q1', room('q1'));
+      f.state.one.set('q1', room('q1'));
+      let open!: () => void;
+      f.state.hold = new Promise<void>((r) => (open = r));
+      const slow = f.sess[read]();
+      f.sess.unfollow('q1');
+      f.sess.follow('q1', room('q1', { status: 'playing', game_no: 1 }));
+      open();
+      await slow;
+      expect(f.sess.room('q1')?.status, read).toBe('playing');
+      // 그 뒤에 시작한 읽기는 받는다
+      f.state.hold = null;
+      f.state.one.set('q1', null);
+      await f.sess[read]();
+      expect(f.sess.room('q1'), read).toBeUndefined();
+    }
+  });
+
+  it('그만 따라간 뒤에 늦게 온 답은 넣지 않는다 (목록에 빠른 대전 방이 나오지 않게)', async () => {
+    for (const read of ['refollow', 'refetch'] as const) {
+      const f = fake();
+      f.sess.follow('q1', room('q1'));
+      f.state.one.set('q1', room('q1'));
+      let open!: () => void;
+      f.state.hold = new Promise<void>((r) => (open = r));
+      const slow = f.sess[read]();
+      f.sess.unfollow('q1');
+      open();
+      await slow;
+      expect(f.sess.rooms, read).toEqual([]);
+    }
+  });
+
+  it('먼저 시작한 읽기의 답이 나중에 와도 새 줄을 덮지 않는다', async () => {
+    for (const read of ['refollow', 'refetch'] as const) {
+      const f = fake();
+      f.sess.follow('q1', room('q1'));
+      f.state.one.set('q1', room('q1'));
+      let open!: () => void;
+      f.state.hold = new Promise<void>((r) => (open = r));
+      const slow = f.sess[read]();
+      f.state.hold = null;
+      f.state.one.set('q1', room('q1', { status: 'playing', game_no: 1 }));
+      await f.sess.refollow();
+      open();
+      await slow;
+      expect(f.sess.room('q1')?.status, read).toBe('playing');
+    }
+  });
 });
