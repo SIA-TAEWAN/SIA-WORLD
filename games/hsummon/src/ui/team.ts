@@ -75,7 +75,7 @@ function detail(u: number, tab = dTab): void {
       <div class="trait">${strongIcons(d.elem)}<small>${TRAIT_NOTE[d.elem]}</small></div>
       ${skillLine(d.sk.n, d.sk.d + (ch.st >= 2 ? ' (2단계: 위력 +20%)' : ''), 'skill')}${hasUlt(d, ch.st) ? skillLine(d.ult.n, d.ult.d, 'ult') : skillLine(d.ult.n, '3단계에 열려요', 'lock', true)}
       ${skillLine('고유 능력', pasNote(d.pas), 'new').replace('class="sk"', 'class="sk pasv"')}
-      <button class="btn${inTeam ? '' : ' gold'} big" id="teamBtn" type="button">${inTeam ? '팀에서 빼기' : '팀에 넣기'}</button>`;
+      <div class="stickbar"><button class="btn${inTeam ? '' : ' gold'} big" id="teamBtn" type="button">${inTeam ? '팀에서 빼기' : '팀에 넣기'}</button></div>`;
   }
   // 인연 탭에서는 그림 옆에 인사 말풍선 (그림이 왼쪽으로 조금 비킨다)
   const hi = tab === 'bond' ? bondHi(ch.c) : '';

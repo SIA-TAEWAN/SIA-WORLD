@@ -91,6 +91,7 @@ export function closePop(): void {
 }
 /** 창 뒤의 그림 (이야기 장면): 지역의 전투 배경을 크림빛으로 씻어 깐다. 없으면 여느 어두운 가림막 */
 function setScene(o: HTMLElement, bg: { far: string; ground?: string } | undefined): void {
+  o.classList.toggle('hall', !!bg && !bg.ground);
   o.classList.toggle('scene', !!bg);
   if (bg) { o.style.setProperty('--far', `url("${bg.far}")`); o.style.setProperty('--ground', bg.ground ? `url("${bg.ground}")` : 'none'); }
   else { o.style.removeProperty('--far'); o.style.removeProperty('--ground'); }
