@@ -14,7 +14,7 @@ export const K = {
   maxLv: 99, bag: 40, stash: 100, maxEnh: 10, maxRank: 25, branchRank: 5,
   potions: 3, potionHeal: 0.4, orbHeal: 0.15, manaPerHit: 3, maxMp: 100,
   dropMob: 8, dropElite: 60, pity: 200,
-  floors: 10, abyssSec: 240, minRunMs: 25_000, coinMs: 60_000, coinKills: 10,
+  floors: 10, abyssSec: 240, minRunMs: 8_000, coinMs: 60_000, coinKills: 10,
   /** 지역을 깰 때마다 오르는 최고 레벨 */
   capByRegion: [30, 50, 75, 99, 99],
 } as const;
@@ -29,8 +29,8 @@ export function curve(l: number): number {
 // ── 난이도 ──
 export const DIFFS = [
   { name: '보통', lv: 0, hp: 1, atk: 1, find: 1, gold: 1 },
-  { name: '악몽', lv: 30, hp: 1.15, atk: 1.1, find: 1.6, gold: 1.3 },
-  { name: '지옥', lv: 60, hp: 1.3, atk: 1.2, find: 2.4, gold: 1.7 },
+  { name: '악몽', lv: 30, hp: 1.55, atk: 1.45, find: 1.6, gold: 1.3 },
+  { name: '지옥', lv: 60, hp: 1.9, atk: 1.8, find: 2.4, gold: 1.7 },
 ] as const;
 export const monsterLevel = (region: number, floor: number, diff: number): number => 1 + region * 10 + (floor - 1) + DIFFS[diff].lv;
 export const abyssLevel = (depth: number): number => 10 + depth * 2;
@@ -45,7 +45,7 @@ export const MOB: Record<Role, MobStat> = {
   shoot: { hp: 0.8, atk: 0.9, speed: 2.6, r: 0.42, xp: 1.2 },
   shield: { hp: 2.4, atk: 1.3, speed: 2.1, r: 0.55, xp: 2 },
   bomb: { hp: 0.6, atk: 2.6, speed: 4.1, r: 0.38, xp: 1.1 },
-  boss: { hp: 95, atk: 2.4, speed: 2.4, r: 1.5, xp: 40 },
+  boss: { hp: 78, atk: 2.1, speed: 2.4, r: 1.5, xp: 40 },
 };
 export const PACK: Record<Exclude<Role, 'boss'>, [number, number]> = { rush: [8, 12], shoot: [3, 5], shield: [1, 2], bomb: [2, 4] };
 /** 정예: 1 빠름 · 2 단단함 · 3 원소 폭발 */

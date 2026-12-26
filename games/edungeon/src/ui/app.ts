@@ -1,5 +1,5 @@
 /** 흐름: 시작 화면 → 거점 → 층 선택 → 전투 → 결과. 판을 돌리고, 손가락 · 키보드 입력을 전투에 넘긴다 */
-import { GRADES, K, KNIGHTS, REGIONS, type Elem } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { BOUNTIES, GRADES, K, KNIGHTS, REGIONS, type Elem } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import type { Floor } from '../../../../supabase/functions/_shared/edungeon/floor.ts';
 import { levelCap, skillPoints, statsOf, xpNeed, type Item, type Reward } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import type { NpcId } from '../gfx/models';
@@ -17,14 +17,17 @@ let view: View, w: World, scene: 'title' | 'town' | 'fight' | 'result' = 'title'
 const inp: Input = { mx: 0, mz: 0, attack: false, skill: 0, potion: false, aim: null }, keys = new Set<string>();
 const auto = opt('auto') === '1', speed = Math.max(1, Math.min(12, Number(opt('speed')) || 1)); let bot: Bot | null = null;
 
+/** 이름 + 이/가 */
+const josa = (n: string): string => n + ((n.charCodeAt(n.length - 1) - 0xac00) % 28 ? '이' : '가');
+
 // ── 거점 지도 ──
-const SPOTS: TownSpot[] = [{ id: 'gate', x: 12.5, z: 4, name: '심연 입구' }, { id: 'smith', x: 5.5, z: 9, name: '대장장이' }, { id: 'shop', x: 19.2, z: 9, name: '상인' }, { id: 'stash', x: 6, z: 14.2, name: '보관함' }, { id: 'bounty', x: 19, z: 14.2, name: '의뢰 게시판' }, { id: 'skill', x: 12.5, z: 16.4, name: '원소 제단' }];
+const SPOTS: TownSpot[] = [{ id: 'gate', x: 9.5, z: 4, name: '심연 입구' }, { id: 'smith', x: 6.6, z: 8.6, name: '대장장이' }, { id: 'shop', x: 12.6, z: 8.6, name: '상인' }, { id: 'stash', x: 6.4, z: 13.4, name: '보관함' }, { id: 'bounty', x: 12.6, z: 13.4, name: '의뢰 게시판' }, { id: 'skill', x: 9.5, z: 16, name: '원소 제단' }];
 function townFloor(): Floor {
-  const W = 25, H = 24, cells = new Uint8Array(W * H); for (let z = 3; z < 20; z++) for (let x = 3; x < 22; x++) { const cx = Math.min(x - 3, 21 - x), cz = Math.min(z - 3, 19 - z); if (cx + cz > 1) cells[z * W + x] = 1; }
+  const W = 19, H = 24, cells = new Uint8Array(W * H); for (let z = 3; z < 20; z++) for (let x = 3; x < 16; x++) { const cx = Math.min(x - 3, 15 - x), cz = Math.min(z - 3, 19 - z); if (cx + cz > 1) cells[z * W + x] = 1; }
   // 물건이 선 자리는 지나갈 수 없다
   const block = (x0: number, z0: number, x1: number, z1: number) => { for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) cells[z * W + x] = 2; };
-  block(11, 3, 13, 4); block(4, 8, 5, 9); block(18, 8, 20, 9); block(5, 14, 6, 14); block(18, 14, 19, 14); block(12, 16, 12, 16);
-  return { w: W, h: H, cells, rooms: [], mobs: [], start: { x: 12.5, z: 11 }, boss: false };
+  block(8, 3, 10, 4); block(4, 7, 6, 9); block(11, 8, 13, 9); block(6, 13, 6, 13); block(12, 13, 13, 13); block(9, 15, 9, 16);
+  return { w: W, h: H, cells, rooms: [], mobs: [], start: { x: 9.5, z: 11 }, boss: false };
 }
 const OPEN: Record<NpcId, () => void> = { gate: () => gate(go), smith, shop, stash, bounty: bounties, skill: skills };
 const TALK: Record<NpcId, string> = { gate: '던전 입장', smith: '강화하기', shop: '거래하기', stash: '보관함 열기', bounty: '의뢰 보기', skill: '스킬 배우기' };
@@ -37,13 +40,13 @@ export function startApp(): void {
   $('#goBtn').addEventListener('click', () => gate(go)); $('#talk').addEventListener('click', () => { if (near) OPEN[near](); });
   requestAnimationFrame(loop);
   document.addEventListener('visibilitychange', () => { if (document.hidden && scene === 'fight' && !w.done) pause(); });
-  const g = opt('go'); if (g) { $('#title').classList.add('hidden'); town(); if (g === 'abyss') go('abyss', G.st.abyss.best + 1); else { const [a, b, c] = g.split('.').map(Number); go('story', (a || 1) - 1, b || 1, c || 0); } }
+  const g = opt('go'); if (g) void (auto ? best().then(shut) : Promise.resolve()).then(() => { $('#title').classList.add('hidden'); town(); if (g === 'abyss') go('abyss', G.st.abyss.best + 1); else { const [a, b, c] = g.split('.').map(Number); go('story', (a || 1) - 1, b || 1, c || 0); } });
   Object.assign(window, { __ed: { get w() { return w; }, view, get scene() { return scene; }, G, inp } });
 }
 function town(x?: number, z?: number, to: 'town' | 'title' = 'town'): void {
   scene = to; paused = false; document.body.className = to; $('#fight').classList.add('hidden'); $('#bossbar').classList.add('hidden'); $('#tip').classList.add('hidden'); $('#town').classList.toggle('hidden', to !== 'town'); $('#title').classList.toggle('hidden', to !== 'title'); $('#shade').className = '';
   w = new World({ st: G.st, run: null, town: townFloor() }); if (x !== undefined) { w.hero.x = x; w.hero.z = z!; } w.hero.dir = 0; w.hero.hp = w.stats.hp;
-  view.load(w, 4, 4, SPOTS); near = null; hudKey = ''; clearInput(); drawTop(); bgm('main');
+  view.load(w, 4, 4, SPOTS); view.labels = to === 'town'; near = null; hudKey = ''; clearInput(); drawTop(); bgm('main');
 }
 const NAV: [string, () => string, string, () => void][] = [['bag', () => draw('bag'), '가방', () => bag()], ['skills', () => icon('skill'), '스킬', () => skills()], ['bounty', () => icon('quest'), '의뢰', () => bounties()], ['rank', () => icon('rank'), '랭킹', () => G.openRanking()], ['set', () => icon('settings'), '설정', () => settings(() => undefined)]];
 function drawTop(): void {
@@ -53,7 +56,7 @@ function drawTop(): void {
     ? `<div><span class="face">${el(st.knight)}<b>${st.lv}</b></span><div class="bars"><div style="text-shadow:0 1px 3px #000">${KNIGHTS[st.knight].name} <span class="goldc">${num(statsOf(st).power)}</span></div><div class="bar xp" role="img" aria-label="경험치"><i style="transform:scaleX(${cap ? 1 : st.xp / xpNeed(st.lv)})"></i></div></div><span class="grow"></span><span class="chip">${icon('coin')}${num(st.gold)}</span><span class="chip">${draw('dust')}${num(st.dust)}</span></div>`
     : `<div><span class="face">${el(st.knight)}<b>${st.lv}</b></span><div class="bars"><div class="bar" id="hpBar"><i></i><span></span></div><div class="bar mp" id="mpBar"><i></i></div></div><span class="grow"></span><span class="chip" id="where"></span><button class="round" id="pauseBtn" type="button" aria-label="멈춤"><svg viewBox="0 0 24 24"><path d="M7 4v16M17 4v16" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg></button></div>`;
   if (scene === 'town') {
-    const dots: Record<string, boolean> = { bag: st.bag.some((x) => gain(x).d > 0), skills: skillPoints(st, st.knight) > 0, bounty: st.bounty.ids.some((_, i) => !st.bounty.got[i] && st.bounty.n[i] >= [300, 5, 3, 1, 1, 1][st.bounty.ids[i]]) };
+    const dots: Record<string, boolean> = { bag: st.bag.some((x) => gain(x).d > 0), skills: skillPoints(st, st.knight) > 0, bounty: st.bounty.ids.some((_, i) => !st.bounty.got[i] && st.bounty.n[i] >= BOUNTIES[st.bounty.ids[i]].goal) };
     $('#nav').innerHTML = NAV.map(([k, ic, n]) => `<button type="button" data-n="${k}">${ic()}${n}${dots[k] ? '<i class="dot"></i>' : ''}</button>`).join(''); on($('#nav'), '[data-n]', (e) => NAV.find((x) => x[0] === e.dataset.n)![3]());
   } else $('#pauseBtn').addEventListener('click', pause);
 }
@@ -65,7 +68,7 @@ async function go(mode: 'story' | 'abyss', a: number, b = 1, c = 0): Promise<voi
   w = new World({ st: G.st, run, autoPick: set.pick }); bot = auto ? new Bot(0.8) : null; view.load(w, run.region, run.seed); clearInput(); hudKey = '';
   $('#town').classList.add('hidden'); $('#title').classList.add('hidden'); $('#fight').classList.remove('hidden'); drawTop(); sfx('enter'); bgm('main');
   KNIGHTS[G.st.knight].skills.forEach((s, i) => { if (!i) return; const e = $(`#bS${i}`); $<HTMLImageElement>('img', e).src = skillImg(s.id); e.setAttribute('aria-label', s.n); });
-  call(run.mode === 'abyss' ? `심연 ${run.floor}층` : `${run.floor}층`, run.mode === 'abyss' ? '4분 안에 정예를 쓰러뜨리세요' : run.floor === K.floors ? `${REGIONS[run.region].boss}이(가) 기다린다`.replace('스핑크스이(가)', '스핑크스가').replace('슬라임이(가)', '슬라임이').replace('드래곤이(가)', '드래곤이').replace('주인이(가)', '주인이') : REGIONS[run.region].name);
+  call(run.mode === 'abyss' ? `심연 ${run.floor}층` : `${run.floor}층`, run.mode === 'abyss' ? '4분 안에 정예를 쓰러뜨리세요' : run.floor === K.floors ? `${josa(REGIONS[run.region].boss)} 기다린다` : REGIONS[run.region].name);
   tut = set.tut < 3 && mode === 'story' && a === 0 ? 1 : 0; tutAt = 0;
 }
 function call(s: string, small = ''): void { const c = $('#call'); c.innerHTML = s + (small ? `<small>${small}</small>` : ''); c.classList.remove('on'); void c.offsetWidth; c.classList.add('on'); clearTimeout(callT); callT = window.setTimeout(() => c.classList.remove('on'), 1700); }

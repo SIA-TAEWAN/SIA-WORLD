@@ -1,0 +1,51 @@
+# 엘리멘탈 던전 (games/edungeon)
+
+This file holds what is specific to this game. The repository-wide rules are in the root `CLAUDE.md`. The spec (Korean) is `PRD.md`; art and sound sources are in `ASSETS.md`.
+
+3D hack-and-slash action RPG in Three.js, one player, portrait first (landscape and PC work). Lobby group `elemental`. **Not `games/dungeon`** (시아던전). Id and SQL prefix `edungeon`. Starts closed: `open: false` in `shared/games.js`, `game_open:edungeon` = false.
+
+## How it works
+
+- **State is on the server** (`edungeon-action` + `_shared/edungeon/rules.ts`, optimistic `version`): level, gear, gems, skills, shop, bounties, progress. The seed of a floor and everything it will drop are decided at `start`.
+- **Combat runs on the device** at a fixed 60 Hz step (`src/sim/world.ts`) and is *not* re-played. `finish` sends only killed indexes, picked indexes, time, potions and won; `rules.ts` range-checks them against the stored run and the server's clock. So it follows the rules of the games that are not re-played: in `_coin_unverified_games`, not counted by `_reward_lock`, not in `_weekend_games`.
+- 해피코인: 1 per run of ≥ 60 s with ≥ 10 kills (`K.coinMs`, `K.coinKills`; the same two numbers are in `edungeon_commit`, compared by `scripts/pg-edungeon.ts`).
+- Ranking: `edungeon_ranking` — deepest 끝없는 심연 floor, then the shorter clear time.
+- An unsent result is kept on the device (`pending` in `src/net/api.ts`) and sent again at the next start; `finish` of the same run id is idempotent.
+
+## Folder map
+
+| File | What |
+|---|---|
+| `supabase/functions/_shared/edungeon/data.ts` | All numbers and names: regions, monsters, skills, gear, sets, `DIFFS`, `K` |
+| `…/floor.ts` · `rng.ts` | Floor from a seed · seeded random |
+| `…/rules.ts` | `newState`, `cleanState`, `runAction`, `statsOf` |
+| `src/sim/world.ts` | Combat (no Three.js, no DOM); `events` are drained by the UI for effects and sound |
+| `src/sim/bot.ts` · `gait.ts` | Bot for tests, balance and `&auto=1` · foot placement without sliding |
+| `src/gfx/view.ts` | Low-resolution canvas (~480 px tall) scaled up, camera snapped to pixels, HUD canvas, quality levels |
+| `src/gfx/{knight,models,stage,fx,kit}.ts` | Models built in code, floors, effects, toon material |
+| `src/ui/app.ts` | Title → town → floor choice → fight → result, input, game loop |
+| `src/ui/panels.ts` · `core.ts` | Windows (bag, smith, shop, stash, skills, bounties, gate, settings) · shared pieces |
+| `src/net/*` | `ServerApi` / local mode, shared modules loaded at runtime |
+
+Look: dark stone, ember gold, Jua font. Text and buttons are never pixelated. Triangle limits (knight 5,000 · monster 1,500 · boss 8,000) are checked in `tests/gfx.test.ts`.
+
+## SQL
+
+Everything is in `*_edungeon.sql`: tables `edungeon_profiles` · `edungeon_runs`, `edungeon_load` · `edungeon_commit` (service role only), view `edungeon_ranking`.
+
+## Commands (run in `games/edungeon`)
+
+```bash
+npm run dev        # port 5323 → http://localhost:5323/games/edungeon/?local=1
+npm test           # rules, floors, combat, foot sliding, bot clear, model sizes
+npm run build
+node --experimental-strip-types scripts/bot.ts fire 60 1 0      # balance: knight, runs, seed, highest difficulty (0–2), abyss runs
+# from the repository root
+node --experimental-strip-types scripts/pg-edungeon.ts <pglite folder>
+```
+
+`sim/`, `_shared/` and `scripts/` are run by Node's type stripping: no parameter properties or enums there.
+
+## Local-mode flags (`?local=1`, dev server or localhost only)
+
+`&reset=1` · `&lv=30` · `&gold=` · `&dust=` · `&clear=10` (floors cleared, 40 = all of 보통) · `&gear=0…4` · `&gems=1` · `&knight=water` · `&depth=12` · `&seed=7` · `&go=1.5` (region.floor[.difficulty], only open floors) · `&go=abyss` · `&auto=1` (bot plays) · `&speed=4`. In the console `__ed` holds the running world and view.

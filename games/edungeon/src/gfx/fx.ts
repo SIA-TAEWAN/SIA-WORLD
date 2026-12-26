@@ -3,7 +3,7 @@ import * as T from 'three';
 import type { Elem } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { glow } from './kit';
 
-export const TONE: Record<Elem, [string, string, string]> = { fire: ['#ff5a1f', '#ffb03a', '#fff0b0'], water: ['#2f8fe8', '#6fd6ff', '#eafaff'], wind: ['#3fc98a', '#a8ffd0', '#f4fff8'], earth: ['#b8782e', '#ffc95e', '#fff2c4'] };
+export const TONE: Record<Elem, [string, string, string]> = { fire: ['#ff5a1f', '#ffb03a', '#fff0b0'], water: ['#2f8fe8', '#6fd6ff', '#eafaff'], wind: ['#2fae78', '#6fe3a8', '#d2ffe4'], earth: ['#b8782e', '#ffc95e', '#fff2c4'] };
 const MAX = 420, M = new T.Matrix4(), Q = new T.Quaternion(), P = new T.Vector3(), S = new T.Vector3(), E = new T.Euler(), C = new T.Color();
 interface Bit { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; max: number; s: number; g: number; r: number }
 interface Flash { m: T.Mesh; t: number; max: number; from: number; to: number; op: number; spin: number; rise: number }

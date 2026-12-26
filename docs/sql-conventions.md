@@ -24,9 +24,9 @@ Shared functions that many game migrations redefine (as of 2026-12-24 — verify
 | Function | Latest definition |
 |---|---|
 | `_mission_const` · `_weekend_games` | `20261223080556_hduel.sql` |
-| `_reward_lock` | `20261223091817_ace3d.sql` |
-| `_ach_firsts` · `mission_today` · `fruit_missions` | `20261225025137_lock_notice_firsts_disputes.sql` |
-| `_coin_min_sec` · `_coin_unverified_games` · `_grant_sia_coin` · `_reward_lock_at` · `_league_week_end` · `_mission_add` · `_fruit_mission_add` · `_daily_top_settle` · `_league_settle` · `_pleague_settle` · `knights_pay` · `dodge_league_begin` | `20261224234105_sec_coin_lock.sql` |
+| `_reward_lock` · `_ach_firsts` · `_coin_min_sec` · `_coin_unverified_games` | `20261226075350_edungeon.sql` |
+| `mission_today` · `fruit_missions` | `20261225025137_lock_notice_firsts_disputes.sql` |
+| `_grant_sia_coin` · `_reward_lock_at` · `_league_week_end` · `_mission_add` · `_fruit_mission_add` · `_daily_top_settle` · `_league_settle` · `_pleague_settle` · `knights_pay` · `dodge_league_begin` | `20261224234105_sec_coin_lock.sql` |
 | `admin_reset_password` · `change_password` · `check_legacy` · `claim_legacy_records` | `20261224234103_sec_accounts.sql` |
 | `_pleague_games` · `_duel_games` | `20261224234106_sec_fruit_league.sql` |
 | `_weekend_auto_pick` | `20261224040137_weekend_skip_card_games.sql` |
@@ -78,7 +78,7 @@ Migrations are checked in a real Postgres (PGlite) by scripts, run from the repo
 node --experimental-strip-types scripts/pg-<topic>.ts <pglite folder>
 ```
 
-- Site-wide: `scripts/pg-*.ts` — admin-ops · ai-bankroll · auto-close · character-delete · coin-gift · coin-history · coin-limits · community-event · duel · feed · hive-ach · invite · knights-coin · league · lock-notice · missions · nickname-words · puzzle-league · ranking-no-admin · require-open · reward-lock · sec-accounts · signup-guard · support · survival-defense-coin · weekend-ach, and the game ones kept at the root: ace3d · hduel · hsummon · idle · ov-fun.
+- Site-wide: `scripts/pg-*.ts` — admin-ops · ai-bankroll · auto-close · character-delete · coin-gift · coin-history · coin-limits · community-event · duel · feed · hive-ach · invite · knights-coin · league · lock-notice · missions · nickname-words · puzzle-league · ranking-no-admin · require-open · reward-lock · sec-accounts · signup-guard · support · survival-defense-coin · weekend-ach, and the game ones kept at the root: ace3d · edungeon · hduel · hsummon · idle · ov-fun.
 - Per game: `games/<folder>/scripts/pg-check.ts` (or `pg-action-check.ts` for the `*-action` games); how to run them is in that game's `CLAUDE.md`.
 - A check that signs users up should back-date `profiles.created_at`, or the new-account reward lock applies (`scripts/pg-weekend-ach.ts` shows how) — locked accounts get no attendance / event coins, no per-play coin of the games the server does not re-play, and no ranking prize.
 

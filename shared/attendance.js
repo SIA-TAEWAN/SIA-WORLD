@@ -55,11 +55,11 @@ export function rewardLockText(lock, now = Date.now()) {
 }
 
 /** 서버가 판을 다시 돌려 확인하지 않는 게임 (SQL _coin_unverified_games 와 같은 목록 · 같은 순서) */
-const LOCK_SKIP_GAMES = '서바이벌 · 디펜스 · 피구 · 과일 · 오픈빌리지 · 해피에이스 3D';
+const LOCK_SKIP_GAMES = '서바이벌 · 디펜스 · 피구 · 과일 · 오픈빌리지 · 해피에이스 3D · 엘리멘탈 던전';
 
 /**
  * 로비 🌟 해피코인 칸의 잠금 안내 (SQL my_reward_lock). 무엇을 · 언제까지 못 받는지 줄마다 — 잠겨 있지 않으면 []
- * 잠금 동안 못 받는 것: 출석 · 이벤트 · 초대 보상(_reward_lock), 순위 상금 · 위 여섯 게임의 판 코인과 미션 코인 (20261224234105_sec_coin_lock.sql)
+ * 잠금 동안 못 받는 것: 출석 · 이벤트 · 초대 보상(_reward_lock), 순위 상금 · 위 일곱 게임의 판 코인과 미션 코인 (20261224234105_sec_coin_lock.sql)
  * @param {{ plays?: number, needPlays?: number, needDays?: number, unlockAt?: string } | null | undefined} lock
  * @returns {string[]}
  */
@@ -75,7 +75,7 @@ export function rewardLockNotice(lock, now = Date.now()) {
   return [
     `🔒 새 계정 보상 잠금 중이에요. 가입 ${days}일이 지나고 ${need}판을 끝내면 풀려요 (${parts.join(' · ')})`,
     `잠금 동안 받지 못하는 해피코인: 출석 · 이벤트 · 친구 초대 보상, 주간리그 · 오늘의 도전 1위 상금, ${LOCK_SKIP_GAMES}의 판 코인과 미션 코인`,
-    `이 여섯 게임의 판은 ${need}판에 세지 않아요. 다른 게임의 판 코인과 미션 코인은 지금도 받아요`,
+    `이 일곱 게임의 판은 ${need}판에 세지 않아요. 다른 게임의 판 코인과 미션 코인은 지금도 받아요`,
   ];
 }
 

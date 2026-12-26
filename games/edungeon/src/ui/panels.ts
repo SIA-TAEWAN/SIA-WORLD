@@ -1,9 +1,9 @@
 /** 거점의 창들: 가방 · 대장간 · 상점 · 보관함 · 스킬 · 의뢰 · 층 선택 · 설정 */
-import { BOUNTIES, DIFFS, ELEMS, GEM_MAX, GRADES, K, KNIGHTS, REGIONS, SETS, WEAR, rankMul, type Elem } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { BOUNTIES, DIFFS, ELEMS, GEM_MAX, GRADES, K, KNIGHTS, REGIONS, SETS, WEAR, type Elem } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { abyssOpen, bountyReward, buyGold, enhanceCost, enhancePct, floorsOpen, gemOutGold, knightOpen, levelCap, meltDust, nextDayAt, regionOpen, resetGold, sellGold, skillNow, skillPoints, statsOf, type Item } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { sfx } from '../sfx';
 import { saveSet, set } from '../settings';
-import { $, G, act, ask, draw, el, gain, gemPic, gemText, gemTitle, icon, itemCell, itemInfo, knightName, mmss, num, on, pop, sheet, shut, skillImg, toast, unpop } from './core';
+import { G, act, ask, draw, el, gain, gemPic, gemText, gemTitle, icon, itemCell, itemInfo, knightName, mmss, num, on, pop, sheet, skillImg, toast, unpop } from './core';
 
 const purse = (): string => `<span class="chip">${icon('coin')}${num(G.st.gold)}</span><span class="chip">${draw('dust')}${num(G.st.dust)}</span>`;
 const sortBag = (l: Item[]): Item[] => [...l].sort((a, b) => b.g - a.g || b.l - a.l || a.s.localeCompare(b.s));
@@ -85,7 +85,7 @@ export function stash(): void {
 // ── 스킬 · 기사 ──
 export function skills(): void {
   const st = G.st, k = KNIGHTS[st.knight], pt = skillPoints(st, st.knight), me = st.sk[st.knight];
-  const p = sheet('skills', '스킬', `<div class="kn" style="margin-bottom:10px">${ELEMS.map((e, i) => `<button type="button" data-k="${e}" class="${e === st.knight ? 'on' : ''}" ${knightOpen(st, e) ? '' : 'disabled'}>${el(e)}${knightName(e)}${knightOpen(st, e) ? '' : `<br/><small class="dim">${REGIONS[i - 1].name} 보스</small>`}</button>`).join('')}</div>
+  const p = sheet('skills', '스킬', `<div class="kn" style="margin-bottom:10px">${ELEMS.map((e, i) => `<button type="button" data-k="${e}" class="${e === st.knight ? 'on' : ''}" ${knightOpen(st, e) ? '' : 'disabled'}>${el(e)}${knightName(e)}${knightOpen(st, e) ? '' : `<br/><small class="dim">${i}지역 보스</small>`}</button>`).join('')}</div>
     <p class="c">남은 포인트 <span class="pw">${pt}</span></p>
     ${k.skills.map((s, i) => { const n = skillNow(st, i); return `<div class="card"><div class="sk4"><img alt="" src="${skillImg(s.id)}" /><div class="grow"><h4>${s.n} <span class="goldc">${me.r[i]}</span><span class="dim t">/${K.maxRank}</span></h4><div class="t dim">${s.d}</div><div class="t">피해 ${Math.round(n.m * 100)}%${(n.hits ?? 1) > 1 ? ` × ${n.hits}` : ''}${i ? ` · ${(n.cd * (1 - statsOf(st).cdr / 100)).toFixed(1)}초 · 마력 ${n.mp}` : ''}</div></div><button class="btn gold sm" type="button" data-s="${i}" ${pt > 0 && me.r[i] < K.maxRank ? '' : 'disabled'} aria-label="${s.n} 올리기">＋</button></div>
       <div class="brs">${s.br.map((b, j) => `<button type="button" data-b="${i}.${j}" class="${me.b[i] === j ? 'on' : ''}" ${me.r[i] >= K.branchRank && me.b[i] < 0 ? '' : 'disabled'}>${b.n}<small>${b.d}</small></button>`).join('')}</div>${me.r[i] < K.branchRank ? `<div class="t c dim" style="margin-top:4px">${K.branchRank}등급에 하나를 골라요</div>` : me.b[i] < 0 ? '<div class="t c goldc" style="margin-top:4px">갈래를 하나 고르세요</div>' : ''}</div>`; }).join('')}`,
@@ -93,7 +93,7 @@ export function skills(): void {
   on(p, '[data-s]', (e) => void act('skill', Number(e.dataset.s), 1).then((r) => { if (r) { sfx('promote'); skills(); } }));
   on(p, '[data-b]', (e) => { const [i, j] = e.dataset.b!.split('.').map(Number), b = k.skills[i].br[j]; ask(b.n, `${b.d}<br/><span class="dim">초기화하기 전에는 바꿀 수 없어요</span>`, '고르기', () => void act('branch', i, j).then((r) => { if (r) { sfx('promote'); skills(); } })); });
   on(p, '[data-r]', () => ask('스킬 초기화', `${num(resetGold(G.st))}골드가 들어요.<br/>포인트와 갈래를 모두 돌려받아요.`, '초기화', () => void act('skillReset').then((r) => { if (r) { sfx('claim'); skills(); } })));
-  on(p, '[data-k]', (e) => void act('knight', e.dataset.k).then((r) => { if (r) { sfx('equip'); skills(); } })); void rankMul;
+  on(p, '[data-k]', (e) => void act('knight', e.dataset.k).then((r) => { if (r) { sfx('equip'); skills(); } }));
 }
 export function bounties(): void {
   const st = G.st, w = bountyReward(st), left = nextDayAt(G.api.now()) - G.api.now();
@@ -128,4 +128,3 @@ export function settings(done: () => void, extra = ''): void {
     <div class="card t"><b>PC 조작</b><br/>이동 W A S D · 공격 마우스 왼쪽 · 스킬 1 2 3 · 물약 Q · 메뉴 Esc</div>${extra}`, '', { shut: done });
   on(p, '[data-snd]', () => G.openSound()); on(p, '[data-seg] button', (e) => { const k = (e.parentElement as HTMLElement).dataset.seg, v = e.dataset.v!; if (k === 'shake') set.shake = v === '1'; else if (k === 'gfx') { set.gfx = v as 'auto'; toast('다음 판부터 바뀌어요'); } else set.pick = Number(v); saveSet(); sfx('tap'); settings(done, extra); });
 }
-void $; void shut;

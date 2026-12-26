@@ -16,7 +16,7 @@ The lobby first shows group cards (`GROUPS`); a card opens `#g=<group>` (back re
 
 | Group id | Name | Games |
 |---|---|---|
-| `elemental` | 엘리멘탈 (`top: true`) | `knights` 엘리멘탈 나이츠 · `idle` 엘리멘탈 나이츠 키우기 · `hduel` 엘리멘탈 듀얼 · `hsummon` 엘리멘탈 소환사 |
+| `elemental` | 엘리멘탈 (`top: true`) | `knights` 엘리멘탈 나이츠 · `idle` 엘리멘탈 나이츠 키우기 · `hduel` 엘리멘탈 듀얼 · `hsummon` 엘리멘탈 소환사 · `edungeon` 엘리멘탈 던전 |
 | `cards` | 카드·카지노 | `matgo` · `casino` — both hidden, so the group is never shown in the lobby (they live on `cards/`) |
 | `rpg` | 모험·RPG | `twelve` · `tower` · `finger` · `card` |
 | `action` | 액션·슈팅 | `survival` · `ace` · `charge` |

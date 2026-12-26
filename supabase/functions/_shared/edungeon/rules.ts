@@ -373,7 +373,7 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
   const kills = ids(q.kills, f.mobs.length, f.mobs.length - 1), dead = new Set(kills), picks = ids(q.picks, f.mobs.length, f.mobs.length - 1);
   const won = q.won === true;
   // 말이 되는 판인가: 서버가 잰 시간보다 오래 싸웠을 수 없고, 시간에 견줘 너무 많이 잡았을 수 없다
-  if (cx.now - run.at < ms - 3000 || kills.length > 25 + (ms / 1000) * 5) deny('bad result');
+  if (cx.now - run.at < ms - 3000 || kills.length > 60 + (ms / 1000) * 12) deny('bad result');
   if (won && (!dead.has(goalOf(f)) || ms < K.minRunMs)) deny('bad result');
   if (run.mode === 'abyss' && won && ms > K.abyssSec * 1000 + 500) deny('bad result');
   if (picks.some((i) => !dead.has(i) || !run.drops[i])) deny('bad result');
@@ -397,7 +397,8 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
   st.gold += gold;
   const picked = picks.map((i) => run.drops[i]).sort((a, b) => b.g - a.g);
   for (const it of picked) {
-    if (st.bag.length < K.bag) { st.bag.push(it); rw.items.push(it); } else { rw.melted++; rw.dust += meltDust(it); }
+    // 가방이 차면 희귀 이상은 보관함으로, 나머지는 분해
+    if (st.bag.length < K.bag) { st.bag.push(it); rw.items.push(it); } else if (it.g >= 2 && st.stash.length < K.stash) { st.stash.push(it); rw.items.push(it); } else { rw.melted++; rw.dust += meltDust(it); }
   }
   st.dust += rw.dust;
   for (const g of gems) st.gems[g] = (st.gems[g] ?? 0) + 1;

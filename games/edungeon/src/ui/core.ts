@@ -1,5 +1,5 @@
 /** 화면들이 같이 쓰는 것: 상태 · 서버 부르기 · 창 · 그림 조각 */
-import { ELEMS, GRADES, KNIGHTS, OPTS, SETS, REGIONS, SLOTS, UNIQUE, GEM_NAME, GEM_OPT, gemValue, type Elem, type SlotId } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { GRADES, KNIGHTS, OPTS, SETS, REGIONS, SLOTS, UNIQUE, GEM_NAME, GEM_OPT, gemValue, type Elem, type SlotId } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { itemMain, statsOf, type ActionId, type EdState, type Item } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { friendly, type Api } from '../net/api';
 import { sfx } from '../sfx';
@@ -75,4 +75,4 @@ export function pop(html: string): HTMLElement { const p = $('#pop'); p.innerHTM
 export function unpop(): void { $('#pop').classList.add('hidden'); $('#pop').innerHTML = ''; }
 export function ask(title: string, text: string, yes: string, f: () => void): void { const p = pop(`<h3>${title}</h3><p class="t c">${text}</p><div class="row"><button class="btn" type="button" data-x>취소</button><button class="btn gold" type="button" data-y>${yes}</button></div>`); $('[data-y]', p).addEventListener('click', () => { unpop(); f(); }); }
 export const on = (r: ParentNode, s: string, f: (e: HTMLElement) => void): void => r.querySelectorAll<HTMLElement>(s).forEach((e) => e.addEventListener('click', () => f(e)));
-export const knightName = (e: Elem): string => KNIGHTS[e].name; void ELEMS;
+export const knightName = (e: Elem): string => KNIGHTS[e].name;

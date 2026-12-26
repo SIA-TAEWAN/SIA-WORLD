@@ -26,7 +26,7 @@ export class View {
   private tells = new Map<Tell, { a: T.Mesh; b: T.Mesh }>(); private loots = new Map<Loot, T.Group>(); private shotM: T.InstancedMesh; private zoneM: T.InstancedMesh; private npcs: T.Group[] = []; private rings: T.Mesh; private shieldM: T.Mesh;
   private hud: CanvasRenderingContext2D; private nums: Num[] = []; private map: HTMLCanvasElement | null = null; private seen: Uint8Array = new Uint8Array(0);
   private shake = 0; private t = 0; private cx = 0; private cz = 0; private W = 1; private H = 1; private dpr = 1; private px = 24;
-  /** 0 모두 · 1 그림자 끔 · 2 이펙트 반 · 3 해상도 낮춤 */ level = 0; private slow = 0; private ms = 16; spots: TownSpot[] = []; mapOn = true; private sat = 0; private lost = false;
+  /** 0 모두 · 1 그림자 끔 · 2 이펙트 반 · 3 해상도 낮춤 */ level = 0; private slow = 0; private ms = 16; spots: TownSpot[] = []; mapOn = true; labels = true; private sat = 0; private lost = false;
 
   constructor(readonly canvas: HTMLCanvasElement, private hudC: HTMLCanvasElement) {
     this.gl = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); this.gl.shadowMap.type = T.BasicShadowMap; this.gl.shadowMap.enabled = true;
@@ -76,7 +76,7 @@ export class View {
       case 'swing': fx.slash(w.elem, e.x, e.z, e.dir, e.r, e.n, e.full); break;
       case 'hit': {
         fx.spark(e.x, 0.7, e.z, e.kind === 'dot' ? 1 : e.crit ? 5 : 2, e.crit ? c : b, { v: 4, up: 3, s: 0.13, life: 0.3 });
-        if (this.nums.length < 44) this.nums.push({ x: e.x, y: 1.3, z: e.z, t: 0, s: String(Math.max(1, Math.round(e.dmg))), c: e.crit ? '#ffe14a' : e.kind === 'good' ? '#ffb27a' : e.kind === 'bad' ? '#a9b4c6' : e.kind === 'dot' ? '#ff9a6a' : '#ffffff', size: e.crit ? 21 : e.kind === 'dot' ? 11 : 15, dx: (Math.random() - 0.5) * 1.1 });
+        if (this.nums.length < (e.kind === 'dot' ? 10 : 26)) this.nums.push({ x: e.x + (Math.random() - 0.5) * (w.boss ? 2.4 : 0.7), y: 1.3 + Math.random() * (w.boss ? 1.6 : 0.4), z: e.z, t: 0, s: String(Math.max(1, Math.round(e.dmg))), c: e.crit ? '#ffe14a' : e.kind === 'good' ? '#ffb27a' : e.kind === 'bad' ? '#a9b4c6' : e.kind === 'dot' ? '#ff9a6a' : '#ffffff', size: e.crit ? 21 : e.kind === 'dot' ? 11 : 15, dx: (Math.random() - 0.5) * 1.1 });
         break;
       }
       case 'kill': { const [ma, mb] = TONE[w.foe], big = e.mob.role === 'boss' ? 5 : e.mob.trait ? 2.4 : 1; fx.spark(e.x, 0.5, e.z, 8 * big, ma, { v: 3 + big, up: 4, s: 0.2 }); fx.spark(e.x, 0.6, e.z, 5 * big, mb, { v: 2.5 + big, up: 5, s: 0.14 }); if (big > 1) { fx.ringAt(e.x, e.z, 2.2 * big, mb, 0.5); fx.column(e.x, e.z, big, 5, mb, 0.6); } break; }
@@ -113,7 +113,8 @@ export class View {
     const k = 1 - Math.exp(-dt / 0.07); this.cx += (h.x - this.cx) * k; this.cz += (h.z + (w.run ? 0.4 : -0.6) - this.cz) * k;
     this.shake = Math.max(0, this.shake - dt * 1.6); const sh = this.shake * this.shake * 2.2, q = 1 / this.px, sx = snap(this.cx + (Math.random() - 0.5) * sh, q), sy = snap(-this.cz * SQ + (Math.random() - 0.5) * sh, q);
     // 카메라의 위쪽 축 = (0, √½, −√½): 그 축을 따라 sy 만큼
-    this.cam.position.set(sx, sy * SQ + 40 * SQ, -sy * SQ + 40 * SQ);
+    // 그 자리에서 뒤(0, √½, √½)로 물러난 곳
+    const far = 40 + this.cz * SQ; this.cam.position.set(sx, (sy + far) * SQ, (far - sy) * SQ);
     this.sun.position.set(h.x - 7, 14, h.z + 6); this.sun.target.position.set(h.x, 0, h.z); this.torch.position.set(h.x, 2.6, h.z + 1); this.torch.intensity = 13 + Math.sin(this.t * 9) * 1.2;
     if (this.stage.flames) (this.stage.flames.material as T.MeshBasicMaterial).opacity = 0.16 + Math.sin(this.t * 6) * 0.025;
     this.knight.pose(w, w.stop > 0 ? 0 : dt);
@@ -155,7 +156,7 @@ export class View {
   private drawBoss(m: Mob, w: World): void {
     const b = this.bossM; if (!b) return; const p = b.parts, t = this.t, wind = m.st === 'wind' ? 1 - Math.max(0, m.t) : 0, weak = w.weak > 0 ? 1 : 0, R = w.run!.region;
     b.root.visible = true; b.root.position.set(m.x, (R === 3 ? 0.25 + Math.sin(t * 2) * 0.12 : 0) - weak * 0.12, m.z); b.root.rotation.set(weak * 0.12, m.dir, weak ? Math.sin(t * 9) * 0.03 : 0, 'YXZ');
-    b.mat.flash.value = Math.max(w.phase ? 0.06 + Math.sin(t * 8) * 0.05 : 0, Math.min(0.75, m.flash * 8)); const step = Math.sin(m.walk * 2.2), breathe = Math.sin(t * 2.4);
+    b.mat.flash.value = Math.max(w.phase ? 0.06 + Math.sin(t * 8) * 0.05 : 0, Math.min(0.26, m.flash * 3)); const step = Math.sin(m.walk * 2.2), breathe = Math.sin(t * 2.4);
     if (p.head) p.head.rotation.set(weak * 0.35 - wind * 0.3 + breathe * 0.03, 0, 0); if (p.halo) p.halo.rotation.z = t * (w.phase ? 1.6 : 0.6);
     if (p.armL) { p.armL.rotation.x = -wind * 1.1 + step * 0.2; p.armR.rotation.x = -wind * 1.1 - step * 0.2; } if (R === 3) { p.armL.position.y = 1.3 + breathe * 0.12 + wind * 1.6; p.armR.position.y = 1.3 - breathe * 0.12 + wind * 1.6; }
     if (p.wingL) { const f = Math.sin(t * (wind ? 14 : 4)) * 0.3; p.wingL.rotation.z = -f - wind * 0.3; p.wingR.rotation.z = f + wind * 0.3; } if (p.tail) p.tail.rotation.y = Math.sin(t * 2) * 0.35;
@@ -204,7 +205,7 @@ export class View {
       g.font = `${Math.round(n.size * k)}px 'Jua','Jua Rest',sans-serif`; g.lineWidth = 4; g.strokeStyle = 'rgba(20,8,10,.9)'; g.strokeText(n.s, p.x, p.y); g.fillStyle = n.c; g.fillText(n.s, p.x, p.y); return true;
     }); g.globalAlpha = 1;
     for (const l of w.loot) if (l.kind === 'item' && !l.want && Math.hypot(l.x - w.hero.x, l.z - w.hero.z) < 7) { const p = this.project(l.x, 0.95, l.z); g.font = "700 12px 'Pretendard',sans-serif"; const s = GRADES[l.g].n; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(s, p.x, p.y); g.fillStyle = GRADES[l.g].c; g.fillText(s, p.x, p.y); }
-    if (!w.run) { for (const s of this.spots) { const p = this.project(s.x, s.id === 'gate' ? 4.6 : s.id === 'shop' ? 3 : 2.3, s.z); g.font = `${near === s.id ? 17 : 15}px 'Jua','Jua Rest',sans-serif`; g.lineWidth = 4; g.strokeStyle = 'rgba(14,10,20,.9)'; g.strokeText(s.name, p.x, p.y); g.fillStyle = near === s.id ? '#ffd45e' : '#fff3dc'; g.fillText(s.name, p.x, p.y); } return; }
+    if (!w.run) { if (this.labels) for (const s of this.spots) { const p = this.project(s.x, s.id === 'gate' ? 4.6 : s.id === 'shop' ? 3 : 2.3, s.z); g.font = `${near === s.id ? 17 : 15}px 'Jua','Jua Rest',sans-serif`; g.lineWidth = 4; g.strokeStyle = 'rgba(14,10,20,.9)'; g.strokeText(s.name, p.x, p.y); g.fillStyle = near === s.id ? '#ffd45e' : '#fff3dc'; g.fillText(s.name, p.x, p.y); } return; }
     // 목표가 화면 밖이면 가장자리 화살표 (목표가 있는 방을 아직 못 봤으면 감춘다)
     if (!this.mapOn || !this.map) return; this.reveal(w);
     const size = 86, x0 = this.W - size - 10, y0 = 58 + this.sat, f = w.floor, z = 1.55; g.save(); g.beginPath(); g.roundRect(x0, y0, size, size, 10); g.fillStyle = 'rgba(12,8,14,.62)'; g.fill(); g.clip(); g.imageSmoothingEnabled = false;
@@ -225,4 +226,3 @@ function lootMesh(l: Loot): T.Group {
   if (l.kind === 'item' && l.g >= 1) { const c = GRADES[l.g].c; let m = beams.get(c); if (!m) beams.set(c, (m = glow({ color: c, opacity: 0.35 }))); const b = new T.Mesh(l.g >= 2 ? beamG : halo, m); if (l.g < 2) b.position.y = 0.04; if (l.g === 4) b.scale.set(1.8, 1.4, 1.8); g.add(b); }
   return g;
 }
-

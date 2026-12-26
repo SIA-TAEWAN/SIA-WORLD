@@ -1,6 +1,6 @@
 /**
  * 난이도 재기: 봇이 처음부터 이야기를 따라 층을 깨며 장비를 갈아 끼우고 기술을 찍는다. 규칙(rules.ts)과 전투(world.ts)를 그대로 쓴다.
- *   npx tsx 없이:  node --experimental-strip-types scripts/bot.ts [기사=fire] [최대 판=60] [씨앗=1] [어느 난이도까지=0]
+ *   npx tsx 없이:  node --experimental-strip-types scripts/bot.ts [기사=fire] [최대 판=60] [씨앗=1] [어느 난이도까지=0] [심연 판=0: 이야기 뒤에 이어서]
  * 줄마다: 층 · 레벨 · 전투력 · 걸린 시간 · 남은 체력 · 결과
  */
 import { DIFFS, ELEMS, K, KNIGHTS, REGIONS, type Elem } from '../../../supabase/functions/_shared/edungeon/data.ts';
@@ -9,7 +9,7 @@ import { enhanceCost, enhancePct, newState, regionOpen, runAction, skillPoints, 
 import { Bot } from '../src/sim/bot.ts';
 import { World, type Input } from '../src/sim/world.ts';
 
-const [who = 'fire', maxS = '60', seedS = '1', diffS = '0'] = process.argv.slice(2);
+const [who = 'fire', maxS = '60', seedS = '1', diffS = '0', deepS = '0'] = process.argv.slice(2);
 const rng = new Rng(Number(seedS)), rnd = () => rng.next() / 4294967296;
 let now = 1_800_000_000_000, n = 0;
 const cx = { get now() { return now; }, rnd: () => rng.next(), uuid: () => `r${n++}` };
@@ -53,9 +53,17 @@ for (let run = 0; run < Number(maxS); run++) {
   if (!w.done) w.time = Math.min(w.time, 899);
   now += w.time * 1000 + 20_000; total += w.time;
   if (process.env.DBG) console.log(JSON.stringify({ ...w.result(), kills: w.kills.length, picks: w.picks.length }), w.done, ticks, w.floor.mobs.length);
-  if (w.time < 26 && w.done === 'won') w.time = 26;
+   
   const res = act('finish', st.run!.id, w.result()).reward as Reward;
   if (w.done !== 'won') { lost++; streak++; } else streak = 0;
   console.log(`${REGIONS[region].name.slice(0, 2)} ${DIFFS[diff].name} ${String(floor).padStart(2)}층 Lv${lv}→${st.lv} 힘${pw} ${Math.round(w.time)}초 몹${w.floor.mobs.length} 처치${w.kills.length} 물약${w.result().pots} 체력${Math.round((w.hero.hp / w.stats.hp) * 100)}% ${w.done ?? '시간초과'} 드롭[${drops.sort().join('')}] ${res.unlocked.join(' · ')}`);
+}
+for (let i = 0; i < Number(deepS); i++) {
+  outfit(); const deep = st.abyss.best + 1; if (!attempt('start', 'abyss', deep)) break;
+  const w = new World({ st, run: st.run, rnd }), bot = new Bot(0.7, rnd), inp: Input = { mx: 0, mz: 0, attack: false, skill: 0, potion: false, aim: null }, lv = st.lv;
+  while (w.endT < 1.5 && w.time < 900) { bot.think(w, inp); w.step(inp); w.events.length = 0; }
+  now += w.time * 1000 + 20_000; total += w.time;  
+  act('finish', st.run!.id, w.result()); if (w.done !== 'won') lost++;
+  console.log(`심연 ${deep}층 Lv${lv}→${st.lv} 힘${statsOf(st).power} ${Math.round(w.time)}초 ${w.done}`);
 }
 console.log(`${KNIGHTS[st.knight].name}: ${Math.round(total / 60)}분, 진 판 ${lost}, Lv${st.lv}, 골드 ${st.gold}, 조각 ${st.dust}`);
