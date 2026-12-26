@@ -3,7 +3,7 @@
  * 서버의 시계와 기기의 시계를 따로 두고, 서버의 답이 늦거나 오지 않는 경우까지 본다.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AGAIN_MS, RESUME_MS, askAgain, findGame, readQuickGame, reenter, type Reentry } from '../src/net/comeback';
+import { AGAIN_MS, RESUME_MS, SETTLE_WAIT_MS, askAgain, closeEnded, findGame, readQuickGame, reenter, type Reentry } from '../src/net/comeback';
 import { LobbySession } from '../src/net/lobby';
 import { MATCH_STATUS, type Backend, type Channel, type MatchStatus, type Room } from '../src/net/backend';
 import type { SnapReply } from '../src/net/online';
@@ -186,6 +186,39 @@ describe('하던 판에 다시 들어가기 (reenter)', () => {
   it('열린 판인데 아무도 없는 것(alone)과, 서버도 답하지 않은 것(cut — 내 통신이 끊겼다)은 다르다', async () => {
     expect(await back([], 'open')).toEqual(['alone', [FIRST, '서버에', MORE]]);
     expect(await back([], null)).toEqual(['cut', [FIRST, '서버에', MORE]]);
+  });
+});
+
+describe('판이 끝난 방 닫기 (closeEnded)', () => {
+  /** 부른 때(ms)들. fail = 앞의 몇 번은 서버에 닿지 않는다 · open = 다시 읽어도 게임 중인 방 */
+  async function calls(o: { quick: boolean; host: boolean; fail?: number; open?: boolean }) {
+    const t0 = Date.now();
+    const at: number[] = [];
+    await run(closeEnded({
+      quick: o.quick,
+      host: o.host,
+      end: async () => {
+        at.push(Date.now() - t0);
+        if (at.length <= (o.fail ?? 0)) throw new Error('timeout');
+      },
+      playing: async () => o.open ?? true,
+    }));
+    return at;
+  }
+
+  it('빠른 대전 방은 기준 기기가 아니어도 바로 부른다 (남이 부른 것은 내 새로고침을 막아 주지 않는다)', async () => {
+    for (const host of [true, false]) for (const open of [true, false]) expect(await calls({ quick: true, host, open }), `${host} ${open}`).toEqual([0]);
+  });
+
+  it('보통 방은 기준 기기가 닫고, 다른 기기는 기다렸다가 아직 열려 있을 때만 닫는다', async () => {
+    expect(await calls({ quick: false, host: true })).toEqual([0]);
+    expect(await calls({ quick: false, host: false, open: false })).toEqual([]);
+    expect(await calls({ quick: false, host: false, open: true })).toEqual([SETTLE_WAIT_MS]);
+  });
+
+  it('서버에 닿지 않으면 몇 번 더 부르고 그만둔다', async () => {
+    expect(await calls({ quick: true, host: false, fail: 2 })).toEqual([0, 1500, 4500]);
+    expect(await calls({ quick: true, host: false, fail: 9 })).toHaveLength(4);
   });
 });
 

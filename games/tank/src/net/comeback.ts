@@ -11,6 +11,9 @@ import type { SnapReply } from './online';
  *   빠른 대전 방은 tank_quick_room 이 '하고 있는 판'만 알려 주고, 보통 방은 sweep_rooms 가 신호가 2분 없는 방을 지운다.
  * - '답을 받지 못했다'는 '판이 없다'가 아니다. 없는 것으로 넘기면 AI 가 내 탱크로 둔 점수 판이 나 모르게 끝난다 → 답을 받을 때까지 다시 묻는다.
  *   판을 찾은 뒤 다시 들어가는 중에 통신이 끊긴 것도 같다 (reenter 의 'cut'): 그 판에서 나간 것으로 하지 않고, 대기실에서 다시 묻는다.
+ * - 끝난 판으로는 돌아가지 않게, 판이 끝난 기기가 방을 닫는다 (closeEnded).
+ * - 한계: 턴 기록은 이 기기의 기억에만 있어 새로고침하면 사라진다. 그때 방에 답할 기기가 하나도 없으면 (reenter 의 'alone') 이어 갈 수 없어
+ *   판에서 나간 것이 되고, 상대가 나중에 혼자 결과를 보내면 그대로 기록된다. 기록을 기기에 남겨 두어야 풀린다 (아직 하지 않았다)
  */
 
 /** 하던 빠른 대전 판의 방: null = 없다 · undefined = 답을 받지 못했다 */
@@ -71,6 +74,29 @@ export async function reenter(resume: (ms: number) => Promise<SnapReply | 'denie
   if (r === 'denied') return r;
   if (r !== 'timeout') return { snap: r };
   return st === null ? 'cut' : 'alone';
+}
+
+/** 보통 방: 기준 기기가 아니면 이만큼 기다렸다가, 방이 아직 게임 중일 때만 대신 닫는다 */
+export const SETTLE_WAIT_MS = 5000;
+
+/**
+ * 판이 끝난 방을 닫는다 (end = SQL end_game, 실패하면 몇 번 더 · playing = 방이 아직 이 판을 하는 중인지 다시 읽는다).
+ * - 보통 방: 기준 기기가 닫는다. 다른 기기는 기다렸다가 아직 열려 있을 때만 (화면이 어긋난 기기가 먼저 닫지 않게).
+ * - 빠른 대전 방: 두 기기가 다 바로 부른다. 서버가 부른 사람만 끝낸 것으로 적으므로 (20261226093819_tank_quick_guard.sql)
+ *   남이 부른 것은 내 새로고침을 막아 주지 않는다: 부르기 전에 새로고침하면 끝난 판으로 돌아간다
+ */
+export async function closeEnded(o: { quick: boolean; host: boolean; end: () => Promise<void>; playing: () => Promise<boolean> }): Promise<void> {
+  if (!o.host && !o.quick) {
+    await sleep(SETTLE_WAIT_MS);
+    if (!(await o.playing())) return;
+  }
+  for (let i = 0; i < 4; i++) {
+    try {
+      return await o.end();
+    } catch {
+      await sleep(1500 * (i + 1));
+    }
+  }
 }
 
 /** 답을 받지 못한 것을 다시 묻기까지 기다리는 시간 (마지막 값을 되풀이한다) */

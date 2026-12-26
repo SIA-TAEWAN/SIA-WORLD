@@ -13,7 +13,7 @@ import { showManualModal } from './manual';
 import { RoomSession } from '../net/room';
 import { OnlineGame, type OverStatus } from '../net/online';
 import { gameOf } from '../net/trust';
-import { askAgain, findGame, readQuickGame, reenter } from '../net/comeback';
+import { askAgain, closeEnded, findGame, readQuickGame, reenter } from '../net/comeback';
 import { $, closeGame, launchGame, nav, screen, setScreenCleanup, state, toast } from './app';
 import { escapeHtml } from './hud';
 import { renderShop } from './shop';
@@ -63,8 +63,6 @@ const JOIN_GRACE_MS = 10_000;
 let lastWinner: number | null = null;
 /** 마지막 판의 결과 정리가 끝날 때 (게임방으로 돌아갈 때 먼저 기다린다) */
 let settling: Promise<void> | null = null;
-/** 기준 기기가 아니면 결과 정리를 이만큼 기다렸다가, 방이 아직 진행 중일 때만 대신 한다 */
-const SETTLE_WAIT_MS = 5000;
 const KICKED_TEXT = '자리를 오래 비워 AI가 이어서 조종하고 있어요';
 export const WIND_LABEL: Record<WindMode, string> = { slow: '느리게 ±2', normal: '보통 ±5', fast: '빠르게 ±8' };
 const myPlayer = (room?: Room): RoomPlayer => {
@@ -1061,29 +1059,19 @@ function startOnline(room: Room, game: OnlineGame | null, resume?: Parameters<ty
       document.removeEventListener('visibilitychange', onShow);
       // 판 결과 정리 (실패하면 몇 번 더 시도)
       const present = g.presentIds();
-      // 결과는 기준 기기만 올린다. 다른 기기는 잠깐 기다렸다가 방이 아직 진행 중일 때만 (화면이 어긋난 기기가 먼저 정산하지 않게).
-      // 빠른 대전 방은 언제나 둘 다 부른다: 서버는 부른 사람만 끝낸 것으로 적으므로, 안 부른 기기는 새로고침하면 끝난 판으로 돌아간다
-      const settler = g.isHost();
       // 백발백중은 승패를 기록하지 않는다 (점수는 백발백중 랭킹으로)
       const winner = s.winner === -1 || s.practice ? null : s.winner;
       lastWinner = winner;
-      const settle = async () => {
-        if (!settler) {
-          await new Promise((r) => setTimeout(r, SETTLE_WAIT_MS));
+      const done = closeEnded({
+        quick: quickGame,
+        host: g.isHost(),
+        end: () => backend!.endGame(room.id, g.gameNo, present, winner),
+        playing: async () => {
           await sess.refetch();
           const now = sess.room(room.id);
-          if (!now || now.status !== 'playing' || now.game_no !== g.gameNo) return;
-        }
-        for (let i = 0; i < 4; i++) {
-          try {
-            await backend!.endGame(room.id, g.gameNo, present, winner);
-            break;
-          } catch {
-            await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
-          }
-        }
-      };
-      const done = settle().catch(() => undefined);
+          return now?.status === 'playing' && now.game_no === g.gameNo;
+        },
+      }).catch(() => undefined);
       settling = done;
       let resMis: HTMLElement | null = null;
       /** 빠른 대전: 이 결과 화면의 실력 점수 칸 */
