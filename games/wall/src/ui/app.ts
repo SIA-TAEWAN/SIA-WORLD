@@ -482,6 +482,11 @@ function showQuick() {
   /** 찾기를 시작한 때 (오래 쉬었다 돌아오면 다시 센다 — 서버도 그때부터 다시 센다) */
   let began = Date.now();
   let closed = false;
+  /**
+   * 서버가 찾기 시작을 받았다. 시작하는 부름 ({ start: true }) 만 하던 방 · 판을 정리한다 (방 만들기 · AI 대전과 같다).
+   * 이어서 부르는 것 ({ start: false }) 은 정리하지 않는다 — 찾는 사이에 다른 창에서 연 방 · 판이 2초 만에 닫히거나 기권되지 않게
+   */
+  let started = false;
   /** 탭이 가려져 찾기를 쉬는 중 (서버의 내 줄도 쉰다) · 쉬기 시작한 때 */
   let resting = false;
   let restedAt = 0;
@@ -528,11 +533,18 @@ function showQuick() {
       await rests;
       // 기다리는 사이에 닫혔거나 또 가려졌으면 부르지 않는다
       if (closed || resting) return;
-      const r = await api.act('quick');
+      const r = await api.act('quick', { start: !started });
+      started = true;
       // 그만 찾기를 누른 뒤에 온 답: 화면은 그대로 둔다 (stop 이 서버에 다시 물어 정리한다)
       if (closed) return;
       // 쉬는 중에 온 답 (가려지기 직전에 보낸 것): 그 답이 살려 놓은 줄도 다시 쉬게 한다
       if (resting) return rest();
+      if (r.elsewhere) {
+        // 찾는 사이에 다른 창 · 다른 기기에서 방을 열었거나 판을 시작했다: 그쪽은 그대로 두고 여기서는 그만 찾는다 (내 찾는 줄은 서버가 닫았다)
+        void showHome();
+        toast('다른 창에서 연 방이나 판이 있어서 찾기를 그만뒀어요');
+        return;
+      }
       if (r.game) {
         const id = r.game.id;
         rowId = id;
