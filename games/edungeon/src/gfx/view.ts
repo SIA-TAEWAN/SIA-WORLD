@@ -13,6 +13,7 @@ import { G, Herd, build, glow, skin, softTex, type Bit } from './kit';
 import { Knight } from './knight';
 import { Hero3D, loadHero } from './hero3d';
 import { loadBoss } from './boss3d';
+import { loadMob } from './mob3d';
 import { boss, chest, mobGeo, npc, pet, shrine, townDecor, type BossModel, type NpcId } from './models';
 import { TOWN, buildStage, type Stage } from './stage';
 
@@ -82,11 +83,16 @@ export class View {
     const th = this.stage.theme; this.scene.background = new T.Color(th.bg); this.sky.color.set(th.sky); this.sky.groundColor.set(th.ground); this.sun.color.set(th.sun); this.torch.color.set(th.lamp);
     this.mates = []; this.drawMates(0);
     this.hero(w);
-    if (region < TOWN) { for (const role of ['rush', 'shoot', 'shield', 'bomb', 'goblin'] as const) { if (role === 'goblin' && !w.mobs.some((m) => m.role === role)) continue; const g = mobGeo(region, role), h = new Herd(g, role === 'goblin' ? 4 : 160); g.dispose(); this.herds[role] = h; this.scene.add(h.mesh); } this.putBoss(w, region); }
+    if (region < TOWN) { for (const role of ['rush', 'shoot', 'shield', 'bomb', 'goblin'] as const) { if (role === 'goblin' && !w.mobs.some((m) => m.role === role)) continue; this.putHerd(w, region, role); } this.putBoss(w, region); }
     for (const o of w.things) { const g = o.kind === 'chest' ? chest(o.v === 1) : shrine(SHRINES[o.v].c); g.position.set(o.x, 0, o.z); if (o.kind === 'chest') g.rotation.y = !w.open(o.x - 1.6, o.z) ? 0.9 : !w.open(o.x + 1.6, o.z) ? -0.9 : 0; this.things.set(o, g); this.scene.add(g); }
     this.spots = spots; for (const s of spots) { const g = npc(s.id); g.position.set(s.x, 0, s.z); this.npcs.push(g); this.scene.add(g); } if (spots.length) { const g = townDecor(w.floor.start.x, w.floor.start.z); this.npcs.push(g); this.scene.add(g); }
     this.cx = w.hero.x; this.cz = w.hero.z; this.drawMap(w); this.torch.visible = true;
     this.gl.compile(this.scene, this.cam); oldStage?.dispose(); for (const h of oldHerds) h.dispose();
+  }
+  /** 몬스터: 3D 모델을 받는 동안은 코드로 만든 모양 */
+  private putHerd(w: World, region: number, role: Exclude<Role, 'boss'>): void {
+    const m = loadMob(region, role, () => { const h = this.herds[role]; if (h && !h.map && this.world === w) this.putHerd(w, region, role); }), old = this.herds[role], g = m ? m.geo : mobGeo(region, role), h = new Herd(g, role === 'goblin' ? 4 : 160, m?.map);
+    if (!m) g.dispose(); if (old) { this.scene.remove(old.mesh); old.dispose(); } this.herds[role] = h; this.scene.add(h.mesh);
   }
   /** 보스: 3D 모델을 받는 동안은 임시 모델. 보스가 없는 층에서도 미리 받아 둔다 */
   private putBoss(w: World, region: number): void {
@@ -249,7 +255,7 @@ export class View {
       const lunge = m.role === 'shoot' ? jab * -0.2 : jab * 0.5 - wind * 0.2;
       M.compose(P.set(m.x + Math.sin(m.dir) * lunge, hop, m.z + Math.cos(m.dir) * lunge), Q.setFromEuler(E.set(m.st === 'stun' ? 0.2 : jab * (m.role === 'shoot' ? -0.25 : 0.42) - wind * 0.34, m.dir, m.st === 'stun' ? Math.sin(this.t * 12) * 0.12 : 0, 'YXZ')), S.set(sc / Math.sqrt(sq), sc * sq * (1 - wind * 0.1), sc / Math.sqrt(sq)));
       const tint = m.trait ? C.set(TRAIT_C[m.trait]).lerp(C2.set('#fff'), 0.42).multiplyScalar(1.3) : m.led && m.led > w.time ? C.setRGB(1.35, 1.0, 0.72) : C.setRGB(1, 1, 1); if (m.stat > 0) tint.lerp(C2.set(TONE[w.elem][1]), 0.35 + Math.sin(this.t * 14 + m.id) * 0.12);
-      herd.add(M, tint, m.walk * 4.4, m.st === 'move' ? 0.75 : 0, Math.min(1, m.flash * 11)); blob(m.x, m.z, m.r * 1.12);
+      herd.add(M, tint, m.walk * 4.4, m.st === 'move' ? 0.75 : 0, Math.min(1, m.flash * 11), this.t * 3.4 + m.id); blob(m.x, m.z, m.r * 1.12);
       if (m.stat > 0 && Math.random() < 0.05 * this.fx.rate) this.fx.spark(m.x, 0.6, m.z, 1, TONE[w.elem][1], { v: 0.6, up: 2, g: 0, s: 0.12 });
       if (m.trait && an < 40) { this.auras.setMatrixAt(an, M.compose(P.set(m.x, 0.04, m.z), Q.setFromAxisAngle(UP, this.t * 1.4), S.setScalar(m.r * 2 + Math.sin(this.t * 4 + m.id) * 0.06))); this.auras.setColorAt(an++, C.set(TRAIT_C[m.trait])); }
       if (m.trait && Math.random() < 0.12) this.fx.spark(m.x, 0.3, m.z, 1, TRAIT_C[m.trait], { v: 0.7, up: 2, g: 0, s: 0.12, spread: 0.4 });
@@ -385,7 +391,7 @@ function zoneTex(): T.CanvasTexture {
   g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 2.5; g.beginPath(); g.arc(0, 0, N * 0.36, 0, 7); g.stroke(); for (let i = 0; i < 12; i++) { const a = i * 0.5236; g.beginPath(); g.moveTo(Math.cos(a) * N * 0.37, Math.sin(a) * N * 0.37); g.lineTo(Math.cos(a) * N * 0.43, Math.sin(a) * N * 0.43); g.stroke(); }
   return new T.CanvasTexture(c);
 }
-const drop = (o: T.Object3D): void => o.traverse((x) => { if (x instanceof T.Mesh) x.geometry.dispose(); });
+const drop = (o: T.Object3D): void => o.traverse((x) => { x.userData.off = true; if (x instanceof T.Mesh && !x.geometry.userData.keep) x.geometry.dispose(); });
 let LG: Record<string, T.BufferGeometry> | null = null; const lm = skin(), beams = new Map<string, T.MeshBasicMaterial>(), beamG = new T.CylinderGeometry(0.12, 0.2, 7, 14, 1, true).translate(0, 3.5, 0), halo = new T.CircleGeometry(0.5, 32).rotateX(-Math.PI / 2);
 function lootMesh(l: Loot): T.Group {
   LG ??= { gold: build([{ g: G.rod(8), c: '#ffc93a', r: [1.57, 0, 0], s: [0.34, 0.1, 0.34], e: 0.5 }]), orb: build([{ g: G.ball(1), c: '#ff4a5e', s: 0.46, e: 0.7 }, { g: G.ball(0), c: '#ffd6da', p: [-0.08, 0.1, 0.16], s: 0.14, e: 1 }]), gem: build([{ g: G.gem(), c: '#c58bff', s: [0.34, 0.46, 0.34], e: 0.7 }]), ...Object.fromEntries(GRADES.map((g, i) => ['item' + i, build([{ g: G.box, c: '#5a3c2a', s: [0.5, 0.34, 0.36] }, { g: G.box, c: g.c, p: [0, 0.06, 0], s: [0.54, 0.12, 0.4], e: 0.8 }, { g: G.box, c: '#ffd45e', p: [0, 0.02, 0.19], s: [0.12, 0.14, 0.05], e: 0.6 }])])) };

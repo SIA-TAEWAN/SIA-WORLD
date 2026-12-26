@@ -3,21 +3,24 @@ import * as T from 'three';
 import type { Floor } from '../../../../supabase/functions/_shared/edungeon/floor.ts';
 import { Rng } from '../../../../supabase/functions/_shared/edungeon/rng.ts';
 import { G, build, glow, skin, softTex, type Bit } from './kit';
+import { many, type Tint } from './prop3d';
 import { KINDS, capTex, floorTex, poolTex, wallTex } from './stone';
 
-interface Theme { bg: string; stone: [string, string, string]; seam: string; crack: string | null; wall: string; top: string; sky: string; ground: string; sun: string; lamp: string; props: (() => Bit[])[]; lampBits: () => Bit[]; mote: string }
+interface Theme { bg: string; stone: [string, string, string]; seam: string; crack: string | null; wall: string; top: string; sky: string; ground: string; sun: string; lamp: string; props: Prop[]; lampBits: Prop; mote: string }
+/** 소품: 3D 모델 이름 · 물들일 색 · 받는 동안의 모양 */
+interface Prop { id: string; t?: Tint; bits: () => Bit[] }
 const { box } = G;
-const rock = (a: string, b: string) => (): Bit[] => [{ g: G.rock(), c: a, p: [0, 0.22, 0], r: [0.3, 0.6, 0], s: [0.9, 0.7, 0.8] }, { g: G.rock(), c: b, p: [0.4, 0.14, 0.16], s: [0.46, 0.4, 0.44] }];
-const stub = (a: string, b: string) => (): Bit[] => [{ g: box, c: b, p: [0, 0.1, 0], s: [0.9, 0.2, 0.9] }, { g: G.rod(8), c: a, p: [0, 0.6, 0], r: [0.06, 0, 0.05], s: [0.66, 0.9, 0.66] }, { g: box, c: b, p: [0.6, 0.12, 0.35], r: [0, 0.5, 0], s: [0.36, 0.24, 0.3] }];
-const crystal = (c: string, d: string) => (): Bit[] => [{ g: G.gem(), c, p: [0, 0.5, 0], r: [0.1, 0, 0.15], s: [0.42, 1.3, 0.42], e: 0.55 }, { g: G.gem(), c: d, p: [0.3, 0.3, 0.08], r: [0, 0, -0.5], s: [0.3, 0.8, 0.3], e: 0.45 }, { g: G.gem(), c: d, p: [-0.28, 0.24, 0.1], r: [0, 0, 0.6], s: [0.24, 0.62, 0.24], e: 0.45 }];
-const torch = (metal: string, fire: string, core: string) => (): Bit[] => [{ g: G.rod(6, 0.6), c: metal, p: [0, 0.4, 0], s: [0.3, 0.8, 0.3] }, { g: G.rod(6, 1.4), c: metal, p: [0, 0.88, 0], s: [0.42, 0.2, 0.42] }, { g: G.drop(), c: fire, p: [0, 1.3, 0], s: [0.46, 0.8, 0.46], e: 1 }, { g: G.drop(), c: core, p: [0, 1.22, 0.1], s: [0.26, 0.46, 0.34], e: 1 }, { g: G.drop(), c: fire, p: [0.16, 1.16, 0.04], r: [0, 0, -0.35], s: [0.2, 0.42, 0.2], e: 1 }];
-const bones = (): Bit[] => [{ g: G.ball(1), c: '#e9dfc8', p: [0, 0.16, 0], s: [0.34, 0.3, 0.36] }, { g: box, c: '#2b2024', p: [0, 0.15, 0.17], s: [0.2, 0.08, 0.04] }, { g: box, c: '#d8ccb2', p: [0.34, 0.05, 0.1], r: [0, 0.7, 0], s: [0.5, 0.08, 0.09] }, { g: box, c: '#d8ccb2', p: [-0.3, 0.05, 0.16], r: [0, -0.5, 0], s: [0.44, 0.08, 0.09] }];
-const coral = (): Bit[] => [{ g: G.rod(5, 0.7), c: '#ff7fa6', p: [0, 0.36, 0], s: [0.2, 0.72, 0.2] }, { g: G.rod(5, 0.7), c: '#ff7fa6', p: [0.2, 0.6, 0], r: [0, 0, -0.8], s: [0.14, 0.5, 0.14] }, { g: G.rod(5, 0.7), c: '#ff9ebb', p: [-0.18, 0.5, 0.04], r: [0, 0, 0.8], s: [0.14, 0.46, 0.14] }];
-const pine = (): Bit[] => [{ g: G.rod(5), c: '#5a4636', p: [0, 0.2, 0], s: [0.18, 0.4, 0.18] }, ...[0, 1, 2].map((i) => ({ g: G.cone(6), c: i === 2 ? '#f4fbff' : '#7fa8b8', p: [0, 0.6 + i * 0.36, 0], s: [1 - i * 0.24, 0.6, 1 - i * 0.24] }) as Bit)];
-const pot = (): Bit[] => [{ g: G.rod(7, 0.7), c: '#a5673a', p: [0, 0.26, 0], s: [0.5, 0.52, 0.5] }, { g: G.rod(7), c: '#c48a4e', p: [0, 0.54, 0], s: [0.42, 0.1, 0.42] }];
-const barrel = (): Bit[] => [{ g: G.rod(8), c: '#8a5a34', p: [0, 0.4, 0], s: [0.62, 0.8, 0.62] }, { g: G.rod(8), c: '#4a4650', p: [0, 0.22, 0], s: [0.66, 0.08, 0.66] }, { g: G.rod(8), c: '#4a4650', p: [0, 0.6, 0], s: [0.66, 0.08, 0.66] }];
-const grave = (): Bit[] => [{ g: box, c: '#5a5270', p: [0, 0.42, 0], r: [0, 0, 0.08], s: [0.56, 0.8, 0.18] }, { g: G.rod(12), c: '#5a5270', p: [-0.03, 0.8, 0], r: [1.57, 0, 0], s: [0.56, 0.18, 0.56] }, { g: G.gem(), c: '#b06cff', p: [-0.02, 0.66, 0.1], s: [0.14, 0.22, 0.05], e: 0.8 }, { g: box, c: '#3c3650', p: [0, 0.06, 0.1], s: [0.8, 0.12, 0.6] }];
-const bare = (): Bit[] => [{ g: G.rod(6, 0.6), c: '#3a3048', p: [0, 0.6, 0], r: [0.05, 0, 0.08], s: [0.26, 1.2, 0.26] }, ...([[0.3, 1.24, -0.85, 0.75], [-0.3, 1.1, 0.9, 0.7], [0.08, 1.5, -0.2, 0.7], [-0.14, 1.42, 0.5, 0.45]] as const).map(([x, y, r, l]) => ({ g: G.cone(5), c: '#3a3048', p: [x, y, 0], r: [0, 0, r], s: [0.13, l, 0.13] }) as Bit), { g: G.rock(), c: '#2c2438', p: [0, 0.06, 0], s: [0.7, 0.22, 0.6] }];
+const rock = (a: string, b: string): Prop => ({ id: 'rock', t: { c: b, k: 1.7 }, bits: () => [{ g: G.rock(), c: a, p: [0, 0.22, 0], r: [0.3, 0.6, 0], s: [0.9, 0.7, 0.8] }, { g: G.rock(), c: b, p: [0.4, 0.14, 0.16], s: [0.46, 0.4, 0.44] }] });
+const stub = (a: string, b: string): Prop => ({ id: 'stub', t: { c: b, k: 1.6 }, bits: () => [{ g: box, c: b, p: [0, 0.1, 0], s: [0.9, 0.2, 0.9] }, { g: G.rod(8), c: a, p: [0, 0.6, 0], r: [0.06, 0, 0.05], s: [0.66, 0.9, 0.66] }, { g: box, c: b, p: [0.6, 0.12, 0.35], r: [0, 0.5, 0], s: [0.36, 0.24, 0.3] }] });
+const crystal = (c: string, d: string): Prop => ({ id: 'crystal', t: { c, k: 1.25 }, bits: () => [{ g: G.gem(), c, p: [0, 0.5, 0], r: [0.1, 0, 0.15], s: [0.42, 1.3, 0.42], e: 0.55 }, { g: G.gem(), c: d, p: [0.3, 0.3, 0.08], r: [0, 0, -0.5], s: [0.3, 0.8, 0.3], e: 0.45 }, { g: G.gem(), c: d, p: [-0.28, 0.24, 0.1], r: [0, 0, 0.6], s: [0.24, 0.62, 0.24], e: 0.45 }] });
+const torch = (metal: string, fire: string, core: string): Prop => ({ id: 'torch', t: { c: fire, k: 1.3 }, bits: () => [{ g: G.rod(6, 0.6), c: metal, p: [0, 0.4, 0], s: [0.3, 0.8, 0.3] }, { g: G.rod(6, 1.4), c: metal, p: [0, 0.88, 0], s: [0.42, 0.2, 0.42] }, { g: G.drop(), c: fire, p: [0, 1.3, 0], s: [0.46, 0.8, 0.46], e: 1 }, { g: G.drop(), c: core, p: [0, 1.22, 0.1], s: [0.26, 0.46, 0.34], e: 1 }, { g: G.drop(), c: fire, p: [0.16, 1.16, 0.04], r: [0, 0, -0.35], s: [0.2, 0.42, 0.2], e: 1 }] });
+const bones: Prop = { id: 'bones', bits: () => [{ g: G.ball(1), c: '#e9dfc8', p: [0, 0.16, 0], s: [0.34, 0.3, 0.36] }, { g: box, c: '#2b2024', p: [0, 0.15, 0.17], s: [0.2, 0.08, 0.04] }, { g: box, c: '#d8ccb2', p: [0.34, 0.05, 0.1], r: [0, 0.7, 0], s: [0.5, 0.08, 0.09] }, { g: box, c: '#d8ccb2', p: [-0.3, 0.05, 0.16], r: [0, -0.5, 0], s: [0.44, 0.08, 0.09] }] };
+const coral: Prop = { id: 'coral', bits: () => [{ g: G.rod(5, 0.7), c: '#ff7fa6', p: [0, 0.36, 0], s: [0.2, 0.72, 0.2] }, { g: G.rod(5, 0.7), c: '#ff7fa6', p: [0.2, 0.6, 0], r: [0, 0, -0.8], s: [0.14, 0.5, 0.14] }, { g: G.rod(5, 0.7), c: '#ff9ebb', p: [-0.18, 0.5, 0.04], r: [0, 0, 0.8], s: [0.14, 0.46, 0.14] }] };
+const pine: Prop = { id: 'pine', bits: () => [{ g: G.rod(5), c: '#5a4636', p: [0, 0.2, 0], s: [0.18, 0.4, 0.18] }, ...[0, 1, 2].map((i) => ({ g: G.cone(6), c: i === 2 ? '#f4fbff' : '#7fa8b8', p: [0, 0.6 + i * 0.36, 0], s: [1 - i * 0.24, 0.6, 1 - i * 0.24] }) as Bit)] };
+const pot: Prop = { id: 'pot', bits: () => [{ g: G.rod(7, 0.7), c: '#a5673a', p: [0, 0.26, 0], s: [0.5, 0.52, 0.5] }, { g: G.rod(7), c: '#c48a4e', p: [0, 0.54, 0], s: [0.42, 0.1, 0.42] }] };
+const barrel: Prop = { id: 'barrel', bits: () => [{ g: G.rod(8), c: '#8a5a34', p: [0, 0.4, 0], s: [0.62, 0.8, 0.62] }, { g: G.rod(8), c: '#4a4650', p: [0, 0.22, 0], s: [0.66, 0.08, 0.66] }, { g: G.rod(8), c: '#4a4650', p: [0, 0.6, 0], s: [0.66, 0.08, 0.66] }] };
+const grave: Prop = { id: 'grave', bits: () => [{ g: box, c: '#5a5270', p: [0, 0.42, 0], r: [0, 0, 0.08], s: [0.56, 0.8, 0.18] }, { g: G.rod(12), c: '#5a5270', p: [-0.03, 0.8, 0], r: [1.57, 0, 0], s: [0.56, 0.18, 0.56] }, { g: G.gem(), c: '#b06cff', p: [-0.02, 0.66, 0.1], s: [0.14, 0.22, 0.05], e: 0.8 }, { g: box, c: '#3c3650', p: [0, 0.06, 0.1], s: [0.8, 0.12, 0.6] }] };
+const bare: Prop = { id: 'bare', bits: () => [{ g: G.rod(6, 0.6), c: '#3a3048', p: [0, 0.6, 0], r: [0.05, 0, 0.08], s: [0.26, 1.2, 0.26] }, ...([[0.3, 1.24, -0.85, 0.75], [-0.3, 1.1, 0.9, 0.7], [0.08, 1.5, -0.2, 0.7], [-0.14, 1.42, 0.5, 0.45]] as const).map(([x, y, r, l]) => ({ g: G.cone(5), c: '#3a3048', p: [x, y, 0], r: [0, 0, r], s: [0.13, l, 0.13] }) as Bit), { g: G.rock(), c: '#2c2438', p: [0, 0.06, 0], s: [0.7, 0.22, 0.6] }] };
 /** 거점의 THEMES 번호 (그 앞은 REGIONS 차례) */
 export const TOWN = 5;
 /** 0 불 · 1 물 · 2 바람 · 3 땅 · 4 어둠 · 5 거점 */
@@ -29,8 +32,8 @@ export const THEMES: Theme[] = [
   { bg: '#0a0616', stone: ['#4a4066', '#544a72', '#40375a'], seam: '#1c1530', crack: '#a04cff', wall: '#332a4c', top: '#5e5284', sky: '#d8c8ff', ground: '#4a3470', sun: '#e6dcff', lamp: '#b46cff', props: [grave, bare, crystal('#c07cff', '#7a4ce8'), rock('#3a3054', '#5e5284')], lampBits: torch('#2c2440', '#a050ff', '#f4dcff'), mote: '#ffe9a0' },
   { bg: '#0e0d18', stone: ['#5d5a72', '#67647d', '#545168'], seam: '#322f42', crack: null, wall: '#3f3c52', top: '#6d6985', sky: '#dcd8ff', ground: '#4a3f58', sun: '#ffe9cc', lamp: '#ffb35a', props: [barrel, pot, rock('#4c495f', '#6d6985'), barrel], lampBits: torch('#3a3748', '#ff9a3a', '#ffe9a0'), mote: '#ffcf8a' },
 ];
-const shroom = (): Bit[] => [{ g: G.rod(8, 0.8), c: '#d8ccb0', p: [0, 0.3, 0], s: [0.24, 0.6, 0.24] }, { g: G.half(), c: '#6fae5a', p: [0, 0.52, 0], s: [0.86, 0.6, 0.86] }, ...[[0.2, 0.74, 0.14], [-0.18, 0.72, 0.2], [0, 0.8, -0.1]].map(([x, y, z]) => ({ g: G.ball(0), c: '#e8ffb0', p: [x, y, z], s: [0.13, 0.08, 0.13], e: 0.8 }) as Bit), { g: G.rod(8, 0.8), c: '#d8ccb0', p: [0.42, 0.16, 0.12], s: [0.14, 0.32, 0.14] }, { g: G.half(), c: '#8ac86a', p: [0.42, 0.28, 0.12], s: [0.46, 0.36, 0.46] }];
-const icicle = (): Bit[] => [[0, 0, 1.5, 0.4], [0.32, 0.1, 0.9, 0.28], [-0.3, 0.06, 1.05, 0.3], [0.06, 0.3, 0.6, 0.24]].map(([x, z, h, s], i) => ({ g: G.cone(5), c: i % 2 ? '#c8efff' : '#9fd8f6', p: [x, h / 2, z], r: [0, 0, -x * 0.3], s: [s, h, s], e: 0.3 }) as Bit);
+const shroom: Prop = { id: 'shroom', bits: () => [{ g: G.rod(8, 0.8), c: '#d8ccb0', p: [0, 0.3, 0], s: [0.24, 0.6, 0.24] }, { g: G.half(), c: '#6fae5a', p: [0, 0.52, 0], s: [0.86, 0.6, 0.86] }, ...[[0.2, 0.74, 0.14], [-0.18, 0.72, 0.2], [0, 0.8, -0.1]].map(([x, y, z]) => ({ g: G.ball(0), c: '#e8ffb0', p: [x, y, z], s: [0.13, 0.08, 0.13], e: 0.8 }) as Bit), { g: G.rod(8, 0.8), c: '#d8ccb0', p: [0.42, 0.16, 0.12], s: [0.14, 0.32, 0.14] }, { g: G.half(), c: '#8ac86a', p: [0.42, 0.28, 0.12], s: [0.46, 0.36, 0.46] }] };
+const icicle: Prop = { id: 'icicle', bits: () => [[0, 0, 1.5, 0.4], [0.32, 0.1, 0.9, 0.28], [-0.3, 0.06, 1.05, 0.3], [0.06, 0.3, 0.6, 0.24]].map(([x, z, h, s], i) => ({ g: G.cone(5), c: i % 2 ? '#c8efff' : '#9fd8f6', p: [x, h / 2, z], r: [0, 0, -x * 0.3], s: [s, h, s], e: 0.3 }) as Bit) };
 /** 뒤 다섯 층의 모습: 같은 지역의 더 깊은 곳 (이름은 ui/guide.ts AREA) */
 const DEEP: Partial<Theme>[] = [
   { bg: '#0d0708', stone: ['#3b3436', '#463c3e', '#322c2f'], seam: '#1a1214', crack: '#ff3a24', wall: '#2c2224', top: '#58403e', ground: '#4a2020', sky: '#ffc2a8', lamp: '#ff5630', props: [bones, grave, stub('#4a3c3e', '#6a4038'), bare], mote: '#c8bcb8' },
@@ -101,10 +104,13 @@ export function buildStage(f: Floor, region: number, seed: number, clear: { x: n
     if (s.back && r.chance(16) && !lamps.some((l) => Math.hypot(l.x - s.x, l.z - s.z) < 4)) { lamps.push({ x: s.x, z: s.z - 0.2 }); continue; }
     if (r.chance(24)) lists[r.int(lists.length)].push({ x: s.x, z: s.z - (s.back ? 0.2 : 0), s: 0.75 + r.int(5) * 0.1, a: r.int(7) });
   }
-  const inst = (bits: Bit[], l: { x: number; z: number; s?: number; a?: number }[]) => { if (!l.length) return; const m = new T.InstancedMesh(build(bits), skin(), l.length); l.forEach((o, i) => m.setMatrixAt(i, M.compose(P.set(o.x, 0, o.z), Q.setFromAxisAngle(UP, (o.a ?? 0) * 0.9), S.setScalar(o.s ?? 1)))); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; group.add(m); };
-  inst([{ g: box, c: th.top, p: [0, 0.12, 0.02], s: [0.56, 0.24, 0.36] }, { g: box, c: th.stone[1], p: [0, 1.05, 0], s: [0.4, 1.9, 0.26] }, { g: box, c: th.top, p: [0, 2.04, 0.02], s: [0.58, 0.26, 0.38] }], posts.filter((p) => !lamps.some((l) => Math.abs(l.x - p.x) < 0.6 && Math.abs(l.z - p.z) < 1.2)));
-  if (MONUMENT[region]) inst(MONUMENT[region](), f.decor);
-  th.props.forEach((p, i) => inst(p(), lists[i])); inst(th.lampBits(), lamps);
+  const inst = (p: Prop, l: { x: number; z: number; s?: number; a?: number }[]) => {
+    if (!l.length) return; const at = l.map((o) => new T.Matrix4().compose(P.set(o.x, 0, o.z), Q.setFromAxisAngle(UP, (o.a ?? 0) * 0.9), S.setScalar(o.s ?? 1)));
+    group.add(many(p.id, () => { const m = new T.InstancedMesh(build(p.bits()), skin(), at.length); at.forEach((q, i) => m.setMatrixAt(i, q)); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; return m; }, at, p.t));
+  };
+  inst({ id: 'post', bits: () => [{ g: box, c: th.top, p: [0, 0.12, 0.02], s: [0.56, 0.24, 0.36] }, { g: box, c: th.stone[1], p: [0, 1.05, 0], s: [0.4, 1.9, 0.26] }, { g: box, c: th.top, p: [0, 2.04, 0.02], s: [0.58, 0.26, 0.38] }] }, posts.filter((p) => !lamps.some((l) => Math.abs(l.x - p.x) < 0.6 && Math.abs(l.z - p.z) < 1.2)));
+  if (MONUMENT[region]) inst({ id: 'mon' + region, bits: MONUMENT[region] }, f.decor);
+  th.props.forEach((p, i) => inst(p, lists[i])); inst(th.lampBits, lamps);
   // 등불이 바닥에 비친 빛
   let flames: T.InstancedMesh | null = null;
   if (lamps.length) {
@@ -113,5 +119,5 @@ export function buildStage(f: Floor, region: number, seed: number, clear: { x: n
     lamps.forEach((l, i) => { flames!.setMatrixAt(i * 2, M.compose(P.set(l.x, 0.03, l.z + 0.5), Q.identity(), S.set(3.1, 1, 2.6))); flames!.setMatrixAt(i * 2 + 1, M.compose(P.set(l.x, 1.35, l.z + 0.25), face, S.set(1.25, 1, 1.25))); });
     flames.frustumCulled = false; group.add(flames);
   }
-  return { group, theme: th, lamps, flames, pool, poolC: POOL[region][1], dispose() { group.traverse((o) => { if (o instanceof T.Mesh) { o.geometry.dispose(); (o.material as T.Material).dispose(); if (o instanceof T.InstancedMesh) o.dispose(); } }); for (const t of [ft.map, ft.lit, wtex, ctex, pool]) t?.dispose(); } };
+  return { group, theme: th, lamps, flames, pool, poolC: POOL[region][1], dispose() { group.traverse((o) => { o.userData.off = true; if (o instanceof T.Mesh) { if (!o.geometry.userData.keep) o.geometry.dispose(); (o.material as T.Material).dispose(); if (o instanceof T.InstancedMesh) o.dispose(); } }); for (const t of [ft.map, ft.lit, wtex, ctex, pool]) t?.dispose(); } };
 }
