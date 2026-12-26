@@ -17,32 +17,3 @@ export const TEST_TIMEOUT = 1_200_000;
  * GitHub 검사 기계(4코어 → 3)에서는 기본값과 같다. 시아의탑은 쓰지 않는다: 봇이 층을 오르는 파일이 많아 혼자 돌릴 때 두 배 가까이 느려진다.
  */
 export const MAX_WORKERS = Math.max(1, Math.min(4, os.availableParallelism() - 1));
-
-const RPC_TIMEOUT = /\[vitest-worker\]: Timeout calling "onTaskUpdate"/;
-
-/**
- * 시험은 다 통과했는데 `[vitest-worker]: Timeout calling "onTaskUpdate"` 한 줄 때문에 npm test 가 1 로 끝나던 것을 막는다.
- *
- * 까닭 (vitest 3.2): 시험을 도는 쪽은 진행 상황을 보내고 답을 60초 기다린다 (바꿀 수 있는 설정이 없다).
- * 기다림 없이 60초 넘게 도는 시험이 그 사이에 시작되면, 답은 이미 와 있어도 읽지 못한 채 60초 타이머가 먼저 터진다
- * (Node 는 밀린 타이머를 받은 메시지보다 먼저 처리한다). 보낸 진행 상황은 이미 전해졌고 시험 결과도 그대로 집계된다 —
- * 잘못된 경보다. 이 한 가지 오류만 버리고 (버렸다고 한 줄 알린다), 다른 잡히지 않은 오류는 그대로 실패로 남긴다.
- */
-export function quietRpcTimeout() {
-  return {
-    name: 'sia-quiet-rpc-timeout',
-    configureVitest({ vitest }: { vitest: { state: { catchError(err: unknown, type: string): void } } }) {
-      const state = vitest.state;
-      const real = state.catchError.bind(state);
-      let told = false;
-      state.catchError = (err, type) => {
-        if (RPC_TIMEOUT.test(String((err as { message?: unknown } | null)?.message ?? err))) {
-          if (!told) console.warn('\n[시험 설정] 60초 넘게 도는 시험 때문에 생긴 vitest 진행 알림 시간 초과는 무시했어요 (scripts/vitest-load.ts)');
-          told = true;
-          return;
-        }
-        real(err, type);
-      };
-    },
-  };
-}
