@@ -83,7 +83,7 @@ function tutor(): void {
 }
 function pause(): void {
   if (scene !== 'fight' || w.done || paused) return; paused = true; clearInput();
-  const p = sheet('pause', '잠시 멈춤', `<div class="fbtn" style="padding-top:8vh"><button class="btn gold big" type="button" data-c>계속하기</button><button class="btn" style="justify-content:center" type="button" data-s>설정</button><button class="btn quiet" style="justify-content:center" type="button" data-q>거점으로 귀환</button></div><p class="c dim t">귀환해도 주운 장비와 경험치는 남아요.<br/>이 층은 처음부터 다시 해요.</p>`, '', { shut: () => { if (!sheetOpen()) paused = false; } });
+  const p = sheet('pause', '잠시 멈춤', `<div class="fbtn" style="padding-top:8vh"><button class="btn gold big" style="justify-content:center" type="button" data-c>계속하기</button><button class="btn" style="justify-content:center" type="button" data-s>설정</button><button class="btn quiet" style="justify-content:center" type="button" data-q>거점으로 귀환</button></div><p class="c dim t">귀환해도 주운 장비와 경험치는 남아요.<br/>이 층은 처음부터 다시 해요.</p>`, '', { shut: () => { if (!sheetOpen()) paused = false; } });
   on(p, '[data-c]', shut); on(p, '[data-s]', () => settings(() => { paused = false; pause(); })); on(p, '[data-q]', () => ask('거점으로 귀환', '이 층은 처음부터 다시 해야 해요.', '귀환', () => { w.done = 'lost'; shut(); paused = true; void finish(true); }));
 }
 /** 판 끝: 결과를 기기에 적어 두고 보낸다. 통신이 안 되면 결과 창에서 다시 보낸다 */
