@@ -483,13 +483,16 @@ describe('장부 (Book)', () => {
     const now = at(6) + 60_000;
     const c = check(answer(log, 6), known({ now }))!;
     expect([c.snap.turn, c.news]).toEqual([6, [6]]);
-    book.take(c, 'b', now - 7000, now - 500, now);
+    book.take(c, 'b', now - 7000, now - 500, now, 'back');
     // 화면은 6턴의 처음부터 다시 보여 준다 (날아가는 데 6초)
     clock = 1;
     book.finish(6);
     clock = 7;
     book.begin(7);
     expect(book.openAt(7)).toBe(now);
+    // 그 차례에 3초 동안 멈췄다
+    book.thaw(7, 3000, now + 15_000);
+    expect(book.openAt(7)).toBe(now + 3000);
     // 그 뒤의 턴은 다시 들은 때에 보여 준 시간을 더한다
     book.send(rec(7, 'a', shot), now + 20_000, true);
     clock = 27;
@@ -499,6 +502,48 @@ describe('장부 (Book)', () => {
     expect(book.openAt(8)).toBe(now + 26_000);
   });
 
+  it('돌아와 받은 한 발도 그 턴이 시작된 뒤에 쏜 것이다: 시작된 때에 날아간 시간을 더한 때보다 다음 턴이 이르지 않다', () => {
+    let clock = 0;
+    const log = play(DUO, [], ...shots(6));
+    const { book, known } = deviceA(log.slice(0, 5), { clock: () => clock });
+    const now = at(6) + 60_000;
+    // 6턴은 2초 전에 시작됐는데 벌써 쏘았다고 한다
+    book.take(check(answer(log, 6), known({ now }))!, 'b', now - 2000, now - 500, now, 'back');
+    book.finish(6);
+    clock = 6;
+    book.begin(7);
+    expect(book.openAt(7)).toBe(now + 4000);
+  });
+
+  it('돌아와 받은 답이라도, 답한 기기가 아직 보여 주지 않은 턴에는 안 때에 보여 준 시간을 더한다', () => {
+    let clock = 0;
+    const log = play(DUO, [], ...shots(6));
+    const { book, known } = deviceA(log.slice(0, 5), { clock: () => clock });
+    const now = at(6) + 60_000;
+    // 답한 기기는 아직 내가 쏜 5턴을 보여 주고 있는데, 6턴을 벌써 쏘았다고 한다
+    const c = check(answer(log, 5), known({ now }))!;
+    expect([c.snap.turn, c.news]).toEqual([5, [6]]);
+    book.take(c, 'b', now - 7000, now - 500, now, 'back');
+    for (const [turn, fly] of [[5, 6], [6, 8]]) {
+      book.finish(turn);
+      clock += fly;
+      book.begin(turn + 1);
+    }
+    expect([6, 7].map((t) => book.openAt(t) - now)).toEqual([-1000, 8000]);
+  });
+
+  it('이어 가며 청한 답에서 안 한 발에는 보여 준 시간을 더한다: 방송하지 않고 답에만 실어 내 다음 차례를 줄이지 못한다', () => {
+    let clock = 0;
+    const log = play(DUO, [], ...shots(6));
+    const { book, known } = deviceA(log.slice(0, 5), { clock: () => clock });
+    const now = at(6) + 60_000;
+    book.take(check(answer(log, 6), known({ now }))!, 'b', now - 7000, now - 500, now);
+    book.finish(6);
+    clock = 6;
+    book.begin(7);
+    expect(book.openAt(7)).toBe(now + 6000);
+  });
+
   it('화면은 그대로 두고 몰랐던 턴만 받으면, 이미 시작한 턴의 때는 바뀌지 않는다', () => {
     const log = play(DUO, [], ...shots(6));
     const { book, known } = deviceA(log.slice(0, 5));
@@ -506,7 +551,7 @@ describe('장부 (Book)', () => {
     const now = at(6) + 60_000;
     const c = check(answer(log, 3), known({ now }))!;
     expect([c.same, c.news]).toEqual([true, [6]]);
-    book.take(c, 'b', now, now - 500, now, true);
+    book.take(c, 'b', now, now - 500, now, 'keep');
     expect([book.openAt(6), book.openAt(7), book.page(6)?.by, book.page(5)?.by]).toEqual([at(5), now, 'b', 'a']);
   });
 
@@ -515,7 +560,7 @@ describe('장부 (Book)', () => {
     const log = play(DUO, [], ...shots(6));
     const { book, known } = deviceA(log.slice(0, 5), { clock: () => clock });
     const now = at(6) + 60_000;
-    book.take(check(answer(log, 6), known({ now }))!, 'b', now - 7000, now - 500, now);
+    book.take(check(answer(log, 6), known({ now }))!, 'b', now - 7000, now - 500, now, 'back');
     const again = rec(6, 'b', shot);
     book.hear(again, now + 1000);
     book.use(again, now + 1000);
@@ -551,6 +596,10 @@ describe('장부 (Book)', () => {
     const b = new Book('a', T0);
     b.send(rec(1, 'a', shot), T0 + 10_000, true);
     b.thaw(1, 30_000, T0 + 45_000);
+    // 다음 턴이 시작됐을 수 있는 때는 늦춰진다 (한 번 더 멈췄으면 한 번 더)
+    expect([b.openAt(1), b.openAt(2)]).toEqual([T0, T0 + 40_000]);
+    b.thaw(1, 10_000, T0 + 60_000);
+    expect(b.openAt(2)).toBe(T0 + 50_000);
     b.cut(T0 + 12_000);
     expect(b.page(1)).toMatchObject({ at: T0 + 10_000, lost: false });
   });

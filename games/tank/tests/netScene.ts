@@ -27,6 +27,9 @@ export class NetScene implements SceneApi {
   rate = 1;
   /** 한 발이 날아가고 다음 턴이 시작될 때까지 (초) */
   fly = FLY;
+  /** 받은 기록을 걷고 겨누며 보여 주는 시간 (초): 그동안 이 턴은 아직 판 기록(fullLog)에 없다 */
+  act = 0;
+  private acting: { rec: TurnRecord; left: number } | null = null;
   clock = 0;
   /** 내 차례를 시작한 턴 번호들 */
   readonly aimed: number[] = [];
@@ -92,7 +95,9 @@ export class NetScene implements SceneApi {
     }
     this.timeLeft -= dt;
     const t = this.match.cur;
-    if (this.phase === 'aim') {
+    if (this.acting) {
+      if ((this.acting.left -= dt) <= 0) this.play(this.acting.rec);
+    } else if (this.phase === 'aim') {
       if (this.auto !== null && this.timeLeft <= TURN_SECONDS - this.auto) this.shoot();
       else if (this.timeLeft <= 0) this.shoot(null);
     } else if (this.phase === 'ai') {
@@ -194,7 +199,7 @@ export class NetScene implements SceneApi {
   }
 
   onRemoteLive(l: LiveState) {
-    if (this.phase !== 'remote' || l.turn !== this.match.turn || !this.fits(l.runs)) return;
+    if (this.phase !== 'remote' || this.acting || l.turn !== this.match.turn || !this.fits(l.runs)) return;
     this.apply(l.runs);
   }
 
@@ -209,9 +214,15 @@ export class NetScene implements SceneApi {
     if (have ? have !== rec : !this.net.accepts(rec, m.cur.idx, !!m.cur.ai, this.control(m.cur) !== 'remote')) return;
     this.records.set(rec.turn, rec);
     if ((this.phase === 'aim' || this.phase === 'ai') && this.net.redraw(rec)) return;
-    if (this.phase !== 'remote') return;
+    if (this.phase !== 'remote' || this.acting) return;
     if (!this.fits(rec.runs) && this.net.redraw(rec)) return;
     if (rec.ai) this.takeover(m.current);
+    if (this.act > 0) this.acting = { rec, left: this.act };
+    else this.play(rec);
+  }
+
+  private play(rec: TurnRecord) {
+    this.acting = null;
     this.apply(rec.runs);
     this.finish(rec);
   }
@@ -232,6 +243,7 @@ export class NetScene implements SceneApi {
     this.match = Match.fromSnapshot(snap);
     this.records = new Map(records.map((r) => [r.turn, r]));
     this.early = [];
+    this.acting = null;
     this.log = log?.length === snap.turn - 1 ? log.map((r) => bare(r)) : null;
   }
 

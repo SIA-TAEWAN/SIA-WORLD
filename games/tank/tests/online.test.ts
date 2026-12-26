@@ -932,7 +932,10 @@ describe('비웠다 돌아온 기기', () => {
     ['화면의 판이 기록과 어긋나 있으면 다시 불러온다', { hash: 'x' }, true],
     ['끊긴 줄 모르고 AI 로 넘긴 탱크가 있으면 다시 불러온다', { took: true }, true],
     ['그 기기도 AI 로 알고 있으면 그대로 둔다', { took: true, taken: ['c'] }, false],
-  ] as const)('화면을 가린 기기의 답에 새것이 없는 데까지 이미 와 있다: %s', async (_, opt: { log?: null; hash?: string; took?: boolean; taken?: readonly string[] }, loads) => {
+    ['이번 턴을 이미 다른 기록으로 돌리고 있으면 다시 불러온다', { heard: [5], power: 77 }, true],
+    ['다음 턴의 기록을 다르게 들어 두었으면 다시 불러온다', { heard: [6], power: 77 }, true],
+    ['같은 기록이면 그대로 둔다', { heard: [5, 6] }, false],
+  ] as const)('화면을 가린 기기의 답에 새것이 없는 데까지 이미 와 있다: %s', async (_, opt: { log?: null; hash?: string; took?: boolean; taken?: readonly string[]; heard?: readonly number[]; power?: number }, loads) => {
     vi.useFakeTimers();
     const ids = ['a', 'b', 'c'];
     const f = fakeSession(ids);
@@ -953,7 +956,9 @@ describe('비웠다 돌아온 기기', () => {
       await pass(0);
       return f.sent.filter((m) => m.t === 'snapreq').at(-1)!.at;
     };
-    expect(await ask()).toBe(5);
+    for (const t of opt.heard ?? []) f.recv({ t: 'turn', r: { ...turn(t), input: opt.power ? rec(t, 'b', opt.power).input : null, from: 'b' } });
+    sc.calls.turns.length = 0;
+    expect(await ask()).toBe(opt.heard?.includes(5) ? 5 + opt.heard.length : 5);
     f.recv({ t: 'snap', to: 'a', from: 'b', order: ['a', 'c', 'b'], taken: opt.taken ?? [], snap: { turn: 4 }, log: [1, 2, 3].map(turn), records: [4, 5, 6].map((t) => ({ ...turn(t), from: 'b' })), elapsed: 90 });
     await pass(0);
     expect([g.frozen(), g.isHost(), sc.calls.loaded]).toEqual([false, true, loads ? 1 : 0]);
@@ -995,6 +1000,102 @@ describe('비웠다 돌아온 기기', () => {
     await pass(0);
     expect(sc.calls.loads.map((l) => l.records.map((r) => [r.turn, r.from]))).toEqual([[[3, 'a'], [4, 'c']], [[3, 'a'], [4, 'c']]]);
     g.dispose();
+  });
+
+  it('넘겨받았다는 말을 놓쳤다가 목록에서 알면, 벌써 와서 거절된 이번 턴의 AI 기록을 다시 묻는다 (다음 턴의 것은 그 턴에)', async () => {
+    vi.useFakeTimers();
+    const ids = ['a', 'b', 'c'];
+    const f = fakeSession(ids);
+    const g = new OnlineGame(f.session, roomOf(ids), 'b', async () => 'open', believe);
+    const sc = fakeScene(3);
+    Object.assign(sc.scene.matchState, { turn: 4, current: 2 });
+    g.attach(sc.scene);
+    for (const t of [4, 5]) f.recv({ t: 'turn', r: { ...rec(t, 'a'), ai: 1 } });
+    f.recv({ t: 'sync', turn: 4, hash: 'h4', from: 'a', taken: ['c'] });
+    expect(sc.calls.order).toEqual(['turn 4', 'turn 5', 'takeover 2', 'turn 4']);
+    // 이미 아는 탱크면 다시 묻지 않는다
+    f.recv({ t: 'sync', turn: 5, hash: 'h5', from: 'a', taken: ['c'] });
+    expect(sc.calls.order.length).toBe(4);
+    g.dispose();
+  });
+
+  it('판을 다시 받는 중에 답의 목록에서 알았으면, 화면을 새로 불러온 뒤에만 넘긴다', async () => {
+    vi.useFakeTimers();
+    const ids = ['a', 'b', 'c'];
+    const f = fakeSession(ids);
+    const g = new OnlineGame(f.session, roomOf(ids), 'b', async () => 'open', believe);
+    const sc = fakeScene(3);
+    Object.assign(sc.scene.matchState, { turn: 4, current: 2 });
+    g.attach(sc.scene);
+    f.raw.up = false;
+    await pass(1000);
+    f.raw.up = true;
+    await pass(500);
+    f.recv({ t: 'turn', r: { ...rec(4, 'a'), ai: 1 } });
+    f.recv({ t: 'snap', to: 'b', from: 'a', order: ['a', 'b', 'c'], taken: ['c'], snap: { turn: 4 }, log: [], records: [], elapsed: 1 });
+    await pass(0);
+    expect(sc.calls.order.filter((x) => x !== 'takeover 2')).toEqual(['turn 4', 'load', 'turn 4']);
+    g.dispose();
+  });
+
+  describe('보낸 기록이 닿지 않은 것 같으면 다시 보낸다', () => {
+    /** 5턴(b 의 차례)을 둔 me 의 기기 */
+    const shoot = (me: string) => {
+      vi.useFakeTimers();
+      const ids = ['a', 'b', 'c'];
+      const f = fakeSession(ids);
+      const g = new OnlineGame(f.session, roomOf(ids), me, async () => 'open', believe);
+      n = { dispose: () => g.dispose() } as never;
+      const sc = fakeScene(3);
+      Object.assign(sc.scene.matchState, { turn: 5, current: 1 });
+      g.attach(sc.scene);
+      g.sendTurn(me === 'b' ? rec(5, 'b') : { ...rec(5, 'b'), input: null });
+      const news = (turn: number, from: string) => f.recv({ t: 'sync', turn, hash: 'x', from, taken: [] });
+      const hide = (h: boolean) => (g as unknown as { onVisibility(h: boolean): void }).onVisibility(h);
+      return { f, news, hide, told: () => f.sent.filter((m) => m.t === 'turn').map((m) => m.r.turn) };
+    };
+
+    it('기준 기기가 그 턴을 돌렸다고 알릴 때까지 3초마다', async () => {
+      const { f, news, told } = shoot('b');
+      await pass(2900);
+      expect(told()).toEqual([5]);
+      await pass(600);
+      expect(told()).toEqual([5, 5]);
+      // 앞 턴의 소식 · 기준 기기가 아닌 기기의 소식은 그 턴을 돌렸다는 말이 아니다
+      news(4, 'a');
+      news(5, 'c');
+      await pass(3500);
+      expect(told()).toEqual([5, 5, 5]);
+      expect(f.sent.filter((m) => m.t === 'turn').every((m) => m.r.from === 'b' && m.r.input.power === 50)).toBe(true);
+      news(5, 'a');
+      await pass(20_000);
+      expect(told()).toEqual([5, 5, 5]);
+    });
+
+    it('그 소식이 빠졌으면 다음 턴의 소식으로도 안다', async () => {
+      const { news, told } = shoot('b');
+      news(6, 'a');
+      await pass(10_000);
+      expect(told()).toEqual([5]);
+    });
+
+    it('내가 기준 기기면 한 번만 보낸다 (받지 못한 기기가 소식을 듣고 청한다)', async () => {
+      const { told } = shoot('a');
+      await pass(10_000);
+      expect(told()).toEqual([5]);
+    });
+
+    it('화면을 가린 동안에는 보내지 않고, 돌아와 받은 답에 들어 있으면 더 보내지 않는다', async () => {
+      const { f, hide, told } = shoot('b');
+      hide(true);
+      await pass(10_000);
+      expect(told()).toEqual([5]);
+      hide(false);
+      await pass(100);
+      f.recv({ t: 'snap', to: 'b', from: 'a', order: ['a', 'b', 'c'], taken: [], snap: { turn: 5 }, log: [], records: [rec(5, 'b')], elapsed: 1 });
+      await pass(10_000);
+      expect(told()).toEqual([5]);
+    });
   });
 
   it.each([
