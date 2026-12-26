@@ -8,7 +8,7 @@ import { JOURNEY, MIX_N, MYTH, MYTHIC, SEASON, TIDES, WORDS, journeyReward, seas
 import { hasArt } from '../src/ui/gearart.ts';
 import { genFloor, goalOf, leastMs } from '../../../supabase/functions/_shared/edungeon/floor.ts';
 import { Rng } from '../../../supabase/functions/_shared/edungeon/rng.ts';
-import { optSpan, canWear, cleanState, journeyNow, mixOf, mythOf, dayOf, enhanceCost, fits, floorOf, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState } from '../../../supabase/functions/_shared/edungeon/rules.ts';
+import { nextDayAt, optSpan, canWear, cleanState, journeyNow, mixOf, mythOf, dayOf, enhanceCost, fits, floorOf, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState } from '../../../supabase/functions/_shared/edungeon/rules.ts';
 
 const T0 = 1_800_000_000_000;
 function game(seed = 1) {
@@ -81,7 +81,7 @@ describe('신화', () => {
   });
   it('보통 보스는 주지 않고, 지옥 보스는 조각과 아주 가끔 신화를 준다. 시작할 때는 알 수 없다', () => {
     const g = game(9); g.st.first = 'fire'; g.st.cleared = [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]]; g.st.lv = 99; g.clear(0, 5); expect([g.st.shard, g.st.last!.myth]).toEqual([0, undefined]); let n = 0;
-    for (let i = 0; i < 400; i++) { g.st.bag = []; g.act('start', 'story', i % 5, 5, 2); expect(JSON.stringify(g.st.run)).not.toContain('"g":5'); g.win(); if (g.st.last!.myth) { n++; expect(g.st.bag.some((x) => x.id === g.st.last!.myth!.id)).toBe(true); } }
+    for (let i = 0; i < 400; i++) { g.st.bag = []; g.st.cap.n = g.st.cap.m = 0; /* 하루 제한은 따로 본다 */ g.act('start', 'story', i % 5, 5, 2); expect(JSON.stringify(g.st.run)).not.toContain('"g":5'); g.win(); if (g.st.last!.myth) { n++; expect(g.st.bag.some((x) => x.id === g.st.last!.myth!.id)).toBe(true); } }
     expect(g.st.shard).toBe(400 * MYTHIC.bits[2]); expect(n).toBeGreaterThan(0); expect(n).toBeLessThan(14);
   });
   it('가방과 창고가 가득 차도 신화는 잃지 않는다', () => {
@@ -104,7 +104,7 @@ describe('시즌', () => {
   });
   it('시즌이 바뀌어도 초기화하지 않는다: 시즌 기록만 새로 잰다', () => {
     const g = at(S0), r = new Rng(5); g.act('knight', 'fire'); g.st.lv = 33; g.st.gold = 777; g.st.shard = 9; g.st.abyss = { best: 9, ms: 5000 }; for (let i = 0; i < 3; i++) { g.st.stash.push(rollItem(g.st, r, 5)); g.st.bag.push(rollItem(g.st, r, 5)); } g.st.season = { n: 1, best: 9, ms: 5000, got: JOURNEY.map((_, i) => (i < 2 ? 1 : 0)) }; g.act('slot', 1); g.act('knight', 'wind'); g.act('slot', 0);
-    const keep = (): string => { const { season: _s, shop: _h, bounty: _b, nid: _n, ...x } = g.st; return JSON.stringify(x); }, was = keep(), got = [...g.st.season.got]; g.now = seasonEnd(1) + 1; g.act('ping');
+    const keep = (): string => { const { season: _s, shop: _h, bounty: _b, nid: _n, cap: _c, ...x } = g.st; return JSON.stringify(x); }, was = keep(), got = [...g.st.season.got]; g.now = seasonEnd(1) + 1; g.act('ping');
     expect(keep()).toBe(was); expect(g.st.season).toEqual({ n: 2, best: 0, ms: 0, got }); expect(statsOf(g.st).tide).toBe(1);
   });
   it('예전 저장도 읽고, 여정을 모두 받으면 신화 하나를 만들 만큼 모인다', () => {
@@ -190,6 +190,14 @@ describe('층 결과 검사', () => {
     const g = game(); g.st.lv = 80; for (const c of g.st.cleared) c.fill(5); const from = g.now;
     for (let i = 0; i < 40; i++) { g.act('start', 'story', 4, 5, 2); const run = g.st.run!, b = floorOf(run).mobs.findIndex((m) => m.role === 'boss'); g.now += 4000; g.act('finish', run.id, { won: false, ms: 4000, kills: [b], picks: [], pots: 0, open: [] }); }
     expect(g.st.tot.bosses).toBeLessThanOrEqual(5 + (g.now - from) / 8000); expect(g.st.tot.bosses).toBeGreaterThan(20); const was = g.st.pace; g.act('slot', 1); expect(g.st.pace).toBe(was);
+  });
+  it('신화 조각과 바로 떨어지는 신화는 하루에 정해진 만큼만 (계정마다, 새벽 5시에 다시)', () => {
+    const g = game(); g.st.lv = 80; for (const c of g.st.cleared) c.fill(5); let drops = 0;
+    const boss = () => { const p = g.st.cap.day; g.act('start', 'story', 4, 5, 2); const run = g.st.run!, b = floorOf(run).mobs.findIndex((m) => m.role === 'boss'); g.now += 20_000; g.act('finish', run.id, { won: false, ms: 20_000, kills: [b], picks: [], pots: 0, open: [] }); if (g.st.cap.day === p && g.st.last!.myth) drops++; };
+    g.now = nextDayAt(g.now) + 1; g.act('ping'); const day = g.st.cap.day; for (let i = 0; i < 49; i++) boss(); expect([g.st.shard, g.st.last!.full]).toEqual([98, undefined]); boss(); expect([g.st.shard, g.st.last!.full]).toEqual([MYTHIC.day, true]); boss(); expect([g.st.shard, g.st.last!.shard, g.st.last!.full]).toEqual([MYTHIC.day, undefined, true]);
+    for (let i = 0; i < 900; i++) boss(); expect(g.st.cap.day).toBe(day); expect(g.st.shard).toBe(MYTHIC.day); expect(drops).toBe(MYTHIC.dayDrop);
+    const was = { ...g.st.cap }; g.act('slot', 1); expect(g.st.cap).toEqual(was); g.now = nextDayAt(g.now) + 1; g.act('ping'); expect(g.st.cap).toMatchObject({ n: 0, m: 0 });
+    const old = JSON.parse(JSON.stringify(g.st)); delete old.cap; delete old.pace; expect(cleanState(old, g.now)).toMatchObject({ cap: { day: 0, n: 0, m: 0 }, pace: 0 });
   });
   it('가장 빠른 시간: 가장 빠른 기사가 곧장 달린 것보다 늘 짧다', () => {
     for (let region = 0; region < 5; region++) for (let floor = 1; floor <= 5; floor++) for (let i = 0; i < 12; i++) {
