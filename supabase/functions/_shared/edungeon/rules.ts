@@ -39,7 +39,7 @@ export interface Run { id: string; mode: Mode; region: number; floor: number; di
   /** 상자('0', '1' … = floor.spots 번호)와 고블린('g')에 든 것 */ box: Record<string, { items: Item[]; gem: string }> }
 export interface Reward { id: string; won: boolean; xp: number; gold: number; items: Item[]; melted: number; dust: number; gems: string[]; lvFrom: number; lvTo: number; first: boolean; unlocked: string[]; record: boolean; coin?: boolean; /** 연 상자 수 */ chests?: number;
   /** 보스에게서 얻은 펫 알 · 조각. star = 알을 깐 뒤의 별 (0 = 조각만), dust = 별이 다 차서 받은 강화 조각 */ pet?: { i: number; bits: number; star: number; isNew: boolean; rare: boolean; dust: number };
-  /** 신화 장비가 나왔다 (items 에도 들어 있다) · 신화 조각 · 시즌 기록 */ myth?: Item; shard?: number; season?: boolean }
+  /** 신화 장비가 나왔다 (items 에도 들어 있다) · 신화 조각 · 시즌 기록 */ myth?: Item; shard?: number; /** 오늘 받을 신화 조각을 다 받았다 */ full?: boolean; season?: boolean }
 export interface EdState {
   /** 이 캐릭터의 직업 (아직 안 만든 칸이면 null) */ first: Elem | null;
   v: number; knight: Elem; lv: number; xp: number; gold: number; dust: number; nid: number; pity: number;
@@ -48,7 +48,7 @@ export interface EdState {
   /** 업적마다 받은 단계 수 */ deed: number[];
   /** 펫마다 별(0 = 없다) · 조각 · 희귀한 색을 얻었나. 캐릭터끼리 함께 쓴다 */ pets: { s: number[]; n: number[]; c: number[] };
   /** 데리고 다니는 펫 (−1 = 없음) · 희귀한 색으로 */ pet: number; petc: 0 | 1;
-  /** 신화 조각 */ shard: number; /** 보스 보상의 걸음: 이 시각 + 8초부터 다음 보스를 친다 (계정마다) */ pace: number;
+  /** 신화 조각 */ shard: number; /** 보스 보상의 걸음: 이 시각 + 8초부터 다음 보스를 친다 (계정마다) */ pace: number; /** 오늘 판에서 받은 신화 조각 · 떨어진 신화 (계정마다) */ cap: { day: number; n: number; m: number };
   /** 이번 시즌의 가장 깊은 심연 (시즌이 바뀌면 이 기록만 새로 잰다) · 받은 여정. 캐릭터끼리 함께 쓴다 */ season: { n: number; best: number; ms: number; got: number[] };
   bag: Item[]; /** 캐릭터끼리 함께 쓴다 */ stash: Item[]; eq: Record<string, Item>; gems: Record<string, number>;
   /** 기사마다 스킬 트리에 찍은 점수 (tree.ts 노드 차례) */
@@ -69,7 +69,7 @@ export interface EdState {
 }
 
 /** 쉬는 캐릭터: 함께 쓰는 것(창고 · 펫 · 장비 번호 · 칸)을 뺀 나머지 */
-export type Char = Omit<EdState, 'stash' | 'season' | 'pets' | 'nid' | 'slot' | 'alts' | 'pace'>;
+export type Char = Omit<EdState, 'stash' | 'season' | 'pets' | 'nid' | 'slot' | 'alts' | 'pace' | 'cap'>;
 
 const zeros = () => REGIONS.map(() => 0);
 const newSeason = (n: number, got = JOURNEY.map(() => 0)): EdState['season'] => ({ n, best: 0, ms: 0, got });
@@ -78,7 +78,7 @@ const perKnight = (n: number) => Object.fromEntries(ELEMS.map((e) => [e, Array<n
 const loads = () => Object.fromEntries(ELEMS.map((e) => [e, [...LOAD0]])) as Record<Elem, number[]>;
 export function newState(now: number, seed: number, nid = 1): EdState {
   const st: EdState = {
-    first: null, v: EDUNGEON_STATE, knight: 'fire', lv: 1, xp: 0, gold: 100, dust: 0, nid, pity: 0, look: {}, slot: 0, alts: Array<null>(K.slots).fill(null), deed: DEEDS.map(() => 0), pets: { s: noPets(), n: noPets(), c: noPets() }, pet: -1, petc: 0, shard: 0, pace: 0, season: newSeason(seasonOf(now)), bag: [], stash: [], eq: {}, gems: {},
+    first: null, v: EDUNGEON_STATE, knight: 'fire', lv: 1, xp: 0, gold: 100, dust: 0, nid, pity: 0, look: {}, slot: 0, alts: Array<null>(K.slots).fill(null), deed: DEEDS.map(() => 0), pets: { s: noPets(), n: noPets(), c: noPets() }, pet: -1, petc: 0, shard: 0, pace: 0, cap: { day: 0, n: 0, m: 0 }, season: newSeason(seasonOf(now)), bag: [], stash: [], eq: {}, gems: {},
     tree: perKnight(NODES), load: loads(), codex: [], roll: null, stat: perKnight(STATS.length),
     cleared: DIFFS.map(zeros), abyss: { best: 0, ms: 0 }, shop: { day: 0, items: [] }, bounty: { day: 0, ids: [], n: [], got: [] },
     run: null, last: null, tot: { kills: 0, elites: 0, bosses: 0, floors: 0 },
@@ -88,7 +88,7 @@ export function newState(now: number, seed: number, nid = 1): EdState {
   daily(st, now, new Rng(seed));
   return st;
 }
-function toChar(st: EdState): Char { const { stash: _s, season: _e, pets: _p, nid: _n, slot: _o, alts: _a, pace: _w, ...c } = st; return c; }
+function toChar(st: EdState): Char { const { stash: _s, season: _e, pets: _p, nid: _n, slot: _o, alts: _a, pace: _w, cap: _q, ...c } = st; return c; }
 /** 저장된 상태를 지금 모양으로 (빠진 칸은 새 상태의 값으로) */
 export function cleanState(raw: unknown, now: number, inner = false): EdState {
   const base = newState(now, 1);
@@ -104,7 +104,7 @@ export function cleanState(raw: unknown, now: number, inner = false): EdState {
   { const q = (l: unknown, hi: number) => PETS.map((_, i) => Math.max(0, Math.min(hi, Math.floor(Number((l as number[] | undefined)?.[i]) || 0)))); out.pets = { s: q(s.pets?.s, PET.stars), n: q(s.pets?.n, 1e6), c: q(s.pets?.c, 1) }; }
   if (!Number.isInteger(out.pet) || !PETS[out.pet] || (!inner && !out.pets.s[out.pet])) out.pet = -1;
   if (out.pet < 0 || (!inner && !out.pets.c[out.pet])) out.petc = 0;
-  { const q = s.season, n = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0)); out.season = { n: n(q?.n) || base.season.n, best: n(q?.best), ms: n(q?.ms), got: JOURNEY.map((_, i) => (q?.got?.[i] ? 1 : 0)) }; out.shard = n(s.shard); out.pace = n(s.pace); }
+  { const q = s.season, n = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0)); out.season = { n: n(q?.n) || base.season.n, best: n(q?.best), ms: n(q?.ms), got: JOURNEY.map((_, i) => (q?.got?.[i] ? 1 : 0)) }; out.shard = n(s.shard); out.pace = n(s.pace); out.cap = { day: n(s.cap?.day), n: n(s.cap?.n), m: n(s.cap?.m) }; }
   if (out.run) out.run.box ??= {};
   delete (out as { sk?: unknown }).sk;
   out.deed = DEEDS.map((_, i) => s.deed?.[i] ?? 0);
@@ -130,6 +130,7 @@ export function journeyNow(st: EdState, i: number): number {
 }
 function daily(st: EdState, now: number, r: Rng): void {
   turn(st, now); const day = dayOf(now);
+  if (st.cap.day !== day) st.cap = { day, n: 0, m: 0 };
   if (st.bounty.day !== day) {
     const ids = BOUNTIES.map((_, i) => i).filter((i) => BOUNTIES[i].id !== 'boss' || st.tot.bosses > 0);
     const pick: number[] = [];
@@ -590,9 +591,9 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
 
 /** 칸 i 의 캐릭터로 (비었으면 새로 만들 준비). 창고 · 펫 · 장비 번호 · 칸은 그대로 */
 function enter(st: EdState, i: number, cx: Ctx, r: Rng): void {
-  const { stash, season, pets, alts, nid, pace } = st, next = alts[i], c = next ?? newState(cx.now, cx.rnd(), nid), top = next ? nid : (c as EdState).nid; alts[i] = null;
+  const { stash, season, pets, alts, nid, pace, cap } = st, next = alts[i], c = next ?? newState(cx.now, cx.rnd(), nid), top = next ? nid : (c as EdState).nid; alts[i] = null;
   for (const k of Object.keys(st)) delete (st as unknown as Record<string, unknown>)[k];
-  Object.assign(st, c, { stash, season, pets, alts, pace, slot: i, nid: top }); daily(st, cx.now, r);
+  Object.assign(st, c, { stash, season, pets, alts, pace, cap, slot: i, nid: top }); daily(st, cx.now, r);
 }
 /**
  * join: 남의 판에 들어간다. args[0] = 그 판의 { region, floor, diff, seed } — 기기가 아니라 서버(Edge Function)가 그 판에서 읽어 넣는다.
@@ -702,8 +703,8 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
   st.gold += gold;
   // 신화: 펫의 알처럼 판이 끝난 뒤에 여기서 정한다 (시작할 때 정하면 기기가 미리 보고 다시 시작할 수 있다)
   const deep = run.mode === 'abyss' && won && run.floor >= MYTHIC.depth, mr = new Rng(cx.rnd()), odds = deep ? Math.min(MYTHIC.abyssMax, MYTHIC.abyss + (run.floor - MYTHIC.depth) * MYTHIC.abyssPer) : bosses ? MYTHIC.boss[run.diff] : 0;
-  if (mr.int(10_000) < odds * 100) found.push((rw.myth = rollItem(st, mr, run.lv, { force: 5, slot: SLOTS[mr.int(SLOTS.length)].id })));
-  const bits = deep ? 1 + Math.floor(run.floor / 20) : bosses ? MYTHIC.bits[run.diff] : 0; if (bits) { st.shard += bits; rw.shard = bits; }
+  if (mr.int(10_000) < odds * 100 && st.cap.m < MYTHIC.dayDrop) { st.cap.m++; found.push((rw.myth = rollItem(st, mr, run.lv, { force: 5, slot: SLOTS[mr.int(SLOTS.length)].id }))); }
+  const gain = deep ? 1 + Math.floor(run.floor / 20) : bosses ? MYTHIC.bits[run.diff] : 0, bits = Math.min(gain, MYTHIC.day - st.cap.n); if (gain) { st.shard += bits; st.cap.n += bits; if (bits) rw.shard = bits; if (st.cap.n >= MYTHIC.day) rw.full = true; }
   const picked = [...picks.map((i) => run.drops[i]), ...found].sort((a, b) => b.g - a.g);
   for (const it of picked) {
     // 가방이 차면 영웅 이상은 함께 쓰는 창고로, 나머지는 분해. 신화는 넘쳐도 가방에
