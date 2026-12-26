@@ -6,6 +6,7 @@ import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type Worl
 import { initSfx, sfx } from './sfx';
 import { startApp } from './ui/app';
 import { G, toast } from './ui/core';
+import { setUp } from './ui/together';
 
 const boot = document.querySelector<HTMLElement>('#boot')!;
 function failed(msg: string): void {
@@ -30,6 +31,6 @@ async function start(): Promise<void> {
   document.querySelector('#lobby')!.setAttribute('href', worldHome()); initSfx(sound);
   document.addEventListener('click', (e) => { if (e.target instanceof Element && e.target.closest('button, a.btn') && !(e.target.closest('button') as HTMLButtonElement | null)?.disabled) sfx('tap'); }, true);
   document.querySelector('#app')!.classList.remove('hidden');
-  startApp(); boot.classList.add('hidden'); (window as Window & { __edUp?: boolean }).__edUp = true;
+  setUp(user); startApp(); boot.classList.add('hidden'); (window as Window & { __edUp?: boolean }).__edUp = true;
 }
 start().catch((e) => { console.error(e); failed('엘리멘탈 던전을 시작하지 못했어요.<br/>잠시 뒤에 다시 시도해 주세요.'); });

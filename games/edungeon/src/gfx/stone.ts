@@ -15,6 +15,15 @@ function slab(g: CanvasRenderingContext2D, r: Rng, x: number, y: number, w: numb
   g.lineWidth = 5; g.strokeStyle = 'rgba(255,255,255,.13)'; g.beginPath(); g.moveTo(x + 1, y + h - rad); g.lineTo(x + 1, y + rad); g.quadraticCurveTo(x + 1, y + 1, x + rad, y + 1); g.lineTo(x + w - rad, y + 1); g.stroke();
   g.lineWidth = 7; g.strokeStyle = 'rgba(0,0,0,.26)'; g.beginPath(); g.moveTo(x + rad, y + h); g.lineTo(x + w - rad, y + h); g.quadraticCurveTo(x + w, y + h, x + w, y + h - rad); g.lineTo(x + w, y + rad); g.stroke(); g.restore();
 }
+/** 못의 물결: 사방으로 이어지는 무늬 */
+export function poolTex(deep: string, light: string): T.CanvasTexture {
+  const N = 256, [c, g] = mk(N, N), r = new Rng(deep.length * 77 + parseInt(light.slice(1), 16)); g.fillStyle = deep; g.fillRect(0, 0, N, N);
+  const each = (f: (x: number, y: number) => void, x: number, y: number) => { for (const a of [-N, 0, N]) for (const b of [-N, 0, N]) f(x + a, y + b); };
+  for (let i = 0; i < 26; i++) { const q = 24 + r.int(46), o = 0.1 + r.int(18) / 100; each((x, y) => { const d = g.createRadialGradient(x, y, 0, x, y, q); d.addColorStop(0, light); d.addColorStop(1, light + '00'); g.globalAlpha = o; g.fillStyle = d; g.fillRect(x - q, y - q, q * 2, q * 2); }, r.int(N), r.int(N)); }
+  g.strokeStyle = light; g.lineCap = 'round';
+  for (let i = 0; i < 20; i++) { const a = r.int(N), b = r.int(N), l = 14 + r.int(26), k = r.int(16) - 8; g.globalAlpha = 0.3 + r.int(40) / 100; g.lineWidth = 2 + r.int(4); each((x, y) => { g.beginPath(); g.moveTo(x - l, y); g.quadraticCurveTo(x, y + k, x + l, y + r.int(3)); g.stroke(); }, a, b); }
+  return tex(c, true);
+}
 export const KINDS = 4;
 /** 바닥: 돌판 네 가지 × (보통 · 갈라짐). lit = 갈라진 틈에서 새는 빛 */
 export function floorTex(stone: string[], seam: string, crack: string | null, seed: number): { map: T.CanvasTexture; lit: T.CanvasTexture | null } {

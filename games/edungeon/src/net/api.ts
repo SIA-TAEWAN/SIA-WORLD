@@ -1,6 +1,7 @@
-import { DIFFS, ELEMS, K, REGIONS, SLOTS, type Elem } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { CORE, DIFFS, ELEMS, K, REGIONS, SLOTS, type Elem, type Sex, type SlotId } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { KINDS, SETS, armOf, setKind } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
 import { Rng } from '../../../../supabase/functions/_shared/edungeon/rng.ts';
-import { RuleError, cleanState, newState, rollItem, runAction, type ActionId, type EdState } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { canWear, RuleError, cleanState, newState, rollItem, runAction, type ActionId, type EdState } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { LOCAL_MODE, opt, params } from './local';
 import { worldSupabase } from './world';
 
@@ -40,8 +41,8 @@ async function serverApi(): Promise<Api> {
 
 /**
  * 테스트 모드: 같은 규칙으로 이 기기(localStorage)에만 저장한다. 주소 옵션:
- *   &reset=1 처음부터 · &lv=30 레벨 · &gold=100000 · &dust=5000 · &clear=10 보통 난이도에서 깬 층 수 (40 이면 네 지역 모두)
- *   &gear=4 그 등급(0 … 4) 장비를 칸마다 하나씩 가방에 · &gems=1 보석 · &knight=water 기사 · &depth=12 심연 기록 · &seed=7 난수 고정
+ *   &reset=1 처음부터 · &lv=30 레벨 · &gold=100000 · &dust=5000 · &clear=5 깬 층 수 (25 면 보통의 다섯 지역 모두)
+ *   &gear=4 그 등급(0 … 4) 장비를 칸마다 하나씩 가방에 · &set=0 그 세트(0 … 5) 조각 모두 · &gems=1 보석 · &knight=water 직업(lightning 궁수 · dark 법사) · &sex=f 여자 · &arm=1 둘째 무기 · &load=456 끼운 스킬 · &depth=12 심연 기록 · &seed=7 난수 고정
  *   화면 쪽 옵션은 ui/app.ts: &go=1.5 바로 1지역 5층 · &go=abyss · &auto=1 스스로 싸우기 · &speed=4 빨리 감기
  */
 function localApi(): Api {
@@ -54,9 +55,14 @@ function localApi(): Api {
   if (n('lv')) { st.lv = Math.min(K.maxLv, n('lv')); st.xp = 0; }
   if (params.has('clear')) { let c = n('clear'); for (let d = 0; d < DIFFS.length; d++) for (let r = 0; r < REGIONS.length; r++) { st.cleared[d][r] = Math.max(0, Math.min(K.floors, c)); c -= K.floors; } }
   if (n('depth')) st.abyss = { best: n('depth'), ms: 150_000 };
-  if (ELEMS.includes(params.get('knight') as Elem)) st.knight = params.get('knight') as Elem;
-  if (params.has('gear')) st.bag = SLOTS.map((s) => { const it = rollItem(st, rng, st.lv, { force: Math.max(0, Math.min(4, n('gear'))) }); it.s = s.id; return it; });
-  if (params.get('gems') === '1') for (const e of ELEMS) st.gems[e + 1] = 6;
+  if (params.has('clear') || params.has('knight')) st.first ??= ELEMS.includes(params.get('knight') as Elem) ? (params.get('knight') as Elem) : 'fire';
+  if (ELEMS.includes(params.get('knight') as Elem)) { st.knight = params.get('knight') as Elem; if (st.eq.weapon && !canWear(st, st.eq.weapon)) st.eq.weapon.b = armOf(st.knight); }
+  if (params.get('sex') === 'f' || params.get('sex') === 'm') st.look[st.knight] = params.get('sex') as Sex;
+  if (params.has('arm') && st.eq.weapon) st.eq.weapon.b = armOf(st.knight, n('arm') ? 1 : 0);
+  if (/^[1-6]{4}$/.test(params.get('load') ?? '')) st.load[st.knight] = [...params.get('load')!].map(Number);
+  if (params.has('gear')) st.bag = SLOTS.map((s) => { const it = rollItem(st, rng, st.lv, { force: Math.max(0, Math.min(4, n('gear'))) }); it.s = s.id; it.k = -1; it.b = s.id === 'weapon' ? armOf(st.knight, rng.int(2)) : rng.int(KINDS[s.id].length); return it; });
+  if (params.has('set')) { const k = Math.max(0, Math.min(SETS.length - 1, n('set'))); st.bag.push(...(Object.keys(SETS[k].piece) as SlotId[]).map((s) => ({ ...rollItem(st, rng, st.lv, { set: true, sets: [k] }), s, b: setKind(k, s, st.knight) }))); }
+  if (params.get('gems') === '1') for (const e of CORE) st.gems[e + 1] = 6;
   return {
     now,
     async act(action, args = []) {
@@ -81,8 +87,8 @@ export const pending = {
   set(p: Pending | null): void { try { if (p) localStorage.setItem(PEND, JSON.stringify(p)); else localStorage.removeItem(PEND); } catch { /* 이번 것만 */ } },
 };
 const WHY: Record<string, string> = {
-  'no gold': '골드가 모자라요', 'no dust': '강화 조각이 모자라요', 'bag full': '가방이 가득 찼어요', 'stash full': '보관함이 가득 찼어요', locked: '아직 열리지 않았어요', max: '더 올릴 수 없어요',
-  'no point': '스킬 포인트가 모자라요', 'no gem': '보석이 모자라요', 'socket used': '이미 보석이 있어요', 'not yet': '아직 다 하지 못했어요', claimed: '이미 받았어요', 'bad result': '기록에 문제가 있어 저장하지 못했어요',
-  'no run': '이미 끝난 판이에요', 'need login': '다시 로그인해 주세요', 'game closed': '지금은 닫혀 있는 게임이에요', 'no item': '장비를 찾지 못했어요', chosen: '이미 고른 갈래예요',
+  'no gold': '골드가 모자라요', 'no dust': '강화 조각이 모자라요', 'bag full': '가방이 가득 찼어요', 'stash full': '공용 창고가 가득 찼어요', locked: '아직 열리지 않았어요', max: '더 올릴 수 없어요',
+  'no point': '포인트가 없어요', 'level low': '레벨이 모자라요', 'need node': '앞의 스킬을 먼저 올려야 해요', 'no gem': '보석이 모자라요', 'socket used': '이미 보석이 있어요', 'not yet': '아직 다 하지 못했어요', claimed: '이미 받았어요', 'bad result': '기록에 문제가 있어 저장하지 못했어요',
+  'no run': '이미 끝난 판이에요', 'no party': '방이 사라졌어요', 'need login': '다시 로그인해 주세요', 'game closed': '지금은 닫혀 있는 게임이에요', 'no item': '장비를 찾지 못했어요', chosen: '하나만 고를 수 있어요', 'bad input': '지금은 할 수 없어요',
 };
 export const friendly = (e: unknown): string => (e instanceof ApiError ? (WHY[e.message] ?? '지금은 할 수 없어요') : '연결이 불안정해요. 잠시 뒤 다시 해 주세요');

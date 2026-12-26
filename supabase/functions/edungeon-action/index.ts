@@ -3,6 +3,7 @@
  * 입력 { action, args } (사용자 JWT 로 호출). 규칙은 _shared/edungeon/rules.ts — 화면 · 로컬 모드와 같은 코드 한 벌.
  *
  *   edungeon_load(user) → 규칙(runAction, 서버 시각 · 서버 난수) → edungeon_commit(user, version, state, run)
+ *   'join'(남의 판에 들어가기)은 판 번호만 받고, 어느 층인지는 edungeon_party 로 서버가 읽어 규칙에 넣는다
  *   version 이 그사이 바뀌었으면(다른 탭 · 동시에 누름) 처음부터 다시 (최대 4번)
  *
  * 출력 { state, now, out, paid }: out = 그 동작의 답, now = 서버 시각(ms), paid = 이번에 받은 해피코인.
@@ -41,8 +42,17 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => null);
     const action = body?.action;
-    const args = Array.isArray(body?.args) ? body.args.slice(0, 4) : [];
+    let args = Array.isArray(body?.args) ? body.args.slice(0, 4) : [];
     if (!isAction(action)) return json({ error: 'bad action' }, 400);
+
+    if (action === 'join') {
+      const run = typeof args[0] === 'string' ? args[0].split(':')[0] : '';
+      if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(run)) return json({ error: 'bad input' }, 400);
+      const { data: party, error } = await sb.rpc('edungeon_party', { p_user: userId, p_run: run });
+      if (error) throw new Error(error.message);
+      if (!party) return json({ error: 'no party' }, 400);
+      args = [party];
+    }
 
     for (let attempt = 0; attempt < 4; attempt++) {
       const { data: loaded, error: loadErr } = await sb.rpc('edungeon_load', { p_user: userId });

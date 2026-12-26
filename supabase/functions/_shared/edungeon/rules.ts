@@ -6,13 +6,16 @@
  * 장비 · 골드 · 강화 · 기술은 모두 여기서만 바뀐다.
  */
 import {
-  BASE, BOUNTIES, DIFFS, ELEMS, ELITE, GEM_MAX, GEM_OPT, GRADES, K, KNIGHTS, MOB, OPTS, OPT_IDS, REGIONS, SETS, SET_PCT, SET_SLOTS, SLOTS, WEAR,
-  abyssLevel, curve, gemValue, monsterLevel, rankMul, type Elem, type OptId, type SlotId,
+  BASE, BOSS_LOOT, BOUNTIES, DEEDS, CHESTS, CORE, DIFFS, ELEMS, ELITE, GOBLIN, GEM_MAX, GEM_OPT, GRADES, K, KNIGHTS, MOB, OPTS, OPT_IDS, REGIONS, SLOTS, WEAR,
+  abyssLevel, curve, gemValue, monsterLevel, rankMul, type Core, type Elem, type Sex, type OptId, type SlotId,
 } from './data.ts';
+import { FAM_SLOTS, MASTERY, KINDS, PREFIX, SETS, SET_BOSS_PCT, SET_PCT, UNIQUE, armOf, regionSet, setKind, uniqId, type UniqId } from './gear.ts';
+import { LOAD, LOAD0, MOD_NODE, NODES, SKILL_NODE, STATS, STAT_PER_LV, STAT_PLAN, TREE, planOf, type KeyId } from './tree.ts';
 import { genFloor, goalOf, type Floor } from './floor.ts';
 import { Rng } from './rng.ts';
 
-export const EDUNGEON_STATE = 1;
+/** 2: 지역이 10층에서 5층으로 */
+export const EDUNGEON_STATE = 2;
 export class RuleError extends Error {}
 const deny = (why: string): never => { throw new RuleError(why); };
 
@@ -20,17 +23,32 @@ export interface Item {
   id: number; s: SlotId; g: number; l: number; o: [OptId, number][];
   /** 강화 */ e: number;
   /** 홈: '' = 빈 홈 */ j: string[];
-  /** 세트 (REGIONS 번호, −1 없음) */ k: number;
+  /** 세트 (gear.ts SETS 번호, −1 없음) */ k: number;
+  /** 종류 (gear.ts KINDS 번호, 없으면 0) */ b?: number;
+  /** 고유 효과 (gear.ts UNIQUE 번호). 전설은 처음부터, 희귀 · 영웅은 새겨 넣으면 */ u?: number;
+  /** 다시 뽑은 옵션의 번호 (그 뒤로는 그 줄만) · 다시 뽑은 횟수 */ r?: number; rn?: number;
   /** 잠금: 팔기 · 분해에서 빠진다 */ x?: 1;
 }
 export type Mode = 'story' | 'abyss';
-export interface Run { id: string; mode: Mode; region: number; floor: number; diff: number; lv: number; seed: number; at: number; drops: Record<string, Item>; gems: Record<string, string> }
-export interface Reward { id: string; won: boolean; xp: number; gold: number; items: Item[]; melted: number; dust: number; gems: string[]; lvFrom: number; lvTo: number; first: boolean; unlocked: string[]; record: boolean; coin?: boolean }
+export interface Run { id: string; mode: Mode; region: number; floor: number; diff: number; lv: number; seed: number; at: number; drops: Record<string, Item>; gems: Record<string, string>;
+  /** 남의 판에 들어왔다 */ join?: boolean;
+  /** 상자('0', '1' … = floor.spots 번호)와 고블린('g')에 든 것 */ box: Record<string, { items: Item[]; gem: string }> }
+export interface Reward { id: string; won: boolean; xp: number; gold: number; items: Item[]; melted: number; dust: number; gems: string[]; lvFrom: number; lvTo: number; first: boolean; unlocked: string[]; record: boolean; coin?: boolean; /** 연 상자 수 */ chests?: number }
 export interface EdState {
+  /** 이 캐릭터의 직업 (아직 안 만든 칸이면 null) */ first: Elem | null;
   v: number; knight: Elem; lv: number; xp: number; gold: number; dust: number; nid: number; pity: number;
-  bag: Item[]; stash: Item[]; eq: Record<string, Item>; gems: Record<string, number>;
-  /** 기사마다 기술 등급 [기본, 1, 2, 3] 과 갈래(−1 아직) */
-  sk: Record<Elem, { r: number[]; b: number[] }>;
+  /** 직업마다 고른 모습 (없으면 처음 직업과 같은 쪽) */ look: Partial<Record<Elem, Sex>>;
+  /** 지금 캐릭터의 칸 번호와, 쉬는 캐릭터들 (지금 칸 · 빈칸은 null) */ slot: number; alts: (Char | null)[];
+  /** 업적마다 받은 단계 수 */ deed: number[];
+  bag: Item[]; /** 캐릭터끼리 함께 쓴다 */ stash: Item[]; eq: Record<string, Item>; gems: Record<string, number>;
+  /** 기사마다 스킬 트리에 찍은 점수 (tree.ts 노드 차례) */
+  tree: Record<Elem, number[]>;
+  /** 기사마다 끼운 스킬 넷 (KNIGHTS.skills 번호 1 … 6) */
+  load: Record<Elem, number[]>;
+  /** 추출해 둔 고유 효과 (uniqId). 몇 번이든 새길 수 있다 */ codex: string[];
+  /** 다시 뽑아 놓고 아직 안 고른 옵션 */ roll: { id: number; i: number; c: [OptId, number][] } | null;
+  /** 기사마다 찍은 능력치 [힘, 체력, 민첩, 지혜] */
+  stat: Record<Elem, number[]>;
   /** 난이도 → 지역 → 깬 층 수 (0 … 10) */
   cleared: number[][];
   abyss: { best: number; ms: number };
@@ -40,26 +58,47 @@ export interface EdState {
   tot: { kills: number; elites: number; bosses: number; floors: number };
 }
 
+/** 쉬는 캐릭터: 함께 쓰는 것(창고 · 장비 번호 · 칸)을 뺀 나머지 */
+export type Char = Omit<EdState, 'stash' | 'nid' | 'slot' | 'alts'>;
+
 const zeros = () => REGIONS.map(() => 0);
-export function newState(now: number, seed: number): EdState {
+const perKnight = (n: number) => Object.fromEntries(ELEMS.map((e) => [e, Array<number>(n).fill(0)])) as Record<Elem, number[]>;
+const loads = () => Object.fromEntries(ELEMS.map((e) => [e, [...LOAD0]])) as Record<Elem, number[]>;
+export function newState(now: number, seed: number, nid = 1): EdState {
   const st: EdState = {
-    v: EDUNGEON_STATE, knight: 'fire', lv: 1, xp: 0, gold: 100, dust: 0, nid: 1, pity: 0, bag: [], stash: [], eq: {}, gems: {},
-    sk: Object.fromEntries(ELEMS.map((e) => [e, { r: [0, 0, 0, 0], b: [-1, -1, -1, -1] }])) as EdState['sk'],
+    first: null, v: EDUNGEON_STATE, knight: 'fire', lv: 1, xp: 0, gold: 100, dust: 0, nid, pity: 0, look: {}, slot: 0, alts: Array<null>(K.slots).fill(null), deed: DEEDS.map(() => 0), bag: [], stash: [], eq: {}, gems: {},
+    tree: perKnight(NODES), load: loads(), codex: [], roll: null, stat: perKnight(STATS.length),
     cleared: DIFFS.map(zeros), abyss: { best: 0, ms: 0 }, shop: { day: 0, items: [] }, bounty: { day: 0, ids: [], n: [], got: [] },
     run: null, last: null, tot: { kills: 0, elites: 0, bosses: 0, floors: 0 },
   };
-  st.eq.weapon = { id: st.nid++, s: 'weapon', g: 0, l: 1, o: [], e: 0, j: [], k: -1 };
+  st.eq.weapon = { id: st.nid++, s: 'weapon', g: 0, l: 1, o: [], e: 0, j: [], k: -1, b: 0 };
   st.eq.armor = { id: st.nid++, s: 'armor', g: 0, l: 1, o: [], e: 0, j: [], k: -1 };
   daily(st, now, new Rng(seed));
   return st;
 }
+function toChar(st: EdState): Char { const { stash: _s, nid: _n, slot: _o, alts: _a, ...c } = st; return c; }
 /** 저장된 상태를 지금 모양으로 (빠진 칸은 새 상태의 값으로) */
-export function cleanState(raw: unknown, now: number): EdState {
+export function cleanState(raw: unknown, now: number, inner = false): EdState {
   const base = newState(now, 1);
   if (!raw || typeof raw !== 'object') return base;
   const s = structuredClone(raw) as Partial<EdState>;
-  const out = { ...base, ...s, tot: { ...base.tot, ...s.tot }, abyss: { ...base.abyss, ...s.abyss }, sk: { ...base.sk, ...s.sk } } as EdState;
-  out.cleared = DIFFS.map((_, d) => REGIONS.map((__, r) => s.cleared?.[d]?.[r] ?? 0));
+  const out = { ...base, ...s, tot: { ...base.tot, ...s.tot }, abyss: { ...base.abyss, ...s.abyss } } as EdState;
+  // 트리 · 능력치가 생기기 전이거나 노드 수가 달라졌으면 점수를 모두 돌려준다
+  for (const [k, n] of [['tree', NODES], ['stat', STATS.length]] as const) { out[k] = perKnight(n); for (const e of ELEMS) if (s[k]?.[e]?.length === n) out[k][e] = s[k]![e]; }
+  // 직업 무기가 생기기 전의 무기는 지금 직업의 첫째 무기로
+  for (const it of [...out.bag, ...out.stash, ...Object.values(out.eq)]) if (it.s === 'weapon') it.b ??= armOf(out.knight);
+  if (out.eq.weapon && !canWear(out, out.eq.weapon)) out.eq.weapon.b = armOf(out.knight);
+  out.load = loads(); for (const e of ELEMS) { const l = s.load?.[e]; if (Array.isArray(l) && l.length === 3) l.push([1, 2, 3, 4, 5, 6].find((i) => !l.includes(i))!); /* 칸이 셋이던 때 */ if (Array.isArray(l) && l.length === LOAD && new Set(l).size === LOAD && l.every((i) => i > 0 && !!KNIGHTS[e].skills[i])) out.load[e] = l; }
+  if (out.run) out.run.box ??= {};
+  delete (out as { sk?: unknown }).sk;
+  out.deed = DEEDS.map((_, i) => s.deed?.[i] ?? 0);
+  // 한 캐릭터가 직업을 바꿔 쓰던 때의 저장: 쉬던 직업의 무기는 가방으로
+  const arms = (s as { arms?: Record<string, Item | null> }).arms; if (arms) { for (const it of Object.values(arms)) if (it) out.bag.push(it); delete (out as { arms?: unknown }).arms; }
+  if (!inner) { out.slot = Number.isInteger(s.slot) && s.slot! >= 0 && s.slot! < K.slots ? s.slot! : 0; out.alts = Array.from({ length: K.slots }, (_, i) => (i !== out.slot && s.alts?.[i]?.first ? toChar(cleanState(s.alts[i], now, true)) : null)); }
+  // 고르는 화면이 생기기 전의 저장: 한 층이라도 깼으면 불 기사로 시작한 것
+  if (s.first === undefined && s.cleared?.[0]?.some((x) => x > 0)) out.first = 'fire';
+  const old = (s.v ?? 1) < 2; out.cleared = DIFFS.map((_, d) => REGIONS.map((__, r) => { const n = s.cleared?.[d]?.[r] ?? 0; return old ? Math.floor(n / 2) : n; }));
+  if (old) out.run = null; out.v = EDUNGEON_STATE;
   return out;
 }
 
@@ -83,14 +122,35 @@ function daily(st: EdState, now: number, r: Rng): void {
 const itemLevel = (st: EdState): number => Math.max(1, st.lv);
 
 // ── 레벨 ──
-export const regionsDone = (st: EdState): number => st.cleared[0].filter((n) => n >= K.floors).length;
-export const levelCap = (st: EdState): number => K.capByRegion[regionsDone(st)];
 const mobXp = (lv: number): number => Math.round(BASE.xp * (1 + 0.12 * (lv - 1)));
 /** 다음 레벨까지: 그 레벨 층 하나의 0.6 … 1.8배 */
-export const xpNeed = (lv: number): number => Math.round(290 * mobXp(lv) * (0.6 + 0.012 * lv));
+export const xpNeed = (lv: number): number => Math.round(185 * mobXp(lv) * (0.6 + 0.012 * lv));
 /** 레벨 차이: 너무 쉬운 몬스터는 덜 준다 */
 const xpGap = (hero: number, mob: number): number => (hero - mob <= 4 ? 1 : Math.max(0.1, 1 - (hero - mob - 4) * 0.1));
-export const skillPoints = (st: EdState, k: Elem): number => st.lv - 1 - st.sk[k].r.reduce((a, b) => a + b, 0);
+const sum = (l: number[]): number => l.reduce((a, b) => a + b, 0);
+export const skillPoints = (st: EdState, k: Elem = st.knight): number => st.lv - 1 - sum(st.tree[k]);
+export const statPoints = (st: EdState, k: Elem = st.knight): number => STAT_PER_LV * (st.lv - 1) - sum(st.stat[k]);
+/** 노드의 지금 등급 (처음부터 가진 등급까지) */
+export const nodeRank = (st: EdState, i: number, k: Elem = st.knight): number => TREE[k][i].free + st.tree[k][i];
+/** 이 노드를 못 찍는 까닭 ('' = 찍을 수 있다) */
+export function nodeWhy(st: EdState, i: number, n = 1): '' | 'max' | 'chosen' | 'level low' | 'need node' | 'no point' {
+  const o = TREE[st.knight][i];
+  if (nodeRank(st, i) + n > o.max) return 'max';
+  if (o.not >= 0 && nodeRank(st, o.not)) return 'chosen';
+  if (st.lv < o.lv) return 'level low';
+  if (o.need && nodeRank(st, o.need[0]) < o.need[1]) return 'need node';
+  return skillPoints(st) < n ? 'no point' : '';
+}
+/** 추천대로 한 점: 찍을 노드 번호 (−1 = 더 없다) */
+export function nextNode(st: EdState): number {
+  for (const [i, to] of planOf(st.knight, st.load[st.knight])) if (nodeRank(st, i) < Math.min(to, TREE[st.knight][i].max) && !nodeWhy(st, i)) return i;
+  return -1;
+}
+/** 추천 비율에서 가장 모자란 능력치 */
+export function nextStat(st: EdState): number {
+  const p = STAT_PLAN[st.knight], have = st.stat[st.knight];
+  return p.map((w, i) => ({ i, v: w ? (have[i] + 1) / w : 1e9 })).sort((a, b) => a.v - b.v)[0].i;
+}
 
 // ── 장비 ──
 const slotOf = (s: SlotId) => SLOTS.find((x) => x.id === s)!;
@@ -99,9 +159,10 @@ export function itemMain(it: Item): { atk: number; hp: number } {
   const s = slotOf(it.s), m = curve(it.l) * GRADES[it.g].mul * (1 + 0.08 * it.e);
   return { atk: s.atk * BASE.heroAtk * m, hp: s.hp * BASE.heroHp * m };
 }
-export function rollItem(st: EdState, r: Rng, lv: number, o: { min?: number; find?: number; force?: number; region?: number } = {}): Item {
+export function rollItem(st: EdState, r: Rng, lv: number, o: { min?: number; find?: number; force?: number; /** 나올 수 있는 세트 */ sets?: number[]; /** 꼭 세트로 */ set?: boolean; /** 이 칸들이 pct% 로 */ like?: { slots: SlotId[]; pct: number }; /** 이 칸으로, 지금 직업의 것만 (뽑기) */ slot?: SlotId } = {}): Item {
   let g = 0;
-  if (o.force !== undefined) g = o.force;
+  if (o.set) g = 3;
+  else if (o.force !== undefined) g = o.force;
   else {
     // 0.01% 단위. 좋은 난이도는 희귀 이상의 몫이 커진다 (일반에서 뺀다)
     const f = o.find ?? 1, x = r.int(10_000);
@@ -109,65 +170,88 @@ export function rollItem(st: EdState, r: Rng, lv: number, o: { min?: number; fin
     for (g = 4; g > 0; g--) { const p = Math.round(GRADES[g].pct * 100 * (g >= 2 ? f : 1)); if (left < p) break; left -= p; }
   }
   g = Math.max(g, o.min ?? 0);
-  const s = SLOTS[r.int(SLOTS.length)].id;
+  let s = o.slot ?? (o.like && r.chance(o.like.pct) ? o.like.slots[r.int(o.like.slots.length)] : SLOTS[r.int(SLOTS.length)].id), k = -1;
+  // 세트는 영웅 등급에서만. 칸은 그 세트에 있는 것으로 다시 고른다
+  if (o.set || (g === 3 && !o.slot && r.chance(SET_PCT))) { const from = o.sets ?? [0, 1, 2, 3, 6]; k = from[r.int(from.length)]; const in_ = Object.keys(SETS[k].piece) as SlotId[]; s = in_[r.int(in_.length)]; }
+  // 무기는 지금 직업 것. 키우는 캐릭터가 여럿이면 가끔 다른 캐릭터의 것도 (창고로 건네준다)
+  let who = st.knight;
+  if (s === 'weapon' && !o.slot) { const l = st.alts.filter((c) => c && c.knight !== st.knight); if (l.length && r.chance(15)) who = l[r.int(l.length)]!.knight; }
+  const b = k >= 0 ? setKind(k, s, who) : s === 'weapon' ? armOf(who, r.int(2)) : FAM_SLOTS.includes(s) && r.chance(40) ? KINDS[s].findIndex((x) => x.fam === MASTERY[st.knight].fam) : r.int(KINDS[s].length);
   const pool = [...OPT_IDS], opts: [OptId, number][] = [];
   // 전설은 넷 가운데 하나가 칸마다 정해진 고유 효과라 숫자 옵션은 셋
   for (let i = g === 4 ? 3 : GRADES[g].opts; i > 0; i--) {
     const id = pool.splice(r.int(pool.length), 1)[0], [lo, hi] = OPTS[id].v;
     opts.push([id, lo + r.int(hi - lo + 1)]);
   }
-  const k = g >= 3 && SET_SLOTS.includes(s) && r.chance(SET_PCT) ? (o.region ?? r.int(REGIONS.length)) : -1;
-  return { id: st.nid++, s, g, l: Math.max(1, Math.min(lv, 100)), o: opts, e: 0, j: Array(GRADES[g].sockets).fill(''), k };
+  return { id: st.nid++, s, g, l: Math.max(1, Math.min(lv, 100)), o: opts, e: 0, j: Array(GRADES[g].sockets).fill(''), k, b, ...(g === 4 ? { u: r.int(UNIQUE[s].length) } : {}) };
 }
+/** 고유 효과의 번호 (없으면 −1) */
+export const uniqOf = (it: Item): number => it.u ?? (it.g === 4 ? 0 : -1);
+/** 직업의 숙련에 맞는 방어구인가 (세트 조각은 모두 맞는다) */
+export const fits = (e: Elem, it: Item): boolean => FAM_SLOTS.includes(it.s) && (!!pieceOf(it) || kindOf(it).fam === MASTERY[e].fam);
+/** 무기는 자기 직업 것만 */
+export const canWear = (st: EdState, it: Item): boolean => it.s !== 'weapon' || kindOf(it).who === st.knight;
+export const sexOf = (st: EdState, k: Elem = st.knight): Sex => st.look[k] ?? st.look[st.first ?? k] ?? 'm';
+export const kindOf = (it: Item) => KINDS[it.s][it.b ?? 0] ?? KINDS[it.s][0];
+/** 예전 저장의 세트 번호가 이 칸에 없는 조각을 가리키면 세트가 아니다 */
+export const pieceOf = (it: Item): string => SETS[it.k]?.piece[it.s]?.[0] ?? '';
+export const itemName = (it: Item): string => pieceOf(it) || (it.g === 4 ? UNIQUE[it.s][it.u ?? 0].n : `${it.o[0] ? PREFIX[it.o[0][0]] + ' ' : ''}${kindOf(it).n}`);
 
 // ── 기사 능력치 ──
 export interface Stats {
-  atk: number; hp: number; crit: number; cdmg: number; speed: number; aspd: number; status: number; cdr: number; skill: number; mana: number; gold: number; dr: number;
-  uniq: Partial<Record<SlotId, true>>; sets: number[]; power: number;
+  atk: number; hp: number; crit: number; cdmg: number; speed: number; aspd: number; status: number; cdr: number; skill: number; mana: number; gold: number; dr: number; /** 스킬 범위 +% */ area: number;
+  uniq: Partial<Record<UniqId, true>>; /** 세트마다 끼운 조각 수 */ sets: number[]; /** 든 무기 (KINDS.weapon 번호) */ arm: number; /** 숙련에 맞는 방어구 수 */ mast: number; /** 찍은 비기 */ key: KeyId | null; power: number;
 }
 /** eq 를 넘기면 그 장비로 (비교 창) */
 export function statsOf(st: EdState, eq: Record<string, Item> = st.eq): Stats {
   const kn = KNIGHTS[st.knight], b = Object.fromEntries(OPT_IDS.map((i) => [i, 0])) as Record<OptId, number>;
   let atk = 0.35 * BASE.heroAtk * curve(st.lv), hp = 0.6 * BASE.heroHp * curve(st.lv);
-  const uniq: Stats['uniq'] = {}, sets = REGIONS.map(() => 0);
+  const uniq: Stats['uniq'] = {}, on: Set<SlotId>[] = SETS.map(() => new Set());
   for (const { key } of WEAR) {
     const it = eq[key];
     if (!it) continue;
-    const m = itemMain(it); atk += m.atk; hp += m.hp;
+    const m = itemMain(it), [o, v] = kindOf(it).o; atk += m.atk; hp += m.hp; b[o] += v;
     for (const [o, v] of it.o) b[o] += v;
-    for (const j of it.j) if (j) { const e = j.slice(0, -1) as Elem; b[GEM_OPT[e]] += gemValue(e, Number(j.slice(-1))); }
-    if (it.g === 4) uniq[it.s] = true;
-    if (it.k >= 0) sets[it.k]++;
+    for (const j of it.j) if (j) { const e = j.slice(0, -1) as Core; b[GEM_OPT[e]] += gemValue(e, Number(j.slice(-1))); }
+    if (uniqOf(it) >= 0) uniq[uniqId(it.s, uniqOf(it))] = true;
+    if (pieceOf(it)) on[it.k].add(it.s); // 같은 조각 둘(반지)은 하나로 센다
   }
-  if (sets[0] >= 2) b.skill += 15;
-  if (sets[1] >= 2) b.hp += 15;
-  if (sets[2] >= 2) b.speed += 8;
-  if (sets[3] >= 2) b.dr += 10;
+  const sets = on.map((x) => x.size), ma = MASTERY[st.knight], mast = FAM_SLOTS.filter((x) => eq[x] && fits(st.knight, eq[x])).length;
+  b[ma.each[0]] += ma.each[1] * mast; if (mast === FAM_SLOTS.length) for (const [o, v] of ma.full) b[o] += v;
+  let fx = 0;
+  SETS.forEach((x, i) => x.fx.forEach((f) => { if (sets[i] < f.n) return; if (f.o) for (const [o, v] of f.o) b[o] += v; else fx++; }));
+  let key: KeyId | null = null;
+  TREE[st.knight].forEach((nd, i) => { const n = st.tree[st.knight][i]; if (!n) return; if (nd.o) b[nd.o[0]] += nd.o[1] * n; if (nd.key) key = nd.key; });
+  // 찍은 능력치: 힘 · 체력은 장비 옵션과 곱해진다
+  const p = Object.fromEntries(OPT_IDS.map((i) => [i, 0])) as Record<OptId, number>;
+  STATS.forEach((x, i) => { for (const [o, v] of x.v) p[o] += v * st.stat[st.knight][i]; });
+  for (const o of OPT_IDS) if (o !== 'atk' && o !== 'hp') b[o] = Math.round((b[o] + p[o]) * 10) / 10;
+  const arm = eq.weapon && canWear(st, eq.weapon) ? (eq.weapon.b ?? 0) : armOf(st.knight), A = KINDS.weapon[arm].arm!;
   const s = {
-    atk: atk * kn.atk * (1 + b.atk / 100), hp: Math.round(hp * kn.hp * (1 + b.hp / 100)),
-    crit: Math.min(75, 5 + b.crit), cdmg: 50 + b.cdmg, speed: kn.speed * (1 + Math.min(35, b.speed) / 100), aspd: kn.aspd * (sets[2] >= 4 ? 1.2 : 1),
-    status: b.status, cdr: Math.min(45, b.cdr), skill: b.skill, mana: b.mana, gold: b.gold, dr: Math.min(60, b.dr), uniq, sets,
+    atk: atk * kn.atk * (1 + b.atk / 100) * (1 + p.atk / 100), hp: Math.round(hp * kn.hp * (1 + b.hp / 100) * (1 + p.hp / 100)),
+    crit: Math.min(75, 5 + b.crit), cdmg: 50 + b.cdmg, speed: kn.speed * (1 + Math.min(35, b.speed) / 100), aspd: kn.aspd * A.spd * (1 + Math.min(60, b.aspd) / 100),
+    status: b.status, cdr: Math.min(45, b.cdr), skill: b.skill, mana: b.mana, gold: b.gold, dr: Math.min(60, b.dr), area: Math.min(60, b.area), uniq, sets, arm, key, mast,
   };
-  const dps = s.atk * (1 + (s.crit / 100) * (s.cdmg / 100)) * s.aspd * (1 + s.skill / 200 + s.cdr / 150);
-  return { ...s, power: Math.round((dps * 6 + (s.hp / (1 - s.dr / 100)) * 0.5) * (1 + 0.1 * Object.keys(uniq).length)) };
+  const dps = s.atk * (1 + (s.crit / 100) * (s.cdmg / 100)) * s.aspd * A.m * (1 + s.skill / 200 + s.cdr / 150 + s.area / 300 + s.mana / 600 + s.status / 800);
+  return { ...s, power: Math.round((dps * 6 + (s.hp / (1 - s.dr / 100)) * 0.5) * (1 + 0.1 * Object.keys(uniq).length + 0.08 * fx)) };
 }
-/** 기술의 지금 값 (등급 · 갈래까지) */
-export function skillNow(st: EdState, i: number) {
-  const sk = KNIGHTS[st.knight].skills[i], { r, b } = st.sk[st.knight];
-  const br = b[i] >= 0 ? sk.br[b[i]] : null;
+/** 기술의 지금 값 (등급 · 갈래 · 스킬 범위까지). rank 를 주면 그 등급으로 (다음 등급 보기) */
+export function skillNow(st: EdState, i: number, area = statsOf(st).area, rank = nodeRank(st, SKILL_NODE[i])) {
+  const sk = KNIGHTS[st.knight].skills[i], j = MOD_NODE[i].findIndex((n) => st.tree[st.knight][n] > 0);
+  const br = j >= 0 ? sk.br[j] : null;
   return {
-    ...sk, m: sk.m * rankMul(r[i]) * (br?.m ?? 1), r: sk.r * (br?.r ?? 1), cd: sk.cd * (br?.cd ?? 1), mp: sk.mp * (br?.mp ?? 1),
+    ...sk, i, open: rank > 0, /** 갈래를 고르기 전의 지속 시간 */ dur0: sk.dur || 1, m: sk.m * rankMul(rank) * (br?.m ?? 1), r: sk.r * (br?.r ?? 1) * (1 + area / 100), cd: sk.cd * (br?.cd ?? 1), mp: sk.mp * (br?.mp ?? 1),
     dur: (sk.dur ?? 0) * (br?.dur ?? 1), hits: (sk.hits ?? 1) + (br?.hits ?? 0), stun: (sk.stun ?? 0) + (br?.stun ?? 0), heal: (sk.heal ?? 0) + (br?.heal ?? 0),
   };
 }
 export type SkillNow = ReturnType<typeof skillNow>;
 
 // ── 층 ──
-/** 고를 수 있는 층: 1층, 닿은 순간이동 지점(5 · 10층), 이어서 할 층, 방금 깬 층의 다음 */
+/** 고를 수 있는 층: 1층, 닿은 순간이동 지점(3 · 5층), 이어서 할 층, 방금 깬 층의 다음 */
 export function floorsOpen(st: EdState, region: number, diff: number): number[] {
   if (!regionOpen(st, region, diff)) return [];
   const c = st.cleared[diff][region], next = Math.min(K.floors, c + 1), out = new Set([1, next]);
-  if (next >= 5) out.add(5);
+  if (next >= 3) out.add(3);
   if (next >= K.floors) out.add(K.floors);
   const l = st.last;
   if (l?.won && lastFloor(st)?.region === region && lastFloor(st)?.diff === diff) out.add(Math.min(next, lastFloor(st)!.floor + 1));
@@ -177,20 +261,19 @@ const lastFloor = (st: EdState): { region: number; diff: number; floor: number }
   const m = /:(\d)\.(\d)\.(\d+)$/.exec(st.last?.id ?? '');
   return m ? { region: +m[1], diff: +m[2], floor: +m[3] } : null;
 };
-/** 지역은 앞 지역의 보스를, 난이도는 그 지역의 앞 난이도 보스를 잡으면 열린다 */
+/** 지역은 앞 지역의 보스를, 난이도는 앞 난이도의 다섯 지역을 모두 깨면 열린다 */
 export const regionOpen = (st: EdState, region: number, diff: number): boolean =>
-  !!REGIONS[region] && !!DIFFS[diff] && (region === 0 || st.cleared[diff][region - 1] >= K.floors) && (diff === 0 || st.cleared[diff - 1][region] >= K.floors);
+  !!REGIONS[region] && !!DIFFS[diff] && (region === 0 || st.cleared[diff][region - 1] >= K.floors) && (diff === 0 || st.cleared[diff - 1].every((n) => n >= K.floors));
 export const abyssOpen = (st: EdState): boolean => st.cleared[0][0] >= K.floors;
-export const knightOpen = (st: EdState, k: Elem): boolean => { const i = ELEMS.indexOf(k); return i === 0 || st.cleared[0][i - 1] >= K.floors; };
-export const floorOf = (run: Run): Floor => genFloor(run.seed, run.mode === 'abyss' ? 10 : run.floor, run.mode === 'story' && run.floor === K.floors);
+export const floorOf = (run: Run): Floor => genFloor(run.seed, run.mode === 'abyss' ? K.floors : run.floor, run.mode === 'story' && run.floor === K.floors, run.region);
 const mobGold = (lv: number): number => Math.round(BASE.gold * (1 + 0.15 * (lv - 1)));
 
 export interface Ctx { now: number; rnd(): number; uuid(): string }
 export interface RunOp { op: 'start' | 'end'; id: string; ms?: number; kills?: number; won?: boolean }
 export interface Out { state: EdState; out: Record<string, unknown>; /** 판 기록 (해피코인 · 랭킹은 SQL 이 이것으로) */ run: RunOp | null }
 
-export type ActionId = 'ping' | 'start' | 'finish' | 'equip' | 'unequip' | 'melt' | 'sell' | 'enhance' | 'gem' | 'gemUp' | 'skill' | 'branch' | 'skillReset' | 'knight' | 'stash' | 'lock' | 'buy' | 'bounty';
-const ACTIONS = new Set<string>(['ping', 'start', 'finish', 'equip', 'unequip', 'melt', 'sell', 'enhance', 'gem', 'gemUp', 'skill', 'branch', 'skillReset', 'knight', 'stash', 'lock', 'buy', 'bounty']);
+export type ActionId = 'load' | 'gamble' | 'reroll' | 'rerollPick' | 'extract' | 'imprint' | 'ping' | 'start' | 'join' | 'finish' | 'equip' | 'unequip' | 'melt' | 'sell' | 'enhance' | 'gem' | 'gemUp' | 'skill' | 'skillAuto' | 'skillReset' | 'stat' | 'statAuto' | 'statReset' | 'knight' | 'slot' | 'drop' | 'deed' | 'stash' | 'lock' | 'buy' | 'bounty';
+const ACTIONS = new Set<string>(['load', 'gamble', 'reroll', 'rerollPick', 'extract', 'imprint', 'ping', 'start', 'join', 'finish', 'equip', 'unequip', 'melt', 'sell', 'enhance', 'gem', 'gemUp', 'skill', 'skillAuto', 'skillReset', 'stat', 'statAuto', 'statReset', 'knight', 'slot', 'drop', 'deed', 'stash', 'lock', 'buy', 'bounty']);
 export const isAction = (a: unknown): a is ActionId => typeof a === 'string' && ACTIONS.has(a);
 
 const int = (v: unknown, lo: number, hi: number): number => (typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : deny('bad input'));
@@ -208,8 +291,21 @@ export const enhancePct = (e: number): number => [100, 100, 95, 85, 75, 65, 55, 
 export const meltDust = (it: Item): number => Math.round([1, 3, 8, 20, 60][it.g] * (1 + it.l / 25));
 export const sellGold = (it: Item): number => Math.round(6 * (1 + 0.15 * it.l) * [1, 2, 4, 9, 25][it.g]);
 export const buyGold = (it: Item): number => sellGold(it) * 12;
+/** 뽑기: 칸만 고르고 무엇이 나올지 모른다 */
+export const gambleGold = (st: EdState): number => Math.round(110 * (1 + 0.15 * st.lv));
+export const GAMBLE_FIND = 1.5;
+/** 등급이 나올 확률(%), 일반부터. 좋은 등급의 몫이 find 배 */
+export const gradePct = (find: number): number[] => { const p = GRADES.map((g, i) => (i >= 2 ? g.pct * find : g.pct)); p[0] = Math.max(0, 100 - sum(p.slice(1))); return p; };
+/** 옵션 한 줄 다시 뽑기: 할수록 비싸진다 */
+export const rerollCost = (it: Item) => { const n = 1 + 0.35 * Math.min(12, it.rn ?? 0); return { gold: Math.round(30 * (1 + 0.15 * it.l) * (1 + it.g * 0.4) * n), dust: Math.round((2 + 2 * it.g) * (1 + it.l / 25) * n) }; };
+export const imprintCost = (it: Item) => ({ gold: Math.round(150 * (1 + 0.15 * it.l)), dust: Math.round(30 * (1 + it.l / 25)) });
+/** 고유 효과를 새길 수 있는 장비: 희귀부터, 세트가 아닌 것 */
+export const canImprint = (it: Item): boolean => it.g >= 2 && !pieceOf(it);
 export const resetGold = (st: EdState): number => 50 * st.lv;
 export const gemOutGold = (st: EdState): number => 20 * st.lv;
+/** 업적에서 지금까지 센 수 */
+export const deedNow = (st: EdState, i: number): number => { const t = st.tot; return { kill: t.kills, elite: t.elites, boss: t.bosses, floor: t.floors, level: st.lv, depth: st.abyss.best, codex: st.codex.length, pure: 0, fast: 0, chest: 0 }[DEEDS[i].id]; };
+export const deedReward = (n: number) => ({ gold: [500, 2000, 6000, 15000, 40000][n], dust: [10, 25, 50, 100, 200][n], gem: Math.min(5, n + 1) });
 export const bountyReward = (st: EdState) => ({ gold: 150 + 60 * st.lv, dust: 10 + st.lv });
 
 export function runAction(before: EdState, action: ActionId, args: unknown[], cx: Ctx): Out {
@@ -226,7 +322,7 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
   const pay = (gold: number, dust = 0) => { if (st.gold < gold) deny('no gold'); if (st.dust < dust) deny('no dust'); st.gold -= gold; st.dust -= dust; };
   /** 가방에서 여러 개 꺼내기 (팔기 · 분해) */
   const take = (v: unknown): Item[] => {
-    const want = new Set(ids(v, K.bag)), out = st.bag.filter((x) => want.has(x.id) && !x.x);
+    const want = new Set(ids(v, 200)), out = st.bag.filter((x) => want.has(x.id) && !x.x);
     if (!out.length) deny('no item');
     st.bag = st.bag.filter((x) => !out.includes(x));
     for (const it of out) for (const j of it.j) if (j) st.gems[j] = (st.gems[j] ?? 0) + 1; // 박힌 보석은 돌려준다
@@ -236,12 +332,14 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
   switch (action) {
     case 'ping': break;
     case 'start': res.run = start(st, args, cx, r); break;
+    case 'join': res.run = start(st, args, cx, r, true); break;
     case 'finish': res.run = finish(st, args, cx); res.out.reward = st.last; break;
     case 'equip': {
       const f = own(args[0]);
       if (f.at !== 'bag') deny('no item');
       let key = f.it.s as string;
       if (f.it.s === 'ring') key = args[1] === 'ring1' || args[1] === 'ring2' ? (args[1] as string) : !st.eq.ring1 ? 'ring1' : 'ring2';
+      if (!canWear(st, f.it)) deny('other knight');
       const old = st.eq[key];
       st.bag.splice(f.i, 1); st.eq[key] = f.it;
       if (old) st.bag.push(old);
@@ -283,23 +381,101 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
       res.out = { gem: up };
       break;
     }
-    case 'skill': {
-      const i = int(args[0], 0, 3), n = int(args[1] ?? 1, 1, K.maxRank), s = st.sk[st.knight];
-      if (skillPoints(st, st.knight) < n) deny('no point');
-      if (s.r[i] + n > K.maxRank) deny('max');
-      s.r[i] += n;
+    case 'skill': { // 노드 번호, 몇 점
+      const i = int(args[0], 0, NODES - 1), n = int(args[1] ?? 1, 1, 20), no = nodeWhy(st, i, n);
+      if (no) deny(no);
+      st.tree[st.knight][i] += n;
+      // 새로 배운 스킬은 아직 못 쓰는 스킬이 든 칸에 끼운다
+      const q = SKILL_NODE.indexOf(i as never), l = st.load[st.knight], e = l.findIndex((x) => !nodeRank(st, SKILL_NODE[x]));
+      if (q > 0 && !l.includes(q) && e >= 0) l[e] = q;
       break;
     }
-    case 'branch': { // 갈래는 5등급에 열리고, 초기화 전에는 바꿀 수 없다
-      const i = int(args[0], 0, 3), b = int(args[1], 0, 1), s = st.sk[st.knight];
-      if (s.r[i] < K.branchRank) deny('rank low');
-      if (s.b[i] >= 0) deny('chosen');
-      s.b[i] = b;
+    case 'load': { // 칸 0 … 3 에 스킬 1 … 6. 이미 다른 칸에 있으면 서로 바꾼다
+      const i = int(args[0], 0, LOAD - 1), q = int(args[1], 1, KNIGHTS[st.knight].skills.length - 1), l = st.load[st.knight], was = l.indexOf(q);
+      if (!nodeRank(st, SKILL_NODE[q])) deny('need node');
+      if (was >= 0) l[was] = l[i];
+      l[i] = q;
       break;
     }
-    case 'skillReset': pay(resetGold(st)); st.sk[st.knight] = { r: [0, 0, 0, 0], b: [-1, -1, -1, -1] }; break;
-    case 'knight': { const k = elem(args[0]); if (!knightOpen(st, k)) deny('locked'); st.knight = k; break; }
-    case 'stash': { // 보관함으로(true) · 가방으로(false)
+    case 'gamble': {
+      const s = SLOTS.find((x) => x.id === args[0]) ?? deny('bad input');
+      if (st.bag.length >= K.bag) deny('bag full');
+      pay(gambleGold(st));
+      const it = rollItem(st, r, itemLevel(st), { slot: s.id, find: GAMBLE_FIND });
+      st.bag.push(it); res.out = { item: it };
+      break;
+    }
+    case 'reroll': { // 두 가지를 뽑아 놓고 고르게 한다 (rerollPick)
+      const { it } = own(args[0]), i = int(args[1], 0, it.o.length - 1);
+      if (it.r !== undefined && it.r !== i) deny('chosen');
+      const c = rerollCost(it); pay(c.gold, c.dust);
+      const pool = OPT_IDS.filter((o) => !it.o.some((x, q) => q !== i && x[0] === o)), two: [OptId, number][] = [];
+      for (let q = 0; q < 2; q++) { const o = pool.splice(r.int(pool.length), 1)[0], [lo, hi] = OPTS[o].v; two.push([o, lo + r.int(hi - lo + 1)]); }
+      it.r = i; it.rn = (it.rn ?? 0) + 1; st.roll = { id: it.id, i, c: two };
+      break;
+    }
+    case 'rerollPick': { // 0 = 그대로, 1 · 2 = 새 옵션
+      const n = int(args[0], 0, 2), q = st.roll ?? deny('no item');
+      if (n) own(q.id).it.o[q.i] = q.c[n - 1];
+      st.roll = null;
+      break;
+    }
+    case 'extract': { // 전설 장비를 없애고 고유 효과를 책에 적는다
+      const f = own(args[0]), key = uniqId(f.it.s, uniqOf(f.it));
+      if (f.at !== 'bag' || f.it.g !== 4 || f.it.x) deny('no item');
+      if (st.codex.includes(key)) deny('claimed');
+      take([f.it.id]); st.codex.push(key);
+      break;
+    }
+    case 'imprint': {
+      const { it } = own(args[0]), u = int(args[1], 0, UNIQUE[it.s].length - 1);
+      if (!canImprint(it) || uniqOf(it) === u) deny('bad input');
+      if (!st.codex.includes(uniqId(it.s, u))) deny('locked');
+      const c = imprintCost(it); pay(c.gold, c.dust); it.u = u;
+      break;
+    }
+    case 'skillAuto': {
+      let n = 0;
+      for (let i = nextNode(st); i >= 0; i = nextNode(st)) { st.tree[st.knight][i]++; n++; }
+      if (!n) deny('no point');
+      res.out = { n };
+      break;
+    }
+    case 'skillReset': pay(resetGold(st)); st.tree[st.knight].fill(0); break;
+    case 'stat': {
+      const i = int(args[0], 0, STATS.length - 1), n = int(args[1] ?? 1, 1, 100);
+      if (statPoints(st) < n) deny('no point');
+      st.stat[st.knight][i] += n;
+      break;
+    }
+    case 'statAuto': {
+      const n = statPoints(st);
+      if (n <= 0) deny('no point');
+      for (let q = 0; q < n; q++) st.stat[st.knight][nextStat(st)]++;
+      res.out = { n };
+      break;
+    }
+    case 'statReset': pay(resetGold(st)); st.stat[st.knight].fill(0); break;
+    case 'knight': { // 빈칸에 캐릭터 만들기. 만든 뒤에는 모습(남녀)만 바꾼다
+      const k = elem(args[0]); if (st.first && k !== st.knight) deny('locked');
+      if (args[1] === 'm' || args[1] === 'f') st.look[k] = args[1];
+      if (!st.first) { // 첫 무기와 오늘의 상점을 그 직업에 맞춘다
+        st.first = st.knight = k; if (st.eq.weapon) st.eq.weapon.b = armOf(k);
+        st.shop.day = 0; daily(st, cx.now, r);
+      }
+      break;
+    }
+    case 'slot': { const i = int(args[0], 0, K.slots - 1); if (i !== st.slot) { const me = toChar(st); me.run = null; if (st.first) st.alts[st.slot] = me; enter(st, i, cx, r); } break; }
+    case 'drop': { // 캐릭터 지우기. 함께 쓰는 창고는 그대로
+      const i = int(args[0], 0, K.slots - 1); if (i === st.slot) { if (!st.first) deny('no item'); enter(st, i, cx, r); } else { if (!st.alts[i]) deny('no item'); st.alts[i] = null; }
+      break;
+    }
+    case 'deed': {
+      const i = int(args[0], 0, DEEDS.length - 1), n = st.deed[i]; if (n >= DEEDS[i].goals.length) deny('claimed'); if (deedNow(st, i) < DEEDS[i].goals[n]) deny('not yet');
+      const w = deedReward(n), gem = CORE[r.int(4)] + w.gem; st.deed[i]++; st.gold += w.gold; st.dust += w.dust; st.gems[gem] = (st.gems[gem] ?? 0) + 1; res.out = { ...w, gem };
+      break;
+    }
+    case 'stash': { // 창고로(true) · 가방으로(false)
       const [a, b, cap, full] = args[1] ? [st.bag, st.stash, K.stash, 'stash full'] as const : [st.stash, st.bag, K.bag, 'bag full'] as const;
       const i = a.findIndex((x) => x.id === args[0]);
       if (i < 0) deny('no item');
@@ -320,7 +496,7 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
       if (b.got[i]) deny('claimed');
       if (b.n[i] < BOUNTIES[b.ids[i]].goal) deny('not yet');
       b.got[i] = 1;
-      const w = bountyReward(st), gem = ELEMS[r.int(4)] + (1 + Math.min(2, Math.floor(st.lv / 35)));
+      const w = bountyReward(st), gem = CORE[r.int(4)] + (1 + Math.min(2, Math.floor(st.lv / 35)));
       st.gold += w.gold; st.dust += w.dust; st.gems[gem] = (st.gems[gem] ?? 0) + 1;
       res.out = { ...w, gem };
       break;
@@ -329,13 +505,26 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
   return res;
 }
 
-function start(st: EdState, args: unknown[], cx: Ctx, r: Rng): RunOp {
+/** 칸 i 의 캐릭터로 (비었으면 새로 만들 준비). 창고 · 장비 번호 · 칸은 그대로 */
+function enter(st: EdState, i: number, cx: Ctx, r: Rng): void {
+  const { stash, alts, nid } = st, next = alts[i], c = next ?? newState(cx.now, cx.rnd(), nid), top = next ? nid : (c as EdState).nid; alts[i] = null;
+  for (const k of Object.keys(st)) delete (st as unknown as Record<string, unknown>)[k];
+  Object.assign(st, c, { stash, alts, slot: i, nid: top }); daily(st, cx.now, r);
+}
+/**
+ * join: 남의 판에 들어간다. args[0] = 그 판의 { region, floor, diff, seed } — 기기가 아니라 서버(Edge Function)가 그 판에서 읽어 넣는다.
+ * 층은 같고, 떨어지는 것은 내 난수로 따로 정한다 (서로 뺏지 않는다). 지역만 열려 있으면 앞선 층에도 들어갈 수 있고, 진행은 차례대로 깬 층만 오른다
+ */
+function start(st: EdState, args: unknown[], cx: Ctx, r: Rng, join = false): RunOp {
+  st.first ??= st.knight;
+  const p = join ? ((args[0] ?? {}) as Record<string, unknown>) : null; if (join && (!p || typeof p !== 'object')) deny('no party');
+  if (p) args = ['story', p.region, p.floor, p.diff];
   const mode: Mode = args[0] === 'abyss' ? 'abyss' : args[0] === 'story' ? 'story' : deny('bad input');
   let region = 0, floor = 1, diff = 0, lv = 1;
-  const seed = cx.rnd() >>> 0;
+  const seed = p ? int(p.seed, 0, 0xffffffff) : cx.rnd() >>> 0;
   if (mode === 'story') {
     region = int(args[1], 0, REGIONS.length - 1); floor = int(args[2], 1, K.floors); diff = int(args[3], 0, DIFFS.length - 1);
-    if (!floorsOpen(st, region, diff).includes(floor)) deny('locked');
+    if (p ? !regionOpen(st, region, diff) : !floorsOpen(st, region, diff).includes(floor)) deny('locked');
     lv = monsterLevel(region, floor, diff);
   } else {
     if (!abyssOpen(st)) deny('locked');
@@ -344,39 +533,51 @@ function start(st: EdState, args: unknown[], cx: Ctx, r: Rng): RunOp {
     if (floor > st.abyss.best + 1) deny('locked');
     lv = abyssLevel(floor); region = seed % REGIONS.length;
   }
-  const run: Run = { id: `${cx.uuid()}:${region}.${diff}.${mode === 'abyss' ? 0 : floor}`, mode, region, floor, diff, lv, seed, at: cx.now, drops: {}, gems: {} };
+  const run: Run = { id: `${cx.uuid()}:${region}.${diff}.${mode === 'abyss' ? 0 : floor}`, mode, region, floor, diff, lv, seed, at: cx.now, drops: {}, gems: {}, box: {} };
+  if (p) run.join = true;
   const f = floorOf(run), find = mode === 'abyss' ? Math.min(3, 1 + floor / 25) : DIFFS[diff].find;
   let k = 0;
+  // 세트: 그 지역 것. 심연은 심연 것, 악몽 · 지옥은 별의 인도도 섞여 나온다
+  const own = regionSet(region), sets = mode === 'abyss' ? [4, 4, own] : diff ? [own, own, 5] : [own], gem = () => (region < 4 && r.chance(50) ? CORE[region] : CORE[r.int(4)]) + (1 + Math.min(2, Math.floor(lv / 35)));
   f.mobs.forEach((m, i) => {
-    const boss = m.role === 'boss', first = boss && st.cleared[diff][region] < K.floors;
+    if (m.role === 'goblin') return;
+    const boss = m.role === 'boss', first = boss && st.cleared[diff][region] < K.floors && (!p || st.cleared[diff][region] === floor - 1); // 남의 판에 따라 들어온 사람은 제 차례일 때만 첫 처치 보상
     if (!boss && !r.chance(m.trait ? K.dropElite : K.dropMob)) return;
     // 200개가 나오는 동안 전설이 없었으면 다음 것은 전설
     const pity = st.pity + ++k > K.pity;
     if (pity) k = -1e6;
-    run.drops[i] = rollItem(st, r, lv, { find, region, min: first ? 2 : boss ? 1 : 0, force: pity ? 4 : undefined });
+    run.drops[i] = rollItem(st, r, lv, { find, sets, min: first ? 2 : boss ? 1 : 0, force: pity ? 4 : undefined, set: boss && !pity && r.chance(SET_BOSS_PCT) });
   });
   f.mobs.forEach((m, i) => {
-    if (m.role === 'boss' || (m.trait && r.chance(20))) run.gems[i] = ELEMS[r.chance(50) ? region : r.int(4)] + (1 + Math.min(2, Math.floor(lv / 35)));
+    if (m.role === 'boss' || (m.trait && r.chance(20))) run.gems[i] = gem();
   });
+  const fill = (key: string, n: number, min: number, pct: number) => { run.box[key] = { items: Array.from({ length: n }, () => rollItem(st, r, lv, { find, sets, min })), gem: r.chance(pct) ? gem() : '' }; };
+  f.spots.forEach((p, i) => { if (p.kind === 'chest') { const c = CHESTS[p.v]; fill(String(i), r.chance(c.item) ? c.items : 0, c.min, c.gem); } });
+  // 보스의 전리품: 그 보스가 잘 주는 칸으로
+  if (f.boss) { const like = BOSS_LOOT[region]; run.box.b = { items: Array.from({ length: like.items }, () => rollItem(st, r, lv, { find: find * like.find, sets, min: 1, like })), gem: '' }; }
+  if (f.mobs.some((m) => m.role === 'goblin')) fill('g', GOBLIN.items, GOBLIN.min, 100);
   st.run = run; st.last = st.last ? { ...st.last, items: [] } : null;
   return { op: 'start', id: run.id };
 }
 
-/** args: 판 번호, { won, ms, kills: 번호[], picks: 번호[], pots } */
+/** args: 판 번호, { won, ms, kills: 번호[], picks: 번호[], pots, open: 연 상자의 번호[] } */
 function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
   const id = args[0];
   if (st.last && st.last.id === id) return null; // 답을 못 받아 다시 보낸 것: 받은 보상을 그대로 다시 알려 준다
   const run = st.run;
   if (!run || run.id !== id) return deny('no run');
   const q = (args[1] ?? {}) as Record<string, unknown>, f = floorOf(run);
-  const ms = int(q.ms, 0, 6 * 3_600_000), pots = int(q.pots, 0, K.potions);
-  const kills = ids(q.kills, f.mobs.length, f.mobs.length - 1), dead = new Set(kills), picks = ids(q.picks, f.mobs.length, f.mobs.length - 1);
-  const won = q.won === true;
+  const ms = int(q.ms, 0, 6 * 3_600_000), pots = int(q.pots, 0, K.potions + 1);
+  const kills = ids(q.kills, f.mobs.length, f.mobs.length - 1), dead = new Set(kills), picks = ids(q.picks, f.mobs.length, f.mobs.length - 1), open = ids(q.open ?? [], f.spots.length, f.spots.length - 1);
+  // 다 깨 가는 판에 막 들어온 사람은 너무 짧아서 깬 것으로 치지 않는다 (잡은 것과 주운 것은 받는다)
+  const won = q.won === true && !(run.join && Number(q.ms) < K.minRunMs);
   // 말이 되는 판인가: 서버가 잰 시간보다 오래 싸웠을 수 없고, 시간에 견줘 너무 많이 잡았을 수 없다
   if (cx.now - run.at < ms - 3000 || kills.length > 60 + (ms / 1000) * 12) deny('bad result');
   if (won && (!dead.has(goalOf(f)) || ms < K.minRunMs)) deny('bad result');
   if (run.mode === 'abyss' && won && ms > K.abyssSec * 1000 + 500) deny('bad result');
   if (picks.some((i) => !dead.has(i) || !run.drops[i])) deny('bad result');
+  // 상자는 하나에 4초 넘게 걸린다 (들어가자마자 다 열었다고 할 수 없게)
+  if (open.some((i) => f.spots[i].kind !== 'chest') || open.length * 4000 > ms) deny('bad result');
 
   const lvFrom = st.lv, gm = run.mode === 'abyss' ? 1.2 : DIFFS[run.diff].gold, s = statsOf(st);
   let xp = 0, gold = 0, elites = 0, bosses = 0;
@@ -388,17 +589,21 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
     if (run.gems[i]) gems.push(run.gems[i]);
     if (run.drops[i]) st.pity = run.drops[i].g === 4 ? 0 : st.pity + 1;
   }
+  // 상자와 고블린: 든 것은 바로 받는다
+  const found: Item[] = [], boxes = open.map((i) => ({ key: String(i), gold: CHESTS[f.spots[i].v].gold as number }));
+  if (kills.some((i) => f.mobs[i].role === 'goblin')) boxes.push({ key: 'g', gold: GOBLIN.gold }); if (bosses) boxes.push({ key: 'b', gold: 0 });
+  for (const b of boxes) { gold += mobGold(run.lv) * b.gold; const x = run.box[b.key]; if (x) { found.push(...x.items); if (x.gem) gems.push(x.gem); } }
   xp *= xpGap(st.lv, run.lv);
   // 층 클리어 보상: 잡은 만큼의 25%를 더 (쓰러지거나 돌아가면 이것만 못 받는다)
   if (won) { xp *= 1.25; gold *= 1.25; }
   gold *= gm * (1 + s.gold / 100);
   xp = Math.round(xp); gold = Math.round(gold);
-  const rw: Reward = { id: run.id, won, xp, gold, items: [], melted: 0, dust: 0, gems, lvFrom, lvTo: lvFrom, first: false, unlocked: [], record: false };
+  const rw: Reward = { id: run.id, won, xp, gold, items: [], melted: 0, dust: 0, gems, lvFrom, lvTo: lvFrom, first: false, unlocked: [], record: false, chests: open.length };
   st.gold += gold;
-  const picked = picks.map((i) => run.drops[i]).sort((a, b) => b.g - a.g);
+  const picked = [...picks.map((i) => run.drops[i]), ...found].sort((a, b) => b.g - a.g);
   for (const it of picked) {
-    // 가방이 차면 희귀 이상은 보관함으로, 나머지는 분해
-    if (st.bag.length < K.bag) { st.bag.push(it); rw.items.push(it); } else if (it.g >= 2 && st.stash.length < K.stash) { st.stash.push(it); rw.items.push(it); } else { rw.melted++; rw.dust += meltDust(it); }
+    // 가방이 차면 영웅 이상은 함께 쓰는 창고로, 나머지는 분해
+    if (st.bag.length < K.bag) { st.bag.push(it); rw.items.push(it); } else if (it.g >= 3 && st.stash.length < K.stash) { st.stash.push(it); rw.items.push(it); } else { rw.melted++; rw.dust += meltDust(it); }
   }
   st.dust += rw.dust;
   for (const g of gems) st.gems[g] = (st.gems[g] ?? 0) + 1;
@@ -408,26 +613,22 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
     st.tot.floors++;
     if (run.mode === 'story') {
       const c = st.cleared[run.diff];
-      if (run.floor > c[run.region]) {
+      if (run.floor === c[run.region] + 1) {
         c[run.region] = run.floor; rw.first = true;
         if (run.floor === K.floors) {
-          if (run.diff === 0 && REGIONS[run.region + 1]) rw.unlocked.push(REGIONS[run.region + 1].name, KNIGHTS[ELEMS[run.region + 1]].name);
+          if (run.diff === 0 && REGIONS[run.region + 1]) rw.unlocked.push(REGIONS[run.region + 1].name);
           if (run.diff === 0 && run.region === 0) rw.unlocked.push('끝없는 심연');
-          if (DIFFS[run.diff + 1] && regionOpen(st, run.region, run.diff + 1)) rw.unlocked.push(`${REGIONS[run.region].name} ${DIFFS[run.diff + 1].name}`);
+          if (DIFFS[run.diff + 1] && regionOpen(st, 0, run.diff + 1)) rw.unlocked.push(DIFFS[run.diff + 1].name);
         }
       }
     } else if (run.floor > st.abyss.best || (run.floor === st.abyss.best && ms < st.abyss.ms)) { st.abyss = { best: run.floor, ms }; rw.record = true; }
   }
-  // 경험치는 지역을 깬 뒤의 최고 레벨로
-  const cap = levelCap(st);
   st.xp += xp;
-  while (st.lv < cap && st.xp >= xpNeed(st.lv)) { st.xp -= xpNeed(st.lv); st.lv++; }
-  if (st.lv >= cap) st.xp = Math.min(st.xp, xpNeed(st.lv) - 1);
+  while (st.lv < K.maxLv && st.xp >= xpNeed(st.lv)) { st.xp -= xpNeed(st.lv); st.lv++; }
+  if (st.lv >= K.maxLv) st.xp = 0;
   rw.lvTo = st.lv;
-  const add: Record<string, number> = { kill: kills.length, elite: elites, boss: bosses, floor: won ? 1 : 0, pure: won && !pots ? 1 : 0, fast: won && ms <= 180_000 ? 1 : 0 };
+  const add: Record<string, number> = { kill: kills.length, elite: elites, boss: bosses, floor: won ? 1 : 0, pure: won && !pots ? 1 : 0, fast: won && ms <= 240_000 ? 1 : 0, chest: open.length };
   st.bounty.ids.forEach((b, i) => { st.bounty.n[i] = Math.min(BOUNTIES[b].goal, st.bounty.n[i] + add[BOUNTIES[b].id]); });
   st.last = rw; st.run = null;
   return { op: 'end', id: run.id, ms, kills: kills.length, won };
 }
-/** 세트가 켜 주는 효과 글 */
-export const setText = (k: number): [string, string] => [SETS[k].d2, SETS[k].d4];
