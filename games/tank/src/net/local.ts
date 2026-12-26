@@ -362,7 +362,7 @@ export function createLocalBackend(me: () => { id: string; name: string }, opts:
       return readScores('siatank:localpoints2')[userId]?.v ?? 1000;
     },
     async endGame(id, gameNo, present, winner) {
-      if (isQuickRoom(id)) return quick.endGame(id, gameNo, present);
+      if (isQuickRoom(id)) return quick.endGame(id, gameNo);
       mutate((rooms) => {
         const i = rooms.findIndex((x) => x.id === id);
         if (i < 0) return;

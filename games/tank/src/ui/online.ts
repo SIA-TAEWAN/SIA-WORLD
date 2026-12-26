@@ -1061,7 +1061,8 @@ function startOnline(room: Room, game: OnlineGame | null, resume?: Parameters<ty
       document.removeEventListener('visibilitychange', onShow);
       // 판 결과 정리 (실패하면 몇 번 더 시도)
       const present = g.presentIds();
-      // 결과는 기준 기기만 올린다. 다른 기기는 잠깐 기다렸다가 방이 아직 진행 중일 때만 (화면이 어긋난 기기가 먼저 정산하지 않게)
+      // 결과는 기준 기기만 올린다. 다른 기기는 잠깐 기다렸다가 방이 아직 진행 중일 때만 (화면이 어긋난 기기가 먼저 정산하지 않게).
+      // 빠른 대전 방은 언제나 둘 다 부른다: 서버는 부른 사람만 끝낸 것으로 적으므로, 안 부른 기기는 새로고침하면 끝난 판으로 돌아간다
       const settler = g.isHost();
       // 백발백중은 승패를 기록하지 않는다 (점수는 백발백중 랭킹으로)
       const winner = s.winner === -1 || s.practice ? null : s.winner;

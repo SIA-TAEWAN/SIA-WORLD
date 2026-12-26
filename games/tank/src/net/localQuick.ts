@@ -121,6 +121,12 @@ export function createLocalQuick(me: () => { id: string; name: string }, opts: L
     if (touch) opts.changed();
     return r.ok;
   };
+  /** 게임 중인 방에서 나간 사람으로 적는다. 모두 나갔으면 방을 지운다 (SQL _quit_game_unchecked) */
+  const markGone = (x: QuickX, r: Room, id: string) => {
+    const gone = [...new Set([...(r.gone ?? []), id])];
+    if (r.players.every((p) => gone.includes(p.id))) delete x.rooms[r.id];
+    else x.rooms[r.id] = { ...r, gone, updated_at: now() };
+  };
   /** 오래 신호가 없는 방 · 오래된 판을 치운다 */
   const sweep = (x: QuickX, t: number) => {
     for (const [id, r] of Object.entries(x.rooms)) if (stale(r, t)) delete x.rooms[id];
@@ -224,16 +230,15 @@ export function createLocalQuick(me: () => { id: string; name: string }, opts: L
       });
     },
 
-    /** 판이 끝났다: 방을 대기 중으로 (SQL end_game). 이 방은 다시 시작되지 않는다 */
-    endGame(id: string, gameNo: number, present: string[]): Promise<void> {
+    /**
+     * 판이 끝났다 (SQL end_game): 부른 사람만 나간 것으로 적는다. 이 방은 다시 시작되지 않으므로 대기 중으로 돌리지 않는다 —
+     * 아직 끝내지 않은 상대에게는 판이 있다고 계속 알린다 ('play' · quickRoom)
+     */
+    endGame(id: string, gameNo: number): Promise<void> {
       return run<void>((_q, x) => {
         const r = x.rooms[id];
-        if (!r || r.status !== 'playing' || r.game_no !== gameNo) return { out: undefined };
-        // 판이 정해질 때까지 방은 그대로다: 방이 게임 중이어야 서버가 상대에게 판이 있다고 알려 준다 (방은 두 사람이 나가면 지워진다)
-        if (x.matches[matchKey(r)]?.state === 'open') return { out: undefined };
-        const players = r.players.filter((p) => present.includes(p.id) && !(r.gone ?? []).includes(p.id)).map((p) => ({ ...p, items: [], ready: false }));
-        if (!players.length) delete x.rooms[id];
-        else x.rooms[id] = { ...r, players, gone: [], status: 'waiting', host_id: players.some((p) => p.id === r.host_id) ? r.host_id : players[0].id };
+        if (!r || r.status !== 'playing' || r.game_no !== gameNo || !r.players.some((p) => p.id === me().id)) return { out: undefined };
+        markGone(x, r, me().id);
         return { x, out: undefined };
       });
     },
@@ -261,9 +266,7 @@ export function createLocalQuick(me: () => { id: string; name: string }, opts: L
           else x.rooms[id] = { ...r, players, host_id: r.host_id === playerId ? players[0].id : r.host_id };
           return { x, out: undefined };
         }
-        const gone = [...new Set([...(r.gone ?? []), playerId])];
-        if (r.players.every((p) => gone.includes(p.id))) delete x.rooms[id];
-        else x.rooms[id] = { ...r, gone, updated_at: now() };
+        markGone(x, r, playerId);
         return { x, out: undefined };
       });
     },

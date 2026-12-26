@@ -75,7 +75,7 @@ async function openGame(w: World, a: Backend, b: Backend, ida: string, idb: stri
   const win = room.players.find((p) => p.team === g.winner)!.id;
   return { room, log: g.log, winner: g.winner, win: win === ida ? a : b, lose: win === ida ? b : a, winId: win, loseId: win === ida ? idb : ida };
 }
-/** 판을 끝낸다: 진 사람이 먼저 보낸다 (그때 기록된다) → 방을 대기 중으로 → 두 사람이 자리를 뺀다 */
+/** 판을 끝낸다: 진 사람이 먼저 보낸다 (그때 기록된다) → 이긴 기기가 끝을 알린다 → 두 사람이 자리를 뺀다 */
 async function finishGame(g: Awaited<ReturnType<typeof openGame>>) {
   const lose = await g.lose.finishMatch(g.room.id, g.room.game_no, g.log);
   const win = await g.win.finishMatch(g.room.id, g.room.game_no, g.log);
@@ -224,23 +224,26 @@ describe('테스트 모드 빠른 대전: 짝 → 자리 → 시작', () => {
     expect(await a.getRoom(r.id)).toMatchObject({ status: 'waiting', game_no: 0 });
   });
 
-  it('판이 정해지기 전에는 방이 닫히지 않는다: 연 사람이 바로 닫아도 상대는 판이 있다는 답을 받는다', async () => {
+  it('판을 끝낸 사람만 나간 것으로 적힌다: 연 사람이 바로 닫아도 상대는 판이 있다는 답을 받는다', async () => {
     const w = world();
-    const [a, b] = [w.user(A, '가람'), w.user(B, '나래')];
+    const [a, b, c] = [w.user(A, '가람'), w.user(B, '나래'), w.user(C, '다온')];
     const g = await openGame(w, a, b, A, B);
     for (const present of [[], [A]]) {
       await a.endGame(g.room.id, 1, present, null);
       expect(await b.quick(VER)).toMatchObject({ state: 'play', room: { id: g.room.id } });
       expect((await b.quickRoom())?.players.map((p) => p.id).sort()).toEqual([A, B]);
+      // 닫은 사람에게는 그 판을 더 알리지 않는다
+      expect(await a.quickRoom()).toBeNull();
     }
-    // 이겼다고 보낸 뒤에도 아직 정해지지 않았다
-    expect(await g.win.finishMatch(g.room.id, 1, g.log)).toMatchObject({ pending: true });
-    await g.win.endGame(g.room.id, 1, [g.winId], g.winner);
-    expect((await g.lose.quickRoom())?.id).toBe(g.room.id);
-    // 진 사람의 결과가 닿아 정해지면 닫힌다
+    // 판에 없는 사람 · 다른 판 번호는 아무것도 바꾸지 않는다
+    await c.endGame(g.room.id, 1, [], null);
+    await b.endGame(g.room.id, 2, [], null);
+    expect(await b.quickRoom()).toMatchObject({ id: g.room.id, gone: [A] });
+    // 둘 다 끝냈으면 방이 지워진다: 서버가 결과를 받지 않은 판(너무 짧은 판)도 새로고침이 끝난 판으로 되돌리지 않는다
+    await b.endGame(g.room.id, 1, [A, B], null);
+    expect([await a.getRoom(g.room.id), await a.quickRoom(), await b.quickRoom()]).toEqual([null, null, null]);
+    // 방이 없어도 결과는 받는다
     expect(await g.lose.finishMatch(g.room.id, 1, g.log)).toMatchObject({ recorded: true });
-    await g.win.endGame(g.room.id, 1, [A, B], g.winner);
-    expect((await a.getRoom(g.room.id))?.status).toBe('waiting');
   });
 
   it('옛 판본 탭은 찾지 못한다 (그만 찾기 · 쉬기는 된다)', async () => {
@@ -294,7 +297,7 @@ describe('테스트 모드 빠른 대전: 결과 · 실력 점수', () => {
     expect(await g.win.quickRoom()).toBeNull();
     // 끝난 방은 다시 열리지 않는다
     await g.win.endGame(g.room.id, 1, [A, B], g.winner);
-    expect(await a.getRoom(g.room.id)).toMatchObject({ status: 'waiting', game_no: 1 });
+    expect(await a.getRoom(g.room.id)).toMatchObject({ status: 'playing', game_no: 1, gone: [g.winId] });
     await expect(a.startGame(g.room.id, A, 3)).rejects.toThrow('no pair');
     // 결과 화면을 떠날 때 자리를 뺀다 → 방이 지워진다
     await a.quitGame(g.room.id, A, false);

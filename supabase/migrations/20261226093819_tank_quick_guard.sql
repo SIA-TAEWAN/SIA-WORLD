@@ -11,13 +11,19 @@
 --    (화면은 상대가 방 채널에 보일 때만, 짝이 된 지 12초 안에만 시작한다. 이것은 화면이 고쳐졌거나 접속 표시가 늦을 때의 확인이다.
 --     시아대전은 판이 열린 뒤 30초 안에 들어와야 하는 것(war_pvp_join), 시아벽바둑은 6초 안의 확인이 같은 일을 한다.)
 --
--- 2. 열린 점수 판의 방은 판이 정해질 때까지 닫히지 않는다 (end_game)
---    _tank_quick_live 는 방이 게임 중인 것으로 '하고 있는 판'을 안다. end_game 은 방에 앉은 사람이면 누구나 판 중에도 부를 수 있어서,
+-- 2. 빠른 대전 방에서 end_game 은 부른 사람만 나간 것으로 적는다 (end_game — quit_game 과 같다: 둘 다 끝냈으면 방이 지워진다)
+--    _tank_quick_live 는 방이 게임 중인 것으로 '하고 있는 판'을 안다. end_game 은 방에 앉은 사람이면 누구나 판 중에도 방을 닫을 수 있어서,
 --    고친 기기가 start_game 바로 뒤에 end_game(방, 1, '{}') 을 부르면 방이 지워지고 상대는 판이 있었는지도 모른 채 다시 찾았다.
 --    고친 기기는 20초 뒤 지어낸 기록으로 '내가 이김'을 보내고, 60분 뒤 상대의 점수 · 전적이 내려갔다.
---    정상 화면은 판이 끝나면 결과를 보내면서 end_game 도 부른다. 결과가 정해지기 전에 닿은 것은 이제 아무것도 하지 않는다 —
---    빠른 대전 방은 다시 시작되지 않으므로 대기 중으로 돌릴 까닭이 없고, 두 사람이 결과 화면을 나갈 때(quit_game) 또는 신호가 끊긴 지 2분 뒤(sweep_rooms) 지워진다.
---    방에서 하는 판은 그대로다 (점수가 없고, 끝나면 '게임방으로' 돌아가 다시 시작한다).
+--    이제 판을 끝낸 사람에게는 그 판을 더 알리지 않고, 끝내지 않은 사람에게는 계속 알린다 (판 중에 끊겼다 돌아온 사람도 그 판의 결과를 본다).
+--    빠른 대전 방은 다시 시작되지 않으므로 대기 중으로 돌릴 까닭이 없다. 방에서 하는 판은 그대로다 (점수가 없고, 끝나면 게임방으로 돌아가 다시 시작한다).
+--
+-- 남는 것: 판이 열리는 순간 연결이 끊겨 2분 넘게 돌아오지 못한 사람. 신호가 없는 방은 2분 뒤 없는 방으로 치므로(_tank_quick_live · sweep_rooms),
+--    상대가 고친 기기여서 신호를 보내지 않으면 그 판을 알릴 길이 없다. 정상 화면은 판 중에도 결과 화면에서도 30초마다 신호를 보낸다.
+--    끊는 것은 상대가 고를 수 없고, 정상 화면과 하던 판이라도 2분을 비우면 AI 가 둔 결과로 기록된다.
+--
+-- 20261225172149 머리말의 '상대를 골라 점수를 주고받을 수 없다'는 앉는 길 이야기다. 찾는 사람이 적을 때 한 사람의 두 계정이 같이 찾으면 서로 만날 수 있다 —
+--    그것을 묶는 것은 같은 두 사람의 점수 판 하루 10판이다 (_rating_const).
 --
 -- 다시 정의하는 함수 (이전 최신 정의):
 --   start_game(uuid, text, bigint)      — 20261225172149_tank_quick.sql 그대로 + 1
@@ -94,9 +100,11 @@ begin
   select * into r from public.rooms where id = p_id for update;
   if not found or r.status <> 'playing' or r.game_no <> p_game_no then return; end if;
   if not exists (select 1 from jsonb_array_elements(r.players) x where x->>'id' = auth.uid()::text) then raise exception 'not in room'; end if;
-  -- 빠른 대전 판이 아직 정해지지 않았으면(open) 방을 그대로 둔다 (이 파일 맨 위 2)
-  if r.quick_code is not null and exists (select 1 from public.tank_matches m
-      where m.room_id = r.id and m.game_no = r.game_no and m.state = 'open') then return; end if;
+  -- 빠른 대전 방: 부른 사람만 나간 것으로 적는다. 상대에게는 판이 있다고 계속 알린다 (이 파일 맨 위 2)
+  if r.quick_code is not null then
+    perform public._quit_game_unchecked(p_id, auth.uid()::text);
+    return;
+  end if;
   -- p_winner 는 받기만 한다 (예전 탭 호환). 승패는 tank_match_report_verified 가 기록한다
   select coalesce(jsonb_agg(x || '{"items":[],"ready":false}'::jsonb), '[]'::jsonb) into rest
   from jsonb_array_elements(r.players) x where x->>'id' = any(p_present) and not (x->>'id' = any(r.gone));

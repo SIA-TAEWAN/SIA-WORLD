@@ -104,7 +104,10 @@ export interface Backend {
   /** 게임 모드 (방장만) */
   setMode(id: string, playerId: string, mode: GameMode): Promise<void>;
   startGame(id: string, host: string, seed: number): Promise<Room>;
-  /** 판 정산 (winner: 이긴 팀, 무승부·모름은 null) */
+  /**
+   * 판이 끝났다: 방을 대기 중으로 (winner: 이긴 팀, 무승부·모름은 null).
+   * 빠른 대전 방은 부른 사람만 나간 것으로 적힌다 — 두 기기가 다 부르면 방이 지워진다 (20261226093819_tank_quick_guard.sql)
+   */
   endGame(id: string, gameNo: number, present: string[], winner?: number | null): Promise<void>;
   /** 사용자별 포인트 (없으면 1000) */
   getPoints(userId: string): Promise<number>;
