@@ -9,6 +9,8 @@
  * 빠른 대전 (quick): 찾는 사람마다 'waiting' 줄 하나 (quick_at = 찾기 시작한 때). 화면이 찾는 동안 quick 을 계속 부르고,
  * 부를 때마다 서버가 짝을 고른다 — 아래 quick 의 (가)~(마). quick { stop: true } 는 그만 찾기 (찾는 줄만 닫는다),
  * quick { rest: true } 는 쉬기 (탭이 가려졌다 — 내 줄을 죽은 줄로 돌린다).
+ * 화면은 찾기를 시작할 때만 { start: true }, 이어서 부를 때는 { start: false } 를 보낸다: 하던 방 · 판은 시작할 때만 정리하고,
+ * 이어서 부르는 중에 보이는 방 · 판은 그 사이 다른 창 · 다른 기기에서 연 것이라 그대로 두고 찾기를 끝낸다 (답 elsewhere).
  * 점수는 판이 끝난 뒤 wall_record 가 정한다 (여기는 고르기만).
  */
 import { decideMove, aiRng, LEVELS, type Level } from './ai.ts';
@@ -175,6 +177,8 @@ export interface Reply {
   record?: Record<string, unknown> | null;
   /** 빠른 대전을 찾는 중: matched = 상대의 줄에 들어가 확인을 기다린다 · id = 내가 있는 줄 (알림 채널 이름) */
   quick?: { matched: boolean; id: string };
+  /** 빠른 대전을 그만 찾았다: 찾는 사이에 다른 창 · 다른 기기에서 방을 열었거나 판을 시작했다 (그쪽은 그대로 있다) */
+  elsewhere?: boolean;
 }
 
 const FIRSTS: FirstOpt[] = ['random', 'host', 'guest'];
@@ -279,9 +283,13 @@ async function view(store: Store, r: Row, user: string): Promise<View> {
   };
 }
 
-/** 내가 들어가 있던 다른 판 정리: 기다리던 방은 닫거나 나오고, 두던 판은 기권 */
-async function closeOld(store: Store, user: string, keep: string | null): Promise<void> {
+/**
+ * 내가 들어가 있던 다른 판 정리: 기다리던 방은 닫거나 나오고, 두던 판은 기권.
+ * → 모두 정리했나 (false = 바로 그때 상대가 두는 등 판이 바뀌어 남은 것이 있다)
+ */
+async function closeOld(store: Store, user: string, keep: string | null): Promise<boolean> {
   const t = store.now();
+  let all = true;
   for (const r0 of await store.mine(user)) {
     if (r0.id === keep) continue;
     const r = { ...r0 };
@@ -300,8 +308,9 @@ async function closeOld(store: Store, user: string, keep: string | null): Promis
     } else continue;
     if (await store.save(r, r0.version)) {
       if ((r.status as Row['status']) === 'done') await recordRow(store, r);
-    }
+    } else all = false;
   }
+  return all;
 }
 
 /**
@@ -399,27 +408,32 @@ async function once(store: Store, user: string, action: string, a: Record<string
       //         닫았으니, 남기지 않으면 돌아왔을 때 기다린 시간이 0 이 된다. 찾기 시작 시각은 (나) 와 같이 그 줄의 것을 잇는다 (keptSince).
       //         상대가 들어와 있는 내 줄은 그대로 둔다
       //         (내가 확인하지 않으면 판은 시작되지 않는다: 곧 돌아와 부르면 시작하고, 아니면 상대가 마감 뒤 나가며 죽은 줄로 돌린다)
-      if (a.stop === true || a.rest === true) {
+      //   이어서 부르는 중(start: false)에 방 · AI 판이 보인다: 찾는 사이에 다른 창에서 연 것이다 → 그만 찾기와 같이 내 찾는 줄만 닫고 알린다.
+      //         2초마다 부르므로 여기서 정리하면(closeOld) 지금 두고 있는 판이 기권으로 끝난다
+      const elsewhere = a.stop !== true && a.rest !== true && a.start === false && mine.some((r) => r.quick_at === null);
+      const quit = a.stop === true || elsewhere;
+      if (quit || a.rest === true) {
         const dead = t - QUICK_STALE_MS - 1;
         const hasOwn = mine.some((r) => r.quick_at !== null && r.status === 'waiting' && r.host === user);
         for (const r of mine) {
           if (r.quick_at === null || r.status !== 'waiting') continue;
           let next: Row;
           if (r.host !== user) next = { ...r, guest: null, deadline: null };
-          else if (a.stop === true) next = { ...r, status: 'cancelled' };
+          else if (quit) next = { ...r, status: 'cancelled' };
           // 이미 죽은 줄은 다시 적지 않는다 (쉬기를 여러 번 불러도 '마지막으로 다녀간 때'가 늦춰지지 않는다)
           else if (r.guest || t - r.touched_at > QUICK_STALE_MS) continue;
           else next = { ...r, touched_at: dead };
           if (!(await store.save(next, r.version))) return 'conflict';
-          if (r.host !== user && a.stop !== true && !hasOwn) await store.insert({ ...quickRow(user, t, keptSince(r, t)), touched_at: dead });
+          if (r.host !== user && !quit && !hasOwn) await store.insert({ ...quickRow(user, t, keptSince(r, t)), touched_at: dead });
         }
-        return { now: t };
+        return elsewhere ? { now: t, elsewhere } : { now: t };
       }
       const own = mine.find((r) => r.quick_at !== null && r.status === 'waiting' && r.host === user) ?? null;
       const joined = mine.find((r) => r.quick_at !== null && r.status === 'waiting' && r.guest === user) ?? null;
       const cur = joined ?? own;
-      // 하던 다른 판 · 기다리던 방은 정리한다 (방 만들기 · AI 대전과 같다: 두던 판은 기권)
-      if (mine.some((r) => r.id !== cur?.id)) await closeOld(store, user, cur?.id ?? null);
+      // 찾기를 시작한다: 하던 다른 판 · 기다리던 방은 정리한다 (방 만들기 · AI 대전과 같다: 두던 판은 기권). start 를 보내지 않는 예전 화면은 부를 때마다.
+      //   정리는 이때 한 번뿐이라, 바로 그때 상대가 두어 못 닫은 판이 있으면 처음부터 다시 한다 (남겨 두면 다음 부름이 '다른 창의 판'으로 보고 찾기를 끝낸다)
+      if (mine.some((r) => r.id !== cur?.id) && !(await closeOld(store, user, cur?.id ?? null))) return 'conflict';
       const seeking = (id: string, matched: boolean): Reply => ({ now: t, quick: { matched, id } });
 
       // (나) 남의 줄에 들어가 방장의 확인을 기다리는 중. 마감이 지났으면 (방장이 떠났다) 그 줄에서 나와 다시 찾는다.

@@ -12,6 +12,8 @@ import { test, expect, type Page } from '@playwright/test';
  *  - 찾다가 그만두면 홈으로 돌아온다 · 판에서 나가면 진 것으로 쳐서 점수가 내려간다 (1000 → 984)
  *  - 탭이 가려지면 찾기를 쉰다: 서버의 내 줄이 죽은 줄이 되어 안 보는 사이에 판이 시작되지 않고, 돌아오면 같은 줄로 이어서 찾아 판이 시작된다
  *  - 잠깐 쉬고 돌아오면 기다린 시간을 이어 세고, 오래 (1분) 쉬고 돌아오면 0초부터 다시 센다
+ *  - 찾는 동안 다른 창에서 시작한 판은 그대로 두고 찾기를 끝낸다 (2초마다 부르는 찾기가 그 판을 기권시키지 않는다).
+ *    찾기의 첫 답을 못 받은 채 연결이 끊겼다 돌아와도 같다
  *  - 20초 규칙을 켜면 (&short=1 — 서버는 늘 이렇다): 시작 20초 안에 나가면 기록 없이 끝난다고 알리고 전적 · 점수가 그대로다,
  *    나가기 창을 열어 둔 사이에 그 시간이 지나면 안내가 '패배로 기록돼요'로 바뀌고 그때 나가면 정말 패배 · 점수가 기록된다,
  *    상대가 20초 안에 나가면 결과 창에 점수 줄 대신 까닭이 나온다
@@ -36,6 +38,14 @@ async function open(page: Page, query: string) {
 /** 테스트 모드의 '서버'(메모리 저장소)에 남은 줄 */
 type StoreRow = { id: string; host: string; guest: string | null; status: string; quick: boolean; touched: number; started: number | null };
 const rows = (page: Page) => page.evaluate(() => (window as unknown as { __wallRows: () => StoreRow[] }).__wallRows());
+const statusOf = async (page: Page, id: string) => (await rows(page)).find((r) => r.id === id)?.status;
+/** 다른 창 · 다른 기기에서 내가 한 일: 이 화면을 거치지 않고 같은 '서버'에 → 그 판의 id */
+const elsewhere = (page: Page, action: string, args: Record<string, unknown>) => page.evaluate(
+  async ([a, b]) => (await (window as unknown as { __wallAct: (a: string, b: unknown) => Promise<{ game: { id: string } }> }).__wallAct(a as string, b)).game.id,
+  [action, args] as const,
+);
+/** 하던 방 · 판이 있어서 찾기가 끝났을 때의 알림 */
+const STILL_OPEN = '아직 열려 있는 방이나 판이 있어서 찾기를 그만뒀어요';
 /** 내가 찾는 중인 줄 (내 줄이거나 내가 들어가 있는 줄) */
 const seeking = async (page: Page) => (await rows(page)).filter((r) => r.quick && r.status === 'waiting' && (r.host === 'local' || r.guest === 'local'));
 /** 탭 보임 / 가림을 흉내 낸다 (visibilitychange) — 바꾼 직후의 찾은 시간 글 (#qsec) 을 돌려준다 */
@@ -196,6 +206,65 @@ test.describe('시아벽바둑 빠른 대전', () => {
     await expect(note).toContainText('비슷한 실력의 상대를 찾고 있어요');
     await expect.poll(() => resting(page)).toBe(false);
     expect((await rows(page)).map((r) => [r.id, r.status])).toEqual([[row.id, 'waiting']]);
+    await expect(page.locator('.screen.quick')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('찾는 동안 다른 창에서 판을 시작하면 그 판은 그대로 두고 찾기를 끝낸다 · ⚡ 를 새로 누르면 하던 판을 정리한다', async ({ page }) => {
+    const errors = await open(page, '');
+    await page.evaluate(() => localStorage.setItem('siawall:coached', '1'));
+    await page.click('#quick');
+    await expect.poll(async () => (await seeking(page)).length).toBe(1);
+    const ai = await elsewhere(page, 'ai', { level: 'easy' });
+    // 다음 부름 (2초 안): 홈으로 돌아오며 까닭을 알린다. 그 판은 두던 그대로이고 찾는 줄은 남지 않는다
+    await expect(page.locator('.screen.home')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('body')).toContainText(STILL_OPEN);
+    expect(await statusOf(page, ai)).toBe('playing');
+    expect(await seeking(page)).toEqual([]);
+    await expect(page.locator('.room-item.resume')).toHaveAttribute('data-id', ai);
+    // 직접 ⚡ 를 누른 것은 새로 시작하는 것이다: 하던 판을 정리하고 찾는다 (방 만들기 · AI 대전과 같다)
+    await page.click('#quick');
+    await expect.poll(async () => (await seeking(page)).length).toBe(1);
+    expect(await statusOf(page, ai)).toBe('done');
+    await page.waitForTimeout(2500);
+    await expect(page.locator('.screen.quick')).toBeVisible();
+    // 다른 창에서 만든 방도 그대로 둔다
+    const room = await elsewhere(page, 'create', {});
+    await expect(page.locator('.screen.home')).toBeVisible({ timeout: 10_000 });
+    expect(await statusOf(page, room)).toBe('waiting');
+    expect(await seeking(page)).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test('찾기의 첫 답을 못 받은 채 끊겼다 돌아와도 그 사이 다른 기기에서 시작한 판을 닫지 않는다 · 곧 다시 닿으면 하던 판을 정리하고 찾는다', async ({ page }) => {
+    // 시계를 손으로 돌린다 (설치한 뒤에도 시간은 그대로 흐르고, fastForward 가 건너뛴다)
+    await page.clock.install();
+    const errors = await open(page, '');
+    await page.evaluate(() => localStorage.setItem('siawall:coached', '1'));
+    const lose = (what?: 'request' | 'answer') => page.evaluate((w) => { (window as unknown as { __wallLose?: string }).__wallLose = w; }, what);
+    // 서버는 찾기를 받았는데 답이 오지 않는다. 그 사이 다른 기기에서 AI 판을 시작했다
+    await lose('answer');
+    await page.click('#quick');
+    await expect.poll(async () => (await seeking(page)).length).toBe(1);
+    await lose('request');
+    const ai = await elsewhere(page, 'ai', { level: 'easy' });
+    await page.clock.fastForward(21_000);
+    await expect(page.locator('.screen.quick'), '끊긴 동안에는 계속 찾는 화면이다').toBeVisible();
+    // 다시 닿았다: 그 판은 그대로 두고 찾기를 끝낸다
+    await lose();
+    await expect(page.locator('.screen.home')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('body')).toContainText(STILL_OPEN);
+    expect(await statusOf(page, ai)).toBe('playing');
+    expect(await seeking(page)).toEqual([]);
+
+    // 첫 요청이 답 없이 끊긴 것(15초까지 기다린다)만으로는 다시 '시작'이다: 하던 판을 정리하고 찾는다
+    await lose('request');
+    await page.click('#quick');
+    await page.clock.fastForward(16_000);
+    expect(await statusOf(page, ai)).toBe('playing');
+    await lose();
+    await expect.poll(() => statusOf(page, ai), { timeout: 8_000 }).toBe('done');
+    await expect.poll(async () => (await seeking(page)).length).toBe(1);
     await expect(page.locator('.screen.quick')).toBeVisible();
     expect(errors).toEqual([]);
   });

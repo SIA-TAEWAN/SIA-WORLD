@@ -214,6 +214,7 @@ let closeOpen = null;
 /**
  * 창 틀을 만들어 화면에 올린다: 어두운 바탕 · 머리 · 탭 자리 · 내용 자리 · 닫기.
  * Esc · 바깥 누르기 · 닫기 로 닫힌다. Esc 는 이 창만 닫는다 (밑에 열린 프로필 · 랭킹 창은 그대로 — profile.js 가 [data-sia-modal] 을 보고 양보한다).
+ * 창이 떠 있는 동안 키는 이 창의 것이다 (keepKey).
  */
 function openShell({ label, title, face }) {
   ensureStyle();
@@ -244,18 +245,35 @@ function openShell({ label, title, face }) {
     closed = true;
     dim.remove();
     window.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('keyup', onKey, true);
     document.body.style.overflow = prevOverflow;
     for (const f of after) { try { f(); } catch { /* 무시 */ } }
     if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
   };
   closeOpen = close;
+  // 이 창은 게임 안에서도 뜨고(랭킹 줄 → 프로필 → 신고) 게임은 window 에서 키를 듣는다. 키가 그리로 새어 나가면 글을 쓰는 동안 뒤의 판이 움직이거나,
+  // 게임이 잡아 둔 키(Phaser 의 Space · 방향키)가 글 칸에 써지지 않는다. 전파만 멈춘다 — 글자 쓰기 · Tab 같은 기본 동작은 그대로다.
+  /** 이 창이 뜬 뒤에 누른 키. 그 전에 누르고 있던 키를 떼는 것은 지나가게 둔다 (게임이 그 키를 계속 눌린 것으로 알지 않게) @type {Set<string>} */
+  const pressed = new Set();
+  const keepKey = (e) => {
+    if (e.type === 'keydown' && !e.repeat) pressed.add(e.code);
+    if (e.type === 'keyup' && !pressed.delete(e.code)) return;
+    e.stopPropagation();
+  };
+  dim.addEventListener('keydown', keepKey);
+  dim.addEventListener('keyup', keepKey);
   const onKey = (e) => {
-    if (e.key !== 'Escape' || e.isComposing) return;
-    e.stopImmediatePropagation();
-    e.preventDefault();
-    close();
+    if (e.type === 'keydown' && e.key === 'Escape' && !e.isComposing) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      close();
+      return;
+    }
+    // 포커스가 창 밖(바탕 · 이 창을 연 단추)에 있을 때 누른 키도 뒤로 보내지 않는다. 창 안의 것은 글 칸 · 단추가 먼저 듣고 dim 에서 멈춘다
+    if (!(e.target instanceof Node && dim.contains(e.target))) keepKey(e);
   };
   window.addEventListener('keydown', onKey, true);
+  window.addEventListener('keyup', onKey, true);
   closeBtn.addEventListener('click', close);
   // 바깥을 '눌렀다 뗀' 것만 닫는다 (글 칸에서 끌어 고르다가 바깥에서 손을 떼도 닫히지 않게)
   let downOutside = false;
