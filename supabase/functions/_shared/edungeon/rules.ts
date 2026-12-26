@@ -33,7 +33,6 @@ export interface Item {
 export type Mode = 'story' | 'abyss';
 export interface Run { id: string; mode: Mode; region: number; floor: number; diff: number; lv: number; seed: number; at: number; drops: Record<string, Item>; gems: Record<string, string>;
   /** 남의 판에 들어왔다 */ join?: boolean;
-  /** 보스가 품은 것: 알(e, c = 희귀한 색)이나 조각(n) */ egg?: { e?: 1; c?: 1; n?: number };
   /** 상자('0', '1' … = floor.spots 번호)와 고블린('g')에 든 것 */ box: Record<string, { items: Item[]; gem: string }> }
 export interface Reward { id: string; won: boolean; xp: number; gold: number; items: Item[]; melted: number; dust: number; gems: string[]; lvFrom: number; lvTo: number; first: boolean; unlocked: string[]; record: boolean; coin?: boolean; /** 연 상자 수 */ chests?: number;
   /** 보스에게서 얻은 펫 알 · 조각. star = 알을 깐 뒤의 별 (0 = 조각만), dust = 별이 다 차서 받은 강화 조각 */ pet?: { i: number; bits: number; star: number; isNew: boolean; rare: boolean; dust: number } }
@@ -571,20 +570,19 @@ function start(st: EdState, args: unknown[], cx: Ctx, r: Rng, join = false): Run
   f.spots.forEach((p, i) => { if (p.kind === 'chest') { const c = CHESTS[p.v]; fill(String(i), r.chance(c.item) ? c.items : 0, c.min, c.gem); } });
   // 보스의 전리품: 그 보스가 잘 주는 칸으로
   if (f.boss) { const like = BOSS_LOOT[region]; run.box.b = { items: Array.from({ length: like.items }, () => rollItem(st, r, lv, { find: find * like.find, sets, min: 1, like })), gem: '' }; }
-  // 펫: 첫 지역의 보스는 첫 알을 꼭 준다
-  if (f.boss) run.egg = (region === 0 && !st.pets.s[0]) || r.chance(PET.egg[diff]) ? { e: 1, ...(r.chance(PET.rare[diff]) ? { c: 1 as const } : {}) } : { n: PET.bits[diff] };
   if (f.mobs.some((m) => m.role === 'goblin')) fill('g', GOBLIN.items, GOBLIN.min, 100);
   st.run = run; st.last = st.last ? { ...st.last, items: [] } : null;
   return { op: 'start', id: run.id };
 }
 
-/** 알을 깨거나 조각을 모은다. 조각이 다 모이면 그 자리에서 알이 된다. 같은 펫의 알은 별이 되고, 별이 다 찼으면 강화 조각 */
-function hatch(st: EdState, i: number, egg: NonNullable<Run['egg']>, rw: Reward): NonNullable<Reward['pet']> {
-  const P = st.pets, had = P.s[i], bits = egg.n ?? 0; let eggs = egg.e ? 1 : 0, dust = 0; P.n[i] += bits;
+/** 펫: 보스를 잡은 뒤에 여기서 정한다 (판을 시작할 때 정하면 기기가 미리 보고 알이 나올 때까지 다시 시작할 수 있다). 첫 지역의 보스는 첫 알을 꼭 준다.
+ * 조각이 다 모이면 그 자리에서 알이 된다. 같은 펫의 알은 별이 되고, 별이 다 찼으면 강화 조각 */
+function hatch(st: EdState, i: number, diff: number, r: Rng, rw: Reward): NonNullable<Reward['pet']> {
+  const P = st.pets, had = P.s[i], egg = (i === 0 && !had) || r.chance(PET.egg[diff]), color = egg && r.chance(PET.rare[diff]), bits = egg ? 0 : PET.bits[diff]; let eggs = egg ? 1 : 0, dust = 0; P.n[i] += bits;
   if (P.n[i] >= PET.need) { P.n[i] -= PET.need; eggs++; }
   for (let q = 0; q < eggs; q++) if (P.s[i] < PET.stars) P.s[i]++; else dust += PET.dust;
-  const rare = !!egg.c && !P.c[i]; if (egg.c) P.c[i] = 1;
-  if (eggs && !had && st.pet < 0) { st.pet = i; st.petc = egg.c ?? 0; } // 첫 펫은 바로 따라나선다
+  const rare = color && !P.c[i]; if (color) P.c[i] = 1;
+  if (eggs && !had && st.pet < 0) { st.pet = i; st.petc = color ? 1 : 0; } // 첫 펫은 바로 따라나선다
   rw.dust += dust; st.dust += dust;
   return { i, bits, star: eggs ? P.s[i] : 0, isNew: !had && eggs > 0, rare, dust };
 }
@@ -635,7 +633,7 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
   }
   st.dust += rw.dust;
   for (const g of gems) st.gems[g] = (st.gems[g] ?? 0) + 1;
-  if (bosses && run.egg) rw.pet = hatch(st, run.region, run.egg, rw);
+  if (bosses) rw.pet = hatch(st, run.region, run.diff, new Rng(cx.rnd()), rw);
   st.tot.kills += kills.length; st.tot.elites += elites; st.tot.bosses += bosses;
 
   if (won) {

@@ -29,12 +29,15 @@ describe('펫', () => {
     for (let s = 1; s <= 12; s++) { const g = game(s); expect(g.st.pet).toBe(-1); upTo(g); expect(g.st.pets.s).toEqual([1, 0, 0, 0, 0]); expect(g.st.pet).toBe(0); expect(g.st.last!.pet).toMatchObject({ i: 0, star: 1, isNew: true }); }
   });
   it('보스를 못 잡으면 없다', () => {
-    const g = game(); for (let q = 1; q <= 4; q++) g.clear(0, q); g.act('start', 'story', 0, 5, 0); expect(g.st.run!.egg).toEqual({ e: 1 }); g.now += 60_000; g.act('finish', g.st.run!.id, { won: false, ms: 60_000, kills: [], picks: [], pots: 0 }); expect([g.st.pets.s[0], g.st.last!.pet]).toEqual([0, undefined]);
+    const g = game(); for (let q = 1; q <= 4; q++) g.clear(0, q); g.act('start', 'story', 0, 5, 0); g.now += 60_000; g.act('finish', g.st.run!.id, { won: false, ms: 60_000, kills: [], picks: [], pots: 0 }); expect([g.st.pets.s[0], g.st.last!.pet]).toEqual([0, undefined]);
   });
   it('알 아니면 조각이 나오고, 조각이 모이면 알이 된다. 별이 다 차면 강화 조각으로', () => {
     const g = game(3); upTo(g); let eggs = 0;
     for (let q = 0; q < 60; q++) { const was = structuredClone(g.st.pets); g.clear(0, 5); const r = g.st.last!.pet!; if (r.star) eggs++; expect(g.st.pets.s[0]).toBeLessThanOrEqual(PET.stars); expect(g.st.pets.n[0]).toBeLessThan(PET.need); if (r.star && was.s[0] === PET.stars) expect(r.dust).toBeGreaterThan(0); else expect(r.dust).toBe(0); }
     expect(eggs).toBeGreaterThan(5); expect(g.st.pets.s[0]).toBe(PET.stars);
+  });
+  it('알이 나올지는 판을 시작할 때 기기에 알리지 않고, 다시 보낸 끝내기는 같은 답을 준다', () => {
+    const g = game(); for (let q = 1; q <= 4; q++) g.clear(0, q); g.act('start', 'story', 0, 5, 0); expect(JSON.stringify(g.st.run)).not.toContain('egg'); const id = g.st.run!.id, r = g.win(); g.act('finish', id, r); const was = JSON.stringify([g.st.pets, g.st.last]); g.act('finish', id, r); expect(JSON.stringify([g.st.pets, g.st.last])).toBe(was); expect(g.st.pets.s[0]).toBe(1);
   });
   it('없는 펫 · 못 얻은 색은 고를 수 없고, 데려가면 능력이 오른다', () => {
     const g = game(); expect(why(() => g.act('pet', 0))).toBe('locked'); upTo(g); expect(why(() => g.act('pet', 1))).toBe('locked'); expect(why(() => g.act('pet', 0, 1))).toBe('locked'); expect(why(() => g.act('pet', 9))).toBe('bad input');

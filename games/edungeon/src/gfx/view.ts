@@ -16,6 +16,10 @@ import { loadBoss, loadPal } from './boss3d';
 import { loadMob } from './mob3d';
 import { boss, chest, mobGeo, npc, pet, shrine, townDecor, type BossModel, type NpcId } from './models';
 import { TOWN, buildStage, type Stage } from './stage';
+import chestUrl from '../art/ic-chest.webp?url';
+import gemUrl from '../art/ic-gem-fire.webp?url';
+import heartUrl from '../art/ic-st1.webp?url';
+import coinUrl from '../../../idle/public/art/items/coin.webp?url';
 
 /** 화면 세로에 들어오는 길이 (칸) */
 const VIEW_H = 18;
@@ -39,7 +43,7 @@ export class View {
   private corpses: { m: Mob; t: number; x: number; z: number; spin: number }[] = []; private bossDie = -1; private world: World | null = null; private calmT = 0;
   /** 기사 고르기: 기사를 가까이서 비춘다 */ close = false;
   private shake = 0; private t = 0; private cx = 0; private cz = 0; private W = 1; private H = 1; private dpr = 1; 
-  /** 0 모두 · 1 그림자 끔 · 2 이펙트 반 · · 해상도 조금 낮춤 · 3 해상도 많이 낮춤 */ level = 0; private slow = 0; private trail = 0; /** 화면을 잠깐 당긴다 */ punch = 0; /** 기사 대신 비출 곳 */ focus: { x: number; z: number } | null = null; /** 할 말이 있는 사람 */ marks = new Set<string>(); private ms = 16; spots: TownSpot[] = []; mapOn = true; labels = true; /** 거점 사람의 한마디 */ say: { id: NpcId; text: string; t: number } | null = null; private sat = 0; private lost = false;
+  /** 0 모두 · 1 그림자 끔 · 2 이펙트 반 · · 해상도 조금 낮춤 · 3 해상도 많이 낮춤 */ level = 0; private slow = 0; private at = 0; private crawl = 0; private trail = 0; /** 화면을 잠깐 당긴다 */ punch = 0; /** 기사 대신 비출 곳 */ focus: { x: number; z: number } | null = null; /** 할 말이 있는 사람 */ marks = new Set<string>(); private ms = 16; spots: TownSpot[] = []; mapOn = true; labels = true; /** 거점 사람의 한마디 */ say: { id: NpcId; text: string; t: number } | null = null; private sat = 0; private lost = false;
 
   constructor(readonly canvas: HTMLCanvasElement, private hudC: HTMLCanvasElement) {
     this.gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.gl.toneMapping = T.NeutralToneMapping; this.gl.toneMappingExposure = 1.05; this.gl.shadowMap.type = T.PCFSoftShadowMap; this.gl.shadowMap.enabled = true;
@@ -61,7 +65,7 @@ export class View {
     this.balls = inst([{ g: G.rock(), c: '#5a2418', s: 1.7 }, { g: G.ball(2), c: '#ff6a1f', p: [0, 0, 0], s: 1.56, e: 1 }, ...[0, 1, 2, 3, 4].map((i) => ({ g: G.ball(1), c: '#ffd84a', p: [Math.sin(i * 1.257) * 0.6, Math.cos(i * 1.257) * 0.6, i % 2 ? 0.4 : -0.4], s: 0.5, e: 1 }) as Bit)], 10);
     this.lances = inst([{ g: G.gem(), c: '#5a1fa8', s: [0.62, 0.62, 3.4], e: 0.5 }, { g: G.gem(), c: '#e06cff', s: [0.34, 0.34, 3.7], e: 1 }, ...[-1, 1].flatMap((k) => [{ g: G.cone(4), c: '#a04cff', p: [0.34 * k, 0, 0.5], r: [-1.9, 0, 0.5 * k], s: [0.16, 0.9, 0.2], e: 0.8 }]) as Bit[]], 4);
     this.funnel = new T.Group(); this.funnel.visible = false; for (let i = 0; i < 5; i++) { const r = new T.Mesh(new T.TorusGeometry(0.34 + i * 0.2, 0.12 + i * 0.03, 8, 26, 5.2), glow({ color: ['#2fae78', '#6fe3a8', '#d2ffe4', '#6fe3a8', '#a8f4cc'][i], opacity: 0.55 })); r.rotation.x = Math.PI / 2; r.position.y = 0.3 + i * 0.48; this.funnel.add(r); } this.scene.add(this.funnel);
-    this.cam.rotation.x = -Math.PI / 4; if (set.gfx === 'low') this.level = 3; this.resize();
+    this.cam.rotation.x = -Math.PI / 4; if (set.gfx === 'low') this.level = 3; else if (set.gfx === 'auto' && soft(this.gl)) this.lower(3); this.resize();
   }
   resize(): void {
     this.sat = parseFloat(getComputedStyle(document.querySelector('#top') ?? document.body).paddingTop) || 0;
@@ -190,7 +194,7 @@ export class View {
 
   render(w: World, dt: number, near: NpcId | null = null): void {
     this.t += dt; if (this.lost || !this.stage || !this.knight) return;
-    this.tune(dt);
+    this.tune();
     const h = w.hero;
     // 카메라: 바로 따라가되 살짝 부드럽게, 부드럽게
     const k = 1 - Math.exp(-dt / (this.focus ? 0.16 : 0.07)), fo = this.focus ?? h; this.cx += (fo.x - this.cx) * k; this.cz += (fo.z + (w.run ? 0.4 : -0.6) - this.cz) * k; this.punch *= Math.exp(-dt * 5);
@@ -213,7 +217,7 @@ export class View {
     this.rings.position.set(h.x, 0.05, h.z); this.rings.visible = !h.dead; this.shieldM.visible = h.shield > 0; this.shieldM.position.set(h.x, 0.95, h.z); this.shieldM.rotation.y = this.t;
     if (h.dash) this.fx.spark(h.x, 0.6, h.z, 3, TONE[w.elem][1], { v: 1, up: 1.5, s: 0.24, life: 0.4, spread: 0.4 });
     if (h.rage > 0 || h.haste > 0) this.fx.spark(h.x, 0.2, h.z, 1, h.rage > 0 ? '#ff6a4a' : '#c8ffe6', { v: 0.6, up: 2.4, g: 0, s: 0.12 });
-    this.drawMobs(w, w.stop > 0 ? 0 : dt); this.dropBoss(w, dt); this.drawTells(w); this.drawLoot(w, dt); this.drawShots(w); this.drawThings(w, dt); this.drawPals(w, dt);
+    this.drawMobs(w, w.stop > 0 ? 0 : dt); this.dropBoss(w, dt); this.drawTells(w); this.drawLoot(w); this.drawShots(w); this.drawThings(w, dt); this.drawPals(w, dt);
     for (const n of this.npcs) { const id = n.getObjectByName('idle'), hm = n.getObjectByName('hammer'); if (id) { const q = Math.sin(this.t * 2.4 + n.position.x); id.scale.set(1 - q * 0.012, 1 + q * 0.025, 1 - q * 0.012); id.rotation.y = Math.sin(this.t * 0.7 + n.position.x) * 0.12; }
       if (hm) { const q = (this.t * 0.85) % 1, was = hm.userData.q as number ?? 0; hm.rotation.x = q < 0.55 ? -0.5 * Math.sin((q / 0.55) * 1.571) : q < 0.68 ? -0.5 + ((q - 0.55) / 0.13) * 1.75 : 1.25 * (1 - (q - 0.68) / 0.32); if (q >= 0.67 && was < 0.67) this.fx.spark(n.position.x + 0.1, 0.75, n.position.z + 1, 7, '#ffc04a', { v: 2.6, up: 3, s: 0.13, life: 0.35 }); hm.userData.q = q; if (Math.random() < 0.12) this.fx.spark(n.position.x - 0.65, 2.5, n.position.z - 1.5, 1, '#ff9a4a', { v: 0.4, up: 2, g: -0.3, s: 0.12, life: 1.1, spread: 0.15 }); }
       const f = n.getObjectByName('float'); if (f) { f.position.y = 1.7 + Math.sin(this.t * 2) * 0.1; f.rotation.y = this.t; } const p = n.getObjectByName('portal'); if (p) { p.rotation.z = -this.t * 0.8; if (Math.random() < 0.2) this.fx.spark(n.position.x, 1.5, n.position.z + 0.2, 1, '#ffb03a', { v: 1.2, up: 1.8, g: -0.5, s: 0.13, life: 1, spread: 0.7 }); } }
@@ -223,12 +227,13 @@ export class View {
     this.gl.shadowMap.enabled = this.level < 1; this.sun.castShadow = this.level < 1;
     this.gl.render(this.scene, this.cam); this.drawHud(w, dt, near);
   }
-  /** 느려지면 한 단계씩 낮춘다 */
-  private tune(dt: number): void {
-    if (set.gfx !== 'auto' || document.hidden || dt > 0.2) return;
-    this.ms += (dt * 1000 - this.ms) * 0.03; if (this.ms > 23) this.slow += dt; else this.slow = Math.max(0, this.slow - dt * 2);
-    if (this.slow > 2.5 && this.level < 3) { this.level++; this.slow = 0; this.ms = 17; this.fx.rate = this.level >= 2 ? 0.45 : 1; if (this.level >= 2) this.resize(); }
+  /** 느려지면 한 단계씩 낮춘다. 진짜 시간으로 잰다: 한 장에 0.1초가 넘는 기기에서 장면 수로 세면 다 내려가는 데 1분이 걸린다 */
+  private tune(): void {
+    const now = performance.now(), dt = (now - this.at) / 1000; this.at = now; if (set.gfx !== 'auto' || document.hidden || dt > 3) { this.crawl = 0; return; }
+    this.crawl = dt > 0.09 ? this.crawl + 1 : 0; if (this.crawl >= 5 && this.level < 3) { this.crawl = 0; this.lower(3); return; } if (dt > 0.2) return;
+    this.ms += (dt * 1000 - this.ms) * 0.03; if (this.ms > 23) this.slow += dt; else this.slow = Math.max(0, this.slow - dt * 2); if (this.slow > 2.5 && this.level < 3) this.lower(this.level + 1);
   }
+  private lower(to: number): void { this.level = to; this.slow = 0; this.ms = 17; this.fx.rate = to >= 2 ? 0.45 : 1; if (to >= 2) this.resize(); }
   private drawThings(w: World, dt: number): void {
     for (const [o, g] of this.things) {
       const f = g.getObjectByName('float'), lid = g.getObjectByName('lid');
@@ -324,11 +329,11 @@ export class View {
       if (t.shape === 'ring') (m.b.material as T.MeshBasicMaterial).opacity = p * 0.6; else if (t.shape === 'beam') m.b.scale.set(Math.max(0.01, p), 1, 1); else m.b.scale.setScalar(Math.max(0.01, p));
     }
   }
-  private drawLoot(w: World, dt: number): void {
+  private drawLoot(w: World): void {
     for (const [l, g] of this.loots) if (l.gone || !w.loot.includes(l)) { this.scene.remove(g); this.loots.delete(l); }
     for (const l of w.loot) {
       let g = this.loots.get(l); if (!g) { g = lootMesh(l); this.loots.set(l, g); this.scene.add(g); }
-      const pop = Math.min(1, l.t / 0.35); g.position.set(l.x, Math.sin(pop * Math.PI) * 1.1, l.z); const m = g.children[0]; m.rotation.y += dt * 2.4; m.position.y = 0.34 + Math.sin(this.t * 3 + l.mob) * 0.06; if (g.children[1]) (((g.children[1] as T.Mesh).material as T.MeshBasicMaterial).opacity = 0.32 + Math.sin(this.t * 4) * 0.08); g.scale.setScalar(l.want ? 1 : 0.8);
+      const pop = Math.min(1, l.t / 0.35); g.position.set(l.x, Math.sin(pop * Math.PI) * 1.1, l.z); const m = g.children[0]; m.position.y = 0.42 + Math.sin(this.t * 3 + l.mob) * 0.06; if (g.children[1]) (((g.children[1] as T.Mesh).material as T.MeshBasicMaterial).opacity = 0.32 + Math.sin(this.t * 4) * 0.08); g.scale.setScalar(l.want ? 1 : 0.8);
     }
   }
   /** 내 것과 동료의 것을 함께 (색은 쏜 사람의 원소) */
@@ -406,10 +411,12 @@ function zoneTex(): T.CanvasTexture {
   return new T.CanvasTexture(c);
 }
 const drop = (o: T.Object3D): void => o.traverse((x) => { x.userData.off = true; if (x instanceof T.Mesh && !x.geometry.userData.keep) x.geometry.dispose(); });
-let LG: Record<string, T.BufferGeometry> | null = null; const lm = skin(), beams = new Map<string, T.MeshBasicMaterial>(), beamG = new T.CylinderGeometry(0.12, 0.2, 7, 14, 1, true).translate(0, 3.5, 0), halo = new T.CircleGeometry(0.5, 32).rotateX(-Math.PI / 2);
+/** 그래픽 장치 없이 CPU 로 그리는 기기 */
+const soft = (r: T.WebGLRenderer): boolean => { const g = r.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); return /swiftshader|llvmpipe|software|basic render/i.test(String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER))); };
+/** 떨어진 것은 화면의 아이콘과 같은 그림으로 */ const lootMat = new Map<Loot['kind'], T.SpriteMaterial>(); const beams = new Map<string, T.MeshBasicMaterial>(), beamG = new T.CylinderGeometry(0.12, 0.2, 7, 14, 1, true).translate(0, 3.5, 0), halo = new T.CircleGeometry(0.5, 32).rotateX(-Math.PI / 2);
 function lootMesh(l: Loot): T.Group {
-  LG ??= { gold: build([{ g: G.rod(8), c: '#ffc93a', r: [1.57, 0, 0], s: [0.34, 0.1, 0.34], e: 0.5 }]), orb: build([{ g: G.ball(1), c: '#ff4a5e', s: 0.46, e: 0.7 }, { g: G.ball(0), c: '#ffd6da', p: [-0.08, 0.1, 0.16], s: 0.14, e: 1 }]), gem: build([{ g: G.gem(), c: '#c58bff', s: [0.34, 0.46, 0.34], e: 0.7 }]), ...Object.fromEntries(GRADES.map((g, i) => ['item' + i, build([{ g: G.box, c: '#5a3c2a', s: [0.5, 0.34, 0.36] }, { g: G.box, c: g.c, p: [0, 0.06, 0], s: [0.54, 0.12, 0.4], e: 0.8 }, { g: G.box, c: '#ffd45e', p: [0, 0.02, 0.19], s: [0.12, 0.14, 0.05], e: 0.6 }])])) };
-  const g = new T.Group(), lg = LG[l.kind === 'item' ? 'item' + l.g : l.kind]; g.add(new T.Mesh(lg, lm));
+  const g = new T.Group(); let q = lootMat.get(l.kind); if (!q) { const t = new T.TextureLoader().load({ gold: coinUrl, orb: heartUrl, gem: gemUrl, item: chestUrl }[l.kind]); t.colorSpace = T.SRGBColorSpace; lootMat.set(l.kind, (q = new T.SpriteMaterial({ map: t, alphaTest: 0.4, toneMapped: false }))); }
+  const pic = new T.Sprite(q); pic.scale.setScalar({ gold: 0.5, orb: 0.62, gem: 0.72, item: 0.84 }[l.kind]); g.add(pic);
   if (l.kind === 'item' && l.g >= 1) { const c = lootC(l); let m = beams.get(c); if (!m) beams.set(c, (m = glow({ color: c, opacity: 0.35 }))); const b = new T.Mesh(l.g >= 2 ? beamG : halo, m); if (l.g < 2) b.position.y = 0.04; if (l.g === 4) b.scale.set(1.8, 1.4, 1.8); g.add(b); }
   return g;
 }

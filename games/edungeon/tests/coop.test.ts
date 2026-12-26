@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Elem } from '../../../supabase/functions/_shared/edungeon/data.ts';
 import { Rng } from '../../../supabase/functions/_shared/edungeon/rng.ts';
 import { newState, runAction, type EdState } from '../../../supabase/functions/_shared/edungeon/rules.ts';
-import { Clock, Coop, type Packet } from '../src/net/coop.ts';
+import { Clock, Coop, readInfo, type Packet } from '../src/net/coop.ts';
 import { Bot } from '../src/sim/bot.ts';
 import { World, type Input } from '../src/sim/world.ts';
 
@@ -20,7 +20,7 @@ class Room {
     const i = this.all.length, rng = new Rng(this.seed), st = newState(1.8e12, 1); if (o.elem) st.knight = o.elem; st.lv = 3; st.cleared[0][0] = 10; this.mod(st, i);
     const r = runAction(st, 'start', ['story', 0, this.floor, 0], { now: 1.8e12, rnd: () => rng.next(), uuid: () => id }), g = new Rng(i * 77 + 3), w = new World({ st: r.state, run: r.state.run, rnd: () => g.next() / 4294967296, guest: o.guest ?? i > 0 });
     const one: One = { id, w, bot: new Bot(0.9, () => g.next() / 4294967296), inp: { mx: 0, mz: 0, attack: false, skill: 0, potion: false, aim: null }, on: true, think: o.think ?? true, c: null as unknown as Coop };
-    one.c = new Coop({ w, me: id, key: 'k', info: { name: id, elem: w.elem, sex: 'm', arm: 0, lv: 3, load: [1, 2, 3, 4] }, order: i, now: () => this.t, wire: { path: () => this.net.path, send: (to, p) => this.send(id, to, p) } });
+    one.c = new Coop({ w, me: id, key: 'k', info: { name: id, elem: w.elem, sex: 'm', arm: 0, lv: 3, load: [1, 2, 3, 4], pet: st.pet, petc: st.petc }, order: i, now: () => this.t, wire: { path: () => this.net.path, send: (to, p) => this.send(id, to, p) } });
     this.all.push(one); return one;
   }
   private send(from: string, to: string, p: Packet): void {
@@ -66,6 +66,16 @@ describe('동료의 움직임', () => {
   it('내 기사는 통신이 끊겨도 한 번도 되돌려지지 않는다', () => {
     const solo = new Room(GOOD), s = solo.add('a', { think: false }), R = new Room({ ...RELAY, loss: 40 }), a = R.add('a', { think: false }), b = R.add('b', { think: false }); s.w.mobs = []; a.w.mobs = []; b.w.mobs = []; R.meet();
     for (let i = 0; i < 600; i++) { const g = i / 50; for (const o of [s, a]) { o.inp.mx = Math.sin(g); o.inp.mz = Math.cos(g); } solo.frame(); R.frame(); expect(a.w.hero.x).toBeCloseTo(s.w.hero.x, 6); expect(a.w.hero.z).toBeCloseTo(s.w.hero.z, 6); }
+  });
+});
+describe('동료의 펫', () => {
+  it('서로의 펫이 보이고, 주인 곁을 떠나지 않는다', () => {
+    const R = new Room(LTE, 1, 5, (s, i) => { s.pets.s[i * 2] = 3; s.pets.c[2] = 1; s.pet = i * 2; s.petc = i ? 1 : 0; }), a = R.add('a', { think: false }), b = R.add('b', { think: false }); a.w.mobs = []; b.w.mobs = []; R.meet(); R.run(3);
+    const A = b.c.list[0].ghost!, B = a.c.list[0].ghost!; expect([A.pal!.i, A.pal!.rare, B.pal!.i, B.pal!.rare]).toEqual([0, false, 2, true]);
+    const h = a.w.hero, cx = h.x, cz = h.z; let far = 0; R.run(10, (o) => { if (o !== a) return; const g = R.t / 700, x = cx + Math.sin(g) * 1.6 - h.x, z = cz + Math.cos(g) * 1.6 - h.z, l = Math.hypot(x, z) || 1; o.inp.mx = x / l; o.inp.mz = z / l; far = Math.max(far, Math.hypot(A.pal!.x - A.hero.x, A.pal!.z - A.hero.z)); }); expect(far).toBeLessThan(4);
+  });
+  it('이상한 펫 번호는 없는 것으로 읽고, 펫을 모르는 예전 기기도 받는다', () => {
+    const i = { name: 'x', elem: 'fire', sex: 'm', arm: 0, lv: 3, load: [1, 2, 3, 4] }; for (const pet of [undefined, 99, -5, 1.5, 'a', null]) expect(readInfo({ ...i, pet })!.pet).toBe(-1); expect(readInfo({ ...i, pet: 4, petc: 7 })).toMatchObject({ pet: 4, petc: 0 });
   });
 });
 describe('함께 싸우기', () => {
