@@ -253,10 +253,10 @@ export class View {
     if (wind && w.stop <= 0) { const tn = TONE[w.foe]; for (let i = 0; i < 2; i++) { const a = Math.random() * 6.283, d = 2.6 * (1.15 - wind); this.fx.spark(m.x + Math.sin(a) * d, 0.3 + Math.random() * 2, m.z + Math.cos(a) * d, 1, tn[i], { v: 0.3, up: 3.5, g: -3, s: 0.4, life: 0.4 }); } }
     b.root.visible = true; b.root.position.set(m.x + Math.sin(m.dir) * fwd, (fl ? 0.25 + Math.sin(t * 2) * 0.12 : 0) - weak * 0.12 + jump * Math.max(0, (e - 0.2) / 0.8), m.z + Math.cos(m.dir) * fwd); b.root.rotation.set(weak * 0.12 + pitch, m.dir + yaw, weak ? Math.sin(t * 9) * 0.03 : 0, 'YXZ'); b.root.scale.set(1 / Math.sqrt(press), press, 1 / Math.sqrt(press));
     b.mat.flash.value = Math.max(w.phase ? 0.06 + Math.sin(t * 8) * 0.05 : 0, Math.min(0.12, m.flash * 1.5)); const step = Math.sin(m.walk * 2.2), breathe = Math.sin(t * 2.4);
-    if (p.head) p.head.rotation.set(weak * 0.35 - wind * 0.3 + breathe * 0.03 + headX - (b.rig ? [0.24, 0, 0.16, 0.2][R] : 0), 0, 0); if (p.halo) { p.halo.rotation.z = t * (w.phase ? 1.6 : 0.6) + e * 5; p.halo.scale.setScalar(1 + e * 0.25); }
+    if (p.head) p.head.rotation.set(weak * 0.35 - wind * 0.3 + breathe * 0.03 + headX - (b.rig ? [0.24, 0, 0.16, 0.2, 0.1][R] : 0), 0, 0); if (p.halo) { p.halo.rotation.z = t * (w.phase ? 1.6 : 0.6) + e * 5; p.halo.scale.setScalar(1 + e * 0.25); }
     if (p.armL) { p.armL.rotation.x = armX - wind * 0.5 + step * 0.2; p.armR.rotation.x = armX - wind * 0.5 - step * 0.2; } if (fl) { p.armL.position.y = 1.3 + breathe * 0.12 + wind * 1.6 - hit * 0.7; p.armR.position.y = 1.3 - breathe * 0.12 + wind * 1.6 - hit * 0.7; }
-    if (b.rig) { // 3D 모델: 네 발은 엇갈려 걷고, 탑의 주인은 두 팔을 머리 위로 든다
-      if (p.legL) { p.legL.rotation.x = -step * 0.35; p.legR.rotation.x = step * 0.35; } if (R === 3) for (const [a, k] of [[p.armL, -1], [p.armR, 1]] as const) { a.rotation.x = armX * 2 - wind * 0.4 + step * 0.3 * k; a.rotation.z = k * (e * 0.35 + breathe * 0.03); }
+    if (b.rig) { // 3D 모델: 네 발은 엇갈려 걷고, 탑의 주인과 별을 삼킨 자는 두 팔을 머리 위로 든다
+      if (p.legL) { p.legL.rotation.x = -step * 0.35; p.legR.rotation.x = step * 0.35; } if (R >= 3) for (const [a, k] of [[p.armL, -1], [p.armR, 1]] as const) { a.rotation.x = armX * 2 - wind * 0.4 + step * 0.3 * k; a.rotation.z = k * (e * 0.35 + breathe * 0.03); }
       if (R === 1) for (const [a, k] of [[p.armL, -1], [p.armR, 1]] as const) { a.position.y = -0.11 + breathe * 0.012 * k; a.rotation.x *= 0.6; } if (p.gems) { p.gems.rotation.y = t * (w.phase ? 1.8 : 0.8) + e * 4; p.gems.position.y = 2.5 + breathe * 0.12; }
     }
     if (p.wingL) { const f = Math.sin(t * (wind ? 14 : 4)) * 0.3; p.wingL.rotation.z = -f - wind * 0.3; p.wingR.rotation.z = f + wind * 0.3; } if (p.tail) p.tail.rotation.y = Math.sin(t * 2) * 0.35;

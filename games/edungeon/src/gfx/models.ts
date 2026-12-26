@@ -97,6 +97,8 @@ function part(root: T.Object3D, parts: Record<string, T.Object3D>, name: string,
   const g = new T.Group(); g.position.set(...at); const m = mesh(bits, mat); m.castShadow = true; g.add(m); root.add(g); parts[name] = g;
 }
 /** 스핑크스 등 뒤의 태양 고리 */
+/** 별을 삼킨 자의 등 뒤 고리: 삼킨 별들 */
+export const starHalo = (): Bit[] => { const star = (p: V3, s: number, c = '#ffe9a0'): Bit[] => [{ g: G.gem(), c, p, s: [s * 0.5, s * 1.4, s * 0.4], e: 1 }, { g: G.gem(), c, p, s: [s * 1.4, s * 0.5, s * 0.4], e: 1 }]; return [{ g: G.ring(0.025), c: '#c86cff', s: [4, 4, 1.5], e: 1 }, ...Array.from({ length: 7 }, (_, i) => star([Math.sin(i * 0.898) * 2, Math.cos(i * 0.898) * 2, 0], i % 2 ? 0.3 : 0.42, i % 2 ? '#c8b4ff' : '#ffe9a0')).flat()]; };
 export const sunHalo = (): Bit[] => [{ g: G.ring(0.06), c: '#ffb62e', s: [3, 3, 2], e: 1 }, ...Array.from({ length: 10 }, (_, i) => ({ g: G.drop(), c: '#ff8a2a', p: [Math.sin(i * 0.628) * 1.85, Math.cos(i * 0.628) * 1.85, 0], r: [0, 0, -i * 0.628], s: [0.3, 0.6, 0.12], e: 1 }) as Bit)];
 export function boss(region: number): BossModel {
   const root = new T.Group(), parts: Record<string, T.Object3D> = {}, mat = skin(), P = (n: string, at: [number, number, number], b: Bit[]) => part(root, parts, n, b, mat, at);
@@ -133,7 +135,7 @@ export function boss(region: number): BossModel {
       // 초승달 뿔: 바깥으로 휘어 오르는 마디
       ...[-1, 1].flatMap((k) => Array.from({ length: 16 }, (_, i) => { const a = 0.2 + i * 0.115, r = 0.98; return { g: G.ball(1), c: i > 10 ? '#fff2c4' : i % 4 === 3 ? '#a8823a' : '#d8b45a', p: [k * (0.12 + Math.sin(a) * r), 0.42 + (1 - Math.cos(a)) * r + 0.12, -0.05], s: 0.36 - i * 0.0185, e: i > 10 ? 0.8 : 0.25 } as Bit; })),
     ]);
-    P('halo', [0, 2.3, -0.75], [{ g: G.ring(0.025), c: '#c86cff', s: [4, 4, 1.5], e: 1 }, ...Array.from({ length: 7 }, (_, i) => star([Math.sin(i * 0.898) * 2, Math.cos(i * 0.898) * 2, 0], i % 2 ? 0.3 : 0.42, i % 2 ? '#c8b4ff' : '#ffe9a0')).flat()]);
+    P('halo', [0, 2.3, -0.75], starHalo());
     for (const k of [-1, 1]) P(k < 0 ? 'armL' : 'armR', [1.62 * k, 1.3, 0.6], [blob('#3c2a6e', [0, 0.1, -0.1], [0.72, 0.6, 0.7]), { g: G.ring(0.12), c: '#ffd45e', p: [0, 0.34, -0.16], r: [1.3, 0, 0], s: [0.66, 0.66, 0.8], e: 0.4 }, ...[-0.24, -0.08, 0.08, 0.24].map((x) => ({ g: G.cone(5), c: '#d9b8ff', p: [x, -0.12, 0.42 - Math.abs(x) * 0.4], r: [1.9, 0, -x], s: [0.15, 0.62, 0.15], e: 0.5 }) as Bit), { g: G.drop(), c: '#4a3490', p: [0, 0.62, -0.42], r: [-0.6, 0, 0], s: [0.5, 0.9, 0.5] }]);
   } else { // 탑의 주인: 떠 있는 갑옷과 두 돌주먹
     P('body', [0, 0, 0], [{ g: G.cone(8), c: '#4a3f5e', p: [0, 0.95, 0], r: [Math.PI, 0, 0], s: [1.6, 1.6, 1.4] }, { g: box, c: '#6b5f82', p: [0, 2, 0], s: [1.8, 1.1, 1] }, blob('#6b5f82', [0, 1.6, 0], [1.3, 0.8, 0.9]), { g: G.ring(0.05), c: '#d8b04a', p: [0, 1.5, 0], r: [1.57, 0, 0], s: [1.35, 1, 2], e: 0.3 }, { g: box, c: '#d8b04a', p: [0, 2.05, 0.5], s: [1.2, 0.8, 0.12], e: 0.2 }, { g: G.gem(), c: '#ffb03a', p: [0, 2.05, 0.6], s: [0.5, 0.66, 0.24], e: 1 }, ...[-1, 1].map((k) => ({ g: G.ball(0), c: '#8a7f66', p: [1.12 * k, 2.4, 0], s: 0.95 }) as Bit), ...spikes('#d8b04a', [[-1.15, 3, 0, 0.6], [1.15, 3, 0, 0.6]], 0.2)]);

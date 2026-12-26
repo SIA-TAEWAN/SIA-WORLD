@@ -1,12 +1,12 @@
 /**
- * 3D 모델 보스 넷. 파일은 scripts/knight-glb.mjs still 로 만든다 (뼈 없는 모양 + 그림).
+ * 3D 모델 보스 다섯. 파일은 scripts/knight-glb.mjs still 로 만든다 (뼈 없는 모양 + 그림).
  * 뼈는 여기서 심는다: 정점마다 자리(모델 크기 1 기준)로 어느 조각에 얼마나 붙을지 정한다. 조각 이름이 임시 모델과 같아서 몸짓(view.ts drawBoss)을 같이 쓴다.
  */
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { KEEP } from './hero3d';
 import { G, RIM, mesh, skin, toon, type Bit } from './kit';
-import { sunHalo, type BossModel } from './models';
+import { starHalo, sunHalo, type BossModel } from './models';
 import glb0 from '../art/boss-0.glb?url';
 import tex0 from '../art/boss-0.webp?url';
 import glb1 from '../art/boss-1.glb?url';
@@ -15,8 +15,10 @@ import glb2 from '../art/boss-2.glb?url';
 import tex2 from '../art/boss-2.webp?url';
 import glb3 from '../art/boss-3.glb?url';
 import tex3 from '../art/boss-3.webp?url';
+import glb4 from '../art/boss-4.glb?url';
+import tex4 from '../art/boss-4.webp?url';
 
-const FILES = [[glb0, tex0], [glb1, tex1], [glb2, tex2], [glb3, tex3]];
+const FILES = [[glb0, tex0], [glb1, tex1], [glb2, tex2], [glb3, tex3], [glb4, tex4]];
 /** a 에서 b 로 가며 0 → 1 (a > b 도 된다) */
 const ss = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 type Name = 'head' | 'armL' | 'armR' | 'legL' | 'legR' | 'wingL' | 'wingR' | 'tail';
@@ -31,6 +33,8 @@ const RIGS: Rig[] = [
     w: (_x, y, z, a) => { const wingR = z > 0.2 && z < 0.4 ? Math.max(ss(0.075, 0.14, a) * ss(-0.03, 0.03, y), y > -0.14 ? ss(0.17, 0.2, a) : 0) : 0; return { wingR, head: ss(-0.03, 0.12, y) * ss(0.24, 0.3, z) * (1 - wingR), tail: ss(0.06, -0.3, z), armR: ss(-0.09, -0.17, y) * ss(0.27, 0.32, z) * ss(0.04, 0.075, a) * (1 - wingR), legR: ss(-0.1, -0.18, y) * ss(0.27, 0.24, z) * ss(0.02, 0.05, a) * (1 - ss(0.07, 0, z)) }; } },
   { size: 4.1, mid: 0, foot: 0.485, at: { head: [0, 0.19, 0], armR: [0.21, 0.15, 0], legR: [0.11, -0.1, 0] },
     w: (_x, y, _z, a) => { const k = 0.06 * ss(0.02, -0.1, y), armR = y > -0.36 ? ss(0.15 + k, 0.2 + k, a) : 0; return { armR, head: ss(0.17, 0.23, y) * ss(0.16, 0.13, a), legR: ss(-0.1, -0.18, y) * ss(0.035, 0.06, a) * (1 - armR) }; } },
+  { size: 4.7, mid: 0.06, foot: 0.49, at: { head: [0, 0.13, 0.07], armR: [0.23, 0.1, 0.07] },
+    w: (_x, y, _z, a) => { const edge = y - 0.02, head = ss(0.1, 0.16, y) * ss(edge + 0.02, edge - 0.02, a); return { head, armR: y > 0 ? ss(0.15, 0.21, a) * (1 - head) : 0 }; } },
 ];
 
 /** 이어진 덩어리마다 정점 번호들 (같은 자리의 정점은 하나로 본다). low 를 주면 그 높이 아래만 본다 */
@@ -63,6 +67,7 @@ function make(region: number, src: T.Group): BossModel {
   const spot = Array.from({ length: p.count }, (_, i) => [p.getX(i), p.getY(i), p.getZ(i)]), mean = (l: number[]) => [0, 1, 2].map((k) => l.reduce((s, i) => s + p.getComponent(i, k), 0) / l.length), arm = new Map<number, number>();
   for (const l of shells(geo)) if (l.length < 260) { const c = mean(l); for (const i of l) spot[i] = c; }
   // 탑의 주인: 어깨 아래에서는 팔과 다리가 이어지지 않으므로 덩어리로 가른다
+  if (region === 4) for (const l of shells(geo, 0)) { const c = mean(l.map((i) => i)), v = l.reduce((s, i) => s + Math.abs(p.getX(i)), 0) / l.length > 0.28 && c[1] > -0.38 ? 1 : 0; for (const i of l) arm.set(i, v); }
   if (region === 3) for (const l of shells(geo, 0.02)) { const v = l.reduce((s, i) => s + Math.abs(p.getX(i)), 0) / l.length > 0.24 ? 1 : 0; for (const i of l) arm.set(i, v); }
   for (let i = 0; i < p.count; i++) {
     const [x, y, z] = spot[i], w0 = R.w(x, y, z, Math.abs(x)); if (arm.has(i)) { w0.armR = arm.get(i)!; if (w0.armR) w0.legR = 0; }
@@ -74,9 +79,10 @@ function make(region: number, src: T.Group): BossModel {
   body.castShadow = true; body.scale.setScalar(R.size); body.position.set(0, R.foot * R.size, -R.mid * R.size); root.add(body);
   const lit = skin();
   if (region === 0) { const h = new T.Group(); h.position.set(0, 3, 0.1); h.add(mesh(sunHalo(), lit)); root.add(h); parts.halo = h; }
+  if (region === 4) { const h = new T.Group(); h.position.set(0, 2.7, -0.75); h.add(mesh(starHalo(), lit)); root.add(h); parts.halo = h; }
   if (region === 3) { // 둘레를 도는 네 원소 보석
     const h = new T.Group(); h.position.y = 2.5; h.add(mesh(['#ff5a3a', '#4fb6ff', '#5fe08a', '#ffc23a'].map((c, i) => ({ g: G.gem(), c, p: [Math.sin(i * 1.571) * 2.5, 0, Math.cos(i * 1.571) * 2.5], s: [0.42, 0.7, 0.42], e: 0.8 }) as Bit), lit)); root.add(h); parts.gems = h;
   }
   root.traverse((o) => { o.frustumCulled = false; });
-  return { root, parts, mat: { flash }, h: [4, 3.2, 3.8, 3.8][region], rig: true };
+  return { root, parts, mat: { flash }, h: [4, 3.2, 3.8, 3.8, 4.2][region], rig: true };
 }
