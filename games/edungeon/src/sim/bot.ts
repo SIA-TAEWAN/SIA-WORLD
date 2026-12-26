@@ -10,10 +10,10 @@ export class Bot {
     const h = w.hero;
     if ((this.t -= 1 / 60) > 0) return;
     this.t = 0.12 + this.rnd() * 0.1;
-    inp.mx = inp.mz = 0; inp.attack = false; inp.skill = 0; inp.potion = false;
+    inp.mx = inp.mz = 0; inp.attack = false; inp.skill = 0; inp.potion = inp.mana = false;
     if (w.done) return;
     const n0 = w.nearest(9), near = n0 && (w.sees(n0) || n0.st !== 'idle') ? n0 : null, close = near ? Math.hypot(near.x - h.x, near.z - h.z) - near.r : 99;
-    if (h.hp < w.stats.hp * 0.42) inp.potion = true;
+    if (h.hp < w.stats.hp * 0.42) inp.potion = true; if (h.mp < 25 && w.nearest(7)) inp.mana = true;
     // 빨간 범위에서 벗어난다
     const bad = w.tells.find((t) => (t.dmg || t.r < 2.2) && (t.shape === 'circle' ? Math.hypot(h.x - t.x, h.z - t.z) < t.r + 0.4 : t.shape === 'ring' ? Math.hypot(h.x - t.x, h.z - t.z) > t.w - 0.5 : Math.abs(Math.atan2(Math.sin(Math.atan2(h.x - t.x, h.z - t.z) - t.dir), Math.cos(Math.atan2(h.x - t.x, h.z - t.z) - t.dir))) < (t.shape === 'cone' ? t.w + 0.1 : 0.4)));
     if (bad && this.rnd() < this.skill) {

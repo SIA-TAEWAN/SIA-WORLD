@@ -32,7 +32,7 @@ export interface Wire { path(id: string): 'direct' | 'relay' | null; send(id: st
 type Item = [ts: number, kind: string, ...rest: unknown[]];
 export interface Packet { t: 'c'; f: string; /** 이 사람과 새로 만난 번호: 바뀌면 번호를 처음부터 센다 */ e: number; s: number; q: number; w: string; h: number[]; /** 받은 번호 */ a: number; /** 갖고 있는 가장 앞 번호 · 이번에 보내는 첫 번호 */ b: number; n: number; r: Item[]; z?: 1; m?: number[][]; u?: number; /** 함께 싸우는 것 */ p?: number[]; o: number }
 
-const ST = ['idle', 'move', 'wind', 'rest', 'fuse', 'stun'] as const, MV: BossMove[] = ['slam', 'beam', 'ring', 'cone', 'rain', 'call'], ROLE: Role[] = ['rush', 'shoot', 'shield', 'bomb', 'boss', 'goblin'];
+const ST = ['idle', 'move', 'wind', 'rest', 'fuse', 'stun'] as const, MV: BossMove[] = ['slam', 'beam', 'ring', 'cone', 'rain', 'call', 'cross', 'march', 'spiral'], ROLE: Role[] = ['rush', 'shoot', 'shield', 'bomb', 'boss', 'goblin'];
 const R = Math.round, hyp = Math.hypot, num = (v: unknown, lo: number, hi: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0);
 const turn = (a: number, b: number, k: number): number => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 
@@ -320,11 +320,13 @@ function fit(v: unknown, keys: string[]): boolean {
   return true;
 }
 const SHOT = ['x', 'z', 'vx', 'vz', 'r', 'life'], ZONE = ['x', 'z', 'r', 't', 'next'], TELL = ['x', 'z', 'r', 'dir', 'w', 't', 'max', 'dmg', 'from'];
-const EV: Record<string, string[]> = { swing: ['x', 'z', 'dir', 'r', 'n'], skill: ['i', 'x', 'z', 'dir', 'r'], cut: ['x', 'z', 'dir'], zap: ['x', 'z', 'tx', 'tz'], pet: ['x', 'z'], potion: [], rise: [], boom: ['x', 'z', 'r'], shoot: ['x', 'z'], drain: ['x', 'z'], warp: ['x', 'z', 'tx', 'tz'], shake: ['v'] };
-function goodEv(v: unknown): boolean { const t = (v as { t?: unknown } | null)?.t; return typeof t === 'string' && Object.hasOwn(EV, t) && fit(v, EV[t]) && (t !== 'skill' || [1, 2, 3, 4].includes((v as { i: number }).i)) && (t !== 'boom' || 'elem' in (v as object)) && (!('elem' in (v as object)) || Object.hasOwn(KNIGHTS, String((v as { elem: unknown }).elem))); }
+const EV: Record<string, string[]> = { swing: ['x', 'z', 'dir', 'r', 'n'], skill: ['i', 'x', 'z', 'dir', 'r'], cut: ['x', 'z', 'dir'], zap: ['x', 'z', 'tx', 'tz'], pet: ['x', 'z'], potion: [], rise: [], boom: ['x', 'z', 'r'], shoot: ['x', 'z'], drain: ['x', 'z'], warp: ['x', 'z', 'tx', 'tz'], claw: ['x', 'z', 'dir', 'r'], shake: ['v'] };
+/** 원소가 적혀 있으면 아는 원소여야 한다 */
+const elemOk = (o: { e?: unknown }): boolean => o.e === undefined || Object.hasOwn(KNIGHTS, String(o.e));
+function goodEv(v: unknown): boolean { const t = (v as { t?: unknown } | null)?.t; return typeof t === 'string' && Object.hasOwn(EV, t) && fit(v, EV[t]) && (t !== 'skill' || [1, 2, 3, 4].includes((v as { i: number }).i)) && ((t !== 'boom' && t !== 'claw') || 'elem' in (v as object)) && (!('elem' in (v as object)) || Object.hasOwn(KNIGHTS, String((v as { elem: unknown }).elem))); }
 function goodCue(v: unknown): boolean {
   const c = v as Cue | null; if (!c || typeof c !== 'object') return false;
-  return c.t === 'tell' ? fit(c.tell, TELL) && ['circle', 'beam', 'ring', 'cone'].includes(c.tell.shape) : c.t === 'shot' ? fit(c.s, SHOT) : c.t === 'ev' ? goodEv(c.e) : c.t === 'bomb' ? fit(c, ['x', 'z', 'dmg']) : c.t === 'hurt' ? fit(c, ['m', 'dmg']) : c.t === 'dead' && fit(c, ['id']);
+  return c.t === 'tell' ? fit(c.tell, TELL) && elemOk(c.tell) && ['circle', 'beam', 'ring', 'cone'].includes(c.tell.shape) : c.t === 'shot' ? fit(c.s, SHOT) && elemOk(c.s) : c.t === 'ev' ? goodEv(c.e) : c.t === 'bomb' ? fit(c, ['x', 'z', 'dmg']) : c.t === 'hurt' ? fit(c, ['m', 'dmg']) : c.t === 'dead' && fit(c, ['id']);
 }
 const ids = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x): x is number => Number.isInteger(x)).slice(0, 2000) : []);
 export function readInfo(v: unknown): Info | null {

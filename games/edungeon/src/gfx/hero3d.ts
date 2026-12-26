@@ -7,7 +7,7 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import type { Elem, Sex, Shape } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { ELEMS, type Elem, type Sex, type Shape } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { STRIKE, type World } from '../sim/world.ts';
 import { KEEP, RIM, mesh, skin, toon } from './kit';
 import { prop } from './prop3d';
@@ -32,6 +32,8 @@ export function loadHero(elem: Elem, sex: Sex, done: () => void): HeroModel | nu
   });
   asked[e]!.then(done, () => { delete asked[e]; }); return null;
 }
+/** 직업을 고르는 동안 나머지 직업도 미리 받아 둔다 (지금 보는 것을 다 받은 뒤에) */
+export function warmHeroes(first: Elem, sex: Sex): void { const rest = (): void => { for (const e of ELEMS) loadHero(e, sex, () => undefined); }; if (loadHero(first, sex, rest)) rest(); }
 
 const SCALE = 1.3;
 /** 카메라가 위에서 45도로 보므로 고개를 들어 얼굴이 보이게 한다 */

@@ -46,7 +46,8 @@ const TIPS: Record<string, () => Tip> = {
   farm: () => [ic('chest'), '보스 다시 잡기', '보스마다 잘 주는 장비가 달라요'],
   hard: () => [ic('key'), '악몽', '더 강한 적, 더 좋은 장비'],
   // 던전
-  potion: () => [ic('sh_ward'), '체력이 낮아요', '물약을 마시세요'],
+  potion: () => [ic('potion'), '체력이 낮아요', '물약을 마시세요'],
+  auto: () => [ic('potion'), '자동 물약', '설정에서 바꿀 수 있어요'],
   chest: () => [ic('chest'), '보물상자', '다가가면 열려요'],
   shrine: () => [ic('sh_focus'), '성소', '닿으면 잠시 강해져요'],
   shield: () => [ic('sh_ward'), '방패 든 적', '옆이나 뒤에서 치세요'],
@@ -80,7 +81,8 @@ export function townTip(st: EdState): string {
 export function fightTip(w: World): void {
   if (shown || w.done || performance.now() < until) return;
   const h = w.hero, near = (o: { x: number; z: number }, r: number) => Math.hypot(o.x - h.x, o.z - h.z) < r;
-  if (h.hp < w.stats.hp * 0.45 && w.pots > 0 && tip('potion')) return;
+  if (!set.hpot && h.hp < w.stats.hp * 0.45 && w.pots > 0 && tip('potion')) return;
+  if (((set.hpot && w.potCd > 0) || (set.mpot && w.manaCd > 0)) && tip('auto')) return;
   if (w.boss && w.bossSeen && w.tells.some((t) => t.dmg > 0) && tip('boss')) return;
   for (const m of w.mobs) { if (m.st === 'idle' || !near(m, 7)) continue; if (m.trait ? tip('!' + m.trait) : (m.role === 'shield' || m.role === 'bomb') && tip(m.role)) return; }
   for (const o of w.things) if (!o.used && near(o, 7) && w.sees(o) && tip(o.kind)) return;

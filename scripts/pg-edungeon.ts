@@ -87,6 +87,7 @@ async function svc(sql: string, params: unknown[] = []): Promise<any> {
 const svcErr = (sql: string, params: unknown[] = []) => svc(sql, params).then(() => '', (e) => (e as Error).message);
 
 import { K } from '../supabase/functions/_shared/edungeon/data.ts';
+import { SEASON, seasonEnd, seasonOf } from '../supabase/functions/_shared/edungeon/season.ts';
 import { cleanState, floorOf, newState, runAction, type ActionId, type EdState } from '../supabase/functions/_shared/edungeon/rules.ts';
 
 const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0];
@@ -183,6 +184,22 @@ ok((await rank())[0][0] === a, '더 깊이 간 사람이 위');
 await deep(a, 3, 60_000);
 ok((await rank())[0][1] === 6, '기록은 내려가지 않는다');
 ok((await one('select public._ach_firsts($1) r', [a])) >= 1, '심연 1위는 전체랭킹 1위 수에 들어간다');
+// ── 시즌 ──
+for (const t of [0, SEASON.at - 1, SEASON.at, seasonEnd(1) - 1, seasonEnd(1), seasonEnd(6) + 5]) ok((await one('select public._edungeon_season(to_timestamp($1::numeric / 1000)) r', [t])) === seasonOf(t), `시즌 번호가 규칙과 같다: ${new Date(t).toISOString()}`);
+const sea = async (uid: string, n: number, best: number, ms: number) => { const l = await svc('select public.edungeon_load($1) r', [uid]), st = cleanState(l.state, Number(l.now)); st.season = { ...st.season, n, best, ms }; await svc('select public.edungeon_commit($1, $2, $3, null) r', [uid, l.version, JSON.stringify(st)]); };
+const srank = () => as(a, `select jsonb_agg(jsonb_build_array(user_id, depth, place, season) order by place) r from public.edungeon_season_ranking`), cur = seasonOf(Date.now());
+ok((await srank()) === null, '시즌 기록이 없으면 비어 있다');
+await sea(a, cur, 4, 90_000); await sea(b, cur, 4, 80_000); await sea(boss, cur, 30, 80_000);
+ok(JSON.stringify(await srank()) === JSON.stringify([[b, 4, 1, cur], [a, 4, 2, cur]]), '시즌 랭킹: 깊이 → 짧은 시간, 관리자는 없다');
+await sea(a, cur, 7, 200_000); await sea(a, cur, 2, 1000);
+ok(JSON.stringify((await srank())[0]) === JSON.stringify([a, 7, 1, cur]), '시즌 기록은 내려가지 않는다');
+await sea(b, cur + 1, 90, 1000);
+ok((await srank()).length === 2 && (await srank())[1][1] === 4, '다른 시즌 번호로 적은 기록은 받지 않는다');
+await db.query('update public.edungeon_profiles set season_no = season_no + 5 where user_id = $1', [a]);
+ok((await srank()).length === 1, '다른 시즌의 기록은 이번 시즌 랭킹에 없다');
+await sea(a, cur, 3, 5000);
+ok((await srank())[0][1] === 4 && (await srank())[1][1] === 3, '시즌이 바뀌면 낮은 기록부터 다시 시작한다');
+ok((await err(a, 'select public._edungeon_season(now()) r')).includes('permission denied'), '기기는 시즌 함수를 못 부른다');
 await open(false);
 ok((await one('select public._ach_firsts($1) r', [a])) === 0, '닫히면 세지 않는다');
 await db.query('delete from auth.users where id = $1', [b]);

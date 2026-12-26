@@ -728,12 +728,12 @@ export async function getAce3dRanking(meId = null) {
   return { rows, mine, total };
 }
 /**
- * 엘리멘탈 던전 랭킹 (edungeon_ranking 뷰: 끝없는 심연의 가장 깊은 층 → 깬 시간이 짧은 순).
+ * 엘리멘탈 던전 랭킹 (edungeon_ranking 뷰: 끝없는 심연의 가장 깊은 층 → 깬 시간이 짧은 순). season: 이번 시즌 (edungeon_season_ranking, *_edungeon_season.sql)
  * → { rows: 상위 100명 [{ key, nickname, depth, ms, at, place }], mine: 내 줄(100위 밖이어도) | null, total }
  */
-export async function getEdungeonRanking(meId = null) {
+export async function getEdungeonRanking(meId = null, season = false) {
   const cols = 'user_id,nickname,depth,ms,achieved_at,place,total';
-  const view = () => supabase.from('edungeon_ranking');
+  const view = () => supabase.from(season ? 'edungeon_season_ranking' : 'edungeon_ranking');
   const { data, error } = await view().select(cols).order('place', { ascending: true }).limit(DEFENSE_TOP);
   if (error) throw new Error('랭킹을 불러오지 못했어요');
   const map = (r) => ({ key: r.user_id, nickname: r.nickname, depth: Number(r.depth ?? 0), ms: Number(r.ms ?? 0), at: r.achieved_at, place: Number(r.place) });
@@ -1338,11 +1338,11 @@ const CSS = `
   background: #fff; border: 2px solid #2a1a10; border-radius: 12px; padding: 4px 6px; }
 .sia-rank .dmodes button.sel { background: #ffd34d; box-shadow: 0 3px 0 #2a1a10; }
 .sia-rank .dmodes button[hidden] { display: none; }
-.sia-rank .amodes, .sia-rank .wmodes { display: none; gap: 6px; margin-bottom: 6px; }
-.sia-rank .amodes.on, .sia-rank .wmodes.on { display: flex; flex-wrap: wrap; }
-.sia-rank .amodes button, .sia-rank .wmodes button { flex: 1 0 auto; white-space: nowrap; font: inherit; font-size: 14px; color: #2a1a10; cursor: pointer;
+.sia-rank .amodes, .sia-rank .wmodes, .sia-rank .emodes { display: none; gap: 6px; margin-bottom: 6px; }
+.sia-rank .amodes.on, .sia-rank .wmodes.on, .sia-rank .emodes.on { display: flex; flex-wrap: wrap; }
+.sia-rank .amodes button, .sia-rank .wmodes button, .sia-rank .emodes button { flex: 1 0 auto; white-space: nowrap; font: inherit; font-size: 14px; color: #2a1a10; cursor: pointer;
   background: #ffffff; border: 2px solid #2a1a10; border-radius: 12px; padding: 3px 8px; }
-.sia-rank .amodes button.sel, .sia-rank .wmodes button.sel { background: #ffd34d; box-shadow: 0 3px 0 #2a1a10; }
+.sia-rank .amodes button.sel, .sia-rank .wmodes button.sel, .sia-rank .emodes button.sel { background: #ffd34d; box-shadow: 0 3px 0 #2a1a10; }
 .sia-rank .amodes, .sia-rank .bmodes { display: none; gap: 6px; margin-bottom: 6px; }
 .sia-rank .amodes.on, .sia-rank .bmodes.on { display: flex; flex-wrap: wrap; }
 .sia-rank .amodes button, .sia-rank .bmodes button { flex: 1 0 auto; white-space: nowrap; font: inherit; font-size: 14px; color: #2a1a10; cursor: pointer;
@@ -1462,6 +1462,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     <div class="subs">${SURVIVAL_MAPS.map((m) => `<button type="button" data-m="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="dmodes">${DEFENSE_MODES.map((m) => `<button type="button" data-dm="${m.id}">${m.name}</button>`).join('')}<button type="button" data-dm="${DAILY_MODE}">${DAILY_NAME}</button><button type="button" data-dm="${WEEKLY_MODE}" hidden>${WEEKLY_NAME}</button></div>
     <div class="amodes">${ACE_MODES.map((m) => `<button type="button" data-am="${m.id}">${m.name}</button>`).join('')}${DAILY_ON ? `<button type="button" data-am="${DAILY_MODE}">${DAILY_NAME}</button>` : ''}</div>
+    <div class="emodes"><button type="button" data-em="0">전체</button><button type="button" data-em="1">이번 시즌</button></div>
     <div class="wmodes">${WALK_MODES.map((m, i) => `<button type="button" data-wm="${i}">${m.name}</button>`).join('')}${DAILY_ON ? `<button type="button" data-wm="${DAILY_MODE}">${DAILY_NAME}</button>` : ''}</div>
     <div class="bmodes">${BUBBLE_MODES.map((m) => `<button type="button" data-bm="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="warmodes">${WAR_MODES.map((m) => `<button type="button" data-xm="${m.id}">${m.name}</button>`).join('')}</div>
@@ -1506,6 +1507,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     const am = e.target.closest('[data-am]');
     if (am) void showAce(am.dataset.am);
     const wm = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-wm]'));
+    const em = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-em]'));
+    if (em) void showEdungeon(Number(em.dataset.em));
     if (wm) void showWalk(wm.dataset.wm === DAILY_MODE ? DAILY_MODE : Number(wm.dataset.wm));
     const bm = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-bm]'));
     if (bm) void showBubble(bm.dataset.bm);
@@ -1547,6 +1550,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     $('.amodes').classList.toggle('on', game === 'ace');
     // 시아산책 고르기 줄 (모험 총점 · 끝없는 산책 × 전체 · 이번 주)
     $('.wmodes').classList.toggle('on', game === 'walk');
+    $('.emodes').classList.toggle('on', game === 'edungeon');
     // 시아보글 · 시아던전 혼자 / 둘이 고르기 줄
     $('.bmodes').classList.toggle('on', game === 'bubble' || game === 'dungeon');
     // 시아대전 고르기 줄 (1:1 대전 승수 · 어려움 최단 턴)
@@ -2212,17 +2216,20 @@ export function openRanking({ meId = null, first = null } = {}) {
     }
   }
   /** 엘리멘탈 던전: 심연의 깊이 · 깬 시간 · 달성 날짜. 상위 100명 + 내 순위 */
-  async function showEdungeon() {
-    $('.note').textContent = `${EDUNGEON_INFO.note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
+  let edMode = 0;
+  async function showEdungeon(mode = edMode) {
+    edMode = mode;
+    dim.querySelectorAll('.emodes button').forEach((b) => b.classList.toggle('sel', Number(/** @type {HTMLElement} */ (b).dataset.em) === mode));
+    $('.note').textContent = `${mode ? '이번 시즌 · ' : ''}${EDUNGEON_INFO.note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
     $('.me-line').textContent = '불러오는 중…';
     $('table').innerHTML = '';
     try {
-      const { rows, mine, total } = await getEdungeonRanking(meId);
-      if (shown !== 'edungeon') return;
+      const { rows, mine, total } = await getEdungeonRanking(meId, !!mode);
+      if (shown !== 'edungeon' || edMode !== mode) return;
       const tier = (r) => tierOfPlace(r.place, total);
       $('.me-line').innerHTML = mine
         ? `내 순위 <b>${mine.place}위</b> / ${total}명 · ${tierSvg(tier(mine), 20)} · 심연 ${mine.depth}층`
-        : '아직 심연을 깬 기록이 없어요';
+        : mode ? '이번 시즌 기록이 없어요' : '아직 심연을 깬 기록이 없어요';
       $('table').innerHTML =
         rows
           .map(
@@ -2232,7 +2239,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
     } catch {
-      if (shown === 'edungeon') $('.me-line').textContent = '랭킹을 불러오지 못했어요';
+      if (shown === 'edungeon' && edMode === mode) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
   /** 시아팡팡: 모은 별 · 깬 스테이지 수 · 달성 날짜. 상위 100명 + 내 순위 */
