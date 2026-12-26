@@ -114,6 +114,12 @@ async function finish(user: string, runId: string | null, stage: number, log: st
   return svc('select public.bls_finish_verified($1, $2, $3, $4, $5, null) r', [user, runId, v.stage, v.moves, log]);
 }
 
+/** 오늘 하루 미션으로 받은 해피코인 (미션은 날마다 달라 몇 판 만에 깨지는 날도 있다 → 판 코인만 볼 때 뺀다) */
+const missionCoins = async (uid: string) =>
+  Number(((await db.query('select coalesce(sum(coins), 0)::int n from public.game_missions where user_id = $1', [uid])).rows[0] as Row).n);
+/** 지금 해피코인에서 미션 몫을 뺀 것 = 판 코인 */
+const playCoins = async (uid: string, siaCoins: unknown) => Number(siaCoins) - await missionCoins(uid);
+
 const a = await signUp('blsa');
 const b = await signUp('blsb');
 const adm = await signUp('blsadm');
@@ -146,7 +152,7 @@ ok((await finish(a, r1.run, 2, log1)).error === 'wrong stage', '다른 판 번�
 ok(['not solved', 'bad log'].includes((await finish(a, r1.run, 1, '0u')).error ?? ''), '안 깬 기록');
 ok((await call(a, 'select public.bls_finish_verified($1, $2, 1, 10, $3) r', [a, r1.run, log1])).error?.includes('permission') === true, '사용자는 bls_finish_verified 를 못 부름');
 let f = (await finish(a, r1.run, 1, log1)).ok;
-ok(f?.verified === true && f.stage === 2 && f.cleared === 1 && f.gotCoin === true && f.siaCoins === 1 && f.rank === 1 && f.weekRank === 1 && f.test === false, `1판 깸 ${JSON.stringify(f)}`);
+ok(f?.verified === true && f.stage === 2 && f.cleared === 1 && f.gotCoin === true && await playCoins(a, f.siaCoins) === 1 && f.rank === 1 && f.weekRank === 1 && f.test === false, `1판 깸 ${JSON.stringify(f)}`);
 ok((await finish(a, r1.run, 1, log1)).error === 'already finished', '같은 판 두 번');
 ok((await svc('select public.bls_finish_verified($1, $2, 1, $3, $4) r', [a, r1.run, 50, log1])).error?.includes('already finished') === true, 'SQL 도 두 번은 거절');
 
@@ -169,17 +175,17 @@ ok((await finish(a, null, 3, log3)).error?.includes('too fast') === true, 'run �
 await backdate(r1.run, 600);
 
 // 15초 규칙으로 못 받은 2판 코인은 다음 시작 · 깨기 때 (bls_state 는 읽기만)
-ok((await call(a, 'select public.bls_state() r')).ok?.siaCoins === 1, '15초 안이면 아직 못 받음');
+ok(await playCoins(a, (await call(a, 'select public.bls_state() r')).ok?.siaCoins) === 1, '15초 안이면 아직 못 받음');
 await db.query(`update public.sia_coin_logs set created_at = now() - interval '1 minute' where user_id = $1`, [a]);
 s = (await call(a, 'select public.bls_state() r')).ok;
-ok(s?.siaCoins === 1, `bls_state 는 못 준 판 코인을 주지 않는다 ${JSON.stringify(s)}`);
+ok(await playCoins(a, s?.siaCoins) === 1, `bls_state 는 못 준 판 코인을 주지 않는다 ${JSON.stringify(s)}`);
 const ra3 = (await call(a, 'select public.bls_start() r')).ok;
 ok(ra3?.stage === 3, `3판 시작 ${JSON.stringify(ra3)}`);
 s = (await call(a, 'select public.bls_state() r')).ok;
-ok(s?.siaCoins === 2, `못 받은 판 코인을 bls_start 때 ${JSON.stringify(s)}`);
+ok(await playCoins(a, s?.siaCoins) === 2, `못 받은 판 코인을 bls_start 때 ${JSON.stringify(s)}`);
 ok((await db.query(`select count(*)::int n from public.sia_coin_logs where user_id = $1 and game = 'bls'`, [a])).rows[0]['n'] === 2, '판마다 한 번');
 await db.query(`update public.sia_coin_logs set created_at = now() - interval '1 minute' where user_id = $1`, [a]);
-ok((await call(a, 'select public.bls_start() r')).ok?.run === ra3.run && (await call(a, 'select public.bls_state() r')).ok?.siaCoins === 2, '더 줄 판 코인이 없으면 그대로');
+ok((await call(a, 'select public.bls_start() r')).ok?.run === ra3.run && await playCoins(a, (await call(a, 'select public.bls_state() r')).ok?.siaCoins) === 2, '더 줄 판 코인이 없으면 그대로');
 
 // 다른 사람 판으로 보내기
 const rb = (await call(b, 'select public.bls_start() r')).ok;
@@ -242,7 +248,8 @@ for (const t of ['bls_profiles', 'bls_runs', 'bls_weekly', 'bls_owned_themes', '
 
 // 테마
 let th = (await call(a, 'select public.bls_themes() r')).ok;
-ok(th?.current === 'basic' && th.owned.length === 0 && th.price === 40 && th.siaCoins === 2, `테마 처음 ${JSON.stringify(th)}`);
+ok(th?.current === 'basic' && th.owned.length === 0 && th.price === 40 && await playCoins(a, th.siaCoins) === 2, `테마 처음 ${JSON.stringify(th)}`);
+await db.query('update public.wallets set sia_coins = 39 where user_id = $1', [a]);   // 값(40)보다 하나 모자라게
 th = (await call(a, `select public.bls_buy_theme('jelly') r`)).ok;
 ok(th?.ok === false && th.reason === 'coin', '해피코인 모자람');
 ok((await call(a, `select public.bls_buy_theme('basic') r`)).error?.includes('bad theme') === true, 'basic 은 못 삼');
