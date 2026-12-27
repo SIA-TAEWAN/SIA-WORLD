@@ -99,7 +99,7 @@ interface Bolt { on: boolean; pts: Float32Array; n: number; t: number; ttl: numb
 interface Crack { on: boolean; pts: Float32Array; n: number; t: number; ttl: number; color: number; w: number }
 interface Num { tx: Phaser.GameObjects.Text; on: boolean; t: number; dur: number; x: number; y: number; rise: number; s: number; w: number; h: number; big: boolean }
 
-const NP = 240, NPULSE = 56, NBOLT = 10, NCRACK = 6, NNUM = 14, SEG = 10;
+const NP = 240, NPULSE = 80, NBOLT = 10, NCRACK = 6, NNUM = 14, SEG = 10;
 
 export class FxCore {
   // 알갱이 (나란한 배열 — 프레임마다 만드는 객체가 없다)
@@ -270,7 +270,7 @@ export class FxCore {
 
   // ----- 피해 숫자 -----
   /** 숫자가 튀어나와 (살짝 넘쳤다 돌아오며) 떠오른다. 같은 자리에 겹치면 위로 쌓는다 */
-  num(x: number, y: number, text: string, color: string, size: number, big = false): void {
+  num(x: number, y: number, text: string, color: string, size: number, big = false, glow = 0): void {
     size = Math.min(size, this.W * 0.1);
     let u: Num | null = null, old: Num | null = null;
     for (const q of this.nums) { if (!q.on) { u = q; break; } if (!old || q.t / q.dur > old.t / old.dur) old = q; }
@@ -297,6 +297,11 @@ export class FxCore {
     }
     y = Math.max(u.h * 0.6, y);
     u.on = true; u.t = 0; u.dur = big ? 900 : 760; u.x = x; u.y = y; u.rise = size * (big ? 1.1 : 1.4); u.big = big;
+    // 치명타 숫자: 뒤에서 터지는 별 모양 섬광과 가로 빛줄기 (숫자가 자리 잡은 곳에)
+    if (glow && !this.soft) {
+      this.pulse('star', x, y, 460, size * 1.8, size * 3.4, glow, ADD, { rot: -0.3, rot1: 0.4, a: 0.9, depth: D_NUM - 1 });
+      this.pulse('spark', x, y, 380, size * 2.4, size * 5.2, 0xfff0b0, ADD, { a: 0.85, depth: D_NUM - 1 });
+    }
     tx.setVisible(true).setActive(true).setPosition(x, y).setAlpha(1).setScale(this.soft ? u.s : u.s * 0.4).setAngle(0);
   }
   private up(q: Num): number { const k = q.t / q.dur; return k < 0.42 ? 0 : ((k - 0.42) / 0.58) ** 2; }

@@ -11,7 +11,7 @@
 import type Phaser from 'phaser';
 import type { BU, Battle, Ev } from '../../../../../supabase/functions/_shared/hsummon/battle.ts';
 import { ADD, ALIGN, FxCore, HOLD, INOUT, SPIN, TEX, UNDER } from './core';
-import { bitOf, cast, impact, implode, palOf, shoot, skill, support, sweep } from './elements';
+import { bitOf, cast, impact, implode, palOf, shoot, skill, strike, support, sweep } from './elements';
 
 /** scene.ts 의 UnitView 에서 이펙트가 보는 것 */
 export interface FxUnit {
@@ -47,6 +47,8 @@ export class BattleFx {
   private finale = false; private ulting = false; private ultId = 0;
   /** num() 이 읽는 지금 사건의 성질 */
   private big = false;
+  /** 지금 사건이 치명타인지 (숫자 뒤의 섬광) */
+  private crit = false;
   private focusIm: Phaser.GameObjects.Image;
   private markIm: Phaser.GameObjects.Image[] = [];
 
@@ -65,13 +67,13 @@ export class BattleFx {
   clear(): void {
     this.core.clear();
     this.actor = null; this.struck.clear(); this.shield.clear(); this.stat.clear();
-    this.finale = false; this.ulting = false; this.big = false;
+    this.finale = false; this.ulting = false; this.big = false; this.crit = false;
     this.focusIm.setVisible(false);
     for (const m of this.markIm) m.setVisible(false);
   }
 
   // ----- scene.ts 의 옛 함수들이 넘겨 주는 것 -----
-  num(x: number, y: number, text: string, color: string, size: number): void { this.core.num(x, y, text, color, this.big ? size * 1.18 : size, this.big); }
+  num(x: number, y: number, text: string, color: string, size: number): void { this.core.num(x, y, text, color, this.big ? size * 1.18 : size, this.big, this.crit ? 0xff8a1f : 0); }
   shake(power: number): void { this.core.shake(this.big ? power * 1.5 : power * 1.15, this.big ? 190 : 140); }
   bits(x: number, y: number, color: number, n: number): void { this.core.burst('conf', x, y, n, 90 * this.core.dpr, 260 * this.core.dpr, 0.5, 7 * this.core.dpr, 3 * this.core.dpr, color, 0xffffff, SPIN, 500 * this.core.dpr, 1.2); }
 
@@ -122,7 +124,7 @@ export class BattleFx {
   on(evs: Ev[], k: number, speed: number): Promise<void> | undefined {
     const c = this.core, e = evs[k];
     c.speed = speed;
-    this.big = false;
+    this.big = false; this.crit = false;
     switch (e.t) {
       case 'wave': this.wave(e.n); return;
       case 'turn': if (this.ulting) { this.ulting = false; c.shade(0); } return;
@@ -282,7 +284,24 @@ export class BattleFx {
       }
     } else {
       const v = this.views.get(tgt[0]);
-      if (v) c.after(110, () => c.burst('spark', s.root.x + s.facing * s.h * 0.4, p.y, 4, s.h * 4, s.h * 7, 0.16, s.h * 0.8, s.h * 0.3, pal.b, 0xffffff, ADD | ALIGN, 0, 2, s.facing > 0 ? -0.2 : PI - 0.2, s.facing > 0 ? 0.2 : PI + 0.2));
+      if (v) {
+        const q = this.at(v), fx = s.root.x + s.facing * s.h * 0.45, ang = Math.atan2(q.y - p.y, q.x - fx), len = Math.hypot(q.x - fx, q.y - p.y);
+        c.after(90, () => {
+          // 내딛는 자리에서 대상까지 뻗는 원소 색 줄기
+          c.pulse('spark', (fx + q.x) / 2, (p.y + q.y) / 2, 170, len * 0.4, len * 1.15, pal.a, ADD, { rot: ang, ry: 1.3, a: 0.7 });
+          if (style === 'slam') {
+            // 탱커: 땅을 타고 달려가는 충격파와 먼지
+            c.pulse('wave', fx, s.root.y, 130, s.h * 0.8, s.h * 1.6, pal.a, ADD | UNDER, { x1: q.x, y1: v.root.y, ry: 0.3, a: 0.9 });
+            c.pulse('wave', fx, s.root.y, 150, s.h * 0.6, s.h * 1.2, 0xffffff, ADD | UNDER, { x1: q.x, y1: v.root.y, ry: 0.3, a: 0.7, delay: 30 });
+            c.burst('smoke', fx, s.root.y, 3, s.h * 0.5, s.h * 1.2, 0.5, s.h * 0.3, s.h * 0.7, 0xf5e6c8, 0xd9c8a0, UNDER, -s.h * 0.2, 2, -PI, 0);
+          } else {
+            // 베는 캐릭터: 날아가는 검기 (원소 색 초승달 + 흰 심)
+            c.pulse('cres', fx, p.y, 130, s.h * 0.7, s.h * 1.35, pal.a, ADD, { x1: q.x, y1: q.y, rot: ang, ry: 0.8, a: 0.9 });
+            c.pulse('cres', fx, p.y, 120, s.h * 0.5, s.h * 1.0, 0xffffff, ADD, { x1: q.x, y1: q.y, rot: ang, ry: 0.45, a: 0.9 });
+          }
+        });
+        c.after(110, () => c.burst('spark', s.root.x + s.facing * s.h * 0.4, p.y, 5, s.h * 4, s.h * 7, 0.16, s.h * 0.8, s.h * 0.3, pal.b, pal.a, ADD | ALIGN, 0, 2, s.facing > 0 ? -0.2 : PI - 0.2, s.facing > 0 ? 0.2 : PI + 0.2));
+      }
     }
   }
   private sweepAt(s: FxUnit, tgt: number[], ms: number, big: boolean): void {
@@ -321,6 +340,7 @@ export class BattleFx {
     if (!v) return;
     const share = e.dmg / Math.max(1, v.u.max);
     this.big = e.crit || share >= 0.25;
+    this.crit = e.crit;
     const { x, y } = this.at(v), h = v.h;
     const el = (src ? src.u.elem : 'fire') as string, pal = palOf(el);
     const broke = (this.shield.get(e.tg) ?? v.sh) > 0 && e.sh <= 0;
@@ -360,7 +380,11 @@ export class BattleFx {
     // 4) 튀는 불똥 (때린 쪽 반대로) + 원소 조각. 스킬 · 필살기의 첫 타격에는 그 원소의 큰 그림
     c.burst('spark', x, y, 3 + 5 * w, h * 1.6, h * 4.2, 0.22, h * 0.45, h * 0.12, 0xffffff, pal.b, ADD | ALIGN, h * 2, 2.5, dir > 0 ? -1.0 : PI - 1.0, dir > 0 ? 1.0 : PI + 1.0);
     if (e.a >= 1 && !this.area && !this.struck.has(e.tg) && !e.splash) { this.struck.add(e.tg); skill(c, el, x, y, h, dir, e.a === 2 ? 1.3 : 1); }
-    else impact(c, el, x, y, h, this.area ? w * 0.6 : w, dir);
+    else {
+      // 기본 공격의 첫 타격에는 그 원소의 짧은 그림 (연타 · 튀는 공격의 나머지는 조각만)
+      if (e.a === 0 && !e.splash && !this.struck.has(e.tg)) { this.struck.add(e.tg); strike(c, el, x, y, h, dir, w); }
+      impact(c, el, x, y, h, this.area ? w * 0.6 : Math.max(0.35, w), dir);
+    }
     // 5) 치명타: 사방으로 뻗는 빛줄기 + 붉고 푸른 겹 고리 (색 번짐) + 화면 당김 · 번쩍
     if (e.crit) {
       const n = c.n(10);
@@ -439,6 +463,9 @@ export class BattleFx {
     c.rise('dot', x, v.root.y, h * 0.7, h * 0.9, boss ? 30 : 16, h * 0.5, h * 1.8, 0.9, h * 0.13, h * 0.03, pal.a, 0xffffff, ADD, 0, h * 0.6);
     c.burst(bitOf(v.u.elem), x, y, boss ? 16 : 8, h * 1.2, h * 3, 0.6, h * 0.14, h * 0.05, pal.a, pal.b, bitOf(v.u.elem) === 'shard' || bitOf(v.u.elem) === 'leaf' ? SPIN : ADD, h * 3, 1.2);
     c.pulse('dot', x, y, 620, h * 0.5, h * 0.2, 0xffffff, ADD, { y1: y - h * 1.5, a: 0.9, delay: 80 });
+    // 터짐: 별 모양 섬광 + 여덟 방향으로 뻗는 원소 색 빛줄기
+    c.pulse('star', x, y, 300, h * 0.6, h * (boss ? 3.4 : 2.3), pal.b, ADD, { rot: 0, rot1: 0.6, a: 0.9 });
+    { const n = c.n(8), r0 = rnd(0, TAU); for (let j = 0; j < n; j++) { const a = (j / n) * TAU + r0; c.p('spark', x, y, Math.cos(a) * h * 4.2, Math.sin(a) * h * 4.2, 0.26, h * 0.9, h * 0.3, j % 2 ? pal.a : 0xffffff, ADD | ALIGN, 0, 3, 0.6); } }
     if (boss) { c.pulse('wave', x, v.root.y, 700, h * 0.6, h * 4.6, 0xffffff, ADD | UNDER, { ry: 0.3, delay: 100 }); c.crack(x, v.root.y, h * 1.4, pal.a, 1000, 6); c.punch(0.05); }
     // 적이 쓰러진 자리: 작은 전리품 반짝임
     if (v.u.side === 1) {
