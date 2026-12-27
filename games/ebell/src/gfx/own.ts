@@ -1,7 +1,7 @@
 /**
  * 이 게임만의 뼈 없는 모델: 적(src/art/foe) · 마을 사람(src/art/folk) · 건물과 큰 소품(src/art/build).
  * 파일은 던전의 scripts/knight-glb.mjs 로 만든다 (적 · 사람은 mob, 건물은 still). 적은 던전의 mob3d.plant 로 다리와 흔들림을 심어 Herd 로 그린다.
- * 마을 사람 가운데 src/art/live 에 뼈대와 동작이 든 파일(scripts/folk-glb.mjs)이 있는 사람은 그것으로 서서 움직인다.
+ * 마을 사람 가운데 src/art/live 에 뼈대와 동작이 든 파일(scripts/folk-glb.mjs)이 있는 사람은 그것으로 서서 움직인다 (idle 서 있기, 있으면 talk 말하기).
  * 못 받으면 'none' 을 돌려주고, 부르는 쪽이 전에 쓰던 모습(던전 모델 · 코드로 만든 모양)으로 계속 한다.
  */
 import * as T from 'three';
@@ -59,18 +59,30 @@ export interface Tint { c?: string; k?: number }
 const LIVE = Object.fromEntries(Object.entries(import.meta.glob<string>('../art/live/*.{glb,webp}', { eager: true, query: '?url', import: 'default' })).map(([k, v]) => [k.slice('../art/live/'.length), v]));
 /** 끝 자세가 처음과 달라, 되감으며 잇는 사람 */
 const BACK_FORTH = new Set(['elder']);
-interface Live { scene: T.Object3D; clip: T.AnimationClip; map: T.Texture; /** 키 1 로 맞추는 배수 · 발바닥 높이 */ k: number; foot: number }
-const lives: Record<string, Live | undefined> = {}, liveAsked: Record<string, Promise<void> | undefined> = {}, moving = new Set<{ mx: T.AnimationMixer; slot: T.Group }>();
+interface Live { scene: T.Object3D; clips: Record<string, T.AnimationClip>; map: T.Texture; /** 키 1 로 맞추는 배수 · 발바닥 높이 */ k: number; foot: number }
+/** 서 있는 한 사람: 동작들 · 지금 동작 · 몸 · 보는 쪽 (처음 · 가려는) */
+interface Mover { mx: T.AnimationMixer; slot: T.Group; acts: Record<string, T.AnimationAction>; cur: string; body: T.Object3D; yaw0: number; yaw: number }
+const lives: Record<string, Live | undefined> = {}, liveAsked: Record<string, Promise<void> | undefined> = {}, moving = new Set<Mover>();
 function loadLive(n: string, done: () => void): Live | null {
   if (lives[n]) return lives[n]!; const f = [LIVE[n + '.glb'], LIVE[n + '.webp']]; if (!f[0] || !f[1]) return null;
   liveAsked[n] ??= Promise.all([new GLTFLoader().loadAsync(f[0]), new T.TextureLoader().loadAsync(f[1])]).then(([g, map]) => {
-    map.flipY = false; map.anisotropy = 4; map.colorSpace = T.SRGBColorSpace; const clip = g.animations[0]; if (!clip) throw new Error(n);
-    const box = new T.Box3().setFromObject(g.scene); lives[n] = { scene: g.scene, clip, map, k: 1 / Math.max(0.01, box.max.y - box.min.y), foot: box.min.y };
+    map.flipY = false; map.anisotropy = 4; map.colorSpace = T.SRGBColorSpace; const clips = Object.fromEntries(g.animations.map((c) => [c.name, c])); if (!clips.idle) throw new Error(n);
+    const box = new T.Box3().setFromObject(g.scene); lives[n] = { scene: g.scene, clips, map, k: 1 / Math.max(0.01, box.max.y - box.min.y), foot: box.min.y };
   }).catch(() => { delete LIVE[n + '.glb']; });
   void liveAsked[n]!.then(done); return null;
 }
 /** 움직이는 사람들의 동작을 dt 만큼 돌린다 (화면이 한 번 부른다). 치운 사람은 여기서 빠진다 */
-export function tickFolk(dt: number): void { for (const m of moving) { if (m.slot.userData.off) { m.mx.stopAllAction(); moving.delete(m); } else m.mx.update(dt); } }
+export function tickFolk(dt: number): void {
+  for (const m of moving) {
+    if (m.slot.userData.off) { m.mx.stopAllAction(); moving.delete(m); continue; }
+    m.mx.update(dt); const d = Math.atan2(Math.sin(m.yaw - m.body.rotation.y), Math.cos(m.yaw - m.body.rotation.y)); if (Math.abs(d) > 0.002) m.body.rotation.y += d * Math.min(1, dt * 7);
+  }
+}
+/** 사람의 동작을 바꾼다 (없는 동작이면 서 있기). face = 바라볼 곳의 각 (없으면 제자리 방향으로 돌아간다) */
+export function folkAct(slot: T.Object3D, act: string, face: number | null): void {
+  const m = slot.userData.live as Mover | undefined; if (!m) return; m.yaw = face ?? m.yaw0; const to = m.acts[act] ? act : 'idle'; if (to === m.cur) return;
+  const a = m.acts[to], b = m.acts[m.cur]; a.reset().play(); b.crossFadeTo(a, 0.25, false); m.cur = to;
+}
 /** 자리 하나: 받는 동안은 temp 가 서 있고, 다 받으면 모델로 바뀐다. 모델이 없으면 temp 그대로 */
 export function still(kind: 'folk' | 'build', n: string, temp: () => T.Object3D, t: Tint = {}): T.Group {
   const slot = new T.Group(), L = (kind === 'folk' ? FOLK : BUILD)[n], key = kind + '/' + n;
@@ -78,7 +90,8 @@ export function still(kind: 'folk' | 'build', n: string, temp: () => T.Object3D,
   const live = (v: Live): void => {
     slot.clear(); const o = cloneSkinned(v.scene), mat = paint(v.map, t.c, t.k), k = v.k * L.h; o.scale.setScalar(k); o.position.y = -v.foot * k; o.rotation.y = L.yaw ?? 0;
     o.traverse((q) => { if (q instanceof T.Mesh) { q.material = mat; q.castShadow = true; q.frustumCulled = false; } }); slot.add(o);
-    const mx = new T.AnimationMixer(o), a = mx.clipAction(v.clip); if (BACK_FORTH.has(n)) a.setLoop(T.LoopPingPong, Infinity); a.play(); a.time = Math.random() * v.clip.duration; mx.update(0); moving.add({ mx, slot });
+    const mx = new T.AnimationMixer(o), acts = Object.fromEntries(Object.entries(v.clips).map(([k, c]) => [k, mx.clipAction(c)])), a = acts.idle; if (BACK_FORTH.has(n)) a.setLoop(T.LoopPingPong, Infinity); a.play(); a.time = Math.random() * v.clips.idle.duration; mx.update(0);
+    const m: Mover = { mx, slot, acts, cur: 'idle', body: o, yaw0: o.rotation.y, yaw: o.rotation.y }; moving.add(m); slot.userData.live = m;
   };
   if (kind === 'folk' && L && LIVE[n + '.glb']) { const v = loadLive(n, () => { const q = lives[n]; if (q && !slot.userData.off) live(q); }); if (v) { live(v); return slot; } }
   const m = L ? load(key, (g) => stand(g, L), () => { const q = got[key]; if (q && !slot.userData.off && !(kind === 'folk' && lives[n])) put(q); }) : 'none';

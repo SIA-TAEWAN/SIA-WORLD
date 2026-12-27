@@ -17,7 +17,7 @@
 | 건물 · 소품 모델 | `src/art/build/*.glb` · `.webp` | 24 | 뒷벽 너머와 벽 앞에 줄지어 선다 (`src/gfx/stage.ts` 의 `ROWS`, `own.ts` 의 `BUILD`) |
 | 먼 풍경 그림 | `src/art/back/*.webp` | 14 | 뒷벽 위로 보이는 띠 (`stage.ts` 의 `BACK`) · 지도 카드 (`art.ts` 의 `backPic`) |
 | 도감 얼굴 | `src/art/mug/*.webp` | 16 | 도감 "만난 것들" 카드 (`art.ts` 의 `mug`) |
-| 움직이는 마을 사람 | `src/art/live/*.glb` · `.webp` | 10 | 뼈대와 서 있는 동작 하나가 든 파일 (고양이 빼고 열). 있으면 `folk` 의 멈춘 모델 대신 선다 (`own.ts` 의 `still` · `tickFolk`) |
+| 움직이는 마을 사람 | `src/art/live/*.glb` · `.webp` | 11 | 뼈대와 동작이 든 파일. 모두 `idle` 서 있기, 일곱 명(woman · granny · elder · child · merchant · bard · pilot)은 `talk` 말하기도 있다. 있으면 `folk` 의 멈춘 모델 대신 선다 (`own.ts` 의 `still` · `tickFolk` · `folkAct`). 다가오면 기사 쪽을 보고, 말하는 동안 `talk` 를 한다 |
 | 바닥 · 뒷벽 그림 | `src/art/tex/<배경>-floor·wall.webp` | 24 | 배경 12곳. 거울처럼 뒤집어 이어 붙인다 (`stage.ts` 의 `picTex`, 밝기 `GAIN` · 색 `HUE`) |
 | 장신구 그림 | `src/art/acc/<id>.webp` | 14 | 장비 탭의 장신구 카드 (`art.ts` 의 `accPic`) |
 | 조작 버튼 그림 | `src/art/btn/atk·jump.webp` | 2 | 공격 · 점프 버튼 (`art.ts` 의 `btnPic`) |
@@ -31,7 +31,7 @@
 - 모델 줄이기: 던전 작업 폴더에서 `node scripts/knight-glb.mjs mob|still <원본.glb> <만들 파일.glb>`. `mob` 은 삼각형 4,400 · 그림 512px (적 · 사람 · 건물), `still` 은 그림 1024px (보스). 잿빛 기사는 `body`.
 - 새 동작 합치기: `node scripts/moves-glb.mjs moves <폴더> src/art/move/knight.glb`. 폴더에는 던전 불 기사의 `idle.glb`(뼈대의 기준)와 동작 8개를 둔다. 동작은 던전 불 기사 모델(뼈대 붙은 것)을 Meshy Animation 에 올려 만들었으므로 던전 기사의 뼈대와 같다.
 - 새 동작은 던전 기사(`Hero3D`)가 자세를 잡은 뒤 그 위에 덮어쓴다. 던전 쪽 코드는 건드리지 않는다.
-- 움직이는 마을 사람: 마을 사람 모델을 Meshy Rigging 으로 뼈대를 붙이고 Meshy Animation 으로 동작 하나를 입힌 GLB 를 `node scripts/folk-glb.mjs <원본.glb> src/art/live/<이름>.glb` 로 줄인다 (그림 512px 을 따로 빼고, 동작은 1초 15장 · 뼈 회전과 엉덩이 높이만). 끝 자세가 처음과 다른 동작은 `own.ts` 의 `BACK_FORTH` 에 적어 되감으며 잇는다.
+- 움직이는 마을 사람: 마을 사람 모델을 Meshy Rigging 으로 뼈대를 붙이고 Meshy Animation 으로 동작을 하나씩 입힌 GLB 들을 `node scripts/folk-glb.mjs src/art/live/<이름>.glb idle=<서 있기.glb> talk=<말하기.glb>` 로 한 파일에 담는다 (몸은 첫 파일의 것, 그림 512px 을 따로 빼고, 동작은 1초 15장 · 뼈 회전과 엉덩이 높이만). 끝 자세가 처음과 다른 서 있기는 `own.ts` 의 `BACK_FORTH` 에 적어 되감으며 잇는다. 고양이는 네 발 뼈대(rigType quadruped)만 붙이고 `… cat.glb rig=<뼈대.glb> sway` 로 꼬리 · 고개 · 숨의 서 있기를 스크립트가 만든다.
 - 조연에게 제 그림을 주려면 `face/npc-<이름>-calm.webp` (있으면 `-smile` · `-sad`) 를 넣고 `art.ts` 의 `NAMED` 에 이름을 적는다. 같은 이름이 시대마다 다른 사람이면 시대를 함께 적는다 (거리 악사).
 - 서브 이야기 끝 장면의 그림은 `scene/side-<이야기 id>.webp` 와 `art.ts` 의 `CG` 한 줄 (장면 열쇠 · 그림이 뜰 대사).
 - 새 모델을 넣으면 `own.ts` 의 `FOES` · `FOLK` · `BUILD` 에 키(h)를 적는다. 모델은 +z 가 앞이다.
@@ -39,7 +39,7 @@
 
 ## 든 크레딧
 
-1차 (인물 그림 · 보스 여섯 · 잿빛 기사 · 장면과 엔딩 · 첫 화면) 약 1,535. 2차 (그림 58장 194 · 적과 사람 모델 20개 1,600 · 건물 모델 24개 1,920 · 동작 8개 256) 3,970. 3차 (조연 그림 43장 559 · 서브 이야기 장면 13장 170 · 장신구 · 버튼 · 바닥과 벽 그림 46장 138 · 마을 사람 뼈대 10 과 동작 11 552) 1,419. 모두 약 6,924.
+1차 (인물 그림 · 보스 여섯 · 잿빛 기사 · 장면과 엔딩 · 첫 화면) 약 1,535. 2차 (그림 58장 194 · 적과 사람 모델 20개 1,600 · 건물 모델 24개 1,920 · 동작 8개 256) 3,970. 3차 (조연 그림 43장 559 · 서브 이야기 장면 13장 170 · 장신구 · 버튼 · 바닥과 벽 그림 46장 138 · 마을 사람 뼈대 10 과 동작 11 552) 1,419. 4차 (말하는 동작 7개 224 · 고양이 뼈대 20) 244. 모두 약 7,168.
 
 ## 자산 id — 1차
 
@@ -83,8 +83,14 @@ house1 asset_YtUkLz4wDc4fLKAD5wEwMTxm · house2 asset_m5Q4WDNzJf3qwsbkVGa7PxeR �
 
 마을 사람 뼈대 (Meshy Rigging, 20씩) → 동작 (Meshy Animation, 32씩, 번호는 동작 id): woman asset_uEaMFKX2bj11Mpjoiq6jrmj1 → 0 Idle asset_3edT2ixZkCk878iS8PRj9J1Y / granny asset_eTK62gR3JrKAhJK6ZLu3U3DR → 0 Idle asset_ESf8ZzUYS1buLfi25MWn3NN1 (38 Dozing_Elderly asset_TGormGQtRsmU8h9QmqxyDy6x 는 앉은 자세라 안 쓴다) / elder asset_Jo86eK7pc2TopTBdcvAUFkrU → 36 Confused_Scratch asset_1VgEfSLhUKYXXK8ZqNjiF2Yq / child asset_CCN3hVDR2JJYopx62BP3duFA → 303 Cheer_with_Both_Hands asset_CMmycpyB2RcFNUV86kNmTgzs / smith asset_dDmTjBrPiRbG64JMrJD2BwSp → 315 Hand_on_Hip_Gesture asset_68N2QUKHALdfqdidjsed3uMw / guard asset_DU63PechrH9mC42H8rbTVp3U → 2 Alert asset_bVK5KaYVJk7o1jjhoUQkC1Qz / merchant asset_s8kWt3NN6d5rJjmqr64wvzzN → 11 Idle_02 asset_Qx36WJn1YyabonvYPaxfgTTa / bard asset_RJ8BdyLaRPZC6DwEmcdyuutH → 415 Happy_Sway_Standing asset_tk6vYUNB5kNDVnS6GuJXGxrR / pilot asset_6CfqcJjdcwLwdLZY2FYnNZdS → 333 Look_Around_Dumbfounded asset_9aibsPT6pBb5tFTSsJVPtbD2 / aerin asset_SwwiwViUD4Y2wf2AYnayerUN → 290 Wave_One_Hand asset_AqU3vp9q12Q6P6SxwVdKFkpT
 
+## 자산 id — 4차
+
+말하는 동작 (Meshy Animation, 32씩, 3차의 뼈대에 입혔다): woman 314 Talk_with_Right_Hand_Open asset_YttpzTfztDM9KDWQyBsELWaY / granny 56 Stand_and_Chat asset_td8UAGAhkJsoF87gndAEvBvk / elder 56 Stand_and_Chat asset_7o1ZEmFvVNJoJz1e3vKwYP1Q / child 308 Talk_Passionately asset_tULm7Ea4ju2zfREPJHKxsj1H / merchant 313 Talk_with_Hands_Open asset_4Ct4i3Fi4hNxR27udQSpMhau / bard 308 Talk_Passionately asset_8x5f3CJPBzcdxsufBXpsX4Yv / pilot 309 Talk_with_Left_Hand_on_Hip asset_g439BrQqdTP1ossaC9QX1FMM
+
+고양이 뼈대 (Meshy Rigging quadruped, 20): asset_o3gT1QKmxVJtaJa3ZA5dNxR6 (같이 나온 걷기 asset_JA6NFyxoLHhQqH319Ex1Kiqx · 달리기 asset_EXyhRPM7foUqtiGLQBHxFhC5 는 쓰지 않는다)
+
 ## 아직 안 한 것
 
-- 마을 사람은 서 있는 동작 하나뿐이다 (걷기 · 말할 때 몸짓 없음). 고양이는 사람 뼈대가 안 맞아 멈춰 있다
+- 마을 사람은 걷지 않는다. 대장장이 · 경비병 · 에어린은 말하는 동작이 없다 (서 있는 동작 그대로 말한다). 고양이의 서 있기는 Meshy 동작이 아니라 스크립트가 만든 것이다
 - 조연 가운데 제 그림이 없는 사람은 갈래별 그림을 같이 쓴다 (경비병 · 상인 · 아이들)
 - 새 동작은 불 기사의 뼈대로 만들었다. 여섯 기사가 같이 쓰지만, 기사마다 다른 동작은 없다
