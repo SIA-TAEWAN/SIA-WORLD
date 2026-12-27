@@ -1,0 +1,48 @@
+# 엘리멘탈 나이츠: 멈춘 종 (`games/ebell`)
+
+1인용 3D 액션 RPG (Three.js, 가로 화면). 여섯 기사가 세 시대(과거 · 현재 · 미래)를 오가며 멈춘 종을 다시 울린다. 8장 56구역 + 숨은 보스방, 보스 9, 엔딩 4, 서브 이야기 12.
+사양은 `PRD.md`, 이야기는 `SCENARIO.md`, 그림은 `ASSETS.md`. 화면 모습은 엘리멘탈 묶음의 남색 · 금테 (`src/style.css`).
+
+## 구조
+
+- `src/data/` — 내용 전부 (코드가 아니라 자료). `types.ts` 가 모양, `ch1.ts` … `ch8.ts` 가 장마다 구역 · 장면 · 쪽지, `side.ts` 서브 이야기 12개와 숨은 보스방, `endings.ts` 엔딩 넷, `knights.ts` 기사 여섯, `foes.ts` 적 28종 · 보스 9, `items.ts` 장신구, `index.ts` 가 모아서 내보낸다.
+- `src/sim/` — 싸움 규칙 (화면 없이 돈다). `rules.ts` 숫자, `world.ts` 가 한 구역의 싸움 (`World.step(dt, input)` 이 이벤트 `ev` 를 남긴다).
+- `src/game/state.ts` — 이야기 규칙: 저장 값(`Save`, `fixSave` 가 읽을 때 검증), 장면 재생(`Play`), 조건 · 보상(`ok` · `apply`), 서브 이야기, 구역 이동, 편성 · 강화, 엔딩 갈래.
+- `src/gfx/` — `stage.ts` 구역 모습 (시대 셋 × 주제 12), `view.ts` 화면 (직교 카메라, 기사 · 적 · 예고 범위 · 피해 숫자).
+- `src/ui/` — `app.ts` 본체 (시작 화면 · 구역 · 대화 · 메뉴 · 엔딩을 잇는다), `input.ts` 키보드 · 터치 · 게임패드, `art.ts` 아이콘 · 초상.
+- `src/net/` — `api.ts` (서버 판과 `?local=1` 의 localStorage 판), `world.ts` (공용 모듈: 로그인 · 소리 · 랭킹 · 가로 화면).
+- 모델 · 효과 · 효과음은 엘리멘탈 던전에서 빌드 때 가져온다 (`../../edungeon/src/gfx/*`, `../../edungeon/src/sfx`). 던전 패키지를 따로 설치하지 않으므로 `three` 는 `vite.config.ts` 의 alias 와 `tsconfig.json` 의 `paths` 로 이 패키지의 것을 쓴다.
+
+## 규칙 요약
+
+- 구역은 가로 띠 (0 … w, 세로 ±4.5). `field` · `dungeon` 은 정해진 자리를 넘으면 무리가 나오고 길이 막힌다. 다 잡으면 오른쪽 끝으로 나간다. `town` 은 사람 · 탐색 · 저장. `boss` 는 보스 하나.
+- 파티는 둘 (마지막 싸움은 여섯). 레벨은 파티가 함께 쓰고, 구역을 처음 깨면 그 구역의 레벨까지 바로 오른다 (노가다 없음).
+- 이미 깬 구역은 적 없이 지나간다. 3장 뒤에는 메뉴의 지도로 가 본 마을 · 쉼터에 간다.
+- 보스 '기록 도전' 은 모두 같은 조건 (그 구역의 레벨, 첫 무기, 강화 · 장신구 · 숨은 기술 없음, 보통 난이도) 으로 싸우고 랭킹에 오른다.
+- 틈에 나오는 말(`barks`)에서 말하는 사람이 기사이면, 그 기사가 편성에 있을 때만 나온다.
+
+## 서버 (Edge Function 없음, SQL 범위 검사)
+
+실시간 전투라 서버가 판을 다시 돌려 보지 않는다 (에이스 3D 와 같은 방식). 마이그레이션 `20261227093000_ebell.sql`:
+
+- 표 `ebell_saves` (저장 칸 0–3, 그 사람만) · `ebell_runs` (열린 판은 한 사람에 하나) · `ebell_cleared` (계정이 처음 깬 구역) · `ebell_best` (보스 기록), 뷰 `ebell_ranking`.
+- RPC `ebell_state` · `ebell_save` · `ebell_drop` · `ebell_start` · `ebell_finish`.
+- 서버가 보는 것: 있는 싸움 구역인가, 서버가 잰 시간, 기록 도전은 깬 보스만, 이긴 판의 가장 짧은 시간 (보스 20초 · 그 밖 8초).
+- `_ebell_zones()` 는 `src/data` 의 구역 목록과 같아야 한다 → `tests/sql.test.ts` 가 본다. 구역을 더하거나 종류를 바꾸면 새 마이그레이션으로 `_ebell_zones` 를 다시 정의한다.
+- 해피코인: 구역을 처음 깼을 때와 보스를 이겼을 때 1개 (`_grant_sia_coin(…, 'ebell', 'run:<id>')`, 서버 시간 60초 미만이면 없음). 저장 값은 돈과 순위에 쓰이지 않는다.
+- 여러 게임이 다시 정의하는 함수 `_coin_min_sec` · `_coin_unverified_games` · `_reward_lock` · `_ach_firsts` 의 최신 정의가 이 파일에 있다.
+
+## 명령
+
+```bash
+npm run dev      # http://localhost:5324/games/ebell/?local=1  (로그인 · 서버 없이)
+npm test         # 자료 검사 · 싸움 규칙 · 이야기 처음부터 끝까지 걷기 · SQL 과 자료 일치
+npm run build
+node --experimental-strip-types ../../scripts/pg-ebell.ts <pglite 폴더>   # 마이그레이션을 실제 Postgres 에서
+```
+
+개발 서버에서는 `window.__ebell` 로 상태를 본다 (`__ebell.go('3-8')` 구역 이동, `__ebell.give((s) => …)` 저장 값 바꾸기, `__ebell.w` 싸움 상태). 배포판에는 없다.
+
+## BGM
+
+`shared/audio/bgm/ebell/main.mp3` · `boss.mp3`. 곡이 없는 동안에는 엘리멘탈 던전의 곡이 난다 (`vite.config.ts` 의 `__OWN_BGM__`).

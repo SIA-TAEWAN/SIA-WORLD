@@ -1,0 +1,380 @@
+/**
+ * 게임 본체: 시작 화면 → 구역(걷기 · 싸움 · 탐색 · 대화) → 엔딩.
+ * 싸움 규칙은 sim/world.ts, 이야기 규칙은 game/state.ts 에 있고 여기는 그 둘을 화면에 잇는다.
+ */
+import { sfx } from '../../../edungeon/src/sfx';
+import { AFTER_ALL, CHAPTERS, ENDINGS, HIDDEN, NOTES, SIDES, ZONES, chapterOf, sceneOf, zoneOf } from '../data/index.ts';
+import { ACCS } from '../data/items.ts';
+import { BOSS, FOE, ROLE } from '../data/foes.ts';
+import { ELEM_NAME, KNIGHT } from '../data/knights.ts';
+import { KNIGHTS, type Face, type KnightId, type Say, type Scene, type Thing, type Zone } from '../data/types.ts';
+import { Play, allSides, apply, buyPotion, canRingAlone, chapterDone, clearZone, endingAtBell, finish, fitParty, fixSave, hiddenOpen, mapOpen, mapZones, members, newSave, nextZone, ok, partyFor, potionCost, prevZone, sceneKey, setParty, sideCount, sideStep, sidesNow, talkOf, thingsOf, upgrade, wear, type Out, type Placed, type Save } from '../game/state.ts';
+import { ERA } from '../gfx/stage.ts';
+import { View, type Standee } from '../gfx/view.ts';
+import { AUTO_SLOT, SLOTS, type Api, type Info } from '../net/api.ts';
+import { enterLandscape, worldHome, type SoundModule } from '../net/world.ts';
+import { DIFF, GAUGE, MAX_PLUS, MAX_POTION, upCost, type Diff } from '../sim/rules.ts';
+import { SWAP_CD, World, type Ev } from '../sim/world.ts';
+import { elemIcon, esc, icon, portrait, portraitOf, skillIcon } from './art.ts';
+import { Controls, KEY_HINT } from './input.ts';
+
+const $ = <T extends HTMLElement = HTMLElement>(q: string): T => document.querySelector<T>(q)!;
+const show = (el: HTMLElement, on = true): void => { el.classList.toggle('hidden', !on); };
+const FACE: Record<Face, string> = { calm: '', smile: '😊', angry: '💢', sad: '💧', shock: '❗' };
+const STEP = 1 / 60;
+interface Ctx { api: Api; info: Info; sound: SoundModule | null; openRanking: () => void; admin: boolean }
+interface Settings { gfx: 'auto' | 0 | 1 | 2 | 3 }
+
+export function startApp(ctx: Ctx): void {
+  const view = new View($<HTMLCanvasElement>('#game'), $<HTMLCanvasElement>('#hud'));
+  const ctl = new Controls($('#touch'), $('#stick'), { bAtk: $('#bAtk'), bJump: $('#bJump'), bSwap: $('#bSwap'), bS1: $('#bS1'), bS2: $('#bS2'), bPot: $('#bPot') });
+  for (const [id, k] of Object.entries(KEY_HINT)) $('#' + id).dataset.key = k;
+  let set: Settings = { gfx: 'auto' }; try { const v = JSON.parse(localStorage.getItem('ebell:set') ?? 'null'); if (v && (v.gfx === 'auto' || [0, 1, 2, 3].includes(v.gfx))) set = { gfx: v.gfx }; } catch { /* 처음 */ }
+  const keepSet = (): void => { try { localStorage.setItem('ebell:set', JSON.stringify(set)); } catch { /* 무시 */ } view.setLevel(set.gfx === 'auto' ? 0 : set.gfx, set.gfx === 'auto'); };
+  view.setLevel(set.gfx === 'auto' ? 0 : set.gfx, set.gfx === 'auto');
+  const snd = (n: string, rate = 1): void => { try { sfx(n, rate); } catch { /* 소리 없이 */ } };
+  const bgm = (s: 'main' | 'boss'): void => { ctx.sound?.playBgm(__OWN_BGM__ ? 'ebell' : 'edungeon', s); };
+
+  let S: Save | null = null, slot = 0, W: World | null = null, Z: Zone | null = null, placed: Placed[] = [], near: Placed | null = null;
+  let run: string | null = null, runT = 0, challenge = false, back: string | null = null, entered: Save | null = null;
+  let fight: Placed | null = null, barks: number[] = [], barkQ: Say[] = [], barkT = 0, leaving = false, busy = 0, acc = 0, last = 0, shownBoss = '';
+  /** 대화 · 창이 떠 있으면 세상은 멈춘다 */
+  const paused = (): boolean => busy > 0 || !W || !Z;
+
+  /** 조금 뒤에, 그때도 같은 싸움이고 떠 있는 창이 없을 때 한다 (창이 있으면 닫힐 때까지 기다린다) */
+  const soon = (ms: number, f: () => void): void => { const w = W; const go = (): void => { if (W !== w || !w) return; if (busy > 0) setTimeout(go, 200); else f(); }; setTimeout(go, ms); };
+  // ── 알림 ──
+  const toast = (s: string): void => { const d = document.createElement('div'); d.textContent = s; $('#toasts').append(d); setTimeout(() => d.remove(), 3000); while ($('#toasts').childElementCount > 5) $('#toasts').firstElementChild!.remove(); };
+  const toasts = (o: Out): void => { for (const t of o.toast) toast(t); if (o.toast.length) snd('loot1'); };
+  const banner = (small: string, big: string): void => { const b = $('#banner'); b.innerHTML = `<small>${esc(small)}</small><b>${esc(big)}</b>`; show(b, false); void b.offsetWidth; show(b); setTimeout(() => show(b, false), 2600); };
+
+  // ── 저장 ──
+  async function keep(to = slot, data: Save | null = S): Promise<boolean> { if (!data) return false; try { await ctx.api.save(to, data); ctx.info.slots[to] = JSON.parse(JSON.stringify(data)); ctx.info.times[to] = new Date().toISOString(); return true; } catch { return false; } }
+  const toTitle = (): void => { void keep().then((good) => { title(); if (!good) toast('저장하지 못했어요. 연결을 확인해 주세요'); }); };
+  const autosave = (): void => { void keep().then((good) => { if (!good) toast('저장하지 못했어요. 연결을 확인해 주세요'); }); };
+
+  // ── 대화 ──
+  const dlg = $('#dlg'), dFace = $('#dlg .face'), dWho = $('#dlg .who'), dTxt = $('#dlg .txt'), dOpts = $('#dlg .opts'), dMore = $('#dlg .more');
+  let talk: { p: Play; done: (o: Out) => void; full: string; shown: number; t: number; ask: boolean; skipText: string } | null = null;
+  const whoName = (w: string): string => (w in KNIGHT ? KNIGHT[w as KnightId].name : w === 'ashen' ? '잿빛 기사' : w);
+  function line(say: Say): void {
+    const [who, face, text] = say, narr = who === 'narr'; dlg.classList.toggle('narr', narr); dWho.textContent = whoName(who);
+    const pic = who in KNIGHT ? portrait(who as KnightId) : who === 'ashen' ? portraitOf('fire', 'm') : null;
+    dFace.classList.toggle('none', narr); dFace.style.backgroundImage = pic ? `url("${pic}")` : 'none'; dFace.style.filter = who === 'ashen' ? 'grayscale(1) brightness(.8)' : ''; dFace.innerHTML = pic ? '' : `<span>${esc(whoName(who).slice(0, 1))}</span>`; dFace.dataset.face = FACE[face] ?? '';
+    talk!.full = text; talk!.shown = 0; talk!.t = 0; dTxt.textContent = ''; show(dMore, false);
+  }
+  function advance(): void {
+    const t = talk; if (!t || t.ask) return; if (t.shown < t.full.length) { t.shown = t.full.length; dTxt.textContent = t.full; show(dMore); return; }
+    step(t.p.next());
+  }
+  function step(b: ReturnType<Play['next']>): void {
+    const t = talk!; if (b.t === 'say') { show(dOpts, false); line(b.say); snd('tap'); return; }
+    if (b.t === 'ask') {
+      t.ask = true; show(dMore, false); dOpts.innerHTML = `<p>${esc(b.ask)}</p>${b.warn ? '<p class="warn">되돌릴 수 없는 선택이에요. 지금 상태를 따로 저장해 둡니다.</p>' : ''}` + b.opts.map((o, i) => `<button class="btn" type="button" data-i="${i}">${esc(o.text)}</button>`).join(''); show(dOpts);
+      if (b.warn) void keep(AUTO_SLOT, entered ?? S); // 이 구역에 들어올 때의 상태 = 선택 직전
+      dOpts.querySelectorAll<HTMLButtonElement>('button').forEach((el) => el.addEventListener('click', () => { t.ask = false; show(dOpts, false); t.p.choose(Number(el.dataset.i)); step(t.p.next()); }));
+      return;
+    }
+    talk = null; show(dlg, false); busy--; ctl.clear(); t.done(t.p.out);
+  }
+  /** 장면을 튼다. 끝나면 done (얻은 것 · 엔딩이 담겨 있다) */
+  function playScene(sc: Scene | undefined, done: (o: Out) => void): void {
+    if (!sc || !S) { done({ toast: [] }); return; }
+    // 물약 수는 싸움(W)이 들고 있다: 장면이 주는 물약이 사라지지 않게 앞뒤로 맞춘다
+    const live = !!W && !challenge; if (live) S.potions = W!.potions; const fin = done; done = (o) => { if (live && W && S) W.potions = S.potions; fin(o); };
+    const p = new Play(S, sc, () => W?.me.id ?? S!.party[0]); talk = { p, done, full: '', shown: 0, t: 0, ask: false, skipText: sc.skip }; busy++; ctl.clear(); show(dlg); step(p.next());
+  }
+  const sayLines = (lines: Say[] | undefined, done: () => void): void => { if (!lines?.length) done(); else playScene({ skip: '', steps: lines }, () => done()); };
+  dlg.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('button')) advance(); });
+  $('#dSkip').addEventListener('click', () => { const t = talk; if (!t || t.ask) return; if (t.skipText) toast(t.skipText); step(t.p.skip()); });
+  $('#dLog').addEventListener('click', () => { const t = talk; if (!t) return; popup('지난 대사', t.p.log.map(([w, , x]) => `<p>${w === 'narr' ? '' : `<b class="gold">${esc(whoName(w))}</b> `}${esc(x)}</p>`).join('') || '<p class="dim">아직 없어요</p>', [['닫기', () => undefined]]); });
+  ctl.onAny = () => { if (talk && $('#pop').classList.contains('hidden')) advance(); };
+
+  // ── 작은 창 ──
+  function popup(title: string, html: string, btns: [string, () => void, string?][]): void {
+    const p = $('#pop'); busy++; ctl.clear();
+    p.innerHTML = `<div class="win small"><header><h2>${esc(title)}</h2></header><div class="body">${html}</div><div class="row" style="padding:.6em">${btns.map(([t, , c], i) => `<button class="btn ${c ?? ''}" type="button" data-i="${i}">${esc(t)}</button>`).join('')}</div></div>`; show(p);
+    p.querySelectorAll<HTMLButtonElement>('.row > button').forEach((el) => el.addEventListener('click', () => { show(p, false); busy--; btns[Number(el.dataset.i)][1](); }));
+  }
+
+  // ── 구역 ──
+  const markOf = (p: Placed): string => { const t = p.thing; if (p.side) return '★'; if (t.t === 'save') return '✚'; if (t.t === 'fight') return p.used ? '' : '⚔'; if (t.t === 'npc') return t.still ? '…' : p.used ? '' : '!'; return p.used ? '' : t.t === 'gate' ? '◆' : '?'; };
+  const lookOf = (t: Thing): string => t.look ?? (t.t === 'save' ? 'fire' : t.t === 'fight' ? 'bones' : 'crate');
+  function place(): void {
+    if (!S || !Z) return; placed = thingsOf(S, Z, W?.me.id ?? S.party[0]);
+    const st: Standee[] = placed.map((p) => ({ id: p.key, x: p.thing.x, z: p.thing.z, look: lookOf(p.thing), mark: markOf(p), still: p.thing.still })); view.setThings(st);
+  }
+  function enterZone(id: string, from: 'left' | 'right' | 'here' = 'left', asChallenge = false): void {
+    const z = zoneOf(id); if (!S || !z) return; if (!asChallenge) { S.zone = id; if (!S.seen.includes(id)) S.seen.push(id); }
+    Z = z; challenge = asChallenge; leaving = false; fight = null; near = null; barks = []; barkQ = []; show($('#bark'), false); entered = JSON.parse(JSON.stringify(S)) as Save;
+    const cleared = S.cleared.includes(id), battle = z.kind !== 'town' && (!cleared || asChallenge), ids = partyFor(S, z);
+    // 기록 도전은 모두 같은 조건으로: 그 구역의 레벨, 강화 · 장신구 없이
+    const src: Save = asChallenge ? { ...S, lv: z.lv, plus: {}, worn: {}, tier: {}, hidden: [] } : S;
+    W = new World({ w: z.w, lv: z.lv, diff: asChallenge ? 1 : S.diff, party: members(src, ids), potions: asChallenge ? 3 : S.potions, waves: battle && z.kind !== 'boss' ? z.waves : undefined, boss: battle && z.kind === 'boss' ? z.boss : undefined, seed: (Date.now() & 0xffff) + 1 });
+    W.hero.x = from === 'right' ? z.w - 2.4 : z.kind === 'boss' ? 5 : 2.4; if (from === 'right') W.hero.dir = -Math.PI / 2;
+    sigAt = gearSig(); view.enter(z, []); place(); view.warm(S.knights); show($('#title'), false); show($('#play')); ctl.live = true; shownBoss = '';
+    bgm(z.kind === 'boss' && battle ? 'boss' : 'main'); const e = ERA[z.era], ch = chapterOf(id);
+    banner(`${ch ? `${ch.n}장 · ` : ''}${e.name}`, z.name); $('#zone').textContent = `${e.name} · ${z.name}`; hud(true);
+    run = null; runT = 0; if (battle) void ctx.api.start(id).then((r) => { if (Z === z) run = r; }, () => undefined);
+    const key = z.intro ? sceneKey(z.intro, id) : '';
+    if (z.intro && !asChallenge && !S.scenes.includes(key)) playScene(sceneOf(z.intro, id), (o) => { if (!S) return; S.scenes.push(key); toasts(o); if (afterScene(o)) return; place(); autosave(); });
+    else if (!asChallenge) autosave();
+  }
+  /** 장면이 끝난 뒤: 엔딩으로 가거나 편성을 다시 맞춘다 */
+  function afterScene(o: Out): boolean {
+    if (!S) return true; if (o.ending) { ending(o.ending); return true; }
+    if (W && Z && !inFight() && gearSig() !== sigAt) rebuild();
+    return false;
+  }
+  function leave(to: string | null, from: 'left' | 'right'): void {
+    if (!S || !Z || !W || leaving) return; const z = Z, w = W; leaving = true; S.potions = w.potions;
+    const go = (): void => { if (!to) { leaving = false; w.hero.x = Math.min(w.hero.x, z.w - 1.6); toast('이 앞은 아직 갈 수 없어요'); return; } enterZone(to, from); };
+    if (from === 'right') go(); else settle(true, go);
+  }
+  /** 구역을 깼다 (오른쪽 끝으로 나가거나 보스를 쓰러뜨렸다) → 기록 · 깼을 때의 장면 → 다음 */
+  function settle(won: boolean, then: () => void): void {
+    if (!S || !Z || !W) return; const z = Z, w = W, first = !S.cleared.includes(z.id), secs = runT;
+    if (challenge) { const r = run; run = null; const t = Math.max(1, Math.round(w.bossTime)); if (won && (!S.best[z.id] || t < S.best[z.id])) S.best[z.id] = t; if (r) void ctx.api.finish(r, won, t, true, 1).then((d) => { if (d.newBest) toast(`새 기록! ${t}초${d.place ? ` · ${d.place}위` : ''}`); }, () => undefined); then(); return; }
+    if (!won) { then(); return; }
+    const res = clearZone(S, z, w.exp); S.potions = w.potions; toasts(res.out); for (const m of w.mobs) if (m.id && !S.foes.includes(m.id)) S.foes.push(m.id); if (z.boss && !S.foes.includes(z.boss)) S.foes.push(z.boss);
+    if (run) { const r = run; run = null; void ctx.api.finish(r, true, secs, false, S.diff).then((d) => { if (d.gotCoin) toast('해피코인 +1'); }, () => undefined); }
+    const after = (): void => { autosave(); if (z.id === '8-6' && first) { ending(endingAtBell(S!)); return; } then(); };
+    if (first && z.outro) playScene(sceneOf(z.outro, z.id), (o) => { S?.scenes.push(sceneKey(z.outro!, z.id)); toasts(o); if (!afterScene(o)) after(); }); else after();
+  }
+  function retry(): void { if (!S || !Z) return; if (entered) { const keepDiff = S.diff; S = entered; S.diff = keepDiff; } const id = Z.id; run = null; enterZone(id, 'here', challenge); }
+  function gameOver(): void {
+    if (!S || !Z) return; snd('low'); const ch = challenge, b = back;
+    popup('쓰러졌다', `<p>${Z.boss ? esc(BOSS[Z.boss].hint) : '적의 큰 공격 앞에는 바닥에 범위가 먼저 보여요. 교대하면 쉬는 기사가 회복합니다.'}</p>`, [
+      ['다시 도전', retry, 'gold'],
+      ...(!ch && S.diff > 0 ? [['난이도를 낮추고 다시', () => { S!.diff = (S!.diff - 1) as Diff; toast(`난이도: ${DIFF[S!.diff].name}`); retry(); }] as [string, () => void]] : []),
+      ...(ch && b ? [['돌아가기', () => { challenge = false; enterZone(b, 'here'); }] as [string, () => void]] : []),
+      ...(!ch && Z.id === HIDDEN?.id ? [['물러난다', () => { if (entered) S = entered; enterZone(S!.seen.includes('4-4') ? '4-4' : '1-1', 'here'); }] as [string, () => void]] : []),
+      ...(!ch ? [['시작 화면으로', () => { if (entered) S = entered; toTitle(); }] as [string, () => void]] : []),
+    ]);
+  }
+
+  // ── 살펴보기 · 말 걸기 ──
+  const useLabel = (p: Placed): string => { const t = p.thing; return t.t === 'npc' ? `${t.name ?? '사람'}에게 말 걸기` : t.t === 'save' ? '쉬어 가기' : t.t === 'fight' ? (t.name ?? '싸운다') : t.name ?? (t.t === 'gate' ? '길을 연다' : '살펴보기'); };
+  function progress(p: Placed): void { if (!S) return; if (p.side) toasts(sideStep(S, p.side)); else if (!S.used.includes(p.key)) S.used.push(p.key); place(); autosave(); }
+  function use(): void {
+    const p = near; if (!p || !S || !W || !Z || paused() || W.lock) return; const t = p.thing, me = W.me.id; snd('tap');
+    if (t.t === 'save') { savePoint(); return; }
+    if (t.t === 'npc') {
+      if (t.still) { sayLines(t.say, () => { if (p.side) progress(p); }); return; }
+      const id = talkOf(S, t, me); playScene(id ? sceneOf(id, Z.id) : undefined, (o) => { toasts(o); if (afterScene(o)) return; progress(p); });
+      return;
+    }
+    if (t.t === 'fight') { if (p.used) return; fight = p; W.startExtra(t.wave?.foes ?? []); snd('warn'); place(); return; }
+    if (p.used) return;
+    if (t.t === 'gate' && t.need && me !== t.need) { toast(S.knights.includes(t.need) ? `${KNIGHT[t.need].name}(으)로 교대하면 열 수 있어요 — ${KNIGHT[t.need].gate}` : `지금은 열 수 없어요 — ${ELEM_NAME[KNIGHT[t.need].elem]}의 기사가 필요해요`); return; }
+    const owner = t.owner && placed.some((q) => q.thing.id === t.owner!.npc) ? t.owner.say : [];
+    sayLines([...(t.say ?? []), ...owner], () => { if (W && !challenge) S!.potions = W.potions; const o = apply(S!, t.give); if (W && !challenge) W.potions = S!.potions; toasts(o); snd(t.give?.length ? 'chest' : 'tap'); progress(p); afterScene(o); });
+  }
+  ctl.onUse = use; $('#bUse').addEventListener('click', use);
+
+  // ── 저장 지점 ──
+  function savePoint(): void {
+    if (!S || !W) return; for (const m of W.party) { m.hp = m.max; m.down = false; m.restTo = m.max; } S.potions = Math.max(3, W.potions); W.potions = S.potions; snd('gulp'); autosave();
+    popup('쉬어 가기', `<p>체력을 모두 채우고 물약을 3개까지 채웠어요. 진행 상태도 저장했습니다.</p><p class="dim">골드 ${S.gold} · 물약 ${S.potions}/${MAX_POTION}</p>`, [
+      ['떠난다', () => undefined, 'gold'], [`물약 사기 (${potionCost(S)}골드)`, () => { if (buyPotion(S!)) { W!.potions = S!.potions; toast('물약 +1'); autosave(); } else toast(S!.potions >= MAX_POTION ? '물약이 가득해요' : '골드가 모자라요'); savePoint(); }], ['편성 · 장비', () => menu('party')],
+    ]);
+  }
+
+  // ── 메뉴 ──
+  type Tab = 'party' | 'gear' | 'story' | 'book' | 'map' | 'set';
+  const TABS: [Tab, string][] = [['party', '편성'], ['gear', '장비'], ['story', '이야기'], ['book', '도감'], ['map', '지도'], ['set', '설정']];
+  let tab: Tab = 'party', sel: KnightId = 'kai';
+  function menu(t: Tab = tab): void {
+    if (!S) return; const p = $('#panel'); if (p.classList.contains('hidden')) { busy++; ctl.clear(); } tab = t; show(p);
+    p.innerHTML = `<div class="win"><header><div class="tabs">${TABS.map(([id, n]) => `<button class="btn ${id === t ? 'on' : ''}" type="button" data-tab="${id}">${n}</button>`).join('')}</div><h2></h2><button class="btn" type="button" data-x>닫기</button></header><div class="body">${body(t)}</div></div>`;
+    p.querySelectorAll<HTMLElement>('[data-tab]').forEach((el) => el.addEventListener('click', () => menu(el.dataset.tab as Tab)));
+    p.querySelector('[data-x]')!.addEventListener('click', closeMenu); wire(p);
+  }
+  /** 편성 · 장비가 싸움에 쓰이는 모양 (바뀌었는지 보는 데 쓴다) */
+  const gearSig = (): string => (S && Z ? JSON.stringify([partyFor(S, Z), S.plus, S.worn, S.slot, S.tier, S.hidden, S.lv]) : '');
+  let sigAt = '';
+  /** 싸움 밖에서 편성 · 장비를 반영한다: 체력 · 쓰러짐 · 대기 시간 · 게이지 · 경험치는 옮긴다 */
+  function rebuild(): void {
+    if (!S || !W || !Z || challenge) return; const old = W, cur = old.me.id;
+    W = new World({ w: Z.w, lv: Z.lv, diff: S.diff, party: members(S, partyFor(S, Z)), potions: old.potions });
+    W.waves = old.waves; W.done = old.done; W.hero.x = old.hero.x; W.hero.z = old.hero.z; W.hero.dir = old.hero.dir; W.exp = old.exp; W.kills = old.kills; W.gauge = old.gauge; W.swapCd = old.swapCd; W.time = old.time;
+    for (const m of W.party) { const o = old.party.find((q) => q.id === m.id); if (!o) continue; m.hp = Math.min(m.max, Math.max(o.down ? 0 : 1, Math.round(m.max * (o.hp / o.max)))); m.down = o.down; m.restTo = Math.min(m.max, o.restTo); m.cd = [0, 1].map((i) => (m.skills[i].id === o.skills[i]?.id ? o.cd[i] : 0)) as [number, number]; }
+    const i = W.party.findIndex((m) => m.id === cur && !m.down), j = W.party.findIndex((m) => !m.down); W.cur = i >= 0 ? i : Math.max(0, j); sigAt = gearSig(); place(); hud(true);
+  }
+  function closeMenu(): void {
+    const p = $('#panel'); if (p.classList.contains('hidden')) return; show(p, false); busy--;
+    if (S && W && Z) {
+      // '다시 도전' 은 구역에 들어올 때로 되돌린다: 메뉴에서 바꾼 것은 그때의 상태에도 적어 둔다
+      if (entered && !challenge) Object.assign(entered, JSON.parse(JSON.stringify({ plus: S.plus, ore: S.ore, gold: S.gold, worn: S.worn, slot: S.slot, party: S.party, diff: S.diff })));
+      if (!inFight() && gearSig() !== sigAt) rebuild();
+    }
+    autosave();
+  }
+  const inFight = (): boolean => !!W && (!!W.lock || W.mobs.some((m) => !m.dead));
+  const knCard = (id: KnightId): string => { const k = KNIGHT[id], on = S!.party.includes(id); return `<button class="card ${on ? 'on' : ''}" type="button" data-kn="${id}"><span class="kn"><i class="pic" style="background-image:url('${portrait(id) ?? ''}')"></i><span><b>${k.name} <small style="display:inline">${k.job}</small></b><small>${k.weapons[S!.tier[id] ?? 0]}${S!.plus[id] ? ` +${S!.plus[id]}` : ''} · ${on ? '함께 가는 중' : '쉬는 중'}</small></span></span></button>`; };
+  const skLine = (s: { id: string; name: string; text: string; cd: number }, tag = '', pic: string | null = skillIcon(s.id)): string => `<div class="sk"><i style="background-image:url('${pic ?? ''}')"></i><span><b class="gold">${esc(s.name)}</b> ${tag}<br/><span class="dim">${esc(s.text)} · 대기 ${s.cd}초</span></span></div>`;
+  function body(t: Tab): string {
+    const s = S!; if (!s.knights.includes(sel)) sel = s.party[0];
+    if (t === 'party') {
+      const k = KNIGHT[sel], m = members(s, [sel])[0];
+      return `<h3>함께 갈 기사 ${s.fix ? '<small class="dim">— 지금은 이야기 때문에 바꿀 수 없어요</small>' : '<small class="dim">— 둘을 고른다 (누르면 넣고 뺀다)</small>'}</h3><div class="grid">${s.knights.map(knCard).join('')}</div>
+        <h3>${k.name} · ${k.job} <small class="dim">레벨 ${s.lv}</small></h3><p>체력 ${m.max} · 공격 ${Math.round(m.atk)} · ${ELEM_NAME[k.elem]} 속성</p>${m.skills.map((q) => skLine(q)).join('')}${skLine({ ...k.swap, id: '', text: '교대 게이지가 가득 찼을 때 교대하면 나간다', cd: 0 } as never, '<small class="dim">교대 기술</small>', elemIcon(k.elem)).replace(' · 대기 0초', '')}
+        <p class="dim">길을 여는 힘: ${k.gate}</p>${inFight() ? '<p class="dim">싸우는 중에는 편성이 바뀌지 않아요.</p>' : ''}`;
+    }
+    if (t === 'gear') {
+      const k = KNIGHT[sel], plus = s.plus[sel] ?? 0, c = upCost(plus), worn = s.worn[sel] ?? [];
+      return `<div class="row" style="justify-content:flex-start">${s.knights.map((id) => `<button class="btn ${id === sel ? 'on' : ''}" type="button" data-sel="${id}">${KNIGHT[id].name}</button>`).join('')}</div>
+        <h3>무기: ${k.weapons[s.tier[sel] ?? 0]} +${plus}</h3><p class="dim">${s.tier[sel] ? '두 번째 무기를 얻었다.' : `두 번째 무기(${k.weapons[1]})는 이야기 속에서 얻는다.`} 강화는 실패가 없다. 재료 ${s.ore} · 골드 ${s.gold}</p>
+        <button class="btn gold" type="button" data-up ${plus >= MAX_PLUS || s.ore < c.ore || s.gold < c.gold ? 'disabled' : ''}>${plus >= MAX_PLUS ? '강화 끝' : `강화 (재료 ${c.ore} · 골드 ${c.gold})`}</button>
+        ${s.hidden.includes(sel) ? `<h3>숨은 기술: ${k.hidden.name}</h3><p class="dim">${esc(k.hidden.text)}. 어느 칸에 넣을지 고른다.</p><div class="row" style="justify-content:flex-start">${[0, 1].map((i) => `<button class="btn ${(s.slot[sel] ?? 1) === i ? 'on' : ''}" type="button" data-slot="${i}">${k.skills[i].name} 대신</button>`).join('')}</div>` : ''}
+        <h3>장신구 <small class="dim">— 기사마다 둘</small></h3>${s.accs.length ? `<div class="grid">${s.accs.map((a) => { const q = ACCS.find((x) => x.id === a)!, by = KNIGHTS.find((id) => s.worn[id]?.includes(a)); return `<button class="card ${worn.includes(a) ? 'on' : ''}" type="button" data-acc="${a}"><b>${q.name}</b><small>${q.text}${by && by !== sel ? ` · ${KNIGHT[by].name}가 끼는 중` : ''}</small></button>`; }).join('')}</div>` : '<p class="dim">아직 없어요. 마을과 길가를 살펴보면 나온다.</p>'}`;
+    }
+    if (t === 'story') {
+      const c = sideCount(s), now = sidesNow(s), ch = chapterOf(s.zone);
+      return `<h3>지금</h3><p>${ch ? `${ch.n}장 ${esc(ch.name)} — ${esc(ch.blurb)}` : '숨은 곳'}</p>
+        <h3>서브 이야기 <small class="dim">기사 ${c.knight}/6 · 시대 ${c.era}/6</small></h3>${now.length ? now.map(({ side, step }) => `<div class="card"><b>${esc(side.name)} <small style="display:inline">${side.kind === 'knight' ? '기사 이야기' : '시대 이야기'} · ${step + 1}/${side.steps.length}</small></b><small>${esc(side.steps[step].goal)} — ${esc(zoneOf(side.steps[step].zone)?.name ?? '')}</small></div>`).join('') : '<p class="dim">지금 할 수 있는 이야기가 없어요.</p>'}
+        ${SIDES.filter((q) => s.sideDone.includes(q.id)).map((q) => `<div class="card on"><b>${esc(q.name)} <small style="display:inline">끝</small></b><small>${esc(q.done)}</small></div>`).join('')}
+        ${SIDES.filter((q) => !s.sideDone.includes(q.id) && !now.some((n) => n.side.id === q.id)).map((q) => `<div class="card lock"><b>???</b><small>${esc(q.hint)}</small></div>`).join('')}`;
+    }
+    if (t === 'book') {
+      return `<h3>엔딩 <small class="dim">${s.endings.length}/4</small></h3><div class="grid">${ENDINGS.map((e) => `<div class="card ${s.endings.includes(e.id) ? 'on' : 'lock'}"><b>${s.endings.includes(e.id) ? esc(e.name) : '???'}</b><small>${esc(e.how)}</small></div>`).join('')}</div>
+        <h3>쪽지 · 일기 <small class="dim">${s.notes.length}/${NOTES.length}</small></h3>${s.notes.length ? s.notes.map((id) => { const n = NOTES.find((x) => x.id === id); return n ? `<details><summary class="gold">${esc(n.name)}</summary><div class="note">${esc(n.text)}</div></details>` : ''; }).join('') : '<p class="dim">아직 없어요.</p>'}
+        <h3>만난 것들</h3><div class="grid">${s.foes.map((id) => { if (id in BOSS) { const b = BOSS[id as keyof typeof BOSS]; return `<div class="card on"><b>${esc(b.name)} <small style="display:inline">${esc(b.title)}</small></b><small>${esc(b.text)}<br/>${esc(b.hint)}${s.best[ZONES.find((z) => z.boss === id)?.id ?? ''] ? ` · 기록 ${s.best[ZONES.find((z) => z.boss === id)!.id]}초` : ''}</small></div>`; } const f = FOE[id as keyof typeof FOE]; return f ? `<div class="card"><b>${esc(f.name)} <small style="display:inline">${ROLE[f.role].name}</small></b><small>${esc(f.text)}<br/>${esc(ROLE[f.role].how)}</small></div>` : ''; }).join('') || '<p class="dim">아직 없어요.</p>'}</div>`;
+    }
+    if (t === 'map') {
+      if (!mapOpen(s)) return '<p class="dim">시대 지도는 3장을 끝내면 열려요. 그때부터 지나온 마을과 쉼터로 돌아갈 수 있습니다.</p>';
+      const zs = mapZones(s), bosses = ZONES.filter((z) => z.kind === 'boss' && z.boss && s.cleared.includes(z.id));
+      return `${inFight() ? '<p class="dim">싸우는 중에는 이동할 수 없어요.</p>' : ''}<h3>시대 지도</h3>${(['past', 'now', 'future'] as const).map((e) => `<p class="gold">${ERA[e].name}</p><div class="grid">${zs.filter((z) => z.era === e).map((z) => `<button class="card era-${e} ${z.id === s.zone ? 'on' : ''}" type="button" data-go="${z.id}"><b>${esc(z.name)}</b><small>${chapterOf(z.id)?.n ?? ''}장${sidesNow(s).some((n) => n.side.steps[n.step].zone === z.id) ? ' · ★ 이야기' : ''}</small></button>`).join('') || '<small class="dim">아직 없음</small>'}</div>`).join('')}
+        ${hiddenOpen(s) && HIDDEN ? `<h3>끊긴 길 너머</h3><button class="card" type="button" data-go="${HIDDEN.id}"><b>${esc(HIDDEN.name)}</b><small>가장 어려운 싸움</small></button>` : ''}
+        <h3>보스 기록 도전 <small class="dim">— 모두 같은 조건(그 구역의 레벨, 강화 · 장신구 없이)으로 겨룬다</small></h3><div class="grid">${bosses.map((z) => `<button class="card" type="button" data-ch="${z.id}"><b>${esc(BOSS[z.boss!].name)}</b><small>${s.best[z.id] ? `내 기록 ${s.best[z.id]}초` : '기록 없음'}</small></button>`).join('') || '<small class="dim">아직 없음</small>'}</div>
+        ${canRingAlone(s) ? '<h3>종</h3><p class="dim">여섯이 모이지 않았지만, 종은 지금도 울릴 수 있다.</p><button class="btn bad" type="button" data-bell>지금 종을 울린다</button>' : ''}`;
+    }
+    return `<h3>난이도</h3><div class="row" style="justify-content:flex-start">${DIFF.map((d, i) => `<button class="btn ${s.diff === i ? 'on' : ''}" type="button" data-diff="${i}">${d.name}</button>`).join('')}</div><p class="dim">언제든 바꿀 수 있어요. 이야기 난이도는 받는 피해가 절반입니다.</p>
+      <h3>화질</h3><div class="row" style="justify-content:flex-start">${(['auto', 0, 1, 2, 3] as const).map((g) => `<button class="btn ${set.gfx === g ? 'on' : ''}" type="button" data-gfx="${g}">${g === 'auto' ? '자동' : ['좋음', '보통', '가볍게', '아주 가볍게'][g]}</button>`).join('')}</div>
+      <h3>소리</h3><button class="btn" type="button" data-sound>소리 설정</button>
+      <h3>조작</h3><p class="dim">이동 방향키 · WASD / 공격 J · 점프 K / 교대 L / 스킬 U · I / 물약 Q / 말 걸기 E / 메뉴 Esc. 게임패드도 됩니다.<br/>점프 중 공격 = 공중 베기, 점프 중 스틱을 놓고 공격 = 내려베기(방패를 깬다), 점프 중 스틱을 밀며 공격 = 슬라이딩.</p>
+      <h3>그만하기</h3><div class="row" style="justify-content:flex-start"><button class="btn" type="button" data-title>저장하고 시작 화면으로</button><button class="btn" type="button" data-rank>랭킹</button></div>`;
+  }
+  function wire(p: HTMLElement): void {
+    const s = S!, on = (q: string, f: (el: HTMLElement) => void): void => p.querySelectorAll<HTMLElement>(q).forEach((el) => el.addEventListener('click', () => f(el)));
+    on('[data-kn]', (el) => { const id = el.dataset.kn as KnightId; if (sel !== id) { sel = id; menu(); return; } if (s.fix) { toast('지금은 바꿀 수 없어요'); return; } if (inFight()) { toast('싸움이 끝난 뒤에 바꿀 수 있어요'); return; } const l = s.party.includes(id) ? s.party.filter((k) => k !== id) : [...s.party, id].slice(-2); if (l.length) setParty(s, l); menu(); });
+    on('[data-sel]', (el) => { sel = el.dataset.sel as KnightId; menu(); });
+    on('[data-up]', () => { if (upgrade(s, sel)) { snd('loot2'); toast(`${KNIGHT[sel].name}의 무기 +${s.plus[sel]}`); } menu(); });
+    on('[data-slot]', (el) => { s.slot[sel] = Number(el.dataset.slot) as 0 | 1; menu(); });
+    on('[data-acc]', (el) => { wear(s, sel, el.dataset.acc!); menu(); });
+    on('[data-diff]', (el) => { s.diff = Number(el.dataset.diff) as Diff; if (W && !challenge) (W as { diff: Diff }).diff = s.diff; menu(); });
+    on('[data-gfx]', (el) => { const g = el.dataset.gfx!; set.gfx = g === 'auto' ? 'auto' : (Number(g) as 0 | 1 | 2 | 3); keepSet(); menu(); });
+    on('[data-sound]', () => ctx.sound?.openSoundSettings());
+    on('[data-rank]', () => ctx.openRanking());
+    on('[data-title]', () => { show($('#panel'), false); if (W && !challenge) s.potions = W.potions; toTitle(); });
+    on('[data-go]', (el) => { if (inFight()) { toast('싸움이 끝난 뒤에 이동할 수 있어요'); return; } show($('#panel'), false); busy--; if (W) s.potions = W.potions; challenge = false; enterZone(el.dataset.go!, 'here'); });
+    on('[data-ch]', (el) => { if (inFight()) { toast('싸움이 끝난 뒤에 도전할 수 있어요'); return; } show($('#panel'), false); busy--; if (W) s.potions = W.potions; back = s.zone; enterZone(el.dataset.ch!, 'here', true); });
+    on('[data-bell]', () => { show($('#panel'), false); busy--; popup('종을 울린다', '<p>여섯이 모이기 전에 종을 울리면 이야기가 여기서 끝나요. 되돌릴 수 없는 선택이라 지금 상태를 따로 저장해 둡니다.</p>', [['아직은 아니다', () => undefined, 'gold'], ['울린다', () => { void keep(AUTO_SLOT, entered ?? S); ending('one'); }, 'bad']]); });
+  }
+  $('#bMenu').addEventListener('click', () => { if (!talk && $('#pop').classList.contains('hidden')) menu(); });
+  ctl.onMenu = () => { if (!S || !$('#title').classList.contains('hidden')) return; if (!$('#panel').classList.contains('hidden')) closeMenu(); else if (!talk && $('#pop').classList.contains('hidden') && $('#ending').classList.contains('hidden')) menu(); };
+
+  // ── 엔딩 ──
+  function ending(id: string): void {
+    const e = ENDINGS.find((q) => q.id === id); if (!S || !e) { title(); return; } const s = S, early = Z?.id !== '8-6', pre = entered; W = null; Z = null; ctl.live = false; show($('#play'), false); bgm('main');
+    playScene(e.scene, () => {
+      const all = id === 'six' && allSides(s), credits = (): void => {
+        finish(s, id); const el = $('#ending'), epi = id === 'six' || id === 'ashen' ? SIDES.filter((q) => s.sideDone.includes(q.id)) : [];
+        const pages: string[] = [`<h2>${esc(e.name)}</h2>${esc(e.last)}`, ...epi.map((q) => `<small>${esc(q.name)}</small>\n${q.epilogue.map(([w, , x]) => (w === 'narr' ? esc(x) : `${esc(whoName(w))}: ${esc(x)}`)).join('\n')}`), `<h2>엘리멘탈 나이츠: 멈춘 종</h2><small>HAPPY WORLD\n\n본 엔딩 ${s.endings.length}/4 · 서브 이야기 ${s.sideDone.length}/${SIDES.length}\n\n다시 시작하면 처음부터 종을 울릴 수 있어요.</small>`];
+        let i = 0; const page = (): void => { if (i >= pages.length) { show(el, false); // 도중에 맞은 엔딩은 본 것만 적고 선택 직전(그 구역에 들어올 때)으로 돌아간다. 마지막 종 뒤에는 마을에서 이어 간다
+          if (early && pre) { pre.endings = [...s.endings]; pre.time = s.time; S = pre; } else if (s.seen.includes('8-1')) s.zone = '8-1'; toTitle(); return; } el.innerHTML = `<div class="roll">${pages[i++]}<br/><br/><button class="btn gold" type="button">${i >= pages.length ? '시작 화면으로' : '다음'}</button></div>`; el.querySelector('button')!.addEventListener('click', page); };
+        show(el); page();
+      };
+      if (all && AFTER_ALL) playScene(AFTER_ALL, credits); else credits();
+    });
+  }
+
+  // ── 시작 화면 ──
+  function title(): void {
+    S = null; W = null; Z = null; ctl.live = false; busy = 0; talk = null; challenge = false; for (const q of ['#play', '#panel', '#dlg', '#pop', '#ending']) show($(q), false); show($('#title')); bgm('main');
+    const el = $('#slots'), any = ctx.info.slots.slice(0, SLOTS).some((x) => fixSave(x)); let html = '';
+    for (let i = 0; i < SLOTS; i++) {
+      const s = fixSave(ctx.info.slots[i]);
+      if (!s) { html += `<button class="slot empty" type="button" data-new="${i}" ${!any && i === 0 ? 'id="start"' : ''}><b>새로 시작</b><span>빈 칸 ${i + 1}</span></button>`; continue; }
+      const ch = chapterOf(s.zone), z = zoneOf(s.zone)!;
+      html += `<div class="slot"><b>${ch ? `${ch.n}장 ${esc(ch.name)}` : '숨은 곳'}</b><span>${esc(z.name)} · 레벨 ${s.lv} · ${DIFF[s.diff].name}<br/>기사 ${s.knights.length}명 · 엔딩 ${s.endings.length}/4 · ${Math.floor(s.time / 60)}분</span><div class="row"><button class="btn gold" type="button" data-load="${i}" ${i === ctx.info.slots.findIndex((x) => fixSave(x)) ? 'id="start"' : ''}>이어하기</button><button class="btn quiet" type="button" data-del="${i}">지우기</button></div></div>`;
+    }
+    const auto = fixSave(ctx.info.slots[AUTO_SLOT]); if (auto) html += `<div class="slot"><b>선택 직전</b><span>되돌릴 수 없는 선택 앞에서 남긴 저장<br/>${esc(zoneOf(auto.zone)?.name ?? '')}</span><div class="row"><button class="btn" type="button" data-auto>여기서 이어하기</button></div></div>`;
+    el.innerHTML = html;
+    el.querySelectorAll<HTMLElement>('[data-new]').forEach((b) => b.addEventListener('click', () => { slot = Number(b.dataset.new); const ends = [...new Set(ctx.info.slots.flatMap((x) => fixSave(x)?.endings ?? []))]; S = newSave(1, ends); begin(); }));
+    el.querySelectorAll<HTMLElement>('[data-load]').forEach((b) => b.addEventListener('click', () => { slot = Number(b.dataset.load); S = fixSave(ctx.info.slots[slot]); begin(); }));
+    el.querySelectorAll<HTMLElement>('[data-del]').forEach((b) => b.addEventListener('click', () => { const i = Number(b.dataset.del); popup('저장 지우기', `<p>칸 ${i + 1}의 저장을 지울까요? 되돌릴 수 없어요.</p>`, [['그만둔다', () => undefined, 'gold'], ['지운다', () => { void ctx.api.drop(i).then(() => { ctx.info.slots[i] = null; title(); }, () => toast('지우지 못했어요')); }, 'bad']]); }));
+    el.querySelector('[data-auto]')?.addEventListener('click', () => { const used = ctx.info.slots.slice(0, SLOTS).map((x) => !!fixSave(x)), free = used.indexOf(false), go = (i: number): void => { slot = i; S = fixSave(ctx.info.slots[AUTO_SLOT]); begin(); };
+      if (free >= 0) go(free); else popup('어느 칸에 이어 할까요', '<p>빈 칸이 없어요. 고른 칸의 저장은 이 저장으로 바뀝니다.</p>', [['그만둔다', () => undefined, 'gold'], ...[0, 1, 2].map((i) => [`칸 ${i + 1}에 덮어쓰기`, () => go(i)] as [string, () => void])]); });
+  }
+  function begin(): void { if (!S) return; enterLandscape(); fitParty(S); enterZone(S.zone, 'here'); }
+  $('#tRank').addEventListener('click', () => ctx.openRanking()); $('#tSet').addEventListener('click', () => ctx.sound?.openSoundSettings()); $<HTMLAnchorElement>('#lobby').href = worldHome();
+
+  // ── 전투 화면의 글자 ──
+  let hudKey = '';
+  function hud(force = false): void {
+    if (!W || !S || !Z) return; const w = W, me = w.me;
+    const key = w.party.map((m) => m.id + (m.down ? 'x' : '')).join() + '|' + w.cur + '|' + me.skills.map((q) => q.id).join();
+    if (force || key !== hudKey) {
+      hudKey = key; $('#party').innerHTML = w.party.map((m, i) => `<div class="mem ${i === w.cur ? 'on' : ''} ${m.down ? 'down' : ''}" data-i="${i}"><i class="pic" style="background-image:url('${portrait(m.id) ?? ''}')"></i><div class="bars"><b>${m.k.name}</b><div class="bar ${i === w.cur ? '' : 'rest'}"><i></i></div></div></div>`).join('') + '<div id="gauge" class="bar"><i></i></div>';
+      const other = w.party.find((m, i) => i !== w.cur && !m.down); $('#bSwap').classList.toggle('off', !other); ($('#bSwap .ic') as HTMLElement).style.backgroundImage = other ? `url("${portrait(other.id) ?? ''}")` : 'none';
+      me.skills.forEach((q, i) => { ($(`#bS${i + 1} .ic`) as HTMLElement).style.backgroundImage = `url("${skillIcon(q.id) ?? elemIcon(me.k.elem) ?? ''}")`; });
+      ($('#bPot .ic') as HTMLElement).style.backgroundImage = `url("${icon('potion') ?? ''}")`;
+    }
+    document.querySelectorAll<HTMLElement>('#party .mem').forEach((el) => { const m = w.party[Number(el.dataset.i)]; (el.querySelector('.bar i') as HTMLElement).style.transform = `scaleX(${Math.max(0, m.hp / m.max)})`; });
+    const g = $('#gauge'); (g.firstElementChild as HTMLElement).style.transform = `scaleX(${Math.min(1, w.gauge / GAUGE)})`; g.classList.toggle('full', w.gauge >= GAUGE); $('#bSwap').classList.toggle('full', w.gauge >= GAUGE);
+    ($('#bSwap i') as HTMLElement).style.height = `${Math.max(0, w.swapCd / SWAP_CD) * 100}%`;
+    me.skills.forEach((q, i) => { ($(`#bS${i + 1} i`) as HTMLElement).style.height = `${Math.max(0, me.cd[i] / q.cd) * 100}%`; });
+    $('#bPot b').textContent = String(w.potions); $('#bPot').classList.toggle('off', w.potions <= 0);
+    const b = w.boss, bb = $('#bossbar'); show(bb, !!b && !b.dead); if (b && !b.dead) { if (shownBoss !== b.name) { shownBoss = b.name; bb.querySelector('b')!.textContent = `${b.name}${challenge ? ' · 기록 도전' : ''}`; bb.querySelector('span')!.textContent = b.boss!.hint; } (bb.querySelector('.bar i') as HTMLElement).style.transform = `scaleX(${Math.max(0, b.hp / b.max)})`; }
+    $('#tint').classList.toggle('low', me.hp < me.max * 0.3 && !me.down); $('#tint').classList.toggle('slow', w.slowT > 0);
+    const left = w.mobs.filter((m) => !m.dead).length, goal = Z.kind === 'town' ? '' : b && !b.dead ? '' : w.lock ? `남은 적 ${left}` : w.done ? (nextZone(Z.id) ? '오른쪽으로 →' : '') : '앞으로 →'; if ($('#goal').textContent !== goal) $('#goal').textContent = goal;
+  }
+  function onEvents(ev: Ev[]): void {
+    if (!W || !S) return;
+    for (const e of ev) {
+      if (e.t === 'swing') snd(e.far ? 'w_magic' : e.n === 3 ? 'w_heavy' : 'w_light', 0.95 + Math.random() * 0.1);
+      else if (e.t === 'hit') snd(e.big ? 'hit_heavy' : 'h_' + e.elem);
+      else if (e.t === 'block') snd('warn', 1.6); else if (e.t === 'break') snd('crit'); else if (e.t === 'hurt') snd('low', 1.3); else if (e.t === 'jump') snd('roll', 1.3); else if (e.t === 'dive') snd('hit_heavy', 0.8); else if (e.t === 'slide') snd('roll');
+      else if (e.t === 'swap') { snd('warp'); hud(true); place(); } else if (e.t === 'cross') snd('crit', 1.3);
+      else if (e.t === 'cut') { const c = $('#cut'), k = KNIGHT[e.who]; c.innerHTML = `<b style="--c:${k.color}">${esc(k.swap.name)}</b>`; show(c); setTimeout(() => show(c, false), 420); snd('crit'); }
+      else if (e.t === 'skill') snd('b_' + e.elem); else if (e.t === 'boom') snd('b_' + e.elem, 0.9); else if (e.t === 'shot') snd(e.mine ? 'w_bow' : 'shoot'); else if (e.t === 'tell') { if (e.big) snd('warn'); }
+      else if (e.t === 'wave') snd('warn', 0.8); else if (e.t === 'potion') snd('gulp');
+      else if (e.t === 'phase') banner('', '공격이 달라진다'); else if (e.t === 'bossmove') { /* 이름은 예고 범위로 충분하다 */ }
+      else if (e.t === 'bossdown') snd('crit', 0.7); // 다리가 무너졌다 (재의 거인)
+      else if (e.t === 'die') { if (e.mob.boss) { snd('chest'); bgm('main'); } }
+      else if (e.t === 'spawn') { const id = e.mob.bossId ?? e.mob.id; if (id && !challenge && !S.foes.includes(id)) S.foes.push(id); }
+      else if (e.t === 'down') toast(`${KNIGHT[e.who].name}가 쓰러졌다`);
+      else if (e.t === 'over') soon(900, gameOver);
+      else if (e.t === 'extra') { const p = fight; fight = null; if (p) { const t = p.thing; playScene(t.after ? sceneOf(t.after, Z?.id) : undefined, (o) => { toasts(o); if (!afterScene(o)) progress(p); }); } }
+      else if (e.t === 'clear') { if (Z?.kind === 'boss') soon(600, () => settle(true, () => { if (challenge && back) { challenge = false; enterZone(back, 'here'); } else if (Z!.id === HIDDEN?.id) enterZone(S!.seen.includes('4-4') ? '4-4' : '1-1', 'here'); else { const n = nextZone(Z!.id); if (n) enterZone(n, 'left'); else place(); } })); else snd('loot3'); }
+    }
+  }
+  function tick(dt: number): void {
+    if (!W || !Z || !S) return; const w = W, z = Z, inp = ctl.read(); w.ev = []; w.step(dt, inp); const ev = w.ev; if (ev.length) { view.events(ev, w); onEvents(ev); }
+    if (W !== w || Z !== z) return; S.time += dt; if (w.lock || (w.boss && !w.boss.dead)) runT += dt; else if (z.kind !== 'town' && !w.done) runT += dt;
+    // 틈의 기사가 건네는 말
+    (z.barks ?? []).forEach((b, i) => { if (barks.includes(i) || w.hero.x < b.at) return; barks.push(i); if (challenge || !ok(S!, b.if, w.me.id)) return; for (const l of b.lines) if (!(l[0] in KNIGHT) || S!.party.includes(l[0] as KnightId)) barkQ.push(l); });
+    if (barkT > 0) { barkT -= dt; if (barkT <= 0) show($('#bark'), false); } else if (barkQ.length) { const [who, , text] = barkQ.shift()!; $('#bark').innerHTML = `${who === 'narr' ? '' : `<b>${esc(whoName(who))}</b>`}${esc(text)}`; show($('#bark')); barkT = 3.4; }
+    // 가까운 것
+    let best: Placed | null = null, bd = 2.4; if (!w.lock) for (const p of placed) { if (p.used && p.thing.t !== 'npc' && p.thing.t !== 'save') continue; const d = Math.hypot(p.thing.x - w.hero.x, p.thing.z - w.hero.z); if (d < bd) { bd = d; best = p; } }
+    if (best !== near) { near = best; const b = $('#bUse'); show(b, !!best); if (best) b.textContent = useLabel(best); }
+    // 구역의 끝
+    if (!leaving && !w.lock && !challenge) {
+      if (w.hero.x > z.w - 1.3 && w.done && (z.kind !== 'boss' || !w.boss) && !paused()) { const n = z.id === HIDDEN?.id ? null : nextZone(z.id); leaving = true; settle(true, () => { leaving = false; if (n) enterZone(n, 'left'); else { w.hero.x = z.w - 1.8; } }); }
+      else if (w.hero.x < 1.1 && inp.mx < -0.3 && !paused()) { const p = prevZone(z.id); if (p) leave(p, 'right'); }
+    }
+  }
+  function frame(now: number): void {
+    requestAnimationFrame(frame); const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (talk && !talk.ask && talk.shown < talk.full.length) { talk.t += dt; const n = Math.min(talk.full.length, Math.floor(talk.t * 38)); if (n !== talk.shown) { talk.shown = n; dTxt.textContent = talk.full.slice(0, n); if (n >= talk.full.length) show(dMore); } }
+    if (!W || !Z || !S) return; ctl.live = !paused();
+    if (!paused()) { acc += dt; let n = 0; while (acc >= STEP && n++ < 5) { acc -= STEP; tick(STEP); if (!W || paused()) break; } if (n >= 5) acc = 0; } else ctl.read();
+    if (!W || !Z || !S) return; hud(); view.draw(W, paused() ? 0 : dt, { tier: (id) => S!.tier[id] ?? 0, near: near?.key ?? null });
+  }
+  addEventListener('resize', () => view.resize()); document.addEventListener('visibilitychange', () => { last = performance.now(); acc = 0; });
+  void chapterDone; void CHAPTERS;
+  // 개발 서버에서만: 화면 시험이 상태를 들여다보고 구역을 옮긴다
+  if (import.meta.env.DEV) (window as unknown as { __ebell: unknown }).__ebell = { view, get w() { return W; }, get s() { return S; }, get z() { return Z; }, go: (id: string) => enterZone(id, 'left'), give: (f: (s: Save) => void) => { if (S) { f(S); fitParty(S); } }, ending };
+  title(); last = performance.now(); requestAnimationFrame(frame);
+}

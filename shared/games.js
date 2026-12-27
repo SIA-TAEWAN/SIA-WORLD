@@ -107,6 +107,9 @@ export const GAMES = [
   // 3D 핵앤슬래시 (Three.js): 상태는 서버가 계산하고(edungeon-action) 전투는 다시 돌려 보지 않고 범위 · 시간만 본다
   { id: 'edungeon', name: '엘리멘탈 던전', desc: '원소 기사로 몬스터 무리를 쓸고 장비를 모으며 심연을 내려가는 3D 액션 RPG · 세로 화면 · 1인용',
     path: 'games/edungeon/', image: 'shared/images/card-edungeon.png', open: false, channels: ['edungeon-lobby'] },
+  // 1인용 3D 액션 RPG (Three.js): 서버가 판을 다시 돌려 보지 않고 구역 순서 · 시간만 본다 (*_ebell.sql). 이야기 8장 · 엔딩 넷
+  { id: 'ebell', name: '엘리멘탈 나이츠: 멈춘 종', desc: '여섯 기사가 세 시대를 오가며 멈춘 종을 다시 울리는 3D 액션 RPG · 가로 화면 · 1인용',
+    path: 'games/ebell/', image: 'shared/images/card-ebell.png', open: false, channels: ['ebell-lobby'] },
   // 다른 저장소의 게임(Godot 브라우저판): 랭킹 · 해피코인은 없다 (tabs: [])
   { id: 'knights', name: '엘리멘탈 나이츠', desc: '네 원소의 기사가 되어 함께 사냥하고 겨루는 온라인 RPG · 가로 화면 · 파티 · 결투 · 기사단',
     path: 'games/knights/', image: 'shared/images/card-knights.png', open: false, channels: ['knights-lobby'], tabs: [], plays: [] },
@@ -124,7 +127,7 @@ export const GAMES = [
  *   다른 묶음처럼 누르면 #g=elemental 로 네 게임이 나온다. 보이는(열린) 게임이 하나뿐이면 그 게임 카드처럼 그리고 바로 게임으로 간다.
  */
 export const GROUPS = [
-  { id: 'elemental', icon: '🔮', name: '엘리멘탈', top: true, games: ['knights', 'idle', 'hduel', 'hsummon', 'edungeon'] },
+  { id: 'elemental', icon: '🔮', name: '엘리멘탈', top: true, games: ['knights', 'idle', 'hduel', 'hsummon', 'edungeon', 'ebell'] },
   { id: 'cards', icon: '🃏', name: '카드·카지노', image: 'shared/images/group-cards.webp', games: ['matgo', 'casino'] },
   { id: 'rpg', icon: '⚔️', name: '모험·RPG', image: 'shared/images/group-rpg.webp', games: ['twelve', 'tower', 'finger', 'card'] },
   { id: 'action', icon: '🔥', name: '액션·슈팅', image: 'shared/images/group-action.webp', games: ['survival', 'ace', 'charge'] },
