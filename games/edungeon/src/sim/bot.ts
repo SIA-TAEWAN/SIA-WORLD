@@ -40,10 +40,15 @@ export class Bot {
       return;
     }
     // 가까운 상자와 성소는 들렀다 간다
-    const go = w.things.find((o) => !o.used && Math.hypot(o.x - h.x, o.z - h.z) < 10 && w.sees(o)); if (go && w.time > w.opened.length * 4 + 4) { const p = this.step(w, go.x, go.z); inp.mx = p[0]; inp.mz = p[1]; return; }
+    // 떠도는 구슬은 비켜 선다
+    const orb = w.orbs.find((o) => Math.hypot(o.x - h.x, o.z - h.z) < 2.1); if (orb && !near) { const d = Math.hypot(h.x - orb.x, h.z - orb.z) || 1; if (w.open(h.x + (h.x - orb.x) / d, h.z + (h.z - orb.z) / d)) { inp.mx = (h.x - orb.x) / d; inp.mz = (h.z - orb.z) / d; return; } }
+    const go = w.things.find((o) => !o.used && o.kind !== 'gate' && !(o.curse && o.wave && o.wave !== 9) && Math.hypot(o.x - h.x, o.z - h.z) < 10 && w.sees(o)); if (go && w.time > w.opened.length * 4 + 4) { const p = this.step(w, go.x, go.z); inp.mx = p[0]; inp.mz = p[1]; return; }
     // 가장 가까운 남은 적에게 (목표는 맨 뒤 방)
     let best = null, bd = 1e9;
-    for (const m of w.mobs) { if (m.role === 'goblin') continue; const d = m.room * 40 + Math.hypot(m.x - h.x, m.z - h.z) - (m.id === this.aim ? 6 : 0); if (d < bd) { bd = d; best = m; } }
+    const held = w.seal.open ? -1 : w.floor.mobs.length - 1; // 봉인된 목표는 풀고 나서
+    for (const m of w.mobs) { if (m.role === 'goblin' || (m.id === held && !m.summoned)) continue; const d = Math.max(0, m.room) * 40 + Math.hypot(m.x - h.x, m.z - h.z) - (m.id === this.aim ? 6 : 0); if (d < bd) { bd = d; best = m; } }
+    let stone = null; if (held >= 0 && w.seal.kind === 'stones') for (const o of w.things) if (o.kind === 'seal' && !o.used) { const d = o.room * 40 + Math.hypot(o.x - h.x, o.z - h.z) - 20; if (d < bd) { bd = d; stone = o; } }
+    if (stone) { const p = this.step(w, stone.x, stone.z); inp.mx = p[0]; inp.mz = p[1]; return; }
     if (best) { this.aim = best.id; const p = this.step(w, best.x, best.z); inp.mx = p[0]; inp.mz = p[1]; }
   }
   /** 바닥 칸을 따라 가는 길 */

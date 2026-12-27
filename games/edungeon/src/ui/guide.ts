@@ -50,6 +50,9 @@ const TIPS: Record<string, () => Tip> = {
   auto: () => [ic('potion'), '자동 물약', '설정에서 바꿀 수 있어요'],
   chest: () => [ic('chest'), '보물상자', '다가가면 열려요'],
   shrine: () => [ic('sh_focus'), '성소', '닿으면 잠시 강해져요'],
+  seal: () => [ic('key'), '봉인석', '다가가면 깨져요. 모두 깨면 봉인이 풀려요'],
+  gate: () => [ic('sh_focus'), '차원문', '위에 서 있으면 다른 방으로 건너가요'],
+  curse: () => [ic('chest'), '저주받은 상자', '다가가면 적이 몰려와요. 물리치면 열려요'],
   shield: () => [ic('sh_ward'), '방패 든 적', '옆이나 뒤에서 치세요'],
   bomb: () => [ic('sh_rage'), '자폭하는 적', '부풀면 물러나세요. 적끼리도 다쳐요'],
   boss: () => [ic('sh_storm'), '빨간 바닥', '물들기 전에 벗어나세요'],
@@ -85,5 +88,5 @@ export function fightTip(w: World): void {
   if (((set.hpot && w.potCd > 0) || (set.mpot && w.manaCd > 0)) && tip('auto')) return;
   if (w.boss && w.bossSeen && w.tells.some((t) => t.dmg > 0) && tip('boss')) return;
   for (const m of w.mobs) { if (m.st === 'idle' || !near(m, 7)) continue; if (m.trait ? tip('!' + m.trait) : (m.role === 'shield' || m.role === 'bomb') && tip(m.role)) return; }
-  for (const o of w.things) if (!o.used && !(o.kind === 'shrine' && o.v === WELL) && near(o, 7) && w.sees(o) && tip(o.kind)) return;
+  for (const o of w.things) if (!o.used && !(o.kind === 'shrine' && o.v === WELL) && near(o, 7) && w.sees(o) && tip(o.curse && o.wave !== 9 ? 'curse' : o.kind)) return;
 }

@@ -26,7 +26,9 @@ export type PropId = string;
 
 interface Model { geo: T.BufferGeometry; map: T.Texture }
 const got: Record<string, Model | undefined> = {}, asked: Record<string, Promise<void> | undefined> = {}, maps: Record<string, Promise<T.Texture> | undefined> = {};
-const picture = (n: string): Promise<T.Texture> => (maps[n] ??= new T.TextureLoader().loadAsync(FILES[n + '.webp']).then((map) => { map.flipY = false; map.anisotropy = 4; map.colorSpace = T.SRGBColorSpace; return map; }, (e) => { maps[n] = undefined; throw e; }));
+/** 받은 그림을 바로 그래픽 카드에 올린다 (화면이 넣는다). 그냥 두면 그 소품이 처음 화면에 들어오는 순간에 올라가서, 싸우다가 멈칫한다 */
+export const onPicture: { up: (t: T.Texture) => void } = { up: () => undefined };
+const picture = (n: string): Promise<T.Texture> => (maps[n] ??= new T.TextureLoader().loadAsync(FILES[n + '.webp']).then((map) => { map.flipY = false; map.anisotropy = 4; map.colorSpace = T.SRGBColorSpace; onPicture.up(map); return map; }, (e) => { maps[n] = undefined; throw e; }));
 /** 다 받았으면 모델, 아니면 null (받는 대로 done). 못 받으면 코드로 만든 모양으로 계속 한다 */
 export function loadProp(n: PropId, done: () => void = () => undefined): Model | null {
   if (got[n]) return got[n]!; const L = PROPS[n], f = FILES[n + '.glb']; if (!L || !f) return null;

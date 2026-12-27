@@ -126,7 +126,9 @@ describe('끊김', () => {
   });
   it('중간에 들어온 사람은 지금 상태를 받고 방장 곁에 선다', () => {
     const R = new Room(LTE, 1, 31, (s) => { s.lv = 10; }), a = R.add('a'); R.run(15); const c = R.add('c', { guest: true, think: false }); R.meet(); expect(c.c.ready).toBe(false); R.run(2);
-    expect(c.c.ready).toBe(true); expect(alive(c)).toEqual(alive(a)); expect(Math.hypot(c.w.hero.x - a.w.hero.x, c.w.hero.z - a.w.hero.z)).toBeLessThan(12); expect(a.w.mul).toBeCloseTo(1.6); expect(c.w.mul).toBeCloseTo(1.6);
+    expect(c.c.ready).toBe(true); expect(Math.hypot(c.w.hero.x - a.w.hero.x, c.w.hero.z - a.w.hero.z)).toBeLessThan(12);
+    // 막 쓰러뜨려 소식이 가는 중인 것은 세지 않게, 방장이 손을 멈추고 1초 뒤에 견준다
+    a.think = false; a.inp.attack = false; a.inp.mx = a.inp.mz = a.inp.skill = 0; R.run(1); expect(alive(c)).toEqual(alive(a)); expect(a.w.mul).toBeCloseTo(1.6); expect(c.w.mul).toBeCloseTo(1.6);
   });
   it('넷이 함께, 방장이 두 번 바뀌어도 끝까지 깬다', () => {
     const R = new Room(LTE, 1, 31, (s) => { s.lv = 12; }), l = ['a', 'b', 'c', 'd'].map((id) => R.add(id)); R.meet(); R.run(10); l[0].on = false; R.run(8); expect(l.slice(1).filter((o) => o.c.hosting).length).toBe(1); l.find((o) => o.on && o.c.hosting)!.on = false; R.run(400, undefined, () => l.filter((o) => o.on).every((o) => o.w.endT > 1));
@@ -161,8 +163,24 @@ describe('이상한 메시지', () => {
 });
 describe('이어받기의 빈틈', () => {
   it('새 방장이 부른 몬스터는 죽은 몬스터의 번호를 다시 쓰지 않는다', () => { const R = new Room(GOOD, 1, 5), b = R.add('b', { guest: true }); for (const i of [100_000, 100_001, 100_004]) b.w.dead().add(i); b.w.promote(); expect((b.w as unknown as { callN: number }).callN).toBe(5); });
+  it('봉인석은 누가 깨도 모두에게 깨지고, 늦게 온 사람도 풀린 봉인을 본다', () => {
+    const R = new Room(GOOD, 1, 5), a = R.add('a', { think: false }), b = R.add('b', { guest: true, think: false }); R.meet(); R.run(1);
+    const stones = a.w.things.filter((o) => o.kind === 'seal'); expect(stones.length).toBe(2); expect(a.w.seal.open).toBe(false);
+    b.w.hero.x = stones[0].x; b.w.hero.z = stones[0].z + 1; R.run(1); expect(b.w.seal.got).toBe(1); expect(a.w.seal.got).toBe(1); expect(a.w.things[stones[0].i].used).toBeTruthy();
+    a.w.hero.x = stones[1].x; a.w.hero.z = stones[1].z + 1; R.run(1); expect(a.w.seal.open).toBe(true); expect(b.w.seal.got).toBe(2); expect(b.w.seal.open).toBe(true);
+    const c = R.add('c', { guest: true, think: false }); R.run(4); expect(c.c.ready).toBe(true); expect(c.w.seal.got).toBe(2); expect(c.w.seal.open).toBe(true);
+  });
+  it('저주받은 상자는 손님이 건드려도 방장이 적을 부르고, 다 물리치면 모두에게 풀린다', () => {
+    let R = new Room(GOOD, 3, 1), a = R.add('a', { think: false }); for (let s = 2; s < 80 && !a.w.things.some((o) => o.curse); s++) { R = new Room(GOOD, 3, s); a = R.add('a', { think: false }); }
+    const b = R.add('b', { guest: true, think: false }), o = a.w.things.find((x) => x.curse)!, go = (sec: number): void => { for (let i = 0; i < sec * 60; i++) R.frame((x) => { x.w.hero.hp = x.w.stats.hp; }); };
+    const wave = (): number[] => a.w.mobs.filter((m) => m.cur === o.i && !m.dead).map((m) => m.id), kill = (id: number) => ({ id, d: 1e12, kx: 0, kz: 0, stun: 0, slow: 0, soft: 0, px: 0, pz: 0, dead: true, cut: false });
+    R.meet(); go(1); b.w.hero.x = o.x; b.w.hero.z = o.z + 1; go(1.5); expect(b.w.things[o.i].wave).toBe(1); expect(a.w.things[o.i].wave).toBe(1); expect(wave().length).toBeGreaterThan(3);
+    expect(b.w.mobs.filter((m) => m.summoned && !m.dead).length).toBeGreaterThan(3); expect(b.w.things[o.i].used).toBeFalsy();
+    a.w.take(wave().map(kill)); go(1); expect(a.w.things[o.i].wave).toBe(2); a.w.take(wave().map(kill)); go(1.5);
+    expect(a.w.things[o.i].wave).toBe(9); expect(b.w.things[o.i].wave).toBe(9);
+  });
   it('목표가 쓰러진 층에 들어오면 처치도 전리품도 없이 바로 끝난다', () => {
-    const R = new Room(GOOD, 1, 5), a = R.add('a', { think: false }); R.meet(); R.run(1); const goal = a.w.floor.mobs.length - 1, m = a.w.mobs.find((x) => x.id === goal)!; m.hp = 1; a.w.take([{ id: goal, d: 1e9, kx: 0, kz: 0, stun: 0, slow: 0, soft: 0, px: 0, pz: 0, dead: true, cut: false }]); expect(a.w.done).toBe('won');
+    const R = new Room(GOOD, 1, 5), a = R.add('a', { think: false }); R.meet(); R.run(1); const goal = a.w.floor.mobs.length - 1, m = a.w.mobs.find((x) => x.id === goal)!; m.hp = 1; a.w.seal.open = true; a.w.take([{ id: goal, d: 1e9, kx: 0, kz: 0, stun: 0, slow: 0, soft: 0, px: 0, pz: 0, dead: true, cut: false }]); expect(a.w.done).toBe('won');
     const b = R.add('b', { think: false }); R.run(4); expect(b.w.done).toBe('won'); expect(b.w.kills).toHaveLength(0); expect(b.w.picks).toHaveLength(0);
   });
 });

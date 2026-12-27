@@ -123,7 +123,8 @@ export class Coop {
   private item(e: Peer, it: Item): void {
     const k = it[1];
     if (k === 'h') { if (this.hosting) this.w.take(readHits(it[2])); return; }
-    if (k === 'i') { const i = readInfo(it[2]); if (i) { const first = !e.info; e.info = i; e.ghost = ghost(this.w, i); if (first) this.onNews('in', e); } return; }
+    if (k === 'u') { this.w.useThing(Math.round(num(it[2], 0, 2000)), true); return; }
+    if (k === 'i') { const i = readInfo(it[2]); if (i) { const first = !e.info; e.info = i; e.ghost = ghost(this.w, i); if (first) { for (const o of this.w.things) if (o.kind === 'seal' ? o.used : o.curse && o.wave === 9) this.put(e, 'u', o.kind === 'seal' ? o.i : 1000 + o.i); this.onNews('in', e); } } return; }
     if (k === 'f') { if (this.hosting) { for (const id of ids(it[2])) this.w.fell(id, 'kill'); e.full = true; } return; }
     if (k === 'F') { if (!this.hosting && e.id === this.host) this.whole(ids(it[2]), ids(it[3]), ids(it[4])); return; }
     if (e.queue.length < 1500 && (k === 'c' ? goodCue(it[2]) : k === 'v' ? goodEv(it[2]) : k === 's' ? fit(it[2], SHOT) : k === 'z' && fit(it[2], ZONE))) e.queue.push(it);
@@ -268,6 +269,8 @@ export class Coop {
         for (const z of w.zones) if (!this.marked.has(z)) { this.marked.add(z); for (const e of seen) this.put(e, 'z', { x: r2(z.x), z: r2(z.z), r: r2(z.r), t: r2(z.t), next: r2(z.next), every: 9, dmg: 0, pull: z.pull, follow: z.follow, kind: z.kind, small: z.small, vx: z.vx, vz: z.vz, up: z.up }); }
       }
     }
+    // 내가 쓴 장치 (봉인석 · 저주받은 상자)를 모두에게 알린다
+    if (w.uses.length) { for (const i of w.uses) for (const e of this.list) this.put(e, 'u', i); w.uses.length = 0; }
     w.cues.length = 0; this.flush(now);
   }
   private marked = new WeakSet<object>();

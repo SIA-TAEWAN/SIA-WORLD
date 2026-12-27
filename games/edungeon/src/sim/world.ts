@@ -7,7 +7,7 @@ import { KINDS, type Arm } from '../../../../supabase/functions/_shared/edungeon
 import { RULES, VARY, bossMoves, type Art } from '../../../../supabase/functions/_shared/edungeon/foes.ts';
 import { floorOf, mobLife, sexOf, wildOf, skillNow, statsOf, type EdState, type Run, type SkillNow, type Stats } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { PET, PETS } from '../../../../supabase/functions/_shared/edungeon/pets.ts';
-import { goalOf, type Floor } from '../../../../supabase/functions/_shared/edungeon/floor.ts';
+import { goalOf, type Floor, type Seal, type Spot } from '../../../../supabase/functions/_shared/edungeon/floor.ts';
 
 export const DT = 1 / 60;
 export interface Input {
@@ -28,6 +28,8 @@ export type Ev =
   | { t: 'cut'; x: number; z: number; dir: number } | { t: 'pet'; x: number; z: number } | /** 데리고 다니는 펫이 쳤다 */ { t: 'pal'; x: number; z: number; tx: number; tz: number; elem: Elem; far: boolean } | { t: 'chest'; x: number; z: number; v: number; items: number[] } | { t: 'shrine'; x: number; z: number; id: ShrineId } | { t: 'goblin'; how: 'seen' | 'gone' | 'got'; items?: number[] } | { t: 'block' }
   | { t: 'drop'; loot: Loot } | { t: 'pick'; loot: Loot } | { t: 'potion' } | { t: 'mana' } | { t: 'step' }
   | /** 몬스터의 기술 · 폭발이 터졌다 */ { t: 'burst'; tell: Tell } | /** 몬스터가 때렸다 */ { t: 'claw'; x: number; z: number; dir: number; elem: Elem; r: number } | /** 적의 화살이 부서졌다 */ { t: 'pop'; x: number; z: number; elem: Elem }
+  | /** 봉인석을 깼다 · 봉인이 풀렸다 · 봉인된 목표를 쳤다 */ { t: 'seal'; x: number; z: number; got: number; need: number } | { t: 'unseal'; x: number; z: number } | { t: 'sealed'; x: number; z: number }
+  | /** 저주받은 상자: 몰려온다 · 풀렸다 */ { t: 'curse'; x: number; z: number; wave: number } | { t: 'uncurse'; x: number; z: number } | /** 차원문을 지났다 */ { t: 'gate'; x: number; z: number; tx: number; tz: number } | /** 떠도는 구슬에 닿았다 */ { t: 'blade'; x: number; z: number }
   | { t: 'boss' } | { t: 'phase' } | { t: 'aggro' } | { t: 'shoot'; x: number; z: number } | { t: 'nomana' } | { t: 'locked' } | /** 보스의 큰 공격이 터졌다 */ { t: 'blast'; tell: Tell } | { t: 'warp'; x: number; z: number; tx: number; tz: number } | { t: 'drain'; x: number; z: number } | { t: 'revive' } | /** 같이 하기: 쓰러졌다 · 동료 곁에서 일어났다 */ { t: 'down' } | { t: 'rise' } | { t: 'end'; won: boolean };
 
 export interface Mob {
@@ -37,6 +39,7 @@ export interface Mob {
   /** 동료의 물 · 땅 원소가 남긴 느림 · 약함 (초) */ slowT?: number; softT?: number;
   /** 손님 기기: 방장이 알려 준 자리 · 내가 민 만큼의 어긋남 (곧 사라진다) */ bx?: number; bz?: number; ox?: number; oz?: number;
   /** 보스: 지금 하는 큰 공격과 그 준비 시간 (몸짓을 고르는 데 쓴다) */ mv?: BossMove | null; mvLen?: number;
+  /** 열쇠지기 · 저주받은 상자가 부른 것 (things 번호) */ key?: boolean; cur?: number;
   /** 변종(foes.ts VARY) · 고향 지역 · 작은 떼 */ v: number; kin: number; tiny?: boolean; /** 다음 기술까지 · 지금 준비하는 기술 · 그 자리 */ artT: number; art?: Art | 'big' | null; ax?: number; az?: number; /** 어둠의 손: 남은 수 · 다음까지 */ hands?: number; pulse2?: number;
 }
 export interface Shot { x: number; z: number; vx: number; vz: number; r: number; life: number; dmg: number; mine: boolean; hit: Set<number> | null;
@@ -47,7 +50,9 @@ export interface Pet { elem: Elem; x: number; z: number; dir: number; t: number;
 /** 데리고 다니는 펫 (보스의 알). i = PETS 번호 */
 export interface Pal { i: number; rare: boolean; x: number; z: number; dir: number; next: number; hit: number; walk: number }
 /** 상자 · 성소. used: 연 뒤로 흐른 시간 (0 = 아직) */
-export interface Thing { i: number; kind: 'chest' | 'shrine'; v: number; x: number; z: number; room: number; used: number }
+export interface Thing { i: number; kind: Spot['kind']; v: number; x: number; z: number; room: number; used: number; /** 저주받은 상자 · 몰려오는 차례 (0 아직, 9 풀렸다) */ curse?: boolean; wave?: number }
+/** 저주받은 상자: 몇 차례 · 떠도는 구슬: 빠르기 · 닿는 거리 · 함정 피해의 몇 배 */
+export const CURSE = { waves: 2, near: 2.6 }, BLADE = { speed: 4.2, r: 0.95, dmg: 1 }, GATE = { hold: 0.7 };
 /** 같은 층에 있는 동료 (net/coop.ts 가 매 순간 채운다). hp 는 0 ~ 1 */
 export interface Ally { id: string; x: number; z: number; hp: number; dead: boolean; away: boolean }
 /** 손님이 방장에게: 한 마리에게 준 것을 모은 것. px · pz 는 끌어당긴 만큼 */
@@ -110,12 +115,16 @@ export class World {
     const f = this.floor;
     this.hero = { x: f.start.x, z: f.start.z, dir: Math.PI, hp: this.stats.hp, mp: K.maxMp * 0.6, vx: 0, vz: 0, walk: 0, moving: false, combo: 0, atkT: 0, atkLen: 0, struck: true, chain: 0, queued: false, cds: [0, 0, 0, 0, 0], cast: 0, castI: 0, dash: null, shield: 0, shieldT: 0, hurtT: 0, rage: 0, haste: 0, dead: false, gust: 0, hunt: 0, thornCd: 0, volt: 0, egg: this.stats.key === 'phoenix', buff: null, cuts: null, bar: null, bless: null, feast: 0, feastT: 0, greed: 0, second: !!this.stats.uniq.armor4, safe: 0, beat: 8, surge: 0, oath: 0, foot: 0, gate: 0, stars: 0, starsT: 0, holy: 0, rise: 0, fist: 0, fistT: 0, crits: 0, loop: 0, moon: 0, fell: 0, tideT: 5, fell2: 0 };
     if (PETS[o.st.pet]) { this.pal = newPal(o.st.pet, !!o.st.petc, this.hero); this.palM = PET.m[Math.max(1, o.st.pets.s[o.st.pet]) - 1]; }
-    f.spots.forEach((p, i) => this.things.push({ i, kind: p.kind, v: p.v, x: p.x, z: p.z, room: p.room, used: 0 }));
+    f.spots.forEach((p, i) => this.things.push({ i, kind: p.kind, v: p.v, x: p.x, z: p.z, room: p.room, used: 0, ...(p.curse ? { curse: true, wave: 0 } : {}) }));
+    this.seal = { kind: f.seal?.kind ?? '', need: f.seal?.need ?? 0, got: 0, open: !f.seal?.kind }; this.orbs = (f.blades ?? []).map((b) => ({ x: b.x1, z: b.z1, hit: -9 }));
     this.flow = new Int16Array(f.w * f.h);
-    f.mobs.forEach((m, i) => this.mobs.push(this.mob(i, m.role, m.trait, m.x, m.z, m.room, false, m)));
+    f.mobs.forEach((m, i) => { const o = this.mob(i, m.role, m.trait, m.x, m.z, m.room, false, m); if (m.key) o.key = true; this.mobs.push(o); });
     this.boss = this.mobs.find((m) => m.role === 'boss') ?? null; this.pain = (this.mobs.find((m) => m.role === 'rush' && !m.trait)?.atk ?? 0) * TRAP.dmg;
   }
   /** 함정 한 번의 피해 */ private pain = 0;
+  /** 목표의 봉인: 푸는 법 · 채운 수 · 풀렸나 */ seal: { kind: Seal['kind']; need: number; got: number; open: boolean };
+  /** 떠도는 구슬의 지금 자리 */ orbs: { x: number; z: number; hit: number }[];
+  /** 같이 하기: 내가 쓴 장치 (net/coop.ts 가 동료에게 알린다). 1000 + 번호 = 저주가 풀렸다 */ uses: number[] = []; private sealSaid = -9; private gateHold = false; /** 차원문 위에 선 시간 (0 ~ GATE.hold) */ gateT = 0;
   mob(id: number, role: Role, trait: number, x: number, z: number, room: number, summoned: boolean, o: { v?: number; kin?: number; tiny?: boolean } = {}): Mob {
     const vy = role === 'boss' || role === 'goblin' ? null : VARY[role][o.v ?? 0], tiny = o.tiny ? { hp: 0.35, scale: 0.68 } : { hp: 1, scale: 1 };
     const b = MOB[role], d = this.run?.mode === 'abyss' ? { hp: 1 + (this.run.floor - 1) * 0.012, atk: 1 + (this.run.floor - 1) * 0.008 } : DIFFS[this.run?.diff ?? 0];
@@ -188,7 +197,7 @@ export class World {
     this.stepHelp();
     if (this.guest) this.stepCopies(); else this.stepMobs();
     this.stepShots();
-    this.stepZones(); this.stepPets(); this.stepPal(); this.stepThings();
+    this.stepZones(); this.stepPets(); this.stepPal(); this.stepThings(); this.stepSeal(); this.stepOrbs();
     this.stepTraps(); this.stepTells();
     this.stepLoot();
     this.mobs = this.mobs.filter((m) => !m.dead);
@@ -222,7 +231,7 @@ export class World {
   /** 방장: 손님이 준 피해를 받는다 */
   take(l: Hit[]): void {
     for (const h of l) {
-      const m = this.mobs.find((o) => o.id === h.id); if (!m || m.dead) continue;
+      const m = this.mobs.find((o) => o.id === h.id); if (!m || m.dead || (!this.seal.open && m.id === goalOf(this.floor) && !m.summoned)) continue;
       m.hp -= h.d; if (h.d) m.flash = 0.1; if (m.st === 'idle') this.wake(m);
       m.kx += h.kx; m.kz += h.kz; if (h.cut && m.st === 'wind' && m.role !== 'boss') { m.st = 'rest'; m.t = 0.3; }
       if (h.px || h.pz) this.slide(m, h.px, h.pz, m.r);
@@ -292,7 +301,8 @@ export class World {
   // ── 기사 ──
   nearest(range: number, x = this.hero.x, z = this.hero.z): Mob | null {
     let best: Mob | null = null, bd = range;
-    for (const m of this.mobs) { if (m.dead) continue; const d = hyp(m.x - x, m.z - z) - m.r; if (d < bd) { bd = d; best = m; } }
+    const held = this.seal.open ? -1 : goalOf(this.floor); // 봉인된 목표는 겨누지 않는다
+    for (const m of this.mobs) { if (m.dead || (m.id === held && !m.summoned)) continue; const d = hyp(m.x - x, m.z - z) - m.r; if (d < bd) { bd = d; best = m; } }
     return best;
   }
   /** 적이 가장 많이 모인 자리 */
@@ -591,11 +601,54 @@ export class World {
     const h = this.hero; if (!this.run) return;
     for (const o of this.things) {
       if (o.used) { o.used += DT; continue; }
-      if (h.dead || this.done || hyp(o.x - h.x, o.z - h.z) > 1.45) continue;
+      const d = hyp(o.x - h.x, o.z - h.z), on = !h.dead && !this.done;
+      if (o.kind === 'gate') { if (on && d < 0.9 && !this.gateHold && (this.gateT += DT) >= GATE.hold) { const to = this.things[o.v]; this.gateT = 0; if (to) { this.events.push({ t: 'gate', x: o.x, z: o.z, tx: to.x, tz: to.z }); h.x = to.x; h.z = to.z; h.dash = null; h.vx = h.vz = 0; this.gateHold = true; } } continue; }
+      if (o.kind === 'seal') { if (on && d < 1.5) this.useThing(o.i, false); continue; }
+      if (o.kind === 'chest' && o.curse && o.wave !== 9) { this.stepCurse(o, on && d < CURSE.near); continue; }
+      if (!on || d > 1.45) continue;
       if (o.kind === 'chest') { if (this.opened.length * 4 + 4.5 > this.time) continue; o.used = DT; this.opened.push(o.i); this.coins(o.x, o.z, CHESTS[o.v].gold, 5 + o.v * 5); this.events.push({ t: 'chest', x: o.x, z: o.z, v: o.v, items: (this.run.box[o.i]?.items ?? []).map((x) => x.g) }); }
       else if (o.v === WELL) { o.used = DT; this.pots++; this.manas++; h.mp = K.maxMp; this.heal(this.stats.hp * 0.6); this.events.push({ t: 'shrine', x: o.x, z: o.z, id: 'well' }); }
       else { const S = SHRINES[o.v]; o.used = DT; h.bless = { id: S.id, t: S.sec, next: 0 }; this.events.push({ t: 'shrine', x: o.x, z: o.z, id: S.id }); }
     }
+  }
+  /** 장치를 쓴다 (봉인석 · 저주받은 상자). told: 동료가 알려 왔다. 1000 + 번호는 저주가 풀렸다는 소식 */
+  useThing(code: number, told: boolean): void {
+    const clear = code >= 1000, o = this.things[clear ? code - 1000 : code]; if (!o || !this.run) return;
+    if (o.kind === 'seal') { if (o.used || clear) return; o.used = DT; this.seal.got++; this.events.push({ t: 'seal', x: o.x, z: o.z, got: this.seal.got, need: this.seal.need }); if (!told) this.uses.push(o.i); }
+    else if (o.kind === 'chest' && o.curse) {
+      if (clear) { if (o.wave !== 9) { o.wave = 9; this.events.push({ t: 'uncurse', x: o.x, z: o.z }); } }
+      else if (!o.wave) { if (this.guest) { o.wave = 1; if (!told) this.uses.push(o.i); } else this.curseWave(o); }
+    }
+  }
+  /** 저주받은 상자: 다가가면 몬스터가 두 차례 몰려온다. 모두 물리치면 열 수 있다. 몬스터는 방장 기기가 부른다 */
+  private stepCurse(o: Thing, near: boolean): void {
+    if (!o.wave) { if (near) this.useThing(o.i, false); return; }
+    if (this.guest || this.mobs.some((m) => m.cur === o.i && !m.dead)) return;
+    if (o.wave! < CURSE.waves) this.curseWave(o); else { o.wave = 9; this.events.push({ t: 'uncurse', x: o.x, z: o.z }); if (this.allies.length) this.uses.push(1000 + o.i); }
+  }
+  private curseWave(o: Thing): void {
+    const w = (o.wave = (o.wave ?? 0) + 1), n = 4 + w * 2, far = this.floor.mobs.some((m) => m.role === 'shoot');
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.283 + w, r = 2.6 + (i % 3) * 0.9; let x = o.x + Math.sin(a) * r, z = o.z + Math.cos(a) * r; if (!this.free(x, z, 0.4)) { x = this.hero.x + Math.sin(a) * 2.4; z = this.hero.z + Math.cos(a) * 2.4; if (!this.free(x, z, 0.4)) continue; }
+      const m = this.mob(100_000 + this.callN++, far && i % 4 === 3 ? 'shoot' : 'rush', 0, x, z, -1, true); m.st = 'move'; m.cur = o.i; this.mobs.push(m); this.tellAll({ t: 'warp', x: o.x, z: o.z, tx: x, tz: z });
+    }
+    this.tellAll({ t: 'curse', x: o.x, z: o.z, wave: w });
+  }
+  /** 봉인: 열쇠지기와 소탕은 남은 몬스터로 센다 (같이 하기에서도 어긋나지 않게) */
+  private stepSeal(): void {
+    const s = this.seal, h = this.hero; if (!this.things.some((o) => o.kind === 'gate' && hyp(o.x - h.x, o.z - h.z) < (this.gateHold ? 1.7 : 0.9))) { this.gateHold = false; this.gateT = 0; }
+    if (s.open || !this.run) return; const goal = goalOf(this.floor);
+    if (s.kind === 'keys') s.got = s.need - this.mobs.filter((m) => m.key && !m.dead).length;
+    else if (s.kind === 'purge') { let live = 0, all = 0; this.floor.mobs.forEach((m, i) => { if (i !== goal && m.role !== 'goblin') all++; }); for (const m of this.mobs) if (!m.dead && !m.summoned && m.id !== goal && m.role !== 'goblin') live++; s.got = Math.min(s.need, all - live); }
+    if (s.got < s.need) return; s.open = true; const g = this.mobs.find((m) => m.id === goal && !m.summoned); this.events.push({ t: 'unseal', x: g?.x ?? h.x, z: g?.z ?? h.z });
+  }
+  /** 떠도는 구슬: 두 점 사이를 오간다. 닿으면 다친다 */
+  private stepOrbs(): void {
+    const h = this.hero;
+    this.floor.blades?.forEach((b, i) => {
+      const o = this.orbs[i], dx = b.x2 - b.x1, dz = b.z2 - b.z1, T = hyp(dx, dz) / BLADE.speed, a = (this.time + b.off * 0.07) % (2 * T), k = a < T ? a / T : 2 - a / T, e = k * k * (3 - 2 * k); o.x = b.x1 + dx * e; o.z = b.z1 + dz * e;
+      if (!this.run || this.done || h.dead || this.time - o.hit < 0.9 || hyp(o.x - h.x, o.z - h.z) > BLADE.r) return; o.hit = this.time; this.events.push({ t: 'blade', x: o.x, z: o.z }); this.hurt(this.pain * BLADE.dmg);
+    });
   }
   /** 흩어지는 동전 (모두 v 만큼) */
   private coins(x: number, z: number, v: number, n: number): void {
@@ -610,6 +663,7 @@ export class World {
   /** 적에게 피해. o.fx · fz = 밀어내는 가운데 (없으면 기사) */
   private strike(m: Mob, dmg: number, o: { skill?: boolean; /** 기본 공격 */ basic?: boolean; push?: number; stun?: number; dot?: boolean; /** 옆 적에게 튄 번개 (다시 튀지 않는다) */ zap?: boolean; fx?: number; fz?: number } = {}): void {
     if (m.dead) return;
+    if (!this.seal.open && m.id === goalOf(this.floor) && !m.summoned) { if (this.time - this.sealSaid > 0.7) { this.sealSaid = this.time; this.events.push({ t: 'sealed', x: m.x, z: m.z }); } return; }
     const s = this.stats, h = this.hero, em = elemMul(this.elem, this.foe);
     dmg *= em * (0.92 + this.rnd() * 0.16);
     if (o.skill) dmg *= 1 + s.skill / 100;
@@ -728,9 +782,10 @@ export class World {
 
   // ── 몬스터 ──
   private wake(m: Mob): void {
-    if (m.st !== 'idle') return;
+    const held = this.seal.open ? -1 : goalOf(this.floor); // 봉인된 목표는 풀릴 때까지 깨어나지 않는다
+    if (m.st !== 'idle' || (m.id === held && !m.summoned)) return;
     // 한 마리가 알아채면 같은 방 무리가 같이 덤빈다
-    for (const o of this.mobs) if (o.room === m.room && o.st === 'idle' && hyp(o.x - m.x, o.z - m.z) < 12) { o.st = 'move'; o.t = 0; }
+    for (const o of this.mobs) if (o.room === m.room && o.st === 'idle' && hyp(o.x - m.x, o.z - m.z) < 12 && (o.id !== held || o.summoned)) { o.st = 'move'; o.t = 0; }
     this.events.push({ t: 'aggro' });
     if (m.role === 'boss' && !this.bossSeen) { this.bossSeen = true; m.t = 1.5; this.events.push({ t: 'boss' }); }
   }

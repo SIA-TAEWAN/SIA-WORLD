@@ -45,9 +45,12 @@ export function gain(it: Item, st = G.st): { key: string; d: number } {
   const now = statsOf(st).power, keys = it.s === 'ring' ? ['ring1', 'ring2'] : [it.s as string];
   return keys.map((key) => ({ key, d: statsOf(st, { ...st.eq, [key]: it }, it.id).power - now })).sort((a, b) => b.d - a.d)[0];
 }
-export function itemCell(it: Item | null | undefined, o: { id?: string; up?: boolean; slot?: SlotId; big?: boolean } = {}): string {
+/** 지금 끼고 있는 장비인가 */
+export const isWorn = (it: Item): boolean => Object.values(G.st.eq).some((x) => x.id === it.id);
+/** worn: 끼고 있는 것에 '착용' 딱지 (끼운 것과 가방의 것이 섞여 나오는 목록에서) */
+export function itemCell(it: Item | null | undefined, o: { id?: string; up?: boolean; slot?: SlotId; big?: boolean; worn?: boolean; socks?: boolean } = {}): string {
   if (!it) return `<button type="button" class="it empty" ${o.id ?? ''} aria-label="${o.slot ? slotName(o.slot) : '빈 칸'}">${o.slot ? slotPic(o.slot) : ''}</button>`;
-  return `<button type="button" class="it${o.big ? ' big' : ''}${it.g > 4 ? ' my' : ''}${canWear(G.st, it) && !meets(G.st, it) ? ' lack' : ''}" style="--g:${itemColor(it)}" ${o.id ?? ''} aria-label="${pieceOf(it) ? '세트' : GRADES[it.g].n} ${itemName(it)}">${itemPic(it)}${it.e ? `<u>+${it.e}</u>` : ''}${it.x ? '<s>🔒</s>' : ''}${o.up && meets(G.st, it) && gain(it).d > 0 ? '<s class="up">▲</s>' : ''}</button>`;
+  return `<button type="button" class="it${o.big ? ' big' : ''}${it.g > 4 ? ' my' : ''}${canWear(G.st, it) && !meets(G.st, it) ? ' lack' : ''}" style="--g:${itemColor(it)}" ${o.id ?? ''} aria-label="${pieceOf(it) ? '세트' : GRADES[it.g].n} ${itemName(it)}${o.socks && it.j.length ? ` 보석 ${it.j.filter(Boolean).length}/${it.j.length}` : ''}">${itemPic(it)}${o.socks && it.j.length ? `<span class="jj">${it.j.map((j) => `<i>${j ? gemPic(j) : ''}</i>`).join('')}</span>` : ''}${it.e ? `<u>+${it.e}</u>` : ''}${o.worn && isWorn(it) ? '<em class="on">착용</em>' : ''}${it.x ? '<s>🔒</s>' : ''}${o.up && meets(G.st, it) && gain(it).d > 0 ? '<s class="up">▲</s>' : ''}</button>`;
 }
 export const optText = (l: [keyof typeof OPTS, number][]): string => l.map(([o, v]) => `${OPTS[o].n} +${v}%`).join(', ');
 export const pct = (v: number): string => `${Math.round(v * 10) / 10}%`;
@@ -90,7 +93,7 @@ export function needLine(it: Item): string {
 export function itemInfo(it: Item, head = true, tap = ''): string {
   const m = itemMain(it), c = itemColor(it), set = pieceOf(it), [ko, kv] = kindOf(it).o;
   const line = (n: string, v: string) => `<div class="opt"><span>${n}</span><b>${v}</b></div>`;
-  return `${head ? `<div class="row" style="align-items:center;margin:0 0 8px">${itemCell(it, { big: true })}<div><div style="color:${c};font-size:18px">${itemName(it)}${it.e ? ' +' + it.e : ''}</div><div class="dim">${set ? '세트' : GRADES[it.g].n} · ${kindOf(it).n}${kindOf(it).who ? ` · <span class="${canWear(G.st, it) ? '' : 'bad'}">${KNIGHTS[kindOf(it).who!].name}</span>` : ''}</div></div></div>` : ''}${kindOf(it).arm ? `<div class="t c goldc" style="margin-bottom:6px">${kindOf(it).arm!.d}</div>` : ''}
+  return `${head ? `<div class="row" style="align-items:center;margin:0 0 8px">${itemCell(it, { big: true })}<div><div style="color:${c};font-size:18px">${itemName(it)}${it.e ? ' +' + it.e : ''}</div><div class="dim">${it.l}레벨 · ${set ? '세트' : GRADES[it.g].n} · ${kindOf(it).n}${kindOf(it).who ? ` · <span class="${canWear(G.st, it) ? '' : 'bad'}">${KNIGHTS[kindOf(it).who!].name}</span>` : ''}</div></div></div>` : ''}${kindOf(it).arm ? `<div class="t c goldc" style="margin-bottom:6px">${kindOf(it).arm!.d}</div>` : ''}
     ${FAM_SLOTS.includes(it.s) ? `<div class="t c ${fits(G.st.knight, it) ? 'good' : 'dim'}" style="margin-bottom:6px">${set ? '모든 직업' : FAMILY[kindOf(it).fam!]} · ${mastName()} ${fits(G.st.knight, it) ? '✓' : '✕'}</div>` : ''}
     ${needLine(it)}${m.atk ? line('공격력', '+' + num(Math.max(1, m.atk))) : ''}${m.hp ? line('최대 체력', '+' + num(m.hp)) : ''}${line(OPTS[ko].n, `+${pct(kv)}`)}${it.o.map(([o, v]) => line(OPTS[o].n, `<span class="good">+${v}%</span>`)).join('')}
     ${mythOf(it) ? `<div class="uq myq">✦ ${mythOf(it)!.d}</div>` : ''}${uniqOf(it) >= 0 ? `<div class="uq">★ ${UNIQUE[it.s][uniqOf(it)].d}</div>` : ''}${it.w !== undefined ? `<div class="uq wdq">◆ ${WORDS[it.w].n}: ${optText(WORDS[it.w].o)}</div>` : ''}${sockets(it, tap)}
