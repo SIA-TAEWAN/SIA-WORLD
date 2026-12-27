@@ -40,7 +40,12 @@ const TEX = Object.fromEntries(Object.entries(import.meta.glob<string>('../art/t
 const GAIN: Record<string, number> = { crater: 1.5, volcano: 1.15, bell: 1.35, tower: 1.2 };
 /** 따뜻한 햇빛에 누렇게 뜨는 곳은 그림에 찬 빛을 곱한다 */
 const HUE: Record<string, string> = { bell: '#b4a2f2', tower: '#c6c8ee' };
-function picTex(k: string): T.Texture | null { const src = TEX[k]; if (!src) return null; let t = texs.get(k); if (!t) { t = new T.TextureLoader().load(src); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.MirroredRepeatWrapping; t.anisotropy = 4; texs.set(k, t); } return t; }
+/** 받는 중인 그림을 기다리는 일들 (다 받으면 한 번씩 부른다) */
+const waits = new Map<T.Texture, (() => void)[]>();
+const arrived = (t: T.Texture): void => { const f = waits.get(t); waits.delete(t); for (const g of f ?? []) g(); };
+/** 그림을 아직 못 받았으면 받은 뒤에 then 을 부른다. 벌써 받았으면 true */
+const have = (t: T.Texture, then: () => void): boolean => { if (t.image) return true; const q = waits.get(t); if (q) q.push(then); else waits.set(t, [then]); return false; };
+function picTex(k: string): T.Texture | null { const src = TEX[k]; if (!src) return null; let t = texs.get(k); if (!t) { const n = (t = new T.TextureLoader().load(src, () => arrived(n), undefined, () => { texs.delete(k); waits.delete(n); })); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.MirroredRepeatWrapping; t.anisotropy = 4; texs.set(k, t); } return t; }
 /**
  * 뒷줄의 건물 · 큰 소품 (src/art/build, own.ts BUILD): 배경-시대 또는 배경마다 [이름, 뒷벽 앞면에서 뒤로 물린 거리] 를 gap 간격으로 돌아가며 세운다.
  * 화면이 위에서 비스듬히 내려다보므로 뒷벽 바로 뒤의 낮은 건물만 지붕까지 보인다. 뒤로 물린 거리가 음수면 벽 앞에 선다 (벽이 높은 곳)
@@ -74,26 +79,30 @@ function groundTex(L: Look, seed: number): T.CanvasTexture {
 
 export class Stage {
   readonly group = new T.Group(); private tex: T.Texture[] = []; private mats: T.Material[] = []; private geos: T.BufferGeometry[] = []; private flow: T.Texture | null = null;
-  private far: T.Mesh | null = null; private farW = 16;
+  private far: T.Mesh | null = null; private farW = 16; private gone = false;
   constructor(z: Zone) {
     const L = LOOKS[z.theme], E = ERA[z.era], seed = hash(z.theme === 'lumen' || z.theme === 'ruin' ? 'lumen' : z.theme + z.id), r = rng(seed), W = z.w, tint = new T.Color(E.sky).lerp(new T.Color('#ffffff'), 0.35);
     const keep = <M extends T.Material>(m: M): M => { this.mats.push(m); return m; }, geo = <G extends T.BufferGeometry>(g: G): G => { this.geos.push(g); return g; };
     // 바닥
     const pic = (k: number): T.Color => tint.clone().multiply(new T.Color(HUE[z.theme] ?? '#ffffff')).multiplyScalar(E.k * k * (GAIN[z.theme] ?? 1));
-    const gp = picTex(z.theme + '-floor'), gt = gp ?? groundTex(L, seed); if (!gp) this.tex.push(gt); gt.repeat.set((W + 24) / 12, (DEPTH * 2 + 3) / 12);
-    const floor = new T.Mesh(geo(new T.PlaneGeometry(W + 24, DEPTH * 2 + 3)), keep(toon({ map: gt, color: gp ? pic(1) : tint.clone().multiplyScalar(E.k) }))); floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, 0); floor.receiveShadow = true; this.group.add(floor);
+    // 그림을 받는 동안은 코드로 그린 돌판으로 서 있다가, 받으면 바꾼다 (못 받아도 까맣게 비지 않는다)
+    const swap = (m: T.MeshToonMaterial, t: T.Texture, k: number, rx: number, ry: number): void => { if (this.gone) return; t.repeat.set(rx, ry); m.map = t; m.color.copy(pic(k)); m.needsUpdate = true; };
+    const gp = picTex(z.theme + '-floor'), gx = (W + 24) / 12, gy = (DEPTH * 2 + 3) / 12, fm = keep(toon({ color: tint.clone().multiplyScalar(E.k) }));
+    if (gp && have(gp, () => swap(fm, gp, 1, gx, gy))) swap(fm, gp, 1, gx, gy); else { const gt = groundTex(L, seed); this.tex.push(gt); gt.repeat.set(gx, gy); fm.map = gt; }
+    const floor = new T.Mesh(geo(new T.PlaneGeometry(W + 24, DEPTH * 2 + 3)), fm); floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, 0); floor.receiveShadow = true; this.group.add(floor);
     // 앞쪽 가장자리 아래: 물 · 용암 · 어둠
     const edge = new T.Mesh(geo(new T.PlaneGeometry(W + 24, 9)), keep(new T.MeshBasicMaterial({ color: L.water ?? L.lava ?? E.bg }))); edge.rotation.x = -Math.PI / 2; edge.position.set(W / 2, -0.35, DEPTH + 6); this.group.add(edge);
     if (L.water || L.lava) { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!; g.fillStyle = L.water ?? L.lava!; g.fillRect(0, 0, 128, 128); g.strokeStyle = L.water ? '#bfeaff' : '#ffe08a'; g.globalAlpha = 0.5; g.lineWidth = 3; for (let i = 0; i < 9; i++) { const y = r() * 128, x = r() * 128; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 20, y + (r() - 0.5) * 12, x + 40, y); g.stroke(); } const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.repeat.set((W + 24) / 6, 1.5); (edge.material as T.MeshBasicMaterial).map = t; (edge.material as T.MeshBasicMaterial).color.set('#ffffff'); this.flow = t; this.tex.push(t); }
     // 뒷벽
-    const wp = picTex(z.theme + '-wall'), wt = wp ?? wallTex(L.wall, L.wallSeam, seed); if (wp) wp.repeat.set((W + 24) / 5, L.wallH / 5); else { this.tex.push(wt); wt.wrapS = wt.wrapT = T.RepeatWrapping; wt.repeat.set((W + 24) / 4, L.wallH / 2); }
-    const wall = new T.Mesh(geo(new T.BoxGeometry(W + 24, L.wallH, 0.8)), keep(toon({ map: wt, color: wp ? pic(0.92) : tint.clone().multiplyScalar(E.k * 0.92) }))); wall.position.set(W / 2, L.wallH / 2, -DEPTH - 1.1); wall.castShadow = wall.receiveShadow = true; this.group.add(wall);
+    const wp = picTex(z.theme + '-wall'), wx = (W + 24) / 5, wy = L.wallH / 5, wm = keep(toon({ color: tint.clone().multiplyScalar(E.k * 0.92) }));
+    if (wp && have(wp, () => swap(wm, wp, 0.92, wx, wy))) swap(wm, wp, 0.92, wx, wy); else { const wt = wallTex(L.wall, L.wallSeam, seed); this.tex.push(wt); wt.wrapS = wt.wrapT = T.RepeatWrapping; wt.repeat.set((W + 24) / 4, L.wallH / 2); wm.map = wt; }
+    const wall = new T.Mesh(geo(new T.BoxGeometry(W + 24, L.wallH, 0.8)), wm); wall.position.set(W / 2, L.wallH / 2, -DEPTH - 1.1); wall.castShadow = wall.receiveShadow = true; this.group.add(wall);
     // 먼 풍경: 화면을 보는 넓은 판을 모든 것의 뒤에 둔다 (카메라를 따라가고, 그림은 천천히 흐른다)
     const bk = BACK[`${z.theme}-${z.era}`] ? `${z.theme}-${z.era}` : z.theme, src = BACK[bk];
     if (src) {
       const at = BACK_AT[bk] ?? {}, w = (this.farW = at.w ?? 16), h = w / 1.5, wide = 96, base = (L.wallH + DEPTH + 0.7) * Math.SQRT1_2, mid = base + (0.5 - (at.v ?? 0.36)) * h, push = 25 * Math.SQRT1_2;
-      let t = backs.get(bk); if (!t) { t = new T.TextureLoader().load(src); t.colorSpace = T.SRGBColorSpace; t.wrapS = T.MirroredRepeatWrapping; backs.set(bk, t); } t.repeat.set(wide / w, 1);
-      const far = (this.far = new T.Mesh(geo(new T.PlaneGeometry(wide, h)), keep(new T.MeshBasicMaterial({ map: t, fog: false, depthWrite: false, color: new T.Color('#ffffff').multiplyScalar(Math.min(1, E.k + 0.1)) })))); far.rotation.x = -Math.PI / 4; far.position.set(W / 2, -push, -mid / Math.SQRT1_2 - push); far.renderOrder = -5; this.group.add(far);
+      let t = backs.get(bk); if (!t) { const n = (t = new T.TextureLoader().load(src, () => arrived(n), undefined, () => { backs.delete(bk); waits.delete(n); })); t.colorSpace = T.SRGBColorSpace; t.wrapS = T.MirroredRepeatWrapping; backs.set(bk, t); } t.repeat.set(wide / w, 1);
+      const far = (this.far = new T.Mesh(geo(new T.PlaneGeometry(wide, h)), keep(new T.MeshBasicMaterial({ map: t, fog: false, depthWrite: false, color: new T.Color('#ffffff').multiplyScalar(Math.min(1, E.k + 0.1)) })))); far.rotation.x = -Math.PI / 4; far.position.set(W / 2, -push, -mid / Math.SQRT1_2 - push); far.renderOrder = -5; far.visible = have(t, () => { far.visible = true; }); this.group.add(far);
     }
     if (!L.open && !src) { const dark = new T.Mesh(geo(new T.PlaneGeometry(W + 24, 14)), keep(new T.MeshBasicMaterial({ color: new T.Color(E.bg).multiplyScalar(0.7) }))); dark.position.set(W / 2, L.wallH + 7, -DEPTH - 1.2); this.group.add(dark); }
     // 기둥 · 난간
@@ -121,5 +130,5 @@ export class Stage {
     for (const [n, ms] of Object.entries(at)) this.group.add(many(n, () => { const im = new T.InstancedMesh(tmp, stone, ms.length); ms.forEach((m, i) => im.setMatrixAt(i, m)); return im; }, ms, { c: '#' + tint.getHexString(), k: E.k }));
   }
   update(t: number, cx = 0): void { if (this.flow) this.flow.offset.x = t * 0.03; if (this.far) { this.far.position.x = cx; (this.far.material as T.MeshBasicMaterial).map!.offset.x = (cx * 0.3) / this.farW; } }
-  dispose(): void { this.group.traverse((o) => { o.userData.off = true; }); for (const t of this.tex) t.dispose(); for (const m of this.mats) m.dispose(); for (const g of this.geos) g.dispose(); }
+  dispose(): void { this.gone = true; this.group.traverse((o) => { o.userData.off = true; }); for (const t of this.tex) t.dispose(); for (const m of this.mats) m.dispose(); for (const g of this.geos) g.dispose(); }
 }

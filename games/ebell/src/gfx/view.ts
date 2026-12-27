@@ -8,7 +8,7 @@ import * as T from 'three';
 import type { World as DungeonWorld } from '../../../edungeon/src/sim/world';
 import { loadBoss } from '../../../edungeon/src/gfx/boss3d';
 import { hasKnight, loadKnight, loadOwn } from './boss';
-import { hasFoe, hasStill, loadFoe, still, tickFolk } from './own';
+import { folkAct, hasFoe, hasStill, loadFoe, still, tickFolk } from './own';
 import { Extra, lenOf, ready, type Act, type Move } from './moves';
 import { Fx, TONE } from '../../../edungeon/src/gfx/fx';
 import { Hero3D, loadHero } from '../../../edungeon/src/gfx/hero3d';
@@ -63,6 +63,10 @@ class Body {
   dispose(): void { this.off = true; this.h3?.dispose(); if (this.temp) { this.temp.geometry.dispose(); (this.temp.material as T.Material).dispose(); } }
 }
 
+/** 받는 중인 그림 · 모델이 있는가 (three 의 기본 관리자가 센다: 이 게임의 모델 · 그림은 모두 그리로 받는다) */
+let fetching = false; T.DefaultLoadingManager.onStart = () => { fetching = true; }; T.DefaultLoadingManager.onLoad = () => { fetching = false; };
+export const loading = (): boolean => fetching;
+
 export class View {
   readonly gl: T.WebGLRenderer; readonly scene = new T.Scene(); readonly cam = new T.OrthographicCamera(-1, 1, 1, -1, -60, 120); readonly fx = new Fx(); readonly juice = new Juice(this.fx); private show: Show;
   private hud: CanvasRenderingContext2D; private sun = new T.DirectionalLight('#fff', 2.1); private sky = new T.HemisphereLight('#fff', '#444', 1.25);
@@ -78,7 +82,7 @@ export class View {
   /** 0 좋음 … 3 가장 가벼움 */
   level = 0; private slow = 0; private fast = 0; auto = true;
   /** 주인공이 말하는 중이다 (대화 화면이 정한다) */
-  talking = false; private one: { m: Move; t: number; to: number; k: number; hip: boolean } | null = null; private airWas = ''; private meWas = ''; private clock = 0;
+  talking = false; /** 지금 말하고 있는 마을 사람 (Standee.id). 그 사람이 말하는 몸짓을 한다 */ speaker: string | null = null; private one: { m: Move; t: number; to: number; k: number; hip: boolean } | null = null; private airWas = ''; private meWas = ''; private clock = 0;
   /** 한 번 하고 끝나는 동작: 조사(pick) · 놀람(shock) */
   play(m: 'pick' | 'shock'): void { this.one = m === 'pick' ? { m, t: 0.9, to: 3.1, k: 2.2, hip: true } : { m, t: 0.1, to: 0.9, k: 1, hip: true }; }
   /** 주인공의 덧동작 [동작과 시각, 엉덩이 높이도 따르는가]. 멈춘 화면(대화)에서도 움직이게 실제 시간으로 잰다 */
@@ -144,13 +148,22 @@ export class View {
     this.setThings(things); this.cx = -1; this.focus = null;
   }
   setThings(things: Standee[]): void {
-    for (const q of this.standees) { this.scene.remove(q.o); q.body?.dispose(); q.o.traverse((o) => { o.userData.off = true; }); } this.standees = []; this.marks.clear();
+    // 같은 자리의 같은 것은 그대로 둔다 (대화가 끝날 때마다 다시 세우면 마을 사람의 동작이 튄다)
+    const key = (s: Standee): string => `${s.id}|${s.look}|${s.x}|${s.z}`, old = new Map(this.standees.map((q) => [key(q.s), q])); this.standees = []; this.marks.clear();
     for (const s of things) {
+      const was = old.get(key(s)); if (s.mark) this.marks.set(s.id, s.mark); if (was) { old.delete(key(s)); was.s = s; this.standees.push(was); continue; }
       let o: T.Object3D, body: Body | null = null, pose: Pose | null = null;
       if (s.look.startsWith('knight:')) { const [, el, sex] = s.look.split(':'); body = new Body(el as Elem, sex as 'm' | 'f', 0, null); o = body.root; pose = blank(s.x, s.z, 0.35); }
       else if (s.look.startsWith('folk:')) { const [, kind, was] = s.look.split(':'), temp = (): T.Object3D => prop(was, () => { const m = new T.Mesh(new T.BoxGeometry(0.7, 1, 0.7), toon({ color: '#b8a888' })); m.position.y = 0.5; return m; }); o = hasStill('folk', kind) ? still('folk', kind, temp) : temp(); o.position.set(s.x, 0, s.z); }
       else { o = prop(s.look, () => { const m = new T.Mesh(new T.BoxGeometry(0.7, 1, 0.7), toon({ color: '#b8a888' })); m.position.y = 0.5; return m; }); o.position.set(s.x, 0, s.z); }
-      this.scene.add(o); this.standees.push({ s, o, body, pose }); if (s.mark) this.marks.set(s.id, s.mark);
+      this.scene.add(o); this.standees.push({ s, o, body, pose });
+    }
+    for (const q of old.values()) { this.scene.remove(q.o); q.body?.dispose(); q.o.traverse((o) => { o.userData.off = true; }); }
+    // 사람이 거닐 수 있는 폭: 같은 줄(앞뒤 1.3 안)의 좌우에 선 것까지에서 1.6 을 남기고, 많아야 1.1. 좁으면 제자리에 선다 (own.ts 의 tickFolk)
+    for (const q of this.standees) {
+      if (!q.s.look.startsWith('folk:') || q.s.still) { delete q.o.userData.roam; continue; } let l = q.s.x - 1.5, r = (this.zone?.w ?? 0) - 1.5 - q.s.x;
+      for (const p of this.standees) if (p !== q && Math.abs(p.s.z - q.s.z) < 1.3) { const d = p.s.x - q.s.x; if (d < 0) l = Math.min(l, -d - 1.6); else r = Math.min(r, d - 1.6); }
+      const lo = -Math.min(1.1, Math.max(0, l)), hi = Math.min(1.1, Math.max(0, r)); if (hi - lo >= 0.9) q.o.userData.roam = [lo, hi]; else delete q.o.userData.roam;
     }
   }
   private leave(): void {
@@ -159,7 +172,9 @@ export class View {
     for (const b of this.bodies.values()) { this.scene.remove(b.root); b.dispose(); } this.bodies.clear();
     this.dropBoss(); this.texts = []; this.setThings([]); this.juice.clear(); this.show.reset(); this.punch = 0; this.glintV = 0;
   }
-  private dropBoss(): void { if (this.bossM) this.scene.remove(this.bossM.root); if (this.bossB) { this.scene.remove(this.bossB.root); this.bossB.dispose(); } this.bossM = null; this.bossB = null; this.bossId = ''; this.bossPose = null; }
+  private dropBoss(): void {
+    // 이 게임의 보스는 만들 때마다 모양 · 재질 · 뼈대를 새로 만든다 (그림은 같이 쓴다) → 치울 때 버린다
+    if (this.bossM) { const own = this.bossOwn; this.scene.remove(this.bossM.root); this.bossM.root.traverse((x) => { x.userData.off = true; if (!(x instanceof T.Mesh)) return; if (!x.geometry.userData.keep) x.geometry.dispose(); if (own && x instanceof T.SkinnedMesh) { (x.material as T.Material).dispose(); x.skeleton.dispose(); } }); } if (this.bossB) { this.scene.remove(this.bossB.root); this.bossB.dispose(); } this.bossM = null; this.bossB = null; this.bossId = ''; this.bossPose = null; }
   /** 미리 받아 둔다 */
   warm(ids: KnightId[]): void { for (const id of ids) loadHero(KNIGHT[id].elem, KNIGHT[id].sex, () => undefined); }
 
@@ -190,6 +205,8 @@ export class View {
     // 큰 타격: 화면을 아주 잠깐 당겨 본다 (싸움의 시간은 그대로다)
     this.punch = Math.max(0, this.punch - dt * 5); const zoom = 1 + this.punch * this.punch * 0.045; if (this.cam.zoom !== zoom) { this.cam.zoom = zoom; this.cam.updateProjectionMatrix(); } this.sun.position.set(this.cx - 7, 16, 9); this.sun.target.position.set(this.cx, 0, 0); this.sun.target.updateMatrixWorld();
     this.stage?.update(this.t, this.cx);
+    // 마을 사람: 말을 걸 수 있게 다가온 기사 쪽을 보고, 말하는 동안에는 말하는 몸짓을 한다
+    for (const q of this.standees) if (q.o.userData.live) { const on = q.s.id === this.speaker, p = q.o.position; folkAct(q.o, on ? 'talk' : 'idle', !q.s.still && (on || q.s.id === o.near) ? Math.atan2(w.hero.x - p.x, w.hero.z - p.z) : null, !!q.s.still); }
     // 기사
     const me = w.me, tier = o.tier(me.id), body = this.body(me.id, tier); for (const [k, b] of this.bodies) b.root.visible = k === me.id + tier && !o.hideHero;
     const now = performance.now() / 1000, real = Math.min(0.1, now - this.clock); this.clock = now; tickFolk(real); // 멈춘 화면(대화)에서도 사람들은 움직인다
@@ -285,7 +302,7 @@ export class View {
     if (this.glintV > 0) { g.fillStyle = `rgba(${this.glintC},${Math.min(0.5, this.glintV * 1.2)})`; g.fillRect(0, 0, this.W, this.H); this.glintV = Math.max(0, this.glintV - (dt || 1 / 60) * 1.1); }
     const u = Math.max(0.8, Math.min(1.5, this.H / 400));
     for (const q of this.standees) {
-      const mk = this.marks.get(q.s.id); if (!mk) continue; const [x, y] = this.project(q.s.x, q.body ? 2.5 : 1.7, q.s.z), on = near === q.s.id, r = (on ? 15 : 11) * u, bob = Math.sin(this.t * 3 + q.s.x) * 3;
+      const mk = this.marks.get(q.s.id); if (!mk) continue; const [x, y] = this.project(q.body ? q.s.x : q.o.position.x, q.body ? 2.5 : 1.7, q.s.z), on = near === q.s.id, r = (on ? 15 : 11) * u, bob = Math.sin(this.t * 3 + q.s.x) * 3;
       g.beginPath(); g.arc(x, y + bob, r, 0, 6.283); g.fillStyle = on ? '#ffd77a' : 'rgba(20,24,44,.78)'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#ffd77a'; g.stroke();
       g.font = `900 ${Math.round(r * 1.25)}px system-ui, sans-serif`; g.fillStyle = on ? '#1a1830' : '#ffd77a'; g.fillText(mk, x, y + bob + 1);
     }

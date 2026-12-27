@@ -131,7 +131,6 @@ ok(!f.first && !f.gotCoin && !(await as(a, STATE)).cleared.includes('1-4'), '진
 await clear(a, '1-4');
 id = await run(a, '1-5', 100);
 ok((await err(a, FIN, [id, true, 19, false, 1])).includes('bad result'), '20초 안에 이긴 보스는 거절');
-ok((await err(a, FIN, [id, true, 60, true, 1])).includes('locked zone'), '깨지 않은 보스의 기록 도전은 거절');
 id = await run(a, '1-5', 100);
 const c1 = await coins(a);
 f = await as(a, FIN, [id, true, 70, false, 1]);
@@ -169,6 +168,12 @@ id = await run(admin, '1-5', 100);
 f = await as(admin, FIN, [id, true, 30, true, 1]);
 ok(f.place === null && ((await db.query('select * from public.ebell_ranking')).rows as Row[]).length === 1, '관리자는 랭킹에 없다');
 ok((await one('select public._ach_firsts($1) as r', [a])) >= 1, '업적의 1위 수에 든다');
+// 깬 것이 서버에 안 적힌 저장의 기록 도전 (20261227100000): 거절하지 않고, 기록이 오르고 깬 것으로도 적힌다
+id = await run(b, '1-5', 100);
+f = await as(b, FIN, [id, true, 60, true, 1]);
+ok(f.newBest && f.place === 2 && (await as(b, STATE)).cleared.includes('1-5'), '서버에 깬 것이 없는 보스의 기록 도전: 기록이 오르고 깬 것으로 적힌다');
+id = await run(b, '1-2', 100);
+ok((await err(b, FIN, [id, true, 60, true, 1])).includes('bad result'), '보스가 아닌 곳의 기록 도전은 여전히 거절');
 for (const t of ['ebell_runs', 'ebell_best', 'ebell_saves', 'ebell_cleared']) ok((await err(a, `select count(*) as r from public.${t}`)).includes('permission denied'), `기기는 ${t} 를 직접 못 읽는다`);
 ok((await err(a, 'select public._ebell_json($1) as r', [b])).includes('permission denied') && (await err(a, 'select count(*) as r from public._ebell_zones()')).includes('permission denied'), '내부 함수는 못 부른다');
 ok((await one(`select public._coin_min_sec('ebell') as r`)) === 60 && (await one(`select public._coin_min_sec('edungeon') as r`)) === 60 && (await one(`select public._coin_min_sec('walk') as r`)) === 20, '코인 시간: 멈춘 종 60초, 다른 게임은 그대로');
