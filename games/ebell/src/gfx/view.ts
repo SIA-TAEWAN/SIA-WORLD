@@ -159,6 +159,12 @@ export class View {
       this.scene.add(o); this.standees.push({ s, o, body, pose });
     }
     for (const q of old.values()) { this.scene.remove(q.o); q.body?.dispose(); q.o.traverse((o) => { o.userData.off = true; }); }
+    // 사람이 거닐 수 있는 폭: 같은 줄(앞뒤 1.3 안)의 좌우에 선 것까지에서 1.6 을 남기고, 많아야 1.1. 좁으면 제자리에 선다 (own.ts 의 tickFolk)
+    for (const q of this.standees) {
+      if (!q.s.look.startsWith('folk:') || q.s.still) { delete q.o.userData.roam; continue; } let l = q.s.x - 1.5, r = (this.zone?.w ?? 0) - 1.5 - q.s.x;
+      for (const p of this.standees) if (p !== q && Math.abs(p.s.z - q.s.z) < 1.3) { const d = p.s.x - q.s.x; if (d < 0) l = Math.min(l, -d - 1.6); else r = Math.min(r, d - 1.6); }
+      const lo = -Math.min(1.1, Math.max(0, l)), hi = Math.min(1.1, Math.max(0, r)); if (hi - lo >= 0.9) q.o.userData.roam = [lo, hi]; else delete q.o.userData.roam;
+    }
   }
   private leave(): void {
     if (this.stage) { this.scene.remove(this.stage.group); this.stage.dispose(); this.stage = null; }
@@ -200,7 +206,7 @@ export class View {
     this.punch = Math.max(0, this.punch - dt * 5); const zoom = 1 + this.punch * this.punch * 0.045; if (this.cam.zoom !== zoom) { this.cam.zoom = zoom; this.cam.updateProjectionMatrix(); } this.sun.position.set(this.cx - 7, 16, 9); this.sun.target.position.set(this.cx, 0, 0); this.sun.target.updateMatrixWorld();
     this.stage?.update(this.t, this.cx);
     // 마을 사람: 말을 걸 수 있게 다가온 기사 쪽을 보고, 말하는 동안에는 말하는 몸짓을 한다
-    for (const q of this.standees) if (q.o.userData.live) { const on = q.s.id === this.speaker; folkAct(q.o, on ? 'talk' : 'idle', on || q.s.id === o.near ? Math.atan2(w.hero.x - q.s.x, w.hero.z - q.s.z) : null); }
+    for (const q of this.standees) if (q.o.userData.live) { const on = q.s.id === this.speaker, p = q.o.position; folkAct(q.o, on ? 'talk' : 'idle', !q.s.still && (on || q.s.id === o.near) ? Math.atan2(w.hero.x - p.x, w.hero.z - p.z) : null, !!q.s.still); }
     // 기사
     const me = w.me, tier = o.tier(me.id), body = this.body(me.id, tier); for (const [k, b] of this.bodies) b.root.visible = k === me.id + tier && !o.hideHero;
     const now = performance.now() / 1000, real = Math.min(0.1, now - this.clock); this.clock = now; tickFolk(real); // 멈춘 화면(대화)에서도 사람들은 움직인다
@@ -296,7 +302,7 @@ export class View {
     if (this.glintV > 0) { g.fillStyle = `rgba(${this.glintC},${Math.min(0.5, this.glintV * 1.2)})`; g.fillRect(0, 0, this.W, this.H); this.glintV = Math.max(0, this.glintV - (dt || 1 / 60) * 1.1); }
     const u = Math.max(0.8, Math.min(1.5, this.H / 400));
     for (const q of this.standees) {
-      const mk = this.marks.get(q.s.id); if (!mk) continue; const [x, y] = this.project(q.s.x, q.body ? 2.5 : 1.7, q.s.z), on = near === q.s.id, r = (on ? 15 : 11) * u, bob = Math.sin(this.t * 3 + q.s.x) * 3;
+      const mk = this.marks.get(q.s.id); if (!mk) continue; const [x, y] = this.project(q.body ? q.s.x : q.o.position.x, q.body ? 2.5 : 1.7, q.s.z), on = near === q.s.id, r = (on ? 15 : 11) * u, bob = Math.sin(this.t * 3 + q.s.x) * 3;
       g.beginPath(); g.arc(x, y + bob, r, 0, 6.283); g.fillStyle = on ? '#ffd77a' : 'rgba(20,24,44,.78)'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#ffd77a'; g.stroke();
       g.font = `900 ${Math.round(r * 1.25)}px system-ui, sans-serif`; g.fillStyle = on ? '#1a1830' : '#ffd77a'; g.fillText(mk, x, y + bob + 1);
     }
