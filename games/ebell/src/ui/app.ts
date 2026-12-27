@@ -121,7 +121,9 @@ export function startApp(ctx: Ctx): void {
   const lookOf = (t: Thing): string => (t.t === 'npc' && t.name && t.look && !t.look.startsWith('knight:') ? `folk:${folkOf(t.name)}:${t.look}` : t.look ?? (t.t === 'save' ? 'fire' : t.t === 'fight' ? 'bones' : 'crate'));
   function place(): void {
     if (!S || !Z) return; placed = thingsOf(S, Z, W?.me.id ?? S.party[0]);
-    const st: Standee[] = placed.map((p) => ({ id: p.key, x: p.thing.x, z: p.thing.z, look: lookOf(p.thing), mark: markOf(p), still: p.thing.still })); view.setThings(st);
+    // 멈춘 구역에 서는 것은 모두 멈춰 있다 (서브 이야기로 서는 사람, 뒤질 곳도). 쉼터의 불만 살아 있다
+    const fz = !!Z.things?.some((q) => q.still);
+    const st: Standee[] = placed.map((p) => ({ id: p.key, x: p.thing.x, z: p.thing.z, look: lookOf(p.thing), mark: markOf(p), still: p.thing.still || (fz && p.thing.t !== 'save') })); view.setThings(st);
   }
   function enterZone(id: string, from: 'left' | 'right' | 'here' = 'left', asChallenge = false): void {
     const z = zoneOf(id); if (!S || !z) return; if (!asChallenge) { S.zone = id; if (!S.seen.includes(id)) S.seen.push(id); }
@@ -133,7 +135,7 @@ export function startApp(ctx: Ctx): void {
     // 앞에 서 있던 기사가 다음 구역에서도 앞에 선다 (새 판은 첫 기사부터라, 구역을 옮길 때마다 첫 기사로 돌아갔다)
     const li = W.party.findIndex((m) => m.id === lead && !m.down); if (li >= 0) W.cur = li;
     W.hero.x = from === 'right' ? z.w - 2.4 : z.kind === 'boss' ? 5 : 2.4; if (from === 'right') W.hero.dir = -Math.PI / 2;
-    sigAt = gearSig(); view.enter(z, []); place(); view.warm(S.knights); waitT = performance.now(); show($('#title'), false); show($('#play')); ctl.live = true; shownBoss = '';
+    sigAt = gearSig(); view.enter(z, []); $('#tint').classList.toggle('frozen', !!z.things?.some((q) => q.still)); place(); view.warm(S.knights); waitT = performance.now(); show($('#title'), false); show($('#play')); ctl.live = true; shownBoss = '';
     bgm(z.kind === 'boss' && battle ? 'boss' : 'main'); const e = ERA[z.era], ch = chapterOf(id);
     banner(`${ch ? `${ch.n}장 · ` : ''}${e.name}`, z.name); $('#zone').textContent = `${e.name} · ${z.name}`; hud(true);
     run = null; runT = 0; if (battle) void Promise.race([fin, new Promise((ok) => setTimeout(ok, 8000))]).then(() => ctx.api.start(id)).then((r) => { if (Z === z) run = r; }, () => undefined);

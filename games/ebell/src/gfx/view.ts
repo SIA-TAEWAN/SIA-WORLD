@@ -29,6 +29,23 @@ export const VIEW_H = 11.5;
 const OPEN = new Set(['lumen', 'airship', 'skyfort', 'ruin', 'wall', 'volcano', 'crater', 'temple']);
 const M = new T.Matrix4(), P = new T.Vector3(), Q = new T.Quaternion(), S = new T.Vector3(), E = new T.Euler(), C = new T.Color(), C2 = new T.Color(), ONE = new T.Color(1, 1, 1);
 /** 서 있는 것 (사람 · 물건): 게임 계층이 넘겨준다 */
+// ── 멈춘 구역 (시간이 선 곳): 세상은 잿빛 · 푸른빛, 함께 다니는 기사만 제 색 ──
+/** 여러 구역이 같이 쓰는 배경 재질은 이 값 하나로 켜고 끈다. 멈춘 사람은 재질을 따로 갖고 FZ1 을 쓴다 (멈추지 않은 같은 모델은 제 색) */
+const FZ = { value: 0 }, FZ1 = { value: 1 };
+const FZ_GLSL = '\n  { float fzL = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)); gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(fzL) * vec3(0.74, 0.88, 1.12), uFz * 0.86); }\n';
+function freeze(m: T.Material, u: { value: number }): void {
+  if (m.userData.fz || m instanceof T.ShaderMaterial) return; m.userData.fz = true; const was = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (s, r) => { was.call(m, s, r); const at = ['#include <dithering_fragment>', '#include <fog_fragment>'].find((q) => s.fragmentShader.includes(q)); if (!at || !s.fragmentShader.includes('void main() {')) return; s.uniforms.uFz = u; s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float uFz;\nvoid main() {').replace(at, at + FZ_GLSL); };
+  m.customProgramCacheKey = () => key + '|fz'; m.needsUpdate = true;
+}
+/** 떨어지다 공중에 멈춘 축제 종이 조각 (움직이지 않는 것이 요점이다) */
+function confetti(w: number): T.InstancedMesh {
+  const n = Math.round(w * 3.4), o = new T.InstancedMesh(new T.PlaneGeometry(0.14, 0.075), new T.MeshBasicMaterial({ side: T.DoubleSide }), n), M = new T.Matrix4(), Qn = new T.Quaternion(), E = new T.Euler(), P = new T.Vector3(), S = new T.Vector3(), C = new T.Color(), cols = ['#ffd76a', '#ff9bb0', '#9ad8ff', '#c6f5a8', '#ffffff', '#ffb36a'];
+  let s = 20261; const r = (): number => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let i = 0; i < n; i++) { P.set(0.5 + r() * (w - 1), 0.25 + r() * 4.3, -DEPTH + r() * DEPTH * 2); E.set(r() * 6.3, r() * 6.3, r() * 6.3); const k = 0.7 + r() * 0.8; S.set(k, k, k); o.setMatrixAt(i, M.compose(P, Qn.setFromEuler(E), S)); o.setColorAt(i, C.set(cols[Math.floor(r() * cols.length)])); }
+  o.frustumCulled = false; return o;
+}
+
 export interface Standee { id: string; x: number; z: number; look: string; /** 머리 위 표시: ! 할 말 · ? 뒤질 곳 · ★ 서브 이야기 · 없음 */ mark: string; still?: boolean }
 interface Text { x: number; y: number; z: number; s: string; c: string; t: number; big: boolean; /** 약점을 찌른 큰 타격: 더 크게, 빛살과 함께 */ hot: boolean; vx: number }
 /** 카메라를 보는 쪽 (탄환의 빛무리) */
@@ -70,7 +87,7 @@ export const loading = (): boolean => fetching;
 export class View {
   readonly gl: T.WebGLRenderer; readonly scene = new T.Scene(); readonly cam = new T.OrthographicCamera(-1, 1, 1, -1, -60, 120); readonly fx = new Fx(); readonly juice = new Juice(this.fx); private show: Show;
   private hud: CanvasRenderingContext2D; private sun = new T.DirectionalLight('#fff', 2.1); private sky = new T.HemisphereLight('#fff', '#444', 1.25);
-  private stage: Stage | null = null; private zone: Zone | null = null; private bodies = new Map<string, Body>(); private standees: { s: Standee; o: T.Object3D; body: Body | null; pose: Pose | null }[] = [];
+  private stage: Stage | null = null; private zone: Zone | null = null; private frozen = false; private fzN = 0; private fzOwn: T.Material[] = []; private motes: T.InstancedMesh | null = null; private bodies = new Map<string, Body>(); private standees: { s: Standee; o: T.Object3D; body: Body | null; pose: Pose | null }[] = [];
   private herds = new Map<string, Herd | null>(); private blobs: T.InstancedMesh; private shots: T.InstancedMesh; private tails: T.InstancedMesh; private halos: T.InstancedMesh; private shields: T.InstancedMesh;
   private tells: { circle: T.Mesh[]; cone: T.Mesh[]; line: T.Mesh[]; ring: T.Mesh[]; edge: T.Mesh[] } = { circle: [], cone: [], line: [], ring: [], edge: [] }; private tellG = new T.Group();
   private bossM: BossModel | null = null; /** 이 게임의 모델이다 (던전 것을 빌릴 때의 크기 배수는 쓰지 않는다) */ private bossOwn = false; private bossB: Body | null = null; private bossId = ''; private bossPose: Pose | null = null; private gateM: T.Mesh;
@@ -145,7 +162,20 @@ export class View {
   enter(z: Zone, things: Standee[]): void {
     this.leave(); this.zone = z; this.stage = new Stage(z); this.scene.add(this.stage.group); const e = ERA[z.era];
     this.scene.background = new T.Color(OPEN.has(z.theme) ? e.fog : e.bg); this.sun.color.set(e.sun); this.sun.intensity = 2.1 * e.k; this.sky.color.set(e.sky); this.sky.groundColor.set(e.ground); this.sky.intensity = 1.25 * e.k;
+    // 멈춘 구역 (움직이지 않는 사람이 있는 곳)
+    this.frozen = !!z.things?.some((q) => q.still); FZ.value = this.frozen ? 1 : 0; this.fzN = 0;
+    if (this.frozen) { const b = this.scene.background as T.Color, l = b.r * 0.3 + b.g * 0.59 + b.b * 0.11; b.lerp(new T.Color(l * 0.74, l * 0.88, l * 1.12), 0.86); this.motes = confetti(z.w); this.scene.add(this.motes); }
     this.setThings(things); this.cx = -1; this.focus = null;
+  }
+  /** 멈춘 구역: 배경과 멈춘 것만 잿빛, 멈춤이 풀린 것은 제 색. 모델은 늦게 오므로 가끔 다시 훑는다 */
+  private frost(): void {
+    const mine = (m: T.Material): T.Material => { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; delete c.userData.fz; freeze(c, FZ1); this.fzOwn.push(c); return c; };
+    this.stage?.group.traverse((q) => { const m = (q as T.Mesh).material; if (m) for (const x of Array.isArray(m) ? m : [m]) freeze(x, FZ); });
+    for (const q of this.standees) q.o.traverse((o) => {
+      const k = o as T.Mesh; if (!k.material) return; const was = k.userData.fz0 as T.Material | T.Material[] | undefined;
+      if (q.s.still && !was) { k.userData.fz0 = k.material; k.material = Array.isArray(k.material) ? k.material.map(mine) : mine(k.material); }
+      else if (!q.s.still && was) { k.material = was; delete k.userData.fz0; }
+    });
   }
   setThings(things: Standee[]): void {
     // 같은 자리의 같은 것은 그대로 둔다 (대화가 끝날 때마다 다시 세우면 마을 사람의 동작이 튄다)
@@ -167,6 +197,7 @@ export class View {
     }
   }
   private leave(): void {
+    FZ.value = 0; this.frozen = false; for (const m of this.fzOwn) m.dispose(); this.fzOwn = []; if (this.motes) { this.scene.remove(this.motes); this.motes.geometry.dispose(); (this.motes.material as T.Material).dispose(); this.motes.dispose(); this.motes = null; }
     if (this.stage) { this.scene.remove(this.stage.group); this.stage.dispose(); this.stage = null; }
     for (const h of this.herds.values()) if (h) { this.scene.remove(h.mesh); h.dispose(); } this.herds.clear();
     for (const b of this.bodies.values()) { this.scene.remove(b.root); b.dispose(); } this.bodies.clear();
@@ -204,7 +235,7 @@ export class View {
     this.cam.position.set(this.cx + sx, 10 + sy, 10 - 2.4); /* 화면 가운데가 z = -2.4: 뒷벽 너머의 건물과 먼 풍경이 보이게 조금 뒤를 본다 */
     // 큰 타격: 화면을 아주 잠깐 당겨 본다 (싸움의 시간은 그대로다)
     this.punch = Math.max(0, this.punch - dt * 5); const zoom = 1 + this.punch * this.punch * 0.045; if (this.cam.zoom !== zoom) { this.cam.zoom = zoom; this.cam.updateProjectionMatrix(); } this.sun.position.set(this.cx - 7, 16, 9); this.sun.target.position.set(this.cx, 0, 0); this.sun.target.updateMatrixWorld();
-    this.stage?.update(this.t, this.cx);
+    this.stage?.update(this.frozen ? 0 : this.t, this.cx); if (this.frozen && this.fzN++ % 20 === 0) this.frost();
     // 마을 사람: 말을 걸 수 있게 다가온 기사 쪽을 보고, 말하는 동안에는 말하는 몸짓을 한다
     for (const q of this.standees) if (q.o.userData.live) { const on = q.s.id === this.speaker, p = q.o.position; folkAct(q.o, on ? 'talk' : 'idle', !q.s.still && (on || q.s.id === o.near) ? Math.atan2(w.hero.x - p.x, w.hero.z - p.z) : null, !!q.s.still); }
     // 기사
