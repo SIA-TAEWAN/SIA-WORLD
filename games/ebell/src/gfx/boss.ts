@@ -1,5 +1,5 @@
 /**
- * 이 게임의 보스 모델 여섯 (src/art/boss/<이름>.glb · .webp). 파일은 던전의 scripts/knight-glb.mjs still 로 만든다 (뼈 없는 모양 + 그림).
+ * 이 게임의 보스 모델 일곱 (src/art/boss/<이름>.glb · .webp). 파일은 던전의 scripts/knight-glb.mjs still 로 만든다 (뼈 없는 모양 + 그림).
  * 뼈는 여기서 심는다: 정점의 자리(모델 크기 1 기준)로 어느 조각에 얼마나 붙을지 정한다. 조각 이름이 던전 보스와 같아서 몸짓(view.ts drawBoss)을 같이 쓴다.
  */
 import * as T from 'three';
@@ -26,6 +26,9 @@ const RIGS: Record<string, Rig> = {
   // 재의 거인: 긴 다리 · 늘어뜨린 팔 · 어깨에 묻힌 머리
   giant: { size: 5.6, foot: 0.48, at: { head: [0, 0.3, 0], armR: [0.27, 0.24, 0], legR: [0.11, -0.06, 0] }, arm: [0.16, 0.26],
     w: (y, _z, a) => { const armR = ss(0.24, 0.31, a) * ss(0.14, 0.18, y) * ss(0.42, 0.34, y); return { armR, head: ss(0.29, 0.35, y) * ss(0.13, 0.08, a), legR: ss(-0.07, -0.16, y) * ss(0.015, 0.05, a) * (1 - armR) }; } },
+  // 메아리: 구부정한 그림자 · 길게 벌린 팔 · 망토에 가린 다리
+  echo: { size: 4.4, foot: 0.494, at: { head: [0, 0.3, 0], armR: [0.24, 0.22, 0] }, arm: [0.2, 0.25],
+    w: (y, _z, a) => { const armR = ss(0.22, 0.3, a) * ss(0.36, 0.28, y); return { armR, head: ss(0.27, 0.33, y) * ss(0.14, 0.08, a) }; } },
   // 감옥의 심판관: 문짝 같은 몸 · 망치 든 팔
   judge: { size: 4.6, foot: 0.496, at: { head: [0, 0.27, 0], armR: [0.3, 0.2, 0], legR: [0.13, -0.3, 0] }, arm: [0.1, 0.3],
     w: (y, _z, a) => { const armR = ss(0.28, 0.35, a) * ss(0.08, 0.12, y); return { armR, head: ss(0.26, 0.32, y) * ss(0.24, 0.18, a), legR: ss(-0.3, -0.36, y) * ss(0.02, 0.06, a) * (1 - armR) }; } },
