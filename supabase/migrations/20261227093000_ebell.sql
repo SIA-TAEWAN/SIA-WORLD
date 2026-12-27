@@ -1,6 +1,8 @@
 -- 엘리멘탈 나이츠: 멈춘 종 (games/ebell): 1인용 3D 액션 RPG · 8장 56구역 · 보스 9.
 -- 실시간 전투라 서버가 판을 다시 돌려 보지 않는다 (에이스 3D · 피구와 같은 방식). 서버가 보는 것:
---   구역 순서 (앞 싸움 구역을 깨야 다음 구역의 판을 연다) · 서버가 잰 시간 · 열린 판은 한 사람에 하나.
+--   있는 싸움 구역인가 · 서버가 잰 시간 · 열린 판은 한 사람에 하나 · 기록 도전은 깬 보스만.
+--   구역 순서는 보지 않는다: 끝내기 하나가 서버에 닿지 않았을 때 그 계정의 뒤 구역이 모두 잠기는 일을 피한다
+--   (순서를 건너뛰어도 코인은 구역마다 한 번 · 서버 시간 60초라 얻는 것이 같다).
 -- 해피코인: 구역을 처음 깼을 때와 보스를 이겼을 때 한 개 (서버 시간 60초 미만인 판은 없음, 간격 · 하루 한도는 _grant_sia_coin 안에서).
 -- 저장 값(진행 상태)은 그 사람만 읽고 쓴다. 돈과 순위는 저장 값이 아니라 서버가 적은 ebell_cleared · ebell_best 로만 정한다.
 -- 확인: node --experimental-strip-types scripts/pg-ebell.ts <pglite 폴더>
@@ -122,10 +124,10 @@ end $$;
 revoke all on function public.ebell_drop(int) from public, anon;
 grant execute on function public.ebell_drop(int) to authenticated;
 
--- 싸움 구역에 들어간다. 앞의 싸움 구역을 모두 깬 사람만 (숨은 보스방 x-1 은 4장을 끝낸 사람)
+-- 싸움 구역에 들어간다 (마을은 판이 없다)
 create or replace function public.ebell_start(p_zone text) returns uuid
 language plpgsql security definer set search_path = public as $$
-declare me uuid := auth.uid(); z record; rid uuid; need int;
+declare me uuid := auth.uid(); z record; rid uuid;
 begin
   perform public._require_open('ebell');
   if me is null then raise exception 'need login'; end if;
@@ -134,9 +136,6 @@ begin
   if not found then raise exception 'need login'; end if;
   select * into z from public._ebell_zones() x where x.zone = p_zone;
   if not found or z.kind = 'town' then raise exception 'bad zone'; end if;
-  need := case when p_zone = 'x-1' then 28 else z.ord end;   -- 28 = 5-1 (4장의 끝 4-8 까지)
-  if exists (select 1 from public._ebell_zones() x where x.kind <> 'town' and x.ord < need
-      and not exists (select 1 from public.ebell_cleared c where c.user_id = me and c.zone = x.zone)) then raise exception 'locked zone'; end if;
   -- 끝내지 않은 판은 버리고, 오래된 판은 지운다
   delete from public.ebell_runs where user_id = me and (finished_at is null or finished_at < now() - interval '30 days');
   insert into public.ebell_runs (user_id, zone) values (me, p_zone) returning id into rid;

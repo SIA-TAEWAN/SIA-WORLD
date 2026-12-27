@@ -72,7 +72,7 @@ export class World {
   waves: { at: number; foes: Wave['foes']; s: 0 | 1 | 2 }[]; lock: [number, number] | null = null; extra = false;
   /** 보스와 싸운 시간 (랭킹) */
   bossTime = 0;
-  private bufA = 0; private bufJ = 0; private pend: { at: number; hit: Hit; x: number; z: number; who: Member; swap: boolean }[] = []; private pendSwap: Member | null = null; private seed: number; private n = 0;
+  private bufA = 0; private bufJ = 0; private latch = 0; private pend: { at: number; hit: Hit; x: number; z: number; who: Member; swap: boolean }[] = []; private pendSwap: Member | null = null; private seed: number; private n = 0;
 
   constructor(s: Setup) {
     this.w = s.w; this.lv = s.lv; this.diff = s.diff; this.party = s.party; this.potions = s.potions; this.gauge = s.gauge ?? 0; this.seed = (s.seed ?? 1) >>> 0 || 1;
@@ -108,8 +108,11 @@ export class World {
   step(dt: number, inp: Input): void {
     if (this.over) return;
     if (inp.atkTap) this.bufA = BUFFER; if (inp.jump) this.bufJ = BUFFER;
+    // 맞는 순간의 멈춤 · 컷인 동안 누른 교대 · 스킬 · 물약도 버리지 않는다
+    this.latch |= (inp.swap ? 1 : 0) | (inp.s1 ? 2 : 0) | (inp.s2 ? 4 : 0) | (inp.pot ? 8 : 0);
     if (this.cutT > 0) { this.cutT -= dt; if (this.cutT <= 0 && this.pendSwap) { this.castHits(this.pendSwap, this.pendSwap.k.swap.hits, true); this.pendSwap = null; } return; }
     if (this.hitstop > 0) { this.hitstop -= dt; return; }
+    if (this.latch) { const l = this.latch; this.latch = 0; inp = { ...inp, swap: (l & 1) > 0, s1: (l & 2) > 0, s2: (l & 4) > 0, pot: (l & 8) > 0 }; }
     this.time += dt; if (this.boss && !this.boss.dead) this.bossTime += dt;
     this.stepHero(dt, inp);
     const fdt = this.slowT > 0 ? dt * 0.25 : dt; this.slowT = Math.max(0, this.slowT - dt);

@@ -1,5 +1,5 @@
 /**
- * *_ebell.sql (멈춘 종: 저장 칸 · 판 시작과 끝 · 구역 순서 · 보스 기록 · 랭킹 · 해피코인) 을 실제 Postgres(PGlite)에서 확인한다 (모든 마이그레이션을 올린 뒤).
+ * *_ebell.sql (멈춘 종: 저장 칸 · 판 시작과 끝 · 보스 기록 · 랭킹 · 해피코인) 을 실제 Postgres(PGlite)에서 확인한다 (모든 마이그레이션을 올린 뒤).
  *
  *   node --experimental-strip-types scripts/pg-ebell.ts <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)
@@ -109,7 +109,6 @@ await as(a, 'select public.ebell_drop($1) as r', [1]);
 ok((await as(a, STATE)).slots[1] === null, '저장 지우기');
 
 ok((await err(a, START, ['1-1'])).includes('bad zone') && (await err(a, START, ['zz'])).includes('bad zone') && (await err(a, START, [null])).includes('bad zone'), '마을 · 없는 구역은 판이 없다');
-ok((await err(a, START, ['1-3'])).includes('locked zone') && (await err(a, START, ['x-1'])).includes('locked zone'), '앞 구역을 깨지 않으면 잠겨 있다');
 let id = await run(a, '1-2', 100);
 ok((await err(b, FIN, [id, true, 50, false, 1])).includes('no run'), '남의 판은 못 끝낸다');
 for (const [name, p] of Object.entries({ '8초 안의 승리': [true, 7, false, 1], '없는 난이도': [true, 50, false, 3], '시간 범위': [true, 3601, false, 1], '보스가 아닌 곳의 기록 도전': [true, 50, true, 1], '빈 값': [null, 50, false, 1] }))
@@ -128,9 +127,8 @@ ok(f.first && !f.gotCoin, '서버 시간 60초가 안 된 판은 코인 없음 (
 await later();
 id = await run(a, '1-4', 100);
 f = await as(a, FIN, [id, false, 80, false, 1]);
-ok(!f.first && !f.gotCoin && (await err(a, START, ['1-5'])).includes('locked zone'), '진 판: 깬 것도 코인도 없고 다음 구역은 잠김');
+ok(!f.first && !f.gotCoin && !(await as(a, STATE)).cleared.includes('1-4'), '진 판: 깬 것도 코인도 없다');
 await clear(a, '1-4');
-ok((await err(a, START, ['2-3'])).includes('locked zone'), '보스를 깨야 다음 장');
 id = await run(a, '1-5', 100);
 ok((await err(a, FIN, [id, true, 19, false, 1])).includes('bad result'), '20초 안에 이긴 보스는 거절');
 ok((await err(a, FIN, [id, true, 60, true, 1])).includes('locked zone'), '깨지 않은 보스의 기록 도전은 거절');

@@ -2216,6 +2216,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     }
   }
   /** 해피에이스 3D: 점수 합 · 완료한 임무 수 · 달성 날짜. 상위 100명 + 내 순위 */
+  /** 멈춘 종: 보스 기록 도전 랭킹 */
   async function showEbell() {
     const time = (n) => `${Math.floor(n / 60)}분 ${n % 60}초`;
     $('.note').textContent = `${EBELL_INFO.note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;

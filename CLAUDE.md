@@ -36,7 +36,7 @@ Server column: `*-finish` = the Edge Function re-plays the device's input log, `
 | `hduel` | 5320 | 엘리멘탈 듀얼 | `hduel-finish` | 1:1 deck duel against AI / saved decks |
 | `hsummon` | 5322 | 엘리멘탈 소환사 | `hsummon-action` (state on the server, battles re-played from the input log; spends 해피코인 only) | gacha RPG: 53 characters, 4-member team, turn-based battles, 100 stages × 3 difficulties |
 | `edungeon` | 5323 | 엘리멘탈 던전 | `edungeon-action` (state, floors and drops on the server; real-time combat only range-checked) | 3D hack-and-slash action RPG (Three.js, 1–4 players over WebRTC with a Realtime relay; not `dungeon`) |
-| `ebell` | 5324 | 엘리멘탈 나이츠: 멈춘 종 | SQL (zone order and time only) | single-player 3D action RPG with a story: 8 chapters, 3 eras, 4 endings (Three.js, landscape) |
+| `ebell` | 5324 | 엘리멘탈 나이츠: 멈춘 종 | SQL (time checks only) | single-player 3D action RPG with a story: 8 chapters, 3 eras, 4 endings (Three.js, landscape) |
 | **모험·RPG** (`rpg`) | | | | |
 | `twelve` | 5297 | 시아열두길 | `twelve-action` | action RPG |
 | `tower` | 5298 | 시아의탑 | `tower-finish` (per floor) | pixel action RPG, 100 floors |
@@ -159,7 +159,7 @@ Pick one; details, models and the full registration checklist are in `docs/new-g
 1. **Re-play at the end** (default for single-player runs). SQL `<game>_start` stores the seed; the device plays and sends the input log; Edge Function `<game>-finish` re-plays it and calls `<game>_finish_verified` (`security definer`, `service_role` only), which just records. Model: `block-finish` + `122_block.sql`.
 2. **State computed on the server** (care / build games). Edge Function `<game>-action` loads the state JSON, applies the action with the server's clock and saves through one SQL function with an optimistic `version`. Model: 시아집사 (`nyang-action` + `137_nyang_action.sql`).
 
-Exception: 시아피구 (`games/dodge`, real-time float sim) and 해피에이스 3D (`games/ace3d`) can't be re-played bit-identically, so they have no Edge Function — SQL range-checks the result; 엘리멘탈 던전 (`games/edungeon`) keeps its state in `edungeon-action` but only range-checks its combat; 멈춘 종 (`games/ebell`) checks zone order and time in SQL (owner's casual anti-cheat rule; `games/dodge/CLAUDE.md`).
+Exception: 시아피구 (`games/dodge`, real-time float sim) and 해피에이스 3D (`games/ace3d`) can't be re-played bit-identically, so they have no Edge Function — SQL range-checks the result; 엘리멘탈 던전 (`games/edungeon`) keeps its state in `edungeon-action` but only range-checks its combat; 멈춘 종 (`games/ebell`) checks only time in SQL (owner's casual anti-cheat rule; `games/dodge/CLAUDE.md`).
 
 Packages import from each other at build time (not copied): block · swipe · box use pang's spirit art, traffic uses 열두길 hero sheets, hduel uses idle's art and rig. All of them (importer → `../../<pkg>/`): block · box · swipe → pang; bubble · dodge · war → twelve; siege · village → defense; hduel → idle; hsummon → hduel · idle; edungeon → hsummon · idle; ebell → edungeon · idle · hsummon; hive → card · defense · twelve · village; openvillage → card · defense · village; yokai → ace · bubble · dungeon; walk → ace · bubble · defense · running · twelve; dungeon → bubble · card · defense · finger · twelve · village · war; traffic → ace · charge · defense · nyang · tower · twelve · village. `scripts/changed-packages.mjs` follows these imports when choosing what to test.
 

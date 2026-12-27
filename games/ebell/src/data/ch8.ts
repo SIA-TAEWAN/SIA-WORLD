@@ -21,7 +21,7 @@ export const ch8: Chapter = {
         { id: 'cat', t: 'npc', x: 35, z: -2, look: 'cat', name: '광장 고양이', talk: [{ if: ['a:kai'], scene: 'cat_kai' }, { scene: 'cat_else' }] },
         { id: 'newdad', t: 'npc', x: 40, z: 3, look: 'smith', name: '새집 아저씨', if: ['f:era_prison'], talk: [{ if: ['a:belion'], scene: 'newdad_belion' }, { scene: 'newdad_else' }] },
         { id: 'newkid', t: 'npc', x: 42, z: 2, look: 'clerk', name: '새집 꼬마', if: ['f:era_prison'], talk: [{ if: ['a:kai'], scene: 'newkid_kai' }, { scene: 'newkid_else' }] },
-        { id: 'bellman', t: 'npc', x: 49, z: -2.5, look: 'clerk', name: '종지기 할아버지', talk: [{ if: ['a:serael'], scene: 'bellman_serael' }, { scene: 'bellman_else' }] },
+        { id: 'bellman', t: 'npc', x: 49, z: -2.5, look: 'clerk', name: '종지기 토벤', talk: [{ if: ['a:serael'], scene: 'bellman_serael' }, { scene: 'bellman_else' }] },
         { id: 'chest', t: 'search', x: 7, z: 4.2, look: 'chest0', name: '대련장 궤짝', give: ['give:ore:3'], say: [['kai', 'smile', '교관님이 숨겨 둔 좋은 쇠다.\n어디 있는지 다 알지.']], owner: { npc: 'coach', say: [['대련 교관', 'angry', '그걸 어떻게 알았냐.\n…됐다. 쓸 데가 있어 보이니.']] } },
         { id: 'locker', t: 'search', x: 12, z: -4.2, look: 'crate', name: '리나의 사물함', give: ['note:n8_rina'], say: [['rina', 'shock', '그건 읽지 마.'], ['kai', 'calm', '벌써 읽었어.'], ['rina', 'sad', '…그럼 잊어 줘. 취소한 거야.']] },
         { id: 'pot', t: 'search', x: 17, z: -4.2, look: 'pot', name: '꽃 항아리', give: ['give:gold:120'], say: [['rina', 'calm', '꽃 밑에 동전이 있어.\n내가 아침에 준 거네.']], owner: { npc: 'flower', say: [['꽃 파는 아이', 'smile', '그거 거스름돈이에요!\n언니 주려고 넣어 둔 거.']] } },
