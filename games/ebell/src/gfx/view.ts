@@ -183,7 +183,7 @@ export class View {
     for (const s of things) {
       const was = old.get(key(s)); if (s.mark) this.marks.set(s.id, s.mark); if (was) { old.delete(key(s)); was.s = s; this.standees.push(was); continue; }
       let o: T.Object3D, body: Body | null = null, pose: Pose | null = null;
-      if (s.look.startsWith('knight:')) { const [, el, sex] = s.look.split(':'); body = new Body(el as Elem, sex as 'm' | 'f', 0, null); o = body.root; pose = blank(s.x, s.z, 0.35); }
+      if (s.look.startsWith('knight:')) { const [, el, sex, own] = s.look.split(':'); body = new Body(el as Elem, sex as 'm' | 'f', 0, null, 1, own && hasKnight(own) ? own : ''); o = body.root; pose = blank(s.x, s.z, 0.35); }
       else if (s.look.startsWith('folk:')) { const [, kind, was] = s.look.split(':'), temp = (): T.Object3D => prop(was, () => { const m = new T.Mesh(new T.BoxGeometry(0.7, 1, 0.7), toon({ color: '#b8a888' })); m.position.y = 0.5; return m; }); o = hasStill('folk', kind) ? still('folk', kind, temp) : temp(); o.position.set(s.x, 0, s.z); }
       else { o = prop(s.look, () => { const m = new T.Mesh(new T.BoxGeometry(0.7, 1, 0.7), toon({ color: '#b8a888' })); m.position.y = 0.5; return m; }); o.position.set(s.x, 0, s.z); }
       this.scene.add(o); this.standees.push({ s, o, body, pose });
@@ -211,7 +211,7 @@ export class View {
 
   private body(id: KnightId, tier: number): Body {
     const key = id + tier; let b = this.bodies.get(key);
-    if (!b) { const k = KNIGHT[id]; b = new Body(k.elem, k.sex, tier, null); this.bodies.set(key, b); this.scene.add(b.root); }
+    if (!b) { const k = KNIGHT[id]; b = new Body(k.elem, k.sex, tier, null, 1, hasKnight(id) ? id : ''); this.bodies.set(key, b); this.scene.add(b.root); }
     return b;
   }
   private herd(look: string): Herd | null {

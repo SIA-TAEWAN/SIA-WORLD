@@ -118,7 +118,8 @@ export function startApp(ctx: Ctx): void {
   // ── 구역 ──
   const markOf = (p: Placed): string => { const t = p.thing; if (p.side) return '★'; if (t.t === 'save') return '✚'; if (t.t === 'fight') return p.used ? '' : '⚔'; if (t.t === 'npc') return t.still ? '…' : p.used ? '' : '!'; return p.used ? '' : t.t === 'gate' ? '◆' : '?'; };
   /** 사람은 이름으로 고른 제 모델(folk:<갈래>:<전에 쓰던 모습>)로 선다. 기사는 기사 모델 그대로 */
-  const lookOf = (t: Thing): string => (t.t === 'npc' && t.name && t.look && !t.look.startsWith('knight:') ? `folk:${folkOf(t.name)}:${t.look}` : t.look ?? (t.t === 'save' ? 'fire' : t.t === 'fight' ? 'bones' : 'crate'));
+  /** 기사 모습인데 이름이 우리 기사면 그 기사의 제 몸이 있을 때 그것으로 선다 (knight:<원소>:<남녀>:<기사 id>) */
+  const lookOf = (t: Thing): string => { const me = t.look?.startsWith('knight:') ? KNIGHTS.find((id) => KNIGHT[id].name === t.name) : undefined; return me ? `${t.look}:${me}` : t.t === 'npc' && t.name && t.look && !t.look.startsWith('knight:') ? `folk:${folkOf(t.name)}:${t.look}` : t.look ?? (t.t === 'save' ? 'fire' : t.t === 'fight' ? 'bones' : 'crate'); };
   function place(): void {
     if (!S || !Z) return; placed = thingsOf(S, Z, W?.me.id ?? S.party[0]);
     // 멈춘 구역에 서는 것은 모두 멈춰 있다 (서브 이야기로 서는 사람, 뒤질 곳도). 쉼터의 불만 살아 있다

@@ -12,6 +12,7 @@
 | 로비 카드 | `shared/images/card-ebell.png` · `.webp` | 1 | 첫 화면 그림에 제목을 얹었다 |
 | 보스 모델 | `src/art/boss/*.glb` · `.webp` | 7 | golem · hydra · griffon · giant · judge · mu · echo. 뼈는 게임이 심는다 (`src/gfx/boss.ts` 의 `RIGS`) |
 | 잿빛 기사 | `src/art/knight/ashen.glb` · `.webp` | 1 | 뼈대 붙은 몸. 동작 · 무기 · 망토는 던전 기사의 것 (`boss.ts` 의 `loadKnight`) |
+| 리나 | `src/art/knight/rina.glb` · `.webp`, `src/art/pic/rina.webp` | 1 | 긴 머리의 제 몸 (던전의 물 여기사는 짧은 머리라 대화 그림과 달랐다). `src/art/knight/<기사 id>.glb` 가 있으면 그 기사는 조작할 때도, 이름이 같은 사람으로 설 때도 이 몸으로 선다. 얼굴 그림(`pic/<기사 id>.webp`, 256px 투명)은 모델을 찍은 것 |
 | 새 적 모델 | `src/art/foe/*.glb` · `.webp` | 8 | 번개 넷(vwolf · sentinel · vlizard · spark) · 무의 조각 넷(nrush · nshield · nshoot · nfly). `src/data/foes.ts` 의 `own`, `src/gfx/own.ts` 의 `FOES` |
 | 마을 사람 모델 | `src/art/folk/*.glb` · `.webp` | 11 | woman · granny · elder · child · smith · guard · merchant · bard · pilot · aerin · cat. 이름으로 고른다 (`art.ts` 의 `folkOf`, `own.ts` 의 `FOLK`) |
 | 건물 · 소품 모델 | `src/art/build/*.glb` · `.webp` | 24 | 뒷벽 너머와 벽 앞에 줄지어 선다 (`src/gfx/stage.ts` 의 `ROWS`, `own.ts` 의 `BUILD`) |
@@ -39,7 +40,7 @@
 
 ## 든 크레딧
 
-1차 (인물 그림 · 보스 여섯 · 잿빛 기사 · 장면과 엔딩 · 첫 화면) 약 1,535. 2차 (그림 58장 194 · 적과 사람 모델 20개 1,600 · 건물 모델 24개 1,920 · 동작 8개 256) 3,970. 3차 (조연 그림 43장 559 · 서브 이야기 장면 13장 170 · 장신구 · 버튼 · 바닥과 벽 그림 46장 138 · 마을 사람 뼈대 10 과 동작 11 552) 1,419. 4차 (말하는 동작 10개 320 · 걷는 동작 10개 320 · 고양이 뼈대 20) 660. 모두 약 7,584.
+1차 (인물 그림 · 보스 여섯 · 잿빛 기사 · 장면과 엔딩 · 첫 화면) 약 1,535. 2차 (그림 58장 194 · 적과 사람 모델 20개 1,600 · 건물 모델 24개 1,920 · 동작 8개 256) 3,970. 3차 (조연 그림 43장 559 · 서브 이야기 장면 13장 170 · 장신구 · 버튼 · 바닥과 벽 그림 46장 138 · 마을 사람 뼈대 10 과 동작 11 552) 1,419. 4차 (말하는 동작 10개 320 · 걷는 동작 10개 320 · 고양이 뼈대 20) 660. 5차 (리나의 몸: 정면 그림 4 · 모델 20 · 뼈대 20) 44. 모두 약 7,628.
 
 ## 자산 id — 1차
 
@@ -96,3 +97,10 @@ house1 asset_YtUkLz4wDc4fLKAD5wEwMTxm · house2 asset_m5Q4WDNzJf3qwsbkVGa7PxeR �
 - 거니는 것은 제자리 둘레 좌우뿐이고 길을 따라 다니지는 않는다 (말을 거는 자리는 데이터의 제자리 그대로라, 멀리 가면 어긋난다). 고양이의 서 있기는 Meshy 동작이 아니라 스크립트가 만든 것이다
 - 조연 가운데 제 그림이 없는 사람은 갈래별 그림을 같이 쓴다 (경비병 · 상인 · 아이들)
 - 새 동작은 불 기사의 뼈대로 만들었다. 여섯 기사가 같이 쓰지만, 기사마다 다른 동작은 없다
+
+## 자산 id — 5차 (리나의 몸, 44)
+
+- 정면 전신 그림 (GPT Image 2.5 Sunburst medium 1024px, 4. 본보기: 던전 물 기사 정면 asset_SijA429H1NYvhkVckEkHtTQp + rina-smile): asset_PgA5ZZBKvMvVy6wHgx4an3n5
+- 모델 (Sperid Labs Idol Max Turbo, 20 — Meshy T3 의 80 보다 싸고 머리카락이 잘 나왔다. 삼각형 29,996): asset_obVpXPQfi8X6DLnyS579jQeT
+- 뼈대 (Meshy Rigging biped · meshyrig · 1.7m, 20): asset_AFuHsuW7eg4dYJkd1WYtSxJn
+- 만드는 차례: 뼈대 붙은 GLB 의 삼각형을 9,000 으로 줄이고 (점을 옮기지 않는 meshoptimizer simplify — 뼈 무게가 그대로 남는다) → 던전 작업 폴더에서 `node scripts/knight-glb.mjs body <줄인 것.glb> src/art/knight/rina.glb`. 얼굴 그림은 뼈대 붙이기 전 모델을 비스듬히 찍어 256px 로.
