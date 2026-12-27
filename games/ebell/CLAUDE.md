@@ -8,7 +8,8 @@
 - `src/data/` — 내용 전부 (코드가 아니라 자료). `types.ts` 가 모양, `ch1.ts` … `ch8.ts` 가 장마다 구역 · 장면 · 쪽지, `side.ts` 서브 이야기 12개와 숨은 보스방, `endings.ts` 엔딩 넷, `knights.ts` 기사 여섯, `foes.ts` 적 28종 · 보스 9, `items.ts` 장신구, `index.ts` 가 모아서 내보낸다.
 - `src/sim/` — 싸움 규칙 (화면 없이 돈다). `rules.ts` 숫자, `world.ts` 가 한 구역의 싸움 (`World.step(dt, input)` 이 이벤트 `ev` 를 남긴다).
 - `src/game/state.ts` — 이야기 규칙: 저장 값(`Save`, `fixSave` 가 읽을 때 검증), 장면 재생(`Play`), 조건 · 보상(`ok` · `apply`), 서브 이야기, 구역 이동, 편성 · 강화, 엔딩 갈래.
-- `src/gfx/` — `stage.ts` 구역 모습 (시대 셋 × 주제 12), `view.ts` 화면 (직교 카메라, 기사 · 적 · 예고 범위 · 피해 숫자).
+- `src/gfx/` — `stage.ts` 구역 모습 (시대 셋 × 주제 12, 뒷벽 너머의 건물 줄과 먼 풍경), `view.ts` 화면 (직교 카메라, 기사 · 적 · 예고 범위 · 피해 숫자), `boss.ts` 이 게임만의 보스와 잿빛 기사, `own.ts` 이 게임만의 적 · 마을 사람 · 건물 모델, `moves.ts` 기사의 새 동작 여덟 (던전 기사 동작 위에 덮어쓴다).
+- `src/art/` — 이 게임만의 그림과 모델. 무엇이 어디에 쓰이는지와 만드는 법은 `ASSETS.md`.
 - `src/ui/` — `app.ts` 본체 (시작 화면 · 구역 · 대화 · 메뉴 · 엔딩을 잇는다), `input.ts` 키보드 · 터치 · 게임패드, `art.ts` 아이콘 · 초상.
 - `src/net/` — `api.ts` (서버 판과 `?local=1` 의 localStorage 판), `world.ts` (공용 모듈: 로그인 · 소리 · 랭킹 · 가로 화면).
 - 모델 · 효과 · 효과음은 엘리멘탈 던전에서 빌드 때 가져온다 (`../../edungeon/src/gfx/*`, `../../edungeon/src/sfx`). 던전 패키지를 따로 설치하지 않으므로 `three` 는 `vite.config.ts` 의 alias 와 `tsconfig.json` 의 `paths` 로 이 패키지의 것을 쓴다.

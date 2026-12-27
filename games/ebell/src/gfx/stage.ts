@@ -8,6 +8,7 @@ import { toon } from '../../../edungeon/src/gfx/kit';
 import { many } from '../../../edungeon/src/gfx/prop3d';
 import { wallTex } from '../../../edungeon/src/gfx/stone';
 import { DEPTH, type Era, type Theme, type Zone } from '../data/types.ts';
+import { hasStill, still } from './own';
 
 export const ERA: Record<Era, { name: string; sun: string; sky: string; ground: string; bg: string; k: number; fog: string }> = {
   now: { name: '현재', sun: '#ffe6b0', sky: '#fff1cf', ground: '#6a5a3c', bg: '#2b2314', k: 1, fog: '#ffd98a' },
@@ -29,6 +30,29 @@ const LOOKS: Record<Theme, Look> = {
   temple: { floor: ['#c8c0a4', '#bcb498', '#d4ccb0'], seam: '#7e7658', wall: '#b0a88c', wallSeam: '#665e44', wallH: 3, props: ['crystal', 'pot', 'rock'], back: ['torch', 'altar', 'books'], pillars: true, open: true },
   bell: { floor: ['#4a4658', '#403c4e', '#565264'], seam: '#1a1826', wall: '#3a3648', wallSeam: '#14121e', wallH: 2.2, props: ['crystal', 'rock', 'bones'], back: ['crystal', 'crystal', 'torch'], pillars: true },
 };
+/** 먼 풍경 그림 (src/art/back/<배경>-<시대>.webp 또는 <배경>.webp): 뒷벽 너머로 보이는 띠. v 는 뒷벽 꼭대기에 닿는 그림의 높이(아래 0 · 위 1), w 는 그림 한 장의 너비 */
+const BACK = Object.fromEntries(Object.entries(import.meta.glob<string>('../art/back/*.webp', { eager: true, query: '?url', import: 'default' })).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -5), v]));
+const BACK_AT: Record<string, { v?: number; w?: number }> = {};
+const backs = new Map<string, T.Texture>();
+/**
+ * 뒷줄의 건물 · 큰 소품 (src/art/build, own.ts BUILD): 배경-시대 또는 배경마다 [이름, 뒷벽 앞면에서 뒤로 물린 거리] 를 gap 간격으로 돌아가며 세운다.
+ * 화면이 위에서 비스듬히 내려다보므로 뒷벽 바로 뒤의 낮은 건물만 지붕까지 보인다. 뒤로 물린 거리가 음수면 벽 앞에 선다 (벽이 높은 곳)
+ */
+const ROWS: Record<string, { gap: number; row: [n: string, back: number][] }> = {
+  'lumen-now': { gap: 5.6, row: [['house1', 2], ['house2', 2], ['fountain', 1.7], ['house1', 2], ['belltower', 1.5], ['house2', 2]] },
+  'lumen-past': { gap: 5.8, row: [['oldhouse', 2], ['windmill', 1.9], ['oldhouse', 2], ['oldtower', 1.8]] },
+  ruin: { gap: 5.8, row: [['ruin1', 2], ['deadtree', 1.8], ['ruin2', 2], ['ruintower', 1.9]] },
+  wall: { gap: 9, row: [['watch', -0.9], ['barricade', -0.7]] },
+  tower: { gap: 11, row: [['statue', -0.45]] },
+  sewer: { gap: 10, row: [['pipe', -0.35]] },
+  airship: { gap: 9, row: [['mast', 1.6], ['engine', 1.4]] },
+  skyfort: { gap: 10, row: [['turret', 1.9]] },
+  volcano: { gap: 7, row: [['spire', 1.6], ['basalt', 1.5]] },
+  crater: { gap: 7, row: [['basalt', 1.5], ['spire', 1.6]] },
+  prison: { gap: 9, row: [['cage', -0.2]] },
+  temple: { gap: 9, row: [['clock', -0.5], ['hourglass', -0.6]] },
+  bell: { gap: 8, row: [['timecrystal', -0.6]] },
+};
 const rng = (seed: number): (() => number) => { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
 const hash = (s: string): number => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 
@@ -43,6 +67,7 @@ function groundTex(L: Look, seed: number): T.CanvasTexture {
 
 export class Stage {
   readonly group = new T.Group(); private tex: T.Texture[] = []; private mats: T.Material[] = []; private geos: T.BufferGeometry[] = []; private flow: T.Texture | null = null;
+  private far: T.Mesh | null = null; private farW = 16;
   constructor(z: Zone) {
     const L = LOOKS[z.theme], E = ERA[z.era], seed = hash(z.theme === 'lumen' || z.theme === 'ruin' ? 'lumen' : z.theme + z.id), r = rng(seed), W = z.w, tint = new T.Color(E.sky).lerp(new T.Color('#ffffff'), 0.35);
     const keep = <M extends T.Material>(m: M): M => { this.mats.push(m); return m; }, geo = <G extends T.BufferGeometry>(g: G): G => { this.geos.push(g); return g; };
@@ -55,13 +80,23 @@ export class Stage {
     // 뒷벽
     const wt = wallTex(L.wall, L.wallSeam, seed); this.tex.push(wt); wt.wrapS = wt.wrapT = T.RepeatWrapping; wt.repeat.set((W + 24) / 4, L.wallH / 2);
     const wall = new T.Mesh(geo(new T.BoxGeometry(W + 24, L.wallH, 0.8)), keep(toon({ map: wt, color: tint.clone().multiplyScalar(E.k * 0.92) }))); wall.position.set(W / 2, L.wallH / 2, -DEPTH - 1.1); wall.castShadow = wall.receiveShadow = true; this.group.add(wall);
-    if (!L.open) { const dark = new T.Mesh(geo(new T.PlaneGeometry(W + 24, 14)), keep(new T.MeshBasicMaterial({ color: new T.Color(E.bg).multiplyScalar(0.7) }))); dark.position.set(W / 2, L.wallH + 7, -DEPTH - 1.2); this.group.add(dark); }
+    // 먼 풍경: 화면을 보는 넓은 판을 모든 것의 뒤에 둔다 (카메라를 따라가고, 그림은 천천히 흐른다)
+    const bk = BACK[`${z.theme}-${z.era}`] ? `${z.theme}-${z.era}` : z.theme, src = BACK[bk];
+    if (src) {
+      const at = BACK_AT[bk] ?? {}, w = (this.farW = at.w ?? 16), h = w / 1.5, wide = 96, base = (L.wallH + DEPTH + 0.7) * Math.SQRT1_2, mid = base + (0.5 - (at.v ?? 0.36)) * h, push = 25 * Math.SQRT1_2;
+      let t = backs.get(bk); if (!t) { t = new T.TextureLoader().load(src); t.colorSpace = T.SRGBColorSpace; t.wrapS = T.MirroredRepeatWrapping; backs.set(bk, t); } t.repeat.set(wide / w, 1);
+      const far = (this.far = new T.Mesh(geo(new T.PlaneGeometry(wide, h)), keep(new T.MeshBasicMaterial({ map: t, fog: false, depthWrite: false, color: new T.Color('#ffffff').multiplyScalar(Math.min(1, E.k + 0.1)) })))); far.rotation.x = -Math.PI / 4; far.position.set(W / 2, -push, -mid / Math.SQRT1_2 - push); far.renderOrder = -5; this.group.add(far);
+    }
+    if (!L.open && !src) { const dark = new T.Mesh(geo(new T.PlaneGeometry(W + 24, 14)), keep(new T.MeshBasicMaterial({ color: new T.Color(E.bg).multiplyScalar(0.7) }))); dark.position.set(W / 2, L.wallH + 7, -DEPTH - 1.2); this.group.add(dark); }
     // 기둥 · 난간
     const stone = keep(toon({ color: new T.Color(L.wall).multiply(tint).multiplyScalar(E.k * 1.05) }));
     if (L.pillars) { const pg = geo(new T.CylinderGeometry(0.45, 0.55, L.wallH + 1.4, 10)), n = Math.floor(W / 9), im = new T.InstancedMesh(pg, stone, n + 1), M = new T.Matrix4(); for (let i = 0; i <= n; i++) im.setMatrixAt(i, M.makeTranslation(4 + i * 9, (L.wallH + 1.4) / 2, -DEPTH - 0.55)); im.castShadow = true; this.group.add(im); }
     if (L.rail) { const rail = new T.Mesh(geo(new T.BoxGeometry(W + 24, 0.18, 0.18)), stone); rail.position.set(W / 2, 1.25, -DEPTH - 0.6); this.group.add(rail); const front = new T.Mesh(geo(new T.BoxGeometry(W + 24, 0.5, 0.3)), stone); front.position.set(W / 2, 0.05, DEPTH + 1.2); this.group.add(front); }
+    // 건물 · 큰 소품의 모델이 있으면 그것을 세운다 (없는 것은 건너뛴다). 같은 배경은 구역이 달라도 같은 차례로 선다
+    const rw = ROWS[`${z.theme}-${z.era}`] ?? ROWS[z.theme], row = rw?.row.filter(([n]) => hasStill('build', n)) ?? [];
+    if (row.length) { const br = rng(hash('row-' + z.theme + z.era)), tc = { c: '#' + tint.getHexString(), k: E.k }; let i = Math.floor(br() * row.length); for (let x = 3.5 + br() * 2; x < W - 2; x += rw.gap * (0.85 + br() * 0.3), i++) { const [n, back] = row[i % row.length], o = still('build', n, () => new T.Group(), tc); o.position.set(x, 0, -DEPTH - 0.7 - back); this.group.add(o); } }
     // 집: 루멘은 시대마다 같은 자리에 선다. 폐허에서는 지붕이 없고 기울었다
-    if (L.houses) {
+    if (L.houses && !row.length) {
       const ruin = z.theme === 'ruin', wallM = keep(toon({ color: new T.Color(ruin ? '#7a6e6a' : z.era === 'past' ? '#e8dcc4' : '#f0dfbd').multiply(tint).multiplyScalar(E.k) })), roofM = keep(toon({ color: new T.Color(z.era === 'past' ? '#4f7fb8' : '#c8643c').multiplyScalar(E.k) })), doorM = keep(toon({ color: '#5a3c22' }));
       const bg = geo(new T.BoxGeometry(1, 1, 1)), rg = geo(new T.ConeGeometry(0.78, 1, 4)), hr = rng(hash('lumen-houses'));
       for (let x = 5; x < W - 3; x += 8.5 + hr() * 3) {
@@ -77,6 +112,6 @@ export class Stage {
     const tmp = new T.BoxGeometry(0.5, 0.7, 0.5); this.geos.push(tmp);
     for (const [n, ms] of Object.entries(at)) this.group.add(many(n, () => { const im = new T.InstancedMesh(tmp, stone, ms.length); ms.forEach((m, i) => im.setMatrixAt(i, m)); return im; }, ms, { c: '#' + tint.getHexString(), k: E.k }));
   }
-  update(t: number): void { if (this.flow) this.flow.offset.x = t * 0.03; }
+  update(t: number, cx = 0): void { if (this.flow) this.flow.offset.x = t * 0.03; if (this.far) { this.far.position.x = cx; (this.far.material as T.MeshBasicMaterial).map!.offset.x = (cx * 0.3) / this.farW; } }
   dispose(): void { this.group.traverse((o) => { o.userData.off = true; }); for (const t of this.tex) t.dispose(); for (const m of this.mats) m.dispose(); for (const g of this.geos) g.dispose(); }
 }
