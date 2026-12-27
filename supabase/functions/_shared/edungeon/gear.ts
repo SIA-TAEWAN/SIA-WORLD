@@ -5,32 +5,32 @@
 import { ELEMS, type Elem, type OptId, type SlotId } from './data.ts';
 
 /** pic: 그림 이름 (ui/gearart.ts) · o: 타고난 옵션 */
-export interface Kind { n: string; pic: string; o: [OptId, number]; /** 무기만: 쓰는 직업 · 치는 방식 */ who?: Elem; arm?: Arm; /** 방어구 다섯 칸만: 갈래 */ fam?: Family }
+export interface Kind { n: string; pic: string; o: [OptId, number]; /** 필요한 [힘, 체력, 민첩, 지혜]: 그 장비 레벨까지 받는 능력치 점수의 몇 %. 장신구는 없다 */ q?: number[]; /** 무기만: 쓰는 직업 · 치는 방식 */ who?: Elem; arm?: Arm; /** 방어구 다섯 칸만: 갈래 */ fam?: Family }
 /** 무기의 치는 방식: 피해 m · 빠르기 spd · 닿는 거리 r 배율, 부채꼴 반각 arc(도), 밀어내기 push 배율.
  *  멀리 쏘는 무기: 한 번에 쏘는 수 n(세 번째 공격 n3) · 꿰뚫는 수 pierce · 터지는 넓이 boom · 쫓아가기 home */
 export interface Arm { d: string; m: number; spd: number; r: number; arc: number; push?: number; n?: number; n3?: number; pierce?: number; boom?: number; home?: boolean }
 export const KINDS: Record<SlotId, Kind[]> = {
   // 직업마다 둘 (ELEMS 차례 × 2)
   weapon: [
-    { n: '장검', pic: 'sword', o: ['atk', 6], who: 'fire', arm: { d: '고르게 벤다', m: 1, spd: 1, r: 1, arc: 70 } },
-    { n: '대검', pic: 'great', o: ['cdmg', 18], who: 'fire', arm: { d: '느리지만 넓고 세게 벤다', m: 1.42, spd: 0.74, r: 1.2, arc: 85 } },
-    { n: '창', pic: 'spear', o: ['skill', 12], who: 'water', arm: { d: '멀리 있는 적까지 찌른다', m: 1.05, spd: 1, r: 1.18, arc: 45 } },
-    { n: '언월도', pic: 'glaive', o: ['area', 8], who: 'water', arm: { d: '넓게 휩쓴다', m: 1.02, spd: 0.94, r: 1, arc: 105 } },
-    { n: '쌍검', pic: 'twin', o: ['atk', 6], who: 'wind', arm: { d: '고르게 벤다', m: 1, spd: 1, r: 1, arc: 70 } },
-    { n: '쌍단검', pic: 'dagger', o: ['crit', 6], who: 'wind', arm: { d: '짧지만 아주 빠르다', m: 0.79, spd: 1.32, r: 0.92, arc: 70 } },
-    { n: '망치', pic: 'hammer', o: ['area', 8], who: 'earth', arm: { d: '맞은 적을 멀리 밀어낸다', m: 1.05, spd: 0.96, r: 1, arc: 75, push: 1.6 } },
-    { n: '도끼', pic: 'axe', o: ['cdmg', 18], who: 'earth', arm: { d: '가볍고 빠르게 찍는다', m: 0.88, spd: 1.18, r: 0.96, arc: 65 } },
-    { n: '활', pic: 'bow', o: ['aspd', 7], who: 'lightning', arm: { d: '빠르게 쏘고, 세 번째는 세 발을 쏜다', m: 1.3, spd: 1.05, r: 1, arc: 0, n: 1, n3: 3, pierce: 2 } },
-    { n: '석궁', pic: 'xbow', o: ['cdmg', 18], who: 'lightning', arm: { d: '느리지만 적을 꿰뚫는다', m: 2.3, spd: 0.7, r: 1.1, arc: 0, n: 1, n3: 1, pierce: 4 } },
-    { n: '지팡이', pic: 'staff', o: ['skill', 12], who: 'dark', arm: { d: '크게 터지는 구슬을 던진다', m: 1.15, spd: 1.05, r: 1, arc: 0, n: 1, n3: 1, pierce: 1, boom: 2 } },
-    { n: '마도서', pic: 'tome', o: ['mana', 15], who: 'dark', arm: { d: '적을 쫓아가는 구슬 셋을 던진다', m: 1.12, spd: 1.08, r: 0.95, arc: 0, n: 3, n3: 5, pierce: 1, home: true } },
+    { n: '장검', pic: 'sword', q: [28, 0, 14, 0], o: ['atk', 6], who: 'fire', arm: { d: '고르게 벤다', m: 1, spd: 1, r: 1, arc: 70 } },
+    { n: '대검', pic: 'great', q: [36, 0, 8, 0], o: ['cdmg', 18], who: 'fire', arm: { d: '느리지만 넓고 세게 벤다', m: 1.42, spd: 0.74, r: 1.2, arc: 85 } },
+    { n: '창', pic: 'spear', q: [14, 0, 0, 24], o: ['skill', 12], who: 'water', arm: { d: '멀리 있는 적까지 찌른다', m: 1.05, spd: 1, r: 1.18, arc: 45 } },
+    { n: '언월도', pic: 'glaive', q: [24, 0, 0, 14], o: ['area', 8], who: 'water', arm: { d: '넓게 휩쓴다', m: 1.02, spd: 0.94, r: 1, arc: 105 } },
+    { n: '쌍검', pic: 'twin', q: [18, 0, 24, 0], o: ['atk', 6], who: 'wind', arm: { d: '고르게 벤다', m: 1, spd: 1, r: 1, arc: 70 } },
+    { n: '쌍단검', pic: 'dagger', q: [10, 0, 32, 0], o: ['crit', 6], who: 'wind', arm: { d: '짧지만 아주 빠르다', m: 0.79, spd: 1.32, r: 0.92, arc: 70 } },
+    { n: '망치', pic: 'hammer', q: [32, 10, 0, 0], o: ['area', 8], who: 'earth', arm: { d: '맞은 적을 멀리 밀어낸다', m: 1.05, spd: 0.96, r: 1, arc: 75, push: 1.6 } },
+    { n: '도끼', pic: 'axe', q: [24, 0, 14, 0], o: ['cdmg', 18], who: 'earth', arm: { d: '가볍고 빠르게 찍는다', m: 0.88, spd: 1.18, r: 0.96, arc: 65 } },
+    { n: '활', pic: 'bow', q: [14, 0, 28, 0], o: ['aspd', 7], who: 'lightning', arm: { d: '빠르게 쏘고, 세 번째는 세 발을 쏜다', m: 1.3, spd: 1.05, r: 1, arc: 0, n: 1, n3: 3, pierce: 2 } },
+    { n: '석궁', pic: 'xbow', q: [24, 0, 20, 0], o: ['cdmg', 18], who: 'lightning', arm: { d: '느리지만 적을 꿰뚫는다', m: 2.3, spd: 0.7, r: 1.1, arc: 0, n: 1, n3: 1, pierce: 4 } },
+    { n: '지팡이', pic: 'staff', q: [10, 0, 0, 30], o: ['skill', 12], who: 'dark', arm: { d: '크게 터지는 구슬을 던진다', m: 1.15, spd: 1.05, r: 1, arc: 0, n: 1, n3: 1, pierce: 1, boom: 2 } },
+    { n: '마도서', pic: 'tome', q: [8, 0, 0, 32], o: ['mana', 15], who: 'dark', arm: { d: '적을 쫓아가는 구슬 셋을 던진다', m: 1.12, spd: 1.08, r: 0.95, arc: 0, n: 3, n3: 5, pierce: 1, home: true } },
   ],
-  off: [{ n: '방패', pic: 'shield', o: ['dr', 3] }, { n: '기록서', pic: 'book', o: ['skill', 9] }, { n: '수정구', pic: 'orb', o: ['mana', 15] }, { n: '송곳칼', pic: 'spike', o: ['crit', 4] }],
-  helm: [{ n: '투구', pic: 'helm', o: ['hp', 6], fam: 'heavy' }, { n: '두건', pic: 'hood', o: ['crit', 4], fam: 'light' }, { n: '왕관', pic: 'crown', o: ['cdr', 4], fam: 'cloth' }],
-  armor: [{ n: '판금 갑옷', pic: 'plate', o: ['dr', 3], fam: 'heavy' }, { n: '사슬 갑옷', pic: 'mail', o: ['hp', 7], fam: 'heavy' }, { n: '로브', pic: 'robe', o: ['skill', 8], fam: 'cloth' }, { n: '가죽 갑옷', pic: 'leather', o: ['speed', 3], fam: 'light' }],
-  gloves: [{ n: '건틀릿', pic: 'gauntlet', o: ['atk', 5], fam: 'heavy' }, { n: '가죽 장갑', pic: 'glove', o: ['aspd', 5], fam: 'light' }, { n: '마법 장갑', pic: 'mitt', o: ['status', 15], fam: 'cloth' }],
-  belt: [{ n: '벨트', pic: 'belt', o: ['hp', 5], fam: 'light' }, { n: '사슬 띠', pic: 'chain', o: ['dr', 2], fam: 'heavy' }, { n: '비단 띠', pic: 'sash', o: ['mana', 12], fam: 'cloth' }],
-  boots: [{ n: '장화', pic: 'boots', o: ['speed', 4], fam: 'light' }, { n: '철 신발', pic: 'greaves', o: ['dr', 2], fam: 'heavy' }, { n: '깃털 신', pic: 'feather', o: ['cdr', 3], fam: 'cloth' }],
+  off: [{ n: '방패', pic: 'shield', q: [20, 10, 0, 0], o: ['dr', 3] }, { n: '기록서', pic: 'book', q: [0, 0, 0, 18], o: ['skill', 9] }, { n: '수정구', pic: 'orb', q: [0, 0, 0, 20], o: ['mana', 15] }, { n: '송곳칼', pic: 'spike', q: [0, 0, 18, 0], o: ['crit', 4] }],
+  helm: [{ n: '투구', pic: 'helm', q: [18, 0, 0, 0], o: ['hp', 6], fam: 'heavy' }, { n: '두건', pic: 'hood', q: [0, 0, 16, 0], o: ['crit', 4], fam: 'light' }, { n: '왕관', pic: 'crown', q: [0, 0, 0, 16], o: ['cdr', 4], fam: 'cloth' }],
+  armor: [{ n: '판금 갑옷', pic: 'plate', q: [28, 12, 0, 0], o: ['dr', 3], fam: 'heavy' }, { n: '사슬 갑옷', pic: 'mail', q: [22, 10, 0, 0], o: ['hp', 7], fam: 'heavy' }, { n: '로브', pic: 'robe', q: [12, 0, 0, 26], o: ['skill', 8], fam: 'cloth' }, { n: '가죽 갑옷', pic: 'leather', q: [14, 0, 26, 0], o: ['speed', 3], fam: 'light' }],
+  gloves: [{ n: '건틀릿', pic: 'gauntlet', q: [16, 0, 0, 0], o: ['atk', 5], fam: 'heavy' }, { n: '가죽 장갑', pic: 'glove', q: [0, 0, 14, 0], o: ['aspd', 5], fam: 'light' }, { n: '마법 장갑', pic: 'mitt', q: [0, 0, 0, 14], o: ['status', 15], fam: 'cloth' }],
+  belt: [{ n: '벨트', pic: 'belt', q: [0, 0, 12, 0], o: ['hp', 5], fam: 'light' }, { n: '사슬 띠', pic: 'chain', q: [14, 0, 0, 0], o: ['dr', 2], fam: 'heavy' }, { n: '비단 띠', pic: 'sash', q: [0, 0, 0, 12], o: ['mana', 12], fam: 'cloth' }],
+  boots: [{ n: '장화', pic: 'boots', q: [0, 0, 16, 0], o: ['speed', 4], fam: 'light' }, { n: '철 신발', pic: 'greaves', q: [18, 0, 0, 0], o: ['dr', 2], fam: 'heavy' }, { n: '깃털 신', pic: 'feather', q: [0, 0, 0, 16], o: ['cdr', 3], fam: 'cloth' }],
   neck: [{ n: '목걸이', pic: 'neck', o: ['skill', 7] }, { n: '부적', pic: 'charm', o: ['status', 15] }, { n: '펜던트', pic: 'pendant', o: ['crit', 4] }],
   ring: [{ n: '금반지', pic: 'band', o: ['gold', 12] }, { n: '보석 반지', pic: 'gemring', o: ['atk', 4] }, { n: '문장 반지', pic: 'signet', o: ['cdmg', 10] }],
 };
@@ -44,7 +44,7 @@ export const MASTERY: Record<Elem, { fam: Family; each: [OptId, number]; full: [
   wind: { fam: 'light', each: ['atk', 5], full: [['atk', 20], ['hp', 12], ['aspd', 10]] },
   earth: { fam: 'heavy', each: ['atk', 5], full: [['atk', 15], ['dr', 8]] },
   lightning: { fam: 'light', each: ['atk', 5], full: [['atk', 15], ['aspd', 10]] },
-  dark: { fam: 'cloth', each: ['skill', 8], full: [['atk', 20], ['hp', 12], ['cdr', 8]] },
+  dark: { fam: 'cloth', each: ['skill', 8], full: [['atk', 20], ['mana', 20], ['cdr', 8]] },
 };
 /** 첫 옵션이 붙이는 이름 */
 export const PREFIX: Record<OptId, string> = {

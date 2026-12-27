@@ -29,7 +29,7 @@ const PAS: Record<Elem, { l: [Pas, Pas, Pas]; r: [Pas, Pas, Pas]; k: [string, st
     k: [['지각 변동', '기절하거나 지친 적에게 주는 피해 +40%', 'shatter'], ['가시 바위', '맞으면 주변에 바위 가시가 솟는다', 'thorns']] },
   lightning: { l: [['날 선 눈', 'crit', 1], ['빠른 손', 'aspd', 2], ['번개의 급소', 'cdmg', 6]], r: [['가벼운 걸음', 'speed', 1], ['흐르는 전기', 'mana', 6], ['번개 갑주', 'dr', 1.5]],
     k: [['과부하', '감전된 적에게서 튀는 번개가 둘로 늘고 피해가 두 배', 'overload'], ['정전기', '3초마다 가까이 온 적을 밀어내며 기절시킨다', 'static']] },
-  dark: { l: [['어둠의 힘', 'skill', 3], ['번지는 어둠', 'area', 3], ['잔혹한 저주', 'cdmg', 5]], r: [['검은 피', 'hp', 4], ['마르지 않는 어둠', 'mana', 6], ['그림자 장막', 'dr', 1.5]],
+  dark: { l: [['어둠의 힘', 'skill', 3], ['번지는 어둠', 'area', 3], ['잔혹한 저주', 'cdmg', 5]], r: [['검은 피', 'hp', 3], ['마르지 않는 어둠', 'mana', 6], ['그림자 장막', 'dr', 1.5]],
     k: [['운석의 메아리', '운석이 떨어진 곁에 작은 운석 둘이 더 떨어진다', 'echo'], ['영혼 흡수', '저주에 걸린 적을 처치하면 체력 2% 회복', 'drain']] },
 };
 export const NODE = { basic: 0, s1: 3, s2: 8, s3: 13, mastery: 18, s4: 21, s5: 24, s6: 27 } as const;
@@ -78,7 +78,7 @@ export function planOf(e: Elem, load: number[] = LOAD0): [number, number][] {
 export const STAT_PER_LV = 3;
 /** 한 점마다 오르는 값(%) */
 export const STATS: { n: string; v: [OptId, number][] }[] = [
-  { n: '힘', v: [['atk', 0.5]] }, { n: '체력', v: [['hp', 0.6], ['dr', 0.05]] }, { n: '민첩', v: [['crit', 0.15], ['speed', 0.05]] }, { n: '지혜', v: [['skill', 0.6], ['mana', 0.5]] },
+  { n: '힘', v: [['atk', 0.5]] }, { n: '체력', v: [['hp', 0.8], ['dr', 0.05]] }, { n: '민첩', v: [['crit', 0.15], ['speed', 0.05]] }, { n: '지혜', v: [['skill', 0.6], ['mana', 0.5]] },
 ];
-/** 추천 비율 [힘, 체력, 민첩, 지혜] */
-export const STAT_PLAN: Record<Elem, number[]> = { fire: [3, 2, 1, 2], water: [2, 3, 1, 2], wind: [3, 2, 2, 1], earth: [3, 3, 0, 2], lightning: [3, 2, 2, 1], dark: [2, 3, 0, 3] };
+/** 추천 비율 [힘, 체력, 민첩, 지혜]: 제 직업의 무기 둘과 맞는 갈래 방어구의 필요 능력치(gear.ts q)를 채운다 */
+export const STAT_PLAN: Record<Elem, number[]> = { fire: [8, 6, 3, 3], water: [5, 6, 1, 6], wind: [5, 3, 6, 2], earth: [7, 7, 3, 2], lightning: [5, 2, 6, 2], dark: [3, 3, 0, 8] };

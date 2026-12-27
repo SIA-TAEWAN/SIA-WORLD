@@ -1,7 +1,7 @@
 /** 안내: 처음 겪는 순간에 한 번만, 한두 줄로. 레벨과 이야기에 맞는 칭호 · 거점 사람들의 말 */
-import { K, TRAITS } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { K, TRAITS, WELL } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import type { Layout } from '../../../../supabase/functions/_shared/edungeon/floor.ts';
-import { abyssOpen, nextNode, statPoints, type EdState } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { abyssOpen, meets, nextNode, statPoints, type EdState } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import type { NpcId } from '../gfx/models';
 import { saveSet, set } from '../settings';
 import type { World } from '../sim/world.ts';
@@ -13,7 +13,7 @@ export const rankOf = (lv: number): string => RANKS.filter((r) => r[0] <= lv).po
 
 // ── 곳의 이름 ── 지역마다 [앞 두 층, 뒤 세 층]
 const AREA = [['용암 회랑', '재의 성채'], ['잠긴 성', '산호 정원'], ['눈보라 골짜기', '얼음 동굴'], ['무너진 탑', '뿌리 굴'], ['버려진 묘지', '별무덤']];
-const LAY: Record<Layout, string> = { walk: '갈림길', stair: '내리막', loop: '고리 길', star: '네거리', field: '벌판' };
+const LAY: Record<Layout, string> = { walk: '갈림길', stair: '내리막', loop: '고리 길', star: '네거리', field: '벌판', fork: '쌍갈래', spiral: '소용돌이' };
 export const areaName = (region: number, look: number, l: Layout): string => `${AREA[region][look]} · ${LAY[l]}`;
 
 // ── 거점 사람들 ── 깬 지역 수에 따라
@@ -71,7 +71,7 @@ export function tickTip(): void { if (shown && performance.now() > until - 400) 
 /** 거점에 들어설 때: 지금 할 일 하나. 눌러야 할 단추 (강조한다) */
 export function townTip(st: EdState): string {
   const L: [string, boolean, string][] = [
-    ['start', !st.tot.floors, '#goBtn'], ['skill', nextNode(st) >= 0, '[data-n="skills"]'], ['gear', st.bag.some((x) => gain(x).d > 0), '[data-n="bag"]'], ['stat', statPoints(st) > 0, '[data-n="bag"]'],
+    ['start', !st.tot.floors, '#goBtn'], ['skill', nextNode(st) >= 0, '[data-n="skills"]'], ['gear', st.bag.some((x) => meets(st, x) && gain(x).d > 0), '[data-n="bag"]'], ['stat', statPoints(st) > 0, '[data-n="bag"]'],
     ['smith', st.dust >= 5 && st.gold >= 100 && st.lv >= 4, ''], ['luck', st.lv >= 8, ''], ['load', st.lv >= 10, '[data-n="skills"]'], ['slot4', st.lv >= K.slot4, '[data-n="skills"]'], ['codex', st.bag.some((x) => x.g === 4), ''],
     ['slots', st.cleared[0][0] >= K.floors, '#top .face'], ['farm', st.cleared[0][0] >= K.floors, '#goBtn'], ['abyss', abyssOpen(st), '#goBtn'], ['hard', st.cleared[0].every((n) => n >= K.floors), '#goBtn'],
   ];
@@ -85,5 +85,5 @@ export function fightTip(w: World): void {
   if (((set.hpot && w.potCd > 0) || (set.mpot && w.manaCd > 0)) && tip('auto')) return;
   if (w.boss && w.bossSeen && w.tells.some((t) => t.dmg > 0) && tip('boss')) return;
   for (const m of w.mobs) { if (m.st === 'idle' || !near(m, 7)) continue; if (m.trait ? tip('!' + m.trait) : (m.role === 'shield' || m.role === 'bomb') && tip(m.role)) return; }
-  for (const o of w.things) if (!o.used && near(o, 7) && w.sees(o) && tip(o.kind)) return;
+  for (const o of w.things) if (!o.used && !(o.kind === 'shrine' && o.v === WELL) && near(o, 7) && w.sees(o) && tip(o.kind)) return;
 }

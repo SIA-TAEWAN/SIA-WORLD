@@ -54,6 +54,13 @@ Deno.serve(async (req) => {
       args = [party];
     }
 
+    // 관리자 계정은 배속으로 싸우고 소모품이 넉넉하다. 기기의 말이 아니라 계정을 보고 정한다 (관리자는 랭킹 · 해피코인에서 빠져 있다)
+    let admin = false;
+    if (action === 'finish' || action === 'ping' || action === 'slot') {
+      const { data: me } = await sb.from('profiles').select('is_admin').eq('id', userId).maybeSingle();
+      admin = me?.is_admin === true;
+    }
+
     for (let attempt = 0; attempt < 4; attempt++) {
       const { data: loaded, error: loadErr } = await sb.rpc('edungeon_load', { p_user: userId });
       if (loadErr) {
@@ -67,7 +74,7 @@ Deno.serve(async (req) => {
       let r;
       try {
         const before = loaded.state ? cleanState(loaded.state, now) : newState(now, rnd());
-        r = runAction(before, action, args, { now, rnd, uuid: () => crypto.randomUUID() });
+        r = runAction(before, action, args, { now, rnd, uuid: () => crypto.randomUUID(), admin });
       } catch (e) {
         if (e instanceof RuleError) return json({ error: e.message }, 400);
         throw e;

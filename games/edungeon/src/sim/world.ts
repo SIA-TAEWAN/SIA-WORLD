@@ -2,7 +2,7 @@
  * 전투 한 판 (그리기 · 소리와 떨어진 순수 계산). 화면(gfx/)은 여기 값을 그리고 events 를 연출로 바꾼다.
  * scripts/bot.ts 와 tests/ 는 화면 없이 이것만 돌린다. 1/60초씩 step() 한다.
  */
-import { BASE, CHESTS, DIFFS, ELITE, GOBLIN, K, KNIGHTS, MOB, REGIONS, SHRINES, curve, elemMul, mobAtkRamp, mobHpRamp, type BossMove, type Elem, type Role, type Sex, type ShrineId } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { BASE, CHESTS, DIFFS, ELITE, GOBLIN, K, KNIGHTS, MOB, REGIONS, SHRINES, WELL, curve, elemMul, mobAtkRamp, mobHpRamp, type BossMove, type Elem, type Role, type Sex, type ShrineId } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { KINDS, type Arm } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
 import { RULES, VARY, bossMoves, type Art } from '../../../../supabase/functions/_shared/edungeon/foes.ts';
 import { floorOf, mobLife, sexOf, wildOf, skillNow, statsOf, type EdState, type Run, type SkillNow, type Stats } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
@@ -75,6 +75,8 @@ export const STRIKE = 0.07;
 const SWING = [0.3, 0.3, 0.44];
 const COMBO_M = [1, 1.1, 1.6];
 const hyp = Math.hypot;
+/** 함정: 솟는 간격 · 미리 붉어지는 시간 · 크기 · 돌격형 한 대의 몇 배 */
+export const TRAP = { every: 3.6, warn: 1, r: 1.5, dmg: 1.6 };
 
 export const newPal = (i: number, rare: boolean, h: { x: number; z: number }): Pal => ({ i, rare, x: h.x, z: h.z, dir: Math.PI, next: 1, hit: 0, walk: 0 });
 /** 펫의 걸음: 적이 있으면 적에게, 없으면 기사 뒤쪽 곁으로 (동료의 펫도 같이 쓴다) */
@@ -111,8 +113,9 @@ export class World {
     f.spots.forEach((p, i) => this.things.push({ i, kind: p.kind, v: p.v, x: p.x, z: p.z, room: p.room, used: 0 }));
     this.flow = new Int16Array(f.w * f.h);
     f.mobs.forEach((m, i) => this.mobs.push(this.mob(i, m.role, m.trait, m.x, m.z, m.room, false, m)));
-    this.boss = this.mobs.find((m) => m.role === 'boss') ?? null;
+    this.boss = this.mobs.find((m) => m.role === 'boss') ?? null; this.pain = (this.mobs.find((m) => m.role === 'rush' && !m.trait)?.atk ?? 0) * TRAP.dmg;
   }
+  /** 함정 한 번의 피해 */ private pain = 0;
   mob(id: number, role: Role, trait: number, x: number, z: number, room: number, summoned: boolean, o: { v?: number; kin?: number; tiny?: boolean } = {}): Mob {
     const vy = role === 'boss' || role === 'goblin' ? null : VARY[role][o.v ?? 0], tiny = o.tiny ? { hp: 0.35, scale: 0.68 } : { hp: 1, scale: 1 };
     const b = MOB[role], d = this.run?.mode === 'abyss' ? { hp: 1 + (this.run.floor - 1) * 0.012, atk: 1 + (this.run.floor - 1) * 0.008 } : DIFFS[this.run?.diff ?? 0];
@@ -186,7 +189,7 @@ export class World {
     if (this.guest) this.stepCopies(); else this.stepMobs();
     this.stepShots();
     this.stepZones(); this.stepPets(); this.stepPal(); this.stepThings();
-    this.stepTells();
+    this.stepTraps(); this.stepTells();
     this.stepLoot();
     this.mobs = this.mobs.filter((m) => !m.dead);
     if (!held) { inp.skill = 0; inp.potion = inp.mana = false; }
@@ -242,7 +245,7 @@ export class World {
   struck(id: number, dmg: number): void { const m = this.mobs.find((o) => o.id === id), h = this.hero; if (m && !m.dead && hyp(m.x - h.x, m.z - h.z) < m.r + (m.role === 'boss' ? 1.7 : 1.6)) this.hurt(dmg); }
   /** 손님: 몬스터가 쓰러졌다 */
   fell(id: number, how: 'kill' | 'gone', quiet = false): void {
-    const m = this.mobs.find((o) => o.id === id); if (!m || m.dead) return;
+    const m = this.mobs.find((o) => o.id === id); if (!m && id >= 100_000) this.got.add(id); if (!m || m.dead) return; // 내가 오기 전에 불려 나왔다 쓰러진 것의 번호도 적어 둔다 (방장이 되면 다시 쓰지 않게)
     if (quiet) { m.dead = true; this.got.add(id); return; }
     if (how === 'gone') { m.dead = true; if (m.role === 'goblin') this.events.push({ t: 'goblin', how: 'gone' }, { t: 'boom', x: m.x, z: m.z, r: 1.4, elem: this.foe }); return; }
     this.die(m, false, true);
@@ -590,6 +593,7 @@ export class World {
       if (o.used) { o.used += DT; continue; }
       if (h.dead || this.done || hyp(o.x - h.x, o.z - h.z) > 1.45) continue;
       if (o.kind === 'chest') { if (this.opened.length * 4 + 4.5 > this.time) continue; o.used = DT; this.opened.push(o.i); this.coins(o.x, o.z, CHESTS[o.v].gold, 5 + o.v * 5); this.events.push({ t: 'chest', x: o.x, z: o.z, v: o.v, items: (this.run.box[o.i]?.items ?? []).map((x) => x.g) }); }
+      else if (o.v === WELL) { o.used = DT; this.pots++; this.manas++; h.mp = K.maxMp; this.heal(this.stats.hp * 0.6); this.events.push({ t: 'shrine', x: o.x, z: o.z, id: 'well' }); }
       else { const S = SHRINES[o.v]; o.used = DT; h.bless = { id: S.id, t: S.sec, next: 0 }; this.events.push({ t: 'shrine', x: o.x, z: o.z, id: S.id }); }
     }
   }
@@ -917,6 +921,11 @@ export class World {
     if (t.shape === 'ring') return d > t.w && d < t.r;
     if (t.shape === 'cone') return d < t.r && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < t.w;
     const along = d * Math.cos(a); return along > 0 && along < t.r && Math.abs(d * Math.sin(a)) < t.w;
+  }
+  /** 함정: 저마다 제 박자로 솟는다. 가까이 있을 때만, 기기마다 제 기사만 다친다. from 은 −100 부터 */
+  private stepTraps(): void {
+    if (!this.run || this.done || this.hero.dead) return; const h = this.hero;
+    this.floor.traps.forEach((p, i) => { const a = this.time + p.off * 0.36; if (Math.floor(a / TRAP.every) === Math.floor((a - DT) / TRAP.every) || hyp(p.x - h.x, p.z - h.z) > 11) return; this.tells.push({ shape: 'circle', x: p.x, z: p.z, r: TRAP.r, dir: 0, w: 0, t: TRAP.warn, max: TRAP.warn, dmg: this.pain, hurtMobs: false, from: -100 - i }); });
   }
   private stepTells(): void {
     if (this.tells.some((t) => t.from >= 0 && t.from !== this.boss?.id)) { const gone = new Set<number>(); for (const m of this.mobs) if (m.dead) gone.add(m.id); this.tells = this.tells.filter((t) => t.from < 0 || t.from === this.boss?.id || !gone.has(t.from)); }

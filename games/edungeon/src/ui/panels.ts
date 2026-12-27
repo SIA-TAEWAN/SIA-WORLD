@@ -4,16 +4,16 @@ import { KINDS, SETS, SET_C, UNIQUE, setKind, uniqId, regionSet } from '../../..
 import { PET, PETS } from '../../../../supabase/functions/_shared/edungeon/pets.ts';
 import { SKILL_NODE, STATS, TREE } from '../../../../supabase/functions/_shared/edungeon/tree.ts';
 import { JOURNEY, MIX_N, MYTH, MYTHIC, TIDES, WORDS, journeyReward, seasonEnd, tideOf } from '../../../../supabase/functions/_shared/edungeon/season.ts';
-import { GAMBLE_FIND, abyssOpen, optSpan, canWord, forgeGold, journeyNow, mixOf, wordCost, canImprint, canWear, gambleGold, gradePct, deedNow, deedReward, imprintCost, rerollCost, uniqOf, bountyReward, buyGold, enhanceCost, enhancePct, floorsOpen, gemOutGold, itemName, meltDust, nextNode, nodeRank, nodeWhy, pieceOf, nextDayAt, regionOpen, resetGold, sellGold, skillNow, skillPoints, statPoints, statsOf, type Item, type Reward } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { GAMBLE_FIND, abyssOpen, optSpan, canWord, forgeGold, journeyNow, mixOf, wordCost, canImprint, canWear, lackOf, meets, needOf, gambleGold, gradePct, deedNow, deedReward, imprintCost, rerollCost, uniqOf, bountyReward, buyGold, floorsOpen, gemOutGold, itemName, meltDust, nextNode, nodeRank, nodeWhy, pieceOf, nextDayAt, regionOpen, resetGold, sellGold, skillNow, skillPoints, statPoints, statsOf, type Item, type Reward } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { sfx } from '../sfx';
 import { gearArt } from './gearart';
 import { saveSet, set } from '../settings';
-import { buzz, G, act, ask, banner, draw, el, face, gain, gemPic, gemText, gemTitle, icon, itemCell, itemColor, itemInfo, knightName, mastLines, mastName, mmss, num, on, optText, pct, pic, pop, setLines, sheet, skillImg, slotName, slotPic, toast, unpop, shut } from './core';
+import { buzz, G, act, ask, banner, draw, el, face, gain, gemPic, gemText, gemTitle, icon, itemCell, itemColor, itemInfo, knightName, mastLines, mastName, mmss, num, on, optText, pct, pic, pop, setLines, sheet, skillImg, slotName, slotPic, toast, unpop, shut, versus, cost, find, wearSfx } from './core';
+import { forge } from './forge';
 import { together } from './together';
 
 const purse = (): string => `<span class="chip">${icon('coin')}${num(G.st.gold)}</span><span class="chip">${draw('dust')}${num(G.st.dust)}</span>`;
 const sortBag = (l: Item[]): Item[] => [...l].sort((a, b) => b.g - a.g || b.k - a.k || b.l - a.l || a.s.localeCompare(b.s));
-const find = (id: number): Item | undefined => G.st.bag.find((x) => x.id === id) ?? Object.values(G.st.eq).find((x) => x.id === id) ?? G.st.stash.find((x) => x.id === id);
 
 // ── 가방 · 장비 ──
 let bagTab: 'bag' | 'stat' | 'set' | 'pet' = 'bag';
@@ -37,61 +37,60 @@ const cells = (l: Item[], n: number, at: string, up = false): string => l.map((x
 export function bag(): void {
   const st = G.st, s = statsOf(st), wear = WEAR.map((w) => itemCell(st.eq[w.key], { id: `data-e="${w.key}"`, slot: w.slot })).join('');
   const line = (n: string, v: string) => `<span>${n}<b>${v}</b></span>`;
-  const gems = Object.entries(st.gems).sort(), sp = statPoints(st), mine = st.stat[st.knight];
+  const gems = Object.entries(st.gems).sort(), sp = statPoints(st), mine = st.stat[st.knight], want = STATS.map((_, i) => Math.max(0, ...Object.values(st.eq).map((x) => needOf(x)[i])));
   const own = new Set([...st.bag, ...st.stash, ...Object.values(st.eq)].filter(pieceOf).map((x) => `${x.k}.${x.s}`)), wornSet = new Set(Object.values(st.eq).filter(pieceOf).map((x) => `${x.k}.${x.s}`));
   const p = sheet('bag', '가방', `
     <div class="card"><div class="row" style="align-items:center;margin-bottom:10px"><span class="face">${face()}<b>${st.lv}</b></span><div class="grow">${knightName(st.knight)}<br/><span class="dim t">${KNIGHTS[st.knight].role}</span></div><div class="c"><span class="dim t">전투력</span><br/><span class="pw">${num(s.power)}</span></div></div><div class="wear">${wear}</div><button class="mast" type="button" data-mast><span>${mastName()}</span><i>${[0, 1, 2, 3, 4].map((i) => `<u class="${i < s.mast ? 'on' : ''}"></u>`).join('')}</i><b class="${s.mast === 5 ? 'good' : ''}">${s.mast}/5</b></button></div>
     <div class="tabs"><button type="button" data-t="bag" class="${bagTab === 'bag' ? 'on' : ''}">장비 ${st.bag.length}/${K.bag}</button><button type="button" data-t="stat" class="${bagTab === 'stat' ? 'on' : ''}">능력치${sp ? '<i class="dot in"></i>' : ''}</button><button type="button" data-t="set" class="${bagTab === 'set' ? 'on' : ''}">세트</button><button type="button" data-t="pet" class="${bagTab === 'pet' ? 'on' : ''}">펫</button></div>
     ${bagTab === 'bag' ? `<div class="grid">${cells(sortBag(st.bag), K.bag, 'data-i', true)}</div>`
       : bagTab === 'pet' ? petCards() : bagTab === 'set' ? SETS.map((x, k) => { const n = s.sets[k], P = Object.entries(x.piece) as [Item['s'], [string, number]][]; return `<div class="card${n >= x.fx[0].n ? ' lit' : ''}"><div class="row" style="align-items:baseline;margin:0 0 8px"><span class="setn grow">${x.n}</span><span class="dim t">${x.from}</span></div><div class="pcs">${P.map(([slot, [name]]) => `<div class="${wornSet.has(`${k}.${slot}`) ? 'worn' : own.has(`${k}.${slot}`) ? 'own' : ''}"><span>${gearArt(kindPic(k, slot), k)}</span>${name}</div>`).join('')}</div>${setLines(k, n)}</div>`; }).join('')
-      : `<div class="card"><p class="c" style="margin:0 0 8px">남은 포인트 <span class="pw">${sp}</span></p>${STATS.map((x, i) => `<div class="srow"><span class="sic">${draw('st' + i)}</span><b>${x.n} <span class="goldc">${mine[i]}</span></b><span class="t grow">${x.v.map(([o, v]) => `${OPTS[o].n} <span class="good">+${pct(v * mine[i])}</span>`).join('<br/>')}</span><button class="btn gold sm" type="button" data-p="${i}" ${sp ? '' : 'disabled'} aria-label="${x.n} 올리기">＋</button><button class="btn sm" type="button" data-p10="${i}" ${sp >= 10 ? '' : 'disabled'} aria-label="${x.n} 10 올리기">＋10</button></div>`).join('')}</div>
+      : `<div class="card"><p class="c" style="margin:0 0 8px">남은 포인트 <span class="pw">${sp}</span></p>${STATS.map((x, i) => `<div class="srow"><span class="sic">${draw('st' + i)}</span><b>${x.n} <span class="goldc">${mine[i]}</span>${want[i] ? `<small class="${want[i] > mine[i] ? 'bad' : 'dim'}">필요 ${want[i]}</small>` : ''}</b><span class="t grow">${x.v.map(([o, v]) => `${OPTS[o].n} <span class="good">+${pct(v * mine[i])}</span>`).join('<br/>')}</span><button class="btn gold sm" type="button" data-p="${i}" ${sp ? '' : 'disabled'} aria-label="${x.n} 올리기">＋</button><button class="btn sm" type="button" data-p10="${i}" ${sp >= 10 ? '' : 'disabled'} aria-label="${x.n} 10 올리기">＋10</button></div>`).join('')}</div>
         <div class="card stat">${line('공격력', num(s.atk))}${line('체력', num(s.hp))}${line('치명타 확률', s.crit + '%')}${line('치명타 피해', '+' + s.cdmg + '%')}${line('이동 속도', s.speed.toFixed(1))}${line('공격 속도', '×' + s.aspd.toFixed(2))}${line('스킬 피해', '+' + s.skill + '%')}${line('재사용 감소', s.cdr + '%')}${line('상태 이상 시간', '+' + s.status + '%')}${line('받는 피해 감소', s.dr + '%')}${line('스킬 범위', '+' + s.area + '%')}${line('마력 회복', '+' + s.mana + '%')}${line('골드 획득', '+' + s.gold + '%')}</div>
         <div class="card">${gems.length ? `<div class="grid">${gems.map(([k, n]) => `<button type="button" class="it" data-g="${k}" aria-label="${gemTitle(k)}">${gemPic(k)}<em>${k.slice(-1)}단계</em><u>${n}</u></button>`).join('')}</div>` : '<div class="c dim">보석은 정예와 보스가 떨어뜨려요</div>'}</div>`}`,
     bagTab === 'bag' ? `<button class="btn" type="button" data-best>좋은 장비 끼우기</button><button class="btn" type="button" data-melt ${st.bag.some((x) => !x.x) ? '' : 'disabled'}>한 번에 분해</button>` : bagTab === 'stat' ? `<button class="btn" type="button" data-sr ${mine.some((x) => x) ? '' : 'disabled'}>초기화</button><button class="btn gold" type="button" data-sa ${sp ? '' : 'disabled'}>추천대로 찍기</button>` : '', { right: purse() });
-  const put = (i: number, n: number) => void act('stat', i, n).then((r) => { if (r) { sfx('promote'); bag(); } });
-  on(p, '[data-p]', (e) => put(Number(e.dataset.p), 1)); on(p, '[data-p10]', (e) => put(Number(e.dataset.p10), 10)); on(p, '[data-sa]', () => void act('statAuto').then((r) => { if (r) { sfx('promote'); bag(); } }));
-  on(p, '[data-sr]', () => ask('능력치 초기화', `${num(resetGold(G.st))}골드가 들어요.`, '초기화', () => void act('statReset').then((r) => { if (r) { sfx('claim'); bag(); } })));
+  const put = (i: number, n: number) => void act('stat', i, n).then((r) => { if (r) { sfx('point'); bag(); } });
+  on(p, '[data-p]', (e) => put(Number(e.dataset.p), 1)); on(p, '[data-p10]', (e) => put(Number(e.dataset.p10), 10)); on(p, '[data-sa]', () => void act('statAuto').then((r) => { if (r) { sfx('learn'); bag(); } }));
+  on(p, '[data-sr]', () => ask('능력치 초기화', `${num(resetGold(G.st))}골드가 들어요.<br/>능력치가 모자란 장비는 힘을 잃어요.`, '초기화', () => void act('statReset').then((r) => { if (r) { sfx('melt'); bag(); } })));
   on(p, '[data-t]', (e) => { bagTab = e.dataset.t as 'bag'; bag(); }); on(p, '[data-i]', (e) => detail(Number(e.dataset.i), bag)); on(p, '[data-e]', (e) => { const it = G.st.eq[e.dataset.e!]; if (it) detail(it.id, bag, e.dataset.e); else toast('빈 칸이에요'); });
-  on(p, '[data-g]', (e) => { const k = e.dataset.g!, n = G.st.gems[k], lv = Number(k.slice(-1)), q = pop(`<h3>${gemTitle(k)}</h3><p class="c">${gemText(k)}</p><p class="c t dim">홈이 있는 장비를 눌러 넣어요</p><div class="row"><button class="btn" type="button" data-x>닫기</button><button class="btn gold" type="button" data-up ${n >= 3 && lv < GEM_MAX ? '' : 'disabled'}>3개 합치기</button></div>`); on(q, '[data-up]', () => void act('gemUp', k).then((r) => { if (r) { sfx('promote'); unpop(); bag(); toast(gemTitle(String(r.gem)) + ' 완성!'); } })); });
+  on(p, '[data-g]', (e) => { const k = e.dataset.g!, n = G.st.gems[k], lv = Number(k.slice(-1)), q = pop(`<h3>${gemTitle(k)}</h3><p class="c">${gemText(k)}</p><p class="c t dim">홈이 있는 장비를 눌러 넣어요</p><div class="row"><button class="btn" type="button" data-x>닫기</button><button class="btn gold" type="button" data-up ${n >= 3 && lv < GEM_MAX ? '' : 'disabled'}>3개 합치기</button></div>`); on(q, '[data-up]', () => void act('gemUp', k).then((r) => { if (r) { sfx('sock'); sfx('loot3'); unpop(); bag(); toast(gemTitle(String(r.gem)) + ' 완성!'); } })); });
   on(p, '[data-mast]', () => pop(`<h3>${mastName()} ${s.mast}/5</h3><p class="c t">투구 · 갑옷 · 장갑 · 허리띠 · 신발</p>${mastLines(s.mast)}<div class="row"><button class="btn quiet" type="button" data-x>닫기</button></div>`));
-  on(p, '[data-hue]', (e) => { const i = Number(e.dataset.hue); petC[i] = 1 - (petC[i] ?? (G.st.pet === i ? G.st.petc : 0)); sfx('tap'); bag(); }); on(p, '[data-pet]', (e) => void act('pet', Number(e.dataset.pet), Number(e.dataset.pet) < 0 ? 0 : Number(e.dataset.c)).then((r) => { if (r) { sfx('equip'); bag(); G.repet(); } }));
+  on(p, '[data-hue]', (e) => { const i = Number(e.dataset.hue); petC[i] = 1 - (petC[i] ?? (G.st.pet === i ? G.st.petc : 0)); sfx('tap'); bag(); }); on(p, '[data-pet]', (e) => void act('pet', Number(e.dataset.pet), Number(e.dataset.pet) < 0 ? 0 : Number(e.dataset.c)).then((r) => { if (r) { sfx('rise'); bag(); G.repet(); } }));
   on(p, '[data-best]', () => void best()); on(p, '[data-melt]', meltMany);
 }
 const kindPic = (k: number, s: Item['s']): string => KINDS[s][setKind(k, s, G.st.knight)].pic;
 export async function best(): Promise<void> {
   let n = 0;
-  for (let i = 0; i < 24; i++) { const b = G.st.bag.map((it) => ({ it, ...gain(it) })).sort((x, y) => y.d - x.d)[0]; if (!b || b.d <= 0) break; if (!(await act('equip', b.it.id, b.key))) break; n++; }
-  if (n) sfx('equip'); toast(n ? `${n}개를 끼웠어요` : '이미 가장 좋은 장비예요'); bag();
+  for (let i = 0; i < 24; i++) { const b = G.st.bag.filter((it) => meets(G.st, it)).map((it) => ({ it, ...gain(it) })).sort((x, y) => y.d - x.d)[0]; if (!b || b.d <= 0) break; if (!(await act('equip', b.it.id, b.key))) break; n++; }
+  if (n) sfx('metal'); toast(n ? `${n}개를 끼웠어요` : '이미 가장 좋은 장비예요'); bag();
 }
 function meltMany(): void {
   let up = 1;
   const show = () => {
     const l = G.st.bag.filter((x) => x.g <= up && !x.x && gain(x).d <= 0 && (x.g < 2 || canWear(G.st, x))), d = l.reduce((a, x) => a + meltDust(x), 0);
     const p = pop(`<h3>한 번에 분해</h3><div class="tabs">${GRADES.slice(0, 4).map((g, i) => `<button type="button" data-u="${i}" class="${i === up ? 'on' : ''}" style="color:${g.c}">${g.n}</button>`).join('')}</div><p class="t c">${GRADES[up].n} 등급까지 <b class="goldc">${l.length}개</b> → 강화 조각 <b class="goldc">${num(d)}</b><br/><span class="dim">더 센 장비와 잠근 장비는 남겨요</span></p><div class="row"><button class="btn" type="button" data-x>취소</button><button class="btn gold" type="button" data-y ${l.length ? '' : 'disabled'}>분해</button></div>`);
-    on(p, '[data-u]', (e) => { up = Number(e.dataset.u); show(); }); on(p, '[data-y]', () => void act('melt', l.map((x) => x.id)).then((r) => { if (r) { sfx('sell'); unpop(); bag(); toast(`강화 조각 +${num(Number(r.dust))}`); } }));
+    on(p, '[data-u]', (e) => { up = Number(e.dataset.u); show(); }); on(p, '[data-y]', () => void act('melt', l.map((x) => x.id)).then((r) => { if (r) { sfx('melt'); unpop(); bag(); toast(`강화 조각 +${num(Number(r.dust))}`); } }));
   };
   show();
 }
 /** 장비 하나: 비교 · 끼우기 · 강화 · 보석 · 잠금 · 분해 */
-export function detail(id: number, back: () => void, worn?: string): void {
+export function detail(id: number, back: () => void, worn?: string, at?: string): void {
   const it = find(id); if (!it) { unpop(); return; }
-  const g = worn ? null : gain(it), old = g ? G.st.eq[g.key] : null, c = enhanceCost(it), re = () => { back(); detail(id, back, worn); };
-  const ok = canWear(G.st, it), p = pop(`${itemInfo(it)}${!ok ? `<p class="c bad">${knightName(KINDS.weapon[it.b!].who!)}만 쓸 수 있어요</p>` : g ? `<p class="c">전투력 <b class="${g.d > 0 ? 'good' : g.d < 0 ? 'bad' : 'dim'}">${g.d > 0 ? '▲' : g.d < 0 ? '▼' : ''} ${num(Math.abs(g.d))}</b>${old ? ` <span class="dim t">(지금: <span style="color:${itemColor(old)}">${itemName(old)}${old.e ? ' +' + old.e : ''}</span>)</span>` : ''}</p>` : ''}
-    ${it.j.length ? `<div class="row">${it.j.map((j, i) => `<button class="btn sm" type="button" data-j="${i}">${j ? '보석 빼기' : '보석 넣기'}</button>`).join('')}</div>` : ''}
-    <div class="row"><button class="btn" type="button" data-enh ${it.e >= K.maxEnh ? 'disabled' : ''}>${it.e >= K.maxEnh ? '강화 끝' : `강화 ${enhancePct(it.e)}%`}</button><button class="btn" type="button" data-lock>${it.x ? '잠금 풀기' : '잠그기'}</button></div>
-    ${it.e < K.maxEnh ? `<p class="t c dim" style="margin:6px 0 0">골드 <span class="${G.st.gold < c.gold ? 'bad' : ''}">${num(c.gold)}</span> · 조각 <span class="${G.st.dust < c.dust ? 'bad' : ''}">${num(c.dust)}</span></p>` : ''}
+  const ok = canWear(G.st, it), lack = lackOf(G.st, it), short = lack.reduce((a, n) => a + n, 0), fill = short > 0 && statPoints(G.st) >= short, g = worn ? null : at ? { key: at, d: 0 } : gain(it), re = () => { back(); detail(id, back, worn, at); };
+  const p = pop(`${g && ok ? `${it.s === 'ring' && G.st.eq.ring1 && G.st.eq.ring2 ? `<div class="tabs sub">${['ring1', 'ring2'].map((k, i) => `<button type="button" data-at="${k}" class="${k === g.key ? 'on' : ''}">반지 ${i + 1}</button>`).join('')}</div>` : ''}${versus(it, g.key)}<div class="vi">${itemInfo(it, false, 'data-j')}</div>` : `${itemInfo(it, true, 'data-j')}${ok ? '' : `<p class="c bad">${knightName(KINDS.weapon[it.b!].who!)}만 쓸 수 있어요</p>`}`}
+    <div class="row"><button class="btn" type="button" data-enh ${it.e >= K.maxEnh ? 'disabled' : ''}>${it.e >= K.maxEnh ? '강화 끝' : `${draw('dust')}강화`}</button><button class="btn" type="button" data-lock>${it.x ? '잠금 풀기' : '잠그기'}</button></div>
     ${it.o.length || (it.g === 4 && !worn) ? `<div class="row">${it.o.length ? '<button class="btn" type="button" data-rr>옵션 다시 뽑기</button>' : ''}${canExtract(it, worn) ? '<button class="btn" type="button" data-ex>효과 추출</button>' : ''}</div>` : ''}
-    <div class="row">${worn ? '<button class="btn" type="button" data-off>빼기</button>' : `<button class="btn" type="button" data-melt1 ${it.x ? 'disabled' : ''}>분해 +${meltDust(it)}</button><button class="btn gold" type="button" data-on ${ok ? '' : 'disabled'}>끼우기</button>`}</div><div class="row"><button class="btn quiet" type="button" data-x>닫기</button></div>`);
-  on(p, '[data-on]', () => void act('equip', id, g!.key).then((r) => { if (r) { sfx('equip'); unpop(); back(); } })); on(p, '[data-off]', () => void act('unequip', worn).then((r) => { if (r) { sfx('equip'); unpop(); back(); } }));
-  on(p, '[data-lock]', () => void act('lock', id).then((r) => r && re())); on(p, '[data-melt1]', () => void act('melt', [id]).then((r) => { if (r) { sfx('sell'); unpop(); back(); toast(`강화 조각 +${num(Number(r.dust))}`); } }));
+    <div class="row foot"><button class="btn quiet" type="button" data-x>닫기</button>${worn ? '<button class="btn" type="button" data-off>빼기</button>' : `<button class="btn" type="button" data-melt1 ${it.x ? 'disabled' : ''}>분해 +${meltDust(it)}</button><button class="btn gold" type="button" data-on ${ok && (!short || fill) ? '' : 'disabled'}>${ok && short ? (fill ? `${short}점 찍고 끼우기` : '능력치 부족') : '끼우기'}</button>`}</div>`);
+  on(p, '[data-at]', (e) => detail(id, back, worn, e.dataset.at));
+  on(p, '[data-on]', () => void (async () => { for (const [i, n] of lack.entries()) for (let left = n; left > 0; left -= 100) if (!(await act('stat', i, Math.min(100, left)))) return; if (await act('equip', id, g!.key)) { wearSfx(it); unpop(); back(); } })()); on(p, '[data-off]', () => void act('unequip', worn).then((r) => { if (r) { sfx('cloth'); unpop(); back(); } }));
+  on(p, '[data-lock]', () => void act('lock', id).then((r) => { if (r) { sfx('lock'); re(); } })); on(p, '[data-melt1]', () => void act('melt', [id]).then((r) => { if (r) { sfx('melt'); unpop(); back(); toast(`강화 조각 +${num(Number(r.dust))}`); } }));
   on(p, '[data-rr]', () => reroll(id, re)); on(p, '[data-ex]', () => extract(it, back));
-  on(p, '[data-enh]', () => void act('enhance', id).then((r) => { if (!r) return; if (r.ok) sfx('enhance'); else sfx('ui_deny'); toast(r.ok ? '강화 성공!' : '실패했지만 장비는 그대로예요'); re(); }));
-  on(p, '[data-j]', (e) => { const i = Number(e.dataset.j); if (it.j[i]) ask('보석 빼기', `골드 ${num(gemOutGold(G.st))}이 들어요`, '빼기', () => void act('gem', id, i, null).then((r) => r && re())); else gemPick(id, i, re); });
+  on(p, '[data-enh]', () => forge(id, re, worn));
+  on(p, '[data-j]', (e) => { const i = Number(e.dataset.j); if (it.j[i]) ask('보석 빼기', `골드 ${num(gemOutGold(G.st))}이 들어요`, '빼기', () => void act('gem', id, i, null).then((r) => { if (r) { sfx('unsock'); re(); } })); else gemPick(id, i, re); });
 }
 function gemPick(id: number, i: number, done: () => void): void {
   const l = Object.keys(G.st.gems).sort((a, b) => Number(b.slice(-1)) - Number(a.slice(-1)));
   const p = pop(`<h3>보석 넣기</h3>${l.length ? l.map((k) => `<button class="btn" type="button" data-k="${k}" style="width:100%;margin-bottom:6px;justify-content:flex-start"><span style="width:26px;height:26px">${gemPic(k)}</span>${gemTitle(k)}<span class="grow"></span><span class="good">${gemText(k)}</span></button>`).join('') : '<p class="c dim">가진 보석이 없어요</p>'}<div class="row"><button class="btn quiet" type="button" data-b>돌아가기</button></div>`);
-  on(p, '[data-b]', done); on(p, '[data-k]', (e) => void act('gem', id, i, e.dataset.k).then((r) => { if (r) { sfx('equip'); done(); } }));
+  on(p, '[data-b]', done); on(p, '[data-k]', (e) => void act('gem', id, i, e.dataset.k).then((r) => { if (r) { sfx('sock'); done(); } }));
 }
 
 // ── 대장장이 · 상인 · 보관함 ──
@@ -108,14 +107,14 @@ function reroll(id: number, done: () => void): void {
   const it = find(id); if (!it) { unpop(); return; } const c = rerollCost(it), ok = st.gold >= c.gold && st.dust >= c.dust; let i = it.r ?? 0;
   const show = () => {
     const p = pop(`<h3>옵션 다시 뽑기</h3><div class="row" style="align-items:center;margin:0 0 10px">${itemCell(it, { big: true })}<div style="color:${itemColor(it)}">${itemName(it)}</div></div>${it.o.map(([o, v], k) => `<button class="btn orow ${k === i ? 'sel' : ''}" type="button" data-o="${k}" ${it.r !== undefined && it.r !== k ? 'disabled' : ''}>${optRow(o, v, it.g)}</button>`).join('')}
-      <p class="t c dim">${it.r === undefined ? '장비 하나에 한 줄만 바꿀 수 있어요' : '이 장비는 고른 한 줄만 바꿀 수 있어요'}</p><p class="t c" style="margin:0">골드 <span class="${st.gold < c.gold ? 'bad' : 'goldc'}">${num(c.gold)}</span> · 조각 <span class="${st.dust < c.dust ? 'bad' : 'goldc'}">${num(c.dust)}</span></p><div class="row"><button class="btn" type="button" data-b>돌아가기</button><button class="btn gold" type="button" data-y ${ok ? '' : 'disabled'}>뽑기</button></div>`);
-    on(p, '[data-o]', (e) => { i = Number(e.dataset.o); show(); }); on(p, '[data-b]', done); on(p, '[data-y]', () => void act('reroll', id, i).then((r) => { if (r) { sfx('enhance'); choose(find(id)!, done); } }));
+      <p class="t c dim">${it.r === undefined ? '장비 하나에 한 줄만 바꿀 수 있어요' : '이 장비는 고른 한 줄만 바꿀 수 있어요'}</p>${cost(c)}<div class="row"><button class="btn" type="button" data-b>돌아가기</button><button class="btn gold" type="button" data-y ${ok ? '' : 'disabled'}>뽑기</button></div>`);
+    on(p, '[data-o]', (e) => { i = Number(e.dataset.o); show(); }); on(p, '[data-b]', done); on(p, '[data-y]', () => void act('reroll', id, i).then((r) => { if (r) { sfx('roll_dice'); choose(find(id)!, done); } }));
   };
   show();
 }
 function choose(it: Item, done: () => void): void {
   const q = G.st.roll!, l = [it.o[q.i], ...q.c], p = pop(`<h3>하나를 고르세요</h3><p class="c t" style="color:${itemColor(it)}">${itemName(it)}</p>${l.map(([o, v], k) => `<button class="btn orow ${k ? 'new' : ''}" type="button" data-k="${k}">${k ? '' : '<small class="dim">지금</small>'}${optRow(o, v, it.g)}</button>`).join('')}`);
-  on(p, '[data-k]', (e) => void act('rerollPick', Number(e.dataset.k)).then((r) => { if (r) { sfx('promote'); done(); } }));
+  on(p, '[data-k]', (e) => void act('rerollPick', Number(e.dataset.k)).then((r) => { if (r) { sfx('learn'); done(); } }));
 }
 let sTab: 'up' | 'roll' | 'book' | 'mix' = 'up', sSlot: SlotId = 'weapon';
 export function smith(): void {
@@ -127,7 +126,7 @@ export function smith(): void {
         ${UNIQUE[sSlot].map((x, u) => { const has = st.codex.includes(uniqId(sSlot, u)); return `<div class="card ucard ${has ? 'lit' : ''}"><span class="qi">${draw(has ? 'codex' : 'lock')}</span><div class="grow"><b>${x.n}</b><div class="t ${has ? '' : 'dim'}">${x.d}</div></div>${has ? `<button class="btn gold sm" type="button" data-u="${u}">새기기</button>` : ''}</div>`; }).join('')}<p class="t c dim">전설 장비에서 효과를 추출해 희귀 이상 장비에 새겨요</p>`}`, sTab === 'mix' ? mixFoot() : '', { right: purse() }); if (sTab === 'mix') mixOn(p);
   on(p, '[data-t]', (e) => { sTab = e.dataset.t as 'up'; smith(); }); on(p, '[data-s]', (e) => { sSlot = e.dataset.s as SlotId; sfx('tap'); smith(); });
   const done = () => { unpop(); smith(); };
-  on(p, '[data-e]', (e) => { const it = G.st.eq[e.dataset.e!]; if (!it) toast('빈 칸이에요'); else if (sTab === 'up') detail(it.id, smith, e.dataset.e); else if (!it.o.length) toast('바꿀 옵션이 없는 장비예요'); else reroll(it.id, done); });
+  on(p, '[data-e]', (e) => { const it = G.st.eq[e.dataset.e!]; if (!it) toast('빈 칸이에요'); else if (sTab === 'up') forge(it.id, done, e.dataset.e); else if (!it.o.length) toast('바꿀 옵션이 없는 장비예요'); else reroll(it.id, done); });
   on(p, '[data-i]', (e) => reroll(Number(e.dataset.i), done)); on(p, '[data-l]', (e) => extract(find(Number(e.dataset.l))!, smith)); on(p, '[data-u]', (e) => imprint(sSlot, Number(e.dataset.u)));
   if (st.roll && find(st.roll.id)) choose(find(st.roll.id)!, done);
 }
@@ -171,13 +170,13 @@ function mixOn(p: HTMLElement): void {
 function wordPick(w: number): void {
   const st = G.st, x = WORDS[w], l = [...Object.values(st.eq), ...sortBag(st.bag)].filter((it) => canWord(it, w) && canWear(st, it));
   const p = pop(`<h3>${x.n}</h3><div class="uq wdq c">◆ ${optText(x.o)}</div>${l.length ? `<div class="grid" style="grid-template-columns:repeat(4,1fr)">${l.map((it) => itemCell(it, { id: `data-i="${it.id}"` })).join('')}</div>` : `<p class="c dim">새길 수 있는 희귀 이상 장비가 없어요</p>`}<div class="row"><button class="btn quiet" type="button" data-x>닫기</button></div>`);
-  on(p, '[data-i]', (e) => { const it = find(Number(e.dataset.i))!, c = wordCost(it); ask('조합식 새기기', `${itemName(it)}<br/>${it.w !== undefined ? `<span class="dim">지금 새긴 ${WORDS[it.w].n}은(는) 지워져요</span><br/>` : ''}보석은 사라져요<br/>골드 ${num(c.gold)} · 조각 ${num(c.dust)}`, '새기기', () => void act('word', it.id, w).then((r) => { if (r) { sfx('gacha_legend'); smith(); toast(`${x.n}을(를) 새겼어요!`); } })); });
+  on(p, '[data-i]', (e) => { const it = find(Number(e.dataset.i))!, c = wordCost(it); ask('조합식 새기기', `${itemName(it)}<br/>${it.w !== undefined ? `<span class="dim">지금 새긴 ${WORDS[it.w].n}은(는) 지워져요</span><br/>` : ''}보석은 사라져요${cost(c)}`, '새기기', () => void act('word', it.id, w).then((r) => { if (r) { sfx('gacha_legend'); smith(); toast(`${x.n}을(를) 새겼어요!`); } })); });
 }
 /** 책의 효과를 새길 장비 고르기 */
 function imprint(s: SlotId, u: number): void {
   const st = G.st, x = UNIQUE[s][u], l = [...Object.values(st.eq), ...sortBag(st.bag)].filter((it) => it.s === s && canImprint(it) && canWear(st, it) && uniqOf(it) !== u);
   const p = pop(`<h3>${x.n}</h3><div class="uq c">★ ${x.d}</div>${l.length ? `<div class="grid" style="grid-template-columns:repeat(4,1fr)">${l.map((it) => itemCell(it, { id: `data-i="${it.id}"` })).join('')}</div>` : `<p class="c dim">새길 수 있는 ${slotName(s)}이(가) 없어요</p>`}<div class="row"><button class="btn quiet" type="button" data-x>닫기</button></div>`);
-  on(p, '[data-i]', (e) => { const it = find(Number(e.dataset.i))!, c = imprintCost(it), was = uniqOf(it); ask('효과 새기기', `${itemName(it)}<br/>${was >= 0 ? `<span class="dim">지금 효과(${UNIQUE[s][was].n})는 지워져요</span><br/>` : ''}골드 ${num(c.gold)} · 조각 ${num(c.dust)}`, '새기기', () => void act('imprint', it.id, u).then((r) => { if (r) { sfx('gacha_legend'); smith(); toast('새겼어요!'); } })); });
+  on(p, '[data-i]', (e) => { const it = find(Number(e.dataset.i))!, c = imprintCost(it), was = uniqOf(it); ask('효과 새기기', `${itemName(it)}<br/>${was >= 0 ? `<span class="dim">지금 효과(${UNIQUE[s][was].n})는 지워져요</span><br/>` : ''}${cost(c)}`, '새기기', () => void act('imprint', it.id, u).then((r) => { if (r) { sfx('gacha_legend'); smith(); toast('새겼어요!'); } })); });
 }
 let shopTab: 'buy' | 'luck' | 'sell' = 'buy';
 /** 뽑기: 칸만 고른다 */
@@ -194,13 +193,13 @@ export function shop(): void {
       : sellable.length ? `<div class="grid">${sellable.map((x) => itemCell(x, { id: `data-s="${x.id}"`, up: true })).join('')}</div>` : '<p class="c dim">팔 장비가 없어요</p>'}`, '', { right: purse() });
   on(p, '[data-l]', (e) => void gamble(e.dataset.l as SlotId));
   on(p, '[data-t]', (e) => { shopTab = e.dataset.t as 'buy'; shop(); }); on(p, '[data-b]', (e) => void act('buy', Number(e.dataset.b)).then((r) => { if (r) { sfx('buy'); shop(); toast('가방에 넣었어요'); } }));
-  on(p, '[data-v]', (e) => { const it = G.st.shop.items[Number(e.dataset.v)]; if (it) { const d = gain(it).d; pop(`${itemInfo(it)}${canWear(G.st, it) ? `<p class="c">전투력 <b class="${d > 0 ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${num(Math.abs(d))}</b></p>` : ''}<div class="row"><button class="btn quiet" type="button" data-x>닫기</button></div>`); } });
-  on(p, '[data-s]', (e) => { const it = find(Number(e.dataset.s)); if (!it) return; const q = pop(`${itemInfo(it)}<div class="row"><button class="btn quiet" type="button" data-x>닫기</button><button class="btn gold" type="button" data-y>${num(sellGold(it))}골드에 팔기</button></div>`); on(q, '[data-y]', () => void act('sell', [it.id]).then((r) => { if (r) { sfx('coin'); unpop(); shop(); } })); });
+  on(p, '[data-v]', (e) => { const it = G.st.shop.items[Number(e.dataset.v)]; if (it) pop(`${canWear(G.st, it) ? `${versus(it, gain(it).key)}<div class="vi">${itemInfo(it, false)}</div>` : itemInfo(it)}<div class="row"><button class="btn quiet" type="button" data-x>닫기</button></div>`); });
+  on(p, '[data-s]', (e) => { const it = find(Number(e.dataset.s)); if (!it) return; const q = pop(`${itemInfo(it)}<div class="row"><button class="btn quiet" type="button" data-x>닫기</button><button class="btn gold" type="button" data-y>${num(sellGold(it))}골드에 팔기</button></div>`); on(q, '[data-y]', () => void act('sell', [it.id]).then((r) => { if (r) { sfx('sell'); sfx('coin'); unpop(); shop(); } })); });
 }
 export function stash(): void {
   const st = G.st, box = (n: string, l: Item[], max: number, at: string, up: boolean) => `<div class="card"><div class="opt" style="padding:0 0 8px"><span>${n}</span><b class="${l.length >= max ? 'bad' : 'dim'}">${l.length}/${max}</b></div><div class="grid">${cells(sortBag(l), max, at, up)}</div></div>`;
   const p = sheet('stash', '공용 창고', `${banner('stash', '내 캐릭터 모두가<br/>함께 쓰는 창고', '#ffc84a')}${box('공용 창고', st.stash, K.stash, 'data-o', true)}${box('가방', st.bag, K.bag, 'data-i', true)}`);
-  const ask1 = (id: number, into: boolean) => { const it = find(id); if (!it) return; const d = gain(it).d, ok = canWear(G.st, it), q = pop(`${itemInfo(it)}${ok ? `<p class="c">전투력 <b class="${d > 0 ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${num(Math.abs(d))}</b></p>` : `<p class="c dim">${knightName(KINDS.weapon[it.b!].who!)}에게 주면 좋아요</p>`}<div class="row"><button class="btn quiet" type="button" data-x>닫기</button><button class="btn gold" type="button" data-y>${into ? '창고에 넣기' : '가방으로 꺼내기'}</button></div>`); on(q, '[data-y]', () => void act('stash', id, into).then((r) => { if (r) { sfx('equip'); unpop(); stash(); } })); };
+  const ask1 = (id: number, into: boolean) => { const it = find(id); if (!it) return; const ok = canWear(G.st, it), q = pop(`${ok ? `${versus(it, gain(it).key)}<div class="vi">${itemInfo(it, false)}</div>` : `${itemInfo(it)}<p class="c dim">${knightName(KINDS.weapon[it.b!].who!)}에게 주면 좋아요</p>`}<div class="row"><button class="btn quiet" type="button" data-x>닫기</button><button class="btn gold" type="button" data-y>${into ? '창고에 넣기' : '가방으로 꺼내기'}</button></div>`); on(q, '[data-y]', () => void act('stash', id, into).then((r) => { if (r) { wearSfx(it); unpop(); stash(); } })); };
   on(p, '[data-o]', (e) => ask1(Number(e.dataset.o), false)); on(p, '[data-i]', (e) => ask1(Number(e.dataset.i), true));
 }
 
@@ -225,13 +224,13 @@ export function skills(): void {
     `<div class="nfoot"><div class="row" style="align-items:center;margin:0"><div class="grow"><b class="goldc">${o.n}</b> <span class="dim">${n}/${o.max}</span><div class="t">${o.kind === 'passive' ? '' : o.d}</div>${o.kind === 'skill' || o.o ? `<div class="t">${n ? val(n) : ''}${n && n < o.max ? ' → ' : ''}${n < o.max ? `<span class="good">${val(n + 1)}</span>` : ''}${extra}</div>` : ''}${block ? `<div class="t bad">${block}</div>` : ''}</div>
       <button class="btn gold" type="button" data-s ${why ? 'disabled' : ''} aria-label="${o.n} 올리기">＋</button>${o.max >= 10 ? `<button class="btn" type="button" data-s5 ${nodeWhy(st, sel, 5) ? 'disabled' : ''} aria-label="${o.n} 5 올리기">＋5</button>` : ''}</div>
       <div class="row">${o.i > 0 && o.kind === 'skill' ? `<button class="btn ${n && !used ? 'gold' : ''}" type="button" data-put ${n && !used ? '' : 'disabled'}>${used ? '쓰는 중' : '쓰기'}</button>` : ''}<button class="btn" type="button" data-r ${st.tree[st.knight].some((x) => x) ? '' : 'disabled'}>초기화</button><button class="btn" type="button" data-a ${nextNode(st) >= 0 ? '' : 'disabled'}>추천대로 찍기</button></div></div>`, { right: purse() });
-  const done = (r: unknown) => { if (r) { sfx('promote'); skills(); } }, put = (i: number, q: number) => void act('load', i, q).then((r) => { if (r) { sfx('equip'); unpop(); skills(); } });
+  const done = (r: unknown) => { if (r) { sfx('learn'); skills(); } }, put = (i: number, q: number) => void act('load', i, q).then((r) => { if (r) { sfx('sock'); unpop(); skills(); } });
   const cell = (q: number, a: string, dis = false) => `<button type="button" ${a} ${dis ? 'disabled' : ''} class="${k.skills[q].ult ? 'u' : ''}"><img alt="" src="${skillImg(k.skills[q].id)}" /><span>${k.skills[q].n}</span></button>`;
   on(p, '[data-put]', () => on(pop(`<h3>어느 칸에 넣을까요?</h3><div class="load">${st.load[st.knight].map((q, i) => (i === 3 && st.lv < K.slot4 ? '' : cell(q, `data-i="${i}"`))).join('')}</div><div class="row"><button class="btn quiet" type="button" data-x>닫기</button></div>`), '[data-i]', (e) => put(Number(e.dataset.i), o.i)));
   on(p, '[data-l]', (e) => { const i = Number(e.dataset.l); on(pop(`<h3>${i + 1}번 스킬</h3><div class="load six">${k.skills.map((_, q) => (q ? cell(q, `data-q="${q}"`, !nodeRank(st, SKILL_NODE[q])) : '')).join('')}</div><div class="row"><button class="btn quiet" type="button" data-x>닫기</button></div>`), '[data-q]', (b) => put(i, Number(b.dataset.q))); });
   on(p, '[data-n]', (e) => { sel = Number(e.dataset.n); sfx('tap'); skills(); });
   on(p, '[data-s]', () => void act('skill', sel, 1).then(done)); on(p, '[data-s5]', () => void act('skill', sel, 5).then(done)); on(p, '[data-a]', () => void act('skillAuto').then(done));
-  on(p, '[data-r]', () => ask('스킬 초기화', `${num(resetGold(G.st))}골드가 들어요.`, '초기화', () => void act('skillReset').then((r) => { if (r) { sfx('claim'); skills(); } })));
+  on(p, '[data-r]', () => ask('스킬 초기화', `${num(resetGold(G.st))}골드가 들어요.`, '초기화', () => void act('skillReset').then((r) => { if (r) { sfx('melt'); skills(); } })));
 }
 let bTab: 'day' | 'deed' | 'sea' = 'day';
 /** 받을 여정이 있나 */

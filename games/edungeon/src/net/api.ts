@@ -43,7 +43,7 @@ async function serverApi(): Promise<Api> {
  * 테스트 모드: 같은 규칙으로 이 기기(localStorage)에만 저장한다. 주소 옵션:
  *   &reset=1 처음부터 · &lv=30 레벨 · &gold=100000 · &dust=5000 · &clear=5 깬 층 수 (25 면 보통의 다섯 지역 모두)
  *   &shard=200 신화 조각 · &gear=4 그 등급(0 … 5) 장비를 칸마다 하나씩 가방에 · &set=0 그 세트(0 … 5) 조각 모두 · &gems=1 보석 · &knight=water 직업(lightning 궁수 · dark 법사) · &sex=f 여자 · &rule=2 그 특별 규칙의 층(1 … 6, 보스 층 빼고) · &arm=1 둘째 무기 · &load=456 끼운 스킬 · &depth=12 심연 기록 · &seed=7 난수 고정
- *   화면 쪽 옵션은 ui/app.ts: &go=1.5 바로 1지역 5층 · &go=abyss · &auto=1 스스로 싸우기 · &speed=4 빨리 감기
+ *   화면 쪽 옵션은 ui/app.ts: &go=1.5 바로 1지역 5층 · &go=abyss · &auto=1 스스로 싸우기 · &speed=4 빨리 감기 · &admin=1 관리자처럼
  */
 function localApi(): Api {
   const KEY = 'sia:edungeon:local', now = () => Date.now(), n = (k: string) => Number(params.get(k)) || 0;
@@ -69,7 +69,7 @@ function localApi(): Api {
       // 빨리 감기(&speed)로 싸우면 시계보다 싸운 시간이 길다: 테스트 모드에서는 그만큼 일찍 시작한 것으로 본다
       if (action === 'finish' && st.run) { const ms = Number((args[1] as { ms?: number } | undefined)?.ms) || 0; st.run.at = Math.min(st.run.at, now() - ms); }
       try {
-        const go = () => runAction(st, action, JSON.parse(JSON.stringify(args)), { now: now(), rnd: () => rng.next(), uuid: () => (++seed).toString(36) + now().toString(36) });
+        const go = () => runAction(st, action, JSON.parse(JSON.stringify(args)), { now: now(), rnd: () => rng.next(), uuid: () => (++seed).toString(36) + now().toString(36), admin: params.get('admin') === '1' });
         let r = go(); if (action === 'start' && params.has('rule')) for (let i = 0; i < 300 && r.state.run && floorOf(r.state.run).rule !== n('rule'); i++) r = go();
         st = r.state;
         try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* 저장 공간이 없으면 이번 것만 잃는다 */ }
@@ -89,7 +89,7 @@ export const pending = {
 };
 const WHY: Record<string, string> = {
   'bad mix': '섞을 수 없는 조합이에요', 'no shard': '신화 조각이 모자라요', 'no gold': '골드가 모자라요', 'no dust': '강화 조각이 모자라요', 'bag full': '가방이 가득 찼어요', 'stash full': '공용 창고가 가득 찼어요', locked: '아직 열리지 않았어요', max: '더 올릴 수 없어요',
-  'no point': '포인트가 없어요', 'level low': '레벨이 모자라요', 'need node': '앞의 스킬을 먼저 올려야 해요', 'no gem': '보석이 모자라요', 'socket used': '이미 보석이 있어요', 'not yet': '아직 다 하지 못했어요', claimed: '이미 받았어요', 'bad result': '기록에 문제가 있어 저장하지 못했어요',
+  'no point': '포인트가 없어요', 'need stat': '능력치가 모자라요', 'level low': '레벨이 모자라요', 'need node': '앞의 스킬을 먼저 올려야 해요', 'no gem': '보석이 모자라요', 'socket used': '이미 보석이 있어요', 'not yet': '아직 다 하지 못했어요', claimed: '이미 받았어요', 'bad result': '기록에 문제가 있어 저장하지 못했어요',
   'no run': '이미 끝난 판이에요', 'no party': '방이 사라졌어요', 'need login': '다시 로그인해 주세요', 'game closed': '지금은 닫혀 있는 게임이에요', 'no item': '장비를 찾지 못했어요', chosen: '하나만 고를 수 있어요', 'bad input': '지금은 할 수 없어요',
 };
 export const friendly = (e: unknown): string => (e instanceof ApiError ? (WHY[e.message] ?? '지금은 할 수 없어요') : '연결이 불안정해요. 잠시 뒤 다시 해 주세요');

@@ -70,7 +70,7 @@ export const together = {
   /** 서버에 들어가기를 묻는 짧은 동안: 다른 판을 열지 않는다 */
   get locked(): boolean { return locked; },
   /** 층이 끝났거나 혼자 멈춰 두었으면 새 사람을 받지 않는다 (친구를 부른 뒤에는 받는다) */
-  door(over: boolean, held: boolean): void { if (party) party.shut = over || (held && !called && !party.list.length); },
+  door(over: boolean, held: boolean, rushed = false): void { if (party) party.shut = over || rushed || (held && !called && !party.list.length); },
   leave(): void { turn++; called = false; known.clear(); party?.leave(); party = null; coop = null; chips = ''; const e = document.querySelector('#party'); if (e) e.innerHTML = ''; },
   away(on: boolean): void { coop?.away(on); },
   before(view: View): void {

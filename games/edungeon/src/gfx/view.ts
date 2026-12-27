@@ -7,6 +7,7 @@ import * as T from 'three';
 import { GRADES, REGIONS, SHRINES, TRAITS, type Role } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { SET_C } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
 import type { Ev, Loot, Mob, Pal, Pet, Tell, Thing, World } from '../sim/world.ts';
+import { TRAP } from '../sim/world.ts';
 import { calm, set } from '../settings';
 import { HUES } from '../../../../supabase/functions/_shared/edungeon/foes.ts';
 import { wildOf } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
@@ -26,8 +27,8 @@ import coinUrl from '../../../idle/public/art/items/coin.webp?url';
 /** 화면 세로에 들어오는 길이 (칸) */
 const VIEW_H = 18;
 const SQ = Math.SQRT1_2;
-/** 고르는 화면에서 기사를 눕히는 각 · 돌리는 각 */
-const FRONT = [0.55, 0.55];
+/** 고르는 화면에서 캐릭터를 뒤로 눕히는 각: 카메라가 위에서 45도로 보므로 45도를 눕히면 똑바로 정면이다 */
+const FRONT = -Math.PI / 4;
 interface Num { x: number; y: number; z: number; t: number; s: string; c: string; size: number; dx: number; hurt?: number }
 export interface TownSpot { id: NpcId; x: number; z: number; name: string }
 
@@ -47,7 +48,7 @@ export class View {
   /** 같이 하는 사람들 (ui/app.ts 가 매 순간 넣는다). w 는 그 사람의 껍데기 판 (net/coop.ts ghost) */ mates: { id: string; name: string; w: World; dead: boolean; away: boolean; hp: number; /** 일으키는 정도 */ help: number }[] = []; private pals = new Map<string, { m: Knight | Hero3D; ring: T.Mesh; w: World }>();
   private hud: CanvasRenderingContext2D; private nums: Num[] = []; private map: HTMLCanvasElement | null = null; private seen: Uint8Array = new Uint8Array(0);
   private corpses: { m: Mob; t: number; x: number; z: number; spin: number }[] = []; private bossDie = -1; private world: World | null = null; private calmT = 0;
-  /** 기사 고르기: 기사를 가까이서 비춘다 */ close = false;
+  /** 기사 고르기: 기사를 가까이서 비춘다 */ close = false; /** 그때 캐릭터가 설 빈 곳 (화면 픽셀) */ area = { x: 0, y: 0, w: 0, h: 0 };
   private shake = 0; private t = 0; private cx = 0; private cz = 0; private W = 1; private H = 1; private dpr = 1; 
   /** 0 모두 · 1 그림자 끔 · 2 이펙트 반 · · 해상도 조금 낮춤 · 3 해상도 많이 낮춤 */ level = 0; private slow = 0; private at = 0; private crawl = 0; private trail = 0; /** 화면을 잠깐 당긴다 */ punch = 0; /** 기사 대신 비출 곳 */ focus: { x: number; z: number } | null = null; /** 할 말이 있는 사람 */ marks = new Set<string>(); private ms = 16; spots: TownSpot[] = []; mapOn = true; labels = true; /** 거점 사람의 한마디 */ say: { id: NpcId; text: string; t: number } | null = null; private sat = 0; private lost = false;
 
@@ -110,7 +111,7 @@ export class View {
     const m = loadBoss(region, () => { if (this.bossM && !this.bossM.rig && this.bossDie < 0 && w.run?.region === region && this.world === w) this.putBoss(w, region); }, BOSS_HUE[region][w.run ? wildOf(w.run) : 0]); if (!w.boss) return;
     if (this.bossM) { this.scene.remove(this.bossM.root); drop(this.bossM.root); } this.bossM = m ?? boss(region); this.scene.add(this.bossM.root);
   }
-  hero(w: World): void { this.heroW = w; if (this.knight) { this.scene.remove(this.knight.root); this.knight.dispose(); } const m = loadHero(w.elem, w.sex, () => { if (this.heroW === w && !(this.knight instanceof Hero3D)) this.hero(w); }); this.knight = m ? new Hero3D(w.elem, m, w.sex, w.stats.arm) : new Knight(w.elem, w.stats.arm); this.scene.add(this.knight.root); (this.rings.material as T.MeshBasicMaterial).color.set(TONE[w.elem][1]); }
+  hero(w: World): void { if (this.heroW !== w) this.waitT = 0; this.heroW = w; if (this.knight) { this.scene.remove(this.knight.root); this.knight.dispose(); } const m = loadHero(w.elem, w.sex, () => { if (this.heroW === w && !(this.knight instanceof Hero3D)) this.hero(w); }); this.knight = m ? new Hero3D(w.elem, m, w.sex, w.stats.arm) : new Knight(w.elem, w.stats.arm); this.scene.add(this.knight.root); (this.rings.material as T.MeshBasicMaterial).color.set(TONE[w.elem][1]); }
 
   /** 카메라를 기사 자리로 바로 옮긴다 */
   jump(w: World): void { this.cx = w.hero.x; this.cz = w.hero.z; }
@@ -214,19 +215,21 @@ export class View {
     const h = w.hero;
     // 카메라: 바로 따라가되 살짝 부드럽게, 부드럽게
     const k = 1 - Math.exp(-dt / (this.focus ? 0.16 : 0.07)), fo = this.focus ?? h; this.cx += (fo.x - this.cx) * k; this.cz += (fo.z + (w.run ? 0.4 : -0.6) - this.cz) * k; this.punch *= Math.exp(-dt * 5);
-    const wide = this.close && this.W > this.H, zoom = this.close ? 2.7 : 1 + (this.punch > 0.02 && !calm ? this.punch * 0.13 : 0); if (this.cam.zoom !== zoom) { this.cam.zoom = zoom; this.cam.updateProjectionMatrix(); }
-    this.shake = Math.max(0, this.shake - dt * 1.6); const sh = this.shake * this.shake * 2.2, sx = this.cx + (wide ? ((this.cam.right - this.cam.left) / zoom) * 0.27 : 0) + (Math.random() - 0.5) * sh, sy = (this.close ? -h.z * SQ + (wide ? 0.62 : -0.8) : -this.cz * SQ) + (Math.random() - 0.5) * sh;
+    // 고르는 화면: 제목과 설명 칸 사이의 빈 곳 한가운데에, 누구나 같은 키로 세운다
+    const A = this.area, tall = this.knight instanceof Hero3D ? this.knight.tall : 2.4, fit = this.close && A.h > 0 ? Math.min((A.h * 0.84) / tall, (A.w * 0.9) / 2.6) : 0, zoom = fit ? (fit * VIEW_H) / this.H : 1 + (this.punch > 0.02 && !calm ? this.punch * 0.13 : 0); if (this.cam.zoom !== zoom) { this.cam.zoom = zoom; this.cam.updateProjectionMatrix(); }
+    this.shake = Math.max(0, this.shake - dt * 1.6); const sh = this.shake * this.shake * 2.2, sx = (fit ? h.x - (A.x + A.w / 2 - this.W / 2) / fit : this.cx) + (Math.random() - 0.5) * sh, sy = (fit ? -h.z * SQ + tall / 2 - (this.H / 2 - A.y - A.h / 2) / fit : -this.cz * SQ) + (Math.random() - 0.5) * sh;
     // 카메라의 위쪽 축 = (0, √½, −√½): 그 축을 따라 sy 만큼
     // 그 자리에서 뒤(0, √½, √½)로 물러난 곳
     const far = 40 + this.cz * SQ; this.cam.position.set(sx, (sy + far) * SQ, (far - sy) * SQ);
     this.sun.position.set(h.x - 7, 14, h.z + 6); this.sun.target.position.set(h.x, 0, h.z); this.torch.position.set(h.x, 2.6, h.z + 1); this.torch.intensity = 7.5 + Math.sin(this.t * 9) * 0.7;
     if (this.stage.flames) (this.stage.flames.material as T.MeshBasicMaterial).opacity = 0.5 + Math.sin(this.t * 6) * 0.05 + Math.sin(this.t * 17) * 0.02;
+    this.stage.spikes((i) => { const p = (w.time + w.floor.traps[i].off * 0.36) % TRAP.every - TRAP.warn; return p < -0.5 ? 0 : p < 0 ? 0.14 : p < 0.08 ? 0.14 + p * 11 : p < 0.55 ? 1 : Math.max(0, 1 - (p - 0.55) * 3); }); // 끝이 살짝 비치면 곧 솟는다
     if (this.stage.pool) this.stage.pool.offset.set(Math.sin(this.t * 0.16) * 0.12 + this.t * 0.012, this.t * 0.02);
     this.knight.pose(w, w.stop > 0 ? 0 : dt);
-    // 고르는 화면: 카메라가 위에서 45도로 보므로, 몸을 뒤로 눕혀 정면과 얼굴이 다 보이게 한다
-    if (this.close) this.knight.root.rotation.set(-FRONT[0], FRONT[1], 0, 'YXZ');
-    // 고르는 화면: 모델을 받는 동안은 임시 모델 대신 빛이 돈다 (10초가 지나도 못 받으면 임시 모델이라도)
-    if (this.close && this.knight instanceof Knight) { this.waitT += dt; this.knight.root.visible = this.waitT > 10; if (this.waitT <= 10) for (let i = 0; i < 2; i++) { const a = this.t * 5 + i * 3.14; this.fx.spark(h.x + Math.sin(a) * 0.6, 0.3 + ((this.t * 0.9 + i * 0.5) % 1) * 1.5, h.z + Math.cos(a) * 0.6, 1, TONE[w.elem][i], { v: 0.1, up: 0.5, g: 0, s: 0.2, life: 0.5 }); } } else { this.waitT = 0; this.knight.root.visible = true; }
+    if (this.close) { if (this.knight instanceof Hero3D) this.knight.front(FRONT, h.atkT <= 0, dt); else this.knight.root.rotation.set(FRONT, 0, 0); }
+    for (let i = 0; i < this.spots.length; i++) this.npcs[i].visible = !this.close; // 고르는 화면에는 고르는 캐릭터만
+    // 고르는 화면: 모델을 받는 동안은 임시 모델 대신 빛이 돈다 (30초가 지나도 못 받으면 임시 모델이라도)
+    if (this.close && this.knight instanceof Knight) { this.waitT += dt; this.knight.root.visible = this.waitT > 30; if (this.waitT <= 30) for (let i = 0; i < 2; i++) { const a = this.t * 5 + i * 3.14; this.fx.spark(h.x + Math.sin(a) * 0.6, 0.3 + ((this.t * 0.9 + i * 0.5) % 1) * 1.5, h.z + Math.cos(a) * 0.6, 1, TONE[w.elem][i], { v: 0.1, up: 0.5, g: 0, s: 0.2, life: 0.5 }); } } else { this.waitT = 0; this.knight.root.visible = true; }
     this.drawMates(dt);
     if (h.dash?.land) { const q = Math.min(1, Math.max(0, 1 - h.dash.t / (h.dash.len || 0.42))); this.knight.root.position.y += Math.sin(q * Math.PI) * 2.8; }
     if (h.dash && !h.dash.land && (this.trail += dt) > 0.03) { this.trail = 0; const q = TONE[w.elem]; this.fx.discAt(h.x, h.z, 1.15, q[0], 0.5, 0.75); this.fx.column(h.x, h.z, 0.5, 2.2, q[1], 0.35); this.fx.spark(h.x, 0.7, h.z, 4, q[2], { v: 1.6, up: 2.6, s: 0.24, life: 0.5, spread: 0.4 }); }

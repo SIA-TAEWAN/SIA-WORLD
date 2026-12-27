@@ -5,7 +5,8 @@
  */
 import { DIFFS, ELEMS, K, KNIGHTS, REGIONS, type Elem } from '../../../supabase/functions/_shared/edungeon/data.ts';
 import { Rng } from '../../../supabase/functions/_shared/edungeon/rng.ts';
-import { canWear, enhanceCost, enhancePct, newState, regionOpen, runAction, nextNode, statPoints, statsOf, type ActionId, type EdState, type Reward } from '../../../supabase/functions/_shared/edungeon/rules.ts';
+import { canWear, meets, enhanceCost, enhancePct, newState, regionOpen, runAction, nextNode, statPoints, statsOf, type ActionId, type EdState, type Reward } from '../../../supabase/functions/_shared/edungeon/rules.ts';
+import { STAT_PLAN } from '../../../supabase/functions/_shared/edungeon/tree.ts';
 import { Bot } from '../src/sim/bot.ts';
 import { World, type Input } from '../src/sim/world.ts';
 
@@ -18,10 +19,11 @@ const act = (a: ActionId, ...args: unknown[]) => { const r = runAction(st, a, ar
 const attempt = (a: ActionId, ...args: unknown[]) => { try { act(a, ...args); return true; } catch { return false; } };
 
 function outfit(): void {
+  if (statPoints(st) > 0) act('statAuto');
   // 더 센 장비로 갈아 끼우고 나머지는 분해, 남는 재료로 무기 · 갑옷 강화, 기술 점수
   for (let again = true; again;) {
     again = false;
-    for (const it of st.bag) if (canWear(st, it)) for (const key of it.s === 'ring' ? ['ring1', 'ring2'] : [it.s]) if (statsOf(st, { ...st.eq, [key]: it }).power > statsOf(st).power * 1.005) { act('equip', it.id, key); again = true; break; }
+    for (const it of st.bag) if (canWear(st, it) && meets(st, it)) for (const key of it.s === 'ring' ? ['ring1', 'ring2'] : [it.s]) if (statsOf(st, { ...st.eq, [key]: it }).power > statsOf(st).power * 1.005) { act('equip', it.id, key); again = true; break; }
   }
   if (st.bag.length) attempt('melt', st.bag.map((x) => x.id));
   for (let i = 0; i < 40; i++) {
@@ -30,9 +32,10 @@ function outfit(): void {
     const c = enhanceCost(it); if (st.gold < c.gold || st.dust < c.dust) break;
     act('enhance', it.id);
   }
-  if (nextNode(st) >= 0) act('skillAuto'); if (statPoints(st) > 0) act('statAuto');
+  if (nextNode(st) >= 0) act('skillAuto');
   for (const g of Object.keys(st.gems)) while ((st.gems[g] ?? 0) > 0) { const it = Object.values(st.eq).find((x) => x.j.includes('')); if (!it) break; act('gem', it.id, it.j.indexOf(''), g); }
 }
+if (process.env.PLAN) STAT_PLAN[who as Elem] = process.env.PLAN.split(',').map(Number); // 능력치를 다르게 찍어 보기
 let total = 0, lost = 0, streak = 0;
 const maxDiff = Number(diffS);
 for (let run = 0; run < Number(maxS); run++) {

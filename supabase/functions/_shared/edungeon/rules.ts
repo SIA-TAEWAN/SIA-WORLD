@@ -219,6 +219,11 @@ export const mythOf = (it: Item) => (it.g > 4 ? MYTH[it.s] : null);
 export const fits = (e: Elem, it: Item): boolean => FAM_SLOTS.includes(it.s) && (!!pieceOf(it) || kindOf(it).fam === MASTERY[e].fam);
 /** 무기는 자기 직업 것만 */
 export const canWear = (st: EdState, it: Item): boolean => it.s !== 'weapon' || kindOf(it).who === st.knight;
+/** 필요한 [힘, 체력, 민첩, 지혜]. 세트 조각은 덜 든다 (다른 갈래끼리 섞여 있다) */
+export const needOf = (it: Item): number[] => (kindOf(it).q ?? [0, 0, 0, 0]).map((q) => { const n = Math.floor((q / 100) * STAT_PER_LV * (it.l - 1) * (pieceOf(it) ? 0.7 : 1)); return n < 3 ? 0 : n; });
+/** 모자란 [힘, 체력, 민첩, 지혜] */
+export const lackOf = (st: EdState, it: Item): number[] => needOf(it).map((n, i) => Math.max(0, n - st.stat[st.knight][i]));
+export const meets = (st: EdState, it: Item): boolean => !lackOf(st, it).some((n) => n);
 export const sexOf = (st: EdState, k: Elem = st.knight): Sex => st.look[k] ?? st.look[st.first ?? k] ?? 'm';
 export const kindOf = (it: Item) => KINDS[it.s][it.b ?? 0] ?? KINDS[it.s][0];
 /** 예전 저장의 세트 번호가 이 칸에 없는 조각을 가리키면 세트가 아니다 */
@@ -231,7 +236,9 @@ export interface Stats {
   uniq: Partial<Record<UniqId, true>>; /** 끼운 신화 */ myth: Partial<Record<SlotId, true>>; /** 시즌의 힘 (TIDES 번호, −1 = 없음) */ tide: number; /** 세트마다 끼운 조각 수 */ sets: number[]; /** 든 무기 (KINDS.weapon 번호) */ arm: number; /** 숙련에 맞는 방어구 수 */ mast: number; /** 찍은 비기 */ key: KeyId | null; power: number;
 }
 /** eq 를 넘기면 그 장비로 (비교 창) */
-export function statsOf(st: EdState, eq: Record<string, Item> = st.eq): Stats {
+/** 능력치가 모자란 장비는 힘을 잃는다. 단, 번호가 free 인 것은 채운 셈 친다 (바꾸면 어떨지 보기) */
+export function statsOf(st: EdState, worn: Record<string, Item> = st.eq, free = -1): Stats {
+  const eq: Record<string, Item> = {}; for (const k in worn) if (worn[k] && (worn[k].id === free || meets(st, worn[k]))) eq[k] = worn[k];
   const kn = KNIGHTS[st.knight], b = Object.fromEntries(OPT_IDS.map((i) => [i, 0])) as Record<OptId, number>;
   let atk = 0.35 * BASE.heroAtk * curve(st.lv), hp = 0.6 * BASE.heroHp * curve(st.lv);
   const uniq: Stats['uniq'] = {}, myth: Stats['myth'] = {}, on: Set<SlotId>[] = SETS.map(() => new Set());
@@ -258,7 +265,7 @@ export function statsOf(st: EdState, eq: Record<string, Item> = st.eq): Stats {
   const p = Object.fromEntries(OPT_IDS.map((i) => [i, 0])) as Record<OptId, number>;
   STATS.forEach((x, i) => { for (const [o, v] of x.v) p[o] += v * st.stat[st.knight][i]; });
   for (const o of OPT_IDS) if (o !== 'atk' && o !== 'hp') b[o] = Math.round((b[o] + p[o]) * 10) / 10;
-  const arm = eq.weapon && canWear(st, eq.weapon) ? (eq.weapon.b ?? 0) : armOf(st.knight), A = KINDS.weapon[arm].arm!;
+  const arm = worn.weapon && canWear(st, worn.weapon) ? (worn.weapon.b ?? 0) : armOf(st.knight), A = KINDS.weapon[arm].arm!;
   const s = {
     atk: atk * kn.atk * (1 + b.atk / 100) * (1 + p.atk / 100), hp: Math.round(hp * kn.hp * (1 + b.hp / 100) * (1 + p.hp / 100)),
     crit: Math.min(75, 5 + b.crit), cdmg: 50 + b.cdmg, speed: kn.speed * (1 + Math.min(35, b.speed) / 100), aspd: kn.aspd * A.spd * (1 + Math.min(60, b.aspd) / 100),
@@ -299,10 +306,15 @@ export const regionOpen = (st: EdState, region: number, diff: number): boolean =
 export const abyssOpen = (st: EdState): boolean => st.cleared[0][0] >= K.floors;
 /** 던전이 거친 정도: 보통 0 · 악몽 1 · 지옥 2. 심연은 깊이로 */
 export const wildOf = (run: Run): number => (run.mode === 'abyss' ? (run.floor >= 25 ? 2 : run.floor >= 8 ? 1 : 0) : run.diff);
-export const floorOf = (run: Run): Floor => genFloor(run.seed, run.mode === 'abyss' ? K.floors : run.floor, run.mode === 'story' && run.floor === K.floors, run.region, wildOf(run));
+export const floorOf = (run: Run): Floor => genFloor(run.seed, run.mode === 'abyss' ? K.floors : run.floor, run.mode === 'story' && run.floor === K.floors, run.region, wildOf(run), run.mode === 'abyss');
 const mobGold = (lv: number): number => Math.round(BASE.gold * (1 + 0.15 * (lv - 1)));
 
-export interface Ctx { now: number; rnd(): number; uuid(): string }
+export interface Ctx { now: number; rnd(): number; uuid(): string; /** 관리자 계정: 배속만큼 시간 검사를 넉넉하게, 접속할 때마다 소모품을 가득 (서버가 계정을 보고 정한다) */ admin?: boolean }
+/** 관리자 배속의 끝 */
+export const FAST = 5;
+/** 관리자의 소모품: 다 쓸 수 없을 만큼 */
+const PLENTY = { gold: 99_999_999, dust: 9_999_999, gem: 999, shard: 9_999 } as const;
+function fill(st: EdState): void { st.gold = Math.max(st.gold, PLENTY.gold); st.dust = Math.max(st.dust, PLENTY.dust); st.shard = Math.max(st.shard, PLENTY.shard); for (const e of CORE) for (let l = 1; l <= GEM_MAX; l++) st.gems[e + l] = Math.max(st.gems[e + l] ?? 0, PLENTY.gem); }
 export interface RunOp { op: 'start' | 'end'; id: string; ms?: number; kills?: number; won?: boolean }
 export interface Out { state: EdState; out: Record<string, unknown>; /** 판 기록 (해피코인 · 랭킹은 SQL 이 이것으로) */ run: RunOp | null }
 
@@ -376,7 +388,7 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
   };
 
   switch (action) {
-    case 'ping': break;
+    case 'ping': break; // 관리자의 소모품은 맨 끝에서 채운다
     case 'start': res.run = start(st, args, cx); break;
     case 'join': res.run = start(st, args, cx, true); break;
     case 'finish': res.run = finish(st, args, cx); res.out.reward = st.last; break;
@@ -386,6 +398,7 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
       let key = f.it.s as string;
       if (f.it.s === 'ring') key = args[1] === 'ring1' || args[1] === 'ring2' ? (args[1] as string) : !st.eq.ring1 ? 'ring1' : 'ring2';
       if (!canWear(st, f.it)) deny('other knight');
+      if (!meets(st, f.it)) deny('need stat');
       const old = st.eq[key];
       st.bag.splice(f.i, 1); st.eq[key] = f.it;
       if (old) st.bag.push(old);
@@ -586,6 +599,7 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
       break;
     }
   }
+  if (cx.admin) fill(st);
   return res;
 }
 
@@ -619,21 +633,21 @@ function start(st: EdState, args: unknown[], cx: Ctx, join = false): RunOp {
   }
   const run: Run = { id: `${cx.uuid()}:${region}.${diff}.${mode === 'abyss' ? 0 : floor}`, mode, region, floor, diff, lv, seed, at: cx.now, drops: {}, gems: {}, box: {} };
   if (p) run.join = true;
-  const f = floorOf(run), find = mode === 'abyss' ? Math.min(3, 1 + floor / 25) : DIFFS[diff].find;
+  const f = floorOf(run), find = K.dropFind * (mode === 'abyss' ? Math.min(3, 1 + floor / 25) : DIFFS[diff].find);
   // 떨어질 것은 계정의 씨앗에서 정한다: 끝내지 않고 다시 시작하면 같은 것이 나온다 (좋은 것이 나올 때까지 다시 시작하지 못하게). 씨앗은 finish 에서 바뀐다.
   // 받은 것이 있는 씨앗은 30초가 지나면 새로 (일찍 쓰러진 다음 층의 상자가 비지 않게)
   if (!st.luck.s || (st.luck.no.length && cx.now - st.luck.at >= FAIR.fresh * 1000)) st.luck = { s: cx.rnd() || 1, at: cx.now, no: [] };
   // 이미 받은 번호는 받은 횟수만큼 다른 줄기에서 정한다: 다음 층의 같은 번호 상자가 비지 않고, 다시 시작해도 바뀌지 않는다
   const no = new Map<string, number>(); for (const x of st.luck.no) no.set(x, (no.get(x) ?? 0) + 1);
   const luck = (n: number, key = ''): Rng => new Rng((st.luck.s ^ Math.imul(n + 1, 0x9e3779b1) ^ Math.imul(no.get(key) ?? 0, 0x85ebca6b)) >>> 0);
-  let k = 0;
+  let k = 0; const thin = mode === 'story' ? K.thin : 1;
   // 세트: 그 지역 것. 심연은 심연 것, 악몽 · 지옥은 별의 인도도 섞여 나온다
   const own = regionSet(region), sets = mode === 'abyss' ? [4, 4, own] : diff ? [own, own, 5] : [own], gem = (r: Rng) => (region < 4 && r.chance(50) ? CORE[region] : CORE[r.int(4)]) + (1 + Math.min(2, Math.floor(lv / 35)));
   f.mobs.forEach((m, i) => {
     if (m.role === 'goblin' || m.tiny) return;
     const r = luck(i, 'm' + i);
     const boss = m.role === 'boss', first = boss && st.cleared[diff][region] < K.floors && (!p || st.cleared[diff][region] === floor - 1); // 남의 판에 따라 들어온 사람은 제 차례일 때만 첫 처치 보상
-    if (!boss && !r.chance(m.trait ? K.dropElite : K.dropMob)) return;
+    if (!boss && r.int(10_000) >= (m.trait ? K.dropElite : K.dropMob) * thin * 100) return;
     // 200개가 나오는 동안 전설이 없었으면 다음 것은 전설
     const pity = st.pity + ++k > K.pity;
     if (pity) k = -1e6;
@@ -675,38 +689,38 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
   const run = st.run;
   if (!run || run.id !== id) return deny('no run');
   const q = (args[1] ?? {}) as Record<string, unknown>, f = floorOf(run);
-  const ms = int(q.ms, 0, 6 * 3_600_000), pots = int(q.pots, 0, K.potions + K.manas + 2);
+  const ms = int(q.ms, 0, 6 * 3_600_000), pots = int(q.pots, 0, K.potions + K.manas + 4);
   let kills = ids(q.kills, f.mobs.length, f.mobs.length - 1), picks = ids(q.picks, f.mobs.length, f.mobs.length - 1); const dead = new Set(kills), open = ids(q.open ?? [], f.spots.length, f.spots.length - 1);
   // 다 깨 가는 판에 막 들어온 사람은 너무 짧아서 깬 것으로 치지 않는다 (잡은 것과 주운 것은 받는다)
   const won = q.won === true && !(run.join && Number(q.ms) < K.minRunMs);
   // 스토리는 서버가 잰 시간으로 본다: 화면을 끄면 기기의 시간은 멈추고, 돌아오면 동료가 잡은 것이 한꺼번에 온다
-  const least = leastMs(f), past = Math.max(0, cx.now - run.at), took = run.mode === 'abyss' ? Math.min(ms, past) : past;
+  const least = leastMs(f), fast = cx.admin ? FAST : 1, past = Math.max(0, cx.now - run.at) * fast, took = run.mode === 'abyss' ? Math.min(ms, past) : past;
   // 말이 되는 판인가: 서버가 잰 시간보다 오래 싸웠을 수 없고, 시간에 견줘 너무 많이 잡았을 수 없다
   // 스토리는 넷이 함께 잡은 것도 세므로 넉넉하게
   const sec = took / 1000, rate = run.mode === 'abyss' ? FAIR.kills : FAIR.party;
-  if (cx.now - run.at < ms - 3000 || kills.length > 3 + Math.min(20, sec * 5) + sec * rate) deny('bad result');
+  if (past < ms - 3000 || kills.length > 3 + Math.min(20, sec * 5) + sec * rate) deny('bad result');
   // 이미 깬 층을 쉬지 않고 도는 것: 여러 판을 이어서 초당 12마리꼴 (1분치는 몰아서)
-  { const w = Math.max(st.work, cx.now - 60_000) + (kills.length * 1000) / FAIR.work; if (w > cx.now) deny('bad result'); st.work = Math.ceil(w); }
+  { const w = Math.max(st.work, cx.now - 60_000) + (kills.length * 1000) / (FAIR.work * fast); if (w > cx.now) deny('bad result'); st.work = Math.ceil(w); }
   if (won && (!dead.has(goalOf(f)) || took < least)) deny('bad result');
   if (run.mode === 'abyss' && won && ms > K.abyssSec * 1000 + 500) deny('bad result');
   // 심연은 혼자 한다: 그 공격력으로 그 시간에 잡을 수 있는 목표여야 한다
   if (run.mode === 'abyss' && won && mobLife(run, f.mobs[goalOf(f)]) > statsOf(st).atk * FAIR.dps * sec) deny('bad result');
   // 새로 깬 층과 심연 기록은 10초에 하나꼴 (다섯까지는 몰아서)
-  if (won && (run.mode === 'abyss' ? run.floor > st.abyss.best || (seasonOf(run.at) === st.season.n && run.floor > st.season.best) : run.floor === st.cleared[run.diff][run.region] + 1)) { const from = Math.max(st.step, cx.now - FAIR.step * 5); if (from + FAIR.step > cx.now) deny('bad result'); st.step = from + FAIR.step; }
+  if (won && (run.mode === 'abyss' ? run.floor > st.abyss.best || (seasonOf(run.at) === st.season.n && run.floor > st.season.best) : run.floor === st.cleared[run.diff][run.region] + 1)) { const one = FAIR.step / fast, from = Math.max(st.step, cx.now - FAIR.step * 5); if (from + one > cx.now) deny('bad result'); st.step = from + one; }
   if (picks.some((i) => !dead.has(i) || !run.drops[i])) deny('bad result');
   // 상자는 하나에 4초 넘게 걸린다 (들어가자마자 다 열었다고 할 수 없게)
   if (open.some((i) => f.spots[i].kind !== 'chest') || open.length * 4000 > took) deny('bad result');
   // 닿을 수 없는 시간에 잡았다는 보스는 치지 않는다. 보스는 여러 판을 이어서 8초에 하나꼴(다섯까지는 몰아서)로만 친다:
   // 들어갔다 나오기를 되풀이해 조각 · 신화 · 펫을 받지 못하게. 층을 읽고 결과를 보는 시간이 있어 정직한 사람은 걸리지 않는다
   let early = !run.join && took < least;
-  if (!early && kills.some((i) => f.mobs[i].role === 'boss')) { const from = Math.max(st.pace, cx.now - K.minRunMs * 5); if (from + K.minRunMs > cx.now) early = true; else st.pace = from + K.minRunMs; }
+  if (!early && kills.some((i) => f.mobs[i].role === 'boss')) { const one = K.minRunMs / fast, from = Math.max(st.pace, cx.now - K.minRunMs * 5); if (from + one > cx.now) early = true; else st.pace = from + one; }
   if (early) { const slow = (i: number): boolean => f.mobs[i].role !== 'boss'; kills = kills.filter(slow); picks = picks.filter(slow); }
 
   const lvFrom = st.lv, gm = run.mode === 'abyss' ? 1.2 : DIFFS[run.diff].gold, s = statsOf(st);
   let xp = 0, gold = 0, elites = 0, bosses = 0;
   const gems: string[] = [];
   for (const i of kills) {
-    const m = f.mobs[i], k = MOB[m.role].xp * (m.trait ? ELITE.xp : m.tiny ? 0.3 : 1);
+    const m = f.mobs[i], k = MOB[m.role].xp * (run.mode === 'story' && m.role !== 'boss' && m.role !== 'goblin' ? K.thin : 1) * (m.trait ? ELITE.xp : m.tiny ? 0.3 : 1);
     xp += mobXp(run.lv) * k; gold += mobGold(run.lv) * k;
     if (m.trait) elites++; if (m.role === 'boss') bosses++;
     if (run.gems[i]) gems.push(run.gems[i]);
