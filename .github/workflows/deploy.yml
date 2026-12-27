@@ -9,6 +9,9 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+    # 문서(.md)만 바뀐 push 는 배포하지 않는다 (사이트가 그대로다). shared/ 의 .md 는 검사 스크립트가 읽으므로 돈다.
+    # 건너뛴 커밋은 다음 배포가 '마지막 성공 배포 → 지금'으로 같이 본다
+    paths: ['**', '!**.md', 'shared/**.md']
   workflow_dispatch:
 
 # 사이트를 올리는 권한(pages · id-token)은 올리는 작업(deploy)에만 준다: 패키지마다 npm ci · 빌드를 돌리는 작업들이
