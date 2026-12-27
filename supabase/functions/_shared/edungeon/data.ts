@@ -41,8 +41,15 @@ export const TIERS = [
 /** [그 단계가 시작하는 레벨, 기본 수치 · 값을 정하는 레벨]. 수치의 레벨은 그 단계가 나오는 층들의 가운데에 맞춘다:
  *  보통은 두 층(레벨 +0 · +2)의 가운데, 악몽 · 지옥은 다섯 층(+0 … +4) 가운데 보스 쪽 (보스가 단계의 맨 위 레벨이라 한가운데로 두면 버겁다) */
 const TIER_AT: [number, number][] = [];
-for (let r = 0; r < 5; r++) TIER_AT.push([r * 10 + 1, r * 10 + 2], [r * 10 + 5, r * 10 + 6], [r * 10 + 9, r * 10 + 10]);
-for (let r = 0; r < 10; r++) TIER_AT.push([51 + r * 5, 54 + r * 5]);
+/** 난이도의 첫 레벨: 보통 1~30 · 악몽 31~55 · 지옥 56~80 (주인 요청 2026-12-27: 디아블로 2 의 빠르기) */
+const DIFF_LV = [1, 31, 56] as const;
+/** 보통: 층의 자리(0 … 49: 지역 × 10 + (층 − 1) × 2, 보스는 하나 더)를 1 … 30 으로. 악몽 · 지옥: 지역마다 다섯 레벨, 한 층에 하나씩 */
+const lvAt = (diff: number, x: number): number => (diff ? DIFF_LV[diff] + Math.floor(x / 10) * 5 + Math.min(4, (x % 10) >> 1) : 1 + Math.round((x * 29) / 49));
+// 보통은 지역마다 세 단계 (1~2층 · 3~4층 · 보스 층), 악몽 · 지옥은 지역마다 한 단계
+for (let r = 0; r < 5; r++) for (const x of [0, 4, 9]) TIER_AT.push([lvAt(0, r * 10 + x), (TIER_AT.length + 1) * 2]); // 수치의 레벨은 두 레벨씩 고르게 (2 … 30)
+for (let d = 1; d < 3; d++) for (let r = 0; r < 5; r++) TIER_AT.push([lvAt(d, r * 10), lvAt(d, r * 10) + 3]);
+/** 레벨을 낮추기 전(저장 2판까지)의 장비 레벨을 같은 단계의 지금 레벨로 */
+export const oldItemLv = (l: number): number => TIER_AT[l <= 50 ? Math.floor((l - 1) / 10) * 3 + ((l - 1) % 10 < 4 ? 0 : (l - 1) % 10 < 8 ? 1 : 2) : 15 + Math.min(9, Math.floor((l - 51) / 5))][0];
 /** 0부터 */
 export const tierOf = (l: number): number => { let t = 0; while (t < TIER_AT.length - 1 && TIER_AT[t + 1][0] <= l) t++; return t; };
 export const tierLv = (l: number): number => TIER_AT[tierOf(l)][1];
@@ -51,13 +58,16 @@ export const tierFrom = (l: number): number => TIER_AT[tierOf(l)][0];
 
 // ── 난이도 ──
 export const DIFFS = [
-  { name: '보통', lv: 1, per: 2, hp: 1, atk: 1, find: 1, gold: 1 },
-  { name: '악몽', lv: 51, per: 1, hp: 1.55, atk: 1.45, find: 1.6, gold: 1.3 },
-  { name: '지옥', lv: 76, per: 1, hp: 1.9, atk: 1.8, find: 2.4, gold: 1.7 },
+  { name: '보통', hp: 1, atk: 1, find: 1, gold: 1 },
+  { name: '악몽', hp: 1.55, atk: 1.45, find: 1.6, gold: 1.3 },
+  { name: '지옥', hp: 1.9, atk: 1.8, find: 2.4, gold: 1.7 },
 ] as const;
-/** 보통 1~50 (한 층에 둘씩, 보스는 하나 더) · 악몽 51~75 · 지옥 76~100 (한 층에 하나씩) */
-export const monsterLevel = (region: number, floor: number, diff: number): number => DIFFS[diff].lv + ((region * 10 + (floor - 1) * 2 + (floor === K.floors ? 1 : 0)) * DIFFS[diff].per >> 1);
-export const abyssLevel = (depth: number): number => 10 + depth * 2;
+/** 보통 1~30 · 악몽 31~55 · 지옥 56~80. 99레벨은 그 뒤 끝없는 심연에서 */
+export const monsterLevel = (region: number, floor: number, diff: number): number => lvAt(diff, region * 10 + (floor - 1) * 2 + (floor === K.floors ? 1 : 0));
+/** 첫 지역을 깬 레벨에서 시작해 25층쯤이 악몽 가운데, 56층이 지옥 끝 */
+export const abyssLevel = (depth: number): number => 7 + Math.round(depth * 1.3);
+/** 그 레벨에서 나오는 보석의 등급 (1 … 3): 보통 뒤쪽부터 2, 악몽 뒤쪽부터 3 */
+export const gemRank = (lv: number): number => 1 + (lv >= 21 ? 1 : 0) + (lv >= 50 ? 1 : 0);
 
 // ── 몬스터 ──
 /** 돌격형 · 원거리형 · 방패형 · 자폭형 · 보물 고블린(때리지 않고 달아난다) · 보스 */
