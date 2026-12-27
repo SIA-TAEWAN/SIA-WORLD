@@ -164,7 +164,7 @@ export const ch4: Chapter = {
           talk: [{ if: ['z:4-5'], scene: 'gron_2' }, { scene: 'gron_1' }],
         },
         {
-          id: 'keeper', t: 'npc', x: 46, z: 0.5, look: 'knight:earth:f', name: '문지기',
+          id: 'keeper', t: 'npc', x: 46, z: 0.5, look: 'knight:earth:m', name: '문지기',
           talk: [{ if: ['ch:4'], scene: 'keeper_2' }, { scene: 'keeper_1' }],
         },
         // 뒤질 곳

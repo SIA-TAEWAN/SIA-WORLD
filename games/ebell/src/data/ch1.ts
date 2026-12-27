@@ -40,7 +40,7 @@ export const ch1: Chapter = {
           talk: [{ if: ['f:c1_done'], scene: 'cat_2' }, { scene: 'cat_1' }],
         },
         {
-          id: 'toben', t: 'npc', x: 45, z: -2, look: 'knight:earth:m', name: '종지기 토벤',
+          id: 'toben', t: 'npc', x: 45, z: -2, look: 'clerk', name: '종지기 토벤',
           talk: [{ if: ['f:c1_done'], scene: 'toben_3' }, { if: ['f:c1_lunch'], scene: 'toben_2' }, { scene: 'toben_1' }],
         },
         {
