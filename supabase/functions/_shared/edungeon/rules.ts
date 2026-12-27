@@ -7,7 +7,7 @@
  */
 import {
   BASE, BOSS_LOOT, BOUNTIES, DEEDS, CHESTS, CORE, DIFFS, ELEMS, ELITE, GOBLIN, GEM_MAX, GEM_OPT, GRADES, K, KNIGHTS, MOB, OPTS, OPT_IDS, REGIONS, SLOTS, WEAR,
-  abyssLevel, curve, gemValue, mobHpRamp, monsterLevel, rankMul, type Core, type Elem, type Role, type Sex, type OptId, type SlotId,
+  TIERS, abyssLevel, curve, gemValue, mobHpRamp, monsterLevel, rankMul, tierFrom, tierLv, tierOf, type Core, type Elem, type Role, type Sex, type OptId, type SlotId,
 } from './data.ts';
 import { FAM_SLOTS, MASTERY, KINDS, PREFIX, SETS, SET_BOSS_PCT, SET_PCT, UNIQUE, armOf, regionSet, setKind, uniqId, type UniqId } from './gear.ts';
 import { LOAD, LOAD0, MOD_NODE, NODES, SKILL_NODE, STATS, STAT_PER_LV, STAT_PLAN, TREE, planOf, type KeyId } from './tree.ts';
@@ -180,7 +180,7 @@ export function nextStat(st: EdState): number {
 const slotOf = (s: SlotId) => SLOTS.find((x) => x.id === s)!;
 /** 강화까지 더한 기본 능력 */
 export function itemMain(it: Item): { atk: number; hp: number } {
-  const s = slotOf(it.s), m = curve(it.l) * GRADES[it.g].mul * (1 + 0.08 * it.e);
+  const s = slotOf(it.s), m = curve(tierLv(it.l)) * GRADES[it.g].mul * (1 + 0.08 * it.e);
   return { atk: s.atk * BASE.heroAtk * m, hp: s.hp * BASE.heroHp * m };
 }
 /** 등급마다 나올 수 있는 옵션 값 [작게, 크게]: 신화는 위쪽 절반에서 */
@@ -220,7 +220,7 @@ export const fits = (e: Elem, it: Item): boolean => FAM_SLOTS.includes(it.s) && 
 /** 무기는 자기 직업 것만 */
 export const canWear = (st: EdState, it: Item): boolean => it.s !== 'weapon' || kindOf(it).who === st.knight;
 /** 필요한 [힘, 체력, 민첩, 지혜]. 세트 조각은 덜 든다 (다른 갈래끼리 섞여 있다) */
-export const needOf = (it: Item): number[] => (kindOf(it).q ?? [0, 0, 0, 0]).map((q) => { const n = Math.floor((q / 100) * STAT_PER_LV * (it.l - 1) * (pieceOf(it) ? 0.7 : 1)); return n < 3 ? 0 : n; });
+export const needOf = (it: Item): number[] => (kindOf(it).q ?? [0, 0, 0, 0]).map((q) => { const n = Math.floor((q / 100) * STAT_PER_LV * (tierFrom(it.l) - 1) * (pieceOf(it) ? 0.7 : 1)); return n < 3 ? 0 : n; });
 /** 모자란 [힘, 체력, 민첩, 지혜] */
 export const lackOf = (st: EdState, it: Item): number[] => needOf(it).map((n, i) => Math.max(0, n - st.stat[st.knight][i]));
 export const meets = (st: EdState, it: Item): boolean => !lackOf(st, it).some((n) => n);
@@ -228,7 +228,7 @@ export const sexOf = (st: EdState, k: Elem = st.knight): Sex => st.look[k] ?? st
 export const kindOf = (it: Item) => KINDS[it.s][it.b ?? 0] ?? KINDS[it.s][0];
 /** 예전 저장의 세트 번호가 이 칸에 없는 조각을 가리키면 세트가 아니다 */
 export const pieceOf = (it: Item): string => SETS[it.k]?.piece[it.s]?.[0] ?? '';
-export const itemName = (it: Item): string => pieceOf(it) || mythOf(it)?.n || (it.g === 4 ? UNIQUE[it.s][it.u ?? 0].n : `${it.o[0] ? PREFIX[it.o[0][0]] + ' ' : ''}${kindOf(it).n}`);
+export const itemName = (it: Item): string => pieceOf(it) || mythOf(it)?.n || (it.g === 4 ? UNIQUE[it.s][it.u ?? 0].n : `${it.o[0] ? PREFIX[it.o[0][0]] + ' ' : ''}${TIERS[tierOf(it.l)]} ${kindOf(it).n}`);
 
 // ── 기사 능력치 ──
 export interface Stats {
@@ -324,10 +324,10 @@ function ids(v: unknown, max: number, hi = 1e9): number[] {
 }
 
 // ── 값 ──
-export const enhanceCost = (it: Item) => ({ gold: Math.round(12 * (1 + 0.15 * it.l) * (it.e + 1) * (1 + it.g * 0.4)), dust: Math.round((it.e + 1) * (1 + it.g) * (1 + it.l / 25)) });
+export const enhanceCost = (it: Item) => ({ gold: Math.round(12 * (1 + 0.15 * tierLv(it.l)) * (it.e + 1) * (1 + it.g * 0.4)), dust: Math.round((it.e + 1) * (1 + it.g) * (1 + tierLv(it.l) / 25)) });
 export const enhancePct = (e: number): number => [100, 100, 95, 85, 75, 65, 55, 45, 35, 25][e] ?? 0;
-export const meltDust = (it: Item): number => Math.round([1, 3, 8, 20, 60, 200][it.g] * (1 + it.l / 25));
-export const sellGold = (it: Item): number => Math.round(6 * (1 + 0.15 * it.l) * [1, 2, 4, 9, 25, 80][it.g]);
+export const meltDust = (it: Item): number => Math.round([1, 3, 8, 20, 60, 200][it.g] * (1 + tierLv(it.l) / 25));
+export const sellGold = (it: Item): number => Math.round(6 * (1 + 0.15 * tierLv(it.l)) * [1, 2, 4, 9, 25, 80][it.g]);
 export const buyGold = (it: Item): number => sellGold(it) * 12;
 /** 뽑기: 칸만 고르고 무엇이 나올지 모른다 */
 export const gambleGold = (st: EdState): number => Math.round(110 * (1 + 0.15 * st.lv));
@@ -335,8 +335,8 @@ export const GAMBLE_FIND = 1.5;
 /** 등급이 나올 확률(%), 일반부터. 좋은 등급의 몫이 find 배 */
 export const gradePct = (find: number): number[] => { const p = GRADES.map((g, i) => (i >= 2 ? g.pct * find : g.pct)); p[0] = Math.max(0, 100 - sum(p.slice(1))); return p; };
 /** 옵션 한 줄 다시 뽑기: 할수록 비싸진다 */
-export const rerollCost = (it: Item) => { const n = 1 + 0.35 * Math.min(12, it.rn ?? 0); return { gold: Math.round(30 * (1 + 0.15 * it.l) * (1 + it.g * 0.4) * n), dust: Math.round((2 + 2 * it.g) * (1 + it.l / 25) * n) }; };
-export const imprintCost = (it: Item) => ({ gold: Math.round(150 * (1 + 0.15 * it.l)), dust: Math.round(30 * (1 + it.l / 25)) });
+export const rerollCost = (it: Item) => { const n = 1 + 0.35 * Math.min(12, it.rn ?? 0); return { gold: Math.round(30 * (1 + 0.15 * tierLv(it.l)) * (1 + it.g * 0.4) * n), dust: Math.round((2 + 2 * it.g) * (1 + tierLv(it.l) / 25) * n) }; };
+export const imprintCost = (it: Item) => ({ gold: Math.round(150 * (1 + 0.15 * tierLv(it.l))), dust: Math.round(30 * (1 + tierLv(it.l) / 25)) });
 /** 고유 효과를 새길 수 있는 장비: 희귀부터, 세트가 아닌 것 */
 export const canImprint = (it: Item): boolean => it.g >= 2 && !pieceOf(it);
 /** 조합: 같은 등급 여럿 → 하나. 무엇이 나오는지 (null = 섞을 수 없다). 칸이 모두 같으면 그 칸으로 나온다 */
@@ -348,7 +348,7 @@ export function mixOf(l: Item[]): { g: number; set: number; slot: SlotId | null;
   return { g: Math.min(4, g + 1), set: -1, slot: l.every((x) => x.s === l[0].s) ? l[0].s : null, lv, gold };
 }
 /** 조합식을 새기는 값 · 새길 수 있는 장비인가 */
-export const wordCost = (it: Item) => ({ gold: Math.round(80 * (1 + 0.15 * it.l)), dust: Math.round(15 * (1 + it.l / 25)) });
+export const wordCost = (it: Item) => ({ gold: Math.round(80 * (1 + 0.15 * tierLv(it.l))), dust: Math.round(15 * (1 + tierLv(it.l) / 25)) });
 export const canWord = (it: Item, w: number): boolean => it.g >= 2 && WORDS[w].s.includes(it.s) && it.w !== w;
 export const forgeGold = (st: EdState): number => Math.round(2000 * (1 + 0.15 * st.lv));
 export const resetGold = (st: EdState): number => 50 * st.lv;
