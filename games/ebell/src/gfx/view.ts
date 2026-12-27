@@ -6,6 +6,7 @@
 import * as T from 'three';
 import type { World as DungeonWorld } from '../../../edungeon/src/sim/world';
 import { loadBoss } from '../../../edungeon/src/gfx/boss3d';
+import { hasKnight, loadKnight, loadOwn } from './boss';
 import { Fx, TONE } from '../../../edungeon/src/gfx/fx';
 import { Hero3D, loadHero } from '../../../edungeon/src/gfx/hero3d';
 import { Herd, glow, softTex, toon } from '../../../edungeon/src/gfx/kit';
@@ -31,9 +32,16 @@ const blank = (x: number, z: number, dir: number): Pose => ({ x, y: 0, z, dir, m
 /** 던전의 기사 모델을 이 게임의 값으로 움직인다 */
 class Body {
   readonly root = new T.Group(); private h3: Hero3D | null = null; private temp: T.Mesh | null; private castN = 0; private last = 0; off = false;
-  constructor(readonly elem: Elem, readonly sex: 'm' | 'f', arm: number, tint: string | null, private scale = 1) {
+  /** own = 이 게임만의 몸 (boss.ts loadKnight). 동작 · 무기 · 망토는 던전 기사의 것을 쓰고, 무기와 망토만 tint 로 물들인다 */
+  constructor(readonly elem: Elem, readonly sex: 'm' | 'f', arm: number, tint: string | null, private scale = 1, own = '') {
     this.temp = new T.Mesh(new T.CapsuleGeometry(0.34, 0.9, 4, 10), toon({ color: tint ?? TONE[elem][1] })); this.temp.position.y = 0.8; this.temp.castShadow = true; this.root.add(this.temp);
-    const put = (): void => { const m = loadHero(elem, sex, () => undefined); if (!m || this.off || this.h3) return; this.h3 = new Hero3D(elem, m, sex, arm); if (tint) this.h3.mat.color.set(tint); this.root.remove(this.temp!); this.temp!.geometry.dispose(); (this.temp!.material as T.Material).dispose(); this.temp = null; this.root.add(this.h3.root); };
+    const put = (): void => {
+      const m = loadHero(elem, sex, () => undefined), mine = own ? loadKnight(own, put) : 'none'; if (!m || !mine || this.off || this.h3) return;
+      const h = (this.h3 = new Hero3D(elem, mine === 'none' ? m : { ...m, scene: mine.scene, map: mine.map }, sex, arm));
+      if (tint && mine === 'none') h.mat.color.set(tint);
+      else if (tint) { h.mat.emissive.set('#26262c'); const dim = new Map<T.Material, T.Material>(); h.root.traverse((o) => { if (!(o instanceof T.Mesh) || o.material === h.mat || Array.isArray(o.material)) return; let d = dim.get(o.material); if (!d) { d = (o.material as T.Material).clone(); (d as T.MeshToonMaterial).color?.set(tint); dim.set(o.material, d); } o.material = d; }); }
+      this.root.remove(this.temp!); this.temp!.geometry.dispose(); (this.temp!.material as T.Material).dispose(); this.temp = null; this.root.add(h.root);
+    };
     if (loadHero(elem, sex, put)) put();
   }
   set(p: Pose, dt: number): void {
@@ -54,7 +62,7 @@ export class View {
   private stage: Stage | null = null; private zone: Zone | null = null; private bodies = new Map<string, Body>(); private standees: { s: Standee; o: T.Object3D; body: Body | null; pose: Pose | null }[] = [];
   private herds = new Map<string, Herd | null>(); private blobs: T.InstancedMesh; private shots: T.InstancedMesh; private shields: T.InstancedMesh;
   private tells: { circle: T.Mesh[]; cone: T.Mesh[]; line: T.Mesh[]; ring: T.Mesh[] } = { circle: [], cone: [], line: [], ring: [] }; private tellG = new T.Group();
-  private bossM: BossModel | null = null; private bossB: Body | null = null; private bossId = ''; private bossPose: Pose | null = null; private gateM: T.Mesh;
+  private bossM: BossModel | null = null; /** 이 게임의 모델이다 (던전 것을 빌릴 때의 크기 배수는 쓰지 않는다) */ private bossOwn = false; private bossB: Body | null = null; private bossId = ''; private bossPose: Pose | null = null; private gateM: T.Mesh;
   private texts: Text[] = []; private marks = new Map<string, string>();
   private t = 0; private shake = 0; private flash = 0; private cx = 0; private W = 1; private H = 1; private dpr = 1; lost = false;
   /** 0 좋음 … 3 가장 가벼움 */
@@ -220,7 +228,7 @@ export class View {
   private drawBoss(m: Mob, dt: number): void {
     const b = m.boss!; if (this.bossId !== m.bossId) {
       this.dropBoss(); this.bossId = m.bossId!;
-      if (typeof b.look === 'string') { const [, el, sex] = b.look.split(':'); this.bossB = new Body(el as Elem, sex as 'm' | 'f', 1, b.tint ?? null, b.scale ?? 1.15); this.scene.add(this.bossB.root); this.bossPose = blank(m.x, m.z, m.dir); }
+      if (typeof b.look === 'string') { const [, el, sex] = b.look.split(':'); this.bossB = new Body(el as Elem, sex as 'm' | 'f', 1, b.tint ?? null, b.scale ?? 1.15, hasKnight(m.bossId!) ? m.bossId! : ''); this.scene.add(this.bossB.root); this.bossPose = blank(m.x, m.z, m.dir); }
     }
     const wind = m.st === 'wind' ? 1 : 0, act = m.st === 'act' ? 1 : 0, down = m.st === 'down' || m.stun > 0, die = m.dead ? Math.max(0, 1 - m.deadT / 0.5) : 1, born = Math.min(1, 1 - m.bornT / 0.5);
     if (this.bossB && this.bossPose) {
@@ -228,8 +236,8 @@ export class View {
       if (act) { if (p.atkT <= 0) { p.combo = (p.combo % 3) + 1; p.atkLen = 0.34; p.atkT = 0.34; } } p.atkT = Math.max(0, p.atkT - dt); p.lean = down ? 0.5 : wind ? -0.2 : 0; this.bossB.set(p, dt); this.bossB.root.visible = die > 0;
       return;
     }
-    if (!this.bossM && typeof b.look === 'number') { const look = b.look, got = loadBoss(look, () => undefined, b.hue ?? 0); if (got) { this.bossM = got; this.scene.add(got.root); } }
-    const q = this.bossM; if (!q) return; const sc = (b.scale ?? 1) * born * die, t = this.t, breathe = Math.sin(t * 2.4), press = 1 - wind * 0.1 + act * 0.06;
+    if (!this.bossM && typeof b.look === 'number') { const own = loadOwn(m.bossId!), got = own === 'none' ? loadBoss(b.look, () => undefined, b.hue ?? 0) : own; if (got) { this.bossM = got; this.bossOwn = own !== 'none'; this.scene.add(got.root); } }
+    const q = this.bossM; if (!q) return; const sc = (this.bossOwn ? 1 : b.scale ?? 1) * born * die, t = this.t, breathe = Math.sin(t * 2.4), press = 1 - wind * 0.1 + act * 0.06;
     q.root.visible = true; q.root.position.set(m.x, m.y + (m.fly ? Math.sin(t * 2) * 0.15 : 0) - (down ? 0.15 : 0), m.z); q.root.rotation.set(down ? 0.3 : act * 0.3 - wind * 0.25, m.dir, down ? Math.sin(t * 9) * 0.04 : 0, 'YXZ'); q.root.scale.set(sc / Math.sqrt(press), sc * press, sc / Math.sqrt(press));
     q.mat.flash.value = Math.max(m.phase2 ? 0.05 + Math.sin(t * 8) * 0.04 : 0, Math.min(0.5, m.hurt * 3), wind && Math.floor(t * 12) % 2 ? 0.18 : 0);
     const pt = q.parts, step = Math.sin(m.walk * 2.2);

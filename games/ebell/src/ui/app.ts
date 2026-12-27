@@ -15,7 +15,7 @@ import { AUTO_SLOT, SLOTS, type Api, type Info } from '../net/api.ts';
 import { enterLandscape, worldHome, type SoundModule } from '../net/world.ts';
 import { DIFF, GAUGE, MAX_PLUS, MAX_POTION, upCost, type Diff } from '../sim/rules.ts';
 import { SWAP_CD, World, type Ev } from '../sim/world.ts';
-import { elemIcon, esc, icon, portrait, portraitOf, skillIcon } from './art.ts';
+import { CG, elemIcon, esc, icon, portrait, scenePic, skillIcon, stand } from './art.ts';
 import { Controls, KEY_HINT } from './input.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(q: string): T => document.querySelector<T>(q)!;
@@ -54,14 +54,17 @@ export function startApp(ctx: Ctx): void {
   const autosave = (): void => { void keep().then((good) => { if (!good) toast('저장하지 못했어요. 연결을 확인해 주세요'); }); };
 
   // ── 대화 ──
-  const dlg = $('#dlg'), dFace = $('#dlg .face'), dWho = $('#dlg .who'), dTxt = $('#dlg .txt'), dOpts = $('#dlg .opts'), dMore = $('#dlg .more');
-  let talk: { p: Play; done: (o: Out) => void; full: string; shown: number; t: number; ask: boolean; skipText: string } | null = null;
+  const dlg = $('#dlg'), dCg = $('#dlg .cg'), dFace = $('#dlg .face'), dWho = $('#dlg .who'), dTxt = $('#dlg .txt'), dOpts = $('#dlg .opts'), dMore = $('#dlg .more');
+  let talk: { p: Play; done: (o: Out) => void; full: string; shown: number; t: number; ask: boolean; skipText: string; /** 잿빛 기사가 투구를 벗었다 */ bare: boolean; /** 이 장면의 그림 (아직 안 깔았으면) */ cg: [string, string, number?] | null } | null = null;
   const whoName = (w: string): string => (w in KNIGHT ? KNIGHT[w as KnightId].name : w === 'ashen' ? '잿빛 기사' : w);
   function line(say: Say): void {
-    const [who, face, text] = say, narr = who === 'narr'; dlg.classList.toggle('narr', narr); dWho.textContent = whoName(who);
-    const pic = who in KNIGHT ? portrait(who as KnightId) : who === 'ashen' ? portraitOf('fire', 'm') : null;
-    dFace.classList.toggle('none', narr); dFace.style.backgroundImage = pic ? `url("${pic}")` : 'none'; dFace.style.filter = who === 'ashen' ? 'grayscale(1) brightness(.8)' : ''; dFace.innerHTML = pic ? '' : `<span>${esc(whoName(who).slice(0, 1))}</span>`; dFace.dataset.face = FACE[face] ?? '';
-    talk!.full = text; talk!.shown = 0; talk!.t = 0; dTxt.textContent = ''; show(dMore, false);
+    const [who, face, text] = say, narr = who === 'narr', t = talk!; if (narr && text.includes('투구 아래')) t.bare = true;
+    if (t.cg && text.includes(t.cg[1])) { const src = scenePic(t.cg[0]); if (src) { dCg.style.backgroundImage = `url("${src}")`; dCg.style.backgroundPositionY = `${t.cg[2] ?? 30}%`; show(dCg); dlg.classList.add('cgon'); } t.cg = null; }
+    const st = stand(who, face, t.bare), was = dFace.dataset.who; dlg.classList.toggle('narr', narr); dlg.classList.toggle('left', !!st?.left); dWho.textContent = whoName(who);
+    dFace.className = 'face' + (narr ? ' none' : st ? ' pic' + (st.low ? ' low' : '') : ''); dFace.dataset.who = who; dFace.dataset.face = st?.face ? '' : FACE[face] ?? '';
+    if (st) { const im = dFace.querySelector('img'); if (im) { if (im.getAttribute('src') !== st.src) im.src = st.src; } else dFace.innerHTML = `<img src="${st.src}" alt="" draggable="false" />`; void dFace.offsetWidth; dFace.classList.add(was === who ? 'nod' : 'in'); }
+    else if (!narr) dFace.innerHTML = `<span>${esc(whoName(who).slice(0, 1))}</span>`;
+    t.full = text; t.shown = 0; t.t = 0; dTxt.textContent = ''; show(dMore, false);
   }
   function advance(): void {
     const t = talk; if (!t || t.ask) return; if (t.shown < t.full.length) { t.shown = t.full.length; dTxt.textContent = t.full; show(dMore); return; }
@@ -75,20 +78,28 @@ export function startApp(ctx: Ctx): void {
       dOpts.querySelectorAll<HTMLButtonElement>('button').forEach((el) => el.addEventListener('click', () => { t.ask = false; show(dOpts, false); t.p.choose(Number(el.dataset.i)); step(t.p.next()); }));
       return;
     }
-    talk = null; show(dlg, false); busy--; ctl.clear(); t.done(t.p.out);
+    talk = null; show(dlg, false); show(dCg, false); dlg.classList.remove('cgon'); busy--; ctl.clear(); t.done(t.p.out);
   }
   /** 장면을 튼다. 끝나면 done (얻은 것 · 엔딩이 담겨 있다) */
-  function playScene(sc: Scene | undefined, done: (o: Out) => void): void {
+  function playScene(sc: Scene | undefined, done: (o: Out) => void, key = ''): void {
     if (!sc || !S) { done({ toast: [] }); return; }
     // 물약 수는 싸움(W)이 들고 있다: 장면이 주는 물약이 사라지지 않게 앞뒤로 맞춘다
     const live = !!W && !challenge; if (live) S.potions = W!.potions; const fin = done; done = (o) => { if (live && W && S) W.potions = S.potions; fin(o); };
-    const p = new Play(S, sc, () => W?.me.id ?? S!.party[0]); talk = { p, done, full: '', shown: 0, t: 0, ask: false, skipText: sc.skip }; busy++; ctl.clear(); show(dlg); step(p.next());
+    const p = new Play(S, sc, () => W?.me.id ?? S!.party[0]); talk = { p, done, full: '', shown: 0, t: 0, ask: false, skipText: sc.skip, bare: S.cleared.includes('5-6'), cg: CG[key] ?? null }; dFace.dataset.who = ''; show(dCg, false); dlg.classList.remove('cgon'); busy++; ctl.clear(); show(dlg); step(p.next());
   }
-  const sayLines = (lines: Say[] | undefined, done: () => void): void => { if (!lines?.length) done(); else playScene({ skip: '', steps: lines }, () => done()); };
+  const sayLines = (lines: Say[] | undefined, done: () => void, key = ''): void => { if (!lines?.length) done(); else playScene({ skip: '', steps: lines }, () => done(), key); };
   dlg.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('button')) advance(); });
   $('#dSkip').addEventListener('click', () => { const t = talk; if (!t || t.ask) return; if (t.skipText) toast(t.skipText); step(t.p.skip()); });
   $('#dLog').addEventListener('click', () => { const t = talk; if (!t) return; popup('지난 대사', t.p.log.map(([w, , x]) => `<p>${w === 'narr' ? '' : `<b class="gold">${esc(whoName(w))}</b> `}${esc(x)}</p>`).join('') || '<p class="dim">아직 없어요</p>', [['닫기', () => undefined]]); });
   ctl.onAny = () => { if (talk && $('#pop').classList.contains('hidden')) advance(); };
+
+  /** 장 표지: 장의 첫 구역에 처음 들어올 때 그림과 제목을 잠깐 보여 준다 (누르면 바로 넘어간다) */
+  function chapterCard(n: number, then: () => void): void {
+    const ch = CHAPTERS.find((q) => q.n === n), src = scenePic('ch' + n), el = $('#card'); if (!ch || !src) { then(); return; }
+    el.style.backgroundImage = `url("${src}")`; el.querySelector('small')!.textContent = `${n}장`; el.querySelector('b')!.textContent = ch.name; el.querySelector('p')!.textContent = ch.blurb; el.classList.remove('out'); show(el); busy++; snd('open');
+    let gone = false; const go = (): void => { if (gone) return; gone = true; el.classList.add('out'); setTimeout(() => { show(el, false); busy--; then(); }, 450); };
+    setTimeout(() => { el.onclick = go; }, 600); setTimeout(go, 4200);
+  }
 
   // ── 작은 창 ──
   function popup(title: string, html: string, btns: [string, () => void, string?][]): void {
@@ -117,7 +128,10 @@ export function startApp(ctx: Ctx): void {
     banner(`${ch ? `${ch.n}장 · ` : ''}${e.name}`, z.name); $('#zone').textContent = `${e.name} · ${z.name}`; hud(true);
     run = null; runT = 0; if (battle) void ctx.api.start(id).then((r) => { if (Z === z) run = r; }, () => undefined);
     const key = z.intro ? sceneKey(z.intro, id) : '';
-    if (z.intro && !asChallenge && !S.scenes.includes(key)) playScene(sceneOf(z.intro, id), (o) => { if (!S) return; S.scenes.push(key); toasts(o); if (afterScene(o)) return; place(); autosave(); });
+    if (z.intro && !asChallenge && !S.scenes.includes(key)) {
+      const play = (): void => playScene(sceneOf(z.intro!, id), (o) => { if (!S) return; S.scenes.push(key); toasts(o); if (afterScene(o)) return; place(); autosave(); }, key);
+      if (ch && ch.zones[0].id === id) chapterCard(ch.n, play); else play();
+    }
     else if (!asChallenge) autosave();
   }
   /** 장면이 끝난 뒤: 엔딩으로 가거나 편성을 다시 맞춘다 */
@@ -139,7 +153,7 @@ export function startApp(ctx: Ctx): void {
     const res = clearZone(S, z, w.exp); S.potions = w.potions; toasts(res.out); for (const m of w.mobs) if (m.id && !S.foes.includes(m.id)) S.foes.push(m.id); if (z.boss && !S.foes.includes(z.boss)) S.foes.push(z.boss);
     if (run) { const r = run; run = null; void ctx.api.finish(r, true, secs, false, S.diff).then((d) => { if (d.gotCoin) toast('해피코인 +1'); }, () => undefined); }
     const after = (): void => { autosave(); if (z.id === '8-6' && first) { ending(endingAtBell(S!)); return; } then(); };
-    if (first && z.outro) playScene(sceneOf(z.outro, z.id), (o) => { S?.scenes.push(sceneKey(z.outro!, z.id)); toasts(o); if (!afterScene(o)) after(); }); else after();
+    if (first && z.outro) playScene(sceneOf(z.outro, z.id), (o) => { S?.scenes.push(sceneKey(z.outro!, z.id)); toasts(o); if (!afterScene(o)) after(); }, sceneKey(z.outro, z.id)); else after();
   }
   function retry(): void { if (!S || !Z) return; if (entered) { const keepDiff = S.diff; S = entered; S.diff = keepDiff; } const id = Z.id; run = null; enterZone(id, 'here', challenge); }
   function gameOver(): void {
@@ -161,14 +175,14 @@ export function startApp(ctx: Ctx): void {
     if (t.t === 'save') { savePoint(); return; }
     if (t.t === 'npc') {
       if (t.still) { sayLines(t.say, () => { if (p.side) progress(p); }); return; }
-      const id = talkOf(S, t, me); playScene(id ? sceneOf(id, Z.id) : undefined, (o) => { toasts(o); if (afterScene(o)) return; progress(p); });
+      const id = talkOf(S, t, me); playScene(id ? sceneOf(id, Z.id) : undefined, (o) => { toasts(o); if (afterScene(o)) return; progress(p); }, id ? sceneKey(id, Z.id) : '');
       return;
     }
     if (t.t === 'fight') { if (p.used) return; fight = p; W.startExtra(t.wave?.foes ?? []); snd('warn'); place(); return; }
     if (p.used) return;
     if (t.t === 'gate' && t.need && me !== t.need) { toast(S.knights.includes(t.need) ? `${KNIGHT[t.need].name}(으)로 교대하면 열 수 있어요 — ${KNIGHT[t.need].gate}` : `지금은 열 수 없어요 — ${ELEM_NAME[KNIGHT[t.need].elem]}의 기사가 필요해요`); return; }
     const owner = t.owner && placed.some((q) => q.thing.id === t.owner!.npc) ? t.owner.say : [];
-    sayLines([...(t.say ?? []), ...owner], () => { if (W && !challenge) S!.potions = W.potions; const o = apply(S!, t.give); if (W && !challenge) W.potions = S!.potions; toasts(o); snd(t.give?.length ? 'chest' : 'tap'); progress(p); afterScene(o); });
+    sayLines([...(t.say ?? []), ...owner], () => { if (W && !challenge) S!.potions = W.potions; const o = apply(S!, t.give); if (W && !challenge) W.potions = S!.potions; toasts(o); snd(t.give?.length ? 'chest' : 'tap'); progress(p); afterScene(o); }, `t/${Z.id}/${t.id}`);
   }
   ctl.onUse = use; $('#bUse').addEventListener('click', use);
 
@@ -237,7 +251,7 @@ export function startApp(ctx: Ctx): void {
         ${SIDES.filter((q) => !s.sideDone.includes(q.id) && !now.some((n) => n.side.id === q.id)).map((q) => `<div class="card lock"><b>???</b><small>${esc(q.hint)}</small></div>`).join('')}`;
     }
     if (t === 'book') {
-      return `<h3>엔딩 <small class="dim">${s.endings.length}/4</small></h3><div class="grid">${ENDINGS.map((e) => `<div class="card ${s.endings.includes(e.id) ? 'on' : 'lock'}"><b>${s.endings.includes(e.id) ? esc(e.name) : '???'}</b><small>${esc(e.how)}</small></div>`).join('')}</div>
+      return `<h3>엔딩 <small class="dim">${s.endings.length}/4</small></h3><div class="grid">${ENDINGS.map((e) => `<div class="card ${s.endings.includes(e.id) ? 'on' : 'lock'}">${s.endings.includes(e.id) && scenePic('end-' + e.id) ? `<img class="thumb" src="${scenePic('end-' + e.id)}" alt="" loading="lazy" draggable="false" />` : ''}<b>${s.endings.includes(e.id) ? esc(e.name) : '???'}</b><small>${esc(e.how)}</small></div>`).join('')}</div>
         <h3>쪽지 · 일기 <small class="dim">${s.notes.length}/${NOTES.length}</small></h3>${s.notes.length ? s.notes.map((id) => { const n = NOTES.find((x) => x.id === id); return n ? `<details><summary class="gold">${esc(n.name)}</summary><div class="note">${esc(n.text)}</div></details>` : ''; }).join('') : '<p class="dim">아직 없어요.</p>'}
         <h3>만난 것들</h3><div class="grid">${s.foes.map((id) => { if (id in BOSS) { const b = BOSS[id as keyof typeof BOSS]; return `<div class="card on"><b>${esc(b.name)} <small style="display:inline">${esc(b.title)}</small></b><small>${esc(b.text)}<br/>${esc(b.hint)}${s.best[ZONES.find((z) => z.boss === id)?.id ?? ''] ? ` · 기록 ${s.best[ZONES.find((z) => z.boss === id)!.id]}초` : ''}</small></div>`; } const f = FOE[id as keyof typeof FOE]; return f ? `<div class="card"><b>${esc(f.name)} <small style="display:inline">${ROLE[f.role].name}</small></b><small>${esc(f.text)}<br/>${esc(ROLE[f.role].how)}</small></div>` : ''; }).join('') || '<p class="dim">아직 없어요.</p>'}</div>`;
     }
@@ -282,11 +296,11 @@ export function startApp(ctx: Ctx): void {
         finish(s, id); const el = $('#ending'), epi = id === 'six' || id === 'ashen' ? SIDES.filter((q) => s.sideDone.includes(q.id)) : [];
         const pages: string[] = [`<h2>${esc(e.name)}</h2>${esc(e.last)}`, ...epi.map((q) => `<small>${esc(q.name)}</small>\n${q.epilogue.map(([w, , x]) => (w === 'narr' ? esc(x) : `${esc(whoName(w))}: ${esc(x)}`)).join('\n')}`), `<h2>엘리멘탈 나이츠: 멈춘 종</h2><small>HAPPY WORLD\n\n본 엔딩 ${s.endings.length}/4 · 서브 이야기 ${s.sideDone.length}/${SIDES.length}\n\n다시 시작하면 처음부터 종을 울릴 수 있어요.</small>`];
         let i = 0; const page = (): void => { if (i >= pages.length) { show(el, false); // 도중에 맞은 엔딩은 본 것만 적고 선택 직전(그 구역에 들어올 때)으로 돌아간다. 마지막 종 뒤에는 마을에서 이어 간다
-          if (early && pre) { pre.endings = [...s.endings]; pre.time = s.time; S = pre; } else if (s.seen.includes('8-1')) s.zone = '8-1'; toTitle(); return; } el.innerHTML = `<div class="roll">${pages[i++]}<br/><br/><button class="btn gold" type="button">${i >= pages.length ? '시작 화면으로' : '다음'}</button></div>`; el.querySelector('button')!.addEventListener('click', page); };
+          if (early && pre) { pre.endings = [...s.endings]; pre.time = s.time; S = pre; } else if (s.seen.includes('8-1')) s.zone = '8-1'; toTitle(); return; } el.classList.toggle('pic', i === 0 && !!scenePic('end-' + id)); el.style.backgroundImage = i === 0 && scenePic('end-' + id) ? `url("${scenePic('end-' + id)}")` : ''; el.innerHTML = `<div class="roll">${pages[i++]}<br/><br/><button class="btn gold" type="button">${i >= pages.length ? '시작 화면으로' : '다음'}</button></div>`; el.querySelector('button')!.addEventListener('click', page); };
         show(el); page();
       };
       if (all && AFTER_ALL) playScene(AFTER_ALL, credits); else credits();
-    });
+    }, 'end/' + id);
   }
 
   // ── 시작 화면 ──
