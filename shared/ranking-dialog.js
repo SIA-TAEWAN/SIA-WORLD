@@ -115,8 +115,8 @@ const IDLE_INFO = { label: '⚔️ 키우기', note: '가장 멀리 깬 스테�
 const ACE3D_INFO = { label: '✈️ 에이스 3D', note: '임무마다 가장 높은 점수를 더한 순 (같으면 먼저 달성한 사람이 위)' };
 /** 멈춘 종: 기록을 세운 보스 수 → 그 기록의 합이 짧은 순 (*_ebell.sql 의 ebell_ranking). 보스 기록 도전을 한 번이라도 이긴 사람만 */
 const EBELL_INFO = { label: '🔔 멈춘 종', note: '보스 기록 도전: 기록을 세운 보스가 많은 순 (같으면 기록의 합이 짧은 사람이 위)' };
-/** 엘리멘탈 던전: 끝없는 심연의 가장 깊은 층 → 깬 시간이 짧은 순 (*_edungeon.sql 의 edungeon_ranking). 1층이라도 깬 사람만 */
-const EDUNGEON_INFO = { label: '🔥 던전', note: '끝없는 심연에서 가장 깊이 내려간 순 (같으면 깬 시간이 짧은 사람이 위)' };
+/** 엘리멘탈 나이츠: 원소의 심연: 끝없는 심연의 가장 깊은 층 → 깬 시간이 짧은 순 (*_edungeon.sql 의 edungeon_ranking). 1층이라도 깬 사람만 */
+const EDUNGEON_INFO = { label: '🔥 심연', note: '끝없는 심연에서 가장 깊이 내려간 순 (같으면 깬 시간이 짧은 사람이 위)' };
 /** 엘리멘탈 소환사: 끝없는 탑 최고 층 → 먼저 오른 순 (*_hsummon.sql 의 hsummon_ranking). 1층이라도 깬 사람만 */
 const HSUMMON_INFO = { label: '🔮 소환사', note: '끝없는 탑 최고 층 순 (같으면 먼저 오른 사람이 위)' };
 /** 엘리멘탈 소환사 캐릭터 이름 (supabase/functions/_shared/hsummon/data.ts 의 CHARS 와 같다 — games/hsummon/tests 가 비교한다) */
@@ -752,7 +752,7 @@ export async function getEbellRanking(meId = null) {
   return { rows, mine, total };
 }
 /**
- * 엘리멘탈 던전 랭킹 (edungeon_ranking 뷰: 끝없는 심연의 가장 깊은 층 → 깬 시간이 짧은 순). season: 이번 시즌 (edungeon_season_ranking, *_edungeon_season.sql)
+ * 엘리멘탈 나이츠: 원소의 심연 랭킹 (edungeon_ranking 뷰: 끝없는 심연의 가장 깊은 층 → 깬 시간이 짧은 순). season: 이번 시즌 (edungeon_season_ranking, *_edungeon_season.sql)
  * → { rows: 상위 100명 [{ key, nickname, depth, ms, at, place }], mine: 내 줄(100위 밖이어도) | null, total }
  */
 export async function getEdungeonRanking(meId = null, season = false) {
@@ -2264,7 +2264,7 @@ export function openRanking({ meId = null, first = null } = {}) {
       if (shown === 'ace3d') $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
-  /** 엘리멘탈 던전: 심연의 깊이 · 깬 시간 · 달성 날짜. 상위 100명 + 내 순위 */
+  /** 엘리멘탈 나이츠: 원소의 심연: 심연의 깊이 · 깬 시간 · 달성 날짜. 상위 100명 + 내 순위 */
   let edMode = 0;
   async function showEdungeon(mode = edMode) {
     edMode = mode;

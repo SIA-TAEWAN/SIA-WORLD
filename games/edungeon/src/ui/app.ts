@@ -42,7 +42,6 @@ function townFloor(): Floor {
   return { w: W, h: H, cells, rooms: [], mobs: [], spots: [], start: { x: 9.5, z: 11 }, boss: false, layout: 'walk', look: 0, decor: [], solid: [], traps: [], rule: 0, seal: { kind: '', need: 0 }, blades: [] };
 }
 const OPEN: Record<NpcId, () => void> = { gate: () => gate(go, visit), smith: () => smith('up'), shop: () => shop('buy'), stash, bounty: () => bounties('day'), skill: skills };
-const TALK: Record<NpcId, string> = { gate: '던전 입장', smith: '강화하기', shop: '거래하기', stash: '창고 열기', bounty: '의뢰 보기', skill: '스킬 배우기' };
 
 /** 사람에게 말 걸기: 새 이야기가 있으면 듣고 나서 창을 연다 */
 function meet(id: NpcId): void { if (talking()) return; if (fresh(G.st, id)) { clearInput(); $('#town').classList.add('hidden'); chat(G.st, id, () => { if (scene !== 'town') return; $('#town').classList.remove('hidden'); marks(); OPEN[id](); }); } else OPEN[id](); }
@@ -50,8 +49,9 @@ function marks(): void { view.marks = new Set((['smith', 'shop', 'bounty'] as Np
 /** 다음에 깰 곳 */
 function goal(): string { const st = G.st; for (let d = 0; d < DIFFS.length; d++) for (let r = 0; r < REGIONS.length; r++) if (st.cleared[d][r] < K.floors) return `${d ? DIFFS[d].name + ' ' : ''}${REGIONS[r].name} ${st.cleared[d][r] + 1}층`; return `끝없는 심연 ${st.abyss.best + 1}층`; }
 export function startApp(): void {
-  view = new View($('#game'), $('#hud')); addEventListener('resize', () => view.resize()); bindInput();
+  view = new View($('#game'), $('#hud')); addEventListener('resize', () => { view.resize(); const d = document.querySelector<HTMLElement>('#doll'); if (d && view.close) G.doll(d); }); bindInput();
   G.repet = () => { if (scene !== 'town') return; const h = w.hero, st = G.st; w.pal = PETS[st.pet] ? newPal(st.pet, !!st.petc, h) : null; };
+  G.doll = (el) => { if (scene !== 'town') return false; view.close = !!el; view.labels = !el; if (el) { const r = el.getBoundingClientRect(); view.area = { x: r.left, y: r.top, w: r.width, h: r.height }; } return !!el && view.heroReady; };
   G.redraw = () => { if (scene === 'pick') return; if (scene === 'town' || scene === 'title') { if (w.elem !== G.st.knight || w.sex !== sexOf(G.st) || w.stats.arm !== statsOf(G.st).arm) { const at = w.hero; town(at.x, at.z, scene); } drawTop(); } };
   town(undefined, undefined, 'title');
   $('#startBtn').addEventListener('click', () => { sfx('enter'); $('#title').classList.add('hidden'); void resend().then(() => { if (some()) roster(); else pickKnight(G.st.knight); }); }); G.roster = roster;
@@ -288,12 +288,12 @@ function loop(now: number): void {
     if (scene === 'fight') { together.after(view); const evs = w.events; w.events = []; for (const e of evs) onEv(e); drawFight(); tutor(); if (!tut) fightTip(w); if (w.done) hideTip(); if (w.done && slowT <= 0 && w.endT > (w.done === 'won' ? 1.9 : 2.2) && !saving) { unpop(); if (sheetOpen()) shut(); paused = true; void finish(); } } else { for (const e of w.events) if (e.t === 'step' || e.t === 'swing' || e.t === 'boom') { view.on(e, w); if (e.t === 'step') sfx(stepSfx()); } if (scene === 'town') talk(); }
     w.events.length = 0;
   }
-  if (sheetOpen() && scene !== 'title' && !saving) return; // 전체 창이 덮고 있으면 그리지 않는다
+  if (sheetOpen() && scene !== 'title' && !saving && !(view.close && scene === 'town')) return; // 전체 창이 덮고 있으면 그리지 않는다 (가방의 캐릭터 창은 그린다)
   if (scene === 'pick') room(); tickTip(); view.render(w, stop && scene !== 'title' ? 0.0001 : dt, near);
 }
 function talk(): void {
   let b: NpcId | null = null, bd = 2.7; for (const s of SPOTS) { const d = Math.hypot(s.x - w.hero.x, s.z + 0.8 - w.hero.z); if (d < bd) { bd = d; b = s.id; } } if (talking()) return;
-  if (b !== near) { near = b; const t = $('#talk'); t.classList.toggle('hidden', !b || b === 'gate'); if (b) t.textContent = TALK[b]; }
+  if (b !== near) near = b; // 가까이 가도 아래 단추는 띄우지 않는다 (주인 요청): 사람을 직접 누르거나 E · Enter 로 연다
 }
 
 // ── 입력 ──

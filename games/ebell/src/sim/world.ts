@@ -1,7 +1,7 @@
 /**
  * 한 구역의 싸움: 기사 둘(무와 싸울 때는 여섯)의 이동 · 점프 · 내려베기 · 슬라이딩 · 교대와 적 네 역할 · 보스.
  * 화면과 떨어진 순수 계산이다 (three 를 쓰지 않는다 — tests/sim.test.ts). 60Hz 로 step 을 부르고, 일어난 일은 ev 에 쌓인다.
- * 자리: x 가로(0 … w), z 세로(−DEPTH … DEPTH), y 높이. 엘리멘탈 던전은 평면으로 계산하므로 높이 · 공중 판정은 여기서 새로 만든다.
+ * 자리: x 가로(0 … w), z 세로(−DEPTH … DEPTH), y 높이. 엘리멘탈 나이츠: 원소의 심연은 평면으로 계산하므로 높이 · 공중 판정은 여기서 새로 만든다.
  */
 import { BOSS, FOE, type Boss, type Move } from '../data/foes.ts';
 import { KNIGHT, type Hit, type Knight, type Skill } from '../data/knights.ts';

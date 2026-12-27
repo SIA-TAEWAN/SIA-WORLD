@@ -19,7 +19,7 @@
 | 도감 얼굴 | `src/art/mug/*.webp` | 16 | 도감 "만난 것들" 카드 (`art.ts` 의 `mug`) |
 | 기사의 새 동작 | `src/art/move/knight.glb` | 8 | jump · airslash · slam · slide · land · talk · pick · shock (`src/gfx/moves.ts`, `view.ts` 의 `heroAct`) |
 
-그 밖의 기사 · 적 · 보스 · 소품 모델, 효과, 효과음, 스킬 아이콘은 엘리멘탈 던전과 키우기 것을 빌드 때 가져온다 (`games/edungeon/ASSETS.md`).
+그 밖의 기사 · 적 · 보스 · 소품 모델, 효과, 효과음, 스킬 아이콘은 엘리멘탈 나이츠: 원소의 심연과 키우기 것을 빌드 때 가져온다 (`games/edungeon/ASSETS.md`).
 새 모델이 없는 적과 보스(기사단장 그림자 · 화산 보스 등)는 던전 모델에 색을 바꿔 쓴다 (`foes.ts` 의 `look` · `hue` · `tint`).
 
 ## 만드는 법

@@ -14,7 +14,7 @@ await p.goto(base + '?local=1&reset=1&lv=16&clear=4'); await p.waitForFunction((
 const pics = await p.evaluate(async () => {
   const url = (s) => performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.includes(s)).pop(), mod = (s) => import(/* @vite-ignore */ url(s));
   const T = await mod('deps/three.js'), H = await mod('src/gfx/hero3d.ts'), D = await mod('src/gfx/boss3d.ts'), P = await mod('src/gfx/prop3d.ts');
-  await Promise.all(Object.keys(P.PROPS).map((n) => new Promise((ok) => { if (P.loadProp(n, ok)) ok(); }))); await document.fonts.load('70px Jua', '엘리멘탈 던전');
+  await Promise.all(Object.keys(P.PROPS).map((n) => new Promise((ok) => { if (P.loadProp(n, ok)) ok(); }))); await document.fonts.load('70px Jua', '엘리멘탈 나이츠: 원소의 심연');
   const gl = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); gl.toneMapping = T.NeutralToneMapping; gl.toneMappingExposure = 1.12; 
   let cam;
   const light = (key, rim, amb) => { const a = new T.DirectionalLight(key, 3), b = new T.DirectionalLight(rim, 2.4); a.position.set(-4, 7, 9); b.position.set(5, 6, -7); return [a, b, new T.HemisphereLight('#ffffff', amb, 1.6)]; };
@@ -42,7 +42,7 @@ const pics = await p.evaluate(async () => {
     // 불티 (기사 뒤에)
     x.globalCompositeOperation = 'lighter'; for (let i = 0; i < 46; i++) { const cx = rnd(i, 1) * W, cy = rnd(i, 2) * HH * 0.8, r = 6 + rnd(i, 3) * 16; g = x.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, '#fff'); g.addColorStop(0.3, ['#ffb45e', '#8fe0ff', '#b8ff9a', '#d9a8ff'][i % 4]); g.addColorStop(1, 'transparent'); x.globalAlpha = 0.65; x.fillStyle = g; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); } x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
     x.save(); x.shadowColor = 'rgba(20,4,24,.75)'; x.shadowBlur = 26; x.shadowOffsetY = 6; x.drawImage(front, 0, 0, W, HH); x.restore(); down(HH * 0.7, 'rgba(24,6,24,0)', 'rgba(24,6,24,.85)');
-    if (name) { x.font = '132px Jua'; x.textAlign = 'center'; x.lineJoin = 'round'; x.strokeStyle = '#3c1230'; x.lineWidth = 26; x.strokeText('엘리멘탈 던전', 640, 764); x.fillStyle = '#ffe7ae'; x.fillText('엘리멘탈 던전', 640, 756); const s = document.createElement('canvas'); s.width = 640; s.height = 400; const y = s.getContext('2d'); y.imageSmoothingQuality = 'high'; y.drawImage(c, 0, 0, 640, 400); return s.toDataURL('image/png').split(',')[1]; }
+    if (name) { x.font = '132px Jua'; x.textAlign = 'center'; x.lineJoin = 'round'; x.strokeStyle = '#3c1230'; x.lineWidth = 26; x.strokeText('원소의 심연', 640, 764); x.fillStyle = '#ffe7ae'; x.fillText('원소의 심연', 640, 756); const s = document.createElement('canvas'); s.width = 640; s.height = 400; const y = s.getContext('2d'); y.imageSmoothingQuality = 'high'; y.drawImage(c, 0, 0, 640, 400); return s.toDataURL('image/png').split(',')[1]; }
     return c.toDataURL('image/webp', 0.84).split(',')[1];
   };
   return {

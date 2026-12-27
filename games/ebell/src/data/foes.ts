@@ -1,9 +1,9 @@
-/** 적: 네 역할을 시대에 맞는 모습으로 바꿔 쓴다. 모습은 엘리멘탈 던전의 3D 몬스터 (look = mob3d 의 이름) */
+/** 적: 네 역할을 시대에 맞는 모습으로 바꿔 쓴다. 모습은 엘리멘탈 나이츠: 원소의 심연의 3D 몬스터 (look = mob3d 의 이름) */
 import type { BossId, Elem, FoeId, Role } from './types.ts';
 
 export interface Foe {
   name: string; role: Role; elem: Elem;
-  /** 엘리멘탈 던전 몬스터 모델의 이름 · 색을 덧입힐 때 */
+  /** 엘리멘탈 나이츠: 원소의 심연 몬스터 모델의 이름 · 색을 덧입힐 때 */
   look: string; tint?: string;
   /** 이 게임만의 모델 (src/art/foe/<이름>). 못 받으면 look 과 tint 로 그린다 */
   own?: string;
@@ -60,7 +60,7 @@ export const FOE: Record<FoeId, Foe> = {
 export interface Move { k: 'slam' | 'sweep' | 'charge' | 'ring' | 'shots' | 'rain' | 'leap' | 'summon' | 'combo' | 'slide' | 'flee'; name: string; tell?: number; rest?: number; r?: number; n?: number; mul?: number; foes?: FoeId[] }
 export interface Boss {
   name: string; title: string; elem: Elem;
-  /** 엘리멘탈 던전의 보스 모델 번호 (0 스핑크스 · 1 킹 슬라임 · 2 서리 드래곤 · 3 탑의 주인 · 4 별을 삼킨 자) 또는 기사 모델 */
+  /** 엘리멘탈 나이츠: 원소의 심연의 보스 모델 번호 (0 스핑크스 · 1 킹 슬라임 · 2 서리 드래곤 · 3 탑의 주인 · 4 별을 삼킨 자) 또는 기사 모델 */
   look: number | `knight:${Elem}:${'m' | 'f'}`; hue?: number; tint?: string; scale?: number;
   hp: number; atk: number; speed: number; r: number;
   /** 시험하는 것 (PRD '보스가 시험하는 것'): 싸움 방식이 여기서 갈린다 */

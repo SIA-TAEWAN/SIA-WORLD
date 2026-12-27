@@ -1,5 +1,5 @@
 /**
- * 기사 여섯 명: 능력치 · 무기 · 스킬 · 교대 스킬. 직업 · 무기 · 스킬 이름은 엘리멘탈 던전의 것이다.
+ * 기사 여섯 명: 능력치 · 무기 · 스킬 · 교대 스킬. 직업 · 무기 · 스킬 이름은 엘리멘탈 나이츠: 원소의 심연의 것이다.
  * 수치는 모두 시작값 (PRD '이 문서가 제안하는 기본값').
  */
 import type { Elem, KnightId } from './types.ts';
@@ -12,7 +12,7 @@ import type { Elem, KnightId } from './types.ts';
 export interface Hit { t: number; at: 'self' | 'front' | 'target'; dist?: number; r: number; len?: number; mul: number; stun?: number; burn?: number; pull?: boolean; breaks?: boolean }
 export interface Skill {
   id: string; name: string; text: string; cd: number;
-  /** 엘리멘탈 던전의 동작 이름 (gfx: dash · nova · spin · roll · blink …) */
+  /** 엘리멘탈 나이츠: 원소의 심연의 동작 이름 (gfx: dash · nova · spin · roll · blink …) */
   shape: 'dash' | 'jet' | 'nova' | 'spin' | 'roll' | 'blink' | 'meteor' | 'leap';
   /** 몸이 움직인다: 앞으로 dist 칸을 sec 초에. free = 그동안 무적 · 적을 지나간다 */
   move?: { dist: number; sec: number; free?: boolean; toTarget?: boolean };
@@ -24,7 +24,7 @@ export interface Skill {
 }
 export interface Knight {
   id: KnightId; name: string; job: string; elem: Elem; sex: 'm' | 'f';
-  /** 무기 두 종류의 이름 · 엘리멘탈 던전의 아이콘 */
+  /** 무기 두 종류의 이름 · 엘리멘탈 나이츠: 원소의 심연의 아이콘 */
   weapons: [string, string]; icons: [string, string];
   hp: number; atk: number; speed: number;
   /** 점프: 처음 빠르기 · 떨어지는 힘. 기사마다 점프 느낌이 다르다 */
@@ -114,7 +114,7 @@ export const KNIGHT: Record<KnightId, Knight> = {
   },
 };
 
-/** 속성 상성: 왼쪽이 오른쪽에 강하다 (엘리멘탈 던전과 같다) */
+/** 속성 상성: 왼쪽이 오른쪽에 강하다 (엘리멘탈 나이츠: 원소의 심연과 같다) */
 export const STRONG: Record<Elem, Elem[]> = { fire: ['wind'], water: ['fire', 'dark'], wind: ['earth'], earth: ['water', 'lightning'], lightning: ['water'], dark: ['fire'] };
 export const ELEM_NAME: Record<Elem, string> = { fire: '불', water: '물', wind: '바람', earth: '땅', lightning: '번개', dark: '어둠' };
 export const ELEM_COLOR: Record<Elem, string> = { fire: '#ff6a3d', water: '#4fb6ff', wind: '#6fe3a8', earth: '#ffc23a', lightning: '#ffe14d', dark: '#b98aff' };

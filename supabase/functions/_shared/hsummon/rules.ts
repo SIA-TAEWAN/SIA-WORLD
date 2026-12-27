@@ -75,7 +75,9 @@ export interface HsState {
 export interface Grant { id: number; title: string; dia?: number; reward?: unknown }
 /** ev = 서버의 이벤트 설정 (없으면 상태에 적힌 것을 그대로 둔다) */
 /** ar = 서버가 주는 아레나 점수 · 방어 기록 · 상대 후보 (테스트 모드에는 없다 — arena.ts) */
-export interface Ctx { now: number; rnd: () => number; sia?: number; inbox?: Grant[]; ev?: unknown; ar?: ArCtx }
+export interface Ctx { now: number; rnd: () => number; sia?: number; inbox?: Grant[]; ev?: unknown; ar?: ArCtx; /** 관리자 계정: 접속할 때마다 다이아 · 골드를 가득 (서버가 계정을 보고 정한다. 관리자는 랭킹에서 빠져 있다) */ admin?: boolean }
+/** 관리자 계정이 접속할 때 채워 주는 양 (주인 요청 2026-12-27) */
+export const ADMIN_FILL = { dia: 1_000_000, gold: 100_000_000 } as const;
 /** ar = 아레나 한 판의 결과: 저장할 때 SQL 이 점수에 더한다 */
 export interface ActionResult { state: HsState; spend: number; out: Record<string, unknown>; took: number[]; ar?: ArOp }
 
@@ -529,7 +531,7 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
   const ge = (v: unknown): Gear => gearOf(s, int(v)) ?? no('no gear');
 
   switch (action) {
-    case 'ping': break;
+    case 'ping': if (ctx.admin) { s.dia = Math.max(s.dia, ADMIN_FILL.dia); s.gold = Math.max(s.gold, ADMIN_FILL.gold); } break;
     case 'starter': {
       const id = String(args[0]);
       if (s.starter) no('already');

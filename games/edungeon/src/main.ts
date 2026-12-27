@@ -24,7 +24,7 @@ async function start(): Promise<void> {
     }
   } catch { return failed('HAPPY WORLD에 연결하지 못했어요.'); }
   const api = await apiP; if (!api) return failed('HAPPY WORLD에 연결하지 못했어요.');
-  let first: Reply; try { first = await api.act('ping'); await fontP; } catch (e) { return failed(e instanceof ApiError && e.message === 'game closed' ? '지금은 닫혀 있는 게임이에요.' : '엘리멘탈 던전을 불러오지 못했어요.<br/>잠시 뒤에 다시 시도해 주세요.'); }
+  let first: Reply; try { first = await api.act('ping'); await fontP; } catch (e) { return failed(e instanceof ApiError && e.message === 'game closed' ? '지금은 닫혀 있는 게임이에요.' : '엘리멘탈 나이츠: 원소의 심연을 불러오지 못했어요.<br/>잠시 뒤에 다시 시도해 주세요.'); }
   const sound = await soundP; if (!LOCAL_MODE) void enterLobby(user);
   G.api = api; G.st = first.state; G.admin = LOCAL_MODE ? opt('admin') === '1' : !!user.isAdmin; G.openSound = () => { sound?.openSoundSettings(); };
   G.openRanking = () => { if (LOCAL_MODE) toast('테스트 모드에는 랭킹이 없어요'); else void openWorldRanking(user.userId).then((ok) => { if (!ok) toast('랭킹을 불러오지 못했어요'); }); };
@@ -33,4 +33,4 @@ async function start(): Promise<void> {
   document.querySelector('#app')!.classList.remove('hidden');
   setUp(user); startApp(); boot.classList.add('hidden'); (window as Window & { __edUp?: boolean }).__edUp = true;
 }
-start().catch((e) => { console.error(e); failed('엘리멘탈 던전을 시작하지 못했어요.<br/>잠시 뒤에 다시 시도해 주세요.'); });
+start().catch((e) => { console.error(e); failed('엘리멘탈 나이츠: 원소의 심연을 시작하지 못했어요.<br/>잠시 뒤에 다시 시도해 주세요.'); });

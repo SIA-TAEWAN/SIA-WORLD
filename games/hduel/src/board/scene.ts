@@ -10,6 +10,7 @@ import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 import { guardGl } from '../../../../shared/gl-guard.js';
 import { KnightRig, cutRigTexture, rigTexture, type AttackKind } from '../../../idle/src/battle/rig';
 import { ELEM_COLOR, FIELD, FX, FX2, FX_ELEM, RIG_URL, TOWER_BG, lookOf } from './looks';
+import { Fx, FX_PLUS, TONE } from './fx';
 
 export interface BoardHooks {
   move(from: number, to: number): void;
@@ -40,6 +41,8 @@ export interface BoardApi {
   setPaused(on: boolean): void;
 }
 
+/** 기본 공격 발사체가 날아가는 시간 (그리기만) */
+const SHOT_MS = 130;
 const ATTACK: Record<string, AttackKind> = { tank: 'slam', melee: 'slash', fast: 'combo', ranged: 'thrust', support: 'cast' };
 /** 움직임 줄이기를 켠 기기: 흔들림 · 조각 · 숨쉬기를 뺀다 */
 const CALM = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -56,7 +59,7 @@ class UnitView {
   private bar: Phaser.GameObjects.Graphics;
   frame: Phaser.GameObjects.Graphics;
   tx = 0; ty = 0; h: number;
-  private lunge = 0; private flash = 0; private gone = 0; private rigTint: number | undefined; private rigFlash = 0;
+  private lunge = 0; private flash = 0; private gone = 0; private push = 0; private pushDir = 0; private rigTint: number | undefined; private rigFlash = 0;
   /** 한 장 그림 유닛의 숨쉬기 (그리기만): 기준 크기와 박자 */
   private base = 1; private breath = Math.random() * 6.28;
   dead = false;
@@ -104,12 +107,17 @@ class UnitView {
   resize(h: number): void { if (Math.abs(h - this.h) > 1) { this.h = h; this.build(); } }
   place(x: number, y: number, now = false): void { this.tx = x; this.ty = y; if (now) this.root.setPosition(x, y); }
   attack(kind: AttackKind): void { if (this.rig) this.rig.attack(kind); else this.lunge = 1; }
-  hurt(): void { if (this.rig) { this.rig.hurt(); this.rigFlash = 0.09; } this.flash = 1; }
+  /** 맞았다: 하얗게 번쩍이고, dir 쪽으로 power(키의 비율)만큼 밀렸다가 돌아온다 */
+  hurt(dir = 0, power = 0): void {
+    if (this.rig) { this.rig.hurt(); this.rigFlash = 0.09; }
+    this.flash = 1;
+    if (!CALM && dir && power > this.push) { this.push = power; this.pushDir = dir; }
+  }
   setMoving(m: boolean): void { if (this.rig) this.rig.moving = m; }
   /** 라운드를 이긴 쪽: 기쁜 얼굴로 폴짝 (뼈대 기사만) */
   cheer(sec: number): void { if (this.rig) { this.rig.moving = false; this.rig.cheer(sec); } }
   die(): void { this.dead = true; if (this.rig) this.rig.dead = true; }
-  rise(): void { this.dead = false; this.gone = 0; if (this.rig) this.rig.dead = false; this.root.setAlpha(1); }
+  rise(): void { this.dead = false; this.gone = 0; this.push = 0; if (this.rig) this.rig.dead = false; this.root.setAlpha(1); }
   setBar(u: BU | null, w: number): void {
     const g = this.bar;
     g.clear();
@@ -131,7 +139,11 @@ class UnitView {
       if (this.rigFlash > 0) this.rigFlash -= dt;
       else if (this.rigTint !== undefined) for (const o of this.rig.list) if ('setTint' in o) (o as Phaser.GameObjects.Image).setTint(this.rigTint);
     }
-    if (this.lunge > 0) { this.lunge = Math.max(0, this.lunge - dt * 4); this.body.x = Math.sin(this.lunge * Math.PI) * this.h * 0.22 * this.facing; }
+    if (this.lunge > 0 || this.push > 0) {
+      this.lunge = Math.max(0, this.lunge - dt * 4);
+      this.push = this.push < 0.005 ? 0 : this.push * Math.max(0, 1 - dt * 12);
+      this.body.x = Math.sin(this.lunge * Math.PI) * this.h * 0.22 * this.facing + this.push * this.h * this.pushDir;
+    }
     if (this.flash > 0) {
       this.flash = Math.max(0, this.flash - dt * 11);
       if (this.img) this.img.setTintFill(0xffffff).setAlpha(1), this.flash === 0 && this.restoreTint();
@@ -173,15 +185,18 @@ class BoardScene extends Phaser.Scene {
   private live = false;
   /** 그림을 기다리는 그리기 가운데 마지막 것만 한다 */
   private seq = 0;
-  /** 지금 떠 있는 조각 수 (×2 배속에서도 넘치지 않게) · 마지막 흔들림 시각 */
-  private bits = 0; private shookAt = 0;
+  /** 마지막 흔들림 시각 */
+  private shookAt = 0;
   /** 다시 보기: 손을 댈 수 없다 · 멈춰 있다 (그리기만의 상태 — 전투 결과는 바뀌지 않는다) */
   private locked = false; private paused = false;
+  /** 원소 효과 (fx.ts) · 이번 틱에 공격 · 기술을 쓴 유닛 · 날아가는 기본 공격 (쏜 유닛 → 맞을 유닛) */
+  private fx = new Fx(this, CALM);
+  private acted = new Set<number>(); private flying = new Map<number, number>();
   constructor(private hooks: BoardHooks) { super('board'); }
 
   /** 어느 판에나 쓰는 것만 먼저 받는다: 들판 · 공통 효과 · 응원의 빛. 유닛 그림은 판마다 ensure 가 받는다 */
   preload(): void {
-    for (const [k, u] of Object.entries(FX2)) this.load.image(`fx2:${k}`, u);
+    for (const [k, u] of Object.entries({ ...FX2, ...FX_PLUS })) this.load.image(`fx2:${k}`, u);
     for (const [k, u] of Object.entries(FIELD)) this.load.image(`field:${k}`, u);
     const cheer = `${FX_ELEM.light}_burst`;
     if (FX[cheer]) this.load.image(`fx:${cheer}`, FX[cheer]);
@@ -203,6 +218,7 @@ class BoardScene extends Phaser.Scene {
         else if (l.img) want.set(`u:${u}:${star}`, l.img);
       }
       for (const kind of ['burst', 'slash']) { const k = `${FX_ELEM[d.elem]}_${kind}`; if (FX[k]) want.set(`fx:${k}`, FX[k]); }
+      for (const [k, v] of Fx.wants(d.elem)) want.set(k, v);
     }
     if (tower && TOWER_BG) want.set('field:tower', TOWER_BG);
     const todo = [...want].filter(([k]) => !this.textures.exists(k));
@@ -227,6 +243,7 @@ class BoardScene extends Phaser.Scene {
     this.far = this.add.image(0, 0, 'field:2_far').setOrigin(0.5, 0);
     this.ground = this.add.image(0, 0, 'field:2_ground').setOrigin(0.5, 1);
     this.grid = this.add.graphics();
+    this.fx.init();
     for (let i = 0; i < 4; i++) this.tags.push(this.add.text(0, 0, i === 0 ? `♥ +${K.centerHp}%` : `⚔ +${K.rowAtk}%`, { fontFamily: F_UI, fontSize: '12px', color: i === 0 ? '#9dffb4' : '#ffc46b', stroke: '#3a2208', strokeThickness: 3 }).setOrigin(i === 0 ? 0 : 1, 0).setDepth(60).setVisible(false));
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.down(p));
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.moveDrag(p));
@@ -321,7 +338,7 @@ class BoardScene extends Phaser.Scene {
           const nv = new UnitView(this, cell.u, cell.s, p.h, 1);
           nv.place(p.x, p.y, true);
           this.views.set(c, nv);
-          if (fresh.includes(c)) { nv.root.setScale(0.2); this.tweens.add({ targets: nv.root, scale: 1, duration: 260, ease: 'Back.easeOut' }); this.burst(p.x, p.y - p.h / 2, UNIT[cell.u].elem, p.h * 1.3); }
+          if (fresh.includes(c)) { nv.root.setScale(0.2); this.tweens.add({ targets: nv.root, scale: 1, duration: 260, ease: 'Back.easeOut' }); this.burst(p.x, p.y - p.h / 2, UNIT[cell.u].elem, p.h * 1.3); this.fx.ring(p.x, p.y - p.h / 2, TONE[UNIT[cell.u].elem][1], p.h * 1.5, 320); this.fx.bits(p.x, p.y - p.h / 2, { tex: 'fx2:star', tint: TONE[UNIT[cell.u].elem].slice(1), n: 6, v: p.h * 1.6, up: p.h * 0.8, life: 0.5, size: p.h * 0.2, spin: 6 }); }
         }
       }
       this.board = board.map((c) => (c ? { ...c } : null));
@@ -416,43 +433,48 @@ class BoardScene extends Phaser.Scene {
     for (const u of b.units) if (u.side === 0) dealt[u.cell] += u.dealt;
     this.hooks.progress(b.tick, dealt);
   }
-  private text(x: number, y: number, s: string, color: string, size: number, pop = 0): void {
-    const t = this.add.text(x, y, s, { fontFamily: F_UI, fontSize: `${Math.round(size)}px`, color, stroke: '#3a2208', strokeThickness: 4 }).setOrigin(0.5, 1).setDepth(100);
-    this.tweens.add({ targets: t, y: y - size * 1.6, alpha: 0, duration: 800, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+  /** 떠오르는 글자. pop > 0 이면 크게 튀어나왔다가 제 크기로, strong 이면 굵은 금빛 테두리로 더 오래 남는다 */
+  private text(x: number, y: number, s: string, color: string, size: number, pop = 0, strong = false): void {
+    const t = this.add.text(x, y, s, { fontFamily: F_UI, fontSize: `${Math.round(size)}px`, color, stroke: strong ? '#5a1a00' : '#3a2208', strokeThickness: strong ? Math.max(5, Math.round(size * 0.22)) : 4 }).setOrigin(0.5, 1).setDepth(strong ? 101 : 100);
+    if (strong) t.setShadow(0, Math.max(1, size * 0.05), '#ffcf5a', Math.max(2, size * 0.1), true, false);
+    const drift = CALM ? 0 : (Math.random() - 0.5) * size * (strong ? 1.6 : 0.9);
+    this.tweens.add({ targets: t, y: y - size * (strong ? 2 : 1.6), x: x + drift, duration: strong ? 950 : 800, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+    this.tweens.add({ targets: t, alpha: 0, delay: strong ? 560 : 420, duration: 340 });
     // 피해 숫자: 크게 튀어나왔다가 제 크기로
-    if (pop > 0 && !CALM) { t.setScale(pop); this.tweens.add({ targets: t, scale: 1, duration: 200, ease: 'Back.easeOut' }); }
+    if (pop > 0 && !CALM) { t.setScale(pop).setAngle(strong ? (Math.random() - 0.5) * 14 : 0); this.tweens.add({ targets: t, scale: 1, angle: 0, duration: strong ? 280 : 200, ease: 'Back.easeOut' }); }
   }
-  /** 작은 흔들림 (그리기만). 겹쳐 울리지 않게 간격을 둔다 */
+  /** 화면 흔들림 (그리기만). 겹쳐 울리지 않게 간격을 둔다 — 센 것은 약한 것을 덮는다 */
   private shake(ms: number, amt: number): void {
-    if (CALM || this.time.now - this.shookAt < 110) return;
-    this.shookAt = this.time.now;
+    if (CALM) return;
+    const now = this.time.now;
+    if (now - this.shookAt < 110 && amt <= this.shookAmt) return;
+    this.shookAt = now; this.shookAmt = amt;
     this.cameras.main.shake(ms, amt);
   }
-  /** 튀는 조각 n 개 */
-  private sparks(x: number, y: number, color: number, n: number, reach: number): void {
-    if (CALM) return;
-    for (let i = 0; i < n && this.bits < 70; i++) {
-      const a = Math.random() * Math.PI * 2; const d = reach * (0.45 + Math.random() * 0.55);
-      const r = Math.max(2, reach * (0.05 + Math.random() * 0.05));
-      const c = this.add.circle(x, y, r, i % 3 === 0 ? 0xffffff : color).setDepth(95).setBlendMode(Phaser.BlendModes.ADD);
-      this.bits++;
-      this.tweens.add({ targets: c, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.8, scale: 0.2, alpha: 0, duration: 240 + Math.random() * 160, ease: 'Cubic.easeOut', onComplete: () => { c.destroy(); this.bits--; } });
-    }
-  }
-  /** 퍼지는 고리 */
-  private ring(x: number, y: number, color: number, size: number, ms = 300): void {
-    if (CALM || !this.textures.exists('fx2:ring')) return;
-    const im = this.add.image(x, y, 'fx2:ring').setTint(color).setDepth(88).setBlendMode(Phaser.BlendModes.ADD);
-    im.setScale((size * 0.25) / im.height);
-    this.tweens.add({ targets: im, scale: size / im.height, alpha: 0, duration: ms, ease: 'Cubic.easeOut', onComplete: () => im.destroy() });
-  }
+  private shookAmt = 0;
   private burst(x: number, y: number, elem: Elem, size: number, kind = 'burst'): void {
-    const key = `fx:${FX_ELEM[elem]}_${kind}`;
-    if (!this.textures.exists(key)) return;
-    const im = this.add.image(x, y, key).setDepth(90).setBlendMode(Phaser.BlendModes.ADD);
-    if (FX_ELEM[elem] !== elem) im.setTint(ELEM_COLOR[elem]);
-    im.setScale((size * 0.5) / im.height);
-    this.tweens.add({ targets: im, scale: size / im.height, alpha: 0, duration: 380, onComplete: () => im.destroy() });
+    this.fx.flash(`fx:${FX_ELEM[elem]}_${kind}`, x, y, { size, from: 0.5, ms: 380, alpha: 0.85, tint: FX_ELEM[elem] !== elem ? ELEM_COLOR[elem] : undefined, ease: 'Linear', must: true });
+  }
+  /** ms 뒤에 (트윈 시계로 — 다시 보기를 멈추면 같이 멈춘다). 그 사이 판이 바뀌었으면 하지 않는다 */
+  private later(ms: number, f: () => void): void {
+    const b = this.battle;
+    this.tweens.addCounter({ from: 0, to: 1, duration: ms, onComplete: () => { if (this.battle === b && this.mode === 'battle') f(); } });
+  }
+  /** 맞은 모습: 번쩍 · 밀림 · 원소 타격 · 피해 숫자 */
+  private struck(e: Ev, v: UnitView, u: BU, font: number): void {
+    const b = this.battle!;
+    const src = e.b !== undefined && e.b >= 0 ? b.units[e.b] : null;
+    // 공격 · 기술로 맞은 것만 원소 타격 (불 · 독의 지속 피해는 작은 조각만)
+    const direct = !!src && this.acted.has(src.id);
+    // 큰 한 방 (체력의 1/5 이상): 숫자가 더 크게 튀고 화면이 흔들린다
+    const heavy = (e.n ?? 0) >= u.maxHp * 0.2;
+    const dir = u.side === 0 ? -1 : 1; // 제 편 쪽(뒤)으로 밀린다
+    v.hurt(dir, direct ? (heavy ? 0.2 : 0.09) : 0);
+    const up = e.x === 'up';
+    const size = (up ? font * 1.2 : font) * (heavy ? 1.4 : 1);
+    this.text(v.root.x + (Math.random() - 0.5) * v.h * 0.5, v.top + v.h * 0.3, String(e.n), up ? '#ffb23d' : e.x === 'down' ? '#b9b6d6' : heavy ? '#fff1a8' : '#ffffff', size, heavy ? 2.1 : up ? 1.7 : 1.45, heavy || up);
+    this.fx.impact(direct ? src!.def.elem : null, v.root.x, v.root.y - v.h * 0.5, v.h, heavy && direct, dir);
+    if (heavy) { this.shake(110, 0.005); this.hooks.sfx('hit_heavy'); }
   }
   private event(e: Ev): void {
     const b = this.battle!;
@@ -462,12 +484,13 @@ class BoardScene extends Phaser.Scene {
         if (!v) continue;
         this.text(v.root.x, v.top, '응원!', e.a === 0 ? '#ffe36b' : '#ff9a9a', Math.max(12, v.h * 0.24));
         this.burst(v.root.x, v.root.y - v.h * 0.4, 'light', v.h * 1.6);
+        this.fx.uplift(v.root.x, v.root.y, v.h, e.a === 0 ? 0xffd766 : 0xff8a8a, 0xffffff);
         v.cheer(0.6);
       }
       this.hooks.sfx('levelup');
       // 화면이 번쩍이고 큰 글자가 지나간다
       const mine = e.a === 0;
-      this.cameras.main.flash(260, 255, mine ? 236 : 150, mine ? 150 : 150);
+      if (!CALM) this.cameras.main.flash(260, 255, mine ? 236 : 150, mine ? 150 : 150);
       const big = this.add.text(mine ? -this.W * 0.3 : this.W * 1.3, this.H * 0.42, mine ? '응원!' : '상대 응원!', { fontFamily: F_UI, fontSize: `${Math.round(this.W * 0.13)}px`, color: mine ? '#ffe36b' : '#ff9a9a', stroke: '#3a2208', strokeThickness: 8 }).setOrigin(0.5).setDepth(120).setAngle(-6);
       this.tweens.add({ targets: big, x: this.W / 2, duration: 220, ease: 'Back.easeOut', onComplete: () => this.tweens.add({ targets: big, x: mine ? this.W * 1.3 : -this.W * 0.3, alpha: 0, delay: 380, duration: 240, onComplete: () => big.destroy() }) });
       return;
@@ -479,66 +502,63 @@ class BoardScene extends Phaser.Scene {
     switch (e.k) {
       case 'atk': {
         v.attack(ATTACK[u.def.role]);
+        this.acted.add(u.id);
         const t = e.b !== undefined ? this.views.get(e.b) : null;
+        const dir = u.side === 0 ? 1 : -1;
         if (t && ROLE[u.def.role].ranged) {
-          const col = ELEM_COLOR[u.def.elem];
-          const x0 = v.root.x; const y0 = v.root.y - v.h * 0.5; const x1 = t.root.x; const y1 = t.root.y - t.h * 0.5;
-          const r = Math.max(3, v.h * 0.08);
-          const dot = this.add.circle(x0, y0, r, 0xffffff).setStrokeStyle(Math.max(2, r * 0.7), col).setDepth(80);
-          // 꼬리: 날아가는 쪽으로 길게 늘어난 빛
-          const tail = this.add.rectangle(x0, y0, r * 7, r * 1.3, col, 0.75).setOrigin(1, 0.5).setDepth(79).setBlendMode(Phaser.BlendModes.ADD).setRotation(Math.atan2(y1 - y0, x1 - x0)).setScale(0.2, 1);
-          this.tweens.add({ targets: tail, scaleX: 1, duration: 70 });
-          this.tweens.add({ targets: [dot, tail], x: x1, y: y1, duration: 140, onComplete: () => { dot.destroy(); tail.destroy(); this.sparks(x1, y1, col, 4, t.h * 0.4); this.ring(x1, y1, col, t.h * 0.7, 200); } });
+          // 발사체: 원소 그림 · 빛 꼬리. 닿을 때 맞은 모습이 나온다 (아래 hit 를 그때까지 미룬다)
+          if (!CALM) this.flying.set(u.id, e.b!);
+          const x0 = v.root.x + dir * v.h * 0.3; const y0 = v.root.y - v.h * 0.5; const x1 = t.root.x; const y1 = t.root.y - t.h * 0.5;
+          this.fx.flash('hd:dot', x0, y0, { size: v.h * 0.8, from: 0.3, ms: 160, tint: TONE[u.def.elem][1] });
+          this.fx.shot(u.def.elem, x0, y0, x1, y1, v.h, SHOT_MS, () => {});
+        } else if (t) {
+          this.fx.slash(u.def.elem, t.root.x, t.root.y - t.h * 0.5, t.h, dir);
         }
         this.hooks.sfx(ROLE[u.def.role].ranged ? 'swing' : 'hit');
         break;
       }
       case 'skill': {
         v.attack(u.def.role === 'support' || u.def.role === 'ranged' ? 'cast' : 'spin');
-        this.text(v.root.x, v.top - 4, e.x ?? '', '#ffe9a3', font * 0.9);
-        const t = e.b !== undefined ? this.views.get(e.b) : null;
-        if (t) this.burst(t.root.x, t.root.y - t.h * 0.5, u.def.elem, t.h * 2.2);
+        this.acted.add(u.id);
+        const aw = u.star >= K.maxStar;
+        const tone = TONE[u.def.elem];
+        // 기술 이름: 원소 색으로 크게 튀어나온다
+        this.text(v.root.x, v.top - 4, e.x ?? '', `#${tone[2].toString(16).padStart(6, '0')}`, font * (aw ? 1.25 : 1.05), 1.8, true);
+        this.fx.cast(u.def.elem, v.root.x, v.root.y, v.h, aw);
         this.burst(v.root.x, v.root.y - v.h * 0.4, u.def.elem, v.h * 1.4, 'slash');
+        const t = e.b !== undefined ? this.views.get(e.b) : null;
+        if (t) {
+          this.burst(t.root.x, t.root.y - t.h * 0.5, u.def.elem, t.h * (aw ? 2.8 : 2.2));
+          this.fx.strike(u.def.elem, t.root.x, t.root.y - t.h * 0.5, t.root.y, t.h, aw);
+        }
         this.hooks.sfx(`skill_${FX_ELEM[u.def.elem]}`);
-        if (u.star >= K.maxStar) this.cameras.main.shake(160, 0.006);
+        this.shake(aw ? 220 : 140, aw ? 0.011 : 0.006);
         break;
       }
       case 'hit': {
-        v.hurt();
-        // 큰 한 방 (체력의 1/5 이상): 숫자가 더 크게 튀고 화면이 살짝 흔들린다
-        const heavy = (e.n ?? 0) >= u.maxHp * 0.2;
-        const size = (e.x === 'up' ? font * 1.15 : font) * (heavy ? 1.3 : 1);
-        this.text(v.root.x + (Math.random() - 0.5) * v.h * 0.5, v.top + v.h * 0.3, String(e.n), e.x === 'up' ? '#ffb23d' : e.x === 'down' ? '#b9b6d6' : '#ffffff', size, heavy ? 1.9 : 1.45);
-        const hx = v.root.x; const hy = v.root.y - v.h * 0.5;
-        this.sparks(hx, hy, e.x === 'up' ? 0xffb23d : 0xfff3c4, heavy ? 6 : 3, v.h * (heavy ? 0.6 : 0.4));
-        if (heavy) { this.ring(hx, hy, 0xffffff, v.h * 1.1, 220); this.shake(90, 0.004); }
+        // 날아가는 기본 공격에 맞은 것은 발사체가 닿을 때 보여 준다
+        if (e.b !== undefined && this.flying.get(e.b) === e.a) { this.later(SHOT_MS, () => { const had = this.acted.has(e.b!); this.acted.add(e.b!); this.struck(e, v, u, font); if (!had) this.acted.delete(e.b!); }); }
+        else this.struck(e, v, u, font);
         break;
       }
-      case 'heal': this.text(v.root.x, v.top + v.h * 0.3, `+${e.n}`, '#7de08a', font); break;
-      case 'shield': {
-        const ring = this.add.image(v.root.x, v.root.y - v.h * 0.5, 'fx2:ring').setTint(0x9fe6ff).setDepth(85).setBlendMode(Phaser.BlendModes.ADD);
-        ring.setScale((v.h * 0.6) / ring.height);
-        this.tweens.add({ targets: ring, scale: (v.h * 1.5) / ring.height, alpha: 0, duration: 420, onComplete: () => ring.destroy() });
-        break;
-      }
-      case 'stun': this.text(v.root.x, v.top, '기절', '#fff3b0', font * 0.8); break;
+      case 'heal': this.text(v.root.x, v.top + v.h * 0.3, `+${e.n}`, '#7de08a', font, 1.4); this.fx.heal(v.root.x, v.root.y - v.h * 0.5, v.root.y, v.h); break;
+      case 'shield': this.fx.shield(v.root.x, v.root.y - v.h * 0.5, v.h); break;
+      case 'stun': this.text(v.root.x, v.top, '기절', '#fff3b0', font * 0.8, 1.4); this.fx.stun(v.root.x, v.top, v.h); break;
       case 'die': {
         v.die(); v.setBar(null, 0); this.hooks.sfx('monster_die');
-        // 쓰러질 때: 원소 빛이 터지고 조각이 흩어진다
-        const col = ELEM_COLOR[u.def.elem]; const dx = v.root.x; const dy = v.root.y - v.h * 0.45;
-        if (!CALM) this.burst(dx, dy, u.def.elem, v.h * 1.7);
-        this.ring(dx, dy, col, v.h * 1.6, 360);
-        this.sparks(dx, dy, col, 9, v.h * 0.8);
-        this.shake(130, 0.006);
+        // 쓰러질 때: 원소 빛이 터지고 파편 · 연기가 흩어진다
+        this.fx.death(u.def.elem, v.root.x, v.root.y - v.h * 0.45, v.h);
+        this.shake(150, 0.008);
         break;
       }
-      case 'rise': v.rise(); this.text(v.root.x, v.top, '부활!', '#7fd4ff', font); break;
+      case 'rise': v.rise(); this.text(v.root.x, v.top, '부활!', '#7fd4ff', font, 1.6, true); this.fx.uplift(v.root.x, v.root.y, v.h, 0x7fd4ff, 0xffffff); break;
     }
   }
   update(_t: number, ms: number): void {
     if (this.paused) return;
     const dt = Math.min(0.05, ms / 1000);
     for (const v of this.views.values()) v.step(dt);
+    this.fx.update(dt);
     const b = this.battle;
     if (this.mode !== 'battle' || !b) return;
     if (this.endIn >= 0) { this.endIn -= dt; if (this.endIn < 0) { this.endIn = -1; const cmd = b.cmd[0]; this.battle = null; this.hooks.battleEnd(cmd); } return; }
@@ -547,6 +567,7 @@ class BoardScene extends Phaser.Scene {
     while (this.acc >= 1 && !b.done) {
       this.acc -= 1;
       b.step();
+      this.acted.clear(); this.flying.clear();
       for (const e of b.events) this.event(e);
       b.events.length = 0;
       stepped = true;

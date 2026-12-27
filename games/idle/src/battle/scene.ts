@@ -11,6 +11,7 @@ import type { Store } from '../game/store';
 import { art, fmt } from '../util/fmt';
 import { petShown } from '../util/petshow';
 import { KnightRig, cutRigTexture, hasRig, rigTexture, rigUrl, type AttackKind } from './rig';
+import { CALM, Fx, type Bits } from './fx';
 
 export interface BattleHooks {
   sfx(name: string): void;
@@ -34,12 +35,25 @@ const DG_FIELD = 7;
 const PET_FLY = [true, false, false, true, true, true];
 interface Pet { img: Phaser.GameObjects.Image; i: number; fly: boolean; slot: number }
 /** 처음에 받는 효과 그림: 어느 기사단에나 쓰는 것. 원소마다의 것은 지금 기사단의 원소만 (FX_ELEM), 나머지는 쓰일 때 받는다 (fxReady) */
-const FX_COMMON = ['rune_circle', 'slash', 'spark', 'star', 'crit', 'ring', 'water_heal'];
-const FX_ELEM = ['pillar', 'ring', 'slash', 'burst'];
+const FX_COMMON = ['rune_circle', 'slash', 'spark', 'star', 'crit', 'ring', 'water_heal', 'smoke'];
+const FX_ELEM = ['pillar', 'ring', 'slash', 'burst', 'bolt'];
 /** 궁극기 효과 그림 */
 const ULT_FX: Record<Elem, string> = { fire: 'ult_phoenix', water: 'ult_deluge', wind: 'ult_tempest', earth: 'ult_gaia' };
 const ELEM_ORDER: readonly Elem[] = ['fire', 'water', 'wind', 'earth'];
 const ELEM_TINT: Record<Elem, number> = { fire: 0xff7a3d, water: 0x5fb4ff, wind: 0x7de08a, earth: 0xd9a25a };
+/** 기술 피해 숫자 색 (원소의 옅은 색) */
+const ELEM_TEXT: Record<Elem, string> = { fire: '#ffc08a', water: '#a8dcff', wind: '#b8f5c0', earth: '#f0d09a' };
+/**
+ * 원소마다 다른 타격: 기본 공격이 날려 보내는 것(그림 · 화면 높이에 대한 크기 · 나는 시간 · 포물선) 과 꼬리 색, 맞았을 때 튀는 알갱이.
+ * 불 = 피어오르는 불티, 물 = 튀었다 떨어지는 물방울, 바람 = 뻗는 바람결, 땅 = 떨어지는 돌 조각.
+ */
+const ELEM_FX: Record<Elem | 'none', { shot: string; size: number; ms: number; arc: number; trail: number; bit: Pick<Bits, 'tex' | 'mode' | 'tint'> }> = {
+  fire: { shot: 'fire_slash', size: 0.15, ms: 100, arc: 0, trail: 0xff9a3d, bit: { mode: 'up', tint: 0xffa040 } },
+  water: { shot: 'water_bolt', size: 0.24, ms: 110, arc: 0, trail: 0x8fd0ff, bit: { mode: 'fall', tint: 0x9fdcff } },
+  wind: { shot: 'wind_slash', size: 0.12, ms: 85, arc: 0, trail: 0xb8ffd0, bit: { tex: 'streak', mode: 'line', tint: 0xb8ffd0 } },
+  earth: { shot: 'earth_bolt', size: 0.2, ms: 150, arc: 0.07, trail: 0xe2b877, bit: { tex: 'shard', mode: 'fall', tint: 0xc79a5a } },
+  none: { shot: 'slash', size: 0.12, ms: 100, arc: 0, trail: 0xffffff, bit: { mode: 'out', tint: 0xffffff } },
+};
 /** 기본 공격 · 기술 동작 */
 const MOVES: Record<Elem | 'none', { basic: AttackKind; skill: AttackKind; gap: number; hit: number }> = {
   fire: { basic: 'slash', skill: 'slam', gap: 0.85, hit: 0.13 },
@@ -68,13 +82,17 @@ const TALK = {
   boss: ['조심해!', '함께 간다!', '지지 않아!', '버텨!'],
 };
 interface Hero { rig: KnightRig; elem: Elem | null; next: number; skillIn: number; x: number; down: boolean }
-interface Foe { img: Phaser.GameObjects.Image; id: string; boss: boolean; poses: boolean; h: number; hurt: number; atk: number; nextAtk: number; serial: string; dying: boolean }
+/** push = 맞고 밀린 거리 (곧 돌아온다), flash = 하얗게 번쩍이는 남은 시간, by = 마지막으로 때린 기사의 원소 (쓰러질 때 그 색으로 터진다) */
+interface Foe { img: Phaser.GameObjects.Image; id: string; boss: boolean; poses: boolean; h: number; hurt: number; atk: number; nextAtk: number; serial: string; dying: boolean; push: number; flash: number; by: Elem | null }
 
 class Battle extends Phaser.Scene {
   private far!: Phaser.GameObjects.TileSprite;
   private near!: Phaser.GameObjects.TileSprite;
   private ground!: Phaser.GameObjects.TileSprite;
   private bars!: Phaser.GameObjects.Graphics;
+  private fx!: Fx;
+  /** 궁극기 때 배경을 잠깐 어둡게 덮는 막 (하나를 돌려 쓴다) */
+  private veil!: Phaser.GameObjects.Rectangle;
   private field = 0;
   private wantField = 0;
   private heroes: Hero[] = [];
@@ -121,17 +139,8 @@ class Battle extends Phaser.Scene {
     this.ground = this.add.tileSprite(0, 0, 8, 8, '__DEFAULT').setOrigin(0, 0).setDepth(2);
     for (const t of [this.far, this.near, this.ground]) t.setVisible(false);
     this.bars = this.add.graphics().setDepth(30);
-    // 부드러운 빛 알갱이 (떠다니는 것 · 튀는 불꽃에 쓴다)
-    if (!this.textures.exists('glow')) {
-      const c = this.textures.createCanvas('glow', 32, 32)!;
-      const g = c.context.createRadialGradient(16, 16, 0, 16, 16, 16);
-      g.addColorStop(0, 'rgba(255,255,255,1)');
-      g.addColorStop(0.45, 'rgba(255,255,255,.55)');
-      g.addColorStop(1, 'rgba(255,255,255,0)');
-      c.context.fillStyle = g;
-      c.context.fillRect(0, 0, 32, 32);
-      c.refresh();
-    }
+    this.fx = new Fx(this);
+    this.veil = this.add.rectangle(0, 0, 8, 8, 0x0a0820, 1).setOrigin(0, 0).setDepth(6).setAlpha(0).setVisible(false);
     this.scale.on('resize', () => this.layout());
     this.layout();
     this.lastFightAt = this.store.cur.last?.at ?? 0;
@@ -140,6 +149,8 @@ class Battle extends Phaser.Scene {
     this.W = this.scale.width;
     this.H = this.scale.height;
     this.u = this.H / 420;
+    this.fx.u = this.u;
+    this.veil.setSize(this.W, this.H);
     this.fitField();
     this.placeHeroes();
   }
@@ -316,37 +327,50 @@ class Battle extends Phaser.Scene {
     const src = img.texture.getSourceImage();
     const h = this.H * w.h;
     img.setScale(h / Math.max(src.height, 1));
-    this.foe = { img, id: w.id, boss: w.boss, poses: keys.length > 1, h, hurt: 0, atk: -1, nextAtk: 1.2, serial: w.serial, dying: false };
+    this.foe = { img, id: w.id, boss: w.boss, poses: keys.length > 1, h, hurt: 0, atk: -1, nextAtk: 1.2, serial: w.serial, dying: false, push: 0, flash: 0, by: null };
     if (w.boss) {
       this.hooks.sfx('boss_appear');
       // 대장 등장: 붉게 번쩍, 바닥에 마법진, 화면이 훅 당겨진다
-      this.cameras.main.flash(260, 120, 20, 40);
-      this.cameras.main.shake(260, 0.006);
+      this.glare(260, 120, 20, 40);
+      this.punch(0, 260, 0.006);
       this.shock(this.W * 0.79, this.feetY + this.H * 0.02, 'rune_circle', 0xff7a7a, h * 2.6);
-      this.tweens.add({ targets: this.cameras.main, zoom: 1.07, duration: 150, yoyo: true, ease: 'Sine.easeOut' });
+      this.fx.gather(this.W * 0.79, this.feetY - h * 0.5, 0xff7a7a, 12, h * 1.1, 360);
+      if (!CALM) this.tweens.add({ targets: this.cameras.main, zoom: 1.07, duration: 150, yoyo: true, ease: 'Sine.easeOut' });
       this.say(this.dg ? `${DUNGEON_NAME[this.dg.kind]} ${this.dg.lv}층` : `⚔ ${isRegionBoss(s.fight!.stage) ? REGIONS[regionIndex(s.fight!.stage)].bossName : '대장 등장'}`, 0xffd766, 1.4);
     }
   }
-  private killFoe(s: IdleState, f: Foe, quiet = false): void {
+  /** quiet = 조용히 사라진다 (졌을 때 · 던전에 들어갈 때). show = 터지는 연출만, 골드 · 전리품 없이 (던전 돌파: 보상은 끝난 뒤에 따로 받는다) */
+  private killFoe(s: IdleState, f: Foe, quiet = false, show = false): void {
     f.dying = true;
     const { img } = f;
     if (!quiet) {
       const cy = img.y - f.h * 0.5;
+      const c = f.by ? ELEM_TINT[f.by] : 0xffe27a;
       this.burst(img.x, cy, 'spark', 0xffffff, f.h * (f.boss ? 2.2 : 1.6));
       this.spray(img.x, cy, 0xffe27a, f.boss ? 26 : 9, f.h * (f.boss ? 1.5 : 1.1));
       this.shock(img.x, img.y, 'ring', 0xfff2c0, f.h * (f.boss ? 3.2 : 1.8));
-      this.float(`+${fmt(killGold(s) * (f.boss ? B.bossReward : 1))}`, img.x, img.y - f.h * 1.05, '#ffe27a', f.boss ? 24 : 17, f.boss);
-      this.hooks.sfx(f.boss ? 'monster_die' : 'kill_pop');
-      this.hooks.loot?.(Math.min(0.92, img.x / this.W), cy / this.H, f.boss ? 14 : 3);
+      // 마지막으로 때린 원소의 색으로 터지고, 속도선이 뻗고, 연기가 남는다
+      this.fx.bits(img.x, cy, { ...ELEM_FX[f.by ?? 'none'].bit, tint: c, n: f.boss ? 14 : 6, power: f.h * (f.boss ? 1.3 : 0.95) });
+      this.fx.bits(img.x, cy, { tex: 'streak', mode: 'line', tint: 0xfff2c0, n: f.boss ? 16 : 7, power: f.h * (f.boss ? 1.9 : 1.2), size: f.boss ? 1.5 : 1 });
+      if (this.fxReady('ring')) this.fx.ring('fx:ring', img.x, cy, c, f.h * (f.boss ? 3 : 1.7), false, 360);
+      if (this.fxReady('smoke')) this.fx.puff(img.x, img.y - f.h * 0.3, 0xffffff, f.h * (f.boss ? 1.5 : 1.1));
+      if (!show) {
+        this.float(`+${fmt(killGold(s) * (f.boss ? B.bossReward : 1))}`, img.x, img.y - f.h * 1.05, '#ffe27a', f.boss ? 24 : 17, f.boss);
+        this.hooks.sfx(f.boss ? 'monster_die' : 'kill_pop');
+        this.hooks.loot?.(Math.min(0.92, img.x / this.W), cy / this.H, f.boss ? 14 : 3);
+      }
       if (f.boss) {
         // 대장: 연달아 터지고 화면이 하얗게 번쩍
-        this.punch(0.14, 420, 0.014);
-        this.cameras.main.flash(220, 255, 244, 200);
+        if (!show) { this.punch(0.14, 420, 0.014); this.glare(220, 255, 244, 200); }
+        const x = img.x;
+        const h = f.h;
         for (let i = 1; i <= 4; i++) this.time.delayedCall(i * 110, () => {
-          const ox = (Math.random() - 0.5) * f.h * 0.9;
-          const oy = (Math.random() - 0.5) * f.h * 0.7;
-          this.burst(img.x + ox, cy + oy, i % 2 ? 'fire_burst' : 'star', 0xffffff, f.h * 1.3, i % 2 === 0);
-          this.spray(img.x + ox, cy + oy, 0xffb23d, 8, f.h);
+          const ox = (Math.random() - 0.5) * h * 0.9;
+          const oy = (Math.random() - 0.5) * h * 0.7;
+          this.burst(x + ox, cy + oy, i % 2 ? 'fire_burst' : 'star', 0xffffff, h * 1.3, i % 2 === 0);
+          this.spray(x + ox, cy + oy, 0xffb23d, 8, h);
+          if (i % 2 && this.fxReady('smoke')) this.fx.puff(x + ox, cy + oy, 0xffe0c0, h * 0.9);
+          if (i === 4 && this.fxReady('ring')) this.fx.ring('fx:ring', x, cy, 0xffffff, h * 4.2, false, 520);
         });
       }
     }
@@ -414,52 +438,44 @@ class Battle extends Phaser.Scene {
   // ---------- 효과 ----------
   /** 불꽃이 사방으로 튄다 */
   private spray(x: number, y: number, tint: number, n: number, power: number): void {
-    for (let i = 0; i < n; i++) {
-      const img = this.add.image(x, y, 'glow').setDepth(21).setTint(i % 4 === 0 ? 0xffffff : tint).setBlendMode(Phaser.BlendModes.ADD);
-      const a = Math.random() * Math.PI * 2;
-      const d = power * (0.35 + Math.random() * 0.65);
-      img.setScale(((8 + Math.random() * 10) * this.u) / 32);
-      this.tweens.add({ targets: img, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.8 + d * 0.25, scale: 0, alpha: 0, duration: 320 + Math.random() * 260, ease: 'Cubic.easeOut', onComplete: () => img.destroy() });
-    }
+    this.fx.bits(x, y, { tint, n, power });
   }
   /** 퍼지는 충격 고리 (바닥에 눕힌 모양) */
   private shock(x: number, y: number, fx: string, tint: number, size: number): void {
-    if (!this.fxReady(fx)) return;
-    const img = this.add.image(x, y, `fx:${fx}`).setDepth(7).setTint(tint).setBlendMode(Phaser.BlendModes.ADD);
-    const k = size / Math.max(img.width, 1);
-    img.setScale(k * 0.2, k * 0.08);
-    this.tweens.add({ targets: img, scaleX: k, scaleY: k * 0.38, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: () => img.destroy() });
+    if (this.fxReady(fx)) this.fx.ring(`fx:${fx}`, x, y, tint, size);
   }
   /** 솟는 기둥 */
   private pillar(x: number, fx: string, h: number): void {
-    if (!this.fxReady(fx)) return;
-    const img = this.add.image(x, this.feetY + this.H * 0.03, `fx:${fx}`).setOrigin(0.5, 1).setDepth(19).setBlendMode(Phaser.BlendModes.ADD);
-    const k = h / Math.max(img.height, 1);
-    img.setScale(k * 0.7, k * 0.15);
-    this.tweens.add({ targets: img, scaleY: k, scaleX: k, duration: 130, ease: 'Cubic.easeOut' });
-    this.tweens.add({ targets: img, alpha: 0, scaleX: k * 0.6, delay: 260, duration: 240, onComplete: () => img.destroy() });
+    if (this.fxReady(fx)) this.fx.pillar(`fx:${fx}`, x, this.feetY + this.H * 0.03, h);
   }
-  /** 화면이 멈칫 + 흔들 */
+  /** 화면이 멈칫 + 흔들 ('움직임 줄이기' 에서는 하지 않는다) */
   private punch(stop: number, ms: number, power: number): void {
+    if (CALM) return;
     this.stop = Math.max(this.stop, stop);
     this.cameras.main.shake(ms, power);
   }
-  private burst(x: number, y: number, fx: string, tint: number, size: number, add = true): void {
-    if (!this.fxReady(fx)) return;
-    const img = this.add.image(x, y, `fx:${fx}`).setDepth(20).setTint(tint);
-    if (add) img.setBlendMode(Phaser.BlendModes.ADD);
-    const k = size / Math.max(img.width, img.height);
-    img.setScale(k * 0.55).setRotation((Math.random() - 0.5) * 0.9);
-    this.tweens.add({ targets: img, scale: k, alpha: 0, duration: 240, ease: 'Cubic.easeOut', onComplete: () => img.destroy() });
+  /** 화면이 한 색으로 번쩍 ('움직임 줄이기' 에서는 하지 않는다) */
+  private glare(ms: number, r: number, g: number, b: number): void {
+    if (!CALM) this.cameras.main.flash(ms, r, g, b);
   }
-  private float(text: string, x: number, y: number, color: string, size: number, big = false, hold = 420): void {
+  private burst(x: number, y: number, fx: string, tint: number, size: number, add = true, spin = 0, ms = 240): void {
+    if (this.fxReady(fx)) this.fx.burst(`fx:${fx}`, x, y, tint, size, add, spin, ms);
+  }
+  /** 맞은 몬스터: 밀리고 (대장은 절반) 세게 맞았으면 하얗게 번쩍 */
+  private knock(f: Foe, push: number, flash = 0): void {
+    f.push = Math.max(f.push, this.W * push * (f.boss ? 0.5 : 1));
+    if (!CALM) f.flash = Math.max(f.flash, flash);
+  }
+  /** 떠오르는 숫자. crit = 치명타: 더 굵은 붉은 테두리로 크게 튀어나와 기울었다가 바로 선다 */
+  private float(text: string, x: number, y: number, color: string, size: number, big = false, hold = 420, crit = false): void {
     y -= Math.random() * 22 * this.u; // 여러 명이 같이 때려도 숫자가 한자리에 겹치지 않게
     const t = this.add.text(x + (Math.random() - 0.5) * 44 * this.u, y, text, {
-      fontFamily: F_UI, fontSize: `${Math.round(size * this.u)}px`, color, stroke: '#3a2208', strokeThickness: Math.round(4 * this.u),
-    }).setOrigin(0.5, 1).setDepth(25);
-    if (big) t.setScale(1.5);
-    this.tweens.add({ targets: t, y: y - 34 * this.u, scale: 1, duration: big ? 300 : 200, ease: 'Back.easeOut' });
-    this.tweens.add({ targets: t, alpha: 0, delay: hold, duration: 260, onComplete: () => t.destroy() });
+      fontFamily: F_UI, fontSize: `${Math.round(size * this.u)}px`, color, stroke: crit ? '#8a1408' : '#3a2208', strokeThickness: Math.round((crit ? 6 : 4) * this.u),
+    }).setOrigin(0.5, 1).setDepth(crit ? 26 : 25);
+    if (big) t.setScale(crit && !CALM ? 2.1 : 1.5);
+    if (crit && !CALM) t.setAngle(Math.random() < 0.5 ? -10 : 10);
+    this.tweens.add({ targets: t, y: y - (crit ? 44 : 34) * this.u, scale: 1, angle: 0, duration: big ? 300 : 200, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: t, alpha: 0, delay: crit ? hold + 160 : hold, duration: 260, onComplete: () => t.destroy() });
   }
   private say(text: string, color: number, sec: number): void {
     this.banner?.destroy();
@@ -469,42 +485,191 @@ class Battle extends Phaser.Scene {
     this.tweens.add({ targets: t, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });
     this.tweens.add({ targets: t, alpha: 0, delay: sec * 1000, duration: 300, onComplete: () => { t.destroy(); if (this.banner === t) this.banner = null; } });
   }
+  /** 기사가 무기를 휘두르는 자리 (날려 보내는 것이 여기서 나간다) */
+  private muzzle(h: Hero): { x: number; y: number } { return { x: h.x + this.W * 0.045, y: this.feetY + h.rig.top * 0.52 }; }
+  /** 기술을 쓰는 동안: 기사 발밑에 원소 마법진, 몸에 빛이 모인다 */
+  private charge(h: Hero, k: Elem): void {
+    this.shock(h.x, this.feetY + this.H * 0.02, 'rune_circle', ELEM_TINT[k], this.W * 0.34);
+    this.fx.gather(h.x, this.feetY + h.rig.top * 0.5, ELEM_TINT[k], 7, this.H * 0.11, 240);
+  }
+  /** 기술이 맞기 전에 날아가는 것 (원소마다 다르다). at = 맞는 때(초) */
+  private skillShot(h: Hero, f: Foe, k: Elem, at: number): void {
+    const { H, W } = this;
+    const m = this.muzzle(h);
+    const later = (sec: number, fn: () => void) => this.time.delayedCall(Math.max(0, sec) * 1000, () => { if (!f.dying && f.img.active) fn(); });
+    const ty = () => f.img.y - f.h * 0.5;
+    if (k === 'fire') {
+      // 큰 불덩이가 포물선으로
+      later(at - 0.19, () => { if (this.fxReady('fire_bolt')) this.fx.shot(m.x, m.y - H * 0.03, f.img.x - f.h * 0.15, ty(), { key: 'fx:fire_bolt', size: H * 0.3, ms: 190, arc: H * 0.09, trail: 0xff9a3d }); });
+    } else if (k === 'water') {
+      // 물화살 셋이 잇달아
+      [0, 1, 2].forEach((i) => later(at - 0.2 + i * 0.04, () => {
+        if (this.fxReady('water_bolt')) this.fx.shot(m.x, m.y + (i - 1) * H * 0.045, f.img.x - f.h * 0.15, ty() + (i - 1) * f.h * 0.22, { key: 'fx:water_bolt', size: H * 0.26, ms: 120, trail: 0x8fd0ff });
+      }));
+    } else if (k === 'wind') {
+      // 회오리가 바닥을 타고 달려간다
+      later(at - 0.25, () => {
+        if (!this.fxReady('wind_pillar')) return;
+        const foot = this.feetY + H * 0.01 - H * 0.11;
+        this.fx.shot(h.x + W * 0.05, foot, f.img.x - f.h * 0.2, foot, { key: 'fx:wind_pillar', size: H * 0.22, ms: 250, trail: 0xb8ffd0, spin: 0.0001, add: true });
+      });
+    } else {
+      // 땅에서 돌 가시가 차례로 솟으며 다가간다
+      [0, 1, 2].forEach((i) => later(at - 0.22 + i * 0.07, () => {
+        const x = h.x + W * 0.07 + (f.img.x - f.h * 0.35 - h.x - W * 0.07) * ((i + 0.6) / 3.2);
+        if (this.fxReady('earth_pillar')) this.fx.pillar('fx:earth_pillar', x, this.feetY + H * 0.03, H * (0.13 + i * 0.045), false);
+        this.fx.bits(x, this.feetY, { tex: 'shard', mode: 'fall', tint: 0xc79a5a, n: 3, power: H * 0.07 });
+      }));
+    }
+  }
+  /** 기술이 맞은 자리: 원소마다 다른 마무리 */
+  private skillHit(f: Foe, k: Elem, y: number): void {
+    const { H } = this;
+    const x = f.img.x;
+    const c = ELEM_TINT[k];
+    if (k === 'fire') {
+      // 불기둥이 솟고 불티가 피어오른다
+      this.pillar(x, 'fire_pillar', f.h * 1.7);
+      this.fx.bits(x, f.img.y - f.h * 0.2, { mode: 'up', tint: 0xffa040, n: 12, power: f.h * 1.1, size: 1.2 });
+      this.fx.bits(x, y, { tex: 'streak', mode: 'line', tint: 0xffd36a, n: 7, power: f.h * 1.3 });
+    } else if (k === 'water') {
+      // 물기둥이 솟고 물방울이 쏟아진다
+      this.pillar(x, 'water_pillar', f.h * 1.8);
+      this.fx.bits(x, y, { mode: 'fall', tint: 0x9fdcff, n: 14, power: f.h * 1.1 });
+      if (this.fxReady('water_ring')) this.fx.ring('fx:water_ring', x, y, 0xffffff, f.h * 1.9, false, 360);
+    } else if (k === 'wind') {
+      // 돌개바람이 돌고 칼바람이 엇갈려 벤다
+      this.burst(x, y, 'wind_burst', 0xffffff, f.h * 2.1, true, 4.5, 420);
+      this.fx.bits(x, y, { tex: 'streak', mode: 'line', tint: 0xb8ffd0, n: 12, power: f.h * 1.5, size: 1.3 });
+      this.fx.claw(x, y, 0xd8ffe4, f.h * 1.5, 2, -0.7);
+      this.time.delayedCall(70, () => this.fx.claw(x, y, 0xd8ffe4, f.h * 1.5, 2, 0.7));
+    } else {
+      // 바위 가시가 솟고 돌 조각 · 흙먼지가 튄다
+      if (this.fxReady('earth_pillar')) this.fx.pillar('fx:earth_pillar', x, this.feetY + H * 0.03, f.h * 1.6, false);
+      this.fx.bits(x, f.img.y - f.h * 0.25, { tex: 'shard', mode: 'fall', tint: 0xc79a5a, n: 12, power: f.h * 1.1, size: 1.3 });
+      if (this.fxReady('smoke')) { this.fx.puff(x - f.h * 0.4, f.img.y - f.h * 0.1, 0xe8d2b0, f.h * 0.9); this.fx.puff(x + f.h * 0.4, f.img.y - f.h * 0.1, 0xe8d2b0, f.h * 0.9); }
+    }
+    this.spray(x, y, c, 8, f.h * 1.1);
+  }
+  /** 궁극기: 배경이 어두워지고 큰 그림이 원소마다 다르게 움직인다 (불새가 날아들고, 해일이 쓸고, 돌개바람이 돌고, 바위산이 솟는다) */
+  private ultimate(k: Elem, tx: number): void {
+    const { W, H } = this;
+    const c = ELEM_TINT[k];
+    const ground = this.feetY + H * 0.03;
+    const size = H * 0.8;
+    if (!CALM) {
+      this.veil.setVisible(true).setAlpha(0);
+      this.tweens.killTweensOf(this.veil);
+      this.tweens.add({ targets: this.veil, alpha: 0.5, duration: 110, yoyo: true, hold: 520, onComplete: () => this.veil.setVisible(false) });
+    }
+    if (this.fxReady(ULT_FX[k])) {
+      const img = this.fx.take(`fx:${ULT_FX[k]}`, tx, ground, 20);
+      if (img) {
+        const sc = size / Math.max(img.width, img.height);
+        if (k === 'fire') {
+          // 불새: 기사단 쪽에서 비스듬히 날아들어 덮친다
+          img.setPosition(W * 0.2, this.feetY - H * 0.5).setScale(sc * 0.5).setAlpha(0.2);
+          this.tweens.add({ targets: img, x: tx, y: this.feetY - size * 0.42, scale: sc, alpha: 1, duration: 260, ease: 'Cubic.easeOut' });
+          this.fx.go(img, { alpha: 0, scale: sc * 1.25, delay: 520, duration: 280 });
+        } else if (k === 'water') {
+          // 해일: 왼쪽에서 일어나 몬스터를 쓸고 지나간다 (그림은 왼쪽으로 말려 있어 뒤집는다)
+          img.setOrigin(0.5, 1).setFlipX(true).setPosition(W * 0.4, ground).setScale(sc * 0.6, sc * 0.3);
+          this.tweens.add({ targets: img, scaleX: sc, scaleY: sc, duration: 200, ease: 'Back.easeOut' });
+          this.tweens.add({ targets: img, x: tx + W * 0.06, duration: 560, ease: 'Sine.easeInOut' });
+          this.fx.go(img, { alpha: 0, scaleY: sc * 0.5, delay: 560, duration: 260 });
+        } else if (k === 'wind') {
+          // 돌개바람: 몬스터를 감고 좌우로 흔들리며 커진다
+          img.setOrigin(0.5, 1).setPosition(tx, ground).setScale(sc * 0.3, sc * 0.5).setAlpha(0.6);
+          this.tweens.add({ targets: img, scaleX: sc, scaleY: sc, alpha: 1, duration: 220, ease: 'Cubic.easeOut' });
+          this.tweens.add({ targets: img, x: tx - W * 0.03, angle: -5, duration: 110, yoyo: true, repeat: 2, ease: 'Sine.easeInOut' });
+          this.fx.go(img, { alpha: 0, scaleX: sc * 1.4, delay: 600, duration: 260 });
+        } else {
+          // 바위산: 몬스터 발밑에서 치솟는다
+          // (앞에 선 기사를 가리지 않게 조금 작게, 오른쪽으로)
+          const gs = sc * 0.8;
+          img.setOrigin(0.5, 1).setPosition(tx + W * 0.05, ground).setScale(gs * 0.9, gs * 0.1);
+          this.tweens.add({ targets: img, scaleX: gs, scaleY: gs, duration: 170, ease: 'Back.easeOut' });
+          this.fx.go(img, { alpha: 0, y: ground + H * 0.03, delay: 620, duration: 280 });
+        }
+      }
+    }
+    const f = this.foe;
+    if (f && !f.dying) { f.hurt = 0.3; f.by = k; this.knock(f, 0.06, 0.1); }
+    // 원소 빛으로 번쩍, 멈칫, 기둥 셋이 차례로 솟고 고리가 퍼진다
+    this.glare(240, (c >> 16) & 255, (c >> 8) & 255, c & 255);
+    this.punch(0.12, 460, 0.017);
+    this.shock(tx, this.feetY + H * 0.02, `${k}_ring`, 0xffffff, W * 0.7);
+    this.shock(tx, this.feetY + H * 0.02, 'rune_circle', c, W * 0.5);
+    this.spray(tx, this.feetY - H * 0.2, c, 24, H * 0.4);
+    this.fx.bits(tx, this.feetY - H * 0.2, { tex: 'streak', mode: 'line', tint: 0xffffff, n: 14, power: H * 0.5, size: 1.8 });
+    if (this.fxReady('ring')) this.fx.ring('fx:ring', tx, this.feetY - H * 0.2, c, H * 0.9, false, 480);
+    [-0.1, 0.02, 0.12].forEach((ox, n) => this.time.delayedCall(n * 90, () => { this.pillar(tx + W * ox, `${k}_pillar`, H * (0.6 + n * 0.08)); this.spray(tx + W * ox, this.feetY - H * 0.1, c, 6, H * 0.22); }));
+    // 원소마다 다른 여운: 불티 · 소나기 · 휩쓰는 바람 · 쏟아지는 돌
+    this.time.delayedCall(160, () => {
+      if (k === 'fire') this.fx.bits(tx, this.feetY - H * 0.05, { mode: 'up', tint: 0xffa040, n: 22, power: H * 0.42, size: 1.3 });
+      else if (k === 'water') this.fx.bits(W * 0.55, H * 0.36, { tex: 'streak', mode: 'sweep', dir: 1.9, tint: 0x9fdcff, n: 20, power: H * 0.4 });
+      else if (k === 'wind') this.fx.bits(W * 0.5, this.feetY - H * 0.22, { tex: 'streak', mode: 'sweep', dir: 0, tint: 0xc8ffdc, n: 18, power: H * 0.42, size: 1.6 });
+      else {
+        this.fx.bits(tx, H * 0.3, { tex: 'shard', mode: 'sweep', dir: Math.PI / 2, tint: 0xc79a5a, n: 14, power: H * 0.3, size: 1.5 });
+        if (this.fxReady('smoke')) for (const ox of [-0.12, 0, 0.12]) this.fx.puff(tx + W * ox, this.feetY - H * 0.02, 0xe8d2b0, H * 0.3);
+      }
+    });
+  }
   /** 기사 한 명의 한 방 */
   private strike(h: Hero, f: Foe, s: IdleState, dps: number, skill: boolean): void {
     const m = MOVES[h.elem ?? 'none'];
+    const ef = ELEM_FX[h.elem ?? 'none'];
     const kind = skill ? m.skill : m.basic;
     h.rig.attack(kind);
     const hits = kind === 'combo' ? [0.1, 0.26, 0.42] : [skill ? 0.3 : m.hit];
     const crit = Math.random() < critChance(s);
+    if (skill && h.elem) { this.charge(h, h.elem); this.skillShot(h, f, h.elem, hits[0]); }
     hits.forEach((at, i) => {
+      // 기본 공격: 맞는 때에 닿도록 조금 먼저 원소의 칼바람 · 화살 · 돌을 날려 보낸다 (맞는 때는 그대로)
+      if (!skill) this.time.delayedCall(Math.max(0, at * 1000 - ef.ms), () => {
+        if (f.dying || !f.img.active || !this.fxReady(ef.shot)) return;
+        const from = this.muzzle(h);
+        const ty = f.img.y - f.h * (0.35 + Math.random() * 0.3);
+        this.fx.shot(from.x, from.y + (i - 1) * this.H * 0.02, f.img.x - f.h * 0.2, ty, { key: `fx:${ef.shot}`, size: this.H * ef.size, ms: ef.ms, arc: this.H * ef.arc, trail: ef.trail, add: h.elem !== 'earth' });
+      });
       this.time.delayedCall(at * 1000, () => {
         if (f.dying || !f.img.active) return;
         const tint = h.elem ? ELEM_TINT[h.elem] : 0xffffff;
         const y = f.img.y - f.h * (0.35 + Math.random() * 0.3);
         this.burst(f.img.x - f.h * 0.1, y, skill && h.elem ? `${h.elem}_burst` : h.elem ? `${h.elem}_slash` : 'slash', skill ? 0xffffff : tint, f.h * (skill ? 1.7 : 1.1), !skill);
         f.hurt = 0.16;
+        f.by = h.elem;
         if (skill) {
-          // 기술: 원소 고리가 바닥에 퍼지고 불꽃이 튄다
+          // 기술: 원소 고리가 바닥에 퍼지고, 원소마다 다른 마무리가 터진다
           this.shock(f.img.x, f.img.y, h.elem ? `${h.elem}_ring` : 'ring', 0xffffff, f.h * 2.6);
-          this.spray(f.img.x, y, tint, 12, f.h * 1.1);
-          this.punch(0.05, 150, 0.007);
+          if (h.elem) this.skillHit(f, h.elem, y); else this.spray(f.img.x, y, tint, 12, f.h * 1.1);
+          this.punch(0.05, h.elem === 'earth' ? 190 : 150, h.elem === 'earth' ? 0.009 : 0.007);
+          this.knock(f, 0.03, 0.06);
         } else if (crit && i === 0) {
-          this.burst(f.img.x, y, 'crit', 0xffffff, f.h * 1.5, false);
+          // 치명타: 별이 터지고 금빛 고리 · 속도선, 몬스터가 하얗게 번쩍이며 밀린다
+          this.burst(f.img.x, y, 'crit', 0xffffff, f.h * 1.7, false);
           this.spray(f.img.x, y, 0xffd36a, 7, f.h * 0.9);
+          this.fx.bits(f.img.x, y, { tex: 'streak', mode: 'line', tint: 0xffe27a, n: 8, power: f.h * 1.3, size: 1.2 });
+          if (this.fxReady('ring')) this.fx.ring('fx:ring', f.img.x, y, 0xffd36a, f.h * 1.8, false, 300);
           this.punch(0.045, 100, 0.005);
-          f.img.setTintFill(0xffffff);
-          this.time.delayedCall(45, () => { if (f.img.active) f.img.clearTint(); });
-        } else this.spray(f.img.x - f.h * 0.1, y, tint, 3, f.h * 0.6);
+          this.knock(f, 0.025, 0.07);
+        } else {
+          this.fx.bits(f.img.x - f.h * 0.1, y, { ...ef.bit, n: 4, power: f.h * 0.6 });
+          this.knock(f, 0.008);
+        }
         if (i === 0) {
           const dmg = dps * m.gap * (skill ? 2.2 : 1) * (crit ? 1.5 : 1) * (0.9 + Math.random() * 0.2);
-          this.float(`${fmt(Math.max(1, dmg))}${crit ? '!' : ''}`, f.img.x, f.img.y - f.h * 0.9, crit ? '#ffb23d' : skill ? '#ffe9a8' : '#ffffff', crit ? 24 : skill ? 19 : 15, crit || skill);
+          this.float(`${fmt(Math.max(1, dmg))}${crit ? '!' : ''}`, f.img.x, f.img.y - f.h * 0.9, crit ? '#ffd83d' : skill && h.elem ? ELEM_TEXT[h.elem] : '#ffffff', crit ? 27 : skill ? 20 : 15, crit || skill, 420, crit);
           this.hooks.sfx(skill && h.elem ? `skill_${h.elem}` : crit ? 'crit' : 'hit');
         }
       });
     });
     if (skill && h.elem === 'water') {
-      // 치유의 물줄기: 기사단 위에 회복
-      for (const o of this.heroes) if (!o.down) this.burst(o.x, this.feetY - this.H * 0.16, 'water_heal', 0xffffff, this.H * 0.22, false);
+      // 치유의 물줄기: 기사단 위에 회복 꽃이 피고 빛이 피어오른다
+      for (const o of this.heroes) if (!o.down) {
+        this.burst(o.x, this.feetY - this.H * 0.16, 'water_heal', 0xffffff, this.H * 0.22, false);
+        this.fx.bits(o.x, this.feetY - this.H * 0.06, { mode: 'up', tint: 0x9ff5d0, n: 4, power: this.H * 0.13 });
+      }
     }
   }
 
@@ -524,12 +689,12 @@ class Battle extends Phaser.Scene {
       s = { ...real, stage, fight: dg.over ? null : { start: dg.start, end: dg.start + dg.len, win: true, why: 'win', hp, dps: hp / (Math.max(600, dg.len - 900) / 1000), stage, left: hp, my: 1, inc: 0, from: dg.start + 900, lim: B.dgSec, back: 0, backKills: 0 } };
       if (!dg.over && now >= dg.start + dg.len) {
         dg.over = true;
-        if (this.foe) { this.burst(this.foe.img.x, this.foe.img.y - this.foe.h * 0.5, 'spark', 0xffffff, this.foe.h * 1.8); this.killFoe(s, this.foe, true); }
+        if (this.foe) this.killFoe(s, this.foe, false, true); // 대장이 터지는 모습만 (보상은 끝난 뒤에)
         this.hooks.sfx('monster_die');
         this.say('돌파!', 0xffe27a, 0.9);
         this.hooks.cheer?.('win', '');
         this.punch(0.12, 360, 0.012);
-        this.cameras.main.flash(200, 255, 244, 200);
+        this.glare(200, 255, 244, 200);
         for (const h of this.heroes) h.rig.cheer(1.2);
         this.time.delayedCall(1100, () => { if (this.dg === dg) { this.dg = null; dg.done(); } });
       }
@@ -597,19 +762,8 @@ class Battle extends Phaser.Scene {
         h.rig.attack(MOVES[k].skill);
         h.next = 0.6;
         const tx = this.foe && !this.foe.dying ? this.foe.img.x : this.W * 0.78;
-        const size = this.H * 0.8;
-        this.time.delayedCall(220, () => {
-          this.burst(k === 'water' || k === 'earth' ? this.W * 0.33 : tx, this.feetY - size * 0.42, ULT_FX[k], 0xffffff, size, false);
-          if (this.foe && !this.foe.dying) this.foe.hurt = 0.3;
-          // 궁극기: 원소 빛으로 번쩍, 멈칫, 기둥 셋이 차례로 솟고 고리가 퍼진다
-          const c = ELEM_TINT[k];
-          this.cameras.main.flash(240, (c >> 16) & 255, (c >> 8) & 255, c & 255);
-          this.punch(0.12, 460, 0.017);
-          this.shock(tx, this.feetY + this.H * 0.02, `${k}_ring`, 0xffffff, this.W * 0.7);
-          this.shock(tx, this.feetY + this.H * 0.02, 'rune_circle', c, this.W * 0.5);
-          this.spray(tx, this.feetY - this.H * 0.2, c, 30, this.H * 0.4);
-          [-0.1, 0.02, 0.12].forEach((ox, n) => this.time.delayedCall(n * 90, () => { this.pillar(tx + this.W * ox, `${k}_pillar`, this.H * (0.6 + n * 0.08)); this.spray(tx + this.W * ox, this.feetY - this.H * 0.1, c, 8, this.H * 0.22); }));
-        });
+        this.charge(h, k);
+        this.time.delayedCall(220, () => this.ultimate(k, tx));
       });
     }
     this.lastUlt = s.ult.slice();
@@ -674,7 +828,11 @@ class Battle extends Phaser.Scene {
       f.hurt = Math.max(0, f.hurt - dt);
       if (fighting) {
         f.nextAtk -= dt;
-        if (f.atk < 0 && f.nextAtk <= 0) { f.atk = 0; f.nextAtk = (f.boss ? 1.5 : 2.2) + Math.random(); }
+        if (f.atk < 0 && f.nextAtk <= 0) {
+          f.atk = 0; f.nextAtk = (f.boss ? 1.5 : 2.2) + Math.random();
+          // 공격을 모으는 낌새: 붉은 빛이 몸으로 모여든다 (대장은 더 크게)
+          this.fx.gather(f.img.x - f.h * 0.15, f.img.y - f.h * 0.5, 0xff6a5a, f.boss ? 10 : 4, f.h * (f.boss ? 0.8 : 0.6), 260);
+        }
       }
       let pose = '';
       if (f.atk >= 0) {
@@ -688,13 +846,26 @@ class Battle extends Phaser.Scene {
             const t = alive[alive.length - 1];
             if (t) {
               t.rig.hurt();
-              this.burst(t.x + this.W * 0.03, this.feetY - this.H * 0.12, 'slash', 0xff8a8a, this.H * (f.boss ? 0.3 : 0.18));
-              if (f.boss) { this.hooks.sfx('hit_heavy'); this.punch(0.04, 130, 0.006); this.spray(t.x, this.feetY - this.H * 0.12, 0xff8a8a, 6, this.H * 0.14); }
+              // 맞은 기사: 붉은 베임 + 할퀸 자국 + 튀는 불꽃. 대장의 공격은 바닥이 울리고 흙먼지가 인다
+              const hy = this.feetY - this.H * 0.12;
+              this.burst(t.x + this.W * 0.03, hy, 'slash', 0xff8a8a, this.H * (f.boss ? 0.3 : 0.18));
+              this.fx.claw(t.x + this.W * 0.01, hy, 0xff6a6a, this.H * (f.boss ? 0.24 : 0.15), 3, 2.2);
+              this.spray(t.x, hy, 0xff8a8a, f.boss ? 9 : 4, this.H * (f.boss ? 0.16 : 0.1));
+              if (f.boss) {
+                this.hooks.sfx('hit_heavy');
+                this.punch(0.04, 130, 0.006);
+                this.shock(t.x, this.feetY + this.H * 0.02, 'ring', 0xff8a8a, this.W * 0.3);
+                if (this.fxReady('smoke')) this.fx.puff(t.x + this.W * 0.04, this.feetY - this.H * 0.01, 0xe8d2c0, this.H * 0.16);
+              }
             }
           }
         } else f.atk = -1;
       }
       if (f.hurt > 0) { pose = '_hurt'; x += this.W * 0.012; }
+      // 맞고 밀렸다가 곧 제자리로
+      x += f.push;
+      f.push = f.push < 0.5 ? 0 : f.push * Math.max(0, 1 - dt * 13);
+      f.flash = Math.max(0, f.flash - deltaMs / 1000);
       const key = `mob:${f.id}${f.poses ? pose : ''}`;
       if (f.img.texture.key !== key && this.textures.exists(key)) {
         f.img.setTexture(key);
@@ -702,7 +873,8 @@ class Battle extends Phaser.Scene {
         f.img.setScale(f.h / Math.max(this.textures.get(`mob:${f.id}`).getSourceImage().height, 1));
       }
       // 맞을 때: 하얗게 덮지 않고 살짝 붉게만 (네 명이 계속 때리면 내내 하얀 덩어리로 보였다)
-      if (f.hurt > 0.08) f.img.setTint(0xffb4b4); else f.img.clearTint();
+      // 세게 맞은 순간(치명타 · 기술 · 궁극기)에만 잠깐 하얗게
+      if (f.flash > 0) f.img.setTintFill(0xffffff); else if (f.hurt > 0.08) f.img.setTint(0xffb4b4); else f.img.clearTint();
       const squash = 1 + Math.sin(now / 300 + f.h) * 0.025;
       f.img.setPosition(x, this.feetY + (f.poses ? 0 : bob * 0.4));
       const base = f.h / Math.max(this.textures.get(`mob:${f.id}`).getSourceImage().height, 1);

@@ -55,7 +55,7 @@ export function rewardLockText(lock, now = Date.now()) {
 }
 
 /** 서버가 판을 다시 돌려 확인하지 않는 게임 (SQL _coin_unverified_games 와 같은 목록 · 같은 순서) */
-const LOCK_SKIP_GAMES = '서바이벌 · 디펜스 · 피구 · 과일 · 오픈빌리지 · 해피에이스 3D · 엘리멘탈 던전';
+const LOCK_SKIP_GAMES = '서바이벌 · 디펜스 · 피구 · 과일 · 오픈빌리지 · 해피에이스 3D · 엘리멘탈 나이츠: 원소의 심연';
 
 /**
  * 로비 🌟 해피코인 칸의 잠금 안내 (SQL my_reward_lock). 무엇을 · 언제까지 못 받는지 줄마다 — 잠겨 있지 않으면 []

@@ -1,5 +1,5 @@
 /**
- * 엘리멘탈 던전 규칙: 저장 상태와 동작. 화면 · 테스트 모드(?local=1) · 서버(edungeon-action)가 같은 코드를 쓴다.
+ * 엘리멘탈 나이츠: 원소의 심연 규칙: 저장 상태와 동작. 화면 · 테스트 모드(?local=1) · 서버(edungeon-action)가 같은 코드를 쓴다.
  * 전투는 기기에서 돈다 (실시간 3D 라 서버가 똑같이 다시 돌릴 수 없다). 대신 —
  *   start  : 층의 씨앗과 떨어질 장비를 서버가 정해 상태에 적어 둔다
  *   finish : 기기는 '잡은 몬스터 번호 · 주운 장비 번호 · 걸린 시간'만 보낸다. 번호 · 시간 · 마릿수가 말이 되는지 보고, 보상은 여기서 계산한다
@@ -7,9 +7,9 @@
  */
 import {
   BASE, BOSS_LOOT, BOUNTIES, DEEDS, CHESTS, CORE, DIFFS, ELEMS, ELITE, GOBLIN, GEM_MAX, GEM_OPT, GRADES, K, KNIGHTS, MOB, OPTS, OPT_IDS, REGIONS, SLOTS, WEAR,
-  TIERS, abyssLevel, curve, gemValue, mobHpRamp, monsterLevel, rankMul, tierFrom, tierLv, tierOf, type Core, type Elem, type Role, type Sex, type OptId, type SlotId,
+  TIERS, abyssLevel, curve, gemRank, gemValue, oldItemLv, mobHpRamp, monsterLevel, rankMul, tierFrom, tierLv, tierOf, type Core, type Elem, type Role, type Sex, type OptId, type SlotId,
 } from './data.ts';
-import { FAM_SLOTS, MASTERY, KINDS, PREFIX, SETS, SET_BOSS_PCT, SET_PCT, UNIQUE, armOf, regionSet, setKind, uniqId, type UniqId } from './gear.ts';
+import { FAM_SLOTS, MASTERY, KINDS, PREFIX, SETS, SET_BOSS_PCT, SET_PCT, UNIQUE, armOf, setKind, setsAt, uniqId, type UniqId } from './gear.ts';
 import { LOAD, LOAD0, MOD_NODE, NODES, SKILL_NODE, STATS, STAT_PER_LV, STAT_PLAN, TREE, planOf, type KeyId } from './tree.ts';
 import { PET, PETS } from './pets.ts';
 import { JOURNEY, MIX_N, MYTH, MYTHIC, WORDS, journeyReward, seasonOf, tideOf } from './season.ts';
@@ -18,7 +18,7 @@ import { RULES, VARY } from './foes.ts';
 import { Rng } from './rng.ts';
 
 /** 2: 지역이 10층에서 5층으로 */
-export const EDUNGEON_STATE = 2;
+export const EDUNGEON_STATE = 3;
 export class RuleError extends Error {}
 const deny = (why: string): never => { throw new RuleError(why); };
 
@@ -114,6 +114,8 @@ export function cleanState(raw: unknown, now: number, inner = false): EdState {
   // 고르는 화면이 생기기 전의 저장: 한 층이라도 깼으면 불 기사로 시작한 것
   if (s.first === undefined && s.cleared?.[0]?.some((x) => x > 0)) out.first = 'fire';
   const old = (s.v ?? 1) < 2; out.cleared = DIFFS.map((_, d) => REGIONS.map((__, r) => { const n = s.cleared?.[d]?.[r] ?? 0; return old ? Math.floor(n / 2) : n; }));
+  // 레벨을 낮추기 전의 저장 (3판 앞): 장비의 레벨을 같은 단계의 지금 레벨로 옮긴다. 캐릭터의 레벨은 그대로 둔다
+  if ((s.v ?? 1) < 3) { for (const it of [...out.bag, ...out.stash, ...Object.values(out.eq), ...out.shop.items]) if (it) it.l = oldItemLv(it.l); out.run = null; out.last = null; }
   if (old) out.run = null; out.v = EDUNGEON_STATE;
   return out;
 }
@@ -147,8 +149,8 @@ const itemLevel = (st: EdState): number => Math.max(1, st.lv);
 
 // ── 레벨 ──
 const mobXp = (lv: number): number => Math.round(BASE.xp * (1 + 0.12 * (lv - 1)));
-/** 다음 레벨까지: 그 레벨 층 하나의 0.6 … 1.8배 */
-export const xpNeed = (lv: number): number => Math.round(185 * mobXp(lv) * (0.6 + 0.012 * lv));
+/** 다음 레벨까지: 그 레벨 층 하나의 0.8 … 2배. 이야기가 끝나는 80 뒤로는 가파르게 (99는 끝없는 심연에서 오래 걸려 닿는다) */
+export const xpNeed = (lv: number): number => Math.round(185 * mobXp(lv) * (0.8 + 0.011 * lv) * (1 + 0.12 * Math.max(0, lv - 80)));
 /** 레벨 차이: 너무 쉬운 몬스터는 덜 준다 */
 const xpGap = (hero: number, mob: number): number => (hero - mob <= 4 ? 1 : Math.max(0.1, 1 - (hero - mob - 4) * 0.1));
 const sum = (l: number[]): number => l.reduce((a, b) => a + b, 0);
@@ -198,7 +200,7 @@ export function rollItem(st: EdState, r: Rng, lv: number, o: { min?: number; fin
   g = Math.max(g, o.min ?? 0);
   let s = o.slot ?? (o.like && r.chance(o.like.pct) ? o.like.slots[r.int(o.like.slots.length)] : SLOTS[r.int(SLOTS.length)].id), k = -1;
   // 세트는 영웅 등급에서만. 칸은 그 세트에 있는 것으로 다시 고른다
-  if (o.set || (g === 3 && !o.slot && r.chance(SET_PCT))) { const from = o.sets ?? [0, 1, 2, 3, 6]; k = from[r.int(from.length)]; const in_ = Object.keys(SETS[k].piece) as SlotId[]; s = in_[r.int(in_.length)]; }
+  if (o.set || (g === 3 && !o.slot && r.chance(SET_PCT))) { const from = o.sets ?? setsAt(lv); k = from[r.int(from.length)]; const in_ = Object.keys(SETS[k].piece) as SlotId[]; s = in_[r.int(in_.length)]; }
   // 무기는 지금 직업 것. 키우는 캐릭터가 여럿이면 가끔 다른 캐릭터의 것도 (창고로 건네준다)
   let who = st.knight;
   if (s === 'weapon' && !o.slot) { const l = st.alts.filter((c) => c && c.knight !== st.knight); if (l.length && r.chance(15)) who = l[r.int(l.length)]!.knight; }
@@ -585,7 +587,7 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
       if (b.got[i]) deny('claimed');
       if (b.n[i] < BOUNTIES[b.ids[i]].goal) deny('not yet');
       b.got[i] = 1;
-      const w = bountyReward(st), gem = CORE[r.int(4)] + (1 + Math.min(2, Math.floor(st.lv / 35)));
+      const w = bountyReward(st), gem = CORE[r.int(4)] + gemRank(st.lv);
       st.gold += w.gold; st.dust += w.dust; st.gems[gem] = (st.gems[gem] ?? 0) + 1;
       res.out = { ...w, gem };
       break;
@@ -633,8 +635,8 @@ function start(st: EdState, args: unknown[], cx: Ctx, join = false): RunOp {
   const no = new Map<string, number>(); for (const x of st.luck.no) no.set(x, (no.get(x) ?? 0) + 1);
   const luck = (n: number, key = ''): Rng => new Rng((st.luck.s ^ Math.imul(n + 1, 0x9e3779b1) ^ Math.imul(no.get(key) ?? 0, 0x85ebca6b)) >>> 0);
   let k = 0; const thin = thinOf(mode, region, floor, diff);
-  // 세트: 그 지역 것. 심연은 심연 것, 악몽 · 지옥은 별의 인도도 섞여 나온다
-  const own = regionSet(region), sets = mode === 'abyss' ? [4, 4, own] : diff ? [own, own, 5] : [own], gem = (r: Rng) => (region < 4 && r.chance(50) ? CORE[region] : CORE[r.int(4)]) + (1 + Math.min(2, Math.floor(lv / 35)));
+  // 세트는 지역이 아니라 이 층의 몬스터 레벨로 정한다 (rollItem 의 setsAt)
+  const gem = (r: Rng) => (region < 4 && r.chance(50) ? CORE[region] : CORE[r.int(4)]) + gemRank(lv);
   f.mobs.forEach((m, i) => {
     if (m.role === 'goblin' || m.tiny) return;
     const r = luck(i, 'm' + i);
@@ -643,13 +645,13 @@ function start(st: EdState, args: unknown[], cx: Ctx, join = false): RunOp {
     // 200개가 나오는 동안 전설이 없었으면 다음 것은 전설
     const pity = st.pity + ++k > K.pity;
     if (pity) k = -1e6;
-    run.drops[i] = rollItem(st, r, lv, { find, sets, min: first ? 2 : boss ? 1 : 0, force: pity ? 4 : undefined, set: boss && !pity && r.chance(SET_BOSS_PCT) });
+    run.drops[i] = rollItem(st, r, lv, { find, min: first ? 2 : boss ? 1 : 0, force: pity ? 4 : undefined, set: boss && !pity && r.chance(SET_BOSS_PCT) });
   });
   f.mobs.forEach((m, i) => { const r = luck(1000 + i, 'e' + i); if (m.role === 'boss' || (m.trait && r.chance(20))) run.gems[i] = gem(r); });
-  const fill = (key: string, n: number, min: number, pct: number, r: Rng) => { run.box[key] = { items: Array.from({ length: n }, () => rollItem(st, r, lv, { find, sets, min })), gem: r.chance(pct) ? gem(r) : '' }; };
+  const fill = (key: string, n: number, min: number, pct: number, r: Rng) => { run.box[key] = { items: Array.from({ length: n }, () => rollItem(st, r, lv, { find, min })), gem: r.chance(pct) ? gem(r) : '' }; };
   f.spots.forEach((p, i) => { if (p.kind === 'chest') { const c = CHESTS[p.v], r = luck(2000 + i, 'x' + i); fill(String(i), r.chance(c.item) ? c.items : 0, c.min, c.gem, r); } });
   // 보스의 전리품: 그 보스가 잘 주는 칸으로
-  if (f.boss) { const like = BOSS_LOOT[region], r = luck(3000); run.box.b = { items: Array.from({ length: like.items }, () => rollItem(st, r, lv, { find: find * like.find, sets, min: 1, like })), gem: '' }; }
+  if (f.boss) { const like = BOSS_LOOT[region], r = luck(3000); run.box.b = { items: Array.from({ length: like.items }, () => rollItem(st, r, lv, { find: find * like.find, min: 1, like })), gem: '' }; }
   // 고블린은 빨리 되풀이할 수 있어 씨앗마다 한 번만
   if (!no.has('xg') && f.mobs.some((m) => m.role === 'goblin')) fill('g', GOBLIN.items, GOBLIN.min, 100, luck(3001));
   st.run = run; st.last = st.last ? { ...st.last, items: [], myth: undefined } : null;

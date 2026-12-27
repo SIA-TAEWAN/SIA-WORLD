@@ -1,5 +1,5 @@
 /**
- * *_edungeon.sql (엘리멘탈 던전: 저장 · 판 기록 · 해피코인 · 랭킹) 을 실제 Postgres(PGlite)에서 확인한다 (모든 마이그레이션을 올린 뒤).
+ * *_edungeon.sql (엘리멘탈 나이츠: 원소의 심연: 저장 · 판 기록 · 해피코인 · 랭킹) 을 실제 Postgres(PGlite)에서 확인한다 (모든 마이그레이션을 올린 뒤).
  * 규칙은 실제 것(supabase/functions/_shared/edungeon)을 Edge Function edungeon-action 과 같은 순서로 돌린다: edungeon_load → runAction → edungeon_commit.
  *   - 닫힌 게임은 관리자만, 버전이 다르면 'conflict', 기기(authenticated)는 두 함수 · 표를 못 건드린다
  *   - 해피코인: 60초 이상 · 10마리 이상 · 서버 시간 60초 이상인 판에 1개, 같은 판은 한 번만, 새 계정 잠금 동안은 없음

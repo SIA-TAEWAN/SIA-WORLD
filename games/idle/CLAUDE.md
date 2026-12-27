@@ -14,6 +14,7 @@ Idle RPG, portrait, single player, lobby group 엘리멘탈. Up to four element 
 | `src/game/store.ts` | `Store`: predicted state, optimistic actions sent one at a time, ping every 30 s (none while hidden) |
 | `src/battle/scene.ts` | Phaser view of the predicted state (top half); `createBattle` → `BattleApi` |
 | `src/battle/rig.ts` | Knight skeleton, ported from the original `knight_rig.gd` |
+| `src/battle/fx.ts` | Effect building blocks for the scene: a pool of reused effect images (`take` / `free` / `go`, capped at 110 particles · 170 in all), particles (`bits`: out · up · fall · line · sweep), projectiles with trails (`shot`), rings, pillars, smoke, claw marks. `CALM` (`prefers-reduced-motion`) turns off shake · flash · hit-stop and cuts particles to a third. Per-element looks are `ELEM_FX` in `scene.ts` |
 | `src/ui/app.ts` | HTML: top strip, action row, five tabs, popups |
 | `src/ui/more.ts` | Ult buttons, wisp, dungeon popup, 보상 hub (임무 · 출석 · 업적 · 도감), relics, mastery |
 | `src/ui/juice.ts` | DOM effects layer `#juice` |

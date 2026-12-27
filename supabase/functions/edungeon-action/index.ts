@@ -1,5 +1,5 @@
 /**
- * edungeon-action: 엘리멘탈 던전의 동작 하나를 서버 시각으로 처리한다 (*_edungeon.sql).
+ * edungeon-action: 엘리멘탈 나이츠: 원소의 심연의 동작 하나를 서버 시각으로 처리한다 (*_edungeon.sql).
  * 입력 { action, args } (사용자 JWT 로 호출). 규칙은 _shared/edungeon/rules.ts — 화면 · 로컬 모드와 같은 코드 한 벌.
  *
  *   edungeon_load(user) → 규칙(runAction, 서버 시각 · 서버 난수) → edungeon_commit(user, version, state, run)
