@@ -64,6 +64,13 @@ Deno.serve(async (req) => {
       extra.coupon = String(used.title ?? '');
     }
 
+    // 관리자 계정은 접속할 때마다 다이아 · 골드가 가득 찬다. 기기의 말이 아니라 계정을 보고 정한다 (관리자는 랭킹에서 빠져 있다)
+    let admin = false;
+    if (action === 'ping') {
+      const { data: me } = await sb.from('profiles').select('is_admin').eq('id', userId).maybeSingle();
+      admin = me?.is_admin === true;
+    }
+
     for (let attempt = 0; attempt < 4; attempt++) {
       const { data: loaded, error: loadErr } = await sb.rpc('hsummon_load', { p_user: userId });
       if (loadErr) {
@@ -91,7 +98,7 @@ Deno.serve(async (req) => {
       let r;
       try {
         const before = loaded.state ? cleanState(loaded.state, now) : newState(now);
-        r = runAction(before, action, args, { now, rnd, sia, inbox: Array.isArray(loaded.inbox) ? loaded.inbox : [], ev: loaded.ev ?? null, ar });
+        r = runAction(before, action, args, { now, rnd, sia, inbox: Array.isArray(loaded.inbox) ? loaded.inbox : [], ev: loaded.ev ?? null, ar, admin });
       } catch (e) {
         if (e instanceof RuleError) return json({ error: e.message }, 400);
         throw e;
