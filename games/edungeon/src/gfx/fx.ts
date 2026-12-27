@@ -35,6 +35,8 @@ export class Fx {
     }
     if (this.inst.instanceColor) this.inst.instanceColor.needsUpdate = true;
   }
+  /** 번쩍임의 모양을 하나씩 보이지 않게 띄워 둔다: 처음 쓸 때 재질을 준비하느라 멈칫하지 않게 */
+  warm(x: number, z: number): void { for (const g of [...this.arcs, this.ring, this.disc, this.pillar, this.bolt]) if (!this.spare.get(g)?.length) this.flash(g, '#000000', x, 0.05, z, { t: 0.05, from: 0.01, to: 0.01, op: 0 }); }
   private flash(geo: T.BufferGeometry, color: string, x: number, y: number, z: number, o: { t: number; from: number; to: number; op?: number; dir?: number; spin?: number; h?: number; rise?: number }): void {
     let l = this.spare.get(geo); if (!l) this.spare.set(geo, (l = []));
     const m = l.pop() ?? new T.Mesh(geo, glow({ vertexColors: !!geo.attributes.color })); (m.material as T.MeshBasicMaterial).color.set(color); m.position.set(x, y, z); m.rotation.y = o.dir ?? 0; m.scale.set(o.from, o.h ?? o.from, o.from); m.userData.h = o.h ?? 0; this.group.add(m);

@@ -303,7 +303,7 @@ describe('진행', () => {
     const old = newState(T0, 1) as Partial<EdState>; delete old.first; expect(cleanState(old, T0).first).toBe(null);
     old.cleared![0][0] = 3; expect(cleanState(old, T0).first).toBe('fire');
   });
-  it('순간이동 지점: 1 · 3 · 5층과 이어서 할 층만', () => { const g = game(); g.st.cleared[0][0] = 3; expect(floorsOpen(g.st, 0, 0)).toEqual([1, 3, 4]); g.st.cleared[0][0] = 5; expect(floorsOpen(g.st, 0, 0)).toEqual([1, 3, 5]); expect(why(() => g.act('start', 'story', 0, 2, 0))).toBe('locked'); });
+  it('고를 수 있는 층: 깬 층 모두와 이어서 할 층', () => { const g = game(); expect(floorsOpen(g.st, 0, 0)).toEqual([1]); g.st.cleared[0][0] = 3; expect(floorsOpen(g.st, 0, 0)).toEqual([1, 2, 3, 4]); expect(why(() => g.act('start', 'story', 0, 5, 0))).toBe('locked'); g.st.cleared[0][0] = 5; expect(floorsOpen(g.st, 0, 0)).toEqual([1, 2, 3, 4, 5]); expect(why(() => g.act('start', 'story', 0, 2, 0))).toBe(''); });
   it('레벨은 지역에 막히지 않고 99에서 끝난다', () => { const g = game(); g.st.lv = 30; g.st.xp = xpNeed(30) - 1; g.clear(0, 1); expect(g.st.lv).toBe(31); g.st.lv = 98; g.st.xp = xpNeed(98) - 1; g.clear(0, 1); expect([g.st.lv, g.st.xp]).toEqual([99, 0]); g.clear(0, 1); expect([g.st.lv, g.st.xp]).toEqual([99, 0]); });
   it('악몽은 보통의 다섯 지역을 모두 깨야 열린다', () => { const g = game(); g.st.cleared[0] = [5, 5, 5, 5, 4]; expect(why(() => g.act('start', 'story', 0, 1, 1))).toBe('locked'); g.clear(4, 5); expect(g.st.last!.unlocked).toContain('악몽'); g.act('start', 'story', 0, 1, 1); expect(g.st.run!.lv).toBe(51); expect(why(() => g.act('start', 'story', 1, 1, 1))).toBe('locked'); });
   it('심연: 한 깊이씩, 제한 시간 안에만 · 같은 깊이는 빠른 시간', () => {

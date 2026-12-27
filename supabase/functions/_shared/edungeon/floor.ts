@@ -13,22 +13,34 @@ export const DECO = ['pillar', 'pillar', 'four', 'hall', 'statue', 'pond', 'cana
 /** 길을 막는 소품. 지역마다 다른 모델로 그린다 (gfx/stage.ts) */
 export type SolidKind = 'tree' | 'rock' | 'grave' | 'shelf' | 'crate' | 'tent' | 'fire' | 'lamp';
 export interface Solid { k: SolidKind; x: number; z: number }
-export interface MobSpot { role: Role; x: number; z: number; room: number; /** 0 보통 · 1 … TRAITS 번호 */ trait: number; /** 변종 0 ~ 2 (foes.ts VARY) */ v?: number; /** 다른 지역에서 온 몬스터 */ kin?: number; /** 떼의 층: 작고 약하다 */ tiny?: boolean }
-/** 상자(v: 0 나무 · 1 황금)와 성소(v: SHRINES 번호) */
-export interface Spot { kind: 'chest' | 'shrine'; v: number; x: number; z: number; room: number }
+export interface MobSpot { role: Role; x: number; z: number; room: number; /** 0 보통 · 1 … TRAITS 번호 */ trait: number; /** 변종 0 ~ 2 (foes.ts VARY) */ v?: number; /** 다른 지역에서 온 몬스터 */ kin?: number; /** 떼의 층: 작고 약하다 */ tiny?: boolean; /** 열쇠지기: 모두 잡아야 목표의 봉인이 풀린다 */ key?: boolean }
+/** 상자(v: 0 나무 · 1 황금) · 성소(v: SHRINES 번호) · 봉인석 · 차원문(v: 짝의 spots 번호). curse: 저주받은 상자 (다가가면 몬스터가 몰려오고, 물리쳐야 열린다) */
+export interface Spot { kind: 'chest' | 'shrine' | 'seal' | 'gate'; v: number; x: number; z: number; room: number; curse?: boolean }
+/** 목표의 봉인을 푸는 법: 봉인석을 모두 깬다 · 열쇠지기를 모두 잡는다 · 몬스터를 need 마리 잡는다. '' 이면 봉인이 없다 */
+export interface Seal { kind: '' | 'stones' | 'keys' | 'purge'; need: number }
+/** 떠도는 원소 구슬: 두 점 사이를 오가며 닿으면 다친다 (off: 떠나는 때의 어긋남, 0 ~ 99) */
+export interface Blade { x1: number; z1: number; x2: number; z2: number; off: number }
 export type Layout = 'walk' | 'stair' | 'loop' | 'star' | 'field' | 'fork' | 'spiral';
 export interface Floor {
   w: number; h: number;
   /** 0 벽 · 1 걸을 수 있다 · 2 가운데 조형물(막힘) · 3 못(용암 · 물 · 구덩이: 못 걷지만 화살과 눈길은 넘어간다) */ cells: Uint8Array;
-  rooms: Room[]; mobs: MobSpot[]; spots: Spot[]; start: { x: number; z: number }; boss: boolean;
+  rooms: Room[]; mobs: MobSpot[]; spots: Spot[]; start: { x: number; z: number }; boss: boolean; seal: Seal; blades: Blade[];
   layout: Layout; /** 지역마다 두 가지 모습 (앞 두 층 · 뒤 세 층) */ look: number; /** 가운데 조형물 자리 */ decor: { x: number; z: number }[]; solid: Solid[]; /** 바닥에서 솟는 함정: 밟고 있으면 다친다 (off: 솟는 때의 어긋남, 0 ~ 9) */ traps: { x: number; z: number; off: number }[]; /** 특별 규칙 (RULES 번호) */ rule: number;
 }
+/** 첫 지역(보통) 2~4층은 무리가 작다: 갓 시작한 기사는 한 마리씩 잡아 오래 걸린다. 한 마리의 몫은 그만큼 크다 (shareOf) */
+export const fewOf = (region: number, floor: number, wild: number, boss: boolean): number => (region || wild || floor < 2 || boss ? 1 : floor === 2 ? 0.5 : 0.65);
+/** 두 무리가 몰리는 방의 비율(%): 첫 지역 1 ~ 4층 · 그 뒤 지역 1 ~ 4층 */
+const TWO = [[35, 30, 25, 0], [80, 65, 60, 0]], TWO_WAS = [[30, 30, 60, 60], [60, 60, 60, 60]];
+/** 한 마리의 몫 (경험치 · 골드 · 드롭): 몬스터가 줄어든 층은 그만큼 크다. 한 층에서 얻는 것은 줄이기 전과 같다 */
+export const shareOf = (region: number, floor: number, wild: number, boss: boolean): number => { const a = region || wild ? 1 : 0, i = Math.min(3, floor - 1); return boss ? 1 : Math.max(1, (100 + TWO_WAS[a][i]) / (100 + TWO[a][i])) / fewOf(region, floor, wild, boss); };
+/** 소탕 목표: 이만큼 잡아야 봉인이 풀린다 */
+export const PURGE = 0.6;
 const STEP = 23, LAYOUTS: Layout[] = ['walk', 'stair', 'loop', 'star', 'field', 'fork', 'spiral'];
 type P = [number, number];
 
 /** 방 자리와 이음: 0번이 들어온 방, 맨 뒤가 목표의 방 */
-function plan(r: Rng, layout: Layout, boss: boolean, size: 'short' | 'first' | 'long'): { at: P[]; links: P[] } {
-  const side = r.chance(50) ? 1 : -1, long = size === 'long', many = boss ? (size === 'short' ? 4 : 7) : long ? 11 + r.int(3) : size === 'first' ? 8 : 6 + r.int(3), row = (l: P[]): P[] => l.map(([x, z]): P => [x * side, z]), chain = (n: number): P[] => Array.from({ length: n - 1 }, (_, i): P => [i, i + 1]);
+function plan(r: Rng, layout: Layout, boss: boolean, size: 'short' | 'first' | 'long', base = 11): { at: P[]; links: P[] } {
+  const side = r.chance(50) ? 1 : -1, long = size === 'long', many = boss ? (size === 'short' ? 4 : 7) : long ? base + r.int(2) : size === 'first' ? 11 : 6 + r.int(3), row = (l: P[]): P[] => l.map(([x, z]): P => [x * side, z]), chain = (n: number): P[] => Array.from({ length: n - 1 }, (_, i): P => [i, i + 1]);
   if (layout === 'stair') { const at: P[] = [[0, 0]], n = many; while (at.length < n) { const [x, z] = at[at.length - 1]; at.push(at.length % 2 ? [x, z - 1] : [x + side, z]); } return { at, links: at.slice(1).map((_, i): P => [i, i + 1]) }; }
   // 두 갈래가 옆으로 벌어졌다가 다시 만난다. 가운데에는 곁방
   if (layout === 'fork') return { at: row([[1, 0], [0, 0], [0, -1], [0, -2], [2, 0], [2, -1], [2, -2], [1, -2], [1, -1], [1, -3], [1, -4]]), links: [[0, 1], [1, 2], [2, 3], [3, 7], [0, 4], [4, 5], [5, 6], [6, 7], [7, 8], [7, 9], [9, 10]] };
@@ -56,7 +68,7 @@ function plan(r: Rng, layout: Layout, boss: boolean, size: 'short' | 'first' | '
 export function genFloor(seed: number, floor: number, boss: boolean, region = 0, wild = 0, short = false): Floor {
   const r = new Rng(seed);
   const layout: Layout = !region && floor === 1 ? 'walk' : boss ? LAYOUTS[r.int(2)] : LAYOUTS[r.int(short ? 5 : LAYOUTS.length)];
-  const { at, links } = plan(r, layout, boss, short ? 'short' : !region && floor === 1 ? 'first' : 'long'), n = at.length; if (layout === 'field' && short) links.push([at[6][0] ? 5 : 4, 6]);
+  const { at, links } = plan(r, layout, boss, short ? 'short' : !region && floor === 1 ? 'first' : 'long', floor >= 4 ? 9 : 11), n = at.length; if (layout === 'field' && short) links.push([at[6][0] ? 5 : 4, 6]);
   if (layout === 'loop' && short) { for (let i = 0; i < 6; i++) links.push([i, (i + 1) % 6]); links.push([at[6][0] ? 3 : 4, 6]); }
   const x0 = Math.min(...at.map((a) => a[0])), z0 = Math.min(...at.map((a) => a[1]));
   const w = (Math.max(...at.map((a) => a[0])) - x0 + 1) * STEP + 2, h = (Math.max(...at.map((a) => a[1])) - z0 + 1) * STEP + 2;
@@ -129,20 +141,21 @@ export function genFloor(seed: number, floor: number, boss: boolean, region = 0,
   };
   // 정예의 종류: 첫 지역에서 하나씩 만나고, 그 뒤로는 모두 나온다
   const kinds = region ? TRAITS.length - 1 : floor < 3 ? 3 : floor < 4 ? 5 : 7;
+  const few = short ? 1 : fewOf(region, floor, wild, boss);
   const pack = (room: number) => {
     // 첫 층들은 한 가지씩 배운다: 1층 돌격형, 2층부터 원거리형, 3층부터 자폭형, 4층부터 방패형
     for (const role of ROLES) {
       if ((role === 'shoot' && floor < 2) || (role === 'bomb' && floor < 3) || (role === 'shield' && floor < 4)) continue;
       const [lo, hi] = PACK[role as 'rush'];
-      for (let k = lo + r.int(hi - lo + 1); k > 0; k--) put(role, room);
+      for (let k = Math.ceil((lo + r.int(hi - lo + 1)) * few); k > 0; k--) put(role, room);
     }
   };
+  const two = short ? 100 : TWO[region || wild ? 1 : 0][Math.min(3, floor - 1)], phase = r.int(100);
   for (let i = 1; i < n; i++) {
     const last = i === n - 1;
     if (last && boss) { mobs.push({ role: 'boss', ...middle(rooms[i]), room: i, trait: 0 }); continue; }
-    // 한 방에 두 무리: 20~30마리가 한데 몰린다 (한 층 4~6분). 보스 층은 길을 짧게
-    // 처음 두 층은 한 방 걸러 한 무리만
-    pack(i); if (!boss && (short || r.chance(60)) && (region || floor > 2 || i % 2 === 0)) pack(i);
+    // 두 무리가 한데 몰리는 방의 비율은 층마다 다르다: 한 층이 2~3분에 끝나게 (뒤 층일수록 몬스터 종류가 늘어 한 무리가 크다). 고르게 흩어 놓는다
+    pack(i); if (!boss && (short || Math.floor(((i + 1) * two + phase) / 100) > Math.floor((i * two + phase) / 100))) pack(i);
     // 마지막 방은 반드시, 다른 방은 열에 넷꼴로 정예
     if (last || r.chance(floor < 3 && !region ? 20 : short ? 40 : 30)) put(ROLES[r.int(floor < 4 ? 2 : 3)], i, 1 + r.int(kinds));
   }
@@ -183,7 +196,32 @@ export function genFloor(seed: number, floor: number, boss: boolean, region = 0,
     const a = e.int(100), v = a < 40 ? 0 : a < 70 ? 1 : 2, far = e.chance(KIN_PCT[wild]);
     if (!learn) for (const m of mobs) if (m.room === i && m.role === role && !m.tiny) { if (v && v <= top) m.v = v; if (far) m.kin = alt[k]; }
   });
-  return { rule, w, h, cells, rooms, mobs, spots, start: { x: rooms[0].cx + 0.5, z: rooms[0].cz + 0.5 }, boss, layout, look: floor > 2 ? 1 : 0, decor, solid, traps };
+  // ── 장치 (맨 뒤에 따로 뽑는다) ── 심연과 맨 처음 층에는 없다
+  const g = new Rng((seed ^ 0x7f4a7c15) >>> 0), seal: Seal = { kind: '', need: 0 }, blades: Blade[] = [];
+  if (!short) {
+    const first = !region && !wild && floor === 1; // 맨 처음 층: 봉인석 둘만
+    const deg = rooms.map((_, i) => links.filter((l) => l[0] === i || l[1] === i).length), body = n - 2;
+    /** 가운데 방들을 k 토막으로 나눠 토막마다 한 방: 막다른 방이 있으면 그 방 */
+    const spread = (k: number): number[] => Array.from({ length: k }, (_, s) => { const a = 1 + Math.floor((s * body) / k), b = Math.max(a, Math.floor(((s + 1) * body) / k)), l = Array.from({ length: b - a + 1 }, (_, i) => a + i), end = l.filter((i) => deg[i] === 1); return end.length ? end[g.int(end.length)] : l[g.int(l.length)]; });
+    const kind = boss || first ? 'stones' : (['stones', 'keys', 'purge'] as const)[g.int(3)];
+    if (kind === 'stones') { const was = spots.length; for (const room of spread(boss || first ? 2 : 3)) place('seal', 0, room); seal.need = spots.length - was; if (seal.need) seal.kind = 'stones'; }
+    else if (kind === 'keys') {
+      for (const room of spread(2)) { const m = mobs.find((o, i) => o.room === room && o.trait && i < mobs.length - 1 && !o.key); if (m) m.key = true; else { const o = rooms[room]; let at = middle(o); for (let t = 0; t < 30; t++) { const x = o.x + 1 + g.int(o.w - 2), z = o.z + 1 + g.int(o.h - 2); if (roomy(x, z)) { at = { x: x + 0.5, z: z + 0.5 }; break; } } mobs.splice(mobs.length - 1, 0, { role: ROLES[g.int(floor < 4 ? 2 : 3)], ...at, room, trait: 1 + g.int(kinds), key: true }); } }
+      seal.kind = 'keys'; seal.need = mobs.filter((o) => o.key).length;
+    } else { seal.kind = 'purge'; seal.need = Math.round(mobs.filter((o, i) => i < mobs.length - 1 && o.role !== 'goblin').length * PURGE); }
+    // 저주받은 상자: 황금 상자 하나
+    if (!boss && !first && g.chance(55)) { const was = spots.length; place('chest', 1, 1 + g.int(body)); if (spots.length > was) spots[was].curse = true; }
+    // 차원문: 앞쪽 방과 뒤쪽 방을 잇는다
+    if (!boss && !first && n >= 9 && g.chance(50)) { const was = spots.length; place('gate', 0, 1 + g.int(2)); place('gate', 0, n - 2 - g.int(2)); if (spots.length === was + 2) { spots[was].v = was + 1; spots[was + 1].v = was; } else spots.length = was; }
+    // 떠도는 구슬: 방을 가로지른다 (가장 긴 빈 줄)
+    if (region || floor > 2) for (let i = 1; i < n - 1 && blades.length < 4; i++) {
+      if (!g.chance(28)) continue; const o = rooms[i], across = g.chance(50), off = g.chance(50) ? 3 : -3, clear = (x: number, z: number) => roomy(x, z) && !spots.some((s) => Math.abs(s.x - x) + Math.abs(s.z - z) < 3);
+      let a = -1, best: [number, number] = [0, -1];
+      for (let q = 1, len = across ? o.w : o.h; q <= len; q++) { const x = across ? o.x + q : o.cx + off, z = across ? o.cz + off : o.z + q, ok = q < len - 1 && clear(x, z); if (ok && a < 0) a = q; if (!ok && a >= 0) { if (q - 1 - a > best[1] - best[0]) best = [a, q - 1]; a = -1; } }
+      if (best[1] - best[0] >= 6) blades.push(across ? { x1: o.x + best[0] + 0.5, z1: o.cz + off + 0.5, x2: o.x + best[1] + 0.5, z2: o.cz + off + 0.5, off: g.int(100) } : { x1: o.cx + off + 0.5, z1: o.z + best[0] + 0.5, x2: o.cx + off + 0.5, z2: o.z + best[1] + 0.5, off: g.int(100) });
+    }
+  }
+  return { rule, w, h, cells, rooms, mobs, spots, start: { x: rooms[0].cx + 0.5, z: rooms[0].cz + 0.5 }, boss, layout, look: floor > 2 ? 1 : 0, decor, solid, traps, seal, blades };
 }
 /** 이 층을 깨려면 잡아야 하는 몬스터: 보스, 보스가 없으면 마지막 방의 정예 */
 export const goalOf = (f: Floor): number => f.mobs.length - 1;

@@ -13,7 +13,7 @@ import { FAM_SLOTS, MASTERY, KINDS, PREFIX, SETS, SET_BOSS_PCT, SET_PCT, UNIQUE,
 import { LOAD, LOAD0, MOD_NODE, NODES, SKILL_NODE, STATS, STAT_PER_LV, STAT_PLAN, TREE, planOf, type KeyId } from './tree.ts';
 import { PET, PETS } from './pets.ts';
 import { JOURNEY, MIX_N, MYTH, MYTHIC, WORDS, journeyReward, seasonOf, tideOf } from './season.ts';
-import { genFloor, goalOf, leastMs, type Floor } from './floor.ts';
+import { genFloor, goalOf, leastMs, shareOf, type Floor } from './floor.ts';
 import { RULES, VARY } from './foes.ts';
 import { Rng } from './rng.ts';
 
@@ -286,20 +286,12 @@ export function skillNow(st: EdState, i: number, area = statsOf(st).area, rank =
 export type SkillNow = ReturnType<typeof skillNow>;
 
 // ── 층 ──
-/** 고를 수 있는 층: 1층, 닿은 순간이동 지점(3 · 5층), 이어서 할 층, 방금 깬 층의 다음 */
+/** 고를 수 있는 층: 깬 층 모두와 이어서 할 층 (1층부터 차례로) */
 export function floorsOpen(st: EdState, region: number, diff: number): number[] {
   if (!regionOpen(st, region, diff)) return [];
-  const c = st.cleared[diff][region], next = Math.min(K.floors, c + 1), out = new Set([1, next]);
-  if (next >= 3) out.add(3);
-  if (next >= K.floors) out.add(K.floors);
-  const l = st.last;
-  if (l?.won && lastFloor(st)?.region === region && lastFloor(st)?.diff === diff) out.add(Math.min(next, lastFloor(st)!.floor + 1));
-  return [...out].sort((a, b) => a - b);
+  const next = Math.min(K.floors, st.cleared[diff][region] + 1);
+  return Array.from({ length: next }, (_, i) => i + 1);
 }
-const lastFloor = (st: EdState): { region: number; diff: number; floor: number } | null => {
-  const m = /:(\d)\.(\d)\.(\d+)$/.exec(st.last?.id ?? '');
-  return m ? { region: +m[1], diff: +m[2], floor: +m[3] } : null;
-};
 /** 지역은 앞 지역의 보스를, 난이도는 앞 난이도의 다섯 지역을 모두 깨면 열린다 */
 export const regionOpen = (st: EdState, region: number, diff: number): boolean =>
   !!REGIONS[region] && !!DIFFS[diff] && (region === 0 || st.cleared[diff][region - 1] >= K.floors) && (diff === 0 || st.cleared[diff - 1].every((n) => n >= K.floors));
@@ -640,7 +632,7 @@ function start(st: EdState, args: unknown[], cx: Ctx, join = false): RunOp {
   // 이미 받은 번호는 받은 횟수만큼 다른 줄기에서 정한다: 다음 층의 같은 번호 상자가 비지 않고, 다시 시작해도 바뀌지 않는다
   const no = new Map<string, number>(); for (const x of st.luck.no) no.set(x, (no.get(x) ?? 0) + 1);
   const luck = (n: number, key = ''): Rng => new Rng((st.luck.s ^ Math.imul(n + 1, 0x9e3779b1) ^ Math.imul(no.get(key) ?? 0, 0x85ebca6b)) >>> 0);
-  let k = 0; const thin = mode === 'story' ? K.thin : 1;
+  let k = 0; const thin = thinOf(mode, region, floor, diff);
   // 세트: 그 지역 것. 심연은 심연 것, 악몽 · 지옥은 별의 인도도 섞여 나온다
   const own = regionSet(region), sets = mode === 'abyss' ? [4, 4, own] : diff ? [own, own, 5] : [own], gem = (r: Rng) => (region < 4 && r.chance(50) ? CORE[region] : CORE[r.int(4)]) + (1 + Math.min(2, Math.floor(lv / 35)));
   f.mobs.forEach((m, i) => {
@@ -677,10 +669,14 @@ function hatch(st: EdState, i: number, diff: number, r: Rng, rw: Reward): NonNul
 }
 /** 말이 되는 판의 기준. 봇이 여섯 직업으로 깬 576판에서 가장 빠른 것의 여러 배 (처치 초당 12, 목표 체력은 초당 공격력의 68배, 한 층 15초) */
 const FAIR = { kills: 20, party: 40, dps: 150, work: 12, step: 10_000, fresh: 30 } as const;
+/** 몬스터 한 마리의 몫 (경험치 · 골드 · 드롭): 이야기 층은 K.thin. 몬스터가 줄어든 층은 그만큼 크다 */
+export const thinOf = (mode: Mode, region: number, floor: number, diff: number): number => (mode !== 'story' ? 1 : K.thin * shareOf(region, floor, diff, floor === K.floors));
+/** 첫 지역(보통)의 여느 몬스터는 무르다: 갓 시작한 기사는 한 마리씩 잡아서, 그대로 두면 한 층이 4분을 넘는다 (보스는 그대로) */
+export const FIRST_HP = 0.6;
 /** 몬스터의 체력 (혼자일 때). 전투(src/sim/world.ts)도 이것을 쓴다 */
-export function mobLife(run: Pick<Run, 'mode' | 'floor' | 'diff' | 'lv'> | null, m: { role: Role; trait: number; v?: number; tiny?: boolean }, lv = run?.lv ?? 1): number {
+export function mobLife(run: (Pick<Run, 'mode' | 'floor' | 'diff' | 'lv'> & { region?: number }) | null, m: { role: Role; trait: number; v?: number; tiny?: boolean }, lv = run?.lv ?? 1): number {
   const vy = m.role === 'boss' || m.role === 'goblin' ? null : VARY[m.role][m.v ?? 0], d = run?.mode === 'abyss' ? 1 + (run.floor - 1) * 0.012 : DIFFS[run?.diff ?? 0].hp;
-  return BASE.mobHp * mobHpRamp(lv) * curve(lv) * MOB[m.role].hp * d * (m.trait ? ELITE.hp * (m.trait === 2 ? 1.6 : m.trait === 8 ? 0.8 : 1) : 1) * (vy?.hp ?? 1) * (m.tiny ? 0.35 : 1);
+  return BASE.mobHp * mobHpRamp(lv) * curve(lv) * MOB[m.role].hp * d * (m.trait ? ELITE.hp * (m.trait === 2 ? 1.6 : m.trait === 8 ? 0.8 : 1) : 1) * (vy?.hp ?? 1) * (m.tiny ? 0.35 : 1) * (m.role !== 'boss' && m.role !== 'goblin' && run?.mode === 'story' && !run.diff && run.region === 0 ? FIRST_HP : 1);
 }
 /** args: 판 번호, { won, ms, kills: 번호[], picks: 번호[], pots, open: 연 상자의 번호[] } */
 function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
@@ -720,7 +716,7 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
   let xp = 0, gold = 0, elites = 0, bosses = 0;
   const gems: string[] = [];
   for (const i of kills) {
-    const m = f.mobs[i], k = MOB[m.role].xp * (run.mode === 'story' && m.role !== 'boss' && m.role !== 'goblin' ? K.thin : 1) * (m.trait ? ELITE.xp : m.tiny ? 0.3 : 1);
+    const m = f.mobs[i], k = MOB[m.role].xp * (m.role !== 'boss' && m.role !== 'goblin' ? thinOf(run.mode, run.region, run.floor, run.diff) : 1) * (m.trait ? ELITE.xp : m.tiny ? 0.3 : 1);
     xp += mobXp(run.lv) * k; gold += mobGold(run.lv) * k;
     if (m.trait) elites++; if (m.role === 'boss') bosses++;
     if (run.gems[i]) gems.push(run.gems[i]);

@@ -157,6 +157,30 @@ export function chest(gold: boolean): T.Group {
   const base = g.children[0], dress = (): void => { const q = chestParts(gold ? 'chest1' : 'chest0'); if (!q || g.userData.off) return; base.removeFromParent(); g.add(q.body); g.add(mesh([{ g: box, c: d, p: [0, 0.29, 0], s: [1, 0.46, 0.74] }])); lid.clear(); lid.position.copy(q.hinge); lid.add(q.lid); };
   if (loadProp(gold ? 'chest1' : 'chest0', dress)) dress(); return g;
 }
+/** 봉인석: 받침 위에 사슬 감긴 결정 ('core' 가 돈다) */
+export function sealStone(c: string): T.Group {
+  const g = new T.Group(); g.add(mesh([{ g: G.rod(8, 0.86), c: '#4a4660', p: [0, 0.14, 0], s: [1.3, 0.28, 1.3] }, { g: G.rod(8, 0.8), c: '#5d5878', p: [0, 0.36, 0], s: [0.9, 0.2, 0.9] }, { g: G.ring(0.05), c, p: [0, 0.3, 0], r: [1.57, 0, 0], s: [2.3, 2.3, 1], e: 1 }]));
+  const core = mesh([{ g: G.gem(), c, s: [0.66, 1.2, 0.66], e: 0.85 }, { g: G.gem(), c: '#ffffff', p: [-0.08, 0.12, 0.14], s: [0.2, 0.42, 0.2], e: 1 }, { g: G.ring(0.05), c: '#2a2438', p: [0, 0.12, 0], r: [1.2, 0.3, 0], s: [0.86, 0.86, 1] }, { g: G.ring(0.05), c: '#2a2438', p: [0, -0.12, 0], r: [1.9, -0.3, 0], s: [0.86, 0.86, 1] }]);
+  core.name = 'core'; core.position.y = 1.35; g.add(core); return g;
+}
+/** 차원문: 바닥의 고리 · 돌 넷 · 서서 도는 고리 ('spin') */
+export function portal(c: string): T.Group {
+  const g = new T.Group(); g.add(mesh([{ g: G.ring(0.05), c, p: [0, 0.06, 0], r: [1.57, 0, 0], s: [2.1, 2.1, 1], e: 1 }, { g: G.ring(0.03), c: '#ffffff', p: [0, 0.07, 0], r: [1.57, 0, 0], s: [1.5, 1.5, 1], e: 1 }, ...[0, 1, 2, 3].map((i) => ({ g: G.rock(), c: '#5d5878', p: [Math.sin(i * 1.571 + 0.785) * 1.15, 0.18, Math.cos(i * 1.571 + 0.785) * 1.15], s: [0.34, 0.4, 0.34] }) as Bit)]));
+  const spin = mesh([{ g: G.ring(0.06), c, s: [1.5, 2.1, 1], e: 1 }, { g: G.ring(0.035), c: '#ffffff', r: [0, 1.57, 0], s: [1, 1.6, 1], e: 1 }, { g: G.gem(), c: '#ffffff', s: [0.2, 0.5, 0.2], e: 1 }]); spin.name = 'spin'; spin.position.y = 1.25; g.add(spin);
+  const pool = new T.Mesh(new T.PlaneGeometry(2.6, 2.6), glow({ color: c, map: softTex, opacity: 0.55 })); pool.rotation.x = -Math.PI / 2; pool.position.y = 0.05; g.add(pool); return g;
+}
+/** 떠도는 구슬: 빛 덩어리와 엇갈린 고리 둘 ('spin'), 바닥에는 닿는 넓이 */
+export function orb(c: string): T.Group {
+  const g = new T.Group(), spin = mesh([{ g: G.ball(1), c, s: 0.62, e: 1 }, { g: G.ball(0), c: '#ffffff', s: 0.34, e: 1 }, { g: G.ring(0.05), c, r: [1.1, 0, 0], s: [1.15, 1.15, 1], e: 1 }, { g: G.ring(0.05), c, r: [-1.1, 0.8, 0], s: [1.15, 1.15, 1], e: 1 }]); spin.name = 'spin'; spin.position.y = 0.85; g.add(spin);
+  const pool = new T.Mesh(new T.PlaneGeometry(2.4, 2.4), glow({ color: c, map: softTex, opacity: 0.7 })); pool.rotation.x = -Math.PI / 2; pool.position.y = 0.05; g.add(pool); return g;
+}
+/** 저주받은 상자: 황금 상자에 사슬과 저주의 고리 ('hex': 풀리면 사라진다) */
+export function cursedChest(): T.Group {
+  const g = chest(true), c = '#b45cff', hex = mesh([{ g: G.ring(0.045), c, p: [0, 0.06, 0], r: [1.57, 0, 0], s: [2.7, 2.7, 1], e: 1 }, { g: box, c: '#2a2030', p: [0, 0.5, 0], r: [0, 0.62, 0], s: [1.5, 0.1, 0.12] }, { g: box, c: '#2a2030', p: [0, 0.5, 0], r: [0, -0.62, 0], s: [1.5, 0.1, 0.12] }, { g: G.gem(), c, p: [0, 1.55, 0], s: [0.3, 0.46, 0.3], e: 1 }]);
+  hex.name = 'hex'; g.add(hex); return g;
+}
+/** 봉인된 목표를 감싼 막 */
+export const wardBall = (): T.Mesh => new T.Mesh(new T.SphereGeometry(1, 22, 14), glow({ color: '#b48cff', opacity: 0.3 }));
 export function shrine(c: string): T.Group {
   const g = new T.Group(), b = (): T.Mesh => mesh([{ g: G.rod(10, 0.86), c: '#6a6582', p: [0, 0.12, 0], s: [1.5, 0.24, 1.5] }, { g: G.rod(10, 0.8), c: '#837da0', p: [0, 0.34, 0], s: [1.05, 0.22, 1.05] }, { g: G.rod(8, 0.7), c: '#6a6582', p: [0, 0.72, 0], s: [0.5, 0.6, 0.5] }, { g: G.rod(10, 1.4), c: '#837da0', p: [0, 1.06, 0], s: [0.5, 0.16, 0.5] }, { g: G.ring(0.05), c, p: [0, 0.47, 0], r: [1.57, 0, 0], s: [0.86, 0.86, 1], e: 1 }, ...[0, 1, 2, 3].map((i) => ({ g: G.cone(4), c: '#9a94b8', p: [Math.sin(i * 1.571 + 0.785) * 0.6, 0.5, Math.cos(i * 1.571 + 0.785) * 0.6], r: [Math.cos(i * 1.571 + 0.785) * -0.35, 0, Math.sin(i * 1.571 + 0.785) * 0.35], s: [0.18, 0.7, 0.18] }) as Bit)]);
   g.add(prop('shrine', b, {}, (_m, slot) => slot.add(mesh([{ g: G.ring(0.045), c, p: [0, 0.05, 0], r: [1.57, 0, 0], s: [1.9, 1.9, 1], e: 1 }])))); const f = mesh([{ g: G.gem(), c, s: [0.5, 0.8, 0.5], e: 0.9 }, { g: G.gem(), c: '#ffffff', p: [-0.06, 0.08, 0.1], s: [0.18, 0.34, 0.18], e: 1 }]); f.name = 'float'; f.position.y = 1.72; g.add(f); return g;

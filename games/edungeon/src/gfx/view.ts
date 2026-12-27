@@ -13,11 +13,12 @@ import { HUES } from '../../../../supabase/functions/_shared/edungeon/foes.ts';
 import { wildOf } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { Fx, TONE } from './fx';
 import { G, Herd, build, glow, skin, softTex, type Bit } from './kit';
+import { onPicture } from './prop3d';
 import { Knight } from './knight';
 import { Hero3D, loadHero } from './hero3d';
 import { loadBoss, loadPal } from './boss3d';
 import { ALT, loadMob, mobName } from './mob3d';
-import { boss, chest, mobGeo, npc, pet, shrine, townDecor, type BossModel, type NpcId } from './models';
+import { boss, chest, cursedChest, mobGeo, npc, orb, pet, portal, sealStone, shrine, townDecor, wardBall, type BossModel, type NpcId } from './models';
 import { TOWN, buildStage, type Stage } from './stage';
 import chestUrl from '../art/ic-chest.webp?url';
 import gemUrl from '../art/ic-gem-fire.webp?url';
@@ -29,6 +30,20 @@ const VIEW_H = 18;
 const SQ = Math.SQRT1_2;
 /** 고르는 화면에서 캐릭터를 뒤로 눕히는 각: 카메라가 위에서 45도로 보므로 45도를 눕히면 똑바로 정면이다 */
 const FRONT = -Math.PI / 4;
+/** 피해 숫자의 글자판: 테두리 있는 글자를 장면마다 새로 그리면 숫자가 많을 때 느리다. 색 · 크기마다 한 번 그려 두고 찍는다 (윗줄 테두리 · 아랫줄 속) */
+interface Glyphs { c: HTMLCanvasElement; x: Record<string, number>; w: Record<string, number>; adv: Record<string, number>; h: number; pad: number; /** 화면 1 에 대한 그림의 배율 */ k: number }
+const GLYPHS = new Map<string, Glyphs>(), PLAIN = /^[0-9+-]+$/, FONT = "'Jua','Jua Rest',sans-serif";
+function glyphs(color: string, size: number, dpr: number): Glyphs | null {
+  const key = color + size + '@' + dpr, had = GLYPHS.get(key); if (had) return had;
+  // 글꼴을 받기 전에 그려 두면 다른 글꼴로 굳는다
+  if (!document.fonts?.check(`${size}px 'Jua'`)) return null;
+  const k = dpr * 1.5, px = Math.round(size * k), pad = Math.ceil(3 * k), h = Math.ceil(px * 1.3) + pad * 2, c = document.createElement('canvas'), g = c.getContext('2d'); if (!g) return null;
+  g.font = `${px}px ${FONT}`; const chars = [...'0123456789+-'], adv: Record<string, number> = {}, x: Record<string, number> = {}, w: Record<string, number> = {}; let at = 0;
+  for (const ch of chars) { adv[ch] = g.measureText(ch).width; w[ch] = Math.ceil(adv[ch]) + pad * 2; x[ch] = at; at += w[ch] + 2; }
+  c.width = at; c.height = h * 2; g.font = `${px}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 4 * k; g.strokeStyle = 'rgba(20,8,10,.9)'; g.fillStyle = color;
+  for (const ch of chars) { g.strokeText(ch, x[ch] + pad, h / 2); g.fillText(ch, x[ch] + pad, h * 1.5); }
+  for (const ch of chars) { adv[ch] /= k; } const out: Glyphs = { c, x, w, adv, h, pad: pad / k, k }; GLYPHS.set(key, out); return out;
+}
 interface Num { x: number; y: number; z: number; t: number; s: string; c: string; size: number; dx: number; hurt?: number }
 export interface TownSpot { id: NpcId; x: number; z: number; name: string }
 
@@ -44,6 +59,7 @@ export class View {
   private stage: Stage | null = null; private knight: Knight | Hero3D | null = null; /** 모델(mobName)마다 한 무리 */ private herds: Record<string, Herd | undefined> = {}; private blobs: T.InstancedMesh; private auras: T.InstancedMesh; private bossM: BossModel | null = null; readonly fx = new Fx(); /** 기사 모델을 기다린 시간 */ private waitT = 0;
   private tells = new Map<Tell, { a: T.Mesh; b: T.Mesh }>(); private loots = new Map<Loot, T.Group>(); private shotM: T.InstancedMesh; private zoneM: T.InstancedMesh; private npcs: T.Group[] = []; private rings: T.Mesh; private shieldM: T.Mesh; private heroW: World | null = null;
   /** 떨어지는 운석 · 검은 구멍의 가운데 */ private rocks: T.InstancedMesh; private hole: T.Mesh;
+  /** 떠도는 구슬 · 봉인의 막 */ private orbs3: T.Group[] = []; private ward: T.Mesh | null = null;
   /** 상자 · 성소 · 함께 싸우는 것 */ private things = new Map<Thing, T.Group>(); private pets = new Map<Pet, T.Group>(); /** 데리고 다니는 펫 (나와 동료) */ private pals3 = new Map<Pal, { m: BossModel; t: number }>(); /** 솟는 바위 · 굴러가는 덩어리 · 회오리 */ private spikes: T.InstancedMesh; private balls: T.InstancedMesh; private lances: T.InstancedMesh; private funnel: T.Group;
   /** 같이 하는 사람들 (ui/app.ts 가 매 순간 넣는다). w 는 그 사람의 껍데기 판 (net/coop.ts ghost) */ mates: { id: string; name: string; w: World; dead: boolean; away: boolean; hp: number; /** 일으키는 정도 */ help: number }[] = []; private pals = new Map<string, { m: Knight | Hero3D; ring: T.Mesh; w: World }>();
   private hud: CanvasRenderingContext2D; private nums: Num[] = []; private map: HTMLCanvasElement | null = null; private seen: Uint8Array = new Uint8Array(0);
@@ -53,7 +69,7 @@ export class View {
   /** 0 모두 · 1 그림자 끔 · 2 이펙트 반 · · 해상도 조금 낮춤 · 3 해상도 많이 낮춤 */ level = 0; private slow = 0; private at = 0; private crawl = 0; private trail = 0; /** 화면을 잠깐 당긴다 */ punch = 0; /** 기사 대신 비출 곳 */ focus: { x: number; z: number } | null = null; /** 할 말이 있는 사람 */ marks = new Set<string>(); private ms = 16; spots: TownSpot[] = []; mapOn = true; labels = true; /** 거점 사람의 한마디 */ say: { id: NpcId; text: string; t: number } | null = null; private sat = 0; private lost = false;
 
   constructor(readonly canvas: HTMLCanvasElement, private hudC: HTMLCanvasElement) {
-    this.gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.gl.toneMapping = T.NeutralToneMapping; this.gl.toneMappingExposure = 1.05; this.gl.shadowMap.type = T.PCFSoftShadowMap; this.gl.shadowMap.enabled = true;
+    this.gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.gl.debug.checkShaderErrors = import.meta.env.DEV; upload = onPicture.up = (t) => this.gl.initTexture(t); this.gl.toneMapping = T.NeutralToneMapping; this.gl.toneMappingExposure = 1.05; this.gl.shadowMap.type = T.PCFSoftShadowMap; this.gl.shadowMap.enabled = true;
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; });
     this.hud = hudC.getContext('2d')!;
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(1024, 1024); const s = this.sun.shadow.camera; s.left = s.bottom = -13; s.right = s.top = 13; s.near = 1; s.far = 40; this.sun.shadow.bias = -0.0012; this.sun.shadow.normalBias = 0.03; this.sun.shadow.radius = 3;
@@ -86,7 +102,7 @@ export class View {
   load(w: World, region: number, seed: number, spots: TownSpot[] = []): void {
     this.world = w;
     // 앞 판의 재질은 새 판을 다 만든 뒤에 버린다 (같은 셰이더를 다시 만들지 않게)
-    const oldStage = this.stage, oldHerds = Object.values(this.herds).filter((h): h is Herd => !!h); if (oldStage) this.scene.remove(oldStage.group); for (const h of oldHerds) this.scene.remove(h.mesh); this.herds = {}; this.corpses = []; this.bossDie = -1; this.calmT = 0;
+    this.shadeWait = null; const oldStage = this.stage, oldHerds = Object.values(this.herds).filter((h): h is Herd => !!h); if (oldStage) this.scene.remove(oldStage.group); for (const h of oldHerds) this.scene.remove(h.mesh); this.herds = {}; this.corpses = []; this.bossDie = -1; this.calmT = 0;
     if (this.bossM) { this.scene.remove(this.bossM.root); drop(this.bossM.root); this.bossM = null; }
     for (const n of this.npcs) { this.scene.remove(n); drop(n); } this.npcs = []; for (const [, g] of this.loots) this.scene.remove(g); this.loots.clear(); for (const [, m] of this.tells) this.scene.remove(m.a, m.b); this.tells.clear(); this.nums = [];
     for (const m of [this.things, this.pets]) { for (const g of m.values()) { this.scene.remove(g); drop(g); } m.clear(); }
@@ -96,10 +112,16 @@ export class View {
     this.mates = []; this.drawMates(0);
     this.hero(w);
     if (region < TOWN) { for (const r of ['rush', 'shoot', 'shield', 'bomb'] as const) this.putHerd(w, region, r, 0); for (const m of w.mobs) if (m.role !== 'boss' && !this.herds[mobName(m.kin, m.role, m.v)]) this.putHerd(w, m.kin, m.role, m.v); this.putBoss(w, region); }
-    for (const o of w.things) { const g = o.kind === 'chest' ? chest(o.v === 1) : shrine(SHRINES[o.v].c); g.position.set(o.x, 0, o.z); if (o.kind === 'chest') g.rotation.y = !w.open(o.x - 1.6, o.z) ? 0.9 : !w.open(o.x + 1.6, o.z) ? -0.9 : 0; this.things.set(o, g); this.scene.add(g); }
+    for (const g of this.orbs3) { this.scene.remove(g); drop(g); } this.orbs3 = w.orbs.map(() => { const g = orb(TONE[REGIONS[region]?.elem ?? 'fire'][1]); this.scene.add(g); return g; });
+    for (const o of w.things) { const g = o.kind === 'chest' ? (o.curse ? cursedChest() : chest(o.v === 1)) : o.kind === 'seal' ? sealStone(SEAL_C) : o.kind === 'gate' ? portal(GATE_C) : shrine(SHRINES[o.v].c); g.position.set(o.x, 0, o.z); if (o.kind === 'chest') g.rotation.y = !w.open(o.x - 1.6, o.z) ? 0.9 : !w.open(o.x + 1.6, o.z) ? -0.9 : 0; this.things.set(o, g); this.scene.add(g); }
     this.spots = spots; for (const s of spots) { const g = npc(s.id); g.position.set(s.x, 0, s.z); this.npcs.push(g); this.scene.add(g); } if (spots.length) { const g = townDecor(w.floor.start.x, w.floor.start.z); this.npcs.push(g); this.scene.add(g); }
     this.cx = w.hero.x; this.cz = w.hero.z; this.drawMap(w); this.torch.visible = true;
-    this.gl.compile(this.scene, this.cam); oldStage?.dispose(); for (const h of oldHerds) h.dispose();
+    // 싸우는 도중에 멈칫하지 않게 미리 준비한다: 처음 떨어지는 전리품 · 번쩍임 · 공격 예고
+    const warm = new T.Group(); for (const kind of ['gold', 'orb', 'gem', 'item'] as const) for (const g of kind === 'item' ? [0, 1, 4] : [0]) warm.add(lootMesh({ x: 0, z: 0, kind, mob: 0, g, v: 0, t: 0, gone: false, want: false })); if (!tellMats.length) tellMats.push(tellMat()); warm.add(new T.Mesh(halo, tellMats[0])); warm.position.set(this.cx, 0, this.cz); this.scene.add(warm); this.fx.warm(this.cx, this.cz);
+    for (const [c, size] of [['#ffffff', 15], ['#ffe14a', 21], ['#ff5a5a', 17], ['#ffb27a', 15], ['#a9b4c6', 15], ['#ff9a6a', 11]] as const) { const a = glyphs(c, size, this.dpr); if (a) this.hud.drawImage(a.c, 0, 0, 2, 2, 0, 0, 1, 1); }
+    this.gl.compile(this.scene, this.cam);
+    this.scene.traverse((o) => { const q = (o as T.Mesh).material as (T.Material & { map?: T.Texture | null }) | T.Material[] | undefined; if (q && !Array.isArray(q) && q.map?.image) this.gl.initTexture(q.map); });
+    this.scene.remove(warm); oldStage?.dispose(); for (const h of oldHerds) h.dispose();
   }
   /** 몬스터: 3D 모델을 받는 동안은 코드로 만든 모양 */
   private putHerd(w: World, region: number, role: Exclude<Role, 'boss'>, v?: number): Herd {
@@ -151,6 +173,13 @@ export class View {
       case 'cut': fx.slash(w.elem, e.x, e.z, e.dir, 2, Math.random() < 0.5 ? 1 : 2, false); fx.spark(e.x, 0.8, e.z, 5, c, { v: 4, up: 2.5, s: 0.16, life: 0.25 }); break;
       case 'pet': fx.spark(e.x, 1.2, e.z, 4, c, { v: 2, up: 2, s: 0.16, life: 0.3 }); break;
       case 'pal': { const [p0, p1, p2] = TONE[e.elem]; if (e.far) for (let i = 1; i < 6; i++) fx.spark(e.x + ((e.tx - e.x) * i) / 6, 0.8, e.z + ((e.tz - e.z) * i) / 6, 2, i % 2 ? p1 : p2, { v: 0.7, up: 0.8, g: 0, s: 0.2, life: 0.28 }); fx.ringAt(e.tx, e.tz, 0.9, p1, 0.2); fx.spark(e.tx, 0.7, e.tz, 6, p0, { v: 3, up: 2.5, s: 0.17, life: 0.3 }); break; }
+      case 'seal': fx.column(e.x, e.z, 1.2, 8, SEAL_C, 0.8); fx.ringAt(e.x, e.z, 3.4, SEAL_C, 0.5); fx.spark(e.x, 1.3, e.z, 34, SEAL_C, { v: 4.2, up: 5, s: 0.2, life: 0.8 }); break;
+      case 'unseal': fx.column(e.x, e.z, 2.2, 11, '#ffe9a0', 1); fx.ringAt(e.x, e.z, 5, SEAL_C, 0.7); fx.spark(e.x, 1.2, e.z, 44, '#e6ccff', { v: 5.5, up: 6, s: 0.22, life: 0.9 }); break;
+      case 'sealed': fx.ringAt(e.x, e.z, 2, SEAL_C, 0.3); fx.spark(e.x, 1, e.z, 8, SEAL_C, { v: 3, up: 2, s: 0.16, life: 0.35 }); break;
+      case 'curse': fx.discAt(e.x, e.z, 4.2, '#7a2cff', 0.6, 0.55); fx.ringAt(e.x, e.z, 4.6, '#b45cff', 0.6); fx.column(e.x, e.z, 1.4, 8, '#b45cff', 0.8); break;
+      case 'uncurse': fx.column(e.x, e.z, 1.6, 9, '#ffd34a', 0.9); fx.ringAt(e.x, e.z, 3.6, '#ffe9a0', 0.6); fx.spark(e.x, 1, e.z, 30, '#ffd34a', { v: 4, up: 6, s: 0.2, life: 0.9 }); break;
+      case 'gate': for (const [x, z] of [[e.x, e.z], [e.tx, e.tz]]) { fx.column(x, z, 1.1, 7, GATE_C, 0.6); fx.ringAt(x, z, 2.6, GATE_C, 0.45); fx.spark(x, 1, z, 22, '#dffbff', { v: 3.5, up: 4, s: 0.18, life: 0.6 }); } break;
+      case 'blade': fx.ringAt(e.x, e.z, 1.6, TONE[w.foe][1], 0.3); fx.spark(e.x, 0.9, e.z, 14, TONE[w.foe][2], { v: 4, up: 3, s: 0.18, life: 0.4 }); break;
       case 'chest': { const col = e.v ? '#ffd34a' : '#ffb45e'; fx.column(e.x, e.z, 1.3, 7, col, 0.9); fx.ringAt(e.x, e.z, 2.4, '#fff0b0', 0.5); fx.spark(e.x, 0.8, e.z, 30, col, { v: 3.4, up: 7, s: 0.2, life: 0.9 }); e.items.forEach((g, i) => { if (g >= 2) fx.column(e.x + (i - 0.5) * 1.2, e.z + 0.7, 0.8, 9, GRADES[g].c, 1.1); }); break; }
       case 'shrine': { const col = SHRINES.find((x) => x.id === e.id)!.c; fx.column(h.x, h.z, 1.8, 9, col, 0.9); fx.ringAt(e.x, e.z, 4, col, 0.6); fx.discAt(e.x, e.z, 3, col, 0.5, 0.6); fx.spark(h.x, 0.6, h.z, 26, col, { v: 3, up: 6, s: 0.2, life: 0.8 }); break; }
       case 'goblin': if (e.how === 'got') { fx.column(w.hero.x, w.hero.z, 1.4, 8, '#ffd34a', 0.9); fx.spark(h.x, 1, h.z, 24, '#ffd34a', { v: 4, up: 7, s: 0.2, life: 0.9 }); } break;
@@ -247,7 +276,7 @@ export class View {
     // 떠다니는 불티 · 눈
     if (Math.random() < dt * 9 * this.fx.rate) this.fx.spark(this.cx + (Math.random() - 0.5) * 12, 0.1 + Math.random() * 2, this.cz + (Math.random() - 0.5) * 22, 1, this.stage.theme.mote, { v: 0.5, up: 0.9, g: -0.2, s: 0.08, life: 1.8 });
     this.fx.update(w.stop > 0 ? dt * 0.3 : dt);
-    this.gl.shadowMap.enabled = this.level < 1; this.sun.castShadow = this.level < 1;
+    this.shadeStep(); this.gl.shadowMap.enabled = this.sun.castShadow = this.shade;
     this.gl.render(this.scene, this.cam); this.drawHud(w, dt, near);
   }
   /** 느려지면 한 단계씩 낮춘다. 진짜 시간으로 잰다: 한 장에 0.1초가 넘는 기기에서 장면 수로 세면 다 내려가는 데 1분이 걸린다 */
@@ -257,12 +286,29 @@ export class View {
     this.ms += (dt * 1000 - this.ms) * 0.03; if (this.ms > 23) this.slow += dt; else this.slow = Math.max(0, this.slow - dt * 2); if (this.slow > 2.5 && this.level < 3) this.lower(this.level + 1);
   }
   private lower(to: number): void { this.level = to; this.slow = 0; this.ms = 17; this.fx.rate = to >= 2 ? 0.45 : 1; if (to >= 2) this.resize(); }
+  /** 그림자를 끄면 모든 재질의 셰이더가 바뀐다. 그 자리에서 바꾸면 싸우다가 크게 멈추므로, 그림자 없는 셰이더를 뒤에서 먼저 준비하고 다 되면 끈다 */
+  private shade = true; private shadeWait: { isReady(): boolean }[] | null = null; private shadeAt = 0; private shadeAsk = 0;
+  private shadeStep(): void {
+    if (this.level < 1) { this.shade = true; this.shadeWait = null; this.shadeAsk = 0; return; } if (!this.shade) return; if (!this.stage) { this.shade = false; return; }
+    // 준비가 끝나도 바꾸는 순간에는 조금 멈춘다: 곁에 깨어 있는 몬스터가 없을 때 한다 (싸움이 길면 20초만 기다린다)
+    const now = performance.now(); this.shadeAsk ||= now; const calm = this.calmT > 0.3 || now - this.shadeAsk > 20000;
+    if (!this.shadeWait) { if (!calm) return; const had = new Set(this.gl.info.programs ?? []); this.gl.shadowMap.enabled = this.sun.castShadow = false; this.gl.compile(this.scene, this.cam); this.gl.shadowMap.enabled = this.sun.castShadow = true; this.shadeWait = (this.gl.info.programs ?? []).filter((q) => !had.has(q)) as unknown as { isReady(): boolean }[]; this.shadeAt = now; return; }
+    if (now - this.shadeAt > 8000 || (calm && this.shadeWait.every((q) => q.isReady()))) { this.shade = false; this.shadeWait = null; }
+  }
   private drawThings(w: World, dt: number): void {
     for (const [o, g] of this.things) {
+      if (o.kind === 'seal') { const c = g.getObjectByName('core')!; c.rotation.y = this.t * 1.1; if (o.used) { c.scale.setScalar(Math.max(0.001, 1 - o.used * 2.6)); c.visible = o.used < 0.38; } else { c.position.y = 1.35 + Math.sin(this.t * 2 + o.i) * 0.1; if (Math.random() < 0.16) this.fx.spark(o.x, 1.3, o.z, 1, SEAL_C, { v: 0.6, up: 1.6, g: -0.3, s: 0.14, life: 1, spread: 0.35 }); } continue; }
+      if (o.kind === 'gate') { const on = w.gateT > 0 && Math.hypot(o.x - w.hero.x, o.z - w.hero.z) < 0.9; g.getObjectByName('spin')!.rotation.y += dt * (on ? 14 : 2.4); if (on) this.fx.spark(o.x, 0.2, o.z, 2, '#ffffff', { v: 0.6, up: 4, g: 0, s: 0.16, life: 0.5, spread: 0.8 }); if (Math.random() < 0.2) this.fx.spark(o.x, 0.2, o.z, 1, GATE_C, { v: 0.4, up: 2.4, g: 0, s: 0.13, life: 0.9, spread: 0.7 }); continue; }
+      const hex = g.getObjectByName('hex'); if (hex) { hex.visible = o.wave !== 9; hex.rotation.y = this.t * 0.7; if (hex.visible && Math.random() < 0.1) this.fx.spark(o.x, 0.3, o.z, 1, '#b45cff', { v: 0.5, up: 1.8, g: 0, s: 0.13, life: 0.9, spread: 1.1 }); }
       const f = g.getObjectByName('float'), lid = g.getObjectByName('lid');
       if (f) { f.rotation.y = this.t * 1.4; if (o.used) { f.position.y += (1.35 - f.position.y) * Math.min(1, dt * 3); f.scale.setScalar(Math.max(0.35, 1 - o.used * 0.8)); } else { f.position.y = 1.72 + Math.sin(this.t * 2.2) * 0.1; if (Math.random() < 0.18) this.fx.spark(o.x, 1.5, o.z, 1, SHRINES[o.v].c, { v: 0.7, up: 1.8, g: -0.4, s: 0.14, life: 1, spread: 0.3 }); } }
       if (lid) { const q = Math.min(1, o.used / 0.35), e = 1 - (1 - q) * (1 - q); lid.rotation.x = -1.9 * e - (q > 0 && q < 1 ? 0.2 * Math.sin(q * 9) : 0); g.getObjectByName('coins')!.visible = o.used > 0 && o.used < 6; if (!o.used && Math.random() < 0.06) this.fx.spark(o.x, 0.9, o.z, 1, '#ffe9a0', { v: 0.4, up: 1.6, g: 0, s: 0.12, life: 0.9, spread: 0.45 }); }
     }
+    w.orbs.forEach((o, i) => { const g = this.orbs3[i]; if (!g) return; g.position.set(o.x, 0, o.z); const s = g.getObjectByName('spin')!; s.rotation.y = this.t * 5; s.rotation.x = this.t * 2.3; if (Math.random() < 0.5) this.fx.spark(o.x, 0.85, o.z, 1, TONE[w.foe][2], { v: 0.5, up: 0.6, g: 0, s: 0.16, life: 0.4, spread: 0.25 }); });
+    // 봉인된 목표를 감싼 막 · 열쇠지기의 머리 위 표시
+    { const sealed = !!w.run && !w.seal.open && !w.done, gm = sealed ? w.mobs.find((m) => m.id === w.floor.mobs.length - 1 && !m.summoned && !m.dead) : undefined;
+      if (gm) { this.ward ??= (() => { const m = wardBall(); this.scene.add(m); return m; })(); const k = gm.r * 2.1 + 0.5 + Math.sin(this.t * 3) * 0.05; this.ward.visible = true; this.ward.position.set(gm.x, gm.r * 1.3, gm.z); this.ward.scale.set(k, k * 1.15, k); this.ward.rotation.y = this.t * 0.6; } else if (this.ward) this.ward.visible = false;
+      if (sealed && w.seal.kind === 'keys') for (const m of w.mobs) if (m.key && !m.dead && Math.random() < 0.35) this.fx.spark(m.x, m.r * 2.4 + 0.9, m.z, 1, SEAL_C, { v: 0.3, up: 0.9, g: 0, s: 0.2, life: 0.5, spread: 0.2 }); }
     const all = this.mates.length ? [...w.pets, ...this.mates.flatMap((m) => m.w.pets)] : w.pets;
     for (const [p, g] of this.pets) if (!all.includes(p)) { this.scene.remove(g); drop(g); this.pets.delete(p); this.fx.boom(p.elem, p.x, p.z, 1.2); }
     for (const p of all) {
@@ -339,14 +385,14 @@ export class View {
     if (out >= 1) { r.visible = false; this.fx.boom(w.foe, r.position.x, r.position.z, 4.5); this.fx.column(r.position.x, r.position.z, 2.4, 10, TONE[w.foe][1], 0.9); }
   }
   private drawTells(w: World): void {
-    for (const [t, m] of this.tells) if (!w.tells.includes(t)) { this.scene.remove(m.a, m.b); m.a.geometry.dispose(); m.b.geometry.dispose(); (m.a.material as T.Material).dispose(); (m.b.material as T.Material).dispose(); this.tells.delete(t); }
+    for (const [t, m] of this.tells) if (!w.tells.includes(t)) { this.scene.remove(m.a, m.b); m.a.geometry.dispose(); m.b.geometry.dispose(); tellMats.push(m.a.material as T.MeshBasicMaterial, m.b.material as T.MeshBasicMaterial); this.tells.delete(t); }
     for (const t of w.tells) {
       // 떨어지는 공격: 하늘에서 꼬리를 끌며 온다
       if ((t.sky || (w.boss?.mv === 'rain' && t.from === w.boss.id)) && t.dmg && t.r < 2.5 && t.t < 0.5 && w.stop <= 0) { const q = t.t / 0.5, x = t.x + q * 3, tn = TONE[t.e ?? w.foe]; this.fx.spark(x, 0.6 + q * 10, t.z, 2, tn[2], { v: 0.5, up: 2, g: 0, s: 0.62, life: 0.22 }); this.fx.spark(x, 0.8 + q * 10, t.z, 2, tn[0], { v: 0.9, up: 4, g: 0, s: 0.5, life: 0.4, spread: 0.2 }); }
       let m = this.tells.get(t);
       if (!m) {
         const g = () => { const q = t.shape === 'circle' ? new T.CircleGeometry(t.r, 64) : t.shape === 'ring' ? new T.RingGeometry(t.w, t.r, 72) : t.shape === 'cone' ? new T.CircleGeometry(t.r, 24, -Math.PI / 2 - t.w, t.w * 2) : new T.PlaneGeometry(t.w * 2, t.r).translate(0, -t.r / 2, 0); return q.rotateX(-Math.PI / 2); };
-        const mk = (o: number, y: number, c: string) => { const x = new T.Mesh(g(), new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: T.DoubleSide })); x.position.set(t.x, y, t.z); x.rotation.y = t.dir; this.scene.add(x); return x; };
+        const mk = (o: number, y: number, c: string) => { const q = tellMats.pop() ?? tellMat(); q.color.set(c); q.opacity = o; const x = new T.Mesh(g(), q); x.position.set(t.x, y, t.z); x.rotation.y = t.dir; this.scene.add(x); return x; };
         m = { a: mk(0.34, 0.05, '#ff2a2a'), b: mk(0.5, 0.06, '#ff5a3a') }; this.tells.set(t, m);
       }
       const p = 1 - Math.max(0, t.t) / t.max; (m.a.material as T.MeshBasicMaterial).opacity = 0.28 + Math.sin(this.t * 16) * 0.08;
@@ -394,6 +440,9 @@ export class View {
     for (const m of w.mobs) if (m.trait && m.st !== 'idle' && !m.dead) { const p = this.project(m.x, 1.9 * m.scale, m.z), W = 46; if (p.x < -40 || p.x > this.W + 40) continue; g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(p.x - W / 2 - 1, p.y - 1, W + 2, 7); g.fillStyle = TRAIT_C[m.trait]; g.fillRect(p.x - W / 2, p.y, W * Math.max(0, m.hp / m.max), 5); g.font = "700 11px 'Pretendard',sans-serif"; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.75)'; const s = TRAITS[m.trait]; g.strokeText(s, p.x, p.y - 8); g.fillStyle = '#fff'; g.fillText(s, p.x, p.y - 8); }
     this.nums = this.nums.filter((n) => {
       n.t += dt; if (n.t > 0.75) return false; const p = this.project(n.x + n.dx * Math.min(1, n.t * 3), n.y + 1.3 * Math.sin(Math.min(1, n.t / 0.45) * 1.57), n.z), k = n.t < 0.09 ? 1.5 - n.t * 5.5 : 1; g.globalAlpha = n.t > 0.5 ? 1 - (n.t - 0.5) / 0.25 : 1;
+      const a = PLAIN.test(n.s) ? glyphs(n.c, n.size, d) : null;
+      if (a) { const q = k / a.k, hh = a.h * q; let W = 0; for (const ch of n.s) W += a.adv[ch]; const x0 = p.x - (W * k) / 2;
+        for (let row = 0; row < 2; row++) { let cx = x0; for (const ch of n.s) { g.drawImage(a.c, a.x[ch], row * a.h, a.w[ch], a.h, cx - a.pad * k, p.y - hh / 2, a.w[ch] * q, hh); cx += a.adv[ch] * k; } } return true; }
       g.font = `${Math.round(n.size * k)}px 'Jua','Jua Rest',sans-serif`; g.lineWidth = 4; g.strokeStyle = 'rgba(20,8,10,.9)'; g.strokeText(n.s, p.x, p.y); g.fillStyle = n.c; g.fillText(n.s, p.x, p.y); return true;
     }); g.globalAlpha = 1;
     for (const m of this.mates) { if (m.away) continue; // 이름표. 화면 밖이면 가장자리에 방향
@@ -418,7 +467,10 @@ export class View {
     const size = 86, x0 = this.W - size - 10, y0 = 58 + this.sat, f = w.floor, z = 1.55; g.save(); g.beginPath(); g.roundRect(x0, y0, size, size, 10); g.fillStyle = 'rgba(12,8,14,.62)'; g.fill(); g.clip(); g.imageSmoothingEnabled = false;
     g.translate(x0 + size / 2 - w.hero.x * z, y0 + size / 2 - w.hero.z * z); g.drawImage(this.map, 0, 0, f.w * z, f.h * z);
     for (const m of w.mobs) if (!m.dead && this.seen[m.room]) { g.fillStyle = m.role === 'boss' ? '#ff3a3a' : m.role === 'goblin' ? '#7fff6a' : m.trait ? '#ff9a2a' : '#ff6a5a'; const s = m.role === 'boss' ? 7 : m.trait || m.role === 'goblin' ? 5 : 2.2; g.fillRect(m.x * z - s / 2, m.z * z - s / 2, s, s); }
-    for (const o of w.things) if (!o.used && this.seen[o.room]) { g.fillStyle = o.kind === 'chest' ? '#ffd34a' : SHRINES[o.v].c; if (o.kind === 'chest') g.fillRect(o.x * z - 3, o.z * z - 2, 6, 4.5); else { g.beginPath(); g.moveTo(o.x * z, o.z * z - 4); g.lineTo(o.x * z + 3.2, o.z * z); g.lineTo(o.x * z, o.z * z + 4); g.lineTo(o.x * z - 3.2, o.z * z); g.fill(); } }
+    // 목표를 푸는 것은 가 보지 않은 방에 있어도 보인다
+    for (const o of w.things) if (o.kind === 'seal' ? !o.used : o.kind === 'gate' && this.seen[o.room]) { const c = o.kind === 'seal' ? SEAL_C : GATE_C; g.strokeStyle = c; g.fillStyle = c; g.lineWidth = 1.5; g.beginPath(); g.arc(o.x * z, o.z * z, o.kind === 'seal' ? 3.4 : 3, 0, 7); if (o.kind === 'seal') g.fill(); else g.stroke(); }
+    if (w.run && !w.seal.open && w.seal.kind === 'keys') for (const m of w.mobs) if (m.key && !m.dead) { g.fillStyle = SEAL_C; g.beginPath(); g.arc(m.x * z, m.z * z, 3.4, 0, 7); g.fill(); }
+    for (const o of w.things) if (!o.used && this.seen[o.room] && (o.kind === 'chest' || o.kind === 'shrine')) { g.fillStyle = o.kind === 'chest' ? (o.curse && o.wave !== 9 ? '#b45cff' : '#ffd34a') : SHRINES[o.v].c; if (o.kind === 'chest') g.fillRect(o.x * z - 3, o.z * z - 2, 6, 4.5); else { g.beginPath(); g.moveTo(o.x * z, o.z * z - 4); g.lineTo(o.x * z + 3.2, o.z * z); g.lineTo(o.x * z, o.z * z + 4); g.lineTo(o.x * z - 3.2, o.z * z); g.fill(); } }
     for (const l of w.loot) if (l.kind === 'item') { g.fillStyle = lootC(l); g.fillRect(l.x * z - 1.5, l.z * z - 1.5, 3, 3); }
     for (const m of this.mates) if (!m.away) { g.fillStyle = m.dead ? '#ff8a7a' : '#5fd8ff'; g.beginPath(); g.arc(m.w.hero.x * z, m.w.hero.z * z, 3, 0, 7); g.fill(); }
     g.fillStyle = '#fff'; g.beginPath(); g.arc(w.hero.x * z, w.hero.z * z, 3, 0, 7); g.fill(); g.restore(); g.strokeStyle = 'rgba(255,214,140,.4)'; g.lineWidth = 1; g.beginPath(); g.roundRect(x0, y0, size, size, 10); g.stroke();
@@ -434,12 +486,16 @@ function zoneTex(): T.CanvasTexture {
   g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 2.5; g.beginPath(); g.arc(0, 0, N * 0.36, 0, 7); g.stroke(); for (let i = 0; i < 12; i++) { const a = i * 0.5236; g.beginPath(); g.moveTo(Math.cos(a) * N * 0.37, Math.sin(a) * N * 0.37); g.lineTo(Math.cos(a) * N * 0.43, Math.sin(a) * N * 0.43); g.stroke(); }
   return new T.CanvasTexture(c);
 }
+/** 봉인 · 차원문의 색 */
+const SEAL_C = '#c78bff', GATE_C = '#5fe0ff';
 const drop = (o: T.Object3D): void => o.traverse((x) => { x.userData.off = true; if (x instanceof T.Mesh && !x.geometry.userData.keep) x.geometry.dispose(); });
 /** 그래픽 장치 없이 CPU 로 그리는 기기 */
 const soft = (r: T.WebGLRenderer): boolean => { const g = r.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); return /swiftshader|llvmpipe|software|basic render/i.test(String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER))); };
+/** 공격 예고의 재질: 버리지 않고 돌려쓴다 (예고가 뜰 때마다 새로 준비하면 그때마다 멈칫한다) */ const tellMats: T.MeshBasicMaterial[] = [], tellMat = (): T.MeshBasicMaterial => new T.MeshBasicMaterial({ color: '#ff2a2a', transparent: true, opacity: 0.3, depthWrite: false, side: T.DoubleSide, forceSinglePass: true });
+/** 받은 그림을 바로 그래픽 카드에 올린다: 처음 떨어지는 순간에 올리면 그때 멈칫한다 */ let upload: (t: T.Texture) => void = () => undefined;
 /** 떨어진 것은 화면의 아이콘과 같은 그림으로 */ const lootMat = new Map<Loot['kind'], T.SpriteMaterial>(); const beams = new Map<string, T.MeshBasicMaterial>(), beamG = new T.CylinderGeometry(0.12, 0.2, 7, 14, 1, true).translate(0, 3.5, 0), halo = new T.CircleGeometry(0.5, 32).rotateX(-Math.PI / 2);
 function lootMesh(l: Loot): T.Group {
-  const g = new T.Group(); let q = lootMat.get(l.kind); if (!q) { const t = new T.TextureLoader().load({ gold: coinUrl, orb: heartUrl, gem: gemUrl, item: chestUrl }[l.kind]); t.colorSpace = T.SRGBColorSpace; lootMat.set(l.kind, (q = new T.SpriteMaterial({ map: t, alphaTest: 0.4, toneMapped: false }))); }
+  const g = new T.Group(); let q = lootMat.get(l.kind); if (!q) { const t = new T.TextureLoader().load({ gold: coinUrl, orb: heartUrl, gem: gemUrl, item: chestUrl }[l.kind], (x) => upload(x)); t.colorSpace = T.SRGBColorSpace; lootMat.set(l.kind, (q = new T.SpriteMaterial({ map: t, alphaTest: 0.4, toneMapped: false }))); }
   const pic = new T.Sprite(q); pic.scale.setScalar({ gold: 0.5, orb: 0.62, gem: 0.72, item: 0.84 }[l.kind]); g.add(pic);
   if (l.kind === 'item' && l.g >= 1) { const c = lootC(l); let m = beams.get(c); if (!m) beams.set(c, (m = glow({ color: c, opacity: 0.35 }))); const b = new T.Mesh(l.g >= 2 ? beamG : halo, m); if (l.g < 2) b.position.y = 0.04; if (l.g === 4) b.scale.set(1.8, 1.4, 1.8); g.add(b); }
   return g;

@@ -12,7 +12,7 @@ import { TOWN } from '../gfx/stage';
 import { View, type TownSpot } from '../gfx/view';
 import { ApiError, friendly, pending, type Pending } from '../net/api';
 import { opt } from '../net/local';
-import { saveSet, set } from '../settings';
+import { calm, saveSet, set } from '../settings';
 import { air, bgm, sfx } from '../sfx';
 import { Bot } from '../sim/bot.ts';
 import { DT, World, type Ev, type Input, newPal } from '../sim/world.ts';
@@ -39,9 +39,9 @@ function townFloor(): Floor {
   // 물건이 선 자리는 지나갈 수 없다
   const block = (x0: number, z0: number, x1: number, z1: number) => { for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) cells[z * W + x] = 2; };
   block(8, 3, 10, 4); block(5, 7, 7, 9); block(11, 8, 13, 9); block(6, 13, 6, 13); block(11, 13, 12, 13); block(9, 15, 9, 16);
-  return { w: W, h: H, cells, rooms: [], mobs: [], spots: [], start: { x: 9.5, z: 11 }, boss: false, layout: 'walk', look: 0, decor: [], solid: [], traps: [], rule: 0 };
+  return { w: W, h: H, cells, rooms: [], mobs: [], spots: [], start: { x: 9.5, z: 11 }, boss: false, layout: 'walk', look: 0, decor: [], solid: [], traps: [], rule: 0, seal: { kind: '', need: 0 }, blades: [] };
 }
-const OPEN: Record<NpcId, () => void> = { gate: () => gate(go, visit), smith, shop, stash, bounty: bounties, skill: skills };
+const OPEN: Record<NpcId, () => void> = { gate: () => gate(go, visit), smith: () => smith('up'), shop: () => shop('buy'), stash, bounty: () => bounties('day'), skill: skills };
 const TALK: Record<NpcId, string> = { gate: '던전 입장', smith: '강화하기', shop: '거래하기', stash: '창고 열기', bounty: '의뢰 보기', skill: '스킬 배우기' };
 
 /** 사람에게 말 걸기: 새 이야기가 있으면 듣고 나서 창을 연다 */
@@ -103,12 +103,12 @@ function pickKnight(e: Elem, sex: Sex = 'm'): void {
 function town(x?: number, z?: number, to: 'town' | 'title' = 'town'): void {
   together.leave(); scene = to; paused = false; document.body.className = to; $('#shade').classList.remove('dark'); view.close = false; $('#pick').classList.add('hidden'); $('#fight').classList.add('hidden'); $('#bless').classList.add('hidden'); $('#bossbar').classList.add('hidden'); $('#tip').classList.add('hidden'); $('#town').classList.toggle('hidden', to !== 'town'); $('#title').classList.toggle('hidden', to !== 'title'); $('#shade').className = '';
   w = new World({ st: G.st, run: null, town: townFloor() }); if (x !== undefined) { w.hero.x = x; w.hero.z = z!; } w.hero.dir = 0; w.hero.hp = w.stats.hp;
-  view.load(w, TOWN, 4, SPOTS); view.labels = to === 'town'; near = null; hudKey = ''; clearInput(); drawTop(); bgm('main'); air(to === 'town' ? 5 : -1); hideTip(); hush(); view.say = null; view.focus = null; cine = slowT = 0; streak = 0; document.body.classList.remove('cine'); marks(); $('#goBtn').innerHTML = `던전 입장<small>${goal()}</small>`;
+  view.load(w, TOWN, 4, SPOTS); view.labels = to === 'town'; near = null; hudKey = ''; clearInput(); drawTop(); bgm('main'); air(to === 'town' ? 5 : -1); hideTip(); hush(); view.say = null; view.focus = null; cine = slowT = 0; streak = 0; $('#combo').classList.remove('on'); $('#goal').classList.add('hidden'); goalKey = ''; document.body.classList.remove('cine'); marks(); $('#goBtn').innerHTML = `던전 입장<small>${goal()}</small>`;
   document.querySelectorAll('.hint').forEach((e) => e.classList.remove('hint'));
   if (to === 'town') { const code = invited(); if (code) void visit(code); }
   if (to === 'town' && x === undefined) { const q = townTip(G.st); if (q) $(q).classList.add('hint'); else view.say = { ...sayOf(G.st), t: 5 }; }
 }
-const NAV: [string, () => string, string, () => void][] = [['bag', () => draw('bag'), '가방', () => bag()], ['skills', () => icon('skill'), '스킬', () => skills()], ['bounty', () => icon('quest'), '의뢰', () => bounties()], ['rank', () => icon('rank'), '랭킹', () => G.openRanking()], ['set', () => icon('settings'), '설정', () => settings(() => undefined)]];
+const NAV: [string, () => string, string, () => void][] = [['bag', () => draw('bag'), '가방', () => bag('bag')], ['skills', () => icon('skill'), '스킬', () => skills()], ['bounty', () => icon('quest'), '의뢰', () => bounties('day')], ['rank', () => icon('rank'), '랭킹', () => G.openRanking()], ['set', () => icon('settings'), '설정', () => settings(() => undefined)]];
 function drawTop(): void {
   const st = G.st, cap = st.lv >= K.maxLv;
   if (scene === 'title') { $('#top').innerHTML = ''; return; }
@@ -142,10 +142,19 @@ function fight(): void {
   $('#fight').classList.toggle('s4', G.st.lv >= K.slot4); w.skills.forEach((s, i) => { if (!i) return; const e = $(`#bS${i}`); $<HTMLImageElement>('img', e).src = skillImg(s.id); e.setAttribute('aria-label', s.n); e.classList.toggle('lock', !s.open); e.classList.toggle('ult', !!s.ult); });
   const rule = RULES[w.floor.rule]; $('#shade').classList.toggle('dark', rule.id === 'dark'); $('#where').style.color = rule.c;
   // 첫 장면을 그리느라 멈추는 동안 사라지지 않게 두 장면 뒤에 띄운다
-  const me = w; requestAnimationFrame(() => requestAnimationFrame(() => { if (w === me && scene === 'fight') call(run.mode === 'abyss' ? `심연 ${run.floor}층` : `${run.floor}층`, rule.id ? `<b style="color:${rule.c}">${rule.n}</b><br/>${rule.d}` : run.mode === 'abyss' ? '4분 안에 정예를 쓰러뜨리세요' : run.floor === K.floors ? `${josa(REGIONS[run.region].boss)} 기다린다` : areaName(run.region, w.floor.look, w.floor.layout)); })); hideTip();
+  const me = w; requestAnimationFrame(() => requestAnimationFrame(() => { if (w === me && scene === 'fight') call(run.mode === 'abyss' ? `심연 ${run.floor}층` : `${run.floor}층`, (w.seal.kind ? `<b class="sealc">${sealSay()}</b><br/>` : '') + (rule.id ? `<b style="color:${rule.c}">${rule.n}</b><br/>${rule.d}` : run.mode === 'abyss' ? '4분 안에 정예를 쓰러뜨리세요' : run.floor === K.floors ? `${josa(REGIONS[run.region].boss)} 기다린다` : areaName(run.region, w.floor.look, w.floor.layout))); })); hideTip(); goalKey = '';
   tut = set.tut < 3 && mode === 'story' && a === 0 ? 1 : 0; tutAt = 0;
 }
-function call(s: string, small = ''): void { const c = $('#call'); c.innerHTML = s + (small ? `<small>${small}</small>` : ''); c.classList.remove('on'); void c.offsetWidth; c.classList.add('on'); clearTimeout(callT); callT = window.setTimeout(() => c.classList.remove('on'), 1700); }
+/** 목표의 봉인을 푸는 법 */
+const sealSay = (): string => ({ stones: `봉인석 ${w.seal.need}개를 깨라`, keys: `열쇠지기 ${w.seal.need}마리를 잡아라`, purge: `몬스터 ${w.seal.need}마리를 소탕하라`, '': '' })[w.seal.kind];
+let goalKey = '';
+/** 왼쪽 위의 목표: 봉인석 1/3 → 봉인 해제 */
+function drawGoal(): void {
+  const s = w.seal, on = scene === 'fight' && !!w.run && !!s.kind && !w.done, key = on ? `${s.kind}${s.got}${s.open}` : ''; if (key === goalKey) return; goalKey = key;
+  const e = $('#goal'); e.classList.toggle('hidden', !on); if (!on) return; e.classList.toggle('open', s.open);
+  e.innerHTML = s.open ? `<i></i>봉인 해제 · ${w.floor.boss ? '보스' : '수문장'}` : `<i></i>${{ stones: '봉인석', keys: '열쇠지기', purge: '소탕', '': '' }[s.kind]} <b>${s.got}/${s.need}</b>`;
+}
+function call(s: string, small = '', bad = false): void { const c = $('#call'); c.innerHTML = s + (small ? `<small>${small}</small>` : ''); c.classList.remove('on'); c.classList.toggle('bad', bad); void c.offsetWidth; c.classList.add('on'); clearTimeout(callT); callT = window.setTimeout(() => c.classList.remove('on'), bad ? 2700 : 1700); }
 /** 짧은 조작 안내: 해 보면 다음으로 넘어간다 (첫 층에서만) */
 let tut = 0, tutAt = 0;
 const touchy = (): boolean => matchMedia('(pointer: coarse)').matches;
@@ -155,6 +164,15 @@ function tutor(): void {
   if (tut === 1 && w.hero.walk > 4) tut = 2; if (tut === 2 && w.kills.length > 2) { tut = 3; tutAt = w.time; } if (tut === 3 && (w.hero.cds.some((x) => x > 0) || w.time - tutAt > 20)) { tut = 0; set.tut = 3; saveSet(); return; }
   if (t.textContent !== L[tut - 1]) t.textContent = L[tut - 1]; t.classList.toggle('hidden', !!w.done);
 }
+/** 열린 것을 하나 닫는다 (Esc · 폰의 뒤로 가기). 닫을 것이 없는 거점이면 false */
+function backOut(): boolean {
+  if (!$('#pop').classList.contains('hidden')) { unpop(); return true; }
+  const k = sheetOpen(); if (k === 'result' || k === 'net') return true; if (k) { shut(); return true; }
+  if (scene === 'fight') { pause(); return true; } return scene !== 'town';
+}
+/** 뒤로 가기를 세 번까지 받아 둔다. 손이 닿았을 때만 쌓아야 브라우저가 건너뛰지 않는다 */
+const depth = (): number => Number((history.state as { ed?: number } | null)?.ed ?? 0);
+function arm(): void { for (let d = depth(); d < 3; d++) history.pushState({ ed: d + 1 }, ''); }
 function pause(): void {
   if (scene !== 'fight' || w.done || paused) return; paused = true; clearInput(); const live = together.live;
   const p = sheet('pause', live ? '메뉴' : '잠시 멈춤', `<div class="fbtn" style="padding-top:8vh"><button class="btn gold big" style="justify-content:center" type="button" data-c>계속하기</button><button class="btn" style="justify-content:center" type="button" data-s>설정</button>${together.room ? '<button class="btn" style="justify-content:center" type="button" data-inv>친구 초대</button>' : ''}<button class="btn quiet" style="justify-content:center" type="button" data-q>거점으로 귀환</button></div><p class="c dim t">귀환해도 주운 장비와 경험치는 남아요.<br/>이 층은 처음부터 다시 해요.</p>`, '', { shut: () => { if (!sheetOpen()) paused = false; } });
@@ -173,7 +191,7 @@ async function finish(left = false): Promise<void> {
   const t = w.time * 1000, kills = w.kills.length;
   try { await send(p); result(G.st.last!, G.st.last!.won, left, t, kills); } catch (e) {
     if (e instanceof ApiError) { pending.set(null); toast(friendly(e)); town(); if (e.message === 'need login') G.needLogin(); }
-    else { scene = 'result'; const s = sheet('net', '', `<div class="c" style="padding-top:26vh"><p>결과를 저장하지 못했어요.<br/><span class="dim t">이 기기에 보관해 두었어요. 연결되면 다시 보내요.</span></p></div>`, '<button class="btn" type="button" data-t>거점으로</button><button class="btn gold" type="button" data-r>다시 보내기</button>'); on(s, '[data-t]', () => { shut(); town(); }); on(s, '[data-r]', () => void send(p).then(() => result(G.st.last!, G.st.last!.won, left, t, kills)).catch((x) => toast(friendly(x)))); }
+    else { scene = 'result'; streak = 0; $('#combo').classList.remove('on'); $('#goal').classList.add('hidden'); goalKey = ''; const s = sheet('net', '', `<div class="c" style="padding-top:26vh"><p>결과를 저장하지 못했어요.<br/><span class="dim t">이 기기에 보관해 두었어요. 연결되면 다시 보내요.</span></p></div>`, '<button class="btn" type="button" data-t>거점으로</button><button class="btn gold" type="button" data-r>다시 보내기</button>'); on(s, '[data-t]', () => { shut(); town(); }); on(s, '[data-r]', () => void send(p).then(() => result(G.st.last!, G.st.last!.won, left, t, kills)).catch((x) => toast(friendly(x)))); }
   } finally { saving = false; }
 }
 async function send(p: Pending): Promise<void> { const r = await G.api.act('finish', [p.id, p.res]); G.st = r.state; G.paid = r.paid; pending.set(null); }
@@ -181,20 +199,20 @@ async function send(p: Pending): Promise<void> { const r = await G.api.act('fini
 async function resend(): Promise<void> { const p = pending.get(); if (!p) return; try { await send(p); drawTop(); toast('지난 판의 결과를 저장했어요'); } catch (e) { if (e instanceof ApiError) pending.set(null); } }
 
 function result(r: Reward, won: boolean, left: boolean, ms: number, kills: number): void {
-  scene = 'result'; $('#bless').classList.add('hidden'); paused = false; $('#tip').classList.add('hidden'); const run = w.run!, st = G.st, boss = run.floor === K.floors && run.mode === 'story'; sfx(won ? 'victory' : 'defeat'); bgm('main'); air(-1);
+  scene = 'result'; document.body.classList.remove('down'); $('#call').classList.remove('on'); $('#bless').classList.add('hidden'); streak = 0; $('#combo').classList.remove('on'); $('#goal').classList.add('hidden'); goalKey = ''; paused = false; $('#tip').classList.add('hidden'); const run = w.run!, st = G.st, boss = run.floor === K.floors && run.mode === 'story'; sfx(won ? 'victory' : 'defeat'); bgm('main'); air(-1);
   // 함께 보스를 잡았으면 다음 지역까지 이어서 간다
   const pals = together.mates.map((x) => x.info!), late = !won && !left && w.done === 'won', on2 = won || late, onward = on2 && boss && pals.length > 0 && run.region + 1 < REGIONS.length;
-  let once = true; const show = () => {
-    const items = r.items.filter((x) => G.st.bag.some((y) => y.id === x.id) || G.st.stash.some((y) => y.id === x.id)), next = run.mode === 'abyss' ? run.floor + 1 : run.floor < K.floors ? run.floor + 1 : 0;
-    const p = sheet('result', '', `<div class="res"><div class="who ${won ? '' : 'lost'}">${face()}</div><h2>${won ? (run.mode === 'abyss' ? `심연 ${run.floor}층 돌파` : `${run.floor}층 클리어`) : left ? '귀환' : late ? '이미 끝난 층이었어요' : '쓰러졌다'}</h2>
+  let once = true; const fell = !won && !left && !late, show = () => {
+    const sp = statPoints(G.st), sk = nextNode(G.st) >= 0, items = r.items.filter((x) => G.st.bag.some((y) => y.id === x.id) || G.st.stash.some((y) => y.id === x.id)), next = run.mode === 'abyss' ? run.floor + 1 : run.floor < K.floors ? run.floor + 1 : 0;
+    const p = sheet('result', '', `<div class="res${fell ? ' down' : ''}"><div class="who ${won ? '' : 'lost'}">${face()}</div><h2>${won ? (run.mode === 'abyss' ? `심연 ${run.floor}층 돌파` : `${run.floor}층 클리어`) : left ? '귀환' : late ? '이미 끝난 층이었어요' : '쓰러졌다'}</h2>
       ${r.record || r.season ? `<p class="c goldc">${r.season ? '시즌 ' : ''}새 기록!</p>` : ''}${won && boss && r.first ? `<p class="t c dim">${REGIONS[run.region].outro}</p>` : ''}
       <div class="nums"><div><b>${mmss(ms)}</b><span class="dim">시간</span></div><div><b>${num(kills)}</b><span class="dim">처치</span></div><div><b>+${num(r.gold)}</b><span class="dim">골드</span></div></div>
       <div class="card"><div class="opt"><span>${r.lvTo > r.lvFrom ? `<span class="goldc">레벨 ${r.lvFrom} → ${r.lvTo}</span>` : `레벨 ${G.st.lv}`}</span><span class="dim">경험치 +${num(r.xp)}</span></div><div class="bar xp"><i style="transform:scaleX(${st.lv >= K.maxLv ? 1 : st.xp / xpNeed(st.lv)})"></i></div>${r.lvTo > r.lvFrom ? `<div class="t c good" style="margin-top:8px">능력치 +${(r.lvTo - r.lvFrom) * STAT_PER_LV} · 스킬 +${r.lvTo - r.lvFrom}${rankOf(r.lvTo) !== rankOf(r.lvFrom) ? `<br/><b class="goldc">새 칭호: ${rankOf(r.lvTo)}</b>` : ''}</div>` : ''}</div>
       ${pals.length ? `<div class="card pals">${pals.map((x) => `<span>${face(x.elem, x.sex)}<b>${esc(x.name)}</b></span>`).join('')}</div>` : ''}${r.unlocked.length ? `<div class="card c">${r.unlocked.map((x) => `<div class="goldc">${x} 열림!</div>`).join('')}</div>` : ''}
       ${r.pet?.bits ? `<div class="card opt" style="align-items:center;padding:8px 14px"><span><span class="ric">${pic('egg-' + r.pet.i)}</span> ${PETS[r.pet.i].n} 조각</span><b class="goldc">+${r.pet.bits}</b></div>` : ''}${r.shard || r.full ? `<div class="card opt" style="align-items:center;padding:8px 14px"><span><span class="ric">${draw('key')}</span> 신화 조각${r.full ? ' <small class="dim">오늘은 다 모았어요</small>' : ''}</span><b style="color:${GRADES[5].c}">+${r.shard ?? 0}</b></div>` : ''}${r.chests ? `<div class="card opt" style="align-items:center;padding:8px 14px"><span><span class="ric">${draw('chest')}</span> 연 보물상자</span><b class="goldc">${r.chests}</b></div>` : ''}<div class="card"><div class="opt"><span>얻은 장비 ${r.items.length}</span>${r.melted ? `<span class="dim">가방이 차서 ${r.melted}개 분해</span>` : ''}<span class="${st.bag.length >= K.bag ? 'bad' : 'dim'}">가방 ${G.st.bag.length}/${K.bag}</span></div>${items.length ? `<div class="grid ${once ? 'fall' : ''}">${items.map((x) => itemCell(x, { id: `data-i="${x.id}"`, up: true })).join('')}</div>` : `<div class="c dim">${r.items.length ? '모두 정리했어요' : '없음'}</div>`}${r.gems.length ? `<div class="gems" role="img" aria-label="보석 ${r.gems.length}개">${r.gems.slice(0, 8).map((k) => gemPic(String(k))).join('')}</div>` : ''}</div>
-      ${G.paid ? `<p class="c goldc">해피코인 +${G.paid}</p>` : ''}</div>`,
+      ${fell && (sp || sk) ? `<div class="row grow2">${sp ? `<button class="btn" type="button" data-sp>능력치 <b class="goldc">+${sp}</b></button>` : ''}${sk ? '<button class="btn" type="button" data-sk>스킬 배우기<i class="dot in"></i></button>' : ''}</div>` : ''}${G.paid ? `<p class="c goldc">해피코인 +${G.paid}</p>` : ''}</div>`,
     `<button class="btn" type="button" data-t>거점으로</button>${items.some((x) => meets(G.st, x) && gain(x).d > 0) ? '<button class="btn" type="button" data-b>좋은 장비 끼우기</button>' : ''}<button class="btn gold" type="button" data-n>${on2 && next ? '다음 층' : onward ? '다음 지역' : won ? (r.first ? '심연 입구' : '한 번 더') : '다시 도전'}</button>`);
-    on(p, '[data-t]', () => { shut(); town(); }); on(p, '[data-i]', (e) => detail(Number(e.dataset.i), show)); on(p, '[data-b]', () => void best().then(show));
+    on(p, '[data-t]', () => { shut(); town(); }); on(p, '[data-sp]', () => { shut(); town(); bag('stat'); }); on(p, '[data-sk]', () => { shut(); town(); skills(); }); on(p, '[data-i]', (e) => detail(Number(e.dataset.i), show)); on(p, '[data-b]', () => void best().then(show));
     on(p, '[data-n]', () => { if (onward) void go('story', run.region + 1, 1, run.diff, true); else if (won && !next && r.first) { shut(); town(); gate(go, visit); } else if (run.mode === 'abyss') void go('abyss', won ? next : run.floor); else void go('story', run.region, on2 && next ? next : run.floor, run.diff, true); }); once = false;
   };
   show(); const myth = () => { if (r.myth && scene === 'result') born(r.myth, '신화!', show); else show(); }; if (r.pet?.star || r.myth) window.setTimeout(() => { if (scene === 'result') { if (r.pet?.star) hatched(r.pet, myth); else myth(); } }, 900); if (r.lvTo > r.lvFrom) window.setTimeout(() => sfx('levelup'), 700); const top = Math.max(-1, ...r.items.map((x: Item) => x.g)); if (top >= 3) window.setTimeout(() => sfx(top >= 4 ? 'gacha_legend' : 'gacha_hero'), 1100);
@@ -208,7 +226,14 @@ function flash(c: string): void { const f = $('#flash'); f.style.setProperty('--
 function cutin(name: string): void { const c = $('#cutin'); c.innerHTML = `${face()}<b>${name}</b>`; c.classList.remove('on'); void c.offsetWidth; c.classList.add('on'); }
 function combo(): void {
   streak = w.time - streakAt < 3 ? streak + 1 : 1; streakAt = w.time; if (streak < 5) return;
-  const c = $('#combo'); c.innerHTML = `<b>${streak}</b><span>연속 처치</span>`; c.classList.add('on'); c.classList.remove('hop'); void c.offsetWidth; c.classList.add('hop'); if (CHEER[streak]) { call(CHEER[streak]); sfx('promote'); }
+  comboDirty = true; if (CHEER[streak]) { call(CHEER[streak]); sfx('promote'); }
+}
+let comboDirty = false;
+/** 한 장면에 한 번만 고친다: 한꺼번에 여럿을 잡아도 화면 배치를 다시 재지 않는다 */
+function drawCombo(): void {
+  if (!comboDirty) return; comboDirty = false; if (streak < 5) return;
+  const c = $('#combo'); let b = c.firstElementChild as HTMLElement | null; if (!b) { c.innerHTML = '<b></b><span>연속 처치</span>'; b = c.firstElementChild as HTMLElement; }
+  b.textContent = String(streak); c.classList.add('on'); if (!calm) b.animate([{ transform: 'scale(1.5)' }, { transform: 'scale(1)' }], { duration: 160, easing: 'ease-out' });
 }
 const EC: Record<Elem, string> = { fire: '#ff7a2a', water: '#4ab8ff', wind: '#8affc4', earth: '#ffc85a', lightning: '#c58bff', dark: '#b04aff' };
 /** 소리가 나는 쪽과 거리 (화면은 45도 돌아가 있다) */
@@ -228,10 +253,16 @@ function onEv(e: Ev): void {
     case 'cut': sfx('w_light', 1.25, ear(e.x, e.z)); break; case 'warp': sfx('warp', 0.85, ear(e.x, e.z)); break; case 'boom': sfx('b_' + e.elem, 1.1, { ...ear(e.x, e.z), v: 0.7 }); break; case 'zap': sfx('zap', 1, ear(e.x, e.z)); break;
     case 'burst': { const t = e.tell, at = ear(t.x, t.z); if (t.from <= -100) sfx('trap', 1, at); else sfx('b_' + w.foe, t.r > 2 ? 0.9 : 1.2, { ...at, v: t.r > 2 ? 0.8 : 0.5 }); break; } case 'blast': sfx('b_' + w.foe, 0.75, { ...ear(e.tell.x, e.tell.z), v: 1.2 }); sfx('hit_heavy', 0.8); break;
     case 'claw': sfx('claw', 1, ear(e.x, e.z)); break; case 'shoot': sfx('shoot', 1, ear(e.x, e.z)); break; case 'pop': sfx('pop', 1, ear(e.x, e.z)); break; case 'drain': sfx('orb', 0.6, ear(e.x, e.z)); break; case 'pal': sfx('h_' + e.elem, 1.3, { ...ear(e.x, e.z), v: 0.6 }); break; case 'step': sfx(stepSfx()); break; case 'block': sfx('shield'); break;
+    case 'seal': sfx('shrine', 1.25, ear(e.x, e.z)); sfx('crit', 0.8); buzz(20); toast(`봉인석 ${e.got}/${e.need}`); break;
+    case 'unseal': call('봉인 해제!', w.floor.boss ? `${josa(REGIONS[w.run!.region].boss)} 깨어난다` : '수문장을 쓰러뜨려라'); sfx('promote'); sfx('boss_appear', 1.3); buzz([20, 40, 20]); break;
+    case 'sealed': sfx('ui_deny'); toast(`봉인되어 있어요 · ${sealSay()}`); break;
+    case 'curse': if (e.wave === 1) call('저주받은 상자!', '몰려오는 적을 물리쳐라'); sfx('goblin', 0.7); sfx('warp', 0.7); buzz(30); break;
+    case 'uncurse': sfx('promote', 1.2); toast('저주가 풀렸어요 · 상자를 열어 보세요'); break;
+    case 'gate': sfx('warp', 1.2); break; case 'blade': sfx('trap', 1.3, ear(e.x, e.z)); break;
     case 'chest': sfx('chest'); window.setTimeout(() => sfx('coin'), 260); toast(`${CHESTS[e.v].n}를 열었어요`); if (Math.max(0, ...e.items) >= 3) window.setTimeout(() => sfx('gacha_hero'), 250); break;
     case 'shrine': { const s = SHRINES.find((x) => x.id === e.id)!; sfx(e.id === 'well' ? 'well' : 'shrine'); call(s.n, s.d); break; }
     case 'goblin': if (e.how === 'seen') { sfx('goblin'); call(`${GOBLIN.n}!`, '달아나기 전에 잡으세요'); } else if (e.how === 'got') { sfx('record'); sfx('coin'); call('보물을 빼앗았다!', `장비 ${e.items?.length ?? 0}개`); } else toast('고블린이 달아났어요'); break;
-    case 'end': $('#combo').classList.remove('on'); if (e.won) { call('클리어!'); slowT = Math.max(slowT, 0.7); } else { const r = w.hero.dead; call(r ? '쓰러졌다' : '시간 끝'); } $('#bossbar').classList.add('hidden'); break;
+    case 'end': comboDirty = false; $('#combo').classList.remove('on'); if (e.won) { call('클리어!'); slowT = Math.max(slowT, 0.7); } else { const r = w.hero.dead; call(r ? '쓰러졌다' : '시간 끝', '', true); document.body.classList.add('down'); } $('#bossbar').classList.add('hidden'); break;
   }
 }
 function drawFight(): void {
@@ -251,10 +282,10 @@ function loop(now: number): void {
   const live = scene === 'fight' && together.live, wait = scene === 'fight' && together.loading, stop = (paused && !live) || (scene === 'town' && !!sheetOpen()) || scene === 'title' || scene === 'result';
   if (!stop) {
     if (scene === 'pick' || talking() || paused || wait) clearInput(); else if (!bot) readKeys();
-    if (cine > 0 && (cine -= dt) <= 0) { view.focus = null; document.body.classList.remove('cine'); } slowT = Math.max(0, slowT - dt); if (streak && w.time - streakAt > 3) { streak = 0; $('#combo').classList.remove('on'); }
+    if (cine > 0 && (cine -= dt) <= 0) { view.focus = null; document.body.classList.remove('cine'); } slowT = Math.max(0, slowT - dt); if (streak && w.time - streakAt > 3) { streak = 0; $('#combo').classList.remove('on'); } drawGoal(); drawCombo();
     acc += dt * (wait ? 0 : live ? 1 : cine > 0 ? 0 : scene === 'fight' ? pace() * (slowT > 0 ? 0.28 : 1) : 1); let n = 0;
     const most = 6 * pace(); if (G.admin && scene === 'fight' && !live && set.fast > 1) rushed = true; while (acc >= DT && n++ < most) { acc -= DT; if (!paused) { bot?.think(w, inp); if (scene === 'fight') w.autoDrink(inp, set.hpot, set.mpot); } w.step(inp); } if (n >= most) acc = 0;
-    if (scene === 'fight') { together.after(view); const evs = w.events; w.events = []; for (const e of evs) onEv(e); drawFight(); tutor(); if (!tut) fightTip(w); if (w.done) hideTip(); if (w.done && slowT <= 0 && w.endT > (w.done === 'won' ? 1.9 : 1.6) && !saving) { unpop(); if (sheetOpen()) shut(); paused = true; void finish(); } } else { for (const e of w.events) if (e.t === 'step' || e.t === 'swing' || e.t === 'boom') { view.on(e, w); if (e.t === 'step') sfx(stepSfx()); } if (scene === 'town') talk(); }
+    if (scene === 'fight') { together.after(view); const evs = w.events; w.events = []; for (const e of evs) onEv(e); drawFight(); tutor(); if (!tut) fightTip(w); if (w.done) hideTip(); if (w.done && slowT <= 0 && w.endT > (w.done === 'won' ? 1.9 : 2.2) && !saving) { unpop(); if (sheetOpen()) shut(); paused = true; void finish(); } } else { for (const e of w.events) if (e.t === 'step' || e.t === 'swing' || e.t === 'boom') { view.on(e, w); if (e.t === 'step') sfx(stepSfx()); } if (scene === 'town') talk(); }
     w.events.length = 0;
   }
   if (sheetOpen() && scene !== 'title' && !saving) return; // 전체 창이 덮고 있으면 그리지 않는다
@@ -296,8 +327,9 @@ function bindInput(): void {
   press('#bAtk', (e) => { atkId = e.pointerId; w.hero.queued = true; }); for (const i of [1, 2, 3, 4]) press(`#bS${i}`, () => { inp.skill = i; }); press('#bPot', () => { inp.potion = true; }); press('#bMana', () => { inp.mana = true; });
   // 화면 읽기 · 키보드로 단추를 누른 때
   for (const i of [1, 2, 3, 4]) $(`#bS${i}`).addEventListener('click', (e) => { if (!e.detail) inp.skill = i; }); $('#bAtk').addEventListener('click', (e) => { if (!e.detail) w.hero.queued = true; }); $('#bPot').addEventListener('click', (e) => { if (!e.detail) inp.potion = true; }); $('#bMana').addEventListener('click', (e) => { if (!e.detail) inp.mana = true; });
+  addEventListener('pointerdown', arm, true); addEventListener('popstate', () => { if (!backOut()) history.go(-depth() - 1); });
   addEventListener('keydown', (e) => {
-    if (e.code === 'Escape') { if (!$('#pop').classList.contains('hidden')) unpop(); else if (sheetOpen() && sheetOpen() !== 'result' && sheetOpen() !== 'net') shut(); else pause(); return; } if (sheetOpen() || e.ctrlKey || e.metaKey) return;
+    if (e.code === 'Escape') { backOut(); return; } if (sheetOpen() || e.ctrlKey || e.metaKey) return;
     keys.add(e.code); if (e.repeat) return; if (/^(Digit|Numpad)[1234]$/.test(e.code)) inp.skill = Number(e.code.slice(-1)); if (e.code === 'KeyQ') inp.potion = true; if (e.code === 'KeyE' && scene === 'fight') inp.mana = true; if (scene === 'town' && (e.code === 'KeyE' || e.code === 'Enter') && near && document.activeElement === document.body) meet(near); if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   });
   addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); mouse = false; }); addEventListener('contextmenu', (e) => e.preventDefault());

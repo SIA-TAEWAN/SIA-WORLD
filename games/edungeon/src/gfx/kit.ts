@@ -10,7 +10,8 @@ const ramp = new T.DataTexture(rampPx, RAMP, 1); ramp.minFilter = ramp.magFilter
 export const toon = (o: T.MeshToonMaterialParameters = {}): T.MeshToonMaterial => new T.MeshToonMaterial({ gradientMap: ramp, ...o });
 /** 가운데가 밝고 가장자리로 사라지는 동그란 빛: 불티 · 등불 · 발밑 그림자가 같이 쓴다 */
 export const softTex = ((): T.DataTexture => { const N = 64, d = new Uint8Array(N * N * 4); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const r = Math.min(1, Math.hypot(x - 31.5, y - 31.5) / 31.5), v = Math.pow(1 - r, 1.7); d.set([255, 255, 255, Math.round(255 * v)], (y * N + x) * 4); } const t = new T.DataTexture(d, N, N); t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true; return t; })();
-export const glow = (o: T.MeshBasicMaterialParameters = {}): T.MeshBasicMaterial => new T.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, ...o });
+/** 빛나는 것 (더하기 섞기). 앞뒤를 한 번에 그린다: 두 번에 나눠 그리면 장면마다 재질을 두 번씩 다시 고른다 */
+export const glow = (o: T.MeshBasicMaterialParameters = {}): T.MeshBasicMaterial => new T.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, forceSinglePass: true, ...o });
 
 /** 조각: 모양 · 색 · 자리 · 돌림 · 크기 · [다리 앞뒤(−1 · 1), 도는 높이] */
 export interface Bit { g: T.BufferGeometry; c: number | string; p?: [number, number, number]; r?: [number, number, number]; s?: [number, number, number] | number; limb?: [number, number]; /** 스스로 빛나는 정도 */ e?: number }
