@@ -17,7 +17,7 @@
 | 건물 · 소품 모델 | `src/art/build/*.glb` · `.webp` | 24 | 뒷벽 너머와 벽 앞에 줄지어 선다 (`src/gfx/stage.ts` 의 `ROWS`, `own.ts` 의 `BUILD`) |
 | 먼 풍경 그림 | `src/art/back/*.webp` | 14 | 뒷벽 위로 보이는 띠 (`stage.ts` 의 `BACK`) · 지도 카드 (`art.ts` 의 `backPic`) |
 | 도감 얼굴 | `src/art/mug/*.webp` | 16 | 도감 "만난 것들" 카드 (`art.ts` 의 `mug`) |
-| 움직이는 마을 사람 | `src/art/live/*.glb` · `.webp` | 11 | 뼈대와 동작이 든 파일. 모두 `idle` 서 있기, 사람 열은 `talk` 말하기, 다섯(woman · child · pilot · guard · aerin)은 `walk` 걷기도 있다. 있으면 `folk` 의 멈춘 모델 대신 선다 (`own.ts` 의 `still` · `tickFolk` · `folkAct`). 다가오면 기사 쪽을 보고, 말하는 동안 `talk` 를 하고, 걷기가 있고 곁이 비어 있으면 제자리 둘레를 좌우로 거닌다 (폭은 `view.ts` 의 `setThings`). 멈춘 시간 속의 사람(`still`)은 굳어 있다 |
+| 움직이는 마을 사람 | `src/art/live/*.glb` · `.webp` | 11 | 뼈대와 동작이 든 파일. 모두 `idle` 서 있기, 사람 열은 `talk` 말하기와 `walk` 걷기도 있다 (고양이는 서 있기뿐). 있으면 `folk` 의 멈춘 모델 대신 선다 (`own.ts` 의 `still` · `tickFolk` · `folkAct`). 다가오면 기사 쪽을 보고, 말하는 동안 `talk` 를 하고, 걷기가 있고 곁이 비어 있으면 제자리 둘레를 좌우로 거닌다 (폭은 `view.ts` 의 `setThings`). 멈춘 시간 속의 사람(`still`)은 굳어 있다 |
 | 바닥 · 뒷벽 그림 | `src/art/tex/<배경>-floor·wall.webp` | 24 | 배경 12곳. 거울처럼 뒤집어 이어 붙인다 (`stage.ts` 의 `picTex`, 밝기 `GAIN` · 색 `HUE`) |
 | 장신구 그림 | `src/art/acc/<id>.webp` | 14 | 장비 탭의 장신구 카드 (`art.ts` 의 `accPic`) |
 | 조작 버튼 그림 | `src/art/btn/atk·jump.webp` | 2 | 공격 · 점프 버튼 (`art.ts` 의 `btnPic`) |
@@ -39,7 +39,7 @@
 
 ## 든 크레딧
 
-1차 (인물 그림 · 보스 여섯 · 잿빛 기사 · 장면과 엔딩 · 첫 화면) 약 1,535. 2차 (그림 58장 194 · 적과 사람 모델 20개 1,600 · 건물 모델 24개 1,920 · 동작 8개 256) 3,970. 3차 (조연 그림 43장 559 · 서브 이야기 장면 13장 170 · 장신구 · 버튼 · 바닥과 벽 그림 46장 138 · 마을 사람 뼈대 10 과 동작 11 552) 1,419. 4차 (말하는 동작 10개 320 · 걷는 동작 5개 160 · 고양이 뼈대 20) 500. 모두 약 7,424.
+1차 (인물 그림 · 보스 여섯 · 잿빛 기사 · 장면과 엔딩 · 첫 화면) 약 1,535. 2차 (그림 58장 194 · 적과 사람 모델 20개 1,600 · 건물 모델 24개 1,920 · 동작 8개 256) 3,970. 3차 (조연 그림 43장 559 · 서브 이야기 장면 13장 170 · 장신구 · 버튼 · 바닥과 벽 그림 46장 138 · 마을 사람 뼈대 10 과 동작 11 552) 1,419. 4차 (말하는 동작 10개 320 · 걷는 동작 10개 320 · 고양이 뼈대 20) 660. 모두 약 7,584.
 
 ## 자산 id — 1차
 
@@ -87,12 +87,12 @@ house1 asset_YtUkLz4wDc4fLKAD5wEwMTxm · house2 asset_m5Q4WDNzJf3qwsbkVGa7PxeR �
 
 말하는 동작 (Meshy Animation, 32씩, 3차의 뼈대에 입혔다): woman 314 Talk_with_Right_Hand_Open asset_YttpzTfztDM9KDWQyBsELWaY / granny 56 Stand_and_Chat asset_td8UAGAhkJsoF87gndAEvBvk / elder 56 Stand_and_Chat asset_7o1ZEmFvVNJoJz1e3vKwYP1Q / child 308 Talk_Passionately asset_tULm7Ea4ju2zfREPJHKxsj1H / merchant 313 Talk_with_Hands_Open asset_4Ct4i3Fi4hNxR27udQSpMhau / bard 308 Talk_Passionately asset_8x5f3CJPBzcdxsufBXpsX4Yv / pilot 309 Talk_with_Left_Hand_on_Hip asset_g439BrQqdTP1ossaC9QX1FMM / smith 309 Talk_with_Left_Hand_on_Hip asset_U7S1286niyfUwQBMWmz8yb8e / guard 310 asset_YErhvEjDsBVu9a8smwVuoXmm / aerin 314 Talk_with_Right_Hand_Open asset_LWxzb2zbecmhgGFRrBYEqNou
 
-걷는 동작 (Meshy Animation, 32씩. 앞으로 가는 움직임은 스크립트가 떼고 제자리 걸음만 남긴다): child 30 Casual_Walk asset_8mjKYoE44Va8sYEow81rHk73 / pilot 30 asset_Va8s8bVMFaMN28nHBgaUrF1B / aerin 30 asset_bSykBYpFmKqQnwzZww5d1Gam / woman 1 Walking_Woman asset_zcrUU9o4gRSXYD4qkPuM2tiG / guard 106 Confident_Walk asset_9k1vQ2hufM9pTQ4iMEt1DvCG
+걷는 동작 (Meshy Animation, 32씩. 앞으로 가는 움직임은 스크립트가 떼고 제자리 걸음만 남긴다): child 30 Casual_Walk asset_8mjKYoE44Va8sYEow81rHk73 / pilot 30 asset_Va8s8bVMFaMN28nHBgaUrF1B / aerin 30 asset_bSykBYpFmKqQnwzZww5d1Gam / woman 1 Walking_Woman asset_zcrUU9o4gRSXYD4qkPuM2tiG / guard 106 Confident_Walk asset_9k1vQ2hufM9pTQ4iMEt1DvCG / granny 1 Walking_Woman asset_ACpHvwCfE5vfaw9TZhLXZVRj / elder 30 asset_XE1Yg41boi14gKUuZWKfrEUz / smith 106 asset_QqQHXowDcy9CJUhccT49NxwH / merchant 30 asset_4mG6mqaSCCsMtjzfz7F2QXVM / bard 30 asset_rrWnaWubpfJ9VpVNQR4m9ojA
 
 고양이 뼈대 (Meshy Rigging quadruped, 20): asset_o3gT1QKmxVJtaJa3ZA5dNxR6 (같이 나온 걷기 asset_JA6NFyxoLHhQqH319Ex1Kiqx · 달리기 asset_EXyhRPM7foUqtiGLQBHxFhC5 는 쓰지 않는다)
 
 ## 아직 안 한 것
 
-- 걷는 동작은 다섯 갈래뿐이다 (할머니 · 노인 · 대장장이 · 상인 · 악사는 제자리에 선다). 거니는 것은 제자리 둘레 좌우뿐이고 길을 따라 다니지는 않는다. 고양이의 서 있기는 Meshy 동작이 아니라 스크립트가 만든 것이다
+- 거니는 것은 제자리 둘레 좌우뿐이고 길을 따라 다니지는 않는다 (말을 거는 자리는 데이터의 제자리 그대로라, 멀리 가면 어긋난다). 고양이의 서 있기는 Meshy 동작이 아니라 스크립트가 만든 것이다
 - 조연 가운데 제 그림이 없는 사람은 갈래별 그림을 같이 쓴다 (경비병 · 상인 · 아이들)
 - 새 동작은 불 기사의 뼈대로 만들었다. 여섯 기사가 같이 쓰지만, 기사마다 다른 동작은 없다
