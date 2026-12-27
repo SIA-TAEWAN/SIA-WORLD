@@ -61,7 +61,7 @@ const kindPic = (k: number, s: Item['s']): string => KINDS[s][setKind(k, s, G.st
 export async function best(): Promise<void> {
   let n = 0;
   for (let i = 0; i < 24; i++) { const b = G.st.bag.filter((it) => meets(G.st, it)).map((it) => ({ it, ...gain(it) })).sort((x, y) => y.d - x.d)[0]; if (!b || b.d <= 0) break; if (!(await act('equip', b.it.id, b.key))) break; n++; }
-  if (n) sfx('metal'); toast(n ? `${n}개를 끼웠어요` : '이미 가장 좋은 장비예요'); bag();
+  if (n) sfx('metal'); toast(n ? `${n}개를 끼웠어요` : G.st.bag.some((it) => canWear(G.st, it) && !meets(G.st, it) && gain(it).d > 0) ? '능력치를 찍으면 낄 수 있는 장비가 있어요' : '이미 가장 좋은 장비예요'); bag();
 }
 function meltMany(): void {
   let up = 1;
