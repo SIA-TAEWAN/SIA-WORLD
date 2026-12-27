@@ -2,6 +2,7 @@
  * 싸움 화면: 직교 카메라가 45도에서 내려다보는 띠 모양 구역.
  * 기사 · 적 · 보스 · 소품의 모델과 효과는 엘리멘탈 나이츠: 원소의 심연(games/edungeon) 것을 빌드 때 같이 쓴다.
  * 손맛의 화면 쪽: 흔들림, 번쩍임, 발밑 그림자(점프 높이를 읽게), 먼저 보이는 범위(예고).
+ * 공격 · 피격 · 처치의 연출은 show.ts (무엇을 보여 줄지) 와 juice.ts (모양) 에 있다.
  */
 import * as T from 'three';
 import type { World as DungeonWorld } from '../../../edungeon/src/sim/world';
@@ -16,6 +17,8 @@ import { FOE } from '../data/foes.ts';
 import { KNIGHT } from '../data/knights.ts';
 import { DEPTH, type Elem, type KnightId, type Zone } from '../data/types.ts';
 import type { Ev, Mob, World } from '../sim/world.ts';
+import { Juice } from './juice.ts';
+import { Show } from './show.ts';
 import { ERA, Stage } from './stage.ts';
 
 export const VIEW_H = 11.5;
@@ -24,7 +27,9 @@ const OPEN = new Set(['lumen', 'airship', 'skyfort', 'ruin', 'wall', 'volcano', 
 const M = new T.Matrix4(), P = new T.Vector3(), Q = new T.Quaternion(), S = new T.Vector3(), E = new T.Euler(), C = new T.Color(), C2 = new T.Color(), ONE = new T.Color(1, 1, 1);
 /** 서 있는 것 (사람 · 물건): 게임 계층이 넘겨준다 */
 export interface Standee { id: string; x: number; z: number; look: string; /** 머리 위 표시: ! 할 말 · ? 뒤질 곳 · ★ 서브 이야기 · 없음 */ mark: string; still?: boolean }
-interface Text { x: number; y: number; z: number; s: string; c: string; t: number; big: boolean }
+interface Text { x: number; y: number; z: number; s: string; c: string; t: number; big: boolean; /** 약점을 찌른 큰 타격: 더 크게, 빛살과 함께 */ hot: boolean; vx: number }
+/** 카메라를 보는 쪽 (탄환의 빛무리) */
+const QCAM = new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 4, 0, 0));
 type Pose = { x: number; y: number; z: number; dir: number; moving: boolean; walk: number; vx: number; vz: number; atkT: number; atkLen: number; combo: number; hurtT: number; dead: boolean; cast: number; shape: string; lean: number; dashing: boolean };
 const blank = (x: number, z: number, dir: number): Pose => ({ x, y: 0, z, dir, moving: false, walk: 0, vx: 0, vz: 0, atkT: 0, atkLen: 0.3, combo: 0, hurtT: 0, dead: false, cast: 0, shape: 'nova', lean: 0, dashing: false });
 
@@ -49,14 +54,17 @@ class Body {
 }
 
 export class View {
-  readonly gl: T.WebGLRenderer; readonly scene = new T.Scene(); readonly cam = new T.OrthographicCamera(-1, 1, 1, -1, -60, 120); readonly fx = new Fx();
+  readonly gl: T.WebGLRenderer; readonly scene = new T.Scene(); readonly cam = new T.OrthographicCamera(-1, 1, 1, -1, -60, 120); readonly fx = new Fx(); readonly juice = new Juice(this.fx); private show: Show;
   private hud: CanvasRenderingContext2D; private sun = new T.DirectionalLight('#fff', 2.1); private sky = new T.HemisphereLight('#fff', '#444', 1.25);
   private stage: Stage | null = null; private zone: Zone | null = null; private bodies = new Map<string, Body>(); private standees: { s: Standee; o: T.Object3D; body: Body | null; pose: Pose | null }[] = [];
-  private herds = new Map<string, Herd | null>(); private blobs: T.InstancedMesh; private shots: T.InstancedMesh; private shields: T.InstancedMesh;
-  private tells: { circle: T.Mesh[]; cone: T.Mesh[]; line: T.Mesh[]; ring: T.Mesh[] } = { circle: [], cone: [], line: [], ring: [] }; private tellG = new T.Group();
+  private herds = new Map<string, Herd | null>(); private blobs: T.InstancedMesh; private shots: T.InstancedMesh; private tails: T.InstancedMesh; private halos: T.InstancedMesh; private shields: T.InstancedMesh;
+  private tells: { circle: T.Mesh[]; cone: T.Mesh[]; line: T.Mesh[]; ring: T.Mesh[]; edge: T.Mesh[] } = { circle: [], cone: [], line: [], ring: [], edge: [] }; private tellG = new T.Group();
   private bossM: BossModel | null = null; private bossB: Body | null = null; private bossId = ''; private bossPose: Pose | null = null; private gateM: T.Mesh;
   private texts: Text[] = []; private marks = new Map<string, string>();
-  private t = 0; private shake = 0; private flash = 0; private cx = 0; private W = 1; private H = 1; private dpr = 1; lost = false;
+  private t = 0; private shake = 0; private punch = 0; private glintV = 0; private glintC = '255,255,255';
+  /** 움직임 줄이기 (기기 설정): 흔들림 · 번쩍임 · 당겨 보기를 줄인다 */
+  private calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private cx = 0; private W = 1; private H = 1; private dpr = 1; lost = false;
   /** 0 좋음 … 3 가장 가벼움 */
   level = 0; private slow = 0; private fast = 0; auto = true;
   /** 카메라가 따라갈 가로 자리 (컷신에서 정한다). null 이면 기사 */
@@ -67,10 +75,19 @@ export class View {
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; });
     this.hud = hudC.getContext('2d')!;
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(1024, 1024); const s = this.sun.shadow.camera; s.left = -16; s.right = 16; s.bottom = -10; s.top = 10; s.near = 1; s.far = 50; this.sun.shadow.bias = -0.0012; this.sun.shadow.normalBias = 0.03; this.sun.shadow.radius = 3;
-    this.scene.add(this.sun, this.sun.target, this.sky, this.fx.group, this.tellG);
+    this.scene.add(this.sun, this.sun.target, this.sky, this.fx.group, this.juice.group, this.tellG);
+    this.show = new Show(this.fx, this.juice, {
+      shake: (v) => { this.shake = Math.max(this.shake, this.calm ? Math.min(0.1, v * 0.3) : v); },
+      punch: (v) => { if (!this.calm) this.punch = Math.max(this.punch, v); },
+      glint: (rgb, v) => { v *= this.calm ? 0.4 : 1; if (v >= this.glintV) { this.glintV = v; this.glintC = rgb; } },
+      say: (x, y, z, s, c, big, hot) => this.say(x, y, z, s, c, big, hot),
+    });
     const disc = new T.PlaneGeometry(2.4, 2.4); disc.rotateX(-Math.PI / 2);
     this.blobs = new T.InstancedMesh(disc, new T.MeshBasicMaterial({ color: '#000', map: softTex, transparent: true, opacity: 0.75, depthWrite: false }), 80); this.blobs.frustumCulled = false; this.blobs.count = 0; this.scene.add(this.blobs);
     this.shots = new T.InstancedMesh(new T.IcosahedronGeometry(1, 2), new T.MeshBasicMaterial(), 80); this.shots.frustumCulled = false; this.shots.setColorAt(0, ONE); this.shots.count = 0; this.scene.add(this.shots);
+    // 탄환의 꼬리(날아온 쪽으로 길게)와 빛무리: 탄환마다 하나씩, 한 번에 그린다
+    this.tails = new T.InstancedMesh(this.juice.geo.streak, glow({ vertexColors: true }), 80); this.tails.frustumCulled = false; this.tails.setColorAt(0, ONE); this.tails.count = 0; this.scene.add(this.tails);
+    this.halos = new T.InstancedMesh(new T.PlaneGeometry(1, 1), glow({ map: softTex, opacity: 0.8 }), 80); this.halos.frustumCulled = false; this.halos.setColorAt(0, ONE); this.halos.count = 0; this.scene.add(this.halos);
     this.shields = new T.InstancedMesh(new T.CircleGeometry(0.75, 6), glow({ color: '#ffd77a', opacity: 0.6 }), 24); this.shields.frustumCulled = false; this.shields.count = 0; this.scene.add(this.shields);
     this.gateM = new T.Mesh(new T.PlaneGeometry(0.5, DEPTH * 2 + 1), glow({ color: '#ffd77a', opacity: 0.35 })); this.gateM.rotation.set(0, Math.PI / 2, 0); this.gateM.visible = false; this.scene.add(this.gateM);
     this.cam.rotation.x = -Math.PI / 4; this.resize();
@@ -80,6 +97,7 @@ export class View {
     const k = [1, 0.85, 0.7, 0.55][this.level] * Math.min(2, this.dpr), z = Math.min(1, 1300 / (this.H * k)), h = Math.ceil(this.H * k * z), w = Math.ceil(this.W * k * z);
     this.gl.setPixelRatio(1); this.gl.setSize(w, h, false); const a = w / h; this.cam.top = VIEW_H / 2; this.cam.bottom = -VIEW_H / 2; this.cam.right = (VIEW_H * a) / 2; this.cam.left = -this.cam.right; this.cam.updateProjectionMatrix();
     this.hudC.width = Math.round(this.W * this.dpr); this.hudC.height = Math.round(this.H * this.dpr); this.sun.castShadow = this.level < 2; this.gl.shadowMap.enabled = this.level < 2;
+    this.fx.rate = [1, 0.8, 0.6, 0.45][this.level]; this.juice.lite = this.level >= 2; // 느린 기기: 알갱이 · 곁들이는 모양을 줄인다
   }
   /** 느리면 한 단계씩 가볍게 (자동일 때만) */
   private tune(dt: number): void {
@@ -107,7 +125,7 @@ export class View {
     if (this.stage) { this.scene.remove(this.stage.group); this.stage.dispose(); this.stage = null; }
     for (const h of this.herds.values()) if (h) { this.scene.remove(h.mesh); h.dispose(); } this.herds.clear();
     for (const b of this.bodies.values()) { this.scene.remove(b.root); b.dispose(); } this.bodies.clear();
-    this.dropBoss(); this.texts = []; this.setThings([]);
+    this.dropBoss(); this.texts = []; this.setThings([]); this.juice.clear(); this.show.reset(); this.punch = 0; this.glintV = 0;
   }
   private dropBoss(): void { if (this.bossM) this.scene.remove(this.bossM.root); if (this.bossB) { this.scene.remove(this.bossB.root); this.bossB.dispose(); } this.bossM = null; this.bossB = null; this.bossId = ''; this.bossPose = null; }
   /** 미리 받아 둔다 */
@@ -128,40 +146,17 @@ export class View {
   project(x: number, y: number, z: number): [number, number] { P.set(x, y, z).project(this.cam); return [(P.x * 0.5 + 0.5) * this.W, (-P.y * 0.5 + 0.5) * this.H]; }
 
   // ── 일어난 일 → 효과 ──
-  events(ev: Ev[], w: World): void {
-    const fx = this.fx;
-    for (const e of ev) {
-      if (e.t === 'swing') { if (!e.far) fx.slash(e.elem, e.x, e.z, e.dir, e.r, e.n, e.n === 3); }
-      else if (e.t === 'hit') { const tn = TONE[e.elem]; fx.spark(e.x, 0.7 + e.y, e.z, e.big ? 9 : 5, tn[1], { v: 3.4, up: 3 }); if (e.kill) fx.gush(e.elem, e.x, e.z, e.boss ? 2 : 1); this.say(e.x, 1.3 + e.y, e.z, String(e.dmg), e.weak > 0 ? '#ffe36a' : e.weak < 0 ? '#9aa6b8' : '#ffffff', e.big || e.weak > 0); if (e.big) this.shake = Math.max(this.shake, 0.16); }
-      else if (e.t === 'block') { fx.spark(e.x, 0.9, e.z, 6, '#ffe9a0', { v: 4, up: 2 }); this.say(e.x, 1.6, e.z, '막힘', '#ffd77a', false); }
-      else if (e.t === 'break') { fx.ringAt(e.x, e.z, 2.2, '#ffd77a'); fx.spark(e.x, 0.9, e.z, 14, '#fff2c4', { v: 6, up: 5 }); this.say(e.x, 1.9, e.z, '방패 깨짐!', '#ffd77a', true); this.shake = Math.max(this.shake, 0.22); }
-      else if (e.t === 'hurt') { this.flash = 0.22; this.shake = Math.max(this.shake, 0.2); this.say(w.hero.x, 1.6 + w.hero.y, w.hero.z, '-' + e.dmg, '#ff6a6a', false); }
-      else if (e.t === 'jump') fx.ringAt(e.x, e.z, 0.9, '#ffffff', 0.2);
-      else if (e.t === 'land') fx.spark(e.x, 0.1, e.z, 4, '#e8dcc0', { v: 2, up: 1.4, s: 0.2 });
-      else if (e.t === 'dive') { fx.boom(e.elem, e.x, e.z, e.r); this.shake = Math.max(this.shake, e.hit ? 0.28 : 0.12); }
-      else if (e.t === 'slide') fx.spark(e.x, 0.15, e.z, 8, '#e8dcc0', { v: 3, up: 1, s: 0.22 });
-      else if (e.t === 'airslash') fx.ringAt(e.x, e.z, 1.2, '#ffffff', 0.18);
-      else if (e.t === 'swap') { const c = TONE[KNIGHT[e.to].elem]; fx.column(w.hero.x, w.hero.z, 0.9, 5, c[1], 0.35); fx.ringAt(w.hero.x, w.hero.z, 1.8, c[2]); }
-      else if (e.t === 'cross') { fx.ringAt(w.hero.x, w.hero.z, 5, '#ffffff', 0.5); this.say(w.hero.x, 2.4, w.hero.z, '엇갈림!', '#bfeaff', true); }
-      else if (e.t === 'skill') { const c = TONE[e.elem]; fx.ringAt(e.x, e.z, 1.6, c[1], 0.3); }
-      else if (e.t === 'boom') { if (e.len > 0) { for (let i = 1; i <= 4; i++) fx.discAt(e.x + Math.sin(e.dir) * e.len * (i / 4), e.z + Math.cos(e.dir) * e.len * (i / 4), e.r, TONE[e.elem][i % 2], 0.3, 0.5); } else fx.boom(e.elem, e.x, e.z, e.r); this.shake = Math.max(this.shake, 0.14); }
-      else if (e.t === 'strike') { const c = TONE[e.elem]; if (e.k === 'ring') fx.ringAt(e.x, e.z, 2, c[1]); else { fx.discAt(e.x, e.z, e.r, c[0], 0.3, 0.55); fx.spark(e.x, 0.3, e.z, 8, c[1], { v: e.r, up: 4 }); } this.shake = Math.max(this.shake, 0.12); }
-      else if (e.t === 'die') { if (e.mob.role !== 'boss') fx.spark(e.mob.x, 0.6 + e.mob.y, e.mob.z, 8, TONE[e.mob.elem][2], { v: 3, up: 4 }); }
-      else if (e.t === 'spawn') fx.column(e.mob.x, e.mob.z, 0.7, 3, TONE[e.mob.elem][0], 0.4);
-      else if (e.t === 'phase') { if (w.boss) fx.boom(w.boss.elem, w.boss.x, w.boss.z, 5); this.shake = 0.4; }
-      else if (e.t === 'elem') { if (w.boss) { fx.ringAt(w.boss.x, w.boss.z, 4, TONE[e.elem][1], 0.5); fx.column(w.boss.x, w.boss.z, 1.6, 6, TONE[e.elem][1], 0.5); } }
-      else if (e.t === 'bossdown') { if (w.boss) for (let i = 0; i < 4; i++) fx.gush(w.boss.elem, w.boss.x + (Math.random() - 0.5) * 2, w.boss.z + (Math.random() - 0.5) * 2, 2); this.shake = 0.5; }
-      else if (e.t === 'heal') { fx.column(w.hero.x, w.hero.z, 0.7, 3, '#8affb0', 0.5); this.say(w.hero.x, 1.9, w.hero.z, '+' + e.n, '#8affb0', false); }
-    }
-  }
-  say(x: number, y: number, z: number, s: string, c: string, big: boolean): void { if (this.texts.length < 40) this.texts.push({ x: x + (Math.random() - 0.5) * 0.5, y, z, s, c, t: 0, big }); }
+  events(ev: Ev[], w: World): void { this.show.on(ev, w); }
+  say(x: number, y: number, z: number, s: string, c: string, big: boolean, hot = false): void { if (this.texts.length < 40) this.texts.push({ x: x + (Math.random() - 0.5) * 0.5, y, z, s, c, t: 0, big, hot, vx: (Math.random() - 0.5) * 0.9 }); }
 
   // ── 그리기 ──
   draw(w: World, dt: number, o: { tier: (id: KnightId) => number; near?: string | null; hideHero?: boolean }): void {
     if (this.lost || !this.zone) return; this.t += dt; this.tune(dt); const h = w.hero, half = this.cam.right;
     const want = Math.min(Math.max(this.focus ?? h.x + Math.sin(h.dir) * 1.2, half - 1.5), Math.max(half - 1.5, w.w - half + 1.5)); this.cx = this.cx < 0 ? want : this.cx + (want - this.cx) * Math.min(1, dt * 5);
     this.shake = Math.max(0, this.shake - dt * 1.4); const sh = this.shake * this.shake * 6, sx = (Math.random() - 0.5) * sh, sy = (Math.random() - 0.5) * sh;
-    this.cam.position.set(this.cx + sx, 10 + sy, 10 - 1.4); this.sun.position.set(this.cx - 7, 16, 9); this.sun.target.position.set(this.cx, 0, 0); this.sun.target.updateMatrixWorld();
+    this.cam.position.set(this.cx + sx, 10 + sy, 10 - 1.4);
+    // 큰 타격: 화면을 아주 잠깐 당겨 본다 (싸움의 시간은 그대로다)
+    this.punch = Math.max(0, this.punch - dt * 5); const zoom = 1 + this.punch * this.punch * 0.045; if (this.cam.zoom !== zoom) { this.cam.zoom = zoom; this.cam.updateProjectionMatrix(); } this.sun.position.set(this.cx - 7, 16, 9); this.sun.target.position.set(this.cx, 0, 0); this.sun.target.updateMatrixWorld();
     this.stage?.update(this.t);
     // 기사
     const me = w.me, tier = o.tier(me.id), body = this.body(me.id, tier); for (const [k, b] of this.bodies) b.root.visible = k === me.id + tier && !o.hideHero;
@@ -192,30 +187,44 @@ export class View {
     this.blobs.count = nb; this.blobs.instanceMatrix.needsUpdate = true; this.shields.count = ns; this.shields.instanceMatrix.needsUpdate = true;
     if (!w.boss && this.bossId) this.dropBoss();
     // 날아가는 것
-    let n = 0; for (const s of w.shots) { if (n >= 80) break; this.shots.setMatrixAt(n, M.compose(P.set(s.x, s.y, s.z), Q.identity(), S.setScalar(s.r * (s.mine ? 0.9 : 1.1)))); this.shots.setColorAt(n, C.set(TONE[s.elem][s.mine ? 2 : 1])); n++; }
-    this.shots.count = n; this.shots.instanceMatrix.needsUpdate = true; if (this.shots.instanceColor) this.shots.instanceColor.needsUpdate = true;
+    let n = 0;
+    for (const s of w.shots) {
+      if (n >= 80) break; const v = Math.hypot(s.vx, s.vz) || 1, arrow = s.elem === 'lightning', k = s.r * (s.mine ? 0.9 : 1.1), beat = s.mine ? 1 : 1 + Math.sin(this.t * 18 + s.x) * 0.14, tn = TONE[s.elem];
+      // 번개는 화살처럼 길쭉하게, 나머지는 구슬. 적의 탄환은 두근거려서 눈에 띈다
+      Q.setFromEuler(E.set(0, Math.atan2(s.vx, s.vz), 0)); this.shots.setMatrixAt(n, M.compose(P.set(s.x, s.y, s.z), Q, arrow ? S.set(k * 0.5, k * 0.5, k * 2.4) : S.setScalar(k * beat))); this.shots.setColorAt(n, C.set(tn[s.mine ? 2 : 1]));
+      const len = Math.min(3.4, v * (s.mine ? 0.12 : 0.15)) * (arrow ? 1.3 : 1) * (s.n === 3 ? 1.3 : 1);
+      this.tails.setMatrixAt(n, M.compose(P.set(s.x - (s.vx / v) * len, s.y, s.z - (s.vz / v) * len), Q, S.set(s.r * (arrow ? 1.8 : 2.8), 1, len))); this.tails.setColorAt(n, C.set(tn[s.mine ? 1 : 0]));
+      this.halos.setMatrixAt(n, M.compose(P.set(s.x, s.y, s.z), QCAM, S.setScalar(s.r * (s.mine ? 4.4 : 5.2) * beat))); this.halos.setColorAt(n, C.set(tn[s.mine ? 1 : 0]));
+      if (s.mine && s.n === 3 && dt > 0 && Math.random() < dt * 45) this.fx.spark(s.x, s.y, s.z, 1, tn[1], { v: 0.8, up: 0.6, g: 0, s: 0.2, life: 0.3 });
+      n++;
+    }
+    for (const q of [this.shots, this.tails, this.halos]) { q.count = n; q.instanceMatrix.needsUpdate = true; if (q.instanceColor) q.instanceColor.needsUpdate = true; }
     this.drawTells(w);
     // 가둔 벽
     this.gateM.visible = !!w.lock && !w.boss; if (w.lock) { this.gateM.position.set(w.lock[1] + 0.4, 1.2, 0); this.gateM.rotation.set(0, Math.PI / 2, 0); (this.gateM.material as T.MeshBasicMaterial).opacity = 0.25 + Math.sin(this.t * 4) * 0.08; }
-    this.fx.update(dt); this.gl.render(this.scene, this.cam); this.drawHud(dt, w, o.near ?? null);
+    this.show.frame(w, dt); this.fx.update(dt); this.juice.update(dt); this.gl.render(this.scene, this.cam); this.drawHud(dt, w, o.near ?? null);
   }
   private pick<K extends keyof View['tells']>(k: K, i: number): T.Mesh {
     const l = this.tells[k]; if (l[i]) return l[i];
-    const g = k === 'circle' ? new T.CircleGeometry(1, 40) : k === 'cone' ? new T.CircleGeometry(1, 24, Math.PI / 2 - 1.1, 2.2) : k === 'line' ? new T.PlaneGeometry(1, 1).translate(0, 0.5, 0) : new T.RingGeometry(0.9, 1, 48);
+    const g = k === 'circle' ? new T.CircleGeometry(1, 40) : k === 'cone' ? new T.CircleGeometry(1, 24, Math.PI / 2 - 1.1, 2.2) : k === 'line' ? new T.PlaneGeometry(1, 1).translate(0, 0.5, 0) : k === 'edge' ? new T.RingGeometry(0.95, 1, 48) : new T.RingGeometry(0.9, 1, 48);
     const m = new T.Mesh(g, new T.MeshBasicMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide })); m.rotation.order = 'YXZ'; m.renderOrder = 2; this.tellG.add(m); l[i] = m; return m;
   }
-  /** 먼저 보이는 범위: 테두리가 차오르다가 번쩍인다 */
+  /** 먼저 보이는 범위: 속이 차오르다가 번쩍인다. 원은 끝까지 닿는 자리를 테두리로 먼저 보여 준다 */
   private drawTells(w: World): void {
-    const n = { circle: 0, cone: 0, line: 0, ring: 0 };
+    const n = { circle: 0, cone: 0, line: 0, ring: 0, edge: 0 }, told = this.show.told; told.length = 0;
     for (const t of w.tells) {
+      if (!t.done && told.length < 24) told.push({ k: t.k, x: t.x, z: t.z, r: t.r, dir: t.dir, len: t.len });
       const k = t.k === 'ring' && !t.done ? 'circle' : t.k, m = this.pick(k, n[k]++), mat = m.material as T.MeshBasicMaterial, p = t.done ? 1 : 1 - Math.max(0, t.t) / Math.max(0.01, t.max); m.visible = true;
       mat.color.set(t.big ? '#ff4a3a' : '#ff8a4a').lerp(C2.set(TONE[t.elem][1]), 0.25); mat.opacity = t.done ? 0.75 : 0.16 + p * 0.3 + (p > 0.8 ? Math.sin(this.t * 40) * 0.12 : 0);
-      if (k === 'circle') { const r = t.k === 'ring' ? 2 : t.r; m.position.set(t.x, 0.05, t.z); m.rotation.set(-Math.PI / 2, 0, 0); m.scale.setScalar(r * (0.35 + p * 0.65)); }
+      if (k === 'circle') {
+        const r = t.k === 'ring' ? 2 : t.r; m.position.set(t.x, 0.05, t.z); m.rotation.set(-Math.PI / 2, 0, 0); m.scale.setScalar(r * (0.35 + p * 0.65));
+        const e = this.pick('edge', n.edge++), em = e.material as T.MeshBasicMaterial; e.visible = true; e.position.set(t.x, 0.06, t.z); e.rotation.set(-Math.PI / 2, 0, 0); e.scale.setScalar(r); em.color.copy(mat.color).lerp(C2.set('#ffffff'), 0.35); em.opacity = 0.55 + p * 0.4;
+      }
       else if (k === 'cone') { m.position.set(t.x, 0.05, t.z); m.rotation.set(Math.PI / 2, t.dir, 0); m.scale.setScalar(t.r); } // +Y 로 그린 부채를 눕히면 앞(+Z)을 본다
       else if (k === 'line') { m.position.set(t.x, 0.05, t.z); m.rotation.set(Math.PI / 2, t.dir, 0); m.scale.set(t.r * 2, t.len, 1); }
       else { m.position.set(t.x, 0.08, t.z); m.rotation.set(-Math.PI / 2, 0, 0); m.scale.setScalar(Math.max(0.1, t.rr)); mat.opacity = 0.85; mat.color.set(TONE[t.elem][1]); }
     }
-    for (const k of ['circle', 'cone', 'line', 'ring'] as const) for (let i = n[k]; i < this.tells[k].length; i++) this.tells[k][i].visible = false;
+    for (const k of ['circle', 'cone', 'line', 'ring', 'edge'] as const) for (let i = n[k]; i < this.tells[k].length; i++) this.tells[k][i].visible = false;
   }
   private drawBoss(m: Mob, dt: number): void {
     const b = m.boss!; if (this.bossId !== m.bossId) {
@@ -239,7 +248,7 @@ export class View {
   /** 화면 위 글자: 피해 숫자 · 머리 위 표시 */
   private drawHud(dt: number, w: World, near: string | null): void {
     const g = this.hud, k = this.dpr; g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, this.W, this.H); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-    if (this.flash > 0) { this.flash -= dt; g.fillStyle = `rgba(255,60,60,${Math.max(0, this.flash) * 1.2})`; g.fillRect(0, 0, this.W, this.H); }
+    if (this.glintV > 0) { g.fillStyle = `rgba(${this.glintC},${Math.min(0.5, this.glintV * 1.2)})`; g.fillRect(0, 0, this.W, this.H); this.glintV = Math.max(0, this.glintV - (dt || 1 / 60) * 1.1); }
     const u = Math.max(0.8, Math.min(1.5, this.H / 400));
     for (const q of this.standees) {
       const mk = this.marks.get(q.s.id); if (!mk) continue; const [x, y] = this.project(q.s.x, q.body ? 2.5 : 1.7, q.s.z), on = near === q.s.id, r = (on ? 15 : 11) * u, bob = Math.sin(this.t * 3 + q.s.x) * 3;
@@ -249,8 +258,14 @@ export class View {
     // 적 체력 (맞은 적만)
     for (const m of w.mobs) { if (m.dead || m.role === 'boss' || m.hp >= m.max) continue; const [x, y] = this.project(m.x, m.y + 1.7, m.z), bw = 34 * u; g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x - bw / 2, y, bw, 4 * u); g.fillStyle = '#ff6a5a'; g.fillRect(x - bw / 2, y, bw * Math.max(0, m.hp / m.max), 4 * u); }
     this.texts = this.texts.filter((q) => (q.t += dt) < 0.75);
-    for (const q of this.texts) { const [x, y] = this.project(q.x, q.y + q.t * 1.6, q.z), a = Math.min(1, (0.75 - q.t) / 0.25), pop = q.t < 0.1 ? 1 + (0.1 - q.t) * 5 : 1; g.globalAlpha = a; g.font = `900 ${Math.round((q.big ? 24 : 17) * u * pop)}px system-ui, sans-serif`; g.lineWidth = 4; g.strokeStyle = 'rgba(10,10,24,.85)'; g.strokeText(q.s, x, y); g.fillStyle = q.c; g.fillText(q.s, x, y); }
+    for (const q of this.texts) {
+      // 큰 타격의 숫자는 크게 튀어나왔다가 자리 잡는다. 약점을 찌른 큰 타격은 빛살이 붙는다
+      const [x, y] = this.project(q.x + q.vx * q.t, q.y + q.t * (q.big ? 1.9 : 1.6), q.z), a = Math.min(1, (0.75 - q.t) / 0.25), pop = q.t < 0.12 ? 1 + (0.12 - q.t) * (q.hot ? 9 : q.big ? 7 : 4) : 1, px = Math.round((q.hot ? 30 : q.big ? 25 : 17) * u * pop);
+      g.globalAlpha = a;
+      if (q.hot && q.t < 0.22) { const k = q.t / 0.22, r0 = px * (0.7 + k * 0.5), r1 = px * (1.1 + k * 0.9); g.strokeStyle = q.c; g.lineWidth = 2.5 * u * (1 - k); g.beginPath(); for (let i = 0; i < 8; i++) { const an = i * 0.785 + 0.39; g.moveTo(x + Math.cos(an) * r0 * 1.3, y + Math.sin(an) * r0 * 0.8); g.lineTo(x + Math.cos(an) * r1 * 1.3, y + Math.sin(an) * r1 * 0.8); } g.stroke(); }
+      g.font = `900 ${px}px system-ui, sans-serif`; g.lineWidth = q.big ? 5 : 4; g.strokeStyle = 'rgba(10,10,24,.85)'; g.strokeText(q.s, x, y); g.fillStyle = q.c; g.fillText(q.s, x, y);
+    }
     g.globalAlpha = 1;
   }
-  dispose(): void { this.leave(); this.gl.dispose(); }
+  dispose(): void { this.leave(); this.juice.dispose(); this.gl.dispose(); }
 }
