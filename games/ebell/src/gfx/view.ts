@@ -8,7 +8,7 @@ import * as T from 'three';
 import type { World as DungeonWorld } from '../../../edungeon/src/sim/world';
 import { loadBoss } from '../../../edungeon/src/gfx/boss3d';
 import { hasKnight, loadKnight, loadOwn } from './boss';
-import { hasFoe, hasStill, loadFoe, still } from './own';
+import { hasFoe, hasStill, loadFoe, still, tickFolk } from './own';
 import { Extra, lenOf, ready, type Act, type Move } from './moves';
 import { Fx, TONE } from '../../../edungeon/src/gfx/fx';
 import { Hero3D, loadHero } from '../../../edungeon/src/gfx/hero3d';
@@ -82,8 +82,8 @@ export class View {
   /** 한 번 하고 끝나는 동작: 조사(pick) · 놀람(shock) */
   play(m: 'pick' | 'shock'): void { this.one = m === 'pick' ? { m, t: 0.9, to: 3.1, k: 2.2, hip: true } : { m, t: 0.1, to: 0.9, k: 1, hip: true }; }
   /** 주인공의 덧동작 [동작과 시각, 엉덩이 높이도 따르는가]. 멈춘 화면(대화)에서도 움직이게 실제 시간으로 잰다 */
-  private heroAct(w: World): [Act, boolean] {
-    const h = w.hero, id = w.me.id, now = performance.now() / 1000, dt = Math.min(0.1, now - this.clock); this.clock = now;
+  private heroAct(w: World, dt: number, now: number): [Act, boolean] {
+    const h = w.hero, id = w.me.id;
     if (id !== this.meWas) { if (this.meWas && h.ground) this.one = { m: 'land', t: 1.2, to: 2.3, k: 2.6, hip: false }; this.meWas = id; } // 교대해 들어온 기사
     if (this.airWas === 'dive' && h.ground) this.one = { m: 'slam', t: 1.62, to: 2.6, k: 2.4, hip: true }; // 내려찍고 일어난다
     this.airWas = h.ground ? '' : h.air;
@@ -192,7 +192,8 @@ export class View {
     this.stage?.update(this.t, this.cx);
     // 기사
     const me = w.me, tier = o.tier(me.id), body = this.body(me.id, tier); for (const [k, b] of this.bodies) b.root.visible = k === me.id + tier && !o.hideHero;
-    const [act, hip] = this.heroAct(w), on = !!act && ready(), slide = h.slideT > 0, air = !h.ground;
+    const now = performance.now() / 1000, real = Math.min(0.1, now - this.clock); this.clock = now; tickFolk(real); // 멈춘 화면(대화)에서도 사람들은 움직인다
+    const [act, hip] = this.heroAct(w, real, now), on = !!act && ready(), slide = h.slideT > 0, air = !h.ground;
     const lean = on ? (h.air === 'dive' ? 0.3 : !air && !slide && h.whiff > 0 ? 0.35 : 0) : slide ? -0.95 : h.air === 'dive' ? 0.7 : air ? (h.vy > 0 ? -0.18 : 0.22) : h.whiff > 0 ? 0.35 : 0;
     body.set({ x: h.x, y: h.y + (slide && !on ? -0.25 : 0), z: h.z, dir: slide ? h.slideDir : h.dir, moving: h.moving && h.ground && !slide, walk: h.walk, vx: h.vx, vz: h.vz, atkT: h.atkT, atkLen: h.atkLen, combo: h.combo, hurtT: h.hurtT, dead: h.dead || me.down, cast: h.cast, shape: h.dash?.shape ?? h.castShape, lean, dashing: !!h.dash, act, hip }, dt);
     if (h.iframe > 0 && !o.hideHero) body.root.visible = Math.floor(this.t * 30) % 2 === 0 || h.slideT > 0 || w.cutT > 0;

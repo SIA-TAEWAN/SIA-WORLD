@@ -34,6 +34,13 @@ const LOOKS: Record<Theme, Look> = {
 const BACK = Object.fromEntries(Object.entries(import.meta.glob<string>('../art/back/*.webp', { eager: true, query: '?url', import: 'default' })).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -5), v]));
 const BACK_AT: Record<string, { v?: number; w?: number }> = {};
 const backs = new Map<string, T.Texture>();
+/** 바닥과 뒷벽의 그림 (src/art/tex/<배경>-floor · -wall). 없으면 코드로 그린 돌판을 쓴다. 거울처럼 뒤집어 이어 붙여 이음매가 없다 */
+const TEX = Object.fromEntries(Object.entries(import.meta.glob<string>('../art/tex/*.webp', { eager: true, query: '?url', import: 'default' })).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -5), v])), texs = new Map<string, T.Texture>();
+/** 그림이 어두운 곳의 바닥을 밝히는 배수 */
+const GAIN: Record<string, number> = { crater: 1.5, volcano: 1.15, bell: 1.35, tower: 1.2 };
+/** 따뜻한 햇빛에 누렇게 뜨는 곳은 그림에 찬 빛을 곱한다 */
+const HUE: Record<string, string> = { bell: '#b4a2f2', tower: '#c6c8ee' };
+function picTex(k: string): T.Texture | null { const src = TEX[k]; if (!src) return null; let t = texs.get(k); if (!t) { t = new T.TextureLoader().load(src); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.MirroredRepeatWrapping; t.anisotropy = 4; texs.set(k, t); } return t; }
 /**
  * 뒷줄의 건물 · 큰 소품 (src/art/build, own.ts BUILD): 배경-시대 또는 배경마다 [이름, 뒷벽 앞면에서 뒤로 물린 거리] 를 gap 간격으로 돌아가며 세운다.
  * 화면이 위에서 비스듬히 내려다보므로 뒷벽 바로 뒤의 낮은 건물만 지붕까지 보인다. 뒤로 물린 거리가 음수면 벽 앞에 선다 (벽이 높은 곳)
@@ -72,14 +79,15 @@ export class Stage {
     const L = LOOKS[z.theme], E = ERA[z.era], seed = hash(z.theme === 'lumen' || z.theme === 'ruin' ? 'lumen' : z.theme + z.id), r = rng(seed), W = z.w, tint = new T.Color(E.sky).lerp(new T.Color('#ffffff'), 0.35);
     const keep = <M extends T.Material>(m: M): M => { this.mats.push(m); return m; }, geo = <G extends T.BufferGeometry>(g: G): G => { this.geos.push(g); return g; };
     // 바닥
-    const gt = groundTex(L, seed); this.tex.push(gt); gt.repeat.set((W + 24) / 12, (DEPTH * 2 + 3) / 12);
-    const floor = new T.Mesh(geo(new T.PlaneGeometry(W + 24, DEPTH * 2 + 3)), keep(toon({ map: gt, color: tint.clone().multiplyScalar(E.k) }))); floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, 0); floor.receiveShadow = true; this.group.add(floor);
+    const pic = (k: number): T.Color => tint.clone().multiply(new T.Color(HUE[z.theme] ?? '#ffffff')).multiplyScalar(E.k * k * (GAIN[z.theme] ?? 1));
+    const gp = picTex(z.theme + '-floor'), gt = gp ?? groundTex(L, seed); if (!gp) this.tex.push(gt); gt.repeat.set((W + 24) / 12, (DEPTH * 2 + 3) / 12);
+    const floor = new T.Mesh(geo(new T.PlaneGeometry(W + 24, DEPTH * 2 + 3)), keep(toon({ map: gt, color: gp ? pic(1) : tint.clone().multiplyScalar(E.k) }))); floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, 0); floor.receiveShadow = true; this.group.add(floor);
     // 앞쪽 가장자리 아래: 물 · 용암 · 어둠
     const edge = new T.Mesh(geo(new T.PlaneGeometry(W + 24, 9)), keep(new T.MeshBasicMaterial({ color: L.water ?? L.lava ?? E.bg }))); edge.rotation.x = -Math.PI / 2; edge.position.set(W / 2, -0.35, DEPTH + 6); this.group.add(edge);
     if (L.water || L.lava) { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!; g.fillStyle = L.water ?? L.lava!; g.fillRect(0, 0, 128, 128); g.strokeStyle = L.water ? '#bfeaff' : '#ffe08a'; g.globalAlpha = 0.5; g.lineWidth = 3; for (let i = 0; i < 9; i++) { const y = r() * 128, x = r() * 128; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 20, y + (r() - 0.5) * 12, x + 40, y); g.stroke(); } const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.repeat.set((W + 24) / 6, 1.5); (edge.material as T.MeshBasicMaterial).map = t; (edge.material as T.MeshBasicMaterial).color.set('#ffffff'); this.flow = t; this.tex.push(t); }
     // 뒷벽
-    const wt = wallTex(L.wall, L.wallSeam, seed); this.tex.push(wt); wt.wrapS = wt.wrapT = T.RepeatWrapping; wt.repeat.set((W + 24) / 4, L.wallH / 2);
-    const wall = new T.Mesh(geo(new T.BoxGeometry(W + 24, L.wallH, 0.8)), keep(toon({ map: wt, color: tint.clone().multiplyScalar(E.k * 0.92) }))); wall.position.set(W / 2, L.wallH / 2, -DEPTH - 1.1); wall.castShadow = wall.receiveShadow = true; this.group.add(wall);
+    const wp = picTex(z.theme + '-wall'), wt = wp ?? wallTex(L.wall, L.wallSeam, seed); if (wp) wp.repeat.set((W + 24) / 5, L.wallH / 5); else { this.tex.push(wt); wt.wrapS = wt.wrapT = T.RepeatWrapping; wt.repeat.set((W + 24) / 4, L.wallH / 2); }
+    const wall = new T.Mesh(geo(new T.BoxGeometry(W + 24, L.wallH, 0.8)), keep(toon({ map: wt, color: wp ? pic(0.92) : tint.clone().multiplyScalar(E.k * 0.92) }))); wall.position.set(W / 2, L.wallH / 2, -DEPTH - 1.1); wall.castShadow = wall.receiveShadow = true; this.group.add(wall);
     // 먼 풍경: 화면을 보는 넓은 판을 모든 것의 뒤에 둔다 (카메라를 따라가고, 그림은 천천히 흐른다)
     const bk = BACK[`${z.theme}-${z.era}`] ? `${z.theme}-${z.era}` : z.theme, src = BACK[bk];
     if (src) {
@@ -94,7 +102,7 @@ export class Stage {
     if (L.rail) { const rail = new T.Mesh(geo(new T.BoxGeometry(W + 24, 0.18, 0.18)), stone); rail.position.set(W / 2, 1.25, -DEPTH - 0.6); this.group.add(rail); const front = new T.Mesh(geo(new T.BoxGeometry(W + 24, 0.5, 0.3)), stone); front.position.set(W / 2, 0.05, DEPTH + 1.2); this.group.add(front); }
     // 건물 · 큰 소품의 모델이 있으면 그것을 세운다 (없는 것은 건너뛴다). 같은 배경은 구역이 달라도 같은 차례로 선다
     const rw = ROWS[`${z.theme}-${z.era}`] ?? ROWS[z.theme], row = rw?.row.filter(([n]) => hasStill('build', n)) ?? [];
-    if (row.length) { const br = rng(hash('row-' + z.theme + z.era)), tc = { c: '#' + tint.getHexString(), k: E.k }; let i = Math.floor(br() * row.length); for (let x = 3.5 + br() * 2; x < W - 2; x += rw.gap * (0.85 + br() * 0.3), i++) { const [n, back] = row[i % row.length], o = still('build', n, () => new T.Group(), tc); o.position.set(x, 0, -DEPTH - 0.7 - back); this.group.add(o); } }
+    if (row.length) { const br = rng(hash('row-' + z.theme + z.era)), tc = { c: '#' + tint.getHexString(), k: E.k * (L.lava ? 1.7 : 1) }; let i = Math.floor(br() * row.length); for (let x = 3.5 + br() * 2; x < W - 2; x += rw.gap * (0.85 + br() * 0.3), i++) { const [n, back] = row[i % row.length], o = still('build', n, () => new T.Group(), tc); o.position.set(x, 0, -DEPTH - 0.7 - back); this.group.add(o); } }
     // 집: 루멘은 시대마다 같은 자리에 선다. 폐허에서는 지붕이 없고 기울었다
     if (L.houses && !row.length) {
       const ruin = z.theme === 'ruin', wallM = keep(toon({ color: new T.Color(ruin ? '#7a6e6a' : z.era === 'past' ? '#e8dcc4' : '#f0dfbd').multiply(tint).multiplyScalar(E.k) })), roofM = keep(toon({ color: new T.Color(z.era === 'past' ? '#4f7fb8' : '#c8643c').multiplyScalar(E.k) })), doorM = keep(toon({ color: '#5a3c22' }));

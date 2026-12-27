@@ -1,10 +1,12 @@
 /**
  * 이 게임만의 뼈 없는 모델: 적(src/art/foe) · 마을 사람(src/art/folk) · 건물과 큰 소품(src/art/build).
  * 파일은 던전의 scripts/knight-glb.mjs 로 만든다 (적 · 사람은 mob, 건물은 still). 적은 던전의 mob3d.plant 로 다리와 흔들림을 심어 Herd 로 그린다.
+ * 마을 사람 가운데 src/art/live 에 뼈대와 동작이 든 파일(scripts/folk-glb.mjs)이 있는 사람은 그것으로 서서 움직인다.
  * 못 받으면 'none' 을 돌려주고, 부르는 쪽이 전에 쓰던 모습(던전 모델 · 코드로 만든 모양)으로 계속 한다.
  */
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { KEEP, RIM, toon } from '../../../edungeon/src/gfx/kit';
 import { plant } from '../../../edungeon/src/gfx/mob3d';
 import { stand } from '../../../edungeon/src/gfx/prop3d';
@@ -53,11 +55,33 @@ function paint(map: T.Texture, c = '#ffffff', k = 1, lit = false): T.MeshToonMat
   m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', KEEP + RIM + '\n#include <opaque_fragment>'); }; mats.set(key, m); return m;
 }
 export interface Tint { c?: string; k?: number }
+// ── 움직이는 마을 사람 ──
+const LIVE = Object.fromEntries(Object.entries(import.meta.glob<string>('../art/live/*.{glb,webp}', { eager: true, query: '?url', import: 'default' })).map(([k, v]) => [k.slice('../art/live/'.length), v]));
+/** 끝 자세가 처음과 달라, 되감으며 잇는 사람 */
+const BACK_FORTH = new Set(['elder']);
+interface Live { scene: T.Object3D; clip: T.AnimationClip; map: T.Texture; /** 키 1 로 맞추는 배수 · 발바닥 높이 */ k: number; foot: number }
+const lives: Record<string, Live | undefined> = {}, liveAsked: Record<string, Promise<void> | undefined> = {}, moving = new Set<{ mx: T.AnimationMixer; slot: T.Group }>();
+function loadLive(n: string, done: () => void): Live | null {
+  if (lives[n]) return lives[n]!; const f = [LIVE[n + '.glb'], LIVE[n + '.webp']]; if (!f[0] || !f[1]) return null;
+  liveAsked[n] ??= Promise.all([new GLTFLoader().loadAsync(f[0]), new T.TextureLoader().loadAsync(f[1])]).then(([g, map]) => {
+    map.flipY = false; map.anisotropy = 4; map.colorSpace = T.SRGBColorSpace; const clip = g.animations[0]; if (!clip) throw new Error(n);
+    const box = new T.Box3().setFromObject(g.scene); lives[n] = { scene: g.scene, clip, map, k: 1 / Math.max(0.01, box.max.y - box.min.y), foot: box.min.y };
+  }).catch(() => { delete LIVE[n + '.glb']; });
+  void liveAsked[n]!.then(done); return null;
+}
+/** 움직이는 사람들의 동작을 dt 만큼 돌린다 (화면이 한 번 부른다). 치운 사람은 여기서 빠진다 */
+export function tickFolk(dt: number): void { for (const m of moving) { if (m.slot.userData.off) { m.mx.stopAllAction(); moving.delete(m); } else m.mx.update(dt); } }
 /** 자리 하나: 받는 동안은 temp 가 서 있고, 다 받으면 모델로 바뀐다. 모델이 없으면 temp 그대로 */
 export function still(kind: 'folk' | 'build', n: string, temp: () => T.Object3D, t: Tint = {}): T.Group {
   const slot = new T.Group(), L = (kind === 'folk' ? FOLK : BUILD)[n], key = kind + '/' + n;
   const put = (m: Model): void => { slot.clear(); const o = new T.Mesh(m.geo, paint(m.map, t.c, t.k, kind === 'build')); o.castShadow = kind === 'folk'; slot.add(o); };
-  const m = L ? load(key, (g) => stand(g, L), () => { const q = got[key]; if (q && !slot.userData.off) put(q); }) : 'none';
+  const live = (v: Live): void => {
+    slot.clear(); const o = cloneSkinned(v.scene), mat = paint(v.map, t.c, t.k), k = v.k * L.h; o.scale.setScalar(k); o.position.y = -v.foot * k; o.rotation.y = L.yaw ?? 0;
+    o.traverse((q) => { if (q instanceof T.Mesh) { q.material = mat; q.castShadow = true; q.frustumCulled = false; } }); slot.add(o);
+    const mx = new T.AnimationMixer(o), a = mx.clipAction(v.clip); if (BACK_FORTH.has(n)) a.setLoop(T.LoopPingPong, Infinity); a.play(); a.time = Math.random() * v.clip.duration; mx.update(0); moving.add({ mx, slot });
+  };
+  if (kind === 'folk' && L && LIVE[n + '.glb']) { const v = loadLive(n, () => { const q = lives[n]; if (q && !slot.userData.off) live(q); }); if (v) { live(v); return slot; } }
+  const m = L ? load(key, (g) => stand(g, L), () => { const q = got[key]; if (q && !slot.userData.off && !(kind === 'folk' && lives[n])) put(q); }) : 'none';
   if (m && m !== 'none') put(m); else slot.add(temp()); return slot;
 }
-export const hasStill = (kind: 'folk' | 'build', n: string): boolean => !!(kind === 'folk' ? FOLK : BUILD)[n] && !!FILES[`${kind}/${n}.glb`] && !bad.has(kind + '/' + n);
+export const hasStill = (kind: 'folk' | 'build', n: string): boolean => !!(kind === 'folk' ? FOLK : BUILD)[n] && ((kind === 'folk' && !!LIVE[n + '.glb']) || (!!FILES[`${kind}/${n}.glb`] && !bad.has(kind + '/' + n)));

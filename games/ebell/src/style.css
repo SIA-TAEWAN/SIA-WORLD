@@ -86,6 +86,8 @@ body.keys #pad .act::after { content: attr(data-key); position: absolute; right:
 .note { white-space: pre-line; padding: .7em .9em; border-radius: .6em; background: #f1e6c8; color: #2a2110; font-family: var(--ft); line-height: 1.55; }
 .era-now { border-left: .35em solid #ffd77a; } .era-past { border-left: .35em solid #7fc4ff; } .era-future { border-left: .35em solid #c98a7a; }
 #ending.pic { background: #05060f center 30% / cover no-repeat; } #ending.pic .roll { align-self: end; padding: 1em 1.6em; border-radius: 1em; background: rgba(6, 8, 20, .72); text-shadow: 0 1px 3px #000; }
+.card .mug.acc { object-fit: contain; background: rgba(8, 10, 26, .45); padding: .15em; }
+.act.pic .ic { background-size: 62%; background-position: center 38%; } .act.pic b { font-size: .68em; opacity: .92; }
 .card.has-mug { display: grid; grid-template-columns: 3.4em 1fr; column-gap: .6em; align-items: start; } .card .mug { grid-row: 1 / span 2; width: 3.4em; height: 3.4em; border-radius: .5em; object-fit: cover; }
 .card .thumb.wide { aspect-ratio: 3 / 1; object-position: center 22%; }
 .card .thumb { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: center 30%; border-radius: .5em; margin-bottom: .35em; }
