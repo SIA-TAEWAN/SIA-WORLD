@@ -19,7 +19,7 @@ export const ch6: Chapter = {
           talk: [{ if: ['f:confess'], scene: 'cat_2' }, { scene: 'cat_1' }],
         },
         {
-          id: 'fiddler', t: 'npc', x: 21, z: 2.5, look: 'knight:wind:m', name: '거리 악사',
+          id: 'fiddler', t: 'npc', x: 21, z: 2.5, look: 'clerk', name: '거리 악사',
           talk: [{ if: ['f:era_song'], scene: 'fid_3' }, { if: ['f:confess'], scene: 'fid_2' }, { scene: 'fid_1' }],
         },
         {
@@ -260,7 +260,7 @@ export const ch6: Chapter = {
           talk: [{ if: ['k:belion'], scene: 'old_2' }, { scene: 'old_1' }],
         },
         {
-          id: 'hummer', t: 'npc', x: 21, z: 3.5, look: 'knight:wind:m', name: '흥얼거리는 죄수',
+          id: 'hummer', t: 'npc', x: 21, z: 3.5, look: 'clerk', name: '흥얼거리는 죄수',
           talk: [{ if: ['f:era_song'], scene: 'hum_2' }, { scene: 'hum_1' }],
         },
         {

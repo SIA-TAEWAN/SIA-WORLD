@@ -36,7 +36,7 @@ export const ch2: Chapter = {
           say: [['kai', 'shock', '종이가 뛰다가 떴어.\n고양이가 하늘에 있어.'], ['rina', 'smile', '내려 주지 마. 돌아오면\n자기가 놀랄 거야.']],
         },
         {
-          id: 'toben', t: 'npc', x: 45, z: -2, look: 'knight:earth:m', name: '종지기 토벤', still: true,
+          id: 'toben', t: 'npc', x: 45, z: -2, look: 'clerk', name: '종지기 토벤', still: true,
           say: [['kai', 'calm', '할아버지는 아직 하품 중이고.'], ['rina', 'calm', '…도시락은 다 드셨네.\n다행이다.']],
         },
         {
@@ -97,7 +97,7 @@ export const ch2: Chapter = {
           say: [['kai', 'smile', '다렌 아저씨, 근무 중에\n꼬치 먹다 걸렸네.'], ['rina', 'calm', '못 본 걸로 해 줘.\n축제잖아.']],
         },
         {
-          id: 'nino', t: 'npc', x: 31, z: 3.5, look: 'knight:wind:m', name: '숨은 아이 니노', still: true,
+          id: 'nino', t: 'npc', x: 31, z: 3.5, look: 'clerk', name: '숨은 아이 니노', still: true,
           say: [['kai', 'calm', '니노는 숨다가 멈췄어.\n술래가 영영 못 찾겠네.'], ['rina', 'smile', '찾았다, 니노.\n…이따 다시 말해 줄게.']],
         },
         {

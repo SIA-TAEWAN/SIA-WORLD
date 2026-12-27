@@ -58,13 +58,18 @@ export function startApp(ctx: Ctx): void {
   // ── 대화 ──
   const dlg = $('#dlg'), dCg = $('#dlg .cg'), dFace = $('#dlg .face'), dWho = $('#dlg .who'), dTxt = $('#dlg .txt'), dOpts = $('#dlg .opts'), dMore = $('#dlg .more');
   let talk: { p: Play; done: (o: Out) => void; full: string; shown: number; t: number; ask: boolean; skipText: string; /** 잿빛 기사가 투구를 벗었다 */ bare: boolean; /** 이 장면의 그림 (아직 안 깔았으면) */ cg: [string, string, number?] | null } | null = null;
+  /** 대화 그림은 장면을 틀 때 미리 받아 둔다 (말할 때 받으면 한 박자 늦게 선다) */
+  const faces = new Map<string, HTMLImageElement>();
+  const faceImg = (src: string): HTMLImageElement => { let im = faces.get(src); if (!im) { im = new Image(); im.alt = ''; im.draggable = false; im.decoding = 'async'; im.src = src; faces.set(src, im); } return im; };
+  const warmFaces = (v: unknown, bare: boolean): void => { if (Array.isArray(v)) { if (v.length === 3 && v.every((x) => typeof x === 'string')) { const st = stand(v[0] as string, v[1] as string, bare, Z?.era); if (st) faceImg(st.src); } else for (const x of v) warmFaces(x, bare); } else if (v && typeof v === 'object') for (const x of Object.values(v)) warmFaces(x, bare); };
   const whoName = (w: string): string => (w in KNIGHT ? KNIGHT[w as KnightId].name : w === 'ashen' ? '잿빛 기사' : w);
   function line(say: Say): void {
     const [who, face, text] = say, narr = who === 'narr', t = talk!; view.talking = who === W?.me.id; view.speaker = !narr && who !== 'ashen' && !(who in KNIGHT) ? (placed.find((q) => q.thing.t === 'npc' && q.thing.name === who) ?? (near?.thing.t === 'npc' ? near : null))?.key ?? null : null; show($('#bUse'), false); if (narr && text.includes('투구 아래')) t.bare = true;
     if (t.cg && text.includes(t.cg[1])) { const src = scenePic(t.cg[0]); if (src) { dCg.style.backgroundImage = `url("${src}")`; dCg.style.backgroundPositionY = `${t.cg[2] ?? 30}%`; show(dCg); dlg.classList.add('cgon'); } t.cg = null; }
     const st = stand(who, face, t.bare, Z?.era), was = dFace.dataset.who; dlg.classList.toggle('narr', narr); dlg.classList.toggle('left', !!st?.left); dWho.textContent = whoName(who);
     dFace.className = 'face' + (narr ? ' none' : st ? ' pic' + (st.low ? ' low' : '') : ''); dFace.dataset.who = who; dFace.dataset.face = st?.face ? '' : FACE[face] ?? '';
-    if (st) { const im = dFace.querySelector('img'); if (im) { if (im.getAttribute('src') !== st.src) im.src = st.src; } else dFace.innerHTML = `<img src="${st.src}" alt="" draggable="false" />`; void dFace.offsetWidth; dFace.classList.add(was === who ? 'nod' : 'in'); }
+    // 그림이 바뀌면 새 img 로 갈아 끼운다: 같은 img 의 src 만 바꾸면 새 그림을 받는 동안 앞사람이 그 자리에 서 있다
+    if (st) { if (dFace.querySelector('img')?.getAttribute('src') !== st.src) { const im = faceImg(st.src); if (!im.complete) { im.style.visibility = 'hidden'; im.addEventListener('load', () => { im.style.visibility = ''; }, { once: true }); } dFace.replaceChildren(im); } void dFace.offsetWidth; dFace.classList.add(was === who ? 'nod' : 'in'); }
     else if (!narr) dFace.innerHTML = `<span>${esc(whoName(who).slice(0, 1))}</span>`;
     t.full = text; t.shown = 0; t.t = 0; dTxt.textContent = ''; show(dMore, false);
   }
@@ -87,7 +92,7 @@ export function startApp(ctx: Ctx): void {
     if (!sc || !S) { done({ toast: [] }); return; }
     // 물약 수는 싸움(W)이 들고 있다: 장면이 주는 물약이 사라지지 않게 앞뒤로 맞춘다
     const live = !!W && !challenge; if (live) S.potions = W!.potions; const fin = done; done = (o) => { if (live && W && S) W.potions = S.potions; fin(o); };
-    const p = new Play(S, sc, () => W?.me.id ?? S!.party[0]); talk = { p, done, full: '', shown: 0, t: 0, ask: false, skipText: sc.skip, bare: S.cleared.includes('5-6'), cg: CG[key] ?? null }; dFace.dataset.who = ''; show(dCg, false); dlg.classList.remove('cgon'); busy++; ctl.clear(); show(dlg); step(p.next());
+    const p = new Play(S, sc, () => W?.me.id ?? S!.party[0]); talk = { p, done, full: '', shown: 0, t: 0, ask: false, skipText: sc.skip, bare: S.cleared.includes('5-6'), cg: CG[key] ?? null }; dFace.dataset.who = ''; dFace.replaceChildren(); dFace.className = 'face none'; warmFaces(sc.steps, talk.bare); show(dCg, false); dlg.classList.remove('cgon'); busy++; ctl.clear(); show(dlg); step(p.next());
   }
   const sayLines = (lines: Say[] | undefined, done: () => void, key = ''): void => { if (!lines?.length) done(); else playScene({ skip: '', steps: lines }, () => done(), key); };
   dlg.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('button')) advance(); });
@@ -123,8 +128,10 @@ export function startApp(ctx: Ctx): void {
     Z = z; challenge = asChallenge; leaving = false; settling = false; regroup = false; fight = null; near = null; barks = []; barkQ = []; show($('#bark'), false); entered = JSON.parse(JSON.stringify(S)) as Save;
     const cleared = S.cleared.includes(id), battle = z.kind !== 'town' && (!cleared || asChallenge), ids = partyFor(S, z);
     // 기록 도전은 모두 같은 조건으로: 그 구역의 레벨, 강화 · 장신구 없이
-    const src: Save = asChallenge ? { ...S, lv: z.lv, plus: {}, worn: {}, tier: {}, hidden: [] } : S;
+    const src: Save = asChallenge ? { ...S, lv: z.lv, plus: {}, worn: {}, tier: {}, hidden: [] } : S, lead = W?.me.id;
     W = new World({ w: z.w, lv: z.lv, diff: asChallenge ? 1 : S.diff, party: members(src, ids), potions: asChallenge ? 3 : S.potions, waves: battle && z.kind !== 'boss' ? z.waves : undefined, boss: battle && z.kind === 'boss' ? z.boss : undefined, seed: (Date.now() & 0xffff) + 1 });
+    // 앞에 서 있던 기사가 다음 구역에서도 앞에 선다 (새 판은 첫 기사부터라, 구역을 옮길 때마다 첫 기사로 돌아갔다)
+    const li = W.party.findIndex((m) => m.id === lead && !m.down); if (li >= 0) W.cur = li;
     W.hero.x = from === 'right' ? z.w - 2.4 : z.kind === 'boss' ? 5 : 2.4; if (from === 'right') W.hero.dir = -Math.PI / 2;
     sigAt = gearSig(); view.enter(z, []); place(); view.warm(S.knights); waitT = performance.now(); show($('#title'), false); show($('#play')); ctl.live = true; shownBoss = '';
     bgm(z.kind === 'boss' && battle ? 'boss' : 'main'); const e = ERA[z.era], ch = chapterOf(id);
