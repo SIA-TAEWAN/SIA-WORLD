@@ -23,14 +23,14 @@ Latest: `20261224234105_sec_coin_lock.sql`. Checks: `node --experimental-strip-t
 
 - 1 coin per finished play, at most 100 a KST day, 15 s since any other coin.
 - A play is paid only if its run lasted `_coin_min_sec(game)` of server time, and that time is also the gap to the previous coin of the same game. A too-short play is neither paid nor marked.
-- **Games the server does not re-play** (`_coin_unverified_games()`: survival · defense · dodge · fruit · openvillage 알바 · ace3d · edungeon — the same list `_reward_lock` leaves out of its play count) **pay no per-play coin while the account's `_reward_lock` is set**; the play is still recorded in `play_marks`. A new account must first unlock with 10 plays of re-played games + 3 days.
+- **Games the server does not re-play** (`_coin_unverified_games()`: survival · defense · dodge · fruit · openvillage 알바 · ace3d · edungeon · ebell — the same list `_reward_lock` leaves out of its play count) **pay no per-play coin while the account's `_reward_lock` is set**; the play is still recorded in `play_marks`. A new account must first unlock with 10 plays of re-played games + 3 days.
 - `_coin_min_sec` (latest: `20261224234105_sec_coin_lock.sql`):
 
   | Seconds | Games |
   |---|---|
   | 20 | walk · charge · finger |
   | 30 | bubble · war · ace · block · swipe · siege · fruit |
-  | 60 | survival · defense · hduel · ace3d · edungeon · dodge (a lost run; a win or a 1:1 needs `minWinSec` of `_dodge_const`; coins of dodge are 60 s apart either way) |
+  | 60 | survival · defense · hduel · ace3d · edungeon · ebell · dodge (a lost run; a win or a 1:1 needs `minWinSec` of `_dodge_const`; coins of dodge are 60 s apart either way) |
 
 - `_coin_play_ok` looks the run up from the ref (`run:<id>`); a new run-based game adds a row there. walk · bubble also need that much re-played game time. War 1:1 (`20261226123930_war_late_coin.sql`) counts from when both joined to when the **first** result arrived (`war_pvp_matches.claim_at`), never to when it was recorded: a result only the winner sent is recorded 12 hours later. A loser who sent his own result is measured to that one, and once the match row is gone (3 days) nothing is paid. The daily missions of a war 1:1 ask the same function per player.
 - 시아서바이벌 · 시아디펜스 have no re-play (`20261217070732_survival_defense_coin_time.sql`, check `scripts/pg-survival-defense-coin.ts`): one coin per real 60 s of the same game; their refs are not `run:` so `_coin_play_ok` passes and each finish keeps its own 60 s test. A run enters the daily missions only if the server-measured time is at least run time / max speed (2) − 3 s (latest `survival_finish` · `defense_finish`: `20261217070733_survival_mission_time.sql` · `20261217070734_defense_mission_time.sql`).
@@ -40,10 +40,10 @@ Latest: `20261224234105_sec_coin_lock.sql`. Checks: `node --experimental-strip-t
 
 ## New-account reward lock — `_reward_lock(user)`
 
-`20261217065157_new_account_reward_lock.sql` (owner 2026-12-17, against farming coins with many accounts); latest `_reward_lock`: `20261226075350_edungeon.sql`. Check: `node --experimental-strip-types scripts/pg-reward-lock.ts <pglite folder>`.
+`20261217065157_new_account_reward_lock.sql` (owner 2026-12-17, against farming coins with many accounts); latest `_reward_lock`: `20261227093000_ebell.sql`. Check: `node --experimental-strip-types scripts/pg-reward-lock.ts <pglite folder>`.
 
 - Returns null, or `{ plays, needPlays, needDays, unlockAt }` while an account created after `_reward_lock_from()` (the deploy time; older accounts and admins are never locked) is younger than 3 days **or** has fewer than 10 finished plays.
-- Finished plays = `sia_coin_logs` ∪ `play_marks`, one per game + ref. Plays of games the server does not re-play are not counted: survival · defense · dodge · fruit · openvillage · ace3d · edungeon.
+- Finished plays = `sia_coin_logs` ∪ `play_marks`, one per game + ref. Plays of games the server does not re-play are not counted: survival · defense · dodge · fruit · openvillage · ace3d · edungeon · ebell.
 - While locked, the coins that need no real play are held back:
   - `claim_attendance` pays 0 해피코인 (streak, 칩 · 냥 unchanged; returns `locked` once a day),
   - `weekend_event` does not grant (returns `locked`; paid on a later call in the same weekend once unlocked),

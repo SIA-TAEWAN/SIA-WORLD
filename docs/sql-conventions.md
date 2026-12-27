@@ -24,7 +24,7 @@ Shared functions that many game migrations redefine (as of 2026-12-24 — verify
 | Function | Latest definition |
 |---|---|
 | `_mission_const` · `_weekend_games` | `20261223080556_hduel.sql` |
-| `_reward_lock` · `_ach_firsts` · `_coin_min_sec` · `_coin_unverified_games` | `20261226075350_edungeon.sql` |
+| `_reward_lock` · `_ach_firsts` · `_coin_min_sec` · `_coin_unverified_games` | `20261227093000_ebell.sql` |
 | `mission_today` · `fruit_missions` | `20261225025137_lock_notice_firsts_disputes.sql` |
 | `_grant_sia_coin` · `_reward_lock_at` · `_league_week_end` · `_mission_add` · `_fruit_mission_add` · `_daily_top_settle` · `_league_settle` · `_pleague_settle` · `knights_pay` · `dodge_league_begin` | `20261224234105_sec_coin_lock.sql` |
 | `admin_reset_password` · `change_password` | `20261227090300_room_login_replay.sql` |
