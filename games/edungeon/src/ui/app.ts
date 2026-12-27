@@ -42,7 +42,6 @@ function townFloor(): Floor {
   return { w: W, h: H, cells, rooms: [], mobs: [], spots: [], start: { x: 9.5, z: 11 }, boss: false, layout: 'walk', look: 0, decor: [], solid: [], traps: [], rule: 0, seal: { kind: '', need: 0 }, blades: [] };
 }
 const OPEN: Record<NpcId, () => void> = { gate: () => gate(go, visit), smith: () => smith('up'), shop: () => shop('buy'), stash, bounty: () => bounties('day'), skill: skills };
-const TALK: Record<NpcId, string> = { gate: '던전 입장', smith: '강화하기', shop: '거래하기', stash: '창고 열기', bounty: '의뢰 보기', skill: '스킬 배우기' };
 
 /** 사람에게 말 걸기: 새 이야기가 있으면 듣고 나서 창을 연다 */
 function meet(id: NpcId): void { if (talking()) return; if (fresh(G.st, id)) { clearInput(); $('#town').classList.add('hidden'); chat(G.st, id, () => { if (scene !== 'town') return; $('#town').classList.remove('hidden'); marks(); OPEN[id](); }); } else OPEN[id](); }
@@ -293,7 +292,7 @@ function loop(now: number): void {
 }
 function talk(): void {
   let b: NpcId | null = null, bd = 2.7; for (const s of SPOTS) { const d = Math.hypot(s.x - w.hero.x, s.z + 0.8 - w.hero.z); if (d < bd) { bd = d; b = s.id; } } if (talking()) return;
-  if (b !== near) { near = b; const t = $('#talk'); t.classList.toggle('hidden', !b || b === 'gate'); if (b) t.textContent = TALK[b]; }
+  if (b !== near) near = b; // 가까이 가도 아래 단추는 띄우지 않는다 (주인 요청): 사람을 직접 누르거나 E · Enter 로 연다
 }
 
 // ── 입력 ──

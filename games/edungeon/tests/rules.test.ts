@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BOSS_LOOT, BOUNTIES, DEEDS, DIFFS, ELEMS, GRADES, K, KNIGHTS, OPTS, PACK, REGIONS, SHRINES, SLOTS, TIERS, WELL, monsterLevel, tierFrom, tierLv, tierOf } from '../../../supabase/functions/_shared/edungeon/data.ts';
-import { KINDS, SETS, UNIQUE, FAM_SLOTS, MASTERY, armOf, setKind } from '../../../supabase/functions/_shared/edungeon/gear.ts';
+import { KINDS, SETS, UNIQUE, FAM_SLOTS, MASTERY, armOf, setKind, setsAt } from '../../../supabase/functions/_shared/edungeon/gear.ts';
 import { NODES, TREE } from '../../../supabase/functions/_shared/edungeon/tree.ts';
 import { PET, PETS } from '../../../supabase/functions/_shared/edungeon/pets.ts';
 import { JOURNEY, MIX_N, MYTH, MYTHIC, SEASON, TIDES, WORDS, journeyReward, seasonEnd, seasonOf, tideOf } from '../../../supabase/functions/_shared/edungeon/season.ts';
@@ -392,6 +392,11 @@ describe('장비의 종류와 세트', () => {
     const st = newState(T0, 1), r = new Rng(9), kinds = new Set<string>(); let sets = 0;
     for (let i = 0; i < 24_000; i++) { st.knight = ELEMS[i % 6]; const it = rollItem(st, r, 10, { find: 3, sets: [i % SETS.length] }); kinds.add(kindOf(it).pic); expect(itemName(it)).not.toMatch(/undefined/); if (it.k >= 0) { sets++; expect(it.g).toBe(3); expect(pieceOf(it)).toBeTruthy(); expect(it.b).toBe(setKind(it.k, it.s, it.s === 'weapon' ? kindOf(it).who! : st.knight)); } }
     expect(kinds.size).toBe(SLOTS.reduce((a, s) => a + KINDS[s.id].length, 0)); expect(sets).toBeGreaterThan(500);
+  });
+  it('세트는 지역이 아니라 몬스터 레벨로 나온다 (디아블로처럼)', () => {
+    expect(setsAt(1)).toEqual([0]); expect(setsAt(10)).toEqual([0]); expect(setsAt(11)).toEqual([0, 1]); expect(setsAt(45)).toEqual([0, 1, 2, 3, 6]); expect(setsAt(55)).toEqual([0, 1, 2, 3, 5, 6]); expect(setsAt(100)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    const st = newState(T0, 1), seen = (lv: number): number[] => { const r = new Rng(lv), l = new Set<number>(); for (let i = 0; i < 4000; i++) { const it = rollItem(st, r, lv, { find: 3 }); if (it.k >= 0) l.add(it.k); } return [...l].sort((a, b) => a - b); };
+    expect(seen(5)).toEqual([0]); expect(seen(25)).toEqual([0, 1, 2]); expect(seen(80)).toEqual([0, 1, 2, 3, 4, 5, 6]);
   });
   it('세트 효과는 조각 수대로 켜지고, 같은 조각 둘은 하나로 센다', () => {
     const st = newState(T0, 1), r = new Rng(4); st.eq = {}; const put = (k: number, s: string, key = s) => { const it = rollItem(st, r, 1, { set: true, sets: [k] }); st.eq[key] = { ...it, s: s as 'ring', b: SETS[k].piece[s as 'ring']![1], o: [] }; };

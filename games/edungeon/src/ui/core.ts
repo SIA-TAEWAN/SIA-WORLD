@@ -115,8 +115,11 @@ let sheetKey = '', onShut: (() => void) | null = null, back: HTMLElement | null 
 /** 남이 정한 글자(이름)를 그대로 넣지 않게 */
 export const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const sheetOpen = (): string => sheetKey;
+/** 창이 막 뜬 순간의 클릭은 버린다: 마을 사람을 터치해 열면 그 터치의 클릭이 방금 뜬 창의 장비 칸에 들어가 강화 · 판매 창까지 열렸다 */
+let hushUntil = 0, hushed = false;
+function hush(s: HTMLElement): void { hushUntil = performance.now() + 350; if (hushed) return; hushed = true; s.addEventListener('click', (e) => { if (performance.now() < hushUntil) { e.stopPropagation(); e.preventDefault(); } }, true); }
 export function sheet(key: string, title: string, body: string, foot = '', o: { noClose?: boolean; shut?: () => void; right?: string } = {}): HTMLElement {
-  const s = $('#sheet'), top = sheetKey === key ? (s.querySelector('.sbody')?.scrollTop ?? 0) : 0; if (!sheetKey) { back = document.activeElement as HTMLElement | null; sfx('ui_open'); } sheetKey = key; onShut = o.shut ?? null;
+  const s = $('#sheet'), top = sheetKey === key ? (s.querySelector('.sbody')?.scrollTop ?? 0) : 0; if (!sheetKey) { back = document.activeElement as HTMLElement | null; sfx('ui_open'); hush(s); } sheetKey = key; onShut = o.shut ?? null;
   s.setAttribute('aria-label', title); s.innerHTML = `${title ? `<div class="shead"><h2>${title}</h2>${o.right ?? ''}${o.noClose ? '' : '<button class="round" type="button" data-shut aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>'}</div>` : ''}<div class="sbody">${body}</div>${foot ? `<div class="sfoot">${foot}</div>` : ''}`;
   s.classList.remove('hidden'); $('.sbody', s).scrollTop = top; s.querySelector('[data-shut]')?.addEventListener('click', shut); return s;
 }

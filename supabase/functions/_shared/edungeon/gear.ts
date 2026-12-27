@@ -85,27 +85,30 @@ export const UNIQUE: Record<SlotId, { n: string; d: string }[]> = {
 export type UniqId = SlotId | `${SlotId}${2 | 3 | 4 | 5 | 6}`;
 export const uniqId = (s: SlotId, u: number): UniqId => (u ? (`${s}${u + 1}` as UniqId) : s);
 
-/** 세트: 0 … 3 은 지역(REGIONS 순서), 4 심연, 5 악몽 · 지옥, 6 다섯째 지역. 무기 조각의 번호는 그 직업의 첫째(0) · 둘째(1) 무기 */
-export interface GearSet { n: string; from: string; piece: Partial<Record<SlotId, [string, number]>>; fx: { n: number; d: string; o?: [OptId, number][] }[] }
+/**
+ * 세트. 나오는 곳은 지역이 아니라 몬스터 레벨로 정한다 (주인 요청, 디아블로처럼): lv 이상의 몬스터가 있는 층이면 어디서든 나온다.
+ * 번호는 저장 값에 들어 있어 바꾸지 않는다 (0 … 3 · 6 은 원래 지역 세트, 4 는 심연, 5 는 악몽 · 지옥 세트였다). 무기 조각의 번호는 그 직업의 첫째(0) · 둘째(1) 무기
+ */
+export interface GearSet { n: string; /** 이 레벨의 몬스터부터 떨어뜨린다 */ lv: number; piece: Partial<Record<SlotId, [string, number]>>; fx: { n: number; d: string; o?: [OptId, number][] }[] }
 export const SETS: GearSet[] = [
-  { n: '타오르는 맹세', from: '불타는 심연', piece: { helm: ['불씨 왕관', 2], armor: ['잿빛 흉갑', 0], gloves: ['화인 장갑', 2], belt: ['용암 띠', 0], boots: ['재를 밟는 장화', 0], neck: ['태양의 눈물', 0] },
+  { n: '타오르는 맹세', lv: 1, piece: { helm: ['불씨 왕관', 2], armor: ['잿빛 흉갑', 0], gloves: ['화인 장갑', 2], belt: ['용암 띠', 0], boots: ['재를 밟는 장화', 0], neck: ['태양의 눈물', 0] },
     fx: [{ n: 2, d: '스킬 피해 +15%', o: [['skill', 15]] }, { n: 4, d: '상태 이상의 피해 두 배' }, { n: 6, d: '궁극기의 피해 +60%' }] },
-  { n: '깊은 물의 숨결', from: '가라앉은 심연', piece: { helm: ['조개 투구', 0], armor: ['비늘 갑옷', 1], gloves: ['물갈퀴 장갑', 1], belt: ['해초 띠', 2], boots: ['잠수부의 신발', 1], neck: ['진주 목걸이', 0] },
+  { n: '깊은 물의 숨결', lv: 11, piece: { helm: ['조개 투구', 0], armor: ['비늘 갑옷', 1], gloves: ['물갈퀴 장갑', 1], belt: ['해초 띠', 2], boots: ['잠수부의 신발', 1], neck: ['진주 목걸이', 0] },
     fx: [{ n: 2, d: '최대 체력 +15%', o: [['hp', 15]] }, { n: 4, d: '적중할 때마다 체력 0.4% 회복' }, { n: 6, d: '체력이 70% 위면 주는 피해 +30%' }] },
-  { n: '폭풍의 발걸음', from: '몰아치는 심연', piece: { helm: ['구름 두건', 1], armor: ['바람막이', 3], gloves: ['돌풍 장갑', 1], belt: ['매듭진 바람', 2], boots: ['천둥 깃털', 2], neck: ['번개 조각', 2] },
+  { n: '폭풍의 발걸음', lv: 21, piece: { helm: ['구름 두건', 1], armor: ['바람막이', 3], gloves: ['돌풍 장갑', 1], belt: ['매듭진 바람', 2], boots: ['천둥 깃털', 2], neck: ['번개 조각', 2] },
     fx: [{ n: 2, d: '이동 속도 +8%', o: [['speed', 8]] }, { n: 4, d: '공격 속도 +20%', o: [['aspd', 20]] }, { n: 6, d: '치명타 확률 +12%, 치명타 피해 +40%', o: [['crit', 12], ['cdmg', 40]] }] },
-  { n: '흔들리지 않는 땅', from: '무너진 심연', piece: { helm: ['바위 투구', 0], armor: ['성벽 갑옷', 0], gloves: ['돌주먹', 0], belt: ['산맥의 띠', 1], boots: ['무거운 발', 1], neck: ['이끼 부적', 1] },
+  { n: '흔들리지 않는 땅', lv: 31, piece: { helm: ['바위 투구', 0], armor: ['성벽 갑옷', 0], gloves: ['돌주먹', 0], belt: ['산맥의 띠', 1], boots: ['무거운 발', 1], neck: ['이끼 부적', 1] },
     fx: [{ n: 2, d: '받는 피해 −10%', o: [['dr', 10]] }, { n: 4, d: '세 번째 공격이 충격파를 일으킨다' }, { n: 6, d: '충격파의 피해와 넓이 두 배' }] },
-  { n: '심연의 사냥꾼', from: '끝없는 심연', piece: { weapon: ['그림자 송곳니', 1], off: ['밤의 칼집', 3], neck: ['사냥꾼의 표식', 2], ring: ['굶주린 고리', 2] },
+  { n: '심연의 사냥꾼', lv: 61, piece: { weapon: ['그림자 송곳니', 1], off: ['밤의 칼집', 3], neck: ['사냥꾼의 표식', 2], ring: ['굶주린 고리', 2] },
     fx: [{ n: 2, d: '정예와 보스에게 주는 피해 +15%' }, { n: 3, d: '재사용 시간 −10%', o: [['cdr', 10]] }, { n: 4, d: '정예를 처치하면 10초 동안 공격력 +40%' }] },
-  { n: '별의 인도', from: '악몽 · 지옥', piece: { weapon: ['별빛 인도자', 0], off: ['하늘의 기록', 1], gloves: ['은하수 장갑', 2], boots: ['유성 신발', 2] },
+  { n: '별의 인도', lv: 51, piece: { weapon: ['별빛 인도자', 0], off: ['하늘의 기록', 1], gloves: ['은하수 장갑', 2], boots: ['유성 신발', 2] },
     fx: [{ n: 2, d: '공격력 +12%', o: [['atk', 12]] }, { n: 3, d: '마력 회복 +40%', o: [['mana', 40]] }, { n: 4, d: '스킬을 쓰면 20% 확률로 바로 다시 쓸 수 있다' }] },
-  { n: '별을 삼킨 밤', from: '별 없는 심연', piece: { helm: ['초승달 관', 2], armor: ['밤하늘 로브', 2], gloves: ['그늘 장갑', 2], belt: ['월식의 띠', 2], boots: ['소리 없는 신', 2], neck: ['꺼진 별', 1] },
+  { n: '별을 삼킨 밤', lv: 41, piece: { helm: ['초승달 관', 2], armor: ['밤하늘 로브', 2], gloves: ['그늘 장갑', 2], belt: ['월식의 띠', 2], boots: ['소리 없는 신', 2], neck: ['꺼진 별', 1] },
     fx: [{ n: 2, d: '재사용 시간 −8%', o: [['cdr', 8]] }, { n: 4, d: '적을 처치하면 마력 +4' }, { n: 6, d: '스킬을 쓰면 몸 둘레에 어둠이 터진다' }] },
 ];
-/** 지역의 세트 번호 */
-export const regionSet = (region: number): number => (region < 4 ? region : 6);
-/** 영웅 장비가 세트일 확률 · 보스가 그 지역 세트를 떨어뜨릴 확률 (%) */
+/** 그 레벨의 몬스터가 떨어뜨릴 수 있는 세트 번호들 (레벨이 오를수록 늘어난다, 고르게 나온다) */
+export const setsAt = (lv: number): number[] => SETS.flatMap((x, i) => (lv >= x.lv ? [i] : []));
+/** 영웅 장비가 세트일 확률 · 보스가 세트를 떨어뜨릴 확률 (%) */
 export const SET_PCT = 50;
 export const SET_BOSS_PCT = 30;
 /** 세트의 색 (등급 색과 겹치지 않게) */
