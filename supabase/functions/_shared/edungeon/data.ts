@@ -19,7 +19,7 @@ export const elemMul = (a: Elem, d: Elem): number => (BEATS[a].includes(d) ? 1.2
 export const K = {
   maxLv: 99, bag: 25, /** 캐릭터끼리 함께 쓰는 창고 */ stash: 25, /** 캐릭터 칸 */ slots: 6, /** 넷째 스킬 칸이 열리는 레벨 */ slot4: 15, maxEnh: 10,
   potions: 3, potionHeal: 0.4, /** 마나 물약: 개수 · 채우는 양 */ manas: 3, manaHeal: 50, orbHeal: 0.15, manaPerHit: 3, maxMp: 100,
-  dropMob: 8, dropElite: 60, pity: 200,
+  dropMob: 4, dropElite: 45, /** 떨어지는 수를 줄인 만큼 희귀 이상은 조금 더 잘 나온다 */ dropFind: 1.6, pity: 200,
   floors: 5, abyssSec: 240, minRunMs: 8_000, coinMs: 60_000, coinKills: 10,
 } as const;
 

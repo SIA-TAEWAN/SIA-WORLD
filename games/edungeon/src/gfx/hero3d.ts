@@ -54,8 +54,8 @@ const FALL = [1.24, 2.72, 1.05];
 interface Joint { b: T.Object3D; low: boolean; pre: T.Quaternion; post: T.Quaternion; q: Partial<Record<Clip, T.Interpolant>> }
 
 export class Hero3D {
-  readonly root = new T.Group(); readonly mat: T.MeshToonMaterial; private bits = skin(); private flash = { value: 0 }; readonly triangles: number;
-  private joints: Joint[] = []; private hips!: T.Object3D; private hipY: Partial<Record<Clip, T.Interpolant>> = {}; private cape: T.Mesh; private capeAt = new T.Group(); private capeQ = new T.Quaternion(); private t = 0; private amp = 0; private lean = 0; private hipK = 1; private act: Act | null = null; private actT = 0; private cast0 = 0; private hitT = 9; private hurt0 = 0; private deadT = 0;
+  readonly root = new T.Group(); readonly mat: T.MeshToonMaterial; private bits = skin(); private flash = { value: 0 }; readonly triangles: number; /** 발끝에서 머리끝까지 (칸): 고르는 화면에서 모두 같은 크기로 보이게 */ tall = 2;
+  private joints: Joint[] = []; private hips!: T.Object3D; private hipY: Partial<Record<Clip, T.Interpolant>> = {}; private cape: T.Mesh; private capeAt = new T.Group(); private capeQ = new T.Quaternion(); private t = 0; private amp = 0; private lean = 0; private hipK = 1; private act: Act | null = null; private actT = 0; private cast0 = 0; private hitT = 9; private hurt0 = 0; private deadT = 0; private look = 1; private turn = 0; private head!: T.Object3D; private left!: T.Object3D; private aside = 0; private kept: T.Quaternion[] | null = null; private headQ = new T.Quaternion();
   constructor(readonly elem: Elem, private m: HeroModel, readonly sex: Sex = 'm', readonly arm = 0) {
     const flash = this.flash; this.mat = toon({ map: m.map, color: '#b4aeae', emissive: '#3a3a40', emissiveMap: m.map });
     this.mat.onBeforeCompile = (s) => { s.uniforms.uFlash = flash; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFlash;').replace('#include <opaque_fragment>', KEEP + RIM + 'outgoingLight = mix(outgoingLight, vec3(1.0), uFlash);\n#include <opaque_fragment>'); };
@@ -86,13 +86,26 @@ export class Hero3D {
     this.cape = new T.Mesh(capeGeo(elem), toon({ vertexColors: true, side: T.DoubleSide })); this.cape.castShadow = true; this.cape.frustumCulled = false;
     back.getWorldPosition(B); this.capeAt.position.set(0, B.y + 0.1, B.z - 0.13); this.capeAt.add(this.cape); this.root.add(this.capeAt); back.attach(this.capeAt); this.capeQ.copy(this.capeAt.quaternion); // 등뼈의 축은 몸마다 다르다
     body.getObjectByName('Head')!.scale.setScalar(1.14); // 작게 보이므로 머리를 조금 키운다
+    { const box = new T.Box3(); this.root.updateMatrixWorld(true); for (const s of skins) { s.skeleton.update(); s.computeBoundingBox(); box.union(s.boundingBox!.clone().applyMatrix4(s.matrixWorld)); } this.tall = Math.max(1, box.max.y) * SCALE; }
     this.triangles = n; this.root.scale.setScalar(SCALE); this.apply('idle', 0, 'idle', 0, 1);
+    this.head = body.getObjectByName('Head')!; this.left = body.getObjectByName('LeftArm')!; this.aside = elem === 'wind' || aim ? 0.75 : 0; this.headQ.copy(mine.get('Head')!); this.root.updateMatrixWorld(true);
+    // 대기 동작에서 가슴과 골반이 바라보는 쪽
+    { const yaw = (b: string): number => { const d = new T.Vector3(0, 0, 1).applyQuaternion(body.getObjectByName(b)!.getWorldQuaternion(new T.Quaternion()).multiply(mine.get(b)!.clone().invert())); return Math.atan2(d.x, d.z); }; this.turn = -yaw(back.name); }
+  }
+  /** 고르는 화면: 뒤로 tilt 만큼 눕혀 카메라를 똑바로 보게 한다. 대기 동작은 몸을 옆으로 튼 자세라, 튼 만큼 되돌리고 고개도 정면으로 */
+  front(tilt: number, calm: boolean, dt: number): void {
+    this.look += ((calm ? 1 : 0) - this.look) * (1 - Math.exp(-dt / 0.12)); this.root.rotation.set(tilt, this.turn, 0, 'XYZ'); this.root.updateMatrixWorld(true);
+    this.kept = [this.head.quaternion.clone(), this.left.quaternion.clone()]; const up = Q.setFromAxisAngle(X, tilt).clone(), p = this.head.parent!.getWorldQuaternion(new T.Quaternion()).invert();
+    this.head.quaternion.slerp(p.multiply(up).multiply(this.headQ), this.look);
+    // 왼손에 든 것(쌍검 · 활 · 책)이 얼굴을 가리지 않게 왼팔을 바깥으로 벌린다
+    if (this.aside) { const g = this.left.parent!.getWorldQuaternion(new T.Quaternion()), r = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0).applyQuaternion(up), this.aside * this.look); this.left.quaternion.premultiply(g.clone().invert().multiply(r).multiply(g)); }
   }
   private apply(low: Clip, lt: number, up: Clip, ut: number, k: number): void {
     for (const j of this.joints) { const c = j.low ? low : up, v = j.q[c]?.evaluate(j.low ? lt : ut); if (!v) continue; Q.fromArray(v as unknown as number[]).premultiply(j.pre).multiply(j.post); j.b.quaternion.slerp(Q, k); }
     const y = this.hipY[low]?.evaluate(lt); if (y) this.hips.position.set(0, this.hips.position.y + ((y as unknown as number[])[1] * this.hipK - this.hips.position.y) * k, 0).setX(0);
   }
   pose(w: World, dt: number): void {
+    if (this.kept) { this.head.quaternion.copy(this.kept[0]); this.left.quaternion.copy(this.kept[1]); this.kept = null; }
     const h = w.hero; this.t += dt; this.flash.value = this.bits.flash.value = h.hurtT > 0.1 ? 0.35 : 0;
     this.root.position.set(h.x, 0, h.z); this.root.rotation.set(0, h.dash?.soft && h.dash.sk.shape === 'roll' ? Math.atan2(h.dash.vx, h.dash.vz) : h.dir, 0, 'YXZ');
     this.deadT = h.dead ? this.deadT + dt : 0; this.hitT += dt; if (h.hurtT > this.hurt0) this.hitT = 0; this.hurt0 = h.hurtT;

@@ -619,7 +619,7 @@ function start(st: EdState, args: unknown[], cx: Ctx, join = false): RunOp {
   }
   const run: Run = { id: `${cx.uuid()}:${region}.${diff}.${mode === 'abyss' ? 0 : floor}`, mode, region, floor, diff, lv, seed, at: cx.now, drops: {}, gems: {}, box: {} };
   if (p) run.join = true;
-  const f = floorOf(run), find = mode === 'abyss' ? Math.min(3, 1 + floor / 25) : DIFFS[diff].find;
+  const f = floorOf(run), find = K.dropFind * (mode === 'abyss' ? Math.min(3, 1 + floor / 25) : DIFFS[diff].find);
   // 떨어질 것은 계정의 씨앗에서 정한다: 끝내지 않고 다시 시작하면 같은 것이 나온다 (좋은 것이 나올 때까지 다시 시작하지 못하게). 씨앗은 finish 에서 바뀐다.
   // 받은 것이 있는 씨앗은 30초가 지나면 새로 (일찍 쓰러진 다음 층의 상자가 비지 않게)
   if (!st.luck.s || (st.luck.no.length && cx.now - st.luck.at >= FAIR.fresh * 1000)) st.luck = { s: cx.rnd() || 1, at: cx.now, no: [] };

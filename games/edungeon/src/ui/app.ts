@@ -65,6 +65,11 @@ export function startApp(): void {
 const some = (): boolean => !!G.st.first || G.st.alts.some((c) => c);
 /** 고르는 화면의 배경: 그 캐릭터를 가까이서 비춘다 */
 function stand(world: World): void { const was = scene === 'pick'; w = world; w.hero.dir = 0; if (was) view.hero(w); else view.load(w, TOWN, 4, SPOTS); w.hero.queued = true; hideTip(); scene = 'pick'; together.leave(); document.body.className = 'pick'; view.close = true; view.labels = false; near = null; clearInput(); $('#top').innerHTML = ''; $('#shade').className = ''; $('#town').classList.add('hidden'); $('#title').classList.add('hidden'); }
+/** 캐릭터가 설 곳: 세로 화면은 제목과 설명 칸 사이, 가로 화면은 설명 칸의 왼쪽 */
+function room(): void {
+  const c = $('#pick .pcard')?.getBoundingClientRect(), t = $('#pick h2')?.getBoundingClientRect(); if (!c || !t) return;
+  view.area = innerWidth > innerHeight && c.left > 120 ? { x: 0, y: 12, w: c.left, h: innerHeight - 24 } : { x: 0, y: t.bottom, w: innerWidth, h: Math.max(80, c.top - t.bottom) };
+}
 /** 캐릭터 고르기: 여섯 칸. 창고만 함께 쓰고 나머지는 저마다 따로 */
 let rosterAt = '';
 function roster(): void {
@@ -239,7 +244,7 @@ function loop(now: number): void {
     w.events.length = 0;
   }
   if (sheetOpen() && scene !== 'title' && !saving) return; // 전체 창이 덮고 있으면 그리지 않는다
-  tickTip(); view.render(w, stop && scene !== 'title' ? 0.0001 : dt, near);
+  if (scene === 'pick') room(); tickTip(); view.render(w, stop && scene !== 'title' ? 0.0001 : dt, near);
 }
 function talk(): void {
   let b: NpcId | null = null, bd = 2.7; for (const s of SPOTS) { const d = Math.hypot(s.x - w.hero.x, s.z + 0.8 - w.hero.z); if (d < bd) { bd = d; b = s.id; } } if (talking()) return;
