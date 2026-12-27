@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BOSS_LOOT, BOUNTIES, DEEDS, DIFFS, ELEMS, GRADES, K, KNIGHTS, OPTS, PACK, REGIONS, SHRINES, SLOTS, WELL } from '../../../supabase/functions/_shared/edungeon/data.ts';
+import { BOSS_LOOT, BOUNTIES, DEEDS, DIFFS, ELEMS, GRADES, K, KNIGHTS, OPTS, PACK, REGIONS, SHRINES, SLOTS, TIERS, WELL, monsterLevel, tierFrom, tierLv, tierOf } from '../../../supabase/functions/_shared/edungeon/data.ts';
 import { KINDS, SETS, UNIQUE, FAM_SLOTS, MASTERY, armOf, setKind } from '../../../supabase/functions/_shared/edungeon/gear.ts';
 import { NODES, TREE } from '../../../supabase/functions/_shared/edungeon/tree.ts';
 import { PET, PETS } from '../../../supabase/functions/_shared/edungeon/pets.ts';
@@ -8,7 +8,7 @@ import { JOURNEY, MIX_N, MYTH, MYTHIC, SEASON, TIDES, WORDS, journeyReward, seas
 import { hasArt } from '../src/ui/gearart.ts';
 import { genFloor, goalOf, leastMs } from '../../../supabase/functions/_shared/edungeon/floor.ts';
 import { Rng } from '../../../supabase/functions/_shared/edungeon/rng.ts';
-import { lackOf, meets, needOf, nextDayAt, optSpan, canWear, cleanState, journeyNow, mixOf, mythOf, dayOf, enhanceCost, fits, floorOf, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState, type Item } from '../../../supabase/functions/_shared/edungeon/rules.ts';
+import { lackOf, meets, needOf, nextDayAt, optSpan, canWear, cleanState, journeyNow, mixOf, mythOf, dayOf, enhanceCost, fits, floorOf, itemMain, sellGold, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState, type Item } from '../../../supabase/functions/_shared/edungeon/rules.ts';
 
 const T0 = 1_800_000_000_000;
 function game(seed = 1) {
@@ -340,6 +340,30 @@ describe('능력치', () => {
     expect(why(() => g.act('stat', 0))).toBe('no point'); g.act('statReset'); expect(statPoints(g.st)).toBe(30); g.act('statAuto'); expect(statPoints(g.st)).toBe(0);
   });
 });
+describe('장비의 단계 (디아블로 2 처럼)', () => {
+  const mk = (l: number, g = 0): Item => { const it = rollItem(newState(T0, 1), new Rng(7), l, { force: g }); it.s = 'weapon'; it.b = 0; it.k = -1; it.o = []; it.e = 0; return it; };
+  const FROM = [1, 5, 9, 11, 15, 19, 21, 25, 29, 31, 35, 39, 41, 45, 49, 51, 56, 61, 66, 71, 76, 81, 86, 91, 96];
+  it('한 단계 안에서는 기본 수치 · 필요 능력치 · 값 · 이름이 같다', () => {
+    for (const [a, b] of [[1, 4], [5, 8], [9, 10], [41, 44], [51, 55], [96, 99]]) { const x = mk(a), y = mk(b); expect(tierOf(a)).toBe(tierOf(b)); expect(itemMain(x)).toEqual(itemMain(y)); expect(needOf(x)).toEqual(needOf(y)); expect(sellGold(x)).toBe(sellGold(y)); expect(enhanceCost(x)).toEqual(enhanceCost(y)); expect(itemName(x)).toBe(itemName(y)); }
+  });
+  it('단계가 오르면 이름이 바뀌고 기본 수치가 오른다. 스물다섯 단계', () => {
+    expect(TIERS).toHaveLength(25); expect(new Set(TIERS).size).toBe(25); let was = 0;
+    FROM.forEach((l, t) => { const it = mk(l), atk = itemMain(it).atk; expect(tierOf(l)).toBe(t); expect(tierFrom(l + 1)).toBe(l); if (l > 1) expect(tierOf(l - 1)).toBe(t - 1); expect(itemName(it)).toBe(`${TIERS[t]} 장검`); expect(atk).toBeGreaterThan(was * 1.15); was = atk; });
+    expect(tierOf(100)).toBe(24); expect(tierLv(99)).toBe(99); expect(tierLv(1)).toBe(2); expect(tierLv(55)).toBe(54);
+  });
+  it('같은 단계에서는 등급이 높을수록 좋다. 한 단계 위의 일반은 지금 단계의 전설보다 낮다', () => {
+    FROM.forEach((l, t) => { const a = [0, 1, 2, 3, 4, 5].map((g) => itemMain(mk(l, g)).atk); for (let g = 1; g < 6; g++) expect(a[g]).toBeGreaterThan(a[g - 1]); if (t < 24) expect(itemMain(mk(FROM[t + 1], 0)).atk).toBeLessThan(a[4]); });
+  });
+  it('보통은 지역마다 세 단계(1~2층 · 3~4층 · 보스 층), 악몽 · 지옥은 지역마다 한 단계', () => {
+    for (let r = 0; r < 5; r++) {
+      expect([1, 2, 3, 4, 5].map((f) => tierOf(monsterLevel(r, f, 0)))).toEqual([r * 3, r * 3, r * 3 + 1, r * 3 + 1, r * 3 + 2]);
+      expect(new Set([1, 2, 3, 4, 5].map((f) => tierOf(monsterLevel(r, f, 1))))).toEqual(new Set([15 + r]));
+      expect(new Set([1, 2, 3, 4, 5].map((f) => tierOf(monsterLevel(r, f, 2))))).toEqual(new Set([20 + r]));
+    }
+  });
+  it('세트 · 전설은 제 이름을 쓴다', () => { const st = newState(T0, 1), it = rollItem(st, new Rng(1), 30, { force: 4 }); expect(TIERS.some((n) => itemName(it).startsWith(n + ' '))).toBe(false); });
+});
+
 describe('장비의 필요 능력치', () => {
   const at = (g: ReturnType<typeof game>, s: Item['s'], b: number, l: number): Item => { const it = rollItem(g.st, new Rng(3), l, { force: 1 }); it.s = s; it.b = b; it.k = -1; it.o = []; it.j = []; g.st.bag.push(it); return it; };
   it('모자라면 못 끼고, 찍으면 낀다. 되돌리면 그 장비는 힘을 잃는다', () => {
@@ -375,7 +399,7 @@ describe('장비의 종류와 세트', () => {
     put(4, 'ring', 'ring1'); put(4, 'ring', 'ring2'); expect(statsOf(st).sets[4]).toBe(1);
   });
   it('착용 레벨이 없다: 능력치만 채우면 레벨이 낮아도 낀다', () => { const g = game(), it = rollItem(g.st, new Rng(2), 90, { force: 4 }); it.s = 'weapon'; it.b = 0; g.st.bag = [it]; const a = statsOf(g.st).atk; g.st.lv = 60; for (const [i, n] of needOf(it).entries()) if (n) g.act('stat', i, n); g.act('equip', it.id); expect(g.st.eq.weapon.id).toBe(it.id); expect(statsOf(g.st).atk).toBeGreaterThan(a * 5); });
-  it('종류가 없던 예전 장비도 읽는다', () => { const st = newState(T0, 1); delete st.eq.weapon.b; expect(itemName(st.eq.weapon)).toBe('장검'); expect(statsOf(st).atk).toBeGreaterThan(0); });
+  it('종류가 없던 예전 장비도 읽는다', () => { const st = newState(T0, 1); delete st.eq.weapon.b; expect(itemName(st.eq.weapon)).toBe('낡은 장검'); expect(statsOf(st).atk).toBeGreaterThan(0); });
 });
 
 describe('방어구 숙련', () => {
