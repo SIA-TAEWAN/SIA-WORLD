@@ -142,7 +142,7 @@ Checks: `node --experimental-strip-types scripts/pg-support.ts <pglite folder>` 
 
 ### 차단 (blocks)
 
-- Table `user_blocks (user_id, blocked, created_at)` (RLS, no client access, both → `profiles` cascade). RPCs `block_user(user)` → `{ id, name, at }` (idempotent; `block self` · `no user` · `block limit` at **100**), `unblock_user(user)` → boolean, `my_blocks()` → `[{ id, name, at }]` with the current nicknames.
+- Table `user_blocks (user_id, blocked, created_at)` (RLS, no client access; `user_id` → `profiles`, `blocked` → `auth.users` since `20261226152050_support_retention.sql`, both cascade). RPCs `block_user(user)` → `{ id, name, at }` (idempotent; `block self` · `no user` · `block limit` at **100**), `unblock_user(user)` → boolean, `my_blocks()` → `[{ id, name, at }]` with the current nicknames ('(지운 캐릭터)' while that login has no character, so the row can still be lifted).
 - **Hiding is done by the screen**, so only places that ask `blocks.js` are filtered. **The server enforces two things: 도전장 (list under the table) and the pairing of 빠른 대전 (시아벽바둑 · 시아대전 · 시아탱크)** — `wall-action` and the shared queue function `_quick_seek` (시아대전 · 시아탱크) read `user_blocks` on every pick and never pair two players while either blocks the other (`games/wall/CLAUDE.md`, `games/war/NOTES.md` §3, `games/tank/CLAUDE.md`). A block made after the two were paired does not end that game, and the game's room list is not filtered.
 
 | Hidden on my screen | Where | By |
@@ -182,10 +182,10 @@ const off = onBlocksChange(() => redraw());      // list read, or block / unbloc
 
 ### Retention
 
-No automatic deletion. Deleting a character removes that player's tickets and block rows (cascade). When a **reported** player's character is deleted, the ticket stays but `target` and `target_name` are cleared (trigger `support_tickets_target_gone`); a nickname typed inside a body cannot be cleaned.
-How long tickets are kept is the owner's decision and belongs in the 개인정보 처리방침 text; until that is decided nothing is deleted and no screen states a period.
+**Tickets are kept for one year** (owner 2026-12-27, `20261226152050_support_retention.sql`): cron `sia-support-cleanup` runs `_support_cleanup(365)` every day at 05:20 KST and deletes every ticket — open ones too — whose last event (written, or answered) is more than 365 days old. No screen states the period; the 개인정보 처리방침 text (the owner's) should say the same number.
+Deleting a character removes that player's tickets and own block list (cascade). When a **reported** player's character is deleted, the ticket stays but `target` and `target_name` are cleared (trigger `support_tickets_target_gone`); a nickname typed inside a body cannot be cleaned.
 
-**Deleting a character also lifts every block against that player and unlinks the reports about them** (the `blocked` side cascades too; character deletion wipes everything keyed to the player by design — `docs/sql-conventions.md` 캐릭터 삭제). With the same login and a new character they show up again for the people who had blocked them, and the report count in the admin list starts from 0. Today only an admin deletes characters (self-deletion is off), so this is the operator's own action; **before switching self-deletion back on**, decide whether blocks and report links should follow the login instead — otherwise deleting the character is a way out of both.
+**Blocks against a player follow the login, not the character** (owner 2026-12-27): `_delete_character` leaves the rows where the player is `blocked`, so with the same login and a new character they are still blocked and show up in the blocker's list under the new nickname. **Reports do not follow**: a deletion unlinks the reports about the player, and the report count in the admin list starts from 0 — keep that in mind before switching self-deletion back on (today only an admin deletes characters).
 
 ## 이용약관 · 개인정보 처리방침 (legal pages)
 

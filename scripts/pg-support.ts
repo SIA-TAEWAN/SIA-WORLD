@@ -5,7 +5,9 @@
  *   - support_mine: 내 글만 (남의 글이 섞이지 않는다), 30건, 답이 달린 글이 위로
  *   - 관리자 목록 · 답 → 플레이어의 unseen → support_seen, 답 없이 닫기 · 열어 두기 · 다시 열기, 신고 수 집계(30일)
  *   - 차단: 자기 자신 · 없는 사람 거절, 다시 불러도 같은 결과, 100명 한도, 풀기
- *   - 캐릭터 삭제: 쓴 사람의 글 · 차단 줄은 함께 지워지고, 신고 대상이 지워지면 글은 남되 대상 칸과 닉네임이 비워진다
+ *   - 캐릭터 삭제: 쓴 사람의 글 · 차단 목록은 함께 지워지고, 신고 대상이 지워지면 글은 남되 대상 칸과 닉네임이 비워진다.
+ *     그 사람을 차단한 줄은 남아 새 캐릭터에도 이어진다 (20261226152050_support_retention.sql)
+ *   - 보관: 마지막 일(쓴 때 · 답한 때)부터 365일이 지난 글만 매일 지운다
  *   - 화면이 따라 적은 숫자 · 목록(shared/support.js 의 SUPPORT · SUPPORT_KINDS · SUPPORT_REASONS, shared/blocks.js 의 BLOCK_MAX)이 서버와 같다
  *   - 차단 ↔ 도전장: 한쪽이라도 차단했으면 duel_create 거절, 차단하는 순간 '그 사람이 보낸 · 내가 아직 시작하지 않은' 도전장만 무효
  *     (기권패가 쌓이지 않고 알림도 없다), 내가 시작한 판 · 내가 보낸 도전장은 그대로, 풀면 다시 보낼 수 있다
@@ -360,22 +362,53 @@ await as(ADM, REPLY, [xAsk, '안녕히 가세요', true]);
 ok((await ticket(aboutX)).target === X && (await ticket(aboutX)).target_name === '떠날사람', '지우기 전: X 를 신고한 글에 대상 · 닉네임');
 ok((await err(ADM, `select public.admin_delete_character($1) r`, [X])) === '', '관리자가 X 의 캐릭터를 지움');
 ok((await count('user_id = $1', [X])) === 0 && (await ticket(xAsk)) === undefined && (await ticket(xRep)) === undefined, 'X 가 쓴 글(문의 · 신고 · 받은 답)은 함께 지워짐');
-ok((await one(`select count(*)::int r from public.user_blocks where user_id = $1 or blocked = $1`, [X])) === 0, 'X 의 차단 목록 · X 를 차단한 줄도 함께 지워짐');
+ok((await one(`select count(*)::int r from public.user_blocks where user_id = $1`, [X])) === 0, 'X 의 차단 목록은 함께 지워짐');
+ok((await one(`select count(*)::int r from public.user_blocks where user_id = $1 and blocked = $2`, [C, X])) === 1, 'C 가 X 를 차단한 줄은 남음');
 const left = await ticket(aboutX);
 ok(left?.user_id === C && left.target === null && left.target_name === null && left.reason === 'name' && left.body === '이 사람 닉네임이 이상해요', 'X 를 신고한 글은 남고 대상 칸 · 신고 당시 닉네임만 비워짐');
 ok((await one(`select count(*)::int r from public.support_tickets x where x::text like '%떠날사람%' or x::text like $1`, [`%${X}%`])) === 0, 'support_tickets 어디에도 X 의 id · 옛 닉네임이 남지 않음');
 const gone = (await as(ADM, `select public.admin_support_list('open', 100) r`)).list.find((x: Row) => x.id === aboutX);
 ok(gone && gone.target === null && gone.target_name === null && gone.target_was === null && gone.reports === null, '관리자 목록: 지워진 대상은 빈 칸');
 ok((await as(C, `select public.support_mine() r`)).list.find((x: Row) => x.id === aboutX).target_name === null, '신고한 사람의 목록에서도 닉네임이 비워짐');
-ok((await as(C, `select public.my_blocks() r`)).every((x: Row) => x.id !== X), 'C 의 차단 목록에서 X 가 빠짐');
+ok((await as(C, `select public.my_blocks() r`)).find((x: Row) => x.id === X)?.name === '(지운 캐릭터)', 'C 의 차단 목록에서 X 는 (지운 캐릭터) 로 보임');
 // 캐릭터가 없는 로그인 (지운 뒤 새 캐릭터를 만들기 전)
 ok(/need login/.test(await sendErr(X, 'ask', '캐릭터 없이 보내기')), '캐릭터가 없으면 보내기 → need login');
 ok(/need login/.test(await err(X, `select public.block_user($1) r`, [C])), '캐릭터가 없으면 차단 → need login');
 const mineX = await as(X, `select public.support_mine() r`);
 ok(mineX.list.length === 0 && mineX.unseen === 0 && (await as(X, `select public.my_blocks() r`)).length === 0, '캐릭터가 없으면 내 문의 · 차단 목록은 비어 있음');
+// 같은 로그인으로 새 캐릭터를 만들면 차단이 이어진다
+await as(X, `select public.create_my_character('새사람') r`);
+ok((await as(C, `select public.my_blocks() r`)).find((x: Row) => x.id === X)?.name === '새사람', '새 캐릭터를 만들면 차단 목록에 새 닉네임으로 보임');
+await db.exec(`update public.app_settings set value = 'true'::jsonb where key like 'game_open:%'`);
+ok(/duel blocked/.test(await err(X, `select public.duel_create('block', $1) r`, [C])), '새 캐릭터로도 도전장을 보낼 수 없음 → duel blocked');
+ok((await as(X, `select public.my_blocks() r`)).length === 0, 'X 의 새 캐릭터는 빈 차단 목록으로 시작');
+ok((await as(C, `select public.unblock_user($1) r`, [X])) === true && (await as(C, `select public.my_blocks() r`)).every((x: Row) => x.id !== X), 'C 가 차단을 풀 수 있음');
+await as(C, `select public.block_user($1) r`, [X]);
+await as(ADM, `select public.admin_delete_character($1) r`, [X]);
+ok((await as(C, `select public.unblock_user($1) r`, [X])) === true, '캐릭터가 없는 동안에도 차단을 풀 수 있음');
 // 다른 사람의 것은 그대로
 ok((await count('user_id = $1', [A])) === 6 && (await as(A, `select public.my_blocks() r`)).length === 1, '다른 사람의 글 · 차단 목록은 그대로');
 
+// ---------- 9-2. 1년 보관 ----------
+{
+  const before = await count('true', []);
+  ok((await one(`select public._support_cleanup() r`)) === 0 && (await count('true', [])) === before, '1년이 안 된 글은 지우지 않음');
+  const add = async (days: number, replied: number | null, status: string) =>
+    one(`insert into public.support_tickets (user_id, kind, body, created_at, replied_at, reply, status)
+         values ($1, 'ask', '오래된 글입니다', now() - make_interval(days => $2::int), now() - make_interval(days => $3::int), case when $3::int is null then null else '답' end, $4) returning id r`, [A, days, replied, status]);
+  const oldOpen = await add(366, null, 'open');
+  const oldDone = await add(800, 366, 'done');
+  const lateReply = await add(800, 364, 'done');
+  const young = await add(364, null, 'open');
+  ok((await one(`select public._support_cleanup() r`)) === 2, '1년이 지난 글 두 개를 지움');
+  ok((await ticket(oldOpen)) === undefined && (await ticket(oldDone)) === undefined, '답 없이 1년이 지난 글 · 답한 지 1년이 지난 글이 지워짐');
+  ok((await ticket(lateReply)) !== undefined && (await ticket(young)) !== undefined, '답한 지 1년이 안 된 글 · 쓴 지 1년이 안 된 글은 남음');
+  const month = await add(29, null, 'open');
+  await one(`select public._support_cleanup(1) r`);
+  ok((await ticket(month)) !== undefined, '날수를 잘못 주어도 30일 안의 글은 지우지 않음');
+  ok((await one(`select cmd r from cron.jobs where name = 'sia-support-cleanup'`)) === 'select public._support_cleanup(365)', '매일 정리 예약이 있음');
+  ok(/permission denied/.test(await err(A, `select public._support_cleanup() r`)), '플레이어는 정리 함수를 부를 수 없음');
+}
 // ---------- 10. 화면이 따라 적은 숫자 · 목록 (shared/support.js · shared/blocks.js) ----------
 // 화면은 서버와 같은 숫자를 적어 두고 안내 글 · 보내기 전 확인에 쓴다. 한쪽만 고치면 여기서 걸린다 (docs/sql-conventions.md)
 const supportJs = readFileSync(join(here, '../shared/support.js'), 'utf8');
