@@ -3,7 +3,7 @@ import { K } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { canWear, enhanceCost, enhancePct, itemName } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { calm } from '../settings';
 import { sfx } from '../sfx';
-import { $, G, act, buzz, cost, find, gain, itemCell, itemColor, on, pop, rise, unpop } from './core';
+import { $, G, act, buzz, cost, find, gain, itemCell, itemColor, isWorn, on, pop, rise, unpop } from './core';
 
 interface Dot { x: number; y: number; vx: number; vy: number; t: number; max: number; s: number; c: string; g: number; smoke?: boolean }
 interface Ring { t: number; max: number; r: number; c: string; w: number }
@@ -31,7 +31,7 @@ export function forge(id: number, back: () => void, key?: string): void {
   const cv = $<HTMLCanvasElement>('.fgc', p), fx = new Sparks(cv, () => { const a = $('.fgi', p)?.getBoundingClientRect(), b = cv.getBoundingClientRect(); return a ? { x: a.left + a.width / 2 - b.left, y: a.top + a.height / 2 - b.top } : { x: 0, y: 0 }; });
   const show = (how: '' | 'ok' | 'big' | 'no' = ''): void => {
     const it = find(id)!, max = it.e >= K.maxEnh, c = enhanceCost(it), pc = enhancePct(it.e), short = G.st.gold < c.gold || G.st.dust < c.dust, r = max ? null : rise(it, canWear(G.st, it) ? (key ?? gain(it).key) : null), row = ([n, a, b]: [string, string, string]): string => `<span>${n}</span><i>${a}</i><b class="good">${b} ▲</b>`;
-    body.innerHTML = `<div class="fgi ${how}" style="--g:${itemColor(it)}"><i class="rays"></i>${itemCell(it, { big: true })}</div><div class="c" style="color:${itemColor(it)};font-size:18px">${itemName(it)}</div>
+    body.innerHTML = `<div class="fgi ${how}" style="--g:${itemColor(it)}"><i class="rays"></i>${itemCell(it, { big: true })}</div><div class="c" style="color:${itemColor(it)};font-size:18px">${itemName(it)}${isWorn(it) ? ' <span class="wornc">착용 중</span>' : ''}</div>
       <div class="fge ${how}" role="status">${how === 'no' ? '<b class="bad">실패</b><small>장비는 그대로예요</small>' : max ? `<b class="goldc">+${it.e}</b><small>끝까지 강화했어요</small>` : how ? `<b class="goldc">+${it.e} 성공!</b>` : `<b>+${it.e}</b><i>▶</i><b class="good">+${it.e + 1}</b>`}</div>
       ${r ? `<div class="vt fgv">${r.own.map(row).join('')}</div>${r.rows.length ? `<div class="vt fgw">${r.rows.map(row).join('')}</div>` : ''}<div class="fgp"><span>성공 확률</span><div class="bar"><i style="transform:scaleX(${pc / 100});background:${pc >= 85 ? 'var(--good)' : pc >= 55 ? 'var(--gold)' : '#ff8a5a'}"></i></div><b>${pc}%</b></div>${cost(c)}` : ''}
       <div class="row foot"><button class="btn quiet" type="button" data-b>돌아가기</button>${max ? '' : `<button class="btn gold" type="button" data-go ${short ? 'disabled' : ''}>${short ? '재료가 모자라요' : '강화하기'}</button>`}</div>`;

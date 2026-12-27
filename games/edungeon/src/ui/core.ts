@@ -45,9 +45,12 @@ export function gain(it: Item, st = G.st): { key: string; d: number } {
   const now = statsOf(st).power, keys = it.s === 'ring' ? ['ring1', 'ring2'] : [it.s as string];
   return keys.map((key) => ({ key, d: statsOf(st, { ...st.eq, [key]: it }, it.id).power - now })).sort((a, b) => b.d - a.d)[0];
 }
-export function itemCell(it: Item | null | undefined, o: { id?: string; up?: boolean; slot?: SlotId; big?: boolean } = {}): string {
+/** 지금 끼고 있는 장비인가 */
+export const isWorn = (it: Item): boolean => Object.values(G.st.eq).some((x) => x.id === it.id);
+/** worn: 끼고 있는 것에 '착용' 딱지 (끼운 것과 가방의 것이 섞여 나오는 목록에서) */
+export function itemCell(it: Item | null | undefined, o: { id?: string; up?: boolean; slot?: SlotId; big?: boolean; worn?: boolean } = {}): string {
   if (!it) return `<button type="button" class="it empty" ${o.id ?? ''} aria-label="${o.slot ? slotName(o.slot) : '빈 칸'}">${o.slot ? slotPic(o.slot) : ''}</button>`;
-  return `<button type="button" class="it${o.big ? ' big' : ''}${it.g > 4 ? ' my' : ''}${canWear(G.st, it) && !meets(G.st, it) ? ' lack' : ''}" style="--g:${itemColor(it)}" ${o.id ?? ''} aria-label="${pieceOf(it) ? '세트' : GRADES[it.g].n} ${itemName(it)}">${itemPic(it)}${it.e ? `<u>+${it.e}</u>` : ''}${it.x ? '<s>🔒</s>' : ''}${o.up && meets(G.st, it) && gain(it).d > 0 ? '<s class="up">▲</s>' : ''}</button>`;
+  return `<button type="button" class="it${o.big ? ' big' : ''}${it.g > 4 ? ' my' : ''}${canWear(G.st, it) && !meets(G.st, it) ? ' lack' : ''}" style="--g:${itemColor(it)}" ${o.id ?? ''} aria-label="${pieceOf(it) ? '세트' : GRADES[it.g].n} ${itemName(it)}">${itemPic(it)}${it.e ? `<u>+${it.e}</u>` : ''}${o.worn && isWorn(it) ? '<em class="on">착용</em>' : ''}${it.x ? '<s>🔒</s>' : ''}${o.up && meets(G.st, it) && gain(it).d > 0 ? '<s class="up">▲</s>' : ''}</button>`;
 }
 export const optText = (l: [keyof typeof OPTS, number][]): string => l.map(([o, v]) => `${OPTS[o].n} +${v}%`).join(', ');
 export const pct = (v: number): string => `${Math.round(v * 10) / 10}%`;
