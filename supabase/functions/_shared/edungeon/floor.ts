@@ -64,11 +64,23 @@ function plan(r: Rng, layout: Layout, boss: boolean, size: 'short' | 'first' | '
   return { at, links };
 }
 
+/** 이야기 층을 길게 (주인 요청 2026-12-27: 층이 짧다): 목표의 방 뒤로 방을 더 잇는다. 맨 뒤에 붙은 방이 새 목표의 방이 된다 */
+export const MORE = 4;
+function grow(r: Rng, at: P[], links: P[], more: number): void {
+  const used = new Set(at.map((a) => a.join())), D: P[] = [[1, 0], [0, -1], [-1, 0], [0, -1]];
+  for (let k = 0; k < more; k++) {
+    const p = at.length - 1; let q: P | null = null;
+    for (let t = 0; t < 12 && !q; t++) { const [dx, dz] = D[r.int(4)], c: P = [at[p][0] + dx, at[p][1] + dz]; if (!used.has(c.join())) q = c; }
+    q ??= [at[p][0], Math.min(...at.map((a) => a[1])) - 1];
+    used.add(q.join()); links.push([p, at.length]); at.push(q);
+  }
+}
+
 /** region: 정예의 종류를 고른다 (첫 지역 앞 층은 쉬운 셋만). wild: 0 보통 · 1 악몽 · 2 지옥 (변종 · 섞임 · 특별 규칙). short: 심연 (제한 시간이 있어 짧다) */
 export function genFloor(seed: number, floor: number, boss: boolean, region = 0, wild = 0, short = false): Floor {
   const r = new Rng(seed);
   const layout: Layout = !region && floor === 1 ? 'walk' : boss ? LAYOUTS[r.int(2)] : LAYOUTS[r.int(short ? 5 : LAYOUTS.length)];
-  const { at, links } = plan(r, layout, boss, short ? 'short' : !region && floor === 1 ? 'first' : 'long', floor >= 4 ? 9 : 11), n = at.length; if (layout === 'field' && short) links.push([at[6][0] ? 5 : 4, 6]);
+  const { at, links } = plan(r, layout, boss, short ? 'short' : !region && floor === 1 ? 'first' : 'long', floor >= 4 ? 9 : 11); if (!short && !boss && (region || floor > 1)) grow(r, at, links, MORE); const n = at.length; if (layout === 'field' && short) links.push([at[6][0] ? 5 : 4, 6]);
   if (layout === 'loop' && short) { for (let i = 0; i < 6; i++) links.push([i, (i + 1) % 6]); links.push([at[6][0] ? 3 : 4, 6]); }
   const x0 = Math.min(...at.map((a) => a[0])), z0 = Math.min(...at.map((a) => a[1]));
   const w = (Math.max(...at.map((a) => a[0])) - x0 + 1) * STEP + 2, h = (Math.max(...at.map((a) => a[1])) - z0 + 1) * STEP + 2;

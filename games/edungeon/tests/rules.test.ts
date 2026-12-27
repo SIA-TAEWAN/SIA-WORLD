@@ -6,7 +6,7 @@ import { NODES, TREE } from '../../../supabase/functions/_shared/edungeon/tree.t
 import { PET, PETS } from '../../../supabase/functions/_shared/edungeon/pets.ts';
 import { JOURNEY, MIX_N, MYTH, MYTHIC, SEASON, TIDES, WORDS, journeyReward, seasonEnd, seasonOf, tideOf } from '../../../supabase/functions/_shared/edungeon/season.ts';
 import { hasArt } from '../src/ui/gearart.ts';
-import { genFloor, goalOf, leastMs } from '../../../supabase/functions/_shared/edungeon/floor.ts';
+import { MORE, genFloor, goalOf, leastMs } from '../../../supabase/functions/_shared/edungeon/floor.ts';
 import { Rng } from '../../../supabase/functions/_shared/edungeon/rng.ts';
 import { lackOf, meets, needOf, nextDayAt, optSpan, canWear, cleanState, journeyNow, mixOf, mythOf, dayOf, enhanceCost, fits, floorOf, itemMain, sellGold, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState, type Item } from '../../../supabase/functions/_shared/edungeon/rules.ts';
 
@@ -122,7 +122,7 @@ describe('층 만들기', () => {
       for (const m of [...f.mobs, ...f.spots]) expect(seen[(m.z | 0) * f.w + (m.x | 0)]).toBe(1);
       const last = f.mobs[goalOf(f)];
       expect(boss ? last.role === 'boss' : last.trait > 0).toBe(true);
-      if (!boss) { expect(f.rooms.length).toBeGreaterThanOrEqual(6); expect(f.rooms.length).toBeLessThanOrEqual(13); }
+      if (!boss) { expect(f.rooms.length).toBeGreaterThanOrEqual(6); expect(f.rooms.length).toBeLessThanOrEqual(13 + MORE); }
       for (const t of f.traps) expect(seen[(t.z | 0) * f.w + (t.x | 0)]).toBe(1);
       for (const o of f.solid) expect(f.cells[(o.z | 0) * f.w + (o.x | 0)]).not.toBe(1);
     }
@@ -252,7 +252,7 @@ describe('층 결과 검사', () => {
   });
   it('이미 깬 층을 쉬지 않고 돌아도 처치는 초당 12마리꼴', () => {
     const g = game(); g.st.lv = 80; for (const c of g.st.cleared) c.fill(5); const from = g.now; let kills = 0;
-    for (let i = 0; i < 120; i++) { g.act('start', 'story', 4, 3, 2); const run = g.st.run!, n = floorOf(run).mobs.length; g.now += 5500; try { g.act('finish', run.id, { won: true, ms: 5500, kills: Array.from({ length: n }, (_, k) => k), picks: [], pots: 0, open: [] }); kills += n; } catch { /* 걸음에 걸렸다 */ } }
+    for (let i = 0; i < 120; i++) { g.act('start', 'story', 4, 3, 2); const run = g.st.run!, n = floorOf(run).mobs.length, ms = leastMs(floorOf(run)) + 50; g.now += ms; try { g.act('finish', run.id, { won: true, ms, kills: Array.from({ length: n }, (_, k) => k), picks: [], pots: 0, open: [] }); kills += n; } catch { /* 걸음에 걸렸다 */ } }
     expect(kills).toBeGreaterThan(720); expect(kills).toBeLessThanOrEqual(720 + ((g.now - from) / 1000) * 12);
   });
   it('같이 하다 화면이 꺼졌던 사람도 보상을 받는다 (기기의 시간은 멈춰 있었다)', () => {
