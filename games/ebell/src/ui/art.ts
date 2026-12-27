@@ -1,4 +1,4 @@
-/** 아이콘 · 초상: 엘리멘탈 키우기와 엘리멘탈 던전의 그림을 빌드 때 같이 쓴다. 없으면 글자로 대신한다 */
+/** 아이콘 · 초상: 엘리멘탈 키우기와 엘리멘탈 나이츠: 원소의 심연의 그림을 빌드 때 같이 쓴다. 없으면 글자로 대신한다 */
 import { KNIGHT } from '../data/knights.ts';
 import type { KnightId } from '../data/types.ts';
 

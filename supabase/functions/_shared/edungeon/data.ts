@@ -1,5 +1,5 @@
 /**
- * 엘리멘탈 던전의 숫자와 이름 (games/edungeon/PRD.md). 능력치 · 드롭 확률 · 몬스터 배치는 모두 여기에만 있다.
+ * 엘리멘탈 나이츠: 원소의 심연의 숫자와 이름 (games/edungeon/PRD.md). 능력치 · 드롭 확률 · 몬스터 배치는 모두 여기에만 있다.
  * 화면 · 테스트 모드 · 서버(edungeon-action)가 같이 쓴다. 시작값이며, 고친 뒤에는 games/edungeon/scripts/bot.ts 로 난이도를 다시 잰다.
  */
 /** 지역 · 보석의 네 원소 */

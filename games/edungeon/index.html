@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-title" content="HAPPY WORLD" />
     <script type="module" src="../../shared/pwa.js" vite-ignore></script>
     <meta name="description" content="원소 기사가 심연을 내려가며 몬스터 무리를 쓸고 장비를 모으는 3D 액션 RPG" />
-    <title>엘리멘탈 던전</title>
+    <title>엘리멘탈 나이츠: 원소의 심연</title>
     <link rel="icon" href="../../shared/images/app/apple-touch-icon.png" vite-ignore />
     <style>html,body{margin:0;height:100%;background:#120c12;color:#f7ead2}.hidden{display:none!important}.boot{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#120c12;color:#f7ead2;font:700 15px system-ui,sans-serif;text-align:center;line-height:1.6}.spin{display:block;width:30px;height:30px;margin:0 auto 10px;border-radius:50%;border:4px solid rgba(255,214,140,.2);border-top-color:#ffb13a;animation:bs .9s linear infinite}@keyframes bs{to{transform:rotate(360deg)}}</style>
   </head>
@@ -58,7 +58,7 @@
       <section id="pick" class="hidden" aria-label="기사 고르기"></section>
 
       <section id="title" class="hidden" aria-label="시작 화면">
-        <div class="logo"><small>원소의 심연</small><h1>엘리멘탈 던전</h1></div>
+        <div class="logo"><small>엘리멘탈 나이츠</small><h1>원소의 심연</h1></div>
         <div class="tbtm"><button id="startBtn" class="btn gold big" type="button">시작하기</button><a class="btn quiet" id="lobby" href="../../index.html">로비로</a></div>
       </section>
     </div>
@@ -71,7 +71,7 @@
       function fail() {
         if (window.__edUp || !boot || boot.getAttribute('data-f')) return;
         boot.setAttribute('data-f', '1'); boot.classList.remove('hidden');
-        boot.innerHTML = '<div>엘리멘탈 던전을 불러오지 못했어요.<br><button type="button" onclick="location.reload()" style="min-height:44px;padding:0 22px;margin:12px 4px 0;font:700 15px system-ui,sans-serif;color:#3a1c08;background:#ffc04a;border:0;border-radius:12px">다시 시도</button><a href="../../index.html" style="display:inline-block;line-height:44px;padding:0 16px;color:#f7ead2">로비로</a></div>';
+        boot.innerHTML = '<div>엘리멘탈 나이츠: 원소의 심연을 불러오지 못했어요.<br><button type="button" onclick="location.reload()" style="min-height:44px;padding:0 22px;margin:12px 4px 0;font:700 15px system-ui,sans-serif;color:#3a1c08;background:#ffc04a;border:0;border-radius:12px">다시 시도</button><a href="../../index.html" style="display:inline-block;line-height:44px;padding:0 16px;color:#f7ead2">로비로</a></div>';
       }
       var own = function (u) { return !!u && u.indexOf(location.origin) === 0 && /\/(assets|src)\//.test(u); };
       window.addEventListener('error', function (e) { var t = e.target; if (t && t !== window && (t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && t.rel === 'stylesheet'))) { if (own(t.src || t.href)) fail(); } else if (own(e.filename)) fail(); }, true);

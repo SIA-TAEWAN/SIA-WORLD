@@ -51,6 +51,7 @@ function goal(): string { const st = G.st; for (let d = 0; d < DIFFS.length; d++
 export function startApp(): void {
   view = new View($('#game'), $('#hud')); addEventListener('resize', () => view.resize()); bindInput();
   G.repet = () => { if (scene !== 'town') return; const h = w.hero, st = G.st; w.pal = PETS[st.pet] ? newPal(st.pet, !!st.petc, h) : null; };
+  G.doll = (el) => { if (scene !== 'town') return false; view.close = !!el; view.labels = !el; if (el) { const r = el.getBoundingClientRect(); view.area = { x: r.left, y: r.top, w: r.width, h: r.height }; } return !!el; };
   G.redraw = () => { if (scene === 'pick') return; if (scene === 'town' || scene === 'title') { if (w.elem !== G.st.knight || w.sex !== sexOf(G.st) || w.stats.arm !== statsOf(G.st).arm) { const at = w.hero; town(at.x, at.z, scene); } drawTop(); } };
   town(undefined, undefined, 'title');
   $('#startBtn').addEventListener('click', () => { sfx('enter'); $('#title').classList.add('hidden'); void resend().then(() => { if (some()) roster(); else pickKnight(G.st.knight); }); }); G.roster = roster;
@@ -287,7 +288,7 @@ function loop(now: number): void {
     if (scene === 'fight') { together.after(view); const evs = w.events; w.events = []; for (const e of evs) onEv(e); drawFight(); tutor(); if (!tut) fightTip(w); if (w.done) hideTip(); if (w.done && slowT <= 0 && w.endT > (w.done === 'won' ? 1.9 : 2.2) && !saving) { unpop(); if (sheetOpen()) shut(); paused = true; void finish(); } } else { for (const e of w.events) if (e.t === 'step' || e.t === 'swing' || e.t === 'boom') { view.on(e, w); if (e.t === 'step') sfx(stepSfx()); } if (scene === 'town') talk(); }
     w.events.length = 0;
   }
-  if (sheetOpen() && scene !== 'title' && !saving) return; // 전체 창이 덮고 있으면 그리지 않는다
+  if (sheetOpen() && scene !== 'title' && !saving && !(view.close && scene === 'town')) return; // 전체 창이 덮고 있으면 그리지 않는다 (가방의 캐릭터 창은 그린다)
   if (scene === 'pick') room(); tickTip(); view.render(w, stop && scene !== 'title' ? 0.0001 : dt, near);
 }
 function talk(): void {

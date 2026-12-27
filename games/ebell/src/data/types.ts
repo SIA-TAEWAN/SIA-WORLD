@@ -45,7 +45,7 @@ export const BOSSES = ['golem', 'hydra', 'griffon', 'giant', 'ashen', 'judge', '
 export type BossId = (typeof BOSSES)[number];
 
 /**
- * 소품의 모습 (엘리멘탈 던전의 3D 소품).
+ * 소품의 모습 (엘리멘탈 나이츠: 원소의 심연의 3D 소품).
  * 뒤질 수 있는 것: crate 상자 · barrel 통 · pot 항아리 · books 책장 · chest0 나무 궤짝 · chest1 금 궤짝 · rack 무기 걸이 · shield 방패 걸이 · anvil 모루
  *   grave 비석 · altar 제단 · shrine 작은 사당 · board 알림판 · stall 가판대 · tent 천막 · fire 모닥불 · forge 화덕 · bones 뼈 무더기 · stub 그루터기 · crystal 수정
  * 사람: clerk 접수원 · merchant 상인 · smith 대장장이 · cat 고양이, 그리고 기사 모델 'knight:<속성>:<m|f>' (예: 'knight:wind:f')

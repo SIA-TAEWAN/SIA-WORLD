@@ -1,4 +1,4 @@
-# 엘리멘탈 던전 (games/edungeon)
+# 엘리멘탈 나이츠: 원소의 심연 (games/edungeon)
 
 This file holds what is specific to this game. The repository-wide rules are in the root `CLAUDE.md`. The spec (Korean) is `PRD.md`; art and sound sources are in `ASSETS.md`.
 

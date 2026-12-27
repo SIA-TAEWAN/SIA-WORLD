@@ -11,7 +11,7 @@ import { set } from '../settings';
 import { sfx } from '../sfx';
 
 export const $ = <E extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document): E => r.querySelector<E>(s)!;
-export const G = { api: null as unknown as Api, st: null as unknown as EdState, paid: 0, /** 관리자 계정 */ admin: false, needLogin: (): void => undefined, openRanking: (): void => undefined, openSound: (): void => undefined, roster: (): void => undefined, redraw: (): void => undefined, /** 마을에 선 펫을 바꾼다 */ repet: (): void => undefined };
+export const G = { api: null as unknown as Api, st: null as unknown as EdState, paid: 0, /** 관리자 계정 */ admin: false, needLogin: (): void => undefined, openRanking: (): void => undefined, openSound: (): void => undefined, roster: (): void => undefined, redraw: (): void => undefined, /** 가방의 가운데 창(el)에 캐릭터를 비춘다 (null = 그만). 비추면 true */ doll: (_el: HTMLElement | null): boolean => false, /** 마을에 선 펫을 바꾼다 */ repet: (): void => undefined };
 const url = (g: Record<string, unknown>) => Object.fromEntries(Object.entries(g).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, k.lastIndexOf('.')), v as string]));
 const SK = { ...url(import.meta.glob('../../../idle/public/art/skills/*.webp', { eager: true, query: '?url', import: 'default' })), ...Object.fromEntries(Object.entries(url(import.meta.glob('../art/sk-*.webp', { eager: true, query: '?url', import: 'default' }))).map(([k, v]) => [k.slice(3), v])) };
 const IC = url({ ...import.meta.glob('../../../hduel/public/art/icons/{el_lightning,el_dark}.webp', { eager: true, query: '?url', import: 'default' }), ...import.meta.glob('../../../idle/public/art/icons/{el_*,skill,settings,quest,rank,lock,happycoin,exp,guild}.webp', { eager: true, query: '?url', import: 'default' }) });
@@ -119,7 +119,7 @@ export const sheetOpen = (): string => sheetKey;
 let hushUntil = 0, hushed = false;
 function hush(s: HTMLElement): void { hushUntil = performance.now() + 350; if (hushed) return; hushed = true; s.addEventListener('click', (e) => { if (performance.now() < hushUntil) { e.stopPropagation(); e.preventDefault(); } }, true); }
 export function sheet(key: string, title: string, body: string, foot = '', o: { noClose?: boolean; shut?: () => void; right?: string } = {}): HTMLElement {
-  const s = $('#sheet'), top = sheetKey === key ? (s.querySelector('.sbody')?.scrollTop ?? 0) : 0; if (!sheetKey) { back = document.activeElement as HTMLElement | null; sfx('ui_open'); hush(s); } sheetKey = key; onShut = o.shut ?? null;
+  const s = $('#sheet'), top = sheetKey === key ? (s.querySelector('.sbody')?.scrollTop ?? 0) : 0; if (!sheetKey) { back = document.activeElement as HTMLElement | null; sfx('ui_open'); hush(s); } if (sheetKey && sheetKey !== key) onShut?.(); /* 다른 창으로 바뀔 때도 앞 창을 닫은 것으로 */ sheetKey = key; onShut = o.shut ?? null; s.classList.remove('see');
   s.setAttribute('aria-label', title); s.innerHTML = `${title ? `<div class="shead"><h2>${title}</h2>${o.right ?? ''}${o.noClose ? '' : '<button class="round" type="button" data-shut aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>'}</div>` : ''}<div class="sbody">${body}</div>${foot ? `<div class="sfoot">${foot}</div>` : ''}`;
   s.classList.remove('hidden'); $('.sbody', s).scrollTop = top; s.querySelector('[data-shut]')?.addEventListener('click', shut); return s;
 }

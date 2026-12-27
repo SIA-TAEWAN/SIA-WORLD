@@ -58,7 +58,7 @@ Latest: `20261224234105_sec_coin_lock.sql`. Checks: `node --experimental-strip-t
 
 - Attendance (`20261207020547_attendance_coins.sql`, `claim_attendance`): 10 해피코인 a KST day + 100 on every 7th day of a streak. Card: `shared/attendance.js`.
 - Weekend event (`20261207020548_weekend_event.sql`, `weekend_event()`): Sat–Sun, one game, one finished play → 100 (once a weekend). Judged from `sia_coin_logs` / `character_play_counts` / `play_marks` (no per-game hook).
-- The weekend game rotates weekly over the **open** games in `_weekend_games()` (latest: `20261223080556_hduel.sql`; 키우기 games, 해피에이스 3D and 엘리멘탈 던전 are not in it), skipping matgo and casino (`_weekend_auto_pick`, `20261224040137_weekend_skip_card_games.sql`), or is set by the admin (`set_weekend_game`: auto / off / id, `app_settings.weekend_game`). A new game with per-play 해피코인 joins with a row there — id, its `sia_coin_logs` ids, order (해피에이스 3D did not: device-reported results, `games/ace3d/CLAUDE.md`).
+- The weekend game rotates weekly over the **open** games in `_weekend_games()` (latest: `20261223080556_hduel.sql`; 키우기 games, 해피에이스 3D and 엘리멘탈 나이츠: 원소의 심연 are not in it), skipping matgo and casino (`_weekend_auto_pick`, `20261224040137_weekend_skip_card_games.sql`), or is set by the admin (`set_weekend_game`: auto / off / id, `app_settings.weekend_game`). A new game with per-play 해피코인 joins with a row there — id, its `sia_coin_logs` ids, order (해피에이스 3D did not: device-reported results, `games/ace3d/CLAUDE.md`).
 - Banner + admin row: `shared/weekend.js`, mounted by `shared/rewards.js`. Check: `scripts/pg-weekend-ach.ts`.
 
 ## 함께 이벤트 (community event)

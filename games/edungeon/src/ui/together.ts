@@ -101,7 +101,7 @@ export const together = {
   async invite(): Promise<void> {
     if (!party?.code || !party.online) { toast('방을 만드는 중이에요. 잠시 뒤 다시 눌러 주세요'); return; }
     called = true; const u = new URL(location.href); u.search = ''; u.hash = ''; if (LOCAL_MODE) u.searchParams.set('local', '1'); u.searchParams.set('room', party.code);
-    try { if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share({ title: '엘리멘탈 던전', text: '같이 던전 가요!', url: u.href }); return; } } catch (e) { if ((e as Error).name === 'AbortError') return; }
+    try { if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share({ title: '엘리멘탈 나이츠: 원소의 심연', text: '같이 던전 가요!', url: u.href }); return; } } catch (e) { if ((e as Error).name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(u.href); toast('초대 링크를 복사했어요'); } catch { toast('링크를 복사하지 못했어요'); }
   },
   /** 시험 · 확인용 */

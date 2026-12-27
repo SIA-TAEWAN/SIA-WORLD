@@ -105,7 +105,7 @@ export const GAMES = [
   { id: 'hsummon', name: '엘리멘탈 소환사', desc: '엘리멘탈 나이츠의 기사 · 보스 · 몬스터 53종을 뽑아 4명 팀으로 싸우는 턴제 RPG · 세로 화면 · 1인용',
     path: 'games/hsummon/', image: 'shared/images/card-hsummon.png', open: false, channels: ['hsummon-lobby'], plays: [] },
   // 3D 핵앤슬래시 (Three.js): 상태는 서버가 계산하고(edungeon-action) 전투는 다시 돌려 보지 않고 범위 · 시간만 본다
-  { id: 'edungeon', name: '엘리멘탈 던전', desc: '원소 기사로 몬스터 무리를 쓸고 장비를 모으며 심연을 내려가는 3D 액션 RPG · 세로 화면 · 1인용',
+  { id: 'edungeon', name: '엘리멘탈 나이츠: 원소의 심연', desc: '원소 기사로 몬스터 무리를 쓸고 장비를 모으며 심연을 내려가는 3D 액션 RPG · 세로 화면 · 1인용',
     path: 'games/edungeon/', image: 'shared/images/card-edungeon.png', open: false, channels: ['edungeon-lobby'] },
   // 1인용 3D 액션 RPG (Three.js): 서버가 판을 다시 돌려 보지 않고 구역 순서 · 시간만 본다 (*_ebell.sql). 이야기 8장 · 엔딩 넷
   { id: 'ebell', name: '엘리멘탈 나이츠: 멈춘 종', desc: '여섯 기사가 세 시대를 오가며 멈춘 종을 다시 울리는 3D 액션 RPG · 가로 화면 · 1인용',
@@ -122,7 +122,7 @@ export const GAMES = [
  * image (선택): 묶음 카드 전용 그림 (저장소 맨 위 기준 주소, 16:10). 없거나 못 불러오면 로비가 멤버 카드 콜라주를 그린다.
  * 가로본능: 가로 화면 전용 게임 (shared/orientation.js 로 세로면 '가로로 돌려주세요' 안내). 시아탱크가 첫 게임, 시아산책 · 시아보글 · 시아대전 · 시아던전 · 시아요괴행 · 시아피구 · 시아공성전 · 해피에이스 3D가 뒤를 잇는다.
  *   게임 주소(games/tank/)·id·game_open:tank·접속자 채널·랭킹은 그대로 — 로비에서 보이는 묶음만 바뀐다.
- * top (선택): 로비 맨 위에 고정 (NEW · 많이 한 순서보다 앞). 엘리멘탈 = 엘리멘탈 나이츠 · 엘리멘탈 나이츠 키우기 · 엘리멘탈 듀얼 · 엘리멘탈 소환사 · 엘리멘탈 던전 (2026-12-24 주인.
+ * top (선택): 로비 맨 위에 고정 (NEW · 많이 한 순서보다 앞). 엘리멘탈 = 엘리멘탈 나이츠 · 엘리멘탈 나이츠 키우기 · 엘리멘탈 듀얼 · 엘리멘탈 소환사 · 엘리멘탈 나이츠: 원소의 심연 (2026-12-24 주인.
  *   그 전에는 엘리멘탈 나이츠 하나뿐인 묶음 'knights' 였다). 전용 그림이 없어 멤버 카드 콜라주로 그린다.
  *   다른 묶음처럼 누르면 #g=elemental 로 네 게임이 나온다. 보이는(열린) 게임이 하나뿐이면 그 게임 카드처럼 그리고 바로 게임으로 간다.
  */
