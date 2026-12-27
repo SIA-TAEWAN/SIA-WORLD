@@ -2,7 +2,7 @@
 import { GRADES, KNIGHTS, OPTS, SLOTS, GEM_NAME, GEM_OPT, gemValue, type Core, type Elem, type Sex, type SlotId } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { KINDS, SETS, SET_C, UNIQUE } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
 import { FAMILY, FAM_SLOTS, MASTERY, armOf } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
-import { canWear, fits, itemMain, itemName, kindOf, mythOf, pieceOf, sexOf, statsOf, uniqOf, type ActionId, type EdState, type Item } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { canWear, fits, itemMain, itemName, kindOf, mythOf, pieceOf, sexOf, statsOf, uniqOf, type ActionId, type EdState, type Item, type Stats } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { WORDS } from '../../../../supabase/functions/_shared/edungeon/season.ts';
 import { gearArt, ico } from './gearart';
 import { friendly, type Api } from '../net/api';
@@ -55,10 +55,23 @@ export const setLines = (k: number, worn: number): string => SETS[k].fx.map((f) 
 /** 방어구 숙련: 이름 · 효과 줄 */
 export const mastName = (e: Elem = G.st.knight): string => `${FAMILY[MASTERY[e].fam]} 숙련`;
 export const mastLines = (n: number, e: Elem = G.st.knight): string => { const m = MASTERY[e], o = (x: [keyof typeof OPTS, number], k = 1) => `${OPTS[x[0]].n} +${x[1] * k}%`; return `<div class="fxl ${n ? 'good' : 'dim'}"><b>1</b>한 칸마다 ${o(m.each)}</div><div class="fxl ${n >= FAM_SLOTS.length ? 'good' : 'dim'}"><b>${FAM_SLOTS.length}</b>${m.full.map((x) => o(x)).join(', ')}</div>`; };
-export function itemInfo(it: Item): string {
+/** 비교 창에 견주는 능력치 [이름, 값, 보이는 꼴] */
+const VS: [string, (s: Stats) => number, (v: number) => string][] = [['공격력', (s) => s.atk, num], ['체력', (s) => s.hp, num], ['치명타 확률', (s) => s.crit, pct], ['치명타 피해', (s) => s.cdmg, pct], ['공격 속도', (s) => s.aspd, (v) => '×' + v.toFixed(2)], ['이동 속도', (s) => s.speed, (v) => v.toFixed(1)], ['스킬 피해', (s) => s.skill, pct], ['스킬 범위', (s) => s.area, pct], ['재사용 감소', (s) => s.cdr, pct], ['마력 회복', (s) => s.mana, pct], ['상태 이상 시간', (s) => s.status, pct], ['받는 피해 감소', (s) => s.dr, pct], ['골드 획득', (s) => s.gold, pct]];
+/** 끼고 있는 것과 나란히: 두 장비 · 달라지는 능력치 · 켜지고 꺼지는 효과 */
+export function versus(it: Item, key: string): string {
+  const st = G.st, old = st.eq[key] as Item | undefined, a = statsOf(st), b = statsOf(st, { ...st.eq, [key]: it }), up = (d: number) => (d > 0 ? 'good' : d < 0 ? 'bad' : 'dim'), mark = (d: number) => (d > 0 ? '▲' : d < 0 ? '▼' : '');
+  const one = (x: Item | undefined, t: string) => `<div class="vc"><small>${t}</small>${x ? itemCell(x) : `<i class="it empty"></i>`}<span style="color:${x ? itemColor(x) : 'var(--dim)'}">${x ? itemName(x) + (x.e ? ' +' + x.e : '') : '빈 칸'}</span>${x ? `<small>${pieceOf(x) ? '세트' : GRADES[x.g].n}</small>` : ''}</div>`;
+  const rows = VS.map(([n, f, show]) => ({ n, was: show(f(a)), now: show(f(b)), d: f(b) - f(a) })).filter((r) => r.was !== r.now).map((r) => `<span>${r.n}</span><i>${r.was}</i><b class="${up(r.d)}">${r.now} ${mark(r.d)}</b>`).join('');
+  const fx = (x: Item | undefined): string[] => (x ? [...(uniqOf(x) >= 0 ? [UNIQUE[x.s][uniqOf(x)].d] : []), ...(mythOf(x) ? [mythOf(x)!.d] : [])] : []), was = fx(old), now = fx(it);
+  const sets = SETS.flatMap((s, i) => { const lit = (n: number) => s.fx.filter((f) => n >= f.n).length; return a.sets[i] === b.sets[i] ? [] : [`<div class="${lit(b.sets[i]) === lit(a.sets[i]) ? 'dim' : up(b.sets[i] - a.sets[i])}">${s.n} 세트 ${a.sets[i]} → ${b.sets[i]}</div>`]; });
+  const more = [...was.filter((x) => !now.includes(x)).map((x) => `<div class="bad">− ${x}</div>`), ...now.filter((x) => !was.includes(x)).map((x) => `<div class="good">＋ ${x}</div>`), ...sets, ...(a.mast !== b.mast ? [`<div class="${up(b.mast - a.mast)}">${mastName()} ${a.mast} → ${b.mast}</div>`] : [])].join('');
+  const d = b.power - a.power; return `<div class="vs">${one(old, '지금')}<i>▶</i>${one(it, '바꾸면')}</div><div class="vp">전투력 <i>${num(a.power)}</i> → <b class="${up(d)}">${num(b.power)}${d ? ` ${mark(d)}${num(Math.abs(d))}` : ''}</b></div>${rows ? `<div class="vt">${rows}</div>` : ''}${more ? `<div class="vf">${more}</div>` : ''}`;
+}
+/** head = 그림과 이름 (비교 창에는 이미 있다) */
+export function itemInfo(it: Item, head = true): string {
   const m = itemMain(it), c = itemColor(it), set = pieceOf(it), [ko, kv] = kindOf(it).o;
   const line = (n: string, v: string) => `<div class="opt"><span>${n}</span><b>${v}</b></div>`;
-  return `<div class="row" style="align-items:center;margin:0 0 8px">${itemCell(it, { big: true })}<div><div style="color:${c};font-size:18px">${itemName(it)}${it.e ? ' +' + it.e : ''}</div><div class="dim">${set ? '세트' : GRADES[it.g].n} · ${kindOf(it).n}${kindOf(it).who ? ` · <span class="${canWear(G.st, it) ? '' : 'bad'}">${KNIGHTS[kindOf(it).who!].name}</span>` : ''}</div></div></div>${kindOf(it).arm ? `<div class="t c goldc" style="margin-bottom:6px">${kindOf(it).arm!.d}</div>` : ''}
+  return `${head ? `<div class="row" style="align-items:center;margin:0 0 8px">${itemCell(it, { big: true })}<div><div style="color:${c};font-size:18px">${itemName(it)}${it.e ? ' +' + it.e : ''}</div><div class="dim">${set ? '세트' : GRADES[it.g].n} · ${kindOf(it).n}${kindOf(it).who ? ` · <span class="${canWear(G.st, it) ? '' : 'bad'}">${KNIGHTS[kindOf(it).who!].name}</span>` : ''}</div></div></div>` : ''}${kindOf(it).arm ? `<div class="t c goldc" style="margin-bottom:6px">${kindOf(it).arm!.d}</div>` : ''}
     ${FAM_SLOTS.includes(it.s) ? `<div class="t c ${fits(G.st.knight, it) ? 'good' : 'dim'}" style="margin-bottom:6px">${set ? '모든 직업' : FAMILY[kindOf(it).fam!]} · ${mastName()} ${fits(G.st.knight, it) ? '✓' : '✕'}</div>` : ''}
     ${m.atk ? line('공격력', '+' + num(Math.max(1, m.atk))) : ''}${m.hp ? line('최대 체력', '+' + num(m.hp)) : ''}${line(OPTS[ko].n, `+${pct(kv)}`)}${it.o.map(([o, v]) => line(OPTS[o].n, `<span class="good">+${v}%</span>`)).join('')}
     ${mythOf(it) ? `<div class="uq myq">✦ ${mythOf(it)!.d}</div>` : ''}${uniqOf(it) >= 0 ? `<div class="uq">★ ${UNIQUE[it.s][uniqOf(it)].d}</div>` : ''}${it.w !== undefined ? `<div class="uq wdq">◆ ${WORDS[it.w].n}: ${optText(WORDS[it.w].o)}</div>` : ''}${it.j.map((j) => `<div class="opt"><span class="${j ? '' : 'dim'}">${j ? gemTitle(j) : '빈 홈'}</span><b class="good">${j ? gemText(j) : ''}</b></div>`).join('')}
