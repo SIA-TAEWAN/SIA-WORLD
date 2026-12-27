@@ -7,6 +7,7 @@ import * as T from 'three';
 import { GRADES, REGIONS, SHRINES, TRAITS, type Role } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { SET_C } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
 import type { Ev, Loot, Mob, Pal, Pet, Tell, Thing, World } from '../sim/world.ts';
+import { TRAP } from '../sim/world.ts';
 import { calm, set } from '../settings';
 import { HUES } from '../../../../supabase/functions/_shared/edungeon/foes.ts';
 import { wildOf } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
@@ -222,6 +223,7 @@ export class View {
     const far = 40 + this.cz * SQ; this.cam.position.set(sx, (sy + far) * SQ, (far - sy) * SQ);
     this.sun.position.set(h.x - 7, 14, h.z + 6); this.sun.target.position.set(h.x, 0, h.z); this.torch.position.set(h.x, 2.6, h.z + 1); this.torch.intensity = 7.5 + Math.sin(this.t * 9) * 0.7;
     if (this.stage.flames) (this.stage.flames.material as T.MeshBasicMaterial).opacity = 0.5 + Math.sin(this.t * 6) * 0.05 + Math.sin(this.t * 17) * 0.02;
+    this.stage.spikes((i) => { const p = (w.time + w.floor.traps[i].off * 0.36) % TRAP.every - TRAP.warn; return p < -0.5 ? 0 : p < 0 ? 0.14 : p < 0.08 ? 0.14 + p * 11 : p < 0.55 ? 1 : Math.max(0, 1 - (p - 0.55) * 3); }); // 끝이 살짝 비치면 곧 솟는다
     if (this.stage.pool) this.stage.pool.offset.set(Math.sin(this.t * 0.16) * 0.12 + this.t * 0.012, this.t * 0.02);
     this.knight.pose(w, w.stop > 0 ? 0 : dt);
     if (this.close) { if (this.knight instanceof Hero3D) this.knight.front(FRONT, h.atkT <= 0, dt); else this.knight.root.rotation.set(FRONT, 0, 0); }

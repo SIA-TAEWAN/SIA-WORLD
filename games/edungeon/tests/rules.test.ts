@@ -8,7 +8,7 @@ import { JOURNEY, MIX_N, MYTH, MYTHIC, SEASON, TIDES, WORDS, journeyReward, seas
 import { hasArt } from '../src/ui/gearart.ts';
 import { genFloor, goalOf, leastMs } from '../../../supabase/functions/_shared/edungeon/floor.ts';
 import { Rng } from '../../../supabase/functions/_shared/edungeon/rng.ts';
-import { nextDayAt, optSpan, canWear, cleanState, journeyNow, mixOf, mythOf, dayOf, enhanceCost, fits, floorOf, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState } from '../../../supabase/functions/_shared/edungeon/rules.ts';
+import { lackOf, meets, needOf, nextDayAt, optSpan, canWear, cleanState, journeyNow, mixOf, mythOf, dayOf, enhanceCost, fits, floorOf, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState, type Item } from '../../../supabase/functions/_shared/edungeon/rules.ts';
 
 const T0 = 1_800_000_000_000;
 function game(seed = 1) {
@@ -77,7 +77,7 @@ describe('신화', () => {
   it('조각을 모으면 고른 칸의 신화를 만든다', () => {
     const g = game(); g.st.lv = 80; g.st.gold = 1e7; g.st.dust = 1e5; g.st.shard = MYTHIC.need - 1; expect(why(() => g.act('forge', 'boots'))).toBe('no shard'); expect(why(() => g.act('forge', 'x'))).toBe('bad input'); g.st.shard++;
     const it = g.act('forge', 'boots').out.item as never as (typeof g.st.bag)[0]; expect([it.g, it.s, it.o.length, it.j.length, g.st.shard]).toEqual([5, 'boots', 4, 3, 0]); expect(itemName(it)).toBe(MYTH.boots.n); expect(mythOf(it)).toBe(MYTH.boots); for (const [o, v] of it.o) expect(v).toBeGreaterThanOrEqual((OPTS[o].v[0] + OPTS[o].v[1]) / 2);
-    g.act('equip', it.id); expect(statsOf(g.st).myth.boots).toBe(true); expect(Object.keys(statsOf(g.st).uniq)).toHaveLength(1); g.act('unequip', 'boots'); expect(why(() => g.act('extract', it.id))).toBe('no item'); expect(g.act('melt', [it.id]).out.shard).toBe(MYTHIC.back); expect(Object.keys(MYTH).sort()).toEqual(SLOTS.map((s) => s.id).sort());
+    g.st.stat[g.st.knight] = needOf(it); g.act('equip', it.id); expect(statsOf(g.st).myth.boots).toBe(true); expect(Object.keys(statsOf(g.st).uniq)).toHaveLength(1); g.act('unequip', 'boots'); expect(why(() => g.act('extract', it.id))).toBe('no item'); expect(g.act('melt', [it.id]).out.shard).toBe(MYTHIC.back); expect(Object.keys(MYTH).sort()).toEqual(SLOTS.map((s) => s.id).sort());
   });
   it('보통 보스는 주지 않고, 지옥 보스는 조각과 아주 가끔 신화를 준다. 시작할 때는 알 수 없다', () => {
     const g = game(9); g.st.first = 'fire'; g.st.cleared = [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]]; g.st.lv = 99; g.clear(0, 5); expect([g.st.shard, g.st.last!.myth]).toEqual([0, undefined]); let n = 0;
@@ -161,7 +161,7 @@ describe('장비', () => {
     g.act('lock', a.id); g.act('melt', [a.id]); expect(g.st.bag).toHaveLength(0); expect(g.st.dust).toBeGreaterThan(0);
   });
   it('보석: 넣고 빼고 셋을 합친다', () => {
-    const g = game(), it = rollItem(g.st, new Rng(1), 5, { force: 4 }); it.s = 'weapon'; g.st.bag = [it]; g.act('equip', it.id); g.st.gems = { fire1: 4 }; g.st.gold = 1e6;
+    const g = game(), it = rollItem(g.st, new Rng(1), 5, { force: 4 }); it.s = 'weapon'; g.st.bag = [it]; g.st.stat.fire = needOf(it); g.act('equip', it.id); g.st.gems = { fire1: 4 }; g.st.gold = 1e6;
     const atk = statsOf(g.st).atk; g.act('gem', it.id, 0, 'fire1'); expect(statsOf(g.st).atk).toBeGreaterThan(atk);
     g.act('gemUp', 'fire1'); expect(g.st.gems).toEqual({ fire2: 1 });
     g.act('gem', it.id, 0, null); expect(g.st.gems.fire1).toBe(1);
@@ -340,6 +340,25 @@ describe('능력치', () => {
     expect(why(() => g.act('stat', 0))).toBe('no point'); g.act('statReset'); expect(statPoints(g.st)).toBe(30); g.act('statAuto'); expect(statPoints(g.st)).toBe(0);
   });
 });
+describe('장비의 필요 능력치', () => {
+  const at = (g: ReturnType<typeof game>, s: Item['s'], b: number, l: number): Item => { const it = rollItem(g.st, new Rng(3), l, { force: 1 }); it.s = s; it.b = b; it.k = -1; it.o = []; it.j = []; g.st.bag.push(it); return it; };
+  it('모자라면 못 끼고, 찍으면 낀다. 되돌리면 그 장비는 힘을 잃는다', () => {
+    const g = game(); g.act('knight', 'fire'); g.st.lv = 41; g.st.gold = 1e6; const it = at(g, 'armor', 0, 41), need = needOf(it);
+    expect(need).toEqual([33, 14, 0, 0]); expect(why(() => g.act('equip', it.id))).toBe('need stat');
+    g.act('stat', 0, 33); expect(lackOf(g.st, it)).toEqual([0, 14, 0, 0]); expect(why(() => g.act('equip', it.id))).toBe('need stat'); g.act('stat', 1, 14); g.act('equip', it.id); expect(g.st.eq.armor.id).toBe(it.id);
+    const on = statsOf(g.st); g.act('statReset'); const off = statsOf(g.st); expect(off.hp).toBeLessThan(on.hp * 0.7); expect(off.mast).toBe(on.mast - 1); expect(statsOf(g.st, g.st.eq, it.id).mast).toBe(on.mast);
+  });
+  it('첫 장비와 장신구는 조건이 없다', () => { const g = game(); for (const s of ['neck', 'ring'] as const) expect(needOf(at(g, s, 0, 90))).toEqual([0, 0, 0, 0]); for (const it of Object.values(g.st.eq)) expect(meets(g.st, it)).toBe(true); });
+  it('무기와 방어구는 저마다 조건이 있고, 추천대로 찍으면 제 직업의 것을 모두 낀다', () => {
+    for (const s of ['weapon', 'off', ...FAM_SLOTS] as const) for (const k of KINDS[s]) expect(k.q!.some((x) => x > 0), k.n).toBe(true);
+    for (const e of ELEMS) for (const lv of [10, 30, 60, 99]) {
+      const g = game(); g.act('knight', e); g.st.lv = lv; g.act('statAuto'); g.st.bag = [];
+      for (const v of [0, 1]) expect(lackOf(g.st, at(g, 'weapon', armOf(e, v), lv)), `${e} ${lv}`).toEqual([0, 0, 0, 0]);
+      for (const s of FAM_SLOTS) KINDS[s].forEach((k, b) => { if (k.fam === MASTERY[e].fam) expect(lackOf(g.st, at(g, s, b, lv)), `${e} ${lv} ${k.n}`).toEqual([0, 0, 0, 0]); });
+    }
+  });
+  it('한 능력치에만 몰면 제 무기도 못 낀다', () => { for (const e of ELEMS) for (const v of [0, 1]) { const q = KINDS.weapon[armOf(e, v)].q!; expect(q.filter((x) => x).length).toBe(2); } });
+});
 describe('장비의 종류와 세트', () => {
   it('모든 종류 · 세트 조각에 그림과 이름이 있다', () => {
     for (const s of SLOTS) { expect(KINDS[s.id].length).toBeGreaterThanOrEqual(3); expect(UNIQUE[s.id]).toHaveLength(6); for (const k of KINDS[s.id]) expect(hasArt(k.pic), k.pic).toBe(true); }
@@ -355,12 +374,12 @@ describe('장비의 종류와 세트', () => {
     put(0, 'helm'); const a = statsOf(st).skill; put(0, 'belt'); expect(statsOf(st).sets[0]).toBe(2); expect(statsOf(st).skill).toBe(a + 15);
     put(4, 'ring', 'ring1'); put(4, 'ring', 'ring2'); expect(statsOf(st).sets[4]).toBe(1);
   });
-  it('착용 레벨이 없다: 1레벨도 높은 레벨 장비를 낀다', () => { const g = game(), it = rollItem(g.st, new Rng(2), 90, { force: 4 }); it.s = 'weapon'; it.b = 0; g.st.bag = [it]; const a = statsOf(g.st).atk; g.act('equip', it.id); expect(g.st.eq.weapon.id).toBe(it.id); expect(statsOf(g.st).atk).toBeGreaterThan(a * 5); });
+  it('착용 레벨이 없다: 능력치만 채우면 레벨이 낮아도 낀다', () => { const g = game(), it = rollItem(g.st, new Rng(2), 90, { force: 4 }); it.s = 'weapon'; it.b = 0; g.st.bag = [it]; const a = statsOf(g.st).atk; g.st.lv = 60; for (const [i, n] of needOf(it).entries()) if (n) g.act('stat', i, n); g.act('equip', it.id); expect(g.st.eq.weapon.id).toBe(it.id); expect(statsOf(g.st).atk).toBeGreaterThan(a * 5); });
   it('종류가 없던 예전 장비도 읽는다', () => { const st = newState(T0, 1); delete st.eq.weapon.b; expect(itemName(st.eq.weapon)).toBe('장검'); expect(statsOf(st).atk).toBeGreaterThan(0); });
 });
 
 describe('방어구 숙련', () => {
-  const wear = (e: (typeof ELEMS)[number], fam: string, n = 5) => { const st = newState(T0, 1), r = new Rng(3); st.knight = e; st.eq = {}; for (const s of FAM_SLOTS.slice(0, n)) { const it = rollItem(st, r, 10, { force: 0 }); st.eq[s] = { ...it, s, b: KINDS[s].findIndex((k) => k.fam === fam) }; } return statsOf(st); };
+  const wear = (e: (typeof ELEMS)[number], fam: string, n = 5) => { const st = newState(T0, 1), r = new Rng(3); st.knight = e; st.eq = {}; st.stat[e] = [30, 30, 30, 30]; for (const s of FAM_SLOTS.slice(0, n)) { const it = rollItem(st, r, 10, { force: 0 }); st.eq[s] = { ...it, s, b: KINDS[s].findIndex((k) => k.fam === fam) }; } return statsOf(st); };
   it('칸마다 세 갈래가 다 있고, 다른 칸에는 없다', () => { for (const s of SLOTS) expect(new Set(KINDS[s.id].map((k) => k.fam)).size, s.id).toBe(FAM_SLOTS.includes(s.id) ? 3 : 1); });
   it('맞는 갈래를 입은 수만큼 켜지고, 맞춰 입는 쪽이 늘 더 세다', () => {
     for (const e of ELEMS) { const own = MASTERY[e].fam; expect(wear(e, own).mast).toBe(5); expect(wear(e, own, 3).mast).toBe(3); for (const f of ['heavy', 'light', 'cloth']) if (f !== own) { expect(wear(e, f).mast).toBe(0); expect(wear(e, own).power, `${e} ${f}`).toBeGreaterThan(wear(e, f).power * 1.1); } }

@@ -176,7 +176,7 @@ export const KNIGHTS: Record<Elem, Knight> = {
     { id: 'mountain_drop', n: '산 떨어뜨리기', d: '높이 뛰어올라 적이 모인 자리를 내려찍는다', shape: 'leap', cd: 20, mp: 40, m: 5.8, r: 4.6, dur: 7, stun: 1.2, ult: true, br: [
       { n: '커다란 산', d: '범위 +25%', r: 1.25 }, { n: '무너지는 산', d: '피해 +30%', m: 1.3 }] },
   ] },
-  lightning: { elem: 'lightning', name: '번개 궁수', role: '멀리서 연사', atk: 1.12, hp: 0.82, aspd: 1.1, speed: 5.5, status: { n: '감전', sec: 3 }, skills: [
+  lightning: { elem: 'lightning', name: '번개 궁수', role: '멀리서 연사', atk: 1.12, hp: 0.6, aspd: 1.1, speed: 5.5, status: { n: '감전', sec: 3 }, skills: [
     { id: 'bolt_shot', n: '번개 화살', d: '멀리 화살을 쏜다. 세 번째는 더 세게 쏜다', shape: 'bow', cd: 0, mp: 0, m: 1, r: 8, br: [
       { n: '긴 시위', d: '사거리 +25%', r: 1.25 }, { n: '벼린 화살촉', d: '피해 +15%', m: 1.15 }] },
     { id: 'volt_roll', n: '번개 구르기', d: '구르면서 번개 화살을 부채꼴로 쏜다', shape: 'roll', cd: 5, mp: 15, m: 0.8, r: 0.7, dur: 3.6, hits: 5, br: [
@@ -192,7 +192,7 @@ export const KNIGHTS: Record<Elem, Knight> = {
     { id: 'arrow_storm', n: '백 발의 화살', d: '움직이면서 사방으로 번개 화살을 쏟아 낸다', shape: 'barrage', cd: 20, mp: 40, m: 0.75, r: 0.6, dur: 2.6, hits: 20, ult: true, br: [
       { n: '이백 발의 화살', d: '지속 시간 +40%', dur: 1.4 }, { n: '벼락 화살', d: '피해 +30%', m: 1.3 }] },
   ] },
-  dark: { elem: 'dark', name: '어둠 법사', role: '한꺼번에 터뜨리기', atk: 1.12, hp: 0.78, aspd: 0.85, speed: 5, status: { n: '저주', sec: 4 }, skills: [
+  dark: { elem: 'dark', name: '어둠 법사', role: '한꺼번에 터뜨리기', atk: 1.12, hp: 0.56, aspd: 0.85, speed: 5, status: { n: '저주', sec: 4 }, skills: [
     { id: 'dark_orb', n: '어둠 구슬', d: '멀리 구슬을 던진다. 세 번째는 더 크게 터진다', shape: 'orb', cd: 0, mp: 0, m: 1, r: 7, br: [
       { n: '먼 어둠', d: '사거리 +25%', r: 1.25 }, { n: '짙은 어둠', d: '피해 +15%', m: 1.15 }] },
     { id: 'shadow_blink', n: '그림자 이동', d: '순간이동하며 떠난 자리와 닿은 자리를 터뜨린다', shape: 'blink', cd: 6, mp: 15, m: 1.5, r: 2.4, dur: 4.5, br: [

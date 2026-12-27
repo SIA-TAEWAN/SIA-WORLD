@@ -2,7 +2,8 @@
 import { GRADES, KNIGHTS, OPTS, SLOTS, GEM_NAME, GEM_OPT, gemValue, type Core, type Elem, type Sex, type SlotId } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { KINDS, SETS, SET_C, UNIQUE } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
 import { FAMILY, FAM_SLOTS, MASTERY, armOf } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
-import { canWear, fits, itemMain, itemName, kindOf, mythOf, pieceOf, sexOf, statsOf, uniqOf, type ActionId, type EdState, type Item, type Stats } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { canWear, fits, lackOf, meets, needOf, itemMain, itemName, kindOf, mythOf, pieceOf, sexOf, statsOf, uniqOf, type ActionId, type EdState, type Item, type Stats } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { STATS } from '../../../../supabase/functions/_shared/edungeon/tree.ts';
 import { WORDS } from '../../../../supabase/functions/_shared/edungeon/season.ts';
 import { gearArt, ico } from './gearart';
 import { friendly, type Api } from '../net/api';
@@ -38,15 +39,15 @@ export const mmss = (ms: number): string => { const s = Math.floor(ms / 1000); r
 export const itemColor = (it: Item): string => (pieceOf(it) ? SET_C : GRADES[it.g].c);
 export const itemPic = (it: Item): string => gearArt(kindOf(it).pic, pieceOf(it) ? it.k : -1);
 
-/** 끼울 수 있는 칸 가운데 가장 이득인 칸과 전투력 차이 (다른 직업의 무기는 0) */
+/** 끼울 수 있는 칸 가운데 가장 이득인 칸과 전투력 차이 (다른 직업의 무기는 0). 능력치가 모자란 것은 채웠을 때의 차이 */
 export function gain(it: Item, st = G.st): { key: string; d: number } {
   if (!canWear(st, it)) return { key: it.s, d: 0 };
   const now = statsOf(st).power, keys = it.s === 'ring' ? ['ring1', 'ring2'] : [it.s as string];
-  return keys.map((key) => ({ key, d: statsOf(st, { ...st.eq, [key]: it }).power - now })).sort((a, b) => b.d - a.d)[0];
+  return keys.map((key) => ({ key, d: statsOf(st, { ...st.eq, [key]: it }, it.id).power - now })).sort((a, b) => b.d - a.d)[0];
 }
 export function itemCell(it: Item | null | undefined, o: { id?: string; up?: boolean; slot?: SlotId; big?: boolean } = {}): string {
   if (!it) return `<button type="button" class="it empty" ${o.id ?? ''} aria-label="${o.slot ? slotName(o.slot) : '빈 칸'}">${o.slot ? slotPic(o.slot) : ''}</button>`;
-  return `<button type="button" class="it${o.big ? ' big' : ''}${it.g > 4 ? ' my' : ''}" style="--g:${itemColor(it)}" ${o.id ?? ''} aria-label="${pieceOf(it) ? '세트' : GRADES[it.g].n} ${itemName(it)}">${itemPic(it)}${it.e ? `<u>+${it.e}</u>` : ''}${it.x ? '<s>🔒</s>' : ''}${o.up && gain(it).d > 0 ? '<s class="up">▲</s>' : ''}</button>`;
+  return `<button type="button" class="it${o.big ? ' big' : ''}${it.g > 4 ? ' my' : ''}${canWear(G.st, it) && !meets(G.st, it) ? ' lack' : ''}" style="--g:${itemColor(it)}" ${o.id ?? ''} aria-label="${pieceOf(it) ? '세트' : GRADES[it.g].n} ${itemName(it)}">${itemPic(it)}${it.e ? `<u>+${it.e}</u>` : ''}${it.x ? '<s>🔒</s>' : ''}${o.up && meets(G.st, it) && gain(it).d > 0 ? '<s class="up">▲</s>' : ''}</button>`;
 }
 export const optText = (l: [keyof typeof OPTS, number][]): string => l.map(([o, v]) => `${OPTS[o].n} +${v}%`).join(', ');
 export const pct = (v: number): string => `${Math.round(v * 10) / 10}%`;
@@ -59,7 +60,7 @@ export const mastLines = (n: number, e: Elem = G.st.knight): string => { const m
 const VS: [string, (s: Stats) => number, (v: number) => string][] = [['공격력', (s) => s.atk, num], ['체력', (s) => s.hp, num], ['치명타 확률', (s) => s.crit, pct], ['치명타 피해', (s) => s.cdmg, pct], ['공격 속도', (s) => s.aspd, (v) => '×' + v.toFixed(2)], ['이동 속도', (s) => s.speed, (v) => v.toFixed(1)], ['스킬 피해', (s) => s.skill, pct], ['스킬 범위', (s) => s.area, pct], ['재사용 감소', (s) => s.cdr, pct], ['마력 회복', (s) => s.mana, pct], ['상태 이상 시간', (s) => s.status, pct], ['받는 피해 감소', (s) => s.dr, pct], ['골드 획득', (s) => s.gold, pct]];
 /** 끼고 있는 것과 나란히: 두 장비 · 달라지는 능력치 · 켜지고 꺼지는 효과 */
 export function versus(it: Item, key: string): string {
-  const st = G.st, old = st.eq[key] as Item | undefined, a = statsOf(st), b = statsOf(st, { ...st.eq, [key]: it }), up = (d: number) => (d > 0 ? 'good' : d < 0 ? 'bad' : 'dim'), mark = (d: number) => (d > 0 ? '▲' : d < 0 ? '▼' : '');
+  const st = G.st, old = st.eq[key] as Item | undefined, a = statsOf(st), b = statsOf(st, { ...st.eq, [key]: it }, it.id), up = (d: number) => (d > 0 ? 'good' : d < 0 ? 'bad' : 'dim'), mark = (d: number) => (d > 0 ? '▲' : d < 0 ? '▼' : '');
   const one = (x: Item | undefined, t: string) => `<div class="vc"><small>${t}</small>${x ? itemCell(x) : `<i class="it empty"></i>`}<span style="color:${x ? itemColor(x) : 'var(--dim)'}">${x ? itemName(x) + (x.e ? ' +' + x.e : '') : '빈 칸'}</span>${x ? `<small>${pieceOf(x) ? '세트' : GRADES[x.g].n}</small>` : ''}</div>`;
   const rows = VS.map(([n, f, show]) => ({ n, was: show(f(a)), now: show(f(b)), d: f(b) - f(a) })).filter((r) => r.was !== r.now).map((r) => `<span>${r.n}</span><i>${r.was}</i><b class="${up(r.d)}">${r.now} ${mark(r.d)}</b>`).join('');
   const fx = (x: Item | undefined): string[] => (x ? [...(uniqOf(x) >= 0 ? [UNIQUE[x.s][uniqOf(x)].d] : []), ...(mythOf(x) ? [mythOf(x)!.d] : [])] : []), was = fx(old), now = fx(it);
@@ -72,7 +73,7 @@ export const find = (id: number): Item | undefined => G.st.bag.find((x) => x.id 
 export function rise(it: Item, key: string | null): { own: [string, string, string][]; rows: [string, string, string][] } {
   const up: Item = { ...it, e: it.e + 1 }, m = itemMain(it), n = itemMain(up), show = (a: number, b: number): [string, string] => (num(a) === num(b) || b < 20 ? ['+' + a.toFixed(1), '+' + b.toFixed(1)] : ['+' + num(a), '+' + num(b)]), own: [string, string, string][] = [];
   if (m.atk) own.push(['장비 공격력', ...show(m.atk, n.atk)]); if (m.hp) own.push(['장비 체력', ...show(m.hp, n.hp)]); if (!key) return { own, rows: [] };
-  const a = statsOf(G.st, { ...G.st.eq, [key]: it }), b = statsOf(G.st, { ...G.st.eq, [key]: up }); return { own, rows: [['전투력', num(a.power), num(b.power)] as [string, string, string], ...VS.map(([t, f, s]): [string, string, string] => ['내 ' + t, s(f(a)), s(f(b))])].filter((r) => r[1] !== r[2]) };
+  const a = statsOf(G.st, { ...G.st.eq, [key]: it }, it.id), b = statsOf(G.st, { ...G.st.eq, [key]: up }, it.id); return { own, rows: [['전투력', num(a.power), num(b.power)] as [string, string, string], ...VS.map(([t, f, s]): [string, string, string] => ['내 ' + t, s(f(a)), s(f(b))])].filter((r) => r[1] !== r[2]) };
 }
 /** 드는 재료: 그림 · 필요한 수 · 가진 수. 모자라면 붉게 */
 export const cost = (c: { gold: number; dust: number }): string => `<div class="mats">${([[icon('coin'), '골드', c.gold, G.st.gold], [ico('dust'), '강화 조각', c.dust, G.st.dust]] as const).filter((x) => x[2]).map(([p, n, need, have]) => `<div class="${have < need ? 'lack' : ''}"><span>${p}</span><div><small>${n}</small><b>${num(need)}</b><small>가진 것 ${num(have)}</small></div></div>`).join('')}</div>`;
@@ -81,12 +82,17 @@ export const sockets = (it: Item, id = ''): string => (it.j.length ? `<div class
 /** 끼울 때 나는 소리: 쇠 · 천 · 장신구 */
 export const wearSfx = (it: Item): void => sfx(it.s === 'neck' || it.s === 'ring' ? 'charm' : it.s === 'weapon' || kindOf(it).fam === 'heavy' || kindOf(it).pic === 'shield' ? 'metal' : 'cloth');
 /** head = 그림과 이름 (비교 창에는 이미 있다) */
+/** 필요 능력치 한 줄 (모자라면 빨갛게) */
+export function needLine(it: Item): string {
+  const lack = lackOf(G.st, it), l = needOf(it).flatMap((n, i) => (n ? [`<b class="${lack[i] ? 'bad' : 'good'}">${STATS[i].n} ${n}</b>`] : []));
+  return l.length ? `<div class="opt need"><span>필요</span><span>${l.join('')}</span></div>` : '';
+}
 export function itemInfo(it: Item, head = true, tap = ''): string {
   const m = itemMain(it), c = itemColor(it), set = pieceOf(it), [ko, kv] = kindOf(it).o;
   const line = (n: string, v: string) => `<div class="opt"><span>${n}</span><b>${v}</b></div>`;
   return `${head ? `<div class="row" style="align-items:center;margin:0 0 8px">${itemCell(it, { big: true })}<div><div style="color:${c};font-size:18px">${itemName(it)}${it.e ? ' +' + it.e : ''}</div><div class="dim">${set ? '세트' : GRADES[it.g].n} · ${kindOf(it).n}${kindOf(it).who ? ` · <span class="${canWear(G.st, it) ? '' : 'bad'}">${KNIGHTS[kindOf(it).who!].name}</span>` : ''}</div></div></div>` : ''}${kindOf(it).arm ? `<div class="t c goldc" style="margin-bottom:6px">${kindOf(it).arm!.d}</div>` : ''}
     ${FAM_SLOTS.includes(it.s) ? `<div class="t c ${fits(G.st.knight, it) ? 'good' : 'dim'}" style="margin-bottom:6px">${set ? '모든 직업' : FAMILY[kindOf(it).fam!]} · ${mastName()} ${fits(G.st.knight, it) ? '✓' : '✕'}</div>` : ''}
-    ${m.atk ? line('공격력', '+' + num(Math.max(1, m.atk))) : ''}${m.hp ? line('최대 체력', '+' + num(m.hp)) : ''}${line(OPTS[ko].n, `+${pct(kv)}`)}${it.o.map(([o, v]) => line(OPTS[o].n, `<span class="good">+${v}%</span>`)).join('')}
+    ${needLine(it)}${m.atk ? line('공격력', '+' + num(Math.max(1, m.atk))) : ''}${m.hp ? line('최대 체력', '+' + num(m.hp)) : ''}${line(OPTS[ko].n, `+${pct(kv)}`)}${it.o.map(([o, v]) => line(OPTS[o].n, `<span class="good">+${v}%</span>`)).join('')}
     ${mythOf(it) ? `<div class="uq myq">✦ ${mythOf(it)!.d}</div>` : ''}${uniqOf(it) >= 0 ? `<div class="uq">★ ${UNIQUE[it.s][uniqOf(it)].d}</div>` : ''}${it.w !== undefined ? `<div class="uq wdq">◆ ${WORDS[it.w].n}: ${optText(WORDS[it.w].o)}</div>` : ''}${sockets(it, tap)}
     ${set ? `<div class="setbox"><div class="setn">${SETS[it.k].n} <span>${statsOf(G.st).sets[it.k]}/${Object.keys(SETS[it.k].piece).length}</span></div>${setLines(it.k, statsOf(G.st).sets[it.k])}</div>` : ''}`;
 }

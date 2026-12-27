@@ -219,6 +219,11 @@ export const mythOf = (it: Item) => (it.g > 4 ? MYTH[it.s] : null);
 export const fits = (e: Elem, it: Item): boolean => FAM_SLOTS.includes(it.s) && (!!pieceOf(it) || kindOf(it).fam === MASTERY[e].fam);
 /** 무기는 자기 직업 것만 */
 export const canWear = (st: EdState, it: Item): boolean => it.s !== 'weapon' || kindOf(it).who === st.knight;
+/** 필요한 [힘, 체력, 민첩, 지혜]. 세트 조각은 덜 든다 (다른 갈래끼리 섞여 있다) */
+export const needOf = (it: Item): number[] => (kindOf(it).q ?? [0, 0, 0, 0]).map((q) => { const n = Math.floor((q / 100) * STAT_PER_LV * (it.l - 1) * (pieceOf(it) ? 0.7 : 1)); return n < 3 ? 0 : n; });
+/** 모자란 [힘, 체력, 민첩, 지혜] */
+export const lackOf = (st: EdState, it: Item): number[] => needOf(it).map((n, i) => Math.max(0, n - st.stat[st.knight][i]));
+export const meets = (st: EdState, it: Item): boolean => !lackOf(st, it).some((n) => n);
 export const sexOf = (st: EdState, k: Elem = st.knight): Sex => st.look[k] ?? st.look[st.first ?? k] ?? 'm';
 export const kindOf = (it: Item) => KINDS[it.s][it.b ?? 0] ?? KINDS[it.s][0];
 /** 예전 저장의 세트 번호가 이 칸에 없는 조각을 가리키면 세트가 아니다 */
@@ -231,7 +236,9 @@ export interface Stats {
   uniq: Partial<Record<UniqId, true>>; /** 끼운 신화 */ myth: Partial<Record<SlotId, true>>; /** 시즌의 힘 (TIDES 번호, −1 = 없음) */ tide: number; /** 세트마다 끼운 조각 수 */ sets: number[]; /** 든 무기 (KINDS.weapon 번호) */ arm: number; /** 숙련에 맞는 방어구 수 */ mast: number; /** 찍은 비기 */ key: KeyId | null; power: number;
 }
 /** eq 를 넘기면 그 장비로 (비교 창) */
-export function statsOf(st: EdState, eq: Record<string, Item> = st.eq): Stats {
+/** 능력치가 모자란 장비는 힘을 잃는다. 단, 번호가 free 인 것은 채운 셈 친다 (바꾸면 어떨지 보기) */
+export function statsOf(st: EdState, worn: Record<string, Item> = st.eq, free = -1): Stats {
+  const eq: Record<string, Item> = {}; for (const k in worn) if (worn[k] && (worn[k].id === free || meets(st, worn[k]))) eq[k] = worn[k];
   const kn = KNIGHTS[st.knight], b = Object.fromEntries(OPT_IDS.map((i) => [i, 0])) as Record<OptId, number>;
   let atk = 0.35 * BASE.heroAtk * curve(st.lv), hp = 0.6 * BASE.heroHp * curve(st.lv);
   const uniq: Stats['uniq'] = {}, myth: Stats['myth'] = {}, on: Set<SlotId>[] = SETS.map(() => new Set());
@@ -258,7 +265,7 @@ export function statsOf(st: EdState, eq: Record<string, Item> = st.eq): Stats {
   const p = Object.fromEntries(OPT_IDS.map((i) => [i, 0])) as Record<OptId, number>;
   STATS.forEach((x, i) => { for (const [o, v] of x.v) p[o] += v * st.stat[st.knight][i]; });
   for (const o of OPT_IDS) if (o !== 'atk' && o !== 'hp') b[o] = Math.round((b[o] + p[o]) * 10) / 10;
-  const arm = eq.weapon && canWear(st, eq.weapon) ? (eq.weapon.b ?? 0) : armOf(st.knight), A = KINDS.weapon[arm].arm!;
+  const arm = worn.weapon && canWear(st, worn.weapon) ? (worn.weapon.b ?? 0) : armOf(st.knight), A = KINDS.weapon[arm].arm!;
   const s = {
     atk: atk * kn.atk * (1 + b.atk / 100) * (1 + p.atk / 100), hp: Math.round(hp * kn.hp * (1 + b.hp / 100) * (1 + p.hp / 100)),
     crit: Math.min(75, 5 + b.crit), cdmg: 50 + b.cdmg, speed: kn.speed * (1 + Math.min(35, b.speed) / 100), aspd: kn.aspd * A.spd * (1 + Math.min(60, b.aspd) / 100),
@@ -391,6 +398,7 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
       let key = f.it.s as string;
       if (f.it.s === 'ring') key = args[1] === 'ring1' || args[1] === 'ring2' ? (args[1] as string) : !st.eq.ring1 ? 'ring1' : 'ring2';
       if (!canWear(st, f.it)) deny('other knight');
+      if (!meets(st, f.it)) deny('need stat');
       const old = st.eq[key];
       st.bag.splice(f.i, 1); st.eq[key] = f.it;
       if (old) st.bag.push(old);

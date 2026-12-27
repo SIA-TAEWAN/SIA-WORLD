@@ -76,7 +76,7 @@ const SWING = [0.3, 0.3, 0.44];
 const COMBO_M = [1, 1.1, 1.6];
 const hyp = Math.hypot;
 /** 함정: 솟는 간격 · 미리 붉어지는 시간 · 크기 · 돌격형 한 대의 몇 배 */
-const TRAP = { every: 3.6, warn: 1, r: 1.5, dmg: 1.6 };
+export const TRAP = { every: 3.6, warn: 1, r: 1.5, dmg: 1.6 };
 
 export const newPal = (i: number, rare: boolean, h: { x: number; z: number }): Pal => ({ i, rare, x: h.x, z: h.z, dir: Math.PI, next: 1, hit: 0, walk: 0 });
 /** 펫의 걸음: 적이 있으면 적에게, 없으면 기사 뒤쪽 곁으로 (동료의 펫도 같이 쓴다) */

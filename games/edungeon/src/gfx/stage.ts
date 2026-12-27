@@ -60,9 +60,11 @@ const SOLID = (region: number, look: number, th: Theme): Record<SolidKind, [Prop
   const tree: [Prop, number][] = [[[[bare, 1.5], [rk, 2.1]], [[coral, 2], [coral, 1.6]], [[pine, 1.7], [pine, 1.4]], [[st, 1.7], [pine, 1.3]], [[bare, 1.7], [bare, 1.4]]], [[[bare, 1.6], [cry, 1.8]], [[coral, 2.1], [cry, 1.8]], [[icicle, 1.7], [cry, 1.9]], [[shroom, 2.2], [shroom, 1.7]], [[cry, 2.1], [bare, 1.6]]]][look][region] as [Prop, number][];
   return { tree, rock: [[rk, 1.9], [cry, 1.4]], grave: region === 4 || (region === 0 && look) ? [[grave, 1.25], [grave, 1.1]] : region === 3 ? [[pot, 1.8], [st, 1.2]] : [[st, 1.3], [rk, 1.6]], shelf: [[wood('books', '#6a4428', '#a5443a'), 1.15], [wood('rack', '#5a3a24', '#b8b4c0'), 1.05]], crate: [[wood('crate', '#8a5a34', '#a5713f'), 1.05], [barrel, 1.2]], tent: [[wood('tent', '#a5443a', '#e8d8b0'), 1]], fire: [[wood('fire', '#5a3a24', '#ff9a3a'), 1.15]], lamp: [[th.lampBits, 1.35]] };
 };
+/** 함정 구멍 자리 */
+const HOLES: [number, number][] = [-0.8, 0, 0.8].flatMap((x) => [-0.8, 0, 0.8].map((z): [number, number] => [x, z])).concat([[-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]);
 /** 뒷벽 높이 · 화면 앞쪽 벽 높이 */
 const HIGH = 2.1, LOW = 0.4;
-export interface Stage { group: T.Group; theme: Theme; lamps: { x: number; z: number }[]; flames: T.InstancedMesh | null; /** 못의 물결 */ pool: T.Texture | null; poolC: string; dispose(): void }
+export interface Stage { group: T.Group; theme: Theme; lamps: { x: number; z: number }[]; flames: T.InstancedMesh | null; /** 못의 물결 */ pool: T.Texture | null; poolC: string; /** 함정의 창살: up(번호) = 0(숨음) ~ 1(솟음) */ spikes(up: (i: number) => number): void; dispose(): void }
 export function buildStage(f: Floor, region: number, seed: number, clear: { x: number; z: number; r: number }[] = []): Stage {
   const th = f.look ? { ...THEMES[region], ...DEEP[region] } : THEMES[region], group = new T.Group(), r = new Rng(seed ^ 0x5bd1e995), { w, h, cells } = f, at = (x: number, z: number) => (x < 0 || z < 0 || x >= w || z >= h ? 0 : cells[z * w + x] ? 1 : 0);
   const pos: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [], high = new Map<number, number>();
@@ -129,6 +131,14 @@ export function buildStage(f: Floor, region: number, seed: number, clear: { x: n
   }
   inst(th.lampBits, lamps); lamps.push(...lit);
   const land = landOf(region, f.look), laid = land && f.rooms.length ? layLand(group, f, land, seed, near, backs.filter((b) => !lamps.some((l) => Math.abs(l.x - b.x) < 1.2 && Math.abs(l.z - b.z) < 1.4)), (x, z) => !f.spots.some((q) => Math.hypot(q.x - x, q.z - z) < 1)) : null;
+  // 함정: 구멍 뚫린 철판과 그 아래 숨은 창살
+  const nails: T.InstancedMesh | null = f.traps.length ? new T.InstancedMesh(build(HOLES.map(([x, z]) => ({ g: G.cone(5), c: '#d8dce8', p: [x, 0.5, z] as [number, number, number], s: [0.17, 1, 0.17] as [number, number, number], e: 0.25 }))), skin(), f.traps.length) : null;
+  if (nails) {
+    nails.frustumCulled = false; nails.castShadow = true; group.add(nails);
+    inst({ id: 'trap', bits: () => [{ g: box, c: '#6a625e', p: [0, 0.015, 0], s: [2.5, 0.05, 2.5] }, { g: box, c: '#3a3436', p: [0, 0.03, 0], s: [2.26, 0.05, 2.26] }, ...HOLES.map(([x, z]) => ({ g: G.rod(8), c: '#080507', p: [x, 0.05, z] as [number, number, number], s: [0.3, 0.02, 0.3] as [number, number, number] })), ...[[-1.12, -1.12], [1.12, -1.12], [-1.12, 1.12], [1.12, 1.12]].map(([x, z]) => ({ g: G.ball(0), c: '#a08a70', p: [x, 0.05, z] as [number, number, number], s: 0.14 }))] }, f.traps.map((t) => ({ x: t.x, z: t.z })));
+  }
+  const spikes = (up: (i: number) => number): void => { if (!nails) return; f.traps.forEach((t, i) => { const k = up(i); nails.setMatrixAt(i, M.compose(P.set(t.x, k > 0 ? 0.03 : -3, t.z), Q.identity(), S.set(1, Math.max(0.01, k), 1))); }); nails.instanceMatrix.needsUpdate = true; };
+  spikes(() => 0);
   // 등불이 바닥에 비친 빛
   let flames: T.InstancedMesh | null = null;
   if (lamps.length) {
@@ -137,5 +147,5 @@ export function buildStage(f: Floor, region: number, seed: number, clear: { x: n
     lamps.forEach((l, i) => { flames!.setMatrixAt(i * 2, M.compose(P.set(l.x, 0.03, l.z + 0.5), Q.identity(), S.set(3.1, 1, 2.6))); flames!.setMatrixAt(i * 2 + 1, M.compose(P.set(l.x, 1.35, l.z + 0.25), face, S.set(1.25, 1, 1.25))); });
     flames.frustumCulled = false; group.add(flames);
   }
-  return { group, theme: th, lamps, flames, pool, poolC: POOL[region][1], dispose() { group.traverse((o) => { o.userData.off = true; if (o instanceof T.Mesh) { if (!o.geometry.userData.keep) o.geometry.dispose(); (o.material as T.Material).dispose(); if (o instanceof T.InstancedMesh) o.dispose(); } }); for (const t of [ft.map, ft.lit, wtex, ctex, pool, ...(laid?.textures ?? [])]) t?.dispose(); } };
+  return { group, theme: th, lamps, flames, pool, poolC: POOL[region][1], spikes, dispose() { group.traverse((o) => { o.userData.off = true; if (o instanceof T.Mesh) { if (!o.geometry.userData.keep) o.geometry.dispose(); (o.material as T.Material).dispose(); if (o instanceof T.InstancedMesh) o.dispose(); } }); for (const t of [ft.map, ft.lit, wtex, ctex, pool, ...(laid?.textures ?? [])]) t?.dispose(); } };
 }
