@@ -43,7 +43,7 @@ async function serverApi(): Promise<Api> {
  * 테스트 모드: 같은 규칙으로 이 기기(localStorage)에만 저장한다. 주소 옵션:
  *   &reset=1 처음부터 · &lv=30 레벨 · &gold=100000 · &dust=5000 · &clear=5 깬 층 수 (25 면 보통의 다섯 지역 모두)
  *   &shard=200 신화 조각 · &gear=4 그 등급(0 … 5) 장비를 칸마다 하나씩 가방에 · &set=0 그 세트(0 … 5) 조각 모두 · &gems=1 보석 · &knight=water 직업(lightning 궁수 · dark 법사) · &sex=f 여자 · &rule=2 그 특별 규칙의 층(1 … 6, 보스 층 빼고) · &arm=1 둘째 무기 · &load=456 끼운 스킬 · &depth=12 심연 기록 · &seed=7 난수 고정
- *   화면 쪽 옵션은 ui/app.ts: &go=1.5 바로 1지역 5층 · &go=abyss · &auto=1 스스로 싸우기 · &speed=4 빨리 감기
+ *   화면 쪽 옵션은 ui/app.ts: &go=1.5 바로 1지역 5층 · &go=abyss · &auto=1 스스로 싸우기 · &speed=4 빨리 감기 · &admin=1 관리자처럼
  */
 function localApi(): Api {
   const KEY = 'sia:edungeon:local', now = () => Date.now(), n = (k: string) => Number(params.get(k)) || 0;
@@ -69,7 +69,7 @@ function localApi(): Api {
       // 빨리 감기(&speed)로 싸우면 시계보다 싸운 시간이 길다: 테스트 모드에서는 그만큼 일찍 시작한 것으로 본다
       if (action === 'finish' && st.run) { const ms = Number((args[1] as { ms?: number } | undefined)?.ms) || 0; st.run.at = Math.min(st.run.at, now() - ms); }
       try {
-        const go = () => runAction(st, action, JSON.parse(JSON.stringify(args)), { now: now(), rnd: () => rng.next(), uuid: () => (++seed).toString(36) + now().toString(36) });
+        const go = () => runAction(st, action, JSON.parse(JSON.stringify(args)), { now: now(), rnd: () => rng.next(), uuid: () => (++seed).toString(36) + now().toString(36), admin: params.get('admin') === '1' });
         let r = go(); if (action === 'start' && params.has('rule')) for (let i = 0; i < 300 && r.state.run && floorOf(r.state.run).rule !== n('rule'); i++) r = go();
         st = r.state;
         try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* 저장 공간이 없으면 이번 것만 잃는다 */ }

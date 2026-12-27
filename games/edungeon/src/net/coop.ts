@@ -146,7 +146,7 @@ export class Coop {
       let m = w.mobs.find((o) => o.id === id);
       if (!m) { // 불려 나온 것이거나, 내 화면에서는 쓰러졌는데 방장에게는 살아 있는 것
         if (w.dead().has(id) && (this.sent.some((s) => s.l.some((q) => q[0] === id)) || w.time - (w.downAt.get(id) ?? -9) < 0.6)) continue;
-        const o = w.floor.mobs[id]; if (o) m = w.mob(id, o.role, o.trait, x / 50, z / 50, o.room, false); else if (id >= 100_000 && a.length >= 11) { m = w.mob(id, ROLE[a[8]] ?? 'rush', 0, x / 50, z / 50, -1, true); m.max *= num(a[9], 1, 1e6) / 100; m.scale = num(a[10], 1, 1000) / 100; } else continue;
+        const o = w.floor.mobs[id]; if (o) m = w.mob(id, o.role, o.trait, x / 50, z / 50, o.room, false); else if (id >= 100_000 && a.length >= 11 && w.mobs.length < 700 && w.mobs.filter((q) => q.summoned && !q.dead).length < CROWD) { m = w.mob(id, ROLE[a[8]] ?? 'rush', 0, x / 50, z / 50, -1, true); m.max *= num(a[9], 1, 1e6) / 100; m.scale = num(a[10], 1, 1000) / 100; } else continue;
         w.mobs.push(m);
       }
       this.net.set(id, hp / 2000);
@@ -210,7 +210,7 @@ export class Coop {
       const old = T - it[0] > 1400, k = it[1], v = it[2] as never;
       if (k === 'c') { const c = v as Cue, boss = e.id === this.host; if (!boss || this.hosting) continue; if (c.t === 'dead') { this.told.add(c.id); this.bufs.delete(c.id); this.net.delete(c.id); w.fell(c.id, c.how); } else if (old) continue; else if (c.t === 'hurt') { if (c.to === this.me) w.struck(c.m, num(c.dmg, 0, this.cap())); } else if (c.t === 'shot') w.cue({ t: 'shot', s: { ...c.s, dmg: num(c.s.dmg, 0, this.cap()), mine: false, hit: null } }); else if (c.t === 'tell') w.cue({ t: 'tell', tell: { ...c.tell, dmg: num(c.tell.dmg, 0, this.cap()), hurtMobs: false } }); else if (c.t === 'bomb') w.cue({ ...c, dmg: num(c.dmg, 0, this.cap()) }); else w.cue(c); continue; }
       const g = e.ghost; if (old || !g || w.done) continue;
-      if (k === 'v') this.fxs.push({ e: v as Ev, g }); else if (k === 's') g.shots.push({ ...(v as Shot), hit: null, mine: true }); else if (k === 'z') { const z = { ...(v as Zone) }; g.zones.push(z); }
+      if (k === 'v') this.fxs.push({ e: v as Ev, g }); else if (k === 's') { if (g.shots.length < MESS) g.shots.push({ ...(v as Shot), hit: null, mine: true }); } else if (k === 'z' && g.zones.length < MESS) { const z = { ...(v as Zone) }; g.zones.push(z); }
     }
   }
   /** 남이 보낸 피해는 이 층의 가장 센 공격까지만 믿는다 */
@@ -328,6 +328,8 @@ function goodCue(v: unknown): boolean {
   const c = v as Cue | null; if (!c || typeof c !== 'object') return false;
   return c.t === 'tell' ? fit(c.tell, TELL) && elemOk(c.tell) && ['circle', 'beam', 'ring', 'cone'].includes(c.tell.shape) : c.t === 'shot' ? fit(c.s, SHOT) && elemOk(c.s) : c.t === 'ev' ? goodEv(c.e) : c.t === 'bomb' ? fit(c, ['x', 'z', 'dmg']) : c.t === 'hurt' ? fit(c, ['m', 'dmg']) : c.t === 'dead' && fit(c, ['id']);
 }
+/** 남이 보낸 것으로 화면이 넘치지 않게: 살아 있는 불려 나온 몬스터 · 한 사람의 화살과 장판 */
+const CROWD = 60, MESS = 80;
 const ids = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x): x is number => Number.isInteger(x)).slice(0, 2000) : []);
 export function readInfo(v: unknown): Info | null {
   const i = v as Partial<Info> | null; if (!i || typeof i !== 'object' || !i.elem || !Object.hasOwn(KNIGHTS, i.elem)) return null;

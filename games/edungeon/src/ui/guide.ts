@@ -13,7 +13,7 @@ export const rankOf = (lv: number): string => RANKS.filter((r) => r[0] <= lv).po
 
 // ── 곳의 이름 ── 지역마다 [앞 두 층, 뒤 세 층]
 const AREA = [['용암 회랑', '재의 성채'], ['잠긴 성', '산호 정원'], ['눈보라 골짜기', '얼음 동굴'], ['무너진 탑', '뿌리 굴'], ['버려진 묘지', '별무덤']];
-const LAY: Record<Layout, string> = { walk: '갈림길', stair: '내리막', loop: '고리 길', star: '네거리', field: '벌판' };
+const LAY: Record<Layout, string> = { walk: '갈림길', stair: '내리막', loop: '고리 길', star: '네거리', field: '벌판', fork: '쌍갈래', spiral: '소용돌이' };
 export const areaName = (region: number, look: number, l: Layout): string => `${AREA[region][look]} · ${LAY[l]}`;
 
 // ── 거점 사람들 ── 깬 지역 수에 따라

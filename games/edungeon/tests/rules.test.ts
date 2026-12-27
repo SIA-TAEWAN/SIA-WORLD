@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BOSS_LOOT, BOUNTIES, DEEDS, DIFFS, ELEMS, GRADES, K, KNIGHTS, OPTS, REGIONS, SHRINES, SLOTS } from '../../../supabase/functions/_shared/edungeon/data.ts';
+import { BOSS_LOOT, BOUNTIES, DEEDS, DIFFS, ELEMS, GRADES, K, KNIGHTS, OPTS, PACK, REGIONS, SHRINES, SLOTS, WELL } from '../../../supabase/functions/_shared/edungeon/data.ts';
 import { KINDS, SETS, UNIQUE, FAM_SLOTS, MASTERY, armOf, setKind } from '../../../supabase/functions/_shared/edungeon/gear.ts';
 import { NODES, TREE } from '../../../supabase/functions/_shared/edungeon/tree.ts';
 import { PET, PETS } from '../../../supabase/functions/_shared/edungeon/pets.ts';
@@ -122,8 +122,14 @@ describe('층 만들기', () => {
       for (const m of [...f.mobs, ...f.spots]) expect(seen[(m.z | 0) * f.w + (m.x | 0)]).toBe(1);
       const last = f.mobs[goalOf(f)];
       expect(boss ? last.role === 'boss' : last.trait > 0).toBe(true);
-      if (!boss) { expect(f.rooms.length).toBeGreaterThanOrEqual(6); expect(f.rooms.length).toBeLessThanOrEqual(8); }
+      if (!boss) { expect(f.rooms.length).toBeGreaterThanOrEqual(6); expect(f.rooms.length).toBeLessThanOrEqual(13); }
+      for (const t of f.traps) expect(seen[(t.z | 0) * f.w + (t.x | 0)]).toBe(1);
+      for (const o of f.solid) expect(f.cells[(o.z | 0) * f.w + (o.x | 0)]).not.toBe(1);
     }
+  });
+  it('긴 층의 가운데에는 회복의 샘이 하나 있고, 한 무리의 돌격형은 6~10마리다', () => {
+    for (let s = 1; s < 60; s++) { const f = genFloor(s * 131, 3, false, 1 + (s % 4)), w = f.spots.filter((x) => x.kind === 'shrine' && x.v === WELL); if (f.rooms.length > 6) expect(w.length).toBeLessThanOrEqual(1); expect(genFloor(s * 131, 3, false, 1, 0, true).spots.some((x) => x.v === WELL && x.kind === 'shrine')).toBe(false); }
+    expect(PACK.rush).toEqual([6, 10]);
   });
   it('첫 층에는 돌격형만 나온다', () => { const f = genFloor(5, 1, false); expect(f.mobs.slice(0, -1).filter((m) => !m.trait).every((m) => m.role === 'rush')).toBe(true); });
 });
@@ -179,16 +185,22 @@ describe('층 결과 검사', () => {
     expect(send({ picks: [no] })).toBe('bad result'); // 떨어지지 않은 장비
     expect(send({ kills: [...all, 0] })).toBe('bad input'); // 같은 몬스터를 두 번
     expect(send({ kills: [9999] })).toBe('bad input');
-    expect(send({ pots: 9 })).toBe('bad input');
+    expect(send({ pots: K.potions + K.manas + 5 })).toBe('bad input');
     expect(send({ won: false, ms: 500 }, 500)).toBe('bad result'); // 0.5초에 모두
     expect(send({})).toBe('');
   });
+  it('관리자 계정만 5배속으로 깰 수 있고, 접속하면 소모품이 가득하다', () => {
+    const send = (admin: boolean): string => { const g = game(); g.act('start', 'story', 0, 1, 0); const run = g.st.run!, all = floorOf(run).mobs.map((_, i) => i); return why(() => runAction(g.st, 'finish', [run.id, { won: true, ms: 60_000, kills: all, picks: [], pots: 0, open: [] }], { now: run.at + 13_000, rnd: () => 7, uuid: () => 'x', admin })); };
+    expect(send(false)).toBe('bad result'); expect(send(true)).toBe('');
+    const g = game(), cx = { now: g.now, rnd: () => 7, uuid: () => 'x' }, plain = runAction(g.st, 'ping', [], cx).state, rich = runAction(g.st, 'ping', [], { ...cx, admin: true }).state;
+    expect(plain.gold).toBe(g.st.gold); expect(rich.gold).toBeGreaterThan(1e7); expect(rich.dust).toBeGreaterThan(1e6); expect(rich.shard).toBeGreaterThan(1000); expect(rich.gems.fire5).toBe(999); expect(cleanState(rich, g.now).gems.wind1).toBe(999);
+  });
   it('들어가자마자 잡았다는 보스는 치지 않는다 (조각 · 신화 · 펫을 되풀이해 받지 못하게)', () => {
     const boss = (ms: number, wait: number) => { const g = game(); g.st.lv = 80; for (const c of g.st.cleared) c.fill(5); g.act('start', 'story', 4, 5, 2); const run = g.st.run!, b = floorOf(run).mobs.findIndex((m) => m.role === 'boss'); g.now += wait; g.act('finish', run.id, { won: false, ms, kills: [b], picks: run.drops[b] ? [b] : [], pots: 0, open: [] }); return [g.st.shard, g.st.tot.bosses, g.st.bag.length > 0, !!g.st.last!.pet]; };
-    expect(boss(0, 300)).toEqual([0, 0, false, false]); expect(boss(4000, 1500)).toEqual([0, 0, false, false]); expect(boss(9000, 9000)).toEqual([MYTHIC.bits[2], 1, true, true]);
+    expect(boss(0, 300)).toEqual([0, 0, false, false]); expect(boss(4000, 1500)).toEqual([0, 0, false, false]); expect(boss(26_000, 26_000)).toEqual([MYTHIC.bits[2], 1, true, true]);
     // 이어서 하면 다섯까지는 몰아서, 그 뒤로는 8초에 하나꼴 (캐릭터를 바꿔도 같다)
     const g = game(); g.st.lv = 80; for (const c of g.st.cleared) c.fill(5); const from = g.now;
-    for (let i = 0; i < 40; i++) { g.act('start', 'story', 4, 5, 2); const run = g.st.run!, b = floorOf(run).mobs.findIndex((m) => m.role === 'boss'); g.now += 4000; g.act('finish', run.id, { won: false, ms: 4000, kills: [b], picks: [], pots: 0, open: [] }); }
+    for (let i = 0; i < 40; i++) { g.act('start', 'story', 4, 5, 2); const run = g.st.run!, b = floorOf(run).mobs.findIndex((m) => m.role === 'boss'); const ms = leastMs(floorOf(run)) + 50; g.now += ms; g.act('finish', run.id, { won: false, ms, kills: [b], picks: [], pots: 0, open: [] }); }
     expect(g.st.tot.bosses).toBeLessThanOrEqual(5 + (g.now - from) / 8000); expect(g.st.tot.bosses).toBeGreaterThan(20); const was = g.st.pace; g.act('slot', 1); expect(g.st.pace).toBe(was);
   });
   it('신화 조각과 바로 떨어지는 신화는 하루에 정해진 만큼만 (계정마다, 새벽 5시에 다시)', () => {
@@ -250,7 +262,7 @@ describe('층 결과 검사', () => {
   it('가장 빠른 시간: 가장 빠른 기사가 곧장 달린 것보다 늘 짧다', () => {
     for (let region = 0; region < 5; region++) for (let floor = 1; floor <= 5; floor++) for (let i = 0; i < 12; i++) {
       const f = genFloor(i * 7919 + region * 13 + floor, floor, floor === 5, region, i % 3), g = f.mobs[goalOf(f)], crow = Math.hypot(g.x - f.start.x, g.z - f.start.z), ms = leastMs(f);
-      expect(ms).toBeGreaterThanOrEqual(2000); expect(ms).toBeLessThan(12_000); if (ms > 2000) expect(ms / 1000).toBeGreaterThan((crow * 0.9 - 24) / 17);
+      expect(ms).toBeGreaterThanOrEqual(2000); expect(ms).toBeLessThan(25_000); if (ms > 2000) expect(ms / 1000).toBeGreaterThan((crow * 0.9 - 24) / 17);
     }
   });
   it('지난 시즌에 들어간 판은 새 시즌 기록이 되지 않는다', () => { const g = game(); g.now = seasonEnd(1) - 60_000; g.st.cleared[0][0] = 5; g.act('start', 'abyss', 1); g.win(); expect([g.st.season.n, g.st.season.best, g.st.abyss.best]).toEqual([2, 0, 1]); });
@@ -399,6 +411,6 @@ describe('같이 하기: 남의 판에 들어가기', () => {
   it('제 차례가 아닌 보스 층에 따라 들어가면 첫 처치 보상을 되풀이해 받지 못한다', () => { const low = (n: number) => { let k = 0; for (let i = 0; i < 60; i++) { const g = game(500 + i); g.st.cleared[0][0] = n; g.act('join', { region: 0, floor: 5, diff: 0, seed: 900 + i }); const r = g.st.run!, boss = floorOf(r).mobs.findIndex((m) => m.role === 'boss'); if (r.drops[boss].g < 2) k++; } return k; }; expect(low(0)).toBeGreaterThan(10); expect(low(4)).toBe(0); });
   it('화면에 쓰는 아이콘은 모두 파일이 있다', () => {
     const src = ['app', 'core', 'guide', 'panels', 'together', 'talk'].map((f) => readFileSync(new URL(`../src/ui/${f}.ts`, import.meta.url), 'utf8')).join('\n'), used = [...src.matchAll(/\b(?:draw|ic|ico)\('([a-z_0-9-]+)'\)/g)].map((m) => m[1]);
-    expect(used.length).toBeGreaterThan(10); for (const n of [...used, 'gem-fire', 'gem-water', 'gem-wind', 'gem-earth', ...SHRINES.map((x) => 'sh_' + x.id), 'st0', 'st1', 'st2', 'st3', 'potion']) expect(hasArt(n), n).toBe(true);
+    expect(used.length).toBeGreaterThan(10); for (const n of [...used, 'gem-fire', 'gem-water', 'gem-wind', 'gem-earth', ...SHRINES.filter((x) => x.sec).map((x) => 'sh_' + x.id), 'st0', 'st1', 'st2', 'st3', 'potion']) expect(hasArt(n), n).toBe(true);
   });
 });

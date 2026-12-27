@@ -117,7 +117,12 @@ describe('끊김', () => {
   it('둘 다 살아 있는데 길만 5초 끊겨도 멈추지 않고, 다시 이어지면 하나로 맞는다', () => {
     const R = new Room({ ...RELAY, cut: [9000, 14000] }, 1, 31, (s) => { s.lv = 10; }), a = R.add('a'), b = R.add('b'); R.meet(); let still = 0, most = 0, x = 0, z = 0;
     R.run(12, (o) => { if (o !== b) return; const h = o.w.hero; if (Math.hypot(h.x - x, h.z - z) < 1e-4 && !o.w.mobs.some((m) => m.st !== 'idle')) still++; else still = 0; most = Math.max(most, still); x = h.x; z = h.z; });
-    expect(b.c.hosting).toBe(true); expect(a.c.hosting).toBe(true); R.run(8); expect([a.c.hosting, b.c.hosting].filter(Boolean).length).toBe(1); expect(alive(a)).toEqual(alive(b)); expect(a.w.done === b.w.done || !a.w.done || !b.w.done).toBe(true); void most;
+    expect(b.c.hosting).toBe(true); expect(a.c.hosting).toBe(true); R.run(8); expect([a.c.hosting, b.c.hosting].filter(Boolean).length).toBe(1);
+    // 막 쓰러뜨려 소식이 가는 중인 것은 세지 않게, 손을 멈추고 1초 뒤에 견준다
+    for (const o of [a, b]) { o.think = false; o.inp.attack = false; o.inp.mx = o.inp.mz = o.inp.skill = 0; } R.run(1); expect(alive(a)).toEqual(alive(b)); expect(a.w.done === b.w.done || !a.w.done || !b.w.done).toBe(true); void most;
+  });
+  it('내가 오기 전에 불려 나왔다 쓰러진 몬스터의 번호는 방장이 되어도 다시 쓰지 않는다', () => {
+    const R = new Room(GOOD, 1, 31), a = R.add('a'); R.run(1); const n = a.w.mobs.length; a.w.fell(100_005, 'kill'); a.w.fell(100_005, 'gone'); expect(a.w.mobs.length).toBe(n); expect((a.w as unknown as { got: Set<number> }).got.has(100_005)).toBe(true);
   });
   it('중간에 들어온 사람은 지금 상태를 받고 방장 곁에 선다', () => {
     const R = new Room(LTE, 1, 31, (s) => { s.lv = 10; }), a = R.add('a'); R.run(15); const c = R.add('c', { guest: true, think: false }); R.meet(); expect(c.c.ready).toBe(false); R.run(2);

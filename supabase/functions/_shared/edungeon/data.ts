@@ -19,7 +19,7 @@ export const elemMul = (a: Elem, d: Elem): number => (BEATS[a].includes(d) ? 1.2
 export const K = {
   maxLv: 99, bag: 25, /** 캐릭터끼리 함께 쓰는 창고 */ stash: 25, /** 캐릭터 칸 */ slots: 6, /** 넷째 스킬 칸이 열리는 레벨 */ slot4: 15, maxEnh: 10,
   potions: 3, potionHeal: 0.4, /** 마나 물약: 개수 · 채우는 양 */ manas: 3, manaHeal: 50, orbHeal: 0.15, manaPerHit: 3, maxMp: 100,
-  dropMob: 4, dropElite: 45, /** 떨어지는 수를 줄인 만큼 희귀 이상은 조금 더 잘 나온다 */ dropFind: 1.6, pity: 200,
+  dropMob: 4, dropElite: 45, /** 떨어지는 수를 줄인 만큼 희귀 이상은 조금 더 잘 나온다 */ dropFind: 1.6, pity: 200, /** 이야기 층은 길고 몬스터가 많아 한 마리의 몫(경험치 · 골드 · 드롭)을 줄인다 */ thin: 0.69,
   floors: 5, abyssSec: 240, minRunMs: 8_000, coinMs: 60_000, coinKills: 10,
 } as const;
 
@@ -53,7 +53,7 @@ export const MOB: Record<Role, MobStat> = {
   goblin: { hp: 9, atk: 0, speed: 4.5, r: 0.42, xp: 12 },
   boss: { hp: 78, atk: 2.1, speed: 2.4, r: 1.5, xp: 40 },
 };
-export const PACK: Record<Exclude<Role, 'boss' | 'goblin'>, [number, number]> = { rush: [8, 12], shoot: [3, 5], shield: [1, 2], bomb: [2, 4] };
+export const PACK: Record<Exclude<Role, 'boss' | 'goblin'>, [number, number]> = { rush: [6, 10], shoot: [3, 5], shield: [1, 2], bomb: [2, 4] };
 /** 정예: 1 빠름 · 2 단단함 · 3 원소 폭발 */
 /** 정예의 종류 (차례가 저장된 판의 층을 정한다: 뒤에만 더한다) */
 export const TRAITS = ['', '빠름', '단단함', '원소 폭발', '지휘관', '흡혈', '소환사', '순간이동', '분열', '탄막'] as const;
@@ -256,10 +256,13 @@ export const CHESTS = [
 ] as const;
 /** 고블린의 보상 */
 export const GOBLIN = { n: '보물 고블린', items: 3, min: 1, gold: 50, sec: 18 } as const;
-export type ShrineId = 'rage' | 'swift' | 'ward' | 'focus' | 'storm';
+export type ShrineId = 'rage' | 'swift' | 'ward' | 'focus' | 'storm' | 'well';
+/** 회복의 샘의 SHRINES 번호. 그 앞은 아무 데서나 나오는 성소 */
+export const WELL = 5;
 export const SHRINES: { id: ShrineId; n: string; d: string; c: string; sec: number }[] = [
   { id: 'rage', n: '분노의 성소', d: '주는 피해 +35%', c: '#ff5a3a', sec: 25 }, { id: 'swift', n: '질주의 성소', d: '이동 · 공격 속도 +25%', c: '#6fe3a8', sec: 25 }, { id: 'ward', n: '수호의 성소', d: '받는 피해 −40%', c: '#6fb6ff', sec: 25 },
   { id: 'focus', n: '집중의 성소', d: '스킬이 두 배 빨리 돌아온다', c: '#c583ff', sec: 25 }, { id: 'storm', n: '번개의 성소', d: '가까운 적에게 번개가 친다', c: '#ffd83a', sec: 20 },
+  { id: 'well', n: '회복의 샘', d: '체력과 마력이 차고 물약을 하나씩 얻는다', c: '#8affc4', sec: 0 },
 ];
 
 // ── 보석 ── 열쇠 = '<원소><단계>' (fire1 … earth5). 셋을 합치면 다음 단계
