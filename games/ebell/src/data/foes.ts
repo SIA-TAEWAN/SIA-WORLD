@@ -5,6 +5,8 @@ export interface Foe {
   name: string; role: Role; elem: Elem;
   /** 엘리멘탈 나이츠: 원소의 심연 몬스터 모델의 이름 · 색을 덧입힐 때 */
   look: string; tint?: string;
+  /** 이 게임만의 모델 (src/art/foe/<이름>). 못 받으면 look 과 tint 로 그린다 */
+  own?: string;
   /** 역할의 기본값에 곱한다 */
   hp?: number; atk?: number; speed?: number;
   /** 도감의 한 줄 */
@@ -39,14 +41,14 @@ export const FOE: Record<FoeId, Foe> = {
   grave: f('묘지 기사', 'shield', 'dark', '4-shield', '주인 없는 갑옷'),
   pumpkin: f('저주 호박', 'shoot', 'dark', '4-bomb', '저주를 뱉는다'),
   eye: f('떠도는 눈', 'fly', 'dark', '4-shoot', '무가 남긴 눈'),
-  vwolf: f('번개 늑대', 'rush', 'lightning', '2-rush', '신전의 문지기', { tint: '#ffe880' }),
-  sentinel: f('신전 갑옷', 'shield', 'lightning', '3-shield', '시간을 지키는 갑옷', { tint: '#ffe880' }),
-  vlizard: f('번개 도마뱀', 'shoot', 'lightning', '3-shoot', '번개를 뱉는다', { tint: '#ffe880' }),
-  spark: f('번개 정령', 'fly', 'lightning', '2-shoot', '시계 회랑의 불꽃', { tint: '#fff0a0' }),
-  nrush: f('달려드는 조각', 'rush', 'dark', '4-rush', '무의 조각. 닿은 추억을 지운다', { tint: '#d8c8ff', hp: 1.15 }),
-  nshield: f('막는 조각', 'shield', 'dark', '4-shield', '무의 조각. 아무것도 비치지 않는다', { tint: '#d8c8ff', hp: 1.15 }),
-  nshoot: f('쏘는 조각', 'shoot', 'dark', '4-bomb', '무의 조각. 빈 곳을 쏘아 보낸다', { tint: '#d8c8ff', hp: 1.15 }),
-  nfly: f('떠다니는 조각', 'fly', 'dark', '4-shoot', '무의 조각. 소리 없이 내려온다', { tint: '#d8c8ff', hp: 1.15 }),
+  vwolf: f('번개 늑대', 'rush', 'lightning', '2-rush', '신전의 문지기', { own: 'vwolf', tint: '#ffe880' }),
+  sentinel: f('신전 갑옷', 'shield', 'lightning', '3-shield', '시간을 지키는 갑옷', { own: 'sentinel', tint: '#ffe880' }),
+  vlizard: f('번개 도마뱀', 'shoot', 'lightning', '3-shoot', '번개를 뱉는다', { own: 'vlizard', tint: '#ffe880' }),
+  spark: f('번개 정령', 'fly', 'lightning', '2-shoot', '시계 회랑의 불꽃', { own: 'spark', tint: '#fff0a0' }),
+  nrush: f('달려드는 조각', 'rush', 'dark', '4-rush', '무의 조각. 닿은 추억을 지운다', { own: 'nrush', tint: '#d8c8ff', hp: 1.15 }),
+  nshield: f('막는 조각', 'shield', 'dark', '4-shield', '무의 조각. 아무것도 비치지 않는다', { own: 'nshield', tint: '#d8c8ff', hp: 1.15 }),
+  nshoot: f('쏘는 조각', 'shoot', 'dark', '4-bomb', '무의 조각. 빈 곳을 쏘아 보낸다', { own: 'nshoot', tint: '#d8c8ff', hp: 1.15 }),
+  nfly: f('떠다니는 조각', 'fly', 'dark', '4-shoot', '무의 조각. 소리 없이 내려온다', { own: 'nfly', tint: '#d8c8ff', hp: 1.15 }),
 };
 
 /**

@@ -1,0 +1,63 @@
+/**
+ * 이 게임만의 뼈 없는 모델: 적(src/art/foe) · 마을 사람(src/art/folk) · 건물과 큰 소품(src/art/build).
+ * 파일은 던전의 scripts/knight-glb.mjs 로 만든다 (적 · 사람은 mob, 건물은 still). 적은 던전의 mob3d.plant 로 다리와 흔들림을 심어 Herd 로 그린다.
+ * 못 받으면 'none' 을 돌려주고, 부르는 쪽이 전에 쓰던 모습(던전 모델 · 코드로 만든 모양)으로 계속 한다.
+ */
+import * as T from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { KEEP, RIM, toon } from '../../../edungeon/src/gfx/kit';
+import { plant } from '../../../edungeon/src/gfx/mob3d';
+import { stand } from '../../../edungeon/src/gfx/prop3d';
+
+const FILES = Object.fromEntries(Object.entries(import.meta.glob<string>('../art/{foe,folk,build}/*.{glb,webp}', { eager: true, query: '?url', import: 'default' })).map(([k, v]) => [k.slice('../art/'.length), v]));
+type MobLook = Parameters<typeof plant>[1];
+export interface Model { geo: T.BufferGeometry; map: T.Texture }
+const ss = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const top = (from: number, k = 0.05) => (_x: number, y: number): number => ss(from, 1, y) * k, tail = (from: number, k = 0.07) => (_x: number, y: number, z: number): number => ss(from, from - 0.3, z) * ss(0.2, 0.5, y) * k;
+
+/** 적: h 키 · yaw 앞(+z)을 보게 돌리는 각 · up 떠 있는 높이 · hip 다리가 도는 높이(키의 비율) · four 네 발 · sway 흔들림 */
+const FOES: Record<string, MobLook> = {
+  vwolf: { h: 1.3, hip: 0.3, four: true, sway: tail(-0.3) }, sentinel: { h: 1.75, hip: 0.3 }, vlizard: { h: 1.15, hip: 0.3, four: true, sway: tail(-0.3) }, spark: { h: 1.3, up: 0.25, sway: top(0.65, 0.06) },
+  nrush: { h: 1.35, hip: 0.3, four: true }, nshield: { h: 1.75, hip: 0.3 }, nshoot: { h: 1.4, hip: 0.13 }, nfly: { h: 1.3, up: 0.2, sway: (x) => Math.abs(x) * 0.12 },
+};
+/** 서 있는 것: h 키 · yaw 앞을 보게 돌리는 각 */
+interface Still { h: number; yaw?: number }
+const FOLK: Record<string, Still> = {
+  woman: { h: 2 }, granny: { h: 1.8 }, elder: { h: 1.95 }, child: { h: 1.5 }, smith: { h: 2.15 }, guard: { h: 2.25 }, merchant: { h: 2 }, bard: { h: 2.1 }, pilot: { h: 2 }, aerin: { h: 2.05 }, cat: { h: 0.85 },
+};
+export const BUILD: Record<string, Still> = {
+  house1: { h: 3.2 }, house2: { h: 3 }, belltower: { h: 3.8 }, fountain: { h: 1.9 }, oldhouse: { h: 3.4 }, oldtower: { h: 3.5 }, windmill: { h: 3.4 },
+  ruin1: { h: 2.6 }, ruin2: { h: 2.4 }, ruintower: { h: 3 }, deadtree: { h: 3.6 }, watch: { h: 3.8 }, barricade: { h: 1.3 }, statue: { h: 2.7 }, pipe: { h: 2.6 },
+  mast: { h: 3.7 }, engine: { h: 2.2 }, turret: { h: 3.3 }, spire: { h: 3.6 }, basalt: { h: 2.4 }, cage: { h: 2.8 }, clock: { h: 3.6 }, hourglass: { h: 2.8 }, timecrystal: { h: 2.8 },
+};
+
+const got: Record<string, Model | undefined> = {}, asked: Record<string, Promise<void> | undefined> = {}, bad = new Set<string>();
+function load(key: string, fit: (g: T.BufferGeometry) => T.BufferGeometry, done: () => void): Model | null | 'none' {
+  const f = [FILES[key + '.glb'], FILES[key + '.webp']]; if (!f[0] || !f[1] || bad.has(key)) return 'none'; if (got[key]) return got[key]!;
+  asked[key] ??= Promise.all([new GLTFLoader().loadAsync(f[0]), new T.TextureLoader().loadAsync(f[1])]).then(([g, map]) => {
+    map.flipY = false; map.anisotropy = 4; map.colorSpace = T.SRGBColorSpace; let geo: T.BufferGeometry | null = null; g.scene.traverse((o) => { if (o instanceof T.Mesh) geo = o.geometry as T.BufferGeometry; });
+    if (!geo) throw new Error(key); got[key] = { geo: fit(geo), map };
+  }).catch(() => { bad.add(key); });
+  void asked[key]!.then(done); return null;
+}
+export const hasFoe = (n: string): boolean => !!FOES[n] && !!FILES[`foe/${n}.glb`] && !bad.has('foe/' + n);
+/** 적의 모델 (Herd 에 넣는다). 아직이면 null (받는 대로 done) */
+export const loadFoe = (n: string, done: () => void): Model | null | 'none' => (FOES[n] ? load('foe/' + n, (g) => plant(g, FOES[n]), done) : 'none');
+
+const mats = new Map<string, T.MeshToonMaterial>();
+/** 1 보다 밝은 색도 된다 (시대의 빛으로 물들일 때) */
+/** lit: 스스로 밝다 (뒷벽 너머 건물은 벽 그림자에 묻히므로 빛을 덜 탄다) */
+function paint(map: T.Texture, c = '#ffffff', k = 1, lit = false): T.MeshToonMaterial {
+  const key = map.uuid + c + k + lit; let m = mats.get(key); if (m) return m;
+  const col = new T.Color(c).multiplyScalar(k); m = toon({ map, color: new T.Color(lit ? '#8e8a8a' : '#c4bebe').multiply(col), emissive: new T.Color(lit ? '#7c7c82' : '#3a3a40').multiply(lit ? col.clone().lerp(new T.Color('#ffffff'), 0.35) : col), emissiveMap: map, side: T.DoubleSide });
+  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', KEEP + RIM + '\n#include <opaque_fragment>'); }; mats.set(key, m); return m;
+}
+export interface Tint { c?: string; k?: number }
+/** 자리 하나: 받는 동안은 temp 가 서 있고, 다 받으면 모델로 바뀐다. 모델이 없으면 temp 그대로 */
+export function still(kind: 'folk' | 'build', n: string, temp: () => T.Object3D, t: Tint = {}): T.Group {
+  const slot = new T.Group(), L = (kind === 'folk' ? FOLK : BUILD)[n], key = kind + '/' + n;
+  const put = (m: Model): void => { slot.clear(); const o = new T.Mesh(m.geo, paint(m.map, t.c, t.k, kind === 'build')); o.castShadow = kind === 'folk'; slot.add(o); };
+  const m = L ? load(key, (g) => stand(g, L), () => { const q = got[key]; if (q && !slot.userData.off) put(q); }) : 'none';
+  if (m && m !== 'none') put(m); else slot.add(temp()); return slot;
+}
+export const hasStill = (kind: 'folk' | 'build', n: string): boolean => !!(kind === 'folk' ? FOLK : BUILD)[n] && !!FILES[`${kind}/${n}.glb`] && !bad.has(kind + '/' + n);
