@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { extname, resolve, sep } from 'node:path';
 
 /**
@@ -23,7 +24,7 @@ const TYPES: Record<string, string> = {
 };
 
 /**
- * 개발 서버를 배포와 같은 모양으로: 엘리멘탈 던전은 /games/edungeon/, 나머지 주소(/index.html, /shared/...)는
+ * 개발 서버를 배포와 같은 모양으로: 엘리멘탈 나이츠: 원소의 심연은 /games/edungeon/, 나머지 주소(/index.html, /shared/...)는
  * HAPPY WORLD 최상위 파일을 그대로 보낸다. 그래서 로그인 화면·공통 모듈이 개발 중에도 똑같이 동작한다.
  */
 function siaWorldDev(): Plugin {
@@ -53,6 +54,8 @@ function siaWorldDev(): Plugin {
 export default defineConfig(({ command }) => ({
   base: command === 'serve' ? '/games/edungeon/' : './',
   plugins: [siaWorldDev()],
+  // 전용 곡(shared/audio/bgm/edungeon/main.mp3)이 아직 없으면 시아던전 곡을 튼다. 파일을 넣고 다시 빌드하면 저절로 바뀐다
+  define: { __OWN_BGM__: JSON.stringify(existsSync(resolve(worldOf(process.cwd()), 'shared/audio/bgm/edungeon/main.mp3'))) },
 
   // 규칙은 supabase/functions/_shared/edungeon, 그림 · 소리는 games/idle · hsummon 것을 같이 쓴다 → 저장소 최상위까지 읽게 한다
   server: { fs: { allow: [worldOf(process.cwd())] } },

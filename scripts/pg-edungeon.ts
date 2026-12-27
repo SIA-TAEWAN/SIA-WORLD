@@ -1,5 +1,5 @@
 /**
- * *_edungeon.sql (엘리멘탈 던전: 저장 · 판 기록 · 해피코인 · 랭킹) 을 실제 Postgres(PGlite)에서 확인한다 (모든 마이그레이션을 올린 뒤).
+ * *_edungeon.sql (엘리멘탈 나이츠: 원소의 심연: 저장 · 판 기록 · 해피코인 · 랭킹) 을 실제 Postgres(PGlite)에서 확인한다 (모든 마이그레이션을 올린 뒤).
  * 규칙은 실제 것(supabase/functions/_shared/edungeon)을 Edge Function edungeon-action 과 같은 순서로 돌린다: edungeon_load → runAction → edungeon_commit.
  *   - 닫힌 게임은 관리자만, 버전이 다르면 'conflict', 기기(authenticated)는 두 함수 · 표를 못 건드린다
  *   - 해피코인: 60초 이상 · 10마리 이상 · 서버 시간 60초 이상인 판에 1개, 같은 판은 한 번만, 새 계정 잠금 동안은 없음
@@ -87,12 +87,14 @@ async function svc(sql: string, params: unknown[] = []): Promise<any> {
 const svcErr = (sql: string, params: unknown[] = []) => svc(sql, params).then(() => '', (e) => (e as Error).message);
 
 import { K } from '../supabase/functions/_shared/edungeon/data.ts';
+import { SEASON, seasonEnd, seasonOf } from '../supabase/functions/_shared/edungeon/season.ts';
 import { cleanState, floorOf, newState, runAction, type ActionId, type EdState } from '../supabase/functions/_shared/edungeon/rules.ts';
 
 const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0];
-/** Edge Function 한 번 (지금 시각을 앞으로 돌려 볼 수 있다) */
+/** Edge Function 한 번 (ahead 만큼 시계를 앞으로 돌린다. 시계는 뒤로 가지 않는다) */
+let clock = 0;
 async function act(uid: string, action: ActionId, args: unknown[] = [], ahead = 0): Promise<{ state: EdState; paid: number; out: Record<string, unknown> }> {
-  const l = await svc('select public.edungeon_load($1) r', [uid]), now = Number(l.now) + ahead;
+  const l = await svc('select public.edungeon_load($1) r', [uid]), now = Number(l.now) + (clock += ahead);
   const r = runAction(l.state ? cleanState(l.state, now) : newState(now, rnd()), action, args, { now, rnd, uuid: () => crypto.randomUUID() });
   const s = await svc('select public.edungeon_commit($1, $2, $3, $4) r', [uid, l.version, JSON.stringify(r.state), r.run ? JSON.stringify(r.run) : null]);
   return { state: r.state, paid: s.paid, out: r.out };
@@ -160,6 +162,18 @@ ok(K.coinMs === 60_000 && K.coinKills === 10 && (await one(`select public._coin_
 ok((await one(`select public._coin_min_sec('ace3d') r`)) === 60 && (await one(`select public._coin_min_sec('dodge') r`)) === 60 && (await one(`select public._coin_min_sec('walk') r`)) === 20, '다른 게임의 최소 시간은 그대로');
 ok((await one(`select 'edungeon' = any (public._coin_unverified_games()) r`)) === true, '다시 돌려 보지 않는 게임 목록에 있다');
 
+// ── 같이 하기 ──
+await act(b, 'ping'); r = await act(a, 'start', ['story', 0, 1, 0]);
+const rid = r.state.run!.id.split(':')[0], party = (u: string, i = rid) => svc('select public.edungeon_party($1, $2) r', [u, i]), pt = await party(b);
+ok(pt?.seed === r.state.run!.seed && pt.floor === 1 && pt.region === 0 && Object.keys(pt).length === 4, '남의 판의 층만 알려 준다 (떨어질 장비는 없다)');
+ok((await party(a)) === null && (await party(b, crypto.randomUUID())) === null, '내 판이나 없는 판에는 못 들어간다');
+ok((await err(b, 'select public.edungeon_party($1, $2) r', [b, rid])).includes('permission denied'), '기기는 edungeon_party 를 못 부른다');
+const g = await act(b, 'join', [pt]); ok(g.state.run!.seed === r.state.run!.seed && g.state.run!.join === true && g.state.run!.id !== r.state.run!.id, '들어가면 같은 층의 내 판이 따로 열린다');
+await age(b, 90); const g2 = await act(b, 'finish', [g.state.run!.id, winOf(g.state, 80_000)], 90_000); ok(g2.state.cleared[0][0] === 1, '함께 깬 층은 내 진행으로 남는다');
+await db.query('insert into public.user_blocks (user_id, blocked) values ($1, $2)', [a, b]); ok((await party(b)) === null, '차단한 사이면 없는 판으로 답한다'); await db.query('delete from public.user_blocks where user_id = $1', [a]);
+await age(a, 4 * 3600); ok((await party(b)) === null, '오래된 판에는 못 들어간다'); await age(a, 90);
+await act(a, 'finish', [r.state.run!.id, { won: false, ms: 1000, kills: [], picks: [], pots: 0 }], 90_000); ok((await party(b)) === null, '끝난 판에는 못 들어간다'); await quiet(a); await quiet(b);
+
 // ── 랭킹 ──
 const deep = async (uid: string, best: number, ms: number) => { const l = await svc('select public.edungeon_load($1) r', [uid]); const st = l.state ?? newState(Number(l.now), 1); st.abyss = { best, ms }; await svc('select public.edungeon_commit($1, $2, $3, null) r', [uid, l.version, JSON.stringify(st)]); };
 ok((await one('select count(*)::int r from public.edungeon_ranking')) === 0, '심연을 깬 사람이 없으면 랭킹이 비어 있다');
@@ -171,6 +185,23 @@ ok((await rank())[0][0] === a, '더 깊이 간 사람이 위');
 await deep(a, 3, 60_000);
 ok((await rank())[0][1] === 6, '기록은 내려가지 않는다');
 ok((await one('select public._ach_firsts($1) r', [a])) >= 1, '심연 1위는 전체랭킹 1위 수에 들어간다');
+// ── 시즌 ──
+for (const t of [0, SEASON.at - 1, SEASON.at, seasonEnd(1) - 1, seasonEnd(1), seasonEnd(6) + 5]) ok((await one('select public._edungeon_season(to_timestamp($1::numeric / 1000)) r', [t])) === seasonOf(t), `시즌 번호가 규칙과 같다: ${new Date(t).toISOString()}`);
+const sea = async (uid: string, n: number, best: number, ms: number) => { const l = await svc('select public.edungeon_load($1) r', [uid]), st = cleanState(l.state, Number(l.now)); st.season = { ...st.season, n, best, ms }; await svc('select public.edungeon_commit($1, $2, $3, null) r', [uid, l.version, JSON.stringify(st)]); };
+ok((await one(`select pg_get_viewdef('public.edungeon_season_ranking'::regclass) ~ to_char(to_timestamp($1::numeric / 1000), 'YYYY-MM-DD HH24:MI:SS') r`, [SEASON.at])) === true, '시즌 랭킹 보기의 첫날이 규칙과 같다');
+const srank = () => as(a, `select jsonb_agg(jsonb_build_array(user_id, depth, place, season) order by place) r from public.edungeon_season_ranking`), cur = seasonOf(Date.now());
+ok((await srank()) === null, '시즌 기록이 없으면 비어 있다');
+await sea(a, cur, 4, 90_000); await sea(b, cur, 4, 80_000); await sea(boss, cur, 30, 80_000);
+ok(JSON.stringify(await srank()) === JSON.stringify([[b, 4, 1, cur], [a, 4, 2, cur]]), '시즌 랭킹: 깊이 → 짧은 시간, 관리자는 없다');
+await sea(a, cur, 7, 200_000); await sea(a, cur, 2, 1000);
+ok(JSON.stringify((await srank())[0]) === JSON.stringify([a, 7, 1, cur]), '시즌 기록은 내려가지 않는다');
+await sea(b, cur + 1, 90, 1000);
+ok((await srank()).length === 2 && (await srank())[1][1] === 4, '다른 시즌 번호로 적은 기록은 받지 않는다');
+await db.query('update public.edungeon_profiles set season_no = season_no + 5 where user_id = $1', [a]);
+ok((await srank()).length === 1, '다른 시즌의 기록은 이번 시즌 랭킹에 없다');
+await sea(a, cur, 3, 5000);
+ok((await srank())[0][1] === 4 && (await srank())[1][1] === 3, '시즌이 바뀌면 낮은 기록부터 다시 시작한다');
+ok((await err(a, 'select public._edungeon_season(now()) r')).includes('permission denied'), '기기는 시즌 함수를 못 부른다');
 await open(false);
 ok((await one('select public._ach_firsts($1) r', [a])) === 0, '닫히면 세지 않는다');
 await db.query('delete from auth.users where id = $1', [b]);

@@ -720,13 +720,13 @@ function pay(p: Profile, c: Spent) {
 const addSpent = (a: Spent, b: Spent): Spent => ({ m: a.m + b.m, w: a.w + b.w, s: a.s + b.s });
 const int = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) ? v : no('bad input'));
 const own = (s: GameState, id: unknown): Placed => {
-  const p = typeof id === 'string' ? s.world.items[id] : undefined;
+  const p = itemOf(s.world, id);
   if (!p) return no('no item');
   if (p.o !== s.me) no('not yours');
   return p;
 };
 const other = (s: GameState, id: unknown): Placed => {
-  const p = typeof id === 'string' ? s.world.items[id] : undefined;
+  const p = itemOf(s.world, id);
   if (!p) return no('no item');
   if (p.o === s.me) no('yours');
   return p;
@@ -835,7 +835,7 @@ export function collect(s: GameState, ids: unknown, t: number): { money: number;
   if (!Array.isArray(ids) || ids.length > 500) no('bad input');
   const got = { money: 0, wood: 0, stone: 0 };
   for (const id of ids as unknown[]) {
-    const b = typeof id === 'string' ? s.world.items[id] : undefined;
+    const b = itemOf(s.world, id);
     if (!b || b.o !== s.me) continue;
     const d = defOf(b);
     if (!d) continue;
@@ -846,9 +846,14 @@ export function collect(s: GameState, ids: unknown, t: number): { money: number;
   return got;
 }
 
+/** 기기가 보낸 id 의 것. 표에 정말 있는 id 만 ('constructor' 같은 이름은 없는 것) */
+export function itemOf(w: { items: Record<string, Placed> }, id: unknown): Placed | undefined {
+  return typeof id === 'string' && Object.prototype.hasOwnProperty.call(w.items, id) ? w.items[id] : undefined;
+}
+
 /** 철거 [id]: 내 것(발전도 모두 잃음) 또는 3일 넘게 방치된 남의 것 (철거비, 목재 · 돌 50%, 주인은 쓴 비용 30% · 발전도 반) */
 export function demolish(s: GameState, id: unknown, t: number, sameNet = false): { wood: number; stone: number; fee: number } {
-  const b = typeof id === 'string' ? s.world.items[id] : undefined;
+  const b = itemOf(s.world, id);
   if (!b) return no('no item');
   const { world: w, profile: p, me } = s;
   const d = defOf(b);

@@ -1,59 +1,107 @@
 /** 화면들이 같이 쓰는 것: 상태 · 서버 부르기 · 창 · 그림 조각 */
-import { GRADES, KNIGHTS, OPTS, SETS, REGIONS, SLOTS, UNIQUE, GEM_NAME, GEM_OPT, gemValue, type Elem, type SlotId } from '../../../../supabase/functions/_shared/edungeon/data.ts';
-import { itemMain, statsOf, type ActionId, type EdState, type Item } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { GRADES, KNIGHTS, OPTS, SLOTS, GEM_NAME, GEM_OPT, gemValue, tierOf, type Core, type Elem, type Sex, type SlotId } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { KINDS, SETS, SET_C, UNIQUE } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
+import { FAMILY, FAM_SLOTS, MASTERY, armOf } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
+import { canWear, fits, lackOf, meets, needOf, itemMain, itemName, kindOf, mythOf, pieceOf, sexOf, statsOf, uniqOf, type ActionId, type EdState, type Item, type Stats } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { STATS } from '../../../../supabase/functions/_shared/edungeon/tree.ts';
+import { WORDS } from '../../../../supabase/functions/_shared/edungeon/season.ts';
+import { gearArt, ico } from './gearart';
 import { friendly, type Api } from '../net/api';
+import { set } from '../settings';
 import { sfx } from '../sfx';
 
 export const $ = <E extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document): E => r.querySelector<E>(s)!;
-export const G = { api: null as unknown as Api, st: null as unknown as EdState, paid: 0, needLogin: (): void => undefined, openRanking: (): void => undefined, openSound: (): void => undefined, redraw: (): void => undefined };
+export const G = { api: null as unknown as Api, st: null as unknown as EdState, paid: 0, /** 관리자 계정 */ admin: false, needLogin: (): void => undefined, openRanking: (): void => undefined, openSound: (): void => undefined, roster: (): void => undefined, redraw: (): void => undefined, /** 가방의 가운데 창(el)에 캐릭터를 비춘다 (null = 그만). 비추면 true */ doll: (_el: HTMLElement | null): boolean => false, /** 마을에 선 펫을 바꾼다 */ repet: (): void => undefined };
 const url = (g: Record<string, unknown>) => Object.fromEntries(Object.entries(g).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, k.lastIndexOf('.')), v as string]));
-const SK = url(import.meta.glob('../../../idle/public/art/skills/*.webp', { eager: true, query: '?url', import: 'default' }));
-const IC = url(import.meta.glob('../../../idle/public/art/icons/{el_*,skill,settings,quest,rank,lock,happycoin,exp,guild}.webp', { eager: true, query: '?url', import: 'default' }));
-const IT = url(import.meta.glob('../../../idle/public/art/items/{armor,coin,gloves,helmet,ring,shoes,weapon,box_epic,scroll}.webp', { eager: true, query: '?url', import: 'default' }));
+const SK = { ...url(import.meta.glob('../../../idle/public/art/skills/*.webp', { eager: true, query: '?url', import: 'default' })), ...Object.fromEntries(Object.entries(url(import.meta.glob('../art/sk-*.webp', { eager: true, query: '?url', import: 'default' }))).map(([k, v]) => [k.slice(3), v])) };
+const IC = url({ ...import.meta.glob('../../../hduel/public/art/icons/{el_lightning,el_dark}.webp', { eager: true, query: '?url', import: 'default' }), ...import.meta.glob('../../../idle/public/art/icons/{el_*,skill,settings,quest,rank,lock,happycoin,exp,guild}.webp', { eager: true, query: '?url', import: 'default' }) });
+const IT = url(import.meta.glob('../../../idle/public/art/items/{coin,box_epic,scroll}.webp', { eager: true, query: '?url', import: 'default' }));
+const PICS = url(import.meta.glob('../art/pic-*.webp', { eager: true, query: '?url', import: 'default' }));
+/** 게임 모델로 찍은 그림 (scripts/portraits.mjs): hero-<원소>-<남 m · 여 f> · boss-<지역> · smith · shop · stash · bounty · gate · pet-<번호>(희귀한 색은 r) · egg-<번호> */
+export const pic = (id: string): string => `<img alt="" src="${PICS['pic-' + id]}" />`;
+/** 직업 얼굴 */
+export const face = (e: Elem = G.st.knight, s: Sex = sexOf(G.st, e)): string => pic(`hero-${e}-${s}`);
+/** 창 위의 그림 띠 */
+export const banner = (id: string, text: string, c = '#ff9a3a'): string => `<div class="ban" style="--bc:${c}"><div class="grow">${text}</div>${pic(id)}</div>`;
 export const skillImg = (id: string): string => SK[id] ?? SK.basic;
 export const icon = (id: string): string => `<img alt="" src="${IC[id] ?? IT[id]}" />`;
 export const el = (e: Elem): string => icon('el_' + e);
-/** 원작 그림이 없는 것(보조 무기 · 허리띠 · 목걸이 · 조각 · 가방)은 같은 느낌으로 그린다 */
-const svg = (b: string) => `<svg viewBox="0 0 48 48" aria-hidden="true">${b}</svg>`;
-const DRAW: Record<string, string> = {
-  off: svg('<path d="M24 4 41 10v13c0 11-8 17-17 21C15 40 7 34 7 23V10z" fill="#c9793a" stroke="#4a2614" stroke-width="3" stroke-linejoin="round"/><path d="M24 9 36 13v10c0 8-5 12-12 16z" fill="#f0b05a"/><path d="M24 15l3.500 6 6.500 1-5 5 1.200 7L24 31l-6.200 3 1.200-7-5-5 6.500-1z" fill="#fff0c4" stroke="#7a4218" stroke-width="1.500"/>'),
-  belt: svg('<path d="M3 20c9-5 33-5 42 0v11c-9 5-33 5-42 0z" fill="#8a4f2c" stroke="#40210f" stroke-width="3" stroke-linejoin="round"/><path d="M5 22c9-4 29-4 38 0" fill="none" stroke="#c98350" stroke-width="2"/><rect x="15" y="14" width="18" height="21" rx="4" fill="#ffc84a" stroke="#6b3a10" stroke-width="3"/><rect x="20" y="20" width="8" height="9" rx="2" fill="#d8483a" stroke="#6b3a10" stroke-width="2"/>'),
-  neck: svg('<path d="M9 6c0 17 6 24 15 24S39 23 39 6" fill="none" stroke="#6b3a10" stroke-width="6"/><path d="M9 6c0 17 6 24 15 24S39 23 39 6" fill="none" stroke="#ffc84a" stroke-width="3"/><path d="m24 25 8 8-8 11-8-11z" fill="#5ab4ff" stroke="#1d3f7a" stroke-width="3" stroke-linejoin="round"/><path d="m24 28 4 5-4 3-4-3z" fill="#d9f1ff"/>'),
-  dust: svg('<path d="m24 4 11 14-11 26L13 18z" fill="#ff9a4a" stroke="#6b2a10" stroke-width="3" stroke-linejoin="round"/><path d="m24 8 6 10-6 5-6-5z" fill="#ffe2a8"/><path d="m8 26 5 5-4 10-6-9zm32 0 6 6-6 9-4-10z" fill="#ffc278" stroke="#6b2a10" stroke-width="2.500" stroke-linejoin="round"/>'),
-  bag: svg('<path d="M16 14c0-11 16-11 16 0" fill="none" stroke="#5a3218" stroke-width="4"/><path d="M8 18c0-5 4-7 16-7s16 2 16 7l2 19c0 5-4 7-18 7S6 42 6 37z" fill="#b06a38" stroke="#40210f" stroke-width="3"/><path d="M8 19c4 9 28 9 32 0" fill="#d48a50" stroke="#40210f" stroke-width="2.500"/><rect x="19" y="22" width="10" height="10" rx="3" fill="#ffc84a" stroke="#6b3a10" stroke-width="2.500"/>'),
-};
-for (const k of Object.keys(DRAW)) DRAW[k] = DRAW[k].replace(/(\d)\.(\d)00/g, '$1.$2');
-export const draw = (k: string): string => DRAW[k];
-const PIC: Partial<Record<SlotId, string>> = { weapon: 'weapon', helm: 'helmet', armor: 'armor', gloves: 'gloves', boots: 'shoes', ring: 'ring' };
-export const slotPic = (s: SlotId): string => (PIC[s] ? icon(PIC[s]!) : DRAW[s]);
+/** 조각 · 가방 · 능력치 · 의뢰 · 성소 · 특성의 그림 (art/ic-*.webp) */
+export const draw = (k: string): string => ico(k);
+export const slotPic = (s: SlotId): string => gearArt(KINDS[s][s === 'weapon' ? armOf(G.st.knight) : 0].pic);
 export const slotName = (s: SlotId): string => SLOTS.find((x) => x.id === s)!.n;
-const GEMC: Record<Elem, [string, string]> = { fire: ['#ff5a3a', '#ffc0a0'], water: ['#3f9bff', '#c8e6ff'], wind: ['#3fcf8a', '#d0ffe4'], earth: ['#d99a3a', '#ffe9b8'] };
-export const gemPic = (key: string): string => { const [a, b] = GEMC[key.slice(0, -1) as Elem]; return svg(`<path d="M14 6h20l9 12-19 25L5 18z" fill="${a}" stroke="#24141c" stroke-width="3" stroke-linejoin="round"/><path d="M14 6l3 12h14l3-12zM5 18h12l7 25z" fill="${b}" opacity=".55"/>`); };
-export const gemText = (key: string): string => { const e = key.slice(0, -1) as Elem, l = Number(key.slice(-1)); return `${OPTS[GEM_OPT[e]].n} +${gemValue(e, l)}%`; };
-export const gemTitle = (key: string): string => `${GEM_NAME[key.slice(0, -1) as Elem]} ${key.slice(-1)}단계`;
-export const num = (n: number): string => (n >= 1e8 ? (n / 1e8).toFixed(1) + '억' : n >= 1e5 ? (n / 1e4).toFixed(n >= 1e6 ? 0 : 1) + '만' : Math.round(n).toLocaleString('ko-KR'));
+export const gemPic = (key: string): string => ico('gem-' + key.slice(0, -1));
+export const gemText = (key: string): string => { const e = key.slice(0, -1) as Core, l = Number(key.slice(-1)); return `${OPTS[GEM_OPT[e]].n} +${gemValue(e, l)}%`; };
+export const gemTitle = (key: string): string => `${GEM_NAME[key.slice(0, -1) as Core]} ${key.slice(-1)}단계`;
+export const num = (n: number): string => (n >= 1e8 ? Math.floor(n / 1e7) / 10 + '억' : n >= 1e6 ? Math.floor(n / 1e4).toLocaleString('ko-KR') + '만' : n >= 1e5 ? Math.floor(n / 1e3) / 10 + '만' : Math.round(n).toLocaleString('ko-KR'));
 export const mmss = (ms: number): string => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-export const itemName = (it: Item): string => `${it.k >= 0 ? REGIONS[it.k].set + ' ' : ''}${it.g === 4 ? UNIQUE[it.s].n : slotName(it.s)}`;
+/** 등급 색. 세트 조각은 세트 색 */
+export const itemColor = (it: Item): string => (pieceOf(it) ? SET_C : GRADES[it.g].c);
+export const itemPic = (it: Item): string => gearArt(kindOf(it).pic, pieceOf(it) ? it.k : -1);
 
-/** 끼울 수 있는 칸 가운데 가장 이득인 칸과 전투력 차이 */
+/** 끼울 수 있는 칸 가운데 가장 이득인 칸과 전투력 차이 (다른 직업의 무기는 0). 능력치가 모자란 것은 채웠을 때의 차이 */
 export function gain(it: Item, st = G.st): { key: string; d: number } {
+  if (!canWear(st, it)) return { key: it.s, d: 0 };
   const now = statsOf(st).power, keys = it.s === 'ring' ? ['ring1', 'ring2'] : [it.s as string];
-  return keys.map((key) => ({ key, d: statsOf(st, { ...st.eq, [key]: it }).power - now })).sort((a, b) => b.d - a.d)[0];
+  return keys.map((key) => ({ key, d: statsOf(st, { ...st.eq, [key]: it }, it.id).power - now })).sort((a, b) => b.d - a.d)[0];
 }
-export function itemCell(it: Item | null | undefined, o: { id?: string; up?: boolean; slot?: SlotId; big?: boolean } = {}): string {
+/** 지금 끼고 있는 장비인가 */
+export const isWorn = (it: Item): boolean => Object.values(G.st.eq).some((x) => x.id === it.id);
+/** worn: 끼고 있는 것에 '착용' 딱지 (끼운 것과 가방의 것이 섞여 나오는 목록에서) */
+export function itemCell(it: Item | null | undefined, o: { id?: string; up?: boolean; slot?: SlotId; big?: boolean; worn?: boolean; socks?: boolean } = {}): string {
   if (!it) return `<button type="button" class="it empty" ${o.id ?? ''} aria-label="${o.slot ? slotName(o.slot) : '빈 칸'}">${o.slot ? slotPic(o.slot) : ''}</button>`;
-  return `<button type="button" class="it${o.big ? ' big' : ''}" style="--g:${GRADES[it.g].c}" ${o.id ?? ''} aria-label="${GRADES[it.g].n} ${itemName(it)}">${slotPic(it.s)}<em>${it.l}</em>${it.e ? `<u>+${it.e}</u>` : ''}${it.x ? '<s>🔒</s>' : ''}${o.up && gain(it).d > 0 ? '<s class="up">▲</s>' : ''}</button>`;
+  return `<button type="button" class="it${o.big ? ' big' : ''}${it.g > 4 ? ' my' : ''}${canWear(G.st, it) && !meets(G.st, it) ? ' lack' : ''}" style="--g:${itemColor(it)}" ${o.id ?? ''} aria-label="${pieceOf(it) ? '세트' : GRADES[it.g].n} ${itemName(it)}${o.socks && it.j.length ? ` 보석 ${it.j.filter(Boolean).length}/${it.j.length}` : ''}">${itemPic(it)}${o.socks && it.j.length ? `<span class="jj">${it.j.map((j) => `<i>${j ? gemPic(j) : ''}</i>`).join('')}</span>` : ''}${it.e ? `<u>+${it.e}</u>` : ''}${o.worn && isWorn(it) ? '<em class="on">착용</em>' : ''}${it.x ? '<s>🔒</s>' : ''}${o.up && meets(G.st, it) && gain(it).d > 0 ? '<s class="up">▲</s>' : ''}</button>`;
 }
-export function itemInfo(it: Item): string {
-  const m = itemMain(it), g = GRADES[it.g];
+export const optText = (l: [keyof typeof OPTS, number][]): string => l.map(([o, v]) => `${OPTS[o].n} +${v}%`).join(', ');
+export const pct = (v: number): string => `${Math.round(v * 10) / 10}%`;
+/** 세트 효과 줄: 켜진 것은 초록 */
+export const setLines = (k: number, worn: number): string => SETS[k].fx.map((f) => `<div class="fxl ${worn >= f.n ? 'good' : 'dim'}"><b>${f.n}</b>${f.d}</div>`).join('');
+/** 방어구 숙련: 이름 · 효과 줄 */
+export const mastName = (e: Elem = G.st.knight): string => `${FAMILY[MASTERY[e].fam]} 숙련`;
+export const mastLines = (n: number, e: Elem = G.st.knight): string => { const m = MASTERY[e], o = (x: [keyof typeof OPTS, number], k = 1) => `${OPTS[x[0]].n} +${x[1] * k}%`; return `<div class="fxl ${n ? 'good' : 'dim'}"><b>1</b>한 칸마다 ${o(m.each)}</div><div class="fxl ${n >= FAM_SLOTS.length ? 'good' : 'dim'}"><b>${FAM_SLOTS.length}</b>${m.full.map((x) => o(x)).join(', ')}</div>`; };
+/** 비교 창에 견주는 능력치 [이름, 값, 보이는 꼴] */
+const VS: [string, (s: Stats) => number, (v: number) => string][] = [['공격력', (s) => s.atk, num], ['체력', (s) => s.hp, num], ['치명타 확률', (s) => s.crit, pct], ['치명타 피해', (s) => s.cdmg, pct], ['공격 속도', (s) => s.aspd, (v) => '×' + v.toFixed(2)], ['이동 속도', (s) => s.speed, (v) => v.toFixed(1)], ['스킬 피해', (s) => s.skill, pct], ['스킬 범위', (s) => s.area, pct], ['재사용 감소', (s) => s.cdr, pct], ['마력 회복', (s) => s.mana, pct], ['상태 이상 시간', (s) => s.status, pct], ['받는 피해 감소', (s) => s.dr, pct], ['골드 획득', (s) => s.gold, pct]];
+/** 끼고 있는 것과 나란히: 두 장비 · 달라지는 능력치 · 켜지고 꺼지는 효과 */
+export function versus(it: Item, key: string): string {
+  const st = G.st, old = st.eq[key] as Item | undefined, a = statsOf(st), b = statsOf(st, { ...st.eq, [key]: it }, it.id), up = (d: number) => (d > 0 ? 'good' : d < 0 ? 'bad' : 'dim'), mark = (d: number) => (d > 0 ? '▲' : d < 0 ? '▼' : '');
+  const one = (x: Item | undefined, t: string) => `<div class="vc"><small>${t}</small>${x ? itemCell(x) : `<i class="it empty"></i>`}<span style="color:${x ? itemColor(x) : 'var(--dim)'}">${x ? itemName(x) + (x.e ? ' +' + x.e : '') : '빈 칸'}</span>${x ? `<small>${tierOf(x.l) + 1}단계 · ${pieceOf(x) ? '세트' : GRADES[x.g].n}</small>` : ''}</div>`;
+  const rows = VS.map(([n, f, show]) => ({ n, was: show(f(a)), now: show(f(b)), d: f(b) - f(a) })).filter((r) => r.was !== r.now).map((r) => `<span>${r.n}</span><i>${r.was}</i><b class="${up(r.d)}">${r.now} ${mark(r.d)}</b>`).join('');
+  const fx = (x: Item | undefined): string[] => (x ? [...(uniqOf(x) >= 0 ? [UNIQUE[x.s][uniqOf(x)].d] : []), ...(mythOf(x) ? [mythOf(x)!.d] : [])] : []), was = fx(old), now = fx(it);
+  const sets = SETS.flatMap((s, i) => { const lit = (n: number) => s.fx.filter((f) => n >= f.n).length; return a.sets[i] === b.sets[i] ? [] : [`<div class="${lit(b.sets[i]) === lit(a.sets[i]) ? 'dim' : up(b.sets[i] - a.sets[i])}">${s.n} 세트 ${a.sets[i]} → ${b.sets[i]}</div>`]; });
+  const more = [...was.filter((x) => !now.includes(x)).map((x) => `<div class="bad">− ${x}</div>`), ...now.filter((x) => !was.includes(x)).map((x) => `<div class="good">＋ ${x}</div>`), ...sets, ...(a.mast !== b.mast ? [`<div class="${up(b.mast - a.mast)}">${mastName()} ${a.mast} → ${b.mast}</div>`] : [])].join('');
+  const d = b.power - a.power; return `<div class="vs">${one(old, '지금')}<i>▶</i>${one(it, '바꾸면')}</div><div class="vp">전투력 <i>${num(a.power)}</i> → <b class="${up(d)}">${num(b.power)}${d ? ` ${mark(d)}${num(Math.abs(d))}` : ''}</b></div>${rows ? `<div class="vt">${rows}</div>` : ''}${more ? `<div class="vf">${more}</div>` : ''}`;
+}
+export const find = (id: number): Item | undefined => G.st.bag.find((x) => x.id === id) ?? Object.values(G.st.eq).find((x) => x.id === id) ?? G.st.stash.find((x) => x.id === id);
+/** 한 단계 강화하면 오르는 것: 장비의 기본 능력 · 끼웠을 때 내 능력 [이름, 지금, 뒤] */
+export function rise(it: Item, key: string | null): { own: [string, string, string][]; rows: [string, string, string][] } {
+  const up: Item = { ...it, e: it.e + 1 }, m = itemMain(it), n = itemMain(up), show = (a: number, b: number): [string, string] => (num(a) === num(b) || b < 20 ? ['+' + a.toFixed(1), '+' + b.toFixed(1)] : ['+' + num(a), '+' + num(b)]), own: [string, string, string][] = [];
+  if (m.atk) own.push(['장비 공격력', ...show(m.atk, n.atk)]); if (m.hp) own.push(['장비 체력', ...show(m.hp, n.hp)]); if (!key) return { own, rows: [] };
+  const a = statsOf(G.st, { ...G.st.eq, [key]: it }, it.id), b = statsOf(G.st, { ...G.st.eq, [key]: up }, it.id); return { own, rows: [['전투력', num(a.power), num(b.power)] as [string, string, string], ...VS.map(([t, f, s]): [string, string, string] => ['내 ' + t, s(f(a)), s(f(b))])].filter((r) => r[1] !== r[2]) };
+}
+/** 드는 재료: 그림 · 필요한 수 · 가진 수. 모자라면 붉게 */
+export const cost = (c: { gold: number; dust: number }): string => `<div class="mats">${([[icon('coin'), '골드', c.gold, G.st.gold], [ico('dust'), '강화 조각', c.dust, G.st.dust]] as const).filter((x) => x[2]).map(([p, n, need, have]) => `<div class="${have < need ? 'lack' : ''}"><span>${p}</span><div><small>${n}</small><b>${num(need)}</b><small>가진 것 ${num(have)}</small></div></div>`).join('')}</div>`;
+/** 보석 홈: 빈 곳은 구멍, 채운 곳은 보석. id 를 주면 누를 수 있다 */
+export const sockets = (it: Item, id = ''): string => (it.j.length ? `<div class="socks">${it.j.map((j, i) => { const t = id ? 'button' : 'span'; return `<${t} ${id ? `type="button" ${id}="${i}"` : 'role="img"'} class="sock ${j ? 'full' : ''}" aria-label="${j ? `${gemTitle(j)} ${gemText(j)}` : '빈 홈'}"><i>${j ? gemPic(j) : ''}</i>${j ? `<small>${gemText(j)}</small>` : ''}</${t}>`; }).join('')}</div>` : '');
+/** 끼울 때 나는 소리: 쇠 · 천 · 장신구 */
+export const wearSfx = (it: Item): void => sfx(it.s === 'neck' || it.s === 'ring' ? 'charm' : it.s === 'weapon' || kindOf(it).fam === 'heavy' || kindOf(it).pic === 'shield' ? 'metal' : 'cloth');
+/** head = 그림과 이름 (비교 창에는 이미 있다) */
+/** 필요 능력치 한 줄 (모자라면 빨갛게) */
+export function needLine(it: Item): string {
+  const lack = lackOf(G.st, it), l = needOf(it).flatMap((n, i) => (n ? [`<b class="${lack[i] ? 'bad' : 'good'}">${STATS[i].n} ${n}</b>`] : []));
+  return l.length ? `<div class="opt need"><span>필요</span><span>${l.join('')}</span></div>` : '';
+}
+export function itemInfo(it: Item, head = true, tap = ''): string {
+  const m = itemMain(it), c = itemColor(it), set = pieceOf(it), [ko, kv] = kindOf(it).o;
   const line = (n: string, v: string) => `<div class="opt"><span>${n}</span><b>${v}</b></div>`;
-  const worn = it.k >= 0 ? Object.values(G.st.eq).filter((x) => x.k === it.k).length : 0;
-  return `<div class="row" style="align-items:center;margin:0 0 8px">${itemCell(it, { big: true })}<div><div style="color:${g.c};font-size:18px">${itemName(it)}${it.e ? ' +' + it.e : ''}</div><div class="dim">${g.n} · ${slotName(it.s)} · ${it.l}레벨</div></div></div>
-    ${m.atk ? line('공격력', '+' + num(Math.max(1, m.atk))) : ''}${m.hp ? line('최대 체력', '+' + num(m.hp)) : ''}${it.o.map(([o, v]) => line(OPTS[o].n, `<span class="good">+${v}%</span>`)).join('')}
-    ${it.g === 4 ? `<div class="uq">★ ${UNIQUE[it.s].d}</div>` : ''}${it.j.map((j) => `<div class="opt"><span class="${j ? '' : 'dim'}">${j ? gemTitle(j) : '빈 홈'}</span><b class="good">${j ? gemText(j) : ''}</b></div>`).join('')}
-    ${it.k >= 0 ? `<div class="t" style="margin-top:6px"><span class="goldc">${REGIONS[it.k].set} 세트 (${worn}개 착용)</span><br/><span class="${worn >= 2 ? 'good' : 'dim'}">2개: ${SETS[it.k].d2}</span><br/><span class="${worn >= 4 ? 'good' : 'dim'}">4개: ${SETS[it.k].d4}</span></div>` : ''}`;
+  return `${head ? `<div class="row" style="align-items:center;margin:0 0 8px">${itemCell(it, { big: true })}<div><div style="color:${c};font-size:18px">${itemName(it)}${it.e ? ' +' + it.e : ''}</div><div class="dim">${tierOf(it.l) + 1}단계 · ${set ? '세트' : GRADES[it.g].n} · ${kindOf(it).n}${kindOf(it).who ? ` · <span class="${canWear(G.st, it) ? '' : 'bad'}">${KNIGHTS[kindOf(it).who!].name}</span>` : ''}</div></div></div>` : ''}${kindOf(it).arm ? `<div class="t c goldc" style="margin-bottom:6px">${kindOf(it).arm!.d}</div>` : ''}
+    ${FAM_SLOTS.includes(it.s) ? `<div class="t c ${fits(G.st.knight, it) ? 'good' : 'dim'}" style="margin-bottom:6px">${set ? '모든 직업' : FAMILY[kindOf(it).fam!]} · ${mastName()} ${fits(G.st.knight, it) ? '✓' : '✕'}</div>` : ''}
+    ${needLine(it)}${m.atk ? line('공격력', '+' + num(Math.max(1, m.atk))) : ''}${m.hp ? line('최대 체력', '+' + num(m.hp)) : ''}${line(OPTS[ko].n, `+${pct(kv)}`)}${it.o.map(([o, v]) => line(OPTS[o].n, `<span class="good">+${v}%</span>`)).join('')}
+    ${mythOf(it) ? `<div class="uq myq">✦ ${mythOf(it)!.d}</div>` : ''}${uniqOf(it) >= 0 ? `<div class="uq">★ ${UNIQUE[it.s][uniqOf(it)].d}</div>` : ''}${it.w !== undefined ? `<div class="uq wdq">◆ ${WORDS[it.w].n}: ${optText(WORDS[it.w].o)}</div>` : ''}${sockets(it, tap)}
+    ${set ? `<div class="setbox"><div class="setn">${SETS[it.k].n} <span>${statsOf(G.st).sets[it.k]}/${Object.keys(SETS[it.k].piece).length}</span></div>${setLines(it.k, statsOf(G.st).sets[it.k])}</div>` : ''}`;
 }
 
+/** 휴대폰 떨림 */
+export const buzz = (v: number | number[]): void => { if (set.vib) navigator.vibrate?.(v); };
 let toastT = 0;
 export function toast(s: string): void { const t = $('#toast'); t.textContent = s; t.classList.add('on'); clearTimeout(toastT); toastT = window.setTimeout(() => t.classList.remove('on'), 2200); }
 let busy = false;
@@ -64,9 +112,14 @@ export async function act(a: ActionId, ...args: unknown[]): Promise<Record<strin
 }
 /** 전체 창. 그릴 때마다 굴린 자리를 지킨다 */
 let sheetKey = '', onShut: (() => void) | null = null, back: HTMLElement | null = null;
+/** 남이 정한 글자(이름)를 그대로 넣지 않게 */
+export const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const sheetOpen = (): string => sheetKey;
+/** 창이 막 뜬 순간의 클릭은 버린다: 마을 사람을 터치해 열면 그 터치의 클릭이 방금 뜬 창의 장비 칸에 들어가 강화 · 판매 창까지 열렸다 */
+let hushUntil = 0, hushed = false;
+function hush(s: HTMLElement): void { hushUntil = performance.now() + 350; if (hushed) return; hushed = true; s.addEventListener('click', (e) => { if (performance.now() < hushUntil) { e.stopPropagation(); e.preventDefault(); } }, true); }
 export function sheet(key: string, title: string, body: string, foot = '', o: { noClose?: boolean; shut?: () => void; right?: string } = {}): HTMLElement {
-  const s = $('#sheet'), top = sheetKey === key ? (s.querySelector('.sbody')?.scrollTop ?? 0) : 0; if (!sheetKey) { back = document.activeElement as HTMLElement | null; sfx('ui_open'); } sheetKey = key; onShut = o.shut ?? null;
+  const s = $('#sheet'), top = sheetKey === key ? (s.querySelector('.sbody')?.scrollTop ?? 0) : 0; if (!sheetKey) { back = document.activeElement as HTMLElement | null; sfx('ui_open'); hush(s); } if (sheetKey && sheetKey !== key) onShut?.(); /* 다른 창으로 바뀔 때도 앞 창을 닫은 것으로 */ sheetKey = key; onShut = o.shut ?? null; s.classList.remove('see');
   s.setAttribute('aria-label', title); s.innerHTML = `${title ? `<div class="shead"><h2>${title}</h2>${o.right ?? ''}${o.noClose ? '' : '<button class="round" type="button" data-shut aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>'}</div>` : ''}<div class="sbody">${body}</div>${foot ? `<div class="sfoot">${foot}</div>` : ''}`;
   s.classList.remove('hidden'); $('.sbody', s).scrollTop = top; s.querySelector('[data-shut]')?.addEventListener('click', shut); return s;
 }

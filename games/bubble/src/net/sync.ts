@@ -102,6 +102,9 @@ export function readHostInput(m: unknown, run: string): { k: number; values: num
   return { k: v.k, values, q: v.q, h: typeof v.h === 'string' && /^[0-9a-f]{8}$/.test(v.h) ? v.h : null };
 }
 
+/** 상태 덩어리를 살피는 깊이 (이보다 깊은 값은 버린다) */
+const DEFANG_DEPTH = 40;
+
 /**
  * 상대 기기가 보낸 상태 덩어리를 화면에 쓰기 전에: 그 안의 글자에서 HTML 을 만들 수 있는 문자(< > " ' `)를 뺀다 (그런 이름의 칸은 지운다).
  * 숫자 자리에 글자를 넣어 보내면 결과 창 · HUD 의 innerHTML 로 그대로 들어가 상대 화면에서 스크립트가 돌 수 있었다 (2026-12-16 보안 검사).
@@ -109,7 +112,9 @@ export function readHostInput(m: unknown, run: string): { k: number; values: num
  */
 export function defang<T>(v: T, depth = 0): T {
   if (typeof v === 'string') return v.replace(/[<>"'`]/g, '') as unknown as T;
-  if (v && typeof v === 'object' && depth < 40) {
+  if (v && typeof v === 'object') {
+    // 제대로 된 상태는 몇 겹뿐이다. 한도보다 깊은 것은 살피지 않은 채로 돌려주지 않고 버린다
+    if (depth >= DEFANG_DEPTH) return null as unknown as T;
     const o = v as unknown as Record<string, unknown>;
     for (const k of Object.keys(o)) {
       if (/[<>"'`]/.test(k)) {

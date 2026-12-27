@@ -1,4 +1,4 @@
-/** 원소 기사: 넷이 같은 뼈대와 동작을 쓴다. 발은 gait.ts 로 디디고 두 마디 다리를 거기에 맞춘다 */
+/** 임시 기사(3D 모델을 받는 동안)와 무기 모양. 모두 같은 뼈대와 동작을 쓴다. 발은 gait.ts 로 디디고 두 마디 다리를 거기에 맞춘다 */
 import * as T from 'three';
 import type { Elem } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { footAt } from '../sim/gait.ts';
@@ -12,19 +12,34 @@ export const LOOK: Record<Elem, Look> = {
   water: { hair: '#3f8fe8', armor: '#2f6fc4', dark: '#1d2f63', trim: '#d6ecff', cape: '#254a9c', lite: '#6fd6ff' },
   wind: { hair: '#7fdc9a', armor: '#3b9c74', dark: '#1d4d43', trim: '#fff0b8', cape: '#2c7a63', lite: '#a8ffd0' },
   earth: { hair: '#8a5a34', armor: '#9a7440', dark: '#4a3524', trim: '#ffd77a', cape: '#6b4a2a', lite: '#ffc95e' },
+  lightning: { hair: '#ffd968', armor: '#6a48b4', dark: '#2a2036', trim: '#ffc84a', cape: '#4b2f8c', lite: '#ffe24a' },
+  dark: { hair: '#6a35a8', armor: '#43285f', dark: '#1d1728', trim: '#c9c4d8', cape: '#38205a', lite: '#e06cff' },
 };
 const HIP = 0.62, THIGH = 0.33, SHIN = 0.33;
-export const weapon = (e: Elem, l: Look): Bit[] => {
-  if (e === 'fire') return [{ g: box, c: '#5a3a22', p: [0, 0, 0], s: [0.09, 0.24, 0.09] }, { g: box, c: l.trim, p: [0, 0.15, 0], s: [0.36, 0.09, 0.12], e: 0.2 }, { g: box, c: '#ffe9c4', p: [0, 0.68, 0], s: [0.17, 1.0, 0.07], e: 0.35 }, { g: box, c: l.lite, p: [0, 0.66, 0], s: [0.07, 0.92, 0.09], e: 1 }, { g: G.cone(4), c: '#ffe9c4', p: [0, 1.26, 0], s: [0.17, 0.2, 0.08], e: 0.5 }];
-  if (e === 'water') return [{ g: G.rod(5), c: '#e8f2ff', p: [0, 0.32, 0], s: [0.08, 1.9, 0.08] }, { g: G.gem(), c: l.lite, p: [0, 1.4, 0], s: [0.26, 0.62, 0.12], e: 0.8 }, { g: box, c: l.trim, p: [0, 1.12, 0], s: [0.4, 0.09, 0.1] }];
-  if (e === 'wind') return [{ g: box, c: '#5a4a2a', p: [0, 0, 0], s: [0.08, 0.2, 0.08] }, { g: box, c: '#f0fff6', p: [0, 0.46, 0.02], s: [0.12, 0.74, 0.06], e: 0.3 }, { g: box, c: l.lite, p: [0.05, 0.46, 0], s: [0.05, 0.7, 0.08], e: 1 }];
-  return [{ g: G.rod(5), c: '#6b4a2c', p: [0, 0.3, 0], s: [0.1, 1.2, 0.1] }, { g: box, c: '#8d8676', p: [0, 0.98, 0], s: [0.44, 0.42, 0.74] }, { g: box, c: l.trim, p: [0, 0.98, 0], s: [0.47, 0.12, 0.78], e: 0.3 }, { g: G.gem(), c: l.lite, p: [0, 0.98, 0.4], s: [0.2, 0.26, 0.12], e: 1 }];
+/** 무기 모양. 손잡이가 원점, 날은 +y. 활 · 석궁은 +z 로 쏘고 마도서는 +z 쪽이 앞이다 */
+export const weapon = (e: Elem, l: Look, v = 0): Bit[] => {
+  const W = '#5a3a22';
+  if (e === 'fire') return v ? [{ g: box, c: W, p: [0, 0.02, 0], s: [0.1, 0.42, 0.1] }, { g: G.gem(), c: l.lite, p: [0, -0.24, 0], s: 0.16, e: 0.8 }, { g: box, c: l.trim, p: [0, 0.26, 0], s: [0.58, 0.12, 0.16], e: 0.2 }, { g: box, c: '#ffd9b0', p: [0, 0.98, 0], s: [0.36, 1.36, 0.08], e: 0.3 }, { g: box, c: l.lite, p: [0, 0.94, 0], s: [0.12, 1.26, 0.11], e: 1 }, { g: G.cone(4), c: '#ffd9b0', p: [0, 1.8, 0], s: [0.36, 0.34, 0.09], e: 0.4 }, { g: G.gem(), c: '#ff4a2a', p: [0, 0.26, 0.08], s: 0.17, e: 1 }]
+    : [{ g: box, c: W, p: [0, 0, 0], s: [0.09, 0.24, 0.09] }, { g: box, c: l.trim, p: [0, 0.15, 0], s: [0.36, 0.09, 0.12], e: 0.2 }, { g: box, c: '#ffe9c4', p: [0, 0.68, 0], s: [0.17, 1.0, 0.07], e: 0.35 }, { g: box, c: l.lite, p: [0, 0.66, 0], s: [0.07, 0.92, 0.09], e: 1 }, { g: G.cone(4), c: '#ffe9c4', p: [0, 1.26, 0], s: [0.17, 0.2, 0.08], e: 0.5 }];
+  if (e === 'water') return v ? [{ g: G.rod(5), c: '#33507e', p: [0, 0.2, 0], s: [0.08, 1.7, 0.08] }, { g: box, c: l.trim, p: [0, 1.04, 0], s: [0.2, 0.12, 0.14], e: 0.2 }, { g: box, c: '#e6f6ff', p: [0, 1.32, 0.07], r: [0.16, 0, 0], s: [0.07, 0.56, 0.3], e: 0.35 }, { g: box, c: '#e6f6ff', p: [0, 1.68, 0.22], r: [0.5, 0, 0], s: [0.07, 0.46, 0.24], e: 0.35 }, { g: G.cone(4), c: '#e6f6ff', p: [0, 1.95, 0.4], r: [0.75, 0, 0], s: [0.07, 0.34, 0.22], e: 0.4 }, { g: box, c: l.lite, p: [0, 1.46, 0.02], r: [0.3, 0, 0], s: [0.09, 0.74, 0.07], e: 1 }, { g: G.cone(4), c: l.trim, p: [0, 1.14, -0.16], r: [-1.2, 0, 0], s: [0.07, 0.22, 0.12] }]
+    : [{ g: G.rod(5), c: '#e8f2ff', p: [0, 0.32, 0], s: [0.08, 1.9, 0.08] }, { g: G.gem(), c: l.lite, p: [0, 1.4, 0], s: [0.26, 0.62, 0.12], e: 0.8 }, { g: box, c: l.trim, p: [0, 1.12, 0], s: [0.4, 0.09, 0.1] }];
+  if (e === 'wind') return v ? [{ g: box, c: '#5a4a2a', p: [0, 0, 0], s: [0.09, 0.2, 0.09] }, { g: box, c: l.trim, p: [0, 0.12, 0], s: [0.24, 0.07, 0.12], e: 0.2 }, { g: box, c: '#f0fff6', p: [0, 0.3, 0], s: [0.17, 0.34, 0.06], e: 0.3 }, { g: G.cone(4), c: '#f0fff6', p: [0, 0.56, 0], s: [0.17, 0.24, 0.07], e: 0.4 }, { g: box, c: l.lite, p: [0, 0.32, 0], s: [0.06, 0.38, 0.08], e: 1 }]
+    : [{ g: box, c: '#5a4a2a', p: [0, 0, 0], s: [0.08, 0.2, 0.08] }, { g: box, c: '#f0fff6', p: [0, 0.46, 0.02], s: [0.12, 0.74, 0.06], e: 0.3 }, { g: box, c: l.lite, p: [0.05, 0.46, 0], s: [0.05, 0.7, 0.08], e: 1 }];
+  if (e === 'earth') return v ? [{ g: G.rod(5), c: '#6b4a2c', p: [0, 0.34, 0], s: [0.09, 1.3, 0.09] }, { g: box, c: '#8d8676', p: [0, 0.86, 0.1], s: [0.13, 0.3, 0.26] }, { g: box, c: '#cfc7b4', p: [0, 0.86, 0.3], s: [0.09, 0.52, 0.22] }, { g: box, c: '#cfc7b4', p: [0, 1.06, 0.36], r: [0.5, 0, 0], s: [0.08, 0.3, 0.2] }, { g: box, c: '#cfc7b4', p: [0, 0.66, 0.36], r: [-0.5, 0, 0], s: [0.08, 0.3, 0.2] }, { g: box, c: l.lite, p: [0, 0.86, 0.42], s: [0.05, 0.62, 0.06], e: 0.9 }, { g: G.cone(4), c: '#8d8676', p: [0, 0.86, -0.18], r: [-1.57, 0, 0], s: [0.14, 0.32, 0.12] }, { g: G.cone(4), c: l.trim, p: [0, 1.08, 0], s: [0.12, 0.24, 0.12], e: 0.2 }]
+    : [{ g: G.rod(5), c: '#6b4a2c', p: [0, 0.3, 0], s: [0.1, 1.2, 0.1] }, { g: box, c: '#8d8676', p: [0, 0.98, 0], s: [0.44, 0.42, 0.74] }, { g: box, c: l.trim, p: [0, 0.98, 0], s: [0.47, 0.12, 0.78], e: 0.3 }, { g: G.gem(), c: l.lite, p: [0, 0.98, 0.4], s: [0.2, 0.26, 0.12], e: 1 }];
+  if (e === 'lightning') {
+    if (v) return [{ g: box, c: '#4a3270', p: [0, 0.02, 0.12], s: [0.13, 0.16, 0.86] }, { g: box, c: l.trim, p: [0, 0.11, 0.16], s: [0.06, 0.05, 0.8], e: 0.2 }, { g: box, c: W, p: [0, -0.14, -0.06], r: [0.3, 0, 0], s: [0.09, 0.24, 0.1] }, ...[-1, 1].flatMap((k) => [{ g: box, c: l.trim, p: [0.2 * k, 0.06, 0.46], r: [0, 0.35 * k, 0], s: [0.38, 0.08, 0.1], e: 0.2 }, { g: box, c: '#8a5cff', p: [0.45 * k, 0.06, 0.32], r: [0, 0.85 * k, 0], s: [0.26, 0.07, 0.08], e: 0.3 }, { g: box, c: l.lite, p: [0.27 * k, 0.09, 0.09], r: [0, -0.62 * k, 0], s: [0.62, 0.025, 0.025], e: 1 }] as Bit[]), { g: G.gem(), c: l.lite, p: [0, 0.13, 0.62], s: [0.12, 0.1, 0.3], e: 1 }];
+    const arc = Array.from({ length: 9 }, (_, i) => { const q = ((i - 4) / 4) * 1.12; return { g: box, c: Math.abs(i - 4) < 1 ? W : i % 2 ? l.trim : '#7a52c8', p: [0, Math.sin(q) * 0.72, Math.cos(q) * 0.72 - 0.66], r: [-q, 0, 0], s: [0.08, 0.23, 0.1 - Math.abs(i - 4) * 0.008], e: 0.15 } as Bit; });
+    return [...arc, { g: box, c: l.lite, p: [0, 0, -0.35], s: [0.022, 1.28, 0.022], e: 1 }, ...[-1, 1].map((k) => ({ g: G.cone(4), c: l.lite, p: [0, 0.72 * k, -0.32], r: [k > 0 ? -0.5 : 0.5 + Math.PI, 0, 0], s: [0.1, 0.22, 0.12], e: 0.8 }) as Bit), { g: G.gem(), c: l.lite, p: [0, 0, 0.12], s: 0.14, e: 1 }];
+  }
+  return v ? [{ g: box, c: '#3a2158', p: [0, 0, 0], s: [0.5, 0.08, 0.62] }, { g: box, c: '#fff0dc', p: [-0.12, 0.07, 0], r: [0, 0, -0.16], s: [0.24, 0.07, 0.54], e: 0.1 }, { g: box, c: '#fff0dc', p: [0.12, 0.07, 0], r: [0, 0, 0.16], s: [0.24, 0.07, 0.54], e: 0.1 }, ...[-1, 1].flatMap((k) => [{ g: box, c: l.trim, p: [0.24 * k, 0.01, 0.29], s: [0.09, 0.1, 0.09], e: 0.2 }, { g: box, c: l.trim, p: [0.24 * k, 0.01, -0.29], s: [0.09, 0.1, 0.09], e: 0.2 }] as Bit[]), { g: G.gem(), c: l.lite, p: [0, 0.4, 0], s: [0.17, 0.24, 0.17], e: 1 }]
+    : [{ g: G.rod(6), c: '#4a2f6a', p: [0, 0.2, 0], s: [0.09, 1.7, 0.09] }, { g: box, c: l.trim, p: [0, 0.98, 0], s: [0.17, 0.12, 0.17], e: 0.15 }, ...Array.from({ length: 6 }, (_, i) => { const q = -2.2 + i * 0.86; return { g: box, c: l.trim, p: [Math.cos(q) * 0.27, 1.3 + Math.sin(q) * 0.27, 0], r: [0, 0, q], s: [0.09 - Math.abs(i - 2.5) * 0.012, 0.26, 0.09], e: 0.15 } as Bit; }), { g: G.ball(1), c: l.lite, p: [0.03, 1.32, 0], s: 0.25, e: 1 }, { g: G.cone(4), c: l.trim, p: [0, -0.68, 0], r: [Math.PI, 0, 0], s: [0.12, 0.18, 0.12] }];
 };
 export class Knight {
   readonly root = new T.Group(); readonly mat = skin(); private body = new T.Group(); private torso = new T.Group(); private head = new T.Group(); private cape: T.Mesh;
   private arm: [T.Group, T.Group] = [new T.Group(), new T.Group()]; private leg: { th: T.Mesh; sh: T.Mesh; ft: T.Mesh }[] = [];
   private amp = 0; private t = 0; private fall = 0; readonly triangles: number;
-  constructor(readonly elem: Elem) {
+  constructor(readonly elem: Elem, kind = 0) {
     const l = LOOK[elem], m = this.mat, add = (p: T.Object3D, b: Bit[]) => { const o = mesh(b, m); o.castShadow = true; o.frustumCulled = false; p.add(o); return o; };
     add(this.torso, [
       { g: box, c: l.armor, p: [0, 0.27, 0], s: [0.5, 0.44, 0.34] }, { g: box, c: l.trim, p: [0, 0.3, 0.18], s: [0.12, 0.34, 0.04], e: 0.15 }, { g: box, c: l.dark, p: [0, 0.04, 0], s: [0.46, 0.14, 0.34] }, { g: box, c: l.trim, p: [0, 0.08, 0.17], s: [0.14, 0.12, 0.05], e: 0.2 },
@@ -41,7 +56,7 @@ export class Knight {
     const armBits = (k: number): Bit[] => [{ g: box, c: l.dark, p: [0, -0.16, 0], s: [0.15, 0.3, 0.15] }, { g: box, c: l.armor, p: [0, -0.36, 0], s: [0.18, 0.18, 0.18] }, { g: box, c: '#ffd9b5', p: [0, -0.49, 0], s: [0.13, 0.1, 0.13 + 0 * k] }];
     [-1, 1].forEach((k, i) => { const a = this.arm[i]; add(a, armBits(k)); a.position.set(0.35 * k, 0.42, 0); this.torso.add(a); });
     // 무기는 오른손(화면에서 +x 가 기사의 왼쪽이므로 -x 팔). 바람은 두 손에
-    const hold = (i: number) => { const w = add(this.arm[i], weapon(elem, l)); w.position.y = -0.48; w.rotation.x = 1.35; };
+    const hold = (i: number) => { const w = add(this.arm[i], weapon(elem, l, kind % 2)); w.position.y = -0.48; w.rotation.x = 1.35; };
     hold(0); if (elem === 'wind') hold(1);
     this.body.add(this.torso); this.root.add(this.body);
     for (let i = 0; i < 2; i++) this.leg.push({ th: add(this.root, [{ g: box, c: l.dark, s: [0.17, 1, 0.18] }]), sh: add(this.root, [{ g: box, c: l.armor, s: [0.16, 1, 0.17] }]), ft: add(this.root, [{ g: box, c: l.dark, p: [0, 0.07, 0.05], s: [0.19, 0.14, 0.32] }]) });

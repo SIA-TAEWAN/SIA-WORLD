@@ -2,6 +2,7 @@
  * 원소마다의 이펙트: 색 (PAL), 알갱이 모양과 움직임. 모르는 원소 이름이 와도 흰 반짝임으로 그린다.
  * 크기 · 빠르기는 모두 맞는 유닛의 키 (h, 캔버스 px) 의 배수라 화면 크기 · DPR 에 따라 저절로 맞는다.
  *   impact  맞는 순간의 조각 (기본 공격에도)        skill   스킬 · 필살기가 한 대상에 떨어질 때의 큰 그림
+ *   strike  기본 공격이 닿는 순간의 원소 그림 (작고 빠르다)
  *   sweep   적 전체 · 한 줄을 쓸고 지나간다           cast    쓰는 쪽에 모이는 기운
  *   support 회복 · 강화 스킬을 쓰는 쪽               shoot   날아가는 것 (원거리)
  */
@@ -87,6 +88,78 @@ export function impact(c: FxCore, el: string, x: number, y: number, h: number, w
       break;
     default:
       c.burst('star', x, y, n, h * 0.8, h * 2.2, 0.4, h * 0.16, h * 0.05, p.a, p.b, ADD | SPIN, 0, 2);
+  }
+}
+
+/**
+ * 기본 공격이 닿는 순간: 흰 베기 위에 얹는 그 원소만의 짧은 그림 — 스킬의 큰 그림 (skill) 보다 작고 빠르다.
+ * w = 무게 0 … 1.6, dir = 때린 쪽에서 맞은 쪽으로 (+1 = 오른쪽으로)
+ */
+export function strike(c: FxCore, el: string, x: number, y: number, h: number, dir: number, w: number): void {
+  const p = palOf(el), feet = y + h * 0.48, H = h * (1 + Math.min(1, w) * 0.35), ang = dir > 0 ? 0 : PI;
+  // 어느 원소든: 원소 색 심지 + 퍼지는 물결 고리 (흰 베기만 보이던 자리에 색을 준다)
+  c.pulse('dot', x, y, 300, H * 0.7, H * 1.5, p.a, ADD, { a: 0.75 });
+  c.pulse('wave', x, y, 300, H * 0.4, H * 1.7, p.a, ADD, { a: 0.85 });
+  switch (el) {
+    case 'fire':
+      // 부채꼴로 뻗는 불길 둘 + 위로 날리는 불티
+      for (let i = 0; i < 2; i++) c.pulse('spark', x - dir * h * 0.15, y, 250, H * 1.0, H * 2.1, i ? p.b : p.a, ADD, { rot: ang + (i ? 0.45 : -0.45), x1: x + dir * h * 0.35, ry: 2.4, a: 0.9, delay: i * 30 });
+      c.burst('dot', x, y, 8, h * 1.2, h * 3, 0.5, h * 0.2, h * 0.03, p.a, p.b, ADD, -h * 2.6, 1.6, ang - 0.9, ang + 0.9);
+      break;
+    case 'water':
+      // 물 칼날 + 솟는 물보라 + 발밑 물결
+      c.pulse('cres', x - dir * h * 0.1, y, 260, H * 0.9, H * 1.6, p.a, ADD, { rot: ang, ry: 0.9, x1: x + dir * h * 0.2 });
+      c.burst('drop', x, y, 8, h * 1.6, h * 3.4, 0.6, h * 0.15, h * 0.07, p.a, p.b, ADD | ALIGN, h * 7, 0.3, -PI * 0.9, -PI * 0.1, 1.2);
+      c.pulse('ring', x, feet, 380, H * 0.3, H * 1.6, p.b, ADD | UNDER, { ry: 0.32 });
+      break;
+    case 'wind':
+      // 엇갈리는 바람 칼날 둘 + 지나가는 바람 줄기
+      for (let i = 0; i < 2; i++) c.pulse('cres', x, y, 240, H * 0.9, H * 1.7, i ? p.b : p.a, ADD, { rot: ang + (i ? 0.9 : -0.9), rot1: ang + (i ? -0.3 : 0.3), ry: 0.6, delay: i * 50 });
+      c.burst('spark', x - dir * h * 0.6, y, 6, h * 4, h * 7, 0.2, h * 0.8, h * 0.25, p.b, p.a, ADD | ALIGN, 0, 2, ang - 0.25, ang + 0.25);
+      break;
+    case 'earth':
+      // 발밑에서 솟는 돌 송곳 둘 + 튀는 돌 조각 · 먼지
+      for (let i = 0; i < 2; i++) c.pulse('shard', x + (i - 0.5) * H * 0.4, feet + h * 0.05, 380, H * 0.2, H * (0.7 + i * 0.2), i ? p.a : p.d, UNDER, { oy: 0.95, rot: (i - 0.5) * 0.5, delay: i * 40, depth: 299 });
+      c.burst('shard', x, y, 7, h * 1.4, h * 3.2, 0.6, h * 0.16, h * 0.08, p.a, p.d, SPIN, h * 8, 0.3, -PI * 0.9, -PI * 0.1);
+      c.burst('smoke', x, feet, 3, h * 0.4, h * 1.1, 0.6, h * 0.35, h * 0.8, p.b, p.a, UNDER, -h * 0.3, 1.6, -PI, 0);
+      break;
+    case 'lightning':
+      // 때린 쪽에서 꽂히는 번개 + 사방으로 튀는 불꽃 + 별 모양 섬광
+      c.bolt(x - dir * h * 1.1, y - h * 0.9, x, y, p.a, Math.max(2, h * 0.03), 190);
+      c.pulse('star', x, y, 240, H * 0.6, H * 1.8, p.b, ADD, { rot: 0.3, rot1: 1.1 });
+      c.burst('spark', x, y, 8, h * 2.5, h * 6, 0.2, h * 0.5, h * 0.1, p.b, p.a, ADD | ALIGN, 0, 3);
+      break;
+    case 'nature':
+      // 덩굴 채찍 + 솟는 가시 + 흩날리는 잎
+      c.pulse('cres', x, y, 280, H * 1.5, H * 0.9, p.a, ADD, { rot: ang + 0.5, rot1: ang - 1.1, ry: 0.9 });
+      c.pulse('shard', x, feet + h * 0.05, 400, H * 0.15, H * 0.75, p.d, UNDER, { oy: 0.95, rot: -0.15 * dir, depth: 299 });
+      c.burst('leaf', x, y, 8, h * 1, h * 2.6, 0.7, h * 0.18, h * 0.1, p.a, p.b, SPIN, h * 1.6, 1.3);
+      break;
+    case 'poison':
+      // 터지는 독 방울 + 번지는 독 안개
+      for (let i = 0; i < 2; i++) c.pulse('smoke', x + (i - 0.5) * H * 0.4, y, 460, H * 0.6, H * 1.3, i ? p.a : p.d, 0, { a: 0.6, delay: i * 60, rot: i * 2, rot1: i * 2 + 0.6 });
+      c.burst('orb', x, y, 8, h * 1.2, h * 2.8, 0.5, h * 0.16, h * 0.04, p.a, p.b, ADD, h * 3, 1.4);
+      break;
+    case 'gravity':
+      // 조여드는 고리 → 한순간 뒤 되튕기는 물결
+      c.pulse('ring', x, y, 200, H * 2.0, H * 0.3, p.b, ADD);
+      implode(c, 'orb', x, y, H * 1.0, 10, 0.22, h * 0.11, p.a, p.b);
+      c.after(150, () => { c.pulse('wave', x, y, 260, H * 0.3, H * 1.9, p.b, ADD); c.burst('shard', x, y, 5, h * 1.5, h * 3.2, 0.45, h * 0.11, h * 0.05, p.a, p.d, SPIN, h * 3, 1); });
+      break;
+    case 'light':
+      // 십자 빛줄기 + 비스듬한 작은 빛줄기 + 별
+      for (let i = 0; i < 2; i++) c.pulse('spark', x, y, 280, H * 1.2, H * 2.8, p.b, ADD, { rot: i * PI * 0.5, ry: 1.5, a: 0.9 });
+      c.pulse('spark', x, y, 240, H * 0.8, H * 1.9, p.d, ADD, { rot: PI * 0.25, ry: 1.3, a: 0.8, delay: 40 });
+      c.burst('star', x, y, 6, h * 0.8, h * 2.4, 0.55, h * 0.2, h * 0.05, p.b, p.a, ADD | SPIN, 0, 1.6);
+      break;
+    case 'dark':
+      // 검은 구멍 + 나란한 발톱 자국 셋 + 빨려드는 보랏빛
+      c.pulse('orb', x, y, 320, H * 0.3, H * 0.9, 0x0c0418, 0, { a: 0.55 });
+      for (let i = -1; i <= 1; i++) c.pulse('cres', x - dir * h * 0.1, y + i * h * 0.24, 230, H * 0.7, H * 1.35, i ? p.a : p.b, ADD, { rot: ang + 0.5 * dir, rot1: ang - 0.2 * dir, ry: 0.35, delay: (i + 1) * 35 });
+      implode(c, 'spark', x, y, H * 0.9, 6, 0.24, h * 0.3, p.a, p.b);
+      break;
+    default:
+      c.burst('star', x, y, 8, h * 1, h * 2.6, 0.45, h * 0.18, h * 0.05, p.a, p.b, ADD | SPIN, 0, 2);
   }
 }
 
@@ -279,22 +352,26 @@ export function shoot(c: FxCore, el: string, x0: number, y0: number, x1: number,
   if (c.soft) return;
   const p = palOf(el);
   if (el === 'lightning') { c.bolt(x0, y0, x1, y1, p.a, Math.max(2, h * 0.028), ms + 60); c.pulse('dot', x0, y0, 160, h * 0.5, h * 0.9, p.b, ADD); return; }
-  const ang = Math.atan2(y1 - y0, x1 - x0);
+  const ang = Math.atan2(y1 - y0, x1 - x0), len = Math.hypot(x1 - x0, y1 - y0);
   const head: Frame = el === 'wind' ? 'cres' : el === 'earth' ? 'shard' : el === 'water' ? 'orb' : magic || el === 'poison' || el === 'gravity' || el === 'dark' ? 'orb' : 'spark';
-  const hs = h * (head === 'cres' ? 0.6 : head === 'spark' ? 0.9 : 0.24);
-  c.pulse(head, x0, y0, ms, hs, hs, head === 'shard' ? p.a : p.b, head === 'shard' ? 0 : ADD, { x1, y1, rot: head === 'cres' ? ang : head === 'shard' ? 0 : ang, rot1: head === 'shard' ? 9 * Math.sign(x1 - x0) : head === 'cres' ? ang : ang, a: 1 });
-  c.pulse('dot', x0, y0, ms, h * 0.5, h * 0.6, p.a, ADD, { x1, y1, a: 0.8 });
-  c.pulse('dot', x0, y0, 150, h * 0.4, h * 0.9, p.b, ADD);
+  const hs = h * (head === 'cres' ? 0.75 : head === 'spark' ? 1.1 : 0.34);
+  // 쏘는 순간: 총구의 빛과 퍼지는 고리
+  c.pulse('dot', x0, y0, 170, h * 0.5, h * 1.2, p.b, ADD);
+  c.pulse('ring', x0, y0, 220, h * 0.2, h * 1.0, p.a, ADD, { a: 0.8 });
+  // 머리 뒤로 길게 늘어지는 빛 꼬리 (머리보다 조금 뒤를 따라간다) + 원소 색 후광 + 머리
+  c.pulse('spark', x0, y0, ms, h * 0.8, Math.max(h * 1.6, len * 0.55), p.a, ADD, { x1: x1 - Math.cos(ang) * h * 0.5, y1: y1 - Math.sin(ang) * h * 0.5, rot: ang, ry: 1.6, a: 0.75 });
+  c.pulse('dot', x0, y0, ms, h * 0.7, h * 1.0, p.a, ADD, { x1, y1, a: 0.85 });
+  c.pulse(head, x0, y0, ms, hs, hs, head === 'shard' ? p.a : p.b, head === 'shard' ? 0 : ADD, { x1, y1, rot: head === 'shard' ? 0 : ang, rot1: head === 'shard' ? 9 * Math.sign(x1 - x0) : ang, a: 1 });
   // 꼬리: 머리가 간 자리에 조각을 흘린다 (pulse 와 같은 감속 곡선)
   const trail = bitOf(el), flags = trail === 'leaf' || trail === 'shard' ? SPIN : ADD;
   let last = -1;
-  const n = c.lite ? 5 : 10;
+  const n = c.lite ? 6 : 14;
   c.tick(ms, (k) => {
     const e = 1 - (1 - k) * (1 - k), i = Math.floor(k * n);
     if (i === last) return;
     last = i;
     const x = x0 + (x1 - x0) * e, y = y0 + (y1 - y0) * e;
-    c.p(trail === 'spark' || trail === 'star' ? 'dot' : trail, x, y, rnd(-0.3, 0.3) * h, rnd(-0.3, 0.3) * h, 0.32, h * 0.13, h * 0.03, Math.random() < 0.5 ? p.a : p.b, flags, trail === 'drop' || trail === 'shard' ? h * 3 : 0, 1);
-    c.p('dot', x, y, 0, 0, 0.2, h * 0.22, h * 0.05, p.a, ADD);
+    c.p(trail === 'spark' || trail === 'star' ? 'dot' : trail, x, y, rnd(-0.4, 0.4) * h, rnd(-0.4, 0.4) * h, 0.36, h * 0.17, h * 0.03, Math.random() < 0.5 ? p.a : p.b, flags, trail === 'drop' || trail === 'shard' ? h * 3 : 0, 1);
+    c.p('dot', x, y, 0, 0, 0.24, h * 0.3, h * 0.05, p.a, ADD);
   });
 }

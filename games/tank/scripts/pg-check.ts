@@ -876,6 +876,65 @@ ok((await svc('select public.ai_match_finish_verified($1, $2, null) r', [d, v1.i
   await clearSeeks();
 }
 
+// ---------- 방에서 남을 빼기 · 판이 끝난 방 · 랭킹의 예전 이름 (20261227090200_tank_room_league.sql) ----------
+{
+  const [h, g, s] = [await signUp('roomh'), await signUp('roomg'), await signUp('rooms')];
+  const LEAVE = 'select public.leave_room($1, $2) r';
+  const END = 'select public.end_game($1, $2, $3, $4) r';
+  const TOUCH = 'select public.touch_room($1, $2) r';
+  const idsOf = async (id: string) => ((await db.query('select players from public.rooms where id = $1', [id])).rows[0]?.players as Row[] | undefined)?.map((p) => p.id);
+  const open = async () => {
+    const id = (await call(h, 'select (public.create_room($1, $2, $3)).id r', ['main', 'seen', seat(h, 'tiger')])).ok as string;
+    await call(g, 'select (public.join_room($1, $2)).id r', [id, seat(g, 'random')]);
+    return id;
+  };
+  const id = await open();
+  await call(g, LEAVE, [id, h]);
+  ok((await idsOf(id))?.length === 2, 'leave_room: 막 들어와 아직 신호를 보내지 않은 사람도 빼지 못한다');
+  await db.query('delete from public.tank_room_seen where room_id = $1', [id]);
+  await call(g, LEAVE, [id, h]);
+  ok((await idsOf(id))?.length === 2 && Number((await db.query('select count(*) n from public.tank_room_seen where room_id = $1 and user_id = $2', [id, h])).rows[0].n) === 1, 'leave_room: 신호 기록이 없으면 그때부터 센다');
+  for (const u of [h, g]) await call(u, TOUCH, [id, u]);
+  ok((await call(g, LEAVE, [id, null])).error?.includes('bad player') === true && (await idsOf(id))?.length === 2, 'leave_room: 빈 이름으로 방이 지워지지 않는다');
+  await call(g, LEAVE, [id, h]);
+  ok((await idsOf(id))?.length === 2, 'leave_room: 신호가 오는 방장은 빼지 못한다');
+  ok((await call(s, LEAVE, [id, h])).error?.includes('not in room') === true, 'leave_room: 방에 없는 사람은 못 부른다');
+  await db.query(`update public.tank_room_seen set seen_at = now() - interval '46 seconds' where user_id = $1`, [h]);
+  await call(g, LEAVE, [id, h]);
+  ok(JSON.stringify(await idsOf(id)) === JSON.stringify([g]), 'leave_room: 신호가 45초 넘게 끊긴 사람은 뺀다');
+  await call(h, 'select (public.join_room($1, $2)).id r', [id, seat(h, 'tiger')]);
+  await call(g, LEAVE, [id, h]);
+  ok((await idsOf(id))?.length === 2, 'leave_room: 다시 들어온 사람은 옛 신호로 빠지지 않는다');
+  await call(h, LEAVE, [id, h]);
+  await call(g, LEAVE, [id, g]);
+  ok((await idsOf(id)) === undefined && Number((await db.query('select count(*) n from public.tank_room_seen where room_id = $1', [id])).rows[0].n) === 0, 'leave_room: 내가 나가는 것은 바로 (빈 방과 신호는 지워진다)');
+  // 판이 끝난 방: 방장이 아닌 사람이 부르면 스스로 나간 사람만 빠진다
+  for (const [by, want] of [[g, 2], [h, 1]] as const) {
+    const r = await open();
+    await db.query(`update public.rooms set status = 'playing', game_no = 1 where id = $1`, [r]);
+    await call(by, END, [r, 1, [by], null]);
+    ok((await idsOf(r))?.length === want, `end_game: ${by === h ? '방장' : '방장이 아닌 사람'}이 혼자 남았다고 하면 ${want}명`);
+    await db.query('delete from public.rooms where id = $1', [r]);
+  }
+  // 한 사람은 대기방 하나
+  const r1 = await open();
+  const r2 = (await call(h, 'select (public.create_room($1, $2, $3)).id r', ['main', 'one', seat(h, 'tiger')])).ok as string;
+  const r3 = (await call(h, 'select (public.create_room($1, $2, $3)).id r', ['main', 'two', seat(h, 'tiger')])).ok as string;
+  ok(JSON.stringify(await idsOf(r1)) === JSON.stringify([g]) && (await idsOf(r2)) === undefined && JSON.stringify(await idsOf(r3)) === JSON.stringify([h]), 'create_room: 새 방을 만들면 앉아 있던 대기방에서 나온다 (빈 방은 지워진다)');
+  await call(s, TOUCH, [await open(), s]);
+  ok(Number((await db.query('select count(*) n from public.tank_room_seen where user_id = $1', [s])).rows[0].n) === 0, 'touch_room: 방에 없는 사람의 신호는 적지 않는다');
+  ok((await call(h, 'select count(*) r from public.tank_room_seen')).error?.includes('permission') === true, 'tank_room_seen 직접 못 읽음');
+  // 랭킹: 이어받은 기록의 예전 이름은 나가지 않는다
+  await db.query(`insert into public.player_points (user_id, legacy_id, points, wins, losses) values ($1, 'oldname1', 1000, 3, 1)
+    on conflict (user_id) do update set legacy_id = excluded.legacy_id, wins = 3`, [h]);
+  await db.query(`insert into public.player_points (legacy_id, points, wins, losses) values ('oldname2', 1000, 2, 1)`);
+  const rank = (await as(null, `select user_id, legacy_id, nickname from public.tank_points_ranking where user_id = '${h}' or legacy_id like 'oldname%'`)) as Row[];
+  ok(rank.length === 2 && rank.find((r) => r.user_id === h)?.legacy_id === null && rank.some((r) => r.user_id === null && r.legacy_id === 'oldname2'), `랭킹: 이어받은 사람은 닉네임만 (${JSON.stringify(rank)})`);
+  ok((await call(h, 'select legacy_id r from public.player_points limit 1')).error?.includes('permission') === true, 'player_points: 예전 이름 열은 못 읽는다');
+  ok((await call(h, 'select legacy_id r from public.target_scores limit 1')).error?.includes('permission') === true, 'target_scores: 예전 이름 열은 못 읽는다');
+  ok(Number((await call(h, `select points r from public.player_points where user_id = '${h}'`)).ok) === 1000, 'player_points: 내 점수는 읽는다');
+}
+
 for (const fn of [`_tank_match_settle('${a}')`, `_tank_check_player('${a}', 'tiger', '[]')`, `_tank_const('rules')`]) {
   ok((await call(a, `select public.${fn} r`)).error?.includes('permission') === true, `${fn} 직접 못 부름`);
 }

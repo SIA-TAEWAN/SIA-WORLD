@@ -112,6 +112,23 @@ ok(/bad password/.test(await err(target, 'select public.change_password($1, $2) 
 ok((await err(target, 'select public.change_password($1, $2) r', [pw2, 'fine-pw-1'])) === ''
   && (await one(`select encrypted_password = extensions.crypt('fine-pw-1', encrypted_password) r from auth.users where id = $1`, [target])) === true, '비밀번호 바꾸기: 다른 값이면 바뀐다');
 
+// 비밀번호를 바꾸면 다른 기기의 로그인이, 초기화하면 모든 로그인이 끝난다 (20261227090300_room_login_replay.sql)
+{
+  await db.exec('create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid not null)');
+  const add = async (u: string): Promise<string> => (await one('insert into auth.sessions (user_id) values ($1) returning id r', [u])) as string;
+  const left = async (u: string) => ((await db.query('select id from auth.sessions where user_id = $1', [u])).rows as Row[]).map((r) => r.id);
+  const [mine, other] = [await add(target), await add(target)];
+  await add(olds[1]);
+  await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ session_id: mine })]);
+  await err(target, 'select public.change_password($1, $2) r', ['nope', 'fine-pw-2']);
+  ok((await left(target)).length === 2, '지금 비밀번호가 틀리면 다른 로그인도 그대로');
+  ok((await err(target, 'select public.change_password($1, $2) r', ['fine-pw-1', 'fine-pw-2'])) === '' && JSON.stringify(await left(target)) === JSON.stringify([mine]), `바꾸면 이 기기의 로그인만 남는다 (끝난 것 ${other.slice(0, 8)})`);
+  await as(admin, 'select public.admin_reset_password($1) r', [target]);
+  ok((await left(target)).length === 0 && (await left(olds[1])).length === 1, '초기화하면 그 계정의 로그인만 모두 끝난다');
+  ok(/permission denied/.test(await err(target, 'select public._end_sessions($1, null) r', [olds[1]])), '_end_sessions 직접 못 부름');
+  await db.exec(`select set_config('request.jwt.claims', '', false); drop table auth.sessions`);
+}
+
 // ---------- 2. knights_pay: 같은 주문 번호 · 다른 값 ----------
 const buyer = olds[1];
 await db.query('select public._ensure_wallet($1)', [buyer]);

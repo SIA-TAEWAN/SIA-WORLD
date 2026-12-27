@@ -12,7 +12,7 @@
  */
 import { kstDay, type TrophyStats } from './data.ts';
 import {
-  RuleError, alba, build, catchThief, collect, demolish, donate, finishJobs, grab, mark, moveIn, paint, placeDeco, rebuild, seori, settle, trade, tutorial, upgrade, wipe, type GameState,
+  RuleError, alba, build, catchThief, collect, demolish, donate, finishJobs, grab, itemOf, mark, moveIn, paint, placeDeco, rebuild, seori, settle, trade, tutorial, upgrade, wipe, type GameState,
 } from './rules.ts';
 
 export interface ActionCtx {
@@ -45,22 +45,22 @@ const ACTIONS: Record<string, Act> = {
   rebuild: (s, a, t) => rebuild(s, a[0], a[1], t),
   collect: (s, a, t) => ({ out: { got: collect(s, a[0], t) } }),
   demolish: (s, a, t, ctx) => {
-    const b = typeof a[0] === 'string' ? s.world.items[a[0]] : undefined;
+    const b = itemOf(s.world, a[0]);
     return { out: { demolish: demolish(s, a[0], t, !!b && b.o !== s.me && !!ctx.sameNet?.(b.o)) } };
   },
   deco: (s, a, t, ctx) => ({ out: placeDeco(s, a[0], a[1], a[2], t, ctx.newId(), ctx.trophy) }),
   alba: (s, a, t, ctx) => {
-    const b = typeof a[0] === 'string' ? s.world.items[a[0]] : undefined;
+    const b = itemOf(s.world, a[0]);
     const r = alba(s, a[0], a[1], t, !!b && !!ctx.sameNet?.(b.o));
     return { out: { alba: r }, coin: `alba:${kstDay(t)}:${s.profile.albaN}` };
   },
   seori: (s, a, t, ctx) => {
-    const b = typeof a[0] === 'string' ? s.world.items[a[0]] : undefined;
+    const b = itemOf(s.world, a[0]);
     return { out: { seori: seori(s, a[0], t, !!b && !!ctx.sameNet?.(b.o)) } };
   },
   catch: (s, a, t) => ({ out: { catch: catchThief(s, a[0], t) } }),
   mark: (s, a, t, ctx) => {
-    const b = typeof a[0] === 'string' ? s.world.items[a[0]] : undefined;
+    const b = itemOf(s.world, a[0]);
     return { out: { mark: mark(s, a[0], a[1], t, !!b && !!ctx.sameNet?.(b.o)) } };
   },
   wipe: (s, a) => wipe(s, a[0]),

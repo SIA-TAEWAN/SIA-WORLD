@@ -155,6 +155,10 @@ describe('발전도 · 강화 · 재건축', () => {
     expect(s.profile.dev).toBe(0);
     expect(s.profile.stage).toBe(1);
   });
+  it('없는 id 는 객체에 원래 있는 이름이어도 no item', () => {
+    const s = game();
+    for (const id of ['constructor', '__proto__', 'toString', 'nope']) expect(() => act(s, 'demolish', [id], T0)).toThrow('no item');
+  });
   it('재건축: 발전도를 넘겨받고 목재 · 돌 50% 를 돌려받는다', () => {
     const s = game();
     rich(s);

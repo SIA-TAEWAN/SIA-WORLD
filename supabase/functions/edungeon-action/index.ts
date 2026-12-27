@@ -1,8 +1,9 @@
 /**
- * edungeon-action: 엘리멘탈 던전의 동작 하나를 서버 시각으로 처리한다 (*_edungeon.sql).
+ * edungeon-action: 엘리멘탈 나이츠: 원소의 심연의 동작 하나를 서버 시각으로 처리한다 (*_edungeon.sql).
  * 입력 { action, args } (사용자 JWT 로 호출). 규칙은 _shared/edungeon/rules.ts — 화면 · 로컬 모드와 같은 코드 한 벌.
  *
  *   edungeon_load(user) → 규칙(runAction, 서버 시각 · 서버 난수) → edungeon_commit(user, version, state, run)
+ *   'join'(남의 판에 들어가기)은 판 번호만 받고, 어느 층인지는 edungeon_party 로 서버가 읽어 규칙에 넣는다
  *   version 이 그사이 바뀌었으면(다른 탭 · 동시에 누름) 처음부터 다시 (최대 4번)
  *
  * 출력 { state, now, out, paid }: out = 그 동작의 답, now = 서버 시각(ms), paid = 이번에 받은 해피코인.
@@ -41,8 +42,24 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => null);
     const action = body?.action;
-    const args = Array.isArray(body?.args) ? body.args.slice(0, 4) : [];
+    let args = Array.isArray(body?.args) ? body.args.slice(0, 4) : [];
     if (!isAction(action)) return json({ error: 'bad action' }, 400);
+
+    if (action === 'join') {
+      const run = typeof args[0] === 'string' ? args[0].split(':')[0] : '';
+      if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(run)) return json({ error: 'bad input' }, 400);
+      const { data: party, error } = await sb.rpc('edungeon_party', { p_user: userId, p_run: run });
+      if (error) throw new Error(error.message);
+      if (!party) return json({ error: 'no party' }, 400);
+      args = [party];
+    }
+
+    // 관리자 계정은 배속으로 싸우고 소모품이 넉넉하다. 기기의 말이 아니라 계정을 보고 정한다 (관리자는 랭킹 · 해피코인에서 빠져 있다)
+    let admin = false;
+    if (action === 'finish' || action === 'ping' || action === 'slot') {
+      const { data: me } = await sb.from('profiles').select('is_admin').eq('id', userId).maybeSingle();
+      admin = me?.is_admin === true;
+    }
 
     for (let attempt = 0; attempt < 4; attempt++) {
       const { data: loaded, error: loadErr } = await sb.rpc('edungeon_load', { p_user: userId });
@@ -57,7 +74,7 @@ Deno.serve(async (req) => {
       let r;
       try {
         const before = loaded.state ? cleanState(loaded.state, now) : newState(now, rnd());
-        r = runAction(before, action, args, { now, rnd, uuid: () => crypto.randomUUID() });
+        r = runAction(before, action, args, { now, rnd, uuid: () => crypto.randomUUID(), admin });
       } catch (e) {
         if (e instanceof RuleError) return json({ error: e.message }, 400);
         throw e;
@@ -74,7 +91,8 @@ Deno.serve(async (req) => {
         if (saveErr.message === 'need login') return json({ error: 'need login' }, 401);
         throw new Error(saveErr.message);
       }
-      return json({ state: r.state, now, out: r.out, paid: Number(saved?.paid) || 0 });
+      // 전리품의 씨앗은 알려 주지 않는다 (미리 계산하지 못하게)
+      return json({ state: { ...r.state, luck: { s: 0, at: 0, no: [] } }, now, out: r.out, paid: Number(saved?.paid) || 0 });
     }
     // 같은 사람의 요청이 계속 겹칠 때 (거의 없다)
     return json({ error: 'busy' }, 503);

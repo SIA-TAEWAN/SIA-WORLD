@@ -3,7 +3,7 @@ import rankingDialog from '../../../shared/ranking-dialog.js?raw';
 import { Battle, autoPlay, replay } from '../../../supabase/functions/_shared/hsummon/battle.ts';
 import { BOSSES, CHAR, CHARS, ELEMS, GEARS, K, MOBS, STAGES, dayOf, dgFight, dowOf, edge, stageFight, statsOf, towerFight, weekOf, type Spec } from '../../../supabase/functions/_shared/hsummon/data.ts';
 import { Rng } from '../../../supabase/functions/_shared/hsummon/rng.ts';
-import { ACH, BAG_MAX, DAILY, RuleError, achReward, cleanState, dexCount, dots, fightMinMs, fightOf, lvCost, newState, runAction, sweepMax, type ActionId, type HsState } from '../../../supabase/functions/_shared/hsummon/rules.ts';
+import { ACH, ADMIN_FILL, BAG_MAX, DAILY, RuleError, achReward, cleanState, dexCount, dots, fightMinMs, fightOf, lvCost, newState, runAction, sweepMax, type ActionId, type HsState } from '../../../supabase/functions/_shared/hsummon/rules.ts';
 
 const T0 = Date.UTC(2026, 11, 24, 3, 0, 0); // 목요일 정오(한국)
 const DAY = 86_400_000;
@@ -111,6 +111,11 @@ describe('전투', () => {
 });
 
 describe('동작', () => {
+  it('관리자 계정은 접속할 때마다 다이아 · 골드가 가득 찬다. 다른 계정은 그대로', () => {
+    const s = newState(T0), a = runAction(structuredClone(s), 'ping', [], { now: T0, rnd: () => 0.5 }).state, b = runAction(structuredClone(s), 'ping', [], { now: T0, rnd: () => 0.5, admin: true }).state;
+    expect([a.dia, a.gold]).toEqual([s.dia, s.gold]); expect([b.dia, b.gold]).toEqual([ADMIN_FILL.dia, ADMIN_FILL.gold]);
+    b.dia = 5; b.gold = ADMIN_FILL.gold + 7; const c = runAction(b, 'ping', [], { now: T0, rnd: () => 0.5, admin: true }).state; expect([c.dia, c.gold]).toEqual([ADMIN_FILL.dia, ADMIN_FILL.gold + 7]);
+  });
   it('시작: 기사 고르기 → 무료 10연 (기사 이상 1명 보장)', () => {
     const w = world();
     expect(err(() => w.act('free10'))).toBe('need starter');

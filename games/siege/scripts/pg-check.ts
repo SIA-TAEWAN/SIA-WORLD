@@ -704,6 +704,11 @@ const runsOf = async (u: string) => Number((await db.query(`select coalesce((sta
   const rg = (await call(e, 'select public.siege_replay_get($1) r', [q.match])).ok;
   const again = replay({ mode: 'pvp', seed: rg.seed, decks: rg.decks, skills: rg.skills, bans: rg.bans }, rg.inputs);
   ok(rg.rules === SIEGE_RULES && again.hash === qout.hash && again.winner === qout.winner && rg.me === -1, '받은 다시 보기를 돌리면 같은 판');
+  // 상위권도 내 판도 아닌 판: 관리자는 랭킹에서 빠지므로 두 사람을 잠깐 관리자로
+  await db.query('update public.profiles set is_admin = true where id = any($1)', [[a, b]]);
+  ok((await call(e, 'select public.siege_replay_get($1) r', [q.match])).error?.includes('no match') === true, '목록에 나오지 않는 남의 판 → no match');
+  ok((await call(a, 'select public.siege_replay_get($1) r', [q.match])).ok?.me === 0, '내 판은 언제나 본다');
+  await db.query('update public.profiles set is_admin = false where id = any($1)', [[a, b]]);
   ok((await call(e, 'select public.siege_replay_get(999999) r')).error?.includes('no match') === true, '없는 다시 보기 → no match');
   ok((await call(null, 'select public.siege_replay_list() r')).error !== undefined, 'anon 은 다시 보기 못 부름');
   ok((await as(a, 'select 1').then(() => db.query('set role authenticated').then(() => db.query('select * from public.siege_replays')).then(() => false, () => true).finally(() => db.exec('reset role')))), '사람은 siege_replays 표를 직접 못 읽음');
