@@ -110,6 +110,8 @@ Pushing to `main` runs `.github/workflows/deploy.yml`:
 A failing test in a tested package blocks the whole deploy. Check with `gh run watch`.
 Workflow permissions are read-only (`contents` · `actions`); `pages: write` + `id-token: write` are given to the `deploy` job only, and lists such as the package list reach shell steps through `env`, never pasted into the command line.
 
+A PR that changes only `.md` files (outside `shared/`) runs just the `plan` job, and merging it does not deploy.
+
 Every PR to `main` first runs `.github/workflows/ci.yml`: the same shared checks and Edge Function type check (`deno check`), then test + build for the packages the PR touches (shared / workflow / scripts / e2e changes mean all), then the E2E smoke test for those games. **Merge only when `gh pr checks <n> --watch` is green.**
 
 Checks that guard the whole site:
