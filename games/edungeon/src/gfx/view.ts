@@ -133,6 +133,8 @@ export class View {
     const m = loadBoss(region, () => { if (this.bossM && !this.bossM.rig && this.bossDie < 0 && w.run?.region === region && this.world === w) this.putBoss(w, region); }, BOSS_HUE[region][w.run ? wildOf(w.run) : 0]); if (!w.boss) return;
     if (this.bossM) { this.scene.remove(this.bossM.root); drop(this.bossM.root); } this.bossM = m ?? boss(region); this.scene.add(this.bossM.root);
   }
+  /** 기사 모델을 다 받았는가 (못 받았으면 가방은 얼굴 그림을 보여 준다) */
+  get heroReady(): boolean { return !(this.knight instanceof Knight); }
   hero(w: World): void { if (this.heroW !== w) this.waitT = 0; this.heroW = w; if (this.knight) { this.scene.remove(this.knight.root); this.knight.dispose(); } const m = loadHero(w.elem, w.sex, () => { if (this.heroW === w && !(this.knight instanceof Hero3D)) this.hero(w); }); this.knight = m ? new Hero3D(w.elem, m, w.sex, w.stats.arm) : new Knight(w.elem, w.stats.arm); this.scene.add(this.knight.root); (this.rings.material as T.MeshBasicMaterial).color.set(TONE[w.elem][1]); }
 
   /** 카메라를 기사 자리로 바로 옮긴다 */

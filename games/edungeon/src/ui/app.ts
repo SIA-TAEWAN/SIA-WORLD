@@ -49,9 +49,9 @@ function marks(): void { view.marks = new Set((['smith', 'shop', 'bounty'] as Np
 /** 다음에 깰 곳 */
 function goal(): string { const st = G.st; for (let d = 0; d < DIFFS.length; d++) for (let r = 0; r < REGIONS.length; r++) if (st.cleared[d][r] < K.floors) return `${d ? DIFFS[d].name + ' ' : ''}${REGIONS[r].name} ${st.cleared[d][r] + 1}층`; return `끝없는 심연 ${st.abyss.best + 1}층`; }
 export function startApp(): void {
-  view = new View($('#game'), $('#hud')); addEventListener('resize', () => view.resize()); bindInput();
+  view = new View($('#game'), $('#hud')); addEventListener('resize', () => { view.resize(); const d = document.querySelector<HTMLElement>('#doll'); if (d && view.close) G.doll(d); }); bindInput();
   G.repet = () => { if (scene !== 'town') return; const h = w.hero, st = G.st; w.pal = PETS[st.pet] ? newPal(st.pet, !!st.petc, h) : null; };
-  G.doll = (el) => { if (scene !== 'town') return false; view.close = !!el; view.labels = !el; if (el) { const r = el.getBoundingClientRect(); view.area = { x: r.left, y: r.top, w: r.width, h: r.height }; } return !!el; };
+  G.doll = (el) => { if (scene !== 'town') return false; view.close = !!el; view.labels = !el; if (el) { const r = el.getBoundingClientRect(); view.area = { x: r.left, y: r.top, w: r.width, h: r.height }; } return !!el && view.heroReady; };
   G.redraw = () => { if (scene === 'pick') return; if (scene === 'town' || scene === 'title') { if (w.elem !== G.st.knight || w.sex !== sexOf(G.st) || w.stats.arm !== statsOf(G.st).arm) { const at = w.hero; town(at.x, at.z, scene); } drawTop(); } };
   town(undefined, undefined, 'title');
   $('#startBtn').addEventListener('click', () => { sfx('enter'); $('#title').classList.add('hidden'); void resend().then(() => { if (some()) roster(); else pickKnight(G.st.knight); }); }); G.roster = roster;
