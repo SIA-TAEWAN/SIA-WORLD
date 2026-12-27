@@ -18,7 +18,7 @@ import { RULES, VARY } from './foes.ts';
 import { Rng } from './rng.ts';
 
 /** 2: 지역이 10층에서 5층으로 */
-export const EDUNGEON_STATE = 3;
+export const EDUNGEON_STATE = 4;
 export class RuleError extends Error {}
 const deny = (why: string): never => { throw new RuleError(why); };
 
@@ -116,6 +116,8 @@ export function cleanState(raw: unknown, now: number, inner = false): EdState {
   const old = (s.v ?? 1) < 2; out.cleared = DIFFS.map((_, d) => REGIONS.map((__, r) => { const n = s.cleared?.[d]?.[r] ?? 0; return old ? Math.floor(n / 2) : n; }));
   // 레벨을 낮추기 전의 저장 (3판 앞): 장비의 레벨을 같은 단계의 지금 레벨로 옮긴다. 캐릭터의 레벨은 그대로 둔다
   if ((s.v ?? 1) < 3) { for (const it of [...out.bag, ...out.stash, ...Object.values(out.eq), ...out.shop.items]) if (it) it.l = oldItemLv(it.l); out.run = null; out.last = null; }
+  // 층을 길게 하기 전의 저장 (4판 앞): 하던 판은 같은 씨앗으로 다른 층이 나오므로 버린다
+  if ((s.v ?? 1) < 4) { out.run = null; out.last = null; }
   if (old) out.run = null; out.v = EDUNGEON_STATE;
   return out;
 }
