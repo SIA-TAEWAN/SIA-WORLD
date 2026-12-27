@@ -54,7 +54,9 @@ export const CG: Record<string, [pic: string, at: string, y?: number]> = {
 
 export const skillIcon = (id: string): string | null => SK[id] ?? null;
 export const icon = (id: string): string | null => IC[id] ?? null;
-export const portrait = (id: KnightId): string | null => PIC[`${KNIGHT[id].elem}-${KNIGHT[id].sex}`] ?? null;
+/** 이 게임만의 몸을 가진 기사(src/art/knight/<id>.glb)는 얼굴 그림도 제 것 (src/art/pic/<id>.webp) */
+const MYPIC = url(import.meta.glob<string>('../art/pic/*.webp', { eager: true, query: '?url', import: 'default' }), name);
+export const portrait = (id: KnightId): string | null => MYPIC[id] ?? PIC[`${KNIGHT[id].elem}-${KNIGHT[id].sex}`] ?? null;
 export const portraitOf = (elem: string, sex: string): string | null => PIC[`${elem}-${sex}`] ?? null;
 export const elemIcon = (e: string): string | null => EL[e] ?? null;
 export const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
