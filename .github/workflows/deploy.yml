@@ -5,7 +5,7 @@ name: Deploy to GitHub Pages
 #   /cards/        cards/index.html (맞고 · 카지노의 로비, 빌드 없음)
 #   /games/<폴더>/ 게임 패키지마다 빌드 결과 (games/<폴더>/dist) — games/ 아래 package.json 이 있는 폴더 전부 (scripts/changed-packages.mjs --all)
 #   /games/matgo/ · /games/casino/  맞고 · 카지노 빌드 결과 (games/ 패키지 → games/dist)
-# 배포 전에 모은 사이트(_site)를 e2e/ 의 Playwright 스모크 테스트로 열어 본다 (여덟으로 나눠 동시에). PR 검사는 ci.yml.
+# 배포 전에 모은 사이트(_site)를 e2e/ 의 Playwright 스모크 테스트로 열어 본다 (열둘로 나눠 동시에). PR 검사는 ci.yml.
 on:
   push:
     branches: [main]
@@ -168,17 +168,18 @@ jobs:
 
   # 배포될 모양 그대로 띄워 각 게임을 휴대폰 크기로 열고 시작 버튼까지 눌러 본다 (e2e/tests/games.ts).
   # 잡히지 않은 오류 · 사이트 파일 404 · 빈 화면이면 실패 → 배포하지 않는다. 배포에서는 모든 게임이 빌드돼 있어야 한다.
-  # 테스트를 여덟으로 나눠(--shard) 동시에 돌린다 — 보는 게임은 그대로 전부, 걸리는 시간만 줄어든다.
-  # 셋일 때는 묶음마다 테스트 시간이 87초 · 356초 · 630초로 몰렸다 (오래 걸리는 탱크 · 대전 · 벽바둑 시나리오가 끝 묶음에 모인다).
+  # 테스트를 열둘로 나눠(--shard) 동시에 돌린다 — 보는 게임은 그대로 전부, 걸리는 시간만 줄어든다.
+  # --shard 는 시간이 아니라 개수로 나눈다: 셋일 때는 묶음마다 테스트 시간이 87초 · 356초 · 630초로 몰렸다
+  # (오래 걸리는 탱크 · 대전 · 벽바둑 시나리오가 파일 순서로 끝 묶음에 모인다). 열둘이면 가장 긴 묶음이 240초쯤이다 (작업자 둘이 나눠 120초쯤).
   # 묶음 수를 바꾸면 아래 세 곳(이름 · matrix · --shard)의 숫자를 같이 바꾼다.
   e2e:
-    name: 화면 스모크 테스트 (${{ matrix.shard }}/8)
+    name: 화면 스모크 테스트 (${{ matrix.shard }}/12)
     needs: [plan, package]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: true
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -211,7 +212,7 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
-          npx playwright test --shard=${{ matrix.shard }}/8
+          npx playwright test --shard=${{ matrix.shard }}/12
       - name: 스모크 테스트 결과 올리기 (실패했을 때)
         if: failure()
         uses: actions/upload-artifact@v7

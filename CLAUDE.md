@@ -102,7 +102,7 @@ Pushing to `main` runs `.github/workflows/deploy.yml`:
 
 1. Shared checks (`scripts/check-shared.sh`) + Edge Function type check + one matrix job per package (every `games/**/package.json`, found by `scripts/changed-packages.mjs --all`), all in parallel.
 2. Every package is built; it is **tested only if it changed since the last successful deploy** (shared files, a manual run or a force-push mean all). Slow bot suites run only for directly changed packages (`SLOW_TESTS`).
-3. Collect the site (`scripts/place-dists.sh` puts each package's uploaded build back in `<package>/dist`, `scripts/assemble-site.sh` → `_site/`), then the **E2E smoke test** of every game on it (8 shards).
+3. Collect the site (`scripts/place-dists.sh` puts each package's uploaded build back in `<package>/dist`, `scripts/assemble-site.sh` → `_site/`), then the **E2E smoke test** of every game on it (12 shards).
 4. `supabase db push --include-all` — **runs new migrations against production**. Skipped when `supabase/migrations/` is unchanged since the last successful deploy.
 5. Deploy the Edge Functions changed since the last successful deploy (`scripts/changed-functions.mjs` follows relative imports from each `index.ts`). A changed function without a `deploy_fn` line in `deploy.yml` fails the step. The job is skipped when no function changed.
 6. Publish Pages (only if the build and smoke test passed and steps 4 · 5 passed or were skipped).
