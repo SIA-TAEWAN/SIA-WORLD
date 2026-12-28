@@ -1026,7 +1026,7 @@ export class World {
       if (o.vx || o.vz) { const x = o.x, z = o.z; this.slide(o, o.vx! * DT, o.vz! * DT, 0.5); if (o.x === x && Math.abs(o.vx!) > 0.1) o.vx = -o.vx!; if (o.z === z && Math.abs(o.vz!) > 0.1) o.vz = -o.vz!; }
       if (o.up !== undefined && o.next <= 0) o.up += DT;
       if (o.pull) for (const m of this.mobs) { const dx = o.x - m.x, dz = o.z - m.z, d = hyp(dx, dz); if (!m.dead && m.role !== 'boss' && d < o.r + 1 && d > (o.follow ? 1.3 : 0.5)) this.tug(m, (dx / d) * 3.2 * DT, (dz / d) * 3.2 * DT); }
-      if ((o.next -= DT) <= 0 && o.kind === 'meteor') { o.next = 99; o.t = 0; this.burst(o.x, o.z, o.r, o.dmg, { push: 7 }); this.freeze(0.06); this.events.push({ t: 'shake', v: o.small ? 0.2 : 0.45 }); }
+      if ((o.next -= DT) <= 0 && o.kind === 'meteor') { o.next = 99; o.t = 0; this.burst(o.x, o.z, o.r, o.dmg, { push: 7 }); if (!o.small) this.freeze(0.06); /* 쏟아지는 별똥별(작은 것 여섯)은 멈추지 않는다: 0.12초마다 0.06초씩 서면 버벅여 보인다 */ this.events.push({ t: 'shake', v: o.small ? 0.2 : 0.45 }); }
       else if (o.kind === 'spike') { if (o.next <= 0 && !o.up) { o.up = DT; for (const m of this.mobs) if (!m.dead && hyp(m.x - o.x, m.z - o.z) < o.r + m.r) this.strike(m, o.dmg, { skill: true, push: 3, stun: o.stun, fx: o.x, fz: o.z }); } }
       else if (o.next <= 0) { o.next += o.every; for (const m of this.mobs) if (!m.dead && hyp(m.x - o.x, m.z - o.z) < o.r + m.r) this.strike(m, o.dmg, { skill: true }); }
     }
@@ -1037,6 +1037,7 @@ export class World {
     for (const l of this.loot) {
       l.t += DT;
       const d = hyp(h.x - l.x, h.z - l.z);
+      if (!l.want && l.kind === 'item' && d < 1.2 && l.t >= 0.35 && !h.dead) l.want = true; // 자동 줍기 등급 아래의 장비: 멀리서 끌려오지는 않지만 곁을 지나가면 줍는다
       if (l.t < 0.35 || h.dead || !l.want) continue;
       if (l.kind === 'orb' && h.hp >= this.stats.hp && !this.done) continue; // 다 찼으면 남겨 둔다
       // 다가가면 끌려온다. 층을 깨면 멀리 있는 것도 모두 온다

@@ -13,7 +13,7 @@ const VOL: Record<string, number> = { hit: 0.2, hit_heavy: 0.34, crit: 0.28, swi
 const ALT: Record<string, string> = { ed_levelup: 'levelup', ed_hero: 'gacha_hero', ed_legend: 'gacha_legend', ed_myth: 'gacha_legend', ed_boss: 'boss_appear', ed_bossdown: 'ult_cutin', ed_hatch: 'gacha_legend' };
 const dead = new Set<string>();
 /** 한꺼번에 많이 나는 소리는 사이를 더 띄운다 (ms) */
-const GAP: Record<string, number> = { hit: 70, crit: 110, monster_die: 90, coin: 80, trap: 120, shoot: 110, pop: 120, zap: 110, low: 700, step_stone: 150, step_soft: 150, step_snow: 150, step_wet: 150 };
+const GAP: Record<string, number> = { hit: 70, crit: 110, monster_die: 90, coin: 80, trap: 120, shoot: 110, pop: 120, zap: 110, low: 700, t_thud: 70, t_crit: 110, t_kill: 90, t_big: 220, t_hurt: 130, step_stone: 150, step_soft: 150, step_snow: 150, step_wet: 150 };
 
 // ── 코드로 만드는 소리 ──
 interface Desk { c: BaseAudioContext; out: AudioNode; t: number; /** 높낮이 배율 */ k: number }
@@ -51,6 +51,12 @@ export const MAKE: Record<string, Make> = {
   w_bow: (d) => { tone(d, 0, 'triangle', 210, 88, 0.1, 0.24); hiss(d, 0.01, 'highpass', 3200, 5600, 0.09, 0.12); }, w_magic: (d) => { tone(d, 0, 'sine', 480, 980, 0.16, 0.1, 0.02); tone(d, 0.02, 'sine', 724, 1460, 0.14, 0.05, 0.02); hiss(d, 0, 'bandpass', 2400, 3800, 0.13, 0.08, 2); },
   ...each('h_', 0.13, 0.13), ...each('b_', 0.42, 0.34, (d) => tone(d, 0, 'sine', 90, 38, 0.3, 0.32)),
   crit: (d) => { bell(d, 0, 1760, 0.16, 0.05); hiss(d, 0, 'highpass', 4000, 6500, 0.07, 0.1); }, hit_heavy: (d) => tone(d, 0, 'sine', 110, 40, 0.24, 0.3),
+  // 타격의 무게 (녹음된 hit · crit · monster_die 위에 겹친다): 몸에 박히는 저음 '쿵' + 날이 닿는 '챙' · 치명타 · 처치 · 한꺼번에 쓸어 낸 큰 한 방 · 내가 맞음
+  t_thud: (d) => { tone(d, 0, 'sine', 175, 52, 0.1, 0.3); hiss(d, 0, 'lowpass', 950, 180, 0.07, 0.2); hiss(d, 0, 'highpass', 3400, 5200, 0.02, 0.14); },
+  t_crit: (d) => { tone(d, 0, 'triangle', 250, 62, 0.17, 0.38); hiss(d, 0, 'bandpass', 2800, 900, 0.1, 0.26, 1.2); bell(d, 0, 2640, 0.24, 0.07); bell(d, 0.018, 3520, 0.2, 0.045); },
+  t_kill: (d) => { tone(d, 0, 'sine', 215, 44, 0.15, 0.36); hiss(d, 0, 'lowpass', 1900, 200, 0.13, 0.26); tone(d, 0.01, 'square', 92, 40, 0.08, 0.06); tone(d, 0.03, 'sine', 1500, 720, 0.06, 0.045); },
+  t_big: (d) => { tone(d, 0, 'sine', 125, 32, 0.36, 0.55); hiss(d, 0, 'lowpass', 1300, 100, 0.3, 0.36); hiss(d, 0, 'highpass', 3000, 6000, 0.05, 0.18); tone(d, 0.02, 'triangle', 330, 110, 0.16, 0.1); },
+  t_hurt: (d) => { tone(d, 0, 'sine', 150, 48, 0.13, 0.4); hiss(d, 0, 'bandpass', 720, 300, 0.11, 0.28, 1); },
   // 적
   shoot: (d) => { tone(d, 0, 'triangle', 640, 330, 0.12, 0.07); hiss(d, 0, 'bandpass', 1800, 900, 0.1, 0.05); }, pop: (d) => { tone(d, 0, 'sine', 700, 260, 0.06, 0.06); hiss(d, 0, 'highpass', 3000, 2000, 0.05, 0.05); }, zap: (d) => ELEM.lightning(d, 0.16, 0.12),
   claw: (d) => { hiss(d, 0, 'bandpass', 3200, 1200, 0.09, 0.11, 1.8); hiss(d, 0.04, 'bandpass', 2800, 1000, 0.08, 0.08, 1.8); }, fuse: (d) => { for (let i = 0; i < 5; i++) tone(d, i * 0.09, 'square', 700 + i * 90, 700 + i * 90, 0.035, 0.03); },
