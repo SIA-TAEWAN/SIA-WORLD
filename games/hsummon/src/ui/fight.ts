@@ -373,10 +373,10 @@ let quitAsked = false;
 export type FightKind = 'stage' | 'tower' | 'dg' | 'arena' | 'daily' | 'wboss';
 export interface FightEnd { win: boolean; kind: FightKind; id: number; tier: number; out?: Record<string, unknown> }
 /** 전투 하나: 시작 → 진행 → 결과 창. 끝나면 무엇을 했는지 돌려준다 (못 했으면 null) */
-export async function fight(kind: FightKind, id: number, tier = 0, resume = false): Promise<FightEnd | null> {
+export async function fight(kind: FightKind, id: number, tier = 0, resume = false, helper = 0): Promise<FightEnd | null> {
   if (playing || starting) return null;
   starting = true;
-  try { return await fightOnce(kind, id, tier, resume); } finally { starting = false; }
+  try { return await fightOnce(kind, id, tier, resume, helper); } finally { starting = false; }
 }
 /**
  * 결과 창의 전투 경험치 줄: 출전한 캐릭터마다 얼굴 · 레벨 · 막대. 막대는 받기 전 자리에서 시작해 xpPlay 가 채운다.
@@ -426,7 +426,7 @@ function challengeEnd(kind: 'daily' | 'wboss', tier: number, win: boolean, o: { 
 }
 /** 시작 단추를 연달아 눌러도 전투는 하나만 (그림 모듈 · 서버 응답을 기다리는 사이) */
 let starting = false;
-async function fightOnce(kind: FightKind, id: number, tier: number, resume: boolean): Promise<FightEnd | null> {
+async function fightOnce(kind: FightKind, id: number, tier: number, resume: boolean, helper = 0): Promise<FightEnd | null> {
   const region = kind === 'stage' ? stageRegion(id) : 0;
   if (kind === 'stage' && !resume && tier === 0) {
     if (id % 10 === 0) await playStory((region - 1) * 3);
@@ -436,7 +436,7 @@ async function fightOnce(kind: FightKind, id: number, tier: number, resume: bool
   if (!view) {
     try { await loadScene(); } catch { showToast('연결이 불안정해요. 잠시 뒤에 다시 해 주세요', 2600); return null; }
   }
-  if (!resume && !(await call('start', [kind, id, tier]))) return null;
+  if (!resume && !(await call('start', helper ? [kind, id, tier, helper] : [kind, id, tier]))) return null;
   const run = G.s.run;
   if (!run) return null;
   const bestBefore = G.s.tower.best;
@@ -468,8 +468,9 @@ async function fightOnce(kind: FightKind, id: number, tier: number, resume: bool
   ambient($('#stage'), kind === 'stage' ? region : kind === 'tower' ? 7 : 0);
   // 전투 시작 알림: 그 층의 특별 규칙과, 이 팀에 켜진 조합 효과 (편성 화면의 칩과 같은 것)
   const synNote = kind === 'arena' ? '' : synChips(run.my.filter((x): x is NonNullable<typeof x> => !!x).map((x) => x.c), 0).replace('<button', '<span').replace('</button>', '</span>');
-  const startNote = [f.rule ? RULE_NOTE[f.rule] : '', synNote].filter(Boolean).join('');
-  if (startNote) showToast(startNote, synNote ? 3000 : 2600);
+  const helpNote = run.hp && run.my[run.hp.at] ? `<b>${esc(run.hp.n)}</b>의 ${CHAR[run.my[run.hp.at]!.c].name}, 함께 싸워요 ` : '';
+  const startNote = [helpNote, f.rule ? RULE_NOTE[f.rule] : '', synNote].filter(Boolean).join('');
+  if (startNote) showToast(startNote, synNote || helpNote ? 3000 : 2600);
   const inputs: [number, number][] = [];
   let quit = false;
   const flush = async (): Promise<void> => { const evs = b.ev.splice(0); hud(b, title); await view!.play(evs); hud(b, title); };

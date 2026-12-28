@@ -849,6 +849,10 @@ html.calm .rb-m img, html.calm .gch, html.calm .gitems img, html.calm .dimg, htm
 /* 주간 보스 순위: 카드 머리의 작은 단추와 순위 창 */
 .chhead .btn.wbrk { flex: none; min-width: 52px; min-height: 48px; padding: 3px 6px; } .chhead .btn.wbrk .ic { width: 24px; height: 24px; } .chhead .btn.wbrk span { display: block; flex: none; }
 .wbrkh { text-align: left; } .arrk > .cv { flex: none; font-size: 14px; }
+/* 도우미 (ui/ally.ts): 준비 창의 한 줄 · 고르는 창 */
+.row.hprow { min-height: 44px; padding: 4px 10px; gap: 8px; } .row.hprow > .ic { width: 26px; height: 26px; } .row.hprow > em { flex: none; font-style: normal; font-size: 13px; color: var(--dim); }
+.cc.helper { outline: 2px solid var(--gold); outline-offset: 1px; } .cards.four .cc.helper .tagx { right: 50%; top: auto; bottom: -8px; transform: translateX(50%); background: var(--goldbtn); color: var(--btnink); }
+.row.hpone { min-height: 66px; } .row.hpone > .cc { pointer-events: none; flex: none; } .row.hpone > .cc ~ span, .row.hpone > .ic ~ span { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; } .row.hpone small .ic { width: 16px; height: 16px; vertical-align: -3px; margin-right: 3px; }
 /* 패배 창: 왜 졌는지 두세 줄 (.losewhy) + 고치러 가는 단추 (.losego) — src/lose.ts */
 .losewhy { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 5px; }
 .losewhy li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 12px; background: var(--well); border: 1.5px solid var(--line); text-align: left; }

@@ -15,6 +15,7 @@ import {
 } from './data.ts';
 import { AR_ACTIONS, arAction, arAdvance, arDot, arFight, arFinish, arForfeit, arStart, arSync, cleanAr, isArAction, newAr, type ArCtx, type ArH, type ArOp, type ArState, type Opp } from './arena.ts';
 import { DC, DC_KINDS, WB, dailyOf, dcFight, dcOf, dcResOk, dcTeamOk, wbFight, wbLevel, wbOf, wbOpen, wbPts, type DcState, type WbState } from './daily.ts';
+import { HP_ACTIONS, cleanHp, hpAction, hpJoin, hpSync, hpUse, type Helper, type HpState } from './helper.ts';
 import { BOND_N, bondRead, bondAction, bondDot, cleanBond, newBond } from './bonds.ts';
 import { EV, cleanCfg, cleanReward, dgMul, evDefault, featured, isWeekend, openOn, pickKey, pullsClaimOn, pullsOn, type EvCfg, type Featured } from './events.ts';
 
@@ -34,6 +35,8 @@ export interface Run {
   /** 출전한 캐릭터의 번호 (my 와 같은 차례, 빈 칸 0): 이기면 전투 경험치를 받는다. 예전에 시작한 판에는 없다 */
   u?: number[];
   /** 아레나: 상대의 방어 팀 · 상대 (arena.ts) */
+  /** 도우미가 끼어 있으면: 누구의 캐릭터인가 · my 의 몇 번째인가 (helper.ts) */
+  hp?: { n: string; at: number };
   foe?: Spec[]; opp?: Pick<Opp, 'id' | 'bot' | 'n' | 'r' | 'pw'>;
 }
 export interface HsState {
@@ -76,19 +79,23 @@ export interface HsState {
   bond: Record<string, number>;
   /** 오늘의 도전 · 주간 보스 (daily.ts). 한 번도 안 했으면 없다 */
   dc?: DcState; wb?: WbState;
+  /** 도우미: 내 대표 · 오늘의 후보와 횟수 (helper.ts). 도우미 창을 연 적이 없으면 없다 */
+  hp?: HpState;
 }
 /** 서버가 넣어 주는 우편 (주간 탑 순위 보상은 dia, 쿠폰은 reward) */
 export interface Grant { id: number; title: string; dia?: number; reward?: unknown }
 /** ev = 서버의 이벤트 설정 (없으면 상태에 적힌 것을 그대로 둔다) */
 /** ar = 서버가 주는 아레나 점수 · 방어 기록 · 상대 후보 (테스트 모드에는 없다 — arena.ts) */
 export interface Ctx { now: number; rnd: () => number; sia?: number; inbox?: Grant[]; ev?: unknown; ar?: ArCtx; /** 관리자 계정: 접속할 때마다 다이아 · 골드 · 경험치 물약을 가득 (서버가 계정을 보고 정한다. 관리자는 랭킹에서 빠져 있다) */ admin?: boolean;
-  /** 다른 사람과 이어지는 것 (읽기만): 주간 보스 순위 */
+  /** 다른 사람과 이어지는 것 (읽기만): 주간 보스 순위 · 도우미 후보 */
   soc?: SocCtx }
-export interface SocCtx { wbRank?: unknown }
+export interface SocCtx { wbRank?: unknown; helpers?: unknown }
+/** 저장할 때 SQL (hsummon_commit_soc) 이 할 일: lend = 빌린 도우미의 번호 (횟수 · 차단 · 빌려준 쪽 보상) */
+export interface SocOp { lend?: number }
 /** 관리자 계정이 접속할 때 채워 주는 양 (주인 요청 2026-12-27) */
 export const ADMIN_FILL = { dia: 1_000_000, gold: 100_000_000, exp: 5_000_000 } as const;
 /** ar = 아레나 한 판의 결과: 저장할 때 SQL 이 점수에 더한다 */
-export interface ActionResult { state: HsState; spend: number; out: Record<string, unknown>; took: number[]; ar?: ArOp }
+export interface ActionResult { state: HsState; spend: number; out: Record<string, unknown>; took: number[]; ar?: ArOp; soc?: SocOp }
 
 export const ACTIONS = [
   'ping', 'starter', 'free10', 'pull', 'pick', 'hero', 'level', 'fuse', 'fuseAll', 'trans', 'sell', 'lock', 'glock',
@@ -96,7 +103,7 @@ export const ACTIONS = [
   'start', 'finish', 'quit', 'sweep', 'sweepBuy', 'dgSweep', 'attend', 'attendTotal', 'mission', 'missionAll',
   'ach', 'achAll', 'dex', 'dexAll', 'mail', 'mailAll', 'pass', 'passBuy', 'buyDia', 'buySub', 'buyPkg', 'newbie', 'story',
   'evOpen', 'evPulls', 'coupon',
-  'bond', 'wbRank',
+  'bond', 'wbRank', ...HP_ACTIONS,
   ...AR_ACTIONS,
 ] as const;
 export type ActionId = (typeof ACTIONS)[number];
@@ -162,6 +169,7 @@ export function cleanState(raw: unknown, now: number): HsState {
   // 오늘의 도전 · 주간 보스 (선택 칸): 날 · 주가 지난 것은 새로 센다. 한 번도 안 한 저장에는 칸을 만들지 않는다
   if (r.dc) s.dc = dcOf(r.dc, dayOf(now)); else delete s.dc;
   if (r.wb) s.wb = wbOf(r.wb, dayOf(now), weekOf(dayOf(now))); else delete s.wb;
+  if (r.hp) s.hp = cleanHp(r.hp, dayOf(now)); else delete s.hp;
   if (s.run && s.run.k === 'arena' && !Array.isArray(s.run.foe)) s.run = null;
   return s;
 }
@@ -364,6 +372,8 @@ function removeChar(s: HsState, u: number): void {
 }
 
 /** 하루 · 주 · 시즌이 바뀌었으면 넘긴다. 모든 동작이 먼저 부른다 */
+/** 도우미를 넣은 팀 (준비 창과 start 가 같은 계산을 쓴다) */
+export const helpJoin = (s: HsState, x: Helper): ReturnType<typeof hpJoin> => hpJoin(s, x, { specOf, charOf });
 export function advance(s: HsState, now: number): void {
   const day = dayOf(now), week = weekOf(day), season = seasonOf(week);
   if (day !== s.day) {
@@ -543,6 +553,7 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
   // 아레나: 하루 · 주 넘기기와 서버가 준 점수 받아 적기. 아레나 전투를 끝내지 않고 나가거나 다른 전투를 시작하면 진 것으로 친다
   const arH: ArH = { no, give, post, teamSpecs, specOf, charOf };
   const arEnv = { now, rnd, ar: ctx.ar };
+  let socOp: SocOp | undefined;
   arAdvance(s, arEnv, arH);
   let arOp: ArOp | undefined = action === 'start' || action === 'quit' ? arForfeit(s, out, arH) : undefined;
   if (ctx.ev !== undefined) s.evc = cleanCfg(ctx.ev);
@@ -791,6 +802,9 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
     }
     case 'start': {
       needStarted();
+      // 도우미 (args[3]) 는 스테이지에서만
+      const help = args[3] ? int(args[3]) : 0;
+      if (help && args[0] !== 'stage') no('bad args');
       if (args[0] === 'arena') { arStart(s, args, arEnv, arH); break; }
       if (args[0] === 'daily' || args[0] === 'wboss') {
         const my = teamSpecs(s);
@@ -826,6 +840,12 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
         if (s.dg.used[id] >= dgMax(s, now)) no('no entry');
       }
       s.run = { k, id, tier, seed: rnd() >>> 0, my, at: now, v: HS_RULES, u: s.team.slice() };
+      if (help) {
+        // 능력치는 상태에 저장된 후보의 것만 쓴다 (기기는 번호만 보낸다). 도우미의 번호는 0 이라 경험치를 받지 않는다
+        const x = hpUse(s, help, arH);
+        s.run.my = x.my; s.run.u = x.u; s.run.hp = { n: x.n, at: x.at };
+        if (x.lend) socOp = { lend: x.lend };
+      }
       break;
     }
     case 'quit': { s.run = null; break; }
@@ -1122,12 +1142,14 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
     case 'bond': bondAction(s, args, out, arH); break;
     // 주간 보스 순위: 서버(SQL hsummon_wboss_rank)가 만든 것을 그대로 넘긴다. 점수는 저장할 때 SQL 이 상태의 wb 에서 옮겨 적는다
     case 'wbRank': if (!wbOpen(s.stars)) no('locked'); out.rank = ctx.soc?.wbRank ?? null; break;
+    case 'hpFind': case 'hpSet': hpAction(s, action, args, { rnd, pool: ctx.soc?.helpers }, arH); break;
     default:
       if (!isArAction(action)) no('bad action');
       arAction(s, action, args, arEnv, out, arH);
   }
   arSync(s, arH);
-  return { state: s, spend, out, took, ar: arOp };
+  hpSync(s, arH);
+  return { state: s, spend, out, took, ar: arOp, soc: socOp };
 }
 
 /** 받을 것이 있나 (빨간 점) */

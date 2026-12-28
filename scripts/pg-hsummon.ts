@@ -12,6 +12,7 @@
  *   - 아레나 (*_hsummon_arena.sql): 기기는 표 · 함수를 못 건드린다, 상대 후보에는 공개 스냅숏만, 점수는 한 판의 결과로만 바뀐다 (상태를 고쳐도 · 같은 결과를
  *     두 번 보내도 · 범위 밖의 값을 보내도 안 된다), 방어로 잃는 점수의 하루 상한, 순위(관리자 제외), 주간 정산은 한 번만 · 우편으로, 켜기 · 끄기는 관리자만
  *   - 주간 보스 순위 (*_hsummon_wboss_rank.sql): 서버가 저장한 점수만 올라간다, 관리자 제외, 정산은 두 번 돌려도 한 번만, 옛 hsummon_commit_ar 도 그대로 된다
+ *   - 도우미 (*_hsummon_helper.sql): 후보에 계정 번호가 없다 · 차단 · 관리자 제외, 하루 3번 (표가 한 번 더 막는다), 빌려준 쪽 우편은 하루 3통
  *
  *   node --experimental-strip-types scripts/pg-hsummon.ts <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)
@@ -88,6 +89,7 @@ import { EV, cleanCfg, featured, pickKey, towerPrize } from '../supabase/functio
 import { autoPlay } from '../supabase/functions/_shared/hsummon/battle.ts';
 import { cleanState, fightMinMs, fightOf, newState, runAction, type ActionId, type HsState } from '../supabase/functions/_shared/hsummon/rules.ts';
 import { AR, softReset, tierOf, weekReward } from '../supabase/functions/_shared/hsummon/arena.ts';
+import { HP } from '../supabase/functions/_shared/hsummon/helper.ts';
 import { WB, wbPrize, type WbRank } from '../supabase/functions/_shared/hsummon/daily.ts';
 
 /** service_role 로 부른다 (Edge Function 처럼) */
@@ -113,8 +115,9 @@ async function step(u: string, action: ActionId, args: unknown[] = [], at?: numb
   if (ar.on !== false && action === 'arRank') ar.rank = await svc('select public.hsummon_arena_rank($1) r', [u]);
   const soc: Record<string, unknown> = {};
   if (action === 'wbRank') soc.wbRank = await svc('select public.hsummon_wboss_rank($1) r', [u]);
+  if (action === 'hpFind') soc.helpers = await svc('select public.hsummon_helper_pool($1) r', [u]);
   const r = runAction(before, action, args, { now, rnd, sia: Number(loaded.sia), inbox: loaded.inbox, ev: loaded.ev ?? null, ar, soc });
-  const saved = await svc('select public.hsummon_commit_soc($1, $2, $3, $4, $5, $6, $7) r', [u, loaded.version, JSON.stringify(r.state), r.spend, r.took, r.ar ? JSON.stringify(r.ar) : null, null]);
+  const saved = await svc('select public.hsummon_commit_soc($1, $2, $3, $4, $5, $6, $7) r', [u, loaded.version, JSON.stringify(r.state), r.spend, r.took, r.ar ? JSON.stringify(r.ar) : null, r.soc ? JSON.stringify(r.soc) : null]);
   return { state: r.state, out: r.out, sia: saved.sia, version: saved.version };
 }
 /** 상태를 손으로 고쳐 저장 (탑을 여는 등 준비용) */
@@ -823,6 +826,90 @@ ok(Number(await one(`select count(*)::int r from public.hsummon_grants where use
   ok(String(await one(`select sched r from cron.jobs where name = 'sia-hsummon-wboss-weekly'`)) === '7 20 * * 0', '크론: 월요일 05:07 KST');
   await db.query('delete from public.profiles where id = $1', [u1]);
   ok(Number(await one('select count(*)::int r from public.hsummon_wboss where user_id = $1', [u1])) === 0, '계정을 지우면 순위 줄도 사라진다');
+}
+
+// ---------- 도우미 (*_hsummon_helper.sql) ----------
+{
+  const ids: string[] = [];
+  for (const n of ['lenda', 'lendb', 'lendc', 'lendd', 'lende', 'lendf']) ids.push(await signUp(n));
+  const [b1, b2, b3, b4, b5, lender] = ids;
+  const today = Number(await one('select public._hsummon_day(now()) r'));
+  for (const q of [`select public.hsummon_helper_pool('${b1}') r`, `select public._hsummon_lend_use('${b1}', 1) r`, `select public._hsummon_lend_put('${b1}', '{}'::jsonb) r`, `select public._hsummon_blocked('${b1}', '${b2}') r`,
+    'select count(*) r from public.hsummon_lend', 'select count(*) r from public.hsummon_lend_uses', `insert into public.hsummon_lend (user_id, spec) values ('${b1}', '{}') returning 1 r`, 'update public.hsummon_lend set spec = null returning 1 r',
+    `insert into public.hsummon_lend_uses (borrower, day, n) values ('${b1}', 1, 1) returning 1 r`, 'delete from public.hsummon_lend_uses returning 1 r']) {
+    ok(/permission denied/.test(await err(b1, q)), `도우미: 기기는 못 건드린다: ${q.slice(0, 60)}`);
+  }
+  const ready = async (u: string, n = 20) => {
+    await step(u, 'starter', ['k_fire']);
+    await patch(u, (s) => {
+      s.stars = s.stars.map((_, i) => (i < n ? 3 : 0));
+      s.chars = ['k_water', 'k_wind', 'k_earth', 'k_light'].map((c, i) => ({ u: 500 + i, c, st: 3, lv: 50, tr: 0, lk: 0, g: [0, 0, 0] }));
+      s.nid = 600; s.team = [500, 501, 502, 503];
+    });
+  };
+  for (const u of ids) await ready(u);
+  const refOf = async (u: string) => Number(await one('select ref r from public.hsummon_lend where user_id = $1', [u]));
+  const pool = async (u: string): Promise<Row[]> => svc('select public.hsummon_helper_pool($1) r', [u]);
+  await step(b1, 'ping');
+  ok(Number(await one('select count(*)::int r from public.hsummon_lend')) === 0 && (await pool(b1)).length === 0, '도우미 창을 열기 전에는 아무것도 나가지 않는다');
+  await step(lender, 'hpFind');
+  const p1 = await pool(b1);
+  ok(p1.length === 1 && p1[0].n === 'lendf' && Object.keys(p1[0]).sort().join() === 'i,n,s' && !JSON.stringify(p1).includes(lender) && (await pool(lender)).length === 0, '후보: 번호 · 닉네임 · 캐릭터뿐 (계정 번호 없음), 나는 없다');
+  // 차단: 어느 쪽이 해도
+  for (const [x, y] of [[b1, lender], [lender, b1]]) {
+    await db.query('insert into public.user_blocks (user_id, blocked) values ($1, $2)', [x, y]);
+    ok((await pool(b1)).length === 0 && (await pool(b2)).length === 1, '차단한 사이는 후보에 없다 (다른 사람에게는 보인다)');
+    await db.query('delete from public.user_blocks');
+  }
+  // 진행도가 멀면 없고, 아레나에서 만났으면 있다
+  await db.query('update public.hsummon_lend set prog = 90 where user_id = $1', [lender]);
+  const far = (await pool(b1)).length;
+  await db.query(`insert into public.hsummon_arena_log (def_user, atk_user, atk_name, atk_rating, win, delta) values ($1, $2, 'lendf', 1000, true, 0)`, [b1, lender]);
+  ok(far === 0 && (await pool(b1)).length === 1, '진행도가 멀면 후보가 아니다 · 아레나에서 만난 사람은 후보다');
+  await db.query('update public.hsummon_lend set prog = 20 where user_id = $1', [lender]);
+  await db.query(`update public.hsummon_lend set updated_at = now() - interval '15 days'`);
+  ok((await pool(b2)).length === 0, '14일 넘게 접속하지 않은 사람은 후보가 아니다');
+  await step(lender, 'ping');
+  ok((await pool(b2)).length === 1, '다시 접속하면 후보로 돌아온다');
+  await db.query('update public.profiles set is_admin = true where id = $1', [lender]);
+  ok((await pool(b2)).length === 0 && (await pool(boss)).length === 1, '관리자는 다른 사람의 후보로 나오지 않는다');
+  await db.query('update public.profiles set is_admin = false where id = $1', [lender]);
+
+  // 빌리기
+  const ref = await refOf(lender);
+  const mails = async () => Number(await one(`select count(*)::int r from public.hsummon_grants where user_id = $1 and kind = 'lend'`, [lender]));
+  // (후보는 무작위라, 모두 lender 를 후보로 받은 것으로 맞춘다)
+  for (const u of [b1, b2, b3, b4, b5]) { await step(u, 'hpFind'); await patch(u, (s) => { s.hp!.list = [{ i: ref, n: p1[0].n, s: p1[0].s }]; }); }
+  const go = await step(b1, 'start', ['stage', 3, 0, ref]);
+  ok(go.state.run!.my[go.state.run!.hp!.at]!.c === p1[0].s.c && go.state.run!.u![go.state.run!.hp!.at] === 0, '빌린 캐릭터가 전투에 들어간다');
+  ok(Number(await one('select count(*)::int r from public.hsummon_lend_uses where borrower = $1 and lender = $2 and day = $3', [b1, lender, today])) === 1 && (await mails()) === 1, '빌린 기록 한 줄 · 빌려준 쪽 우편 한 통');
+  await step(b1, 'start', ['stage', 3, 0, ref]);
+  ok((await mails()) === 1, '같은 사람이 또 빌려도 우편은 한 통');
+  // 동시 요청: 같은 버전을 읽은 두 저장 가운데 하나만 된다
+  const both = await svc('select public.hsummon_load($1) r', [b1]);
+  const commit = (u: string, v: number, st: unknown, soc: unknown) => svcErr('select public.hsummon_commit_soc($1, $2, $3, 0, $4, null, $5) r', [u, v, JSON.stringify(st), [], JSON.stringify(soc)]);
+  const twice = [await commit(b1, both.version, both.state, { lend: ref }), await commit(b1, both.version, both.state, { lend: ref })];
+  ok(twice[0] === '' && twice[1].includes('conflict') && Number(await one('select count(*)::int r from public.hsummon_lend_uses where borrower = $1 and day = $2', [b1, today])) === 3, '같은 때 온 두 요청은 하나만 저장된다 (3번째)');
+  // 상태의 횟수를 되돌려도 표가 막고, 저장까지 되돌아간다
+  await patch(b1, (s) => { s.hp!.used = 0; });
+  const v0 = Number((await svc('select public.hsummon_load($1) r', [b1])).version);
+  ok((await step(b1, 'start', ['stage', 3, 0, ref]).then(() => '', (e) => (e as Error).message)).includes('no entry') && Number((await svc('select public.hsummon_load($1) r', [b1])).version) === v0, '하루 4번째는 표가 막는다 (저장도 되돌아간다)');
+  ok(/check constraint|violates/.test(await db.query('insert into public.hsummon_lend_uses (borrower, day, n) values ($1, $2, 4)', [b1, today]).then(() => '', (e: Error) => e.message)), '표 자체가 4번째 줄을 받지 않는다');
+  for (const u of [b2, b3, b4]) await step(u, 'start', ['stage', 3, 0, ref]);
+  ok((await mails()) === HP.pay, '빌려준 쪽 우편은 하루 3통까지 (네 사람이 빌려도)');
+  // 후보를 받은 뒤에 차단했거나 거뒀으면
+  await db.query('insert into public.user_blocks (user_id, blocked) values ($1, $2)', [lender, b5]);
+  ok((await step(b5, 'start', ['stage', 3, 0, ref]).then(() => '', (e) => (e as Error).message)).includes('no helper'), '후보를 받은 뒤에 차단해도 빌릴 수 없다');
+  await db.query('delete from public.user_blocks');
+  await step(lender, 'hpSet', [-1]);
+  ok((await step(b5, 'start', ['stage', 3, 0, ref]).then(() => '', (e) => (e as Error).message)).includes('no helper') && (await pool(b5)).every((x) => x.i !== ref), '거두면 빌릴 수 없고 후보에서도 빠진다');
+  const own = await svc('select public.hsummon_load($1) r', [b5]);
+  ok((await commit(b5, own.version, own.state, { lend: await refOf(b5) })).includes('no helper'), '나 자신은 빌릴 수 없다');
+  const got = (await step(lender, 'ping')).state.mail.filter((m) => m.t === '내 캐릭터를 빌려줬어요');
+  ok(got.length === HP.pay && got.every((m) => m.r.gold === HP.reward.gold && Object.keys(m.r).length === 1), '빌려준 보상 = 규칙의 HP.reward');
+  const lent = Number(await one('select count(*)::int r from public.hsummon_lend_uses where lender = $1', [lender]));
+  await db.query('delete from public.profiles where id = $1', [lender]);
+  ok(lent > 0 && Number(await one('select count(*)::int r from public.hsummon_lend where user_id = $1', [lender])) === 0 && Number(await one('select count(*)::int r from public.hsummon_lend_uses where borrower = $1', [b1])) === 3, '빌려준 사람이 계정을 지워도 빌린 횟수는 남는다');
 }
 
 // ---------- 캐릭터 삭제 ----------

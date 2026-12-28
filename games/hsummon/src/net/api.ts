@@ -73,6 +73,7 @@ async function createSupabaseApi(): Promise<HsApi> {
  *   아레나 (상대는 모두 연습 상대 · 주간 정산은 주가 바뀔 때 기기에서): &arena=1500 들어온 것으로 하고 그 점수로 (2-10 을 깨야 열린다 — &clear=20 과 함께)
  *     &arused=5 오늘 입장을 그만큼 쓴 것으로 · &arcoin=2000 아레나 코인 · &arwin=19 이번 주 승리 수 (싸운 횟수도) · &arlog=1 방어 기록 세 줄
  *   주간 보스 순위: 늘 가짜 소환사 열둘 (이번 주 · 지난주), 내 점수가 있으면 그 사이에
+ *   도우미: 늘 가짜 소환사 둘과 용병 하나 (1-10 을 깨야 열린다 — &clear=10)
  *   인연 (화면 확인용 · 보상 없이): &bond=1 가진 캐릭터마다 이야기 한 편을 읽은 것으로 (0 … 3 · 0 은 모두 안 읽은 것으로). 이야기는 레벨 10 · 30 · 50 에 열린다 — &level=30 과 함께
  *   쿠폰 (서버에서는 표 hsummon_coupons — 여기 것은 이 테스트 모드에만 있다): LOCAL-TEST 되는 것 · LOCAL-OLD 기간이 지난 것
  */
@@ -174,6 +175,7 @@ function createLocalApi(): HsApi {
       }
       // 다른 사람과 이어지는 것: 서버 대신 가짜 자료
       const soc: SocCtx = {};
+      if (action === 'hpFind') soc.helpers = [{ i: 1, n: '새벽이', s: { c: 'k_light', st: 4, lv: 90, tr: 1, gear: [['w_r1', 3], ['a_r1', 2]], dex: 60 } }, { i: 2, n: '달빛소환사', s: { c: 'b_dragon', st: 3, lv: 45, tr: 0, gear: [], dex: 30 } }];
       if (action === 'wbRank') soc.wbRank = localWbRank(copy, now());
       let r;
       try {

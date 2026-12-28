@@ -18,6 +18,8 @@
  *   저장은 hsummon_commit_ar: hsummon_commit 과 같은 트랜잭션에서 방어 팀 스냅숏을 옮겨 적고, 규칙이 돌려준 한 판의 결과(r.ar)만큼 점수를 바꾼다.
  *
  * 주간 보스 순위 (*_hsummon_wboss_rank.sql): 저장(hsummon_commit_soc)이 상태의 주간 보스 점수를 순위 표에 옮겨 적고, 'wbRank' 가 hsummon_wboss_rank 를 읽어 넘긴다.
+ * 도우미 (*_hsummon_helper.sql, 규칙 _shared/hsummon/helper.ts): 'hpFind' 가 hsummon_helper_pool 의 후보를 넘긴다. 빌리면 규칙이 돌려준 r.soc 를 저장할 때 SQL 이
+ *   횟수 · 차단을 한 번 더 보고 빌려준 쪽에 우편을 넣는다.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { RuleError, cleanState, isAction, newState, runAction } from '../_shared/hsummon/rules.ts';
@@ -97,15 +99,17 @@ Deno.serve(async (req) => {
         if (action === 'arFind') ar.pool = more; else ar.rank = more;
       }
 
-      // 다른 사람과 이어지는 것 (읽기만): 주간 보스 순위
+      // 다른 사람과 이어지는 것 (읽기만): 주간 보스 순위 · 도우미 후보
       const soc: Record<string, unknown> = {};
-      if (action === 'wbRank') {
-        const { data: more, error: moreErr } = await sb.rpc('hsummon_wboss_rank', { p_user: userId });
+      const more1: Record<string, [string, string]> = { wbRank: ['hsummon_wboss_rank', 'wbRank'], hpFind: ['hsummon_helper_pool', 'helpers'] };
+      if (Object.hasOwn(more1, action)) {
+        const { data: more, error: moreErr } = await sb.rpc(more1[action][0], { p_user: userId });
         if (moreErr) {
+          if (moreErr.message === 'need login') return json({ error: 'need login' }, 401);
           if (moreErr.message === 'game closed') return json({ error: 'game closed' }, 400);
           throw new Error(moreErr.message);
         }
-        soc.wbRank = more;
+        soc[more1[action][1]] = more;
       }
 
       let r;
@@ -124,11 +128,13 @@ Deno.serve(async (req) => {
         p_spend: r.spend,
         p_took: r.took,
         p_ar: r.ar ?? null,
-        p_soc: null,
+        p_soc: r.soc ?? null,
       });
       if (saveErr) {
         if (saveErr.message === 'conflict') { await pause(attempt); continue; }
         if (saveErr.message === 'need login') return json({ error: 'need login' }, 401);
+        // 도우미: 그사이 거뒀거나 차단한 사이 · 오늘 횟수를 다 씀 (저장은 모두 되돌아갔다)
+        if (saveErr.message === 'no helper' || saveErr.message === 'no entry') return json({ error: saveErr.message }, 400);
         if (saveErr.message === 'no coins') return json({ error: 'no coins' }, 400);
         throw new Error(saveErr.message);
       }
