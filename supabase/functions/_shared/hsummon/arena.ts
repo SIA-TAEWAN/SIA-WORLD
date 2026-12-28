@@ -358,10 +358,10 @@ export function arStart(s: HsState, args: unknown[], env: ArEnv, h: ArH): void {
   };
 }
 /** 아레나 전투의 적: 상대의 방어 팀 한 번 */
-export const arFight = (run: Run): Fight => ({ waves: [run.foe ?? []], rule: '', boss: false });
+export const arFight = (run: Run): Fight => ({ waves: [run.foe ?? []], rule: '', boss: false, duel: true });
 /** finish: 입력 기록을 다시 돌려 승패를 정한다. 기록이 맞지 않으면 진 것으로 친다 (틀린 기록으로 패배를 피하지 못하게) */
 export function arFinish(s: HsState, run: Run, inputs: unknown, out: Record<string, unknown>, h: ArH): ArOp {
-  const res = run.foe && run.foe.length ? replay(run.my, [run.foe], run.seed, {}, inputs) : null;
+  const res = run.foe && run.foe.length ? replay(run.my, [run.foe], run.seed, { duel: true }, inputs) : null;
   if (!res) out.bad = true;
   else { out.rounds = res.rounds; out.deaths = res.deaths; s.cnt.ults = n0(s.cnt.ults) + res.ults; }
   const win = !!res && res.win;

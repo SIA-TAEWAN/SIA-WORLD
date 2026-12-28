@@ -2,7 +2,7 @@
  * '손으로 하는 사람'을 흉내 낸 행동 고르기 — 보스 기믹에 제대로 대응한다. 자동 전투(Battle.ai)와 견주려고 만든 것이고 게임에는 들어가지 않는다
  * (scripts/sim-gm.ts · tests/gimmick.test.ts 가 쓴다). 기믹이 없는 판에서는 자동 전투와 똑같이 움직인다.
  *
- *   반사 태세: 부하가 있으면 부하만 친다 (광역 기술은 아낀다). 보스뿐이면 체력이 낮은 캐릭터만 쉬어 간다.
+ *   반사 태세: 체력이 절반 아래인 캐릭터는 보스를 건드리지 않는다 (아군 기술 · 부하 · 기본 공격). 나머지는 자동과 같다.
  *   원소 방패: 유리한 속성이면 가장 값싼 공격으로 바로 깬다. 못 깨는 캐릭터는 자동과 같다 (방패는 편성에서 푸는 문제다).
  *   힘 모으기: 보스의 게이지가 거의 차면 스킬 · 필살기를 아껴 두었다가, 모으는 동안 보스에게 써서 끊는다.
  */
@@ -29,8 +29,8 @@ export function handAi(b: Battle, u: BU): [number, number] {
     for (const a of [1, 0]) { if (!can(a)) continue; const t = aim(a, (f) => f !== boss); if (t !== null) return [a, t]; }
     return [0, b.pick(u, basicOf(u.def))];
   };
-  // 반사: 부하가 있으면 부하를 친다. 보스뿐이면 체력이 넉넉할 때만 평소대로 (반사로는 쓰러지지 않지만, 깎인 체력으로 보스의 다음 공격을 맞는다)
-  if (boss.reflect > 0) return b.alive(1).length > 1 || u.hp * 100 < u.max * 40 ? around() : auto;
+  // 반사: 체력이 절반 아래인 캐릭터만 보스를 피해 간다 (반사로는 쓰러지지 않지만, 깎인 체력으로 보스의 다음 공격을 맞는다). 나머지는 자동과 같다 — 자동도 반사 중인 보스 대신 부하를 고른다
+  if (boss.reflect > 0) return u.hp * 100 < u.max * 50 ? around() : auto;
   // 방패: 깰 수 있는 캐릭터는 가장 값싼 공격으로 바로 깬다. 못 깨면 자동과 같다 (자동도 방패 두른 보스를 뒤로 미룬다) — 방패는 편성에서 푸는 문제다
   if (boss.ward > 0 && edge(u.elem, boss.elem) > 0) {
     for (const a of [0, 1]) { if (!can(a)) continue; const t = aim(a, (f) => f === boss); if (t !== null) return [a, t]; }

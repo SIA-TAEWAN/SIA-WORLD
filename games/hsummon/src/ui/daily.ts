@@ -3,8 +3,8 @@
  * 규칙 · 숫자는 supabase/functions/_shared/hsummon/daily.ts 한 곳에 있고, 여기는 보여 주고 시작 단추를 누르게 할 뿐이다.
  * 한 화면에 카드 두 장: 무엇을 하면 되는지 한 줄 · 보상 · 단추 하나씩.
  */
-import { CHAR, GM_INFO, gimmicks, stageName, weekOf, wardBreakers } from '../../../../supabase/functions/_shared/hsummon/data.ts';
-import { DC, DC_INFO, WB, dailyOf, dcOf, dcTeamOk, wbBoss, wbOf, wbOpen } from '../../../../supabase/functions/_shared/hsummon/daily.ts';
+import { CHAR, GM_INFO, stageName, weekOf, wardBreakers } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { DC, DC_INFO, WB, dailyOf, dcOf, dcTeamOk, wbBoss, wbGm, wbOf, wbOpen } from '../../../../supabase/functions/_shared/hsummon/daily.ts';
 import type { HsState } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { faceOf } from '../battle/looks';
 import { G, NAV, elDot, ic, icon, num, rewardHtml, showToast } from './core';
@@ -36,7 +36,7 @@ export function drawChallenge(v: HTMLElement, tabs: string): void {
   const left = WB.tries - w.used;
   const steps = WB.steps.map((need, i) => `<span class="arstep${i < w.got ? ' done' : ''}"><small>${num(need)}점</small>${rewardHtml(WB.rewards[i])}${i < w.got ? '<i class="chk on"></i>' : ''}</span>`).join('');
   const next = WB.steps[w.got];
-  const gms = gimmicks(boss, WB.gm).map((g) => `<li>${ic(g.k === 'charge' ? 'ult' : g.k === 'summon' ? 'party' : 'def')}<span><b>${GM_INFO[g.k].n}</b>${g.k === 'ward' ? wardBreakers(boss).map((e) => elDot(e)).join('') + ' 속성으로 치면 깨져요' : GM_INFO[g.k].tip}</span></li>`).join('');
+  const gms = wbGm(boss).map((g) => `<li>${ic(g.k === 'charge' ? 'ult' : g.k === 'summon' ? 'party' : 'def')}<span><b>${GM_INFO[g.k].n}</b>${g.k === 'ward' ? wardBreakers(boss).map((e) => elDot(e)).join('') + ' 속성으로 치면 깨져요' : GM_INFO[g.k].tip}</span></li>`).join('');
   const weekly = !wOpen ? `<div class="plate chcard off"><div class="chhead">${ic('trophy')}<span><b>주간 보스</b><small>주마다 새 보스</small></span></div><p class="locknote">${lockIc()}${stageName(WB.open - 1)} 클리어 뒤 열려요</p></div>`
     : `<div class="plate chcard"><div class="chhead"><img class="chface" alt="" src="${faceOf(boss)}" /><span><b>주간 보스 · ${CHAR[boss].name}</b><small>${WB.limit}턴 동안 준 피해가 점수 · 월요일에 바뀌어요</small></span></div>
         <ul class="gmlist">${gms}</ul>

@@ -85,6 +85,14 @@ describe('조합 효과: 전투', () => {
     const plain = new Battle([sp('k_water'), null, null, null], [[{ c: 'm_slime', st: 1, lv: 5 }]], 1);
     expect(b.units.find((u) => u.side === 1 && u.c === 'm_slime')!.max).toBe(plain.units.find((u) => u.side === 1)!.max);
   });
+  it('아레나 (duel) 에서는 조합 효과가 꺼지고, 같은 속성 배치 보너스는 남는다', () => {
+    const my = [sp('k_fire'), sp('m_imp'), sp('k_wind'), sp('k_poison')];
+    const a = new Battle(my, waves, 1), d = new Battle(my, waves, 1, { duel: true });
+    expect(Object.keys(a.syn).length).toBeGreaterThan(0);
+    expect(d.syn).toEqual({});
+    expect(d.set).toEqual(a.set);
+    expect(d.units[0].gauge).toBe(0);
+  });
   it('조합이 켜진 전투도 같은 씨앗 · 같은 입력이면 같은 결과로 다시 돌아간다', () => {
     const my = [sp('k_earth', 20), sp('k_fire', 20), sp('k_water', 20), sp('k_wind', 20)];
     const { result, inputs } = autoPlay(my, waves, 77);

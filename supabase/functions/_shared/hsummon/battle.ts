@@ -23,6 +23,8 @@ export interface BU {
   rest: boolean; revived: boolean; charging: boolean; dead: boolean;
   /** 보스 기믹 (data.ts GIMMICK): 가진 기믹 · 자기 차례 수 · 원소 방패 (남은 차례) · 반사 태세 (되돌리는 %) · 힘을 모으는 동안 받은 피해 · 졸개를 불렀나 */
   gm: Gm[]; turns: number; ward: number; reflect: number; brk: number; called: boolean;
+  /** 체력을 곱해 둔 적 (주간 보스) 의 배수. 보통은 1 */
+  raid: number;
 }
 export type Ev =
   | { t: 'wave'; n: number; of: number }
@@ -39,7 +41,8 @@ export type Ev =
   | { t: 'pull'; tg: number; slot: number }
   | { t: 'join'; tg: number }
   | { t: 'end'; win: boolean; why: 'clear' | 'dead' | 'time' };
-export interface Opts { rule?: Rule; limit?: number }
+/** duel = 아레나 (사람의 방어 팀과 싸운다): 팀 조합 효과를 끈다. 같은 속성 배치 보너스는 예전대로다 */
+export interface Opts { rule?: Rule; limit?: number; duel?: boolean }
 /** dmg = 적에게 준 피해의 합 (주간 보스의 점수) */
 export interface Result { win: boolean; rounds: number; deaths: number; ults: number; acts: number; dmg: number }
 
@@ -90,7 +93,8 @@ export class Battle {
     // 배치 보너스 · 팀 조합 효과: 편성 화면과 같은 계산 (data.ts synOf)
     const combo = synOf(my.slice(0, K.team).filter((s): s is Spec => !!s && !!CHAR[s.c]).map((s) => s.c));
     Object.assign(this.set, combo.set);
-    Object.assign(this.syn, combo.on);
+    // 아레나 (duel) 에서는 조합 효과를 켜지 않는다: 방어 팀에는 없는 것이라 공격 쪽만 세져서 점수의 균형이 깨진다 (scripts/arena-sim.ts)
+    if (!opts.duel) Object.assign(this.syn, combo.on);
     my.slice(0, K.team).forEach((s, slot) => { if (s) this.add(s, 0, slot); });
     for (const u of this.units) {
       if (this.set.nature) { u.max = pct(u.max, 100 + this.set.nature); u.hp = u.max; }
@@ -128,6 +132,7 @@ export class Battle {
       wet: 0, shock: 0, bleed: 0, avg: 0, pas: side === 0 || s.pas ? [def.pas, ...(s.ex ?? [])] : [...(s.ex ?? [])],
       enr: side === 1 && !!s.enr, mad: false,
       rest: false, revived: false, charging: false, dead: false,
+      raid: side === 1 && s.raid && s.raid > 1 ? Math.floor(s.raid) : 1,
       gm: side === 1 && Array.isArray(s.gm) ? s.gm : [], turns: 0, ward: 0, reflect: 0, brk: 0, called: false,
     });
   }
@@ -206,7 +211,7 @@ export class Battle {
   private begin(u: BU): boolean {
     if (u.burn > 0) { this.loss(u, u.burnDmg, 'burn'); u.burn--; }
     if (!u.dead && u.poison > 0) {
-      let d = Math.floor((u.max * u.poison * u.poisonPm) / 1000);
+      let d = Math.floor((Math.floor(u.max / u.raid) * u.poison * u.poisonPm) / 1000);
       if (u.boss) d = Math.floor(d / 2);
       this.loss(u, Math.max(1, d), 'poison');
       if (--u.poisonT <= 0) u.poison = 0;
@@ -450,7 +455,7 @@ export class Battle {
           if (this.set.poison) { this.debuff(u, d, { k: 'poison', n: 1 }, dmg); d.poisonPm = Math.max(d.poisonPm, this.set.poison); }
         }
         if (sk.detonate && d.poison > 0 && !d.dead) {
-          let x = Math.floor((d.max * d.poison * d.poisonPm) / 1000);
+          let x = Math.floor((Math.floor(d.max / d.raid) * d.poison * d.poisonPm) / 1000);
           if (d.boss) x = Math.floor(x / 2);
           this.loss(d, Math.max(1, x), 'poison');
           if (d.dead) kills++;
@@ -530,7 +535,7 @@ export class Battle {
       if (bolt) { d.wet = 0; d.shock = Math.max(d.shock, K.shockTurns); this.ev.push({ t: 'st', tg: d.i, k: 'shock' }); }
       else if (u.elem === 'water') { if (d.wet === 0) this.ev.push({ t: 'st', tg: d.i, k: 'wet' }); d.wet = Math.max(d.wet, K.wetTurns); }
       // 출혈: 맞을 때마다 최대 체력에 비례한 피해
-      if (d.bleed > 0) this.loss(d, Math.max(1, Math.floor((d.max * (d.boss ? K.bleedBossPm : K.bleedPm)) / 1000)), 'bleed', u);
+      if (d.bleed > 0) this.loss(d, Math.max(1, Math.floor((Math.floor(d.max / d.raid) * (d.boss ? K.bleedBossPm : K.bleedPm)) / 1000)), 'bleed', u);
     }
     if (crit && !u.dead) for (const p of this.pas(u, 'critHeal')) this.heal(u, pct(u.max, p.v ?? 0));
     return dmg;

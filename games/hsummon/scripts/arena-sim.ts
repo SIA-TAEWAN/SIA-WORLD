@@ -11,7 +11,7 @@ const side = (t: Spec[], hp: number, foe: boolean): Spec[] => t.map((x) => ({ ..
 function run(my: number, opp: number, hp: number): string {
   let win = 0, rounds = 0, time = 0;
   for (let i = 0; i < N; i++) {
-    const r = autoPlay(side(botTeam(1000 + i, my), hp, false), [side(botTeam(5000 + i * 3, opp), hp, true)], 77 + i * 7919).result;
+    const r = autoPlay(side(botTeam(1000 + i, my), hp, false), [side(botTeam(5000 + i * 3, opp), hp, true)], 77 + i * 7919, { duel: true }).result;
     if (r.win) win++; else if (r.rounds >= 30) time++;
     rounds += r.rounds;
   }

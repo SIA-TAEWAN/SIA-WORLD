@@ -8,11 +8,11 @@
  *     보스는 기믹을 쓴다 (세기 2) — 자동보다 손으로 하면 점수가 더 나온다.
  *
  * 저장 (HsState 의 선택 칸): dc = { day, done } · wb = { week, pts, day, used, got, best }. 날 · 주가 바뀌면 읽을 때 새로 센다 (dcOf · wbOf).
- * 보상의 크기: 무과금의 하루 다이아 (160 안팎) 의 10 … 15% — 도전 12 + 주간 (15 + 20 + 25 + 뽑기권 1) ÷ 7.
+ * 보상의 크기: 무과금의 하루 다이아 (160 안팎) 의 10 … 15% — 도전 10 + 주간 (10 + 15 + 20 + 뽑기권 1) ÷ 7.
  */
-import { BOSSES, CHAR, K, STAGES, gimmicks, stageFight, statsOf, type Fight, type Spec } from './data.ts';
+import { BOSSES, CHAR, K, STAGES, gimmicks, stageFight, statsOf, type Fight, type Gm, type Spec } from './data.ts';
 
-export const DC = { open: 10, back: 4, fast: 10, reward: { dia: 12, gold: 3000 } } as const;
+export const DC = { open: 10, back: 8, fast: 12, reward: { dia: 10, gold: 3000 } } as const;
 export type DcK = 'mobs' | 'trio' | 'fast' | 'alive' | 'prism';
 export const DC_INFO: Record<DcK, { n: string; d: string; ic: string; team: boolean }> = {
   mobs: { n: '몬스터와 함께', d: '몬스터를 2명 이상 넣고 이겨요', ic: 'party', team: true },
@@ -47,18 +47,20 @@ export const dcOf = (v: unknown, day: number): DcState => { const x = (v && type
 /** open = 이 스테이지를 깨면 열린다 (3-10) · hpX = 보통 보스 체력의 몇 배 (쓰러지지 않게) · steps = 주간 누적 점수 · rewards = 그 단계의 보상 */
 export const WB = {
   open: 30, tries: 2, limit: 12, hpX: 400, gm: 2,
-  steps: [4000, 12000, 24000, 40000],
+  steps: [5000, 15000, 30000, 50000],
   /** 주간 보스로 나오지 않는 보스 (같은 팀으로 재면 점수가 다른 보스의 1/5 — scripts/sim-wb.ts) */
   skip: ['b_slime', 'b_guardian'] as string[],
-  rewards: [{ dia: 15 }, { dia: 20, gold: 5000 }, { dia: 25, gold: 10000 }, { tc: 1, gold: 20000 }] as { dia?: number; gold?: number; tc?: number }[],
+  rewards: [{ dia: 10 }, { dia: 15, gold: 5000 }, { dia: 20, gold: 10000 }, { tc: 1, gold: 20000 }] as { dia?: number; gold?: number; tc?: number }[],
 } as const;
 const WB_POOL = BOSSES.filter((c) => !WB.skip.includes(c));
 export const wbBoss = (week: number): string => WB_POOL[mix(week) % WB_POOL.length];
 /** 내 팀의 평균 레벨 (보스의 레벨) */
 export const wbLevel = (my: (Spec | null)[]): number => { const l = my.filter((x): x is Spec => !!x); return l.length ? Math.max(1, Math.round(l.reduce((a, x) => a + x.lv, 0) / l.length)) : 1; };
+/** 주간 보스의 기믹: 쓰러지지 않는 보스라 '체력이 절반 아래' 에서 켜지는 졸개 소환은 뺀다 */
+export const wbGm = (c: string): Gm[] => gimmicks(c, WB.gm).filter((g) => g.k !== 'summon');
 const wbSpec = (week: number, lv: number, hpX: number): Spec => {
   const c = wbBoss(week);
-  return { c, st: 1, lv, hpM: Math.floor((K.eHp * K.bossHp * hpX) / 100), atkM: Math.floor((K.eAtk * K.bossAtk) / 100), boss: true, pas: true, gm: gimmicks(c, WB.gm) };
+  return { c, st: 1, lv, hpM: Math.floor((K.eHp * K.bossHp * hpX) / 100), atkM: Math.floor((K.eAtk * K.bossAtk) / 100), boss: true, pas: true, gm: wbGm(c), ...(hpX > 1 ? { raid: hpX } : {}) };
 };
 export const wbFight = (week: number, lv: number): Fight => ({ boss: true, rule: '', limit: WB.limit, waves: [[wbSpec(week, lv, WB.hpX)]] });
 /** 점수의 잣대: 어느 보스든 같다 (보스마다 체력이 달라도 같은 피해면 같은 점수) — 그 레벨의 불의 기사 체력에 보스 배율을 곱한 것 */

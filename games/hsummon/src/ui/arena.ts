@@ -7,7 +7,7 @@ import {
   AR, AR_SHOP, arDelta, arOpen, arRefreshLeft, arTickets, defUnits, isWeak, shopBought, teamPower, tierOf, weekReward, type Opp, type ShopItem,
 } from '../../../../supabase/functions/_shared/hsummon/arena.ts';
 import { charOf, specOf, teamSpecs, type Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
-import { $, CUR, G, call, charCard, closePop, confirmPop, cur, esc, gotToast, ic, icon, num, onSeg, ownCard, pop, rewardHtml, rewardTiles, seg, showToast, synChips, title } from './core';
+import { $, CUR, G, call, charCard, closePop, confirmPop, cur, esc, gotToast, ic, icon, num, onSeg, ownCard, pop, rewardHtml, rewardTiles, seg, showToast, title } from './core';
 import { bgOf, faceOf } from '../battle/looks';
 import { fight } from './fight';
 import { bigText, confetti } from './fx';
@@ -129,7 +129,7 @@ function prep(i: number): void {
     <div class="vsbar"><span class="${mine >= o.pw ? 'up' : 'down'}">${ic('power', '내 전투력')}<b>${num(mine)}</b></span><i class="vsline"><i style="width:${Math.round((mine * 100) / Math.max(1, mine + o.pw))}%"></i></i><span>${ic('power', '상대 전투력')}<b>${num(o.pw)}</b></span></div>
     <div class="kv ardelta"><span><small>이기면</small><b class="up">+${d.win}점</b></span><span><small>지거나 나가면</small><b class="down">${signed(d.lose)}점</b></span></div>
     ${weak ? '<p class="rule soft">방어 팀이 약해서 이겨도 점수가 조금만 올라요</p>' : ''}
-    <div class="cards four">${team}</div>${synChips(s.team.map((u) => (u ? charOf(s, u)?.c : undefined)).filter((c): c is string => !!c), 1).replace('<button', '<span').replace('</button>', '</span>')}
+    <div class="cards four">${team}</div>
     <button class="btn gold big" type="button" id="go">전투 시작<small class="arcost">입장권 1 · 남은 ${tix}</small></button>`, { tint: 'red' });
   $('#go', p).onclick = async () => {
     if (arTickets(G.s) < 1) { if (await buyAsk()) prep(i); return; }

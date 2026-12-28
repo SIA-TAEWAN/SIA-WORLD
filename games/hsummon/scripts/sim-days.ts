@@ -21,6 +21,7 @@ const D = await imp('data.ts');
 const R = await imp('rules.ts');
 const B = await imp('battle.ts');
 const E = await imp('events.ts');
+const DL = await imp('daily.ts');
 const { Rng } = await imp('rng.ts');
 const RECO = await import(pathToFileURL(import.meta.dirname + '/../src/reco.ts').href);
 const { K, CHAR, GEAR, ROLE, BOSSES, KNIGHTS, STAGES } = D;
@@ -162,7 +163,7 @@ class Sim {
     if (!this.act('start', k, id, tier)) return null;
     const run = this.s.run;
     const fr = R.fightOf(run);
-    const { inputs, result } = B.autoPlay(run.my, fr.waves, run.seed, { rule: fr.rule });
+    const { inputs, result } = B.autoPlay(run.my, fr.waves, run.seed, { rule: fr.rule, limit: fr.limit });
     this.now += R.fightMinMs(result.acts); // 전투에 걸리는 시간 (바로 낸 승리는 서버가 'too fast' 로 거절한다)
     const r = this.act('finish', inputs);
     this.budget--; this.battles++;
@@ -457,6 +458,47 @@ class Sim {
       if (!cand || !this.act('level', cand.u, 3 - s.dm.p[3])) break;
     }
   }
+  /** 오늘의 도전 (조건에 맞는 팀을 짤 수 있으면 한 번) · 주간 보스 (하루 두 번). NOCH=1 이면 하지 않는다 */
+  challenges(): void {
+    if (process.env.NOCH) return;
+    const s = this.s;
+    const one = (k: string): any => {
+      if (!this.act('start', k)) return null;
+      const run = s.run, fr = R.fightOf(run);
+      const { inputs, result } = B.autoPlay(run.my, fr.waves, run.seed, { rule: fr.rule, limit: fr.limit });
+      this.now += R.fightMinMs(result.acts);
+      const r = this.act('finish', inputs);
+      this.battles++;
+      if (!r || r.out.bad) throw new Error('replay refused');
+      return r;
+    };
+    const d = DL.dailyOf(s.day, s.stars);
+    if (d && !DL.dcOf(s.dc, s.day).done) {
+      const base = this.recommend(DL.dcFight(d.stage));
+      const cOf = (u: number): string => s.chars.find((x: any) => x.u === u)?.c ?? '';
+      let team = base.slice();
+      if (d.k === 'trio') team = base.slice(0, 3);
+      else if (d.k === 'mobs' || d.k === 'prism') {
+        // 가진 캐릭터 가운데 전투력이 높은 순으로 조건을 채운다
+        const own = [...s.chars].sort((x: any, y: any) => D.powerOf(R.specOf(s, y)) - D.powerOf(R.specOf(s, x)));
+        const pick: any[] = [];
+        if (d.k === 'mobs') { for (const c of own) if (D.CHAR[c.c].kind === 'mob' && pick.length < 2 && !pick.some((p) => p.c === c.c)) pick.push(c); for (const c of own) if (pick.length < 4 && !pick.some((p) => p.c === c.c)) pick.push(c); }
+        else for (const c of own) if (pick.length < 4 && !pick.some((p) => D.CHAR[p.c].elem === D.CHAR[c.c].elem)) pick.push(c);
+        team = pick.map((c) => c.u);
+      }
+      if (DL.dcTeamOk(d.k, team.map(cOf).filter(Boolean))) {
+        this.setTeam([...team, 0, 0, 0, 0].slice(0, 4));
+        const r = one('daily');
+        this.ch.tries++; if (r?.out.reward) this.ch.done++;
+      } else this.ch.skip++;
+    }
+    if (DL.wbOpen(s.stars)) {
+      this.setTeam(this.recommend(DL.wbFight(D.weekOf(s.day), 1)));
+      for (let i = 0; i < DL.WB.tries; i++) { const r = one('wboss'); if (!r) break; this.ch.wb++; this.ch.pts += r.out.pts ?? 0; if (r.out.reward) this.ch.steps++; }
+    }
+  }
+  ch = { tries: 0, done: 0, skip: 0, wb: 0, pts: 0, steps: 0 };
+
   runDay(day: number): void {
     const s = this.s;
     this.day = day;
@@ -471,6 +513,7 @@ class Sim {
     this.act('ping');
     this.claims(); this.pulls(); this.grow();
     this.dungeons(); this.sweeps(); this.claims(); this.pulls(); this.grow();
+    this.challenges();
     for (let round = 0; round < 8 && this.budget > 0; round++) {
       const b0 = this.budget;
       this.pushStages();
@@ -535,7 +578,7 @@ class Sim {
     for (let d = 1; d <= this.o.days; d++) this.runDay(d);
     return {
       opt: this.o, snaps: this.snaps, led: this.led, spent: this.spent, firstLegend: this.firstLegend, firstLegendPull: this.firstLegendPull, secondCopyDay: this.secondCopyDay,
-      coins: this.coins, nbDay: this.nbDay, wk: this.wk, idle: this.idleBudget, ach: this.s.ach, cnt: this.s.cnt,
+      ch: this.ch, coins: this.coins, nbDay: this.nbDay, wk: this.wk, idle: this.idleBudget, ach: this.s.ach, cnt: this.s.cnt,
     };
   }
 }
@@ -565,6 +608,7 @@ function batch(name: string, base: Partial<Opt>): any {
   }
   // 다이아 수입 구간별 (하루 평균)
   const span = (a: number, b: number, k: string): number => med(runs.map((r) => (r.snaps[Math.min(b, DAYS) - 1][k] - (a > 1 ? r.snaps[a - 2][k] : 0)) / (Math.min(b, DAYS) - a + 1)));
+  out.push('challenges (per run, whole period): daily tried ' + med(runs.map((r) => r.ch.tries)) + ' · cleared ' + med(runs.map((r) => r.ch.done)) + ' · no team ' + med(runs.map((r) => r.ch.skip)) + ' | weekly boss plays ' + med(runs.map((r) => r.ch.wb)) + ' · pts/play ' + med(runs.map((r) => Math.round(r.ch.pts / Math.max(1, r.ch.wb)))) + ' · steps ' + med(runs.map((r) => r.ch.steps)));
   out.push('dia income per day: d1 ' + span(1, 1, 'diaIn').toFixed(0) + ' · d2-3 ' + span(2, 3, 'diaIn').toFixed(0) + ' · d4-7 ' + span(4, 7, 'diaIn').toFixed(0) + ' · d8-14 ' + span(8, 14, 'diaIn').toFixed(0) + ' · d15-21 ' + span(15, 21, 'diaIn').toFixed(0) + ' · d22-30 ' + span(22, 30, 'diaIn').toFixed(0));
   out.push('pulls per day:      d1 ' + span(1, 1, 'pulls').toFixed(1) + ' · d2-3 ' + span(2, 3, 'pulls').toFixed(1) + ' · d4-7 ' + span(4, 7, 'pulls').toFixed(1) + ' · d8-14 ' + span(8, 14, 'pulls').toFixed(1) + ' · d15-21 ' + span(15, 21, 'pulls').toFixed(1) + ' · d22-30 ' + span(22, 30, 'pulls').toFixed(1));
   const srcs = (k: 'dia' | 'gold' | 'exp' | 'stone', which: 'led' | 'spent'): string => {

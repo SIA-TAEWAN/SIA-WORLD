@@ -40,14 +40,14 @@ export const SET: Record<Elem, { note: string; v: [number, number, number]; unit
  */
 export type SynK = 'pack' | 'order' | 'lords' | 'wall' | 'blitz' | 'snipe' | 'lock' | 'prism';
 export const SYN: Record<SynK, { n: string; ic: string; need: string; note: string; v: number[]; unit: string }> = {
-  pack: { n: '몬스터 무리', ic: 'party', need: '몬스터 2명부터', note: '몬스터의 체력 · 공격 증가', v: [6, 12, 20], unit: '%' },
-  order: { n: '기사단', ic: 'guild', need: '기사 2명부터', note: '기사가 필살 게이지를 채우고 시작', v: [10, 20, 30], unit: '' },
+  pack: { n: '몬스터 무리', ic: 'party', need: '몬스터 2명부터', note: '몬스터의 체력 · 공격 증가', v: [8, 15, 25], unit: '%' },
+  order: { n: '기사단', ic: 'guild', need: '기사 2명부터', note: '기사가 필살 게이지를 채우고 시작', v: [8, 16, 24], unit: '' },
   lords: { n: '군주의 위엄', ic: 'ult', need: '보스 2명부터', note: '보스의 필살기 위력 증가', v: [10, 15, 20], unit: '%' },
-  wall: { n: '철벽', ic: 'def', need: '탱커 + 지원', note: '탱커가 받는 피해 감소', v: [10], unit: '%' },
-  blitz: { n: '기습', ic: 'spd', need: '빠른 딜러 2명', note: '팀 치명타 확률 증가', v: [8], unit: '%p' },
+  wall: { n: '철벽', ic: 'def', need: '탱커 + 지원', note: '탱커가 받는 피해 감소', v: [15], unit: '%' },
+  blitz: { n: '기습', ic: 'spd', need: '빠른 딜러 2명', note: '팀 치명타 확률 증가', v: [10], unit: '%p' },
   snipe: { n: '집중 사격', ic: 'ranged', need: '원거리 딜러 2명', note: '원거리 딜러의 공격 증가', v: [10], unit: '%' },
-  lock: { n: '봉쇄', ic: 'control', need: '제어 + 근접 딜러', note: '기절 · 속박 · 둔화에 걸린 적에게 피해 증가', v: [12], unit: '%' },
-  prism: { n: '무지개', ic: 'new', need: '네 명의 원소가 모두 다름', note: '유리한 상성의 피해 증가', v: [10], unit: '%p' },
+  lock: { n: '봉쇄', ic: 'control', need: '제어 + 근접 딜러', note: '기절 · 속박 · 둔화에 걸린 적에게 피해 증가', v: [20], unit: '%' },
+  prism: { n: '무지개', ic: 'new', need: '네 명의 원소가 모두 다름', note: '유리한 상성의 피해 증가', v: [15], unit: '%p' },
 };
 export const SYNS = Object.keys(SYN) as SynK[];
 /** 화면에 보일 한 줄: 켜진 것 (tier 0 …) 과 한 명만 더 넣으면 켜지는 것 (near). set = 같은 속성 배치 보너스 */
@@ -448,8 +448,9 @@ export const K = {
   rateBoss: 300, rateKnight: 1700, rateGL: 500, rateGR: 2500,
   // ── 성장 ──
   /** 레벨업 값: 골드 = 레벨 × lvGold × 구간 배율, 물약 = 레벨 × 구간 배율. 구간은 1 ~ 20 · 21 ~ 40 · 41 ~ 60 · 61 ~ 80 · 81 ~ 100 */
-  /** 스테이지를 이기면 출전한 캐릭터마다 받는 전투 경험치 = 그 스테이지 적 레벨의 winXp % (물약과 같은 단위 — rules.ts 의 gainXp). 0 이면 주지 않는다 */
-  winXp: 50,
+  /** 스테이지를 이기면 출전한 캐릭터마다 받는 전투 경험치 = 그 스테이지 적 레벨의 winXp % (물약과 같은 단위 — rules.ts 의 gainXp). 0 이면 주지 않는다.
+   * 50 → 15 (2026-12-29): 조합 효과 · 깊은 인연 · 도전 보상으로 팀이 세진 만큼 줄였다 — 지역 보스를 깨는 날이 전투 경험치가 없던 때와 50 이던 때의 사이에 오게 (scripts/sim-days.ts) */
+  winXp: 15,
   lvGold: 50, lvBand: [1, 2, 4, 6, 16], fuseGold: 5000, trGold: 30000, stoneGold: 2000,
   sellGold: [500, 3000, 10000], sellExp: [10, 40, 100],
   // ── 스테이지 보상 ──
@@ -515,6 +516,8 @@ export interface Spec {
   enr?: number;
   /** 적 보스의 기믹 (GIMMICK 표 — 지역 보스 · 탑 보스 · 주간 보스) */
   gm?: Gm[];
+  /** 주간 보스: 체력을 이만큼 곱해 쓰러지지 않게 한 적. 최대 체력에 비례하는 피해 (독) 는 곱하기 전의 체력으로 센다 */
+  raid?: number;
   /** 인연 보상: 그 캐릭터의 이야기를 모두 읽었다 (체력 · 공격 +BOND_STAT%) */
   bd?: number;
 }
@@ -611,7 +614,7 @@ export type Rule = '' | 'hard' | 'swift' | 'rage' | 'time' | 'dry';
 export const RULES: Rule[] = ['hard', 'swift', 'rage', 'time', 'dry'];
 export const RULE_NOTE: Record<Rule, string> = { '': '', hard: '단단한 적: 적 체력 1.5배', swift: '날쌘 적: 적 속도 1.4배', rage: '성난 보스: 보스 공격 1.4배', time: '턴 압박: 20턴 안에', dry: '메마른 땅: 회복 절반' };
 /** limit = 턴 제한 (없으면 K.limit · 시간 규칙이면 20) — 주간 보스 */
-export interface Fight { waves: Spec[][]; rule: Rule; boss: boolean; limit?: number }
+export interface Fight { waves: Spec[][]; rule: Rule; boss: boolean; limit?: number; duel?: boolean }
 const ruled = (s: Spec, rule: Rule): Spec => ({
   ...s,
   hpM: rule === 'hard' ? pct(s.hpM ?? 100, 150) : s.hpM,

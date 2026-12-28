@@ -117,8 +117,8 @@ describe('동작', () => {
     expect(a.exp).toBe(s.exp); expect(b.exp).toBe(ADMIN_FILL.exp);
     b.exp = ADMIN_FILL.exp + 3; expect(runAction(b, 'ping', [], { now: T0, rnd: () => 0.5, admin: true }).state.exp).toBe(ADMIN_FILL.exp + 3);
   });
-  it('전투 경험치: 스테이지 적 레벨의 절반, 다음 레벨의 물약 값을 채우면 골드 없이 오르고, 레벨 상한에서는 쌓이지 않는다', () => {
-    expect(stageXp(0, 0)).toBe(1); expect(stageXp(9, 0)).toBe(5); expect(stageXp(39, 0)).toBe(20);
+  it('전투 경험치: 스테이지 적 레벨의 K.winXp %, 다음 레벨의 물약 값을 채우면 골드 없이 오르고, 레벨 상한에서는 쌓이지 않는다', () => {
+    expect(K.winXp).toBe(15); expect(stageXp(0, 0)).toBe(1); expect(stageXp(9, 0)).toBe(1); expect(stageXp(39, 0)).toBe(6);
     expect(stageXp(9, 1)).toBeGreaterThan(stageXp(9, 0));
     const a: Char = { u: 1, c: 'k_fire', st: 1, lv: 1, tr: 0, lk: 0, g: [0, 0, 0] };
     expect(gainXp(a, 1)).toMatchObject({ lv0: 1, lv1: 1, x0: 0, x1: 1, n0: lvCost(2).exp });

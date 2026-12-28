@@ -441,7 +441,7 @@ async function fightOnce(kind: FightKind, id: number, tier: number, resume: bool
   if (!run) return null;
   const bestBefore = G.s.tower.best;
   const f = fightOf(run);
-  const b = new Battle(run.my, f.waves, run.seed, { rule: f.rule, limit: f.limit });
+  const b = new Battle(run.my, f.waves, run.seed, { rule: f.rule, limit: f.limit, duel: f.duel });
   const hard = kind === 'stage' && run.tier >= 1, hell = kind === 'stage' && run.tier === 2;
   const bg = kind === 'arena' || kind === 'wboss' ? bgOf('tower', 1) : bgOf(kind === 'daily' ? 'stage' : kind, id);
   const title = kind === 'daily' ? '오늘의 도전 · ' + (DC_INFO[DC_KINDS[run.tier]]?.n ?? '') : kind === 'wboss' ? '주간 보스 · ' + CHAR[wbBoss(run.id)].name : kind === 'arena' ? 'vs ' + (run.opp?.n ?? '상대') : kind === 'stage' ? stageName(id) + ' ' + REGIONS[region - 1].name + (hell ? ' · 지옥' : hard ? ' · 어려움' : '') : kind === 'tower' ? '끝없는 탑 ' + id + '층' : DG[id].name + ' ' + tier + '단계';
@@ -467,7 +467,7 @@ async function fightOnce(kind: FightKind, id: number, tier: number, resume: bool
   $('#stage').classList.remove('loading');
   ambient($('#stage'), kind === 'stage' ? region : kind === 'tower' ? 7 : 0);
   // 전투 시작 알림: 그 층의 특별 규칙과, 이 팀에 켜진 조합 효과 (편성 화면의 칩과 같은 것)
-  const synNote = synChips(run.my.filter((x): x is NonNullable<typeof x> => !!x).map((x) => x.c), 0).replace('<button', '<span').replace('</button>', '</span>');
+  const synNote = kind === 'arena' ? '' : synChips(run.my.filter((x): x is NonNullable<typeof x> => !!x).map((x) => x.c), 0).replace('<button', '<span').replace('</button>', '</span>');
   const startNote = [f.rule ? RULE_NOTE[f.rule] : '', synNote].filter(Boolean).join('');
   if (startNote) showToast(startNote, synNote ? 3000 : 2600);
   const inputs: [number, number][] = [];
