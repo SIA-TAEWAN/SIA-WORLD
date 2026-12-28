@@ -71,7 +71,7 @@ export class Post {
     this.pass(this.mix, null); gl.shadowMap.autoUpdate = shadow;
   }
   /** 미리 준비한다 (싸우다가 처음 켜질 때 멈칫하지 않게) */
-  warm(): void { for (const m of [this.bright, this.blur, this.mix]) { this.quad.material = m; this.gl.compile(this.quad, this.cam); } }
+  warm(): void { const to = new T.WebGLRenderTarget(2, 2, { type: this.type, depthBuffer: false }); this.gl.setRenderTarget(to); for (const m of [this.bright, this.blur]) { this.quad.material = m; this.gl.compile(this.quad, this.cam); } this.gl.setRenderTarget(null); this.quad.material = this.mix; this.gl.compile(this.quad, this.cam); to.dispose(); }
   private free(): void { this.shot?.dispose(); this.shot = null; for (const t of this.half) t.dispose(); this.half = []; }
   dispose(): void { this.free(); for (const m of [this.bright, this.blur, this.mix]) m.dispose(); this.quad.geometry.dispose(); }
 }

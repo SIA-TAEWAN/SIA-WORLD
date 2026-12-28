@@ -358,5 +358,5 @@ export class View {
     }
     g.globalAlpha = 1;
   }
-  dispose(): void { this.leave(); this.juice.dispose(); this.gl.dispose(); }
+  dispose(): void { this.leave(); this.juice.dispose(); this.post.dispose(); this.mirror.dispose(); this.gl.dispose(); }
 }

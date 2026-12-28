@@ -29,16 +29,16 @@ export class Mirror {
   /** 높이 y 의 물낯에 비친 장면을 그린다. hide = 비친 모습을 읽는 것들 (제 그림을 읽으면서 그릴 수는 없다) */
   render(scene: T.Scene, cam: T.OrthographicCamera, y: number, hide: T.Object3D[]): void {
     const gl = this.gl, size = gl.getDrawingBufferSize(V), w = Math.max(2, size.x >> 1), h = Math.max(2, size.y >> 1);
-    if (!this.rt || this.rt.width !== w || this.rt.height !== h) { this.rt?.dispose(); this.rt = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, depthBuffer: true }); }
+    if (!this.rt || this.rt.width !== w || this.rt.height !== h) { this.rt?.dispose(); this.rt = new T.WebGLRenderTarget(w, h, { type: gl.extensions.has('EXT_color_buffer_float') || gl.extensions.has('EXT_color_buffer_half_float') ? T.HalfFloatType : T.UnsignedByteType, depthBuffer: true }); }
     // 물낯 아래로 뒤집은 카메라
     const c = this.cam, e = cam.matrixWorld.elements; cam.updateMatrixWorld();
     UP.set(e[4], -e[5], e[6]); BACK.set(e[8], -e[9], e[10]); RIGHT.crossVectors(UP, BACK);
     c.quaternion.setFromRotationMatrix(M.makeBasis(RIGHT, UP, BACK)); c.position.set(cam.position.x, 2 * y - cam.position.y, cam.position.z);
     c.left = cam.left; c.right = cam.right; c.top = cam.top; c.bottom = cam.bottom; c.near = cam.near; c.far = cam.far; c.zoom = cam.zoom; c.updateProjectionMatrix(); c.updateMatrixWorld();
     MIRROR.mat.value.copy(BIAS).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
-    const shadow = gl.shadowMap.autoUpdate; gl.shadowMap.autoUpdate = false; for (const o of hide) o.visible = false; MIRROR.on.value = 0; MIRROR.tex.value = null;
-    gl.setRenderTarget(this.rt); gl.render(scene, c); gl.setRenderTarget(null);
-    gl.shadowMap.autoUpdate = shadow; for (const o of hide) o.visible = true; MIRROR.tex.value = this.rt.texture; MIRROR.on.value = 1;
+    const shadow = gl.shadowMap.autoUpdate, seen = hide.map((o) => o.visible); gl.shadowMap.autoUpdate = false; for (const o of hide) o.visible = false; MIRROR.on.value = 0; MIRROR.tex.value = null;
+    try { gl.setRenderTarget(this.rt); gl.render(scene, c); MIRROR.tex.value = this.rt.texture; MIRROR.on.value = 1; }
+    finally { gl.setRenderTarget(null); gl.shadowMap.autoUpdate = shadow; hide.forEach((o, k) => { o.visible = seen[k]; }); }
   }
   off(): void { MIRROR.on.value = 0; }
   dispose(): void { this.rt?.dispose(); this.rt = null; MIRROR.tex.value = null; MIRROR.on.value = 0; }
