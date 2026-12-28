@@ -82,7 +82,9 @@ class Body {
     if (p.cast > this.last + 0.2) this.castN += 1; this.last = p.cast;
     if (this.h3) {
       const fake = { hero: { x: 0, z: 0, hurtT: p.hurtT, dash: p.dashing ? { soft: p.shape === 'roll', sk: { shape: p.shape }, vx: p.vx, vz: p.vz } : null, dir: p.dir, dead: p.dead, cast: this.castN + (p.cast > 0 ? 0.5 : 0), castI: 0, atkT: p.atkT, atkLen: p.atkLen, combo: p.combo, moving: p.moving, vx: p.vx, vz: p.vz, walk: p.walk }, skills: [{ shape: p.shape }] } as unknown as DungeonWorld;
-      this.h3.pose(fake, dt); (this.ex ??= new Extra(this.h3)).put(p.act ?? null, dt, !!p.hip); this.h3.root.rotation.x += p.lean;
+      this.ex?.back(); this.h3.pose(fake, dt); const ex = (this.ex ??= new Extra(this.h3)); ex.put(p.act ?? null, dt, !!p.hip);
+      // 달릴 때는 고개를 들지 않고 진행 방향으로 살짝 숙인다 (공격 · 맞음 · 스킬 · 구르기 · 덧동작 중에는 그 동작대로)
+      this.h3.root.rotation.x += p.lean + ex.bow(p.moving && !p.dashing && !p.dead && p.atkT <= 0 && p.hurtT <= 0 && p.cast <= 0 && !p.act, dt);
     } else if (this.temp) this.temp.rotation.set(p.lean, p.dir, 0, 'YXZ');
     this.root.position.set(p.x, p.y, p.z); this.root.scale.setScalar(this.scale);
   }
