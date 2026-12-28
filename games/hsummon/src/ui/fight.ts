@@ -1,11 +1,13 @@
 /** 전투 진행 (HTML 쪽): 차례 · 행동 버튼 · 대상 고르기 · 자동 · 배속 · 결과. 그림은 battle/scene.ts */
-import { CHAR, DG, ELEMS, K, REGIONS, ROLE, RULE_NOTE, ST_INFO, hasUlt, isBossStage, pasNote, stageName, stageRegion, STAGES } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { CHAR, DG, ELEMS, K, REGIONS, weekOf, wardBreakers, tierLevel, towerLevel, dgLevel, ROLE, RULE_NOTE, ST_INFO, hasUlt, isBossStage, pasNote, stageName, stageRegion, STAGES } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { loseTips, type LoseGo } from '../lose';
 import { Battle, needsTarget, statusOf, type BU } from '../../../../supabase/functions/_shared/hsummon/battle.ts';
+import { DC_INFO, DC_KINDS, WB, wbBoss, wbOf } from '../../../../supabase/functions/_shared/hsummon/daily.ts';
 import { BOND_TEXT } from '../../../../supabase/functions/_shared/hsummon/bonds-text.ts';
-import { fightOf, tierOpen, type Reward, type XpGain } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
+import { fightOf, gearOpen, tierOpen, type Reward, type XpGain } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import type { BattleView } from '../battle/scene';
 import { bgOf, faceOf } from '../battle/looks';
-import { $, calm, G, NAV, call, closePop, confirmPop, esc, ic, icon, pop, rewardTiles, showToast, flash, title as popTitle } from './core';
+import { elDot, num, $, calm, G, NAV, call, closePop, confirmPop, esc, ic, icon, pop, rewardTiles, showToast, synChips, flash, title as popTitle } from './core';
 import { SETTINGS } from '../settings';
 import { TUT } from '../tut';
 import { FEAT, OPEN_AT, TOOL_NAME, autoOpen, markFeats, newFeats, newlyOpen, speedOpen, type Tool } from '../unlock';
@@ -157,12 +159,33 @@ function hud(b: Battle, title: string): void {
   const allies = b.units.filter((u) => u.side === 0).map((u) => `<div class="ally${u.dead ? ' dead' : ''}${b.cur === u ? ' now' : ''}" data-u="${u.i}"><img alt="" src="${faceOf(u.c, Math.min(u.st, 4))}" />
     <div><div class="pbar hp"><i style="width:${Math.max(0, (u.hp * 100) / u.max)}%"></i></div><div class="pbar gold"><i style="width:${hasUlt(u.def, u.st) ? u.gauge : 0}%"></i></div><div class="stb">${u.dead ? '' : badges(u, 4)}</div></div></div>`).join('');
   if (allies !== hudKey[1]) { hudKey[1] = allies; $('#allies').innerHTML = allies; }
+  warn(b);
   hudB = b;
   // 열려 있는 유닛 정보 창은 전투가 흘러가는 대로 고쳐 그린다
   if (infoOf >= 0 && document.querySelector('.uinfo')) drawInfo();
 }
+/**
+ * 보스 기믹 경고 띠 (전투판 위): 지금 보스가 하고 있는 것과 맞서는 법 한 줄. 아무 태세도 아니면 숨긴다.
+ * 힘 모으기는 몇 번 더 맞혀야 끊기는지도 보여 준다.
+ */
+function warn(b: Battle): void {
+  const el = document.getElementById('bWarn');
+  if (!el) return;
+  const u = b.units.find((x) => x.side === 1 && !x.dead && x.gm.length > 0);
+  const cg = u?.gm.find((g) => g.k === 'charge');
+  const html = !u ? ''
+    : u.charging && cg ? `${ic('ult')}<p><b>힘 모으는 중!</b>스킬 · 필살기로 맞혀 끊어요 <em>${Math.min(u.brk, cg.v)}/${cg.v}</em></p>`
+    : u.reflect > 0 ? `${ic('def')}<p><b>반사 태세</b>지금 보스를 때리면 피해가 돌아와요</p>`
+    : u.ward > 0 ? `${ic('def')}<p><b>원소 방패</b>${wardBreakers(u.c).map((e) => elDot(e)).join('')} 속성으로 치면 깨져요</p>`
+    : '';
+  if (el.dataset.k === html) return;
+  el.dataset.k = html;
+  el.innerHTML = html;
+  el.classList.toggle('hidden', !html);
+  el.classList.toggle('hot', !!u?.charging);
+}
 /** 상태 배지 (작은 색 칸에 한 글자): 누르면 나오는 유닛 정보 창에 이름과 설명이 있다 */
-const ST_CH: Record<string, string> = { burn: '화', poison: '독', stun: '기', bind: '묶', slow: '둔', atkdn: '약', wet: '젖', shock: '감', bleed: '혈', taunt: '도', shield: '막', defup: '방', dmgdn: '덜', haste: '속', atkup: '공', charging: '!', enrage: '노' };
+const ST_CH: Record<string, string> = { burn: '화', poison: '독', stun: '기', bind: '묶', slow: '둔', atkdn: '약', wet: '젖', shock: '감', bleed: '혈', taunt: '도', shield: '막', defup: '방', dmgdn: '덜', haste: '속', atkup: '공', charging: '!', enrage: '노', ward: '벽', reflect: '반' };
 const badge = (k: string, n = 0): string => `<i class="sb sb-${k}${ST_INFO[k]?.good ? ' good' : ''}">${ST_CH[k] ?? '?'}${k === 'poison' && n > 1 ? `<sup>${n}</sup>` : ''}</i>`;
 const badges = (u: BU, max: number): string => { const l = statusOf(u).filter((x) => x.k !== 'charging'); return l.slice(0, max).map((x) => badge(x.k, x.n)).join('') + (l.length > max ? `<i class="sb more">+${l.length - max}</i>` : ''); };
 let hudB: Battle | null = null;
@@ -195,6 +218,8 @@ function showInfo(i: number): void {
   drawInfo();
 }
 let hudKey: [string, string] = ['', ''];
+/** 패배 창의 '고치러 가기' 단추가 고른 갈 곳 (전투 화면을 닫은 뒤에 옮긴다) */
+let loseGo: (() => void) | null = null;
 
 function buttons(b: Battle, u: BU | null): void {
   const basic = $<HTMLButtonElement>('#actBasic'), sk = $<HTMLButtonElement>('#actSkill'), ult = $<HTMLButtonElement>('#actUlt');
@@ -345,9 +370,10 @@ export function bindBattle(): void {
 let quitAsked = false;
 
 /** out = 아레나 전투의 결과 (ui/arena.ts 가 결과 창을 띄운다) */
-export interface FightEnd { win: boolean; kind: 'stage' | 'tower' | 'dg' | 'arena'; id: number; tier: number; out?: Record<string, unknown> }
+export type FightKind = 'stage' | 'tower' | 'dg' | 'arena' | 'daily' | 'wboss';
+export interface FightEnd { win: boolean; kind: FightKind; id: number; tier: number; out?: Record<string, unknown> }
 /** 전투 하나: 시작 → 진행 → 결과 창. 끝나면 무엇을 했는지 돌려준다 (못 했으면 null) */
-export async function fight(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, tier = 0, resume = false): Promise<FightEnd | null> {
+export async function fight(kind: FightKind, id: number, tier = 0, resume = false): Promise<FightEnd | null> {
   if (playing || starting) return null;
   starting = true;
   try { return await fightOnce(kind, id, tier, resume); } finally { starting = false; }
@@ -376,9 +402,31 @@ function xpPlay(p: HTMLElement, list: XpGain[]): void {
     else window.setTimeout(done, 1000 + i * 90);
   });
 }
+/** 오늘의 도전 · 주간 보스의 결과 창. '다시' 를 누르면 true */
+function challengeEnd(kind: 'daily' | 'wboss', tier: number, win: boolean, o: { bad?: boolean; ok?: boolean; none?: boolean; pts?: number; total?: number; reward?: Reward }): Promise<boolean> {
+  return new Promise<boolean>((done) => {
+    let body = '', again = '';
+    if (o.bad) body = '<div class="bigt lose">기록 오류</div><p><small>전투 기록이 맞지 않아 이번 판은 기록되지 않았어요.</small></p>';
+    else if (kind === 'daily') {
+      const info = DC_INFO[DC_KINDS[tier]];
+      const good = win && o.ok === true;
+      body = `<div class="bigt ${good ? 'win' : 'lose'}">${good ? '도전 성공!' : win ? '조건 실패' : '패배'}</div><p class="chcond ${good ? 'ok' : ''}">${ic(info?.ic ?? 'reco')}<span>${info?.d ?? ''}</span></p>${o.reward ? `<div class="rewbox">${rewardTiles(o.reward)}</div>` : good ? '<p class="hint">오늘 보상은 이미 받았어요</p>' : ''}`;
+      if (!good) again = '<button class="btn gold big" id="again" type="button">다시 도전</button>';
+    } else {
+      const w = wbOf(G.s.wb, G.s.day, weekOf(G.s.day));
+      const next = WB.steps[w.got];
+      body = `<div class="bigt win">+${num(o.pts ?? 0)}점</div><p class="bignum"><small>이번 주</small> <b>${num(w.pts)}</b><small>점</small></p>
+        ${o.none ? '<p class="hint">지난주에 시작한 판이라 점수가 없어요</p>' : next ? `<div class="pbar gold"><i style="width:${Math.min(100, (w.pts * 100) / next)}%"></i></div><p class="hint">다음 보상까지 ${num(Math.max(0, next - w.pts))}점</p>` : '<p class="hint">이번 주 보상을 모두 받았어요</p>'}
+        ${o.reward ? `<div class="rewbox">${rewardTiles(o.reward)}</div>` : ''}`;
+      if (w.used < WB.tries) again = `<button class="btn gold big" id="again" type="button">한 번 더 (${WB.tries - w.used}/${WB.tries})</button>`;
+    }
+    const p = pop(`${body}<div class="two">${again}<button class="btn big${again ? ' quiet' : ' gold'}" id="ok" type="button">확인</button></div>`, { lock: true, tint: o.bad ? 'red' : 'gold' });
+    for (const k of ['again', 'ok']) { const el = p.querySelector<HTMLElement>('#' + k); if (el) el.onclick = () => { closePop(); done(k === 'again'); }; }
+  });
+}
 /** 시작 단추를 연달아 눌러도 전투는 하나만 (그림 모듈 · 서버 응답을 기다리는 사이) */
 let starting = false;
-async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, tier: number, resume: boolean): Promise<FightEnd | null> {
+async function fightOnce(kind: FightKind, id: number, tier: number, resume: boolean): Promise<FightEnd | null> {
   const region = kind === 'stage' ? stageRegion(id) : 0;
   if (kind === 'stage' && !resume && tier === 0) {
     if (id % 10 === 0) await playStory((region - 1) * 3);
@@ -393,10 +441,10 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   if (!run) return null;
   const bestBefore = G.s.tower.best;
   const f = fightOf(run);
-  const b = new Battle(run.my, f.waves, run.seed, { rule: f.rule });
+  const b = new Battle(run.my, f.waves, run.seed, { rule: f.rule, limit: f.limit, duel: f.duel });
   const hard = kind === 'stage' && run.tier >= 1, hell = kind === 'stage' && run.tier === 2;
-  const bg = kind === 'arena' ? bgOf('tower', 1) : bgOf(kind, id);
-  const title = kind === 'arena' ? 'vs ' + (run.opp?.n ?? '상대') : kind === 'stage' ? stageName(id) + ' ' + REGIONS[region - 1].name + (hell ? ' · 지옥' : hard ? ' · 어려움' : '') : kind === 'tower' ? '끝없는 탑 ' + id + '층' : DG[id].name + ' ' + tier + '단계';
+  const bg = kind === 'arena' || kind === 'wboss' ? bgOf('tower', 1) : bgOf(kind === 'daily' ? 'stage' : kind, id);
+  const title = kind === 'daily' ? '오늘의 도전 · ' + (DC_INFO[DC_KINDS[run.tier]]?.n ?? '') : kind === 'wboss' ? '주간 보스 · ' + CHAR[wbBoss(run.id)].name : kind === 'arena' ? 'vs ' + (run.opp?.n ?? '상대') : kind === 'stage' ? stageName(id) + ' ' + REGIONS[region - 1].name + (hell ? ' · 지옥' : hard ? ' · 어려움' : '') : kind === 'tower' ? '끝없는 탑 ' + id + '층' : DG[id].name + ' ' + tier + '단계';
   // 이 전투를 시작할 때의 진행 (끝난 뒤와 견줘, 새로 열린 배속 · 자동을 결과 창에 알린다)
   const starsBefore = { stars: G.s.stars.slice(), hstars: G.s.hstars.slice() };
   playing = true; quitAsked = false;
@@ -418,7 +466,10 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   await view.begin(b, bg, [...run.my.filter((x): x is NonNullable<typeof x> => !!x), ...f.waves.flat()]);
   $('#stage').classList.remove('loading');
   ambient($('#stage'), kind === 'stage' ? region : kind === 'tower' ? 7 : 0);
-  if (f.rule) showToast(RULE_NOTE[f.rule], 2600);
+  // 전투 시작 알림: 그 층의 특별 규칙과, 이 팀에 켜진 조합 효과 (편성 화면의 칩과 같은 것)
+  const synNote = kind === 'arena' ? '' : synChips(run.my.filter((x): x is NonNullable<typeof x> => !!x).map((x) => x.c), 0).replace('<button', '<span').replace('</button>', '</span>');
+  const startNote = [f.rule ? RULE_NOTE[f.rule] : '', synNote].filter(Boolean).join('');
+  if (startNote) showToast(startNote, synNote ? 3000 : 2600);
   const inputs: [number, number][] = [];
   let quit = false;
   const flush = async (): Promise<void> => { const evs = b.ev.splice(0); hud(b, title); await view!.play(evs); hud(b, title); };
@@ -459,6 +510,17 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   const win = !!out.win && !out.bad;
   // 보스 곡은 전투까지만: 결과 소리가 울리는 동안 배경음이 물러났다가 여느 곡으로 돌아온다 (sfx.ts 의 HUSH)
   G.d.bgm('main');
+  // 오늘의 도전 · 주간 보스: 결과 창이 따로다 (조건을 채웠나 · 이번 판의 점수)
+  if (kind === 'daily' || kind === 'wboss') {
+    const o = rep.out as { bad?: boolean; ok?: boolean; none?: boolean; pts?: number; total?: number; reward?: Reward };
+    const good = !o.bad && (kind === 'wboss' ? !o.none : win && o.ok === true);
+    G.d.sfx(good ? 'victory' : o.bad ? 'ui_deny' : 'defeat');
+    if (good && o.reward) { flash('gold'); confetti('big'); }
+    const again = await challengeEnd(kind, run.tier, win, o);
+    leave();
+    if (again) return fightOnce(kind, id, tier, false);
+    return { win, kind, id, tier, out: rep.out };
+  }
   G.d.sfx(win ? 'victory' : out.bad ? 'ui_deny' : 'defeat');
   // 승리: 빛과 색종이 (첫 클리어 · 별 3개 · 탑 최고 층이면 더 많이). 패배: 제목이 쿵 떨어진다 (style.css .bigt.lose)
   const record = win && kind === 'tower' && G.s.tower.best > bestBefore;
@@ -484,7 +546,17 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   const openedHtml = opened.map((k) => `<p class="opened">${ic(k)}<span><b>${TOOL_NAME[k]}</b>${k === 'auto' ? '가' : '이'} 열렸어요</span></p>`).join('')
     + feats.map((k) => `<p class="opened">${ic(FEAT[k].icon)}<span>${FEAT[k].line}<small>${FEAT[k].where}</small></span></p>`).join('') + growHtml;
   const act = await new Promise<string>((ok) => {
-    const tips = '<p><small>레벨을 올리거나, 적 속성에 강한 캐릭터로 바꿔 보세요.</small></p>';
+    // 졌을 때: 왜 졌는지 두세 줄과, 바로 고치러 가는 단추 (src/lose.ts)
+    const lost = win || out.bad ? [] : loseTips(b, {
+      foeLv: kind === 'stage' ? tierLevel(id, tier) : kind === 'tower' ? towerLevel(id) : kind === 'dg' ? dgLevel(tier) : 0,
+      team: G.s.team.map((u) => G.s.chars.find((c) => c.u === u)).filter((c): c is NonNullable<typeof c> => !!c).map((c) => ({ u: c.u, c: c.c, lv: c.lv, cap: K.lvCap[Math.min(c.st, K.lvCap.length) - 1] ?? 0, empty: c.g.filter((g) => !g).length })),
+      gearOpen: gearOpen(G.s), spareGear: G.s.gears.some((g) => !G.s.chars.some((c) => c.g.includes(g.u))),
+    });
+    const goName: Record<LoseGo, string> = { grow: '성장', team: '편성', gear: '장비' };
+    const goIc: Record<LoseGo, string> = { grow: 'promote', team: 'guild', gear: 'weapon' };
+    const gos = [...new Set(lost.map((x) => x.go))];
+    const tips = lost.length ? `<ul class="losewhy">${lost.map((x) => `<li>${ic(x.ic)}<span>${x.text}<small>${x.fix}</small></span></li>`).join('')}</ul><div class="losego">${gos.map((g) => `<button class="btn" type="button" data-go="${g}">${ic(goIc[g])}<span>${goName[g]}</span></button>`).join('')}</div>`
+      : '<p><small>레벨을 올리거나, 적 속성에 강한 캐릭터로 바꿔 보세요.</small></p>';
     const crit = ['클리어', '모두 생존', K.fastRounds + '턴 안에'];
     // 채운 조건에만 표시한다. 별 2개가 '모두 생존' 인지 '빨리 깸' 인지는 서버가 보낸 쓰러진 수 · 턴 수로 가린다 (src/stars.ts)
     const critOk = starCrit(out, K.fastRounds);
@@ -499,6 +571,7 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
     if (win && out.stars) starSfx(out.stars, () => p.isConnected);
     if (win && out.xp?.length) xpPlay(p, out.xp);
     for (const k of ['next', 'ok', 'again', 'growGo']) { const el = p.querySelector<HTMLElement>('#' + k); if (el) el.onclick = () => { closePop(); ok(k); }; }
+    for (const el of p.querySelectorAll<HTMLElement>('[data-go]')) el.onclick = () => { G.d.sfx('button'); const g = el.dataset.go as LoseGo; loseGo = () => { const u = lost.find((x) => x.go === g)?.u ?? G.s.team.find((x) => x > 0) ?? 0; if (g === 'team' || !u) NAV.team(); else if (g === 'grow') NAV.grow(u); else NAV.gear(u); }; closePop(); ok('go'); };
   });
   leave();
   // 레벨 올리러 가기: 기사단으로 옮겨 그 캐릭터의 성장 탭을 연다 (보스 뒤 이야기 · 새 지역 알림이 있는 판에서는 그것부터 보고)
@@ -511,5 +584,6 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   if (act === 'next') return fightOnce(kind, kind === 'tower' ? id + 1 : nextId, tier, false);
   if (act === 'again') return fightOnce(kind, id, tier, false);
   if (toGrow) NAV.grow(growU);
+  if (act === 'go') { const f = loseGo; loseGo = null; f?.(); }
   return { win, kind, id, tier };
 }

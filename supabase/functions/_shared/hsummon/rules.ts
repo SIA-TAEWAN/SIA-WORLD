@@ -14,7 +14,8 @@ import {
   type Fight, type Spec,
 } from './data.ts';
 import { AR_ACTIONS, arAction, arAdvance, arDot, arFight, arFinish, arForfeit, arStart, arSync, cleanAr, isArAction, newAr, type ArCtx, type ArH, type ArOp, type ArState, type Opp } from './arena.ts';
-import { bondAction, bondDot, cleanBond, newBond } from './bonds.ts';
+import { DC, DC_KINDS, WB, dailyOf, dcFight, dcOf, dcResOk, dcTeamOk, wbFight, wbLevel, wbOf, wbOpen, wbPts, type DcState, type WbState } from './daily.ts';
+import { BOND_N, bondRead, bondAction, bondDot, cleanBond, newBond } from './bonds.ts';
 import { EV, cleanCfg, cleanReward, dgMul, evDefault, featured, isWeekend, openOn, pickKey, pullsClaimOn, pullsOn, type EvCfg, type Featured } from './events.ts';
 
 export class RuleError extends Error {}
@@ -29,7 +30,7 @@ export interface Reward { ess?: number; dia?: number; gold?: number; exp?: numbe
 export interface Mail { i: number; t: string; r: Reward; at: number }
 /** tier = 던전의 단계. 스테이지에서는 난이도 (0 보통 · 1 어려움 · 2 지옥) */
 export interface Run {
-  k: 'stage' | 'tower' | 'dg' | 'arena'; id: number; tier: number; seed: number; my: (Spec | null)[]; at: number; v: number;
+  k: 'stage' | 'tower' | 'dg' | 'arena' | 'daily' | 'wboss'; id: number; tier: number; seed: number; my: (Spec | null)[]; at: number; v: number;
   /** 출전한 캐릭터의 번호 (my 와 같은 차례, 빈 칸 0): 이기면 전투 경험치를 받는다. 예전에 시작한 판에는 없다 */
   u?: number[];
   /** 아레나: 상대의 방어 팀 · 상대 (arena.ts) */
@@ -73,6 +74,8 @@ export interface HsState {
   ar: ArState;
   /** 인연: 캐릭터 id → 읽은 이야기 수 0 … 3 (bonds.ts). 옛 저장에는 없다 — 빈 기록으로 읽는다 */
   bond: Record<string, number>;
+  /** 오늘의 도전 · 주간 보스 (daily.ts). 한 번도 안 했으면 없다 */
+  dc?: DcState; wb?: WbState;
 }
 /** 서버가 넣어 주는 우편 (주간 탑 순위 보상은 dia, 쿠폰은 reward) */
 export interface Grant { id: number; title: string; dia?: number; reward?: unknown }
@@ -153,6 +156,9 @@ export function cleanState(raw: unknown, now: number): HsState {
   s.evc = cleanCfg(r.evc);
   s.ar = cleanAr(r.ar, now);
   s.bond = cleanBond(r.bond);
+  // 오늘의 도전 · 주간 보스 (선택 칸): 날 · 주가 지난 것은 새로 센다. 한 번도 안 한 저장에는 칸을 만들지 않는다
+  if (r.dc) s.dc = dcOf(r.dc, dayOf(now)); else delete s.dc;
+  if (r.wb) s.wb = wbOf(r.wb, dayOf(now), weekOf(dayOf(now))); else delete s.wb;
   if (s.run && s.run.k === 'arena' && !Array.isArray(s.run.foe)) s.run = null;
   return s;
 }
@@ -189,7 +195,7 @@ export const wornBy = (s: HsState, gu: number): Char | undefined => s.chars.find
 export function specOf(s: HsState, ch: Char): Spec {
   const gear: [string, number][] = [];
   for (const gu of ch.g) { const g = gu ? gearOf(s, gu) : undefined; if (g) gear.push([g.g, g.p]); }
-  return { c: ch.c, st: ch.st, lv: ch.lv, tr: ch.tr, gear, dex: dexCount(s) };
+  return { c: ch.c, st: ch.st, lv: ch.lv, tr: ch.tr, gear, dex: dexCount(s), ...(bondRead(s, ch.c) >= BOND_N ? { bd: 1 } : {}) };
 }
 export const teamSpecs = (s: HsState): (Spec | null)[] => s.team.map((u) => { const ch = u ? charOf(s, u) : undefined; return ch ? specOf(s, ch) : null; });
 export const subOn = (s: HsState, k: 'n' | 'p', now: number): boolean => s.sub[k] > now;
@@ -482,7 +488,8 @@ function hellLoot(id: number, rnd: () => number): Reward {
   const list = GEARS.filter((g) => g.grade === grade);
   return { gold: lv * K.xGold, exp: lv * K.xExp, stone: K.xStone, ess: K.xRunEss, gear: list.length ? [list[rnd() % list.length].id] : [] };
 }
-export function fightOf(run: Run): Fight { return run.k === 'arena' ? arFight(run) : run.k === 'stage' ? stageFight(run.id, run.tier) : run.k === 'tower' ? towerFight(run.id) : dgFight(run.id, run.tier); }
+/** 오늘의 도전: id = 스테이지 · tier = 조건의 번호. 주간 보스: id = 주 · tier = 보스의 레벨 */
+export function fightOf(run: Run): Fight { return run.k === 'daily' ? dcFight(run.id) : run.k === 'wboss' ? wbFight(run.id, run.tier) : run.k === 'arena' ? arFight(run) : run.k === 'stage' ? stageFight(run.id, run.tier) : run.k === 'tower' ? towerFight(run.id) : dgFight(run.id, run.tier); }
 function countStageClear(s: HsState, my: (Spec | null)[], n: number): void {
   add(s, 'clears', n); dm(s, 0, n); wm(s, 0, n);
   const elems = my.filter((x): x is Spec => !!x).map((x) => CHAR[x.c].elem);
@@ -782,6 +789,25 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
     case 'start': {
       needStarted();
       if (args[0] === 'arena') { arStart(s, args, arEnv, arH); break; }
+      if (args[0] === 'daily' || args[0] === 'wboss') {
+        const my = teamSpecs(s);
+        if (!my.some(Boolean)) no('empty team');
+        const base = { seed: rnd() >>> 0, my, at: now, v: HS_RULES, u: s.team.slice() };
+        if (args[0] === 'daily') {
+          const d = dailyOf(s.day, s.stars) ?? no('locked');
+          s.dc = dcOf(s.dc, s.day);
+          if (s.dc.done) no('done');
+          if (!dcTeamOk(d.k, my.filter((x): x is Spec => !!x).map((x) => x.c))) no('bad team');
+          s.run = { k: 'daily', id: d.stage, tier: DC_KINDS.indexOf(d.k), ...base };
+        } else {
+          if (!wbOpen(s.stars)) no('locked');
+          const w = (s.wb = wbOf(s.wb, s.day, weekOf(s.day)));
+          if (w.used >= WB.tries) no('no entry');
+          w.used++;
+          s.run = { k: 'wboss', id: w.week, tier: wbLevel(my), ...base };
+        }
+        break;
+      }
       const k = args[0] === 'tower' ? 'tower' : args[0] === 'dg' ? 'dg' : 'stage';
       const id = int(args[1]);
       const tier = k === 'dg' ? int(args[2]) : k === 'stage' && args[2] === 2 ? 2 : k === 'stage' && args[2] === 1 ? 1 : 0;
@@ -805,14 +831,34 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
       s.run = null;
       if (run.k === 'arena') { arOp = arFinish(s, run, args[0], out, arH); break; }
       const fight = fightOf(run);
-      const res: Result | null = replay(run.my, fight.waves, run.seed, { rule: fight.rule }, args[0]);
+      const res: Result | null = replay(run.my, fight.waves, run.seed, { rule: fight.rule, limit: fight.limit }, args[0]);
       if (!res) { out.bad = true; break; } // 기록이 맞지 않으면 그 판만 버린다 (상태는 저장한다)
       // 스테이지는 횟수 제한 없이 돌 수 있다 — 드는 것은 시간뿐이다. 그래서 시작하자마자 낸 승리는 받지 않는다 (화면 없이 start · finish 만 되풀이해 보상을 끝없이 모으는 것을 막는다).
       // 전투는 그대로 두고 거절만 한다: 조금 뒤에 다시 보내면 받는다. 탑 · 던전 · 아레나는 횟수가 정해져 있어 보지 않는다.
       if (res.win && run.k === 'stage' && now - run.at < fightMinMs(res.acts)) { s.run = run; no('too fast'); }
       add(s, 'ults', res.ults);
       out.win = res.win; out.rounds = res.rounds; out.deaths = res.deaths;
+      if (run.k === 'wboss') {
+        // 주간 보스: 이기고 지는 것이 없다 — 준 피해가 점수로 쌓이고, 넘은 단계의 보상을 그 자리에서 받는다. 지난주에 시작한 판은 점수가 없다
+        const w = (s.wb = wbOf(s.wb, s.day, weekOf(s.day)));
+        if (run.id !== w.week) { out.none = true; break; }
+        const pts = wbPts(run.id, run.tier, res.dmg);
+        w.pts += pts; w.best = Math.max(w.best, pts);
+        const r: Reward = {};
+        while (w.got < WB.steps.length && w.pts >= WB.steps[w.got]) { const x = WB.rewards[w.got++]; r.dia = (r.dia ?? 0) + (x.dia ?? 0); r.gold = (r.gold ?? 0) + (x.gold ?? 0); r.tc = (r.tc ?? 0) + (x.tc ?? 0); }
+        out.pts = pts; out.total = w.pts;
+        if (r.dia || r.gold || r.tc) { give(s, r); out.reward = r; }
+        break;
+      }
       if (!res.win) break;
+      if (run.k === 'daily') {
+        // 오늘의 도전: 조건을 채워 이기면 하루에 한 번 보상. 스테이지 보상 · 경험치는 없다
+        const k = DC_KINDS[run.tier];
+        s.dc = dcOf(s.dc, s.day);
+        out.ok = !!k && dcResOk(k, res);
+        if (out.ok && !s.dc.done) { s.dc.done = 1; const r: Reward = { ...DC.reward }; give(s, r); out.reward = r; }
+        break;
+      }
       let r: Reward = {};
       if (run.k === 'stage') {
         const stars = 1 + (res.deaths === 0 ? 1 : 0) + (res.rounds <= K.fastRounds ? 1 : 0);

@@ -129,7 +129,7 @@ export function cleanSpec(raw: unknown): Spec | null {
   if (!CHAR[c]) return null;
   const gear: [string, number][] = [];
   if (Array.isArray(r.gear)) for (const g of r.gear.slice(0, 3)) if (Array.isArray(g) && typeof g[0] === 'string' && GEAR[g[0]]) gear.push([g[0], int0(g[1], 0, K.maxPlus)]);
-  return { c, st: int0(r.st, 1, CHAR[c].kind === 'mob' ? 3 : 4), lv: int0(r.lv, 1, K.lvCap[3]), tr: int0(r.tr, 0, K.maxTr), gear, dex: int0(r.dex, 0, 1000) };
+  return { c, st: int0(r.st, 1, CHAR[c].kind === 'mob' ? 3 : 4), lv: int0(r.lv, 1, K.lvCap[3]), tr: int0(r.tr, 0, K.maxTr), gear, dex: int0(r.dex, 0, 1000), ...(r.bd ? { bd: 1 } : {}) };
 }
 const cleanTeam = (raw: unknown): Spec[] => {
   const out: Spec[] = [];
@@ -358,10 +358,10 @@ export function arStart(s: HsState, args: unknown[], env: ArEnv, h: ArH): void {
   };
 }
 /** 아레나 전투의 적: 상대의 방어 팀 한 번 */
-export const arFight = (run: Run): Fight => ({ waves: [run.foe ?? []], rule: '', boss: false });
+export const arFight = (run: Run): Fight => ({ waves: [run.foe ?? []], rule: '', boss: false, duel: true });
 /** finish: 입력 기록을 다시 돌려 승패를 정한다. 기록이 맞지 않으면 진 것으로 친다 (틀린 기록으로 패배를 피하지 못하게) */
 export function arFinish(s: HsState, run: Run, inputs: unknown, out: Record<string, unknown>, h: ArH): ArOp {
-  const res = run.foe && run.foe.length ? replay(run.my, [run.foe], run.seed, {}, inputs) : null;
+  const res = run.foe && run.foe.length ? replay(run.my, [run.foe], run.seed, { duel: true }, inputs) : null;
   if (!res) out.bad = true;
   else { out.rounds = res.rounds; out.deaths = res.deaths; s.cnt.ults = n0(s.cnt.ults) + res.ults; }
   const win = !!res && res.win;

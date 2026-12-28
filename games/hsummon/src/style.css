@@ -323,6 +323,20 @@ button.cc:active { transform: scale(.95); }
 .gstat.next .sv { color: var(--up); border-color: rgba(31, 122, 58, .45); background: var(--t-growth); }
 .matb img { width: 30px; height: 30px; }
 
+/* ───── 팀 조합 효과 (core.ts synChips · synPop): 켜진 것은 금빛, 한 명만 더 넣으면 켜지는 것은 점선 + '+1' ───── */
+.synrow { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; width: 100%; padding: 2px 0; background: none; border: 0; color: inherit; font: inherit; }
+.syn { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 9px 0 6px; border-radius: 14px; background: var(--t-reward); border: 1.5px solid var(--gold); font-size: 12.5px; white-space: nowrap; }
+.syn .ic, .syn .eldot { width: 18px; height: 18px; flex: none; vertical-align: 0; } .syn b { font-weight: 400; }
+.syn.near { background: var(--card); border: 1.5px dashed var(--mute); color: var(--dim); } .syn.near .ic, .syn.near .eldot { filter: grayscale(.7); }
+.syn.near em { font-style: normal; font-size: 11px; color: var(--goldink); margin-left: 1px; }
+.synlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.synlist li { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 12px; background: var(--well); border: 1.5px solid var(--line); text-align: left; }
+.synlist li .ic, .synlist li .eldot { width: 26px; height: 26px; flex: none; } .synlist li span { flex: 1; min-width: 0; display: grid; } .synlist li b { font-weight: 400; font-size: 14px; }
+.synlist li small { font-family: var(--f-text); font-size: 12px; color: var(--dim); word-break: keep-all; line-height: 1.4; }
+.synlist li em { flex: none; font-style: normal; font-size: 11.5px; padding: 2px 7px; border-radius: 9px; background: var(--sunk); color: var(--dim); }
+.synlist li.on { background: var(--t-reward); border-color: var(--gold); } .synlist li.on em { background: var(--goldbtn); color: var(--btnink); }
+.synlist li.near { border-style: dashed; } .synlist li.near em { color: var(--goldink); }
+.synlist li.off { background: none; border-style: dashed; border-color: var(--sunk); } .synlist li.off .ic { filter: grayscale(1) brightness(.9); } .synlist li.off b { color: var(--dim); }
 /* ───── 뽑기 ───── */
 .gbanner { position: relative; height: 236px; border-radius: 18px; overflow: hidden; border: 2px solid color-mix(in srgb, var(--el) 60%, var(--frame)); background: var(--sunk) center 18% / cover no-repeat; box-shadow: 0 0 0 2px var(--raised) inset, 0 4px 0 var(--shade), 0 0 14px color-mix(in srgb, var(--el) 55%, transparent); color: var(--on-dark); }
 .gbanner::before { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(var(--dk), .12), color-mix(in srgb, var(--el) 28%, rgba(var(--dk), .6))); }
@@ -820,6 +834,38 @@ html.calm .rb-m img, html.calm .gch, html.calm .gitems img, html.calm .dimg, htm
 .bhint p { margin: 0; flex: 1; min-width: 0; font-size: 13px; line-height: 1.45; word-break: keep-all; }
 .bhint p b { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 8px; background: var(--red); color: #fff; font-size: 11px; }
 .bhint p span { display: block; color: var(--up); font-weight: 700; text-wrap: balance; }
+/* ───── 도전 (모험 → 도전, ui/daily.ts): 오늘의 도전 · 주간 보스 카드 두 장 ───── */
+.chcard { display: grid; gap: 8px; padding: 12px; text-align: left; } .chcard + .chcard { margin-top: 10px; } .chcard.off { opacity: .8; }
+.chhead { display: flex; align-items: center; gap: 9px; } .chhead > .ic, .chhead .chface { width: 38px; height: 38px; flex: none; } .chhead .chface { border-radius: 10px; border: 2px solid var(--line2); background: var(--well); object-fit: cover; }
+.chhead span { flex: 1; min-width: 0; display: grid; } .chhead b { font-weight: 400; font-size: 16px; word-break: keep-all; } .chhead small { font-family: var(--f-text); font-size: 12px; color: var(--dim); word-break: keep-all; }
+.chdone { flex: none; font-style: normal; font-size: 12.5px; padding: 3px 10px; border-radius: 10px; background: var(--up); color: #fff; }
+.chcond { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 10px; border-radius: 12px; background: var(--well); border: 1.5px solid var(--line); font-size: 14px; line-height: 1.4; word-break: keep-all; text-align: left; }
+.chcond .ic { width: 22px; height: 22px; flex: none; } .chcond b { font-weight: 400; color: var(--goldink); } .chcond.ok { background: var(--t-reward); border-color: var(--gold); }
+.chrew { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; } .chrew small { color: var(--dim); }
+.chpts { display: grid; gap: 4px; } .chpts span { display: flex; align-items: baseline; gap: 5px; font-size: 13px; } .chpts span b { font-weight: 400; font-size: 22px; color: var(--goldink); } .chpts small { font-family: var(--f-text); font-size: 12px; color: var(--dim); }
+.arweek.four { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; } .arweek.four .arstep { font-size: 12px; min-height: 62px; padding: 4px 2px; } .arweek.four .arstep small { font-size: 11.5px; }
+.arweek.four .arstep .cv { display: flex; align-items: center; gap: 2px; } .arweek.four .arstep .cv img { width: 16px; height: 16px; }
+.chcard .btn small { font-size: 13px; opacity: .85; margin-left: 4px; }
+/* 패배 창: 왜 졌는지 두세 줄 (.losewhy) + 고치러 가는 단추 (.losego) — src/lose.ts */
+.losewhy { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 5px; }
+.losewhy li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 12px; background: var(--well); border: 1.5px solid var(--line); text-align: left; }
+.losewhy li .ic { width: 24px; height: 24px; flex: none; } .losewhy li span { flex: 1; min-width: 0; display: grid; font-size: 13.5px; line-height: 1.35; word-break: keep-all; }
+.losewhy li small { font-family: var(--f-text); font-size: 12px; color: var(--up); }
+.losego { display: flex; gap: 6px; } .losego .btn { flex: 1; min-width: 0; min-height: 40px; padding: 0 6px; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 14px; }
+.losego .btn .ic { width: 20px; height: 20px; }
+/* 보스 기믹: 준비 창의 한 줄씩 (.gmlist) · 전투판 위의 경고 띠 (#bWarn — 보스가 태세를 잡았을 때만) */
+.gmlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.gmlist li { display: flex; align-items: center; gap: 7px; padding: 5px 9px; border-radius: 11px; background: var(--well); border: 1.5px solid var(--line); text-align: left; font-size: 12.5px; line-height: 1.4; }
+.gmlist li .ic { width: 20px; height: 20px; flex: none; } .gmlist li span { flex: 1; min-width: 0; word-break: keep-all; } .gmlist li .eldot { width: 15px; height: 15px; vertical-align: -3px; }
+.gmlist li b { font-weight: 400; margin-right: 6px; color: var(--goldink); }
+.bwarnbox { position: relative; height: 0; z-index: 4; }
+.bwarn { position: absolute; top: 6px; left: 10px; right: 10px; display: flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 12px; background: rgba(255, 244, 214, .95); border: 2px solid var(--goldline); box-shadow: 0 2px 6px var(--shade); pointer-events: none; }
+.bwarn .ic { width: 22px; height: 22px; flex: none; } .bwarn p { margin: 0; flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.35; word-break: keep-all; color: var(--ink); }
+.bwarn p b { font-weight: 400; margin-right: 6px; color: var(--goldink); } .bwarn p em { font-style: normal; margin-left: 4px; padding: 0 6px; border-radius: 8px; background: var(--red); color: #fff; font-size: 12px; }
+.bwarn .eldot { width: 16px; height: 16px; vertical-align: -3px; }
+.bwarn.hot { border-color: var(--red); animation: bwarn 0.9s ease-in-out infinite alternate; }
+@keyframes bwarn { to { box-shadow: 0 0 0 4px rgba(207, 53, 69, .3), 0 2px 6px var(--shade); } }
+@media (prefers-reduced-motion: reduce) { .bwarn.hot { animation: none; } }
 .bh-f { display: flex; flex: none; } .bh-f img { width: 32px; height: 32px; object-fit: contain; margin-left: -5px; } .bh-f img.no { filter: grayscale(1) opacity(.4); }
 /* 어려움 난이도: 자줏빛 칸 · 지역 특성 한 줄 · 배너의 두 별 수 */
 .rule.hardrule { background: var(--t-hard); border-color: var(--hard); line-height: 1.45; }
@@ -864,6 +910,7 @@ html.calm .rb-m img, html.calm .gch, html.calm .gitems img, html.calm .dimg, htm
 .arstamp.win { color: var(--ar-win); background: var(--t-growth); } .arstamp.lose { color: var(--ar-lose); background: var(--t-danger); } .arstamp small { font-size: 12px; }
 .locknote.arnone { padding: 18px 10px 6px; }
 #arRf { min-height: 44px; } #arRf small { color: var(--dim); font-size: 12.5px; margin-left: 2px; }
+.kv.arsum { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .kv.arsum b { font-weight: 400; }
 .arweek { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .arstep { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 58px; padding: 5px 4px; border-radius: 12px; background: var(--well); border: 1.5px solid var(--line); font-size: 14px; }
 .arstep small { font-size: 12.5px; color: var(--dim); } .arstep:disabled { color: var(--ink); }
@@ -1085,6 +1132,10 @@ html.calm .pop.sheet.in { animation: none; }
 .pxp b { font-size: 13px; }
 
 /* ───── 인연 탭 (bond.ts): 하트 세 칸의 인연 길 + 그림 카드 세 장 ───── */
+.brew { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 10px; border-radius: 12px; background: var(--well); border: 1.5px dashed var(--line); text-align: left; }
+.brew .ic { width: 22px; height: 22px; flex: none; filter: grayscale(.8); } .brew span { flex: 1; min-width: 0; display: grid; } .brew b { font-weight: 400; font-size: 13.5px; color: var(--dim); word-break: keep-all; }
+.brew small { font-family: var(--f-text); font-size: 12px; color: var(--dim); } .brew .chk { flex: none; }
+.brew.on { background: var(--t-reward); border: 1.5px solid var(--gold); } .brew.on .ic { filter: none; } .brew.on b { color: var(--goldink); } .brew.on small { color: var(--up); }
 .btrack { display: flex; align-items: center; justify-content: center; gap: 0; padding: 2px 6px; }
 .btrack i { width: 24px; height: 22px; flex: none; background: #d8ccb2; -webkit-mask: var(--heart) center / contain no-repeat; mask: var(--heart) center / contain no-repeat; --heart: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M12 21.5C5 16 0.5 12 0.5 6.8 0.5 3.3 3.2 0.6 6.6 0.6c2.1 0 4.1 1 5.4 2.7C13.3 1.6 15.3 0.6 17.4 0.6c3.4 0 6.1 2.7 6.1 6.2 0 5.2-4.5 9.2-11.5 14.7z'/%3E%3C/svg%3E"); }
 .btrack i.on { background: linear-gradient(#ff8fa6, #e8456a); }

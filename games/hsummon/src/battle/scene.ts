@@ -30,7 +30,7 @@ const ST_COLOR: Record<string, string> = { burn: '#ff9d5c', poison: '#c88bff', s
 
 export interface ViewHooks { /** rate = 음높이 배율, gain = 크기 배율 */ sfx(name: string, rate?: number, gain?: number): void; tap(i: number): void; /** 고를 대상이 아닌 유닛을 눌렀다 (정보 창) */ info?(i: number): void; cutin(u: BU, name: string): Promise<void> }
 /** 새 상태 · 고유 능력이 낸 말풍선 (이름 · 색 · 좋은 효과인가). 예전 상태는 위의 ST_NAME · ST_COLOR */
-const SAY2: Record<string, [string, string, boolean]> = { wet: ['젖음', '#8fd0ff', false], shock: ['감전', '#ffe86b', false], bleed: ['출혈', '#ff8a8a', false], immune: ['면역', '#e8f6ff', true], counter: ['반격!', '#ffd766', true], cleanse: ['정화', '#aef0ff', true], enrage: ['격노!', '#ff5c5c', false] };
+const SAY2: Record<string, [string, string, boolean]> = { ward: ['원소 방패', '#8fd0ff', true], wardoff: ['방패 풀림', '#d8e6f0', false], wardbreak: ['방패 파괴!', '#ffe86b', false], reflect: ['반사 태세', '#ff9d7a', true], reflectoff: ['태세 풀림', '#d8e6f0', false], break: ['차단!', '#ffe86b', false], summon: ['졸개 소환!', '#ff8a8a', true], wet: ['젖음', '#8fd0ff', false], shock: ['감전', '#ffe86b', false], bleed: ['출혈', '#ff8a8a', false], immune: ['면역', '#e8f6ff', true], counter: ['반격!', '#ffd766', true], cleanse: ['정화', '#aef0ff', true], enrage: ['격노!', '#ff5c5c', false] };
 const DOT_COLOR: Record<string, string> = { burn: '#ff9d5c', poison: '#c88bff', bleed: '#ff7a7a', thorns: '#e8d9a8' };
 export interface BattleView {
   /** units = 이 전투에 나오는 캐릭터 전부 (내 팀 + 모든 웨이브): 그 그림만 받는다 */
@@ -517,6 +517,8 @@ class BattleScene extends Phaser.Scene {
           break;
         }
         case 'revive': if (v) { this.hooks.sfx('revive'); v.hp = e.hp; v.rise(); v.say('다시 일어남!', '#8dffa8'); this.fx('star', v.root.x, v.root.y - v.h * 0.5, v.h * 1.6, 0xfff3b0, 600); } await this.wait(350); break;
+        // 보스가 부른 졸개 (보스 기믹 '졸개 소환'): 전투 도중에 적이 늘어난다
+        case 'join': { const nu = b.units.find((x) => x.i === e.tg); if (nu && !this.views.has(nu.i)) { this.addView(nu, false); this.hooks.sfx('boss_appear'); } await this.wait(260); break; }
         case 'pull': if (v) { this.hooks.sfx('debuff'); const p = this.pos(v.u); v.place(p.x, p.y); v.say('끌려옴', '#b9a2ff'); } await this.wait(220); break;
         case 'end': this.homeAll(); this.focusId(null); this.markIds(null); await this.wait(350); break;
       }

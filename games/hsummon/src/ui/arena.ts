@@ -249,8 +249,13 @@ function logPop(): void {
   const a = G.s.ar;
   const rows = a.log.map((x) => `<div class="row plate arlog ${x.win ? 'lost' : 'held'}">${tb(tierOf(x.r), 'tbs')}<span><b>${esc(x.n) || '떠난 소환사'}</b><small>${num(x.r)}점 · ${ago(x.at)}</small></span>
     <span class="arstamp ${x.win ? 'lose' : 'win'}">${x.win ? '방어 실패' : '방어 성공'}${x.d ? `<small>${signed(x.d)}</small>` : ''}</span></div>`).join('');
-  pop(`${title('방어 기록', 'mail')}${rows ? `<div class="list">${rows}</div>` : '<p class="emptyst">아직 도전한 소환사가 없어요</p>'}
-    <p class="hint">방어에 지면 점수가 조금 내려요 (하루 ${AR.defDayCap}점까지) · 이겨도 오르지는 않아요</p>`, { wide: true });
+  // 한눈에: 남아 있는 기록 (최근 AR.log 번) 의 방어 성공 · 실패와 점수 변화
+  const held = a.log.filter((x) => !x.win).length, lost = a.log.length - held, sum = a.log.reduce((n, x) => n + (x.d || 0), 0);
+  const head = a.log.length ? `<div class="kv arsum"><span><small>방어 성공</small><b class="up">${held}번</b></span><span><small>방어 실패</small><b class="down">${lost}번</b></span><span><small>점수 변화</small><b class="${sum < 0 ? 'down' : ''}">${signed(sum)}</b></span></div>` : '';
+  pop(`${title('방어 기록', 'mail')}${head}${rows ? `<div class="list">${rows}</div>` : '<p class="emptyst">아직 도전한 소환사가 없어요</p>'}
+    <p class="hint">방어에 지면 점수가 조금 내려요 (하루 ${AR.defDayCap}점까지) · 이겨도 오르지는 않아요</p>${lost > held ? '<button class="btn" type="button" id="logDef">' + ic('def') + '방어 팀 바꾸기</button>' : ''}`, { wide: true });
+  const ld = document.querySelector<HTMLElement>('.pop #logDef');
+  if (ld) ld.onclick = () => { G.d.sfx('button'); closePop(); defPop(false); };
   if (a.log.some((x) => x.i > a.seen)) void call('arSeen', [], true);
 }
 

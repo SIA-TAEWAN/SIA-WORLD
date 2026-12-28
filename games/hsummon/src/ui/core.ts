@@ -1,5 +1,5 @@
 /** 화면들이 같이 쓰는 것: 지금 상태 · 서버 부르기 · 창 · 알림 · 카드 그림 */
-import { CHAR, ELEM_NAME, GEAR, GRADE_NAME, GEAR_GRADE_NAME, K, ROLE, SET, STRONG, type Elem, type Role } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { CHAR, ELEM_NAME, GEAR, GRADE_NAME, GEAR_GRADE_NAME, K, ROLE, SET, STRONG, SYN, SYNS, synOf, type Elem, type Role, type SynRow } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import type { ActionId, Char, Gear, HsState, Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { ApiError, type HsApi, type Reply } from '../net/api';
 import { ELEM_CSS, ICON, ITEM, SKILL_ICON, UI, elemIcon, faceOf, tintOf } from '../battle/looks';
@@ -17,7 +17,7 @@ export const G: { s: HsState; sia: number; d: Deps; busy: boolean; redraw: () =>
  * 다른 화면으로 데려가는 길 (ui/app.ts 가 채운다 — 전투 · 튜토리얼이 app.ts 를 직접 부르면 서로 물고 물린다):
  * grow = 기사단으로 옮겨 그 캐릭터의 성장 탭 · fill = 팀의 빈 자리를 뽑은 동료로 채움 · welcome = 무료 10번을 뽑고 팀까지 채움
  */
-export const NAV: { grow(u: number): void; fill(): Promise<void>; welcome(): Promise<void> } = { grow: () => undefined, fill: () => Promise.resolve(), welcome: () => Promise.resolve() };
+export const NAV: { grow(u: number): void; gear(u: number): void; team(): void; fill(): Promise<void>; welcome(): Promise<void> } = { grow: () => undefined, gear: () => undefined, team: () => undefined, fill: () => Promise.resolve(), welcome: () => Promise.resolve() };
 export const $ = <T extends HTMLElement = HTMLElement>(q: string, root: ParentNode = document): T => root.querySelector<T>(q)!;
 export const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 export const num = (n: number): string => Math.floor(n).toLocaleString('ko-KR');
@@ -185,6 +185,27 @@ export function gotToast(r: Reward | undefined): void {
 /** 배치 보너스 값을 적는 글자. 독은 규칙이 천분율로 들고 있어 (10 = 1%) %로 바꿔 적는다 — 화면에는 ‰ 를 쓰지 않는다 */
 export const setVal = (e: Elem, list: number[]): string => list.map((v) => (SET[e].unit === '‰' ? v / 10 : v)).join(' / ') + '%';
 export const elDot = (e: Elem): string => { const u = elemIcon(e); return u ? `<img class="eldot" alt="${ELEM_NAME[e]}" src="${u}" />` : `<i class="eldot" style="--el:${ELEM_CSS[e]}">${ELEM_NAME[e][0]}</i>`; };
+/**
+ * 팀 조합 효과 (data.ts synOf): 켜진 것은 금빛 칩, 한 명만 더 넣으면 켜지는 것은 점선 칩에 '+1'. 줄을 누르면 설명 창 (synPop).
+ * 편성 화면 · 전투 준비 · 전투 시작 알림이 같은 줄을 쓴다. near = '하나만 더'를 몇 개까지 보일지
+ */
+const synIc = (r: SynRow): string => (r.set ? elDot(r.set) : ic(r.ic));
+export const synVal = (r: SynRow, v = r.v): string => (r.unit === '‰' ? v / 10 + '%' : r.unit ? '+' + v + r.unit : '+' + v);
+export function synChips(ids: string[], near = 3): string {
+  const rows = synOf(ids).rows;
+  const on = rows.filter((r) => r.on), more = rows.filter((r) => r.near).slice(0, near);
+  if (!on.length && !more.length) return '';
+  return `<button class="synrow" type="button" data-syn aria-label="팀 조합 효과 보기">${on.map((r) => `<span class="syn on">${synIc(r)}<b>${r.set ? SET[r.set].note : r.n}</b></span>`).join('')}${more.map((r) => `<span class="syn near">${synIc(r)}<b>${r.set ? ELEM_NAME[r.set] : r.n}</b><em>+1</em></span>`).join('')}</button>`;
+}
+/** 조합 효과 설명 창: 켜진 것 · 하나만 더 · (all 이면) 나머지도 */
+export function synPop(ids: string[]): void {
+  const rows = synOf(ids).rows;
+  const line = (r: SynRow): string => `<li class="${r.on ? 'on' : 'near'}">${synIc(r)}<span><b>${r.set ? ELEM_NAME[r.set] + ' 속성 모으기' : r.n}</b><small>${r.note} ${synVal(r)}${r.next ? ' → 한 명 더 ' + synVal(r, r.next) : ''}</small></span><em>${r.on ? '켜짐' : '1명 더'}</em></li>`;
+  const have = new Set(rows.map((r) => r.id));
+  const rest = SYNS.filter((k) => !have.has(k)).map((k) => `<li class="off">${ic(SYN[k].ic)}<span><b>${SYN[k].n}</b><small>${SYN[k].need} · ${SYN[k].note}</small></span></li>`).join('');
+  pop(`${title('팀 조합 효과', 'party')}<ul class="synlist">${rows.map(line).join('')}${rest}</ul><p class="hint">같은 속성은 2명부터, 3 · 4명이면 더 세져요</p>`);
+}
+export function onSyn(root: ParentNode, ids: () => string[]): void { for (const b of root.querySelectorAll<HTMLElement>('[data-syn]')) b.onclick = () => synPop(ids()); }
 const stars = (st: number, tr = 0): string => `<span class="stg${tr ? ' tr' : ''}">${'★'.repeat(st)}${tr ? '<b>+' + tr + '</b>' : ''}</span>`;
 /** 캐릭터 카드 (종류만 · 또는 가진 캐릭터). dot = 오른쪽 위 모서리의 빨간 점 (읽을 새 인연 이야기가 있다) */
 export function charCard(c: string, o: { st?: number; lv?: number; tr?: number; u?: number; cls?: string; tag?: string; dim?: boolean; up?: boolean; dot?: boolean; lvu?: boolean } = {}): string {

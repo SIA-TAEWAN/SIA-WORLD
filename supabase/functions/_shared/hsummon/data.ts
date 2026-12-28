@@ -2,7 +2,7 @@
  * 엘리멘탈 소환사의 모든 숫자 · 캐릭터 53종 · 장비 24종 · 스테이지 (games/hsummon/PRD.md). 화면과 서버(hsummon-action)가 같은 파일을 쓴다.
  * 같은 상태 · 같은 입력이 다른 결과를 내게 바뀌면 HS_RULES 를 올린다 (진행 중이던 전투는 '옛 규칙'으로 버려진다).
  */
-export const HS_RULES = 6;
+export const HS_RULES = 7;
 
 export type Elem = 'fire' | 'water' | 'wind' | 'earth' | 'lightning' | 'nature' | 'poison' | 'gravity' | 'light' | 'dark';
 export const ELEMS: Elem[] = ['fire', 'water', 'wind', 'earth', 'lightning', 'nature', 'poison', 'gravity', 'light', 'dark'];
@@ -32,6 +32,63 @@ export const SET: Record<Elem, { note: string; v: [number, number, number]; unit
   light: { note: '시작 때 팀 보호막', v: [8, 12, 15], unit: '%' },
   dark: { note: '쓰러뜨릴 때마다 팀 공격 증가', v: [5, 8, 10], unit: '%' },
 };
+
+/**
+ * 팀 조합 효과 (PRD '팀 조합 효과'). 같은 속성 배치 보너스(SET) 위에 얹는 여덟 가지: 종류 셋 (몬스터 · 기사 · 보스) · 역할 넷 · 원소 하나.
+ * 내 팀에만 켜진다 (SET 과 같다 — 적 · 아레나의 방어 팀에는 없다). v = 조건을 채운 정도에 따른 값 (2 · 3 · 4명, 또는 하나뿐).
+ * 숫자를 바꾸면 scripts/sim-syn.ts 로 조합별 승률을 다시 본다.
+ */
+export type SynK = 'pack' | 'order' | 'lords' | 'wall' | 'blitz' | 'snipe' | 'lock' | 'prism';
+export const SYN: Record<SynK, { n: string; ic: string; need: string; note: string; v: number[]; unit: string }> = {
+  pack: { n: '몬스터 무리', ic: 'party', need: '몬스터 2명부터', note: '몬스터의 체력 · 공격 증가', v: [8, 15, 25], unit: '%' },
+  order: { n: '기사단', ic: 'guild', need: '기사 2명부터', note: '기사가 필살 게이지를 채우고 시작', v: [8, 16, 24], unit: '' },
+  lords: { n: '군주의 위엄', ic: 'ult', need: '보스 2명부터', note: '보스의 필살기 위력 증가', v: [10, 15, 20], unit: '%' },
+  wall: { n: '철벽', ic: 'def', need: '탱커 + 지원', note: '탱커가 받는 피해 감소', v: [15], unit: '%' },
+  blitz: { n: '기습', ic: 'spd', need: '빠른 딜러 2명', note: '팀 치명타 확률 증가', v: [10], unit: '%p' },
+  snipe: { n: '집중 사격', ic: 'ranged', need: '원거리 딜러 2명', note: '원거리 딜러의 공격 증가', v: [10], unit: '%' },
+  lock: { n: '봉쇄', ic: 'control', need: '제어 + 근접 딜러', note: '기절 · 속박 · 둔화에 걸린 적에게 피해 증가', v: [20], unit: '%' },
+  prism: { n: '무지개', ic: 'new', need: '네 명의 원소가 모두 다름', note: '유리한 상성의 피해 증가', v: [15], unit: '%p' },
+};
+export const SYNS = Object.keys(SYN) as SynK[];
+/** 화면에 보일 한 줄: 켜진 것 (tier 0 …) 과 한 명만 더 넣으면 켜지는 것 (near). set = 같은 속성 배치 보너스 */
+export interface SynRow { id: string; set: Elem | ''; n: string; ic: string; need: string; note: string; on: boolean; near: boolean; tier: number; v: number; unit: string; next: number }
+/**
+ * 팀(캐릭터 id 들, 빈 자리는 빼고)의 조합 효과. on = 전투가 쓰는 값 (battle.ts), rows = 화면 줄 (켜진 것 먼저, 그다음 '하나만 더').
+ * 한 곳에서만 계산한다 — 편성 화면에 보이는 것과 전투에서 켜지는 것이 늘 같다.
+ */
+export function synOf(ids: string[]): { on: Partial<Record<SynK, number>>; set: Partial<Record<Elem, number>>; rows: SynRow[] } {
+  const cs = ids.map((c) => CHAR[c]).filter(Boolean).slice(0, 4);
+  const cnt = (f: (c: CharDef) => boolean): number => cs.filter(f).length;
+  const role = (r: Role): number => cnt((c) => c.role === r);
+  const elems = new Map<Elem, number>();
+  for (const c of cs) elems.set(c.elem, (elems.get(c.elem) ?? 0) + 1);
+  // 조건마다: 채운 단계 (−1 = 꺼짐) 와 모자란 사람 수
+  const many = (n: number): [number, number] => [n >= 2 ? Math.min(n, 4) - 2 : -1, Math.max(0, 2 - n)];
+  const pair = (a: number, b: number): [number, number] => [a > 0 && b > 0 ? 0 : -1, (a > 0 ? 0 : 1) + (b > 0 ? 0 : 1)];
+  const st: Record<SynK, [number, number]> = {
+    pack: many(cnt((c) => c.kind === 'mob')), order: many(cnt((c) => c.kind === 'knight')), lords: many(cnt((c) => c.kind === 'boss')),
+    wall: pair(role('tank'), role('support')), blitz: [role('fast') >= 2 ? 0 : -1, Math.max(0, 2 - role('fast'))],
+    snipe: [role('ranged') >= 2 ? 0 : -1, Math.max(0, 2 - role('ranged'))], lock: pair(role('control'), role('melee')),
+    prism: [cs.length === 4 && elems.size === 4 ? 0 : -1, 4 - elems.size],
+  };
+  const on: Partial<Record<SynK, number>> = {};
+  const set: Partial<Record<Elem, number>> = {};
+  const rows: SynRow[] = [];
+  for (const k of SYNS) {
+    const [tier, miss] = st[k];
+    const d = SYN[k];
+    if (tier >= 0) on[k] = d.v[Math.min(tier, d.v.length - 1)];
+    if (tier >= 0 || miss === 1) rows.push({ id: k, set: '', n: d.n, ic: d.ic, need: d.need, note: d.note, on: tier >= 0, near: tier < 0, tier: Math.max(0, tier), v: d.v[Math.max(0, Math.min(tier, d.v.length - 1))], unit: d.unit, next: tier >= 0 && tier + 1 < d.v.length ? d.v[tier + 1] : 0 });
+  }
+  for (const e of ELEMS) {
+    const n = elems.get(e) ?? 0;
+    if (n >= 2) set[e] = SET[e].v[Math.min(n, 4) - 2];
+    if (n >= 1) rows.push({ id: 'set_' + e, set: e, n: ELEM_NAME[e] + ' ' + Math.max(2, n) + '명', ic: '', need: '같은 속성 2명부터', note: SET[e].note, on: n >= 2, near: n < 2, tier: Math.max(0, Math.min(n, 4) - 2), v: SET[e].v[Math.max(0, Math.min(n, 4) - 2)], unit: SET[e].unit, next: n >= 2 && n < 4 ? SET[e].v[n - 1] : 0 });
+  }
+  // 켜진 것 먼저. '하나만 더'는 종류 · 역할 조합을 앞에 (원소는 한 명만 있어도 늘 '하나만 더'라 뒤로)
+  rows.sort((a, b) => Number(b.on) - Number(a.on) || Number(!!a.set) - Number(!!b.set));
+  return { on, set, rows };
+}
 
 export type Role = 'tank' | 'melee' | 'fast' | 'ranged' | 'support' | 'control';
 /** 레벨 1 · 1단계 · 일반 등급 능력치 (PRD '능력치') */
@@ -108,6 +165,8 @@ export const ST_INFO: Record<string, { n: string; d: string; good?: boolean }> =
   haste: { n: '가속', d: '속도가 올라요', good: true },
   atkup: { n: '공격 증가', d: '공격이 올라요', good: true },
   charging: { n: '필살기 준비', d: '다음 차례에 필살기를 써요' },
+  ward: { n: '원소 방패', d: '받는 피해가 크게 줄어요. 유리한 속성으로 치면 깨지고 감전돼요' },
+  reflect: { n: '반사 태세', d: '지금 때리면 준 피해의 일부가 되돌아와요 (보스의 다음 차례까지)' },
   enrage: { n: '격노', d: '체력이 절반 아래로 내려간 지옥의 보스: 공격 +40% · 속도 +20%' },
 };
 const stNames = (st: St[] | undefined): string => (st ?? []).map((x) => ST_INFO[x].n).join(' · ');
@@ -389,8 +448,9 @@ export const K = {
   rateBoss: 300, rateKnight: 1700, rateGL: 500, rateGR: 2500,
   // ── 성장 ──
   /** 레벨업 값: 골드 = 레벨 × lvGold × 구간 배율, 물약 = 레벨 × 구간 배율. 구간은 1 ~ 20 · 21 ~ 40 · 41 ~ 60 · 61 ~ 80 · 81 ~ 100 */
-  /** 스테이지를 이기면 출전한 캐릭터마다 받는 전투 경험치 = 그 스테이지 적 레벨의 winXp % (물약과 같은 단위 — rules.ts 의 gainXp). 0 이면 주지 않는다 */
-  winXp: 50,
+  /** 스테이지를 이기면 출전한 캐릭터마다 받는 전투 경험치 = 그 스테이지 적 레벨의 winXp % (물약과 같은 단위 — rules.ts 의 gainXp). 0 이면 주지 않는다.
+   * 50 → 15 (2026-12-29): 조합 효과 · 깊은 인연 · 도전 보상으로 팀이 세진 만큼 줄였다 — 지역 보스를 깨는 날이 전투 경험치가 없던 때와 50 이던 때의 사이에 오게 (scripts/sim-days.ts) */
+  winXp: 15,
   lvGold: 50, lvBand: [1, 2, 4, 6, 16], fuseGold: 5000, trGold: 30000, stoneGold: 2000,
   sellGold: [500, 3000, 10000], sellExp: [10, 40, 100],
   // ── 스테이지 보상 ──
@@ -408,6 +468,8 @@ export const K = {
   dgDay: 2, dgTiers: 10, towerOpen: 20, dgOpen: 10, gearOpen: 5, towerPas: 40,
   // ── 도감 · 미션 ──
   dexDia: 10, dexBonus: 2,
+  /** 깊은 인연 (그 캐릭터의 이야기를 모두 읽었다): 체력 · 공격 +% — Spec.bd */
+  bondStat: 3,
   dmDia: 10, dmAll: 20, wmDia: 25, wmTickets: 2, dmXp: 10, wmXp: 50, passXp: 55, passLv: 30,
   mailDays: 30, newbieDays: 14,
   // ── 상점 (해피코인) ──
@@ -452,7 +514,56 @@ export interface Spec {
   pas?: boolean; ex?: Pas[];
   /** 적 보스: 체력이 절반 아래로 내려가면 격노한다 (지옥 난이도) */
   enr?: number;
+  /** 적 보스의 기믹 (GIMMICK 표 — 지역 보스 · 탑 보스 · 주간 보스) */
+  gm?: Gm[];
+  /** 주간 보스: 체력을 이만큼 곱해 쓰러지지 않게 한 적. 최대 체력에 비례하는 피해 (독) 는 곱하기 전의 체력으로 센다 */
+  raid?: number;
+  /** 인연 보상: 그 캐릭터의 이야기를 모두 읽었다 (체력 · 공격 +BOND_STAT%) */
+  bd?: number;
 }
+/**
+ * 보스 기믹 (PRD '보스 기믹'). 자동 전투는 기본 대응만 하고 (battle.ts pick), 손으로 하면 더 잘 넘긴다.
+ *   charge  힘 모으기: 필살기 예고(행동 3) 뒤 다음 차례까지 스킬 · 필살기로 보스를 v 번 맞히면 끊기고 한 턴 기절한다 (기본 공격은 세지 않는다). 못 끊으면 필살기 위력 +pw%
+ *   ward    원소 방패: 보스의 at 번째 차례부터 every 차례마다 두른다 (보스의 두 차례 동안). 받는 피해 −v%, 유리한 속성으로 치면 깨지고 감전
+ *   reflect 반사 태세: at 번째 차례부터 every 차례마다, 다음 차례까지. 때린 쪽이 준 피해의 v% 를 돌려받는다 (이것으로 쓰러지지는 않는다)
+ *   summon  졸개 소환: 체력이 v% 아래로 내려가면 한 번, 빈 자리에 add 를 부른다 (불려 온 졸개의 체력은 GM.summon.hpPct%)
+ * 세기 g 0 … 3: 0 은 보통 1 · 2지역 (기회만 주고 벌은 거의 없다), 1 은 보통 3 … 7지역, 2 는 보통 8 … 10지역과 어려움, 3 은 지옥.
+ */
+export type GmK = 'charge' | 'ward' | 'reflect' | 'summon';
+export interface Gm { k: GmK; v: number; pw?: number; at?: number; every?: number; add?: Spec[] }
+export const GM = {
+  charge: { brk: [2, 2, 3, 3], pw: [0, 15, 30, 45] },
+  ward: { cut: [25, 35, 45, 55], at: 2, every: 5, turns: 2 },
+  reflect: { back: [40, 80, 120, 160], at: 2, every: 3 },
+  summon: { hp: 50, n: [1, 1, 1, 2], hpPct: 50 },
+} as const;
+/** 보스마다의 기믹: 첫째는 늘, 둘째는 세기 2부터 */
+export const GIMMICK: Record<string, GmK[]> = {
+  b_slime: ['charge'], b_treant: ['charge', 'reflect'], b_serpent: ['summon', 'charge'], b_sphinx: ['ward', 'charge'], b_dragon: ['charge', 'ward'],
+  b_fallen: ['reflect', 'charge'], b_sky: ['ward', 'summon'], b_tower: ['reflect', 'ward'], b_giant: ['charge', 'reflect'], b_guardian: ['ward', 'summon'],
+  b_kraken: ['summon', 'charge'], b_queen: ['summon', 'ward'], b_shade: ['reflect', 'ward'],
+};
+export const GM_INFO: Record<GmK, { n: string; st: string; does: string; tip: string }> = {
+  charge: { n: '힘 모으기', st: 'charging', does: '힘을 모은 뒤 다음 차례에 큰 필살기를 써요', tip: '모으는 동안 스킬 · 필살기로 맞히면 끊겨요' },
+  ward: { n: '원소 방패', st: 'ward', does: '방패를 두르면 피해가 크게 줄어요', tip: '유리한 속성으로 치면 깨져요' },
+  reflect: { n: '반사 태세', st: 'reflect', does: '태세 중에 맞으면 피해를 되돌려요', tip: '풀릴 때까지 부하를 치거나 회복해요' },
+  summon: { n: '졸개 소환', st: '', does: '체력이 절반 아래로 내려가면 부하를 불러요', tip: '광역 기술을 아껴 두면 좋아요' },
+};
+/** 기믹의 세기: 스테이지 (지역 r 1 … 10 · 난이도) · 탑 (층) */
+export const stageGm = (r: number, tier: number): number => (tier === 2 ? 3 : tier === 1 ? 2 : r <= 2 ? 0 : r <= 7 ? 1 : 2);
+export const towerGm = (f: number): number => (f < 25 ? 0 : f < 50 ? 1 : f < 75 ? 2 : 3);
+/** 보스 c 의 기믹 (세기 g · 불러낼 졸개 adds). 둘째 기믹은 한 박자 늦게 시작한다 (같은 차례에 겹치지 않게) */
+export function gimmicks(c: string, g: number, adds: Spec[] = []): Gm[] {
+  const lv = Math.min(3, Math.max(0, g));
+  return (GIMMICK[c] ?? []).slice(0, lv >= 2 ? 2 : 1).map((k, i): Gm => {
+    if (k === 'charge') return { k, v: GM.charge.brk[lv], pw: GM.charge.pw[lv] };
+    if (k === 'ward') return { k, v: GM.ward.cut[lv], at: GM.ward.at + i * 2, every: GM.ward.every };
+    if (k === 'reflect') return { k, v: GM.reflect.back[lv], at: GM.reflect.at + i * 2, every: GM.reflect.every };
+    return { k, v: GM.summon.hp, add: adds.slice(0, GM.summon.n[lv]).map((s) => ({ ...s, hpM: Math.floor(((s.hpM ?? 100) * GM.summon.hpPct) / 100) })) };
+  });
+}
+/** 방패를 깨는 원소 (그 보스의 원소에 강한 둘) */
+export const wardBreakers = (c: string): Elem[] => ELEMS.filter((e) => STRONG[e].includes(CHAR[c].elem));
 export interface Stats { hp: number; atk: number; def: number; spd: number; crit: number; fx: string[] }
 const pct = (v: number, p: number): number => Math.floor((v * p) / 100);
 export function statsOf(s: Spec): Stats {
@@ -476,6 +587,7 @@ export function statsOf(s: Spec): Stats {
   let def = pct(base(r.def, K.lvDef), 100 + g.def);
   let spd = pct(r.spd, 100 + g.spd);
   let crit = K.critBase + g.crit;
+  if (s.bd) { hp = pct(hp, 100 + K.bondStat); atk = pct(atk, 100 + K.bondStat); }
   // 속성 특성 (늘 켜진 것)
   if (c.elem === 'fire') atk = pct(atk, 110);
   if (c.elem === 'wind') spd = pct(spd, 110);
@@ -495,19 +607,22 @@ const FRONT_ORDER: Role[] = ['tank', 'melee', 'fast', 'control', 'support', 'ran
 export const frontRank = (id: string): number => FRONT_ORDER.indexOf(CHAR[id].role);
 const line = (list: Spec[]): Spec[] => list.slice().sort((a, b) => (a.boss ? -1 : 0) - (b.boss ? -1 : 0) || frontRank(a.c) - frontRank(b.c));
 const foe = (c: string, lv: number, st = 1, hp: number = K.eHp, atk: number = K.eAtk): Spec => ({ c, st, lv, hpM: hp, atkM: atk });
-const boss = (c: string, lv: number, hp: number = K.eHp, atk: number = K.eAtk): Spec => ({ c, st: 1, lv, hpM: Math.floor((hp * K.bossHp) / 100), atkM: Math.floor((atk * K.bossAtk) / 100), boss: true, pas: true });
+const boss = (c: string, lv: number, hp: number = K.eHp, atk: number = K.eAtk, gm: Gm[] = []): Spec => ({ c, st: 1, lv, hpM: Math.floor((hp * K.bossHp) / 100), atkM: Math.floor((atk * K.bossAtk) / 100), boss: true, pas: true, ...(gm.length ? { gm } : {}) });
 
 /** 전투의 규칙 (탑 10층마다 하나) */
 export type Rule = '' | 'hard' | 'swift' | 'rage' | 'time' | 'dry';
 export const RULES: Rule[] = ['hard', 'swift', 'rage', 'time', 'dry'];
 export const RULE_NOTE: Record<Rule, string> = { '': '', hard: '단단한 적: 적 체력 1.5배', swift: '날쌘 적: 적 속도 1.4배', rage: '성난 보스: 보스 공격 1.4배', time: '턴 압박: 20턴 안에', dry: '메마른 땅: 회복 절반' };
-export interface Fight { waves: Spec[][]; rule: Rule; boss: boolean }
-const withRule = (waves: Spec[][], rule: Rule): Spec[][] => waves.map((w) => w.map((s) => ({
+/** limit = 턴 제한 (없으면 K.limit · 시간 규칙이면 20) — 주간 보스 */
+export interface Fight { waves: Spec[][]; rule: Rule; boss: boolean; limit?: number; duel?: boolean }
+const ruled = (s: Spec, rule: Rule): Spec => ({
   ...s,
   hpM: rule === 'hard' ? pct(s.hpM ?? 100, 150) : s.hpM,
   spdM: rule === 'swift' ? 140 : s.spdM,
   atkM: rule === 'rage' && s.boss ? pct(s.atkM ?? 100, 140) : s.atkM,
-})));
+  ...(s.gm ? { gm: s.gm.map((g) => (g.add ? { ...g, add: g.add.map((x) => ruled(x, rule)) } : g)) } : {}),
+});
+const withRule = (waves: Spec[][], rule: Rule): Spec[][] => waves.map((w) => w.map((s) => ruled(s, rule)));
 
 /**
  * 어려움 난이도 (PRD '어려움'). 같은 100 스테이지를 더 센 적으로: 적 레벨 61 … 89, 지역마다 hp · atk 배율(K.rHp · K.rAtk 자리),
@@ -584,15 +699,19 @@ export function stageFight(id: number, diff: boolean | number = false): Fight {
   const st = hell ? 3 : hard ? (r >= 4 ? 3 : 2) : r >= 8 ? 3 : r >= 5 ? 2 : 1;
   // 이 지역의 적 배율 (K.rHp · K.rAtk, 어려움은 HARD, 지옥은 HELL)
   const eh = hell ? HELL.hp[r - 1] : hard ? HARD.hp[r - 1] : K.rHp[r - 1], ea = hell ? HELL.atk[r - 1] : hard ? HARD.atk[r - 1] : K.rAtk[r - 1];
-  const f = stageWaves(r, n, lv, st, eh, ea, prev, pick);
+  const f = stageWaves(r, n, lv, st, eh, ea, prev, pick, stageGm(r, tier));
   // 어려움: 모든 적이 고유 능력을 쓰고, 지역 특성이 덧붙는다. 지옥: 지역 특성이 둘이고 보스가 격노한다
-  if (hard) f.waves = f.waves.map((w) => w.map((s) => ({ ...s, pas: true, ex: [HARD.affix[r - 1].pas] })));
-  if (hell) f.waves = f.waves.map((w) => w.map((s) => ({ ...s, pas: true, ex: HELL.affix[r - 1].pas, ...(s.boss ? { enr: 1 } : {}) })));
+  // (보스가 불러내는 졸개도 같은 것을 받는다)
+  const up = (s: Spec): Spec => {
+    const x: Spec = hell ? { ...s, pas: true, ex: HELL.affix[r - 1].pas, ...(s.boss ? { enr: 1 } : {}) } : { ...s, pas: true, ex: [HARD.affix[r - 1].pas] };
+    return x.gm ? { ...x, gm: x.gm.map((g) => (g.add ? { ...g, add: g.add.map(up) } : g)) } : x;
+  };
+  if (hard || hell) f.waves = f.waves.map((w) => w.map(up));
   return f;
 }
-function stageWaves(r: number, n: number, lv: number, st: number, eh: number, ea: number, prev: string[], pick: (i: number) => string): Fight {
+function stageWaves(r: number, n: number, lv: number, st: number, eh: number, ea: number, prev: string[], pick: (i: number) => string, g: number): Fight {
   const mob = (c: string, l: number, t: number): Spec => foe(c, l, t, eh, ea);
-  if (n === 10) return { boss: true, rule: '', waves: [line([mob(pick(0), lv, st), mob(pick(1), lv, st), mob(pick(2), lv, st)]), line([boss(REGIONS[r - 1].boss, lv, eh, ea), mob(pick(1), lv, st), mob(pick(2), lv, st)])] };
+  if (n === 10) return { boss: true, rule: '', waves: [line([mob(pick(0), lv, st), mob(pick(1), lv, st), mob(pick(2), lv, st)]), line([boss(REGIONS[r - 1].boss, lv, eh, ea, gimmicks(REGIONS[r - 1].boss, g, [mob(pick(0), lv, st), mob(pick(1), lv, st)])), mob(pick(1), lv, st), mob(pick(2), lv, st)])] };
   if (n === 5) {
     const big: Spec = { ...mob(pick(0), lv, st), hpM: Math.floor((eh * K.bigHp) / 100), atkM: Math.floor((ea * K.bigAtk) / 100), big: true, pas: true };
     return { boss: false, rule: '', waves: [line([mob(pick(1), lv, st), mob(pick(2), lv, st), mob(pick(0), lv, st)]), line([big, mob(pick(1), lv, st), mob(pick(2), lv, st)])] };
@@ -621,7 +740,7 @@ export function towerFight(f: number): Fight {
   const pool = f > TOWER_NEW ? MOBS : MOBS0;
   const m = (i: number): Spec => ({ ...foe(pool[(f * 7 + i * 3) % pool.length], lv, st), pas: f >= K.towerPas });
   const rule = towerRule(f);
-  if (f % 5 === 0) return { boss: true, rule, waves: withRule([line([m(0), m(1), m(2)]), line([boss(towerBoss(f), lv), m(3), m(4)])], rule) };
+  if (f % 5 === 0) return { boss: true, rule, waves: withRule([line([m(0), m(1), m(2)]), line([boss(towerBoss(f), lv, K.eHp, K.eAtk, gimmicks(towerBoss(f), towerGm(f), [m(5), m(6)])), m(3), m(4)])], rule) };
   return { boss: false, rule, waves: withRule([line([m(0), m(1), m(2)]), line([m(3), m(4), m(5), m(6)])], rule) };
 }
 /** 일일 던전: 0 골드 · 1 경험치 · 2 장비 */

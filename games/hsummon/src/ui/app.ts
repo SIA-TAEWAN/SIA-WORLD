@@ -1,6 +1,6 @@
 /** 화면의 뼈대: 재화 줄 · 탭 다섯 · 모험 · 뽑기 · 상점. 기사단은 team.ts, 더보기의 창들은 more.ts */
 import {
-  BOSSES, BOSS_HINT, CHAR, DG, GEAR, GEARS, HARD, HELL, TIER_NAME, tierLevel, K, KNIGHTS, REGIONS, RULE_NOTE, STARTERS, TRAIT_NOTE,
+  BOSSES, BOSS_HINT, CHAR, DG, GEAR, GM_INFO, wardBreakers, GEARS, HARD, HELL, TIER_NAME, tierLevel, K, KNIGHTS, REGIONS, RULE_NOTE, STARTERS, TRAIT_NOTE,
   CHARS, ELEMS, MOBS, edge, dgFight, dgLevel, isBossStage, pasNote, powerOf, stageFight, stageName, towerFight, towerLevel, towerRule, frontRank, type Fight, type Spec,
 } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import {
@@ -11,12 +11,13 @@ import { LOCAL_MODE } from '../net/local';
 import { recommend } from '../reco';
 import { NEED, needRun, type Need } from '../need';
 import { ELEM_CSS, KEY_PIC, UI, bgOf, faceOf } from '../battle/looks';
-import { $, calm, CUR, G, NAV, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStatHtml, gotToast, gradeName, gearGradeName, hideToast, lastReply, ic, icon, now, num, onSeg, pop, rewardHtml, rewardTiles, roleTag, seg, showToast, strongIcons, title, type Deps } from './core';
+import { $, calm, CUR, G, NAV, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStatHtml, gotToast, gradeName, gearGradeName, hideToast, lastReply, ic, icon, now, num, onSeg, pop, rewardHtml, rewardTiles, roleTag, seg, showToast, strongIcons, synChips, title, type Deps } from './core';
 import { SETTINGS, setSetting } from '../settings';
 import { bindTapSpark, confetti, roll, shakeApp } from './fx';
 import { gachaSfx } from '../sfx';
 import { bindBattle, fight, fightBusy, inBattle, playStory } from './fight';
-import { drawTeam, openChar, teamMode } from './team';
+import { challengeDot, drawChallenge } from './daily';
+import { drawTeam, openChar, teamIds, teamMode } from './team';
 import { startTut } from './tut';
 import { arenaEnter, arenaForfeit, drawArena } from './arena';
 import { drawMore, openAttend, openMail } from './more';
@@ -165,6 +166,9 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
   const bossC = f.waves.flat().find((x) => x.boss)?.c;
   const hint = bossC ? BOSS_HINT[bossC] : undefined;
   const hintHtml = hint ? `<div class="bhint"><p><b>보스</b>${hint.does}<span>${hint.tip}</span></p><span class="bh-f">${hint.pick.map((c) => `<img class="${s.chars.some((x) => x.c === c) ? '' : 'no'}" alt="${CHAR[c].name}" src="${faceOf(c)}" />`).join('')}</span></div>` : '';
+  // 보스 기믹: 무엇을 하는지와 맞서는 법 (한 줄씩)
+  const gms = f.waves.flat().find((x) => x.boss)?.gm ?? [];
+  const gmHtml = gms.length ? `<ul class="gmlist">${gms.map((g) => `<li>${ic(g.k === 'charge' ? 'ult' : g.k === 'summon' ? 'party' : 'def')}<span><b>${GM_INFO[g.k].n}</b>${g.k === 'ward' && bossC ? wardBreakers(bossC).map((e) => elDot(e)).join('') + ' 속성으로 치면 깨져요' : GM_INFO[g.k].tip}</span></li>`).join('')}</ul>` : '';
   const affix = hard && !hell ? HARD.affix[Math.floor(id / 10)] : null;
   const xaffix = hell ? HELL.affix[Math.floor(id / 10)] : null;
   const affixHtml = xaffix ? `<p class="rule hardrule hellrule"><b>${xaffix.n}</b>적 모두: ${xaffix.pas.map(pasNote).join(' · ')}<br/><small>${f.boss ? '보스는 체력이 절반 아래로 내려가면 격노해요 (공격 +' + K.xEnrAtk + '%)' : xaffix.tip}</small></p>`
@@ -195,9 +199,9 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
       <div class="pinfo"><span class="chip">${hell ? `권장 Lv.${K.lvCap[3]} · 초월` : `권장 Lv.${lv}`}</span><span class="waves" aria-label="적 ${f.waves.length}번">${'<i></i>'.repeat(f.waves.length)}</span>${f.boss ? '<span class="chip bossc">BOSS</span>' : ''}${kind === 'dg' ? `<span class="chip">오늘 ${dgLeft}회</span>${isWeekend(s.day) ? '<span class="rib x2">2배</span>' : ''}` : ''}</div>
       ${foes(f)}
     </div>
-    ${f.rule ? `<p class="rule">${RULE_NOTE[f.rule]}</p>` : ''}${affixHtml}${hintHtml}${recHtml || preHtml ? `<div class="pmeta">${recHtml}${preHtml}</div>` : ''}
+    ${f.rule ? `<p class="rule">${RULE_NOTE[f.rule]}</p>` : ''}${affixHtml}${hintHtml}${gmHtml}${recHtml || preHtml ? `<div class="pmeta">${recHtml}${preHtml}</div>` : ''}
     <div class="vsbar">${vsHtml(myPower(), needMemo.get(needKey(needK, teamSpecs(s))) ?? null)}</div>
-    <div class="teamline"><div class="cards four">${team}</div><button class="btn tool" id="reco" type="button" aria-label="추천 편성">${ic('reco')}<span>추천</span></button></div>
+    <div class="teamline"><div class="cards four">${team}</div><button class="btn tool" id="reco" type="button" aria-label="추천 편성">${ic('reco')}<span>추천</span></button></div>${synChips(teamIds(), 1).replace('<button', '<span').replace('</button>', '</span>')}
     <div class="${side ? 'two go2' : ''}"><button class="btn gold big" id="go" type="button"${kind === 'dg' && dgLeft <= 0 ? ' disabled' : ''}>전투 시작</button>${side}</div>`, { tint: hell ? 'purple' : f.boss || hard ? 'red' : '' });
   // 어느 전투의 준비 창인지 적어 둔다 (튜토리얼이 1-1 의 창을 알아본다)
   p.dataset.prep = needK;
@@ -234,9 +238,10 @@ const DG_REW = (): string[][] => [[CUR.gold.img], [CUR.exp.img], [CUR.stone.img,
 const lockIc = (): string => `<img class="lockic" alt="잠김" src="${icon('lock')}" />`;
 function drawAdv(v: HTMLElement): void {
   const s = G.s, t = G.d.api.now();
-  const tabs = seg('adv', [['stage', '스테이지', 'dungeon'], ['tower', '탑', 'tower'], ['dg', '던전', 'party'], ['arena', '아레나', 'trophy']], advTab).replace(/data-adv="(tower|dg|arena)">/g, (m, k: Feat) => m + ((k === 'arena' && dots(s, t).arena) || featFresh(k) ? '<i class="dot"></i>' : ''));
+  const tabs = seg('adv', [['stage', '스테이지', 'dungeon'], ['tower', '탑', 'tower'], ['dg', '던전', 'party'], ['arena', '아레나', 'trophy'], ['ch', '도전', 'reco']], advTab).replace(/data-adv="ch">/, (m) => m + (challengeDot(s) ? '<i class="dot"></i>' : '')).replace(/data-adv="(tower|dg|arena)">/g, (m, k: Feat) => m + ((k === 'arena' && dots(s, t).arena) || featFresh(k) ? '<i class="dot"></i>' : ''));
   const open = (i: number): boolean => stageOpen(s, i);
   if (advTab === 'arena') drawArena(v, tabs);
+  else if (advTab === 'ch') drawChallenge(v, tabs);
   else if (advTab === 'tower') {
     const tOpen = towerOpen(s);
     const rule = towerRule(s.tower.best + 1);
@@ -586,6 +591,8 @@ export function startUi(deps: Deps): void {
   G.d = deps; G.s = deps.first.state; G.sia = deps.first.sia;
   G.redraw = draw;
   NAV.grow = (u) => { tab = 'team'; hideToast(); view().scrollTop = 0; openChar(u, 'grow'); draw(); };
+  NAV.gear = (u) => { tab = 'team'; hideToast(); view().scrollTop = 0; openChar(u, 'gear'); draw(); };
+  NAV.team = () => { tab = 'team'; hideToast(); view().scrollTop = 0; teamMode(); draw(); };
   NAV.fill = fillTeam;
   NAV.welcome = welcome;
   for (const im of document.querySelectorAll<HTMLImageElement>('img[data-icon]')) im.src = icon(im.dataset.icon!);
