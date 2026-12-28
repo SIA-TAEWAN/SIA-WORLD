@@ -5,8 +5,9 @@ import { BOND_TEXT } from '../../../../supabase/functions/_shared/hsummon/bonds-
 import { fightOf, tierOpen, type Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import type { BattleView } from '../battle/scene';
 import { bgOf, faceOf } from '../battle/looks';
-import { $, calm, G, call, closePop, confirmPop, esc, ic, icon, pop, rewardTiles, showToast, flash, title as popTitle } from './core';
+import { $, calm, G, NAV, call, closePop, confirmPop, esc, ic, icon, pop, rewardTiles, showToast, flash, title as popTitle } from './core';
 import { SETTINGS } from '../settings';
+import { TUT } from '../tut';
 import { FEAT, OPEN_AT, TOOL_NAME, autoOpen, markFeats, newFeats, newlyOpen, speedOpen, type Tool } from '../unlock';
 import { growNudge } from '../grow';
 import { starCrit } from '../stars';
@@ -155,13 +156,14 @@ function ask(b: Battle, u: BU): Promise<[number, number]> {
   return new Promise((ok, fail) => {
     buttons(b, u);
     const done = (a: number, t: number): void => { clean(); ok([a, t]); };
-    const clean = (): void => { tapTarget = null; view?.mark(null); for (const id of ['#actBasic', '#actSkill', '#actUlt']) $(id).onclick = null; abort = null; autoHook = null; };
+    const clean = (): void => { turnNow = null; tapTarget = null; view?.mark(null); for (const id of ['#actBasic', '#actSkill', '#actUlt']) $(id).onclick = null; abort = null; autoHook = null; };
     const choose = (a: number): void => {
       const sk = b.skillOf(u, a);
       if (!needsTarget(sk)) return done(a, -1);
       const list = b.choices(u, sk);
       if (list.length === 1) return done(a, list[0].i);
       view?.mark(list.map((x) => x.i));
+      if (turnNow) { turnNow.targeting = true; turnNow.marks = list.map((x) => x.i); }
       $('#bNote').classList.remove('tip');
       $('#bNote').textContent = sk.n + ': ' + sk.d + ' — 대상을 눌러요';
       tapTarget = (i) => { if (list.some((x) => x.i === i)) done(a, i); };
@@ -172,6 +174,7 @@ function ask(b: Battle, u: BU): Promise<[number, number]> {
     abort = () => { clean(); fail(new Error('quit')); };
     autoHook = () => { const [a, t] = b.ai(u); done(a, t); };
     // 기본 공격은 바로 고를 수 있게 대상을 미리 보여 준다
+    turnNow = { skill: b.canSkill(u), ult: b.canUlt(u), targeting: false, marks: [] };
     choose0(b, u, done);
     if (guideOn) tip(b, u);
   });
@@ -180,9 +183,27 @@ function choose0(b: Battle, u: BU, done: (a: number, t: number) => void): void {
   const sk = b.skillOf(u, 0);
   const list = b.choices(u, sk);
   view?.mark(list.map((x) => x.i));
+  if (turnNow) turnNow.marks = list.map((x) => x.i);
   tapTarget = (i) => { if (list.some((x) => x.i === i)) done(0, i); };
 }
 let autoHook: (() => void) | null = null;
+/**
+ * 튜토리얼 (ui/tut.ts) 이 읽는 것: 지금이 내 차례인지와 고를 수 있는 것 · 이 전투에서 해 본 것 · 눌러야 할 대상이 화면의 어디에 있는지.
+ * 읽기만 한다 — 전투의 진행은 건드리지 않는다
+ */
+let turnNow: { skill: boolean; ult: boolean; targeting: boolean; marks: number[] } | null = null;
+const usedNow = { hit: false, skill: false, ult: false };
+export const tutTurn = (): { skill: boolean; ult: boolean; targeting: boolean } | null => (playing ? turnNow : null);
+export const tutUsed = (): { hit: boolean; skill: boolean; ult: boolean } => usedNow;
+/** 고를 수 있는 첫 대상의 자리 (화면 좌표). 그림이 아직 없으면 null */
+export function tutSpot(): { x: number; y: number; w: number; h: number } | null {
+  const i = turnNow?.marks[0];
+  const p = i === undefined ? null : view?.spot(i) ?? null;
+  const c = document.querySelector<HTMLElement>('#stage canvas');
+  if (!p || !c) return null;
+  const r = c.getBoundingClientRect();
+  return { x: r.left + p.x - p.h * 0.5, y: r.top + p.y - p.h * 0.62, w: p.h, h: p.h * 1.24 };
+}
 /**
  * 첫 전투 안내: 배속이 열리기 전 (1-3 을 깨기 전) 의 보통 스테이지에서, 내 차례마다 버튼 위 띠 (#bNote) 에 한 줄씩.
  * 1-1 을 처음 깰 때까지는 누르는 법 · 스킬 · 게이지 · 상태 보기를 차례로, 그 뒤로는 상성 한 줄과 '필살기가 찼다' 만 알린다.
@@ -200,7 +221,10 @@ function tip(b: Battle, u: BU): void {
     ['info', first, '얼굴을 누르면 상태와 고유 능력이 보여요'],
     ['edge', !first, "유리한 속성으로 치면 '효과적!' · 피해가 커져요"],
   ];
-  const t = list.find(([k, ok]) => ok && !guideSaid.has(k));
+  // 튜토리얼이 손가락으로 짚어 주는 동안: 누르는 법 · 스킬 · 필살기는 튜토리얼이 말한다 (src/tut.ts 의 tutNext 와 같은 조건).
+  // 그 차례에는 띠를 비워 두고, 튜토리얼이 쉬는 차례에만 게이지 · 얼굴 누르기를 한 줄씩 알린다
+  if (TUT.on && ((b.canUlt(u) && !usedNow.ult) || !usedNow.hit || (b.canSkill(u) && !usedNow.skill))) return;
+  const t = list.find(([k, ok]) => ok && !guideSaid.has(k) && !(TUT.on && (k === 'ult' || k === 'hit' || k === 'skill')));
   if (!t) return;
   guideSaid.add(t[0]);
   $('#bNote').textContent = t[2];
@@ -289,6 +313,7 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   // 이 전투를 시작할 때의 진행 (끝난 뒤와 견줘, 새로 열린 배속 · 자동을 결과 창에 알린다)
   const starsBefore = { stars: G.s.stars.slice(), hstars: G.s.hstars.slice() };
   playing = true; quitAsked = false;
+  usedNow.hit = usedNow.skill = usedNow.ult = false;
   guideOn = kind === 'stage' && run.tier === 0 && !speedOpen(G.s); guideSaid.clear();
   syncTools();
   document.body.classList.add('infight');
@@ -322,6 +347,7 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
         view.focus(u.i);
         [a, t] = autoNow() ? b.ai(u) : await ask(b, u);
         inputs.push([a, t]);
+        if (a === 0) usedNow.hit = true; else if (a === 1) usedNow.skill = true; else usedNow.ult = true;
       }
       buttons(b, null);
       b.act(a, t);
@@ -365,7 +391,9 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   const feats = win ? newFeats(starsBefore, G.s) : [];
   markFeats(feats);
   // 처음 온 사람: 다음 스테이지의 권장 레벨보다 낮고 올릴 재료가 있으면 어디서 올리는지 한 줄 (src/grow.ts)
-  const growHtml = win && kind === 'stage' && growNudge(G.s).size ? `<p class="opened grow">${ic('promote')}<span><b>레벨</b>을 올릴 수 있어요<small>기사단 → 캐릭터를 눌러 → 성장</small></span></p>` : '';
+  // 그 줄에 '올리러 가기' 단추: 누르면 그 캐릭터의 성장 화면으로 바로 간다 (팀에서 앞에 선 캐릭터부터)
+  const growU = win && kind === 'stage' ? G.s.team.find((u) => growNudge(G.s).has(u)) ?? 0 : 0;
+  const growHtml = growU ? `<p class="opened grow">${ic('promote')}<span><b>레벨</b>을 올릴 수 있어요<small>기사단 → 캐릭터를 눌러 → 성장</small></span><button class="btn growgo" id="growGo" type="button">올리러 가기</button></p>` : '';
   const openedHtml = opened.map((k) => `<p class="opened">${ic(k)}<span><b>${TOOL_NAME[k]}</b>${k === 'auto' ? '가' : '이'} 열렸어요</span></p>`).join('')
     + feats.map((k) => `<p class="opened">${ic(FEAT[k].icon)}<span>${FEAT[k].line}<small>${FEAT[k].where}</small></span></p>`).join('') + growHtml;
   const act = await new Promise<string>((ok) => {
@@ -379,9 +407,11 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
       <div class="two">${win && nextId >= 0 ? '<button class="btn gold big" id="next" type="button">다음 스테이지</button>' : win && kind === 'tower' ? '<button class="btn gold big" id="next" type="button">다음 층</button>' : win ? '' : '<button class="btn gold big" id="again" type="button">다시 도전</button>'}
       <button class="btn big${win && nextId < 0 && kind !== 'tower' ? ' gold' : ' quiet'}" id="ok" type="button">확인</button></div>`, { lock: true, tint: win ? 'gold' : 'red' });
     if (win && out.stars) starSfx(out.stars, () => p.isConnected);
-    for (const k of ['next', 'ok', 'again']) { const el = p.querySelector<HTMLElement>('#' + k); if (el) el.onclick = () => { closePop(); ok(k); }; }
+    for (const k of ['next', 'ok', 'again', 'growGo']) { const el = p.querySelector<HTMLElement>('#' + k); if (el) el.onclick = () => { closePop(); ok(k); }; }
   });
   leave();
+  // 레벨 올리러 가기: 기사단으로 옮겨 그 캐릭터의 성장 탭을 연다 (보스 뒤 이야기 · 새 지역 알림이 있는 판에서는 그것부터 보고)
+  const toGrow = act === 'growGo' && growU > 0;
   if (win && kind === 'stage' && !hard && isBossStage(id) && out.first) {
     await playStory((region - 1) * 3 + 2);
     // 새 지역이 열렸다: 이름이 크게 지나간다
@@ -389,5 +419,6 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   }
   if (act === 'next') return fightOnce(kind, kind === 'tower' ? id + 1 : nextId, tier, false);
   if (act === 'again') return fightOnce(kind, id, tier, false);
+  if (toGrow) NAV.grow(growU);
   return { win, kind, id, tier };
 }

@@ -5,7 +5,8 @@ import {
   ACH, ATT_TOTAL, DAILY, NEWBIE, WEEKLY, achReward, attendReward, dexCount, dots, newbieDay, passLevel, passReward, type Reward,
 } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { LOCAL_MODE } from '../net/local';
-import { $, CUR, G, call, charCard, cur, elDot, esc, flash, gotToast, ic, icon, num, onSeg, pop, rewardHtml, rewardTiles, seg, setVal, showToast, title } from './core';
+import { startTut } from './tut';
+import { $, CUR, G, call, charCard, closePop, cur, elDot, esc, flash, gotToast, ic, icon, num, onSeg, pop, rewardHtml, rewardTiles, seg, setVal, showToast, title } from './core';
 import { UI, bgOf } from '../battle/looks';
 import { playStory } from './fight';
 import { SETTINGS, setSetting, type Settings } from '../settings';
@@ -175,8 +176,10 @@ function settings(): void {
     <button class="row plate setrow" type="button" id="snd">${ic('sound')}<span><b>소리</b><small>배경음 · 효과음</small></span><i class="arr"></i></button>
     ${row('cutin', 'ult', '필살기 컷인')}
     ${row('skipGacha', 'gacha', '뽑기 연출 건너뛰기')}
-    ${row('calm', 'auto', '움직임 줄이기', '흔들림 · 번쩍임 · 색종이를 빼요')}</div>`, { wide: true });
+    ${row('calm', 'auto', '움직임 줄이기', '흔들림 · 번쩍임 · 색종이를 빼요')}
+    <button class="row plate setrow" type="button" id="tutAgain">${ic('new')}<span><b>튜토리얼 다시 보기</b><small>처음의 안내를 한 번 더 따라가요</small></span><i class="arr"></i></button></div>`, { wide: true });
   $('#snd', p).onclick = () => G.d.openSound();
+  $('#tutAgain', p).onclick = () => { closePop(); if (!startTut(true)) showToast('지금은 볼 수 없어요'); };
   for (const b of p.querySelectorAll<HTMLElement>('[data-set]')) b.onclick = () => { const k = b.dataset.set as keyof Settings; setSetting(k, !SETTINGS[k]); G.d.sfx('ui_toggle', SETTINGS[k] ? 1 : 0.84); settings(); };
 }
 

@@ -11,12 +11,13 @@ import { LOCAL_MODE } from '../net/local';
 import { recommend } from '../reco';
 import { NEED, needRun, type Need } from '../need';
 import { ELEM_CSS, KEY_PIC, UI, bgOf, faceOf } from '../battle/looks';
-import { $, calm, CUR, G, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStatHtml, gotToast, gradeName, gearGradeName, hideToast, lastReply, ic, icon, now, num, onSeg, pop, rewardHtml, rewardTiles, roleTag, seg, showToast, strongIcons, title, type Deps } from './core';
+import { $, calm, CUR, G, NAV, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStatHtml, gotToast, gradeName, gearGradeName, hideToast, lastReply, ic, icon, now, num, onSeg, pop, rewardHtml, rewardTiles, roleTag, seg, showToast, strongIcons, title, type Deps } from './core';
 import { SETTINGS, setSetting } from '../settings';
 import { bindTapSpark, confetti, roll, shakeApp } from './fx';
 import { gachaSfx } from '../sfx';
 import { bindBattle, fight, fightBusy, inBattle, playStory } from './fight';
-import { drawTeam, teamMode } from './team';
+import { drawTeam, openChar, teamMode } from './team';
+import { startTut } from './tut';
 import { arenaEnter, arenaForfeit, drawArena } from './arena';
 import { drawMore, openAttend, openMail } from './more';
 import { leftText } from './events';
@@ -184,6 +185,8 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
     <div class="vsbar">${vsHtml(myPower(), needMemo.get(needKey(needK, teamSpecs(s))) ?? null)}</div>
     <div class="teamline"><div class="cards four">${team}</div><button class="btn tool" id="reco" type="button" aria-label="추천 편성">${ic('reco')}<span>추천</span></button></div>
     <div class="${side ? 'two go2' : ''}"><button class="btn gold big" id="go" type="button"${kind === 'dg' && dgLeft <= 0 ? ' disabled' : ''}>전투 시작</button>${side}</div>`, { tint: hell ? 'purple' : f.boss || hard ? 'red' : '' });
+  // 어느 전투의 준비 창인지 적어 둔다 (튜토리얼이 1-1 의 창을 알아본다)
+  p.dataset.prep = needK;
   $('#go', p).onclick = () => { void fight(kind, id, tier); };
   const job = ++needJob;
   const alive = (): boolean => job === needJob && p.isConnected && !p.parentElement?.classList.contains('hidden');
@@ -512,23 +515,38 @@ function starterPop(): void {
     if (!G.s.starter) return starterPop();
     closePop();
     G.d.sfx('job_up');
+    // 처음 온 사람은 여기서부터 튜토리얼이 손잡고 간다 (첫 뽑기 · 편성을 직접 눌러 본다 — ui/tut.ts). 아니면 전처럼 대신 해 준다
+    if (startTut()) return;
+    await welcome();
+  };
+}
+/** 뽑은 동료로 팀의 빈 자리를 채운다 (등급이 높은 동료부터 · 앞줄에 설 캐릭터가 앞으로) */
+async function fillTeam(): Promise<void> {
+  const s = G.s;
+  const team = s.team.slice();
+  if (!team.includes(0)) return;
+  const seen = new Set(team.map((u) => s.chars.find((x) => x.u === u)?.c));
+  for (const ch of s.chars.slice().sort((a, z) => CHAR[z.c].grade - CHAR[a.c].grade)) { if (seen.has(ch.c)) continue; const i = team.indexOf(0); if (i < 0) break; team[i] = ch.u; seen.add(ch.c); }
+  const rank = (u: number): number => { const c = s.chars.find((x) => x.u === u); return c ? frontRank(c.c) : 99; };
+  team.sort((a, z) => rank(a) - rank(z));
+  await call('team', [team], true);
+}
+/** 환영 선물: 무료 10번을 뽑아 보여 주고 팀까지 채운다 (튜토리얼을 하지 않거나 건너뛴 사람) */
+async function welcome(): Promise<void> {
+  if (!G.s.free10) {
     // 지금의 픽업을 같이 보낸다 (뽑기 화면의 단추와 같은 약속 — 운영자 픽업 동안에는 이 표시가 없으면 서버가 뽑아 주지 않는다)
     const r = await call('free10', [pickKey(featured(G.s.evc, now()))]);
     if (r) await reveal(r.out.pulls as Pull[], '환영 선물 · 무료 10번');
-    // 뽑은 동료로 팀을 채운다 (앞줄부터)
-    const s = G.s;
-    const team = [s.team[0], 0, 0, 0];
-    const seen = new Set([s.starter]);
-    for (const ch of s.chars.slice().sort((a, z) => CHAR[z.c].grade - CHAR[a.c].grade)) { if (seen.has(ch.c)) continue; const i = team.indexOf(0); if (i < 0) break; team[i] = ch.u; seen.add(ch.c); }
-    const rank = (u: number): number => { const c = s.chars.find((x) => x.u === u); return c ? frontRank(c.c) : 99; };
-    team.sort((a, z) => rank(a) - rank(z));
-    await call('team', [team], true);
-    showToast('팀 준비 끝! 1-1부터', 1600);
-  };
+  }
+  await fillTeam();
+  showToast('팀 준비 끝! 1-1부터', 1600);
 }
 export function startUi(deps: Deps): void {
   G.d = deps; G.s = deps.first.state; G.sia = deps.first.sia;
   G.redraw = draw;
+  NAV.grow = (u) => { tab = 'team'; hideToast(); view().scrollTop = 0; openChar(u, 'grow'); draw(); };
+  NAV.fill = fillTeam;
+  NAV.welcome = welcome;
   for (const im of document.querySelectorAll<HTMLImageElement>('img[data-icon]')) im.src = icon(im.dataset.icon!);
   for (const im of document.querySelectorAll<HTMLImageElement>('img[data-item]')) im.src = icon(im.dataset.item!);
   for (const b of document.querySelectorAll<HTMLElement>('#tabs .tab')) b.onclick = () => { tab = b.dataset.tab as Tab; G.d.sfx('ui_tab'); hideToast(); view().scrollTop = 0; draw(); };
@@ -553,6 +571,7 @@ export function startUi(deps: Deps): void {
     // 아레나는 이어서 하지 못한다: 같은 씨앗의 판을 처음부터 다시 해 볼 수 있으면 질 것 같을 때마다 나갔다 들어오게 된다 → 나간 것과 같이 패배
     if (run.k === 'arena') void call('quit', [], true).then((r) => arenaForfeit(r?.out));
     else void confirmPop('하던 전투가 있어요', '<p>그 전투를 처음부터 다시 할까요?</p>', '다시 하기').then((yes) => { if (yes) void fight(run.k, run.id, run.tier, true); else void call('quit', [], true); });
-  } else if (dots(G.s, G.d.api.now()).attend) openAttend();
+  } else if (startTut()) { /* 튜토리얼을 하다 나간 사람: 하던 곳부터 잇는다 (출석 창은 다음에 들어올 때) */ }
+  else if (dots(G.s, G.d.api.now()).attend) openAttend();
   void playStory;
 }

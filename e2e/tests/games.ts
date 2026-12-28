@@ -73,7 +73,10 @@ export const GAMES: SmokeGame[] = [
   // 첫 화면에서 시작을 누르면 바로 싸운다 (테스트 모드: 이 기기에만 저장) → 탭을 옮겨 본다
   { dir: 'idle', name: '키우기', start: ['#startBtn', '#tabKnight', '#tabGear', '#tabTrain'] },
   { dir: 'hduel', name: '엘리멘탈 듀얼', start: ['#startBtn', '#summonBtn', '#summonBtn', '#readyBtn'] },
+  // 테스트 모드 (?local=1) 에서는 처음 온 사람의 튜토리얼 가림막이 뜨지 않는다 (games/hsummon/src/tut.ts 의 tutWanted) → 전처럼 바로 1-1 까지
   { dir: 'hsummon', name: '엘리멘탈 소환사', start: ['#pick_k_fire', '.pop [data-close]', '[data-st="0"]', '#go', '#skip'] },
+  // 튜토리얼 (&tut=1): 가림막의 뚫린 곳만 눌린다 — 첫 뽑기 → 편성 (넣을 동료는 그때그때 달라 data-tut 표시로 찾는다) → 1-1 → 전투의 첫 안내까지. 누르는 곳이 11번이라 느린 컴퓨터에서 60초를 넘겨, wait 로 여유를 준다
+  { dir: 'hsummon', name: '엘리멘탈 소환사 튜토리얼', query: '?local=1&tut=1', start: ['#pick_k_fire', '#tabGacha', '#free10', '.pop [data-close]', '#tabTeam', '.teamrow .cc.empty', '.clist [data-tut="bench"]', '#tabAdv', '[data-st="0"]', '#go', '#skip'], wait: 60_000 },
   // 거점 → 층 선택 → 1층에서 싸운다 (Three.js — CI 는 GPU 없이 그려 느리다: 게임이 알아채고 작게 그린다)
   // 3D 게임 둘은 CI 의 소프트웨어 그리기로 45~59초가 걸려 60초 제한에 닿곤 했다 → wait 로 여유를 준다
   { dir: 'ebell', name: '멈춘 종', landscape: true, start: ['#start', '#dSkip'], wait: 60_000 },

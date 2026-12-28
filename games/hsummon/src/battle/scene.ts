@@ -39,6 +39,8 @@ export interface BattleView {
   mark(ids: number[] | null): void;
   /** 지금 차례인 유닛 표시 */
   focus(i: number | null): void;
+  /** 그 유닛이 화면에 그려진 자리 (캔버스 왼쪽 위에서 센 CSS 픽셀: 가운데 x · y, 키 h). 없으면 null — 튜토리얼이 누를 적을 짚을 때 쓴다 */
+  spot(i: number): { x: number; y: number; h: number } | null;
   stop(): void;
   /** 전투 화면이 닫혔다: 그리기를 멈춘다 (메뉴에 있는 동안 배터리 · 발열을 아낀다). begin 이 다시 깨운다 */
   rest(): void;
@@ -326,6 +328,7 @@ class BattleScene extends Phaser.Scene {
   }
   markIds(ids: number[] | null): void { for (const [i, v] of this.views) v.marked = !!ids && ids.includes(i); }
   focusId(i: number | null): void { for (const [k, v] of this.views) v.focused = k === i; }
+  spotOf(i: number): { x: number; y: number; h: number } | null { const v = this.views.get(i); return v && !v.dead ? { x: v.root.x, y: v.root.y - v.h * 0.5, h: v.h } : null; }
 
   // ----- 이펙트 -----
   private fx(key: string, x: number, y: number, size: number, color: number | null, ms = 380, add = true): void {
@@ -497,6 +500,7 @@ export function createBattleView(parent: HTMLElement, hooks: ViewHooks): BattleV
     setSpeed: (n) => { scene.speed = n; },
     mark: (ids) => scene.markIds(ids),
     focus: (i) => scene.focusId(i),
+    spot: (i) => { const p = scene.spotOf(i); const k = game.canvas.clientWidth / Math.max(1, game.scale.width); return p && k > 0 ? { x: p.x * k, y: p.y * k, h: p.h * k } : null; },
     stop: () => { stopped = true; },
     rest: () => { scene.fxm?.clear(); game.loop.sleep(); },
   };
