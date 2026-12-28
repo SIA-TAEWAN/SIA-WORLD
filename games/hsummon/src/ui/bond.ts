@@ -30,17 +30,28 @@ function sceneOf(c: string): { far: string; ground?: string } {
   return dg >= 0 ? bgOf('dg', dg) : bgOf('stage', 0);
 }
 
-/** '인연' 탭의 내용: 소개 한 줄 + 이야기 세 줄 (읽음 = 체크 · 새 이야기 = 금빛 줄과 빨간 점 · 잠김 = 자물쇠와 필요한 레벨) */
+/**
+ * '인연' 탭의 내용: 소개 한 줄 + 인연 길 (하트 세 칸을 잇는 줄 — 읽은 만큼 금빛) + 이야기 카드 세 장.
+ * 카드 한 장 = 그 이야기가 펼쳐지는 곳의 그림 위에 나오는 인물들이 나란히 (소환사 문양 — 하트 — 그 캐릭터 · 잠깐 나오는 캐릭터는 작게, 아직 없는 캐릭터는 그림자),
+ * 아래에 제목과 상태 (읽음 = 체크 띠 · 새 이야기 = 금빛 테와 빨간 점 + 받을 다이아 · 잠김 = 어두운 그림자와 자물쇠 + 필요한 레벨). 셋을 다 읽으면 길 전체가 빛난다.
+ */
 export function bondBody(c: string): string {
   const t = BOND_TEXT[c];
   if (!t) return '<p class="rule soft">이야기를 준비하고 있어요</p>';
+  const st = G.s.chars.filter((x) => x.c === c).reduce((m, x) => Math.max(m, x.st), 1);
+  const bg = sceneOf(c);
+  const read = bondRead(G.s, c);
+  const has = (id: string): boolean => G.s.chars.some((x) => x.c === id);
   const rows = t.ch.map((ch, i) => {
-    const st = bondSt(G.s, c, i);
-    const mark = st === 'read' ? '<i class="chk on"></i>' : st === 'ready' ? `<b class="bno">${i + 1}</b>` : `<img class="lockic" alt="잠김" src="${icon('lock')}" />`;
-    const note = st === 'read' ? '다시 보기' : st === 'ready' ? '새 이야기' : st === 'wait' ? '앞 이야기를 먼저 읽어요' : `Lv.${BOND.lv[i]}에 열려요`;
-    return `<button class="row plate bch ${st}" type="button" data-bch="${i}">${mark}<span><b>${esc(ch.t)}</b><small>${note}</small></span>${st === 'read' ? '' : cur('dia', BOND.dia[i])}${st === 'ready' ? '<i class="dot"></i>' : ''}</button>`;
+    const state = bondSt(G.s, c, i);
+    const guests = [...new Set(ch.l.map(([who]) => who).filter((who) => who !== 'me' && who !== 'it' && who !== c && CHAR[who]))].slice(0, 2);
+    const note = state === 'read' ? '다시 보기' : state === 'ready' ? '새 이야기' : state === 'wait' ? '앞 이야기 먼저' : `Lv.${BOND.lv[i]}`;
+    const cast = `<span class="bcast"><img class="sum" alt="${SUMMONER}" src="${icon('gacha')}" /><i class="bheart"></i><img class="it" alt="${esc(CHAR[c].name)}" src="${faceOf(c, Math.min(st, 4))}" />${guests.map((g) => `<img class="gst${has(g) ? '' : ' no'}" alt="${esc(CHAR[g].name)}" src="${faceOf(g)}" />`).join('')}</span>`;
+    const badge = state === 'read' ? '<i class="chk on"></i>' : state === 'ready' ? '<i class="dot"></i>' : `<img class="lockic" alt="잠김" src="${icon('lock')}" />`;
+    return `<button class="bch bcard ${state}" type="button" data-bch="${i}"><span class="bpic" style="background-image:url('${bg.far}')">${cast}<em>${i + 1}</em>${badge}</span><b>${esc(ch.t)}</b><small>${note}</small>${state === 'read' ? '' : cur('dia', BOND.dia[i])}</button>`;
   }).join('');
-  return `<p class="bintro">${esc(t.intro)}</p><div class="list bondl">${rows}</div>`;
+  const track = `<div class="btrack${read >= BOND_N ? ' full' : ''}" aria-label="인연 ${read}/${BOND_N}">${t.ch.map((_, i) => `<i class="${i < read ? 'on' : ''}"></i>`).join('<u></u>')}<b>${read >= BOND_N ? '깊은 인연' : `인연 ${read}/${BOND_N}`}</b></div>`;
+  return `<p class="bintro">${esc(t.intro)}</p>${track}<div class="list bondl bcards${read >= BOND_N ? ' full' : ''}">${rows}</div>`;
 }
 /** 이야기 줄을 누르면: 읽을 수 있으면 보여 주고, 처음이면 읽었다고 적어 보상을 받는다. back = 캐릭터 창을 다시 그린다 */
 export function onBond(p: ParentNode, c: string, st: number, back: () => void): void {

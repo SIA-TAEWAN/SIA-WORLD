@@ -14,7 +14,8 @@ import { KnightRig, cutRigTexture, hasRig, rigTexture, rigUrl, type AttackKind }
 import { CALM, Fx, type Bits } from './fx';
 
 export interface BattleHooks {
-  sfx(name: string): void;
+  /** rate = 음높이 배율 (연타 · 되풀이가 똑같이 들리지 않게), vol = 음량 배율. 'syn:' 으로 시작하는 이름은 코드로 만드는 낮은 울림 (util/synth.ts) */
+  sfx(name: string, rate?: number, vol?: number): void;
   /** 전리품이 튀어나왔다: 전투 화면 안의 자리(0~1) 와 개수 */
   loot?(fx: number, fy: number, n: number): void;
   /** 축하할 일: 보스 승리 · 레벨 업 · 새 지역 */
@@ -83,9 +84,25 @@ const TALK = {
   fight: ['받아라!', '이얍!', '물러서지 마!', '하나 더!'],
   boss: ['조심해!', '함께 간다!', '지지 않아!', '버텨!'],
 };
-interface Hero { rig: KnightRig; elem: Elem | null; next: number; skillIn: number; x: number; down: boolean }
-/** push = 맞고 밀린 거리 (곧 돌아온다), flash = 하얗게 번쩍이는 남은 시간, by = 마지막으로 때린 기사의 원소 (쓰러질 때 그 색으로 터진다) */
-interface Foe { img: Phaser.GameObjects.Image; id: string; boss: boolean; poses: boolean; h: number; hurt: number; atk: number; nextAtk: number; serial: string; dying: boolean; push: number; flash: number; by: Elem | null }
+/** off = 제자리에서 벗어난 거리 (움츠렸다 내딛고 돌아온다), hitIn = 이번 공격이 닿기까지 남은 시간, lunge = 닿는 순간 내딛는 거리, swings = 휘두른 횟수 (베는 각도를 번갈아 바꾼다) */
+interface Hero { rig: KnightRig; elem: Elem | null; next: number; skillIn: number; x: number; down: boolean; off: number; hitIn: number; lunge: number; swings: number }
+/** push = 맞고 밀린 거리 (곧 돌아온다), flash = 하얗게 번쩍이는 남은 시간, by = 마지막으로 때린 기사의 원소 (쓰러질 때 그 색으로 터진다), sq · sqT = 맞고 눌렸다 튕기는 세기와 그 뒤 흐른 시간 */
+interface Foe { img: Phaser.GameObjects.Image; id: string; boss: boolean; poses: boolean; h: number; hurt: number; atk: number; nextAtk: number; serial: string; dying: boolean; push: number; flash: number; by: Elem | null; sq: number; sqT: number }
+/**
+ * 타격의 세기 단계: 기본 공격 < 치명타 < 기술 < 궁극기 < 대장 막타.
+ * stop = 멈칫(초; 기본 공격은 걸지 않는다), shake = 흔들림 [ms, 세기], push = 밀림(화면 폭에 대한 비율), flash = 하얗게 번쩍(초), sq = 눌림.
+ * 보이는 것만 바꾼다 — 규칙의 피해 · 속도와는 상관없다.
+ */
+const HIT = {
+  basic: { stop: 0, shake: [0, 0], push: 0.012, flash: 0, sq: 0.07 },
+  crit: { stop: 0.07, shake: [120, 0.006], push: 0.03, flash: 0.08, sq: 0.18 },
+  skill: { stop: 0.09, shake: [160, 0.008], push: 0.04, flash: 0.08, sq: 0.22 },
+  ult: { stop: 0.12, shake: [460, 0.017], push: 0.07, flash: 0.11, sq: 0.28 },
+} as const;
+/** 작은 멈칫(치명타 · 처치)끼리는 이만큼 띄운다 (ms): 넷이 잇달아 치명타를 내도 화면이 내내 끊기지 않게 */
+const STOP_GAP = 380;
+/** 한꺼번에 떠 있는 피해 숫자 상한 (넘으면 작은 숫자부터 건너뛴다) */
+const TEXT_MAX = 14;
 
 class Battle extends Phaser.Scene {
   private far!: Phaser.GameObjects.TileSprite;
@@ -114,6 +131,16 @@ class Battle extends Phaser.Scene {
   private motes: Mote[] = [];
   private moteField = 0;
   private stop = 0;
+  /** 마지막으로 멈칫한 때 (performance.now) */
+  private stopAt = -1e9;
+  /** 대장 막타 뒤의 느린 화면이 남은 시간 (초) */
+  private slow = 0;
+  /** 대장 막타 뒤 흐른 시간 (초; 화면이 당겨졌다 돌아온다). 음수 = 없음 */
+  private fin = -1;
+  /** 피해 숫자: 다 쓴 글자를 돌려 쓴다 */
+  private texts: Phaser.GameObjects.Text[] = [];
+  private textLive = 0;
+  private lane = 0;
   private talkIn = 5;
   private lastStage = -1;
   private W = 0;
@@ -251,7 +278,7 @@ class Battle extends Phaser.Scene {
       const rig = new KnightRig(this, want[i].key, want[i].look);
       this.add.existing(rig);
       rig.setDepth(10 + n);
-      return { rig, elem: want[i].elem, next: 0.2 + n * 0.19, skillIn: 2.5 + n * 1.3, x: 0, down: false };
+      return { rig, elem: want[i].elem, next: 0.2 + n * 0.19, skillIn: 2.5 + n * 1.3, x: 0, down: false, off: 0, hitIn: 0, lunge: 0, swings: n };
     });
     this.partySig = sig;
     this.placeHeroes();
@@ -329,7 +356,7 @@ class Battle extends Phaser.Scene {
     const src = img.texture.getSourceImage();
     const h = this.H * w.h;
     img.setScale(h / Math.max(src.height, 1));
-    this.foe = { img, id: w.id, boss: w.boss, poses: keys.length > 1, h, hurt: 0, atk: -1, nextAtk: 1.2, serial: w.serial, dying: false, push: 0, flash: 0, by: null };
+    this.foe = { img, id: w.id, boss: w.boss, poses: keys.length > 1, h, hurt: 0, atk: -1, nextAtk: 1.2, serial: w.serial, dying: false, push: 0, flash: 0, by: null, sq: 0, sqT: 0 };
     if (w.boss) {
       this.hooks.sfx('boss_appear');
       // 대장 등장: 붉게 번쩍, 바닥에 마법진, 화면이 훅 당겨진다
@@ -356,14 +383,21 @@ class Battle extends Phaser.Scene {
       this.fx.bits(img.x, cy, { tex: 'streak', mode: 'line', tint: 0xfff2c0, n: f.boss ? 16 : 7, power: f.h * (f.boss ? 1.9 : 1.2), size: f.boss ? 1.5 : 1 });
       if (this.fxReady('ring')) this.fx.ring('fx:ring', img.x, cy, c, f.h * (f.boss ? 3 : 1.7), false, 360);
       if (this.fxReady('smoke')) this.fx.puff(img.x, img.y - f.h * 0.3, 0xffffff, f.h * (f.boss ? 1.5 : 1.1));
+      // 마지막 한 칼: 몸을 가로지르는 베인 자국 (대장은 엇갈린 두 줄), 바닥에 튀었다 떨어지는 금빛 조각
+      const rot = Math.random() < 0.5 ? -0.6 : 0.6;
+      this.fx.claw(img.x, cy, 0xffffff, f.h * (f.boss ? 2.4 : 1.7), 1, rot);
+      if (f.boss) this.fx.claw(img.x, cy, c, f.h * 2.4, 1, -rot);
+      this.fx.bits(img.x, cy, { tex: 'shard', mode: 'fall', tint: 0xffd766, n: f.boss ? 10 : 4, power: f.h * (f.boss ? 1.2 : 0.9) });
+      if (f.boss) this.finisher();
       if (!show) {
         this.float(`+${fmt(killGold(s) * (f.boss ? B.bossReward : 1))}`, img.x, img.y - f.h * 1.05, '#ffe27a', f.boss ? 24 : 17, f.boss);
-        this.hooks.sfx(f.boss ? 'monster_die' : 'kill_pop');
+        // 처치 소리는 조금씩 다른 높이로. 대장 막타에는 낮게 깔리는 울림을 겹친다
+        if (f.boss) { this.hooks.sfx('monster_die'); this.hooks.sfx('syn:boom'); } else this.hooks.sfx('kill_pop', 0.92 + Math.random() * 0.2);
         this.hooks.loot?.(Math.min(0.92, img.x / this.W), cy / this.H, f.boss ? 14 : 3);
       }
       if (f.boss) {
         // 대장: 연달아 터지고 화면이 하얗게 번쩍
-        if (!show) { this.punch(0.14, 420, 0.014); this.glare(220, 255, 244, 200); }
+        if (!show) { this.punch(0.11, 420, 0.014); this.glare(220, 255, 244, 200); }
         const x = img.x;
         const h = f.h;
         for (let i = 1; i <= 4; i++) this.time.delayedCall(i * 110, () => {
@@ -381,7 +415,22 @@ class Battle extends Phaser.Scene {
     else {
       img.setTintFill(0xffffff);
       this.time.delayedCall(60, () => { if (img.active) img.clearTint(); });
-      this.tweens.add({ targets: img, x: img.x + this.W * (f.boss ? 0.06 : 0.2), y: img.y - this.H * (f.boss ? 0.02 : 0.1), angle: f.boss ? 8 : 50, alpha: 0, scaleX: img.scaleX * (f.boss ? 1.3 : 0.8), scaleY: img.scaleY * (f.boss ? 1.3 : 0.8), duration: f.boss ? 620 : 340, ease: 'Cubic.easeOut', onComplete: () => img.destroy() });
+      if (f.boss) this.tweens.add({ targets: img, x: img.x + this.W * 0.06, y: img.y - this.H * 0.02, angle: 8, alpha: 0, scaleX: img.scaleX * 1.3, scaleY: img.scaleY * 1.3, duration: 620, ease: 'Cubic.easeOut', onComplete: () => img.destroy() });
+      else {
+        // 얻어맞아 뒤로 튕겨 오른 뒤 빙글 돌며 떨어진다 (칠 때마다 높이 · 도는 쪽이 조금씩 다르다)
+        const far = 0.17 + Math.random() * 0.09;
+        this.tweens.add({
+          targets: img, duration: 400, onComplete: () => img.destroy(),
+          props: {
+            x: { value: img.x + this.W * far, ease: 'Cubic.easeOut' },
+            y: { value: img.y + this.H * 0.03, ease: 'Back.easeIn', easeParams: [4 + Math.random() * 3] },
+            angle: { value: (Math.random() < 0.75 ? 1 : -1) * (60 + Math.random() * 70), ease: 'Linear' },
+            scaleX: { value: img.scaleX * 0.75, ease: 'Linear' },
+            scaleY: { value: img.scaleY * 0.75, ease: 'Linear' },
+            alpha: { value: 0, ease: 'Expo.easeIn' },
+          },
+        });
+      }
     }
     if (this.foe === f) this.foe = null;
   }
@@ -453,8 +502,26 @@ class Battle extends Phaser.Scene {
   /** 화면이 멈칫 + 흔들 ('움직임 줄이기' 에서는 하지 않는다) */
   private punch(stop: number, ms: number, power: number): void {
     if (CALM) return;
-    this.stop = Math.max(this.stop, stop);
-    this.cameras.main.shake(ms, power);
+    this.freeze(stop);
+    // 큰 흔들림은 이미 흔들리는 중이어도 새로 건다 (작은 것은 겹치면 넘어간다)
+    if (ms > 0) this.cameras.main.shake(ms, power, power >= 0.012);
+  }
+  /** 멈칫만. 0.1초보다 짧은 것은 STOP_GAP 안에 다시 걸리지 않는다: 화면의 공격 박자가 늘어지지 않게 */
+  private freeze(sec: number): void {
+    if (CALM || sec <= 0) return;
+    const t = performance.now();
+    if (sec < 0.1 && t - this.stopAt < STOP_GAP) return;
+    this.stopAt = t;
+    this.stop = Math.max(this.stop, sec);
+  }
+  /** 대장 막타: 멈칫 → 느린 화면 한 박자 + 화면이 대장 쪽으로 당겨졌다 돌아온다 + 진동 (큰 순간에만) */
+  private finisher(): void {
+    if (CALM) return;
+    this.stop = Math.max(this.stop, 0.11);
+    this.stopAt = performance.now();
+    this.slow = 0.42;
+    this.fin = 0;
+    try { if (!document.hidden) navigator.vibrate?.([24, 50, 70]); } catch { /* 진동이 없는 기기 */ }
   }
   /** 화면이 한 색으로 번쩍 ('움직임 줄이기' 에서는 하지 않는다) */
   private glare(ms: number, r: number, g: number, b: number): void {
@@ -475,21 +542,38 @@ class Battle extends Phaser.Scene {
     this.tweens.add({ targets: img, scaleX: s, scaleY: s, duration: 170, ease: 'Back.easeOut' });
     this.fx.go(img, { y: img.y - size * 0.5, alpha: 0, delay: 650, duration: 300, ease: 'Sine.easeIn' });
   }
-  /** 맞은 몬스터: 밀리고 (대장은 절반) 세게 맞았으면 하얗게 번쩍 */
-  private knock(f: Foe, push: number, flash = 0): void {
+  /** 맞은 몬스터: 밀리고 (대장은 절반) 세게 맞았으면 하얗게 번쩍, 눌렸다가 튕겨 돌아온다 (sq) */
+  private knock(f: Foe, push: number, flash = 0, sq = 0): void {
     f.push = Math.max(f.push, this.W * push * (f.boss ? 0.5 : 1));
-    if (!CALM) f.flash = Math.max(f.flash, flash);
+    if (CALM) return;
+    f.flash = Math.max(f.flash, flash);
+    const left = f.sq * Math.exp(-f.sqT * 9);
+    if (sq >= left) { f.sq = sq * (f.boss ? 0.6 : 1); f.sqT = 0; }
   }
   /** 떠오르는 숫자. crit = 치명타: 더 굵은 붉은 테두리로 크게 튀어나와 기울었다가 바로 선다 */
   private float(text: string, x: number, y: number, color: string, size: number, big = false, hold = 420, crit = false): void {
-    y -= Math.random() * 22 * this.u; // 여러 명이 같이 때려도 숫자가 한자리에 겹치지 않게
-    const t = this.add.text(x + (Math.random() - 0.5) * 44 * this.u, y, text, {
-      fontFamily: F_UI, fontSize: `${Math.round(size * this.u)}px`, color, stroke: crit ? '#8a1408' : '#3a2208', strokeThickness: Math.round((crit ? 6 : 4) * this.u),
-    }).setOrigin(0.5, 1).setDepth(crit ? 26 : 25);
-    if (big) t.setScale(crit && !CALM ? 2.1 : 1.5);
+    if (this.textLive >= TEXT_MAX && !big) return;
+    // 여러 명이 같이 때려도 숫자가 한자리에 겹치지 않게: 다섯 줄을 차례로 돌아가며 쓴다 (옆으로 · 위아래로 어긋난다)
+    const lane = (this.lane = (this.lane + 1) % 5);
+    x += ((lane * 2) % 5 - 2) * 15 * this.u + (Math.random() - 0.5) * 8 * this.u;
+    y -= (lane % 2) * 15 * this.u + Math.random() * 6 * this.u;
+    // 글자는 만들고 버리지 않고 돌려 쓴다 (글자 하나가 캔버스 하나다)
+    const t = this.texts.pop() ?? this.add.text(0, 0, '', { fontFamily: F_UI }).setOrigin(0.5, 1);
+    this.textLive++;
+    t.style.setStyle({ fontFamily: F_UI, fontSize: `${Math.round(size * this.u)}px`, color, stroke: crit ? '#8a1408' : '#3a2208', strokeThickness: Math.round((crit ? 6 : 4) * this.u) }, false);
+    if (t.text === text) t.updateText(); else t.setText(text);
+    t.setPosition(x, y).setDepth(crit ? 26 : 25).setAlpha(1).setAngle(0).setVisible(true);
+    // 작게 튀어나와 제 크기로 (살짝 넘쳤다 돌아온다). 치명타 · 기술은 크게 튀어나와 줄어든다
+    t.setScale(CALM ? 1 : big ? (crit ? 2.2 : 1.55) : 0.55);
     if (crit && !CALM) t.setAngle(Math.random() < 0.5 ? -10 : 10);
-    this.tweens.add({ targets: t, y: y - (crit ? 44 : 34) * this.u, scale: 1, angle: 0, duration: big ? 300 : 200, ease: 'Back.easeOut' });
-    this.tweens.add({ targets: t, alpha: 0, delay: crit ? hold + 160 : hold, duration: 260, onComplete: () => t.destroy() });
+    this.tweens.add({ targets: t, y: y - (crit ? 44 : 34) * this.u, scale: 1, angle: 0, duration: big ? 300 : 220, ease: 'Back.easeOut' });
+    // 치명타: 자리를 잡은 뒤 부르르 떤다
+    if (crit && !CALM) this.tweens.add({ targets: t, x: x + 3.5 * this.u, delay: 300, duration: 38, yoyo: true, repeat: 2, ease: 'Sine.easeInOut' });
+    this.tweens.add({ targets: t, alpha: 0, delay: crit ? hold + 180 : hold, duration: 260, onComplete: () => {
+      this.textLive--;
+      t.setVisible(false);
+      if (this.texts.length < TEXT_MAX) this.texts.push(t); else t.destroy();
+    } });
   }
   private say(text: string, color: number, sec: number): void {
     this.banner?.destroy();
@@ -608,10 +692,11 @@ class Battle extends Phaser.Scene {
       }
     }
     const f = this.foe;
-    if (f && !f.dying) { f.hurt = 0.3; f.by = k; this.knock(f, 0.06, 0.1); }
+    if (f && !f.dying) { f.hurt = 0.3; f.by = k; this.knock(f, HIT.ult.push, HIT.ult.flash, HIT.ult.sq); }
+    this.hooks.sfx('syn:slam', 0.85);
     // 원소 빛으로 번쩍, 멈칫, 기둥 셋이 차례로 솟고 고리가 퍼진다
     this.glare(240, (c >> 16) & 255, (c >> 8) & 255, c & 255);
-    this.punch(0.12, 460, 0.017);
+    this.punch(HIT.ult.stop, HIT.ult.shake[0], HIT.ult.shake[1]);
     this.shock(tx, this.feetY + H * 0.02, `${k}_ring`, 0xffffff, W * 0.7);
     this.shock(tx, this.feetY + H * 0.02, 'rune_circle', c, W * 0.5);
     this.spray(tx, this.feetY - H * 0.2, c, 24, H * 0.4);
@@ -637,6 +722,10 @@ class Battle extends Phaser.Scene {
     h.rig.attack(kind);
     const hits = kind === 'combo' ? [0.1, 0.26, 0.42] : [skill ? 0.3 : m.hit];
     const crit = Math.random() < critChance(s);
+    // 몸의 무게: 닿기 전까지 살짝 움츠렸다가 닿는 순간 내딛는다 (마법을 쏘는 동작은 반동으로 물러난다)
+    h.hitIn = hits[0];
+    h.lunge = this.W * (kind === 'cast' ? -0.012 : skill ? 0.034 : kind === 'combo' ? 0.016 : 0.024);
+    const swing = h.swings++;
     if (skill && h.elem) { this.charge(h, h.elem); this.skillShot(h, f, h.elem, hits[0]); }
     hits.forEach((at, i) => {
       // 기본 공격: 맞는 때에 닿도록 조금 먼저 원소의 칼바람 · 화살 · 돌을 날려 보낸다 (맞는 때는 그대로)
@@ -650,6 +739,9 @@ class Battle extends Phaser.Scene {
         if (f.dying || !f.img.active) return;
         const tint = h.elem ? ELEM_TINT[h.elem] : 0xffffff;
         const y = f.img.y - f.h * (0.35 + Math.random() * 0.3);
+        // 베인 자국: 칠 때마다 올려 베기 · 내려 베기가 번갈아 (연타는 한 대마다 뒤집힌다)
+        const cut = ((swing + i) % 2 ? -1 : 1) * (0.5 + Math.random() * 0.35);
+        if (!skill) this.fx.claw(f.img.x - f.h * 0.05, y, i === 0 && crit ? 0xffffff : tint, f.h * (i === 0 && crit ? 1.5 : 0.95), 1, cut);
         this.burst(f.img.x - f.h * 0.1, y, skill && h.elem ? `${h.elem}_burst` : h.elem ? `${h.elem}_slash` : 'slash', skill ? 0xffffff : tint, f.h * (skill ? 1.7 : 1.1), !skill);
         f.hurt = 0.16;
         f.by = h.elem;
@@ -657,25 +749,30 @@ class Battle extends Phaser.Scene {
           // 기술: 원소 고리가 바닥에 퍼지고, 원소마다 다른 마무리가 터진다
           this.shock(f.img.x, f.img.y, h.elem ? `${h.elem}_ring` : 'ring', 0xffffff, f.h * 2.6);
           if (h.elem) { this.skillHit(f, h.elem, y); if (i === 0) this.mark(f, h.elem); } else this.spray(f.img.x, y, tint, 12, f.h * 1.1);
-          this.punch(0.05, h.elem === 'earth' ? 190 : 150, h.elem === 'earth' ? 0.009 : 0.007);
-          this.knock(f, 0.03, 0.06);
+          // 땅의 기술은 더 묵직하게 울린다
+          this.punch(HIT.skill.stop, HIT.skill.shake[0] + (h.elem === 'earth' ? 40 : 0), HIT.skill.shake[1] + (h.elem === 'earth' ? 0.002 : 0));
+          this.knock(f, HIT.skill.push, HIT.skill.flash, HIT.skill.sq);
         } else if (crit && i === 0) {
           // 치명타: 별이 터지고 금빛 고리 · 속도선, 몬스터가 하얗게 번쩍이며 밀린다
           this.burst(f.img.x, y, 'crit', 0xffffff, f.h * 1.7, false);
           this.spray(f.img.x, y, 0xffd36a, 7, f.h * 0.9);
           this.fx.bits(f.img.x, y, { tex: 'streak', mode: 'line', tint: 0xffe27a, n: 8, power: f.h * 1.3, size: 1.2 });
           if (this.fxReady('ring')) this.fx.ring('fx:ring', f.img.x, y, 0xffd36a, f.h * 1.8, false, 300);
-          this.punch(0.045, 100, 0.005);
-          this.knock(f, 0.025, 0.07);
+          this.fx.claw(f.img.x, y, 0xffe27a, f.h * 1.5, 1, -cut);
+          this.punch(HIT.crit.stop, HIT.crit.shake[0], HIT.crit.shake[1]);
+          this.knock(f, HIT.crit.push, HIT.crit.flash, HIT.crit.sq);
         } else {
-          this.fx.bits(f.img.x - f.h * 0.1, y, { ...ef.bit, n: 4, power: f.h * 0.6 });
-          this.knock(f, 0.008);
+          this.fx.bits(f.img.x - f.h * 0.1, y, { ...ef.bit, n: 5, power: f.h * 0.7 });
+          this.knock(f, HIT.basic.push, 0, HIT.basic.sq);
         }
         if (i === 0) {
           const dmg = dps * m.gap * (skill ? 2.2 : 1) * (crit ? 1.5 : 1) * (0.9 + Math.random() * 0.2);
           this.float(`${fmt(Math.max(1, dmg))}${crit ? '!' : ''}`, f.img.x, f.img.y - f.h * 0.9, crit ? '#ffd83d' : skill && h.elem ? ELEM_TEXT[h.elem] : '#ffffff', crit ? 27 : skill ? 20 : 15, crit || skill, 420, crit);
-          this.hooks.sfx(skill && h.elem ? `skill_${h.elem}` : crit ? 'crit' : 'hit');
-        }
+          // 소리: 같은 타격음이 똑같이 되풀이되지 않게 높이를 조금씩 바꾸고, 치명타 · 기술에는 낮은 울림을 겹친다
+          if (skill && h.elem) { this.hooks.sfx(`skill_${h.elem}`); this.hooks.sfx('syn:slam', h.elem === 'earth' ? 0.8 : 1); }
+          else if (crit) { this.hooks.sfx('crit', 0.96 + Math.random() * 0.1); this.hooks.sfx('syn:thud'); }
+          else this.hooks.sfx('hit', 0.92 + Math.random() * 0.18);
+        } else if (!skill) this.hooks.sfx('hit', 1 + i * 0.1, 0.55); // 연타의 둘째 · 셋째: 차츰 높게, 조금 작게
       });
     });
     if (skill && h.elem === 'water') {
@@ -691,7 +788,20 @@ class Battle extends Phaser.Scene {
     let dt = Math.min(deltaMs / 1000, 0.1);
     this.syncMotes(dt);
     // 멈칫: 세게 맞은 순간 잠깐 느려진다
-    if (this.stop > 0) { this.stop -= dt; dt *= 0.1; }
+    // 대장 막타 뒤에는 한 박자 느리게. 둘 다 이 장면의 시간(동작 · 효과 · 예약된 타격)만 늦춘다 — 게임 진행(store)의 시계는 그대로다
+    let pace = 1;
+    if (this.stop > 0) { this.stop -= dt; pace = 0.05; }
+    else if (this.slow > 0) { this.slow -= dt; pace = 0.35; }
+    if (this.tweens.timeScale !== pace) { this.tweens.timeScale = pace; this.time.timeScale = pace; }
+    if (this.fin >= 0) {
+      // 화면이 대장 쪽으로 훅 당겨졌다가 천천히 돌아온다 (실제 시간으로)
+      this.fin += dt;
+      const k = this.fin < 0.07 ? this.fin / 0.07 : this.fin < 0.5 ? 1 : Math.max(0, 1 - (this.fin - 0.5) / 0.3);
+      const e = k * k * (3 - 2 * k);
+      this.cameras.main.setZoom(1 + 0.11 * e).setScroll(this.W * 0.04 * e, this.H * 0.02 * e);
+      if (this.fin >= 0.8) { this.fin = -1; this.cameras.main.setZoom(1).setScroll(0, 0); }
+    }
+    dt *= pace;
     const real = this.store.tick();
     const now = this.store.now();
     // 던전을 보여 주는 동안: 진짜 상태 대신 '그 층의 대장과 싸워 이기는 싸움' 을 그린다 (사냥은 뒤에서 그대로 이어진다)
@@ -835,6 +945,14 @@ class Battle extends Phaser.Scene {
         }
       }
       h.rig.step(dt);
+      // 움츠림 → 내딛기 → 제자리
+      if (h.hitIn > 0) {
+        h.hitIn -= dt;
+        if (h.hitIn <= 0) h.off = CALM ? 0 : h.lunge;
+        else if (!CALM) h.off += (-this.W * 0.012 - h.off) * Math.min(1, dt * 16);
+      } else h.off = Math.abs(h.off) < 0.3 ? 0 : h.off * Math.max(0, 1 - dt * 8);
+      if (h.down) h.off = 0;
+      h.rig.x = h.x + h.off;
     });
 
     if (f && !f.dying) {
@@ -861,6 +979,7 @@ class Battle extends Phaser.Scene {
             const t = alive[alive.length - 1];
             if (t) {
               t.rig.hurt();
+              if (!CALM) { t.hitIn = 0; t.off = -this.W * (f.boss ? 0.03 : 0.014); } // 맞고 뒤로 밀렸다 돌아온다
               // 맞은 기사: 붉은 베임 + 할퀸 자국 + 튀는 불꽃. 대장의 공격은 바닥이 울리고 흙먼지가 인다
               const hy = this.feetY - this.H * 0.12;
               this.burst(t.x + this.W * 0.03, hy, 'slash', 0xff8a8a, this.H * (f.boss ? 0.3 : 0.18));
@@ -893,7 +1012,13 @@ class Battle extends Phaser.Scene {
       const squash = 1 + Math.sin(now / 300 + f.h) * 0.025;
       f.img.setPosition(x, this.feetY + (f.poses ? 0 : bob * 0.4));
       const base = f.h / Math.max(this.textures.get(`mob:${f.id}`).getSourceImage().height, 1);
-      f.img.setScale(base / squash, base * squash);
+      // 맞은 순간 옆으로 눌리고 위로 늘었다가, 출렁이며 제 모양으로 (멈칫하는 동안에는 눌린 채 멈춰 있다)
+      f.sqT += dt;
+      const sq = f.sq > 0.004 ? f.sq * Math.exp(-f.sqT * 9) * Math.cos(f.sqT * 27) : 0;
+      if (f.sq > 0 && f.sqT > 0.6) f.sq = 0;
+      f.img.setScale((base / squash) * (1 - sq), base * squash * (1 + sq * 0.8));
+      // 밀린 만큼 뒤로 젖혀진다 (발이 축)
+      f.img.setRotation(Math.min(0.16, (f.push / this.W) * 3.2));
     }
 
     // 체력 막대

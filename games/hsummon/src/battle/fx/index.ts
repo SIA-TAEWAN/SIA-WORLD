@@ -1,6 +1,6 @@
 /**
  * 전투 이펙트 (scene.ts 가 부른다). 규칙이 낸 사건 (Ev) 과 화면의 유닛만 보고 그린다 — 결과 · 기록 · 난수에는 닿지 않는다.
- *   on(evs, k)   사건 하나를 그리기 직전에: 그 사건에 얹을 이펙트 (타격 · 원소 · 상태 · 쓰러짐 · 웨이브 · 끝)
+ *   on(evs, k)   사건 하나를 그리기 직전에: 그 사건에 얹을 이펙트 (타격 · 원소 · 상태 · 쓰러짐 · 웨이브 · 끝). 타격이면 그 세기의 눈금을 feel 에 남긴다 (장면이 소리 · 진동에 쓴다)
  *   ult(s, …)    필살기 컷인이 끝난 바로 뒤의 큰 한 방
  *   step(ms)     프레임마다 (알갱이 · 차례 빛 · 대상 화살표 · 상태 표시). 돌려주는 값은 유닛 몸짓의 시간 배율 (멈칫 · 느리게)
  *   sync(b)      사건을 다 그린 뒤: 상태 표시를 지금 전투 상태에 맞춘다
@@ -12,6 +12,7 @@ import type Phaser from 'phaser';
 import type { BU, Battle, Ev } from '../../../../../supabase/functions/_shared/hsummon/battle.ts';
 import { ADD, ALIGN, FxCore, HOLD, INOUT, SPIN, TEX, UNDER } from './core';
 import { bitOf, cast, impact, implode, palOf, shoot, skill, strike, support, sweep } from './elements';
+import { feelOf, type Feel } from '../feel';
 
 /** scene.ts 의 UnitView 에서 이펙트가 보는 것 */
 export interface FxUnit {
@@ -49,6 +50,10 @@ export class BattleFx {
   private big = false;
   /** 지금 사건이 치명타인지 (숫자 뒤의 섬광) */
   private crit = false;
+  /** 방금 그린 타격의 눈금 (feel.ts): 장면이 소리 · 진동을 고를 때 읽는다. 타격이 아니면 null */
+  feel: Feel | null = null;
+  /** 이번 행동의 타격 수 · 피해 합 · 맞은 대상 (연타의 합계 숫자) */
+  private hits = 0; private sum = 0; private sumTg = new Set<number>();
   private focusIm: Phaser.GameObjects.Image;
   private markIm: Phaser.GameObjects.Image[] = [];
 
@@ -68,6 +73,7 @@ export class BattleFx {
     this.core.clear();
     this.actor = null; this.struck.clear(); this.shield.clear(); this.stat.clear();
     this.finale = false; this.ulting = false; this.big = false; this.crit = false;
+    this.feel = null; this.hits = 0; this.sum = 0; this.sumTg.clear();
     this.focusIm.setVisible(false);
     for (const m of this.markIm) m.setVisible(false);
   }
@@ -124,7 +130,7 @@ export class BattleFx {
   on(evs: Ev[], k: number, speed: number): Promise<void> | undefined {
     const c = this.core, e = evs[k];
     c.speed = speed;
-    this.big = false; this.crit = false;
+    this.big = false; this.crit = false; this.feel = null;
     switch (e.t) {
       case 'wave': this.wave(e.n); return;
       case 'turn': if (this.ulting) { this.ulting = false; c.shade(0); } return;
@@ -242,8 +248,10 @@ export class BattleFx {
   private act(evs: Ev[], k: number, ui: number, a: number): void {
     const c = this.core, s = this.views.get(ui);
     this.struck.clear();
+    this.hits = 0; this.sum = 0; this.sumTg.clear();
+    this.actor = s ?? null;
     if (!s) return;
-    this.actor = s; this.area = false;
+    this.area = false;
     if (c.soft) return;
     const p = this.at(s), el = s.u.elem as string, pal = palOf(el);
     if (a === 3) {
@@ -321,6 +329,11 @@ export class BattleFx {
     this.ulting = true;
     const id = ++this.ultId;
     if (!c.lite) { c.shade(0.5, pal.a, 0.14); c.punch(0.035); }
+    // 집중선: 화면 가장자리에서 맞을 자리 (여럿이면 그 한가운데) 로 모인다
+    {
+      const b = tgt.length ? this.box(1 - s.u.side, tgt) : null;
+      if (b) c.lines((b.x0 + b.x1) / 2, (b.yT + b.yB) / 2 - b.h * 0.5, c.bright ? pal.a : 0xffffff, 520);
+    }
     if (!tgt.length) {
       // 아군에게 쓰는 필살기: 우리 쪽 전체에 빛이 번진다
       support(c, el, p.x, p.y, s.h, true);
@@ -343,19 +356,55 @@ export class BattleFx {
     this.crit = e.crit;
     const { x, y } = this.at(v), h = v.h;
     const el = (src ? src.u.elem : 'fire') as string, pal = palOf(el);
-    const broke = (this.shield.get(e.tg) ?? v.sh) > 0 && e.sh <= 0;
+    const shieldBefore = this.shield.get(e.tg) ?? v.sh;
+    const broke = shieldBefore > 0 && e.sh <= 0;
     this.shield.set(e.tg, e.sh);
     if (e.sh <= 0) this.stat.get(e.tg)?.delete('shield');
-    if (c.soft) { c.pulse('dot', x, y, 240, h * 1.1, h * 1.1, pal.a, ADD); return; }
-    const w = Math.min(1, share * 3) + (e.a === 2 ? 0.3 : 0) + (e.crit ? 0.3 : 0);
-    v.kb = Math.min(1.9, 0.75 + w * 0.75);
     const next = evs[k + 1];
     const multi = !!next && next.t === 'hit' && next.u === e.u;
+    // 이 행동의 타격인가 (반격 · 가시는 세지 않는다), 이 뒤로 같은 행동의 타격이 더 있는가
+    const own = !!this.actor && this.actor.u.i === e.u;
+    let last = true;
+    for (let i = k + 1; i < evs.length; i++) { const n = evs[i]; if (n.t === 'act' || n.t === 'turn' || n.t === 'wave' || n.t === 'end') break; if (n.t === 'hit' && n.u === e.u) { last = false; break; } }
+    const f = feelOf({ a: e.a, crit: e.crit, edge: e.edge, share, kill: e.hp <= 0, more: multi, guard: shieldBefore > 0 && e.sh > 0, n: own ? this.hits : 0 });
+    this.feel = f;
+    if (own) {
+      this.hits++; this.sum += e.dmg; this.sumTg.add(e.tg);
+      // 여러 번 친 기술: 마지막 한 대 뒤에 합계가 크게 뜬다 (한 대상이면 그 머리 위, 여럿이면 그 무리 위)
+      if (last && this.hits >= 2) {
+        const sum = this.sum, one = this.sumTg.size === 1, b = one ? null : this.box(v.u.side, [...this.sumTg]);
+        const tx = b ? (b.x0 + b.x1) / 2 : v.root.x, ty = b ? b.yT - b.h * 1.5 : v.root.y - v.headY - h * 0.5;
+        c.after(150, () => c.num(tx, ty, '합계 ' + sum, '#fff1a8', Math.max(15 * c.dpr, h * 0.3), true, c.soft ? 0 : 0xffb84a, 1000));
+      }
+    }
+    if (c.soft) { c.pulse('dot', x, y, 240, h * 1.1, h * 1.1, pal.a, ADD); return; }
+    const dull = f.tier === 0, weak = e.edge > 0 && !dull;
+    const w = (Math.min(1, share * 3) + (e.a === 2 ? 0.3 : 0) + (e.crit ? 0.3 : 0) + (weak ? 0.15 : 0)) * (dull ? 0.5 : 1);
+    v.kb = Math.min(1.9, 0.75 + w * 0.75);
     const dir = src ? src.facing : -v.facing;
-    // 1) 멈칫: 가벼운 타격 2프레임 … 무거운 타격 5프레임 (쓸고 지나가는 연타는 마지막에만)
-    if (!multi) c.freeze(34 + 50 * Math.min(1, w));
+    // 1) 멈칫 · 흔들림 · 화면 밀림: 세기의 눈금대로 (feel.ts — 기본 공격 < 스킬 · 치명타 < 필살기, 연타는 마지막 한 대에 제대로)
+    c.freeze(f.stop);
+    if (f.shake > 0) c.shake(f.shake, f.shakeMs);
+    c.kick(dir * h * f.kick);
     // 2) 맞은 자리의 흰 번쩍임
-    c.pulse('dot', x, y, 110, h * 1.0, h * 0.7, pal.b, ADD, { a: 0.55 });
+    c.pulse('dot', x, y, 110, h * 1.0, h * 0.7, dull ? 0xc9c6e0 : pal.b, ADD, { a: dull ? 0.35 : 0.55 });
+    if (dull) {
+      // 막힘 · 저항: 둔탁하게 — 잿빛 먼지 한 번, 보호막이 받아 냈으면 육각 방패가 번쩍
+      c.pulse('smoke', x, y, 280, h * 0.5, h * 1.05, 0xb9b6d6, 0, { a: 0.5 });
+      if (shieldBefore > 0 && e.sh > 0) c.pulse('hex', x, y, 220, h * 1.2, h * 1.32, 0x9fe6ff, ADD, { a: 0.85 });
+    }
+    if (weak && !e.splash) {
+      // 약점: 금빛 X 자 섬광 + 겹고리 + 튀는 별
+      c.pulse('spark', x, y, 250, h * 1.2, h * 3.2, 0xffe27a, ADD, { rot: PI / 4, a: 0.95 });
+      c.pulse('spark', x, y, 250, h * 1.2, h * 3.2, 0xffe27a, ADD, { rot: -PI / 4, a: 0.95 });
+      c.pulse('ring', x, y, 300, h * 0.3, h * 2.1, 0xffd766, ADD, { a: 0.85 });
+      c.pulse('ring', x, y, 300, h * 0.2, h * 1.4, 0xffffff, ADD, { a: 0.7, delay: 60 });
+      c.burst('star', x, y, 5, h * 1.5, h * 3.2, 0.42, h * 0.2, h * 0.05, 0xffe27a, 0xffffff, ADD | SPIN, h * 2, 2);
+    }
+    // 가장자리 번쩍임: 치명타는 금빛, 필살기의 마지막 한 대는 원소 색, 우리 편이 크게 맞으면 붉게
+    if (v.u.side === 0 && (e.crit || share >= 0.2)) c.edge(0xff3040, Math.min(0.75, 0.4 + share));
+    else if (e.crit) c.edge(0xffd27a, 0.5);
+    else if (f.tier === 3 && !multi) c.edge(pal.a, 0.55);
     // 3) 공격 종류에 따른 모양
     const st = src ? this.style(src) : 'melee';
     const r0 = rnd(-0.6, 0.6);
@@ -378,7 +427,7 @@ export class BattleFx {
       if (st === 'fast') c.pulse('cres', x - dir * h * 0.12, y, 200, h * 0.9, h * 1.5, pal.b, ADD, { rot: rot + 1.3, rot1: rot + 0.5, ry: 0.7, delay: 50 });
     }
     // 4) 튀는 불똥 (때린 쪽 반대로) + 원소 조각. 스킬 · 필살기의 첫 타격에는 그 원소의 큰 그림
-    c.burst('spark', x, y, 3 + 5 * w, h * 1.6, h * 4.2, 0.22, h * 0.45, h * 0.12, 0xffffff, pal.b, ADD | ALIGN, h * 2, 2.5, dir > 0 ? -1.0 : PI - 1.0, dir > 0 ? 1.0 : PI + 1.0);
+    c.burst('spark', x, y, 3 + 5 * w, h * 1.6, h * 4.2, 0.22, h * 0.45, h * 0.12, dull ? 0xc9c6e0 : 0xffffff, dull ? 0x8f8ca8 : pal.b, ADD | ALIGN, h * 2, 2.5, dir > 0 ? -1.0 : PI - 1.0, dir > 0 ? 1.0 : PI + 1.0);
     if (e.a >= 1 && !this.area && !this.struck.has(e.tg) && !e.splash) { this.struck.add(e.tg); skill(c, el, x, y, h, dir, e.a === 2 ? 1.3 : 1); }
     else {
       // 기본 공격의 첫 타격에는 그 원소의 짧은 그림 (연타 · 튀는 공격의 나머지는 조각만)
@@ -457,6 +506,9 @@ export class BattleFx {
     const c = this.core, { x, y } = this.at(v), h = v.h, pal = palOf(v.u.elem), boss = v.u.boss;
     this.stat.delete(i); this.shield.delete(i);
     if (c.soft) { c.pulse('dot', x, y, 320, h * 1.2, h * 1.2, 0xffffff, ADD); return; }
+    // 쓰러지는 순간: 하얗게 굳었다가 (scene 의 UnitView.die) 흩어진다 — 보스는 더 길게 멈추고 가장자리가 번쩍인다
+    c.freeze(boss ? 150 : 70);
+    if (boss) c.edge(pal.b, 0.7);
     // 몸이 빛 알갱이로 흩어져 올라간다 + 터지는 고리 + 올라가는 넋
     c.pulse('dot', x, y, 180, h * 1.3, h * 0.9, pal.b, ADD, { a: 0.6 });
     c.pulse('wave', x, y, 380, h * 0.4, h * (boss ? 3.6 : 2.3), pal.b, ADD);

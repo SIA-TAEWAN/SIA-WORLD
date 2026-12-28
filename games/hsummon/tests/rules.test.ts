@@ -3,6 +3,7 @@ import rankingDialog from '../../../shared/ranking-dialog.js?raw';
 import { Battle, autoPlay, replay } from '../../../supabase/functions/_shared/hsummon/battle.ts';
 import { BOSSES, CHAR, CHARS, ELEMS, GEARS, K, MOBS, STAGES, dayOf, dgFight, dowOf, edge, stageFight, statsOf, towerFight, weekOf, type Spec } from '../../../supabase/functions/_shared/hsummon/data.ts';
 import { Rng } from '../../../supabase/functions/_shared/hsummon/rng.ts';
+import { gainXp, stageXp, type Char } from '../../../supabase/functions/_shared/hsummon/rules.ts';
 import { ACH, ADMIN_FILL, BAG_MAX, DAILY, RuleError, achReward, cleanState, dexCount, dots, fightMinMs, fightOf, lvCost, newState, runAction, sweepMax, type ActionId, type HsState } from '../../../supabase/functions/_shared/hsummon/rules.ts';
 
 const T0 = Date.UTC(2026, 11, 24, 3, 0, 0); // 목요일 정오(한국)
@@ -111,6 +112,37 @@ describe('전투', () => {
 });
 
 describe('동작', () => {
+  it('관리자 계정은 경험치 물약도 가득 찬다 (다른 계정은 그대로, 더 많으면 줄이지 않는다)', () => {
+    const s = newState(T0), a = runAction(structuredClone(s), 'ping', [], { now: T0, rnd: () => 0.5 }).state, b = runAction(structuredClone(s), 'ping', [], { now: T0, rnd: () => 0.5, admin: true }).state;
+    expect(a.exp).toBe(s.exp); expect(b.exp).toBe(ADMIN_FILL.exp);
+    b.exp = ADMIN_FILL.exp + 3; expect(runAction(b, 'ping', [], { now: T0, rnd: () => 0.5, admin: true }).state.exp).toBe(ADMIN_FILL.exp + 3);
+  });
+  it('전투 경험치: 스테이지 적 레벨의 절반, 다음 레벨의 물약 값을 채우면 골드 없이 오르고, 레벨 상한에서는 쌓이지 않는다', () => {
+    expect(stageXp(0, 0)).toBe(1); expect(stageXp(9, 0)).toBe(5); expect(stageXp(39, 0)).toBe(20);
+    expect(stageXp(9, 1)).toBeGreaterThan(stageXp(9, 0));
+    const a: Char = { u: 1, c: 'k_fire', st: 1, lv: 1, tr: 0, lk: 0, g: [0, 0, 0] };
+    expect(gainXp(a, 1)).toMatchObject({ lv0: 1, lv1: 1, x0: 0, x1: 1, n0: lvCost(2).exp });
+    expect(gainXp(a, lvCost(2).exp + lvCost(3).exp)).toMatchObject({ lv0: 1, lv1: 3, x1: 1 });
+    a.lv = K.lvCap[0] - 1; a.x = 0;
+    expect(gainXp(a, 9999)).toMatchObject({ lv1: K.lvCap[0], x1: 0, n1: 0 });
+    expect(gainXp(a, 50)).toMatchObject({ lv0: K.lvCap[0], lv1: K.lvCap[0], x1: 0 });
+  });
+  it('스테이지를 이기면 출전한 캐릭터가 모두 전투 경험치를 받고, 물약 · 골드는 줄지 않는다 (결과에 캐릭터별로 실린다)', () => {
+    const w = world();
+    w.act('starter', 'k_fire');
+    { const s = w.s; s.chars[0].lv = 15; w.s = s; }
+    w.act('start', 'stage', 0, 0);
+    const run = w.s.run!, f = fightOf(run), res = autoPlay(run.my, f.waves, run.seed, { rule: f.rule });
+    expect(res.result.win).toBe(true);
+    w.skip(fightMinMs(res.result.acts));
+    const gold = w.s.gold, exp = w.s.exp, r = w.act('finish', res.inputs);
+    const xp = r.out.xp as { u: number; lv0: number; lv1: number; x1: number }[];
+    expect(xp.length).toBe(w.s.team.filter((u) => u > 0).length);
+    for (const g of xp) { const c = w.s.chars.find((x) => x.u === g.u)!; expect(c.lv).toBe(g.lv1); expect(c.x ?? 0).toBe(g.x1); expect(g.lv1 * 100 + g.x1).toBeGreaterThan(g.lv0 * 100); }
+    expect(w.s.gold).toBeGreaterThanOrEqual(gold); expect(w.s.exp).toBeGreaterThanOrEqual(exp);
+    // 저장했다 불러와도 그대로 (cleanState)
+    expect(cleanState(JSON.parse(JSON.stringify(w.s)), w.now).chars.map((c) => c.x ?? 0)).toEqual(w.s.chars.map((c) => c.x ?? 0));
+  });
   it('관리자 계정은 접속할 때마다 다이아 · 골드가 가득 찬다. 다른 계정은 그대로', () => {
     const s = newState(T0), a = runAction(structuredClone(s), 'ping', [], { now: T0, rnd: () => 0.5 }).state, b = runAction(structuredClone(s), 'ping', [], { now: T0, rnd: () => 0.5, admin: true }).state;
     expect([a.dia, a.gold]).toEqual([s.dia, s.gold]); expect([b.dia, b.gold]).toEqual([ADMIN_FILL.dia, ADMIN_FILL.gold]);

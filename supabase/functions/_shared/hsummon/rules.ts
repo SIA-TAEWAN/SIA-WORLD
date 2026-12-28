@@ -10,7 +10,7 @@
 import { Battle, replay, type Result } from './battle.ts';
 import {
   BOSSES, CHAR, CHARS, DG, ELEMS, GEAR, GEARS, HS_RULES, K, KNIGHTS, MOBS, STAGES, STARTERS,
-  dayOf, dgFight, dowOf, hardLevel, hellLevel, isBossStage, maxStage, seasonOf, stageFight, stageLevel, dgLevel, towerFight, weekOf,
+  dayOf, dgFight, dowOf, hardLevel, hellLevel, isBossStage, maxStage, seasonOf, stageFight, stageLevel, tierLevel, dgLevel, towerFight, weekOf,
   type Fight, type Spec,
 } from './data.ts';
 import { AR_ACTIONS, arAction, arAdvance, arDot, arFight, arFinish, arForfeit, arStart, arSync, cleanAr, isArAction, newAr, type ArCtx, type ArH, type ArOp, type ArState, type Opp } from './arena.ts';
@@ -20,7 +20,8 @@ import { EV, cleanCfg, cleanReward, dgMul, evDefault, featured, isWeekend, openO
 export class RuleError extends Error {}
 const no = (m: string): never => { throw new RuleError(m); };
 
-export interface Char { u: number; c: string; st: number; lv: number; tr: number; lk: number; g: [number, number, number] }
+/** x = 전투로 쌓인 경험치 (다음 레벨까지 — 스테이지를 이기면 오른다, gainXp). 없으면 0 */
+export interface Char { u: number; c: string; st: number; lv: number; tr: number; lk: number; g: [number, number, number]; x?: number }
 export interface Gear { u: number; g: string; p: number; lk: number }
 /** pick = 전설 보스 선택권 (pickC) */
 /** ess = 원소 정수 (지옥 난이도의 보상 — 초월 재료) */
@@ -29,6 +30,8 @@ export interface Mail { i: number; t: string; r: Reward; at: number }
 /** tier = 던전의 단계. 스테이지에서는 난이도 (0 보통 · 1 어려움 · 2 지옥) */
 export interface Run {
   k: 'stage' | 'tower' | 'dg' | 'arena'; id: number; tier: number; seed: number; my: (Spec | null)[]; at: number; v: number;
+  /** 출전한 캐릭터의 번호 (my 와 같은 차례, 빈 칸 0): 이기면 전투 경험치를 받는다. 예전에 시작한 판에는 없다 */
+  u?: number[];
   /** 아레나: 상대의 방어 팀 · 상대 (arena.ts) */
   foe?: Spec[]; opp?: Pick<Opp, 'id' | 'bot' | 'n' | 'r' | 'pw'>;
 }
@@ -75,9 +78,9 @@ export interface HsState {
 export interface Grant { id: number; title: string; dia?: number; reward?: unknown }
 /** ev = 서버의 이벤트 설정 (없으면 상태에 적힌 것을 그대로 둔다) */
 /** ar = 서버가 주는 아레나 점수 · 방어 기록 · 상대 후보 (테스트 모드에는 없다 — arena.ts) */
-export interface Ctx { now: number; rnd: () => number; sia?: number; inbox?: Grant[]; ev?: unknown; ar?: ArCtx; /** 관리자 계정: 접속할 때마다 다이아 · 골드를 가득 (서버가 계정을 보고 정한다. 관리자는 랭킹에서 빠져 있다) */ admin?: boolean }
+export interface Ctx { now: number; rnd: () => number; sia?: number; inbox?: Grant[]; ev?: unknown; ar?: ArCtx; /** 관리자 계정: 접속할 때마다 다이아 · 골드 · 경험치 물약을 가득 (서버가 계정을 보고 정한다. 관리자는 랭킹에서 빠져 있다) */ admin?: boolean }
 /** 관리자 계정이 접속할 때 채워 주는 양 (주인 요청 2026-12-27) */
-export const ADMIN_FILL = { dia: 1_000_000, gold: 100_000_000 } as const;
+export const ADMIN_FILL = { dia: 1_000_000, gold: 100_000_000, exp: 5_000_000 } as const;
 /** ar = 아레나 한 판의 결과: 저장할 때 SQL 이 점수에 더한다 */
 export interface ActionResult { state: HsState; spend: number; out: Record<string, unknown>; took: number[]; ar?: ArOp }
 
@@ -136,6 +139,7 @@ export function cleanState(raw: unknown, now: number): HsState {
   s.sweep.h = Math.max(0, Math.floor(n0(s.sweep.h)));
   s.sweep.x = Math.max(0, Math.floor(n0(s.sweep.x)));
   s.chars = s.chars.filter((c) => c && CHAR[c.c]);
+  for (const c of s.chars) { const x = Math.floor(Number(c.x)); if (x > 0) c.x = x; else delete c.x; }
   s.gears = s.gears.filter((g) => g && GEAR[g.g]);
   if (s.run && s.run.v !== HS_RULES) s.run = null;
   const e = (r.ev && typeof r.ev === 'object' ? r.ev : {}) as Record<string, unknown>;
@@ -201,6 +205,25 @@ export const towerOpen = (s: HsState): boolean => s.stars[K.towerOpen - 1] > 0;
 export const dgOpen = (s: HsState): boolean => s.stars[K.dgOpen - 1] > 0;
 export const gearOpen = (s: HsState): boolean => s.stars[K.gearOpen - 1] > 0;
 export const passLevel = (s: HsState): number => Math.min(K.passLv, Math.floor(s.pass.xp / K.passXp));
+/** 스테이지 (난이도 tier) 를 이기면 출전한 캐릭터 하나가 받는 전투 경험치 */
+export const stageXp = (id: number, tier: number): number => (K.winXp > 0 ? Math.max(1, Math.floor((tierLevel(id, tier) * K.winXp) / 100)) : 0);
+/** 전투 경험치의 한 줄 (결과 창): 어느 캐릭터가 몇 레벨 · 얼마에서 몇 레벨 · 얼마가 됐나. n0 · n1 = 그때 다음 레벨까지 필요한 양 (0 = 레벨 상한) */
+export interface XpGain { u: number; c: string; lv0: number; lv1: number; x0: number; x1: number; n0: number; n1: number }
+/**
+ * 전투 경험치를 준다: 물약과 같은 단위로 쌓이고, 다음 레벨의 물약 값 (lvCost.exp) 을 채우면 골드 없이 레벨이 오른다.
+ * 레벨 상한 (단계마다의 K.lvCap) 은 그대로 — 상한에서는 쌓이지 않는다. 물약으로 올리는 것 ('level') 은 그대로다.
+ */
+export function gainXp(a: Char, xp: number): XpGain {
+  const cap = K.lvCap[a.st - 1];
+  const need = (lv: number): number => (lv >= cap ? 0 : lvCost(lv + 1).exp);
+  const g: XpGain = { u: a.u, c: a.c, lv0: a.lv, lv1: a.lv, x0: a.x ?? 0, x1: 0, n0: need(a.lv), n1: 0 };
+  let x = (a.x ?? 0) + Math.max(0, Math.floor(xp));
+  while (a.lv < cap && x >= lvCost(a.lv + 1).exp) { x -= lvCost(a.lv + 1).exp; a.lv++; }
+  if (a.lv >= cap) x = 0;
+  a.x = x;
+  g.lv1 = a.lv; g.x1 = x; g.n1 = need(a.lv);
+  return g;
+}
 /** toLv 레벨이 되는 값. 구간(1 ~ 20 · 21 ~ 40 · 41 ~ 60 · 61 ~ 80 · 81 ~ 100)마다 K.lvBand 배 */
 export function lvCost(toLv: number): { gold: number; exp: number } {
   const m = K.lvBand[toLv <= 20 ? 0 : toLv <= 40 ? 1 : toLv <= 60 ? 2 : toLv <= 80 ? 3 : 4];
@@ -531,7 +554,7 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
   const ge = (v: unknown): Gear => gearOf(s, int(v)) ?? no('no gear');
 
   switch (action) {
-    case 'ping': if (ctx.admin) { s.dia = Math.max(s.dia, ADMIN_FILL.dia); s.gold = Math.max(s.gold, ADMIN_FILL.gold); } break;
+    case 'ping': if (ctx.admin) { s.dia = Math.max(s.dia, ADMIN_FILL.dia); s.gold = Math.max(s.gold, ADMIN_FILL.gold); s.exp = Math.max(s.exp, ADMIN_FILL.exp); } break;
     case 'starter': {
       const id = String(args[0]);
       if (s.starter) no('already');
@@ -773,7 +796,7 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
         if (tier < 1 || tier > K.dgTiers || tier > s.dg.best[id] + 1) no('locked');
         if (s.dg.used[id] >= dgMax(s, now)) no('no entry');
       }
-      s.run = { k, id, tier, seed: rnd() >>> 0, my, at: now, v: HS_RULES };
+      s.run = { k, id, tier, seed: rnd() >>> 0, my, at: now, v: HS_RULES, u: s.team.slice() };
       break;
     }
     case 'quit': { s.run = null; break; }
@@ -815,6 +838,13 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
         if (hard) out.hard = true;
         if (hell) out.hell = true;
         countStageClear(s, run.my, 1);
+        // 전투 경험치: 출전한 캐릭터 모두 (쓰러졌어도), 처음 깰 때도 다시 돌 때도. 그사이 재료로 쓴 캐릭터는 건너뛴다
+        const xp = stageXp(run.id, run.tier);
+        if (xp > 0 && Array.isArray(run.u)) {
+          const gains: XpGain[] = [];
+          for (const u of run.u) { const a = u ? charOf(s, u) : undefined; if (a && !gains.some((g) => g.u === u)) gains.push(gainXp(a, xp)); }
+          if (gains.length) { out.xp = gains; out.xpGain = xp; }
+        }
       } else if (run.k === 'tower') {
         if (run.id === s.tower.best + 1) {
           s.tower.best = run.id; s.tower.at = now;
