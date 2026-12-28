@@ -47,7 +47,7 @@ Pixabay Music(https://pixabay.com/music/)에서 받은 MP3를 게임 폴더에 �
 | hsummon | 엘리멘탈 소환사 | (이 게임 전용 곡 · Scenario 음악 생성으로 만든 밝은 판타지 곡, 70초 반복) | (전용 보스 곡, 64초 반복) |
 | ace3d | 해피에이스 3D | 90s fighter jet rock synth instrumental | epic orchestral dogfight boss battle instrumental |
 | ebell | 엘리멘탈 나이츠: 멈춘 종 | fantasy adventure rpg instrumental (곡을 넣기 전에는 엘리멘탈 나이츠: 원소의 심연의 곡이 난다) | epic fantasy battle instrumental |
-| edungeon | 엘리멘탈 나이츠: 원소의 심연 | (이 게임 전용 곡 · Scenario 음악 생성으로 만든 어두운 던전 곡, 69초 반복) | (전용 보스 곡, 58초 반복) |
+| edungeon | 엘리멘탈 나이츠: 원소의 심연 | (이 게임 전용 곡 · Scenario 음악 생성으로 만든 어두운 던전 곡, 69초 반복. 지역 곡은 하위 폴더 `fire/` · `water/` · `wind/` · `earth/` · `dark/` 의 `main.mp3`, 50~63초 반복 — 게임이 `playBgm('edungeon/fire')` 처럼 부른다) | (전용 보스 곡, 58초 반복) |
 | siege | 시아공성전 | asian fantasy march battle instrumental | epic taiko war drums instrumental |
 
 새 게임을 추가하면 이 표에 한 줄을 추가하고 폴더를 만들어 주세요 (`| <폴더> |` 로 시작하는 줄 — `scripts/check-games.mjs` 가 폴더와 이 줄을 확인해요). 순서와 안내 문구는 `docs/new-game.md` 5장.
