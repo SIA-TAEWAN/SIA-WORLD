@@ -11,6 +11,8 @@ import { hasKnight, loadKnight, loadOwn } from './boss';
 import { folkAct, hasFoe, hasStill, loadFoe, still, tickFolk } from './own';
 import { Extra, lenOf, ready, type Act, type Move } from './moves';
 import { Fx, TONE } from '../../../edungeon/src/gfx/fx';
+import { Mirror } from '../../../edungeon/src/gfx/mirror';
+import { GRADE, Post } from '../../../edungeon/src/gfx/post';
 import { Hero3D, loadHero } from '../../../edungeon/src/gfx/hero3d';
 import { Herd, glow, softTex, toon } from '../../../edungeon/src/gfx/kit';
 import { loadMob } from '../../../edungeon/src/gfx/mob3d';
@@ -87,6 +89,7 @@ export const loading = (): boolean => fetching;
 export class View {
   readonly gl: T.WebGLRenderer; readonly scene = new T.Scene(); readonly cam = new T.OrthographicCamera(-1, 1, 1, -1, -60, 120); readonly fx = new Fx(); readonly juice = new Juice(this.fx); private show: Show;
   private hud: CanvasRenderingContext2D; private sun = new T.DirectionalLight('#fff', 2.1); private sky = new T.HemisphereLight('#fff', '#444', 1.25);
+  /** 빛 번짐 · 색 보정 · 비친 모습 */ private post: Post; private mirror: Mirror; /** 끄면 전처럼 바로 그린다 */ fancy = true;
   private stage: Stage | null = null; private zone: Zone | null = null; private frozen = false; private fzN = 0; private fzOwn: T.Material[] = []; private motes: T.InstancedMesh | null = null; private bodies = new Map<string, Body>(); private standees: { s: Standee; o: T.Object3D; body: Body | null; pose: Pose | null }[] = [];
   private herds = new Map<string, Herd | null>(); private blobs: T.InstancedMesh; private shots: T.InstancedMesh; private tails: T.InstancedMesh; private halos: T.InstancedMesh; private shields: T.InstancedMesh;
   private tells: { circle: T.Mesh[]; cone: T.Mesh[]; line: T.Mesh[]; ring: T.Mesh[]; edge: T.Mesh[] } = { circle: [], cone: [], line: [], ring: [], edge: [] }; private tellG = new T.Group();
@@ -125,7 +128,7 @@ export class View {
     this.gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.gl.debug.checkShaderErrors = import.meta.env.DEV; onPicture.up = (t) => this.gl.initTexture(t);
     this.gl.toneMapping = T.NeutralToneMapping; this.gl.toneMappingExposure = 1.05; this.gl.shadowMap.type = T.PCFSoftShadowMap; this.gl.shadowMap.enabled = true;
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; });
-    this.hud = hudC.getContext('2d')!;
+    this.hud = hudC.getContext('2d')!; this.post = new Post(this.gl); this.post.grade(GRADE); this.post.warm(); this.mirror = new Mirror(this.gl);
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(1024, 1024); const s = this.sun.shadow.camera; s.left = -16; s.right = 16; s.bottom = -10; s.top = 10; s.near = 1; s.far = 50; this.sun.shadow.bias = -0.0012; this.sun.shadow.normalBias = 0.03; this.sun.shadow.radius = 3;
     this.scene.add(this.sun, this.sun.target, this.sky, this.fx.group, this.juice.group, this.tellG);
     this.show = new Show(this.fx, this.juice, {
@@ -155,6 +158,12 @@ export class View {
   private tune(dt: number): void {
     if (!this.auto || dt <= 0) return; if (dt > 1 / 38) { this.slow += dt; this.fast = 0; } else { this.fast += dt; if (this.fast > 4) this.slow = 0; }
     if (this.slow > 2.5 && this.level < 3) { this.level++; this.slow = 0; this.resize(); }
+  }
+  /** 장면을 그린다: 좋음 · 보통에서는 빛 번짐과 색 보정을 얹고, 좋음에서는 젖은 바닥에 비친 모습도 그린다 */
+  private paint(): void {
+    const fine = this.fancy && this.level < 2, wet = this.stage?.wet ?? [];
+    if (fine && this.level < 1 && wet.length) this.mirror.render(this.scene, this.cam, 0, wet); else this.mirror.off();
+    if (fine) this.post.render(this.scene, this.cam); else this.gl.render(this.scene, this.cam);
   }
   setLevel(n: number, auto: boolean): void { this.level = n; this.auto = auto; this.resize(); }
 
@@ -284,7 +293,7 @@ export class View {
     this.drawTells(w);
     // 가둔 벽
     this.gateM.visible = !!w.lock && !w.boss; if (w.lock) { this.gateM.position.set(w.lock[1] + 0.4, 1.2, 0); this.gateM.rotation.set(0, Math.PI / 2, 0); (this.gateM.material as T.MeshBasicMaterial).opacity = 0.25 + Math.sin(this.t * 4) * 0.08; }
-    this.show.frame(w, dt); this.fx.update(dt); this.juice.update(dt); this.gl.render(this.scene, this.cam); this.drawHud(dt, w, o.near ?? null);
+    this.show.frame(w, dt); this.fx.update(dt); this.juice.update(dt); this.paint(); this.drawHud(dt, w, o.near ?? null);
   }
   private pick<K extends keyof View['tells']>(k: K, i: number): T.Mesh {
     const l = this.tells[k]; if (l[i]) return l[i];
@@ -349,5 +358,5 @@ export class View {
     }
     g.globalAlpha = 1;
   }
-  dispose(): void { this.leave(); this.juice.dispose(); this.gl.dispose(); }
+  dispose(): void { this.leave(); this.juice.dispose(); this.post.dispose(); this.mirror.dispose(); this.gl.dispose(); }
 }

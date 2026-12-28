@@ -41,6 +41,7 @@ This file holds what is specific to this game. The repository-wide rules are in 
 | `src/sim/world.ts` | Combat (no Three.js, no DOM); `events` are drained by the UI for effects and sound |
 | `src/sim/bot.ts` · `gait.ts` | Bot for tests, balance and `&auto=1` · foot placement without sliding |
 | `src/gfx/view.ts` | Full-resolution antialiased canvas (pixel ratio ≤ 2, ≤ 1,800 px tall), HUD canvas, quality levels |
+| `src/gfx/post.ts` · `mirror.ts` | Finish of the picture, also used by `games/ebell`. `Post`: the scene is drawn to the screen as before, copied, and drawn again with bloom, colour grade (`GRADE`) and dark corners; off at `View.level` ≥ 2. `Mirror`: the scene once more at half size from under the floor, read by the wet floor (`wetFloor`) and the pools (`wetMat`); only at level 0. `view.fancy = false` shows the plain picture |
 | `src/gfx/stone.ts` | Floor, brick and wall-top textures drawn in code |
 | `src/gfx/hero3d.ts` | Generated class models (`art/knight-<elem>-<m,f>`), clips shared by all twelve bodies (`art/knight-moves.glb`), weapon in hand, cape. `knight.ts` has the weapon shapes and the stand-in while a model loads |
 | `src/gfx/boss3d.ts` | Generated boss models: bones are planted by vertex position at load, poses are shared with the code-made fallback in `models.ts` (`drawBoss` in `view.ts`) |

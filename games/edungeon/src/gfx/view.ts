@@ -13,6 +13,8 @@ import { HUES } from '../../../../supabase/functions/_shared/edungeon/foes.ts';
 import { wildOf } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { Fx, TONE } from './fx';
 import { G, Herd, build, glow, skin, softTex, type Bit } from './kit';
+import { GRADE, Post } from './post';
+import { Mirror } from './mirror';
 import { onPicture } from './prop3d';
 import { Knight } from './knight';
 import { Hero3D, loadHero } from './hero3d';
@@ -56,6 +58,7 @@ const TRAIT_C = ['', '#6fe0ff', '#ffd45e', '#ff7ae8', '#ff9a3a', '#ff4a68', '#7d
 export class View {
   readonly gl: T.WebGLRenderer; private scene = new T.Scene(); private cam = new T.OrthographicCamera(-5, 5, 10, -10, 0.1, 120);
   private sun = new T.DirectionalLight('#fff', 3.1); private sky = new T.HemisphereLight('#fff', '#444', 1.55); private torch = new T.PointLight('#ffb35a', 14, 9, 1.6);
+  /** 빛 번짐 · 색 보정 */ private post: Post; private mirror: Mirror; /** 끄면 전처럼 바로 그린다 */ fancy = true;
   private stage: Stage | null = null; private knight: Knight | Hero3D | null = null; /** 모델(mobName)마다 한 무리 */ private herds: Record<string, Herd | undefined> = {}; private blobs: T.InstancedMesh; private auras: T.InstancedMesh; private bossM: BossModel | null = null; readonly fx = new Fx(); /** 기사 모델을 기다린 시간 */ private waitT = 0; /** 맞은 연출을 마지막으로 그린 때 */ private hurtT = -1;
   private tells = new Map<Tell, { a: T.Mesh; b: T.Mesh }>(); private loots = new Map<Loot, T.Group>(); private shotM: T.InstancedMesh; private zoneM: T.InstancedMesh; private npcs: T.Group[] = []; private rings: T.Mesh; private shieldM: T.Mesh; private heroW: World | null = null;
   /** 떨어지는 운석 · 검은 구멍의 가운데 */ private rocks: T.InstancedMesh; private hole: T.Mesh;
@@ -71,7 +74,7 @@ export class View {
   constructor(readonly canvas: HTMLCanvasElement, private hudC: HTMLCanvasElement) {
     this.gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.gl.debug.checkShaderErrors = import.meta.env.DEV; upload = onPicture.up = (t) => this.gl.initTexture(t); this.gl.toneMapping = T.NeutralToneMapping; this.gl.toneMappingExposure = 1.05; this.gl.shadowMap.type = T.PCFSoftShadowMap; this.gl.shadowMap.enabled = true;
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; });
-    this.hud = hudC.getContext('2d')!;
+    this.hud = hudC.getContext('2d')!; this.post = new Post(this.gl); this.post.grade(GRADE); this.mirror = new Mirror(this.gl);
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(1024, 1024); const s = this.sun.shadow.camera; s.left = s.bottom = -13; s.right = s.top = 13; s.near = 1; s.far = 40; this.sun.shadow.bias = -0.0012; this.sun.shadow.normalBias = 0.03; this.sun.shadow.radius = 3;
     this.scene.add(this.sun, this.sun.target, this.sky, this.torch, this.fx.group); this.fx.calm = calm;
     const disc = new T.PlaneGeometry(2.7, 2.7); disc.rotateX(-Math.PI / 2);
@@ -119,7 +122,7 @@ export class View {
     // 싸우는 도중에 멈칫하지 않게 미리 준비한다: 처음 떨어지는 전리품 · 번쩍임 · 공격 예고
     const warm = new T.Group(); for (const kind of ['gold', 'orb', 'gem', 'item'] as const) for (const g of kind === 'item' ? [0, 1, 4] : [0]) warm.add(lootMesh({ x: 0, z: 0, kind, mob: 0, g, v: 0, t: 0, gone: false, want: false })); if (!tellMats.length) tellMats.push(tellMat()); warm.add(new T.Mesh(halo, tellMats[0])); warm.position.set(this.cx, 0, this.cz); this.scene.add(warm); this.fx.warm(this.cx, this.cz);
     for (const [c, size] of [['#ffffff', 15], ['#ffe14a', 21], ['#ff5a5a', 17], ['#ffb27a', 15], ['#a9b4c6', 15], ['#ff9a6a', 11]] as const) { const a = glyphs(c, size, this.dpr); if (a) this.hud.drawImage(a.c, 0, 0, 2, 2, 0, 0, 1, 1); }
-    this.gl.compile(this.scene, this.cam);
+    this.gl.compile(this.scene, this.cam); this.post.warm(); if (this.level < 1) { this.mirror.render(this.scene, this.cam, 0, this.stage.wet); this.mirror.off(); } // 비친 모습용 셰이더도 지금 준비한다
     this.scene.traverse((o) => { const q = (o as T.Mesh).material as (T.Material & { map?: T.Texture | null }) | T.Material[] | undefined; if (q && !Array.isArray(q) && q.map?.image) this.gl.initTexture(q.map); });
     this.scene.remove(warm); oldStage?.dispose(); for (const h of oldHerds) h.dispose();
   }
@@ -284,7 +287,11 @@ export class View {
     if (Math.random() < dt * 9 * this.fx.rate) this.fx.spark(this.cx + (Math.random() - 0.5) * 12, 0.1 + Math.random() * 2, this.cz + (Math.random() - 0.5) * 22, 1, this.stage.theme.mote, { v: 0.5, up: 0.9, g: -0.2, s: 0.08, life: 1.8 });
     this.fx.update(w.stop > 0 ? dt * 0.3 : dt);
     this.shadeStep(); this.gl.shadowMap.enabled = this.sun.castShadow = this.shade;
-    this.gl.render(this.scene, this.cam); this.drawHud(w, dt, near);
+    const fine = this.fancy && this.level < 2, st = this.stage;
+    // 젖은 바닥 · 물에 비친 모습 (가장 좋은 화질에서만)
+    if (fine && this.level < 1) this.mirror.render(this.scene, this.cam, 0, st.wet); else this.mirror.off();
+    if (fine) this.post.render(this.scene, this.cam); else this.gl.render(this.scene, this.cam);
+    this.drawHud(w, dt, near);
   }
   /** 느려지면 한 단계씩 낮춘다. 진짜 시간으로 잰다: 한 장에 0.1초가 넘는 기기에서 장면 수로 세면 다 내려가는 데 1분이 걸린다 */
   private tune(): void {
