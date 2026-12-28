@@ -26,9 +26,11 @@ export interface Save {
   bell: boolean; endings: string[]; time: number;
   /** 보스 최단 기록 (초) */
   best: Record<string, number>;
+  /** 보스 연속 도전의 가장 좋은 기록: n 몇 번째까지 이겼나 · secs 거기까지 걸린 시간(초). 해 본 적 없으면 null */
+  rush: { n: number; secs: number } | null;
 }
 export function newSave(diff: Diff = 1, endings: string[] = []): Save {
-  return { v: SAVE_V, diff, zone: '1-1', seen: [], cleared: [], flags: [], knights: ['kai'], party: ['kai'], fix: ['kai'], lv: 1, exp: 0, tier: {}, plus: {}, hidden: [], slot: {}, worn: {}, accs: [], potions: 2, ore: 0, gold: 0, used: [], scenes: [], notes: [], foes: [], sides: {}, sideDone: [], bell: endings.length > 0, endings: [...endings], time: 0, best: {} };
+  return { v: SAVE_V, diff, zone: '1-1', seen: [], cleared: [], flags: [], knights: ['kai'], party: ['kai'], fix: ['kai'], lv: 1, exp: 0, tier: {}, plus: {}, hidden: [], slot: {}, worn: {}, accs: [], potions: 2, ore: 0, gold: 0, used: [], scenes: [], notes: [], foes: [], sides: {}, sideDone: [], bell: endings.length > 0, endings: [...endings], time: 0, best: {}, rush: null };
 }
 const isK = (s: string): s is KnightId => (KNIGHTS as readonly string[]).includes(s);
 const strs = (v: unknown, max: number): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length <= 40).slice(0, max) : []);
@@ -49,6 +51,7 @@ export function fixSave(raw: unknown): Save | null {
   s.sides = {}; if (r.sides && typeof r.sides === 'object') for (const q of SIDES) { const v = (r.sides as Record<string, unknown>)[q.id]; if (typeof v === 'number') s.sides[q.id] = num(v, 0, q.steps.length, 0); }
   s.bell = r.bell === true; s.endings = strs(r.endings, 4).filter((e) => ENDINGS.some((q) => q.id === e)); s.time = num(r.time, 0, 1e8, 0);
   s.best = {}; if (r.best && typeof r.best === 'object') for (const [k, v] of Object.entries(r.best as Record<string, unknown>)) if (zoneOf(k) && typeof v === 'number') s.best[k] = num(v, 1, 99999, 99999);
+  if (r.rush && typeof r.rush === 'object') { const q = r.rush as Record<string, unknown>, n = num(q.n, 0, 20, 0); if (n > 0) s.rush = { n, secs: num(q.secs, 1, 99999, 99999) }; }
   fitParty(s); return s;
 }
 
@@ -180,6 +183,23 @@ export function wear(s: Save, id: KnightId, acc: string): void {
 }
 export const buyPotion = (s: Save): boolean => { const c = 40 + s.lv * 4; if (s.potions >= MAX_POTION || s.gold < c) return false; s.gold -= c; s.potions++; return true; };
 export const potionCost = (s: Save): number => 40 + s.lv * 4;
+
+// ── 보스 연속 도전 ──
+/** 이긴 보스들과 차례로 다시 싸운다 (이야기 순서, 숨은 보스는 맨 끝). 조건은 기록 도전과 같고, 체력과 물약은 다음 보스로 이어진다. 보상은 없고 기록만 남는다 */
+export const rushZones = (s: Save): Zone[] => ZONES.filter((z) => z.kind === 'boss' && !!z.boss && s.cleared.includes(z.id));
+/** 이긴 보스가 둘은 있어야 '연속' 이다 */
+export const rushOpen = (s: Save): boolean => rushZones(s).length >= 2;
+/** 연속 도전의 물약 수 · 보스를 이길 때마다 잃은 체력에서 돌려받는 몫 (쓰러진 기사도 이만큼 채워 일어난다) */
+export const RUSH_POTIONS = 3, RUSH_REST = 0.5;
+/** 다음 보스로 넘어갈 때의 체력 (가득 = 1) */
+export const rushRest = (hp: number, max: number): number => { const r = Math.min(1, Math.max(0, hp / Math.max(1, max))); return r + (1 - r) * RUSH_REST; };
+/** 기록을 적는다: 더 여러 번째까지 갔거나, 같은 곳까지 더 빨리 갔을 때만. 새 기록이면 true */
+export function rushNote(s: Save, n: number, secs: number): boolean {
+  const t = Math.max(1, Math.round(secs)), old = s.rush; if (n <= 0 || (old && (n < old.n || (n === old.n && t >= old.secs)))) return false;
+  s.rush = { n, secs: t }; return true;
+}
+/** 초 → '3분 12초' */
+export const clock = (secs: number): string => { const t = Math.max(0, Math.round(secs)), m = Math.floor(t / 60); return m ? `${m}분 ${t % 60}초` : `${t}초`; };
 
 // ── 엔딩 ──
 export const sideCount = (s: Save): { knight: number; era: number } => ({ knight: SIDES.filter((q) => q.kind === 'knight' && s.sideDone.includes(q.id)).length, era: SIDES.filter((q) => q.kind === 'era' && s.sideDone.includes(q.id)).length });

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHAPTERS, ENDINGS, SIDES, ZONES, zoneOf } from '../src/data/index.ts';
 import type { Opt, Step } from '../src/data/types.ts';
-import { apply, chapterDone, clearZone, endingAtBell, fixSave, members, newSave, nextZone, ok, runScene, sceneKey, sideCount, sideStep, sidesNow, talkOf, thingsOf, upgrade, wear, type Save } from '../src/game/state.ts';
+import { RUSH_REST, apply, chapterDone, clearZone, clock, endingAtBell, fixSave, rushNote, rushOpen, rushRest, rushZones, members, newSave, nextZone, ok, runScene, sceneKey, sideCount, sideStep, sidesNow, talkOf, thingsOf, upgrade, wear, type Save } from '../src/game/state.ts';
 
 const hasDo = (steps: Step[] | undefined, word: string): boolean => (steps ?? []).some((st) => (Array.isArray(st) ? false : 'do' in st ? st.do.some((d) => d.startsWith(word)) : 'ask' in st ? st.opts.some((o) => o.do?.some((d) => d.startsWith(word)) || hasDo(o.then, word)) : hasDo(st.then, word) || hasDo(st.else, word)));
 /** 엔딩으로 가는 고르기는 피한다 (5-6 의 제안은 거절) */
@@ -70,4 +70,28 @@ describe('저장 값', () => {
   it('강화는 재료와 골드가 있어야 하고 5까지', () => { const s = newSave(); expect(upgrade(s, 'kai')).toBe(false); s.ore = 99; s.gold = 99999; for (let i = 0; i < 5; i++) expect(upgrade(s, 'kai')).toBe(true); expect(upgrade(s, 'kai')).toBe(false); expect(members(s)[0].atk).toBeGreaterThan(members(newSave())[0].atk); });
   it('장신구는 하나뿐이라 다른 기사가 끼면 넘어간다', () => { const s = newSave(); s.knights.push('rina'); s.accs = ['slide']; wear(s, 'kai', 'slide'); wear(s, 'rina', 'slide'); expect(s.worn.kai).toEqual([]); expect(s.worn.rina).toEqual(['slide']); });
   it('엔딩 네 개와 장 여덟 개가 있다', () => { expect(ENDINGS.map((e) => e.id).sort()).toEqual(['ashen', 'noon', 'one', 'six']); expect(CHAPTERS.length).toBe(8); });
+});
+
+describe('보스 연속 도전', () => {
+  it('이긴 보스만, 이야기 순서로. 둘은 이겨야 열린다', () => {
+    const s = newSave(); expect(rushZones(s)).toEqual([]); expect(rushOpen(s)).toBe(false);
+    s.cleared.push('2-7'); expect(rushOpen(s)).toBe(false);
+    s.cleared.push('1-5', '1-1'); expect(rushZones(s).map((z) => z.id)).toEqual(['1-5', '2-7']); expect(rushOpen(s)).toBe(true);
+    const all = walk(false); expect(rushZones(all).map((z) => z.boss)).toEqual(['golem', 'hydra', 'griffon', 'giant', 'ashen', 'judge', 'serael', 'mu']);
+  });
+  it('기록: 더 여러 번째까지 갔거나 같은 곳까지 더 빨리 갔을 때만 바뀐다', () => {
+    const s = newSave(); expect(s.rush).toBeNull(); expect(rushNote(s, 0, 10)).toBe(false);
+    expect(rushNote(s, 2, 80.4)).toBe(true); expect(s.rush).toEqual({ n: 2, secs: 80 });
+    expect(rushNote(s, 1, 10)).toBe(false); expect(rushNote(s, 2, 90)).toBe(false); expect(rushNote(s, 2, 80)).toBe(false);
+    expect(rushNote(s, 2, 70)).toBe(true); expect(rushNote(s, 3, 500)).toBe(true); expect(s.rush).toEqual({ n: 3, secs: 500 });
+  });
+  it('보스를 이기면 잃은 체력의 절반을 되찾는다 (쓰러진 기사도 절반으로 일어난다)', () => {
+    expect(rushRest(100, 100)).toBe(1); expect(rushRest(50, 100)).toBeCloseTo(0.5 + 0.5 * RUSH_REST); expect(rushRest(0, 100)).toBeCloseTo(RUSH_REST); expect(rushRest(-5, 0)).toBeCloseTo(RUSH_REST);
+  });
+  it('기록은 저장 값에 들어가고, 깨진 값은 버린다', () => {
+    const s = newSave(); rushNote(s, 4, 321); expect(fixSave(JSON.parse(JSON.stringify(s)))!.rush).toEqual({ n: 4, secs: 321 });
+    expect(fixSave({ v: 1, zone: '1-1' })!.rush).toBeNull(); expect(fixSave({ v: 1, zone: '1-1', rush: { n: 'x', secs: 3 } })!.rush).toBeNull(); expect(fixSave({ v: 1, zone: '1-1', rush: { n: 999, secs: -4 } })!.rush).toEqual({ n: 20, secs: 1 });
+    expect(JSON.stringify(s).length).toBeLessThan(60000); // 서버의 저장 크기 한도 안 (새 표 없이 저장 값에 넣는다)
+  });
+  it('시간 적기', () => { expect(clock(9.4)).toBe('9초'); expect(clock(192)).toBe('3분 12초'); expect(clock(60)).toBe('1분 0초'); });
 });
