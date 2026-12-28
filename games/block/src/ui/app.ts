@@ -853,7 +853,7 @@ export function startApp(opts: AppOpts) {
       drawPiece(x, sh, p.spirit, left, top, cell, !fits, TS);
       x.globalAlpha = 1;
       if (kb && kb.slot === i) { x.strokeStyle = WHITE; x.lineWidth = 3; rr(x, i * sw + 6, 4, sw - 12, TH - 8, 14); x.stroke(); }
-      if (FINE) { x.font = '13px Jua, sans-serif'; x.textAlign = 'center'; x.fillStyle = css(COLOR.outline); x.globalAlpha = 0.35; x.fillText(String(i + 1), i * sw + 12, 14); x.globalAlpha = 1; }
+      if (FINE) { x.font = '13px Jua, sans-serif'; x.textAlign = 'center'; x.fillStyle = WHITE; x.globalAlpha = 0.6; x.fillText(String(i + 1), i * sw + 18, 20); x.globalAlpha = 1; }
     }
   }
   /** 끄는 층에 지난 프레임에 그린 게 있나 (없으면 지우지 않는다) */
