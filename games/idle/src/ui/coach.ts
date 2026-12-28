@@ -1,5 +1,6 @@
 /**
- * 손잡고 끌어 주는 첫 안내. 화면을 어둡게 가리고 누를 곳만 밝게 뚫어 손가락(코드로 그린 그림)으로 짚는다.
+ * 손잡고 끌어 주는 첫 안내. 화면을 어둡게 가리고 누를 곳만 밝게 뚫어 손가락으로 짚는다.
+ * 손가락과 말풍선 위의 안내 정령은 그림 (art/show/hand · guide, 안내가 처음 보일 때 받는다). 못 받으면 코드로 그린 손가락이 그대로 나오고 정령은 빠진다.
  *
  *   훈련 올리기 → 방치 보상 설명   처음 들어온 그때
  *   장비 끼기                      첫 장비가 떨어졌을 때 (아무것도 안 낀 동안)
@@ -13,6 +14,7 @@
 import { isBoss } from '../../../../supabase/functions/_shared/idle/balance.ts';
 import { idleCap, itemScore, type IdleState } from '../../../../supabase/functions/_shared/idle/rules.ts';
 import { LOCAL_MODE, params } from '../net/local';
+import { art } from '../util/fmt';
 
 export type Lesson = 'train' | 'gear' | 'boss';
 export const LESSONS: Lesson[] = ['train', 'gear', 'boss'];
@@ -85,7 +87,7 @@ function writeDone(done: Set<Lesson>): void {
   try { localStorage.setItem(KEY, [...done].join(',')); } catch { /* 이번만 */ }
 }
 
-// 손가락: 집게손가락을 편 손 (위를 가리킨다. 아래를 가리킬 때는 뒤집는다)
+// 손가락 (그림을 못 받았을 때 쓰는 것): 집게손가락을 편 손 (위를 가리킨다. 아래를 가리킬 때는 뒤집는다)
 const HAND = '<svg viewBox="0 0 48 58" width="48" height="58" aria-hidden="true"><path d="M19 31V8a5 5 0 0 1 10 0v15l9.2 2.6a6 6 0 0 1 4.3 6.6L40.6 46a8 8 0 0 1-7.9 6.9H22.8a8 8 0 0 1-6.4-3.2L7 37.7a4 4 0 0 1 6-5.3z" fill="#fff6dc" stroke="#3a2208" stroke-width="3" stroke-linejoin="round"/><path d="M29 25v7M35.5 27v6" fill="none" stroke="#3a2208" stroke-width="2.5" stroke-linecap="round"/></svg>';
 
 export interface CoachDeps {
@@ -120,7 +122,7 @@ export function startCoach(d: CoachDeps, s0: IdleState): Coach {
   root.id = 'coach';
   root.className = 'coach hidden';
   root.innerHTML = `<i class="ch-b"></i><i class="ch-b"></i><i class="ch-b"></i><i class="ch-b"></i><i class="ch-hole"></i><i class="ch-hand">${HAND}</i>
-    <div class="ch-say panel" role="dialog" aria-label="안내"><p></p><div class="ch-btns"><button class="mini ch-skip" type="button">건너뛰기</button><button class="btn gold ch-next" type="button">다음</button></div></div>`;
+    <div class="ch-say panel" role="dialog" aria-label="안내"><img class="ch-guide hidden" alt="" /><p></p><div class="ch-btns"><button class="mini ch-skip" type="button">건너뛰기</button><button class="btn gold ch-next" type="button">다음</button></div></div>`;
   document.body.appendChild(root);
   const blocks = [...root.querySelectorAll<HTMLElement>('.ch-b')];
   const hole = root.querySelector<HTMLElement>('.ch-hole')!;
@@ -135,6 +137,21 @@ export function startCoach(d: CoachDeps, s0: IdleState): Coach {
   /** 짚을 곳이 없어진 지 (눌러야 하는 단계에서 오래 없으면 넘어간다) */
   let lostAt = 0;
   let shown = false;
+  /** 손가락 · 안내 정령 그림: 안내가 처음 보일 때 한 번 받는다 (안내를 안 보는 사람은 받지 않는다) */
+  let pics = false;
+  function loadPics(): void {
+    if (pics) return;
+    pics = true;
+    const h = new Image();
+    h.className = 'ch-pic';
+    h.alt = '';
+    h.addEventListener('load', () => { hand.appendChild(h); hand.classList.add('pic'); }, { once: true });
+    h.src = art('show/hand.webp');
+    const g = say.querySelector<HTMLImageElement>('.ch-guide')!;
+    g.addEventListener('load', () => g.classList.remove('hidden'), { once: true });
+    g.addEventListener('error', () => g.remove(), { once: true });
+    g.src = art('show/guide.webp');
+  }
 
   const cur = (): Step | undefined => steps[at];
   const canTrain = (): boolean => { const b = document.querySelector<HTMLButtonElement>(TRAIN_SEL); return !!b && !b.disabled; };
@@ -181,6 +198,8 @@ export function startCoach(d: CoachDeps, s0: IdleState): Coach {
     const below = (y0 + y1) / 2 < H / 2;
     const cx = Math.min(W - 30, Math.max(30, (x0 + x1) / 2));
     hand.classList.toggle('dn', !below);
+    // 안내 정령은 말풍선 위 모서리에, 손가락과 반대쪽에 앉는다
+    say.classList.toggle('gr', cx < W / 2);
     hand.style.left = `${cx}px`;
     hand.style.top = `${below ? y1 + 2 : y0 - 60}px`;
     say.style.top = below ? `${y1 + 66}px` : 'auto';
@@ -220,7 +239,7 @@ export function startCoach(d: CoachDeps, s0: IdleState): Coach {
         return;
       }
       lostAt = 0;
-      if (!shown) { shown = true; root.classList.remove('hidden'); }
+      if (!shown) { shown = true; root.classList.remove('hidden'); loadPics(); }
     },
     replay(s) {
       d.setTab('train');

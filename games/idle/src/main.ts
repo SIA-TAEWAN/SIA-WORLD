@@ -1,5 +1,6 @@
 import './style.css';
 import { LOCAL_MODE } from './net/local';
+import { isRegionBoss } from '../../../supabase/functions/_shared/idle/balance.ts';
 import { ApiError, getApi } from './net/api';
 import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from './net/world';
 import { Store } from './game/store';
@@ -16,13 +17,19 @@ function failed(msg: string): void {
   boot.querySelector('#retry')!.addEventListener('click', () => location.reload());
 }
 
-/** 효과음: 원작 소리 (public/sfx). 🔊 효과음을 끄면 조용하다 (shared/sound.js 의 설정을 따른다) */
+/** 이 게임만 쓰는 소리 (public/sfx/idle, Scenario 로 만든 것) 를 못 받았을 때 대신 낼 원작 소리 */
+const SFX_BACKUP: Record<string, string> = { 'idle/drop': 'enter', 'idle/drop_rare': 'enter', 'idle/merge': 'levelup' };
+
+/** 효과음: 원작 소리 (public/sfx) 와 이 게임만 쓰는 소리 (public/sfx/idle). 🔊 효과음을 끄면 조용하다 (shared/sound.js 의 설정을 따른다) */
 function makeSfx(sound: SoundModule | null): (name: string) => void {
   const pool = new Map<string, HTMLAudioElement[]>();
   const last = new Map<string, number>();
+  /** 파일을 못 받은 이름: 다음부터는 대신할 소리를 낸다 */
+  const dead = new Set<string>();
   let unlocked = false;
   window.addEventListener('pointerdown', () => { unlocked = true; }, { once: true, capture: true });
-  return (name) => {
+  return function play(name): void {
+    if (dead.has(name)) { if (SFX_BACKUP[name]) play(SFX_BACKUP[name]); return; }
     if (!unlocked || document.hidden || sound?.isMuted()) return;
     const now = performance.now();
     if (now - (last.get(name) ?? 0) < 70) return; // 같은 소리가 겹쳐 시끄럽지 않게
@@ -33,6 +40,7 @@ function makeSfx(sound: SoundModule | null): (name: string) => void {
     if (!a) {
       if (list.length >= 3) return;
       a = new Audio(new URL(`sfx/${name}.mp3`, document.baseURI).href);
+      a.addEventListener('error', () => { dead.add(name); }, { once: true });
       a.volume = name === 'hit' || name === 'kill_pop' || name === 'swing' ? 0.25 : 0.5;
       list.push(a);
     }
@@ -121,11 +129,26 @@ async function start(): Promise<void> {
     openSound: () => { sound?.openSoundSettings(); },
     openRanking: () => { if (LOCAL_MODE) showToast('테스트 모드에는 랭킹이 없어요'); else void openWorldRanking(user.userId).then((ok) => { if (!ok) showToast('랭킹을 불러오지 못했어요'); }); },
   });
-  // 배경음: 보스와 싸울 때는 boss, 그 밖에는 main (shared/audio/bgm/idle)
+  // 배경음: 보스와 싸울 때는 boss, 그 밖에는 main (shared/audio/bgm/idle).
+  // 지역 보스(20스테이지마다)와 던전에는 이 게임 폴더의 곡 (public/bgm/<region|dungeon>/main.mp3, Scenario 로 만든 것) 을 튼다.
+  // 공통 재생기(shared/sound.js 의 playBgm)는 shared/audio/bgm/<game>/ 에서 곡을 찾으므로, 거기서 본 이 폴더의 길을 game 자리에 준다.
+  // 파일이 있는지 먼저 확인하고 (머리만 받는다), 없으면 전처럼 boss · main 을 튼다.
+  const OWN_BGM = '../../../games/idle/bgm/';
+  const own = new Set<string>();
+  for (const n of ['region', 'dungeon']) {
+    void fetch(new URL(`bgm/${n}/main.mp3`, document.baseURI), { method: 'HEAD' })
+      .then((r) => { if (r.ok && /audio|octet/.test(r.headers.get('content-type') ?? '')) own.add(n); })
+      .catch(() => undefined);
+  }
   let scene = '';
   const bgm = () => {
-    const want = store.cur.fight ? 'boss' : 'main';
-    if (want !== scene) { scene = want; sound?.playBgm('idle', want); }
+    const f = store.cur.fight;
+    const inDungeon = document.body.classList.contains('indungeon') || !!document.querySelector('#overlay:not(.hidden) [data-pop="dungeon"]');
+    const want = inDungeon && own.has('dungeon') ? 'dungeon' : f ? (isRegionBoss(f.stage) && own.has('region') ? 'region' : 'boss') : 'main';
+    if (want === scene) return;
+    scene = want;
+    if (want === 'region' || want === 'dungeon') sound?.playBgm(OWN_BGM + want, 'main');
+    else sound?.playBgm('idle', want);
   };
   bgm();
   window.setInterval(bgm, 500);

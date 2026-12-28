@@ -9,7 +9,7 @@ Idle RPG, portrait, single player, lobby group 엘리멘탈. Up to four element 
 | Path | What |
 | --- | --- |
 | `supabase/functions/_shared/idle/` | Rules, shared with the server: `balance.ts` (every number `B`, regions, `EXP`, relics, achievements, `powi`), `rules.ts` (`IdleState`, `advance`, `runAction`, `bossOutcome`, `cleanState`, `ACTIONS`), `rng.ts` (seeded; the seed is in the state) |
-| `src/main.ts` | Login or `?local=1`, title screen, sound, BGM `main` / `boss` |
+| `src/main.ts` | Login or `?local=1`, title screen, sound (`makeSfx`: `public/sfx/<name>.mp3`, this game's own under `sfx/idle/`), BGM `main` / `boss` + this game's own `region` (region boss) / `dungeon` |
 | `src/net/api.ts` | `IdleApi`: server or localStorage (`sia:idle:local`), local test options |
 | `src/game/store.ts` | `Store`: predicted state, optimistic actions sent one at a time (held repeats merged into one call), ping every 30 s (none while hidden) |
 | `src/game/batch.ts` | `mergeArgs` / `canBatch`: which queued actions merge into one server call (train · enhance · master · relic) and their count caps |
@@ -19,7 +19,7 @@ Idle RPG, portrait, single player, lobby group 엘리멘탈. Up to four element 
 | `src/ui/app.ts` | HTML: top strip, action row, five tabs, popups |
 | `src/ui/more.ts` | Ult buttons, wisp, dungeon popup, 보상 hub (임무 · 출석 · 업적 · 도감), relics, mastery |
 | `src/ui/juice.ts` | DOM effects layer `#juice` |
-| `src/ui/coach.ts` | First-visit guide: dark cover with a hole over the thing to press, code-drawn finger, one lesson at a time (`nextLesson`), 'show again' tour (`replaySteps`), remembered in `sia:idle:coach` |
+| `src/ui/coach.ts` | First-visit guide: dark cover with a hole over the thing to press, a finger picture and a guide spirit on the bubble (`art/show/hand` · `guide`, fetched when the guide first shows; the code-drawn finger stays if the picture fails), one lesson at a time (`nextLesson`), 'show again' tour (`replaySteps`), remembered in `sia:idle:coach` |
 | `src/ui/toasts.ts` | The one notice strip `#toast` as a queue (`makeToasts`, `pushToast`): notices show one after another, duplicates dropped |
 | `src/util/petshow.ts` | Which pets follow the party (`sia:idle:petshow`, this device only) |
 | `src/util/warm.ts` | `WARM`: pictures of the tabs and popups, fetched at low priority from the title screen (`warmArt`). Must list every file in `art/icons`, `items`, `knights`, `skills` and the stage-1 pets — `tests/warm.test.ts` checks it against the folders |
@@ -28,7 +28,7 @@ Idle RPG, portrait, single player, lobby group 엘리멘탈. Up to four element 
 
 Dev server: `npm run dev` (port 5319, served at `/games/idle/`).
 
-- `npm test` — rules (`tests/rules.test.ts`), the preload list (`tests/warm.test.ts`), call merging (`tests/batch.test.ts`), the notice queue (`tests/toasts.test.ts`) and the guide's choice of lessons (`tests/coach.test.ts`). `npm run build` — `tsc --noEmit` + Vite.
+- `npm test` — rules (`tests/rules.test.ts`), the preload list (`tests/warm.test.ts`), the generated extras (`tests/extra.test.ts`), call merging (`tests/batch.test.ts`), the notice queue (`tests/toasts.test.ts`) and the guide's choice of lessons (`tests/coach.test.ts`). `npm run build` — `tsc --noEmit` + Vite.
 - `node scripts/pace.ts` — 90 simulated days on the real rules. Run after changing any number in `balance.ts` and update `PRD.md` '예상 진행' (target: within 20% of the table).
 - `node scripts/tune.ts '[{"klRate":0.05}]'` — overrides of `B` over five seeds, prints medians. Results swing with the day of each rebirth; use this before settling a number.
 - `node --experimental-strip-types scripts/pg-idle.ts <pglite folder>` (repository root) — the migration on PGlite: version conflict, 12 h cap, 5 coins a day, ranking, permissions.
@@ -71,6 +71,9 @@ There is no `window` debug handle. E2E clicks `#startBtn` first (`e2e/tests/game
 - Notices go through one queue (`toasts.ts`; both `toast` in `app.ts` and `showToast`): never write to `#toast` directly, or a notice is covered the moment the next one arrives.
 - `celebrate` (`juice.ts`) keeps the big text below `.stageplate` and uses the small size (`.jz-cheer.sm`) when the battle area is under 300 px high or 350 px wide.
 - Notices drawn from state changes in `refresh` (`app.ts`): a gear drop (bag grew — silent for 1.5 s after any pressed action, `quietUntil`), overflow sold (`s.sold`), boss rewards, newly opened 던전 · 환생 (`seenDungeon` / `seenRebirth`, set from the state at load so old players are not told again).
+- Generated extras (Scenario, `scripts/make-extra.py`, ids and prompts in `ASSETS.md`): `public/art/show/` (rebirth pillar, pet-growth wreath, guide finger and spirit, four status marks), `public/sfx/idle/` (drop, drop_rare, bag_full, merge), `public/bgm/{region,dungeon}/main.mp3`. All are optional at run time (each has a fallback) and none is fetched on the title screen; `tests/extra.test.ts` checks names and sizes. Keep this game's own sounds out of `public/sfx/` itself: hduel and hsummon import `sfx/*.mp3` wholesale.
+- The two own BGM tracks play through the shared player by passing a path as the game name (`playBgm('../../../games/idle/bgm/region', 'main')`, resolved from `shared/audio/bgm/`), after a `HEAD` check that the file is there. If `shared/sound.js` ever validates game names, move the tracks to `shared/audio/bgm/idle/`.
+- Status marks (`ST_MARK` in `scene.ts`: burn · slow · stun · taunt by element) are a picture over the monster when a skill lands — the rules have no such effects.
 - Frames, buttons, dialogs and the tab bar are plain CSS in `src/skin/skin.css`, shared with `games/hduel` (same look as `games/hsummon`). `src/style.css` holds only this game's screens. Do not put relative URLs in CSS variables.
 
 ## Decisions that differ from the other games

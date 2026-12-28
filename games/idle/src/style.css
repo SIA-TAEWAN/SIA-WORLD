@@ -98,7 +98,14 @@
 /* 펫: 그림을 누르면 전투 화면에 데리고 다닌다 (초록 체크 = 같이 다님) */
 .petpick { position: relative; flex: none; border-radius: 13px; border: 2px solid var(--line); background: var(--well); } .petpick i { position: absolute; right: -5px; bottom: -5px; width: 20px; height: 20px; border-radius: 50%; background: var(--raised); border: 2px solid var(--line2); }
 .petpick.on { border-color: var(--up); background: var(--t-growth); } .petpick.on i { background: var(--upf); border-color: var(--up); } .petpick.on i::after { content: ''; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
-.petpick:not(.on) .petimg { filter: grayscale(.6) opacity(.75); } .newpet { width: 130px; height: 130px; object-fit: contain; } .unlockic { width: 84px; height: 84px; object-fit: contain; animation: dg-chest .6s cubic-bezier(.2, 1.6, .4, 1) both; filter: drop-shadow(0 0 10px #ffd766); }
+.petpick:not(.on) .petimg { filter: grayscale(.6) opacity(.75); } .newpet { width: 130px; height: 130px; object-fit: contain; } .growshow { position: relative; display: inline-grid; place-items: center; width: 200px; height: 200px; vertical-align: top; } .growshow.bare { width: auto; height: auto; }
+.growshow::before { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: repeating-conic-gradient(from 0deg, rgba(255, 215, 102, .5) 0 9deg, transparent 9deg 24deg); -webkit-mask: radial-gradient(circle, #000 20%, transparent 68%); mask: radial-gradient(circle, #000 20%, transparent 68%); animation: jz-spin 6s linear infinite; } .growshow.bare::before { display: none; }
+.growshow .gw { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; animation: grow-wreath .6s cubic-bezier(.2, 1.5, .4, 1) both; }
+.growshow .newpet { position: relative; width: 108px; height: 108px; margin-top: -10px; animation: grow-pet .6s .18s cubic-bezier(.2, 1.7, .4, 1) both; } .growshow.bare .newpet { width: 130px; height: 130px; margin: 0; }
+@keyframes grow-wreath { from { transform: scale(.5) rotate(-25deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes grow-pet { from { transform: scale(.2); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .growshow::before, .growshow .gw, .growshow .newpet { animation: none; } }
+.unlockic { width: 84px; height: 84px; object-fit: contain; animation: dg-chest .6s cubic-bezier(.2, 1.6, .4, 1) both; filter: drop-shadow(0 0 10px #ffd766); }
 #panel button { -webkit-touch-callout: none; }
 
 /* 환생 */
@@ -155,6 +162,11 @@
 .jz-cheer span { position: relative; display: block; font-size: 22px; color: var(--c); -webkit-text-stroke: 1px #3a2208; paint-order: stroke fill; text-shadow: 0 2px 0 #3a2208; }
 /* 작은 화면: 글자를 줄여 스테이지 이름 띠 아래에 다 들어가게 (자리는 juice.ts 가 띠 아래로 내린다) */
 .jz-cheer.sm b { font-size: 30px; -webkit-text-stroke-width: 1.5px; } .jz-cheer.sm span { font-size: 17px; } .jz-cheer.sm .rays { width: 260px; height: 260px; margin: -130px; }
+/* 그림이 있는 축하 (환생의 빛기둥, art/show/rebirth): 어두운 바탕 위에 그림, 글자는 그 아래쪽. 조금 더 오래 */
+.jz-cheer.haspic { animation-duration: 2.3s; }
+.jz-cheer.haspic::before { content: ''; position: absolute; left: 50%; top: 50%; width: 320px; height: 400px; transform: translate(-50%, -55%); background: radial-gradient(closest-side, rgba(30, 14, 64, .66), rgba(30, 14, 64, 0)); }
+.jz-cheer .pic { position: absolute; left: 50%; top: 50%; width: auto; max-width: none; transform: translate(-50%, -58%); pointer-events: none; }
+.jz-cheer.haspic b { margin-top: 112px; } .jz-cheer.sm.haspic b { margin-top: 70px; }
 @keyframes jz-cheer { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.3); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.18); } 22% { transform: translate(-50%, -50%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -62%) scale(1.05); } }
 @keyframes jz-spin { to { transform: rotate(360deg); } }
 /* 숫자 · 칸이 통 튄다 */
@@ -215,7 +227,13 @@
 .ch-say p { margin: 0; font-size: 16px; line-height: 1.4; word-break: keep-all; } .ch-say p b { color: var(--up); } .ch-say p small { display: block; margin-top: 3px; font-family: var(--f-text); font-size: 13px; color: var(--dim); }
 .ch-btns { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 9px; } .ch-btns .btn { min-height: 40px; padding: 5px 26px; } .ch-btns .mini { min-height: 40px; }
 @media (max-width: 340px) { .ch-say { left: 8px; right: 8px; padding: 9px 10px 8px; } .ch-say p { font-size: 15px; } }
-@media (prefers-reduced-motion: reduce) { .ch-hole::after, .ch-hand svg, .ch-say { animation: none; } }
+/* 손가락 · 안내 정령 그림 (art/show/hand · guide). 받았을 때만 코드 손가락을 대신한다 */
+.ch-hand .ch-pic { display: none; width: 48px; height: 58px; animation: ch-bob .65s ease-in-out infinite alternate; }
+.ch-hand.pic svg { display: none; } .ch-hand.pic .ch-pic { display: block; }
+.ch-guide { position: absolute; top: -46px; left: 8px; width: 58px; height: 58px; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .45)); animation: ch-float 1.5s ease-in-out infinite alternate; }
+.ch-say.gr .ch-guide { left: auto; right: 8px; scale: -1 1; }
+@keyframes ch-float { from { translate: 0 0; } to { translate: 0 -5px; } }
+@media (prefers-reduced-motion: reduce) { .ch-hole::after, .ch-hand svg, .ch-hand .ch-pic, .ch-guide, .ch-say { animation: none; } }
 /* 설정 창 */
 .setlist { display: grid; gap: 8px; } .setlist .btn img { width: 22px; height: 22px; }
 /* 알림이 이어서 올 때: 다음 것으로 바뀌는 순간을 알아보게 */

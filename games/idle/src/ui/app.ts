@@ -284,7 +284,7 @@ export function startUi(d: UiDeps): void {
       <div class="two even"><button class="btn quiet" data-close type="button">그만두기</button><button class="btn gold" data-go type="button">환생하기</button></div>`, false, 'icons/orb.webp');
     el.querySelector('[data-go]')!.addEventListener('click', () => {
       closePop();
-      void act('rebirth', [pick], 'job_up').then((ok) => { if (ok) celebrate('환생!', '공격 · 체력 두 배', '#d9b8ff', document.querySelector<HTMLElement>('#stage')); });
+      void act('rebirth', [pick], 'job_up').then((ok) => { if (ok) celebrate('환생!', '공격 · 체력 두 배', '#d9b8ff', document.querySelector<HTMLElement>('#stage'), art('show/rebirth.webp')); });
     });
   }
 
@@ -410,11 +410,12 @@ export function startUi(d: UiDeps): void {
       const fresh = s.bag.slice(bagN - s.bag.length).reduce((a, b) => (b[1] > a[1] ? b : a));
       const r = $('#stage').getBoundingClientRect();
       flyTo(art('items/box_epic.webp'), r.left + r.width * 0.72, r.top + r.height * 0.6, $('#tabGear'), 1);
-      d.sfx('enter');
+      // 영웅 등급부터는 더 화려한 소리
+      d.sfx(fresh[1] >= 3 ? 'idle/drop_rare' : 'idle/drop');
       toast(`<img alt="" src="${art('items/box_epic.webp')}" />${gearName(fresh[1], fresh[0])} 획득`);
     }
     bagN = s.bag.length;
-    if (s.sold > soldN && performance.now() - soldToldAt > 60_000) { soldToldAt = performance.now(); toast('가방이 가득 차서 낮은 장비는 골드로 바꿨어요'); }
+    if (s.sold > soldN && performance.now() - soldToldAt > 60_000) { soldToldAt = performance.now(); d.sfx('idle/bag_full'); toast('가방이 가득 차서 낮은 장비는 골드로 바꿨어요'); }
     soldN = s.sold;
 
     // 알아서 뜨는 것: 쌓인 보상 → 새 기사 → 전직 → 보스 결과
@@ -467,8 +468,8 @@ export function startUi(d: UiDeps): void {
     if (ds.train) void act('train', [ds.train, mult], 'coin');
     else if (ds.mult !== undefined) { mult = Number(ds.mult); d.sfx('button'); drawPanel(true); }
     else if (ds.slot !== undefined) { slot = Number(ds.slot); d.sfx('button'); drawPanel(true); }
-    else if (ds.merge !== undefined) { const g = mergeOf(s, slot).grade; const sl = slot; void act('merge', [sl, g], 'levelup').then((ok) => { if (ok) toast(`${gearName(g + 1, sl)} 완성!`); }); }
-    else if (ds.mergeall !== undefined) { const n0 = s.bag.length; void act('mergeAll', [], 'levelup'); const n = Math.floor((n0 - store.cur.bag.length) / 2); if (n > 0) toast(`장비 합성 ${n}번 완료`); }
+    else if (ds.merge !== undefined) { const g = mergeOf(s, slot).grade; const sl = slot; void act('merge', [sl, g], 'idle/merge').then((ok) => { if (ok) toast(`${gearName(g + 1, sl)} 완성!`); }); }
+    else if (ds.mergeall !== undefined) { const n0 = s.bag.length; void act('mergeAll', [], 'idle/merge'); const n = Math.floor((n0 - store.cur.bag.length) / 2); if (n > 0) toast(`장비 합성 ${n}번 완료`); }
     else if (ds.enh !== undefined) void act('enhance', [slot], 'levelup');
     else if (ds.best !== undefined) void act('equipBest', [], 'enter');
     else if (ds.lead !== undefined) void act('lead', [Number(ds.lead)]);
@@ -485,7 +486,10 @@ export function startUi(d: UiDeps): void {
       if (now > lv) {
         const r = REGIONS[i];
         d.sfx('job_up');
-        pop('pet', '펫 성장', `<p><img class="newpet" alt="" src="${art(`pets/${r.pet}_${now}.webp`)}" /></p><p class="bigt">${r.petName} ${now}단계</p><p>${PET_EFFECT[i]} +${pct(B.petRate[lv], 0)} → <b class="up">+${pct(B.petRate[now], 0)}</b></p><button class="btn gold big" data-close type="button">좋아요</button>`);
+        // 화환 그림 (art/show/pet_grow) 안에 새 모습이 튀어나온다. 화환을 못 받으면 펫 그림만 보인다
+        const el = pop('pet', '펫 성장', `<p><span class="growshow"><img class="gw" alt="" src="${art('show/pet_grow.webp')}" /><img class="newpet" alt="" src="${art(`pets/${r.pet}_${now}.webp`)}" /></span></p><p class="bigt">${r.petName} ${now}단계</p><p>${PET_EFFECT[i]} +${pct(B.petRate[lv], 0)} → <b class="up">+${pct(B.petRate[now], 0)}</b></p><button class="btn gold big" data-close type="button">좋아요</button>`);
+        const gw = el.querySelector<HTMLElement>('.gw');
+        gw?.addEventListener('error', () => { gw.parentElement?.classList.add('bare'); gw.remove(); }, { once: true });
       }
     }
     else if (ds.rebirth) { d.sfx('button'); rebirthPop(s, ds.rebirth); }
