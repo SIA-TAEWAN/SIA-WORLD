@@ -11,6 +11,8 @@ import type { Elem } from '../data/types.ts';
 export type Shape = 'streak' | 'shard' | 'crescent' | 'ring' | 'crack' | 'rune' | 'bolt' | 'spike';
 /** 눕힌 모양(바닥) · 세운 모양(카메라를 본다) · 가시(땅에서 솟는다) */
 const UP: Record<Shape, 0 | 1 | 2> = { streak: 0, shard: 1, crescent: 0, ring: 0, crack: 0, rune: 0, bolt: 1, spike: 2 };
+/** 카메라가 내려다보는 각도 (라디안). 세운 모양이 카메라를 보게 눕히는 데 쓴다 — View.setTilt 가 바꾼다 */
+export const CAM = { tilt: Math.PI / 4 };
 /** 한꺼번에 뜨는 모양 · 미뤄 둔 일의 상한 */
 const MAX = 120, MAX_LATER = 48;
 export interface Put {
@@ -82,7 +84,7 @@ export class Juice {
     if (this.live.length >= MAX) return;
     let l = this.spare.get(shape); if (!l) this.spare.set(shape, (l = []));
     const m = l.pop() ?? new T.Mesh(this.geo[shape], glow({ vertexColors: true })), up = UP[shape]; (m.material as T.MeshBasicMaterial).color.set(color); (m.material as T.MeshBasicMaterial).opacity = 0;
-    m.position.set(x, y, z); if (up === 1) m.rotation.set(-Math.PI / 4, 0, o.roll ?? 0); else m.rotation.set(0, o.dir ?? (up === 2 ? Math.random() * 6.283 : 0), up === 2 ? (o.roll ?? 0) : 0);
+    m.position.set(x, y, z); if (up === 1) m.rotation.set(-CAM.tilt, 0, o.roll ?? 0); else m.rotation.set(0, o.dir ?? (up === 2 ? Math.random() * 6.283 : 0), up === 2 ? (o.roll ?? 0) : 0);
     m.visible = false; m.renderOrder = 3; this.group.add(m);
     this.live.push({ m, shape, t: o.t, max: o.t, wait: o.wait ?? 0, hold: o.hold ?? 0, s0: o.s0 ?? o.s1, s1: o.s1, sx: o.sx ?? 1, sy: o.sy ?? 1, sz: o.sz ?? 1, op: o.op ?? 1, spin: o.spin ?? 0, vx: o.vx ?? 0, vy: o.vy ?? 0, vz: o.vz ?? 0 });
   }

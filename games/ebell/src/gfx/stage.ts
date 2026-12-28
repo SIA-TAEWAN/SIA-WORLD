@@ -81,7 +81,12 @@ function groundTex(L: Look, seed: number): T.CanvasTexture {
 export class Stage {
   readonly group = new T.Group(); private tex: T.Texture[] = []; private mats: T.Material[] = []; private geos: T.BufferGeometry[] = []; private flow: T.Texture | null = null;
   /** 비친 모습을 읽는 것 (젖은 바닥). 없으면 비친 모습을 그리지 않는다 */ readonly wet: T.Object3D[] = [];
-  private far: T.Mesh | null = null; private farW = 16; private gone = false;
+  private far: T.Mesh | null = null; private farW = 16; private gone = false; /** 먼 풍경 판: 뒷벽 높이 · 그림의 높이 · 뒷벽 꼭대기에 닿는 그림의 높이 */ private farAt: [wallH: number, h: number, v: number] = [1, 10, 0.36];
+  /** 카메라가 내려다보는 각도(라디안)에 맞춰 먼 풍경 판을 세운다: 늘 화면을 마주 보고, 그림의 v 높이가 화면에서 뒷벽 꼭대기에 닿는다 */
+  tilt(a: number): void {
+    const far = this.far; if (!far) return; const [wallH, h, v] = this.farAt, s = Math.sin(a), c = Math.cos(a), mid = wallH * c + (DEPTH + 0.7) * s + (0.5 - v) * h, push = 25;
+    far.rotation.x = -a; far.position.y = mid * c - push * s; far.position.z = -mid * s - push * c;
+  }
   constructor(z: Zone) {
     const L = LOOKS[z.theme], E = ERA[z.era], seed = hash(z.theme === 'lumen' || z.theme === 'ruin' ? 'lumen' : z.theme + z.id), r = rng(seed), W = z.w, tint = new T.Color(E.sky).lerp(new T.Color('#ffffff'), 0.35);
     const keep = <M extends T.Material>(m: M): M => { this.mats.push(m); return m; }, geo = <G extends T.BufferGeometry>(g: G): G => { this.geos.push(g); return g; };
@@ -102,10 +107,11 @@ export class Stage {
     // 먼 풍경: 화면을 보는 넓은 판을 모든 것의 뒤에 둔다 (카메라를 따라가고, 그림은 천천히 흐른다)
     const bk = BACK[`${z.theme}-${z.era}`] ? `${z.theme}-${z.era}` : z.theme, src = BACK[bk];
     if (src) {
-      const at = BACK_AT[bk] ?? {}, w = (this.farW = at.w ?? 16), h = w / 1.5, wide = 96, base = (L.wallH + DEPTH + 0.7) * Math.SQRT1_2, mid = base + (0.5 - (at.v ?? 0.36)) * h, push = 25 * Math.SQRT1_2;
+      const at = BACK_AT[bk] ?? {}, w = (this.farW = at.w ?? 16), h = w / 1.5, wide = 96; this.farAt = [L.wallH, h, at.v ?? 0.36];
       let t = backs.get(bk); if (!t) { const n = (t = new T.TextureLoader().load(src, () => arrived(n), undefined, () => { backs.delete(bk); waits.delete(n); })); t.colorSpace = T.SRGBColorSpace; t.wrapS = T.MirroredRepeatWrapping; backs.set(bk, t); } t.repeat.set(wide / w, 1);
-      const far = (this.far = new T.Mesh(geo(new T.PlaneGeometry(wide, h)), keep(new T.MeshBasicMaterial({ map: t, fog: false, depthWrite: false, color: new T.Color('#ffffff').multiplyScalar(Math.min(1, E.k + 0.1)) })))); far.rotation.x = -Math.PI / 4; far.position.set(W / 2, -push, -mid / Math.SQRT1_2 - push); far.renderOrder = -5; far.visible = have(t, () => { far.visible = true; }); this.group.add(far);
+      const far = (this.far = new T.Mesh(geo(new T.PlaneGeometry(wide, h)), keep(new T.MeshBasicMaterial({ map: t, fog: false, depthWrite: false, color: new T.Color('#ffffff').multiplyScalar(Math.min(1, E.k + 0.1)) })))); far.position.x = W / 2; far.renderOrder = -5; far.visible = have(t, () => { far.visible = true; }); this.group.add(far);
     }
+    this.tilt(Math.PI / 4);
     if (!L.open && !src) { const dark = new T.Mesh(geo(new T.PlaneGeometry(W + 24, 14)), keep(new T.MeshBasicMaterial({ color: new T.Color(E.bg).multiplyScalar(0.7) }))); dark.position.set(W / 2, L.wallH + 7, -DEPTH - 1.2); this.group.add(dark); }
     // 기둥 · 난간
     const stone = keep(toon({ color: new T.Color(L.wall).multiply(tint).multiplyScalar(E.k * 1.05) }));

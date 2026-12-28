@@ -11,13 +11,13 @@ import { ELEM_NAME, KNIGHT } from '../data/knights.ts';
 import { KNIGHTS, type BossId, type Face, type KnightId, type Say, type Scene, type Thing, type Zone } from '../data/types.ts';
 import { Play, allSides, apply, buyPotion, canRingAlone, chapterDone, clearZone, endingAtBell, finish, fitParty, fixSave, hiddenOpen, mapOpen, mapZones, members, metPerson, newSave, nextZone, ok, partyFor, potionCost, prevZone, rushNote, rushOpen, rushRest, rushZones, RUSH_POTIONS, clock, sceneKey, setParty, sideCount, sideStep, sidesNow, talkOf, thingsOf, upgrade, wear, type Out, type Placed, type Save } from '../game/state.ts';
 import { ERA } from '../gfx/stage.ts';
-import { View, loading, type Standee } from '../gfx/view.ts';
+import { TILTS, View, loading, type Standee } from '../gfx/view.ts';
 import { AUTO_SLOT, SLOTS, type Api, type Info } from '../net/api.ts';
 import { enterLandscape, worldHome, type SoundModule } from '../net/world.ts';
 import { DIFF, GAUGE, MAX_PLUS, MAX_POTION, upCost, type Diff } from '../sim/rules.ts';
 import { SWAP_CD, World, type Ev, type Mob } from '../sim/world.ts';
 import { CG, accPic, backPic, btnPic, elemIcon, esc, folkOf, icon, mug, portrait, scenePic, skillIcon, stand } from './art.ts';
-import { foley, initFoley, warmFoley } from './foley.ts';
+import { foley, initFoley, tone, warmFoley } from './foley.ts';
 import { Controls, KEY_HINT } from './input.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(q: string): T => document.querySelector<T>(q)!;
@@ -26,7 +26,7 @@ const FACE: Record<Face, string> = { calm: '', smile: '😊', angry: '💢', sad
 const STEP = 1 / 60;
 interface Ctx { api: Api; info: Info; sound: SoundModule | null; openRanking: () => void; admin: boolean }
 /** calm 화면 흔들림 · 번쩍임 줄이기 · buzz 진동 · big 글자 크게 (대사 · 메뉴) · auto 대화 자동 넘김 · pad 조작 버튼 크기 · padX 좌우 위치 · padY 높이 (모두 0 … 2) */
-interface Settings { gfx: 'auto' | 0 | 1 | 2 | 3; calm: boolean; buzz: boolean; big: boolean; auto: boolean; pad: 0 | 1 | 2; padX: 0 | 1 | 2; padY: 0 | 1 | 2 }
+interface Settings { gfx: 'auto' | 0 | 1 | 2 | 3; /** 카메라 각도: 0 위에서 · 1 보통 · 2 옆에서 (view.ts 의 TILTS) */ cam: 0 | 1 | 2; calm: boolean; buzz: boolean; big: boolean; auto: boolean; pad: 0 | 1 | 2; padX: 0 | 1 | 2; padY: 0 | 1 | 2 }
 /** 조작 버튼: 크기(배) · 오른쪽 끝에서 안쪽으로(rem) · 아래에서 위로(rem). 가장 큰 조합도 568×320 에서 메뉴 버튼 · 연타 수와 겹치지 않는다 */
 const PAD_SIZE = [0.86, 1, 1.15], PAD_X = [0, 1.4, 2.8], PAD_Y = [0, 1.2, 2.4];
 /** 처음 한 번씩만 보여 주는 조작 안내 (버튼이 빛나고 한 줄). 위에서부터 먼저 */
@@ -46,18 +46,21 @@ export function startApp(ctx: Ctx): void {
   const view = new View($<HTMLCanvasElement>('#game'), $<HTMLCanvasElement>('#hud'));
   const ctl = new Controls($('#touch'), $('#stick'), { bAtk: $('#bAtk'), bJump: $('#bJump'), bSwap: $('#bSwap'), bS1: $('#bS1'), bS2: $('#bS2'), bPot: $('#bPot') });
   for (const [id, k] of Object.entries(KEY_HINT)) $('#' + id).dataset.key = k;
-  const set: Settings = { gfx: 'auto', calm: false, buzz: true, big: false, auto: false, pad: 1, padX: 0, padY: 0 };
-  try { const v = JSON.parse(localStorage.getItem('ebell:set') ?? 'null'); if (v && typeof v === 'object') { if (v.gfx === 'auto' || [0, 1, 2, 3].includes(v.gfx)) set.gfx = v.gfx; for (const k of ['calm', 'buzz', 'big', 'auto'] as const) if (typeof v[k] === 'boolean') set[k] = v[k]; for (const k of ['pad', 'padX', 'padY'] as const) if (v[k] === 0 || v[k] === 1 || v[k] === 2) set[k] = v[k]; } } catch { /* 처음 */ }
+  const set: Settings = { gfx: 'auto', cam: 2, calm: false, buzz: true, big: false, auto: false, pad: 1, padX: 0, padY: 0 };
+  try { const v = JSON.parse(localStorage.getItem('ebell:set') ?? 'null'); if (v && typeof v === 'object') { if (v.gfx === 'auto' || [0, 1, 2, 3].includes(v.gfx)) set.gfx = v.gfx; for (const k of ['calm', 'buzz', 'big', 'auto'] as const) if (typeof v[k] === 'boolean') set[k] = v[k]; for (const k of ['pad', 'padX', 'padY', 'cam'] as const) if (v[k] === 0 || v[k] === 1 || v[k] === 2) set[k] = v[k]; } } catch { /* 처음 */ }
   /** 설정을 화면에 반영한다 (화질은 바뀌었을 때만: 다시 맞추느라 한 번 덜컥한다) */
-  const useSet = (gfx = false): void => { if (gfx) view.setLevel(set.gfx === 'auto' ? 0 : set.gfx, set.gfx === 'auto'); view.setCalm(set.calm); document.body.classList.toggle('calm', set.calm); document.body.classList.toggle('bigtext', set.big); const rs = document.documentElement.style; rs.setProperty('--ps', String(PAD_SIZE[set.pad])); rs.setProperty('--px', PAD_X[set.padX] + 'rem'); rs.setProperty('--py', PAD_Y[set.padY] + 'rem'); const a = document.querySelector('#dAuto'); a?.classList.toggle('on', set.auto); a?.setAttribute('aria-pressed', String(set.auto)); };
+  const useSet = (gfx = false): void => { if (gfx) view.setLevel(set.gfx === 'auto' ? 0 : set.gfx, set.gfx === 'auto'); view.setCalm(set.calm); view.setTilt(TILTS[set.cam]); document.body.classList.toggle('calm', set.calm); document.body.classList.toggle('bigtext', set.big); const rs = document.documentElement.style; rs.setProperty('--ps', String(PAD_SIZE[set.pad])); rs.setProperty('--px', PAD_X[set.padX] + 'rem'); rs.setProperty('--py', PAD_Y[set.padY] + 'rem'); const a = document.querySelector('#dAuto'); a?.classList.toggle('on', set.auto); a?.setAttribute('aria-pressed', String(set.auto)); };
   const keepSet = (gfx = false): void => { try { localStorage.setItem('ebell:set', JSON.stringify(set)); } catch { /* 무시 */ } useSet(gfx); };
   useSet(true);
-  const snd = (n: string, rate = 1): void => { try { sfx(n, rate); } catch { /* 소리 없이 */ } };
+  /** v 크기 (빌려 쓰는 원소의 심연 소리를 이 게임에서만 작게 · 낮게 틀 때) */
+  const snd = (n: string, rate = 1, v = 1): void => { try { sfx(n, rate, { v }); } catch { /* 소리 없이 */ } };
   /** 진동 (되는 기기에서만 — 아이폰 브라우저는 안 된다). 설정에서 끌 수 있다 */
   const buzz = (ms: number | number[]): void => { if (!set.buzz) return; try { navigator.vibrate?.(ms); } catch { /* 없는 기기 */ } };
   /** 곡은 shared/audio/bgm/ebell/ 에 있다: main.mp3 · boss.mp3, 그 밖의 곡은 <곡>/main.mp3 (공용 재생기가 '<게임>/main.mp3' 만 찾기 때문). 없는 곡은 main · boss 로, 전용 곡이 하나도 없으면 원소의 심연 곡으로 */
   const bgm = (s: Tune): void => { const boss = s === 'boss' || s === 'last'; if (!__OWN_BGM__) ctx.sound?.playBgm('edungeon', boss ? 'boss' : 'main'); else if (s !== 'main' && s !== 'boss' && __BGM_KEYS__.includes(s)) ctx.sound?.playBgm('ebell/' + s, 'main'); else ctx.sound?.playBgm('ebell', boss ? 'boss' : 'main'); };
   initFoley(ctx.sound);
+  // 화면 연출이 알려 주는 순간의 소리 · 진동 (회피 · 마지막 적 · 약점 · 크게 닿은 스킬)
+  view.onCue = (c) => { if (c === 'dodge') { tone('dodge'); buzz(18); } else if (c === 'final') { tone('final'); buzz([22, 40, 45]); } else if (c === 'crit') { tone('crit'); buzz(22); } else { tone('heavy', 0.8, 0.9); buzz(20); } };
 
   let S: Save | null = null, slot = 0, W: World | null = null, Z: Zone | null = null, placed: Placed[] = [], near: Placed | null = null;
   let run: string | null = null, runT = 0, challenge = false, back: string | null = null, entered: Save | null = null;
@@ -395,10 +398,11 @@ export function startApp(ctx: Ctx): void {
         <h3>보스 연속 도전 <small class="dim">— 이긴 보스들과 차례로 다시 싸운다</small></h3>${rushOpen(s) ? `<div class="grid"><button class="card" type="button" data-rush>${scenePic('rush') ? `<img class="thumb wide" src="${scenePic('rush')}" alt="" loading="lazy" draggable="false" />` : ''}<b>연속 도전 시작 <small style="display:inline">보스 ${rushZones(s).length}마리</small></b><small>${s.rush ? `가장 좋은 기록: ${s.rush.n}마리 · ${clock(s.rush.secs)}` : '기록 없음'}</small></button></div><p class="dim">조건은 기록 도전과 같아요. 체력과 물약(${RUSH_POTIONS}개)은 다음 보스로 이어지고, 보스를 이길 때마다 잃은 체력의 절반을 되찾습니다. 보상은 없고 기록만 남아요.</p>` : '<small class="dim">보스를 둘 이상 이기면 열려요</small>'}
         ${canRingAlone(s) ? '<h3>종</h3><p class="dim">여섯이 모이지 않았지만, 종은 지금도 울릴 수 있다.</p><button class="btn bad" type="button" data-bell>지금 종을 울린다</button>' : ''}`;
     }
-    const pick = (k: 'pad' | 'padX' | 'padY', name: string, opts: string[]): string => `<div class="row" style="justify-content:flex-start"><span class="dim lab">${name}</span>${opts.map((o, i) => `<button class="btn ${set[k] === i ? 'on' : ''}" type="button" data-pad="${k}:${i}" aria-pressed="${set[k] === i}">${o}</button>`).join('')}</div>`;
+    const pick = (k: 'pad' | 'padX' | 'padY' | 'cam', name: string, opts: string[]): string => `<div class="row" style="justify-content:flex-start"><span class="dim lab">${name}</span>${opts.map((o, i) => `<button class="btn ${set[k] === i ? 'on' : ''}" type="button" data-pad="${k}:${i}" aria-pressed="${set[k] === i}">${o}</button>`).join('')}</div>`;
     const tog = (k: 'calm' | 'buzz' | 'big' | 'auto', name: string): string => `<button class="btn tog ${set[k] ? 'on' : ''}" type="button" data-set="${k}" aria-pressed="${set[k]}">${name} <b>${set[k] ? '켬' : '끔'}</b></button>`, canBuzz = typeof navigator.vibrate === 'function';
     return `<h3>난이도</h3><div class="row" style="justify-content:flex-start">${DIFF.map((d, i) => `<button class="btn ${s.diff === i ? 'on' : ''}" type="button" data-diff="${i}">${d.name}</button>`).join('')}</div><p class="dim">언제든 바꿀 수 있어요. 이야기 난이도는 받는 피해가 절반입니다.</p>
       <h3>화질</h3><div class="row" style="justify-content:flex-start">${(['auto', 0, 1, 2, 3] as const).map((g) => `<button class="btn ${set.gfx === g ? 'on' : ''}" type="button" data-gfx="${g}">${g === 'auto' ? '자동' : ['좋음', '보통', '가볍게', '아주 가볍게'][g]}</button>`).join('')}</div>
+      <h3>카메라</h3>${pick('cam', '각도', ['위에서', '보통', '옆에서'])}<p class="dim">'옆에서' 는 기사와 적의 옆모습, 벽과 건물이 더 보여요. '위에서' 는 바닥이 넓게 보여요.</p>
       <h3>소리 · 진동</h3><div class="row" style="justify-content:flex-start"><button class="btn" type="button" data-sound>소리 설정</button>${tog('buzz', '진동')}</div>${canBuzz ? '' : '<p class="dim">이 기기의 브라우저는 진동을 지원하지 않아요.</p>'}
       <h3>화면 · 대화</h3><div class="row" style="justify-content:flex-start">${tog('calm', '흔들림 · 번쩍임 줄이기')}${tog('big', '글자 크게 (대사 · 메뉴)')}${tog('auto', '대화 자동 넘김')}</div><p class="dim">대화 중에 화면을 길게 누르면 빨리 넘어가요.</p>
       <h3>조작 버튼</h3>${pick('pad', '크기', ['작게', '보통', '크게'])}${pick('padX', '좌우', ['가장자리', '조금 안쪽', '안쪽'])}${pick('padY', '높이', ['아래', '조금 위', '위'])}<p class="dim">메뉴를 닫으면 바뀐 자리가 바로 보여요. 이 기기에 기억합니다.</p>
@@ -416,7 +420,7 @@ export function startApp(ctx: Ctx): void {
     on('[data-diff]', (el) => { s.diff = Number(el.dataset.diff) as Diff; if (W && !challenge) (W as { diff: Diff }).diff = s.diff; menu(); });
     on('[data-gfx]', (el) => { const g = el.dataset.gfx!; set.gfx = g === 'auto' ? 'auto' : (Number(g) as 0 | 1 | 2 | 3); keepSet(true); menu(); });
     on('[data-set]', (el) => { const k = el.dataset.set as 'calm' | 'buzz' | 'big' | 'auto'; set[k] = !set[k]; keepSet(); if (k === 'buzz') buzz(40); menu(); });
-    on('[data-pad]', (el) => { const [k, v] = el.dataset.pad!.split(':') as ['pad' | 'padX' | 'padY', string]; set[k] = Number(v) as 0 | 1 | 2; keepSet(); menu(); });
+    on('[data-pad]', (el) => { const [k, v] = el.dataset.pad!.split(':') as ['pad' | 'padX' | 'padY' | 'cam', string]; set[k] = Number(v) as 0 | 1 | 2; keepSet(); menu(); });
     on('[data-rush]', () => { if (inFight()) { toast('싸움이 끝난 뒤에 도전할 수 있어요'); return; } show($('#panel'), false); busy--; startRush(true); });
     on('[data-sound]', () => ctx.sound?.openSoundSettings());
     on('[data-hints]', () => { seen.clear(); keepHints(); hintOff(); toast('조작 안내를 처음부터 다시 보여 드려요'); });
@@ -491,8 +495,12 @@ export function startApp(ctx: Ctx): void {
     if (!W || !S) return;
     for (const e of ev) {
       if (e.t === 'swing') { snd(e.far ? 'w_magic' : e.n === 3 ? 'w_heavy' : 'w_light', 0.95 + Math.random() * 0.1); if (e.n === 3) hintDone('atk'); }
-      else if (e.t === 'hit') { snd(e.big ? 'hit_heavy' : 'h_' + e.elem); foley('hit_' + WEAPON_HIT[W.me.id], e.big ? 0.6 : 0.45, 1, 70); if (e.big || e.kill) buzz(12); }
-      else if (e.t === 'block') snd('warn', 1.6); else if (e.t === 'break') { snd('crit'); buzz(35); } else if (e.t === 'hurt') { snd('low', 1.3); snd('hurt'); buzz(45); } else if (e.t === 'jump') snd('roll', 1.3); else if (e.t === 'land') { snd('step_stone'); if (Z) foley('foot_' + floorOf(Z), 0.5, 0.85); } else if (e.t === 'airslash') snd('w_light', 1.35);
+      else if (e.t === 'hit') {
+        // 타격음: 무기 소리 위에 저음 층 (둘 다 foley.ts 의 다듬는 길로 나간다). 겹쳐 나는 원소 소리는 작고 낮게 틀어 합이 쨍하지 않게 한다. 연타가 이어질수록 음이 조금씩 오르고, 큰 타격(셋째 타 · 내려찍기 · 교대 기술)은 낮고 묵직하다. 막힌 타격은 쇳소리만
+        if (e.weak === -2) tone('clank', 0.8);
+        else { const up = 1 + Math.min(12, W.streak) * 0.012; snd(e.big ? 'hit_heavy' : 'h_' + e.elem, e.big ? 1 : 0.85, e.big ? 0.6 : 0.4); foley('hit_' + WEAPON_HIT[W.me.id], e.big ? 0.5 : 0.36, e.big ? 0.9 : up, 70); tone(e.big ? 'heavy' : 'thump', e.big ? (e.boss ? 1 : 0.85) : 0.6, e.big ? 1 : up); if (e.kill && !e.boss) tone('kill'); if (e.big || e.kill) buzz(e.big && e.boss ? 18 : 12); }
+      }
+      else if (e.t === 'block') snd('warn', 1.6); else if (e.t === 'break') { snd('crit', 0.8, 0.45); tone('crit'); buzz(35); } else if (e.t === 'hurt') { snd('low', 1.3); snd('hurt'); tone('ouch'); buzz(45); } else if (e.t === 'jump') snd('roll', 1.3); else if (e.t === 'land') { snd('step_stone'); if (Z) foley('foot_' + floorOf(Z), 0.5, 0.85); } else if (e.t === 'airslash') snd('w_light', 1.35);
       else if (e.t === 'dive') { snd('hit_heavy', 0.8); hintDone('dive'); } else if (e.t === 'slide') { snd('roll'); hintDone('slide'); }
       else if (e.t === 'swap') { snd('warp'); hud(true); place(); if (!e.forced) hintDone('swap'); } else if (e.t === 'cross') { snd('crit', 1.3); buzz(25); }
       else if (e.t === 'cut') { const c = $('#cut'), k = KNIGHT[e.who]; c.innerHTML = `<b style="--c:${k.color}">${esc(k.swap.name)}</b>`; show(c); setTimeout(() => show(c, false), 420); snd('crit'); snd('ult_cutin'); buzz(30); hintDone('gauge'); hintDone('swap'); }
@@ -501,7 +509,7 @@ export function startApp(ctx: Ctx): void {
       else if (e.t === 'wave') snd('warn', 0.8); else if (e.t === 'potion') { snd('gulp'); hintDone('potion'); } else if (e.t === 'heal') snd('heal');
       else if (e.t === 'phase') { banner('', '공격이 달라진다'); snd('boss_charge'); buzz([40, 60, 40]); } else if (e.t === 'bossmove') { /* 이름은 예고 범위로 충분하다 */ }
       else if (e.t === 'bossdown') { snd('crit', 0.7); buzz(50); } // 다리가 무너졌다 (재의 거인)
-      else if (e.t === 'die') { if (e.mob.boss) { snd('chest'); snd('victory'); buzz([70, 50, 160]); bgm(Z ? tuneOf(Z, false) : 'main'); if (finisher(e.mob)) finAt = performance.now(); } else snd('monster_die'); }
+      else if (e.t === 'die') { if (e.mob.boss) { snd('chest'); snd('victory'); tone('boss'); buzz([70, 50, 160]); bgm(Z ? tuneOf(Z, false) : 'main'); if (finisher(e.mob)) finAt = performance.now(); } else snd('monster_die'); }
       else if (e.t === 'spawn') { const id = e.mob.bossId ?? e.mob.id; if (e.mob.bossId) view.play('shock'); if (id && !challenge) for (const q of [S, entered]) if (q && !q.foes.includes(id)) q.foes.push(id); } // '다시 도전' 으로 되돌려도 만난 것은 남는다
       else if (e.t === 'down') { toast(`${KNIGHT[e.who].name}가 쓰러졌다`); snd('defeat'); buzz(90); }
       else if (e.t === 'over') soon(900, gameOver);
@@ -540,8 +548,10 @@ export function startApp(ctx: Ctx): void {
     talkTime(dt);
     if (waitT) { const t = now - waitT; if ((!loading() && t > 150) || t > 6000) { waitT = 0; show(elLoad, false); } else if (t > 350) show(elLoad); }
     if (!W || !Z || !S) return; ctl.live = !paused();
-    if (!paused()) { acc += dt; let n = 0; while (acc >= STEP && n++ < 5) { acc -= STEP; tick(STEP); if (!W || paused()) break; } if (n >= 5) acc = 0; } else ctl.read();
-    if (!W || !Z || !S) return; hud(); view.draw(W, paused() ? 0 : dt, { tier: (id) => S!.tier[id] ?? 0, near: near?.key ?? null });
+    // 손맛의 시간: 맞는 순간에는 규칙에 넘기는 시간을 잠깐 멈추거나 줄인다 (규칙의 걸음과 차례는 그대로 — gfx/pace.ts)
+    const pace = view.pace; if (paused()) pace.reset(); else pace.step(dt);
+    if (!paused()) { acc += pace.sim; let n = 0; while (acc >= STEP && n++ < 5) { acc -= STEP; tick(STEP); if (!W || paused()) break; } if (n >= 5) acc = 0; } else ctl.read();
+    if (!W || !Z || !S) return; hud(); view.draw(W, paused() ? 0 : pace.view, { tier: (id) => S!.tier[id] ?? 0, near: near?.key ?? null });
   }
   addEventListener('resize', () => view.resize()); document.addEventListener('visibilitychange', () => {
     last = performance.now(); acc = 0;
