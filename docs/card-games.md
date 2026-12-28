@@ -106,9 +106,9 @@ The engines and their tests are the source of truth; this is only orientation.
 
 `20261207050049_casino_weekly_league.sql` + `shared/league.js`. Check: `node --experimental-strip-types scripts/pg-league.ts <pglite folder>`.
 
-- Screens: banner · prize notice (now on `cards/`), the admin row, and the '🏆 카지노 주간리그' mode on the casino and matgo ranking tabs.
+- Screens: banner · prize notice (now on `cards/`), and the '🏆 카지노 주간리그' mode on the casino and matgo ranking tabs.
 - A week is Mon 00:00–Sun 24:00 KST; one game per week, auto order poker → holdem → blackjack from the base week 2026-12-07 (`_league_auto_game`, `20261227090200_tank_room_league.sql`). Matgo is no longer a league game (it was added by `20261207074431_league_matgo.sql`); its league code stays for a week that was already opened with it.
-- Admin `set_league_game`: auto | off stay in `app_settings 'league_game'`; a picked game applies to this week only (`league_weeks.picked_by='admin'`) and only before anyone has played ('league started').
+- Admin `set_league_game` (with `league_admin_info`; the picker is on the operator page (other repository elemental-knights, `docs/admin/index.html`, 해피월드 menu), names and arguments are a contract with it): auto | off stay in `app_settings 'league_game'`; a picked game applies to this week only (`league_weeks.picked_by='admin'`) and only before anyone has played ('league started').
 - Joining gives 30,000 league chips (`20261216053531_league_chips_30000.sql`; `league_entries`, separate from the wallet), max 10 hands, no refill. Below `_league_min_chips` (100, holdem 200, matgo 700 = 7점 × 100) = over.
 - `league_enter(game, avatar)` makes a league room (`game_rooms.league_week`, me + 3 AI — matgo me + 1 AI —, unknown password; `listRooms` in `shared/room.js` hides them). The table opens it from `games/casino/<game>/?league=1` or `games/matgo/?league=1`.
 - In a matgo week the league chips are shown as 냥 (`LEAGUE_GAMES[game].unit`), and `league_enter` / `league_status.open` check `game_open:matgo` instead of casino.

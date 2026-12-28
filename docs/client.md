@@ -78,7 +78,7 @@ One app for the whole site.
 - **A hidden tab must not stay host.** Tank marks presence `away`; in the waiting room every device on the room screen sends `touch_room`, and only a visible device on the room screen (`isSweeper`) removes dropped players. Keep this in mind when adding host-only duties.
 - Presence channels per game come from `GAMES[].channels`; the name a game gives `enterGame` must match.
 
-## 차단 · 문의 · 신고 — `shared/blocks.js`, `shared/support.js`, `shared/support-admin.js`
+## 차단 · 문의 · 신고 — `shared/blocks.js`, `shared/support.js`
 
 Tables, RPCs, limits, what a block hides and what it cannot: `docs/lobby.md` (문의 · 신고 · 차단).
 
@@ -89,11 +89,11 @@ Tables, RPCs, limits, what a block hides and what it cannot: `docs/lobby.md` (�
   - `isBlocked(id?, name?)` — synchronous, `false` until the list has loaded, so a screen need not wait for it: it draws, and redraws from `onBlocksChange(fn)` (returns the unsubscribe function; called when the list is read and after a block / unblock).
   - `blockUser(id)` / `unblockUser(id)` update the cache and notify; `openBlockList()` opens the list dialog (it fetches `support.js`).
   - Also exported: `blockedList()` · `blocksLoaded()` · `BLOCK_MAX` · `BLOCK_HIDES` (what a block hides) · `BLOCK_STOPS` (what the server refuses: 도전장 · 빠른 대전 pairing · 원소의 심연 같이 하기) · `blockErrorText`.
-- `support.js` holds both dialogs — `openSupport({ kind?, target?, game?, tab? })` and `openBlockListDialog()`. `support-admin.js` (`mountSupportAdmin`) is the admin list; the lobby imports it for admins only.
+- `support.js` holds both dialogs — `openSupport({ kind?, target?, game?, tab? })` and `openBlockListDialog()`. The admin list is not here: it is on the operator page (other repository, `docs/admin/index.html`).
 - The open dialog closes and the half-written text is dropped when the person goes away: on Supabase's `SIGNED_OUT`, and on the window event `sia:user-gone` that the lobby fires when its user is cleared (logout, or an account changed in another tab).
 - **Fetch them on demand.** `profile.js` (in every game through the ranking dialog) and `duel.js` (imported at runtime by pang · block · swipe · fruit) reach these modules with `import()` only: `profile.js` gets `blocks.js` when another player's profile is opened and `support.js` on the 🚨 신고 press; `duel.js` gets `blocks.js` inside `mountDuel` / `openDuelDialog`. `feed.js` is lobby-only and imports `blocks.js` statically. Keep it that way so a game's first screen does not grow.
 - **Games that filter with it**: 시아탱크 only (the one free chat). `games/tank/src/net/world.ts` loads `blocks.js` when the tank lobby opens (`initBlocks`; read again on lobby entry and when the tab becomes visible, at least 30 s apart — a request inside that time is deferred, not dropped — and at once while `blocksLoaded()` is false) and opens `profile.js` from a name in its people list, chat or room seats (`openWorldProfile`). What it hides and what it only marks: `games/tank/CLAUDE.md` 차단. A game added later should follow the same shape: load on entry, filter when drawing (or drop on receipt for transient messages, and drop what was already received when the list changes), redraw on `onBlocksChange`, and make a name a profile button only for an id the game has seen in its own member list.
-- Game pages have no `shared/theme.css`, so `support.js` writes its colours as hex values (as `profile.js` does); `support-admin.js` runs only in the lobby and uses the theme variables and lobby classes.
+- Game pages have no `shared/theme.css`, so `support.js` writes its colours as hex values (as `profile.js` does).
 - Dialog layers: ranking dialog 1000 < profile 1100 < support / block list 1150. The support dialogs mark their backdrop with `data-sia-modal`, and `profile.js` leaves Esc alone while such an element exists, so one Esc closes only the top dialog. A new dialog that can open above the profile dialog marks its backdrop the same way.
 - Text a player wrote (ticket body, nickname, reply) goes in with `textContent` — never `innerHTML` — and under `data-nobrand`.
 - A game that shows other players' text or names (chat, room list, waiting list) filters with `isBlocked` and redraws on `onBlocksChange`; the snippet is in `docs/lobby.md`. Only 시아탱크 does so far (above).

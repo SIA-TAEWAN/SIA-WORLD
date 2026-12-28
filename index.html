@@ -168,7 +168,7 @@
     .who-box .empty { margin: 4px 0; padding: 12px; text-align: center; color: var(--ink-soft); font-size: 14px;
       border: var(--line-thin) dashed var(--empty-line); border-radius: var(--radius-item); }
     .who-box .btn { flex: 0 0 auto; margin-top: 12px; padding: 9px; font-size: var(--fs-button); background: var(--white); box-shadow: 0 3px 0 var(--outline); }
-    /* 관리자: 닫힌 게임 카드 · 오픈 설정 */
+    /* 닫힌 게임 카드 (관리자에게만 보인다) · NEW 표시 */
     .game-card { position: relative; }
     .game-card.closed img { filter: grayscale(.8); opacity: .7; }
     .game-card .tag { position: absolute; top: 10px; left: 10px; padding: 2px 12px; border-radius: var(--radius-pill);
@@ -176,37 +176,8 @@
     .game-card .tag.new { box-shadow: 0 2px 0 var(--outline); animation: new-bob 1.6s ease-in-out infinite; }
     @keyframes new-bob { 50% { transform: translateY(-3px); } }
     @media (prefers-reduced-motion: reduce) { .game-card .tag.new { animation: none; } }
-    .admin-box { margin-top: 24px; padding: 14px 16px; background: var(--panel); border: var(--line) solid var(--outline);
-      border-radius: var(--radius-panel); box-shadow: 0 var(--depth-panel) 0 var(--outline); }
-    .admin-box h2 { margin: 0 0 4px; font-size: var(--fs-panel); font-weight: normal; }
-    .admin-box > p { margin: 0 0 10px; color: var(--ink-soft); font-size: 14px; }
-    .admin-box .row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: var(--line-thin) solid var(--line-soft); }
-    .admin-box .row span { flex: 1; min-width: 0; }
-    .admin-box .row b { font-weight: normal; }
-    .admin-box .row .on { color: var(--win); }
-    .admin-box .row .off { color: var(--lose); }
-    .admin-box .row small { display: block; color: var(--ink-soft); font-size: 13px; }
-    .admin-box .row small.auto { color: var(--pink); }
-    .admin-box h3 { margin: 0 0 6px; font-size: 16px; font-weight: normal; }
-    .admin-notice { display: flex; gap: 8px; align-items: stretch; }
-    .admin-notice input { flex: 1; min-width: 0; min-height: 40px; padding: 8px 12px; border-radius: var(--radius-item);
-      border: var(--line-thin) solid var(--outline); font-size: 16px; outline: none; background: var(--white); color: var(--ink); }
-    .admin-notice input:focus { box-shadow: 0 0 0 var(--line) var(--primary); }
-    .admin-notice .btn { flex: 0 0 auto; min-height: 40px; }
-    .admin-signup { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; }
-    .admin-signup label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-soft); }
-    .admin-signup input { width: 96px; min-height: 40px; padding: 8px 10px; border-radius: var(--radius-item);
-      border: var(--line-thin) solid var(--outline); font-size: 16px; outline: none; background: var(--white); color: var(--ink); }
-    .admin-signup input:focus { box-shadow: 0 0 0 var(--line) var(--primary); }
-    .admin-signup .btn { min-height: 40px; }
-    .admin-signup select, .admin-signup input.wide { min-height: 40px; padding: 8px 10px; border-radius: var(--radius-item);
-      border: var(--line-thin) solid var(--outline); font-size: 16px; background: var(--white); color: var(--ink); width: 100%; }
-    .admin-signup label.full { flex: 1 1 100%; }
-    #gift-log, #dispute-log { margin: 0 0 14px; color: var(--ink-soft); font-size: 13px; }
-    #gift-log div, #dispute-log div { padding: 3px 0; }
-    .admin-box .hint { margin: 6px 0 14px; color: var(--ink-soft); font-size: 13px; min-height: 16px; }
-    .admin-box .hint.bad { color: var(--pink); }
-    .admin-box .err { color: var(--pink); font-size: 14px; min-height: 18px; margin: 6px 0 0; }
+    /* 관리자에게만 보이는 안내 한 줄 (관리 도구는 운영자 페이지에 있다) */
+    .admin-note { margin: 22px 0 0; text-align: center; color: var(--ink-soft); font-size: 14px; }
     .center { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; color: var(--white); font-size: 18px; -webkit-text-stroke: 1px var(--outline); paint-order: stroke fill; }
 
     /* 지갑 · 출석 · 랭킹 */
@@ -215,7 +186,7 @@
       word-break: keep-all; overflow-wrap: anywhere; }
     @keyframes pop { from { transform: scale(.92); opacity: 0; } to { transform: none; opacity: 1; } }
     .notice small { display: block; margin-top: 2px; font-size: 14px; color: var(--ink-soft); }
-    /* 공지 한 줄 (관리자가 적는다. 비어 있으면 숨김) */
+    /* 공지 한 줄 (운영자 페이지에서 적는다. 비어 있으면 숨김) */
     .board { display: flex; align-items: flex-start; gap: 8px; background: var(--panel); border: var(--line) solid var(--outline);
       border-radius: var(--radius-item); padding: 9px 12px; margin: 0 0 14px; box-shadow: 0 3px 0 var(--outline); font-size: 16px; line-height: 1.35; }
     .board .tag { flex: 0 0 auto; padding: 1px 10px; border-radius: var(--radius-pill); border: var(--line-thin) solid var(--outline);
@@ -228,7 +199,7 @@
     .folds .btn b { font-weight: normal; }
     .folds .btn.new::before, .lobby-foot .btn.new::before { content: ''; position: absolute; top: -6px; right: -4px; width: 14px; height: 14px; border-radius: 50%;
       background: var(--pink); border: var(--line-thin) solid var(--outline); }
-    /* 바닥 줄: 문의 · 신고 · 차단 목록 (게임 목록 아래 · 관리자 설정 위). 안 본 운영자 답이 있으면 단추에 빨간 점 */
+    /* 바닥 줄: 문의 · 신고 · 차단 목록 (게임 목록 아래). 안 본 운영자 답이 있으면 단추에 빨간 점 */
     .lobby-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 22px 0 0; }
     .lobby-foot .btn { flex: 0 1 auto; min-height: 40px; white-space: nowrap; }
     /* 문의 답 알림: 글 + '답 보기' 단추 (좁으면 단추가 다음 줄 가운데로) */
@@ -574,50 +545,8 @@
       </div>
       <!-- 이용약관 · 개인정보 처리방침 (legal/ — 본문이 있는 문서의 링크만 달린다. 본문이 없으면 이 줄은 숨은 채다) -->
       <div class="legal-links" data-legal-links hidden></div>
-      <section class="admin-box hidden" id="admin-box">
-        <h2>🔧 관리자 설정</h2>
-        <!-- 문의 · 신고 읽고 답하기 (shared/support-admin.js — 관리자만 받는다). 기다리는 글이 바로 보이게 맨 위에 둔다 -->
-        <div id="admin-support"></div>
-        <h3><label for="notice-input">📢 공지 한 줄</label></h3>
-        <form class="admin-notice" id="notice-form" novalidate>
-          <input id="notice-input" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="비워 두면 공지를 숨겨요" />
-          <button class="btn small" id="notice-save">저장</button>
-        </form>
-        <p class="hint" id="notice-hint"></p>
-        <h3>게임 오픈 설정</h3>
-        <p>닫은 게임은 다른 사람에게 보이지 않아요. 이미 들어가 있는 사람은 그대로 할 수 있어요.<br>게임은 여기서 닫을 때만 닫혀요 (접속이 없어도 저절로 닫히지 않아요).</p>
-        <div id="admin-games"></div>
-        <p class="err" id="admin-err"></p>
-        <div id="admin-weekend"></div>
-        <!-- 엘리멘탈 소환사 이벤트 · 쿠폰 (shared/hsummon-admin.js — 관리자만 받는다) -->
-        <div id="admin-hsummon"></div>
-        <h3 style="margin-top: 14px">🚪 가입 제한</h3>
-        <p>새로 가입할 수 있는 수예요. 넘으면 그 시간 동안 가입이 막혀요 (이미 가입한 사람의 로그인은 그대로). 오픈하는 날에는 올렸다가 끝나면 다시 내려 주세요. 0 이면 가입을 모두 막아요.</p>
-        <form class="admin-signup" id="signup-guard-form" novalidate>
-          <label>전체 1시간<input id="signup-hour" type="number" inputmode="numeric" min="0" max="10000" /></label>
-          <label>전체 24시간<input id="signup-day" type="number" inputmode="numeric" min="0" max="100000" /></label>
-          <label>같은 인터넷(IP) 24시간<input id="signup-ip" type="number" inputmode="numeric" min="0" max="1000" /></label>
-          <button class="btn small" id="signup-save">저장</button>
-        </form>
-        <p class="hint" id="signup-hint"></p>
-        <h3 style="margin-top: 14px">🎁 해피코인 보내기</h3>
-        <p>고른 사람의 지갑에 바로 들어가고, 받은 사람은 로비에서 알림(메모 포함)을 한 번 봐요. 한 번에 1~1,000개 (해피코인 1개 = 100원). 되돌릴 수 없어요.</p>
-        <form class="admin-signup" id="gift-form" novalidate data-nobrand>
-          <label class="full">받는 사람<select id="gift-to"><option value="">고르기</option></select></label>
-          <label>개수<input id="gift-coins" type="number" inputmode="numeric" min="1" max="1000" /></label>
-          <label style="flex: 1; min-width: 150px">한 줄 메모<input id="gift-memo" class="wide" maxlength="60" autocomplete="off" placeholder="예: 오류 제보 감사 선물" /></label>
-          <button class="btn small" id="gift-send">보내기</button>
-        </form>
-        <p class="hint" id="gift-hint"></p>
-        <div id="gift-log" data-nobrand></div>
-        <h3 style="margin-top: 14px">⚖️ 기록되지 않은 대전</h3>
-        <p>두 기기가 올린 결과가 서로 달라 기록되지 않은 1:1 판 수예요 (탱크 · 대전 · 배구 · 공성전). 어느 쪽이 고쳤는지는 알 수 없으니, 횟수가 유난히 많은 사람만 살펴보세요. 많은 순으로 50줄까지 보여요.</p>
-        <div id="dispute-log" data-nobrand></div>
-        <h3 style="margin-top: 14px">🔑 비밀번호 초기화 · 캐릭터 삭제</h3>
-        <p>초기화하면 무작위 임시 비밀번호가 만들어져 여기에 한 번만 보여요. 본인에게 전하고, 로그인한 뒤 바꾸라고 알려 주세요.<br>캐릭터 삭제는 닉네임 · 기록 · 돈을 모두 지우고 되돌릴 수 없어요 (아이디는 남아 다음 로그인 때 새 닉네임을 정해요).</p>
-        <div id="admin-accounts" data-nobrand></div>
-        <p class="hint" id="accounts-hint"></p>
-      </section>
+      <!-- 관리자에게만: 관리 도구는 로비에 없고 운영자 페이지(다른 저장소의 docs/admin/index.html)에 있다 -->
+      <p class="admin-note hidden" id="admin-note">관리자 일은 운영자 페이지에서 해요.</p>
     </main>
   </div>
 
@@ -697,11 +626,10 @@
     import {
       signIn, signUp, signOut, getCurrentUser, safeRedirect, checkLegacy, takeKickedNotice, onSignedOut,
       isLoginIdTaken, isNicknameTaken, loginIdProblem, nicknameProblem, passwordProblem, AuthError,
-      changeNickname, changePassword, adminListAccounts, adminResetPassword, adminSignupGuard, adminSetSignupLimits, adminSendCoins, adminCoinGifts, adminPvpDisputes,
-      deleteMyCharacter, adminDeleteCharacter, createCharacter, needsCharacter,
+      changeNickname, changePassword, deleteMyCharacter, createCharacter, needsCharacter,
     } from './shared/auth.js';
-    // 숨긴 게임(games.js 의 hidden: 맞고 · 카지노)은 로비 어디에도 없다 — 카드 · 묶음 · 접속 중 · NEW · 순서 · 관리자 줄 모두 이 목록에서 나온다
-    import { VISIBLE_GAMES as GAMES, GROUPS, cardImage, expandParts, groupOf, loadGameOpen, setGameOpen, loadGameActivity } from './shared/games.js';
+    // 숨긴 게임(games.js 의 hidden: 맞고 · 카지노)은 로비 어디에도 없다 — 카드 · 묶음 · 접속 중 · NEW · 순서 모두 이 목록에서 나온다
+    import { VISIBLE_GAMES as GAMES, GROUPS, cardImage, expandParts, groupOf, loadGameOpen } from './shared/games.js';
     import { supabase } from './shared/supabase.js';
     import { claimAttendance, formatAmount, myRewardLock } from './shared/wallet.js';
     import { paintAttendance, rewardLockNotice } from './shared/attendance.js';
@@ -1072,15 +1000,11 @@
       $('#del-form').reset();
       // 앞 사람 기준으로 보낸 오픈 여부 요청이 늦게 와도 버린다
       openSeq++;
-      gameActivity = {};
       world = { counts: {}, games: {}, lobby: [], online: [] };
       paintWorld();
       // 로그아웃: 공지도 지운다 (다음 사람이 들어오면 다시 읽는다)
       noticeSeq++;
       paintNotice('');
-      // 관리자 공지 입력칸도 비운다 (다음 사람에게 앞 사람이 쓰던 글이 남지 않게)
-      $('#notice-input').value = '';
-      noticeCount();
       clearWallet();
     }
     // ---------- 게임 순서: 내가 많이 들어간 게임부터 ----------
@@ -1194,10 +1118,8 @@
     /** NEW 인 것을 앞으로 (그 밖의 순서는 그대로) */
     const newFirst = (list, fresh) => [...list.filter(fresh), ...list.filter((x) => !fresh(x))];
 
-    /** 오픈 여부를 바꾼 횟수 (늦게 온 예전 응답으로 화면을 덮지 않게) */
+    /** 사람이 바뀐 횟수 (앞 사람 기준으로 보낸 오픈 여부 응답으로 화면을 덮지 않게) */
     let openSeq = 0;
-    /** 관리자만: 게임마다 { open, lastAt, openedAt, autoClosedAt } (admin_game_activity) */
-    let gameActivity = {};
     /** 게임별 오픈 여부 (서버 값. 못 읽으면 목록의 기본값) */
     let gameOpen = Object.fromEntries(GAMES.map((g) => [g.id, g.open]));
     // ---------- 묶음: 첫 화면은 묶음 카드, 누르면 주소 끝이 #g=<묶음> 이 되고 그 묶음의 게임 카드 ----------
@@ -1318,55 +1240,8 @@
         }),
       );
       paintWorld();
-      // 관리자: 게임마다 열기/닫기
-      $('#admin-box').classList.toggle('hidden', !user.isAdmin);
-      if (!user.isAdmin) return;
-      $('#admin-games').replaceChildren(
-        ...GAMES.map((g) => {
-          const row = document.createElement('div');
-          row.className = 'row';
-          const name = document.createElement('span');
-          const state = document.createElement('b');
-          state.className = gameOpen[g.id] ? 'on' : 'off';
-          state.textContent = gameOpen[g.id] ? '오픈' : '닫힘';
-          name.append(`${g.name} · `, state);
-          const seen = activityText(gameActivity[g.id], gameOpen[g.id]);
-          if (seen) {
-            const small = document.createElement('small');
-            small.textContent = seen.text;
-            if (seen.auto) small.className = 'auto';
-            name.append(small);
-          }
-          const btn = document.createElement('button');
-          btn.className = 'btn small';
-          btn.textContent = gameOpen[g.id] ? '닫기' : '오픈하기';
-          btn.addEventListener('click', async () => {
-            // 요청 중에는 모든 줄을 잠근다 (연달아 눌러 응답 순서가 뒤바뀌지 않게)
-            document.querySelectorAll('#admin-games button').forEach((b) => (b.disabled = true));
-            $('#admin-err').textContent = '';
-            const seq = ++openSeq;
-            try {
-              const next = !gameOpen[g.id];
-              await setGameOpen(g.id, next);
-              gameOpen = { ...gameOpen, [g.id]: next };
-            } catch {
-              $('#admin-err').textContent = '바꾸지 못했어요. 잠시 후 다시 시도해 주세요';
-            }
-            // 서버 값으로 한 번 더 맞춘다 (못 읽어도 방금 저장한 값은 그대로)
-            const fresh = await loadGameOpen().catch(() => null);
-            // 기다리는 사이 로그아웃했거나 다른 사람으로 바뀌었으면 그리지 않는다
-            if (lobbyUser !== user) return;
-            if (fresh && seq === openSeq) gameOpen = fresh;
-            // 다시 오픈하면 '연 때'가 새로 적힌다 → 접속 기록도 다시 읽는다
-            const act = await loadGameActivity().catch(() => null);
-            if (lobbyUser !== user) return;
-            if (act && seq === openSeq) gameActivity = act;
-            renderGames(user);
-          });
-          row.append(name, btn);
-          return row;
-        }),
-      );
+      // 관리자: 관리 도구는 로비에 없다 (운영자 페이지 — 다른 저장소). 안내 한 줄만 보인다
+      $('#admin-note').classList.toggle('hidden', !user.isAdmin);
     }
     /** 로비 안에서 묶음 카드를 눌러 들어왔나 (그러면 ← 전체 는 브라우저 뒤로 가기와 같다) */
     let groupPushed = false;
@@ -1393,7 +1268,6 @@
     function showLobby(user) {
       lobbyUser = user;
       $('#me').textContent = `${user.nickname}님`;
-      $('#admin-err').textContent = '';
       gameOrder = readGameOrder(user.userId);
       readSeen(user.userId);
       void rememberGameOrder(user.userId);
@@ -1408,14 +1282,9 @@
       // 칭호 · 꾸미기 알약 + 업적 확인 (오늘 출석을 받은 뒤에 센다: 출석 업적이 그날 바로 열리게)
       mountLobbyProfile({ user, pill: $('#me'), onEditNickname: openNick, after: loadWallet(user) });
       void loadNotice();
-      void loadAccounts(user);
-      void loadSignupGuard(user);
-      void loadDisputes(user);
-      void loadHsummonAdmin(user);
-      // 차단 목록 (읽고 나면 접속 중 목록 · 도전장 · 친구 소식이 다시 그려진다) · 문의 답 알림 · 관리자의 문의 · 신고 칸
+      // 차단 목록 (읽고 나면 접속 중 목록 · 도전장 · 친구 소식이 다시 그려진다) · 문의 답 알림
       void loadBlocks();
       void loadSupport(user);
-      void loadSupportAdmin(user);
       void renderInvite(user);
       // 운영자 페이지가 올린 로비 소식 그림 팝업 (shared/news-popup.js: 한 탭에서 한 번, 실패는 조용히)
       void import('./shared/news-popup.js').then((m) => m.showGameNews('lobby'), () => {});
@@ -1432,30 +1301,6 @@
         gameOpen = m;
         renderGames(user);
       }).catch(() => {});
-      // 관리자: 게임마다 마지막 접속 · 자동으로 닫힘
-      if (!user.isAdmin) return;
-      loadGameActivity().then((a) => {
-        if (seq !== openSeq || lobbyUser !== user) return;
-        gameActivity = a;
-        renderGames(user);
-      }).catch(() => {});
-    }
-    /** '3일 전' 같은 지난 시간 */
-    function agoText(iso) {
-      const min = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000));
-      if (min < 60) return min < 1 ? '방금' : `${min}분 전`;
-      if (min < 60 * 24) return `${Math.floor(min / 60)}시간 전`;
-      return `${Math.floor(min / (60 * 24))}일 전`;
-    }
-    /** 관리자 줄 아래 한 줄: 마지막 접속 · 자동 닫힘 (모르면 null) */
-    function activityText(a, open) {
-      if (!a) return null;
-      if (!open && a.autoClosedAt) {
-        const d = new Date(a.autoClosedAt);
-        return { auto: true, text: `💤 접속이 없어 ${d.getMonth() + 1}/${d.getDate()} 자동으로 닫혔던 게임 (지금은 자동으로 닫지 않아요)` };
-      }
-      const parts = [a.lastAt ? `마지막 접속 ${agoText(a.lastAt)}` : '접속 기록 없음'];
-      return { auto: false, text: parts.join(' · ') };
     }
     // 뒤로 가기로 메모리에 남아 있던 로비가 다시 보이면(bfcache) 지갑·오픈 여부·공지를 다시 읽고 실시간 구독을 다시 잇는다.
     // 그 사이 다른 탭에서 로그아웃했거나 다른 계정으로 들어왔으면 그에 맞춰 바꾼다
@@ -1536,10 +1381,8 @@
       wallet = null;
       $('#w-note').textContent = '';
       paintAttendance($('#attend'), null);
-      clearRewards($('#rewards'), $('#admin-weekend'), $('#note-rewards'), $('#duels'));
+      clearRewards($('#rewards'), $('#note-rewards'), $('#duels'));
       clearFeed($('#feed'), $('#note-feed'));
-      $('#admin-hsummon').replaceChildren();
-      $('#admin-support').replaceChildren();
       supportSeq++;
       paintSupport(0);
       // 문의 · 차단 목록 창을 연 채 사람이 바뀌면 닫고 쓰다 만 글을 잊는다 (shared/support.js 가 듣는다 — 창을 받은 적이 없으면 듣는 쪽도 없다)
@@ -1596,7 +1439,7 @@
       // 주말 이벤트(한 판 했으면 이때 +100) · 오늘의 도전 1위 보상 알림 — 출석 코인이 들어간 뒤에 (shared/rewards.js)
       $('#friend-empty').textContent = '불러오는 중…';
       const rewards = mountRewards({
-        slot: $('#rewards'), noticeSlot: $('#note-rewards'), duelSlot: $('#duels'), adminSlot: $('#admin-weekend'), user,
+        slot: $('#rewards'), noticeSlot: $('#note-rewards'), duelSlot: $('#duels'), user,
         onCoins: (n) => { if (me === user && wallet) { wallet = { ...wallet, siaCoins: n }; renderWallet(); } },
       });
       // 친구 소식 (shared/feed.js): 줄을 누르면 그 게임으로 — 보이는 게임만 (닫힌 게임이면 까닭을 한 줄 알린다)
@@ -1670,27 +1513,13 @@
     $('#coinlog-dim').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeCoinLog(); });
     $('#coinlog-dim').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCoinLog(); });
 
-    // ---------- 공지 한 줄 (app_settings 'notice'. 관리자만 set_app_setting 으로 바꾼다, 092) ----------
-    const NOTICE_MAX = 100;
-    /** 공지를 바꾼 횟수 (늦게 온 예전 응답으로 화면을 덮지 않게) */
+    // ---------- 공지 한 줄 (app_settings 'notice'. 운영자 페이지에서 바꾼다 — set_app_setting, 092) ----------
+    /** 공지를 다시 읽기 시작한 횟수 (로그아웃 뒤 늦게 온 응답으로 화면을 덮지 않게) */
     let noticeSeq = 0;
-    /** 지금 화면에 보이는 공지 (입력칸이 이 값 그대로면 아직 고치지 않은 것) */
-    let noticeNow = '';
     function paintNotice(text) {
       const t = typeof text === 'string' ? text.trim() : '';
-      noticeNow = t;
       $('#board-text').textContent = t;
       $('#board').classList.toggle('hidden', !t);
-      return t;
-    }
-    // 관리자: 엘리멘탈 소환사 이벤트 · 쿠폰 (shared/hsummon-admin.js, 20261224165927_hsummon_events.sql). 관리자가 아니면 파일도 받지 않는다
-    async function loadHsummonAdmin(user) {
-      $('#admin-hsummon').replaceChildren();
-      if (!user.isAdmin) return;
-      try {
-        const m = await import('./shared/hsummon-admin.js');
-        if (lobbyUser === user) await m.mountHsummonAdmin({ slot: $('#admin-hsummon'), supabase, isCurrent: () => lobbyUser === user });
-      } catch { /* 못 받았으면 이 칸만 비어 있다 (새로고침하면 다시) */ }
     }
     // ---------- 문의 · 신고 · 차단 목록 (바닥 줄. 20261225090732_support_block.sql) ----------
     // 창 코드(shared/support.js)는 누를 때 받는다. 로비는 안 본 운영자 답이 있는지만 읽는다 (support_mine — 읽기만 하는 함수)
@@ -1747,271 +1576,19 @@
       supportSeq++; // 이보다 먼저 보낸 읽기 요청의 답으로 덮지 않는다
       paintSupport(/** @type {CustomEvent} */ (e).detail?.unseen);
     });
-    // 관리자: 문의 · 신고 읽고 답하기 (shared/support-admin.js). 관리자가 아니면 파일도 받지 않는다
-    async function loadSupportAdmin(user) {
-      $('#admin-support').replaceChildren();
-      if (!user.isAdmin) return;
-      try {
-        const m = await import('./shared/support-admin.js');
-        if (lobbyUser === user) await m.mountSupportAdmin({ slot: $('#admin-support'), supabase, isCurrent: () => lobbyUser === user });
-      } catch { /* 못 받았으면 이 칸만 비어 있다 (새로고침하면 다시) */ }
-    }
-    // 관리자: 가입 제한 (20261217061216_signup_guard.sql — 전체 1시간 · 24시간, 같은 IP 24시간)
-    const signupHint = (text, bad = false) => {
-      $('#signup-hint').textContent = text;
-      $('#signup-hint').classList.toggle('bad', bad);
-    };
-    function showSignupGuard(g, note = '') {
-      $('#signup-hour').value = g.hour;
-      $('#signup-day').value = g.day;
-      $('#signup-ip').value = g.ipDay;
-      signupHint(`${note}최근 1시간 ${g.lastHour}명 · 24시간 ${g.lastDay}명 가입 (24시간 가입 시도 ${g.requests}번)`);
-    }
-    async function loadSignupGuard(user) {
-      if (!user.isAdmin) return;
-      try {
-        const g = await adminSignupGuard();
-        if (lobbyUser === user && g) showSignupGuard(g);
-      } catch {
-        if (lobbyUser === user) signupHint('가입 제한을 읽지 못했어요', true);
-      }
-    }
-    // 이 양식의 id 는 가입 화면의 양식(#signup-form)과 달라야 한다: 같았을 때는 이 처리가 가입 양식에 붙어, 저장을 눌러도 적히지 않고 페이지만 새로 읽혔다
-    $('#signup-guard-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const user = lobbyUser;
-      if (!user?.isAdmin || $('#signup-save').disabled) return;
-      const nums = ['#signup-ip', '#signup-hour', '#signup-day'].map((id) => $(id).value.trim());
-      if (nums.some((v) => !/^\d{1,6}$/.test(v))) return signupHint('세 칸 모두 0 이상의 숫자로 적어 주세요', true);
-      $('#signup-save').disabled = true;
-      try {
-        const g = await adminSetSignupLimits(...nums.map(Number));
-        if (lobbyUser === user && g) showSignupGuard(g, '저장했어요 · ');
-      } catch (err) {
-        if (lobbyUser === user) signupHint(err instanceof AuthError ? err.message : '저장하지 못했어요. 잠시 후 다시 시도해 주세요', true);
-      } finally {
-        $('#signup-save').disabled = false;
-      }
-    });
-
-    // 관리자: 해피코인 보내기 (20261217082758_admin_coin_gift.sql). 잘못 보내지 않게 두 번 눌러야 한다
-    const giftHint = (text, bad = false) => {
-      $('#gift-hint').textContent = text;
-      $('#gift-hint').classList.toggle('bad', bad);
-    };
-    let giftArmed = 0;
-    let giftBatch = ''; // 이 보내기의 uuid: 응답이 끊겨 다시 눌러도 서버가 두 번 주지 않는다. 내용이 바뀌거나 성공하면 새로 만든다
-    let giftCount = 0; // 계정 수 (모두에게 보낼 때 미리 보여 줄 최대 인원)
-    const giftDisarm = () => { clearTimeout(giftArmed); giftArmed = 0; $('#gift-send').textContent = '보내기'; };
-    function fillGiftTargets(list) {
-      const sel = $('#gift-to');
-      giftCount = list.filter((a) => !a.isAdmin).length; // '모두에게'는 관리자를 빼고 보낸다
-      const was = sel.value;
-      const opt = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; return o; };
-      sel.replaceChildren(opt('', '고르기'), opt('all', '모두에게 (관리자 빼고)'), ...list.map((a) => opt(a.userId, `${a.nickname} (${a.loginId})`)));
-      if ([...sel.options].some((o) => o.value === was)) sel.value = was;
-    }
-    async function loadGiftLog(user) {
-      try {
-        const rows = await adminCoinGifts(5);
-        if (lobbyUser !== user) return;
-        $('#gift-log').replaceChildren(...rows.map((r) => {
-          const d = document.createElement('div');
-          const at = new Date(r.at);
-          const when = `${at.getMonth() + 1}/${at.getDate()} ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
-          d.textContent = `${when} · ${r.count > 1 || !r.to ? `${r.count}명` : r.to}에게 ${r.coins}개${r.count > 1 ? `씩 (모두 ${r.count * r.coins}개)` : ''}${r.memo ? ` · ${r.memo}` : ''}`;
-          return d;
-        }));
-      } catch { /* 기록을 못 읽어도 보내기는 된다 */ }
-    }
-    for (const id of ['#gift-to', '#gift-coins', '#gift-memo']) $(id).addEventListener('input', () => { giftDisarm(); giftBatch = ''; });
-    $('#gift-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const user = lobbyUser;
-      if (!user?.isAdmin || $('#gift-send').disabled) return;
-      const to = $('#gift-to').value;
-      const raw = $('#gift-coins').value.trim();
-      const coins = Number(raw);
-      if (!to) { giftDisarm(); return giftHint('받는 사람을 골라 주세요', true); }
-      if (!/^\d{1,4}$/.test(raw) || coins < 1 || coins > 1000) { giftDisarm(); return giftHint('개수는 1부터 1,000까지 적어 주세요', true); }
-      const name = to === 'all' ? '관리자를 뺀 모두' : $('#gift-to').selectedOptions[0].textContent;
-      if (!giftArmed) {
-        $('#gift-send').textContent = '한 번 더';
-        giftHint(`${name}에게 해피코인 ${coins}개${to === 'all' ? `씩을 (최대 ${giftCount}명 · ${(giftCount * coins).toLocaleString()}개)` : '를'} 보낼까요? 한 번 더 누르면 보내요`);
-        giftArmed = setTimeout(() => { giftDisarm(); giftHint(''); }, 5000);
-        return;
-      }
-      giftDisarm();
-      $('#gift-send').disabled = true;
-      try {
-        giftBatch ||= crypto.randomUUID();
-        const r = await adminSendCoins(to === 'all' ? null : to, coins, $('#gift-memo').value, giftBatch);
-        giftBatch = '';
-        if (lobbyUser !== user) return;
-        giftHint(to === 'all' ? `${r.count}명에게 ${r.coins}개씩, 모두 ${r.total}개를 보냈어요` : `${name}에게 해피코인 ${r.coins}개를 보냈어요`);
-        $('#gift-coins').value = '';
-        void loadGiftLog(user);
-      } catch (err) {
-        // 응답만 끊긴 것일 수 있다: 아래 기록을 다시 읽고, 그대로 다시 보내면 서버가 같은 것은 두 번 주지 않는다
-        if (lobbyUser === user) {
-          giftHint(`${err instanceof AuthError ? err.message : '보내지 못했어요.'} 아래 기록을 확인하고, 그대로 다시 눌러도 두 번 나가지 않아요`, true);
-          void loadGiftLog(user);
-        }
-      } finally {
-        $('#gift-send').disabled = false;
-      }
-    });
-
-    // 관리자: 계정마다 비밀번호 초기화 (173 → 20261224234103_sec_accounts.sql: 무작위 임시 비밀번호). 잘못 누르지 않게 두 번 눌러야 한다
-    const accountsHint = (text, bad = false) => {
-      $('#accounts-hint').textContent = text;
-      $('#accounts-hint').classList.toggle('bad', bad);
-    };
-    // ---------- 관리자: 기록되지 않은 대전 (admin_pvp_disputes — 읽기만 한다) ----------
-    const DISPUTE_GAMES = { tank: '탱크', war: '대전', volleyball: '배구', siege: '공성전' };
-    async function loadDisputes(user) {
-      const box = $('#dispute-log');
-      box.replaceChildren();
-      if (!user.isAdmin) return;
-      const line = (text) => { const d = document.createElement('div'); d.textContent = text; return d; };
-      try {
-        const rows = await adminPvpDisputes();
-        if (lobbyUser !== user) return;
-        box.replaceChildren(...(rows.length ? rows.map((r) => {
-          const at = new Date(r.at);
-          const when = Number.isFinite(at.getTime()) ? ` · 마지막 ${at.getMonth() + 1}/${at.getDate()} ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : '';
-          return line(`${r.nickname} · ${DISPUTE_GAMES[r.game] ?? r.game} ${Math.floor(Number(r.n)) || 0}판${when}`);
-        }) : [line('아직 없어요')]));
-      } catch {
-        if (lobbyUser === user) box.replaceChildren(line('목록을 읽지 못했어요'));
-      }
-    }
-    async function loadAccounts(user) {
-      $('#admin-accounts').replaceChildren();
-      accountsHint('');
-      if (!user.isAdmin) return;
-      let list;
-      try {
-        list = await adminListAccounts();
-      } catch {
-        if (lobbyUser === user) accountsHint('계정 목록을 읽지 못했어요', true);
-        return;
-      }
-      if (lobbyUser !== user) return;
-      fillGiftTargets(list);
-      void loadGiftLog(user);
-      $('#admin-accounts').replaceChildren(
-        ...list.map((acc) => {
-          const row = document.createElement('div');
-          row.className = 'row';
-          const name = document.createElement('span');
-          name.textContent = `${acc.loginId} · ${acc.nickname}`;
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'btn small';
-          btn.textContent = '초기화';
-          let armed = 0;
-          btn.addEventListener('click', async () => {
-            if (!armed) {
-              btn.textContent = '정말 초기화?';
-              armed = setTimeout(() => { armed = 0; btn.textContent = '초기화'; }, 4000);
-              return;
-            }
-            clearTimeout(armed);
-            armed = 0;
-            btn.disabled = true;
-            try {
-              const tempPw = await adminResetPassword(acc.userId);
-              // 임시 비밀번호는 지금 한 번만 보인다 — 본인에게 전하고, 본인은 로그인한 뒤 바꾼다
-              accountsHint(`${acc.nickname}님(${acc.loginId})의 임시 비밀번호: ${tempPw} · 지금만 보여요. 본인에게 전하고, 로그인한 뒤 바꾸라고 알려 주세요`);
-            } catch {
-              accountsHint('초기화하지 못했어요. 잠시 후 다시 시도해 주세요', true);
-            }
-            btn.disabled = false;
-            btn.textContent = '초기화';
-          });
-          row.append(name, btn);
-          // 캐릭터 삭제 (가짜 계정 정리): 나 자신 빼고. 관리자 캐릭터는 서버가 거절한다
-          if (acc.userId !== user.userId) {
-            const del = document.createElement('button');
-            del.type = 'button';
-            del.className = 'btn small danger';
-            del.textContent = '캐릭터 삭제';
-            let delArmed = 0;
-            del.addEventListener('click', async () => {
-              if (!delArmed) {
-                del.textContent = '정말 삭제?';
-                accountsHint(`${acc.nickname}님의 캐릭터(닉네임 · 기록 · 돈 전부)를 지울까요? 한 번 더 누르면 지워져요`);
-                delArmed = setTimeout(() => { delArmed = 0; del.textContent = '캐릭터 삭제'; accountsHint(''); }, 4000);
-                return;
-              }
-              clearTimeout(delArmed);
-              delArmed = 0;
-              del.disabled = true;
-              try {
-                await adminDeleteCharacter(acc.userId);
-                if (lobbyUser !== user) return;
-                await loadAccounts(user);
-                accountsHint(`${acc.loginId} · ${acc.nickname}님의 캐릭터를 지웠어요`);
-              } catch (err) {
-                accountsHint(err instanceof AuthError ? err.message : '지우지 못했어요. 잠시 후 다시 시도해 주세요', true);
-                del.disabled = false;
-                del.textContent = '캐릭터 삭제';
-              }
-            });
-            row.append(del);
-          }
-          return row;
-        }),
-      );
-    }
-    const noticeHint = (text, bad = false) => {
-      $('#notice-hint').textContent = text;
-      $('#notice-hint').classList.toggle('bad', bad);
-    };
-    const noticeCount = () => {
-      const n = [...$('#notice-input').value].length;
-      noticeHint(`${n}/${NOTICE_MAX}자`, n > NOTICE_MAX);
-    };
     async function loadNotice() {
       const seq = noticeSeq;
       try {
         const { data, error } = await supabase.from('app_settings').select('value').eq('key', 'notice').maybeSingle();
         if (error || seq !== noticeSeq) return;
-        // 관리자 입력칸: 쓰고 있는 중(초점이 있거나, 고쳐 두고 아직 저장하지 않음)이 아니면 지금 공지로 채운다
-        const input = $('#notice-input');
-        const idle = document.activeElement !== input && input.value === noticeNow;
-        const t = paintNotice(data?.value);
-        if (idle) { input.value = t; noticeCount(); }
+        paintNotice(data?.value);
       } catch {
         /* 못 읽으면 공지 없이 */
       }
     }
-    $('#notice-input').addEventListener('input', noticeCount);
-    // 로비를 열어 둔 채 다른 탭·앱에 다녀오면 공지를 다시 읽는다 (관리자가 바꾼 공지가 새로고침 없이 보이게)
+    // 로비를 열어 둔 채 다른 탭·앱에 다녀오면 공지를 다시 읽는다 (운영자가 바꾼 공지가 새로고침 없이 보이게)
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && lobbyUser) void loadNotice();
-    });
-    $('#notice-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const btn = $('#notice-save');
-      if (btn.disabled) return;
-      const text = $('#notice-input').value.replace(/\s+/g, ' ').trim();
-      if ([...text].length > NOTICE_MAX) return noticeHint(`${NOTICE_MAX}자까지 쓸 수 있어요`, true);
-      btn.disabled = true;
-      const seq = ++noticeSeq;
-      try {
-        const { data, error } = await supabase.rpc('set_app_setting', { p_key: 'notice', p_value: text });
-        if (error) throw error;
-        if (seq === noticeSeq) {
-          $('#notice-input').value = paintNotice(typeof data === 'string' ? data : text);
-          noticeHint(text ? '공지를 저장했어요' : '공지를 숨겼어요');
-        }
-      } catch {
-        noticeHint('저장하지 못했어요. 잠시 후 다시 시도해 주세요', true);
-      } finally {
-        btn.disabled = false;
-      }
     });
 
     // ---------- 친구 초대 해피코인 이벤트 (shared/invite.js) ----------

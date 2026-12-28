@@ -8,10 +8,9 @@
 //   puzzle_league_forfeit(game)  → 이번 주 도전을 기록 없이 끝 (트래픽 하트를 다 잃었을 때 — 이어하기로 하트를 새로 받지 않게)
 //   puzzle_league_board()        → 랭킹 '퍼즐리그' 탭 (이번 주 순위 + 지난 주 1~3등)
 //   puzzle_league_notices()      → 아직 안 본 상금 (한 번만)
-//   set_puzzle_league_game(v)    → 관리자: 'auto' | 'off' | 게임 id (이번 주만, 아무도 시작하기 전)
-//   puzzle_league_admin_info()   → 관리자 화면용
+//   set_puzzle_league_game(v) · puzzle_league_admin_info() → 관리자 전용. 이 저장소의 화면은 부르지 않는다 (운영자 페이지 — 다른 저장소)
 // 판 끝은 각 게임의 *-finish Edge Function 그대로 → 결과의 league: { recorded, score, timeMs, moves, place, total, late, finished }.
-// 로비는 shared/rewards.js 가 배너 · 알림 · 관리자 줄을 붙이고, 각 게임은 이 모듈을 런타임 import 로 불러 홈 카드 · 확인 창 · 결과 줄을 그린다
+// 로비는 shared/rewards.js 가 배너 · 알림을 붙이고, 각 게임은 이 모듈을 런타임 import 로 불러 홈 카드 · 확인 창 · 결과 줄을 그린다
 // (게임 화면은 shared/theme.css 를 읽지 않으므로 게임용 모양은 아래 GAME_CSS 에 DESIGN.md 값을 그대로 적었다).
 import { supabase } from './supabase.js';
 import { GAMES } from './games.js';
@@ -348,54 +347,4 @@ export function puzzleLeagueResultEl(game, league) {
 export async function openPuzzleLeagueRanking(meId = null) {
   const m = await import('./ranking-dialog.js');
   return m.openRanking({ meId, first: 'pleague' });
-}
-
-// ---------- 관리자 ----------
-
-/** 관리자 설정 줄: 자동 · 끄기 · 게임 지정. 관리자가 아니면 비운다 */
-export async function mountPuzzleLeagueAdmin(el, isAdmin, isCurrent = () => true) {
-  if (!el) return;
-  el.replaceChildren();
-  if (!isAdmin) return;
-  let info;
-  try {
-    info = await call('puzzle_league_admin_info');
-    if (!info) return;
-  } catch {
-    return;
-  }
-  if (!isCurrent()) return;
-  ensureWeekendStyle();
-  const h = Object.assign(document.createElement('h3'), { textContent: '🧩 퍼즐 주간리그' });
-  h.style.marginTop = '14px';
-  const p = Object.assign(document.createElement('p'), {
-    textContent: `주마다 퍼즐 게임 하나 (자동: 주마다 무작위, 지난 주 게임 · 닫힌 게임 빼고). 한 사람 한 번 도전, 월요일에 1~3등 해피코인 ${PUZZLE_LEAGUE_PRIZES.join(' · ')}.`,
-  });
-  const row = document.createElement('div');
-  row.className = 'row wk-admin';
-  const sel = document.createElement('select');
-  sel.setAttribute('aria-label', '퍼즐 주간리그 게임');
-  const opt = (value, text) => Object.assign(document.createElement('option'), { value, textContent: text });
-  sel.append(opt('auto', '자동 (주마다 무작위)'), opt('off', '끄기'), ...Object.keys(PUZZLE_LEAGUE_GAMES).filter((id) => !PUZZLE_LEAGUE_GAMES[id].old).map((id) => opt(id, `이번 주 ${puzzleGameName(id)}`)));
-  sel.value = typeof info.setting === 'string' ? info.setting : 'auto';
-  let saved = sel.value;
-  const hint = document.createElement('p');
-  hint.className = 'hint';
-  hint.textContent = `이번 주: ${info.current ? leagueBoardName(info.current, info.stage) : '-'} (자동 ${puzzleGameName(info.auto)}, 다음 주 예상 ${puzzleGameName(info.next)}) · 도전 ${fmt(info.participants)}명${info.started ? ' · 도전이 시작돼 게임은 못 바꿔요' : ''}`;
-  sel.addEventListener('change', async () => {
-    sel.disabled = true;
-    try {
-      await call('set_puzzle_league_game', { p_value: sel.value });
-      saved = sel.value;
-      hint.textContent = '저장했어요 (고른 게임은 이번 주만, 다음 주는 자동)';
-    } catch (e) {
-      sel.value = saved;
-      hint.textContent = /league started/.test(String(e?.message ?? e))
-        ? '이번 주 도전을 이미 시작한 사람이 있어 게임은 바꿀 수 없어요 (끄기는 돼요)'
-        : '저장하지 못했어요';
-    }
-    sel.disabled = false;
-  });
-  row.append(sel);
-  el.replaceChildren(h, p, row, hint);
 }

@@ -1,5 +1,5 @@
 // 로비의 해피코인 보상 자리: 주말 이벤트 배너(shared/weekend.js) + 카지노 주간리그 배너 · 상금 알림(shared/league.js —
-// 본 로비에서는 league.js 의 LEAGUE_SHOWN 이 false 라 배너 · 알림 · 관리자 줄이 비어 있다. 카드 페이지 cards/ 가 league.js 로 직접 그린다)
+// 본 로비에서는 league.js 의 LEAGUE_SHOWN 이 false 라 배너 · 알림이 비어 있다. 카드 페이지 cards/ 가 league.js 로 직접 그린다)
 // + 퍼즐 주간리그 배너 · 상금 알림(shared/puzzle-league.js)
 // + 오늘의 도전 1위 보상 알림(shared/daily-top.js).
 // 출석 카드는 지갑과 같이 받으므로 로비가 shared/attendance.js 로 따로 그린다.
@@ -10,9 +10,9 @@ import { localDailyDay } from './daily.js';
 import { mountDuel } from './duel.js';
 import { dailyTopNotice, loadDailyTopNotices } from './daily-top.js';
 import { coinGiftNotice, loadCoinGiftNotices } from './coin-gift.js';
-import { leagueBanner, leagueNotice, loadLeague, loadLeagueNotices, mountLeagueAdmin } from './league.js';
-import { loadPuzzleLeague, loadPuzzleLeagueNotices, mountPuzzleLeagueAdmin, puzzleLeagueBanner, puzzleLeagueNotice } from './puzzle-league.js';
-import { loadWeekend, mountWeekendAdmin, weekendBanner } from './weekend.js';
+import { leagueBanner, leagueNotice, loadLeague, loadLeagueNotices } from './league.js';
+import { loadPuzzleLeague, loadPuzzleLeagueNotices, puzzleLeagueBanner, puzzleLeagueNotice } from './puzzle-league.js';
+import { loadWeekend, weekendBanner } from './weekend.js';
 
 let seq = 0;
 let timer = 0;
@@ -20,23 +20,6 @@ let timer = 0;
 const keptLeague = new Map();
 /** 퍼즐 주간리그 상금 알림 (같은 까닭으로 모아 둔다) */
 const keptPuzzle = new Map();
-/** 관리자 자리 안의 칸 셋 (주말 이벤트 · 카지노 주간리그 · 퍼즐 주간리그). 각 모듈이 자기 칸을 비우고 다시 그린다 */
-function adminParts(adminSlot) {
-  if (!adminSlot) return [null, null, null];
-  let wk = adminSlot.querySelector(':scope > [data-admin="weekend"]');
-  let lg = adminSlot.querySelector(':scope > [data-admin="league"]');
-  let pl = adminSlot.querySelector(':scope > [data-admin="pleague"]');
-  if (!wk || !lg || !pl) {
-    wk = document.createElement('div');
-    lg = document.createElement('div');
-    pl = document.createElement('div');
-    wk.dataset.admin = 'weekend';
-    lg.dataset.admin = 'league';
-    pl.dataset.admin = 'pleague';
-    adminSlot.replaceChildren(wk, lg, pl);
-  }
-  return [wk, lg, pl];
-}
 /**
  * 서버가 '본 것' 으로 적고 돌려준 1위 보상 알림 (사람 id → 목록). 다시 그릴 때(bfcache 복귀 · 응답이 늦어 버린 경우)도
  * 이 페이지에 있는 동안은 계속 보이게 여기 모아 둔다 — 서버는 한 번만 돌려주므로 버리면 다시 볼 수 없다.
@@ -46,30 +29,25 @@ const kept = new Map();
 const keptGifts = new Map();
 
 /** 보상 자리를 비운다 (로그아웃 등) */
-export function clearRewards(slot, adminSlot, noticeSlot, duelSlot) {
+export function clearRewards(slot, noticeSlot, duelSlot) {
   seq++;
   clearInterval(timer);
   timer = 0;
   slot?.replaceChildren();
-  adminSlot?.replaceChildren();
   noticeSlot?.replaceChildren();
   duelSlot?.replaceChildren();
 }
 
 /**
  * slot: 이벤트 · 리그 배너를 넣을 자리 (로비의 '이벤트·출석' 칸), noticeSlot: 한 번만 오는 알림 자리 (접지 않고 늘 보인다),
- * duelSlot: 도전장 카드 자리 ('친구' 칸), adminSlot: 관리자 설정 줄을 넣을 자리 (관리자만),
+ * duelSlot: 도전장 카드 자리 ('친구' 칸),
  * user: { userId, isAdmin }, onCoins(n): 보상을 받아 해피코인이 바뀌었을 때 (로비 지갑 숫자 고치기)
  */
-export async function mountRewards({ slot, noticeSlot, duelSlot, adminSlot, user, onCoins }) {
-  clearRewards(slot, adminSlot, noticeSlot, duelSlot);
+export async function mountRewards({ slot, noticeSlot, duelSlot, user, onCoins }) {
+  clearRewards(slot, noticeSlot, duelSlot);
   const my = seq;
   const current = () => my === seq;
   const community = mountCommunityEvent({ isCurrent: current, onCoins }); // 함께 이벤트 카드 (shared/community-event.js)
-  const [wkAdmin, lgAdmin, plAdmin] = adminParts(adminSlot);
-  void mountWeekendAdmin(wkAdmin, !!user?.isAdmin, current);
-  void mountLeagueAdmin(lgAdmin, !!user?.isAdmin, current);
-  void mountPuzzleLeagueAdmin(plAdmin, !!user?.isAdmin, current);
   const key = user?.userId ?? '';
   const [ev, fresh, lg, lgFresh, pl, plFresh, giftFresh] = await Promise.all([
     loadWeekend(), loadDailyTopNotices(), loadLeague(), loadLeagueNotices(), loadPuzzleLeague(), loadPuzzleLeagueNotices(),

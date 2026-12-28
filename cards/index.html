@@ -103,12 +103,6 @@
     .notice small { display: block; margin-top: 2px; font-size: 14px; color: var(--ink-soft); }
     #league:empty { display: none; }
     #league { margin: 0 0 8px; }
-    .admin-box { margin-top: 24px; padding: 14px 16px; background: var(--panel); border: var(--line) solid var(--outline);
-      border-radius: var(--radius-panel); box-shadow: 0 var(--depth-panel) 0 var(--outline); }
-    .admin-box:empty { display: none; }
-    .admin-box h3 { margin: 0 0 4px; font-size: var(--fs-panel); font-weight: normal; }
-    .admin-box p { margin: 0 0 10px; color: var(--ink-soft); font-size: 14px; }
-    .admin-box .row { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
 
     /* ---------- 로그인 · 가입 (../index.html 의 로그인 카드와 같은 모양) ---------- */
     .auth-wrap { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center;
@@ -230,8 +224,6 @@
         <button class="btn small" id="rank-btn">🏆 랭킹</button>
       </div>
       <div class="games" id="games"></div>
-      <!-- 관리자: 카지노 주간리그 종목 (shared/league.js mountLeagueAdmin) -->
-      <div class="admin-box" id="admin-league"></div>
     </main>
   </div>
 
@@ -247,7 +239,7 @@
     import { VISIBLE_GAMES, cardImage, expandParts, gameForPath, loadGameOpen } from '../shared/games.js';
     import { ensureWallet, refill, canRefill, formatAmount, minEntry, REFILLS_PER_DAY } from '../shared/wallet.js';
     import { watchWorld } from '../shared/presence.js';
-    import { leagueBanner, leagueNotice, loadLeague, loadLeagueNotices, mountLeagueAdmin } from '../shared/league.js';
+    import { leagueBanner, leagueNotice, loadLeague, loadLeagueNotices } from '../shared/league.js';
     import { playBgm, mountSoundButton, play as playSound } from '../shared/sound.js';
     // 칩 · 냥 · 해피코인이 오르는 순간 (무료 충전 · 리그 상금): 숫자가 세어 올라가고 '+N' 이 떠오른다
     import { coinGain } from '../shared/coin-pop.js';
@@ -499,14 +491,13 @@
       }),
     );
 
-    // ---------- 카지노 주간리그: 배너 · 상금 알림 · 관리자 줄 (shared/league.js) ----------
+    // ---------- 카지노 주간리그: 배너 · 상금 알림 (shared/league.js) ----------
     /** 서버는 상금 알림을 한 번만 준다 → 이 페이지에 있는 동안은 모아 두고 계속 보인다 */
     const prizeNotes = [];
     let leagueTimer = 0;
     let leagueSeq = 0;
     async function loadLeagueCard() {
       const my = ++leagueSeq;
-      void mountLeagueAdmin($('#admin-league'), !!user.isAdmin, () => my === leagueSeq);
       const [st, fresh] = await Promise.all([loadLeague(), loadLeagueNotices()]);
       prizeNotes.push(...fresh);
       if (my !== leagueSeq) return;

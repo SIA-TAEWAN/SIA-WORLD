@@ -1,12 +1,12 @@
 // HAPPY WORLD 게임 목록.
 // path, image는 HAPPY WORLD 최상위 기준 상대 경로.
-// open: 기본 오픈 여부. 실제 값은 관리자가 로비에서 바꾼다 (DB app_settings 의 'game_open:<id>', 없으면 이 값).
+// open: 기본 오픈 여부. 실제 값은 운영자 페이지에서 바꾼다 (DB app_settings 의 'game_open:<id>', 없으면 이 값).
 //   닫힌 게임은 로비에 보이지 않고 주소로 들어와도 막힌다. 관리자는 닫혀 있어도 들어갈 수 있다.
 //   서버도 막는다: 각 게임의 시작 · 들어가기 · 이어하기 SQL 함수 맨 앞의 _require_open(<id>) (189_require_open.sql) — 새 게임도 시작 함수에 넣는다.
 // hidden (선택): HAPPY WORLD 본 로비(index.html)와 다른 게임에서는 보이지 않는 게임 — 맞고 · 카지노 (2026-12-24 주인).
 //   지우거나 닫은 것이 아니다: 따로 있는 카드 페이지 cards/index.html (같은 로그인 · 같은 지갑)에서 그대로 한다.
 //   '카드 쪽' = cards/ 페이지와 숨긴 게임의 페이지 (CARD_SITE). 화면에 게임을 늘어놓는 곳은 VISIBLE_GAMES · isHidden(id) 로 묻는다:
-//     본 로비 쪽에서는 숨긴 게임이 빠지고 (로비 카드 · 묶음 · 접속 중 · 관리자 줄 · 랭킹 탭 · 카지노 주간리그 · 친구 소식 · 업적 · 기록 · 주말 이벤트),
+//     본 로비 쪽에서는 숨긴 게임이 빠지고 (로비 카드 · 묶음 · 접속 중 · 랭킹 탭 · 카지노 주간리그 · 친구 소식 · 업적 · 기록 · 주말 이벤트),
 //     카드 쪽에서는 거꾸로 숨긴 게임만 남는다 (랭킹 창은 카지노 · 맞고 탭만).
 //   오픈 여부(game_open) · 서버 · 패키지 · 빌드는 다른 게임과 똑같다. 카드 게임의 '뒤로' 는 cards/ 로 간다 (lobbyPath).
 // channels: 접속 인원 채널 (shared/presence.js 의 GAME_CHANNELS 가 여기서 만든다. 게임이 enterGame 에 주는 이름과 같아야 한다).
@@ -197,24 +197,6 @@ export async function loadGameOpen() {
   if (error) throw error;
   const saved = new Map((data ?? []).map((r) => [String(r.key).slice(KEY.length), r.value]));
   return Object.fromEntries(GAMES.map((g) => [g.id, typeof saved.get(g.id) === 'boolean' ? saved.get(g.id) : g.open]));
-}
-
-/** 관리자: 게임 오픈 여부 바꾸기 (관리자가 아니면 서버가 거절한다) */
-export async function setGameOpen(id, open) {
-  const { error } = await supabase.rpc('set_app_setting', { p_key: KEY + id, p_value: !!open });
-  if (error) throw error;
-}
-
-/**
- * 관리자: 게임마다 접속 기록 { [id]: { open, excluded, lastAt, openedAt, autoClosedAt } } (시각은 ISO 문자열 또는 null).
- * lastAt = 관리자 빼고 마지막으로 게임 페이지에 들어온 때, openedAt = 마지막으로 오픈한 때,
- * autoClosedAt = 예전에 7일 동안 아무도 안 들어와 서버가 닫은 때 (그 뒤 다시 열지 않았을 때만).
- * 일주일 자동 닫기는 꺼졌다 (20261218004231_auto_close_off.sql, 2026-12-18 주인): 게임은 관리자가 손으로만 닫는다.
- */
-export async function loadGameActivity() {
-  const { data, error } = await supabase.rpc('admin_game_activity');
-  if (error) throw error;
-  return Object.fromEntries((Array.isArray(data) ? data : []).map((r) => [r.game, r]));
 }
 
 /** HAPPY WORLD 최상위 기준 상대 경로(예: 'games/casino/poker/')가 속한 게임. 게임 페이지가 아니면 null */
