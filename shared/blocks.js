@@ -9,7 +9,10 @@
 //   openBlockList()            차단 목록 창 (창 코드는 shared/support.js — 열 때 받는다)
 // 서버: supabase/migrations/20261225090732_support_block.sql — block_user · unblock_user · my_blocks (한 사람이 100명까지).
 // 서버는 목록을 보관하고 가리는 일은 화면이 한다 → 이 모듈로 거르는 곳만 가려진다 (어디가 가려지고 어디가 안 가려지는지: docs/lobby.md '문의 · 신고 · 차단').
-// 서버가 직접 막는 것은 도전장뿐이다: 한쪽이라도 차단했으면 서로 보낼 수 없고, 차단하는 순간 그 사람이 보낸 · 내가 아직 하지 않은 도전장은 무효가 된다.
+// 서버가 직접 막는 것은 셋이다 (한쪽이라도 차단했으면):
+//   도전장 — 서로 보낼 수 없고, 차단하는 순간 그 사람이 보낸 · 내가 아직 하지 않은 도전장은 무효가 된다 (duel_create)
+//   빠른 대전 짝짓기 — 벽바둑 · 대전 · 탱크에서 둘을 짝지어 주지 않는다 (wall-action · _quick_seek)
+//   엘리멘탈 나이츠: 원소의 심연 같이 하기 — 상대의 판에 들어갈 수 없다 (edungeon_party)
 //
 // 게임에서 쓰는 법 (채팅 · 대기실 · 방 목록):
 //   import { loadBlocks, isBlocked, onBlocksChange } from '<shared>/blocks.js';
@@ -23,8 +26,8 @@ import { supabase } from './supabase.js';
 export const BLOCK_MAX = 100;
 /** 차단하면 가려지는 곳 (차단 목록 창 · 프로필 창의 안내에 그대로 쓴다. 가리는 곳이 늘면 여기도 고친다) */
 export const BLOCK_HIDES = '로비의 접속 중 목록 · 받은 도전장 · 친구 소식 · 탱크 채팅';
-/** 차단하면 서버가 막는 것 (duel_create 의 'duel blocked'). 안내 글에 BLOCK_HIDES 와 함께 쓴다 */
-export const BLOCK_STOPS = '서로 도전장을 보낼 수 없어요';
+/** 차단하면 서버가 막는 것 (duel_create 의 'duel blocked' · 빠른 대전 짝짓기 wall-action · _quick_seek · edungeon_party). 안내 글에 BLOCK_HIDES 와 함께 쓴다 — '…보이지 않고, <이 글>.' 로 이어진다 */
+export const BLOCK_STOPS = '서로 도전장을 보낼 수 없고, 빠른 대전 · 원소의 심연 같이 하기에서 짝이 되지 않아요';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** @typedef {{ id: string, name: string, at: string }} Blocked */

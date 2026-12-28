@@ -76,6 +76,7 @@ Latest definition of each SQL object (find it there before changing):
 - Spirit art and the spirit yard are imported straight from `games/pang` (`src/game/spirits.js`, `src/ui/scene.js`), not copied — a pang change shows up here; do not edit them for swipe.
 - Shared modules (`auth`, `sound`, `puzzle-league.js`, `duel.js` …) are loaded at runtime through `src/net/world.ts`, never bundled.
 - Theme art is optional: if an image is missing or late, the code-drawn `body` / `cell` / `page` of the theme shows and `onArt` redraws later. Themes are looks only and are bought per game.
+- Polish pass (2026-12-28, screen only): `.wait` (style.css) puts a spinning ring on the button just pressed while the server answers — `pressedBtn` / `waitOn` in `app.ts` (start, 다시 하기, 랭킹, 테마; theme rows in `theme-shop.ts`). Pill buttons and ← HAPPY WORLD shrink on press. The result shows why the run ended and the points left to the best.
 - Effects in `juice.ts` / `fx.ts` are presentation only and respect `prefers-reduced-motion`. Playwright: never put an endless transform animation on a clickable element (buttons do not animate their own transform).
 
 ## Ships together

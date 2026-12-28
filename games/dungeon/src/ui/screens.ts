@@ -11,7 +11,7 @@ import {
   type CommandKind, type GameState, type Hero, type ShopItem,
 } from '../rules.ts';
 import { bgUrl, faceUrl, localArt } from '../assets.ts';
-import { esc } from './dom.ts';
+import { esc, toast } from './dom.ts';
 import { itemIconHtml } from './icons.ts';
 
 export const ZODIAC_EMOJI: Record<string, string> = {
@@ -39,6 +39,17 @@ export function shopBlock(_s: GameState, p: Hero, it: ShopItem): string {
   return '';
 }
 
+/** shopBlock 의 짧은 까닭 → 눌렀을 때 알려 주는 한 줄 */
+const WHY: Record<string, string> = {
+  '있음': '이미 가지고 있어요',
+  '칸 가득': '장신구는 3개까지예요',
+  '가득': '더 가질 수 없어요 — 가득 찼어요',
+  '칸 부족': '링에 남은 자리가 모자라요',
+  '이번 판 끝': '이번 판에는 더 살 수 없어요',
+  '이름 있는 무기': '이름 있는 무기를 들고 있어서 바꿀 수 없어요',
+  '다 샀음': '[다 샀어요]를 눌러서 더 살 수 없어요',
+};
+
 const CALM = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 /** 장 클리어 카드 뒤의 색종이 (한 번 떨어지고 끝) */
 function confettiHtml(n = 36): string {
@@ -57,7 +68,16 @@ export class PhaseScreens {
   constructor(private el: HTMLElement, ctx: ScreenCtx) {
     el.addEventListener('click', (e) => {
       const b = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-act],[data-buy],[data-route]') : null;
-      if (!b || (b as HTMLButtonElement).disabled) return;
+      if (!b) {
+        // 살 수 없는 물건을 눌렀을 때: 꺼진 단추는 click 이 오지 않아 (CSS 로 손가락을 통과시킨다) 누른 자리로 찾아 까닭을 알려 준다
+        const me = e as MouseEvent;
+        for (const no of el.querySelectorAll<HTMLElement>('.shop-it[data-why]')) {
+          const r = no.getBoundingClientRect();
+          if (me.clientX >= r.left && me.clientX <= r.right && me.clientY >= r.top && me.clientY <= r.bottom) { toast(no.dataset.why!, 1600); break; }
+        }
+        return;
+      }
+      if ((b as HTMLButtonElement).disabled) return;
       if (b.dataset.buy !== undefined) { ctx.queue(this.me, 'buy', Number(b.dataset.buy)); ctx.sfx('coin'); this.bought = Number(b.dataset.buy); this.boughtAt = performance.now(); return; }
       if (b.dataset.route !== undefined) { ctx.queue(this.me, 'route', Number(b.dataset.route)); ctx.sfx('click'); this.picked = Number(b.dataset.route); this.key = ''; return; }
       const a = b.dataset.act;
@@ -157,7 +177,7 @@ export class PhaseScreens {
         const why = blocks[j] || (me.shopDone ? '다 샀음' : '');
         const icon = itemIconHtml(o.it.code, o.it.icon);
         const got = o.i === this.bought && performance.now() - this.boughtAt < 700 ? ' got' : '';
-        return `<button class="shop-it ${why ? 'no' : ''}${got}" type="button" data-buy="${o.i}" ${why ? 'disabled' : ''}>
+        return `<button class="shop-it ${why ? 'no' : ''}${got}" type="button" data-buy="${o.i}" ${why ? `disabled data-why="${esc(why === '금화 부족' ? `금화가 ${o.it.price - me.gold} 모자라요` : WHY[why] ?? why)}"` : ''}>
           <span class="ic">${icon}</span><b>${esc(o.it.name)}</b>${o.it.note ? `<small>${esc(o.it.note)}</small>` : ''}
           <span class="pr">🪙 ${o.it.price}</span>${blocks[j] && blocks[j] !== '금화 부족' ? `<em>${blocks[j]}</em>` : ''}</button>`;
       }).join('');

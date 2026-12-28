@@ -461,18 +461,6 @@ export async function deleteMyCharacter(password) {
   stopWatch();
 }
 
-/** 관리자만: 그 사람의 캐릭터를 지운다 (관리자 캐릭터는 못 지운다) */
-export async function adminDeleteCharacter(userId) {
-  const { error } = await supabase.rpc('admin_delete_character', { p_user: userId });
-  if (error) {
-    const m = error.message ?? '';
-    if (m.includes('admin cannot')) throw new AuthError('관리자 캐릭터는 지울 수 없어요');
-    if (m.includes('in game')) throw new AuthError('그 사람이 다른 사람과 판을 하는 중이에요. 판이 끝난 뒤 다시 해 주세요');
-    if (m.includes('user not found')) throw new AuthError('이미 지운 캐릭터예요');
-    throw new AuthError(NET_ERROR);
-  }
-}
-
 /** 로그인은 돼 있는데 캐릭터(profiles)가 없는가 — 캐릭터를 지운 사람. 통신 실패면 AuthError */
 export async function needsCharacter() {
   const { data } = await supabase.auth.getSession();
@@ -502,71 +490,6 @@ export async function createCharacter(nickname) {
   const user = await getCurrentUser();
   if (!user) throw new AuthError(NET_ERROR);
   return user;
-}
-
-// ---------- 관리자: 계정 비밀번호 초기화 (173_admin_reset_password.sql → 20261224234103_sec_accounts.sql) ----------
-
-/** 관리자만: 모든 계정 [{ userId, loginId, nickname }] (아이디 순) */
-export async function adminListAccounts() {
-  const { data, error } = await supabase.rpc('admin_list_accounts');
-  if (error) throw new AuthError(NET_ERROR);
-  return (data ?? []).map((r) => ({ userId: r.id, loginId: r.login_id, nickname: r.nickname, isAdmin: !!r.is_admin }));
-}
-/** 관리자만: 그 계정의 비밀번호를 무작위 임시 비밀번호로 바꾼다. 그 임시 비밀번호를 돌려준다 (이때 한 번만 볼 수 있다 — 본인에게 전한다) */
-export async function adminResetPassword(userId) {
-  const { data, error } = await supabase.rpc('admin_reset_password', { p_user: userId });
-  if (error) throw new AuthError(NET_ERROR);
-  return data;
-}
-
-// ---------- 관리자: 가입 제한 (20261217061216_signup_guard.sql) ----------
-
-/** 관리자만: { ipDay, hour, day } 지금 한도 + { lastHour, lastDay, requests } 최근 가입 수 · 24시간 가입 요청 수 */
-export async function adminSignupGuard() {
-  const { data, error } = await supabase.rpc('admin_signup_guard');
-  if (error) throw new AuthError(NET_ERROR);
-  return data;
-}
-/** 관리자만: 가입 한도 바꾸기 (같은 IP 24시간 · 전체 1시간 · 전체 24시간). 0 이면 그 가입을 모두 막는다. 바뀐 상태를 돌려준다 */
-export async function adminSetSignupLimits(ipDay, hour, day) {
-  const { data, error } = await supabase.rpc('set_signup_limits', { p_ip_day: ipDay, p_hour: hour, p_day: day });
-  if (error) {
-    if ((error.message ?? '').includes('bad value')) throw new AuthError('숫자를 다시 확인해 주세요 (IP당 0~1000 · 1시간 0~10000 · 24시간 0~100000)');
-    throw new AuthError(NET_ERROR);
-  }
-  return data;
-}
-
-// ---------- 관리자: 해피코인 보내기 (20261217082758_admin_coin_gift.sql) ----------
-
-/**
- * 관리자만: userId 한 사람에게(null = 관리자를 뺀 모두에게) 해피코인 coins 개(1~1000)씩. { count, coins, total, again }
- * batch = 이 보내기의 uuid: 실패로 보여 같은 batch 로 다시 보내면 서버가 두 번 주지 않는다 (again = true)
- */
-export async function adminSendCoins(userId, coins, memo, batch) {
-  const { data, error } = await supabase.rpc('admin_send_coins', { p_user: userId, p_coins: coins, p_memo: memo ?? '', p_batch: batch });
-  if (error) {
-    const m = error.message ?? '';
-    if (m.includes('bad coins')) throw new AuthError('해피코인은 한 번에 1개부터 1,000개까지 보낼 수 있어요');
-    if (m.includes('no user')) throw new AuthError('그 계정을 찾지 못했어요. 목록을 다시 불러 주세요');
-    throw new AuthError(NET_ERROR);
-  }
-  return data;
-}
-/** 관리자만: 최근 보낸 기록 [{ at, coins, count, memo, to }] (to = 한 사람에게 보냈을 때의 닉네임) */
-export async function adminCoinGifts(limit = 10) {
-  const { data, error } = await supabase.rpc('admin_coin_gifts', { p_limit: limit });
-  if (error) throw new AuthError(NET_ERROR);
-  return Array.isArray(data) ? data : [];
-}
-
-// ---------- 관리자: 기록되지 않은 대전 (20261224234417_pvp_disputes.sql · admin_pvp_disputes) ----------
-
-/** 관리자만: 두 기기의 결과가 달라 기록되지 않은 1:1 판 수 [{ nickname, game, n, at }] — 많은 순, 많아야 50줄. 읽기만 한다 */
-export async function adminPvpDisputes() {
-  const { data, error } = await supabase.rpc('admin_pvp_disputes', { p_limit: 50 });
-  if (error) throw new AuthError(NET_ERROR);
-  return Array.isArray(data) ? data : [];
 }
 
 /** 로그인 상태면 { userId, loginId, nickname, isAdmin }, 아니면 null */

@@ -311,8 +311,9 @@ function reactBox(r, li, say, send) {
 /**
  * 소식 카드를 만든다. 보일 줄도 반응 알림도 없으면 null.
  * @param {any[]} rows
- * @param {{ canOpen?: (id: string) => boolean, notices?: any[], send?: typeof sendReact }} [opts]
+ * @param {{ canOpen?: (id: string) => boolean, onClosed?: (id: string) => void, notices?: any[], send?: typeof sendReact }} [opts]
  *   canOpen(gameId): 줄을 눌렀을 때 그 게임으로 가도 되는지 (로비의 '보이는 게임' 과 같게)
+ *   onClosed(gameId): 갈 수 없어 막았을 때 (로비가 까닭을 한 줄 알린다 — 없으면 조용히 막는다)
  *   notices: loadReactNotices() 결과 (카드 위쪽 한 줄), send: 반응 보내기 (확인용으로 바꿀 수 있게)
  */
 export function feedCard(rows, opts = {}) {
@@ -337,7 +338,7 @@ export function feedCard(rows, opts = {}) {
     if (game) {
       /** @type {HTMLAnchorElement} */ (row).href = game.path;
       // 닫힌 게임은 누르는 때에 막는다 (오픈 설정은 소식보다 늦게 올 수 있다)
-      row.addEventListener('click', (e) => { if (opts.canOpen && !opts.canOpen(game.id)) e.preventDefault(); });
+      row.addEventListener('click', (e) => { if (opts.canOpen && !opts.canOpen(game.id)) { e.preventDefault(); opts.onClosed?.(game.id); } });
     }
     const ic = document.createElement('span');
     ic.className = 'ic';
@@ -391,7 +392,7 @@ export function feedCard(rows, opts = {}) {
 
 let seq = 0;
 /** 마지막에 읽어 둔 소식 · 반응 알림 (차단 목록이 바뀌면 서버를 다시 읽지 않고 이것으로 다시 그린다 — 반응 알림은 서버가 한 번만 준다) */
-/** @type {{ my: number, slot: HTMLElement, noticeSlot: HTMLElement | null, canOpen: ((id: string) => boolean) | undefined, rows: any[], notices: any[] } | null} */
+/** @type {{ my: number, slot: HTMLElement, noticeSlot: HTMLElement | null, canOpen: ((id: string) => boolean) | undefined, onClosed?: ((id: string) => void) | undefined, rows: any[], notices: any[] } | null} */
 let last = null;
 /** 소식 자리를 비운다 (로그아웃 등) */
 export function clearFeed(slot, noticeSlot) {
@@ -404,10 +405,10 @@ export function clearFeed(slot, noticeSlot) {
 function paintFeed() {
   if (!last || last.my !== seq) return;
   closePick();
-  const { slot, noticeSlot, canOpen } = last;
+  const { slot, noticeSlot, canOpen, onClosed } = last;
   const rows = last.rows.filter((r) => !isBlocked(r?.u, r?.n));
   const notices = last.notices.filter((r) => !isBlocked(null, r?.n)); // 알림에는 닉네임뿐이다
-  const card = feedCard(rows, { canOpen, notices: noticeSlot ? [] : notices });
+  const card = feedCard(rows, { canOpen, onClosed, notices: noticeSlot ? [] : notices });
   slot.replaceChildren(...(card ? [card] : []));
   const note = noticeSlot ? reactNotice(notices) : null;
   if (note) { note.className = 'notice'; note.dataset.nobrand = ''; }
@@ -416,13 +417,13 @@ function paintFeed() {
 // 차단 목록을 다 읽었거나 차단 · 풀기를 하면 다시 그린다
 onBlocksChange(paintFeed);
 /** slot 에 소식 카드를 (소식이 없으면 비워 둔다), noticeSlot 에 받은 반응 알림을 그린다 (한 번만 오므로 접지 않는 자리). 다시 불러도 된다 */
-export async function mountFeed({ slot, noticeSlot, canOpen }) {
+export async function mountFeed({ slot, noticeSlot, canOpen, onClosed }) {
   const my = ++seq;
   closePick();
   // 반응 알림은 서버가 읽을 때 본 것으로 적는다 (한 번만). 그사이 로그아웃 등으로 버려진 호출의 알림은 보이지 않는다 (드문 일이라 그대로).
   // 차단 목록도 함께 기다린다 (읽지 못하면 빈 목록 — 아무도 가리지 않는다)
   const [rows, notices] = await Promise.all([loadFeed(), loadReactNotices(), loadBlocks()]);
   if (my !== seq || !slot) return;
-  last = { my, slot, noticeSlot: noticeSlot ?? null, canOpen, rows: Array.isArray(rows) ? rows : [], notices: Array.isArray(notices) ? notices : [] };
+  last = { my, slot, noticeSlot: noticeSlot ?? null, canOpen, onClosed, rows: Array.isArray(rows) ? rows : [], notices: Array.isArray(notices) ? notices : [] };
   paintFeed();
 }

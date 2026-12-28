@@ -65,8 +65,8 @@ export async function openThemes(d) {
       for (const cv of el.querySelectorAll('canvas[data-pv]')) preview(themeOf(cv.dataset.pv), cv);
       el.querySelector('[data-a=close]').addEventListener('click', () => { open = false; d.closePop(); });
       for (const b of el.querySelectorAll('[data-ask]')) b.addEventListener('click', () => { asking = b.dataset.ask; render(); });
-      for (const b of el.querySelectorAll('[data-use]')) b.addEventListener('click', () => void use(b.dataset.use));
-      for (const b of el.querySelectorAll('[data-buy]')) b.addEventListener('click', () => void buy(b.dataset.buy));
+      for (const b of el.querySelectorAll('[data-use]')) b.addEventListener('click', () => { b.classList.add('wait'); void use(b.dataset.use); });
+      for (const b of el.querySelectorAll('[data-buy]')) b.addEventListener('click', () => { b.classList.add('wait'); void buy(b.dataset.buy); });
     });
   };
   const use = async id => {

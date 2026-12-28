@@ -1126,7 +1126,16 @@ function showGame(g0: View, record0: Record<string, unknown> | null, quiet = fal
     }
   }
 
+  /** 눌러도 되는 것이 없을 때: 아래 안내 글을 한 번 흔들어 지금 할 일을 가리킨다 */
+  const nudge = () => {
+    const el = $('#hint');
+    el.classList.remove('nudge');
+    void el.offsetWidth;
+    el.classList.add('nudge');
+  };
   $('#board').addEventListener('click', (e) => {
+    // 상대 차례에 판을 누르면: 안내 글('상대 차례예요')을 흔든다
+    if (g.status === 'playing' && !myTurnRaw() && hitOf(e.target)) return nudge();
     if (!myTurn() || sending) return;
     const h = hitOf(e.target);
     if (!h) return;
@@ -1164,9 +1173,11 @@ function showGame(g0: View, record0: Record<string, unknown> | null, quiet = fal
         mode = { k: 'wall', p: mode.p, to: h.c };
         sfx('step');
         paint();
-      }
+      } else toast('거기는 못 가요 · 한 칸이나 두 칸만');
       return;
     }
+    // 말을 고르기 전에 빈 칸을 누르면: 안내 글('움직일 내 말을 누르세요')을 흔든다
+    if (mode.k === 'idle' && h.k === 'cell') return nudge();
     if (mode.k === 'wall') {
       if (h.k === 'wall') return commitWall(h.e);
       if (h.k === 'cell' && reach(s, me, mode.p).includes(h.c) && freeSides(s.walls, h.c).length) {

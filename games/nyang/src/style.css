@@ -784,3 +784,14 @@ img.ico{width:1.3em;height:1.3em;object-fit:contain;display:inline-block;vertica
   .pot.ready .pot-img,.pot.ready>svg,.pot .sparkle,.pot .drop,.adoptbtn,.navbtn.ready,.furn .peek i,.furn.occupied .pic{animation:none}
   .dim>.panel:not(.sheet),.fx-bump,.bubble.pop{animation:none}
 }
+
+/* ---------- 눌림 반응 (단추 .btn 밖의 누르는 것들) · 서버 기다림 표시 ---------- */
+.kitten,.pn-x,.shop-tabs button,.seg button,.cat-chips .chip,.photo:not(.big),.dcard.style,.dcard.shopcard{transition:transform 80ms,filter 80ms}
+.kitten:active,.shop-tabs button:active,.cat-chips .chip:active,.photo:not(.big):active,.dcard.style:active,.dcard.shopcard:active{transform:scale(.96);filter:brightness(1.06)}
+.seg button:active{filter:brightness(.93)}
+.pn-x:active{transform:translateY(2px);box-shadow:0 1px 0 var(--outline)}
+.pot:active .pot-img,.pot:active>svg{filter:brightness(1.12)}
+.pot.add:active{background:rgba(255,255,255,.6)}
+.release-link:active{opacity:.6}
+/* 서버 답이 0.7초 넘게 안 올 때만 위에 작은 표시 (net/api.ts 가 body 에 nyang-wait 를 붙였다 뗀다) */
+body.nyang-wait::after{content:'';position:fixed;left:50%;top:calc(18px + env(safe-area-inset-top));width:22px;height:22px;margin-left:-14px;border-radius:50%;border:4px solid var(--white);border-top-color:var(--primary);box-shadow:0 0 0 2px var(--outline);animation:spin .8s linear infinite;z-index:320;pointer-events:none}

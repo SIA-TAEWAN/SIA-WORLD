@@ -429,12 +429,24 @@ function heroCard(id: HeroId, open: boolean) {
         ${open ? '' : isExtraHero(id) ? (catReady(profile) ? '' : `<span class="soft">🔒 ${catConditionText(profile)}</span>`) : `<span class="soft">🔒 ${lockHint(id, true)}</span>`}</div>
       ${
         open
-          ? `<button class="btn ${max ? '' : 'primary'} small" data-up="${id}" ${max || profile.coins < cost ? 'disabled' : ''}>${max ? '최대' : `Lv↑ 🪙 ${cost}`}</button>`
+          ? `<button class="btn ${max ? '' : 'primary'} ${!max && profile.coins < cost ? 'lack' : ''} small" data-up="${id}" data-cost="${cost}" ${max ? 'disabled' : ''}>${max ? '최대' : `Lv↑ 🪙 ${cost}`}</button>`
           : isExtraHero(id) && catReady(profile)
             ? `<button class="btn primary small unlock" data-unlock="${id}"><span>🔒 ${UNLOCK_LABEL}</span></button>`
             : ''
       }
     </div>`;
+}
+
+/**
+ * 엽전이 모자란 단추(.lack)를 눌렀나: 서버에 묻지 않고 몇 닢 모자란지 바로 알려 준다
+ * (꺼진 단추는 눌러도 아무 일이 없어 왜 안 되는지 알 수 없다)
+ */
+function lacksCoins(b: HTMLButtonElement): boolean {
+  const lack = Number(b.dataset.cost) - profile.coins;
+  if (!b.classList.contains('lack') || !(lack > 0)) return false;
+  play('click');
+  toast(`엽전이 ${lack.toLocaleString()}닢 모자라요`);
+  return true;
 }
 
 function showHeroes(scrollTop = 0) {
@@ -454,6 +466,7 @@ function showHeroes(scrollTop = 0) {
   );
   root.querySelectorAll<HTMLButtonElement>('[data-up]').forEach((b) =>
     b.addEventListener('click', async () => {
+      if (lacksCoins(b)) return;
       b.disabled = true;
       const y = root.scrollTop;
       try {
@@ -480,7 +493,7 @@ function showUpgrades() {
       return `<div class="card up-row">
           <div class="up-info"><b>${u.name}</b><span class="soft">한 단계 ${u.per}</span>
             <div class="lv"><i style="width:${(lv / u.max) * 100}%"></i></div><span class="soft">${lv} / ${u.max}</span></div>
-          <button class="btn ${max ? '' : 'primary'} small" data-k="${u.key}" ${max || profile.coins < cost ? 'disabled' : ''}>${max ? '최대' : `🪙 ${cost}`}</button>
+          <button class="btn ${max ? '' : 'primary'} ${!max && profile.coins < cost ? 'lack' : ''} small" data-k="${u.key}" data-cost="${cost}" ${max ? 'disabled' : ''}>${max ? '최대' : `🪙 ${cost}`}</button>
         </div>`;
     }).join('')}</div>
     <p class="soft center light">강화는 모든 대원에게 함께 적용돼요. 엽전은 스테이지를 깨면 모여요</p>`);
@@ -491,6 +504,7 @@ function showUpgrades() {
   });
   root.querySelectorAll<HTMLButtonElement>('[data-k]').forEach((b) =>
     b.addEventListener('click', async () => {
+      if (lacksCoins(b)) return;
       b.disabled = true;
       try {
         setProfile(await api.buyUpgrade(b.dataset.k as UpgradeKey));

@@ -458,3 +458,7 @@ body:has(#result:not(.hidden)) .toast{bottom:calc(84px + var(--safe-b))}
 .jar.can{animation:jarGlow 1.1s ease-in-out infinite}
 .banner.win.on,.banner.lose.on{animation:bannerPop .42s cubic-bezier(.2,.9,.3,1.2)}
 @media (prefers-reduced-motion:reduce){.screen,.overlay,.pop.in,.resultcard,.resband .stars i.on,.resband.win,.upflash,.uppop,.jar.can,.banner.win.on,.banner.lose.on{animation:none!important}}
+/* ---------- 눌림 반응: 단추 말고 누르는 것들(뒤로 · 탭 · 덱 칸 · 영웅 · 성 강화 · 이모티콘 · 다시 보기 · 금지 카드)도 누르는 동안 살짝 줄고 밝아진다 ---------- */
+.back,.seg button,.slot,.pool .hero,.ctile,.emo,.reprow,.bancard{transition:scale 80ms,filter 80ms}
+.back:active,.seg button:active,.slot:active,.pool .hero:active,.ctile:active,.emo:active,.reprow:active:not(:disabled),.bancard:active{scale:.95;filter:brightness(1.08)}
+.stage.locked:active{scale:.98}

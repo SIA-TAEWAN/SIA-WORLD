@@ -83,6 +83,9 @@ em > .ico { margin: 0 auto; }
 .seg { display: flex; gap: 6px; }
 .seg button { border: var(--line-thin) solid var(--outline); background: var(--white); border-radius: var(--radius-item); padding: 5px 14px; font-size: 15px; cursor: pointer; }
 .seg button.sel { background: var(--primary); box-shadow: 0 3px 0 var(--outline); }
+/* 눌림 반응: .btn 말고도 누를 수 있는 것 (돌아가기 · 켜기/끄기 · 캐릭터 · 맵 · 모드 카드) 은 누르는 동안 살짝 눌린다 */
+.bar .back:active, .seg button:active { transform: translateY(2px); filter: brightness(1.08); }
+.char:active, .map:active:not(.closed), .mode:active:not(.closed) { transform: scale(0.97); filter: brightness(1.06); }
 
 /* ---------- 메인 ---------- */
 .logo { margin: 4px 0 0; text-align: center; font-weight: normal; font-size: clamp(40px, 13vmin, var(--fs-logo)); color: var(--primary); -webkit-text-stroke: 3px var(--outline); paint-order: stroke fill; text-shadow: 0 5px 0 var(--outline); line-height: 1.1; white-space: nowrap; }

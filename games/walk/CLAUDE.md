@@ -90,6 +90,7 @@ An old tab is refused: `walk_start` raises 'old rules' before taking the life, `
 - `pagehide` sends giveUp/finish and marks the run hidden; a bfcache restore drops that paused run and reloads `state()`.
 - `enterLandscape()` is called synchronously inside the start taps (Android orientation lock needs the tap).
 - Effects are drawing only (`scene.ts`: pixelfx, shake, flash, confetti; `#hScore.bump`); `prefers-reduced-motion` turns shake / flash / confetti off. They never touch the sim.
+- Polish pass 2026-12-28 (same list as the Elemental games): press reactions on `.back`, `.heropill`, `.mispill`, `.titlehero`, `.ch`; a locked stage button is no longer `disabled` (`aria-disabled` + class `locked`) and a tap toasts why ('앞 판을 먼저…' / '앞 지역을 모두…'); the pause popup has [📖 조작 안내], which clears `siawalk:guided` so the first-play guide returns in the next adventure run.
 - Playwright: no endless `transform` animation on a clickable element (the click never becomes "stable"). Buttons do not animate their own transform.
 - 오늘의 도전 entry (`#dailyBtn.daily-entry`) is hidden by `shared/theme.css` while `shared/daily.js` `DAILY_ON` is false (since 2026-12-10); the server side and code stay.
 - Lobby: `shared/games.js` id `walk`, group 가로본능. E2E start order in `e2e/tests/games.ts`: `#advBtn` → first `button.stage` → `#goBtn` — keep those selectors.

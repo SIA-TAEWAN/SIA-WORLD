@@ -362,3 +362,11 @@ canvas{display:block;touch-action:none}
 @media (max-height:440px){.drilltag{top:calc(52px + var(--safe-t))}}
 .dstack{display:flex;flex-direction:column;align-items:flex-start;line-height:1.1}
 .dstack small{font-size:11px}
+
+/* 눌림 반응: 진영 카드 · 난이도 · 장군 · 나누기 ± · 방 줄 · 이모티콘 · 뒤로 */
+.sidecard:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+.seg button:active:not(:disabled),.split button:active,.roomrow:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+.gen:active{transform:scale(.92)}
+.emos button:active{transform:scale(.94);background:var(--primary)}
+.back:active{filter:brightness(.85)}
+.ubtn:active:not(.sel){filter:brightness(1.08)}

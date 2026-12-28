@@ -10,6 +10,7 @@ import { artUrl, warmRaceArt, zodiacFaceUrl, zodiacFullUrl } from '../assets';
 import { UNLOCK_LABEL, isCharOpen, onUnlockChange, refreshProgress } from '../game/unlock';
 import { pressUnlock, unlockButtonHtml } from './unlockBtn';
 import { loadBestReaction, reactionText } from '../game/reaction';
+import { isBeginner } from '../game/coach';
 import { esc, fontsReady, loadEngine, nav, openSettings, saveChar, screen, state, toast } from './app';
 import { sfx } from './sfx';
 import { mountHomeMissions } from './missions';
@@ -80,6 +81,7 @@ export function showLobby() {
       <div class="today-mine" id="mine"></div>
     </div>
     <button class="btn primary big" id="run">달리기 ▶</button>
+    ${firstTipHtml()}
     <div class="sub-actions"><button class="btn" id="rank">🏆 랭킹</button><button class="btn" id="howto">❓ 방법</button></div>
     <div class="card mis-card hidden" id="mis"></div>
     <div class="best-line"><span>🏅 내 최고 기록</span><span id="best"><span class="soft">불러오는 중…</span></span></div>
@@ -178,8 +180,17 @@ export function showLobby() {
       state.best = ms;
       state.place = ms === null ? null : (places[uid] ?? null);
       void paintBest();
+      // 다른 기기에서 달린 적이 있는 사람: 처음 안내 줄을 걷는다
+      if (ms !== null) root.querySelector('.first-tip')?.remove();
     });
   void loadEngine();
+}
+
+/** 처음 온 사람(완주 0번 · 기록 없음): [달리기] 바로 아래에 무엇을 하면 되는지 한 줄. 한 번 완주하면 사라지고, 자세한 것은 [❓ 방법] */
+function firstTipHtml(): string {
+  return isBeginner(state.user.id, state.best)
+    ? `<div class="best-line first-tip">👋 처음이라면: <b>출발!</b>이 뜨면 누르고, 방해물 바로 앞에서 <b>점프</b></div>`
+    : '';
 }
 
 /** 로비 한 줄: 내 최고 출발 반응 (기기 저장, 사용자별) */
@@ -210,7 +221,10 @@ function showHowTo() {
     <div class="actions"><button class="btn primary" data-close>알겠어요</button></div></div>`;
   dim.addEventListener('click', (e) => {
     const el = e.target as HTMLElement;
-    if (el === dim || el.closest('[data-close]')) dim.remove();
+    if (el === dim || el.closest('[data-close]')) {
+      sfx('click');
+      dim.remove();
+    }
   });
   document.getElementById('stage')!.append(dim);
 }

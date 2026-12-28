@@ -217,8 +217,15 @@ export function startApp(opts: AppOpts) {
   function openControls(onClose?: () => void) {
     // 멈춤 창에서 연 것(onClose 가 있다)은 바깥을 눌러 닫지 못한다 — 닫히면 멈춤 창으로 돌아갈 길이 없어 판이 멈춘 채 갇힌다
     const pop = openPop(`<h2>🎮 조작 설정</h2>${controlsHtml(JSON.parse(JSON.stringify(loadC())))}
-      <div class="popbtns"><button class="btn primary" id="cOk" type="button">확인</button></div>`, onClose ? '' : 'dismiss');
+      <div class="popbtns">${onClose ? '' : '<button class="btn" id="cGuide" type="button">📖 첫 판 안내 다시 보기</button>'}<button class="btn primary" id="cOk" type="button">확인</button></div>`, onClose ? '' : 'dismiss');
     bindControls(pop);
+    // 첫 판 안내(1맵에서 한 번 나오는 조작 설명)를 다시 보고 싶을 때: '봤음' 표시를 지운다
+    pop.querySelector('#cGuide')?.addEventListener('click', () => {
+      sfx('click');
+      try { localStorage.removeItem('siayokai:guide'); } catch { /* 저장 못 함 */ }
+      closePop();
+      toast('1맵을 시작하면 조작 안내가 다시 나와요');
+    });
     pop.querySelector('#cOk')!.addEventListener('click', () => { closePop(); onClose?.(); });
   }
   const loadC = () => {
@@ -570,9 +577,15 @@ export function startApp(opts: AppOpts) {
     if (starting || drill) return false;
     starting = true;
     let start: StartResult;
+    // 서버 답이 늦으면 (0.6초 넘게) 기다리는 중임을 알린다 — 단추를 눌렀는데 아무 일도 없어 보이지 않게
+    let waited = false;
+    const slow = window.setTimeout(() => { waited = true; toast('⏳ 맵을 준비하는 중…', 20_000); }, 600);
+    const waitOff = () => { clearTimeout(slow); if (waited) $('toast').classList.remove('on'); };
     try {
       start = await api.start(map, char);
+      waitOff();
     } catch (e) {
+      waitOff();
       starting = false;
       const why = e instanceof ApiError ? e.message : '';
       if (why === 'old rules') showOutdated();

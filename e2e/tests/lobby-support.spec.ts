@@ -3,7 +3,7 @@ import path from 'node:path';
 import { test, expect, type Locator, type Page, type WebSocketRoute } from '@playwright/test';
 
 /**
- * 로비의 문의 · 신고 · 차단 (shared/support.js · shared/blocks.js · shared/support-admin.js · 프로필 창의 신고 · 차단 단추).
+ * 로비의 문의 · 신고 · 차단 (shared/support.js · shared/blocks.js · 프로필 창의 신고 · 차단 단추).
  * 운영 Supabase 에는 닿지 않는다 (lobby-admin.spec.ts 와 같은 방식): 로그인 세션을 localStorage 에 넣어 두고,
  * supabase.co 로 가는 요청은 모두 여기서 대답한다 — 아래의 작은 가짜 서버가 20261225090732_support_block.sql 과 같은 말로 대답한다
  * (진짜 SQL 은 scripts/pg-support.ts 가 PGlite 로 확인한다. 여기는 화면만 본다. 가짜 서버의 '하루' 는 24시간으로 어림한다).
@@ -57,7 +57,7 @@ const callsOf = (f: Fake, name: string) => f.calls.filter((c) => c.name === name
 /** 이 시험이 대답하는 함수들. 모르는 함수는 null (→ 빈 값으로 대답) */
 function answer(f: Fake, name: string, a: any): { data?: unknown; error?: string } | null {
   const known = ['support_send', 'support_mine', 'support_seen', 'my_blocks', 'block_user', 'unblock_user', 'get_public_profiles', 'get_profile',
-    'admin_support_list', 'admin_support_reply', 'duel_list', 'duel_notices', 'duel_users', 'duel_create', 'lobby_feed', 'feed_reaction_notices'];
+    'duel_list', 'duel_notices', 'duel_users', 'duel_create', 'lobby_feed', 'feed_reaction_notices'];
   if (!known.includes(name)) return null;
   f.calls.push({ name, args: a });
   if (f.fail[name]) return { error: f.fail[name] };
@@ -130,35 +130,6 @@ function answer(f: Fake, name: string, a: any): { data?: unknown; error?: string
     if (!nickname) return { data: null };
     const me = a.p_user === f.me;
     return { data: { id: a.p_user, nickname, me, title: null, character: null, style: {}, earned: [], stats: {}, firsts: 0, list: me ? [] : null, cat: false } };
-  }
-  if (name === 'admin_support_list') {
-    if (!f.admin) return { error: 'not admin' };
-    if (!['open', 'done'].includes(a.p_status)) return { error: 'bad status' };
-    const rows = f.tickets.filter((t) => t.status === a.p_status)
-      .sort((x, y) => (a.p_status === 'open' ? x.at - y.at : (y.replied_at ?? y.at) - (x.replied_at ?? x.at)))
-      .slice(0, Math.min(100, Math.max(1, Number(a.p_limit) || 50)));
-    const about = (id: string | null) => f.tickets.filter((t) => t.kind === 'report' && id && t.target === id && now - t.at < 30 * DAY);
-    return {
-      data: {
-        open: f.tickets.filter((t) => t.status === 'open').length,
-        list: rows.map((t) => ({
-          id: t.id, kind: t.kind, game: t.game, reason: t.reason, body: t.body, at: iso(t.at), status: t.status, reply: t.reply, replied_at: at(t.replied_at),
-          seen: t.seen_at != null, user: t.user, name: f.users[t.user] ?? null, target: t.target, target_name: t.target ? f.users[t.target] ?? null : null,
-          target_was: t.target_name, reports: t.kind === 'report' ? about(t.target).length : null,
-          reporters: t.kind === 'report' ? new Set(about(t.target).map((x) => x.user)).size : null,
-        })),
-      },
-    };
-  }
-  if (name === 'admin_support_reply') {
-    if (!f.admin) return { error: 'not admin' };
-    const reply = String(a.p_reply ?? '').trim() || null;
-    if (reply && [...reply].length > 500) return { error: 'bad reply' };
-    const t = f.tickets.find((x) => x.id === Number(a.p_id));
-    if (!t) return { error: 'no ticket' };
-    if (reply) { t.reply = reply; t.replied_at = now; t.seen_at = null; }
-    t.status = a.p_done === false ? 'open' : 'done';
-    return { data: { id: t.id, status: t.status, reply: t.reply, replied_at: at(t.replied_at) } };
   }
   if (name === 'duel_list') return { data: f.duels };
   // 서버는 이 둘을 '본 것으로' 적고 한 번만 준다
@@ -243,7 +214,7 @@ async function shot(page: Page, name: string) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   await page.screenshot({ path: path.join(SHOT_DIR, `${name}-${page.viewportSize()!.width}.png`) });
 }
-/** 서버 글이 요소가 되지 않았다 (플레이어 화면 · 관리자 화면 모두 글자로만) */
+/** 서버 글이 요소가 되지 않았다 (글자로만) */
 async function expectNoXss(page: Page) {
   expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss), '서버 글자를 HTML 로 넣지 않는다').toBeUndefined();
   await expect(page.locator('img[src="x"]')).toHaveCount(0);
@@ -275,14 +246,14 @@ const blockDlg = (page: Page) => page.getByRole('dialog', { name: '차단 목록
 const profDlg = (page: Page) => page.getByRole('dialog', { name: '프로필' });
 const VIEWS = [[360, 700], [1280, 800]] as const;
 
-test('관리자가 아니면 문의 · 신고 운영 칸이 없고, 창 코드는 누를 때 받는다', async ({ page }) => {
+test('로비에는 문의 · 신고 운영 칸이 없고, 창 코드는 누를 때 받는다', async ({ page }) => {
   const f = fakeServer();
   const urls: string[] = [];
   page.on('request', (r) => urls.push(r.url()));
   await openLobby(page, f);
   await page.waitForTimeout(1500);
-  await expect(page.locator('#admin-box')).toBeHidden();
-  await expect(page.locator('#admin-support')).toBeEmpty();
+  await expect(page.locator('#admin-note')).toBeHidden();
+  await expect(page.locator('#admin-support')).toHaveCount(0);
   expect(urls.some((u) => u.includes('support-admin.js')), '운영 화면 파일을 받지 않는다').toBe(false);
   expect(f.calls.filter((c) => c.name.startsWith('admin_support')), '운영자 함수를 부르지 않는다').toEqual([]);
   // 바닥 줄은 누구에게나 있고, 안 본 답이 없으면 점 · 알림도 없다
@@ -454,101 +425,6 @@ for (const [w, hgt] of VIEWS) {
     expect(errors, '잡히지 않은 오류').toEqual([]);
   });
 
-  test(`관리자: 문의 · 신고 목록 · 두 번 눌러 답하기 · 답 없이 닫기 (${w}px)`, async ({ page }) => {
-    await page.setViewportSize({ width: w, height: hgt });
-    const errors: string[] = [];
-    page.on('pageerror', (e) => errors.push(String(e?.stack ?? e)));
-    const now = Date.now();
-    const f = fakeServer({
-      admin: true, nextId: 4,
-      users: { [ME]: '운영자', [BAD]: '나쁜이', [PAL]: '착한이', [ODD]: XSS },
-      tickets: [
-        ticket({ id: 1, user: PAL, kind: 'ask', game: 'pang', body: `해피코인이 안 들어왔어요 ${XSS}`, at: now - 3 * HOUR }),
-        ticket({ id: 2, user: ODD, kind: 'report', target: BAD, target_name: '옛이름', reason: 'chat', body: '채팅에서 계속 욕을 했어요', at: now - 2 * HOUR }),
-        ticket({ id: 3, user: PAL, kind: 'idea', body: '랭킹에 친구만 보는 탭이 있으면 좋겠어요', at: now - 5 * DAY, status: 'done', reply: '고마워요. 살펴볼게요', replied_at: now - 4 * DAY, seen_at: now - 3 * DAY }),
-      ],
-    });
-    await openLobby(page, f);
-    const box = page.locator('#admin-support .sup-admin');
-    await expect(box).toBeVisible({ timeout: 15_000 });
-    const top = box.locator(':scope > .hint');
-    const t1 = box.locator('.sa-ticket[data-id="1"]'), t2 = box.locator('.sa-ticket[data-id="2"]');
-    await expect(box.getByRole('button', { name: '열린 글 2' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(box.locator('.sa-ticket')).toHaveCount(2);
-    // 오래 기다린 글부터. 플레이어가 쓴 글 · 닉네임은 글자 그대로 보인다
-    await expect(box.locator('.sa-ticket').first()).toHaveAttribute('data-id', '1');
-    await expect(t1.locator('.sa-head')).toContainText('문의');
-    await expect(t1.locator('.sa-head')).toContainText('착한이');
-    await expect(t1.locator('.sa-head')).toContainText('팡팡');
-    await expect(t1.locator('.sa-body')).toHaveText(`해피코인이 안 들어왔어요 ${XSS}`);
-    await expect(t2.locator('.sa-head')).toContainText(XSS);
-    await expect(t2.locator('.sa-sub')).toHaveText('신고 대상: 나쁜이 (신고 당시 닉네임: 옛이름) · 사유: 욕설 · 불쾌한 말 · 이 사람이 최근 30일 동안 받은 신고 1건 (신고한 사람 1명)');
-    await expectNoXss(page);
-    await box.scrollIntoViewIfNeeded();
-    await expectNoOverflow(page, box);
-    await expectTall(box);
-    await shot(page, 'a1-open');
-
-    // 빈 답은 보내지 않는다
-    await t1.getByRole('button', { name: '답 보내기' }).click();
-    await expect(t1.locator('.hint')).toContainText('답을 적어 주세요');
-    await expect(t1.locator('.hint')).toHaveClass(/bad/);
-    // 한 번 누르면 묻기만 한다 → 답을 고치면 다시 묻는다 → 한 번 더 누르면 보낸다
-    const ta = t1.getByLabel('1번 글에 보낼 답');
-    await ta.fill('확인했어요');
-    await t1.getByRole('button', { name: '답 보내기' }).click();
-    await expect(t1.locator('.hint')).toHaveText('이 답을 보내고 글을 닫을까요? 한 번 더 누르면 진행해요');
-    await expect(t1.getByRole('button', { name: '한 번 더' })).toBeVisible();
-    expect(callsOf(f, 'admin_support_reply')).toEqual([]);
-    await shot(page, 'a2-confirm');
-    const reply = '확인했어요. 오늘 안에 넣어 드릴게요';
-    await ta.fill(reply);
-    await expect(t1.getByRole('button', { name: '한 번 더' })).toHaveCount(0);
-    await expect(t1.locator('.sa-btns small')).toHaveText(`${[...reply].length} / 500자`);
-    await t1.getByRole('button', { name: '답 보내기' }).click();
-    await t1.getByRole('button', { name: '한 번 더' }).click();
-    await expect(top).toHaveText('답을 보냈어요. 그 사람의 로비에 알림이 떠요');
-    expect(callsOf(f, 'admin_support_reply')).toEqual([{ p_id: 1, p_reply: reply, p_done: true }]);
-    await expect(box.getByRole('button', { name: '열린 글 1' })).toBeVisible();
-    await expect(t1).toHaveCount(0);
-
-    // 서버가 거절하면 까닭을 쉬운 말로, 글은 그대로 둔다
-    f.fail.admin_support_reply = 'no ticket';
-    await t2.getByRole('button', { name: '답 없이 닫기' }).click();
-    await expect(t2.locator('.hint')).toContainText('답 없이 닫을까요?');
-    await t2.getByRole('button', { name: '한 번 더' }).click();
-    await expect(t2.locator('.hint')).toHaveText('그 글을 찾지 못했어요. 목록을 다시 불러 주세요');
-    await expect(t2.locator('.hint')).toHaveClass(/bad/);
-    delete f.fail.admin_support_reply;
-    // 답 없이 닫기
-    await t2.getByRole('button', { name: '답 없이 닫기' }).click();
-    await t2.getByRole('button', { name: '한 번 더' }).click();
-    await expect(top).toHaveText('답 없이 닫았어요');
-    expect(callsOf(f, 'admin_support_reply').at(-1)).toEqual({ p_id: 2, p_reply: null, p_done: true });
-    await expect(box).toContainText('기다리는 글이 없어요');
-    await expect(box.getByRole('button', { name: '열린 글 0' })).toBeVisible();
-
-    // 닫힌 글: 최근에 닫은 것부터, 답을 쓰는 칸은 없다
-    await box.getByRole('button', { name: '닫힌 글 보기' }).click();
-    await expect(box.locator('.sa-ticket')).toHaveCount(3);
-    await expect(box.locator('textarea')).toHaveCount(0);
-    await expect(t1).toContainText('플레이어가 아직 읽지 않았어요');
-    await expect(t1.locator('.sa-reply')).toHaveText(reply);
-    await expect(t2).toContainText('답 없이 닫은 글이에요');
-    await expect(box.locator('.sa-ticket[data-id="3"]')).toContainText('플레이어가 읽었어요');
-    await expectNoXss(page);
-    await expectNoOverflow(page, box);
-    await expectTall(box);
-    await shot(page, 'a3-done');
-
-    // 그사이 관리자가 아니게 됐다면 (서버가 다시 확인한다)
-    f.admin = false;
-    await box.getByRole('button', { name: '다시 불러오기' }).click();
-    await expect(top).toHaveText('글을 읽지 못했어요. 관리자만 할 수 있어요');
-    await expect(box.locator('.sa-ticket')).toHaveCount(0);
-    expect(errors, '잡히지 않은 오류').toEqual([]);
-  });
-
   test(`차단 목록 · 차단한 사람은 접속 목록 · 도전장 · 친구 소식에서 빠진다 (${w}px)`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: hgt });
     const errors: string[] = [];
@@ -616,7 +492,7 @@ for (const [w, hgt] of VIEWS) {
     const dlg = blockDlg(page);
     await expect(dlg).toBeVisible();
     const hint = dlg.locator('.sp-hint');
-    await expect(dlg).toContainText('차단한 사람은 로비의 접속 중 목록 · 받은 도전장 · 친구 소식 · 탱크 채팅에서 보이지 않고, 서로 도전장을 보낼 수 없어요. 상대방에게 따로 알리지는 않아요.');
+    await expect(dlg).toContainText('차단한 사람은 로비의 접속 중 목록 · 받은 도전장 · 친구 소식 · 탱크 채팅에서 보이지 않고, 서로 도전장을 보낼 수 없고, 빠른 대전 · 원소의 심연 같이 하기에서 짝이 되지 않아요. 상대방에게 따로 알리지는 않아요.');
     await expect(dlg).toContainText('차단한 사람 2 / 100명');
     await expect(dlg.locator('.sp-blocked')).toHaveCount(2);
     await expect(dlg.locator('.sp-blocked .sp-who').first()).toHaveText('나쁜이');
@@ -732,7 +608,7 @@ for (const [w, hgt] of VIEWS) {
       for (let i = 0; i < 400 && btn().textContent !== '한 번 더'; i++) await new Promise((r) => setTimeout(r, 5));
       btn().click();
     });
-    await expect(headHint).toHaveText('차단하면 로비의 접속 중 목록 · 받은 도전장 · 친구 소식 · 탱크 채팅에서 이 사람이 보이지 않고, 서로 도전장을 보낼 수 없어요. 한 번 더 누르면 차단해요');
+    await expect(headHint).toHaveText('차단하면 로비의 접속 중 목록 · 받은 도전장 · 친구 소식 · 탱크 채팅에서 이 사람이 보이지 않고, 서로 도전장을 보낼 수 없고, 빠른 대전 · 원소의 심연 같이 하기에서 짝이 되지 않아요. 한 번 더 누르면 차단해요');
     await expect(block).toHaveText('한 번 더');
     await page.waitForTimeout(150);
     expect(callsOf(f, 'block_user'), '두 번 두드리기 · 안내 직후의 누름으로는 차단되지 않는다').toEqual([]);

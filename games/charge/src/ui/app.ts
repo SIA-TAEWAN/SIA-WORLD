@@ -742,7 +742,7 @@ function showUpgrades() {
       return `<div class="card up-row">
           <div class="up-info"><b>${u.name}</b><span class="soft">한 단계 ${u.per}</span>
             <div class="lv"><i style="width:${(lv / u.max) * 100}%"></i></div><span class="soft">${lv} / ${u.max}</span></div>
-          <button class="btn ${max ? '' : 'primary'} small" data-k="${u.key}" ${max || profile.coins < cost ? 'disabled' : ''}>${max ? '최대' : `🪙 ${cost}`}</button>
+          <button class="btn ${max ? '' : 'primary'} ${!max && profile.coins < cost ? 'lack' : ''} small" data-k="${u.key}" data-cost="${cost}" ${max ? 'disabled' : ''}>${max ? '최대' : `🪙 ${cost}`}</button>
         </div>`;
     }).join('')}</div>
     <p class="soft center light">엽전은 스테이지를 깨거나 끝없는 길을 달리면 모여요</p>`);
@@ -758,6 +758,13 @@ function showUpgrades() {
     b.addEventListener('click', async () => {
       // 한 번에 하나만: 답이 올 때까지 다른 강화는 받지 않는다 (연달아 눌러 답이 엇갈리지 않게)
       if (upgrading) return;
+      // 엽전이 모자라면 서버에 묻지 않고 까닭을 바로 알려 준다 (꺼진 단추는 눌러도 아무 일이 없어 왜 안 되는지 모른다)
+      const lack = Number(b.dataset.cost) - profile.coins;
+      if (b.classList.contains('lack') && lack > 0) {
+        play('click');
+        toast(`엽전이 ${lack.toLocaleString()}닢 모자라요`);
+        return;
+      }
       upgrading = true;
       buttons.forEach((x) => (x.disabled = true));
       const before = profile;
