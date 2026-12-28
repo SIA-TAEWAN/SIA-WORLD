@@ -716,6 +716,7 @@ class Battle extends Phaser.Scene {
         if (this.foe?.boss) this.killFoe(s, this.foe);
       } else {
         this.say(s.last.why === 'dead' ? '기사단이 쓰러졌어요' : '시간 초과', 0xff8a8a, 1.4);
+        this.hooks.sfx('hurt');
         if (this.foe?.boss) this.killFoe(s, this.foe, true);
         // 쓰러져서 졌으면 모두 쓰러진 모습을 잠깐 보여 준다 (싸움이 짧으면 차례로 쓰러질 틈이 없다)
         if (s.last.why === 'dead') for (const h of this.heroes) { h.down = true; h.rig.dead = true; }

@@ -251,7 +251,7 @@ export function startMore(d: MoreDeps) {
     $('#dungeonBtn').classList.toggle('lock', !dungeonOpen(s));
     $('#dungeonDot').classList.toggle('hidden', !(dungeonOpen(s) && s.dg.used.some((u) => u < B.dgPerDay)));
     // 출석: 기사를 둘 모은 뒤부터, 들어온 날 한 번 알아서 연다 (처음 온 사람의 첫 훈련을 막지 않는다)
-    if (!popOpen && s.knights.length >= 2 && canAttend(s, now) && attendAsked !== s.day) { attendAsked = s.day; hub('attend'); }
+    if (!popOpen && s.pending.sec < 60 && s.knights.length >= 2 && canAttend(s, now) && attendAsked !== s.day) { attendAsked = s.day; hub('attend'); }
   }
   return { tick, hub, dungeonPop };
 }

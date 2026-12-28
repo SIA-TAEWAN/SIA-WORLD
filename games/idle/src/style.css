@@ -98,7 +98,10 @@
 /* 펫: 그림을 누르면 전투 화면에 데리고 다닌다 (초록 체크 = 같이 다님) */
 .petpick { position: relative; flex: none; border-radius: 13px; border: 2px solid var(--line); background: var(--well); } .petpick i { position: absolute; right: -5px; bottom: -5px; width: 20px; height: 20px; border-radius: 50%; background: var(--raised); border: 2px solid var(--line2); }
 .petpick.on { border-color: var(--up); background: var(--t-growth); } .petpick.on i { background: var(--upf); border-color: var(--up); } .petpick.on i::after { content: ''; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
-.petpick:not(.on) .petimg { filter: grayscale(.6) opacity(.75); } .newpet { width: 130px; height: 130px; object-fit: contain; }
+.petpick:not(.on) .petimg { filter: grayscale(.6) opacity(.75); } .newpet { width: 130px; height: 130px; object-fit: contain; } .unlockic { width: 84px; height: 84px; object-fit: contain; animation: dg-chest .6s cubic-bezier(.2, 1.6, .4, 1) both; filter: drop-shadow(0 0 10px #ffd766); }
+#panel button { -webkit-touch-callout: none; }
+/* 처음 온 사람 안내 (훈련 칸 맨 위) */
+.guide { margin: 0; padding: 8px 10px; list-style: none; display: grid; gap: 5px; border-radius: 14px; background: var(--t-reward); border: 2px solid var(--gold); font-size: 14px; line-height: 1.3; } .guide li { display: flex; align-items: center; gap: 7px; word-break: keep-all; } .guide img { width: 22px; height: 22px; flex: none; object-fit: contain; } .guide b { color: var(--btnink); }
 
 /* 환생 */
 .segb { position: relative; } .segb .dot { top: 1px; right: 3px; }
@@ -138,7 +141,7 @@
 @keyframes dg-pop { from { transform: scale(.7); opacity: 0; } 60% { transform: scale(1.06); } to { transform: scale(1); opacity: 1; } }
 @keyframes dg-chest { from { transform: scale(.3) translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (max-height: 720px) { #battle { height: min(39dvh, 118vw); } }
-@media (max-height: 640px) { #battle { height: min(37dvh, 118vw); } .row { min-height: 58px; } .btn.tool { min-height: 50px; } }
+@media (max-height: 640px) { #battle { height: min(37dvh, 118vw); } .row { min-height: 58px; } .btn.tool { min-height: 50px; } .guide .more { display: none; } .guide { padding: 5px 10px; } }
 /* 아주 좁은 화면 (320px 폰) */
 @media (max-width: 340px) { .row .sub, .row .sub.big { white-space: normal; font-size: 12.5px; } .strip .cur { font-size: 13px; } .stageplate { width: 44%; } .row { gap: 7px; } .row .name { font-size: 14.5px; } .row .btn { min-width: 70px; padding: 6px 7px; } .btn.up2 { min-width: 86px !important; } .pop .ico { width: 34px; height: 34px; } .day .amt { font-size: 12.5px; } .day .amt img { width: 18px; height: 18px; } .day:last-child .rw { gap: 4px; } .days { gap: 4px; } #battle > .chip { padding: 0 8px; font-size: 12px; } .ult { width: 38px; height: 38px; } }
 /* ---------- 손맛 · 연출 (src/ui/juice.ts) ---------- */
