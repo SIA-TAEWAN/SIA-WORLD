@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BOSS_LOOT, BOUNTIES, DEEDS, DIFFS, ELEMS, GRADES, K, KNIGHTS, OPTS, PACK, REGIONS, SHRINES, SLOTS, TIER3, WELL, monsterLevel, tier3, tierFrom, tierLv, tierOf, type SlotId } from '../../../supabase/functions/_shared/edungeon/data.ts';
+import { BOSS_LOOT, BOUNTIES, CORE, DEEDS, DIFFS, ELEMS, GEM_FX, GEM_MAX, GEM_PLACES, GRADES, K, KNIGHTS, OPTS, PACK, REGIONS, SHRINES, SLOTS, TIER3, WELL, gemOpt, gemPlace, monsterLevel, tier3, tierFrom, tierLv, tierOf, type SlotId } from '../../../supabase/functions/_shared/edungeon/data.ts';
 import { BASES, BASE_MOD, HEAVY, KINDS, PREFIX, SETS, UNIQUE, FAM_SLOTS, MASTERY, armAt, armOf, isJewel, setBase, setKind, setsAt, sockMax, tierFor, uniqAt } from '../../../supabase/functions/_shared/edungeon/gear.ts';
 import { NODES, TREE } from '../../../supabase/functions/_shared/edungeon/tree.ts';
 import { PET, PETS } from '../../../supabase/functions/_shared/edungeon/pets.ts';
@@ -166,6 +166,27 @@ describe('장비', () => {
     g.act('gemUp', 'fire1'); expect(g.st.gems).toEqual({ fire2: 1 });
     g.act('gem', it.id, 0, null); expect(g.st.gems.fire1).toBe(1);
     expect(why(() => g.act('gem', it.id, 0, '__proto__'))).toBe('no gem');
+  });
+  it('보석: 같은 보석도 무기 · 방어구 · 장신구마다 효과가 다르고, 방어구에서는 공격이 나오지 않는다', () => {
+    expect(SLOTS.map((s) => gemPlace(s.id))).toEqual(['weapon', 'weapon', 'armor', 'armor', 'armor', 'armor', 'armor', 'jewel', 'jewel']);
+    expect(GEM_PLACES.map((p) => gemPlace(p.s))).toEqual(['weapon', 'armor', 'jewel']);
+    for (const p of GEM_PLACES) expect(new Set(CORE.map((e) => GEM_FX[p.id][e][0])).size).toBe(4); // 묶음 안에서 네 보석이 서로 다른 효과
+    for (const e of CORE) expect(new Set(GEM_PLACES.map((p) => gemOpt(e + 1, p.s)![0])).size).toBe(3); // 같은 보석이 묶음마다 다른 효과
+    for (const s of SLOTS) for (const e of CORE) for (let l = 1; l <= GEM_MAX; l++) {
+      const [o, v] = gemOpt(e + l, s.id)!; expect(OPTS[o], e + l).toBeDefined(); expect(v).toBeGreaterThan(l > 1 ? gemOpt(e + (l - 1), s.id)![1] : 0);
+      if (gemPlace(s.id) === 'armor') expect(['hp', 'mana', 'speed', 'dr'], `${s.id} ${e}`).toContain(o);
+      if (gemPlace(s.id) === 'jewel') expect(['atk', 'cdmg', 'skill', 'aspd'], `${s.id} ${e}`).not.toContain(o);
+    }
+    expect(gemOpt('fire1', 'weapon')![0]).toBe('atk'); expect(gemOpt('fire1', 'off')).toEqual(gemOpt('fire1', 'weapon')); expect(gemOpt('fire1', 'gloves')![0]).toBe('hp'); expect(gemOpt('earth5', 'boots')).toEqual(['dr', 6]);
+    for (const bad of ['', 'fire', 'fire0', 'fire6', 'dark1', '__proto__1', 'constructor1']) expect(gemOpt(bad, 'weapon'), bad).toBeNull();
+  });
+  it('보석: 방어구에 박힌 불 · 바람 보석(옛 저장)은 그대로 남고 새 효과로 계산된다', () => {
+    const g = game(), base = statsOf(g.st), raw = JSON.parse(JSON.stringify(g.st)) as EdState; raw.eq.armor.j = ['fire2', 'wind3']; raw.eq.weapon.j = ['fire2', 'zzz9'];
+    const st = cleanState(raw, g.now), s = statsOf(st); expect(st.eq.armor.j).toEqual(['fire2', 'wind3']); expect(st.v).toBe(raw.v);
+    const one = { ...st, eq: { ...st.eq, weapon: { ...st.eq.weapon, j: [] } } }, a = statsOf(one); // 방어구의 보석만: 공격은 그대로, 체력 · 이동 속도가 오른다
+    expect(a.atk).toBe(base.atk); expect(a.cdmg).toBe(base.cdmg); expect(a.crit).toBe(base.crit); expect(a.hp).toBeGreaterThan(base.hp); expect(a.speed).toBeGreaterThan(base.speed);
+    expect(s.atk).toBeGreaterThan(base.atk); expect(s.hp).toBe(a.hp); expect(Number.isFinite(s.power)).toBe(true); // 모르는 보석 열쇠는 아무 효과 없이 넘어간다
+    g.st = st; g.st.gold = 1e6; g.act('gem', st.eq.armor.id, 0, null); expect(g.st.gems.fire2).toBe(1); expect(statsOf(g.st).hp).toBeLessThan(s.hp); // 빼면 보석이 그대로 돌아온다
   });
   it('보관함으로 옮긴다', () => { const g = game(), it = rollItem(g.st, new Rng(1), 5); g.st.bag = [it]; g.act('stash', it.id, true); expect([g.st.bag.length, g.st.stash.length]).toEqual([0, 1]); g.act('stash', it.id, false); expect([g.st.bag.length, g.st.stash.length]).toEqual([1, 0]); });
 });

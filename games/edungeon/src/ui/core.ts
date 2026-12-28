@@ -1,5 +1,5 @@
 /** 화면들이 같이 쓰는 것: 상태 · 서버 부르기 · 창 · 그림 조각 */
-import { GRADES, KNIGHTS, OPTS, SLOTS, GEM_NAME, GEM_OPT, gemValue, TIER3, tier3, tierOf, type Core, type Elem, type Sex, type SlotId } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { GRADES, KNIGHTS, OPTS, SLOTS, GEM_NAME, GEM_PLACES, GEM_PLACE_NAME, gemOpt, gemPlace, TIER3, tier3, tierOf, type Core, type Elem, type Sex, type SlotId } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { KINDS, SETS, SET_C, UNIQUE } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
 import { BASE_MOD, FAMILY, FAM_SLOTS, MASTERY, armOf, isJewel, sockMax } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
 import { baseOf, canWear, fits, lackOf, meets, needOf, itemMain, itemName, kindOf, mythOf, pieceOf, sexOf, statsOf, uniqOf, type ActionId, type EdState, type Item, type Stats } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
@@ -31,7 +31,11 @@ export const draw = (k: string): string => ico(k);
 export const slotPic = (s: SlotId): string => gearArt(KINDS[s][s === 'weapon' ? armOf(G.st.knight) : 0].pic);
 export const slotName = (s: SlotId): string => SLOTS.find((x) => x.id === s)!.n;
 export const gemPic = (key: string): string => ico('gem-' + key.slice(0, -1));
-export const gemText = (key: string): string => { const e = key.slice(0, -1) as Core, l = Number(key.slice(-1)); return `${OPTS[GEM_OPT[e]].n} +${gemValue(e, l)}%`; };
+/** 그 칸에 박았을 때의 효과 (같은 보석도 무기 · 방어구 · 장신구마다 다르다: data.ts gemOpt) */
+export const gemText = (key: string, s: SlotId): string => { const o = gemOpt(key, s); return o ? `${OPTS[o[0]].n} +${o[1]}%` : ''; };
+/** 세 묶음에서의 효과를 한 줄씩. at 을 주면 그 장비의 묶음을 밝게 */
+export const gemLines = (key: string, at?: SlotId): string => `<div class="gfx">${GEM_PLACES.map((p) => `<span class="${at && gemPlace(at) !== p.id ? 'dim' : ''}">${GEM_PLACE_NAME[p.id]}</span><b class="${at && gemPlace(at) !== p.id ? 'dim' : 'good'}">${gemText(key, p.s)}</b>`).join('')}</div>`;
+export const gemPlaceName = (s: SlotId): string => GEM_PLACE_NAME[gemPlace(s)];
 export const gemTitle = (key: string): string => `${GEM_NAME[key.slice(0, -1) as Core]} ${key.slice(-1)}단계`;
 export const num = (n: number): string => (n >= 1e8 ? Math.floor(n / 1e7) / 10 + '억' : n >= 1e6 ? Math.floor(n / 1e4).toLocaleString('ko-KR') + '만' : n >= 1e5 ? Math.floor(n / 1e3) / 10 + '만' : Math.round(n).toLocaleString('ko-KR'));
 export const mmss = (ms: number): string => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -81,7 +85,7 @@ export function rise(it: Item, key: string | null): { own: [string, string, stri
 /** 드는 재료: 그림 · 필요한 수 · 가진 수. 모자라면 붉게 */
 export const cost = (c: { gold: number; dust: number }): string => `<div class="mats">${([[icon('coin'), '골드', c.gold, G.st.gold], [ico('dust'), '강화 조각', c.dust, G.st.dust]] as const).filter((x) => x[2]).map(([p, n, need, have]) => `<div class="${have < need ? 'lack' : ''}"><span>${p}</span><div><small>${n}</small><b>${num(need)}</b><small>가진 것 ${num(have)}</small></div></div>`).join('')}</div>`;
 /** 보석 홈: 빈 곳은 구멍, 채운 곳은 보석. id 를 주면 누를 수 있다 */
-export const sockets = (it: Item, id = ''): string => (it.j.length ? `<div class="socks">${it.j.map((j, i) => { const t = id ? 'button' : 'span'; return `<${t} ${id ? `type="button" ${id}="${i}"` : 'role="img"'} class="sock ${j ? 'full' : ''}" aria-label="${j ? `${gemTitle(j)} ${gemText(j)}` : '빈 홈'}"><i>${j ? gemPic(j) : ''}</i>${j ? `<small>${gemText(j)}</small>` : ''}</${t}>`; }).join('')}</div>` : '');
+export const sockets = (it: Item, id = ''): string => (it.j.length ? `<div class="socks">${it.j.map((j, i) => { const t = id ? 'button' : 'span'; return `<${t} ${id ? `type="button" ${id}="${i}"` : 'role="img"'} class="sock ${j ? 'full' : ''}" aria-label="${j ? `${gemTitle(j)} ${gemText(j, it.s)}` : '빈 홈'}"><i>${j ? gemPic(j) : ''}</i>${j ? `<small>${gemText(j, it.s)}</small>` : ''}</${t}>`; }).join('')}</div>` : '');
 /** 끼울 때 나는 소리: 쇠 · 천 · 장신구 */
 export const wearSfx = (it: Item): void => sfx(it.s === 'neck' || it.s === 'ring' ? 'charm' : it.s === 'weapon' || kindOf(it).fam === 'heavy' || kindOf(it).pic === 'shield' ? 'metal' : 'cloth');
 /** head = 그림과 이름 (비교 창에는 이미 있다) */

@@ -33,7 +33,12 @@ function outfit(): void {
     act('enhance', it.id);
   }
   if (nextNode(st) >= 0) act('skillAuto');
-  for (const g of Object.keys(st.gems)) while ((st.gems[g] ?? 0) > 0) { const it = Object.values(st.eq).find((x) => x.j.includes('')); if (!it) break; act('gem', it.id, it.j.indexOf(''), g); }
+  // 보석: 빈 홈마다 그 칸에서 전투력이 가장 많이 오르는 것을 박는다 (무기 = 공격 · 방어구 = 생존 · 장신구 = 보조). 전투력에 안 잡히는 것(골드)은 남은 홈에
+  for (const key of Object.keys(st.eq)) for (;;) {
+    const it = st.eq[key], i = it.j.indexOf(''), have = Object.keys(st.gems).filter((g) => st.gems[g] > 0); if (i < 0 || !have.length) break;
+    const rank = (g: string) => { const j = [...it.j]; j[i] = g; return statsOf(st, { ...st.eq, [key]: { ...it, j } }).power * 10 + Number(g.slice(-1)); };
+    act('gem', it.id, i, have.sort((a, b) => rank(b) - rank(a))[0]);
+  }
 }
 if (process.env.PLAN) STAT_PLAN[who as Elem] = process.env.PLAN.split(',').map(Number); // 능력치를 다르게 찍어 보기
 let total = 0, lost = 0, streak = 0;
