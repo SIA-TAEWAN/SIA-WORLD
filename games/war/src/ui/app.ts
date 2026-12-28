@@ -342,7 +342,12 @@ export function startApp(opts: AppOpts) {
     starting = true;
     store.set('siawar:side', String(pickSide));
     store.set('siawar:diff', pickDiff);
+    // 서버 답이 늦으면 (0.6초 넘게) 기다리는 중임을 알린다
+    let waited = false;
+    const slow = window.setTimeout(() => { waited = true; toast('⏳ 전장을 준비하는 중…', 20_000); }, 600);
+    const waitOff = () => { clearTimeout(slow); if (waited) $('toast').classList.remove('on'); };
     api.start(pickDiff, pickSide, pickGen)
+      .finally(waitOff)
       .then(st => {
         info.saved = null;
         info.general = pickGen;

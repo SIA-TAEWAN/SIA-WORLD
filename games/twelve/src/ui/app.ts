@@ -175,6 +175,20 @@ export function toast(text: string, ms = 2200) {
   setTimeout(() => t.remove(), ms);
 }
 
+/**
+ * 꺼진 단추에 까닭 붙이기: why 가 있으면 ` disabled data-why="…"`, 없으면 빈 글자.
+ * 꺼진 단추는 click 이 오지 않으므로 CSS(button:disabled[data-why])로 손가락을 통과시키고, 문서가 받은 click 의 자리로 그 단추를 찾아 까닭을 알려 준다.
+ */
+const off = (why: string | false | null | undefined) => (why ? ` disabled data-why="${why}"` : '');
+document.addEventListener('click', (e) => {
+  // 위에 다른 창이 덮여 있으면 (누른 것이 그 단추의 바깥 틀이 아니면) 아래에 깔린 단추의 까닭은 말하지 않는다
+  const top = document.elementFromPoint(e.clientX, e.clientY);
+  for (const b of document.querySelectorAll<HTMLElement>('button:disabled[data-why]')) {
+    const r = b.getBoundingClientRect();
+    if (top?.contains(b) && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return toast(b.dataset.why!);
+  }
+});
+
 function overlay(html: string): HTMLElement {
   const box = document.createElement('div');
   box.className = 'overlay';
@@ -714,7 +728,7 @@ async function buyCat(after: () => void) {
   const box = overlay(`<div class="card pop"><h3>${face('cat')} ${h.name} 열기</h3>
     <div class="rows"><div><span>조건: 보통 모드 최종보스 처치</span><b>${pr ? `${Math.min(pr.have, pr.need)} / ${pr.need}` : '확인 중'}</b></div><div><span>값</span><b class="coin">해피코인 ${h.price}개</b></div></div>
     <p class="soft center">이 게임에서만 열려요 (다른 게임의 고양이와는 따로예요)</p>
-    <button class="btn primary big" id="yes" ${ok ? '' : 'disabled'}>해피코인 ${h.price}개로 열기</button>
+    <button class="btn primary big" id="yes"${off(!ok && '보통 모드의 최종보스를 먼저 잡아야 열 수 있어요')}>해피코인 ${h.price}개로 열기</button>
     <button class="btn" id="no">취소</button></div>`);
   on(box, '#no', () => box.remove());
   on(box, '#yes', async () => {
@@ -1721,11 +1735,11 @@ function itemPopup(id: string, ctx: ItemCtx, redraw: () => void) {
     if (!worn) btns.push(`<button class="btn primary" data-a="equip" ${low ? 'disabled' : ''}>${low ? `Lv ${itemLevel(d)}부터 착용` : '착용'}</button>`);
     else if (d.slot !== 'weapon') btns.push(`<button class="btn" data-a="unequip">벗기</button>`);
   }
-  if (ctx === 'sell') btns.push(`<button class="btn primary" data-a="sell" ${worn || it.lock ? 'disabled' : ''}>팔기 ${IC.coin} ${d.sell.toLocaleString()}</button>`);
+  if (ctx === 'sell') btns.push(`<button class="btn primary" data-a="sell"${off(worn ? '착용 중인 장비는 팔 수 없어요' : it.lock && '🔒 잠근 장비예요 — 잠금을 풀면 팔 수 있어요')}>팔기 ${IC.coin} ${d.sell.toLocaleString()}</button>`);
   if (ctx === 'smith') {
-    if (cost) btns.push(`<button class="btn primary" data-a="enhance" ${profile.coins < cost.coins || profile.stones < cost.stones ? 'disabled' : ''}>강화 +${it.plus + 1} <small>${IC.coin} ${cost.coins.toLocaleString()} · ${IC.stone} ${cost.stones}</small></button>`);
+    if (cost) btns.push(`<button class="btn primary" data-a="enhance"${off(profile.coins < cost.coins ? `엽전이 ${(cost.coins - profile.coins).toLocaleString()} 모자라요` : profile.stones < cost.stones && `강화석이 ${cost.stones - profile.stones}개 모자라요 — 장비를 분해하면 얻어요`)}>강화 +${it.plus + 1} <small>${IC.coin} ${cost.coins.toLocaleString()} · ${IC.stone} ${cost.stones}</small></button>`);
     else if (canEnhance(d)) btns.push(`<button class="btn" disabled>최고 단계예요</button>`);
-    btns.push(`<button class="btn" data-a="scrap" ${worn || it.lock ? 'disabled' : ''}>분해 ${IC.stone} +${scrapOf(d, it.plus)}</button>`);
+    btns.push(`<button class="btn" data-a="scrap"${off(worn ? '착용 중인 장비는 분해할 수 없어요' : it.lock && '🔒 잠근 장비예요 — 잠금을 풀면 분해할 수 있어요')}>분해 ${IC.stone} +${scrapOf(d, it.plus)}</button>`);
   }
   btns.push(`<button class="btn" data-a="lock">${it.lock ? '🔓 잠금 풀기' : '🔒 잠그기'}</button>`);
   const box = overlay(`<div class="card pop item-pop ${d.rare ? 'rare' : ''}">
@@ -1826,8 +1840,8 @@ function showShop(region: number, tab: 'buy' | 'sell' = 'buy') {
           const have = profile.potions[s][z];
           const price = POTION.price[s][z];
           return `<div class="shop-row"><span class="ic">${s ? IC.mp : IC.hp}</span><span>${s ? '마력' : '체력'} 물약(${n}) <small>${Math.round(POTION.heal[s][z] * 100)}% 회복 · 가진 수 ${have}/${POTION.max}</small></span>
-            <button class="btn small" data-buy="potion:${s}:${z}" data-n="1" ${have >= POTION.max || profile.coins < price ? 'disabled' : ''}>${IC.coin} ${price}</button>
-            <button class="btn small" data-buy="potion:${s}:${z}" data-n="5" ${have + 5 > POTION.max || profile.coins < price * 5 ? 'disabled' : ''}>×5</button></div>`;
+            <button class="btn small" data-buy="potion:${s}:${z}" data-n="1"${off(have >= POTION.max ? `물약은 ${POTION.max}개까지 가질 수 있어요` : profile.coins < price && '엽전이 모자라요')}>${IC.coin} ${price}</button>
+            <button class="btn small" data-buy="potion:${s}:${z}" data-n="5"${off(have + 5 > POTION.max ? `물약은 ${POTION.max}개까지 가질 수 있어요` : profile.coins < price * 5 && '엽전이 모자라요')}>×5</button></div>`;
         }).join(''),
       )
       .join('');
@@ -1836,14 +1850,14 @@ function showShop(region: number, tab: 'buy' | 'sell' = 'buy') {
       .map((d) => {
         const stt = itemStats(d, 0);
         return `<div class="shop-row ${profile.level < itemLevel(d) ? 'low' : ''}"><span class="ic">${itemIcon(d)}</span><span>${d.name} <small>Lv ${itemLevel(d)} · ${d.slot === 'weapon' ? `공격 ${stt.atk}` : `체력 ${stt.hp} · 방어 ${stt.def}`}</small></span>
-          <button class="btn small" data-buy="${d.id}" data-n="1" ${profile.coins < d.buy ? 'disabled' : ''}>${IC.coin} ${d.buy.toLocaleString()}</button></div>`;
+          <button class="btn small" data-buy="${d.id}" data-n="1"${off(profile.coins < d.buy && `엽전이 ${(d.buy - profile.coins).toLocaleString()} 모자라요`)}>${IC.coin} ${d.buy.toLocaleString()}</button></div>`;
       })
       .join('');
     const bagRow =
       profile.bag >= BAG.max
         ? `<div class="shop-row"><span class="ic">${IC.bag}</span><span>가방 <small>${profile.bag}칸 (더 늘릴 수 없어요)</small></span></div>`
         : `<div class="shop-row"><span class="ic">${IC.bag}</span><span>가방 늘리기 <small>${profile.bag}칸 → ${profile.bag + BAG.step}칸</small></span>
-          <button class="btn small" data-buy="bag" data-n="1" ${profile.coins < bagPrice(profile.bag) ? 'disabled' : ''}>${IC.coin} ${bagPrice(profile.bag).toLocaleString()}</button></div>`;
+          <button class="btn small" data-buy="bag" data-n="1"${off(profile.coins < bagPrice(profile.bag) && '엽전이 모자라요')}>${IC.coin} ${bagPrice(profile.bag).toLocaleString()}</button></div>`;
     body = `<div class="card"><h3>물약</h3>${potions}</div>
       <div class="card"><h3>일반 장비 <small>열린 지형까지의 등급 (착용 Lv ${TIER_LEVELS[top]}까지) · 가방 ${bagCount(profile)}/${profile.bag}</small></h3>${gear}</div>
       <div class="card"><h3>가방</h3>${bagRow}</div>`;

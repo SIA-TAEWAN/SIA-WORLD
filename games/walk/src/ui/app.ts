@@ -350,8 +350,13 @@ export function startApp(opts: AppOpts) {
         b.type = 'button';
         b.className = `stage${ok ? '' : ' locked'}${st ? ' clear' : ''}${n === next && !st ? ' next' : ''}`;
         b.innerHTML = `<b>${ok ? k + 1 : '🔒'}</b><span class="s3">${stars3(st)}</span><small>${info.best[String(n)] ? fmt(info.best[String(n)]) : ok ? '도전!' : ''}</small>`;
-        b.disabled = !ok;
-        b.addEventListener('click', () => { sfx('click'); openStagePop(n); });
+        // 잠긴 판도 눌리게 둔다: 꺼 두면 눌러도 아무 일이 없어 왜 안 되는지 알 수 없다 → 까닭을 한 줄로
+        if (!ok) b.setAttribute('aria-disabled', 'true');
+        b.addEventListener('click', () => {
+          sfx('click');
+          if (!ok) { toast(open ? '🔒 앞 판을 먼저 깨면 열려요' : '🔒 앞 지역을 모두 깨면 열려요'); return; }
+          openStagePop(n);
+        });
         row.append(b);
       }
       card.append(row);
@@ -558,9 +563,15 @@ export function startApp(opts: AppOpts) {
       <div class="popbtns col"><button class="btn primary" id="pResume" type="button">계속하기 ▶</button>
       <button class="btn" id="pRetry" type="button">처음부터 다시 ${info.isAdmin || p.day ? '' : '<small>목숨 1개</small>'}</button>
       <button class="btn" id="pQuit" type="button">그만두기</button>
-      <button class="btn" id="pSound" type="button">⚙️ 소리</button></div>`, 'pausepop');
+      <div class="popbtns pair"><button class="btn" id="pSound" type="button">⚙️ 소리</button><button class="btn" id="pGuide" type="button">📖 조작 안내</button></div></div>`, 'pausepop');
     pop.querySelector('#pResume')!.addEventListener('click', () => { sfx('click'); closePop(); p.play.start(); });
     pop.querySelector('#pSound')!.addEventListener('click', () => openSound());
+    // 맨 처음 판의 조작 안내(밀면 걸어요 · 꾹 누르면 멀리)를 다시: 기억해 둔 표시를 지워 다음 모험 판에서 또 보여 준다
+    pop.querySelector('#pGuide')!.addEventListener('click', () => {
+      sfx('click');
+      store.set(GUIDE_KEY, '');
+      toast('조이스틱을 밀면 걷고, 점프는 꾹 누를수록 높이 뛰어요 · 다음 판에서 다시 알려 줘요', 3600);
+    });
     pop.querySelector('#pQuit')!.addEventListener('click', () => { sfx('click'); void giveUp(false); });
     pop.querySelector('#pRetry')!.addEventListener('click', () => {
       sfx('click');

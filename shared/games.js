@@ -1,12 +1,12 @@
 // HAPPY WORLD 게임 목록.
 // path, image는 HAPPY WORLD 최상위 기준 상대 경로.
-// open: 기본 오픈 여부. 실제 값은 관리자가 로비에서 바꾼다 (DB app_settings 의 'game_open:<id>', 없으면 이 값).
+// open: 기본 오픈 여부. 실제 값은 운영자 페이지에서 바꾼다 (DB app_settings 의 'game_open:<id>', 없으면 이 값).
 //   닫힌 게임은 로비에 보이지 않고 주소로 들어와도 막힌다. 관리자는 닫혀 있어도 들어갈 수 있다.
 //   서버도 막는다: 각 게임의 시작 · 들어가기 · 이어하기 SQL 함수 맨 앞의 _require_open(<id>) (189_require_open.sql) — 새 게임도 시작 함수에 넣는다.
 // hidden (선택): HAPPY WORLD 본 로비(index.html)와 다른 게임에서는 보이지 않는 게임 — 맞고 · 카지노 (2026-12-24 주인).
 //   지우거나 닫은 것이 아니다: 따로 있는 카드 페이지 cards/index.html (같은 로그인 · 같은 지갑)에서 그대로 한다.
 //   '카드 쪽' = cards/ 페이지와 숨긴 게임의 페이지 (CARD_SITE). 화면에 게임을 늘어놓는 곳은 VISIBLE_GAMES · isHidden(id) 로 묻는다:
-//     본 로비 쪽에서는 숨긴 게임이 빠지고 (로비 카드 · 묶음 · 접속 중 · 관리자 줄 · 랭킹 탭 · 카지노 주간리그 · 친구 소식 · 업적 · 기록 · 주말 이벤트),
+//     본 로비 쪽에서는 숨긴 게임이 빠지고 (로비 카드 · 묶음 · 접속 중 · 랭킹 탭 · 카지노 주간리그 · 친구 소식 · 업적 · 기록 · 주말 이벤트),
 //     카드 쪽에서는 거꾸로 숨긴 게임만 남는다 (랭킹 창은 카지노 · 맞고 탭만).
 //   오픈 여부(game_open) · 서버 · 패키지 · 빌드는 다른 게임과 똑같다. 카드 게임의 '뒤로' 는 cards/ 로 간다 (lobbyPath).
 // channels: 접속 인원 채널 (shared/presence.js 의 GAME_CHANNELS 가 여기서 만든다. 게임이 enterGame 에 주는 이름과 같아야 한다).
@@ -94,7 +94,7 @@ export const GAMES = [
   // 3D 공중전 (Three.js): 서버가 판을 다시 돌려 보지 않고 범위 · 시간만 본다. '시아에이스 3D' 로 쓰지 않는다 — 처음부터 '해피' 이름
   { id: 'ace3d', name: '해피에이스 3D', desc: '제트기를 몰고 적기를 락온해 격추해요 · 임무 6개 · 가로 화면 3D 공중전 · 1인용',
     path: 'games/ace3d/', image: 'shared/images/card-ace3d.png', open: false, channels: ['ace3d-lobby'] },
-  // 아래 다섯은 로비의 '엘리멘탈' 묶음 (엘리멘탈 나이츠 세계관)
+  // 아래 여섯은 로비의 '엘리멘탈' 묶음 (엘리멘탈 나이츠 세계관)
   // 방치형 RPG: 상태를 서버가 계산한다 (idle-action). 해피코인은 하루 임무로만 (판 기록 sia_coin_logs 없음 → plays: [])
   { id: 'idle', name: '엘리멘탈 나이츠 키우기', desc: '네 원소 기사가 알아서 싸우고, 꺼 둔 동안 쌓인 보상으로 키우는 방치형 RPG · 세로 화면 · 1인용',
     path: 'games/idle/', image: 'shared/images/card-idle.png', open: false, channels: ['idle-lobby'], plays: [] },
@@ -122,9 +122,9 @@ export const GAMES = [
  * image (선택): 묶음 카드 전용 그림 (저장소 맨 위 기준 주소, 16:10). 없거나 못 불러오면 로비가 멤버 카드 콜라주를 그린다.
  * 가로본능: 가로 화면 전용 게임 (shared/orientation.js 로 세로면 '가로로 돌려주세요' 안내). 시아탱크가 첫 게임, 시아산책 · 시아보글 · 시아대전 · 시아던전 · 시아요괴행 · 시아피구 · 시아공성전 · 해피에이스 3D가 뒤를 잇는다.
  *   게임 주소(games/tank/)·id·game_open:tank·접속자 채널·랭킹은 그대로 — 로비에서 보이는 묶음만 바뀐다.
- * top (선택): 로비 맨 위에 고정 (NEW · 많이 한 순서보다 앞). 엘리멘탈 = 엘리멘탈 나이츠 · 엘리멘탈 나이츠 키우기 · 엘리멘탈 듀얼 · 엘리멘탈 소환사 · 엘리멘탈 나이츠: 원소의 심연 (2026-12-24 주인.
+ * top (선택): 로비 맨 위에 고정 (NEW · 많이 한 순서보다 앞). 엘리멘탈 = 엘리멘탈 나이츠 · 엘리멘탈 나이츠 키우기 · 엘리멘탈 듀얼 · 엘리멘탈 소환사 · 엘리멘탈 나이츠: 원소의 심연 · 엘리멘탈 나이츠: 멈춘 종 (2026-12-24 주인.
  *   그 전에는 엘리멘탈 나이츠 하나뿐인 묶음 'knights' 였다). 전용 그림이 없어 멤버 카드 콜라주로 그린다.
- *   다른 묶음처럼 누르면 #g=elemental 로 네 게임이 나온다. 보이는(열린) 게임이 하나뿐이면 그 게임 카드처럼 그리고 바로 게임으로 간다.
+ *   다른 묶음처럼 누르면 #g=elemental 로 그 묶음의 열린 게임들이 나온다. 보이는(열린) 게임이 하나뿐이면 그 게임 카드처럼 그리고 바로 게임으로 간다.
  */
 export const GROUPS = [
   { id: 'elemental', icon: '🔮', name: '엘리멘탈', top: true, games: ['knights', 'idle', 'hduel', 'hsummon', 'edungeon', 'ebell'] },
@@ -197,24 +197,6 @@ export async function loadGameOpen() {
   if (error) throw error;
   const saved = new Map((data ?? []).map((r) => [String(r.key).slice(KEY.length), r.value]));
   return Object.fromEntries(GAMES.map((g) => [g.id, typeof saved.get(g.id) === 'boolean' ? saved.get(g.id) : g.open]));
-}
-
-/** 관리자: 게임 오픈 여부 바꾸기 (관리자가 아니면 서버가 거절한다) */
-export async function setGameOpen(id, open) {
-  const { error } = await supabase.rpc('set_app_setting', { p_key: KEY + id, p_value: !!open });
-  if (error) throw error;
-}
-
-/**
- * 관리자: 게임마다 접속 기록 { [id]: { open, excluded, lastAt, openedAt, autoClosedAt } } (시각은 ISO 문자열 또는 null).
- * lastAt = 관리자 빼고 마지막으로 게임 페이지에 들어온 때, openedAt = 마지막으로 오픈한 때,
- * autoClosedAt = 예전에 7일 동안 아무도 안 들어와 서버가 닫은 때 (그 뒤 다시 열지 않았을 때만).
- * 일주일 자동 닫기는 꺼졌다 (20261218004231_auto_close_off.sql, 2026-12-18 주인): 게임은 관리자가 손으로만 닫는다.
- */
-export async function loadGameActivity() {
-  const { data, error } = await supabase.rpc('admin_game_activity');
-  if (error) throw error;
-  return Object.fromEntries((Array.isArray(data) ? data : []).map((r) => [r.game, r]));
 }
 
 /** HAPPY WORLD 최상위 기준 상대 경로(예: 'games/casino/poker/')가 속한 게임. 게임 페이지가 아니면 null */

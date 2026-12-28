@@ -293,8 +293,9 @@ export function showSetup() {
   void getBackend()
       .then((b) => Promise.all([b?.getRanking().then(setRanking), b?.getTargetRanking().then(setTargetRanking)]))
       .catch(() => undefined);
-  $('#back').addEventListener('click', () => nav.lobby());
+  $('#back').addEventListener('click', () => (sfx.click(), nav.lobby()));
   $('#start').addEventListener('click', () => {
+    sfx.click();
     if (state.opponent === 'local') {
       const n2 = state.name2.trim();
       if (n2.length < 2 || n2 === state.name) {
@@ -316,7 +317,7 @@ export function showSetup() {
 /** 백발백중: 서버에서 판(씨앗)을 받고 시작한다. 받지 못하면 기록 없이 한다 */
 async function startPractice() {
   const btn = document.querySelector<HTMLButtonElement>('#start');
-  if (btn) btn.disabled = true;
+  if (btn) (btn.disabled = true), btn.classList.add('wait');
   let run: TargetRun | null = null;
   try {
     const b = await getBackend();
@@ -325,7 +326,7 @@ async function startPractice() {
     toast(friendly(e) + ' (이번 판은 기록되지 않아요)');
   }
   if (btn && !btn.isConnected) return;
-  if (btn) btn.disabled = false;
+  if (btn) (btn.disabled = false), btn.classList.remove('wait');
   startGame(run);
 }
 
@@ -335,7 +336,8 @@ async function startPractice() {
  */
 async function startAi() {
   const btn = document.querySelector<HTMLButtonElement>('#start');
-  if (btn) btn.disabled = true;
+  // 서버가 판(씨앗)을 여는 동안: 단추에 도는 고리 (style.css .btn.wait)
+  if (btn) (btn.disabled = true), btn.classList.add('wait');
   const diff = state.opponent as 'normal' | 'hard';
   const setup: AiSetup = { tank: state.tank, items: [...state.shop[0]], oppTank: state.oppTank, map: state.map, wind: state.wind, sudden: state.sudden };
   const record = new AiMatchRecorder(getAiRpc(diff, setup), { store: pendingStore() });
@@ -345,7 +347,7 @@ async function startAi() {
     void record.leave();
     return;
   }
-  if (btn) btn.disabled = false;
+  if (btn) (btn.disabled = false), btn.classList.remove('wait');
   startGame(null, { record, seed, setup });
 }
 

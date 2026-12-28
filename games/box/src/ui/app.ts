@@ -76,6 +76,11 @@ const lsStore = {
 export function startApp(opts: AppOpts) {
   const { api, local, who } = opts;
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  // 서버 답을 기다리는 동안 방금 누른 단추에 도는 고리를 단다 (style.css .wait — 화면 표시만)
+  let lastBtn: HTMLElement | null = null, lastBtnAt = 0;
+  document.addEventListener('click', e => { lastBtn = (e.target as Element | null)?.closest?.('button') ?? null; lastBtnAt = performance.now(); }, true);
+  const pressedBtn = (among?: HTMLElement[]) => lastBtn && performance.now() - lastBtnAt < 800 && lastBtn.isConnected && (!among || among.includes(lastBtn)) ? lastBtn : null;
+  const waitOn = async <T>(p: Promise<T>): Promise<T> => { const b = pressedBtn(); b?.classList.add('wait'); try { return await p; } finally { b?.classList.remove('wait'); } };
   let info = opts.info;
 
   // ---------- 소리 · 진동 ----------
@@ -336,6 +341,7 @@ export function startApp(opts: AppOpts) {
     starting = true;
     const btns = [...$('pop').querySelectorAll<HTMLButtonElement>('button'), $<HTMLButtonElement>('startBtn')];
     for (const b of btns) b.disabled = true;
+    pressedBtn(btns)?.classList.add('wait');
     const from = phase;
     let r: StartResult;
     try {
@@ -344,14 +350,14 @@ export function startApp(opts: AppOpts) {
       r = league ? await api.leagueStart() : await api.start(testStage);
     } catch (e) {
       starting = false;
-      for (const b of btns) b.disabled = false;
+      for (const b of btns) { b.disabled = false; b.classList.remove('wait'); }
       if (league) { toast(leagueMod?.puzzleLeagueErrorText(e) ?? '리그 판을 시작하지 못했어요', 3500); void refreshLeague(); return; }
       if (e instanceof ApiError && e.message === 'all cleared') { info = { ...info, stage: info.lastStage + 1 }; showAllCleared(); return; }
       toast(e instanceof ApiError && e.message === 'no level' ? '없는 판이에요' : 'HAPPY WORLD에 연결하지 못했어요. 다시 해 주세요');
       return;
     }
     starting = false;
-    for (const b of btns) b.disabled = false;
+    for (const b of btns) { b.disabled = false; b.classList.remove('wait'); }
     if (phase !== from) return;
     const lv = LEVELS[r.stage - 1];
     if (!lv) { toast('새 판이 나왔어요. 새로 고침해 주세요'); info = { ...info, lastStage: Math.max(info.lastStage, r.stage) }; if (phase === 'home') renderHome(); return; }
@@ -448,7 +454,7 @@ export function startApp(opts: AppOpts) {
       <div class="info">깬 판 <b>${fmt(info.cleared)}</b>판</div>
       <div class="row"><button class="btn primary" id="aHome">메인</button><button class="btn" id="aRank">🏆 랭킹</button></div>`, el => {
       el.querySelector('#aHome')!.addEventListener('click', toHome);
-      el.querySelector('#aRank')!.addEventListener('click', () => void openRank());
+      el.querySelector('#aRank')!.addEventListener('click', () => void waitOn(openRank()));
     });
   }
 
@@ -559,7 +565,7 @@ export function startApp(opts: AppOpts) {
         void startRun();
       });
       el.querySelector('#rHome')!.addEventListener('click', toHome);
-      el.querySelector('#rRank')!.addEventListener('click', () => void openRank());
+      el.querySelector('#rRank')!.addEventListener('click', () => void waitOn(openRank()));
     });
     fete(st);
     if (opts.solve && !r.test && !last) later(1.6, () => { if (phase === 'result' && G === st) void startRun(); });
@@ -729,6 +735,9 @@ export function startApp(opts: AppOpts) {
     hud(); checkStuck(false);
   }
 
+  /** 눌렀는데 안 되는 까닭 한 줄 (같은 말은 한 번 들어올 때 세 번까지만 — 화면 글만) */
+  const whyTold = new Map<string, number>();
+  const whyNot = (msg: string) => { const n = whyTold.get(msg) ?? 0; if (n >= 3) return; whyTold.set(msg, n + 1); toast(msg); };
   /** 눌러서 가기: 상자를 밀지 않는 가장 짧은 길. 바로 옆 상자를 누르면 그 상자를 민다 */
   function tapCell(r: number, c: number) {
     if (!G || phase !== 'play') return;
@@ -743,10 +752,10 @@ export function startApp(opts: AppOpts) {
         enqueue(r < pR ? 'u' : r > pR ? 'd' : c < pC ? 'l' : 'r');
         return;
       }
-      mark = { r, c, t: 1, ok: false }; shake = 3; sfx('boxBump'); return;
+      mark = { r, c, t: 1, ok: false }; shake = 3; sfx('boxBump'); whyNot('상자는 바로 옆 칸에 서서 눌러야 밀어요'); return;
     }
     const path = G.board.cell[target] === FLOOR ? findPath(G, target) : null;
-    if (path == null) { mark = { r, c, t: 1, ok: false }; shake = 3; sfx('boxBump'); vibe(8); return; }
+    if (path == null) { mark = { r, c, t: 1, ok: false }; shake = 3; sfx('boxBump'); vibe(8); if (G.board.cell[target] === FLOOR) whyNot('거기까지 가는 길이 막혀 있어요'); return; }
     mark = { r, c, t: 1, ok: true };
     queue = [...path] as Dir[]; queueFromPath = true;
     sfx('tick', { volume: 0.4 });
@@ -848,7 +857,7 @@ export function startApp(opts: AppOpts) {
   $('undoBtn').addEventListener('click', () => doUndo());
   $('restartBtn').addEventListener('click', () => doRestart());
   $('startBtn').addEventListener('click', () => { sfx('click'); void startRun(); });
-  $('rankBtn').addEventListener('click', () => { sfx('click'); void openRank(); });
+  $('rankBtn').addEventListener('click', () => { sfx('click'); void waitOn(openRank()); });
   $('soundBtn').addEventListener('click', () => { sfx('click'); openSound(); });
   $('reloadBtn').addEventListener('click', () => location.reload());
   $('howBtn').addEventListener('click', () => {
@@ -883,7 +892,7 @@ export function startApp(opts: AppOpts) {
   });
   $('themeBtn').addEventListener('click', () => {
     sfx('click');
-    void openThemes({ api, popup, closePop: () => { closePop(); renderHome(); }, toast, sfx, onCoins: n => { info = { ...info, siaCoins: n }; renderHome(); }, isHome: () => phase === 'home' });
+    void waitOn(openThemes({ api, popup, closePop: () => { closePop(); renderHome(); }, toast, sfx, onCoins: n => { info = { ...info, siaCoins: n }; renderHome(); }, isHome: () => phase === 'home' }));
   });
 
   // 12월: 메뉴 화면(메인 · 결과 · 멈춤)에서만 눈

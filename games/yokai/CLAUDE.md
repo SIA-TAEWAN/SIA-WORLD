@@ -85,6 +85,7 @@ node --experimental-strip-types scripts/novice.ts [map=1] [players=10] [novice|d
 - **연습 is never recorded** (2026-12-25): `#drillBtn` on the character-select screen, shown only for a map in the server's `info.cleared` (`canDrill`) → `openDrill` → `beginDrill` in the `// ---------- 연습` section of `src/ui/app.ts`. The run is `createRun(map, char, <device seed>, { cp })` kept in `drill`, never in `playing`: no `api.start`, so there is no `StartResult` / run id, and every report path (`ended`, `giveUp`, `pagehide`, `reportOf` → `makeReport`) reads only `playing`. `begin` refuses while `drill` is set; `beginDrill` refuses while `playing` / `starting`. Keep it that way — `tests/drill.test.ts` scans that section for api / report / progress calls (keep the section header text). `new Play(run, hooks, { guide: false })` keeps a practice run from showing the map-1 first-play guide or marking it seen. The dev flags (`cp=` · `god=` · `lv=`, `DEV_RUN`) are a separate path through `begin`.
 - `openControls(onClose)` opened from a pause popup is not `dismiss`: a tap outside must not close it, or the run stays paused with no popup to resume from.
 - Playwright smoke (`e2e/tests/games.ts`): `#advBtn` → `#storySkip` → `button.mapcard` (first) → `#goBtn`. Keep these selectors; no endless transform animation on a clickable element (the 2026-12-24 animations all run once).
+- The first-run guide (`GUIDE` in `ui/play.ts`, key `siayokai:guide`) can be shown again: [📖 첫 판 안내 다시 보기] in the title screen's control settings removes the key.
 
 ## What must ship together
 

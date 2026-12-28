@@ -323,7 +323,8 @@ export function startApp(opts: AppOpts) {
     if (starting) return;
     starting = true;
     const btns = [...$('pop').querySelectorAll<HTMLButtonElement>('button'), $<HTMLButtonElement>('startBtn')];
-    for (const b of btns) b.disabled = true;
+    // 서버가 판을 여는 동안: 단추를 잠그고 도는 고리를 보인다 (style.css .btn.wait)
+    for (const b of btns) { b.disabled = true; b.classList.add('wait'); }
     const from = phase;
     let r: StartResult;
     try {
@@ -332,14 +333,14 @@ export function startApp(opts: AppOpts) {
       r = league ? await api.leagueStart() : await api.start(testStage);
     } catch (e) {
       starting = false;
-      for (const b of btns) b.disabled = false;
+      for (const b of btns) { b.disabled = false; b.classList.remove('wait'); }
       if (league) { toast(leagueMod?.puzzleLeagueErrorText(e) ?? '리그 판을 시작하지 못했어요', 3500); void refreshLeague(); return; }
       if (e instanceof ApiError && e.message === 'all cleared') { info = { ...info, stage: info.lastStage + 1 }; showAllCleared(); return; }
       toast(e instanceof ApiError && e.message === 'no level' ? '없는 판이에요' : 'HAPPY WORLD에 연결하지 못했어요. 다시 해 주세요');
       return;
     }
     starting = false;
-    for (const b of btns) b.disabled = false;
+    for (const b of btns) { b.disabled = false; b.classList.remove('wait'); }
     if (phase !== from) return;
     const lv = LEVELS[r.stage - 1];
     if (!lv) { toast('새 판이 나왔어요. 새로 고침해 주세요'); info = { ...info, lastStage: Math.max(info.lastStage, r.stage) }; if (phase === 'home') renderHome(); return; }

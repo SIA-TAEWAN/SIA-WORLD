@@ -107,6 +107,10 @@ input:focus { outline: var(--line) solid var(--primary); }
 }
 .unit small { display: block; color: var(--ink-soft); font-size: var(--fs-small); }
 .unit.sel { background: var(--primary); box-shadow: 0 3px 0 var(--outline); }
+/* 눌림 반응: 기본 단위 · 동물 고르기도 누르면 살짝 내려간다 (단추 .btn 과 같은 시간) */
+.unit, .av { transition: transform var(--press-ms); }
+.unit:active, .av:active:not(:disabled) { transform: translateY(2px); }
+@media (prefers-reduced-motion: reduce) { .unit:active, .av:active:not(:disabled) { transform: none; } }
 /* 주간리그 참가 카드 (이번 주 종목일 때만, 방 목록 위) */
 .card.league-card { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--panel-strong); }
 .league-card .lg-txt { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; word-break: keep-all; overflow-wrap: anywhere; }
@@ -199,6 +203,8 @@ input:focus { outline: var(--line) solid var(--primary); }
 .room-row .rn small { display: block; color: var(--ink-soft); font-size: var(--fs-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-row .st { font-size: var(--fs-small); color: var(--ink-soft); white-space: nowrap; }
 .empty { color: var(--ink-soft); text-align: center; padding: 12px 4px; }
+/* 방 목록을 못 읽었을 때: 까닭 아래 '다시 시도' */
+.empty .btn { display: block; margin: 10px auto 0; }
 @media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }
 
 /* ---------- 카지노 고르기 (시아탱크 .map 썸네일) ---------- */

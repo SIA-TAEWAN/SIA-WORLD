@@ -37,11 +37,11 @@ All three work the same way: a start RPC inserts a normal row into `<game>_runs`
 
 `20261207094056_puzzle_league.sql` + `shared/puzzle-league.js`. Check: `node --experimental-strip-types scripts/pg-puzzle-league.ts <pglite folder>`.
 
-- Screens from the same module: lobby banner · prize notice · admin row (through `shared/rewards.js`), the 🧩 퍼즐리그 tab in `shared/ranking-dialog.js`, and the in-game home card · one-attempt confirm · result line (loaded at runtime by the puzzle games).
+- Screens from the same module: lobby banner · prize notice (through `shared/rewards.js`), the 🧩 퍼즐리그 tab in `shared/ranking-dialog.js`, and the in-game home card · one-attempt confirm · result line (loaded at runtime by the puzzle games).
 - A week is Mon 00:00–Sun 24:00 KST. Tables `pleague_weeks` · `pleague_entries` · `pleague_prizes`.
 - **시아과일 is out of the league** (`20261224234106_sec_fruit_league.sql`: its score is the device's claim, only bounded): `_pleague_games()` no longer has it, so it is never picked, the admin cannot pick it and `puzzle_league_start('fruit')` raises 'bad game'. A fruit week that was already running with entries when this shipped stays fruit: nobody new can start (the start buttons are hidden for `old` games and 'bad game' has its own wording), places are recorded, and **`_pleague_settle` pays no prize for a week whose game is not in `_pleague_games()`** (unverified scores). Past fruit weeks keep their rows; `PUZZLE_LEAGUE_GAMES.fruit` stays in `shared/puzzle-league.js` with `old: true` for showing them.
 - The week's game — pang · block · box · swipe · traffic · hive · bls — = hash of the week date (`_pleague_pick`), never last week's game, closed games (`game_open:<id>` false) skipped.
-- Admin `set_puzzle_league_game`: auto | off stay in `app_settings 'puzzle_league_game'`; a picked game is this week only and only before anyone has started ('league started').
+- Admin `set_puzzle_league_game` (with `puzzle_league_admin_info`; the picker is on the operator page (other repository elemental-knights, `docs/admin/index.html`, 해피월드 menu), names and arguments are a contract with it): auto | off stay in `app_settings 'puzzle_league_game'`; a picked game is this week only and only before anyone has started ('league started').
 - Same board for everyone: stage ranges pang 11–120 · box 11–60 · traffic 11–100 · hive 11–120 · bls 11–100 (`_pleague_stage`, latest `20261215051434_bls.sql`; no unlock needed) and the seed `_daily_seed('pleague:<game>', week)`.
 - **One attempt per player per week** (owner):
   - `puzzle_league_start(game)` creates the run in `<game>_runs` (`league` = week) and the `pleague_entries` row. box / traffic / hive / bls runs are `test = true` so their unchanged finish functions re-play the run's stage.

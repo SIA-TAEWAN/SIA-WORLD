@@ -452,6 +452,9 @@ export function startApp(o: AppOpts) {
     else if (!mine) return toast('잠긴 영웅이 덱에 있어요');
     starting = true;
     $('goBtn').toggleAttribute('disabled', true);
+    // 서버가 판을 여는 동안 단추 글로 기다림을 알린다
+    const goText = $('goBtn').textContent;
+    $('goBtn').textContent = '준비 중…';
     try {
       await saveDecksIfDirty();
       await skillSaving;
@@ -461,6 +464,7 @@ export function startApp(o: AppOpts) {
     } finally {
       starting = false;
       $('goBtn').toggleAttribute('disabled', false);
+      $('goBtn').textContent = goText;
     }
   };
 

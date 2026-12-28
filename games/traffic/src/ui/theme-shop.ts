@@ -80,9 +80,15 @@ export async function openThemes(d: ShopDeps) {
       for (const b of el.querySelectorAll<HTMLElement>('[data-buy]')) b.addEventListener('click', () => void buy(b.dataset.buy!));
     });
   };
+  /** 서버 답을 기다리는 동안 누른 단추에 기다림을 적고 꺼 둔다 (답이 오면 render 가 다시 그린다) */
+  const waitOn = (sel: string, text: string) => {
+    const b = document.querySelector<HTMLButtonElement>(`#pop ${sel}`);
+    if (b) { b.textContent = text; b.disabled = true; }
+  };
   const use = async (id: string) => {
     if (busy) return;
     busy = true;
+    waitOn(`[data-use="${id}"]`, '바꾸는 중…');
     try { info.current = await d.api.setTheme(id); applyTheme(info.current); }
     catch { d.toast('테마를 바꾸지 못했어요. 다시 해 주세요'); }
     busy = false; asking = ''; if (open && d.isHome()) render();
@@ -90,6 +96,7 @@ export async function openThemes(d: ShopDeps) {
   const buy = async (id: string) => {
     if (busy) return;
     busy = true;
+    waitOn(`[data-buy="${id}"]`, '사는 중…');
     try {
       const r = await d.api.buyTheme(id);
       // 산 것이든 이미 가진 것이든 서버가 준 목록으로 (다른 기기에서 이미 산 테마면 쓰기 단추로 바뀐다)

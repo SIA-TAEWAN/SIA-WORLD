@@ -476,3 +476,20 @@ button{font:inherit;color:inherit}
 .shop-head .mygold.spend{animation:goldSpend .42s ease-out}
 @keyframes goldSpend{30%{transform:scale(1.25);color:#d94a2b}}
 @media (prefers-reduced-motion:reduce){.overlay:not(.hidden),.overlay:not(.hidden) .pop,.phase:not(.hidden),.phase-card,.res-card,.clear-card h3,.shop-it.got,.shop-head .mygold.spend{animation:none}}
+
+/* 눌림 반응: 직업 카드 · 갈림길 카드 · 둥근 단추 · 뒤로 · 링 칸 · 미션 알약 */
+.ch:active:not(:disabled):not(.sel){transform:translateY(2px);box-shadow:0 2px 0 var(--outline)}
+.rcard:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 var(--outline)}
+.iconbtn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--outline)}
+.topbar .back:active,.mispill:active{filter:brightness(.88)}
+.slot:active:not(:disabled){filter:brightness(1.15)}
+/* 좁은 가로 화면 (568×320): 직업 이름이 두 줄로 꺾이고 '1장 … ▶' 의 앞 글자가 잘리던 것 */
+@media (max-width:600px){
+  .select{gap:10px}
+  .select .grid{gap:6px}
+  .select .grid .ch .nm{font-size:11px;letter-spacing:-.5px;white-space:nowrap}
+  .select .btns #how{flex:none;padding-left:8px;padding-right:8px;font-size:13px}
+  .select .btns .start{display:block;text-align:center;font-size:15px;padding-left:6px;padding-right:6px}
+}
+/* 살 수 없는 물건의 까닭 (screens.ts): 손가락을 통과시켜 상점 판이 누른 자리를 받게 한다 */
+.shop-it[data-why]{pointer-events:none}

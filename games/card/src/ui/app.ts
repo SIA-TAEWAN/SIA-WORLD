@@ -948,6 +948,9 @@ async function startRun(mode: RunMode, hero: string, mastery: number, daily?: { 
   if (starting) return;
   starting = true;
   lastStartError = null;
+  // 전투 묶음 · 서버가 판을 여는 동안: 큰 단추에 도는 고리 (style.css #stage.wait)
+  const stage = document.getElementById('stage');
+  stage?.classList.add('wait');
   try {
     let runId: string | null = null;
     let started: ServerRun | null = null;
@@ -1013,6 +1016,7 @@ async function startRun(mode: RunMode, hero: string, mastery: number, daily?: { 
     showRun();
   } finally {
     starting = false;
+    stage?.classList.remove('wait');
   }
 }
 
@@ -1597,13 +1601,19 @@ function showEvent() {
     ${
       e.chosen < 0
         ? `<div class="btns">${def.choices
-            .map((c, i) => `<button class="btn choice" data-ch="${i}" ${canChoose(run, c.ops, c.needGold) ? '' : 'disabled'}>${esc(c.label)}</button>`)
+            .map((c, i) => {
+              // 못 고르는 선택지도 눌린다: 까닭을 한 줄로 알려 준다 (엽전 부족 · 카드가 너무 적음)
+              const ok = canChoose(run, c.ops, c.needGold);
+              const why = c.needGold && run.gold < c.needGold ? `엽전이 ${c.needGold - run.gold} 모자라요` : '카드가 너무 적어서 고를 수 없어요';
+              return `<button class="btn choice${ok ? '' : ' off'}" data-ch="${i}" ${ok ? '' : `aria-disabled="true" data-why="${why}"`}>${esc(c.label)}</button>`;
+            })
             .join('')}</div>`
         : `<div class="card center"><p>${esc(e.text ?? '그렇게 했다.')}</p>${e.gotRelic ? relicHtml(e.gotRelic) : ''}${e.gotCard ? cardHtml(e.gotCard) : ''}</div>
            <div class="grow"></div><button class="btn primary big" id="leave">지도로 ▶</button>`
     }`);
   bindBar(s, showEvent);
   on(s, '[data-ch]', (el) => {
+    if (el.dataset.why) return toast(el.dataset.why);
     const r = send({ t: 'choose', i: Number(el.dataset.ch) });
     if (!r?.ok) return;
     if (ctx.run!.phase !== 'event') return showRun();

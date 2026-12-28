@@ -230,6 +230,8 @@ function popup(html: string, bind?: (el: HTMLElement) => void) {
   $('overlay').classList.remove('hidden');
   applyBombSide();
   bind?.($('pop'));
+  // 창 안 단추는 모두 누르는 소리 (따로 소리를 내는 단추는 뺀다)
+  $('pop').querySelectorAll<HTMLButtonElement>('button:not(#replay):not([data-ace]):not(.rprow)').forEach(b => b.addEventListener('click', () => sfx('click')));
   // 결과 창의 [🎬 다시 보기] (withReplay): 방금 끝난 판을 처음부터 구경한다
   $('pop').querySelector('#replay')?.addEventListener('click', () => { sfx('click'); if (lastRun) void watchRun(lastRun, 'result'); });
   $('pop').querySelector<HTMLElement>('.btn.primary')?.focus({ preventScroll: true });
@@ -447,18 +449,20 @@ function showSelect() {
       }).join('')}</div>
       <div class="seg" style="grid-template-columns:repeat(${PLAY_DIFFICULTIES.length},1fr)">${PLAY_DIFFICULTIES.map(d => `<button type="button" data-d="${d}" class="${d === diff ? 'on' : ''}">${DIFFICULTY[d].label}<small>${d === 'normal' ? '기본' : '반격탄'} · 목숨 ${DIFFICULTY[d].lives}</small></button>`).join('')}</div>
       <button class="btn primary go" id="goBtn" type="button">${run.mode === 'practice' ? '스테이지 고르기 ▶' : '출격 ▶'}</button>`;
-    $('backBtn').addEventListener('click', showTitle);
+    $('backBtn').addEventListener('click', () => { sfx('click'); showTitle(); });
     $('menu').querySelectorAll<HTMLButtonElement>('.cell').forEach(b => b.addEventListener('click', () => {
       const id = b.dataset.id as ShipId, u = SHIPS[id].unlock;
+      sfx('click');
       if (!shipOpen(progress, id, ALL)) {
         if (u === 'buy') askBuyCat(() => { pick = 'cat'; render(); });
-        else toast(`아케이드 스테이지 ${u}을(를) 처음 깨면 열려요`);
+        else toast(`아케이드 ${u}스테이지를 처음 깨면 열려요`);
         return;
       }
       pick = id; render();
     }));
-    $('menu').querySelectorAll<HTMLButtonElement>('.seg button').forEach(b => b.addEventListener('click', () => { diff = b.dataset.d as Difficulty; render(); }));
+    $('menu').querySelectorAll<HTMLButtonElement>('.seg button').forEach(b => b.addEventListener('click', () => { sfx('click'); diff = b.dataset.d as Difficulty; render(); }));
     $('goBtn').addEventListener('click', () => {
+      sfx('click');
       progress.ship = pick; progress.difficulty = diff; saveProgress(progress);
       if (run.mode === 'practice') showPractice();
       else if (run.mode === 'rush') void startServerRun('rush', () => startScript(RUSH_STAGE, 3));
@@ -511,9 +515,10 @@ function showPractice() {
       const bg = `style="background-image:url(${floorArt(st.floor)})"`;   // 바다·구름은 그림이 없으면 .sea · .sky 바탕색이 보인다
       return `<button type="button" class="st ${ok ? 'done' : 'lk'}${st.sea === 'full' ? ' sea' : ''}${st.sky ? ' sky' : ''}" data-n="${n}" ${bg}><span class="nm"><b>${n}</b>${st.name}</span><span class="rec">${ok ? (best ? '최고 ' + best.toLocaleString() : '기록 없음') : '아케이드에서 깨면 열려요'}</span></button>`;
     }).join('')}</div>`;
-  $('backBtn').addEventListener('click', showSelect);
+  $('backBtn').addEventListener('click', () => { sfx('click'); showSelect(); });
   $('menu').querySelectorAll<HTMLButtonElement>('.st').forEach(b => b.addEventListener('click', () => {
     const n = +b.dataset.n!;
+    sfx('click');
     if (n > open) { toast('아케이드에서 이 스테이지를 깨면 열려요'); return; }
     run.id = ''; run.info = null; run.sender = null; scene.rec = null;
     startStage(n, true);

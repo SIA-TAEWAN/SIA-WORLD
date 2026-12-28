@@ -30,6 +30,8 @@ button{font:inherit;color:inherit}
 .btn.primary{background:linear-gradient(var(--primary-light),var(--primary) 55%,var(--primary-deep));font-size:22px}
 .btn.big{display:block;width:100%;max-width:300px;margin:14px auto 10px;font-size:30px;min-height:68px;border-radius:20px}
 .btn:focus-visible{outline:3px solid var(--white);outline-offset:2px}
+/* 눌림 반응: .btn 말고도 누를 수 있는 것 (← HAPPY WORLD · 테마 · 어떻게 해요? · 소리 알약) 은 누르는 동안 살짝 눌린다 */
+.topbar .back:active,.soundpill:active{transform:translateY(2px);filter:brightness(1.15)}
 .pill{display:inline-flex;align-items:center;gap:6px;background:var(--pill);color:var(--white);border-radius:999px;padding:4px 12px;font-size:16px}
 .soundpill{border:0;font:inherit;cursor:pointer;min-height:44px;min-width:44px;justify-content:center}
 .topline{display:flex;justify-content:center;gap:8px;margin-bottom:12px}

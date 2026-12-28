@@ -378,6 +378,10 @@ export function startApp(opts: AppOpts) {
     starting = true;
     const btns = [...$('pop').querySelectorAll<HTMLButtonElement>('button'), $<HTMLButtonElement>('startBtn')];
     for (const b of btns) b.disabled = true;
+    // 서버가 판을 여는 동안 [시작] 단추에 기다림 글 (끝나면 원래 글로)
+    const sb = $('startBtn'), sbText = sb.textContent, WAIT = '판을 여는 중…';
+    sb.textContent = WAIT;
+    const unwait = () => { if (sb.textContent === WAIT) sb.textContent = sbText; };
     const from = phase;
     let r: StartResult;
     try {
@@ -386,6 +390,7 @@ export function startApp(opts: AppOpts) {
     } catch (e) {
       starting = false;
       for (const b of btns) b.disabled = false;
+      unwait();
       if (league) { toast(leagueMod?.puzzleLeagueErrorText(e) ?? '리그 판을 시작하지 못했어요', 3500); void refreshLeague(); return; }
       if (e instanceof ApiError && e.message === 'all cleared') { info = { ...info, stage: info.lastStage + 1 }; showAllCleared(); return; }
       toast(e instanceof ApiError && e.message === 'no level' ? '없는 판이에요' : 'HAPPY WORLD에 연결하지 못했어요. 다시 해 주세요');
@@ -393,6 +398,7 @@ export function startApp(opts: AppOpts) {
     }
     starting = false;
     for (const b of btns) b.disabled = false;
+    unwait();
     if (phase !== from) return;
     const lv = LEVELS[r.stage - 1];
     if (!lv) { toast('새 판이 나왔어요. 새로 고침해 주세요'); info = { ...info, lastStage: Math.max(info.lastStage, r.stage) }; if (phase === 'home') renderHome(); return; }
@@ -892,6 +898,11 @@ export function startApp(opts: AppOpts) {
     if (i >= 0 && isFoe(G.cells[i])) {
       const k = G.cells[i];
       toast(k === TOTEM ? '🗿 돌장승: 움직이지 않아요. 옆 칸으로 가면 내 편!' : k === WISP ? '🔥 도깨비불: 위험해도 늘 가까이 와요' : '요괴 옆 빈 칸으로 친구를 옮겨요', 1800);
+    }
+    // 친구를 고른 채 갈 수 없는 칸을 눌렀다: 왜 안 되는지 한 줄
+    if (sel >= 0 && i >= 0 && (G.cells[i] === EMPTY || G.cells[i] === ROCK)) {
+      toast(G.cells[i] === ROCK ? '🪨 바위 칸에는 못 들어가요' : '옆 칸으로만 옮길 수 있어요', 1600);
+      sfx('boxBump');
     }
     sel = -1; targets = [];
   });

@@ -227,7 +227,7 @@ export function startApp(ctx: AppCtx) {
       <div class="optrow"><span>달리기 버튼</span>${seg('run', [['true', '보이기'], ['false', '숨기기']])}</div>
       <div class="optrow"><span>왼손잡이 배치</span>${seg('lefty', [['true', '켬'], ['false', '끔']])}</div>
       <div class="optrow"><span>진동</span>${seg('vibrate', [['true', '켬'], ['false', '끔']])}</div>
-      <div class="popbtns"><button class="btn" id="oSound">🎵 소리</button><button class="btn primary" id="oClose">닫기</button></div>
+      <div class="popbtns"><button class="btn" id="oSound">🎵 소리</button><button class="btn" id="oCoach">📖 조작 안내</button><button class="btn primary" id="oClose">닫기</button></div>
       <p class="hint">${matchMedia('(pointer: coarse)').matches ? TOUCH_HINT : 'PC: 방향키 · J 던지기/받기 · K 패스 · L 받기 · Space 점프 · Shift 달리기 · Esc 멈춤'}</p>`);
     for (const s of $('pop').querySelectorAll<HTMLElement>('.seg')) {
       s.onclick = (e) => {
@@ -241,6 +241,8 @@ export function startApp(ctx: AppCtx) {
       };
     }
     $('oSound').onclick = () => sound?.openSoundSettings();
+    // 처음 하는 사람 안내(줍기 · 던지기 · 받기)를 다음 혼자 하는 경기에서 다시 보여 준다
+    $('oCoach').onclick = () => { save('siadodge:coach', false); closePop(); toast('다음 경기에서 조작 안내가 다시 나와요'); };
     $('oClose').onclick = closePop;
   }
 
@@ -394,8 +396,12 @@ export function startApp(ctx: AppCtx) {
     enterLandscape();
     if (c.kind === 'practice') { startPractice(); return; }
     starting = true;
-    $('teamGo').setAttribute('disabled', '');
-    try { if (c.kind === 'streak') await startStreak(); else await startLeague(c.level, c.stage); } finally { starting = false; $('teamGo').removeAttribute('disabled'); }
+    const goBtn = $('teamGo');
+    const goText = goBtn.textContent;
+    goBtn.setAttribute('disabled', '');
+    // 서버 답을 기다리는 동안 (느린 통신에서는 몇 초) 단추에 기다림을 적는다
+    goBtn.textContent = '경기 여는 중…';
+    try { if (c.kind === 'streak') await startStreak(); else await startLeague(c.level, c.stage); } finally { starting = false; goBtn.removeAttribute('disabled'); if (goBtn.textContent === '경기 여는 중…') goBtn.textContent = goText; }
   };
 
   // ---------------------------------------------------------------- 경기 (리그 · 연습)

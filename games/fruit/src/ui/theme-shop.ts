@@ -73,8 +73,8 @@ export async function openThemes(d: ShopDeps) {
       }
       el.querySelector('#tClose')!.addEventListener('click', () => { open = false; d.closePop(); });
       for (const b of el.querySelectorAll<HTMLElement>('[data-ask]')) b.addEventListener('click', () => { asking = b.dataset.ask!; render(); });
-      for (const b of el.querySelectorAll<HTMLElement>('[data-use]')) b.addEventListener('click', () => void use(b.dataset.use!));
-      for (const b of el.querySelectorAll<HTMLElement>('[data-buy]')) b.addEventListener('click', () => void buy(b.dataset.buy!));
+      for (const b of el.querySelectorAll<HTMLElement>('[data-use]')) b.addEventListener('click', () => { b.classList.add('wait'); void use(b.dataset.use!); });
+      for (const b of el.querySelectorAll<HTMLElement>('[data-buy]')) b.addEventListener('click', () => { b.classList.add('wait'); void buy(b.dataset.buy!); });
     });
   };
   const use = async (id: string) => {

@@ -331,3 +331,11 @@ body[data-hand=left] .abtns .cbtn.on{transform:scaleX(-1) translateY(3px)}
 .spot small{font-size:13px;color:var(--ink-soft)}
 /* 판 위 표시: 진행 막대 바로 위 (HUD 띠 안이라 판을 가리지 않고, 좁은 화면에서 맵 이름이 숨어도 남는다) */
 .prog .drilltag{position:absolute;left:50%;bottom:calc(100% + 3px);transform:translateX(-50%);font-size:12px;line-height:1;color:var(--white);-webkit-text-stroke:1.2px var(--ink);paint-order:stroke fill;white-space:nowrap;pointer-events:none}
+
+/* 눌림 반응: 캐릭터 카드 · 도감 칸 · 랭킹 탭 · 캐릭터 알약 */
+.ch,.cx,.ranktabs button,.heropill{transition:transform 80ms,filter 80ms}
+.ch:active{transform:scale(.95);filter:brightness(1.05)}
+.cx:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+.cx.sel:active{box-shadow:0 1px 0 var(--ink),0 0 0 3px var(--pink)}
+.ranktabs button:active{transform:translateY(1px);filter:brightness(.92)}
+.heropill:active{filter:brightness(.92)}

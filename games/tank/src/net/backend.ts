@@ -111,10 +111,8 @@ export interface Backend {
   endGame(id: string, gameNo: number, present: string[], winner?: number | null): Promise<void>;
   /** 사용자별 포인트 (없으면 1000) */
   getPoints(userId: string): Promise<number>;
-  /** 대기실 최대 동시 접속 인원 (운영 설정, 없으면 LOBBY_MAX) */
+  /** 대기실 최대 동시 접속 인원 (운영 설정 app_settings 'tank_lobby_max' — 운영자 페이지에서 바꾼다. 없으면 LOBBY_MAX) */
   getLobbyMax(): Promise<number>;
-  /** 대기실 최대 인원 바꾸기 (관리자만, 2~200) → 저장된 값 */
-  setLobbyMax(n: number): Promise<number>;
   /** 포인트 랭킹 (포인트 높은 순) */
   getRanking(): Promise<RankEntry[]>;
   /** 백발백중 혼자(1) · 한 기기 둘이서(2) 판 시작: 서버가 씨앗을 정한다 (185_tank_verify.sql tank_target_start) */
