@@ -12,6 +12,20 @@ const url = (g: Record<string, string>): Record<string, string> =>
   Object.fromEntries(Object.entries(g).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1).replace(/\.(webp|png)$/, ''), v]));
 /** 원소 효과 그림 (원작 4원소): 발사체 · 솟는 기둥 · 고리. 그 원소 유닛이 나오는 판에서만 받는다 (열쇠 fx:<이름>) */
 export const FX_MORE = url(import.meta.glob('../../../idle/public/art/fx/{fire,water,wind,earth}_{bolt,pillar,ring}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+/**
+ * 새 원소 여섯의 제 그림 (public/art/fx/<원소>_<bolt · pillar · ring · burst>.webp, 열쇠 fxo:<이름>). 그 원소 유닛이 나오는 판에서만 받는다.
+ * 못 받았으면 전처럼 원작 그림에 색을 입히거나 코드로 그린다 (아래 has 로 갈린다)
+ */
+export const FX_OWN = url(import.meta.glob('../../public/art/fx/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+/** 유닛마다 다른 기술 연출 그림 (열쇠 sk:<유닛>): 새로 그린 16장 + 원작 네 기사는 키우기의 궁극기 그림 */
+const ULT = url(import.meta.glob('../../../idle/public/art/fx/ult_{phoenix,deluge,tempest,gaia}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+export const SKILL_ART: Record<string, string> = {
+  ...url(import.meta.glob('../../public/art/skill/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>),
+  ...(ULT.ult_phoenix ? { k_fire: ULT.ult_phoenix } : {}), ...(ULT.ult_deluge ? { k_water: ULT.ult_deluge } : {}), ...(ULT.ult_tempest ? { k_wind: ULT.ult_tempest } : {}), ...(ULT.ult_gaia ? { k_earth: ULT.ult_gaia } : {}),
+};
+/** 어둡거나 짙은 그림: 빛 더하기로 그리면 하얗게 날아가 그대로 그린다 */
+const SOLID: Partial<Record<Elem, boolean>> = { nature: true, poison: true, gravity: true, dark: true };
+const SOLID_SKILL = new Set(['k_nature', 'k_poison', 'k_gravity', 'k_dark', 'b_treant', 'b_serpent', 'b_fallen', 'b_tower', 'b_sky', 'b_slime', 'b_dragon', 'k_earth']);
 /** 어느 판에나 쓰는 그림: 큰 한 방 · 베기 궤적 (열쇠 fx2:<이름>) */
 export const FX_PLUS = url(import.meta.glob('../../../idle/public/art/fx/{crit,slash}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 
@@ -52,6 +66,8 @@ interface FlashOpt {
   flat?: number;
   /** 수가 넘쳐도 그린다 (기술 · 처치) */
   must?: boolean; ease?: string;
+  /** 빨리 다 커진 뒤 머물다 사라진다 (기술 연출 그림) */
+  pop?: boolean;
 }
 
 export class Fx {
@@ -91,7 +107,30 @@ export class Fx {
   static wants(e: Elem): [string, string][] {
     const out: [string, string][] = [];
     for (const kind of ['bolt', 'pillar', 'ring']) { const k = `${FX_ELEM[e]}_${kind}`; if (FX_MORE[k]) out.push([`fx:${k}`, FX_MORE[k]]); }
+    for (const kind of ['bolt', 'pillar', 'ring', 'burst']) { const k = `${e}_${kind}`; if (FX_OWN[k]) out.push([`fxo:${k}`, FX_OWN[k]]); }
     return out;
+  }
+  /** 이 유닛의 기술 연출 그림: [열쇠, 주소] (없으면 null) */
+  static skillArt(unit: string): [string, string] | null { return SKILL_ART[unit] ? [`sk:${unit}`, SKILL_ART[unit]] : null; }
+  /** 새 원소의 제 그림 열쇠 (받아 둔 것만 — 없으면 null 이라 예전 방식으로 그린다) */
+  private has(e: Elem, kind: string): string | null { const k = `fxo:${e}_${kind}`; return this.scene.textures.exists(k) ? k : null; }
+  /** 새 원소의 제 그림을 번쩍. 그렸으면 true */
+  private own(e: Elem, kind: string, x: number, y: number, o: FlashOpt): boolean {
+    const k = this.has(e, kind);
+    if (!k) return false;
+    this.flash(k, x, y, { add: !SOLID[e], ...o });
+    return true;
+  }
+  /** 장면이 쓰는 원소 빛 한 장 (기술 · 등장): 제 그림이 있으면 그것. 그렸으면 true */
+  glow(e: Elem, x: number, y: number, o: FlashOpt): boolean { return this.own(e, 'burst', x, y, o); }
+  /**
+   * 유닛의 기술 연출 그림: 맞는 자리(없으면 쓰는 쪽) 위에 크게 떴다 사라진다. big = 각성(★4). dir = 쓰는 쪽이 보는 방향.
+   * 그림이 없으면 아무것도 하지 않는다 (원소 효과는 그대로 나온다)
+   */
+  skill(unit: string, x: number, y: number, h: number, big: boolean, dir: number): void {
+    const key = `sk:${unit}`;
+    if (!this.scene.textures.exists(key)) return;
+    this.flash(key, x, y, { size: h * (big ? 3.3 : 2.5), from: 0.55, ms: this.calm ? 420 : big ? 620 : 520, add: !SOLID_SKILL.has(unit), alpha: 0.96, depth: 94, flipX: dir < 0, must: true, ease: 'Quart.easeIn', pop: true });
   }
 
   // ----- 돌려쓰는 그림 -----
@@ -154,6 +193,12 @@ export class Fx {
     im.setPosition(x, y).setDepth(o.depth ?? 90).setBlendMode(o.add === false ? NORMAL : ADD).setScale(k * f, k * f * fy).setRotation(o.rot ?? 0).setFlipX(!!o.flipX).setAlpha((o.alpha ?? 1) * (this.calm ? 0.6 : 1));
     if (o.tint !== undefined) im.setTint(o.tint);
     if (o.delay) im.setVisible(false);
+    if (o.pop) {
+      // 크기는 앞 1/3 에 다 차고, 흐려지는 것은 끝에 몰린다 (ease) — 그림이 무엇인지 보이게
+      this.scene.tweens.add({ targets: im, scaleX: k, scaleY: k * fy, delay: o.delay ?? 0, duration: (o.ms ?? 300) * 0.34, ease: 'Back.easeOut', onStart: () => im.setVisible(true) });
+      this.scene.tweens.add({ targets: im, alpha: 0, delay: o.delay ?? 0, duration: o.ms ?? 300, ease: o.ease ?? 'Quart.easeIn', onComplete: () => { this.flashes--; this.give(im); } });
+      return;
+    }
     this.scene.tweens.add({
       targets: im, scaleX: k, scaleY: k * fy, alpha: 0, rotation: (o.rot ?? 0) + (this.calm ? 0 : o.spin ?? 0), delay: o.delay ?? 0, duration: o.ms ?? 300, ease: o.ease ?? 'Cubic.easeOut',
       onStart: () => im.setVisible(true), onComplete: () => { this.flashes--; this.give(im); },
@@ -175,10 +220,11 @@ export class Fx {
     this.scene.tweens.add({ targets: im, scale: k * 0.15, alpha: 1, duration: ms, ease: 'Cubic.easeIn', onComplete: () => { this.flashes--; this.give(im); } });
   }
   /** 바닥에서 솟는 기둥: 쑥 올라왔다가 가늘어지며 사라진다 */
-  pillar(key: string, x: number, feetY: number, h: number, tint?: number, o: { w?: number; delay?: number; alpha?: number; depth?: number } = {}): void {
+  pillar(key: string, x: number, feetY: number, h: number, tint?: number, o: { w?: number; delay?: number; alpha?: number; depth?: number; add?: boolean } = {}): void {
     if (this.calm) return;
     const im = this.take(key);
     if (!im) return;
+    if (o.add === false) im.setBlendMode(NORMAL);
     this.flashes++;
     const ky = h / im.height; const kx = o.w !== undefined ? o.w / im.width : ky;
     im.setOrigin(0.5, 1).setPosition(x, feetY).setDepth(o.depth ?? 89).setAlpha(o.alpha ?? 1).setScale(kx * 0.7, ky * 0.15);
@@ -226,13 +272,16 @@ export class Fx {
     const [deep, mid, hi] = TONE[e];
     if (e === 'lightning') {
       this.zap(x0, y0, x1, y1, mid, Math.max(2, h * 0.045));
+      // 제 그림: 두 자리를 잇는 번개 한 줄기 (머리가 오른쪽 끝)
+      if (!this.calm) this.own(e, 'bolt', (x0 + x1) / 2, (y0 + y1) / 2, { size: Math.max(h, Math.hypot(x1 - x0, y1 - y0)), from: 0.9, ms: 200, rot: Math.atan2(y1 - y0, x1 - x0), depth: 92 });
       this.scene.tweens.addCounter({ from: 0, to: 1, duration: ms * 0.5, onComplete: done });
       return;
     }
     const ang = Math.atan2(y1 - y0, x1 - x0);
-    const art = OWN(e) ? this.take(`fx:${e}_bolt`) : null;
+    const art = this.take(OWN(e) ? `fx:${e}_bolt` : `fxo:${e}_bolt`);
     const parts: Phaser.GameObjects.Image[] = [];
     if (art) {
+      if (SOLID[e]) art.setBlendMode(NORMAL);
       // 원작 그림: 머리가 오른쪽 끝
       art.setOrigin(0.85, 0.5).setScale((h * 0.42) / art.height).setRotation(ang).setPosition(x0, y0).setDepth(81);
       parts.push(art);
@@ -267,6 +316,8 @@ export class Fx {
     const [deep, mid, hi] = TONE[e]; const big = heavy ? 1.45 : 1; const n = heavy ? 2 : 1;
     const out = dir > 0 ? 0 : Math.PI; // 맞은 쪽 뒤로 튄다
     const burst = `fx:${FX_ELEM[e]}_burst`;
+    // 새 원소: 제 그림이 있으면 그것이 가운데 그림을 대신한다 (알갱이 · 번개 · 오므라듦은 그대로)
+    const drew = !OWN(e) && this.own(e, 'burst', x, y, { size: h * 1.15 * big, ms: 280, rot: rnd(0, 6), delay: e === 'gravity' ? 170 : 0 });
     switch (e) {
       case 'fire':
         this.flash(burst, x, y, { size: h * 1.05 * big, ms: 260, rot: rnd(0, 6) });
@@ -289,29 +340,28 @@ export class Fx {
         break;
       case 'lightning':
         this.zap(x + rnd(-0.4, 0.4) * h, y - h * 1.5, x, y, mid, Math.max(2, h * 0.04));
-        this.flash('fx2:spark', x, y, { size: h * 1.0 * big, ms: 200, tint: hi, rot: rnd(0, 6) });
+        if (!drew) this.flash('fx2:spark', x, y, { size: h * 1.0 * big, ms: 200, tint: hi, rot: rnd(0, 6) });
         this.bits(x, y, { tex: 'hd:streak', tint: [hi, mid], n: 4 * n, v: h * 5.5, life: 0.2, size: h * 0.32, stretch: true, drag: 5 });
         break;
       case 'nature':
-        this.flash(burst, x, y, { size: h * 0.9 * big, ms: 240, tint: mid, rot: rnd(0, 6) });
+        if (!drew) this.flash(burst, x, y, { size: h * 0.9 * big, ms: 240, tint: mid, rot: rnd(0, 6) });
         this.bits(x, y, { tex: 'hd:leaf', tint: [mid, deep, hi], n: 5 * n, v: h * 2.2, up: h * 1.2, g: h * 3.5, life: 0.65, size: h * 0.22, spin: 9, drag: 1.5, add: false });
         break;
       case 'poison':
-        this.flash('fx2:smoke', x, y, { size: h * 1.0 * big, from: 0.5, ms: 380, tint: deep, add: false, alpha: 0.7, rot: rnd(0, 6) });
+        if (!drew) this.flash('fx2:smoke', x, y, { size: h * 1.0 * big, from: 0.5, ms: 380, tint: deep, add: false, alpha: 0.7, rot: rnd(0, 6) });
         this.bits(x, y, { tex: 'hd:bubble', tint: [mid, hi], n: 4 * n, v: h * 1.0, up: h * 1.5, g: -h * 2.5, life: 0.6, size: h * 0.2, spread: h * 0.2 });
         break;
       case 'gravity':
         this.implode(x, y, mid, h * 1.5 * big, 220);
         this.bits(x, y, { tint: [mid, hi], n: 5 * n, v: h * 0.9, life: 0.22, size: h * 0.18, inward: true, stretch: true });
-        this.flash('hd:dot', x, y, { size: h * 0.9 * big, from: 0.2, ms: 220, tint: deep, delay: 170 });
+        if (!drew) this.flash('hd:dot', x, y, { size: h * 0.9 * big, from: 0.2, ms: 220, tint: deep, delay: 170 });
         break;
       case 'light':
-        this.flash('fx2:star', x, y, { size: h * 1.5 * big, from: 0.3, ms: 260, tint: hi, spin: 0.8 });
-        this.flash('hd:dot', x, y, { size: h * 1.0 * big, ms: 220, tint: deep });
+        if (!drew) { this.flash('fx2:star', x, y, { size: h * 1.5 * big, from: 0.3, ms: 260, tint: hi, spin: 0.8 }); this.flash('hd:dot', x, y, { size: h * 1.0 * big, ms: 220, tint: deep }); }
         this.bits(x, y, { tex: 'hd:streak', tint: [hi, deep], n: 5 * n, v: h * 3.6, life: 0.26, size: h * 0.36, stretch: true, drag: 4 });
         break;
       case 'dark':
-        this.flash('fx2:smoke', x, y, { size: h * 1.05 * big, from: 0.5, ms: 340, tint: 0x3a1466, add: false, alpha: 0.75, rot: rnd(0, 6) });
+        if (!drew) this.flash('fx2:smoke', x, y, { size: h * 1.05 * big, from: 0.5, ms: 340, tint: 0x3a1466, add: false, alpha: 0.75, rot: rnd(0, 6) });
         this.flash('fx2:slash', x, y, { size: h * 1.1 * big, from: 0.6, ms: 200, tint: mid, flipX: dir < 0, rot: rnd(-0.5, 0.5), spin: dir });
         this.bits(x, y, { tint: [mid, hi], n: 4 * n, v: h * 1.8, up: h * 0.8, g: -h * 1.5, life: 0.5, size: h * 0.18, drag: 2 });
         break;
@@ -336,7 +386,12 @@ export class Fx {
     if (this.calm) return; // 움직임 줄이기: 장면이 그리는 원소 빛 한 장만
     const [deep, mid, hi] = TONE[e]; const k = big ? 1.35 : 1; const n = big ? 2 : 1;
     const base = FX_ELEM[e]; const ringKey = `fx:${base}_ring`; const pil = `fx:${base}_pillar`; const own = OWN(e);
-    const groundRing = (): void => { if (own && this.scene.textures.exists(ringKey)) this.flash(ringKey, x, feetY - h * 0.03, { size: h * 2.3 * k, from: 0.2, ms: 420, flat: 0.38, depth: 0.5, must: true }); else this.ring(x, feetY - h * 0.03, mid, h * 2.3 * k, 420, { flat: 0.38, depth: 0.5, must: true }); };
+    const groundRing = (): void => {
+      if (own && this.scene.textures.exists(ringKey)) this.flash(ringKey, x, feetY - h * 0.03, { size: h * 2.3 * k, from: 0.2, ms: 420, flat: 0.38, depth: 0.5, must: true });
+      else if (!this.own(e, 'ring', x, feetY - h * 0.03, { size: h * 2.5 * k, from: 0.2, ms: 460, flat: 0.38, depth: 0.5, must: true })) this.ring(x, feetY - h * 0.03, mid, h * 2.3 * k, 420, { flat: 0.38, depth: 0.5, must: true });
+    };
+    // 새 원소의 제 기둥 그림 (없으면 null — 아래에서 예전 방식으로)
+    const op = this.has(e, 'pillar'); const solid = { add: !SOLID[e] };
     switch (e) {
       case 'fire':
         groundRing(); this.pillar(pil, x, feetY, h * 2.3 * k);
@@ -363,35 +418,40 @@ export class Fx {
         const top = y - h * 4.2;
         for (let i = 0; i < (big ? 4 : 2); i++) this.scene.tweens.addCounter({ from: 0, to: 1, duration: 1 + i * 70, onComplete: () => this.zap(x + rnd(-1, 1) * h * 0.9, top, x + rnd(-0.15, 0.15) * h, y + h * 0.3, mid, Math.max(3, h * 0.07)) });
         groundRing(); this.flash('fx2:spark', x, y, { size: h * 2.2 * k, ms: 300, tint: hi, rot: rnd(0, 6), must: true });
+        if (op) this.pillar(op, x, feetY, h * 3.2 * k, undefined, { depth: 92 });
         this.bits(x, y, { tex: 'hd:streak', tint: [hi, mid], n: 10 * n, v: h * 6, life: 0.28, size: h * 0.4, stretch: true, drag: 4 });
         break;
       }
       case 'nature':
-        groundRing(); this.pillar(pil, x, feetY, h * 1.9 * k, mid);
+        groundRing(); if (op) this.pillar(op, x, feetY, h * 2 * k, undefined, solid); else this.pillar(pil, x, feetY, h * 1.9 * k, mid);
         this.bits(x, y, { tex: 'hd:leaf', tint: [mid, deep, hi], n: 12 * n, v: h * 3, up: h * 2.6, g: h * 3.5, life: 0.9, size: h * 0.26, spin: 9, drag: 1.4, add: false });
         this.ring(x, y, hi, h * 1.7 * k, 380);
         break;
       case 'poison':
         groundRing();
         this.flash('fx2:smoke', x, y, { size: h * 2.1 * k, from: 0.4, ms: 560, tint: deep, add: false, alpha: 0.75, must: true });
-        this.pillar('hd:beam', x, feetY, h * 2 * k, mid, { w: h * 1.1, alpha: 0.7 });
+        if (op) this.pillar(op, x, feetY, h * 2.1 * k, undefined, solid); else this.pillar('hd:beam', x, feetY, h * 2 * k, mid, { w: h * 1.1, alpha: 0.7 });
         this.bits(x, feetY - h * 0.2, { tex: 'hd:bubble', tint: [mid, hi], n: 10 * n, v: h * 1.4, up: h * 2.6, g: -h * 2.5, life: 0.85, size: h * 0.24, spread: h * 0.45 });
         break;
       case 'gravity':
         this.implode(x, y, mid, h * 3 * k, 260); this.implode(x, y, hi, h * 2 * k, 320);
+        if (this.has(e, 'ring')) groundRing();
+        if (op) this.pillar(op, x, feetY, h * 2.2 * k, undefined, { ...solid, delay: 200 });
         this.bits(x, y, { tint: [mid, hi], n: 12 * n, v: h * 1.6, life: 0.28, size: h * 0.22, inward: true, stretch: true });
         this.flash('hd:dot', x, y, { size: h * 2.4 * k, from: 0.15, ms: 320, tint: deep, delay: 240, must: true });
         this.ring(x, y, hi, h * 2.6 * k, 340, { delay: 240, must: true });
         break;
       case 'light':
         groundRing();
-        this.pillar('hd:beam', x, feetY, h * 3.4 * k, hi, { w: h * 0.8 * k, alpha: 0.9 }); this.pillar('hd:beam', x, feetY, h * 3.4 * k, deep, { w: h * 1.6 * k, alpha: 0.45 });
+        if (op) this.pillar(op, x, feetY, h * 3.2 * k); else this.pillar('hd:beam', x, feetY, h * 3.4 * k, hi, { w: h * 0.8 * k, alpha: 0.9 });
+        this.pillar('hd:beam', x, feetY, h * 3.4 * k, deep, { w: h * 1.6 * k, alpha: 0.45 });
         this.flash('fx2:star', x, y, { size: h * 2.6 * k, from: 0.3, ms: 360, tint: hi, spin: 1.2, must: true });
         this.bits(x, y, { tex: 'fx2:star', tint: [hi, deep], n: 7 * n, v: h * 2.4, up: h * 2, life: 0.7, size: h * 0.3, spin: 5, drag: 2 });
         break;
       case 'dark':
         this.implode(x, y, mid, h * 2.4 * k, 220);
-        this.pillar(pil, x, feetY, h * 2.2 * k, mid, { delay: 120 });
+        if (this.has(e, 'ring')) groundRing();
+        if (op) this.pillar(op, x, feetY, h * 2.3 * k, undefined, { ...solid, delay: 120 }); else this.pillar(pil, x, feetY, h * 2.2 * k, mid, { delay: 120 });
         this.flash('fx2:smoke', x, y, { size: h * 2 * k, from: 0.4, ms: 520, tint: 0x3a1466, add: false, alpha: 0.8, must: true });
         this.bits(x, y, { tint: [mid, hi, deep], n: 10 * n, v: h * 2.4, up: h * 1.6, g: -h * 1.5, life: 0.7, size: h * 0.22, drag: 2 });
         break;
@@ -404,7 +464,7 @@ export class Fx {
   death(e: Elem, x: number, y: number, h: number): void {
     const [deep, mid, hi] = TONE[e];
     const burst = `fx:${FX_ELEM[e]}_burst`;
-    this.flash(burst, x, y, { size: h * 1.9, ms: 400, tint: OWN(e) ? undefined : ELEM_COLOR[e], rot: rnd(0, 6), must: true });
+    if (!this.own(e, 'burst', x, y, { size: h * 2, ms: 420, rot: rnd(0, 6), must: true })) this.flash(burst, x, y, { size: h * 1.9, ms: 400, tint: OWN(e) ? undefined : ELEM_COLOR[e], rot: rnd(0, 6), must: true });
     if (this.calm) return;
     this.flash('hd:dot', x, y, { size: h * 2.2, from: 0.3, ms: 220, tint: 0xffffff, must: true });
     this.ring(x, y, mid, h * 1.9, 380, { must: true });

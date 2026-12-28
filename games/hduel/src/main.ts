@@ -12,15 +12,23 @@ function failed(msg: string): void {
   boot.querySelector('#retry')!.addEventListener('click', () => location.reload());
 }
 
-/** 효과음: 원작 소리 (games/idle/public/sfx 를 빌드 때 가져온다). 🔊 효과음을 끄면 조용하다 */
-const SFX = Object.fromEntries(Object.entries(import.meta.glob('../../idle/public/sfx/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>)
-  .map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -4), v]));
+/**
+ * 효과음: 원작 소리 (games/idle/public/sfx 를 빌드 때 가져온다) + 이 게임의 소리 (public/sfx — 맞대결 · 승패 징글 · 새 유닛 · 새 원소 기술).
+ * 주소만 묶이고 파일은 처음 낼 때 받는다. 🔊 효과음을 끄면 조용하다.
+ * 이름을 'a|b' 로 주면 a 가 없거나 못 받았을 때 b 를 낸다 (새 소리가 빠져도 예전 소리가 난다)
+ */
+const SFX = Object.fromEntries(Object.entries({
+  ...import.meta.glob('../../idle/public/sfx/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>,
+  ...import.meta.glob('../public/sfx/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>,
+}).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -4), v]));
 function makeSfx(sound: SoundModule | null): (name: string) => void {
   const pool = new Map<string, HTMLAudioElement[]>();
   const last = new Map<string, number>();
   let unlocked = false;
   window.addEventListener('pointerdown', () => { unlocked = true; }, { once: true, capture: true });
-  return (name) => {
+  const dead = new Set<string>(); // 받지 못한 소리
+  return (names) => {
+    const name = names.split('|').find((n) => SFX[n] && !dead.has(n)) ?? '';
     const url = SFX[name];
     if (!url || !unlocked || document.hidden || sound?.isMuted()) return;
     const now = performance.now();
@@ -32,6 +40,7 @@ function makeSfx(sound: SoundModule | null): (name: string) => void {
     if (!a) {
       if (list.length >= 3) return;
       a = new Audio(url);
+      a.addEventListener('error', () => dead.add(name), { once: true });
       a.volume = name === 'hit' || name === 'swing' || name === 'monster_die' ? 0.22 : 0.5;
       list.push(a);
     }

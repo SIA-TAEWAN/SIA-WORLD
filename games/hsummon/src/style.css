@@ -664,6 +664,31 @@ html.calm .bigfx { animation-name: bigfxcalm; animation-timing-function: linear;
 @keyframes sm-pop { 0% { opacity: .95; transform: scale(.5); } 100% { opacity: 0; transform: scale(1.5); } }
 @keyframes sm-c1 { 0%, 46% { --smc: #d5dbe2; } 54%, 100% { --smc: #4d9be0; } }
 @keyframes sm-c2 { 0%, 30% { --smc: #d5dbe2; } 37%, 58% { --smc: #4d9be0; } 65%, 100% { --smc: #ffc640; } }
+/* 소환 문 그림 (app.ts GATE — public/art/ui/gate_*.webp, 다 받았을 때만 .art): 마법진 앞에 닫힌 문 (.g0) 이 떨다가 --o 에 열리고 (.g1 은빛),
+   영웅 · 전설은 마법진의 색이 오르는 때 (--u1 · --u2) 에 파란 빛 (.g2) · 금빛 (.g3) 문이 그 위에 겹쳐 뜬다. 가운데 구슬은 문이 대신한다 */
+.summon.art { width: min(290px, 78vw); --o: .38; --u1: .5; --u2: .62; }
+.summon.art.r1 { --o: .22; }
+.summon.art.r2 { --o: .15; --u1: .34; }
+.summon.art .sm-orb { animation-name: sm-orb-art; }
+.summon.art .sm-up { animation-fill-mode: forwards; } /* 색이 오르기 전에는 흰 고리가 문 위에 떠 있지 않게 */
+.sm-gate { position: absolute; inset: 7% 7% 5%; pointer-events: none; filter: drop-shadow(0 6px 10px rgba(var(--dk), .55)); }
+.sm-gate img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
+.sm-gate .g0 { opacity: 1; animation: sm-knock .16s ease-in-out infinite alternate, sm-shut .1s calc(var(--d) * var(--o)) both linear; }
+.sm-gate .g1 { animation: sm-open .2s calc(var(--d) * var(--o)) both cubic-bezier(.2, 1.5, .4, 1); }
+.sm-gate .g2 { animation: sm-open .2s calc(var(--d) * var(--u1)) both cubic-bezier(.2, 1.5, .4, 1); }
+.sm-gate .g3 { animation: sm-open .2s calc(var(--d) * var(--u2)) both cubic-bezier(.2, 1.5, .4, 1); }
+@keyframes sm-knock { from { transform: translateX(-1.5px) rotate(-.4deg); } to { transform: translateX(1.5px) rotate(.4deg); } }
+@keyframes sm-shut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes sm-open { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes sm-orb-art { 0%, 80% { transform: scale(.3); opacity: 0; } 100% { transform: scale(5); opacity: .25; } }
+/* 문양 그림 (public/art/ui/em_*.webp): 결과 창의 승리 문양 (.emb) · 큰 글자 띠 위의 레벨 업 · 새 지역 문양 (.bigfx img). 못 받으면 코드가 지운다 */
+.pop .emb { display: block; width: 84px; height: 84px; margin: -6px auto -8px; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(var(--dk), .35)); animation: embin .5s both cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes embin { from { transform: scale(.3) rotate(-14deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.bigfx img { width: 92px; height: 92px; margin: -58px 0 -2px; object-fit: contain; filter: drop-shadow(0 3px 5px rgba(var(--dk), .45)); }
+html.calm .pop .emb { animation: none; }
+@media (prefers-reduced-motion: reduce) { .pop .emb { animation: none; } }
+/* 튜토리얼의 손 그림 (ui/tut.ts — public/art/ui/hand.webp, 다 받으면 SVG 손가락을 대신한다) */
+.tut-finger img { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 1.5px #fffaf0) drop-shadow(0 0 1.5px #fffaf0); }
 /* 첫 전투 안내 (fight.ts tip): 여느 스킬 설명보다 눈에 띄게 금빛 테 */
 #bNote.tip { border-color: var(--goldline); background: var(--raised); color: var(--ink); font-size: 13.5px; padding: 7px 10px; box-shadow: 0 0 0 3px rgba(255, 196, 64, .35), 0 2px 6px var(--shade); }
 /* 결과 창의 '열렸어요' 줄: 어디서 하는지 작은 둘째 줄 · 레벨 안내는 성장의 초록 */
@@ -893,3 +918,35 @@ body.infight #view *, body.infight #tabs * { animation-play-state: paused !impor
 /* 이야기 장면: 바닥까지 한 장인 그림 (7 … 10 지역 · 탑) 은 화면을 다 채운다. PC 처럼 넓으면 먼 그림 · 땅도 폭에 맞춘다 */
 .overlay.scene.hall { background: linear-gradient(rgba(255, 250, 240, .34), rgba(244, 236, 217, .3) 45%, rgba(244, 236, 217, .72)), var(--far) center 30% / cover no-repeat, var(--bg); }
 @media (min-width: 600px) { .overlay.scene:not(.hall) { background: linear-gradient(rgba(255, 250, 240, .34), rgba(244, 236, 217, .3) 45%, rgba(244, 236, 217, .72)), var(--ground, none) center bottom / 100% 44% no-repeat, var(--far) center / cover no-repeat, var(--bg); } }
+/* 결과 창의 '레벨 올리러 가기': 레벨 안내 줄의 오른쪽 끝 */
+.opened .growgo { flex: none; min-height: 38px; margin-left: auto; padding: 4px 12px; font-size: 13.5px; white-space: nowrap; }
+.opened.grow:has(.growgo) { justify-content: flex-start; }
+/* 손잡고 끌어 주는 튜토리얼 (ui/tut.ts): 구멍 밖은 어둡게 가리고 누르지 못한다 — 구멍 (.tut-hole) 은 눌림을 그대로 아래로 보낸다 */
+.tut { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
+.tut.off { display: none; }
+.tut-b { position: fixed; pointer-events: auto; touch-action: none; }
+.tut-hole { position: fixed; border-radius: 14px; pointer-events: none; box-shadow: 0 0 0 200vmax rgba(var(--dk), .66), 0 0 0 3px var(--gold2), 0 0 14px 5px rgba(var(--glow), .85); }
+.tut-hole::after { content: ''; position: absolute; inset: -7px; border-radius: 19px; border: 3px solid var(--gold2); opacity: 0; animation: tutring 1.3s ease-out infinite; }
+@keyframes tutring { 0% { opacity: .9; transform: scale(.96); } 100% { opacity: 0; transform: scale(1.14); } }
+.tut-finger { position: fixed; width: 40px; height: 50px; pointer-events: none; filter: drop-shadow(0 3px 3px rgba(var(--dk), .5)); }
+.tut-finger > i { display: block; animation: tutpoke .8s ease-in-out infinite alternate; }
+.tut-finger.down { transform: rotate(180deg); }
+.tut-finger svg { display: block; width: 100%; height: 100%; }
+@keyframes tutpoke { from { transform: translateY(10px); } to { transform: translateY(0); } }
+.tut-say { position: fixed; left: 50%; width: min(372px, calc(100vw - 16px)); transform: translateX(-50%); pointer-events: auto; display: grid; grid-template-columns: 48px 1fr; gap: 4px 9px; align-items: center; padding: 9px 10px 9px 9px; border-radius: 16px; background: var(--raised); border: 2px solid var(--line2); box-shadow: 0 3px 0 var(--shade), 0 6px 16px rgba(var(--dk), .35); text-align: left; }
+.tut-say > img { grid-row: 1 / span 2; width: 48px; height: 48px; object-fit: contain; align-self: start; }
+.tut-t b { display: block; font-size: 12.5px; color: var(--goldink); }
+.tut-t p { margin: 2px 0 0; font-size: 15px; line-height: 1.4; word-break: keep-all; }
+.tut-btns { grid-column: 2; display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+.tut-btns .btn { min-height: 36px; padding: 4px 18px; font-size: 14px; }
+.tut-btns .mini { min-height: 30px; padding: 0 10px; font-size: 12px; }
+.tut:not(.tut-info) #tutNext { display: none; }
+/* 설명 단계 (누를 곳이 없다) 에는 손가락을 빼 둔다 */
+.tut.tut-info .tut-finger { display: none; }
+@media (prefers-reduced-motion: reduce) { .tut-hole::after, .tut-finger > i { animation: none; } }
+html.calm .tut-hole::after, html.calm .tut-finger > i { animation: none; }
+/* 뽑기 결과: NEW 딱지는 작게, 카드 위 테두리에 걸친다 (좁은 폰에서 얼굴 윗부분을 덮던 것) */
+.reveal .cc .tagx, .reveal .cc .lv ~ .tagx { top: -10px; right: -4px; padding: 1px 5px; font-size: 10px; line-height: 1.25; border-radius: 8px; }
+.reveal { padding-top: 12px; }
+@media (max-width: 345px) { .reveal .cc .tagx, .reveal .cc .lv ~ .tagx { top: -9px; right: -5px; padding: 0 4px; font-size: 9px; } .opened .growgo { padding: 4px 8px; font-size: 12.5px; } }
+.opened.grow > span { word-break: keep-all; }

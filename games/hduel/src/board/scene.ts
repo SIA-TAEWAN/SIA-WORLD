@@ -9,7 +9,7 @@ import { canMerge, type RoundPreview } from '../../../../supabase/functions/_sha
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 import { guardGl } from '../../../../shared/gl-guard.js';
 import { KnightRig, cutRigTexture, rigTexture, type AttackKind } from '../../../idle/src/battle/rig';
-import { ELEM_COLOR, FIELD, FX, FX2, FX_ELEM, RIG_URL, TOWER_BG, lookOf } from './looks';
+import { ELEM_COLOR, FIELD, FIELD_BG, FX, FX2, FX_ELEM, RIG_URL, lookOf } from './looks';
 import { Fx, FX_PLUS, TONE } from './fx';
 
 export interface BoardHooks {
@@ -30,8 +30,10 @@ export interface BoardApi {
   skip(): void;
   /** 도전의 탑 배경으로 바꾼다 */
   setTower(on: boolean): void;
-  /** 이 판에 나오는 유닛(두 덱)의 그림을 받아 둔다. 못 받아도 풀린다 */
-  prepare(units: string[], tower: boolean): Promise<void>;
+  /** 한 장짜리 배경으로 바꾼다 (looks.ts 의 fieldOf 가 준 이름 · '' = 들판). 그 그림을 못 받았으면 들판 그대로 */
+  setField(name: string): void;
+  /** 이 판에 나오는 유닛(두 덱)의 그림을 받아 둔다. 못 받아도 풀린다. field = 이 판의 배경 이름 (없으면 tower 로 정한다) */
+  prepare(units: string[], tower: boolean, field?: string): Promise<void>;
   /** 덱 화면에 있는 동안 그리기를 쉰다 · 판에 들어오면 깨운다 */
   rest(): void;
   wake(): void;
@@ -39,6 +41,8 @@ export interface BoardApi {
   setLocked(on: boolean): void;
   /** 다시 보기: 전투와 움직임을 멈춘다 · 다시 돌린다 */
   setPaused(on: boolean): void;
+  /** 준비 화면의 칸 하나가 화면의 어디인가 (브라우저 좌표 · 아직 전장이 없으면 null). 연습 판의 손가락이 짚을 자리 — 그리기만 */
+  cellBox(cell: number): { x: number; y: number; w: number; h: number } | null;
 }
 
 /** 기본 공격 발사체가 날아가는 시간 (그리기만) */
@@ -178,7 +182,7 @@ class BoardScene extends Phaser.Scene {
   private far!: Phaser.GameObjects.Image;
   private ground!: Phaser.GameObjects.Image;
   private battle: Battle | null = null;
-  private tower = false;
+  private field = '';
   private acc = 0; private speed = 1; private endIn = -1;
   private drag: { cell: number; view: UnitView; x0: number; y0: number; moved: boolean } | null = null;
   private pending: (() => void)[] = [];
@@ -206,7 +210,7 @@ class BoardScene extends Phaser.Scene {
    * s 를 주지 않으면 그 유닛의 모든 ★ (판 도중에 합쳐서 오르므로 판을 시작할 때는 다 받아 둔다).
    * 이미 받은 것은 건너뛴다: 받을 것이 없으면 null. 못 받은 그림이 있어도 풀린다 (그 자리는 빈 그림).
    */
-  private ensure(units: { u: string; s?: number }[], tower = false): Promise<void> | null {
+  private ensure(units: { u: string; s?: number }[], field = ''): Promise<void> | null {
     const want = new Map<string, string>();
     const rigs = RIG_URL as Record<string, string>;
     for (const { u, s } of units) {
@@ -219,8 +223,10 @@ class BoardScene extends Phaser.Scene {
       }
       for (const kind of ['burst', 'slash']) { const k = `${FX_ELEM[d.elem]}_${kind}`; if (FX[k]) want.set(`fx:${k}`, FX[k]); }
       for (const [k, v] of Fx.wants(d.elem)) want.set(k, v);
+      const sk = Fx.skillArt(u);
+      if (sk) want.set(sk[0], sk[1]);
     }
-    if (tower && TOWER_BG) want.set('field:tower', TOWER_BG);
+    if (field && FIELD_BG[field]) want.set(`field:${field}`, FIELD_BG[field]);
     const todo = [...want].filter(([k]) => !this.textures.exists(k));
     if (!todo.length) return null;
     return new Promise((ok) => {
@@ -229,9 +235,10 @@ class BoardScene extends Phaser.Scene {
       if (!this.load.isLoading()) this.load.start();
     });
   }
-  /** 판을 시작할 때: 두 덱의 그림 (모든 ★) · 그 원소의 효과 · 탑 배경 */
-  prepare(units: string[], tower: boolean): Promise<void> {
-    return new Promise((ok) => this.when(() => { const p = this.ensure(units.map((u) => ({ u })), tower); if (p) void p.then(ok); else ok(); }));
+  /** 판을 시작할 때: 두 덱의 그림 (모든 ★) · 그 원소의 효과 · 기술 연출 그림 · 이 판의 배경 한 장 */
+  prepare(units: string[], tower: boolean, field?: string): Promise<void> {
+    const bg = field ?? (tower ? 'tower' : '');
+    return new Promise((ok) => this.when(() => { const p = this.ensure(units.map((u) => ({ u })), bg); if (p) void p.then(ok); else ok(); }));
   }
   /** 그릴 유닛의 그림이 다 있으면 바로, 아니면 받은 뒤에 그린다 (그 사이에 다른 그리기가 오면 그것만) */
   private after(units: { u: string; s: number }[], f: () => void): void {
@@ -263,6 +270,12 @@ class BoardScene extends Phaser.Scene {
   private battleGeo() { const cw = this.W / 6; const ch = Math.min(this.H / 3, cw * 1.7); return { cw, ch, top: (this.H - ch * 3) / 2 }; }
   private prepPos(cell: number) { const g = this.prepGeo(); return { x: (cell % 3 + 0.5) * g.cw, y: g.top + (Math.floor(cell / 3) + 0.9) * g.ch, h: Math.min(g.ch * 0.66, g.cw * 0.8) }; }
   private battlePos(x: number, row: number) { const g = this.battleGeo(); return { x: (x / 600) * this.W, y: g.top + (row + 0.9) * g.ch, h: Math.min(g.ch * 0.62, g.cw * 1.25) }; }
+  /** 준비 화면의 칸 하나 (전장 그림의 좌표 · 전장이 아직 안 떴으면 null) */
+  prepBox(cell: number): { x: number; y: number; w: number; h: number; W: number } | null {
+    if (!this.live) return null;
+    const g = this.prepGeo();
+    return { x: (cell % 3) * g.cw, y: g.top + Math.floor(cell / 3) * g.ch, w: g.cw, h: g.ch, W: this.W };
+  }
   private cellAt(px: number, py: number): number {
     const g = this.prepGeo();
     const col = Math.floor(px / g.cw); const row = Math.floor((py - g.top) / g.ch);
@@ -271,8 +284,8 @@ class BoardScene extends Phaser.Scene {
   private layout(now: boolean): void {
     if (!this.live) return;
     const W = this.W; const H = this.H;
-    const tw = this.tower && this.textures.exists('field:tower');
-    this.far.setTexture(tw ? 'field:tower' : 'field:2_far');
+    const tw = !!this.field && this.textures.exists(`field:${this.field}`);
+    this.far.setTexture(tw ? `field:${this.field}` : 'field:2_far');
     this.ground.setVisible(!tw);
     this.far.setPosition(W / 2, 0).setScale(Math.max(W / this.far.width, (H * (tw ? 1 : 0.8)) / this.far.height));
     this.ground.setPosition(W / 2, H).setScale(Math.max(W / this.ground.width, (H * 0.5) / this.ground.height));
@@ -387,7 +400,8 @@ class BoardScene extends Phaser.Scene {
   }
 
   // ----- 전투 -----
-  setTower(on: boolean): void { this.tower = on; this.when(() => this.layout(true)); }
+  setTower(on: boolean): void { this.setField(on ? 'tower' : ''); }
+  setField(name: string): void { this.field = name; this.when(() => this.layout(true)); }
   command(): boolean { return !this.locked && this.mode === 'battle' && !!this.battle && this.endIn < 0 && this.battle.command(0); }
   setLocked(on: boolean): void { this.locked = on; }
   setPaused(on: boolean): void { this.paused = on; this.when(() => { this.tweens.paused = on; }); }
@@ -453,6 +467,8 @@ class BoardScene extends Phaser.Scene {
   }
   private shookAmt = 0;
   private burst(x: number, y: number, elem: Elem, size: number, kind = 'burst'): void {
+    // 새 원소: 제 그림이 있으면 그것 (없으면 아래 — 원작 그림에 색)
+    if (kind === 'burst' && FX_ELEM[elem] !== elem && this.fx.glow(elem, x, y, { size, from: 0.5, ms: 380, alpha: 0.9, ease: 'Linear', must: true })) return;
     this.fx.flash(`fx:${FX_ELEM[elem]}_${kind}`, x, y, { size, from: 0.5, ms: 380, alpha: 0.85, tint: FX_ELEM[elem] !== elem ? ELEM_COLOR[elem] : undefined, ease: 'Linear', must: true });
   }
   /** ms 뒤에 (트윈 시계로 — 다시 보기를 멈추면 같이 멈춘다). 그 사이 판이 바뀌었으면 하지 않는다 */
@@ -531,7 +547,11 @@ class BoardScene extends Phaser.Scene {
           this.burst(t.root.x, t.root.y - t.h * 0.5, u.def.elem, t.h * (aw ? 2.8 : 2.2));
           this.fx.strike(u.def.elem, t.root.x, t.root.y - t.h * 0.5, t.root.y, t.h, aw);
         }
-        this.hooks.sfx(`skill_${FX_ELEM[u.def.elem]}`);
+        // 유닛마다 다른 기술 그림: 맞는 자리(없으면 쓰는 쪽) 위에 크게
+        const at = t ?? v;
+        this.fx.skill(u.def.id, at.root.x, at.root.y - at.h * 0.75, at.h, aw, u.side === 0 ? 1 : -1);
+        // 새 원소는 제 소리, 없으면 원작 4원소 소리 (main.ts 의 makeSfx 가 '|' 뒤의 것으로 넘어간다)
+        this.hooks.sfx(`skill_${u.def.elem}|skill_${FX_ELEM[u.def.elem]}`);
         this.shake(aw ? 220 : 140, aw ? 0.011 : 0.006);
         break;
       }
@@ -603,11 +623,19 @@ export function createBoard(parent: HTMLElement, hooks: BoardHooks): BoardApi {
     skip: () => scene.skip(),
     command: () => scene.command(),
     setTower: (on) => scene.setTower(on),
+    setField: (name) => scene.setField(name),
     // 장면이 끝내 뜨지 않아도 (그래픽 오류) 판은 시작한다: 그림은 그릴 때 다시 받는다
-    prepare: (units, tower) => Promise.race([scene.prepare(units, tower), new Promise<void>((ok) => window.setTimeout(ok, 10_000))]),
+    prepare: (units, tower, field) => Promise.race([scene.prepare(units, tower, field), new Promise<void>((ok) => window.setTimeout(ok, 10_000))]),
     rest: () => { game.loop.sleep(); },
     wake: () => { game.loop.wake(); fit(); },
     setLocked: (on) => scene.setLocked(on),
     setPaused: (on) => scene.setPaused(on),
+    cellBox: (cell) => {
+      const b = scene.prepBox(cell);
+      const r = game.canvas?.getBoundingClientRect();
+      if (!b || !r || !r.width) return null;
+      const k = r.width / b.W;
+      return { x: r.left + b.x * k, y: r.top + b.y * k, w: b.w * k, h: b.h * k };
+    },
   };
 }

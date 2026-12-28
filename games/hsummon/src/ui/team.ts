@@ -87,12 +87,14 @@ function detail(u: number, tab = dTab): void {
       <div class="dname"><h2>${elDot(d.elem)}${d.name}${ch.tr ? '<em>+' + ch.tr + '</em>' : ''}</h2>
       <span class="dsub"><span class="stg">${'★'.repeat(ch.st)}<i>${'★'.repeat(maxStage(d) - ch.st)}</i></span><b>Lv.${ch.lv}</b>${roleTag(d.role)}<small>${gradeName(ch.c)}</small></span></div></div>
     ${seg('dt', [['info', '정보'], ['grow', '성장', atCap && feeds.length && canFuse(ch) ? 'promote' : ''], ['gear', '장비'], ['bond', '인연']], tab).replace('data-dt="bond">', 'data-dt="bond">' + (bondNew(ch.c) ? '<i class="dot"></i>' : '')).replace('data-dt="grow">', 'data-dt="grow">' + (tab !== 'grow' && growNudge(s).has(u) ? '<i class="dot"></i>' : ''))}<div class="dbody">${body}</div>`, { wide: true });
+  // 누구의 창인지 적어 둔다 (튜토리얼이 이 캐릭터의 레벨을 올릴 수 있는지 본다)
+  p.dataset.u = String(u);
   onSeg(p, 'dt', (id) => detail(u, id));
   const lv = async (n: number): Promise<void> => {
     // 무엇이 모자란지 가려서 알린다 (서버의 답은 골드와 물약을 가리지 않고 '골드가 부족해요' 다)
     const c = lvCost(ch.lv + 1);
     if (G.s.gold >= c.gold && G.s.exp < c.exp) { G.d.sfx('ui_deny'); return showToast('경험치 물약이 부족해요'); }
-    const r = await call('level', [u, n]); if (r) { G.d.sfx('levelup'); detail(u); flash(); bigText('LEVEL UP!', 'gold'); ringAt(document.querySelector('.pop .dhero .dimg'), 170); } };
+    const r = await call('level', [u, n]); if (r) { G.d.sfx('levelup'); detail(u); flash(); bigText('LEVEL UP!', 'gold', '', icon('em_lvup')); ringAt(document.querySelector('.pop .dhero .dimg'), 170); } };
   const on = (id: string, f: () => void): void => { const b = p.querySelector<HTMLElement>(id); if (b) b.onclick = f; };
   on('#lv1', () => void lv(1));
   on('#lv10', () => void lv(10));
@@ -111,6 +113,8 @@ function detail(u: number, tab = dTab): void {
   });
   $('#lock', p).onclick = async () => { if (await call('lock', [u])) { G.d.sfx('ui_toggle', charOf(G.s, u)?.lk ? 1 : 0.84); showToast(charOf(G.s, u)?.lk ? '잠갔어요 · 재료나 내보내기에 안 쓰여요' : '잠금을 풀었어요'); detail(u); } };
 }
+/** 밖에서 캐릭터 창을 바로 연다 (결과 창의 '레벨 올리러 가기'): 기사단의 팀 탭으로 맞춰 두고 그 캐릭터의 창을 띄운다. 화면은 부른 쪽이 다시 그린다 */
+export function openChar(u: number, tab = 'info'): void { mode = 'team'; pickSlot = -1; selling = null; detail(u, tab); }
 function material(ch: Char, list: Char[], action: 'fuse' | 'trans'): void {
   // 덜 키운 것부터 보여 준다
   const sorted = list.slice().sort((a, z) => a.st - z.st || a.lv - z.lv);

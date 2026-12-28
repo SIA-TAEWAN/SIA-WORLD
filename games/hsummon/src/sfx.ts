@@ -27,6 +27,8 @@ const VOL: Record<string, number> = {
   tap: 0.7, tap_main: 0.6, tap_back: 0.65, tap_card: 0.7, tap_num: 0.75, ui_open: 0.5, ui_close: 0.5, ui_tab: 0.65, ui_toggle: 0.6, ui_deny: 0.65, equip: 0.5,
   hit: 0.3, swing: 0.22, monster_die: 0.22, dot: 0.2, buff: 0.38, debuff: 0.27, heal: 0.45, shield: 0.45,
   coin: 0.3, levelup: 0.4, job_up: 0.45, boss_appear: 0.4, skill_fire: 0.3, skill_water: 0.3, skill_wind: 0.3, skill_earth: 0.3,
+  // Scenario 로 만든 소리 (scripts/import-sfx.py): 소환 문 셋 · 튜토리얼 둘
+  gate_common: 0.5, gate_hero: 0.6, gate_legend: 0.7, tut_step: 0.42, tut_done: 0.5,
   gacha_flip: 0.5, gacha_legend: 0.7, victory: 0.6, defeat: 0.55, awaken: 0.65, region_open: 0.65, record: 0.6,
 };
 /** 다른 이름으로 부르는 소리: 예전의 'button' 은 이 게임의 'tap' */
@@ -47,7 +49,7 @@ const DEED = ['buy', 'claim', 'quest', 'sell'];
 /** 긴 팡파르 → 배경음을 내려 두는 시간 (ms). 팡파르의 화음과 배경음이 부딪치지 않게 */
 const HUSH: Record<string, number> = { victory: 1100, defeat: 950, record: 800, gacha_legend: 1600, region_open: 1300, awaken: 1250 };
 /** 묻히면 안 되는 소리: 100ms 상한에 걸리지 않는다 */
-const KEEP = new Set(['victory', 'defeat', 'gacha_legend', 'gacha_hero', 'gacha_rare', 'gacha_common', 'awaken', 'promote', 'region_open', 'record', 'ui_deny']);
+const KEEP = new Set(['gate_common', 'gate_hero', 'gate_legend', 'tut_done', 'victory', 'defeat', 'gacha_legend', 'gacha_hero', 'gacha_rare', 'gacha_common', 'awaken', 'promote', 'region_open', 'record', 'ui_deny']);
 /** 전투에서 연달아 나는 소리: 0.4초 안에 같은 소리가 또 나면 0.78배씩 작아진다 (바닥 0.4배). 뽑기 카드 · 별처럼 음이 올라가는 소리는 넣지 않는다 */
 const REPEAT = new Set(['hit', 'hit_heavy', 'swing', 'crit', 'hurt', 'monster_die', 'dot', 'buff', 'debuff', 'heal', 'shield']);
 const REPEAT_MS = 400, REPEAT_STEP = 0.78, REPEAT_FLOOR = 0.4;

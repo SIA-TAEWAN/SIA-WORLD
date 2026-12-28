@@ -39,6 +39,8 @@ const FX_COMMON = ['rune_circle', 'slash', 'spark', 'star', 'crit', 'ring', 'wat
 const FX_ELEM = ['pillar', 'ring', 'slash', 'burst', 'bolt'];
 /** 궁극기 효과 그림 */
 const ULT_FX: Record<Elem, string> = { fire: 'ult_phoenix', water: 'ult_deluge', wind: 'ult_tempest', earth: 'ult_gaia' };
+/** 기술이 맞았을 때 몬스터 위에 잠깐 뜨는 표시 그림 (art/show): 화상 · 둔화 · 기절 · 도발. 보이기만 한다 — 규칙에는 그런 효과가 없다 */
+const ST_MARK: Record<Elem, string> = { fire: 'st_burn', water: 'st_slow', wind: 'st_stun', earth: 'st_taunt' };
 const ELEM_ORDER: readonly Elem[] = ['fire', 'water', 'wind', 'earth'];
 const ELEM_TINT: Record<Elem, number> = { fire: 0xff7a3d, water: 0x5fb4ff, wind: 0x7de08a, earth: 0xd9a25a };
 /** 기술 피해 숫자 색 (원소의 옅은 색) */
@@ -130,7 +132,7 @@ class Battle extends Phaser.Scene {
   private fxReady(fx: string): boolean { return this.ready(`fx:${fx}`, art(`fx/${fx}.webp`)); }
   /** 첫 장면을 막지 않고 뒤에서 받아 둔다: 기사단 원소의 효과 · 궁극기 그림 (누른 순간에 없으면 안 되므로), 보스가 터질 때의 불꽃 */
   private warmFx(elems: (Elem | null)[]): void {
-    for (const k of elems) { if (!k) { this.fxReady('water_pillar'); continue; } for (const f of FX_ELEM) this.fxReady(`${k}_${f}`); this.fxReady(ULT_FX[k]); }
+    for (const k of elems) { if (!k) { this.fxReady('water_pillar'); continue; } for (const f of FX_ELEM) this.fxReady(`${k}_${f}`); this.fxReady(ULT_FX[k]); this.ready(`show:${ST_MARK[k]}`, art(`show/${ST_MARK[k]}.webp`)); }
     this.fxReady('fire_burst');
   }
   create(): void {
@@ -461,6 +463,18 @@ class Battle extends Phaser.Scene {
   private burst(x: number, y: number, fx: string, tint: number, size: number, add = true, spin = 0, ms = 240): void {
     if (this.fxReady(fx)) this.fx.burst(`fx:${fx}`, x, y, tint, size, add, spin, ms);
   }
+  /** 기술 표시: 몬스터 머리 옆에 통 튀어나왔다가 떠오르며 사라진다. 그림을 아직 못 받았으면 이번은 건너뛴다 */
+  private mark(f: Foe, k: Elem): void {
+    const key = `show:${ST_MARK[k]}`;
+    if (!this.ready(key, art(`show/${ST_MARK[k]}.webp`))) return;
+    const size = Math.max(this.H * 0.07, Math.min(f.h * 0.42, this.H * 0.13));
+    const img = this.fx.take(key, f.img.x - f.h * 0.32, f.img.y - f.h * 1.02, 22);
+    if (!img) return;
+    const s = size / 96;
+    img.setScale(s * 0.3);
+    this.tweens.add({ targets: img, scaleX: s, scaleY: s, duration: 170, ease: 'Back.easeOut' });
+    this.fx.go(img, { y: img.y - size * 0.5, alpha: 0, delay: 650, duration: 300, ease: 'Sine.easeIn' });
+  }
   /** 맞은 몬스터: 밀리고 (대장은 절반) 세게 맞았으면 하얗게 번쩍 */
   private knock(f: Foe, push: number, flash = 0): void {
     f.push = Math.max(f.push, this.W * push * (f.boss ? 0.5 : 1));
@@ -642,7 +656,7 @@ class Battle extends Phaser.Scene {
         if (skill) {
           // 기술: 원소 고리가 바닥에 퍼지고, 원소마다 다른 마무리가 터진다
           this.shock(f.img.x, f.img.y, h.elem ? `${h.elem}_ring` : 'ring', 0xffffff, f.h * 2.6);
-          if (h.elem) this.skillHit(f, h.elem, y); else this.spray(f.img.x, y, tint, 12, f.h * 1.1);
+          if (h.elem) { this.skillHit(f, h.elem, y); if (i === 0) this.mark(f, h.elem); } else this.spray(f.img.x, y, tint, 12, f.h * 1.1);
           this.punch(0.05, h.elem === 'earth' ? 190 : 150, h.elem === 'earth' ? 0.009 : 0.007);
           this.knock(f, 0.03, 0.06);
         } else if (crit && i === 0) {

@@ -572,6 +572,73 @@ describe('유물 · 수련 · 업적 · 도감', () => {
   });
 });
 
+describe('꾹 눌러 모아 보내기 (몇 번 인자)', () => {
+  it('강화: 한 번에 여러 번, 골드가 떨어지면 된 데까지 · 인자가 없으면 한 번 (옛 화면)', () => {
+    const s = squad();
+    s.equip[0] = [0, 0, 1];
+    s.gold = B.enhCost[0] + B.enhCost[1] + B.enhCost[2] - 1;
+    const one = copy(s);
+    runAction(one, 'enhance', [0], T0);
+    expect(one.enh[0]).toBe(1);
+    const each = copy(s);
+    runAction(each, 'enhance', [0], T0);
+    runAction(each, 'enhance', [0], T0);
+    runAction(s, 'enhance', [0, 5], T0);
+    // 다섯 번을 청해도 골드가 되는 두 번만: 하나씩 두 번 누른 것과 똑같다
+    expect(s).toEqual(each);
+    expect(s.enh[0]).toBe(2);
+    expect(s.gold).toBe(B.enhCost[2] - 1);
+    expect(s.cnt.craft).toBe(2);
+    expect(() => runAction(copy(s), 'enhance', [0, 3], T0)).toThrow('no gold');
+    s.gold = 1e12;
+    runAction(s, 'enhance', [0, 9999], T0);
+    expect(s.enh[0]).toBe(B.enhMax);
+    expect(() => runAction(copy(s), 'enhance', [0, 2], T0)).toThrow('enhance max');
+    // 이상한 값은 한 번으로
+    const odd = squad();
+    odd.gold = 1e12;
+    for (const bad of [-3, 0, 'x', null, 1.9, NaN]) runAction(odd, 'enhance', [1, bad], T0);
+    expect(odd.enh[1]).toBe(6);
+  });
+  it('수련 · 유물: 기술서 · 정령 조각이 되는 데까지, 한도를 넘지 않는다', () => {
+    const s = squad();
+    s.books = masterCost(0) + masterCost(1) + masterCost(2);
+    const each = copy(s);
+    for (let i = 0; i < 3; i++) runAction(each, 'master', [0], T0);
+    runAction(s, 'master', [0, 10], T0);
+    expect(s).toEqual(each);
+    expect(s.kl[0]).toBe(3);
+    expect(s.books).toBe(0);
+    expect(() => runAction(copy(s), 'master', [0, 10], T0)).toThrow('no books');
+    s.books = 1e9;
+    runAction(s, 'master', [0, 9999], T0);
+    expect(s.kl[0]).toBe(B.klMax);
+    expect(() => runAction(copy(s), 'master', [0, 2], T0)).toThrow('master max');
+
+    s.shards = relicCost(RL.purse, 0) + relicCost(RL.purse, 1);
+    runAction(s, 'relic', [RL.purse, 5], T0);
+    expect(s.relic[RL.purse]).toBe(2);
+    expect(s.shards).toBe(0);
+    expect(() => runAction(copy(s), 'relic', [RL.purse, 5], T0)).toThrow('no shards');
+    s.shards = 1e9;
+    runAction(s, 'relic', [RL.purse, 9999], T0);
+    expect(s.relic[RL.purse]).toBe(RELICS[RL.purse].max);
+    expect(() => runAction(copy(s), 'relic', [RL.purse], T0)).toThrow('relic max');
+    // 지휘관의 잔은 한 단계뿐
+    runAction(s, 'relic', [RL.crown, 3], T0);
+    expect(s.relic[RL.crown]).toBe(1);
+    expect(s.autoUlt).toBe(true);
+  });
+  it('훈련: 모은 횟수 한 번 = 하나씩 그만큼 누른 것', () => {
+    const s = newState(T0, 1);
+    s.gold = 5000;
+    const each = copy(s);
+    for (let i = 0; i < 7; i++) runAction(each, 'train', ['atk', 1], T0);
+    runAction(s, 'train', ['atk', 7], T0);
+    expect(s).toEqual(each);
+  });
+});
+
 describe('언제든 보스 도전', () => {
   it('보스 스테이지에서는 15마리를 기다리지 않고 바로', () => {
     const s = newState(T0, 1);

@@ -104,22 +104,33 @@ export function roller(el: HTMLElement, show: (n: number) => string): (target: n
   };
 }
 
-/** 축하: 빛줄기 + 큰 글자 + 꽃가루 (전투 화면 위에 잠깐, 누르는 것을 막지 않는다) */
-export function celebrate(text: string, sub = '', color = '#ffe27a', over: HTMLElement | null = null): void {
+/** 축하: 빛줄기 + 큰 글자 + 꽃가루 (전투 화면 위에 잠깐, 누르는 것을 막지 않는다). pic = 뒤에 세울 그림 (환생의 빛기둥): 못 받으면 그림만 빠진다 */
+export function celebrate(text: string, sub = '', color = '#ffe27a', over: HTMLElement | null = null, pic = ''): void {
   if (calm) return;
   const l = L();
   const r = (over ?? document.body).getBoundingClientRect();
   const cx = r.left + r.width / 2;
-  // 한가운데: 더 위에 두면 큰 글자가 위쪽 스테이지 이름 띠를 덮는다
-  const cy = r.top + r.height * 0.5;
   const box = document.createElement('div');
-  box.className = 'jz-cheer';
+  // 작은 화면 (320×568 의 전투 칸은 250px): 글자를 줄인다
+  box.className = r.height < 300 || r.width < 350 ? 'jz-cheer sm' : 'jz-cheer';
   box.style.left = `${cx}px`;
-  box.style.top = `${cy}px`;
   box.style.setProperty('--c', color);
-  box.innerHTML = `<i class="rays"></i>${text ? `<b>${text}</b>` : ''}${sub ? `<span>${sub}</span>` : ''}`;
+  box.innerHTML = `<i class="rays"></i>${pic ? `<img class="pic" alt="" src="${pic}" />` : ''}${text ? `<b>${text}</b>` : ''}${sub ? `<span>${sub}</span>` : ''}`;
+  const im = box.querySelector<HTMLImageElement>('img.pic');
+  if (im) {
+    // 그림이 있으면 조금 더 오래 보여 준다. 글자는 그림 아래쪽에 (정령석을 가리지 않게)
+    box.classList.add('haspic');
+    im.style.height = `${Math.round(Math.min(300, r.height * 0.8))}px`;
+    im.addEventListener('error', () => { im.remove(); box.classList.remove('haspic'); }, { once: true });
+  }
   l.appendChild(box);
-  window.setTimeout(() => box.remove(), 1500);
+  // 한가운데. 다만 큰 글자가 위쪽 스테이지 이름 띠를 덮지 않게, 글자의 윗변(가장 커지는 1.18배 때)이 띠 아래에 오도록 내린다
+  const h = box.offsetHeight;
+  const plate = over ? document.querySelector<HTMLElement>('.stageplate')?.getBoundingClientRect() : null;
+  let cy = r.top + r.height * 0.5;
+  if (plate && plate.height > 0 && plate.bottom > r.top && plate.bottom < r.bottom) cy = Math.max(cy, Math.min(plate.bottom + 10 + h * 0.59, r.bottom - h * 0.59 - 4));
+  box.style.top = `${cy}px`;
+  window.setTimeout(() => box.remove(), im ? 2300 : 1500);
   const hues = [color, '#fff', '#7de0ff', '#ff8ac0', '#9cf27a'];
   for (let i = 0; i < 26; i++) {
     const p = piece('jz-conf', cx, cy);

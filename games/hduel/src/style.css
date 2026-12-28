@@ -232,3 +232,29 @@
 /* 낮은 화면: 안내 한 줄은 남긴다 (첫 판에 무엇을 할지 알려 주는 줄) */
 @media (max-height: 640px) { #prepNote { display: block; padding: 3px 10px; font-size: 12.5px; } #prepNote:empty { display: none; } #prepUi { gap: 5px; } .vmark { font-size: 36px; } }
 @media (prefers-reduced-motion: reduce) { .rbanner em, .hearts.last, .vsintro, .vfaces span, .vfaces span.q, .vsintro.found .vmark { animation: none !important; } }
+
+/* 연습 판의 가림막 (ui/coach.ts): 어두운 막에 누를 곳만 뚫고 손가락 · 말풍선으로 알려 준다. 창(50) 아래 · 다시 보기 줄(45) 위 */
+.tutor { position: fixed; inset: 0; z-index: 46; pointer-events: none; }
+.tutor .tdim { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tutor .tshade { fill: rgba(28, 17, 6, .68); }
+.tutor .tline { fill: none; stroke: #ffd766; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 1 11; opacity: .95; }
+.tutor .trings i { position: absolute; box-sizing: border-box; border-radius: 12px; border: 3px solid #ffd766; box-shadow: 0 0 14px rgba(255, 215, 102, .85), inset 0 0 10px rgba(255, 215, 102, .35); animation: tring .9s ease-in-out infinite alternate; }
+@keyframes tring { from { opacity: .55; } to { opacity: 1; } }
+.tutor .tfinger { position: absolute; left: 0; top: 0; width: 42px; height: 56px; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .5)); }
+.tutor .tfinger i { display: block; }
+.tutor .tfinger.tap i { animation: ttap .7s ease-in-out infinite alternate; }
+@keyframes ttap { from { transform: translateY(14px); } to { transform: translateY(0) scale(.93); } }
+.tutor .tbubble { position: absolute; left: 8px; right: 8px; max-width: 430px; margin: 0 auto; padding: 7px 10px 9px 12px; border-radius: 14px; background: var(--card); border: 2px solid var(--line); box-shadow: 0 4px 14px rgba(0, 0, 0, .45); pointer-events: auto; display: flex; flex-direction: column; gap: 4px; }
+.tutor .trow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tutor .tstep { color: var(--sky); font-size: 12.5px; }
+.tutor .tskip { min-height: 32px; padding: 3px 12px; font-size: 12.5px; }
+.tutor .ttext { margin: 0; font-size: 14.5px; line-height: 1.4; word-break: keep-all; flex: 1; min-width: 0; }
+/* 안내 캐릭터: 말풍선 글 옆 (그림이 없거나 못 받으면 자리도 없다) */
+.tutor .tmain { display: flex; align-items: center; gap: 8px; }
+.tutor .tguide { flex: none; width: 50px; height: auto; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .35)); }
+.tutor .tguide:not([src]) { display: none; }
+.gcheer { display: block; width: 78px; height: auto; margin: -2px auto -4px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .3)); }
+.tutor .tnext { align-self: flex-end; min-height: 40px; padding: 6px 22px; }
+.tutor.bare .tbubble { background: color-mix(in srgb, var(--card) 92%, transparent); }
+.steps + .btn.quiet { align-self: center; }
+@media (prefers-reduced-motion: reduce) { .tutor .trings i, .tutor .tfinger.tap i { animation: none; } }

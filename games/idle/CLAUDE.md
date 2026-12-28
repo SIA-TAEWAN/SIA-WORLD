@@ -9,15 +9,18 @@ Idle RPG, portrait, single player, lobby group 엘리멘탈. Up to four element 
 | Path | What |
 | --- | --- |
 | `supabase/functions/_shared/idle/` | Rules, shared with the server: `balance.ts` (every number `B`, regions, `EXP`, relics, achievements, `powi`), `rules.ts` (`IdleState`, `advance`, `runAction`, `bossOutcome`, `cleanState`, `ACTIONS`), `rng.ts` (seeded; the seed is in the state) |
-| `src/main.ts` | Login or `?local=1`, title screen, sound, BGM `main` / `boss` |
+| `src/main.ts` | Login or `?local=1`, title screen, sound (`makeSfx`: `public/sfx/<name>.mp3`, this game's own under `sfx/idle/`), BGM `main` / `boss` + this game's own `region` (region boss) / `dungeon` |
 | `src/net/api.ts` | `IdleApi`: server or localStorage (`sia:idle:local`), local test options |
-| `src/game/store.ts` | `Store`: predicted state, optimistic actions sent one at a time, ping every 30 s (none while hidden) |
+| `src/game/store.ts` | `Store`: predicted state, optimistic actions sent one at a time (held repeats merged into one call), ping every 30 s (none while hidden) |
+| `src/game/batch.ts` | `mergeArgs` / `canBatch`: which queued actions merge into one server call (train · enhance · master · relic) and their count caps |
 | `src/battle/scene.ts` | Phaser view of the predicted state (top half); `createBattle` → `BattleApi` |
 | `src/battle/rig.ts` | Knight skeleton, ported from the original `knight_rig.gd` |
 | `src/battle/fx.ts` | Effect building blocks for the scene: a pool of reused effect images (`take` / `free` / `go`, capped at 110 particles · 170 in all), particles (`bits`: out · up · fall · line · sweep), projectiles with trails (`shot`), rings, pillars, smoke, claw marks. `CALM` (`prefers-reduced-motion`) turns off shake · flash · hit-stop and cuts particles to a third. Per-element looks are `ELEM_FX` in `scene.ts` |
 | `src/ui/app.ts` | HTML: top strip, action row, five tabs, popups |
 | `src/ui/more.ts` | Ult buttons, wisp, dungeon popup, 보상 hub (임무 · 출석 · 업적 · 도감), relics, mastery |
 | `src/ui/juice.ts` | DOM effects layer `#juice` |
+| `src/ui/coach.ts` | First-visit guide: dark cover with a hole over the thing to press, a finger picture and a guide spirit on the bubble (`art/show/hand` · `guide`, fetched when the guide first shows; the code-drawn finger stays if the picture fails), one lesson at a time (`nextLesson`), 'show again' tour (`replaySteps`), remembered in `sia:idle:coach` |
+| `src/ui/toasts.ts` | The one notice strip `#toast` as a queue (`makeToasts`, `pushToast`): notices show one after another, duplicates dropped |
 | `src/util/petshow.ts` | Which pets follow the party (`sia:idle:petshow`, this device only) |
 | `src/util/warm.ts` | `WARM`: pictures of the tabs and popups, fetched at low priority from the title screen (`warmArt`). Must list every file in `art/icons`, `items`, `knights`, `skills` and the stage-1 pets — `tests/warm.test.ts` checks it against the folders |
 
@@ -25,7 +28,7 @@ Idle RPG, portrait, single player, lobby group 엘리멘탈. Up to four element 
 
 Dev server: `npm run dev` (port 5319, served at `/games/idle/`).
 
-- `npm test` — rules (`tests/rules.test.ts`) and the preload list (`tests/warm.test.ts`). `npm run build` — `tsc --noEmit` + Vite.
+- `npm test` — rules (`tests/rules.test.ts`), the preload list (`tests/warm.test.ts`), the generated extras (`tests/extra.test.ts`), call merging (`tests/batch.test.ts`), the notice queue (`tests/toasts.test.ts`) and the guide's choice of lessons (`tests/coach.test.ts`). `npm run build` — `tsc --noEmit` + Vite.
 - `node scripts/pace.ts` — 90 simulated days on the real rules. Run after changing any number in `balance.ts` and update `PRD.md` '예상 진행' (target: within 20% of the table).
 - `node scripts/tune.ts '[{"klRate":0.05}]'` — overrides of `B` over five seeds, prints medians. Results swing with the day of each rebirth; use this before settling a number.
 - `node --experimental-strip-types scripts/pg-idle.ts <pglite folder>` (repository root) — the migration on PGlite: version conflict, 12 h cap, 5 coins a day, ranking, permissions.
@@ -34,7 +37,7 @@ Dev server: `npm run dev` (port 5319, served at `/games/idle/`).
 
 `?local=1` (dev server or localhost only): no login, no server, saved in localStorage. Options, applied once on load:
 
-`&reset=1` · `&skip=6h` (s/m/h) · `&stage=57` · `&level=50` · `&gold=100000` · `&knights=4` · `&boss=1` (lost to this decade's boss) · `&pets=1` · `&gear=30` · `&time=10` (clock ×10) · `&shards=50` · `&books=20` · `&wisp=1` · `&dex=1`
+`&reset=1` · `&skip=6h` (s/m/h) · `&stage=57` · `&level=50` · `&gold=100000` · `&knights=4` · `&boss=1` (lost to this decade's boss) · `&pets=1` · `&gear=30` · `&time=10` (clock ×10) · `&shards=50` · `&books=20` · `&wisp=1` · `&dex=1` · `&coach=1` (show the first-visit guide as on a new device, even in an automated browser) · `&coach=2` (same, but keep what this device has already learned)
 
 There is no `window` debug handle. E2E clicks `#startBtn` first (`e2e/tests/games.ts`).
 
@@ -61,9 +64,16 @@ There is no `window` debug handle. E2E clicks `#startBtn` first (`e2e/tests/game
 - Loading (keep it this way): `src/main.ts` must not import `./battle/scene` statically — Phaser is a separate chunk fetched (together with sound, the API module and the font) while the login check runs, and awaited after `#startBtn`. The scene preloads only the common effect pictures and those of the current knights' elements; the rest (ultimate pictures, a new knight's element) is warmed in the background by `warmFx` and fetched through `ready()` on first use — an effect whose picture is not there yet is skipped for that frame. `refresh` in `app.ts` (every 0.2 s) does nothing while the tab is hidden.
 - Never put an endless `transform` animation on a clickable element (Playwright waits forever for it to be 'stable'). Animate a child, a pseudo-element or `filter`.
 - Juice (`juice.ts`, scene effects) is presentation only; reduced under `prefers-reduced-motion`.
-- Nothing may cover the tabs right after `#startBtn`: the E2E clicks `#tabKnight` → `#tabGear` → `#tabTrain` at once. That is why the first-visit guide is a list at the top of the train tab (`.guide`, gone after three trainings), not a popup.
-- Hold to repeat (`REPEAT` in `app.ts`: train · enh · feed · master · relic): the panel is redrawn after every action, so the held button is looked up again by its `data-*` selector (`selOf`) each time; the click that follows a hold is dropped (`heldAt`). Every repeat is one `store.do` (one server call), so keep the interval at 150 ms or slower.
+- Nothing may cover the tabs right after `#startBtn` in the E2E: it clicks `#tabKnight` → `#tabGear` → `#tabTrain` at once. The first-visit guide (`coach.ts`) covers the screen, so it never starts by itself when `navigator.webdriver` is true (Playwright); `&coach=1` / `&coach=2` in local mode override that for manual checks. Do not add another cover that shows right after start without the same guard.
+- First-visit guide (`coach.ts`): driven from `refresh` (`coach.tick`). A lesson starts only when no popup is open; while a popup or a dungeon show is up the cover hides and resumes afterwards. A 'press' step ends when the state shows the press happened (`done`), a 'read' step by its button. Four invisible blockers around the hole stop every other tap; the cover is `z-index` 45, under `.overlay` (50). An account that has already progressed (`progressed`) gets every lesson marked as learned on a new device. Lessons are found by selectors (`#panel [data-train="atk"]`, `#tabGear`, `#panel [data-best]`, `#bossBtn`, `#rewardBtn`): change them together with the markup.
+- Hold to repeat (`REPEAT` in `app.ts`: train · enh · feed · master · relic): the panel is redrawn after every action, so the held button is looked up again by its `data-*` selector (`selOf`) each time; the click that follows a hold is dropped (`heldAt`). Every repeat is one `store.do`, applied on the device at once, but `Store` merges repeats of the same button that are still waiting to be sent into one server call with a count (`batch.ts`: train · enhance · master · relic; it waits `QUIET_MS` after the last press, `MAX_MS` at most, and not at all once another action is queued behind or the tab is hidden). Because the reply comes later, `act` in `app.ts` sparkles on `store.accepted` for these, not on the reply.
+- Count argument: `train [kind, n]`, `enhance [slot, n]`, `master [knight, n]`, `relic [i, n]`. The rules check cost and cap before every single step; a first step that fails is refused, a later one just stops. A missing or odd `n` means 1, so an older client still works, and a newer client against an older server only gets one step and is corrected by the reply. `B.rules` was not bumped for this (the same call gives the same result as before).
+- Notices go through one queue (`toasts.ts`; both `toast` in `app.ts` and `showToast`): never write to `#toast` directly, or a notice is covered the moment the next one arrives.
+- `celebrate` (`juice.ts`) keeps the big text below `.stageplate` and uses the small size (`.jz-cheer.sm`) when the battle area is under 300 px high or 350 px wide.
 - Notices drawn from state changes in `refresh` (`app.ts`): a gear drop (bag grew — silent for 1.5 s after any pressed action, `quietUntil`), overflow sold (`s.sold`), boss rewards, newly opened 던전 · 환생 (`seenDungeon` / `seenRebirth`, set from the state at load so old players are not told again).
+- Generated extras (Scenario, `scripts/make-extra.py`, ids and prompts in `ASSETS.md`): `public/art/show/` (rebirth pillar, pet-growth wreath, guide finger and spirit, four status marks), `public/sfx/idle/` (drop, drop_rare, bag_full, merge), `public/bgm/{region,dungeon}/main.mp3`. All are optional at run time (each has a fallback) and none is fetched on the title screen; `tests/extra.test.ts` checks names and sizes. Keep this game's own sounds out of `public/sfx/` itself: hduel and hsummon import `sfx/*.mp3` wholesale.
+- The two own BGM tracks play through the shared player by passing a path as the game name (`playBgm('../../../games/idle/bgm/region', 'main')`, resolved from `shared/audio/bgm/`), after a `HEAD` check that the file is there. If `shared/sound.js` ever validates game names, move the tracks to `shared/audio/bgm/idle/`.
+- Status marks (`ST_MARK` in `scene.ts`: burn · slow · stun · taunt by element) are a picture over the monster when a skill lands — the rules have no such effects.
 - Frames, buttons, dialogs and the tab bar are plain CSS in `src/skin/skin.css`, shared with `games/hduel` (same look as `games/hsummon`). `src/style.css` holds only this game's screens. Do not put relative URLs in CSS variables.
 
 ## Decisions that differ from the other games
@@ -74,6 +84,6 @@ There is no `window` debug handle. E2E clicks `#startBtn` first (`e2e/tests/game
 
 ## Ship together
 
-- `balance.ts` / `rules.ts` change → client build and `idle-action` deploy (same files), `B.rules` if results change, the '예상 진행' table if pace changes.
+- `balance.ts` / `rules.ts` change → client build and `idle-action` deploy (same files; the deploy puts the function out before the pages, which the count argument relies on), `B.rules` if results change, the '예상 진행' table if pace changes.
 - Coin cap → `B.coinDay` and `_idle_coin_day()` (new migration) must stay equal.
 - Art is rebuilt by `scripts/copy-art.py` (`ASSETS.md`); never edit the original game's repository.

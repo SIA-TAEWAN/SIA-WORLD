@@ -6,11 +6,11 @@
 | --- | --- |
 | 기사 10 · 보스 10 (단계별 그림, 4단계 각성, 뼈대) | `games/hduel/public/art/units`, `games/hduel/src/board/looks.ts`, `games/idle/public/art/rigs` |
 | 몬스터 18 의 1단계 (기본 · 치는 모습 · 맞는 모습) | `games/idle/public/art/mobs` |
-| 몬스터 18 의 2 · 3단계 36장, 천공의 성 3종 1 · 2 · 3단계 9장, 지역 8 … 10 의 몬스터 9종 1 · 2 · 3단계 27장 · 보스 3종 1 · 2 · 4단계 9장 (모두 81장) | `public/art/units/<id>_<단계>.webp` (높이 256px, 오른쪽을 보는 전신, 투명 배경) |
-| 아이콘 36 · 키 그림 · 장비 뽑기 배너 · 탑 배너 (`tbanner`) · 상점 / 더보기 머리 그림 · 전투 배경 4장 (`towerbg` · `bg_8` … `bg_10`) — 모두 45장 | `public/art/ui/<이름>.webp` (128px · 키 그림은 720×1080 · 배너 `gbanner` 720×480 · 머리 그림 `hd_shop` · `hd_more` 960×320) — `looks.ts` 의 `UI`, `core.ts` 의 `icon()` 이 먼저 찾는다. 키 그림만은 `KEY_PIC` (public 주소 그대로 — 불러오는 화면이 먼저 받는다) |
+| 몬스터 18 의 2 · 3단계 36장, 천공의 성 3종 1 · 2 · 3단계 9장, 지역 8 … 10 의 몬스터 9종 1 · 2 · 3단계 27장 · 보스 3종 1 … 4단계 12장 (모두 84장) | `public/art/units/<id>_<단계>.webp` (높이 256px, 오른쪽을 보는 전신, 투명 배경) |
+| 아이콘 36 · 키 그림 · 장비 뽑기 배너 · 탑 배너 (`tbanner`) · 상점 / 더보기 머리 그림 · 전투 배경 4장 (`towerbg` · `bg_8` … `bg_10`) · 소환 문 4장 (`gate_*`) · 문양 3장 (`em_*`) · 튜토리얼 손 (`hand`) · 안내 인물 표정 12장 (`guide_*`) — 모두 65장 | `public/art/ui/<이름>.webp` (128px · 키 그림은 720×1080 · 배너 `gbanner` 720×480 · 머리 그림 `hd_shop` · `hd_more` 960×320 · 소환 문 448px · 문양 256px · 표정 144px · 손은 높이 160px) — `looks.ts` 의 `UI`, `core.ts` 의 `icon()` 이 먼저 찾는다. 키 그림만은 `KEY_PIC` (public 주소 그대로 — 불러오는 화면이 먼저 받는다) |
 | 전투 배경 | 지역 1 … 6: `games/idle/public/art/fields/<n>_{far,ground}.webp` · 천공의 성 · 탑: `public/art/ui/towerbg.webp` (없으면 `games/hduel/public/art/fields/tower.webp`) · 지역 8 … 10: `public/art/ui/bg_<n>.webp` · 일일 던전: `games/idle/public/art/fields/dg_{0,1,2}.webp` |
 | 이펙트 · 그 밖의 아이콘 · 장비 · 읽는 글의 글꼴 Pretendard (틀은 그림이 아니라 `src/style.css` 의 CSS — 크림 테마) | `games/idle/public/art/{fx,icons,items}`, `games/idle/public/fonts`, 새 원소 아이콘 · 탑 문양은 `games/hduel/public/art/icons` |
-| 효과음 | 이 게임의 소리 47개는 `public/sfx/*.mp3` (합성 — 아래 ‘효과음’), 나머지 (동전 · 때리기 · 불 물 바람 땅 스킬 …) 는 `games/idle/public/sfx`. 같은 이름이면 이 게임의 것을 쓴다 (`src/sfx.ts`) |
+| 효과음 | 이 게임의 소리 52개는 `public/sfx/*.mp3` (47개는 합성 · 5개는 Scenario 로 만든 것 — 아래 ‘효과음’ · ‘소환 문 · 문양 · 표정 · 손 · 보스 3단계 · 만든 효과음’), 나머지 (동전 · 때리기 · 불 물 바람 땅 스킬 …) 는 `games/idle/public/sfx`. 같은 이름이면 이 게임의 것을 쓴다 (`src/sfx.ts`) |
 | 배경음 | `shared/audio/bgm/hsummon/{main,boss}.mp3` — 이 게임 전용 곡 (Scenario 음악 생성 Lyria 4 로 만들어 끝 3초를 처음에 겹쳐 반복되게 다듬었다. `main` 70초 · `boss` 64초, -18.5 LUFS). 원본 WAV 는 저장소 밖 `hsummon-art/bgm/` |
 | 로비 카드 | `shared/images/card-hsummon.png` (`scripts/make-card.py` — 낮 배경 키 그림의 가운데 띠 + 이름) |
 
@@ -38,7 +38,7 @@
 
 ## 효과음
 
-`public/sfx/*.mp3` 47개는 모두 `scripts/make-sfx.py` 로 **합성**한 것이다 (받아 온 소리 없음, 크레딧 없음). `py -3 scripts/make-sfx.py` 가 다시 만들고 검사표를 찍는다 (`--check` 는 검사만, 이름을 주면 그것만, `--file <mp3>…` 는 빌려 쓰는 파일을 같은 자로 잰다). Python + numpy, PATH 의 ffmpeg 가 필요하다.
+`public/sfx/*.mp3` 가운데 47개는 `scripts/make-sfx.py` 로 **합성**한 것이다 (받아 온 소리 없음, 크레딧 없음). 나머지 5개 (`gate_common` · `gate_hero` · `gate_legend` · `tut_step` · `tut_done`) 는 Scenario 로 만들어 `scripts/import-sfx.py` 로 다듬은 것이다 — 아래 ‘소환 문 · 문양 · 표정 · 손 · 보스 3단계 · 만든 효과음’. 이 절의 나머지는 합성한 47개의 이야기다. `py -3 scripts/make-sfx.py` 가 다시 만들고 검사표를 찍는다 (`--check` 는 검사만, 이름을 주면 그것만, `--file <mp3>…` 는 빌려 쓰는 파일을 같은 자로 잰다). Python + numpy, PATH 의 ffmpeg 가 필요하다.
 
 - 성격: 밝고 부드러운 종 · 실로폰 소리 (사인 · 삼각파를 겹치고 빠른 어택 + 지수 감쇠), 짧은 음높이 쓸기, 걸러 낸 잡음, 옅은 잔향. 음은 모두 다장조 5음 (도 레 미 솔 라) 이라 겹쳐도 어울린다. 낮은 쿵 소리에도 배음을 얹었다 (휴대폰 스피커는 120 Hz 아래를 못 낸다).
 - 누르기 · 화면 소리 열 개는 한 식구다 (`make-sfx.py` 의 `pok`): 나무 실로폰을 톡 친 듯한 둥근 사인 하나가 아주 잠깐 음을 미끄러뜨리며 시작하고 (물방울 느낌), 조용한 옥타브 위 배음과 금방 사라지는 어긋난 배음 (나무 느낌) 이 얹힌다. 어택 4–5ms (딱 소리 없음), 몸통 30–100ms, 5 kHz 위는 걸러 낸다 (-65 dB 아래).
@@ -108,7 +108,8 @@
 ## 아직 없는 그림 (대신 쓰는 것)
 
 - 몬스터 2 · 3단계와 천공의 성 3종의 치는 · 맞는 모습 (기본 모습 하나를 `scene.ts` 가 늘이고 · 밀고 · 물들여 움직인다 — 90장을 더 그리지 않기로 했다).
-- 스토리 대화의 배경은 그 지역의 전투 배경을 크림빛으로 씻어 쓴다 (`pop()` 의 `scene`). 뽑기 연출 전용 그림은 없다 (창 · 카드 연출로 대신한다).
+- 스토리 대화의 배경은 그 지역의 전투 배경을 크림빛으로 씻어 쓴다 (`pop()` 의 `scene`). 뽑기 연출에는 소환 문 그림이 있다 (`gate_*` — 못 받으면 코드로 그린 마법진만 돈다).
+- 지금 코드 · 다른 그림으로 대신하는 것: 튜토리얼 안내 인물의 목소리 (없음 — 소리 둘뿐), 처음 고르는 넷이 아닌 기사의 표정 그림 (카드 얼굴 그림), 지역마다의 지도 그림 (새 지역 문양 하나를 같이 쓴다).
 - 역할 · 능력치 · 전투 버튼 (자동 · 배속 · 소리) 은 아이콘으로 보여 준다 (아래 표의 뒤쪽 16개). 기본 공격 · 스킬 버튼의 그림과 체력 · 공격 능력치는 `games/idle` 의 것 (`skills/basic` · `icons/skill` · `icons/stat_vit` · `icons/stat_str`), 근접 역할은 `items/weapon` 을 쓴다.
 
 ## 그림 만들기 (Scenario)
@@ -229,7 +230,7 @@
 
 ## 새 지역 8 … 10 · 지옥 난이도의 그림 (2026-12-25)
 
-지역 8 … 10 의 몬스터 9종 (1 · 2 · 3단계) · 보스 3종 (1 · 2 · 4단계 — 3단계는 2단계 그림을 쓴다) · 전투 배경 3장 · 원소 정수 아이콘. 모두 `model_openai-gpt-image-2-5-sunburst` (quality medium, 1024 × 1024), 한 장 4 CU 로 40장 **160 CU** (다시 그린 것 없음). 원본은 `C:\Claude\hsummon-art\regions\` (`manifest.txt` 에 이름 → asset id), `py -3 scripts/make-art.py <원본 폴더>` 로 바꾼다 (`b_*` 는 몬스터와 같은 꼴, `bg_<지역>` 은 가로 1024px).
+지역 8 … 10 의 몬스터 9종 (1 · 2 · 3단계) · 보스 3종 (1 · 2 · 4단계 — 3단계는 2026-12-28 에 따로 그렸다, 맨 아래 절) · 전투 배경 3장 · 원소 정수 아이콘. 모두 `model_openai-gpt-image-2-5-sunburst` (quality medium, 1024 × 1024), 한 장 4 CU 로 40장 **160 CU** (다시 그린 것 없음). 원본은 `C:\Claude\hsummon-art\regions\` (`manifest.txt` 에 이름 → asset id), `py -3 scripts/make-art.py <원본 폴더>` 로 바꾼다 (`b_*` 는 몬스터와 같은 꼴, `bg_<지역>` 은 가로 1024px).
 
 - 참고 그림: 몬스터 1단계는 기존 몬스터 원본 두 장, 2 · 3단계와 보스 2 · 4단계는 그 캐릭터의 1단계, 보스 1단계는 서리 드래곤 · 천공의 군주 원본, 배경은 `towerbg` 원본, 아이콘은 `stone` · `dia`.
 - 프롬프트 틀은 위 '프롬프트 틀' 과 같다 (오른쪽을 보는 전신, 투명 배경, 굵은 외곽선).
@@ -245,9 +246,9 @@
 | `m_prism` | 프리즘 골렘 (땅) | 1: `asset_VvC3FnZjT1KucgnANuWJZcmX` · 2: `asset_dnT2Pk9hhao6sKoAVtrx4HB5` · 3: `asset_v5LDebtF2gTK9edtLvh9HR8o` |
 | `m_wisp` | 중력 위습 (중력) | 1: `asset_VGzi8Abkyi48VMhd4QaSk41J` · 2: `asset_SFj4nzJZppUFHBoA76nvUuVb` · 3: `asset_ZQmC6Qrbv7aZVFKx2F4MUUrV` |
 | `m_shadow` | 그림자 궁수 (어둠) | 1: `asset_LUsndQ2EpYS9CqWWDD8R1CBP` · 2: `asset_HDkzpMufDmvqVPMebWz7iGZR` · 3: `asset_rFYuFYKYCehB5PxtwXmVTwkh` |
-| `b_kraken` | 심해의 크라켄 (물) | 1: `asset_MUzN9q1T2a41gQPxxPmAp6ta` · 2: `asset_ETYKPo8xVAVWLcPy6Mgrq7Y7` · 4: `asset_9aVJVE2SPpzWifNPWEQM5fML` |
-| `b_queen` | 정원의 여왕 (자연) | 1: `asset_osgaHHuJVbsqhCkH1jPkauER` · 2: `asset_zWwPHcSMF9bfzu9DaK83mccq` · 4: `asset_oMqX297MQNfKLam3v12TgbRd` |
-| `b_shade` | 결정의 그림자 (어둠) | 1: `asset_ehFV7fyMpgbuyDg9LapBWYwG` · 2: `asset_awrDFvV8PaHBzJEgYn3rjoGk` · 4: `asset_EzBe8vUsRCH1iGA5HCKY9JZW` |
+| `b_kraken` | 심해의 크라켄 (물) | 1: `asset_MUzN9q1T2a41gQPxxPmAp6ta` · 2: `asset_ETYKPo8xVAVWLcPy6Mgrq7Y7` · 3: `asset_4M75xYs8SPXetwJqeUgsbwVm` (2026-12-28) · 4: `asset_9aVJVE2SPpzWifNPWEQM5fML` |
+| `b_queen` | 정원의 여왕 (자연) | 1: `asset_osgaHHuJVbsqhCkH1jPkauER` · 2: `asset_zWwPHcSMF9bfzu9DaK83mccq` · 3: `asset_S1sbQGjSfFFaUZWFroc6qUZK` (2026-12-28) · 4: `asset_oMqX297MQNfKLam3v12TgbRd` |
+| `b_shade` | 결정의 그림자 (어둠) | 1: `asset_ehFV7fyMpgbuyDg9LapBWYwG` · 2: `asset_awrDFvV8PaHBzJEgYn3rjoGk` · 3: `asset_yMczq6TWc9bXtc9vSkpjBBCj` (2026-12-28) · 4: `asset_EzBe8vUsRCH1iGA5HCKY9JZW` |
 
 | 파일 (`public/art/ui`) | 쓰는 곳 | 그린 것 | asset |
 | --- | --- | --- | --- |
@@ -256,4 +257,75 @@
 | `bg_10.webp` | 결정의 심장 | 보라 · 흰 결정으로 된 거울 전당 (아주 밝다 — `bright` 로 바닥을 눌러 쓴다) | `asset_VHPgKZLktZwcyMj94EUxyrcd` |
 | `ess.webp` | 원소 정수 (지옥 보상 · 초월 재료) | 보라 · 하늘 · 금빛이 소용돌이치는 물방울 보석 | `asset_TRPWxajLX2VmE3STVGgjWS2w` |
 
-지금까지 쓴 Scenario CU 는 모두 489 (앞의 329 + 이번 160).
+여기까지 쓴 Scenario CU 는 모두 489 (앞의 329 + 이번 160).
+
+## 소환 문 · 문양 · 표정 · 손 · 보스 3단계 · 만든 효과음 (2026-12-28)
+
+PRD 의 '차후 개발 (돈이 드는 것)' 에 모아 둔 것을 만들었다. 그림 23장 (다시 뽑은 것까지 26장 **94 CU**) + 효과음 5개 (**5 CU**) = **99 CU**. 그림은 모두 `model_openai-gpt-image-2-5-sunburst` (1024 × 1024, quality medium, background transparent — 참고 그림이 있으면 한 장 4 CU · 없으면 3 CU · 같은 프롬프트로 두 장이면 7 CU), 효과음은 `model_elevenlabs-sound-effects-v3` (한 개 1 CU). 원본은 저장소 밖에 두고 (`<원본 폴더>/` 에 아래 이름의 PNG · mp3), `py -3 scripts/make-art.py <원본 폴더>` · `py -3 scripts/import-sfx.py <원본 폴더>` 로 바꾼다.
+
+모든 그림 · 소리는 **없어도 게임이 돈다**: 주소가 없거나 받지 못하면 전에 쓰던 것 (코드로 그린 마법진 · SVG 손가락 · 카드 얼굴 그림 · 글자만) 이 그대로 남는다. 첫 화면에서는 하나도 받지 않는다 — 소환 문은 뽑기 화면에 들어올 때, 표정 · 손은 튜토리얼을 시작할 때, 문양은 그 창이 뜰 때 받는다.
+
+### 소환 문 (`public/art/ui/gate_<이름>.webp`, 448px, 19 CU)
+
+뽑기 연출 (`app.ts` 의 `summon` · `style.css` 의 `.summon.art`): 코드 마법진 앞에 닫힌 문이 떨다가 열리며 빛이 쏟아진다. 빛의 색이 이번에 나온 가장 높은 등급 — 일반은 은빛, 영웅은 은빛 → 파랑, 전설은 은빛 → 파랑 → 금빛으로 한 장씩 겹쳐 뜬다. 네 장이 같은 자리에 겹치도록 여백을 자르지 않는다.
+
+| 파일 | 그린 것 | asset | CU |
+| --- | --- | --- | --- |
+| `gate_gold.webp` | 크림빛 돌 아치 · 금 테 · 별 보석 · 청록 깃발 · 돌계단의 소환 문, 두 문짝이 활짝 열려 금빛이 쏟아진다 (참고 그림: 낮 배경 키 그림 — 그림체 · 빛깔만) | `asset_w6CX32upHzWVphRHirQ94MJE` (고른 것) · `asset_o6FayDmeTrg4iANbAVgwg7Km` (안 쓴 것) | 7 (두 장) |
+| `gate_closed.webp` | 같은 문, 두 문짝이 닫혀 틈으로 흰 빛이 샌다 (참고 그림: `gate_gold`) | `asset_HVKsnc4L5QM3iDHFuM7Uwcpk` | 4 |
+| `gate_silver.webp` | 같은 문, 빛만 은빛 (참고 그림: `gate_gold`) | `asset_DR7YvPQdNhtKF6G2LycLkVHr` | 4 |
+| `gate_blue.webp` | 같은 문, 빛만 파랑 (참고 그림: `gate_gold`) | `asset_Lxnj8N3MqEAsEQw8p7FoRTaR` | 4 |
+
+- `gate_gold` 프롬프트: `Game art prop in the exact same art style, palette and lighting as the reference image (cute anime fantasy game art, smooth clean lineart with a dark brown outline, soft cel shading, bright saturated colors): a grand magical summoning gate seen straight from the front. A tall arched double door set in a cream-white stone arch with gold trim, a glowing star-shaped gem at the top of the arch, a small teal banner on each pillar, three low stone steps at the bottom. Both wooden door leaves are swung wide open and brilliant warm golden light pours out of the doorway with rays and sparkles; the inside of the doorway is pure glowing golden light. Do not draw any characters or creatures. Single object, centered, the whole gate fully visible with a margin around it, transparent background, no text, no letters, no ground shadow.`
+- 나머지 셋: `The exact same gate as the reference image: same cream stone arch, same pillars, banners, star gem, (open doors and) steps, same size and position in the frame, same art style and lineart. Change only …` + 닫힌 문 (`the two wooden door leaves are now fully closed … A thin line of soft white light leaks through the gap between the doors. No light rays, no sparkles`) / 빛의 색 (`soft silver-white with a pale grey tint` · `bright sapphire blue and white`).
+
+### 문양 (`public/art/ui/em_<이름>.webp`, 256px, 9 CU)
+
+참고 그림 없이 아이콘 틀 (`game UI emblem, glossy cartoon fantasy style, smooth clean lineart with a dark navy outline, soft cel shading, bright saturated colors: …, bold simple silhouette readable at small size, single object, centered, filling the frame, transparent background, no text, no letters, no frame, no ground shadow`) 로 한 장씩 (3 CU).
+
+| 파일 | 쓰는 곳 | 그린 것 | asset |
+| --- | --- | --- | --- |
+| `em_win.webp` | 전투 결과 창의 '승리!' 위 (`fight.ts` · `.pop .emb`) | 금 월계관에 싸인 파란 방패, 뒤에 엇갈린 칼 둘, 위에 큰 금별, 아래 빨간 리본 | `asset_oE4oxVHjJA7g44QviJU5E3yK` |
+| `em_lvup.webp` | 레벨 업의 큰 글자 띠 위 (`team.ts` → `fx.ts` 의 `bigText` · `.bigfx img`) | 흰 날개 달린 큰 금 화살표 (위쪽), 뒤에 별빛 | `asset_iTGiRkDicK3ztRGwcDxTohxU` |
+| `em_region.webp` | 새 지역이 열릴 때의 큰 글자 띠 위 (`fight.ts`) | 펼친 양피지 지도: 섬 사이의 빨간 점선 길 · 빨간 깃발 · 금 나침반 | `asset_Qj6kn6PEVQR5DSrxSMMe4Hot` |
+
+### 튜토리얼 손 (`public/art/ui/hand.webp`, 높이 160px, 6 CU)
+
+`ui/tut.ts` 가 다 받으면 SVG 손가락 자리에 넣는다 (아래를 짚을 때는 CSS 로 뒤집는다). 금 테 · 파란 보석의 갈색 가죽 건틀릿이 검지를 곧게 위로 든 모습: `asset_hUYuvRaJhfkbsyewKoAQSuxS` (3 CU). 처음 뽑은 흰 장갑 `asset_FxhgRbVpBGYSGvEAmutpSQY7` (3 CU) 은 쓰지 않았다 — 손등에 줄이 셋 있는 흰 만화 장갑이라 다른 작품의 캐릭터를 떠올리게 했다.
+
+- 프롬프트: `game UI icon, glossy cartoon fantasy style, smooth clean lineart with a dark brown outline, soft cel shading: a tutorial pointing hand wearing a brown leather knight gauntlet with gold trim and a small blue gem on the gold cuff, index finger stretched straight up pointing to the top of the picture, the other fingers curled into the palm, perfectly upright and vertical, bold simple silhouette readable at very small size, single object, centered, filling the frame, transparent background, no text, no letters, no frame, no ground shadow`
+
+### 안내 인물의 표정 (`public/art/ui/guide_<기사>_<표정>.webp`, 144px, 48 CU)
+
+튜토리얼의 말풍선 얼굴. 처음 고르는 기사 넷 (불 · 물 · 바람 · 땅) 에게 세 장씩: `talk` 웃으며 말하기 (여느 줄) · `wow` 놀람 (새 동료 · 가득 찬 게이지 · 레벨업) · `cheer` 응원 (출발 · 승리 · 잘했어). 어느 줄에 어느 표정인지는 `src/tut.ts` 의 `tutMood`. 참고 그림은 원작의 그 기사 그림 두 장 (앞모습 설계 그림 + 옆모습 — `elemental-knights/docs/art_prompts/knights_side.md`), 한 장 4 CU, 다시 그린 것 없음.
+
+| 기사 | 참고 그림 | `talk` | `wow` | `cheer` |
+| --- | --- | --- | --- | --- |
+| 불 기사 `k_fire` → `guide_fire_*` | `asset_ZYDKDrArdNLnCSeRo16ZHDyM` · `asset_8zH5yXjeWcioLHRchpPzLhqk` | `asset_RUYeM8safD1tEKLiUUtyq8vF` | `asset_rWsEkinJH24jN4N3LkDUeami` | `asset_f8zWJAgYu8oUK5ReGfEU2N8a` |
+| 물 기사 `k_water` → `guide_water_*` | `asset_c3nW4JFq2WDvKpj1rHFRwts7` · `asset_W1vDYG9GsPeckVTj5RC4qQa7` | `asset_FYETLeecHbTiXzoD4GqMGyUY` | `asset_ixxcqjiLf2Amr6AWi58WBysM` | `asset_5oyTv54yb4MFM2MU1phiHVzP` |
+| 바람 기사 `k_wind` → `guide_wind_*` | `asset_2Qn93ANPyu9ZYopkR2X6M92y` · `asset_1xBoiypen8HXofLP9qTFtrbj` | `asset_59aTKkSECb8pTMuKjyWa54bV` | `asset_YqMQADMRKDpKXneRjTqvaxos` | `asset_CSpVfb3en46PRFGRmS25PV5q` |
+| 땅 기사 `k_earth` → `guide_earth_*` | `asset_yALqgJxC1q8GnnZhHpPL3zXh` · `asset_sNJkN3e2WrSiMzDqJAUnjCmo` | `asset_WVkWDW2gjTYFaWVSUjS2TshR` | `asset_HHABRV1ccUD2SHEfSw52RFQ6` | `asset_Wi6xrirdG9SSVhHp8iwKmaHB` |
+
+- 프롬프트 틀: `Bust portrait (head and shoulders only, cropped at the chest) of the exact same character as the reference images: same face, same hair, same armor, same colors, exact same art style (cute chibi anime game art, smooth clean lineart, soft cel shading, bright saturated colors). The character is turned three-quarters toward the viewer, [표정]. Large head filling the frame, readable at very small size. transparent background, centered, single character, no text, no speech bubble, no ground shadow`
+- 표정: `talk` = `with a warm friendly open-mouth smile and bright eyes, looking at the viewer as if kindly explaining something` · `wow` = `surprised and amazed: wide round sparkling eyes, raised eyebrows and a small round open mouth` · `cheer` = `cheering with joy: eyes closed in happy arcs, a big open grin, and one fist raised up next to the head`
+
+### 보스 3종의 3단계 (`public/art/units/b_<보스>_3.webp`, 12 CU)
+
+asset id 는 위 '새 지역 8 … 10' 표의 3단계 칸. 참고 그림은 그 보스의 2단계 · 4단계 두 장, 한 장 4 CU. `looks.ts` 가 파일이 있으면 그 단계에 쓴다 (없으면 2단계 그림).
+
+- 프롬프트 틀: `cute 2D game boss monster, chibi proportions, exact same art style and same colors as the reference images (smooth clean lineart with a bold dark outline, soft cel shading, bright saturated colors). The same creature as the reference images. The first reference is its second form and the second reference is its final awakened form: draw the form in between them, clearly bigger and more imposing than the first reference, with [더한 것], and only a small hint of its [원소] element near it ([기운]), without the full swirling aura of the awakened form. full body fully visible, strict side view facing right, idle pose, transparent background, centered, single creature, no text, no ground shadow`
+- 더한 것 · 기운: 크라켄 = 더 높은 산호 왕관과 진주 · 진주 조개 갑옷, 물방울 몇 개와 가는 물 고리 / 여왕 = 더 큰 왕관 · 더 화려한 드레스, 꽃잎과 잎 몇 장 / 그림자 = 더 큰 결정 뿔 · 결정 갑옷, 보라 결정 조각과 그림자 연기.
+
+### 만든 효과음 (`public/sfx`, 5 CU)
+
+`model_elevenlabs-sound-effects-v3` (`promptInfluence` 0.5, `mp3_44100_128`), 한 개 1 CU · 다시 만든 것 없음. `scripts/import-sfx.py` 가 모노 44.1 kHz 로 풀어 앞뒤의 조용한 부분을 자르고 · 앞 3ms 뒤 45ms 를 부드럽게 · 최고 크기를 맞춰 · 합성한 소리와 같은 설정 (64 kbps, 꼬리표 없음) 으로 굽는다. 합성한 소리의 다장조 5음에 맞춘 것은 아니다 — 귀로 들어 보고 어울리지 않으면 그 파일만 지우면 된다 (없는 이름은 조용히 넘어간다).
+
+| 파일 | 길이 · 크기 · 최고 크기 | 언제 | 프롬프트 (`durationSeconds`) | asset |
+| --- | --- | --- | --- | --- |
+| `gate_common` | 0.80초 · 6.9 KB · -7.5 dBFS | 소환 연출이 시작될 때, 가장 높은 등급이 일반 | `Short cute fantasy game sound effect: a small magic door opens with a soft whoosh, then one gentle bright bell chime. Light and simple. No voice, no music.` (0.9) | `asset_6efoN2o9PygvUz6NerXMiKaP` |
+| `gate_hero` | 0.95초 · 8.1 KB · -6 dBFS | 〃 영웅 (장비는 희귀) | `Fantasy game sound effect: a heavy magical gate swings open with a rising shimmering whoosh, then a bright sparkling bell chord. Exciting and cute. No voice, no music.` (1.2) | `asset_5UipCaQ1ukBVwZdP2rHzErEB` |
+| `gate_legend` | 1.16초 · 9.8 KB · -4.5 dBFS | 〃 전설 | `Epic fantasy game sound effect: a great stone gate bursts open with a deep boom, a rising magical shimmer, then a triumphant bright golden bell burst with sparkles. No voice, no music.` (1.6) | `asset_GRVFaQXsqrgU7v3Hnor8Xujf` |
+| `tut_step` | 0.40초 · 3.8 KB · -11 dBFS | 튜토리얼의 말이 다음 줄로 넘어갈 때 (누른 단추의 소리 0.19초 뒤) | `Very short soft cute game UI notification: one gentle wooden marimba pop with a tiny sparkle. Quiet and friendly. No voice.` (0.5) | `asset_BbQBD2yS2D3pG7EfGuGCgFiP` |
+| `tut_done` | 1.10초 · 9.2 KB · -6 dBFS | 튜토리얼을 끝까지 따라왔을 때 (건너뛰기에는 없다) | `Short cheerful cute game jingle sound effect: four quick rising marimba and glockenspiel notes ending in a bright sparkle. Congratulations, well done. No voice.` (1.4) | `asset_xQ7SVxuXyn5NXBjmPj8t85wE` |
+
+지금까지 쓴 Scenario CU 는 모두 588 (앞의 489 + 이번 99).
