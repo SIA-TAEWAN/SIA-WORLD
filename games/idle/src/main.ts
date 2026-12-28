@@ -8,6 +8,7 @@ import { failText, showToast, startUi } from './ui/app';
 import { art } from './util/fmt';
 import { warmArt } from './util/warm';
 import { celebrate, flyTo, startTaps } from './ui/juice';
+import { synth, type SynName } from './util/synth';
 
 const boot = document.querySelector<HTMLElement>('#boot')!;
 function failed(msg: string): void {
@@ -20,20 +21,27 @@ function failed(msg: string): void {
 /** 이 게임만 쓰는 소리 (public/sfx/idle, Scenario 로 만든 것) 를 못 받았을 때 대신 낼 원작 소리 */
 const SFX_BACKUP: Record<string, string> = { 'idle/drop': 'enter', 'idle/drop_rare': 'enter', 'idle/merge': 'levelup' };
 
-/** 효과음: 원작 소리 (public/sfx) 와 이 게임만 쓰는 소리 (public/sfx/idle). 🔊 효과음을 끄면 조용하다 (shared/sound.js 의 설정을 따른다) */
-function makeSfx(sound: SoundModule | null): (name: string) => void {
+/** 같은 소리를 다시 내기까지 띄우는 간격 (ms; 없는 이름은 70). 오래 켜 두는 게임이라 잦은 소리일수록 넉넉히 */
+const SFX_GAP: Record<string, number> = { hit: 85, crit: 160, kill_pop: 110, 'syn:thud': 260, 'syn:slam': 320, 'syn:boom': 900 };
+
+/**
+ * 효과음: 원작 소리 (public/sfx) 와 이 게임만 쓰는 소리 (public/sfx/idle), 코드로 만드는 낮은 울림 ('syn:' — util/synth.ts).
+ * 🔊 효과음을 끄면 조용하다 (shared/sound.js 의 설정을 따른다). rate = 음높이 배율, vol = 음량 배율.
+ */
+function makeSfx(sound: SoundModule | null): (name: string, rate?: number, vol?: number) => void {
   const pool = new Map<string, HTMLAudioElement[]>();
   const last = new Map<string, number>();
   /** 파일을 못 받은 이름: 다음부터는 대신할 소리를 낸다 */
   const dead = new Set<string>();
   let unlocked = false;
   window.addEventListener('pointerdown', () => { unlocked = true; }, { once: true, capture: true });
-  return function play(name): void {
+  return function play(name, rate = 1, vol = 1): void {
     if (dead.has(name)) { if (SFX_BACKUP[name]) play(SFX_BACKUP[name]); return; }
     if (!unlocked || document.hidden || sound?.isMuted()) return;
     const now = performance.now();
-    if (now - (last.get(name) ?? 0) < 70) return; // 같은 소리가 겹쳐 시끄럽지 않게
+    if (now - (last.get(name) ?? 0) < (SFX_GAP[name] ?? 70)) return; // 같은 소리가 겹쳐 시끄럽지 않게
     last.set(name, now);
+    if (name.startsWith('syn:')) { synth(name.slice(4) as SynName, rate, vol); return; }
     let list = pool.get(name);
     if (!list) pool.set(name, (list = []));
     let a = list.find((x) => x.paused || x.ended);
@@ -41,9 +49,11 @@ function makeSfx(sound: SoundModule | null): (name: string) => void {
       if (list.length >= 3) return;
       a = new Audio(new URL(`sfx/${name}.mp3`, document.baseURI).href);
       a.addEventListener('error', () => { dead.add(name); }, { once: true });
-      a.volume = name === 'hit' || name === 'kill_pop' || name === 'swing' ? 0.25 : 0.5;
       list.push(a);
     }
+    a.volume = Math.min(1, (name === 'hit' || name === 'kill_pop' || name === 'swing' ? 0.25 : 0.5) * vol);
+    // 높이를 바꿀 때는 빠르기와 함께 바뀌게 둔다 (타격음은 그쪽이 자연스럽다)
+    if (rate !== 1 || a.playbackRate !== 1) { (a as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = false; a.playbackRate = Math.min(2, Math.max(0.5, rate)); }
     a.currentTime = 0;
     void a.play().catch(() => undefined);
   };

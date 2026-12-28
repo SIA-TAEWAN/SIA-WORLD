@@ -16,6 +16,7 @@ Idle RPG, portrait, single player, lobby group 엘리멘탈. Up to four element 
 | `src/battle/scene.ts` | Phaser view of the predicted state (top half); `createBattle` → `BattleApi` |
 | `src/battle/rig.ts` | Knight skeleton, ported from the original `knight_rig.gd` |
 | `src/battle/fx.ts` | Effect building blocks for the scene: a pool of reused effect images (`take` / `free` / `go`, capped at 110 particles · 170 in all), particles (`bits`: out · up · fall · line · sweep), projectiles with trails (`shot`), rings, pillars, smoke, claw marks. `CALM` (`prefers-reduced-motion`) turns off shake · flash · hit-stop and cuts particles to a third. Per-element looks are `ELEM_FX` in `scene.ts` |
+| `src/util/synth.ts` | Low thumps made in code (Web Audio, no files): `thud` (crit) · `slam` (skill · ultimate) · `boom` (boss finisher), layered under the recorded hit sounds. Played through `makeSfx` as `'syn:<name>'` |
 | `src/ui/app.ts` | HTML: top strip, action row, five tabs, popups |
 | `src/ui/more.ts` | Ult buttons, wisp, dungeon popup, 보상 hub (임무 · 출석 · 업적 · 도감), relics, mastery |
 | `src/ui/juice.ts` | DOM effects layer `#juice` |
@@ -56,7 +57,9 @@ There is no `window` debug handle. E2E clicks `#startBtn` first (`e2e/tests/game
 - `boss` works on any stage: off a boss stage it jumps to the decade's boss with `fight.back` / `backKills`, and a loss puts the player back.
 - Idle time, dungeons and attendance ignore wisp buffs (`NOBUFF`). Idle kills never fill a mission.
 - `kill` picks the dex slot by `total % 3`, the same monster the scene shows (`foeWanted` in `scene.ts`). Change both together.
-- The scene is a pure view: `acc` under the walk part = walking, the rest = fighting, `total` going up = a kill. Hit-stop only slows the scene's `dt` (`stop`), never the store clock.
+- The scene is a pure view: `acc` under the walk part = walking, the rest = fighting, `total` going up = a kill. Hit-stop (`stop`) and the boss-finisher slow motion (`slow`) only slow the scene — its `dt` plus `tweens.timeScale` / `time.timeScale`, set from `pace` every frame — never the store clock.
+- Hit feel (`scene.ts`): the strength ladder is the `HIT` table (basic < crit < skill < ult; basic has no hit-stop) and `finisher()` for a boss kill (stop → slow motion → camera pulled toward the boss, driven by `fin` in real time, plus `navigator.vibrate`). `freeze` refuses a short stop within `STOP_GAP` of the last one, so four knights' crits cannot stretch the attack rhythm. Monster squash is `sq` / `sqT` on `Foe`; the knight's wind-up and step is `off` / `hitIn` / `lunge` on `Hero` (the rig itself is not changed: hduel and hsummon use it). Damage numbers are pooled (`texts`, cap `TEXT_MAX`) and spread over five lanes. All of it is off under `CALM`.
+- Sound (`makeSfx` in `main.ts`): `sfx(name, rate?, vol?)` — `rate` shifts pitch (`preservesPitch = false`), per-name repeat gaps are `SFX_GAP` (keep them: the game is left on for hours), and `'syn:…'` names go to `util/synth.ts`.
 - Region backgrounds (`art/fields/<1~6>_*.webp`) are tiled sideways (`TileSprite`), so their left and right edges must meet: `scripts/seamless.py` overlaps them (`LAP` in `copy-art.py`). Never drop in a picture that has not been through it.
 - Dungeon show: `BattleApi.dungeon(kind, lv)` draws a made-up winning fight (5.6 s, `skipDungeon()` ends it) on the dungeon background while real hunting goes on underneath; `more.ts` sends the `dungeon` action only afterwards.
 - 자동 궁극기 is the client pressing `ult` when ready (needs the 지휘관의 잔 relic; `autoUlt`), not while the tab is hidden.
