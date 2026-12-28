@@ -29,6 +29,16 @@ export const FX2 = url(import.meta.glob('../../../idle/public/art/fx/{spark,ring
 export const FIELD = url(import.meta.glob('../../../idle/public/art/fields/2_{far,ground}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 /** 도전의 탑 배경 (한 장) */
 export const TOWER_BG = (Object.values(import.meta.glob('../../public/art/fields/tower.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>)[0]) ?? '';
+/**
+ * 한 장짜리 전장 배경 (public/art/fields): tower · tower_2 · tower_3 (탑 1~5 · 6~10 · 11단계부터) · dusk (어려움) · arena (도전장 · 친선전).
+ * 그 판의 것 한 장만 받는다. 못 받으면 들판(FIELD)이 그대로 보인다
+ */
+export const FIELD_BG = url(import.meta.glob('../../public/art/fields/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+/** 이 판의 배경 이름 ('' = 들판). 보이는 것만 바뀐다 — 규칙과 무관 */
+export const fieldOf = (kind: string, level = 0): string => {
+  const f = kind === 'tower' ? (level >= 11 ? 'tower_3' : level >= 6 ? 'tower_2' : 'tower') : kind === 'hard' ? 'dusk' : kind === 'saved' || kind === 'friend' ? 'arena' : '';
+  return f && FIELD_BG[f] ? f : f.startsWith('tower') && FIELD_BG.tower ? 'tower' : '';
+};
 /** 이 게임에만 있는 그림 (public/art/units, scripts/copy-art.py · 새로 그린 것) */
 const OWN = url(import.meta.glob('../../public/art/units/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 

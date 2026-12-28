@@ -20,6 +20,13 @@ export interface Spot {
 }
 export interface Coach { show(spot: () => Spot | null): void; refresh(): void; hide(): void }
 
+/**
+ * 안내 캐릭터 (원소 정령 · public/art/guide): point = 말풍선 옆에서 짚어 주는 모습, cheer = 연습이 끝났을 때 기뻐하는 모습.
+ * 주소만 묶인다 — 그림은 연습 판에서 말풍선이 처음 뜰 때 받는다. 못 받으면 그 자리가 빠지고 글만 나온다
+ */
+export const GUIDE: Record<string, string> = Object.fromEntries(Object.entries(import.meta.glob('../../public/art/guide/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>)
+  .map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -5), v]));
+
 /** 손가락 (집게손가락을 편 손). 손끝이 그림의 (13, 2) 쯤에 온다 */
 const HAND = '<svg viewBox="0 0 42 56" width="42" height="56" aria-hidden="true"><path d="M8 7a5 5 0 0 1 10 0v14h14a7 7 0 0 1 7 7v12a12 12 0 0 1-12 12h-9a12 12 0 0 1-10-5.4l-7-10.5a4 4 0 0 1 6.6-4.5l.4.6z" fill="#fff8e6" stroke="#4a2e10" stroke-width="2.6" stroke-linejoin="round"/><path d="M18 22v8M25 22v8M32 23v7" stroke="#4a2e10" stroke-width="2" stroke-linecap="round" opacity=".5"/></svg>';
 const TIP = { x: 13, y: 2 };
@@ -30,11 +37,15 @@ export function createCoach(onSkip: () => void): Coach {
   el.className = 'tutor hidden';
   el.innerHTML = '<svg class="tdim" aria-hidden="true"><path class="tshade" fill-rule="evenodd"></path><path class="tline"></path></svg><div class="trings"></div>'
     + `<div class="tfinger"><i>${HAND}</i></div>`
-    + '<div class="tbubble" role="status"><div class="trow"><small class="tstep"></small><button type="button" class="mini tskip" id="tutorSkip">건너뛰기</button></div><p class="ttext"></p><button type="button" class="btn gold tnext" id="tutorNext"></button></div>';
+    + '<div class="tbubble" role="status"><div class="trow"><small class="tstep"></small><button type="button" class="mini tskip" id="tutorSkip">건너뛰기</button></div><div class="tmain"><img class="tguide" alt="" /><p class="ttext"></p></div><button type="button" class="btn gold tnext" id="tutorNext"></button></div>';
   document.body.appendChild(el);
   const q = <T extends Element = HTMLElement>(s: string) => el.querySelector(s) as unknown as T;
   const shade = q<SVGPathElement>('.tshade'); const line = q<SVGPathElement>('.tline');
   const rings = q('.trings'); const finger = q('.tfinger'); const bubble = q('.tbubble');
+  const guide = q<HTMLImageElement>('.tguide');
+  // 그림이 뜨거나 빠지면 말풍선 높이가 달라진다: 자리를 다시 잡는다
+  guide.addEventListener('error', () => { guide.remove(); shown = ''; if (ask) draw(); });
+  guide.addEventListener('load', () => { shown = ''; if (ask) draw(); });
   let ask: (() => Spot | null) | null = null;
   let now: Spot | null = null;
   let shown = '';
@@ -61,6 +72,7 @@ export function createCoach(onSkip: () => void): Coach {
     now = s;
     el.classList.toggle('hidden', !s);
     if (!s) { shown = ''; move?.cancel(); move = null; return; }
+    if (GUIDE.point && guide.isConnected && !guide.getAttribute('src')) guide.src = GUIDE.point; // 처음 뜰 때 받는다
     const W = window.innerWidth; const H = window.innerHeight;
     const holes = s.holes.map((h) => round(h));
     const key = JSON.stringify([W, H, holes, s.text, s.step, s.finger, s.next?.label, s.top]);

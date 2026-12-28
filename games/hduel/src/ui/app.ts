@@ -16,8 +16,8 @@ import type { BoardApi } from '../board/scene';
 import { LESSON, LESSON_STEPS, lessonDeck, lessonRun, offerLesson, pairOf, placeHint, plainMove, prepStep, type LessonSeen } from '../lesson';
 import { damageRows, shownRound } from '../hud';
 import { params } from '../net/local';
-import { createCoach, type Box, type Pt, type Spot } from './coach';
-import { ELEM_CSS, ICON, awakenArt, elemIcon, faceOf, tintCss } from '../board/looks';
+import { GUIDE, createCoach, type Box, type Pt, type Spot } from './coach';
+import { ELEM_CSS, ICON, awakenArt, elemIcon, faceOf, fieldOf, tintCss } from '../board/looks';
 
 /**
  * 전장 그림 (Phaser) 은 처음 화면에 넣지 않고 따로 받는다: 덱 화면이 먼저 뜬다. warmBoard 가 한가할 때 미리 받아 둔다.
@@ -242,6 +242,7 @@ export function startUi(o: UiOptions): void {
     el.className = 'vsintro';
     el.innerHTML = `<div class="vrow opp"><small>${esc(who)}</small><span class="vfaces">${[0, 1, 2, 3, 4].map((i) => `<span class="q" style="--i:${i}">?</span>`).join('')}</span></div><b class="vmark">VS</b><div class="vrow me"><span class="vfaces">${mine.map(face).join('')}</span><small>나</small></div><p class="vnote">${wait}</p>`;
     document.body.appendChild(el);
+    sfx('vs_search');
     let gone = false;
     const close = (): void => { if (gone) return; gone = true; el.classList.add('out'); window.setTimeout(() => el.remove(), 300); };
     return {
@@ -252,7 +253,7 @@ export function startUi(o: UiOptions): void {
         row.querySelector('small')!.textContent = oppLabel(r.kind, r.level, r.oppName);
         row.querySelector('.vfaces')!.innerHTML = r.oppDeck.map(face).join('');
         el.querySelector('.vnote')!.textContent = r.kind === 'saved' ? '랭킹 점수가 걸린 대결이에요' : r.kind === 'easy' ? '연습 판이에요. 기록되지 않아요' : `상대의 ♥ ${K.hearts}개를 먼저 없애면 승리!`;
-        sfx('boss_appear');
+        sfx('vs_hit|boss_appear');
       },
       close,
     };
@@ -427,8 +428,10 @@ export function startUi(o: UiOptions): void {
       const b = await makeBoard();
       // 이 판의 두 덱 그림만 받는다 (모든 ★: 판 도중에 합쳐서 오른다). 다 받은 뒤에 준비 화면을 연다
       b.wake();
-      await b.prepare([...mine, ...run.oppDeck], run.kind === 'tower');
-      b.setTower(run.kind === 'tower');
+      // 배경: 상대 종류 · 탑 단계마다 다른 한 장 (그것만 받는다. 못 받으면 들판)
+      const bg = fieldOf(run.kind, run.level);
+      await b.prepare([...mine, ...run.oppDeck], run.kind === 'tower', bg);
+      b.setField(bg);
       // 상대를 알아볼 틈: 맞대결 화면을 잠깐 둔다 (그림을 받는 데 그만큼 걸렸으면 바로 넘어간다)
       await new Promise((ok) => window.setTimeout(ok, Math.max(0, (calm() ? 600 : 1100) - (performance.now() - shown))));
       fighting = false;
@@ -693,7 +696,7 @@ export function startUi(o: UiOptions): void {
     const head = (m.winner === 0 ? '<div class="bigt win">승리!</div>' : m.winner === 1 ? '<div class="bigt lose">패배</div>' : '<div class="bigt">무승부</div>') + crew + pips + mvpRow;
     pop(`${head}<p><small>기록하는 중…</small></p>`);
     rays();
-    if (won) { confetti(); sfx('job_up'); }
+    if (won) { confetti(); sfx('win|job_up'); } else sfx(m.winner === 1 ? 'lose' : 'draw');
     let res: Finished | null = null;
     let err: unknown = null;
     keep(r, log);
@@ -755,7 +758,7 @@ export function startUi(o: UiOptions): void {
       const had = profile.units.slice();
       api.pick(c.dataset.u!).then((p) => {
         profile = p;
-        sfx('levelup');
+        sfx('unit_get|levelup');
         closePop();
         gotUnits(had);
         showToast(`${UNIT[c.dataset.u!].name} 획득! 덱에 넣어 보세요`, 2600);
@@ -876,7 +879,7 @@ export function startUi(o: UiOptions): void {
     coach.hide();
     lessonDone();
     const li = (ic: string, text: string): string => `<li><img alt="" src="${ICON[ic]}" /><span><small>${text}</small></span></li>`;
-    pop(`${title('연습 끝!', 'quest')}<p>${w === 0 ? '첫 라운드 승리! 상대의 ♥ 가 하나 줄었어요.' : w === 1 ? '이번 라운드는 상대가 이겼어요. 내 ♥ 가 하나 줄었어요.' : '이번 라운드는 비겼어요.'}</p><ol class="steps">${li('trophy', `상대의 ♥ ${K.hearts}개를 먼저 없애면 이겨요.`)}${li('orb', `라운드마다 마나를 새로 받아요. 진 쪽은 ${K.comeback} 더 받아요.`)}${li('skill', `${K.boostRound}라운드가 끝나면 강화를 하나 골라요.`)}</ol><p><small>연습 판은 기록되지 않아요. '게임 방법' 에서 다시 할 수 있어요.</small></p><button type="button" class="btn gold big" data-x="home" id="lessonEnd">대결하러 가기</button><button type="button" class="btn quiet" data-x="on" id="lessonOn">이 판 끝까지 해 보기</button>`, (el) => {
+    pop(`${title('연습 끝!', 'quest')}${GUIDE.cheer ? `<img class="gcheer" alt="" src="${GUIDE.cheer}" />` : ''}<p>${w === 0 ? '첫 라운드 승리! 상대의 ♥ 가 하나 줄었어요.' : w === 1 ? '이번 라운드는 상대가 이겼어요. 내 ♥ 가 하나 줄었어요.' : '이번 라운드는 비겼어요.'}</p><ol class="steps">${li('trophy', `상대의 ♥ ${K.hearts}개를 먼저 없애면 이겨요.`)}${li('orb', `라운드마다 마나를 새로 받아요. 진 쪽은 ${K.comeback} 더 받아요.`)}${li('skill', `${K.boostRound}라운드가 끝나면 강화를 하나 골라요.`)}</ol><p><small>연습 판은 기록되지 않아요. '게임 방법' 에서 다시 할 수 있어요.</small></p><button type="button" class="btn gold big" data-x="home" id="lessonEnd">대결하러 가기</button><button type="button" class="btn quiet" data-x="on" id="lessonOn">이 판 끝까지 해 보기</button>`, (el) => {
       const x = el.closest<HTMLElement>('[data-x]')?.dataset.x;
       if (!x || match !== m) return;
       sfx('button');
@@ -895,7 +898,7 @@ export function startUi(o: UiOptions): void {
       sfx('button');
       lessonExit();
     });
-    if (m.winner === 0) { confetti(); sfx('job_up'); }
+    if (m.winner === 0) { confetti(); sfx('win|job_up'); }
   }
   /** 연습 판을 걷고 덱 화면으로: 판 · 전장을 비운다 */
   function lessonExit(note = ''): void {
@@ -985,7 +988,7 @@ export function startUi(o: UiOptions): void {
       // 전장과 이 판의 두 덱 그림을 받는다 (판을 시작할 때와 같다)
       const b = await makeBoard();
       b.wake();
-      await b.prepare([...d.deck, ...d.oppDeck], d.kind === 'tower');
+      await b.prepare([...d.deck, ...d.oppDeck], d.kind === 'tower', fieldOf(d.kind, d.level));
     } catch { busy = false; showToast('연결이 불안정해요. 잠시 뒤에 다시 해 주세요', 2600); return false; }
     busy = false;
     // 그림을 받는 사이에 다른 곳으로 갔으면 (결과 창의 확인을 눌렀다) 시작하지 않는다
@@ -1006,7 +1009,7 @@ export function startUi(o: UiOptions): void {
     fighting = false; comebackPop = false;
     // 방금 이긴 판의 색종이가 아직 날리고 있으면 걷는다: 다시 보는 화면에는 결과 연출이 없다
     document.querySelectorAll('.confetti').forEach((e) => e.remove());
-    b.setTower(d.kind === 'tower');
+    b.setField(fieldOf(d.kind, d.level));
     b.setLocked(true);
     b.setPaused(false);
     b.setSpeed(repSpeed);
