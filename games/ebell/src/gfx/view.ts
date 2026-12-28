@@ -22,7 +22,7 @@ import { FOE } from '../data/foes.ts';
 import { KNIGHT } from '../data/knights.ts';
 import { DEPTH, type Elem, type KnightId, type Zone } from '../data/types.ts';
 import type { Ev, Mob, World } from '../sim/world.ts';
-import { Juice } from './juice.ts';
+import { CAM, Juice } from './juice.ts';
 import { Pace } from './pace.ts';
 import { Show, type Cue } from './show.ts';
 import { ERA, Stage } from './stage.ts';
@@ -55,6 +55,10 @@ interface Text { x: number; y: number; z: number; s: string; c: string; t: numbe
 interface React { x: number; z: number; ox: number; oz: number; h: number; v: number; ax: number; az: number }
 /** 카메라를 보는 쪽 (탄환의 빛무리) */
 const QCAM = new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 4, 0, 0));
+/** 카메라 각도 (설정): 위에서 · 보통 · 옆에서 — 바닥에서 올려 잰 각도(도). 낮을수록 옆모습과 벽 · 건물이 더 보인다 */
+export const TILTS = [45, 39, 33] as const;
+/** 화면 맨 아래에 닿는 바닥의 앞뒤 자리 (어느 각도에서나 같다: 앞쪽 가장자리 밖이 드러나지 않는다) · 카메라까지의 거리 */
+const FRONT_Z = 5.73, CAM_D = 14;
 type Pose = { x: number; y: number; z: number; dir: number; moving: boolean; walk: number; vx: number; vz: number; atkT: number; atkLen: number; combo: number; hurtT: number; dead: boolean; cast: number; shape: string; lean: number; dashing: boolean; /** 이 게임만의 덧동작 (moves.ts) */ act?: Act; hip?: boolean };
 const blank = (x: number, z: number, dir: number): Pose => ({ x, y: 0, z, dir, moving: false, walk: 0, vx: 0, vz: 0, atkT: 0, atkLen: 0.3, combo: 0, hurtT: 0, dead: false, cast: 0, shape: 'nova', lean: 0, dashing: false });
 
@@ -107,7 +111,9 @@ export class View {
   private calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** 설정의 '화면 흔들림 · 번쩍임 줄이기' (기기 설정이 켜져 있으면 늘 줄인다) */
   setCalm(on: boolean): void { this.calm = on || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches); }
-  private cx = 0; private W = 1; private H = 1; private dpr = 1; lost = false;
+  private cx = 0; private W = 1; private H = 1; private dpr = 1; lost = false; private pitch = Math.PI / 4;
+  /** 카메라 각도를 바꾼다 (보이는 것만 — 싸움의 자리 · 판정은 그대로). 화면 위의 표시와 눌러서 조준하기는 project 를 거치므로 함께 맞는다 */
+  setTilt(deg: number): void { this.pitch = (Math.min(60, Math.max(25, deg)) * Math.PI) / 180; CAM.tilt = this.pitch; QCAM.setFromEuler(E.set(-this.pitch, 0, 0)); this.cam.rotation.x = -this.pitch; this.stage?.tilt(this.pitch); }
   /** 0 좋음 … 3 가장 가벼움 */
   level = 0; private slow = 0; private fast = 0; auto = true;
   /** 주인공이 말하는 중이다 (대화 화면이 정한다) */
@@ -183,7 +189,7 @@ export class View {
 
   // ── 구역 ──
   enter(z: Zone, things: Standee[]): void {
-    this.leave(); this.zone = z; this.stage = new Stage(z); this.scene.add(this.stage.group); const e = ERA[z.era];
+    this.leave(); this.zone = z; this.stage = new Stage(z); this.stage.tilt(this.pitch); this.scene.add(this.stage.group); const e = ERA[z.era];
     this.scene.background = new T.Color(OPEN.has(z.theme) ? e.fog : e.bg); this.sun.color.set(e.sun); this.sun.intensity = 2.1 * e.k; this.sky.color.set(e.sky); this.sky.groundColor.set(e.ground); this.sky.intensity = 1.25 * e.k;
     // 멈춘 구역 (움직이지 않는 사람이 있는 곳)
     this.frozen = !!z.things?.some((q) => q.still); FZ.value = this.frozen ? 1 : 0; this.fzN = 0;
@@ -267,7 +273,9 @@ export class View {
     const want = Math.min(Math.max(this.focus ?? h.x + Math.sin(h.dir) * 1.2, half - 1.5), Math.max(half - 1.5, w.w - half + 1.5)); this.cx = this.cx < 0 ? want : this.cx + (want - this.cx) * Math.min(1, dt * 5);
     this.shake = Math.max(0, this.shake - dt * 1.4); const sh = this.shake * this.shake * 6, sx = (Math.random() - 0.5) * sh, sy = (Math.random() - 0.5) * sh;
     let kx = 0, ky = 0; if (this.kickA > 0) { this.kickT += dt; const k = this.kickA * Math.exp(-this.kickT * 13) * Math.cos(this.kickT * 34); kx = -this.kickX * k; ky = this.kickY * k * 0.7; if (this.kickT > 0.45) this.kickA = 0; } // 때린 쪽으로 장면이 밀렸다가 돌아온다
-    this.cam.position.set(this.cx + sx + kx, 10 + sy + ky, 10 - 2.4); /* 화면 가운데가 z = -2.4: 뒷벽 너머의 건물과 먼 풍경이 보이게 조금 뒤를 본다 */
+    // 화면 맨 아래가 늘 같은 바닥 자리(z = 5.73)에 닿게 본다. 45도에서는 화면 가운데가 z = -2.4 이고, 각도를 낮출수록 더 뒤를 봐서 뒷벽 너머의 건물과 먼 풍경이 넓게 보인다
+    const ps = Math.sin(this.pitch), pc = Math.cos(this.pitch), z0 = FRONT_Z - VIEW_H / 2 / ps;
+    this.cam.position.set(this.cx + sx + kx, CAM_D * ps + sy + ky, z0 + CAM_D * pc);
     // 큰 타격: 화면을 아주 잠깐 당겨 본다 (싸움의 시간은 그대로다)
     this.punch = Math.max(0, this.punch - dt * 5); const zoom = 1 + this.punch * this.punch * 0.045; if (this.cam.zoom !== zoom) { this.cam.zoom = zoom; this.cam.updateProjectionMatrix(); } this.sun.position.set(this.cx - 7, 16, 9); this.sun.target.position.set(this.cx, 0, 0); this.sun.target.updateMatrixWorld();
     this.stage?.update(this.frozen ? 0 : this.t, this.cx); if (this.frozen && this.fzN++ % 20 === 0) this.frost();
