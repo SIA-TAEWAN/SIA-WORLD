@@ -389,6 +389,8 @@ export const K = {
   rateBoss: 300, rateKnight: 1700, rateGL: 500, rateGR: 2500,
   // ── 성장 ──
   /** 레벨업 값: 골드 = 레벨 × lvGold × 구간 배율, 물약 = 레벨 × 구간 배율. 구간은 1 ~ 20 · 21 ~ 40 · 41 ~ 60 · 61 ~ 80 · 81 ~ 100 */
+  /** 스테이지를 이기면 출전한 캐릭터마다 받는 전투 경험치 = 그 스테이지 적 레벨의 winXp % (물약과 같은 단위 — rules.ts 의 gainXp). 0 이면 주지 않는다 */
+  winXp: 50,
   lvGold: 50, lvBand: [1, 2, 4, 6, 16], fuseGold: 5000, trGold: 30000, stoneGold: 2000,
   sellGold: [500, 3000, 10000], sellExp: [10, 40, 100],
   // ── 스테이지 보상 ──

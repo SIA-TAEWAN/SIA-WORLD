@@ -1,10 +1,10 @@
 /** 화면의 뼈대: 재화 줄 · 탭 다섯 · 모험 · 뽑기 · 상점. 기사단은 team.ts, 더보기의 창들은 more.ts */
 import {
   BOSSES, BOSS_HINT, CHAR, DG, GEAR, GEARS, HARD, HELL, TIER_NAME, tierLevel, K, KNIGHTS, REGIONS, RULE_NOTE, STARTERS, TRAIT_NOTE,
-  CHARS, MOBS, dgFight, dgLevel, isBossStage, pasNote, powerOf, stageFight, stageName, towerFight, towerLevel, towerRule, frontRank, type Fight, type Spec,
+  CHARS, ELEMS, MOBS, edge, dgFight, dgLevel, isBossStage, pasNote, powerOf, stageFight, stageName, towerFight, towerLevel, towerRule, frontRank, type Fight, type Spec,
 } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import {
-  charOf, charRate, dgMax, dgOpen, dgOpenToday, dots, gearOpen, hardRegionOpen, hardSweepMax, hellRegionOpen, hellSweepMax, starsOf, tierOpen, isWeekend, specOf, stageOpen, subOn, sweepMax, teamSpecs, towerOpen, towerWeekDia, type Pull,
+  charOf, charRate, dgMax, dgOpen, dgOpenToday, dots, gearOpen, hardRegionOpen, hardSweepMax, hellRegionOpen, hellSweepMax, starsOf, stageXp, towerLoot, tierOpen, isWeekend, specOf, stageOpen, subOn, sweepMax, teamSpecs, towerOpen, towerWeekDia, type Pull, type Reward,
 } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { featured, pickKey, weekEnd, type Featured } from '../../../../supabase/functions/_shared/hsummon/events.ts';
 import { LOCAL_MODE } from '../net/local';
@@ -176,17 +176,33 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
   const team = s.team.map((u) => { const ch = s.chars.find((c) => c.u === u); return ch ? charCard(ch.c, { st: ch.st, lv: ch.lv, tr: ch.tr, cls: 'small' }) : '<span class="cc small empty"></span>'; }).join('');
   const dgSweep = kind === 'dg' && tier <= s.dg.best[id];
   const side = canSweep ? `<button class="btn big quiet" id="sw" type="button" aria-label="소탕">${ic('sweep')}소탕</button>` : dgSweep ? `<button class="btn big quiet" id="dgSw" type="button"${dgLeft <= 0 ? ' disabled' : ''}>${ic('sweep')}소탕</button>` : '';
+  // 유리한 원소: 적들을 가장 많이 이기는 원소 둘까지 (내 팀에 그 원소가 있으면 밝다)
+  const foeEl = f.waves.flat().map((x) => CHAR[x.c].elem);
+  const recEl = ELEMS.map((e) => ({ e, n: foeEl.reduce((a, x) => a + edge(e, x), 0) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 2);
+  const myEl = new Set(s.team.map((u) => s.chars.find((c) => c.u === u)).filter(Boolean).map((c) => CHAR[c!.c].elem));
+  const recHtml = recEl.length ? `<span class="precel"><small>유리한 원소</small>${recEl.map((x) => `<span class="${myEl.has(x.e) ? 'have' : ''}">${elDot(x.e)}</span>`).join('')}</span>` : '';
+  // 보상 미리보기: 이기면 꼭 받는 것만 (장비는 운이라 적지 않는다). 처음 깨는 스테이지는 다이아가 붙는다
+  let pre: Reward | null = null;
+  if (kind === 'stage') {
+    const first = starsOf(s, tier)[id] === 0, boss = isBossStage(id);
+    pre = tier === 2 ? { gold: lv * K.xGold, exp: lv * K.xExp, stone: K.xStone, ess: K.xRunEss } : tier === 1 ? { gold: lv * K.hGold, exp: lv * K.hExp, stone: K.hStone } : { gold: lv * 100, exp: lv * 2 };
+    if (first) pre.dia = tier === 2 ? (boss ? K.xFirstBossDia : K.xFirstDia) : tier === 1 ? (boss ? K.hFirstBossDia : K.hFirstDia) : boss ? K.firstBossDia : K.firstDia;
+  } else if (kind === 'tower') pre = towerLoot(id);
+  const xpN = kind === 'stage' ? stageXp(id, tier) : 0;
+  const preHtml = pre ? `<div class="prew"><small>이기면</small>${rewardTiles(pre)}${xpN ? `<span class="pxp">전투 경험치<b>+${xpN}</b></span>` : ''}</div>` : '';
   const p = pop(`${title(name, kind === 'tower' ? 'tower' : 'dungeon')}
     <div class="pstage" style="background-image:url('${bgOf(kind, id).far}')">
       <div class="pinfo"><span class="chip">${hell ? `권장 Lv.${K.lvCap[3]} · 초월` : `권장 Lv.${lv}`}</span><span class="waves" aria-label="적 ${f.waves.length}번">${'<i></i>'.repeat(f.waves.length)}</span>${f.boss ? '<span class="chip bossc">BOSS</span>' : ''}${kind === 'dg' ? `<span class="chip">오늘 ${dgLeft}회</span>${isWeekend(s.day) ? '<span class="rib x2">2배</span>' : ''}` : ''}</div>
       ${foes(f)}
     </div>
-    ${f.rule ? `<p class="rule">${RULE_NOTE[f.rule]}</p>` : ''}${affixHtml}${hintHtml}
+    ${f.rule ? `<p class="rule">${RULE_NOTE[f.rule]}</p>` : ''}${affixHtml}${hintHtml}${recHtml || preHtml ? `<div class="pmeta">${recHtml}${preHtml}</div>` : ''}
     <div class="vsbar">${vsHtml(myPower(), needMemo.get(needKey(needK, teamSpecs(s))) ?? null)}</div>
     <div class="teamline"><div class="cards four">${team}</div><button class="btn tool" id="reco" type="button" aria-label="추천 편성">${ic('reco')}<span>추천</span></button></div>
     <div class="${side ? 'two go2' : ''}"><button class="btn gold big" id="go" type="button"${kind === 'dg' && dgLeft <= 0 ? ' disabled' : ''}>전투 시작</button>${side}</div>`, { tint: hell ? 'purple' : f.boss || hard ? 'red' : '' });
   // 어느 전투의 준비 창인지 적어 둔다 (튜토리얼이 1-1 의 창을 알아본다)
   p.dataset.prep = needK;
+  // 아래에서 올라오는 준비 시트 (style.css 의 .pop.sheet)
+  p.closest('.pop')?.classList.add('sheet');
   $('#go', p).onclick = () => { void fight(kind, id, tier); };
   const job = ++needJob;
   const alive = (): boolean => job === needJob && p.isConnected && !p.parentElement?.classList.contains('hidden');
@@ -265,10 +281,13 @@ function drawAdv(v: HTMLElement): void {
       // 그 스테이지에 나오는 적의 얼굴 (보스 스테이지는 보스)
       const f = stageFight(id);
       const lead = boss ? reg.boss : f.waves[0][k % f.waves[0].length].c;
-      return `<button class="stage${hard ? ' hard' : ''}${hell ? ' hell' : ''}${ok ? '' : ' off'}${next ? ' next' : ''}${boss ? ' boss' : ''}" type="button" data-st="${id}"${ok ? '' : ' disabled'}>
-        <img class="sf" alt="" src="${faceOf(lead)}" /><b>${stageName(id)}</b>${boss ? '<em>BOSS</em>' : ''}
+      return `<button class="stage${hard ? ' hard' : ''}${hell ? ' hell' : ''}${ok ? '' : ' off'}${next ? ' next' : ''}${boss ? ' boss' : ''}${ok && rec[id] ? ' done' : ''}" type="button" data-st="${id}"${ok ? '' : ' disabled'} style="left:${MAP_AT[k][0]}%;top:${MAP_AT[k][1]}%">
+        ${next ? '<i class="here"></i>' : ''}<span class="sn"><img class="sf" alt="" src="${faceOf(lead)}" /></span><b>${stageName(id)}</b>${boss ? '<em>BOSS</em>' : ''}
         <span class="st3">${ok ? [1, 2, 3].map((i) => `<i class="${i <= rec[id] ? 'on' : ''}">★</i>`).join('') : lockIc()}</span></button>`;
     }).join('');
+    // 지도: 지역 그림 위에 길을 따라 놓인 마디 열 개 (MAP_AT). reach = 갈 수 있는 마디 수 — 거기까지의 길이 금빛이다
+    const mapBg = bgOf('stage', region * 10);
+    const reach = Array.from({ length: 10 }, (_, k) => (hard ? tierOpen(s, region * 10 + k, tier) : open(region * 10 + k))).filter(Boolean).length;
     const sum = (a: number[]): number => a.slice(region * 10, region * 10 + 10).reduce((x, y) => x + y, 0);
     const got = sum(s.stars), hgot = sum(s.hstars), xgot = sum(s.xstars);
 // 별은 지금 보는 난이도 것만 그림 위에. 나머지는 난이도 단추에 (세 줄을 그림 위에 쓰면 보스를 덮는다)
@@ -278,17 +297,22 @@ function drawAdv(v: HTMLElement): void {
     const diffSeg = hardSeen ? seg('df', dfs, diff) : '';
     const hardNote = hell ? (!xOpen ? `<p class="rule soft hardlock">${lockIc()}${region + 1}-10 보스를 어려움으로 깨면 열려요</p>` : `<p class="rule hardrule hellrule"><b>${HELL.affix[region].n}</b>적 모두: ${HELL.affix[region].pas.map(pasNote).join(' · ')}<span class="essn">${cur('ess', s.ess)}</span></p>`) : hard && !hOpen ? `<p class="rule soft hardlock">${lockIc()}${region + 1}-10 보스를 보통으로 깨면 열려요</p>` : hard ? `<p class="rule hardrule"><b>${HARD.affix[region].n}</b>적 모두: ${pasNote(HARD.affix[region].pas)}</p>` : '';
     v.innerHTML = `${tabs}<div class="regwrap"><div class="chips regions">${REGIONS.map((r, i) => `<button class="chip${i === region ? ' on' : ''}${open(i * 10) ? '' : ' off'}" type="button" data-rg="${i}">${open(i * 10) ? '' : lockIc()}${i + 1}. ${r.name}</button>`).join('')}</div></div>
-      <div class="rbanner${bgOf('stage', region * 10).ground ? '' : ' hall'}" style="background-image:url('${bgOf('stage', region * 10).far}')">
-        <span class="rb-m">${reg.mobs.map((m, i) => `<img alt="" src="${faceOf(m)}" style="animation-delay:${-i * 0.7}s" />`).join('')}<img class="b" alt="" src="${faceOf(reg.boss)}" /></span>
-        <div class="rb-t"><b>${region + 1}. ${reg.name}</b><span class="rb-s${hell ? ' x' : hard ? ' h' : ''}"><i>★</i>${hell ? xgot : hard ? hgot : got}/30</span></div></div>
-      ${diffSeg}${hardNote}<div class="stages${hard ? ' hardgrid' : ''}">${stages}</div>`;
+      ${diffSeg}${hardNote}<div class="stages stagemap${hard ? ' hardgrid' : ''}${hell ? ' hellmap' : ''}${mapBg.ground ? '' : ' hall'}" style="--far:url('${mapBg.far}');--ground:${mapBg.ground ? `url('${mapBg.ground}')` : 'none'}">
+        <div class="sm-plate"><b>${region + 1}. ${reg.name}</b><span class="rb-s${hell ? ' x' : hard ? ' h' : ''}"><i>★</i>${hell ? xgot : hard ? hgot : got}/30</span></div>
+        <svg class="sm-path" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline class="all" points="${MAP_AT.map((p) => p.join(',')).join(' ')}" /><polyline class="went" points="${MAP_AT.slice(0, Math.max(1, reach)).map((p) => p.join(',')).join(' ')}" /></svg>
+        ${stages}</div>`;
     v.querySelector('.regions .on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    // 지금 할 스테이지가 화면 밖 (낮은 화면의 지도 아래쪽) 이면 보이는 데까지만 내린다
+    v.querySelector('.stagemap .stage.next')?.scrollIntoView({ block: 'nearest' });
     for (const b of v.querySelectorAll<HTMLElement>('[data-rg]')) b.onclick = () => { region = Number(b.dataset.rg); v.scrollTop = 0; draw(); };
     for (const b of v.querySelectorAll<HTMLElement>('[data-st]')) b.onclick = () => prep('stage', Number(b.dataset.st), tier);
     onSeg(v, 'df', (id) => { diff = id; draw(); });
   }
   onSeg(v, 'adv', (id) => { advTab = id; v.scrollTop = 0; draw(); if (id === 'arena') arenaEnter(); });
 }
+
+/** 스테이지 지도의 마디 자리 (지도 상자의 %, 왼쪽 아래에서 굽이굽이 올라가 오른쪽 위의 보스까지) */
+const MAP_AT: [number, number][] = [[15, 90], [39, 84], [63, 90], [85, 77], [64, 65], [39, 70], [15, 57], [29, 40], [55, 46], [74, 22]];
 
 // ───── 뽑기 ─────
 /** 전설 캐릭터는 목록보다 먼저 한 명씩 크게 보여 준다 (저절로 지나간다 — 누를 것이 없다) */

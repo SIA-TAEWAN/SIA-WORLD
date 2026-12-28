@@ -297,11 +297,26 @@ export const SHRINES: { id: ShrineId; n: string; d: string; c: string; sec: numb
 ];
 
 // ── 보석 ── 열쇠 = '<원소><단계>' (fire1 … earth5). 셋을 합치면 다음 단계
+// 디아블로 2 처럼 같은 보석이 박는 장비의 묶음마다 다른 효과를 낸다 (주인 요청 2026-12-28: 어느 홈에나 공격만 박는 것이 답이 되지 않게).
+// 무기 = 공격 · 방어구 = 방어와 생존만 · 장신구 = 보조. 박힌 보석은 열쇠만 저장하고(Item.j) 효과는 쓸 때 계산하므로, 표를 고쳐도 저장된 장비는 그대로 둔다
 export const GEM_MAX = 5;
-export const GEM_V = [0, 3, 5, 8, 12, 18];
-export const GEM_OPT: Record<Core, OptId> = { fire: 'atk', water: 'hp', wind: 'cdmg', earth: 'dr' };
-/** 받는 피해 감소는 값이 세서 3분의 1 */
-export const gemValue = (e: Core, lv: number): number => (e === 'earth' ? Math.ceil(GEM_V[lv] / 3) : e === 'wind' ? GEM_V[lv] * 1.5 : GEM_V[lv]);
+export type GemPlace = 'weapon' | 'armor' | 'jewel';
+/** 그 칸의 묶음: 무기 · 보조 무기 / 투구 · 갑옷 · 장갑 · 허리띠 · 신발 / 목걸이 · 반지 */
+export const gemPlace = (s: SlotId): GemPlace => (s === 'weapon' || s === 'off' ? 'weapon' : s === 'neck' || s === 'ring' ? 'jewel' : 'armor');
+export const GEM_PLACE_NAME: Record<GemPlace, string> = { weapon: '무기', armor: '방어구', jewel: '장신구' };
+/** 묶음의 차례와 그 묶음의 칸 하나 (화면에서 세 효과를 나란히 보일 때) */
+export const GEM_PLACES: { id: GemPlace; s: SlotId }[] = [{ id: 'weapon', s: 'weapon' }, { id: 'armor', s: 'armor' }, { id: 'jewel', s: 'ring' }];
+/** [옵션, 1 … 5단계의 값(%)]. 무기 홈은 적어서(무기 · 보조 무기뿐) 예전 값(공격력 3 · 5 · 8 · 12 · 18)보다 크다. 받는 피해 감소 · 치명타 확률 · 재사용 감소 · 이동 속도는 값이 세서 낮게 */
+export const GEM_FX: Record<GemPlace, Record<Core, [OptId, number[]]>> = {
+  weapon: { fire: ['atk', [6, 10, 15, 22, 32]], water: ['skill', [7, 12, 18, 26, 38]], wind: ['cdmg', [8, 13, 20, 30, 45]], earth: ['area', [3, 5, 7, 10, 14]] },
+  armor: { fire: ['hp', [5, 8, 12, 18, 26]], water: ['mana', [6, 10, 15, 22, 32]], wind: ['speed', [1, 1.5, 2, 3, 4]], earth: ['dr', [1, 2, 3, 4, 6]] },
+  jewel: { fire: ['crit', [1, 1.5, 2, 3, 4]], water: ['cdr', [1, 1.5, 2, 3, 4]], wind: ['gold', [5, 8, 12, 18, 26]], earth: ['status', [5, 8, 12, 18, 26]] },
+};
+/** 보석(열쇠)을 그 칸에 박았을 때의 [옵션, 값]. 화면 · 서버 · 봇이 모두 이것만 쓴다. 모르는 열쇠는 null (효과 없음) */
+export const gemOpt = (key: string, s: SlotId): [OptId, number] | null => {
+  const f = GEM_FX[gemPlace(s)], e = key.slice(0, -1), x = Object.hasOwn(f, e) ? f[e as Core] : null, v = x?.[1][Number(key.slice(-1)) - 1];
+  return x && v ? [x[0], v] : null;
+};
 export const GEM_NAME: Record<Core, string> = { fire: '불의 보석', water: '물의 보석', wind: '바람의 보석', earth: '땅의 보석' };
 
 // ── 현상금 ── 새벽 5시(한국 시간)에 바뀌고 하루 셋

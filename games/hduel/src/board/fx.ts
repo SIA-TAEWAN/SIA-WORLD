@@ -94,6 +94,8 @@ export class Fx {
     make('hd:streak', 48, 12, (c) => { const g = c.createLinearGradient(0, 0, 48, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.8, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,1)'); c.fillStyle = g; c.beginPath(); c.moveTo(0, 6); c.quadraticCurveTo(34, -1, 48, 6); c.quadraticCurveTo(34, 13, 0, 6); c.fill(); });
     make('hd:leaf', 20, 12, (c) => { c.fillStyle = '#fff'; c.beginPath(); c.moveTo(0, 6); c.quadraticCurveTo(10, -4, 20, 6); c.quadraticCurveTo(10, 16, 0, 6); c.fill(); });
     make('hd:bubble', 24, 24, (c) => { c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.beginPath(); c.arc(12, 12, 9, 0, 6.2832); c.stroke(); c.fillStyle = 'rgba(255,255,255,0.28)'; c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(8.5, 8.5, 2.2, 0, 6.2832); c.fill(); });
+    // 상성 유리: 위로 겹친 두 화살촉
+    make('hd:edge', 40, 40, (c) => { c.strokeStyle = '#fff'; c.lineWidth = 7; c.lineJoin = 'round'; c.lineCap = 'round'; for (const y of [18, 33]) { c.beginPath(); c.moveTo(6, y); c.lineTo(20, y - 12); c.lineTo(34, y); c.stroke(); } });
     // 빛기둥: 가운데가 밝고 위로 갈수록 옅다
     make('hd:beam', 64, 256, (c) => {
       const g = c.createLinearGradient(0, 0, 64, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.28, 'rgba(255,255,255,0.14)'); g.addColorStop(0.5, 'rgba(255,255,255,0.95)'); g.addColorStop(0.72, 'rgba(255,255,255,0.14)'); g.addColorStop(1, 'rgba(255,255,255,0)');
@@ -318,6 +320,8 @@ export class Fx {
     const burst = `fx:${FX_ELEM[e]}_burst`;
     // 새 원소: 제 그림이 있으면 그것이 가운데 그림을 대신한다 (알갱이 · 번개 · 오므라듦은 그대로)
     const drew = !OWN(e) && this.own(e, 'burst', x, y, { size: h * 1.15 * big, ms: 280, rot: rnd(0, 6), delay: e === 'gravity' ? 170 : 0 });
+    // 맞는 순간의 하얀 심: 어느 원소든 '딱' 하고 맞은 자리가 보인다
+    if (!this.calm) this.flash('hd:dot', x, y, { size: h * 0.75 * big, from: 0.35, ms: 110, tint: 0xffffff, depth: 91 });
     switch (e) {
       case 'fire':
         this.flash(burst, x, y, { size: h * 1.05 * big, ms: 260, rot: rnd(0, 6) });
@@ -370,6 +374,27 @@ export class Fx {
       this.flash('fx2:crit', x, y, { size: h * 1.35, from: 0.35, ms: 240, rot: rnd(-0.4, 0.4), alpha: 0.95, depth: 92 });
       this.ring(x, y, hi, h * 1.7, 260);
     }
+  }
+
+  /** 상성이 유리한 타격: 맞은 자리에 주황 화살촉이 튀어 오르고 고리 · 빛줄기가 더 크게 퍼진다 (heavy = 큰 한 방) */
+  edge(x: number, y: number, h: number, heavy: boolean): void {
+    if (this.calm) return;
+    const k = heavy ? 1.3 : 1;
+    this.flash('hd:edge', x + h * 0.34, y - h * 0.5, { size: h * 0.5 * k, from: 0.4, ms: 420, tint: 0xffb23d, depth: 99, pop: true, add: false });
+    this.ring(x, y, 0xffb23d, h * 1.5 * k, 240);
+    this.bits(x, y, { tex: 'hd:streak', tint: [0xffe08a, 0xffb23d], n: heavy ? 6 : 3, v: h * 4.6, life: 0.22, size: h * 0.36, stretch: true, drag: 4 });
+  }
+  /** 마지막 유닛이 쓰러지는 결정타: 사방으로 뻗는 빛줄기 · 겹친 고리 · 큰 별빛 (느린 화면 한 박자 동안 보인다) */
+  finish(e: Elem, x: number, y: number, h: number): void {
+    if (this.calm) return;
+    const [, mid, hi] = TONE[e];
+    this.tint(0xffffff, 0.2, 240);
+    this.flash('fx2:crit', x, y, { size: h * 2.6, from: 0.3, ms: 300, rot: rnd(-0.4, 0.4), depth: 95, must: true });
+    this.flash('fx2:star', x, y, { size: h * 3.4, from: 0.25, ms: 380, tint: hi, spin: 1.4, depth: 94, must: true });
+    this.ring(x, y, 0xffffff, h * 3.6, 360, { must: true });
+    this.ring(x, y, mid, h * 5, 520, { delay: 60, must: true });
+    this.bits(x, y, { tex: 'hd:streak', tint: [0xffffff, hi, mid], n: 16, v: h * 8, life: 0.36, size: h * 0.6, stretch: true, drag: 3.5 });
+    this.bits(x, y, { tex: 'fx2:star', tint: [hi, 0xffffff], n: 8, v: h * 3, up: h * 2.4, g: h * 6, life: 0.8, size: h * 0.3, spin: 7 });
   }
 
   // ----- 묶음: 기술 -----
@@ -461,7 +486,7 @@ export class Fx {
 
   // ----- 묶음: 그 밖 -----
   /** 쓰러질 때: 원소 빛이 터지고 파편 · 연기 · 넋이 흩어진다 */
-  death(e: Elem, x: number, y: number, h: number): void {
+  death(e: Elem, x: number, y: number, h: number, dir = 0): void {
     const [deep, mid, hi] = TONE[e];
     const burst = `fx:${FX_ELEM[e]}_burst`;
     if (!this.own(e, 'burst', x, y, { size: h * 2, ms: 420, rot: rnd(0, 6), must: true })) this.flash(burst, x, y, { size: h * 1.9, ms: 400, tint: OWN(e) ? undefined : ELEM_COLOR[e], rot: rnd(0, 6), must: true });
@@ -470,6 +495,8 @@ export class Fx {
     this.ring(x, y, mid, h * 1.9, 380, { must: true });
     this.ring(x, y, 0xffffff, h * 2.6, 460, { delay: 80 });
     this.bits(x, y, { tex: 'hd:shard', tint: [mid, deep, mid, hi], n: 10, v: h * 3.4, up: h * 2, g: h * 9, life: 0.7, size: h * 0.2, spin: 16 });
+    // 튕겨 나가는 쪽(dir)으로 더 세게 날아가는 조각
+    if (dir) this.bits(x, y, { tex: 'hd:shard', tint: [hi, mid], n: 6, v: h * 5.5, up: h * 1.6, g: h * 10, life: 0.6, size: h * 0.24, spin: 18, ang: dir > 0 ? 0 : Math.PI, cone: 1.1 });
     this.bits(x, y, { tex: 'hd:streak', tint: [0xffffff, hi], n: 6, v: h * 5, life: 0.3, size: h * 0.4, stretch: true, drag: 4 });
     this.bits(x, y + h * 0.3, { tex: 'fx2:smoke', tint: [0xe6dcc6], n: 2, v: h * 0.9, life: 0.5, size: h * 0.4, grow: 0.8, alpha: 0.35, add: false, spread: h * 0.25 });
     this.bits(x, y, { tint: [hi], n: 4, v: h * 0.4, up: h * 1.6, g: -h * 1, life: 0.9, size: h * 0.22, spread: h * 0.3, ang: -1.5708, cone: 0.6 });

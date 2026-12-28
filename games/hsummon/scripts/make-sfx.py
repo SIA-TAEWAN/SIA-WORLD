@@ -750,6 +750,44 @@ def buy(rng):
 
 
 #: 이름 → (만드는 함수, 크기 종류, 길이 상한 초)
+def hit_snap(rng):
+    """타격의 날카로운 층: 짧은 '탁' (원작의 타격음은 낮은 '쿵' 뿐이라 그 위에 얹는다 — src/battle/feel.ts)"""
+    m = Mix(0.14)
+    m.add(click(rng, 1800, 7000, 0.007), 0.0, 1.0)
+    m.add(osc(glide(1500, 520, 0.045, 0.6), 0.045) * ad(0.045, 0.001, 0.012), 0.0, 0.6)
+    m.add(bp(noise(0.07, rng), 800, 2600) * ad(0.07, 0.001, 0.018), 0.0, 0.45)
+    return m.buf
+
+
+def hit_weak(rng):
+    """약점을 찔렀다: 쨍 하고 갈라지는 소리 + 올라가는 맑은 두 음"""
+    m = Mix(0.38)
+    m.add(click(rng, 3000, 9000, 0.006), 0.0, 0.8)
+    m.add(osc(glide(900, 2000, 0.07, 0.7), 0.07, "soft") * ad(0.07, 0.002, 0.03), 0.0, 0.45)
+    m.add(bell("E6", 0.3, 0.09, 1.0), 0.012, 0.8).add(bell("B6", 0.26, 0.07, 0.9), 0.055, 0.6)
+    m.add(thump(240, 130, 0.035), 0.0, 0.4)
+    return reverb(m.buf, 0.1, 0.16)
+
+
+def hit_block(rng):
+    """막힘 · 저항: 울림 없는 둔탁한 '턱'"""
+    m = Mix(0.2)
+    m.add(thump(300, 170, 0.03), 0.0, 0.8)
+    m.add(bp(noise(0.07, rng), 500, 1900) * ad(0.07, 0.001, 0.018), 0.0, 1.0)
+    m.add(pluck("G4", 0.12, 0.03), 0.0, 0.4)
+    return lp(m.buf, 2400, 3)
+
+
+def ko(rng):
+    """처치: 묵직한 쿵 + 부서지며 흩어지는 소리 + 작은 반짝임"""
+    m = Mix(0.55)
+    m.add(thump(170, 60, 0.11), 0.0, 1.0)
+    m.add(sweep_noise(0.3, 5200, 700, rng, 2.5, 0.6) * ad(0.3, 0.002, 0.09), 0.01, 0.5)
+    m.add(click(rng, 2500, 7000, 0.008), 0.0, 0.5)
+    sparkle(m, rng, 4, 0.08, 0.3, 0.1)
+    return reverb(m.buf, 0.12, 0.2)
+
+
 SOUNDS = {
     "tap": (tap, "tap", 0.14), "tap_main": (tap_main, "ui", 0.34), "tap_back": (tap_back, "tap", 0.18), "tap_card": (tap_card, "tap", 0.1), "tap_num": (tap_num, "tap", 0.11),
     "ui_open": (ui_open, "ui", 0.3), "ui_close": (ui_close, "ui", 0.28), "ui_tab": (ui_tab, "ui", 0.16), "ui_toggle": (ui_toggle, "ui", 0.2), "ui_deny": (ui_deny, "ui", 0.36),
@@ -763,6 +801,8 @@ SOUNDS = {
     "get_dia": (get_dia, "reward", 0.55), "get_ticket": (get_ticket, "reward", 0.5), "claim": (claim, "soft", 0.45), "enhance": (enhance, "reward", 0.7), "promote": (promote, "reward", 1.0),
     "awaken": (awaken, "big", 1.5), "equip": (equip, "soft", 0.22), "sell": (sell, "soft", 0.6), "quest": (quest, "reward", 0.7), "region_open": (region_open, "big", 1.5),
     "record": (record, "big", 1.0), "buy": (buy, "reward", 0.65),
+    # 타격감 (2026-12-28): 타격의 날카로운 층 · 약점 · 막힘 · 처치 — 원작의 타격음 (낮은 쿵) 위에 겹쳐 낸다
+    "hit_snap": (hit_snap, "battle", 0.14), "hit_weak": (hit_weak, "battle", 0.4), "hit_block": (hit_block, "battle", 0.2), "ko": (ko, "battle", 0.55),
 }
 
 

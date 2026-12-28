@@ -12,6 +12,8 @@ import { ELEM_COLOR, FXA, FX_ELEM, RIG_URL, lookOf, poseOf, type Bg } from './lo
 import { BattleFx } from './fx';
 
 import { calm } from '../settings';
+import { buzz } from '../haptic';
+import { dieVib } from './feel';
 const FONT = "Jua, 'Jua Rest', 'HS Sym', Pretendard, sans-serif";
 /** 캔버스 글자는 글꼴이 늦게 와도 다시 그려지지 않는다 → 첫 전투 글자를 그리기 전에 주아 · 기호 글꼴을 기다린다 (보통은 메뉴가 이미 받아 두었다; 못 받아도 1.5초 뒤에는 시작한다) */
 /** 캔버스는 화면보다 DPR 배 크다 (createBattleView) → 글자의 가장 작은 크기도 그만큼 곱해야 화면에서 11px 아래로 내려가지 않는다 */
@@ -26,7 +28,7 @@ const ST_NAME: Record<string, string> = { burn: '화상', poison: '독', stun: '
 const ST_GOOD = new Set(['taunt', 'defup', 'dmgdn', 'haste', 'atkup']);
 const ST_COLOR: Record<string, string> = { burn: '#ff9d5c', poison: '#c88bff', stun: '#fff3b0', bind: '#9fe08a', slow: '#9fd8ff', atkdn: '#c9c6e0', taunt: '#ffd766', defup: '#9fe6ff', dmgdn: '#9fe6ff', haste: '#b6ffb0', atkup: '#ffb86b' };
 
-export interface ViewHooks { sfx(name: string): void; tap(i: number): void; /** 고를 대상이 아닌 유닛을 눌렀다 (정보 창) */ info?(i: number): void; cutin(u: BU, name: string): Promise<void> }
+export interface ViewHooks { /** rate = 음높이 배율, gain = 크기 배율 */ sfx(name: string, rate?: number, gain?: number): void; tap(i: number): void; /** 고를 대상이 아닌 유닛을 눌렀다 (정보 창) */ info?(i: number): void; cutin(u: BU, name: string): Promise<void> }
 /** 새 상태 · 고유 능력이 낸 말풍선 (이름 · 색 · 좋은 효과인가). 예전 상태는 위의 ST_NAME · ST_COLOR */
 const SAY2: Record<string, [string, string, boolean]> = { wet: ['젖음', '#8fd0ff', false], shock: ['감전', '#ffe86b', false], bleed: ['출혈', '#ff8a8a', false], immune: ['면역', '#e8f6ff', true], counter: ['반격!', '#ffd766', true], cleanse: ['정화', '#aef0ff', true], enrage: ['격노!', '#ff5c5c', false] };
 const DOT_COLOR: Record<string, string> = { burn: '#ff9d5c', poison: '#c88bff', bleed: '#ff7a7a', thorns: '#e8d9a8' };
@@ -65,7 +67,13 @@ class UnitView {
   hp: number; max: number; sh: number;
   dead = false;
   marked = false; focused = false;
-  private lunge = 0; private flash = 0; private gone = 0; private pulse = Math.random() * 6; private base = 1; private pose = 0; private key = '';
+  /** 치는 몸짓 (1 → 0). 맞는 순간이 가운데 (0.5) 에 오도록 rate 를 맞춘다 */
+  private lunge = 0; private lungeRate = 2.5;
+  /** 달려들기: 제자리에서 대상 앞까지의 거리, 튀어 나가기 전의 움츠림 (초), 돌아오기까지 (초, 음수 = 아직 정해지지 않음) */
+  private dx = 0; private dy = 0; private dashWait = 0; private homeWait = -1;
+  /** 쓰러지는 순간 하얗게 굳어 있는 시간 (초) */
+  private hold = 0; private white = false;
+  private flash = 0; private gone = 0; private pulse = Math.random() * 6; private base = 1; private pose = 0; private key = '';
   /** 실제 그림의 키 (체력 막대 · 상태 글자가 머리 바로 위에 오게) */
   private top: number;
   /** 발밑의 오라 (끝없이 반짝인다 — destroy 에서 멈춘다) */
@@ -118,21 +126,34 @@ class UnitView {
   kb = 1;
   get headY(): number { return this.top; }
   place(x: number, y: number, now = false): void { this.tx = x; this.ty = y; if (now) this.root.setPosition(x, y); }
-  attack(kind: AttackKind): void {
-    if (this.rig) this.rig.attack(kind);
-    else { this.lunge = 1; this.swap('hit'); }
+  /** lead = 맞는 순간까지 (×1 기준 ms): 그동안 움츠렸다가 달려들고, 맞힌 뒤 같은 시간에 걸쳐 돌아온다 */
+  attack(kind: AttackKind, lead = 200): void {
+    if (this.rig) this.rig.attack(kind); else this.swap('hit');
+    this.lunge = 1; this.lungeRate = 500 / Math.max(80, lead);
   }
+  /** 연타의 둘째 타격부터: 맞히는 자세로 바로 돌아가 한 번 더 찌른다 */
+  jab(): void { if (!this.dead) this.lunge = Math.max(this.lunge, 0.56); }
+  /** 대상 앞 (x, y) 까지 달려든다. home() 을 부를 때까지 거기 머문다 */
+  dash(x: number, y: number, lead = 200): void { this.dx = x - this.tx; this.dy = y - this.ty; this.dashWait = (lead / 1000) * 0.3; this.homeWait = -1; }
+  /** 타격 사건이 왔다: 아직 가는 중이면 (느린 기기 · 긴 프레임) 바로 대상 앞에, 다 뻗은 자세로 맞춘다 — 맞는 순간과 몸짓이 어긋나지 않게 */
+  arrive(): void {
+    if (this.dx !== 0 || this.dy !== 0) { this.dashWait = 0; this.root.x += (this.tx + this.dx - this.root.x) * 0.85; this.root.y += (this.ty + this.dy - this.root.y) * 0.85; }
+    if (this.lunge > 0.5) this.lunge = 0.5;
+  }
+  /** 제자리로 (after ms 뒤에) */
+  home(after = 0): void { if (this.dx !== 0 || this.dy !== 0) this.homeWait = Math.max(0, after / 1000); }
   hurt(): void { if (this.rig) this.rig.hurt(); else this.swap('hurt'); this.flash = 1; }
   private swap(pose: 'hit' | 'hurt'): void {
     const p = poseOf(this.u.c, pose, Math.min(this.u.st, 3));
     if (this.img && p && this.scene.textures.exists(p)) { this.img.setTexture(p); this.pose = 0.32; }
   }
-  die(): void { this.dead = true; if (this.rig) this.rig.dead = true; this.draw(); }
-  rise(): void { this.dead = false; this.gone = 0; if (this.rig) this.rig.dead = false; this.root.setAlpha(1); if (this.img) this.img.setAngle(0); this.draw(); }
+  die(): void { this.dead = true; this.dx = this.dy = 0; this.hold = calm() ? 0 : 0.11; if (this.rig) this.rig.dead = true; this.draw(); }
+  rise(): void { this.dead = false; this.gone = 0; this.hold = 0; this.unwhite(); if (this.rig) this.rig.dead = false; this.root.setAlpha(1); if (this.img) this.img.setAngle(0); this.draw(); }
   say(text: string, color: string): void {
     const t = this.scene.add.text(this.root.x, this.root.y - this.top - 22, text, { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.max(Math.round(12 * DPR), Math.round(this.h * 0.17)) + 'px', color, stroke: '#2a1a0a', strokeThickness: (this.scene as BattleScene).bright ? 4 : 3 }).setOrigin(0.5, 1).setDepth(90);
     this.scene.tweens.add({ targets: t, y: t.y - this.h * 0.25, alpha: 0, duration: 800, ease: 'Quad.easeOut', onComplete: () => t.destroy() });
   }
+  private unwhite(): void { if (this.white && this.img) { if (this.tint !== undefined) this.img.setTint(this.tint); else this.img.clearTint(); } this.white = false; }
   setTag(text: string): void { this.tag.setText(text); }
   draw(): void {
     const g = this.bar;
@@ -145,10 +166,15 @@ class UnitView {
     g.fillStyle(ELEM_COLOR[this.u.elem]).fillCircle(-w / 2 - 6, y + 3, 4);
     g.lineStyle(1, 0x2a1a0a).strokeCircle(-w / 2 - 6, y + 3, 4);
   }
-  step(dt: number): void {
-    const k = Math.min(1, dt * 12);
-    this.root.x += (this.tx - this.root.x) * k;
-    this.root.y += (this.ty - this.root.y) * k;
+  /** dt = 몸짓의 시간 (배속은 2배까지만 따라간다), adt = 행동의 시간 (배속 그대로 — 사건의 박자와 맞아야 하는 것: 치는 몸짓 · 달려들기) */
+  step(dt: number, adt: number): void {
+    let gx = this.tx, gy = this.ty, k = Math.min(1, dt * 12);
+    if (this.dx !== 0 || this.dy !== 0) {
+      if (this.dashWait > 0) this.dashWait -= adt; else { gx += this.dx; gy += this.dy; k = Math.min(1, adt * 30); }
+      if (this.homeWait >= 0 && (this.homeWait -= adt) < 0) { this.dx = this.dy = 0; this.homeWait = -1; }
+    }
+    this.root.x += (gx - this.root.x) * k;
+    this.root.y += (gy - this.root.y) * k;
     this.root.setDepth(10 + this.root.y / 10);
     if (this.rig) this.rig.step(dt);
     if (this.pose > 0) { this.pose -= dt; if (this.pose <= 0 && this.img) this.img.setTexture(this.key); }
@@ -158,12 +184,15 @@ class UnitView {
     const ease = (k: number): number => k * k * (3 - 2 * k);
     if (this.lunge > 0) {
       // 치는 몸짓 (치는 그림이 따로 없는 캐릭터도 살아 보이게): 움츠렸다가 → 길게 늘어나며 달려들고 → 눌리며 돌아온다
-      this.lunge = Math.max(0, this.lunge - dt * 3.4);
+      // 맞는 순간 (p = 0.5) 이 타격 사건과 겹친다: 그때 멈칫이 걸리면 다 뻗은 자세로 굳는다
+      this.lunge = Math.max(0, this.lunge - adt * this.lungeRate);
       const p = 1 - this.lunge;
-      if (p < 0.2) { const k = p / 0.2; ox = -0.1 * k; sx = 1 - 0.08 * k; sy = 1 + 0.07 * k; ang = -6 * k; }
-      else if (p < 0.45) { const k = ease((p - 0.2) / 0.25); ox = -0.1 + 0.52 * k; sx = 0.92 + 0.24 * k; sy = 1.07 - 0.17 * k; ang = -6 + 14 * k; }
-      else { const k = ease((p - 0.45) / 0.55); ox = 0.42 * (1 - k); sx = 1.16 - 0.16 * k; sy = 0.9 + 0.1 * k; ang = 8 * (1 - k); }
+      if (p < 0.24) { const k = ease(p / 0.24); ox = -0.13 * k; sx = 1 - 0.1 * k; sy = 1 + 0.08 * k; ang = -8 * k; }
+      else if (p < 0.5) { const k = ((p - 0.24) / 0.26) ** 2; ox = -0.13 + 0.57 * k; sx = 0.9 + 0.28 * k; sy = 1.08 - 0.2 * k; ang = -8 + 18 * k; }
+      else { const k = ease((p - 0.5) / 0.5); ox = 0.44 * (1 - k); sx = 1.18 - 0.18 * k; sy = 0.88 + 0.12 * k; ang = 10 * (1 - k); }
       if (soft) { sx = 1; sy = 1; ang = 0; ox *= 0.6; }
+      // 뼈대 기사는 제 치는 동작이 따로 있다: 몸 전체의 움츠림 · 내딛기만 조금 얹는다
+      if (this.rig) { ox *= 0.45; sx = 1; sy = 1; ang = 0; }
     }
     if (this.flash > 0) {
       // 맞는 몸짓: 하얗게 번쩍 → 붉게 물들었다 돌아오고, 뒤로 밀리며 젖혀진다
@@ -176,14 +205,24 @@ class UnitView {
       }
       const k2 = q < 0.18 ? ease(q / 0.18) : 1 - ease((q - 0.18) / 0.82);
       ox -= (soft ? 0.06 : 0.17 * this.kb) * k2;
-      if (!soft) { oy = -0.05 * Math.sin(Math.min(1, q * 2.2) * Math.PI); ang -= 13 * k2; sx *= 1 - 0.1 * k2; sy *= 1 + 0.06 * k2; }
+      // 세게 맞을수록 (kb) 더 젖혀지고 더 찌그러진다
+      if (!soft) { const m = Math.min(1.5, 0.55 + this.kb * 0.45); oy = -0.05 * m * Math.sin(Math.min(1, q * 2.2) * Math.PI); ang -= 13 * m * k2; sx *= 1 - 0.11 * m * k2; sy *= 1 + 0.07 * m * k2; }
     }
+    // 쓰러진 뒤에는 맞은 쪽으로 밀려나며 사라진다
+    if (this.dead && this.hold <= 0 && !soft) ox -= 0.32 * (1 - (1 - this.gone) ** 2);
     this.body.x = ox * this.h * this.facing;
     this.body.y = oy * this.h;
+    // 뼈대 기사는 그림 한 장이 아니라 몸 전체를 찌그러뜨린다 (그림 한 장 캐릭터는 아래에서 그림에)
+    if (this.rig) this.body.setScale(this.facing * sx, sy);
     this.pulse += dt * 5;
     this.ring.setVisible((this.marked || this.focused) && !this.dead);
     if (this.ring.visible) { this.ring.setFillStyle(this.marked ? 0xff6b6b : 0xffd766, 0.35 + Math.sin(this.pulse) * 0.2); }
-    if (this.dead) {
+    if (this.dead && this.hold > 0) {
+      // 쓰러지는 순간: 하얗게 굳어 잠깐 멈춘다 → 그 뒤에 흩어진다
+      this.hold -= adt;
+      if (this.img) { this.img.setTintFill(0xffffff); this.white = true; this.img.setScale(this.base * 1.07, this.base * 0.95); }
+      if (this.hold <= 0) this.unwhite();
+    } else if (this.dead) {
       this.gone = Math.min(1, this.gone + dt * 2.2);
       this.root.setAlpha(1 - this.gone * 0.9);
       if (this.img) { this.img.setAngle(this.gone * 60 * this.facing); this.img.setScale(this.base * (1 - this.gone * 0.2)); }
@@ -209,6 +248,8 @@ class BattleScene extends Phaser.Scene {
   private pending: (() => void) | null = null;
   private bits = 0;
   speed = 1;
+  /** 지금 행동하는 유닛과 그 행동의 타격 수 (연타의 둘째 타격부터 다시 찌르는 몸짓) */
+  private actU = -1; private hitN = 0;
   /** 이펙트 (fx/index.ts): 그리기만 한다 */
   fxm!: BattleFx;
   constructor(private hooks: ViewHooks) { super('battle'); }
@@ -343,6 +384,13 @@ class BattleScene extends Phaser.Scene {
   }
   private num(x: number, y: number, text: string, color: string, size: number): void { this.fxm.num(x, y, text, color, size); }
   private shake(power: number): void { this.fxm.shake(power); }
+  /** 달려든 유닛을 모두 제자리로 (차례가 넘어갈 때 · 웨이브 · 끝) */
+  private homeAll(): void { for (const v of this.views.values()) v.home(); }
+  /** k 번째 사건 뒤로, 같은 행동 안에서 u 가 또 때리는가 */
+  private hitsAgain(evs: Ev[], k: number, u: number): boolean {
+    for (let i = k + 1; i < evs.length; i++) { const n = evs[i]; if (n.t === 'act' || n.t === 'turn' || n.t === 'wave' || n.t === 'end') return false; if (n.t === 'hit' && n.u === u) return true; }
+    return false;
+  }
   private bitsAt(x: number, y: number, color: number, n: number): void { this.fxm.bits(x, y, color, n); }
   private banner(text: string, color = '#ffe27a'): void {
     const t = this.add.text(this.W / 2, this.H * 0.3, text, { fontFamily: FONT, fontStyle: 'bold', fontSize: Math.round(this.W * 0.075) + 'px', color, stroke: '#2a1a0a', strokeThickness: 6 }).setOrigin(0.5).setDepth(99).setAlpha(0);
@@ -361,6 +409,7 @@ class BattleScene extends Phaser.Scene {
       if (hold) await hold;
       switch (e.t) {
         case 'wave': {
+          this.homeAll();
           for (const [i, old] of [...this.views]) if (old.u.side === 1) { old.destroy(); this.views.delete(i); }
           let boss = false;
           for (const u of b.units) if (u.side === 1 && !this.views.has(u.i)) { this.addView(u, false); boss ||= u.boss; }
@@ -369,10 +418,12 @@ class BattleScene extends Phaser.Scene {
           await this.wait(650);
           break;
         }
-        case 'turn': this.focusId(e.u); break;
+        case 'turn': this.homeAll(); this.focusId(e.u); break;
         case 'skip': { const s = this.views.get(e.u); s?.say(e.why === 'stun' ? '기절!' : '숨 고르기', '#fff3b0'); await this.wait(280); break; }
         case 'act': {
           const s = this.views.get(e.u);
+          this.homeAll();
+          this.actU = e.u; this.hitN = 0;
           if (!s) break;
           this.focusId(e.u);
           if (e.a === 3) {
@@ -398,8 +449,16 @@ class BattleScene extends Phaser.Scene {
             s.say(e.name, '#9fe8ff');
             this.hooks.sfx('skill_' + s.u.elem);
           } else this.hooks.sfx('swing');
-          s.attack(kind);
-          await this.wait(e.a === 2 ? 260 : 200);
+          const lead = e.a === 2 ? 260 : 200;
+          s.attack(kind, lead);
+          // 근접 캐릭터가 한 대상을 칠 때: 그 앞까지 달려들어 치고 돌아온다 (움직임 줄이기면 제자리에서)
+          if (!calm() && role !== 'ranged' && role !== 'support' && role !== 'control') {
+            let one = -1, many = false;
+            for (let i = k + 1; i < evs.length; i++) { const n = evs[i]; if (n.t === 'act' || n.t === 'turn' || n.t === 'wave' || n.t === 'end') break; if (n.t === 'hit' && n.u === e.u && !n.splash) { if (one < 0) one = n.tg; else if (one !== n.tg) many = true; } }
+            const tv = one >= 0 && !many ? this.views.get(one) : undefined;
+            if (tv && !tv.dead && tv.u.side !== s.u.side) s.dash(tv.tx - s.facing * (tv.h * 0.45 + s.h * 0.32), tv.ty + 2, lead);
+          }
+          await this.wait(lead);
           break;
         }
         case 'hit': {
@@ -411,17 +470,29 @@ class BattleScene extends Phaser.Scene {
             const cx = v.root.x, cy = v.root.y - v.h * 0.5;
             const ranged = src && (src.u.def.role === 'ranged' || src.u.def.role === 'support' || src.u.def.role === 'control');
             this.fx(a === 2 ? el + '_burst' : ranged ? el + '_bolt' : el + '_slash', cx, cy, v.h * (a === 2 ? 1.6 : 1.2), ELEM_COLOR[elem], 340);
-            if (e.crit) { this.fx('crit', cx, cy, v.h * 1.5, null, 420, false); this.hooks.sfx('crit'); } else this.hooks.sfx(a === 2 ? 'hit_heavy' : 'hit');
+            // 소리 · 진동은 타격의 눈금 (feel.ts) 대로: 날카로운 타격음 + 낮은 쿵, 약점 · 막힘은 전용 소리, 연타는 음이 올라간다
+            const feel = this.fxm.feel;
+            if (e.crit) this.fx('crit', cx, cy, v.h * 1.5, null, 420, false);
+            if (feel) {
+              for (const [name, rate, gain] of feel.snd) this.hooks.sfx(name, rate, gain);
+              if (feel.vib && (this.speed < 3 || feel.tier >= 2)) buzz(feel.vib);
+            } else this.hooks.sfx(e.crit ? 'crit' : a === 2 ? 'hit_heavy' : 'hit');
+            if (src && e.u === this.actU) {
+              if (this.hitN++ > 0) src.jab(); else src.arrive();
+              // 이 행동의 마지막 타격: 잠깐 머물렀다가 제자리로
+              if (!this.hitsAgain(evs, k, e.u)) src.home(150);
+            }
             v.hurt();
             v.hp = e.hp; v.sh = e.sh; v.draw();
             this.bitsAt(cx, cy, ELEM_COLOR[elem], e.crit ? 8 : 4);
             const base = Math.max(14, v.h * 0.2) * (a === 2 ? 1.5 : a === 1 ? 1.2 : 1);
-            if (e.crit) this.num(cx, cy - v.h * 0.3, e.dmg + '!', '#ffa033', base * 1.35);
-            else if (e.edge > 0) this.num(cx, cy - v.h * 0.3, String(e.dmg), '#ffe27a', base * 1.2);
+            if (e.crit) this.num(cx, cy - v.h * 0.3, e.dmg + '!', '#ffa033', base * (e.edge > 0 ? 1.5 : 1.35));
+            else if (e.edge > 0) this.num(cx, cy - v.h * 0.3, String(e.dmg), '#ffe27a', base * 1.28);
             else if (e.edge < 0) this.num(cx, cy - v.h * 0.3, String(e.dmg), '#b9b6d6', base * 0.85);
             else this.num(cx, cy - v.h * 0.3, String(e.dmg), '#ffffff', base);
             if (e.edge > 0 && !e.splash) v.say('효과적!', '#ffe27a');
-            if (a === 2 || e.crit || e.dmg * 4 > v.max) { this.shake(0.003 + Math.min(0.008, (e.dmg / v.max) * 0.012)); this.fx('ring', cx, cy, v.h * 1.8, 0xffffff, 380); }
+            // 흔들림은 이펙트가 타격의 눈금대로 건다 (fx/index.ts 의 hit) — 여기서는 큰 한 방의 고리만
+            if (a === 2 || e.crit || e.dmg * 4 > v.max) this.fx('ring', cx, cy, v.h * 1.8, 0xffffff, 380);
           }
           const same = next && next.t === 'hit' && next.u === e.u;
           await this.wait(same ? (next.tg === e.tg ? 130 : 40) : 360);
@@ -435,6 +506,9 @@ class BattleScene extends Phaser.Scene {
           if (v) {
             v.hp = 0; v.die();
             this.hooks.sfx(v.u.side === 1 ? 'monster_die' : 'hurt');
+            // 처치: 낮은 쿵 + 깨지는 소리를 얹는다 (보스는 더 낮게), 휴대폰이 떨린다
+            if (v.u.side === 1) this.hooks.sfx('ko', v.u.boss ? 0.8 : 1);
+            buzz(dieVib(v.u.boss, v.u.side === 0));
             this.fx('smoke', v.root.x, v.root.y - v.h * 0.3, v.h * 1.4, null, 520, false);
             this.bitsAt(v.root.x, v.root.y - v.h * 0.5, ELEM_COLOR[v.u.elem], 10);
             if (v.u.boss) { this.shake(0.012); this.fx(FX_ELEM[v.u.elem] + '_pillar', v.root.x, v.root.y - v.h * 0.6, v.h * 2.4, ELEM_COLOR[v.u.elem], 800); this.fxm.core.flash(0xffffff, 0.34); await this.wait(500); }
@@ -444,7 +518,7 @@ class BattleScene extends Phaser.Scene {
         }
         case 'revive': if (v) { this.hooks.sfx('revive'); v.hp = e.hp; v.rise(); v.say('다시 일어남!', '#8dffa8'); this.fx('star', v.root.x, v.root.y - v.h * 0.5, v.h * 1.6, 0xfff3b0, 600); } await this.wait(350); break;
         case 'pull': if (v) { this.hooks.sfx('debuff'); const p = this.pos(v.u); v.place(p.x, p.y); v.say('끌려옴', '#b9a2ff'); } await this.wait(220); break;
-        case 'end': this.focusId(null); this.markIds(null); await this.wait(350); break;
+        case 'end': this.homeAll(); this.focusId(null); this.markIds(null); await this.wait(350); break;
       }
     }
     this.fxm.sync(b);
@@ -459,8 +533,10 @@ class BattleScene extends Phaser.Scene {
     }
   }
   update(_t: number, ms: number): void {
-    const dt = Math.min(0.05, ms / 1000) * Math.min(2, this.speed) * this.fxm.step(ms, this.speed);
-    for (const v of this.views.values()) v.step(dt);
+    // 행동의 시간 (adt) 은 사건의 박자 (실제 시간) 를 따라가야 한다: 프레임이 길어도 0.1초까지는 그대로 흐른다
+    const ts = this.fxm.step(ms, this.speed);
+    const dt = Math.min(0.05, ms / 1000) * ts * Math.min(2, this.speed), adt = Math.min(0.1, ms / 1000) * ts * this.speed;
+    for (const v of this.views.values()) v.step(dt, adt);
     for (const d of this.dots) {
       d.o.x += d.vx * dt; d.o.y += d.vy * dt;
       if (d.o.x < -5) d.o.x = this.W + 5;

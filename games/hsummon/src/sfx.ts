@@ -5,6 +5,7 @@
  * 긴 전투가 시끄럽지 않게: 자주 되풀이되는 전투 소리 (REPEAT) 는 0.4초 안에 또 나면 그때마다 조금씩 작아진다 (쉬면 제 크기로 돌아온다).
  * 누르는 소리: 한 번 누르면 하나만. 무엇을 눌렀는지 (roleOf) 에 따라 tap · tap_main · tap_back · tap_card · tap_num 가운데 하나가 나고,
  * 그 누름이 뜻있는 소리 (받기 · 구매 · 뽑기 …) 를 냈으면 그 소리만 난다. 연달아 눌러도 지겹지 않게 누를 때마다 음높이 · 크기가 조금씩 다르다 (VARY).
+ * 타격음은 겹쳐 낸다 (battle/feel.ts): 원작의 타격음 (hit · hit_heavy — 낮은 '쿵') 위에 날카로운 '탁' (hit_snap) 을 얹고, 치명타 (crit — 높은 소리) 에는 낮은 hit_heavy 를 받치고, 약점은 hit_weak, 막힘 · 저항은 hit_block, 처치는 ko.
  * 배경음: 긴 팡파르 (HUSH) 가 울리는 동안은 배경음을 잠깐 내렸다가 돌아온다 — 공용 모듈에 '줄이기' 가 없어 멈춤 · 이어 틀기로 한다.
  */
 import type { SoundModule } from './net/world';
@@ -25,7 +26,7 @@ export const SFX: Record<string, string> = { ...IDLE, ...OWN };
  */
 const VOL: Record<string, number> = {
   tap: 0.7, tap_main: 0.6, tap_back: 0.65, tap_card: 0.7, tap_num: 0.75, ui_open: 0.5, ui_close: 0.5, ui_tab: 0.65, ui_toggle: 0.6, ui_deny: 0.65, equip: 0.5,
-  hit: 0.3, swing: 0.22, monster_die: 0.22, dot: 0.2, buff: 0.38, debuff: 0.27, heal: 0.45, shield: 0.45,
+  hit: 0.3, swing: 0.22, monster_die: 0.22, hit_snap: 0.6, hit_weak: 0.3, hit_block: 0.36, ko: 0.34, dot: 0.2, buff: 0.38, debuff: 0.27, heal: 0.45, shield: 0.45,
   coin: 0.3, levelup: 0.4, job_up: 0.45, boss_appear: 0.4, skill_fire: 0.3, skill_water: 0.3, skill_wind: 0.3, skill_earth: 0.3,
   // Scenario 로 만든 소리 (scripts/import-sfx.py): 소환 문 셋 · 튜토리얼 둘
   gate_common: 0.5, gate_hero: 0.6, gate_legend: 0.7, tut_step: 0.42, tut_done: 0.5,
@@ -51,7 +52,7 @@ const HUSH: Record<string, number> = { victory: 1100, defeat: 950, record: 800, 
 /** 묻히면 안 되는 소리: 100ms 상한에 걸리지 않는다 */
 const KEEP = new Set(['gate_common', 'gate_hero', 'gate_legend', 'tut_done', 'victory', 'defeat', 'gacha_legend', 'gacha_hero', 'gacha_rare', 'gacha_common', 'awaken', 'promote', 'region_open', 'record', 'ui_deny']);
 /** 전투에서 연달아 나는 소리: 0.4초 안에 같은 소리가 또 나면 0.78배씩 작아진다 (바닥 0.4배). 뽑기 카드 · 별처럼 음이 올라가는 소리는 넣지 않는다 */
-const REPEAT = new Set(['hit', 'hit_heavy', 'swing', 'crit', 'hurt', 'monster_die', 'dot', 'buff', 'debuff', 'heal', 'shield']);
+const REPEAT = new Set(['hit', 'hit_heavy', 'hit_snap', 'hit_weak', 'hit_block', 'ko', 'swing', 'crit', 'hurt', 'monster_die', 'dot', 'buff', 'debuff', 'heal', 'shield']);
 const REPEAT_MS = 400, REPEAT_STEP = 0.78, REPEAT_FLOOR = 0.4;
 const streak = new Map<string, number>();
 const GAP = 60, WINDOW = 100, PER_WINDOW = 3, VOICES = 4;
@@ -88,8 +89,8 @@ function hush(ms: number): void {
 /** 전투 배속 (×1–3). 빠를수록 같은 소리 사이를 넓힌다. 전투가 끝나면 1 로 돌린다 */
 export function sfxPace(n: number): void { pace = Math.min(3, Math.max(1, n)); }
 
-/** 소리 하나. rate = 재생 속도 (1.12 면 온음 위 — 카드 · 별이 하나씩 올라갈 때) */
-export function sfx(name: string, rate = 1): void {
+/** 소리 하나. rate = 재생 속도 (1.12 면 온음 위 — 카드 · 별이 하나씩 올라갈 때), gain = 크기 배율 (타격음에 얹는 날카로운 '탁' 을 가볍게 낼 때) */
+export function sfx(name: string, rate = 1, gain = 1): void {
   name = ALIAS[name] ?? name;
   const now = performance.now();
   if (WINDOW_SOUND.has(name) && press?.role && now - press.at < PRESS_MS) return;
@@ -111,7 +112,7 @@ export function sfx(name: string, rate = 1): void {
     (a as HTMLAudioElement & { webkitPreservesPitch?: boolean }).webkitPreservesPitch = false;
     list.push(a);
   }
-  let vol = VOL[name] ?? 0.5;
+  let vol = (VOL[name] ?? 0.5) * gain;
   if (REPEAT.has(name)) {
     const n = now - (last.get(name) ?? -1e9) < REPEAT_MS ? (streak.get(name) ?? 0) + 1 : 0;
     streak.set(name, n);

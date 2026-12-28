@@ -9,15 +9,29 @@ import Phaser from 'phaser';
 import { calm } from '../../settings';
 
 export const TEX = 'hsfx';
+/** 화면 가장자리 번쩍임 (가운데는 비고 가장자리로 갈수록 짙은 그림 한 장) */
+const EDGE = 'hsfx-edge';
 export type Frame = 'dot' | 'orb' | 'spark' | 'shard' | 'leaf' | 'drop' | 'ring' | 'wave' | 'hex' | 'arrow' | 'cres' | 'star' | 'smoke' | 'conf' | 'plus';
 /** 알갱이 · 반짝임의 성질 */
 export const ADD = 1, ALIGN = 2, INOUT = 4, UNDER = 8, SPIN = 16, HOLD = 32;
 /** 유닛 위 · 아래의 깊이 (유닛은 10 + y / 10) */
 const D_UNDER = 7, D_OVER = 300, D_NUM = 400, D_FLASH = 500;
+/** 집중선의 수 */
+const NLINE = 26;
 const FW: Record<string, number> = {};
 const TAU = Math.PI * 2;
 
+function buildEdge(scene: Phaser.Scene): void {
+  if (scene.textures.exists(EDGE)) return;
+  const t = scene.textures.createCanvas(EDGE, 128, 128);
+  if (!t) return;
+  const c = t.context, g = c.createRadialGradient(64, 64, 30, 64, 64, 90);
+  g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.55, 'rgba(255,255,255,0.28)'); g.addColorStop(1, 'rgba(255,255,255,1)');
+  c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+  t.refresh();
+}
 function build(scene: Phaser.Scene): void {
+  buildEdge(scene);
   if (scene.textures.exists(TEX)) return;
   const t = scene.textures.createCanvas(TEX, 1024, 512);
   if (!t) return;
@@ -123,6 +137,14 @@ export class FxCore {
   private dimR: Phaser.GameObjects.Rectangle;
   private tintR: Phaser.GameObjects.Rectangle;
   private flashR: Phaser.GameObjects.Rectangle;
+  private edgeIm: Phaser.GameObjects.Image | null = null;
+  private edgeA = 0;
+  /** 집중선 (필살기): 화면 밖에서 한 점으로 모이는 쐐기들. 각도 · 굵기 · 안쪽 끝을 60ms 마다 다시 뽑아 떨리게 한다 */
+  private gLine: Phaser.GameObjects.Graphics;
+  private lineT = 0; private lineDur = 0; private lineX = 0; private lineY = 0; private lineC = 0xffffff; private lineRe = 0;
+  private lineS = new Float32Array(NLINE * 3);
+  /** 때린 방향으로 화면이 밀렸다 돌아온다 (px) */
+  private kickX = 0; private kickY = 0;
   private dim = 0; private dimTo = 0; private tintA = 0; private tintTo = 0; private flashA = 0;
   private punchV = 0; private zoomNow = 1;
   private stopT = 0; private slowT = 0; private slowK = 1;
@@ -142,11 +164,15 @@ export class FxCore {
     this.dimR = scene.add.rectangle(0, 0, 4096, 4096, 0x0a0612, 1).setOrigin(0).setDepth(5.5).setVisible(false);
     this.tintR = scene.add.rectangle(0, 0, 4096, 4096, 0xffffff, 1).setOrigin(0).setDepth(5.6).setVisible(false);
     this.flashR = scene.add.rectangle(0, 0, 4096, 4096, 0xffffff, 1).setOrigin(0).setDepth(D_FLASH).setVisible(false);
+    // 화면이 밀릴 때 (kick) 가장자리가 드러나지 않게: 화면을 덮는 막들은 카메라를 따라간다
+    for (const r of [this.dimR, this.tintR, this.flashR]) r.setPosition(-512, -512).setScrollFactor(0);
+    if (scene.textures.exists(EDGE)) this.edgeIm = scene.add.image(0, 0, EDGE).setOrigin(0.5).setScrollFactor(0).setDepth(D_FLASH - 1).setVisible(false);
+    this.gLine = scene.add.graphics().setDepth(D_OVER + 3).setScrollFactor(0).setVisible(false);
     this.numF = Math.round(34 * dpr);
     for (let i = 0; i < NPULSE; i++) this.pulses.push({ im: scene.add.image(0, 0, TEX, 'dot').setVisible(false).setActive(false), on: false, t: 0, dur: 1, mode: 0, x0: 0, y0: 0, x1: 0, y1: 0, s0: 1, s1: 1, ry: 1, r0: 0, r1: 0, a: 1 });
     for (let i = 0; i < NBOLT; i++) this.bolts.push({ on: false, pts: new Float32Array((SEG + 1) * 2), n: 0, t: 0, ttl: 1, color: 0, w: 1, x0: 0, y0: 0, x1: 0, y1: 0, re: false });
     for (let i = 0; i < NCRACK; i++) this.cracks.push({ on: false, pts: new Float32Array(40), n: 0, t: 0, ttl: 1, color: 0, w: 1 });
-    scene.events.once(Phaser.Scenes.Events.DESTROY, () => { if (scene.textures.exists(TEX)) scene.textures.remove(TEX); });
+    scene.events.once(Phaser.Scenes.Events.DESTROY, () => { for (const k of [TEX, EDGE]) if (scene.textures.exists(k)) scene.textures.remove(k); });
   }
   get W(): number { return this.scene.scale.width; }
   get H(): number { return this.scene.scale.height; }
@@ -270,7 +296,7 @@ export class FxCore {
 
   // ----- 피해 숫자 -----
   /** 숫자가 튀어나와 (살짝 넘쳤다 돌아오며) 떠오른다. 같은 자리에 겹치면 위로 쌓는다 */
-  num(x: number, y: number, text: string, color: string, size: number, big = false, glow = 0): void {
+  num(x: number, y: number, text: string, color: string, size: number, big = false, glow = 0, dur = 0): void {
     size = Math.min(size, this.W * 0.1);
     let u: Num | null = null, old: Num | null = null;
     for (const q of this.nums) { if (!q.on) { u = q; break; } if (!old || q.t / q.dur > old.t / old.dur) old = q; }
@@ -296,7 +322,7 @@ export class FxCore {
       if (!hit) break;
     }
     y = Math.max(u.h * 0.6, y);
-    u.on = true; u.t = 0; u.dur = big ? 900 : 760; u.x = x; u.y = y; u.rise = size * (big ? 1.1 : 1.4); u.big = big;
+    u.on = true; u.t = 0; u.dur = dur || (big ? 900 : 760); u.x = x; u.y = y; u.rise = size * (big ? 1.1 : 1.4); u.big = big;
     // 치명타 숫자: 뒤에서 터지는 별 모양 섬광과 가로 빛줄기 (숫자가 자리 잡은 곳에)
     if (glow && !this.soft) {
       this.pulse('star', x, y, 460, size * 1.8, size * 3.4, glow, ADD, { rot: -0.3, rot1: 0.4, a: 0.9, depth: D_NUM - 1 });
@@ -321,8 +347,26 @@ export class FxCore {
   shake(power: number, ms = 140): void { if (!this.soft && power > 0) this.scene.cameras.main.shake(ms / this.speed, Math.min(0.016, power)); }
   /** 화면을 잠깐 당긴다 */
   punch(v: number): void { if (!this.soft && !this.lite) this.punchV = Math.max(this.punchV, Math.min(0.09, v)); }
-  /** 멈칫 (ms, 실제 시간): 유닛의 몸짓이 그동안 멈춘다 */
-  freeze(ms: number): void { if (!this.soft && !this.lite) this.stopT = Math.max(this.stopT, ms); }
+  /** 멈칫 (×1 기준 ms — 배속만큼 줄어든다): 유닛의 몸짓이 그동안 멈춘다. 값이 싸서 느린 기기에서도 한다 (×3 에서만 뺀다) */
+  freeze(ms: number): void { if (!this.soft && this.speed < 3) this.stopT = Math.max(this.stopT, ms / this.speed); }
+  /** 화면 가장자리가 색으로 번쩍인다 (큰 타격 · 치명타 · 우리 편이 크게 맞았을 때) */
+  edge(color: number, alpha: number): void {
+    if (this.soft || !this.edgeIm || alpha <= this.edgeA) return;
+    this.edgeIm.setTint(color);
+    this.edgeA = Math.min(0.85, alpha);
+  }
+  /** 집중선: (x, y) 로 모이는 쐐기들이 ms 동안 떨린다 (필살기). 가는 세모 26개라 느린 기기에서도 그린다 (×3 에서만 뺀다) */
+  lines(x: number, y: number, color: number, ms: number): void {
+    if (this.soft || this.speed >= 3) return;
+    this.lineX = x; this.lineY = y; this.lineC = color; this.lineT = 0; this.lineDur = ms; this.lineRe = 1e9;
+  }
+  /** 때린 방향으로 화면이 px 만큼 밀렸다가 돌아온다 */
+  kick(dx: number, dy = 0): void {
+    if (this.soft || this.speed >= 3) return;
+    const m = this.W * 0.03;
+    if (Math.abs(dx) > Math.abs(this.kickX)) this.kickX = Math.max(-m, Math.min(m, dx));
+    if (Math.abs(dy) > Math.abs(this.kickY)) this.kickY = Math.max(-m, Math.min(m, dy));
+  }
   /** 느리게 (ms, 실제 시간) */
   slow(ms: number, k = 0.3): void { if (!this.soft && !this.lite) { this.slowT = ms; this.slowK = k; } }
 
@@ -420,6 +464,33 @@ export class FxCore {
     this.dimR.setVisible(this.dim > 0.01); if (this.dimR.visible) this.dimR.alpha = this.dim;
     this.tintR.setVisible(this.tintA > 0.01); if (this.tintR.visible) this.tintR.alpha = this.tintA;
     if (this.flashA > 0) { this.flashA -= (ms / 1000) * 2.6 * this.speed + this.flashA * f * 0.5; this.flashR.setVisible(this.flashA > 0.01); this.flashR.alpha = Math.max(0, this.flashA); }
+    if (this.edgeIm) {
+      if (this.edgeA > 0) {
+        this.edgeA -= (ms / 1000) * 1.9 * this.speed + this.edgeA * f * 0.35;
+        this.edgeIm.setVisible(this.edgeA > 0.01);
+        if (this.edgeIm.visible) { this.edgeIm.setPosition(this.W / 2, this.H / 2).setDisplaySize(this.W * 1.12, this.H * 1.12); this.edgeIm.alpha = Math.max(0, this.edgeA); }
+      } else if (this.edgeIm.visible) this.edgeIm.setVisible(false);
+    }
+    if (this.lineDur > 0) {
+      this.lineT += bms; this.lineRe += ms;
+      const k = this.lineT / this.lineDur, g = this.gLine;
+      if (k >= 1) { this.lineDur = 0; g.clear().setVisible(false); }
+      else {
+        if (this.lineRe > 60) { this.lineRe = 0; for (let i = 0; i < NLINE; i++) { this.lineS[i * 3] = ((i + Math.random()) / NLINE) * TAU; this.lineS[i * 3 + 1] = 0.006 + Math.random() * 0.016; this.lineS[i * 3 + 2] = 0.3 + Math.random() * 0.22; } }
+        const far = Math.hypot(this.W, this.H), min = Math.min(this.W, this.H), a = (k < 0.15 ? k / 0.15 : 1 - ((k - 0.15) / 0.85) ** 2) * 0.55;
+        g.clear().setVisible(true).fillStyle(this.lineC, a);
+        for (let i = 0; i < NLINE; i++) {
+          const an = this.lineS[i * 3], w = this.lineS[i * 3 + 1], r = this.lineS[i * 3 + 2] * min;
+          g.fillTriangle(this.lineX + Math.cos(an) * r, this.lineY + Math.sin(an) * r, this.lineX + Math.cos(an - w) * far, this.lineY + Math.sin(an - w) * far, this.lineX + Math.cos(an + w) * far, this.lineY + Math.sin(an + w) * far);
+        }
+      }
+    }
+    if (this.kickX !== 0 || this.kickY !== 0) {
+      const d = Math.min(1, (ms / 70) * Math.max(1, this.speed * 0.7));
+      this.kickX -= this.kickX * d; this.kickY -= this.kickY * d;
+      if (Math.abs(this.kickX) < 0.3 && Math.abs(this.kickY) < 0.3) this.kickX = this.kickY = 0;
+      this.scene.cameras.main.setScroll(-this.kickX, -this.kickY);
+    }
     if (this.punchV > 0 || this.zoomNow !== 1) {
       this.punchV = Math.max(0, this.punchV - (ms / 1000) * 0.45 * this.speed - this.punchV * f * 0.6);
       const z = 1 + this.punchV;
@@ -455,7 +526,10 @@ export class FxCore {
     this.dimR.setVisible(false); this.tintR.setVisible(false); this.flashR.setVisible(false);
     this.stopT = this.slowT = 0;
     this.zoomNow = 1;
+    this.edgeA = 0; this.edgeIm?.setVisible(false);
+    this.lineDur = 0; this.gLine.clear().setVisible(false);
+    this.kickX = this.kickY = 0;
     const cam = this.scene.cameras.main;
-    cam.setZoom(1); cam.resetFX();
+    cam.setZoom(1); cam.setScroll(0, 0); cam.resetFX();
   }
 }
