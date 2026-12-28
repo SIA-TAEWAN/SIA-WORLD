@@ -57,6 +57,8 @@ This file holds what is specific to this game. The repository-wide rules are in 
 | `src/net/coop.ts` · `party.ts` · `channel.ts` · `p2p.ts` | Sync of a floor · rooms · Realtime or local-tab channel · WebRTC |
 | `src/net/{api,local,world}.ts` | `ServerApi` / local mode, shared modules loaded at runtime |
 
+Feedback rules of the screens (keep them when adding one): every tappable thing has an `:active` look (one list at the end of `style.css`: add a new kind of button there); `body.busy` (set by `act` in `core.ts` and by `finish` in `app.ts`) shows the ring `#wait` after 0.35 s; a button that does nothing says why in a toast (`locked` · `nomana` in `onEv`, `noPot`, `openLv` in `app.ts`); the result window animates only on its first draw (`.res.go`); the bag's see-through window (`.sheet.see`) hides `#town` and `#guide`. `settings()` can reset the one-time tips (`set.tut`, `set.seen` without the `t<slot>.` talk keys).
+
 Look: dark stone, ember gold, Jua font. Smooth, crisp 3D: no pixelation and no dark outlines (owner's decision); shapes read by soft shading plus rim light (`RIM` in `kit.ts`). Triangle limits (knight 8,000 · monster 5,000 · prop 7,000 · boss 12,000) are checked in `tests/gfx.test.ts`.
 
 ## SQL
