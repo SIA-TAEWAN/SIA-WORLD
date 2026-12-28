@@ -91,8 +91,11 @@ export function initSfx(s: SoundModule | null): void {
 }
 /** 지역 곡: shared/audio/bgm/edungeon/<지역>/main.mp3. 지역에 들어갈 때 받는다. 파일이 없는 지역 · 거점 · 보스전은 main · boss 곡 */
 const AREAS = ['fire', 'water', 'wind', 'earth', 'dark'];
+/** 이 파일을 빌려 쓰는 게임(멈춘 종)의 빌드에는 __AREA_BGM__ 이 없다 → 빈 목록 */
+declare const __AREA_BGM__: string[] | undefined;
+const AREA_BGM: string[] = typeof __AREA_BGM__ !== 'undefined' ? __AREA_BGM__ : [];
 /** region: 지역 번호 (없으면 거점의 곡) */
-export function bgm(s: 'main' | 'boss', region = -1): void { scene = s; const a = s === 'main' ? AREAS[region] : undefined; sound?.playBgm(a && __AREA_BGM__.includes(a) ? 'edungeon/' + a : __OWN_BGM__ ? 'edungeon' : 'dungeon', scene); }
+export function bgm(s: 'main' | 'boss', region = -1): void { scene = s; const a = s === 'main' ? AREAS[region] : undefined; sound?.playBgm(a && AREA_BGM.includes(a) ? 'edungeon/' + a : __OWN_BGM__ ? 'edungeon' : 'dungeon', scene); }
 const quiet = (): boolean => !on || document.hidden || !!sound?.isMuted() || !ctx || ctx.state !== 'running';
 /** dx: 기사에게서 오른쪽으로 얼마나 (칸) · far: 거리 · v: 크기 배율 */
 export function sfx(name: string, rate = 1, o: { dx?: number; far?: number; v?: number } = {}): void {
