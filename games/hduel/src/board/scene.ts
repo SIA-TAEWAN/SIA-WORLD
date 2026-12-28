@@ -438,7 +438,10 @@ class BoardScene extends Phaser.Scene {
     const t = this.add.text(x, y, s, { fontFamily: F_UI, fontSize: `${Math.round(size)}px`, color, stroke: strong ? '#5a1a00' : '#3a2208', strokeThickness: strong ? Math.max(5, Math.round(size * 0.22)) : 4 }).setOrigin(0.5, 1).setDepth(strong ? 101 : 100);
     if (strong) t.setShadow(0, Math.max(1, size * 0.05), '#ffcf5a', Math.max(2, size * 0.1), true, false);
     const drift = CALM ? 0 : (Math.random() - 0.5) * size * (strong ? 1.6 : 0.9);
-    this.tweens.add({ targets: t, y: y - size * (strong ? 2 : 1.6), x: x + drift, duration: strong ? 950 : 800, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+    // 가장자리 칸의 긴 글자 (기술 이름) 가 화면 밖으로 잘리지 않게 안쪽으로 당긴다 (크게 튀어나올 때는 그 크기만큼 더)
+    const fit = (v: number, scale = 1): number => { const half = (t.width * scale) / 2 + 4; return half * 2 >= this.W ? this.W / 2 : Math.min(this.W - half, Math.max(half, v)); };
+    t.x = fit(x, CALM ? 1 : Math.max(1, pop));
+    this.tweens.add({ targets: t, y: y - size * (strong ? 2 : 1.6), x: fit(x + drift), duration: strong ? 950 : 800, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
     this.tweens.add({ targets: t, alpha: 0, delay: strong ? 560 : 420, duration: 340 });
     // 피해 숫자: 크게 튀어나왔다가 제 크기로
     if (pop > 0 && !CALM) { t.setScale(pop).setAngle(strong ? (Math.random() - 0.5) * 14 : 0); this.tweens.add({ targets: t, scale: 1, angle: 0, duration: strong ? 280 : 200, ease: 'Back.easeOut' }); }
