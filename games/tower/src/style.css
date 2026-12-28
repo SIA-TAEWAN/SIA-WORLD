@@ -340,3 +340,10 @@ canvas.hero-cv, canvas.big-cv, .opt canvas, .shop-keeper canvas { image-renderin
   .gauge i { transition: none; }
   .confetti { display: none; }
 }
+/* 상점: 엽전이 모자란 값 단추는 흐리게 (눌러 보면 얼마가 모자란지 알려 준다) */
+.shop-row .btn.poor { opacity: 0.6; }
+.shop-row .btn.poor .price { color: var(--lose); }
+/* 눌림 반응: 단추 말고 누르는 것들(만들기 단계 · 고르기 칸 · 구슬 칸 · 뒤로)도 누르는 동안 살짝 줄고 밝아진다 */
+.step, .opt, .orb-cell { transition: scale var(--press-ms), filter var(--press-ms); }
+.step:active, .opt:active, .orb-cell:active { scale: 0.95; filter: brightness(1.08); }
+.bar .back:active { opacity: 0.6; }

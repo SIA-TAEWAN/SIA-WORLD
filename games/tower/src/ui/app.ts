@@ -1672,12 +1672,18 @@ function openShop() {
         const price = priceOf(it.id, f);
         const owned = it.id === 'shard' ? d.shards : d.items[it.id as keyof typeof d.items];
         const limit = it.id === 'shard' && d.shopShard.includes(f) ? '이 층에서는 다 샀어요' : it.id === 'revive' && d.items.revive >= (it.max ?? 1) ? '1개만 지닐 수 있어요' : '';
-        return `<div class="shop-row ${limit ? 'low' : ''}"><span class="ic">${itemIcon(it)}</span><span>${it.name} <b class="cnt">×${owned}</b><small>${limit || esc(it.desc)}</small></span><button class="btn small" data-buy="${it.id}" ${limit || d.coins < price ? 'disabled' : ''}><b class="price">${price}</b>냥</button></div>`;
+        return `<div class="shop-row ${limit ? 'low' : ''}"><span class="ic">${itemIcon(it)}</span><span>${it.name} <b class="cnt">×${owned}</b><small>${limit || esc(it.desc)}</small></span><button class="btn small ${!limit && d.coins < price ? 'poor' : ''}" data-buy="${it.id}" data-price="${price}" ${limit ? 'disabled' : ''}><b class="price">${price}</b>냥</button></div>`;
       }).join('')}
       <button class="btn primary" id="bye">나가기</button>`;
     const kc = box.querySelector('canvas')!;
     void stillImage(kc, { sex: 'm', hair: 2, face: 1, outfit: 2 }, 1);
     box.querySelectorAll<HTMLButtonElement>('[data-buy]').forEach((b) => b.addEventListener('click', () => {
+      // 엽전이 모자란 단추는 흐리게만 하고 눌리게 둔다: 눌렀을 때 얼마가 모자란지 알려 준다
+      const short = Number(b.dataset.price) - cur!.run.data.coins;
+      if (short > 0) {
+        sfx('toggle');
+        return toast(`엽전이 ${short}냥 모자라요`);
+      }
       const why = cur!.rec.cmd('buy', b.dataset.buy as ItemId);
       if (why) return toast(why);
       sfx('coin');
