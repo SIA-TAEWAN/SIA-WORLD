@@ -39,6 +39,8 @@ export interface BoardApi {
   setLocked(on: boolean): void;
   /** 다시 보기: 전투와 움직임을 멈춘다 · 다시 돌린다 */
   setPaused(on: boolean): void;
+  /** 준비 화면의 칸 하나가 화면의 어디인가 (브라우저 좌표 · 아직 전장이 없으면 null). 연습 판의 손가락이 짚을 자리 — 그리기만 */
+  cellBox(cell: number): { x: number; y: number; w: number; h: number } | null;
 }
 
 /** 기본 공격 발사체가 날아가는 시간 (그리기만) */
@@ -263,6 +265,12 @@ class BoardScene extends Phaser.Scene {
   private battleGeo() { const cw = this.W / 6; const ch = Math.min(this.H / 3, cw * 1.7); return { cw, ch, top: (this.H - ch * 3) / 2 }; }
   private prepPos(cell: number) { const g = this.prepGeo(); return { x: (cell % 3 + 0.5) * g.cw, y: g.top + (Math.floor(cell / 3) + 0.9) * g.ch, h: Math.min(g.ch * 0.66, g.cw * 0.8) }; }
   private battlePos(x: number, row: number) { const g = this.battleGeo(); return { x: (x / 600) * this.W, y: g.top + (row + 0.9) * g.ch, h: Math.min(g.ch * 0.62, g.cw * 1.25) }; }
+  /** 준비 화면의 칸 하나 (전장 그림의 좌표 · 전장이 아직 안 떴으면 null) */
+  prepBox(cell: number): { x: number; y: number; w: number; h: number; W: number } | null {
+    if (!this.live) return null;
+    const g = this.prepGeo();
+    return { x: (cell % 3) * g.cw, y: g.top + Math.floor(cell / 3) * g.ch, w: g.cw, h: g.ch, W: this.W };
+  }
   private cellAt(px: number, py: number): number {
     const g = this.prepGeo();
     const col = Math.floor(px / g.cw); const row = Math.floor((py - g.top) / g.ch);
@@ -609,5 +617,12 @@ export function createBoard(parent: HTMLElement, hooks: BoardHooks): BoardApi {
     wake: () => { game.loop.wake(); fit(); },
     setLocked: (on) => scene.setLocked(on),
     setPaused: (on) => scene.setPaused(on),
+    cellBox: (cell) => {
+      const b = scene.prepBox(cell);
+      const r = game.canvas?.getBoundingClientRect();
+      if (!b || !r || !r.width) return null;
+      const k = r.width / b.W;
+      return { x: r.left + b.x * k, y: r.top + b.y * k, w: b.w * k, h: b.h * k };
+    },
   };
 }

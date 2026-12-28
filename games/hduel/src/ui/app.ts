@@ -3,6 +3,7 @@
  * 판의 입력은 모두 log 에 쌓았다가 끝날 때 서버(hduel-finish)에 보낸다.
  * 다시 보기 (끝난 내 판을 같은 규칙 코드로 다시 돌려 본다)는 보기만 한다: 아래 '다시 보기' 구역은 기록하는 함수를 하나도 부르지 않고,
  * 기록하는 함수들은 다시 보는 중이면 첫 줄에서 돌아간다 (tests/replay.test.ts 가 둘 다 지킨다).
+ * 연습 판 (손잡고 따라 하는 첫 판) 은 이 기기에서만 도는 판이다: 서버에 판을 만들지도 끝을 보내지도 않는다 ('연습 판' 구역 · tests/lesson.test.ts).
  */
 import { BOOST, ELEMS, ELEM_NAME, HDUEL_RULES, K, PAIR, PAIR_NOTE, ROLE, STRONG, UNIT, UNITS, edge, starMul, type Elem, type OppKind } from '../../../../supabase/functions/_shared/hduel/data.ts';
 import { RuleError, applyInput, canSummon, newMatch, previewRound, type Input, type Match } from '../../../../supabase/functions/_shared/hduel/match.ts';
@@ -12,6 +13,10 @@ import { createMissionStore, ensureMissionsCss, missionsHtml, renderHomeMissions
 import { ApiError, type Finished, type HduelApi, type Person, type Profile, type Started } from '../net/api';
 import { ReplayFeeder, canReplay, type ReplayData, type ReplayRow, type ReplayStep } from '../replay';
 import type { BoardApi } from '../board/scene';
+import { LESSON, LESSON_STEPS, lessonDeck, lessonRun, offerLesson, pairOf, placeHint, plainMove, prepStep, type LessonSeen } from '../lesson';
+import { damageRows, shownRound } from '../hud';
+import { params } from '../net/local';
+import { createCoach, type Box, type Pt, type Spot } from './coach';
 import { ELEM_CSS, ICON, awakenArt, elemIcon, faceOf, tintCss } from '../board/looks';
 
 /**
@@ -91,6 +96,10 @@ export function startUi(o: UiOptions): void {
   let busy = false;
   /** 다시 보는 중 (null = 아님). 켜져 있는 동안 기록하는 함수들은 첫 줄에서 돌아간다: 보기만 한다 */
   let replay: Watching | null = null;
+  /** 연습 판 (null = 아님): 이 기기에서만 도는 판. guided = 손잡고 따라 하는 중 (첫 라운드) · cheer = 응원 안내 (0 아직 · 1 기다리는 중 · 2 지남) */
+  let tutor: (LessonSeen & { guided: boolean; cheer: 0 | 1 | 2 }) | null = null;
+  /** 다음에 시작하는 판은 연습 판 (startLesson 이 켜고 startMatch 가 읽으며 끈다) */
+  let wantLesson = false;
   const overlay = $('overlay');
 
   // 보내지 못한 판 끝 기록: 다음 판을 시작하기 전에 다시 보낸다 (저장된 덱 대결은 끝내지 않고 새 판을 시작하면 진 것으로 치므로)
@@ -180,10 +189,10 @@ export function startUi(o: UiOptions): void {
     $('stage').appendChild(el);
     window.setTimeout(() => el.remove(), 1150);
   }
-  // 이 기기에만 두는 화면 기억: 게임 방법을 봤는지 · 응원을 써 봤는지 · 새로 얻어 아직 안 본 유닛 (판의 기록 · 보상과는 상관없다)
+  // 이 기기에만 두는 화면 기억: 게임 방법을 봤는지 · 응원을 써 봤는지 · 새로 얻어 아직 안 본 유닛 · 연습 판을 끝냈거나 건너뛰었는지 (판의 기록 · 보상과는 상관없다)
   const UI_KEY = 'sia:hduel:ui';
-  const uiMem: { help?: boolean; cheer?: boolean; fresh?: string[] } = (() => {
-    try { const v: unknown = JSON.parse(localStorage.getItem(UI_KEY) ?? '{}'); return v && typeof v === 'object' ? v as { help?: boolean; cheer?: boolean; fresh?: string[] } : {}; } catch { return {}; }
+  const uiMem: { help?: boolean; cheer?: boolean; fresh?: string[]; tutor?: boolean } = (() => {
+    try { const v: unknown = JSON.parse(localStorage.getItem(UI_KEY) ?? '{}'); return v && typeof v === 'object' ? v as { help?: boolean; cheer?: boolean; fresh?: string[]; tutor?: boolean } : {}; } catch { return {}; }
   })();
   const saveUi = (): void => { try { localStorage.setItem(UI_KEY, JSON.stringify(uiMem)); } catch { /* 저장 못 해도 화면은 그대로 */ } };
   const freshUnits = (): string[] => (Array.isArray(uiMem.fresh) ? uiMem.fresh.filter((u) => profile.units.includes(u)) : []);
@@ -215,9 +224,10 @@ export function startUi(o: UiOptions): void {
       step('skill', '4. 상성', `유리한 원소를 치면 피해 +${K.edgeUp}%, 불리하면 −${K.edgeDown}%. 내 덱 카드의 ▲ · ▼ 가 상대 덱에 대한 유불리예요.`),
       step('cheer', '5. 전투와 응원', '준비 완료를 누르면 전투는 저절로 흘러가요. 응원은 라운드마다 한 번, 내 유닛을 회복시키고 기술을 앞당겨요.'),
       step('trophy', '6. 이기려면', `라운드를 지면 ♥ 하나를 잃어요. 상대의 ♥ ${K.hearts}개를 먼저 없애면 승리! 이기다 보면 새 유닛을 얻어요.`),
-    ].join('')}</ol>`;
+    ].join('')}</ol><button type="button" class="btn quiet" data-lesson="1" id="lessonAgain"><img alt="" src="${ICON.quest}" />연습 판 다시 하기</button>`;
     const edges = `<div class="etable"><div class="hd"><span>원소</span><span>강해요</span><span>약해요</span></div>${ELEMS.map((e) => `<div><span>${elDot(e)}${ELEM_NAME[e]}</span><span class="up">${STRONG[e].map(elDot).join('')}</span><span class="down">${ELEMS.filter((x) => STRONG[x].includes(e)).map(elDot).join('')}</span></div>`).join('')}</div><p><small>강한 원소를 치면 피해 +${K.edgeUp}%, 약한 원소를 치면 −${K.edgeDown}%</small></p>`;
     pop(`${title('게임 방법', 'quest')}${seg}${tab === 'edge' ? edges : how}`, (t) => {
+      if (t.closest('[data-lesson]')) { closePop(); sfx('button'); return startLesson(); }
       const h = t.closest<HTMLElement>('[data-help]')?.dataset.help;
       if (!h || h === tab) return;
       sfx('button');
@@ -348,7 +358,7 @@ export function startUi(o: UiOptions): void {
       renderHome();
     }, true);
   }
-  $('startBtn').addEventListener('click', () => { void startMatch(); });
+  $('startBtn').addEventListener('click', () => { void pressStart(); });
 
   /** 유닛 창. add 를 주면 아래에 '덱에 넣기' 가 붙는다 */
   function showInfo(unit: string, star: number, note = '', add?: () => void): void {
@@ -378,7 +388,7 @@ export function startUi(o: UiOptions): void {
     move: (from, to) => act(['m', from, to]),
     info: (cell) => { const c = replay ? null : match?.sides[0].board[cell]; if (c) { sfx('button'); showInfo(c.u, c.s); } },
     battleEnd: (cmd) => (replay ? repBattleEnd() : afterBattle(cmd)),
-    progress: (tick, dealt) => { renderBattle(tick, dealt); if (replay) repProgress(tick); },
+    progress: (tick, dealt) => { renderBattle(tick, dealt); if (replay) repProgress(tick); else lessonTick(tick); },
     sfx,
   });
   /** 덱 화면에서는 전장의 그리기를 재운다 (보이지 않는 캔버스를 1초에 60번 그리지 않게) */
@@ -393,36 +403,45 @@ export function startUi(o: UiOptions): void {
 
   async function startMatch(): Promise<void> {
     if (replay) return;
+    // 연습 판: 정해진 덱 · 정해진 씨앗으로 이 기기에서만 돈다. 서버에 판을 만들지 않는다 (아래에서 api.start 를 건너뛴다)
+    const lesson = wantLesson;
+    wantLesson = false;
     if (busy) return;
-    if (deck.length !== K.deck) return showToast('덱 5장을 채워 주세요');
+    const mine = lesson ? lessonDeck() : deck;
+    if (mine.length !== K.deck) return showToast('덱 5장을 채워 주세요');
     busy = true;
     sfx('enter');
-    if (opp === 'friend' && !target) { opp = 'normal'; renderHome(); }
-    const vs = vsOpen(deck, $('startOpp').textContent ?? '', opp === 'saved' ? '상대를 찾는 중…' : '대결을 준비하는 중…');
+    if (!lesson && opp === 'friend' && !target) { opp = 'normal'; renderHome(); }
+    const vs = vsOpen(mine, lesson ? LESSON.oppName : $('startOpp').textContent ?? '', lesson ? '연습 판을 준비하는 중…' : opp === 'saved' ? '상대를 찾는 중…' : '대결을 준비하는 중…');
     try {
       // 전장 그림 모듈이 아직 없으면 (아주 느린 연결) 판을 시작하기 전에 받는다: 못 받으면 서버에 판을 만들지 않고 그만둔다
       try { await loadScene(); } catch { busy = false; vs.close(); return showToast('연결이 불안정해요. 잠시 뒤에 다시 해 주세요', 2600); }
-      if (!(await flush())) throw new Error('network');
-      run = await api.start(deck, opp, target?.id);
-      match = newMatch(run.seed, deck, run.oppDeck, run.kind, run.level);
+      if (lesson) run = lessonRun();
+      else {
+        if (!(await flush())) throw new Error('network');
+        run = await api.start(deck, opp, target?.id);
+      }
+      match = newMatch(run.seed, mine, run.oppDeck, run.kind, run.level);
       vs.found(run);
       const shown = performance.now();
       const b = await makeBoard();
       // 이 판의 두 덱 그림만 받는다 (모든 ★: 판 도중에 합쳐서 오른다). 다 받은 뒤에 준비 화면을 연다
       b.wake();
-      await b.prepare([...deck, ...run.oppDeck], run.kind === 'tower');
+      await b.prepare([...mine, ...run.oppDeck], run.kind === 'tower');
       b.setTower(run.kind === 'tower');
       // 상대를 알아볼 틈: 맞대결 화면을 잠깐 둔다 (그림을 받는 데 그만큼 걸렸으면 바로 넘어간다)
       await new Promise((ok) => window.setTimeout(ok, Math.max(0, (calm() ? 600 : 1100) - (performance.now() - shown))));
       fighting = false;
       log = [];
       mvp.clear();
-      profile.deck = deck.slice();
+      if (!lesson) profile.deck = deck.slice();
+      tutor = lesson ? { guided: true, cheer: 0, placed: false, edge: false } : null;
       show('match');
       vs.close();
       o.bgm('boss');
       renderPrep();
       b.showPrep(match.sides[0].board);
+      if (lesson) coach.show(lessonSpot);
     } catch (e) { vs.close(); fail(e); }
     busy = false;
   }
@@ -447,16 +466,21 @@ export function startUi(o: UiOptions): void {
       roundBanner(2, '전투 시작!', `라운드 ${m.round}`);
       // 응원을 아직 써 본 적이 없으면: 버튼이 빛나고 한 번 알려 준다
       $('cmdBtn').classList.toggle('pulse', !uiMem.cheer);
-      if (!uiMem.cheer && m.round === 1) showToast('전투는 저절로 흘러가요 · 응원은 한 번!', 2600);
+      if (!uiMem.cheer && m.round === 1 && !tutor?.guided) showToast('전투는 저절로 흘러가요 · 응원은 한 번!', 2600);
       renderEffects(pre.setup[0].boost, pre.setup[0].board.filter((c) => c).map((c) => c!.u));
       board?.setSpeed(speed);
       board?.playBattle(pre);
+      coach.refresh();
       return;
     }
+    // 연습 판의 '자리 잡기' 차례에 합치기가 아닌 옮기기를 했다: 해 본 것으로 친다 (화면의 안내만 넘어간다)
+    const tried = !!tutor?.guided && input[0] === 'm' && prepStep(m, tutor) === 'place' && plainMove(m.sides[0].board, input[1], input[2]);
     try { applyInput(m, input); } catch (e) { if (e instanceof RuleError) return; throw e; }
     log.push(input);
+    if (tried && tutor) tutor.placed = true;
     drawPrep(m, input, before);
     if (m.choice) chooseSummon();
+    coach.refresh();
   }
   /** 판에 넣은 준비 입력 하나를 그린다 (before = 넣기 전 내 판). 판을 둘 때와 다시 볼 때 같이 쓴다: 그리기 · 소리만 */
   function drawPrep(m: Match, input: Input, before: string[]): void {
@@ -472,9 +496,10 @@ export function startUi(o: UiOptions): void {
   let fighting = false;
   /** 진 다음 라운드: 마나 막대에 역전 마나를 한 번 띄운다 */
   let comebackPop = false;
-  function renderBars(lost = -1): void {
+  /** lost = 방금 ♥ 를 잃은 편 · justPlayed = 라운드 결과가 떠 있는 동안: 판은 이미 다음 라운드지만 방금 싸운 라운드의 숫자를 둔다 */
+  function renderBars(lost = -1, justPlayed = false): void {
     const m = match!;
-    $('roundText').textContent = `라운드 ${m.phase === 'over' ? m.history.length : m.round}`;
+    $('roundText').textContent = `라운드 ${shownRound(m, justPlayed)}`;
     $('myHearts').innerHTML = hearts(m.sides[0].hearts, lost === 0);
     $('oppHearts').innerHTML = hearts(m.sides[1].hearts, lost === 1);
     // 마지막 ♥ 하나가 남은 편: 하트가 숨을 쉰다
@@ -535,7 +560,7 @@ export function startUi(o: UiOptions): void {
       if (!x) return;
       sfx('button');
       closePop();
-      if (x === 'quit') location.reload();
+      if (x === 'quit') { if (tutor) return lessonSkip(); location.reload(); }
     }, true);
   });
   function chooseSummon(): void {
@@ -561,10 +586,10 @@ export function startUi(o: UiOptions): void {
     const left = `${Math.max(0, Math.ceil((K.battleTicks - tick) / K.tps))}초`;
     $('timeFill').style.width = `${(tick / K.battleTicks) * 100}%`;
     if (left !== timeShown) { timeShown = left; $('timeText').textContent = left; $('timeText').parentElement!.classList.toggle('hurry', K.battleTicks - tick <= 5 * K.tps); }
-    const b = match?.sides[0].board ?? [];
-    const rows = dealt.map((d, i) => ({ d, c: b[i] })).filter((r) => r.c).sort((x, y) => y.d - x.d).slice(0, 5);
+    // 같은 유닛이 두 칸에 서 있어도 한 줄로 모은다 (hud.ts)
+    const rows = damageRows(match?.sides[0].board ?? [], dealt);
     const max = Math.max(1, ...rows.map((r) => r.d));
-    const html = rows.map((r) => `<div class="drow"><img alt="" src="${faceOf(r.c!.u)}" /><div class="pbar"><i style="width:${(r.d / max) * 100}%"></i></div><b>${r.d.toLocaleString('ko-KR')}</b></div>`).join('');
+    const html = rows.map((r) => `<div class="drow"><img alt="" src="${faceOf(r.u)}" /><div class="pbar"><i style="width:${(r.d / max) * 100}%"></i></div><b>${r.d.toLocaleString('ko-KR')}</b></div>`).join('');
     if (html !== dmgShown) { dmgShown = html; $('dmg').innerHTML = html; }
   }
   const setSpeed = (n: number): void => { speed = n; board?.setSpeed(n); $('speed1').classList.toggle('on', n === 1); $('speed2').classList.toggle('on', n === 2); };
@@ -574,6 +599,8 @@ export function startUi(o: UiOptions): void {
   setSpeed(2);
 
   $<HTMLImageElement>('cmdIcon').src = ICON.cheer;
+  // 연습 판: 응원을 누르길 기다리며 멈춰 둔 전투를 다시 돌린다 (아래의 응원 처리보다 먼저)
+  $('cmdBtn').addEventListener('click', () => { if (tutor?.cheer === 1) { tutor.cheer = 2; board?.setPaused(false); coach.refresh(); } });
   $('cmdBtn').addEventListener('click', () => { if (!replay && board?.command()) { $<HTMLButtonElement>('cmdBtn').disabled = true; $('cmdText').textContent = '응원 완료'; $('cmdBtn').classList.remove('pulse'); if (!uiMem.cheer) { uiMem.cheer = true; saveUi(); } } });
   // 판을 두는 중에 인터넷이 끊겼다: 판은 이 기기에서 이어지고, 끝 기록은 연결되면 다시 보낸다 (finish · flush)
   window.addEventListener('offline', () => { if (match && !replay && api.kind === 'supabase') showToast('인터넷이 끊겼어요 · 판은 계속할 수 있어요', 3200); });
@@ -608,7 +635,7 @@ export function startUi(o: UiOptions): void {
     const w = lastWinner;
     // 이 라운드에 내 유닛이 준 피해를 유닛마다 모은다 (결과 창의 MVP)
     play.result.dealt[0].forEach((d, i) => { const c = m.sides[0].board[i]; if (c && d > 0) mvp.set(c.u, (mvp.get(c.u) ?? 0) + d); });
-    renderBars(w === 0 ? 1 : w === 1 ? 0 : -1);
+    renderBars(w === 0 ? 1 : w === 1 ? 0 : -1, true);
     // 시간이 다 돼서 갈린 라운드는 왜 그런지 한 줄로 알린다
     roundBanner(w, play.result.ticks >= K.battleTicks ? (w < 0 ? '시간 끝 · 남은 힘이 같아요' : '시간 끝 · 많이 남은 쪽이 이겨요') : '');
     comebackPop = w === 1 && m.phase !== 'over';
@@ -617,11 +644,17 @@ export function startUi(o: UiOptions): void {
     if (w === 0 || w === 1) showToast(w === 0 ? '상대 ♥ −1' : m.phase === 'over' ? '내 ♥ −1' : `내 ♥ −1 · 다음 마나 +${K.comeback}`, 1300);
     window.setTimeout(() => {
       if (match !== m) return;
-      if (m.phase === 'over') return void finish();
-      if (m.phase === 'boost') return chooseBoost();
-      board?.showPrep(m.sides[0].board);
-      renderPrep();
+      // 연습 판의 첫 라운드가 끝났다: 배운 것을 정리해 주고, 그만둘지 끝까지 해 볼지 묻는다
+      if (tutor?.guided) return lessonRoundEnd(m, w);
+      afterRound(m);
     }, 1100);
+  }
+  /** 라운드 결과를 보여 준 뒤: 판이 끝났으면 끝으로, 아니면 강화 고르기 · 다음 준비로 */
+  function afterRound(m: Match): void {
+    if (m.phase === 'over') return void finish();
+    if (m.phase === 'boost') return chooseBoost();
+    board?.showPrep(m.sides[0].board);
+    renderPrep();
   }
   function chooseBoost(): void {
     const m = match!;
@@ -639,6 +672,8 @@ export function startUi(o: UiOptions): void {
   // ---------- 끝 ----------
   async function finish(): Promise<void> {
     if (replay) return;
+    // 연습 판은 여기서 끝난다: 서버에 보내지도 이 기기에 보관하지도 않는다
+    if (tutor) return lessonResult();
     const m = match!;
     const r = run!;
     busy = true;
@@ -738,6 +773,150 @@ export function startUi(o: UiOptions): void {
         if (profile.offer) pickUnit();
       }).finally(() => { busy = false; });
     });
+  }
+
+  // ---------- 연습 판 ----------
+  // 손잡고 따라 하는 첫 판: 정해진 씨앗 · 처음 덱 · AI 쉬움으로 이 기기에서만 돈다 (src/lesson.ts). 가림막 · 손가락은 ui/coach.ts.
+  // 서버에 판을 만들지 않고 끝도 보내지 않는다: 랭킹 점수 · 기록 · 미션 · 보상 · 다시 보기 목록 어디에도 남지 않는다.
+  // tests/lesson.test.ts 가 이 구역의 글을 훑는다: 위 머리말 줄을 바꾸지 말 것.
+  /** 저절로 권하는 곳: 진짜 서버에 붙은 화면. 테스트 모드 (?local=1) 에서는 &tutor=1 일 때만 (E2E 는 첫 화면에서 대결 시작을 바로 누른다). &tutor=0 은 어디서나 끈다 */
+  const LESSON_AUTO = params.get('tutor') === '1' || (api.kind === 'supabase' && params.get('tutor') !== '0');
+  const coach = createCoach(() => lessonSkip());
+  /** 끝냈거나 건너뛰었다: 이 기기에서는 다시 권하지 않는다 */
+  const lessonDone = (): void => { if (!uiMem.tutor) { uiMem.tutor = true; saveUi(); } };
+  /** 이 계정으로 끝낸 판이 하나도 없나 (읽기 한 번 · 한 번만 묻는다). 알 수 없으면 false: 권하지 않는다 */
+  let unplayed: Promise<boolean> | null = null;
+  const neverPlayed = (): Promise<boolean> => unplayed ??= Promise.race([
+    api.replays().then((rows) => { if (rows.length) lessonDone(); return rows.length === 0; }),
+    new Promise<boolean>((ok) => window.setTimeout(() => ok(false), 4000)),
+  ]).catch(() => false);
+  /** '대결 시작': 처음 온 사람에게는 연습 판을 먼저 권한다 (창은 누른 뒤에만 뜬다 — 첫 화면을 가리지 않는다) */
+  async function pressStart(): Promise<void> {
+    if (busy || replay || match) return;
+    if (offerLesson(profile, uiMem, LESSON_AUTO)) {
+      busy = true;
+      const ok = await neverPlayed();
+      busy = false;
+      if (ok && offerLesson(profile, uiMem, LESSON_AUTO)) return askLesson();
+    }
+    void startMatch();
+  }
+  function askLesson(): void {
+    sfx('button');
+    pop(`${title('처음이신가요?', 'quest')}<p>연습 판으로 1분 만에 배워 보세요.</p><p><small>소환 · 합치기 · 자리 잡기 · 응원을 손가락으로 알려 드려요. 연습 판은 기록되지 않아요.</small></p><button type="button" class="btn gold big" data-x="go" id="lessonGo">연습 판 시작</button><button type="button" class="btn quiet" data-x="no" id="lessonNo">건너뛰고 바로 대결</button>`, (t) => {
+      const x = t.closest<HTMLElement>('[data-x]')?.dataset.x;
+      if (!x) return;
+      closePop();
+      if (x === 'go') return startLesson();
+      lessonDone();
+      void startMatch();
+    }, true);
+  }
+  function startLesson(): void {
+    if (busy || replay || match) return;
+    wantLesson = true;
+    void startMatch();
+  }
+  const boxOf = (id: string): Box | null => {
+    const r = $(id).getBoundingClientRect();
+    return r.width && r.height ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
+  };
+  const mid = (b: Box): Pt => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+  /** 전장의 두 칸을 잇는 끌기 (유닛이 서 있는 자리: 칸 가운데보다 조금 아래) */
+  const dragOf = (pair: [number, number] | null): { from: Pt; to: Pt } | undefined => {
+    const a = pair && board?.cellBox(pair[0]); const z = pair && board?.cellBox(pair[1]);
+    return a && z ? { from: { x: a.x + a.w / 2, y: a.y + a.h * 0.6 }, to: { x: z.x + z.w / 2, y: z.y + z.h * 0.6 } } : undefined;
+  };
+  /** 지금 가림막이 보여 줄 것 (null = 비켜 준다: 창이 떠 있거나 판을 여는 중). 판을 있는 그대로 보고 정한다 */
+  function lessonSpot(): Spot | null {
+    const t = tutor; const m = match;
+    if (!t || !t.guided || !m || busy) return null;
+    if (!overlay.classList.contains('hidden') || $('match').classList.contains('hidden')) return null;
+    const total = LESSON_STEPS.length + 1;
+    if (fighting) {
+      const n = `연습 ${total}/${total}`;
+      const cb = boxOf('cmdBtn');
+      if (t.cheer === 1 && cb) return { holes: [cb], step: n, text: '응원을 눌러 보세요! 내 유닛이 회복하고 기술이 빨리 차요. 라운드마다 한 번이에요.', finger: { from: mid(cb) } };
+      return { holes: [], step: n, text: t.cheer === 2 ? '잘했어요! 전투는 저절로 흘러가요. 상대를 모두 쓰러뜨리면 라운드 승리!' : '전투는 저절로 흘러가요. 잘 지켜보세요!', top: (boxOf('stage')?.y ?? 0) + 6 };
+    }
+    if (m.phase !== 'prep') return null;
+    const sb = boxOf('summonBtn'); const rb = boxOf('readyBtn'); const stage = boxOf('stage');
+    if (!sb || !rb || !stage || !board?.cellBox(0)) return null;
+    const b = m.sides[0].board;
+    const step = prepStep(m, t);
+    const n = `연습 ${LESSON_STEPS.indexOf(step) + 1}/${total}`;
+    const read = (label: string, mark: () => void): Spot['next'] => ({ label, go: () => { mark(); sfx('button'); coach.refresh(); } });
+    switch (step) {
+      case 'summon': return { holes: [sb], step: n, text: `소환을 눌러 유닛을 불러요. 마나 ${K.summonCost}를 써요.`, finger: { from: mid(sb) } };
+      case 'again': return { holes: [sb], step: n, text: '한 번 더! 같은 유닛이 또 나오면 합칠 수 있어요.', finger: { from: mid(sb) } };
+      case 'merge': return { holes: [stage], step: n, text: '같은 유닛을 끌어서 겹쳐요. 합치면 ★이 오르고 더 강해져요!', finger: dragOf(pairOf(b)) };
+      case 'more': {
+        const pair = pairOf(b);
+        return { holes: [stage, sb], step: n, text: pair ? '또 같은 유닛이 나왔어요. 끌어서 합쳐요!' : `마나가 남았어요. 다 쓸 때까지 소환해요 (남은 마나 ${m.sides[0].mana})`, finger: pair ? dragOf(pair) : { from: mid(sb) } };
+      }
+      case 'place': return { holes: [stage], step: n, text: '끌어서 자리를 잡아요. 오른쪽 줄이 상대와 맞닿는 앞줄! 튼튼한 유닛은 앞에, 쏘는 유닛은 뒤에 두세요.', finger: dragOf(placeHint(b)), next: read('다음', () => { t.placed = true; }) };
+      case 'edge': return { holes: [boxOf('deckStrip'), boxOf('oppBar')].filter((x): x is Box => !!x), step: n, text: `원소 상성: 내 카드의 ▲ 는 상대 덱에 유리, ▼ 는 불리하다는 뜻이에요. 유리한 원소를 치면 피해 +${K.edgeUp}%!`, next: read('확인', () => { t.edge = true; }) };
+      default: return { holes: [rb], step: n, text: '준비 끝! 준비 완료를 누르면 전투가 시작돼요.', finger: { from: mid(rb) } };
+    }
+  }
+  /** 전투 중 (틱마다): 전투가 눈에 들어올 즈음 한 번 멈추고 응원을 눌러 보게 한다. 이미 눌렀으면 그냥 지나간다 */
+  function lessonTick(tick: number): void {
+    const t = tutor;
+    if (!t || !t.guided || t.cheer !== 0 || tick < 50) return;
+    if ($<HTMLButtonElement>('cmdBtn').disabled) { t.cheer = 2; return; }
+    t.cheer = 1;
+    board?.setPaused(true);
+    coach.refresh();
+  }
+  /** 첫 라운드가 끝났다: 안내는 여기까지. 배운 것을 정리하고, 그만둘지 이 판을 끝까지 해 볼지 고른다 */
+  function lessonRoundEnd(m: Match, w: number): void {
+    const t = tutor;
+    if (!t) return;
+    t.guided = false;
+    coach.hide();
+    lessonDone();
+    const li = (ic: string, text: string): string => `<li><img alt="" src="${ICON[ic]}" /><span><small>${text}</small></span></li>`;
+    pop(`${title('연습 끝!', 'quest')}<p>${w === 0 ? '첫 라운드 승리! 상대의 ♥ 가 하나 줄었어요.' : w === 1 ? '이번 라운드는 상대가 이겼어요. 내 ♥ 가 하나 줄었어요.' : '이번 라운드는 비겼어요.'}</p><ol class="steps">${li('trophy', `상대의 ♥ ${K.hearts}개를 먼저 없애면 이겨요.`)}${li('orb', `라운드마다 마나를 새로 받아요. 진 쪽은 ${K.comeback} 더 받아요.`)}${li('skill', `${K.boostRound}라운드가 끝나면 강화를 하나 골라요.`)}</ol><p><small>연습 판은 기록되지 않아요. '게임 방법' 에서 다시 할 수 있어요.</small></p><button type="button" class="btn gold big" data-x="home" id="lessonEnd">대결하러 가기</button><button type="button" class="btn quiet" data-x="on" id="lessonOn">이 판 끝까지 해 보기</button>`, (el) => {
+      const x = el.closest<HTMLElement>('[data-x]')?.dataset.x;
+      if (!x || match !== m) return;
+      sfx('button');
+      closePop();
+      if (x === 'on') return afterRound(m);
+      lessonExit();
+    });
+  }
+  /** 끝까지 해 본 연습 판의 끝: 결과만 보여 준다 (보내는 것 · 받는 것 없음) */
+  function lessonResult(): void {
+    const m = match;
+    if (!m) return lessonExit();
+    const mark = (h: number): string => (h === 0 ? '승' : h === 1 ? '패' : '무');
+    pop(`${m.winner === 0 ? '<div class="bigt win">승리!</div>' : m.winner === 1 ? '<div class="bigt lose">패배</div>' : '<div class="bigt">무승부</div>'}<div class="pips">${m.history.map((h, i) => `<i class="${h === 0 ? 'w' : h === 1 ? 'l' : ''}" aria-label="라운드 ${i + 1} ${mark(h)}">${mark(h)}</i>`).join('')}</div><div class="rewbox"><p><small>연습 판이라 기록되지 않아요</small></p></div><button type="button" class="btn gold big" data-x="1" id="lessonEnd">확인</button>`, (el) => {
+      if (!el.closest('[data-x]')) return;
+      sfx('button');
+      lessonExit();
+    });
+    if (m.winner === 0) { confetti(); sfx('job_up'); }
+  }
+  /** 연습 판을 걷고 덱 화면으로: 판 · 전장을 비운다 */
+  function lessonExit(note = ''): void {
+    coach.hide();
+    tutor = null; match = null; run = null; log = [];
+    fighting = false; comebackPop = false;
+    mvp.clear();
+    closePop();
+    board?.setPaused(false);
+    board?.showPrep(new Array(K.cells).fill(null));
+    o.bgm('main');
+    show('home');
+    renderHome();
+    if (note) showToast(note, 3200);
+  }
+  /** 건너뛰기 (가림막의 단추 · 판의 나가기) */
+  function lessonSkip(): void {
+    if (!tutor) return;
+    sfx('button');
+    lessonDone();
+    lessonExit("연습 판을 건너뛰었어요 · '게임 방법' 에서 다시 할 수 있어요");
   }
 
   // ---------- 다시 보기 ----------
@@ -905,7 +1084,7 @@ export function startUi(o: UiOptions): void {
     let won: number;
     try { won = w.feed.commit().result.winner; } catch { return repBroken(); }
     const m = w.feed.match;
-    renderBars(won === 0 ? 1 : won === 1 ? 0 : -1);
+    renderBars(won === 0 ? 1 : won === 1 ? 0 : -1, true);
     roundBanner(won);
     comebackPop = won === 1 && m.phase !== 'over';
     if (won === 0 || won === 1) showToast(won === 0 ? '상대 ♥ −1' : m.phase === 'over' ? '내 ♥ −1' : `내 ♥ −1 · 다음 마나 +${K.comeback}`, 1300);
