@@ -66,11 +66,11 @@ export const NODES = TREE.fire.length;
 const PICK: Record<Elem, number[]> = { fire: [1, 1, 1, 0, 1, 1, 0], water: [1, 0, 1, 0, 0, 1, 1], wind: [1, 0, 0, 1, 0, 1, 0], earth: [1, 1, 0, 0, 1, 1, 0], lightning: [1, 0, 1, 0, 0, 1, 1], dark: [1, 0, 0, 1, 1, 1, 0] };
 /** 기사마다 어울리는 비기: 0 공격 · 1 생존 */
 const KEY_PICK: Record<Elem, number> = { fire: 0, water: 1, wind: 1, earth: 0, lightning: 0, dark: 1 };
-/** load: 끼운 스킬 넷. 끼운 것부터 올린다 */
+/** load: 끼운 스킬 넷. 끼운 것부터 올린다. 끼운 스킬은 배울 수 있게 되는 대로 먼저 한 점씩 (넷째가 4레벨에 열리는데 뒤로 밀려, 그동안 기본 공격 · 패시브만 권하던 것을 막는다) */
 export function planOf(e: Elem, load: number[] = LOAD0): [number, number][] {
   const m = (i: number): [number, number] => [MOD_NODE[i][PICK[e][i]], 1], [a, b] = KEY_PICK[e] ? [[5, 10, 15, 20], [1, 6, 11]] : [[1, 6, 11, 16], [5, 10, 15]];
   const [x, y, z, u] = load, [p, q, r, s] = load.map((i) => SKILL_NODE[i]);
-  return [[p, 2], [q, 1], [p, 3], [q, 2], [r, 1], [p, 5], m(x), [0, 5], m(0), [a[0], 3], [q, 5], m(y), [a[1], 3], [r, 5], m(z), [s, 5], m(u), [a[2], 5], [a[3], 1], [b[0], 3], [p, 10], [q, 10], [r, 10], [s, 10], [0, 10],
+  return [[p, 2], [q, 1], [s, 1], [p, 3], [q, 2], [r, 1], [p, 5], m(x), [0, 5], m(0), [a[0], 3], [q, 5], m(y), [a[1], 3], [r, 5], m(z), [s, 5], m(u), [a[2], 5], [a[3], 1], [b[0], 3], [p, 10], [q, 10], [r, 10], [s, 10], [0, 10],
     [18, 10], [b[1], 3], [b[2], 5], [a[0], 5], [p, 20], [q, 20], [r, 20], [s, 20], [0, 20], [a[1], 5], [b[0], 5], [b[1], 5]];
 }
 
