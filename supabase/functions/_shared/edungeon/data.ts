@@ -30,28 +30,30 @@ export function curve(l: number): number {
   return g * (1 + 0.05 * (l - 1));
 }
 
-// ── 장비의 단계 ── 디아블로 2 처럼: 같은 종류가 단계마다 이름이 다르고, 한 단계 안에서는 기본 수치가 같다 (레벨마다 오르지 않는다).
-// 보통 난이도는 지역마다 셋(1~2층 · 3~4층 · 보스 층 → 1~15단계), 악몽 · 지옥은 지역마다 하나(16~20 · 21~25단계).
-// 장비의 레벨(Item.l)은 그대로 저장하고 단계는 여기서 읽는다: 저장된 장비를 고칠 필요가 없고, 어디서 나왔는지도 남는다.
-// 이름은 저장하지 않으므로 바꿔도 되지만 수를 줄이지는 않는다
-export const TIERS = [
-  '낡은', '허름한', '수습', '숙련', '정예', '용병', '장인', '명장', '거장', '근위', '친위', '왕실', '황실', '수호', '불멸',
-  '룬', '비전', '용혼', '정령', '심연', '성운', '별빛', '천상', '태초', '원소',
-] as const;
-/** [그 단계가 시작하는 레벨, 기본 수치 · 값을 정하는 레벨]. 수치의 레벨은 그 단계가 나오는 층들의 가운데에 맞춘다:
- *  보통은 두 층(레벨 +0 · +2)의 가운데, 악몽 · 지옥은 다섯 층(+0 … +4) 가운데 보스 쪽 (보스가 단계의 맨 위 레벨이라 한가운데로 두면 버겁다) */
+// ── 장비의 단계 ── 디아블로 2 처럼: 종류마다 바탕 장비가 다섯(지역마다 하나) 있고, 바탕마다 세 등급이 있다 —
+// 보통에서 나오는 기본, 악몽에서 나오는 상급, 지옥에서 나오는 정예. 등급마다 이름이 따로 있다 (gear.ts BASES: 무쇠 검 → 강철 장검 → 유성검).
+// 기본 수치는 바탕 × 등급마다 정해져 있다 (레벨마다 오르지 않는다). 그래서 단계는 열다섯: 등급 × 5 + 지역.
+// 장비의 레벨(Item.l)은 그대로 저장하고 단계는 여기서 읽는다: 저장된 장비를 고칠 필요가 없고, 어디서 나왔는지도 남는다
+export const TIER3 = ['기본', '상급', '정예'] as const;
+/** [그 단계가 시작하는 레벨, 기본 수치 · 값을 정하는 레벨]. 악몽 · 지옥의 수치 레벨은 다섯 층(+0 … +4) 가운데 보스 쪽 (보스가 단계의 맨 위 레벨이라 한가운데로 두면 버겁다).
+ *  보통은 7 · 12 · 17 · 22 · 28: 한 단계 위의 일반이 지금 단계의 전설(×1.6)을 넘지 않는 가장 낮은 값 — 다섯 레벨 차이면 ×1.5 쯤, 여섯이면 22 레벨부터 ×1.6 아래 */
 const TIER_AT: [number, number][] = [];
 /** 난이도의 첫 레벨: 보통 1~30 · 악몽 31~55 · 지옥 56~80 (주인 요청 2026-12-27: 디아블로 2 의 빠르기) */
 const DIFF_LV = [1, 31, 56] as const;
 /** 보통: 층의 자리(0 … 49: 지역 × 10 + (층 − 1) × 2, 보스는 하나 더)를 1 … 30 으로. 악몽 · 지옥: 지역마다 다섯 레벨, 한 층에 하나씩 */
 const lvAt = (diff: number, x: number): number => (diff ? DIFF_LV[diff] + Math.floor(x / 10) * 5 + Math.min(4, (x % 10) >> 1) : 1 + Math.round((x * 29) / 49));
-// 보통은 지역마다 세 단계 (1~2층 · 3~4층 · 보스 층), 악몽 · 지옥은 지역마다 한 단계
-for (let r = 0; r < 5; r++) for (const x of [0, 4, 9]) TIER_AT.push([lvAt(0, r * 10 + x), (TIER_AT.length + 1) * 2]); // 수치의 레벨은 두 레벨씩 고르게 (2 … 30)
+// 난이도마다 지역 하나에 한 단계
+[7, 12, 17, 22, 28].forEach((v, r) => TIER_AT.push([lvAt(0, r * 10), v]));
 for (let d = 1; d < 3; d++) for (let r = 0; r < 5; r++) TIER_AT.push([lvAt(d, r * 10), lvAt(d, r * 10) + 3]);
 /** 레벨을 낮추기 전(저장 2판까지)의 장비 레벨을 같은 단계의 지금 레벨로 */
-export const oldItemLv = (l: number): number => TIER_AT[l <= 50 ? Math.floor((l - 1) / 10) * 3 + ((l - 1) % 10 < 4 ? 0 : (l - 1) % 10 < 8 ? 1 : 2) : 15 + Math.min(9, Math.floor((l - 51) / 5))][0];
-/** 0부터 */
+export const oldItemLv = (l: number): number => TIER_AT[l <= 50 ? Math.floor((l - 1) / 10) : 5 + Math.min(9, Math.floor((l - 51) / 5))][0];
+/** 0부터: 등급 × 5 + 지역 */
 export const tierOf = (l: number): number => { let t = 0; while (t < TIER_AT.length - 1 && TIER_AT[t + 1][0] <= l) t++; return t; };
+/** 그 단계의 마지막 레벨 · 첫 레벨 */
+export const tierTop = (t: number): number => (TIER_AT[t + 1]?.[0] ?? 101) - 1;
+export const tierStart = (t: number): number => TIER_AT[t][0];
+/** 등급: 0 기본 · 1 상급 · 2 정예 */
+export const tier3 = (l: number): number => Math.floor(tierOf(l) / 5);
 export const tierLv = (l: number): number => TIER_AT[tierOf(l)][1];
 /** 필요 능력치를 정하는 레벨: 단계의 첫 레벨 (그 단계가 처음 나오는 층의 레벨로도 낄 수 있게) */
 export const tierFrom = (l: number): number => TIER_AT[tierOf(l)][0];
