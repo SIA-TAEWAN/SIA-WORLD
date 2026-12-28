@@ -127,3 +127,6 @@ button{font:inherit;color:inherit}
 @keyframes dimin{from{opacity:0}}
 .pop.fresh .par{animation:statin .34s cubic-bezier(.3,1.5,.5,1) .32s both}
 @media (prefers-reduced-motion:reduce){.pop.fresh .stats div,.pop.fresh .par,.overlay{animation:none}}
+/* 눌림 반응: 단추 말고 누르는 것들(알약 단추 · 뒤로)도 누르는 동안 살짝 줄고 밝아진다 */
+.soundpill,.topbar .back{transition:scale 80ms,filter 80ms}
+.soundpill:active,.topbar .back:active{scale:.94;filter:brightness(1.12)}

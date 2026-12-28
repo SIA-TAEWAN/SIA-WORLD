@@ -522,6 +522,13 @@ button, input { font: inherit; color: inherit; }
 @keyframes pop-in { from { opacity: 0; transform: scale(0.86); } }
 @keyframes rise-in { from { opacity: 0; transform: translateY(10px); } }
 @keyframes count-pop { 0% { transform: scale(1.35); } 100% { transform: none; } }
+/* ---------- 눌림 반응: 단추가 아닌 누르는 것들(지역 · 스테이지 · 캐릭터 · 카드 · 탭)도 누르는 동안 살짝 줄고 밝아진다 ----------
+   transform 이 이미 쓰이는 곳(.node 자리 잡기, 카드 통통)이 있어 scale 속성으로 준다. 끝없는 움직임이 아니다 */
+.region, .char, .tcard, .foe-chip, .seg button, .node-dot { transition: scale var(--press-ms), filter var(--press-ms); }
+.region:not(.closed):active, .char:active, .tcard:not(.empty):active, .foe-chip:active, .seg button:active { scale: 0.96; filter: brightness(1.08); }
+.node:not(.closed):active .node-dot { scale: 0.92; filter: brightness(1.08); }
+.region.closed:active, .node.closed:active .node-dot { scale: 0.98; }
+.bar .back:active { opacity: 0.6; }
 @media (prefers-reduced-motion: reduce) {
   .dim, .dialog, .result-card, .result .stats li, .result .unlocks p, .stats b.counted { animation: none; }
 }

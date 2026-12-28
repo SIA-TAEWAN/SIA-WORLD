@@ -79,6 +79,7 @@ A run with any add-on is not saved. In local mode `window.__twelve` is the curre
 - Battle canvas height differs per device (720 × 1280–1600): in `GameScene` use `this.vh` and `camTargetY()`. Touch targets ≥ 44 px.
 - Loading / drawing (2026-12-25): `GameScene.paused` is a setter — while paused, `update` draws one more frame and calls `game.loop.sleep()`. Anything that must redraw during a pause calls `scene.nudge(ms)` (it wakes the loop until then); un-pausing nudges by itself. In `closeGame` (`src/ui/app.ts`) `game.destroy(true)` is queued **first** and `game.loop.wake()` comes after it — woken first, the next `update` puts the loop back to sleep and the game is never destroyed. `guardGl`'s `onRestored` ticks one frame when the loop is asleep. `src/main.ts` starts `getApi` and `loadOwnedCharacters` (reads only) during the lobby-capacity wait; the profile read (it leaves an entry record) and the resend of kept results stay in `boot`, after the verdict.
 - Playwright: never put an endless transform animation on a clickable element (the click never becomes stable). Buttons do not animate their own transform.
+- A disabled button that should explain itself gets `off('<reason>')` (`src/ui/app.ts`) instead of a bare `disabled`: it adds `data-why`, CSS (`button:disabled[data-why]`) lets the tap fall through, and one document click listener finds the button by position and toasts the reason.
 
 ## Ships together
 

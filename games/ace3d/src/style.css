@@ -12,7 +12,13 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--sky-deep); outl
 .btn { display: inline-block; padding: 10px 20px; font-size: 18px; min-height: 48px; }
 .small, .back { border-radius: 12px; box-shadow: 0 3px 0 var(--outline); padding: 6px 12px; min-height: 42px; font-size: 15px; display: inline-flex; align-items: center; }
 .btn.primary { background: linear-gradient(var(--primary-light), var(--primary)); }
-.btn:active, .small:active, .mission:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--outline); }
+.btn:active, .small:active, .mission:active, .back:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--outline); filter: brightness(1.06); }
+.mission.locked:active { transform: none; box-shadow: 0 4px 0 var(--ink-soft); filter: none; }
+/* 서버가 판을 여는 동안 (game.js sortie): 다시 눌리지 않게 하고 큰 단추에 도는 고리를 보인다 — 단추 자체는 움직이지 않는다 */
+body.wait #brief .card, body.wait #panel .card { pointer-events: none; }
+body.wait .btn.primary { opacity: 0.7; }
+body.wait .btn.primary::after { content: ''; display: inline-block; width: 0.8em; height: 0.8em; margin-left: 0.45em; vertical-align: -0.08em; border: 0.16em solid var(--outline); border-top-color: transparent; border-radius: 50%; animation: waitSpin 0.7s linear infinite; }
+@keyframes waitSpin { to { transform: rotate(360deg); } }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
 
 .boot { position: fixed; inset: 0; z-index: 30; display: block; padding: 34vh 20px 0; text-align: center; font-size: 18px; background: linear-gradient(var(--sky-top), var(--sky-mid) 300px, var(--sky-bottom)); }
@@ -43,7 +49,7 @@ kbd { font: inherit; font-size: 13px; background: var(--outline); color: #fff; p
 .pick .row { gap: 6px; }
 .pick .small { min-height: 38px; padding: 4px 12px; }
 .small.sel, .small.hot { background: linear-gradient(var(--primary-light), var(--primary)); }
-.small:disabled { background: var(--track); color: var(--ink-soft); cursor: default; }
+.small:disabled, .small.locked { background: var(--track); color: var(--ink-soft); cursor: default; }
 #bD { display: block; margin-top: 8px; white-space: pre-line; line-height: 1.45; }
 #brief h2 { font-size: 34px; }
 #brief small { color: var(--ink-soft); font-size: 15px; }

@@ -421,3 +421,7 @@ img.tico, .visit-top img.tico, .goal img.tico { width: 22px; height: 22px; displ
   .dim, .dialog, .fx-bump, .fx-pop, .toast, .sheet { animation-duration: 1ms; }
   .levelup .burst img, .goal.done, .goal.done .tag { animation: none; }
 }
+/* ---------- 눌림 반응: 단추 말고 누르는 것들(갈래 탭 · 마을 일 자리 · 주민 고르기 · 레벨 글자)도 누르는 동안 살짝 줄고 밝아진다 ---------- */
+.seg button, .ev-place, .ev-pickers button, .lv-tx b[role='button'] { transition: scale var(--press-ms), filter var(--press-ms); }
+.seg button:active, .ev-place:active:not(:disabled), .ev-pickers button:active { scale: 0.95; filter: brightness(1.08); }
+.lv-tx b[role='button']:active { opacity: 0.6; }

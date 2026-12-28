@@ -336,7 +336,30 @@
     .season-banner img { display: block; width: 100%; height: auto; aspect-ratio: 5 / 2; object-fit: cover; }
     .season-banner figcaption { position: absolute; left: 0; right: 0; top: 8px; text-align: center; font-size: clamp(22px, 6vw, 34px);
       color: var(--white); -webkit-text-stroke: 3px var(--outline); paint-order: stroke fill; text-shadow: 0 4px 0 var(--outline); }
-    @media (prefers-reduced-motion: reduce) { .btn:active, .game-card:active { transform: none; } .notice { animation: none; } }
+    /* ---------- 다듬기: 눌림 반응 · 처음 온 사람 안내 · 기다리는 동안 · 빈 칸 ---------- */
+    /* 닉네임 알약 · 글자 링크 · 안내의 ✕ 도 누르면 반응한다 (단추 · 게임 카드는 위에서 3px 내려간다) */
+    .top .me { transition: transform var(--press-ms), opacity var(--press-ms); }
+    .top .me:active { transform: translateY(2px); opacity: .75; }
+    .link:active { opacity: .55; }
+    .ios-hint .close { transition: transform var(--press-ms); }
+    .ios-hint .close:active { transform: scale(.85); }
+    /* 마우스가 있는 화면: 게임 카드에 올리면 살짝 떠오른다 (누르면 위의 눌림이 이긴다) */
+    @media (hover: hover) and (pointer: fine) {
+      .game-card:hover:not(:active) { transform: translateY(-2px); box-shadow: 0 calc(var(--depth-panel) + 2px) 0 var(--outline); }
+    }
+    /* 처음 온 사람 안내 (#note-welcome): 게임에 한 번도 들어간 적이 없을 때만 · ✕ 로 닫으면 다시 뜨지 않는다. 모양은 .ios-hint 그대로 */
+    .welcome { background: var(--panel-strong); animation: pop .35s ease-out; }
+    .welcome .txt { word-break: keep-all; overflow-wrap: anywhere; }
+    /* 🎁 이벤트·출석 칸: 이벤트 카드를 읽는 동안 한 줄 (읽고 나면 이벤트가 없어도 빈 자리 하나가 들어가 사라진다) */
+    #rewards:empty::before { content: '이벤트를 불러오는 중…'; display: block; margin: 0 0 14px; padding: 10px 12px; text-align: center;
+      color: var(--ink-soft); font-size: 14px; background: var(--panel); border: var(--line-thin) dashed var(--empty-line); border-radius: var(--radius-item); }
+    /* 👥 친구 칸: 접속 중 · 도전장 · 친구 소식이 하나도 없을 때만 보이는 한 줄 (읽는 중 → 아직 없어요) */
+    .fold-empty { display: none; margin: 0 0 16px; padding: 12px; text-align: center; color: var(--ink-soft); font-size: 14px; word-break: keep-all;
+      background: var(--panel); border: var(--line-thin) dashed var(--empty-line); border-radius: var(--radius-item); }
+    #fold-friend:not(:has(#online:not(.hidden), #duels > *, #feed > *)) .fold-empty { display: block; }
+    /* 지갑을 못 읽었을 때의 '다시 시도' (글 옆 작은 단추) */
+    .note .btn { margin-left: 6px; min-height: 40px; vertical-align: middle; }
+    @media (prefers-reduced-motion: reduce) { .btn:active, .game-card:active, .game-card:hover, .top .me:active, .ios-hint .close:active { transform: none; } .notice, .welcome { animation: none; } }
   </style>
   <!--
     로비가 '불러오는 중…' 에 멈췄을 때 빠져나갈 길 (모듈을 못 불러왔거나 응답이 오지 않을 때).
@@ -490,6 +513,8 @@
         <!-- 도전장 (shared/duel.js) · 친구 소식 (shared/feed.js) -->
         <div id="duels"></div>
         <div id="feed"></div>
+        <!-- 위 셋이 모두 비었을 때만 보인다 (CSS :has). 글은 읽기가 끝나면 '아직 없어요' 로 바뀐다 -->
+        <p class="fold-empty" id="friend-empty">불러오는 중…</p>
       </div>
       <div class="fold hidden" id="fold-coin">
         <section class="wallet">
@@ -509,6 +534,8 @@
       <div id="note-feed"></div>
       <!-- 보낸 문의에 운영자 답이 달렸을 때 (내 문의를 열어 볼 때까지 보인다 — support_mine 의 unseen. shared/support.js) -->
       <div id="note-support"></div>
+      <!-- 처음 온 사람 안내: 게임에 한 번도 들어간 적이 없는 사람에게만 (서버 my_game_visits 가 비었을 때). ✕ 로 닫으면 이 기기에서 다시 뜨지 않는다 -->
+      <div id="note-welcome"></div>
       <div class="games-head"><button type="button" class="btn small hidden" id="group-back">← 전체</button><h2 id="games-title">게임</h2><div class="head-btns"><button class="btn small hidden" id="install-btn" aria-label="앱으로 설치">📲 <span class="lbl-long">앱으로 </span>설치</button><button type="button" class="btn small" id="invite-btn" aria-label="초대 링크 복사">🔗 초대<span class="lbl-long"> 링크 복사</span></button><button class="btn small" id="rank-btn">🏆 랭킹</button></div></div>
       <div class="games" id="games"></div>
       <!-- 바닥 줄: 문의 · 신고 창 (shared/support.js) · 차단 목록 창 (shared/blocks.js) — 창 코드는 누를 때 받는다 -->
@@ -606,6 +633,8 @@
     import { supabase } from './shared/supabase.js';
     import { claimAttendance, formatAmount, myRewardLock } from './shared/wallet.js';
     import { paintAttendance, rewardLockNotice } from './shared/attendance.js';
+    // 해피코인이 오르는 순간 (출석 · 이벤트 · 상금 · 선물): 숫자가 세어 올라가고 '+N' 이 떠오른다
+    import { coinGain, countUp } from './shared/coin-pop.js';
     import { mountRewards, clearRewards } from './shared/rewards.js';
     import { mountFeed, clearFeed } from './shared/feed.js';
     // 차단 목록 (내가 차단한 사람을 내 화면에서 가린다 — 접속 중 목록은 여기서, 도전장 · 친구 소식은 duel.js · feed.js 가 거른다)
@@ -646,7 +675,7 @@
     }
     // 크리스마스 기간: 게임 카드 사탕 지팡이 띠
     if (isXmas()) document.documentElement.classList.add('xmas');
-    import { playBgm, stopBgm, mountSoundButton } from './shared/sound.js';
+    import { playBgm, stopBgm, mountSoundButton, play as playSound } from './shared/sound.js';
 
     const $ = (s) => document.querySelector(s);
 
@@ -916,6 +945,7 @@
       const btn = $('#char-btn');
       if (btn.disabled) return;
       btn.disabled = true;
+      btn.textContent = '만드는 중…'; // 서버를 기다리는 동안
       $('#char-err').textContent = '';
       try {
         await createCharacter($('#char-nick').value);
@@ -925,6 +955,7 @@
         location.reload();
       } catch (err) {
         btn.disabled = false;
+        btn.textContent = '시작하기';
         if (err instanceof AuthError && err.field) setCharMsg(err.message);
         else $('#char-err').textContent = err instanceof AuthError ? err.message : '만들지 못했어요. 잠시 후 다시 시도해 주세요';
       }
@@ -1001,6 +1032,8 @@
         const { data, error } = await supabase.rpc('my_game_visits');
         if (error || !Array.isArray(data)) return;
         const seen = new Map(data.map((r) => [r.game, { n: Number(r.visits) || 0, at: Date.parse(r.last_at) || 0 }]));
+        // 어느 게임에도 들어간 적이 없으면 (갓 가입한 사람) 처음 안내 한 줄
+        if (lobbyUser?.userId === userId) paintWelcome(userId, ![...seen.values()].some((v) => v.n > 0));
         const ids = GAMES.filter((g) => seen.get(g.id)?.n > 0)
           .sort((a, b) => seen.get(b.id).n - seen.get(a.id).n || seen.get(b.id).at - seen.get(a.id).at)
           .map((g) => g.id);
@@ -1014,6 +1047,34 @@
       } catch {
         /* 못 받아 오거나 못 적으면 지금 순서 그대로 */
       }
+    }
+    // ---------- 처음 온 사람 안내: 가입하고 아직 어느 게임에도 들어가지 않은 사람에게 무엇을 하면 되는지 한 줄 ----------
+    // 서버의 접속 이력이 비었을 때만 띄운다 (못 읽으면 띄우지 않는다). ✕ 로 닫으면 이 기기에서는 다시 뜨지 않고, 게임에 한 번 들어가면 다음부터 없다
+    const WELCOME_KEY = 'sia-world-welcome-closed:';
+    function paintWelcome(userId, fresh) {
+      const slot = $('#note-welcome');
+      let closed = false;
+      try { closed = localStorage.getItem(WELCOME_KEY + userId) === '1'; } catch { /* 못 읽으면 보여 준다 */ }
+      if (!fresh || closed) { slot.replaceChildren(); return; }
+      if (slot.firstElementChild) return; // 이미 떠 있다
+      const box = document.createElement('div');
+      box.className = 'ios-hint welcome';
+      box.setAttribute('role', 'status');
+      const ic = Object.assign(document.createElement('span'), { className: 'ic', textContent: '👋' });
+      const txt = document.createElement('span');
+      txt.className = 'txt';
+      txt.append(
+        Object.assign(document.createElement('b'), { textContent: '어서 와요! 아래 카드를 눌러 게임을 골라 보세요' }),
+        Object.assign(document.createElement('small'), { textContent: '한 판을 끝낼 때마다 🌟 해피코인이 1개씩 쌓여요' }),
+      );
+      const close = Object.assign(document.createElement('button'), { type: 'button', className: 'close', textContent: '✕' });
+      close.setAttribute('aria-label', '안내 닫기');
+      close.addEventListener('click', () => {
+        try { localStorage.setItem(WELCOME_KEY + userId, '1'); } catch { /* 못 적으면 이번에만 닫힌다 */ }
+        slot.replaceChildren();
+      });
+      box.append(ic, txt, close);
+      slot.replaceChildren(box);
     }
     // ---------- NEW: 한 번도 들어간 적 없는 게임 ----------
     // 들어간 게임 = 서버 접속 이력(my_game_visits) + 이 브라우저에서 누른 게임. 이 브라우저에 아무 기록이 없으면
@@ -1275,8 +1336,21 @@
     // ---------- 지갑(해피코인) · 출석 ---------- (칩 · 냥 · 무료 충전은 해피월드 카지노 cards/index.html)
     let me = null;
     let wallet = null;
+    /** 지금 화면에 적힌 해피코인 (아직 모르면 null). 이보다 오르면 숫자가 세어 올라가고 🌟 해피코인 단추 위에 '+N' 이 뜬다 */
+    let shownCoins = null;
     function renderWallet() {
-      $('#w-coins').textContent = $('#fold-coins').textContent = wallet ? formatAmount(wallet.siaCoins) : '-';
+      const pill = $('#w-coins'), fold = $('#fold-coins');
+      if (!wallet) {
+        shownCoins = null;
+        countUp(pill, 0, 0, () => '-');
+        countUp(fold, 0, 0, () => '-');
+        return;
+      }
+      const to = Number(wallet.siaCoins) || 0;
+      const from = shownCoins;
+      shownCoins = to;
+      if (coinGain(fold, from, to, { fmt: formatAmount, anchor: fold.closest('button'), sound: () => playSound('coin') })) countUp(pill, from, to, formatAmount);
+      else countUp(pill, to, to, formatAmount);
     }
     // ---------- 접는 칸: 버튼을 누른 칸 하나만 펼치고, 같은 버튼을 다시 누르면 접는다 ----------
     const foldBtns = [...document.querySelectorAll('#folds .btn')];
@@ -1318,6 +1392,7 @@
       inviteSeq++;
       $('#invite-slot').replaceChildren();
       $('#note-invite').replaceChildren();
+      $('#note-welcome').replaceChildren();
       // 코인 내역 창을 연 채 로그아웃되면: 닫고 앞 사람의 줄을 지운다 (늦게 온 응답도 버린다)
       coinLogSeq++;
       $('#coinlog-dim').classList.add('hidden');
@@ -1348,20 +1423,29 @@
         wallet = w;
         // 오늘 처음이면 출석 카드 (해피코인 10 · 7일마다 100, 연속 일수 7칸)
         paintAttendance($('#attend'), wallet);
+        // 방금 출석 코인을 받았으면 받기 전 숫자에서 세어 올라가게 (글자만 바뀌지 않게)
+        const got = Math.floor(Number(w?.siaGot)) || 0;
+        if (w?.granted === true && got > 0 && shownCoins == null) shownCoins = Math.max(0, (Number(w.siaCoins) || 0) - got);
         void loadRewardLock(user);
       } catch {
         if (me !== user) return;
         wallet = null;
-        $('#w-note').textContent = '지갑을 불러오지 못했어요. 새로고침해 주세요';
+        // 까닭 한 줄 + 다시 시도 (새로고침하지 않아도 되게)
+        const retry = Object.assign(document.createElement('button'), { type: 'button', className: 'btn small', textContent: '다시 시도' });
+        retry.addEventListener('click', () => { retry.disabled = true; if (me === user && lobbyUser === user) void loadWallet(user); });
+        $('#w-note').replaceChildren('지갑을 불러오지 못했어요', retry);
       }
       renderWallet();
       // 주말 이벤트(한 판 했으면 이때 +100) · 오늘의 도전 1위 보상 알림 — 출석 코인이 들어간 뒤에 (shared/rewards.js)
-      void mountRewards({
+      $('#friend-empty').textContent = '불러오는 중…';
+      const rewards = mountRewards({
         slot: $('#rewards'), noticeSlot: $('#note-rewards'), duelSlot: $('#duels'), user,
         onCoins: (n) => { if (me === user && wallet) { wallet = { ...wallet, siaCoins: n }; renderWallet(); } },
       });
-      // 친구 소식 (shared/feed.js): 줄을 누르면 그 게임으로 — 보이는 게임만
-      void mountFeed({ slot: $('#feed'), noticeSlot: $('#note-feed'), canOpen: (id) => gameShown(id) });
+      // 친구 소식 (shared/feed.js): 줄을 누르면 그 게임으로 — 보이는 게임만 (닫힌 게임이면 까닭을 한 줄 알린다)
+      const feed = mountFeed({ slot: $('#feed'), noticeSlot: $('#note-feed'), canOpen: (id) => gameShown(id), onClosed: () => toast('지금은 준비 중인 게임이에요') });
+      // 👥 친구 칸이 통째로 비었을 때의 한 줄: 다 읽고 나면 '불러오는 중' 을 '아직 없어요' 로
+      void Promise.allSettled([rewards, feed]).then(() => { if (me === user) $('#friend-empty').textContent = '아직 친구 소식이 없어요. 🔗 초대 링크로 친구를 불러 보세요'; });
     }
     // 프로필 꾸미기 상점에서 해피코인을 쓰면 (shared/profile.js 가 보낸다) 지갑 숫자를 맞춘다
     window.addEventListener('sia:coins', (e) => {
@@ -1685,6 +1769,7 @@
       const btn = $('#li-btn');
       if (btn.disabled) return;
       btn.disabled = true;
+      btn.textContent = '로그인하는 중…'; // 서버를 기다리는 동안 (끝나면 아래 finally 가 되돌린다)
       $('#li-err').textContent = '';
       try {
         afterLogin(await signIn($('#li-id').value, $('#li-pw').value));
@@ -1694,6 +1779,7 @@
         $('#li-err').textContent = err instanceof AuthError ? err.message : '아이디 또는 비밀번호가 맞지 않아요';
       } finally {
         btn.disabled = false;
+        btn.textContent = '로그인';
       }
     });
     function showSignup() {
@@ -1756,6 +1842,7 @@
       const btn = $('#su-btn');
       if (btn.disabled) return;
       btn.disabled = true;
+      btn.textContent = '가입하는 중…'; // 서버를 기다리는 동안 (끝나면 아래 finally 가 되돌린다)
       clearAll();
       $('#su-err').textContent = '';
       const loginId = $('#su-id').value.trim();
@@ -1796,6 +1883,7 @@
         }
       } finally {
         btn.disabled = false;
+        btn.textContent = '가입하기';
       }
     });
 

@@ -413,6 +413,12 @@ export function startApp(opts: AppOpts) {
     const btns = [...$('pop').querySelectorAll<HTMLButtonElement>('button'), $<HTMLButtonElement>('startBtn')];
     for (const b of btns) b.disabled = true;
     const from = phase;
+    // 서버 답이 늦으면(0.4초 넘게) 시작 단추에 기다림을 적는다 — 꺼진 단추만 보이면 멈춘 것처럼 보인다
+    const startBtn = $('startBtn');
+    const startText = startBtn.textContent;
+    const WAIT_TEXT = '판 여는 중…';
+    const waitT = setTimeout(() => { startBtn.textContent = WAIT_TEXT; }, 400);
+    const waitOff = () => { clearTimeout(waitT); if (startBtn.textContent === WAIT_TEXT) startBtn.textContent = startText; };
     let r: StartResult;
     try {
       // 앞 판 기록을 보내는 중이면 끝난 뒤에 (서버가 다음 판을 알게)
@@ -420,6 +426,7 @@ export function startApp(opts: AppOpts) {
       r = league ? await api.leagueStart() : await api.start(testStage);
     } catch (e) {
       starting = false;
+      waitOff();
       for (const b of btns) b.disabled = false;
       if (league) { toast(leagueMod?.puzzleLeagueErrorText(e) ?? '리그 판을 시작하지 못했어요', 3500); void refreshLeague(); return; }
       if (e instanceof ApiError && e.message === 'all cleared') { info = { ...info, stage: info.lastStage + 1 }; showAllCleared(); return; }
@@ -427,6 +434,7 @@ export function startApp(opts: AppOpts) {
       return;
     }
     starting = false;
+    waitOff();
     for (const b of btns) b.disabled = false;
     if (phase !== from) return;
     const lv = LEVELS[r.stage - 1];

@@ -26,6 +26,11 @@ button{font:inherit;color:inherit}
 .btn{font-size:18px;background:var(--white);border:3px solid var(--ink);border-radius:16px;padding:6px 16px;min-height:46px;box-shadow:0 4px 0 var(--ink);cursor:pointer;line-height:1.15}
 .btn:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
 .btn:disabled{opacity:.55;cursor:default}
+/* 눌림 반응: .btn 말고도 누를 수 있는 것은 모두 살짝 눌린다 (누르는 동안만 — 끝없는 transform 은 쓰지 않는다) */
+.back:active,.iconbtn:active,.heropill:active,.seg button:active,.emotes button:active{transform:translateY(2px);filter:brightness(1.12)}
+.iconbtn:active{box-shadow:0 1px 0 var(--ink)}
+.teamcard:active,.lgt:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 var(--ink);filter:brightness(1.05)}
+.ch:active,.slot:active,.uni:active,.room:active:not(:disabled){transform:scale(.96);filter:brightness(1.06)}
 .btn.primary{background:linear-gradient(var(--primary-light),var(--primary) 55%,var(--primary-deep));font-size:22px;box-shadow:0 5px 0 var(--ink)}
 .btn small{font-size:13px;color:var(--ink-soft);margin-left:4px}
 .btn.primary small{color:var(--ink)}

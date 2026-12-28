@@ -178,7 +178,7 @@ function renderMap() {
       const st = save.stars[l.id] || 0, lock = l.id > open, next = l.id === nextStage() && !st;
       const cls = ['stage', l.boss ? 'boss' : '', st ? 'done' : '', lock ? 'lock' : '', next ? 'next' : ''].join(' ');
       const stars = lock ? '' : [1, 2, 3].map(n => n <= st ? STAR : STAR_OFF).join('');
-      html += '<button class="' + cls + '" data-id="' + l.id + '" aria-label="스테이지 ' + l.id + (lock ? ' 잠김' : '') + '"' + (lock ? ' disabled' : '') + '><b>' + (lock ? '<svg viewBox="0 0 24 24" width="20" height="20"><rect x="5" y="10" width="14" height="10" rx="2" fill="#B8A584"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="#B8A584" stroke-width="2.5"/></svg>' : l.id) + '</b><i>' + stars + '</i></button>';
+      html += '<button class="' + cls + '" data-id="' + l.id + '" aria-label="스테이지 ' + l.id + (lock ? ' 잠김' : '') + '"' + (lock ? ' aria-disabled="true"' : '') + '><b>' + (lock ? '<svg viewBox="0 0 24 24" width="20" height="20"><rect x="5" y="10" width="14" height="10" rx="2" fill="#B8A584"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="#B8A584" stroke-width="2.5"/></svg>' : l.id) + '</b><i>' + stars + '</i></button>';
     }
     html += '</div></div>';
   }
@@ -190,11 +190,11 @@ function revealNext() {
   if (!b || $('map').classList.contains('hidden')) return;
   if (b.getBoundingClientRect().bottom > window.innerHeight - 8) b.scrollIntoView({ block: 'center' });
 }
-$('chapters').addEventListener('click', e => { if (starting) return; /* 시작 답을 기다리는 동안 다른 스테이지를 열지 않게 */ const b = e.target.closest('.stage'); if (b && !b.disabled) { sfx('click'); showStart(+b.dataset.id); } });
+$('chapters').addEventListener('click', e => { if (starting) return; /* 시작 답을 기다리는 동안 다른 스테이지를 열지 않게 */ const b = e.target.closest('.stage'); if (!b) return; if (b.classList.contains('lock')) { /* 잠긴 판: 왜 안 열리는지 한 줄 */ sfx('pangNope'); toast('앞 스테이지를 깨면 열려요'); return; } sfx('click'); showStart(+b.dataset.id); });
 $('worldLink').href = worldHome();
 $('soundBtn').onclick = openSound;
-$('themeBtn').onclick = () => { sfx('click'); void openThemes({ api, popup, closePop, toast, sfx, onCoins: n => { if (Number.isFinite(n)) siaCoins = n; if (!G) renderMap(); }, busyElsewhere: () => !!G || !$('overlay').classList.contains('hidden') }); };
-$('rankBtn').onclick = async () => { sfx('click'); if (!(await openRanking())) toast('랭킹을 불러오지 못했어요'); };
+$('themeBtn').onclick = e => { const tb = e.currentTarget; sfx('click'); tb.classList.add('wait'); void openThemes({ api, popup, closePop, toast, sfx, onCoins: n => { if (Number.isFinite(n)) siaCoins = n; if (!G) renderMap(); }, busyElsewhere: () => !!G || !$('overlay').classList.contains('hidden') }).finally(() => tb.classList.remove('wait')); };
+$('rankBtn').onclick = async e => { const b = e.currentTarget; sfx('click'); b.classList.add('wait'); const ok = await openRanking(); b.classList.remove('wait'); if (!ok) toast('랭킹을 불러오지 못했어요'); };
 function toast(msg, ms) {
   const t = $('toast'); t.textContent = msg; t.classList.add('on');
   clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), ms || 2000);
@@ -460,7 +460,8 @@ function showStart(id) {
     p.querySelector('.gl').replaceWith(goalList(goals, false));
     if (L.intro) p.querySelector('.intro').textContent = L.intro;
     p.querySelector('[data-a=close]').onclick = () => { closePop(); if (G && phase === 'end') toMap(); }; // 결과 창 → 다음 스테이지 → 닫기: 끝난 판 화면에 갇히지 않게
-    p.querySelector('[data-a=go]').onclick = async () => { if (!(await needLife())) return; closePop(); startStage(id); };
+    // 시작: 목숨 확인(서버) → 판 열기(서버)를 기다리는 동안 단추에 도는 고리 (.wait), 두 번 눌러도 한 번만
+    p.querySelector('[data-a=go]').onclick = async e => { const b = e.currentTarget; if (b.classList.contains('wait')) return; b.classList.add('wait'); const ok = await needLife(); b.classList.remove('wait'); if (!ok) return; closePop(); startStage(id); };
   });
 }
 function showPause() {
@@ -715,9 +716,12 @@ async function startStage(id) {
   starting = true;
   if (G) phase = 'none'; // 다시 하기: 서버 답을 기다리는 동안 옛 판을 더 두지 못하게
   let seed = 0;
+  // 서버 답이 늦으면(0.4초 넘게) '여는 중' 한 줄 — 창이 닫힌 뒤 아무 일도 없는 것처럼 보이지 않게
+  const slow = setTimeout(() => toast('판을 여는 중…', 15000), 400);
+  const opened = () => { clearTimeout(slow); if ($('toast').textContent === '판을 여는 중…') $('toast').classList.remove('on'); };
   try { const r = await api.start(id); runId = r.run; seed = r.seed; leagueRun = null; duelRun = null; if (!admin) takeLives(r.lives, r.nextLife); }
   catch (err) {
-    starting = false;
+    starting = false; opened();
     if (G) phase = 'end'; // 다시 하기가 실패하면 끝난 판 화면에 갇히지 않게 (창을 Esc 로 닫아도 지도로 갈 수 있다)
     const why = err && err.message;
     if (why === 'locked stage') { api.state().then(st => { takeState(st); if (!G) renderMap(); }).catch(() => {}); }
@@ -725,7 +729,7 @@ async function startStage(id) {
     popup('<h3>시작하지 못했어요</h3><div class="chap">' + (why === 'locked stage' ? '아직 열리지 않은 스테이지예요' : why === 'no lives' ? '목숨이 없어요. 20분마다 1개씩 차요' : why === 'game closed' ? '지금은 닫혀 있는 게임이에요' : '인터넷 연결을 확인하고 다시 시도해 주세요') + '</div><div class="row"><button class="btn primary" data-a="ok">확인</button></div>', p => { p.querySelector('[data-a=ok]').onclick = () => { closePop(); toMap(); }; });
     return;
   }
-  starting = false;
+  starting = false; opened();
   enterStage(id, seed);
 }
 /** 판 화면으로 (보통 판 · 리그 판이 같은 길: 서버가 같은 시드 · 같은 엔진 차례로 다시 돌린다) */
@@ -808,12 +812,15 @@ cv.addEventListener('pointerup', () => {
   }
   down = null;
 });
+/** 눌렀는데 안 되는 까닭 한 줄 (같은 말은 한 번 들어올 때 세 번까지만 — 화면 글만) */
+const whyTold = new Map();
+function whyNot(msg) { const n = whyTold.get(msg) || 0; if (n >= 3) return; whyTold.set(msg, n + 1); toast(msg); }
 function trySwap(a, b) {
   sel = null; idle = 0;
   if (b[0] < 0 || b[1] < 0 || b[0] >= G.rows || b[1] >= G.cols) return;
-  if (!E.canSwap(G, a, b)) { nudge(a, b); return; }
+  if (!E.canSwap(G, a, b)) { nudge(a, b); sfx('pangNope', { volume: 0.6 }); whyNot('움직일 수 없는 칸이에요'); return; }
   const res = E.swap(G, a, b);
-  if (!res.ok) { nudge(a, b); sfx('pangNope'); return; }
+  if (!res.ok) { nudge(a, b); sfx('pangNope'); whyNot('바꿔도 같은 정령 3개가 이어지지 않아요'); return; }
   swaps++;
   moveLog.push([a[0], a[1], b[0], b[1]]);
   sfx('pangSwap');

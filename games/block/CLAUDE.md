@@ -77,6 +77,7 @@ Modes inside `block_finish_verified`, in order: league run (`block_runs.league`)
 - Pictures fall back to code drawing when they fail to load. `onArt` clears the tile cache and `artVersion()` is part of the cells cache key in `app.ts` — keep both when adding pictures.
 - Picture URLs: `new URL('../art/…', import.meta.url)` or a relative `url()` inside the CSS file. Do not put a relative URL into a CSS variable.
 - Effects (2026-12-24: score count-up, bump, line sweep, landing pop, shake, confetti) are render-side only; `prefers-reduced-motion` turns most of them off. Confetti fires only after the server confirmed a new best.
+- Polish pass (2026-12-28, screen only): `.wait` (style.css) puts a spinning ring on the button just pressed while the server answers — `pressedBtn` / `waitOn` in `app.ts` (start, 다시 하기, 랭킹, 테마; theme rows in `theme-shop.ts`). Pill buttons and ← HAPPY WORLD shrink on press. A drop that does not fit shows a one-line reason (at most 3 times per visit). The result shows why the run ended and the points left to the best.
 - Playwright: never put an endless transform animation on a clickable element (the click never becomes stable). `.bump` runs once.
 
 ## Ships together

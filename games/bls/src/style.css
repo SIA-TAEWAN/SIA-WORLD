@@ -136,3 +136,10 @@ body::after{content:'';position:fixed;inset:-40px 0;z-index:-1;pointer-events:no
 .trow .btn{justify-self:end}
 .tname b{display:block;font-weight:normal;font-size:17px}
 .tname small{display:block;font-size:12px;color:var(--ink-soft);line-height:1.3}
+/* 눌림 반응: 알약 단추 · 뒤로 (큰 단추 .btn 은 위에 있다) */
+.soundpill,.topbar .back{transition:transform .12s ease-out,filter .12s}
+.soundpill:active,.topbar .back:active{transform:scale(.94);filter:brightness(1.25)}
+/* 기다림 표시 (app.ts startRun): 서버가 판을 여는 동안 단추 글자 옆에 도는 고리 — 단추 자체는 움직이지 않는다 */
+.btn.wait::after{content:'';display:inline-block;width:.75em;height:.75em;margin-left:.4em;vertical-align:-.06em;border:.15em solid var(--ink);border-top-color:transparent;border-radius:50%;animation:waitSpin .7s linear infinite}
+@keyframes waitSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.soundpill,.topbar .back{transition:none}}

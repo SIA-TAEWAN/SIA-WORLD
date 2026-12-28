@@ -334,3 +334,11 @@ button, input { font: inherit; color: inherit; }
 @keyframes dialog-in { from { transform: scale(0.86); opacity: 0; } }
 #my-time { display: inline-block; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .screen.enter, .dim, .dim .dialog { animation: none; } }
+
+/* 눌림 반응: 캐릭터 칸 · 뒤로 · 고양이 열기 단추 (눌린 동안만) */
+.char:active { scale: 0.93; filter: brightness(1.06); }
+.bar .back:active { scale: 0.94; opacity: 0.8; }
+.unlock-btn:active:not(:disabled) { scale: 0.96; filter: brightness(0.95); }
+/* 처음 온 사람 안내 한 줄 (menus.ts reactLineHtml): 좁은 화면에서는 두 줄로 접힌다 */
+.best-line.first-tip { display: block; text-align: center; font-size: 13.5px; line-height: 1.35; word-break: keep-all; background: var(--pill); border-radius: var(--radius-item); padding: 5px 10px; text-shadow: none; }
+.best-line.first-tip b { font-size: inherit; }

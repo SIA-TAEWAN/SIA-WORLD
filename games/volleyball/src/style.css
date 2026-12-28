@@ -399,3 +399,9 @@ button, input { font: inherit; color: inherit; }
    십이지 그림(전신·얼굴)은 모두 오른쪽을 본다. 왼쪽 자리는 그대로(네트 쪽), 오른쪽 자리는 좌우를 뒤집어 네트(왼쪽)를 보게 한다.
    (scale 속성은 움직임용 transform 과 따로 적용된다) */
 .duo .seat.s1 .av:not(.blank), .score .side.s1 .av, .vs-side.s1 .av, .hero .hero-char.r { scale: -1 1; }
+
+/* 눌림 반응: 캐릭터 칸 · 고르기 단추 · 뒤로 · 고양이 열기 단추 (눌린 동안만) */
+.char:active { scale: 0.93; filter: brightness(1.06); }
+.seg button:active { scale: 0.95; filter: brightness(0.96); }
+.bar .back:active { scale: 0.94; opacity: 0.8; }
+.unlock-btn:active:not(:disabled) { scale: 0.96; filter: brightness(0.95); }

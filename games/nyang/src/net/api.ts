@@ -145,13 +145,20 @@ async function createSupabaseApi(): Promise<NyangApi> {
    * 상태를 바꾸는 동작은 Edge Function nyang-action 이 규칙(_shared/nyang/rules.ts)을 서버 시각으로 돌린다 (137).
    * 답은 예전 RPC 와 같은 모양 { state, ...결과 }. 규칙의 거절은 400 { error: '<글자>' } → ApiError(같은 글자).
    */
+  let waiting = 0;
   async function act(action: string, args: unknown[] = []): Promise<Record<string, unknown>> {
     const t0 = Date.now() / 1000;
     let res;
+    // 답이 0.7초 넘게 안 오면 위에 작은 기다림 표시 (style.css body.nyang-wait). 빠른 답에는 아무것도 안 보인다
+    const slow = setTimeout(() => document.body.classList.add('nyang-wait'), 700);
+    waiting++;
     try {
       res = await withTimeout(sb.functions.invoke('nyang-action', { body: { action, args } }), FN_TIMEOUT_MS);
     } catch {
       throw new Error('network');
+    } finally {
+      clearTimeout(slow);
+      if (--waiting <= 0) document.body.classList.remove('nyang-wait');
     }
     if (res.error) {
       const ctx = (res.error as { context?: { status?: number; json?: () => Promise<unknown> } }).context;

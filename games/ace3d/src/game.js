@@ -1254,6 +1254,8 @@ export function startGame(ctx) {
     busy = true;
     snd.init();
     if (touch) ctx.enterLandscape();
+    // 서버가 판을 여는 동안: 단추에 도는 고리를 보이고 다시 눌리지 않게 (style.css body.wait)
+    document.body.classList.add('wait');
     try {
       await saving;
       const run = await ctx.api.start(i, opt.diff);
@@ -1264,6 +1266,7 @@ export function startGame(ctx) {
       ctx.toast(ctx.friendly(e));
     } finally {
       busy = false;
+      document.body.classList.remove('wait');
     }
   }
   function start(i, m = MISSIONS[i]) {
@@ -2618,10 +2621,12 @@ export function startGame(ctx) {
         ...list.map((o, i) => {
           const b = document.createElement('button');
           b.type = 'button';
-          b.className = 'small' + (i == cur ? ' sel' : '');
+          b.className = 'small' + (i == cur ? ' sel' : '') + (ok(i) ? '' : ' locked');
           b.textContent = ok(i) ? o.n : `🔒 ${o.n}`;
-          b.disabled = !ok(i);
+          // 잠긴 것도 눌린다: 왜 안 되는지 한 줄로 알려 준다
+          b.setAttribute('aria-disabled', String(!ok(i)));
           b.onclick = () => {
+            if (!ok(i)) return ctx.toast(`${o.n}: ${MISSIONS[o.need]?.n ?? '앞'} 임무를 완료하면 열려요`);
             pickIt(i);
             save();
             setPlane();
@@ -2687,6 +2692,13 @@ export function startGame(ctx) {
   });
   $('oDiff').onclick = set(() => (opt.diff = (opt.diff + 1) % 3));
   $('pauseB').onclick = pause;
+  /* 메뉴 · 브리핑 · 멈춤 · 결과 창의 단추 누르는 소리 (전투 중 조종 단추에는 없다) */
+  for (const id of ['menu', 'brief', 'panel'])
+    $(id).addEventListener('click', (e) => {
+      if (!e.target.closest('button')) return;
+      snd.init();
+      snd.tone(880, 0.05, 0.07, 'sine', 0, 1175);
+    });
 
   /* ---------- 실행 ---------- */
   let last = 0,

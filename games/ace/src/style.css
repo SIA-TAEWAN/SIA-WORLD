@@ -135,6 +135,10 @@ button { font: inherit; color: inherit; }
 /* 서버에 판 시작을 묻는 동안 다른 버튼을 누르지 못하게 */
 #app.busy .menu, #app.busy .overlay { pointer-events: none; }
 #app.busy .menu .go, #app.busy .overlay .btn.primary { opacity: .6; }
+/* 기다림 표시: 시작 단추 글자 옆에 도는 고리 (단추 자체는 움직이지 않는다) */
+#app.busy .menu .go::after, #app.busy .overlay .btn.primary::after { content: ""; display: inline-block; width: .8em; height: .8em; margin-left: .45em; vertical-align: -.08em; border: .16em solid var(--outline); border-top-color: transparent; border-radius: 50%; animation: busyspin .7s linear infinite; }
+@keyframes busyspin { to { transform: rotate(360deg); } }
+.seg button:active { transform: translateY(var(--press)); filter: brightness(1.06); }
 
 /* 처음 하는 사람 안내 (첫 아케이드 판 한 번, main.ts showCoach). 판은 멈춰 있고 누르는 곳은 판 전체 — 카드 밖도 그대로 터치가 지나간다 */
 #app > .coach { position: absolute; inset: 0; z-index: 4; pointer-events: none; background: color-mix(in srgb, var(--outline) 25%, transparent); }

@@ -73,3 +73,4 @@ localStorage: `sia:dungeon:tips` (seen tips, not in local mode), `sia:dungeon:lo
 - The bot reads engine values perfectly; the game is for children — do not tune difficulty up to the bot.
 - Playwright: no endless transform animation on a clickable element (buttons do not animate their own transform). Headless Chromium needs `--use-angle=d3d11 --enable-gpu` for a usable frame rate. E2E start order: `#solo` → `#go`.
 - Rooms were checked with vitest network sims and two local Chromium pages only — **not yet on real phones**.
+- Shop items that cannot be bought carry `data-why` (`ui/screens.ts`, texts in `WHY`; `shopBlock` itself is unchanged) and are `pointer-events:none`, so the tap reaches the shop panel, which finds the item by position and toasts the reason.

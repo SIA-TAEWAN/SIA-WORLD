@@ -56,6 +56,12 @@ Everything between the 공지 and the game list is folded behind three buttons (
 
 - All closed on entry, one open at a time, not remembered.
 - Notices the server returns only once go to `#note-rewards` · `#note-invite` · `#note-feed`, which are never folded. A new one-time notice belongs there. `#note-support` next to them holds the 문의 답 notice, which stays until the player opens 내 문의 (below).
+- `#note-welcome` (above the game list, never folded) is the first-visit hint: one `.ios-hint.welcome` box telling a new player to press a card and that a finished play gives 해피코인. It is shown only when `my_game_visits()` answers with no visit at all (so never when that read fails, and never again once the player has entered any game), and ✕ stores `sia-world-welcome-closed:<user id>` in localStorage. The lobby E2E fakes answer `null` for that RPC, so the box does not appear in them.
+- Waiting and empty states inside the folds: `#rewards:empty::before` says '이벤트를 불러오는 중…' until `mountRewards` has drawn; `#friend-empty` (`.fold-empty`) is visible only while 접속 중 · 도전장 · 친구 소식 are all empty (CSS `:has`), reading '불러오는 중…' and then '아직 친구 소식이 없어요…' once `mountRewards` and `mountFeed` have settled.
+- A failed wallet read puts the reason and a '다시 시도' button into `#w-note` (it calls `loadWallet` again — no reload needed).
+- When the 해피코인 number goes up (today's attendance, an event or weekend reward, a prize that changed the wallet while the page is open) `renderWallet` counts it up, bumps it and floats '+N' over the 🌟 해피코인 button through `shared/coin-pop.js` (`coinGain`, `docs/client.md`), with the `coin` sound. The first paint and a decrease only set the text. The float is a child of the button, so the button itself stays still (E2E rule).
+- A feed line that leads to a closed game is stopped as before and now also says why: `mountFeed({ onClosed })` → toast '지금은 준비 중인 게임이에요'.
+- The login · sign-up · new-character buttons show '로그인하는 중…' · '가입하는 중…' · '만드는 중…' while the request runs (label only; the handlers are unchanged).
 - Under the game list, `#lobby-foot` holds 📮 문의 · 신고 and 🚫 차단 목록 (see 문의 · 신고 · 차단). Under it — and under the login and sign-up cards — a `[data-legal-links]` row holds the 이용약관 · 개인정보 처리방침 links; it stays hidden while those texts are empty (see 이용약관 · 개인정보 처리방침).
 - A card with something to claim or answer sets `data-fold-new` → pink dot on its button. `data-fold-new="once"` = only to be seen (today's attendance): the dot goes when the fold is opened.
 - `shared/rewards.js` (`mountRewards`) mounts the reward cards and notices — attendance, weekend event, 함께 이벤트, both league banners, daily-top and coin-gift notices — and calls `mountDuel` last. The feed is mounted after the rewards.
@@ -177,7 +183,7 @@ if (isBlocked(senderId, senderName)) return;     // when drawing; false until lo
 const off = onBlocksChange(() => redraw());      // list read, or block / unblock — redraw only, do not refetch
 ```
 
-`blockUser(id)` / `unblockUser(id)` update the cache and notify; they reject with a Korean message ready to show. In the profile dialog a block needs a second press at least 0.5 s after the explanation appeared (`BLOCK_CONFIRM_MS` in `profile.js`), so a double tap only shows the explanation. `BLOCK_HIDES` (what gets hidden) and `BLOCK_STOPS` (what the server refuses) are the wording the profile dialog and the block list show — update them (and the lists above) when a new place starts filtering or a new server rule is added.
+`blockUser(id)` / `unblockUser(id)` update the cache and notify; they reject with a Korean message ready to show. In the profile dialog a block needs a second press at least 0.5 s after the explanation appeared (`BLOCK_CONFIRM_MS` in `profile.js`), so a double tap only shows the explanation. `BLOCK_HIDES` (what gets hidden) and `BLOCK_STOPS` (what the server refuses — 도전장, 빠른 대전 pairing and 원소의 심연 같이 하기, the three rules above) are the wording the profile dialog and the block list show; `e2e/tests/lobby-support.spec.ts` compares both sentences word for word, so a change to either constant needs the same change there — update them (and the lists above) when a new place starts filtering or a new server rule is added.
 
 ### Retention
 
