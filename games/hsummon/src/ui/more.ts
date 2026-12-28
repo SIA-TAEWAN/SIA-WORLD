@@ -177,6 +177,7 @@ function settings(): void {
     ${row('cutin', 'ult', '필살기 컷인')}
     ${row('skipGacha', 'gacha', '뽑기 연출 건너뛰기')}
     ${row('calm', 'auto', '움직임 줄이기', '흔들림 · 번쩍임 · 색종이를 빼요')}
+    ${row('vib', 'skill', '전투 진동', '세게 치고 맞을 때 휴대폰이 떨려요')}
     <button class="row plate setrow" type="button" id="tutAgain">${ic('new')}<span><b>튜토리얼 다시 보기</b><small>처음의 안내를 한 번 더 따라가요</small></span><i class="arr"></i></button></div>`, { wide: true });
   $('#snd', p).onclick = () => G.d.openSound();
   $('#tutAgain', p).onclick = () => { closePop(); if (!startTut(true)) showToast('지금은 볼 수 없어요'); };
