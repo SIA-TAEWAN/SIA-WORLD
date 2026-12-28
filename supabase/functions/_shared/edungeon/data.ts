@@ -159,7 +159,7 @@ export const KNIGHTS: Record<Elem, Knight> = {
     { id: 'fire_rain', n: '불벼락', d: '적이 모인 자리에 불덩이를 여섯 번 떨어뜨린다', shape: 'meteor', cd: 20, mp: 40, m: 2.3, r: 2.6, hits: 6, ult: true, br: [
       { n: '쏟아지는 불벼락', d: '불덩이 +2', hits: 2 }, { n: '잦은 불벼락', d: '재사용 시간 −25%', cd: 0.75 }] },
   ] },
-  water: { elem: 'water', name: '물 기사', role: '회복', atk: 0.88, hp: 1.12, aspd: 1, speed: 5.1, status: { n: '젖음', sec: 3 }, skills: [
+  water: { elem: 'water', name: '물 기사', role: '회복', atk: 0.97, hp: 1.12, aspd: 1, speed: 5.3, status: { n: '젖음', sec: 3 }, skills: [
     { id: 'basic', n: '물결 3연타', d: '창으로 앞쪽을 세 번 친다. 세 번째는 밀어낸다', shape: 'combo', cd: 0, mp: 0, m: 1, r: 2.8, br: [
       { n: '긴 창', d: '범위 +25%', r: 1.25 }, { n: '날카로운 물', d: '피해 +15%', m: 1.15 }] },
     { id: 'healing_stream', n: '치유의 물줄기', d: '앞으로 물줄기를 쏘고 체력을 회복한다', shape: 'jet', cd: 7, mp: 15, m: 2.2, r: 1.3, dur: 7, heal: 0.12, br: [
@@ -191,7 +191,7 @@ export const KNIGHTS: Record<Elem, Knight> = {
     { id: 'thousand_cuts', n: '천 갈래 베기', d: '바람의 분신이 주변 적을 번갈아 벤다', shape: 'cuts', cd: 20, mp: 40, m: 1.7, r: 6.5, dur: 1.8, hits: 20, ult: true, br: [
       { n: '더 많은 분신', d: '베는 수 +6', hits: 6 }, { n: '잦은 분신', d: '재사용 시간 −25%', cd: 0.75 }] },
   ] },
-  earth: { elem: 'earth', name: '땅 기사', role: '앞에서 버티기', atk: 0.95, hp: 1.3, aspd: 0.88, speed: 4.9, status: { n: '균열', sec: 4 }, skills: [
+  earth: { elem: 'earth', name: '땅 기사', role: '앞에서 버티기', atk: 1.04, hp: 1.3, aspd: 0.92, speed: 5.1, status: { n: '균열', sec: 4 }, skills: [
     { id: 'basic', n: '망치 3연타', d: '망치를 세 번 휘두른다. 세 번째는 크게 밀어낸다', shape: 'combo', cd: 0, mp: 0, m: 1.1, r: 2.5, br: [
       { n: '큰 망치', d: '범위 +25%', r: 1.25 }, { n: '무거운 망치', d: '피해 +15%', m: 1.15 }] },
     { id: 'quake', n: '지진', d: '주변을 내려쳐 적을 기절시킨다', shape: 'nova', cd: 6, mp: 15, m: 2, r: 3.4, stun: 1.2, br: [
