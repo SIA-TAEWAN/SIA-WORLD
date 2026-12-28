@@ -42,7 +42,7 @@ function pullSteps(): void {
   $('#evGo', p).onclick = () => goTab('#tabGacha');
 }
 function towerRank(): void {
-  const names = ['1위', '2위', '3위', '4 ~ 10위'], medals = ['medal_1', 'medal_2', 'medal_3', 'rank'];
+  const names = ['1위', '2위', '3위', '4 ~ 10위'], medals = ['medal_3', 'medal_2', 'medal_1', 'rank'];
   const rows = EV.tower.prizes.map(([, dia], i) => `<div class="row plate evprize">${ic(medals[i] ?? 'rank')}<span><b>${names[i] ?? ''}</b></span><span class="rw">${cur('dia', dia)}</span></div>`).join('');
   const p = pop(`${title('탑 주간 순위', 'tower')}<div class="list">${rows}</div>
     <button class="btn gold big" id="evRank" type="button">랭킹 보기</button>

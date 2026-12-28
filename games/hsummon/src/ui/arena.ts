@@ -223,7 +223,7 @@ let rank: Rank | null = null;
 async function rankPop(fetch = true): Promise<void> {
   if (fetch) { rkTab = 'list'; const r = await call('arRank'); rank = r ? (r.out.rank as Rank | null) : null; }
   const a = G.s.ar;
-  const medal = (n: number): string => (n <= 3 ? ic('medal_' + n, n + '위') : `<b class="pl">${n}</b>`);
+  const medal = (n: number): string => (n <= 3 ? ic('medal_' + (4 - n), n + '위') : `<b class="pl">${n}</b>`);
   let body: string;
   if (rkTab === 'rew') {
     body = `<p class="hint">이번 주에 <b>${AR.minFights}판</b> 이상 싸우면 월요일에 우편으로 받아요 · 지금 ${Math.min(a.wf, AR.minFights)}/${AR.minFights}</p>
