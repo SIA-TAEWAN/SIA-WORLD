@@ -138,11 +138,12 @@ const CSS = `
 .sia-missions .mfoot{font-size:13px;color:var(--ink-soft);text-align:center;margin-top:6px}
 .sia-missions .mfoot.all{color:var(--win)}
 .sia-missions .mlock{font-size:var(--fs-small,12px);line-height:1.35;color:var(--ink-soft);text-align:center;margin-top:6px;word-break:keep-all}
-.sia-missions .mgain{font-size:15px;color:var(--primary-deep);text-align:center;margin-top:6px}
+.sia-missions .mgain{font-size:15px;color:var(--primary-deep);text-align:center;margin-top:6px;animation:siaMisGain .5s cubic-bezier(.2,1.4,.4,1) backwards}
+@keyframes siaMisGain{from{transform:scale(.6);opacity:0}}
 .sia-missions.compact{margin-top:10px;padding-top:8px;border-top:2px dashed var(--line-soft)}
 .sia-missions.compact .mhead b{font-size:16px}
 .sia-missions.compact .mtext{font-size:13px}
-@media (prefers-reduced-motion:reduce){.sia-missions .mrow.fresh{animation:none}}
+@media (prefers-reduced-motion:reduce){.sia-missions .mrow.fresh,.sia-missions .mgain{animation:none}}
 `;
 
 /** 카드 CSS 를 한 번만 넣는다 (게임 style.css 에 따로 넣지 않아도 되게) */

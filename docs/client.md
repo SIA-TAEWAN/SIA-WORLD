@@ -88,7 +88,7 @@ Tables, RPCs, limits, what a block hides and what it cannot: `docs/lobby.md` (�
     - An answer of `my_blocks` that was requested before a block / unblock finished is thrown away and read again (a slow read must not bring back the person just blocked).
   - `isBlocked(id?, name?)` — synchronous, `false` until the list has loaded, so a screen need not wait for it: it draws, and redraws from `onBlocksChange(fn)` (returns the unsubscribe function; called when the list is read and after a block / unblock).
   - `blockUser(id)` / `unblockUser(id)` update the cache and notify; `openBlockList()` opens the list dialog (it fetches `support.js`).
-  - Also exported: `blockedList()` · `blocksLoaded()` · `BLOCK_MAX` · `BLOCK_HIDES` (what a block hides) · `BLOCK_STOPS` (what the server refuses: 도전장) · `blockErrorText`.
+  - Also exported: `blockedList()` · `blocksLoaded()` · `BLOCK_MAX` · `BLOCK_HIDES` (what a block hides) · `BLOCK_STOPS` (what the server refuses: 도전장 · 빠른 대전 pairing · 원소의 심연 같이 하기) · `blockErrorText`.
 - `support.js` holds both dialogs — `openSupport({ kind?, target?, game?, tab? })` and `openBlockListDialog()`. `support-admin.js` (`mountSupportAdmin`) is the admin list; the lobby imports it for admins only.
 - The open dialog closes and the half-written text is dropped when the person goes away: on Supabase's `SIGNED_OUT`, and on the window event `sia:user-gone` that the lobby fires when its user is cleared (logout, or an account changed in another tab).
 - **Fetch them on demand.** `profile.js` (in every game through the ranking dialog) and `duel.js` (imported at runtime by pang · block · swipe · fruit) reach these modules with `import()` only: `profile.js` gets `blocks.js` when another player's profile is opened and `support.js` on the 🚨 신고 press; `duel.js` gets `blocks.js` inside `mountDuel` / `openDuelDialog`. `feed.js` is lobby-only and imports `blocks.js` statically. Keep it that way so a game's first screen does not grow.
@@ -97,6 +97,17 @@ Tables, RPCs, limits, what a block hides and what it cannot: `docs/lobby.md` (�
 - Dialog layers: ranking dialog 1000 < profile 1100 < support / block list 1150. The support dialogs mark their backdrop with `data-sia-modal`, and `profile.js` leaves Esc alone while such an element exists, so one Esc closes only the top dialog. A new dialog that can open above the profile dialog marks its backdrop the same way.
 - Text a player wrote (ticket body, nickname, reply) goes in with `textContent` — never `innerHTML` — and under `data-nobrand`.
 - A game that shows other players' text or names (chat, room list, waiting list) filters with `isBlocked` and redraws on `onBlocksChange`; the snippet is in `docs/lobby.md`. Only 시아탱크 does so far (above).
+
+## Numbers that go up — `shared/coin-pop.js`
+
+Loaded at runtime by the lobby and `cards/` only (no game imports it). It injects its own small CSS and falls back to plain text under `prefers-reduced-motion`.
+
+- `coinGain(el, from, to, { fmt?, anchor?, sound? })` — when `to > from`: counts the text of `el` up in 0.6 s, bumps it, floats a '+N' chip over `anchor` and calls `sound`; otherwise (first paint, same or lower value) it only writes the text. Returns whether it animated.
+- `countUp(el, from, to, fmt?)` and `floatGain(anchor, text)` are the two parts on their own. The chip is appended **inside** `anchor` and only the chip moves, so a clickable anchor stays 'stable' for Playwright.
+
+## Mission card — `shared/missions-ui.js` (bundled)
+
+The 🎯 오늘의 미션 card is bundled into the games that import it, so a change reaches a game only with its next build. The '🎯 미션 보상 해피코인 +N' line (`.mgain`) pops in once (`siaMisGain`, off under reduced motion); rows cleared this run still flash (`.mrow.fresh`).
 
 ## Sound settings
 

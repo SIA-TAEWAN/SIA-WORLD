@@ -132,6 +132,30 @@
     .form-err { text-align: center; color: var(--pink); font-size: 15px; min-height: 20px; margin: 10px 0 0; word-break: keep-all; }
     .switch { text-align: center; margin: 14px 0 0; font-size: 15px; color: var(--ink-soft); }
     .link { background: none; border: none; color: var(--sky-deep); font: inherit; cursor: pointer; text-decoration: underline; padding: 13px 6px; margin: -13px -4px; }
+    /* ---------- 다듬기: 눌림 반응 · 처음 안내 · 다시 시도 ---------- */
+    .link:active { opacity: .55; }
+    @media (hover: hover) and (pointer: fine) {
+      .game-card:hover:not(:active) { transform: translateY(-2px); box-shadow: 0 calc(var(--depth-panel) + 2px) 0 var(--outline); }
+    }
+    @media (prefers-reduced-motion: reduce) { .game-card:hover { transform: none; } .hint-card { animation: none; } }
+    /* 처음 안내 (#hint): 칩 · 냥이 무엇이고 모자라면 어떻게 하는지 한 줄. ✕ 로 닫으면 이 기기에서 다시 뜨지 않는다 */
+    .hint-card { position: relative; display: flex; align-items: flex-start; gap: 10px; background: var(--panel-strong); border: var(--line) solid var(--outline);
+      border-radius: var(--radius-item); padding: 10px 12px; margin: 0 0 14px; box-shadow: 0 3px 0 var(--outline); animation: pop .35s ease-out; }
+    .hint-card .ic { font-size: 24px; line-height: 1; }
+    .hint-card .txt { flex: 1; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+    .hint-card b { display: block; font-weight: normal; font-size: 16px; }
+    .hint-card small { display: block; color: var(--ink-soft); font-size: 13px; margin-top: 2px; line-height: 1.4; }
+    .hint-card .close { flex: 0 0 auto; position: relative; background: none; border: none; color: var(--ink-soft); font-size: 18px; cursor: pointer; padding: 0 2px;
+      transition: transform var(--press-ms); }
+    .hint-card .close::after { content: ''; position: absolute; inset: -13px -16px -13px -10px; }
+    .hint-card .close:active { transform: scale(.85); }
+    .hint-card .close:focus-visible { outline: var(--line) solid var(--sky-deep); outline-offset: 2px; border-radius: 6px; }
+    /* 지갑을 못 읽었을 때의 '다시 시도' (글 옆 작은 단추) */
+    .note .btn { margin-left: 6px; min-height: 40px; vertical-align: middle; }
+    /* 좁은 화면(320px): 로그인 제목이 낱말 가운데서 끊기거나 넘치지 않게 */
+    @media (max-width: 360px) { .brand h1 { font-size: 26px; } .auth-card { padding-left: 16px; padding-right: 16px; } }
+    /* 좁은 화면: 제목을 줄여 닉네임이 '별…' 처럼 한 글자로 잘리지 않게 */
+    @media (max-width: 380px) { .top { gap: 6px; } .top .logo { font-size: 20px; } .top .me { padding-left: 8px; padding-right: 8px; } }
   </style>
 </head>
 <body>
@@ -186,6 +210,8 @@
     <main class="lobby">
       <!-- 서버가 한 번만 주는 알림: 카지노 주간리그 상금 (shared/league.js) -->
       <div id="notes"></div>
+      <!-- 처음 안내: 칩 · 냥 한 줄 (✕ 로 닫으면 이 기기에서 다시 뜨지 않는다) -->
+      <div id="hint"></div>
       <section class="wallet" aria-label="지갑">
         <div class="pill"><span class="ic">🪙</span>
           <span class="amt"><small>카지노 칩</small><b id="w-chips">-</b><span class="left" id="l-chips"></span></span>
@@ -219,10 +245,12 @@
     // 랭킹 창 · 카지노 주간리그 · 접속 인원도 같은 기준을 따른다.
     import { AuthError, createCharacter, getCurrentUser, needsCharacter, onSignedOut, safeRedirect, signIn, signOut, signUp, takeKickedNotice } from '../shared/auth.js';
     import { VISIBLE_GAMES, cardImage, expandParts, gameForPath, loadGameOpen } from '../shared/games.js';
-    import { ensureWallet, refill, canRefill, formatAmount, REFILLS_PER_DAY } from '../shared/wallet.js';
+    import { ensureWallet, refill, canRefill, formatAmount, minEntry, REFILLS_PER_DAY } from '../shared/wallet.js';
     import { watchWorld } from '../shared/presence.js';
     import { leagueBanner, leagueNotice, loadLeague, loadLeagueNotices, mountLeagueAdmin } from '../shared/league.js';
-    import { playBgm, mountSoundButton } from '../shared/sound.js';
+    import { playBgm, mountSoundButton, play as playSound } from '../shared/sound.js';
+    // 칩 · 냥 · 해피코인이 오르는 순간 (무료 충전 · 리그 상금): 숫자가 세어 올라가고 '+N' 이 떠오른다
+    import { coinGain } from '../shared/coin-pop.js';
 
     const $ = (s) => document.querySelector(s);
     const ROOT = new URL('../', import.meta.url);
@@ -258,12 +286,14 @@
       const btn = $('#li-btn');
       if (btn.disabled) return;
       btn.disabled = true;
+      btn.textContent = '로그인하는 중…'; // 서버를 기다리는 동안 (성공하면 페이지를 새로 읽는다)
       $('#li-err').textContent = '';
       try {
         await signIn($('#li-id').value, $('#li-pw').value);
         enter();
       } catch (err) {
         btn.disabled = false;
+        btn.textContent = '로그인';
         // 로그인은 됐는데 캐릭터가 없다 (지운 사람) → 새 캐릭터 만들기
         if (err instanceof AuthError && err.needCharacter) return showChar();
         $('#li-err').textContent = err instanceof AuthError ? err.message : '아이디 또는 비밀번호가 맞지 않아요';
@@ -283,6 +313,7 @@
       const btn = $('#su-btn');
       if (btn.disabled) return;
       btn.disabled = true;
+      btn.textContent = '가입하는 중…';
       formError($('#signup-form'), $('#su-err'), null, '');
       const loginId = $('#su-id').value.trim();
       try {
@@ -290,6 +321,7 @@
         enter();
       } catch (err) {
         btn.disabled = false;
+        btn.textContent = '가입하기';
         if (err instanceof AuthError && err.toLogin) {
           // 가입은 됐지만 회원 정보를 못 읽었다: 로그인 화면에서 다시 들어오게 한다
           $('#su-pw').value = '';
@@ -313,12 +345,14 @@
       const btn = $('#char-btn');
       if (btn.disabled) return;
       btn.disabled = true;
+      btn.textContent = '만드는 중…';
       formError($('#char-form'), $('#char-err'), null, '');
       try {
         await createCharacter($('#char-nick').value);
         enter();
       } catch (err) {
         btn.disabled = false;
+        btn.textContent = '만들기';
         formError($('#char-form'), $('#char-err'), err, '만들지 못했어요. 잠시 후 다시 시도해 주세요');
       }
     });
@@ -394,13 +428,23 @@
     // 충전은 가장 작은 방(기본 단위 100, 최소 입장 5,000) 기준
     const BASE_UNIT = 100;
     let wallet = null;
+    /** 지금 화면에 적힌 값 (아직 모르면 없다). 이보다 오르면 숫자가 세어 올라가고 그 알약 위에 '+N' 이 뜬다 (무료 충전 · 리그 상금) */
+    const shown = {};
     function renderWallet() {
-      $('#w-coins').textContent = wallet ? formatAmount(wallet.siaCoins) : '-';
+      for (const [c, key] of [['coins', 'siaCoins'], ['chips', 'chips'], ['nyang', 'nyang']]) {
+        const el = $('#w-' + c);
+        if (!wallet) { delete shown[c]; el.textContent = '-'; continue; }
+        const to = Number(wallet[key]) || 0;
+        coinGain(el, shown[c] ?? null, to, { fmt: formatAmount, anchor: el.closest('.pill'), sound: () => playSound('coin') });
+        shown[c] = to;
+      }
       for (const c of ['chips', 'nyang']) {
-        $('#w-' + c).textContent = wallet ? formatAmount(wallet[c]) : '-';
         const left = wallet?.[c + 'RefillsLeft'];
-        $('#l-' + c).textContent = !wallet ? '' : wallet.refillUnlimited ? '무료 충전 횟수 제한 없음 (관리자)' : `무료 충전 오늘 ${left}/${REFILLS_PER_DAY}번 남음`;
-        /** @type {HTMLButtonElement} */ ($(`.refill[data-c="${c}"]`)).disabled = !canRefill(wallet, c, BASE_UNIT);
+        const can = canRefill(wallet, c, BASE_UNIT);
+        // 단추가 꺼져 있는 까닭도 같이 적는다 (다 썼다 · 아직 충분하다)
+        const why = can || !wallet || wallet.refillUnlimited ? '' : left > 0 ? ` · ${formatAmount(minEntry(BASE_UNIT))}보다 적을 때만` : ' · 내일 다시 채워져요';
+        $('#l-' + c).textContent = !wallet ? '' : wallet.refillUnlimited ? '무료 충전 횟수 제한 없음 (관리자)' : `무료 충전 오늘 ${left}/${REFILLS_PER_DAY}번 남음${why}`;
+        /** @type {HTMLButtonElement} */ ($(`.refill[data-c="${c}"]`)).disabled = !can;
       }
     }
     async function loadWallet() {
@@ -408,9 +452,37 @@
         wallet = await ensureWallet();
         $('#w-note').textContent = '';
       } catch {
-        $('#w-note').textContent = '지갑을 불러오지 못했어요. 새로고침해 주세요';
+        // 까닭 한 줄 + 다시 시도 (새로고침하지 않아도 되게)
+        const retry = Object.assign(document.createElement('button'), { type: 'button', className: 'btn small', textContent: '다시 시도' });
+        retry.addEventListener('click', () => { retry.disabled = true; void loadWallet(); });
+        $('#w-note').replaceChildren('지갑을 불러오지 못했어요', retry);
       }
       renderWallet();
+    }
+    // ---------- 처음 안내: 칩 · 냥이 무엇이고 모자라면 어떻게 하는지 (✕ 로 닫으면 이 기기에서 다시 뜨지 않는다) ----------
+    {
+      const KEY = 'sia-cards-hint-closed:' + user.userId;
+      let closed = false;
+      try { closed = localStorage.getItem(KEY) === '1'; } catch { /* 못 읽으면 보여 준다 */ }
+      if (!closed) {
+        const box = document.createElement('div');
+        box.className = 'hint-card';
+        box.setAttribute('role', 'status');
+        const txt = document.createElement('span');
+        txt.className = 'txt';
+        txt.append(
+          Object.assign(document.createElement('b'), { textContent: '아래 카드를 눌러 게임을 골라 보세요' }),
+          Object.assign(document.createElement('small'), { textContent: `🪙 칩은 카지노, 💰 냥은 맞고에서 걸어요. ${formatAmount(minEntry(BASE_UNIT))}보다 적어지면 '무료 충전'으로 하루 ${REFILLS_PER_DAY}번 채울 수 있어요` }),
+        );
+        const close = Object.assign(document.createElement('button'), { type: 'button', className: 'close', textContent: '✕' });
+        close.setAttribute('aria-label', '안내 닫기');
+        close.addEventListener('click', () => {
+          try { localStorage.setItem(KEY, '1'); } catch { /* 못 적으면 이번에만 닫힌다 */ }
+          box.remove();
+        });
+        box.append(Object.assign(document.createElement('span'), { className: 'ic', textContent: '👋' }), txt, close);
+        $('#hint').replaceChildren(box);
+      }
     }
     document.querySelectorAll('.refill').forEach((b) =>
       b.addEventListener('click', async () => {
