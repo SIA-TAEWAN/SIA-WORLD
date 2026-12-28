@@ -5,6 +5,7 @@ import { Rng } from '../../../../supabase/functions/_shared/edungeon/rng.ts';
 import { G, build, glow, skin, softTex, type Bit } from './kit';
 import { landOf, layLand } from './land';
 import { many, type Tint } from './prop3d';
+import { wetFloor, wetMat } from './mirror';
 import { KINDS, capTex, floorTex, poolTex, wallTex } from './stone';
 
 interface Theme { bg: string; stone: [string, string, string]; seam: string; crack: string | null; wall: string; top: string; sky: string; ground: string; sun: string; lamp: string; props: Prop[]; lampBits: Prop; mote: string }
@@ -64,7 +65,7 @@ const SOLID = (region: number, look: number, th: Theme): Record<SolidKind, [Prop
 const HOLES: [number, number][] = [-0.8, 0, 0.8].flatMap((x) => [-0.8, 0, 0.8].map((z): [number, number] => [x, z])).concat([[-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]);
 /** 뒷벽 높이 · 화면 앞쪽 벽 높이 */
 const HIGH = 2.1, LOW = 0.4;
-export interface Stage { group: T.Group; theme: Theme; lamps: { x: number; z: number }[]; flames: T.InstancedMesh | null; /** 못의 물결 */ pool: T.Texture | null; poolC: string; /** 함정의 창살: up(번호) = 0(숨음) ~ 1(솟음) */ spikes(up: (i: number) => number): void; dispose(): void }
+export interface Stage { group: T.Group; theme: Theme; lamps: { x: number; z: number }[]; flames: T.InstancedMesh | null; /** 못의 물결 */ pool: T.Texture | null; poolC: string; /** 물 (없으면 null) · 물의 높이 · 그 둘레에 물이 있는가 */ water: T.Mesh | null; /** 비친 모습을 읽는 것들 (바닥 · 물) */ wet: T.Object3D[]; /** 함정의 창살: up(번호) = 0(숨음) ~ 1(솟음) */ spikes(up: (i: number) => number): void; dispose(): void }
 export function buildStage(f: Floor, region: number, seed: number, clear: { x: number; z: number; r: number }[] = []): Stage {
   const th = f.look ? { ...THEMES[region], ...DEEP[region] } : THEMES[region], group = new T.Group(), r = new Rng(seed ^ 0x5bd1e995), { w, h, cells } = f, at = (x: number, z: number) => (x < 0 || z < 0 || x >= w || z >= h ? 0 : cells[z * w + x] ? 1 : 0);
   const pos: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [], high = new Map<number, number>();
@@ -86,10 +87,10 @@ export function buildStage(f: Floor, region: number, seed: number, clear: { x: n
     }
   }
   const fg = new T.BufferGeometry(); fg.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); fg.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); fg.setAttribute('color', new T.Float32BufferAttribute(col, 3)); fg.setIndex(idx); fg.computeVertexNormals();
-  const ft = floorTex(th.stone, th.seam, th.crack, 77 + region + f.look * 40), fm = new T.Mesh(fg, new T.MeshLambertMaterial({ map: ft.map, vertexColors: true, ...(ft.lit ? { emissive: '#ffffff', emissiveMap: ft.lit, emissiveIntensity: 1.1 } : {}) })); fm.receiveShadow = true; group.add(fm);
+  const ft = floorTex(th.stone, th.seam, th.crack, 77 + region + f.look * 40), fm = new T.Mesh(fg, wetFloor(new T.MeshLambertMaterial({ map: ft.map, vertexColors: true, ...(ft.lit ? { emissive: '#ffffff', emissiveMap: ft.lit, emissiveIntensity: 1.1 } : {}) }))); fm.receiveShadow = true; group.add(fm);
   const near = (cx: number, cz: number): number => 0.42 + 0.145 * (at(cx - 1, cz - 1) + at(cx, cz - 1) + at(cx - 1, cz) + at(cx, cz));
-  let pool: T.Texture | null = null; const raw = (p: number[], i: number[], m: T.Material, u?: number[]) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); if (u) g.setAttribute('uv', new T.Float32BufferAttribute(u, 2)); g.setIndex(i); group.add(new T.Mesh(g, m)); };
-  if (wi.length) { pool = poolTex(...POOL[region]); raw(wp, wi, new T.MeshBasicMaterial({ map: pool }), wu); raw(bp, bi, new T.MeshBasicMaterial({ color: new T.Color(th.wall).lerp(new T.Color(POOL[region][1]), 0.22), side: T.DoubleSide })); }
+  let pool: T.Texture | null = null, water: T.Mesh | null = null; const raw = (p: number[], i: number[], m: T.Material, u?: number[]) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); if (u) g.setAttribute('uv', new T.Float32BufferAttribute(u, 2)); g.setIndex(i); const o = new T.Mesh(g, m); group.add(o); return o; };
+  if (wi.length) { pool = poolTex(...POOL[region]); water = raw(wp, wi, wetMat(pool), wu); raw(bp, bi, new T.MeshBasicMaterial({ color: new T.Color(th.wall).lerp(new T.Color(POOL[region][1]), 0.22), side: T.DoubleSide })); }
   const M = new T.Matrix4(), Q = new T.Quaternion(), P = new T.Vector3(), S = new T.Vector3(), UP = new T.Vector3(0, 1, 0);
   // 벽: 옆보다 높은 쪽 면만 만들고 벽돌 무늬를 잇는다. 아래로 갈수록 어둡다
   const quads = () => ({ p: [] as number[], u: [] as number[], c: [] as number[], i: [] as number[] }), wq = quads(), cq = quads(), H = (x: number, z: number) => (at(x, z) ? 0 : (high.get(z * w + x) ?? 0));
@@ -142,10 +143,13 @@ export function buildStage(f: Floor, region: number, seed: number, clear: { x: n
   // 등불이 바닥에 비친 빛
   let flames: T.InstancedMesh | null = null;
   if (lamps.length) {
-    const pg = new T.PlaneGeometry(2, 2); pg.rotateX(-Math.PI / 2); flames = new T.InstancedMesh(pg, glow({ color: th.lamp, map: softTex, opacity: 0.5 }), lamps.length * 2);
+    const pg = new T.PlaneGeometry(2, 2); pg.rotateX(-Math.PI / 2); flames = new T.InstancedMesh(pg, glow({ color: th.lamp, map: softTex, opacity: 0.5 }), lamps.length * 3);
     const face = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 4);
-    lamps.forEach((l, i) => { flames!.setMatrixAt(i * 2, M.compose(P.set(l.x, 0.03, l.z + 0.5), Q.identity(), S.set(3.1, 1, 2.6))); flames!.setMatrixAt(i * 2 + 1, M.compose(P.set(l.x, 1.35, l.z + 0.25), face, S.set(1.25, 1, 1.25))); });
+    // 한 등불에 셋: 바닥에 비친 빛 · 불꽃 둘레 · 공기 중에 보이는 빛줄기 (화면을 마주 보고 위로 길게 선다)
+    const dim = new T.Color(0.3, 0.3, 0.3), full = new T.Color(1, 1, 1);
+    lamps.forEach((l, i) => { flames!.setMatrixAt(i * 3, M.compose(P.set(l.x, 0.03, l.z + 0.5), Q.identity(), S.set(3.1, 1, 2.6))); flames!.setMatrixAt(i * 3 + 1, M.compose(P.set(l.x, 1.35, l.z + 0.25), face, S.set(1.25, 1, 1.25))); flames!.setMatrixAt(i * 3 + 2, M.compose(P.set(l.x, 1.35 + 1.5, l.z + 0.25 - 1.5), face, S.set(1.9, 1, 4.4)));
+      flames!.setColorAt(i * 3, full); flames!.setColorAt(i * 3 + 1, full); flames!.setColorAt(i * 3 + 2, dim); });
     flames.frustumCulled = false; group.add(flames);
   }
-  return { group, theme: th, lamps, flames, pool, poolC: POOL[region][1], spikes, dispose() { group.traverse((o) => { o.userData.off = true; if (o instanceof T.Mesh) { if (!o.geometry.userData.keep) o.geometry.dispose(); (o.material as T.Material).dispose(); if (o instanceof T.InstancedMesh) o.dispose(); } }); for (const t of [ft.map, ft.lit, wtex, ctex, pool, ...(laid?.textures ?? [])]) t?.dispose(); } };
+  return { group, theme: th, lamps, flames, pool, poolC: POOL[region][1], water, wet: water ? [fm, water] : [fm], spikes, dispose() { group.traverse((o) => { o.userData.off = true; if (o instanceof T.Mesh) { if (!o.geometry.userData.keep) o.geometry.dispose(); (o.material as T.Material).dispose(); if (o instanceof T.InstancedMesh) o.dispose(); } }); for (const t of [ft.map, ft.lit, wtex, ctex, pool, ...(laid?.textures ?? [])]) t?.dispose(); } };
 }

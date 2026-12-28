@@ -5,6 +5,7 @@
  */
 import * as T from 'three';
 import { toon } from '../../../edungeon/src/gfx/kit';
+import { wetFloor } from '../../../edungeon/src/gfx/mirror';
 import { many } from '../../../edungeon/src/gfx/prop3d';
 import { wallTex } from '../../../edungeon/src/gfx/stone';
 import { DEPTH, type Era, type Theme, type Zone } from '../data/types.ts';
@@ -79,6 +80,7 @@ function groundTex(L: Look, seed: number): T.CanvasTexture {
 
 export class Stage {
   readonly group = new T.Group(); private tex: T.Texture[] = []; private mats: T.Material[] = []; private geos: T.BufferGeometry[] = []; private flow: T.Texture | null = null;
+  /** 비친 모습을 읽는 것 (젖은 바닥). 없으면 비친 모습을 그리지 않는다 */ readonly wet: T.Object3D[] = [];
   private far: T.Mesh | null = null; private farW = 16; private gone = false;
   constructor(z: Zone) {
     const L = LOOKS[z.theme], E = ERA[z.era], seed = hash(z.theme === 'lumen' || z.theme === 'ruin' ? 'lumen' : z.theme + z.id), r = rng(seed), W = z.w, tint = new T.Color(E.sky).lerp(new T.Color('#ffffff'), 0.35);
@@ -87,9 +89,9 @@ export class Stage {
     const pic = (k: number): T.Color => tint.clone().multiply(new T.Color(HUE[z.theme] ?? '#ffffff')).multiplyScalar(E.k * k * (GAIN[z.theme] ?? 1));
     // 그림을 받는 동안은 코드로 그린 돌판으로 서 있다가, 받으면 바꾼다 (못 받아도 까맣게 비지 않는다)
     const swap = (m: T.MeshToonMaterial, t: T.Texture, k: number, rx: number, ry: number): void => { if (this.gone) return; t.repeat.set(rx, ry); m.map = t; m.color.copy(pic(k)); m.needsUpdate = true; };
-    const gp = picTex(z.theme + '-floor'), gx = (W + 24) / 12, gy = (DEPTH * 2 + 3) / 12, fm = keep(toon({ color: tint.clone().multiplyScalar(E.k) }));
+    const gp = picTex(z.theme + '-floor'), gx = (W + 24) / 12, gy = (DEPTH * 2 + 3) / 12, fm = keep(toon({ color: tint.clone().multiplyScalar(E.k) })); if (!L.open) wetFloor(fm, 0.34); // 지붕 아래의 돌바닥은 젖은 듯 비친다
     if (gp && have(gp, () => swap(fm, gp, 1, gx, gy))) swap(fm, gp, 1, gx, gy); else { const gt = groundTex(L, seed); this.tex.push(gt); gt.repeat.set(gx, gy); fm.map = gt; }
-    const floor = new T.Mesh(geo(new T.PlaneGeometry(W + 24, DEPTH * 2 + 3)), fm); floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, 0); floor.receiveShadow = true; this.group.add(floor);
+    const floor = new T.Mesh(geo(new T.PlaneGeometry(W + 24, DEPTH * 2 + 3)), fm); floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, 0); floor.receiveShadow = true; this.group.add(floor); if (!L.open) this.wet.push(floor);
     // 앞쪽 가장자리 아래: 물 · 용암 · 어둠
     const edge = new T.Mesh(geo(new T.PlaneGeometry(W + 24, 9)), keep(new T.MeshBasicMaterial({ color: L.water ?? L.lava ?? E.bg }))); edge.rotation.x = -Math.PI / 2; edge.position.set(W / 2, -0.35, DEPTH + 6); this.group.add(edge);
     if (L.water || L.lava) { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!; g.fillStyle = L.water ?? L.lava!; g.fillRect(0, 0, 128, 128); g.strokeStyle = L.water ? '#bfeaff' : '#ffe08a'; g.globalAlpha = 0.5; g.lineWidth = 3; for (let i = 0; i < 9; i++) { const y = r() * 128, x = r() * 128; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 20, y + (r() - 0.5) * 12, x + 40, y); g.stroke(); } const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.repeat.set((W + 24) / 6, 1.5); (edge.material as T.MeshBasicMaterial).map = t; (edge.material as T.MeshBasicMaterial).color.set('#ffffff'); this.flow = t; this.tex.push(t); }
