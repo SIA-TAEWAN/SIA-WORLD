@@ -126,6 +126,11 @@ button, input { font: inherit; color: inherit; }
   animation: toast-in 160ms ease-out;
 }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+/* 서버 답을 기다리는 동안 맨 위에 흐르는 줄 (0.4초 넘게 걸릴 때만) */
+.busy { position: absolute; left: 0; right: 0; top: 0; height: 5px; z-index: 95; pointer-events: none;
+  background: linear-gradient(90deg, transparent 0 30%, var(--primary) 50%, transparent 70% 100%) 0 0 / 200% 100% var(--outline);
+  animation: busy-run 0.9s linear infinite; }
+@keyframes busy-run { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 
 /* ---------- 아래 창 ---------- */
 .sheet-wrap { position: absolute; inset: 0; z-index: 40; background: color-mix(in srgb, var(--outline) 25%, transparent); display: flex; align-items: flex-end; }
