@@ -136,3 +136,28 @@ describe('저장 모양', () => {
     expect(cleanState(JSON.parse(JSON.stringify(s)), T0).run).toBeNull();
   });
 });
+
+describe('깊은 인연의 보상', () => {
+  it('세 편을 모두 읽은 캐릭터만 체력 · 공격이 오른다 (전투에 들어가는 값도)', async () => {
+    const { specOf } = await import('../../../supabase/functions/_shared/hsummon/rules.ts');
+    const { statsOf, K } = await import('../../../supabase/functions/_shared/hsummon/data.ts');
+    const { BOND_N } = await import('../../../supabase/functions/_shared/hsummon/bonds.ts');
+    const { cleanSpec } = await import('../../../supabase/functions/_shared/hsummon/arena.ts');
+    const s = acct(40);
+    const a = specOf(s, s.chars[0]);
+    expect(a.bd).toBeUndefined();
+    s.bond = { k_fire: BOND_N - 1 };
+    expect(specOf(s, s.chars[0]).bd).toBeUndefined();
+    s.bond = { k_fire: BOND_N };
+    const b = specOf(s, s.chars[0]);
+    expect(b.bd).toBe(1);
+    expect(specOf(s, s.chars[1]).bd).toBeUndefined();
+    const x = statsOf(a), y = statsOf(b);
+    expect(y.hp).toBe(Math.floor((x.hp * (100 + K.bondStat)) / 100));
+    expect(y.atk).toBe(Math.floor((x.atk * (100 + K.bondStat)) / 100));
+    expect(y.def).toBe(x.def); expect(y.spd).toBe(x.spd);
+    // 아레나 방어 팀에 저장될 때도 남는다
+    expect(cleanSpec(JSON.parse(JSON.stringify(b)))?.bd).toBe(1);
+    expect(cleanSpec(JSON.parse(JSON.stringify(a)))?.bd).toBeUndefined();
+  });
+});

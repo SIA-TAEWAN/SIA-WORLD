@@ -129,7 +129,7 @@ export function cleanSpec(raw: unknown): Spec | null {
   if (!CHAR[c]) return null;
   const gear: [string, number][] = [];
   if (Array.isArray(r.gear)) for (const g of r.gear.slice(0, 3)) if (Array.isArray(g) && typeof g[0] === 'string' && GEAR[g[0]]) gear.push([g[0], int0(g[1], 0, K.maxPlus)]);
-  return { c, st: int0(r.st, 1, CHAR[c].kind === 'mob' ? 3 : 4), lv: int0(r.lv, 1, K.lvCap[3]), tr: int0(r.tr, 0, K.maxTr), gear, dex: int0(r.dex, 0, 1000) };
+  return { c, st: int0(r.st, 1, CHAR[c].kind === 'mob' ? 3 : 4), lv: int0(r.lv, 1, K.lvCap[3]), tr: int0(r.tr, 0, K.maxTr), gear, dex: int0(r.dex, 0, 1000), ...(r.bd ? { bd: 1 } : {}) };
 }
 const cleanTeam = (raw: unknown): Spec[] => {
   const out: Spec[] = [];

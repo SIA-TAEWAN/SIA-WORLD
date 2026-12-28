@@ -467,6 +467,8 @@ export const K = {
   dgDay: 2, dgTiers: 10, towerOpen: 20, dgOpen: 10, gearOpen: 5, towerPas: 40,
   // ── 도감 · 미션 ──
   dexDia: 10, dexBonus: 2,
+  /** 깊은 인연 (그 캐릭터의 이야기를 모두 읽었다): 체력 · 공격 +% — Spec.bd */
+  bondStat: 3,
   dmDia: 10, dmAll: 20, wmDia: 25, wmTickets: 2, dmXp: 10, wmXp: 50, passXp: 55, passLv: 30,
   mailDays: 30, newbieDays: 14,
   // ── 상점 (해피코인) ──
@@ -582,6 +584,7 @@ export function statsOf(s: Spec): Stats {
   let def = pct(base(r.def, K.lvDef), 100 + g.def);
   let spd = pct(r.spd, 100 + g.spd);
   let crit = K.critBase + g.crit;
+  if (s.bd) { hp = pct(hp, 100 + K.bondStat); atk = pct(atk, 100 + K.bondStat); }
   // 속성 특성 (늘 켜진 것)
   if (c.elem === 'fire') atk = pct(atk, 110);
   if (c.elem === 'wind') spd = pct(spd, 110);

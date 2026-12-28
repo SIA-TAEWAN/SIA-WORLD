@@ -15,7 +15,7 @@ import {
 } from './data.ts';
 import { AR_ACTIONS, arAction, arAdvance, arDot, arFight, arFinish, arForfeit, arStart, arSync, cleanAr, isArAction, newAr, type ArCtx, type ArH, type ArOp, type ArState, type Opp } from './arena.ts';
 import { DC, DC_KINDS, WB, dailyOf, dcFight, dcOf, dcResOk, dcTeamOk, wbFight, wbLevel, wbOf, wbOpen, wbPts, type DcState, type WbState } from './daily.ts';
-import { bondAction, bondDot, cleanBond, newBond } from './bonds.ts';
+import { BOND_N, bondRead, bondAction, bondDot, cleanBond, newBond } from './bonds.ts';
 import { EV, cleanCfg, cleanReward, dgMul, evDefault, featured, isWeekend, openOn, pickKey, pullsClaimOn, pullsOn, type EvCfg, type Featured } from './events.ts';
 
 export class RuleError extends Error {}
@@ -195,7 +195,7 @@ export const wornBy = (s: HsState, gu: number): Char | undefined => s.chars.find
 export function specOf(s: HsState, ch: Char): Spec {
   const gear: [string, number][] = [];
   for (const gu of ch.g) { const g = gu ? gearOf(s, gu) : undefined; if (g) gear.push([g.g, g.p]); }
-  return { c: ch.c, st: ch.st, lv: ch.lv, tr: ch.tr, gear, dex: dexCount(s) };
+  return { c: ch.c, st: ch.st, lv: ch.lv, tr: ch.tr, gear, dex: dexCount(s), ...(bondRead(s, ch.c) >= BOND_N ? { bd: 1 } : {}) };
 }
 export const teamSpecs = (s: HsState): (Spec | null)[] => s.team.map((u) => { const ch = u ? charOf(s, u) : undefined; return ch ? specOf(s, ch) : null; });
 export const subOn = (s: HsState, k: 'n' | 'p', now: number): boolean => s.sub[k] > now;

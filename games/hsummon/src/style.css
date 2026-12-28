@@ -1131,6 +1131,10 @@ html.calm .pop.sheet.in { animation: none; }
 .pxp b { font-size: 13px; }
 
 /* ───── 인연 탭 (bond.ts): 하트 세 칸의 인연 길 + 그림 카드 세 장 ───── */
+.brew { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 10px; border-radius: 12px; background: var(--well); border: 1.5px dashed var(--line); text-align: left; }
+.brew .ic { width: 22px; height: 22px; flex: none; filter: grayscale(.8); } .brew span { flex: 1; min-width: 0; display: grid; } .brew b { font-weight: 400; font-size: 13.5px; color: var(--dim); word-break: keep-all; }
+.brew small { font-family: var(--f-text); font-size: 12px; color: var(--dim); } .brew .chk { flex: none; }
+.brew.on { background: var(--t-reward); border: 1.5px solid var(--gold); } .brew.on .ic { filter: none; } .brew.on b { color: var(--goldink); } .brew.on small { color: var(--up); }
 .btrack { display: flex; align-items: center; justify-content: center; gap: 0; padding: 2px 6px; }
 .btrack i { width: 24px; height: 22px; flex: none; background: #d8ccb2; -webkit-mask: var(--heart) center / contain no-repeat; mask: var(--heart) center / contain no-repeat; --heart: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M12 21.5C5 16 0.5 12 0.5 6.8 0.5 3.3 3.2 0.6 6.6 0.6c2.1 0 4.1 1 5.4 2.7C13.3 1.6 15.3 0.6 17.4 0.6c3.4 0 6.1 2.7 6.1 6.2 0 5.2-4.5 9.2-11.5 14.7z'/%3E%3C/svg%3E"); }
 .btrack i.on { background: linear-gradient(#ff8fa6, #e8456a); }

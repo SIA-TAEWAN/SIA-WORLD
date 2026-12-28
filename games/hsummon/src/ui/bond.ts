@@ -3,12 +3,12 @@
  * 규칙 (열리는 레벨 · 보상 · bond 동작) 은 bonds.ts, 글은 bonds-text.ts. 이야기는 스토리와 같은 대화 창 (fight.ts 의 playLines) 으로 보여 준다.
  * 처음 읽으면 bond 동작을 불러 다이아를 받고, 다시 읽기는 서버를 부르지 않는다.
  */
-import { CHAR, DG, REGIONS, dayOf } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { CHAR, DG, K, REGIONS, dayOf } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import { BOND, BOND_N, bondRead, bondSt } from '../../../../supabase/functions/_shared/hsummon/bonds.ts';
 import { BOND_TEXT } from '../../../../supabase/functions/_shared/hsummon/bonds-text.ts';
 import type { Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { bgOf, faceOf } from '../battle/looks';
-import { G, call, cur, esc, gotToast, icon, now, showToast } from './core';
+import { G, call, cur, esc, gotToast, ic, icon, now, showToast } from './core';
 import { playLines, type TalkLine } from './fight';
 
 /** 이야기 속의 '나': 플레이어는 얼굴 대신 소환 문양으로 나온다 */
@@ -51,7 +51,10 @@ export function bondBody(c: string): string {
     return `<button class="bch bcard ${state}" type="button" data-bch="${i}"><span class="bpic" style="background-image:url('${bg.far}')">${cast}<em>${i + 1}</em>${badge}</span><b>${esc(ch.t)}</b><small>${note}</small>${state === 'read' ? '' : cur('dia', BOND.dia[i])}</button>`;
   }).join('');
   const track = `<div class="btrack${read >= BOND_N ? ' full' : ''}" aria-label="인연 ${read}/${BOND_N}">${t.ch.map((_, i) => `<i class="${i < read ? 'on' : ''}"></i>`).join('<u></u>')}<b>${read >= BOND_N ? '깊은 인연' : `인연 ${read}/${BOND_N}`}</b></div>`;
-  return `<p class="bintro">${esc(t.intro)}</p>${track}<div class="list bondl bcards${read >= BOND_N ? ' full' : ''}">${rows}</div>`;
+  // 깊은 인연의 보상: 세 편을 모두 읽으면 그 캐릭터가 조금 강해지고 칭호가 붙는다 (data.ts K.bondStat)
+  const full = read >= BOND_N;
+  const rew = `<p class="brew${full ? ' on' : ''}">${ic('promote')}<span><b>${full ? `칭호 · ${esc(CHAR[c].name)}의 벗` : '세 편을 모두 읽으면'}</b><small>체력 · 공격 +${K.bondStat}%${full ? ' 적용 중' : ' · 칭호'}</small></span>${full ? '<i class="chk on"></i>' : ''}</p>`;
+  return `<p class="bintro">${esc(t.intro)}</p>${track}${rew}<div class="list bondl bcards${read >= BOND_N ? ' full' : ''}">${rows}</div>`;
 }
 /** 이야기 줄을 누르면: 읽을 수 있으면 보여 주고, 처음이면 읽었다고 적어 보상을 받는다. back = 캐릭터 창을 다시 그린다 */
 export function onBond(p: ParentNode, c: string, st: number, back: () => void): void {
@@ -81,4 +84,5 @@ async function play(c: string, i: number, st: number, back: () => void): Promise
   if (!r) return;
   if (document.querySelector('.pop .bondl')) back();
   gotToast(r.out.reward as Reward);
+  if (bondRead(G.s, c) >= BOND_N && i === BOND_N - 1) window.setTimeout(() => { G.d.sfx('claim'); showToast(`깊은 인연! ${CHAR[c].name}의 체력 · 공격 +${K.bondStat}%`, 2800); }, 1500);
 }
