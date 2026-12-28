@@ -77,6 +77,7 @@ Latest definitions:
 - Fruit level order is 체리 · 포도 · 귤 · 딸기 · 배 · 감 · 복숭아 · 사과 · 멜론 · 파인애플 · 수박. Radius and score belong to the level. File-name numbers (`01_cherry`, `02_strawberry` …) are an older order — map through `FILES` in `art.ts`.
 - The 11 fruit pictures are the owner's. **Do not redraw or re-export them.**
 - `art.ts` removes the baked ground shadow at load (`unshadow`: below body centre + r/2, alpha ≤ `SHADOW_ALPHA` 140 → 0), because the shadow would spin with the fruit. Do not clip to a circle instead: that cut the sides off wide fruits (감 · 사과). 감 is flatter, so `ART[].round` 1.11 draws it narrower and taller.
+- Polish pass (2026-12-28, screen only): `.wait` (style.css) puts a spinning ring on the button just pressed while the server answers — `pressedBtn` / `waitOn` in `app.ts` (start, 다시 하기, 랭킹, 테마; theme rows in `theme-shop.ts`). Pill buttons and ← HAPPY WORLD shrink on press.
 - Effects are looks only. `fx.ts`, `effects` / `comboFx` / `melonFx`, score count-up, landing squash and dust, ring pop must never touch `world.ts` or scores. They honour `prefers-reduced-motion` (`CALM`).
 - `fx.ts` uses fixed pools (`MAX_PARTS` 320, `MAX_RINGS` 24, oldest slot reused), no shadows or gradients. Texts ≥ `BAKE_SIZE` are baked to a small canvas once: rotating a large outlined text directly halved the frame rate in software Chromium.
 - No endless transform animation on a clickable element (Playwright waits for it to be stable). `.bestbox.beat` animates only brightness and the inner number.

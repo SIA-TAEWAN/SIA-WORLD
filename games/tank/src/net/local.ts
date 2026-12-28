@@ -353,11 +353,6 @@ export function createLocalBackend(me: () => { id: string; name: string }, opts:
     async getLobbyMax() {
       return Number(localStorage.getItem('siatank:lobbymax')) || LOBBY_MAX;
     },
-    async setLobbyMax(n) {
-      const v = Math.max(2, Math.min(200, Math.round(n)));
-      localStorage.setItem('siatank:lobbymax', String(v));
-      return v;
-    },
     async getPoints(userId) {
       return readScores('siatank:localpoints2')[userId]?.v ?? 1000;
     },

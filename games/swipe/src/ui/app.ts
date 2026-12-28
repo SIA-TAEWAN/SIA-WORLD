@@ -61,6 +61,11 @@ type Phase = 'home' | 'play' | 'paused' | 'dying' | 'result';
 export function startApp(opts: AppOpts) {
   const { api, local } = opts;
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  // 서버 답을 기다리는 동안 방금 누른 단추에 도는 고리를 단다 (style.css .wait — 화면 표시만)
+  let lastBtn: HTMLElement | null = null, lastBtnAt = 0;
+  document.addEventListener('click', e => { lastBtn = (e.target as Element | null)?.closest?.('button') ?? null; lastBtnAt = performance.now(); }, true);
+  const pressedBtn = (among?: HTMLElement[]) => lastBtn && performance.now() - lastBtnAt < 800 && lastBtn.isConnected && (!among || among.includes(lastBtn)) ? lastBtn : null;
+  const waitOn = async <T>(p: Promise<T>): Promise<T> => { const b = pressedBtn(); b?.classList.add('wait'); try { return await p; } finally { b?.classList.remove('wait'); } };
   let info = opts.info;
 
   // ---------- 소리 · 진동 ----------
@@ -311,6 +316,7 @@ export function startApp(opts: AppOpts) {
     starting = true;
     const btns = [...$('pop').querySelectorAll<HTMLButtonElement>('button'), $<HTMLButtonElement>('startBtn'), $<HTMLButtonElement>('dailyBtn'), ...$('leagueBox').querySelectorAll<HTMLButtonElement>('button')];
     for (const b of btns) b.disabled = true;
+    pressedBtn(btns)?.classList.add('wait');
     const from = phase;
     let best = info.best;
     try {
@@ -324,7 +330,7 @@ export function startApp(opts: AppOpts) {
       if (isLeague || duel) best = 0;
     } catch (e) {
       starting = false;
-      for (const b of btns) b.disabled = false;
+      for (const b of btns) { b.disabled = false; b.classList.remove('wait'); }
       if (duel) {
         toast(duelUi ? duelUi.duelErrorText(e) : '도전장 판을 시작하지 못했어요', 2800);
         return;
@@ -338,7 +344,7 @@ export function startApp(opts: AppOpts) {
       return;
     }
     starting = false;
-    for (const b of btns) b.disabled = false;
+    for (const b of btns) { b.disabled = false; b.classList.remove('wait'); }
     if (phase !== from) return;
     closePop();
     G = newGame(seed, opts.start); log = [];
@@ -449,19 +455,22 @@ export function startApp(opts: AppOpts) {
     // 오늘의 미션: 서버가 이 판을 센 결과 (기다리는 중 · 안 센 판이면 지금까지 진행)
     const mv = waiting ? null : (res?.missions ?? (mis.today() ? { ...mis.today()!, gained: 0, newly: [] } : null));
     const misCard = mv ? missionsHtml(mv, misText, { compact: true }) : '';
+    // 왜 끝났나 + 한 판 더 할 목표 (최고까지 남은 점수) — 화면 글만
+    const goal = !waiting && !newBest && best > st.score ? `<div class="goal">${day ? '오늘 최고' : '최고 기록'}까지 <b>${fmt(best - st.score)}</b>점 남았어요!</div>` : '';
     popup(`<h3>${newBest ? (day ? '오늘 최고 기록!' : '최고 기록!') : day ? '오늘의 도전 끝' : '게임 끝'}</h3>
+      <div class="why">어느 쪽으로도 더 밀 수 없어서 끝났어요</div>
       <div class="score ${newBest ? 'big' : ''}">${fmt(st.score)}</div>
       <div class="stats">
         <div><small>${day ? '오늘 최고' : '최고 점수'}</small><b>${fmt(best)}</b></div>
         <div><small>가장 큰 타일</small><b>${fmt(st.maxTile)}</b></div>
         <div><small>민 횟수</small><b data-roll="moves">${fmt(st.moves)}</b></div>
       </div>
-      ${rankLine}${coin}${misCard}
+      ${goal}${rankLine}${coin}${misCard}
       <div class="row"><button class="btn primary" id="rAgain">다시 하기</button></div>
       <div class="row"><button class="btn" id="rHome">메인</button><button class="btn" id="rRank">🏆 랭킹</button></div>`, el => {
       el.querySelector('#rAgain')!.addEventListener('click', () => void startRun(!!day));
       el.querySelector('#rHome')!.addEventListener('click', toHome);
-      el.querySelector('#rRank')!.addEventListener('click', () => void openRank());
+      el.querySelector('#rRank')!.addEventListener('click', () => void waitOn(openRank()));
     });
     if (newBest && !waiting) ($('pop').querySelector('.score') as HTMLElement | null)?.classList.add('stamp');
     if (waiting) rollResult(st);
@@ -774,12 +783,12 @@ export function startApp(opts: AppOpts) {
   $('pauseBtn').addEventListener('click', () => { sfx('click'); showPause(); });
   $('startBtn').addEventListener('click', () => { sfx('click'); void startRun(); });
   $('dailyBtn').addEventListener('click', () => { sfx('click'); void startRun(true); });
-  $('rankBtn').addEventListener('click', () => { sfx('click'); void openRank(); });
+  $('rankBtn').addEventListener('click', () => { sfx('click'); void waitOn(openRank()); });
   $('soundBtn').addEventListener('click', () => { sfx('click'); openSound(); });
   $('howBtn').addEventListener('click', () => { sfx('click'); showHowto(); });
   $('themeBtn').addEventListener('click', () => {
     sfx('click');
-    void openThemes({ api, popup, closePop, toast, sfx, onCoins: n => { info = { ...info, siaCoins: n }; renderHome(); } });
+    void waitOn(openThemes({ api, popup, closePop, toast, sfx, onCoins: n => { info = { ...info, siaCoins: n }; renderHome(); } }));
   });
   if (FINE) $('keyHint').classList.remove('hidden');
 

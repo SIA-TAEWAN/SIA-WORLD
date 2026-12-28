@@ -21,6 +21,9 @@ button{font:inherit;color:inherit}
 .topbar .spacer{flex:1}
 .topbar .back{font-size:16px;color:var(--white);text-decoration:none;background:var(--pill);border-radius:999px;padding:8px 14px;min-height:40px;display:inline-flex;align-items:center}
 .topbar .rank{font-size:16px;min-height:40px;padding:6px 14px}
+/* 좁은 화면(320px): 위 띠의 돌아가기 · 해피코인 · 랭킹이 두 줄로 꺾이지 않게 */
+.topbar .back,.topbar .pill,.topbar .rank{white-space:nowrap}
+@media (max-width:359px){.topbar{gap:5px}.topbar .back{font-size:13px;padding:8px 10px}.topbar .pill{font-size:13px;padding:4px 8px}.topbar .rank{font-size:14px;padding:6px 9px}}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--ink);color:var(--white);border-radius:999px;padding:10px 18px;font-size:16px;opacity:0;pointer-events:none;transition:.2s;z-index:30;text-align:center;max-width:90vw}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 .connecting{text-align:center;color:var(--white);-webkit-text-stroke:1px var(--ink);paint-order:stroke fill;font-size:20px;margin-top:30vh}
@@ -40,6 +43,13 @@ button{font:inherit;color:inherit}
 .pill{display:inline-flex;align-items:center;gap:6px;background:var(--pill);color:var(--white);border-radius:999px;padding:4px 12px;font-size:16px}
 /* 메인 화면 아래 알약 버튼: 바탕 그림(꽃 · 털실 · 장난감) 위에 놓여서 흰 글자가 읽히게 더 진하게 */
 .soundpill{border:0;font:inherit;cursor:pointer;min-height:36px;justify-content:center;background:var(--dim)}
+/* 알약 단추 · 돌아가기도 누르면 살짝 줄고 밝아진다 */
+.soundpill,.topbar .back{transition:transform .12s,filter .12s}
+.soundpill:active,.topbar .back:active{transform:scale(.94);filter:brightness(1.3)}
+/* 서버 답을 기다리는 단추: 글 옆에 도는 고리 (단추 자체는 움직이지 않는다) */
+.wait::after{content:'';display:inline-block;width:.7em;height:.7em;margin-left:.45em;vertical-align:-.05em;border:.16em solid currentColor;border-right-color:transparent;border-radius:50%;animation:waitspin .7s linear infinite}
+@keyframes waitspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.soundpill,.topbar .back{transition:none}.wait::after{animation:none;opacity:.5}}
 .topline{display:flex;justify-content:center;gap:8px;margin-bottom:12px}
 .homebox{max-width:320px;margin:6px auto 0;padding:10px 16px}
 .homebox .line{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:2px 0}
@@ -84,6 +94,10 @@ button{font:inherit;color:inherit}
 .pop .info b{font-weight:normal;color:var(--primary-deep)}
 .pop .col{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .pop .note{font-size:13px;color:var(--ink-soft);margin-top:8px}
+/* 결과 창: 왜 끝났나 · 최고까지 남은 점수 */
+.pop .why{font-size:14px;color:var(--ink-soft);margin:2px 0 0}
+.pop .goal{font-size:16px;margin-top:6px}
+.pop .goal b{font-weight:normal;color:var(--primary-deep)}
 .pop .note.bad{color:var(--lose)}
 .pop .score{font-size:44px;line-height:1.1;margin:6px 0;color:var(--primary-deep);-webkit-text-stroke:1.5px var(--ink);paint-order:stroke fill}
 .pop .score.big{font-size:60px;color:var(--primary);text-shadow:0 4px 0 var(--ink)}

@@ -1,13 +1,12 @@
 /**
  * 픽업 (주간 로테이션 · 운영자가 여는 기간 한정 픽업) 의 규칙 — supabase/functions/_shared/hsummon/events.ts (EV.pick · cleanCfg · featured)
- * 와 rules.ts (rollChar · charRate · pull) — 그리고 운영자 화면(shared/hsummon-admin.js)에 옮겨 적은 명단 · 숫자가 규칙과 같은지.
+ * 와 rules.ts (rollChar · charRate · pull). 운영자 화면은 이 저장소에 없다 (운영자 페이지 — 다른 저장소의 docs/admin/index.html).
  */
 import { describe, expect, it } from 'vitest';
 import { BOSSES, CHAR, CHARS, DAY_MS, ELEMS, K, KNIGHTS, MOBS, dayOf, pickupOf, weekOf } from '../../../supabase/functions/_shared/hsummon/data.ts';
 import { EV, PICKABLE, cleanCfg, evDefault, featured, pickKey, pickOff, pickOn, pickable, weekEnd, type EvCfg, type Featured } from '../../../supabase/functions/_shared/hsummon/events.ts';
 import { Rng } from '../../../supabase/functions/_shared/hsummon/rng.ts';
 import { RuleError, charRate, cleanState, newState, rollChar, runAction, type ActionId, type HsState, type Pull } from '../../../supabase/functions/_shared/hsummon/rules.ts';
-import { HS_ADMIN, HS_PICKUP, checkPickup, cleanEvents, errorText, kstInput, pickupName, pickupState, rotationOf, shareText } from '../../../shared/hsummon-admin.js';
 
 const T0 = Date.UTC(2026, 11, 24, 3, 0, 0); // 목요일 정오(한국)
 const HOUR = 3_600_000;
@@ -499,74 +498,5 @@ describe('뽑기 동작 (runAction)', () => {
     for (const x of [o, r]) { expect(x.legend).toBeGreaterThan(0.028); expect(x.legend).toBeLessThan(0.04); }
     expect(Math.abs(o.legend - r.legend)).toBeLessThan(0.005);
     expect(Math.abs(o.picks - r.picks)).toBeLessThan(0.003);
-  });
-});
-
-describe('운영자 화면 (shared/hsummon-admin.js) 에 옮겨 적은 것이 규칙과 같다', () => {
-  it('픽업 보스 명단: 글자 · 이름 · 순서가 규칙의 전설 보스와 같다', () => {
-    expect(HS_PICKUP.map((x) => x[0])).toEqual(BOSSES);
-    expect(HS_PICKUP.map((x) => x[0])).toEqual([...PICKABLE]);
-    expect(HS_PICKUP.map((x) => x[1])).toEqual(BOSSES.map((b) => CHAR[b].name));
-    for (const row of HS_PICKUP) expect(row.length).toBe(2);
-    for (const b of BOSSES) expect(pickupName(b)).toBe(CHAR[b].name);
-    for (const x of ['', 'constructor', '__proto__', 'toString', KNIGHTS[0], MOBS[0], 'b_nobody', null, undefined, 5]) expect(pickupName(x)).toBe('');
-  });
-  it('숫자: 최대 기간 · 기본 기간 · 몫', () => {
-    expect(HS_ADMIN.pickMaxDays).toBe(EV.pick.maxDays);
-    expect(HS_ADMIN.pickDays).toBe(EV.pick.days);
-    expect(HS_ADMIN.pickShare).toEqual([...EV.pick.op]);
-    expect(HS_ADMIN.rotShare).toEqual([...EV.pick.rot]);
-    expect(shareText(HS_ADMIN.pickShare)).toBe('75%');
-    expect(shareText(HS_ADMIN.rotShare)).toBe('50%');
-  });
-  it('주간 픽업 계산이 규칙과 같다 (월요일 새벽 5시에 바뀐다)', () => {
-    for (let t = T0 - 200 * DAY_MS; t < T0 + 200 * DAY_MS; t += 3 * HOUR) expect(rotationOf(t)).toBe(pickupOf(weekOf(dayOf(t))));
-    const edge = weekEnd(T0);
-    expect(rotationOf(edge - 1)).toBe(ROT);
-    expect(rotationOf(edge)).toBe(pickupOf(weekOf(dayOf(edge))));
-    expect(rotationOf(edge)).not.toBe(ROT);
-    expect(rotationOf(0)).toBe(pickupOf(weekOf(dayOf(0))));
-  });
-  it('픽업 칸 읽기가 규칙의 cleanCfg 와 같다 — 화면에 보이는 모습이 게임에서 실제로 도는 모습', () => {
-    const good = BOSSES.map((c) => ({ c, from: FROM, to: TO }));
-    for (const pick of [...good, ...BAD, { c: '', from: 0, to: 0 }]) {
-      const mine = cleanEvents({ open: T0, pulls: [T0, T0 + DAY_MS], pick });
-      expect(mine.pick, JSON.stringify(pick) ?? String(pick)).toEqual(cleanCfg({ pick }).pick);
-      expect([mine.open, mine.pulls]).toEqual([T0, [T0, T0 + DAY_MS]]);
-    }
-    for (const raw of [null, undefined, 5, 'x', [], {}]) expect(cleanEvents(raw).pick).toEqual(cleanCfg(raw).pick);
-    // 읽지 못한 값이 적혀 있으면 알려 준다 (꺼짐 · 칸 없음 · 바른 값은 아니다)
-    for (const pick of good) expect(cleanEvents({ pick }).pickBad).toBe(false);
-    for (const raw of [{}, { open: 0, pulls: [0, 0] }, { pick: null }, { pick: { c: '', from: 0, to: 0 } }, null]) expect(cleanEvents(raw).pickBad).toBe(false);
-    for (const pick of BAD.filter((x) => x != null)) expect(cleanEvents({ pick }).pickBad, JSON.stringify(pick)).toBe(true);
-  });
-  it('지금 모습 (pickupState): 꺼짐 · 예약됨 · 진행 중 · 끝남 · 잘못된 값 — 진행 중은 규칙의 pickOn 과 같다', () => {
-    const cfg = cleanEvents(pickOf());
-    expect(pickupState(cleanEvents({}), T0)).toEqual({ st: 'off', c: '', from: 0, to: 0 });
-    for (const [t, st] of [[FROM - 1, 'soon'], [FROM, 'on'], [T0, 'on'], [TO - 1, 'on'], [TO, 'done'], [TO + DAY_MS, 'done']] as const) {
-      expect(pickupState(cfg, t)).toEqual({ st, c: OP, from: FROM, to: TO });
-      expect(pickupState(cfg, t).st === 'on').toBe(pickOn(cfgOf(), t));
-    }
-    expect(pickupState(cleanEvents({ pick: { c: KNIGHTS[0], from: FROM, to: TO } }), T0).st).toBe('bad');
-    expect(pickupState(cleanEvents({ pick: { c: OP, from: TO, to: FROM } }), T0).st).toBe('bad');
-  });
-  it('저장 칸 검사 (checkPickup): 명단의 보스 · 끝 > 시작 · 끝 > 지금 · 최대 60일 — 서버(admin_hsummon_set_pickup)와 같은 기준', () => {
-    const at = (ms: number): string => kstInput(ms);
-    expect(checkPickup({ c: OP, from: at(T0), to: at(T0 + 7 * DAY_MS) }, T0)).toEqual({ ok: true, args: { c: OP, from: T0, to: T0 + 7 * DAY_MS } });
-    // 이미 지난 시작 (바로 시작) · 딱 60일은 된다
-    expect(checkPickup({ c: OP, from: at(T0 - 3 * DAY_MS), to: at(T0 + DAY_MS) }, T0).ok).toBe(true);
-    expect(checkPickup({ c: OP, from: at(T0), to: at(T0 + EV.pick.maxDays * DAY_MS) }, T0).ok).toBe(true);
-    const no = (f: Record<string, unknown>): string => { const r = checkPickup(f, T0) as { ok: boolean; error?: unknown }; return r.ok ? '' : String(r.error); };
-    expect(no({ c: OP, from: at(T0), to: at(T0 + EV.pick.maxDays * DAY_MS + 60_000) })).toContain('최대 60일');
-    expect(no({ c: OP, from: at(T0), to: at(T0) })).toContain('끝은 시작보다 뒤');
-    expect(no({ c: OP, from: at(T0), to: at(T0 - HOUR) })).toContain('끝은 시작보다 뒤');
-    expect(no({ c: OP, from: at(T0 - 3 * DAY_MS), to: at(T0 - HOUR) })).toContain('이미 지났어요');
-    expect(no({ c: OP, from: at(T0 - 3 * DAY_MS), to: at(T0) })).toContain('이미 지났어요');
-    expect(no({ c: OP, from: '', to: at(T0 + DAY_MS) })).toContain('시작하는 때');
-    expect(no({ c: OP, from: at(T0), to: '' })).toContain('끝은 시작보다 뒤');
-    for (const c of ['', KNIGHTS[0], MOBS[0], 'b_nobody', 'constructor', null, undefined]) expect(no({ c, from: at(T0), to: at(T0 + DAY_MS) })).toContain('픽업 보스를 골라');
-    // 서버가 거절한 말
-    expect(errorText({ message: 'bad period' })).toContain('최대 60일');
-    expect(errorText({ message: 'bad char' })).toContain('픽업 보스');
   });
 });

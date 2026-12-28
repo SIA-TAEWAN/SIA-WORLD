@@ -450,11 +450,12 @@ textarea {
   cursor: pointer;
   color: var(--ink);
 }
-.shop-item:disabled {
+.shop-item:disabled,
+.shop-item.off {
   opacity: 0.45;
   cursor: not-allowed;
 }
-.shop-item:not(:disabled):hover {
+.shop-item:not(:disabled):not(.off):hover {
   background: #fff4c2;
 }
 .shop-item .ic {
@@ -3566,5 +3567,59 @@ a.btn { text-decoration: none; text-align: center; }
   }
   .result-card .rate b {
     font-size: 17px;
+  }
+}
+
+/* ---------- 눌림 반응: 탱크 카드 · 고르기 단추 · 맵 · 상점 · 내 아이템 · 무기 칸 · 작은 단추들 (눌린 동안만 — 끝없이 움직이는 transform 은 없다) ---------- */
+.tank-card:active,
+.map:active,
+.zodiac-pick button:active:not(:disabled) {
+  scale: 0.95;
+  filter: brightness(1.06);
+}
+.seg button:active,
+.shop-item:active:not(:disabled),
+button.my-slot:active:not(:disabled),
+.slot:active:not(:disabled),
+.unlock-btn:active:not(:disabled),
+.gc-btn:active,
+.who-btn:active,
+.mute:active,
+.pslot .kick:active {
+  scale: 0.94;
+  filter: brightness(0.94);
+}
+/* 기다림 표시 (offline.ts startAi · startPractice): 서버가 판을 여는 동안 단추 글자 옆에 도는 고리 */
+.btn.wait::after {
+  content: '';
+  display: inline-block;
+  width: 0.75em;
+  height: 0.75em;
+  margin-left: 0.45em;
+  vertical-align: -0.06em;
+  border: 0.15em solid var(--ink);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: btnWaitSpin 0.7s linear infinite;
+}
+@keyframes btnWaitSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* 좁은 가로 화면(568×320 같은 작은 휴대폰): 상점 줄의 이름 · 설명이 낱글자로 꺾이지 않게 설명 · 딜레이를 줄 전체 폭으로 내린다 */
+@media (max-width: 640px) {
+  .shop-item {
+    grid-template-columns: 30px 1fr auto;
+    grid-template-areas: 'ic nm price' 'desc desc desc' 'dl dl dl';
+    column-gap: 6px;
+    padding: 5px 8px;
+  }
+  .shop-item .nm {
+    word-break: keep-all;
+    font-size: 15px;
+  }
+  .shop-item .price {
+    white-space: nowrap;
   }
 }

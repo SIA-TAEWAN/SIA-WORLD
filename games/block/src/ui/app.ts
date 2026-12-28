@@ -48,6 +48,11 @@ type Phase = 'home' | 'play' | 'paused' | 'dying' | 'result';
 export function startApp(opts: AppOpts) {
   const { api, local } = opts;
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  // 서버 답을 기다리는 동안 방금 누른 단추에 도는 고리를 단다 (style.css .wait — 화면 표시만)
+  let lastBtn: HTMLElement | null = null, lastBtnAt = 0;
+  document.addEventListener('click', e => { lastBtn = (e.target as Element | null)?.closest?.('button') ?? null; lastBtnAt = performance.now(); }, true);
+  const pressedBtn = (among?: HTMLElement[]) => lastBtn && performance.now() - lastBtnAt < 800 && lastBtn.isConnected && (!among || among.includes(lastBtn)) ? lastBtn : null;
+  const waitOn = async <T>(p: Promise<T>): Promise<T> => { const b = pressedBtn(); b?.classList.add('wait'); try { return await p; } finally { b?.classList.remove('wait'); } };
   let info = opts.info;
   let missions = opts.missions;
 
@@ -249,6 +254,7 @@ export function startApp(opts: AppOpts) {
     // 기다리는 동안 창의 다른 단추(메인으로 · 이어서)를 누르지 못하게
     const btns = [...$('pop').querySelectorAll<HTMLButtonElement>('button'), $<HTMLButtonElement>('startBtn'), $<HTMLButtonElement>('dailyBtn'), ...$('leagueBox').querySelectorAll<HTMLButtonElement>('button')];
     for (const b of btns) b.disabled = true;
+    pressedBtn(btns)?.classList.add('wait');
     const from = phase;
     let best = info.best;
     try {
@@ -262,7 +268,7 @@ export function startApp(opts: AppOpts) {
       if (isLeague || duel) best = 0;
     } catch (e) {
       starting = false;
-      for (const b of btns) b.disabled = false;
+      for (const b of btns) { b.disabled = false; b.classList.remove('wait'); }
       if (duel) {
         toast(duelUi ? duelUi.duelErrorText(e) : '도전장 판을 시작하지 못했어요', 2800);
         return;
@@ -276,7 +282,7 @@ export function startApp(opts: AppOpts) {
       return;
     }
     starting = false;
-    for (const b of btns) b.disabled = false;
+    for (const b of btns) { b.disabled = false; b.classList.remove('wait'); }
     // 기다리는 사이 다른 화면(메인 등)으로 갔으면 판을 열지 않는다
     if (phase !== from) return;
     closePop();
@@ -382,19 +388,22 @@ export function startApp(opts: AppOpts) {
     // 하루 미션: 서버가 이 판을 센 결과 (확인 못 한 판이면 지금까지의 진행)
     const mv = waiting ? null : (res?.missions ?? (missions ? { ...missions, gained: 0, newly: [] } : null));
     const mis = mv ? missionsHtml(mv, true) : '';
+    // 왜 끝났나 + 한 판 더 할 목표 (최고까지 남은 점수) — 화면 글만
+    const goal = !waiting && !newBest && best > st.score ? `<div class="goal">${day ? '오늘 최고' : '최고 기록'}까지 <b>${fmt(best - st.score)}</b>점 남았어요!</div>` : '';
     popup(`<h3>${newBest ? (day ? '오늘 최고 기록!' : '최고 기록!') : day ? '오늘의 도전 끝' : '게임 끝'}</h3>
+      <div class="why">남은 조각을 놓을 자리가 없어서 끝났어요</div>
       <div class="score ${newBest ? 'big' : ''}">${fmt(st.score)}</div>
       <div class="stats">
         <div><small>${day ? '오늘 최고' : '최고 점수'}</small><b>${fmt(best)}</b></div>
         <div><small>지운 줄</small><b data-roll="lines">${fmt(st.lines)}</b></div>
         <div><small>최대 콤보</small><b data-roll="combo">${fmt(st.maxCombo)}</b></div>
       </div>
-      ${rankLine}${coin}${mis}
+      ${goal}${rankLine}${coin}${mis}
       <div class="row"><button class="btn primary" id="rAgain">다시 하기</button></div>
       <div class="row"><button class="btn" id="rHome">메인</button><button class="btn" id="rRank">🏆 랭킹</button></div>`, el => {
       el.querySelector('#rAgain')!.addEventListener('click', () => void startRun(!!day));
       el.querySelector('#rHome')!.addEventListener('click', toHome);
-      el.querySelector('#rRank')!.addEventListener('click', () => void openRank());
+      el.querySelector('#rRank')!.addEventListener('click', () => void waitOn(openRank()));
     });
     if (newBest && !waiting) { const sc = el('score'); sc?.classList.add('stamp'); }
     if (waiting) rollResult(st);
@@ -633,6 +642,7 @@ export function startApp(opts: AppOpts) {
     drag.x = e.clientX; drag.y = e.clientY;
     updateGhost();
   });
+  let nopeTold = 0;
   const release = (e: PointerEvent, cancel: boolean) => {
     if (!drag || drag.back || e.pointerId !== drag.id) return;
     tip.hold(false);
@@ -645,7 +655,11 @@ export function startApp(opts: AppOpts) {
     if (p) { const [l, t] = pieceTopLeft(drag, shapeOf(p), S); drag.back = { t: 0, fx: l, fy: t }; }
     else drag = null;
     const over = cv.getBoundingClientRect();
-    if (!cancel && e.clientY < over.bottom + 10) { sfx('blockNope'); vibe([8, 30, 8]); }
+    if (!cancel && e.clientY < over.bottom + 10) {
+      sfx('blockNope'); vibe([8, 30, 8]);
+      // 왜 안 놓였는지 한 줄 (한 번 들어올 때 세 번까지만 — 익숙한 사람을 귀찮게 하지 않는다)
+      if (nopeTold < 3) { nopeTold++; toast('그 자리엔 조각이 다 들어가지 않아요'); }
+    }
   };
   tcv.addEventListener('pointerup', e => release(e, false));
   tcv.addEventListener('pointercancel', e => release(e, true));
@@ -689,11 +703,11 @@ export function startApp(opts: AppOpts) {
   $('pauseBtn').addEventListener('click', () => { sfx('click'); showPause(); });
   $('startBtn').addEventListener('click', () => { sfx('click'); void startRun(); });
   $('dailyBtn').addEventListener('click', () => { sfx('click'); void startRun(true); });
-  $('rankBtn').addEventListener('click', () => { sfx('click'); void openRank(); });
+  $('rankBtn').addEventListener('click', () => { sfx('click'); void waitOn(openRank()); });
   $('soundBtn').addEventListener('click', () => { sfx('click'); openSound(); });
   $('themeBtn').addEventListener('click', () => {
     sfx('click');
-    void openThemes({ api, popup, closePop, toast, sfx, onCoins: n => { info = { ...info, siaCoins: n }; renderHome(); } });
+    void waitOn(openThemes({ api, popup, closePop, toast, sfx, onCoins: n => { info = { ...info, siaCoins: n }; renderHome(); } }));
   });
 
   // ---------- 그리기 ----------

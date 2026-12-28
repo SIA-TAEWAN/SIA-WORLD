@@ -483,6 +483,10 @@ async function startServerRun(cls: ClassId, resumeRun?: string, admin = false) {
   starting = true;
   const btns = document.querySelectorAll<HTMLButtonElement>('#go, #resume, #again');
   btns.forEach((b) => { b.disabled = true; });
+  // 서버 답이 늦으면 (0.7초 넘게) 기다리는 중임을 알린다 — 단추만 흐려져서는 멈춘 것처럼 보인다
+  let waited = false;
+  const slow = window.setTimeout(() => { waited = true; toast('⏳ 던전 문을 여는 중…', 20_000); }, 700);
+  const waitOff = () => { clearTimeout(slow); if (waited) { waited = false; $('toast').classList.remove('on'); } };
   try {
     const behind = resumeRun ? sendingRuns.get(resumeRun) : undefined;
     if (behind) {
@@ -493,6 +497,7 @@ async function startServerRun(cls: ClassId, resumeRun?: string, admin = false) {
       if ($('menu').className !== view || !menuOpen) return;
     }
     const st = resumeRun ? await api.load(resumeRun) : await api.start(cls, 'solo', admin);
+    waitOff();
     const classes = st.classes.length ? st.classes : [cls];
     // 서버(dungeon-finish)가 만드는 것과 똑같이: 시드 + 직업만 (테스트 모드 값은 쓰지 않는다)
     const s = st.state ?? newRunState(st.seed, classes, st.admin === true);
@@ -505,10 +510,13 @@ async function startServerRun(cls: ClassId, resumeRun?: string, admin = false) {
     runAdmin = st.admin === true;
     beginRun(s, classes[0], false, net);
   } catch (e) {
+    clearTimeout(slow);
+    waited = false;
     toast(reasonText(e));
     // 이어할 수 없는 판 (규칙이 바뀜 · 너무 오래됨 · 이미 끝남) → 타이틀을 다시 그린다
     if (resumeRun && e instanceof ApiError) { await refreshInfo(); showTitle(); }
   } finally {
+    waitOff();
     starting = false;
     btns.forEach((b) => { b.disabled = false; });
   }

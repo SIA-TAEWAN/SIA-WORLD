@@ -199,6 +199,7 @@ export function openSettings(onClose?: () => void) {
       <div class="row"><span>🎵 배경음</span>${seg('bgm', sound.bgmOn)}</div>
       <div class="row"><span>🔊 효과음</span>${seg('sfx', sound.sfxOn)}</div>
       <div class="row"><span>💥 피해 숫자</span>${seg('num', numbersOn)}</div>
+      <div class="row"><span>👆 움직이는 법 안내</span><button class="btn small" data-howto>다시 보기</button></div>
       <div class="actions"><button class="btn primary" data-close>닫기</button></div>
     </div>`;
   };
@@ -209,6 +210,17 @@ export function openSettings(onClose?: () => void) {
       sfx('click');
       dim.remove();
       onClose?.();
+      return;
+    }
+    // 첫 판 안내(화면을 누른 채 끌면 움직여요)를 다음 판에 다시 띄운다 — 기억해 둔 표시만 지운다 (gameView 의 HOWTO_KEY)
+    if (el.closest('[data-howto]')) {
+      sfx('click');
+      try {
+        localStorage.removeItem('siasurvival:howto');
+      } catch {
+        /* 저장소를 못 쓰는 기기: 그대로 */
+      }
+      toast('다음 판에서 움직이는 법을 다시 알려 줘요');
       return;
     }
     const b = el.closest('.seg button') as HTMLElement | null;

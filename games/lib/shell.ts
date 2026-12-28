@@ -575,6 +575,11 @@ async function showLobby(ui: GameUI, m: Mods, me: WorldUser) {
       b.addEventListener('click', () => {
         baseUnit = Number(b.dataset.u);
         paintMoney();
+        // ⚠ 가 붙은 단위를 골랐으면 까닭을 한 줄로 (방 만들기를 눌러 본 뒤에야 알게 되지 않게)
+        const need = m.wallet.minEntry(baseUnit);
+        $(root, '#c-hint').textContent = wallet && wallet[cur] < need
+          ? `${unit}이 모자라요 (입장 ${m.wallet.formatAmount(need)}${unit}). 더 작은 단위를 고르거나 무료 충전을 받아 주세요`
+          : '';
       }),
     );
     const box = $(root, '#refill-box');
@@ -610,7 +615,12 @@ async function showLobby(ui: GameUI, m: Mods, me: WorldUser) {
       if (!alive) return;
     } catch (e) {
       if (!alive) return;
-      $(root, '#rooms').innerHTML = `<p class="empty">${esc(m.room.friendly(e))}</p>`;
+      // 까닭 + 다시 시도 (방 목록은 바뀔 때만 다시 읽으므로, 못 읽은 채로 남지 않게)
+      $(root, '#rooms').innerHTML = `<p class="empty">${esc(m.room.friendly(e))}<button class="btn small" id="rooms-retry">다시 시도</button></p>`;
+      $(root, '#rooms-retry').addEventListener('click', () => {
+        $(root, '#rooms').innerHTML = '<p class="empty">불러오는 중…</p>';
+        void paintRooms();
+      });
       return;
     }
     $(root, '#rooms').innerHTML = rooms.length

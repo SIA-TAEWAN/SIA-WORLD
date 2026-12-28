@@ -384,3 +384,13 @@ html.ui-art .card.rest h3 small { padding-bottom: 8px; }
   display: flex; align-items: center; gap: 4px; background: var(--white); border: 2px solid var(--outline); border-radius: var(--radius-pill); padding: 2px 10px 2px 6px; font-size: 16px; }
 .exit-arrow i { font-style: normal; display: inline-block; color: var(--primary-deep); -webkit-text-stroke: 1px var(--outline); }
 .result .goal { margin: 8px 0 0; padding: 6px 10px; text-align: center; background: var(--panel-strong); border: 2px solid var(--line-soft); border-radius: var(--radius-item); font-size: 14px; }
+
+/* 눌림 반응: 대원 · 지형 · 착용 칸 · 뒤로 · 조작 단추 */
+.hero-btn, .region, .eq-slot, .bar .back { transition: transform var(--press-ms), filter var(--press-ms); }
+.hero-btn:active { transform: scale(0.94); filter: brightness(1.05); }
+.region:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--outline); }
+.eq-slot:active:not(:disabled) { transform: translateY(2px); filter: brightness(0.96); }
+.bar .back:active { opacity: 0.6; }
+.act:active { filter: brightness(0.9); }
+/* 꺼진 단추의 까닭 (app.ts off()): 손가락을 통과시켜 문서가 누른 자리를 받게 한다 */
+button:disabled[data-why] { pointer-events: none; }

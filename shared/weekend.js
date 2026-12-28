@@ -1,12 +1,11 @@
 // 주말 이벤트: 토 · 일(한국 시간)에 정해진 게임 하나를 한 판 끝내면 해피코인 100개 (주말마다 한 번).
 // SQL 20261207020548_weekend_event.sql
 //   weekend_event()            → 이번 주말 게임 · 남은 시간 · 한 판 했나 · 받았나. 한 판을 끝냈고 아직 안 받았으면 이때 바로 준다 (granted)
-//   set_weekend_game(value)    → 관리자: 'auto'(차례대로) | 'off'(끄기) | 게임 id(지정)
-//   weekend_admin_info()       → 관리자 화면용 지금 값 · 후보 · 이번(다음) 주말 차례
+//   set_weekend_game(value) · weekend_admin_info() → 관리자 전용. 이 저장소의 화면은 부르지 않는다 (운영자 페이지 — 다른 저장소)
 // 판정은 서버가 이미 남는 기록(sia_coin_logs · character_play_counts)으로 한다 — 게임마다 따로 고칠 것이 없다.
-// 로비는 shared/rewards.js 가 이 모듈로 배너와 관리자 설정을 붙인다.
+// 로비는 shared/rewards.js 가 이 모듈로 배너를 붙인다.
 import { supabase } from './supabase.js';
-import { VISIBLE_GAMES as GAMES } from './games.js'; // 숨긴 게임(hidden)은 배너에도 관리자 고르기에도 없다
+import { VISIBLE_GAMES as GAMES } from './games.js'; // 숨긴 게임(hidden)은 배너에 없다
 import { rewardLockText } from './attendance.js';
 
 /** 주말 이벤트 보상 (SQL _weekend_coins 와 같다) */
@@ -48,7 +47,6 @@ const CSS = `
 .wk-banner .btn { flex: 0 0 auto; white-space: nowrap; }
 .wk-banner .wk-done { flex: 0 0 auto; font-size: 14px; color: var(--win); white-space: nowrap; }
 .wk-banner.got { background: var(--panel-strong); }
-.wk-admin select { font: inherit; font-size: 15px; padding: 4px 8px; border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); background: var(--white); color: var(--ink); max-width: 100%; }
 `;
 export function ensureWeekendStyle() {
   if (document.getElementById(STYLE_ID)) return;
@@ -106,68 +104,4 @@ export function weekendBanner(ev, opts = {}) {
   tick();
   if (ev.granted === true) box.dataset.foldNew = 'once'; // 방금 받았다는 줄은 이번만 보인다: 펼쳐 볼 때까지 빨간 점
   return { el: box, tick };
-}
-
-// ---------- 관리자 ----------
-
-/** 관리자: 주말 이벤트 게임 정하기 → 저장한 값 (실패하면 예외) */
-export async function setWeekendGame(value) {
-  const { data, error } = await supabase.rpc('set_weekend_game', { p_value: value });
-  if (error) throw error;
-  return data;
-}
-
-/**
- * 관리자 설정 줄을 el 에 그린다 (관리자가 아니면 비운다).
- * 고르기: 자동(차례대로) · 끄기 · 후보 게임. 아래 줄에 이번(다음) 주말 차례 게임.
- */
-export async function mountWeekendAdmin(el, isAdmin, isCurrent = () => true) {
-  if (!el) return;
-  el.replaceChildren();
-  if (!isAdmin) return;
-  let info;
-  try {
-    const { data, error } = await supabase.rpc('weekend_admin_info');
-    if (error || !data) throw error ?? new Error('no data');
-    info = data;
-  } catch {
-    return;
-  }
-  if (!isCurrent()) return;
-  ensureWeekendStyle();
-  const name = (id) => gameById(id)?.name ?? id;
-  const h = Object.assign(document.createElement('h3'), { textContent: '🎉 주말 이벤트 게임' });
-  h.style.marginTop = '14px';
-  const p = Object.assign(document.createElement('p'), {
-    textContent: `토·일에 이 게임을 한 판 끝내면 해피코인 ${WEEKEND_COINS}개. 자동은 열린 게임을 주마다 차례대로 돌려요 (키우기 게임은 빼요).`,
-  });
-  const row = document.createElement('div');
-  row.className = 'row wk-admin';
-  const sel = document.createElement('select');
-  sel.setAttribute('aria-label', '주말 이벤트 게임');
-  const opt = (value, text) => Object.assign(document.createElement('option'), { value, textContent: text });
-  sel.append(opt('auto', '자동 (주마다 차례대로)'), opt('off', '끄기'));
-  for (const g of Array.isArray(info.games) ? info.games : []) if (gameById(g.id)) sel.append(opt(g.id, `${name(g.id)}${g.open ? '' : ' (닫힘)'}`));
-  sel.value = typeof info.setting === 'string' ? info.setting : 'auto';
-  const hint = document.createElement('p');
-  hint.className = 'hint';
-  const paintHint = () => {
-    const wk = typeof info.weekend === 'string' ? `${Number(info.weekend.slice(5, 7))}월 ${Number(info.weekend.slice(8, 10))}일 주말` : '이번 주말';
-    // 숨긴 게임이 걸려 있으면 이름을 적지 않는다 (서버는 닫힌 게임을 자동 차례에서 뺀다)
-    const shown = (id) => (typeof id === 'string' && gameById(id) ? id : null);
-    hint.textContent = `${wk}: ${shown(info.current) ? `${name(info.current)} (정해짐)` : shown(info.auto) ? `자동 차례는 ${name(info.auto)}` : '열린 게임이 없어요'}`;
-  };
-  paintHint();
-  sel.addEventListener('change', async () => {
-    sel.disabled = true;
-    try {
-      await setWeekendGame(sel.value);
-      hint.textContent = '저장했어요';
-    } catch {
-      hint.textContent = '저장하지 못했어요';
-    }
-    sel.disabled = false;
-  });
-  row.append(sel);
-  el.replaceChildren(h, p, row, hint);
 }

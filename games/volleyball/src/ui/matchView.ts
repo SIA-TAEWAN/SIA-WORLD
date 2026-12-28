@@ -223,7 +223,23 @@ export function showMatch(setup: MatchSetup) {
     apply();
   };
   function onHidden() {
-    if (document.visibilityState === 'hidden') releaseAll();
+    if (document.visibilityState !== 'hidden') return;
+    releaseAll();
+    // AI 대전(혼자 하는 판): 화면이 가려지면 멈춰 두고, 돌아와 [계속하기]를 눌러야 이어진다 (공이 날아오는 중에 돌아와 바로 실점하지 않게).
+    // 온라인 경기는 멈출 수 없다. 이미 멈춰 있으면(나가기 · 설정 창) 그 창이 푼다
+    if (online || match.paused || match.phase === 'over') return;
+    match.paused = true;
+    const dim = document.createElement('div');
+    dim.className = 'dim';
+    dim.innerHTML = `<div class="dialog"><h3>잠깐 멈췄어요</h3><p class="soft" style="text-align:center;margin:0">화면이 가려져서 경기를 멈춰 두었어요</p>
+      <div class="actions"><button class="btn primary" data-resume>계속하기 ▶</button></div></div>`;
+    dim.addEventListener('click', (e) => {
+      if (!(e.target as HTMLElement).closest('[data-resume]')) return;
+      sfx('click');
+      dim.remove();
+      match.paused = false;
+    });
+    stage.append(dim);
   }
   function releaseAll() {
     keys.clear();

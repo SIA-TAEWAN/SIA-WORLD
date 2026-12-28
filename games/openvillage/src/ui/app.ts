@@ -65,6 +65,7 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
         <a id="bWorld" href="${worldHome()}">🌏<small>월드</small></a>
       </nav>
       <div class="toast hidden" id="toast"></div>
+      <div class="busy hidden" id="busy" role="status" aria-label="서버를 기다리는 중"></div>
     </div>`;
   const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 
@@ -86,12 +87,29 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
   };
+  /** 서버가 받아 준 동작: 한 줄 알림 + 딸깍 소리 */
+  const done = (msg: string) => {
+    toast(msg);
+    sound?.play('click');
+  };
 
   // ---- 동작: 한 번에 하나씩 ----
   let chain: Promise<unknown> = Promise.resolve();
   /** 서버가 'same device' 로 알바를 거절한 가게 id (같은 집 와이파이의 가족 등) — 이 화면에서는 [가게 찾기]가 다시 고르지 않는다 */
   const sameNetShops = new Set<string>();
+  /** 서버 답이 늦을 때(0.4초 넘게) 위쪽에 흐르는 줄을 보여 준다 — 누른 것이 먹혔는지 알 수 있게. 조용한 다시 읽기(30초마다)는 빼고 센다 */
+  let waiting = 0;
+  let waitTimer = 0;
+  const waitOn = () => {
+    if (waiting++ === 0) waitTimer = window.setTimeout(() => $('#busy').classList.remove('hidden'), 400);
+  };
+  const waitOff = () => {
+    if (--waiting > 0) return;
+    clearTimeout(waitTimer);
+    $('#busy').classList.add('hidden');
+  };
   const act = (action: string, args: unknown[] = [], quiet = false): Promise<Snapshot | null> => {
+    if (!quiet) waitOn();
     const run = chain.then(async () => {
       try {
         const s = await api.act(action, args);
@@ -109,6 +127,8 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
         // 거절은 대개 화면의 땅이 낡아서 (그사이 남이 짓거나 털었음): 한 번 다시 읽는다 (이 줄 뒤에 차례를 기다린다)
         if (e instanceof ApiError && action !== 'state' && e.message !== 'busy_server') void act('state', [], true);
         return null;
+      } finally {
+        if (!quiet) waitOff();
       }
     });
     chain = run.catch(() => undefined);
@@ -545,7 +565,7 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
       }).join('')}</div>`;
     root.querySelector('#catch')?.addEventListener('click', () => void catchIt(it.id));
     root.querySelector('#wipe')?.addEventListener('click', async () => {
-      if (await act('wipe', [it.id])) toast('낙서를 지웠어요');
+      if (await act('wipe', [it.id])) done('낙서를 지웠어요');
     });
     root.querySelector('#get')?.addEventListener('click', async () => {
       const before = pendingNow([it.id]);
@@ -557,7 +577,7 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
       }
     });
     root.querySelector('#up')?.addEventListener('click', async () => {
-      if (await act('upgrade', [it.id])) toast('강화를 시작했어요');
+      if (await act('upgrade', [it.id])) done('강화를 시작했어요');
     });
     root.querySelector('#re')?.addEventListener('click', () => {
       const list = root.querySelector<HTMLElement>('.re-list')!;
@@ -567,21 +587,21 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
     root.querySelectorAll<HTMLButtonElement>('[data-re]').forEach((b) => b.addEventListener('click', async () => {
       const to = BUILDING_BY_ID[b.dataset.re!];
       if (!confirm(`${josa(d.name, '을', '를')} ${josa(to.name, '으로', '로')} 재건축할까요? 발전도는 그대로, 목재 · 돌은 50% 돌려받아요.`)) return;
-      if (await act('rebuild', [it.id, to.id])) toast('재건축을 시작했어요');
+      if (await act('rebuild', [it.id, to.id])) done('재건축을 시작했어요');
     }));
     root.querySelector('#mon')?.addEventListener('click', () => showMonsters(it.id));
     root.querySelector('#del')!.addEventListener('click', async () => {
       if (!confirm(`${josa(d.name, '을', '를')} 철거할까요?${it.dev ? ` 발전도가 ${it.dev} 줄어요 (재건축하면 그대로예요).` : ''}`)) return;
       if (await act('demolish', [it.id])) {
         closeSheet();
-        toast('철거했어요');
+        done('철거했어요');
       }
     });
     root.querySelectorAll<HTMLButtonElement>('[data-tint]').forEach((b) => b.addEventListener('click', async () => {
       const i = Number(b.dataset.tint);
       if (i === it.tint) return;
       if (!confirm(`해피코인 ${CONST.paint_coin}개로 색을 바꿀까요?`)) return;
-      if (await act('paint', [it.id, i])) toast('색을 바꿨어요');
+      if (await act('paint', [it.id, i])) done('색을 바꿨어요');
     }));
   }
 
@@ -732,10 +752,10 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
       root.querySelectorAll<HTMLButtonElement>('[data-in]').forEach((b) => b.addEventListener('click', async () => {
         const mine = snap.profile.monsters.find((x) => x.id === b.dataset.in);
         const to = mine?.home === homeId ? null : homeId;
-        if (await act('monster', [b.dataset.in, to])) toast(to ? '입주했어요' : '집에서 내보냈어요');
+        if (await act('monster', [b.dataset.in, to])) done(to ? '입주했어요' : '집에서 내보냈어요');
       }));
       root.querySelectorAll<HTMLButtonElement>('[data-out]').forEach((b) => b.addEventListener('click', async () => {
-        if (await act('monster', [b.dataset.out, null])) toast('집에서 내보냈어요');
+        if (await act('monster', [b.dataset.out, null])) done('집에서 내보냈어요');
       }));
     });
   }
