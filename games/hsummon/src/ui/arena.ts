@@ -7,7 +7,7 @@ import {
   AR, AR_SHOP, arDelta, arOpen, arRefreshLeft, arTickets, defUnits, isWeak, shopBought, teamPower, tierOf, weekReward, type Opp, type ShopItem,
 } from '../../../../supabase/functions/_shared/hsummon/arena.ts';
 import { charOf, specOf, teamSpecs, type Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
-import { $, CUR, G, call, charCard, closePop, confirmPop, cur, esc, gotToast, ic, icon, num, onSeg, ownCard, pop, rewardHtml, rewardTiles, seg, showToast, title } from './core';
+import { $, CUR, G, call, charCard, closePop, confirmPop, cur, esc, gotToast, ic, icon, num, onSeg, ownCard, pop, rewardHtml, rewardTiles, seg, showToast, synChips, title } from './core';
 import { bgOf, faceOf } from '../battle/looks';
 import { fight } from './fight';
 import { bigText, confetti } from './fx';
@@ -129,7 +129,7 @@ function prep(i: number): void {
     <div class="vsbar"><span class="${mine >= o.pw ? 'up' : 'down'}">${ic('power', '내 전투력')}<b>${num(mine)}</b></span><i class="vsline"><i style="width:${Math.round((mine * 100) / Math.max(1, mine + o.pw))}%"></i></i><span>${ic('power', '상대 전투력')}<b>${num(o.pw)}</b></span></div>
     <div class="kv ardelta"><span><small>이기면</small><b class="up">+${d.win}점</b></span><span><small>지거나 나가면</small><b class="down">${signed(d.lose)}점</b></span></div>
     ${weak ? '<p class="rule soft">방어 팀이 약해서 이겨도 점수가 조금만 올라요</p>' : ''}
-    <div class="cards four">${team}</div>
+    <div class="cards four">${team}</div>${synChips(s.team.map((u) => (u ? charOf(s, u)?.c : undefined)).filter((c): c is string => !!c), 1).replace('<button', '<span').replace('</button>', '</span>')}
     <button class="btn gold big" type="button" id="go">전투 시작<small class="arcost">입장권 1 · 남은 ${tix}</small></button>`, { tint: 'red' });
   $('#go', p).onclick = async () => {
     if (arTickets(G.s) < 1) { if (await buyAsk()) prep(i); return; }
@@ -249,8 +249,13 @@ function logPop(): void {
   const a = G.s.ar;
   const rows = a.log.map((x) => `<div class="row plate arlog ${x.win ? 'lost' : 'held'}">${tb(tierOf(x.r), 'tbs')}<span><b>${esc(x.n) || '떠난 소환사'}</b><small>${num(x.r)}점 · ${ago(x.at)}</small></span>
     <span class="arstamp ${x.win ? 'lose' : 'win'}">${x.win ? '방어 실패' : '방어 성공'}${x.d ? `<small>${signed(x.d)}</small>` : ''}</span></div>`).join('');
-  pop(`${title('방어 기록', 'mail')}${rows ? `<div class="list">${rows}</div>` : '<p class="emptyst">아직 도전한 소환사가 없어요</p>'}
-    <p class="hint">방어에 지면 점수가 조금 내려요 (하루 ${AR.defDayCap}점까지) · 이겨도 오르지는 않아요</p>`, { wide: true });
+  // 한눈에: 남아 있는 기록 (최근 AR.log 번) 의 방어 성공 · 실패와 점수 변화
+  const held = a.log.filter((x) => !x.win).length, lost = a.log.length - held, sum = a.log.reduce((n, x) => n + (x.d || 0), 0);
+  const head = a.log.length ? `<div class="kv arsum"><span><small>방어 성공</small><b class="up">${held}번</b></span><span><small>방어 실패</small><b class="down">${lost}번</b></span><span><small>점수 변화</small><b class="${sum < 0 ? 'down' : ''}">${signed(sum)}</b></span></div>` : '';
+  pop(`${title('방어 기록', 'mail')}${head}${rows ? `<div class="list">${rows}</div>` : '<p class="emptyst">아직 도전한 소환사가 없어요</p>'}
+    <p class="hint">방어에 지면 점수가 조금 내려요 (하루 ${AR.defDayCap}점까지) · 이겨도 오르지는 않아요</p>${lost > held ? '<button class="btn" type="button" id="logDef">' + ic('def') + '방어 팀 바꾸기</button>' : ''}`, { wide: true });
+  const ld = document.querySelector<HTMLElement>('.pop #logDef');
+  if (ld) ld.onclick = () => { G.d.sfx('button'); closePop(); defPop(false); };
   if (a.log.some((x) => x.i > a.seen)) void call('arSeen', [], true);
 }
 

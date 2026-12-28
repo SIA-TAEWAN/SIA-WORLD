@@ -910,6 +910,7 @@ html.calm .rb-m img, html.calm .gch, html.calm .gitems img, html.calm .dimg, htm
 .arstamp.win { color: var(--ar-win); background: var(--t-growth); } .arstamp.lose { color: var(--ar-lose); background: var(--t-danger); } .arstamp small { font-size: 12px; }
 .locknote.arnone { padding: 18px 10px 6px; }
 #arRf { min-height: 44px; } #arRf small { color: var(--dim); font-size: 12.5px; margin-left: 2px; }
+.kv.arsum { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .kv.arsum b { font-weight: 400; }
 .arweek { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .arstep { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 58px; padding: 5px 4px; border-radius: 12px; background: var(--well); border: 1.5px solid var(--line); font-size: 14px; }
 .arstep small { font-size: 12.5px; color: var(--dim); } .arstep:disabled { color: var(--ink); }
