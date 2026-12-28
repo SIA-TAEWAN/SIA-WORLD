@@ -98,6 +98,8 @@ export class View {
   private t = 0; private shake = 0; private punch = 0; private glintV = 0; private glintC = '255,255,255';
   /** 움직임 줄이기 (기기 설정): 흔들림 · 번쩍임 · 당겨 보기를 줄인다 */
   private calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** 설정의 '화면 흔들림 · 번쩍임 줄이기' (기기 설정이 켜져 있으면 늘 줄인다) */
+  setCalm(on: boolean): void { this.calm = on || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches); }
   private cx = 0; private W = 1; private H = 1; private dpr = 1; lost = false;
   /** 0 좋음 … 3 가장 가벼움 */
   level = 0; private slow = 0; private fast = 0; auto = true;

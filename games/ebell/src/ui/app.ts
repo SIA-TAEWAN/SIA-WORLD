@@ -23,16 +23,25 @@ const show = (el: HTMLElement, on = true): void => { el.classList.toggle('hidden
 const FACE: Record<Face, string> = { calm: '', smile: '😊', angry: '💢', sad: '💧', shock: '❗' };
 const STEP = 1 / 60;
 interface Ctx { api: Api; info: Info; sound: SoundModule | null; openRanking: () => void; admin: boolean }
-interface Settings { gfx: 'auto' | 0 | 1 | 2 | 3 }
+/** calm 화면 흔들림 · 번쩍임 줄이기 · buzz 진동 · big 대사 글자 크게 · auto 대화 자동 넘김 */
+interface Settings { gfx: 'auto' | 0 | 1 | 2 | 3; calm: boolean; buzz: boolean; big: boolean; auto: boolean }
+/** 처음 한 번씩만 보여 주는 조작 안내 (버튼이 빛나고 한 줄). 위에서부터 먼저 */
+const HINTS = ['move', 'use', 'potion', 'atk', 'dive', 'gauge', 'swap', 'slide', 'skill'] as const;
+type Hint = (typeof HINTS)[number];
 
 export function startApp(ctx: Ctx): void {
   const view = new View($<HTMLCanvasElement>('#game'), $<HTMLCanvasElement>('#hud'));
   const ctl = new Controls($('#touch'), $('#stick'), { bAtk: $('#bAtk'), bJump: $('#bJump'), bSwap: $('#bSwap'), bS1: $('#bS1'), bS2: $('#bS2'), bPot: $('#bPot') });
   for (const [id, k] of Object.entries(KEY_HINT)) $('#' + id).dataset.key = k;
-  let set: Settings = { gfx: 'auto' }; try { const v = JSON.parse(localStorage.getItem('ebell:set') ?? 'null'); if (v && (v.gfx === 'auto' || [0, 1, 2, 3].includes(v.gfx))) set = { gfx: v.gfx }; } catch { /* 처음 */ }
-  const keepSet = (): void => { try { localStorage.setItem('ebell:set', JSON.stringify(set)); } catch { /* 무시 */ } view.setLevel(set.gfx === 'auto' ? 0 : set.gfx, set.gfx === 'auto'); };
-  view.setLevel(set.gfx === 'auto' ? 0 : set.gfx, set.gfx === 'auto');
+  const set: Settings = { gfx: 'auto', calm: false, buzz: true, big: false, auto: false };
+  try { const v = JSON.parse(localStorage.getItem('ebell:set') ?? 'null'); if (v && typeof v === 'object') { if (v.gfx === 'auto' || [0, 1, 2, 3].includes(v.gfx)) set.gfx = v.gfx; for (const k of ['calm', 'buzz', 'big', 'auto'] as const) if (typeof v[k] === 'boolean') set[k] = v[k]; } } catch { /* 처음 */ }
+  /** 설정을 화면에 반영한다 (화질은 바뀌었을 때만: 다시 맞추느라 한 번 덜컥한다) */
+  const useSet = (gfx = false): void => { if (gfx) view.setLevel(set.gfx === 'auto' ? 0 : set.gfx, set.gfx === 'auto'); view.setCalm(set.calm); document.body.classList.toggle('calm', set.calm); document.body.classList.toggle('bigtext', set.big); const a = document.querySelector('#dAuto'); a?.classList.toggle('on', set.auto); a?.setAttribute('aria-pressed', String(set.auto)); };
+  const keepSet = (gfx = false): void => { try { localStorage.setItem('ebell:set', JSON.stringify(set)); } catch { /* 무시 */ } useSet(gfx); };
+  useSet(true);
   const snd = (n: string, rate = 1): void => { try { sfx(n, rate); } catch { /* 소리 없이 */ } };
+  /** 진동 (되는 기기에서만 — 아이폰 브라우저는 안 된다). 설정에서 끌 수 있다 */
+  const buzz = (ms: number | number[]): void => { if (!set.buzz) return; try { navigator.vibrate?.(ms); } catch { /* 없는 기기 */ } };
   const bgm = (s: 'main' | 'boss'): void => { ctx.sound?.playBgm(__OWN_BGM__ ? 'ebell' : 'edungeon', s); };
 
   let S: Save | null = null, slot = 0, W: World | null = null, Z: Zone | null = null, placed: Placed[] = [], near: Placed | null = null;
@@ -46,9 +55,42 @@ export function startApp(ctx: Ctx): void {
   /** 조금 뒤에, 그때도 같은 싸움이고 떠 있는 창이 없을 때 한다 (창이 있으면 닫힐 때까지 기다린다) */
   const soon = (ms: number, f: () => void): void => { const w = W; const go = (): void => { if (W !== w || !w) return; if (busy > 0) setTimeout(go, 200); else f(); }; setTimeout(go, ms); };
   // ── 알림 ──
-  const toast = (s: string): void => { const d = document.createElement('div'); d.textContent = s; $('#toasts').append(d); setTimeout(() => d.remove(), 3000); while ($('#toasts').childElementCount > 5) $('#toasts').firstElementChild!.remove(); };
-  const toasts = (o: Out): void => { for (const t of o.toast) toast(t); if (o.toast.length) snd('loot1'); };
+  const toast = (s: string, cls = ''): void => { const d = document.createElement('div'); d.textContent = s; if (cls) d.className = cls; $('#toasts').append(d); setTimeout(() => d.remove(), 3000); while ($('#toasts').childElementCount > 5) $('#toasts').firstElementChild!.remove(); };
+  /** 안 되는 일: 짧은 소리와 한 줄 (연달아 눌러도 한 번만) */
+  let denyAt = 0; const deny = (s: string): void => { const now = performance.now(); if (now - denyAt < 1600) return; denyAt = now; snd('ui_deny'); toast(s); };
+  const toasts = (o: Out): void => { const up = o.toast.some((t) => t.startsWith('레벨 ')); for (const t of o.toast) toast(t.startsWith('레벨 ') ? `레벨 업! ${t}` : t, t.startsWith('레벨 ') || t.endsWith('합류!') ? 'up' : ''); if (up) { snd('levelup'); snd('up_ok'); } else if (o.toast.length) snd('loot1'); };
   const banner = (small: string, big: string): void => { const b = $('#banner'); b.innerHTML = `<small>${esc(small)}</small><b>${esc(big)}</b>`; show(b, false); void b.offsetWidth; show(b); setTimeout(() => show(b, false), 2600); };
+
+  // ── 조작 안내 ── 설명 창 대신, 필요한 순간에 버튼이 빛나고 한 줄만 보인다. 한 번 해 보면 다시 나오지 않는다 (기기에 적어 둔다)
+  const seen = new Set<string>(); try { for (const k of JSON.parse(localStorage.getItem('ebell:hint') ?? '[]') as unknown[]) seen.add(String(k)); } catch { /* 처음 */ }
+  const keepHints = (): void => { try { localStorage.setItem('ebell:hint', JSON.stringify([...seen])); } catch { /* 무시 */ } };
+  const elHint = $('#hint'), keyOf = (id: string): string => (document.body.classList.contains('keys') ? ` (${KEY_HINT[id]} 키)` : '');
+  const HINT: Record<Hint, { btn?: string; text: () => string; when: (w: World) => boolean }> = {
+    move: { text: () => (document.body.classList.contains('keys') ? '방향키 · WASD 로 움직여요' : '화면 왼쪽을 누른 채 끌면 움직여요'), when: () => true },
+    use: { btn: 'bUse', text: () => `가까이 가면 뜨는 버튼으로 말을 걸고 살펴봐요${keyOf('bUse')}`, when: () => !!near },
+    potion: { btn: 'bPot', text: () => `체력이 줄었어요. 물약으로 채워요${keyOf('bPot')}`, when: (w) => w.potions > 0 && !w.me.down && w.me.hp < w.me.max * 0.5 },
+    atk: { btn: 'bAtk', text: () => `공격을 이어서 누르면 세 번 베요${keyOf('bAtk')}`, when: (w) => foesUp(w) },
+    dive: { btn: 'bJump', text: () => '점프한 뒤 스틱을 놓고 공격 = 내려베기. 방패를 깨요', when: (w) => w.mobs.some((m) => !m.dead && m.role === 'shield' && m.shieldOff <= 0) },
+    gauge: { btn: 'bSwap', text: () => `교대 게이지가 가득! 지금 교대하면 교대 기술이 나가요${keyOf('bSwap')}`, when: (w) => foesUp(w) && w.gauge >= GAUGE && w.swapCd <= 0 && w.party.some((m, i) => i !== w.cur && !m.down) },
+    swap: { btn: 'bSwap', text: () => `교대하면 쉬는 기사가 체력을 회복해요${keyOf('bSwap')}`, when: (w) => foesUp(w) && w.swapCd <= 0 && w.party.some((m, i) => i !== w.cur && !m.down) },
+    slide: { btn: 'bJump', text: () => '점프한 뒤 스틱을 밀며 공격 = 슬라이딩. 피하면서 베요', when: (w) => foesUp(w) && seen.has('dive') },
+    skill: { btn: 'bS1', text: () => `스킬은 세지만, 쓰고 나면 다시 찰 때까지 기다려요${keyOf('bS1')}`, when: (w) => foesUp(w) && seen.has('atk') && w.me.cd[0] <= 0 },
+  };
+  const foesUp = (w: World): boolean => w.mobs.some((m) => !m.dead && m.bornT <= 0);
+  /** 이름을 알린 보스 */
+  let hiBoss: unknown = null;
+  let hint: Hint | null = null, hintT = 0, hintGap = 0, walked = 0;
+  const hintOff = (): void => { if (!hint) return; const b = HINT[hint].btn; if (b) $('#' + b).classList.remove('glow'); hint = null; show(elHint, false); hintGap = 1.2; };
+  /** 그 동작을 해 봤다 → 다시 안 보여 준다 */
+  const hintDone = (k: Hint): void => { if (seen.has(k)) return; seen.add(k); keepHints(); if (hint === k) hintOff(); };
+  function hints(w: World, dt: number): void {
+    if (challenge) { hintOff(); return; }
+    if (hint) { // 때가 지나면 접는다 (움직이기만은 해 볼 때까지). 12초를 본 것은 본 것으로 친다
+      hintT += dt; if (!HINT[hint].when(w)) hintOff(); else if (hint !== 'move' && hintT > 12) hintDone(hint); return;
+    }
+    if ((hintGap -= dt) > 0) return; const k = HINTS.find((q) => !seen.has(q) && HINT[q].when(w)); if (!k) return;
+    hint = k; hintT = 0; elHint.textContent = HINT[k].text(); show(elHint); const b = HINT[k].btn; if (b) $('#' + b).classList.add('glow');
+  }
 
   // ── 저장 ──
   async function keep(to = slot, data: Save | null = S): Promise<boolean> { if (!data) return false; try { await ctx.api.save(to, data); ctx.info.slots[to] = JSON.parse(JSON.stringify(data)); ctx.info.times[to] = new Date().toISOString(); return true; } catch { return false; } }
@@ -63,6 +105,13 @@ export function startApp(ctx: Ctx): void {
   const faceImg = (src: string): HTMLImageElement => { let im = faces.get(src); if (!im) { im = new Image(); im.alt = ''; im.draggable = false; im.decoding = 'async'; im.src = src; faces.set(src, im); } return im; };
   const warmFaces = (v: unknown, bare: boolean): void => { if (Array.isArray(v)) { if (v.length === 3 && v.every((x) => typeof x === 'string')) { const st = stand(v[0] as string, v[1] as string, bare, Z?.era); if (st) faceImg(st.src); } else for (const x of v) warmFaces(x, bare); } else if (v && typeof v === 'object') for (const x of Object.values(v)) warmFaces(x, bare); };
   const whoName = (w: string): string => (w in KNIGHT ? KNIGHT[w as KnightId].name : w === 'ashen' ? '잿빛 기사' : w);
+  /** 자동 넘김: 글이 다 나온 뒤 글 길이만큼 기다렸다 넘긴다. 길게 누르면(0.45초) 손을 뗄 때까지 빨리 넘긴다 — 고르기 앞에서는 둘 다 선다 */
+  let autoT = 0, holdT = -1, held = false, fastT = 0; const popEl = $('#pop');
+  function talkTime(dt: number): void {
+    const t = talk; if (!t || t.ask || !popEl.classList.contains('hidden')) return;
+    if (holdT >= 0) { holdT += dt; if (holdT > 0.45) { held = true; if ((fastT -= dt) <= 0) { fastT = 0.1; advance(); } } }
+    else if (set.auto && t.shown >= t.full.length && (autoT += dt) > 1.2 + t.full.length * 0.07) advance();
+  }
   function line(say: Say): void {
     const [who, face, text] = say, narr = who === 'narr', t = talk!; view.talking = who === W?.me.id; view.speaker = !narr && who !== 'ashen' && !(who in KNIGHT) ? (placed.find((q) => q.thing.t === 'npc' && q.thing.name === who) ?? (near?.thing.t === 'npc' ? near : null))?.key ?? null : null; show($('#bUse'), false); if (narr && text.includes('투구 아래')) t.bare = true;
     if (t.cg && text.includes(t.cg[1])) { const src = scenePic(t.cg[0]); if (src) { dCg.style.backgroundImage = `url("${src}")`; dCg.style.backgroundPositionY = `${t.cg[2] ?? 30}%`; show(dCg); dlg.classList.add('cgon'); } t.cg = null; }
@@ -71,7 +120,7 @@ export function startApp(ctx: Ctx): void {
     // 그림이 바뀌면 새 img 로 갈아 끼운다: 같은 img 의 src 만 바꾸면 새 그림을 받는 동안 앞사람이 그 자리에 서 있다
     if (st) { if (dFace.querySelector('img')?.getAttribute('src') !== st.src) { const im = faceImg(st.src); if (!im.complete) { im.style.visibility = 'hidden'; im.addEventListener('load', () => { im.style.visibility = ''; }, { once: true }); } dFace.replaceChildren(im); } void dFace.offsetWidth; dFace.classList.add(was === who ? 'nod' : 'in'); }
     else if (!narr) dFace.innerHTML = `<span>${esc(whoName(who).slice(0, 1))}</span>`;
-    t.full = text; t.shown = 0; t.t = 0; dTxt.textContent = ''; show(dMore, false);
+    t.full = text; t.shown = 0; t.t = 0; autoT = 0; dTxt.textContent = ''; show(dMore, false);
   }
   function advance(): void {
     const t = talk; if (!t || t.ask) return; if (t.shown < t.full.length) { t.shown = t.full.length; dTxt.textContent = t.full; show(dMore); return; }
@@ -95,7 +144,10 @@ export function startApp(ctx: Ctx): void {
     const p = new Play(S, sc, () => W?.me.id ?? S!.party[0]); talk = { p, done, full: '', shown: 0, t: 0, ask: false, skipText: sc.skip, bare: S.cleared.includes('5-6'), cg: CG[key] ?? null }; dFace.dataset.who = ''; dFace.replaceChildren(); dFace.className = 'face none'; warmFaces(sc.steps, talk.bare); show(dCg, false); dlg.classList.remove('cgon'); busy++; ctl.clear(); show(dlg); step(p.next());
   }
   const sayLines = (lines: Say[] | undefined, done: () => void, key = ''): void => { if (!lines?.length) done(); else playScene({ skip: '', steps: lines }, () => done(), key); };
-  dlg.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('button')) advance(); });
+  dlg.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('button')) return; if (held) { held = false; return; } advance(); });
+  dlg.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('button')) { holdT = 0; held = false; fastT = 0; } });
+  for (const n of ['pointerup', 'pointercancel', 'blur'] as const) addEventListener(n, () => { holdT = -1; });
+  $('#dAuto').addEventListener('click', () => { set.auto = !set.auto; autoT = 0; keepSet(); toast(set.auto ? '대화 자동 넘김: 켬' : '대화 자동 넘김: 끔'); });
   $('#dSkip').addEventListener('click', () => { const t = talk; if (!t || t.ask) return; if (t.skipText) toast(t.skipText); step(t.p.skip()); });
   $('#dLog').addEventListener('click', () => { const t = talk; if (!t) return; popup('지난 대사', t.p.log.map(([w, , x]) => `<p>${w === 'narr' ? '' : `<b class="gold">${esc(whoName(w))}</b> `}${esc(x)}</p>`).join('') || '<p class="dim">아직 없어요</p>', [['닫기', () => undefined]]); });
   ctl.onAny = () => { if (talk && $('#pop').classList.contains('hidden')) advance(); };
@@ -103,7 +155,7 @@ export function startApp(ctx: Ctx): void {
   /** 장 표지: 장의 첫 구역에 처음 들어올 때 그림과 제목을 잠깐 보여 준다 (누르면 바로 넘어간다) */
   function chapterCard(n: number, then: () => void): void {
     const ch = CHAPTERS.find((q) => q.n === n), src = scenePic('ch' + n), el = $('#card'); if (!ch || !src) { then(); return; }
-    el.style.backgroundImage = `url("${src}")`; el.querySelector('small')!.textContent = `${n}장`; el.querySelector('b')!.textContent = ch.name; el.querySelector('p')!.textContent = ch.blurb; el.classList.remove('out'); show(el); busy++; snd('open');
+    el.style.backgroundImage = `url("${src}")`; el.querySelector('small')!.textContent = `${n}장`; el.querySelector('b')!.textContent = ch.name; el.querySelector('p')!.textContent = ch.blurb; el.classList.remove('out'); show(el); busy++; snd('ui_open');
     let gone = false; const go = (): void => { if (gone) return; gone = true; el.classList.add('out'); setTimeout(() => { show(el, false); busy--; then(); }, 450); };
     setTimeout(() => { el.onclick = go; }, 600); setTimeout(go, 4200);
   }
@@ -128,7 +180,7 @@ export function startApp(ctx: Ctx): void {
   }
   function enterZone(id: string, from: 'left' | 'right' | 'here' = 'left', asChallenge = false): void {
     const z = zoneOf(id); if (!S || !z) return; if (!asChallenge) { S.zone = id; if (!S.seen.includes(id)) S.seen.push(id); }
-    Z = z; challenge = asChallenge; leaving = false; settling = false; regroup = false; fight = null; near = null; barks = []; barkQ = []; show($('#bark'), false); entered = JSON.parse(JSON.stringify(S)) as Save;
+    hintOff(); hintGap = 2.8; Z = z; challenge = asChallenge; leaving = false; settling = false; regroup = false; fight = null; near = null; barks = []; barkQ = []; show($('#bark'), false); entered = JSON.parse(JSON.stringify(S)) as Save;
     const cleared = S.cleared.includes(id), battle = z.kind !== 'town' && (!cleared || asChallenge), ids = partyFor(S, z);
     // 기록 도전은 모두 같은 조건으로: 그 구역의 레벨, 강화 · 장신구 없이
     const src: Save = asChallenge ? { ...S, lv: z.lv, plus: {}, worn: {}, tier: {}, hidden: [] } : S, lead = W?.me.id;
@@ -185,7 +237,7 @@ export function startApp(ctx: Ctx): void {
   const useLabel = (p: Placed): string => { const t = p.thing; return t.t === 'npc' ? `${t.name ?? '사람'}에게 말 걸기` : t.t === 'save' ? '쉬어 가기' : t.t === 'fight' ? (t.name ?? '싸운다') : t.name ?? (t.t === 'gate' ? '길을 연다' : '살펴보기'); };
   function progress(p: Placed): void { if (!S) return; if (p.side) toasts(sideStep(S, p.side)); else if (!S.used.includes(p.key)) S.used.push(p.key); place(); autosave(); }
   function use(): void {
-    const p = near; if (!p || !S || !W || !Z || paused() || W.lock) return; const t = p.thing, me = W.me.id; snd('tap');
+    const p = near; if (!p || !S || !W || !Z || paused() || W.lock) return; const t = p.thing, me = W.me.id; snd('tap'); hintDone('use');
     if (t.t === 'save') { savePoint(); return; }
     if (t.t !== 'npc' && t.t !== 'fight') view.play('pick'); // 허리를 굽혀 살펴본다
     if (t.t === 'npc') {
@@ -284,22 +336,27 @@ export function startApp(ctx: Ctx): void {
         <h3>보스 기록 도전 <small class="dim">— 모두 같은 조건(그 구역의 레벨, 강화 · 장신구 없이)으로 겨룬다</small></h3><div class="grid">${bosses.map((z) => `<button class="card" type="button" data-ch="${z.id}"><b>${esc(BOSS[z.boss!].name)}</b><small>${s.best[z.id] ? `내 기록 ${s.best[z.id]}초` : '기록 없음'}</small></button>`).join('') || '<small class="dim">아직 없음</small>'}</div>
         ${canRingAlone(s) ? '<h3>종</h3><p class="dim">여섯이 모이지 않았지만, 종은 지금도 울릴 수 있다.</p><button class="btn bad" type="button" data-bell>지금 종을 울린다</button>' : ''}`;
     }
+    const tog = (k: 'calm' | 'buzz' | 'big' | 'auto', name: string): string => `<button class="btn tog ${set[k] ? 'on' : ''}" type="button" data-set="${k}" aria-pressed="${set[k]}">${name} <b>${set[k] ? '켬' : '끔'}</b></button>`, canBuzz = typeof navigator.vibrate === 'function';
     return `<h3>난이도</h3><div class="row" style="justify-content:flex-start">${DIFF.map((d, i) => `<button class="btn ${s.diff === i ? 'on' : ''}" type="button" data-diff="${i}">${d.name}</button>`).join('')}</div><p class="dim">언제든 바꿀 수 있어요. 이야기 난이도는 받는 피해가 절반입니다.</p>
       <h3>화질</h3><div class="row" style="justify-content:flex-start">${(['auto', 0, 1, 2, 3] as const).map((g) => `<button class="btn ${set.gfx === g ? 'on' : ''}" type="button" data-gfx="${g}">${g === 'auto' ? '자동' : ['좋음', '보통', '가볍게', '아주 가볍게'][g]}</button>`).join('')}</div>
-      <h3>소리</h3><button class="btn" type="button" data-sound>소리 설정</button>
-      <h3>조작</h3><p class="dim">이동 방향키 · WASD / 공격 J · 점프 K / 교대 L / 스킬 U · I / 물약 Q / 말 걸기 E / 메뉴 Esc. 게임패드도 됩니다.<br/>점프 중 공격 = 공중 베기, 점프 중 스틱을 놓고 공격 = 내려베기(방패를 깬다), 점프 중 스틱을 밀며 공격 = 슬라이딩.</p>
+      <h3>소리 · 진동</h3><div class="row" style="justify-content:flex-start"><button class="btn" type="button" data-sound>소리 설정</button>${tog('buzz', '진동')}</div>${canBuzz ? '' : '<p class="dim">이 기기의 브라우저는 진동을 지원하지 않아요.</p>'}
+      <h3>화면 · 대화</h3><div class="row" style="justify-content:flex-start">${tog('calm', '흔들림 · 번쩍임 줄이기')}${tog('big', '대사 글자 크게')}${tog('auto', '대화 자동 넘김')}</div><p class="dim">대화 중에 화면을 길게 누르면 빨리 넘어가요.</p>
+      <h3>조작</h3><p class="dim">이동: 화면 왼쪽을 누른 채 끌기 (방향키 · WASD) / 공격 J · 점프 K / 교대 L / 스킬 U · I / 물약 Q / 말 걸기 E / 메뉴 Esc. 게임패드도 됩니다.<br/>점프 중 스틱을 놓고 공격 = 내려베기 (방패를 깬다. 떠 있는 적이 가까우면 공중 베기), 점프 중 스틱을 밀며 공격 = 슬라이딩 (피하면서 벤다).</p>
+      <div class="row" style="justify-content:flex-start"><button class="btn" type="button" data-hints>조작 안내 다시 보기</button></div>
       <h3>그만하기</h3><div class="row" style="justify-content:flex-start"><button class="btn" type="button" data-title>저장하고 시작 화면으로</button><button class="btn" type="button" data-rank>랭킹</button></div>`;
   }
   function wire(p: HTMLElement): void {
     const s = S!, on = (q: string, f: (el: HTMLElement) => void): void => p.querySelectorAll<HTMLElement>(q).forEach((el) => el.addEventListener('click', () => f(el)));
     on('[data-kn]', (el) => { const id = el.dataset.kn as KnightId; if (sel !== id) { sel = id; menu(); return; } if (s.fix) { toast('지금은 바꿀 수 없어요'); return; } if (inFight()) { toast('싸움이 끝난 뒤에 바꿀 수 있어요'); return; } const l = s.party.includes(id) ? s.party.filter((k) => k !== id) : [...s.party, id].slice(-2); if (l.length) setParty(s, l); menu(); });
     on('[data-sel]', (el) => { sel = el.dataset.sel as KnightId; menu(); });
-    on('[data-up]', () => { if (upgrade(s, sel)) { snd('loot2'); toast(`${KNIGHT[sel].name}의 무기 +${s.plus[sel]}`); } menu(); });
+    on('[data-up]', () => { if (upgrade(s, sel)) { snd('strike'); snd('enhance'); toast(`${KNIGHT[sel].name}의 무기 +${s.plus[sel]}`); } menu(); });
     on('[data-slot]', (el) => { s.slot[sel] = Number(el.dataset.slot) as 0 | 1; menu(); });
-    on('[data-acc]', (el) => { wear(s, sel, el.dataset.acc!); menu(); });
+    on('[data-acc]', (el) => { wear(s, sel, el.dataset.acc!); snd(s.worn[sel]?.includes(el.dataset.acc!) ? 'sock' : 'unsock'); menu(); });
     on('[data-diff]', (el) => { s.diff = Number(el.dataset.diff) as Diff; if (W && !challenge) (W as { diff: Diff }).diff = s.diff; menu(); });
-    on('[data-gfx]', (el) => { const g = el.dataset.gfx!; set.gfx = g === 'auto' ? 'auto' : (Number(g) as 0 | 1 | 2 | 3); keepSet(); menu(); });
+    on('[data-gfx]', (el) => { const g = el.dataset.gfx!; set.gfx = g === 'auto' ? 'auto' : (Number(g) as 0 | 1 | 2 | 3); keepSet(true); menu(); });
+    on('[data-set]', (el) => { const k = el.dataset.set as 'calm' | 'buzz' | 'big' | 'auto'; set[k] = !set[k]; keepSet(); if (k === 'buzz') buzz(40); menu(); });
     on('[data-sound]', () => ctx.sound?.openSoundSettings());
+    on('[data-hints]', () => { seen.clear(); keepHints(); hintOff(); toast('조작 안내를 처음부터 다시 보여 드려요'); });
     on('[data-rank]', () => ctx.openRanking());
     on('[data-title]', () => { show($('#panel'), false); if (W && !challenge) s.potions = W.potions; toTitle(); });
     on('[data-go]', (el) => { if (inFight()) { toast('싸움이 끝난 뒤에 이동할 수 있어요'); return; } show($('#panel'), false); busy--; if (W && !challenge && !regroup) s.potions = W.potions; challenge = false; enterZone(el.dataset.go!, 'here'); });
@@ -326,7 +383,7 @@ export function startApp(ctx: Ctx): void {
 
   // ── 시작 화면 ──
   function title(): void {
-    S = null; W = null; Z = null; ctl.live = false; busy = 0; waitT = 0; show(elLoad, false); talk = null; challenge = false; for (const q of ['#play', '#panel', '#dlg', '#pop', '#ending']) show($(q), false); show($('#title')); bgm('main');
+    hintOff(); S = null; W = null; Z = null; ctl.live = false; busy = 0; waitT = 0; show(elLoad, false); talk = null; challenge = false; for (const q of ['#play', '#panel', '#dlg', '#pop', '#ending']) show($(q), false); show($('#title')); bgm('main');
     const el = $('#slots'), any = ctx.info.slots.slice(0, SLOTS).some((x) => fixSave(x)); let html = '';
     for (let i = 0; i < SLOTS; i++) {
       const s = fixSave(ctx.info.slots[i]);
@@ -368,26 +425,35 @@ export function startApp(ctx: Ctx): void {
   function onEvents(ev: Ev[]): void {
     if (!W || !S) return;
     for (const e of ev) {
-      if (e.t === 'swing') snd(e.far ? 'w_magic' : e.n === 3 ? 'w_heavy' : 'w_light', 0.95 + Math.random() * 0.1);
-      else if (e.t === 'hit') snd(e.big ? 'hit_heavy' : 'h_' + e.elem);
-      else if (e.t === 'block') snd('warn', 1.6); else if (e.t === 'break') snd('crit'); else if (e.t === 'hurt') snd('low', 1.3); else if (e.t === 'jump') snd('roll', 1.3); else if (e.t === 'dive') snd('hit_heavy', 0.8); else if (e.t === 'slide') snd('roll');
-      else if (e.t === 'swap') { snd('warp'); hud(true); place(); } else if (e.t === 'cross') snd('crit', 1.3);
-      else if (e.t === 'cut') { const c = $('#cut'), k = KNIGHT[e.who]; c.innerHTML = `<b style="--c:${k.color}">${esc(k.swap.name)}</b>`; show(c); setTimeout(() => show(c, false), 420); snd('crit'); }
-      else if (e.t === 'skill') snd('b_' + e.elem); else if (e.t === 'boom') snd('b_' + e.elem, 0.9); else if (e.t === 'shot') snd(e.mine ? 'w_bow' : 'shoot'); else if (e.t === 'tell') { if (e.big) snd('warn'); }
-      else if (e.t === 'wave') snd('warn', 0.8); else if (e.t === 'potion') snd('gulp');
-      else if (e.t === 'phase') banner('', '공격이 달라진다'); else if (e.t === 'bossmove') { /* 이름은 예고 범위로 충분하다 */ }
-      else if (e.t === 'bossdown') snd('crit', 0.7); // 다리가 무너졌다 (재의 거인)
-      else if (e.t === 'die') { if (e.mob.boss) { snd('chest'); bgm('main'); } }
-      else if (e.t === 'spawn') { if (e.mob.bossId) view.play('shock'); const id = e.mob.bossId ?? e.mob.id; if (id && !challenge && !S.foes.includes(id)) S.foes.push(id); }
-      else if (e.t === 'down') toast(`${KNIGHT[e.who].name}가 쓰러졌다`);
+      if (e.t === 'swing') { snd(e.far ? 'w_magic' : e.n === 3 ? 'w_heavy' : 'w_light', 0.95 + Math.random() * 0.1); if (e.n === 3) hintDone('atk'); }
+      else if (e.t === 'hit') { snd(e.big ? 'hit_heavy' : 'h_' + e.elem); if (e.big || e.kill) buzz(12); }
+      else if (e.t === 'block') snd('warn', 1.6); else if (e.t === 'break') { snd('crit'); buzz(35); } else if (e.t === 'hurt') { snd('low', 1.3); snd('hurt'); buzz(45); } else if (e.t === 'jump') snd('roll', 1.3); else if (e.t === 'land') snd('step_stone'); else if (e.t === 'airslash') snd('w_light', 1.35);
+      else if (e.t === 'dive') { snd('hit_heavy', 0.8); hintDone('dive'); } else if (e.t === 'slide') { snd('roll'); hintDone('slide'); }
+      else if (e.t === 'swap') { snd('warp'); hud(true); place(); if (!e.forced) hintDone('swap'); } else if (e.t === 'cross') { snd('crit', 1.3); buzz(25); }
+      else if (e.t === 'cut') { const c = $('#cut'), k = KNIGHT[e.who]; c.innerHTML = `<b style="--c:${k.color}">${esc(k.swap.name)}</b>`; show(c); setTimeout(() => show(c, false), 420); snd('crit'); snd('ult_cutin'); buzz(30); hintDone('gauge'); hintDone('swap'); }
+      else if (e.t === 'skill') { snd('b_' + e.elem); hintDone('skill'); } else if (e.t === 'boom') snd('b_' + e.elem, 0.9); else if (e.t === 'shot') snd(e.mine ? 'w_bow' : 'shoot'); else if (e.t === 'tell') { if (e.big) snd('warn'); }
+      else if (e.t === 'strike') snd(e.r >= 2.4 ? 'b_' + e.elem : 'claw', e.r >= 2.4 ? 1.15 : 1); // 적의 공격이 떨어지는 순간
+      else if (e.t === 'wave') snd('warn', 0.8); else if (e.t === 'potion') { snd('gulp'); hintDone('potion'); } else if (e.t === 'heal') snd('heal');
+      else if (e.t === 'phase') { banner('', '공격이 달라진다'); snd('boss_charge'); buzz([40, 60, 40]); } else if (e.t === 'bossmove') { /* 이름은 예고 범위로 충분하다 */ }
+      else if (e.t === 'bossdown') { snd('crit', 0.7); buzz(50); } // 다리가 무너졌다 (재의 거인)
+      else if (e.t === 'die') { if (e.mob.boss) { snd('chest'); snd('victory'); buzz([70, 50, 160]); bgm('main'); } else snd('monster_die'); }
+      else if (e.t === 'spawn') { const id = e.mob.bossId ?? e.mob.id; if (e.mob.bossId) view.play('shock'); if (id && !challenge && !S.foes.includes(id)) S.foes.push(id); }
+      else if (e.t === 'down') { toast(`${KNIGHT[e.who].name}가 쓰러졌다`); snd('defeat'); buzz(90); }
       else if (e.t === 'over') soon(900, gameOver);
       else if (e.t === 'extra') { const p = fight; fight = null; if (p) { const t = p.thing; playScene(t.after ? sceneOf(t.after, Z?.id) : undefined, (o) => { toasts(o); if (!afterScene(o)) progress(p); }, t.after && Z ? sceneKey(t.after, Z.id) : ''); } }
-      else if (e.t === 'clear') { if (Z?.kind === 'boss') { settling = true; soon(600, () => { settling = false; settle(true, () => { if (challenge && back) { challenge = false; enterZone(back, 'here'); } else if (Z!.id === HIDDEN?.id) enterZone(S!.seen.includes('4-4') ? '4-4' : '1-1', 'here'); else { const n = nextZone(Z!.id); if (n) enterZone(n, 'left'); else place(); } }); }); } else snd('loot3'); }
+      else if (e.t === 'clear') { if (Z?.kind === 'boss') { settling = true; soon(600, () => { settling = false; settle(true, () => { if (challenge && back) { challenge = false; enterZone(back, 'here'); } else if (Z!.id === HIDDEN?.id) enterZone(S!.seen.includes('4-4') ? '4-4' : '1-1', 'here'); else { const n = nextZone(Z!.id); if (n) enterZone(n, 'left'); else place(); } }); }); } else { snd('loot3'); const g = $('#goal'); g.classList.remove('go'); void g.offsetWidth; g.classList.add('go'); } }
     }
   }
   function tick(dt: number): void {
-    if (!W || !Z || !S) return; const w = W, z = Z, inp = ctl.read(); w.ev = []; w.step(dt, inp); const ev = w.ev; if (ev.length) { view.events(ev, w); onEvents(ev); }
-    if (W !== w || Z !== z) return; S.time += dt; if (w.lock || (w.boss && !w.boss.dead)) runT += dt; else if (z.kind !== 'town' && !w.done) runT += dt;
+    if (!W || !Z || !S) return; const w = W, z = Z, inp = ctl.read();
+    // 눌렀는데 아무 일도 없으면 이유를 알린다
+    if (inp.pot && !w.hero.dead) { if (w.potions <= 0) deny('물약이 없어요'); else if (w.me.hp >= w.me.max) deny('체력이 가득해요'); }
+    if ((inp.s1 && w.me.cd[0] > 0) || (inp.s2 && w.me.cd[1] > 0)) snd('nomana');
+    if (inp.swap && w.party.length > 1 && !w.party.some((m, i) => i !== w.cur && !m.down)) deny('교대할 기사가 쓰러져 있어요');
+    // 보스가 나섰다: 이름을 크게 한 번 (등장 장면이 끝나고 싸움이 움직이는 첫 순간. 싸움을 세울 때 난 등장 이벤트는 여기까지 오지 않는다)
+    if (w.boss && !w.boss.dead && hiBoss !== w.boss) { hiBoss = w.boss; const b = w.boss.boss!; banner(b.title, b.name); view.play('shock'); snd('boss_appear'); snd('boss_charge'); buzz(60); }
+    w.ev = []; w.step(dt, inp); const ev = w.ev; if (ev.length) { view.events(ev, w); onEvents(ev); }
+    if (W !== w || Z !== z) return; S.time += dt; if (!seen.has('move') && (walked += Math.hypot(inp.mx, inp.mz) * dt) > 0.7) hintDone('move'); hints(w, dt); if (w.lock || (w.boss && !w.boss.dead)) runT += dt; else if (z.kind !== 'town' && !w.done) runT += dt;
     // 틈의 기사가 건네는 말
     (z.barks ?? []).forEach((b, i) => { if (barks.includes(i) || w.hero.x < b.at) return; barks.push(i); if (challenge || !ok(S!, b.if, w.me.id)) return; for (const l of b.lines) if (!(l[0] in KNIGHT) || S!.party.includes(l[0] as KnightId)) barkQ.push(l); });
     if (barkT > 0) { barkT -= dt; if (barkT <= 0) show($('#bark'), false); } else if (barkQ.length) { const [who, , text] = barkQ.shift()!; $('#bark').innerHTML = `${who === 'narr' ? '' : `<b>${esc(whoName(who))}</b>`}${esc(text)}`; show($('#bark')); barkT = 3.4; }
@@ -403,12 +469,17 @@ export function startApp(ctx: Ctx): void {
   function frame(now: number): void {
     requestAnimationFrame(frame); const dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (talk && !talk.ask && talk.shown < talk.full.length) { talk.t += dt; const n = Math.min(talk.full.length, Math.floor(talk.t * 38)); if (n !== talk.shown) { talk.shown = n; dTxt.textContent = talk.full.slice(0, n); if (n >= talk.full.length) show(dMore); } }
+    talkTime(dt);
     if (waitT) { const t = now - waitT; if ((!loading() && t > 150) || t > 6000) { waitT = 0; show(elLoad, false); } else if (t > 350) show(elLoad); }
     if (!W || !Z || !S) return; ctl.live = !paused();
     if (!paused()) { acc += dt; let n = 0; while (acc >= STEP && n++ < 5) { acc -= STEP; tick(STEP); if (!W || paused()) break; } if (n >= 5) acc = 0; } else ctl.read();
     if (!W || !Z || !S) return; hud(); view.draw(W, paused() ? 0 : dt, { tier: (id) => S!.tier[id] ?? 0, near: near?.key ?? null });
   }
-  addEventListener('resize', () => view.resize()); document.addEventListener('visibilitychange', () => { last = performance.now(); acc = 0; });
+  addEventListener('resize', () => view.resize()); document.addEventListener('visibilitychange', () => {
+    last = performance.now(); acc = 0;
+    // 전화가 오거나 화면이 꺼졌다: 싸우던 중이면 메뉴를 열어 세워 둔다 (돌아와서 닫으면 그 자리에서 이어진다)
+    if (document.hidden && S && W && Z && Z.kind !== 'town' && !paused() && !W.over && $('#title').classList.contains('hidden')) menu();
+  });
   void chapterDone; void CHAPTERS;
   // 개발 서버에서만: 화면 시험이 상태를 들여다보고 구역을 옮긴다
   if (import.meta.env.DEV) (window as unknown as { __ebell: unknown }).__ebell = { view, get w() { return W; }, get s() { return S; }, get z() { return Z; }, go: (id: string) => enterZone(id, 'left'), scene: (id: string) => playScene(sceneOf(id, Z?.id), () => {}, Z ? sceneKey(id, Z.id) : ''), give: (f: (s: Save) => void) => { if (S) { f(S); fitParty(S); } }, ending };
