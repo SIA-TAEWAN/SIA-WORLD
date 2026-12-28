@@ -643,6 +643,36 @@ html.calm .bigfx { animation-name: bigfxcalm; animation-timing-function: linear;
 .cutin .spot small { font-size: 15px; font-weight: 700; color: var(--gold2); }
 .cutin .spot b { font-size: 30px; }
 @keyframes spotin { from { transform: scale(.3) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
+/* ── 세 번째 다듬기 (2026-12-28): 소환 연출 · 첫 전투 안내 띠 · 열림 알림의 둘째 줄 · 레벨 UP 딱지 ── */
+/* 소환 연출 (app.ts summon): 마법진이 돌다가 터진다. 빛의 색 --smc 가 등급 — 일반 은빛, 영웅 · 전설은 도는 중에 은 → 파랑 (→ 금) 으로 올라간다.
+   색 바꿈은 @property 를 아는 브라우저에서만 부드럽고, 모르면 마지막 색으로 바로 보인다. '연출 건너뛰기' · 움직임 줄이기에서는 아예 띄우지 않는다 */
+@property --smc { syntax: '<color>'; inherits: true; initial-value: #d5dbe2; }
+.cutin:has(.summon) { background: rgba(var(--dk), .7); }
+.summon { position: relative; width: min(250px, 70vw); aspect-ratio: 1; --smc: #d5dbe2; animation: sm-all var(--d) both linear; }
+.summon.r1 { --smc: #4d9be0; animation: sm-all var(--d) both linear, sm-c1 var(--d) both linear; }
+.summon.r2 { --smc: #ffc640; animation: sm-all var(--d) both linear, sm-c2 var(--d) both linear; }
+.summon i { position: absolute; display: block; border-radius: 50%; pointer-events: none; }
+.summon .sm-rays { inset: -24%; opacity: .75; background: repeating-conic-gradient(from 0deg, var(--smc) 0 5deg, transparent 5deg 20deg); -webkit-mask: radial-gradient(circle, transparent 30%, #000 44%, transparent 70%); mask: radial-gradient(circle, transparent 30%, #000 44%, transparent 70%); animation: sm-spin calc(var(--d) * 1.5) both linear; }
+.summon .sm-ring { inset: 8%; border: 4px dashed var(--smc); box-shadow: 0 0 16px 2px var(--smc), inset 0 0 16px 2px var(--smc); animation: sm-spin var(--d) both linear reverse; }
+.summon .sm-ring.in { inset: 25%; border: 3px dotted var(--smc); box-shadow: 0 0 10px 1px var(--smc); animation-direction: normal; }
+.summon .sm-orb { inset: 37%; background: radial-gradient(circle, #fff 0 32%, var(--smc) 64%, transparent 74%); animation: sm-orb var(--d) both ease-in; }
+.summon .sm-up { inset: 14%; border: 5px solid #fff; opacity: 0; animation: sm-pop .34s calc(var(--d) * .5) both ease-out; }
+.summon.r2 .sm-up { animation-delay: calc(var(--d) * .34); } .summon.r2 .sm-up.two { animation-delay: calc(var(--d) * .62); }
+@keyframes sm-all { 0% { opacity: 0; transform: scale(.55); } 14%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(1.25); } }
+@keyframes sm-spin { to { transform: rotate(300deg); } }
+@keyframes sm-orb { 0% { transform: scale(.3); } 80% { transform: scale(1.15); } 100% { transform: scale(5); opacity: .2; } }
+@keyframes sm-pop { 0% { opacity: .95; transform: scale(.5); } 100% { opacity: 0; transform: scale(1.5); } }
+@keyframes sm-c1 { 0%, 46% { --smc: #d5dbe2; } 54%, 100% { --smc: #4d9be0; } }
+@keyframes sm-c2 { 0%, 30% { --smc: #d5dbe2; } 37%, 58% { --smc: #4d9be0; } 65%, 100% { --smc: #ffc640; } }
+/* 첫 전투 안내 (fight.ts tip): 여느 스킬 설명보다 눈에 띄게 금빛 테 */
+#bNote.tip { border-color: var(--goldline); background: var(--raised); color: var(--ink); font-size: 13.5px; padding: 7px 10px; box-shadow: 0 0 0 3px rgba(255, 196, 64, .35), 0 2px 6px var(--shade); }
+/* 결과 창의 '열렸어요' 줄: 어디서 하는지 작은 둘째 줄 · 레벨 안내는 성장의 초록 */
+.opened > span { display: block; line-height: 1.25; text-align: left; min-width: 0; }
+.opened small { display: block; font-size: 12px; color: var(--dim); font-family: var(--f-text); word-break: keep-all; }
+.opened.grow { background: var(--t-growth); border-color: rgba(26, 110, 53, .4); }
+/* 레벨을 올릴 수 있다는 딱지 (처음 온 사람에게만 — src/grow.ts) */
+.lvu { display: inline-block; padding: 1px 5px; border-radius: 8px; background: var(--up); color: #fff; font-size: 11px; line-height: 1.3; border: 1.5px solid var(--raised); font-family: var(--f-ui); }
+.cc .lvu { position: absolute; right: 0; top: 22px; z-index: 1; }
 /* 전투 배경에 떠다니는 입자 (지역마다): 14개, transform · opacity 만 움직인다 */
 #stage .amb { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
 #stage .amb i { position: absolute; top: -12px; width: 8px; height: 8px; border-radius: 50%; opacity: 0; animation: ambfall 8s linear infinite; }

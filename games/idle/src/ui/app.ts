@@ -6,13 +6,13 @@ import {
   B, ELEMS, ELEM_NAME, GRADE_NAME, JOB_NAME, MISSIONS, MISSION_NAME, PET_EFFECT, REGIONS, SLOT_ICON, SLOT_NAME, STRONG, critCost, isBoss, jobOf, powi,
   stageElem, stageName, trainCost, EXP, type Elem,
 } from '../../../../supabase/functions/_shared/idle/balance.ts';
-import { canRebirth, critChance, idleCap, itemScore, knightSlots, leadElem, powerShown, rebirthStart, slotValue, type IdleState } from '../../../../supabase/functions/_shared/idle/rules.ts';
+import { canRebirth, critChance, dungeonOpen, idleCap, itemScore, knightSlots, leadElem, powerShown, rebirthStart, slotValue, type IdleState } from '../../../../supabase/functions/_shared/idle/rules.ts';
 import { ICON, masterBtn, masterReady, relicHtml, relicReady, startMore } from './more';
 import type { Store } from '../game/store';
 import type { BattleApi } from '../battle/scene';
 import { art, dur, esc, fmt, pct } from '../util/fmt';
 import { petShown, togglePet } from '../util/petshow';
-import { bump, lastTap, roller, sparkle } from './juice';
+import { bump, celebrate, flyTo, lastTap, roller, sparkle } from './juice';
 
 export interface UiDeps {
   battle: BattleApi;
@@ -39,6 +39,12 @@ const FAIL: Record<string, string> = {
   network: '연결이 잠시 끊겼어요', 'need login': '다시 로그인해 주세요', 'game closed': '지금은 닫혀 있는 게임이에요', busy: '잠시 뒤에 다시 해 주세요',
 };
 const coin = () => `<img alt="" src="${art('items/coin.webp')}" />`;
+/** 훈련 배율: 아주 커지면 줄여서 (128만%) */
+const trainPct = (v: number): string => `${v >= 1e6 ? fmt(v) : v.toLocaleString('ko-KR')}%`;
+/** 어두운 알림 띠 위의 장비 이름 (등급 색) */
+const gearName = (grade: number, slot: number): string => `<b style="color:var(--ek-g${grade})">${GRADE_NAME[grade]} ${SLOT_NAME[slot]}</b>`;
+/** 꾹 누르면 이어서 눌리는 단추 */
+const REPEAT = ['train', 'enh', 'feed', 'master', 'relic'];
 const faceUrl = (k: Elem, s: IdleState) => art(`knights/${k}${s.female[ELEMS.indexOf(k)] ? '_f' : ''}.webp`);
 
 export function startUi(d: UiDeps): void {
@@ -54,6 +60,14 @@ export function startUi(d: UiDeps): void {
   let seenJob = jobOf(store.cur.level);
   let seenFight = store.cur.last?.at ?? 0;
   let toastTimer = 0;
+  // 새로 열린 기능 알림: 들어올 때 이미 열려 있던 것은 알리지 않는다
+  let seenDungeon = dungeonOpen(store.cur);
+  let seenRebirth = store.cur.best - 1 >= B.rebirthStage || store.cur.stones > 0 || store.cur.rebirthAt > 0;
+  // 장비 드롭 알림: 가방이 늘었나 · 넘쳐서 팔렸나 (누른 동작 바로 뒤의 변화는 알리지 않는다)
+  let bagN = store.cur.bag.length;
+  let soldN = store.cur.sold;
+  let quietUntil = 0;
+  let soldToldAt = -1e9;
 
   for (const img of document.querySelectorAll<HTMLImageElement>('img[data-art]')) img.src = art(img.dataset.art!);
 
@@ -89,6 +103,7 @@ export function startUi(d: UiDeps): void {
   const BIG = new Set(['merge', 'mergeAll', 'enhance', 'relic', 'master', 'rebirth', 'pick', 'feed', 'claim', 'ach', 'attend', 'equipBest']);
   const act = (a: Parameters<Store['do']>[0], args: unknown[] = [], sound = 'button') => {
     d.sfx(sound);
+    quietUntil = performance.now() + 1500;
     const at = { ...lastTap() };
     const p = store.do(a, args);
     void p.then((ok) => { if (ok && (BIG.has(a) || a === 'train' || a === 'trade')) sparkle(at.x, at.y, BIG.has(a), a === 'train' ? '#9cf27a' : '#ffe27a'); });
@@ -118,8 +133,8 @@ export function startUi(d: UiDeps): void {
       const p = plan(s, k);
       const n = s.train[k];
       const step = Math.max(1, p.n);
-      const now = k === 'crit' ? pct(critChance(s)) : `${Math.round(powi(B.trainRate, n) * 100).toLocaleString('ko-KR')}%`;
-      const next = k === 'crit' ? pct(B.critBase + B.critPer * Math.min(B.critMaxN, n + step)) : `${Math.round(powi(B.trainRate, n + step) * 100).toLocaleString('ko-KR')}%`;
+      const now = k === 'crit' ? pct(critChance(s)) : trainPct(Math.round(powi(B.trainRate, n) * 100));
+      const next = k === 'crit' ? pct(B.critBase + B.critPer * Math.min(B.critMaxN, n + step)) : trainPct(Math.round(powi(B.trainRate, n + step) * 100));
       // 단추에는 늘 값이 보인다. 모자라면 값이 붉은 글자로
       const label = p.max ? '최대' : `<span>올리기${p.n > 1 ? ` +${p.n}` : ''}</span><small class="cost">${coin()}${fmt(p.n ? p.cost : p.one)}</small>`;
       return `<div class="card row"><img class="ico" alt="" src="${art(icon)}" /><div class="txt"><div class="name">${name} <small>Lv.${n}</small></div>
@@ -127,7 +142,12 @@ export function startUi(d: UiDeps): void {
         <button class="btn gold up2" type="button" data-train="${k}" ${p.n ? '' : 'disabled'}>${label}</button></div>`;
     });
     const m = (v: number, t: string) => `<button class="segb ${mult === v ? 'on' : ''}" type="button" data-mult="${v}">${t}</button>`;
-    return `<div class="seg">${m(1, '×1')}${m(10, '×10')}${m(0, '최대')}</div>${rows.join('')}`;
+    // 처음 몇 번은 무엇을 누를지 알려 준다
+    // 처음 온 사람: 무엇을 하는 게임인지 · 무엇을 누를지 (창으로 막지 않고 훈련 칸 맨 위에, 세 번 올리면 사라진다)
+    const g = (icon: string, t: string, more = false) => `<li${more ? ' class="more"' : ''}><img alt="" src="${art(icon)}" /><span>${t}</span></li>`;
+    const first = !s.stones && s.best <= 10 && s.train.atk + s.train.hp + s.train.crit < 3
+      ? `<ul class="guide">${g('icons/stat_str.webp', '골드로 <b>올리기</b>를 눌러 강해져요 (꾹 누르면 이어서)')}${g('items/box_epic.webp', `기사는 알아서 싸우고, 꺼 둬도 ${Math.round(idleCap(s) / 3600)}시간까지 보상이 쌓여요`, true)}</ul>` : '';
+    return `${first}<div class="seg">${m(1, '×1')}${m(10, '×10')}${m(0, '최대')}</div>${rows.join('')}`;
   }
 
   // ---------- 장비 ----------
@@ -266,7 +286,10 @@ export function startUi(d: UiDeps): void {
     const el = pop('rebirth', '환생', `<div class="loot"><div><img alt="" src="${art('icons/orb.webp')}" />정령석 +1</div><div><img alt="" src="${art(ICON.shard)}" />조각 +${B.rebirthShards + Math.floor((s.stage - 1) / B.rebirthShardPer)}</div><div><img alt="" src="${art({ gold: 'items/coin.webp', exp: 'icons/exp.webp', gear: 'items/box_epic.webp' }[pick] ?? '')}" />${name}</div></div>
       <p><b class="up">공격 · 체력이 두 배</b></p><p class="warnbox">${stageName(rebirthStart(s.stage - 1))}에서 다시 시작해요<br/>골드와 훈련은 처음으로 돌아가요</p>
       <div class="two even"><button class="btn quiet" data-close type="button">그만두기</button><button class="btn gold" data-go type="button">환생하기</button></div>`, false, 'icons/orb.webp');
-    el.querySelector('[data-go]')!.addEventListener('click', () => { closePop(); void act('rebirth', [pick], 'job_up'); });
+    el.querySelector('[data-go]')!.addEventListener('click', () => {
+      closePop();
+      void act('rebirth', [pick], 'job_up').then((ok) => { if (ok) celebrate('환생!', '공격 · 체력 두 배', '#d9b8ff', document.querySelector<HTMLElement>('#stage')); });
+    });
   }
 
   // ---------- 보상 ----------
@@ -279,8 +302,16 @@ export function startUi(d: UiDeps): void {
   function claimWire(el: HTMLElement): void {
     el.querySelector('[data-claim]')?.addEventListener('click', () => {
       const before = store.cur.level;
+      const p = store.cur.pending;
+      const got = `<img alt="" src="${art('items/coin.webp')}" />+${fmt(p.gold)} <img alt="" src="${art('icons/exp.webp')}" />+${fmt(p.exp)}${p.gear.length ? ` <img alt="" src="${art('items/box_epic.webp')}" />+${p.gear.length}` : ''}`;
+      const at = { ...lastTap() };
       closePop();
-      void act('claim', [], 'coin').then((ok) => { if (ok && store.cur.level > before) toast(`기사단 Lv.${store.cur.level}`); });
+      void act('claim', [], 'coin').then((ok) => {
+        if (!ok) return;
+        // 받은 골드가 골드 칸으로 날아간다
+        flyTo(art('items/coin.webp'), at.x, at.y, document.querySelector<HTMLElement>('#curGold'), 10);
+        toast(got + (store.cur.level > before ? ` · Lv.${store.cur.level}` : ''));
+      });
     });
   }
   function idlePop(s: IdleState): void { claimWire(pop('idle', '쌓인 보상', idleHtml(s), true, 'items/box_epic.webp')); }
@@ -377,6 +408,18 @@ export function startUi(d: UiDeps): void {
     drawPanel();
     more.tick(s, now, popOpen);
 
+    // 사냥하다 장비가 떨어졌다: 상자가 장비 탭으로 날아가고 무엇인지 알려 준다
+    if (s.bag.length > bagN && performance.now() > quietUntil) {
+      const fresh = s.bag.slice(bagN - s.bag.length).reduce((a, b) => (b[1] > a[1] ? b : a));
+      const r = $('#stage').getBoundingClientRect();
+      flyTo(art('items/box_epic.webp'), r.left + r.width * 0.72, r.top + r.height * 0.6, $('#tabGear'), 1);
+      d.sfx('enter');
+      toast(`<img alt="" src="${art('items/box_epic.webp')}" />${gearName(fresh[1], fresh[0])} 획득`);
+    }
+    bagN = s.bag.length;
+    if (s.sold > soldN && performance.now() - soldToldAt > 60_000) { soldToldAt = performance.now(); toast('가방이 가득 차서 낮은 장비는 골드로 바꿨어요'); }
+    soldN = s.sold;
+
     // 알아서 뜨는 것: 쌓인 보상 → 새 기사 → 전직 → 보스 결과
     if (s.pending.sec < 60) idleShown = false;
     if (popOpen) return;
@@ -386,16 +429,27 @@ export function startUi(d: UiDeps): void {
     if (job > seenJob) {
       seenJob = job;
       d.sfx('job_up');
-      pop('job', '전직', `<p class="bigt">${JOB_NAME[job]}</p><p>네 기사가 함께 전직했어요<br/><small>새 기술이 열렸어요</small></p><button class="btn gold big" data-close type="button">좋아요</button>`);
+      pop('job', '전직', `<p class="bigt">${JOB_NAME[job]}</p><p>네 기사가 함께 전직했어요<br/><small>${job === 1 ? '전투 화면 왼쪽 아래의 궁극기 단추를 눌러 보세요' : '모습이 바뀌고 궁극기가 더 세졌어요'}</small></p><button class="btn gold big" data-close type="button">좋아요</button>`);
       return;
     }
     if (s.last && s.last.at !== seenFight) {
       seenFight = s.last.at;
       if (s.last.win && s.last.pet >= 0) {
         const r = REGIONS[s.last.pet];
+        d.sfx('job_up');
         pop('pet', '새 펫', `<p><img class="newpet" alt="" src="${art(`pets/${r.pet}_1.webp`)}" /></p><p class="bigt">${r.petName}</p><p>${PET_EFFECT[s.last.pet]} +${pct(B.petRate[1], 0)}</p><button class="btn gold big" data-close type="button">좋아요</button>`);
-      } else if (!s.last.win) toast(s.last.why === 'dead' ? '체력 훈련이 더 필요해요' : '공격이 조금 모자라요');
+        return;
+      }
+      if (s.last.win) toast(`보스 보상 <img alt="" src="${art(ICON.food)}" />+1 <img alt="" src="${art(ICON.book)}" />+${B.bossBooks}`);
+      else toast(s.last.why === 'dead' ? '체력 훈련이 더 필요해요' : '공격이 조금 모자라요');
     }
+    // 새로 열린 기능: 던전 · 환생
+    const unlock = (icon: string, name: string, text: string, where: string) => {
+      d.sfx('job_up');
+      pop('unlock', '새 기능', `<p><img class="unlockic" alt="" src="${art(icon)}" /></p><p class="bigt">${name}</p><p>${text}<br/><small>${where}</small></p><button class="btn gold big" data-close type="button">좋아요</button>`);
+    };
+    if (!seenDungeon && dungeonOpen(s)) { seenDungeon = true; unlock('icons/dungeon.webp', '던전', '날마다 골드 · 먹이 · 장비를 얻어요', '전투 화면 아래의 던전 단추'); return; }
+    if (!seenRebirth && s.best - 1 >= B.rebirthStage) { seenRebirth = true; unlock('icons/orb.webp', '환생', '처음부터 다시 하지만 공격 · 체력이 두 배가 돼요', '맨 아래의 환생 탭'); }
   }
 
   // ---------- 누르기 ----------
@@ -403,19 +457,21 @@ export function startUi(d: UiDeps): void {
     const b = (e.target as HTMLElement).closest<HTMLElement>('.tab');
     if (b) { d.sfx('button'); setTab(b.dataset.tab as Tab); }
   });
-  $('#panel').addEventListener('click', (e) => {
-    const t = (e.target as HTMLElement).closest<HTMLElement>('button');
-    if (!t || (t as HTMLButtonElement).disabled) return;
+  const selOf = (t: HTMLElement): string => {
+    const dk = Object.keys(t.dataset)[0];
+    return dk ? `[data-${dk.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}="${CSS.escape(t.dataset[dk] ?? '')}"]` : '';
+  };
+  /** 성장 칸의 단추 하나를 눌렀다 (꾹 누르면 이어서 불린다) */
+  function press(t: HTMLElement): void {
     const s = store.cur;
     const ds = t.dataset;
-    const dk = Object.keys(ds)[0];
-    pressSel = dk ? `[data-${dk.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}="${CSS.escape(ds[dk] ?? '')}"]` : '';
+    pressSel = selOf(t);
     pressAt = performance.now();
     if (ds.train) void act('train', [ds.train, mult], 'coin');
     else if (ds.mult !== undefined) { mult = Number(ds.mult); d.sfx('button'); drawPanel(true); }
     else if (ds.slot !== undefined) { slot = Number(ds.slot); d.sfx('button'); drawPanel(true); }
-    else if (ds.merge !== undefined) void act('merge', [slot, mergeOf(s, slot).grade], 'levelup');
-    else if (ds.mergeall !== undefined) void act('mergeAll', [], 'levelup');
+    else if (ds.merge !== undefined) { const g = mergeOf(s, slot).grade; const sl = slot; void act('merge', [sl, g], 'levelup').then((ok) => { if (ok) toast(`${gearName(g + 1, sl)} 완성!`); }); }
+    else if (ds.mergeall !== undefined) { const n0 = s.bag.length; void act('mergeAll', [], 'levelup'); const n = Math.floor((n0 - store.cur.bag.length) / 2); if (n > 0) toast(`장비 합성 ${n}번 완료`); }
     else if (ds.enh !== undefined) void act('enhance', [slot], 'levelup');
     else if (ds.best !== undefined) void act('equipBest', [], 'enter');
     else if (ds.lead !== undefined) void act('lead', [Number(ds.lead)]);
@@ -423,13 +479,53 @@ export function startUi(d: UiDeps): void {
     else if (ds.pick !== undefined) { d.sfx('button'); pickPop(s); }
     else if (ds.skill) { const [name, lv] = ds.skill.split('|'); d.sfx('button'); info(name, [s.level >= Number(lv) ? '전투 화면의 궁극기 버튼으로 써요' : `${lv}레벨에 열려요`]); }
     else if (ds.show !== undefined) { d.sfx('button'); togglePet(Number(ds.show)); drawPanel(true); }
-    else if (ds.feed !== undefined) void act('feed', [Number(ds.feed)], 'potion');
+    else if (ds.feed !== undefined) {
+      const i = Number(ds.feed);
+      const lv = s.pets[i];
+      void act('feed', [i], 'potion');
+      // 펫이 자랐다: 새 모습을 보여 준다
+      const now = store.cur.pets[i];
+      if (now > lv) {
+        const r = REGIONS[i];
+        d.sfx('job_up');
+        pop('pet', '펫 성장', `<p><img class="newpet" alt="" src="${art(`pets/${r.pet}_${now}.webp`)}" /></p><p class="bigt">${r.petName} ${now}단계</p><p>${PET_EFFECT[i]} +${pct(B.petRate[lv], 0)} → <b class="up">+${pct(B.petRate[now], 0)}</b></p><button class="btn gold big" data-close type="button">좋아요</button>`);
+      }
+    }
     else if (ds.rebirth) { d.sfx('button'); rebirthPop(s, ds.rebirth); }
     else if (ds.trade) void act('trade', [Number(ds.trade)], 'coin');
     else if (ds.rsub) { rebSub = ds.rsub as 'rebirth' | 'relic'; d.sfx('button'); $('#panel').scrollTop = 0; drawPanel(true); }
     else if (ds.relic !== undefined) void act('relic', [Number(ds.relic)], 'levelup');
     else if (ds.autoult !== undefined) void act('autoUlt', [!s.autoUlt]);
     else if (ds.master !== undefined) void act('master', [Number(ds.master)], 'levelup');
+  }
+  // 꾹 누르기: 올리기 · 강화 · 먹이 · 수련 · 유물은 누르고 있으면 이어서 눌린다 (못 누르게 되거나 창이 뜨면 멈춘다)
+  const panel = $('#panel');
+  let holdT = 0;
+  let holdI = 0;
+  let heldAt = -1e9;
+  const holdStop = (): void => { window.clearTimeout(holdT); window.clearInterval(holdI); holdT = holdI = 0; };
+  panel.addEventListener('pointerdown', (e) => {
+    holdStop();
+    const t = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!t || t.disabled || !REPEAT.some((k) => k in t.dataset)) return;
+    const sel = selOf(t);
+    holdT = window.setTimeout(() => {
+      holdI = window.setInterval(() => {
+        const b = panel.querySelector<HTMLButtonElement>(sel);
+        if (!b || b.disabled || popOpen || document.hidden) { holdStop(); return; }
+        heldAt = performance.now();
+        press(b);
+      }, 150);
+    }, 420);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(ev, holdStop);
+  panel.addEventListener('scroll', holdStop, { passive: true });
+  panel.addEventListener('contextmenu', (e) => e.preventDefault()); // 길게 눌러도 그림 메뉴가 뜨지 않게
+  panel.addEventListener('click', (e) => {
+    const t = (e.target as HTMLElement).closest<HTMLElement>('button');
+    if (!t || (t as HTMLButtonElement).disabled) return;
+    if (performance.now() - heldAt < 400) return; // 꾹 누르다 뗀 것은 한 번 더 세지 않는다
+    press(t);
   });
   $('#leadBtn').addEventListener('click', () => { d.sfx('button'); leadPop(store.cur); });
   $('#bossBtn').addEventListener('click', () => void act('boss', [], 'boss_appear'));

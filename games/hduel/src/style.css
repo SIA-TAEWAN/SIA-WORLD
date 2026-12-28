@@ -168,3 +168,67 @@
 .repbtn { position: relative; flex: none; min-width: 44px; height: 36px; padding: 0 12px; border-radius: 18px; border: 2px solid var(--line2); background: var(--raised); color: var(--ink); font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; } .repbtn::after { content: ''; position: absolute; inset: -5px 0; } .repbtn:active { background: var(--t-reward); }
 #repPause, #repSpeed { width: 46px; padding: 0; }
 #match.replay #quitBtn, #match.replay .spd { display: none; }
+
+/* ───── 라운드 큰 글자 · 깨지는 하트 · 이긴 판의 빛살 (크림 스킨으로 옮길 때 빠졌던 것) ───── */
+.rbanner { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; align-content: center; pointer-events: none; overflow: hidden; animation: rbfade 1.15s ease-out both; }
+.rbanner i { position: absolute; left: 0; right: 0; top: 50%; height: 92px; margin-top: -46px; background: linear-gradient(90deg, transparent, rgba(var(--dk), .84) 20%, rgba(var(--dk), .84) 80%, transparent); animation: rbband .3s ease-out both; }
+.rbanner b { position: relative; font-size: clamp(28px, 10vw, 40px); color: #f4ecd9; text-shadow: 0 3px 0 #2a1a08, 0 0 14px rgba(0, 0, 0, .6); letter-spacing: 1px; white-space: nowrap; animation: rbtext .42s cubic-bezier(.2, 1.5, .4, 1) both; }
+.rbanner em { position: relative; margin-top: 2px; font-style: normal; font-size: 14px; color: #fff; text-shadow: 0 1px 3px #000; white-space: nowrap; animation: fadein .3s .2s ease-out both; }
+.rbanner.win b { color: #ffd24a; text-shadow: 0 3px 0 #5a3206, 0 0 18px rgba(255, 215, 102, .8); }
+.rbanner.lose b { color: #ff9a9a; }
+.rbanner.go b { color: #fff; }
+@keyframes rbfade { 0%, 78% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes rbband { from { transform: scaleY(0); } }
+@keyframes rbtext { from { transform: scale(2.2); opacity: 0; } }
+.hearts s.brk { display: inline-block; color: var(--red); animation: hbreak .8s ease-out both; }
+@keyframes hbreak { 0% { color: var(--red); transform: scale(1); } 25% { color: var(--red); transform: scale(1.9) rotate(-12deg); text-shadow: 0 0 10px #fff; } 55% { color: var(--red); transform: scale(1.2) rotate(10deg) translateY(2px); } 100% { color: var(--mute); transform: none; } }
+.overlay .rays { position: fixed; left: 50%; top: 38%; width: 150vmax; height: 150vmax; margin: -75vmax; pointer-events: none; background: repeating-conic-gradient(rgba(255, 215, 102, .16) 0 7deg, transparent 7deg 20deg); -webkit-mask-image: radial-gradient(circle, #000 0, transparent 46%); mask-image: radial-gradient(circle, #000 0, transparent 46%); animation: awspin 14s linear infinite; }
+/* 마지막 ♥ 하나: 그 편의 하트가 숨을 쉰다 · 남은 시간 5초: 시계가 붉어진다 */
+.hearts.last { animation: lastheart .7s ease-in-out infinite alternate; }
+@keyframes lastheart { to { filter: drop-shadow(0 0 5px rgba(207, 53, 69, .9)); opacity: .72; } }
+.timerow.hurry b { color: var(--redink); } .timerow.hurry .pbar i { background: linear-gradient(#ff9a8a, var(--red)); }
+
+/* ───── 대결 시작: 상대를 찾는 동안 · 찾은 뒤의 맞대결 화면 ───── */
+.vsintro { position: fixed; inset: 0; z-index: 55; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 18px 12px; background: radial-gradient(120% 60% at 50% 50%, rgba(74, 46, 16, .93), rgba(28, 17, 6, .97)); color: #fff; animation: fadein .18s ease-out; overflow: hidden; }
+.vsintro.out { opacity: 0; pointer-events: none; transition: opacity .25s; }
+.vrow { display: flex; flex-direction: column; align-items: center; gap: 4px; width: min(100%, 400px); }
+.vrow small { max-width: 100%; padding: 3px 14px; border-radius: 12px; background: rgba(255, 255, 255, .14); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vrow.me small { background: rgba(92, 196, 116, .32); } .vrow.opp small { background: rgba(207, 53, 69, .42); }
+.vfaces { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; width: 100%; }
+.vfaces span { position: relative; aspect-ratio: 1; border-radius: 12px; border: 2px solid color-mix(in srgb, var(--el, #c9b48a) 70%, #fff); background: radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--el, #c9b48a) 55%, #fff), color-mix(in srgb, var(--el, #c9b48a) 30%, #3b2a14)); overflow: hidden; }
+.vfaces img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.vfaces span.q { display: grid; place-items: center; border-style: dashed; border-color: rgba(255, 255, 255, .4); background: rgba(255, 255, 255, .08); font-size: 24px; color: rgba(255, 255, 255, .6); animation: vwait .9s ease-in-out calc(var(--i) * .12s) infinite alternate; }
+@keyframes vwait { to { background: rgba(255, 255, 255, .2); color: #fff; } }
+.vrow.me .vfaces span { animation: vin .35s cubic-bezier(.2, 1.3, .4, 1) calc(var(--i) * .05s) both; }
+.vrow.opp.found .vfaces span { animation: vin2 .35s cubic-bezier(.2, 1.3, .4, 1) calc(var(--i) * .05s) both; }
+@keyframes vin { from { transform: translateX(-60vw); opacity: 0; } }
+@keyframes vin2 { from { transform: translateX(60vw); opacity: 0; } }
+.vmark { font-size: 46px; line-height: 1; color: #ffd24a; text-shadow: 0 3px 0 #5a3206, 0 0 18px rgba(255, 215, 102, .8); letter-spacing: 2px; }
+.vsintro.found .vmark { animation: rbtext .4s cubic-bezier(.2, 1.5, .4, 1) both; }
+.vnote { margin: 0; min-height: 1.4em; font-size: 14px; color: rgba(255, 255, 255, .86); text-align: center; word-break: keep-all; }
+
+/* ───── 게임 방법 · 상성표 ───── */
+#helpBtn { margin-left: auto; color: var(--ink); } #helpBtn.new { border-color: var(--gold); background: var(--t-reward); }
+.helpseg { align-self: stretch; }
+.steps { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; text-align: left; counter-reset: st; }
+.steps li { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--well); border: 1.5px solid var(--line); }
+.steps li > img { flex: none; width: 36px; height: 36px; object-fit: contain; }
+.steps b { display: block; font-size: 14.5px; } .steps small { display: block; margin-top: 2px; color: var(--dim); font-size: 12.5px; line-height: 1.4; word-break: keep-all; font-family: var(--f-text); }
+.etable { display: grid; gap: 4px; text-align: left; }
+.etable > div { display: grid; grid-template-columns: 76px 1fr 1fr; align-items: center; gap: 4px; min-height: 34px; padding: 2px 8px; border-radius: 10px; background: var(--well); border: 1.5px solid var(--line); font-size: 13.5px; }
+.etable > div.hd { min-height: 24px; background: none; border: 0; color: var(--dim); font-size: 12.5px; }
+.etable span { display: inline-flex; align-items: center; gap: 4px; } .etable .eldot { width: 22px; height: 22px; }
+.etable .up { color: var(--up); } .etable .down { color: var(--redink); }
+
+/* ───── 새 유닛 · 결과 창의 판 기록 ───── */
+.ucard .newb { position: absolute; left: -3px; top: -5px; z-index: 2; padding: 2px 6px; border-radius: 9px; border: 1.5px solid var(--raised); background: var(--red); color: #fff; font-size: 10.5px; }
+.awaken.got b { font-size: 34px; }
+.pips { display: flex; justify-content: center; align-items: center; gap: 5px; font-size: 13px; color: var(--dim); }
+.pips i { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-style: normal; font-size: 12px; background: var(--sunk); border: 1.5px solid var(--line); color: var(--dim); }
+.pips i.w { background: #ffd24a; color: #3a2400; border-color: var(--goldline); } .pips i.l { background: var(--t-danger); color: var(--redink); border-color: rgba(207, 53, 69, .55); }
+.mvp { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 10px; border-radius: 12px; background: var(--well); border: 1.5px solid var(--line); font-size: 14px; }
+.mvp img { width: 34px; height: 34px; object-fit: contain; } .mvp em { padding: 1px 8px; border-radius: 9px; background: var(--goldbtn); border: 1.5px solid var(--goldline); color: var(--btnink); font-style: normal; font-size: 12px; } .mvp small { color: var(--dim); font-size: 12.5px; }
+.rewbox .good { color: var(--up); }
+/* 낮은 화면: 안내 한 줄은 남긴다 (첫 판에 무엇을 할지 알려 주는 줄) */
+@media (max-height: 640px) { #prepNote { display: block; padding: 3px 10px; font-size: 12.5px; } #prepNote:empty { display: none; } #prepUi { gap: 5px; } .vmark { font-size: 36px; } }
+@media (prefers-reduced-motion: reduce) { .rbanner em, .hearts.last, .vsintro, .vfaces span, .vfaces span.q, .vsintro.found .vmark { animation: none !important; } }
