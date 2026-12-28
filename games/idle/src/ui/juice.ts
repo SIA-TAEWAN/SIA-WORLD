@@ -110,15 +110,19 @@ export function celebrate(text: string, sub = '', color = '#ffe27a', over: HTMLE
   const l = L();
   const r = (over ?? document.body).getBoundingClientRect();
   const cx = r.left + r.width / 2;
-  // 한가운데: 더 위에 두면 큰 글자가 위쪽 스테이지 이름 띠를 덮는다
-  const cy = r.top + r.height * 0.5;
   const box = document.createElement('div');
-  box.className = 'jz-cheer';
+  // 작은 화면 (320×568 의 전투 칸은 250px): 글자를 줄인다
+  box.className = r.height < 300 || r.width < 350 ? 'jz-cheer sm' : 'jz-cheer';
   box.style.left = `${cx}px`;
-  box.style.top = `${cy}px`;
   box.style.setProperty('--c', color);
   box.innerHTML = `<i class="rays"></i>${text ? `<b>${text}</b>` : ''}${sub ? `<span>${sub}</span>` : ''}`;
   l.appendChild(box);
+  // 한가운데. 다만 큰 글자가 위쪽 스테이지 이름 띠를 덮지 않게, 글자의 윗변(가장 커지는 1.18배 때)이 띠 아래에 오도록 내린다
+  const h = box.offsetHeight;
+  const plate = over ? document.querySelector<HTMLElement>('.stageplate')?.getBoundingClientRect() : null;
+  let cy = r.top + r.height * 0.5;
+  if (plate && plate.height > 0 && plate.bottom > r.top && plate.bottom < r.bottom) cy = Math.max(cy, Math.min(plate.bottom + 10 + h * 0.59, r.bottom - h * 0.59 - 4));
+  box.style.top = `${cy}px`;
   window.setTimeout(() => box.remove(), 1500);
   const hues = [color, '#fff', '#7de0ff', '#ff8ac0', '#9cf27a'];
   for (let i = 0; i < 26; i++) {

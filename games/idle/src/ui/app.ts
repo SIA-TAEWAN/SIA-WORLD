@@ -13,6 +13,9 @@ import type { BattleApi } from '../battle/scene';
 import { art, dur, esc, fmt, pct } from '../util/fmt';
 import { petShown, togglePet } from '../util/petshow';
 import { bump, celebrate, flyTo, lastTap, roller, sparkle } from './juice';
+import { startCoach } from './coach';
+import { pushToast } from './toasts';
+import { canBatch } from '../game/batch';
 
 export interface UiDeps {
   battle: BattleApi;
@@ -59,7 +62,6 @@ export function startUi(d: UiDeps): void {
   let pickAsked = -1;
   let seenJob = jobOf(store.cur.level);
   let seenFight = store.cur.last?.at ?? 0;
-  let toastTimer = 0;
   // 새로 열린 기능 알림: 들어올 때 이미 열려 있던 것은 알리지 않는다
   let seenDungeon = dungeonOpen(store.cur);
   let seenRebirth = store.cur.best - 1 >= B.rebirthStage || store.cur.stones > 0 || store.cur.rebirthAt > 0;
@@ -71,13 +73,8 @@ export function startUi(d: UiDeps): void {
 
   for (const img of document.querySelectorAll<HTMLImageElement>('img[data-art]')) img.src = art(img.dataset.art!);
 
-  function toast(html: string): void {
-    const t = $('#toast');
-    t.innerHTML = html;
-    t.classList.add('show');
-    window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => t.classList.remove('show'), 2000);
-  }
+  /** 알림: 겹쳐 오면 차례로 보인다 (toasts.ts) */
+  const toast = pushToast;
   function closePop(): void {
     popOpen = '';
     $('#overlay').classList.add('hidden');
@@ -106,7 +103,10 @@ export function startUi(d: UiDeps): void {
     quietUntil = performance.now() + 1500;
     const at = { ...lastTap() };
     const p = store.do(a, args);
-    void p.then((ok) => { if (ok && (BIG.has(a) || a === 'train' || a === 'trade')) sparkle(at.x, at.y, BIG.has(a), a === 'train' ? '#9cf27a' : '#ffe27a'); });
+    const shine = (): void => { if (BIG.has(a) || a === 'train' || a === 'trade') sparkle(at.x, at.y, BIG.has(a), a === 'train' ? '#9cf27a' : '#ffe27a'); };
+    // 모아서 보내는 동작(꾹 누르기)은 서버 답이 늦게 온다 → 이 기기의 규칙을 지났으면 바로 반짝인다
+    if (canBatch(a)) { if (store.accepted) shine(); }
+    else void p.then((ok) => { if (ok) shine(); });
     return p;
   };
 
@@ -142,12 +142,8 @@ export function startUi(d: UiDeps): void {
         <button class="btn gold up2" type="button" data-train="${k}" ${p.n ? '' : 'disabled'}>${label}</button></div>`;
     });
     const m = (v: number, t: string) => `<button class="segb ${mult === v ? 'on' : ''}" type="button" data-mult="${v}">${t}</button>`;
-    // 처음 몇 번은 무엇을 누를지 알려 준다
-    // 처음 온 사람: 무엇을 하는 게임인지 · 무엇을 누를지 (창으로 막지 않고 훈련 칸 맨 위에, 세 번 올리면 사라진다)
-    const g = (icon: string, t: string, more = false) => `<li${more ? ' class="more"' : ''}><img alt="" src="${art(icon)}" /><span>${t}</span></li>`;
-    const first = !s.stones && s.best <= 10 && s.train.atk + s.train.hp + s.train.crit < 3
-      ? `<ul class="guide">${g('icons/stat_str.webp', '골드로 <b>올리기</b>를 눌러 강해져요 (꾹 누르면 이어서)')}${g('items/box_epic.webp', `기사는 알아서 싸우고, 꺼 둬도 ${Math.round(idleCap(s) / 3600)}시간까지 보상이 쌓여요`, true)}</ul>` : '';
-    return `${first}<div class="seg">${m(1, '×1')}${m(10, '×10')}${m(0, '최대')}</div>${rows.join('')}`;
+    // 처음 온 사람에게 무엇을 누를지는 첫 안내(coach.ts)가 짚어 준다
+    return `<div class="seg">${m(1, '×1')}${m(10, '×10')}${m(0, '최대')}</div>${rows.join('')}`;
   }
 
   // ---------- 장비 ----------
@@ -407,6 +403,7 @@ export function startUi(d: UiDeps): void {
     for (const [sel, on] of dots) $(`${sel} .dot`).classList.toggle('hidden', !on);
     drawPanel();
     more.tick(s, now, popOpen);
+    coach.tick(s, popOpen);
 
     // 사냥하다 장비가 떨어졌다: 상자가 장비 탭으로 날아가고 무엇인지 알려 준다
     if (s.bag.length > bagN && performance.now() > quietUntil) {
@@ -531,7 +528,13 @@ export function startUi(d: UiDeps): void {
   $('#bossBtn').addEventListener('click', () => void act('boss', [], 'boss_appear'));
   $('#rewardBtn').addEventListener('click', () => { d.sfx('button'); more.hub('mission'); });
   $('#autoBtn').addEventListener('click', () => void act('auto', [!store.cur.auto]));
-  $('#soundBtn').addEventListener('click', () => d.openSound());
+  // 설정: 소리 · 안내 다시 보기
+  $('#soundBtn').addEventListener('click', () => {
+    d.sfx('button');
+    const el = pop('set', '설정', `<div class="setlist"><button class="btn" type="button" data-snd><img alt="" src="${art('icons/settings.webp')}" />소리 설정</button><button class="btn" type="button" data-coach><img alt="" src="${art('icons/quest.webp')}" />안내 다시 보기</button></div>`, false, 'icons/settings.webp');
+    el.querySelector('[data-snd]')!.addEventListener('click', () => { closePop(); d.openSound(); });
+    el.querySelector('[data-coach]')!.addEventListener('click', () => { d.sfx('button'); closePop(); coach.replay(store.cur); });
+  });
   $('#rankBtn').addEventListener('click', () => { d.sfx('button'); d.openRanking(); });
   $('#curGold').addEventListener('click', () => info('골드', ['몬스터를 잡으면 얻어요', '훈련과 강화에 써요'], 'items/coin.webp'));
   $('#curStone').addEventListener('click', () => info('정령석', ['환생하면 1개씩 얻어요', '1개마다 공격 · 체력이 두 배', '함께 받는 정령 조각으로 유물을 키워요'], 'icons/orb.webp'));
@@ -539,16 +542,12 @@ export function startUi(d: UiDeps): void {
   $('#curSia').addEventListener('click', () => info('해피코인', ['하루 임무 하나에 1개', `하루 ${B.coinDay}개까지 받아요`], 'icons/happycoin.webp'));
 
   setTab('train');
+  // 첫 안내 (처음 온 기기 · 처음인 계정에만 저절로, 자동으로 모는 브라우저에서는 안 뜬다)
+  const coach = startCoach({ sfx: d.sfx, setTab, toast }, store.cur);
   refresh();
   window.setInterval(refresh, 200);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 }
 /** 토스트만 따로 쓰는 곳 (해피코인 · 거절 알림) */
-export function showToast(html: string): void {
-  const t = document.querySelector<HTMLElement>('#toast');
-  if (!t) return;
-  t.innerHTML = html;
-  t.classList.add('show');
-  window.setTimeout(() => t.classList.remove('show'), 2200);
-}
+export function showToast(html: string): void { pushToast(html); }
 export const failText = (reason: string): string => FAIL[reason] ?? '잠시 뒤에 다시 해 주세요';

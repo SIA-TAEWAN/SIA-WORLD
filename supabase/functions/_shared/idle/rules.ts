@@ -651,14 +651,18 @@ export function runAction(s: IdleState, action: ActionId, args: unknown[], now: 
       break;
     }
     case 'enhance': {
+      // a1 = 몇 번 (꾹 누른 것을 모아 보낸다, 없으면 1). 한 번마다 골드와 한도를 다시 본다: 첫 번째가 안 되면 거절, 그 뒤에 막히면 된 데까지
       const slot = int(a0, 0, 5, 0);
-      const lv = s.enh[slot];
-      if (lv >= B.enhMax) throw new RuleError('enhance max');
-      if (s.gold < B.enhCost[lv]) throw new RuleError('no gold');
-      s.gold -= B.enhCost[lv];
-      s.enh[slot] = lv + 1;
-      s.mis.craft++;
-      s.cnt.craft++;
+      const times = int(a1, 1, B.enhMax, 1);
+      for (let n = 0; n < times; n++) {
+        const lv = s.enh[slot];
+        if (lv >= B.enhMax) { if (n) break; throw new RuleError('enhance max'); }
+        if (s.gold < B.enhCost[lv]) { if (n) break; throw new RuleError('no gold'); }
+        s.gold -= B.enhCost[lv];
+        s.enh[slot] = lv + 1;
+        s.mis.craft++;
+        s.cnt.craft++;
+      }
       break;
     }
     case 'pick': {
@@ -767,22 +771,30 @@ export function runAction(s: IdleState, action: ActionId, args: unknown[], now: 
     case 'master': {
       const e = int(a0, 0, 3, -1);
       if (e < 0 || !s.knights.includes(ELEMS[e])) throw new RuleError('bad knight');
-      if (s.kl[e] >= B.klMax) throw new RuleError('master max');
-      const c = masterCost(s.kl[e]);
-      if (s.books < c) throw new RuleError('no books');
-      s.books -= c;
-      s.kl[e]++;
+      // a1 = 몇 번 (없으면 1). 강화와 같다
+      const times = int(a1, 1, B.klMax, 1);
+      for (let n = 0; n < times; n++) {
+        if (s.kl[e] >= B.klMax) { if (n) break; throw new RuleError('master max'); }
+        const c = masterCost(s.kl[e]);
+        if (s.books < c) { if (n) break; throw new RuleError('no books'); }
+        s.books -= c;
+        s.kl[e]++;
+      }
       break;
     }
     case 'relic': {
       const i = int(a0, 0, RELICS.length - 1, -1);
       if (i < 0) throw new RuleError('bad relic');
-      if (s.relic[i] >= RELICS[i].max) throw new RuleError('relic max');
-      const c = relicCost(i, s.relic[i]);
-      if (s.shards < c) throw new RuleError('no shards');
-      s.shards -= c;
-      s.relic[i]++;
-      if (i === RL.crown) s.autoUlt = true;
+      // a1 = 몇 번 (없으면 1). 강화와 같다
+      const times = int(a1, 1, RELICS[i].max, 1);
+      for (let n = 0; n < times; n++) {
+        if (s.relic[i] >= RELICS[i].max) { if (n) break; throw new RuleError('relic max'); }
+        const c = relicCost(i, s.relic[i]);
+        if (s.shards < c) { if (n) break; throw new RuleError('no shards'); }
+        s.shards -= c;
+        s.relic[i]++;
+        if (i === RL.crown) s.autoUlt = true;
+      }
       break;
     }
     case 'ach': {

@@ -61,6 +61,7 @@ async function createSupabaseApi(): Promise<IdleApi> {
  *   &reset=1 처음부터 · &skip=6h 그만큼 지난 것처럼 · &stage=57 그 스테이지로 · &level=50 · &gold=100000 · &knights=4
  *   &boss=1 지금 스테이지의 보스에 진 상태로 · &pets=1 펫 여섯 마리와 먹이 · &gear=30 장비 30개 · &time=10 시간 10배
  *   &shards=50 정령 조각 · &books=20 기술서 · &wisp=1 정령이 바로 나타남 · &dex=1 도감을 조금 채움
+ *   &coach=1 첫 안내를 처음 온 기기처럼 · &coach=2 배운 것은 두고 (ui/coach.ts 가 읽는다. 자동으로 모는 브라우저에서도 뜬다)
  */
 function createLocalApi(): IdleApi {
   const KEY = 'sia:idle:local';

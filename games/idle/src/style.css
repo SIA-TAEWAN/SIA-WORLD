@@ -100,8 +100,6 @@
 .petpick.on { border-color: var(--up); background: var(--t-growth); } .petpick.on i { background: var(--upf); border-color: var(--up); } .petpick.on i::after { content: ''; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
 .petpick:not(.on) .petimg { filter: grayscale(.6) opacity(.75); } .newpet { width: 130px; height: 130px; object-fit: contain; } .unlockic { width: 84px; height: 84px; object-fit: contain; animation: dg-chest .6s cubic-bezier(.2, 1.6, .4, 1) both; filter: drop-shadow(0 0 10px #ffd766); }
 #panel button { -webkit-touch-callout: none; }
-/* 처음 온 사람 안내 (훈련 칸 맨 위) */
-.guide { margin: 0; padding: 8px 10px; list-style: none; display: grid; gap: 5px; border-radius: 14px; background: var(--t-reward); border: 2px solid var(--gold); font-size: 14px; line-height: 1.3; } .guide li { display: flex; align-items: center; gap: 7px; word-break: keep-all; } .guide img { width: 22px; height: 22px; flex: none; object-fit: contain; } .guide b { color: var(--btnink); }
 
 /* 환생 */
 .segb { position: relative; } .segb .dot { top: 1px; right: 3px; }
@@ -141,7 +139,7 @@
 @keyframes dg-pop { from { transform: scale(.7); opacity: 0; } 60% { transform: scale(1.06); } to { transform: scale(1); opacity: 1; } }
 @keyframes dg-chest { from { transform: scale(.3) translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (max-height: 720px) { #battle { height: min(39dvh, 118vw); } }
-@media (max-height: 640px) { #battle { height: min(37dvh, 118vw); } .row { min-height: 58px; } .btn.tool { min-height: 50px; } .guide .more { display: none; } .guide { padding: 5px 10px; } }
+@media (max-height: 640px) { #battle { height: min(37dvh, 118vw); } .row { min-height: 58px; } .btn.tool { min-height: 50px; } }
 /* 아주 좁은 화면 (320px 폰) */
 @media (max-width: 340px) { .row .sub, .row .sub.big { white-space: normal; font-size: 12.5px; } .strip .cur { font-size: 13px; } .stageplate { width: 44%; } .row { gap: 7px; } .row .name { font-size: 14.5px; } .row .btn { min-width: 70px; padding: 6px 7px; } .btn.up2 { min-width: 86px !important; } .pop .ico { width: 34px; height: 34px; } .day .amt { font-size: 12.5px; } .day .amt img { width: 18px; height: 18px; } .day:last-child .rw { gap: 4px; } .days { gap: 4px; } #battle > .chip { padding: 0 8px; font-size: 12px; } .ult { width: 38px; height: 38px; } }
 /* ---------- 손맛 · 연출 (src/ui/juice.ts) ---------- */
@@ -155,6 +153,8 @@
 .jz-cheer .rays { position: absolute; left: 50%; top: 50%; width: 340px; height: 340px; margin: -170px; border-radius: 50%; background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--c) 70%, transparent) 0 9deg, transparent 9deg 24deg); -webkit-mask: radial-gradient(circle, #000 8%, transparent 68%); mask: radial-gradient(circle, #000 8%, transparent 68%); animation: jz-spin 3s linear infinite; opacity: .8; }
 .jz-cheer b { position: relative; font-size: 40px; letter-spacing: 1px; color: #fff; -webkit-text-stroke: 2px #3a2208; paint-order: stroke fill; text-shadow: 0 0 16px var(--c), 0 3px 0 #3a2208; }
 .jz-cheer span { position: relative; display: block; font-size: 22px; color: var(--c); -webkit-text-stroke: 1px #3a2208; paint-order: stroke fill; text-shadow: 0 2px 0 #3a2208; }
+/* 작은 화면: 글자를 줄여 스테이지 이름 띠 아래에 다 들어가게 (자리는 juice.ts 가 띠 아래로 내린다) */
+.jz-cheer.sm b { font-size: 30px; -webkit-text-stroke-width: 1.5px; } .jz-cheer.sm span { font-size: 17px; } .jz-cheer.sm .rays { width: 260px; height: 260px; margin: -130px; }
 @keyframes jz-cheer { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.3); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.18); } 22% { transform: translate(-50%, -50%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -62%) scale(1.05); } }
 @keyframes jz-spin { to { transform: rotate(360deg); } }
 /* 숫자 · 칸이 통 튄다 */
@@ -198,3 +198,26 @@
 .title .boot.hidden { display: none; }
 #startBtn { width: min(78vw, 300px); flex: none; align-self: center; min-height: 62px; font-size: 24px; letter-spacing: 2px; filter: drop-shadow(0 0 14px rgba(255, 215, 102, .8)); animation: start-in .4s cubic-bezier(.2, 1.6, .4, 1) both; }
 @keyframes start-in { from { opacity: 0; transform: translateY(16px) scale(.8); } to { opacity: 1; transform: none; } }
+/* ---------- 첫 안내: 어둡게 가리고 누를 곳만 뚫는다 (src/ui/coach.ts). 창(.overlay 50)보다 아래, 화면보다 위 ---------- */
+.coach { position: fixed; inset: 0; z-index: 45; pointer-events: none; }
+.coach > i { position: fixed; display: block; }
+/* 뚫린 자리 둘레의 네 칸: 보이지 않고 누르는 것만 막는다. 어둠은 뚫린 자리의 그림자가 그린다 (모서리가 둥글게) */
+.ch-b { pointer-events: auto; }
+.ch-hole { border-radius: 14px; box-shadow: 0 0 0 3px var(--gold2), 0 0 14px 5px rgba(var(--glow), .85), 0 0 0 200vmax rgba(var(--dk), .72); }
+.coach.talk .ch-hole { pointer-events: auto; }
+.ch-hole::after { content: ''; position: absolute; inset: -4px; border-radius: 17px; border: 3px solid #fff; opacity: 0; animation: ch-ping 1.3s ease-out infinite; }
+@keyframes ch-ping { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(1.22); } }
+.ch-hand { width: 48px; height: 58px; margin-left: -24px; z-index: 1; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .5)); }
+.ch-hand.dn { transform: rotate(180deg); }
+.ch-hand svg { display: block; animation: ch-bob .65s ease-in-out infinite alternate; }
+@keyframes ch-bob { from { transform: translateY(0); } to { transform: translateY(9px); } }
+.ch-say { position: fixed; left: 12px; right: 12px; max-width: 400px; margin: 0 auto; padding: 12px 14px 10px; pointer-events: auto; text-align: center; animation: jz-pop .26s cubic-bezier(.2, 1.5, .4, 1); }
+.ch-say p { margin: 0; font-size: 16px; line-height: 1.4; word-break: keep-all; } .ch-say p b { color: var(--up); } .ch-say p small { display: block; margin-top: 3px; font-family: var(--f-text); font-size: 13px; color: var(--dim); }
+.ch-btns { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 9px; } .ch-btns .btn { min-height: 40px; padding: 5px 26px; } .ch-btns .mini { min-height: 40px; }
+@media (max-width: 340px) { .ch-say { left: 8px; right: 8px; padding: 9px 10px 8px; } .ch-say p { font-size: 15px; } }
+@media (prefers-reduced-motion: reduce) { .ch-hole::after, .ch-hand svg, .ch-say { animation: none; } }
+/* 설정 창 */
+.setlist { display: grid; gap: 8px; } .setlist .btn img { width: 22px; height: 22px; }
+/* 알림이 이어서 올 때: 다음 것으로 바뀌는 순간을 알아보게 */
+.toast.next { animation: toast-next .28s ease-out; }
+@keyframes toast-next { from { opacity: .2; filter: brightness(1.7); } }
