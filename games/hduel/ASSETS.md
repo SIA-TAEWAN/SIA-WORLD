@@ -251,3 +251,5 @@
 | `skill_dark` | 어둠 유닛의 기술 | 1.2초 | 1 | `asset_fQdTvvGLz8Dh8dCJoXZh8npV` | `skill_fire` |
 
 소리는 길이와 크기만 재서 확인했습니다 (귀로 들어 보지는 못했습니다). 마음에 들지 않는 것은 같은 이름의 파일만 바꾸면 됩니다.
+
+카드 · 목록용 대표 그림 `b_fallen_face` · `b_treant_face` · `b_serpent_face` · `b_dragon_face` (.webp): 키우기의 몬스터 그림(`games/idle/public/art/mobs`)을 빈 여백만 잘라 낸 것입니다 (새로 생성하지 않음). 원본은 한쪽에 여백이 있어 카드에서 치우쳐 보였습니다.
