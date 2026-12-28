@@ -2,7 +2,7 @@
 import { CHAR, DG, ELEMS, K, REGIONS, ROLE, RULE_NOTE, ST_INFO, hasUlt, isBossStage, pasNote, stageName, stageRegion, STAGES } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import { Battle, needsTarget, statusOf, type BU } from '../../../../supabase/functions/_shared/hsummon/battle.ts';
 import { BOND_TEXT } from '../../../../supabase/functions/_shared/hsummon/bonds-text.ts';
-import { fightOf, tierOpen, type Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
+import { fightOf, tierOpen, type Reward, type XpGain } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import type { BattleView } from '../battle/scene';
 import { bgOf, faceOf } from '../battle/looks';
 import { $, calm, G, NAV, call, closePop, confirmPop, esc, ic, icon, pop, rewardTiles, showToast, flash, title as popTitle } from './core';
@@ -45,20 +45,83 @@ export const fightBusy = (): boolean => playing || starting;
 
 /** 대화 한 줄: cls = 꾸밈 (me · boss · n · sum · it — style.css 의 .story) · face 가 없으면 얼굴 없는 해설 */
 export interface TalkLine { cls: string; face: string; name: string; text: string }
-/** 대화 장면: 한 줄씩 넘긴다. 끝까지 보거나 건너뛰면 끝난다 (스토리와 인연 이야기가 같이 쓴다) */
+/** 대사에서 읽는 감정 표시 (말하는 인물의 머리 위에 잠깐): 놀람 · 물음 · 말줄임 */
+const emoOf = (t: string): string => (/[!！]/.test(t) && /[?？]/.test(t) ? '!?' : /[?？]\s*$/.test(t) || /[?？]\)?$/.test(t) ? '?' : /[!！]/.test(t) ? '!' : /…/.test(t) ? '…' : '');
+/**
+ * 대화 장면 (스토리와 인연 이야기가 같이 쓴다): 배경 위에 인물이 크게 마주 서고 (말하는 쪽이 밝고 앞으로, 듣는 쪽은 어둡게), 아래 얇은 대화 상자에 글자가 한 자씩 찍힌다.
+ * 화면을 누르면 — 찍히는 중이면 그 줄을 다 보여 주고, 다 찍혔으면 다음 줄. 건너뛰기 (#skip) 는 오른쪽 위. 끝까지 보거나 건너뛰면 끝난다.
+ * 자리: 나 (me) · 소환사 (sum) 는 왼쪽, 그 밖의 인물은 오른쪽 (왼쪽이 비어 있으면 손님은 왼쪽). 인물이 하나뿐인 장면은 가운데에 크게.
+ * 해설 (얼굴 없는 줄) 은 인물을 모두 어둡게 하고 가운데에 장소 이름을 띄운다. 움직임 줄이기면 글자는 바로, 들어오기 · 흔들림 · 번쩍임은 없다.
+ */
 export function playLines(lines: TalkLine[], scene: { far: string; ground?: string }): Promise<void> {
   if (!lines.length) return Promise.resolve();
   return new Promise((ok) => {
-    let k = 0;
-    const draw = (): void => {
+    const soft = calm();
+    // 줄마다 선 자리: l · r · (해설) ''. 장면에 나오는 인물이 하나면 가운데
+    const faces = [...new Set(lines.filter((l) => l.face).map((l) => l.face))];
+    const solo = faces.length === 1;
+    const sideOf = new Map<string, 'l' | 'r'>();
+    for (const l of lines) if (l.face && !sideOf.has(l.face)) sideOf.set(l.face, solo || l.cls === 'me' || l.cls === 'sum' ? 'l' : [...sideOf.values()].includes('r') && ![...sideOf.values()].includes('l') ? 'l' : 'r');
+    const p = pop(`<div class="vn${solo ? ' solo' : ''}"><i class="vn-flash"></i><b class="vn-title"></b>
+      <div class="vn-stage"><div class="vn-fig l"><i class="vn-emo"></i><img alt="" /></div><div class="vn-fig r"><i class="vn-emo"></i><img alt="" /></div></div>
+      <button class="btn quiet vn-skip" id="skip" type="button">건너뛰기</button>
+      <div class="vn-box story"><b class="vn-name"></b><p class="vn-text"><span></span><span class="rest"></span></p><button class="vn-next" id="next" type="button" aria-label="다음"></button>
+      <div class="sdots">${lines.map(() => '<i></i>').join('')}</div></div></div>`, { lock: true, scene });
+    const box = p.closest<HTMLElement>('.pop') ?? p;
+    box.classList.add('vnpop');
+    const vn = $('.vn', p), boxEl = $('.vn-box', p), nameEl = $('.vn-name', p), shown = $('.vn-text span', p), rest = $('.vn-text .rest', p), title = $('.vn-title', p);
+    const fig = { l: $('.vn-fig.l', p), r: $('.vn-fig.r', p) };
+    const on: { l: string; r: string } = { l: '', r: '' };
+    const dots = [...p.querySelectorAll<HTMLElement>('.sdots i')];
+    let k = -1, timer = 0, typing = false, over = false;
+    const finishLine = (): void => { window.clearInterval(timer); typing = false; shown.textContent = lines[k].text; rest.textContent = ''; boxEl.classList.add('done'); };
+    const show = (): void => {
       const l = lines[k];
-      const p = pop(`<div class="story ${l.cls}">${l.face ? `<img alt="" src="${l.face}" /><b>${esc(l.name)}</b>` : `<b class="narr">${esc(l.name)}</b>`}<p>${esc(l.text)}</p></div>
-        <div class="two wide1"><button class="btn gold big" id="next" type="button">${k + 1 < lines.length ? '다음' : '확인'}</button><button class="btn big quiet" id="skip" type="button">건너뛰기</button></div><div class="sdots">${lines.map((_, j) => `<i class="${j <= k ? 'on' : ''}"></i>`).join('')}</div>`, { lock: true, scene });
-      $('#next', p).onclick = () => { if (++k < lines.length) draw(); else end(); };
-      $('#skip', p).onclick = end;
+      const side = l.face ? sideOf.get(l.face)! : '';
+      boxEl.className = 'vn-box story ' + l.cls + (side ? ' at-' + side : '');
+      nameEl.textContent = l.name;
+      dots.forEach((d, j) => d.classList.toggle('on', j <= k));
+      // 해설: 장소 이름이 가운데에 뜬다
+      title.textContent = l.face ? '' : l.name;
+      title.classList.toggle('on', !l.face);
+      for (const s of ['l', 'r'] as const) {
+        const f = fig[s], img = f.querySelector('img')!, mine = s === side;
+        if (mine && on[s] !== l.face) {
+          // 새 인물: 제 쪽에서 미끄러져 들어온다 (보스가 처음 나오면 화면이 번쩍)
+          on[s] = l.face;
+          img.src = l.face;
+          f.classList.toggle('icon', l.cls === 'sum');
+          f.classList.remove('in'); void f.offsetWidth; f.classList.add('in', 'has');
+          if (l.cls === 'boss' && !soft) { vn.classList.remove('flash'); void vn.offsetWidth; vn.classList.add('flash'); }
+        }
+        f.classList.toggle('talk', mine);
+        const emo = f.querySelector<HTMLElement>('.vn-emo')!;
+        const e = mine ? emoOf(l.text) : '';
+        emo.textContent = e;
+        emo.classList.remove('pop');
+        if (e) { void emo.offsetWidth; emo.classList.add('pop'); }
+        if (mine && !soft) { f.classList.remove('hop'); void f.offsetWidth; f.classList.add('hop'); }
+      }
+      // 보스가 소리치면 화면이 흔들린다
+      if (!soft && l.cls === 'boss' && /[!！]/.test(l.text)) { vn.classList.remove('shake'); void vn.offsetWidth; vn.classList.add('shake'); }
+      window.clearInterval(timer);
+      boxEl.classList.remove('done');
+      if (soft) { finishLine(); return; }
+      let n = 0;
+      const chars = [...l.text];
+      shown.textContent = ''; rest.textContent = l.text; typing = true;
+      timer = window.setInterval(() => {
+        if (!p.isConnected) { window.clearInterval(timer); return; }
+        n++;
+        shown.textContent = chars.slice(0, n).join(''); rest.textContent = chars.slice(n).join('');
+        if (n >= chars.length) finishLine();
+      }, 26);
     };
-    const end = (): void => { closePop(); ok(); };
-    draw();
+    const end = (): void => { if (over) return; over = true; window.clearInterval(timer); closePop(); ok(); };
+    const step = (): void => { if (over) return; if (typing) return finishLine(); if (++k < lines.length) show(); else end(); };
+    $('#skip', p).onclick = (e) => { e.stopPropagation(); end(); };
+    vn.onclick = step;
+    k = 0; show();
   });
 }
 /** 스토리 장면 하나 (아직 안 본 것만). 끝나면 봤다고 적는다 */
@@ -289,6 +352,30 @@ export async function fight(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number
   starting = true;
   try { return await fightOnce(kind, id, tier, resume); } finally { starting = false; }
 }
+/**
+ * 결과 창의 전투 경험치 줄: 출전한 캐릭터마다 얼굴 · 레벨 · 막대. 막대는 받기 전 자리에서 시작해 xpPlay 가 채운다.
+ * 레벨 상한 (n = 0) 이면 막대가 가득 찬 채 '최대'.
+ */
+const xpPct = (x: number, n: number): number => (n > 0 ? Math.min(100, Math.round((x / n) * 100)) : 100);
+function xpHtml(list: XpGain[], gain: number): string {
+  const st = (u: number): number => G.s.chars.find((c) => c.u === u)?.st ?? 1;
+  return `<div class="xprow" aria-label="전투 경험치 +${gain}"><span class="xpcap">전투 경험치 <b>+${gain}</b></span><div class="xpl">${list.map((g, i) => `<div class="xpc" data-xp="${i}"><img alt="${esc(CHAR[g.c].name)}" src="${faceOf(g.c, Math.min(st(g.u), 4))}" /><b class="xplv">Lv.${g.lv0}</b><i class="xpbar"><i style="width:${xpPct(g.x0, g.n0)}%"></i></i></div>`).join('')}</div></div>`;
+}
+/** 막대가 차오른다. 레벨이 올랐으면 끝까지 찬 뒤 새 레벨로 바뀌며 반짝인다 (움직임 줄이기면 바로 결과만) */
+function xpPlay(p: HTMLElement, list: XpGain[]): void {
+  let rang = false;
+  list.forEach((g, i) => {
+    const el = p.querySelector<HTMLElement>(`[data-xp="${i}"]`);
+    const bar = el?.querySelector<HTMLElement>('.xpbar > i'), lv = el?.querySelector<HTMLElement>('.xplv');
+    if (!el || !bar || !lv) return;
+    const up = g.lv1 > g.lv0;
+    const done = (): void => { if (!p.isConnected) return; lv.textContent = g.n1 > 0 ? 'Lv.' + g.lv1 : 'Lv.' + g.lv1 + ' 최대'; if (up) { el.classList.add('up'); if (!rang) { rang = true; G.d.sfx('levelup'); } } };
+    if (calm()) { bar.style.width = xpPct(g.x1, g.n1) + '%'; done(); return; }
+    window.setTimeout(() => { if (p.isConnected) bar.style.width = (up ? 100 : xpPct(g.x1, g.n1)) + '%'; }, 500 + i * 90);
+    if (up) window.setTimeout(() => { if (!p.isConnected) return; bar.classList.add('jump'); bar.style.width = '0%'; void bar.offsetWidth; bar.classList.remove('jump'); bar.style.width = xpPct(g.x1, g.n1) + '%'; done(); }, 1150 + i * 90);
+    else window.setTimeout(done, 1000 + i * 90);
+  });
+}
 /** 시작 단추를 연달아 눌러도 전투는 하나만 (그림 모듈 · 서버 응답을 기다리는 사이) */
 let starting = false;
 async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, tier: number, resume: boolean): Promise<FightEnd | null> {
@@ -368,7 +455,7 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
     if (!(await confirmPop('결과를 보내지 못했어요', '<p>연결을 확인하고 다시 보내 주세요.</p>', '다시 보내기'))) { leave(); return null; }
     rep = await call('finish', [inputs], true);
   }
-  const out = rep.out as { win?: boolean; bad?: boolean; stars?: number; first?: boolean; floor?: number; reward?: Reward; rounds?: number; deaths?: number; x2?: boolean; none?: boolean };
+  const out = rep.out as { win?: boolean; bad?: boolean; stars?: number; first?: boolean; floor?: number; reward?: Reward; rounds?: number; deaths?: number; x2?: boolean; none?: boolean; xp?: XpGain[]; xpGain?: number };
   const win = !!out.win && !out.bad;
   // 보스 곡은 전투까지만: 결과 소리가 울리는 동안 배경음이 물러났다가 여느 곡으로 돌아온다 (sfx.ts 의 HUSH)
   G.d.bgm('main');
@@ -405,11 +492,12 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
     const emb = win && icon('em_win') ? `<img class="emb" alt="" src="${icon('em_win')}" />` : '';
     const p = pop(`${emb}<div class="bigt ${win ? 'win' : 'lose'}">${out.bad ? '기록 오류' : win ? '승리!' : '패배'}</div>${hell ? '<p class="hardtag helltag">지옥</p>' : hard ? '<p class="hardtag">어려움</p>' : ''}
       ${win && out.stars ? `<div class="bigstars">${[1, 2, 3].map((i) => `<i class="${i <= out.stars! ? 'on' : ''}" style="animation-delay:${i * 0.18}s">★</i>`).join('')}</div>${out.stars < 3 ? `<div class="crit">${crit.map((c, i) => `<span class="${critOk[i] ? 'ok' : ''}">${c}</span>`).join('')}</div>` : ''}` : ''}
-      ${win && out.floor ? `<p class="bignum"><b>${out.floor}</b><small>층 돌파!</small></p>` : ''}${winSay}${win && out.reward ? `<div class="rewbox">${out.x2 ? '<span class="rib x2">주말 2배</span>' : ''}${rewardTiles(out.reward)}</div>` : ''}${win && out.none ? '<p class="hint">오늘은 이 던전의 보상을 더 받을 수 없어요</p>' : ''}${openedHtml}${win ? '' : out.bad ? '<p><small>전투 기록이 맞지 않아 이번 판은 기록되지 않았어요.</small></p>' : tips}
+      ${win && out.floor ? `<p class="bignum"><b>${out.floor}</b><small>층 돌파!</small></p>` : ''}${winSay}${win && out.xp?.length ? xpHtml(out.xp, out.xpGain ?? 0) : ''}${win && out.reward ? `<div class="rewbox">${out.x2 ? '<span class="rib x2">주말 2배</span>' : ''}${rewardTiles(out.reward)}</div>` : ''}${win && out.none ? '<p class="hint">오늘은 이 던전의 보상을 더 받을 수 없어요</p>' : ''}${openedHtml}${win ? '' : out.bad ? '<p><small>전투 기록이 맞지 않아 이번 판은 기록되지 않았어요.</small></p>' : tips}
       <div class="two">${win && nextId >= 0 ? '<button class="btn gold big" id="next" type="button">다음 스테이지</button>' : win && kind === 'tower' ? '<button class="btn gold big" id="next" type="button">다음 층</button>' : win ? '' : '<button class="btn gold big" id="again" type="button">다시 도전</button>'}
       <button class="btn big${win && nextId < 0 && kind !== 'tower' ? ' gold' : ' quiet'}" id="ok" type="button">확인</button></div>`, { lock: true, tint: win ? 'gold' : 'red' });
     p.querySelector<HTMLImageElement>('.emb')?.addEventListener('error', (e) => (e.target as HTMLElement).remove());
     if (win && out.stars) starSfx(out.stars, () => p.isConnected);
+    if (win && out.xp?.length) xpPlay(p, out.xp);
     for (const k of ['next', 'ok', 'again', 'growGo']) { const el = p.querySelector<HTMLElement>('#' + k); if (el) el.onclick = () => { closePop(); ok(k); }; }
   });
   leave();

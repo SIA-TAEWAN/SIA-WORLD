@@ -7,7 +7,7 @@ import {
 import { LOCAL_MODE } from '../net/local';
 import { startTut } from './tut';
 import { $, CUR, G, call, charCard, closePop, cur, elDot, esc, flash, gotToast, ic, icon, num, onSeg, pop, rewardHtml, rewardTiles, seg, setVal, showToast, title } from './core';
-import { UI, bgOf } from '../battle/looks';
+import { UI, bgOf, faceOf } from '../battle/looks';
 import { playStory } from './fight';
 import { SETTINGS, setSetting, type Settings } from '../settings';
 import { openCoupon, openEvents } from './events';
@@ -18,9 +18,12 @@ const bar = (v: number, max: number, text = ''): string => `<div class="pbar${te
 const lockIc = (): string => `<img class="lockic" alt="잠김" src="${icon('lock')}" />`;
 /** 받을 것이 있는 줄의 오른쪽 끝: 받을 수 있으면 '받기', 받았으면 체크, 아니면 아무것도 없다 */
 const state = (ready: boolean, done: boolean): string => (done ? '<i class="chk on" aria-label="받음"></i>' : ready ? '<span class="claim">받기</span>' : '');
+/** 할 일의 이름에서 고르는 작은 그림 (글만 있는 줄이 한눈에 구분되게). 맞는 것이 없으면 두루마리 */
+const TASK_IC: [RegExp, string][] = [[/모두 완료/, 'box_legendary'], [/뽑기/, 'gacha'], [/탑/, 'tower'], [/던전/, 'box_epic'], [/아레나/, 'rank'], [/레벨|진급|단계|초월|성장/, 'promote'], [/장비|강화/, 'armor'], [/보스/, 'rank'], [/수집|도감/, 'dex'], [/별/, 'goal'], [/스테이지|지역/, 'dungeon'], [/누적|출석/, 'new']];
+const taskIcon = (name: string): string => icon(TASK_IC.find(([re]) => re.test(name))?.[1] ?? 'quest') || icon('quest');
 /** 보상 줄 하나 (누르면 받는다 — 받을 수 있을 때만 눌린다) */
 export const taskRow = (attr: string, name: string, v: number, need: number, rew: string, ready: boolean, done: boolean): string =>
-  `<button class="row plate task${ready ? ' ready' : ''}${done ? ' done' : ''}" type="button" ${attr}${ready ? '' : ' disabled'}><span><b>${name}</b>${bar(v, need, Math.min(v, need) + '/' + need)}</span><span class="rw">${rew}</span>${state(ready, done)}</button>`;
+  `<button class="row plate task${ready ? ' ready' : ''}${done ? ' done' : ''}" type="button" ${attr}${ready ? '' : ' disabled'}><img class="tk-ic" alt="" src="${taskIcon(name)}" /><span><b>${name}</b>${bar(v, need, Math.min(v, need) + '/' + need)}</span><span class="rw">${rew}</span>${state(ready, done)}</button>`;
 /** '모두 받기' 는 언제나 목록 위에 둔다: 목록이 길어도 (업적 · 우편) 창을 열자마자 보인다 */
 const allBtn = (on: boolean): string => `<button class="btn gold big" id="all" type="button"${on ? '' : ' disabled'}>모두 받기</button>`;
 
@@ -144,7 +147,7 @@ function stories(): void {
   const names = ['시작', '보스 앞', '보스 뒤'];
   // 본 이야기만 열린다. '보스 뒤' 는 첫 클리어 직후 한 번만 뜨므로, 그때 못 봤어도 (앱을 닫음 · 저장 실패) 그 지역의 보스를 깼으면 여기서 볼 수 있다
   const seen = (i: number, k: number): boolean => s.story.includes(i * 3 + k) || (k === 2 && s.stars[i * 10 + 9] > 0);
-  const rows = REGIONS.map((r, i) => `<div class="srow" style="background-image:url('${bgOf('stage', i * 10).far}')"><b>${i + 1}. ${r.name}</b><small>${r.story}</small><div class="three">${[0, 1, 2].map((k) => `<button class="btn" type="button" data-s="${i * 3 + k}"${seen(i, k) ? '' : ' disabled'}>${seen(i, k) ? '' : lockIc()}${names[k]}</button>`).join('')}</div></div>`).join('');
+  const rows = REGIONS.map((r, i) => `<div class="srow art${[0, 1, 2].some((k) => seen(i, k)) ? '' : ' off'}"><div class="sr-pic" style="background-image:url('${bgOf('stage', i * 10).far}')"><img alt="" src="${faceOf(r.boss)}" /><b>${i + 1}. ${r.name}</b><span class="sr-n">${[0, 1, 2].filter((k) => seen(i, k)).length}/3</span></div><small>${r.story}</small><div class="three">${[0, 1, 2].map((k) => `<button class="btn${seen(i, k) ? ' seen' : ''}" type="button" data-s="${i * 3 + k}"${seen(i, k) ? '' : ' disabled'}>${seen(i, k) ? ic('story') : lockIc()}${names[k]}</button>`).join('')}</div></div>`).join('');
   const p = pop(`${title('지난 이야기', 'story')}<div class="list">${rows}</div>`, { wide: true });
   for (const b of p.querySelectorAll<HTMLElement>('[data-s]')) b.onclick = () => { void playStory(Number(b.dataset.s), true).then(stories); };
 }
