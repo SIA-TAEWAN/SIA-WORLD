@@ -473,13 +473,19 @@ class Battle extends Phaser.Scene {
       fontFamily: F_UI, fontSize: `${Math.round(size * this.u)}px`, color, stroke: crit ? '#8a1408' : '#3a2208', strokeThickness: Math.round((crit ? 6 : 4) * this.u),
     }).setOrigin(0.5, 1).setDepth(crit ? 26 : 25);
     if (big) t.setScale(crit && !CALM ? 2.1 : 1.5);
+    // 오른쪽 끝의 몬스터 위에서도 숫자가 화면 밖으로 잘리지 않게 안쪽으로 당긴다 (크게 튀어나올 때도, 제 크기로 돌아온 뒤에도)
+    const at = t.x;
+    const fit = (scale: number): number => { const half = (t.width * scale) / 2 + 4; return half * 2 >= this.W ? this.W / 2 : Math.min(this.W - half, Math.max(half, at)); };
+    t.x = fit(t.scale);
     if (crit && !CALM) t.setAngle(Math.random() < 0.5 ? -10 : 10);
-    this.tweens.add({ targets: t, y: y - (crit ? 44 : 34) * this.u, scale: 1, angle: 0, duration: big ? 300 : 200, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: t, x: fit(1), y: y - (crit ? 44 : 34) * this.u, scale: 1, angle: 0, duration: big ? 300 : 200, ease: 'Back.easeOut' });
     this.tweens.add({ targets: t, alpha: 0, delay: crit ? hold + 160 : hold, duration: 260, onComplete: () => t.destroy() });
   }
   private say(text: string, color: number, sec: number): void {
     this.banner?.destroy();
-    const t = (this.banner = this.add.text(this.W / 2, this.H * 0.45, text, {
+    // 작은 폰에서는 위쪽 스테이지 칸 · 던전 띠 (화면 위에서 102px 까지) 에 가리지 않게 그 아래에
+    const css = this.H / (this.game.canvas.clientHeight || this.H);
+    const t = (this.banner = this.add.text(this.W / 2, Math.max(this.H * 0.45, 104 * css + 20 * this.u), text, {
       fontFamily: F_UI, fontSize: `${Math.round(30 * this.u)}px`, color: `#${color.toString(16).padStart(6, '0')}`, stroke: '#3a2208', strokeThickness: Math.round(6 * this.u),
     }).setOrigin(0.5).setDepth(40).setScale(0.6).setAlpha(0));
     this.tweens.add({ targets: t, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });
