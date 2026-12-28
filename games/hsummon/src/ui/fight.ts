@@ -1,11 +1,11 @@
 /** 전투 진행 (HTML 쪽): 차례 · 행동 버튼 · 대상 고르기 · 자동 · 배속 · 결과. 그림은 battle/scene.ts */
-import { CHAR, DG, ELEMS, K, REGIONS, ROLE, RULE_NOTE, ST_INFO, hasUlt, isBossStage, pasNote, stageName, stageRegion, STAGES } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { CHAR, DG, ELEMS, K, REGIONS, wardBreakers, ROLE, RULE_NOTE, ST_INFO, hasUlt, isBossStage, pasNote, stageName, stageRegion, STAGES } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import { Battle, needsTarget, statusOf, type BU } from '../../../../supabase/functions/_shared/hsummon/battle.ts';
 import { BOND_TEXT } from '../../../../supabase/functions/_shared/hsummon/bonds-text.ts';
 import { fightOf, tierOpen, type Reward, type XpGain } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import type { BattleView } from '../battle/scene';
 import { bgOf, faceOf } from '../battle/looks';
-import { $, calm, G, NAV, call, closePop, confirmPop, esc, ic, icon, pop, rewardTiles, showToast, synChips, flash, title as popTitle } from './core';
+import { elDot, $, calm, G, NAV, call, closePop, confirmPop, esc, ic, icon, pop, rewardTiles, showToast, synChips, flash, title as popTitle } from './core';
 import { SETTINGS } from '../settings';
 import { TUT } from '../tut';
 import { FEAT, OPEN_AT, TOOL_NAME, autoOpen, markFeats, newFeats, newlyOpen, speedOpen, type Tool } from '../unlock';
@@ -157,12 +157,33 @@ function hud(b: Battle, title: string): void {
   const allies = b.units.filter((u) => u.side === 0).map((u) => `<div class="ally${u.dead ? ' dead' : ''}${b.cur === u ? ' now' : ''}" data-u="${u.i}"><img alt="" src="${faceOf(u.c, Math.min(u.st, 4))}" />
     <div><div class="pbar hp"><i style="width:${Math.max(0, (u.hp * 100) / u.max)}%"></i></div><div class="pbar gold"><i style="width:${hasUlt(u.def, u.st) ? u.gauge : 0}%"></i></div><div class="stb">${u.dead ? '' : badges(u, 4)}</div></div></div>`).join('');
   if (allies !== hudKey[1]) { hudKey[1] = allies; $('#allies').innerHTML = allies; }
+  warn(b);
   hudB = b;
   // 열려 있는 유닛 정보 창은 전투가 흘러가는 대로 고쳐 그린다
   if (infoOf >= 0 && document.querySelector('.uinfo')) drawInfo();
 }
+/**
+ * 보스 기믹 경고 띠 (전투판 위): 지금 보스가 하고 있는 것과 맞서는 법 한 줄. 아무 태세도 아니면 숨긴다.
+ * 힘 모으기는 몇 번 더 맞혀야 끊기는지도 보여 준다.
+ */
+function warn(b: Battle): void {
+  const el = document.getElementById('bWarn');
+  if (!el) return;
+  const u = b.units.find((x) => x.side === 1 && !x.dead && x.gm.length > 0);
+  const cg = u?.gm.find((g) => g.k === 'charge');
+  const html = !u ? ''
+    : u.charging && cg ? `${ic('ult')}<p><b>힘 모으는 중!</b>스킬 · 필살기로 맞혀 끊어요 <em>${Math.min(u.brk, cg.v)}/${cg.v}</em></p>`
+    : u.reflect > 0 ? `${ic('def')}<p><b>반사 태세</b>지금 보스를 때리면 피해가 돌아와요</p>`
+    : u.ward > 0 ? `${ic('def')}<p><b>원소 방패</b>${wardBreakers(u.c).map((e) => elDot(e)).join('')} 속성으로 치면 깨져요</p>`
+    : '';
+  if (el.dataset.k === html) return;
+  el.dataset.k = html;
+  el.innerHTML = html;
+  el.classList.toggle('hidden', !html);
+  el.classList.toggle('hot', !!u?.charging);
+}
 /** 상태 배지 (작은 색 칸에 한 글자): 누르면 나오는 유닛 정보 창에 이름과 설명이 있다 */
-const ST_CH: Record<string, string> = { burn: '화', poison: '독', stun: '기', bind: '묶', slow: '둔', atkdn: '약', wet: '젖', shock: '감', bleed: '혈', taunt: '도', shield: '막', defup: '방', dmgdn: '덜', haste: '속', atkup: '공', charging: '!', enrage: '노' };
+const ST_CH: Record<string, string> = { burn: '화', poison: '독', stun: '기', bind: '묶', slow: '둔', atkdn: '약', wet: '젖', shock: '감', bleed: '혈', taunt: '도', shield: '막', defup: '방', dmgdn: '덜', haste: '속', atkup: '공', charging: '!', enrage: '노', ward: '벽', reflect: '반' };
 const badge = (k: string, n = 0): string => `<i class="sb sb-${k}${ST_INFO[k]?.good ? ' good' : ''}">${ST_CH[k] ?? '?'}${k === 'poison' && n > 1 ? `<sup>${n}</sup>` : ''}</i>`;
 const badges = (u: BU, max: number): string => { const l = statusOf(u).filter((x) => x.k !== 'charging'); return l.slice(0, max).map((x) => badge(x.k, x.n)).join('') + (l.length > max ? `<i class="sb more">+${l.length - max}</i>` : ''); };
 let hudB: Battle | null = null;

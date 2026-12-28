@@ -165,6 +165,8 @@ export const ST_INFO: Record<string, { n: string; d: string; good?: boolean }> =
   haste: { n: '가속', d: '속도가 올라요', good: true },
   atkup: { n: '공격 증가', d: '공격이 올라요', good: true },
   charging: { n: '필살기 준비', d: '다음 차례에 필살기를 써요' },
+  ward: { n: '원소 방패', d: '받는 피해가 크게 줄어요. 유리한 속성으로 치면 깨지고 감전돼요' },
+  reflect: { n: '반사 태세', d: '지금 때리면 준 피해의 일부가 되돌아와요 (보스의 다음 차례까지)' },
   enrage: { n: '격노', d: '체력이 절반 아래로 내려간 지옥의 보스: 공격 +40% · 속도 +20%' },
 };
 const stNames = (st: St[] | undefined): string => (st ?? []).map((x) => ST_INFO[x].n).join(' · ');
@@ -509,7 +511,54 @@ export interface Spec {
   pas?: boolean; ex?: Pas[];
   /** 적 보스: 체력이 절반 아래로 내려가면 격노한다 (지옥 난이도) */
   enr?: number;
+  /** 적 보스의 기믹 (GIMMICK 표 — 지역 보스 · 탑 보스 · 주간 보스) */
+  gm?: Gm[];
+  /** 인연 보상: 그 캐릭터의 이야기를 모두 읽었다 (체력 · 공격 +BOND_STAT%) */
+  bd?: number;
 }
+/**
+ * 보스 기믹 (PRD '보스 기믹'). 자동 전투는 기본 대응만 하고 (battle.ts pick), 손으로 하면 더 잘 넘긴다.
+ *   charge  힘 모으기: 필살기 예고(행동 3) 뒤 다음 차례까지 스킬 · 필살기로 보스를 v 번 맞히면 끊기고 한 턴 기절한다 (기본 공격은 세지 않는다). 못 끊으면 필살기 위력 +pw%
+ *   ward    원소 방패: 보스의 at 번째 차례부터 every 차례마다 두른다 (보스의 두 차례 동안). 받는 피해 −v%, 유리한 속성으로 치면 깨지고 감전
+ *   reflect 반사 태세: at 번째 차례부터 every 차례마다, 다음 차례까지. 때린 쪽이 준 피해의 v% 를 돌려받는다 (이것으로 쓰러지지는 않는다)
+ *   summon  졸개 소환: 체력이 v% 아래로 내려가면 한 번, 빈 자리에 add 를 부른다 (불려 온 졸개의 체력은 GM.summon.hpPct%)
+ * 세기 g 0 … 3: 0 은 보통 1 · 2지역 (기회만 주고 벌은 거의 없다), 1 은 보통 3 … 7지역, 2 는 보통 8 … 10지역과 어려움, 3 은 지옥.
+ */
+export type GmK = 'charge' | 'ward' | 'reflect' | 'summon';
+export interface Gm { k: GmK; v: number; pw?: number; at?: number; every?: number; add?: Spec[] }
+export const GM = {
+  charge: { brk: [2, 2, 3, 3], pw: [0, 15, 30, 45] },
+  ward: { cut: [25, 35, 45, 55], at: 2, every: 5, turns: 2 },
+  reflect: { back: [40, 80, 120, 160], at: 2, every: 3 },
+  summon: { hp: 50, n: [1, 1, 1, 2], hpPct: 50 },
+} as const;
+/** 보스마다의 기믹: 첫째는 늘, 둘째는 세기 2부터 */
+export const GIMMICK: Record<string, GmK[]> = {
+  b_slime: ['charge'], b_treant: ['charge', 'reflect'], b_serpent: ['summon', 'charge'], b_sphinx: ['ward', 'charge'], b_dragon: ['charge', 'ward'],
+  b_fallen: ['reflect', 'charge'], b_sky: ['ward', 'summon'], b_tower: ['reflect', 'ward'], b_giant: ['charge', 'reflect'], b_guardian: ['ward', 'summon'],
+  b_kraken: ['summon', 'charge'], b_queen: ['summon', 'ward'], b_shade: ['reflect', 'ward'],
+};
+export const GM_INFO: Record<GmK, { n: string; st: string; does: string; tip: string }> = {
+  charge: { n: '힘 모으기', st: 'charging', does: '힘을 모은 뒤 다음 차례에 큰 필살기를 써요', tip: '모으는 동안 스킬 · 필살기로 맞히면 끊겨요' },
+  ward: { n: '원소 방패', st: 'ward', does: '방패를 두르면 피해가 크게 줄어요', tip: '유리한 속성으로 치면 깨져요' },
+  reflect: { n: '반사 태세', st: 'reflect', does: '태세 중에 맞으면 피해를 되돌려요', tip: '풀릴 때까지 부하를 치거나 회복해요' },
+  summon: { n: '졸개 소환', st: '', does: '체력이 절반 아래로 내려가면 부하를 불러요', tip: '광역 기술을 아껴 두면 좋아요' },
+};
+/** 기믹의 세기: 스테이지 (지역 r 1 … 10 · 난이도) · 탑 (층) */
+export const stageGm = (r: number, tier: number): number => (tier === 2 ? 3 : tier === 1 ? 2 : r <= 2 ? 0 : r <= 7 ? 1 : 2);
+export const towerGm = (f: number): number => (f < 25 ? 0 : f < 50 ? 1 : f < 75 ? 2 : 3);
+/** 보스 c 의 기믹 (세기 g · 불러낼 졸개 adds). 둘째 기믹은 한 박자 늦게 시작한다 (같은 차례에 겹치지 않게) */
+export function gimmicks(c: string, g: number, adds: Spec[] = []): Gm[] {
+  const lv = Math.min(3, Math.max(0, g));
+  return (GIMMICK[c] ?? []).slice(0, lv >= 2 ? 2 : 1).map((k, i): Gm => {
+    if (k === 'charge') return { k, v: GM.charge.brk[lv], pw: GM.charge.pw[lv] };
+    if (k === 'ward') return { k, v: GM.ward.cut[lv], at: GM.ward.at + i * 2, every: GM.ward.every };
+    if (k === 'reflect') return { k, v: GM.reflect.back[lv], at: GM.reflect.at + i * 2, every: GM.reflect.every };
+    return { k, v: GM.summon.hp, add: adds.slice(0, GM.summon.n[lv]).map((s) => ({ ...s, hpM: Math.floor(((s.hpM ?? 100) * GM.summon.hpPct) / 100) })) };
+  });
+}
+/** 방패를 깨는 원소 (그 보스의 원소에 강한 둘) */
+export const wardBreakers = (c: string): Elem[] => ELEMS.filter((e) => STRONG[e].includes(CHAR[c].elem));
 export interface Stats { hp: number; atk: number; def: number; spd: number; crit: number; fx: string[] }
 const pct = (v: number, p: number): number => Math.floor((v * p) / 100);
 export function statsOf(s: Spec): Stats {
@@ -552,19 +601,21 @@ const FRONT_ORDER: Role[] = ['tank', 'melee', 'fast', 'control', 'support', 'ran
 export const frontRank = (id: string): number => FRONT_ORDER.indexOf(CHAR[id].role);
 const line = (list: Spec[]): Spec[] => list.slice().sort((a, b) => (a.boss ? -1 : 0) - (b.boss ? -1 : 0) || frontRank(a.c) - frontRank(b.c));
 const foe = (c: string, lv: number, st = 1, hp: number = K.eHp, atk: number = K.eAtk): Spec => ({ c, st, lv, hpM: hp, atkM: atk });
-const boss = (c: string, lv: number, hp: number = K.eHp, atk: number = K.eAtk): Spec => ({ c, st: 1, lv, hpM: Math.floor((hp * K.bossHp) / 100), atkM: Math.floor((atk * K.bossAtk) / 100), boss: true, pas: true });
+const boss = (c: string, lv: number, hp: number = K.eHp, atk: number = K.eAtk, gm: Gm[] = []): Spec => ({ c, st: 1, lv, hpM: Math.floor((hp * K.bossHp) / 100), atkM: Math.floor((atk * K.bossAtk) / 100), boss: true, pas: true, ...(gm.length ? { gm } : {}) });
 
 /** 전투의 규칙 (탑 10층마다 하나) */
 export type Rule = '' | 'hard' | 'swift' | 'rage' | 'time' | 'dry';
 export const RULES: Rule[] = ['hard', 'swift', 'rage', 'time', 'dry'];
 export const RULE_NOTE: Record<Rule, string> = { '': '', hard: '단단한 적: 적 체력 1.5배', swift: '날쌘 적: 적 속도 1.4배', rage: '성난 보스: 보스 공격 1.4배', time: '턴 압박: 20턴 안에', dry: '메마른 땅: 회복 절반' };
 export interface Fight { waves: Spec[][]; rule: Rule; boss: boolean }
-const withRule = (waves: Spec[][], rule: Rule): Spec[][] => waves.map((w) => w.map((s) => ({
+const ruled = (s: Spec, rule: Rule): Spec => ({
   ...s,
   hpM: rule === 'hard' ? pct(s.hpM ?? 100, 150) : s.hpM,
   spdM: rule === 'swift' ? 140 : s.spdM,
   atkM: rule === 'rage' && s.boss ? pct(s.atkM ?? 100, 140) : s.atkM,
-})));
+  ...(s.gm ? { gm: s.gm.map((g) => (g.add ? { ...g, add: g.add.map((x) => ruled(x, rule)) } : g)) } : {}),
+});
+const withRule = (waves: Spec[][], rule: Rule): Spec[][] => waves.map((w) => w.map((s) => ruled(s, rule)));
 
 /**
  * 어려움 난이도 (PRD '어려움'). 같은 100 스테이지를 더 센 적으로: 적 레벨 61 … 89, 지역마다 hp · atk 배율(K.rHp · K.rAtk 자리),
@@ -641,15 +692,19 @@ export function stageFight(id: number, diff: boolean | number = false): Fight {
   const st = hell ? 3 : hard ? (r >= 4 ? 3 : 2) : r >= 8 ? 3 : r >= 5 ? 2 : 1;
   // 이 지역의 적 배율 (K.rHp · K.rAtk, 어려움은 HARD, 지옥은 HELL)
   const eh = hell ? HELL.hp[r - 1] : hard ? HARD.hp[r - 1] : K.rHp[r - 1], ea = hell ? HELL.atk[r - 1] : hard ? HARD.atk[r - 1] : K.rAtk[r - 1];
-  const f = stageWaves(r, n, lv, st, eh, ea, prev, pick);
+  const f = stageWaves(r, n, lv, st, eh, ea, prev, pick, stageGm(r, tier));
   // 어려움: 모든 적이 고유 능력을 쓰고, 지역 특성이 덧붙는다. 지옥: 지역 특성이 둘이고 보스가 격노한다
-  if (hard) f.waves = f.waves.map((w) => w.map((s) => ({ ...s, pas: true, ex: [HARD.affix[r - 1].pas] })));
-  if (hell) f.waves = f.waves.map((w) => w.map((s) => ({ ...s, pas: true, ex: HELL.affix[r - 1].pas, ...(s.boss ? { enr: 1 } : {}) })));
+  // (보스가 불러내는 졸개도 같은 것을 받는다)
+  const up = (s: Spec): Spec => {
+    const x: Spec = hell ? { ...s, pas: true, ex: HELL.affix[r - 1].pas, ...(s.boss ? { enr: 1 } : {}) } : { ...s, pas: true, ex: [HARD.affix[r - 1].pas] };
+    return x.gm ? { ...x, gm: x.gm.map((g) => (g.add ? { ...g, add: g.add.map(up) } : g)) } : x;
+  };
+  if (hard || hell) f.waves = f.waves.map((w) => w.map(up));
   return f;
 }
-function stageWaves(r: number, n: number, lv: number, st: number, eh: number, ea: number, prev: string[], pick: (i: number) => string): Fight {
+function stageWaves(r: number, n: number, lv: number, st: number, eh: number, ea: number, prev: string[], pick: (i: number) => string, g: number): Fight {
   const mob = (c: string, l: number, t: number): Spec => foe(c, l, t, eh, ea);
-  if (n === 10) return { boss: true, rule: '', waves: [line([mob(pick(0), lv, st), mob(pick(1), lv, st), mob(pick(2), lv, st)]), line([boss(REGIONS[r - 1].boss, lv, eh, ea), mob(pick(1), lv, st), mob(pick(2), lv, st)])] };
+  if (n === 10) return { boss: true, rule: '', waves: [line([mob(pick(0), lv, st), mob(pick(1), lv, st), mob(pick(2), lv, st)]), line([boss(REGIONS[r - 1].boss, lv, eh, ea, gimmicks(REGIONS[r - 1].boss, g, [mob(pick(0), lv, st), mob(pick(1), lv, st)])), mob(pick(1), lv, st), mob(pick(2), lv, st)])] };
   if (n === 5) {
     const big: Spec = { ...mob(pick(0), lv, st), hpM: Math.floor((eh * K.bigHp) / 100), atkM: Math.floor((ea * K.bigAtk) / 100), big: true, pas: true };
     return { boss: false, rule: '', waves: [line([mob(pick(1), lv, st), mob(pick(2), lv, st), mob(pick(0), lv, st)]), line([big, mob(pick(1), lv, st), mob(pick(2), lv, st)])] };
@@ -678,7 +733,7 @@ export function towerFight(f: number): Fight {
   const pool = f > TOWER_NEW ? MOBS : MOBS0;
   const m = (i: number): Spec => ({ ...foe(pool[(f * 7 + i * 3) % pool.length], lv, st), pas: f >= K.towerPas });
   const rule = towerRule(f);
-  if (f % 5 === 0) return { boss: true, rule, waves: withRule([line([m(0), m(1), m(2)]), line([boss(towerBoss(f), lv), m(3), m(4)])], rule) };
+  if (f % 5 === 0) return { boss: true, rule, waves: withRule([line([m(0), m(1), m(2)]), line([boss(towerBoss(f), lv, K.eHp, K.eAtk, gimmicks(towerBoss(f), towerGm(f), [m(5), m(6)])), m(3), m(4)])], rule) };
   return { boss: false, rule, waves: withRule([line([m(0), m(1), m(2)]), line([m(3), m(4), m(5), m(6)])], rule) };
 }
 /** 일일 던전: 0 골드 · 1 경험치 · 2 장비 */

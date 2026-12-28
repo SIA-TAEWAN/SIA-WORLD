@@ -834,6 +834,19 @@ html.calm .rb-m img, html.calm .gch, html.calm .gitems img, html.calm .dimg, htm
 .bhint p { margin: 0; flex: 1; min-width: 0; font-size: 13px; line-height: 1.45; word-break: keep-all; }
 .bhint p b { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 8px; background: var(--red); color: #fff; font-size: 11px; }
 .bhint p span { display: block; color: var(--up); font-weight: 700; text-wrap: balance; }
+/* 보스 기믹: 준비 창의 한 줄씩 (.gmlist) · 전투판 위의 경고 띠 (#bWarn — 보스가 태세를 잡았을 때만) */
+.gmlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.gmlist li { display: flex; align-items: center; gap: 7px; padding: 5px 9px; border-radius: 11px; background: var(--well); border: 1.5px solid var(--line); text-align: left; font-size: 12.5px; line-height: 1.4; }
+.gmlist li .ic { width: 20px; height: 20px; flex: none; } .gmlist li span { flex: 1; min-width: 0; word-break: keep-all; } .gmlist li .eldot { width: 15px; height: 15px; vertical-align: -3px; }
+.gmlist li b { font-weight: 400; margin-right: 6px; color: var(--goldink); }
+.bwarnbox { position: relative; height: 0; z-index: 4; }
+.bwarn { position: absolute; top: 6px; left: 10px; right: 10px; display: flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 12px; background: rgba(255, 244, 214, .95); border: 2px solid var(--goldline); box-shadow: 0 2px 6px var(--shade); pointer-events: none; }
+.bwarn .ic { width: 22px; height: 22px; flex: none; } .bwarn p { margin: 0; flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.35; word-break: keep-all; color: var(--ink); }
+.bwarn p b { font-weight: 400; margin-right: 6px; color: var(--goldink); } .bwarn p em { font-style: normal; margin-left: 4px; padding: 0 6px; border-radius: 8px; background: var(--red); color: #fff; font-size: 12px; }
+.bwarn .eldot { width: 16px; height: 16px; vertical-align: -3px; }
+.bwarn.hot { border-color: var(--red); animation: bwarn 0.9s ease-in-out infinite alternate; }
+@keyframes bwarn { to { box-shadow: 0 0 0 4px rgba(207, 53, 69, .3), 0 2px 6px var(--shade); } }
+@media (prefers-reduced-motion: reduce) { .bwarn.hot { animation: none; } }
 .bh-f { display: flex; flex: none; } .bh-f img { width: 32px; height: 32px; object-fit: contain; margin-left: -5px; } .bh-f img.no { filter: grayscale(1) opacity(.4); }
 /* 어려움 난이도: 자줏빛 칸 · 지역 특성 한 줄 · 배너의 두 별 수 */
 .rule.hardrule { background: var(--t-hard); border-color: var(--hard); line-height: 1.45; }

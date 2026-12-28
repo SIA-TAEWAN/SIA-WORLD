@@ -7,7 +7,7 @@
  * 행동 a: 0 기본 공격 · 1 스킬 · 2 필살기 · 3 필살기 예고(적 보스만). 대상 t 는 유닛 번호(BU.i), 고르지 않는 기술은 −1.
  * 화면은 b.ev 에 쌓이는 사건을 차례로 그린다.
  */
-import { CHAR, K, basicOf, edge, hasUlt, statsOf, synOf, type CharDef, type Elem, type Fx, type Pas, type PasK, type Rule, type Skill, type Spec, type St, type SynK, type Tg } from './data.ts';
+import { CHAR, K, basicOf, edge, hasUlt, statsOf, synOf, GM, type CharDef, type Elem, type Fx, type Gm, type Pas, type PasK, type Rule, type Skill, type Spec, type St, type SynK, type Tg } from './data.ts';
 import { Rng } from './rng.ts';
 
 export interface BU {
@@ -21,6 +21,8 @@ export interface BU {
   /** 격노하는 보스 (지옥) · 격노했나 */
   enr: boolean; mad: boolean;
   rest: boolean; revived: boolean; charging: boolean; dead: boolean;
+  /** 보스 기믹 (data.ts GIMMICK): 가진 기믹 · 자기 차례 수 · 원소 방패 (남은 차례) · 반사 태세 (되돌리는 %) · 힘을 모으는 동안 받은 피해 · 졸개를 불렀나 */
+  gm: Gm[]; turns: number; ward: number; reflect: number; brk: number; called: boolean;
 }
 export type Ev =
   | { t: 'wave'; n: number; of: number }
@@ -35,6 +37,7 @@ export type Ev =
   | { t: 'die'; tg: number }
   | { t: 'revive'; tg: number; hp: number }
   | { t: 'pull'; tg: number; slot: number }
+  | { t: 'join'; tg: number }
   | { t: 'end'; win: boolean; why: 'clear' | 'dead' | 'time' };
 export interface Opts { rule?: Rule }
 export interface Result { win: boolean; rounds: number; deaths: number; ults: number; acts: number }
@@ -48,7 +51,7 @@ const pct = (v: number, p: number): number => Math.floor((v * p) / 100);
 export function statusOf(u: BU): { k: string; n: number }[] {
   const out: { k: string; n: number }[] = [];
   const put = (k: string, n: number): void => { if (n > 0) out.push({ k, n }); };
-  put('charging', u.charging ? 1 : 0); put('enrage', u.mad ? 1 : 0); put('taunt', u.taunt); put('stun', u.stun); put('burn', u.burn); put('poison', u.poison); put('bind', u.bind); put('slow', u.slow); put('atkdn', u.atkdn);
+  put('charging', u.charging ? 1 : 0); put('ward', u.ward); put('reflect', u.reflect > 0 ? 1 : 0); put('enrage', u.mad ? 1 : 0); put('taunt', u.taunt); put('stun', u.stun); put('burn', u.burn); put('poison', u.poison); put('bind', u.bind); put('slow', u.slow); put('atkdn', u.atkdn);
   put('wet', u.wet); put('shock', u.shock); put('bleed', u.bleed); put('shield', u.shield > 0 ? 1 : 0); put('defup', u.defupT); put('dmgdn', u.dmgdnT); put('haste', u.hasteT); put('atkup', u.atkupT);
   return out;
 }
@@ -67,6 +70,8 @@ export class Battle {
   readonly set: Partial<Record<Elem, number>> = {};
   /** 켜진 팀 조합 효과 (data.ts SYN → 값). 배치 보너스와 같이 내 팀에만 */
   readonly syn: Partial<Record<SynK, number>> = {};
+  /** 화면의 패배 안내가 읽는 집계 (결과 · 재생 검증에는 쓰지 않는다): 맞은 보스 필살기 · 끊은 횟수 · 반사로 잃은 체력 · 방패에 막힌 공격 */
+  readonly tally = { bossUlts: 0, breaks: 0, reflected: 0, warded: 0 };
   private rng: Rng;
   private nid = 0;
   private dark = 0;
@@ -120,6 +125,7 @@ export class Battle {
       wet: 0, shock: 0, bleed: 0, avg: 0, pas: side === 0 || s.pas ? [def.pas, ...(s.ex ?? [])] : [...(s.ex ?? [])],
       enr: side === 1 && !!s.enr, mad: false,
       rest: false, revived: false, charging: false, dead: false,
+      gm: side === 1 && Array.isArray(s.gm) ? s.gm : [], turns: 0, ward: 0, reflect: 0, brk: 0, called: false,
     });
   }
   private spawn(n: number): void {
@@ -203,6 +209,7 @@ export class Battle {
       if (--u.poisonT <= 0) u.poison = 0;
     }
     if (u.dead) { this.check(); return false; }
+    if (u.gm.length) this.stance(u);
     if (u.elem === 'nature' && u.hp < u.max) this.heal(u, pct(u.max, 2));
     if (u.gfx.includes('regen') && u.hp < u.max) this.heal(u, pct(u.max, 3));
     // 고유 능력: 자기 턴마다 가장 약한 아군을 회복시킨다
@@ -211,6 +218,34 @@ export class Battle {
     if (u.stun > 0) { u.stun--; this.ev.push({ t: 'skip', u: u.i, why: 'stun' }); this.finish(u); return false; }
     return true;
   }
+  /** 보스 기믹: 자기 차례가 올 때마다 태세를 바꾼다 (방패 · 반사는 정해진 차례에 켜지고, 반사는 다음 차례에 풀린다) */
+  private stance(u: BU): void {
+    u.turns++;
+    if (u.reflect > 0) { u.reflect = 0; this.ev.push({ t: 'st', tg: u.i, k: 'reflectoff' }); }
+    if (u.ward > 0 && --u.ward === 0) this.ev.push({ t: 'st', tg: u.i, k: 'wardoff' });
+    for (const g of u.gm) {
+      if (g.at === undefined || !g.every || u.turns < g.at || (u.turns - g.at) % g.every !== 0) continue;
+      if (g.k === 'ward') { u.ward = GM.ward.turns; this.ev.push({ t: 'st', tg: u.i, k: 'ward' }); }
+      if (g.k === 'reflect') { u.reflect = g.v; this.ev.push({ t: 'st', tg: u.i, k: 'reflect' }); }
+    }
+  }
+  /** 보스 기믹: 빈 자리에 졸개를 부른다 (한 번) */
+  private callIn(d: BU, g: Gm): void {
+    d.called = true;
+    const used = this.alive(d.side).map((x) => x.slot);
+    let said = false;
+    for (const s of g.add ?? []) {
+      const slot = [0, 1, 2, 3].find((k) => !used.includes(k));
+      if (slot === undefined) break;
+      if (!said) { said = true; this.ev.push({ t: 'st', tg: d.i, k: 'summon' }); }
+      used.push(slot);
+      this.add(s, d.side, slot);
+      const nu = this.units[this.units.length - 1];
+      this.gearStart(nu); this.enter(nu);
+      this.ev.push({ t: 'join', tg: nu.i });
+    }
+  }
+  private gmOf(u: BU, k: Gm['k']): Gm | undefined { return u.gm.length ? u.gm.find((g) => g.k === k) : undefined; }
   private loss(u: BU, dmg: number, k: 'burn' | 'poison' | 'bleed' | 'thorns', by: BU | null = null): void {
     u.hp -= dmg;
     this.ev.push({ t: 'dot', tg: u.i, dmg, k, hp: Math.max(0, u.hp) });
@@ -236,7 +271,7 @@ export class Battle {
     }
     d.hp = 0; d.dead = true; d.shield = 0;
     d.burn = d.poison = d.stun = d.bind = d.slow = d.atkdn = d.taunt = d.wet = d.shock = d.bleed = 0;
-    d.defup = d.dmgdn = d.haste = d.atkup = 0; d.charging = false; d.rest = false;
+    d.defup = d.dmgdn = d.haste = d.atkup = 0; d.charging = false; d.rest = false; d.ward = d.reflect = d.brk = 0;
     this.ev.push({ t: 'die', tg: d.i });
     if (d.side === 0) this.deaths++;
     if (by && !by.dead && by.side !== d.side) {
@@ -322,7 +357,7 @@ export class Battle {
     this.acts++;
     const sk = this.skillOf(u, a);
     this.ev.push({ t: 'act', u: u.i, a, name: a === 0 ? '' : sk.n });
-    if (a === 3) { u.charging = true; this.finish(u); return; }
+    if (a === 3) { u.charging = true; u.brk = 0; this.finish(u); return; }
     let pw = 100;
     if (a === 1) { u.cd = K.skillCd + 1; if (u.st >= 2) pw = 120; }
     if (a === 2) {
@@ -333,6 +368,10 @@ export class Battle {
       if (u.tr >= 3) pw = pct(pw, 120);
       // 조합 효과 '군주의 위엄': 내 보스의 필살기
       if (u.side === 0 && this.syn.lords && u.def.kind === 'boss') pw = pct(pw, 100 + this.syn.lords);
+      // 보스 기믹 '힘 모으기': 끊지 못한 필살기는 더 세다
+      const cg = this.gmOf(u, 'charge');
+      if (cg?.pw) pw = pct(pw, 100 + cg.pw);
+      if (u.side === 1 && u.boss) this.tally.bossUlts++;
     }
     const kills = this.perform(u, sk, t, a, pw);
     if (a !== 2) u.gauge = Math.min(100, u.gauge + K.gaugeHit);
@@ -383,6 +422,11 @@ export class Battle {
         if (sk.tg === 'front') { const fr = foes.filter((f) => f.slot < 2); list = fr.length ? fr : foes; }
         for (const d of list) strike(d);
       }
+      // 보스 기믹 '힘 모으기': 모으는 동안 스킬 · 필살기로 맞히면 (행동마다 한 번) 끊긴다 — 필살기를 잃고 한 턴 기절
+      if (a >= 1) for (const [d, dmg] of done) {
+        const cg = !d.dead && d.charging && dmg > 0 ? this.gmOf(d, 'charge') : undefined;
+        if (cg && ++d.brk >= cg.v) { d.charging = false; d.gauge = 0; d.brk = 0; d.stun = Math.max(d.stun, 1); this.tally.breaks++; this.ev.push({ t: 'st', tg: d.i, k: 'break' }); }
+      }
       // 맞은 적에게 효과 (한 번씩)
       for (const [d, dmg] of done) {
         if (d.dead) continue;
@@ -417,6 +461,8 @@ export class Battle {
       // 맞은 쪽의 고유 능력: 가시 (받은 피해의 일부를 되돌린다 — 이것으로 쓰러지지는 않는다) · 반격 (기절해 있으면 못 한다)
       for (const [d, dmg] of done) {
         if (d.dead || dmg <= 0) continue;
+        // 보스 기믹 '반사 태세': 준 피해의 일부를 돌려받는다 (가시와 같이 이것으로 쓰러지지는 않는다)
+        if (d.reflect > 0 && !u.dead) { const x = Math.min(u.hp - 1, pct(dmg, d.reflect)); if (x > 0) { this.tally.reflected += x; this.loss(u, x, 'thorns'); } }
         for (const p of d.pas) {
           if (u.dead) break;
           if (p.k === 'thorns') { const x = Math.min(u.hp - 1, pct(dmg, p.v ?? 0)); if (x > 0) this.loss(u, x, 'thorns'); }
@@ -457,6 +503,9 @@ export class Battle {
     // 조합 효과 '철벽': 내 탱커
     if (d.side === 0 && this.syn.wall && d.def.role === 'tank') red += this.syn.wall;
     dmg = Math.max(1, pct(dmg, 100 - Math.min(red, 70)));
+    // 보스 기믹 '원소 방패': 유리한 속성이면 깨지고, 아니면 피해가 크게 준다
+    let broke = false;
+    if (d.ward > 0) { if (e > 0) { d.ward = 0; broke = true; } else if (++this.tally.warded) dmg = Math.max(1, pct(dmg, 100 - (this.gmOf(d, 'ward')?.v ?? 0))); }
     // 고유 능력: 보호막을 무시한다
     const soak = this.pas(u, 'pierce').length ? 0 : Math.min(d.shield, dmg);
     d.shield -= soak;
@@ -466,6 +515,12 @@ export class Battle {
     if (d.hp <= 0) this.kill(d, u);
     // 지옥의 보스: 체력이 절반 아래로 내려가면 한 번 격노한다
     if (!d.dead && d.enr && !d.mad && d.hp * 2 < d.max) { d.mad = true; this.ev.push({ t: 'st', tg: d.i, k: 'enrage' }); }
+    if (!d.dead && d.gm.length) {
+      // 방패가 깨지면 감전 · 체력이 내려가면 졸개를 부른다
+      if (broke) { d.shock = Math.max(d.shock, K.shockTurns); this.ev.push({ t: 'st', tg: d.i, k: 'wardbreak' }); }
+      const sg = d.called ? undefined : this.gmOf(d, 'summon');
+      if (sg && d.hp * 100 < d.max * sg.v) this.callIn(d, sg);
+    }
     if (!d.dead) {
       if (bolt) { d.wet = 0; d.shock = Math.max(d.shock, K.shockTurns); this.ev.push({ t: 'st', tg: d.i, k: 'shock' }); }
       else if (u.elem === 'water') { if (d.wet === 0) this.ev.push({ t: 'st', tg: d.i, k: 'wet' }); d.wet = Math.max(d.wet, K.wetTurns); }
@@ -574,6 +629,10 @@ export class Battle {
       if (u.elem === 'lightning' && f.wet > 0) s += 12;
       if (f.shock > 0) s += 6;
       if (f.bleed > 0 && (sk.hits ?? 1) > 1) s += 10;
+      // 보스 기믹의 기본 대응: 반사 중인 적은 피하고, 못 깨는 방패는 뒤로 미루고, 힘을 모으는 보스를 먼저 친다 (필살기를 아끼지는 않는다 — 그건 손의 몫)
+      if (f.reflect > 0) s -= 150;
+      if (f.ward > 0 && !sk.weak && edge(u.elem, f.elem) <= 0) s -= 60;
+      if (f.charging && f.gm.some((g) => g.k === 'charge')) s += 60;
       if (s > score) { score = s; best = f; }
     }
     return best ? best.i : -1;
