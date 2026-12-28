@@ -26,7 +26,7 @@
 | 지역 배경음 | `shared/audio/bgm/edungeon/{fire,water,wind,earth,dark}/main.mp3` (아래 '만든 소리'. 공용 모듈은 고치지 않고 `playBgm('edungeon/fire')` 처럼 폴더 이름으로 부른다. 파일이 없는 지역은 `main.mp3`: `__AREA_BGM__`) |
 | 창 그림 `src/art/pic-*.webp` 40장 (직업 얼굴 12 · 보스 5 · 펫 10 · 알 5 · 거점 사람과 물건 · 심연 입구) | 이 게임의 3D 모델을 찍은 것 (`scripts/portraits.mjs`, 모델을 바꾸면 다시 돌린다) |
 | 의뢰 아이콘 7개 | 위의 `src/art/ic-*.webp` 에 들어 있음 (`ic-kill` · `ic-elite` · `ic-floor` · `ic-boss` · `ic-pure` · `ic-fast` · `ic-chest`, `src/ui/core.ts` `draw`) |
-| 로비 카드 `shared/images/card-edungeon.png` · 첫 화면 `src/art/title-{p,l}.webp` | 이 게임의 3D 모델(여섯 직업과 심연의 보스)을 찍은 것 (`scripts/card.mjs`) |
+| 로비 카드 `shared/images/card-edungeon.png` (· `.webp`) · 첫 화면 `src/art/title-{p,l,d}.webp` | 새로 그린 그림 (아래 '로비 카드와 첫 화면'). 원본 → 파일은 `scripts/key-art.py`. 전에는 3D 모델을 찍었다 (`scripts/card.mjs`, 이제 안 씀) |
 
 ## 만든 소리 (2026-12-28, Scenario 110 크레딧)
 
@@ -55,3 +55,21 @@
 | `ed_hatch` 1.9초 | 펫의 알이 깨질 때 | A magical egg hatches in a cute fantasy game: two quick eggshell cracks, a soft pop, then a playful sparkling twinkle and a tiny happy magical chime. Light, cute, no voice. | `asset_2LxafKoGX7Gb1AUNDtdqi7hf` · 1 |
 
 사람 귀로 들어 본 것이 아니다: 길이 · 형식 · 크기 · 이음새의 소리 크기만 숫자로 확인했다. 마음에 안 드는 곡은 같은 프롬프트로 다시 뽑아 (20 크레딧) 같은 이름으로 넣으면 된다.
+
+## 로비 카드와 첫 화면 (2026-12-29, Scenario 103 크레딧)
+
+3D 모델을 보랏빛 바탕에 세워 찍은 전의 그림은 던전이 안 보이고, 로비 카드에서는 일곱이 깨알만 했고, 다른 엘리멘탈 게임의 그린 그림과 화풍이 달랐다. 그래서 같은 화풍(밝은 2D 치비 일러스트)으로 새로 그렸다: 심연 던전의 큰 돌문과 아래로 내려가는 계단, 떠 있는 원소 결정을 배경으로 여섯 기사 (불 여 · 물 남 · 바람 여 · 땅 남 · 번개 남 · 어둠 여 — 전의 그림과 같은 여섯).
+
+- 모델: GPT Image 2.5 Sunburst (`model_openai-gpt-image-2-5-sunburst`), quality high, 한 번에 2장씩 네 번 = 8장 (26 + 25 + 26 + 26 = 103). 다시 뽑은 것은 없다.
+- 참고 그림 둘: ① 기사 생김새 = 전의 첫 화면 그림 (게임의 3D 모델 여섯, `asset_KP3rEYzR1hvoEdXbCxmDaJdt`) ② 화풍 = 엘리멘탈 소환사 키 그림 (`asset_81jme1LmsUdoK29PoSAgktzG`).
+- 프롬프트의 뼈대 (네 장 모두): "… Use the first reference image ONLY for the character designs: redraw its six chibi heroes with exactly the same hair, faces, outfits, colours and weapons. Use the second reference image ONLY for the art style: bright, cheerful 2D anime chibi game illustration … Scene: … a colossal ancient stone archway gate opens onto … a stairway descending into glowing depths, floating elemental crystals … (기사 여섯의 머리 · 옷 · 무기를 하나씩 적음) … Bright and clear …, not scary, nothing murky or dark. Hands drawn correctly, each weapon held properly in a hand … No monsters. No text, no letters, no numbers, no logo, no watermark, no frame, no UI." 글자는 그리지 않고 화면(첫 화면) · `key-art.py`(카드)가 얹는다.
+- 원본은 `C:\Claude\edungeon-art\keyart\` (고른 것과 안 고른 것 모두).
+
+| 파일 | 크기 | 구도 (프롬프트에서 다른 부분) | 고른 것 · 안 고른 것 |
+|---|---|---|---|
+| `shared/images/card-edungeon.png` · `.webp` (640×400, webp 104KB) | 1536×960 | 셋만 크게: 가운데 불 기사, 왼쪽 물 기사, 오른쪽 어둠 법사가 달려드는 모습을 무릎 위로. 위 4분의 1 은 비움 (이름 자리) | `c1` `asset_6vvua3yA4ZC5tsHMDtWVf8EH` · `c2` `asset_pbXqrqTcx7FA8mHVGLhBPh9q` |
+| `src/art/title-p.webp` 세로 (780×1600, 231KB) | 1024×2048 | 여섯이 가운데 띠 (높이의 38 ~ 72%) 에. 위 3분의 1 은 돌문과 빛 (제목 자리), 아래 4분의 1 은 계단 (단추 자리) | `p2` `asset_FVAnbZ5XKjH4MHt7W9ghoa3P` · `p1` `asset_3cHsvvtHoQ5YGfv4ftD2WgdH` (기사가 위로 올라와 제목과 겹침) |
+| `src/art/title-l.webp` 가로 (1600×760, 262KB) | 2048×976 | 셋씩 왼쪽 · 오른쪽에, 가운데 3분의 1 은 문과 계단뿐 (제목 · 단추 자리) | `l2` `asset_yA5KQhpEV1thXezE7xFmkUCk` · `l1` `asset_VDtorNebD2jVUBnoitrdaStM` (칼끝이 단추 밑으로 들어감) |
+| `src/art/title-d.webp` 덜 넓은 가로 (1296×864, 241KB) | 1536×1024 | 위와 같되 셋씩 앞뒤로 모아 3:2 에. 가로:세로가 7:4 보다 좁은 가로 화면 (태블릿 · PC 창) 에서 쓴다 — 넓은 그림은 양 끝 기사가 잘린다 (`style.css` 의 `max-aspect-ratio`) | `d2` `asset_9AgAXknghzsbJDUopPTxXNu6` · `d1` `asset_Ud4QG9J9cd9uqbxLDFcec24h` (화살이 그림 끝에 닿음) |
+
+첫 화면의 배경은 `center 60% / cover` 다: 짧은 화면 (320×568) 에서 위가 아니라 위아래를 고루 잘라야 시작 단추가 기사 얼굴을 덮지 않는다. 카드를 다시 만들면 `python scripts/make-webp.py shared/images/card-edungeon.png` 도 돌린다 (`webp-sources.json`).

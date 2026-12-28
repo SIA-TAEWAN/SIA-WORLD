@@ -14,6 +14,8 @@
 | 배경음 | `shared/audio/bgm/hsummon/{main,boss}.mp3` — 이 게임 전용 곡 (Scenario 음악 생성 Lyria 4 로 만들어 끝 3초를 처음에 겹쳐 반복되게 다듬었다. `main` 70초 · `boss` 64초, -18.5 LUFS). 원본 WAV 는 저장소 밖 `hsummon-art/bgm/` |
 | 로비 카드 | `shared/images/card-hsummon.png` (`scripts/make-card.py` — 낮 배경 키 그림의 가운데 띠 + 이름) |
 
+**대표 그림 (`<id>_face.webp`)**: 빌려 쓰는 그림 가운데 한쪽에 빈 여백이 있는 것은 카드 · 상세 · 전투에서 캐릭터가 치우치고 작아 보인다 (칸 가운데에 그림 파일의 가운데가 온다). 그래서 여백만 잘라 낸 그림을 따로 둔다 — 새로 그린 것이 아니고 원본은 그대로다. 몬스터 1단계 14장은 `public/art/units/m_<몬스터>_face.webp` (카드와 전투 모두 이것을 쓴다 · 치는/맞는 모습은 키우기 것 그대로), 원작 기사 넷 (`k_fire` · `k_water` · `k_wind` · `k_earth`) 과 보스 넷은 `games/hduel/public/art/units/<id>_face.webp` (듀얼의 카드도 같이 쓴다). 다시 만들기 · 검사: `py -3 scripts/make-trim.py [--check]`. 전투에서 보스(전설 캐릭터)의 키는 단계마다 기사의 1 · 1.08 · 1.16 · 1.24배, 너비는 키 기준의 1.3배까지 (`looks.ts` · `scene.ts`).
+
 `looks.ts` 는 `public/art/units/<id>_<단계>.webp` 가 있으면 그 단계에 그것을 쓴다. 제 그림을 쓰는 단계에는 치는 · 맞는 모습이 따로 없다 — 대신 `scene.ts` 가 몸짓으로 보여 준다 (칠 때: 움츠렸다 늘어나며 달려들기, 맞을 때: 밀려나며 젖혀지고 하얗게 번쩍 → 붉게).
 
 ## 글꼴

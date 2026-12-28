@@ -1,6 +1,7 @@
 /**
  * 로비 카드(shared/images/card-edungeon.png)와 첫 화면 그림(src/art/title-{p,l}.webp)을 게임의 3D 모델로 만든다: 여섯 직업이 앞에, 보스가 뒤에.
- * 모델을 바꾸면 다시 돌린다: 개발 서버를 켜고 `node scripts/card.mjs [주소] [만들 폴더]`
+ * 지금은 쓰지 않는다 (2026-12-29): 카드와 첫 화면은 그린 그림이다 — scripts/key-art.py · ASSETS.md '로비 카드와 첫 화면'. 이것을 그냥 돌리면 그 그림을 덮어쓰니, 볼 때는 [만들 폴더] 를 준다.
+ * 전에는: 모델을 바꾸면 다시 돌린다: 개발 서버를 켜고 `node scripts/card.mjs [주소] [만들 폴더]`
  */
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
