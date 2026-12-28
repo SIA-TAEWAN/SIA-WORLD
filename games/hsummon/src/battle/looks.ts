@@ -27,7 +27,7 @@ export type { Look };
 const STAND_IN: Record<string, { img: string; tint: number }> = {};
 const mobKey = (c: string): string => STAND_IN[c]?.img ?? c.slice(2);
 export function lookOf(c: string, st: number): Look {
-  // 새 지역의 보스는 3단계 그림이 없다 — 2단계 그림을 쓴다
+  // 새 지역의 보스: 단계마다 제 그림 (1 … 4). 어느 단계의 파일이 없으면 바로 아래 단계 그림을 쓴다
   const own = OWN[c + '_' + st] ?? (c[0] === 'b' && OWN[c + '_1'] ? OWN[c + '_' + (st - 1)] ?? OWN[c + '_1'] : undefined);
   const d = CHAR[c];
   if (d.kind !== 'mob') return own ? { img: own, scale: 1 } : duelLook(c, st);
@@ -40,7 +40,7 @@ export const poseOf = (c: string, pose: 'hit' | 'hurt', st = 1): string | undefi
 export function faceOf(c: string, st = 1): string {
   const d = CHAR[c];
   if (d.kind === 'mob') return OWN[c + '_' + st] ?? OWN[c + '_1'] ?? MOB[mobKey(c)];
-  // 새 지역의 보스는 제 그림이 있다 (1 · 2 · 4단계 — 3단계는 2단계 그림)
+  // 새 지역의 보스는 제 그림이 있다 (1 … 4단계 — 없는 단계는 바로 아래 단계 그림)
   if (OWN[c + '_1']) return OWN[c + '_' + st] ?? OWN[c + '_' + (st - 1)] ?? OWN[c + '_1'];
   if (st >= 4) return awakenArt(c);
   return OWN[c + '_' + st] ?? duelFace(c);

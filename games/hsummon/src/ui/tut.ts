@@ -7,9 +7,9 @@
 import { CHAR } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import { charOf } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { LOCAL_MODE, params } from '../net/local';
-import { faceOf } from '../battle/looks';
+import { UI, faceOf } from '../battle/looks';
 import { canLevel } from '../grow';
-import { TUT, TUT_INFO, TUT_LAST, TUT_LINE, setTutDone, tutDone, tutNext, tutWanted, type TutPop, type TutStep, type TutWorld } from '../tut';
+import { TUT, TUT_INFO, TUT_LAST, TUT_LINE, setTutDone, tutDone, tutMood, tutNext, tutWanted, type TutMood, type TutPop, type TutStep, type TutWorld } from '../tut';
 import { G, NAV, esc, showToast } from './core';
 import { fightBusy, inBattle, tutSpot, tutTurn, tutUsed } from './fight';
 import { teamMode } from './team';
@@ -86,8 +86,35 @@ function find(k: TutStep): HTMLElement | Box | null {
   }
 }
 
-/** 코드로 그린 손가락 (그림 파일 없이) */
-const FINGER = '<svg viewBox="0 0 48 60" aria-hidden="true"><path d="M19 4c3 0 5 2 5 5v17l12 3c4 1 6 4 6 8l-2 12c-1 5-4 8-9 8H21c-4 0-6-2-8-5L5 38c-2-3 0-7 4-6l5 3V9c0-3 2-5 5-5z" fill="#fffaf0" stroke="#5a3a12" stroke-width="3.2" stroke-linejoin="round"/><path d="M24 27v9M31 29v8" fill="none" stroke="#5a3a12" stroke-width="2.4" stroke-linecap="round" opacity=".45"/></svg>';
+/**
+ * 안내 인물의 표정 그림 (public/art/ui/guide_<기사>_<표정>.webp): 처음 고른 기사 넷에게만 있다. 없거나 못 받으면 카드에 쓰는 얼굴 그림 그대로.
+ * 튜토리얼을 시작할 때 세 장을 미리 받아 둔다 (한 장 10 KB 남짓) — 줄이 바뀔 때 얼굴이 늦게 따라오지 않게
+ */
+const moodPic = (me: string, mood: TutMood): string => UI['guide_' + me.slice(2) + '_' + mood] ?? '';
+const moodOk = new Set<string>();
+function warmMoods(me: string): void {
+  for (const m of ['talk', 'wow', 'cheer'] as const) {
+    const u = moodPic(me, m);
+    if (!u || moodOk.has(u)) continue;
+    const im = new Image();
+    im.onload = () => { moodOk.add(u); if (active) setFace(); };
+    im.src = u;
+  }
+}
+/** 지금 단계의 표정으로 얼굴을 바꾼다 (다 받은 그림만 — 아니면 지금 얼굴 그대로) */
+function setFace(): void {
+  const img = root?.querySelector<HTMLImageElement>('.tut-say > img');
+  if (!img || !step) return;
+  const u = moodPic(root!.dataset.me ?? '', tutMood(step));
+  if (u && moodOk.has(u) && img.getAttribute('src') !== u) img.src = u;
+}
+/** 단계가 넘어갈 때의 짧은 소리 (public/sfx/tut_step.mp3). 누른 단추의 소리를 끊지 않게 조금 늦게 낸다 (sfx.ts 는 누르는 소리 뒤 0.16초 안의 다른 소리에 자리를 내준다) */
+function stepSfx(name: 'tut_step' | 'tut_done'): void {
+  window.setTimeout(() => { if (name === 'tut_done' || active) G.d.sfx(name); }, name === 'tut_done' ? 240 : 190);
+}
+
+/** 코드로 그린 손가락: 손 그림 (public/art/ui/hand.webp) 을 다 받으면 그것으로 바꾼다 — 못 받으면 이대로 */
+const FINGER ='<svg viewBox="0 0 48 60" aria-hidden="true"><path d="M19 4c3 0 5 2 5 5v17l12 3c4 1 6 4 6 8l-2 12c-1 5-4 8-9 8H21c-4 0-6-2-8-5L5 38c-2-3 0-7 4-6l5 3V9c0-3 2-5 5-5z" fill="#fffaf0" stroke="#5a3a12" stroke-width="3.2" stroke-linejoin="round"/><path d="M24 27v9M31 29v8" fill="none" stroke="#5a3a12" stroke-width="2.4" stroke-linecap="round" opacity=".45"/></svg>';
 function build(): HTMLElement {
   const me = G.s.starter && CHAR[G.s.starter] ? G.s.starter : 'k_fire';
   const el = document.createElement('div');
@@ -96,6 +123,13 @@ function build(): HTMLElement {
   el.innerHTML = `<i class="tut-b"></i><i class="tut-b"></i><i class="tut-b"></i><i class="tut-b"></i><i class="tut-b mid"></i><i class="tut-hole"></i><i class="tut-finger"><i>${FINGER}</i></i>
     <div class="tut-say" role="status" aria-live="polite"><img alt="" src="${faceOf(me)}" /><div class="tut-t"><b>${esc(CHAR[me].name)}</b><p></p></div>
       <div class="tut-btns"><button class="btn gold" id="tutNext" type="button">다음</button><button class="mini" id="tutSkip" type="button">건너뛰기</button></div></div>`;
+  el.dataset.me = me;
+  if (UI.hand) {
+    const hand = new Image();
+    hand.alt = '';
+    hand.onload = () => { el.querySelector('.tut-finger > i')?.replaceChildren(hand); };
+    hand.src = UI.hand;
+  }
   el.querySelector<HTMLElement>('#tutSkip')!.onclick = skipTut;
   el.querySelector<HTMLElement>('#tutNext')!.onclick = () => { if (step === 'reward') rewardSeen = true; G.d.sfx('button'); tick(); };
   document.body.appendChild(el);
@@ -182,8 +216,9 @@ function tickOnce(): void {
     root.dataset.step = n ?? '';
     if (n) {
       // 누른 횟수는 다른 단계로 넘어갔을 때만 다시 센다 (서버 답을 기다리느라 잠깐 비켰다 같은 곳으로 돌아온 것은 이어서 센다)
-      if (n !== lastStep) { tries = 0; lastStep = n; }
+      if (n !== lastStep) { tries = 0; if (lastStep) stepSfx('tut_step'); lastStep = n; }
       root.querySelector('.tut-say p')!.textContent = n === 'tabAdv' && won ? '이제 모험으로 돌아가자.' : TUT_LINE[n];
+      setFace();
       root.classList.toggle('tut-info', TUT_INFO.has(n));
     }
   }
@@ -219,7 +254,8 @@ function onTap(e: Event): void {
   if (root?.contains(t) || !target.contains(t)) return;
   tries++; lastTap = performance.now();
   if (step === 'bench') placed = true;
-  if (TUT_LAST.has(step) || (replay && step === 'ok')) endTut(true);
+  // 끝까지 따라왔다: 짧은 축하 소리 (건너뛰기에는 없다)
+  if (TUT_LAST.has(step) || (replay && step === 'ok')) { endTut(true); stepSfx('tut_done'); }
 }
 
 /** 끝낸다. done = 다 했거나 건너뛰었다 (이 기기에 적어 다시 나오지 않는다) · 아니면 이번에만 물러난다 */
@@ -252,6 +288,7 @@ export function startTut(force = false): boolean {
   won = rewardSeen = placed = filling = filled = false;
   step = null; lastStep = null; target = null; tries = 0; missAt = 0; drawn = '';
   root = build();
+  warmMoods(root.dataset.me ?? '');
   // 말풍선의 글자를 미리 받아 둔다 (드문 글자는 따로 받는 글꼴 파일에 있다 — 첫 줄이 늦게 바뀌지 않게)
   void document.fonts?.load("15px 'Jua Rest'", Object.values(TUT_LINE).join('')).catch(() => undefined);
   document.addEventListener('click', onTap, true);

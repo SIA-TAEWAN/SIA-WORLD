@@ -115,6 +115,17 @@ export const TUT_LINE: Record<TutStep, string> = {
   ok: '잘했어! 확인을 눌러 줘.',
 };
 
+/**
+ * 그 줄을 말할 때의 표정 (안내 인물의 얼굴 그림 public/art/ui/guide_<기사>_<표정>.webp — ASSETS.md). 적지 않은 단계는 'talk' (웃으며 말하기).
+ * wow = 놀람 (새 동료 · 가득 찬 게이지 · 레벨업), cheer = 응원 (출발 · 승리 · 잘했어)
+ */
+export type TutMood = 'talk' | 'wow' | 'cheer';
+const MOOD: Partial<Record<TutStep, TutMood>> = {
+  revealOk: 'wow', ult: 'wow', lv1: 'wow',
+  bench: 'cheer', tabAdv: 'cheer', go: 'cheer', reward: 'cheer', closeGrow: 'cheer', nextStage: 'cheer', next: 'cheer', ok: 'cheer',
+};
+export const tutMood = (k: TutStep): TutMood => MOOD[k] ?? 'talk';
+
 /** 끝냈거나 건너뛴 기기 (이 기기에만 적어 둔다) */
 const KEY = 'sia:hsummon:tut';
 export const tutDone = (): boolean => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };

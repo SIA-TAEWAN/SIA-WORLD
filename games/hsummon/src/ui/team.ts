@@ -94,7 +94,7 @@ function detail(u: number, tab = dTab): void {
     // 무엇이 모자란지 가려서 알린다 (서버의 답은 골드와 물약을 가리지 않고 '골드가 부족해요' 다)
     const c = lvCost(ch.lv + 1);
     if (G.s.gold >= c.gold && G.s.exp < c.exp) { G.d.sfx('ui_deny'); return showToast('경험치 물약이 부족해요'); }
-    const r = await call('level', [u, n]); if (r) { G.d.sfx('levelup'); detail(u); flash(); bigText('LEVEL UP!', 'gold'); ringAt(document.querySelector('.pop .dhero .dimg'), 170); } };
+    const r = await call('level', [u, n]); if (r) { G.d.sfx('levelup'); detail(u); flash(); bigText('LEVEL UP!', 'gold', '', icon('em_lvup')); ringAt(document.querySelector('.pop .dhero .dimg'), 170); } };
   const on = (id: string, f: () => void): void => { const b = p.querySelector<HTMLElement>(id); if (b) b.onclick = f; };
   on('#lv1', () => void lv(1));
   on('#lv10', () => void lv(10));

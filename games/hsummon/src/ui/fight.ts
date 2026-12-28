@@ -401,11 +401,14 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
     const crit = ['클리어', '모두 생존', K.fastRounds + '턴 안에'];
     // 채운 조건에만 표시한다. 별 2개가 '모두 생존' 인지 '빨리 깸' 인지는 서버가 보낸 쓰러진 수 · 턴 수로 가린다 (src/stars.ts)
     const critOk = starCrit(out, K.fastRounds);
-    const p = pop(`<div class="bigt ${win ? 'win' : 'lose'}">${out.bad ? '기록 오류' : win ? '승리!' : '패배'}</div>${hell ? '<p class="hardtag helltag">지옥</p>' : hard ? '<p class="hardtag">어려움</p>' : ''}
+    // 승리 문양 (public/art/ui/em_win.webp): 그림이 있을 때만 제목 위에. 못 받으면 지우고 글자만 남는다
+    const emb = win && icon('em_win') ? `<img class="emb" alt="" src="${icon('em_win')}" />` : '';
+    const p = pop(`${emb}<div class="bigt ${win ? 'win' : 'lose'}">${out.bad ? '기록 오류' : win ? '승리!' : '패배'}</div>${hell ? '<p class="hardtag helltag">지옥</p>' : hard ? '<p class="hardtag">어려움</p>' : ''}
       ${win && out.stars ? `<div class="bigstars">${[1, 2, 3].map((i) => `<i class="${i <= out.stars! ? 'on' : ''}" style="animation-delay:${i * 0.18}s">★</i>`).join('')}</div>${out.stars < 3 ? `<div class="crit">${crit.map((c, i) => `<span class="${critOk[i] ? 'ok' : ''}">${c}</span>`).join('')}</div>` : ''}` : ''}
       ${win && out.floor ? `<p class="bignum"><b>${out.floor}</b><small>층 돌파!</small></p>` : ''}${winSay}${win && out.reward ? `<div class="rewbox">${out.x2 ? '<span class="rib x2">주말 2배</span>' : ''}${rewardTiles(out.reward)}</div>` : ''}${win && out.none ? '<p class="hint">오늘은 이 던전의 보상을 더 받을 수 없어요</p>' : ''}${openedHtml}${win ? '' : out.bad ? '<p><small>전투 기록이 맞지 않아 이번 판은 기록되지 않았어요.</small></p>' : tips}
       <div class="two">${win && nextId >= 0 ? '<button class="btn gold big" id="next" type="button">다음 스테이지</button>' : win && kind === 'tower' ? '<button class="btn gold big" id="next" type="button">다음 층</button>' : win ? '' : '<button class="btn gold big" id="again" type="button">다시 도전</button>'}
       <button class="btn big${win && nextId < 0 && kind !== 'tower' ? ' gold' : ' quiet'}" id="ok" type="button">확인</button></div>`, { lock: true, tint: win ? 'gold' : 'red' });
+    p.querySelector<HTMLImageElement>('.emb')?.addEventListener('error', (e) => (e.target as HTMLElement).remove());
     if (win && out.stars) starSfx(out.stars, () => p.isConnected);
     for (const k of ['next', 'ok', 'again', 'growGo']) { const el = p.querySelector<HTMLElement>('#' + k); if (el) el.onclick = () => { closePop(); ok(k); }; }
   });
@@ -415,7 +418,7 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   if (win && kind === 'stage' && !hard && isBossStage(id) && out.first) {
     await playStory((region - 1) * 3 + 2);
     // 새 지역이 열렸다: 이름이 크게 지나간다
-    if (region < REGIONS.length) { bigText((region + 1) + '. ' + REGIONS[region].name, 'gold', '새 지역이 열렸어요'); confetti('big'); G.d.sfx('region_open'); }
+    if (region < REGIONS.length) { bigText((region + 1) + '. ' + REGIONS[region].name, 'gold', '새 지역이 열렸어요', icon('em_region')); confetti('big'); G.d.sfx('region_open'); }
   }
   if (act === 'next') return fightOnce(kind, kind === 'tower' ? id + 1 : nextId, tier, false);
   if (act === 'again') return fightOnce(kind, id, tier, false);

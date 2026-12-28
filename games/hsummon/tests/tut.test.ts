@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TUT_INFO, TUT_LAST, TUT_LINE, tutDone, tutNext, tutWanted, setTutDone, type TutStep, type TutWorld } from '../src/tut';
+import { TUT_INFO, TUT_LAST, TUT_LINE, tutDone, tutMood, tutNext, tutWanted, setTutDone, type TutStep, type TutWorld } from '../src/tut';
 
 /** 막 첫 기사를 고른 새 계정이 모험 화면에 서 있다 */
 const base = (): TutWorld => ({
@@ -105,5 +105,24 @@ describe('튜토리얼이 저절로 뜨는 때 (tutWanted)', () => {
   it('끝낸 표시는 저장소가 없어도 (node) 오류 없이 지나간다', () => {
     expect(() => setTutDone(true)).not.toThrow();
     expect(typeof tutDone()).toBe('boolean');
+  });
+});
+
+describe('안내 인물의 표정 (tutMood) 과 그 그림', () => {
+  const steps = Object.keys(TUT_LINE) as TutStep[];
+  it('단계마다 표정이 하나: 여느 줄은 말하기, 놀랄 때 · 응원할 때만 다르다', () => {
+    for (const k of steps) expect(['talk', 'wow', 'cheer']).toContain(tutMood(k));
+    expect(tutMood('tabGacha')).toBe('talk');
+    expect(tutMood('revealOk')).toBe('wow');
+    expect(tutMood('ult')).toBe('wow');
+    expect(tutMood('reward')).toBe('cheer');
+    expect(tutMood('next')).toBe('cheer');
+  });
+  it('처음 고르는 기사 넷에게 표정 그림 세 장씩 · 손 그림 · 소리 둘이 있다 (없어도 게임은 돌지만, 지워지면 알 수 있게)', async () => {
+    const { existsSync } = await import('node:fs');
+    const { STARTERS } = await import('../../../supabase/functions/_shared/hsummon/data.ts');
+    const at = (p: string): string => new URL('../public/' + p, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+    for (const c of STARTERS) for (const m of ['talk', 'wow', 'cheer']) expect(existsSync(decodeURIComponent(at(`art/ui/guide_${c.slice(2)}_${m}.webp`))), `${c} ${m}`).toBe(true);
+    for (const p of ['art/ui/hand.webp', 'sfx/tut_step.mp3', 'sfx/tut_done.mp3']) expect(existsSync(decodeURIComponent(at(p))), p).toBe(true);
   });
 });

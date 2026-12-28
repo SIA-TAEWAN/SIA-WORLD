@@ -664,6 +664,31 @@ html.calm .bigfx { animation-name: bigfxcalm; animation-timing-function: linear;
 @keyframes sm-pop { 0% { opacity: .95; transform: scale(.5); } 100% { opacity: 0; transform: scale(1.5); } }
 @keyframes sm-c1 { 0%, 46% { --smc: #d5dbe2; } 54%, 100% { --smc: #4d9be0; } }
 @keyframes sm-c2 { 0%, 30% { --smc: #d5dbe2; } 37%, 58% { --smc: #4d9be0; } 65%, 100% { --smc: #ffc640; } }
+/* 소환 문 그림 (app.ts GATE — public/art/ui/gate_*.webp, 다 받았을 때만 .art): 마법진 앞에 닫힌 문 (.g0) 이 떨다가 --o 에 열리고 (.g1 은빛),
+   영웅 · 전설은 마법진의 색이 오르는 때 (--u1 · --u2) 에 파란 빛 (.g2) · 금빛 (.g3) 문이 그 위에 겹쳐 뜬다. 가운데 구슬은 문이 대신한다 */
+.summon.art { width: min(290px, 78vw); --o: .38; --u1: .5; --u2: .62; }
+.summon.art.r1 { --o: .22; }
+.summon.art.r2 { --o: .15; --u1: .34; }
+.summon.art .sm-orb { animation-name: sm-orb-art; }
+.summon.art .sm-up { animation-fill-mode: forwards; } /* 색이 오르기 전에는 흰 고리가 문 위에 떠 있지 않게 */
+.sm-gate { position: absolute; inset: 7% 7% 5%; pointer-events: none; filter: drop-shadow(0 6px 10px rgba(var(--dk), .55)); }
+.sm-gate img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
+.sm-gate .g0 { opacity: 1; animation: sm-knock .16s ease-in-out infinite alternate, sm-shut .1s calc(var(--d) * var(--o)) both linear; }
+.sm-gate .g1 { animation: sm-open .2s calc(var(--d) * var(--o)) both cubic-bezier(.2, 1.5, .4, 1); }
+.sm-gate .g2 { animation: sm-open .2s calc(var(--d) * var(--u1)) both cubic-bezier(.2, 1.5, .4, 1); }
+.sm-gate .g3 { animation: sm-open .2s calc(var(--d) * var(--u2)) both cubic-bezier(.2, 1.5, .4, 1); }
+@keyframes sm-knock { from { transform: translateX(-1.5px) rotate(-.4deg); } to { transform: translateX(1.5px) rotate(.4deg); } }
+@keyframes sm-shut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes sm-open { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes sm-orb-art { 0%, 80% { transform: scale(.3); opacity: 0; } 100% { transform: scale(5); opacity: .25; } }
+/* 문양 그림 (public/art/ui/em_*.webp): 결과 창의 승리 문양 (.emb) · 큰 글자 띠 위의 레벨 업 · 새 지역 문양 (.bigfx img). 못 받으면 코드가 지운다 */
+.pop .emb { display: block; width: 84px; height: 84px; margin: -6px auto -8px; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(var(--dk), .35)); animation: embin .5s both cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes embin { from { transform: scale(.3) rotate(-14deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.bigfx img { width: 92px; height: 92px; margin: -58px 0 -2px; object-fit: contain; filter: drop-shadow(0 3px 5px rgba(var(--dk), .45)); }
+html.calm .pop .emb { animation: none; }
+@media (prefers-reduced-motion: reduce) { .pop .emb { animation: none; } }
+/* 튜토리얼의 손 그림 (ui/tut.ts — public/art/ui/hand.webp, 다 받으면 SVG 손가락을 대신한다) */
+.tut-finger img { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 1.5px #fffaf0) drop-shadow(0 0 1.5px #fffaf0); }
 /* 첫 전투 안내 (fight.ts tip): 여느 스킬 설명보다 눈에 띄게 금빛 테 */
 #bNote.tip { border-color: var(--goldline); background: var(--raised); color: var(--ink); font-size: 13.5px; padding: 7px 10px; box-shadow: 0 0 0 3px rgba(255, 196, 64, .35), 0 2px 6px var(--shade); }
 /* 결과 창의 '열렸어요' 줄: 어디서 하는지 작은 둘째 줄 · 레벨 안내는 성장의 초록 */

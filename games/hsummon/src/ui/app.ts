@@ -303,15 +303,31 @@ function spotlight(c: string, fresh: boolean): Promise<void> {
 }
 /**
  * 소환 연출: 결과보다 먼저 마법진이 돌다가 터진다 (저절로 지나간다 — 누를 것이 없다). 빛의 색이 이번에 나온 가장 높은 등급이다:
- * 일반은 은빛 그대로, 영웅 · 전설은 도는 중에 한 단계씩 색이 올라간다 (은 → 파랑 → 금). 그림은 CSS 뿐 (style.css .summon)
+ * 일반은 은빛 그대로, 영웅 · 전설은 도는 중에 한 단계씩 색이 올라간다 (은 → 파랑 → 금). 마법진은 CSS (style.css .summon), 그 앞에 소환 문 그림이 선다 (아래 GATE)
  */
 const SUMMON_MS = [700, 1000, 1300];
+/**
+ * 소환 문 그림 (public/art/ui/gate_{closed,silver,blue,gold}.webp — ASSETS.md): 닫힌 문이 떨다가 열리며 빛이 쏟아지고, 빛의 색이 등급을 따라 올라간다.
+ * 첫 화면에서는 받지 않는다 — 뽑기 화면에 들어올 때 미리 받아 두고 (warmGate), 넷을 다 받았을 때만 쓴다. 아직이거나 못 받았으면 전처럼 마법진만 돈다
+ */
+const GATE = ['closed', 'silver', 'blue', 'gold'].map((k) => UI['gate_' + k]);
+let gateAsked = false, gateReady = false;
+function warmGate(): void {
+  if (gateAsked || GATE.some((u) => !u)) return;
+  gateAsked = true;
+  void Promise.all(GATE.map((u) => new Promise<void>((ok, no) => { const im = new Image(); im.onload = () => ok(); im.onerror = () => no(); im.src = u; })))
+    .then(() => { gateReady = true; }, () => undefined);
+}
+/** 등급마다의 문 소리 (public/sfx/gate_*.mp3 — 문이 열리고 빛이 나온다). 파일이 없으면 조용히 넘어간다 */
+const GATE_SFX = ['gate_common', 'gate_hero', 'gate_legend'];
 function summon(best: number): Promise<void> {
   return new Promise((ok) => {
     const el = $('#cutin');
     const g = Math.min(2, Math.max(0, best));
-    el.innerHTML = `<div class="summon r${g}" style="--d:${SUMMON_MS[g]}ms"><i class="sm-rays"></i><i class="sm-ring"></i><i class="sm-ring in"></i><i class="sm-orb"></i>${g ? '<i class="sm-up"></i>' : ''}${g > 1 ? '<i class="sm-up two"></i>' : ''}</div>`;
+    const gate = gateReady ? `<span class="sm-gate">${GATE.slice(0, g + 2).map((u, i) => `<img class="g${i}" alt="" src="${u}" />`).join('')}</span>` : '';
+    el.innerHTML = `<div class="summon r${g}${gate ? ' art' : ''}" style="--d:${SUMMON_MS[g]}ms"><i class="sm-rays"></i><i class="sm-ring"></i><i class="sm-ring in"></i><i class="sm-orb"></i>${gate}${g ? '<i class="sm-up"></i>' : ''}${g > 1 ? '<i class="sm-up two"></i>' : ''}</div>`;
     el.classList.remove('hidden');
+    G.d.sfx(GATE_SFX[g]);
     // 색이 올라가는 순간마다 한 음씩 높게
     for (let i = 1; i <= g; i++) window.setTimeout(() => { if (!el.classList.contains('hidden')) G.d.sfx('gacha_flip', 1 + i * 0.26); }, (SUMMON_MS[g] * (g === 1 ? 0.5 : i === 1 ? 0.34 : 0.62)));
     // 끝: 전설은 바로 이어지는 큰 그림이 금빛으로 번쩍이므로, 그 아래 등급만 여기서 한 번 희게
@@ -425,6 +441,7 @@ async function doPull(kind: 'c' | 'g', n: number, ticket: boolean): Promise<void
   if (r) await reveal(r.out.pulls as Pull[]);
 }
 function drawGacha(v: HTMLElement): void {
+  warmGate();
   const s = G.s, t = now();
   const f = featured(s.evc, t), up = f.c;
   pickNow = f;
