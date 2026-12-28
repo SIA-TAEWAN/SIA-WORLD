@@ -130,6 +130,8 @@ export function runScene(s: Save, id: string, zone?: string, pick: (ask: string,
 export const sceneKey = (id: string, zone?: string): string => (zone ? zone.split('-')[0] : 's') + '/' + id;
 
 // ── 서브 이야기 ──
+/** 인물 도감: 이 사람을 만났는가 (data/people.ts 의 at — 구역에 가 봤다 · k:기사가 합류 · foe:싸워 봤다 · side:이야기:n 번째 단계를 지났다) */
+export const metPerson = (s: Save, at: string[]): boolean => at.some((c) => { const [k, a, n] = c.split(':'); return k === 'k' ? s.knights.includes(a as KnightId) : k === 'foe' ? s.foes.includes(a) : k === 'side' ? s.sideDone.includes(a) || (s.sides[a] ?? 0) > Number(n ?? 0) : s.seen.includes(c); });
 export const sideOpen = (s: Save, id: string): boolean => { const q = SIDES.find((x) => x.id === id); return !!q && (id in s.sides || ok(s, q.open)); };
 /** 지금 진행할 수 있는 서브 이야기와 그 단계 */
 export const sidesNow = (s: Save): { side: Side; step: number }[] => SIDES.filter((q) => !s.sideDone.includes(q.id) && sideOpen(s, q.id)).map((side) => ({ side, step: Math.min(side.steps.length - 1, s.sides[side.id] ?? 0) }));

@@ -5,10 +5,11 @@
 import { sfx } from '../../../edungeon/src/sfx';
 import { AFTER_ALL, CHAPTERS, ENDINGS, HIDDEN, NOTES, SIDES, ZONES, chapterOf, sceneOf, zoneOf } from '../data/index.ts';
 import { ACCS } from '../data/items.ts';
+import { PEOPLE } from '../data/people.ts';
 import { BOSS, FOE, ROLE } from '../data/foes.ts';
 import { ELEM_NAME, KNIGHT } from '../data/knights.ts';
-import { KNIGHTS, type Face, type KnightId, type Say, type Scene, type Thing, type Zone } from '../data/types.ts';
-import { Play, allSides, apply, buyPotion, canRingAlone, chapterDone, clearZone, endingAtBell, finish, fitParty, fixSave, hiddenOpen, mapOpen, mapZones, members, newSave, nextZone, ok, partyFor, potionCost, prevZone, rushNote, rushOpen, rushRest, rushZones, RUSH_POTIONS, clock, sceneKey, setParty, sideCount, sideStep, sidesNow, talkOf, thingsOf, upgrade, wear, type Out, type Placed, type Save } from '../game/state.ts';
+import { KNIGHTS, type BossId, type Face, type KnightId, type Say, type Scene, type Thing, type Zone } from '../data/types.ts';
+import { Play, allSides, apply, buyPotion, canRingAlone, chapterDone, clearZone, endingAtBell, finish, fitParty, fixSave, hiddenOpen, mapOpen, mapZones, members, metPerson, newSave, nextZone, ok, partyFor, potionCost, prevZone, rushNote, rushOpen, rushRest, rushZones, RUSH_POTIONS, clock, sceneKey, setParty, sideCount, sideStep, sidesNow, talkOf, thingsOf, upgrade, wear, type Out, type Placed, type Save } from '../game/state.ts';
 import { ERA } from '../gfx/stage.ts';
 import { View, loading, type Standee } from '../gfx/view.ts';
 import { AUTO_SLOT, SLOTS, type Api, type Info } from '../net/api.ts';
@@ -16,6 +17,7 @@ import { enterLandscape, worldHome, type SoundModule } from '../net/world.ts';
 import { DIFF, GAUGE, MAX_PLUS, MAX_POTION, upCost, type Diff } from '../sim/rules.ts';
 import { SWAP_CD, World, type Ev, type Mob } from '../sim/world.ts';
 import { CG, accPic, backPic, btnPic, elemIcon, esc, folkOf, icon, mug, portrait, scenePic, skillIcon, stand } from './art.ts';
+import { foley, initFoley, warmFoley } from './foley.ts';
 import { Controls, KEY_HINT } from './input.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(q: string): T => document.querySelector<T>(q)!;
@@ -28,6 +30,15 @@ interface Settings { gfx: 'auto' | 0 | 1 | 2 | 3; calm: boolean; buzz: boolean; 
 /** 조작 버튼: 크기(배) · 오른쪽 끝에서 안쪽으로(rem) · 아래에서 위로(rem). 가장 큰 조합도 568×320 에서 메뉴 버튼 · 연타 수와 겹치지 않는다 */
 const PAD_SIZE = [0.86, 1, 1.15], PAD_X = [0, 1.4, 2.8], PAD_Y = [0, 1.2, 2.4];
 /** 처음 한 번씩만 보여 주는 조작 안내 (버튼이 빛나고 한 줄). 위에서부터 먼저 */
+/** 배경음: main 지금의 루멘 · 시작 화면 / past 100년 전 / future 재의 시대 / still 시간이 멈춘 곳 / boss 보스 / last 마지막 보스 / end 엔딩 */
+type Tune = 'main' | 'past' | 'future' | 'still' | 'boss' | 'last' | 'end';
+const tuneOf = (z: Zone, battle: boolean): Tune => (z.kind === 'boss' && battle ? (z.boss === 'mu' ? 'last' : 'boss') : z.things?.some((q) => q.still) ? 'still' : z.era === 'past' ? 'past' : z.era === 'future' ? 'future' : 'main');
+/** 발소리가 달라지는 바닥: 돌 · 나무(비공정 갑판) · 쇠(하늘 요새) · 물(수로) · 재(폐허 · 화산 · 재의 시대) */
+const floorOf = (z: Zone): string => (z.theme === 'sewer' ? 'water' : z.theme === 'airship' ? 'wood' : z.theme === 'skyfort' ? 'metal' : z.theme === 'ruin' || z.theme === 'volcano' || z.theme === 'crater' || z.era === 'future' ? 'ash' : 'stone');
+/** 기사마다 다른 타격음 (무기): 장검 · 창 · 쌍검 · 망치 · 지팡이 · 활 */
+const WEAPON_HIT: Record<KnightId, string> = { kai: 'sword', rina: 'spear', silphy: 'dagger', gron: 'hammer', belion: 'staff', serael: 'bow' };
+/** 한 걸음의 길이 (칸) */
+const STRIDE = 1.7;
 const HINTS = ['move', 'use', 'potion', 'atk', 'dive', 'gauge', 'swap', 'slide', 'skill', 'lock'] as const;
 type Hint = (typeof HINTS)[number];
 
@@ -44,7 +55,9 @@ export function startApp(ctx: Ctx): void {
   const snd = (n: string, rate = 1): void => { try { sfx(n, rate); } catch { /* 소리 없이 */ } };
   /** 진동 (되는 기기에서만 — 아이폰 브라우저는 안 된다). 설정에서 끌 수 있다 */
   const buzz = (ms: number | number[]): void => { if (!set.buzz) return; try { navigator.vibrate?.(ms); } catch { /* 없는 기기 */ } };
-  const bgm = (s: 'main' | 'boss'): void => { ctx.sound?.playBgm(__OWN_BGM__ ? 'ebell' : 'edungeon', s); };
+  /** 곡은 shared/audio/bgm/ebell/ 에 있다: main.mp3 · boss.mp3, 그 밖의 곡은 <곡>/main.mp3 (공용 재생기가 '<게임>/main.mp3' 만 찾기 때문). 없는 곡은 main · boss 로, 전용 곡이 하나도 없으면 원소의 심연 곡으로 */
+  const bgm = (s: Tune): void => { const boss = s === 'boss' || s === 'last'; if (!__OWN_BGM__) ctx.sound?.playBgm('edungeon', boss ? 'boss' : 'main'); else if (s !== 'main' && s !== 'boss' && __BGM_KEYS__.includes(s)) ctx.sound?.playBgm('ebell/' + s, 'main'); else ctx.sound?.playBgm('ebell', boss ? 'boss' : 'main'); };
+  initFoley(ctx.sound);
 
   let S: Save | null = null, slot = 0, W: World | null = null, Z: Zone | null = null, placed: Placed[] = [], near: Placed | null = null;
   let run: string | null = null, runT = 0, challenge = false, back: string | null = null, entered: Save | null = null;
@@ -159,8 +172,12 @@ export function startApp(ctx: Ctx): void {
 
   /** 장 표지: 장의 첫 구역에 처음 들어올 때 그림과 제목을 잠깐 보여 준다 (누르면 바로 넘어간다) */
   function chapterCard(n: number, then: () => void): void {
-    const ch = CHAPTERS.find((q) => q.n === n), src = scenePic('ch' + n), el = $('#card'); if (!ch || !src) { then(); return; }
-    el.style.backgroundImage = `url("${src}")`; el.querySelector('small')!.textContent = `${n}장`; el.querySelector('b')!.textContent = ch.name; el.querySelector('p')!.textContent = ch.blurb; el.classList.remove('out'); show(el); busy++; snd('ui_open');
+    const ch = CHAPTERS.find((q) => q.n === n); if (!ch) { then(); return; } cover(scenePic('ch' + n), `${n}장`, ch.name, ch.blurb, then);
+  }
+  /** 그림 한 장을 화면 가득 깔고 제목을 보여 준다 (장 표지 · 보스 연속 도전 입구). 그림이 없으면 바로 넘어간다 */
+  function cover(src: string | null, small: string, big: string, text: string, then: () => void): void {
+    const el = $('#card'); if (!src) { then(); return; }
+    el.style.backgroundImage = `url("${src}")`; el.querySelector('small')!.textContent = small; el.querySelector('b')!.textContent = big; el.querySelector('p')!.textContent = text; el.classList.remove('out'); show(el); busy++; snd('ui_open');
     let gone = false; const go = (): void => { if (gone) return; gone = true; el.classList.add('out'); setTimeout(() => { show(el, false); busy--; then(); }, 450); };
     setTimeout(() => { el.onclick = go; }, 600); setTimeout(go, 4200);
   }
@@ -196,7 +213,7 @@ export function startApp(ctx: Ctx): void {
     const li = W.party.findIndex((m) => m.id === lead && !m.down); if (li >= 0) W.cur = li;
     W.hero.x = from === 'right' ? z.w - 2.4 : z.kind === 'boss' ? 5 : 2.4; if (from === 'right') W.hero.dir = -Math.PI / 2;
     sigAt = gearSig(); view.enter(z, []); $('#tint').classList.toggle('frozen', !!z.things?.some((q) => q.still)); place(); view.warm(S.knights); waitT = performance.now(); show($('#title'), false); show($('#play')); ctl.live = true; shownBoss = '';
-    bgm(z.kind === 'boss' && battle ? 'boss' : 'main'); const e = ERA[z.era], ch = chapterOf(id);
+    bgm(tuneOf(z, battle)); stepAt = 0; warmFoley(['foot_' + floorOf(z), ...ids.map((k) => 'hit_' + WEAPON_HIT[k])]); if (battle && z.boss) finWarm(z.boss); show(elFin, false); const e = ERA[z.era], ch = chapterOf(id);
     banner(rush ? `보스 연속 도전 ${rush.i + 1}/${rush.list.length}` : `${ch ? `${ch.n}장 · ` : ''}${e.name}`, z.name); $('#zone').textContent = `${e.name} · ${z.name}`; hud(true);
     run = null; runT = 0; if (battle && !rush) void Promise.race([fin, new Promise((ok) => setTimeout(ok, 8000))]).then(() => ctx.api.start(id)).then((r) => { if (Z === z) run = r; }, () => undefined);
     const key = z.intro ? sceneKey(z.intro, id) : '';
@@ -223,7 +240,7 @@ export function startApp(ctx: Ctx): void {
     if (rush) { // 보스 연속 도전: 서버에 판을 열지 않는다 (해피코인 · 랭킹 없음). 기록은 저장 값에 적는다
       const q = rush; if (!won) { then(); return; } q.secs += w.bossTime; q.i++; const best = rushNote(S, q.i, q.secs); if (best) autosave(); // 도중에 창을 닫아도 여기까지의 기록은 남는다
       if (q.i < q.list.length) { for (const m of w.party) q.hp[m.id] = rushRest(m.down ? 0 : m.hp, m.max); q.potions = w.potions; toast(`${q.i}번째 통과 · ${clock(q.secs)}`); enterZone(q.list[q.i], 'here', true); return; }
-      rush = null; snd('levelup'); popup('보스 연속 도전 완주', `<p>보스 ${q.list.length}마리를 모두 이겼어요. 걸린 시간 <b class="gold">${clock(q.secs)}</b>${best ? ' · <b class="gold">새 기록!</b>' : ''}</p>${S.rush ? `<p class="dim">가장 좋은 기록: ${S.rush.n}마리 · ${clock(S.rush.secs)}</p>` : ''}`, [['돌아간다', then, 'gold'], ['한 번 더', startRush]]); return;
+      rush = null; snd('levelup'); popup('보스 연속 도전 완주', `${scenePic('rush-done') ? `<img class="wide" src="${scenePic('rush-done')}" alt="" draggable="false" />` : ''}<p>보스 ${q.list.length}마리를 모두 이겼어요. 걸린 시간 <b class="gold">${clock(q.secs)}</b>${best ? ' · <b class="gold">새 기록!</b>' : ''}</p>${S.rush ? `<p class="dim">가장 좋은 기록: ${S.rush.n}마리 · ${clock(S.rush.secs)}</p>` : ''}`, [['돌아간다', then, 'gold'], ['한 번 더', () => startRush()]]); return;
     }
     if (challenge) { const r = run; run = null; const t = Math.max(1, Math.round(w.bossTime)); if (won && (!S.best[z.id] || t < S.best[z.id])) S.best[z.id] = t; if (r) fin = ctx.api.finish(r, won, t, true, 1).then((d) => { if (d.newBest) toast(`새 기록! ${t}초${d.place ? ` · ${d.place}위` : ''}`); }, () => undefined); then(); return; }
     if (!won) { then(); return; }
@@ -235,7 +252,7 @@ export function startApp(ctx: Ctx): void {
   function retry(): void { if (!S || !Z) return; if (entered) { const keepDiff = S.diff; S = entered; S.diff = keepDiff; } const id = Z.id; run = null; enterZone(id, 'here', challenge); }
   function gameOver(): void {
     if (!S || !Z) return; snd('low'); const ch = challenge, b = back;
-    if (rush) { const q = rush; popup('쓰러졌다', `<p>보스 연속 도전: ${q.list.length}마리 가운데 ${q.i}마리를 이겼어요${q.i ? ` (${clock(q.secs)})` : ''}.</p>${S.rush ? `<p class="dim">가장 좋은 기록: ${S.rush.n}마리 · ${clock(S.rush.secs)}</p>` : ''}`, [['처음부터 다시', startRush, 'gold'], ['돌아가기', () => { challenge = false; enterZone(b ?? S!.zone, 'here'); }]]); return; }
+    if (rush) { const q = rush; popup('쓰러졌다', `<p>보스 연속 도전: ${q.list.length}마리 가운데 ${q.i}마리를 이겼어요${q.i ? ` (${clock(q.secs)})` : ''}.</p>${S.rush ? `<p class="dim">가장 좋은 기록: ${S.rush.n}마리 · ${clock(S.rush.secs)}</p>` : ''}`, [['처음부터 다시', () => startRush(), 'gold'], ['돌아가기', () => { challenge = false; enterZone(b ?? S!.zone, 'here'); }]]); return; }
     popup('쓰러졌다', `<p>${Z.boss ? esc(BOSS[Z.boss].hint) : '적의 큰 공격 앞에는 바닥에 범위가 먼저 보여요. 교대하면 쉬는 기사가 회복합니다.'}</p>`, [
       ['다시 도전', retry, 'gold'],
       ...(!ch ? [['편성 · 장비', () => { regroup = true; menu('party'); }] as [string, () => void]] : []),
@@ -247,9 +264,21 @@ export function startApp(ctx: Ctx): void {
   }
 
   /** 보스 연속 도전을 (처음부터) 시작한다 */
-  function startRush(): void {
+  function startRush(card = false): void {
     if (!S) return; const list = rushZones(S).map((z) => z.id); if (list.length < 2) return; if (W && !challenge && !regroup) S.potions = W.potions; if (!challenge) back = S.zone;
     rush = { list, i: 0, secs: 0, hp: {}, potions: RUSH_POTIONS }; enterZone(list[0], 'here', true);
+    // 메뉴에서 처음 들어설 때만 입구 그림을 보여 준다 (다시 도전할 때는 바로 싸운다). 그림이 떠 있는 동안 싸움은 서 있다
+    if (card) cover(scenePic('rush'), '보스 연속 도전', `보스 ${list.length}마리`, `체력과 물약 ${RUSH_POTIONS}개는 다음 보스로 이어진다. 기록만 남는다.`, () => undefined);
+  }
+
+  // ── 보스 마무리 장면 ── 보스가 쓰러지는 순간 그 보스의 그림(src/art/scene/fin-<보스>.webp)이 띠로 지나간다.
+  // 그림은 보스방에 들어설 때 미리 받아 두고, 그 순간 다 받아져 있을 때만 보여 준다 (못 받았으면 전처럼 바로 넘어간다). 누를 수 없고 싸움을 세우지 않는다
+  const elFin = $('#fin'), finPics = new Map<string, HTMLImageElement>(), FIN_MS = 1500; let finAt = -1e9, finT = 0, stepAt = 0;
+  const finWarm = (id: string): void => { const src = scenePic('fin-' + id); if (!src || finPics.has(id)) return; const im = new Image(); im.decoding = 'async'; im.src = src; finPics.set(id, im); };
+  function finisher(m: Mob): boolean {
+    const im = m.bossId ? finPics.get(m.bossId) : undefined; if (!m.boss || !im || !im.complete || !im.naturalWidth) return false;
+    (elFin.querySelector('i') as HTMLElement).style.backgroundImage = `url("${im.src}")`; elFin.querySelector('small')!.textContent = m.boss.title; elFin.querySelector('b')!.textContent = `${m.name} 격파`;
+    show($('#banner'), false); show(elFin, false); void elFin.offsetWidth; show(elFin); clearTimeout(finT); finT = window.setTimeout(() => show(elFin, false), FIN_MS); return true;
   }
 
   // ── 조준 고정 ── 적을 누르면(PC 는 T 키) 그 적만 노린다. 다시 누르거나 그 적이 쓰러지면 풀린다 (규칙은 sim 의 World.target)
@@ -351,8 +380,10 @@ export function startApp(ctx: Ctx): void {
         ${SIDES.filter((q) => !s.sideDone.includes(q.id) && !now.some((n) => n.side.id === q.id)).map((q) => `<div class="card lock"><b>???</b><small>${esc(q.hint)}</small></div>`).join('')}`;
     }
     if (t === 'book') {
+      const who = PEOPLE.filter((q) => metPerson(s, q.at));
       return `<h3>엔딩 <small class="dim">${s.endings.length}/4</small></h3><div class="grid">${ENDINGS.map((e) => `<div class="card ${s.endings.includes(e.id) ? 'on' : 'lock'}">${s.endings.includes(e.id) && scenePic('end-' + e.id) ? `<img class="thumb" src="${scenePic('end-' + e.id)}" alt="" loading="lazy" draggable="false" />` : ''}<b>${s.endings.includes(e.id) ? esc(e.name) : '???'}</b><small>${esc(e.how)}</small></div>`).join('')}</div>
         <h3>쪽지 · 일기 <small class="dim">${s.notes.length}/${NOTES.length}</small></h3>${s.notes.length ? s.notes.map((id) => { const n = NOTES.find((x) => x.id === id); return n ? `<details><summary class="gold">${esc(n.name)}</summary><div class="note">${esc(n.text)}</div></details>` : ''; }).join('') : '<p class="dim">아직 없어요.</p>'}
+        <h3>만난 사람들 <small class="dim">${who.length}/${PEOPLE.length}</small></h3><div class="grid">${who.map((q) => `<div class="card on${mug('who-' + q.id) ? ' has-mug' : ''}">${mug('who-' + q.id) ? `<img class="mug" src="${mug('who-' + q.id)}" alt="" loading="lazy" draggable="false" />` : ''}<b>${esc(q.name)}</b><small>${esc(q.text)}</small></div>`).join('')}</div>${who.length < PEOPLE.length ? `<p class="dim">아직 만나지 못한 사람 ${PEOPLE.length - who.length}명. 마을을 돌아보고 서브 이야기를 따라가면 늘어나요.</p>` : ''}
         <h3>만난 것들</h3><div class="grid">${s.foes.map((id) => { if (id in BOSS) { const b = BOSS[id as keyof typeof BOSS]; return `<div class="card on${mug(id) ? ' has-mug' : ''}">${mug(id) ? `<img class="mug" src="${mug(id)}" alt="" loading="lazy" draggable="false" />` : ''}<b>${esc(b.name)} <small style="display:inline">${esc(b.title)}</small></b><small>${esc(b.text)}<br/>${esc(b.hint)}${s.best[ZONES.find((z) => z.boss === id)?.id ?? ''] ? ` · 기록 ${s.best[ZONES.find((z) => z.boss === id)!.id]}초` : ''}</small></div>`; } const f = FOE[id as keyof typeof FOE]; return f ? `<div class="card${mug(id) ? ' has-mug' : ''}">${mug(id) ? `<img class="mug" src="${mug(id)}" alt="" loading="lazy" draggable="false" />` : ''}<b>${esc(f.name)} <small style="display:inline">${ROLE[f.role].name}</small></b><small>${esc(f.text)}<br/>${esc(ROLE[f.role].how)}</small></div>` : ''; }).join('') || '<p class="dim">아직 없어요.</p>'}</div>`;
     }
     if (t === 'map') {
@@ -361,7 +392,7 @@ export function startApp(ctx: Ctx): void {
       return `${inFight() ? '<p class="dim">싸우는 중에는 이동할 수 없어요.</p>' : ''}<h3>시대 지도</h3>${(['past', 'now', 'future'] as const).map((e) => `<p class="gold">${ERA[e].name}</p><div class="grid">${zs.filter((z) => z.era === e).map((z) => `<button class="card era-${e} ${z.id === s.zone ? 'on' : ''}" type="button" data-go="${z.id}">${backPic(z.theme, z.era) ? `<img class="thumb wide" src="${backPic(z.theme, z.era)}" alt="" loading="lazy" draggable="false" />` : ''}<b>${esc(z.name)}</b><small>${chapterOf(z.id)?.n ?? ''}장${sidesNow(s).some((n) => n.side.steps[n.step].zone === z.id) ? ' · ★ 이야기' : ''}</small></button>`).join('') || '<small class="dim">아직 없음</small>'}</div>`).join('')}
         ${hiddenOpen(s) && HIDDEN ? `<h3>끊긴 길 너머</h3><button class="card" type="button" data-go="${HIDDEN.id}"><b>${esc(HIDDEN.name)}</b><small>가장 어려운 싸움</small></button>` : ''}
         <h3>보스 기록 도전 <small class="dim">— 모두 같은 조건(그 구역의 레벨, 강화 · 장신구 없이)으로 겨룬다</small></h3><div class="grid">${bosses.map((z) => `<button class="card" type="button" data-ch="${z.id}"><b>${esc(BOSS[z.boss!].name)}</b><small>${s.best[z.id] ? `내 기록 ${s.best[z.id]}초` : '기록 없음'}</small></button>`).join('') || '<small class="dim">아직 없음</small>'}</div>
-        <h3>보스 연속 도전 <small class="dim">— 이긴 보스들과 차례로 다시 싸운다</small></h3>${rushOpen(s) ? `<div class="grid"><button class="card" type="button" data-rush><b>연속 도전 시작 <small style="display:inline">보스 ${rushZones(s).length}마리</small></b><small>${s.rush ? `가장 좋은 기록: ${s.rush.n}마리 · ${clock(s.rush.secs)}` : '기록 없음'}</small></button></div><p class="dim">조건은 기록 도전과 같아요. 체력과 물약(${RUSH_POTIONS}개)은 다음 보스로 이어지고, 보스를 이길 때마다 잃은 체력의 절반을 되찾습니다. 보상은 없고 기록만 남아요.</p>` : '<small class="dim">보스를 둘 이상 이기면 열려요</small>'}
+        <h3>보스 연속 도전 <small class="dim">— 이긴 보스들과 차례로 다시 싸운다</small></h3>${rushOpen(s) ? `<div class="grid"><button class="card" type="button" data-rush>${scenePic('rush') ? `<img class="thumb wide" src="${scenePic('rush')}" alt="" loading="lazy" draggable="false" />` : ''}<b>연속 도전 시작 <small style="display:inline">보스 ${rushZones(s).length}마리</small></b><small>${s.rush ? `가장 좋은 기록: ${s.rush.n}마리 · ${clock(s.rush.secs)}` : '기록 없음'}</small></button></div><p class="dim">조건은 기록 도전과 같아요. 체력과 물약(${RUSH_POTIONS}개)은 다음 보스로 이어지고, 보스를 이길 때마다 잃은 체력의 절반을 되찾습니다. 보상은 없고 기록만 남아요.</p>` : '<small class="dim">보스를 둘 이상 이기면 열려요</small>'}
         ${canRingAlone(s) ? '<h3>종</h3><p class="dim">여섯이 모이지 않았지만, 종은 지금도 울릴 수 있다.</p><button class="btn bad" type="button" data-bell>지금 종을 울린다</button>' : ''}`;
     }
     const pick = (k: 'pad' | 'padX' | 'padY', name: string, opts: string[]): string => `<div class="row" style="justify-content:flex-start"><span class="dim lab">${name}</span>${opts.map((o, i) => `<button class="btn ${set[k] === i ? 'on' : ''}" type="button" data-pad="${k}:${i}" aria-pressed="${set[k] === i}">${o}</button>`).join('')}</div>`;
@@ -386,7 +417,7 @@ export function startApp(ctx: Ctx): void {
     on('[data-gfx]', (el) => { const g = el.dataset.gfx!; set.gfx = g === 'auto' ? 'auto' : (Number(g) as 0 | 1 | 2 | 3); keepSet(true); menu(); });
     on('[data-set]', (el) => { const k = el.dataset.set as 'calm' | 'buzz' | 'big' | 'auto'; set[k] = !set[k]; keepSet(); if (k === 'buzz') buzz(40); menu(); });
     on('[data-pad]', (el) => { const [k, v] = el.dataset.pad!.split(':') as ['pad' | 'padX' | 'padY', string]; set[k] = Number(v) as 0 | 1 | 2; keepSet(); menu(); });
-    on('[data-rush]', () => { if (inFight()) { toast('싸움이 끝난 뒤에 도전할 수 있어요'); return; } show($('#panel'), false); busy--; startRush(); });
+    on('[data-rush]', () => { if (inFight()) { toast('싸움이 끝난 뒤에 도전할 수 있어요'); return; } show($('#panel'), false); busy--; startRush(true); });
     on('[data-sound]', () => ctx.sound?.openSoundSettings());
     on('[data-hints]', () => { seen.clear(); keepHints(); hintOff(); toast('조작 안내를 처음부터 다시 보여 드려요'); });
     on('[data-rank]', () => ctx.openRanking());
@@ -400,7 +431,7 @@ export function startApp(ctx: Ctx): void {
 
   // ── 엔딩 ──
   function ending(id: string): void {
-    const e = ENDINGS.find((q) => q.id === id); if (!S || !e) { title(); return; } const s = S, early = Z?.id !== '8-6', pre = entered; W = null; Z = null; ctl.live = false; show($('#play'), false); bgm('main');
+    const e = ENDINGS.find((q) => q.id === id); if (!S || !e) { title(); return; } const s = S, early = Z?.id !== '8-6', pre = entered; W = null; Z = null; ctl.live = false; show($('#play'), false); bgm('end');
     playScene(e.scene, () => {
       const all = id === 'six' && allSides(s), credits = (): void => {
         finish(s, id); const el = $('#ending'), epi = id === 'six' || id === 'ashen' ? SIDES.filter((q) => s.sideDone.includes(q.id)) : [];
@@ -415,7 +446,7 @@ export function startApp(ctx: Ctx): void {
 
   // ── 시작 화면 ──
   function title(): void {
-    hintOff(); S = null; W = null; Z = null; ctl.live = false; busy = 0; waitT = 0; show(elLoad, false); talk = null; challenge = false; rush = null; for (const q of ['#play', '#panel', '#dlg', '#pop', '#ending']) show($(q), false); show($('#title')); bgm('main');
+    hintOff(); S = null; W = null; Z = null; ctl.live = false; busy = 0; waitT = 0; show(elLoad, false); talk = null; challenge = false; rush = null; for (const q of ['#play', '#panel', '#dlg', '#pop', '#ending', '#fin']) show($(q), false); show($('#title')); bgm('main');
     const el = $('#slots'), any = ctx.info.slots.slice(0, SLOTS).some((x) => fixSave(x)); let html = '';
     for (let i = 0; i < SLOTS; i++) {
       const s = fixSave(ctx.info.slots[i]);
@@ -460,8 +491,8 @@ export function startApp(ctx: Ctx): void {
     if (!W || !S) return;
     for (const e of ev) {
       if (e.t === 'swing') { snd(e.far ? 'w_magic' : e.n === 3 ? 'w_heavy' : 'w_light', 0.95 + Math.random() * 0.1); if (e.n === 3) hintDone('atk'); }
-      else if (e.t === 'hit') { snd(e.big ? 'hit_heavy' : 'h_' + e.elem); if (e.big || e.kill) buzz(12); }
-      else if (e.t === 'block') snd('warn', 1.6); else if (e.t === 'break') { snd('crit'); buzz(35); } else if (e.t === 'hurt') { snd('low', 1.3); snd('hurt'); buzz(45); } else if (e.t === 'jump') snd('roll', 1.3); else if (e.t === 'land') snd('step_stone'); else if (e.t === 'airslash') snd('w_light', 1.35);
+      else if (e.t === 'hit') { snd(e.big ? 'hit_heavy' : 'h_' + e.elem); foley('hit_' + WEAPON_HIT[W.me.id], e.big ? 0.6 : 0.45, 1, 70); if (e.big || e.kill) buzz(12); }
+      else if (e.t === 'block') snd('warn', 1.6); else if (e.t === 'break') { snd('crit'); buzz(35); } else if (e.t === 'hurt') { snd('low', 1.3); snd('hurt'); buzz(45); } else if (e.t === 'jump') snd('roll', 1.3); else if (e.t === 'land') { snd('step_stone'); if (Z) foley('foot_' + floorOf(Z), 0.5, 0.85); } else if (e.t === 'airslash') snd('w_light', 1.35);
       else if (e.t === 'dive') { snd('hit_heavy', 0.8); hintDone('dive'); } else if (e.t === 'slide') { snd('roll'); hintDone('slide'); }
       else if (e.t === 'swap') { snd('warp'); hud(true); place(); if (!e.forced) hintDone('swap'); } else if (e.t === 'cross') { snd('crit', 1.3); buzz(25); }
       else if (e.t === 'cut') { const c = $('#cut'), k = KNIGHT[e.who]; c.innerHTML = `<b style="--c:${k.color}">${esc(k.swap.name)}</b>`; show(c); setTimeout(() => show(c, false), 420); snd('crit'); snd('ult_cutin'); buzz(30); hintDone('gauge'); hintDone('swap'); }
@@ -470,12 +501,12 @@ export function startApp(ctx: Ctx): void {
       else if (e.t === 'wave') snd('warn', 0.8); else if (e.t === 'potion') { snd('gulp'); hintDone('potion'); } else if (e.t === 'heal') snd('heal');
       else if (e.t === 'phase') { banner('', '공격이 달라진다'); snd('boss_charge'); buzz([40, 60, 40]); } else if (e.t === 'bossmove') { /* 이름은 예고 범위로 충분하다 */ }
       else if (e.t === 'bossdown') { snd('crit', 0.7); buzz(50); } // 다리가 무너졌다 (재의 거인)
-      else if (e.t === 'die') { if (e.mob.boss) { snd('chest'); snd('victory'); buzz([70, 50, 160]); bgm('main'); } else snd('monster_die'); }
+      else if (e.t === 'die') { if (e.mob.boss) { snd('chest'); snd('victory'); buzz([70, 50, 160]); bgm(Z ? tuneOf(Z, false) : 'main'); if (finisher(e.mob)) finAt = performance.now(); } else snd('monster_die'); }
       else if (e.t === 'spawn') { const id = e.mob.bossId ?? e.mob.id; if (e.mob.bossId) view.play('shock'); if (id && !challenge) for (const q of [S, entered]) if (q && !q.foes.includes(id)) q.foes.push(id); } // '다시 도전' 으로 되돌려도 만난 것은 남는다
       else if (e.t === 'down') { toast(`${KNIGHT[e.who].name}가 쓰러졌다`); snd('defeat'); buzz(90); }
       else if (e.t === 'over') soon(900, gameOver);
       else if (e.t === 'extra') { const p = fight; fight = null; if (p) { const t = p.thing; playScene(t.after ? sceneOf(t.after, Z?.id) : undefined, (o) => { toasts(o); if (!afterScene(o)) progress(p); }, t.after && Z ? sceneKey(t.after, Z.id) : ''); } }
-      else if (e.t === 'clear') { if (Z?.kind === 'boss') { settling = true; soon(600, () => { settling = false; settle(true, () => { if (challenge && back) { challenge = false; enterZone(back, 'here'); } else if (Z!.id === HIDDEN?.id) enterZone(S!.seen.includes('4-4') ? '4-4' : '1-1', 'here'); else { const n = nextZone(Z!.id); if (n) enterZone(n, 'left'); else place(); } }); }); } else { snd('loot3'); const g = $('#goal'); g.classList.remove('go'); void g.offsetWidth; g.classList.add('go'); } }
+      else if (e.t === 'clear') { if (Z?.kind === 'boss') { settling = true; soon(performance.now() - finAt < FIN_MS ? FIN_MS : 600, () => { settling = false; settle(true, () => { if (challenge && back) { challenge = false; enterZone(back, 'here'); } else if (Z!.id === HIDDEN?.id) enterZone(S!.seen.includes('4-4') ? '4-4' : '1-1', 'here'); else { const n = nextZone(Z!.id); if (n) enterZone(n, 'left'); else place(); } }); }); } else { snd('loot3'); const g = $('#goal'); g.classList.remove('go'); void g.offsetWidth; g.classList.add('go'); } }
     }
   }
   function tick(dt: number): void {
@@ -489,6 +520,8 @@ export function startApp(ctx: Ctx): void {
     const aimed = w.target; w.ev = []; w.step(dt, inp); const ev = w.ev; if (ev.length) { view.events(ev, w); onEvents(ev); }
     if (inp.lock) { if (w.target !== aimed) lockSay(w.target); else if (!w.target) deny('가까이에 조준할 적이 없어요'); }
     if (W !== w || Z !== z) return; S.time += dt; if (!seen.has('move') && (walked += Math.hypot(inp.mx, inp.mz) * dt) > 0.7) hintDone('move'); hints(w, dt); if (w.lock || (w.boss && !w.boss.dead)) runT += dt; else if (z.kind !== 'town' && !w.done) runT += dt;
+    // 발소리: 걸은 거리에 맞춰, 그곳의 바닥 소리로
+    { const h = w.hero; if (h.walk < stepAt) stepAt = h.walk; if (h.ground && h.moving && !h.dead && h.walk - stepAt >= STRIDE) { stepAt = h.walk; foley('foot_' + floorOf(z), 0.32, 1, 140); } }
     // 틈의 기사가 건네는 말
     (z.barks ?? []).forEach((b, i) => { if (barks.includes(i) || w.hero.x < b.at) return; barks.push(i); if (challenge || !ok(S!, b.if, w.me.id)) return; for (const l of b.lines) if (!(l[0] in KNIGHT) || S!.party.includes(l[0] as KnightId)) barkQ.push(l); });
     if (barkT > 0) { barkT -= dt; if (barkT <= 0) show($('#bark'), false); } else if (barkQ.length) { const [who, , text] = barkQ.shift()!; $('#bark').innerHTML = `${who === 'narr' ? '' : `<b>${esc(whoName(who))}</b>`}${esc(text)}`; show($('#bark')); barkT = 3.4; }
@@ -517,6 +550,6 @@ export function startApp(ctx: Ctx): void {
   });
   void chapterDone; void CHAPTERS;
   // 개발 서버에서만: 화면 시험이 상태를 들여다보고 구역을 옮긴다
-  if (import.meta.env.DEV) (window as unknown as { __ebell: unknown }).__ebell = { view, get w() { return W; }, get s() { return S; }, get z() { return Z; }, get rush() { return rush; }, startRush, go: (id: string) => enterZone(id, 'left'), scene: (id: string) => playScene(sceneOf(id, Z?.id), () => {}, Z ? sceneKey(id, Z.id) : ''), give: (f: (s: Save) => void) => { if (S) { f(S); fitParty(S); } }, ending };
+  if (import.meta.env.DEV) (window as unknown as { __ebell: unknown }).__ebell = { view, get w() { return W; }, get s() { return S; }, get z() { return Z; }, get rush() { return rush; }, startRush, finisher: (id: BossId) => { finWarm(id); const im = finPics.get(id), b = BOSS[id], go = (): void => void finisher({ bossId: id, boss: b, name: b.name } as unknown as Mob); if (im?.complete) go(); else im?.addEventListener('load', go, { once: true }); }, go: (id: string) => enterZone(id, 'left'), scene: (id: string) => playScene(sceneOf(id, Z?.id), () => {}, Z ? sceneKey(id, Z.id) : ''), give: (f: (s: Save) => void) => { if (S) { f(S); fitParty(S); } }, ending };
   title(); last = performance.now(); requestAnimationFrame(frame);
 }

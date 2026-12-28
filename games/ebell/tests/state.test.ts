@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHAPTERS, ENDINGS, SIDES, ZONES, zoneOf } from '../src/data/index.ts';
 import type { Opt, Step } from '../src/data/types.ts';
-import { RUSH_REST, apply, chapterDone, clearZone, clock, endingAtBell, fixSave, rushNote, rushOpen, rushRest, rushZones, members, newSave, nextZone, ok, runScene, sceneKey, sideCount, sideStep, sidesNow, talkOf, thingsOf, upgrade, wear, type Save } from '../src/game/state.ts';
+import { RUSH_REST, apply, chapterDone, clearZone, clock, endingAtBell, fixSave, metPerson, rushNote, rushOpen, rushRest, rushZones, members, newSave, nextZone, ok, runScene, sceneKey, sideCount, sideStep, sidesNow, talkOf, thingsOf, upgrade, wear, type Save } from '../src/game/state.ts';
 
 const hasDo = (steps: Step[] | undefined, word: string): boolean => (steps ?? []).some((st) => (Array.isArray(st) ? false : 'do' in st ? st.do.some((d) => d.startsWith(word)) : 'ask' in st ? st.opts.some((o) => o.do?.some((d) => d.startsWith(word)) || hasDo(o.then, word)) : hasDo(st.then, word) || hasDo(st.else, word)));
 /** 엔딩으로 가는 고르기는 피한다 (5-6 의 제안은 거절) */
@@ -65,6 +65,12 @@ describe('저장 값', () => {
     expect(fixSave(null)).toBeNull(); expect(fixSave({ v: 1, zone: '없는 곳' })).toBeNull();
     const s = fixSave({ v: 1, zone: '1-1', lv: 999, potions: 99, gold: -5, knights: ['rina', 'x'], party: ['x'], tier: { kai: 7, rina: 1 }, plus: { kai: 99 }, accs: ['slide', '없음'], worn: { kai: ['slide', 'guard'] }, endings: ['six', '가짜'] })!;
     expect(s.lv).toBe(40); expect(s.potions).toBe(5); expect(s.gold).toBe(0); expect(s.knights).toEqual(['kai', 'rina']); expect(s.party.length).toBeGreaterThan(0); expect(s.tier).toEqual({ rina: 1 }); expect(s.plus.kai).toBe(5); expect(s.accs).toEqual(['slide']); expect(s.worn.kai).toEqual(['slide']); expect(s.endings).toEqual(['six']);
+  });
+  it('인물 도감: 가 본 구역 · 합류한 기사 · 싸워 본 적 · 지난 서브 이야기 단계로 만난 사람을 가린다', () => {
+    const s = newSave(); expect(metPerson(s, ['k:kai'])).toBe(true); expect(metPerson(s, ['k:rina'])).toBe(false); expect(metPerson(s, ['1-1'])).toBe(false); s.seen.push('1-1'); expect(metPerson(s, ['2-2', '1-1'])).toBe(true);
+    expect(metPerson(s, ['foe:ashen'])).toBe(false); s.foes.push('ashen'); expect(metPerson(s, ['foe:ashen'])).toBe(true);
+    expect(metPerson(s, ['side:k_kai:1'])).toBe(false); s.sides.k_kai = 1; expect(metPerson(s, ['side:k_kai:0'])).toBe(true); expect(metPerson(s, ['side:k_kai:1'])).toBe(false); s.sides.k_kai = 2; expect(metPerson(s, ['side:k_kai:1'])).toBe(true);
+    s.sides = {}; s.sideDone.push('k_kai'); expect(metPerson(s, ['side:k_kai:1'])).toBe(true);
   });
   it('다시 읽어도 같은 값이다', () => { const s = walk(false); expect(fixSave(JSON.parse(JSON.stringify(s)))).toEqual(s); });
   it('강화는 재료와 골드가 있어야 하고 5까지', () => { const s = newSave(); expect(upgrade(s, 'kai')).toBe(false); s.ore = 99; s.gold = 99999; for (let i = 0; i < 5; i++) expect(upgrade(s, 'kai')).toBe(true); expect(upgrade(s, 'kai')).toBe(false); expect(members(s)[0].atk).toBeGreaterThan(members(newSave())[0].atk); });

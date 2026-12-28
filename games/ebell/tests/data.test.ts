@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { AFTER_ALL, CHAPTERS, ENDINGS, HIDDEN, NOTES, SIDES, SIDE_SCENES, ZONES, sceneOf } from '../src/data/index.ts';
 import { ACC_IDS } from '../src/data/items.ts';
+import { PEOPLE } from '../src/data/people.ts';
 import { BOSSES, DEPTH, FACES, FOES, KNIGHTS, LOOKS, THEMES, type Scene, type Step, type Thing, type Zone } from '../src/data/types.ts';
 
 const bad: string[] = [];
@@ -110,6 +111,16 @@ describe('내용 데이터', () => {
     const nid = new Set<string>(); for (const n of NOTES) { if (nid.has(n.id)) bad.push(`겹친 쪽지 ${n.id}`); nid.add(n.id); }
     // 쓰는 분기 값은 어디선가 켜져야 한다 (다른 파일이 켜는 값은 다 모인 뒤에 본다)
     if (CHAPTERS.length === 8 && SIDES.length) for (const [f, at] of flagsUsed) if (!flagsSet.has(f)) bad.push(`${at}: 켜지는 곳이 없는 분기 값 '${f}'`);
+    expect(bad).toEqual([]);
+  });
+  it('인물 도감: id 가 겹치지 않고, 만나는 조건이 있는 구역 · 기사 · 보스 · 서브 이야기 단계를 가리킨다', () => {
+    if (CHAPTERS.length < 8 || !SIDES.length) return; const bad: string[] = [], ids = new Set<string>();
+    for (const p of PEOPLE) {
+      if (ids.has(p.id)) bad.push(`겹친 인물 ${p.id}`); ids.add(p.id); if (!p.name || !p.text || !p.pic || !p.at.length) bad.push(`${p.id}: 빈 칸`); if (p.text.length > 48) bad.push(`${p.id}: 소개가 길다 (${p.text.length}자)`);
+      for (const c of p.at) { const [k, a, n] = c.split(':'); const side = SIDES.find((q) => q.id === a);
+        const good = k === 'k' ? (KNIGHTS as readonly string[]).includes(a) : k === 'foe' ? (BOSSES as readonly string[]).includes(a) || (FOES as readonly string[]).includes(a) : k === 'side' ? !!side && Number(n) >= 0 && Number(n) < side.steps.length : ZONES.some((z) => z.id === c);
+        if (!good) bad.push(`${p.id}: 없는 조건 '${c}'`); }
+    }
     expect(bad).toEqual([]);
   });
   it('다 모이면: 8장 56구역 · 서브 12 · 엔딩 4', () => {
