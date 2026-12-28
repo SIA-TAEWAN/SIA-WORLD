@@ -24,6 +24,8 @@ function load(n: string): void {
   const c = open(); if (!c || !URLS[n] || bufs.has(n)) return; bufs.set(n, 'wait');
   void fetch(URLS[n]).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('sfx')))).then((b) => c.decodeAudioData(b)).then((b) => { bufs.set(n, b); }, () => { bufs.delete(n); });
 }
+/** 지금 소리를 낼 수 있으면 그 AudioContext (첫 손길 전 · 숨은 탭 · 소리 끔 · 소리 못 내는 기기에서는 null). 코드로 만드는 다른 소리(대사 소리 blip.ts)가 같이 쓴다 */
+export function liveAudio(): AudioContext | null { if (!awake || document.hidden || sound?.isMuted()) return null; const c = open(); return c && c.state === 'running' ? c : null; }
 /** 곧 쓸 소리를 미리 받아 둔다 */
 export function warmFoley(names: string[]): void { for (const n of names) load(n); }
 /**
