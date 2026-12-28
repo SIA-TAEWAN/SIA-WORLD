@@ -30,7 +30,7 @@ function petCards(): string {
 /** 알이 깨지고 펫이 나온다 */
 export function hatched(r: NonNullable<Reward['pet']>, done: () => void): void {
   const x = PETS[r.i], p = pop(`<div class="hatch"><div class="egg">${pic('egg-' + r.i)}</div><div class="born">${pic(`pet-${r.i}${r.rare ? 'r' : ''}`)}</div></div><h3>${r.isNew ? `${x.n}!` : r.dust ? `${x.n}의 알` : `${x.n} 별 ${r.star}개!`}</h3><p class="c" style="margin:0">${stars(r.star)}</p><p class="c good">${r.dust ? `강화 조각 +${r.dust}` : petOpt(r.i, r.star)}</p>${r.rare ? '<p class="c goldc">희귀한 색을 얻었어요</p>' : ''}<div class="row"><button class="btn gold" type="button" data-ok>좋아!</button></div>`);
-  on(p, '[data-ok]', () => { unpop(); done(); }); window.setTimeout(() => sfx('gacha_legend'), 900);
+  on(p, '[data-ok]', () => { unpop(); done(); }); window.setTimeout(() => sfx('ed_hatch'), 900);
 }
 /** 정해진 칸 수만큼 (남는 칸은 빈칸으로) */
 const cells = (l: Item[], n: number, at: string, up = false): string => l.map((x) => itemCell(x, { id: `${at}="${x.id}"`, up })).join('') + '<i class="it void"></i>'.repeat(Math.max(0, n - l.length));
@@ -166,7 +166,7 @@ function mixFoot(): string {
 }
 /** 새로 만든 장비를 크게 보여 준다 */
 export function born(it: Item, title: string, done: () => void): void {
-  sfx(['get_ticket', 'get_ticket', 'gacha_rare', 'gacha_hero', 'gacha_legend', 'gacha_legend'][it.g]); const ok = canWear(G.st, it), d = ok ? gain(it).d : 0;
+  sfx(['get_ticket', 'get_ticket', 'gacha_rare', 'ed_hero', 'ed_legend', 'ed_myth'][it.g]); const ok = canWear(G.st, it), d = ok ? gain(it).d : 0;
   const p = pop(`<h3 style="color:${itemColor(it)}">${title}</h3><div class="luck" style="--g:${itemColor(it)}">${itemInfo(it)}</div>${ok ? `<p class="c">전투력 <b class="${d > 0 ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${num(Math.abs(d))}</b></p>` : ''}<div class="row"><button class="btn gold" type="button" data-ok>좋아!</button></div>`); on(p, '[data-ok]', () => { unpop(); done(); });
 }
 function mixOn(p: HTMLElement): void {

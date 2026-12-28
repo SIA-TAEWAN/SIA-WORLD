@@ -137,7 +137,7 @@ function fight(): void {
   if (!G.st.run) return; const mode = G.st.run.mode, a = G.st.run.region;
   shut(); unpop(); const run = G.st.run; scene = 'fight'; paused = false; document.body.className = 'fight';
   w = new World({ st: G.st, run, autoPick: set.pick, guest: !!run.join }); together.begin(w); bot = auto || autoOn || (G.admin && set.auto) ? new Bot(0.8) : null; rushed = false; view.load(w, run.region, run.seed); view.focus = null; cine = slowT = streak = 0; document.body.classList.remove('cine'); $('#combo').classList.remove('on'); clearInput(); hudKey = ''; xpKey = ''; lvShown = G.st.lv;
-  $('#town').classList.add('hidden'); $('#title').classList.add('hidden'); $('#fight').classList.remove('hidden'); drawTop(); sfx('enter'); bgm('main'); air(run.region);
+  $('#town').classList.add('hidden'); $('#title').classList.add('hidden'); $('#fight').classList.remove('hidden'); drawTop(); sfx('enter'); bgm('main', run.region); air(run.region);
   $('#bAtk').innerHTML = gearArt(KINDS.weapon[w.stats.arm].pic);
   $('#fight').classList.toggle('s4', G.st.lv >= K.slot4); w.skills.forEach((s, i) => { if (!i) return; const e = $(`#bS${i}`); $<HTMLImageElement>('img', e).src = skillImg(s.id); e.setAttribute('aria-label', s.n); e.classList.toggle('lock', !s.open); e.classList.toggle('ult', !!s.ult); const lv = openLv(i); if (!s.open && G.st.lv < lv) e.dataset.lv = String(lv); else delete e.dataset.lv; });
   const rule = RULES[w.floor.rule]; $('#shade').classList.toggle('dark', rule.id === 'dark'); $('#where').style.color = rule.c;
@@ -228,7 +228,7 @@ function result(r: Reward, won: boolean, left: boolean, ms: number, kills: numbe
     on(p, '[data-t]', () => { shut(); town(); }); on(p, '[data-sp]', () => { shut(); town(); bag('stat'); }); on(p, '[data-sk]', () => { shut(); town(); skills(); }); on(p, '[data-i]', (e) => detail(Number(e.dataset.i), show)); on(p, '[data-b]', () => void best().then(show));
     on(p, '[data-n]', () => { if (onward) void go('story', run.region + 1, 1, run.diff, true); else if (won && !next && r.first) { shut(); town(); gate(go, visit); } else if (run.mode === 'abyss') void go('abyss', won ? next : run.floor); else void go('story', run.region, on2 && next ? next : run.floor, run.diff, true); }); once = false;
   };
-  show(); const myth = () => { if (r.myth && scene === 'result') born(r.myth, '신화!', show); else show(); }; if (r.pet?.star || r.myth) window.setTimeout(() => { if (scene === 'result') { if (r.pet?.star) hatched(r.pet, myth); else myth(); } }, 900); if (r.lvTo > r.lvFrom) window.setTimeout(() => sfx('levelup'), 700); const top = Math.max(-1, ...r.items.map((x: Item) => x.g)); if (top >= 3) window.setTimeout(() => sfx(top >= 4 ? 'gacha_legend' : 'gacha_hero'), 1100);
+  show(); const myth = () => { if (r.myth && scene === 'result') born(r.myth, '신화!', show); else show(); }; if (r.pet?.star || r.myth) window.setTimeout(() => { if (scene === 'result') { if (r.pet?.star) hatched(r.pet, myth); else myth(); } }, 900); if (r.lvTo > r.lvFrom) window.setTimeout(() => sfx('ed_levelup'), 700); const top = Math.max(-1, ...r.items.map((x: Item) => x.g)); if (top >= 3) window.setTimeout(() => sfx(top >= 4 ? 'ed_legend' : 'ed_hero'), 1100);
 }
 
 // ── 연출 ──
@@ -256,12 +256,12 @@ const stepSfx = (): string => ['step_stone', 'step_wet', 'step_snow', 'step_soft
 function onEv(e: Ev): void {
   view.on(e, w); const el0 = w.elem as Elem;
   switch (e.t) {
-    case 'swing': sfx(armSfx(), e.n === 3 ? 0.84 : 1); if (!e.far) sfx('swing', e.n === 3 ? 0.8 : 1); break; case 'hit': if (e.kind !== 'dot') { const at = ear(e.x, e.z), k = 1 + Math.min(0.35, streak * 0.007); sfx('hit', k, at); sfx('h_' + el0, k, at); if (e.crit) sfx('crit', k, at); } break; case 'kill': sfx(e.mob.role === 'boss' || e.mob.trait ? 'hit_heavy' : 'monster_die', e.mob.trait ? 1 : Math.max(0.7, Math.min(1.5, 1.15 / (e.mob.scale || 1))), ear(e.x, e.z)); combo(); if (e.mob.role === 'boss') { slowT = 1.1; view.punch = 1.6; flash('#fff2cf'); buzz([60, 40, 140]); sfx('ult_cutin'); } else if (e.mob.trait) { view.punch = Math.max(view.punch, 0.5); buzz(18); } break;
+    case 'swing': sfx(armSfx(), e.n === 3 ? 0.84 : 1); if (!e.far) sfx('swing', e.n === 3 ? 0.8 : 1); break; case 'hit': if (e.kind !== 'dot') { const at = ear(e.x, e.z), k = 1 + Math.min(0.35, streak * 0.007); sfx('hit', k, at); sfx('h_' + el0, k, at); if (e.crit) sfx('crit', k, at); } break; case 'kill': sfx(e.mob.role === 'boss' || e.mob.trait ? 'hit_heavy' : 'monster_die', e.mob.trait ? 1 : Math.max(0.7, Math.min(1.5, 1.15 / (e.mob.scale || 1))), ear(e.x, e.z)); combo(); if (e.mob.role === 'boss') { slowT = 1.1; view.punch = 1.6; flash('#fff2cf'); buzz([60, 40, 140]); sfx('ed_bossdown'); } else if (e.mob.trait) { view.punch = Math.max(view.punch, 0.5); buzz(18); } break;
     case 'skill': sfx(w.skills[e.i].ult ? 'ult_cutin' : 'skill_' + el0, w.skills[e.i].ult ? 1 : [1, 1, 1.12, 0.88, 1.05][e.i] ?? 1); { const q = w.skills[e.i].shape; if (q === 'roll' || q === 'dash') sfx('roll'); else if (q === 'blink') sfx('warp', 1.15); else if (q === 'guard') sfx('shield'); else if (q === 'summon') sfx('rise', 0.8); } if (w.skills[e.i].ult) { sfx('skill_' + el0, 0.8); cutin(w.skills[e.i].n); flash(EC[el0]); view.punch = 1; w.stop = Math.max(w.stop, 0.14); buzz(35); } break;
     case 'hurt': { sfx('hurt'); const s = $('#shade'); s.classList.add('hurt'); window.setTimeout(() => s.classList.remove('hurt'), 110); if (e.dmg > w.stats.hp * 0.12) buzz(30); break; }
     case 'heal': sfx('heal'); break; case 'potion': sfx('gulp'); break; case 'mana': sfx('gulp_mp'); break; case 'nomana': sfx('nomana'); if (!bot) toast('마력이 모자라요 · 기본 공격으로 채워요'); break; case 'locked': { sfx('ui_deny'); const lv = openLv(pressed); if (!bot) toast(G.st.lv < lv ? `${lv}레벨부터 쓸 수 있어요` : '거점의 스킬 창에서 먼저 배우세요'); break; } case 'down': call('쓰러졌다', '동료가 곁에 오면 일어나요'); sfx('defeat', 0.7); buzz([40, 60, 40]); break; case 'rise': call('다시 일어났다!'); sfx('rise'); break; case 'revive': call('불사조!'); sfx('ult_cutin'); break; case 'phase': call('분노!', '공격이 달라진다'); sfx('boss_charge'); break;
-    case 'boss': { const r = REGIONS[w.run!.region]; call(r.boss, `“${BOSS_SAY[w.run!.region]}”`); if (w.boss && !bot && !together.live) { cine = 1.9; view.focus = { x: w.boss.x, z: w.boss.z }; document.body.classList.add('cine'); } sfx('boss_appear'); buzz([30, 60, 30]); bgm('boss'); $('#bossbar').classList.remove('hidden'); $('#bossbar b').textContent = r.boss; break; }
-    case 'drop': if (e.loot.kind === 'item' && e.loot.g >= 2) { sfx(['', '', 'gacha_rare', 'gacha_hero', 'gacha_legend'][e.loot.g]); if (e.loot.g === 4) call('전설!', '빛기둥을 따라가세요'); else if (e.loot.set) call('세트!', '빛기둥을 따라가세요'); } break;
+    case 'boss': { const r = REGIONS[w.run!.region]; call(r.boss, `“${BOSS_SAY[w.run!.region]}”`); if (w.boss && !bot && !together.live) { cine = 1.9; view.focus = { x: w.boss.x, z: w.boss.z }; document.body.classList.add('cine'); } sfx('ed_boss'); buzz([30, 60, 30]); bgm('boss'); $('#bossbar').classList.remove('hidden'); $('#bossbar b').textContent = r.boss; break; }
+    case 'drop': if (e.loot.kind === 'item' && e.loot.g >= 2) { sfx(['', '', 'gacha_rare', 'ed_hero', 'ed_legend', 'ed_myth'][e.loot.g]); if (e.loot.g === 4) call('전설!', '빛기둥을 따라가세요'); else if (e.loot.set) call('세트!', '빛기둥을 따라가세요'); } break;
     case 'pick': sfx(e.loot.kind === 'gold' ? 'coin' : e.loot.kind === 'orb' ? 'orb' : e.loot.kind === 'item' ? 'loot' + Math.min(4, e.loot.g) : 'charm'); if (e.loot.kind === 'item' && e.loot.g >= 2) toast(`${e.loot.set ? '세트' : GRADES[e.loot.g].n} 장비를 주웠어요`); break;
     case 'cut': sfx('w_light', 1.25, ear(e.x, e.z)); break; case 'warp': sfx('warp', 0.85, ear(e.x, e.z)); break; case 'boom': sfx('b_' + e.elem, 1.1, { ...ear(e.x, e.z), v: 0.7 }); break; case 'zap': sfx('zap', 1, ear(e.x, e.z)); break;
     case 'burst': { const t = e.tell, at = ear(t.x, t.z); if (t.from <= -100) sfx('trap', 1, at); else sfx('b_' + w.foe, t.r > 2 ? 0.9 : 1.2, { ...at, v: t.r > 2 ? 0.8 : 0.5 }); break; } case 'blast': sfx('b_' + w.foe, 0.75, { ...ear(e.tell.x, e.tell.z), v: 1.2 }); sfx('hit_heavy', 0.8); break;
@@ -272,7 +272,7 @@ function onEv(e: Ev): void {
     case 'curse': if (e.wave === 1) call('저주받은 상자!', '몰려오는 적을 물리쳐라'); sfx('goblin', 0.7); sfx('warp', 0.7); buzz(30); break;
     case 'uncurse': sfx('promote', 1.2); toast('저주가 풀렸어요 · 상자를 열어 보세요'); break;
     case 'gate': sfx('warp', 1.2); break; case 'blade': sfx('trap', 1.3, ear(e.x, e.z)); break;
-    case 'chest': sfx('chest'); window.setTimeout(() => sfx('coin'), 260); toast(`${CHESTS[e.v].n}를 열었어요`); if (Math.max(0, ...e.items) >= 3) window.setTimeout(() => sfx('gacha_hero'), 250); break;
+    case 'chest': sfx('chest'); window.setTimeout(() => sfx('coin'), 260); toast(`${CHESTS[e.v].n}를 열었어요`); if (Math.max(0, ...e.items) >= 3) window.setTimeout(() => sfx('ed_hero'), 250); break;
     case 'shrine': { const s = SHRINES.find((x) => x.id === e.id)!; sfx(e.id === 'well' ? 'well' : 'shrine'); call(s.n, s.d); break; }
     case 'goblin': if (e.how === 'seen') { sfx('goblin'); call(`${GOBLIN.n}!`, '달아나기 전에 잡으세요'); } else if (e.how === 'got') { sfx('record'); sfx('coin'); call('보물을 빼앗았다!', `장비 ${e.items?.length ?? 0}개`); } else toast('고블린이 달아났어요'); break;
     case 'end': comboDirty = false; $('#combo').classList.remove('on'); if (e.won) { call('클리어!'); slowT = Math.max(slowT, 0.7); } else { const r = w.hero.dead; call(r ? '쓰러졌다' : '시간 끝', '', true); document.body.classList.add('down'); } $('#bossbar').classList.add('hidden'); break;
@@ -290,7 +290,7 @@ function drawXp(): void {
   if (now.lv <= lvShown) return; lvShown = now.lv;
   const f = $('#top .face'); $('b', f).textContent = String(now.lv); f.classList.remove('up'); void f.offsetWidth; f.classList.add('up');
   // 층이 끝나는 순간(클리어!)과 겹치면 큰 글자는 양보한다: 곧 결과 화면이 레벨 업을 알린다
-  view.levelUp(w); sfx('levelup'); if (w.done) return;
+  view.levelUp(w); sfx('ed_levelup'); if (w.done) return;
   call('레벨 업!', `레벨 ${now.lv} · 능력치와 스킬 점수는 층을 마치면 받아요`); flash('#ffe9a8'); buzz([20, 40, 60]);
 }
 function drawFight(): void {

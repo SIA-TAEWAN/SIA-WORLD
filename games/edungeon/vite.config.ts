@@ -55,7 +55,11 @@ export default defineConfig(({ command }) => ({
   base: command === 'serve' ? '/games/edungeon/' : './',
   plugins: [siaWorldDev()],
   // 전용 곡(shared/audio/bgm/edungeon/main.mp3)이 아직 없으면 시아던전 곡을 튼다. 파일을 넣고 다시 빌드하면 저절로 바뀐다
-  define: { __OWN_BGM__: JSON.stringify(existsSync(resolve(worldOf(process.cwd()), 'shared/audio/bgm/edungeon/main.mp3'))) },
+  // 지역 곡(shared/audio/bgm/edungeon/<지역>/main.mp3)은 있는 지역만 튼다. 없는 지역은 main.mp3
+  define: {
+    __OWN_BGM__: JSON.stringify(existsSync(resolve(worldOf(process.cwd()), 'shared/audio/bgm/edungeon/main.mp3'))),
+    __AREA_BGM__: JSON.stringify(['fire', 'water', 'wind', 'earth', 'dark'].filter((a) => existsSync(resolve(worldOf(process.cwd()), `shared/audio/bgm/edungeon/${a}/main.mp3`)))),
+  },
 
   // 규칙은 supabase/functions/_shared/edungeon, 그림 · 소리는 games/idle · hsummon 것을 같이 쓴다 → 저장소 최상위까지 읽게 한다
   server: { fs: { allow: [worldOf(process.cwd())] } },
