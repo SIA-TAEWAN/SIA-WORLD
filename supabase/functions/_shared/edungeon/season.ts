@@ -44,7 +44,7 @@ export const MYTHIC = {
 
 // ── 조합 ── 같은 등급 셋(영웅 → 전설은 다섯)을 섞어 한 등급 위로. 전설 셋은 새 전설로, 같은 세트 셋은 그 세트의 다른 조각으로
 export const MIX_N = [3, 3, 3, 5, 3] as const;
-/** 조합식: 정해진 보석을 녹여 희귀 이상 장비에 힘을 새긴다. 장비 하나에 하나 (다시 새기면 바뀐다) */
+/** 조합식: 정해진 보석을 녹여 장비에 힘을 새긴다. 희귀 이상이거나, 홈이 둘 이상 뚫렸으면 일반 · 고급 장비에도 된다 (rules.ts 의 canWord). 장비 하나에 하나 (다시 새기면 바뀐다) */
 export const WORDS: { n: string; s: SlotId[]; gem: Record<string, number>; o: [OptId, number][] }[] = [
   { n: '여명', s: ['weapon'], gem: { fire3: 2, wind3: 1 }, o: [['atk', 12], ['crit', 4]] },
   { n: '돌풍', s: ['weapon', 'gloves'], gem: { wind3: 3 }, o: [['aspd', 8], ['cdmg', 15]] },

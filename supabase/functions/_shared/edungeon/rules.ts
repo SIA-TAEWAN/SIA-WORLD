@@ -120,6 +120,8 @@ export function cleanState(raw: unknown, now: number, inner = false): EdState {
   // 층을 길게 하기 전의 저장 (4판 앞): 하던 판은 같은 씨앗으로 다른 층이 나오므로 버린다
   if ((s.v ?? 1) < 4) { out.run = null; out.last = null; }
   if (old) out.run = null; out.v = EDUNGEON_STATE;
+  // 초반 필요 경험치를 줄이기 전의 저장: 이미 모은 경험치가 새 기준을 넘으면 그만큼 레벨이 오른다 (내려가는 일은 없다)
+  { const up = addXp(out.lv, out.xp, 0); out.lv = up.lv; out.xp = up.xp; }
   return out;
 }
 
@@ -152,8 +154,15 @@ const itemLevel = (st: EdState): number => Math.max(1, st.lv);
 
 // ── 레벨 ──
 const mobXp = (lv: number): number => Math.round(BASE.xp * (1 + 0.12 * (lv - 1)));
+/** 처음 다섯 레벨은 필요 경험치를 줄인다: 첫 층을 깨면 3레벨이 되어 둘째 스킬을 배운다. 6레벨부터는 그대로 (모두 합쳐 초반 한두 층의 몫) */
+export const EARLY_XP = [0.15, 0.2, 0.4, 0.6, 0.8];
 /** 다음 레벨까지: 그 레벨 층 하나의 0.8 … 2배. 이야기가 끝나는 80 뒤로는 가파르게 (99는 끝없는 심연에서 오래 걸려 닿는다) */
-export const xpNeed = (lv: number): number => Math.round(185 * mobXp(lv) * (0.8 + 0.011 * lv) * (1 + 0.12 * Math.max(0, lv - 80)));
+export const xpNeed = (lv: number): number => Math.round(185 * mobXp(lv) * (0.8 + 0.011 * lv) * (1 + 0.12 * Math.max(0, lv - 80)) * (EARLY_XP[lv - 1] ?? 1));
+/** 경험치를 더한 뒤의 레벨과 남은 경험치. 층이 끝날 때(finish)와 사냥 중 화면의 미리 보기가 함께 쓴다 */
+export function addXp(lv: number, xp: number, add: number): { lv: number; xp: number } {
+  xp += add; while (lv < K.maxLv && xp >= xpNeed(lv)) { xp -= xpNeed(lv); lv++; }
+  return { lv, xp: lv >= K.maxLv ? 0 : xp };
+}
 /** 레벨 차이: 너무 쉬운 몬스터는 덜 준다 */
 const xpGap = (hero: number, mob: number): number => (hero - mob <= 4 ? 1 : Math.max(0.1, 1 - (hero - mob - 4) * 0.1));
 const sum = (l: number[]): number => l.reduce((a, b) => a + b, 0);
@@ -704,6 +713,17 @@ function hatch(st: EdState, i: number, diff: number, r: Rng, rw: Reward): NonNul
 const FAIR = { kills: 20, party: 40, dps: 150, work: 12, step: 10_000, fresh: 30 } as const;
 /** 몬스터 한 마리의 몫 (경험치 · 골드 · 드롭): 이야기 층은 K.thin. 몬스터가 줄어든 층은 그만큼 크다 */
 export const thinOf = (mode: Mode, region: number, floor: number, diff: number): number => (mode !== 'story' ? 1 : K.thin * shareOf(region, floor, diff, floor === K.floors));
+/** 몬스터 한 마리의 몫 (경험치 · 골드의 배수) */
+const shareOfMob = (run: Run, m: Floor['mobs'][number]): number => MOB[m.role].xp * (m.role !== 'boss' && m.role !== 'goblin' ? thinOf(run.mode, run.region, run.floor, run.diff) : 1) * (m.trait ? ELITE.xp : m.tiny ? 0.3 : 1);
+/**
+ * 잡은 몬스터로 얻는 경험치. finish 가 이것으로 정하고, 사냥 중 화면의 경험치 막대도 같은 함수로 미리 보여 준다 (그래서 어긋나지 않는다).
+ *   lv = 영웅의 레벨(판을 시작할 때 그대로), won = 층을 깼다(25% 더). 층에 없는 번호는 건너뛴다
+ */
+export function killXp(run: Run, f: Floor, kills: number[], lv: number, won: boolean): number {
+  let xp = 0; for (const i of kills) { const m = f.mobs[i]; if (m) xp += mobXp(run.lv) * shareOfMob(run, m); }
+  xp *= xpGap(lv, run.lv) * (1 + RULES[f.rule].up / 100); if (won) xp *= 1.25;
+  return Math.round(xp);
+}
 /** 첫 지역(보통)의 여느 몬스터는 무르다: 갓 시작한 기사는 한 마리씩 잡아서, 그대로 두면 한 층이 4분을 넘는다 (보스는 그대로) */
 export const FIRST_HP = 0.6;
 /** 몬스터의 체력 (혼자일 때). 전투(src/sim/world.ts)도 이것을 쓴다 */
@@ -746,11 +766,10 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
   if (early) { const slow = (i: number): boolean => f.mobs[i].role !== 'boss'; kills = kills.filter(slow); picks = picks.filter(slow); }
 
   const lvFrom = st.lv, gm = run.mode === 'abyss' ? 1.2 : DIFFS[run.diff].gold, s = statsOf(st);
-  let xp = 0, gold = 0, elites = 0, bosses = 0;
+  let gold = 0, elites = 0, bosses = 0;
   const gems: string[] = [];
   for (const i of kills) {
-    const m = f.mobs[i], k = MOB[m.role].xp * (m.role !== 'boss' && m.role !== 'goblin' ? thinOf(run.mode, run.region, run.floor, run.diff) : 1) * (m.trait ? ELITE.xp : m.tiny ? 0.3 : 1);
-    xp += mobXp(run.lv) * k; gold += mobGold(run.lv) * k;
+    const m = f.mobs[i]; gold += mobGold(run.lv) * shareOfMob(run, m);
     if (m.trait) elites++; if (m.role === 'boss') bosses++;
     if (run.gems[i]) gems.push(run.gems[i]);
     if (run.drops[i]) st.pity = run.drops[i].g === 4 ? 0 : st.pity + 1;
@@ -759,11 +778,11 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
   const found: Item[] = [], boxes = open.map((i) => ({ key: String(i), gold: CHESTS[f.spots[i].v].gold as number }));
   if (kills.some((i) => f.mobs[i].role === 'goblin')) boxes.push({ key: 'g', gold: GOBLIN.gold }); if (bosses) boxes.push({ key: 'b', gold: 0 });
   for (const b of boxes) { gold += mobGold(run.lv) * b.gold; const x = run.box[b.key]; if (x) { found.push(...x.items); if (x.gem) gems.push(x.gem); } }
-  xp *= xpGap(st.lv, run.lv) * (1 + RULES[f.rule].up / 100); gold *= 1 + RULES[f.rule].up / 100;
+  gold *= 1 + RULES[f.rule].up / 100;
   // 층 클리어 보상: 잡은 만큼의 25%를 더 (쓰러지거나 돌아가면 이것만 못 받는다)
-  if (won) { xp *= 1.25; gold *= 1.25; }
+  if (won) gold *= 1.25;
   gold *= gm * (1 + s.gold / 100);
-  xp = Math.round(xp); gold = Math.round(gold);
+  const xp = killXp(run, f, kills, st.lv, won); gold = Math.round(gold);
   const rw: Reward = { id: run.id, won, xp, gold, items: [], melted: 0, dust: 0, gems, lvFrom, lvTo: lvFrom, first: false, unlocked: [], record: false, chests: open.length };
   st.gold += gold;
   // 신화: 펫의 알처럼 판이 끝난 뒤에 여기서 정한다 (시작할 때 정하면 기기가 미리 보고 다시 시작할 수 있다)
@@ -801,9 +820,7 @@ function finish(st: EdState, args: unknown[], cx: Ctx): RunOp | null {
       if (run.floor > st.abyss.best || (run.floor === st.abyss.best && ms < st.abyss.ms)) { st.abyss = { best: run.floor, ms }; rw.record = true; }
     }
   }
-  st.xp += xp;
-  while (st.lv < K.maxLv && st.xp >= xpNeed(st.lv)) { st.xp -= xpNeed(st.lv); st.lv++; }
-  if (st.lv >= K.maxLv) st.xp = 0;
+  { const up = addXp(st.lv, st.xp, xp); st.lv = up.lv; st.xp = up.xp; }
   rw.lvTo = st.lv;
   const add: Record<string, number> = { kill: kills.length, elite: elites, boss: bosses, floor: won ? 1 : 0, pure: won && !pots ? 1 : 0, fast: won && ms <= 240_000 ? 1 : 0, chest: open.length };
   st.bounty.ids.forEach((b, i) => { st.bounty.n[i] = Math.min(BOUNTIES[b].goal, st.bounty.n[i] + add[BOUNTIES[b].id]); });

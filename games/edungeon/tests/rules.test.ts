@@ -8,7 +8,7 @@ import { JOURNEY, MIX_N, MYTH, MYTHIC, SEASON, TIDES, WORDS, journeyReward, seas
 import { hasArt } from '../src/ui/gearart.ts';
 import { MORE, genFloor, goalOf, leastMs } from '../../../supabase/functions/_shared/edungeon/floor.ts';
 import { Rng } from '../../../supabase/functions/_shared/edungeon/rng.ts';
-import { baseOf, canWord, canUpgrade, upgradeCost, upgradeTo, lackOf, meets, needOf, nextDayAt, optSpan, canWear, cleanState, journeyNow, mixOf, mythOf, dayOf, enhanceCost, fits, floorOf, itemMain, sellGold, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState, type Item } from '../../../supabase/functions/_shared/edungeon/rules.ts';
+import { EARLY_XP, addXp, killXp, baseOf, canWord, canUpgrade, upgradeCost, upgradeTo, lackOf, meets, needOf, nextDayAt, optSpan, canWear, cleanState, journeyNow, mixOf, mythOf, dayOf, enhanceCost, fits, floorOf, itemMain, sellGold, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState, type Item } from '../../../supabase/functions/_shared/edungeon/rules.ts';
 
 const T0 = 1_800_000_000_000;
 function game(seed = 1) {
@@ -305,6 +305,27 @@ describe('진행', () => {
   });
   it('고를 수 있는 층: 깬 층 모두와 이어서 할 층', () => { const g = game(); expect(floorsOpen(g.st, 0, 0)).toEqual([1]); g.st.cleared[0][0] = 3; expect(floorsOpen(g.st, 0, 0)).toEqual([1, 2, 3, 4]); expect(why(() => g.act('start', 'story', 0, 5, 0))).toBe('locked'); g.st.cleared[0][0] = 5; expect(floorsOpen(g.st, 0, 0)).toEqual([1, 2, 3, 4, 5]); expect(why(() => g.act('start', 'story', 0, 2, 0))).toBe(''); });
   it('레벨은 지역에 막히지 않고 99에서 끝난다', () => { const g = game(); g.st.lv = 30; g.st.xp = xpNeed(30) - 1; g.clear(0, 1); expect(g.st.lv).toBe(31); g.st.lv = 98; g.st.xp = xpNeed(98) - 1; g.clear(0, 1); expect([g.st.lv, g.st.xp]).toEqual([99, 0]); g.clear(0, 1); expect([g.st.lv, g.st.xp]).toEqual([99, 0]); });
+  it('첫 층을 깨면 3레벨(둘째 스킬을 배울 점수 둘)이고, 6레벨부터의 필요 경험치는 그대로다', () => {
+    for (let s = 1; s <= 40; s++) { const g = game(s); g.clear(0, 1); expect(g.st.lv).toBe(3); expect(skillPoints(g.st)).toBe(2); g.act('skillAuto'); expect(skillNow(g.st, 2, 0).open).toBe(true); }
+    const was = (lv: number) => Math.round(185 * Math.round(10 * (1 + 0.12 * (lv - 1))) * (0.8 + 0.011 * lv) * (1 + 0.12 * Math.max(0, lv - 80))); let cut = 0;
+    for (let lv = 1; lv < K.maxLv; lv++) { if (lv > EARLY_XP.length) expect(xpNeed(lv)).toBe(was(lv)); else { expect(xpNeed(lv)).toBeLessThan(was(lv)); cut += was(lv) - xpNeed(lv); } if (lv > 1) expect(xpNeed(lv)).toBeGreaterThan(xpNeed(lv - 1)); }
+    expect(cut).toBeLessThan(xpNeed(30) * 0.6); // 줄인 몫을 다 합쳐도 30레벨 한 번의 절반 남짓: 뒤의 속도는 그대로
+  });
+  it('사냥 중 미리 보는 경험치 · 레벨(killXp · addXp)은 층이 끝난 뒤 서버의 결과와 같다', () => {
+    for (let s = 1; s <= 6; s++) { const g = game(s); g.st.cleared[0] = [5, 5, 0, 0, 0]; if (s > 3) { g.st.lv = 12; g.st.xp = 77; }
+      for (const [region, floor, part, won] of [[0, 1, 1, true], [0, 2, 0.5, false], [0, 5, 1, true], [1, 3, 0.8, true], [1, 1, 0.3, false]] as const) {
+        g.act('start', 'story', region, floor, 0); const run = g.st.run!, f = floorOf(run), kills = f.mobs.map((_, i) => i).filter((i) => (won && i === goalOf(f)) || (i < f.mobs.length * part && (won || f.mobs[i].role !== 'boss'))), at = { lv: g.st.lv, xp: g.st.xp };
+        const see = killXp(run, f, kills, at.lv, won); g.now += 200_000; g.act('finish', run.id, { won, ms: 200_000, kills, picks: [], pots: 0 });
+        expect(g.st.last!.xp).toBe(see); expect(addXp(at.lv, at.xp, see)).toEqual({ lv: g.st.lv, xp: g.st.xp }); expect([g.st.last!.lvFrom, g.st.last!.lvTo]).toEqual([at.lv, g.st.lv]);
+      } }
+    expect(addXp(98, 0, 1e9)).toEqual({ lv: 99, xp: 0 }); expect(addXp(5, 10, 0)).toEqual({ lv: 5, xp: 10 }); const g = game(); g.act('start', 'story', 0, 1, 0); expect(killXp(g.st.run!, floorOf(g.st.run!), [-1, 99_999], 1, true)).toBe(0);
+  });
+  it('필요 경험치를 줄이기 전의 저장: 레벨은 내려가지 않고, 이미 넘친 경험치만큼만 오른다', () => {
+    const g = game(); g.clear(0, 1); const raw = JSON.parse(JSON.stringify(g.st)) as EdState, read = (lv: number, xp: number) => { const c = cleanState({ ...raw, lv, xp }, T0); return [c.lv, c.xp]; };
+    expect(read(1, 936)).toEqual([3, 936 - xpNeed(1) - xpNeed(2)]); expect(read(2, 1600)[0]).toBeGreaterThan(2); expect(read(5, 2300)).toEqual([6, 2300 - xpNeed(5)]); expect(read(6, 2500)).toEqual([6, 2500]); expect(read(40, 5)).toEqual([40, 5]); expect(read(99, 0)).toEqual([99, 0]);
+    for (const [lv, xp] of [[1, 0], [1, 1499], [2, 1672], [3, 1848], [4, 2000], [5, 2372], [30, 9000]]) { const [a, b] = read(lv, xp); expect(a).toBeGreaterThanOrEqual(lv); expect(b).toBeLessThan(xpNeed(a)); }
+    g.act('slot', 1); g.act('knight', 'water'); const two = JSON.parse(JSON.stringify(g.st)) as EdState; two.alts[0]!.lv = 1; two.alts[0]!.xp = 1400; expect(cleanState(two, T0).alts[0]!.lv).toBeGreaterThan(1);
+  });
   it('악몽은 보통의 다섯 지역을 모두 깨야 열린다', () => { const g = game(); g.st.cleared[0] = [5, 5, 5, 5, 4]; expect(why(() => g.act('start', 'story', 0, 1, 1))).toBe('locked'); g.clear(4, 5); expect(g.st.last!.unlocked).toContain('악몽'); g.act('start', 'story', 0, 1, 1); expect(g.st.run!.lv).toBe(31); expect(why(() => g.act('start', 'story', 1, 1, 1))).toBe('locked'); });
   it('심연: 한 깊이씩, 제한 시간 안에만 · 같은 깊이는 빠른 시간', () => {
     const g = game(); g.st.cleared[0][0] = 5; g.act('start', 'abyss', 1); g.win(200_000); expect(g.st.abyss).toEqual({ best: 1, ms: 200_000 });

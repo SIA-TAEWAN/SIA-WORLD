@@ -21,8 +21,37 @@
 | 장비 38가지 · 옵션 · 능력치 · 의뢰 · 보석 · 성소 · 조각 · 가방 아이콘 74개 `src/art/ic-*.webp` (144px) | 새로 그린 그림. 화면은 `src/ui/gearart.ts` (장비 이름은 `gear.ts` 의 `pic`), 세트 조각은 같은 그림을 세트 색으로 물들임 |
 | 마나 물약 `src/art/ic-mpotion.webp` | 체력 물약 그림의 붉은 부분만 푸르게 바꿈 (크레딧 0) |
 | 글꼴 | 주아 `games/hsummon/src/fonts`, Pretendard `games/idle/public/fonts` |
-| 효과음 | 목록은 `src/sfx.ts` (다른 게임의 파일을 빌드할 때 가져옴) |
+| 효과음 | 목록은 `src/sfx.ts` (다른 게임의 파일을 빌드할 때 가져옴). 이 게임만의 소리 일곱은 `src/snd/ed_*.mp3` (아래 '만든 소리') |
 | 배경음 | `shared/audio/bgm/edungeon/main.mp3` · `boss.mp3` (이 게임 전용 곡. Scenario Lyria 4 로 만들어 이음새 없이 반복되게 잘랐다. 파일이 없으면 시아던전 곡을 튼다: `vite.config.ts` 의 `__OWN_BGM__`) |
+| 지역 배경음 | `shared/audio/bgm/edungeon/{fire,water,wind,earth,dark}/main.mp3` (아래 '만든 소리'. 공용 모듈은 고치지 않고 `playBgm('edungeon/fire')` 처럼 폴더 이름으로 부른다. 파일이 없는 지역은 `main.mp3`: `__AREA_BGM__`) |
 | 창 그림 `src/art/pic-*.webp` 40장 (직업 얼굴 12 · 보스 5 · 펫 10 · 알 5 · 거점 사람과 물건 · 심연 입구) | 이 게임의 3D 모델을 찍은 것 (`scripts/portraits.mjs`, 모델을 바꾸면 다시 돌린다) |
 | 의뢰 아이콘 7개 | 위의 `src/art/ic-*.webp` 에 들어 있음 (`ic-kill` · `ic-elite` · `ic-floor` · `ic-boss` · `ic-pure` · `ic-fast` · `ic-chest`, `src/ui/core.ts` `draw`) |
 | 로비 카드 `shared/images/card-edungeon.png` · 첫 화면 `src/art/title-{p,l}.webp` | 이 게임의 3D 모델(여섯 직업과 심연의 보스)을 찍은 것 (`scripts/card.mjs`) |
+
+## 만든 소리 (2026-12-28, Scenario 110 크레딧)
+
+지역 곡 다섯은 Google Lyria 4 (`model_lyria-4`, WAV, 한 곡 20 크레딧 = 100), 효과음 일곱은 ElevenLabs Sound Effects v3 (`model_elevenlabs-sound-effects-v3`, 1~2 크레딧씩 = 10). 다시 뽑은 것은 없다. 원본은 `C:\Claude\edungeon-art\bgm2\`.
+
+곡은 `main.mp3` 와 같은 형식이다: MP3 44.1kHz 스테레오 112kbps, -18.9 LUFS. 약 75초로 받은 것에서 마디 수가 딱 맞는 구간을 골라 (같은 가락이 다시 나오는 자리를 숫자로 찾았다) 끝 2초를 처음에 겹쳐 반복되게 잘랐다. 프롬프트는 모두 "Instrumental only, no vocals, no choir. Exploration theme for the … region of a mobile fantasy hack-and-slash action RPG: …" 로 시작하고 "About 75 seconds. Steady energy and volume …, no fade in, no fade out … loops seamlessly as background music." 로 끝난다. 작품 · 사람 이름은 넣지 않았다.
+
+| 파일 | 길이 | 프롬프트의 가운데 (분위기 · 악기 · 빠르기) | asset id |
+|---|---|---|---|
+| `fire/main.mp3` 불타는 심연 | 63.4초 (28마디, 재 보니 106 BPM) | a burning abyss of lava rivers, scorched desert stone and ember light. Hot, driving and adventurous. Oud and plucked acoustic guitar riff in a Phrygian dominant flavour, low brass and cello melody, hand drums (darbuka, frame drum), deep bass, light shaker. 108 BPM, E Phrygian dominant | `asset_GfaJgAmHTRCe9P8vqLNjQF4h` |
+| `water/main.mp3` 가라앉은 심연 | 54.2초 (21마디, 93 BPM) | a sunken castle deep under dark water, dripping halls and glowing bubbles. Mysterious, flowing and a little melancholy but warm. Harp and celesta arpeggios, marimba and kalimba ostinato, warm low strings, soft fretless bass, gentle brushed percussion, airy pads. 92 BPM, F sharp minor | `asset_bUgLLFkHPPveC73v3gpxz3Dv` |
+| `wind/main.mp3` 몰아치는 심연 | 57.9초 (28마디, 116 BPM) | a frozen mountain gorge in an endless blizzard, snow wolves and ice. Cold, brisk and adventurous. Wooden flute and tin whistle melody, fast fiddle and hammered dulcimer ostinato, bodhran drum groove, plucked bass, high shimmering string pads. 116 BPM, A minor (Dorian) | `asset_8PHWCbaRQQggDbLNB9kZzJ38` |
+| `earth/main.mp3` 무너진 심연 | 50.5초 (20마디, 95 BPM) | an ancient collapsed tower buried upside down in the deepest ground, heavy stone, moss and old guardian armour. Heavy, grounded and determined. Low taiko-like drums and floor toms in a steady march, bassoon and low horn melody, pizzicato double bass, wooden xylophone and plucked lute riff. 96 BPM, C minor | `asset_8Rod3DHYuYErE76N2kpGGfWu` |
+| `dark/main.mp3` 별 없는 심연 | 55.4초 (24마디, 104 BPM) | a starless void with no sky and no floor, where something is swallowing the stars. Dark, tense and mysterious with a quiet heroic resolve, eerie but not horror. Music box and glassy bell motif, low pulsing synth bass with cello ostinato, deep sparse drums, airy pads, distant low piano. 104 BPM, B flat minor | `asset_oQZMVEpFdDvwkmW8i5nfNoyd` |
+
+효과음은 MP3 44.1kHz 모노 64kbps 로 줄이고, 끝의 빈 소리를 자르고, 가장 큰 곳을 -3dB 쯤에 맞췄다 (일곱 개 합쳐 116KB). 못 받으면 전에 쓰던 소리가 난다 (`src/sfx.ts` 의 `ALT`).
+
+| 파일 | 어디서 | 프롬프트 | asset id · 크레딧 |
+|---|---|---|---|
+| `ed_levelup` 1.8초 | 레벨 업 (싸우는 중 · 결과 화면) | Game level up jingle: a quick rising harp glissando into a bright triumphant brass and bell chord with a sparkling shimmer tail. Fantasy RPG, clean, short, no voice. | `asset_a6Eny3JBRw2L5df7eoRxHgus` · 1 |
+| `ed_hero` 1.3초 | 영웅 장비가 떨어질 때 · 상자 · 결과 · 조합 | Rare item drop in a fantasy action RPG: a single clear crystal bell ping with a short magical shimmer. Clean game UI sound, no voice. | `asset_dyqzU3wuTK6az6Qc68gKGe3n` · 1 |
+| `ed_legend` 2.0초 | 전설 장비 | Legendary item drop in a fantasy action RPG: a heavy metallic gong-like clang followed at once by a golden ringing chime and a beam of light rising whoosh. Rewarding, clean game sound, no voice. | `asset_Tuxrn8gjHWziyaKrku4Cy1Ym` · 1 |
+| `ed_myth` 2.4초 | 신화 장비 (결과 화면 · 대장간) | Mythic item revealed in a fantasy action RPG: a deep bass boom, then a swelling magical surge that bursts into a huge shimmering crystal chord with sparkles raining down. Awe-inspiring, clean game sound, no voice. | `asset_uMP1CUKzhDYVAk3TZP8JEorS` · 2 |
+| `ed_boss` 2.6초 | 보스 등장 | Boss entrance in a fantasy dungeon action RPG: a deep rumbling ground quake, a massive low war horn blast and a heavy stone impact with a dark reverberating tail. Menacing, cinematic, no voice, no music. | `asset_QfimS3ge5iHRUAbHEdJyAWcF` · 2 |
+| `ed_bossdown` 2.1초 | 보스를 쓰러뜨린 순간 | Boss defeated in a fantasy dungeon action RPG: a giant creature collapses with a heavy thud, its magic shatters like breaking crystal and dissolves into a fading airy shimmer. Satisfying, no voice, no music. | `asset_XGJWnPFzz4BWJH5yrXUNwBHv` · 2 |
+| `ed_hatch` 1.9초 | 펫의 알이 깨질 때 | A magical egg hatches in a cute fantasy game: two quick eggshell cracks, a soft pop, then a playful sparkling twinkle and a tiny happy magical chime. Light, cute, no voice. | `asset_2LxafKoGX7Gb1AUNDtdqi7hf` · 1 |
+
+사람 귀로 들어 본 것이 아니다: 길이 · 형식 · 크기 · 이음새의 소리 크기만 숫자로 확인했다. 마음에 안 드는 곡은 같은 프롬프트로 다시 뽑아 (20 크레딧) 같은 이름으로 넣으면 된다.

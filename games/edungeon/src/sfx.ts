@@ -6,8 +6,12 @@ import type { SoundModule } from './net/world';
 const URLS = Object.fromEntries(Object.entries({
   ...import.meta.glob('../../idle/public/sfx/{boss_appear,coin,crit,enter,hit,hit_heavy,hurt,levelup,monster_die,skill_*,swing}.mp3', { eager: true, query: '?url', import: 'default' }),
   ...import.meta.glob('../../hsummon/public/sfx/{boss_charge,buy,claim,defeat,enhance,equip,gacha_hero,gacha_legend,gacha_rare,get_ticket,heal,promote,record,region_open,sell,shield,skill_dark,skill_lightning,tap,ui_close,ui_deny,ui_open,ui_tab,ult_cutin,victory}.mp3', { eager: true, query: '?url', import: 'default' }),
+  ...import.meta.glob('./snd/ed_*.mp3', { eager: true, query: '?url', import: 'default' }), // 이 게임만의 소리 (ASSETS.md)
 } as Record<string, string>).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -4), v]));
-const VOL: Record<string, number> = { hit: 0.2, hit_heavy: 0.34, crit: 0.28, swing: 0.13, monster_die: 0.2, hurt: 0.4, coin: 0.22, tap: 0.5, ui_tab: 0.45, heal: 0.4, skill_fire: 0.36, skill_water: 0.36, skill_wind: 0.36, skill_earth: 0.36, skill_lightning: 0.34, skill_dark: 0.36 };
+const VOL: Record<string, number> = { hit: 0.2, hit_heavy: 0.34, crit: 0.28, swing: 0.13, monster_die: 0.2, hurt: 0.4, coin: 0.22, tap: 0.5, ui_tab: 0.45, heal: 0.4, skill_fire: 0.36, skill_water: 0.36, skill_wind: 0.36, skill_earth: 0.36, skill_lightning: 0.34, skill_dark: 0.36, ed_levelup: 0.5, ed_hero: 0.5, ed_legend: 0.6, ed_myth: 0.6, ed_boss: 0.55, ed_bossdown: 0.55, ed_hatch: 0.6 };
+/** 이 게임만의 소리를 못 받았을 때 대신 내는 소리 */
+const ALT: Record<string, string> = { ed_levelup: 'levelup', ed_hero: 'gacha_hero', ed_legend: 'gacha_legend', ed_myth: 'gacha_legend', ed_boss: 'boss_appear', ed_bossdown: 'ult_cutin', ed_hatch: 'gacha_legend' };
+const dead = new Set<string>();
 /** 한꺼번에 많이 나는 소리는 사이를 더 띄운다 (ms) */
 const GAP: Record<string, number> = { hit: 70, crit: 110, monster_die: 90, coin: 80, trap: 120, shoot: 110, pop: 120, zap: 110, low: 700, step_stone: 150, step_soft: 150, step_snow: 150, step_wet: 150 };
 
@@ -80,15 +84,22 @@ function wake(): void {
   if (!ctx) { try { ctx = new A(); } catch { return; } const k = ctx.createDynamicsCompressor(); k.threshold.value = -14; k.ratio.value = 5; k.attack.value = 0.003; k.release.value = 0.16; bus = ctx.createGain(); bus.gain.value = 0.9; bus.connect(k); k.connect(ctx.destination); for (const n of Object.keys(URLS)) load(n); }
   if (ctx.state !== 'running') void ctx.resume().catch(() => undefined);
 }
-function load(n: string): void { if (bufs.has(n) || !ctx) return; bufs.set(n, 'wait'); const c = ctx; void fetch(URLS[n]).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).then((b) => { bufs.set(n, b); }, () => { bufs.delete(n); }); }
+function load(n: string): void { if (bufs.has(n) || !ctx) return; bufs.set(n, 'wait'); const c = ctx; void fetch(URLS[n]).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).then((b) => { bufs.set(n, b); }, () => { bufs.delete(n); if (ALT[n]) dead.add(n); }); }
 export function initSfx(s: SoundModule | null): void {
   sound = s; for (const e of ['pointerdown', 'pointerup', 'keydown']) addEventListener(e, wake, { capture: true }); // 전화 · 화면 끔 뒤에 멈춘 소리도 다음 손길에 깨어난다
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) void ctx.suspend().catch(() => undefined); else if (on) void ctx.resume().catch(() => undefined); }); window.setInterval(breathe, 400);
 }
-export function bgm(s: 'main' | 'boss'): void { scene = s; sound?.playBgm(__OWN_BGM__ ? 'edungeon' : 'dungeon', scene); }
+/** 지역 곡: shared/audio/bgm/edungeon/<지역>/main.mp3. 지역에 들어갈 때 받는다. 파일이 없는 지역 · 거점 · 보스전은 main · boss 곡 */
+const AREAS = ['fire', 'water', 'wind', 'earth', 'dark'];
+/** 이 파일을 빌려 쓰는 게임(멈춘 종)의 빌드에는 __AREA_BGM__ 이 없다 → 빈 목록 */
+declare const __AREA_BGM__: string[] | undefined;
+const AREA_BGM: string[] = typeof __AREA_BGM__ !== 'undefined' ? __AREA_BGM__ : [];
+/** region: 지역 번호 (없으면 거점의 곡) */
+export function bgm(s: 'main' | 'boss', region = -1): void { scene = s; const a = s === 'main' ? AREAS[region] : undefined; sound?.playBgm(a && AREA_BGM.includes(a) ? 'edungeon/' + a : __OWN_BGM__ ? 'edungeon' : 'dungeon', scene); }
 const quiet = (): boolean => !on || document.hidden || !!sound?.isMuted() || !ctx || ctx.state !== 'running';
 /** dx: 기사에게서 오른쪽으로 얼마나 (칸) · far: 거리 · v: 크기 배율 */
 export function sfx(name: string, rate = 1, o: { dx?: number; far?: number; v?: number } = {}): void {
+  if (dead.has(name)) name = ALT[name];
   const now = performance.now(); if ((!URLS[name] && !MAKE[name]) || quiet() || voices > 26 || now - (last.get(name) ?? -1e9) < (GAP[name] ?? 45)) return; last.set(name, now);
   const c = ctx!, v = (o.v ?? 1) * Math.max(0.15, 1 - (o.far ?? 0) / 16), g = c.createGain(), p = c.createStereoPanner?.() ?? null; g.gain.value = v; if (p) { p.pan.value = Math.max(-0.7, Math.min(0.7, (o.dx ?? 0) / 9)); g.connect(p); p.connect(bus!); } else g.connect(bus!);
   const k = rate * (0.96 + Math.random() * 0.08), b = bufs.get(name); let len = MAKE[name] ? 2.4 : 0;
