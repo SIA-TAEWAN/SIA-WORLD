@@ -199,6 +199,15 @@ function coachEvent(e: GameEvent) {
   }
 }
 
+/** 랭킹 열기: 서버 답을 기다리는 동안 누른 단추에 도는 고리 (style.css .wait), 두 번 눌러도 한 번만 */
+async function openRankFrom(b: HTMLElement) {
+  if (b.classList.contains('wait')) return;
+  b.classList.add('wait');
+  let ok = false;
+  try { ok = await openWorldRanking(me?.userId ?? null); } finally { b.classList.remove('wait'); }
+  if (!ok) toast('랭킹을 열지 못했어요');
+}
+
 // ---------------- 타이틀 ----------------
 function setMenu(html: string, cls: string) {
   coachShow(0);
@@ -257,7 +266,7 @@ function showTitle() {
     if (LOCAL_DUO_BOT) showSelect('bot');
     else void duoUi?.open();
   });
-  m.querySelector('#rankBtn')!.addEventListener('click', async () => { sfx('click'); if (!(await openWorldRanking(me?.userId ?? null))) toast('랭킹을 열지 못했어요'); });
+  m.querySelector('#rankBtn')!.addEventListener('click', (ev) => { sfx('click'); void openRankFrom(ev.currentTarget as HTMLElement); });
   m.querySelector('#soundBtn')!.addEventListener('click', () => openSound());
   m.querySelector('#howBtn')!.addEventListener('click', () => showHow());
 }
@@ -303,7 +312,7 @@ function showSelect(mode: 'solo' | 'bot' = 'solo') {
           <div class="nm">${c.nick} <small>${c.name}</small></div>
           <div class="note">능력은 모두 같아요 · 거품 색과 소리만 달라요</div>
           <div class="reg">
-            <div class="rn"><b>${regionName(region)}부터</b><small>${region === 1 ? '언제나 라운드 1부터 96까지' : `테스트: 라운드 ${(region - 1) * 8 + 1}부터`} · 깬 지역 ${info.cleared.length} / 12</small></div>
+            <div class="rn"><b>${regionName(region)}부터</b><small>${region === 1 ? '언제나 라운드 1부터 96까지' : `테스트: 라운드 ${(region - 1) * 8 + 1}부터`} · <span class="nb">깬 지역 ${info.cleared.length} / 12</span></small></div>
           </div>
           <button class="btn primary go" id="go" type="button">시작 ▶</button>
         </div>
@@ -926,7 +935,7 @@ function showResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: Pro
     void startRun(ch, region).finally(() => { b.disabled = false; b.textContent = '다시 하기 ▶'; });
   });
   m.querySelector('#home')!.addEventListener('click', () => { leaveResult(); showTitle(); });
-  m.querySelector('#rank2')!.addEventListener('click', async () => { if (!(await openWorldRanking(me?.userId ?? null))) toast('랭킹을 열지 못했어요'); });
+  m.querySelector('#rank2')!.addEventListener('click', (ev) => { sfx('click'); void openRankFrom(ev.currentTarget as HTMLElement); });
   // 결과 화면마다 번호: '다시 하기'로 새 판이 바로 시작되므로, 늦게 온 앞 판의 기록이 새 판 결과 화면에 그려지지 않게
   const token = ++resultToken;
   const rec = () => (token === resultToken ? m.querySelector('#rec') as HTMLElement | null : null);
@@ -1027,7 +1036,7 @@ function showDuoResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: 
     if (duo.role === 'bot') showSelect('bot');
     else duoUi?.back(true);
   });
-  m.querySelector('#rank2')!.addEventListener('click', async () => { if (!(await openWorldRanking(me?.userId ?? null))) toast('랭킹을 열지 못했어요'); });
+  m.querySelector('#rank2')!.addEventListener('click', (ev) => { sfx('click'); void openRankFrom(ev.currentTarget as HTMLElement); });
   const fill = () => {
     const el = m.querySelector('#rec') as HTMLElement | null;
     if (!el || current !== cur) return;

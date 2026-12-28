@@ -62,6 +62,11 @@ type Phase = 'home' | 'play' | 'paused' | 'dying' | 'result';
 export function startApp(opts: AppOpts) {
   const { api, local } = opts;
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  // 서버 답을 기다리는 동안 방금 누른 단추에 도는 고리를 단다 (style.css .wait — 화면 표시만)
+  let lastBtn: HTMLElement | null = null, lastBtnAt = 0;
+  document.addEventListener('click', e => { lastBtn = (e.target as Element | null)?.closest?.('button') ?? null; lastBtnAt = performance.now(); }, true);
+  const pressedBtn = (among?: HTMLElement[]) => lastBtn && performance.now() - lastBtnAt < 800 && lastBtn.isConnected && (!among || among.includes(lastBtn)) ? lastBtn : null;
+  const waitOn = async <T>(p: Promise<T>): Promise<T> => { const b = pressedBtn(); b?.classList.add('wait'); try { return await p; } finally { b?.classList.remove('wait'); } };
   let info = opts.info;
   let missions = opts.missions;
   /** missions 를 바꿀 때마다 +1 — 늦게 온 옛 fruit_missions 응답이 새 값을 덮지 않게 */
@@ -333,6 +338,7 @@ export function startApp(opts: AppOpts) {
     // 기다리는 동안 창의 다른 단추(메인으로 · 이어서)를 누르지 못하게
     const btns = [...$('pop').querySelectorAll<HTMLButtonElement>('button'), $<HTMLButtonElement>('startBtn'), $<HTMLButtonElement>('dailyBtn'), ...$('leagueBox').querySelectorAll<HTMLButtonElement>('button')];
     for (const b of btns) b.disabled = true;
+    pressedBtn(btns)?.classList.add('wait');
     const from = phase;
     let best = info.best;
     try {
@@ -346,7 +352,7 @@ export function startApp(opts: AppOpts) {
       if (isLeague || duel) best = 0;
     } catch (e) {
       starting = false;
-      for (const b of btns) b.disabled = false;
+      for (const b of btns) { b.disabled = false; b.classList.remove('wait'); }
       if (duel) {
         toast(duelUi ? duelUi.duelErrorText(e) : '도전장 판을 시작하지 못했어요', 2800);
         return;
@@ -360,7 +366,7 @@ export function startApp(opts: AppOpts) {
       return;
     }
     starting = false;
-    for (const b of btns) b.disabled = false;
+    for (const b of btns) { b.disabled = false; b.classList.remove('wait'); }
     // 기다리는 사이 다른 화면(메인 등)으로 갔으면 판을 열지 않는다
     if (phase !== from) return;
     closePop();
@@ -497,7 +503,7 @@ export function startApp(opts: AppOpts) {
       ${mis}`, el => {
       el.querySelector('#rAgain')!.addEventListener('click', () => void startRun(!!day));
       el.querySelector('#rHome')!.addEventListener('click', toHome);
-      el.querySelector('#rRank')!.addEventListener('click', () => void openRank());
+      el.querySelector('#rRank')!.addEventListener('click', () => void waitOn(openRank()));
     });
     if (newBest && !waiting) $('pop').querySelector('.score')?.classList.add('stamp');
     resultScore(w, newBest && !waiting);
@@ -732,11 +738,11 @@ export function startApp(opts: AppOpts) {
   $('pauseBtn').addEventListener('click', () => { sfx('click'); showPause(); });
   $('startBtn').addEventListener('click', () => { sfx('click'); void startRun(); });
   $('dailyBtn').addEventListener('click', () => { sfx('click'); void startRun(true); });
-  $('rankBtn').addEventListener('click', () => { sfx('click'); void openRank(); });
+  $('rankBtn').addEventListener('click', () => { sfx('click'); void waitOn(openRank()); });
   $('soundBtn').addEventListener('click', () => { sfx('click'); openSound(); });
   $('themeBtn').addEventListener('click', () => {
     sfx('click');
-    void openThemes({ api, popup, closePop, toast, sfx, onCoins: n => { info = { ...info, siaCoins: n }; renderHome(); }, canOpen: () => phase === 'home' && !starting });
+    void waitOn(openThemes({ api, popup, closePop, toast, sfx, onCoins: n => { info = { ...info, siaCoins: n }; renderHome(); }, canOpen: () => phase === 'home' && !starting }));
   });
 
   // ---------- 그리기 ----------

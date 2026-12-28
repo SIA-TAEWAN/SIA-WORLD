@@ -274,3 +274,18 @@ button{font:inherit;color:inherit}
 .res-card{animation:popIn .3s cubic-bezier(.2,1.4,.4,1)}
 .res-card .head{animation:popIn .4s cubic-bezier(.2,1.8,.4,1) .12s both}
 @media (prefers-reduced-motion:reduce){.overlay:not(.hidden),.overlay:not(.hidden) .pop,.res-card,.res-card .head{animation:none}}
+/* 누를 수 있는 것은 모두 눌림 반응: 캐릭터 칸 · 돌아가기 · 미션 알약 · 대화 단추 (.btn · 멈춤 · 방 줄 · 대화 칩은 위에 이미 있다) */
+.ch,.topbar .back,.mispill,.iconbtn.chat,.reg .arrow{transition:transform .1s,filter .1s}
+.ch:active:not(:disabled){transform:scale(.93);filter:brightness(1.08)}
+.topbar .back:active,.mispill:active{transform:scale(.94);filter:brightness(1.2)}
+.iconbtn.chat:active,.reg .arrow:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 var(--outline)}
+/* 좁은 화면: '깬 지역 0 / 12' 가 숫자만 다음 줄로 떨어지지 않게 */
+.nb{white-space:nowrap}
+/* 서버 답을 기다리는 단추: 글 옆에 도는 고리 (단추 자체는 움직이지 않는다) */
+.btn.wait::after{content:'';display:inline-block;width:.7em;height:.7em;margin-left:.4em;vertical-align:-.05em;border:.16em solid currentColor;border-right-color:transparent;border-radius:50%;animation:waitspin .7s linear infinite}
+@keyframes waitspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.btn.wait::after{animation:none;opacity:.5}}
+/* 결과: '최고 기록!' 은 글만 바뀌지 않고 한 번 통 튀며 반짝인다 */
+.res-rec .new{animation:newBest .7s cubic-bezier(.2,1.7,.4,1) both}
+@keyframes newBest{0%{transform:scale(.4);opacity:0}55%{transform:scale(1.25);text-shadow:0 0 12px var(--primary)}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.ch,.topbar .back,.mispill,.iconbtn.chat,.reg .arrow{transition:none}.res-rec .new{animation:none}}

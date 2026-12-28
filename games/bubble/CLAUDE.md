@@ -77,6 +77,7 @@ Latest definitions:
 - Realtime presence is rate-limited by the server. Never call `track` in a loop or per frame; go through `TrackPacer` (`DUO.md`).
 - Do not change how duo messages travel without a test on two real phones (`DUO.md`).
 - Effects (particles, banners, shakes, pixelfx, the 2026-12-24 juice) are render-only and read `events`; `CALM` (`prefers-reduced-motion`) skips the added bursts.
+- Polish pass (2026-12-28, CSS + `openRankFrom` in `main.ts`): character cards, ← 뒤로, the mission pill and the chat button react to a press; 🏆 랭킹 shows a spinning ring (`.btn.wait`) while the ranking loads; '🏅 최고 기록!' pops once (`newBest`). `.seat.empty .wait` in the duo waiting room is a different, older class — keep the ring rule scoped to `.btn`.
 - Playwright: no endless transform animation on a clickable element. Menu animations (`popIn`, `fadeIn`) run once.
 - Screen text and buttons are HTML (`shared/brand.js` renames the game); the canvas holds pictures only.
 
