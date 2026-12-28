@@ -350,6 +350,13 @@ export class View {
     }
     // 적 체력 (맞은 적만)
     for (const m of w.mobs) { if (m.dead || m.role === 'boss' || m.hp >= m.max) continue; const [x, y] = this.project(m.x, m.y + 1.7, m.z), bw = 34 * u; g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x - bw / 2, y, bw, 4 * u); g.fillStyle = '#ff6a5a'; g.fillRect(x - bw / 2, y, bw * Math.max(0, m.hp / m.max), 4 * u); }
+    // 조준을 고정한 적: 금빛 테가 돌고 머리 위에 화살표가 뜬다
+    const tg = w.target;
+    if (tg && !tg.dead) {
+      const big = tg.role === 'boss', [x, y] = this.project(tg.x, tg.y + (big ? 1.5 : 0.75), tg.z), r = (big ? 46 : 24) * u, a = this.calm ? 0.2 : this.t * 1.6, ty = y - r - 5 * u + (this.calm ? 0 : Math.sin(this.t * 5) * 2);
+      for (const [lw, c] of [[5.5 * u, 'rgba(10,10,24,.7)'], [3 * u, '#ffd77a']] as const) { g.lineWidth = lw; g.strokeStyle = c; for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(x, y, r, a + i * 1.5708 + 0.3, a + i * 1.5708 + 1.27); g.stroke(); } }
+      g.beginPath(); g.moveTo(x - 7 * u, ty - 9 * u); g.lineTo(x + 7 * u, ty - 9 * u); g.lineTo(x, ty); g.closePath(); g.lineWidth = 2; g.strokeStyle = 'rgba(10,10,24,.8)'; g.stroke(); g.fillStyle = '#ffd77a'; g.fill();
+    }
     this.texts = this.texts.filter((q) => (q.t += dt) < 0.75);
     for (const q of this.texts) {
       // 큰 타격의 숫자는 크게 튀어나왔다가 자리 잡는다. 약점을 찌른 큰 타격은 빛살이 붙는다

@@ -17,7 +17,8 @@ const FOLK: [RegExp, string][] = [
   [/대장장이/, 'smith'], [/경비병|병사|간수|파수꾼|문지기|교관/, 'guard'], [/악사(?! 곁)/, 'bard'], [/조종사(?!네)|청년|기술자|갑판원|심부름꾼/, 'pilot'], [/접수원|다나|여자|베사|벽돌꾼/, 'woman'], [/./, 'merchant'],
 ];
 /** 제 그림이 따로 있는 조연 (그림 npc-<이름>-<표정>). 모델은 갈래의 것을 쓴다 */
-const NAMED: [name: RegExp, key: string, era?: string][] = [[/하르트/, 'hart'], [/^거리 악사$/, 'fiddler', 'past'], [/마렌/, 'maren'], [/미라$/, 'mira'], [/종지기 (토벤|할아버지)/, 'toben'], [/^다나$|^감방의 여자$/, 'dana'], [/오렌/, 'oren'], [/^헤론$|^감방의 노인$/, 'heron'], [/^미로$|^빵 든 아이$/, 'miro'], [/빵 굽는 사람/, 'baker'], [/우물 파는 노인/, 'digger'], [/촌장/, 'chief'], [/대련 교관/, 'coach'], [/오르윈/, 'orwin']];
+const NAMED: [name: RegExp, key: string, era?: string][] = [[/하르트/, 'hart'], [/^거리 악사$/, 'fiddler', 'past'], [/마렌/, 'maren'], [/미라$/, 'mira'], [/종지기 (토벤|할아버지)/, 'toben'], [/^다나$|^감방의 여자$/, 'dana'], [/오렌/, 'oren'], [/^헤론$|^감방의 노인$/, 'heron'], [/^미로$|^빵 든 아이$/, 'miro'], [/빵 굽는 사람/, 'baker'], [/우물 파는 노인/, 'digger'], [/촌장/, 'chief'], [/대련 교관/, 'coach'], [/오르윈/, 'orwin'],
+  [/하몬/, 'harmon'], [/토토/, 'toto'], [/베사/, 'besa'], [/다렌/, 'daren'], [/보른/, 'born'], [/니노/, 'nino'], [/^핀$|^감방의 소년$/, 'fin'], [/^빵집 주인$/, 'bakery', 'now'], [/^벽 마을 아이$/, 'wallkid'], [/찻집 할머니/, 'tea'], [/망루 할아버지/, 'watch'], [/루멘의 정원사/, 'gardener'], [/늙은 석공/, 'mason'], [/부두 접수원/, 'dock']];
 /** 이름으로 고른 조연의 갈래 (그림 npc-<갈래> · 모델 folk/<갈래>) */
 export const folkOf = (who: string): string => FOLK.find(([r]) => r.test(who))![1];
 export interface Stand { src: string; /** 표정 그림이 따로 있다 (없으면 표정을 작은 표시로 보여 준다) */ face: boolean; /** 카이는 왼쪽, 나머지는 오른쪽에 서서 마주 본다 */ left: boolean; /** 작은 그림 (고양이): 자막 위에 앉힌다 */ low: boolean }
@@ -29,7 +30,7 @@ export function stand(who: string, face: string, bare = false, era = ''): Stand 
   return { src, face: !!FACE[`${key}-${face}`] || face === 'calm', left: who === 'kai', low: key === 'npc-cat' };
 }
 
-/** 도감의 작은 그림 (src/art/mug/<적 · 보스 id>.webp). 없으면 null */
+/** 도감의 작은 그림 (src/art/mug/<적 · 보스 id>.webp · 인물은 who-<인물 id>.webp). 없으면 null */
 const MUG = url(import.meta.glob<string>('../art/mug/*.webp', { eager: true, query: '?url', import: 'default' }), name);
 export const mug = (id: string): string | null => MUG[id] ?? null;
 /** 장신구 그림 · 조작 버튼 그림 */
@@ -39,7 +40,8 @@ export const btnPic = (id: string): string | null => BTN[id] ?? null;
 /** 구역의 먼 풍경 그림 (지도 카드에 깐다). 시대마다 따로 있으면 그것을, 없으면 장소의 것을 */
 const BACK = url(import.meta.glob<string>('../art/back/*.webp', { eager: true, query: '?url', import: 'default' }), name);
 export const backPic = (theme: string, era: string): string | null => BACK[`${theme}-${era}`] ?? BACK[theme] ?? null;
-/** 장면 그림 (src/art/scene/*.webp): 장 표지 ch1 … ch8 · 주요 장면 s1 … s8 · 서브 이야기 side-<id> · 엔딩 end-<id> · 첫 화면 title */
+/** 장면 그림 (src/art/scene/*.webp): 장 표지 ch1 … ch8 · 주요 장면 s1 … s8 · 서브 이야기 side-<id> · 엔딩 end-<id> · 첫 화면 title · 보스 마무리 장면 fin-<보스 id> · 보스 연속 도전 rush · rush-done.
+ * 주소만 묶인다 — 그림은 화면에 쓰일 때 받는다 */
 const SCENE = url(import.meta.glob<string>('../art/scene/*.webp', { eager: true, query: '?url', import: 'default' }), name);
 export const scenePic = (k: string): string | null => SCENE[k] ?? null;
 /** 장면(sceneKey · 엔딩은 end/<id> · 살펴보는 물건은 t/<구역>/<물건>) 안에서 이 말이 든 줄부터 그림을 화면 가득 깐다. [그림, 말, 세로 초점 %] */

@@ -13,9 +13,11 @@ export const STRIKE = 0.08;
 /** 먼저 눌러도 기억하는 시간 · 교대 대기 · 엇갈림이 되는 시간 */
 export const BUFFER = 0.15, SWAP_CD = 2, CROSS = 0.2;
 const SLIDE_T = 0.34, SLIDE_D = 4.8, DIVE_R = 2.3, WHIFF = 0.3, AIR_H = 1.3;
+/** 연타: 이 시간 안에 다시 때리면 이어진다 (맞으면 끊긴다) · 조준 고정 키로 잡는 거리 */
+export const STREAK_T = 2.5, LOCK_R = 14;
 
-export interface Input { mx: number; mz: number; /** 누르고 있다 */ atk: boolean; /** 이번에 눌렀다 */ atkTap: boolean; jump: boolean; swap: boolean; s1: boolean; s2: boolean; pot: boolean }
-export const noInput = (): Input => ({ mx: 0, mz: 0, atk: false, atkTap: false, jump: false, swap: false, s1: false, s2: false, pot: false });
+export interface Input { mx: number; mz: number; /** 누르고 있다 */ atk: boolean; /** 이번에 눌렀다 */ atkTap: boolean; jump: boolean; swap: boolean; s1: boolean; s2: boolean; pot: boolean; /** 조준 고정 · 풀기 */ lock: boolean }
+export const noInput = (): Input => ({ mx: 0, mz: 0, atk: false, atkTap: false, jump: false, swap: false, s1: false, s2: false, pot: false, lock: false });
 
 export interface Member { id: KnightId; k: Knight; hp: number; max: number; atk: number; skills: [Skill, Skill]; cd: [number, number]; down: boolean; /** 쉬는 동안 여기까지 회복한다 */ restTo: number; accs: string[] }
 export interface Hero {
@@ -72,6 +74,12 @@ export class World {
   waves: { at: number; foes: Wave['foes']; s: 0 | 1 | 2 }[]; lock: [number, number] | null = null; extra = false;
   /** 보스와 싸운 시간 (랭킹) */
   bossTime = 0;
+  /** 조준을 고정한 적 (쓰러지면 풀린다). 닿는 거리 안에 있으면 가까운 적 대신 이 적을 노린다 */
+  target: Mob | null = null;
+  /** 연타: 끊기지 않고 때린 수 · 남은 시간 · 이 싸움의 가장 긴 연타 (화면 표시용 — 피해에는 쓰지 않는다) */
+  streak = 0; streakT = 0; streakMax = 0;
+  /** 싸움을 세울 때 난 일 (보스 등장). 첫 걸음에 ev 로 내보낸다 — 화면은 걸음마다 ev 를 비우므로 여기 두지 않으면 닿기 전에 지워진다 */
+  private early: Ev[] | null = null;
   private bufA = 0; private bufJ = 0; private latch = 0; private pend: { at: number; hit: Hit; x: number; z: number; who: Member; swap: boolean }[] = []; private pendSwap: Member | null = null; private seed: number; private n = 0;
 
   constructor(s: Setup) {
@@ -79,7 +87,10 @@ export class World {
     this.cur = Math.max(0, this.party.findIndex((m) => !m.down));
     this.waves = (s.waves ?? []).map((v) => ({ at: v.at, foes: v.foes, s: 0 }));
     if (s.boss) { this.spawnBoss(s.boss); this.lock = [0.8, this.w - 0.8]; } else if (!this.waves.length) this.done = true;
+    if (this.ev.length) { this.early = this.ev; this.ev = []; }
   }
+  /** 조준 고정: 그 적에게 고정한다. 이미 고정한 적이거나 null 이면 푼다. 돌려주는 값은 지금 고정된 적 */
+  setTarget(m: Mob | null): Mob | null { this.target = m && !m.dead && m !== this.target ? m : null; return this.target; }
   get me(): Member { return this.party[this.cur]; }
   /** 0 … 1 (화면 효과용이라 다시 돌려 볼 필요가 없는 난수) */
   rnd(): number { let x = this.seed; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; this.seed = x >>> 0; return this.seed / 4294967296; }
@@ -107,13 +118,17 @@ export class World {
   // ── 한 걸음 ──
   step(dt: number, inp: Input): void {
     if (this.over) return;
+    if (this.early) { this.ev.unshift(...this.early); this.early = null; }
+    if (this.target?.dead) this.target = null;
     if (inp.atkTap) this.bufA = BUFFER; if (inp.jump) this.bufJ = BUFFER;
+    if (inp.lock) this.setTarget(this.target ? null : this.aim(LOCK_R));
     // 맞는 순간의 멈춤 · 컷인 동안 누른 교대 · 스킬 · 물약도 버리지 않는다
     this.latch |= (inp.swap ? 1 : 0) | (inp.s1 ? 2 : 0) | (inp.s2 ? 4 : 0) | (inp.pot ? 8 : 0);
     if (this.cutT > 0) { this.cutT -= dt; if (this.cutT <= 0 && this.pendSwap) { this.castHits(this.pendSwap, this.pendSwap.k.swap.hits, true); this.pendSwap = null; } return; }
     if (this.hitstop > 0) { this.hitstop -= dt; return; }
     if (this.latch) { const l = this.latch; this.latch = 0; inp = { ...inp, swap: (l & 1) > 0, s1: (l & 2) > 0, s2: (l & 4) > 0, pot: (l & 8) > 0 }; }
     this.time += dt; if (this.boss && !this.boss.dead) this.bossTime += dt;
+    if (this.streakT > 0 && (this.streakT -= dt) <= 0) this.streak = 0;
     this.stepHero(dt, inp);
     const fdt = this.slowT > 0 ? dt * 0.25 : dt; this.slowT = Math.max(0, this.slowT - dt);
     for (const m of this.mobs) this.stepMob(m, fdt);
@@ -187,9 +202,10 @@ export class World {
     else this.ev.push({ t: 'land', x: h.x, z: h.z });
     h.air = ''; h.airN = 0;
   }
-  /** 조준: 가까운 적 (앞쪽을 조금 더 친다) */
+  /** 조준: 고정한 적이 닿는 거리 안에 있으면 그 적, 아니면 가까운 적 (앞쪽을 조금 더 친다) */
   aim(range: number): Mob | null {
-    const h = this.hero; let best: Mob | null = null, bd = 1e9;
+    const h = this.hero, t = this.target; let best: Mob | null = null, bd = 1e9;
+    if (t && !t.dead && t.bornT <= 0 && Math.hypot(t.x - h.x, t.z - h.z) - t.r <= range) return t;
     for (const m of this.mobs) { if (m.dead || m.bornT > 0) continue; const d = Math.hypot(m.x - h.x, m.z - h.z) - m.r; if (d > range) continue; const s = d + Math.abs(turn(Math.atan2(m.x - h.x, m.z - h.z) - h.dir)) * 0.8; if (s < bd) { bd = s; best = m; } }
     return best;
   }
@@ -243,6 +259,7 @@ export class World {
       if (!b && !blocked && m.st !== 'act') { const d = Math.hypot(m.x - h.x, m.z - h.z) || 1, push = n === 3 || src === 'dive' ? 1.3 : 0.35; m.x += ((m.x - h.x) / d) * push; m.z += ((m.z - h.z) / d) * push; if (n === 3 && m.st === 'wind' && m.role !== 'rush') { m.st = 'idle'; m.cool = 0.6; } }
       if (!blocked) this.gauge = Math.min(GAUGE, this.gauge + (src === 'skill' || src === 'swap' ? 1.5 : 4) * (1 + acc(by.accs, 'gauge')));
       if (b?.rule === 'far' && Math.hypot(m.x - h.x, m.z - h.z) < 4) m.closeHits++;
+      if (!blocked) { this.streak++; this.streakT = STREAK_T; if (this.streak > this.streakMax) this.streakMax = this.streak; }
     }
     const kill = m.hp <= 0;
     this.ev.push({ t: 'hit', x: m.x, y: m.y + (b ? 1.6 : 0.8), z: m.z, dmg, elem: by.k.elem, kill, big: n === 3 || src === 'dive' || src === 'swap', boss: !!b, weak: blocked ? -2 : weak });
@@ -250,7 +267,7 @@ export class World {
     return blocked ? 0 : dmg;
   }
   private kill(m: Mob, by: Member): void {
-    m.hp = 0; m.dead = true; m.deadT = 0; m.plan = []; this.kills++; this.exp += foeExp(this.lv, !!m.boss); this.gauge = Math.min(GAUGE, this.gauge + 8 * (1 + acc(by.accs, 'gauge')));
+    m.hp = 0; m.dead = true; m.deadT = 0; m.plan = []; if (this.target === m) this.target = null; this.kills++; this.exp += foeExp(this.lv, !!m.boss); this.gauge = Math.min(GAUGE, this.gauge + 8 * (1 + acc(by.accs, 'gauge')));
     this.ev.push({ t: 'die', mob: m }); this.hitstop = Math.max(this.hitstop, 0.08);
     if (m.boss) { this.tells = []; this.shots = this.shots.filter((s) => s.mine); for (const o of this.mobs) if (!o.dead && o !== m) { o.dead = true; o.hp = 0; this.ev.push({ t: 'die', mob: o }); } }
   }
@@ -310,7 +327,7 @@ export class World {
   hurt(dmg: number, elem: Elem, x: number, z: number): boolean {
     const h = this.hero, me = this.me; if (h.iframe > 0 || h.dead || this.over || this.cutT > 0) return false;
     const n = Math.max(1, Math.round(dmg * DIFF[this.diff].take * affinity(elem, me.k.elem) * (1 - acc(me.accs, 'guard'))));
-    me.hp -= n; this.hurts++; h.hurtT = 0.3; h.iframe = 0.7; h.atkT = 0; h.combo = 0; this.ev.push({ t: 'hurt', dmg: n, x: h.x, z: h.z });
+    me.hp -= n; this.hurts++; this.streak = 0; this.streakT = 0; h.hurtT = 0.3; h.iframe = 0.7; h.atkT = 0; h.combo = 0; this.ev.push({ t: 'hurt', dmg: n, x: h.x, z: h.z });
     const d = Math.hypot(h.x - x, h.z - z) || 1; h.x += ((h.x - x) / d) * 0.6; h.z += ((h.z - z) / d) * 0.6;
     if (me.hp <= 0) { me.hp = 0; me.down = true; this.ev.push({ t: 'down', who: me.id }); if (!this.swap(true)) { h.dead = true; this.over = true; this.ev.push({ t: 'over' }); } }
     return true;
