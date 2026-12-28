@@ -13,7 +13,7 @@ import {
   dayOf, dgFight, dowOf, hardLevel, hellLevel, isBossStage, maxStage, seasonOf, stageFight, stageLevel, tierLevel, dgLevel, towerFight, weekOf,
   type Fight, type Spec,
 } from './data.ts';
-import { AR_ACTIONS, arAction, arAdvance, arDot, arFight, arFinish, arForfeit, arStart, arSync, cleanAr, isArAction, newAr, type ArCtx, type ArH, type ArOp, type ArState, type Opp } from './arena.ts';
+import { AR_ACTIONS, arAction, arAdvance, arDot, arFight, arFinish, arForfeit, arRec, arStart, arSync, cleanAr, isArAction, newAr, type ArCtx, type ArH, type ArOp, type ArRec, type ArState, type Opp } from './arena.ts';
 import { DC, DC_KINDS, WB, dailyOf, dcFight, dcOf, dcResOk, dcTeamOk, wbFight, wbLevel, wbOf, wbOpen, wbPts, type DcState, type WbState } from './daily.ts';
 import { HP_ACTIONS, cleanHp, hpAction, hpJoin, hpSync, hpUse, type Helper, type HpState } from './helper.ts';
 import { BOND_N, bondRead, bondAction, bondDot, cleanBond, newBond } from './bonds.ts';
@@ -90,8 +90,8 @@ export interface Ctx { now: number; rnd: () => number; sia?: number; inbox?: Gra
   /** 다른 사람과 이어지는 것 (읽기만): 주간 보스 순위 · 도우미 후보 */
   soc?: SocCtx }
 export interface SocCtx { wbRank?: unknown; helpers?: unknown }
-/** 저장할 때 SQL (hsummon_commit_soc) 이 할 일: lend = 빌린 도우미의 번호 (횟수 · 차단 · 빌려준 쪽 보상) */
-export interface SocOp { lend?: number }
+/** 저장할 때 SQL (hsummon_commit_soc) 이 할 일: lend = 빌린 도우미의 번호 (횟수 · 차단 · 빌려준 쪽 보상) · rec = 아레나 한 판의 다시 보기 */
+export interface SocOp { lend?: number; rec?: ArRec }
 /** 관리자 계정이 접속할 때 채워 주는 양 (주인 요청 2026-12-27) */
 export const ADMIN_FILL = { dia: 1_000_000, gold: 100_000_000, exp: 5_000_000 } as const;
 /** ar = 아레나 한 판의 결과: 저장할 때 SQL 이 점수에 더한다 */
@@ -852,7 +852,7 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
     case 'finish': {
       const run = s.run ?? no('no run');
       s.run = null;
-      if (run.k === 'arena') { arOp = arFinish(s, run, args[0], out, arH); break; }
+      if (run.k === 'arena') { arOp = arFinish(s, run, args[0], out, arH); const rec = out.bad ? undefined : arRec(run, args[0]); if (rec) socOp = { rec }; break; }
       const fight = fightOf(run);
       const res: Result | null = replay(run.my, fight.waves, run.seed, { rule: fight.rule, limit: fight.limit }, args[0]);
       if (!res) { out.bad = true; break; } // 기록이 맞지 않으면 그 판만 버린다 (상태는 저장한다)

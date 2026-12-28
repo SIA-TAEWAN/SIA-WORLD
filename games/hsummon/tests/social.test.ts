@@ -1,6 +1,8 @@
 /** 다른 사람과 이어지는 것: 주간 보스 순위 · 도우미 (캐릭터 빌리기) · 아레나 방어 전투 다시 보기. SQL 쪽은 scripts/pg-hsummon.ts 가 본다 */
 import { describe, expect, it } from 'vitest';
-import { autoPlay } from '../../../supabase/functions/_shared/hsummon/battle.ts';
+import { botTeam, teamPower, type ArReplay } from '../../../supabase/functions/_shared/hsummon/arena.ts';
+import { HS_RULES } from '../../../supabase/functions/_shared/hsummon/data.ts';
+import { autoPlay, replay } from '../../../supabase/functions/_shared/hsummon/battle.ts';
 import { HP } from '../../../supabase/functions/_shared/hsummon/helper.ts';
 import { WB, wbPrize } from '../../../supabase/functions/_shared/hsummon/daily.ts';
 import { RuleError, cleanState, fightOf, newState, runAction, type ActionId, type Ctx, type HsState } from '../../../supabase/functions/_shared/hsummon/rules.ts';
@@ -91,6 +93,41 @@ describe('도우미', () => {
     expect(run(s, 'hpSet', [-1]).state.hp!.snap).toBeNull();
     s.chars = s.chars.filter((c) => c.u !== 5);
     expect(run(s, 'ping').state.hp!.snap?.c).toBe('k_fire');
+  });
+});
+
+describe('아레나 방어 전투 다시 보기', () => {
+  /** 사람 (id = 계정 번호) 또는 연습 상대와 싸우는 중인 상태 */
+  const fighting = (bot = 0): HsState => {
+    const s = acct(20);
+    const foe = botTeam(5, 1000);
+    s.ar.on = 1; s.ar.od = s.ar.day;
+    s.ar.opp = [{ id: bot ? 'bot:5' : '00000000-0000-4000-8000-000000000001', bot, n: '상대', r: 1000, pw: teamPower(foe), team: foe, done: 0 }];
+    return run(s, 'start', ['arena', 0], { ar: { on: true, rating: 1000, log: [] } }).state;
+  };
+  const inputsOf = (s: HsState): [number, number][] => autoPlay(s.run!.my, [s.run!.foe!], s.run!.seed, { duel: true }).inputs;
+  it('사람과 싸운 판의 입력만 저장하고, 꺼내서 다시 돌리면 똑같은 결과가 나온다', () => {
+    const s = fighting(), inputs = inputsOf(s);
+    const r = run(s, 'finish', [inputs], { ar: { on: true, rating: 1000 } });
+    const rec = r.soc!.rec!;
+    expect(Object.keys(rec).sort()).toEqual(['foe', 'inputs', 'my', 'rules', 'seed']);
+    const back = run(r.state, 'arReplay', [1], { ar: { on: true, rating: 1000, replay: { ...JSON.parse(JSON.stringify(rec)), n: '공격자', win: r.out.win, mine: true } } }).out.replay as ArReplay;
+    const a = replay(s.run!.my, [s.run!.foe!], s.run!.seed, { duel: true }, inputs), b = replay(back.my, [back.foe], back.seed, { duel: true }, back.inputs);
+    expect(b).toEqual(a); expect(b!.win).toBe(r.out.win);
+    expect(JSON.stringify(rec).length).toBeLessThan(20_000);
+  });
+  it('연습 상대와의 판 · 틀린 기록 · 나간 판은 남기지 않는다', () => {
+    const b = fighting(1);
+    expect(run(b, 'finish', [inputsOf(b)], { ar: { on: true, rating: 1000 } }).soc).toBeUndefined();
+    expect(run(fighting(), 'finish', [[[9, 9]]], { ar: { on: true, rating: 1000 } }).soc).toBeUndefined();
+    expect(run(fighting(), 'quit', [], { ar: { on: true, rating: 1000 } }).soc).toBeUndefined();
+  });
+  it('규칙 버전이 바뀐 기록은 old rules · 없으면 no replay · 방어 기록이 버전을 들고 온다', () => {
+    const s = acct(20), ar = { on: true, rating: 1000 };
+    expect(err(() => run(s, 'arReplay', [1], { ar: { ...ar, replay: { rules: HS_RULES - 1, my: [], foe: [], seed: 1, inputs: [] } } }))).toBe('old rules');
+    expect(err(() => run(s, 'arReplay', [1], { ar }))).toBe('no replay');
+    const log = [{ i: 2, n: '가', r: 1000, win: true, d: -5, at: 1, v: HS_RULES }, { i: 1, n: '나', r: 1000, win: true, d: -5, at: 1, v: null }];
+    expect(run(s, 'ping', [], { ar: { ...ar, log } }).state.ar.log.map((x) => x.v)).toEqual([HS_RULES, undefined]);
   });
 });
 

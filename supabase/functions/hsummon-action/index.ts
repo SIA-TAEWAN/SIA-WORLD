@@ -20,6 +20,7 @@
  * 주간 보스 순위 (*_hsummon_wboss_rank.sql): 저장(hsummon_commit_soc)이 상태의 주간 보스 점수를 순위 표에 옮겨 적고, 'wbRank' 가 hsummon_wboss_rank 를 읽어 넘긴다.
  * 도우미 (*_hsummon_helper.sql, 규칙 _shared/hsummon/helper.ts): 'hpFind' 가 hsummon_helper_pool 의 후보를 넘긴다. 빌리면 규칙이 돌려준 r.soc 를 저장할 때 SQL 이
  *   횟수 · 차단을 한 번 더 보고 빌려준 쪽에 우편을 넣는다.
+ * 방어 전투 다시 보기 (*_hsummon_arena_replay.sql): 사람과 싸운 판의 입력을 r.soc.rec 로 돌려주면 SQL 이 상대의 방어 기록에 붙인다. 'arReplay' 가 hsummon_arena_replay (방어한 사람 · 공격한 사람만) 를 읽어 넘긴다.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { RuleError, cleanState, isAction, newState, runAction } from '../_shared/hsummon/rules.ts';
@@ -88,15 +89,17 @@ Deno.serve(async (req) => {
 
       // 아레나: 읽기 전용 자료를 더한다 (꺼져 있으면 규칙이 'arena off' 로 거절하므로 부르지 않는다)
       const ar: Record<string, unknown> = loaded.ar && typeof loaded.ar === 'object' ? { ...loaded.ar } : { on: true, rating: null, log: [] };
-      if (ar.on !== false && (action === 'arFind' || action === 'arRank')) {
-        const fn = action === 'arFind' ? 'hsummon_arena_pool' : 'hsummon_arena_rank';
-        const { data: more, error: moreErr } = await sb.rpc(fn, { p_user: userId });
+      if (ar.on !== false && (action === 'arFind' || action === 'arRank' || action === 'arReplay')) {
+        const fn = action === 'arFind' ? 'hsummon_arena_pool' : action === 'arRank' ? 'hsummon_arena_rank' : 'hsummon_arena_replay';
+        if (action === 'arReplay' && !(Number.isSafeInteger(args[0]) && args[0] > 0)) return json({ error: 'bad args' }, 400);
+        const { data: more, error: moreErr } = await sb.rpc(fn, action === 'arReplay' ? { p_user: userId, p_id: args[0] } : { p_user: userId });
         if (moreErr) {
           if (moreErr.message === 'need login') return json({ error: 'need login' }, 401);
           if (moreErr.message === 'game closed') return json({ error: 'game closed' }, 400);
+          if (moreErr.message === 'no replay') return json({ error: 'no replay' }, 400);
           throw new Error(moreErr.message);
         }
-        if (action === 'arFind') ar.pool = more; else ar.rank = more;
+        if (action === 'arFind') ar.pool = more; else if (action === 'arRank') ar.rank = more; else ar.replay = more;
       }
 
       // 다른 사람과 이어지는 것 (읽기만): 주간 보스 순위 · 도우미 후보

@@ -1,8 +1,9 @@
 import { RuleError, cleanState, newState, runAction, type ActionId, type Grant, type HsState, type SocCtx } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { EV, cleanCfg, couponCode, pickOff, type EvCfg } from '../../../../supabase/functions/_shared/hsummon/events.ts';
-import { botName, tierOf } from '../../../../supabase/functions/_shared/hsummon/arena.ts';
+import { AR, botName, botTeam, tierOf, type ArLog } from '../../../../supabase/functions/_shared/hsummon/arena.ts';
 import { wbOf, type WbRank, type WbRankWeek } from '../../../../supabase/functions/_shared/hsummon/daily.ts';
-import { dayOf, weekOf } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { autoPlay } from '../../../../supabase/functions/_shared/hsummon/battle.ts';
+import { HS_RULES, dayOf, weekOf } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import { BOND_N } from '../../../../supabase/functions/_shared/hsummon/bonds.ts';
 import { LOCAL_MODE, params } from './local';
 import { worldSupabase } from './world';
@@ -71,7 +72,7 @@ async function createSupabaseApi(): Promise<HsApi> {
  *   기간 한정 픽업 (서버에서는 관리자 설정): &evpick=b_dragon:-1d 서리 드래곤 픽업이 하루 전에 시작해 7일(EV.pick.days) 동안 (2d = 이틀 뒤 시작, -8d = 이미 끝남,
  *     보스 글자만 적으면 지금부터) · off 로 끔. 전설 보스(b_…)만 된다 — 다른 글자는 규칙이 버려서 주간 픽업 그대로
  *   아레나 (상대는 모두 연습 상대 · 주간 정산은 주가 바뀔 때 기기에서): &arena=1500 들어온 것으로 하고 그 점수로 (2-10 을 깨야 열린다 — &clear=20 과 함께)
- *     &arused=5 오늘 입장을 그만큼 쓴 것으로 · &arcoin=2000 아레나 코인 · &arwin=19 이번 주 승리 수 (싸운 횟수도) · &arlog=1 방어 기록 세 줄
+ *     &arused=5 오늘 입장을 그만큼 쓴 것으로 · &arcoin=2000 아레나 코인 · &arwin=19 이번 주 승리 수 (싸운 횟수도) · &arlog=1 방어 기록 세 줄 (앞의 둘은 다시 보기, 마지막은 예전 규칙)
  *   주간 보스 순위: 늘 가짜 소환사 열둘 (이번 주 · 지난주), 내 점수가 있으면 그 사이에
  *   도우미: 늘 가짜 소환사 둘과 용병 하나 (1-10 을 깨야 열린다 — &clear=10)
  *   인연 (화면 확인용 · 보상 없이): &bond=1 가진 캐릭터마다 이야기 한 편을 읽은 것으로 (0 … 3 · 0 은 모두 안 읽은 것으로). 이야기는 레벨 10 · 30 · 50 에 열린다 — &level=30 과 함께
@@ -94,6 +95,18 @@ function localWbRank(s: HsState, now: number): WbRank {
   };
   const last = make(week - 1, 0);
   return { now: make(week, mine), last: { ...last, rows: last.rows.slice(0, 10) } };
+}
+/** 테스트 모드의 다시 보기: 연습 상대가 내 방어 팀에 도전한 판을 그 자리에서 만든다 (기록의 승패와 맞는 씨앗을 찾는다) */
+function localReplay(s: HsState, x: ArLog): Record<string, unknown> {
+  let rec: Record<string, unknown> = {};
+  for (let k = 0; k < 40; k++) {
+    const my = botTeam(x.i * 97 + k, x.win ? x.r + k * 40 : Math.max(700, x.r - k * 40)).map((y) => ({ ...y, atkM: AR.atk }));
+    const foe = s.ar.snap.map((y) => ({ ...y, atkM: AR.atk, pas: true }));
+    const r = autoPlay(my, [foe], x.i * 7 + k, { duel: true });
+    rec = { rules: x.v, my, foe, seed: x.i * 7 + k, inputs: r.inputs, n: x.n, win: r.result.win, mine: true };
+    if (r.result.win === x.win) break;
+  }
+  return rec;
 }
 function createLocalApi(): HsApi {
   const KEY = 'sia:hsummon:local';
@@ -126,7 +139,7 @@ function createLocalApi(): HsApi {
   if (params.has('arused')) state.ar.used = Math.max(0, n('arused'));
   state.ar.ac += n('arcoin');
   if (params.has('arwin')) { state.ar.ww = Math.max(0, n('arwin')); state.ar.wf = Math.max(state.ar.wf, state.ar.ww); }
-  if (params.get('arlog') === '1') state.ar.log = [{ i: 3, n: '새벽의 용병', r: state.ar.r + 30, win: true, d: -5, at: now() - 12 * 60_000 }, { i: 2, n: '숲속의 사냥꾼', r: state.ar.r - 20, win: false, d: 0, at: now() - 3 * 3_600_000 }, { i: 1, n: '변방의 검사', r: state.ar.r + 90, win: true, d: -7, at: now() - 26 * 3_600_000 }];
+  if (params.get('arlog') === '1') state.ar.log = [{ i: 3, n: '새벽의 용병', r: state.ar.r + 30, win: true, d: -5, at: now() - 12 * 60_000, v: HS_RULES }, { i: 2, n: '숲속의 사냥꾼', r: state.ar.r - 20, win: false, d: 0, at: now() - 3 * 3_600_000, v: HS_RULES }, { i: 1, n: '변방의 검사', r: state.ar.r + 90, win: true, d: -7, at: now() - 26 * 3_600_000, v: HS_RULES - 1 }];
   // 이벤트 기간: 주소 옵션이 있으면 그때의 시각 기준으로 정해 저장해 둔다 (다시 불러와도 같은 이벤트)
   let ev: EvCfg = cleanCfg(null);
   try { if (!reset) ev = cleanCfg(JSON.parse(localStorage.getItem(KEY + ':ev') ?? 'null')); } catch { /* 기본값 */ }
@@ -175,6 +188,7 @@ function createLocalApi(): HsApi {
       }
       // 다른 사람과 이어지는 것: 서버 대신 가짜 자료
       const soc: SocCtx = {};
+      if (action === 'arReplay') { const x = copy.ar.log.find((y) => y.i === args[0]); args = [args[0], x?.v ? localReplay(copy, x) : null]; }
       if (action === 'hpFind') soc.helpers = [{ i: 1, n: '새벽이', s: { c: 'k_light', st: 4, lv: 90, tr: 1, gear: [['w_r1', 3], ['a_r1', 2]], dex: 60 } }, { i: 2, n: '달빛소환사', s: { c: 'b_dragon', st: 3, lv: 45, tr: 0, gear: [], dex: 30 } }];
       if (action === 'wbRank') soc.wbRank = localWbRank(copy, now());
       let r;

@@ -13,6 +13,7 @@
  *     두 번 보내도 · 범위 밖의 값을 보내도 안 된다), 방어로 잃는 점수의 하루 상한, 순위(관리자 제외), 주간 정산은 한 번만 · 우편으로, 켜기 · 끄기는 관리자만
  *   - 주간 보스 순위 (*_hsummon_wboss_rank.sql): 서버가 저장한 점수만 올라간다, 관리자 제외, 정산은 두 번 돌려도 한 번만, 옛 hsummon_commit_ar 도 그대로 된다
  *   - 도우미 (*_hsummon_helper.sql): 후보에 계정 번호가 없다 · 차단 · 관리자 제외, 하루 3번 (표가 한 번 더 막는다), 빌려준 쪽 우편은 하루 3통
+ *   - 방어 전투 다시 보기 (*_hsummon_arena_replay.sql): 방어한 사람 · 공격한 사람만, 남의 것은 거절, 10개 · 14일, 꺼낸 것을 다시 돌리면 같은 결과
  *
  *   node --experimental-strip-types scripts/pg-hsummon.ts <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)
@@ -86,9 +87,9 @@ const one = async (sql: string, params: unknown[] = []): Promise<any> => ((await
 
 import { K, KNIGHTS, MOBS, weekOf, dayOf, pickupOf } from '../supabase/functions/_shared/hsummon/data.ts';
 import { EV, cleanCfg, featured, pickKey, towerPrize } from '../supabase/functions/_shared/hsummon/events.ts';
-import { autoPlay } from '../supabase/functions/_shared/hsummon/battle.ts';
+import { autoPlay, replay } from '../supabase/functions/_shared/hsummon/battle.ts';
 import { cleanState, fightMinMs, fightOf, newState, runAction, type ActionId, type HsState } from '../supabase/functions/_shared/hsummon/rules.ts';
-import { AR, softReset, tierOf, weekReward } from '../supabase/functions/_shared/hsummon/arena.ts';
+import { AR, type ArReplay, softReset, tierOf, weekReward } from '../supabase/functions/_shared/hsummon/arena.ts';
 import { HP } from '../supabase/functions/_shared/hsummon/helper.ts';
 import { WB, wbPrize, type WbRank } from '../supabase/functions/_shared/hsummon/daily.ts';
 
@@ -113,6 +114,7 @@ async function step(u: string, action: ActionId, args: unknown[] = [], at?: numb
   const ar = { ...loaded.ar };
   if (ar.on !== false && action === 'arFind') ar.pool = await svc('select public.hsummon_arena_pool($1) r', [u]);
   if (ar.on !== false && action === 'arRank') ar.rank = await svc('select public.hsummon_arena_rank($1) r', [u]);
+  if (ar.on !== false && action === 'arReplay') ar.replay = await svc('select public.hsummon_arena_replay($1, $2) r', [u, args[0]]);
   const soc: Record<string, unknown> = {};
   if (action === 'wbRank') soc.wbRank = await svc('select public.hsummon_wboss_rank($1) r', [u]);
   if (action === 'hpFind') soc.helpers = await svc('select public.hsummon_helper_pool($1) r', [u]);
@@ -910,6 +912,63 @@ ok(Number(await one(`select count(*)::int r from public.hsummon_grants where use
   const lent = Number(await one('select count(*)::int r from public.hsummon_lend_uses where lender = $1', [lender]));
   await db.query('delete from public.profiles where id = $1', [lender]);
   ok(lent > 0 && Number(await one('select count(*)::int r from public.hsummon_lend where user_id = $1', [lender])) === 0 && Number(await one('select count(*)::int r from public.hsummon_lend_uses where borrower = $1', [b1])) === 3, '빌려준 사람이 계정을 지워도 빌린 횟수는 남는다');
+}
+
+// ---------- 아레나 방어 전투 다시 보기 (*_hsummon_arena_replay.sql) ----------
+{
+  const atk = await signUp('rpatk'), def = await signUp('rpdef'), other = await signUp('rpother');
+  for (const q of [`select public.hsummon_arena_replay('${def}', 1) r`, `select public._hsummon_replay_put('${def}', null, '{}'::jsonb) r`, 'select count(*) r from public.hsummon_arena_replay', 'delete from public.hsummon_arena_replay returning 1 r',
+    `insert into public.hsummon_arena_replay (log_id, rules, data) values (1, 1, '{}') returning 1 r`]) ok(/permission denied/.test(await err(def, q)), `다시 보기: 기기는 못 건드린다: ${q.slice(0, 60)}`);
+  for (const u of [atk, def, other]) {
+    await step(u, 'starter', ['k_fire']);
+    await patch(u, (s) => {
+      s.stars = s.stars.map((x, i) => (i < AR.open ? 3 : x));
+      s.chars = ['k_fire', 'k_water', 'k_wind', 'k_earth'].map((c, i) => ({ u: 500 + i, c, st: 3, lv: 45, tr: 0, lk: 0, g: [0, 0, 0] }));
+      s.nid = 600; s.team = [500, 501, 502, 503];
+    });
+    await step(u, 'arFind');
+  }
+  /** atk 가 def 의 방어 팀과 한 판 (상대 목록은 손으로 맞춘다) */
+  const duel = async () => {
+    const team = (await svc('select public.hsummon_load($1) r', [def])).state.ar.snap;
+    await patch(atk, (s) => { s.ar.opp = [{ id: def, bot: 0, n: 'rpdef', r: 1000, pw: 9999, team, done: 0 }]; s.ar.hit = []; s.ar.used = 0; });
+    const run = (await step(atk, 'start', ['arena', 0])).state.run!;
+    const inputs = autoPlay(run.my, [run.foe!], run.seed, { duel: true }).inputs;
+    return { run, inputs, r: await step(atk, 'finish', [inputs]) };
+  };
+  const d = await duel();
+  const log = (await step(def, 'ping')).state.ar.log;
+  ok(log.length === 1 && log[0].v === d.run.v && log[0].n === 'rpatk', '방어 기록에 다시 보기의 규칙 버전이 온다');
+  const id = log[0].i;
+  const seen = (await step(def, 'arReplay', [id])).out.replay as ArReplay;
+  const again = replay(seen.my, [seen.foe], seen.seed, { duel: true }, seen.inputs);
+  ok(!!again && again.win === d.r.out.win && again.rounds === d.r.out.rounds && seen.win === d.r.out.win && seen.mine && seen.n === 'rpatk', '방어한 사람: 꺼내서 다시 돌리면 그 전투와 같은 결과');
+  ok(!((await step(atk, 'arReplay', [id])).out.replay as ArReplay).mine, '공격한 사람도 볼 수 있다');
+  ok(!JSON.stringify(await svc('select public.hsummon_arena_replay($1, $2) r', [def, id])).includes(atk), '계정 번호는 나가지 않는다');
+  ok((await svcErr('select public.hsummon_arena_replay($1, $2) r', [other, id])).includes('no replay') && (await svcErr('select public.hsummon_arena_replay($1, $2) r', [boss, id])).includes('no replay') && (await svcErr('select public.hsummon_arena_replay($1, 99999999) r', [def])).includes('no replay'), '남의 다시 보기는 없는 번호와 똑같이 거절된다');
+  // 옛 함수로 저장하면 (배포 사이) 기록만 남고 다시 보기는 없다
+  const l = await svc('select public.hsummon_load($1) r', [atk]);
+  await svc('select public.hsummon_commit_ar($1, $2, $3, 0, $4, $5) r', [atk, l.version, JSON.stringify(l.state), [], JSON.stringify({ f: { def, win: true, d: 5, dd: -1 } })]);
+  const l2 = (await step(def, 'ping')).state.ar.log;
+  ok(l2.length === 2 && l2[0].v === undefined && l2[1].v === d.run.v, '옛 함수로 저장한 판은 다시 보기 없이 기록만 남는다');
+  // 이상한 입력은 붙지 않고 전투 결과는 저장된다
+  const l3 = await svc('select public.hsummon_load($1) r', [atk]);
+  await svc('select public.hsummon_commit_soc($1, $2, $3, 0, $4, $5, $6) r', [atk, l3.version, JSON.stringify(l3.state), [], JSON.stringify({ f: { def, win: true, d: 5, dd: -1 } }), JSON.stringify({ rec: { rules: 7, my: [], foe: [], seed: 1, inputs: 'x'.repeat(50) } })]);
+  ok((await step(def, 'ping')).state.ar.log[0].v === undefined && Number(await one('select count(*)::int r from public.hsummon_arena_replay')) === 1, '꼴이 이상한 다시 보기는 붙지 않는다 (결과는 저장된다)');
+  // 보관: 최근 10개
+  for (let i = 0; i < 11; i++) await duel();
+  const kept = Number(await one('select count(*)::int r from public.hsummon_arena_replay v join public.hsummon_arena_log l on l.id = v.log_id where l.def_user = $1', [def]));
+  ok(kept === AR.log && (await step(def, 'ping')).state.ar.log.every((x) => x.v === d.run.v), `방어자마다 최근 ${AR.log}개만 남는다`);
+  // 기간
+  const newest = (await step(def, 'ping')).state.ar.log[0].i;
+  await db.query(`update public.hsummon_arena_replay set at = now() - interval '15 days' where log_id = $1`, [newest]);
+  ok((await step(def, 'ping')).state.ar.log[0].v === undefined && (await svcErr('select public.hsummon_arena_replay($1, $2) r', [def, newest])).includes('no replay'), '14일이 지나면 볼 수 없다');
+  const prune = String(await one(`select cmd r from cron.jobs where name = 'sia-hsummon-replay-prune' and sched = '12 20 * * *'`));
+  await db.exec(prune);
+  ok(Number(await one('select count(*)::int r from public.hsummon_arena_replay where log_id = $1', [newest])) === 0, '크론이 지난 것을 지운다');
+  ok(Number(await one('select max(pg_column_size(data))::int r from public.hsummon_arena_replay')) < 8000, '한 판의 크기는 8KB 아래');
+  await db.query('delete from public.profiles where id = $1', [def]);
+  ok(Number(await one('select count(*)::int r from public.hsummon_arena_replay')) === 0, '방어한 사람이 계정을 지우면 다시 보기도 사라진다');
 }
 
 // ---------- 캐릭터 삭제 ----------

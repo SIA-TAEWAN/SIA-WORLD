@@ -4,6 +4,7 @@ import { loseTips, type LoseGo } from '../lose';
 import { Battle, needsTarget, statusOf, type BU } from '../../../../supabase/functions/_shared/hsummon/battle.ts';
 import { DC_INFO, DC_KINDS, WB, wbBoss, wbOf } from '../../../../supabase/functions/_shared/hsummon/daily.ts';
 import { BOND_TEXT } from '../../../../supabase/functions/_shared/hsummon/bonds-text.ts';
+import type { ArReplay } from '../../../../supabase/functions/_shared/hsummon/arena.ts';
 import { fightOf, gearOpen, tierOpen, type Reward, type XpGain } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import type { BattleView } from '../battle/scene';
 import { bgOf, faceOf } from '../battle/looks';
@@ -363,11 +364,14 @@ export function bindBattle(): void {
   for (const id of ['#order', '#allies']) $(id).onclick = (e) => { const t = (e.target as HTMLElement).closest<HTMLElement>('[data-u]'); if (t) showInfo(Number(t.dataset.u)); };
   $('#quitBtn').onclick = async () => {
     if (!playing) return;
+    if (watching) { quitAsked = true; return; }
     if (await confirmPop('전투에서 나갈까요?', G.s.run?.k === 'arena' ? '<p>지금 나가면 <b>패배</b>로 처리돼요.</p>' : '<p>보상 없이 나가요.<br/>횟수는 줄지 않아요.</p>', '나가기')) abort ? abort() : (quitAsked = true);
   };
   syncTools();
 }
 let quitAsked = false;
+/** 다시 보기 중 (손으로 할 것이 없다) */
+let watching = false;
 
 /** out = 아레나 전투의 결과 (ui/arena.ts 가 결과 창을 띄운다) */
 export type FightKind = 'stage' | 'tower' | 'dg' | 'arena' | 'daily' | 'wboss';
@@ -423,6 +427,54 @@ function challengeEnd(kind: 'daily' | 'wboss', tier: number, win: boolean, o: { 
     const p = pop(`${body}<div class="two">${again}<button class="btn big${again ? ' quiet' : ' gold'}" id="ok" type="button">확인</button></div>`, { lock: true, tint: o.bad ? 'red' : 'gold' });
     for (const k of ['again', 'ok']) { const el = p.querySelector<HTMLElement>('#' + k); if (el) el.onclick = () => { closePop(); done(k === 'again'); }; }
   });
+}
+/**
+ * 아레나 방어 전투 다시 보기: 저장된 입력을 지금 재생기로 튼다. 왼쪽이 공격한 사람, 오른쪽이 방어 팀. 서버에 보내는 것도 받는 보상도 없다.
+ * 나가기는 바로 닫는다. 끝까지 봤으면 true
+ */
+export async function watchReplay(r: ArReplay): Promise<boolean> {
+  if (playing || starting) return false;
+  starting = true;
+  let end = false;
+  try {
+    if (!view) { try { await loadScene(); } catch { showToast('연결이 불안정해요. 잠시 뒤에 다시 해 주세요', 2600); return false; } }
+    const b = new Battle(r.my, [r.foe], r.seed, { duel: true });
+    const title = (r.n || '떠난 소환사') + '의 도전';
+    playing = true; watching = true; quitAsked = false; guideOn = false;
+    document.body.classList.add('infight', 'watching');
+    syncTools();
+    closePop();
+    $('#battle').classList.remove('hidden');
+    view ??= (await loadScene()).createBattleView($('#stage'), { sfx: G.d.sfx, tap: (i) => tapTarget?.(i), info: showInfo, cutin });
+    view.setSpeed(speedNow()); sfxPace(speedNow());
+    $('#bName').textContent = title;
+    const bg = bgOf('tower', 1);
+    $('#stage').style.backgroundImage = `url("${bg.far}")`;
+    $('#stage').classList.add('loading');
+    buttons(b, null); hud(b, title);
+    await view.begin(b, bg, [...r.my.filter((x): x is NonNullable<typeof x> => !!x), ...r.foe]);
+    $('#stage').classList.remove('loading');
+    ambient($('#stage'), 0);
+    $('#bNote').textContent = '다시 보기';
+    let k = 0;
+    while (!quitAsked) {
+      const u = b.turn();
+      hud(b, title); await view.play(b.ev.splice(0)); hud(b, title);
+      if (!u) { end = true; break; }
+      if (quitAsked) break;
+      const [a, t] = u.side === 1 ? b.ai(u) : r.inputs[k++] ?? [-1, -1];
+      // 기록과 어긋나면 (있을 수 없는 일) 거기서 멈춘다
+      if (!b.legal(u, a, t)) break;
+      b.act(a, t);
+      hud(b, title); await view.play(b.ev.splice(0)); hud(b, title);
+    }
+    view.stop();
+  } finally {
+    if (playing) { playing = false; hudB = null; infoOf = -1; hudKey = ['', '']; $('#bNote').textContent = ''; $('#battle').classList.add('hidden'); view?.rest(); sfxPace(1); G.redraw(); }
+    watching = false; starting = false;
+    document.body.classList.remove('infight', 'watching');
+  }
+  return end;
 }
 /** 시작 단추를 연달아 눌러도 전투는 하나만 (그림 모듈 · 서버 응답을 기다리는 사이) */
 let starting = false;

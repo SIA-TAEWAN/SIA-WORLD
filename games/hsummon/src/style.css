@@ -853,6 +853,9 @@ html.calm .rb-m img, html.calm .gch, html.calm .gitems img, html.calm .dimg, htm
 .row.hprow { min-height: 44px; padding: 4px 10px; gap: 8px; } .row.hprow > .ic { width: 26px; height: 26px; } .row.hprow > em { flex: none; font-style: normal; font-size: 13px; color: var(--dim); }
 .cc.helper { outline: 2px solid var(--gold); outline-offset: 1px; } .cards.four .cc.helper .tagx { right: 50%; top: auto; bottom: -8px; transform: translateX(50%); background: var(--goldbtn); color: var(--btnink); }
 .row.hpone { min-height: 66px; } .row.hpone > .cc { pointer-events: none; flex: none; } .row.hpone > .cc ~ span, .row.hpone > .ic ~ span { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; } .row.hpone small .ic { width: 16px; height: 16px; vertical-align: -3px; margin-right: 3px; }
+/* 아레나 다시 보기 (fight.ts watchReplay): 손으로 할 것이 없으니 행동 단추 · 자동을 감춘다 */
+body.watching #bUi .acts, body.watching #autoBtn { display: none; } body.watching #bUi .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.row.arlog small { word-break: keep-all; } .row.arlog .btn { min-width: 48px; min-height: 44px; padding: 0 8px; }
 /* 패배 창: 왜 졌는지 두세 줄 (.losewhy) + 고치러 가는 단추 (.losego) — src/lose.ts */
 .losewhy { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 5px; }
 .losewhy li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 12px; background: var(--well); border: 1.5px solid var(--line); text-align: left; }
