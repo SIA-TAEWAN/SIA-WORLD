@@ -406,7 +406,10 @@ export class World {
     if (h.moving && h.atkT <= 0 && h.cast <= 0) {
       const want = Math.atan2(mx, mz); let d = want - h.dir; d = Math.atan2(Math.sin(d), Math.cos(d));
       h.dir += d * (1 - Math.exp(-DT / 0.045));
-    } else if (h.moving && h.atkT > 0 && !h.struck && !inp.aim && !this.nearest(3.4)) h.dir = Math.atan2(mx, mz);
+    } else if (h.moving && h.atkT > 0 && !h.struck && !inp.aim) {
+      // 공격하는 동안에는 적을 본다. 멀리 쏘는 직업은 물러나면서도 사거리 안의 적을 계속 겨눈다 (쏘는 순간의 방향으로 나간다)
+      if (this.far) this.face(inp, this.skills[0].r * this.arm.r); else if (!this.nearest(3.4)) h.dir = Math.atan2(mx, mz);
+    }
   }
   private beginAttack(inp: Input): void {
     const h = this.hero;
