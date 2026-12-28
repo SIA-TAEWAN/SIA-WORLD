@@ -17,7 +17,7 @@ export const G: { s: HsState; sia: number; d: Deps; busy: boolean; redraw: () =>
  * 다른 화면으로 데려가는 길 (ui/app.ts 가 채운다 — 전투 · 튜토리얼이 app.ts 를 직접 부르면 서로 물고 물린다):
  * grow = 기사단으로 옮겨 그 캐릭터의 성장 탭 · fill = 팀의 빈 자리를 뽑은 동료로 채움 · welcome = 무료 10번을 뽑고 팀까지 채움
  */
-export const NAV: { grow(u: number): void; fill(): Promise<void>; welcome(): Promise<void> } = { grow: () => undefined, fill: () => Promise.resolve(), welcome: () => Promise.resolve() };
+export const NAV: { grow(u: number): void; gear(u: number): void; team(): void; fill(): Promise<void>; welcome(): Promise<void> } = { grow: () => undefined, gear: () => undefined, team: () => undefined, fill: () => Promise.resolve(), welcome: () => Promise.resolve() };
 export const $ = <T extends HTMLElement = HTMLElement>(q: string, root: ParentNode = document): T => root.querySelector<T>(q)!;
 export const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 export const num = (n: number): string => Math.floor(n).toLocaleString('ko-KR');

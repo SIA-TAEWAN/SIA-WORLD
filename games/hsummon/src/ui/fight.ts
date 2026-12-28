@@ -1,8 +1,9 @@
 /** 전투 진행 (HTML 쪽): 차례 · 행동 버튼 · 대상 고르기 · 자동 · 배속 · 결과. 그림은 battle/scene.ts */
-import { CHAR, DG, ELEMS, K, REGIONS, wardBreakers, ROLE, RULE_NOTE, ST_INFO, hasUlt, isBossStage, pasNote, stageName, stageRegion, STAGES } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { CHAR, DG, ELEMS, K, REGIONS, wardBreakers, tierLevel, towerLevel, dgLevel, ROLE, RULE_NOTE, ST_INFO, hasUlt, isBossStage, pasNote, stageName, stageRegion, STAGES } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { loseTips, type LoseGo } from '../lose';
 import { Battle, needsTarget, statusOf, type BU } from '../../../../supabase/functions/_shared/hsummon/battle.ts';
 import { BOND_TEXT } from '../../../../supabase/functions/_shared/hsummon/bonds-text.ts';
-import { fightOf, tierOpen, type Reward, type XpGain } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
+import { fightOf, gearOpen, tierOpen, type Reward, type XpGain } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import type { BattleView } from '../battle/scene';
 import { bgOf, faceOf } from '../battle/looks';
 import { elDot, $, calm, G, NAV, call, closePop, confirmPop, esc, ic, icon, pop, rewardTiles, showToast, synChips, flash, title as popTitle } from './core';
@@ -216,6 +217,8 @@ function showInfo(i: number): void {
   drawInfo();
 }
 let hudKey: [string, string] = ['', ''];
+/** 패배 창의 '고치러 가기' 단추가 고른 갈 곳 (전투 화면을 닫은 뒤에 옮긴다) */
+let loseGo: (() => void) | null = null;
 
 function buttons(b: Battle, u: BU | null): void {
   const basic = $<HTMLButtonElement>('#actBasic'), sk = $<HTMLButtonElement>('#actSkill'), ult = $<HTMLButtonElement>('#actUlt');
@@ -508,7 +511,17 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   const openedHtml = opened.map((k) => `<p class="opened">${ic(k)}<span><b>${TOOL_NAME[k]}</b>${k === 'auto' ? '가' : '이'} 열렸어요</span></p>`).join('')
     + feats.map((k) => `<p class="opened">${ic(FEAT[k].icon)}<span>${FEAT[k].line}<small>${FEAT[k].where}</small></span></p>`).join('') + growHtml;
   const act = await new Promise<string>((ok) => {
-    const tips = '<p><small>레벨을 올리거나, 적 속성에 강한 캐릭터로 바꿔 보세요.</small></p>';
+    // 졌을 때: 왜 졌는지 두세 줄과, 바로 고치러 가는 단추 (src/lose.ts)
+    const lost = win || out.bad ? [] : loseTips(b, {
+      foeLv: kind === 'stage' ? tierLevel(id, tier) : kind === 'tower' ? towerLevel(id) : kind === 'dg' ? dgLevel(tier) : 0,
+      team: G.s.team.map((u) => G.s.chars.find((c) => c.u === u)).filter((c): c is NonNullable<typeof c> => !!c).map((c) => ({ u: c.u, c: c.c, lv: c.lv, cap: K.lvCap[Math.min(c.st, K.lvCap.length) - 1] ?? 0, empty: c.g.filter((g) => !g).length })),
+      gearOpen: gearOpen(G.s), spareGear: G.s.gears.some((g) => !G.s.chars.some((c) => c.g.includes(g.u))),
+    });
+    const goName: Record<LoseGo, string> = { grow: '성장', team: '편성', gear: '장비' };
+    const goIc: Record<LoseGo, string> = { grow: 'promote', team: 'guild', gear: 'weapon' };
+    const gos = [...new Set(lost.map((x) => x.go))];
+    const tips = lost.length ? `<ul class="losewhy">${lost.map((x) => `<li>${ic(x.ic)}<span>${x.text}<small>${x.fix}</small></span></li>`).join('')}</ul><div class="losego">${gos.map((g) => `<button class="btn" type="button" data-go="${g}">${ic(goIc[g])}<span>${goName[g]}</span></button>`).join('')}</div>`
+      : '<p><small>레벨을 올리거나, 적 속성에 강한 캐릭터로 바꿔 보세요.</small></p>';
     const crit = ['클리어', '모두 생존', K.fastRounds + '턴 안에'];
     // 채운 조건에만 표시한다. 별 2개가 '모두 생존' 인지 '빨리 깸' 인지는 서버가 보낸 쓰러진 수 · 턴 수로 가린다 (src/stars.ts)
     const critOk = starCrit(out, K.fastRounds);
@@ -523,6 +536,7 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
     if (win && out.stars) starSfx(out.stars, () => p.isConnected);
     if (win && out.xp?.length) xpPlay(p, out.xp);
     for (const k of ['next', 'ok', 'again', 'growGo']) { const el = p.querySelector<HTMLElement>('#' + k); if (el) el.onclick = () => { closePop(); ok(k); }; }
+    for (const el of p.querySelectorAll<HTMLElement>('[data-go]')) el.onclick = () => { G.d.sfx('button'); const g = el.dataset.go as LoseGo; loseGo = () => { const u = lost.find((x) => x.go === g)?.u ?? G.s.team.find((x) => x > 0) ?? 0; if (g === 'team' || !u) NAV.team(); else if (g === 'grow') NAV.grow(u); else NAV.gear(u); }; closePop(); ok('go'); };
   });
   leave();
   // 레벨 올리러 가기: 기사단으로 옮겨 그 캐릭터의 성장 탭을 연다 (보스 뒤 이야기 · 새 지역 알림이 있는 판에서는 그것부터 보고)
@@ -535,5 +549,6 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   if (act === 'next') return fightOnce(kind, kind === 'tower' ? id + 1 : nextId, tier, false);
   if (act === 'again') return fightOnce(kind, id, tier, false);
   if (toGrow) NAV.grow(growU);
+  if (act === 'go') { const f = loseGo; loseGo = null; f?.(); }
   return { win, kind, id, tier };
 }

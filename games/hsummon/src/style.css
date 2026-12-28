@@ -834,6 +834,13 @@ html.calm .rb-m img, html.calm .gch, html.calm .gitems img, html.calm .dimg, htm
 .bhint p { margin: 0; flex: 1; min-width: 0; font-size: 13px; line-height: 1.45; word-break: keep-all; }
 .bhint p b { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 8px; background: var(--red); color: #fff; font-size: 11px; }
 .bhint p span { display: block; color: var(--up); font-weight: 700; text-wrap: balance; }
+/* 패배 창: 왜 졌는지 두세 줄 (.losewhy) + 고치러 가는 단추 (.losego) — src/lose.ts */
+.losewhy { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 5px; }
+.losewhy li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 12px; background: var(--well); border: 1.5px solid var(--line); text-align: left; }
+.losewhy li .ic { width: 24px; height: 24px; flex: none; } .losewhy li span { flex: 1; min-width: 0; display: grid; font-size: 13.5px; line-height: 1.35; word-break: keep-all; }
+.losewhy li small { font-family: var(--f-text); font-size: 12px; color: var(--up); }
+.losego { display: flex; gap: 6px; } .losego .btn { flex: 1; min-width: 0; min-height: 40px; padding: 0 6px; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 14px; }
+.losego .btn .ic { width: 20px; height: 20px; }
 /* 보스 기믹: 준비 창의 한 줄씩 (.gmlist) · 전투판 위의 경고 띠 (#bWarn — 보스가 태세를 잡았을 때만) */
 .gmlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .gmlist li { display: flex; align-items: center; gap: 7px; padding: 5px 9px; border-radius: 11px; background: var(--well); border: 1.5px solid var(--line); text-align: left; font-size: 12.5px; line-height: 1.4; }

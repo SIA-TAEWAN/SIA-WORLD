@@ -589,6 +589,8 @@ export function startUi(deps: Deps): void {
   G.d = deps; G.s = deps.first.state; G.sia = deps.first.sia;
   G.redraw = draw;
   NAV.grow = (u) => { tab = 'team'; hideToast(); view().scrollTop = 0; openChar(u, 'grow'); draw(); };
+  NAV.gear = (u) => { tab = 'team'; hideToast(); view().scrollTop = 0; openChar(u, 'gear'); draw(); };
+  NAV.team = () => { tab = 'team'; hideToast(); view().scrollTop = 0; teamMode(); draw(); };
   NAV.fill = fillTeam;
   NAV.welcome = welcome;
   for (const im of document.querySelectorAll<HTMLImageElement>('img[data-icon]')) im.src = icon(im.dataset.icon!);
