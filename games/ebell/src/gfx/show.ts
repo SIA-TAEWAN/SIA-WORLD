@@ -11,7 +11,22 @@ import type { Juice } from './juice.ts';
 
 type EvOf<K extends Ev['t']> = Extract<Ev, { t: K }>;
 /** 화면 쪽 손맛: 흔들림 · 살짝 당겨 보기 · 화면 번쩍임 · 떠오르는 글자 (움직임 줄이기는 View 가 반영한다) */
-export interface Feel { shake(v: number): void; punch(v: number): void; glint(rgb: string, v: number): void; say(x: number, y: number, z: number, s: string, c: string, big: boolean, hot?: boolean): void }
+export interface Feel {
+  shake(v: number): void; punch(v: number): void; glint(rgb: string, v: number): void; say(x: number, y: number, z: number, s: string, c: string, big: boolean, hot?: boolean): void;
+  /** 맞는 순간의 멈춤 (초. 규칙에 있는 멈춤 위에 더한다) · 느린 화면 한 박자 (빠르기 · 초). 화면 쪽 시간만 건드린다 (pace.ts) */
+  stop(sec: number): void; slow(k: number, sec: number): void;
+  /** 때린 쪽으로 화면이 한 번 밀린다 (방향 · 세기) · 화면 가장자리의 번쩍임 */
+  kick(dir: number, v: number): void; edge(rgb: string, v: number): void;
+  /** 그 자리의 적이 움찔하는 세기 (1 보통 · 2 큰 타격) */
+  jolt(x: number, z: number, v: number): void;
+  /** 소리 · 진동이 따라붙을 순간 (app 이 낸다) */
+  cue(name: Cue): void;
+}
+/** dodge 구르기로 큰 공격을 흘렸다 · final 무리의 마지막 적을 쓰러뜨렸다 · crit 약점을 찌른 큰 타격 · skill 스킬이 적에게 닿았다 (세게) */
+export type Cue = 'dodge' | 'final' | 'crit' | 'skill';
+/** 스킬의 세기(흔들림 값) → 더하는 멈춤 (초): 약한 연타는 거의 없고, 큰 한 방일수록 길다 */
+const stopOf = (v: number): number => (v < 0.1 ? 0.02 : v < 0.2 ? 0.045 : v < 0.4 ? 0.07 : 0.1);
+const turn = (a: number): number => { a %= Math.PI * 2; return a > Math.PI ? a - Math.PI * 2 : a < -Math.PI ? a + Math.PI * 2 : a; };
 /** 지나간 예고 범위 (맞는 순간에 방향 · 길이를 알려고 적어 둔다) */
 export interface Told { k: string; x: number; z: number; r: number; dir: number; len: number }
 interface Cast { id: string; elem: Elem; hits: Hit[]; used: boolean[]; left: number; age: number }
@@ -19,28 +34,33 @@ const DUST = '#e8dcc0', TAU = Math.PI * 2;
 
 export class Show {
   private casts: Cast[] = []; told: Told[] = [];
+  /** 이번 걸음에 들어간 타격 수 · 보스가 맞았는가 · 우리 기사가 맞았는가 (스킬이 닿았는지, 흘렸는지를 가린다) */
+  private hitN = 0; private hitBoss = false; private hurtNow = false; private clock = 0; private dodgeAt = -9;
   constructor(private fx: Fx, private j: Juice, private feel: Feel) {}
-  reset(): void { this.casts = []; this.told = []; }
+  reset(): void { this.casts = []; this.told = []; this.dodgeAt = -9; }
 
   on(ev: Ev[], w: World): void {
     const fx = this.fx, j = this.j, f = this.feel, h = w.hero;
+    this.hitN = 0; this.hitBoss = false; this.hurtNow = false;
+    for (const e of ev) { if (e.t === 'hit' && e.weak !== -2) { this.hitN++; if (e.boss) this.hitBoss = true; } else if (e.t === 'hurt') this.hurtNow = true; }
     for (const e of ev) {
       if (e.t === 'swing') this.swing(e);
-      else if (e.t === 'hit') this.hit(e);
-      else if (e.t === 'block') { fx.spark(e.x, 0.9, e.z, 6, '#ffe9a0', { v: 4, up: 2 }); j.put('shard', '#fff2c4', e.x, 1, e.z, { t: 0.16, s0: 0.5, s1: 1, sx: 0.16, sy: 1.8, roll: 1.2 }); j.put('shard', '#ffd77a', e.x, 1, e.z, { t: 0.16, s0: 0.5, s1: 1, sx: 0.16, sy: 1.8, roll: -1.2 }); f.say(e.x, 1.6, e.z, '막힘', '#ffd77a', false); }
+      else if (e.t === 'hit') this.hit(e, w);
+      else if (e.t === 'block') { fx.spark(e.x, 0.9, e.z, 6, '#ffe9a0', { v: 4, up: 2 }); j.put('shard', '#fff2c4', e.x, 1, e.z, { t: 0.16, s0: 0.5, s1: 1, sx: 0.16, sy: 1.8, roll: 1.2 }); j.put('shard', '#ffd77a', e.x, 1, e.z, { t: 0.16, s0: 0.5, s1: 1, sx: 0.16, sy: 1.8, roll: -1.2 }); f.say(e.x, 1.6, e.z, '막힘', '#ffd77a', false); f.kick(Math.atan2(h.x - e.x, h.z - e.z), 0.05); }
       else if (e.t === 'break') {
         fx.ringAt(e.x, e.z, 2.2, '#ffd77a'); j.wave('#ffffff', e.x, e.z, 3.2, 0.4); j.star('#ffe9a0', e.x, 1.1, e.z, 6, 3.4, 0.3, 0.1);
         fx.spark(e.x, 0.9, e.z, 14, '#fff2c4', { v: 6, up: 5 }); fx.spark(e.x, 1, e.z, 8, '#ffc23a', { v: 4, up: 6, g: 22, s: 0.34, life: 0.6 });
         f.say(e.x, 1.9, e.z, '방패 깨짐!', '#ffd77a', true, true); f.shake(0.26); f.punch(0.6); f.glint('255,233,160', 0.14);
+        f.stop(0.09); f.kick(Math.atan2(e.x - h.x, e.z - h.z), 0.16); f.edge('255,233,160', 0.3); f.jolt(e.x, e.z, 2);
       }
-      else if (e.t === 'hurt') { f.glint('255,60,60', 0.2); f.shake(0.2); j.wave('#ff6a6a', h.x, h.z, 1.7, 0.25); j.star('#ffb0a0', h.x, 0.9 + h.y, h.z, 3, 2, 0.18); fx.spark(h.x, 0.9 + h.y, h.z, 6, '#ff9a8a', { v: 4, up: 3, s: 0.18, life: 0.35 }); f.say(h.x, 1.6 + h.y, h.z, '-' + e.dmg, '#ff6a6a', true); }
+      else if (e.t === 'hurt') { f.glint('255,60,60', 0.08); f.edge('255,40,40', 0.62); f.stop(0.05); f.kick(Math.PI + h.dir, 0.14); f.shake(0.2); j.wave('#ff6a6a', h.x, h.z, 1.7, 0.25); j.star('#ffb0a0', h.x, 0.9 + h.y, h.z, 3, 2, 0.18); fx.spark(h.x, 0.9 + h.y, h.z, 6, '#ff9a8a', { v: 4, up: 3, s: 0.18, life: 0.35 }); f.say(h.x, 1.6 + h.y, h.z, '-' + e.dmg, '#ff6a6a', true); }
       else if (e.t === 'jump') { fx.ringAt(e.x, e.z, 0.9, '#ffffff', 0.2); fx.spark(e.x, 0.1, e.z, 3, DUST, { v: 2, up: 1.2, s: 0.18, life: 0.3 }); }
       else if (e.t === 'land') fx.spark(e.x, 0.1, e.z, 4, DUST, { v: 2, up: 1.4, s: 0.2 });
       else if (e.t === 'dive') this.dive(e);
       else if (e.t === 'slide') { fx.spark(e.x, 0.15, e.z, 8, DUST, { v: 3, up: 1, s: 0.22 }); j.put('streak', '#ffffff', e.x - Math.sin(e.dir) * 0.6, 0.12, e.z - Math.cos(e.dir) * 0.6, { t: 0.24, dir: e.dir, s0: 0.4, s1: 1, sx: 1.1, sz: 3.4, op: 0.7 }); }
       else if (e.t === 'airslash') fx.ringAt(e.x, e.z, 1.2, '#ffffff', 0.18);
       else if (e.t === 'swap') { const c = TONE[KNIGHT[e.to].elem]; fx.column(h.x, h.z, 0.9, 5, c[1], 0.35); fx.ringAt(h.x, h.z, 1.8, c[2]); j.wave(c[1], h.x, h.z, 2.6, 0.3); fx.spark(h.x, 0.6, h.z, 12, c[2], { v: 3.4, up: 5, g: 4, s: 0.2, life: 0.5 }); }
-      else if (e.t === 'cross') { fx.ringAt(h.x, h.z, 5, '#ffffff', 0.5); j.wave('#bfeaff', h.x, h.z, 7.5, 0.6); j.star('#e4f8ff', h.x, 1, h.z, 6, 4.2, 0.3, 0.07); f.say(h.x, 2.4, h.z, '엇갈림!', '#bfeaff', true, true); f.punch(0.7); }
+      else if (e.t === 'cross') { fx.ringAt(h.x, h.z, 5, '#ffffff', 0.5); j.wave('#bfeaff', h.x, h.z, 7.5, 0.6); j.star('#e4f8ff', h.x, 1, h.z, 6, 4.2, 0.3, 0.07); f.say(h.x, 2.4, h.z, '엇갈림!', '#bfeaff', true, true); f.punch(0.7); f.stop(0.06); f.edge('191,234,255', 0.4); }
       else if (e.t === 'cut') this.begin('swap:' + e.who, KNIGHT[e.who].elem, KNIGHT[e.who].swap.hits);
       else if (e.t === 'skill') this.cast(e);
       else if (e.t === 'boom') this.boom(e, w);
@@ -48,16 +68,16 @@ export class Show {
       else if (e.t === 'strike') this.strike(e, w);
       else if (e.t === 'die') this.die(e, w);
       else if (e.t === 'spawn') { const c = TONE[e.mob.elem], big = e.mob.role === 'boss'; fx.column(e.mob.x, e.mob.z, big ? 1.6 : 0.7, big ? 7 : 3, c[0], 0.4); j.wave(c[1], e.mob.x, e.mob.z, big ? 4 : 1.4, 0.35); fx.spark(e.mob.x, 0.3, e.mob.z, big ? 14 : 4, c[1], { v: 2, up: 4, g: 2, s: 0.18, life: 0.5 }); }
-      else if (e.t === 'phase') { const b = w.boss; if (b) { const c = TONE[b.elem]; fx.boom(b.elem, b.x, b.z, 5); j.wave(c[2], b.x, b.z, 7, 0.5); j.wave(c[1], b.x, b.z, 9, 0.6, 0.12); for (let i = 0; i < 6; i++) { const q = (i / 6) * TAU; j.later(i * 0.04, () => fx.gush(b.elem, b.x + Math.sin(q) * 3.2, b.z + Math.cos(q) * 3.2, 1.2)); } j.star(c[2], b.x, 2, b.z, 6, 6, 0.4, 0.07); } f.shake(0.45); f.punch(1); f.glint('255,255,255', 0.16); }
+      else if (e.t === 'phase') { const b = w.boss; if (b) { const c = TONE[b.elem]; fx.boom(b.elem, b.x, b.z, 5); j.wave(c[2], b.x, b.z, 7, 0.5); j.wave(c[1], b.x, b.z, 9, 0.6, 0.12); for (let i = 0; i < 6; i++) { const q = (i / 6) * TAU; j.later(i * 0.04, () => fx.gush(b.elem, b.x + Math.sin(q) * 3.2, b.z + Math.cos(q) * 3.2, 1.2)); } j.star(c[2], b.x, 2, b.z, 6, 6, 0.4, 0.07); } f.shake(0.45); f.punch(1); f.glint('255,255,255', 0.16); f.stop(0.1); f.edge('255,255,255', 0.3); }
       else if (e.t === 'elem') { const b = w.boss; if (b) { const c = TONE[e.elem]; fx.ringAt(b.x, b.z, 4, c[1], 0.5); fx.column(b.x, b.z, 1.6, 6, c[1], 0.5); j.wave(c[2], b.x, b.z, 5.5, 0.45); fx.spark(b.x, 1, b.z, 16, c[1], { v: 4, up: 6, s: 0.22, life: 0.6 }); } }
-      else if (e.t === 'bossdown') { const b = w.boss; if (b) { for (let i = 0; i < 4; i++) fx.gush(b.elem, b.x + (Math.random() - 0.5) * 2, b.z + (Math.random() - 0.5) * 2, 2); j.put('crack', TONE.earth[1], b.x, 0.07, b.z, { t: 1, hold: 0.6, s0: 2, s1: 4.6 }); j.wave('#ffffff', b.x, b.z, 6, 0.45); fx.spark(b.x, 0.4, b.z, 16, DUST, { v: 5, up: 5, g: 20, s: 0.32, life: 0.7 }); } f.shake(0.5); f.punch(0.8); }
+      else if (e.t === 'bossdown') { const b = w.boss; if (b) { for (let i = 0; i < 4; i++) fx.gush(b.elem, b.x + (Math.random() - 0.5) * 2, b.z + (Math.random() - 0.5) * 2, 2); j.put('crack', TONE.earth[1], b.x, 0.07, b.z, { t: 1, hold: 0.6, s0: 2, s1: 4.6 }); j.wave('#ffffff', b.x, b.z, 6, 0.45); fx.spark(b.x, 0.4, b.z, 16, DUST, { v: 5, up: 5, g: 20, s: 0.32, life: 0.7 }); } f.shake(0.5); f.punch(0.8); f.stop(0.1); f.slow(0.5, 0.3); }
       else if (e.t === 'heal') { fx.column(h.x, h.z, 0.7, 3, '#8affb0', 0.5); fx.spark(h.x, 0.4, h.z, 8, '#b8ffd0', { v: 1, up: 3, g: -1.5, s: 0.18, life: 0.7, spread: 0.5 }); j.wave('#8affb0', h.x, h.z, 1.5, 0.35); f.say(h.x, 1.9, h.z, '+' + e.n, '#8affb0', false); }
     }
   }
 
   /** 싸우는 동안 이어지는 것: 돌진 꼬리 · 먼지 · 불붙은 적 · 기절한 적 · 퍼지는 고리 (dt 가 0 이면 멈춘 것) */
   frame(w: World, dt: number): void {
-    if (dt <= 0) return; const fx = this.fx, h = w.hero, c = TONE[w.me.k.elem], on = (rate: number): boolean => Math.random() < dt * rate;
+    if (dt <= 0) return; this.clock += dt; const fx = this.fx, h = w.hero, c = TONE[w.me.k.elem], on = (rate: number): boolean => Math.random() < dt * rate;
     for (const q of this.casts) q.age += dt; if (this.casts.length && this.casts[0].age > 6) this.casts.shift();
     if (h.dash && on(60)) fx.spark(h.x, 0.7, h.z, 2, c[1], { v: 1, up: 1.5, s: 0.24, life: 0.35, spread: 0.4 });
     if (h.slideT > 0 && on(50)) fx.spark(h.x, 0.1, h.z, 1, DUST, { v: 1.2, up: 1, s: 0.2, life: 0.3 });
@@ -104,19 +124,31 @@ export class Show {
   }
 
   // ── 맞음 · 처치 ──
-  private hit(e: EvOf<'hit'>): void {
-    const f = this.feel, blocked = e.weak === -2;
+  private hit(e: EvOf<'hit'>, w: World): void {
+    const f = this.feel, blocked = e.weak === -2, h = w.hero, away = Math.atan2(e.x - h.x, e.z - h.z);
     if (blocked) { f.say(e.x, 1.3 + e.y, e.z, String(e.dmg), '#9aa6b8', false); return; }
+    const crit = e.weak > 0 && e.big;
     this.j.impact(e.elem, e.x, e.y, e.z, e.big || e.boss && e.weak > 0, e.weak > 0);
     if (e.kill) this.fx.gush(e.elem, e.x, e.z, e.boss ? 2 : 1);
-    f.say(e.x, 1.3 + e.y, e.z, String(e.dmg), e.weak > 0 ? '#ffe36a' : e.weak < 0 ? '#9aa6b8' : '#ffffff', e.big || e.weak > 0, e.weak > 0 && e.big);
-    if (e.big) { f.shake(0.16); f.punch(0.3); }
+    f.say(e.x, 1.3 + e.y, e.z, String(e.dmg), e.weak > 0 ? '#ffe36a' : e.weak < 0 ? '#9aa6b8' : '#ffffff', e.big || e.weak > 0, crit);
+    // 손맛: 약한 타격은 화면이 살짝 밀리기만 하고, 큰 타격 · 약점 · 보스로 갈수록 멈춤 · 흔들림 · 번쩍임이 붙는다
+    f.jolt(e.x, e.z, e.big ? 2 : 1); f.kick(away, e.big ? (e.boss ? 0.15 : 0.11) + (crit ? 0.04 : 0) : 0.035);
+    if (e.big) { f.shake(0.16); f.punch(0.5); this.j.put('ring', '#ffffff', e.x, 0.09, e.z, { t: 0.2, s0: 0.5, s1: e.boss ? 3 : 2.1, op: 0.7 }); }
+    if (crit) { f.stop(0.03); f.edge('255,236,170', 0.26); f.cue('crit'); } else if (e.big && e.boss) f.stop(0.025);
+    // 쓰러뜨린 타격: 부스러기가 때린 쪽 너머로 튄다
+    if (e.kill && !e.boss) this.fx.spark(e.x, e.y, e.z, this.j.lite ? 4 : 7, TONE[e.elem][0], { dir: away, arc: 1.3, v: 6.5, up: 5.5, g: 26, s: 0.3, life: 0.6 });
   }
   private die(e: EvOf<'die'>, w: World): void {
     const m = e.mob, fx = this.fx, j = this.j, f = this.feel;
-    if (m.role !== 'boss') { j.burst(m.elem, m.x, 0.7 + m.y, m.z); f.punch(0.25); return; }
-    // 보스: 잇따라 터지다가 크게 한 번
-    const [a, b, c] = TONE[m.elem], x = m.x, z = m.z; void w;
+    if (m.role !== 'boss') {
+      j.burst(m.elem, m.x, 0.7 + m.y, m.z); f.punch(0.25);
+      // 무리의 마지막 적: 한 박자 느려지며 크게 터진다 (보스가 쓰러지며 함께 사라지는 졸개는 빼고)
+      if (!w.boss && w.mobs.every((q) => q.dead)) { const c = TONE[m.elem]; f.stop(0.06); f.slow(0.35, 0.34); f.punch(0.85); f.shake(0.24); f.edge('255,255,255', 0.22); j.wave('#ffffff', m.x, m.z, 4.2, 0.4); j.wave(c[2], m.x, m.z, 5.6, 0.5, 0.06); j.star(c[2], m.x, 1 + m.y, m.z, 6, 4.4, 0.3, 0.08); f.cue('final'); }
+      return;
+    }
+    // 보스: 숨이 멎는 한 박자, 그 뒤로 잇따라 터지다가 크게 한 번
+    const [a, b, c] = TONE[m.elem], x = m.x, z = m.z;
+    f.stop(0.14); f.slow(0.3, 0.85); f.edge('255,255,255', 0.45); f.jolt(x, z, 2);
     f.shake(0.5); f.punch(1); f.glint('255,255,255', 0.2); j.wave(c, x, z, 6, 0.5); j.star(c, x, 1.8, z, 6, 6, 0.35, 0.08);
     for (let i = 0; i < 7; i++) j.later(0.12 + i * 0.17, () => { const px = x + (Math.random() - 0.5) * 3.4, pz = z + (Math.random() - 0.5) * 3.4; fx.gush(m.elem, px, pz, 1.5); j.wave(b, px, pz, 2.4, 0.3); j.star(c, px, 1.4, pz, 4, 3, 0.2); fx.spark(px, 0.8, pz, 12, i % 2 ? a : b, { v: 5, up: 6, s: 0.24, life: 0.6 }); f.shake(0.22); });
     j.later(1.4, () => { fx.column(x, z, 2.4, 12, b, 0.9); fx.column(x, z, 1.2, 9, c, 0.7); fx.discAt(x, z, 6, a, 0.5, 0.7); j.wave(c, x, z, 9, 0.6); j.wave(b, x, z, 12, 0.8, 0.1); j.wave(a, x, z, 15, 1, 0.2); j.star(c, x, 2, z, 8, 7.5, 0.5, 0.05); fx.spark(x, 1.2, z, 50, b, { v: 9, up: 9, s: 0.3, life: 0.9 }); fx.spark(x, 1.2, z, 20, c, { v: 3, up: 5, g: -2, s: 0.24, life: 1 }); f.shake(0.6); f.punch(1); f.glint('255,255,255', 0.28); });
@@ -124,7 +156,7 @@ export class Show {
   private dive(e: EvOf<'dive'>): void {
     const fx = this.fx, j = this.j, [a, b, c] = TONE[e.elem];
     fx.boom(e.elem, e.x, e.z, e.r); j.put('crack', b, e.x, 0.07, e.z, { t: 0.6, hold: 0.45, s0: e.r * 0.5, s1: e.r * 1.05, dir: Math.random() * TAU }); j.wave(c, e.x, e.z, e.r * 1.25, 0.3); j.put('shard', c, e.x, 1.6, e.z, { t: 0.14, s1: 1, sx: 0.5, sy: 3.6, op: 0.9 });
-    if (e.hit) { j.star(c, e.x, 0.8, e.z, 5, 3.4, 0.24); fx.spark(e.x, 0.3, e.z, 10, a, { v: 4, up: 6, g: 24, s: 0.3, life: 0.6 }); this.feel.punch(0.6); }
+    if (e.hit) { j.star(c, e.x, 0.8, e.z, 5, 3.4, 0.24); fx.spark(e.x, 0.3, e.z, 10, a, { v: 4, up: 6, g: 24, s: 0.3, life: 0.6 }); this.feel.punch(0.6); this.feel.stop(0.03); this.feel.kick(0, 0.18); }
     this.feel.shake(e.hit ? 0.3 : 0.12);
   }
 
@@ -150,7 +182,11 @@ export class Show {
     let id = '', i = 0, n = 1;
     for (const q of this.casts) { if (q.elem !== e.elem) continue; const k = q.hits.findIndex((hh, kk) => !q.used[kk] && hh.r === e.r && (hh.len ?? 0) === e.len); if (k < 0) continue; q.used[k] = true; q.left--; id = q.id; i = k; n = q.hits.length; break; }
     this.casts = this.casts.filter((q) => q.left > 0);
-    const fx = this.fx, j = this.j, f = this.feel, [a, b, c] = TONE[e.elem], x = e.x, z = e.z, r = e.r, dir = e.dir, sx = Math.sin(dir), cz = Math.cos(dir), rnd = Math.random;
+    // 닿은 스킬만 멈춘다: 스킬마다 정해 둔 흔들림 값이 곧 세기다 (약한 연타는 짧게, 큰 한 방은 길게, 보스에게 큰 기술은 느린 화면 한 박자까지)
+    const base = this.feel, landed = this.hitN > 0, onBoss = this.hitBoss; let told = false;
+    const f: Feel = !landed ? base : { ...base, shake: (v) => { base.shake(v); base.stop(stopOf(v)); if (v >= 0.1) base.kick(e.len > 0 ? e.dir : 0, v * 0.45); if (v >= 0.3) { base.edge('255,255,255', v * 0.5); if (!told) { told = true; base.cue('skill'); } } if (v >= 0.4 && onBoss) base.slow(0.45, 0.22); } };
+    if (landed) base.stop(0.02);
+    const fx = this.fx, j = this.j, [a, b, c] = TONE[e.elem], x = e.x, z = e.z, r = e.r, dir = e.dir, sx = Math.sin(dir), cz = Math.cos(dir), rnd = Math.random;
     const around = (cnt: number, rr: number, g: (px: number, pz: number, k: number) => void): void => { if (j.lite) cnt = Math.ceil(cnt * 0.6); for (let k = 0; k < cnt; k++) { const q = (k / cnt) * TAU + 0.4; g(x + Math.sin(q) * rr, z + Math.cos(q) * rr, k); } };
     const along = (cnt: number, g: (px: number, pz: number, k: number) => void): void => { for (let k = 0; k < cnt; k++) { const d = ((k + 0.6) / cnt) * e.len; g(x + sx * d, z + cz * d, k); } };
     switch (id) {
@@ -245,10 +281,24 @@ export class Show {
     }
   }
 
+  /** 구르는 중에 적의 공격이 몸 위로 떨어졌는데 맞지 않았다: '해냈다' 가 느껴지게 한 박자 느려진다 (규칙은 그대로 — 보여 주기만 한다) */
+  private dodge(e: EvOf<'strike'>, t: Told | undefined, w: World): void {
+    const h = w.hero; if (this.hurtNow || h.slideT <= 0 || h.dead || e.k === 'ring' || this.clock - this.dodgeAt < 0.7) return;
+    const dx = h.x - e.x, dz = h.z - e.z, d = Math.hypot(dx, dz);
+    let inside = false;
+    if (e.k === 'circle') inside = d < e.r + 0.25;
+    else if (e.k === 'cone') inside = t ? d < e.r + 0.25 && Math.abs(turn(Math.atan2(dx, dz) - t.dir)) < 1.1 : d < e.r + 0.4;
+    else if (t) { const al = dx * Math.sin(t.dir) + dz * Math.cos(t.dir), side = Math.abs(dx * Math.cos(t.dir) - dz * Math.sin(t.dir)); inside = al > -0.5 && al < t.len && side < e.r + 0.25; }
+    if (!inside) return; this.dodgeAt = this.clock;
+    const f = this.feel, j = this.j; f.say(h.x, 2.1, h.z, '회피!', '#bfeaff', true, true); f.slow(0.4, 0.26); f.edge('191,234,255', 0.34); f.punch(0.5);
+    j.wave('#e4f8ff', h.x, h.z, 2.6, 0.3); j.star('#e4f8ff', h.x, 1, h.z, 4, 2.6, 0.22, 0.07); j.put('streak', '#ffffff', h.x - Math.sin(h.slideDir) * 1.6, 0.5, h.z - Math.cos(h.slideDir) * 1.6, { t: 0.26, dir: h.slideDir, s0: 0.5, s1: 1, sx: 1.4, sz: 3.6, op: 0.6 }); f.cue('dodge');
+  }
+
   // ── 적의 공격이 맞는 순간 ──
   private strike(e: EvOf<'strike'>, w: World): void {
     const fx = this.fx, j = this.j, f = this.feel, [a, b, c] = TONE[e.elem], x = e.x, z = e.z, r = e.r;
     const t = this.told.find((q) => q.k === e.k && Math.abs(q.x - x) < 0.01 && Math.abs(q.z - z) < 0.01 && q.r === r);
+    this.dodge(e, t, w);
     if (e.k === 'ring') { fx.ringAt(x, z, 2.4, b, 0.35); j.wave(c, x, z, 3.2, 0.4); fx.spark(x, 0.3, z, 12, b, { v: 5, up: 3, s: 0.22, life: 0.4 }); f.shake(0.14); return; }
     if (e.k === 'cone') {
       // 방패형의 휘두르기는 예고가 없다: 가까운 방패형이 보는 쪽

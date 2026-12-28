@@ -17,7 +17,7 @@ import { enterLandscape, worldHome, type SoundModule } from '../net/world.ts';
 import { DIFF, GAUGE, MAX_PLUS, MAX_POTION, upCost, type Diff } from '../sim/rules.ts';
 import { SWAP_CD, World, type Ev, type Mob } from '../sim/world.ts';
 import { CG, accPic, backPic, btnPic, elemIcon, esc, folkOf, icon, mug, portrait, scenePic, skillIcon, stand } from './art.ts';
-import { foley, initFoley, warmFoley } from './foley.ts';
+import { foley, initFoley, tone, warmFoley } from './foley.ts';
 import { Controls, KEY_HINT } from './input.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(q: string): T => document.querySelector<T>(q)!;
@@ -58,6 +58,8 @@ export function startApp(ctx: Ctx): void {
   /** 곡은 shared/audio/bgm/ebell/ 에 있다: main.mp3 · boss.mp3, 그 밖의 곡은 <곡>/main.mp3 (공용 재생기가 '<게임>/main.mp3' 만 찾기 때문). 없는 곡은 main · boss 로, 전용 곡이 하나도 없으면 원소의 심연 곡으로 */
   const bgm = (s: Tune): void => { const boss = s === 'boss' || s === 'last'; if (!__OWN_BGM__) ctx.sound?.playBgm('edungeon', boss ? 'boss' : 'main'); else if (s !== 'main' && s !== 'boss' && __BGM_KEYS__.includes(s)) ctx.sound?.playBgm('ebell/' + s, 'main'); else ctx.sound?.playBgm('ebell', boss ? 'boss' : 'main'); };
   initFoley(ctx.sound);
+  // 화면 연출이 알려 주는 순간의 소리 · 진동 (회피 · 마지막 적 · 약점 · 크게 닿은 스킬)
+  view.onCue = (c) => { if (c === 'dodge') { tone('dodge'); buzz(18); } else if (c === 'final') { tone('final'); buzz([22, 40, 45]); } else if (c === 'crit') { tone('crit'); buzz(22); } else { tone('heavy', 0.8, 0.9); buzz(20); } };
 
   let S: Save | null = null, slot = 0, W: World | null = null, Z: Zone | null = null, placed: Placed[] = [], near: Placed | null = null;
   let run: string | null = null, runT = 0, challenge = false, back: string | null = null, entered: Save | null = null;
@@ -491,8 +493,12 @@ export function startApp(ctx: Ctx): void {
     if (!W || !S) return;
     for (const e of ev) {
       if (e.t === 'swing') { snd(e.far ? 'w_magic' : e.n === 3 ? 'w_heavy' : 'w_light', 0.95 + Math.random() * 0.1); if (e.n === 3) hintDone('atk'); }
-      else if (e.t === 'hit') { snd(e.big ? 'hit_heavy' : 'h_' + e.elem); foley('hit_' + WEAPON_HIT[W.me.id], e.big ? 0.6 : 0.45, 1, 70); if (e.big || e.kill) buzz(12); }
-      else if (e.t === 'block') snd('warn', 1.6); else if (e.t === 'break') { snd('crit'); buzz(35); } else if (e.t === 'hurt') { snd('low', 1.3); snd('hurt'); buzz(45); } else if (e.t === 'jump') snd('roll', 1.3); else if (e.t === 'land') { snd('step_stone'); if (Z) foley('foot_' + floorOf(Z), 0.5, 0.85); } else if (e.t === 'airslash') snd('w_light', 1.35);
+      else if (e.t === 'hit') {
+        // 타격음: 무기 소리 위에 저음 층. 연타가 이어질수록 음이 조금씩 오르고, 큰 타격(셋째 타 · 내려찍기 · 교대 기술)은 낮고 묵직하다. 막힌 타격은 쇳소리만
+        if (e.weak === -2) tone('clank', 0.8);
+        else { const up = 1 + Math.min(12, W.streak) * 0.012; snd(e.big ? 'hit_heavy' : 'h_' + e.elem); foley('hit_' + WEAPON_HIT[W.me.id], e.big ? 0.6 : 0.45, e.big ? 0.9 : up, 70); tone(e.big ? 'heavy' : 'thump', e.boss ? 1 : 0.85, e.big ? 1 : up); if (e.kill && !e.boss) tone('kill'); if (e.big || e.kill) buzz(e.big && e.boss ? 18 : 12); }
+      }
+      else if (e.t === 'block') snd('warn', 1.6); else if (e.t === 'break') { snd('crit'); tone('crit'); buzz(35); } else if (e.t === 'hurt') { snd('low', 1.3); snd('hurt'); tone('ouch'); buzz(45); } else if (e.t === 'jump') snd('roll', 1.3); else if (e.t === 'land') { snd('step_stone'); if (Z) foley('foot_' + floorOf(Z), 0.5, 0.85); } else if (e.t === 'airslash') snd('w_light', 1.35);
       else if (e.t === 'dive') { snd('hit_heavy', 0.8); hintDone('dive'); } else if (e.t === 'slide') { snd('roll'); hintDone('slide'); }
       else if (e.t === 'swap') { snd('warp'); hud(true); place(); if (!e.forced) hintDone('swap'); } else if (e.t === 'cross') { snd('crit', 1.3); buzz(25); }
       else if (e.t === 'cut') { const c = $('#cut'), k = KNIGHT[e.who]; c.innerHTML = `<b style="--c:${k.color}">${esc(k.swap.name)}</b>`; show(c); setTimeout(() => show(c, false), 420); snd('crit'); snd('ult_cutin'); buzz(30); hintDone('gauge'); hintDone('swap'); }
@@ -501,7 +507,7 @@ export function startApp(ctx: Ctx): void {
       else if (e.t === 'wave') snd('warn', 0.8); else if (e.t === 'potion') { snd('gulp'); hintDone('potion'); } else if (e.t === 'heal') snd('heal');
       else if (e.t === 'phase') { banner('', '공격이 달라진다'); snd('boss_charge'); buzz([40, 60, 40]); } else if (e.t === 'bossmove') { /* 이름은 예고 범위로 충분하다 */ }
       else if (e.t === 'bossdown') { snd('crit', 0.7); buzz(50); } // 다리가 무너졌다 (재의 거인)
-      else if (e.t === 'die') { if (e.mob.boss) { snd('chest'); snd('victory'); buzz([70, 50, 160]); bgm(Z ? tuneOf(Z, false) : 'main'); if (finisher(e.mob)) finAt = performance.now(); } else snd('monster_die'); }
+      else if (e.t === 'die') { if (e.mob.boss) { snd('chest'); snd('victory'); tone('boss'); buzz([70, 50, 160]); bgm(Z ? tuneOf(Z, false) : 'main'); if (finisher(e.mob)) finAt = performance.now(); } else snd('monster_die'); }
       else if (e.t === 'spawn') { const id = e.mob.bossId ?? e.mob.id; if (e.mob.bossId) view.play('shock'); if (id && !challenge) for (const q of [S, entered]) if (q && !q.foes.includes(id)) q.foes.push(id); } // '다시 도전' 으로 되돌려도 만난 것은 남는다
       else if (e.t === 'down') { toast(`${KNIGHT[e.who].name}가 쓰러졌다`); snd('defeat'); buzz(90); }
       else if (e.t === 'over') soon(900, gameOver);
@@ -540,8 +546,10 @@ export function startApp(ctx: Ctx): void {
     talkTime(dt);
     if (waitT) { const t = now - waitT; if ((!loading() && t > 150) || t > 6000) { waitT = 0; show(elLoad, false); } else if (t > 350) show(elLoad); }
     if (!W || !Z || !S) return; ctl.live = !paused();
-    if (!paused()) { acc += dt; let n = 0; while (acc >= STEP && n++ < 5) { acc -= STEP; tick(STEP); if (!W || paused()) break; } if (n >= 5) acc = 0; } else ctl.read();
-    if (!W || !Z || !S) return; hud(); view.draw(W, paused() ? 0 : dt, { tier: (id) => S!.tier[id] ?? 0, near: near?.key ?? null });
+    // 손맛의 시간: 맞는 순간에는 규칙에 넘기는 시간을 잠깐 멈추거나 줄인다 (규칙의 걸음과 차례는 그대로 — gfx/pace.ts)
+    const pace = view.pace; if (paused()) pace.reset(); else pace.step(dt);
+    if (!paused()) { acc += pace.sim; let n = 0; while (acc >= STEP && n++ < 5) { acc -= STEP; tick(STEP); if (!W || paused()) break; } if (n >= 5) acc = 0; } else ctl.read();
+    if (!W || !Z || !S) return; hud(); view.draw(W, paused() ? 0 : pace.view, { tier: (id) => S!.tier[id] ?? 0, near: near?.key ?? null });
   }
   addEventListener('resize', () => view.resize()); document.addEventListener('visibilitychange', () => {
     last = performance.now(); acc = 0;
