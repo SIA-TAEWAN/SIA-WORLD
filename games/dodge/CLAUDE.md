@@ -75,6 +75,7 @@ Both PvP devices must run the same `NET_V`; a mismatched pair sees '두 기기�
 - During a match `MatchView` pushes a history entry so back opens the pause / 항복 popup.
 - Scene effects run on a 60/s scene clock (`Scene.clock`), not per frame, and stop while paused. The hit juice (`hold` · `punch` · `flashA` in `scene.ts`) is render-only and off under `prefers-reduced-motion`. `Match.freeze` / `Match.slow` (cut-in, just catch) are sim state.
 - Every picture has a code-drawn fallback; a missing image must never stop a match.
+- Polish pass 2026-12-28 (same list as the Elemental games): every tappable thing besides `.btn` (back pill, icon button, team card, league team, player tile, slot, room row, uniform, segment, emote) has a press reaction in `style.css` (`:active` only); `#teamGo` reads '경기 여는 중…' while the league / 연승전 start RPC is pending; 설정 has [📖 조작 안내], which clears `siadodge:coach` so the first-play coach lines return in the next solo match.
 - Playwright: no endless transform animation on a clickable element. Entry and result animations play once.
 - BGM: `playBgm('dodge', 'main' | 'boss')` (boss = league stage 8 and overtime).
 
