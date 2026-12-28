@@ -5,11 +5,10 @@
 //   league_status()        → 이번 주 종목 · 남은 시간 · 참가자 수 · 내 리그 칩 · 판 수
 //   league_board()         → 랭킹 '카지노 주간리그' 보드 (이번 주 순위 + 지난 주 1~3등)
 //   league_notices()       → 아직 안 본 상금 (한 번만)
-//   set_league_game(v)     → 관리자: 'auto' | 'off' | 'poker' | 'holdem' | 'blackjack' (종목은 이번 주만, 판이 시작되기 전까지)
-//   league_admin_info()    → 관리자 화면용
+//   set_league_game(v) · league_admin_info() → 관리자 전용. 이 저장소의 화면은 부르지 않는다 (운영자 페이지 — 다른 저장소)
 // 판은 그 게임 테이블에서 한다: '참가하기' = games/casino/<종목>/?league=1 · games/matgo/?league=1 → games/lib/shell.ts 가 league_enter 로 리그 방에 들어간다.
 // 맞고 주의 리그 칩은 맞고 화면처럼 '냥' 으로 부른다 (unit, 같은 league_entries.chips).
-// 로비는 shared/rewards.js 가 이 모듈로 배너 · 알림 · 관리자 줄을 붙인다.
+// 로비는 shared/rewards.js 가 이 모듈로 배너 · 알림을 붙인다.
 import { isHidden } from './games.js';
 import { supabase } from './supabase.js';
 import { ensureWeekendStyle, weekendLeftText } from './weekend.js';
@@ -24,7 +23,7 @@ export const LEAGUE_GAMES = {
 /** 그 종목을 화면에 보여도 되나: 그 게임이 숨긴 게임(games.js hidden)이면 아니다 */
 export const leagueShown = (game) => !!LEAGUE_GAMES[game] && !isHidden(LEAGUE_GAMES[game].site);
 /**
- * 이 페이지에 카지노 주간리그를 보이나 (배너 · 상금 알림 · 관리자 줄). 종목이 모두 이 페이지에 안 보이는 게임이면 false:
+ * 이 페이지에 카지노 주간리그를 보이나 (배너 · 상금 알림). 종목이 모두 이 페이지에 안 보이는 게임이면 false:
  * 본 로비(index.html)에는 없고 — 서버에도 묻지 않아 안 본 상금 알림이 그대로 남는다 — 카드 페이지(cards/)가 보여 준다.
  */
 export const LEAGUE_SHOWN = Object.keys(LEAGUE_GAMES).some(leagueShown);
@@ -156,55 +155,4 @@ export function leagueBanner(st, opts = {}) {
     }));
   }
   return { el: box, tick };
-}
-
-// ---------- 관리자 ----------
-
-/** 관리자 설정 줄: 자동(차례대로) · 끄기 · 종목 지정. 관리자가 아니면 비운다 */
-export async function mountLeagueAdmin(el, isAdmin, isCurrent = () => true) {
-  if (!el) return;
-  el.replaceChildren();
-  if (!isAdmin || !LEAGUE_SHOWN) return;
-  let info;
-  try {
-    info = await call('league_admin_info');
-    if (!info) return;
-  } catch {
-    return;
-  }
-  if (!isCurrent()) return;
-  ensureWeekendStyle();
-  const name = (id) => LEAGUE_GAMES[id]?.name ?? id;
-  const h = Object.assign(document.createElement('h3'), { textContent: '🏆 카지노 주간리그 (포커 · 홀덤 · 블랙잭)' });
-  h.style.marginTop = '14px';
-  const p = Object.assign(document.createElement('p'), {
-    textContent: `주마다 종목 하나 (자동: 포커 → 홀덤 → 블랙잭). 리그 칩 ${fmt(LEAGUE_START_CHIPS)} · 최대 ${LEAGUE_MAX_PLAYS}판, 월요일에 1~3등 해피코인 ${LEAGUE_PRIZES.join(' · ')}.`,
-  });
-  const row = document.createElement('div');
-  row.className = 'row wk-admin';
-  const sel = document.createElement('select');
-  sel.setAttribute('aria-label', '카지노 주간리그 종목');
-  const opt = (value, text) => Object.assign(document.createElement('option'), { value, textContent: text });
-  sel.append(opt('auto', '자동 (주마다 차례대로)'), opt('off', '끄기'), ...Object.keys(LEAGUE_GAMES).filter((id) => leagueShown(id) && !LEAGUE_GAMES[id].old).map((id) => opt(id, `이번 주 ${name(id)}`)));
-  sel.value = typeof info.setting === 'string' ? info.setting : 'auto';
-  let saved = sel.value;
-  const hint = document.createElement('p');
-  hint.className = 'hint';
-  hint.textContent = `이번 주: ${info.current ? name(info.current) : '-'} (자동 차례 ${name(info.auto)}, 다음 주 ${name(info.next)}) · 참가 ${fmt(info.participants)}명${info.started ? ' · 판이 시작돼 종목은 못 바꿔요' : ''}`;
-  sel.addEventListener('change', async () => {
-    sel.disabled = true;
-    try {
-      await call('set_league_game', { p_value: sel.value });
-      saved = sel.value;
-      hint.textContent = '저장했어요 (고른 종목은 이번 주만, 다음 주는 자동 차례)';
-    } catch (e) {
-      sel.value = saved;
-      hint.textContent = /league started/.test(String(e?.message ?? e))
-        ? '이번 주 리그 판을 이미 한 사람이 있어 종목은 바꿀 수 없어요 (끄기는 돼요)'
-        : '저장하지 못했어요';
-    }
-    sel.disabled = false;
-  });
-  row.append(sel);
-  el.replaceChildren(h, p, row, hint);
 }

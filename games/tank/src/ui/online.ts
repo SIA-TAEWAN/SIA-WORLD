@@ -283,7 +283,6 @@ function renderLobby(sess: LobbySession) {
       <button class="btn small-btn primary" id="quick" title="비슷한 실력의 상대와 바로 1:1 · 실력 점수가 걸려요">⚡ 빠른 대전</button>
       <button class="btn small-btn" id="ai">🤖 AI와 1:1</button>
       <button class="btn small-btn" id="manual">📖 게임 설명</button>
-      ${state.isAdmin ? '<button class="btn small-btn" id="cap" title="관리자: 대기실 최대 동시 접속 인원">👥 정원 설정</button>' : ''}
       <span class="who-me">${rankedName(state.name, 16, clientId())}님</span>
     </div>
     <div class="lobby-grid">
@@ -374,21 +373,6 @@ function renderLobby(sess: LobbySession) {
   $(root, '#quick').addEventListener('click', () => {
     sfx.click();
     quick?.open();
-  });
-  // 관리자: 대기실 최대 동시 접속 인원 바꾸기 (다음에 들어오는 사람부터 적용)
-  root.querySelector('#cap')?.addEventListener('click', async () => {
-    const v = prompt(`대기실 최대 동시 접속 인원 (2~200명)
-지금: ${sess.max}명 · 바꾸면 다음에 들어오는 사람부터 적용돼요`, String(sess.max));
-    if (v === null) return;
-    const n = Number(v);
-    if (!Number.isInteger(n) || n < 2 || n > 200) return toast('2~200 사이 숫자로 적어 주세요');
-    try {
-      sess.max = await sess.backend.setLobbyMax(n);
-      toast(`대기실 정원을 ${sess.max}명으로 바꿨어요`);
-      draw();
-    } catch (e) {
-      toast(friendly(e));
-    }
   });
   $(root, '#manual').addEventListener('click', () => {
     sfx.click();

@@ -59,7 +59,7 @@ Latest: `20261224234105_sec_coin_lock.sql`. Checks: `node --experimental-strip-t
 - Attendance (`20261207020547_attendance_coins.sql`, `claim_attendance`): 10 해피코인 a KST day + 100 on every 7th day of a streak. Card: `shared/attendance.js`.
 - Weekend event (`20261207020548_weekend_event.sql`, `weekend_event()`): Sat–Sun, one game, one finished play → 100 (once a weekend). Judged from `sia_coin_logs` / `character_play_counts` / `play_marks` (no per-game hook).
 - The weekend game rotates weekly over the **open** games in `_weekend_games()` (latest: `20261223080556_hduel.sql`; 키우기 games, 해피에이스 3D, 엘리멘탈 나이츠: 원소의 심연 and 엘리멘탈 나이츠: 멈춘 종 are not in it), skipping matgo and casino (`_weekend_auto_pick`, `20261224040137_weekend_skip_card_games.sql`), or is set by the admin (`set_weekend_game`: auto / off / id, `app_settings.weekend_game`). A new game with per-play 해피코인 joins with a row there — id, its `sia_coin_logs` ids, order (해피에이스 3D did not: device-reported results, `games/ace3d/CLAUDE.md`).
-- Banner + admin row: `shared/weekend.js`, mounted by `shared/rewards.js`. Check: `scripts/pg-weekend-ach.ts`.
+- Banner: `shared/weekend.js`, mounted by `shared/rewards.js`. The game picker (`weekend_admin_info` · `set_weekend_game`) is on the operator page (other repository, `docs/admin/index.html`). Check: `scripts/pg-weekend-ach.ts`.
 
 ## 함께 이벤트 (community event)
 
@@ -97,11 +97,11 @@ Shared framework: `20261207085547_puzzle_missions_cleanup.sql`. Check: `node --e
 
 `20261217082758_admin_coin_gift.sql` (owner 2026-12-17). Check: `node --experimental-strip-types scripts/pg-coin-gift.ts <pglite folder>`.
 
-- Lobby 관리자 설정 → 🎁 해피코인 보내기 (two taps).
+- Sent from the operator page (other repository, `docs/admin/index.html`, 해피월드 menu); the lobby has no send form.
 - `admin_send_coins(user | null = everyone but admins, coins 1–1000, memo ≤ 60, batch uuid made by the screen)` — the same batch again pays nothing and returns `again`.
 - Adds straight to `wallets.sia_coins` (wallet row locked); **not** in `_ach_stats` coins — a gift is not earned.
 - One `coin_gifts` row per receiver (`batch` = one send; RLS, no client access). `admin_coin_gifts(limit)` = recent sends for the admin list.
-- `coin_gift_notices()` shows each gift once in the lobby (`shared/coin-gift.js`). Helpers `adminSendCoins` / `adminCoinGifts` in `shared/auth.js`.
+- `coin_gift_notices()` shows each gift once in the lobby (`shared/coin-gift.js`).
 
 ## 친구 초대 (invite event)
 

@@ -6,7 +6,7 @@ The lobby is one HTML file with inline scripts and no build step; it loads `shar
 ## Game list: `shared/games.js`
 
 - `GAMES` — one row per game: `id` · `name` · `desc` · `path` · `image` · `open` · `channels` (presence channels; `presence.js` `GAME_CHANNELS` is built from it) · optional `tabs` (ranking tab ids, default `[id]`) · optional `plays` (`sia_coin_logs` game ids counted for that tab, default `[id]`) · optional `parts` (카지노's four tables) · optional `hidden`.
-- `open` is only the default. The real value is `app_settings` `game_open:<id>`, changed by an admin in the lobby. A closed game is not shown and its address sends players back; admins can still enter.
+- `open` is only the default. The real value is `app_settings` `game_open:<id>`, changed by an admin on the operator page (other repository elemental-knights, `docs/admin/index.html`, 해피월드 menu) through `set_app_setting`. A closed game is not shown and its address sends players back; admins can still enter.
 - The server enforces it too: every start / join / resume RPC calls `_require_open('<id>')` (`189_require_open.sql`), which treats a missing row as open — so always insert the row for a new game.
 - `scripts/check-games.mjs` lists whatever a game row is missing (`docs/new-game.md`).
 
@@ -58,7 +58,7 @@ Everything between the 공지 and the game list is folded behind three buttons (
 - Notices the server returns only once go to `#note-rewards` · `#note-invite` · `#note-feed`, which are never folded. A new one-time notice belongs there. `#note-support` next to them holds the 문의 답 notice, which stays until the player opens 내 문의 (below).
 - Under the game list, `#lobby-foot` holds 📮 문의 · 신고 and 🚫 차단 목록 (see 문의 · 신고 · 차단). Under it — and under the login and sign-up cards — a `[data-legal-links]` row holds the 이용약관 · 개인정보 처리방침 links; it stays hidden while those texts are empty (see 이용약관 · 개인정보 처리방침).
 - A card with something to claim or answer sets `data-fold-new` → pink dot on its button. `data-fold-new="once"` = only to be seen (today's attendance): the dot goes when the fold is opened.
-- `shared/rewards.js` (`mountRewards`) mounts the reward cards and notices — attendance, weekend event, 함께 이벤트, both league banners, daily-top and coin-gift notices, the three admin rows — and calls `mountDuel` last. The feed is mounted after the rewards.
+- `shared/rewards.js` (`mountRewards`) mounts the reward cards and notices — attendance, weekend event, 함께 이벤트, both league banners, daily-top and coin-gift notices — and calls `mountDuel` last. The feed is mounted after the rewards.
 - 📒 코인 내역 (`#coinlog-btn` in the wallet pill → `#coinlog-dim`): the player's own 해피코인 history of the last 30 days, read-only (`my_coin_history()`; kinds, rules and the wording of hidden games in `docs/economy.md` 코인 내역).
   - `shared/coin-history.js` is not imported with the page: the first press loads it with `import()`, so a fault in that file cannot stop the lobby. `historyPanel(data)` returns the element put into `#coinlog-body`; every text goes in through `textContent`.
   - A failed load (file or RPC) shows `불러오지 못했어요` + `다시 시도`; after a failed file load the next try asks for `…?retry=N`.
@@ -111,18 +111,17 @@ Everything between the 공지 and the game list is folded behind three buttons (
 
 ## 문의 · 신고 · 차단 (support tickets, reports, blocks)
 
-`20261225090732_support_block.sql` + `shared/support.js` · `shared/blocks.js` · `shared/support-admin.js` (2026-12-25).
+`20261225090732_support_block.sql` + `shared/support.js` · `shared/blocks.js` (2026-12-25). The admin side (reading and answering tickets) is on the operator page (other repository elemental-knights, `docs/admin/index.html`, 해피월드 menu), not in this repository.
 Checks: `node --experimental-strip-types scripts/pg-support.ts <pglite folder>` (SQL) and `e2e/tests/lobby-support.spec.ts` (screens, fake session).
 
 - Entry points:
   - the foot row `#lobby-foot` under the game list — 📮 문의 · 신고 (`openSupport()`) and 🚫 차단 목록 (`openBlockList()`);
   - the profile dialog of **another** player (`openProfile` in `shared/profile.js`, opened from a ranking row — also inside games and on `cards/` — and from a name in 시아탱크's lobby, chat and room seats) — 🚨 신고 (`openSupport({ kind: 'report', target })`) and 🚫 차단 / 차단 풀기 (blocking asks once more and says what gets hidden);
-  - for admins, `#admin-support` at the top of 관리자 설정.
-- The dialogs are fetched on the click (`import()`); only the small data module `blocks.js` loads with the lobby (`index.html` and `feed.js` import it). Non-admins never fetch `support-admin.js`.
+- The dialogs are fetched on the click (`import()`); only the small data module `blocks.js` loads with the lobby (`index.html` and `feed.js` import it).
 - While one of these dialogs is open, the keyboard is its own (`keepKey` in `support.js`): key events stop at the dialog, also when the focus is on the page behind it. The dialogs open inside games, which listen for keys on `window`, and Phaser prevents the default action of the keys it holds — without this, W · A · S · D could not be typed in 시아에이스, and over a running 시아탱크 match nothing could. Only propagation is stopped (typing, Tab and reload work as usual), and the release of a key pressed before the dialog opened is let through, so a game does not keep it held. A new shared dialog with a text field needs the same. A game that takes the focus away on a press must skip `[data-sia-modal]` (`games/tank/src/ui/input.ts`). Checks: `e2e/tests/support-in-game.spec.ts` and the key test in `lobby-support.spec.ts`.
 - The dialogs belong to the person who opened them. When the lobby's user goes away — logout, or another tab changed the account and the page came back from the back-forward cache — `clearWallet()` in `index.html` fires the window event `sia:user-gone`, and `support.js` closes its open dialog (문의 · 신고 or 차단 목록) and forgets the half-written text. It also listens for Supabase's `SIGNED_OUT`, which covers pages without that event (games, `cards/`). A new lobby dialog that shows one person's data should listen for `sia:user-gone` too.
 - Not built yet: sanctions (정지 · 채팅 금지), a word filter, a server-side chat log. (The only free chat on the site, 시아탱크's, is hooked to `blocks.js` — table below.) The 이용약관 · 개인정보 pages exist only as a shell without text (below). The screens therefore state no reply deadline, contact or legal text — only '운영자가 확인하는 데 시간이 걸릴 수 있어요'. Do not invent any.
-- **Security**: ticket bodies, nicknames and replies are written by players and shown to an admin session. In all three modules they go into the DOM with `textContent` / `append(string)` only — never `innerHTML`; the E2E test sends `<img src=x onerror=…>` through the player and the admin screens. Elements holding player text carry `data-nobrand`; game names do not (so `brand.js` still rewrites them).
+- **Security**: ticket bodies, nicknames and replies are written by players and shown to an admin session. In both modules they go into the DOM with `textContent` / `append(string)` only — never `innerHTML`; the E2E test sends `<img src=x onerror=…>` through the player screens (the operator page must follow the same rule). Elements holding player text carry `data-nobrand`; game names do not (so `brand.js` still rewrites them).
 
 ### 문의 · 신고 (tickets)
 
@@ -138,7 +137,7 @@ Checks: `node --experimental-strip-types scripts/pg-support.ts <pglite folder>` 
 - **A report is only information for the operator.** No function here sanctions anyone, and the server stores no chat — so the report form asks the player to write what happened. A report opened from a 시아탱크 chat line is no proof of who wrote that line: the sender shown there is what the sending device said (`games/tank/CLAUDE.md` 차단).
 - `openSupport({ kind?, target?: { id, name }, game?, tab? })`: tabs ✏️ 보내기 / 📬 내 문의. Without a `target` a report finds the player by exact nickname (`get_public_profiles`); with one it cannot be changed. The game list is the open games of `VISIBLE_GAMES` (so 맞고 · 카지노 never appear in the main lobby) plus the game the caller passed.
 - Unseen reply: the lobby reads `support_mine().unseen` on entry → pink dot on 📮 문의 · 신고 and a notice in `#note-support` with '답 보기'. Both follow the count `support_seen` returns after 내 문의 is opened (normally 0); `support.js` tells the lobby through the window event `sia:support` (`detail.unseen`).
-- Admin screen (`mountSupportAdmin`): 열린 글 N / 닫힌 글 보기 / 다시 불러오기; '답 보내기' and '답 없이 닫기' need a second press ('한 번 더', 8 s — the rule of the other admin rows). A ticket closed without a reply shows the player '확인 완료'.
+- Admin screen: on the operator page. A ticket closed without a reply shows the player '확인 완료'.
 
 ### 차단 (blocks)
 
@@ -200,14 +199,17 @@ Deleting a character removes that player's tickets and own block list (cascade).
 
 ## Admin rows
 
-Everything an admin can change in the lobby is in `#admin-box` ('🔧 관리자 설정', shown only when `my_profile().is_admin`): 📮 문의 · 신고 (`#admin-support`, `shared/support-admin.js`, first so waiting tickets are seen — see 문의 · 신고 · 차단), 공지 한 줄, 게임 오픈 설정, 주말 이벤트 · 리그 rows (`shared/rewards.js`), 🎪 엘리멘탈 소환사 이벤트 · 쿠폰 (`#admin-hsummon`, `shared/hsummon-admin.js`: the two events, 🌟 기간 한정 픽업 and the coupons — details in `games/hsummon/CLAUDE.md` Events · Pickup), 가입 제한, 해피코인 보내기, ⚖️ 기록되지 않은 대전, 비밀번호 초기화 · 캐릭터 삭제. E2E: `e2e/tests/lobby-admin.spec.ts` opens the lobby with a stored fake session and answers every Supabase request itself (a pattern to reuse for other logged-in lobby tests; `e2e/tests/lobby-support.spec.ts` also fakes the Realtime socket to put people in the online list).
+**The lobby has no admin tools** (owner 2026-12-28). Every management tool — 문의 · 신고 answers, 공지 한 줄, game open / close + last visit, weekend-game and league-game pickers, 엘리멘탈 소환사 events · pickup · coupons, 가입 제한, 해피코인 보내기, 기록되지 않은 대전, 비밀번호 초기화 · 캐릭터 삭제, the 시아탱크 lobby size — is on the operator page (other repository elemental-knights, `docs/admin/index.html`, 해피월드 menu): a local file the owner opens on a PC, with its own login, calling the same RPCs. An admin sees one line in the lobby instead, `#admin-note` ('관리자 일은 운영자 페이지에서 해요.', plain text — the page has no web address), shown only when `my_profile().is_admin`. The `shared/*.js` helpers and screens for those tools were removed with it (`support-admin.js`, `hsummon-admin.js`, the `admin*` functions of `auth.js`, `setGameOpen` / `loadGameActivity`, the three `mount*Admin`). **The SQL stays, and the RPC names, arguments and error words are a contract with that page** (`docs/sql-conventions.md` Admin operations).
 
-- Game rows (open / close, 마지막 접속) read `admin_game_activity()` (`loadGameActivity` in `games.js`).
+Admin play perks are unchanged: admins still see and enter closed games (marked '닫힘'), and the in-game test tools stay in the games.
+
+E2E: `e2e/tests/lobby-admin.spec.ts` opens the lobby with a stored fake session and answers every Supabase request itself (a pattern to reuse for other logged-in lobby tests; `e2e/tests/lobby-support.spec.ts` also fakes the Realtime socket to put people in the online list). It checks that an admin sees the one line, none of the old controls, and that the lobby calls no admin RPC.
+
+- Game activity for the operator page: `admin_game_activity()` (open, 마지막 접속).
 - Last visit = `max(game_visits.last_at)` of non-admins. `requireLogin` calls `log_game_visit`, so a game page must call `requireLogin`. Counted from no earlier than `game_open_stamps.opened_at` (a trigger on `app_settings` stamps it whenever a `game_open:` row is written `true`).
-- **Auto close is off** (owner 2026-12-18, `20261218004231_auto_close_off.sql`): the pg_cron job `sia-game-auto-close` is removed and `_auto_close_idle_games` closes nothing; games are closed only by an admin. Old `game_auto_close_log` rows still mark a game the old job closed. Check: `node --experimental-strip-types scripts/pg-auto-close.ts <pglite folder>`.
-- ⚖️ 기록되지 않은 대전 (`#dispute-log`, read only, no buttons): `admin_pvp_disputes(limit ≤ 50)` (`20261225025137_lock_notice_firsts_disputes.sql`; `adminPvpDisputes` in `shared/auth.js`) lists `pvp_disputes` — nickname · game · count · last time, highest count first. It cannot tell which of the two players changed the result (`docs/sql-conventions.md`).
-- 관리자 설정 also holds 🚪 가입 제한 (`docs/sql-conventions.md`), 🎁 해피코인 보내기 (`docs/economy.md`), weekend-game and league-game rows, and account rows with '캐릭터 삭제'.
-- **Ids are unique across the whole of `index.html`**, not per view: the login, sign-up, character and lobby views are all in the document at once, and `$()` returns the first match. The 가입 제한 form is `#signup-guard-form` because `#signup-form` is the sign-up card — while both had that id (2026-12-17 → 12-25) the save handler sat on the sign-up form and pressing 저장 only reloaded the page. `lobby-admin.spec.ts` saves the limits and fails on any duplicated id.
+- **Auto close is off** (owner 2026-12-18, `20261218004231_auto_close_off.sql`): the pg_cron job `sia-game-auto-close` is removed and `_auto_close_idle_games` closes nothing; games are closed only by an admin (operator page). Old `game_auto_close_log` rows still mark a game the old job closed. Check: `node --experimental-strip-types scripts/pg-auto-close.ts <pglite folder>`.
+- ⚖️ 기록되지 않은 대전 (operator page, read only): `admin_pvp_disputes(limit ≤ 50)` (`20261225025137_lock_notice_firsts_disputes.sql`) lists `pvp_disputes` — nickname · game · count · last time, highest count first. It cannot tell which of the two players changed the result (`docs/sql-conventions.md`).
+- **Ids are unique across the whole of `index.html`**, not per view: the login, sign-up, character and lobby views are all in the document at once, and `$()` returns the first match. (While an admin form and the sign-up card shared the id `#signup-form`, 2026-12-17 → 12-25, the save handler sat on the wrong form.) `lobby-admin.spec.ts` fails on any duplicated id.
 
 ## Nickname and character
 

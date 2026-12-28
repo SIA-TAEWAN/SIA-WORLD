@@ -198,7 +198,6 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
       const n = Number((data as { value: unknown } | null)?.value);
       return Number.isFinite(n) && n >= 2 ? n : LOBBY_MAX;
     },
-    setLobbyMax: (n) => rpc<number>('set_app_setting', { p_key: 'tank_lobby_max', p_value: Math.round(n) }),
     async getPoints(userId) {
       const { data, error } = await timed(sb.from('player_points').select('points').eq('user_id', userId).maybeSingle());
       if (error) throw new Error(error.message);
