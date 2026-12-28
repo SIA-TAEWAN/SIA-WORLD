@@ -88,17 +88,30 @@ export const BASES: Record<SlotId, string[][]> = {
   // 반지 · 목걸이는 디아블로 2 처럼 바탕도 등급도 없다: 이름은 종류 그대로, 힘은 나온 곳의 레벨이 정한다
   neck: [], ring: [],
 };
+/** 무기는 한 곳에서 바탕이 둘씩 나온다: 가볍고 빠른 것(BASES) · 무겁고 센 것(여기, Item.h). 수치는 같고 치는 방식만 달라 손에 맞는 쪽을 고른다 */
+export const HEAVY: string[][] = [
+  B('넓은날 검, 중검, 철갑검, 파쇄검, 왕국 대장검 | 강철 중검, 톱날검, 룬 중검, 거암검, 심판검 | 운철검, 흑요검, 용뼈검, 패왕검, 일월검'),
+  B('쇠 대검, 참수검, 거대검, 참마검, 성채검 | 강철 대검, 분쇄검, 룬 참마검, 산악검, 파성검 | 운철 대검, 흑요 대검, 용뼈 대검, 패왕 대검, 천지검'),
+  B('쇠 창, 갈고리 창, 중창, 기병창, 공성창 | 강철 창, 작살 창, 룬 중창, 고래 창, 성벽 창 | 운철 창, 산호 창, 용뼈 창, 해왕 창, 대해 창'),
+  B('벌목 낫, 큰 낫, 참마도, 대낫, 전쟁 낫 | 강철 참마도, 파도 낫, 룬 대낫, 고래베기, 폭풍 낫 | 운철 언월도, 산호도, 용뼈 낫, 해왕도, 대해도'),
+  B('쌍 넓적칼, 쌍 만도, 쌍 중검, 쌍 팔치온, 쌍 전투검 | 쌍 커틀러스, 쌍 톱날검, 룬 쌍도, 돌풍 쌍도, 독수리 쌍도 | 운철 쌍검, 흑요 쌍검, 용뼈 쌍검, 패왕 쌍검, 천풍 쌍검'),
+  B('쌍 손칼, 쌍 넓적 단도, 쌍 쿠크리, 쌍 카타르, 쌍 갈퀴칼 | 쌍 톱니 단도, 밤 갈퀴, 룬 카타르, 바람 갈퀴, 처형 단도 | 뼈 갈퀴, 수은 카타르, 칼바람 갈퀴, 맹금 부리, 돌풍 카타르'),
+  B('돌 망치, 쇠메, 징 박은 철퇴, 대철퇴, 공성 망치 | 강철 쇠메, 파쇄 철퇴, 룬 쇠메, 바위 망치, 지진 망치 | 운철 쇠메, 흑요 철퇴, 용뼈 망치, 산맥 망치, 천지 망치'),
+  B('벌채 도끼, 넓적 도끼, 미늘 도끼, 참수 도끼, 공성 도끼 | 강철 도끼, 반달 도끼, 룬 대도끼, 바위 도끼, 지진 도끼 | 운철 도끼, 흑요 도끼, 용뼈 도끼, 산맥 도끼, 천지 도끼'),
+  B('굵은 활, 뿔 활, 강궁, 큰 전쟁 활, 공성 활 | 강철 활, 흑단 활, 룬 강궁, 천둥 활, 수호 활 | 운철 활, 흑요 활, 용뼈 활, 뇌신 활, 천궁'),
+  B('쇠 석궁, 큰 석궁, 강철틀 석궁, 대형 석궁, 성벽 석궁 | 철갑 석궁, 관통 석궁, 룬 대석궁, 천둥 석궁, 공성 발리스타 | 운철 석궁, 흑요 석궁, 용뼈 석궁, 뇌신 석궁, 천벌 석궁'),
+  B('굵은 지팡이, 쇠테 지팡이, 긴 지팡이, 대지팡이, 사제 지팡이 | 흑단 지팡이, 해골 지팡이, 룬 대지팡이, 그림자 지팡이, 대사제 지팡이 | 운철 지팡이, 흑요 지팡이, 용뼈 지팡이, 종말 지팡이, 명계 지팡이'),
+  B('두꺼운 책, 쇠장정 책, 큰 주문서, 대비전서, 봉인된 책 | 흑단 서, 해골 서, 룬 대전, 그림자 대전, 밤의 대전 | 운철 대전, 흑요 대전, 용뼈 대전, 종말 대전, 명계 대전'),
+];
 export const isJewel = (s: SlotId): boolean => s === 'neck' || s === 'ring';
 /** 그 단계(등급 × 5 + 지역)의 바탕 이름. 장신구는 종류 이름 */
-export const baseName = (s: SlotId, b: number, tier: number): string => (isJewel(s) ? (KINDS[s][b] ?? KINDS[s][0]).n : (BASES[s][b] ?? BASES[s][0])[tier]);
-/** 바탕의 개성 (디아블로 2 처럼 바탕마다 빠르기 · 피해 · 닿는 거리 · 홈 수가 다르다): 종류의 다섯 바탕 차례대로.
- *  무기만 치는 방식이 달라지고(빠르기 × 피해는 거의 같다), 홈은 무기 · 방어구 모두 — 희귀 이상에서 하나 더 */
-export const BASE_MOD: { n: string; spd: number; m: number; r: number; sock: number }[] = [
-  { n: '가벼움', spd: 1.06, m: 0.95, r: 1, sock: 0 }, { n: '고름', spd: 1, m: 1, r: 1, sock: 0 }, { n: '묵직함', spd: 0.93, m: 1.08, r: 1, sock: 1 },
-  { n: '긺', spd: 1, m: 0.96, r: 1.08, sock: 0 }, { n: '날렵함', spd: 1.04, m: 0.97, r: 1, sock: 1 },
-];
+export const baseName = (s: SlotId, b: number, tier: number, heavy = false): string => (isJewel(s) ? (KINDS[s][b] ?? KINDS[s][0]).n : ((s === 'weapon' && heavy ? HEAVY[b] : null) ?? BASES[s][b] ?? BASES[s][0])[tier]);
+/** 바탕의 개성 (디아블로 2 처럼 같은 곳에서 빠른 무기와 느리고 센 무기가 함께 나온다). 빠르기 × 피해는 거의 같다 */
+export const BASE_MOD: { n: string; spd: number; m: number; r: number }[] = [{ n: '가벼움', spd: 1.07, m: 0.94, r: 1 }, { n: '묵직함', spd: 0.92, m: 1.08, r: 1.05 }];
 /** 그 바탕의 무기가 치는 방식 */
-export const armAt = (arm: number, base: number): Arm => { const A = KINDS.weapon[arm].arm!, M = BASE_MOD[base] ?? BASE_MOD[1]; return { ...A, m: A.m * M.m, spd: A.spd * M.spd, r: A.r * M.r }; };
+export const armAt = (arm: number, heavy: boolean): Arm => { const A = KINDS.weapon[arm].arm!, M = BASE_MOD[heavy ? 1 : 0]; return { ...A, m: A.m * M.m, spd: A.spd * M.spd, r: A.r * M.r }; };
+/** 바탕이 품을 수 있는 홈의 수 (디아블로 2 처럼 바탕마다 다르다): 무기 · 갑옷 · 보조는 둘, 나머지는 하나. 지역의 셋째 · 다섯째 바탕은 하나 더. 장신구는 등급이 주는 만큼만 */
+export const sockMax = (s: SlotId, base: number): number => (isJewel(s) ? 0 : (s === 'weapon' || s === 'armor' || s === 'off' ? 2 : 1) + (base === 2 || base === 4 ? 1 : 0));
 /** 전설은 정해진 바탕에만 붙는다 (디아블로 2 의 고유 아이템): [종류 번호(무기는 직업의 첫째 · 둘째), 바탕 번호]. 장신구는 바탕이 없다 */
 export const uniqAt = (s: SlotId, u: number): [number, number] => [u % (s === 'weapon' ? 2 : KINDS[s].length), u % 5];
 /** 세트 조각의 바탕 번호: 세트가 처음 나오는 지역의 것 */

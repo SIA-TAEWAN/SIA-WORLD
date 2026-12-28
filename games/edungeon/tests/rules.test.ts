@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BOSS_LOOT, BOUNTIES, DEEDS, DIFFS, ELEMS, GRADES, K, KNIGHTS, OPTS, PACK, REGIONS, SHRINES, SLOTS, TIER3, WELL, monsterLevel, tier3, tierFrom, tierLv, tierOf, type SlotId } from '../../../supabase/functions/_shared/edungeon/data.ts';
-import { BASES, BASE_MOD, KINDS, PREFIX, SETS, UNIQUE, FAM_SLOTS, MASTERY, armAt, armOf, isJewel, setBase, setKind, setsAt, tierFor, uniqAt } from '../../../supabase/functions/_shared/edungeon/gear.ts';
+import { BASES, BASE_MOD, HEAVY, KINDS, PREFIX, SETS, UNIQUE, FAM_SLOTS, MASTERY, armAt, armOf, isJewel, setBase, setKind, setsAt, sockMax, tierFor, uniqAt } from '../../../supabase/functions/_shared/edungeon/gear.ts';
 import { NODES, TREE } from '../../../supabase/functions/_shared/edungeon/tree.ts';
 import { PET, PETS } from '../../../supabase/functions/_shared/edungeon/pets.ts';
 import { JOURNEY, MIX_N, MYTH, MYTHIC, SEASON, TIDES, WORDS, journeyReward, seasonEnd, seasonOf, tideOf } from '../../../supabase/functions/_shared/edungeon/season.ts';
 import { hasArt } from '../src/ui/gearart.ts';
 import { MORE, genFloor, goalOf, leastMs } from '../../../supabase/functions/_shared/edungeon/floor.ts';
 import { Rng } from '../../../supabase/functions/_shared/edungeon/rng.ts';
-import { baseOf, canUpgrade, upgradeCost, upgradeTo, lackOf, meets, needOf, nextDayAt, optSpan, canWear, cleanState, journeyNow, mixOf, mythOf, dayOf, enhanceCost, fits, floorOf, itemMain, sellGold, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState, type Item } from '../../../supabase/functions/_shared/edungeon/rules.ts';
+import { baseOf, canWord, canUpgrade, upgradeCost, upgradeTo, lackOf, meets, needOf, nextDayAt, optSpan, canWear, cleanState, journeyNow, mixOf, mythOf, dayOf, enhanceCost, fits, floorOf, itemMain, sellGold, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState, type Item } from '../../../supabase/functions/_shared/edungeon/rules.ts';
 
 const T0 = 1_800_000_000_000;
 function game(seed = 1) {
@@ -142,7 +142,7 @@ describe('표', () => {
 describe('장비', () => {
   it('등급 비율이 표와 맞고 옵션 수 · 값이 범위 안이다', () => {
     const st = newState(T0, 1), r = new Rng(3), n = [0, 0, 0, 0, 0, 0], N = 40_000;
-    for (let i = 0; i < N; i++) { const it = rollItem(st, r, 10); n[it.g]++; expect(it.o.length).toBe(it.g === 4 ? 3 : GRADES[it.g].opts); for (const [o, v] of it.o) { expect(v).toBeGreaterThanOrEqual(OPTS[o].v[0]); expect(v).toBeLessThanOrEqual(OPTS[o].v[1]); } expect(it.j.length).toBe(GRADES[it.g].sockets); }
+    for (let i = 0; i < N; i++) { const it = rollItem(st, r, 10); n[it.g]++; expect(it.o.length).toBe(it.g === 4 ? 3 : GRADES[it.g].opts); for (const [o, v] of it.o) { expect(v).toBeGreaterThanOrEqual(OPTS[o].v[0]); expect(v).toBeLessThanOrEqual(OPTS[o].v[1]); } expect(it.j.length).toBeGreaterThanOrEqual(GRADES[it.g].sockets); expect(it.j.length).toBeLessThanOrEqual(3); if (isJewel(it.s)) expect(it.j.length).toBe(GRADES[it.g].sockets); }
     GRADES.forEach((g, i) => expect(Math.abs((n[i] / N) * 100 - g.pct)).toBeLessThan(0.8));
   });
   it('200개 동안 전설이 없으면 다음 장비는 전설', () => { const g = game(); g.st.pity = K.pity; g.act('start', 'story', 0, 1, 0); const first = Object.keys(g.st.run!.drops).map(Number).sort((a, b) => a - b)[0]; expect(g.st.run!.drops[first].g).toBe(4); });
@@ -397,12 +397,22 @@ describe('장비의 단계 (디아블로 2 처럼)', () => {
     // 세트 조각도 세트가 처음 나오는 지역의 바탕으로
     for (let i = 0; i < 200; i++) { const it = rollItem(st, r, 78, { set: true }); if (!isJewel(it.s)) expect(tierOf(it.l) % 5).toBe(setBase(it.k)); }
   });
-  it('바탕마다 개성이 다르다: 무기의 빠르기 · 피해 · 거리, 홈이 하나 더 들어가는 바탕', () => {
-    expect(BASE_MOD).toHaveLength(5); for (const M of BASE_MOD) { expect(M.spd * M.m).toBeGreaterThan(0.95); expect(M.spd * M.m).toBeLessThan(1.02); }
-    const A = KINDS.weapon[0].arm!; expect(armAt(0, 1)).toEqual(A); expect(armAt(0, 0).spd).toBeGreaterThan(A.spd); expect(armAt(0, 2).m).toBeGreaterThan(A.m); expect(armAt(0, 3).r).toBeGreaterThan(A.r);
-    const st = newState(T0, 1); st.eq.weapon = mk(1); const a = statsOf(st); st.eq.weapon = mk(13); const b = statsOf(st); expect(a.armBase).toBe(0); expect(b.armBase).toBe(2); expect(b.aspd / a.aspd).toBeCloseTo(0.93 / 1.06, 5);
-    const r = new Rng(9); for (let i = 0; i < 300; i++) { const it = rollItem(st, r, 13, { force: 2, slot: 'armor' }), jt = rollItem(st, r, 7, { force: 2, slot: 'armor' }); expect(it.j).toHaveLength(2); expect(jt.j).toHaveLength(1); }
-    expect(rollItem(st, r, 13, { force: 2, slot: 'ring' }).j).toHaveLength(1); expect(rollItem(st, r, 13, { force: 0, slot: 'armor' }).j).toHaveLength(0);
+  it('무기는 한 곳에서 가벼운 바탕과 무거운 바탕이 함께 나온다: 이름과 치는 방식이 다르고 수치는 같다', () => {
+    expect(HEAVY).toHaveLength(KINDS.weapon.length); const all = [...BASES.weapon.flat(), ...HEAVY.flat()]; for (const l of HEAVY) expect(l).toHaveLength(15); expect(new Set(all).size).toBe(all.length);
+    for (const M of BASE_MOD) { expect(M.spd * M.m).toBeGreaterThan(0.98); expect(M.spd * M.m).toBeLessThan(1.02); }
+    const A = KINDS.weapon[0].arm!; expect(armAt(0, false).spd).toBeGreaterThan(A.spd); expect(armAt(0, true).m).toBeGreaterThan(A.m); expect(armAt(0, true).r).toBeGreaterThan(A.r);
+    const st = newState(T0, 1), a = mk(13), b: Item = { ...mk(13), h: 1 }; expect(itemMain(a)).toEqual(itemMain(b)); expect(itemName(a)).toBe(BASES.weapon[0][2]); expect(itemName(b)).toBe(HEAVY[0][2]);
+    st.eq.weapon = a; const sa = statsOf(st); st.eq.weapon = b; const sb = statsOf(st); expect([sa.armBase, sb.armBase]).toEqual([0, 1]); expect(sb.aspd / sa.aspd).toBeCloseTo(0.92 / 1.07, 5); expect(Math.abs(sb.power / sa.power - 1)).toBeLessThan(0.03);
+    const r = new Rng(9); let h = 0; for (let i = 0; i < 400; i++) h += rollItem(st, r, 13, { slot: 'weapon' }).h ? 1 : 0; expect(h).toBeGreaterThan(150); expect(h).toBeLessThan(250);
+    expect(rollItem(st, r, 13, { slot: 'armor' }).h).toBeUndefined();
+  });
+  it('홈은 바탕이 품을 수 있는 데까지 운으로: 일반 장비에도 뚫려 나오고, 홈이 둘 이상이면 조합식을 새길 수 있다', () => {
+    expect([0, 2].map((b) => sockMax('weapon', b))).toEqual([2, 3]); expect([0, 4].map((b) => sockMax('boots', b))).toEqual([1, 2]); expect(sockMax('ring', 2)).toBe(0);
+    const st = newState(T0, 1), r = new Rng(11), n = [0, 0, 0, 0];
+    for (let i = 0; i < 2000; i++) { const it = rollItem(st, r, 13, { force: 0, slot: 'armor' }); expect(it.j.length).toBeLessThanOrEqual(3); n[it.j.length]++; }
+    expect(n[0]).toBeGreaterThan(1100); expect(n[1]).toBeGreaterThan(350); expect(n[2]).toBeGreaterThan(120); expect(n[3]).toBeGreaterThan(20);
+    for (let i = 0; i < 300; i++) { expect(rollItem(st, r, 3, { force: 0, slot: 'boots' }).j.length).toBeLessThanOrEqual(1); expect(rollItem(st, r, 13, { force: 4, slot: 'boots' }).j.length).toBe(2); expect(rollItem(st, r, 13, { force: 2, slot: 'ring' }).j).toHaveLength(1); expect(rollItem(st, r, 13, { force: 2, slot: 'armor' }).j.length).toBeGreaterThanOrEqual(1); }
+    const plain: Item = { ...mk(13, 0, 'weapon'), j: ['', ''] }; expect(canWord(plain, 0)).toBe(true); expect(canWord({ ...plain, j: [''] }, 0)).toBe(false); expect(canWord({ ...plain, g: 2, j: [''] }, 0)).toBe(true);
   });
   it('승급: 같은 바탕의 다음 등급으로 (기본 → 상급 → 정예). 강화 · 옵션은 그대로, 레벨이 모자라면 못 한다', () => {
     const g = game(); g.st.gold = 1e7; g.st.dust = 1e6; const it = mk(13, 2); it.id = 9001; it.e = 3; it.o = [['hp', 5]]; g.st.bag.push(it);

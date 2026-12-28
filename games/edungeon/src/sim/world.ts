@@ -109,7 +109,7 @@ export class World {
 
   constructor(o: Setup) {
     this.run = o.run; this.floor = o.town ?? floorOf(o.run!); this.rnd = o.rnd ?? Math.random; this.autoPick = o.autoPick ?? 0; this.guest = !!o.guest;
-    this.stats = statsOf(o.st); this.skills = [0, ...o.st.load[o.st.knight]].map((i) => skillNow(o.st, i, this.stats.area)); if (o.st.lv < K.slot4) this.skills[4].open = false; this.elem = o.st.knight; this.sex = sexOf(o.st); this.arm = armAt(this.stats.arm, this.stats.armBase); this.far = !!this.arm.n;
+    this.stats = statsOf(o.st); this.skills = [0, ...o.st.load[o.st.knight]].map((i) => skillNow(o.st, i, this.stats.area)); if (o.st.lv < K.slot4) this.skills[4].open = false; this.elem = o.st.knight; this.sex = sexOf(o.st); this.arm = armAt(this.stats.arm, !!this.stats.armBase); this.far = !!this.arm.n;
     this.rule = RULES[this.floor.rule]?.id ?? ''; if (this.rule === 'frenzy') { this.stats.speed *= 1.15; this.stats.aspd *= 1.15; } this.region = o.run?.region ?? 0; this.wild = o.run ? wildOf(o.run) : 0;
     this.foe = o.run ? REGIONS[o.run.region].elem : 'fire'; this.lv = o.run?.lv ?? 1; this.pots = K.potions + (this.stats.uniq.belt2 ? 1 : 0); this.manas = K.manas + (this.stats.uniq.belt2 ? 1 : 0);
     const f = this.floor;

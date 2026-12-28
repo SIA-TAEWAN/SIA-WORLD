@@ -1,7 +1,7 @@
 /** 화면들이 같이 쓰는 것: 상태 · 서버 부르기 · 창 · 그림 조각 */
 import { GRADES, KNIGHTS, OPTS, SLOTS, GEM_NAME, GEM_OPT, gemValue, TIER3, tier3, tierOf, type Core, type Elem, type Sex, type SlotId } from '../../../../supabase/functions/_shared/edungeon/data.ts';
 import { KINDS, SETS, SET_C, UNIQUE } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
-import { BASE_MOD, FAMILY, FAM_SLOTS, MASTERY, armOf, isJewel } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
+import { BASE_MOD, FAMILY, FAM_SLOTS, MASTERY, armOf, isJewel, sockMax } from '../../../../supabase/functions/_shared/edungeon/gear.ts';
 import { baseOf, canWear, fits, lackOf, meets, needOf, itemMain, itemName, kindOf, mythOf, pieceOf, sexOf, statsOf, uniqOf, type ActionId, type EdState, type Item, type Stats } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { STATS } from '../../../../supabase/functions/_shared/edungeon/tree.ts';
 import { WORDS } from '../../../../supabase/functions/_shared/edungeon/season.ts';
@@ -93,9 +93,9 @@ export function needLine(it: Item): string {
 /** 바탕의 개성 한 줄: 무기는 빠르기 · 피해 · 거리, 홈이 하나 더 들어가는 바탕 */
 export function baseLine(it: Item): string {
   if (isJewel(it.s)) return '';
-  const M = BASE_MOD[tierOf(it.l) % 5], x = (n: string, v: number) => (v === 1 ? [] : [`${n} ${v > 1 ? '+' : '−'}${Math.round(Math.abs(v - 1) * 100)}%`]);
-  const l = [...(it.s === 'weapon' ? [...x('빠르기', M.spd), ...x('피해', M.m), ...x('거리', M.r)] : []), ...(M.sock ? ['홈 +1'] : [])];
-  return l.length ? `<div class="t c dim" style="margin-bottom:6px">${it.s === 'weapon' ? M.n + ' · ' : ''}${l.join(' · ')}</div>` : '';
+  const M = BASE_MOD[it.h ? 1 : 0], x = (n: string, v: number) => (v === 1 ? [] : [`${n} ${v > 1 ? '+' : '−'}${Math.round(Math.abs(v - 1) * 100)}%`]);
+  const l = [...(it.s === 'weapon' ? [M.n, ...x('빠르기', M.spd), ...x('피해', M.m), ...x('거리', M.r)] : []), `홈 ${it.j.length}/${Math.max(it.j.length, sockMax(it.s, tierOf(it.l) % 5))}`];
+  return `<div class="t c dim" style="margin-bottom:6px">${l.join(' · ')}</div>`;
 }
 export function itemInfo(it: Item, head = true, tap = ''): string {
   const m = itemMain(it), c = itemColor(it), set = pieceOf(it), [ko, kv] = kindOf(it).o;
