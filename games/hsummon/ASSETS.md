@@ -1,14 +1,14 @@
 # 엘리멘탈 소환사 그림 · 소리
 
-기사 · 보스 · 몬스터 1단계 · 배경 · 이펙트 · 읽는 글의 글꼴 (Pretendard) · 소리는 빌드 때 다른 패키지에서 가져온다 — 복사하지 않는다 (`src/battle/looks.ts`). 이 게임에만 있는 그림 (몬스터 2 · 3단계, 천공의 성 몬스터 3종, 아이콘, 키 그림) 은 `public/art` 에 있다. 이 게임에만 있는 효과음은 `public/sfx` 에, 화면 글꼴 (주아) 은 `src/fonts` 에 있다 (아래 ‘글꼴’).
+기사 · 보스 · 몬스터 1단계 · 배경 · 이펙트 · 읽는 글의 글꼴 (Pretendard) · 소리는 빌드 때 다른 패키지에서 가져온다 — 복사하지 않는다 (`src/battle/looks.ts`). 이 게임에만 있는 그림 (몬스터 2 · 3단계, 천공의 성 몬스터 3종, 지역 8 … 10 의 몬스터 9종 · 보스 3종, 아이콘, 키 그림, 배너, 탑 · 지역 8 … 10 의 전투 배경) 은 `public/art` 에 있다. 이 게임에만 있는 효과음은 `public/sfx` 에, 화면 글꼴 (주아) 은 `src/fonts` 에 있다 (아래 ‘글꼴’).
 
 | 무엇 | 어디서 |
 | --- | --- |
 | 기사 10 · 보스 10 (단계별 그림, 4단계 각성, 뼈대) | `games/hduel/public/art/units`, `games/hduel/src/board/looks.ts`, `games/idle/public/art/rigs` |
 | 몬스터 18 의 1단계 (기본 · 치는 모습 · 맞는 모습) | `games/idle/public/art/mobs` |
-| 몬스터 18 의 2 · 3단계 36장, 천공의 성 3종 1 · 2 · 3단계 9장 | `public/art/units/<id>_<단계>.webp` (높이 256px, 오른쪽을 보는 전신, 투명 배경) |
-| 아이콘 35 · 키 그림 · 장비 뽑기 배너 · 상점 / 더보기 머리 그림 | `public/art/ui/<이름>.webp` (128px · 키 그림은 720×1080 · 배너 `gbanner` 720×480 · 머리 그림 `hd_shop` · `hd_more` 960×320) — `looks.ts` 의 `UI`, `core.ts` 의 `icon()` 이 먼저 찾는다. 키 그림만은 `KEY_PIC` (public 주소 그대로 — 불러오는 화면이 먼저 받는다) |
-| 전투 배경 | 지역 1 … 6: `games/idle/public/art/fields/<n>_{far,ground}.webp` · 천공의 성 · 탑: `games/hduel/public/art/fields/tower.webp` · 일일 던전: `games/idle/public/art/fields/dg_{0,1,2}.webp` |
+| 몬스터 18 의 2 · 3단계 36장, 천공의 성 3종 1 · 2 · 3단계 9장, 지역 8 … 10 의 몬스터 9종 1 · 2 · 3단계 27장 · 보스 3종 1 · 2 · 4단계 9장 (모두 81장) | `public/art/units/<id>_<단계>.webp` (높이 256px, 오른쪽을 보는 전신, 투명 배경) |
+| 아이콘 36 · 키 그림 · 장비 뽑기 배너 · 탑 배너 (`tbanner`) · 상점 / 더보기 머리 그림 · 전투 배경 4장 (`towerbg` · `bg_8` … `bg_10`) — 모두 45장 | `public/art/ui/<이름>.webp` (128px · 키 그림은 720×1080 · 배너 `gbanner` 720×480 · 머리 그림 `hd_shop` · `hd_more` 960×320) — `looks.ts` 의 `UI`, `core.ts` 의 `icon()` 이 먼저 찾는다. 키 그림만은 `KEY_PIC` (public 주소 그대로 — 불러오는 화면이 먼저 받는다) |
+| 전투 배경 | 지역 1 … 6: `games/idle/public/art/fields/<n>_{far,ground}.webp` · 천공의 성 · 탑: `public/art/ui/towerbg.webp` (없으면 `games/hduel/public/art/fields/tower.webp`) · 지역 8 … 10: `public/art/ui/bg_<n>.webp` · 일일 던전: `games/idle/public/art/fields/dg_{0,1,2}.webp` |
 | 이펙트 · 그 밖의 아이콘 · 장비 · 읽는 글의 글꼴 Pretendard (틀은 그림이 아니라 `src/style.css` 의 CSS — 크림 테마) | `games/idle/public/art/{fx,icons,items}`, `games/idle/public/fonts`, 새 원소 아이콘 · 탑 문양은 `games/hduel/public/art/icons` |
 | 효과음 | 이 게임의 소리 47개는 `public/sfx/*.mp3` (합성 — 아래 ‘효과음’), 나머지 (동전 · 때리기 · 불 물 바람 땅 스킬 …) 는 `games/idle/public/sfx`. 같은 이름이면 이 게임의 것을 쓴다 (`src/sfx.ts`) |
 | 배경음 | `shared/audio/bgm/hsummon/{main,boss}.mp3` — 이 게임 전용 곡 (Scenario 음악 생성 Lyria 4 로 만들어 끝 3초를 처음에 겹쳐 반복되게 다듬었다. `main` 70초 · `boss` 64초, -18.5 LUFS). 원본 WAV 는 저장소 밖 `hsummon-art/bgm/` |

@@ -11,7 +11,7 @@ argument-hint: <folder> <한글이름>
 ## 0. 먼저 읽기
 - `games/$0/PRD.md`가 있으면 읽는다. 없으면 사용자에게 사양을 묻는다.
 - 비슷한 기존 게임 하나를 모델로 고른다 (1인 기록형 → `games/block` + `block-finish` + `122_block.sql`, 상태 저장형 → `games/nyang` + `nyang-action` + `137_nyang_action.sql`). 그 게임의 `games/<model>/CLAUDE.md`를 읽는다.
-- `DESIGN.md`와 `shared/theme.css` / `shared/theme.js`를 따른다. 화면 글은 모두 한국어. (엘리멘탈 묶음의 게임만 원작의 남색 · 금테 모습을 쓴다 — `games/idle/CLAUDE.md`.)
+- `DESIGN.md`와 `shared/theme.css` / `shared/theme.js`를 따른다. 화면 글은 모두 한국어. (엘리멘탈 묶음의 게임만 제 모습을 쓴다 — 소환사 · 키우기 · 듀얼은 크림 · 금색, 원소의 심연은 어두운 돌 · 불씨 금색, 멈춘 종은 남색 · 금테. `DESIGN.md` 머리말과 각 게임의 `CLAUDE.md`.)
 
 ## 1. 서버 규칙 방식 고르기 (규칙은 한 번만 쓴다)
 - 기본: **끝에 재생** — 규칙은 `supabase/functions/_shared/$0/`(순수 TS, seeded `Rng`, `.ts` 확장자 import, `Math.sin` 등 대신 `dmath.ts`), Edge Function `$0-finish`, SQL은 `$0_start`(seed 저장)와 `$0_finish_verified`(`security definer`, `service_role`만) — 기록·랭킹·해피코인만.

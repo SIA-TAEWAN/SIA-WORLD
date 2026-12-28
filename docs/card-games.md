@@ -2,7 +2,7 @@
 
 > **Status (owner 2026-12-24): off the main lobby, kept playable on a separate page.**
 > 시아맞고 (`matgo`) and 시아카지노 (`casino`: 세븐포커 · 텍사스 홀덤 · 블랙잭 · 십이지신 룰렛) carry `hidden: true` in `shared/games.js`, so the main lobby shows nothing of them — no game card, ranking tab, league banner or feed line.
-> Players reach them from `cards/index.html` (`…/SIA-WORLD/cards/`), which uses the same HAPPY WORLD login and session.
+> Players reach them from `cards/index.html` (`…/SIA-WORLD/cards/`, shown as 해피월드 카지노), which has its own login screen on the same HAPPY WORLD accounts and session.
 > They are **not closed**: `game_open:matgo` / `game_open:casino` stay as they are and the 카지노 주간리그 keeps running. Nothing was deleted — code, tables, Edge Functions and tests are all in use.
 > The plan is to split them into a separate site later; this file is the one place that documents them until then.
 

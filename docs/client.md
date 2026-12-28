@@ -3,7 +3,7 @@
 Read this when a game uses, or you change, one of the shared modules: game names, landscape handling, characters, lost-picture guard, PWA, realtime rooms, blocks and the 문의 · 신고 dialogs.
 
 - `shared/*.js` are plain ES modules **loaded at runtime by every game, not bundled**, so all games share one login session (and one `pwa.js`). A change affects every game at once, including pages built weeks ago.
-- A few are bundled at build time instead because they hold no shared state: `shared/missions-ui.js`, `shared/gl-guard.js`, `shared/canvas-guard.js`, `shared/pixelfx.js`, `shared/phaser-touch.js`, `shared/stale-reload.js`.
+- A few are bundled at build time instead because they hold no shared state: `shared/missions-ui.js`, `shared/gl-guard.js`, `shared/canvas-guard.js`, `shared/pixelfx.js`, `shared/phaser-touch.js`, `shared/stale-reload.js` — and `shared/theme.js` · `shared/season.js` in the games that import them from `src/`.
 - `scripts/check-shared.sh` checks syntax, named imports between modules and types (`CLAUDE.md` 'Deploy').
 
 ## Game names — `shared/brand.js`
@@ -12,7 +12,7 @@ Read this when a game uses, or you change, one of the shared modules: game names
 - It rewrites DOM text nodes + `document.title` with a MutationObserver. HAPPY WORLD · 해피월드 · 해피코인, inputs and canvas text stay as they are.
 - **Keep game names as plain DOM text** so this keeps working.
 - Text the brand must not touch (other people's nicknames, village names) goes under an element with `data-nobrand`. `fixNode` remembers what it wrote (`written` WeakMap) so a nickname containing '시아' or a game name can't loop the observer.
-- Games named without '시아' from the start are untouched: 엘리멘탈 나이츠 · 엘리멘탈 나이츠 키우기 · 엘리멘탈 듀얼 · 오픈빌리지 · 엘리멘탈 소환사 · 해피에이스 3D (never write '시아에이스 3D').
+- Games named without '시아' from the start are untouched: 엘리멘탈 나이츠 · 엘리멘탈 나이츠 키우기 · 엘리멘탈 듀얼 · 엘리멘탈 소환사 · 엘리멘탈 나이츠: 원소의 심연 · 엘리멘탈 나이츠: 멈춘 종 · 오픈빌리지 · 해피에이스 3D (never write '시아에이스 3D').
 
 ## Login — `shared/auth.js`
 
@@ -25,7 +25,7 @@ Read this when a game uses, or you change, one of the shared modules: game names
 
 ## Landscape games — `shared/orientation.js`
 
-Used by the 가로본능 group (`GROUPS` `landscape`). Loaded at runtime because it imports `./pwa.js`.
+Used by the 가로본능 group (`GROUPS` `landscape`) and by the two landscape games of the 엘리멘탈 group (`knights` · `ebell`). Loaded at runtime because it imports `./pwa.js`.
 
 - `mountLandscape({ when, zIndex })` covers the page with a '📱 휴대폰을 가로로 돌려주세요' card while a touch device is held upright, with a '← 뒤로가기' button (back to where the player came from inside the site, else the lobby), and shows the iPhone Safari '홈 화면에 추가' hint once in landscape.
 - No CSS rotation — it would break Phaser touch coordinates.
@@ -96,7 +96,7 @@ Tables, RPCs, limits, what a block hides and what it cannot: `docs/lobby.md` (�
 - Game pages have no `shared/theme.css`, so `support.js` writes its colours as hex values (as `profile.js` does); `support-admin.js` runs only in the lobby and uses the theme variables and lobby classes.
 - Dialog layers: ranking dialog 1000 < profile 1100 < support / block list 1150. The support dialogs mark their backdrop with `data-sia-modal`, and `profile.js` leaves Esc alone while such an element exists, so one Esc closes only the top dialog. A new dialog that can open above the profile dialog marks its backdrop the same way.
 - Text a player wrote (ticket body, nickname, reply) goes in with `textContent` — never `innerHTML` — and under `data-nobrand`.
-- A game that shows other players' text or names (chat, room list, waiting list) filters with `isBlocked` and redraws on `onBlocksChange`; the snippet is in `docs/lobby.md`. No game does yet.
+- A game that shows other players' text or names (chat, room list, waiting list) filters with `isBlocked` and redraws on `onBlocksChange`; the snippet is in `docs/lobby.md`. Only 시아탱크 does so far (above).
 
 ## Sound settings
 

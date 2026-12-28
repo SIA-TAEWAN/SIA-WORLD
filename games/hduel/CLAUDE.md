@@ -64,7 +64,7 @@ Latest definition of each SQL object:
 
 ## Invariants and gotchas
 
-- **Determinism**: the battle must be bit-identical on iPhone Safari, Chrome and Deno. Integer fixed-tick engine, seeded `Rng`, no `Math.pow` / `sin` / `cos`, stats per star by multiplication (`starMul`). Presentation (shake, sparks, number pop; off under `prefers-reduced-motion`) lives only in `scene.ts` and `style.css` and never touches `Battle`.
+- **Determinism**: the battle must be bit-identical on iPhone Safari, Chrome and Deno. Integer fixed-tick engine, seeded `Rng`, no `Math.pow` / `sin` / `cos`, stats per star by multiplication (`starMul`). Presentation (shake, sparks, number pop, the effects of `fx.ts`; cut down under `prefers-reduced-motion`) lives only in `scene.ts`, `fx.ts` and `style.css` and never touches `Battle`.
 - **Ready input**: the screen plays `previewRound(match)` on a copy, and applies `['r']` / `['r', tick]` only when the battle ends. `Battle(setup, seed, cmd)` must give the same result live and re-played.
 - **Cells**: `row × 3 + col`; column 2 is the front (next to the enemy), cell 4 is the centre.
 - **Lists repeated in SQL**: `_hduel_units()`, `_hduel_starters()`, `_hduel_pick_wins()` repeat `data.ts`; `_mission_const('hduel')` repeats `missions.ts`. `scripts/pg-hduel.ts` checks units, pick wins and the mission table.
