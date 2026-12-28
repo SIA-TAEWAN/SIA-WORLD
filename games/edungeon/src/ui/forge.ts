@@ -1,6 +1,6 @@
 /** 강화 창: 오를 수치 · 드는 재료 · 확률을 크게 보여 주고, 망치질하는 연출 뒤에 결과를 알린다 */
-import { K } from '../../../../supabase/functions/_shared/edungeon/data.ts';
-import { canWear, enhanceCost, enhancePct, itemName } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
+import { K, TIER3, tier3 } from '../../../../supabase/functions/_shared/edungeon/data.ts';
+import { baseOf, canUpgrade, canWear, enhanceCost, enhancePct, itemName, upgradeCost, upgradeTo } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { calm } from '../settings';
 import { sfx } from '../sfx';
 import { $, G, act, buzz, cost, find, gain, itemCell, itemColor, isWorn, on, pop, rise, unpop } from './core';
@@ -34,8 +34,10 @@ export function forge(id: number, back: () => void, key?: string): void {
     body.innerHTML = `<div class="fgi ${how}" style="--g:${itemColor(it)}"><i class="rays"></i>${itemCell(it, { big: true })}</div><div class="c" style="color:${itemColor(it)};font-size:18px">${itemName(it)}${isWorn(it) ? ' <span class="wornc">착용 중</span>' : ''}</div>
       <div class="fge ${how}" role="status">${how === 'no' ? '<b class="bad">실패</b><small>장비는 그대로예요</small>' : max ? `<b class="goldc">+${it.e}</b><small>끝까지 강화했어요</small>` : how ? `<b class="goldc">+${it.e} 성공!</b>` : `<b>+${it.e}</b><i>▶</i><b class="good">+${it.e + 1}</b>`}</div>
       ${r ? `<div class="vt fgv">${r.own.map(row).join('')}</div>${r.rows.length ? `<div class="vt fgw">${r.rows.map(row).join('')}</div>` : ''}<div class="fgp"><span>성공 확률</span><div class="bar"><i style="transform:scaleX(${pc / 100});background:${pc >= 85 ? 'var(--good)' : pc >= 55 ? 'var(--gold)' : '#ff8a5a'}"></i></div><b>${pc}%</b></div>${cost(c)}` : ''}
+      ${canUpgrade(it) ? (() => { const to = upgradeTo(it), uc = upgradeCost(it), low = G.st.lv < to.l, lack = G.st.gold < uc.gold || G.st.dust < uc.dust; return `<div class="card fgu"><div class="c"><small class="dim">${TIER3[tier3(it.l)]} ▶ ${TIER3[tier3(to.l)]} 승급</small><div><b class="goldc">${baseOf(to)}</b></div></div>${cost(uc)}<button class="btn" type="button" style="width:100%;margin-top:8px" data-up ${low || lack ? 'disabled' : ''}>${low ? `Lv ${to.l}부터` : lack ? '재료가 모자라요' : '승급하기'}</button></div>`; })() : ''}
       <div class="row foot"><button class="btn quiet" type="button" data-b>돌아가기</button>${max ? '' : `<button class="btn gold" type="button" data-go ${short ? 'disabled' : ''}>${short ? '재료가 모자라요' : '강화하기'}</button>`}</div>`;
     on(body, '[data-b]', () => { if (!busy) back(); }); on(body, '[data-go]', () => void go());
+    on(body, '[data-up]', () => { if (busy) return; busy = true; void act('upgrade', id).then((r) => { busy = false; if (!cv.isConnected) return; show(r ? 'big' : ''); if (r) { sfx('up_ok'); sfx('up_big'); buzz([30, 40, 90]); if (!calm) { fx.hit(itemColor(find(id)!), 40, 300, { up: 120, s: 3.4, life: 1 }); fx.ring('#fff2c8', 180, 0.7, 12); } } }); });
   };
   const go = async (): Promise<void> => {
     if (busy) return; busy = true; const it = find(id)!, col = itemColor(it), tile = $('.fgi', body); body.querySelectorAll('button').forEach((b) => (b.disabled = true)); body.classList.add('busy');

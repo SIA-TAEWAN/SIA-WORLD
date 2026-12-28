@@ -7,9 +7,9 @@
  */
 import {
   BASE, BOSS_LOOT, BOUNTIES, DEEDS, CHESTS, CORE, DIFFS, ELEMS, ELITE, GOBLIN, GEM_MAX, GEM_OPT, GRADES, K, KNIGHTS, MOB, OPTS, OPT_IDS, REGIONS, SLOTS, WEAR,
-  TIERS, abyssLevel, curve, gemRank, gemValue, oldItemLv, mobHpRamp, monsterLevel, rankMul, tierFrom, tierLv, tierOf, type Core, type Elem, type Role, type Sex, type OptId, type SlotId,
+  abyssLevel, curve, gemRank, gemValue, oldItemLv, mobHpRamp, monsterLevel, rankMul, tierFrom, tierLv, tierOf, tierStart, tierTop, type Core, type Elem, type Role, type Sex, type OptId, type SlotId,
 } from './data.ts';
-import { FAM_SLOTS, MASTERY, KINDS, PREFIX, SETS, SET_BOSS_PCT, SET_PCT, UNIQUE, armOf, setKind, setsAt, uniqId, type UniqId } from './gear.ts';
+import { FAM_SLOTS, MASTERY, KINDS, PREFIX, SETS, SET_BOSS_PCT, SET_PCT, UNIQUE, armAt, sockMax, armOf, baseName, isJewel, setBase, tierFor, uniqAt, setKind, setsAt, uniqId, type UniqId } from './gear.ts';
 import { LOAD, LOAD0, MOD_NODE, NODES, SKILL_NODE, STATS, STAT_PER_LV, STAT_PLAN, TREE, planOf, type KeyId } from './tree.ts';
 import { PET, PETS } from './pets.ts';
 import { JOURNEY, MIX_N, MYTH, MYTHIC, WORDS, journeyReward, seasonOf, tideOf } from './season.ts';
@@ -31,6 +31,7 @@ export interface Item {
   /** 고유 효과 (gear.ts UNIQUE 번호). 전설은 처음부터, 희귀 · 영웅은 새겨 넣으면 */ u?: number;
   /** 다시 뽑은 옵션의 번호 (그 뒤로는 그 줄만) · 다시 뽑은 횟수 */ r?: number; rn?: number;
   /** 조합식 (season.ts WORDS 번호) */ w?: number;
+  /** 무기의 무거운 바탕 (gear.ts HEAVY) */ h?: 1;
   /** 잠금: 팔기 · 분해에서 빠진다 */ x?: 1;
 }
 export type Mode = 'story' | 'abyss';
@@ -206,14 +207,28 @@ export function rollItem(st: EdState, r: Rng, lv: number, o: { min?: number; fin
   // 무기는 지금 직업 것. 키우는 캐릭터가 여럿이면 가끔 다른 캐릭터의 것도 (창고로 건네준다)
   let who = st.knight;
   if (s === 'weapon' && !o.slot) { const l = st.alts.filter((c) => c && c.knight !== st.knight); if (l.length && r.chance(15)) who = l[r.int(l.length)]!.knight; }
-  const b = k >= 0 ? setKind(k, s, who) : s === 'weapon' ? armOf(who, r.int(2)) : FAM_SLOTS.includes(s) && r.chance(40) ? KINDS[s].findIndex((x) => x.fam === MASTERY[st.knight].fam) : r.int(KINDS[s].length);
+  let b = k >= 0 ? setKind(k, s, who) : s === 'weapon' ? armOf(who, r.int(2)) : FAM_SLOTS.includes(s) && r.chance(40) ? KINDS[s].findIndex((x) => x.fam === MASTERY[st.knight].fam) : r.int(KINDS[s].length);
+  // 단계 (디아블로 2 처럼): 앞선 바탕도 섞여 나오고, 전설 · 세트는 정해진 바탕으로만 나온다. 장신구는 바탕이 없어 늘 지금 레벨
+  const lvl = Math.max(1, Math.min(lv, 100)), cur = tierOf(lvl); let tier = cur, u = -1;
+  if (g >= 4) {
+    // 전설: 지금까지 나온 바탕에 붙는 것 가운데 하나. 신화는 바탕을 가리지 않는다
+    const can = UNIQUE[s].map((_, i) => i).filter((i) => g > 4 || isJewel(s) || tierFor(uniqAt(s, i)[1], cur) >= 0);
+    u = can[r.int(can.length)];
+    if (g === 4 && !isJewel(s)) { const [kb, base] = uniqAt(s, u); tier = tierFor(base, cur); b = s === 'weapon' ? armOf(who, kb) : kb; }
+  } else if (k >= 0) { if (!isJewel(s)) { const t = tierFor(setBase(k), cur); if (t >= 0) tier = t; } }
+  else if (!isJewel(s) && o.force === undefined && !o.slot && cur > 0) { const x = r.int(100); if (x >= 70) tier = x < 90 ? cur - 1 : r.int(cur); }
+  // 홈: 등급이 주는 만큼은 꼭, 그 위로는 바탕이 품을 수 있는 데까지 운으로 (일반 · 고급에도 뚫려 나온다 — 조합식의 재료)
+  const max = Math.max(GRADES[g].sockets, sockMax(s, tier % 5)); let socks: number = GRADES[g].sockets;
+  if (!isJewel(s)) { const x = r.int(100); socks = Math.min(max, socks + (x < 62 ? 0 : x < 87 ? 1 : x < 97 ? 2 : 3)); }
+  // 무기: 가벼운 바탕과 무거운 바탕이 반반. 전설은 고유 효과마다 정해져 있다
+  const heavy = s === 'weapon' && (g === 4 ? u % 4 >= 2 : r.chance(50));
   const pool = [...OPT_IDS], opts: [OptId, number][] = [];
   // 전설은 넷 가운데 하나가 칸마다 정해진 고유 효과라 숫자 옵션은 셋
   for (let i = g === 4 ? 3 : GRADES[g].opts; i > 0; i--) {
     const id = pool.splice(r.int(pool.length), 1)[0], [lo, hi] = optSpan(id, g);
     opts.push([id, lo + r.int(hi - lo + 1)]);
   }
-  return { id: st.nid++, s, g, l: Math.max(1, Math.min(lv, 100)), o: opts, e: 0, j: Array(GRADES[g].sockets).fill(''), k, b, ...(g >= 4 ? { u: r.int(UNIQUE[s].length) } : {}) };
+  return { id: st.nid++, s, g, l: tier === cur ? lvl : tierTop(tier), o: opts, e: 0, j: Array(socks).fill(''), k, b, ...(g >= 4 ? { u } : {}), ...(heavy ? { h: 1 as const } : {}) };
 }
 /** 고유 효과의 번호 (없으면 −1) */
 export const uniqOf = (it: Item): number => it.u ?? (it.g >= 4 ? 0 : -1);
@@ -232,12 +247,14 @@ export const sexOf = (st: EdState, k: Elem = st.knight): Sex => st.look[k] ?? st
 export const kindOf = (it: Item) => KINDS[it.s][it.b ?? 0] ?? KINDS[it.s][0];
 /** 예전 저장의 세트 번호가 이 칸에 없는 조각을 가리키면 세트가 아니다 */
 export const pieceOf = (it: Item): string => SETS[it.k]?.piece[it.s]?.[0] ?? '';
-export const itemName = (it: Item): string => pieceOf(it) || mythOf(it)?.n || (it.g === 4 ? UNIQUE[it.s][it.u ?? 0].n : `${it.o[0] ? PREFIX[it.o[0][0]] + ' ' : ''}${TIERS[tierOf(it.l)]} ${kindOf(it).n}`);
+/** 바탕 장비의 이름: 종류 × 단계마다 따로 (세트 · 전설 · 신화는 제 이름 아래에 이것을 적는다) */
+export const baseOf = (it: Item): string => baseName(it.s, it.b ?? 0, tierOf(it.l), !!it.h);
+export const itemName = (it: Item): string => pieceOf(it) || mythOf(it)?.n || (it.g === 4 ? UNIQUE[it.s][it.u ?? 0].n : `${it.o[0] ? PREFIX[it.o[0][0]] + ' ' : ''}${baseOf(it)}`);
 
 // ── 기사 능력치 ──
 export interface Stats {
   atk: number; hp: number; crit: number; cdmg: number; speed: number; aspd: number; status: number; cdr: number; skill: number; mana: number; gold: number; dr: number; /** 스킬 범위 +% */ area: number;
-  uniq: Partial<Record<UniqId, true>>; /** 끼운 신화 */ myth: Partial<Record<SlotId, true>>; /** 시즌의 힘 (TIDES 번호, −1 = 없음) */ tide: number; /** 세트마다 끼운 조각 수 */ sets: number[]; /** 든 무기 (KINDS.weapon 번호) */ arm: number; /** 숙련에 맞는 방어구 수 */ mast: number; /** 찍은 비기 */ key: KeyId | null; power: number;
+  uniq: Partial<Record<UniqId, true>>; /** 끼운 신화 */ myth: Partial<Record<SlotId, true>>; /** 시즌의 힘 (TIDES 번호, −1 = 없음) */ tide: number; /** 세트마다 끼운 조각 수 */ sets: number[]; /** 든 무기 (KINDS.weapon 번호) */ arm: number; /** 그 무기의 바탕 (BASE_MOD: 0 가벼움 · 1 묵직함) */ armBase: number; /** 숙련에 맞는 방어구 수 */ mast: number; /** 찍은 비기 */ key: KeyId | null; power: number;
 }
 /** eq 를 넘기면 그 장비로 (비교 창) */
 /** 능력치가 모자란 장비는 힘을 잃는다. 단, 번호가 free 인 것은 채운 셈 친다 (바꾸면 어떨지 보기) */
@@ -269,11 +286,11 @@ export function statsOf(st: EdState, worn: Record<string, Item> = st.eq, free = 
   const p = Object.fromEntries(OPT_IDS.map((i) => [i, 0])) as Record<OptId, number>;
   STATS.forEach((x, i) => { for (const [o, v] of x.v) p[o] += v * st.stat[st.knight][i]; });
   for (const o of OPT_IDS) if (o !== 'atk' && o !== 'hp') b[o] = Math.round((b[o] + p[o]) * 10) / 10;
-  const arm = worn.weapon && canWear(st, worn.weapon) ? (worn.weapon.b ?? 0) : armOf(st.knight), A = KINDS.weapon[arm].arm!;
+  const arm = worn.weapon && canWear(st, worn.weapon) ? (worn.weapon.b ?? 0) : armOf(st.knight), armBase = worn.weapon && canWear(st, worn.weapon) && worn.weapon.h ? 1 : 0, A = armAt(arm, !!armBase);
   const s = {
     atk: atk * kn.atk * (1 + b.atk / 100) * (1 + p.atk / 100), hp: Math.round(hp * kn.hp * (1 + b.hp / 100) * (1 + p.hp / 100)),
     crit: Math.min(75, 5 + b.crit), cdmg: 50 + b.cdmg, speed: kn.speed * (1 + Math.min(35, b.speed) / 100), aspd: kn.aspd * A.spd * (1 + Math.min(60, b.aspd) / 100),
-    status: b.status, cdr: Math.min(45, b.cdr), skill: b.skill, mana: b.mana, gold: b.gold, dr: Math.min(60, b.dr), area: Math.min(60, b.area), uniq, myth, tide: tideOf(st.season.n), sets, arm, key, mast,
+    status: b.status, cdr: Math.min(45, b.cdr), skill: b.skill, mana: b.mana, gold: b.gold, dr: Math.min(60, b.dr), area: Math.min(60, b.area), uniq, myth, tide: tideOf(st.season.n), sets, arm, armBase, key, mast,
   };
   const dps = s.atk * (1 + (s.crit / 100) * (s.cdmg / 100)) * s.aspd * A.m * (1 + s.skill / 200 + s.cdr / 150 + s.area / 300 + s.mana / 600 + s.status / 800);
   return { ...s, power: Math.round((dps * 6 + (s.hp / (1 - s.dr / 100)) * 0.5) * (1 + 0.1 * Object.keys(uniq).length + 0.2 * Object.keys(myth).length + 0.08 * fx)) };
@@ -314,8 +331,8 @@ function fill(st: EdState): void { st.gold = Math.max(st.gold, PLENTY.gold); st.
 export interface RunOp { op: 'start' | 'end'; id: string; ms?: number; kills?: number; won?: boolean }
 export interface Out { state: EdState; out: Record<string, unknown>; /** 판 기록 (해피코인 · 랭킹은 SQL 이 이것으로) */ run: RunOp | null }
 
-export type ActionId = 'load' | 'gamble' | 'reroll' | 'rerollPick' | 'extract' | 'imprint' | 'ping' | 'start' | 'join' | 'finish' | 'equip' | 'unequip' | 'melt' | 'sell' | 'enhance' | 'gem' | 'gemUp' | 'skill' | 'skillAuto' | 'skillReset' | 'stat' | 'statAuto' | 'statReset' | 'knight' | 'slot' | 'drop' | 'deed' | 'stash' | 'lock' | 'buy' | 'bounty' | 'pet' | 'mix' | 'word' | 'forge' | 'journey';
-const ACTIONS = new Set<string>(['load', 'gamble', 'reroll', 'rerollPick', 'extract', 'imprint', 'ping', 'start', 'join', 'finish', 'equip', 'unequip', 'melt', 'sell', 'enhance', 'gem', 'gemUp', 'skill', 'skillAuto', 'skillReset', 'stat', 'statAuto', 'statReset', 'knight', 'slot', 'drop', 'deed', 'stash', 'lock', 'buy', 'bounty', 'pet', 'mix', 'word', 'forge', 'journey']);
+export type ActionId = 'load' | 'gamble' | 'reroll' | 'rerollPick' | 'extract' | 'imprint' | 'ping' | 'start' | 'join' | 'finish' | 'equip' | 'unequip' | 'melt' | 'sell' | 'enhance' | 'gem' | 'gemUp' | 'skill' | 'skillAuto' | 'skillReset' | 'stat' | 'statAuto' | 'statReset' | 'knight' | 'slot' | 'drop' | 'deed' | 'stash' | 'lock' | 'buy' | 'bounty' | 'pet' | 'mix' | 'upgrade' | 'word' | 'forge' | 'journey';
+const ACTIONS = new Set<string>(['load', 'gamble', 'reroll', 'rerollPick', 'extract', 'imprint', 'ping', 'start', 'join', 'finish', 'equip', 'unequip', 'melt', 'sell', 'enhance', 'gem', 'gemUp', 'skill', 'skillAuto', 'skillReset', 'stat', 'statAuto', 'statReset', 'knight', 'slot', 'drop', 'deed', 'stash', 'lock', 'buy', 'bounty', 'pet', 'mix', 'upgrade', 'word', 'forge', 'journey']);
 export const isAction = (a: unknown): a is ActionId => typeof a === 'string' && ACTIONS.has(a);
 
 const int = (v: unknown, lo: number, hi: number): number => (typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : deny('bad input'));
@@ -330,6 +347,10 @@ function ids(v: unknown, max: number, hi = 1e9): number[] {
 // ── 값 ──
 export const enhanceCost = (it: Item) => ({ gold: Math.round(12 * (1 + 0.15 * tierLv(it.l)) * (it.e + 1) * (1 + it.g * 0.4)), dust: Math.round((it.e + 1) * (1 + it.g) * (1 + tierLv(it.l) / 25)) });
 export const enhancePct = (e: number): number => [100, 100, 95, 85, 75, 65, 55, 45, 35, 25][e] ?? 0;
+/** 승급 (디아블로 2 의 조합): 같은 바탕의 다음 등급으로 — 기본 → 상급 → 정예. 강화 · 옵션 · 보석은 그대로. 장신구와 정예는 못 한다 */
+export const canUpgrade = (it: Item): boolean => !isJewel(it.s) && tierOf(it.l) < 10;
+export const upgradeTo = (it: Item): Item => ({ ...it, l: tierStart(tierOf(it.l) + 5) });
+export const upgradeCost = (it: Item) => { const l = tierLv(upgradeTo(it).l); return { gold: Math.round(120 * (1 + 0.15 * l) * (1 + it.g * 0.4)), dust: Math.round(25 * (1 + it.g) * (1 + l / 25)) }; };
 export const meltDust = (it: Item): number => Math.round([1, 3, 8, 20, 60, 200][it.g] * (1 + tierLv(it.l) / 25));
 export const sellGold = (it: Item): number => Math.round(6 * (1 + 0.15 * tierLv(it.l)) * [1, 2, 4, 9, 25, 80][it.g]);
 export const buyGold = (it: Item): number => sellGold(it) * 12;
@@ -353,7 +374,8 @@ export function mixOf(l: Item[]): { g: number; set: number; slot: SlotId | null;
 }
 /** 조합식을 새기는 값 · 새길 수 있는 장비인가 */
 export const wordCost = (it: Item) => ({ gold: Math.round(80 * (1 + 0.15 * tierLv(it.l))), dust: Math.round(15 * (1 + tierLv(it.l) / 25)) });
-export const canWord = (it: Item, w: number): boolean => it.g >= 2 && WORDS[w].s.includes(it.s) && it.w !== w;
+/** 조합식은 희귀 이상이거나 홈이 둘 이상 뚫린 장비에 (홈 많은 일반 바탕이 재료가 된다) */
+export const canWord = (it: Item, w: number): boolean => (it.g >= 2 || it.j.length >= 2) && WORDS[w].s.includes(it.s) && it.w !== w;
 export const forgeGold = (st: EdState): number => Math.round(2000 * (1 + 0.15 * st.lv));
 export const resetGold = (st: EdState): number => 50 * st.lv;
 export const gemOutGold = (st: EdState): number => 20 * st.lv;
@@ -550,6 +572,13 @@ export function runAction(before: EdState, action: ActionId, args: unknown[], cx
       const i = int(args[0], -1, PETS.length - 1), c = int(args[1] ?? 0, 0, 1) as 0 | 1;
       if (i >= 0 && (!st.pets.s[i] || (c && !st.pets.c[i]))) deny('locked');
       st.pet = i; st.petc = i < 0 ? 0 : c;
+      break;
+    }
+    case 'upgrade': { // 장비 번호. 다음 등급의 첫 레벨이 되어야 올릴 수 있다
+      const { it } = own(args[0]);
+      if (!canUpgrade(it)) deny('max');
+      const to = upgradeTo(it); if (st.lv < to.l) deny('low level');
+      const c = upgradeCost(it); pay(c.gold, c.dust); it.l = to.l;
       break;
     }
     case 'mix': { // 장비 번호들
