@@ -19,6 +19,8 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: .3em; min-height: 2.6em; padding: .35em 1em; border-radius: .7em; background: var(--card2); border: 2px solid var(--line); color: var(--ink); font-size: 1em; line-height: 1.15; }
 .btn.gold { background: linear-gradient(#ffe29a, #e8b04a); border-color: #7a5318; color: #2a1c08; } .btn.quiet { background: rgba(23, 28, 58, .82); } .btn.bad { border-color: #a04a44; color: #ffb3aa; } .btn:disabled { opacity: .6; } .btn.on { border-color: var(--gold); color: var(--gold); }
+.btn, .card, .slot.empty, .use, .round { transition: transform .08s, filter .08s; } .btn:not(:disabled):active, button.card:active, .slot.empty:active, .use:active, .round:active { transform: scale(.96); filter: brightness(1.25); }
+.btn.tog b { font-weight: 400; color: var(--dim); } .btn.tog.on b { color: var(--gold); }
 .row { display: flex; gap: .5em; flex-wrap: wrap; justify-content: center; align-items: center; }
 
 /* ── 전투 화면 ── */
@@ -44,6 +46,12 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 .act .ic { position: absolute; inset: 0; background: center / 82% no-repeat; border-radius: 50%; } .act.swap .ic { background-size: 150%; background-position: center 12%; }
 .act i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(8, 10, 26, .78); pointer-events: none; } .act b { position: relative; font-weight: 400; font-size: .78em; text-shadow: 0 1px 2px #000, 0 0 4px #000; align-self: end; margin-bottom: .1em; }
 .act.swap.full { box-shadow: 0 0 .9em #9fe0ff; border-color: #fff; }
+/* 조작 안내: 한 줄과 빛나는 버튼 (크기는 그대로 두고 빛만 — 눌리는 것에 끝없는 transform 을 걸지 않는다) */
+#hint { left: 50%; bottom: calc(6.4em + var(--sab)); transform: translateX(-50%); max-width: min(50vw, 28em); padding: .4em 1em; border-radius: 1.2em; background: rgba(14, 18, 38, .88); border: 1px solid var(--gold); color: #fff4d0; font-size: .9em; line-height: 1.35; text-align: center; pointer-events: none; animation: fadein .3s ease both; }
+.glow { animation: glow 1s ease-in-out infinite alternate; border-color: #fff !important; } @keyframes glow { from { box-shadow: 0 0 0 0 rgba(255, 233, 160, 0); } to { box-shadow: 0 0 0 .3em rgba(255, 233, 160, .6), 0 0 1.6em .2em #ffe9a0; } }
+#goal.go { animation: go 1.6s ease-out; } @keyframes go { 0%, 40% { color: var(--gold); transform: translateX(-50%) scale(1.5); } 20% { transform: translateX(-50%) scale(1.7); } }
+#bossbar { animation: fadein .6s ease both; }
+#toasts div.up { font-size: 1.15em; color: #2a1c08; background: linear-gradient(#ffe29a, #e8b04a); border-color: #7a5318; box-shadow: 0 0 1em rgba(255, 215, 122, .6); }
 body.keys #pad .act::after { content: attr(data-key); position: absolute; right: .3em; top: .15em; font-size: .62em; color: var(--gold); text-shadow: 0 1px 2px #000; font-family: var(--ft); font-weight: 700; }
 
 #load { position: fixed; inset: 0; z-index: 7; background: #05060f; display: flex; align-items: flex-end; justify-content: center; gap: .6em; padding-bottom: calc(1.4em + var(--sab)); color: #b9bfdd; font-size: .92em; animation: fadein .25s ease both; } #load i { width: 1.1em; height: 1.1em; border-radius: 50%; border: .16em solid rgba(240, 200, 110, .25); border-top-color: var(--gold, #f0c86e); animation: spin .8s linear infinite; } @keyframes spin { to { transform: rotate(1turn); } }
@@ -69,6 +77,8 @@ body.keys #pad .act::after { content: attr(data-key); position: absolute; right:
 /* 장면 그림: 주요 장면에서 화면 가득 깔고, 서 있는 그림은 치운다 */
 #dlg .cg { position: absolute; inset: 0; z-index: 0; background: #05060f center 30% / cover no-repeat; animation: fadein .7s ease both; } #dlg.cgon .face { display: none; } #dlg.cgon .who { right: auto; left: max(1.4em, 9vw); }
 #dlg .opts { grid-area: 1 / 1; z-index: 2; justify-self: center; align-self: center; display: flex; flex-direction: column; gap: .5em; min-width: min(60vw, 26em); } #dlg .opts .btn { font-size: 1.1em; padding: .6em 1.2em; } #dlg .opts p { margin: 0 0 .3em; text-align: center; color: var(--gold); text-shadow: 0 1px 3px #000; } #dlg .opts .warn { color: #ffb3aa; font-size: .85em; font-family: var(--ft); }
+body.bigtext #dlg .txt { font-size: 1.5em; line-height: 1.45; } body.bigtext #bark, body.bigtext #hint { font-size: 1.08em; } body.bigtext #dlg .who { font-size: 1.1em; }
+#dAuto.on { border-color: var(--gold); color: var(--gold); } #dAuto.on::after { content: ' ▶'; font-size: .8em; }
 #dlg .tools { position: fixed; right: calc(.7em + var(--sar)); top: calc(.6em + var(--sat)); display: flex; gap: .4em; } #dlg .tools .btn { font-size: .85em; min-height: 2.2em; }
 
 /* ── 시작 화면 ── */
@@ -99,3 +109,5 @@ body.keys #pad .act::after { content: attr(data-key); position: absolute; right:
 .card .thumb { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: center 30%; border-radius: .5em; margin-bottom: .35em; }
 #ending .roll { max-width: 34em; text-align: center; font-size: 1.15em; line-height: 1.8; white-space: pre-line; animation: fadein 1.4s ease both; } #ending .roll h2 { color: var(--gold); font-weight: 400; font-size: 1.8em; margin: 0 0 .4em; } #ending .roll small { color: var(--dim); font-family: var(--ft); } @keyframes fadein { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #banner, #toasts div, #cut b, #dlg .face img { animation-duration: .01s; } }
+/* 설정의 '흔들림 · 번쩍임 줄이기': 화면을 가로지르는 빛과 미끄러져 들어오는 글자를 재운다 */
+body.calm #cut { background: none; } body.calm #cut b, body.calm #dlg .face img, body.calm #goal.go { animation: none; } body.calm #tint { transition: none; } body.calm .glow { animation: none; box-shadow: 0 0 0 .3em rgba(255, 233, 160, .6); }
