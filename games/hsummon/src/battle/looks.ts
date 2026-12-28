@@ -27,8 +27,8 @@ export type { Look };
 const STAND_IN: Record<string, { img: string; tint: number }> = {};
 const mobKey = (c: string): string => STAND_IN[c]?.img ?? c.slice(2);
 export function lookOf(c: string, st: number): Look {
-  // 새 지역의 보스: 단계마다 제 그림 (1 … 4). 어느 단계의 파일이 없으면 바로 아래 단계 그림을 쓴다
-  const own = OWN[c + '_' + st] ?? (c[0] === 'b' && OWN[c + '_1'] ? OWN[c + '_' + (st - 1)] ?? OWN[c + '_1'] : undefined);
+  // 그 단계의 제 그림이 있으면 그것. 새 지역의 보스 셋은 1 … 4 모두, 보스 넷 (타락한 원소 기사 · 천공의 군주 · 고목 트렌트 · 수호 거신) 은 1 · 2 만 있다 — 없는 단계는 듀얼의 그림
+  const own = OWN[c + '_' + st];
   const d = CHAR[c];
   if (d.kind !== 'mob') {
     const big = [1, 1.08, 1.16, 1.24][st - 1] ?? 1;
@@ -50,10 +50,8 @@ export const poseOf = (c: string, pose: 'hit' | 'hurt', st = 1): string | undefi
 export function faceOf(c: string, st = 1): string {
   const d = CHAR[c];
   if (d.kind === 'mob') return OWN[c + '_' + st] ?? OWN[c + '_1'] ?? OWN[c + '_face'] ?? MOB[mobKey(c)];
-  // 새 지역의 보스는 제 그림이 있다 (1 … 4단계 — 없는 단계는 바로 아래 단계 그림)
-  if (OWN[c + '_1']) return OWN[c + '_' + st] ?? OWN[c + '_' + (st - 1)] ?? OWN[c + '_1'];
-  if (st >= 4) return awakenArt(c);
-  return OWN[c + '_' + st] ?? duelFace(c);
+  // 그 단계의 제 그림이 있으면 카드도 전투와 같은 그림. 없으면 대표 그림 (★3 모습), 4단계는 각성 그림
+  return OWN[c + '_' + st] ?? (st >= 4 ? awakenArt(c) : duelFace(c));
 }
 /** 색을 입혀 쓰는 그림이면 그 색 (카드에도 입힌다) */
 export const tintOf = (c: string): string => { const t = STAND_IN[c]?.tint; return t === undefined || OWN[c + '_1'] ? '' : '#' + t.toString(16).padStart(6, '0'); };

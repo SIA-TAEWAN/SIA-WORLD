@@ -6,7 +6,7 @@
 | --- | --- |
 | 기사 10 · 보스 10 (단계별 그림, 4단계 각성, 뼈대) | `games/hduel/public/art/units`, `games/hduel/src/board/looks.ts`, `games/idle/public/art/rigs` |
 | 몬스터 18 의 1단계 (기본 · 치는 모습 · 맞는 모습) | `games/idle/public/art/mobs` |
-| 몬스터 18 의 2 · 3단계 36장, 천공의 성 3종 1 · 2 · 3단계 9장, 지역 8 … 10 의 몬스터 9종 1 · 2 · 3단계 27장 · 보스 3종 1 … 4단계 12장 (모두 84장) | `public/art/units/<id>_<단계>.webp` (높이 256px, 오른쪽을 보는 전신, 투명 배경) |
+| 몬스터 18 의 2 · 3단계 36장, 천공의 성 3종 1 · 2 · 3단계 9장, 지역 8 … 10 의 몬스터 9종 1 · 2 · 3단계 27장 · 보스 3종 1 … 4단계 12장, 보스 넷 (`b_fallen` · `b_sky` · `b_treant` · `b_guardian`) 의 1 · 2단계 8장 (모두 92장) | `public/art/units/<id>_<단계>.webp` (높이 256px, 오른쪽을 보는 전신, 투명 배경) |
 | 아이콘 36 · 키 그림 · 장비 뽑기 배너 · 탑 배너 (`tbanner`) · 상점 / 더보기 머리 그림 · 전투 배경 4장 (`towerbg` · `bg_8` … `bg_10`) · 소환 문 4장 (`gate_*`) · 문양 3장 (`em_*`) · 튜토리얼 손 (`hand`) · 안내 인물 표정 12장 (`guide_*`) — 모두 65장 | `public/art/ui/<이름>.webp` (128px · 키 그림은 720×1080 · 배너 `gbanner` 720×480 · 머리 그림 `hd_shop` · `hd_more` 960×320 · 소환 문 448px · 문양 256px · 표정 144px · 손은 높이 160px) — `looks.ts` 의 `UI`, `core.ts` 의 `icon()` 이 먼저 찾는다. 키 그림만은 `KEY_PIC` (public 주소 그대로 — 불러오는 화면이 먼저 받는다) |
 | 전투 배경 | 지역 1 … 6: `games/idle/public/art/fields/<n>_{far,ground}.webp` · 천공의 성 · 탑: `public/art/ui/towerbg.webp` (없으면 `games/hduel/public/art/fields/tower.webp`) · 지역 8 … 10: `public/art/ui/bg_<n>.webp` · 일일 던전: `games/idle/public/art/fields/dg_{0,1,2}.webp` |
 | 이펙트 · 그 밖의 아이콘 · 장비 · 읽는 글의 글꼴 Pretendard (틀은 그림이 아니라 `src/style.css` 의 CSS — 크림 테마) | `games/idle/public/art/{fx,icons,items}`, `games/idle/public/fonts`, 새 원소 아이콘 · 탑 문양은 `games/hduel/public/art/icons` |
@@ -16,7 +16,7 @@
 
 **대표 그림 (`<id>_face.webp`)**: 빌려 쓰는 그림 가운데 한쪽에 빈 여백이 있는 것은 카드 · 상세 · 전투에서 캐릭터가 치우치고 작아 보인다 (칸 가운데에 그림 파일의 가운데가 온다). 그래서 여백만 잘라 낸 그림을 따로 둔다 — 새로 그린 것이 아니고 원본은 그대로다. 몬스터 1단계 14장은 `public/art/units/m_<몬스터>_face.webp` (카드와 전투 모두 이것을 쓴다 · 치는/맞는 모습은 키우기 것 그대로), 원작 기사 넷 (`k_fire` · `k_water` · `k_wind` · `k_earth`) 과 보스 넷은 `games/hduel/public/art/units/<id>_face.webp` (듀얼의 카드도 같이 쓴다). 다시 만들기 · 검사: `py -3 scripts/make-trim.py [--check]`. 전투에서 보스(전설 캐릭터)의 키는 단계마다 기사의 1 · 1.08 · 1.16 · 1.24배, 너비는 키 기준의 1.3배까지 (`looks.ts` · `scene.ts`).
 
-`looks.ts` 는 `public/art/units/<id>_<단계>.webp` 가 있으면 그 단계에 그것을 쓴다. 제 그림을 쓰는 단계에는 치는 · 맞는 모습이 따로 없다 — 대신 `scene.ts` 가 몸짓으로 보여 준다 (칠 때: 움츠렸다 늘어나며 달려들기, 맞을 때: 밀려나며 젖혀지고 하얗게 번쩍 → 붉게).
+`looks.ts` 는 `public/art/units/<id>_<단계>.webp` 가 있으면 그 단계에 그것을 쓴다 (전투 `lookOf` · 카드 `faceOf` 모두). 그 단계의 파일이 없는 보스는 듀얼의 그림 — 카드는 대표 그림 (★3 모습), 4단계는 각성 그림. 제 그림을 쓰는 단계에는 치는 · 맞는 모습이 따로 없다 — 대신 `scene.ts` 가 몸짓으로 보여 준다 (칠 때: 움츠렸다 늘어나며 달려들기, 맞을 때: 밀려나며 젖혀지고 하얗게 번쩍 → 붉게).
 
 ## 글꼴
 
@@ -331,3 +331,29 @@ asset id 는 위 '새 지역 8 … 10' 표의 3단계 칸. 참고 그림은 그 
 | `tut_done` | 1.10초 · 9.2 KB · -6 dBFS | 튜토리얼을 끝까지 따라왔을 때 (건너뛰기에는 없다) | `Short cheerful cute game jingle sound effect: four quick rising marimba and glockenspiel notes ending in a bright sparkle. Congratulations, well done. No voice.` (1.4) | `asset_xQ7SVxuXyn5NXBjmPj8t85wE` |
 
 지금까지 쓴 Scenario CU 는 모두 588 (앞의 489 + 이번 99).
+
+## 보스 넷의 1 · 2단계 다시 그리기 (2026-12-29)
+
+듀얼에서 빌려 쓰던 1 · 2단계 그림이 문제였다: 타락한 원소 기사 · 천공의 군주는 1단계가 머리 큰 꼬마 모습이라 카드 (★3 모습) 와 딴 캐릭터 같았고, 고목 트렌트 · 수호 거신은 그림이 가늘어 (너비가 키의 50 ~ 75%) 전투에서 왜소했다. 그래서 ★3 그림을 참고 그림으로 **같은 캐릭터의 덜 자란 모습** (얼굴 · 색 · 상징은 같고 장식과 기운만 적게, 넓고 묵직한 몸집) 을 새로 그려 이 게임에만 둔다. 듀얼 · 키우기의 그림은 그대로다. 3 · 4단계는 전처럼 듀얼의 것을 쓴다. 카드도 이제 그 단계의 그림이라 카드와 전투가 같은 모습이다 (단계를 적지 않은 자리 — 선택 창 · 지도의 보스 얼굴 · 뽑기 배너 — 는 1단계 모습).
+
+`model_openai-gpt-image-2-5-sunburst`, 1024 × 1024, quality medium, background transparent, 여덟 프롬프트를 두 장씩 = 16장 **56 CU** (한 번에 7). 다시 뽑은 것은 없다. 원본을 `b_<보스>_<단계>.png` 로 두고 `py -3 scripts/make-art.py <원본 폴더>`.
+
+| 파일 (`public/art/units`) | 너비 / 키 (전 → 후) | 참고 그림 | 고른 것 | 안 쓴 것 |
+| --- | --- | --- | --- | --- |
+| `b_fallen_1.webp` | 0.94 → 1.03 | `asset_hPCo65K3Wh9GfDumfHE4CvWr` | `asset_H2XAq8N2RJBABL71SS34bTRJ` | `asset_7UYTW9bUki7csDqu9BWLXNXM` (너비 1.10) |
+| `b_fallen_2.webp` | 1.00 → 1.05 | 〃 | `asset_ruBRTUiZbzaADX8Lc7hWBdQM` | `asset_MEP9roMKYnMYhwKqxyuRzfUr` (어깨 갑옷이 얼굴처럼 보인다) |
+| `b_sky_1.webp` | 0.77 → 0.99 | `asset_q3GQ7i9bgkqo916gh3CgvtMv` · `asset_sfqjjb4PzGHw9c7voLuZe2cp` | `asset_e1oct62nnrHWoy44t1zJphDx` | `asset_YUgtcPCqbhd5w99pFwWUjCDT` |
+| `b_sky_2.webp` | 0.86 → 0.98 | 〃 | `asset_aYgNc9jqzs1haMUWkzVUj47C` | `asset_qbBSqeNacXMFmrxLsScvvrbz` |
+| `b_treant_1.webp` | 0.49 → 1.01 | `asset_GqbF4hsv3CRneSgUN4ggbTey` | `asset_zowGy3eUBCHvyAQgapMGGByg` | `asset_w5pgFBMuwatZR9kzahpHt2BQ` |
+| `b_treant_2.webp` | 0.70 → 0.93 | 〃 | `asset_RcmTzxSEYnv1M8MWBdSPneSv` | `asset_fmpSjujGCxPEbFdWrdgds2Qp` |
+| `b_guardian_1.webp` | 0.75 → 0.92 | `asset_ccT1wK4mTFjkWWvm6WGdJvAf` | `asset_fQCS5Ykn755BqhgsmE6p2NtC` | `asset_rEoPUZWn4tGH6Ko1wjfEwkS4` |
+| `b_guardian_2.webp` | 0.67 → 0.85 | 〃 | `asset_grrjQH2kVPcHy1rk3vq1y9LQ` | `asset_QKyNnGPvjuQGrJvtVbeGzq9i` |
+
+프롬프트 틀: `cute 2D game boss monster, the very same character as the reference image at its FIRST, least powerful stage (2단계: at its SECOND stage, one step before the reference): the same [얼굴 · 색 · 상징], same proportions as the reference (not a baby, not big-headed). [묵직한 몸집: Massive and heavy, broad shoulders, thick arms, wide stance], silhouette about as wide as it is tall. Simpler than the reference: [덜어 낸 것]. Side view facing right, both feet flat on the same ground line, smooth clean lineart, soft cel shading, same colors and rendering as the reference, full body fully visible, transparent background, centered, single character, no text, no logo, no ground shadow`
+
+| 보스 | 1단계에서 덜어 낸 것 | 2단계에서 덜어 낸 것 |
+| --- | --- | --- |
+| 타락한 원소 기사 | 민무늬 어깨 갑옷 · 투구 끝의 작은 보라 불꽃 · 짧은 망토 · 넓고 민무늬인 대검 | 중간 크기의 가시 어깨 · 불꽃 없는 넓은 망토 · 보라 빛이 도는 톱니 대검 |
+| 천공의 군주 | 머리 위 결정 셋 · 손 위의 돌 하나 · 빛 고리 없음 | 결정 다섯 · 허리의 빛 고리 하나 · 떠 있는 돌 셋넷 |
+| 고목 트렌트 | 낮고 작은 잎 · 짧은 뿔 가지 둘 | 중간 크기의 잎 · 중간 뿔 가지 |
+| 정령성의 수호 거신 | 작은 푸른 결정 · 금은 팔찌와 허리띠뿐 | 중간 결정 · 금 어깨 · 팔 · 허리 갑옷, 가슴은 맨 돌 |
