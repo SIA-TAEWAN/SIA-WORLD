@@ -140,7 +140,7 @@ function showUpdateBanner() {
   if (banner || reloading) return;
   const host = document.createElement('div');
   host.id = 'sia-pwa-update';
-  // 게임 화면의 스타일과 섞이지 않게 그림자 DOM 안에 그린다
+  // 게임 화면의 스타일과 섞이지 않게 그림자 DOM 안에 그린다 (색 변수도 물려받지 않고 정해 둔 색을 쓴다: 어두운 테마 게임에서 판 · 글자색이 따로 바뀌어 글씨가 안 보였다)
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `
     <style>
@@ -150,8 +150,8 @@ function showUpdateBanner() {
         z-index: 2147483000; display: flex; align-items: stretch; max-width: calc(100% - 32px); box-sizing: border-box;
         pointer-events: auto;
         font-family: var(--font, 'Jua', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif);
-        background: var(--panel, #fff8e8); color: var(--ink, #2a1a10);
-        border: 3px solid var(--outline, #2a1a10); border-radius: 16px; box-shadow: 0 4px 0 var(--outline, #2a1a10);
+        background: #fff8e8; color: #2a1a10;
+        border: 3px solid #2a1a10; border-radius: 16px; box-shadow: 0 4px 0 #2a1a10;
         overflow: hidden; animation: up .25s ease-out;
       }
       @keyframes up { from { transform: translate(-50%, 16px); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
@@ -161,18 +161,18 @@ function showUpdateBanner() {
       /* 게임 페이지: 아래 조작을 덮지 않게 위쪽(안전 영역 아래)에 작은 알약 */
       .bar.game {
         bottom: auto; top: calc(8px + env(safe-area-inset-top, 0px));
-        border-width: var(--line-thin, 2px); border-radius: var(--radius-pill, 999px);
-        box-shadow: 0 3px 0 var(--outline, #2a1a10); animation-name: down;
+        border-width: 2px; border-radius: 999px;
+        box-shadow: 0 3px 0 #2a1a10; animation-name: down;
       }
       .bar.game .go { padding: 6px 10px 6px 14px; font-size: 14px; }
       .bar.game .x { padding: 0 12px 0 10px; font-size: 14px; }
       @media (prefers-reduced-motion: reduce) { .bar { animation: none; } }
       button { font: inherit; color: inherit; background: none; border: 0; margin: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
       .go { padding: 10px 14px 10px 16px; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .go b { font-weight: normal; color: var(--sky-deep, #1f6fd1); text-decoration: underline; }
-      .x { padding: 0 14px; font-size: 16px; color: var(--ink-soft, #8a6a4a); border-left: 2px solid var(--line-soft, #e2d3b5); }
-      .go:active, .x:active { background: var(--panel-strong, #fff4c2); }
-      button:focus-visible { outline: 3px solid var(--sky-deep, #1f6fd1); outline-offset: -3px; }
+      .go b { font-weight: normal; color: #1f6fd1; text-decoration: underline; }
+      .x { padding: 0 14px; font-size: 16px; color: #8a6a4a; border-left: 2px solid #e2d3b5; }
+      .go:active, .x:active { background: #fff4c2; }
+      button:focus-visible { outline: 3px solid #1f6fd1; outline-offset: -3px; }
     </style>
     <div class="bar${isLobby() ? '' : ' game'}" role="status">
       <button class="go" type="button">새 버전이 있어요 · <b>새로고침</b></button>
