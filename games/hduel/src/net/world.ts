@@ -43,6 +43,8 @@ export async function openWorldRanking(meId: string): Promise<boolean> {
 }
 export interface SoundModule {
   isMuted(): boolean;
+  /** 코드로 만든 짧은 소리 (shared/sound.js 의 SOUNDS 이름). 꺼 두었거나 첫 입력 전이면 조용하다 */
+  play?(name: string, opts?: { volume?: number; rate?: number; delay?: number }): void;
   openSoundSettings(onClose?: () => void): HTMLElement;
   onMuteChange(cb: (m: boolean) => void): () => void;
   playBgm(game: string, scene?: string): void;

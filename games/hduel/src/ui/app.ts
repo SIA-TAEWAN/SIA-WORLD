@@ -508,6 +508,21 @@ export function startUi(o: UiOptions): void {
     // 마지막 ♥ 하나가 남은 편: 하트가 숨을 쉰다
     $('myHearts').classList.toggle('last', m.phase !== 'over' && m.sides[0].hearts === 1);
     $('oppHearts').classList.toggle('last', m.phase !== 'over' && m.sides[1].hearts === 1);
+    if (lost === 0 || lost === 1) heartHit(lost);
+  }
+  /** ♥ 가 깎이는 순간 (그리기만): 전장이 덜컹하고 가장자리에 빛이 스친다 — 내 ♥ 는 붉게 · 세게, 상대 ♥ 는 금빛. 다시 보기에서는 떨림 없이 */
+  function heartHit(side: number): void {
+    const st = $('stage');
+    for (const old of st.querySelectorAll('.hloss')) old.remove();
+    const el = document.createElement('div');
+    el.className = `hloss ${side === 0 ? 'me' : 'opp'}`;
+    st.appendChild(el);
+    const bar = $(side === 0 ? 'myHearts' : 'oppHearts');
+    st.classList.remove('quake', 'quake2'); bar.classList.remove('hit');
+    void st.offsetWidth; // 같은 연출을 잇달아 다시 돌리려고
+    st.classList.add(side === 0 ? 'quake' : 'quake2'); bar.classList.add('hit');
+    window.setTimeout(() => { el.remove(); st.classList.remove('quake', 'quake2'); bar.classList.remove('hit'); }, 720);
+    if (side === 0 && !replay) { try { navigator.vibrate?.([60, 40, 90]); } catch { /* 떨림은 없어도 된다 */ } }
   }
   function renderPrep(): void {
     const m = match!;
@@ -643,6 +658,7 @@ export function startUi(o: UiOptions): void {
     roundBanner(w, play.result.ticks >= K.battleTicks ? (w < 0 ? '시간 끝 · 남은 힘이 같아요' : '시간 끝 · 많이 남은 쪽이 이겨요') : '');
     comebackPop = w === 1 && m.phase !== 'over';
     sfx(w === 0 ? 'levelup' : 'hurt');
+    if (w === 1) sfx('x_heart');
     // 승패는 전장 위의 큰 글자가 알린다. 아래 알림은 그 결과만
     if (w === 0 || w === 1) showToast(w === 0 ? '상대 ♥ −1' : m.phase === 'over' ? '내 ♥ −1' : `내 ♥ −1 · 다음 마나 +${K.comeback}`, 1300);
     window.setTimeout(() => {
