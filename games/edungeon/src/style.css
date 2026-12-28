@@ -213,6 +213,9 @@ body.down #fight, body.down #gm, body.down #bless, body.down #combo { opacity: 0
 .it.empty img, .it.empty .ico { filter: grayscale(1) brightness(.45); opacity: .7; }
 .gi { flex: none; width: 30px; height: 30px; display: grid; place-items: center; }
 .gi img, .gi .ico { width: 100%; height: 100%; object-fit: contain; }
+/* 보석 넣는 창: 보석마다 이 장비에서의 효과 · 보석 설명의 세 묶음(무기 · 방어구 · 장신구) */
+.btn.gk { width: 100%; margin-bottom: 6px; justify-content: flex-start; padding: 4px 10px; white-space: normal; text-align: left; } .gk .gn { flex: 1; min-width: 0; line-height: 1.2; } .gk .gn small { display: block; font-size: 12px; color: var(--dim); } .gk .good { flex: none; max-width: 52%; text-align: right; line-height: 1.2; }
+.gfx { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 4px 0 10px; } .gfx b { font-weight: 400; text-align: right; }
 /* 창 제목: 좁은 화면에서도 한 줄 */
 .shead h2 { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 350px) { .shead { gap: 5px; padding: 10px 8px; } .shead h2 { font-size: 18px; } .shead .chip { padding: 0 7px 0 4px; font-size: 13px; } }

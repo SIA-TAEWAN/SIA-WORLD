@@ -8,7 +8,7 @@ import { GAMBLE_FIND, abyssOpen, optSpan, canWord, forgeGold, journeyNow, mixOf,
 import { sfx } from '../sfx';
 import { gearArt } from './gearart';
 import { saveSet, set } from '../settings';
-import { buzz, G, act, ask, banner, draw, face, gain, gemPic, gemText, gemTitle, icon, itemCell, itemColor, itemInfo, knightName, mastLines, mastName, mmss, num, on, optText, pct, pic, pop, setLines, sheet, skillImg, slotName, slotPic, toast, unpop, shut, versus, cost, find, wearSfx } from './core';
+import { buzz, G, act, ask, banner, draw, face, gain, gemLines, gemPic, gemPlaceName, gemText, gemTitle, icon, itemCell, itemColor, itemInfo, knightName, mastLines, mastName, mmss, num, on, optText, pct, pic, pop, setLines, sheet, skillImg, slotName, slotPic, toast, unpop, shut, versus, cost, find, wearSfx } from './core';
 import { forge } from './forge';
 import { together } from './together';
 
@@ -55,7 +55,7 @@ export function bag(tab?: 'bag' | 'stat' | 'set' | 'pet'): void {
   on(p, '[data-p]', (e) => put(Number(e.dataset.p), 1)); on(p, '[data-p10]', (e) => put(Number(e.dataset.p10), 10)); on(p, '[data-sa]', () => void act('statAuto').then((r) => { if (r) { sfx('learn'); bag(); } }));
   on(p, '[data-sr]', () => ask('능력치 초기화', `${num(resetGold(G.st))}골드가 들어요.<br/>능력치가 모자란 장비는 힘을 잃어요.`, '초기화', () => void act('statReset').then((r) => { if (r) { sfx('melt'); bag(); } })));
   on(p, '[data-t]', (e) => { bagTab = e.dataset.t as 'bag'; bag(); }); on(p, '[data-i]', (e) => detail(Number(e.dataset.i), bag)); on(p, '[data-e]', (e) => { const it = G.st.eq[e.dataset.e!]; if (it) detail(it.id, bag, e.dataset.e); else toast('빈 칸이에요'); });
-  on(p, '[data-g]', (e) => { const k = e.dataset.g!, n = G.st.gems[k], lv = Number(k.slice(-1)), q = pop(`<h3>${gemTitle(k)}</h3><p class="c">${gemText(k)}</p><p class="c t dim">홈이 있는 장비를 눌러 넣어요</p><div class="row"><button class="btn" type="button" data-x>닫기</button><button class="btn gold" type="button" data-up ${n >= 3 && lv < GEM_MAX ? '' : 'disabled'}>3개 합치기</button></div>`); on(q, '[data-up]', () => void act('gemUp', k).then((r) => { if (r) { sfx('sock'); sfx('loot3'); unpop(); bag(); toast(gemTitle(String(r.gem)) + ' 완성!'); } })); });
+  on(p, '[data-g]', (e) => { const k = e.dataset.g!, n = G.st.gems[k], lv = Number(k.slice(-1)), q = pop(`<h3>${gemTitle(k)}</h3>${gemLines(k)}<p class="c t dim">넣는 장비에 따라 효과가 달라요</p><div class="row"><button class="btn" type="button" data-x>닫기</button><button class="btn gold" type="button" data-up ${n >= 3 && lv < GEM_MAX ? '' : 'disabled'}>3개 합치기</button></div>`); on(q, '[data-up]', () => void act('gemUp', k).then((r) => { if (r) { sfx('sock'); sfx('loot3'); unpop(); bag(); toast(gemTitle(String(r.gem)) + ' 완성!'); } })); });
   on(p, '[data-mast]', () => pop(`<h3>${mastName()} ${s.mast}/5</h3><p class="c t">투구 · 갑옷 · 장갑 · 허리띠 · 신발</p>${mastLines(s.mast)}<div class="row"><button class="btn quiet" type="button" data-x>닫기</button></div>`));
   on(p, '[data-hue]', (e) => { const i = Number(e.dataset.hue); petC[i] = 1 - (petC[i] ?? (G.st.pet === i ? G.st.petc : 0)); sfx('tap'); bag(); }); on(p, '[data-pet]', (e) => void act('pet', Number(e.dataset.pet), Number(e.dataset.pet) < 0 ? 0 : Number(e.dataset.c)).then((r) => { if (r) { sfx('rise'); bag(); G.repet(); } }));
   on(p, '[data-best]', () => void best()); on(p, '[data-melt]', meltMany);
@@ -98,12 +98,12 @@ export function detail(id: number, back: () => void, worn?: string, at?: string)
   on(p, '[data-lock]', () => void act('lock', id).then((r) => { if (r) { sfx('lock'); re(); } })); on(p, '[data-melt1]', () => void act('melt', [id]).then((r) => { if (r) { sfx('melt'); unpop(); back(); toast(`강화 조각 +${num(Number(r.dust))}`); } }));
   on(p, '[data-rr]', () => reroll(id, re)); on(p, '[data-ex]', () => extract(it, back));
   on(p, '[data-enh]', () => forge(id, re, worn));
-  on(p, '[data-j]', (e) => { const i = Number(e.dataset.j); if (it.j[i]) ask('보석 빼기', `골드 ${num(gemOutGold(G.st))}이 들어요`, '빼기', () => void act('gem', id, i, null).then((r) => { if (r) { sfx('unsock'); re(); } })); else gemPick(id, i, re); });
+  on(p, '[data-j]', (e) => { const i = Number(e.dataset.j); if (it.j[i]) ask('보석 빼기', `골드 ${num(gemOutGold(G.st))}이 들어요`, '빼기', () => void act('gem', id, i, null).then((r) => { if (r) { sfx('unsock'); re(); } })); else gemPick(it, i, re); });
 }
-function gemPick(id: number, i: number, done: () => void): void {
+function gemPick(it: Item, i: number, done: () => void): void {
   const l = Object.keys(G.st.gems).sort((a, b) => Number(b.slice(-1)) - Number(a.slice(-1)));
-  const p = pop(`<h3>보석 넣기</h3>${l.length ? l.map((k) => `<button class="btn" type="button" data-k="${k}" style="width:100%;margin-bottom:6px;justify-content:flex-start"><span class="gi">${gemPic(k)}</span>${gemTitle(k)}<span class="grow"></span><span class="good">${gemText(k)}</span></button>`).join('') : '<p class="c dim">가진 보석이 없어요</p>'}<div class="row"><button class="btn quiet" type="button" data-b>돌아가기</button></div>`);
-  on(p, '[data-b]', done); on(p, '[data-k]', (e) => void act('gem', id, i, e.dataset.k).then((r) => { if (r) { sfx('sock'); done(); } }));
+  const p = pop(`<h3>보석 넣기 · ${gemPlaceName(it.s)}</h3><p class="c t dim" style="margin:0 0 8px">무기는 공격 · 방어구는 생존 · 장신구는 보조</p>${l.length ? l.map((k) => `<button class="btn gk" type="button" data-k="${k}" aria-label="${gemTitle(k)} ${gemText(k, it.s)}"><span class="gi">${gemPic(k)}</span><span class="gn">${gemTitle(k)}<small>${G.st.gems[k]}개</small></span><span class="good">${gemText(k, it.s)}</span></button>`).join('') : '<p class="c dim">가진 보석이 없어요</p>'}<div class="row"><button class="btn quiet" type="button" data-b>돌아가기</button></div>`);
+  on(p, '[data-b]', done); on(p, '[data-k]', (e) => void act('gem', it.id, i, e.dataset.k).then((r) => { if (r) { sfx('sock'); done(); } }));
 }
 
 // ── 대장장이 · 상인 · 보관함 ──

@@ -6,8 +6,8 @@
  * 장비 · 골드 · 강화 · 기술은 모두 여기서만 바뀐다.
  */
 import {
-  BASE, BOSS_LOOT, BOUNTIES, DEEDS, CHESTS, CORE, DIFFS, ELEMS, ELITE, GOBLIN, GEM_MAX, GEM_OPT, GRADES, K, KNIGHTS, MOB, OPTS, OPT_IDS, REGIONS, SLOTS, WEAR,
-  abyssLevel, curve, gemRank, gemValue, oldItemLv, mobHpRamp, monsterLevel, rankMul, tierFrom, tierLv, tierOf, tierStart, tierTop, type Core, type Elem, type Role, type Sex, type OptId, type SlotId,
+  BASE, BOSS_LOOT, BOUNTIES, DEEDS, CHESTS, CORE, DIFFS, ELEMS, ELITE, GOBLIN, GEM_MAX, GRADES, K, KNIGHTS, MOB, OPTS, OPT_IDS, REGIONS, SLOTS, WEAR,
+  abyssLevel, curve, gemOpt, gemRank, oldItemLv, mobHpRamp, monsterLevel, rankMul, tierFrom, tierLv, tierOf, tierStart, tierTop, type Elem, type Role, type Sex, type OptId, type SlotId,
 } from './data.ts';
 import { FAM_SLOTS, MASTERY, KINDS, PREFIX, SETS, SET_BOSS_PCT, SET_PCT, UNIQUE, armAt, sockMax, armOf, baseName, isJewel, setBase, tierFor, uniqAt, setKind, setsAt, uniqId, type UniqId } from './gear.ts';
 import { LOAD, LOAD0, MOD_NODE, NODES, SKILL_NODE, STATS, STAT_PER_LV, STAT_PLAN, TREE, planOf, type KeyId } from './tree.ts';
@@ -277,7 +277,7 @@ export function statsOf(st: EdState, worn: Record<string, Item> = st.eq, free = 
     if (!it) continue;
     const m = itemMain(it), [o, v] = kindOf(it).o; atk += m.atk; hp += m.hp; b[o] += v;
     for (const [o, v] of it.o) b[o] += v;
-    for (const j of it.j) if (j) { const e = j.slice(0, -1) as Core; b[GEM_OPT[e]] += gemValue(e, Number(j.slice(-1))); }
+    for (const j of it.j) { const x = j ? gemOpt(j, it.s) : null; if (x) b[x[0]] += x[1]; } // 같은 보석도 칸의 묶음마다 효과가 다르다 (data.ts gemOpt)
     if (uniqOf(it) >= 0) uniq[uniqId(it.s, uniqOf(it))] = true;
     if (it.w !== undefined && WORDS[it.w]) for (const [o, v] of WORDS[it.w].o) b[o] += v;
     if (it.g > 4) myth[it.s] = true;
