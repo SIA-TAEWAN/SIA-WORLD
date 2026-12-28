@@ -136,7 +136,7 @@ export const PREFIX: Record<OptId, string> = {
   atk: '날카로운', crit: '매서운', cdmg: '잔혹한', hp: '든든한', speed: '날쌘', status: '끈질긴', cdr: '재빠른', skill: '신비한', mana: '샘솟는', gold: '빛나는', dr: '단단한', aspd: '몰아치는', area: '거대한',
 };
 
-/** 전설의 고유 효과: 칸마다 넷 (Item.u) */
+/** 전설의 고유 효과: 칸마다 여섯, 아홉 칸에 모두 54 (Item.u) */
 export const UNIQUE: Record<SlotId, { n: string; d: string }[]> = {
   weapon: [{ n: '꺼지지 않는 원소', d: '첫 번째 스킬이 지나간 자리에 원소가 남아 적을 태운다' }, { n: '폭풍을 부르는 자', d: '세 번째 공격이 원소 칼날 셋을 날린다' },
     { n: '별을 부르는 자', d: '기본 공격이 맞으면 12% 확률로 별똥별이 떨어진다' }, { n: '굶주린 칼날', d: '적을 처치할 때마다 5초 동안 공격력 +4%, 열 번까지 쌓인다' },

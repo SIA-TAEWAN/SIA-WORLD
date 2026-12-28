@@ -159,6 +159,8 @@ export class View {
   /** 자리 → 화면 좌표(CSS px) */
   project(x: number, y: number, z: number): { x: number; y: number } { const u = this.H / VIEW_H; return { x: this.W / 2 + (x - this.cx) * u, y: this.H / 2 + ((z - this.cz) * SQ - y * SQ) * u }; }
 
+  /** 사냥 중 레벨 업의 빛기둥 (화면만: 능력치는 그대로다) */
+  levelUp(w: World): void { const h = w.hero, fx = this.fx; fx.column(h.x, h.z, 1.9, 9, '#ffd76a', 1); fx.column(h.x, h.z, 0.8, 7, '#fff6d0', 0.7); fx.ringAt(h.x, h.z, 3, '#ffe9a8', 0.6); fx.ringAt(h.x, h.z, 4.2, '#ffd76a', 0.7, 0.12); fx.spark(h.x, 0.5, h.z, 30, '#ffd76a', { v: 3, up: 7, g: 1, s: 0.2, life: 0.9 }); this.nums.push({ x: h.x, y: 2.6, z: h.z, t: 0, s: '레벨 업!', c: '#ffe07a', size: 24, dx: 0 }); }
   on(e: Ev, w: World): void {
     const [a, b, c] = TONE[w.elem], h = w.hero, fx = this.fx;
     switch (e.t) {
