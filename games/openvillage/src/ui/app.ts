@@ -506,8 +506,11 @@ export function showApp(api: Api, first: Snapshot, link: HeistLink | null = null
     openSheet(d0?.name ?? decoOf(first)?.name ?? '', (root) => {
       const it = snap.world.items[id];
       if (!it) return closeSheet();
-      if (it.o === snap.me) mineSheet(root, it);
-      else othersSheet(root, it);
+      if (it.o !== snap.me) return othersSheet(root, it);
+      // 다시 읽을 때(30초마다)도 펼쳐 둔 재건축 목록은 그대로 둔다
+      const open = !!root.querySelector('.re-list:not(.hidden)');
+      mineSheet(root, it);
+      if (open && !it.job) root.querySelector('.re-list')?.classList.remove('hidden');
     });
     // openSheet 가 고른 칸을 지우므로 그 뒤에
     map.select({ x: first.x, y: first.y, s: d0?.size ?? 1 });

@@ -54,7 +54,8 @@ export function playMinigame(kind: MiniGame, shopName: string, sfx: (name: strin
         done(s);
       });
     };
-    wrap.querySelector('.x')!.addEventListener('click', () => finish(null));
+    // 결과가 나온 뒤의 ✕ 는 [품삯 받기]와 같다 (그만두기로 두면 눌러도 아무 일이 없다)
+    wrap.querySelector('.x')!.addEventListener('click', () => (over ? wrap.querySelector<HTMLButtonElement>('#mgOk')?.click() : finish(null)));
     const ctx = { info, body, finish, sfx, onClean: (f: () => void) => cleanups.push(f) };
     ({ order, checkout, stack, timing })[kind](ctx);
   });
@@ -76,7 +77,12 @@ function order(c: Ctx) {
     if (left <= 0) c.finish((good / Math.max(9, total)) * 100);
     else drawInfo();
   }, 1000);
-  c.onClean(() => clearInterval(timer));
+  // 마지막 주문을 맞힌 순간 시간이 다 되면, 늦게 온 next 가 결과 화면을 지우지 않게 같이 멈춘다
+  let nextTimer: ReturnType<typeof setTimeout> | undefined;
+  c.onClean(() => {
+    clearInterval(timer);
+    clearTimeout(nextTimer);
+  });
   let want: string[] = [];
   let got = 0;
   // 처음 하는 사람도 알게: 무엇을 누르는지까지
@@ -103,7 +109,7 @@ function order(c: Ctx) {
           b.disabled = true;
           if (got >= 3) {
             round += 1;
-            setTimeout(next, 250);
+            nextTimer = setTimeout(next, 250);
           }
         } else {
           b.classList.add('bad');
@@ -129,11 +135,15 @@ function checkout(c: Ctx) {
       if (sum + d > 0) wrong.add(sum + d);
     }
     const opts = shuffle([sum, ...wrong]);
+    let answered = false;
     c.info.textContent = `손님 ${round + 1}/4 · 합계를 골라요`;
     c.body.innerHTML = `<div class="mg-receipt">${items.map(([e, p]) => `<div>${ico(e, GOODS_ICON)}<span>${p.toLocaleString()}원</span></div>`).join('')}</div>
       <div class="mg-opts">${opts.map((v) => `<button class="btn" data-v="${v}">${v.toLocaleString()}원</button>`).join('')}</div>`;
     c.body.querySelectorAll<HTMLButtonElement>('[data-v]').forEach((b) =>
       b.addEventListener('click', () => {
+        // 한 손님에 한 번만 (빠르게 두 번 누르면 다음 손님을 건너뛰었다)
+        if (answered) return;
+        answered = true;
         if (Number(b.dataset.v) === sum) {
           good += 1;
           b.classList.add('ok');
