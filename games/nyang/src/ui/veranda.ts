@@ -220,7 +220,7 @@ export function mountVeranda(ctx: RoomCtx, el: HTMLElement, tray: HTMLElement): 
     dim.className = 'dim';
     dim.innerHTML = `<div class="summary panel" role="dialog" aria-label="화분 늘리기"><h3>화분을 하나 더 놓을까요?</h3>
       <p class="away">${n + 1}번째 칸 · 엽전 ${price} (가진 엽전 ${s.profile.coins.toLocaleString('ko-KR')})</p>
-      <div class="row2"><button class="btn" type="button" data-close>그만두기</button><button class="btn primary" type="button" data-ok ${s.profile.coins < price ? 'disabled' : ''}>늘리기</button></div></div>`;
+      <div class="row2"><button class="btn" type="button" data-close>그만두기</button><button class="btn primary" type="button" data-ok ${s.profile.coins < price ? 'disabled' : ''}>${s.profile.coins < price ? '엽전이 모자라요' : '늘리기'}</button></div></div>`;
     document.body.append(dim);
     dim.addEventListener('click', async (e) => {
       const t = e.target as HTMLElement;
