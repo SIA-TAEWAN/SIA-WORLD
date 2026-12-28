@@ -34,7 +34,10 @@ button, input { font: inherit; color: inherit; }
   transition: transform var(--press-ms), box-shadow var(--press-ms);
 }
 .btn:active { transform: translateY(var(--press)); box-shadow: 0 1px 0 var(--outline); }
-.btn:disabled { opacity: 0.55; cursor: default; }
+.btn:disabled, .btn.off { opacity: 0.55; cursor: default; }
+/* 기다림 표시 (app.ts startRun): 새 판을 여는 동안 큰 단추 글자 옆에 도는 고리 — 단추 자체는 움직이지 않는다 */
+#stage.wait .btn.primary.big { opacity: 0.75; }
+#stage.wait .btn.primary.big::after { content: ''; display: inline-block; width: 0.75em; height: 0.75em; margin-left: 0.45em; vertical-align: -0.06em; border: 0.15em solid var(--outline); border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
 .btn.primary { background: var(--primary-gradient); }
 .btn.big { font-size: var(--fs-button-big); padding: 13px 20px; box-shadow: 0 var(--depth-panel) 0 var(--outline); }
 .btn.small { min-height: 40px; font-size: 15px; padding: 5px 12px; border-radius: var(--radius-item); box-shadow: 0 3px 0 var(--outline); }
@@ -380,3 +383,10 @@ h2.lose { color: var(--lose); }
 .codex-foe .codex-unknown { width: 64px; height: 64px; font-size: 22px; }
 .codex-foe.off span:last-child { color: var(--ink-soft); }
 .srv { margin: 4px 0 10px; }
+
+/* ---------- 눌림 반응: 줄 단추 · 상점 카드 · 영웅 칸 · 지도 칸 · 물약 · 숙련 단계 · 뒤로 (눌린 동안만) ---------- */
+.btn-item.item:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--outline); filter: brightness(1.05); }
+.shop-card:active:not(:disabled), .hero-cell:active, .pot:active:not(.empty), .relic-btn:active, .pick:active { scale: 0.94; filter: brightness(1.08); }
+.node:active { scale: 0.92; filter: brightness(1.1); }
+.m-lv:active:not(:disabled) { scale: 0.94; filter: brightness(1.08); }
+.bar .back:active { scale: 0.94; opacity: 0.8; }
