@@ -16,6 +16,7 @@ import { SETTINGS, setSetting } from '../settings';
 import { bindTapSpark, confetti, roll, shakeApp } from './fx';
 import { gachaSfx } from '../sfx';
 import { bindBattle, fight, fightBusy, inBattle, playStory } from './fight';
+import { challengeDot, drawChallenge } from './daily';
 import { drawTeam, openChar, teamIds, teamMode } from './team';
 import { startTut } from './tut';
 import { arenaEnter, arenaForfeit, drawArena } from './arena';
@@ -237,9 +238,10 @@ const DG_REW = (): string[][] => [[CUR.gold.img], [CUR.exp.img], [CUR.stone.img,
 const lockIc = (): string => `<img class="lockic" alt="잠김" src="${icon('lock')}" />`;
 function drawAdv(v: HTMLElement): void {
   const s = G.s, t = G.d.api.now();
-  const tabs = seg('adv', [['stage', '스테이지', 'dungeon'], ['tower', '탑', 'tower'], ['dg', '던전', 'party'], ['arena', '아레나', 'trophy']], advTab).replace(/data-adv="(tower|dg|arena)">/g, (m, k: Feat) => m + ((k === 'arena' && dots(s, t).arena) || featFresh(k) ? '<i class="dot"></i>' : ''));
+  const tabs = seg('adv', [['stage', '스테이지', 'dungeon'], ['tower', '탑', 'tower'], ['dg', '던전', 'party'], ['arena', '아레나', 'trophy'], ['ch', '도전', 'reco']], advTab).replace(/data-adv="ch">/, (m) => m + (challengeDot(s) ? '<i class="dot"></i>' : '')).replace(/data-adv="(tower|dg|arena)">/g, (m, k: Feat) => m + ((k === 'arena' && dots(s, t).arena) || featFresh(k) ? '<i class="dot"></i>' : ''));
   const open = (i: number): boolean => stageOpen(s, i);
   if (advTab === 'arena') drawArena(v, tabs);
+  else if (advTab === 'ch') drawChallenge(v, tabs);
   else if (advTab === 'tower') {
     const tOpen = towerOpen(s);
     const rule = towerRule(s.tower.best + 1);

@@ -834,6 +834,18 @@ html.calm .rb-m img, html.calm .gch, html.calm .gitems img, html.calm .dimg, htm
 .bhint p { margin: 0; flex: 1; min-width: 0; font-size: 13px; line-height: 1.45; word-break: keep-all; }
 .bhint p b { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 8px; background: var(--red); color: #fff; font-size: 11px; }
 .bhint p span { display: block; color: var(--up); font-weight: 700; text-wrap: balance; }
+/* ───── 도전 (모험 → 도전, ui/daily.ts): 오늘의 도전 · 주간 보스 카드 두 장 ───── */
+.chcard { display: grid; gap: 8px; padding: 12px; text-align: left; } .chcard + .chcard { margin-top: 10px; } .chcard.off { opacity: .8; }
+.chhead { display: flex; align-items: center; gap: 9px; } .chhead > .ic, .chhead .chface { width: 38px; height: 38px; flex: none; } .chhead .chface { border-radius: 10px; border: 2px solid var(--line2); background: var(--well); object-fit: cover; }
+.chhead span { flex: 1; min-width: 0; display: grid; } .chhead b { font-weight: 400; font-size: 16px; word-break: keep-all; } .chhead small { font-family: var(--f-text); font-size: 12px; color: var(--dim); word-break: keep-all; }
+.chdone { flex: none; font-style: normal; font-size: 12.5px; padding: 3px 10px; border-radius: 10px; background: var(--up); color: #fff; }
+.chcond { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 10px; border-radius: 12px; background: var(--well); border: 1.5px solid var(--line); font-size: 14px; line-height: 1.4; word-break: keep-all; text-align: left; }
+.chcond .ic { width: 22px; height: 22px; flex: none; } .chcond b { font-weight: 400; color: var(--goldink); } .chcond.ok { background: var(--t-reward); border-color: var(--gold); }
+.chrew { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; } .chrew small { color: var(--dim); }
+.chpts { display: grid; gap: 4px; } .chpts span { display: flex; align-items: baseline; gap: 5px; font-size: 13px; } .chpts span b { font-weight: 400; font-size: 22px; color: var(--goldink); } .chpts small { font-family: var(--f-text); font-size: 12px; color: var(--dim); }
+.arweek.four { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; } .arweek.four .arstep { font-size: 12px; min-height: 62px; padding: 4px 2px; } .arweek.four .arstep small { font-size: 11.5px; }
+.arweek.four .arstep .cv { display: flex; align-items: center; gap: 2px; } .arweek.four .arstep .cv img { width: 16px; height: 16px; }
+.chcard .btn small { font-size: 13px; opacity: .85; margin-left: 4px; }
 /* 패배 창: 왜 졌는지 두세 줄 (.losewhy) + 고치러 가는 단추 (.losego) — src/lose.ts */
 .losewhy { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 5px; }
 .losewhy li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 12px; background: var(--well); border: 1.5px solid var(--line); text-align: left; }

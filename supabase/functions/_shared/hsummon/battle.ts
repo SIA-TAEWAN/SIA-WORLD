@@ -39,8 +39,9 @@ export type Ev =
   | { t: 'pull'; tg: number; slot: number }
   | { t: 'join'; tg: number }
   | { t: 'end'; win: boolean; why: 'clear' | 'dead' | 'time' };
-export interface Opts { rule?: Rule }
-export interface Result { win: boolean; rounds: number; deaths: number; ults: number; acts: number }
+export interface Opts { rule?: Rule; limit?: number }
+/** dmg = 적에게 준 피해의 합 (주간 보스의 점수) */
+export interface Result { win: boolean; rounds: number; deaths: number; ults: number; acts: number; dmg: number }
 
 const ALLY_TG: Tg[] = ['ally', 'allies', 'self', 'frontAllies'];
 export const isAllyTg = (tg: Tg): boolean => ALLY_TG.includes(tg);
@@ -71,6 +72,8 @@ export class Battle {
   /** 켜진 팀 조합 효과 (data.ts SYN → 값). 배치 보너스와 같이 내 팀에만 */
   readonly syn: Partial<Record<SynK, number>> = {};
   /** 화면의 패배 안내가 읽는 집계 (결과 · 재생 검증에는 쓰지 않는다): 맞은 보스 필살기 · 끊은 횟수 · 반사로 잃은 체력 · 방패에 막힌 공격 */
+  /** 적이 잃은 체력의 합 (보호막에 막힌 것은 빼고) */
+  private dmgOut = 0;
   readonly tally = { bossUlts: 0, breaks: 0, reflected: 0, warded: 0 };
   private rng: Rng;
   private nid = 0;
@@ -82,7 +85,7 @@ export class Battle {
   constructor(my: (Spec | null)[], waves: Spec[][], seed: number, opts: Opts = {}) {
     this.rng = new Rng(seed);
     this.waves = waves;
-    this.limit = opts.rule === 'time' ? 20 : K.limit;
+    this.limit = opts.limit && opts.limit > 0 ? opts.limit : opts.rule === 'time' ? 20 : K.limit;
     this.dry = opts.rule === 'dry';
     // 배치 보너스 · 팀 조합 효과: 편성 화면과 같은 계산 (data.ts synOf)
     const combo = synOf(my.slice(0, K.team).filter((s): s is Spec => !!s && !!CHAR[s.c]).map((s) => s.c));
@@ -247,6 +250,7 @@ export class Battle {
   }
   private gmOf(u: BU, k: Gm['k']): Gm | undefined { return u.gm.length ? u.gm.find((g) => g.k === k) : undefined; }
   private loss(u: BU, dmg: number, k: 'burn' | 'poison' | 'bleed' | 'thorns', by: BU | null = null): void {
+    if (u.side === 1) this.dmgOut += Math.max(0, Math.min(dmg, u.hp));
     u.hp -= dmg;
     this.ev.push({ t: 'dot', tg: u.i, dmg, k, hp: Math.max(0, u.hp) });
     if (u.hp <= 0) this.kill(u, by);
@@ -323,7 +327,7 @@ export class Battle {
     this.cur = null;
     this.ev.push({ t: 'end', win, why });
   }
-  result(): Result { return { win: this.over === 1, rounds: this.round, deaths: this.deaths, ults: this.ults, acts: this.acts }; }
+  result(): Result { return { win: this.over === 1, rounds: this.round, deaths: this.deaths, ults: this.ults, acts: this.acts, dmg: this.dmgOut }; }
 
   skillOf(u: BU, a: number): Skill { return a === 1 ? u.def.sk : a === 2 || a === 3 ? u.def.ult : basicOf(u.def); }
   canSkill(u: BU): boolean { return u.cd === 0 && u.bind === 0; }
@@ -509,6 +513,7 @@ export class Battle {
     // 고유 능력: 보호막을 무시한다
     const soak = this.pas(u, 'pierce').length ? 0 : Math.min(d.shield, dmg);
     d.shield -= soak;
+    if (d.side === 1) this.dmgOut += Math.max(0, Math.min(dmg - soak, d.hp));
     d.hp -= dmg - soak;
     d.gauge = Math.min(100, d.gauge + K.gaugeHurt);
     this.ev.push({ t: 'hit', u: u.i, tg: d.i, dmg, crit, edge: e, a, splash, hp: Math.max(0, d.hp), sh: d.shield });

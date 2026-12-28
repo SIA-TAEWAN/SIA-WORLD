@@ -607,7 +607,8 @@ const boss = (c: string, lv: number, hp: number = K.eHp, atk: number = K.eAtk, g
 export type Rule = '' | 'hard' | 'swift' | 'rage' | 'time' | 'dry';
 export const RULES: Rule[] = ['hard', 'swift', 'rage', 'time', 'dry'];
 export const RULE_NOTE: Record<Rule, string> = { '': '', hard: '단단한 적: 적 체력 1.5배', swift: '날쌘 적: 적 속도 1.4배', rage: '성난 보스: 보스 공격 1.4배', time: '턴 압박: 20턴 안에', dry: '메마른 땅: 회복 절반' };
-export interface Fight { waves: Spec[][]; rule: Rule; boss: boolean }
+/** limit = 턴 제한 (없으면 K.limit · 시간 규칙이면 20) — 주간 보스 */
+export interface Fight { waves: Spec[][]; rule: Rule; boss: boolean; limit?: number }
 const ruled = (s: Spec, rule: Rule): Spec => ({
   ...s,
   hpM: rule === 'hard' ? pct(s.hpM ?? 100, 150) : s.hpM,

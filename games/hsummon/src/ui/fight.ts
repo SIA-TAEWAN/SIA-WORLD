@@ -1,12 +1,13 @@
 /** 전투 진행 (HTML 쪽): 차례 · 행동 버튼 · 대상 고르기 · 자동 · 배속 · 결과. 그림은 battle/scene.ts */
-import { CHAR, DG, ELEMS, K, REGIONS, wardBreakers, tierLevel, towerLevel, dgLevel, ROLE, RULE_NOTE, ST_INFO, hasUlt, isBossStage, pasNote, stageName, stageRegion, STAGES } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { CHAR, DG, ELEMS, K, REGIONS, weekOf, wardBreakers, tierLevel, towerLevel, dgLevel, ROLE, RULE_NOTE, ST_INFO, hasUlt, isBossStage, pasNote, stageName, stageRegion, STAGES } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import { loseTips, type LoseGo } from '../lose';
 import { Battle, needsTarget, statusOf, type BU } from '../../../../supabase/functions/_shared/hsummon/battle.ts';
+import { DC_INFO, DC_KINDS, WB, wbBoss, wbOf } from '../../../../supabase/functions/_shared/hsummon/daily.ts';
 import { BOND_TEXT } from '../../../../supabase/functions/_shared/hsummon/bonds-text.ts';
 import { fightOf, gearOpen, tierOpen, type Reward, type XpGain } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import type { BattleView } from '../battle/scene';
 import { bgOf, faceOf } from '../battle/looks';
-import { elDot, $, calm, G, NAV, call, closePop, confirmPop, esc, ic, icon, pop, rewardTiles, showToast, synChips, flash, title as popTitle } from './core';
+import { elDot, num, $, calm, G, NAV, call, closePop, confirmPop, esc, ic, icon, pop, rewardTiles, showToast, synChips, flash, title as popTitle } from './core';
 import { SETTINGS } from '../settings';
 import { TUT } from '../tut';
 import { FEAT, OPEN_AT, TOOL_NAME, autoOpen, markFeats, newFeats, newlyOpen, speedOpen, type Tool } from '../unlock';
@@ -369,9 +370,10 @@ export function bindBattle(): void {
 let quitAsked = false;
 
 /** out = 아레나 전투의 결과 (ui/arena.ts 가 결과 창을 띄운다) */
-export interface FightEnd { win: boolean; kind: 'stage' | 'tower' | 'dg' | 'arena'; id: number; tier: number; out?: Record<string, unknown> }
+export type FightKind = 'stage' | 'tower' | 'dg' | 'arena' | 'daily' | 'wboss';
+export interface FightEnd { win: boolean; kind: FightKind; id: number; tier: number; out?: Record<string, unknown> }
 /** 전투 하나: 시작 → 진행 → 결과 창. 끝나면 무엇을 했는지 돌려준다 (못 했으면 null) */
-export async function fight(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, tier = 0, resume = false): Promise<FightEnd | null> {
+export async function fight(kind: FightKind, id: number, tier = 0, resume = false): Promise<FightEnd | null> {
   if (playing || starting) return null;
   starting = true;
   try { return await fightOnce(kind, id, tier, resume); } finally { starting = false; }
@@ -400,9 +402,31 @@ function xpPlay(p: HTMLElement, list: XpGain[]): void {
     else window.setTimeout(done, 1000 + i * 90);
   });
 }
+/** 오늘의 도전 · 주간 보스의 결과 창. '다시' 를 누르면 true */
+function challengeEnd(kind: 'daily' | 'wboss', tier: number, win: boolean, o: { bad?: boolean; ok?: boolean; none?: boolean; pts?: number; total?: number; reward?: Reward }): Promise<boolean> {
+  return new Promise<boolean>((done) => {
+    let body = '', again = '';
+    if (o.bad) body = '<div class="bigt lose">기록 오류</div><p><small>전투 기록이 맞지 않아 이번 판은 기록되지 않았어요.</small></p>';
+    else if (kind === 'daily') {
+      const info = DC_INFO[DC_KINDS[tier]];
+      const good = win && o.ok === true;
+      body = `<div class="bigt ${good ? 'win' : 'lose'}">${good ? '도전 성공!' : win ? '조건 실패' : '패배'}</div><p class="chcond ${good ? 'ok' : ''}">${ic(info?.ic ?? 'reco')}<span>${info?.d ?? ''}</span></p>${o.reward ? `<div class="rewbox">${rewardTiles(o.reward)}</div>` : good ? '<p class="hint">오늘 보상은 이미 받았어요</p>' : ''}`;
+      if (!good) again = '<button class="btn gold big" id="again" type="button">다시 도전</button>';
+    } else {
+      const w = wbOf(G.s.wb, G.s.day, weekOf(G.s.day));
+      const next = WB.steps[w.got];
+      body = `<div class="bigt win">+${num(o.pts ?? 0)}점</div><p class="bignum"><small>이번 주</small> <b>${num(w.pts)}</b><small>점</small></p>
+        ${o.none ? '<p class="hint">지난주에 시작한 판이라 점수가 없어요</p>' : next ? `<div class="pbar gold"><i style="width:${Math.min(100, (w.pts * 100) / next)}%"></i></div><p class="hint">다음 보상까지 ${num(Math.max(0, next - w.pts))}점</p>` : '<p class="hint">이번 주 보상을 모두 받았어요</p>'}
+        ${o.reward ? `<div class="rewbox">${rewardTiles(o.reward)}</div>` : ''}`;
+      if (w.used < WB.tries) again = `<button class="btn gold big" id="again" type="button">한 번 더 (${WB.tries - w.used}/${WB.tries})</button>`;
+    }
+    const p = pop(`${body}<div class="two">${again}<button class="btn big${again ? ' quiet' : ' gold'}" id="ok" type="button">확인</button></div>`, { lock: true, tint: o.bad ? 'red' : 'gold' });
+    for (const k of ['again', 'ok']) { const el = p.querySelector<HTMLElement>('#' + k); if (el) el.onclick = () => { closePop(); done(k === 'again'); }; }
+  });
+}
 /** 시작 단추를 연달아 눌러도 전투는 하나만 (그림 모듈 · 서버 응답을 기다리는 사이) */
 let starting = false;
-async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, tier: number, resume: boolean): Promise<FightEnd | null> {
+async function fightOnce(kind: FightKind, id: number, tier: number, resume: boolean): Promise<FightEnd | null> {
   const region = kind === 'stage' ? stageRegion(id) : 0;
   if (kind === 'stage' && !resume && tier === 0) {
     if (id % 10 === 0) await playStory((region - 1) * 3);
@@ -417,10 +441,10 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   if (!run) return null;
   const bestBefore = G.s.tower.best;
   const f = fightOf(run);
-  const b = new Battle(run.my, f.waves, run.seed, { rule: f.rule });
+  const b = new Battle(run.my, f.waves, run.seed, { rule: f.rule, limit: f.limit });
   const hard = kind === 'stage' && run.tier >= 1, hell = kind === 'stage' && run.tier === 2;
-  const bg = kind === 'arena' ? bgOf('tower', 1) : bgOf(kind, id);
-  const title = kind === 'arena' ? 'vs ' + (run.opp?.n ?? '상대') : kind === 'stage' ? stageName(id) + ' ' + REGIONS[region - 1].name + (hell ? ' · 지옥' : hard ? ' · 어려움' : '') : kind === 'tower' ? '끝없는 탑 ' + id + '층' : DG[id].name + ' ' + tier + '단계';
+  const bg = kind === 'arena' || kind === 'wboss' ? bgOf('tower', 1) : bgOf(kind === 'daily' ? 'stage' : kind, id);
+  const title = kind === 'daily' ? '오늘의 도전 · ' + (DC_INFO[DC_KINDS[run.tier]]?.n ?? '') : kind === 'wboss' ? '주간 보스 · ' + CHAR[wbBoss(run.id)].name : kind === 'arena' ? 'vs ' + (run.opp?.n ?? '상대') : kind === 'stage' ? stageName(id) + ' ' + REGIONS[region - 1].name + (hell ? ' · 지옥' : hard ? ' · 어려움' : '') : kind === 'tower' ? '끝없는 탑 ' + id + '층' : DG[id].name + ' ' + tier + '단계';
   // 이 전투를 시작할 때의 진행 (끝난 뒤와 견줘, 새로 열린 배속 · 자동을 결과 창에 알린다)
   const starsBefore = { stars: G.s.stars.slice(), hstars: G.s.hstars.slice() };
   playing = true; quitAsked = false;
@@ -486,6 +510,17 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   const win = !!out.win && !out.bad;
   // 보스 곡은 전투까지만: 결과 소리가 울리는 동안 배경음이 물러났다가 여느 곡으로 돌아온다 (sfx.ts 의 HUSH)
   G.d.bgm('main');
+  // 오늘의 도전 · 주간 보스: 결과 창이 따로다 (조건을 채웠나 · 이번 판의 점수)
+  if (kind === 'daily' || kind === 'wboss') {
+    const o = rep.out as { bad?: boolean; ok?: boolean; none?: boolean; pts?: number; total?: number; reward?: Reward };
+    const good = !o.bad && (kind === 'wboss' ? !o.none : win && o.ok === true);
+    G.d.sfx(good ? 'victory' : o.bad ? 'ui_deny' : 'defeat');
+    if (good && o.reward) { flash('gold'); confetti('big'); }
+    const again = await challengeEnd(kind, run.tier, win, o);
+    leave();
+    if (again) return fightOnce(kind, id, tier, false);
+    return { win, kind, id, tier, out: rep.out };
+  }
   G.d.sfx(win ? 'victory' : out.bad ? 'ui_deny' : 'defeat');
   // 승리: 빛과 색종이 (첫 클리어 · 별 3개 · 탑 최고 층이면 더 많이). 패배: 제목이 쿵 떨어진다 (style.css .bigt.lose)
   const record = win && kind === 'tower' && G.s.tower.best > bestBefore;
