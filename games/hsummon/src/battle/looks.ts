@@ -30,7 +30,16 @@ export function lookOf(c: string, st: number): Look {
   // 새 지역의 보스: 단계마다 제 그림 (1 … 4). 어느 단계의 파일이 없으면 바로 아래 단계 그림을 쓴다
   const own = OWN[c + '_' + st] ?? (c[0] === 'b' && OWN[c + '_1'] ? OWN[c + '_' + (st - 1)] ?? OWN[c + '_1'] : undefined);
   const d = CHAR[c];
-  if (d.kind !== 'mob') return own ? { img: own, scale: 1 } : duelLook(c, st);
+  if (d.kind !== 'mob') {
+    const big = [1, 1.08, 1.16, 1.3][st - 1] ?? 1;
+    if (own) return { img: own, scale: d.kind === 'boss' ? big : 1 };
+    const l = duelLook(c, st);
+    // 듀얼은 ★1 보스를 작게(0.7) 그리지만, 여기서 보스는 전설 캐릭터다 — 기사보다 작아 보이지 않게 단계마다 크게 둔다
+    if (d.kind !== 'boss') return l;
+    // 키우기의 몬스터 그림을 빌려 쓰는 단계는 여백을 잘라 낸 대표 그림으로 (한쪽 여백 때문에 작고 치우쳐 보였다)
+    const face = l.tint === undefined && l.img && Object.values(MOB).includes(l.img) ? duelFace(c) : l.img;
+    return { ...l, img: face, scale: big };
+  }
   if (own) return { img: own, scale: [0.8, 0.95, 1.1][st - 1] ?? 1 };
   return { img: MOB[mobKey(c)], tint: STAND_IN[c]?.tint, scale: [0.78, 0.92, 1.06][st - 1] ?? 1 };
 }

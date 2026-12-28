@@ -107,8 +107,8 @@ class UnitView {
       this.key = look.img && scene.textures.exists(look.img) ? look.img : '__MISSING';
       const shadow = scene.add.ellipse(0, 0, size * 0.7, size * 0.14, 0x000000, 0.28);
       const img = scene.add.image(0, 0, this.key).setOrigin(0.5, 0.96);
-      // 옆으로 넓은 그림(날개 · 오라)은 옆 자리를 덮지 않게 너비를 맞춘다
-      this.base = Math.min(size / Math.max(1, img.height), (h * 1.12) / Math.max(1, img.width));
+      // 옆으로 넓은 그림(날개 · 오라)은 옆 자리를 덮지 않게 너비를 맞춘다 (보스는 몸집이 커서 조금 더 넓게 둔다)
+      this.base = Math.min(size / Math.max(1, img.height), (h * (u.def.kind === 'boss' && !u.boss ? 1.4 : 1.12)) / Math.max(1, img.width));
       this.top = img.height * this.base * 0.96;
       img.setScale(this.base);
       if (look.tint !== undefined) img.setTint(look.tint);
