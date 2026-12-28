@@ -11,6 +11,7 @@
  *     화면이 본 픽업과 다르면 뽑히지 않는다
  *   - 아레나 (*_hsummon_arena.sql): 기기는 표 · 함수를 못 건드린다, 상대 후보에는 공개 스냅숏만, 점수는 한 판의 결과로만 바뀐다 (상태를 고쳐도 · 같은 결과를
  *     두 번 보내도 · 범위 밖의 값을 보내도 안 된다), 방어로 잃는 점수의 하루 상한, 순위(관리자 제외), 주간 정산은 한 번만 · 우편으로, 켜기 · 끄기는 관리자만
+ *   - 주간 보스 순위 (*_hsummon_wboss_rank.sql): 서버가 저장한 점수만 올라간다, 관리자 제외, 정산은 두 번 돌려도 한 번만, 옛 hsummon_commit_ar 도 그대로 된다
  *
  *   node --experimental-strip-types scripts/pg-hsummon.ts <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)
@@ -87,6 +88,7 @@ import { EV, cleanCfg, featured, pickKey, towerPrize } from '../supabase/functio
 import { autoPlay } from '../supabase/functions/_shared/hsummon/battle.ts';
 import { cleanState, fightMinMs, fightOf, newState, runAction, type ActionId, type HsState } from '../supabase/functions/_shared/hsummon/rules.ts';
 import { AR, softReset, tierOf, weekReward } from '../supabase/functions/_shared/hsummon/arena.ts';
+import { WB, wbPrize, type WbRank } from '../supabase/functions/_shared/hsummon/daily.ts';
 
 /** service_role 로 부른다 (Edge Function 처럼) */
 async function svc(sql: string, params: unknown[] = []): Promise<any> {
@@ -109,8 +111,10 @@ async function step(u: string, action: ActionId, args: unknown[] = [], at?: numb
   const ar = { ...loaded.ar };
   if (ar.on !== false && action === 'arFind') ar.pool = await svc('select public.hsummon_arena_pool($1) r', [u]);
   if (ar.on !== false && action === 'arRank') ar.rank = await svc('select public.hsummon_arena_rank($1) r', [u]);
-  const r = runAction(before, action, args, { now, rnd, sia: Number(loaded.sia), inbox: loaded.inbox, ev: loaded.ev ?? null, ar });
-  const saved = await svc('select public.hsummon_commit_ar($1, $2, $3, $4, $5, $6) r', [u, loaded.version, JSON.stringify(r.state), r.spend, r.took, r.ar ? JSON.stringify(r.ar) : null]);
+  const soc: Record<string, unknown> = {};
+  if (action === 'wbRank') soc.wbRank = await svc('select public.hsummon_wboss_rank($1) r', [u]);
+  const r = runAction(before, action, args, { now, rnd, sia: Number(loaded.sia), inbox: loaded.inbox, ev: loaded.ev ?? null, ar, soc });
+  const saved = await svc('select public.hsummon_commit_soc($1, $2, $3, $4, $5, $6, $7) r', [u, loaded.version, JSON.stringify(r.state), r.spend, r.took, r.ar ? JSON.stringify(r.ar) : null, null]);
   return { state: r.state, out: r.out, sia: saved.sia, version: saved.version };
 }
 /** 상태를 손으로 고쳐 저장 (탑을 여는 등 준비용) */
@@ -754,6 +758,71 @@ ok(Number(await one(`select count(*)::int r from public.hsummon_grants where use
     await db.query('delete from public.profiles where id = $1', [p1]);
     ok(Number(await one('select count(*)::int r from public.hsummon_arena_log where def_user = $1', [p1])) === 0, '방어자가 계정을 지우면 그 기록도 사라진다');
   }
+}
+
+// ---------- 주간 보스 순위 (*_hsummon_wboss_rank.sql) ----------
+{
+  const u1 = await signUp('wbone'), u2 = await signUp('wbtwo'), u3 = await signUp('wbthree');
+  const cur = Number(await one('select public._hsummon_week(now()) r'));
+  for (const q of [`select public.hsummon_wboss_rank('${u1}') r`, 'select public._hsummon_wboss_settle_due() r', `select public._hsummon_wboss_put('${u1}', '{}'::jsonb) r`, `select count(*) r from public._hsummon_wboss_places(${cur})`,
+    `select public.hsummon_commit_soc('${u1}', 0, '{}'::jsonb, 0, '{}', null, null) r`, 'select count(*) r from public.hsummon_wboss', 'select count(*) r from public.hsummon_wboss_weeks_done',
+    `insert into public.hsummon_wboss (user_id, week, pts) values ('${u1}', ${cur}, 999999) returning 1 r`, 'update public.hsummon_wboss set pts = 999999 returning 1 r', `insert into public.hsummon_wboss_weeks_done (week) values (${cur}) returning 1 r`]) {
+    ok(/permission denied/.test(await err(u1, q)), `주간 보스: 기기는 못 건드린다: ${q.slice(0, 60)}`);
+  }
+  let same = true;
+  for (let p = 0; p <= 12; p++) if (Number(await one('select public._hsummon_wboss_prize($1) r', [p])) !== wbPrize(p)) same = false;
+  const stepDia = WB.rewards.reduce((n, x) => n + (x.dia ?? 0), 0);
+  ok(same && wbPrize(1) * 2 <= stepDia, 'SQL 의 순위 보상 = 규칙의 wbPrize · 1위도 단계 보상의 절반 이하');
+
+  const ready = async (u: string) => {
+    if (!(await svc('select public.hsummon_load($1) r', [u])).state?.starter) await step(u, 'starter', ['k_fire']);
+    await patch(u, (s) => {
+      s.stars = s.stars.map((x, i) => (i < WB.open ? 3 : x));
+      s.chars = ['k_fire', 'k_water', 'k_wind', 'k_earth'].map((c, i) => ({ u: 500 + i, c, st: 3, lv: 50, tr: 0, lk: 0, g: [0, 0, 0] }));
+      s.nid = 600; s.team = [500, 501, 502, 503];
+    });
+  };
+  for (const u of [u1, u2, u3, boss]) await ready(u);
+  // 실제 한 판: 규칙이 다시 돌려 확인한 점수가 올라간다
+  await step(u1, 'start', ['wboss']);
+  const st = (await svc('select public.hsummon_load($1) r', [u1])).state as HsState;
+  ok(Number(await one('select count(*)::int r from public.hsummon_wboss')) === 0, '시작만 해서는 순위에 오르지 않는다');
+  const f = fightOf(st.run!);
+  const fin = await step(u1, 'finish', [autoPlay(st.run!.my, f.waves, st.run!.seed, { rule: f.rule, limit: f.limit }).inputs]);
+  const pts1 = Number(fin.out.pts);
+  ok(pts1 > 0 && Number(await one('select pts r from public.hsummon_wboss where user_id = $1 and week = $2', [u1, cur])) === pts1, `전투의 점수가 표에 올라간다 (${pts1}점)`);
+  const at1 = await one('select at::text r from public.hsummon_wboss where user_id = $1', [u1]);
+  await step(u1, 'ping');
+  ok((await one('select at::text r from public.hsummon_wboss where user_id = $1', [u1])) === at1, '점수가 그대로면 오른 때도 그대로다');
+  const put = (u: string, pts: number, week = cur) => patch(u, (s) => { s.wb = { week, pts, day: s.day, used: 2, got: 0, best: pts }; }).then(() => step(u, 'ping'));
+  await put(u2, pts1 + 10); await put(u3, pts1); await put(boss, 9_999_999);
+  let rk = (await step(u1, 'wbRank')).out.rank as WbRank;
+  ok(rk.now.rows.map((x) => x.n).join() === 'wbtwo,wbone,wbthree' && rk.now.total === 3 && rk.now.me?.place === 2 && rk.now.rows[1].me, '순위: 점수 → 먼저 오른 사람, 관리자는 없다 · 내 등수');
+  ok(Object.keys(rk.now.rows[0]).sort().join() === 'me,n,p,place' && rk.last.rows.length === 0, '나가는 것은 등수 · 닉네임 · 점수뿐');
+  await patch(u1, (s) => { s.wb!.pts = 1; }); await step(u1, 'ping');
+  ok(Number(await one('select pts r from public.hsummon_wboss where user_id = $1 and week = $2', [u1, cur])) === pts1, '점수는 내려가지 않는다');
+  // 옛 함수 (배포 사이): 그대로 저장되고 순위만 건드리지 않는다
+  const l = await svc('select public.hsummon_load($1) r', [u3]);
+  ok(Number((await svc('select public.hsummon_commit_ar($1, $2, $3, 0, $4, null) r', [u3, l.version, JSON.stringify(l.state), []])).version) === Number(l.version) + 1, '옛 hsummon_commit_ar 로도 저장된다');
+  ok((await svcErr('select public.hsummon_commit_soc($1, $2, $3, 0, $4, null, null) r', [u3, l.version, JSON.stringify(l.state), []])).includes('conflict'), '버전이 다르면 conflict');
+  // 정산
+  await db.query('delete from public.hsummon_wboss_weeks_done');
+  await db.query('update public.hsummon_wboss set week = $1', [cur - 1]);
+  rk = (await step(u1, 'wbRank')).out.rank as WbRank;
+  ok(rk.last.rows.length === 3 && rk.last.me?.place === 2, '지난주 순위가 보인다');
+  ok(Number(await one('select public._hsummon_wboss_settle_due() r')) === 3 && Number(await one('select public._hsummon_wboss_settle_due() r')) === 0, '정산: 세 명에게 한 통씩, 다시 돌리면 0');
+  await db.query('delete from public.hsummon_wboss_weeks_done');
+  ok(Number(await one('select public._hsummon_wboss_settle_due() r')) === 0 && Number(await one(`select count(*)::int r from public.hsummon_grants where kind = 'wboss'`)) === 3, '정산 표시가 지워져도 우편은 한 통뿐 (unique)');
+  const dia0 = (await svc('select public.hsummon_load($1) r', [u2])).state.dia;
+  const got = await step(u2, 'ping');
+  const mail = got.state.mail.filter((m) => m.t === '주간 보스 1위 보상');
+  ok(mail.length === 1 && mail[0].r.dia === WB.rankDia[0] && (await step(u2, 'ping')).state.mail.filter((m) => m.t === '주간 보스 1위 보상').length === 1, '1위 우편이 한 번만 들어온다');
+  ok((await step(u2, 'mail', [mail[0].i])).state.dia === dia0 + WB.rankDia[0], '받으면 다이아 20');
+  await put(u3, 5, cur - 1);
+  ok(Number(await one('select pts r from public.hsummon_wboss where user_id = $1 and week = $2', [u3, cur - 1])) === pts1, '정산한 주의 점수는 더 받지 않는다');
+  ok(String(await one(`select sched r from cron.jobs where name = 'sia-hsummon-wboss-weekly'`)) === '7 20 * * 0', '크론: 월요일 05:07 KST');
+  await db.query('delete from public.profiles where id = $1', [u1]);
+  ok(Number(await one('select count(*)::int r from public.hsummon_wboss where user_id = $1', [u1])) === 0, '계정을 지우면 순위 줄도 사라진다');
 }
 
 // ---------- 캐릭터 삭제 ----------

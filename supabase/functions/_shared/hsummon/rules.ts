@@ -81,7 +81,10 @@ export interface HsState {
 export interface Grant { id: number; title: string; dia?: number; reward?: unknown }
 /** ev = 서버의 이벤트 설정 (없으면 상태에 적힌 것을 그대로 둔다) */
 /** ar = 서버가 주는 아레나 점수 · 방어 기록 · 상대 후보 (테스트 모드에는 없다 — arena.ts) */
-export interface Ctx { now: number; rnd: () => number; sia?: number; inbox?: Grant[]; ev?: unknown; ar?: ArCtx; /** 관리자 계정: 접속할 때마다 다이아 · 골드 · 경험치 물약을 가득 (서버가 계정을 보고 정한다. 관리자는 랭킹에서 빠져 있다) */ admin?: boolean }
+export interface Ctx { now: number; rnd: () => number; sia?: number; inbox?: Grant[]; ev?: unknown; ar?: ArCtx; /** 관리자 계정: 접속할 때마다 다이아 · 골드 · 경험치 물약을 가득 (서버가 계정을 보고 정한다. 관리자는 랭킹에서 빠져 있다) */ admin?: boolean;
+  /** 다른 사람과 이어지는 것 (읽기만): 주간 보스 순위 */
+  soc?: SocCtx }
+export interface SocCtx { wbRank?: unknown }
 /** 관리자 계정이 접속할 때 채워 주는 양 (주인 요청 2026-12-27) */
 export const ADMIN_FILL = { dia: 1_000_000, gold: 100_000_000, exp: 5_000_000 } as const;
 /** ar = 아레나 한 판의 결과: 저장할 때 SQL 이 점수에 더한다 */
@@ -93,7 +96,7 @@ export const ACTIONS = [
   'start', 'finish', 'quit', 'sweep', 'sweepBuy', 'dgSweep', 'attend', 'attendTotal', 'mission', 'missionAll',
   'ach', 'achAll', 'dex', 'dexAll', 'mail', 'mailAll', 'pass', 'passBuy', 'buyDia', 'buySub', 'buyPkg', 'newbie', 'story',
   'evOpen', 'evPulls', 'coupon',
-  'bond',
+  'bond', 'wbRank',
   ...AR_ACTIONS,
 ] as const;
 export type ActionId = (typeof ACTIONS)[number];
@@ -1117,6 +1120,8 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
     case 'coupon': break;
     // 인연: 이야기를 처음 읽었다고 적고 다이아를 준다 (bonds.ts)
     case 'bond': bondAction(s, args, out, arH); break;
+    // 주간 보스 순위: 서버(SQL hsummon_wboss_rank)가 만든 것을 그대로 넘긴다. 점수는 저장할 때 SQL 이 상태의 wb 에서 옮겨 적는다
+    case 'wbRank': if (!wbOpen(s.stars)) no('locked'); out.rank = ctx.soc?.wbRank ?? null; break;
     default:
       if (!isArAction(action)) no('bad action');
       arAction(s, action, args, arEnv, out, arH);

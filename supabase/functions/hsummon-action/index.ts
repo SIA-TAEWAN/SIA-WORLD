@@ -2,7 +2,7 @@
  * hsummon-action: 엘리멘탈 소환사의 동작 하나를 서버 시각 · 서버 난수로 처리한다 (*_hsummon.sql).
  * 입력 { action, args } (사용자 JWT 로 호출). 규칙은 _shared/hsummon/rules.ts — 화면 · 테스트 모드와 같은 코드 한 벌.
  *
- *   hsummon_load(user) → 규칙(runAction) → hsummon_commit_ar(user, version, state, spend, took, ar)  (= hsummon_commit + 아레나)
+ *   hsummon_load(user) → 규칙(runAction) → hsummon_commit_soc(user, version, state, spend, took, ar, soc)  (= hsummon_commit + 아레나 + 다른 사람과 이어지는 것)
  *   version 이 그사이 바뀌었으면(다른 탭 · 동시에 누름) 처음부터 다시 (최대 4번)
  *
  * 출력 { state, now, out, sia }: now = 서버 시각(ms), out = 이번 동작의 결과(뽑은 것 · 보상), sia = 지갑의 해피코인.
@@ -16,6 +16,8 @@
  * 아레나 (*_hsummon_arena.sql, 규칙 _shared/hsummon/arena.ts): hsummon_load 가 주는 ar(켜짐 · 내 점수 · 방어 기록)을 규칙에 넘긴다.
  *   상대 찾기(arFind)는 hsummon_arena_pool 의 후보를, 순위(arRank)는 hsummon_arena_rank 를 더해 넘긴다 — 둘 다 읽기만 한다.
  *   저장은 hsummon_commit_ar: hsummon_commit 과 같은 트랜잭션에서 방어 팀 스냅숏을 옮겨 적고, 규칙이 돌려준 한 판의 결과(r.ar)만큼 점수를 바꾼다.
+ *
+ * 주간 보스 순위 (*_hsummon_wboss_rank.sql): 저장(hsummon_commit_soc)이 상태의 주간 보스 점수를 순위 표에 옮겨 적고, 'wbRank' 가 hsummon_wboss_rank 를 읽어 넘긴다.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { RuleError, cleanState, isAction, newState, runAction } from '../_shared/hsummon/rules.ts';
@@ -95,22 +97,34 @@ Deno.serve(async (req) => {
         if (action === 'arFind') ar.pool = more; else ar.rank = more;
       }
 
+      // 다른 사람과 이어지는 것 (읽기만): 주간 보스 순위
+      const soc: Record<string, unknown> = {};
+      if (action === 'wbRank') {
+        const { data: more, error: moreErr } = await sb.rpc('hsummon_wboss_rank', { p_user: userId });
+        if (moreErr) {
+          if (moreErr.message === 'game closed') return json({ error: 'game closed' }, 400);
+          throw new Error(moreErr.message);
+        }
+        soc.wbRank = more;
+      }
+
       let r;
       try {
         const before = loaded.state ? cleanState(loaded.state, now) : newState(now);
-        r = runAction(before, action, args, { now, rnd, sia, inbox: Array.isArray(loaded.inbox) ? loaded.inbox : [], ev: loaded.ev ?? null, ar, admin });
+        r = runAction(before, action, args, { now, rnd, sia, inbox: Array.isArray(loaded.inbox) ? loaded.inbox : [], ev: loaded.ev ?? null, ar, soc, admin });
       } catch (e) {
         if (e instanceof RuleError) return json({ error: e.message }, 400);
         throw e;
       }
 
-      const { data: saved, error: saveErr } = await sb.rpc('hsummon_commit_ar', {
+      const { data: saved, error: saveErr } = await sb.rpc('hsummon_commit_soc', {
         p_user: userId,
         p_version: loaded.version,
         p_state: r.state,
         p_spend: r.spend,
         p_took: r.took,
         p_ar: r.ar ?? null,
+        p_soc: null,
       });
       if (saveErr) {
         if (saveErr.message === 'conflict') { await pause(attempt); continue; }

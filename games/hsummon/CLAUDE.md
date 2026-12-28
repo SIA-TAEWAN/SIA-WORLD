@@ -178,6 +178,12 @@ Six additions; spec in `PRD.md` ('팀 조합 효과' · '보스 기믹' · '졌�
 - **Bond reward**: all three stories read → `Spec.bd` (set in `specOf`, kept by `cleanSpec`) → HP · ATK +`K.bondStat` % in `statsOf`, plus the title line in the bond tab.
 - **Balance** (free player, `ONLY=f2p … scripts/sim-days.ts x 12 40`, median day the normal boss of regions 4 … 10 falls): no battle XP 4 · 6 · 9 · 11 · 19 · 22 · 35 → `winXp` 50 before this pass 3 · 4 · 8 · 9 · 15 · 20 · 28 → **after this pass with `K.winXp` 15: 3 · 6 · 8 · 10 · 15 · 21 · 34** (with 25 it was 3 · 5 · 7 · 10 · 14 · 17 · 28 — faster than before, so 15). The medians of 12 runs move by ±2 days between seed sets; compare paired runs only. Challenge income is about 20 dia/day (daily 10 + weekly 45 dia and one ticket).
 
+## Social features (2026-12-29 — `HS_RULES` stays 7)
+
+Things that connect players; spec in `PRD.md` ('주간 보스' · '도우미' · '아레나'). The Edge Function saves through **`hsummon_commit_soc(user, version, state, spend, took, ar, soc)`** (= `hsummon_commit_ar` plus the tables below, one transaction, same `version` conflict); `hsummon_commit_ar` stays callable, so an older Edge Function keeps working against the new database. Read-only material from other players reaches the rules as `ctx.soc`; `?local=1` fakes it in `net/api.ts`. Tests: `tests/social.test.ts`, `scripts/pg-hsummon.ts`.
+
+- **Weekly-boss ranking** (`20261228225834_hsummon_wboss_rank.sql`): `_hsummon_wboss_put` mirrors `state.wb` (`week`, `pts`) into `hsummon_wboss (user_id, week)` on **every** save — only this week's (or last week's while it is unsettled), never downwards, `at` moves only when the score does. So a score earned under the old function appears with the next action. Action `wbRank` → `hsummon_wboss_rank(user)` = `{ now, last }` (top 50 / top 10, own place, total; `rank_profiles`, so no admins). Prizes `WB.rankDia` / `WB.rank10` (`wbPrize`) = SQL `_hsummon_wboss_prize`; the first prize stays at or under half of the step rewards (tested). Settlement `_hsummon_wboss_settle_due()` copies the arena's (`hsummon_wboss_weeks_done`, `hsummon_grants` kind 'wboss', ref = week; up to 8 late weeks), pg_cron `sia-hsummon-wboss-weekly` Mon 05:07 KST.
+
 ## Latest migrations
 
 | What | File |
@@ -186,6 +192,7 @@ Six additions; spec in `PRD.md` ('팀 조합 효과' · '보스 기믹' · '졌�
 | `hsummon_load` · `_hsummon_settle_due` · `hsummon_grants` columns `kind` / `ref` / `reward` · coupons (`hsummon_coupons` · `_uses` · `_tries` · `hsummon_coupon_redeem` · `admin_hsummon_coupon` · `admin_hsummon_coupons` · `admin_hsummon_coupon_off`) · event periods (`hsummon_events` setting · `admin_hsummon_events` · `admin_hsummon_set_event`) · `_hsummon_reward_cap` · `_hsummon_reward_ok` | `20261224165927_hsummon_events.sql` |
 | Arena: `hsummon_arena` · `hsummon_arena_log` · `hsummon_arena_weeks_done` · `hsummon_load` (now with `ar`) · `hsummon_commit_ar` · `hsummon_arena_pool` · `hsummon_arena_rank` · view `hsummon_arena_ranking` · `_hsummon_arena_settle_due` · cron `sia-hsummon-arena-weekly` · `admin_hsummon_arena` · setting `hsummon_arena` | `20261225035017_hsummon_arena.sql` |
 | 기간 한정 픽업: `admin_hsummon_set_pickup` (writes the `pick` key of the `hsummon_events` setting; `hsummon_load` · `admin_hsummon_events` · `admin_hsummon_set_event` are not redefined) | `20261225050753_hsummon_pickup.sql` |
+| 주간 보스 순위: `hsummon_wboss` · `hsummon_wboss_weeks_done` · `hsummon_wboss_rank` · `_hsummon_wboss_places` · `_hsummon_wboss_put` · `_hsummon_wboss_prize` · `_hsummon_wboss_settle_due` · cron `sia-hsummon-wboss-weekly` | `20261228225834_hsummon_wboss_rank.sql` |
 
 ## Commands
 

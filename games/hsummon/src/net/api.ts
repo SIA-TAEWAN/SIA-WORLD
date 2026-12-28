@@ -1,6 +1,8 @@
-import { RuleError, cleanState, newState, runAction, type ActionId, type Grant, type HsState } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
+import { RuleError, cleanState, newState, runAction, type ActionId, type Grant, type HsState, type SocCtx } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { EV, cleanCfg, couponCode, pickOff, type EvCfg } from '../../../../supabase/functions/_shared/hsummon/events.ts';
-import { tierOf } from '../../../../supabase/functions/_shared/hsummon/arena.ts';
+import { botName, tierOf } from '../../../../supabase/functions/_shared/hsummon/arena.ts';
+import { wbOf, type WbRank, type WbRankWeek } from '../../../../supabase/functions/_shared/hsummon/daily.ts';
+import { dayOf, weekOf } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import { BOND_N } from '../../../../supabase/functions/_shared/hsummon/bonds.ts';
 import { LOCAL_MODE, params } from './local';
 import { worldSupabase } from './world';
@@ -70,6 +72,7 @@ async function createSupabaseApi(): Promise<HsApi> {
  *     보스 글자만 적으면 지금부터) · off 로 끔. 전설 보스(b_…)만 된다 — 다른 글자는 규칙이 버려서 주간 픽업 그대로
  *   아레나 (상대는 모두 연습 상대 · 주간 정산은 주가 바뀔 때 기기에서): &arena=1500 들어온 것으로 하고 그 점수로 (2-10 을 깨야 열린다 — &clear=20 과 함께)
  *     &arused=5 오늘 입장을 그만큼 쓴 것으로 · &arcoin=2000 아레나 코인 · &arwin=19 이번 주 승리 수 (싸운 횟수도) · &arlog=1 방어 기록 세 줄
+ *   주간 보스 순위: 늘 가짜 소환사 열둘 (이번 주 · 지난주), 내 점수가 있으면 그 사이에
  *   인연 (화면 확인용 · 보상 없이): &bond=1 가진 캐릭터마다 이야기 한 편을 읽은 것으로 (0 … 3 · 0 은 모두 안 읽은 것으로). 이야기는 레벨 10 · 30 · 50 에 열린다 — &level=30 과 함께
  *   쿠폰 (서버에서는 표 hsummon_coupons — 여기 것은 이 테스트 모드에만 있다): LOCAL-TEST 되는 것 · LOCAL-OLD 기간이 지난 것
  */
@@ -77,6 +80,20 @@ const LOCAL_COUPONS: Record<string, { title: string; reward: Record<string, numb
   'LOCAL-TEST': { title: '테스트 쿠폰', reward: { dia: 50, tc: 1 } },
   'LOCAL-OLD': { title: '지난 쿠폰', reward: { dia: 1 }, expired: true },
 };
+/** 테스트 모드의 주간 보스 순위: 가짜 소환사 열둘 사이에 나를 넣는다 */
+function localWbRank(s: HsState, now: number): WbRank {
+  const week = weekOf(dayOf(now));
+  const mine = wbOf(s.wb, dayOf(now), week).pts;
+  const make = (w: number, me: number): WbRankWeek => {
+    const all = Array.from({ length: 12 }, (_, i) => ({ n: botName(w * 31 + i), p: 61_000 - i * 4_700 - ((w * 37 + i * 911) % 900), me: false }));
+    if (me > 0) all.push({ n: '나', p: me, me: true });
+    const rows = all.sort((a, b) => b.p - a.p).map((x, i) => ({ place: i + 1, ...x }));
+    const my = rows.find((x) => x.me);
+    return { week: w, rows, me: my ? { place: my.place, p: my.p } : null, total: rows.length };
+  };
+  const last = make(week - 1, 0);
+  return { now: make(week, mine), last: { ...last, rows: last.rows.slice(0, 10) } };
+}
 function createLocalApi(): HsApi {
   const KEY = 'sia:hsummon:local';
   let skew = Number(localStorage.getItem(KEY + ':skew')) || 0;
@@ -155,9 +172,12 @@ function createLocalApi(): HsApi {
         try { localStorage.setItem(KEY + ':coupons', JSON.stringify([...used, code])); } catch { /* 이번 것만 */ }
         inbox.push({ id: copy.nid, title: c.title, reward: c.reward });
       }
+      // 다른 사람과 이어지는 것: 서버 대신 가짜 자료
+      const soc: SocCtx = {};
+      if (action === 'wbRank') soc.wbRank = localWbRank(copy, now());
       let r;
       try {
-        r = runAction(copy, action, JSON.parse(JSON.stringify(args)), { now: now(), rnd, sia, inbox, ev });
+        r = runAction(copy, action, JSON.parse(JSON.stringify(args)), { now: now(), rnd, sia, inbox, ev, soc });
       } catch (e) {
         if (e instanceof RuleError) throw new ApiError(e.message);
         throw e;
