@@ -7,9 +7,13 @@ import { $, G, ROLE_IC, SLOT_IC, calm, call, closePop, confirmPop, cur, elDot, e
 import { bondBody, bondHi, bondNew, onBond } from './bond';
 import { bigText, confetti, ringAt } from './fx';
 import { sfx } from '../sfx';
+import { featFresh } from '../unlock';
+import { growNudge } from '../grow';
 
 /** 기사단 화면의 작은 탭: 팀 · 캐릭터 · 장비 */
 let mode: 'team' | 'chars' | 'gears' = 'team';
+/** 기사단에서 지금 보는 작은 탭 (app.ts 가 '새로 열린 장비' 점을 지울 때 본다) */
+export const teamMode = (): string => mode;
 /** 캐릭터 창의 작은 탭: 정보 · 성장 · 장비 · 인연 (ui/bond.ts) */
 let dTab = 'info';
 let filter: Elem | '' = '';
@@ -82,7 +86,7 @@ function detail(u: number, tab = dTab): void {
   const p = pop(`<div class="dhero g${d.grade}${hi ? ' says' : ''}" style="--el:${ELEM_CSS[d.elem]}">${lockBtn(!!ch.lk)}<img class="dimg" alt="" src="${faceOf(ch.c, ch.st)}" />${hi ? `<q class="bsay">${esc(hi)}</q>` : ''}
       <div class="dname"><h2>${elDot(d.elem)}${d.name}${ch.tr ? '<em>+' + ch.tr + '</em>' : ''}</h2>
       <span class="dsub"><span class="stg">${'★'.repeat(ch.st)}<i>${'★'.repeat(maxStage(d) - ch.st)}</i></span><b>Lv.${ch.lv}</b>${roleTag(d.role)}<small>${gradeName(ch.c)}</small></span></div></div>
-    ${seg('dt', [['info', '정보'], ['grow', '성장', atCap && feeds.length && canFuse(ch) ? 'promote' : ''], ['gear', '장비'], ['bond', '인연']], tab).replace('data-dt="bond">', 'data-dt="bond">' + (bondNew(ch.c) ? '<i class="dot"></i>' : ''))}<div class="dbody">${body}</div>`, { wide: true });
+    ${seg('dt', [['info', '정보'], ['grow', '성장', atCap && feeds.length && canFuse(ch) ? 'promote' : ''], ['gear', '장비'], ['bond', '인연']], tab).replace('data-dt="bond">', 'data-dt="bond">' + (bondNew(ch.c) ? '<i class="dot"></i>' : '')).replace('data-dt="grow">', 'data-dt="grow">' + (tab !== 'grow' && growNudge(s).has(u) ? '<i class="dot"></i>' : ''))}<div class="dbody">${body}</div>`, { wide: true });
   onSeg(p, 'dt', (id) => detail(u, id));
   const lv = async (n: number): Promise<void> => {
     // 무엇이 모자란지 가려서 알린다 (서버의 답은 골드와 물약을 가리지 않고 '골드가 부족해요' 다)
@@ -208,12 +212,14 @@ export function drawTeam(v: HTMLElement): void {
   const gOpen = gearOpen(s);
   // 인연: 새 이야기를 읽을 수 있는 캐릭터 (종류마다 가장 레벨이 높은 한 명) 의 카드와 '캐릭터' 탭에 빨간 점
   const news = new Set(bondNews(s));
-  const tabs = seg('tm', [['team', '팀', 'party'], ['chars', `캐릭터 ${s.chars.length}`, 'guild'], ['gears', `장비 ${s.gears.length}`, 'armor']], mode).replace('data-tm="chars">', 'data-tm="chars">' + (news.size ? '<i class="dot"></i>' : ''));
+  const tabs = seg('tm', [['team', '팀', 'party'], ['chars', `캐릭터 ${s.chars.length}`, 'guild'], ['gears', `장비 ${s.gears.length}`, 'armor']], mode).replace('data-tm="chars">', 'data-tm="chars">' + (news.size ? '<i class="dot"></i>' : '')).replace('data-tm="gears">', 'data-tm="gears">' + (featFresh('gear') ? '<i class="dot"></i>' : ''));
+  // 처음 온 사람: 지금 레벨을 올리면 좋은 팀 캐릭터에 'UP' 딱지 (src/grow.ts)
+  const grow = growNudge(s);
   let html: string;
   if (mode === 'team') {
     const team = s.team.map((u, i) => {
       const ch = u ? charOf(s, u) : undefined;
-      return ch ? ownCard(ch, { cls: 'slot' + (pickSlot === i ? ' sel' : ''), dot: news.has(ch.u) }).replace('<button', `<button data-i="${i}"`) : `<button class="cc empty slot${pickSlot === i ? ' sel' : ''}" type="button" data-i="${i}" aria-label="빈 자리"><span class="pic"><b class="plusic">+</b></span><span class="nm">비어 있음</span></button>`;
+      return ch ? ownCard(ch, { cls: 'slot' + (pickSlot === i ? ' sel' : ''), dot: news.has(ch.u), lvu: grow.has(ch.u) }).replace('<button', `<button data-i="${i}"`) : `<button class="cc empty slot${pickSlot === i ? ' sel' : ''}" type="button" data-i="${i}" aria-label="빈 자리"><span class="pic"><b class="plusic">+</b></span><span class="nm">비어 있음</span></button>`;
     }).join('');
     const cnt = new Map<Elem, number>();
     for (const u of s.team) { const ch = charOf(s, u); if (ch) cnt.set(CHAR[ch.c].elem, (cnt.get(CHAR[ch.c].elem) ?? 0) + 1); }
@@ -224,7 +230,7 @@ export function drawTeam(v: HTMLElement): void {
       <div class="rowlab"><span>앞줄</span><span>뒷줄</span></div>
       <div class="cards four teamrow">${team}</div>${sets ? `<div class="chips center">${sets}</div>` : ''}
       ${pickSlot >= 0 ? `<div class="sec">${ic('guild')}바꿀 자리나 넣을 캐릭터를 눌러요</div><div class="cards four clist">${bench.map((c) => ownCard(c)).join('')}</div>`
-        : '<p class="hint">자리를 누르면 바꿀 수 있어요 · 같은 속성 2명부터 보너스</p>'}`;
+        : `<p class="hint">${grow.size ? '<b class="lvu in">UP</b> 표시된 캐릭터는 레벨을 올릴 수 있어요 · 두 번 누르면 정보' : '자리를 누르면 바꿀 수 있어요 · 같은 속성 2명부터 보너스'}</p>`}`;
   } else if (mode === 'chars') {
     const order = (a: Char, z: Char): number => (sortBy === 1 ? z.lv - a.lv || z.st - a.st : sortBy === 2 ? CHAR[z.c].grade - CHAR[a.c].grade || z.st - a.st : sortBy === 3 ? ROLES.indexOf(CHAR[a.c].role) - ROLES.indexOf(CHAR[z.c].role) : 0) || power(z) - power(a);
     const chars = s.chars.filter((c) => (!filter || CHAR[c.c].elem === filter) && (gradeF < 0 || CHAR[c.c].grade === gradeF) && (!roleF || CHAR[c.c].role === roleF)).sort(order);
@@ -232,7 +238,7 @@ export function drawTeam(v: HTMLElement): void {
         <div class="chips"><button class="chip" type="button" id="sortBtn" aria-label="정렬"><i class="sorti"></i>${SORTS[sortBy]}</button><button class="chip${gradeF < 0 ? '' : ' on g' + gradeF}" type="button" id="gradeBtn" aria-label="등급">${gradeF < 0 ? '모든 등급' : GRADE_NAME[gradeF]}</button><button class="chip${roleF ? ' on' : ''}" type="button" id="roleBtn" aria-label="역할">${roleF ? ic(ROLE_IC[roleF as keyof typeof ROLE]) + ROLE[roleF as keyof typeof ROLE].name : '모든 역할'}</button>
         <small class="cnt">${s.chars.length}/${BAG_MAX}</small><button class="chip menub" type="button" id="bulkBtn" aria-label="한꺼번에 하기"><i></i><i></i><i></i></button></div></div>
       ${selling ? `<div class="sellbar"><span>${ic('release')}캐릭터를 눌러요</span><button class="btn quiet" id="sellCancel" type="button">취소</button><button class="btn gold" id="sellGo" type="button">${selling.size}명 내보내기</button></div>` : ''}
-      <div class="cards four clist">${chars.map((c) => ownCard(c, { cls: (s.team.includes(c.u) ? 'inteam' : '') + (selling?.has(c.u) ? ' sel' : ''), up: canFuse(c) && s.chars.some((m) => canFeed(s, c, m)), dot: news.has(c.u) })).join('')}</div>${chars.length ? '' : `<p class="emptyst">${ic('guild')}<small>맞는 캐릭터가 없어요</small></p>`}`;
+      <div class="cards four clist">${chars.map((c) => ownCard(c, { cls: (s.team.includes(c.u) ? 'inteam' : '') + (selling?.has(c.u) ? ' sel' : ''), up: canFuse(c) && s.chars.some((m) => canFeed(s, c, m)), dot: news.has(c.u), lvu: grow.has(c.u) })).join('')}</div>${chars.length ? '' : `<p class="emptyst">${ic('guild')}<small>맞는 캐릭터가 없어요</small></p>`}`;
   } else {
     const gears = s.gears.slice().sort((a, z) => GEAR[z.g].grade - GEAR[a.g].grade || GEAR[a.g].slot - GEAR[z.g].slot || z.p - a.p);
     html = gOpen ? `${gears.length ? `<div class="filters"><div class="chips"><small class="cnt">${gears.length}/${BAG_MAX}</small><button class="chip menub" type="button" id="bulkBtn" aria-label="한꺼번에 하기"><i></i><i></i><i></i></button></div></div>` : ''}<div class="cards four clist">${gears.map((g) => gearCard(g, { cls: wornBy(s, g.u) ? 'inteam' : '' })).join('')}</div>${gears.length ? '' : `<p class="emptyst">${ic('armor')}<small>스테이지 · 장비 던전 · 장비 뽑기에서 얻어요</small></p>`}` : `<p class="locknote"><img class="lockic" alt="잠김" src="${icon('lock')}" />1-${K.gearOpen} 클리어 뒤 열려요</p>`;

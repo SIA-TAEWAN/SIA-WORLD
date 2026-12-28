@@ -7,7 +7,8 @@ import type { BattleView } from '../battle/scene';
 import { bgOf, faceOf } from '../battle/looks';
 import { $, calm, G, call, closePop, confirmPop, esc, ic, icon, pop, rewardTiles, showToast, flash, title as popTitle } from './core';
 import { SETTINGS } from '../settings';
-import { OPEN_AT, TOOL_NAME, autoOpen, newlyOpen, speedOpen, type Tool } from '../unlock';
+import { FEAT, OPEN_AT, TOOL_NAME, autoOpen, markFeats, newFeats, newlyOpen, speedOpen, type Tool } from '../unlock';
+import { growNudge } from '../grow';
 import { starCrit } from '../stars';
 import { ambient, bigText, confetti, shakeApp } from './fx';
 import { STORY } from './story';
@@ -146,6 +147,7 @@ function buttons(b: Battle, u: BU | null): void {
   if (u && hasUlt(u.def, u.st) && u.gauge < 100) ult.insertAdjacentHTML('beforeend', `<i class="cd g" aria-label="게이지 ${Math.floor(u.gauge)}%">${Math.floor(u.gauge)}%</i>`);
   ult.classList.toggle('ready', !!u && on && b.canUlt(u));
   $('#bNote').textContent = '';
+  $('#bNote').classList.remove('tip');
 }
 
 /** 내 차례: 행동과 대상을 받는다 */
@@ -160,6 +162,7 @@ function ask(b: Battle, u: BU): Promise<[number, number]> {
       const list = b.choices(u, sk);
       if (list.length === 1) return done(a, list[0].i);
       view?.mark(list.map((x) => x.i));
+      $('#bNote').classList.remove('tip');
       $('#bNote').textContent = sk.n + ': ' + sk.d + ' — 대상을 눌러요';
       tapTarget = (i) => { if (list.some((x) => x.i === i)) done(a, i); };
     };
@@ -170,6 +173,7 @@ function ask(b: Battle, u: BU): Promise<[number, number]> {
     autoHook = () => { const [a, t] = b.ai(u); done(a, t); };
     // 기본 공격은 바로 고를 수 있게 대상을 미리 보여 준다
     choose0(b, u, done);
+    if (guideOn) tip(b, u);
   });
 }
 function choose0(b: Battle, u: BU, done: (a: number, t: number) => void): void {
@@ -179,6 +183,29 @@ function choose0(b: Battle, u: BU, done: (a: number, t: number) => void): void {
   tapTarget = (i) => { if (list.some((x) => x.i === i)) done(0, i); };
 }
 let autoHook: (() => void) | null = null;
+/**
+ * 첫 전투 안내: 배속이 열리기 전 (1-3 을 깨기 전) 의 보통 스테이지에서, 내 차례마다 버튼 위 띠 (#bNote) 에 한 줄씩.
+ * 1-1 을 처음 깰 때까지는 누르는 법 · 스킬 · 게이지 · 상태 보기를 차례로, 그 뒤로는 상성 한 줄과 '필살기가 찼다' 만 알린다.
+ * 한 전투에 같은 말은 한 번. 스킬 · 필살기를 눌러 대상을 고를 때는 그 설명이 띠를 덮는다. 화면 안내일 뿐 규칙과 상관없다.
+ */
+let guideOn = false;
+const guideSaid = new Set<string>();
+function tip(b: Battle, u: BU): void {
+  const first = !(G.s.stars[0] > 0);
+  const list: [string, boolean, string][] = [
+    ['ult', b.canUlt(u), '게이지가 가득 찼어요 · 금빛 필살기를 눌러 보세요'],
+    ['hit', first, '빨간 화살표가 뜬 적을 누르면 공격해요'],
+    ['skill', first && b.canSkill(u), '스킬은 더 세요 · 쓰고 나면 잠시 쉬어요'],
+    ['gauge', first && hasUlt(u.def, u.st), '때리고 맞을수록 필살기 게이지가 차요'],
+    ['info', first, '얼굴을 누르면 상태와 고유 능력이 보여요'],
+    ['edge', !first, "유리한 속성으로 치면 '효과적!' · 피해가 커져요"],
+  ];
+  const t = list.find(([k, ok]) => ok && !guideSaid.has(k));
+  if (!t) return;
+  guideSaid.add(t[0]);
+  $('#bNote').textContent = t[2];
+  $('#bNote').classList.add('tip');
+}
 
 /** 자동 · 배속 단추의 모습을 지금 상태에 맞춘다 (잠겼으면 자물쇠 그림 · 흐리게). 전투를 시작할 때마다 부른다 — 그사이에 열렸을 수 있다 */
 function syncTools(): void {
@@ -260,8 +287,9 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   const bg = kind === 'arena' ? bgOf('tower', 1) : bgOf(kind, id);
   const title = kind === 'arena' ? 'vs ' + (run.opp?.n ?? '상대') : kind === 'stage' ? stageName(id) + ' ' + REGIONS[region - 1].name + (hell ? ' · 지옥' : hard ? ' · 어려움' : '') : kind === 'tower' ? '끝없는 탑 ' + id + '층' : DG[id].name + ' ' + tier + '단계';
   // 이 전투를 시작할 때의 진행 (끝난 뒤와 견줘, 새로 열린 배속 · 자동을 결과 창에 알린다)
-  const starsBefore = { stars: G.s.stars.slice() };
+  const starsBefore = { stars: G.s.stars.slice(), hstars: G.s.hstars.slice() };
   playing = true; quitAsked = false;
+  guideOn = kind === 'stage' && run.tier === 0 && !speedOpen(G.s); guideSaid.clear();
   syncTools();
   document.body.classList.add('infight');
   closePop();
@@ -333,7 +361,13 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   // 이번 승리로 열린 전투 기능 (배속 1-3 · 자동 1-5): 결과 창에 한 줄씩, 다음 전투에서 그 단추가 반짝인다
   const opened = newlyOpen(starsBefore, G.s);
   for (const k of opened) fresh.add(k);
-  const openedHtml = opened.map((k) => `<p class="opened">${ic(k)}<span><b>${TOOL_NAME[k]}</b>${k === 'auto' ? '가' : '이'} 열렸어요</span></p>`).join('');
+  // 같이 열린 놀 거리 (장비 · 던전 · 탑 · 아레나 · 어려움 · 지옥): 한 줄씩 알리고, 가 볼 때까지 그 탭에 빨간 점 (src/unlock.ts)
+  const feats = win ? newFeats(starsBefore, G.s) : [];
+  markFeats(feats);
+  // 처음 온 사람: 다음 스테이지의 권장 레벨보다 낮고 올릴 재료가 있으면 어디서 올리는지 한 줄 (src/grow.ts)
+  const growHtml = win && kind === 'stage' && growNudge(G.s).size ? `<p class="opened grow">${ic('promote')}<span><b>레벨</b>을 올릴 수 있어요<small>기사단 → 캐릭터를 눌러 → 성장</small></span></p>` : '';
+  const openedHtml = opened.map((k) => `<p class="opened">${ic(k)}<span><b>${TOOL_NAME[k]}</b>${k === 'auto' ? '가' : '이'} 열렸어요</span></p>`).join('')
+    + feats.map((k) => `<p class="opened">${ic(FEAT[k].icon)}<span>${FEAT[k].line}<small>${FEAT[k].where}</small></span></p>`).join('') + growHtml;
   const act = await new Promise<string>((ok) => {
     const tips = '<p><small>레벨을 올리거나, 적 속성에 강한 캐릭터로 바꿔 보세요.</small></p>';
     const crit = ['클리어', '모두 생존', K.fastRounds + '턴 안에'];

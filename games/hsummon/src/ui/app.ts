@@ -16,10 +16,12 @@ import { SETTINGS, setSetting } from '../settings';
 import { bindTapSpark, confetti, roll, shakeApp } from './fx';
 import { gachaSfx } from '../sfx';
 import { bindBattle, fight, fightBusy, inBattle, playStory } from './fight';
-import { drawTeam } from './team';
+import { drawTeam, teamMode } from './team';
 import { arenaEnter, arenaForfeit, drawArena } from './arena';
 import { drawMore, openAttend, openMail } from './more';
 import { leftText } from './events';
+import { featFresh, seenFeat, type Feat } from '../unlock';
+import { growNudge } from '../grow';
 
 export { showToast };
 type Tab = 'adv' | 'team' | 'gacha' | 'shop' | 'more';
@@ -53,12 +55,17 @@ function drawTop(): void {
   const d = dots(s, G.d.api.now());
   $('#mailBtn .dot').classList.toggle('hidden', !d.mail);
   $('#attendBtn .dot').classList.toggle('hidden', !d.attend);
-  $('#tabAdv .dot').classList.toggle('hidden', !d.arena);
-  $('#tabTeam .dot').classList.toggle('hidden', !(d.fuse || d.bond));
+  // 방금 열려 아직 가 보지 않은 탑 · 던전 · 아레나 · 장비 (src/unlock.ts), 처음 온 사람의 '레벨을 올릴 때' (src/grow.ts) 도 점으로 알린다
+  $('#tabAdv .dot').classList.toggle('hidden', !(d.arena || ADV_FEATS.some(featFresh)));
+  $('#tabTeam .dot').classList.toggle('hidden', !(d.fuse || d.bond || featFresh('gear') || growNudge(s).size > 0));
   $('#tabGacha .dot').classList.toggle('hidden', !d.pick);
   $('#tabMore .dot').classList.toggle('hidden', !(d.mission || d.ach || d.dex || d.pass || d.newbie || d.event));
 }
+/** 모험의 작은 탭 가운데, 열린 것을 알리는 점이 붙는 곳 */
+const ADV_FEATS: readonly Feat[] = ['tower', 'dg', 'arena'];
 function draw(): void {
+  // 새로 열린 곳을 지금 보고 있으면 그 점은 지운다
+  if (!inBattle()) { if (tab === 'adv' && ADV_FEATS.includes(advTab as Feat)) seenFeat(advTab as Feat); if (tab === 'team' && teamMode() === 'gears') seenFeat('gear'); }
   drawTop();
   if (inBattle()) return;
   for (const b of document.querySelectorAll<HTMLElement>('#tabs .tab')) b.classList.toggle('on', b.dataset.tab === tab);
@@ -208,7 +215,7 @@ const DG_REW = (): string[][] => [[CUR.gold.img], [CUR.exp.img], [CUR.stone.img,
 const lockIc = (): string => `<img class="lockic" alt="잠김" src="${icon('lock')}" />`;
 function drawAdv(v: HTMLElement): void {
   const s = G.s, t = G.d.api.now();
-  const tabs = seg('adv', [['stage', '스테이지', 'dungeon'], ['tower', '탑', 'tower'], ['dg', '던전', 'party'], ['arena', '아레나', 'trophy']], advTab).replace('data-adv="arena">', 'data-adv="arena">' + (dots(s, t).arena ? '<i class="dot"></i>' : ''));
+  const tabs = seg('adv', [['stage', '스테이지', 'dungeon'], ['tower', '탑', 'tower'], ['dg', '던전', 'party'], ['arena', '아레나', 'trophy']], advTab).replace(/data-adv="(tower|dg|arena)">/g, (m, k: Feat) => m + ((k === 'arena' && dots(s, t).arena) || featFresh(k) ? '<i class="dot"></i>' : ''));
   const open = (i: number): boolean => stageOpen(s, i);
   if (advTab === 'arena') drawArena(v, tabs);
   else if (advTab === 'tower') {
@@ -291,6 +298,23 @@ function spotlight(c: string, fresh: boolean): Promise<void> {
     window.setTimeout(() => { el.classList.add('hidden'); el.innerHTML = ''; ok(); }, 1150);
   });
 }
+/**
+ * 소환 연출: 결과보다 먼저 마법진이 돌다가 터진다 (저절로 지나간다 — 누를 것이 없다). 빛의 색이 이번에 나온 가장 높은 등급이다:
+ * 일반은 은빛 그대로, 영웅 · 전설은 도는 중에 한 단계씩 색이 올라간다 (은 → 파랑 → 금). 그림은 CSS 뿐 (style.css .summon)
+ */
+const SUMMON_MS = [700, 1000, 1300];
+function summon(best: number): Promise<void> {
+  return new Promise((ok) => {
+    const el = $('#cutin');
+    const g = Math.min(2, Math.max(0, best));
+    el.innerHTML = `<div class="summon r${g}" style="--d:${SUMMON_MS[g]}ms"><i class="sm-rays"></i><i class="sm-ring"></i><i class="sm-ring in"></i><i class="sm-orb"></i>${g ? '<i class="sm-up"></i>' : ''}${g > 1 ? '<i class="sm-up two"></i>' : ''}</div>`;
+    el.classList.remove('hidden');
+    // 색이 올라가는 순간마다 한 음씩 높게
+    for (let i = 1; i <= g; i++) window.setTimeout(() => { if (!el.classList.contains('hidden')) G.d.sfx('gacha_flip', 1 + i * 0.26); }, (SUMMON_MS[g] * (g === 1 ? 0.5 : i === 1 ? 0.34 : 0.62)));
+    // 끝: 전설은 바로 이어지는 큰 그림이 금빛으로 번쩍이므로, 그 아래 등급만 여기서 한 번 희게
+    window.setTimeout(() => { el.classList.add('hidden'); el.innerHTML = ''; if (g < 2) flash(); ok(); }, SUMMON_MS[g]);
+  });
+}
 /** 뽑은 것을 한 장씩 보여 준다. 등급마다 빛이 다르고, '늘 건너뛰기'를 켜면 결과만 바로 보여 준다 */
 export async function reveal(pulls: Pull[], head = '뽑기 결과'): Promise<void> {
   const gradeOf = (p: Pull): number => (p.pick ? 2 : p.c ? CHAR[p.c].grade : p.g ? GEAR[p.g].grade : 0);
@@ -298,8 +322,8 @@ export async function reveal(pulls: Pull[], head = '뽑기 결과'): Promise<voi
   const skip = (): boolean => SETTINGS.skipGacha || calm();
   const spots = skip() ? [] : pulls.filter((x) => x.c && CHAR[x.c].grade === 2).slice(0, 3);
   // 연출 동안에는 창이 없어 아래의 뽑기 단추가 그대로 눌린다: 넘기려고 누른 손가락이 한 번 더 뽑지 않게 화면을 잠근다 (style.css body.hold)
-  if (spots.length) document.body.classList.add('hold');
-  try { for (const p of spots) await spotlight(p.c!, !!p.fresh); } finally { document.body.classList.remove('hold'); }
+  if (!skip()) document.body.classList.add('hold');
+  try { if (!skip()) await summon(best); for (const p of spots) await spotlight(p.c!, !!p.fresh); } finally { document.body.classList.remove('hold'); }
   return new Promise((ok) => {
     if (best >= 2) flash('gold');
     if (!skip() && best >= 1) confetti(best >= 2 ? 'big' : 'win');
