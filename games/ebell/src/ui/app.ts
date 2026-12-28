@@ -14,6 +14,7 @@ import { ERA } from '../gfx/stage.ts';
 import { TILTS, View, loading, type Standee } from '../gfx/view.ts';
 import { AUTO_SLOT, SLOTS, type Api, type Info } from '../net/api.ts';
 import { enterLandscape, worldHome, type SoundModule } from '../net/world.ts';
+import { blipLog, hushBlip, setTalkBlip, shownAt, talkBlip } from './blip.ts';
 import { DIFF, GAUGE, MAX_PLUS, MAX_POTION, upCost, type Diff } from '../sim/rules.ts';
 import { SWAP_CD, World, type Ev, type Mob } from '../sim/world.ts';
 import { CG, accPic, backPic, btnPic, elemIcon, esc, folkOf, icon, mug, portrait, scenePic, skillIcon, stand } from './art.ts';
@@ -26,7 +27,7 @@ const FACE: Record<Face, string> = { calm: '', smile: '😊', angry: '💢', sad
 const STEP = 1 / 60;
 interface Ctx { api: Api; info: Info; sound: SoundModule | null; openRanking: () => void; admin: boolean }
 /** calm 화면 흔들림 · 번쩍임 줄이기 · buzz 진동 · big 글자 크게 (대사 · 메뉴) · auto 대화 자동 넘김 · pad 조작 버튼 크기 · padX 좌우 위치 · padY 높이 (모두 0 … 2) */
-interface Settings { gfx: 'auto' | 0 | 1 | 2 | 3; /** 카메라 각도: 0 위에서 · 1 보통 · 2 옆에서 (view.ts 의 TILTS) */ cam: 0 | 1 | 2; calm: boolean; buzz: boolean; big: boolean; auto: boolean; pad: 0 | 1 | 2; padX: 0 | 1 | 2; padY: 0 | 1 | 2 }
+interface Settings { gfx: 'auto' | 0 | 1 | 2 | 3; /** 카메라 각도: 0 위에서 · 1 보통 · 2 옆에서 (view.ts 의 TILTS) */ cam: 0 | 1 | 2; calm: boolean; buzz: boolean; big: boolean; auto: boolean; /** 대사 소리 (글자가 찍힐 때의 '또또또') */ blip: boolean; pad: 0 | 1 | 2; padX: 0 | 1 | 2; padY: 0 | 1 | 2 }
 /** 조작 버튼: 크기(배) · 오른쪽 끝에서 안쪽으로(rem) · 아래에서 위로(rem). 가장 큰 조합도 568×320 에서 메뉴 버튼 · 연타 수와 겹치지 않는다 */
 const PAD_SIZE = [0.86, 1, 1.15], PAD_X = [0, 1.4, 2.8], PAD_Y = [0, 1.2, 2.4];
 /** 처음 한 번씩만 보여 주는 조작 안내 (버튼이 빛나고 한 줄). 위에서부터 먼저 */
@@ -46,12 +47,13 @@ export function startApp(ctx: Ctx): void {
   const view = new View($<HTMLCanvasElement>('#game'), $<HTMLCanvasElement>('#hud'));
   const ctl = new Controls($('#touch'), $('#stick'), { bAtk: $('#bAtk'), bJump: $('#bJump'), bSwap: $('#bSwap'), bS1: $('#bS1'), bS2: $('#bS2'), bPot: $('#bPot') });
   for (const [id, k] of Object.entries(KEY_HINT)) $('#' + id).dataset.key = k;
-  const set: Settings = { gfx: 'auto', cam: 2, calm: false, buzz: true, big: false, auto: false, pad: 1, padX: 0, padY: 0 };
-  try { const v = JSON.parse(localStorage.getItem('ebell:set') ?? 'null'); if (v && typeof v === 'object') { if (v.gfx === 'auto' || [0, 1, 2, 3].includes(v.gfx)) set.gfx = v.gfx; for (const k of ['calm', 'buzz', 'big', 'auto'] as const) if (typeof v[k] === 'boolean') set[k] = v[k]; for (const k of ['pad', 'padX', 'padY', 'cam'] as const) if (v[k] === 0 || v[k] === 1 || v[k] === 2) set[k] = v[k]; } } catch { /* 처음 */ }
+  const set: Settings = { gfx: 'auto', cam: 2, calm: false, buzz: true, big: false, auto: false, blip: true, pad: 1, padX: 0, padY: 0 };
+  try { const v = JSON.parse(localStorage.getItem('ebell:set') ?? 'null'); if (v && typeof v === 'object') { if (v.gfx === 'auto' || [0, 1, 2, 3].includes(v.gfx)) set.gfx = v.gfx; for (const k of ['calm', 'buzz', 'big', 'auto', 'blip'] as const) if (typeof v[k] === 'boolean') set[k] = v[k]; for (const k of ['pad', 'padX', 'padY', 'cam'] as const) if (v[k] === 0 || v[k] === 1 || v[k] === 2) set[k] = v[k]; } } catch { /* 처음 */ }
   /** 설정을 화면에 반영한다 (화질은 바뀌었을 때만: 다시 맞추느라 한 번 덜컥한다) */
-  const useSet = (gfx = false): void => { if (gfx) view.setLevel(set.gfx === 'auto' ? 0 : set.gfx, set.gfx === 'auto'); view.setCalm(set.calm); view.setTilt(TILTS[set.cam]); document.body.classList.toggle('calm', set.calm); document.body.classList.toggle('bigtext', set.big); const rs = document.documentElement.style; rs.setProperty('--ps', String(PAD_SIZE[set.pad])); rs.setProperty('--px', PAD_X[set.padX] + 'rem'); rs.setProperty('--py', PAD_Y[set.padY] + 'rem'); const a = document.querySelector('#dAuto'); a?.classList.toggle('on', set.auto); a?.setAttribute('aria-pressed', String(set.auto)); };
+  const useSet = (gfx = false): void => { if (gfx) view.setLevel(set.gfx === 'auto' ? 0 : set.gfx, set.gfx === 'auto'); view.setCalm(set.calm); setTalkBlip(set.blip); view.setTilt(TILTS[set.cam]); document.body.classList.toggle('calm', set.calm); document.body.classList.toggle('bigtext', set.big); const rs = document.documentElement.style; rs.setProperty('--ps', String(PAD_SIZE[set.pad])); rs.setProperty('--px', PAD_X[set.padX] + 'rem'); rs.setProperty('--py', PAD_Y[set.padY] + 'rem'); const a = document.querySelector('#dAuto'); a?.classList.toggle('on', set.auto); a?.setAttribute('aria-pressed', String(set.auto)); };
   const keepSet = (gfx = false): void => { try { localStorage.setItem('ebell:set', JSON.stringify(set)); } catch { /* 무시 */ } useSet(gfx); };
   useSet(true);
+  if (import.meta.env.DEV) (window as unknown as { __ebellBlips?: unknown }).__ebellBlips = blipLog; // 개발 서버에서만: 대사 소리 기록을 들여다본다
   /** v 크기 (빌려 쓰는 원소의 심연 소리를 이 게임에서만 작게 · 낮게 틀 때) */
   const snd = (n: string, rate = 1, v = 1): void => { try { sfx(n, rate, { v }); } catch { /* 소리 없이 */ } };
   /** 진동 (되는 기기에서만 — 아이폰 브라우저는 안 된다). 설정에서 끌 수 있다 */
@@ -120,7 +122,7 @@ export function startApp(ctx: Ctx): void {
 
   // ── 대화 ──
   const dlg = $('#dlg'), dCg = $('#dlg .cg'), dFace = $('#dlg .face'), dWho = $('#dlg .who'), dTxt = $('#dlg .txt'), dOpts = $('#dlg .opts'), dMore = $('#dlg .more');
-  let talk: { p: Play; done: (o: Out) => void; full: string; shown: number; t: number; ask: boolean; skipText: string; /** 잿빛 기사가 투구를 벗었다 */ bare: boolean; /** 이 장면의 그림 (아직 안 깔았으면) */ cg: [string, string, number?] | null } | null = null;
+  let talk: { p: Play; done: (o: Out) => void; /** 지금 말하는 사람 (대사 소리의 높낮이) */ who: string; full: string; shown: number; t: number; ask: boolean; skipText: string; /** 잿빛 기사가 투구를 벗었다 */ bare: boolean; /** 이 장면의 그림 (아직 안 깔았으면) */ cg: [string, string, number?] | null } | null = null;
   /** 대화 그림은 장면을 틀 때 미리 받아 둔다 (말할 때 받으면 한 박자 늦게 선다) */
   const faces = new Map<string, HTMLImageElement>();
   const faceImg = (src: string): HTMLImageElement => { let im = faces.get(src); if (!im) { im = new Image(); im.alt = ''; im.draggable = false; im.decoding = 'async'; im.src = src; faces.set(src, im); } return im; };
@@ -141,10 +143,10 @@ export function startApp(ctx: Ctx): void {
     // 그림이 바뀌면 새 img 로 갈아 끼운다: 같은 img 의 src 만 바꾸면 새 그림을 받는 동안 앞사람이 그 자리에 서 있다
     if (st) { if (dFace.querySelector('img')?.getAttribute('src') !== st.src) { const im = faceImg(st.src); if (!im.complete) { im.style.visibility = 'hidden'; im.addEventListener('load', () => { im.style.visibility = ''; }, { once: true }); } dFace.replaceChildren(im); } void dFace.offsetWidth; dFace.classList.add(was === who ? 'nod' : 'in'); }
     else if (!narr) dFace.innerHTML = `<span>${esc(whoName(who).slice(0, 1))}</span>`;
-    t.full = text; t.shown = 0; t.t = 0; autoT = 0; dTxt.textContent = ''; show(dMore, false);
+    hushBlip(); t.who = who; t.full = text; t.shown = 0; t.t = 0; autoT = 0; dTxt.textContent = ''; show(dMore, false);
   }
   function advance(): void {
-    const t = talk; if (!t || t.ask) return; if (t.shown < t.full.length) { t.shown = t.full.length; dTxt.textContent = t.full; show(dMore); return; }
+    const t = talk; if (!t || t.ask) return; if (t.shown < t.full.length) { hushBlip(); t.shown = t.full.length; dTxt.textContent = t.full; show(dMore); return; }
     step(t.p.next());
   }
   function step(b: ReturnType<Play['next']>): void {
@@ -155,21 +157,21 @@ export function startApp(ctx: Ctx): void {
       dOpts.querySelectorAll<HTMLButtonElement>('button').forEach((el) => el.addEventListener('click', () => { t.ask = false; show(dOpts, false); t.p.choose(Number(el.dataset.i)); step(t.p.next()); }));
       return;
     }
-    talk = null; view.talking = false; view.speaker = null; show($('#bUse'), !!near); show(dlg, false); show(dCg, false); dlg.classList.remove('cgon'); busy--; ctl.clear(); t.done(t.p.out);
+    hushBlip(); talk = null; view.talking = false; view.speaker = null; show($('#bUse'), !!near); show(dlg, false); show(dCg, false); dlg.classList.remove('cgon'); busy--; ctl.clear(); t.done(t.p.out);
   }
   /** 장면을 튼다. 끝나면 done (얻은 것 · 엔딩이 담겨 있다) */
   function playScene(sc: Scene | undefined, done: (o: Out) => void, key = ''): void {
     if (!sc || !S) { done({ toast: [] }); return; }
     // 물약 수는 싸움(W)이 들고 있다: 장면이 주는 물약이 사라지지 않게 앞뒤로 맞춘다
     const live = !!W && !challenge; if (live) S.potions = W!.potions; const fin = done; done = (o) => { if (live && W && S) W.potions = S.potions; fin(o); };
-    const p = new Play(S, sc, () => W?.me.id ?? S!.party[0]); talk = { p, done, full: '', shown: 0, t: 0, ask: false, skipText: sc.skip, bare: S.cleared.includes('5-6'), cg: CG[key] ?? null }; dFace.dataset.who = ''; dFace.replaceChildren(); dFace.className = 'face none'; warmFaces(sc.steps, talk.bare); show(dCg, false); dlg.classList.remove('cgon'); busy++; ctl.clear(); show(dlg); step(p.next());
+    const p = new Play(S, sc, () => W?.me.id ?? S!.party[0]); talk = { p, done, who: 'narr', full: '', shown: 0, t: 0, ask: false, skipText: sc.skip, bare: S.cleared.includes('5-6'), cg: CG[key] ?? null }; dFace.dataset.who = ''; dFace.replaceChildren(); dFace.className = 'face none'; warmFaces(sc.steps, talk.bare); show(dCg, false); dlg.classList.remove('cgon'); busy++; ctl.clear(); show(dlg); step(p.next());
   }
   const sayLines = (lines: Say[] | undefined, done: () => void, key = ''): void => { if (!lines?.length) done(); else playScene({ skip: '', steps: lines }, () => done(), key); };
   dlg.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('button')) return; if (held) { held = false; return; } advance(); });
   dlg.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('button')) { holdT = 0; held = false; fastT = 0; } });
   for (const n of ['pointerup', 'pointercancel', 'blur'] as const) addEventListener(n, () => { holdT = -1; });
   $('#dAuto').addEventListener('click', () => { set.auto = !set.auto; autoT = 0; keepSet(); toast(set.auto ? '대화 자동 넘김: 켬' : '대화 자동 넘김: 끔'); });
-  $('#dSkip').addEventListener('click', () => { const t = talk; if (!t || t.ask) return; if (t.skipText) toast(t.skipText); step(t.p.skip()); });
+  $('#dSkip').addEventListener('click', () => { const t = talk; if (!t || t.ask) return; hushBlip(); if (t.skipText) toast(t.skipText); step(t.p.skip()); });
   $('#dLog').addEventListener('click', () => { const t = talk; if (!t) return; popup('지난 대사', t.p.log.map(([w, , x]) => `<p>${w === 'narr' ? '' : `<b class="gold">${esc(whoName(w))}</b> `}${esc(x)}</p>`).join('') || '<p class="dim">아직 없어요</p>', [['닫기', () => undefined]]); });
   ctl.onAny = () => { if (talk && $('#pop').classList.contains('hidden')) advance(); };
 
@@ -399,11 +401,11 @@ export function startApp(ctx: Ctx): void {
         ${canRingAlone(s) ? '<h3>종</h3><p class="dim">여섯이 모이지 않았지만, 종은 지금도 울릴 수 있다.</p><button class="btn bad" type="button" data-bell>지금 종을 울린다</button>' : ''}`;
     }
     const pick = (k: 'pad' | 'padX' | 'padY' | 'cam', name: string, opts: string[]): string => `<div class="row" style="justify-content:flex-start"><span class="dim lab">${name}</span>${opts.map((o, i) => `<button class="btn ${set[k] === i ? 'on' : ''}" type="button" data-pad="${k}:${i}" aria-pressed="${set[k] === i}">${o}</button>`).join('')}</div>`;
-    const tog = (k: 'calm' | 'buzz' | 'big' | 'auto', name: string): string => `<button class="btn tog ${set[k] ? 'on' : ''}" type="button" data-set="${k}" aria-pressed="${set[k]}">${name} <b>${set[k] ? '켬' : '끔'}</b></button>`, canBuzz = typeof navigator.vibrate === 'function';
+    const tog = (k: 'calm' | 'buzz' | 'big' | 'auto' | 'blip', name: string): string => `<button class="btn tog ${set[k] ? 'on' : ''}" type="button" data-set="${k}" aria-pressed="${set[k]}">${name} <b>${set[k] ? '켬' : '끔'}</b></button>`, canBuzz = typeof navigator.vibrate === 'function';
     return `<h3>난이도</h3><div class="row" style="justify-content:flex-start">${DIFF.map((d, i) => `<button class="btn ${s.diff === i ? 'on' : ''}" type="button" data-diff="${i}">${d.name}</button>`).join('')}</div><p class="dim">언제든 바꿀 수 있어요. 이야기 난이도는 받는 피해가 절반입니다.</p>
       <h3>화질</h3><div class="row" style="justify-content:flex-start">${(['auto', 0, 1, 2, 3] as const).map((g) => `<button class="btn ${set.gfx === g ? 'on' : ''}" type="button" data-gfx="${g}">${g === 'auto' ? '자동' : ['좋음', '보통', '가볍게', '아주 가볍게'][g]}</button>`).join('')}</div>
       <h3>카메라</h3>${pick('cam', '각도', ['위에서', '보통', '옆에서'])}<p class="dim">'옆에서' 는 기사와 적의 옆모습, 벽과 건물이 더 보여요. '위에서' 는 바닥이 넓게 보여요.</p>
-      <h3>소리 · 진동</h3><div class="row" style="justify-content:flex-start"><button class="btn" type="button" data-sound>소리 설정</button>${tog('buzz', '진동')}</div>${canBuzz ? '' : '<p class="dim">이 기기의 브라우저는 진동을 지원하지 않아요.</p>'}
+      <h3>소리 · 진동</h3><div class="row" style="justify-content:flex-start"><button class="btn" type="button" data-sound>소리 설정</button>${tog('blip', '대사 소리')}${tog('buzz', '진동')}</div><p class="dim">대사 소리: 글자가 찍힐 때 인물마다 높낮이가 다른 짧은 소리가 나요.</p>${canBuzz ? '' : '<p class="dim">이 기기의 브라우저는 진동을 지원하지 않아요.</p>'}
       <h3>화면 · 대화</h3><div class="row" style="justify-content:flex-start">${tog('calm', '흔들림 · 번쩍임 줄이기')}${tog('big', '글자 크게 (대사 · 메뉴)')}${tog('auto', '대화 자동 넘김')}</div><p class="dim">대화 중에 화면을 길게 누르면 빨리 넘어가요.</p>
       <h3>조작 버튼</h3>${pick('pad', '크기', ['작게', '보통', '크게'])}${pick('padX', '좌우', ['가장자리', '조금 안쪽', '안쪽'])}${pick('padY', '높이', ['아래', '조금 위', '위'])}<p class="dim">메뉴를 닫으면 바뀐 자리가 바로 보여요. 이 기기에 기억합니다.</p>
       <h3>조작</h3><p class="dim">이동: 화면 왼쪽을 누른 채 끌기 (방향키 · WASD) / 공격 J · 점프 K / 교대 L / 스킬 U · I / 물약 Q / 말 걸기 E / 조준 고정 T (적을 누르기) / 메뉴 Esc. 게임패드도 됩니다.<br/>점프 중 스틱을 놓고 공격 = 내려베기 (방패를 깬다. 떠 있는 적이 가까우면 공중 베기), 점프 중 스틱을 밀며 공격 = 슬라이딩 (피하면서 벤다).</p>
@@ -419,7 +421,7 @@ export function startApp(ctx: Ctx): void {
     on('[data-acc]', (el) => { wear(s, sel, el.dataset.acc!); snd(s.worn[sel]?.includes(el.dataset.acc!) ? 'sock' : 'unsock'); menu(); });
     on('[data-diff]', (el) => { s.diff = Number(el.dataset.diff) as Diff; if (W && !challenge) (W as { diff: Diff }).diff = s.diff; menu(); });
     on('[data-gfx]', (el) => { const g = el.dataset.gfx!; set.gfx = g === 'auto' ? 'auto' : (Number(g) as 0 | 1 | 2 | 3); keepSet(true); menu(); });
-    on('[data-set]', (el) => { const k = el.dataset.set as 'calm' | 'buzz' | 'big' | 'auto'; set[k] = !set[k]; keepSet(); if (k === 'buzz') buzz(40); menu(); });
+    on('[data-set]', (el) => { const k = el.dataset.set as 'calm' | 'buzz' | 'big' | 'auto' | 'blip'; set[k] = !set[k]; keepSet(); if (k === 'buzz') buzz(40); menu(); });
     on('[data-pad]', (el) => { const [k, v] = el.dataset.pad!.split(':') as ['pad' | 'padX' | 'padY' | 'cam', string]; set[k] = Number(v) as 0 | 1 | 2; keepSet(); menu(); });
     on('[data-rush]', () => { if (inFight()) { toast('싸움이 끝난 뒤에 도전할 수 있어요'); return; } show($('#panel'), false); busy--; startRush(true); });
     on('[data-sound]', () => ctx.sound?.openSoundSettings());
@@ -544,7 +546,7 @@ export function startApp(ctx: Ctx): void {
   }
   function frame(now: number): void {
     requestAnimationFrame(frame); const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    if (talk && !talk.ask && talk.shown < talk.full.length) { talk.t += dt; const n = Math.min(talk.full.length, Math.floor(talk.t * 38)); if (n !== talk.shown) { talk.shown = n; dTxt.textContent = talk.full.slice(0, n); if (n >= talk.full.length) show(dMore); } }
+    if (talk && !talk.ask && talk.shown < talk.full.length) { talk.t += dt; const n = shownAt(talk.full, talk.t); if (n !== talk.shown) { if (!held) for (let i = talk.shown; i < n; i++) if (talkBlip(talk.who, talk.full, i)) break; /* 한 화면에 한 소리 */ talk.shown = n; dTxt.textContent = talk.full.slice(0, n); if (n >= talk.full.length) show(dMore); } }
     talkTime(dt);
     if (waitT) { const t = now - waitT; if ((!loading() && t > 150) || t > 6000) { waitT = 0; show(elLoad, false); } else if (t > 350) show(elLoad); }
     if (!W || !Z || !S) return; ctl.live = !paused();
