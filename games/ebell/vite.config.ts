@@ -57,7 +57,8 @@ export default defineConfig(({ command }) => ({
   // 던전의 그래픽 코드도 이 패키지의 three 를 쓴다 (던전 패키지는 따로 설치하지 않는다)
   resolve: { alias: [{ find: /^three(\/.*)?$/, replacement: resolve(process.cwd(), 'node_modules/three') + '$1' }], dedupe: ['three'] },
   // 전용 곡(shared/audio/bgm/ebell/main.mp3)이 아직 없으면 엘리멘탈 나이츠: 원소의 심연 곡을 튼다. 파일을 넣고 다시 빌드하면 저절로 바뀐다
-  define: { __OWN_BGM__: JSON.stringify(existsSync(resolve(worldOf(process.cwd()), 'shared/audio/bgm/ebell/main.mp3'))) },
+  // 시대 · 엔딩 곡(shared/audio/bgm/ebell/<곡>/main.mp3)은 있는 것만 튼다 (없는 곡은 main · boss 로)
+  define: { __OWN_BGM__: JSON.stringify(existsSync(resolve(worldOf(process.cwd()), 'shared/audio/bgm/ebell/main.mp3'))), __BGM_KEYS__: JSON.stringify(['past', 'future', 'still', 'last', 'end'].filter((k) => existsSync(resolve(worldOf(process.cwd()), 'shared/audio/bgm/ebell', k, 'main.mp3')))) },
 
   // 모델 · 그래픽 코드는 games/edungeon 것을 같이 쓴다 → 저장소 최상위까지 읽게 한다
   server: { fs: { allow: [worldOf(process.cwd())] } },

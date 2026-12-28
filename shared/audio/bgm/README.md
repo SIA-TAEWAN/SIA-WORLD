@@ -46,7 +46,7 @@ Pixabay Music(https://pixabay.com/music/)에서 받은 MP3를 게임 폴더에 �
 | hduel | 엘리멘탈 듀얼 | (원작 엘리멘탈 나이츠의 필드 곡, idle 과 같은 파일) | (원작의 보스 곡, idle 과 같은 파일) |
 | hsummon | 엘리멘탈 소환사 | (이 게임 전용 곡 · Scenario 음악 생성으로 만든 밝은 판타지 곡, 70초 반복) | (전용 보스 곡, 64초 반복) |
 | ace3d | 해피에이스 3D | 90s fighter jet rock synth instrumental | epic orchestral dogfight boss battle instrumental |
-| ebell | 엘리멘탈 나이츠: 멈춘 종 | fantasy adventure rpg instrumental (곡을 넣기 전에는 엘리멘탈 나이츠: 원소의 심연의 곡이 난다) | epic fantasy battle instrumental |
+| ebell | 엘리멘탈 나이츠: 멈춘 종 | (이 게임 전용 곡 · Scenario 음악 생성으로 만든 밝은 축제 마을 곡, 67초 반복. 곡이 다섯 더 있다: 하위 폴더 `past/` · `future/` · `still/` · `last/` · `end/` 의 `main.mp3` (100년 전 · 재의 시대 · 멈춘 곳 · 마지막 보스 · 엔딩) — 게임이 `playBgm('ebell/past')` 처럼 부른다) | (전용 보스 곡, 70초 반복) |
 | edungeon | 엘리멘탈 나이츠: 원소의 심연 | (이 게임 전용 곡 · Scenario 음악 생성으로 만든 어두운 던전 곡, 69초 반복. 지역 곡은 하위 폴더 `fire/` · `water/` · `wind/` · `earth/` · `dark/` 의 `main.mp3`, 50~63초 반복 — 게임이 `playBgm('edungeon/fire')` 처럼 부른다) | (전용 보스 곡, 58초 반복) |
 | siege | 시아공성전 | asian fantasy march battle instrumental | epic taiko war drums instrumental |
 

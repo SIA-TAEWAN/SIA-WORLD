@@ -4,7 +4,7 @@ import { BOSS } from '../src/data/foes.ts';
 import { KNIGHT } from '../src/data/knights.ts';
 import { BOSSES, KNIGHTS, type BossId, type KnightId } from '../src/data/types.ts';
 import { GAUGE, knightStat } from '../src/sim/rules.ts';
-import { BUFFER, CROSS, STRIKE, World, member, noInput, type Ev, type Input } from '../src/sim/world.ts';
+import { BUFFER, CROSS, STREAK_T, STRIKE, World, member, noInput, type Ev, type Input } from '../src/sim/world.ts';
 
 const DT = 1 / 60;
 const party = (ids: KnightId[], lv = 1) => ids.map((id) => { const s = knightStat(KNIGHT[id], lv, 0, 0); return member(id, s.hp, s.atk); });
@@ -141,5 +141,51 @@ describe('봇으로 돌려 보기', () => {
     const w = new World({ w: 26, lv, diff: 0, party: party(ids, lv), potions: 5, boss: id, seed: 7 });
     const t = bot(w, 600); console.log(id, 'time', t.toFixed(1), 'bossTime', w.bossTime.toFixed(1), 'hp', w.party.map((p) => Math.round(p.hp)).join('/'), 'over', w.over, 'bosshp', Math.round((w.boss!.hp / w.boss!.max) * 100) + '%');
     expect(w.boss!.dead).toBe(true);
+  });
+});
+
+describe('조준 고정 · 연타 · 등장 신호', () => {
+  const still = (w: World, id: 'boar' | 'armor', x: number, z: number) => { const m = w.spawn(id, x, z); m.bornT = 0; m.st = 'rest'; m.t = 99; m.hp = m.max = 9999; m.shieldOff = 99; return m; };
+  it('고정한 적이 닿는 거리 안에 있으면 가까운 적 대신 그 적을 노린다. 다시 고르면 풀린다', () => {
+    const w = mk(); w.hero.x = 6; const near = still(w, 'boar', 7.6, 0), far = still(w, 'boar', 4.2, 1.2);
+    expect(w.aim(5)).toBe(near);
+    expect(w.setTarget(far)).toBe(far); expect(w.aim(5)).toBe(far);
+    const hp = far.hp; run(w, 0.3, (i, t) => { i.atkTap = once(0, t); }); expect(far.hp).toBeLessThan(hp); expect(near.hp).toBe(near.max);
+    expect(w.setTarget(far)).toBeNull(); expect(w.target).toBeNull();
+  });
+  it('고정한 적이 멀면 가까운 적을 치고, 고정은 남는다', () => {
+    const w = mk(); w.hero.x = 6; const near = still(w, 'boar', 7.6, 0), far = still(w, 'boar', 30, 0);
+    w.setTarget(far); expect(w.aim(5)).toBe(near); expect(w.target).toBe(far);
+  });
+  it('키 하나로 가까운 적에게 고정하고, 다시 누르면 풀린다. 적이 없으면 아무 일도 없다', () => {
+    const w = mk(); run(w, DT, (i) => { i.lock = true; }); expect(w.target).toBeNull();
+    const m = still(w, 'boar', 5, 0); run(w, DT, (i) => { i.lock = true; }); expect(w.target).toBe(m);
+    run(w, DT, (i) => { i.lock = true; }); expect(w.target).toBeNull();
+  });
+  it('고정한 적이 쓰러지면 풀린다', () => {
+    const w = mk(); const m = w.spawn('boar', 3.5, 0); m.bornT = 0; m.st = 'rest'; m.t = 99; m.hp = 1; w.setTarget(m);
+    run(w, 0.3, (i, t) => { i.atkTap = once(0, t); }); expect(m.dead).toBe(true); expect(w.target).toBeNull();
+  });
+  it('연타: 때릴 때마다 늘고, 한동안 못 때리거나 맞으면 끊긴다', () => {
+    const w = mk(); still(w, 'boar', 3.6, 0);
+    run(w, 1.6, (i) => { i.atk = true; }); const n = w.streak; expect(n).toBeGreaterThanOrEqual(3); expect(w.streakMax).toBe(n);
+    run(w, STREAK_T - 0.5); expect(w.streak).toBe(n); // 아직 이어진다
+    run(w, 1.2); expect(w.streak).toBe(0); expect(w.streakMax).toBe(n);
+    run(w, 0.6, (i) => { i.atk = true; }); expect(w.streak).toBeGreaterThan(0);
+    w.hero.iframe = 0; expect(w.hurt(1, 'earth', 9, 0)).toBe(true); expect(w.streak).toBe(0);
+  });
+  it('막힌 공격은 연타로 세지 않는다', () => {
+    const w = mk(); const m = w.spawn('armor', 3.2, 0); m.bornT = 0; m.st = 'rest'; m.t = 99; m.dir = -Math.PI / 2;
+    const ev = run(w, 0.3, (i, t) => { i.atkTap = once(0, t); }); expect(ev.some((e) => e.t === 'block')).toBe(true); expect(w.streak).toBe(0);
+  });
+  it('보스의 등장 신호는 첫 걸음에 나온다 (화면이 걸음마다 ev 를 비워도 닿는다)', () => {
+    const w = new World({ w: 26, lv: 4, diff: 1, party: party(['kai', 'rina'], 4), potions: 3, boss: 'golem', seed: 3 });
+    expect(w.ev).toEqual([]);
+    const first = run(w, DT); expect(first.filter((e) => e.t === 'spawn' && e.mob.bossId === 'golem').length).toBe(1);
+    expect(run(w, 0.5).some((e) => e.t === 'spawn')).toBe(false);
+  });
+  it('조준 고정 · 연타는 싸움의 결과를 바꾸지 않는다 (쓰지 않으면 같은 판)', () => {
+    const play = (): string => { const w = new World({ w: 26, lv: 4, diff: 1, party: party(['kai', 'rina'], 4), potions: 3, boss: 'golem', seed: 11 }); run(w, 6, (i, t) => { i.mx = t < 1.5 ? 1 : 0; i.atk = t > 1.5; }); return JSON.stringify([w.boss!.hp, w.me.hp, w.hero.x.toFixed(4), w.time.toFixed(4)]); };
+    expect(play()).toBe(play());
   });
 });

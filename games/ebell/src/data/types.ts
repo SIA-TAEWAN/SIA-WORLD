@@ -40,7 +40,7 @@ export const FOES = [
   'nrush', 'nshield', 'nshoot', 'nfly',
 ] as const;
 export type FoeId = (typeof FOES)[number];
-/** 보스 (data/bosses.ts). echo 는 숨은 보스 */
+/** 보스 (data/foes.ts). echo 는 숨은 보스 */
 export const BOSSES = ['golem', 'hydra', 'griffon', 'giant', 'ashen', 'judge', 'serael', 'mu', 'echo'] as const;
 export type BossId = (typeof BOSSES)[number];
 
