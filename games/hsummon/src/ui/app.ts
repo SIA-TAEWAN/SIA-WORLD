@@ -11,12 +11,12 @@ import { LOCAL_MODE } from '../net/local';
 import { recommend } from '../reco';
 import { NEED, needRun, type Need } from '../need';
 import { ELEM_CSS, KEY_PIC, UI, bgOf, faceOf } from '../battle/looks';
-import { $, calm, CUR, G, NAV, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStatHtml, gotToast, gradeName, gearGradeName, hideToast, lastReply, ic, icon, now, num, onSeg, pop, rewardHtml, rewardTiles, roleTag, seg, showToast, strongIcons, title, type Deps } from './core';
+import { $, calm, CUR, G, NAV, call, charCard, closePop, confirmPop, cur, elDot, flash, gearCard, gearStatHtml, gotToast, gradeName, gearGradeName, hideToast, lastReply, ic, icon, now, num, onSeg, pop, rewardHtml, rewardTiles, roleTag, seg, showToast, strongIcons, synChips, title, type Deps } from './core';
 import { SETTINGS, setSetting } from '../settings';
 import { bindTapSpark, confetti, roll, shakeApp } from './fx';
 import { gachaSfx } from '../sfx';
 import { bindBattle, fight, fightBusy, inBattle, playStory } from './fight';
-import { drawTeam, openChar, teamMode } from './team';
+import { drawTeam, openChar, teamIds, teamMode } from './team';
 import { startTut } from './tut';
 import { arenaEnter, arenaForfeit, drawArena } from './arena';
 import { drawMore, openAttend, openMail } from './more';
@@ -197,7 +197,7 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
     </div>
     ${f.rule ? `<p class="rule">${RULE_NOTE[f.rule]}</p>` : ''}${affixHtml}${hintHtml}${recHtml || preHtml ? `<div class="pmeta">${recHtml}${preHtml}</div>` : ''}
     <div class="vsbar">${vsHtml(myPower(), needMemo.get(needKey(needK, teamSpecs(s))) ?? null)}</div>
-    <div class="teamline"><div class="cards four">${team}</div><button class="btn tool" id="reco" type="button" aria-label="추천 편성">${ic('reco')}<span>추천</span></button></div>
+    <div class="teamline"><div class="cards four">${team}</div><button class="btn tool" id="reco" type="button" aria-label="추천 편성">${ic('reco')}<span>추천</span></button></div>${synChips(teamIds(), 1).replace('<button', '<span').replace('</button>', '</span>')}
     <div class="${side ? 'two go2' : ''}"><button class="btn gold big" id="go" type="button"${kind === 'dg' && dgLeft <= 0 ? ' disabled' : ''}>전투 시작</button>${side}</div>`, { tint: hell ? 'purple' : f.boss || hard ? 'red' : '' });
   // 어느 전투의 준비 창인지 적어 둔다 (튜토리얼이 1-1 의 창을 알아본다)
   p.dataset.prep = needK;

@@ -7,7 +7,7 @@
  * 행동 a: 0 기본 공격 · 1 스킬 · 2 필살기 · 3 필살기 예고(적 보스만). 대상 t 는 유닛 번호(BU.i), 고르지 않는 기술은 −1.
  * 화면은 b.ev 에 쌓이는 사건을 차례로 그린다.
  */
-import { CHAR, K, basicOf, edge, hasUlt, statsOf, SET, type CharDef, type Elem, type Fx, type Pas, type PasK, type Rule, type Skill, type Spec, type St, type Tg } from './data.ts';
+import { CHAR, K, basicOf, edge, hasUlt, statsOf, synOf, type CharDef, type Elem, type Fx, type Pas, type PasK, type Rule, type Skill, type Spec, type St, type SynK, type Tg } from './data.ts';
 import { Rng } from './rng.ts';
 
 export interface BU {
@@ -65,6 +65,8 @@ export class Battle {
   cur: BU | null = null;
   /** 켜진 배치 보너스 (원소 → 값) */
   readonly set: Partial<Record<Elem, number>> = {};
+  /** 켜진 팀 조합 효과 (data.ts SYN → 값). 배치 보너스와 같이 내 팀에만 */
+  readonly syn: Partial<Record<SynK, number>> = {};
   private rng: Rng;
   private nid = 0;
   private dark = 0;
@@ -77,12 +79,18 @@ export class Battle {
     this.waves = waves;
     this.limit = opts.rule === 'time' ? 20 : K.limit;
     this.dry = opts.rule === 'dry';
-    const cnt: Partial<Record<Elem, number>> = {};
-    for (const s of my) if (s) cnt[CHAR[s.c].elem] = (cnt[CHAR[s.c].elem] ?? 0) + 1;
-    for (const e of Object.keys(cnt) as Elem[]) if ((cnt[e] ?? 0) >= 2) this.set[e] = SET[e].v[Math.min(cnt[e] ?? 0, 4) - 2];
+    // 배치 보너스 · 팀 조합 효과: 편성 화면과 같은 계산 (data.ts synOf)
+    const combo = synOf(my.slice(0, K.team).filter((s): s is Spec => !!s && !!CHAR[s.c]).map((s) => s.c));
+    Object.assign(this.set, combo.set);
+    Object.assign(this.syn, combo.on);
     my.slice(0, K.team).forEach((s, slot) => { if (s) this.add(s, 0, slot); });
     for (const u of this.units) {
       if (this.set.nature) { u.max = pct(u.max, 100 + this.set.nature); u.hp = u.max; }
+      // 조합 효과: 몬스터 무리 (몬스터의 체력 · 공격) · 집중 사격 (원거리의 공격) · 기습 (치명타) · 기사단 (기사의 시작 게이지)
+      if (this.syn.pack && u.def.kind === 'mob') { u.max = pct(u.max, 100 + this.syn.pack); u.hp = u.max; u.atk = pct(u.atk, 100 + this.syn.pack); }
+      if (this.syn.snipe && u.def.role === 'ranged') u.atk = pct(u.atk, 100 + this.syn.snipe);
+      if (this.syn.blitz) u.crit += this.syn.blitz;
+      if (this.syn.order && u.def.kind === 'knight') u.gauge += this.syn.order;
       if (this.set.light) u.shield += pct(u.max, this.set.light);
       this.gearStart(u);
     }
@@ -323,6 +331,8 @@ export class Battle {
       if (u.st >= 3) pw = pct(pw, 120);
       if (u.st >= 4) pw = pct(pw, 120);
       if (u.tr >= 3) pw = pct(pw, 120);
+      // 조합 효과 '군주의 위엄': 내 보스의 필살기
+      if (u.side === 0 && this.syn.lords && u.def.kind === 'boss') pw = pct(pw, 100 + this.syn.lords);
     }
     const kills = this.perform(u, sk, t, a, pw);
     if (a !== 2) u.gauge = Math.min(100, u.gauge + K.gaugeHit);
@@ -424,7 +434,8 @@ export class Battle {
   private hit(u: BU, d: BU, mul: number, a: number, sk: Skill, splash: boolean): number {
     let dmg = pct(this.attack(u), mul);
     const e = sk.weak ? 1 : edge(u.elem, d.elem);
-    dmg = pct(dmg, 100 + K.edge * e);
+    // 조합 효과 '무지개': 유리한 상성일 때 더 아프다
+    dmg = pct(dmg, 100 + (K.edge + (e > 0 && u.side === 0 ? this.syn.prism ?? 0 : 0)) * e);
     dmg = Math.floor((dmg * 100) / (100 + this.defense(d)));
     let bonus = 100;
     if (u.elem === 'poison' && this.afflicted(d)) bonus += 10;
@@ -432,6 +443,8 @@ export class Battle {
     if (sk.exec && d.hp * 2 < d.max) bonus += sk.exec;
     for (const p of this.pas(u, 'vs')) if (p.st!.some((x) => this.hasSt(d, x))) bonus += p.v ?? 0;
     if (d.shock > 0) bonus += K.shockPct;
+    // 조합 효과 '봉쇄': 발이 묶인 적 (기절 · 속박 · 둔화)
+    if (u.side === 0 && this.syn.lock && (d.stun > 0 || d.bind > 0 || d.slow > 0)) bonus += this.syn.lock;
     // 연계: 젖은 적을 번개 속성이 치면 더 아프고 감전된다
     const bolt = u.elem === 'lightning' && d.wet > 0;
     if (bolt) bonus += K.wetBolt;
@@ -441,6 +454,8 @@ export class Battle {
     let red = d.dmgdn;
     if (d.side === 0 && this.set.earth) red += this.set.earth;
     if (d.gfx.includes('guard')) red += 10;
+    // 조합 효과 '철벽': 내 탱커
+    if (d.side === 0 && this.syn.wall && d.def.role === 'tank') red += this.syn.wall;
     dmg = Math.max(1, pct(dmg, 100 - Math.min(red, 70)));
     // 고유 능력: 보호막을 무시한다
     const soak = this.pas(u, 'pierce').length ? 0 : Math.min(d.shield, dmg);

@@ -5,7 +5,7 @@ import { BOND_TEXT } from '../../../../supabase/functions/_shared/hsummon/bonds-
 import { fightOf, tierOpen, type Reward, type XpGain } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import type { BattleView } from '../battle/scene';
 import { bgOf, faceOf } from '../battle/looks';
-import { $, calm, G, NAV, call, closePop, confirmPop, esc, ic, icon, pop, rewardTiles, showToast, flash, title as popTitle } from './core';
+import { $, calm, G, NAV, call, closePop, confirmPop, esc, ic, icon, pop, rewardTiles, showToast, synChips, flash, title as popTitle } from './core';
 import { SETTINGS } from '../settings';
 import { TUT } from '../tut';
 import { FEAT, OPEN_AT, TOOL_NAME, autoOpen, markFeats, newFeats, newlyOpen, speedOpen, type Tool } from '../unlock';
@@ -418,7 +418,10 @@ async function fightOnce(kind: 'stage' | 'tower' | 'dg' | 'arena', id: number, t
   await view.begin(b, bg, [...run.my.filter((x): x is NonNullable<typeof x> => !!x), ...f.waves.flat()]);
   $('#stage').classList.remove('loading');
   ambient($('#stage'), kind === 'stage' ? region : kind === 'tower' ? 7 : 0);
-  if (f.rule) showToast(RULE_NOTE[f.rule], 2600);
+  // 전투 시작 알림: 그 층의 특별 규칙과, 이 팀에 켜진 조합 효과 (편성 화면의 칩과 같은 것)
+  const synNote = synChips(run.my.filter((x): x is NonNullable<typeof x> => !!x).map((x) => x.c), 0).replace('<button', '<span').replace('</button>', '</span>');
+  const startNote = [f.rule ? RULE_NOTE[f.rule] : '', synNote].filter(Boolean).join('');
+  if (startNote) showToast(startNote, synNote ? 3000 : 2600);
   const inputs: [number, number][] = [];
   let quit = false;
   const flush = async (): Promise<void> => { const evs = b.ev.splice(0); hud(b, title); await view!.play(evs); hud(b, title); };

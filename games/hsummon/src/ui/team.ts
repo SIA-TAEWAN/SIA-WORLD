@@ -1,9 +1,9 @@
 /** 기사단: 팀 편성 · 캐릭터 목록과 상세 (레벨 · 합성 · 초월 · 장비) · 장비 목록 */
-import { CHAR, ELEMS, ELEM_NAME, GEAR, GRADE_NAME, K, ROLE, SET, SLOT_NAME, TRAIT_NOTE, hasUlt, maxStage, pasNote, powerOf, statsOf, type Elem } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { CHAR, ELEMS, ELEM_NAME, GEAR, GRADE_NAME, K, ROLE, SLOT_NAME, TRAIT_NOTE, hasUlt, maxStage, pasNote, powerOf, statsOf, type Elem } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import { bondNews } from '../../../../supabase/functions/_shared/hsummon/bonds.ts';
 import { BAG_MAX, canFeed, canFuse, canTrans, charOf, gearOf, gearOpen, lvCost, specOf, wornBy, type Char } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { ELEM_CSS, faceOf } from '../battle/looks';
-import { $, G, ROLE_IC, SLOT_IC, calm, call, closePop, confirmPop, cur, elDot, esc, flash, gearCard, gearGradeName, gearStatHtml, gotToast, gradeName, ic, icon, num, onSeg, ownCard, pop, popOpen, roleTag, seg, setVal, showToast, strongIcons, title } from './core';
+import { $, G, ROLE_IC, SLOT_IC, calm, call, closePop, confirmPop, cur, elDot, esc, flash, gearCard, gearGradeName, gearStatHtml, gotToast, gradeName, ic, icon, num, onSeg, onSyn, ownCard, pop, popOpen, roleTag, seg, showToast, strongIcons, synChips, title } from './core';
 import { bondBody, bondHi, bondNew, onBond } from './bond';
 import { bigText, confetti, ringAt } from './fx';
 import { sfx } from '../sfx';
@@ -26,6 +26,8 @@ const ROLES = Object.keys(ROLE) as (keyof typeof ROLE)[];
 let pickSlot = -1;
 let selling: Set<number> | null = null;
 const power = (ch: Char): number => powerOf(specOf(G.s, ch));
+/** 지금 팀의 캐릭터 id 들 (빈 자리는 빼고) */
+export const teamIds = (): string[] => G.s.team.map((u) => charOf(G.s, u)?.c).filter((c): c is string => !!c);
 
 async function setTeam(t: number[]): Promise<void> { if (await call('team', [t])) G.d.sfx('equip'); }
 function putInTeam(ch: Char): void {
@@ -225,16 +227,15 @@ export function drawTeam(v: HTMLElement): void {
       const ch = u ? charOf(s, u) : undefined;
       return ch ? ownCard(ch, { cls: 'slot' + (pickSlot === i ? ' sel' : ''), dot: news.has(ch.u), lvu: grow.has(ch.u) }).replace('<button', `<button data-i="${i}"`) : `<button class="cc empty slot${pickSlot === i ? ' sel' : ''}" type="button" data-i="${i}" aria-label="빈 자리"><span class="pic"><b class="plusic">+</b></span><span class="nm">비어 있음</span></button>`;
     }).join('');
-    const cnt = new Map<Elem, number>();
-    for (const u of s.team) { const ch = charOf(s, u); if (ch) cnt.set(CHAR[ch.c].elem, (cnt.get(CHAR[ch.c].elem) ?? 0) + 1); }
-    const sets = [...cnt].filter(([, n]) => n >= 2).map(([e, n]) => `<span class="chip on">${elDot(e)}×${n} ${SET[e].note} ${setVal(e, [SET[e].v[n - 2]])}</span>`).join('');
+    // 팀 조합 효과: 켜진 것과 한 명만 더 넣으면 켜지는 것 (누르면 설명)
+    const sets = synChips(teamIds());
     const total = s.team.reduce((a, u) => { const ch = charOf(s, u); return a + (ch ? power(ch) : 0); }, 0);
     const bench = pickSlot >= 0 ? s.chars.filter((c) => !s.team.includes(c.u)).sort((a, z) => power(z) - power(a)) : [];
     html = `<div class="teamhead"><span class="pw">${ic('power', '전투력')}<b>${num(total)}</b></span><button class="btn tool" id="presetBtn" type="button" aria-label="팀 저장">${ic('party')}<span>저장</span></button></div>
       <div class="rowlab"><span>앞줄</span><span>뒷줄</span></div>
-      <div class="cards four teamrow">${team}</div>${sets ? `<div class="chips center">${sets}</div>` : ''}
+      <div class="cards four teamrow">${team}</div>${sets}
       ${pickSlot >= 0 ? `<div class="sec">${ic('guild')}바꿀 자리나 넣을 캐릭터를 눌러요</div><div class="cards four clist">${bench.map((c) => ownCard(c)).join('')}</div>`
-        : `<p class="hint">${grow.size ? '<b class="lvu in">UP</b> 표시된 캐릭터는 레벨을 올릴 수 있어요 · 두 번 누르면 정보' : '자리를 누르면 바꿀 수 있어요 · 같은 속성 2명부터 보너스'}</p>`}`;
+        : `<p class="hint">${grow.size ? '<b class="lvu in">UP</b> 표시된 캐릭터는 레벨을 올릴 수 있어요 · 두 번 누르면 정보' : '자리를 누르면 바꿀 수 있어요 · 조합을 맞추면 효과가 켜져요'}</p>`}`;
   } else if (mode === 'chars') {
     const order = (a: Char, z: Char): number => (sortBy === 1 ? z.lv - a.lv || z.st - a.st : sortBy === 2 ? CHAR[z.c].grade - CHAR[a.c].grade || z.st - a.st : sortBy === 3 ? ROLES.indexOf(CHAR[a.c].role) - ROLES.indexOf(CHAR[z.c].role) : 0) || power(z) - power(a);
     const chars = s.chars.filter((c) => (!filter || CHAR[c.c].elem === filter) && (gradeF < 0 || CHAR[c.c].grade === gradeF) && (!roleF || CHAR[c.c].role === roleF)).sort(order);
@@ -249,6 +250,7 @@ export function drawTeam(v: HTMLElement): void {
   }
   v.innerHTML = tabs + html;
   onSeg(v, 'tm', (id) => { mode = id as typeof mode; pickSlot = -1; selling = null; v.scrollTop = 0; G.redraw(); });
+  onSyn(v, teamIds);
   for (const b of v.querySelectorAll<HTMLElement>('.teamrow [data-i]')) b.onclick = () => {
     const i = Number(b.dataset.i);
     if (pickSlot < 0) { pickSlot = i; G.redraw(); return; }

@@ -2,7 +2,7 @@
  * 엘리멘탈 소환사의 모든 숫자 · 캐릭터 53종 · 장비 24종 · 스테이지 (games/hsummon/PRD.md). 화면과 서버(hsummon-action)가 같은 파일을 쓴다.
  * 같은 상태 · 같은 입력이 다른 결과를 내게 바뀌면 HS_RULES 를 올린다 (진행 중이던 전투는 '옛 규칙'으로 버려진다).
  */
-export const HS_RULES = 6;
+export const HS_RULES = 7;
 
 export type Elem = 'fire' | 'water' | 'wind' | 'earth' | 'lightning' | 'nature' | 'poison' | 'gravity' | 'light' | 'dark';
 export const ELEMS: Elem[] = ['fire', 'water', 'wind', 'earth', 'lightning', 'nature', 'poison', 'gravity', 'light', 'dark'];
@@ -32,6 +32,63 @@ export const SET: Record<Elem, { note: string; v: [number, number, number]; unit
   light: { note: '시작 때 팀 보호막', v: [8, 12, 15], unit: '%' },
   dark: { note: '쓰러뜨릴 때마다 팀 공격 증가', v: [5, 8, 10], unit: '%' },
 };
+
+/**
+ * 팀 조합 효과 (PRD '팀 조합 효과'). 같은 속성 배치 보너스(SET) 위에 얹는 여덟 가지: 종류 셋 (몬스터 · 기사 · 보스) · 역할 넷 · 원소 하나.
+ * 내 팀에만 켜진다 (SET 과 같다 — 적 · 아레나의 방어 팀에는 없다). v = 조건을 채운 정도에 따른 값 (2 · 3 · 4명, 또는 하나뿐).
+ * 숫자를 바꾸면 scripts/sim-syn.ts 로 조합별 승률을 다시 본다.
+ */
+export type SynK = 'pack' | 'order' | 'lords' | 'wall' | 'blitz' | 'snipe' | 'lock' | 'prism';
+export const SYN: Record<SynK, { n: string; ic: string; need: string; note: string; v: number[]; unit: string }> = {
+  pack: { n: '몬스터 무리', ic: 'party', need: '몬스터 2명부터', note: '몬스터의 체력 · 공격 증가', v: [6, 12, 20], unit: '%' },
+  order: { n: '기사단', ic: 'guild', need: '기사 2명부터', note: '기사가 필살 게이지를 채우고 시작', v: [10, 20, 30], unit: '' },
+  lords: { n: '군주의 위엄', ic: 'ult', need: '보스 2명부터', note: '보스의 필살기 위력 증가', v: [10, 15, 20], unit: '%' },
+  wall: { n: '철벽', ic: 'def', need: '탱커 + 지원', note: '탱커가 받는 피해 감소', v: [10], unit: '%' },
+  blitz: { n: '기습', ic: 'spd', need: '빠른 딜러 2명', note: '팀 치명타 확률 증가', v: [8], unit: '%p' },
+  snipe: { n: '집중 사격', ic: 'ranged', need: '원거리 딜러 2명', note: '원거리 딜러의 공격 증가', v: [10], unit: '%' },
+  lock: { n: '봉쇄', ic: 'control', need: '제어 + 근접 딜러', note: '기절 · 속박 · 둔화에 걸린 적에게 피해 증가', v: [12], unit: '%' },
+  prism: { n: '무지개', ic: 'new', need: '네 명의 원소가 모두 다름', note: '유리한 상성의 피해 증가', v: [10], unit: '%p' },
+};
+export const SYNS = Object.keys(SYN) as SynK[];
+/** 화면에 보일 한 줄: 켜진 것 (tier 0 …) 과 한 명만 더 넣으면 켜지는 것 (near). set = 같은 속성 배치 보너스 */
+export interface SynRow { id: string; set: Elem | ''; n: string; ic: string; need: string; note: string; on: boolean; near: boolean; tier: number; v: number; unit: string; next: number }
+/**
+ * 팀(캐릭터 id 들, 빈 자리는 빼고)의 조합 효과. on = 전투가 쓰는 값 (battle.ts), rows = 화면 줄 (켜진 것 먼저, 그다음 '하나만 더').
+ * 한 곳에서만 계산한다 — 편성 화면에 보이는 것과 전투에서 켜지는 것이 늘 같다.
+ */
+export function synOf(ids: string[]): { on: Partial<Record<SynK, number>>; set: Partial<Record<Elem, number>>; rows: SynRow[] } {
+  const cs = ids.map((c) => CHAR[c]).filter(Boolean).slice(0, 4);
+  const cnt = (f: (c: CharDef) => boolean): number => cs.filter(f).length;
+  const role = (r: Role): number => cnt((c) => c.role === r);
+  const elems = new Map<Elem, number>();
+  for (const c of cs) elems.set(c.elem, (elems.get(c.elem) ?? 0) + 1);
+  // 조건마다: 채운 단계 (−1 = 꺼짐) 와 모자란 사람 수
+  const many = (n: number): [number, number] => [n >= 2 ? Math.min(n, 4) - 2 : -1, Math.max(0, 2 - n)];
+  const pair = (a: number, b: number): [number, number] => [a > 0 && b > 0 ? 0 : -1, (a > 0 ? 0 : 1) + (b > 0 ? 0 : 1)];
+  const st: Record<SynK, [number, number]> = {
+    pack: many(cnt((c) => c.kind === 'mob')), order: many(cnt((c) => c.kind === 'knight')), lords: many(cnt((c) => c.kind === 'boss')),
+    wall: pair(role('tank'), role('support')), blitz: [role('fast') >= 2 ? 0 : -1, Math.max(0, 2 - role('fast'))],
+    snipe: [role('ranged') >= 2 ? 0 : -1, Math.max(0, 2 - role('ranged'))], lock: pair(role('control'), role('melee')),
+    prism: [cs.length === 4 && elems.size === 4 ? 0 : -1, 4 - elems.size],
+  };
+  const on: Partial<Record<SynK, number>> = {};
+  const set: Partial<Record<Elem, number>> = {};
+  const rows: SynRow[] = [];
+  for (const k of SYNS) {
+    const [tier, miss] = st[k];
+    const d = SYN[k];
+    if (tier >= 0) on[k] = d.v[Math.min(tier, d.v.length - 1)];
+    if (tier >= 0 || miss === 1) rows.push({ id: k, set: '', n: d.n, ic: d.ic, need: d.need, note: d.note, on: tier >= 0, near: tier < 0, tier: Math.max(0, tier), v: d.v[Math.max(0, Math.min(tier, d.v.length - 1))], unit: d.unit, next: tier >= 0 && tier + 1 < d.v.length ? d.v[tier + 1] : 0 });
+  }
+  for (const e of ELEMS) {
+    const n = elems.get(e) ?? 0;
+    if (n >= 2) set[e] = SET[e].v[Math.min(n, 4) - 2];
+    if (n >= 1) rows.push({ id: 'set_' + e, set: e, n: ELEM_NAME[e] + ' ' + Math.max(2, n) + '명', ic: '', need: '같은 속성 2명부터', note: SET[e].note, on: n >= 2, near: n < 2, tier: Math.max(0, Math.min(n, 4) - 2), v: SET[e].v[Math.max(0, Math.min(n, 4) - 2)], unit: SET[e].unit, next: n >= 2 && n < 4 ? SET[e].v[n - 1] : 0 });
+  }
+  // 켜진 것 먼저. '하나만 더'는 종류 · 역할 조합을 앞에 (원소는 한 명만 있어도 늘 '하나만 더'라 뒤로)
+  rows.sort((a, b) => Number(b.on) - Number(a.on) || Number(!!a.set) - Number(!!b.set));
+  return { on, set, rows };
+}
 
 export type Role = 'tank' | 'melee' | 'fast' | 'ranged' | 'support' | 'control';
 /** 레벨 1 · 1단계 · 일반 등급 능력치 (PRD '능력치') */
