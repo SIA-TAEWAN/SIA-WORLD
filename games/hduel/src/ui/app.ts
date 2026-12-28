@@ -138,7 +138,7 @@ export function startUi(o: UiOptions): void {
     overlay.classList.remove('hidden');
     overlay.onclick = (ev) => {
       const t = ev.target as HTMLElement;
-      if (t === overlay || t.closest('[data-close]')) { if (dismiss) closePop(); return; }
+      if (t === overlay || t.closest('[data-close]')) { if (dismiss) { sfx('button'); closePop(); } return; }
       onClick?.(t);
     };
   };
@@ -171,13 +171,81 @@ export function startUi(o: UiOptions): void {
     el.textContent = from.toLocaleString('ko-KR');
     requestAnimationFrame(tick);
   }
-  /** 라운드 결과를 전장 위에 크게 */
-  function roundBanner(w: number): void {
+  /** 라운드 결과를 전장 위에 크게 (sub = 그 아래 작은 한 줄). w = 2 는 전투 시작 알림: big 을 크게 쓴다 */
+  function roundBanner(w: number, sub = '', big = ''): void {
     const el = document.createElement('div');
-    el.className = `rbanner ${w === 0 ? 'win' : w === 1 ? 'lose' : ''}`;
-    el.innerHTML = `<i></i><b>${w === 0 ? '라운드 승리!' : w === 1 ? '라운드 패배' : '무승부'}</b>`;
+    el.className = `rbanner ${w === 0 ? 'win' : w === 1 ? 'lose' : w === 2 ? 'go' : ''}`;
+    el.innerHTML = `<i></i><b>${big || (w === 0 ? '라운드 승리!' : w === 1 ? '라운드 패배' : '무승부')}</b>${sub ? `<em>${sub}</em>` : ''}`;
+    for (const old of $('stage').querySelectorAll('.rbanner')) old.remove();
     $('stage').appendChild(el);
     window.setTimeout(() => el.remove(), 1150);
+  }
+  // 이 기기에만 두는 화면 기억: 게임 방법을 봤는지 · 응원을 써 봤는지 · 새로 얻어 아직 안 본 유닛 (판의 기록 · 보상과는 상관없다)
+  const UI_KEY = 'sia:hduel:ui';
+  const uiMem: { help?: boolean; cheer?: boolean; fresh?: string[] } = (() => {
+    try { const v: unknown = JSON.parse(localStorage.getItem(UI_KEY) ?? '{}'); return v && typeof v === 'object' ? v as { help?: boolean; cheer?: boolean; fresh?: string[] } : {}; } catch { return {}; }
+  })();
+  const saveUi = (): void => { try { localStorage.setItem(UI_KEY, JSON.stringify(uiMem)); } catch { /* 저장 못 해도 화면은 그대로 */ } };
+  const freshUnits = (): string[] => (Array.isArray(uiMem.fresh) ? uiMem.fresh.filter((u) => profile.units.includes(u)) : []);
+  /** 새로 얻은 유닛: 덱 메뉴에 빨간 점 · 카드에 NEW 를 붙이고, 그림을 크게 한 번 보여 준다 */
+  function gotUnits(had: string[]): void {
+    const got = profile.units.filter((u) => !had.includes(u) && UNIT[u]);
+    if (!got.length) return;
+    uiMem.fresh = [...new Set([...freshUnits(), ...got])];
+    saveUi();
+    got.forEach((unit, i) => window.setTimeout(() => {
+      const u = UNIT[unit];
+      const el = document.createElement('div');
+      el.className = 'awaken got';
+      el.style.setProperty('--el', ELEM_CSS[u.elem]);
+      el.innerHTML = `<i></i><img alt="" src="${faceOf(unit)}" /><b>새 유닛!</b><span>${esc(u.name)} · ${ROLE[u.role].name}</span>`;
+      document.body.appendChild(el);
+      window.setTimeout(() => el.remove(), 1700);
+    }, i * 1500));
+  }
+  /** 게임 방법 · 상성표 (첫 화면의 '게임 방법'). 처음 온 사람에게는 단추에 빨간 점이 붙어 있다 */
+  function showHelp(tab = 'how'): void {
+    if (!uiMem.help) { uiMem.help = true; saveUi(); renderHome(); }
+    const seg = `<div class="seg helpseg"><button type="button" class="segb ${tab === 'how' ? 'on' : ''}" data-help="how">게임 방법</button><button type="button" class="segb ${tab === 'edge' ? 'on' : ''}" data-help="edge">상성표</button></div>`;
+    const step = (ic: string, t: string, d: string): string => `<li><img alt="" src="${ICON[ic]}" /><span><b>${t}</b><small>${d}</small></span></li>`;
+    const how = `<ol class="steps">${[
+      step('guild', '1. 덱 5장', '가진 유닛 중 5장을 골라요. 같은 원소의 기사와 보스를 함께 넣으면 짝 효과가 켜져요.'),
+      step('orb', '2. 소환하고 합치기', `마나 ${K.summonCost}로 덱의 유닛 하나가 무작위로 나와요. 같은 유닛 · 같은 ★ 둘을 끌어 합치면 ★이 올라요 (최대 ★${K.maxStar}).`),
+      step('party', '3. 자리 잡기', '유닛을 끌어 옮겨요. 오른쪽 줄이 상대와 맞닿는 앞줄이에요. 튼튼한 유닛은 앞에, 쏘는 유닛은 뒤에 두세요.'),
+      step('skill', '4. 상성', `유리한 원소를 치면 피해 +${K.edgeUp}%, 불리하면 −${K.edgeDown}%. 내 덱 카드의 ▲ · ▼ 가 상대 덱에 대한 유불리예요.`),
+      step('cheer', '5. 전투와 응원', '준비 완료를 누르면 전투는 저절로 흘러가요. 응원은 라운드마다 한 번, 내 유닛을 회복시키고 기술을 앞당겨요.'),
+      step('trophy', '6. 이기려면', `라운드를 지면 ♥ 하나를 잃어요. 상대의 ♥ ${K.hearts}개를 먼저 없애면 승리! 이기다 보면 새 유닛을 얻어요.`),
+    ].join('')}</ol>`;
+    const edges = `<div class="etable"><div class="hd"><span>원소</span><span>강해요</span><span>약해요</span></div>${ELEMS.map((e) => `<div><span>${elDot(e)}${ELEM_NAME[e]}</span><span class="up">${STRONG[e].map(elDot).join('')}</span><span class="down">${ELEMS.filter((x) => STRONG[x].includes(e)).map(elDot).join('')}</span></div>`).join('')}</div><p><small>강한 원소를 치면 피해 +${K.edgeUp}%, 약한 원소를 치면 −${K.edgeDown}%</small></p>`;
+    pop(`${title('게임 방법', 'quest')}${seg}${tab === 'edge' ? edges : how}`, (t) => {
+      const h = t.closest<HTMLElement>('[data-help]')?.dataset.help;
+      if (!h || h === tab) return;
+      sfx('button');
+      showHelp(h);
+      overlay.querySelector('.pop')?.classList.add('still');
+    }, true);
+  }
+  /** 대결 시작을 누른 뒤: 상대를 찾는 동안과 찾은 뒤의 맞대결 화면 (그리기만) */
+  function vsOpen(mine: string[], who: string, wait: string): { found(r: Started): void; close(): void } {
+    const face = (u: string, i: number): string => `<span style="--el:${ELEM_CSS[UNIT[u].elem]};--i:${i}"><img alt="${UNIT[u].name}" src="${faceOf(u)}" /></span>`;
+    const el = document.createElement('div');
+    el.className = 'vsintro';
+    el.innerHTML = `<div class="vrow opp"><small>${esc(who)}</small><span class="vfaces">${[0, 1, 2, 3, 4].map((i) => `<span class="q" style="--i:${i}">?</span>`).join('')}</span></div><b class="vmark">VS</b><div class="vrow me"><span class="vfaces">${mine.map(face).join('')}</span><small>나</small></div><p class="vnote">${wait}</p>`;
+    document.body.appendChild(el);
+    let gone = false;
+    const close = (): void => { if (gone) return; gone = true; el.classList.add('out'); window.setTimeout(() => el.remove(), 300); };
+    return {
+      found(r) {
+        const row = el.querySelector<HTMLElement>('.vrow.opp')!;
+        row.classList.add('found');
+        el.classList.add('found');
+        row.querySelector('small')!.textContent = oppLabel(r.kind, r.level, r.oppName);
+        row.querySelector('.vfaces')!.innerHTML = r.oppDeck.map(face).join('');
+        el.querySelector('.vnote')!.textContent = r.kind === 'saved' ? '랭킹 점수가 걸린 대결이에요' : r.kind === 'easy' ? '연습 판이에요. 기록되지 않아요' : `상대의 ♥ ${K.hearts}개를 먼저 없애면 승리!`;
+        sfx('boss_appear');
+      },
+      close,
+    };
   }
   const closePop = (): void => { overlay.classList.add('hidden'); overlay.innerHTML = ''; overlay.onclick = null; };
 
@@ -198,14 +266,20 @@ export function startUi(o: UiOptions): void {
       const nt = k === 'tower' ? `${profile.tower + 1}단계` : note;
       return `<button type="button" class="oppc ${k === opp ? 'on' : ''}" role="radio" aria-checked="${k === opp}" data-k="${k}"><img alt="" src="${ICON[OPP_ICON[k]]}" /><b>${nm}</b><small>${nt}</small></button>`;
     }).join('');
+    const firstTime = !uiMem.help && profile.wins === 0;
+    $('helpBtn').classList.toggle('new', firstTime);
+    $('helpBtn').innerHTML = `게임 방법${firstTime ? '<i class="dot"></i>' : ''}`;
     $('startOpp').textContent = opp === 'tower' ? `탑 ${profile.tower + 1}단계` : opp === 'friend' && target ? target.name : OPP_CARD.find((x) => x[0] === opp)![1];
     // 덱
     $('deckCount').textContent = `${deck.length}/${K.deck}`;
     $('deck').innerHTML = deck.map((u, i) => card(u, '', i === sel ? 'sel' : adding ? 'swap' : '')).join('');
-    $('deckHint').textContent = adding ? `${UNIT[adding].name} 넣을 자리를 눌러요` : sel >= 0 ? '아래에서 새 유닛을 눌러요' : '';
+    $('deckHint').textContent = adding ? `${UNIT[adding].name} 넣을 자리를 눌러요` : sel >= 0 ? '아래에서 새 유닛을 눌러요' : '아래 유닛을 눌러 덱을 바꿔요';
     $('deckHint').classList.toggle('now', !!adding || sel >= 0);
-    $('synergy').innerHTML = syn;
-    $('units').innerHTML = UNITS.map((u) => card(u.id, '', !profile.units.includes(u.id) ? 'lock' : deck.includes(u.id) ? 'indeck' : u.id === adding ? 'sel' : '')).join('');
+    $('synergy').innerHTML = syn || '<span class="chip off">같은 원소의 기사 + 보스 = 짝 효과</span>';
+    const fresh = freshUnits();
+    $('tabDeck').querySelector('.dot')?.remove();
+    if (fresh.length) $('tabDeck').insertAdjacentHTML('beforeend', '<i class="dot"></i>');
+    $('units').innerHTML = UNITS.map((u) => card(u.id, fresh.includes(u.id) ? '<span class="newb">NEW</span>' : '', !profile.units.includes(u.id) ? 'lock' : deck.includes(u.id) ? 'indeck' : u.id === adding ? 'sel' : '')).join('');
     $('unitCount').textContent = `${profile.units.length}/${UNITS.length}`;
     // 미션
     const mv = mis.today();
@@ -214,6 +288,8 @@ export function startUi(o: UiOptions): void {
   }
   /** 아래 메뉴: 대결 · 덱 · 미션 (랭킹 · 다시 보기는 창이 뜬다) */
   function setView(id: string): void {
+    // 덱 화면을 보고 나가면 새 유닛 표시를 걷는다
+    if (id !== 'vDeck' && !$('vDeck').classList.contains('hidden') && uiMem.fresh?.length) { uiMem.fresh = []; saveUi(); }
     for (const v of ['vDuel', 'vDeck', 'vMis']) $(v).classList.toggle('hidden', v !== id);
     for (const t of document.querySelectorAll<HTMLElement>('#tabs .tab')) t.classList.toggle('on', t.dataset.view === id);
     $('startRow').classList.toggle('hidden', id !== 'vDuel');
@@ -225,6 +301,7 @@ export function startUi(o: UiOptions): void {
     if (v) { sfx('button'); setView(v); }
   });
   $('hero').addEventListener('click', () => { sfx('button'); setView('vDeck'); });
+  $('helpBtn').addEventListener('click', () => { sfx('button'); showHelp(); });
   $('deck').addEventListener('click', (ev) => {
     const c = (ev.target as HTMLElement).closest<HTMLElement>('.ucard');
     if (!c) return;
@@ -239,6 +316,7 @@ export function startUi(o: UiOptions): void {
     if (!c) return;
     const u = c.dataset.u!;
     sfx('button');
+    if (uiMem.fresh?.includes(u)) { uiMem.fresh = uiMem.fresh.filter((x) => x !== u); saveUi(); renderHome(); }
     if (!profile.units.includes(u)) return showInfo(u, 1, '이기면 고를 수 있어요');
     if (deck.includes(u)) return showInfo(u, 1);
     // 바꿀 자리를 먼저 골라 두었으면 바로 바꾼다. 아니면 어떤 유닛인지 보여 주고 '덱에 넣기'
@@ -298,7 +376,7 @@ export function startUi(o: UiOptions): void {
   let board: BoardApi | null = null;
   const makeBoard = async (): Promise<BoardApi> => board ??= (await loadScene()).createBoard($('stage'), {
     move: (from, to) => act(['m', from, to]),
-    info: (cell) => { const c = replay ? null : match?.sides[0].board[cell]; if (c) showInfo(c.u, c.s); },
+    info: (cell) => { const c = replay ? null : match?.sides[0].board[cell]; if (c) { sfx('button'); showInfo(c.u, c.s); } },
     battleEnd: (cmd) => (replay ? repBattleEnd() : afterBattle(cmd)),
     progress: (tick, dealt) => { renderBattle(tick, dealt); if (replay) repProgress(tick); },
     sfx,
@@ -306,6 +384,8 @@ export function startUi(o: UiOptions): void {
   /** 덱 화면에서는 전장의 그리기를 재운다 (보이지 않는 캔버스를 1초에 60번 그리지 않게) */
   const show = (id: 'home' | 'match'): void => {
     $('home').classList.toggle('hidden', id !== 'home'); $('match').classList.toggle('hidden', id !== 'match');
+    // 판 안의 알림은 위쪽에 띄운다 (아래의 소환 · 응원 버튼을 가리지 않게)
+    $('toast').classList.toggle('top', id === 'match');
     if (id === 'match') board?.wake(); else board?.rest();
   };
   /** brk = 방금 하나 잃었다: 그 하트가 깨진다 */
@@ -317,28 +397,37 @@ export function startUi(o: UiOptions): void {
     if (deck.length !== K.deck) return showToast('덱 5장을 채워 주세요');
     busy = true;
     sfx('enter');
+    if (opp === 'friend' && !target) { opp = 'normal'; renderHome(); }
+    const vs = vsOpen(deck, $('startOpp').textContent ?? '', opp === 'saved' ? '상대를 찾는 중…' : '대결을 준비하는 중…');
     try {
       // 전장 그림 모듈이 아직 없으면 (아주 느린 연결) 판을 시작하기 전에 받는다: 못 받으면 서버에 판을 만들지 않고 그만둔다
-      try { await loadScene(); } catch { busy = false; return showToast('연결이 불안정해요. 잠시 뒤에 다시 해 주세요', 2600); }
+      try { await loadScene(); } catch { busy = false; vs.close(); return showToast('연결이 불안정해요. 잠시 뒤에 다시 해 주세요', 2600); }
       if (!(await flush())) throw new Error('network');
-      if (opp === 'friend' && !target) { opp = 'normal'; renderHome(); }
       run = await api.start(deck, opp, target?.id);
       match = newMatch(run.seed, deck, run.oppDeck, run.kind, run.level);
+      vs.found(run);
+      const shown = performance.now();
       const b = await makeBoard();
       // 이 판의 두 덱 그림만 받는다 (모든 ★: 판 도중에 합쳐서 오른다). 다 받은 뒤에 준비 화면을 연다
       b.wake();
       await b.prepare([...deck, ...run.oppDeck], run.kind === 'tower');
       b.setTower(run.kind === 'tower');
+      // 상대를 알아볼 틈: 맞대결 화면을 잠깐 둔다 (그림을 받는 데 그만큼 걸렸으면 바로 넘어간다)
+      await new Promise((ok) => window.setTimeout(ok, Math.max(0, (calm() ? 600 : 1100) - (performance.now() - shown))));
       fighting = false;
       log = [];
+      mvp.clear();
       profile.deck = deck.slice();
       show('match');
+      vs.close();
       o.bgm('boss');
       renderPrep();
       b.showPrep(match.sides[0].board);
-    } catch (e) { fail(e); }
+    } catch (e) { vs.close(); fail(e); }
     busy = false;
   }
+  /** 이 판에서 내 유닛이 준 피해 (결과 창의 MVP 에만 쓴다) */
+  const mvp = new Map<string, number>();
   /** 입력 하나: 규칙에 넣고 기록한다 */
   function act(input: Input): void {
     if (replay) return;
@@ -355,6 +444,10 @@ export function startUi(o: UiOptions): void {
       $('battleUi').classList.remove('hidden');
       $<HTMLButtonElement>('cmdBtn').disabled = false;
       $('cmdText').textContent = '응원!';
+      roundBanner(2, '전투 시작!', `라운드 ${m.round}`);
+      // 응원을 아직 써 본 적이 없으면: 버튼이 빛나고 한 번 알려 준다
+      $('cmdBtn').classList.toggle('pulse', !uiMem.cheer);
+      if (!uiMem.cheer && m.round === 1) showToast('전투는 저절로 흘러가요 · 응원은 한 번!', 2600);
       renderEffects(pre.setup[0].boost, pre.setup[0].board.filter((c) => c).map((c) => c!.u));
       board?.setSpeed(speed);
       board?.playBattle(pre);
@@ -384,6 +477,9 @@ export function startUi(o: UiOptions): void {
     $('roundText').textContent = `라운드 ${m.phase === 'over' ? m.history.length : m.round}`;
     $('myHearts').innerHTML = hearts(m.sides[0].hearts, lost === 0);
     $('oppHearts').innerHTML = hearts(m.sides[1].hearts, lost === 1);
+    // 마지막 ♥ 하나가 남은 편: 하트가 숨을 쉰다
+    $('myHearts').classList.toggle('last', m.phase !== 'over' && m.sides[0].hearts === 1);
+    $('oppHearts').classList.toggle('last', m.phase !== 'over' && m.sides[1].hearts === 1);
   }
   function renderPrep(): void {
     const m = match!;
@@ -417,22 +513,27 @@ export function startUi(o: UiOptions): void {
     rb.disabled = view;
     rb.classList.toggle('gold', !can && !view);
     const full = me.board.every((c) => c);
-    $('prepNote').textContent = me.boost ? `강화: ${BOOST[me.boost].name}${me.boostElem ? ` (${ELEM_NAME[me.boostElem]})` : ''} · ${BOOST[me.boost].note}` : view ? '' : full && me.mana >= K.summonCost ? '칸이 가득 찼어요. 같은 유닛을 합쳐요' : canMerge(me.board) ? '같은 유닛끼리 끌어서 합쳐요 ★↑' : !me.board.some((c) => c) ? '소환을 눌러 유닛을 불러요' : '';
+    // 지금 할 일 한 줄: 강화를 고른 뒤 (3라운드부터) 에는 그 강화를 적어 둔다
+    $('prepNote').textContent = me.boost ? `강화: ${BOOST[me.boost].name}${me.boostElem ? ` (${ELEM_NAME[me.boostElem]})` : ''} · ${BOOST[me.boost].note}` : view ? ''
+      : !me.board.some((c) => c) ? '소환을 눌러 유닛을 불러요' : full && me.mana >= K.summonCost ? '칸이 가득 찼어요. 같은 유닛을 합쳐요' : canMerge(me.board) ? '같은 유닛끼리 끌어서 합쳐요 ★↑'
+        : can ? '마나가 남았어요. 더 소환할 수 있어요' : '끌어서 자리 잡기 (오른쪽이 앞줄) → 준비 완료';
     sb.classList.toggle('pulse', !view && can && !me.board.some((c) => c));
   }
   $('summonBtn').addEventListener('click', () => act(['s']));
   $('readyBtn').addEventListener('click', () => {
     const m = match;
     if (replay || !m || m.phase !== 'prep') return;
-    if (!m.sides[0].board.some((c) => c)) return showToast('유닛을 하나 이상 소환해요');
+    if (!m.sides[0].board.some((c) => c)) { sfx('button'); return showToast('유닛을 하나 이상 소환해요'); }
     act(['r']);
   });
-  $('deckStrip').addEventListener('click', (ev) => { const c = (ev.target as HTMLElement).closest<HTMLElement>('.ucard'); if (c && !replay) showInfo(c.dataset.u!, 1); });
+  $('deckStrip').addEventListener('click', (ev) => { const c = (ev.target as HTMLElement).closest<HTMLElement>('.ucard'); if (c && !replay) { sfx('button'); showInfo(c.dataset.u!, 1); } });
   $('quitBtn').addEventListener('click', () => {
     if (replay) return;
+    sfx('button');
     pop(`${title('판에서 나갈까요?')}<p>${match?.kind === 'saved' ? '나가면 패배로 기록돼요.' : '이 판은 기록되지 않아요.'}</p><div class="two even"><button type="button" class="btn quiet" data-x="quit">나가기</button><button type="button" class="btn" data-x="stay">계속하기</button></div>`, (t) => {
       const x = t.closest<HTMLElement>('[data-x]')?.dataset.x;
       if (!x) return;
+      sfx('button');
       closePop();
       if (x === 'quit') location.reload();
     }, true);
@@ -444,6 +545,7 @@ export function startUi(o: UiOptions): void {
       if (!c) return;
       const i = Array.from(c.parentElement!.children).indexOf(c);
       closePop();
+      sfx('button');
       act(['p', i]);
     });
   }
@@ -458,7 +560,7 @@ export function startUi(o: UiOptions): void {
   function renderBattle(tick: number, dealt: number[]): void {
     const left = `${Math.max(0, Math.ceil((K.battleTicks - tick) / K.tps))}초`;
     $('timeFill').style.width = `${(tick / K.battleTicks) * 100}%`;
-    if (left !== timeShown) { timeShown = left; $('timeText').textContent = left; }
+    if (left !== timeShown) { timeShown = left; $('timeText').textContent = left; $('timeText').parentElement!.classList.toggle('hurry', K.battleTicks - tick <= 5 * K.tps); }
     const b = match?.sides[0].board ?? [];
     const rows = dealt.map((d, i) => ({ d, c: b[i] })).filter((r) => r.c).sort((x, y) => y.d - x.d).slice(0, 5);
     const max = Math.max(1, ...rows.map((r) => r.d));
@@ -466,16 +568,19 @@ export function startUi(o: UiOptions): void {
     if (html !== dmgShown) { dmgShown = html; $('dmg').innerHTML = html; }
   }
   const setSpeed = (n: number): void => { speed = n; board?.setSpeed(n); $('speed1').classList.toggle('on', n === 1); $('speed2').classList.toggle('on', n === 2); };
-  $('speed1').addEventListener('click', () => { if (!replay) setSpeed(1); });
-  $('speed2').addEventListener('click', () => { if (!replay) setSpeed(2); });
-  $('skipBtn').addEventListener('click', () => { if (!replay) board?.skip(); });
+  $('speed1').addEventListener('click', () => { if (!replay) { sfx('button'); setSpeed(1); } });
+  $('speed2').addEventListener('click', () => { if (!replay) { sfx('button'); setSpeed(2); } });
+  $('skipBtn').addEventListener('click', () => { if (!replay) { sfx('button'); board?.skip(); } });
   setSpeed(2);
 
   $<HTMLImageElement>('cmdIcon').src = ICON.cheer;
-  $('cmdBtn').addEventListener('click', () => { if (!replay && board?.command()) { $<HTMLButtonElement>('cmdBtn').disabled = true; $('cmdText').textContent = '응원 완료'; } });
+  $('cmdBtn').addEventListener('click', () => { if (!replay && board?.command()) { $<HTMLButtonElement>('cmdBtn').disabled = true; $('cmdText').textContent = '응원 완료'; $('cmdBtn').classList.remove('pulse'); if (!uiMem.cheer) { uiMem.cheer = true; saveUi(); } } });
+  // 판을 두는 중에 인터넷이 끊겼다: 판은 이 기기에서 이어지고, 끝 기록은 연결되면 다시 보낸다 (finish · flush)
+  window.addEventListener('offline', () => { if (match && !replay && api.kind === 'supabase') showToast('인터넷이 끊겼어요 · 판은 계속할 수 있어요', 3200); });
   // 상대의 지난 판을 누르면 크게
   $('oppBar').addEventListener('click', (ev) => {
     const g = (ev.target as HTMLElement).closest<HTMLElement>('.mini9');
+    if (g && !replay) sfx('button');
     if (g && !replay) pop(`${title('상대의 지난 판')}<div class="mini9 big">${g.innerHTML}</div><p><small>왼쪽이 앞줄 (우리 쪽)</small></p>`, undefined, true);
   });
   /** ★4 각성: 그림과 기술 이름을 크게 한 번 */
@@ -501,8 +606,11 @@ export function startUi(o: UiOptions): void {
     log.push(input);
     lastWinner = play.result.winner;
     const w = lastWinner;
+    // 이 라운드에 내 유닛이 준 피해를 유닛마다 모은다 (결과 창의 MVP)
+    play.result.dealt[0].forEach((d, i) => { const c = m.sides[0].board[i]; if (c && d > 0) mvp.set(c.u, (mvp.get(c.u) ?? 0) + d); });
     renderBars(w === 0 ? 1 : w === 1 ? 0 : -1);
-    roundBanner(w);
+    // 시간이 다 돼서 갈린 라운드는 왜 그런지 한 줄로 알린다
+    roundBanner(w, play.result.ticks >= K.battleTicks ? (w < 0 ? '시간 끝 · 남은 힘이 같아요' : '시간 끝 · 많이 남은 쪽이 이겨요') : '');
     comebackPop = w === 1 && m.phase !== 'over';
     sfx(w === 0 ? 'levelup' : 'hurt');
     // 승패는 전장 위의 큰 글자가 알린다. 아래 알림은 그 결과만
@@ -538,13 +646,19 @@ export function startUi(o: UiOptions): void {
     const shot: ReplayData = { seed: r.seed, deck: m.sides[0].deck.slice(), oppDeck: r.oppDeck.slice(), kind: r.kind, level: r.level, log: log.slice(), oppName: r.oppName, rules: HDUEL_RULES, winner: m.winner ?? -2, rounds: m.round };
     const crew = `<div class="crew ${m.winner === 0 ? 'win' : m.winner === 1 ? 'lose' : ''}">${m.sides[0].deck.map((u, i) => `<img alt="" src="${faceOf(u)}" style="--i:${i}" />`).join('')}</div>`;
     const won = m.winner === 0;
+    const had = profile.units.slice();
+    const medals = Object.fromEntries(shot.deck.map((u) => [u, K.mastery.filter((n) => masteryOf(u) >= n).length]));
+    // 라운드마다 이겼는지 (동그라미) · 이 판에서 가장 많이 때린 내 유닛
+    const pips = `<div class="pips">${m.history.map((h, i) => `<i class="${h === 0 ? 'w' : h === 1 ? 'l' : ''}" aria-label="라운드 ${i + 1} ${h === 0 ? '승' : h === 1 ? '패' : '무'}">${h === 0 ? '승' : h === 1 ? '패' : '무'}</i>`).join('')}</div>`;
+    const best = [...mvp.entries()].sort((x, y) => y[1] - x[1])[0];
+    const mvpRow = best && UNIT[best[0]] ? `<div class="mvp"><em>MVP</em><img alt="" src="${faceOf(best[0])}" /><b>${UNIT[best[0]].name}</b><small>피해 ${best[1].toLocaleString('ko-KR')}</small></div>` : '';
     /** 이긴 판: 창 뒤에서 도는 빛살 (창 밖에 둔다: 창은 넘치는 것을 자른다) */
     const rays = (): void => { if (won) overlay.insertAdjacentHTML('afterbegin', '<i class="rays"></i>'); };
     const ratingFrom = profile.rating;
-    const head = (m.winner === 0 ? '<div class="bigt win">승리!</div>' : m.winner === 1 ? '<div class="bigt lose">패배</div>' : '<div class="bigt">무승부</div>') + crew;
+    const head = (m.winner === 0 ? '<div class="bigt win">승리!</div>' : m.winner === 1 ? '<div class="bigt lose">패배</div>' : '<div class="bigt">무승부</div>') + crew + pips + mvpRow;
     pop(`${head}<p><small>기록하는 중…</small></p>`);
     rays();
-    if (won) confetti();
+    if (won) { confetti(); sfx('job_up'); }
     let res: Finished | null = null;
     let err: unknown = null;
     keep(r, log);
@@ -565,6 +679,8 @@ export function startUi(o: UiOptions): void {
     if (res) {
       profile = res.profile;
       if (res.gotCoin) { lines.push(`<img alt="" src="${ICON.happycoin}" style="width:22px;height:22px;vertical-align:-5px" /> 해피코인 +1`); sfx('coin'); }
+      if (won && r.kind === 'tower' && res.counted) lines.push(`<span class="good">도전의 탑 ${r.level}단계 돌파!</span>`);
+      for (const u of shot.deck) if (K.mastery.filter((n) => masteryOf(u) >= n).length > medals[u]) lines.push(`${medal(u).replace('class="medal"', 'style="width:22px;height:22px;vertical-align:-5px"')} ${UNIT[u].name} 숙련 메달!`);
       if (res.delta) lines.push(`랭킹 점수 ${res.delta > 0 ? '+' : ''}${res.delta} → <b id="ratingNum">${profile.rating.toLocaleString('ko-KR')}</b>점`);
       if (!res.counted) lines.push('<small>연습 판</small>');
       else if (profile.nextPick !== null && !profile.offer) lines.push(`<small>새 유닛까지 ${Math.max(profile.nextPick, 0)}승</small>`);
@@ -589,6 +705,8 @@ export function startUi(o: UiOptions): void {
       rays();
     };
     result();
+    // 고를 것 없이 바로 받은 유닛 (남은 유닛이 하나일 때)
+    if (!profile.offer) gotUnits(had);
     if (res?.delta) countUp(document.getElementById('ratingNum'), ratingFrom, profile.rating);
     if (err instanceof ApiError && err.message === 'need login') o.needLogin();
   }
@@ -599,11 +717,13 @@ export function startUi(o: UiOptions): void {
       const c = t.closest<HTMLElement>('.ucard');
       if (!c || busy) return;
       busy = true;
+      const had = profile.units.slice();
       api.pick(c.dataset.u!).then((p) => {
         profile = p;
         sfx('levelup');
         closePop();
-        showToast(`${UNIT[c.dataset.u!].name} 획득!`, 2200);
+        gotUnits(had);
+        showToast(`${UNIT[c.dataset.u!].name} 획득! 덱에 넣어 보세요`, 2600);
         renderHome();
         if (profile.offer) pickUnit();
       }).catch(async (e) => {
