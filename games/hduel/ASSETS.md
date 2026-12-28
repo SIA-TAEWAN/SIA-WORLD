@@ -13,7 +13,7 @@
 | 도전의 탑 배경 | `public/art/fields/tower.webp` | 1024px, 불투명 |
 | 원작 기사 넷의 뼈대 (★1~★3) | `games/idle/public/art/rigs/{fire,water,wind,earth}*.webp` | 뼈대 코드는 `games/idle/src/battle/rig.ts` |
 | 층 보스 여섯의 ★3 | `games/idle/public/art/mobs/{king_slime,old_treant,lake_serpent,sphinx,frost_dragon,fallen_knight}.webp` | |
-| 화면 틀 · 아이콘 · 기술 아이콘 · 효과 · 전장 배경 | `games/idle/public/art/{ui,icons,skills,fx,fields}` (전장은 `2_far` · `2_ground`) | |
+| 아이콘 · 기술 아이콘 · 기사 얼굴 · 효과 · 전장 배경 | `games/idle/public/art/{icons,skills,knights,fx,fields}` (전장은 `2_far` · `2_ground`) | 화면 틀 · 버튼은 그림이 아니라 크림 스킨 CSS (`games/idle/src/skin/skin.css`) |
 | 효과음 | `games/idle/public/sfx/*.mp3` | |
 | 배경음 | `shared/audio/bgm/hduel/main.mp3` · `boss.mp3` | `idle`과 같은 파일 (원작의 필드 곡 · 보스 곡) |
 | 로비 카드 | `shared/images/card-hduel.png` · `.webp` | 위 그림을 모아 만든 것 |
@@ -38,7 +38,7 @@
 - 놓는 크기 (`lookOf`): 제 그림이 있을 때 기사 0.9 · 0.95 · 1.05 · 1.3, 보스 0.7 · 0.85 · 1 · 1.25. 뼈대 기사 0.9 · 0.95 · 1 · 1.08.
 - 카드 얼굴 (`faceOf`): `<유닛>_face.webp` → `<유닛>_3.webp` → idle의 기사 얼굴 또는 보스 그림.
 - 각성 연출 (`awakenArt`): `<유닛>_4.webp` → 카드 얼굴.
-- 새 원소 여섯의 기술 · 타격 효과는 원작 4원소 효과를 씁니다: 번개 → 바람, 자연 → 땅, 독 → 물, 중력 → 땅, 빛 → 물, 어둠 → 불.
+- 새 원소 여섯의 기술 · 타격 효과는 원작 4원소 효과 그림을 빌려 그 원소의 색을 입힙니다 (`looks.ts`의 `FX_ELEM`, 색은 `fx.ts`의 `TONE`): 번개 → 바람, 자연 → 땅, 독 → 물, 중력 → 땅, 빛 → 물, 어둠 → 불. 알갱이 · 빛기둥 · 번개 줄기는 그림 없이 코드로 그립니다 (`hd:*`).
 
 ## 만드는 법
 

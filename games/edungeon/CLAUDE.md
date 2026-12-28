@@ -18,6 +18,7 @@ This file holds what is specific to this game. The repository-wide rules are in 
 - **Classes**: six (`ELEMS` = four knights + `lightning` archer + `dark` mage), male or female per class (`look`), two own weapon kinds each (`Kind.who` / `arm` in `gear.ts`). Six character slots (`slot`, `alts`): the character in play lies flat in the state, the others are kept as `Char`; bag, gear, level, tree and progress are per character, `stash` (25) is shared. Six skills per class, four carried (`load`; the fourth from level `K.slot4`). Armor of the class's family (`fam`, `MASTERY` in `gear.ts`) in the five body slots gives the mastery passive; set pieces fit every class. Gems, regions and monsters use the four `CORE` elements only.
 - **Monster variety** (`_shared/edungeon/foes.ts`): two variants per role (`VARY`, index saved in `MobSpot.v`), monsters of other regions in nightmare and hell (`kin`), special floors (`RULES`, `Floor.rule`), extra boss moves (`bossMoves`). Leap and mortar variants have their own models. All come from the floor seed with their own `Rng`, so both sides agree. Every skill shows a tell first; one monster hits at most once per 0.3 s (`bitAt`).
 - **Potions**: health and mana, three each (`K.potions`, `K.manas`); `World.autoDrink` with the levels in `set.hpot` / `set.mpot` (0 = off). `pots` in the result counts both.
+- **Admin accounts** (`profiles.is_admin`, read by `edungeon-action` → `Ctx.admin`; never taken from the device): auto-hunt and 1–5× speed buttons in a fight (`gm` in `src/ui/app.ts`, `set.auto` / `set.fast`; always 1× in co-op), `FAST` in `rules.ts` widens the time checks of `finish` by the same factor, and gold, dust, gems and myth shards are filled up (`fill`) whenever `ping`, `slot` or `finish` runs: the server looks up the account only for these three.
 - **Crafting, myth, season** (`_shared/edungeon/season.ts`): 섞기 / 조합식 / 신화 at the smith, mythic grade 5 (rolled at `finish`), eight-week seasons. **A season never resets anything** (owner's decision): characters, items, stash and claimed journey steps stay; only the season's power (`TIDES`, for every character) and the season ranking (`edungeon_season_ranking`, `season.best`) change. `SEASON.at` must equal the date written twice in the SQL, in `_edungeon_season()` and in the view `edungeon_season_ranking` (compared by `scripts/pg-edungeon.ts`): set all of them to the opening day with a new migration.
 
 ## Co-op (같이 하기)
@@ -35,7 +36,7 @@ This file holds what is specific to this game. The repository-wide rules are in 
 |---|---|
 | `supabase/functions/_shared/edungeon/data.ts` | All numbers and names: regions, monsters, skills, grades, slots, `DIFFS`, `K` |
 | `…/tree.ts` | Skill tree (same nodes per class, same shape for all), stat points, recommended order. Saved by node index: never reorder |
-| `…/gear.ts` | Item kinds, legendary effects, seven sets. Saved by index: only append. No level requirement to wear gear (owner's decision) |
+| `…/gear.ts` | Item kinds, legendary effects, seven sets. Saved by index: only append. No level requirement to wear gear (owner's decision), but stat requirements (`Kind.q`, `needOf` in `rules.ts`). Diablo 2 style bases: five per kind × three grades = 15 tiers (`BASES`, `tierOf` in `data.ts`; names are not saved), a light and a heavy base per weapon (`HEAVY`, `BASE_MOD`, `Item.h`), socket limit per base (`sockMax`), legendaries and set pieces on fixed bases (`uniqAt`, `setBase`), upgrade to the next grade (`upgradeTo` in `rules.ts`) |
 | `…/floor.ts` · `rng.ts` | Floor from a seed · seeded random |
 | `…/rules.ts` | `newState`, `cleanState`, `runAction`, `statsOf` |
 | `src/sim/world.ts` | Combat (no Three.js, no DOM); `events` are drained by the UI for effects and sound |
@@ -47,9 +48,9 @@ This file holds what is specific to this game. The repository-wide rules are in 
 | `src/gfx/boss3d.ts` | Generated boss models: bones are planted by vertex position at load, poses are shared with the code-made fallback in `models.ts` (`drawBoss` in `view.ts`) |
 | `src/gfx/mob3d.ts` | Generated monster models (`art/mob-<region>-<role>`, a trailing `2` = the model of one variant, see `ALT`; other variants are tints), drawn instanced by `Herd` in `kit.ts`; no bones, legs and sway are planted per vertex (`LOOKS`) |
 | `src/gfx/prop3d.ts` | Generated props, buildings, townspeople, weapons and summons (`art/prop-<name>.glb`, picture shared per kit). Size, facing and grip in `PROPS`; `prop()` / `many()` show the code shape until the file arrives. Convert raw files with `scripts/knight-glb.mjs mob` or `kit` |
-| `src/gfx/{knight,models,stage,fx,kit}.ts` | Models built in code, floors, effects, toon material |
+| `src/gfx/{knight,models,stage,land,fx,kit}.ts` | Models built in code, floors, ground cover · rugs · wall decoration per region and room theme (`land.ts`), effects, toon material |
 | `src/ui/app.ts` | Title → town → floor choice → fight → result, input, game loop |
-| `src/ui/panels.ts` · `core.ts` | Windows (bag, smith, shop, stash, skills, bounties, gate, settings) · shared pieces |
+| `src/ui/panels.ts` · `core.ts` · `forge.ts` | Windows (bag, smith, shop, stash, skills, bounties, gate, settings) · shared pieces · the enhance and upgrade window |
 | `src/ui/talk.ts` · `guide.ts` | Town talk and boss lines · one-time tips by level |
 | `src/ui/gearart.ts` | Painted icons (`art/ic-<name>.webp`, 144 px) for gear, stats, quests, gems and shrines; set pieces are tinted by CSS filter (`--t`) |
 | `src/ui/together.ts` | Co-op side of the screens: room list, ally chips, invite link, joins `party` + `coop` to the running world |
@@ -81,4 +82,4 @@ node --experimental-strip-types scripts/pg-edungeon.ts <pglite folder>
 
 Co-op: open two tabs with different `&me=aa` · `&name=시아`; `&room=<code>` joins; `&lag=50&jitter=60&loss=2` (ms, ms, %) spoils the tab channel, `&p2p=0` forces the relay.
 
-`&reset=1` · `&lv=30` · `&gold=` · `&dust=` · `&clear=5` (floors cleared, 5 per region, 25 = all of 보통) · `&load=1234` (carried skills) · `&gear=0…5` · `&shard=` · `&sea=1` (season character) · `&rule=1…6` (special floor) · `&gems=1` · `&knight=water` · `&sex=f` · `&arm=1` (second weapon) · `&depth=12` · `&seed=7` · `&go=1.5` (region.floor[.difficulty], only open floors) · `&go=abyss` · `&auto=1` (bot plays) · `&speed=4`. In the console `__ed` holds the running world and view.
+`&reset=1` · `&lv=30` · `&gold=` · `&dust=` · `&clear=5` (floors cleared, 5 per region, 25 = all of 보통) · `&load=1234` (carried skills) · `&gear=0…5` · `&set=0…6` (all pieces of that set) · `&shard=` · `&rule=1…6` (special floor) · `&gems=1` · `&knight=water` · `&sex=f` · `&arm=1` (second weapon) · `&depth=12` · `&seed=7` · `&go=1.5` (region.floor[.difficulty], only open floors) · `&go=abyss` · `&auto=1` (bot plays) · `&speed=4` · `&admin=1` (as an admin account). In the console `__ed` holds the running world and view.

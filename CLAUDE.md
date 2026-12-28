@@ -18,9 +18,9 @@ HAPPY WORLD: a set of browser games behind one login.
 - `games/<folder>/` — one Vite + TypeScript package per game, each with its own `package.json`, `node_modules` and tests. `games/<folder>/CLAUDE.md` (loaded automatically when files there are read) holds that game's structure, latest-migration map, commands and dev URL flags: read it before changing a game, and keep game details there, not here. Newer games also keep `PRD.md` (spec) and `ASSETS.md` (art notes).
 - `games/` itself is also one package: the card games (`games/matgo`, `games/casino`, shell in `games/lib/`), which are off the main lobby and reached from their own page `cards/index.html` (no build step). → `docs/card-games.md`
 - `supabase/migrations/` — SQL migrations (rules below).
-- `supabase/functions/` — one folder per Edge Function + `_shared/`: one `_shared/<game>/` folder of rules per game (none for dodge · ace3d · knights), and the card-game engines at its top level.
+- `supabase/functions/` — one folder per Edge Function + `_shared/`: one `_shared/<game>/` folder of rules per game (none for dodge · ace3d · ebell · knights), and the card-game engines at its top level.
 - `scripts/` — site checks, deploy helpers, `pg-*.ts` PGlite checks of migrations.
-- `e2e/` — Playwright smoke test of every game.
+- `e2e/` — Playwright smoke test of every game, plus lobby and quick-match screen tests (`e2e/tests/*.spec.ts`).
 - `docs/` — topic files (index below). `art/` — sources and build scripts for generated art.
 
 ## Games
@@ -77,7 +77,7 @@ Server column: `*-finish` = the Edge Function re-plays the device's input log, `
 | **Separate page `cards/`** (`cards`, `hidden: true`) | | | | |
 | `matgo`, `casino` | 5173 (package `games/`) | 시아맞고 · 시아카지노 | `game-action` · `game-timeout` | 맞고, 세븐포커 · 홀덤 · 블랙잭 · 룰렛 |
 
-- 맞고 and 카지노 are **hidden from the main lobby, not closed and not deleted** (owner 2026-12-24): nothing in the lobby shows them (cards, rankings, league banner, feed), and players reach them from the separate page `cards/` (`…/SIA-WORLD/cards/`), which uses the same HAPPY WORLD login. `game_open` is unchanged and the 카지노 주간리그 keeps running. Everything about them is in `docs/card-games.md`.
+- 맞고 and 카지노 are **hidden from the main lobby, not closed and not deleted** (owner 2026-12-24): nothing in the lobby shows them (cards, rankings, league banner, feed), and players reach them from the separate page `cards/` (`…/SIA-WORLD/cards/`, shown as 해피월드 카지노), which has its own login · sign-up screens on the same HAPPY WORLD accounts and session. `game_open` is unchanged and the 카지노 주간리그 keeps running. Everything about them is in `docs/card-games.md`.
 
 ## Commands
 
@@ -161,7 +161,7 @@ Pick one; details, models and the full registration checklist are in `docs/new-g
 
 Exception: 시아피구 (`games/dodge`, real-time float sim) and 해피에이스 3D (`games/ace3d`) can't be re-played bit-identically, so they have no Edge Function — SQL range-checks the result; 엘리멘탈 나이츠: 원소의 심연 (`games/edungeon`) keeps its state in `edungeon-action` but only range-checks its combat; 멈춘 종 (`games/ebell`) checks only time in SQL (owner's casual anti-cheat rule; `games/dodge/CLAUDE.md`).
 
-Packages import from each other at build time (not copied): block · swipe · box use pang's spirit art, traffic uses 열두길 hero sheets, hduel uses idle's art and rig. All of them (importer → `../../<pkg>/`): block · box · swipe → pang; bubble · dodge · war → twelve; siege · village → defense; hduel → idle; hsummon → hduel · idle; edungeon → hsummon · idle; ebell → edungeon · idle · hsummon; hive → card · defense · twelve · village; openvillage → card · defense · village; yokai → ace · bubble · dungeon; walk → ace · bubble · defense · running · twelve; dungeon → bubble · card · defense · finger · twelve · village · war; traffic → ace · charge · defense · nyang · tower · twelve · village. `scripts/changed-packages.mjs` follows these imports when choosing what to test.
+Packages import from each other at build time (not copied): block · swipe · box use pang's spirit art, traffic uses 열두길 hero sheets, hduel uses idle's art and rig. All of them (importer → `../../<pkg>/`): block · box · swipe → pang; bubble · dodge · war → twelve; siege · village → defense; hduel → idle; hsummon → hduel · idle; edungeon → hduel · hsummon · idle; ebell → edungeon · idle · hsummon; hive → card · defense · twelve · village; openvillage → card · defense · village; yokai → ace · bubble · dungeon; walk → ace · bubble · defense · running · twelve; dungeon → bubble · card · defense · finger · twelve · village · war; traffic → ace · charge · defense · nyang · tower · twelve · village. `scripts/changed-packages.mjs` follows these imports when choosing what to test.
 
 ## Docs index
 

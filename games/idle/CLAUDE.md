@@ -19,12 +19,13 @@ Idle RPG, portrait, single player, lobby group 엘리멘탈. Up to four element 
 | `src/ui/more.ts` | Ult buttons, wisp, dungeon popup, 보상 hub (임무 · 출석 · 업적 · 도감), relics, mastery |
 | `src/ui/juice.ts` | DOM effects layer `#juice` |
 | `src/util/petshow.ts` | Which pets follow the party (`sia:idle:petshow`, this device only) |
+| `src/util/warm.ts` | `WARM`: pictures of the tabs and popups, fetched at low priority from the title screen (`warmArt`). Must list every file in `art/icons`, `items`, `knights`, `skills` and the stage-1 pets — `tests/warm.test.ts` checks it against the folders |
 
 ## Commands
 
 Dev server: `npm run dev` (port 5319, served at `/games/idle/`).
 
-- `npm test` — rules (`tests/rules.test.ts`). `npm run build` — `tsc --noEmit` + Vite.
+- `npm test` — rules (`tests/rules.test.ts`) and the preload list (`tests/warm.test.ts`). `npm run build` — `tsc --noEmit` + Vite.
 - `node scripts/pace.ts` — 90 simulated days on the real rules. Run after changing any number in `balance.ts` and update `PRD.md` '예상 진행' (target: within 20% of the table).
 - `node scripts/tune.ts '[{"klRate":0.05}]'` — overrides of `B` over five seeds, prints medians. Results swing with the day of each rebirth; use this before settling a number.
 - `node --experimental-strip-types scripts/pg-idle.ts <pglite folder>` (repository root) — the migration on PGlite: version conflict, 12 h cap, 5 coins a day, ranking, permissions.
