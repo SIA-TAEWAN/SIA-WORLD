@@ -44,7 +44,8 @@ export class Fx {
     if (this.inst.instanceColor) this.inst.instanceColor.needsUpdate = true;
   }
   /** 번쩍임의 모양을 하나씩 보이지 않게 띄워 둔다: 처음 쓸 때 재질을 준비하느라 멈칫하지 않게 */
-  warm(x: number, z: number): void { for (const g of [...this.arcs, this.ring, this.disc, this.pillar, this.bolt, this.star, this.flare]) if (!this.spare.get(g)?.length) this.flash(g, '#000000', x, 0.05, z, { t: 0.05, from: 0.01, to: 0.01, op: 0 }); }
+  warm(x: number, z: number): void { // 한꺼번에 많이 터질 때(별똥별 · 큰 폭발) 그 자리에서 새로 만들지 않도록 자주 쓰는 모양은 여러 개씩
+    for (const [g, n] of [[this.arcs[0], 6], [this.arcs[1], 2], [this.ring, 16], [this.disc, 10], [this.pillar, 8], [this.bolt, 6], [this.star, 10], [this.flare, 8]] as const) if (!this.spare.get(g)?.length) for (let i = 0; i < n; i++) this.flash(g, '#000000', x, 0.05, z, { t: 0.05, from: 0.01, to: 0.01, op: 0 }); }
   private flash(geo: T.BufferGeometry, color: string, x: number, y: number, z: number, o: { t: number; from: number; to: number; op?: number; dir?: number; spin?: number; h?: number; rise?: number; wait?: number }): void {
     if (this.flashes.length >= HARD) return;
     let l = this.spare.get(geo); if (!l) this.spare.set(geo, (l = []));
@@ -76,7 +77,11 @@ export class Fx {
     else if (e === 'earth') { this.spark(x, 0.6, z, 3 * n, b, { dir, arc: 2.2, v: 3, up: 5.6, g: 26, s: 0.24, life: 0.55 }); this.spark(x, 0.3, z, n, a, { v: 1.2, up: 1.4, g: 0, s: 0.34, life: 0.4 }); if (deco) { this.discAt(x, z, 0.85, a, 0.16, 0.6); this.glint(x, 0.8, z, 0.7, c, 0.12); } } // 돌 조각이 무겁게 튀고 흙먼지가 인다
     else if (e === 'lightning') { this.spark(x, 0.9, z, 3 * n, c, { v: 6.5, up: 3, g: 8, s: 0.12, life: 0.2 }); if (deco) { const q = dir + 3.14 + (Math.random() - 0.5) * 2.4, l = 1.1 + Math.random() * 0.6; this.flash(this.bolt, b, x + Math.sin(q) * l, 0.85, z + Math.cos(q) * l, { t: 0.12, from: l, to: l * 1.0001, dir: q + 3.14, op: 1, h: (Math.random() < 0.5 ? -1 : 1) * l }); this.glint(x, 0.9, z, 0.85, c, 0.1); } } // 짧은 번개가 꽂힌다
     else { this.spark(x, 0.9, z, 3 * n, b, { v: 2.6, up: 2.4, g: -4, s: 0.2, life: 0.5 }); if (deco) { this.suck(x, z, 1, a, 0.2); this.glint(x, 0.9, z, 0.75, c, 0.13); } } // 어둠이 오므라들고 넋이 떠오른다
-    if (crit && this.room(40)) { this.glint(x, 1, z, 1.9, c, 0.2, true); this.ringAt(x, z, 1.5, c, 0.2); this.ringAt(x, z, 2.1, b, 0.26, 0.05); }
+    if (crit && this.room(40)) { this.glint(x, 1, z, 1.9, c, 0.2, true); this.ringAt(x, z, 1.5, c, 0.2); this.ringAt(x, z, 2.1, b, 0.26, 0.05);
+      // 치명타만의 모양: 맞은 자리를 가로지르는 흰 칼자국 둘(X) + 금빛 불티
+      for (const s of [-1, 1]) { const q = dir + s * 0.75, r = 1.7; this.flash(this.arcs[0], s < 0 ? '#ffffff' : c, x - Math.sin(q) * r * 0.9, 0.95, z - Math.cos(q) * r * 0.9, { t: 0.15, from: r * 0.92, to: r * 1.1, dir: q + s * 0.35, spin: -s * 5, op: 0.95, wait: s < 0 ? 0 : 0.03 }); }
+      this.spark(x, 0.9, z, 5, '#ffe14a', { v: 5.5, up: 5, g: 14, s: 0.15, life: 0.4 }); }
+    else if (!crit && this.busy <= 12) this.spark(x, 0.9, z, 2, '#ffffff', { dir, arc: 0.7, v: 9, up: 1.2, g: 3, s: 0.11, life: 0.15 }); // 맞은 쪽으로 스치는 흰 불티
   }
   /** 쓰러진 자리가 터진다 (big: 1 보통 · 2.4 정예 · 5 보스) */
   killAt(e: Elem, x: number, z: number, big: number): void {

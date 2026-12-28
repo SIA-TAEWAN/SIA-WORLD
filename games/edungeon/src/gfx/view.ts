@@ -46,7 +46,7 @@ function glyphs(color: string, size: number, dpr: number): Glyphs | null {
   for (const ch of chars) { g.strokeText(ch, x[ch] + pad, h / 2); g.fillText(ch, x[ch] + pad, h * 1.5); }
   for (const ch of chars) { adv[ch] /= k; } const out: Glyphs = { c, x, w, adv, h, pad: pad / k, k }; GLYPHS.set(key, out); return out;
 }
-interface Num { x: number; y: number; z: number; t: number; s: string; c: string; size: number; dx: number; hurt?: number }
+interface Num { x: number; y: number; z: number; t: number; s: string; c: string; size: number; dx: number; hurt?: number; /** 치명타: 더 크게 튀고 떨린다 */ crit?: boolean }
 export interface TownSpot { id: NpcId; x: number; z: number; name: string }
 
 /** 떨어진 장비의 색: 세트는 세트 색, 나머지는 등급 색 */
@@ -66,7 +66,7 @@ export class View {
   /** 상자 · 성소 · 함께 싸우는 것 */ private things = new Map<Thing, T.Group>(); private pets = new Map<Pet, T.Group>(); /** 데리고 다니는 펫 (나와 동료) */ private pals3 = new Map<Pal, { m: BossModel; t: number }>(); /** 솟는 바위 · 굴러가는 덩어리 · 회오리 */ private spikes: T.InstancedMesh; private balls: T.InstancedMesh; private lances: T.InstancedMesh; private funnel: T.Group;
   /** 같이 하는 사람들 (ui/app.ts 가 매 순간 넣는다). w 는 그 사람의 껍데기 판 (net/coop.ts ghost) */ mates: { id: string; name: string; w: World; dead: boolean; away: boolean; hp: number; /** 일으키는 정도 */ help: number }[] = []; private pals = new Map<string, { m: Knight | Hero3D; ring: T.Mesh; w: World }>();
   private hud: CanvasRenderingContext2D; private nums: Num[] = []; private map: HTMLCanvasElement | null = null; private seen: Uint8Array = new Uint8Array(0);
-  private corpses: { m: Mob; t: number; x: number; z: number; spin: number }[] = []; private bossDie = -1; private world: World | null = null; private calmT = 0;
+  private corpses: { m: Mob; t: number; x: number; z: number; spin: number; /** 맞은 쪽으로 날아가는 빠르기 · 뜨는 높이 (화면만) */ vx: number; vz: number; up: number }[] = []; /** 맞는 순간 카메라가 때린 쪽으로 밀렸다 돌아온다 (칸) */ private kx = 0; private kz = 0; private numK = 0; private chunks = 0; private bossDie = -1; private world: World | null = null; private calmT = 0;
   /** 기사 고르기: 기사를 가까이서 비춘다 */ close = false; /** 그때 캐릭터가 설 빈 곳 (화면 픽셀) */ area = { x: 0, y: 0, w: 0, h: 0 };
   private shake = 0; private t = 0; private cx = 0; private cz = 0; private W = 1; private H = 1; private dpr = 1; 
   /** 0 모두 · 1 그림자 끔 · 2 이펙트 반 · · 해상도 조금 낮춤 · 3 해상도 많이 낮춤 */ level = 0; private slow = 0; private at = 0; private crawl = 0; private trail = 0; /** 화면을 잠깐 당긴다 */ punch = 0; /** 기사 대신 비출 곳 */ focus: { x: number; z: number } | null = null; /** 할 말이 있는 사람 */ marks = new Set<string>(); private ms = 16; spots: TownSpot[] = []; mapOn = true; labels = true; /** 거점 사람의 한마디 */ say: { id: NpcId; text: string; t: number } | null = null; private sat = 0; private lost = false;
@@ -161,6 +161,8 @@ export class View {
 
   /** 사냥 중 레벨 업의 빛기둥 (화면만: 능력치는 그대로다) */
   levelUp(w: World): void { const h = w.hero, fx = this.fx; fx.column(h.x, h.z, 1.9, 9, '#ffd76a', 1); fx.column(h.x, h.z, 0.8, 7, '#fff6d0', 0.7); fx.ringAt(h.x, h.z, 3, '#ffe9a8', 0.6); fx.ringAt(h.x, h.z, 4.2, '#ffd76a', 0.7, 0.12); fx.spark(h.x, 0.5, h.z, 30, '#ffd76a', { v: 3, up: 7, g: 1, s: 0.2, life: 0.9 }); this.nums.push({ x: h.x, y: 2.6, z: h.z, t: 0, s: '레벨 업!', c: '#ffe07a', size: 24, dx: 0 }); }
+  /** 맞는 순간: 카메라가 때린 쪽(dir)으로 v 칸 밀렸다가 곧 돌아온다. '화면 흔들림'을 끄면 하지 않는다 */
+  kick(dir: number, v: number): void { if (!set.shake || calm) return; const x = this.kx + Math.sin(dir) * v, z = this.kz + Math.cos(dir) * v, l = Math.hypot(x, z), m = l > 0.34 ? 0.34 / l : 1; this.kx = x * m; this.kz = z * m; }
   on(e: Ev, w: World): void {
     const [a, b, c] = TONE[w.elem], h = w.hero, fx = this.fx;
     switch (e.t) {
@@ -168,12 +170,17 @@ export class View {
         fx.slash(w.elem, e.x, e.z, e.dir, e.r, e.n, e.full); fx.spark(e.x + Math.sin(e.dir) * e.r * 0.7, 0.8, e.z + Math.cos(e.dir) * e.r * 0.7, e.n === 3 ? 6 : 3, b, { dir: e.dir, arc: 1.8, v: 5, up: 2, g: 3, s: 0.15, life: 0.25 }); break;
       case 'hit': {
         if (e.kind === 'dot') fx.spark(e.x, 0.7, e.z, 1, b, { v: 4, up: 3, s: 0.14, life: 0.3 }); else fx.hitAt(w.elem, e.x, e.z, Math.atan2(e.x - h.x, e.z - h.z), e.crit);
-        if (this.nums.length < (e.kind === 'dot' ? 10 : 26)) this.nums.push({ x: e.x + (Math.random() - 0.5) * (w.boss ? 2.4 : 0.7), y: 1.3 + Math.random() * (w.boss ? 1.6 : 0.4), z: e.z, t: 0, s: String(Math.max(1, Math.round(e.dmg))), c: e.crit ? '#ffe14a' : e.kind === 'good' ? '#ffb27a' : e.kind === 'bad' ? '#a9b4c6' : e.kind === 'dot' ? '#ff9a6a' : '#ffffff', size: e.crit ? 21 : e.kind === 'dot' ? 11 : 15, dx: (Math.random() - 0.5) * 1.1 });
+        if (this.nums.length < (e.kind === 'dot' ? 10 : 26)) { const dot = e.kind === 'dot', k = dot ? 2 : this.numK++ % 5; // 연타: 다섯 갈래로 번갈아 흩어져 겹치지 않는다
+          this.nums.push({ x: e.x + (Math.random() - 0.5) * (w.boss ? 2.4 : 0.5), y: 1.3 + (w.boss ? Math.random() * 1.6 : dot ? Math.random() * 0.4 : (k % 3) * 0.24), z: e.z, t: 0, s: String(Math.max(1, Math.round(e.dmg))), c: e.crit ? '#ffd23a' : e.kind === 'good' ? '#ffb27a' : e.kind === 'bad' ? '#a9b4c6' : dot ? '#ff9a6a' : '#ffffff', size: e.crit ? 25 : dot ? 11 : 15, dx: dot ? (Math.random() - 0.5) * 1.1 : (k - 2) * 0.44 + (Math.random() - 0.5) * 0.3, crit: e.crit }); }
         break;
       }
-      case 'kill': { if (e.mob.role === 'boss') this.bossDie = 0; else if (e.mob.st !== 'fuse' && this.corpses.length < 40) this.corpses.push({ m: e.mob, t: 0, x: e.x, z: e.z, spin: (Math.random() - 0.5) * 1.6 }); const big = e.mob.role === 'boss' ? 5 : e.mob.trait ? 2.4 : 1; fx.killAt(REGIONS[e.mob.kin]?.elem ?? w.foe, e.x, e.z, big); if (big > 1 && set.shake && !calm) this.shake = Math.max(this.shake, big > 3 ? 0.65 : 0.24); break; }
+      case 'kill': { if (e.mob.role === 'boss') this.bossDie = 0; else if (e.mob.st !== 'fuse' && this.corpses.length < 40) { const q = Math.atan2(e.x - h.x, e.z - h.z) + (Math.random() - 0.5) * 0.5, v = (e.mob.trait ? 2.2 : 3.6) * (0.75 + Math.random() * 0.5); this.corpses.push({ m: e.mob, t: 0, x: e.x, z: e.z, spin: (Math.random() - 0.5) * 2.6, vx: Math.sin(q) * v, vz: Math.cos(q) * v, up: 0.5 + Math.random() * 0.35 }); }
+        const big = e.mob.role === 'boss' ? 5 : e.mob.trait ? 2.4 : 1; fx.killAt(REGIONS[e.mob.kin]?.elem ?? w.foe, e.x, e.z, big);
+        // 파편: 맞은 쪽으로 무겁게 튄다 (한 장면에 여섯 마리까지)
+        if (this.chunks++ < 6) { const tn = TONE[REGIONS[e.mob.kin]?.elem ?? w.foe], q = Math.atan2(e.x - h.x, e.z - h.z); fx.spark(e.x, 0.7, e.z, big > 1 ? 9 : 5, tn[0], { dir: q, arc: 1.3, v: 6.5, up: 5, g: 24, s: 0.27, life: 0.6 }); fx.spark(e.x, 0.9, e.z, 3, '#ffffff', { dir: q, arc: 0.8, v: 9, up: 2, g: 6, s: 0.12, life: 0.2 }); }
+        if (big > 1 && set.shake && !calm) this.shake = Math.max(this.shake, big > 3 ? 0.65 : 0.24); break; }
       case 'hurt': { // 한꺼번에 맞은 것은 숫자 하나로 합친다
-        const o = this.nums.find((n) => n.hurt && n.t < 0.3), v = e.dmg + (o?.hurt ?? 0), s = '-' + Math.max(1, Math.round(v)); if (o) { o.hurt = v; o.s = s; } else this.nums.push({ x: h.x, y: 2, z: h.z, t: 0, s, c: '#ff5a5a', size: 17, dx: 0, hurt: v }); if (this.t - this.hurtT > 0.14) { this.hurtT = this.t; fx.hurtAt(w.foe, h.x, h.z); } break; }
+        const o = this.nums.find((n) => n.hurt && n.t < 0.3), v = e.dmg + (o?.hurt ?? 0), s = '-' + Math.max(1, Math.round(v)); if (o) { o.hurt = v; o.s = s; } else this.nums.push({ x: h.x, y: 2, z: h.z, t: 0, s, c: '#ff5a5a', size: 17, dx: 0, hurt: v }); if (this.t - this.hurtT > 0.14) { this.hurtT = this.t; fx.hurtAt(w.foe, h.x, h.z); if (set.shake && !calm) this.shake = Math.max(this.shake, Math.min(0.3, 0.1 + (e.dmg / w.stats.hp) * 1.4)); } break; }
       case 'heal': this.nums.push({ x: h.x, y: 2.1, z: h.z, t: 0, s: '+' + Math.round(e.v), c: '#8dff9a', size: 16, dx: 0 }); fx.spark(h.x, 0.4, h.z, 5, '#8dff9a', { v: 1, up: 4, g: 1, life: 0.6 }); break;
       case 'shake': if (set.shake && !calm) this.shake = Math.max(this.shake, e.v); break;
       case 'skill': this.skill(e, w); break;
@@ -258,7 +265,8 @@ export class View {
     const k = 1 - Math.exp(-dt / (this.focus ? 0.16 : 0.07)), fo = this.focus ?? h; this.cx += (fo.x - this.cx) * k; this.cz += (fo.z + (w.run ? 0.4 : -0.6) - this.cz) * k; this.punch *= Math.exp(-dt * 5);
     // 고르는 화면: 제목과 설명 칸 사이의 빈 곳 한가운데에, 누구나 같은 키로 세운다
     const A = this.area, tall = this.knight instanceof Hero3D ? this.knight.tall : 2.4, fit = this.close && A.h > 0 ? Math.min((A.h * 0.84) / tall, (A.w * 0.9) / 2.6) : 0, zoom = fit ? (fit * VIEW_H) / this.H : 1 + (this.punch > 0.02 && !calm ? this.punch * 0.13 : 0); if (this.cam.zoom !== zoom) { this.cam.zoom = zoom; this.cam.updateProjectionMatrix(); }
-    this.shake = Math.max(0, this.shake - dt * 1.6); const sh = this.shake * this.shake * 2.2, sx = (fit ? h.x - (A.x + A.w / 2 - this.W / 2) / fit : this.cx) + (Math.random() - 0.5) * sh, sy = (fit ? -h.z * SQ + tall / 2 - (this.H / 2 - A.y - A.h / 2) / fit : -this.cz * SQ) + (Math.random() - 0.5) * sh;
+    { const f = Math.exp(-dt * 13); this.kx *= f; this.kz *= f; this.chunks = 0; }
+    this.shake = Math.max(0, this.shake - dt * 1.6); const sh = this.shake * this.shake * 2.2, sx = (fit ? h.x - (A.x + A.w / 2 - this.W / 2) / fit : this.cx + this.kx) + (Math.random() - 0.5) * sh, sy = (fit ? -h.z * SQ + tall / 2 - (this.H / 2 - A.y - A.h / 2) / fit : -(this.cz + this.kz) * SQ) + (Math.random() - 0.5) * sh;
     // 카메라의 위쪽 축 = (0, √½, −√½): 그 축을 따라 sy 만큼
     // 그 자리에서 뒤(0, √½, √½)로 물러난 곳
     const far = 40 + this.cz * SQ; this.cam.position.set(sx, (sy + far) * SQ, (far - sy) * SQ);
@@ -355,9 +363,9 @@ export class View {
       if (m.role === 'boss') { this.drawBoss(m, w); if (this.level >= 1) blob(m.x, m.z, 2); continue; }
       const herd = this.herds[mobName(m.kin, m.role, m.v)] ?? this.putHerd(w, m.kin, m.role, m.v); // 싸우는 중에 불려 나온 종류는 그때 만든다
       // 때리기: 몸을 뒤로 젖혔다가(wind) 앞으로 내지른다(jab)
-      const wind = m.st === 'wind' ? 1 - Math.min(1, m.t / 0.4) * 0.8 : 0, q0 = m.st === 'rest' ? (0.55 - m.t) / 0.4 : 1, jab = q0 >= 0 && q0 < 1 ? Math.sin(Math.pow(q0, 0.45) * Math.PI) : 0, sc = m.scale * (m.st === 'fuse' ? 1 + (1 - m.t) * 0.4 : 1), hop = m.role === 'rush' || m.role === 'bomb' ? Math.abs(Math.sin(m.walk * 2.4)) * 0.12 : Math.sin(this.t * 3 + m.id) * 0.03 + 0.03, hk = m.st === 'fuse' ? 0 : Math.min(1, m.flash * 11), sq = (1 + Math.sin(m.walk * 4.8 + m.id) * 0.05) * (1 - hk * 0.24);
+      const wind = m.st === 'wind' ? 1 - Math.min(1, m.t / 0.4) * 0.8 : 0, q0 = m.st === 'rest' ? (0.55 - m.t) / 0.4 : 1, jab = q0 >= 0 && q0 < 1 ? Math.sin(Math.pow(q0, 0.45) * Math.PI) : 0, sc = m.scale * (m.st === 'fuse' ? 1 + (1 - m.t) * 0.4 : 1), hop = m.role === 'rush' || m.role === 'bomb' ? Math.abs(Math.sin(m.walk * 2.4)) * 0.12 : Math.sin(this.t * 3 + m.id) * 0.03 + 0.03, hk = m.st === 'fuse' ? 0 : Math.min(1, m.flash * 11), sq = (1 + Math.sin(m.walk * 4.8 + m.id) * 0.05) * (1 - hk * 0.34), ax = hk ? m.x - w.hero.x : 0, az = hk ? m.z - w.hero.z : 0, al = hk ? (0.2 * hk) / (Math.hypot(ax, az) || 1) : 0;
       const lunge = m.role === 'shoot' ? jab * -0.2 : jab * 0.5 - wind * 0.2;
-      M.compose(P.set(m.x + Math.sin(m.dir) * lunge, hop, m.z + Math.cos(m.dir) * lunge), Q.setFromEuler(E.set(m.st === 'stun' ? 0.2 : jab * (m.role === 'shoot' ? -0.25 : 0.42) - wind * 0.34, m.dir, m.st === 'stun' ? Math.sin(this.t * 12) * 0.12 : 0, 'YXZ')), S.set(sc / Math.sqrt(sq), sc * sq * (1 - wind * 0.1), sc / Math.sqrt(sq)));
+      M.compose(P.set(m.x + Math.sin(m.dir) * lunge + ax * al, hop, m.z + Math.cos(m.dir) * lunge + az * al), Q.setFromEuler(E.set(m.st === 'stun' ? 0.2 - hk * 0.2 : jab * (m.role === 'shoot' ? -0.25 : 0.42) - wind * 0.34 - hk * 0.3, m.dir, m.st === 'stun' ? Math.sin(this.t * 12) * 0.12 : 0, 'YXZ')), S.set(sc / Math.sqrt(sq), sc * sq * (1 - wind * 0.1), sc / Math.sqrt(sq)));
       const tint = m.trait ? C.set(TRAIT_C[m.trait]).lerp(C2.set('#fff'), 0.42).multiplyScalar(1.3) : m.led && m.led > w.time ? C.setRGB(1.35, 1.0, 0.72) : m.v && !(herd.map && ALT[m.role as 'rush'] === m.v) ? C.set(HUES[m.kin][m.v - 1]).lerp(C2.set('#fff'), 0.3).multiplyScalar(1.35) : C.setRGB(1, 1, 1); if (m.stat > 0) tint.lerp(C2.set(TONE[w.elem][1]), 0.35 + Math.sin(this.t * 14 + m.id) * 0.12);
       herd.add(M, tint, m.walk * 4.4, m.st === 'move' ? 0.75 : 0, Math.min(1, m.flash * 11), this.t * 3.4 + m.id); blob(m.x, m.z, m.r * 1.12);
       if (m.stat > 0 && Math.random() < 0.05 * this.fx.rate) this.fx.spark(m.x, 0.6, m.z, 1, TONE[w.elem][1], { v: 0.6, up: 2, g: 0, s: 0.12 });
@@ -368,9 +376,9 @@ export class View {
     // 쓰러짐: 맞은 쪽으로 밀리며 뒤로 넘어지고, 작아지며 사라진다
     this.corpses = this.corpses.filter((c) => {
       const p = (c.t += dt) / 0.6, herd = this.herds[mobName(c.m.kin, c.m.role as 'rush', c.m.v)]; if (p >= 1 || !herd) return false;
-      c.x += c.m.kx * dt * 0.7; c.z += c.m.kz * dt * 0.7; const f = Math.exp(-dt * 6); c.m.kx *= f; c.m.kz *= f;
+      c.x += (c.m.kx * 0.7 + c.vx) * dt; c.z += (c.m.kz * 0.7 + c.vz) * dt; const f = Math.exp(-dt * 6); c.m.kx *= f; c.m.kz *= f; c.vx *= f; c.vz *= f;
       const tip = 1 - Math.pow(1 - Math.min(1, p / 0.55), 2), out = Math.max(0, (p - 0.62) / 0.38), s = c.m.scale * (1 - out);
-      M.compose(P.set(c.x, Math.sin(Math.min(1, p / 0.5) * Math.PI) * 0.35 + tip * 0.12, c.z), Q.setFromEuler(E.set(-tip * 1.45, c.m.dir + c.spin * tip, 0, 'YXZ')), S.set(s, s, s)); herd.add(M, C.setRGB(0.8, 0.76, 0.8), 0, 0, Math.max(0, 0.8 - p * 5)); blob(c.x, c.z, c.m.r * (1 - out)); return true;
+      M.compose(P.set(c.x, Math.sin(Math.min(1, p / 0.5) * Math.PI) * c.up + tip * 0.12, c.z), Q.setFromEuler(E.set(-tip * 1.45, c.m.dir + c.spin * tip, 0, 'YXZ')), S.set(s, s, s)); herd.add(M, C.setRGB(0.8, 0.76, 0.8), 0, 0, Math.max(0, 0.8 - p * 5)); blob(c.x, c.z, c.m.r * (1 - out)); return true;
     });
     for (const h of Object.values(this.herds)) h!.end(); this.blobs.count = n; this.blobs.instanceMatrix.needsUpdate = true; this.auras.count = an; this.auras.instanceMatrix.needsUpdate = true; if (this.auras.instanceColor) this.auras.instanceColor.needsUpdate = true;
   }
@@ -382,7 +390,7 @@ export class View {
     const headX = mv === 'beam' ? hit * 0.45 - e * 0.35 : mv === 'rain' || mv === 'call' ? -e * 0.55 : 0, armX = mv === 'slam' ? hit * 0.8 - e * 1.2 : mv === 'rain' || mv === 'call' ? -e * 1.1 : mv === 'cone' ? hit * 0.6 : 0, press = 1 - (jump ? hit * 0.2 : 0) - (jump && q < 0.25 ? Math.sin(q * 12.56) * 0.12 : 0);
     if (wind && w.stop <= 0) { const tn = TONE[w.foe]; for (let i = 0; i < 2; i++) { const a = Math.random() * 6.283, d = 2.6 * (1.15 - wind); this.fx.spark(m.x + Math.sin(a) * d, 0.3 + Math.random() * 2, m.z + Math.cos(a) * d, 1, tn[i], { v: 0.3, up: 3.5, g: -3, s: 0.4, life: 0.4 }); } }
     b.root.visible = true; b.root.position.set(m.x + Math.sin(m.dir) * fwd, (fl ? 0.25 + Math.sin(t * 2) * 0.12 : 0) - weak * 0.12 + jump * Math.max(0, (e - 0.2) / 0.8), m.z + Math.cos(m.dir) * fwd); b.root.rotation.set(weak * 0.12 + pitch, m.dir + yaw, weak ? Math.sin(t * 9) * 0.03 : 0, 'YXZ'); b.root.scale.set(1 / Math.sqrt(press), press, 1 / Math.sqrt(press));
-    b.mat.flash.value = Math.max(w.phase ? 0.06 + Math.sin(t * 8) * 0.05 : 0, Math.min(0.12, m.flash * 1.5)); const step = Math.sin(m.walk * 2.2), breathe = Math.sin(t * 2.4);
+    b.mat.flash.value = Math.max(w.phase ? 0.06 + Math.sin(t * 8) * 0.05 : 0, Math.min(0.22, m.flash * 2.6)); const step = Math.sin(m.walk * 2.2), breathe = Math.sin(t * 2.4);
     if (p.head) p.head.rotation.set(weak * 0.35 - wind * 0.3 + breathe * 0.03 + headX - (b.rig ? [0.24, 0, 0.16, 0.2, 0.1][R] : 0), 0, 0); if (p.halo) { p.halo.rotation.z = t * (w.phase ? 1.6 : 0.6) + e * 5; p.halo.scale.setScalar(1 + e * 0.25); }
     if (p.armL) { p.armL.rotation.x = armX - wind * 0.5 + step * 0.2; p.armR.rotation.x = armX - wind * 0.5 - step * 0.2; } if (fl) { p.armL.position.y = 1.3 + breathe * 0.12 + wind * 1.6 - hit * 0.7; p.armR.position.y = 1.3 - breathe * 0.12 + wind * 1.6 - hit * 0.7; }
     if (b.rig) { // 3D 모델: 네 발은 엇갈려 걷고, 탑의 주인과 별을 삼킨 자는 두 팔을 머리 위로 든다
@@ -456,7 +464,8 @@ export class View {
     const g = this.hud, d = this.dpr; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, this.W, this.H); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     for (const m of w.mobs) if (m.trait && m.st !== 'idle' && !m.dead) { const p = this.project(m.x, 1.9 * m.scale, m.z), W = 46; if (p.x < -40 || p.x > this.W + 40) continue; g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(p.x - W / 2 - 1, p.y - 1, W + 2, 7); g.fillStyle = TRAIT_C[m.trait]; g.fillRect(p.x - W / 2, p.y, W * Math.max(0, m.hp / m.max), 5); g.font = "700 11px 'Pretendard',sans-serif"; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.75)'; const s = TRAITS[m.trait]; g.strokeText(s, p.x, p.y - 8); g.fillStyle = '#fff'; g.fillText(s, p.x, p.y - 8); }
     this.nums = this.nums.filter((n) => {
-      n.t += dt; if (n.t > 0.75) return false; const p = this.project(n.x + n.dx * Math.min(1, n.t * 3), n.y + 1.3 * Math.sin(Math.min(1, n.t / 0.45) * 1.57), n.z), k = n.t < 0.09 ? 1.5 - n.t * 5.5 : 1; g.globalAlpha = n.t > 0.5 ? 1 - (n.t - 0.5) / 0.25 : 1;
+      n.t += dt; const L = n.crit ? 0.95 : 0.75; if (n.t > L) return false; const p = this.project(n.x + n.dx * Math.min(1, n.t * 3), n.y + 1.3 * Math.sin(Math.min(1, n.t / 0.45) * 1.57), n.z), top = n.crit ? 1.95 : 1.55, k = n.t < 0.05 ? 0.7 + (n.t / 0.05) * (top - 0.7) : n.t < 0.15 ? top - ((n.t - 0.05) / 0.1) * (top - 0.9) : n.t < 0.22 ? 0.9 + ((n.t - 0.15) / 0.07) * 0.1 : 1; g.globalAlpha = n.t > L - 0.25 ? 1 - (n.t - (L - 0.25)) / 0.25 : 1;
+      if (n.crit && n.t < 0.24 && !calm) { const j = (1 - n.t / 0.24) * 3.5; p.x += Math.sin(n.t * 95) * j; p.y += Math.cos(n.t * 80) * j * 0.6; } // 치명타는 잠깐 떨린다
       const a = PLAIN.test(n.s) ? glyphs(n.c, n.size, d) : null;
       if (a) { const q = k / a.k, hh = a.h * q; let W = 0; for (const ch of n.s) W += a.adv[ch]; const x0 = p.x - (W * k) / 2;
         for (let row = 0; row < 2; row++) { let cx = x0; for (const ch of n.s) { g.drawImage(a.c, a.x[ch], row * a.h, a.w[ch], a.h, cx - a.pad * k, p.y - hh / 2, a.w[ch] * q, hh); cx += a.adv[ch] * k; } } return true; }

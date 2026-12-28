@@ -187,7 +187,7 @@ function gm(): void {
   if (!G.admin) return; const e = document.createElement('div'); e.id = 'gm'; $('#top').append(e);
   const show = (): void => { e.innerHTML = `<button type="button" data-a class="${set.auto ? 'on' : ''}" aria-pressed="${set.auto}">자동</button>${Array.from({ length: FAST }, (_, i) => `<button type="button" data-f="${i + 1}" class="${set.fast === i + 1 ? 'on' : ''}" aria-pressed="${set.fast === i + 1}">${i + 1}배</button>`).join('')}`;
     on(e, '[data-a]', () => { set.auto = !set.auto; saveSet(); clearInput(); bot = set.auto ? new Bot(0.8) : null; show(); }); on(e, '[data-f]', (b) => { set.fast = Number(b.dataset.f); saveSet(); show(); }); };
-  show();
+  show(); if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (e.offsetHeight) document.body.style.setProperty('--gm', e.offsetHeight + 'px'); }).observe(e); // 이 줄 아래에 놓이는 것들(목표 알약 · 축복 · 보스 막대)의 자리
 }
 /** 판 끝: 결과를 기기에 적어 두고 보낸다. 통신이 안 되면 결과 창에서 다시 보낸다 */
 async function finish(left = false): Promise<void> {
@@ -236,6 +236,25 @@ function result(r: Reward, won: boolean, left: boolean, ms: number, kills: numbe
 let cine = 0, slowT = 0, streak = 0, streakAt = 0;
 const CHEER: Record<number, string> = { 15: '좋았어!', 30: '휩쓸기!', 60: '폭풍 같다!', 100: '전설의 기사!' };
 function flash(c: string): void { const f = $('#flash'); f.style.setProperty('--c', c); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
+/** 화면 가장자리의 짧은 번쩍임 (큰 타격 · 내가 맞음). '화면 흔들림'을 끄거나 움직임 줄이기면 하지 않는다 */
+let edgeAt = 0;
+function edge(c: string, v: number, ms = 200): void { const now = performance.now(); if (!set.shake || calm || now - edgeAt < 150) return; edgeAt = now; const f = $('#edge'); f.style.setProperty('--c', c); f.animate([{ opacity: v }, { opacity: 0 }], { duration: ms, easing: 'ease-out' }); }
+/**
+ * 타격감: 한 장면에 일어난 타격 · 처치를 모아 세기를 한 번만 정한다 (여럿을 한꺼번에 쳐도 쌓이지 않는다).
+ * 0 보통 타격(소리 · 번쩍임뿐) · 1 치명타 · 처치 · 3타째 · 2 여럿 처치 · 치명타로 처치 · 3 정예 처치. 보스는 따로(느린 화면).
+ * 여기서 하는 것은 모두 화면 · 소리 · 진동뿐이다: 멈춤도 그리기만 건너뛰고 규칙(world)의 시간은 그대로 흐른다
+ */
+let hitN = 0, critN = 0, killN = 0, eliteK = false, heavyAt = -9, pitchI = 0, holdT = 0, holdNext = 0, holdEnd = 0, buzzAt = 0, hurtAt = 0;
+const STEP = [1, 1.07, 0.93, 1.12, 0.96], KICK = [0, 0.06, 0.12, 0.22], PUNCH = [0, 0.1, 0.26, 0.5], BUZZ = [0, 8, 14, 24], HOLD = [0, 34, 60, 100], REST = [0, 300, 350, 0];
+function impact(): void {
+  const mine = hitN > 0, heavy = mine && w.time - heavyAt < 0.2, lv = !mine ? 0 : eliteK ? 3 : killN >= 3 || (critN && killN) ? 2 : critN || killN || heavy ? 1 : 0;
+  hitN = critN = killN = 0; eliteK = false; if (!lv) return; const now = performance.now();
+  view.kick(w.hero.dir, KICK[lv]); if (set.shake) view.punch = Math.max(view.punch, PUNCH[lv]);
+  if (lv >= 2) { sfx('t_big', lv === 3 ? 0.85 : 1.1, { v: lv === 3 ? 1 : 0.7 }); edge(EC[w.elem as Elem], lv === 3 ? 0.6 : 0.4); }
+  if (now - buzzAt > 110) { buzzAt = now; buzz(BUZZ[lv]); }
+  // 그리기만 잠깐 멈춘다: 맞은 장면(하얗게 번쩍인 적)을 그린 다음 장면부터. 배속 · 느린 화면 중에는 하지 않는다
+  if (holdT <= 0 && pace() === 1 && slowT <= 0 && now - holdEnd > REST[lv]) holdNext = HOLD[lv];
+}
 function cutin(name: string): void { const c = $('#cutin'); c.innerHTML = `${face()}<b>${name}</b>`; c.classList.remove('on'); void c.offsetWidth; c.classList.add('on'); }
 function combo(): void {
   streak = w.time - streakAt < 3 ? streak + 1 : 1; streakAt = w.time; if (streak < 5) return;
@@ -256,9 +275,9 @@ const stepSfx = (): string => ['step_stone', 'step_wet', 'step_snow', 'step_soft
 function onEv(e: Ev): void {
   view.on(e, w); const el0 = w.elem as Elem;
   switch (e.t) {
-    case 'swing': sfx(armSfx(), e.n === 3 ? 0.84 : 1); if (!e.far) sfx('swing', e.n === 3 ? 0.8 : 1); break; case 'hit': if (e.kind !== 'dot') { const at = ear(e.x, e.z), k = 1 + Math.min(0.35, streak * 0.007); sfx('hit', k, at); sfx('h_' + el0, k, at); if (e.crit) sfx('crit', k, at); } break; case 'kill': sfx(e.mob.role === 'boss' || e.mob.trait ? 'hit_heavy' : 'monster_die', e.mob.trait ? 1 : Math.max(0.7, Math.min(1.5, 1.15 / (e.mob.scale || 1))), ear(e.x, e.z)); combo(); if (e.mob.role === 'boss') { slowT = 1.1; view.punch = 1.6; flash('#fff2cf'); buzz([60, 40, 140]); sfx('ed_bossdown'); } else if (e.mob.trait) { view.punch = Math.max(view.punch, 0.5); buzz(18); } break;
+    case 'swing': if (e.n === 3) heavyAt = w.time; sfx(armSfx(), e.n === 3 ? 0.84 : 1); if (!e.far) sfx('swing', e.n === 3 ? 0.8 : 1); break; case 'hit': if (e.kind !== 'dot') { const at = ear(e.x, e.z), heavy = w.time - heavyAt < 0.2, k = (1 + Math.min(0.35, streak * 0.007)) * STEP[pitchI++ % 5] * (heavy ? 0.86 : 1); hitN++; if (e.crit) critN++; sfx('hit', k, at); sfx('h_' + el0, k, at); sfx('t_thud', k, { ...at, v: heavy ? 1.5 : 1 }); if (e.crit) { sfx('crit', k, at); sfx('t_crit', k, at); } } break; case 'kill': sfx(e.mob.role === 'boss' || e.mob.trait ? 'hit_heavy' : 'monster_die', e.mob.trait ? 1 : Math.max(0.7, Math.min(1.5, 1.15 / (e.mob.scale || 1))), ear(e.x, e.z)); sfx('t_kill', Math.max(0.7, Math.min(1.4, 1.1 / (e.mob.scale || 1))) * STEP[pitchI % 5], ear(e.x, e.z)); if (e.mob.role !== 'boss') { killN++; if (e.mob.trait) eliteK = true; } combo(); if (e.mob.role === 'boss') { slowT = 1.1; view.punch = 1.6; flash('#fff2cf'); buzz([60, 40, 140]); sfx('ed_bossdown'); } else if (e.mob.trait) { view.punch = Math.max(view.punch, 0.5); buzz(18); } break;
     case 'skill': sfx(w.skills[e.i].ult ? 'ult_cutin' : 'skill_' + el0, w.skills[e.i].ult ? 1 : [1, 1, 1.12, 0.88, 1.05][e.i] ?? 1); { const q = w.skills[e.i].shape; if (q === 'roll' || q === 'dash') sfx('roll'); else if (q === 'blink') sfx('warp', 1.15); else if (q === 'guard') sfx('shield'); else if (q === 'summon') sfx('rise', 0.8); } if (w.skills[e.i].ult) { sfx('skill_' + el0, 0.8); cutin(w.skills[e.i].n); flash(EC[el0]); view.punch = 1; w.stop = Math.max(w.stop, 0.14); buzz(35); } break;
-    case 'hurt': { sfx('hurt'); const s = $('#shade'); s.classList.add('hurt'); window.setTimeout(() => s.classList.remove('hurt'), 110); if (e.dmg > w.stats.hp * 0.12) buzz(30); break; }
+    case 'hurt': { sfx('hurt'); sfx('t_hurt'); const s = $('#shade'), r = e.dmg / w.stats.hp, now = performance.now(); s.classList.add('hurt'); window.setTimeout(() => s.classList.remove('hurt'), 110); edge('#ff2a2a', Math.min(0.85, 0.35 + r * 3), r > 0.12 ? 320 : 220); if (r > 0.12) { buzz(30); view.kick(Math.random() * 6.283, 0.16); } else if (r > 0.03 && now - hurtAt > 250) buzz(10); hurtAt = now; break; }
     case 'heal': sfx('heal'); break; case 'potion': sfx('gulp'); break; case 'mana': sfx('gulp_mp'); break; case 'nomana': sfx('nomana'); if (!bot) toast('마력이 모자라요 · 기본 공격으로 채워요'); break; case 'locked': { sfx('ui_deny'); const lv = openLv(pressed); if (!bot) toast(G.st.lv < lv ? `${lv}레벨부터 쓸 수 있어요` : '거점의 스킬 창에서 먼저 배우세요'); break; } case 'down': call('쓰러졌다', '동료가 곁에 오면 일어나요'); sfx('defeat', 0.7); buzz([40, 60, 40]); break; case 'rise': call('다시 일어났다!'); sfx('rise'); break; case 'revive': call('불사조!'); sfx('ult_cutin'); break; case 'phase': call('분노!', '공격이 달라진다'); sfx('boss_charge'); break;
     case 'boss': { const r = REGIONS[w.run!.region]; call(r.boss, `“${BOSS_SAY[w.run!.region]}”`); if (w.boss && !bot && !together.live) { cine = 1.9; view.focus = { x: w.boss.x, z: w.boss.z }; document.body.classList.add('cine'); } sfx('ed_boss'); buzz([30, 60, 30]); bgm('boss'); $('#bossbar').classList.remove('hidden'); $('#bossbar b').textContent = r.boss; break; }
     case 'drop': if (e.loot.kind === 'item' && e.loot.g >= 2) { sfx(['', '', 'gacha_rare', 'ed_hero', 'ed_legend', 'ed_myth'][e.loot.g]); if (e.loot.g === 4) call('전설!', '빛기둥을 따라가세요'); else if (e.loot.set) call('세트!', '빛기둥을 따라가세요'); } break;
@@ -313,11 +332,14 @@ function loop(now: number): void {
     if (cine > 0 && (cine -= dt) <= 0) { view.focus = null; document.body.classList.remove('cine'); } slowT = Math.max(0, slowT - dt); if (streak && w.time - streakAt > 3) { streak = 0; $('#combo').classList.remove('on'); } drawGoal(); drawCombo();
     acc += dt * (wait ? 0 : live ? 1 : cine > 0 ? 0 : scene === 'fight' ? pace() * (slowT > 0 ? 0.28 : 1) : 1); let n = 0;
     const most = 6 * pace(); if (G.admin && scene === 'fight' && !live && set.fast > 1) rushed = true; while (acc >= DT && n++ < most) { acc -= DT; if (!paused) { bot?.think(w, inp); if (scene === 'fight') w.autoDrink(inp, set.hpot, set.mpot); } w.step(inp); } if (n >= most) acc = 0;
-    if (scene === 'fight') { together.after(view); const evs = w.events; w.events = []; for (const e of evs) onEv(e); drawXp(); drawFight(); tutor(); if (!tut) fightTip(w); if (w.done) hideTip(); if (w.done && slowT <= 0 && w.endT > (w.done === 'won' ? 1.9 : 2.2) && !saving) { unpop(); if (sheetOpen()) shut(); paused = true; void finish(); } } else { for (const e of w.events) if (e.t === 'step' || e.t === 'swing' || e.t === 'boom') { view.on(e, w); if (e.t === 'step') sfx(stepSfx()); } if (scene === 'town') talk(); }
+    if (scene === 'fight') { together.after(view); const evs = w.events; w.events = []; for (const e of evs) onEv(e); impact(); drawXp(); drawFight(); tutor(); if (!tut) fightTip(w); if (w.done) hideTip(); if (w.done && slowT <= 0 && w.endT > (w.done === 'won' ? 1.9 : 2.2) && !saving) { unpop(); if (sheetOpen()) shut(); paused = true; void finish(); } } else { for (const e of w.events) if (e.t === 'step' || e.t === 'swing' || e.t === 'boom') { view.on(e, w); if (e.t === 'step') sfx(stepSfx()); } if (scene === 'town') talk(); }
     w.events.length = 0;
   }
   if (sheetOpen() && scene !== 'title' && !saving && !(view.close && scene === 'town')) return; // 전체 창이 덮고 있으면 그리지 않는다 (가방의 캐릭터 창은 그린다)
-  if (scene === 'pick') room(); tickTip(); view.render(w, stop && scene !== 'title' ? 0.0001 : dt, near);
+  if (scene === 'pick') room(); tickTip();
+  // 타격의 멈춤: 그 사이에는 그리지 않아 화면이 맞은 장면에 머문다 (world 는 위에서 평소대로 나아갔다)
+  if (holdT > 0 && scene === 'fight' && !stop) { holdT -= dt * 1000; if (holdT > 0) return; holdEnd = now; } else holdT = 0;
+  view.render(w, stop && scene !== 'title' ? 0.0001 : dt, near); if (holdNext) { holdT = holdNext; holdNext = 0; }
 }
 function talk(): void {
   let b: NpcId | null = null, bd = 2.7; for (const s of SPOTS) { const d = Math.hypot(s.x - w.hero.x, s.z + 0.8 - w.hero.z); if (d < bd) { bd = d; b = s.id; } } if (talking()) return;
