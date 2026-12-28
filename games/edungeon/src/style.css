@@ -252,3 +252,26 @@ body.down #goal, body.cine #goal { opacity: 0; }
 .gdepth { position: absolute; left: 12px; top: 10px; text-align: left; line-height: 1; text-shadow: 0 2px 6px #000; } .gdepth b { display: block; font-weight: 400; font-size: 46px; color: var(--gold); } .gdepth em { font-style: normal; font-size: 18px; margin-left: 2px; } .gdepth small { font-size: 13px; color: var(--dim); } .gabyss .fbtn { padding: 0 14px; }
 @media (prefers-reduced-motion: reduce) { .gnode.now i::before, .gvoid u { animation: none; } }
 .gnode i { font-style: normal; } .gvoid > img { max-width: 100%; object-fit: contain; } .gabyss .gtitle.still { margin-top: 6px; } .gabyss .fbtn { margin-top: 10px; }
+/* 눌림 반응: .btn · .act 말고도 누를 수 있는 것은 모두 눌린 티가 난다 (칸 · 탭 · 메뉴 · 층 · 스킬 노드) */
+#nav button:active, .tabs button:not(:disabled):active, .round:active, button.it:not(:disabled):active, .kn button:active, .slots6 button:active, .lucks button:not(:disabled):active, .gregs button:not(:disabled):active span, .gnode:not(:disabled):active i, .nd:active, button.face:active, .slots button:active, .load button:not(:disabled):active, .mast:active, .orow:not(:disabled):active { filter: brightness(1.28); transform: scale(.95); }
+/* 서버를 기다리는 동안 (0.35초 넘게 걸릴 때만 보인다): 눌렀는데 아무 일도 없어 보이지 않게 */
+#wait { position: fixed; left: 50%; top: calc(var(--sat) + 92px); z-index: 45; width: 44px; height: 44px; margin-left: -22px; border-radius: 50%; background: rgba(16, 9, 14, .84); border: 1px solid var(--line); display: grid; place-items: center; opacity: 0; visibility: hidden; pointer-events: none; }
+#wait i { width: 22px; height: 22px; border-radius: 50%; border: 3px solid rgba(255, 214, 140, .22); border-top-color: var(--gold); }
+body.busy #wait { opacity: 1; visibility: visible; transition: opacity .15s .35s, visibility 0s .35s; } body.busy #wait i { animation: bs .9s linear infinite; }
+/* 잠긴 스킬 단추: 몇 레벨에 열리는지 */
+.sk.lock[data-lv]::before { content: 'Lv ' attr(data-lv); position: absolute; left: 0; right: 0; bottom: 14%; z-index: 1; text-align: center; font-size: 11px; line-height: 1; color: #ffe6b0; text-shadow: 0 1px 2px #000, 0 0 3px #000; } .sk.lock[data-lv]::after { font-size: 16px; transform: translateY(-7px); }
+/* 결과: 제목이 튀어나오고 경험치가 차오른다. 레벨이 오르면 금테와 빛이 한 번 지나간다 */
+.lvc { position: relative; overflow: hidden; border-color: var(--gold); box-shadow: 0 0 18px rgba(255, 192, 74, .32); } .lvt { display: block; margin-bottom: 6px; text-align: center; font-weight: 400; font-size: 24px; color: #fff2b8; text-shadow: 0 2px 0 #7a3418, 0 0 14px #ffb13a; }
+.hintl { margin: 0 0 10px; padding: 9px 12px; border-radius: 12px; background: rgba(255, 192, 74, .1); border: 1px dashed #8a6a4a; color: var(--ink); word-break: keep-all; }
+@media (prefers-reduced-motion: no-preference) {
+  .res.go h2 { animation: upok .5s cubic-bezier(.2, 1.7, .5, 1) backwards; } .res.go .nums div { animation: fall .34s cubic-bezier(.3, 1.6, .6, 1) .15s backwards; } .res.go .nums div:nth-child(2) { animation-delay: .23s; } .res.go .nums div:nth-child(3) { animation-delay: .31s; }
+  .res.go .bar.xp i { animation: xpin .8s ease-out .35s backwards; } .res.go .lvt { animation: upok .6s cubic-bezier(.2, 1.7, .5, 1) .7s backwards; }
+  .res.go .lvc::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 35%, rgba(255, 240, 190, .5) 50%, transparent 65%); transform: translateX(-100%); animation: sheen .9s ease-out .75s; pointer-events: none; }
+}
+@keyframes xpin { from { transform: scaleX(0); } } @keyframes sheen { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { body.busy #wait i { animation: none; border-color: var(--gold); } }
+/* 좁은 화면(320~360): 가방의 오른쪽 칸과 스킬 나무의 오른쪽 줄이 잘리지 않게 */
+.dmid { min-width: 0; } .dface { max-width: 100%; }
+@media (max-width: 364px) { #sheet .tree { zoom: .975; } } @media (max-width: 356px) { #sheet .tree { zoom: .93; } } @media (max-width: 340px) { #sheet .tree { zoom: .87; } }
+/* 가방의 캐릭터 창으로 거점의 단추 · 안내가 비치지 않게 (가로 화면에서 '던전 입장'이 창 안에 보였다) */
+body:has(.sheet.see:not(.hidden)) #town, body:has(.sheet.see:not(.hidden)) #guide { visibility: hidden; }
