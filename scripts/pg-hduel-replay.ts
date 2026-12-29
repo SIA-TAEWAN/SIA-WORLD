@@ -130,7 +130,9 @@ const NEW_INSERT = 'opp_name, level, rules) values (me, sd, p_deck, p_opp, od, o
 const OLD_INSERT = 'opp_name, level) values (me, sd, p_deck, p_opp, od, ou, onm, lv) returning id into rid;';
 ok(before.src.includes(OLD_INSERT) && after.src.includes(NEW_INSERT) && after.src.replace(NEW_INSERT, OLD_INSERT) === before.src,
   `hduel_start: 앞 정의에서 판을 만드는 insert 에 rules 한 칸만 늘었다 (본문 ${before.src.length} → ${after.src.length}자, 나머지는 글자까지 같다)`);
-ok(after.acl === before.acl && /authenticated=X/.test(after.acl) && !/anon=X/.test(after.acl) && !/^\{=X|,=X/.test(after.acl), `hduel_start: 권한이 그대로다 (${after.acl})`);
+/** 권한 목록의 순서는 다시 정의할 때마다 달라질 수 있어 정렬해서 견준다 */
+const acls = (a: string): string => a.replace(/^\{|\}$/g, '').split(',').sort().join();
+ok(acls(after.acl) === acls(before.acl) && /authenticated=X/.test(after.acl) && !/anon=X/.test(after.acl) && !/^\{=X|,=X/.test(after.acl), `hduel_start: 권한이 그대로다 (${after.acl})`);
 const col = ((await db.query(`select data_type t, is_nullable n, column_default d from information_schema.columns where table_schema = 'public' and table_name = 'hduel_runs' and column_name = 'rules'`)).rows as Row[])[0];
 ok(col?.t === 'integer' && col?.n === 'YES' && col?.d === null, 'hduel_runs.rules: int · null 허용 · 기본값 없음');
 ok((await one('select rules as r from public.hduel_runs where id = $1', [oldRun.id])) === null, '옛 판 (열이 생기기 전에 시작한 판) 은 rules 가 null 로 남는다');
