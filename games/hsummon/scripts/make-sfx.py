@@ -339,45 +339,7 @@ def gacha_flip(rng):
     return m.buf
 
 
-def gacha_common(rng):
-    m = Mix(0.6)
-    m.add(chime("E5", 0.4, 0.14), 0.0, 0.8).add(chime("G5", 0.45, 0.16), 0.09)
-    return reverb(m.buf, 0.12, 0.2)
-
-
-def gacha_rare(rng):
-    m = Mix(0.8)
-    run(m, bell, ("C5", "E5", "G5"), 0.0, 0.08, dur=0.6, tau=0.2)
-    sparkle(m, rng, 2, 0.2, 0.4)
-    return reverb(m.buf, 0.15, 0.22)
-
-
-def gacha_hero(rng):
-    m = Mix(1.1)
-    m.add(air(0.25, 2000, 8000, rng, swell(0.25, 1.5, 0.05)), 0.0, 0.08)
-    run(m, bell, ("C5", "E5", "G5", "C6"), 0.0, 0.07, dur=0.8, tau=0.28)
-    for n in ("C6", "E6", "G6"):
-        m.add(chime(n, 0.6, 0.22), 0.28, 0.45)
-    sparkle(m, rng, 5, 0.3, 0.75)
-    return reverb(m.buf, 0.18, 0.28)
-
-
-def gacha_legend(rng):
-    """전설: 차오르는 바람 → 쿵 → 두 옥타브를 오르는 종 → 반짝이는 큰 화음"""
-    m = Mix(2.0)
-    m.add(sweep_noise(0.36, 200, 6000, rng, 2.5) * swell(0.36, 2.0, 0.03), 0.0, 0.5)
-    m.add(osc(glide(130, 262, 0.36), 0.36, "tri") * swell(0.36, 1.5, 0.03), 0.0, 0.5)
-    m.add(thump(170, 80, 0.15), 0.35, 0.9)
-    m.add(air(0.6, 4000, 10000, rng, ad(0.6, 0.004, 0.2)), 0.35, 0.22)
-    run(m, bell, ("C5", "E5", "G5", "C6", "E6", "G6"), 0.36, 0.06, 0.8, dur=1.0, tau=0.45)
-    t = tt(1.0)
-    shimmer = 0.8 + 0.2 * np.sin(2 * np.pi * 7 * t)
-    for n, g in (("C5", 0.5), ("G5", 0.4), ("C6", 0.5), ("E6", 0.4), ("G6", 0.3), ("C7", 0.2)):
-        m.add(osc(hz(n), 1.0, "soft") * np.minimum(t / 0.03, 1) * np.exp(-t / 0.4) * shimmer, 0.74, g * 0.55)
-    for n in ("C6", "E6", "G6", "C7"):
-        m.add(bell(n, 1.0, 0.5), 0.74, 0.4)
-    sparkle(m, rng, 12, 0.5, 1.55, 0.13)
-    return reverb(m.buf, 0.25, 0.45)
+# 뽑기 결과의 등급 소리 넷 (gacha_common · rare · hero · legend) 은 Scenario 로 만든 것으로 바꿨다: import-sfx.py
 
 
 def gacha_result(rng):
@@ -791,8 +753,8 @@ def ko(rng):
 SOUNDS = {
     "tap": (tap, "tap", 0.14), "tap_main": (tap_main, "ui", 0.34), "tap_back": (tap_back, "tap", 0.18), "tap_card": (tap_card, "tap", 0.1), "tap_num": (tap_num, "tap", 0.11),
     "ui_open": (ui_open, "ui", 0.3), "ui_close": (ui_close, "ui", 0.28), "ui_tab": (ui_tab, "ui", 0.16), "ui_toggle": (ui_toggle, "ui", 0.2), "ui_deny": (ui_deny, "ui", 0.36),
-    "gacha_pull": (gacha_pull, "reward", 0.8), "gacha_flip": (gacha_flip, "soft", 0.2), "gacha_common": (gacha_common, "soft", 0.6), "gacha_rare": (gacha_rare, "reward", 0.8),
-    "gacha_hero": (gacha_hero, "reward", 1.1), "gacha_legend": (gacha_legend, "big", 2.0), "gacha_result": (gacha_result, "soft", 0.6),
+    "gacha_pull": (gacha_pull, "reward", 0.8), "gacha_flip": (gacha_flip, "soft", 0.2),
+    "gacha_result": (gacha_result, "soft", 0.6),
     "victory": (victory, "big", 1.3), "defeat": (defeat, "battle", 1.1), "star": (star, "reward", 0.4), "ult_cutin": (ult_cutin, "battle", 0.7), "ult_boss": (ult_boss, "battle", 0.85),
     "boss_charge": (boss_charge, "battle", 0.75), "heal": (heal, "battle", 0.7), "buff": (buff, "battle", 0.5), "debuff": (debuff, "battle", 0.5), "dot": (dot, "battle", 0.2),
     "shield": (shield, "battle", 0.6), "revive": (revive, "battle", 0.9),

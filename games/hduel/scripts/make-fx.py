@@ -13,13 +13,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, '..', 'public', 'art')
 ELEMS = ['lightning', 'nature', 'poison', 'gravity', 'light', 'dark']
 KINDS = ['bolt', 'pillar', 'ring', 'burst']
-# 원본 이름 → 유닛 id (기술 연출)
+# 원본 이름 → 파일 이름 (기술 연출). _4 = 각성 기술. 처음 만든 16장 가운데 아홉은 그림이 각성 기술의 이름과 맞아 _4 로 옮겼다
 SKILL = {
-    'sk_lightning': 'k_lightning', 'sk_nature': 'k_nature', 'sk_poison': 'k_poison',
-    'sk_gravity': 'k_gravity', 'sk_light': 'k_light', 'sk_dark': 'k_dark',
-    'b_slime': 'b_slime', 'b_roots': 'b_treant', 'b_venom': 'b_serpent', 'b_sun': 'b_sphinx',
-    'b_blizzard': 'b_dragon', 'b_ruin': 'b_fallen', 'b_tower': 'b_tower', 'b_crystal': 'b_giant',
-    'b_sanct': 'b_guardian', 'b_sky': 'b_sky',
+    'sk_lightning': 'k_lightning', 'sk_nature': 'k_nature_4', 'sk_poison': 'k_poison_4',
+    'sk_gravity': 'k_gravity_4', 'sk_light': 'k_light_4', 'sk_dark': 'k_dark_4',
+    'b_slime': 'b_slime', 'b_roots': 'b_treant', 'b_venom': 'b_serpent_4', 'b_sun': 'b_sphinx',
+    'b_blizzard': 'b_dragon_4', 'b_ruin': 'b_fallen', 'b_tower': 'b_tower', 'b_crystal': 'b_giant_4',
+    'b_sanct': 'b_guardian_4', 'b_sky': 'b_sky',
+    # 각성 기술로 새로 그린 일곱 (2026-12-29)
+    'k_lightning_4': 'k_lightning_4', 'b_slime_4': 'b_slime_4', 'b_treant_4': 'b_treant_4', 'b_sphinx_4': 'b_sphinx_4',
+    'b_fallen_4': 'b_fallen_4', 'b_tower_4': 'b_tower_4', 'b_sky_4': 'b_sky_4',
 }
 FIELDS = {'f_arena': 'arena', 'f_dusk': 'dusk', 'f_tower_2': 'tower_2', 'f_tower_3': 'tower_3'}
 GUIDE = {'guide2': 'point', 'guide_cheer': 'cheer'}
