@@ -396,6 +396,9 @@ export async function reveal(pulls: Pull[], head = '뽑기 결과'): Promise<voi
     const label = (): string => `<i class="chk${SETTINGS.skipGacha ? ' on' : ''}"></i>연출 건너뛰기`;
     const el = pop(`${title(head, 'gacha')}<div class="cards five reveal${skip() ? ' now' : ''}${pulls.length === 1 ? ' one' : ''}">${cards}</div>${pulls.some((p) => p.pick) ? `<p class="hint">${ic('hsel')}천장 도달! 뽑기 화면에서 골라요</p>` : ''}
       <button class="btn gold big" data-close type="button">확인</button><button class="mini" id="skipAll" type="button" aria-pressed="${SETTINGS.skipGacha}">${label()}</button>`, { lock: true, closed: ok, tint: 'purple' });
+    // '확인' 이 뽑기 단추와 같은 자리에 뜬다: 빠르게 이어 누른 손가락이 창을 닫고 한 번 더 뽑지 않게 잠깐 눌리지 않는다
+    el.style.pointerEvents = 'none';
+    window.setTimeout(() => { el.style.pointerEvents = ''; }, 500);
     // 소리: 카드마다 한 번, 끝에 가장 높은 등급의 소리 (전설을 이미 크게 보여 줬으면 한 단계 낮춰서)
     gachaSfx(pulls.length, best >= 2 && !spots.length ? 'gacha_legend' : best >= 2 || pulls.some((p) => p.c && CHAR[p.c].grade === 1) ? 'gacha_hero' : best ? 'gacha_rare' : 'gacha_common', skip(), () => el.isConnected);
     $('#skipAll', el).onclick = () => { G.d.sfx('ui_toggle', SETTINGS.skipGacha ? 0.84 : 1); setSetting('skipGacha', !SETTINGS.skipGacha); $('#skipAll', el).innerHTML = label(); $('#skipAll', el).setAttribute('aria-pressed', String(SETTINGS.skipGacha)); el.querySelector('.reveal')!.classList.add('now'); };

@@ -28,6 +28,14 @@ describe('패배 안내', () => {
     expect(t!.u).toBe(3);
     expect(t!.text).toContain('낮아요');
   });
+  it('다 자란 몬스터로는 보내지 않는다: 별을 더 올릴 수 있는 캐릭터로, 아무도 없으면 편성으로', () => {
+    const ids = ['m_imp', 'k_fire', 'm_slime', 'm_lava_slime'];
+    const b = lose(ids, 10, 49), i = info(ids, 60, 80);
+    for (const x of i.team) x.cap = 60;
+    expect(loseTips(b, i, 9).find((x) => x.id === 'level')).toMatchObject({ go: 'grow', u: 2 });
+    i.team = i.team.filter((x) => x.c !== 'k_fire');
+    expect(loseTips(b, i, 9).find((x) => x.id === 'level')).toMatchObject({ go: 'team', u: 0 });
+  });
   it('보스에게 불리한 캐릭터가 둘 이상이면 속성을 짚고 편성으로 보낸다', () => {
     const ids = ['k_nature', 'm_slime', 'k_wind', 'k_earth'];
     const b = lose(ids, 14, 39);
