@@ -252,7 +252,8 @@ export class BattleScene extends Phaser.Scene {
     this.ui = this.add.container(0, 0).setDepth(5);
     this.hud = this.add.container(0, 0).setDepth(6);
     this.tip = this.add.container(0, 0).setDepth(50);
-    this.bubble = this.add.container(0, 0).setDepth(52);
+    // 저절로 뜨는 처음 안내 말풍선은 눌러서 연 설명 · 더미(50)와 보스 이름 장면(48~49)보다 아래 (그 위를 가리던 것)
+    this.bubble = this.add.container(0, 0).setDepth(47);
     this.coach = this.add.container(0, 0).setDepth(55);
     this.makeHero();
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onMove(p));
@@ -1000,12 +1001,15 @@ export class BattleScene extends Phaser.Scene {
     g.on('pointerdown', () => this.tip.removeAll(true));
     this.tip.add(g);
     this.tip.add(txt(this, W / 2, 60, `${title} · ${cards.length}장`, 20, COLOR.white, 4));
-    const per = 4;
+    // 4장씩 5줄(20장)까지 제 크기, 더 많으면 화면 밖으로 나가지 않게 한 줄 수를 늘리고 줄인다
+    let per = 4;
+    while (Math.ceil(cards.length / per) * ((146 * 4) / per) > 730) per++;
+    const k = 4 / per;
     cards.forEach((c, i) => {
-      const x = 60 + (i % per) * 104;
-      const y = 150 + Math.floor(i / per) * 146;
+      const x = 8 + 52 * k + (i % per) * 104 * k;
+      const y = 78 + 72 * k + Math.floor(i / per) * 146 * k;
       const v = this.cardView(c, x, y, true, cardDef(c.id).cost);
-      v.setScale(0.95);
+      v.setScale(0.95 * k);
       this.tip.add(v);
     });
     if (!cards.length) this.tip.add(txt(this, W / 2, 200, '비어 있어요', 18, COLOR.white, 3));

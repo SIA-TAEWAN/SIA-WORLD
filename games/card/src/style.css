@@ -282,7 +282,7 @@ h2.lose { color: var(--lose); }
 .boss-node b { font-weight: normal; font-size: 15px; -webkit-text-stroke: 2px var(--outline); paint-order: stroke fill; }
 .boss-face { font-size: 30px; }
 .map-legend span { white-space: nowrap; margin: 0 4px; }
-.map-legend { margin: 0; text-align: center; color: var(--white); font-size: 13px; text-shadow: 0 2px 0 var(--outline); flex: none; }
+.map-legend { margin: 0; text-align: center; color: var(--ink); font-size: 13px; flex: none; }
 
 /* ---------- 창 ---------- */
 .modal { position: absolute; inset: 0; z-index: 80; background: var(--dim); display: grid; place-items: center; padding: 14px; }
@@ -362,6 +362,8 @@ h2.lose { color: var(--lose); }
 .abyss-boss .boss-face.big { display: block; width: 150px; height: 150px; margin: 0 auto 4px; }
 .abyss-boss .boss-face.big img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 0 var(--outline)); }
 .abyss-boss p { margin: 4px 0; word-break: keep-all; }
+/* 낮은 화면(360x640): 하나뿐인 단추가 접힌 아래에 통째로 숨지 않게 바닥에 붙인다 */
+.abyss-screen #fight { position: sticky; bottom: 0; z-index: 1; flex: none; }
 .ending p { word-break: keep-all; line-height: 1.5; }
 .ending .dots { display: flex; justify-content: center; gap: 6px; margin: 4px 0 12px; }
 .ending .dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--track); border: 2px solid var(--outline); }
@@ -370,8 +372,8 @@ h2.lose { color: var(--lose); }
 
 /* ---------- 5단계: 숙련 단계 · 도감 ---------- */
 .mastery h3 small { font-size: 12px; margin-left: 4px; }
-.mastery-row { display: grid; grid-template-columns: repeat(11, 1fr); gap: 3px; margin-bottom: 6px; }
-.m-lv { min-height: 32px; padding: 0; font-family: inherit; font-size: 13px; background: var(--white); color: var(--ink); border: 2px solid var(--outline); border-radius: var(--radius-item); cursor: pointer; white-space: nowrap; }
+.mastery-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px; margin-bottom: 6px; }
+.m-lv { min-height: 40px; padding: 0; font-family: inherit; font-size: 13px; background: var(--white); color: var(--ink); border: 2px solid var(--outline); border-radius: var(--radius-item); cursor: pointer; white-space: nowrap; }
 .m-lv.sel { background: var(--primary); }
 .m-lv.off, .m-lv:disabled { opacity: 0.45; cursor: default; }
 .codex-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; flex: none; }
