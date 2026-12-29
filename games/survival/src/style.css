@@ -30,6 +30,14 @@ button, input { font: inherit; color: inherit; }
 .bar .people { font-size: 14px; color: var(--white); background: var(--win); border-radius: var(--radius-pill); padding: 1px 10px; }
 .bar .people:empty { display: none; }
 .coins-pill { background: var(--white); border: var(--line) solid var(--outline); border-radius: var(--radius-pill); padding: 3px 12px; font-size: 16px; color: var(--accent); }
+/* 윗줄 글자는 줄바꿈하지 않는다 (엽전이 네 자리 이상이면 'HAPPY WORLD' · 인원 · 엽전이 두 줄로 접혔다). 좁은 화면에서는 글자와 틈을 줄인다 */
+.bar .back, .bar .people, .coins-pill { white-space: nowrap; flex: none; }
+@media (max-width: 440px) {
+  .bar { gap: 5px; }
+  .bar .back { font-size: 14px; padding: 6px 2px; }
+  .bar .people { font-size: 12px; padding: 1px 7px; }
+  .coins-pill { font-size: 14px; padding: 3px 8px; }
+}
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; text-decoration: none;
@@ -165,7 +173,7 @@ em > .ico { margin: 0 auto; }
 .evo-part.set-fx { justify-content: center; font-size: 13px; flex-grow: 1.4; }
 
 /* ---------- 출전 준비: 캐릭터 고르기 ---------- */
-.who-coins { margin: 0; text-align: center; color: var(--white); font-size: 16px; text-shadow: 0 2px 0 var(--outline); flex: none; }
+.who-coins { margin: 0; text-align: center; color: var(--white); font-size: 16px; -webkit-text-stroke: 3px var(--outline); paint-order: stroke fill; flex: none; }
 .who-coins b { font-weight: normal; }
 .select { overflow-y: auto; }
 /* 13종 (십이지 12 + 고양이): 7칸 두 줄 */
@@ -229,7 +237,7 @@ em > .ico { margin: 0 auto; }
 .hell-pick .btn.primary.big { background: linear-gradient(color-mix(in srgb, var(--pink) 82%, var(--white)), var(--pink)); color: var(--white); text-shadow: 0 2px 0 var(--outline); }
 .hell-pick .map.sel { box-shadow: inset 0 0 0 3px var(--pink), 0 var(--depth-button) 0 var(--outline); }
 .hell-pick .map-side em { background: var(--outline); color: var(--primary); }
-.who { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 18px; color: var(--white); text-shadow: 0 2px 0 var(--outline); flex: none; }
+.who { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 18px; color: var(--white); -webkit-text-stroke: 3px var(--outline); paint-order: stroke fill; flex: none; }
 .who img { width: 44px; height: 44px; border-radius: 50%; border: var(--line) solid var(--outline); background: var(--white); object-fit: cover; }
 
 /* ---------- 게임: 필드가 화면을 가득 채우고 그 위에 HUD (가로 720 기준, --u = 기준 1px의 실제 크기) ---------- */
@@ -401,7 +409,7 @@ em > .ico { margin: 0 auto; }
 .own-list em { font-style: normal; font-size: 20px; flex: none; width: 26px; text-align: center; }
 .own-list span { flex: 1; min-width: 0; }
 .own-list b { display: block; font-weight: normal; font-size: 15px; }
-.own-list small { display: block; font-size: 12px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.own-list small { display: block; font-size: 12px; color: var(--ink-soft); white-space: normal; }
 .own-list i { flex: none; font-style: normal; font-size: 14px; color: var(--accent); }
 
 /* ---------- 결과 ---------- */
@@ -459,7 +467,7 @@ em > .ico { margin: 0 auto; }
 .dmg-bars li { display: flex; align-items: center; gap: 6px; font-size: 14px; }
 .dmg-bars em { flex: none; font-style: normal; font-size: 20px; line-height: 1; }
 .dmg-bars .nm { flex: none; width: 6.6em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dmg-bars .bar { flex: 1; min-width: 0; height: 12px; border: var(--line-thin) solid var(--outline); border-radius: var(--radius-pill); background: var(--panel); overflow: hidden; }
+.dmg-bars .bar { flex: 1; min-width: 0; height: 12px; min-height: 0; border: var(--line-thin) solid var(--outline); border-radius: var(--radius-pill); background: var(--panel); overflow: hidden; }
 .dmg-bars .bar i { display: block; height: 100%; min-width: 2px; background: var(--team-a); border-radius: var(--radius-pill); }
 .dmg-bars li.evo .bar i { background: var(--primary); }
 .dmg-bars b { flex: none; width: 2.9em; text-align: right; font-weight: normal; font-variant-numeric: tabular-nums; }

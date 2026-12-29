@@ -2218,6 +2218,7 @@ export function startGame(ctx) {
         const b = document.createElement('b');
         b.textContent = m[0] + '  ';
         r.replaceChildren(b, m[1]);
+        r.classList.toggle('train', !!G.m.train); // 훈련: 안내 판 아래로 (style.css)
         msgT = 2.2 + m[1].length * 0.07;
         snd.tone(1800, 0.04, 0.05);
       } else r.textContent = '';
@@ -2390,7 +2391,8 @@ export function startGame(ctx) {
       const ty = touch ? cy - H * 0.09 : cy;
       {
         const cy = ty;
-        const sx = cx - min(W * 0.27, 300 * u),
+        // 좁은 폰: 속도 상자가 왼쪽 레이더(지름 88u + 16, 왼쪽 여백 18)에 가리지 않게
+        const sx = max(cx - min(W * 0.27, 300 * u), touch ? 162 * u + 38 : 0),
           ax = cx + min(W * 0.27, 300 * u);
         x.strokeRect(sx - 74 * u, cy - 16 * u, 74 * u, 32 * u);
         txt(floor(P.sp * 3.6), sx - 8 * u, cy + 1, 20 * u, 'right');
@@ -2401,10 +2403,11 @@ export function startGame(ctx) {
       }
       /* 방위 */
       const hdg = ((((-P.hd * 180) / PI) % 360) + 360) % 360;
+      const compass = touch ? min(170 * u, W / 2 - 212) : 170 * u; // 오른쪽 위 무장 글자와 겹치지 않게
       for (let i = -4; i <= 4; i++) {
         const v = Math.round(hdg / 10) * 10 + i * 10,
           X = cx + (v - hdg) * 5.2 * u;
-        if (abs(X - cx) > 170 * u) continue;
+        if (abs(X - cx) > compass) continue;
         const m = ((v % 360) + 360) % 360;
         ln(X, H * 0.055 + 12, X, H * 0.055 + 18);
         txt({ 0: '북', 90: '동', 180: '남', 270: '서' }[m] ?? m / 10, X, H * 0.055 + 2, 13, 'center');
@@ -2548,8 +2551,9 @@ export function startGame(ctx) {
     x.fillRect(bx - (104 * P.hp) / 100, by + 73, (104 * P.hp) / 100, 5);
     if (G.m.train && !G.end) {
       const st = STEPS[G.step],
-        w = min(W - 40, 560),
-        y = H * 0.31;
+        // 폰: 레이더 · 속도 · 고도 · 기체 막대를 덮지 않게 좁고 조금 낮게
+        w = min(W - 40, touch ? 360 : 560),
+        y = touch ? max(H * 0.31, 128) : H * 0.31;
       x.fillStyle = 'rgba(42,26,16,.62)';
       x.fillRect(cx - w / 2, y - 24, w, 62);
       txt(`${G.step + 1}/${STEPS.length}  ${st[0]}`, cx, y - 4, 19, 'center', '#ffe066');
