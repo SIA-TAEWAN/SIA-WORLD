@@ -250,7 +250,7 @@ function showRules() {
     <li>모든 말이 벽으로 나뉘어 서로 다른 사람 말과 같은 구역에 없으면 끝! 내 말만 있는 구역의 칸 수가 점수예요.</li>
     <li>점수가 같으면 무승부. 한 차례는 <b>20초</b>, 넘기면 벽이 아무 데나 세워지고 3번 이어서 넘기면 져요.</li>
     <li>벽 부수기(옵션): 한 판에 한 번, 내 말에 붙은 벽 하나를 없애고 둘 수 있어요.</li>
-    <li>AI 보통 · 어려움과 1:1 대전은 전적과 해피코인에 들어가요 (AI 는 하루 ${PER_DAY}판까지, 쉬움은 연습).</li>
+    <li>AI 보통 · 어려움과 1:1 대전은 전적과 해피코인에 들어가요 (AI는 하루 ${PER_DAY}판까지, 쉬움은 연습).</li>
     <li><b>⚡ 빠른 대전</b>은 비슷한 실력의 상대와 바로 붙어요. 이기면 <b>실력 점수</b>가 오르고 지면 내려가요 (방에서 한 판 · 재대결 · AI 대전은 점수가 없어요).</li>
   </ol><button class="btn primary" id="ok">알겠어요</button>`);
   $('#ok', w).addEventListener('click', () => w.remove());
@@ -731,7 +731,10 @@ function showRoom(g0: View) {
       await navigator.clipboard.writeText(url);
       toast('초대 링크를 복사했어요');
     } catch {
-      sheet(`<h2>초대 링크</h2><input class="link-box" readonly value="${esc(url)}"/>`);
+      const w = sheet(`<h2>초대 링크</h2><p class="note">길게 눌러 복사한 다음 친구에게 보내 주세요</p>
+        <input class="link-box" readonly value="${esc(url)}"/><button class="btn primary" id="ok">닫기</button>`);
+      w.querySelector<HTMLInputElement>('.link-box')!.addEventListener('focus', (e) => (e.target as HTMLInputElement).select());
+      w.querySelector('#ok')!.addEventListener('click', () => w.remove());
     }
   });
   $('#go').addEventListener('click', async () => {
@@ -900,7 +903,7 @@ function showGame(g0: View, record0: Record<string, unknown> | null, quiet = fal
   function hintText(): string {
     const s = st();
     if (g.status !== 'playing') return '';
-    if (!myTurnRaw()) return g.kind === 'ai' ? 'AI 가 생각하는 중…' : '상대 차례예요';
+    if (!myTurnRaw()) return g.kind === 'ai' ? 'AI가 생각하는 중…' : '상대 차례예요';
     if (sending || animating) return '잠깐만요…';
     if (s.phase === 'place') return `말을 놓을 빈 칸을 누르세요 (${s.pieces[me].filter((c) => c >= 0).length + 1}번째 말)`;
     if (mode.k === 'break') return '부술 벽을 누르세요 (내 말에 붙은 벽)';
@@ -1312,7 +1315,7 @@ function showGame(g0: View, record0: Record<string, unknown> | null, quiet = fal
     const w = document.createElement('div');
     w.className = 'result-wrap';
     // 빠른 대전의 재대결은 실력 점수가 없는 판이다 (점수는 빠른 대전으로 만난 판에서만 바뀐다) — 주 단추는 [다른 상대 찾기]
-    const AGAIN_LABEL = () => (g.quick ? '재대결 (점수 없이)' : '재대결');
+    const AGAIN_LABEL = () => (g.quick ? '재대결 (점수\u00a0없이)' : '재대결');
     const total = Math.max(1, r.score[me] + r.score[opp]);
     const sideHtml = (seat: Seat, sd: Side, label: string) =>
       `<div class="side ${sd}${r.winner === seat ? ' top' : ''}">${avatar(faces[sd === 'mine' ? 0 : 1], sd, 'big')}<b class="num" data-to="${r.score[seat]}">0</b><small>${label}</small></div>`;
