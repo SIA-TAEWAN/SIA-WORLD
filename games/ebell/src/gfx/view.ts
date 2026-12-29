@@ -72,7 +72,7 @@ class Body {
     this.temp = new T.Mesh(new T.CapsuleGeometry(0.34, 0.9, 4, 10), toon({ color: tint ?? TONE[elem][1] })); this.temp.position.y = 0.8; this.temp.castShadow = true; this.root.add(this.temp);
     const put = (): void => {
       const m = loadHero(elem, sex, () => undefined), mine = own ? loadKnight(own, put) : 'none'; if (!m || !mine || this.off || this.h3) return;
-      const h = (this.h3 = new Hero3D(elem, mine === 'none' ? m : { ...m, scene: mine.scene, map: mine.map }, sex, arm));
+      const h = (this.h3 = new Hero3D(elem, mine === 'none' ? m : { ...m, scene: mine.scene, map: mine.map }, sex, arm)); h.bow = false; // 고개는 아래 bow 가 숙인다
       if (tint && mine === 'none') h.mat.color.set(tint);
       else if (tint) { h.mat.emissive.set('#26262c'); const dim = new Map<T.Material, T.Material>(); h.root.traverse((o) => { if (!(o instanceof T.Mesh) || o.material === h.mat || Array.isArray(o.material)) return; let d = dim.get(o.material); if (!d) { d = (o.material as T.Material).clone(); (d as T.MeshToonMaterial).color?.set(tint); dim.set(o.material, d); } o.material = d; }); }
       this.root.remove(this.temp!); this.temp!.geometry.dispose(); (this.temp!.material as T.Material).dispose(); this.temp = null; this.root.add(h.root);

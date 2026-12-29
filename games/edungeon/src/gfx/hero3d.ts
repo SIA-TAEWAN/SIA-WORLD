@@ -37,7 +37,9 @@ export function warmHeroes(first: Elem, sex: Sex): void { const rest = (): void 
 
 const SCALE = 1.3;
 /** 카메라가 위에서 45도로 보므로 고개를 들어 얼굴이 보이게 한다 */
-const CHIN = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -0.42);
+const UP = 0.42, CHIN = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -UP);
+/** 달릴 때 몸 전체를 진행 방향으로 숙이는 각도. 든 턱(UP)도 달리는 동안만 되돌린다: 그대로 두면 고개를 뒤로 젖히고 달리는 것처럼 보인다 */
+const LEAN = 0.07;
 /** 달리기 한 바퀴(두 걸음)에 나아가는 거리: 디딘 발이 뒤로 가는 빠르기를 재서 정했다 */
 const RUN_LEN = 3.3 * SCALE;
 /** 3연타 동작에서 타마다 [들어 올림, 맞는 순간, 끝] (초) */
@@ -56,6 +58,7 @@ interface Joint { b: T.Object3D; low: boolean; pre: T.Quaternion; post: T.Quater
 export class Hero3D {
   readonly root = new T.Group(); readonly mat: T.MeshToonMaterial; private bits = skin(); private flash = { value: 0 }; readonly triangles: number; /** 발끝에서 머리끝까지 (칸): 고르는 화면에서 모두 같은 크기로 보이게 */ tall = 2;
   private joints: Joint[] = []; private hips!: T.Object3D; private hipY: Partial<Record<Clip, T.Interpolant>> = {}; private cape: T.Mesh; private capeAt = new T.Group(); private capeQ = new T.Quaternion(); private t = 0; private amp = 0; private lean = 0; private hipK = 1; private act: Act | null = null; private actT = 0; private cast0 = 0; private hitT = 9; private hurt0 = 0; private deadT = 0; private look = 1; private turn = 0; private head!: T.Object3D; private left!: T.Object3D; private aside = 0; private kept: T.Quaternion[] | null = null; private headQ = new T.Quaternion();
+  /** 달릴 때 고개를 숙인다. 멈춘 종(ebell)은 제 동작을 덧입힌 뒤에 직접 숙이므로 끈다 */ bow = true; private run = 0; private raised: T.Quaternion | null = null;
   constructor(readonly elem: Elem, private m: HeroModel, readonly sex: Sex = 'm', readonly arm = 0) {
     const flash = this.flash; this.mat = toon({ map: m.map, color: '#b4aeae', emissive: '#3a3a40', emissiveMap: m.map });
     this.mat.onBeforeCompile = (s) => { s.uniforms.uFlash = flash; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFlash;').replace('#include <opaque_fragment>', KEEP + RIM + 'outgoingLight = mix(outgoingLight, vec3(1.0), uFlash);\n#include <opaque_fragment>'); };
@@ -106,6 +109,7 @@ export class Hero3D {
   }
   pose(w: World, dt: number): void {
     if (this.kept) { this.head.quaternion.copy(this.kept[0]); this.left.quaternion.copy(this.kept[1]); this.kept = null; }
+    if (this.raised) { this.head.quaternion.copy(this.raised); this.raised = null; } // 지난번에 숙인 고개를 되돌린다 (지금 각도에서 이어 가므로, 두면 쌓인다)
     const h = w.hero; this.t += dt; this.flash.value = this.bits.flash.value = h.hurtT > 0.1 ? 0.35 : 0;
     this.root.position.set(h.x, 0, h.z); this.root.rotation.set(0, h.dash?.soft && h.dash.sk.shape === 'roll' ? Math.atan2(h.dash.vx, h.dash.vz) : h.dir, 0, 'YXZ');
     this.deadT = h.dead ? this.deadT + dt : 0; this.hitT += dt; if (h.hurtT > this.hurt0) this.hitT = 0; this.hurt0 = h.hurtT;
@@ -125,7 +129,12 @@ export class Hero3D {
       if (!moving) { low = c; lt = ut; }
     } else if (this.hitT < 0.3) { up = 'hit'; ut = 0.6 + this.hitT; tau = 0.035; if (!moving) { low = 'hit'; lt = ut; } }
     this.apply(low, lt, up, ut, dt > 0 ? 1 - Math.exp(-dt / tau) : 0);
-    this.root.rotation.x = this.lean;
+    this.run += ((this.bow && up === 'run' ? 1 : 0) - this.run) * (dt > 0 ? 1 - Math.exp(-dt / 0.09) : 0); if (this.run < 0.002) this.run = 0;
+    if (this.run) { // 몸의 가로축으로 앞으로 돌린다
+      this.raised = this.head.quaternion.clone(); const p = new T.Quaternion(); for (let o = this.head.parent; o && o !== this.root; o = o.parent) p.premultiply(o.quaternion);
+      Q.setFromAxisAngle(X, UP * this.run).multiply(p); this.head.quaternion.premultiply(p.invert().multiply(Q));
+    }
+    this.root.rotation.x = this.lean + LEAN * this.run;
     // 망토: 달리면 뒤로 뜨고 끝이 물결친다
     const g = this.cape.geometry.attributes.position, rest = this.cape.geometry.userData.rest as number[], len = this.cape.geometry.userData.len as number, up0 = h.dead ? 0.05 : 0.1 + this.amp * 0.75 + this.lean;
     for (let i = 0; i < g.count; i++) { const v = rest[i * 3 + 1] / -len; g.setZ(i, -v * v * 0.1 + Math.sin(this.t * 9 - v * 4 + rest[i * 3] * 5) * 0.055 * v * (0.35 + this.amp)); }
