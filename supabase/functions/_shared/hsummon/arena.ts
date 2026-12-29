@@ -69,8 +69,12 @@ export const AR_SHOP: ShopItem[] = [
 
 /** 상대 한 명 (상태에 저장된다). id = 사람은 계정 번호, 연습 상대는 'bot:<씨앗>'. done 0 아직 · 1 이김 · 2 짐 */
 export interface Opp { id: string; bot: number; n: string; r: number; pw: number; team: Spec[]; done: number }
-/** 방어 기록 한 줄 (서버가 준다): win = 공격자가 이겼나 · d = 내 점수 변화 */
-export interface ArLog { i: number; n: string; r: number; win: boolean; d: number; at: number }
+/** 방어 기록 한 줄 (서버가 준다): win = 공격자가 이겼나 · d = 내 점수 변화 · v = 다시 볼 수 있으면 그 전투의 규칙 버전 */
+export interface ArLog { i: number; n: string; r: number; win: boolean; d: number; at: number; v?: number }
+/** 다시 보기: 전투의 입력만 (공격한 팀 my · 방어한 팀 foe · 씨앗 · 공격한 쪽의 명령). 지금 재생기로 다시 돌리므로 규칙 버전이 같아야 한다 */
+export interface ArRec { rules: number; my: (Spec | null)[]; foe: Spec[]; seed: number; inputs: [number, number][] }
+/** 화면에 넘기는 것: + 공격한 사람의 이름 · 공격자가 이겼나 · 내가 방어한 판인가 */
+export interface ArReplay extends ArRec { n: string; win: boolean; mine: boolean }
 export interface ArState {
   /** 아레나에 들어온 적이 있나 (그때부터 방어 팀이 다른 사람에게 보인다) */
   on: number;
@@ -94,7 +98,7 @@ export interface ArState {
   log: ArLog[]; seen: number;
 }
 /** 서버가 동작마다 주는 것: 켜짐 · 내 점수(표에 줄이 없으면 null) · 방어 기록 · (arFind) 상대 후보 · (arRank) 순위 */
-export interface ArCtx { on?: boolean; rating?: number | null; log?: unknown; pool?: unknown; rank?: unknown }
+export interface ArCtx { on?: boolean; rating?: number | null; log?: unknown; pool?: unknown; rank?: unknown; replay?: unknown }
 /** 저장할 때 SQL 이 할 일: 한 판의 결과 (def = 사람 상대의 계정 번호 · d = 내 점수 변화 · dd = 상대의 점수 변화) */
 export interface ArOp { f: { def: string | null; win: boolean; d: number; dd: number } }
 /** rules.ts 가 넘겨주는 도우미 */
@@ -104,7 +108,7 @@ export interface ArH {
 }
 export interface ArEnv { now: number; rnd: () => number; ar?: ArCtx }
 
-export const AR_ACTIONS = ['arFind', 'arDef', 'arBuy', 'arShop', 'arWeek', 'arSeen', 'arRank'] as const;
+export const AR_ACTIONS = ['arFind', 'arDef', 'arBuy', 'arShop', 'arWeek', 'arSeen', 'arRank', 'arReplay'] as const;
 export const isArAction = (a: string): boolean => (AR_ACTIONS as readonly string[]).includes(a);
 
 const n0 = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -150,7 +154,7 @@ const cleanLog = (raw: unknown): ArLog[] => {
   if (Array.isArray(raw)) for (const x of raw.slice(0, AR.log)) {
     if (!x || typeof x !== 'object') continue;
     const r = x as Record<string, unknown>;
-    out.push({ i: int0(r.i, 0, Number.MAX_SAFE_INTEGER), n: String(r.n ?? '').slice(0, 20), r: clampR(n0(r.r)), win: !!r.win, d: int0(r.d, -99, 99), at: n0(r.at) });
+    out.push({ i: int0(r.i, 0, Number.MAX_SAFE_INTEGER), n: String(r.n ?? '').slice(0, 20), r: clampR(n0(r.r)), win: !!r.win, d: int0(r.d, -99, 99), at: n0(r.at), ...(int0(r.v, 0, 1e6) ? { v: int0(r.v, 0, 1e6) } : {}) });
   }
   return out;
 };
@@ -368,6 +372,19 @@ export function arFinish(s: HsState, run: Run, inputs: unknown, out: Record<stri
   out.win = win;
   return settle(s, run, win, out, h);
 }
+/** 방금 끝난 판의 다시 보기 입력 (사람과 싸운 판만 — SQL 이 상대의 방어 기록에 붙인다). arFinish 가 다시 돌려 확인한 뒤에만 부른다 */
+export const arRec = (run: Run, inputs: unknown): ArRec | undefined =>
+  run.opp && !run.opp.bot && run.foe && Array.isArray(inputs) ? { rules: run.v, my: run.my, foe: run.foe, seed: run.seed, inputs: inputs.map((x: number[]) => [x[0], x[1]]) } : undefined;
+/** 저장된 다시 보기를 읽는다. 규칙 버전이 다르면 같은 전투가 되지 않으므로 'old rules' */
+export function readReplay(raw: unknown, no: ArH['no']): ArReplay {
+  const r = (raw && typeof raw === 'object' ? raw : no('no replay')) as Record<string, unknown>;
+  if (r.rules !== HS_RULES) no('old rules');
+  // 전투가 쓰는 칸만: 공격 배율과 (방어 쪽의) 고유 능력 표시는 시작할 때 붙인 그대로 둔다
+  const spec = (x: unknown): Spec | null => { const s = cleanSpec(x), y = x as Spec; return s ? { ...s, ...(typeof y.atkM === 'number' ? { atkM: int0(y.atkM, 1, 1000) } : {}), ...(y.pas ? { pas: true } : {}) } : null; };
+  const list = (v: unknown): (Spec | null)[] => (Array.isArray(v) ? v.slice(0, K.team).map(spec) : []);
+  const inputs = (Array.isArray(r.inputs) ? r.inputs : []).slice(0, 4000).map((x): [number, number] => (Array.isArray(x) ? [n0(x[0]), n0(x[1])] : [-1, -1]));
+  return { rules: HS_RULES, my: list(r.my), foe: list(r.foe).filter((x): x is Spec => !!x), seed: n0(r.seed) >>> 0, inputs, n: String(r.n ?? '').slice(0, 20), win: !!r.win, mine: !!r.mine };
+}
 /** 싸우다 나가거나 (quit) 끝내지 않고 다른 전투를 시작하면 진 것으로 친다 */
 export function arForfeit(s: HsState, out: Record<string, unknown>, h: ArH): ArOp | undefined {
   const run = s.run;
@@ -439,6 +456,8 @@ export function arAction(s: HsState, action: string, args: unknown[], env: ArEnv
       out.rank = env.ar ? env.ar.rank ?? null : { rows: a.w + a.l > 0 ? [{ place: 1, n: '나', r: a.r, w: a.w, team: a.snap.map((x) => x.c + ':' + x.st), me: true }] : [], me: a.w + a.l > 0 ? { place: 1, r: a.r } : null, total: a.w + a.l > 0 ? 1 : 0 };
       break;
     }
+    // 방어 전투 다시 보기: 서버(SQL hsummon_arena_replay)가 본인 것인지 확인하고 준 것 (읽기만)
+    case 'arReplay': out.replay = readReplay(env.ar ? env.ar.replay : args[1], h.no); break;
     default: h.no('bad action');
   }
 }

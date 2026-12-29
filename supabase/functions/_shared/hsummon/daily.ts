@@ -51,6 +51,8 @@ export const WB = {
   /** 주간 보스로 나오지 않는 보스 (같은 팀으로 재면 점수가 다른 보스의 1/5 — scripts/sim-wb.ts) */
   skip: ['b_slime', 'b_guardian'] as string[],
   rewards: [{ dia: 10 }, { dia: 15, gold: 5000 }, { dia: 20, gold: 10000 }, { tc: 1, gold: 20000 }] as { dia?: number; gold?: number; tc?: number }[],
+  /** 주간 순위 보상 (다이아): 1 · 2 · 3위, 4 … 10위. 단계 보상 (45) 의 절반을 넘지 않게. SQL _hsummon_wboss_prize 와 같다 (scripts/pg-hsummon.ts 가 견준다) */
+  rankDia: [20, 15, 10], rank10: 5,
 } as const;
 const WB_POOL = BOSSES.filter((c) => !WB.skip.includes(c));
 export const wbBoss = (week: number): string => WB_POOL[mix(week) % WB_POOL.length];
@@ -73,6 +75,12 @@ export function wbOf(v: unknown, day: number, week: number): WbState {
   if (x.week !== week) return { week, pts: 0, day, used: 0, got: 0, best: 0 };
   return { week, pts: n('pts'), day, used: x.day === day ? Math.min(n('used'), WB.tries) : 0, got: Math.min(n('got'), WB.steps.length), best: n('best') };
 }
+/** 주간 순위 보상 (다이아, 11위부터 0) */
+export const wbPrize = (place: number): number => (place >= 1 && place <= 3 ? WB.rankDia[place - 1] : place >= 4 && place <= 10 ? WB.rank10 : 0);
+/** 순위 창에 보여 줄 것: 서버 (hsummon_wboss_rank) 가 만든 이번 주 · 지난주. 테스트 모드는 화면 쪽 (net/api.ts) 이 가짜로 만든다 */
+export interface WbRankRow { place: number; n: string; p: number; me: boolean }
+export interface WbRankWeek { week: number; rows: WbRankRow[]; me: { place: number; p: number } | null; total: number }
+export interface WbRank { now: WbRankWeek; last: WbRankWeek }
 export const wbOpen = (stars: number[]): boolean => stars[WB.open - 1] > 0;
 /** 오늘의 도전이 쓰는 전투 (보통 난이도의 그 스테이지 그대로) */
 export const dcFight = (stage: number): Fight => stageFight(stage, 0);

@@ -30,7 +30,7 @@ const FAILS: Record<string, string> = {
   already: '이미 받았어요', nothing: '받을 것이 없어요', 'no fuse': '진급할 수 있는 캐릭터가 없어요', 'no enhance': '강화에 쓸 남는 장비가 없어요', 'sub max': '월정액은 ' + K.subMaxDays + '일까지만 쌓을 수 있어요', 'need starter': '먼저 기사를 골라 주세요', 'no run': '진행 중인 전투가 없어요', 'no pick': '선택권이 없어요', 'no essence': '원소 정수가 모자라요',
   ended: '끝난 이벤트예요', 'bad coupon': '없는 쿠폰이에요', 'coupon used': '이미 쓴 쿠폰이에요. 우편함을 확인해 주세요', 'coupon expired': '기간이 지난 쿠폰이에요',
   'coupon ended': '모두 소진된 쿠폰이에요', 'coupon wait': '여러 번 틀렸어요. 10분 뒤에 다시 해 주세요',
-  'no opponent': '상대 목록이 바뀌었어요. 다시 찾아 주세요', 'arena off': '아레나는 지금 점검 중이에요', 'no arena coin': '아레나 코인이 부족해요', 'sold out': '다 팔렸어요',
+  'no opponent': '상대 목록이 바뀌었어요. 다시 찾아 주세요', 'no replay': '다시 볼 수 없는 전투예요', 'old rules': '예전 규칙이라 볼 수 없어요', 'no helper': '지금은 데려갈 수 없는 도우미예요. 다시 골라 주세요', 'arena off': '아레나는 지금 점검 중이에요', 'no arena coin': '아레나 코인이 부족해요', 'sold out': '다 팔렸어요',
   'game closed': '지금은 닫혀 있는 게임이에요', 'need login': '다시 로그인해 주세요', conflict: '다른 기기에서 바뀌었어요. 다시 해 주세요', 'no char': '없는 캐릭터예요', 'no gear': '없는 장비예요',
   'pickup changed': '픽업이 바뀌었어요. 확인하고 다시 뽑아 주세요',
 };

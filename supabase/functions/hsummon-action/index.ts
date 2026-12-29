@@ -2,7 +2,7 @@
  * hsummon-action: 엘리멘탈 소환사의 동작 하나를 서버 시각 · 서버 난수로 처리한다 (*_hsummon.sql).
  * 입력 { action, args } (사용자 JWT 로 호출). 규칙은 _shared/hsummon/rules.ts — 화면 · 테스트 모드와 같은 코드 한 벌.
  *
- *   hsummon_load(user) → 규칙(runAction) → hsummon_commit_ar(user, version, state, spend, took, ar)  (= hsummon_commit + 아레나)
+ *   hsummon_load(user) → 규칙(runAction) → hsummon_commit_soc(user, version, state, spend, took, ar, soc)  (= hsummon_commit + 아레나 + 다른 사람과 이어지는 것)
  *   version 이 그사이 바뀌었으면(다른 탭 · 동시에 누름) 처음부터 다시 (최대 4번)
  *
  * 출력 { state, now, out, sia }: now = 서버 시각(ms), out = 이번 동작의 결과(뽑은 것 · 보상), sia = 지갑의 해피코인.
@@ -16,6 +16,11 @@
  * 아레나 (*_hsummon_arena.sql, 규칙 _shared/hsummon/arena.ts): hsummon_load 가 주는 ar(켜짐 · 내 점수 · 방어 기록)을 규칙에 넘긴다.
  *   상대 찾기(arFind)는 hsummon_arena_pool 의 후보를, 순위(arRank)는 hsummon_arena_rank 를 더해 넘긴다 — 둘 다 읽기만 한다.
  *   저장은 hsummon_commit_ar: hsummon_commit 과 같은 트랜잭션에서 방어 팀 스냅숏을 옮겨 적고, 규칙이 돌려준 한 판의 결과(r.ar)만큼 점수를 바꾼다.
+ *
+ * 주간 보스 순위 (*_hsummon_wboss_rank.sql): 저장(hsummon_commit_soc)이 상태의 주간 보스 점수를 순위 표에 옮겨 적고, 'wbRank' 가 hsummon_wboss_rank 를 읽어 넘긴다.
+ * 도우미 (*_hsummon_helper.sql, 규칙 _shared/hsummon/helper.ts): 'hpFind' 가 hsummon_helper_pool 의 후보를 넘긴다. 빌리면 규칙이 돌려준 r.soc 를 저장할 때 SQL 이
+ *   횟수 · 차단을 한 번 더 보고 빌려준 쪽에 우편을 넣는다.
+ * 방어 전투 다시 보기 (*_hsummon_arena_replay.sql): 사람과 싸운 판의 입력을 r.soc.rec 로 돌려주면 SQL 이 상대의 방어 기록에 붙인다. 'arReplay' 가 hsummon_arena_replay (방어한 사람 · 공격한 사람만) 를 읽어 넘긴다.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { RuleError, cleanState, isAction, newState, runAction } from '../_shared/hsummon/rules.ts';
@@ -84,37 +89,55 @@ Deno.serve(async (req) => {
 
       // 아레나: 읽기 전용 자료를 더한다 (꺼져 있으면 규칙이 'arena off' 로 거절하므로 부르지 않는다)
       const ar: Record<string, unknown> = loaded.ar && typeof loaded.ar === 'object' ? { ...loaded.ar } : { on: true, rating: null, log: [] };
-      if (ar.on !== false && (action === 'arFind' || action === 'arRank')) {
-        const fn = action === 'arFind' ? 'hsummon_arena_pool' : 'hsummon_arena_rank';
-        const { data: more, error: moreErr } = await sb.rpc(fn, { p_user: userId });
+      if (ar.on !== false && (action === 'arFind' || action === 'arRank' || action === 'arReplay')) {
+        const fn = action === 'arFind' ? 'hsummon_arena_pool' : action === 'arRank' ? 'hsummon_arena_rank' : 'hsummon_arena_replay';
+        if (action === 'arReplay' && !(Number.isSafeInteger(args[0]) && args[0] > 0)) return json({ error: 'bad args' }, 400);
+        const { data: more, error: moreErr } = await sb.rpc(fn, action === 'arReplay' ? { p_user: userId, p_id: args[0] } : { p_user: userId });
+        if (moreErr) {
+          if (moreErr.message === 'need login') return json({ error: 'need login' }, 401);
+          if (moreErr.message === 'game closed') return json({ error: 'game closed' }, 400);
+          if (moreErr.message === 'no replay') return json({ error: 'no replay' }, 400);
+          throw new Error(moreErr.message);
+        }
+        if (action === 'arFind') ar.pool = more; else if (action === 'arRank') ar.rank = more; else ar.replay = more;
+      }
+
+      // 다른 사람과 이어지는 것 (읽기만): 주간 보스 순위 · 도우미 후보
+      const soc: Record<string, unknown> = {};
+      const more1: Record<string, [string, string]> = { wbRank: ['hsummon_wboss_rank', 'wbRank'], hpFind: ['hsummon_helper_pool', 'helpers'] };
+      if (Object.hasOwn(more1, action)) {
+        const { data: more, error: moreErr } = await sb.rpc(more1[action][0], { p_user: userId });
         if (moreErr) {
           if (moreErr.message === 'need login') return json({ error: 'need login' }, 401);
           if (moreErr.message === 'game closed') return json({ error: 'game closed' }, 400);
           throw new Error(moreErr.message);
         }
-        if (action === 'arFind') ar.pool = more; else ar.rank = more;
+        soc[more1[action][1]] = more;
       }
 
       let r;
       try {
         const before = loaded.state ? cleanState(loaded.state, now) : newState(now);
-        r = runAction(before, action, args, { now, rnd, sia, inbox: Array.isArray(loaded.inbox) ? loaded.inbox : [], ev: loaded.ev ?? null, ar, admin });
+        r = runAction(before, action, args, { now, rnd, sia, inbox: Array.isArray(loaded.inbox) ? loaded.inbox : [], ev: loaded.ev ?? null, ar, soc, admin });
       } catch (e) {
         if (e instanceof RuleError) return json({ error: e.message }, 400);
         throw e;
       }
 
-      const { data: saved, error: saveErr } = await sb.rpc('hsummon_commit_ar', {
+      const { data: saved, error: saveErr } = await sb.rpc('hsummon_commit_soc', {
         p_user: userId,
         p_version: loaded.version,
         p_state: r.state,
         p_spend: r.spend,
         p_took: r.took,
         p_ar: r.ar ?? null,
+        p_soc: r.soc ?? null,
       });
       if (saveErr) {
         if (saveErr.message === 'conflict') { await pause(attempt); continue; }
         if (saveErr.message === 'need login') return json({ error: 'need login' }, 401);
+        // 도우미: 그사이 거뒀거나 차단한 사이 · 오늘 횟수를 다 씀 (저장은 모두 되돌아갔다)
+        if (saveErr.message === 'no helper' || saveErr.message === 'no entry') return json({ error: saveErr.message }, 400);
         if (saveErr.message === 'no coins') return json({ error: 'no coins' }, 400);
         throw new Error(saveErr.message);
       }

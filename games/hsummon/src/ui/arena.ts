@@ -2,14 +2,14 @@
  * 아레나 화면 (PRD '아레나'): 모험의 네 번째 탭. 규칙 · 숫자는 supabase/functions/_shared/hsummon/arena.ts.
  * 한 화면에 한 가지: 탭에는 내 티어 · 입장권 · 상대 셋만 두고, 방어 팀 · 상점 · 순위 · 기록은 창으로 연다.
  */
-import { CHAR, K, frontRank, powerOf } from '../../../../supabase/functions/_shared/hsummon/data.ts';
+import { CHAR, HS_RULES, K, frontRank, powerOf } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import {
-  AR, AR_SHOP, arDelta, arOpen, arRefreshLeft, arTickets, defUnits, isWeak, shopBought, teamPower, tierOf, weekReward, type Opp, type ShopItem,
+  AR, AR_SHOP, arDelta, arOpen, arRefreshLeft, arTickets, defUnits, isWeak, shopBought, teamPower, tierOf, weekReward, type ArReplay, type Opp, type ShopItem,
 } from '../../../../supabase/functions/_shared/hsummon/arena.ts';
 import { charOf, specOf, teamSpecs, type Reward } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { $, CUR, G, call, charCard, closePop, confirmPop, cur, esc, gotToast, ic, icon, num, onSeg, ownCard, pop, rewardHtml, rewardTiles, seg, showToast, title } from './core';
 import { bgOf, faceOf } from '../battle/looks';
-import { fight } from './fight';
+import { fight, watchReplay } from './fight';
 import { bigText, confetti } from './fx';
 import { COIN_ART, tierArt } from './arena-art';
 
@@ -223,7 +223,7 @@ let rank: Rank | null = null;
 async function rankPop(fetch = true): Promise<void> {
   if (fetch) { rkTab = 'list'; const r = await call('arRank'); rank = r ? (r.out.rank as Rank | null) : null; }
   const a = G.s.ar;
-  const medal = (n: number): string => (n <= 3 ? ic('medal_' + n, n + '위') : `<b class="pl">${n}</b>`);
+  const medal = (n: number): string => (n <= 3 ? ic('medal_' + (4 - n), n + '위') : `<b class="pl">${n}</b>`);
   let body: string;
   if (rkTab === 'rew') {
     body = `<p class="hint">이번 주에 <b>${AR.minFights}판</b> 이상 싸우면 월요일에 우편으로 받아요 · 지금 ${Math.min(a.wf, AR.minFights)}/${AR.minFights}</p>
@@ -247,13 +247,18 @@ const ago = (at: number): string => {
 /** 방어 기록: 누가 내 방어 팀에 도전했나 */
 function logPop(): void {
   const a = G.s.ar;
-  const rows = a.log.map((x) => `<div class="row plate arlog ${x.win ? 'lost' : 'held'}">${tb(tierOf(x.r), 'tbs')}<span><b>${esc(x.n) || '떠난 소환사'}</b><small>${num(x.r)}점 · ${ago(x.at)}</small></span>
+  const rows = a.log.map((x) => `<div class="row plate arlog ${x.win ? 'lost' : 'held'}">${tb(tierOf(x.r), 'tbs')}<span><b>${esc(x.n) || '떠난 소환사'}</b><small>${num(x.r)}점 · ${ago(x.at)}${x.v && x.v !== HS_RULES ? '<br/>예전 규칙이라 볼 수 없어요' : ''}</small></span>${x.v === HS_RULES ? `<button class="btn quiet" type="button" data-rp="${x.i}" aria-label="다시 보기">보기</button>` : ''}
     <span class="arstamp ${x.win ? 'lose' : 'win'}">${x.win ? '방어 실패' : '방어 성공'}${x.d ? `<small>${signed(x.d)}</small>` : ''}</span></div>`).join('');
   // 한눈에: 남아 있는 기록 (최근 AR.log 번) 의 방어 성공 · 실패와 점수 변화
   const held = a.log.filter((x) => !x.win).length, lost = a.log.length - held, sum = a.log.reduce((n, x) => n + (x.d || 0), 0);
   const head = a.log.length ? `<div class="kv arsum"><span><small>방어 성공</small><b class="up">${held}번</b></span><span><small>방어 실패</small><b class="down">${lost}번</b></span><span><small>점수 변화</small><b class="${sum < 0 ? 'down' : ''}">${signed(sum)}</b></span></div>` : '';
   pop(`${title('방어 기록', 'mail')}${head}${rows ? `<div class="list">${rows}</div>` : '<p class="emptyst">아직 도전한 소환사가 없어요</p>'}
     <p class="hint">방어에 지면 점수가 조금 내려요 (하루 ${AR.defDayCap}점까지) · 이겨도 오르지는 않아요</p>${lost > held ? '<button class="btn" type="button" id="logDef">' + ic('def') + '방어 팀 바꾸기</button>' : ''}`, { wide: true });
+  for (const b of document.querySelectorAll<HTMLElement>('.pop [data-rp]')) b.onclick = async () => {
+    G.d.sfx('button');
+    const r = await call('arReplay', [Number(b.dataset.rp)]);
+    if (r) { await watchReplay(r.out.replay as ArReplay); logPop(); }
+  };
   const ld = document.querySelector<HTMLElement>('.pop #logDef');
   if (ld) ld.onclick = () => { G.d.sfx('button'); closePop(); defPop(false); };
   if (a.log.some((x) => x.i > a.seen)) void call('arSeen', [], true);

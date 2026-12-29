@@ -4,8 +4,9 @@ import {
   CHARS, ELEMS, MOBS, edge, dgFight, dgLevel, isBossStage, pasNote, powerOf, stageFight, stageName, towerFight, towerLevel, towerRule, frontRank, type Fight, type Spec,
 } from '../../../../supabase/functions/_shared/hsummon/data.ts';
 import {
-  charOf, charRate, dgMax, dgOpen, dgOpenToday, dots, gearOpen, hardRegionOpen, hardSweepMax, hellRegionOpen, hellSweepMax, starsOf, stageXp, towerLoot, tierOpen, isWeekend, specOf, stageOpen, subOn, sweepMax, teamSpecs, towerOpen, towerWeekDia, type Pull, type Reward,
+  charOf, charRate, helpJoin, dgMax, dgOpen, dgOpenToday, dots, gearOpen, hardRegionOpen, hardSweepMax, hellRegionOpen, hellSweepMax, starsOf, stageXp, towerLoot, tierOpen, isWeekend, specOf, stageOpen, subOn, sweepMax, teamSpecs, towerOpen, towerWeekDia, type Pull, type Reward,
 } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
+import { hpLeft, hpOpen, type Helper } from '../../../../supabase/functions/_shared/hsummon/helper.ts';
 import { featured, pickKey, weekEnd, type Featured } from '../../../../supabase/functions/_shared/hsummon/events.ts';
 import { LOCAL_MODE } from '../net/local';
 import { recommend } from '../reco';
@@ -16,8 +17,9 @@ import { SETTINGS, setSetting } from '../settings';
 import { bindTapSpark, confetti, roll, shakeApp } from './fx';
 import { gachaSfx } from '../sfx';
 import { bindBattle, fight, fightBusy, inBattle, playStory } from './fight';
+import { allyPop, allyRow } from './ally';
 import { challengeDot, drawChallenge } from './daily';
-import { drawTeam, openChar, teamIds, teamMode } from './team';
+import { drawTeam, openChar, teamMode } from './team';
 import { startTut } from './tut';
 import { arenaEnter, arenaForfeit, drawArena } from './arena';
 import { drawMore, openAttend, openMail } from './more';
@@ -88,7 +90,6 @@ const foes = (f: Fight): string => {
   for (const w of f.waves) for (const e of w) { if (seen.has(e.c)) continue; seen.add(e.c); out.push(charCard(e.c, { st: e.st, cls: 'small' + (e.boss ? ' bossc' : '') })); }
   return `<div class="cards five foes">${out.join('')}</div>`;
 };
-const myPower = (): number => teamSpecs(G.s).reduce((a, x) => a + (x ? powerOf(x) : 0), 0);
 /**
  * 준비 창의 전투력 줄: 내 전투력 · 필요한 전투력 (src/need.ts — 지금 팀으로 그 전투를 미리 돌려 본 값).
  * 계산은 창을 띄운 뒤에 조금씩 한다 (느린 휴대폰에서 창이 늦게 뜨지 않게). 같은 팀 · 같은 전투는 다시 계산하지 않는다
@@ -156,8 +157,14 @@ function sweepPop(id: number, tier = 0): void {
     sweepPop(id);
   };
 }
-function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
+function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0, helper?: Helper): void {
   const s = G.s, t = G.d.api.now();
+  // 도우미 (스테이지에서만): 데려가면 팀 · 전투력 · 조합 효과를 모두 도우미가 낀 팀으로 보여 준다
+  const canHelp = kind === 'stage' && hpOpen(s);
+  const help = canHelp && helper && hpLeft(s) > 0 ? helper : undefined;
+  const join = help ? helpJoin(s, help) : null;
+  const specs = join ? join.my : teamSpecs(s);
+  const power = specs.reduce((a, x) => a + (x ? powerOf(x) : 0), 0);
   // 스테이지의 tier 는 난이도 (1 = 어려움 · 2 = 지옥)
   const hard = kind === 'stage' && tier >= 1, hell = kind === 'stage' && tier === 2;
   const f = kind === 'stage' ? stageFight(id, tier) : kind === 'tower' ? towerFight(id) : dgFight(id, tier);
@@ -177,13 +184,13 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
   const needK = kind + ':' + id + ':' + tier;
   const canSweep = kind === 'stage' && starsOf(s, tier)[id] >= 3;
   const dgLeft = kind === 'dg' ? dgMax(s, t) - s.dg.used[id] : 0;
-  const team = s.team.map((u) => { const ch = s.chars.find((c) => c.u === u); return ch ? charCard(ch.c, { st: ch.st, lv: ch.lv, tr: ch.tr, cls: 'small' }) : '<span class="cc small empty"></span>'; }).join('');
+  const team = specs.map((x, i) => (x ? charCard(x.c, { st: x.st, lv: x.lv, tr: x.tr, cls: 'small' + (join?.at === i ? ' helper' : ''), tag: join?.at === i ? '도우미' : undefined }) : '<span class="cc small empty"></span>')).join('');
   const dgSweep = kind === 'dg' && tier <= s.dg.best[id];
   const side = canSweep ? `<button class="btn big quiet" id="sw" type="button" aria-label="소탕">${ic('sweep')}소탕</button>` : dgSweep ? `<button class="btn big quiet" id="dgSw" type="button"${dgLeft <= 0 ? ' disabled' : ''}>${ic('sweep')}소탕</button>` : '';
   // 유리한 원소: 적들을 가장 많이 이기는 원소 둘까지 (내 팀에 그 원소가 있으면 밝다)
   const foeEl = f.waves.flat().map((x) => CHAR[x.c].elem);
   const recEl = ELEMS.map((e) => ({ e, n: foeEl.reduce((a, x) => a + edge(e, x), 0) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 2);
-  const myEl = new Set(s.team.map((u) => s.chars.find((c) => c.u === u)).filter(Boolean).map((c) => CHAR[c!.c].elem));
+  const myEl = new Set(specs.filter((x): x is Spec => !!x).map((x) => CHAR[x.c].elem));
   const recHtml = recEl.length ? `<span class="precel"><small>유리한 원소</small>${recEl.map((x) => `<span class="${myEl.has(x.e) ? 'have' : ''}">${elDot(x.e)}</span>`).join('')}</span>` : '';
   // 보상 미리보기: 이기면 꼭 받는 것만 (장비는 운이라 적지 않는다). 처음 깨는 스테이지는 다이아가 붙는다
   let pre: Reward | null = null;
@@ -200,17 +207,23 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
       ${foes(f)}
     </div>
     ${f.rule ? `<p class="rule">${RULE_NOTE[f.rule]}</p>` : ''}${affixHtml}${hintHtml}${gmHtml}${recHtml || preHtml ? `<div class="pmeta">${recHtml}${preHtml}</div>` : ''}
-    <div class="vsbar">${vsHtml(myPower(), needMemo.get(needKey(needK, teamSpecs(s))) ?? null)}</div>
-    <div class="teamline"><div class="cards four">${team}</div><button class="btn tool" id="reco" type="button" aria-label="추천 편성">${ic('reco')}<span>추천</span></button></div>${synChips(teamIds(), 1).replace('<button', '<span').replace('</button>', '</span>')}
+    <div class="vsbar">${vsHtml(power, needMemo.get(needKey(needK, specs)) ?? null)}</div>
+    <div class="teamline"><div class="cards four">${team}</div><button class="btn tool" id="reco" type="button" aria-label="추천 편성">${ic('reco')}<span>추천</span></button></div>${canHelp ? allyRow(s, join ? help : undefined) : ''}${synChips(specs.filter((x): x is Spec => !!x).map((x) => x.c), 1).replace('<button', '<span').replace('</button>', '</span>')}
     <div class="${side ? 'two go2' : ''}"><button class="btn gold big" id="go" type="button"${kind === 'dg' && dgLeft <= 0 ? ' disabled' : ''}>전투 시작</button>${side}</div>`, { tint: hell ? 'purple' : f.boss || hard ? 'red' : '' });
   // 어느 전투의 준비 창인지 적어 둔다 (튜토리얼이 1-1 의 창을 알아본다)
   p.dataset.prep = needK;
   // 아래에서 올라오는 준비 시트 (style.css 의 .pop.sheet)
   p.closest('.pop')?.classList.add('sheet');
-  $('#go', p).onclick = () => { void fight(kind, id, tier); };
+  $('#go', p).onclick = async () => {
+    const end = await fight(kind, id, tier, false, join && help ? help.i : 0);
+    // 시작하지 못했다 (도우미가 그사이 거뒀다): 후보를 새로 받고 다시 고르게 한다
+    if (!end && join && p.isConnected && !fightBusy()) { await call('hpFind', [1], true); if (p.isConnected && !fightBusy()) prep(kind, id, tier); }
+  };
+  const ally = p.querySelector<HTMLElement>('#hpBtn');
+  if (ally) ally.onclick = () => { G.d.sfx('button'); if (join) prep(kind, id, tier); else void allyPop((x) => prep(kind, id, tier, x)); };
   const job = ++needJob;
   const alive = (): boolean => job === needJob && p.isConnected && !p.parentElement?.classList.contains('hidden');
-  void needAsync(needK, teamSpecs(s), f, alive).then((nd) => { const bar = nd && alive() ? p.querySelector<HTMLElement>('.vsbar') : null; if (bar) bar.innerHTML = vsHtml(myPower(), nd); });
+  void needAsync(needK, specs, f, alive).then((nd) => { const bar = nd && alive() ? p.querySelector<HTMLElement>('.vsbar') : null; if (bar) bar.innerHTML = vsHtml(power, nd); });
   const recoB = $('#reco', p) as HTMLButtonElement;
   recoB.onclick = async () => {
     const t = recommendTeam(f);
@@ -227,7 +240,7 @@ function prep(kind: 'stage' | 'tower' | 'dg', id: number, tier = 0): void {
       if (cur && rec && cur.s < rec.s) return showToast('지금 팀이 이 전투에 더 잘 맞아요');
     }
     if (fightBusy()) return;
-    if ((await call('team', [t])) && !fightBusy()) { G.d.sfx('button'); showToast('추천 편성으로 바꿨어요'); prep(kind, id, tier); }
+    if ((await call('team', [t])) && !fightBusy()) { G.d.sfx('button'); showToast('추천 편성으로 바꿨어요'); prep(kind, id, tier, help); }
   };
   const sw = p.querySelector<HTMLElement>('#sw');
   if (sw) sw.onclick = () => sweepPop(id, tier);
