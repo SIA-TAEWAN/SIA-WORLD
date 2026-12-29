@@ -10,7 +10,7 @@
 import { Battle, replay, type Result } from './battle.ts';
 import {
   BOSSES, CHAR, CHARS, DG, ELEMS, GEAR, GEARS, HS_RULES, K, KNIGHTS, MOBS, STAGES, STARTERS,
-  dayOf, dgFight, dowOf, hardLevel, hellLevel, isBossStage, maxStage, seasonOf, stageFight, stageLevel, tierLevel, dgLevel, towerFight, weekOf,
+  cutText, dayOf, dgFight, dowOf, hardLevel, hellLevel, isBossStage, maxStage, seasonOf, stageFight, stageLevel, tierLevel, dgLevel, towerFight, weekOf,
   type Fight, type Spec,
 } from './data.ts';
 import { AR_ACTIONS, arAction, arAdvance, arDot, arFight, arFinish, arForfeit, arRec, arStart, arSync, cleanAr, isArAction, newAr, type ArCtx, type ArH, type ArOp, type ArRec, type ArState, type Opp } from './arena.ts';
@@ -39,6 +39,7 @@ export interface Run {
   hp?: { n: string; at: number };
   foe?: Spec[]; opp?: Pick<Opp, 'id' | 'bot' | 'n' | 'r' | 'pw'>;
 }
+const RUNS: readonly unknown[] = ['stage', 'tower', 'dg', 'arena', 'daily', 'wboss'] satisfies Run['k'][];
 export interface HsState {
   v: number; at: number; born: number; nid: number;
   dia: number; gold: number; exp: number; stone: number; tc: number; tg: number; hsel: number;
@@ -133,15 +134,25 @@ export function newState(now: number): HsState {
     bond: newBond(),
   };
 }
-/** 저장된 상태를 읽는다: 없는 칸은 새 상태의 값으로 채운다 (칸이 늘어도 옛 저장을 읽을 수 있게) */
+/** 저장된 값 v 를 새 상태의 값 b 와 같은 꼴로 읽는다: 숫자는 0 이상의 정수, 칸 수가 정해진 줄은 그 칸 수만큼. 꼴이 다르면 b */
+function like<T>(b: T, v: unknown): T {
+  if (typeof b === 'number') return (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : b) as T;
+  if (Array.isArray(b)) return (Array.isArray(v) ? (b.length ? b.map((x, i) => like(x, v[i])) : v) : b) as T;
+  return b;
+}
+/** 저장된 상태를 읽는다: 없는 칸 · 꼴이 이상한 칸은 새 상태의 값으로 채운다 (칸이 늘어도 옛 저장을 읽을 수 있게 · 한 칸이 깨져도 모든 동작이 멈추지 않게) */
 export function cleanState(raw: unknown, now: number): HsState {
   const base = newState(now);
   if (!raw || typeof raw !== 'object') return base;
   const r = raw as Record<string, unknown>;
   const s = { ...base, ...r } as HsState;
   for (const k of ['sweep', 'dg', 'tower', 'att', 'dm', 'wm', 'pass', 'sub'] as const) {
-    (s as unknown as Record<string, unknown>)[k] = { ...(base[k] as object), ...((r[k] && typeof r[k] === 'object' ? r[k] : {}) as object) };
+    const from = (r[k] && typeof r[k] === 'object' ? r[k] : {}) as Record<string, unknown>;
+    const to: Record<string, unknown> = { ...from };
+    for (const [f, b] of Object.entries(base[k])) to[f] = like(b, from[f]);
+    (s as unknown as Record<string, unknown>)[k] = to;
   }
+  for (const k of ['at', 'born', 'nid', 'dia', 'gold', 'exp', 'stone', 'tc', 'tg', 'hsel', 'pc', 'pg', 'pickC', 'pickG', 'day', 'week', 'season'] as const) s[k] = like(base[k], r[k]);
   for (const k of ['cnt', 'ach', 'dex', 'dexGot', 'gdex'] as const) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
   for (const k of ['chars', 'gears', 'mail', 'teams', 'nb', 'story'] as const) if (!Array.isArray(s[k])) (s as unknown as Record<string, unknown>)[k] = [];
   if (!Array.isArray(s.team) || s.team.length !== K.team) s.team = [0, 0, 0, 0];
@@ -149,12 +160,21 @@ export function cleanState(raw: unknown, now: number): HsState {
   const starRow = (v: unknown): number[] => Array.from({ length: STAGES }, (_, i) => (Array.isArray(v) ? Math.min(3, Math.max(0, Math.floor(n0(v[i])))) : 0));
   s.stars = starRow(r.stars); s.hstars = starRow(r.hstars); s.xstars = starRow(r.xstars);
   s.ess = Math.max(0, Math.floor(n0(r.ess)));
-  s.sweep.h = Math.max(0, Math.floor(n0(s.sweep.h)));
-  s.sweep.x = Math.max(0, Math.floor(n0(s.sweep.x)));
-  s.chars = s.chars.filter((c) => c && CHAR[c.c]);
-  for (const c of s.chars) { const x = Math.floor(Number(c.x)); if (x > 0) c.x = x; else delete c.x; }
-  s.gears = s.gears.filter((g) => g && GEAR[g.g]);
-  if (s.run && s.run.v !== HS_RULES) s.run = null;
+  s.chars = s.chars.filter((c) => c && CHAR[c.c] && Number.isSafeInteger(c.u));
+  for (const c of s.chars) {
+    c.st = Math.min(maxStage(CHAR[c.c]), Math.max(1, like(1, c.st))); c.lv = Math.min(K.lvCap[3], Math.max(1, like(1, c.lv))); c.tr = Math.min(K.maxTr, like(0, c.tr));
+    c.g = like<[number, number, number]>([0, 0, 0], c.g);
+    const x = Math.floor(Number(c.x)); if (x > 0) c.x = x; else delete c.x;
+  }
+  s.gears = s.gears.filter((g) => g && GEAR[g.g] && Number.isSafeInteger(g.u));
+  for (const g of s.gears) g.p = Math.min(K.maxPlus, like(0, g.p));
+  s.team = s.team.map((u) => (s.chars.some((c) => c.u === u) ? u : 0));
+  s.mail = s.mail.filter((m) => m && m.r && typeof m.r === 'object');
+  // 새 번호는 이미 있는 번호보다 뒤에서 (같은 번호가 둘이 되지 않게)
+  for (const u of [...s.chars.map((x) => x.u), ...s.gears.map((x) => x.u), ...s.mail.map((x) => x.i)]) if (u >= s.nid) s.nid = u + 1;
+  s.teams = s.teams.filter((t) => t && Array.isArray(t.t));
+  // 규칙 버전이 다르거나 전투를 만들 수 없는 판은 버린다
+  if (s.run && (s.run.v !== HS_RULES || !RUNS.includes(s.run.k) || !Array.isArray(s.run.my) || !s.run.my.some(Boolean) || !s.run.my.every((x) => !x || !!CHAR[x.c]))) s.run = null;
   const e = (r.ev && typeof r.ev === 'object' ? r.ev : {}) as Record<string, unknown>;
   const eo = (e.open && typeof e.open === 'object' ? e.open : {}) as Record<string, unknown>;
   const ep = (e.pulls && typeof e.pulls === 'object' ? e.pulls : {}) as Record<string, unknown>;
@@ -566,7 +586,7 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
     if (!Object.keys(r).length && typeof g.dia === 'number' && g.dia > 0) r = { dia: Math.min(100000, Math.floor(g.dia)) };
     // 줄 것이 없는 줄은 받은 것으로 친다 (받을 줄 20개 자리를 계속 차지하지 않게)
     if (!Object.keys(r).length) { took.push(g.id); continue; }
-    post(s, String(g.title).slice(0, 40), r, now);
+    post(s, cutText(g.title, 40), r, now);
     took.push(g.id);
   }
   const pay = (coin: number): void => { if (ctx.sia !== undefined && ctx.sia < coin) no('no coins'); spend += coin; };
@@ -788,7 +808,7 @@ export function runAction(state: HsState, action: ActionId, args: unknown[], ctx
     case 'saveTeam': {
       const i = int(args[0]);
       if (i < 0 || i > 4) no('bad args');
-      const name = String(args[1] ?? '').replace(/[<>&"']/g, '').slice(0, 8) || '팀 ' + (i + 1);
+      const name = cutText(String(args[1] ?? '').replace(/[<>&"']/g, ''), 8) || '팀 ' + (i + 1);
       while (s.teams.length <= i) s.teams.push({ n: '팀 ' + (s.teams.length + 1), t: [0, 0, 0, 0] });
       s.teams[i] = { n: name, t: s.team.slice() };
       break;

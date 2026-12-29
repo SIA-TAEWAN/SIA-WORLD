@@ -8,7 +8,7 @@
  *
  * arena.ts 처럼 rules.ts 의 형만 가져온다 (도우미 함수는 HpH 로 받는다).
  */
-import { K, STAGES, frontRank, powerOf, type Spec } from './data.ts';
+import { K, STAGES, cutText, frontRank, powerOf, type Spec } from './data.ts';
 import { AR, botName, botTeam, cleanSpec } from './arena.ts';
 import type { Char, HsState } from './rules.ts';
 
@@ -36,7 +36,7 @@ const cleanHelper = (raw: unknown): Helper | null => {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const s = cleanSpec(r.s);
-  return s && Number.isSafeInteger(r.i) && r.i !== 0 ? { i: r.i as number, n: String(r.n ?? '').slice(0, 20) || '이름 없음', s } : null;
+  return s && Number.isSafeInteger(r.i) && r.i !== 0 ? { i: r.i as number, n: cutText(r.n, 20) || '이름 없음', s } : null;
 };
 export function cleanHp(raw: unknown, day: number): HpState {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
