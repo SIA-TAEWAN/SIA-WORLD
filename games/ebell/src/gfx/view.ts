@@ -197,7 +197,7 @@ export class View {
   private paint(): void {
     const fine = this.fancy && this.level < 2, wet = this.stage?.wet ?? [];
     if (fine && this.level < 1 && wet.length) this.mirror.render(this.scene, this.cam, 0, wet); else this.mirror.off();
-    if (fine) { this.post.air.aim(this.cam, this.t, this.cx, 0); this.post.render(this.scene, this.cam); } else this.gl.render(this.scene, this.cam);
+    if (fine) { this.post.air.aim(this.cam, this.frozen ? 0 : this.t, this.cx, 0); this.post.render(this.scene, this.cam); } else this.gl.render(this.scene, this.cam);
   }
   setLevel(n: number, auto: boolean): void { this.level = n; this.auto = auto; this.resize(); }
 

@@ -11,13 +11,16 @@ export interface AirLook { sun: string; beam: number; lamp: string; glow: number
 export const LAMPS = 8;
 /** 빛기둥이 기우는 정도: 1칸 내려올 때 x · z 로 옮겨 가는 거리 */
 const SLANT = new T.Vector2(0.85, 0.1);
-/** 등불이 빛무리를 다 내는 거리 · 하나도 안 내는 거리 (화면 가운데에서). 멀어지며 서서히 꺼져, 고르는 등불이 바뀌어도 튀지 않는다 */
-const NEAR = 11, FAR = 17;
+/** 화면 밖으로 이만큼 나가면 빛무리가 다 꺼진다 (칸) · 고르지 못한 다음 등불과의 거리 차가 이만큼이면 다 켜진다 */
+const OUT = 4, GAP = 2;
 export interface Lamp { x: number; z: number; /** 불꽃의 높이 */ y?: number }
-/** 화면 가운데에서 가까운 등불부터 LAMPS 개: [x, y, z, 세기] 를 차례로 out 에 적고 남는 칸은 0 으로 둔다 */
-export function pickLamps(all: readonly Lamp[], cx: number, cz: number, out: T.Vector4[]): void {
-  const near = all.map((l) => ({ l, d: Math.hypot(l.x - cx, l.z - cz) })).filter((q) => q.d < FAR).sort((a, b) => a.d - b.d);
-  out.forEach((v, i) => { const q = near[i]; if (!q) { v.set(0, 0, 0, 0); return; } const k = Math.min(1, (FAR - q.d) / (FAR - NEAR)); v.set(q.l.x, q.l.y ?? 1.35, q.l.z, k * k * (3 - 2 * k)); });
+/**
+ * 화면 가운데에서 가까운 등불부터 LAMPS 개: [x, y, z, 세기] 를 차례로 out 에 적고 남는 칸은 0 으로 둔다. reach = 가운데에서 화면 구석까지의 거리.
+ * 화면 밖으로 나가면서, 또 고르지 못한 다음 등불과 거리가 같아지면서 서서히 꺼진다: 고르는 등불이 바뀌는 순간에는 둘 다 0 이라 튀지 않는다
+ */
+export function pickLamps(all: readonly Lamp[], cx: number, cz: number, reach: number, out: T.Vector4[]): void {
+  const near = all.map((l) => ({ l, d: Math.hypot(l.x - cx, l.z - cz) })).filter((q) => q.d < reach + OUT).sort((a, b) => a.d - b.d), next = near[LAMPS]?.d ?? Infinity;
+  out.forEach((v, i) => { const q = near[i]; if (!q) { v.set(0, 0, 0, 0); return; } const k = Math.min(1, (reach + OUT - q.d) / OUT, (next - q.d) / GAP); v.set(q.l.x, q.l.y ?? 1.35, q.l.z, k * k * (3 - 2 * k)); });
 }
 
 const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -59,7 +62,7 @@ export class Air {
   }
   /** 그리기 직전에: 카메라와 가까운 등불을 맞춘다. t = 흐른 시간(초), cx · cz = 화면 가운데의 바닥 */
   aim(cam: T.OrthographicCamera, t: number, cx: number, cz: number): void {
-    const u = this.mat.uniforms; cam.updateMatrixWorld(); (u.uInv.value as T.Matrix4).multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse); cam.getWorldDirection(u.uDir.value as T.Vector3); u.uT.value = t; pickLamps(this.lamps, cx, cz, u.uLamp.value as T.Vector4[]);
+    const u = this.mat.uniforms; cam.updateMatrixWorld(); (u.uInv.value as T.Matrix4).multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse); const d = cam.getWorldDirection(u.uDir.value as T.Vector3); u.uT.value = t; pickLamps(this.lamps, cx, cz, Math.hypot(cam.right, cam.top / Math.max(0.2, -d.y)) / cam.zoom, u.uLamp.value as T.Vector4[]);
   }
   dispose(): void { this.mat.dispose(); }
 }
