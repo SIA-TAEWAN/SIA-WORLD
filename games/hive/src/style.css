@@ -14,7 +14,9 @@ button{font:inherit;color:inherit}
 .topbar .spacer{flex:1}
 .topbar .back{font-size:16px;color:var(--white);text-decoration:none;background:var(--pill);border-radius:999px;padding:8px 14px;min-height:40px;display:inline-flex;align-items:center}
 .topbar .rank{font-size:16px;min-height:40px;padding:6px 14px}
-.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--ink);color:var(--white);border-radius:999px;padding:10px 18px;font-size:16px;opacity:0;pointer-events:none;transition:.2s;z-index:30;text-align:center;max-width:90vw}
+.topbar>*{white-space:nowrap}
+@media (max-width:380px){.topbar{gap:6px}.topbar .back,.topbar .rank,.topbar .pill{font-size:14px;padding-left:10px;padding-right:10px}}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--ink);color:var(--white);border-radius:999px;padding:10px 18px;font-size:16px;opacity:0;pointer-events:none;transition:.2s;z-index:30;text-align:center;width:max-content;max-width:90vw;word-break:keep-all}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 .connecting{text-align:center;color:var(--white);-webkit-text-stroke:1px var(--ink);paint-order:stroke fill;font-size:20px;margin-top:30vh}
 .connecting .btn{-webkit-text-stroke:0;color:var(--ink);display:inline-block;text-decoration:none;margin:6px}
@@ -66,6 +68,7 @@ button{font:inherit;color:inherit}
 @keyframes tipIn{from{opacity:0}}
 .ctrl{display:flex;gap:10px;justify-content:center;margin-top:14px}
 .ctrl .btn{flex:1 1 0;max-width:200px;font-size:17px;padding:6px 10px}
+@media (max-width:380px){.ctrl{gap:8px}.ctrl .btn{font-size:15px;padding:6px 4px;white-space:nowrap}}
 .btn.nudge{position:relative;background:linear-gradient(var(--primary-light),var(--primary))}
 .btn.nudge::after{content:"";position:absolute;inset:-7px;border:3px solid var(--primary-deep);border-radius:20px;pointer-events:none;animation:beat 1s ease-in-out infinite}
 @keyframes beat{0%,100%{opacity:.25;transform:scale(.96)}50%{opacity:1;transform:scale(1.03)}}
@@ -78,7 +81,7 @@ button{font:inherit;color:inherit}
 @keyframes pop{from{transform:scale(.85);opacity:0}}
 .pop h3{margin:0;font-weight:normal;font-size:32px;line-height:1.15;color:var(--primary);-webkit-text-stroke:2px var(--ink);paint-order:stroke fill;text-shadow:0 3px 0 var(--ink)}
 .pop .info{font-size:16px;margin:8px 0}
-.pop .info b{font-weight:normal;color:var(--primary-deep)}
+.pop .info b{font-weight:normal;color:var(--primary-deep);white-space:nowrap}
 .pop .col{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .pop .failhow{font-size:15px;line-height:1.4;margin:10px 0 4px;padding:8px 10px;background:var(--white);border:2px dashed var(--primary-deep);border-radius:12px;text-align:left}
 .pop .note{font-size:13px;color:var(--ink-soft);margin-top:8px}
