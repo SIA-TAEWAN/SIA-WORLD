@@ -25,9 +25,9 @@ export function poolTex(deep: string, light: string): T.CanvasTexture {
   return tex(c, true);
 }
 export const KINDS = 4;
-/** 바닥: 돌판 네 가지 × (보통 · 갈라짐). lit = 갈라진 틈에서 새는 빛 */
-export function floorTex(stone: string[], seam: string, crack: string | null, seed: number): { map: T.CanvasTexture; lit: T.CanvasTexture | null } {
-  const N = 256, [c, g] = mk(N * KINDS, N * 2), [c2, g2] = mk((N * KINDS) / 2, N), r = new Rng(seed); g.fillStyle = seam; g.fillRect(0, 0, c.width, c.height); g2.fillStyle = '#000'; g2.fillRect(0, 0, c2.width, c2.height); g2.scale(0.5, 0.5);
+/** 바닥: 돌판 네 가지 × (보통 · 갈라짐). lit = 갈라진 틈에서 새는 빛, bump = 높낮이 (빛나는 금을 칠하기 전의 그림: 밝은 금이 솟은 것으로 읽히지 않게) */
+export function floorTex(stone: string[], seam: string, crack: string | null, seed: number): { map: T.CanvasTexture; lit: T.CanvasTexture | null; bump: T.CanvasTexture } {
+  const N = 256, [c, g] = mk(N * KINDS, N * 2), [c2, g2] = mk((N * KINDS) / 2, N), r = new Rng(seed); g.fillStyle = seam; g.fillRect(0, 0, c.width, c.height); g2.fillStyle = '#000'; g2.fillRect(0, 0, c2.width, c2.height); g2.scale(0.5, 0.5); const cracks: Path2D[] = [];
   for (let j = 0; j < 2; j++) for (let i = 0; i < KINDS; i++) {
     const x = i * N, y = j * N, a = stone[i % 3], b = stone[(i + 1) % 3], p = 4;
     if (i === 1) { slab(g, r, x + p, y + p, N / 2 - p * 1.5, N - p * 2, a); slab(g, r, x + N / 2 + p / 2, y + p, N / 2 - p * 1.5, N - p * 2, b); }
@@ -38,9 +38,11 @@ export function floorTex(stone: string[], seam: string, crack: string | null, se
     const path = new Path2D(), rnd = (n: number) => (r.int(1000) / 1000) * n; let u = x + N * 0.25 + rnd(N * 0.4), v = y + 22; path.moveTo(u, v);
     while (v < y + N - 34) { u = Math.min(x + N - 26, Math.max(x + 26, u + rnd(56) - 28)); v += 12 + rnd(22); path.lineTo(u, v); if (r.chance(45)) { path.lineTo(Math.min(x + N - 18, Math.max(x + 18, u + rnd(70) - 35)), Math.min(y + N - 18, v + rnd(20))); path.moveTo(u, v); } }
     g.lineJoin = g.lineCap = 'round'; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 9; g.stroke(path);
-    if (crack) { g.strokeStyle = crack; g.lineWidth = 3.5; g.stroke(path); g2.lineJoin = g2.lineCap = 'round'; g2.strokeStyle = crack; for (const [w, o] of [[34, 0.07], [20, 0.13], [10, 0.28], [4, 1]]) { g2.globalAlpha = o; g2.lineWidth = w; g2.stroke(path); } g2.globalAlpha = 1; }
+    if (crack) { cracks.push(path); g2.lineJoin = g2.lineCap = 'round'; g2.strokeStyle = crack; for (const [w, o] of [[34, 0.07], [20, 0.13], [10, 0.28], [4, 1]]) { g2.globalAlpha = o; g2.lineWidth = w; g2.stroke(path); } g2.globalAlpha = 1; }
   }
-  return { map: tex(c), lit: crack ? tex(c2) : null };
+  const map = tex(c); if (!crack) return { map, lit: null, bump: map };
+  const [c3, g3] = mk(c.width, c.height); g3.drawImage(c, 0, 0); g.lineJoin = g.lineCap = 'round'; g.strokeStyle = crack; g.lineWidth = 3.5; for (const q of cracks) g.stroke(q);
+  return { map, lit: tex(c2), bump: tex(c3) };
 }
 /** 벽돌: 가로 2칸 · 세로 1칸이 이어지는 무늬 */
 export function wallTex(color: string, seam: string, seed: number): T.CanvasTexture {

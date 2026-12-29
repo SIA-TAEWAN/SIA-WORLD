@@ -6,6 +6,7 @@ import { G, build, glow, skin, softTex, type Bit } from './kit';
 import { landOf, layLand } from './land';
 import { many, type Tint } from './prop3d';
 import { wetFloor, wetMat } from './mirror';
+import type { AirLook } from './air';
 import { KINDS, capTex, floorTex, poolTex, wallTex } from './stone';
 
 interface Theme { bg: string; stone: [string, string, string]; seam: string; crack: string | null; wall: string; top: string; sky: string; ground: string; sun: string; lamp: string; props: Prop[]; lampBits: Prop; mote: string }
@@ -46,6 +47,10 @@ const DEEP: Partial<Theme>[] = [
 ];
 /** 못: [깊은 색, 밝은 색] */
 const POOL: [string, string][] = [['#c8300a', '#ffd04a'], ['#0c5684', '#7fe4ff'], ['#3a86b8', '#eafcff'], ['#5a3c14', '#e0a84a'], ['#14062c', '#9a54ff'], ['#0c5684', '#7fe4ff']];
+/** 지역의 공기: [빛기둥의 세기, 등불 빛무리의 세기, 바닥에 고인 물기]. 불은 재 섞인 빛이 옅고 바닥이 마르다 */
+const AIR: [number, number, number][] = [[0.22, 0.075, 0.15], [0.42, 0.07, 1], [0.45, 0.06, 0.7], [0.5, 0.075, 0.3], [0.34, 0.08, 0.7], [0.26, 0.07, 0.35]];
+/** 돌의 울퉁불퉁함: 돌판 그림의 밝고 어두움을 높낮이로 읽어, 모서리와 틈이 빛의 방향에 따라 달라진다 */
+const BUMP = 2.4;
 /** 방 가운데의 조형물 (3×3 칸) */
 const MONUMENT: (() => Bit[])[] = [
   () => [{ g: G.rod(8, 0.86), c: '#2c2226', p: [0, 0.16, 0], s: [2.9, 0.32, 2.9] }, { g: G.rod(8, 0.8), c: '#4a363c', p: [0, 0.46, 0], s: [2.1, 0.3, 2.1] }, { g: G.rod(12, 1.5), c: '#6a4038', p: [0, 0.94, 0], s: [1.2, 0.7, 1.2] }, { g: G.rod(16), c: '#ffb03a', p: [0, 1.3, 0], s: [1.5, 0.06, 1.5], e: 1 }, { g: G.drop(), c: '#ff6a1f', p: [0, 2, 0], s: [1.2, 1.7, 1.2], e: 1 }, { g: G.drop(), c: '#ffe27a', p: [0, 1.8, 0.2], s: [0.7, 1, 0.7], e: 1 }, ...[0, 1, 2, 3].map((i) => ({ g: G.cone(4), c: '#1f181c', p: [Math.sin(i * 1.571 + 0.785) * 1.2, 0.8, Math.cos(i * 1.571 + 0.785) * 1.2], s: [0.34, 1.3, 0.34] }) as Bit)],
@@ -65,8 +70,8 @@ const SOLID = (region: number, look: number, th: Theme): Record<SolidKind, [Prop
 const HOLES: [number, number][] = [-0.8, 0, 0.8].flatMap((x) => [-0.8, 0, 0.8].map((z): [number, number] => [x, z])).concat([[-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]);
 /** 뒷벽 높이 · 화면 앞쪽 벽 높이 */
 const HIGH = 2.1, LOW = 0.4;
-export interface Stage { group: T.Group; theme: Theme; lamps: { x: number; z: number }[]; flames: T.InstancedMesh | null; /** 못의 물결 */ pool: T.Texture | null; poolC: string; /** 물 (없으면 null) · 물의 높이 · 그 둘레에 물이 있는가 */ water: T.Mesh | null; /** 비친 모습을 읽는 것들 (바닥 · 물) */ wet: T.Object3D[]; /** 함정의 창살: up(번호) = 0(숨음) ~ 1(솟음) */ spikes(up: (i: number) => number): void; dispose(): void }
-export function buildStage(f: Floor, region: number, seed: number, clear: { x: number; z: number; r: number }[] = []): Stage {
+export interface Stage { group: T.Group; theme: Theme; /** 공기 중의 빛 */ air: AirLook; lamps: { x: number; z: number }[]; flames: T.InstancedMesh | null; /** 못의 물결 */ pool: T.Texture | null; poolC: string; /** 물 (없으면 null) · 물의 높이 · 그 둘레에 물이 있는가 */ water: T.Mesh | null; /** 비친 모습을 읽는 것들 (바닥 · 물) */ wet: T.Object3D[]; /** 함정의 창살: up(번호) = 0(숨음) ~ 1(솟음) */ spikes(up: (i: number) => number): void; dispose(): void }
+export function buildStage(f: Floor, region: number, seed: number, clear: { x: number; z: number; r: number }[] = [], /** 돌에 높낮이를 준다 (느린 기기에서는 뺀다) */ rich = true): Stage {
   const th = f.look ? { ...THEMES[region], ...DEEP[region] } : THEMES[region], group = new T.Group(), r = new Rng(seed ^ 0x5bd1e995), { w, h, cells } = f, at = (x: number, z: number) => (x < 0 || z < 0 || x >= w || z >= h ? 0 : cells[z * w + x] ? 1 : 0);
   const pos: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [], high = new Map<number, number>();
   const wet = (x: number, z: number) => cells[z * w + x] === 3, wp: number[] = [], wu: number[] = [], wi: number[] = [], bp: number[] = [], bi: number[] = [], DEPTH = -0.34;
@@ -87,7 +92,7 @@ export function buildStage(f: Floor, region: number, seed: number, clear: { x: n
     }
   }
   const fg = new T.BufferGeometry(); fg.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); fg.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); fg.setAttribute('color', new T.Float32BufferAttribute(col, 3)); fg.setIndex(idx); fg.computeVertexNormals();
-  const ft = floorTex(th.stone, th.seam, th.crack, 77 + region + f.look * 40), fm = new T.Mesh(fg, wetFloor(new T.MeshLambertMaterial({ map: ft.map, vertexColors: true, ...(ft.lit ? { emissive: '#ffffff', emissiveMap: ft.lit, emissiveIntensity: 1.1 } : {}) }))); fm.receiveShadow = true; group.add(fm);
+  const ft = floorTex(th.stone, th.seam, th.crack, 77 + region + f.look * 40), fm = new T.Mesh(fg, wetFloor(new T.MeshLambertMaterial({ map: ft.map, ...(rich ? { bumpMap: ft.bump, bumpScale: BUMP } : {}), vertexColors: true, ...(ft.lit ? { emissive: '#ffffff', emissiveMap: ft.lit, emissiveIntensity: 1.1 } : {}) }), 0.24, AIR[region][2])); fm.receiveShadow = true; group.add(fm);
   const near = (cx: number, cz: number): number => 0.42 + 0.145 * (at(cx - 1, cz - 1) + at(cx, cz - 1) + at(cx - 1, cz) + at(cx, cz));
   let pool: T.Texture | null = null, water: T.Mesh | null = null; const raw = (p: number[], i: number[], m: T.Material, u?: number[]) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); if (u) g.setAttribute('uv', new T.Float32BufferAttribute(u, 2)); g.setIndex(i); const o = new T.Mesh(g, m); group.add(o); return o; };
   if (wi.length) { pool = poolTex(...POOL[region]); water = raw(wp, wi, wetMat(pool), wu); raw(bp, bi, new T.MeshBasicMaterial({ color: new T.Color(th.wall).lerp(new T.Color(POOL[region][1]), 0.22), side: T.DoubleSide })); }
@@ -107,7 +112,7 @@ export function buildStage(f: Floor, region: number, seed: number, clear: { x: n
     else if (hh === HIGH && at(x, z + 1) && at(x, z + 2)) backs.push({ x: x + 0.5, z: z + 1 });
   }
   const wtex = wallTex(th.wall, th.seam, region), ctex = capTex(th.top, th.seam, region);
-  for (const [q, m] of [[wq, wtex], [cq, ctex]] as const) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(q.p, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(q.u, 2)); g.setAttribute('color', new T.Float32BufferAttribute(q.c, 3)); g.setIndex(q.i); g.computeVertexNormals(); const o = new T.Mesh(g, new T.MeshLambertMaterial({ map: m, vertexColors: true })); o.castShadow = o.receiveShadow = true; group.add(o); }
+  for (const [q, m] of [[wq, wtex], [cq, ctex]] as const) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(q.p, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(q.u, 2)); g.setAttribute('color', new T.Float32BufferAttribute(q.c, 3)); g.setIndex(q.i); g.computeVertexNormals(); const o = new T.Mesh(g, new T.MeshLambertMaterial({ map: m, ...(rich ? { bumpMap: m, bumpScale: BUMP } : {}), vertexColors: true })); o.castShadow = o.receiveShadow = true; group.add(o); }
   // 소품: 벽에 붙은 바닥 칸에만 (길을 막지 않는다)
   const spots: { x: number; z: number; back: boolean }[] = [];
   for (let z = 1; z < h - 1; z++) for (let x = 1; x < w - 1; x++) if (cells[z * w + x] === 1) { const n = at(x - 1, z) + at(x + 1, z) + at(x, z - 1) + at(x, z + 1); if (n === 2 || (n === 3 && !at(x, z - 1))) spots.push({ x: x + 0.5, z: z + 0.5, back: !at(x, z - 1) }); }
@@ -151,5 +156,5 @@ export function buildStage(f: Floor, region: number, seed: number, clear: { x: n
       flames!.setColorAt(i * 3, full); flames!.setColorAt(i * 3 + 1, full); flames!.setColorAt(i * 3 + 2, dim); });
     flames.frustumCulled = false; group.add(flames);
   }
-  return { group, theme: th, lamps, flames, pool, poolC: POOL[region][1], water, wet: water ? [fm, water] : [fm], spikes, dispose() { group.traverse((o) => { o.userData.off = true; if (o instanceof T.Mesh) { if (!o.geometry.userData.keep) o.geometry.dispose(); (o.material as T.Material).dispose(); if (o instanceof T.InstancedMesh) o.dispose(); } }); for (const t of [ft.map, ft.lit, wtex, ctex, pool, ...(laid?.textures ?? [])]) t?.dispose(); } };
+  return { group, theme: th, air: { sun: th.sun, beam: AIR[region][0], lamp: th.lamp, glow: AIR[region][1] }, lamps, flames, pool, poolC: POOL[region][1], water, wet: water ? [fm, water] : [fm], spikes, dispose() { group.traverse((o) => { o.userData.off = true; if (o instanceof T.Mesh) { if (!o.geometry.userData.keep) o.geometry.dispose(); (o.material as T.Material).dispose(); if (o instanceof T.InstancedMesh) o.dispose(); } }); for (const t of [ft.map, ft.lit, ft.bump, wtex, ctex, pool, ...(laid?.textures ?? [])]) t?.dispose(); } };
 }

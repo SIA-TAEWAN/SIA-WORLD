@@ -111,7 +111,7 @@ export class View {
     for (const n of this.npcs) { this.scene.remove(n); drop(n); } this.npcs = []; for (const [, g] of this.loots) this.scene.remove(g); this.loots.clear(); for (const [, m] of this.tells) this.scene.remove(m.a, m.b); this.tells.clear(); this.nums = [];
     for (const m of [this.things, this.pets]) { for (const g of m.values()) { this.scene.remove(g); drop(g); } m.clear(); }
     for (const q of this.pals3.values()) { this.scene.remove(q.m.root); drop(q.m.root); } this.pals3.clear();
-    this.stage = buildStage(w.floor, region, seed, spots.map((s) => ({ x: s.x, z: s.z, r: 2.6 }))); this.scene.add(this.stage.group);
+    this.stage = buildStage(w.floor, region, seed, spots.map((s) => ({ x: s.x, z: s.z, r: 2.6 })), this.level < 2); this.scene.add(this.stage.group); this.post.air.set(this.stage.air, this.stage.lamps);
     const th = this.stage.theme; this.scene.background = new T.Color(th.bg); this.sky.color.set(th.sky); this.sky.groundColor.set(th.ground); this.sun.color.set(th.sun); this.torch.color.set(th.lamp);
     this.mates = []; this.drawMates(0);
     this.hero(w);
@@ -301,7 +301,7 @@ export class View {
     const fine = this.fancy && this.level < 2, st = this.stage;
     // 젖은 바닥 · 물에 비친 모습 (가장 좋은 화질에서만)
     if (fine && this.level < 1) this.mirror.render(this.scene, this.cam, 0, st.wet); else this.mirror.off();
-    if (fine) this.post.render(this.scene, this.cam); else this.gl.render(this.scene, this.cam);
+    if (fine) { this.post.air.on = !this.close; this.post.air.aim(this.cam, this.t, this.cx, this.cz); this.post.render(this.scene, this.cam); } else this.gl.render(this.scene, this.cam);
     this.drawHud(w, dt, near);
   }
   /** 느려지면 한 단계씩 낮춘다. 진짜 시간으로 잰다: 한 장에 0.1초가 넘는 기기에서 장면 수로 세면 다 내려가는 데 1분이 걸린다 */

@@ -5,6 +5,7 @@
  */
 import * as T from 'three';
 import { toon } from '../../../edungeon/src/gfx/kit';
+import type { AirLook, Lamp } from '../../../edungeon/src/gfx/air';
 import { wetFloor } from '../../../edungeon/src/gfx/mirror';
 import { many } from '../../../edungeon/src/gfx/prop3d';
 import { wallTex } from '../../../edungeon/src/gfx/stone';
@@ -66,6 +67,11 @@ const ROWS: Record<string, { gap: number; row: [n: string, back: number][] }> = 
   temple: { gap: 9, row: [['clock', -0.5], ['hourglass', -0.6]] },
   bell: { gap: 8, row: [['timecrystal', -0.6]] },
 };
+/** 공기 중의 빛: 빛나는 소품마다 불꽃의 높이 · 구역에서 하나만 쓰는 등불 색 (빛나는 결정이 주인 곳은 보랏빛) */
+const LIT: Record<string, number> = { torch: 1.35, fire: 0.6, crystal: 0.6 };
+const LAMP: Partial<Record<Theme, string>> = { bell: '#b48cff', temple: '#ffe0a0', volcano: '#ff8a3a', crater: '#ff7a2a' };
+/** 돌의 울퉁불퉁함: 그림의 밝고 어두움을 높낮이로 읽는다 */
+const BUMP = 1.8;
 const rng = (seed: number): (() => number) => { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
 const hash = (s: string): number => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 
@@ -81,28 +87,33 @@ function groundTex(L: Look, seed: number): T.CanvasTexture {
 export class Stage {
   readonly group = new T.Group(); private tex: T.Texture[] = []; private mats: T.Material[] = []; private geos: T.BufferGeometry[] = []; private flow: T.Texture | null = null;
   /** 비친 모습을 읽는 것 (젖은 바닥). 없으면 비친 모습을 그리지 않는다 */ readonly wet: T.Object3D[] = [];
+  /** 공기 중의 빛과 등불의 자리 */ readonly air: AirLook; readonly lamps: Lamp[] = [];
   private far: T.Mesh | null = null; private farW = 16; private gone = false; /** 먼 풍경 판: 뒷벽 높이 · 그림의 높이 · 뒷벽 꼭대기에 닿는 그림의 높이 */ private farAt: [wallH: number, h: number, v: number] = [1, 10, 0.36];
   /** 카메라가 내려다보는 각도(라디안)에 맞춰 먼 풍경 판을 세운다: 늘 화면을 마주 보고, 그림의 v 높이가 화면에서 뒷벽 꼭대기에 닿는다 */
   tilt(a: number): void {
     const far = this.far; if (!far) return; const [wallH, h, v] = this.farAt, s = Math.sin(a), c = Math.cos(a), mid = wallH * c + (DEPTH + 0.7) * s + (0.5 - v) * h, push = 25;
     far.rotation.x = -a; far.position.y = mid * c - push * s; far.position.z = -mid * s - push * c;
   }
-  constructor(z: Zone) {
+  constructor(z: Zone, /** 돌에 높낮이를 준다 (느린 기기에서는 뺀다) */ rich = true) {
     const L = LOOKS[z.theme], E = ERA[z.era], seed = hash(z.theme === 'lumen' || z.theme === 'ruin' ? 'lumen' : z.theme + z.id), r = rng(seed), W = z.w, tint = new T.Color(E.sky).lerp(new T.Color('#ffffff'), 0.35);
     const keep = <M extends T.Material>(m: M): M => { this.mats.push(m); return m; }, geo = <G extends T.BufferGeometry>(g: G): G => { this.geos.push(g); return g; };
+    // 하늘이 열린 곳은 햇살이 옅게, 지붕 아래는 틈으로 든 빛이 또렷하게
+    this.air = { sun: E.sun, beam: (L.open ? 0.2 : 0.5) * E.k, lamp: LAMP[z.theme] ?? '#ffb35a', glow: 0.06, top: 6, back: -DEPTH - 0.7 };
     // 바닥
     const pic = (k: number): T.Color => tint.clone().multiply(new T.Color(HUE[z.theme] ?? '#ffffff')).multiplyScalar(E.k * k * (GAIN[z.theme] ?? 1));
+    // 높낮이는 임시 돌판에도 준다: 그림이 싸우는 도중에 와도 셰이더를 새로 만들지 않는다
+    const rough = (m: T.MeshToonMaterial, t: T.Texture): void => { if (rich) { m.bumpMap = t; m.bumpScale = BUMP; } };
     // 그림을 받는 동안은 코드로 그린 돌판으로 서 있다가, 받으면 바꾼다 (못 받아도 까맣게 비지 않는다)
-    const swap = (m: T.MeshToonMaterial, t: T.Texture, k: number, rx: number, ry: number): void => { if (this.gone) return; t.repeat.set(rx, ry); m.map = t; m.color.copy(pic(k)); m.needsUpdate = true; };
-    const gp = picTex(z.theme + '-floor'), gx = (W + 24) / 12, gy = (DEPTH * 2 + 3) / 12, fm = keep(toon({ color: tint.clone().multiplyScalar(E.k) })); if (!L.open) wetFloor(fm, 0.34); // 지붕 아래의 돌바닥은 젖은 듯 비친다
-    if (gp && have(gp, () => swap(fm, gp, 1, gx, gy))) swap(fm, gp, 1, gx, gy); else { const gt = groundTex(L, seed); this.tex.push(gt); gt.repeat.set(gx, gy); fm.map = gt; }
+    const swap = (m: T.MeshToonMaterial, t: T.Texture, k: number, rx: number, ry: number): void => { if (this.gone) return; t.repeat.set(rx, ry); m.map = t; rough(m, t); m.color.copy(pic(k)); m.needsUpdate = true; };
+    const gp = picTex(z.theme + '-floor'), gx = (W + 24) / 12, gy = (DEPTH * 2 + 3) / 12, fm = keep(toon({ color: tint.clone().multiplyScalar(E.k) })); if (!L.open) wetFloor(fm, 0.34, 0.7); // 지붕 아래의 돌바닥은 젖은 듯 비친다
+    if (gp && have(gp, () => swap(fm, gp, 1, gx, gy))) swap(fm, gp, 1, gx, gy); else { const gt = groundTex(L, seed); this.tex.push(gt); gt.repeat.set(gx, gy); fm.map = gt; rough(fm, gt); }
     const floor = new T.Mesh(geo(new T.PlaneGeometry(W + 24, DEPTH * 2 + 3)), fm); floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, 0); floor.receiveShadow = true; this.group.add(floor); if (!L.open) this.wet.push(floor);
     // 앞쪽 가장자리 아래: 물 · 용암 · 어둠
     const edge = new T.Mesh(geo(new T.PlaneGeometry(W + 24, 9)), keep(new T.MeshBasicMaterial({ color: L.water ?? L.lava ?? E.bg }))); edge.rotation.x = -Math.PI / 2; edge.position.set(W / 2, -0.35, DEPTH + 6); this.group.add(edge);
     if (L.water || L.lava) { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!; g.fillStyle = L.water ?? L.lava!; g.fillRect(0, 0, 128, 128); g.strokeStyle = L.water ? '#bfeaff' : '#ffe08a'; g.globalAlpha = 0.5; g.lineWidth = 3; for (let i = 0; i < 9; i++) { const y = r() * 128, x = r() * 128; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 20, y + (r() - 0.5) * 12, x + 40, y); g.stroke(); } const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.repeat.set((W + 24) / 6, 1.5); (edge.material as T.MeshBasicMaterial).map = t; (edge.material as T.MeshBasicMaterial).color.set('#ffffff'); this.flow = t; this.tex.push(t); }
     // 뒷벽
     const wp = picTex(z.theme + '-wall'), wx = (W + 24) / 5, wy = L.wallH / 5, wm = keep(toon({ color: tint.clone().multiplyScalar(E.k * 0.92) }));
-    if (wp && have(wp, () => swap(wm, wp, 0.92, wx, wy))) swap(wm, wp, 0.92, wx, wy); else { const wt = wallTex(L.wall, L.wallSeam, seed); this.tex.push(wt); wt.wrapS = wt.wrapT = T.RepeatWrapping; wt.repeat.set((W + 24) / 4, L.wallH / 2); wm.map = wt; }
+    if (wp && have(wp, () => swap(wm, wp, 0.92, wx, wy))) swap(wm, wp, 0.92, wx, wy); else { const wt = wallTex(L.wall, L.wallSeam, seed); this.tex.push(wt); wt.wrapS = wt.wrapT = T.RepeatWrapping; wt.repeat.set((W + 24) / 4, L.wallH / 2); wm.map = wt; rough(wm, wt); }
     const wall = new T.Mesh(geo(new T.BoxGeometry(W + 24, L.wallH, 0.8)), wm); wall.position.set(W / 2, L.wallH / 2, -DEPTH - 1.1); wall.castShadow = wall.receiveShadow = true; this.group.add(wall);
     // 먼 풍경: 화면을 보는 넓은 판을 모든 것의 뒤에 둔다 (카메라를 따라가고, 그림은 천천히 흐른다)
     const bk = BACK[`${z.theme}-${z.era}`] ? `${z.theme}-${z.era}` : z.theme, src = BACK[bk];
@@ -131,7 +142,7 @@ export class Stage {
       }
     }
     // 소품: 뒷벽 앞과 앞쪽 가장자리에
-    const at: Record<string, T.Matrix4[]> = {}, put = (n: string, x: number, zz: number, s: number): void => { (at[n] ??= []).push(new T.Matrix4().compose(new T.Vector3(x, 0, zz), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), r() * 6.28), new T.Vector3(s, s, s))); };
+    const at: Record<string, T.Matrix4[]> = {}, put = (n: string, x: number, zz: number, s: number): void => { if (LIT[n]) this.lamps.push({ x, z: zz, y: LIT[n] * s }); (at[n] ??= []).push(new T.Matrix4().compose(new T.Vector3(x, 0, zz), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), r() * 6.28), new T.Vector3(s, s, s))); };
     for (let x = 3; x < W - 2; x += 5 + r() * 5) put(L.back[Math.floor(r() * L.back.length)], x, -DEPTH - 0.1 + r() * 0.3, 1 + r() * 0.25);
     for (let x = 4; x < W - 2; x += 6 + r() * 7) put(L.props[Math.floor(r() * L.props.length)], x, DEPTH + 0.5 + r() * 0.5, 0.9 + r() * 0.3);
     const tmp = new T.BoxGeometry(0.5, 0.7, 0.5); this.geos.push(tmp);
