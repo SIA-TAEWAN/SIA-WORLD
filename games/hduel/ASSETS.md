@@ -10,9 +10,11 @@
 | 새 기사 여섯의 뼈대 (12장) | `public/art/rigs/<키>.webp` + `src/data/rigs.gen.json` | 부위를 한 장에 모은 그림. 키 `k_<원소>` = ★1 · ★2, `k_<원소>_3` = ★3 |
 | 뼈대 원본 | `art/rigs/side/` (몸, 높이 256px) · `weapons/` · `specs/<키>.json` (자르는 선) · `faces/<키>/head_*.png` · `faces.json` | `art/rigs/out/`은 만들 때 생기는 폴더 (git 제외) |
 | 아이콘 (12장) | `public/art/icons/` — `el_<원소>.webp` 여섯 (96px), `tower` · `cheer` · `medal_1~3` · `replay` (엘리멘탈 소환사의 `auto.webp` 와 같은 그림) | WebP |
-| 전장 배경 (한 장짜리, 5장) | `public/art/fields/` — `tower` (탑 1~5단계) · `tower_2` (6~10단계) · `tower_3` (11단계부터) · `dusk` (AI 어려움) · `arena` (랜덤 상대 · 상대 고르기) | 1024px, 불투명. 그 판의 것 한 장만 받음 (`looks.ts`의 `fieldOf`) |
+| 전장 배경 (한 장짜리, 6장 + 빌린 3장) | `public/art/fields/` — `meadow` (AI 쉬움) · `tower` (탑 1~3단계) · `tower_2` (4~6단계) · `tower_3` (13~15단계) · 엘리멘탈 소환사의 `bg_8` (7~9) · `bg_9` (10~12) · `bg_10` (16단계부터) · `dusk` (AI 어려움) · `arena` (랜덤 상대 · 상대 고르기) | 1024px, 불투명. 그 판의 것 한 장만 받음 (`looks.ts`의 `fieldOf`) |
 | 새 원소 여섯의 효과 그림 (24장) | `public/art/fx/<원소>_<bolt · pillar · ring · burst>.webp` | 긴 쪽 256px, 투명 배경. 발사체는 머리가 오른쪽 |
-| 유닛별 기술 연출 그림 (16장) | `public/art/skill/<유닛 id>.webp` (새 기사 여섯 + 보스 열) | 긴 쪽 256px, 투명 배경. 원작 기사 넷은 idle의 `fx/ult_{phoenix,deluge,tempest,gaia}.webp` |
+| 유닛별 기술 연출 그림 (기본 20장 + 각성 16장) | `public/art/skill/<유닛 id>.webp` (기본 기술) · `<유닛 id>_4.webp` (각성 기술) | 긴 쪽 256px, 투명 배경. 원작 기사 넷의 각성 그림은 idle의 `fx/ult_{phoenix,deluge,tempest,gaia}.webp` |
+| 유닛별 기술 소리 (20개) | `public/sfx/sk_<유닛 id>.mp3` | 1초 이하. 그 판의 두 덱 것만 받음. 엘리멘탈 소환사도 같이 씀 |
+| 안내 캐릭터의 목소리 (13줄) | `public/voice/<줄>.mp3` | 연습 판을 시작할 때 받음 |
 | 안내 캐릭터 (2장) | `public/art/guide/point.webp` (말풍선 옆) · `cheer.webp` (연습 끝 창) | 높이 224px, 투명 배경 |
 | 원작 기사 넷의 뼈대 (★1~★3) | `games/idle/public/art/rigs/{fire,water,wind,earth}*.webp` | 뼈대 코드는 `games/idle/src/battle/rig.ts` |
 | 층 보스 여섯의 ★3 | `games/idle/public/art/mobs/{king_slime,old_treant,lake_serpent,sphinx,frost_dragon,fallen_knight}.webp` | |
@@ -43,8 +45,8 @@
 - 카드 얼굴 (`faceOf`): `<유닛>_face.webp` → `<유닛>_3.webp` → idle의 기사 얼굴 또는 보스 그림.
 - 각성 연출 (`awakenArt`): `<유닛>_4.webp` → 카드 얼굴.
 - 새 원소 여섯의 기술 · 타격 효과는 제 그림(`public/art/fx`)을 씁니다. 그 원소 유닛이 나오는 판에서만 받고(`Fx.wants`), 못 받았으면 전처럼 원작 4원소 그림에 그 원소의 색을 입힙니다 (`looks.ts`의 `FX_ELEM`, 색은 `fx.ts`의 `TONE`): 번개 → 바람, 자연 → 땅, 독 → 물, 중력 → 땅, 빛 → 물, 어둠 → 불. 알갱이 · 빛기둥 · 번개 줄기는 그대로 코드로 그립니다 (`src/board/fx.ts`). 자연 · 독 · 중력 · 어둠 그림은 짙어서 빛 더하기 없이 그대로 그립니다 (`SOLID`).
-- 기술을 쓰면 그 유닛의 연출 그림(`sk:<유닛>`)이 맞는 자리 위에 크게 떴다 사라집니다 (`Fx.skill`, ★4는 더 크게). 그림이 없으면 원소 효과만 나옵니다.
-- 소리는 이름을 `a|b`로 주면 `a`가 없거나 못 받았을 때 `b`를 냅니다 (`skill_dark|skill_fire`, `win|job_up`). 새 소리 파일이 빠져도 예전 소리가 납니다.
+- 기술을 쓰면 그 유닛의 연출 그림(`sk:<유닛>`, ★4는 `sk:<유닛>_4`)이 맞는 자리 위에 크게 떴다 사라집니다 (`Fx.skill`, ★4는 더 크게). `_4`가 없으면 기본 기술 그림을 씁니다. 그림이 없으면 원소 효과만 나옵니다.
+- 소리는 이름을 `a|b`로 주면 `a`가 없거나 못 받았을 때 `b`를 냅니다 (`sk_k_dark|skill_dark|skill_fire`, `win|job_up`). 새 소리 파일이 빠져도 예전 소리가 납니다.
 
 ## 만드는 법
 
@@ -58,6 +60,9 @@
 | `python scripts/make-rigs.py <ek> [키 ...]` | `art/rigs/specs/*.json`대로 잘라 `public/art/rigs/<키>.webp` + `src/data/rigs.gen.json`. 원작 `tools/gen/rig_cut.py`를 씀 |
 | `python scripts/make-faces.py <ek> <시트 폴더> [키 ...]` | 표정 시트 `<키>_1.png`에서 달라진 눈 · 입만 `head.png`에 옮겨 `art/rigs/faces/<키>/`에 둠. 그다음 `make-rigs.py`를 다시 돌림 |
 | `python -I scripts/make-fx.py <PNG 폴더>` | Scenario의 1024px PNG → `public/art/fx` · `skill` · `guide` (투명 가장자리를 자르고 줄임) · `fields` (1024px 그대로). 원본 이름은 아래 "효과 · 기술 연출 · 배경 · 안내 캐릭터 · 소리" 표 |
+| `py -3 scripts/make-basic-skill.py <games> <ek>/game/art public/art/skill` · `make-meadow.py <games> public/art/fields/meadow.webp` | 가진 그림을 겹쳐 기본 기술 그림 13장 · 초원 전장을 만듦 |
+| `py -3 scripts/make-skill-sfx.py <생물 소리 폴더> <ek>/game/audio/sfx [이름 ...]` | 유닛마다의 기술 소리 53개 (두 게임의 `public/sfx`에 나눠 넣음). Python + numpy + ffmpeg |
+| `py -3 scripts/import-voice.py <wav 폴더> <넣을 폴더>` | 말소리를 다듬어 `public/voice`에 넣음 (두 게임이 같이 씀) |
 | `python scripts/rig_grid.py <그림> <나올 그림>` | 자르는 선 좌표를 읽기 위한 눈금 그림 |
 | `python scripts/rig_pose.py art/rigs/out/<키> <나올 그림>` | 자른 뼈대를 몇 가지 자세로 맞춰 본 그림 |
 
@@ -200,7 +205,7 @@
 | `light` | `asset_bznTaXniW5FMyS2FzaTVJihK` | `asset_rFgc1e8rGXrouaNpXKvJxrdH` | `asset_dpN5cLF8g3nwdjFxPbexbQgN` | `asset_quHvqBJpmipUedsRmahBjf2U` |
 | `dark` | `asset_hzTZXooENRZwshp5B8QqiB7x` | `asset_EYEoXQVYVhi5LoV7hbfchEjo` | `asset_ipNdyTo7ce1PC2NKzSAUQwYy` | `asset_FA3QsJ6BE2TMTtyG1KZ8jpcP` |
 
-기술 연출 그림 `public/art/skill/<유닛>.webp`:
+기술 연출 그림 `public/art/skill/<유닛>.webp` (이 가운데 `k_nature` · `k_poison` · `k_gravity` · `k_light` · `k_dark` · `b_serpent` · `b_dragon` · `b_giant` · `b_guardian` 은 2026-12-29 에 각성 그림 `<유닛>_4.webp` 가 됐습니다):
 
 | 유닛 | 기술 (각성) | 그림 | 원본 이름 | asset |
 | --- | --- | --- | --- | --- |
@@ -227,8 +232,8 @@
 | --- | --- | --- | --- |
 | `public/art/fields/arena.webp` | 랜덤 상대 · 상대 고르기 (돌 경기장, 낮) | `f_arena.png` | `asset_nVppfpp4ykVKBDR1uAQsaMU9` |
 | `public/art/fields/dusk.webp` | AI 어려움 (해 질 녘 유적) | `f_dusk.png` | `asset_W8WcXt5jCafbJEhVGNZ1pEBz` |
-| `public/art/fields/tower_2.webp` | 도전의 탑 6~10단계 (얼음 전당) | `f_tower_2.png` | `asset_oDaaZzAXeYCwBmDnho35F9yp` |
-| `public/art/fields/tower_3.webp` | 도전의 탑 11단계부터 (새벽의 꼭대기) | `f_tower_3.png` | `asset_JnDYwWuLJWFiq7fAU9TPJGyo` |
+| `public/art/fields/tower_2.webp` | 도전의 탑 4~6단계 (얼음 전당) | `f_tower_2.png` | `asset_oDaaZzAXeYCwBmDnho35F9yp` |
+| `public/art/fields/tower_3.webp` | 도전의 탑 13~15단계 (새벽의 꼭대기) | `f_tower_3.png` | `asset_JnDYwWuLJWFiq7fAU9TPJGyo` |
 | `public/art/guide/point.webp` | 연습 판 말풍선 옆 | `guide2.png` | `asset_GgUXrQ8Uo87TS7d6QXHbXFAx` |
 | `public/art/guide/cheer.webp` | "연습 끝!" 창 | `guide_cheer.png` | `asset_MQqzAftKoaBsoSJ4hCNaW4Xz` |
 | (쓰지 않음) | 안내 캐릭터 첫 시안 — 사람 아이 모습이라 기사들과 헷갈려 동물 정령으로 다시 뽑음 | `guide.png` | `asset_HD8DPqz8gGz5yhDdSrZ5hagV` |
@@ -251,5 +256,81 @@
 | `skill_dark` | 어둠 유닛의 기술 | 1.2초 | 1 | `asset_fQdTvvGLz8Dh8dCJoXZh8npV` | `skill_fire` |
 
 소리는 길이와 크기만 재서 확인했습니다 (귀로 들어 보지는 못했습니다). 마음에 들지 않는 것은 같은 이름의 파일만 바꾸면 됩니다.
+
+### 각성 기술 그림 · 초원 · 유닛마다의 기술 소리 · 안내 목소리 (2026-12-29)
+
+주인 요청: 차후 개발에 남아 있던 것을 다 만들되, 엘리멘탈 게임들이 이미 가진 것으로 되는 것은 그것을 쓴다. 엘리멘탈 소환사의 몫까지 모두 **101 CU** (이 게임 그림 28 · 목소리 14 · 두 게임이 같이 쓰는 생물 소리 27, 소환사의 수호 거신 8 · 뽑기 소리 4 · 기사 목소리 20). 다시 뽑은 것은 목소리 시험 한 줄 (말투 지시 `<...>` 를 소리 내어 읽어서 버림, 1 CU) 뿐이다.
+
+**각성 (★4) 기술 그림 20장** — `public/art/skill/<유닛>_4.webp`. 없으면 기본 기술 그림 (`<유닛>.webp`) 을 크게.
+
+- 이미 있던 13장이 각성 기술의 이름과 맞아 그대로 각성 그림이 됐다: 원작 궁극기 넷 (피닉스 강림 · 대해일 · 천공의 회오리 · 대지의 분노 — idle 의 `ult_*`, 복사하지 않음) 과 이 게임의 아홉 (`k_gravity` 블랙홀 · `k_dark` 월식 · `k_light` 여명 · `k_poison` 맹독의 늪 · `k_nature` 숲의 분노 · `b_dragon` · `b_giant` · `b_guardian` · `b_serpent`).
+- 그 13종의 **기본** 기술 그림은 가진 효과 그림을 겹쳐 만들었다 (0 CU): `scripts/make-basic-skill.py` — 키우기 `fx`, 이 게임 `fx`, 엘리멘탈 나이츠의 `fire_blade` · `wind_cross`.
+- 새로 그린 일곱 (한 장 4 CU, 참고 그림 = 그 유닛의 기본 기술 그림, 다시 그린 것 없음). 프롬프트는 위 '기술 연출' 틀에 각성 기술의 이름과 모양:
+
+| 유닛 | 그림 | asset |
+| --- | --- | --- |
+| `k_lightning` | 창끝의 뇌신과 북 다섯 | `asset_4krQPvXm6e9w3APewtap3iXU` |
+| `b_slime` | 왕관을 얹은 큰 물결 | `asset_mQGnpiAEicR3Upo5jUxbzDgN` |
+| `b_treant` | 룬이 빛나는 큰 뿌리들 | `asset_ny4aetJR8ZCpExduBPZRpGbo` |
+| `b_sphinx` | 해에서 내리꽂는 광선 다섯 | `asset_UzphHPz62XiK2U1HRYxZRogr` |
+| `b_fallen` | 붉은 십자 베기와 대검 | `asset_1jNVwcpuYdrySCidcotSZXVV` |
+| `b_tower` | 땅에서 솟는 탑과 룬 고리 | `asset_NgMANru8a1LnhjxnTEVLSpWa` |
+| `b_sky` | 별구름에서 쏟아지는 결정 창 | `asset_35gBAUgQGrfiqvmbrUjrduWe` |
+
+**전장** (0 CU) — `meadow.webp` (AI 쉬움): 키우기 1지역의 하늘 · 나무 + 버섯 던전의 돌바닥 (`scripts/make-meadow.py`). 탑의 7~9 · 10~12 · 16단계부터는 엘리멘탈 소환사의 전투 배경 `games/hsummon/public/art/ui/bg_{8,9,10}.webp` 를 빌린다 (복사하지 않음). 이 셋은 밝아서 조금 어둡게 그리고, 기술 그림도 빛 더하기 대신 그대로 얹는다 (`BRIGHT_BG`).
+
+**유닛마다의 기술 소리 53개** — `sk_<캐릭터>.mp3`. 듀얼의 20종은 `public/sfx`, 소환사에만 나오는 33종은 `games/hsummon/public/sfx`. 소환사는 두 곳을 다 읽는다. 속성 소리 (키우기 · 이 게임 · 소환사) + 무기 · 발소리 (`games/ebell/src/art/sfx`) + 엘리멘탈 나이츠의 소리를 겹치고, 생물 소리 27개만 새로 만들었다 (`model_elevenlabs-sound-effects-v3`, 1초, `promptInfluence` 0.5, 한 개 1 CU). 어느 소리에 무엇을 겹쳤는지는 `scripts/make-skill-sfx.py` 의 `R`. 1초 이하 · 모노 64 kbps · 가장 큰 0.1초의 크기 약 -17 dBFS · 최고 -3 dBFS 이하 (전의 원소 소리보다 크지 않다), 5 kHz 위를 눌러 자동 전투에서 덜 피곤하게.
+
+프롬프트 틀: `Short cute fantasy game creature skill sound: [모양], punchy. No human voice, no music.`
+
+| 소리 | 쓰는 캐릭터 | asset |
+| --- | --- | --- |
+| `slime` | 킹 슬라임 · 슬라임 · 용암 슬라임 | `asset_tVTUNdtL19LN3vdp6QdcmsZ7` |
+| `dragon` | 서리 드래곤 | `asset_ZFDbvd6RPqwWCY7sQHoNdCds` |
+| `snake` | 지하 호수의 대뱀 | `asset_7pNiwHtDTT85Tbv4jRbVRN8m` |
+| `growl` | 태양 스핑크스 | `asset_pQqmjW1jq6ePiomkMENXNd9j` |
+| `tree` | 고목 트렌트 · 나무 정령 | `asset_Ebm3kozFAgU4rtKFVmVJ2K61` |
+| `roar` | 타락한 원소 기사 | `asset_RcVMntzpZnchPYhb3K8pEuXo` |
+| `crystal` | 거인 · 천공의 군주 · 결정의 그림자 · 프리즘 골렘 | `asset_kt3TnQnjVEUF6JMZZB1QwGyF` |
+| `tentacle` | 크라켄 · 전기 해파리 | `asset_w4W4Fj3oJn398gc6a9hQ1AkL` |
+| `bloom` | 정원의 여왕 · 꽃 요정 | `asset_jvYErZVsoYHMQkZXMNWi5scc` |
+| `bee` | 꽃벌 | `asset_8UmRD3PJ8LkicgeAkEjoWix9` |
+| `spore` | 버섯 요정 | `asset_fKbctbsWCCoHKb1hDq52kwqs` |
+| `boar` | 멧돼지 | `asset_jVz1eeuZbD7tprk46EpqCTh5` |
+| `bat` | 박쥐 | `asset_zmYfTcxFzAVn7nrzDVa2kwne` |
+| `web` | 동굴 거미 | `asset_izT9kDMVEAo7BZUiL6p5PVzs` |
+| `bubble` | 거품 소라게 · 가시 복어 | `asset_CuCcz2PL2RCtFLQ6FtTokQuc` |
+| `sand` | 모래 도마뱀 | `asset_TkUpntta1haa4vy9Qd7mwgSN` |
+| `wrap` | 미라 | `asset_iJ7ggDjas2CejmSRpw5epVnT` |
+| `wolf` | 눈 늑대 | `asset_BZtHKxM3JvtCg3ayxa1UBQNK` |
+| `ice` | 서리 드래곤 · 얼음 골렘 | `asset_LHavF7WuFJ8YWDgA9ANmbDtB` |
+| `snowball` | 설인 | `asset_VzP9TUHnwiMS45Sj7RPGcCqc` |
+| `flame` | 화염 도마뱀 | `asset_HHk66nzeB4VeXPLZzJpi6NtF` |
+| `imp` | 불꽃 임프 | `asset_W5NkH3aYr3YhcFGgUSDtxDwo` |
+| `doll` | 마법 인형 | `asset_AUa9q2BmFZs7edXWh111WsKh` |
+| `crow` | 그림자 까마귀 | `asset_6D32cdLSGY1ZeruHW1yPQhmK` |
+| `chime` | 빛 사슴 | `asset_4MUbYMm1Dn6zB5j9CbqZLW7J` |
+| `wisp` | 중력 위습 | `asset_v31Xv9cyG3oSsvYriUdbj9WL` |
+| `hop` | 뿔토끼 | `asset_ZGjAdf4XZbJRM1hkXwbKLsdP` |
+
+**안내 캐릭터의 목소리 13줄** — `public/voice/<줄>.mp3` (`model_google-gemini-3-8-flash-tts`, 기본 목소리 `Leda`, `ko-KR`, 한 줄 1 CU). 말풍선의 글에서 숫자 · 기호를 뺀 짧은 말. 말투 지시를 `<...>` 로 붙이면 그것까지 읽으므로 글만 넣는다. `scripts/import-voice.py` 가 앞뒤를 자르고 크기를 맞춘다.
+
+| 줄 | 말 | asset |
+| --- | --- | --- |
+| `summon` | 소환을 눌러 유닛을 불러요! | `asset_LitTGp7M3Lk4C7vknvimU5s8` |
+| `again` | 한 번 더! 같은 유닛이 또 나오면 합칠 수 있어요. | `asset_rssgjiZmCQgB5wVAd2DYeNs9` |
+| `merge` | 같은 유닛을 끌어서 겹쳐요. 합치면 별이 오르고 더 강해져요! | `asset_Ny97gjcTEiNcTnQ5Ym63jsZq` |
+| `more_pair` | 또 같은 유닛이 나왔어요. 끌어서 합쳐요! | `asset_ebbWghrgx1T22uWxXLsMxkTS` |
+| `more` | 마나가 남았어요. 다 쓸 때까지 소환해요. | `asset_dAZuxX1cxK7EX8BzuFKfH2Rz` |
+| `place` | 끌어서 자리를 잡아요. 오른쪽 줄이 상대와 맞닿는 앞줄! 튼튼한 유닛은 앞에, 쏘는 유닛은 뒤에 두세요. | `asset_NUPd2TjH4ACixLnHyJSoYiZT` |
+| `edge` | 내 카드의 위쪽 화살표는 상대 덱에 유리, 아래쪽 화살표는 불리하다는 뜻이에요. 유리한 원소를 치면 피해가 커져요! | `asset_ZbNcBeY4iLiwwGDiihEaDpZP` |
+| `ready` | 준비 끝! 준비 완료를 누르면 전투가 시작돼요. | `asset_4YTXafqzmBwww37Ez8tkMXq8` |
+| `cheer` | 응원을 눌러 보세요! 내 유닛이 회복하고 기술이 빨리 차요. | `asset_dxiE84XptdQPU7YoTqGb7SqP` |
+| `watch` | 전투는 저절로 흘러가요. 잘 지켜보세요! | `asset_RePJkfMnybMec1fgTcvaCVx7` |
+| `cheered` | 잘했어요! 상대를 모두 쓰러뜨리면 라운드 승리! | `asset_2SUpMWbCj6UU9Wn4zJBuByG3` |
+| `end_win` | 연습 끝! 첫 라운드 승리예요! | `asset_ZhCCzzGibB3PGDdXr49pPnLC` |
+| `end` | 연습 끝! 이제 실력을 보여 줄 차례예요! | `asset_J1e71E384WsE4sVCYG8ptFsH` |
+
+소리와 목소리는 길이 · 크기 · 잘림만 재서 확인했다 (귀로 들어 보지는 못했다). 마음에 들지 않는 것은 그 파일만 바꾸거나 지우면 된다: `sk_*` 를 지우면 원소 소리가, 목소리를 지우면 글만 남는다.
 
 카드 · 목록용 대표 그림 `b_fallen_face` · `b_treant_face` · `b_serpent_face` · `b_dragon_face` (.webp): 키우기의 몬스터 그림(`games/idle/public/art/mobs`)을 빈 여백만 잘라 낸 것입니다 (새로 생성하지 않음). 원본은 한쪽에 여백이 있어 카드에서 치우쳐 보였습니다. 원작 기사 넷의 `k_fire_face` · `k_water_face` · `k_wind_face` · `k_earth_face` 도 같은 방법으로 키우기의 기사 그림(`games/idle/public/art/knights`)에서 만든 것입니다 (`games/hsummon/scripts/make-trim.py`). 전투 그림(뼈대)은 그대로입니다.

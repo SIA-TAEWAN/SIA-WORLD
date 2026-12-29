@@ -10,7 +10,7 @@
 | 아이콘 36 · 키 그림 · 장비 뽑기 배너 · 탑 배너 (`tbanner`) · 상점 / 더보기 머리 그림 · 전투 배경 4장 (`towerbg` · `bg_8` … `bg_10`) · 소환 문 4장 (`gate_*`) · 문양 3장 (`em_*`) · 튜토리얼 손 (`hand`) · 안내 인물 표정 12장 (`guide_*`) — 모두 65장 | `public/art/ui/<이름>.webp` (128px · 키 그림은 720×1080 · 배너 `gbanner` 720×480 · 머리 그림 `hd_shop` · `hd_more` 960×320 · 소환 문 448px · 문양 256px · 표정 144px · 손은 높이 160px) — `looks.ts` 의 `UI`, `core.ts` 의 `icon()` 이 먼저 찾는다. 키 그림만은 `KEY_PIC` (public 주소 그대로 — 불러오는 화면이 먼저 받는다) |
 | 전투 배경 | 지역 1 … 6: `games/idle/public/art/fields/<n>_{far,ground}.webp` · 천공의 성 · 탑: `public/art/ui/towerbg.webp` (없으면 `games/hduel/public/art/fields/tower.webp`) · 지역 8 … 10: `public/art/ui/bg_<n>.webp` · 일일 던전: `games/idle/public/art/fields/dg_{0,1,2}.webp` |
 | 이펙트 · 그 밖의 아이콘 · 장비 · 읽는 글의 글꼴 Pretendard (틀은 그림이 아니라 `src/style.css` 의 CSS — 크림 테마) | `games/idle/public/art/{fx,icons,items}`, `games/idle/public/fonts`, 새 원소 아이콘 · 탑 문양은 `games/hduel/public/art/icons` |
-| 효과음 | 이 게임의 소리 52개는 `public/sfx/*.mp3` (47개는 합성 · 5개는 Scenario 로 만든 것 — 아래 ‘효과음’ · ‘소환 문 · 문양 · 표정 · 손 · 보스 3단계 · 만든 효과음’), 나머지 (동전 · 때리기 · 불 물 바람 땅 스킬 …) 는 `games/idle/public/sfx`. 같은 이름이면 이 게임의 것을 쓴다 (`src/sfx.ts`) |
+| 효과음 | 이 게임의 소리 52개는 `public/sfx/*.mp3` (43개는 합성 · 9개는 Scenario 로 만든 것 — 아래 ‘효과음’ · ‘소환 문 · 문양 · 표정 · 손 · 보스 3단계 · 만든 효과음’ · 마지막 묶음), 캐릭터마다의 스킬 소리 `sk_*` 는 33개가 여기, 20개가 `games/hduel/public/sfx`, 나머지 (동전 · 때리기 · 불 물 바람 땅 스킬 …) 는 `games/idle/public/sfx`. 같은 이름이면 이 게임의 것을 쓴다 (`src/sfx.ts`) |
 | 배경음 | `shared/audio/bgm/hsummon/{main,boss}.mp3` — 이 게임 전용 곡 (Scenario 음악 생성 Lyria 4 로 만들어 끝 3초를 처음에 겹쳐 반복되게 다듬었다. `main` 70초 · `boss` 64초, -18.5 LUFS). 원본 WAV 는 저장소 밖 `hsummon-art/bgm/` |
 | 로비 카드 | `shared/images/card-hsummon.png` (`scripts/make-card.py` — 낮 배경 키 그림의 가운데 띠 + 이름) |
 
@@ -40,7 +40,7 @@
 
 ## 효과음
 
-`public/sfx/*.mp3` 가운데 47개는 `scripts/make-sfx.py` 로 **합성**한 것이다 (받아 온 소리 없음, 크레딧 없음). 나머지 5개 (`gate_common` · `gate_hero` · `gate_legend` · `tut_step` · `tut_done`) 는 Scenario 로 만들어 `scripts/import-sfx.py` 로 다듬은 것이다 — 아래 ‘소환 문 · 문양 · 표정 · 손 · 보스 3단계 · 만든 효과음’. 이 절의 나머지는 합성한 47개의 이야기다. `py -3 scripts/make-sfx.py` 가 다시 만들고 검사표를 찍는다 (`--check` 는 검사만, 이름을 주면 그것만, `--file <mp3>…` 는 빌려 쓰는 파일을 같은 자로 잰다). Python + numpy, PATH 의 ffmpeg 가 필요하다.
+`public/sfx/*.mp3` 가운데 43개는 `scripts/make-sfx.py` 로 **합성**한 것이다 (받아 온 소리 없음, 크레딧 없음). 나머지 9개 (`gate_common` · `gate_hero` · `gate_legend` · `tut_step` · `tut_done` · `gacha_common` · `gacha_rare` · `gacha_hero` · `gacha_legend`) 와 스킬 소리 `sk_*` 의 재료 일부는 Scenario 로 만들어 `scripts/import-sfx.py` 로 다듬은 것이다 — 아래 ‘소환 문 · 문양 · 표정 · 손 · 보스 3단계 · 만든 효과음’. 이 절의 나머지는 합성한 47개의 이야기다. `py -3 scripts/make-sfx.py` 가 다시 만들고 검사표를 찍는다 (`--check` 는 검사만, 이름을 주면 그것만, `--file <mp3>…` 는 빌려 쓰는 파일을 같은 자로 잰다). Python + numpy, PATH 의 ffmpeg 가 필요하다.
 
 - 성격: 밝고 부드러운 종 · 실로폰 소리 (사인 · 삼각파를 겹치고 빠른 어택 + 지수 감쇠), 짧은 음높이 쓸기, 걸러 낸 잡음, 옅은 잔향. 음은 모두 다장조 5음 (도 레 미 솔 라) 이라 겹쳐도 어울린다. 낮은 쿵 소리에도 배음을 얹었다 (휴대폰 스피커는 120 Hz 아래를 못 낸다).
 - 누르기 · 화면 소리 열 개는 한 식구다 (`make-sfx.py` 의 `pok`): 나무 실로폰을 톡 친 듯한 둥근 사인 하나가 아주 잠깐 음을 미끄러뜨리며 시작하고 (물방울 느낌), 조용한 옥타브 위 배음과 금방 사라지는 어긋난 배음 (나무 느낌) 이 얹힌다. 어택 4–5ms (딱 소리 없음), 몸통 30–100ms, 5 kHz 위는 걸러 낸다 (-65 dB 아래).
@@ -67,10 +67,10 @@
 | `ui_deny` | 0.36초 · 3.3 KB | 안 될 때: 서버가 거절한 동작 (`call()` 의 알림 — 부족 · 잠김 · 횟수 끝), 해피코인 · 다이아가 모자란 구매, 누를 수 없는 버튼, 기록 오류. 낮은 '둡-둡' (솔 → 미) |
 | `gacha_pull` | 0.76초 · 6.7 KB | 뽑기 버튼을 누른 순간 (×1 · ×10 · 무료 10번) |
 | `gacha_flip` | 0.20초 · 2.1 KB | 결과 창의 카드 한 장마다 (90ms 간격, 한 장에 0.7 반음씩 올라간다) · 소환 연출에서 빛의 색이 한 단계 올라갈 때 (더 높은 음으로) |
-| `gacha_common` | 0.59초 · 5.2 KB | 결과의 가장 높은 등급이 일반 |
-| `gacha_rare` | 0.77초 · 6.7 KB | 가장 높은 등급이 희귀 (장비) |
-| `gacha_hero` | 1.02초 · 8.6 KB | 가장 높은 등급이 영웅 (캐릭터) · 전설을 이미 크게 보여 준 뒤의 결과 창 |
-| `gacha_legend` | 1.79초 · 14.8 KB | 전설 캐릭터를 크게 보여 줄 때 (`spotlight`) · 연출 없이 전설이 나온 결과 창 |
+| `gacha_common` | 0.74초 · 6.5 KB | 결과의 가장 높은 등급이 일반 |
+| `gacha_rare` | 0.79초 · 6.9 KB | 가장 높은 등급이 희귀 (장비) |
+| `gacha_hero` | 1.14초 · 9.6 KB | 가장 높은 등급이 영웅 (캐릭터) · 전설을 이미 크게 보여 준 뒤의 결과 창 |
+| `gacha_legend` | 1.64초 · 13.6 KB | 전설 캐릭터를 크게 보여 줄 때 (`spotlight`) · 연출 없이 전설이 나온 결과 창 |
 | `gacha_result` | 0.60초 · 5.2 KB | 뽑기 결과 창이 뜰 때 |
 | `victory` | 1.26초 · 10.7 KB | 전투 승리 (결과 창) |
 | `defeat` | 1.10초 · 9.4 KB | 전투 패배 |
@@ -289,7 +289,7 @@ PRD 의 '차후 개발 (돈이 드는 것)' 에 모아 둔 것을 만들었다. 
 | --- | --- | --- | --- |
 | `em_win.webp` | 전투 결과 창의 '승리!' 위 (`fight.ts` · `.pop .emb`) | 금 월계관에 싸인 파란 방패, 뒤에 엇갈린 칼 둘, 위에 큰 금별, 아래 빨간 리본 | `asset_oE4oxVHjJA7g44QviJU5E3yK` |
 | `em_lvup.webp` | 레벨 업의 큰 글자 띠 위 (`team.ts` → `fx.ts` 의 `bigText` · `.bigfx img`) | 흰 날개 달린 큰 금 화살표 (위쪽), 뒤에 별빛 | `asset_iTGiRkDicK3ztRGwcDxTohxU` |
-| `em_region.webp` | 새 지역이 열릴 때의 큰 글자 띠 위 (`fight.ts`) | 펼친 양피지 지도: 섬 사이의 빨간 점선 길 · 빨간 깃발 · 금 나침반 | `asset_Qj6kn6PEVQR5DSrxSMMe4Hot` |
+| `em_region.webp` | 새 지역이 열릴 때의 큰 글자 띠 위 (`fight.ts`) — 지금은 지역 풍경 `map_*` 이 없을 때만 | 펼친 양피지 지도: 섬 사이의 빨간 점선 길 · 빨간 깃발 · 금 나침반 | `asset_Qj6kn6PEVQR5DSrxSMMe4Hot` |
 
 ### 튜토리얼 손 (`public/art/ui/hand.webp`, 높이 160px, 6 CU)
 
@@ -357,3 +357,23 @@ asset id 는 위 '새 지역 8 … 10' 표의 3단계 칸. 참고 그림은 그 
 | 천공의 군주 | 머리 위 결정 셋 · 손 위의 돌 하나 · 빛 고리 없음 | 결정 다섯 · 허리의 빛 고리 하나 · 떠 있는 돌 셋넷 |
 | 고목 트렌트 | 낮고 작은 잎 · 짧은 뿔 가지 둘 | 중간 크기의 잎 · 중간 뿔 가지 |
 | 정령성의 수호 거신 | 작은 푸른 결정 · 금은 팔찌와 허리띠뿐 | 중간 결정 · 금 어깨 · 팔 · 허리 갑옷, 가슴은 맨 돌 |
+
+## 지역 풍경 · 캐릭터마다의 스킬 소리 · 기사 목소리 · 뽑기 소리 · 수호 거신 3단계 (2026-12-29)
+
+차후 개발에 남아 있던 것을 마저 넣었다. 엘리멘탈 게임들이 이미 가진 것으로 되는 것은 그것을 쓰고 (주인 요청) 없는 것만 만들었다. 듀얼과 합쳐 **101 CU**, 이 게임만의 몫은 32 CU (수호 거신 8 · 뽑기 소리 4 · 목소리 20), 두 게임이 같이 쓰는 생물 소리가 27 CU (표는 `games/hduel/ASSETS.md`). 다시 뽑은 것은 없다.
+
+- **지역 풍경 10장** `public/art/ui/map_1 … map_10.webp` (720 × 432, 0 CU): `scripts/make-maps.py` 가 키우기 들판의 먼 그림 · 가까운 그림 · 땅 (지역 1 … 6), 탑 배너 `tbanner` (7), 전투 배경 `bg_8 … bg_10` 을 겹치고 잘라 만든다. 새 지역이 열릴 때의 큰 글자 위와 '지난 이야기' 목록에 쓴다 (없으면 전의 두루마리 문양 `em_region` · 먼 배경).
+- **캐릭터마다의 스킬 소리 53개** `sk_<캐릭터>.mp3`: 20종은 `games/hduel/public/sfx` 의 것을 같이 쓰고 33종이 여기 있다. 만드는 법 · 재료 · asset 은 `games/hduel/scripts/make-skill-sfx.py` 와 `games/hduel/ASSETS.md`. 없으면 속성 소리 `skill_<속성>`.
+- **수호 거신 3단계** `public/art/units/b_guardian_3.webp` (한 번에 두 장 8 CU): 2단계 · 듀얼의 3단계 · 4단계를 참고 그림으로 (`asset_grrjQH2kVPcHy1rk3vq1y9LQ` · `asset_ccT1wK4mTFjkWWvm6WGdJvAf` · `asset_Shg9BGvEA2pxjmNwRTgZTc7G`). 고른 것 `asset_WnEQwQjdAHEpCzmwH9FthWLE`, 안 쓴 것 `asset_RzrCouc1zhuR3hPQYXx24BsB`. 너비 / 키 1.00 → 0.88. 프롬프트는 위 틀의 `at its THIRD stage`, 더한 것 = 더 큰 푸른 결정 · 온몸의 금 갑옷 (날개 · 후광 · 기운 없음).
+- **뽑기 결과의 등급 소리 넷** (`scripts/import-sfx.py`, 한 개 1 CU): 합성한 소리를 문 소리와 한 벌이 되는 것으로 바꿨다. `gacha_common` `asset_jN2Pcg8otMS25b5nBCTgZobD` 0.74초 · `gacha_rare` `asset_tuiqwLebtuoxcB2mAUUcRsmK` 0.79초 · `gacha_hero` `asset_SK5wLUvBYk7tSVRQswnKf5S2` 1.14초 · `gacha_legend` `asset_rccFjsE5YHPrhCt4UkNHPhmF` 1.64초. 최고 크기는 전과 같은 눈금 (-8 · -6.5 · -6.5 · -4.5 dBFS). 프롬프트 틀: `Short cute fantasy game sound effect for a gacha reveal of a [common · rare · heroic · legendary] character: [모양]. No voice, no music.`
+- **튜토리얼 기사 넷의 목소리** `public/voice/<기사>_<줄>.mp3` (`model_google-gemini-3-8-flash-tts`, `ko-KR`, 한 줄 1 CU, `games/hduel/scripts/import-voice.py`): 불 = `Puck` · 물 = `Aoede` · 바람 = `Zephyr` · 땅 = `Orus` (모두 모델의 기본 목소리).
+
+| 줄 | 말 | 불 | 물 | 바람 | 땅 |
+| --- | --- | --- | --- | --- | --- |
+| `hello` | 소환사, 먼저 함께 싸울 동료를 부르자! | `asset_6QAD68aTzHDEt8nLDHvoSGmQ` | `asset_iFcuCf4z2R5oiD1mP99jiw8H` | `asset_C83DhbmjCUXTrNCDr2X8s5S6` | `asset_qcDLJFD4n2wMAoxF6ZysgGV5` |
+| `friends` | 든든한 동료들이 왔어! | `asset_Jty9eVUysWcppCZCtDfhGtuo` | `asset_XWTDDtrsCSZjduTL5hFA68cV` | `asset_A6qc6yZygoSASYJxVGh8YDRz` | `asset_mP3KwTULPHnQttaW9QhC9MYB` |
+| `go` | 팀은 이대로 좋아. 전투 시작! | `asset_Zgb9wqG6EpGRiSJucYKGVeYG` | `asset_6Knngx7n7xgwYnn1kMrNtVeK` | `asset_c5RX7JyF6WLqPeZEZPYrojvR` | `asset_5gB2PHyHgMnX9qk6yqAhxz4P` |
+| `ult` | 게이지가 가득 찼어. 금빛 필살기를 눌러! | `asset_6jwGvfjkHkJQRUMXBPhVTM3q` | `asset_MAkvZWjveLLVhiJw1CttWWfB` | `asset_PFq4B8CjhDSNVawGGZRGvLnd` | `asset_JEkdYbjGbu7SbocT5xuYuNYv` |
+| `bye` | 이제 혼자서도 할 수 있지? 가자! | `asset_VK4gUMRPLrFvUJnzc635i4Ud` | `asset_EU6VAMXFXy2KTK9LyK338joR` | `asset_FUQMuZpWLamEo1RAaNk5aH2n` | `asset_Ajhpoq4cUu9PBCej76VKen1a` |
+
+소리와 목소리는 길이 · 크기 · 잘림만 재서 확인했다 (귀로 들어 보지는 못했다). 마음에 들지 않으면 그 파일만 바꾸거나 지우면 된다.
