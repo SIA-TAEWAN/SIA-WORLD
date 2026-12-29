@@ -34,6 +34,8 @@ export const GUIDE: Record<string, string> = Object.fromEntries(Object.entries(i
 /** 손가락 (집게손가락을 편 손). 손끝이 그림의 (13, 2) 쯤에 온다 */
 const HAND = '<svg viewBox="0 0 42 56" width="42" height="56" aria-hidden="true"><path d="M8 7a5 5 0 0 1 10 0v14h14a7 7 0 0 1 7 7v12a12 12 0 0 1-12 12h-9a12 12 0 0 1-10-5.4l-7-10.5a4 4 0 0 1 6.6-4.5l.4.6z" fill="#fff8e6" stroke="#4a2e10" stroke-width="2.6" stroke-linejoin="round"/><path d="M18 22v8M25 22v8M32 23v7" stroke="#4a2e10" stroke-width="2" stroke-linecap="round" opacity=".5"/></svg>';
 const TIP = { x: 13, y: 2 };
+/** 가로로 눕힌 휴대폰: 왼쪽에 전장, 오른쪽에 단추 (style.css 의 같은 조건) */
+const SIDE = '(orientation: landscape) and (max-height: 520px) and (min-width: 560px)';
 
 export function createCoach(onSkip: () => void, speaker?: Speaker): Coach {
   const calm = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -112,9 +114,13 @@ export function createCoach(onSkip: () => void, speaker?: Speaker): Coach {
     nb.classList.toggle('hidden', !s.next);
     nb.textContent = s.next?.label ?? '';
     el.classList.toggle('bare', !holes.length);
+    const side = !!window.matchMedia?.(SIDE).matches;
+    el.classList.toggle('lie', side);
+    el.classList.toggle('far', side && !holes.some((h) => h.x + h.w / 2 < W / 2));
     const bh = bubble.offsetHeight; const gap = 10;
     let top: number;
-    if (!holes.length) top = s.top ?? gap;
+    if (side) top = 6; // 뚫린 곳과 다른 칸에 있으므로 덮지 않는다
+    else if (!holes.length) top = s.top ?? gap;
     else {
       const rows = holes.slice().sort((a, b) => a.y - b.y);
       const y0 = rows[0].y; const y1 = Math.max(...rows.map((h) => h.y + h.h));
