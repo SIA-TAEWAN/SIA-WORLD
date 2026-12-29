@@ -370,7 +370,7 @@ export function createDuoUi(ctx: DuoCtx) {
     u.searchParams.set('room', r.code);
     const link = u.href;
     try {
-      if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: '시아보글 같이 해요!', url: link });
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: '해피보글 같이 해요!', url: link });
       else { await navigator.clipboard.writeText(link); toast(roomPw ? `초대 링크를 복사했어요 · 비밀번호는 따로 알려 주세요` : '초대 링크를 복사했어요'); }
     } catch {
       popup(`<h3>초대 링크</h3><input class="linkbox" readonly value="${esc(link)}"><button class="btn primary" id="ok" type="button">닫기</button>`, (el) => {

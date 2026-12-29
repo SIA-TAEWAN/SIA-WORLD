@@ -347,7 +347,7 @@ export function createPvp(ctx: PvpCtx) {
     ctx.sfx('click');
     const url = inviteUrl(room.code);
     try {
-      if (navigator.share) { await navigator.share({ title: '시아대전 1:1 대전', text: '시아대전 한 판 해요!', url }); return; }
+      if (navigator.share) { await navigator.share({ title: '해피대전 1:1 대전', text: '해피대전 한 판 해요!', url }); return; }
     } catch { /* 공유 창을 닫음 → 복사 */ }
     try { await navigator.clipboard.writeText(url); ctx.toast('초대 링크를 복사했어요 — 친구에게 보내 주세요'); }
     catch { ctx.openPop(`<h2>🔗 초대 링크</h2><p class="hint" style="word-break:break-all;-webkit-user-select:text;user-select:text">${esc(url)}</p><div class="popbtns"><button class="btn primary" id="ivOk">닫기</button></div>`, 'dismiss'); ctx.onBtn($('pop'), 'ivOk', ctx.closePop); }

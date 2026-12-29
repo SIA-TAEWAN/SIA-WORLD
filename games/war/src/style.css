@@ -29,7 +29,7 @@ button{font:inherit;color:inherit}
 .iconbtn{width:44px;height:44px;padding:0;display:grid;place-items:center;font-size:20px;background:var(--white);border:3px solid var(--ink);border-radius:50%;box-shadow:0 3px 0 var(--ink);cursor:pointer;flex:none}
 .iconbtn.small{width:36px;height:36px;font-size:16px}
 .iconbtn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
-.toast{position:fixed;left:50%;bottom:calc(20px + var(--safe-b));transform:translate(-50%,20px);background:var(--ink);color:var(--white);border-radius:999px;padding:10px 18px;font-size:16px;opacity:0;pointer-events:none;transition:.2s;z-index:120;text-align:center;max-width:90vw}
+.toast{position:fixed;left:50%;bottom:calc(20px + var(--safe-b));transform:translate(-50%,20px);background:var(--ink);color:var(--white);border-radius:999px;padding:10px 18px;font-size:16px;opacity:0;pointer-events:none;transition:.2s;z-index:120;text-align:center;width:max-content;max-width:90vw}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 .pendnote{position:absolute;left:0;right:0;bottom:calc(6px + var(--safe-b));text-align:center;font-size:13px;color:var(--white);-webkit-text-stroke:.6px var(--ink);paint-order:stroke fill}
 
@@ -46,6 +46,7 @@ button{font:inherit;color:inherit}
 .menu .wide.rejoin small{color:var(--ink)}
 .menu .row{display:flex;gap:8px}
 .menu .row .btn{flex:1;min-width:0;padding:6px 2px;font-size:clamp(12px,2.3vw,17px);white-space:nowrap}
+@media (max-width:700px){.menu .row{gap:6px}.menu .row .btn{font-size:13px}.menu .row .btn small{font-size:11px}} /* '미션 0/3' 이 단추 테두리에 닿지 않게 */
 .vs{position:relative;display:flex;align-items:flex-end;gap:0;flex:none}
 .vs img{width:min(24vh,18vw,170px);aspect-ratio:1;object-fit:contain;border-radius:50%;border:4px solid var(--ink);box-shadow:0 5px 0 var(--ink);background:radial-gradient(circle,#fff 0,var(--team-a) 120%)}
 .vs img#tRed{background:radial-gradient(circle,#fff 0,var(--team-b) 120%);transform:scaleX(-1);margin-left:-14px}
@@ -77,7 +78,7 @@ button{font:inherit;color:inherit}
 .seg button.sel{background:var(--primary)}
 .seg button small{display:block;font-size:11px;color:var(--ink-soft);line-height:1}
 .gens{flex:1;display:flex;gap:4px;flex-wrap:wrap}
-.gen{position:relative;width:clamp(36px,8vh,48px);aspect-ratio:1;border-radius:50%;background:var(--white);border:3px solid var(--line-soft);padding:0;cursor:pointer}
+.gen{position:relative;width:clamp(36px,8vh,48px);aspect-ratio:1;min-height:0;border-radius:50%;background:var(--white);border:3px solid var(--line-soft);padding:0;cursor:pointer}
 .gen img{width:100%;height:100%;object-fit:contain;border-radius:50%}
 .gen.sel{border-color:var(--ink);box-shadow:0 0 0 3px var(--primary)}
 .gen.locked img{filter:brightness(0) opacity(.35)}
@@ -300,9 +301,26 @@ canvas{display:block;touch-action:none}
 .emos{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
 .emos button{background:var(--white);border:2px solid var(--ink);border-radius:12px;padding:2px 8px;min-height:32px;font:inherit;font-size:15px;cursor:pointer}
 .emos.big button{font-size:17px;min-height:40px}
+/* 좁은 가로 폰(640): 1:1 은 시계 · 한마디 단추가 더 있어 진영 알약 숫자가 잘리고 [턴 끝] 이 두 줄이 되던 것 */
+.endbtn{white-space:nowrap}
+@media (max-width:700px){
+  .mapbar{gap:4px}
+  .mapbar .pill{font-size:12px;padding:3px 6px}
+  .mapbar .endbtn{font-size:16px;padding-left:8px;padding-right:8px}
+}
+/* 낮은 화면(가로 폰): 대기실 고르기 판이 화면 아래 · 위쪽 승수 알약까지 넘치지 않게 */
+.roomopts{max-height:100%;overflow-y:auto}
+@media (max-height:440px){
+  .roomopts{width:clamp(320px,52vw,440px);gap:5px;padding:6px 12px 8px}
+  .roomopts .gens{gap:4px}
+  .roomopts .gen{width:32px}
+  .roomopts .lab{width:34px}
+  .roomopts .row2 .btn{padding-left:4px;padding-right:4px;white-space:nowrap}
+  .roomopts .emos button{font-size:13px;min-height:28px;padding:1px 7px}
+}
 .timepill.warn{background:#C8344F!important}
 .saybox{position:absolute;right:max(12px,var(--safe-r));top:calc(52px + var(--safe-t));background:var(--white);border:3px solid var(--ink);border-radius:16px;padding:4px 12px;font-size:17px;box-shadow:0 3px 0 var(--ink);animation:feedin .2s ease-out;pointer-events:none;z-index:6}
-.watchnote{display:none;position:absolute;left:50%;bottom:max(14px,var(--safe-b));transform:translateX(-50%);color:var(--white);-webkit-text-stroke:1.2px var(--ink);paint-order:stroke fill;font-size:18px;pointer-events:none}
+.watchnote{display:none;position:absolute;left:50%;width:max-content;max-width:90vw;text-align:center;bottom:max(14px,var(--safe-b));transform:translateX(-50%);color:var(--white);-webkit-text-stroke:1.2px var(--ink);paint-order:stroke fill;font-size:18px;pointer-events:none}
 #action.watch .dpad,#action.watch .abtns,#action.watch .keyhint{display:none}
 #action.watch .watchnote{display:block}
 
