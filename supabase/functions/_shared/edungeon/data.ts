@@ -240,8 +240,8 @@ export const KNIGHTS: Record<Elem, Knight> = {
       { n: '커다란 폭풍', d: '범위 +25%', r: 1.25 }, { n: '긴 폭풍', d: '지속 시간 +40%', dur: 1.4 }] },
   ] },
 };
-/** 기술 등급: 1등급이 기본, 하나 오를 때마다 피해 +7% */
-export const rankMul = (rank: number): number => 1 + 0.07 * Math.max(0, rank - 1);
+/** 기술 등급: 1등급이 기본, 하나 오를 때마다 피해가 는다. 끼우는 스킬(1 … 6) +15%, 기본 공격(0) +7% (주인 요청 2026-12-29: 스킬에 찍는 1점이 더 세게) */
+export const rankMul = (rank: number, i: number): number => 1 + (i ? 0.15 : 0.07) * Math.max(0, rank - 1);
 
 // ── 장비 ──
 export const GRADES = [
