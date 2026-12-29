@@ -310,6 +310,10 @@ canvas.hero-cv, canvas.big-cv, .opt canvas, .shop-keeper canvas { image-renderin
 .shop-keeper { display: flex; align-items: center; gap: 8px; background: var(--panel-strong); border-radius: var(--radius-item); padding: 4px 10px; }
 .shop-keeper canvas { width: 56px; height: 70px; flex: none; }
 .shop-keeper p { font-size: 14px; }
+/* 낮은 화면에서는 상점이 길어 안에서 넘긴다 → 나가기는 늘 아래에 보이게 */
+.card.pop.shop #bye { position: sticky; bottom: 6px; z-index: 1; }
+/* 보스 층 결과 카드도 같다: 다음 층으로 단추가 접힌 아래에 숨어, 노란 다음 구역 칸이 단추처럼 보이던 것 */
+.card.pop.result .btns { position: sticky; bottom: -14px; z-index: 1; margin-bottom: -14px; padding: 6px 0 14px; background: var(--panel); }
 
 /* ---------- 탑을 다 오른 뒤 · 엔딩 ---------- */
 .done-card { text-align: center; }
