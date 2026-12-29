@@ -29,7 +29,7 @@ button, input { font: inherit; color: inherit; }
 
 /* ---------- 공통 ---------- */
 .bar { display: flex; align-items: center; gap: 8px; min-height: 40px; flex: none; }
-.bar .back { background: none; border: 0; color: var(--white); font-size: 16px; cursor: pointer; padding: 6px 4px; text-decoration: none; text-shadow: 0 2px 0 var(--outline); }
+.bar .back { background: none; border: 0; color: var(--white); font-size: 16px; cursor: pointer; padding: 6px 4px; text-decoration: none; text-shadow: 0 2px 0 var(--outline); white-space: nowrap; }
 .bar h2 { flex: 1; margin: 0; text-align: center; font-weight: normal; font-size: var(--fs-title); color: var(--white); -webkit-text-stroke: 2px var(--outline); paint-order: stroke fill; }
 .bar .spacer { flex: 1; }
 .bar h2 + .spacer { flex: 0 0 84px; }
@@ -160,7 +160,7 @@ button, input { font: inherit; color: inherit; }
 
 /* ---------- 메뉴 버튼 · 지도 · 스테이지 · 강화 (4단계) ---------- */
 .screen[class*='bg-'] { background: var(--bg); }
-.light { color: var(--white); text-shadow: 0 2px 0 var(--outline); font-size: 14px; }
+.light { color: var(--white); -webkit-text-stroke: 3px var(--outline); paint-order: stroke fill; font-size: 14px; }
 .menu-btns { display: flex; flex-direction: column; gap: 10px; flex: none; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .star-pill { color: var(--primary-deep); }
@@ -262,6 +262,8 @@ button, input { font: inherit; color: inherit; }
 @media (max-width: 360px) {
   .row2.row3 { gap: 6px; }
   .row3 .btn { font-size: 15px; gap: 3px; padding-left: 3px; padding-right: 3px; }
+  /* 잠긴 '끝없는 길 🔒' 의 자물쇠가 아랫줄로 떨어지지 않게 */
+  #endless { font-size: 16px; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
 }
 /* 안 만난 요괴: 외곽선 색 실루엣 */
 img.unseen { filter: brightness(0); opacity: 0.4; }
