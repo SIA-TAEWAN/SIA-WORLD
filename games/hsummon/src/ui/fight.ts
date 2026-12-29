@@ -7,7 +7,7 @@ import { BOND_TEXT } from '../../../../supabase/functions/_shared/hsummon/bonds-
 import type { ArReplay } from '../../../../supabase/functions/_shared/hsummon/arena.ts';
 import { fightOf, gearOpen, tierOpen, type Reward, type XpGain } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import type { BattleView } from '../battle/scene';
-import { bgOf, faceOf } from '../battle/looks';
+import { UI, bgOf, faceOf } from '../battle/looks';
 import { elDot, num, $, calm, G, NAV, call, closePop, confirmPop, esc, ic, icon, pop, rewardTiles, showToast, synChips, flash, title as popTitle } from './core';
 import { SETTINGS } from '../settings';
 import { TUT } from '../tut';
@@ -16,7 +16,7 @@ import { growNudge } from '../grow';
 import { starCrit } from '../stars';
 import { ambient, bigText, confetti, shakeApp } from './fx';
 import { STORY } from './story';
-import { sfxPace, starSfx } from '../sfx';
+import { sfxPace, starSfx, warmSkills } from '../sfx';
 import { showCutin } from './cutin';
 
 let view: BattleView | null = null;
@@ -452,6 +452,7 @@ export async function watchReplay(r: ArReplay): Promise<boolean> {
     $('#stage').style.backgroundImage = `url("${bg.far}")`;
     $('#stage').classList.add('loading');
     buttons(b, null); hud(b, title);
+    warmSkills([...r.my, ...r.foe].flatMap((x) => (x ? [x.c] : [])));
     await view.begin(b, bg, [...r.my.filter((x): x is NonNullable<typeof x> => !!x), ...r.foe]);
     $('#stage').classList.remove('loading');
     ambient($('#stage'), 0);
@@ -515,6 +516,7 @@ async function fightOnce(kind: FightKind, id: number, tier: number, resume: bool
   $('#stage').style.backgroundImage = `url("${bg.far}")`;
   $('#stage').classList.add('loading');
   buttons(b, null); hud(b, title);
+  warmSkills([...run.my, ...f.waves.flat()].flatMap((x) => (x ? [x.c] : [])));
   await view.begin(b, bg, [...run.my.filter((x): x is NonNullable<typeof x> => !!x), ...f.waves.flat()]);
   $('#stage').classList.remove('loading');
   ambient($('#stage'), kind === 'stage' ? region : kind === 'tower' ? 7 : 0);
@@ -632,7 +634,7 @@ async function fightOnce(kind: FightKind, id: number, tier: number, resume: bool
   if (win && kind === 'stage' && !hard && isBossStage(id) && out.first) {
     await playStory((region - 1) * 3 + 2);
     // 새 지역이 열렸다: 이름이 크게 지나간다
-    if (region < REGIONS.length) { bigText((region + 1) + '. ' + REGIONS[region].name, 'gold', '새 지역이 열렸어요', icon('em_region')); confetti('big'); G.d.sfx('region_open'); }
+    if (region < REGIONS.length) { bigText((region + 1) + '. ' + REGIONS[region].name, 'gold', '새 지역이 열렸어요', UI['map_' + (region + 1)] ?? icon('em_region'), !!UI['map_' + (region + 1)]); confetti('big'); G.d.sfx('region_open'); }
   }
   if (act === 'next') return fightOnce(kind, kind === 'tower' ? id + 1 : nextId, tier, false);
   if (act === 'again') return fightOnce(kind, id, tier, false);

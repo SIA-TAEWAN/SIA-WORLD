@@ -444,10 +444,11 @@ class BattleScene extends Phaser.Scene {
             this.fx(ult[s.u.c] ?? el + '_pillar', this.W * side, this.H * 0.55, this.H * 0.9, ult[s.u.c] ? null : ELEM_COLOR[s.u.elem], 700);
             this.fx(el + '_ring', this.W * side, this.H * 0.7, this.W * 0.8, ELEM_COLOR[s.u.elem], 600);
             this.fxm.core.flash(0xffffff, 0.26);
-            this.hooks.sfx('skill_' + s.u.elem);
+            // 그 캐릭터의 소리, 없으면 속성의 소리. 필살기는 같은 소리를 한 음 낮고 크게
+            this.hooks.sfx(`sk_${s.u.c}|skill_${s.u.elem}`, 0.89, 1.15);
           } else if (e.a === 1) {
             s.say(e.name, '#9fe8ff');
-            this.hooks.sfx('skill_' + s.u.elem);
+            this.hooks.sfx(`sk_${s.u.c}|skill_${s.u.elem}`);
           } else this.hooks.sfx('swing');
           const lead = e.a === 2 ? 260 : 200;
           s.attack(kind, lead);

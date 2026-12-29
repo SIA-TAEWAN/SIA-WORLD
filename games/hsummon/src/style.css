@@ -770,6 +770,9 @@ html.calm .bigfx { animation-name: bigfxcalm; animation-timing-function: linear;
 .pop .emb { display: block; width: 84px; height: 84px; margin: -6px auto -8px; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(var(--dk), .35)); animation: embin .5s both cubic-bezier(.2, 1.6, .4, 1); }
 @keyframes embin { from { transform: scale(.3) rotate(-14deg); opacity: 0; } to { transform: none; opacity: 1; } }
 .bigfx img { width: 92px; height: 92px; margin: -58px 0 -2px; object-fit: contain; filter: drop-shadow(0 3px 5px rgba(var(--dk), .45)); }
+/* 새 지역: 문양 대신 그 지역의 풍경 (map_*.webp — 5:3) 을 액자에 넣어 띠 위에 건다 */
+.bigfx.wide img { width: min(74vw, 300px); height: auto; aspect-ratio: 5 / 3; margin: -40px 0 6px; object-fit: cover; border-radius: 14px; border: 3px solid var(--gold2); box-shadow: 0 0 0 2px rgba(var(--dk), .55), 0 6px 14px rgba(var(--dk), .5); filter: none; }
+@media (max-height: 480px) { .bigfx.wide img { width: 200px; margin-top: -24px; } }
 html.calm .pop .emb { animation: none; }
 @media (prefers-reduced-motion: reduce) { .pop .emb { animation: none; } }
 /* 튜토리얼의 손 그림 (ui/tut.ts — public/art/ui/hand.webp, 다 받으면 SVG 손가락을 대신한다) */
@@ -1190,7 +1193,7 @@ html.calm .btrack.full i, html.calm .bcard.ready { animation: none; }
 /* 지난 이야기 목록: 지역 그림 띠 (보스 얼굴 · 이름 · 본 편 수) 아래에 한 줄 소개와 세 편의 단추 */
 .srow.art { padding: 0 0 9px; overflow: hidden; background: var(--raised); box-shadow: 0 3px 0 var(--shade); gap: 7px; }
 .srow.art > small { padding: 0 11px; } .srow.art > .three { padding: 0 9px; }
-.sr-pic { position: relative; height: 74px; background: var(--sunk) center 38% / cover no-repeat; border-bottom: 2px solid var(--line2); }
+.sr-pic { position: relative; height: 74px; background: var(--sunk) center 56% / cover no-repeat; border-bottom: 2px solid var(--line2); }
 .sr-pic::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(var(--dk), .7), rgba(var(--dk), .05) 70%); }
 .sr-pic img { position: absolute; right: 10px; bottom: 0; width: 72px; height: 72px; object-fit: contain; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .5)); z-index: 1; }
 .sr-pic b { position: absolute; left: 12px; bottom: 9px; z-index: 1; font-size: 18px; color: var(--on-dark); text-shadow: 0 2px 3px #000; }

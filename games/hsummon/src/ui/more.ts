@@ -147,7 +147,7 @@ function stories(): void {
   const names = ['시작', '보스 앞', '보스 뒤'];
   // 본 이야기만 열린다. '보스 뒤' 는 첫 클리어 직후 한 번만 뜨므로, 그때 못 봤어도 (앱을 닫음 · 저장 실패) 그 지역의 보스를 깼으면 여기서 볼 수 있다
   const seen = (i: number, k: number): boolean => s.story.includes(i * 3 + k) || (k === 2 && s.stars[i * 10 + 9] > 0);
-  const rows = REGIONS.map((r, i) => `<div class="srow art${[0, 1, 2].some((k) => seen(i, k)) ? '' : ' off'}"><div class="sr-pic" style="background-image:url('${bgOf('stage', i * 10).far}')"><img alt="" src="${faceOf(r.boss)}" /><b>${i + 1}. ${r.name}</b><span class="sr-n">${[0, 1, 2].filter((k) => seen(i, k)).length}/3</span></div><small>${r.story}</small><div class="three">${[0, 1, 2].map((k) => `<button class="btn${seen(i, k) ? ' seen' : ''}" type="button" data-s="${i * 3 + k}"${seen(i, k) ? '' : ' disabled'}>${seen(i, k) ? ic('story') : lockIc()}${names[k]}</button>`).join('')}</div></div>`).join('');
+  const rows = REGIONS.map((r, i) => `<div class="srow art${[0, 1, 2].some((k) => seen(i, k)) ? '' : ' off'}"><div class="sr-pic" style="background-image:url('${UI['map_' + (i + 1)] ?? bgOf('stage', i * 10).far}')"><img alt="" src="${faceOf(r.boss)}" /><b>${i + 1}. ${r.name}</b><span class="sr-n">${[0, 1, 2].filter((k) => seen(i, k)).length}/3</span></div><small>${r.story}</small><div class="three">${[0, 1, 2].map((k) => `<button class="btn${seen(i, k) ? ' seen' : ''}" type="button" data-s="${i * 3 + k}"${seen(i, k) ? '' : ' disabled'}>${seen(i, k) ? ic('story') : lockIc()}${names[k]}</button>`).join('')}</div></div>`).join('');
   const p = pop(`${title('지난 이야기', 'story')}<div class="list">${rows}</div>`, { wide: true });
   for (const b of p.querySelectorAll<HTMLElement>('[data-s]')) b.onclick = () => { void playStory(Number(b.dataset.s), true).then(stories); };
 }
@@ -181,6 +181,7 @@ function settings(): void {
     ${row('skipGacha', 'gacha', '뽑기 연출 건너뛰기')}
     ${row('calm', 'auto', '움직임 줄이기', '흔들림 · 번쩍임 · 색종이를 빼요')}
     ${row('vib', 'skill', '전투 진동', '세게 치고 맞을 때 휴대폰이 떨려요')}
+    ${row('voice', 'sound', '안내 목소리', '튜토리얼에서 기사가 말해요')}
     <button class="row plate setrow" type="button" id="tutAgain">${ic('new')}<span><b>튜토리얼 다시 보기</b><small>처음의 안내를 한 번 더 따라가요</small></span><i class="arr"></i></button></div>`, { wide: true });
   $('#snd', p).onclick = () => G.d.openSound();
   $('#tutAgain', p).onclick = () => { closePop(); if (!startTut(true)) showToast('지금은 볼 수 없어요'); };
