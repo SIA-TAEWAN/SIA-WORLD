@@ -178,11 +178,21 @@ export class BattlePlay {
     fort.textContent = !cfg.fort ? '' : cfg.defender === this.my ? '🏰 요새 방어 +30%' : '🏰 적 요새 방어 +30%';
     this.hud();
     // 첫 전투 안내가 떠 있으면 닫을 때까지 전투를 멈춰 두고, 닫으면 '전투 준비!' (안내와 배너가 겹치지 않게)
+    let waiting = 0;
+    let begun = false;
     this.firstHint(() => {
+      begun = true;
+      cancelAnimationFrame(waiting);
       this.banner('전투 준비!');
       hooks.sfx('survBossWarn');
       this.ticker.start();
     });
+    // 안내가 떠 있는 동안에도 전장을 그린다 (그림이 늦게 와도 보이게) — 안 그리면 안내 뒤가 까맣다
+    if (!begun) {
+      const show = () => { this.draw(); waiting = requestAnimationFrame(show); };
+      waiting = requestAnimationFrame(show);
+      this.off.push(() => cancelAnimationFrame(waiting));
+    }
   }
   private general: string;
   private generals: [string, string];

@@ -122,7 +122,7 @@ button, input { font: inherit; color: inherit; }
 
 .toast {
   position: absolute; left: 50%; top: calc(120px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 90; background: var(--outline); color: var(--white);
-  border-radius: var(--radius-item); padding: 10px 16px; font-size: 16px; line-height: 1.4; max-width: 90%; text-align: center; word-break: keep-all; pointer-events: none;
+  border-radius: var(--radius-item); padding: 10px 16px; font-size: 16px; line-height: 1.4; width: max-content; max-width: 90%; text-align: center; word-break: keep-all; pointer-events: none;
   animation: toast-in 160ms ease-out;
 }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }

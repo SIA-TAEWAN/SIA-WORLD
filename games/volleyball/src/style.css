@@ -104,7 +104,7 @@ button, input { font: inherit; color: inherit; }
 .room-row.full { opacity: 0.6; cursor: default; }
 .room-row .av { width: 40px; height: 40px; border-radius: 50%; border: var(--line-thin) solid var(--outline); background: var(--white); object-fit: cover; flex: none; }
 .room-row .rn { flex: 1; min-width: 0; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.room-row .rn small { display: block; color: var(--ink-soft); font-size: 12px; }
+.room-row .rn small { display: block; color: var(--ink-soft); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 .room-row .tag { flex: none; font-size: 13px; padding: 2px 9px; }
 .room-row .tag.wait { background: var(--win); }
 .room-row .tag.busy { background: var(--pink); }

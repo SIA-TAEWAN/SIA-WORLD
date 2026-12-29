@@ -598,7 +598,7 @@ export function startApp(o: AppOpts) {
     // 활약상
     const stats = r.heroes[me];
     const ids = Object.keys(stats).filter((id) => HERO[id]).sort((a, b) => score(stats[b]) - score(stats[a]));
-    const mvp = me === 0 ? r.mvp[0] : ids[0] ?? null;
+    const mvp = me === 0 ? r.mvp[0] : ids[0] && score(stats[ids[0]]) > 0 ? ids[0] : null;
     $('resStats').innerHTML = `<tr><th></th><th>피해</th><th>성</th><th>처치</th><th>소환</th></tr>` + (ids.length
       ? ids.map((id) => {
         const s = stats[id];

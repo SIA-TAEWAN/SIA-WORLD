@@ -10,7 +10,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--sky-deep); outl
 
 .btn, .small, .back, .mission { background: #fff; border: 3px solid var(--outline); border-radius: 16px; box-shadow: 0 4px 0 var(--outline); color: var(--ink); text-decoration: none; transition: transform 80ms; }
 .btn { display: inline-block; padding: 10px 20px; font-size: 18px; min-height: 48px; }
-.small, .back { border-radius: 12px; box-shadow: 0 3px 0 var(--outline); padding: 6px 12px; min-height: 42px; font-size: 15px; display: inline-flex; align-items: center; }
+.small, .back { border-radius: 12px; box-shadow: 0 3px 0 var(--outline); padding: 6px 12px; min-height: 42px; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; }
 .btn.primary { background: linear-gradient(var(--primary-light), var(--primary)); }
 .btn:active, .small:active, .mission:active, .back:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--outline); filter: brightness(1.06); }
 .mission.locked:active { transform: none; box-shadow: 0 4px 0 var(--ink-soft); filter: none; }
@@ -111,4 +111,8 @@ kbd { font: inherit; font-size: 13px; background: var(--outline); color: #fff; p
 #panel { overflow-x: hidden; }
 .cf { position: fixed; top: 0; width: 9px; height: 14px; border-radius: 2px; pointer-events: none; animation: cfFall 2s linear backwards; }
 @media (max-height: 480px) { #rkL { width: 52px; height: 52px; font-size: 34px; } #rkS { font-size: 24px; } }
+/* 좁은 폰(640~820px): 무전 글이 오른쪽 위 '기체 100%' 를 덮지 않게 그 아래로 */
+@media (max-width: 820px) and (max-height: 480px) { #radio { top: 104px; } }
+/* 훈련 비행: 무전 글이 안내 판(game.js 의 훈련 판)과 겹치지 않게 그 아래로 */
+@media (max-height: 480px) { #radio.train { top: max(172px, calc(31vh + 44px)); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

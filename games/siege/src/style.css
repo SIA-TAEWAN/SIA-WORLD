@@ -39,7 +39,7 @@ img{-webkit-user-drag:none}
 .row2{display:flex;gap:8px;justify-content:center}
 .row2 .btn{flex:1}
 .tag{display:inline-block;background:var(--pink);color:var(--white);border-radius:999px;padding:1px 10px;font-size:14px;margin:2px}
-.toast{position:fixed;left:50%;bottom:calc(20px + var(--safe-b));transform:translate(-50%,20px);background:var(--ink);color:var(--white);border-radius:999px;padding:10px 18px;font-size:16px;opacity:0;pointer-events:none;transition:.2s;z-index:120;text-align:center;max-width:90vw}
+.toast{position:fixed;left:50%;bottom:calc(20px + var(--safe-b));transform:translate(-50%,20px);background:var(--ink);color:var(--white);border-radius:999px;padding:10px 18px;font-size:16px;opacity:0;pointer-events:none;transition:.2s;z-index:120;text-align:center;width:max-content;max-width:90vw}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 .in-game .toast{bottom:auto;top:calc(86px + var(--safe-t))}
 /* 결과 창: 위 머리띠(승리 · 별)도 아래 버튼(다음 판)도 가리지 않게 버튼 줄 바로 위에 */
@@ -462,3 +462,14 @@ body:has(#result:not(.hidden)) .toast{bottom:calc(84px + var(--safe-b))}
 .back,.seg button,.slot,.pool .hero,.ctile,.emo,.reprow,.bancard{transition:scale 80ms,filter 80ms}
 .back:active,.seg button:active,.slot:active,.pool .hero:active,.ctile:active,.emo:active,.reprow:active:not(:disabled),.bancard:active{scale:.95;filter:brightness(1.08)}
 .stage.locked:active{scale:.98}
+/* 아주 낮은 화면(640×360): 출전 준비의 [순위] 단추와 '보급 나팔' 이름이 잘리지 않게 */
+@media (max-height:385px){
+  .stagepanel{padding:5px 8px 8px;gap:4px}
+  .stagepanel .big{min-height:42px}
+  .skillpick .seg{gap:3px}
+  .stagepanel .skillpick .seg button,.roomopts .skillpick .seg button{font-size:11px;letter-spacing:-.8px;padding:2px 0;min-height:32px}
+  .stagepanel .foe img{width:28px;height:28px}
+  .stagepanel .foe.boss img{width:34px;height:34px}
+  #prepInfo .hint{line-height:1.2;margin:1px 0}
+  .bestrow .btn{min-height:30px;padding:2px 10px}
+}

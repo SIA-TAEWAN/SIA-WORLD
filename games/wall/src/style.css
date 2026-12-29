@@ -157,7 +157,7 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
 .sheet > .btn.big { margin-top: 4px; }
 .row { display: flex; gap: 8px; justify-content: center; }
 .row .btn { flex: 1; min-height: 46px; }
-.rules { margin: 0; padding-left: 22px; font-family: var(--font-body); font-size: 15px; line-height: 1.5; display: flex; flex-direction: column; gap: 4px; }
+.rules { margin: 0; padding-left: 22px; font-family: var(--font-body); font-size: 15px; line-height: 1.5; display: flex; flex-direction: column; gap: 4px; word-break: keep-all; }
 .rules li::marker { color: var(--accent); }
 /* 첫 AI 판 전에 한 번 보이는 안내 */
 .coach { padding: 2px 4px 4px; }
@@ -165,7 +165,7 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
 
 .toast {
   position: absolute; left: 50%; top: calc(110px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 90; background: var(--outline); color: var(--white);
-  border-radius: var(--radius-item); padding: 10px 16px; font-size: 16px; line-height: 1.4; max-width: 90%; text-align: center; word-break: keep-all; pointer-events: none;
+  border-radius: var(--radius-item); padding: 10px 16px; font-size: 16px; line-height: 1.4; width: max-content; max-width: 90%; text-align: center; word-break: keep-all; pointer-events: none;
   animation: toast-in 160ms ease-out;
 }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }

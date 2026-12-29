@@ -98,7 +98,7 @@ body{background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 55%,var(-
 .teamcard small{font-size:13px;color:var(--ink-soft)}
 .face{position:relative;aspect-ratio:1;border-radius:16px;background:radial-gradient(circle,#FFF4C2,#9FD6FF 75%);border:3px solid var(--ink);display:grid;place-items:center;overflow:hidden}
 .face img{width:90%;height:90%;object-fit:contain}
-.face .pos{position:absolute;left:3px;bottom:2px;font-size:11px;background:var(--pill);color:var(--white);border-radius:999px;padding:0 6px}
+.face .pos{position:absolute;left:3px;bottom:2px;font-size:11px;background:rgba(42,26,16,.72);color:var(--white);border-radius:999px;padding:0 6px}
 .face.outf{background:radial-gradient(circle,#FFF4C2,#FFC2CF 75%)}
 .face.empty{background:var(--track);border-style:dashed;border-color:var(--empty-line);color:var(--ink-soft)}
 .seg{display:flex;gap:4px;background:var(--pill);border-radius:999px;padding:3px}
@@ -292,7 +292,7 @@ body.bs-l{--bs:1.18}
   #title > *,#league > *,#team > *,#pvp > *{zoom:1.3}
   #pop{zoom:1.25}
 }
-.toast{position:fixed;left:50%;bottom:calc(20px + var(--safe-b));transform:translate(-50%,20px);background:var(--ink);color:var(--white);border-radius:999px;padding:10px 18px;font-size:16px;opacity:0;pointer-events:none;transition:.2s;z-index:120;text-align:center;max-width:90vw}
+.toast{position:fixed;left:50%;bottom:calc(20px + var(--safe-b));transform:translate(-50%,20px);background:var(--ink);color:var(--white);border-radius:999px;padding:10px 18px;font-size:16px;opacity:0;pointer-events:none;transition:.2s;z-index:120;text-align:center;width:max-content;max-width:90vw}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 .titlewrap{flex:1;display:flex;align-items:center;justify-content:center;gap:clamp(12px,4vw,56px);min-height:0}
 .titlecol{display:flex;flex-direction:column;align-items:center;min-width:260px}
@@ -329,3 +329,5 @@ body.bs-l{--bs:1.18}
 .cheer{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}
 .cheer i{position:absolute;top:-14px;width:9px;height:13px;border-radius:2px;animation:cheerFall 2.2s linear forwards}
 @media (prefers-reduced-motion:reduce){.screen,.overlay,.overlay .pop,.res.fresh h2,.res.fresh h2 .troic,.res.fresh .restab tr,.res.fresh .notes .tag{animation:none}}
+/* 아주 낮은 화면(640×360): 설정 창 맨 아래 조작 안내 줄이 잘리지 않게 */
+@media (max-height:385px){.optrow{margin:2px 0}.optrow .seg button{min-height:29px}.optrow ~ .popbtns{margin-top:6px}.optrow ~ .hint{margin:4px 0 0}}

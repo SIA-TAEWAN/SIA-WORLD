@@ -1522,7 +1522,7 @@ function showShop() {
 
 // ---------- 쉼터 ----------
 
-function showRest() {
+function showRest(doneText = '푹 쉬었어요!') {
   const run = ctx.run!;
   const rs = run.rest!;
   const healN = restHeal(run);
@@ -1534,7 +1534,7 @@ function showRest() {
       <p class="scene-say">모닥불 앞에서 잠시 쉬어 가요. 쉬거나, 대장간에서 카드를 강화해요.</p></div>
     ${
       rs.done
-        ? '<div class="card center"><b>푹 쉬었어요!</b></div>'
+        ? `<div class="card center"><b>${doneText}</b></div>`
         : `<div class="btns">
       <button class="btn big" id="heal" ${heals > 0 ? '' : 'disabled'}>쉬기 <small>체력 +${heals}${healN === 0 ? ' (여의주 조각: 회복 불가)' : heals === 0 ? ' (체력 가득)' : ''}</small></button>
       <button class="btn big" id="up" ${can.length ? '' : 'disabled'}>카드 강화 <small>${restUpgrades(run)}장</small></button>
@@ -1542,7 +1542,7 @@ function showRest() {
     }
     <div class="grow"></div>
     <button class="btn primary big" id="leave">지도로 ▶</button>`);
-  bindBar(s, showRest);
+  bindBar(s, () => showRest(doneText));
   on(s, '#heal', () => {
     send({ t: 'heal' });
     sfx('win');
@@ -1552,7 +1552,7 @@ function showRest() {
     const n = Math.min(restUpgrades(run), can.length);
     pickCards('강화할 카드 (강화 후 모습)', can, n, 'up', (uids) => {
       send({ t: 'upgrade', uids });
-      showRest();
+      showRest('카드를 강화했어요!');
     }, () => null);
   });
   on(s, '#leave', () => {

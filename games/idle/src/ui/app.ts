@@ -475,7 +475,7 @@ export function startUi(d: UiDeps): void {
     else if (ds.lead !== undefined) void act('lead', [Number(ds.lead)]);
     else if (ds.look !== undefined) void act('look', [Number(ds.look), !s.female[Number(ds.look)]]);
     else if (ds.pick !== undefined) { d.sfx('button'); pickPop(s); }
-    else if (ds.skill) { const [name, lv] = ds.skill.split('|'); d.sfx('button'); info(name, [s.level >= Number(lv) ? '전투 화면의 궁극기 버튼으로 써요' : `${lv}레벨에 열려요`]); }
+    else if (ds.skill) { const [name, lv] = ds.skill.split('|'); d.sfx('button'); info(name, [s.level < Number(lv) ? `${lv}레벨에 열려요` : B.jobLevel[jobOf(s.level) - 1] > Number(lv) ? '전직해서 더 강한 궁극기로 바뀌었어요' : '전투 화면의 궁극기 버튼으로 써요']); }
     else if (ds.show !== undefined) { d.sfx('button'); togglePet(Number(ds.show)); drawPanel(true); }
     else if (ds.feed !== undefined) {
       const i = Number(ds.feed);

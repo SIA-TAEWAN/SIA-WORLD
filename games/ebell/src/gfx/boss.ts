@@ -79,6 +79,16 @@ function make(name: string, src: T.Group): BossModel {
 
 /** 이 게임만의 기사 몸 (src/art/knight/<이름>.glb · .webp, 던전의 scripts/knight-glb.mjs body 로 만든다). 동작은 던전 기사의 것을 같이 쓴다 */
 const KGLB = import.meta.glob<string>('../art/knight/*.glb', { eager: true, query: '?url', import: 'default' }), KTEX = import.meta.glob<string>('../art/knight/*.webp', { eager: true, query: '?url', import: 'default' });
+/**
+ * 리나의 뼈대는 처음 자세가 옆(+x)을 보고 왼쪽 · 오른쪽 뼈의 이름이 서로 바뀌어 있다 → 앞(+z)을 보게 돌리고 이름을 바로잡는다.
+ * 골반에서 돌린다: 맨 위에서 돌리면 동작을 옮길 때(hero3d.ts 의 pre) 한 번 더 돌아간다
+ */
+function facing(o: T.Object3D): void {
+  o.traverse((b) => { if ((b as T.Bone).isBone) b.name = b.name.replace(/^(Left|Right)/, (w) => (w === 'Left' ? 'Right' : 'Left')); });
+  const hips = o.getObjectByName('Hips')!; o.updateMatrixWorld(true);
+  const up = hips.parent!.getWorldQuaternion(new T.Quaternion()), turn = up.clone().invert().multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), -Math.PI / 2)).multiply(up);
+  hips.quaternion.premultiply(turn); hips.position.applyQuaternion(turn);
+}
 const kGot: Record<string, { scene: T.Object3D; map: T.Texture }> = {}, kAsked: Record<string, Promise<void> | undefined> = {};
 export const hasKnight = (name: string): boolean => !!KGLB[`../art/knight/${name}.glb`] && !!KTEX[`../art/knight/${name}.webp`];
 /** 다 받았으면 몸과 그림, 아직이면 null (받는 대로 done). 못 받았으면 'none' */
@@ -86,7 +96,7 @@ export function loadKnight(name: string, done: () => void): { scene: T.Object3D;
   if (bad.has('k:' + name) || !hasKnight(name)) return 'none';
   if (kGot[name]) return kGot[name];
   kAsked[name] ??= Promise.all([new GLTFLoader().loadAsync(KGLB[`../art/knight/${name}.glb`]), new T.TextureLoader().loadAsync(KTEX[`../art/knight/${name}.webp`])]).then(([g, map]) => {
-    map.flipY = false; map.anisotropy = 4; map.colorSpace = T.SRGBColorSpace; kGot[name] = { scene: g.scene, map };
+    map.flipY = false; map.anisotropy = 4; map.colorSpace = T.SRGBColorSpace; if (name === 'rina') facing(g.scene); kGot[name] = { scene: g.scene, map };
   }, () => { bad.add('k:' + name); });
   void kAsked[name]!.then(done); return null;
 }

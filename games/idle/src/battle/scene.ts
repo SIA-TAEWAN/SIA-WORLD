@@ -562,11 +562,15 @@ class Battle extends Phaser.Scene {
     this.textLive++;
     t.style.setStyle({ fontFamily: F_UI, fontSize: `${Math.round(size * this.u)}px`, color, stroke: crit ? '#8a1408' : '#3a2208', strokeThickness: Math.round((crit ? 6 : 4) * this.u) }, false);
     if (t.text === text) t.updateText(); else t.setText(text);
-    t.setPosition(x, y).setDepth(crit ? 26 : 25).setAlpha(1).setAngle(0).setVisible(true);
+    // 화면 끝의 몬스터 위에서도 숫자가 잘리지 않게 안쪽으로 당긴다 (크게 튀어나올 때도, 제 크기로 돌아온 뒤에도)
+    const at = x, fit = (scale: number): number => { const half = (t.width * scale) / 2 + 4; return half * 2 >= this.W ? this.W / 2 : Math.min(this.W - half, Math.max(half, at)); };
+    const from = CALM ? 1 : big ? (crit ? 2.2 : 1.55) : 0.55;
+    x = fit(1);
+    t.setPosition(fit(from), y).setDepth(crit ? 26 : 25).setAlpha(1).setAngle(0).setVisible(true);
     // 작게 튀어나와 제 크기로 (살짝 넘쳤다 돌아온다). 치명타 · 기술은 크게 튀어나와 줄어든다
-    t.setScale(CALM ? 1 : big ? (crit ? 2.2 : 1.55) : 0.55);
+    t.setScale(from);
     if (crit && !CALM) t.setAngle(Math.random() < 0.5 ? -10 : 10);
-    this.tweens.add({ targets: t, y: y - (crit ? 44 : 34) * this.u, scale: 1, angle: 0, duration: big ? 300 : 220, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: t, x, y: y - (crit ? 44 : 34) * this.u, scale: 1, angle: 0, duration: big ? 300 : 220, ease: 'Back.easeOut' });
     // 치명타: 자리를 잡은 뒤 부르르 떤다
     if (crit && !CALM) this.tweens.add({ targets: t, x: x + 3.5 * this.u, delay: 300, duration: 38, yoyo: true, repeat: 2, ease: 'Sine.easeInOut' });
     this.tweens.add({ targets: t, alpha: 0, delay: crit ? hold + 180 : hold, duration: 260, onComplete: () => {
@@ -577,7 +581,9 @@ class Battle extends Phaser.Scene {
   }
   private say(text: string, color: number, sec: number): void {
     this.banner?.destroy();
-    const t = (this.banner = this.add.text(this.W / 2, this.H * 0.45, text, {
+    // 작은 폰에서는 위쪽 스테이지 칸 · 던전 띠 (화면 위에서 102px 까지) 에 가리지 않게 그 아래에
+    const css = this.H / (this.game.canvas.clientHeight || this.H);
+    const t = (this.banner = this.add.text(this.W / 2, Math.max(this.H * 0.45, 104 * css + 20 * this.u), text, {
       fontFamily: F_UI, fontSize: `${Math.round(30 * this.u)}px`, color: `#${color.toString(16).padStart(6, '0')}`, stroke: '#3a2208', strokeThickness: Math.round(6 * this.u),
     }).setOrigin(0.5).setDepth(40).setScale(0.6).setAlpha(0));
     this.tweens.add({ targets: t, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });

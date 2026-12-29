@@ -142,7 +142,7 @@ body:has(.praise-note:not(.hidden)) .toast,body:has(.room.deco) .toast{top:calc(
 .tray-main{flex:1;display:flex;align-items:center;gap:10px}
 .tray-scene{flex:1}
 .bagslot{display:flex;flex-direction:column;align-items:center;width:64px;flex:none}
-.bagslot small{font-size:13px;color:var(--white);-webkit-text-stroke:1px var(--outline);paint-order:stroke fill}
+.bagslot small{font-size:13px;color:var(--ink)}
 .bag{width:56px;height:70px;cursor:grab;touch-action:none;animation:breathe 2.4s ease-in-out infinite}
 .bag svg,.drag-bag svg,.bag img,.drag-bag img{width:100%;height:100%;display:block;object-fit:contain;-webkit-user-drag:none}
 .bag{position:relative}
@@ -403,7 +403,7 @@ body:has(.praise-note:not(.hidden)) .toast,body:has(.room.deco) .toast{top:calc(
 .pot.add small{font-size:12px;background:var(--white);border:2px solid var(--outline);border-radius:999px;padding:0 6px;white-space:nowrap;display:flex;align-items:center;gap:2px}
 .pot.add .coin-ico{width:14px;height:14px;vertical-align:-2px}
 .canslot{display:flex;flex-direction:column;align-items:center;width:72px;flex:none}
-.canslot small{font-size:13px;color:var(--white);-webkit-text-stroke:1px var(--outline);paint-order:stroke fill}
+.canslot small{font-size:13px;color:var(--ink)}
 .can{width:70px;height:56px;cursor:grab;touch-action:none;animation:breathe 2.4s ease-in-out infinite}
 .can img,.can svg,.drag-can img,.drag-can svg{width:100%;height:100%;display:block;object-fit:contain;-webkit-user-drag:none}
 .can.lifted{opacity:.25;animation:none}
@@ -449,6 +449,7 @@ body:has(.praise-note:not(.hidden)) .toast,body:has(.room.deco) .toast{top:calc(
 .bag-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .bag-cell{background:var(--white);border:2px solid var(--line-soft);border-radius:12px;padding:4px;display:flex;flex-direction:column;align-items:center;position:relative}
 .bag-cell .sico{width:40px;height:40px;font-size:24px}
+.bag-cell .swatch{width:38px;height:32px}
 .bag-cell small{font-size:11px;text-align:center;line-height:1.2}
 .bag-cell b{position:absolute;right:4px;top:2px;font-weight:normal;font-size:12px;color:var(--accent)}
 
@@ -512,10 +513,10 @@ body:has(.praise-note:not(.hidden)) .toast,body:has(.room.deco) .toast{top:calc(
 /* 벽지 · 바닥 · 커튼 (그림을 새로 그리지 않고 기존 색 값으로) */
 .room:not([data-wall=wall_cream]) .wall-art{background-image:none!important}
 .room:not([data-wall=wall_cream]) .baseboard{display:block!important}
-.room[data-wall=wall_mint] .wall{background:repeating-linear-gradient(90deg,var(--nyang-mint-pale) 0 22px,var(--roulette-autumn) 22px 26px)}
-.room[data-wall=wall_pink] .wall{background:radial-gradient(circle at 12px 12px,var(--roulette-summer) 0 4px,transparent 5px) 0 0/26px 26px,radial-gradient(circle at 25px 25px,var(--roulette-summer) 0 4px,transparent 5px) 0 0/26px 26px,var(--nyang-peach-pale)}
-.room[data-wall=wall_sky] .wall{background:repeating-linear-gradient(90deg,rgba(156,199,242,.45) 0 14px,transparent 14px 28px),repeating-linear-gradient(0deg,rgba(156,199,242,.45) 0 14px,transparent 14px 28px),var(--nyang-sky-pale)}
-.room[data-wall=wall_night] .wall{background:radial-gradient(circle at 8px 10px,var(--primary-light) 0 1.6px,transparent 2.4px) 0 0/34px 30px,radial-gradient(circle at 24px 22px,var(--panel) 0 1.2px,transparent 2px) 0 0/34px 30px,linear-gradient(var(--pang-board),var(--pang-cell-alt))}
+.room[data-wall=wall_mint]>.wall{background:repeating-linear-gradient(90deg,var(--nyang-mint-pale) 0 22px,var(--roulette-autumn) 22px 26px)}
+.room[data-wall=wall_pink]>.wall{background:radial-gradient(circle at 12px 12px,var(--roulette-summer) 0 4px,transparent 5px) 0 0/26px 26px,radial-gradient(circle at 25px 25px,var(--roulette-summer) 0 4px,transparent 5px) 0 0/26px 26px,var(--nyang-peach-pale)}
+.room[data-wall=wall_sky]>.wall{background:repeating-linear-gradient(90deg,rgba(156,199,242,.45) 0 14px,transparent 14px 28px),repeating-linear-gradient(0deg,rgba(156,199,242,.45) 0 14px,transparent 14px 28px),var(--nyang-sky-pale)}
+.room[data-wall=wall_night]>.wall{background:radial-gradient(circle at 8px 10px,var(--primary-light) 0 1.6px,transparent 2.4px) 0 0/34px 30px,radial-gradient(circle at 24px 22px,var(--panel) 0 1.2px,transparent 2px) 0 0/34px 30px,linear-gradient(var(--pang-board),var(--pang-cell-alt))}
 .room[data-floor=floor_maple] .floor-art{filter:brightness(1.13) saturate(.8)}
 .room[data-floor=floor_walnut] .floor-art{filter:brightness(.74) saturate(1.15) hue-rotate(-6deg)}
 .room[data-floor=floor_mint] .floor-art,.room[data-floor=floor_pink] .floor-art{background-image:none!important}
@@ -561,12 +562,13 @@ body:has(.praise-note:not(.hidden)) .toast,body:has(.room.deco) .toast{top:calc(
 .dcard .dico img,.dcard .dico svg{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
 .dcard small{font-size:12px;line-height:1.15;text-align:center}
 .dcard em{position:absolute;right:-4px;top:-8px;font-style:normal;font-size:11px;background:var(--white);border:2px solid var(--outline);border-radius:999px;padding:0 5px}
+.dcard em .coin-ico{width:12px;height:12px;border-width:1.5px;margin-right:2px;vertical-align:-2px;background:var(--primary)}
 .dcard.on{opacity:.55;cursor:default}
 .dcard.style{cursor:pointer;touch-action:pan-x}
 .dcard.style.sel{background:var(--panel-strong);box-shadow:inset 0 0 0 3px var(--primary)}
 .dcard.style.lock{background:var(--track)}
 .dcard.shopcard{cursor:pointer;touch-action:pan-x}
-.deco-hint{margin:0;font-size:13px;color:var(--white);-webkit-text-stroke:1px var(--outline);paint-order:stroke fill;text-align:center}
+.deco-hint{margin:0;font-size:13px;color:var(--ink);word-break:keep-all;text-align:center}
 .deco-ghost{position:fixed;left:0;top:0;z-index:5000;pointer-events:none;filter:drop-shadow(0 6px 0 rgba(42,26,16,.3))}
 .deco-ghost img,.deco-ghost svg{width:100%;height:100%;object-fit:contain;display:block}
 .deco-ghost.bad{opacity:.6;filter:grayscale(.6) drop-shadow(0 0 4px var(--lose))}
@@ -745,7 +747,7 @@ a.adopt-back{display:inline-flex;align-items:center;color:var(--ink);text-decora
 .room.deco .furn.clash .pic{filter:drop-shadow(0 0 2px var(--lose)) drop-shadow(0 0 3px var(--lose))}
 .deco-flip{position:absolute;left:0;top:0;z-index:4700;border-radius:50%;font-size:22px;background:var(--primary)}
 .deco-grid b.pocket{position:absolute;background:repeating-linear-gradient(45deg,rgba(232,106,90,.75) 0 3px,rgba(232,106,90,.25) 3px 7px)}
-.deco-hint.warn{color:var(--primary)}
+.deco-hint.warn{color:var(--primary);background:var(--ink);border-radius:10px;padding:1px 8px}
 .deco-ghost.mirror>*{transform:scaleX(-1)}
 .deco-bar [data-save].warn{background:linear-gradient(var(--sky-bottom),var(--primary))}
 

@@ -113,7 +113,7 @@ button, input { font: inherit; color: inherit; }
 .result-card .mis-box .mis-line { text-align: center; margin: 4px 0 8px; font-size: 14px; }
 .result-card .mis-box .sia-missions.compact { margin: 0 0 10px; }
 /* 내 최고 기록 + 역대 순위 등급 (한 줄) */
-.best-line { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--white); font-size: 15px; text-shadow: 0 2px 0 var(--outline); }
+.best-line { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--white); font-size: 15px; -webkit-text-stroke: 3px var(--outline); paint-order: stroke fill; }
 .best-line .soft { color: var(--white); }
 .best-line .best-v { display: inline-flex; align-items: center; gap: 4px; }
 .best-line b { font-weight: normal; color: var(--primary); font-size: 19px; }

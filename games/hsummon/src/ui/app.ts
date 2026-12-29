@@ -322,6 +322,11 @@ function drawAdv(v: HTMLElement): void {
     v.querySelector('.regions .on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
     // 지금 할 스테이지가 화면 밖 (낮은 화면의 지도 아래쪽) 이면 보이는 데까지만 내린다
     v.querySelector('.stagemap .stage.next')?.scrollIntoView({ block: 'nearest' });
+    // 오른쪽에 더 있다는 화살표는 끝까지 넘기면 지운다
+    const rgs = v.querySelector<HTMLElement>('.regions')!;
+    const atEnd = (): void => { rgs.parentElement!.classList.toggle('end', rgs.scrollLeft + rgs.clientWidth >= rgs.scrollWidth - 8); };
+    atEnd();
+    rgs.onscroll = atEnd;
     for (const b of v.querySelectorAll<HTMLElement>('[data-rg]')) b.onclick = () => { region = Number(b.dataset.rg); v.scrollTop = 0; draw(); };
     for (const b of v.querySelectorAll<HTMLElement>('[data-st]')) b.onclick = () => prep('stage', Number(b.dataset.st), tier);
     onSeg(v, 'df', (id) => { diff = id; draw(); });

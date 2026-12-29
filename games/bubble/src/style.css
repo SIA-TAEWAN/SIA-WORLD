@@ -130,7 +130,7 @@ button{font:inherit;color:inherit}
 .unlock{display:flex;gap:12px;align-items:center;text-align:left}
 .unlock img{width:72px;height:72px}
 .unlock small.d{display:block;color:var(--ink-soft);font-size:13px;margin-top:4px}
-.toast{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--ink);color:var(--white);border-radius:999px;padding:9px 18px;font-size:16px;opacity:0;pointer-events:none;transition:.2s;z-index:60;text-align:center;max-width:90vw}
+.toast{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--ink);color:var(--white);border-radius:999px;padding:9px 18px;font-size:16px;opacity:0;pointer-events:none;transition:.2s;z-index:60;text-align:center;width:max-content;max-width:90vw}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 
 /* ---------- 판 위 버튼 ---------- */
@@ -257,6 +257,11 @@ button{font:inherit;color:inherit}
   .seat img{height:min(84px,20vh)}
   .emo-chip{font-size:13px;min-height:26px;padding:1px 7px}
   .room-row{min-height:44px}
+}
+/* 높이 360 폰: 친구가 들어와 연결 표시 줄이 늘어도 한마디 두 줄이 잘리지 않게 */
+@media (max-height:380px){
+  .roompick{gap:2px;padding:5px 10px}
+  .roompick .reg small{display:none}
 }
 
 

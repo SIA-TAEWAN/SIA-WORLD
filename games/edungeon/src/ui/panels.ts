@@ -8,7 +8,7 @@ import { GAMBLE_FIND, abyssOpen, optSpan, canWord, forgeGold, journeyNow, mixOf,
 import { sfx } from '../sfx';
 import { gearArt } from './gearart';
 import { saveSet, set } from '../settings';
-import { buzz, G, act, ask, banner, draw, face, gain, gemLines, gemPic, gemPlaceName, gemText, gemTitle, icon, itemCell, itemColor, itemInfo, knightName, mastLines, mastName, mmss, num, on, optText, pct, pic, pop, setLines, sheet, skillImg, slotName, slotPic, toast, unpop, shut, versus, cost, find, wearSfx } from './core';
+import { buzz, G, act, ask, banner, draw, face, gain, gemLines, gemPic, gemPlaceName, gemText, gemTitle, icon, itemCell, itemColor, itemInfo, josa, knightName, mastLines, mastName, mmss, num, on, optText, pct, pic, pop, setLines, sheet, skillImg, slotName, slotPic, toast, unpop, shut, versus, cost, find, wearSfx } from './core';
 import { forge } from './forge';
 import { together } from './together';
 
@@ -167,7 +167,7 @@ function mixFoot(): string {
 /** 새로 만든 장비를 크게 보여 준다 */
 export function born(it: Item, title: string, done: () => void): void {
   sfx(['get_ticket', 'get_ticket', 'gacha_rare', 'ed_hero', 'ed_legend', 'ed_myth'][it.g]); const ok = canWear(G.st, it), d = ok ? gain(it).d : 0;
-  const p = pop(`<h3 style="color:${itemColor(it)}">${title}</h3><div class="luck" style="--g:${itemColor(it)}">${itemInfo(it)}</div>${ok ? `<p class="c">전투력 <b class="${d > 0 ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${num(Math.abs(d))}</b></p>` : ''}<div class="row"><button class="btn gold" type="button" data-ok>좋아!</button></div>`); on(p, '[data-ok]', () => { unpop(); done(); });
+  const p = pop(`<h3 style="color:${itemColor(it)}">${title}</h3><div class="luck" style="--g:${itemColor(it)}">${itemInfo(it)}</div>${ok ? `<p class="c">전투력 <b class="${d > 0 ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${num(Math.abs(d))}</b></p>` : ''}<div class="row foot"><button class="btn gold" type="button" data-ok>좋아!</button></div>`); on(p, '[data-ok]', () => { unpop(); done(); });
 }
 function mixOn(p: HTMLElement): void {
   on(p, '[data-mt]', (e) => { mTab = e.dataset.mt as 'mix'; sfx('tap'); smith(); }); on(p, '[data-ms]', (e) => { mSlot = e.dataset.ms as SlotId; sfx('tap'); smith(); });
@@ -183,37 +183,37 @@ function mixOn(p: HTMLElement): void {
 function wordPick(w: number): void {
   const st = G.st, x = WORDS[w], l = [...Object.values(st.eq), ...sortBag(st.bag)].filter((it) => canWord(it, w) && canWear(st, it));
   const p = pop(`<h3>${x.n}</h3><div class="uq wdq c">◆ ${optText(x.o)}</div>${l.length ? `<div class="grid" style="grid-template-columns:repeat(4,1fr)">${l.map((it) => itemCell(it, { id: `data-i="${it.id}"`, worn: true })).join('')}</div>` : `<p class="c dim">새길 수 있는 희귀 이상 장비가 없어요</p>`}<div class="row"><button class="btn quiet" type="button" data-x>닫기</button></div>`);
-  on(p, '[data-i]', (e) => { const it = find(Number(e.dataset.i))!, c = wordCost(it); ask('조합식 새기기', `${itemName(it)}<br/>${it.w !== undefined ? `<span class="dim">지금 새긴 ${WORDS[it.w].n}은(는) 지워져요</span><br/>` : ''}보석은 사라져요${cost(c)}`, '새기기', () => void act('word', it.id, w).then((r) => { if (r) { sfx('gacha_legend'); smith(); toast(`${x.n}을(를) 새겼어요!`); } })); });
+  on(p, '[data-i]', (e) => { const it = find(Number(e.dataset.i))!, c = wordCost(it); ask('조합식 새기기', `${itemName(it)}<br/>${it.w !== undefined ? `<span class="dim">지금 새긴 ${josa(WORDS[it.w].n, '은', '는')} 지워져요</span><br/>` : ''}보석은 사라져요${cost(c)}`, '새기기', () => void act('word', it.id, w).then((r) => { if (r) { sfx('gacha_legend'); smith(); toast(`${josa(x.n, '을', '를')} 새겼어요!`); } })); });
 }
 /** 책의 효과를 새길 장비 고르기 */
 function imprint(s: SlotId, u: number): void {
   const st = G.st, x = UNIQUE[s][u], l = [...Object.values(st.eq), ...sortBag(st.bag)].filter((it) => it.s === s && canImprint(it) && canWear(st, it) && uniqOf(it) !== u);
-  const p = pop(`<h3>${x.n}</h3><div class="uq c">★ ${x.d}</div>${l.length ? `<div class="grid" style="grid-template-columns:repeat(4,1fr)">${l.map((it) => itemCell(it, { id: `data-i="${it.id}"`, worn: true })).join('')}</div>` : `<p class="c dim">새길 수 있는 ${slotName(s)}이(가) 없어요</p>`}<div class="row"><button class="btn quiet" type="button" data-x>닫기</button></div>`);
+  const p = pop(`<h3>${x.n}</h3><div class="uq c">★ ${x.d}</div>${l.length ? `<div class="grid" style="grid-template-columns:repeat(4,1fr)">${l.map((it) => itemCell(it, { id: `data-i="${it.id}"`, worn: true })).join('')}</div>` : `<p class="c dim">새길 수 있는 ${josa(slotName(s))} 없어요</p>`}<div class="row"><button class="btn quiet" type="button" data-x>닫기</button></div>`);
   on(p, '[data-i]', (e) => { const it = find(Number(e.dataset.i))!, c = imprintCost(it), was = uniqOf(it); ask('효과 새기기', `${itemName(it)}<br/>${was >= 0 ? `<span class="dim">지금 효과(${UNIQUE[s][was].n})는 지워져요</span><br/>` : ''}${cost(c)}`, '새기기', () => void act('imprint', it.id, u).then((r) => { if (r) { sfx('gacha_legend'); smith(); toast('새겼어요!'); } })); });
 }
 let shopTab: 'buy' | 'luck' | 'sell' = 'buy';
 /** 뽑기: 칸만 고른다 */
 async function gamble(s: SlotId): Promise<void> {
   const r = await act('gamble', s); if (!r) return; const it = r.item as Item, d = canWear(G.st, it) ? gain(it).d : 0; sfx(['get_ticket', 'get_ticket', 'gacha_rare', 'gacha_hero', 'gacha_legend'][it.g]); shop();
-  const p = pop(`<div class="luck" style="--g:${itemColor(it)}">${itemInfo(it)}</div>${canWear(G.st, it) ? `<p class="c">전투력 <b class="${d > 0 ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${num(Math.abs(d))}</b></p>` : ''}<div class="row"><button class="btn" type="button" data-x>닫기</button><button class="btn gold" type="button" data-y ${G.st.gold >= gambleGold(G.st) ? '' : 'disabled'}>${icon('coin').replace('/>', 'width="18" height="18"/>')}${num(gambleGold(G.st))} 한 번 더</button></div>`);
+  const p = pop(`<div class="luck" style="--g:${itemColor(it)}">${itemInfo(it)}</div>${canWear(G.st, it) ? `<p class="c">전투력 <b class="${d > 0 ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${num(Math.abs(d))}</b></p>` : ''}<div class="row foot"><button class="btn" type="button" data-x>닫기</button><button class="btn gold" type="button" data-y ${G.st.gold >= gambleGold(G.st) ? '' : 'disabled'}>${icon('coin').replace('/>', 'width="18" height="18"/>')}${num(gambleGold(G.st))} 한 번 더</button></div>`);
   on(p, '[data-y]', () => void gamble(s));
 }
 export function shop(tab?: 'buy'): void {
   if (tab) shopTab = tab; const st = G.st, left = nextDayAt(G.api.now()) - G.api.now(), sellable = sortBag(st.bag).filter((x) => !x.x);
   const p = sheet('shop', '상인', `${banner('shop', `좋은 물건 들어왔어!<small>새 물건까지 ${Math.floor(left / 3_600_000)}시간 ${Math.floor((left % 3_600_000) / 60_000)}분</small>`, '#6fce8a')}<div class="tabs"><button type="button" data-t="buy" class="${shopTab === 'buy' ? 'on' : ''}">사기</button><button type="button" data-t="luck" class="${shopTab === 'luck' ? 'on' : ''}">뽑기</button><button type="button" data-t="sell" class="${shopTab === 'sell' ? 'on' : ''}">팔기</button></div>
     ${shopTab === 'buy' ? `${st.shop.items.map((it, i) => (it ? `<div class="card row" style="align-items:center">${itemCell(it, { big: true, up: true, id: `data-v="${i}"` })}<div class="grow"><span style="color:${itemColor(it)}">${itemName(it)}</span><br/><span class="dim t">${GRADES[it.g].n}</span></div><button class="btn gold sm" type="button" data-b="${i}">${icon('coin').replace('/>', 'width="18" height="18"/>')}${num(buyGold(it))}</button></div>` : '')).join('') || '<p class="c dim">오늘 물건은 다 팔렸어요</p>'}`
-      : shopTab === 'luck' ? `<p class="c" style="margin:4px 0 10px">어떤 장비를 뽑을까? <span class="chip">${icon('coin')}<span class="${st.gold < gambleGold(st) ? 'bad' : ''}">${num(gambleGold(st))}</span></span></p><div class="lucks">${SLOTS.map((s) => `<button type="button" data-l="${s.id}" ${st.gold < gambleGold(st) ? 'disabled' : ''}><span>${slotPic(s.id)}<i>?</i></span>${s.n}</button>`).join('')}</div><div class="card t odds">${gradePct(GAMBLE_FIND).slice(0, 5).map((x, i) => `<span style="color:${GRADES[i].c}">${GRADES[i].n}<b>${x.toFixed(1)}%</b></span>`).join('')}</div>`
+      : shopTab === 'luck' ? `<p class="c" style="margin:4px auto 10px">어떤 장비를 뽑을까? <span class="chip">${icon('coin')}<span class="${st.gold < gambleGold(st) ? 'bad' : ''}">${num(gambleGold(st))}</span></span></p><div class="lucks">${SLOTS.map((s) => `<button type="button" data-l="${s.id}" ${st.gold < gambleGold(st) ? 'disabled' : ''}><span>${slotPic(s.id)}<i>?</i></span>${s.n}</button>`).join('')}</div><div class="card t odds">${gradePct(GAMBLE_FIND).slice(0, 5).map((x, i) => `<span style="color:${GRADES[i].c}">${GRADES[i].n}<b>${x.toFixed(1)}%</b></span>`).join('')}</div>`
       : sellable.length ? `<div class="grid">${sellable.map((x) => itemCell(x, { id: `data-s="${x.id}"`, up: true })).join('')}</div>` : '<p class="c dim">팔 장비가 없어요</p>'}`, shopTab === 'sell' ? `<button class="btn gold" type="button" data-sellall ${sellable.length ? '' : 'disabled'}>한 번에 팔기</button>` : '', { right: purse() });
   on(p, '[data-sellall]', sellMany);
   on(p, '[data-l]', (e) => void gamble(e.dataset.l as SlotId));
   on(p, '[data-t]', (e) => { shopTab = e.dataset.t as 'buy'; shop(); }); on(p, '[data-b]', (e) => void act('buy', Number(e.dataset.b)).then((r) => { if (r) { sfx('buy'); shop(); toast('가방에 넣었어요'); } }));
-  on(p, '[data-v]', (e) => { const it = G.st.shop.items[Number(e.dataset.v)]; if (it) pop(`${canWear(G.st, it) ? `${versus(it, gain(it).key)}<div class="vi">${itemInfo(it, false)}</div>` : itemInfo(it)}<div class="row"><button class="btn quiet" type="button" data-x>닫기</button></div>`); });
+  on(p, '[data-v]', (e) => { const it = G.st.shop.items[Number(e.dataset.v)]; if (it) pop(`${canWear(G.st, it) ? `${versus(it, gain(it).key)}<div class="vi">${itemInfo(it, false)}</div>` : itemInfo(it)}<div class="row foot"><button class="btn quiet" type="button" data-x>닫기</button></div>`); });
   on(p, '[data-s]', (e) => { const it = find(Number(e.dataset.s)); if (!it) return; const q = pop(`${itemInfo(it)}<div class="row"><button class="btn quiet" type="button" data-x>닫기</button><button class="btn gold" type="button" data-y>${num(sellGold(it))}골드에 팔기</button></div>`); on(q, '[data-y]', () => void act('sell', [it.id]).then((r) => { if (r) { sfx('sell'); sfx('coin'); unpop(); shop(); } })); });
 }
 export function stash(): void {
   const st = G.st, box = (n: string, l: Item[], max: number, at: string, up: boolean) => `<div class="card"><div class="opt" style="padding:0 0 8px"><span>${n}</span><b class="${l.length >= max ? 'bad' : 'dim'}">${l.length}/${max}</b></div><div class="grid">${cells(sortBag(l), max, at, up)}</div></div>`;
   const p = sheet('stash', '공용 창고', `${banner('stash', '내 캐릭터 모두가<br/>함께 쓰는 창고', '#ffc84a')}${box('공용 창고', st.stash, K.stash, 'data-o', true)}${box('가방', st.bag, K.bag, 'data-i', true)}`);
-  const ask1 = (id: number, into: boolean) => { const it = find(id); if (!it) return; const ok = canWear(G.st, it), q = pop(`${ok ? `${versus(it, gain(it).key)}<div class="vi">${itemInfo(it, false)}</div>` : `${itemInfo(it)}<p class="c dim">${knightName(KINDS.weapon[it.b!].who!)}에게 주면 좋아요</p>`}<div class="row"><button class="btn quiet" type="button" data-x>닫기</button><button class="btn gold" type="button" data-y>${into ? '창고에 넣기' : '가방으로 꺼내기'}</button></div>`); on(q, '[data-y]', () => void act('stash', id, into).then((r) => { if (r) { wearSfx(it); unpop(); stash(); } })); };
+  const ask1 = (id: number, into: boolean) => { const it = find(id); if (!it) return; const ok = canWear(G.st, it), q = pop(`${ok ? `${versus(it, gain(it).key)}<div class="vi">${itemInfo(it, false)}</div>` : `${itemInfo(it)}<p class="c dim">${knightName(KINDS.weapon[it.b!].who!)}에게 주면 좋아요</p>`}<div class="row foot"><button class="btn quiet" type="button" data-x>닫기</button><button class="btn gold" type="button" data-y>${into ? '창고에 넣기' : '가방으로 꺼내기'}</button></div>`); on(q, '[data-y]', () => void act('stash', id, into).then((r) => { if (r) { wearSfx(it); unpop(); stash(); } })); };
   on(p, '[data-o]', (e) => ask1(Number(e.dataset.o), false)); on(p, '[data-i]', (e) => ask1(Number(e.dataset.i), true));
 }
 
