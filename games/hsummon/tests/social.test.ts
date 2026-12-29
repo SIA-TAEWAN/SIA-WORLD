@@ -36,11 +36,11 @@ describe('도우미', () => {
     const low = run(acct(10, 12), 'hpFind').state;
     for (const x of low.hp!.list) expect(x.s.lv).toBeLessThanOrEqual(12);
   });
-  it('데려가면 상태에 있는 능력치로만 싸운다: 기기가 능력치를 보내도 쓰지 않는다 · 레벨은 내 최고 + 10 까지', () => {
+  it('데려가면 상태에 있는 능력치로만 싸운다: 기기가 능력치를 보내도 쓰지 않는다 · 레벨은 내 최고까지', () => {
     const s = find(acct(20));
     const r = run(s, 'start', ['stage', 5, 0, 11]);
     const my = r.state.run!.my, at = r.state.run!.hp!.at;
-    expect(my[at]).toMatchObject({ c: 'b_dragon', lv: 60, st: 4, tr: 0 });
+    expect(my[at]).toMatchObject({ c: 'b_dragon', lv: 50, st: 3, tr: 0 });
     expect(r.state.run!.u![at]).toBe(0);
     expect(my.filter(Boolean).length).toBe(4);
     // 가장 약한 내 캐릭터 (전투력이 가장 낮은 물의 기사) 자리에 들어갔다
@@ -52,11 +52,26 @@ describe('도우미', () => {
     expect(err(() => run(s, 'start', ['stage', 5, 0, 999]))).toBe('no helper');
     expect(run(s, 'start', ['stage', 5, 0]).soc).toBeUndefined();
   });
+  it('빌린 캐릭터의 장비와 도감 보너스는 내 수준까지만', () => {
+    const at = (s: HsState, gear: [string, number][], dex = 80) => {
+      const t = run(s, 'hpFind', [], { soc: { helpers: [{ i: 11, n: '하나', s: { c: 'b_dragon', st: 4, lv: 100, tr: 5, gear, dex } }] } }).state;
+      const r = run(t, 'start', ['stage', 5, 0, 11]).state.run!;
+      return r.my[r.hp!.at]!;
+    };
+    const s = acct(20);
+    s.dex = { k_fire: 2, k_water: 1 };
+    // 가진 장비가 없으면 뺀다
+    expect(at(s, [['w_l1', 5], ['a_l2', 5]])).toMatchObject({ gear: [], dex: 3 });
+    s.gears = [{ u: 50, g: 'w_l2', p: 2, lk: 0 }, { u: 51, g: 'w_r1', p: 5, lk: 0 }, { u: 52, g: 'a_r1', p: 3, lk: 0 }] as HsState['gears'];
+    // 등급이 같으면 강화만, 더 높으면 내 것으로, 내 것보다 못하면 그대로
+    expect(at(s, [['w_l1', 5], ['a_l2', 5], ['x_l1', 5]]).gear).toEqual([['w_l1', 2], ['a_r1', 3]]);
+    expect(at(s, [['w_r2', 5], ['a_r2', 1]], 2)).toMatchObject({ gear: [['w_r2', 5], ['a_r2', 1]], dex: 2 });
+  });
   it('같은 캐릭터가 있으면 그 자리, 빈자리가 있으면 거기 · 앞줄 차례를 지킨다', () => {
     const s = find(acct(20));
     const a = run(s, 'start', ['stage', 5, 0, 12]).state.run!;
     expect(a.my.filter((x) => x?.c === 'k_fire').length).toBe(1);
-    expect(a.my[a.hp!.at]!.lv).toBe(52);
+    expect(a.my[a.hp!.at]!.lv).toBe(50);
     s.team = [2, 3, 0, 0];
     const b = run(s, 'start', ['stage', 5, 0, 11]).state.run!;
     expect(b.my.filter(Boolean).length).toBe(3);

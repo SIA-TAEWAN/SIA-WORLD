@@ -14,6 +14,8 @@ import { growNudge } from '../grow';
 let mode: 'team' | 'chars' | 'gears' = 'team';
 /** 기사단에서 지금 보는 작은 탭 (app.ts 가 '새로 열린 장비' 점을 지울 때 본다) */
 export const teamMode = (): string => mode;
+/** '팀 바꾸기' · '편성'으로 올 때: 캐릭터 · 장비를 보고 있었어도 팀 화면을 편다 */
+export function showTeam(): void { mode = 'team'; pickSlot = -1; selling = null; }
 /** 캐릭터 창의 작은 탭: 정보 · 성장 · 장비 · 인연 (ui/bond.ts) */
 let dTab = 'info';
 let filter: Elem | '' = '';

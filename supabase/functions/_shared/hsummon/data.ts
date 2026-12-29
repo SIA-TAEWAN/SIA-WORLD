@@ -3,6 +3,11 @@
  * 같은 상태 · 같은 입력이 다른 결과를 내게 바뀌면 HS_RULES 를 올린다 (진행 중이던 전투는 '옛 규칙'으로 버려진다).
  */
 export const HS_RULES = 7;
+/**
+ * 저장할 글자를 n 자까지 자른다. 그림 글자 (이모지) 가운데가 잘려 반쪽만 남거나 제어 글자가 섞이면 DB (jsonb) 가 저장을 통째로 거절하므로 그런 것은 뺀다.
+ * u 표시가 있는 정규식은 짝이 맞는 이모지를 한 글자로 읽어, 짝 없는 반쪽만 걸린다
+ */
+export const cutText = (v: unknown, n: number): string => String(v ?? '').slice(0, n).replace(/[\u0000-\u001f\ud800-\udfff]/gu, '');
 
 export type Elem = 'fire' | 'water' | 'wind' | 'earth' | 'lightning' | 'nature' | 'poison' | 'gravity' | 'light' | 'dark';
 export const ELEMS: Elem[] = ['fire', 'water', 'wind', 'earth', 'lightning', 'nature', 'poison', 'gravity', 'light', 'dark'];

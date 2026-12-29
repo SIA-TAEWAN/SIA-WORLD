@@ -47,6 +47,8 @@ export const dcOf = (v: unknown, day: number): DcState => { const x = (v && type
 /** open = 이 스테이지를 깨면 열린다 (3-10) · hpX = 보통 보스 체력의 몇 배 (쓰러지지 않게) · steps = 주간 누적 점수 · rewards = 그 단계의 보상 */
 export const WB = {
   open: 30, tries: 2, limit: 12, hpX: 400, gm: 2,
+  /** 보스의 레벨은 가장 높은 캐릭터보다 이만큼까지만 낮아진다 (레벨이 아주 낮은 캐릭터를 섞어 잣대만 낮추지 못하게) */
+  lvGap: 20,
   steps: [5000, 15000, 30000, 50000],
   /** 주간 보스로 나오지 않는 보스 (같은 팀으로 재면 점수가 다른 보스의 1/5 — scripts/sim-wb.ts) */
   skip: ['b_slime', 'b_guardian'] as string[],
@@ -56,8 +58,8 @@ export const WB = {
 } as const;
 const WB_POOL = BOSSES.filter((c) => !WB.skip.includes(c));
 export const wbBoss = (week: number): string => WB_POOL[mix(week) % WB_POOL.length];
-/** 내 팀의 평균 레벨 (보스의 레벨) */
-export const wbLevel = (my: (Spec | null)[]): number => { const l = my.filter((x): x is Spec => !!x); return l.length ? Math.max(1, Math.round(l.reduce((a, x) => a + x.lv, 0) / l.length)) : 1; };
+/** 내 팀의 평균 레벨 (보스의 레벨). 가장 높은 캐릭터의 레벨 − WB.lvGap 아래로는 내려가지 않는다 */
+export const wbLevel = (my: (Spec | null)[]): number => { const l = my.filter((x): x is Spec => !!x); return l.length ? Math.max(1, Math.round(l.reduce((a, x) => a + x.lv, 0) / l.length), Math.max(...l.map((x) => x.lv)) - WB.lvGap) : 1; };
 /** 주간 보스의 기믹: 쓰러지지 않는 보스라 '체력이 절반 아래' 에서 켜지는 졸개 소환은 뺀다 */
 export const wbGm = (c: string): Gm[] => gimmicks(c, WB.gm).filter((g) => g.k !== 'summon');
 const wbSpec = (week: number, lv: number, hpX: number): Spec => {

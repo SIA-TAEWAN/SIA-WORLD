@@ -158,7 +158,7 @@ function hud(b: Battle, title: string): void {
     .map((x, i) => `<span class="${x.u.side ? 'foe' : 'me'}${i === 0 && b.cur ? ' now' : ''}" data-u="${x.u.i}"><img alt="" src="${faceOf(x.u.c, Math.min(x.u.st, 4))}" /></span>`).join('');
   if (order !== hudKey[0]) { hudKey[0] = order; $('#order').innerHTML = order; }
   const allies = b.units.filter((u) => u.side === 0).map((u) => `<div class="ally${u.dead ? ' dead' : ''}${b.cur === u ? ' now' : ''}" data-u="${u.i}"><img alt="" src="${faceOf(u.c, Math.min(u.st, 4))}" />
-    <div><div class="pbar hp"><i style="width:${Math.max(0, (u.hp * 100) / u.max)}%"></i></div><div class="pbar gold"><i style="width:${hasUlt(u.def, u.st) ? u.gauge : 0}%"></i></div><div class="stb">${u.dead ? '' : badges(u, 4)}</div></div></div>`).join('');
+    <div><div class="pbar hp"><i style="width:${Math.max(0, (u.hp * 100) / u.max)}%"></i></div><div class="pbar gold"><i style="width:${hasUlt(u.def, u.st) ? u.gauge : 0}%"></i></div><div class="stb">${u.dead ? '' : badges(u, 2)}</div></div></div>`).join('');
   if (allies !== hudKey[1]) { hudKey[1] = allies; $('#allies').innerHTML = allies; }
   warn(b);
   hudB = b;

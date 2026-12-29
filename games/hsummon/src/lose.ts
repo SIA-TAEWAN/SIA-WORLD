@@ -4,7 +4,7 @@
  * 앞에 오는 것일수록 그 판에서 더 뚜렷했던 까닭이다 (점수 순).
  */
 import type { Battle } from '../../../supabase/functions/_shared/hsummon/battle.ts';
-import { CHAR, ELEM_NAME, GM_INFO, edge, wardBreakers } from '../../../supabase/functions/_shared/hsummon/data.ts';
+import { CHAR, ELEM_NAME, GM_INFO, K, edge, maxStage, wardBreakers } from '../../../supabase/functions/_shared/hsummon/data.ts';
 
 export type LoseGo = 'grow' | 'team' | 'gear';
 /** ic = 아이콘 이름 · text = 까닭 · fix = 해 볼 일 · go = 갈 곳 · u = 그 화면에서 열 캐릭터 (없으면 0) */
@@ -33,8 +33,11 @@ export function loseTips(b: Battle, info: LoseInfo, max = 3): LoseTip[] {
   // 레벨: 적보다 낮다
   const avg = team.length ? Math.round(team.reduce((a, x) => a + x.lv, 0) / team.length) : 0;
   if (info.foeLv > 0 && low && avg + 2 <= info.foeLv) {
-    const canUp = team.some((x) => x.lv < x.cap);
-    out.push({ w: 60 + Math.min(30, (info.foeLv - avg) * 3), id: 'level', ic: 'promote', text: `팀 레벨이 적보다 ${info.foeLv - avg} 낮아요 (평균 ${avg})`, fix: canUp ? '레벨을 올려요' : '별을 올리면 레벨 상한이 늘어요', go: 'grow', u: low.u });
+    // 갈 곳: 레벨을 올릴 수 있는 캐릭터 → 별을 더 올릴 수 있는 캐릭터 → 둘 다 없으면 편성 (다 자란 몬스터로 데려가지 않게)
+    const byLv = [...team].sort((x, y) => x.lv - y.lv);
+    const up = byLv.find((x) => x.lv < x.cap), star = byLv.find((x) => x.cap < K.lvCap[maxStage(CHAR[x.c]) - 1]);
+    out.push({ w: 60 + Math.min(30, (info.foeLv - avg) * 3), id: 'level', ic: 'promote', text: `팀 레벨이 적보다 ${info.foeLv - avg} 낮아요 (평균 ${avg})`,
+      fix: up ? '레벨을 올려요' : star ? '별을 올리면 레벨 상한이 늘어요' : '더 높이 자라는 캐릭터를 넣어요', go: up || star ? 'grow' : 'team', u: (up ?? star)?.u ?? 0 });
   }
   // 속성: 보스에게 불리한 캐릭터가 둘 이상이거나, 유리한 캐릭터가 없다
   const weak = mine.filter((u) => edge(u.elem, boss.elem) < 0).length;

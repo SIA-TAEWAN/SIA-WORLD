@@ -3,7 +3,7 @@
  * 스테이지 준비 창의 한 줄 (allyRow) → 고르는 창 (allyPop: 후보 셋과 내 대표).
  */
 import { CHAR, powerOf } from '../../../../supabase/functions/_shared/hsummon/data.ts';
-import { HP, hpCap, hpLeft, hpRep, type Helper } from '../../../../supabase/functions/_shared/hsummon/helper.ts';
+import { HP, hpCap, hpLeft, hpRep, hpTop, type Helper } from '../../../../supabase/functions/_shared/hsummon/helper.ts';
 import { charOf, specOf, type HsState } from '../../../../supabase/functions/_shared/hsummon/rules.ts';
 import { $, G, call, charCard, esc, ic, num, ownCard, pop, showToast, title } from './core';
 
@@ -18,7 +18,7 @@ export async function allyPop(pick: (x?: Helper) => void): Promise<void> {
   if (!(await call('hpFind'))) return;
   const s = G.s, hp = s.hp;
   if (!hp) return;
-  const top = s.chars.reduce((a, c) => Math.max(a, c.lv), 1);
+  const top = hpTop(s, { specOf });
   const rows = hp.list.map((x) => {
     const c = hpCap(x.s, top);
     return `<div class="row plate hpone">${asSpan(charCard(c.c, { st: c.st, lv: c.lv, tr: c.tr, cls: 'small' }))}<span><b>${esc(x.n)}</b><small>${CHAR[c.c].name}${x.i < 0 ? ' · 용병' : ''}<br/>${ic('power', '전투력')}${num(powerOf(c))}</small></span><button class="btn" type="button" data-hp="${x.i}">함께</button></div>`;
