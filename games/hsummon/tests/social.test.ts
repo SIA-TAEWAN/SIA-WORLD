@@ -36,11 +36,11 @@ describe('도우미', () => {
     const low = run(acct(10, 12), 'hpFind').state;
     for (const x of low.hp!.list) expect(x.s.lv).toBeLessThanOrEqual(12);
   });
-  it('데려가면 상태에 있는 능력치로만 싸운다: 기기가 능력치를 보내도 쓰지 않는다 · 레벨은 내 최고 + 10 까지', () => {
+  it('데려가면 상태에 있는 능력치로만 싸운다: 기기가 능력치를 보내도 쓰지 않는다 · 레벨은 내 최고까지', () => {
     const s = find(acct(20));
     const r = run(s, 'start', ['stage', 5, 0, 11]);
     const my = r.state.run!.my, at = r.state.run!.hp!.at;
-    expect(my[at]).toMatchObject({ c: 'b_dragon', lv: 60, st: 4, tr: 0 });
+    expect(my[at]).toMatchObject({ c: 'b_dragon', lv: 50, st: 3, tr: 0 });
     expect(r.state.run!.u![at]).toBe(0);
     expect(my.filter(Boolean).length).toBe(4);
     // 가장 약한 내 캐릭터 (전투력이 가장 낮은 물의 기사) 자리에 들어갔다
@@ -56,7 +56,7 @@ describe('도우미', () => {
     const s = find(acct(20));
     const a = run(s, 'start', ['stage', 5, 0, 12]).state.run!;
     expect(a.my.filter((x) => x?.c === 'k_fire').length).toBe(1);
-    expect(a.my[a.hp!.at]!.lv).toBe(52);
+    expect(a.my[a.hp!.at]!.lv).toBe(50);
     s.team = [2, 3, 0, 0];
     const b = run(s, 'start', ['stage', 5, 0, 11]).state.run!;
     expect(b.my.filter(Boolean).length).toBe(3);

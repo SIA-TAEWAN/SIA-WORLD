@@ -16,7 +16,7 @@ import type { Char, HsState } from './rules.ts';
  * open = 이 스테이지를 깨면 열린다 (1-10) · tries = 하루에 빌리는 횟수 · list = 후보 수 · gap = 빌린 캐릭터의 레벨은 내 가장 높은 레벨 + gap 까지
  * reward · pay = 빌려준 쪽이 받는 것과 하루에 몇 통까지 (SQL _hsummon_lend_use 와 같다)
  */
-export const HP = { open: 10, tries: 3, list: 3, gap: 10, reward: { gold: 2000 }, pay: 3 } as const;
+export const HP = { open: 10, tries: 3, list: 3, gap: 0, reward: { gold: 2000 }, pay: 3 } as const;
 /** i = 후보의 번호 (사람은 1 이상, 용병은 −1 …) */
 export interface Helper { i: number; n: string; s: Spec }
 export interface HpState {
