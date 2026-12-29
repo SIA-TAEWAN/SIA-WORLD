@@ -6,6 +6,8 @@
  *  start     처음 화면에서 차례로 누를 것 (Playwright 선택자). 없으면 처음 화면만 본다
  *  settle    처음 화면을 기다리는 ms (기본 2500),  play 시작 뒤 돌려 보는 ms (기본 3000)
  *  wait      start 의 버튼 하나가 보일 때까지 기다리는 ms (기본 10000). 그만큼 테스트 제한 시간(60초)도 늘어난다
+ *  own       브라우저를 혼자 쓴다 (playwright.config.ts 가 묶음을 따로 만든다). GPU 없이 그리면 너무 무거워, 같은 브라우저를
+ *            이어 쓰는 다음 게임의 화면 찍기가 'Unable to capture screenshot' 으로 실패하던 게임에만
  *  glLoss    시작한 뒤 '휴대폰에서 오래 다른 앱에 갔다 오기'를 흉내 낸다: 숨김 → 2D 캔버스 비우기 + WebGL 잃기 → 되살림 → 보임,
  *            그 뒤 비웠던 그림이 다 돌아왔는지 본다 (shared/gl-guard.js). Phaser 게임 하나 · Canvas 2D 게임 하나 이상
  */
@@ -18,6 +20,7 @@ export interface SmokeGame {
   settle?: number;
   play?: number;
   wait?: number;
+  own?: boolean;
   glLoss?: boolean;
 }
 
@@ -71,9 +74,9 @@ export const GAMES: SmokeGame[] = [
   // 84MB 를 조각 280여 개로 받아 브라우저 저장소에 넣는 데 GitHub 검사에서는 몇 초지만, 바쁜 윈도우 컴퓨터에서는 10초에 절반쯤 받는다 → 넉넉히
   { dir: 'knights', name: '엘리멘탈 나이츠', landscape: true, start: ['#dlBtn', '#dlGo'], play: 15000, wait: 120_000 },
   // 방탈출 (Godot 브라우저판 40MB): 다운로드 창 → 시작 → 제목 화면까지
-  { dir: 'castle', name: '캐슬이스케이프', landscape: true, start: ['#dlBtn', '#dlGo'], play: 12000, wait: 120_000 },
+  { dir: 'castle', name: '방탈출 모음', landscape: true, start: ['#dlBtn', '#dlGo'], play: 12000, wait: 120_000 },
   // 미연시: 발렌타인데이는 방탈출과 같은 페이지(Godot), 크리스마스의꿈은 Phaser 라 캔버스만 있다 → 그림을 받을 시간을 두고 아무 데나 한 번 누른다
-  { dir: 'valentine', name: '발렌타인데이', landscape: true, start: ['#dlBtn', '#dlGo'], play: 12000, wait: 120_000 },
+  { dir: 'valentine', name: '발렌타인데이', landscape: true, start: ['#dlBtn', '#dlGo'], play: 12000, wait: 120_000, own: true },
   { dir: 'christmas', name: '크리스마스의꿈', landscape: true, start: ['#game canvas'], play: 8000 },
   // 첫 화면에서 시작을 누르면 바로 싸운다 (테스트 모드: 이 기기에만 저장) → 탭을 옮겨 본다
   { dir: 'idle', name: '키우기', start: ['#startBtn', '#tabKnight', '#tabGear', '#tabTrain'] },
