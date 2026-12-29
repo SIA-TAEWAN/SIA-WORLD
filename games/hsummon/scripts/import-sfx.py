@@ -19,6 +19,10 @@ SOUNDS = {
     "gate_common": (-7.5, 0.80),
     "gate_hero": (-6.0, 1.05),
     "gate_legend": (-4.5, 1.35),
+    "gacha_common": (-8.0, 0.90),
+    "gacha_rare": (-6.5, 1.10),
+    "gacha_hero": (-6.5, 1.40),
+    "gacha_legend": (-4.5, 1.80),
     "tut_step": (-11.0, 0.40),
     "tut_done": (-6.0, 1.20),
 }

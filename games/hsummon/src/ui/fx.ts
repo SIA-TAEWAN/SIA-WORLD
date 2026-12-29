@@ -29,11 +29,11 @@ export function roll(el: HTMLElement, from: number, to: number, render: (n: numb
 }
 
 /** 화면 가운데 큰 글자 한 번 ('LEVEL UP!' · 지역 이름 · 최고 층) */
-export function bigText(text: string, cls = '', sub = '', art = ''): void {
+export function bigText(text: string, cls = '', sub = '', art = '', wide = false): void {
   const el = document.createElement('div');
-  el.className = 'bigfx ' + cls;
+  el.className = 'bigfx ' + cls + (wide ? ' wide' : '');
   el.setAttribute('aria-hidden', 'true');
-  // 문양 그림 (레벨 업 · 새 지역 — public/art/ui/em_*.webp): 주소가 있을 때만, 못 받으면 글자만 남는다
+  // 문양 그림 (레벨 업 — public/art/ui/em_*.webp) · 가로로 긴 풍경 (wide: 새 지역 — map_*.webp): 주소가 있을 때만, 못 받으면 글자만 남는다
   if (art) { const im = document.createElement('img'); im.alt = ''; im.onerror = () => im.remove(); im.src = art; el.append(im); }
   const b = document.createElement('b');
   b.textContent = text;

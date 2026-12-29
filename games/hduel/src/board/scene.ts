@@ -9,7 +9,7 @@ import { canMerge, type RoundPreview } from '../../../../supabase/functions/_sha
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 import { guardGl } from '../../../../shared/gl-guard.js';
 import { KnightRig, cutRigTexture, rigTexture, type AttackKind } from '../../../idle/src/battle/rig';
-import { ELEM_COLOR, FIELD, FIELD_BG, FX, FX2, FX_ELEM, RIG_URL, lookOf } from './looks';
+import { BRIGHT_BG, ELEM_COLOR, FIELD, FIELD_BG, FX, FX2, FX_ELEM, RIG_URL, lookOf } from './looks';
 import { Fx, FX_PLUS, TONE } from './fx';
 
 export interface BoardHooks {
@@ -264,8 +264,8 @@ class BoardScene extends Phaser.Scene {
       }
       for (const kind of ['burst', 'slash']) { const k = `${FX_ELEM[d.elem]}_${kind}`; if (FX[k]) want.set(`fx:${k}`, FX[k]); }
       for (const [k, v] of Fx.wants(d.elem)) want.set(k, v);
-      const sk = Fx.skillArt(u);
-      if (sk) want.set(sk[0], sk[1]);
+      // 기술 그림: ★ 을 주지 않으면 (판을 시작할 때) 기본 · 각성 둘 다, 주면 그 ★ 이 쓰는 것
+      for (const big of s === undefined ? [false, true] : [s >= K.maxStar]) { const sk = Fx.skillArt(u, big); if (sk) want.set(sk[0], sk[1]); }
     }
     if (field && FIELD_BG[field]) want.set(`field:${field}`, FIELD_BG[field]);
     const todo = [...want].filter(([k]) => !this.textures.exists(k));
@@ -328,6 +328,8 @@ class BoardScene extends Phaser.Scene {
     const tw = !!this.field && this.textures.exists(`field:${this.field}`);
     this.far.setTexture(tw ? `field:${this.field}` : 'field:2_far');
     this.ground.setVisible(!tw);
+    this.fx.bright = tw && BRIGHT_BG.has(this.field);
+    if (this.fx.bright) this.far.setTint(0x9a93ac); else this.far.clearTint();
     this.far.setPosition(W / 2, 0).setScale(Math.max(W / this.far.width, (H * (tw ? 1 : 0.8)) / this.far.height));
     this.ground.setPosition(W / 2, H).setScale(Math.max(W / this.ground.width, (H * 0.5) / this.ground.height));
     const g = this.grid.clear();
@@ -643,8 +645,8 @@ class BoardScene extends Phaser.Scene {
         // 유닛마다 다른 기술 그림: 맞는 자리(없으면 쓰는 쪽) 위에 크게
         const at = t ?? v;
         this.fx.skill(u.def.id, at.root.x, at.root.y - at.h * 0.75, at.h, aw, u.side === 0 ? 1 : -1);
-        // 새 원소는 제 소리, 없으면 원작 4원소 소리 (main.ts 의 makeSfx 가 '|' 뒤의 것으로 넘어간다)
-        this.hooks.sfx(`skill_${u.def.elem}|skill_${FX_ELEM[u.def.elem]}`);
+        // 그 유닛의 소리 → 그 원소의 소리 → 원작 4원소 소리 (main.ts 의 makeSfx 가 없거나 못 받은 것은 '|' 뒤의 것으로 넘어간다)
+        this.hooks.sfx(`sk_${u.def.id}|skill_${u.def.elem}|skill_${FX_ELEM[u.def.elem]}`);
         this.hooks.sfx('x_skill');
         // ★ 이 높을수록 크게 흔들리고, 화면이 아주 짧게 멎는다 (각성은 더 길게 + 떨림)
         this.shake(aw ? 220 : 140, (aw ? 0.011 : 0.006) * (1 + (u.star - 1) * 0.12));

@@ -1,5 +1,7 @@
 /**
  * 효과음. 이 게임의 소리 (public/sfx — scripts/make-sfx.py 로 합성한 것) 를 먼저 쓰고, 없는 이름은 원작 소리 (games/idle/public/sfx) 를 쓴다.
+ * 캐릭터마다의 스킬 소리는 sk_<캐릭터> (듀얼에 나오는 20종은 games/hduel/public/sfx 의 것을 같이 쓴다). 그 전투에 나오는 것만 받는다 (warmSkills).
+ * 이름을 'a|b' 로 부르면 a 가 없거나 못 받았을 때 b 를 낸다.
  * 🔊 효과음을 끄면 조용하고, 처음 화면을 누르기 전에는 아무 소리도 내지 않는다.
  * 겹침 막기: 같은 소리는 60ms 안에 다시 나지 않고 (전투 배속이면 그만큼 간격을 늘린다), 100ms 안에 새로 시작하는 소리는 셋까지.
  * 긴 전투가 시끄럽지 않게: 자주 되풀이되는 전투 소리 (REPEAT) 는 0.4초 안에 또 나면 그때마다 조금씩 작아진다 (쉬면 제 크기로 돌아온다).
@@ -9,13 +11,19 @@
  * 배경음: 긴 팡파르 (HUSH) 가 울리는 동안은 배경음을 잠깐 내렸다가 돌아온다 — 공용 모듈에 '줄이기' 가 없어 멈춤 · 이어 틀기로 한다.
  */
 import type { SoundModule } from './net/world';
-import { calm } from './settings';
+import { createVoice, voiceUrls } from '../../hduel/src/voice';
+import { SETTINGS, calm } from './settings';
 
 const byName = (g: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(g).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -4), v]));
 const IDLE = byName(import.meta.glob('../../idle/public/sfx/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 const OWN = byName(import.meta.glob('../public/sfx/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+const DUEL = byName(import.meta.glob('../../hduel/public/sfx/sk_*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 /** 이름 → 주소. 같은 이름이면 이 게임의 것이 이긴다 */
-export const SFX: Record<string, string> = { ...IDLE, ...OWN };
+export const SFX: Record<string, string> = { ...IDLE, ...DUEL, ...OWN };
+/** 받지 못한 소리: 다음부터는 'a|b' 의 b 로 넘어간다 */
+const dead = new Set<string>();
+/** 튜토리얼의 기사가 말풍선을 읽어 주는 소리 (public/voice — ASSETS.md). 설정의 '안내 목소리' 로 이것만 끌 수 있다 */
+export const guideVoice = createVoice(voiceUrls(import.meta.glob('../public/voice/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>), () => sound, () => !SETTINGS.voice);
 
 /**
  * 소리 크기 (0–1). 적지 않은 것은 0.5. 화면 소리는 작게, 자주 나는 전투 소리도 작게.
@@ -52,7 +60,9 @@ const HUSH: Record<string, number> = { victory: 1100, defeat: 950, record: 800, 
 /** 묻히면 안 되는 소리: 100ms 상한에 걸리지 않는다 */
 const KEEP = new Set(['gate_common', 'gate_hero', 'gate_legend', 'tut_done', 'victory', 'defeat', 'gacha_legend', 'gacha_hero', 'gacha_rare', 'gacha_common', 'awaken', 'promote', 'region_open', 'record', 'ui_deny']);
 /** 전투에서 연달아 나는 소리: 0.4초 안에 같은 소리가 또 나면 0.78배씩 작아진다 (바닥 0.4배). 뽑기 카드 · 별처럼 음이 올라가는 소리는 넣지 않는다 */
-const REPEAT = new Set(['hit', 'hit_heavy', 'hit_snap', 'hit_weak', 'hit_block', 'ko', 'swing', 'crit', 'hurt', 'monster_die', 'dot', 'buff', 'debuff', 'heal', 'shield']);
+const REPEAT = new Set(['hit', 'hit_heavy', 'hit_snap', 'hit_weak', 'hit_block', 'ko', 'swing', 'crit', 'hurt', 'monster_die', 'dot', 'buff', 'debuff', 'heal', 'shield', 'sk_']);
+/** 캐릭터마다의 스킬 소리는 한 갈래로 센다: 서로 다른 캐릭터가 줄지어 스킬을 써도 (자동 · 빠른 배속) 조금씩 작아진다 */
+const family = (name: string): string => (name.startsWith('sk_') ? 'sk_' : name);
 const REPEAT_MS = 400, REPEAT_STEP = 0.78, REPEAT_FLOOR = 0.4;
 const streak = new Map<string, number>();
 const GAP = 60, WINDOW = 100, PER_WINDOW = 3, VOICES = 4;
@@ -91,7 +101,7 @@ export function sfxPace(n: number): void { pace = Math.min(3, Math.max(1, n)); }
 
 /** 소리 하나. rate = 재생 속도 (1.12 면 온음 위 — 카드 · 별이 하나씩 올라갈 때), gain = 크기 배율 (타격음에 얹는 날카로운 '탁' 을 가볍게 낼 때) */
 export function sfx(name: string, rate = 1, gain = 1): void {
-  name = ALIAS[name] ?? name;
+  name = name.includes('|') ? name.split('|').find((n) => SFX[n] && !dead.has(n)) ?? '' : ALIAS[name] ?? name;
   const now = performance.now();
   if (WINDOW_SOUND.has(name) && press?.role && now - press.at < PRESS_MS) return;
   asked = now;
@@ -107,15 +117,17 @@ export function sfx(name: string, rate = 1, gain = 1): void {
   if (!a) {
     if (list.length >= VOICES) return;
     a = new Audio(url);
+    a.addEventListener('error', () => dead.add(name), { once: true });
     // 속도를 바꾸면 음높이도 같이 바뀌게 (기본은 음높이를 지킨다)
     (a as HTMLAudioElement & { preservesPitch?: boolean; webkitPreservesPitch?: boolean }).preservesPitch = false;
     (a as HTMLAudioElement & { webkitPreservesPitch?: boolean }).webkitPreservesPitch = false;
     list.push(a);
   }
   let vol = (VOL[name] ?? 0.5) * gain;
-  if (REPEAT.has(name)) {
-    const n = now - (last.get(name) ?? -1e9) < REPEAT_MS ? (streak.get(name) ?? 0) + 1 : 0;
-    streak.set(name, n);
+  const fam = family(name);
+  if (REPEAT.has(fam)) {
+    const n = now - (last.get(fam) ?? -1e9) < REPEAT_MS ? (streak.get(fam) ?? 0) + 1 : 0;
+    streak.set(fam, n);
     vol *= Math.max(REPEAT_FLOOR, REPEAT_STEP ** n);
   }
   if (VARY.has(name)) {
@@ -124,6 +136,7 @@ export function sfx(name: string, rate = 1, gain = 1): void {
   }
   a.volume = Math.min(1, vol);
   last.set(name, now);
+  last.set(fam, now);
   starts.push(now);
   if (TAP.has(name)) tap = { a, at: now };
   else if (tap && now - tap.at < 160) { tap.a.pause(); tap = null; }
@@ -168,6 +181,15 @@ export function starSfx(n: number, alive: () => boolean): void {
   for (let i = 1; i <= n; i++) window.setTimeout(() => { if (alive()) sfx('star', up(2 * (i - 1))); }, i * 180 + 90);
 }
 
+/** 이 전투에 나오는 캐릭터의 스킬 소리만 미리 받아 둔다 (한 번에 하나씩, 이미 받은 것은 건너뛴다). 소리를 껐거나 데이터 절약 모드면 처음 날 때 받는다 */
+const warmed = new Set<string>();
+export function warmSkills(chars: string[]): void {
+  if (sound?.isMuted() || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  const todo = [...new Set(chars)].map((c) => SFX['sk_' + c]).filter((u) => u && !warmed.has(u));
+  const next = (): void => { const u = todo.shift(); if (u) { warmed.add(u); void fetch(u).catch(() => undefined).then(next); } };
+  next();
+}
+
 // 첫 누름을 기다린다 (그 전에는 브라우저도 소리를 막는다)
 if (typeof window !== 'undefined') {
   const unlock = (): void => {
@@ -177,7 +199,7 @@ if (typeof window !== 'undefined') {
     // 데이터 절약 모드면 받지 않는다 (그때는 처음 날 때 받는다)
     if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
     const first = (k: string): number => Number(k.startsWith('tap') || k.startsWith('ui_'));
-    const names = Object.keys(OWN).sort((a, b) => first(b) - first(a));
+    const names = Object.keys(OWN).filter((k) => !k.startsWith('sk_')).sort((a, b) => first(b) - first(a));
     const next = (): void => { const k = names.shift(); if (k) void fetch(OWN[k]).catch(() => undefined).then(next); };
     window.setTimeout(next, 1200);
   };

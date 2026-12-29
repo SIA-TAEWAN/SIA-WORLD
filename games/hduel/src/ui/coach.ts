@@ -15,9 +15,13 @@ export interface Spot {
   finger?: { from: Pt; to?: Pt };
   /** 말풍선의 단추 (읽고 넘어가는 차례) */
   next?: { label: string; go(): void };
+  /** 읽어 주는 말소리의 이름 (public/voice). 없으면 조용하다 */
+  voice?: string;
   /** 뚫린 곳이 없을 때 말풍선을 둘 높이 (화면 좌표의 위쪽) */
   top?: number;
 }
+/** 말소리: say = 새 마디 (앞 마디는 그친다) · stop = 그치기 · on / flip = 말풍선의 🔊 단추 */
+export interface Speaker { say(key: string): void; stop(): void; on(): boolean; flip(): void }
 export interface Coach { show(spot: () => Spot | null): void; refresh(): void; hide(): void }
 
 /**
@@ -31,13 +35,13 @@ export const GUIDE: Record<string, string> = Object.fromEntries(Object.entries(i
 const HAND = '<svg viewBox="0 0 42 56" width="42" height="56" aria-hidden="true"><path d="M8 7a5 5 0 0 1 10 0v14h14a7 7 0 0 1 7 7v12a12 12 0 0 1-12 12h-9a12 12 0 0 1-10-5.4l-7-10.5a4 4 0 0 1 6.6-4.5l.4.6z" fill="#fff8e6" stroke="#4a2e10" stroke-width="2.6" stroke-linejoin="round"/><path d="M18 22v8M25 22v8M32 23v7" stroke="#4a2e10" stroke-width="2" stroke-linecap="round" opacity=".5"/></svg>';
 const TIP = { x: 13, y: 2 };
 
-export function createCoach(onSkip: () => void): Coach {
+export function createCoach(onSkip: () => void, speaker?: Speaker): Coach {
   const calm = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const el = document.createElement('div');
   el.className = 'tutor hidden';
   el.innerHTML = '<svg class="tdim" aria-hidden="true"><path class="tshade" fill-rule="evenodd"></path><path class="tline"></path></svg><div class="trings"></div>'
     + `<div class="tfinger"><i>${HAND}</i></div>`
-    + '<div class="tbubble" role="status"><div class="trow"><small class="tstep"></small><button type="button" class="mini tskip" id="tutorSkip">건너뛰기</button></div><div class="tmain"><img class="tguide" alt="" /><p class="ttext"></p></div><button type="button" class="btn gold tnext" id="tutorNext"></button></div>';
+    + '<div class="tbubble" role="status"><div class="trow"><small class="tstep"></small><button type="button" class="mini tvoice" id="tutorVoice"></button><button type="button" class="mini tskip" id="tutorSkip">건너뛰기</button></div><div class="tmain"><img class="tguide" alt="" /><p class="ttext"></p></div><button type="button" class="btn gold tnext" id="tutorNext"></button></div>';
   document.body.appendChild(el);
   const q = <T extends Element = HTMLElement>(s: string) => el.querySelector(s) as unknown as T;
   const shade = q<SVGPathElement>('.tshade'); const line = q<SVGPathElement>('.tline');
@@ -49,10 +53,17 @@ export function createCoach(onSkip: () => void): Coach {
   let ask: (() => Spot | null) | null = null;
   let now: Spot | null = null;
   let shown = '';
+  /** 마지막으로 읽은 마디: 가림막이 잠깐 비켰다 돌아와도 같은 말을 되풀이하지 않는다 */
+  let said = '';
+  let speaking = false;
   let timer = 0;
   let move: Animation | null = null;
 
   q('#tutorSkip').addEventListener('click', () => onSkip());
+  const voiceBtn = q<HTMLButtonElement>('#tutorVoice');
+  const drawVoice = (): void => { const on = !!speaker?.on(); voiceBtn.textContent = on ? '목소리 끄기' : '목소리 켜기'; voiceBtn.setAttribute('aria-pressed', String(on)); };
+  if (speaker) drawVoice(); else voiceBtn.remove();
+  voiceBtn.addEventListener('click', () => { speaker?.flip(); drawVoice(); if (speaker?.on() && now?.voice) speaker.say(now.voice); else speaker?.stop(); });
   q('#tutorNext').addEventListener('click', () => now?.next?.go());
   /** 가리는 동안: 뚫린 곳 밖의 판 화면은 눌리지 않는다 (전장의 끌기도). 떼는 것은 막지 않는다 — 끌다가 밖에서 놓아도 풀리게 */
   const guard = (ev: Event): void => {
@@ -71,7 +82,8 @@ export function createCoach(onSkip: () => void): Coach {
     const s = ask?.() ?? null;
     now = s;
     el.classList.toggle('hidden', !s);
-    if (!s) { shown = ''; move?.cancel(); move = null; return; }
+    if (!s) { shown = ''; move?.cancel(); move = null; if (speaking) { speaking = false; speaker?.stop(); } return; }
+    if (s.voice && s.voice !== said) { said = s.voice; speaking = true; speaker?.say(s.voice); }
     if (GUIDE.point && guide.isConnected && !guide.getAttribute('src')) guide.src = GUIDE.point; // 처음 뜰 때 받는다
     const W = window.innerWidth; const H = window.innerHeight;
     const holes = s.holes.map((h) => round(h));
@@ -115,7 +127,7 @@ export function createCoach(onSkip: () => void): Coach {
   const start = (): void => { window.clearInterval(timer); timer = window.setInterval(draw, 200); };
   window.addEventListener('resize', () => { if (ask) draw(); });
   return {
-    show(spot) { ask = spot; shown = ''; draw(); start(); },
+    show(spot) { ask = spot; shown = ''; said = ''; draw(); start(); },
     refresh() { if (ask) draw(); },
     hide() { ask = null; window.clearInterval(timer); draw(); },
   };

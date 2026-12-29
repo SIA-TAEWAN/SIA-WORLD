@@ -3,6 +3,7 @@ import { LOCAL_MODE } from './net/local';
 import { ApiError, getApi, type Profile } from './net/api';
 import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from './net/world';
 import { showToast, startUi } from './ui/app';
+import { createVoice, voiceUrls } from './voice';
 
 const boot = document.querySelector<HTMLElement>('#boot')!;
 function failed(msg: string): void {
@@ -13,7 +14,7 @@ function failed(msg: string): void {
 }
 
 /**
- * 효과음: 원작 소리 (games/idle/public/sfx 를 빌드 때 가져온다) + 이 게임의 소리 (public/sfx — 맞대결 · 승패 징글 · 새 유닛 · 새 원소 기술).
+ * 효과음: 원작 소리 (games/idle/public/sfx 를 빌드 때 가져온다) + 이 게임의 소리 (public/sfx — 맞대결 · 승패 징글 · 새 유닛 · 새 원소 기술 · 유닛 20종의 기술 소리 sk_<유닛>).
  * 주소만 묶이고 파일은 처음 낼 때 받는다. 🔊 효과음을 끄면 조용하다.
  * 이름을 'a|b' 로 주면 a 가 없거나 못 받았을 때 b 를 낸다 (새 소리가 빠져도 예전 소리가 난다)
  */
@@ -35,6 +36,16 @@ const LAYER: Record<string, { gap: number; must?: boolean; parts: [string, numbe
   x_final: { gap: 400, must: true, parts: [['tankBigBoom', 0.6, 0.9], ['twelveSlash', 0.45, 0.6], ['yokaiKill', 0.4, 0.6]] },
   x_heart: { gap: 400, must: true, parts: [['tankBoom', 0.5, 0.8], ['twelveHurt', 0.4, 0.8]] },
 };
+/** 이 판의 유닛들의 기술 소리를 미리 받아 둔다 (한 번에 하나씩 · 두 덱의 것만). 첫 기술의 소리가 늦지 않게. 데이터 절약 모드면 처음 날 때 받는다 */
+const warmed = new Set<string>();
+function warmSkills(units: string[]): void {
+  if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  const todo = [...new Set(units)].map((u) => SFX[`sk_${u}`]).filter((u) => u && !warmed.has(u));
+  const next = (): void => { const u = todo.shift(); if (u) { warmed.add(u); void fetch(u).catch(() => undefined).then(next); } };
+  next();
+}
+/** 연습 판의 안내 캐릭터가 말풍선을 읽어 주는 소리 (public/voice — ASSETS.md) */
+const VOICE = voiceUrls(import.meta.glob('../public/voice/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 const LAYER_MAX = 4; const LAYER_WINDOW = 250;
 function makeSfx(sound: SoundModule | null): (name: string) => void {
   const pool = new Map<string, HTMLAudioElement[]>();
@@ -113,6 +124,8 @@ async function start(): Promise<void> {
   startUi({
     api, profile, missions,
     sfx: makeSfx(sound),
+    warmSkills: (units) => { if (!sound?.isMuted()) warmSkills(units); },
+    voice: (off) => createVoice(VOICE, () => sound, off),
     openSound: () => { sound?.openSoundSettings(); },
     openRanking: () => { if (LOCAL_MODE) showToast('테스트 모드에는 랭킹이 없어요'); else void openWorldRanking(user.userId).then((ok) => { if (!ok) showToast('랭킹을 불러오지 못했어요'); }); },
     bgm: (scene) => { sound?.playBgm('hduel', scene); },

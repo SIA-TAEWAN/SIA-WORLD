@@ -11,6 +11,7 @@ import { UI, faceOf } from '../battle/looks';
 import { canLevel } from '../grow';
 import { TUT, TUT_INFO, TUT_LAST, TUT_LINE, setTutDone, tutDone, tutMood, tutNext, tutWanted, type TutMood, type TutPop, type TutStep, type TutWorld } from '../tut';
 import { G, NAV, esc, showToast } from './core';
+import { guideVoice } from '../sfx';
 import { fightBusy, inBattle, tutSpot, tutTurn, tutUsed } from './fight';
 import { teamMode } from './team';
 
@@ -112,6 +113,13 @@ function setFace(): void {
 function stepSfx(name: 'tut_step' | 'tut_done'): void {
   window.setTimeout(() => { if (name === 'tut_done' || active) G.d.sfx(name); }, name === 'tut_done' ? 240 : 190);
 }
+
+/**
+ * 기사 넷이 큰 고비의 다섯 줄만 소리 내어 말한다 (public/voice/<기사>_<줄>.mp3 — 단계 소리가 난 조금 뒤). 단계가 바뀌면 · 건너뛰면 · 끝나면 그친다.
+ * 화면이 잠깐 비켰다가 같은 단계로 돌아온 것에는 되풀이하지 않는다
+ */
+const VOICED: Partial<Record<TutStep, string>> = { tabGacha: 'hello', revealOk: 'friends', go: 'go', ult: 'ult', nextStage: 'bye', next: 'bye' };
+const voiceName = (k: TutStep): string => (VOICED[k] ? (root?.dataset.me ?? '').slice(2) + '_' + VOICED[k] : '');
 
 /** 코드로 그린 손가락: 손 그림 (public/art/ui/hand.webp) 을 다 받으면 그것으로 바꾼다 — 못 받으면 이대로 */
 const FINGER ='<svg viewBox="0 0 48 60" aria-hidden="true"><path d="M19 4c3 0 5 2 5 5v17l12 3c4 1 6 4 6 8l-2 12c-1 5-4 8-9 8H21c-4 0-6-2-8-5L5 38c-2-3 0-7 4-6l5 3V9c0-3 2-5 5-5z" fill="#fffaf0" stroke="#5a3a12" stroke-width="3.2" stroke-linejoin="round"/><path d="M24 27v9M31 29v8" fill="none" stroke="#5a3a12" stroke-width="2.4" stroke-linecap="round" opacity=".45"/></svg>';
@@ -216,7 +224,7 @@ function tickOnce(): void {
     root.dataset.step = n ?? '';
     if (n) {
       // 누른 횟수는 다른 단계로 넘어갔을 때만 다시 센다 (서버 답을 기다리느라 잠깐 비켰다 같은 곳으로 돌아온 것은 이어서 센다)
-      if (n !== lastStep) { tries = 0; if (lastStep) stepSfx('tut_step'); lastStep = n; }
+      if (n !== lastStep) { tries = 0; if (lastStep) stepSfx('tut_step'); lastStep = n; if (VOICED[n]) guideVoice.say(voiceName(n), 420); else guideVoice.stop(); }
       root.querySelector('.tut-say p')!.textContent = n === 'tabAdv' && won ? '이제 모험으로 돌아가자.' : TUT_LINE[n];
       setFace();
       root.classList.toggle('tut-info', TUT_INFO.has(n));
@@ -262,6 +270,7 @@ function onTap(e: Event): void {
 function endTut(done: boolean): void {
   if (!active) return;
   active = false; TUT.on = false;
+  guideVoice.stop();
   if (done) setTutDone(true);
   clearInterval(timer); cancelAnimationFrame(raf);
   document.removeEventListener('click', onTap, true);
@@ -289,6 +298,7 @@ export function startTut(force = false): boolean {
   step = null; lastStep = null; target = null; tries = 0; missAt = 0; drawn = '';
   root = build();
   warmMoods(root.dataset.me ?? '');
+  guideVoice.warm((['tabGacha', 'revealOk', 'go', 'ult', 'next'] as const).map(voiceName));
   // 말풍선의 글자를 미리 받아 둔다 (드문 글자는 따로 받는 글꼴 파일에 있다 — 첫 줄이 늦게 바뀌지 않게)
   void document.fonts?.load("15px 'Jua Rest'", Object.values(TUT_LINE).join('')).catch(() => undefined);
   document.addEventListener('click', onTap, true);

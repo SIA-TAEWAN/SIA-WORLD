@@ -20,12 +20,15 @@ export const FX_OWN = url(import.meta.glob('../../public/art/fx/*.webp', { eager
 /** 유닛마다 다른 기술 연출 그림 (열쇠 sk:<유닛>): 새로 그린 16장 + 원작 네 기사는 키우기의 궁극기 그림 */
 const ULT = url(import.meta.glob('../../../idle/public/art/fx/ult_{phoenix,deluge,tempest,gaia}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 export const SKILL_ART: Record<string, string> = {
+  // 원작 기사 넷: 원작의 궁극기 그림이 각성 기술의 그림이다 (피닉스 강림 · 대해일 · 천공의 회오리 · 대지의 분노). 기본 기술 그림이 빠지면 그것을 같이 쓴다
+  ...Object.fromEntries((['k_fire:ult_phoenix', 'k_water:ult_deluge', 'k_wind:ult_tempest', 'k_earth:ult_gaia'] as const).map((x) => x.split(':')).filter(([, a]) => ULT[a]).flatMap(([u, a]) => [[u, ULT[a]], [u + '_4', ULT[a]]])),
   ...url(import.meta.glob('../../public/art/skill/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>),
-  ...(ULT.ult_phoenix ? { k_fire: ULT.ult_phoenix } : {}), ...(ULT.ult_deluge ? { k_water: ULT.ult_deluge } : {}), ...(ULT.ult_tempest ? { k_wind: ULT.ult_tempest } : {}), ...(ULT.ult_gaia ? { k_earth: ULT.ult_gaia } : {}),
 };
+/** 그 유닛의 기술 그림 이름: 각성(★4) 은 <유닛>_4, 그것이 없으면 기본 기술의 그림 */
+const skillName = (unit: string, big: boolean): string => (big && SKILL_ART[`${unit}_4`] ? `${unit}_4` : unit);
 /** 어둡거나 짙은 그림: 빛 더하기로 그리면 하얗게 날아가 그대로 그린다 */
 const SOLID: Partial<Record<Elem, boolean>> = { nature: true, poison: true, gravity: true, dark: true };
-const SOLID_SKILL = new Set(['k_nature', 'k_poison', 'k_gravity', 'k_dark', 'b_treant', 'b_serpent', 'b_fallen', 'b_tower', 'b_sky', 'b_slime', 'b_dragon', 'k_earth']);
+const SOLID_SKILL = new Set(['k_nature', 'k_poison', 'k_gravity', 'k_dark', 'b_treant', 'b_serpent', 'b_fallen', 'b_tower', 'b_sky', 'b_slime', 'b_dragon', 'k_earth', 'k_lightning_4']);
 /** 어느 판에나 쓰는 그림: 큰 한 방 · 베기 궤적 (열쇠 fx2:<이름>) */
 export const FX_PLUS = url(import.meta.glob('../../../idle/public/art/fx/{crit,slash}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 
@@ -76,6 +79,8 @@ export class Fx {
   private flashes = 0;
   private zaps: Phaser.GameObjects.Graphics[] = [];
   private veil: Phaser.GameObjects.Rectangle | null = null;
+  /** 아주 밝은 전장: 빛을 더하는 그림이 하얗게 날아가므로 기술 그림을 그대로 얹는다 (scene.ts 의 layout 이 켠다) */
+  bright = false;
 
   /** calm = 움직임 줄이기: 알갱이 · 번개 · 화면 번쩍임을 빼고 조용한 빛만 남긴다 */
   constructor(private scene: Phaser.Scene, private calm: boolean) {}
@@ -113,7 +118,7 @@ export class Fx {
     return out;
   }
   /** 이 유닛의 기술 연출 그림: [열쇠, 주소] (없으면 null) */
-  static skillArt(unit: string): [string, string] | null { return SKILL_ART[unit] ? [`sk:${unit}`, SKILL_ART[unit]] : null; }
+  static skillArt(unit: string, big: boolean): [string, string] | null { const n = skillName(unit, big); return SKILL_ART[n] ? [`sk:${n}`, SKILL_ART[n]] : null; }
   /** 새 원소의 제 그림 열쇠 (받아 둔 것만 — 없으면 null 이라 예전 방식으로 그린다) */
   private has(e: Elem, kind: string): string | null { const k = `fxo:${e}_${kind}`; return this.scene.textures.exists(k) ? k : null; }
   /** 새 원소의 제 그림을 번쩍. 그렸으면 true */
@@ -130,9 +135,11 @@ export class Fx {
    * 그림이 없으면 아무것도 하지 않는다 (원소 효과는 그대로 나온다)
    */
   skill(unit: string, x: number, y: number, h: number, big: boolean, dir: number): void {
-    const key = `sk:${unit}`;
-    if (!this.scene.textures.exists(key)) return;
-    this.flash(key, x, y, { size: h * (big ? 3.3 : 2.5), from: 0.55, ms: this.calm ? 420 : big ? 620 : 520, add: !SOLID_SKILL.has(unit), alpha: 0.96, depth: 94, flipX: dir < 0, must: true, ease: 'Quart.easeIn', pop: true });
+    const has = (k: string): boolean => this.scene.textures.exists(`sk:${k}`);
+    const name = has(skillName(unit, big)) ? skillName(unit, big) : unit;
+    const key = `sk:${name}`;
+    if (!has(name)) return;
+    this.flash(key, x, y, { size: h * (big ? 3.3 : 2.5), from: 0.55, ms: this.calm ? 420 : big ? 620 : 520, add: !this.bright && !SOLID_SKILL.has(unit) && !SOLID_SKILL.has(name), alpha: 0.96, depth: 94, flipX: dir < 0, must: true, ease: 'Quart.easeIn', pop: true });
   }
 
   // ----- 돌려쓰는 그림 -----
