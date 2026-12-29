@@ -367,7 +367,7 @@ export class Play {
       case 'foeWarn': h.sfx('yokaiTell', { volume: 0.25, rate: 1.4 }); break;
       case 'foeShot': h.sfx('yokaiThrow', { volume: 0.25, rate: 0.7 }); break;
       case 'hazard': break;
-      case 'bossIntro': h.sfx('yokaiBossWarn'); vibe(60); this.banner(e.name, 'boss', 1600); this.bossMusic(true); break;
+      case 'bossIntro': h.sfx('yokaiBossWarn'); vibe(60); clearTimeout(this.tipT); $('tip').classList.add('hidden'); this.banner(e.name, 'boss', 1600); this.bossMusic(true); break;
       case 'bossWarn': h.sfx('yokaiTell', { volume: 0.6 }); break;
       case 'bossHit': h.sfx('yokaiBossHit', { volume: 0.5 }); break;
       case 'bossDie': h.sfx('yokaiKill', { rate: 0.6 }); vibe([60, 40, 100]); this.banner('물리쳤다!', 'go', 1200); break;
