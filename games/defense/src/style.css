@@ -72,7 +72,7 @@ button, input { font: inherit; color: inherit; }
 
 .toast {
   position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); z-index: 90; background: var(--outline); color: var(--white);
-  border-radius: var(--radius-item); padding: 8px 14px; font-size: 15px; max-width: 86%; text-align: center; pointer-events: none;
+  border-radius: var(--radius-item); padding: 8px 14px; font-size: 15px; width: max-content; max-width: 86%; text-align: center; word-break: keep-all; pointer-events: none;
   animation: toast-in 160ms ease-out;
 }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
@@ -150,6 +150,8 @@ button, input { font: inherit; color: inherit; }
 .rmap-road { stroke: var(--sky-bottom); stroke-width: 26px; }
 .rmap-guide { position: absolute; right: 5%; bottom: 2%; height: 15%; object-fit: contain; transform-origin: 50% 100%; animation: hero-hop 0.9s ease-in-out infinite; }
 .rmap-gate { position: absolute; left: 40%; top: 1.5%; transform: translateX(-50%); background: var(--primary); border: var(--line) solid var(--outline); border-radius: var(--radius-item); padding: 1px 10px; font-size: 14px; }
+/* 짧은 화면: 지도가 낮아 보스 자리(위에서 16%)가 '마을' 팻말을 덮던 것 → 팻말을 옆으로 */
+@media (max-height: 760px) { .rmap-gate { left: 14%; } }
 .node { position: absolute; transform: translate(-50%, -50%); background: none; border: 0; padding: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 120px; }
 .node-dot { width: 58px; height: 58px; border-radius: 50%; background: var(--white); border: var(--line) solid var(--outline); box-shadow: 0 var(--depth-button) 0 var(--outline); display: grid; place-items: center; font-size: 26px; overflow: hidden; }
 .node.boss .node-dot { width: 74px; height: 74px; background: var(--panel-strong); }

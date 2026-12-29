@@ -348,8 +348,8 @@ export function startApp(opts: AppOpts) {
     const spans = hs.querySelectorAll('span');
     spans.forEach((s, i) => {
       const on = i < shownHearts;
-      if (!on && !s.classList.contains('off')) { s.classList.add('off', 'pop'); setTimeout(() => s.classList.remove('pop'), 500); }
-      if (on) s.classList.remove('off', 'pop');
+      if (!on && !s.classList.contains('off')) { s.classList.add('off', 'hbreak'); setTimeout(() => s.classList.remove('hbreak'), 500); }
+      if (on) s.classList.remove('off', 'hbreak');
     });
     hs.setAttribute('aria-label', `하트 ${shownHearts}개`);
     $('leftNum').textContent = fmt(G.left);
@@ -365,7 +365,8 @@ export function startApp(opts: AppOpts) {
     return `🏆 리그 ⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   }
   function popup(html: string, bind?: (el: HTMLElement) => void) {
-    const pop = $('pop'); pop.innerHTML = html; $('overlay').classList.remove('hidden');
+    const pop = $('pop'); pop.innerHTML = html; const ov = $('overlay'), wasShut = ov.classList.contains('hidden'); ov.classList.remove('hidden');
+    if (wasShut) pop.scrollTop = 0; // 앞에 연 창을 내려 둔 자리가 남지 않게 (열린 채 다시 그릴 때는 그대로)
     pop.classList.remove('win-in', 'fail-in');
     bind?.(pop);
     for (const b of pop.querySelectorAll('.btn')) b.addEventListener('click', () => sfx('click'), true);

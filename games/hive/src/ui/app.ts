@@ -335,7 +335,8 @@ export function startApp(opts: AppOpts) {
     return `🏆 리그 ⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   }
   function popup(html: string, bind?: (el: HTMLElement) => void) {
-    const pop = $('pop'); pop.classList.remove('fresh'); pop.innerHTML = html; $('overlay').classList.remove('hidden');
+    const pop = $('pop'); pop.classList.remove('fresh'); pop.innerHTML = html; const ov = $('overlay'), wasShut = ov.classList.contains('hidden'); ov.classList.remove('hidden');
+    if (wasShut) pop.scrollTop = 0; // 앞에 연 창을 내려 둔 자리가 남지 않게 (열린 채 다시 그릴 때는 그대로)
     bind?.(pop);
     for (const b of pop.querySelectorAll('.btn')) b.addEventListener('click', () => sfx('click'), true);
     (pop.querySelector('.btn.primary') as HTMLElement | null)?.focus({ preventScroll: true });
