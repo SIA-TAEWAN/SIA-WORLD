@@ -2,13 +2,13 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BOSS_LOOT, BOUNTIES, CORE, DEEDS, DIFFS, ELEMS, GEM_FX, GEM_MAX, GEM_PLACES, GRADES, K, KNIGHTS, OPTS, PACK, REGIONS, SHRINES, SLOTS, TIER3, WELL, gemOpt, gemPlace, monsterLevel, tier3, tierFrom, tierLv, tierOf, type SlotId } from '../../../supabase/functions/_shared/edungeon/data.ts';
 import { BASES, BASE_MOD, HEAVY, KINDS, PREFIX, SETS, UNIQUE, FAM_SLOTS, MASTERY, armAt, armOf, isJewel, setBase, setKind, setsAt, sockMax, tierFor, uniqAt } from '../../../supabase/functions/_shared/edungeon/gear.ts';
-import { NODES, TREE } from '../../../supabase/functions/_shared/edungeon/tree.ts';
+import { NODES, SKILL_NODE, TREE } from '../../../supabase/functions/_shared/edungeon/tree.ts';
 import { PET, PETS } from '../../../supabase/functions/_shared/edungeon/pets.ts';
 import { JOURNEY, MIX_N, MYTH, MYTHIC, SEASON, TIDES, WORDS, journeyReward, seasonEnd, seasonOf, tideOf } from '../../../supabase/functions/_shared/edungeon/season.ts';
 import { hasArt } from '../src/ui/gearart.ts';
 import { MORE, genFloor, goalOf, leastMs } from '../../../supabase/functions/_shared/edungeon/floor.ts';
 import { Rng } from '../../../supabase/functions/_shared/edungeon/rng.ts';
-import { EARLY_XP, addXp, killXp, baseOf, canWord, canUpgrade, upgradeCost, upgradeTo, lackOf, meets, needOf, nextDayAt, optSpan, canWear, cleanState, journeyNow, mixOf, mythOf, dayOf, enhanceCost, fits, floorOf, itemMain, sellGold, floorsOpen, newState, itemName, kindOf, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState, type Item } from '../../../supabase/functions/_shared/edungeon/rules.ts';
+import { EARLY_XP, addXp, killXp, baseOf, canWord, canUpgrade, upgradeCost, upgradeTo, lackOf, meets, needOf, nextDayAt, optSpan, canWear, cleanState, journeyNow, mixOf, mythOf, dayOf, enhanceCost, fits, floorOf, itemMain, sellGold, floorsOpen, newState, itemName, kindOf, nodeRank, pieceOf, rollItem, runAction, sexOf, skillNow, skillPoints, statPoints, statsOf, xpNeed, type ActionId, type EdState, type Item } from '../../../supabase/functions/_shared/edungeon/rules.ts';
 
 const T0 = 1_800_000_000_000;
 function game(seed = 1) {
@@ -361,6 +361,14 @@ describe('스킬 트리', () => {
       const T = TREE[e]; expect(T).toHaveLength(NODES);
       T.forEach((o, i) => { if (o.need) { expect(T[o.need[0]].y).toBeLessThan(o.y); expect(T[o.need[0]].max).toBeGreaterThanOrEqual(o.need[1]); expect(T[o.need[0]].lv).toBeLessThanOrEqual(o.lv); } if (o.not >= 0) expect(T[o.not].not).toBe(i); });
       for (const lv of [2, 3, 8, 17, 30, 60, 99]) { const g = game(); g.act('knight', e); g.st.lv = lv; g.act('skillAuto'); expect(skillPoints(g.st), `${e} ${lv}`).toBe(0); if (lv >= 8) expect(skillNow(g.st, 3).open).toBe(true); }
+    }
+  });
+  it('스킬 1점은 피해 +15%, 기본 공격은 +7%. 추천은 끼운 스킬 넷을 10등급까지 먼저 올린다', () => {
+    const g = game(), m = (i: number, r: number) => skillNow(g.st, i, 0, r).m; expect(m(1, 2) / m(1, 1)).toBeCloseTo(1.15); expect(m(1, 20) / m(1, 1)).toBeCloseTo(3.85); expect(m(0, 2) / m(0, 1)).toBeCloseTo(1.07);
+    for (const e of ELEMS) {
+      const h = game(); h.act('knight', e); h.st.lv = 46; h.act('skillAuto'); const four = h.st.load[e];
+      for (const i of four) expect(nodeRank(h.st, SKILL_NODE[i]), `${e} ${i}`).toBe(10);
+      const low = game(); low.act('knight', e); low.st.lv = 6; low.act('skillAuto'); expect(skillNow(low.st, four[3], 0).open, `${e} 넷째`).toBe(true);
     }
   });
   it('레벨 · 앞 노드 · 둘 중 하나 · 최고 등급을 지킨다', () => {
