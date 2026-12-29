@@ -197,17 +197,19 @@ export class View {
   private paint(): void {
     const fine = this.fancy && this.level < 2, wet = this.stage?.wet ?? [];
     if (fine && this.level < 1 && wet.length) this.mirror.render(this.scene, this.cam, 0, wet); else this.mirror.off();
-    if (fine) this.post.render(this.scene, this.cam); else this.gl.render(this.scene, this.cam);
+    if (fine) { this.post.air.aim(this.cam, this.t, this.cx, 0); this.post.render(this.scene, this.cam); } else this.gl.render(this.scene, this.cam);
   }
   setLevel(n: number, auto: boolean): void { this.level = n; this.auto = auto; this.resize(); }
 
   // ── 구역 ──
   enter(z: Zone, things: Standee[]): void {
-    this.leave(); this.zone = z; this.stage = new Stage(z); this.stage.tilt(this.pitch); this.scene.add(this.stage.group); const e = ERA[z.era];
+    this.leave(); this.zone = z; this.stage = new Stage(z, this.level < 2); this.stage.tilt(this.pitch); this.scene.add(this.stage.group); const e = ERA[z.era];
     this.scene.background = new T.Color(OPEN.has(z.theme) ? e.fog : e.bg); this.sun.color.set(e.sun); this.sun.intensity = 2.1 * e.k; this.sky.color.set(e.sky); this.sky.groundColor.set(e.ground); this.sky.intensity = 1.25 * e.k;
     // 멈춘 구역 (움직이지 않는 사람이 있는 곳)
     this.frozen = !!z.things?.some((q) => q.still); FZ.value = this.frozen ? 1 : 0; this.fzN = 0;
     if (this.frozen) { const b = this.scene.background as T.Color, l = b.r * 0.3 + b.g * 0.59 + b.b * 0.11; b.lerp(new T.Color(l * 0.74, l * 0.88, l * 1.12), 0.86); this.motes = confetti(z.w); this.scene.add(this.motes); }
+    // 멈춘 구역은 빛도 잿빛이다
+    const air = this.stage.air; this.post.air.set(this.frozen ? { ...air, sun: '#c4d4e8', lamp: '#b8c8dc', glow: air.glow * 0.5 } : air, this.stage.lamps);
     this.setThings(things); this.cx = -1; this.focus = null;
   }
   /** 멈춘 구역: 배경과 멈춘 것만 잿빛, 멈춤이 풀린 것은 제 색. 모델은 늦게 오므로 가끔 다시 훑는다 */
