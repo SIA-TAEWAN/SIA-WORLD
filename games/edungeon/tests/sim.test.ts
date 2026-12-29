@@ -74,9 +74,9 @@ it.each(ELEMS)('%s: 봇이 1층을 깨고, 그 결과를 규칙이 받아들인�
   }
   expect(won, KNIGHTS[e].name).toBe(1);
 });
-it('길 안내를 따라가면 목표 앞에 닿는다', () => {
+it('봉인이 풀린 뒤 길 안내를 따라가면 목표 앞에 닿는다', () => {
   for (const [floor, seed] of [[1, 5], [3, 9], [5, 3]]) {
-    const { w } = world(floor, seed, (s) => { s.cleared[0][0] = 5; }), h = w.hero; let a = w.guide(), n = 0;
+    const { w } = world(floor, seed, (s) => { s.cleared[0][0] = 5; }), h = w.hero; w.seal.open = true; let a = w.guide(), n = 0;
     for (; a !== null && n < 4000; n++) { const s = Math.sin(a) * 0.1, c = Math.cos(a) * 0.1; if (w.open(h.x + s, h.z)) h.x += s; if (w.open(h.x, h.z + c)) h.z += c; a = w.guide(); }
     const g = w.mobs[w.mobs.length - 1]; expect(n).toBeGreaterThan(20); expect(a).toBeNull(); expect(Math.hypot(g.x - h.x, g.z - h.z)).toBeLessThan(10);
   }
@@ -97,4 +97,24 @@ describe('마나 물약 · 자동 물약', () => {
     expect(at(0.4, 20, 50, 30)).toEqual([true, true]); expect(at(0.6, 40, 50, 30)).toEqual([false, false]); expect(at(0.1, 0, 0, 0)).toEqual([false, false]);
     m.st = 'idle'; expect(at(0.4, 20, 50, 30)).toEqual([true, false]); w.pots = w.manas = 0; m.st = 'move'; expect(at(0.1, 0, 50, 30)).toEqual([false, false]); w.pots = 1; h.dead = true; expect(at(0, 0, 50, 30)).toEqual([false, false]);
   });
+});
+it('발밑 화살표만 따라가면 봉인을 차례로 풀고 목표까지 닿는다', () => {
+  const kinds = new Set<string>();
+  for (let k = 0; k < 15; k++) {
+    const base = world(1, 5), run = { ...base.st.run!, region: k % 5, floor: 1 + (k % K.floors), seed: 7919 * (k + 1) }, w = new World({ st: base.st, run, rnd: () => 0.5 }), inp = idle(), goal = w.floor.mobs.length - 1; kinds.add(w.seal.kind);
+    // 싸움은 뺀다: 적은 자고, 곁에 가면 쓰러진다
+    (w as unknown as { wake(): void }).wake = () => undefined; (w as unknown as { hurt(): void }).hurt = () => undefined; for (const o of w.things) if (o.kind === 'gate') o.x = -99; // 차원문은 빼고 걸어서만
+    let n = 0, back = 0, last = -1; const far = (): number => { const l = w.aims(); return Math.min(...l.map((o) => Math.hypot(o.x - w.hero.x, o.z - w.hero.z))); };
+    for (; n < 60 * 240 && !w.done; n++) {
+      if (!w.seal.open) expect(w.aims().some((o) => (o as { id?: number }).id === goal)).toBe(false); // 봉인된 목표로는 부르지 않는다
+      const a = w.aims(), way = w.guide(), gap = (q: { x: number; z: number }): number => Math.abs((q.x | 0) - (w.hero.x | 0)) + Math.abs((q.z | 0) - (w.hero.z | 0)) + (w.sees(q, true) ? 0 : 99), o = a.reduce((p, q) => (gap(q) < gap(p) ? q : p)), dir = way ?? Math.atan2(o.x - w.hero.x, o.z - w.hero.z);
+      if (way === null) expect(far()).toBeLessThan(9);
+      // 이쪽저쪽 마음을 바꾸지 않는다: 바로 뒤로 도는 일은 갈 곳이 바뀔 때뿐
+      if (way !== null && last === w.seal.got && Math.cos(way - Math.atan2(inp.mx, inp.mz)) < -0.95) back++; last = w.seal.got;
+      inp.mx = Math.sin(dir); inp.mz = Math.cos(dir); for (const m of w.mobs) { m.st = 'idle'; if (Math.hypot(m.x - w.hero.x, m.z - w.hero.z) < 1.8 && (w.seal.open || m.id !== goal)) m.dead = true; }
+      w.step(inp); if (w.seal.open && !w.mobs.some((m) => m.id === goal)) break;
+    }
+    expect(w.seal.open, `${k} ${w.seal.kind} ${w.seal.got}/${w.seal.need}`).toBe(true); expect(n, `${k}`).toBeLessThan(60 * 240); expect(back, `${k}`).toBeLessThanOrEqual(3);
+  }
+  expect([...kinds].sort()).toEqual(['keys', 'purge', 'stones']);
 });
