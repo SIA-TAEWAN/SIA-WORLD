@@ -1865,7 +1865,7 @@ function showShop(region: number, tab: 'buy' | 'sell' = 'buy') {
     const list = profile.items.filter((it) => !isEquipped(profile, it.id));
     const spare = spareItems();
     body = `<div class="card"><h3>팔 장비 고르기 <small>착용 중인 것과 🔒 잠근 것은 팔 수 없어요</small></h3>${grid(list, '팔 장비가 없어요')}
-      <button class="btn small bulk" id="bulk" ${spare.length ? '' : 'disabled'}>🧹 일반 장비 모두 팔기${spare.length ? ` (${spare.length}개 · ${IC.coin} ${spare.reduce((n, it) => n + itemDef(it.base)!.sell, 0).toLocaleString()})` : ''}</button></div>`;
+      <button class="btn small bulk" id="bulk"${off(!spare.length && '한꺼번에 팔 일반 장비가 없어요')}>🧹 일반 장비 모두 팔기${spare.length ? ` (${spare.length}개 · ${IC.coin} ${spare.reduce((n, it) => n + itemDef(it.base)!.sell, 0).toLocaleString()})` : ''}</button></div>`;
   }
   const root = screen(
     `<div class="bar"><button class="back" id="back">← 쉼터</button><h2>${IC.shop} 상점</h2><div class="pills">${coinsPill()}</div></div>
@@ -1889,7 +1889,7 @@ function showSmith(region: number) {
     ${hasArt('forge') ? `<img class="rest-art" src="${artUrl('forge')}" alt="" />` : ''}
     <div class="card"><h3>장비 고르기 <small>강화는 엽전 + 강화석, 항상 성공해요</small></h3>${grid(profile.items, '장비가 없어요')}
       <p class="soft">+${MAX_PLUS}까지 올리면 다음 등급 일반 장비와 비슷해져요. 안 쓰는 장비는 분해해서 강화석으로 바꿔요 (강화한 단계마다 +1)</p>
-      <button class="btn small bulk" id="bulk" ${spareItems().length ? '' : 'disabled'}>🧹 일반 장비 모두 분해${spareItems().length ? ` (${spareItems().length}개 · ${IC.stone} ${spareItems().reduce((n, it) => n + scrapOf(itemDef(it.base)!, it.plus), 0)})` : ''}</button></div>`,
+      <button class="btn small bulk" id="bulk"${off(!spareItems().length && '한꺼번에 분해할 일반 장비가 없어요')}>🧹 일반 장비 모두 분해${spareItems().length ? ` (${spareItems().length}개 · ${IC.stone} ${spareItems().reduce((n, it) => n + scrapOf(itemDef(it.base)!, it.plus), 0)})` : ''}</button></div>`,
     `bg-${regionOf(region || REGIONS).ground} skin`,
   );
   on(root, '#back', () => showRegion(region));
