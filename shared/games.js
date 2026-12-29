@@ -114,7 +114,7 @@ export const GAMES = [
   { id: 'knights', name: '엘리멘탈 나이츠', desc: '네 원소의 기사가 되어 함께 사냥하고 겨루는 온라인 RPG · 가로 화면 · 파티 · 결투 · 기사단',
     path: 'games/knights/', image: 'shared/images/card-knights.png', open: false, channels: ['knights-lobby'], tabs: [], plays: [] },
   // 방탈출: 다른 저장소의 Godot 게임을 여는 페이지 (shared/godot-page). 랭킹 · 해피코인 · 미션 · 업적 없음 (주인 2026-12-29) → tabs · plays 는 빈 목록
-  { id: 'castle', name: '캐슬이스케이프', desc: '시간이 멈춘 마법학교를 마법과 단서로 빠져나가는 1인칭 방탈출 · 가로 화면 · 1인용',
+  { id: 'castle', name: '방탈출 모음', desc: '마법학교, 시간을 넘나드는 사진관, 퇴근 못 하는 회사에서 빠져나가는 1인칭 방탈출 세 편 · 가로 화면 · 1인용',
     path: 'games/castle/', image: 'shared/images/card-castle.png', open: false, channels: ['castle-lobby'], tabs: [], plays: [] },
   // 미연시: 다른 저장소의 게임을 여는 페이지. 방탈출과 같이 랭킹 · 해피코인 · 미션 · 업적 없음 (주인 2026-12-29)
   { id: 'christmas', name: '크리스마스의꿈', desc: '크리스마스 이브까지 21일, 눈 오는 바닷가 동네에서 열 명을 만나는 연애 어드벤처 · 가로 화면 · 1인용',
