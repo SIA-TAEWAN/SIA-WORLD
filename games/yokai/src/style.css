@@ -40,7 +40,7 @@ body.in-game .menubg{display:none}
 .btn:focus-visible,.cbtn:focus-visible{outline:3px solid var(--white);outline-offset:2px}
 .iconbtn{width:44px;height:44px;padding:0;display:grid;place-items:center;font-size:20px;background:var(--white);border:3px solid var(--ink);border-radius:50%;box-shadow:0 3px 0 var(--ink);cursor:pointer}
 .iconbtn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
-.toast{position:fixed;left:50%;bottom:calc(20px + var(--safe-b));transform:translate(-50%,20px);background:var(--ink);color:var(--white);border-radius:999px;padding:10px 18px;font-size:16px;opacity:0;pointer-events:none;transition:.2s;z-index:120;text-align:center;max-width:90vw}
+.toast{position:fixed;left:50%;bottom:calc(20px + var(--safe-b));transform:translate(-50%,20px);background:var(--ink);color:var(--white);border-radius:999px;padding:10px 18px;font-size:16px;opacity:0;pointer-events:none;transition:.2s;z-index:120;text-align:center;width:max-content;max-width:90vw}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 .pendnote{position:absolute;left:0;right:0;bottom:calc(6px + var(--safe-b));text-align:center;font-size:13px;color:var(--white);-webkit-text-stroke:.6px var(--ink);paint-order:stroke fill}
 
@@ -339,3 +339,14 @@ body[data-hand=left] .abtns .cbtn.on{transform:scaleX(-1) translateY(3px)}
 .cx.sel:active{box-shadow:0 1px 0 var(--ink),0 0 0 3px var(--pink)}
 .ranktabs button:active{transform:translateY(1px);filter:brightness(.92)}
 .heropill:active{filter:brightness(.92)}
+/* 낮은 가로 화면의 결과 창: 옆으로 넓게 (표 두 칸 · 버튼 한 줄) — [처음으로] 가 창 아래로 잘리던 것 */
+@media (max-height:440px){
+  .endpop{width:min(600px,100%)}
+  .endpop .tally{width:100%;display:grid;grid-template-columns:1fr 1fr;column-gap:24px}
+  .endpop .tally .sum{grid-column:1 / -1}
+  .endpop .popbtns{flex-wrap:nowrap}
+  .endpop .popbtns .btn{min-width:0;padding-left:8px;padding-right:8px;white-space:nowrap}
+}
+/* 지도 카드: 긴 맵 이름 · 보스 셋(12맵) 이 … 로 잘리던 것 */
+.mboss{white-space:normal;word-break:keep-all;line-height:1.25}
+@media (max-width:760px){.mname{font-size:15px;padding-right:44px;letter-spacing:-.3px}.mz{width:40px;height:40px}}

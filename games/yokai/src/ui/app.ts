@@ -17,7 +17,7 @@ import { FRAME, drawHero, heroArt } from './hero.ts';
 import { ANIMAL, FOE_ART, KIND_TEXT, MAP_ZODIAC, NICK, themeOf } from './looks.ts';
 import { drawFoeIcon, drawShotShape, drawSwing } from './scene.ts';
 import { Play, fmtTime } from './play.ts';
-import { applyControls, bindControls, controlsHtml } from './controls.ts';
+import { applyControls, bindControls, controlsHtml, loadControls } from './controls.ts';
 import { DRILL_LABEL, canDrill, drillSpots } from './drill.ts';
 import { createMissionWatch, missionView, rowText, type MissionRow } from '../../../../supabase/functions/_shared/missions.ts';
 import { MISSIONS, liveStats } from '../../../../supabase/functions/_shared/yokai/missions.ts';
@@ -34,6 +34,8 @@ export interface AppOpts {
 type Screen = 'title' | 'story' | 'map' | 'select' | 'codex' | 'play';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+/** 받침에 맞는 조사 (글자가 한글이 아니면 받침 없음으로) */
+const josa = (w: string, jong: string, no: string) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? jong : no); };
 const fmt = (n: number) => n.toLocaleString('ko-KR');
 const store = {
   get(k: string): string | null { try { return localStorage.getItem(k); } catch { return null; } },
@@ -216,7 +218,7 @@ export function startApp(opts: AppOpts) {
 
   function openControls(onClose?: () => void) {
     // 멈춤 창에서 연 것(onClose 가 있다)은 바깥을 눌러 닫지 못한다 — 닫히면 멈춤 창으로 돌아갈 길이 없어 판이 멈춘 채 갇힌다
-    const pop = openPop(`<h2>🎮 조작 설정</h2>${controlsHtml(JSON.parse(JSON.stringify(loadC())))}
+    const pop = openPop(`<h2>🎮 조작 설정</h2>${controlsHtml(loadControls())}
       <div class="popbtns">${onClose ? '' : '<button class="btn" id="cGuide" type="button">📖 첫 판 안내 다시 보기</button>'}<button class="btn primary" id="cOk" type="button">확인</button></div>`, onClose ? '' : 'dismiss');
     bindControls(pop);
     // 첫 판 안내(1맵에서 한 번 나오는 조작 설명)를 다시 보고 싶을 때: '봤음' 표시를 지운다
@@ -228,9 +230,6 @@ export function startApp(opts: AppOpts) {
     });
     pop.querySelector('#cOk')!.addEventListener('click', () => { closePop(); onClose?.(); });
   }
-  const loadC = () => {
-    try { return JSON.parse(localStorage.getItem('siayokai:controls') ?? '{}'); } catch { return {}; }
-  };
 
   // ---------- 이야기 · 엔딩 ----------
   function openStory(pages: Page[], done: () => void) {
@@ -286,7 +285,7 @@ export function startApp(opts: AppOpts) {
     }).join('');
     box.querySelectorAll<HTMLButtonElement>('.mapcard').forEach(el => el.addEventListener('click', () => {
       const n = Number(el.dataset.map);
-      if (!mapOpen(info, n)) { sfx('error'); toast(`${n - 1}. ${MAPS[n - 2].name}을(를) 먼저 깨요`); return; }
+      if (!mapOpen(info, n)) { sfx('error'); toast(`${n - 1}. ${josa(MAPS[n - 2].name, '을', '를')} 먼저 깨요`); return; }
       sfx('click');
       selMap = n;
       openSelect('map');
@@ -315,7 +314,7 @@ export function startApp(opts: AppOpts) {
   function unlockText(id: string): string {
     const u = CHARS[id as CharId].unlock;
     if (u === 'buy') return '';
-    if (typeof u === 'number') return `🔒 ${u}. ${MAPS[u - 1].name}을(를) 깨면 함께해요`;
+    if (typeof u === 'number') return `🔒 ${u}. ${josa(MAPS[u - 1].name, '을', '를')} 깨면 함께해요`;
     return '';
   }
   function renderSelect() {
@@ -354,7 +353,7 @@ export function startApp(opts: AppOpts) {
         sfx('click');
         setHero(selId);
         renderSelect();
-        toast(`${heroName(selId)}와(과) 함께해요!`);
+        toast(`${josa(heroName(selId), '과', '와')} 함께해요!`);
       });
     } else if (selId === 'cat') {
       const have = catProg?.have ?? Math.min(info.cleared.length, info.catNeed);
@@ -804,7 +803,7 @@ export function startApp(opts: AppOpts) {
     const pop = openPop(`<h2>🥋 연습 <small>${def.id}. ${esc(def.name)}</small></h2>
       <p class="drillnote">${DRILL_LABEL}</p>
       <div class="drillspots">${drillSpots(map).map(s => `<button type="button" class="spot" data-cp="${s.cp}"><b>${esc(s.name)}</b><small>${esc(s.note)}</small></button>`).join('')}</div>
-      <p class="hint">${esc(heroName(char))}와(과) 목숨 ${LIVES.start}개로 그 자리에서 시작해요. 기록 · 랭킹 · 미션 · 해피코인 · 도감과는 상관없어요.</p>
+      <p class="hint">${esc(josa(heroName(char), '과', '와'))} 목숨 ${LIVES.start}개로 그 자리에서 시작해요. 기록 · 랭킹 · 미션 · 해피코인 · 도감과는 상관없어요.</p>
       <div class="popbtns"><button class="btn" id="popClose" type="button">닫기</button></div>`, 'dismiss drillpop');
     pop.querySelector('#popClose')!.addEventListener('click', closePop);
     pop.querySelectorAll<HTMLButtonElement>('.spot').forEach(b => b.addEventListener('click', () => {
