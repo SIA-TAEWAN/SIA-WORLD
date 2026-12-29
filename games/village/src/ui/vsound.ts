@@ -1,6 +1,6 @@
 /**
  * 시아마을 전용 효과음: 코드로 만든 짧은 소리 (WebAudio). 공용 효과음(shared/sound.js)은 고치지 않고 마을 안에서 만든다.
- * shared/sounds/<이름>.ogg|.mp3 를 넣으면 그 파일로 바뀐다 (공용 모듈의 bgmFileUrl 로 한 번만 확인).
+ * shared/sounds/<이름>.ogg|.mp3 를 넣고 아래 FILE_SOUNDS 에 이름을 더하면 그 파일로 바뀐다 (공용 모듈의 bgmFileUrl 로 한 번만 확인).
  * 켜기/끄기는 공용 효과음 설정('sia:sound')을 그대로 따른다.
  */
 
@@ -64,6 +64,9 @@ function wake() {
   void ctx.resume().catch(() => undefined);
 }
 
+/** shared/sounds/ 에 파일로 넣어 둔 마을 소리의 이름 (지금은 없다). 파일을 넣으면 여기에 더한다 */
+const FILE_SOUNDS = new Set<VillSound>([]);
+
 /** 이름 → 교체 파일 주소 (없으면 null, 확인 중이면 undefined) */
 const files = new Map<VillSound, string | null>();
 const lastAt = new Map<VillSound, number>();
@@ -74,7 +77,8 @@ export function playVill(name: VillSound, fileUrl: (n: string) => Promise<string
   lastAt.set(name, now);
   if (!files.has(name)) {
     files.set(name, null);
-    void fileUrl(name).then((u) => files.set(name, u), () => undefined);
+    // 파일로 넣어 둔 소리만 찾는다 (없는 파일을 물으면 소리마다 404 가 두 번씩 난다 — shared/sound.js 의 FILE_SOUNDS 와 같은 까닭)
+    if (FILE_SOUNDS.has(name)) void fileUrl(name).then((u) => files.set(name, u), () => undefined);
   }
   const url = files.get(name);
   if (url) {

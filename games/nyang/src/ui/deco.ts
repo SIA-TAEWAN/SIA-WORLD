@@ -12,7 +12,7 @@ import { errorText } from '../net/api';
 import { artImg, ratioOf } from './art';
 import { ATTIC_ART } from './attic';
 import type { Spot2 } from './cat';
-import { buzz, esc, sfx, toast } from './common';
+import { buzz, esc, josa, sfx, toast } from './common';
 import type { FurnView, RoomCtx } from './ctx';
 import { boxFront, cup, cushion, sideTable } from './props';
 import { FURN_PROFILE } from '../data/furn-profile.gen';
@@ -518,7 +518,7 @@ export function openDeco(h: DecoHost) {
           const it = SHOP_ITEM[`style:${st.id}`];
           ctx.apply(await ctx.api.buy(it.id, 1));
           sfx('nyangCoin');
-          toast(`${st.name}을(를) 샀어요`);
+          toast(`${josa(st.name, '을', '를')} 샀어요`);
         } catch (er) {
           toast(errorText(er));
           return paintTray();
