@@ -52,6 +52,21 @@ describe('도우미', () => {
     expect(err(() => run(s, 'start', ['stage', 5, 0, 999]))).toBe('no helper');
     expect(run(s, 'start', ['stage', 5, 0]).soc).toBeUndefined();
   });
+  it('빌린 캐릭터의 장비와 도감 보너스는 내 수준까지만', () => {
+    const at = (s: HsState, gear: [string, number][], dex = 80) => {
+      const t = run(s, 'hpFind', [], { soc: { helpers: [{ i: 11, n: '하나', s: { c: 'b_dragon', st: 4, lv: 100, tr: 5, gear, dex } }] } }).state;
+      const r = run(t, 'start', ['stage', 5, 0, 11]).state.run!;
+      return r.my[r.hp!.at]!;
+    };
+    const s = acct(20);
+    s.dex = { k_fire: 2, k_water: 1 };
+    // 가진 장비가 없으면 뺀다
+    expect(at(s, [['w_l1', 5], ['a_l2', 5]])).toMatchObject({ gear: [], dex: 3 });
+    s.gears = [{ u: 50, g: 'w_l2', p: 2, lk: 0 }, { u: 51, g: 'w_r1', p: 5, lk: 0 }, { u: 52, g: 'a_r1', p: 3, lk: 0 }] as HsState['gears'];
+    // 등급이 같으면 강화만, 더 높으면 내 것으로, 내 것보다 못하면 그대로
+    expect(at(s, [['w_l1', 5], ['a_l2', 5], ['x_l1', 5]]).gear).toEqual([['w_l1', 2], ['a_r1', 3]]);
+    expect(at(s, [['w_r2', 5], ['a_r2', 1]], 2)).toMatchObject({ gear: [['w_r2', 5], ['a_r2', 1]], dex: 2 });
+  });
   it('같은 캐릭터가 있으면 그 자리, 빈자리가 있으면 거기 · 앞줄 차례를 지킨다', () => {
     const s = find(acct(20));
     const a = run(s, 'start', ['stage', 5, 0, 12]).state.run!;

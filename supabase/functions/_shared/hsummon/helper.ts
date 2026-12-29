@@ -8,7 +8,7 @@
  *
  * arena.ts 처럼 rules.ts 의 형만 가져온다 (도우미 함수는 HpH 로 받는다).
  */
-import { K, STAGES, cutText, frontRank, powerOf, type Spec } from './data.ts';
+import { GEAR, K, STAGES, cutText, frontRank, powerOf, type Spec } from './data.ts';
 import { AR, botName, botTeam, cleanSpec } from './arena.ts';
 import type { Char, HsState } from './rules.ts';
 
@@ -57,8 +57,30 @@ export function hpRep(s: HsState, h: Pick<HpH, 'specOf' | 'charOf'>): Char | und
   for (const c of s.chars) { const p = powerOf(h.specOf(s, c)); if (p > pw) { pw = p; best = c; } }
   return best;
 }
-/** 빌린 캐릭터는 내 가장 높은 레벨 + HP.gap 까지만 (한 명이 스테이지를 다 깨 주지 않게). 단계 · 초월도 그 레벨에서 될 수 있는 만큼 */
-export function hpCap(x: Spec, top: number): Spec {
+/** 내 수준: 가장 높은 레벨 · 칸 (무기 · 방어구 · 장신구) 마다 가진 것 가운데 가장 좋은 장비 · 도감 칸 수 */
+export interface HpTop { lv: number; gear: ([string, number] | undefined)[]; dex: number }
+/** 장비의 좋고 나쁨: 등급이 먼저, 같으면 강화 */
+const gearRank = (id: string, plus: number): number => GEAR[id].grade * 100 + plus;
+export function hpTop(s: HsState, h: Pick<HpH, 'specOf'>): HpTop {
+  const gear: HpTop['gear'] = [undefined, undefined, undefined];
+  for (const g of s.gears) { const k = GEAR[g.g].slot, b = gear[k]; if (!b || gearRank(g.g, g.p) > gearRank(b[0], b[1])) gear[k] = [g.g, g.p]; }
+  return { lv: topLv(s), gear, dex: s.chars.length ? h.specOf(s, s.chars[0]).dex ?? 0 : 0 };
+}
+/**
+ * 빌린 캐릭터는 내 수준까지만 (한 명이 스테이지를 다 깨 주지 않게).
+ * 레벨: 내 가장 높은 레벨 + HP.gap 까지, 단계 · 초월도 그 레벨에서 될 수 있는 만큼.
+ * 장비: 칸마다 내 가장 좋은 것까지 — 등급이 같으면 강화만 낮추고, 등급이 더 높으면 내 것으로 바꾸고, 내가 그 칸의 장비가 없으면 뺀다. 도감 보너스: 내 칸 수까지.
+ */
+export function hpCap(x: Spec, top: HpTop): Spec {
+  const y = lvCapped(x, top.lv);
+  const gear: [string, number][] = [];
+  for (const [id, plus] of x.gear ?? []) {
+    const b = GEAR[id] && top.gear[GEAR[id].slot];
+    if (b) gear.push(gearRank(id, plus) <= gearRank(b[0], b[1]) ? [id, plus] : GEAR[id].grade === GEAR[b[0]].grade ? [id, b[1]] : [b[0], b[1]]);
+  }
+  return { ...y, gear, dex: Math.min(x.dex ?? 0, top.dex) };
+}
+function lvCapped(x: Spec, top: number): Spec {
   const lv = Math.min(x.lv ?? 1, top + HP.gap);
   if (lv === x.lv) return x;
   const st = 1 + K.lvCap.slice(0, 3).filter((c) => lv >= c).length;
@@ -68,12 +90,12 @@ const topLv = (s: HsState): number => s.chars.reduce((a, c) => Math.max(a, c.lv)
 /** 용병: 내 레벨에 맞춘 연습 상대의 기사 하나 */
 function merc(i: number, seed: number, top: number): Helper {
   const rating = Math.max(AR.botMin, Math.min(AR.max, AR.start + Math.round(((top - 18) * 900) / 62)));
-  return { i: -1 - i, n: botName(seed), s: hpCap(botTeam(seed, rating)[0], top - HP.gap) };
+  return { i: -1 - i, n: botName(seed), s: lvCapped(botTeam(seed, rating)[0], top - HP.gap) };
 }
 /** 내 팀에 도우미를 넣는다: 같은 캐릭터가 있으면 그 자리, 빈자리가 있으면 거기, 없으면 가장 약한 자리. 앞줄 차례로 다시 선다. u = 캐릭터 번호 (도우미는 0 → 경험치가 없다) */
 export function hpJoin(s: HsState, x: Helper, h: Pick<HpH, 'specOf' | 'charOf'>): { my: (Spec | null)[]; u: number[]; at: number } | null {
   const row: { p: Spec | null; u: number; help?: boolean }[] = s.team.map((u) => { const ch = u ? h.charOf(s, u) : undefined; return ch ? { p: h.specOf(s, ch), u } : { p: null, u: 0 }; });
-  const help = { p: hpCap(x.s, topLv(s)), u: 0, help: true };
+  const help = { p: hpCap(x.s, hpTop(s, h)), u: 0, help: true };
   let at = row.findIndex((r) => r.p?.c === x.s.c);
   if (at < 0) at = row.findIndex((r) => !r.p);
   if (at < 0) { at = 0; row.forEach((r, i) => { if (powerOf(r.p!) < powerOf(row[at].p!)) at = i; }); }
