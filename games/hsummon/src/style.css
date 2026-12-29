@@ -201,6 +201,7 @@ button.cc:active { transform: scale(.95); }
 .chips.regions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 4px 22px; -webkit-mask-image: linear-gradient(to right, transparent, #000 22px, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(to right, transparent, #000 22px, #000 calc(100% - 34px), transparent); }
 .chips.regions::-webkit-scrollbar { display: none; }
 .regwrap::after { content: ''; position: absolute; right: 6px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border: solid var(--goldink); border-width: 2.5px 2.5px 0 0; transform: rotate(45deg); opacity: .8; pointer-events: none; }
+.regwrap.end::after { display: none; }
 .rbanner { position: relative; height: 128px; border-radius: 16px; border: 2px solid var(--line2); overflow: hidden; background: var(--sunk) center 70% / cover no-repeat; box-shadow: 0 0 0 2px var(--raised) inset, 0 4px 0 var(--shade); color: var(--on-dark); }
 /* 7 … 10 지역: 바닥까지 한 장인 그림이라 위쪽 (성 · 바다 · 정원) 을 보인다 */
 .rbanner.hall { background-position: center 22%; }
@@ -1039,7 +1040,8 @@ body.infight #view *, body.infight #tabs * { animation-play-state: paused !impor
 .stickbar { position: sticky; bottom: -4px; z-index: 3; flex: none; display: grid; margin: -8px 0 -4px; padding: 8px 0 8px; background: linear-gradient(transparent, var(--card) 10px); }
 /* 폭이 아주 좁은 폰: 위쪽 재화 숫자가 잘리지 않게, 팀 저장 줄이 창 밖으로 나가지 않게 */
 .preset .faces { contain: inline-size; }
-@media (max-width: 345px) { .cards.five .cc .nm { -webkit-line-clamp: 3; line-clamp: 3; } .stat { padding: 5px 6px; gap: 0 4px; } .stat .ic { width: 22px; height: 22px; } .stat b { font-size: 13.5px; } .topbar { gap: 4px; padding-left: 8px; padding-right: 8px; } .topbar .cur { flex: 1 1 auto; gap: 3px; font-size: 13px; } .topbar .cur img { width: 18px; height: 18px; } .topbar .hwback { padding: 0 7px; font-size: 12px; } }
+@media (max-width: 380px) { .cards.five .cc .nm { -webkit-line-clamp: 3; line-clamp: 3; } }
+@media (max-width: 345px) { .stat { padding: 5px 6px; gap: 0 4px; } .stat .ic { width: 22px; height: 22px; } .stat b { font-size: 13.5px; } .topbar { gap: 4px; padding-left: 8px; padding-right: 8px; } .topbar .cur { flex: 1 1 auto; gap: 3px; font-size: 13px; } .topbar .cur img { width: 18px; height: 18px; } .topbar .hwback { padding: 0 7px; font-size: 12px; } }
 /* 이야기 장면: 바닥까지 한 장인 그림 (7 … 10 지역 · 탑) 은 화면을 다 채운다. PC 처럼 넓으면 먼 그림 · 땅도 폭에 맞춘다 */
 .overlay.scene.hall { background: linear-gradient(rgba(255, 250, 240, .34), rgba(244, 236, 217, .3) 45%, rgba(244, 236, 217, .72)), var(--far) center 30% / cover no-repeat, var(--bg); }
 @media (min-width: 600px) { .overlay.scene:not(.hall) { background: linear-gradient(rgba(255, 250, 240, .34), rgba(244, 236, 217, .3) 45%, rgba(244, 236, 217, .72)), var(--ground, none) center bottom / 100% 44% no-repeat, var(--far) center / cover no-repeat, var(--bg); } }
