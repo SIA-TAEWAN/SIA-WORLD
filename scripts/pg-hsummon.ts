@@ -971,6 +971,28 @@ ok(Number(await one(`select count(*)::int r from public.hsummon_grants where use
   ok(Number(await one('select count(*)::int r from public.hsummon_arena_replay')) === 0, '방어한 사람이 계정을 지우면 다시 보기도 사라진다');
 }
 
+// ---------- 이모지가 잘리는 자리 · 이 게임의 권한 전체 ----------
+{
+  const u = await signUp('hsumtext');
+  await db.query(`insert into public.hsummon_grants (user_id, kind, ref, title, reward) values ($1, 'coupon', 'EMOJI', $2, '{"gold": 5}')`, [u, 'x'.repeat(39) + '😀']);
+  await step(u, 'starter', ['k_fire']);
+  const s = (await step(u, 'saveTeam', [0, '가나다라마바사😀'])).state;
+  ok(s.teams[0].n === '가나다라마바사' && s.mail.length === 1, '이모지가 잘리는 팀 이름 · 우편 제목도 저장된다');
+  const { state, version } = await svc('select public.hsummon_load($1) r', [u]);
+  state.teams[0].n = '가나다라마바사😀'.slice(0, 8);
+  ok((await svcErr('select public.hsummon_commit($1, $2, $3, 0, $4) r', [u, version, JSON.stringify(state), []])) !== '', '(반쪽 글자가 남으면 DB 는 저장을 거절한다)');
+  const fns = (await db.query(`select p.proname n, p.prosecdef d, coalesce(array_to_string(p.proconfig, ','), '') c, p.prorettype = 'trigger'::regtype t,
+      has_function_privilege('anon', p.oid, 'execute') an, has_function_privilege('authenticated', p.oid, 'execute') au
+    from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname like '%hsummon%'`)).rows as Row[];
+  ok(fns.length > 30 && fns.every((x) => !x.d || /search_path=/.test(x.c)), `security definer 함수는 모두 search_path 가 있다 (${fns.length}개)`);
+  const open = fns.filter((x) => x.an || (x.au && !x.n.startsWith('admin_hsummon_'))).map((x) => x.n);
+  ok(!open.length, '기기가 부를 수 있는 함수는 관리자 확인을 하는 admin_hsummon_* 뿐이다 ' + open.join(' '));
+  const tabs = (await db.query(`select c.relname n, c.relrowsecurity r, has_table_privilege('anon', c.oid, 'select,insert,update,delete') an, has_table_privilege('authenticated', c.oid, 'select,insert,update,delete') au
+    from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'public' and c.relkind = 'r' and c.relname like 'hsummon%'`)).rows as Row[];
+  const loose = tabs.filter((x) => !x.r || x.an || x.au).map((x) => x.n);
+  ok(tabs.length > 10 && !loose.length, `표는 모두 RLS 가 켜져 있고 기기의 권한이 없다 (${tabs.length}개) ` + loose.join(' '));
+}
+
 // ---------- 캐릭터 삭제 ----------
 await db.query('delete from public.profiles where id = $1', [b]);
 ok(Number(await one('select count(*)::int r from public.hsummon_profiles where user_id = $1', [b])) === 0 && Number(await one('select count(*)::int r from public.hsummon_grants where user_id = $1', [b])) === 0, '프로필을 지우면 같이 지워진다');

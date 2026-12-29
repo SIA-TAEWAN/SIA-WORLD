@@ -631,6 +631,8 @@ html.calm .vn-fig, html.calm .vn-title { transition: none; } html.calm .vn-fig.i
 .toast.mid { bottom: auto; top: calc(110px + env(safe-area-inset-top)); transform: translate(-50%, -12px); } .toast.mid.show { transform: translate(-50%, 0); }
 .toast img { width: 20px; height: 20px; vertical-align: -4px; margin-right: 4px; }
 .toast .rew { gap: 4px 12px; }
+/* 전투를 시작할 때 뜨는 조합 칩: 칩은 밝은 바탕이라 알림의 밝은 글자를 물려받으면 보이지 않는다 */
+.toast .syn { color: var(--ink); }
 .toast .cv.g1 { color: var(--skyf); } .toast .cv.g2 { color: var(--gold2); }
 
 /* ───── 전투 ───── */
@@ -808,7 +810,7 @@ html.calm .rb-m img, html.calm .gch, html.calm .gitems img, html.calm .dimg, htm
 .sb-burn { background: #d2581a; } .sb-poison { background: #7b3fc0; } .sb-stun { background: #9a7400; } .sb-bind { background: #3c8a32; } .sb-slow { background: #2f7fb8; } .sb-atkdn { background: #6c688a; }
 .sb-wet { background: #2b74c9; } .sb-shock { background: #b07f00; } .sb-bleed { background: #c22a3a; }
 .sb.good { background: var(--teal); } .sb.more { background: var(--sunk); color: var(--ink); }
-.ally { cursor: pointer; } .ally .stb { display: flex; gap: 2px; height: 15px; overflow: hidden; }
+.ally { cursor: pointer; } .ally .stb { display: flex; gap: 1px; height: 15px; overflow: hidden; } .ally .stb .sb { min-width: 13px; padding: 0 1px; }
 .order span { cursor: pointer; }
 /* 유닛 정보 창 (전투 중 얼굴 · 유닛을 누르면) */
 .uinfo { display: flex; flex-direction: column; gap: 8px; text-align: left; }
@@ -885,7 +887,7 @@ body.watching #bUi .acts, body.watching #autoBtn { display: none; } body.watchin
 .stage.hard.boss { background: linear-gradient(var(--t-hard), var(--t-danger)); } .stage.hard.boss em { background: var(--hard); }
 .stage.hard.next { border-color: var(--gold); }
 .stage.hard.off, .stage.hard.boss.off { background: var(--off); border-color: var(--mute); } .stage.hard.boss.off em { background: var(--dim); }
-.rb-s.h i, .segb[data-df=h] .dfs i { color: var(--hardstar); }
+.rb-s.h i { color: var(--hardstar); } .segb[data-df=h] .dfs i { color: var(--hard); }
 .hardtag { width: fit-content; align-self: center; margin: -4px auto 0; padding: 2px 14px; border-radius: 10px; background: var(--hard); color: #fff; font-size: 12.5px; font-weight: 700; }
 
 /* ───── 아레나 (ui/arena.ts): 티어 · 입장권 · 상대 셋 · 방어 팀 · 상점 · 순위 · 기록 ───── */
@@ -893,6 +895,9 @@ body.watching #bUi .acts, body.watching #autoBtn { display: none; } body.watchin
 .segb { position: relative; } .segb .dot { top: 2px; right: 4px; }
 /* 탭이 넷이면 좁은 화면에서 글자가 넘친다 → 조금 작게 */
 .seg:has(> .segb:nth-child(4)) .segb { gap: 3px; font-size: 13.5px; } .seg:has(> .segb:nth-child(4)) .segb img { width: 19px; height: 19px; }
+/* 다섯이면 (모험 탭) 칸을 글자 길이에 맞춘다 — 같은 너비로 나누면 '스테이지'가 칸 끝에 닿았다 */
+.seg:has(> .segb:nth-child(5)) { grid-auto-columns: auto; }
+@media (max-width: 345px) { .seg:has(> .segb:nth-child(5)) .segb { font-size: 12.5px; gap: 2px; } .seg:has(> .segb:nth-child(5)) .segb img { width: 16px; height: 16px; } }
 .tb { width: 56px; height: 56px; object-fit: contain; flex: none; filter: drop-shadow(0 2px 2px rgba(var(--dk), .35)); }
 .tb.tbs { width: 30px; height: 30px; filter: drop-shadow(0 1px 1px rgba(var(--dk), .3)); } .tb.tbl { width: 96px; height: 96px; }
 .tb.tbg { width: 54px; height: 54px; opacity: .45; filter: grayscale(.6); }
@@ -1029,8 +1034,8 @@ body.infight #view *, body.infight #tabs * { animation-play-state: paused !impor
 .stage.hard.hell.boss { background: linear-gradient(var(--t-hell), var(--t-danger)); } .stage.hard.hell.boss em { background: var(--hell); }
 .stage.hard.hell.next { border-color: var(--gold); }
 .stage.hard.hell.off, .stage.hard.hell.boss.off { background: var(--off); border-color: var(--mute); }
-.rb-s.x i, .segb[data-df=x] .dfs i { color: var(--hellstar); }
-.dfs { font-size: 12px; font-weight: 400; color: var(--dim); } .dfs i { font-style: normal; font-family: var(--f-text); color: var(--gold2); }
+.rb-s.x i { color: var(--hellstar); } .segb[data-df=x] .dfs i { color: var(--hell); }
+.dfs { font-size: 12px; font-weight: 400; color: var(--dim); } .dfs i { font-style: normal; font-family: var(--f-text); color: var(--goldline); }
 .hardtag.helltag { background: var(--hell); }
 .sb.sb-enrage { background: #c8323c; }
 .amb.bubble i { width: 9px; height: 9px; background: rgba(190, 235, 255, .25); border: 1.5px solid rgba(210, 242, 255, .8); animation-name: ambrise; top: auto; bottom: -12px; }
@@ -1196,3 +1201,13 @@ html.calm .btrack.full i, html.calm .bcard.ready { animation: none; }
 .tk-ic { flex: none; width: 38px; height: 38px; padding: 4px; object-fit: contain; border-radius: 12px; background: radial-gradient(#fffaf0, #f3e3bd); border: 1.5px solid var(--line); }
 .row.task.ready .tk-ic { border-color: var(--gold); background: radial-gradient(#fffdf2, #ffe08a); }
 @media (max-width: 350px) { .tk-ic { width: 32px; height: 32px; padding: 3px; } }
+
+/* 휴대폰을 눕혔을 때: 전투의 맨 아래 줄 (자동 · 배속 · 소리) 이 화면 밖으로 밀려 누를 수 없었다 → 공격 단추와 한 줄에 놓는다 */
+@media (max-height: 450px) {
+  #stage { min-height: 150px; }
+  #bUi { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  #bUi .allies, body.watching #bUi .tools { grid-column: 1 / -1; }
+  #bUi .tools .btn { flex-direction: column; gap: 0; min-height: 52px; padding: 0 2px; font-size: 12px; }
+}
+/* 아주 좁은 화면: 탭 셋의 '캐릭터 108' 과 전투 이름 '7-10 천공의 성 · 어려움' 이 끝에 닿거나 잘렸다 */
+@media (max-width: 345px) { .seg:has(> .segb:nth-child(3)) { grid-auto-columns: auto; } .bhead { gap: 5px; } .bhead b { font-size: 14px; } }

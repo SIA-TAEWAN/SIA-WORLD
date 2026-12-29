@@ -11,7 +11,7 @@
  *
  * 이 파일은 rules.ts 의 형(type)만 가져온다. rules.ts 가 이 파일의 함수를 부르고, 필요한 도우미는 H 로 넘겨준다 (서로 물고 물리지 않게).
  */
-import { BOSSES, CHAR, GEAR, HS_RULES, K, KNIGHTS, MOBS, dayOf, frontRank, powerOf, seasonOf, weekOf, type Fight, type Spec } from './data.ts';
+import { BOSSES, CHAR, GEAR, HS_RULES, K, KNIGHTS, MOBS, cutText, dayOf, frontRank, powerOf, seasonOf, weekOf, type Fight, type Spec } from './data.ts';
 import { replay } from './battle.ts';
 import { Rng } from './rng.ts';
 import type { Char, HsState, Reward, Run } from './rules.ts';
@@ -147,14 +147,14 @@ const cleanOpp = (raw: unknown): Opp | null => {
   const team = cleanTeam(r.team);
   const id = typeof r.id === 'string' ? r.id.slice(0, 40) : '';
   if (!id || !team.length) return null;
-  return { id, bot: r.bot ? 1 : 0, n: String(r.n ?? '').slice(0, 20) || '이름 없음', r: clampR(n0(r.r)), pw: teamPower(team), team, done: int0(r.done, 0, 2) };
+  return { id, bot: r.bot ? 1 : 0, n: cutText(r.n, 20) || '이름 없음', r: clampR(n0(r.r)), pw: teamPower(team), team, done: int0(r.done, 0, 2) };
 };
 const cleanLog = (raw: unknown): ArLog[] => {
   const out: ArLog[] = [];
   if (Array.isArray(raw)) for (const x of raw.slice(0, AR.log)) {
     if (!x || typeof x !== 'object') continue;
     const r = x as Record<string, unknown>;
-    out.push({ i: int0(r.i, 0, Number.MAX_SAFE_INTEGER), n: String(r.n ?? '').slice(0, 20), r: clampR(n0(r.r)), win: !!r.win, d: int0(r.d, -99, 99), at: n0(r.at), ...(int0(r.v, 0, 1e6) ? { v: int0(r.v, 0, 1e6) } : {}) });
+    out.push({ i: int0(r.i, 0, Number.MAX_SAFE_INTEGER), n: cutText(r.n, 20), r: clampR(n0(r.r)), win: !!r.win, d: int0(r.d, -99, 99), at: n0(r.at), ...(int0(r.v, 0, 1e6) ? { v: int0(r.v, 0, 1e6) } : {}) });
   }
   return out;
 };
@@ -372,9 +372,9 @@ export function arFinish(s: HsState, run: Run, inputs: unknown, out: Record<stri
   out.win = win;
   return settle(s, run, win, out, h);
 }
-/** 방금 끝난 판의 다시 보기 입력 (사람과 싸운 판만 — SQL 이 상대의 방어 기록에 붙인다). arFinish 가 다시 돌려 확인한 뒤에만 부른다 */
+/** 방금 끝난 판의 다시 보기 입력 (사람과 싸운 판만 — SQL 이 상대의 방어 기록에 붙인다). arFinish 가 다시 돌려 확인한 뒤에만 부른다. 재생 (replay) 이 읽은 것과 같은 숫자로 적는다 */
 export const arRec = (run: Run, inputs: unknown): ArRec | undefined =>
-  run.opp && !run.opp.bot && run.foe && Array.isArray(inputs) ? { rules: run.v, my: run.my, foe: run.foe, seed: run.seed, inputs: inputs.map((x: number[]) => [x[0], x[1]]) } : undefined;
+  run.opp && !run.opp.bot && run.foe && Array.isArray(inputs) ? { rules: run.v, my: run.my, foe: run.foe, seed: run.seed, inputs: inputs.map((x: unknown[]) => [Number(x[0]), Number(x[1])]) } : undefined;
 /** 저장된 다시 보기를 읽는다. 규칙 버전이 다르면 같은 전투가 되지 않으므로 'old rules' */
 export function readReplay(raw: unknown, no: ArH['no']): ArReplay {
   const r = (raw && typeof raw === 'object' ? raw : no('no replay')) as Record<string, unknown>;
@@ -383,7 +383,7 @@ export function readReplay(raw: unknown, no: ArH['no']): ArReplay {
   const spec = (x: unknown): Spec | null => { const s = cleanSpec(x), y = x as Spec; return s ? { ...s, ...(typeof y.atkM === 'number' ? { atkM: int0(y.atkM, 1, 1000) } : {}), ...(y.pas ? { pas: true } : {}) } : null; };
   const list = (v: unknown): (Spec | null)[] => (Array.isArray(v) ? v.slice(0, K.team).map(spec) : []);
   const inputs = (Array.isArray(r.inputs) ? r.inputs : []).slice(0, 4000).map((x): [number, number] => (Array.isArray(x) ? [n0(x[0]), n0(x[1])] : [-1, -1]));
-  return { rules: HS_RULES, my: list(r.my), foe: list(r.foe).filter((x): x is Spec => !!x), seed: n0(r.seed) >>> 0, inputs, n: String(r.n ?? '').slice(0, 20), win: !!r.win, mine: !!r.mine };
+  return { rules: HS_RULES, my: list(r.my), foe: list(r.foe).filter((x): x is Spec => !!x), seed: n0(r.seed) >>> 0, inputs, n: cutText(r.n, 20), win: !!r.win, mine: !!r.mine };
 }
 /** 싸우다 나가거나 (quit) 끝내지 않고 다른 전투를 시작하면 진 것으로 친다 */
 export function arForfeit(s: HsState, out: Record<string, unknown>, h: ArH): ArOp | undefined {
