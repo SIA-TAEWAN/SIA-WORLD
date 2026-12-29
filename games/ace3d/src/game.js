@@ -2551,13 +2551,24 @@ export function startGame(ctx) {
     x.fillRect(bx - (104 * P.hp) / 100, by + 73, (104 * P.hp) / 100, 5);
     if (G.m.train && !G.end) {
       const st = STEPS[G.step],
-        // 폰: 레이더 · 속도 · 고도 · 기체 막대를 덮지 않게 좁고 조금 낮게
-        w = min(W - 40, touch ? 360 : 560),
+        // 폰: 레이더 · 속도 · 고도 · 기체 막대를 덮지 않게 속도 상자와 고도 상자 사이에, 조금 낮게
+        L = touch ? max(cx - min(W * 0.27, 300 * u), 162 * u + 38) + 6 : 0,
+        R = touch ? cx + min(W * 0.27, 300 * u) - 6 : W,
+        w = min(R - L - (touch ? 0 : 40), touch ? 360 : 560),
+        mx = (L + R) / 2,
         y = touch ? max(H * 0.31, 128) : H * 0.31;
+      // 좁으면 설명을 낱말에서 두 줄로
+      x.font = `600 13px ${FN}`;
+      const rows = [''];
+      for (const word of st[1].split(' ')) {
+        const next = rows[rows.length - 1] ? `${rows[rows.length - 1]} ${word}` : word;
+        if (x.measureText(next).width > w - 16 && rows[rows.length - 1]) rows.push(word);
+        else rows[rows.length - 1] = next;
+      }
       x.fillStyle = 'rgba(42,26,16,.62)';
-      x.fillRect(cx - w / 2, y - 24, w, 62);
-      txt(`${G.step + 1}/${STEPS.length}  ${st[0]}`, cx, y - 4, 19, 'center', '#ffe066');
-      txt(st[1], cx, y + 22, 13, 'center', '#fff');
+      x.fillRect(mx - w / 2, y - 24, w, 46 + rows.length * 16);
+      txt(`${G.step + 1}/${STEPS.length}  ${st[0]}`, mx, y - 4, w < 300 ? 15 : 19, 'center', '#ffe066');
+      rows.forEach((row, i) => txt(row, mx, y + 22 + i * 16, 13, 'center', '#fff'));
     }
     /* 경고 */
     const bl = (time * 5) % 2 < 1.3;

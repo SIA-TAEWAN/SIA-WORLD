@@ -557,8 +557,8 @@ export function startApp(opts: AppOpts) {
       </div>
       ${lv ? parHtml(parOf(lv, st)) : ''}
       ${line}${coin}${misCard}
-      <div class="row"><button class="btn primary" id="rNext">${last ? '모두 깼어요' : '다음 판 ▶'}</button></div>
-      <div class="row"><button class="btn" id="rHome">메인</button><button class="btn" id="rRank">🏆 랭킹</button></div>`, el => {
+      <div class="row"><button class="btn primary" id="rNext">${r.test ? '메인으로' : last ? '모두 깼어요' : '다음 판 ▶'}</button></div>
+      <div class="row"><button class="btn${r.test ? ' hidden' : ''}" id="rHome">메인</button><button class="btn" id="rRank">🏆 랭킹</button></div>`, el => {
       el.querySelector('#rNext')!.addEventListener('click', () => {
         if (r.test) { toHome(); return; }
         if (last) { showAllCleared(); return; }

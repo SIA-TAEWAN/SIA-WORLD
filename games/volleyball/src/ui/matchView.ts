@@ -87,7 +87,7 @@ export function showMatch(setup: MatchSetup) {
     const f = setup.fighters[s];
     return `<div class="side s${s} ${s === me ? 'me' : ''}">
       <img class="av" src="${zodiacFaceUrl(f.char)}" alt="" />
-      <div class="who"><span class="nm" data-nobrand>${esc(f.name)}</span><span class="dots" id="dots${s}">${'<i></i>'.repeat(WIN_SCORE)}</span></div>
+      <div class="who"><span class="nm${[...f.name].length > 5 ? ' long' : ''}" data-nobrand>${esc(f.name)}</span><span class="dots" id="dots${s}">${'<i></i>'.repeat(WIN_SCORE)}</span></div>
       <b class="pt" id="pt${s}">0</b></div>`;
   };
   const root = screen(
