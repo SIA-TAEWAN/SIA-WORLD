@@ -120,6 +120,8 @@ export async function act(a: ActionId, ...args: unknown[]): Promise<Record<strin
 /** 전체 창. 그릴 때마다 굴린 자리를 지킨다 */
 let sheetKey = '', onShut: (() => void) | null = null, back: HTMLElement | null = null;
 /** 남이 정한 글자(이름)를 그대로 넣지 않게 */
+/** 이름 + 이/가 (또는 을/를, 은/는) */
+export const josa = (n: string, a = '이', b = '가'): string => n + ((n.charCodeAt(n.length - 1) - 0xac00) % 28 ? a : b);
 export const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const sheetOpen = (): string => sheetKey;
 /** 창이 막 뜬 순간의 클릭은 버린다: 마을 사람을 터치해 열면 그 터치의 클릭이 방금 뜬 창의 장비 칸에 들어가 강화 · 판매 창까지 열렸다 */
