@@ -22,6 +22,8 @@ const $ = <T extends HTMLElement = HTMLElement>(q: string): T => document.queryS
 const show = (el: HTMLElement, on = true): void => { el.classList.toggle('hidden', !on); };
 const FACE: Record<Face, string> = { calm: '', smile: '😊', angry: '💢', sad: '💧', shock: '❗' };
 const STEP = 1 / 60;
+/** 이름 뒤의 조사: 받침이 있으면 a, 없으면 b ('로'는 ㄹ 받침도 b) */
+const josa = (n: string, a: string, b: string): string => { const t = (n.charCodeAt(n.length - 1) - 0xac00) % 28; return n + (t && !(b === '로' && t === 8) ? a : b); };
 interface Ctx { api: Api; info: Info; sound: SoundModule | null; openRanking: () => void; admin: boolean }
 /** calm 화면 흔들림 · 번쩍임 줄이기 · buzz 진동 · big 대사 글자 크게 · auto 대화 자동 넘김 */
 interface Settings { gfx: 'auto' | 0 | 1 | 2 | 3; calm: boolean; buzz: boolean; big: boolean; auto: boolean }
@@ -247,7 +249,7 @@ export function startApp(ctx: Ctx): void {
     }
     if (t.t === 'fight') { if (p.used) return; fight = p; W.startExtra(t.wave?.foes ?? []); snd('warn'); place(); return; }
     if (p.used || S.used.includes(p.key)) return;
-    if (t.t === 'gate' && t.need && me !== t.need) { toast(S.knights.includes(t.need) ? `${KNIGHT[t.need].name}(으)로 교대하면 열 수 있어요 — ${KNIGHT[t.need].gate}` : `지금은 열 수 없어요 — ${ELEM_NAME[KNIGHT[t.need].elem]}의 기사가 필요해요`); return; }
+    if (t.t === 'gate' && t.need && me !== t.need) { toast(S.knights.includes(t.need) ? `${josa(KNIGHT[t.need].name, '으로', '로')} 교대하면 열 수 있어요 — ${KNIGHT[t.need].gate}` : `지금은 열 수 없어요 — ${ELEM_NAME[KNIGHT[t.need].elem]}의 기사가 필요해요`); return; }
     const owner = t.owner && placed.some((q) => q.thing.id === t.owner!.npc) ? t.owner.say : [];
     sayLines([...(t.say ?? []), ...owner], () => { if (W && !challenge) S!.potions = W.potions; const o = apply(S!, t.give); if (W && !challenge) W.potions = S!.potions; toasts(o); snd(t.give?.length ? 'chest' : 'tap'); progress(p); afterScene(o); }, `t/${Z.id}/${t.id}`);
   }
@@ -314,7 +316,7 @@ export function startApp(ctx: Ctx): void {
         <h3>무기: ${k.weapons[s.tier[sel] ?? 0]} +${plus}</h3><p class="dim">${s.tier[sel] ? '두 번째 무기를 얻었다.' : `두 번째 무기(${k.weapons[1]})는 이야기 속에서 얻는다.`} 강화는 실패가 없다. 재료 ${s.ore} · 골드 ${s.gold}</p>
         <button class="btn gold" type="button" data-up ${plus >= MAX_PLUS || s.ore < c.ore || s.gold < c.gold ? 'disabled' : ''}>${plus >= MAX_PLUS ? '강화 끝' : `강화 (재료 ${c.ore} · 골드 ${c.gold})`}</button>
         ${s.hidden.includes(sel) ? `<h3>숨은 기술: ${k.hidden.name}</h3><p class="dim">${esc(k.hidden.text)}. 어느 칸에 넣을지 고른다.</p><div class="row" style="justify-content:flex-start">${[0, 1].map((i) => `<button class="btn ${(s.slot[sel] ?? 1) === i ? 'on' : ''}" type="button" data-slot="${i}">${k.skills[i].name} 대신</button>`).join('')}</div>` : ''}
-        <h3>장신구 <small class="dim">— 기사마다 둘</small></h3>${s.accs.length ? `<div class="grid">${s.accs.map((a) => { const q = ACCS.find((x) => x.id === a)!, by = KNIGHTS.find((id) => s.worn[id]?.includes(a)); return `<button class="card ${worn.includes(a) ? 'on' : ''} ${accPic(a) ? 'has-mug' : ''}" type="button" data-acc="${a}">${accPic(a) ? `<img class="mug acc" src="${accPic(a)}" alt="" loading="lazy" draggable="false" />` : ''}<b>${q.name}</b><small>${q.text}${by && by !== sel ? ` · ${KNIGHT[by].name}가 끼는 중` : ''}</small></button>`; }).join('')}</div>` : '<p class="dim">아직 없어요. 마을과 길가를 살펴보면 나온다.</p>'}`;
+        <h3>장신구 <small class="dim">— 기사마다 둘</small></h3>${s.accs.length ? `<div class="grid">${s.accs.map((a) => { const q = ACCS.find((x) => x.id === a)!, by = KNIGHTS.find((id) => s.worn[id]?.includes(a)); return `<button class="card ${worn.includes(a) ? 'on' : ''} ${accPic(a) ? 'has-mug' : ''}" type="button" data-acc="${a}">${accPic(a) ? `<img class="mug acc" src="${accPic(a)}" alt="" loading="lazy" draggable="false" />` : ''}<b>${q.name}</b><small>${q.text}${by && by !== sel ? ` · ${josa(KNIGHT[by].name, '이', '가')} 끼는 중` : ''}</small></button>`; }).join('')}</div>` : '<p class="dim">아직 없어요. 마을과 길가를 살펴보면 나온다.</p>'}`;
     }
     if (t === 'story') {
       const c = sideCount(s), now = sidesNow(s), ch = chapterOf(s.zone);
@@ -438,7 +440,7 @@ export function startApp(ctx: Ctx): void {
       else if (e.t === 'bossdown') { snd('crit', 0.7); buzz(50); } // 다리가 무너졌다 (재의 거인)
       else if (e.t === 'die') { if (e.mob.boss) { snd('chest'); snd('victory'); buzz([70, 50, 160]); bgm('main'); } else snd('monster_die'); }
       else if (e.t === 'spawn') { const id = e.mob.bossId ?? e.mob.id; if (e.mob.bossId) view.play('shock'); if (id && !challenge && !S.foes.includes(id)) S.foes.push(id); }
-      else if (e.t === 'down') { toast(`${KNIGHT[e.who].name}가 쓰러졌다`); snd('defeat'); buzz(90); }
+      else if (e.t === 'down') { toast(`${josa(KNIGHT[e.who].name, '이', '가')} 쓰러졌다`); snd('defeat'); buzz(90); }
       else if (e.t === 'over') soon(900, gameOver);
       else if (e.t === 'extra') { const p = fight; fight = null; if (p) { const t = p.thing; playScene(t.after ? sceneOf(t.after, Z?.id) : undefined, (o) => { toasts(o); if (!afterScene(o)) progress(p); }, t.after && Z ? sceneKey(t.after, Z.id) : ''); } }
       else if (e.t === 'clear') { if (Z?.kind === 'boss') { settling = true; soon(600, () => { settling = false; settle(true, () => { if (challenge && back) { challenge = false; enterZone(back, 'here'); } else if (Z!.id === HIDDEN?.id) enterZone(S!.seen.includes('4-4') ? '4-4' : '1-1', 'here'); else { const n = nextZone(Z!.id); if (n) enterZone(n, 'left'); else place(); } }); }); } else { snd('loot3'); const g = $('#goal'); g.classList.remove('go'); void g.offsetWidth; g.classList.add('go'); } }
