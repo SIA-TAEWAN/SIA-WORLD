@@ -407,7 +407,7 @@ function confetti(n) {
   setTimeout(() => box.remove(), 2700);
 }
 function popup(html, bind) { $('pop').innerHTML = html; $('overlay').classList.remove('hidden'); bind && bind($('pop')); for (const btn of $('pop').querySelectorAll('.btn')) btn.addEventListener('click', () => sfx('click'), true); const b = $('pop').querySelector('.btn.primary'); if (b) b.focus({ preventScroll: true }); }
-function closePop() { $('overlay').classList.add('hidden'); iconCanvases.length = 0; if (G) buildGoals(); }
+function closePop() { $('overlay').classList.add('hidden'); iconCanvases.length = 0; if (G && phase !== 'end') buildGoals(); /* 끝난 판은 그대로: 다시 만들면 다음 창 뒤에서 목표 칸이 비어 보인다 */ }
 function goalList(goals, live) {
   const wrap = document.createElement('div'); wrap.className = 'goalist';
   for (const g of goals) {
@@ -435,7 +435,7 @@ async function flushPending() {
     const s = pendingSend; pendingSend = null; s(); if (finishing) await finishing;
     // 다시 보내기도 실패: 새 판을 시작하면 그 결과가 덮여 사라진다 → 먼저 보내게 한다
     if (pendingSend) {
-      popup('<h3>기록을 아직 못 보냈어요</h3><div class="chap">지난 판 기록을 먼저 보내야 새 판을 시작할 수 있어요.<br>인터넷 연결을 확인하고 다시 시도해 주세요</div><div class="row"><button class="btn primary" data-a="ok">확인</button></div>', p => { p.querySelector('[data-a=ok]').onclick = () => { closePop(); if (G) toMap(); else renderMap(); }; });
+      popup('<h3>기록을 아직 못 보냈어요</h3><div class="chap">지난 판 기록을 먼저 보내야 새 판을 시작할 수 있어요.<br>인터넷 연결을 확인하고 다시 시도해 주세요</div><div class="row"><button class="btn primary" data-a="ok">확인</button></div>', p => { p.querySelector('[data-a=ok]').onclick = () => { closePop(); if (G && G.state === 'play' && phase !== 'end') return; /* 멈춤 창의 다시 하기: 하던 판은 그대로 이어서 */ if (G) toMap(); else renderMap(); }; });
       return false;
     }
   }
@@ -448,7 +448,7 @@ async function needLife() {
   await syncLives();   // 화면 시계가 틀렸을 수 있다 (서버가 정한다)
   tickLives();
   if (admin || lives >= 1) return true;
-  popup('<h3>목숨이 없어요</h3><div class="chap">목숨은 20분마다 1개씩 차요</div><div class="info lifeline">' + startLifeLine() + '</div><div class="row"><button class="btn primary" data-a="ok">확인</button></div>', p => { p.querySelector('[data-a=ok]').onclick = () => { closePop(); if (G) toMap(); else renderMap(); }; });
+  popup('<h3>목숨이 없어요</h3><div class="chap">목숨은 20분마다 1개씩 차요</div><div class="info lifeline">' + startLifeLine() + '</div><div class="row"><button class="btn primary" data-a="ok">확인</button></div>', p => { p.querySelector('[data-a=ok]').onclick = () => { closePop(); if (G && G.state === 'play' && phase !== 'end') return; /* 멈춤 창의 다시 하기: 하던 판은 그대로 이어서 */ if (G) toMap(); else renderMap(); }; });
   return false;
 }
 function showStart(id) {
