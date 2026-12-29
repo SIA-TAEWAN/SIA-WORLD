@@ -66,6 +66,19 @@ Before finishing the task:
 
 Never download tracks from code (`docs/art-and-sound.md`).
 
+## 방탈출 (escape-room games, group `escape`)
+
+Owner 2026-12-29: these games have nothing to do with rankings or 해피코인, and more will be added. Sections 1 and 5 above do not apply, and of section 3 only the `game_open:<id>` row does. A Godot game made in its own repository is added like this (model: `games/castle`):
+
+1. In the game's repository: a Web export preset without threads, and a script that packs `<file>.js · .wasm · .pck · .audio.worklet.js · .audio.position.worklet.js` into `<file>-web.tar.gz` (model: `castle-escape` `tools/web-build.sh`). The browser uses the Compatibility renderer: custom shaders must hand over sRGB colours there or the picture is far too dark (`castle-escape` `assets/shaders/web_color.gdshaderinc`).
+2. Upload it as release `<file>-web-1` of this repository (public).
+3. Copy `games/castle` to `games/<folder>`: change `game.json` (`file`, its own `box`, `channel`), `release.json`, `package.json` + lock name, title · description · alt texts in `index.html`, `src/cover.webp`, the folder and group in `tests/page.test.mjs`, `CLAUDE.md`. The page code and the build stay in `shared/godot-page/`.
+4. `shared/games.js`: a `GAMES` row with `tabs: [], plays: []`, and the id in the `escape` group. With one open game the group card opens it directly; from two on it opens the list by itself.
+5. Each game needs its own `box`: a finished download deletes everything else in its box.
+6. `game_open:<id>` migration, `e2e/tests/games.ts` line, BGM README row + folder, lobby card picture.
+
+The 미연시 group (`love`) follows the same rule: no ranking, no 해피코인. 발렌타인데이 is added exactly as above (link `#g=love`). 크리스마스의꿈 is a finished web game (Vite + Phaser) of its own repository: `games/christmas` takes its build from a release and puts the login, the PWA head and the way back around it — model for the next web game made elsewhere.
+
 ## 6. Check
 
 ```bash

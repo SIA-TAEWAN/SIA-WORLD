@@ -113,6 +113,14 @@ export const GAMES = [
   // 다른 저장소의 게임(Godot 브라우저판): 랭킹 · 해피코인은 없다 (tabs: [])
   { id: 'knights', name: '엘리멘탈 나이츠', desc: '네 원소의 기사가 되어 함께 사냥하고 겨루는 온라인 RPG · 가로 화면 · 파티 · 결투 · 기사단',
     path: 'games/knights/', image: 'shared/images/card-knights.png', open: false, channels: ['knights-lobby'], tabs: [], plays: [] },
+  // 방탈출: 다른 저장소의 Godot 게임을 여는 페이지 (shared/godot-page). 랭킹 · 해피코인 · 미션 · 업적 없음 (주인 2026-12-29) → tabs · plays 는 빈 목록
+  { id: 'castle', name: '캐슬이스케이프', desc: '시간이 멈춘 마법학교를 마법과 단서로 빠져나가는 1인칭 방탈출 · 가로 화면 · 1인용',
+    path: 'games/castle/', image: 'shared/images/card-castle.png', open: false, channels: ['castle-lobby'], tabs: [], plays: [] },
+  // 미연시: 다른 저장소의 게임을 여는 페이지. 방탈출과 같이 랭킹 · 해피코인 · 미션 · 업적 없음 (주인 2026-12-29)
+  { id: 'christmas', name: '크리스마스의꿈', desc: '크리스마스 이브까지 21일, 눈 오는 바닷가 동네에서 열 명을 만나는 연애 어드벤처 · 가로 화면 · 1인용',
+    path: 'games/christmas/', image: 'shared/images/card-christmas.png', open: false, channels: ['christmas-lobby'], tabs: [], plays: [] },
+  { id: 'valentine', name: '발렌타인데이', desc: '밤의 학교에 갇혀 이름을 되찾는 1인칭 공포 게임 · 깜짝 놀라는 장면 있음 · 가로 화면 · 1인용',
+    path: 'games/valentine/', image: 'shared/images/card-valentine.png', open: false, channels: ['valentine-lobby'], tabs: [], plays: [] },
 ];
 
 /**
@@ -135,6 +143,10 @@ export const GROUPS = [
   { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', image: 'shared/images/group-puzzle.webp', games: ['pang', 'block', 'swipe', 'fruit', 'box', 'traffic', 'hive', 'bls', 'wall', 'defense'] },
   { id: 'grow', icon: '🌱', name: '키우기', image: 'shared/images/group-grow.webp', games: ['village', 'nyang', 'openvillage'] },
   { id: 'landscape', icon: '📱', turn: true, name: '가로본능', image: 'shared/images/group-landscape.webp', games: ['tank', 'walk', 'bubble', 'war', 'dungeon', 'yokai', 'dodge', 'siege', 'ace3d'] },
+  // 방탈출 (주인 2026-12-29): 랭킹 · 해피코인과 상관없는 게임. 계속 늘어난다 — 넣는 법은 docs/new-game.md '방탈출'. 하나뿐일 때는 묶음 카드를 누르면 바로 그 게임으로 간다
+  { id: 'escape', icon: '🗝️', name: '방탈출', games: ['castle'] },
+  // 미연시 (주인 2026-12-29): 랭킹 · 해피코인과 상관없는 게임
+  { id: 'love', icon: '💝', name: '미연시', games: ['christmas', 'valentine'] },
 ];
 
 /** 카드 페이지 주소 (HAPPY WORLD 최상위 기준) */
