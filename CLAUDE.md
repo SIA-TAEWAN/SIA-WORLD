@@ -18,7 +18,7 @@ HAPPY WORLD: a set of browser games behind one login.
 - `games/<folder>/` — one Vite + TypeScript package per game, each with its own `package.json`, `node_modules` and tests. `games/<folder>/CLAUDE.md` (loaded automatically when files there are read) holds that game's structure, latest-migration map, commands and dev URL flags: read it before changing a game, and keep game details there, not here. Newer games also keep `PRD.md` (spec) and `ASSETS.md` (art notes).
 - `games/` itself is also one package: the card games (`games/matgo`, `games/casino`, shell in `games/lib/`), which are off the main lobby and reached from their own page `cards/index.html` (no build step). → `docs/card-games.md`
 - `supabase/migrations/` — SQL migrations (rules below).
-- `supabase/functions/` — one folder per Edge Function + `_shared/`: one `_shared/<game>/` folder of rules per game (none for dodge · ace3d · ebell · knights · castle · christmas · valentine), and the card-game engines at its top level.
+- `supabase/functions/` — one folder per Edge Function + `_shared/`: one `_shared/<game>/` folder of rules per game (none for dodge · ace3d · knights · castle · christmas · valentine and the five Elemental games below), and the card-game engines at its top level.
 - `scripts/` — site checks, deploy helpers, `pg-*.ts` PGlite checks of migrations.
 - `e2e/` — Playwright smoke test of every game, plus lobby and quick-match screen tests (`e2e/tests/*.spec.ts`).
 - `docs/` — topic files (index below). `art/` — sources and build scripts for generated art.
@@ -32,11 +32,11 @@ Server column: `*-finish` = the Edge Function re-plays the device's input log, `
 |---|---|---|---|---|
 | **엘리멘탈** (`elemental`, pinned first) | | | | |
 | `knights` | — | 엘리멘탈 나이츠 | other repository | online RPG (Godot web export; this package only opens it), landscape |
-| `idle` | 5319 | 엘리멘탈 나이츠 키우기 | `idle-action` | 방치형 RPG |
-| `hduel` | 5320 | 엘리멘탈 듀얼 | `hduel-finish` | 1:1 deck duel against AI / saved decks |
-| `hsummon` | 5322 | 엘리멘탈 소환사 | `hsummon-action` (state on the server, battles re-played from the input log; spends 해피코인 only) | gacha RPG: 53 characters, 4-member team, turn-based battles, 100 stages × 3 difficulties |
-| `edungeon` | 5323 | 엘리멘탈 나이츠: 원소의 심연 | `edungeon-action` (state, floors and drops on the server; real-time combat only range-checked) | 3D hack-and-slash action RPG (Three.js, 1–4 players over WebRTC with a Realtime relay; not `dungeon`) |
-| `ebell` | 5324 | 엘리멘탈 나이츠: 멈춘 종 | SQL (time checks only) | single-player 3D action RPG with a story: 8 chapters, 3 eras, 4 endings (Three.js, landscape) |
+| `idle` | — | 엘리멘탈 나이츠 키우기 | `idle-action` | 방치형 RPG |
+| `hduel` | — | 엘리멘탈 듀얼 | `hduel-finish` | 1:1 deck duel against AI / saved decks |
+| `hsummon` | — | 엘리멘탈 소환사 | `hsummon-action` (state on the server, battles re-played from the input log; spends 해피코인 only) | gacha RPG: 53 characters, 4-member team, turn-based battles, 100 stages × 3 difficulties |
+| `edungeon` | — | 엘리멘탈 나이츠: 원소의 심연 | `edungeon-action` (state, floors and drops on the server; real-time combat only range-checked) | 3D hack-and-slash action RPG (Three.js, 1–4 players over WebRTC with a Realtime relay; not `dungeon`) |
+| `ebell` | — | 엘리멘탈 나이츠: 멈춘 종 | SQL (time checks only) | single-player 3D action RPG with a story: 8 chapters, 3 eras, 4 endings (Three.js, landscape) |
 | **방탈출** (`escape`) | | | | no ranking, no 해피코인; more games will follow (`docs/new-game.md` '방탈출') |
 | `castle` | — | 방탈출 모음 | none (other repository `castle-escape`) | three first-person escape rooms in one app: 캐슬이스케이프 · 타임 픽쳐 · 워크 오버타임 (Godot web export), landscape |
 | **미연시** (`love`) | | | | no ranking, no 해피코인 |
@@ -82,6 +82,7 @@ Server column: `*-finish` = the Edge Function re-plays the device's input log, `
 | **Separate page `cards/`** (`cards`, `hidden: true`) | | | | |
 | `matgo`, `casino` | 5173 (package `games/`) | 시아맞고 · 시아카지노 | `game-action` · `game-timeout` | 맞고, 세븐포커 · 홀덤 · 블랙잭 · 룰렛 |
 
+- **The source of `idle` · `hduel` · `hsummon` · `edungeon` · `ebell` is private** (owner 2026-12-29): one private repository each, `SIA-TAEWAN/elemental-<folder>`, which also holds its Edge Function and `_shared/` rules. Here `games/<folder>/` has only `release.json` (address + SHA-256 of the finished build: a release of this repository, or a file of the `builds` branch pinned by commit — never rewrite or delete that branch) and `npm run build` downloads it (`scripts/fetch-build.mjs`). Never copy their source, PRD or scenario back into this public repository. Their SQL stays here; their functions are deployed from the private repositories, not by `deploy.yml`.
 - 맞고 and 카지노 are **hidden from the main lobby, not closed and not deleted** (owner 2026-12-24): nothing in the lobby shows them (cards, rankings, league banner, feed), and players reach them from the separate page `cards/` (`…/SIA-WORLD/cards/`, shown as 해피월드 카지노), which has its own login · sign-up screens on the same HAPPY WORLD accounts and session. `game_open` is unchanged and the 카지노 주간리그 keeps running. Everything about them is in `docs/card-games.md`.
 
 ## Commands
@@ -97,7 +98,7 @@ npx vitest run <file>  # one test file;  add  -t "<name>"  for one test
 
 - `?local=1` on a dev server (localhost only) runs a game without login or Supabase. Every package under `games/<folder>/` supports it; the card games do not. The E2E smoke test opens each game this way.
 - In `games/`, vitest's root is `supabase/functions/_shared` (`games/vitest.config.ts`), e.g. `cd games && npx vitest run matgo.test.ts`.
-- `games/knights`, `games/castle`, `games/christmas` and `games/valentine` have no dev server (`npm run build` downloads a release, `npm test` is `node --test`).
+- `games/knights`, `games/castle`, `games/christmas`, `games/valentine` and the five Elemental packages with private source have no dev server (`npm run build` downloads a release, `npm test` is `node --test`).
 - Game-specific scripts (balance sweeps, generators, PGlite checks) are listed in each `games/<folder>/CLAUDE.md`.
 - There is no Deno on the dev machine; rule code is tested through Node / vitest only.
 - Site checks from the repository root (need `cd e2e && npm ci` once): `bash scripts/check-shared.sh` (includes `node scripts/check-games.mjs` and `node scripts/check-migrations.mjs`).
@@ -166,7 +167,7 @@ Pick one; details, models and the full registration checklist are in `docs/new-g
 
 Exception: 시아피구 (`games/dodge`, real-time float sim) and 해피에이스 3D (`games/ace3d`) can't be re-played bit-identically, so they have no Edge Function — SQL range-checks the result; 엘리멘탈 나이츠: 원소의 심연 (`games/edungeon`) keeps its state in `edungeon-action` but only range-checks its combat; 멈춘 종 (`games/ebell`) checks only time in SQL (owner's casual anti-cheat rule; `games/dodge/CLAUDE.md`).
 
-Packages import from each other at build time (not copied): block · swipe · box use pang's spirit art, traffic uses 열두길 hero sheets, hduel uses idle's art and rig. All of them (importer → `../../<pkg>/`): block · box · swipe → pang; bubble · dodge · war → twelve; siege · village → defense; hduel → idle; hsummon → hduel · idle; edungeon → ebell · hduel · hsummon · idle; ebell → edungeon · idle · hsummon; hive → card · defense · twelve · village; openvillage → card · defense · village; yokai → ace · bubble · dungeon; walk → ace · bubble · defense · running · twelve; dungeon → bubble · card · defense · finger · twelve · village · war; traffic → ace · charge · defense · nyang · tower · twelve · village. `scripts/changed-packages.mjs` follows these imports when choosing what to test.
+Packages import from each other at build time (not copied): block · swipe · box use pang's spirit art, traffic uses 열두길 hero sheets, All of them (importer → `../../<pkg>/`): block · box · swipe → pang; bubble · dodge · war → twelve; siege · village → defense; hive → card · defense · twelve · village; openvillage → card · defense · village; yokai → ace · bubble · dungeon; walk → ace · bubble · defense · running · twelve; dungeon → bubble · card · defense · finger · twelve · village · war; traffic → ace · charge · defense · nyang · tower · twelve · village. `scripts/changed-packages.mjs` follows these imports when choosing what to test.
 
 ## Docs index
 

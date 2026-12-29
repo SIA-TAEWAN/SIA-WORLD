@@ -1,90 +1,13 @@
-# 엘리멘탈 나이츠: 멈춘 종 (`games/ebell`)
+# 엘리멘탈 나이츠: 멈춘 종 (games/ebell)
 
-1인용 3D 액션 RPG (Three.js, 가로 화면). 여섯 기사가 세 시대(과거 · 현재 · 미래)를 오가며 멈춘 종을 다시 울린다. 8장 56구역 + 숨은 보스방, 보스 9, 엔딩 4, 서브 이야기 12.
-사양은 `PRD.md`, 이야기는 `SCENARIO.md`, 그림은 `ASSETS.md`. 화면 모습은 엘리멘탈 묶음의 남색 · 금테 (`src/style.css`).
+The source of this game is **not in this repository**. It lives in the private repository `SIA-TAEWAN/elemental-ebell`. This package only downloads the finished build at deploy time.
 
-## 구조
+| Path | What |
+| --- | --- |
+| `release.json` | `url` of the finished build and its `sha256`: a release asset, or (the first version) a file of the `builds` branch pinned by commit |
+| `../../scripts/fetch-build.mjs` | `npm run build`: downloads it, checks the hash, writes `dist/` |
 
-- `src/data/` — 내용 전부 (코드가 아니라 자료). `types.ts` 가 모양, `ch1.ts` … `ch8.ts` 가 장마다 구역 · 장면 · 쪽지, `side.ts` 서브 이야기 12개와 숨은 보스방, `endings.ts` 엔딩 넷, `knights.ts` 기사 여섯, `foes.ts` 적 28종 · 보스 9, `items.ts` 장신구, `index.ts` 가 모아서 내보낸다. `people.ts` 는 인물 도감 (이름 · 한 줄 소개 · 그림 · 만난 것으로 치는 조건 `at`. 만났는지는 `state.ts` 의 `metPerson`).
-- `src/sim/` — 싸움 규칙 (화면 없이 돈다). `rules.ts` 숫자, `world.ts` 가 한 구역의 싸움 (`World.step(dt, input)` 이 이벤트 `ev` 를 남긴다). 화면은 걸음마다 `ev` 를 비우므로, 싸움을 세울 때 난 일(보스 등장)은 `early` 에 두었다가 첫 걸음에 내보낸다. 조준 고정은 `World.target` (`setTarget` · 입력의 `lock`. `aim` 이 닿는 거리 안의 고정한 적을 먼저 고른다), 연타 수는 `streak` (보여 주기만 한다).
-- `src/game/state.ts` — 이야기 규칙: 저장 값(`Save`, `fixSave` 가 읽을 때 검증), 장면 재생(`Play`), 조건 · 보상(`ok` · `apply`), 서브 이야기, 구역 이동, 편성 · 강화, 엔딩 갈래, 보스 연속 도전의 차례 · 기록(`rushZones` · `rushNote` · `rushRest`, 기록은 `Save.rush`).
-- `src/gfx/` — `stage.ts` 구역 모습 (시대 셋 × 주제 12, 뒷벽 너머의 건물 줄과 먼 풍경, 바닥과 뒷벽의 그림), `view.ts` 화면 (직교 카메라, 기사 · 적 · 예고 범위 · 피해 숫자), `boss.ts` 이 게임만의 보스와 잿빛 기사, `fall.ts` 보스마다 쓰러지는 모습, `own.ts` 이 게임만의 적 · 마을 사람(뼈대로 서서 움직이고, 말할 때 몸짓을 하고, 곁이 비어 있으면 좌우로 거닌다. 멈춘 시간 속의 사람은 굳어 있다) · 건물 모델, `moves.ts` 기사의 새 동작 여덟 (던전 기사 동작 위에 덮어쓴다). 공격 · 피격 · 처치 연출은 `show.ts` (싸움의 이벤트 → 기사 · 스킬마다 다른 연출) 와 `juice.ts` (코드로 만든 빛나는 모양을 풀로 돌려쓴다). 화면만 바꾸고 싸움의 시간에는 손대지 않는다. 맞는 순간의 멈춤 · 느린 화면은 `pace.ts` (`View.pace`): 규칙(sim)을 고치지 않고 `app.ts` 의 `frame` 이 규칙에 넘기는 실제 시간만 줄인다 — 걸음(1/60초)과 차례가 같으므로 판정 · 기록 시간(`runT`, 걸음으로 잰다)은 그대로다 (`tests/feel.test.ts`). 규칙에 이미 있는 멈춤(0.04 · 0.08초) 위에 '더하는' 값이고, 한 번 0.14초 · 잇따른 합에 상한이 있다. 세기는 `show.ts` 가 정한다 (`Feel` 의 `stop` · `slow` · `kick` 밀리는 화면 · `edge` 가장자리 번쩍임 · `jolt` 적의 움찔 · `cue` 소리와 진동이 붙을 순간). 스킬은 정해 둔 흔들림 값이 곧 멈춤의 세기다 (`stopOf`) — 닿았을 때만 멈춘다. 맞은 적의 눌림 · 밀림 · 튕겨 나감과 보스의 움찔은 `view.ts` 의 `reactOf` (규칙이 한 번에 민 거리를 미끄러지듯 보여 준다).
-- `src/art/` — 이 게임만의 그림과 모델. 무엇이 어디에 쓰이는지와 만드는 법은 `ASSETS.md`.
-- `src/ui/` — `app.ts` 본체 (시작 화면 · 구역 · 대화 · 메뉴 · 엔딩을 잇는다. 구역에 들어서면 그림 · 모델을 받는 동안 `#load` 로 가리고 싸움을 세워 둔다, 길어도 6초. '다시 도전' 은 들어설 때(시작 장면을 본 뒤)의 상태 `entered` 로 되돌린다 — 메뉴에서 바꾼 편성 · 강화와 거기서 쓴 골드 · 재료만 `entered` 에도 옮긴다. 쓰러진 창의 '편성 · 장비' 는 메뉴를 닫으면 다시 도전한다. 조작 안내 `HINT` 는 그 동작을 쓸 순간에 버튼을 빛내고 한 줄을 띄운다 — 해 본 것은 `localStorage` 의 `ebell:hint` 에 적는다. 설정 `ebell:set` 은 화질 · 카메라 각도(`cam`) · 진동 · 흔들림 줄이기 · 글자 크게(대사 · 메뉴, `body.bigtext`) · 대화 자동 넘김 · 조작 버튼 크기와 자리(`pad` · `padX` · `padY` → CSS 값 `--ps` · `--px` · `--py`). 싸움의 이벤트에 붙는 효과음 · 진동은 `onEvents`. 연타 수는 `#combo`, 적을 눌러 조준을 고정하는 것은 `ctl.onTap`, 보스 연속 도전은 `rush` · `startRush`), `input.ts` 키보드 · 터치 · 게임패드 (짧게 누른 것은 `onTap`), `keys.ts` 컴퓨터 키 설정의 값 (동작마다 키 셋까지. 바꾸는 규칙과 칸 그리기는 던전의 `edungeon/src/ui/keymap.ts` 를 같이 쓴다. `localStorage` 의 `ebell:keys`, 창은 `app.ts` 의 `keysWin`. 화면에 키 이름을 적을 때는 글자로 박지 말고 `keyName(keys[동작][0])`), `art.ts` 아이콘 · 초상.
-- 화면 마무리는 원소의 심연의 `gfx/post.ts` · `mirror.ts` 를 같이 쓴다 (`View.paint`): 화질 좋음 · 보통에서 빛 번짐과 색 보정, 좋음에서는 지붕 아래 구역(`Look.open` 이 아닌 곳)의 젖은 바닥에 비친 모습까지. 공기 중의 빛(`air.ts`, 빛기둥과 등불 둘레)도 같이 쓴다 — 세기와 색은 `stage.ts` 의 `Stage.air`, 빛나는 소품은 `LIT`, 멈춘 구역은 잿빛. 바닥과 뒷벽의 그림은 높낮이로도 읽는다 (`BUMP`, 화질 '가볍게' 부터는 뺀다).
-- `src/ui/foley.ts` — 이 게임만의 발소리 · 무기 타격음 (`src/art/sfx/*.mp3`). 주소만 묶이고 소리 파일은 구역에 들어설 때 받는다 (`warmFoley`). 못 받으면 소리 없이 넘어간다. 바닥은 `app.ts` 의 `floorOf`(주제 · 시대 → 돌 · 나무 · 쇠 · 물 · 재), 무기는 `WEAPON_HIT`(기사 → 무기). 그 위에 코드로 만든 타격의 층 `tone()` 이 겹친다 (저음 · 큰 타격 · 약점 · 처치 · 마지막 적 · 보스 처치 · 회피 · 막힘 · 맞음. 파일 없음, 소리 끄기 설정을 따른다). 타격 소리(`hit_*` 와 `tone`)는 모두 `hitBus` 로 나간다 — 고음을 깎고(3kHz 저역 통과 + 3.6kHz 위 −10dB), 저음을 조금 올리고, 옅은 잔향, 겹치면 누르기. 새 타격 소리도 이 길에 꽂고, 쨍한 고음(2kHz 위의 뚜렷한 음)은 넣지 않는다. 빌려 쓰는 던전 소리는 `snd(이름, 빠르기, 크기)` 로 이 게임에서만 작고 낮게 튼다.
-- `src/ui/blip.ts` — 대사 소리: 글자가 찍힐 때의 짧은 '또또또' (파일 없이 코드로 만든다). 인물마다 높낮이 · 음색이 다르다 — 주요 인물은 `MAIN` 표, 나머지는 이름의 단서(`KIND`: 아이 · 할머니 · 고양이 …)와 이름으로 정해지는 값 (`voiceOf`). 해설(narr)은 소리 없음. 세 글자에 한 번, 띄어쓰기 · 문장부호에서는 쉬고, 물음표 앞은 올리고 느낌표 앞은 세게, 줄임표는 낮고 느리게 (`blipAt`). 글자가 찍히는 빠르기도 여기 있다 (`shownAt`: 1초 38자, 쉼표 · 문장 끝 · 줄임표에서 잠깐 쉰다). 한 번에 한 소리만 나고, 한 번에 보이기 · 건너뛰기 · 길게 눌러 빨리 넘기기에서는 그친다. 소리 끔 · 숨은 탭 · 첫 손길 전은 `foley.ts` 의 `liveAudio` 가 걸러 준다. 설정 '대사 소리' (`set.blip`, 기본 켬). 개발 서버에서는 `window.__ebellBlips` 로 기록을 볼 수 있다. 새 인물을 넣어도 표를 안 고쳐도 소리는 난다 (틀리게 들리면 `MAIN` 에 한 줄).
-- `src/net/` — `api.ts` (서버 판과 `?local=1` 의 localStorage 판), `world.ts` (공용 모듈: 로그인 · 소리 · 랭킹 · 가로 화면).
-- 모델 · 효과 · 효과음은 엘리멘탈 나이츠: 원소의 심연에서 빌드 때 가져온다 (`../../edungeon/src/gfx/*`, `../../edungeon/src/sfx`). 던전 패키지를 따로 설치하지 않으므로 `three` 는 `vite.config.ts` 의 alias 와 `tsconfig.json` 의 `paths` 로 이 패키지의 것을 쓴다.
-
-
-## 화면에서 지킬 것
-
-- 공용 창(`shared/` 의 소리 설정 · 가로 안내 · 로그인)은 `body` 바로 아래에 붙는 밝은 판이다. 이 게임의 색 이름 `--ink` · `--line` · `--dim` 이 새면 글씨가 판 색에 묻히므로 `style.css` 맨 위에서 되돌린다 (`body > :not(#app):not(#boot)`). 새 색 이름을 `:root` 에 더할 때 `shared/` 가 같은 이름을 쓰는지 본다.
-- 대화에서 카이는 왼쪽, 나머지는 오른쪽에 선다. 인물 그림은 왼쪽을 보게 그리고, 왼쪽에 서는 그림은 CSS 가 뒤집는다 (`#dlg.left .face.pic img`).
-- 대화 그림은 장면을 틀 때 미리 받고(`warmFaces`), 그림이 바뀌면 `img` 를 갈아 끼운다. 같은 `img` 의 `src` 만 바꾸면 받는 동안 앞사람이 보인다.
-- 기사의 몸은 던전의 것을 쓰되, `src/art/knight/<기사 id>.glb` 가 있으면 그 기사만 제 몸으로 선다 (리나 — 조작할 때, 이름이 같은 사람으로 설 때 모두). 얼굴 그림도 `src/art/pic/<기사 id>.webp` 가 먼저다.
-- 사람의 모델과 대화 그림은 이름으로 고른다 (`art.ts` 의 `FOLK` · `NAMED`). `look` 이 `knight:<원소>:<남녀>` 면 이름과 상관없이 기사 몸이 서므로, 그림과 남녀 · 나이가 맞는 사람에게만 쓴다.
-- 구역을 옮겨도 앞에 서 있던 기사가 앞에 선다 (`enterZone`).
-- 눌리는 것(버튼)에는 끝없는 `transform` 애니메이션을 걸지 않는다 (E2E 가 누르지 못한다). 조작 안내의 빛(`.glow`)은 `box-shadow` 만 움직인다.
-- 조작 버튼(`#pad`)과 말 걸기 버튼(`.use`)은 `--ps` · `--px` · `--py` 로 크기와 자리가 바뀐다. 아래쪽의 한 줄(`#bark` · `#hint`)은 버튼 묶음의 가로(`--padw`)를 뺀 자리의 가운데에 놓는다. 전투 화면에 무엇을 더할 때는 '크게 · 안쪽 · 위' 로 놓고 568×320 에서 겹치지 않는지 본다.
-- 손맛을 더할 때는 약 → 강의 단계를 지킨다 (약한 타격은 밀림만, 큰 타격 · 약점 · 스킬 · 마지막 적 · 보스 순으로 멈춤과 번쩍임이 붙는다). 새 연출의 흔들림 · 번쩍임 · 밀림은 `Feel` 을 거쳐야 `setCalm` 이 줄인다.
-- 카메라 각도는 `View.setTilt(도)` 하나로 바꾼다 (설정 `cam` → `TILTS` 45 · 39 · 33, 기본 33). 화면 맨 아래가 늘 같은 바닥 자리(z 5.73)에 닿게 보므로 낮출수록 뒷벽 너머가 넓게 보인다. 각도를 쓰는 것은 셋: 카메라, 카메라를 보게 세우는 모양(`juice.ts` 의 `CAM.tilt` · `view.ts` 의 `QCAM`), 먼 풍경 판(`Stage.tilt`). 화면 위의 표시와 눌러서 조준하기는 `project` 를 거치므로 따로 맞출 것이 없다 — 새로 넣는 것도 45도를 숫자로 적지 않는다.
-- 화면 흔들림 · 번쩍임은 `View.setCalm` 하나로 줄인다 (설정이 켜져 있거나 기기가 '움직임 줄이기' 일 때). 화면 위의 글자 연출은 `body.calm` 으로 재운다.
-- 효과음 이름은 던전 `sfx.ts` 의 `URLS`(녹음) · `MAKE`(코드) 에 있는 것만 난다. 없는 이름은 조용히 넘어가므로 새로 쓸 때 거기서 확인한다. 이 게임만의 소리(발소리 · 무기 타격음)는 던전 것을 고치지 않고 `ui/foley.ts` 로 따로 낸다 (원래 소리 위에 겹친다).
-- 보스 마무리 장면(`#fin`)은 보스가 쓰러지는 순간 `scene/fin-<보스 id>.webp` 를 띠로 1.5초 보여 준다 (`app.ts` 의 `finisher`). 그림은 보스방에 들어설 때 미리 받고(`finWarm`), 그 순간 다 받아져 있을 때만 뜬다 — 못 받았으면 전처럼 0.6초 뒤에 정산으로 넘어간다. 누를 수 없고 싸움을 세우지 않는다. `body.calm` 이면 움직임 없이 뜬다.
-- 보스가 쓰러지는 모습은 `src/gfx/fall.ts` 에 보스마다 있다 (`POSE` 자세 · `BREAK` 부서지는 순간 · `BEATS` 먼지와 흔들림, 기사 둘은 `kneel`). 규칙의 `deadT` 만 읽고 규칙은 건드리지 않는다. 정산 장면은 쓰러진 뒤 2.2초쯤 열리고 그동안 `deadT` 가 멈추므로, 장면에서 보이면 안 되는 몸은 `GONE` 전에, 장면이 두고 말하는 것(돌무더기 · 빈 갑옷)은 `LATE` 에 사라지게 한다. 보스를 새로 넣으면 여기에도 넣는다 (`tests/fall.test.ts` 가 빠진 것을 잡는다).
-- 화면 가득 까는 표지(`#card`, `app.ts` 의 `cover`)는 장의 첫 구역과 보스 연속 도전 입구(메뉴에서 들어설 때만)에 쓴다. 떠 있는 동안 싸움은 서 있다.
-- 새 그림 · 소리는 첫 화면을 무겁게 하지 않는다: `import.meta.glob(…, { query: '?url' })` 로 주소만 묶고, 쓰일 때 받는다 (도감 그림은 `loading="lazy"`).
-- 멈춘 구역(`still` 인 사람이 있는 구역 — 2-1 · 2-2)은 배경과 서 있는 것이 모두 잿빛 · 푸른빛이고, 공중에 종이 조각이 멈춰 있다. 제 색은 우리 기사와 쉼터의 불뿐 (`view.ts` 의 `frost` · `confetti`). 배경 재질은 여러 구역이 같이 쓰므로 값 하나(`FZ`)로 켜고 끈다.
-
-## 규칙 요약
-
-- 구역은 가로 띠 (0 … w, 세로 ±4.5). `field` · `dungeon` 은 정해진 자리를 넘으면 무리가 나오고 길이 막힌다. 다 잡으면 오른쪽 끝으로 나간다. `town` 은 사람 · 탐색 · 저장. `boss` 는 보스 하나.
-- 파티는 둘 (마지막 싸움은 여섯). 레벨은 파티가 함께 쓰고, 구역을 처음 깨면 그 구역의 레벨까지 바로 오른다 (노가다 없음).
-- 이미 깬 구역은 적 없이 지나간다. 3장 뒤에는 메뉴의 지도로 가 본 마을 · 쉼터에 간다.
-- 보스 '기록 도전' 은 모두 같은 조건 (그 구역의 레벨, 첫 무기, 강화 · 장신구 · 숨은 기술 없음, 보통 난이도) 으로 싸우고 랭킹에 오른다.
-- 보스 '연속 도전' 은 이긴 보스들과 이야기 순서로 차례로 싸운다 (지도에서, 이긴 보스가 둘 이상일 때). 조건은 기록 도전과 같고, 체력(비율)과 물약 3개가 다음 보스로 이어지며 보스를 이길 때마다 잃은 체력의 절반을 되찾는다. 서버에 판을 열지 않는다 (해피코인 · 랭킹 없음) — 기록(몇 번째까지 · 걸린 시간)은 저장 값 `rush` 에만 남는다.
-- 인물 도감('만난 사람들')은 저장 값에 새 칸을 두지 않고 지금 있는 값으로 가린다: 가 본 구역(`seen`) · 합류한 기사 · 싸워 본 적(`foes`) · 서브 이야기 단계(`sides` · `sideDone`). 사람을 더하려면 `data/people.ts` 에 한 줄, 도감 얼굴 `art/mug/who-<id>.webp` (대화 그림의 머리 쪽을 200px 로 오린 것).
-- 만난 적 · 보스는 나타난 순간 도감에 오른다 (`spawn` 이벤트. '다시 도전' 으로 되돌려도 남게 `entered` 에도 적는다). 기록 도전 · 연속 도전에서는 오르지 않는다.
-- 틈에 나오는 말(`barks`)에서 말하는 사람이 기사이면, 그 기사가 편성에 있을 때만 나온다.
-
-## 서버 (Edge Function 없음, SQL 범위 검사)
-
-실시간 전투라 서버가 판을 다시 돌려 보지 않는다 (에이스 3D 와 같은 방식). 마이그레이션 `20261227093000_ebell.sql`:
-
-- 표 `ebell_saves` (저장 칸 0–3, 그 사람만) · `ebell_runs` (열린 판은 한 사람에 하나) · `ebell_cleared` (계정이 처음 깬 구역) · `ebell_best` (보스 기록), 뷰 `ebell_ranking`.
-- RPC `ebell_state` · `ebell_save` · `ebell_drop` · `ebell_start` · `ebell_finish` (`ebell_finish` 의 최신 정의는 `20261227100000_ebell_challenge_clear.sql`).
-- 저장 값(`ebell_saves.data`)은 서버가 모양(`v` · `zone`)과 크기(6만 자)만 본다 → 기기만 쓰는 기록(`best` · `rush`)은 새 표 없이 저장 값에 넣는다.
-- 서버가 보는 것: 있는 싸움 구역인가, 서버가 잰 시간, 기록 도전은 보스 구역만, 이긴 판의 가장 짧은 시간 (보스 20초 · 그 밖 8초). 기록 도전을 깬 보스에서만 여는 것은 기기다: 깬 것이 서버에 안 적힌 저장(그때 연결이 끊겼던 판)의 도전은 거절하지 않고 깬 것으로 같이 적는다.
-- 기기는 앞 구역의 `ebell_finish` 가 끝난 뒤에 다음 구역의 `ebell_start` 를 보낸다 (시작이 먼저 닿으면 끝내지 않은 판으로 지워진다).
-- `_ebell_zones()` 는 `src/data` 의 구역 목록과 같아야 한다 → `tests/sql.test.ts` 가 본다. 구역을 더하거나 종류를 바꾸면 새 마이그레이션으로 `_ebell_zones` 를 다시 정의한다.
-- 해피코인: 구역을 처음 깼을 때와 보스를 이겼을 때 1개 (`_grant_sia_coin(…, 'ebell', 'run:<id>')`, 서버 시간 60초 미만이면 없음). 저장 값은 돈과 순위에 쓰이지 않는다.
-- 여러 게임이 다시 정의하는 함수 `_coin_min_sec` · `_coin_unverified_games` · `_reward_lock` · `_ach_firsts` 의 최신 정의가 이 파일에 있다.
-
-## 명령
-
-```bash
-npm run dev      # http://localhost:5324/games/ebell/?local=1  (로그인 · 서버 없이)
-npm test         # 자료 검사 · 싸움 규칙 · 이야기 처음부터 끝까지 걷기 · SQL 과 자료 일치
-npm run build
-node --experimental-strip-types ../../scripts/pg-ebell.ts <pglite 폴더>   # 마이그레이션을 실제 Postgres 에서
-```
-
-개발 서버에서는 `window.__ebell` 로 상태를 본다 (`__ebell.go('3-8')` 구역 이동, `__ebell.give((s) => …)` 저장 값 바꾸기, `__ebell.w` 싸움 상태, `__ebell.startRush()` 보스 연속 도전, `__ebell.finisher('golem')` 보스 마무리 장면만 띄워 보기). 배포판에는 없다.
-
-## BGM
-
-`shared/audio/bgm/ebell/` 에 일곱 곡 (만든 법은 `ASSETS.md` 의 6차). 공용 재생기(`shared/sound.js` 의 `playBgm(game, scene)`)는 `<game>/main.mp3` 와 `<game>/boss.mp3` 만 찾으므로, 나머지 곡은 폴더를 하나씩 두고 `playBgm('ebell/<곡>')` 으로 튼다 (공용 코드는 고치지 않았다).
-
-| 곡 (`app.ts` 의 `Tune`) | 파일 | 언제 (`tuneOf`) |
-| --- | --- | --- |
-| main | `main.mp3` | 시작 화면 · 지금의 루멘 (`era: 'now'`) |
-| past | `past/main.mp3` | 100년 전 (`era: 'past'`) |
-| future | `future/main.mp3` | 재의 시대 (`era: 'future'`) |
-| still | `still/main.mp3` | 멈춘 구역 (`still` 인 것이 있는 구역 — 2-1 · 2-2) |
-| boss | `boss.mp3` | 보스전 (기록 도전 · 연속 도전 포함). 보스가 쓰러지면 그 구역의 곡으로 돌아간다 |
-| last | `last/main.mp3` | 마지막 보스 무 (`boss: 'mu'`) |
-| end | `end/main.mp3` | 엔딩 장면 · 제작진 화면 |
-
-빌드할 때 있는 파일만 튼다 (`vite.config.ts` 의 `__OWN_BGM__` · `__BGM_KEYS__`): 시대 · 엔딩 곡이 없으면 `main` · `boss` 로, `main.mp3` 조차 없으면 엘리멘탈 나이츠: 원소의 심연의 곡이 난다. 곡을 넣거나 빼면 다시 빌드한다.
+- New version: build and release from `elemental-ebell` (`node tools/release.mjs` there), then put the printed `release.json` here in a PR. Never replace the file of an existing release: every deploy would fail.
+- Do not copy source, PRD or scenario files back into this public repository.
+- Still here: the lobby row (`shared/games.js`), ranking tab, `shared/audio/bgm/ebell/`, the lobby card picture, the E2E entry (`e2e/tests/games.ts`) and all SQL (`supabase/migrations/`).
+- This game has no Edge Function (SQL time checks only).

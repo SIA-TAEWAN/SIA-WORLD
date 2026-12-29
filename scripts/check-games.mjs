@@ -98,6 +98,8 @@ for (const g of GAMES) {
   // 단독 패키지: 게임 CLAUDE.md · PWA 머리말 (맞고 · 카지노는 games/ 패키지 하나라 따로 본다)
   if (fs.existsSync(`games/${dir}/package.json`)) {
     if (!fs.existsSync(`games/${dir}/CLAUDE.md`)) miss(`games/${dir}/CLAUDE.md 가 없어요`);
+    // 소스가 비공개 저장소에 있는 게임(release.json 만 있고 index.html 이 없다): 머리말은 완성본을 받을 때 본다 (scripts/fetch-build.mjs)
+    if (fs.existsSync(`games/${dir}/release.json`) && !fs.existsSync(`games/${dir}/index.html`)) continue;
     const html = fs.existsSync(`games/${dir}/index.html`) ? read(`games/${dir}/index.html`) : '';
     if (!html.includes('shared/pwa.js') || !html.includes('manifest.webmanifest')) miss(`games/${dir}/index.html 에 PWA 머리말(manifest · shared/pwa.js)이 없어요`);
     // 백그라운드에서 지워진 그림 되살리기 (shared/gl-guard.js): Phaser 게임은 guardGl(game), Canvas 2D 게임은 main.ts 첫 줄에 canvas-guard.js
