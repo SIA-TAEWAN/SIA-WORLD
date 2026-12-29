@@ -105,7 +105,7 @@ export class World {
   // ── 같이 하기 (net/coop.ts) ── 혼자면 allies 가 비어 있고 아래는 쓰이지 않는다
   allies: Ally[] = []; guest: boolean; /** 사람 수에 따른 몬스터 체력 */ mul = 1; hits = new Map<number, Hit>(); cues: Cue[] = []; /** 일으키는 정도 (0 ~ 1): 나 · 동료 */ help = 0; helps = new Map<string, number>();
   private got = new Set<number>(); private foes: { x: number; z: number; id: string }[] = []; private alone = 0;
-  private flow: Int16Array; private way: Int16Array | null = null; private flowT = 0; private rnd: () => number; private lv: number; private byCell = new Map<number, Mob[]>(); private autoPick: number; private stepAcc = 0; private drink = 0; private reaped = 0; readonly rule: string; private region: number; private wild: number; private artGap = 0; private bitAt = new Map<number, number>(); private stormT = 4;
+  private flow: Int16Array; private way: Int16Array | null = null; private wayKey = ''; private flowT = 0; private rnd: () => number; private lv: number; private byCell = new Map<number, Mob[]>(); private autoPick: number; private stepAcc = 0; private drink = 0; private reaped = 0; readonly rule: string; private region: number; private wild: number; private artGap = 0; private bitAt = new Map<number, number>(); private stormT = 4;
 
   constructor(o: Setup) {
     this.run = o.run; this.floor = o.town ?? floorOf(o.run!); this.rnd = o.rnd ?? Math.random; this.autoPick = o.autoPick ?? 0; this.guest = !!o.guest;
@@ -172,16 +172,29 @@ export class World {
     return [tx / l, tz / l];
   }
 
-  /** 길 안내: 목표(정예 · 보스)까지 가는 길에서 지금 갈 방향. 가까우면 null */
+  /** 지금 갈 곳들: 봉인이 남아 있으면 그것을 푸는 것(봉인석 · 열쇠지기 · 소탕할 몬스터), 풀리면 목표(수문장 · 보스) */
+  aims(): { x: number; z: number }[] {
+    const s = this.seal, goal = goalOf(this.floor), g = this.mobs.filter((m) => m.id === goal && !m.summoned && !m.dead);
+    if (s.open) return g;
+    const l = s.kind === 'stones' ? this.things.filter((o) => o.kind === 'seal' && !o.used) : this.mobs.filter((m) => !m.dead && (s.kind === 'keys' ? m.key : !m.summoned && m.id !== goal && m.role !== 'goblin'));
+    return l.length ? l : g;
+  }
+  /** 길 안내: 지금 갈 곳 가운데 걸어서 가장 가까운 곳으로 갈 방향. 곧장 걸어갈 수 있게 가까우면 null (못 건너편에 보이는 것은 돌아가는 길을 알린다) */
   guide(): number | null {
-    const g = this.mobs.find((m) => m.id === goalOf(this.floor) && !m.summoned), { w, h, cells } = this.floor, me = this.hero; if (!g || !this.run) return null;
-    if (!this.way) {
-      const f = (this.way = new Int16Array(w * h).fill(-1)), s = (g.z | 0) * w + (g.x | 0), q = [s]; f[s] = 0;
+    if (!this.run) return null; const { w, h, cells } = this.floor, me = this.hero, l = this.aims(); if (!l.length) return null;
+    // 갈 곳마다 0에서 번지는 거리: 줄어드는 쪽으로만 가므로 둘 사이에서 화살표가 오락가락하지 않는다. 갈 곳이 바뀌었을 때만 다시 잰다
+    const at = l.map((o) => (o.z | 0) * w + (o.x | 0)), key = at.join();
+    if (!this.way || key !== this.wayKey) {
+      this.wayKey = key; const f = (this.way = new Int16Array(w * h).fill(-1)), q = [...new Set(at)]; for (const c of q) f[c] = 0;
       for (let i = 0; i < q.length; i++) for (const n of [q[i] - 1, q[i] + 1, q[i] - w, q[i] + w]) if (n >= 0 && n < w * h && cells[n] === 1 && f[n] < 0) { f[n] = f[q[i]] + 1; q.push(n); }
     }
-    let c = (me.z | 0) * w + (me.x | 0), to = c; if (this.way[c] < 9) return null;
-    for (let i = 0; i < 6; i++) { let b = c; for (const n of [c - 1, c + 1, c - w, c + w]) if (this.way[n] >= 0 && this.way[n] < this.way[b]) b = n; c = b; if (i === 0 || this.sees({ x: (c % w) + 0.5, z: ((c / w) | 0) + 0.5 }, true)) to = c; }
-    c = to; return Math.atan2((c % w) + 0.5 - me.x, ((c / w) | 0) + 0.5 - me.z);
+    // 몸 너비만큼 비어 있어야 곧장 가리킨다 (기둥 모서리로 부르지 않게)
+    const wide = (x: number, z: number): boolean => { const e = hyp(x - me.x, z - me.z) || 1, sx = ((z - me.z) / e) * 0.65, sz = ((me.x - x) / e) * 0.65; return [-1, 0, 1].every((q) => this.sees({ x: x + sx * q, z: z + sz * q }, true, { x: me.x + sx * q, z: me.z + sz * q })); };
+    const f = this.way, down = (c: number): number => { let b = c; for (const n of [c - 1, c + 1, c - w, c + w]) if (f[n] >= 0 && f[n] < f[b]) b = n; return b; }, X = (c: number): number => (c % w) + 0.5, Z = (c: number): number => ((c / w) | 0) + 0.5;
+    let c = (me.z | 0) * w + (me.x | 0), to = c; if (f[c] < 2) return null;
+    if (f[c] < 9) { let e = c; while (f[e] > 0) e = down(e); if (wide(X(e), Z(e))) return null; }
+    for (let i = 0; i < 6; i++) { c = down(c); if (i === 0 || wide(X(c), Z(c))) to = c; }
+    return Math.atan2(X(to) - me.x, Z(to) - me.z);
   }
 
   // ── 한 걸음 ──
