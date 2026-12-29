@@ -259,7 +259,8 @@
 .tutor .tbubble { position: absolute; left: 8px; right: 8px; max-width: 430px; margin: 0 auto; padding: 7px 10px 9px 12px; border-radius: 14px; background: var(--card); border: 2px solid var(--line); box-shadow: 0 4px 14px rgba(0, 0, 0, .45); pointer-events: auto; display: flex; flex-direction: column; gap: 4px; }
 .tutor .trow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tutor .tstep { color: var(--sky); font-size: 12.5px; }
-.tutor .tskip { min-height: 32px; padding: 3px 12px; font-size: 12.5px; }
+.tutor .tskip, .tutor .tvoice { min-height: 32px; padding: 3px 12px; font-size: 12.5px; }
+.tutor .tvoice { margin-left: auto; }
 .tutor .ttext { margin: 0; font-size: 14.5px; line-height: 1.4; word-break: keep-all; flex: 1; min-width: 0; }
 /* 안내 캐릭터: 말풍선 글 옆 (그림이 없거나 못 받으면 자리도 없다) */
 .tutor .tmain { display: flex; align-items: center; gap: 8px; }

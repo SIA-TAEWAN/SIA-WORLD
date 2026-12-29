@@ -17,6 +17,7 @@ import { LESSON, LESSON_STEPS, lessonDeck, lessonRun, offerLesson, pairOf, place
 import { damageRows, shownRound } from '../hud';
 import { params } from '../net/local';
 import { GUIDE, createCoach, type Box, type Pt, type Spot } from './coach';
+import type { Voice } from '../voice';
 import { ELEM_CSS, ICON, awakenArt, elemIcon, faceOf, fieldOf, tintCss } from '../board/looks';
 
 /**
@@ -30,7 +31,7 @@ function warmBoard(): void {
   if (idle) idle(go, { timeout: 4000 }); else window.setTimeout(go, 1500);
 }
 
-export interface UiOptions { api: HduelApi; profile: Profile; missions: unknown; sfx(name: string): void; openSound(): void; openRanking(): void; bgm(scene: 'main' | 'boss'): void; needLogin(): void }
+export interface UiOptions { api: HduelApi; profile: Profile; missions: unknown; sfx(name: string): void; /** 이 판에 나오는 유닛들의 기술 소리를 미리 받는다 */ warmSkills(units: string[]): void; /** 안내의 말소리 (off = 목소리만 꺼 두었나) */ voice(off: () => boolean): Voice; openSound(): void; openRanking(): void; bgm(scene: 'main' | 'boss'): void; needLogin(): void }
 type MissionView = Parameters<typeof missionsHtml>[0];
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -191,7 +192,7 @@ export function startUi(o: UiOptions): void {
   }
   // 이 기기에만 두는 화면 기억: 게임 방법을 봤는지 · 응원을 써 봤는지 · 새로 얻어 아직 안 본 유닛 · 연습 판을 끝냈거나 건너뛰었는지 (판의 기록 · 보상과는 상관없다)
   const UI_KEY = 'sia:hduel:ui';
-  const uiMem: { help?: boolean; cheer?: boolean; fresh?: string[]; tutor?: boolean } = (() => {
+  const uiMem: { help?: boolean; cheer?: boolean; fresh?: string[]; tutor?: boolean; mute?: boolean } = (() => {
     try { const v: unknown = JSON.parse(localStorage.getItem(UI_KEY) ?? '{}'); return v && typeof v === 'object' ? v as { help?: boolean; cheer?: boolean; fresh?: string[]; tutor?: boolean } : {}; } catch { return {}; }
   })();
   const saveUi = (): void => { try { localStorage.setItem(UI_KEY, JSON.stringify(uiMem)); } catch { /* 저장 못 해도 화면은 그대로 */ } };
@@ -430,6 +431,7 @@ export function startUi(o: UiOptions): void {
       b.wake();
       // 배경: 상대 종류 · 탑 단계마다 다른 한 장 (그것만 받는다. 못 받으면 들판)
       const bg = fieldOf(run.kind, run.level);
+      o.warmSkills([...mine, ...run.oppDeck]);
       await b.prepare([...mine, ...run.oppDeck], run.kind === 'tower', bg);
       b.setField(bg);
       // 상대를 알아볼 틈: 맞대결 화면을 잠깐 둔다 (그림을 받는 데 그만큼 걸렸으면 바로 넘어간다)
@@ -800,7 +802,9 @@ export function startUi(o: UiOptions): void {
   // tests/lesson.test.ts 가 이 구역의 글을 훑는다: 위 머리말 줄을 바꾸지 말 것.
   /** 저절로 권하는 곳: 진짜 서버에 붙은 화면. 테스트 모드 (?local=1) 에서는 &tutor=1 일 때만 (E2E 는 첫 화면에서 대결 시작을 바로 누른다). &tutor=0 은 어디서나 끈다 */
   const LESSON_AUTO = params.get('tutor') === '1' || (api.kind === 'supabase' && params.get('tutor') !== '0');
-  const coach = createCoach(() => lessonSkip());
+  /** 말풍선을 읽어 주는 목소리: 효과음 설정을 따르고, 말풍선의 단추로 목소리만 끌 수 있다 (uiMem.mute — 이 기기에만) */
+  const voice = o.voice(() => !!uiMem.mute);
+  const coach = createCoach(() => lessonSkip(), { say: (k) => voice.say(k), stop: () => voice.stop(), on: () => !uiMem.mute, flip: () => { uiMem.mute = !uiMem.mute; saveUi(); sfx('button'); } });
   /** 끝냈거나 건너뛰었다: 이 기기에서는 다시 권하지 않는다 */
   const lessonDone = (): void => { if (!uiMem.tutor) { uiMem.tutor = true; saveUi(); } };
   /** 이 계정으로 끝낸 판이 하나도 없나 (읽기 한 번 · 한 번만 묻는다). 알 수 없으면 false: 권하지 않는다 */
@@ -834,6 +838,7 @@ export function startUi(o: UiOptions): void {
   function startLesson(): void {
     if (busy || replay || match) return;
     wantLesson = true;
+    if (!uiMem.mute) voice.warm(['summon', 'again', 'merge', 'more_pair', 'more', 'place', 'edge', 'ready', 'cheer', 'watch', 'cheered', 'end_win', 'end']);
     void startMatch();
   }
   const boxOf = (id: string): Box | null => {
@@ -855,8 +860,8 @@ export function startUi(o: UiOptions): void {
     if (fighting) {
       const n = `연습 ${total}/${total}`;
       const cb = boxOf('cmdBtn');
-      if (t.cheer === 1 && cb) return { holes: [cb], step: n, text: '응원을 눌러 보세요! 내 유닛이 회복하고 기술이 빨리 차요. 라운드마다 한 번이에요.', finger: { from: mid(cb) } };
-      return { holes: [], step: n, text: t.cheer === 2 ? '잘했어요! 전투는 저절로 흘러가요. 상대를 모두 쓰러뜨리면 라운드 승리!' : '전투는 저절로 흘러가요. 잘 지켜보세요!', top: (boxOf('stage')?.y ?? 0) + 6 };
+      if (t.cheer === 1 && cb) return { holes: [cb], step: n, text: '응원을 눌러 보세요! 내 유닛이 회복하고 기술이 빨리 차요. 라운드마다 한 번이에요.', voice: 'cheer', finger: { from: mid(cb) } };
+      return { holes: [], step: n, text: t.cheer === 2 ? '잘했어요! 전투는 저절로 흘러가요. 상대를 모두 쓰러뜨리면 라운드 승리!' : '전투는 저절로 흘러가요. 잘 지켜보세요!', voice: t.cheer === 2 ? 'cheered' : 'watch', top: (boxOf('stage')?.y ?? 0) + 6 };
     }
     if (m.phase !== 'prep') return null;
     const sb = boxOf('summonBtn'); const rb = boxOf('readyBtn'); const stage = boxOf('stage');
@@ -866,16 +871,16 @@ export function startUi(o: UiOptions): void {
     const n = `연습 ${LESSON_STEPS.indexOf(step) + 1}/${total}`;
     const read = (label: string, mark: () => void): Spot['next'] => ({ label, go: () => { mark(); sfx('button'); coach.refresh(); } });
     switch (step) {
-      case 'summon': return { holes: [sb], step: n, text: `소환을 눌러 유닛을 불러요. 마나 ${K.summonCost}를 써요.`, finger: { from: mid(sb) } };
-      case 'again': return { holes: [sb], step: n, text: '한 번 더! 같은 유닛이 또 나오면 합칠 수 있어요.', finger: { from: mid(sb) } };
-      case 'merge': return { holes: [stage], step: n, text: '같은 유닛을 끌어서 겹쳐요. 합치면 ★이 오르고 더 강해져요!', finger: dragOf(pairOf(b)) };
+      case 'summon': return { holes: [sb], step: n, text: `소환을 눌러 유닛을 불러요. 마나 ${K.summonCost}를 써요.`, voice: 'summon', finger: { from: mid(sb) } };
+      case 'again': return { holes: [sb], step: n, text: '한 번 더! 같은 유닛이 또 나오면 합칠 수 있어요.', voice: 'again', finger: { from: mid(sb) } };
+      case 'merge': return { holes: [stage], step: n, text: '같은 유닛을 끌어서 겹쳐요. 합치면 ★이 오르고 더 강해져요!', voice: 'merge', finger: dragOf(pairOf(b)) };
       case 'more': {
         const pair = pairOf(b);
-        return { holes: [stage, sb], step: n, text: pair ? '또 같은 유닛이 나왔어요. 끌어서 합쳐요!' : `마나가 남았어요. 다 쓸 때까지 소환해요 (남은 마나 ${m.sides[0].mana})`, finger: pair ? dragOf(pair) : { from: mid(sb) } };
+        return { holes: [stage, sb], step: n, text: pair ? '또 같은 유닛이 나왔어요. 끌어서 합쳐요!' : `마나가 남았어요. 다 쓸 때까지 소환해요 (남은 마나 ${m.sides[0].mana})`, voice: pair ? 'more_pair' : 'more', finger: pair ? dragOf(pair) : { from: mid(sb) } };
       }
-      case 'place': return { holes: [stage], step: n, text: '끌어서 자리를 잡아요. 오른쪽 줄이 상대와 맞닿는 앞줄! 튼튼한 유닛은 앞에, 쏘는 유닛은 뒤에 두세요.', finger: dragOf(placeHint(b)), next: read('다음', () => { t.placed = true; }) };
-      case 'edge': return { holes: [boxOf('deckStrip'), boxOf('oppBar')].filter((x): x is Box => !!x), step: n, text: `원소 상성: 내 카드의 ▲ 는 상대 덱에 유리, ▼ 는 불리하다는 뜻이에요. 유리한 원소를 치면 피해 +${K.edgeUp}%!`, next: read('확인', () => { t.edge = true; }) };
-      default: return { holes: [rb], step: n, text: '준비 끝! 준비 완료를 누르면 전투가 시작돼요.', finger: { from: mid(rb) } };
+      case 'place': return { holes: [stage], step: n, text: '끌어서 자리를 잡아요. 오른쪽 줄이 상대와 맞닿는 앞줄! 튼튼한 유닛은 앞에, 쏘는 유닛은 뒤에 두세요.', voice: 'place', finger: dragOf(placeHint(b)), next: read('다음', () => { t.placed = true; }) };
+      case 'edge': return { holes: [boxOf('deckStrip'), boxOf('oppBar')].filter((x): x is Box => !!x), step: n, text: `원소 상성: 내 카드의 ▲ 는 상대 덱에 유리, ▼ 는 불리하다는 뜻이에요. 유리한 원소를 치면 피해 +${K.edgeUp}%!`, voice: 'edge', next: read('확인', () => { t.edge = true; }) };
+      default: return { holes: [rb], step: n, text: '준비 끝! 준비 완료를 누르면 전투가 시작돼요.', voice: 'ready', finger: { from: mid(rb) } };
     }
   }
   /** 전투 중 (틱마다): 전투가 눈에 들어올 즈음 한 번 멈추고 응원을 눌러 보게 한다. 이미 눌렀으면 그냥 지나간다 */
@@ -894,11 +899,13 @@ export function startUi(o: UiOptions): void {
     t.guided = false;
     coach.hide();
     lessonDone();
+    voice.say(w === 0 ? 'end_win' : 'end');
     const li = (ic: string, text: string): string => `<li><img alt="" src="${ICON[ic]}" /><span><small>${text}</small></span></li>`;
     pop(`${title('연습 끝!', 'quest')}${GUIDE.cheer ? `<img class="gcheer" alt="" src="${GUIDE.cheer}" />` : ''}<p>${w === 0 ? '첫 라운드 승리! 상대의 ♥ 가 하나 줄었어요.' : w === 1 ? '이번 라운드는 상대가 이겼어요. 내 ♥ 가 하나 줄었어요.' : '이번 라운드는 비겼어요.'}</p><ol class="steps">${li('trophy', `상대의 ♥ ${K.hearts}개를 먼저 없애면 이겨요.`)}${li('orb', `라운드마다 마나를 새로 받아요. 진 쪽은 ${K.comeback} 더 받아요.`)}${li('skill', `${K.boostRound}라운드가 끝나면 강화를 하나 골라요.`)}</ol><p><small>연습 판은 기록되지 않아요. '게임 방법' 에서 다시 할 수 있어요.</small></p><button type="button" class="btn gold big" data-x="home" id="lessonEnd">대결하러 가기</button><button type="button" class="btn quiet" data-x="on" id="lessonOn">이 판 끝까지 해 보기</button>`, (el) => {
       const x = el.closest<HTMLElement>('[data-x]')?.dataset.x;
       if (!x || match !== m) return;
       sfx('button');
+      voice.stop();
       closePop();
       if (x === 'on') return afterRound(m);
       lessonExit();
@@ -919,6 +926,7 @@ export function startUi(o: UiOptions): void {
   /** 연습 판을 걷고 덱 화면으로: 판 · 전장을 비운다 */
   function lessonExit(note = ''): void {
     coach.hide();
+    voice.stop();
     tutor = null; match = null; run = null; log = [];
     fighting = false; comebackPop = false;
     mvp.clear();
@@ -1004,6 +1012,7 @@ export function startUi(o: UiOptions): void {
       // 전장과 이 판의 두 덱 그림을 받는다 (판을 시작할 때와 같다)
       const b = await makeBoard();
       b.wake();
+      o.warmSkills([...d.deck, ...d.oppDeck]);
       await b.prepare([...d.deck, ...d.oppDeck], d.kind === 'tower', fieldOf(d.kind, d.level));
     } catch { busy = false; showToast('연결이 불안정해요. 잠시 뒤에 다시 해 주세요', 2600); return false; }
     busy = false;

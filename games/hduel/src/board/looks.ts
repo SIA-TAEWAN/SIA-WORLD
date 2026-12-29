@@ -30,14 +30,22 @@ export const FIELD = url(import.meta.glob('../../../idle/public/art/fields/2_{fa
 /** 도전의 탑 배경 (한 장) */
 export const TOWER_BG = (Object.values(import.meta.glob('../../public/art/fields/tower.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>)[0]) ?? '';
 /**
- * 한 장짜리 전장 배경 (public/art/fields): tower · tower_2 · tower_3 (탑 1~5 · 6~10 · 11단계부터) · dusk (어려움) · arena (도전장 · 친선전).
- * 그 판의 것 한 장만 받는다. 못 받으면 들판(FIELD)이 그대로 보인다
+ * 한 장짜리 전장 배경 (public/art/fields): meadow (AI 쉬움) · dusk (어려움) · arena (도전장 · 친선전) · tower · tower_2 · tower_3 (도전의 탑).
+ * 탑의 bg_8 · bg_9 · bg_10 (심해 신전 · 정령의 정원 · 결정의 심장) 은 엘리멘탈 소환사의 전투 배경을 빌려 쓴다 (복사하지 않는다).
+ * 그 판의 것 한 장만 받는다. 못 받으면 숲(FIELD — AI 보통의 전장)이 그대로 보인다
  */
-export const FIELD_BG = url(import.meta.glob('../../public/art/fields/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
-/** 이 판의 배경 이름 ('' = 들판). 보이는 것만 바뀐다 — 규칙과 무관 */
+export const FIELD_BG: Record<string, string> = {
+  ...url(import.meta.glob('../../../hsummon/public/art/ui/bg_{8,9,10}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>),
+  ...url(import.meta.glob('../../public/art/fields/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>),
+};
+/** 아주 밝은 배경: 칸 · 유닛이 묻히지 않게 조금 어둡게 그린다 (scene.ts) */
+export const BRIGHT_BG: ReadonlySet<string> = new Set(['bg_8', 'bg_9', 'bg_10']);
+/** 도전의 탑: 세 단계마다 다른 전장 (1~3 · 4~6 · 7~9 · 10~12 · 13~15 · 16단계부터) */
+const TOWER_BGS = ['tower', 'tower_2', 'bg_8', 'bg_9', 'tower_3', 'bg_10'];
+/** 이 판의 배경 이름 ('' = 숲). 보이는 것만 바뀐다 — 규칙과 무관 */
 export const fieldOf = (kind: string, level = 0): string => {
-  const f = kind === 'tower' ? (level >= 11 ? 'tower_3' : level >= 6 ? 'tower_2' : 'tower') : kind === 'hard' ? 'dusk' : kind === 'saved' || kind === 'friend' ? 'arena' : '';
-  return f && FIELD_BG[f] ? f : f.startsWith('tower') && FIELD_BG.tower ? 'tower' : '';
+  const f = kind === 'tower' ? TOWER_BGS[Math.min(TOWER_BGS.length - 1, Math.floor((Math.max(1, level) - 1) / 3))] : kind === 'easy' ? 'meadow' : kind === 'hard' ? 'dusk' : kind === 'saved' || kind === 'friend' ? 'arena' : '';
+  return f && FIELD_BG[f] ? f : kind === 'tower' && FIELD_BG.tower ? 'tower' : '';
 };
 /** 이 게임에만 있는 그림 (public/art/units, scripts/copy-art.py · 새로 그린 것) */
 const OWN = url(import.meta.glob('../../public/art/units/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
