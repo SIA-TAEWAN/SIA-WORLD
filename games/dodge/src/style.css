@@ -331,3 +331,5 @@ body.bs-l{--bs:1.18}
 @media (prefers-reduced-motion:reduce){.screen,.overlay,.overlay .pop,.res.fresh h2,.res.fresh h2 .troic,.res.fresh .restab tr,.res.fresh .notes .tag{animation:none}}
 /* 아주 낮은 화면(640×360): 설정 창 맨 아래 조작 안내 줄이 잘리지 않게 */
 @media (max-height:385px){.optrow{margin:2px 0}.optrow .seg button{min-height:29px}.optrow ~ .popbtns{margin-top:6px}.optrow ~ .hint{margin:4px 0 0}}
+/* 낮은 가로 화면: 능력 막대를 두 줄로 모아 두 번째 필살기까지 한눈에 */
+@media (max-height:400px){#tmInfo{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;align-content:start;padding:6px 10px 8px}#tmInfo>:not(.stat){grid-column:1/-1;margin:0}#tmInfo>.stathint{display:none}}

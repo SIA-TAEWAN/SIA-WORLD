@@ -363,7 +363,9 @@ h2.lose { color: var(--lose); }
 .abyss-boss .boss-face.big img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 0 var(--outline)); }
 .abyss-boss p { margin: 4px 0; word-break: keep-all; }
 /* 낮은 화면(360x640): 하나뿐인 단추가 접힌 아래에 통째로 숨지 않게 바닥에 붙인다 */
-.abyss-screen #fight { position: sticky; bottom: 0; z-index: 1; flex: none; }
+.abyss-screen #fight, .btn.stick { position: sticky; bottom: 0; z-index: 1; flex: none; }
+/* 진 화면: 그림을 줄여 '같은 영웅으로 다시' 가 접히지 않고 보이게 */
+@media (max-height: 700px) { .big-panel .result-hero { width: auto; height: 84px; } }
 .ending p { word-break: keep-all; line-height: 1.5; }
 .ending .dots { display: flex; justify-content: center; gap: 6px; margin: 4px 0 12px; }
 .ending .dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--track); border: 2px solid var(--outline); }

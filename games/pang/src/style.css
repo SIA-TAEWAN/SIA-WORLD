@@ -76,6 +76,9 @@ button{font:inherit;color:inherit}
 .goals{display:flex;flex-wrap:wrap;gap:6px;padding:6px 8px;margin-bottom:8px;justify-content:center}
 .goal{display:flex;align-items:center;gap:4px;background:var(--white);border:2px solid var(--line-soft);border-radius:12px;padding:2px 10px 2px 4px;font-size:18px}
 .goal canvas{width:34px;height:34px}
+/* 목표가 다섯이면 작게: '완료' 로 바뀌어 넓어져도 줄이 하나 더 생기지 않게 */
+.goals:has(.goal:nth-child(5)){gap:4px;padding:6px 4px}.goals .goal:first-child:nth-last-child(n+5),.goals .goal:first-child:nth-last-child(n+5)~.goal{font-size:15px;gap:3px;padding:2px 6px 2px 2px}.goals .goal:first-child:nth-last-child(n+5) canvas,.goals .goal:first-child:nth-last-child(n+5)~.goal canvas{width:28px;height:28px}
+@media (max-width:400px){.goals .goal:first-child:nth-last-child(n+5),.goals .goal:first-child:nth-last-child(n+5)~.goal{font-size:13px;gap:2px;padding:2px 4px 2px 1px}.goals .goal:first-child:nth-last-child(n+5) canvas,.goals .goal:first-child:nth-last-child(n+5)~.goal canvas{width:24px;height:24px}}
 .goal.ok{border-color:var(--win);color:var(--win)}
 .goal.done{animation:goaldone .45s cubic-bezier(.3,1.6,.5,1)}
 @keyframes goaldone{0%{transform:scale(1)}40%{transform:scale(1.22);box-shadow:0 0 0 5px rgba(255,255,255,.75)}100%{transform:scale(1)}}

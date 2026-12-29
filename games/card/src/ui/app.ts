@@ -892,7 +892,7 @@ function showHeroes(mode: 'normal' | 'endless' = 'normal') {
       ${mode === 'endless' ? '<p class="soft center light">3막 뒤에도 대나무숲 → 들판 → 궁궐 → 저승을 되풀이해요. 막마다 요괴 체력 · 피해 +15%</p>' : ''}
       ${
         ok
-          ? '<button class="btn primary big" id="go">이 영웅으로 출발 ▶</button>'
+          ? '<button class="btn primary big stick" id="go">이 영웅으로 출발 ▶</button>'
           : h.locked
             ? `<button class="btn big" id="buy">🔒 해피코인 80으로 열기</button>`
             : '<button class="btn big" disabled>준비 중</button>'

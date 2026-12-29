@@ -1306,6 +1306,7 @@ export function startApp(o: AppOpts) {
       let theirs = -1;
       let done = false;
       const t0 = Date.now();
+      $('toast').classList.remove('on'); // '재대결을 원해요' 알림이 남은 시간을 가리지 않게
       const { el } = openPop(`<h2>🚫 금지할 영웅 1장</h2>
         <p class="body">상대 <b data-nobrand>${esc(names[opp])}</b> 덱 — 고른 영웅은 이번 판에 못 불러요</p>
         <div class="banrow">${decks[opp].map((h, i) => `<button class="bancard" type="button" data-b="${i}"><img src="${faceUrl(h)}" alt="" /><b class="cost">${HERO[h].cost}</b><span>${HERO[h].name}</span></button>`).join('')}</div>

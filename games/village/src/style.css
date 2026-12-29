@@ -376,7 +376,8 @@ img.tico, .visit-top img.tico, .goal img.tico { width: 22px; height: 22px; displ
 .ev-pickers small { font-size: 13px; white-space: nowrap; }
 .ev-pickers button.sel { background: var(--primary); border-color: var(--outline); }
 .ev-pickers.raid { flex-wrap: nowrap; overflow-x: auto; margin: 0 -2px 8px; padding: 2px; }
-.ev-pickers.raid button { flex: none; opacity: 0.6; }
+/* 끝의 한 명은 반만 보이게: 옆으로 더 있다는 표시 (꼭 맞게 여섯 명이 보이면 끝인 줄 안다) */
+.ev-pickers.raid button { flex: none; width: calc((100% - 36px) / 6.5); opacity: 0.6; }
 .ev-pickers.raid button.on, .ev-pickers.raid button.sel { opacity: 1; }
 .ev-pickers.raid button.on:not(.sel) { background: var(--panel-strong); border-color: var(--outline); }
 .ev-go { display: flex; margin: 10px 0; }
