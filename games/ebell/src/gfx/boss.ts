@@ -49,9 +49,11 @@ export function loadOwn(name: string): BossModel | null | 'none' {
   return null;
 }
 
+/** 쓰러진 뒤 점점이 지워진다 (uGone 0 → 1, fall.ts). 지워지는 가장자리는 잠깐 빛난다 */
+const FADE = 'if (uGone > 0.0) { vec2 gq = floor(vMapUv * 96.0); float gn = fract(sin(dot(gq, vec2(127.1, 311.7))) * 43758.5453); if (gn < uGone) discard; outgoingLight += vec3(1.0, 0.86, 0.6) * smoothstep(0.16, 0.0, gn - uGone) * 0.7; }\n';
 function make(name: string, src: T.Group): BossModel {
-  const R = RIGS[name], flash = { value: 0 }, map = src.userData.map as T.Texture, mat = toon({ map, color: '#c4bebe', emissive: '#3a3a40', emissiveMap: map, side: T.DoubleSide });
-  mat.onBeforeCompile = (s) => { s.uniforms.uFlash = flash; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFlash;').replace('#include <opaque_fragment>', KEEP + RIM + 'outgoingLight = mix(outgoingLight, vec3(1.0, 0.96, 0.88), uFlash * 0.6);\n#include <opaque_fragment>'); };
+  const R = RIGS[name], flash = { value: 0 }, gone = { value: 0 }, map = src.userData.map as T.Texture, mat = toon({ map, color: '#c4bebe', emissive: '#3a3a40', emissiveMap: map, side: T.DoubleSide });
+  mat.onBeforeCompile = (s) => { s.uniforms.uFlash = flash; s.uniforms.uGone = gone; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFlash;\nuniform float uGone;').replace('#include <opaque_fragment>', KEEP + RIM + 'outgoingLight = mix(outgoingLight, vec3(1.0, 0.96, 0.88), uFlash * 0.6);\n' + FADE + '#include <opaque_fragment>'); };
   let geo!: T.BufferGeometry; src.traverse((o) => { if (o instanceof T.Mesh) geo = o.geometry as T.BufferGeometry; }); geo = geo.clone();
   const base = new T.Bone(), bones: T.Bone[] = [base], parts: Record<string, T.Object3D> = {}, idx: Record<string, number> = {}, bone = (n: string, x: number, y: number, z: number): void => { const b = new T.Bone(); b.position.set(x, y, z); base.add(b); idx[n] = bones.push(b) - 1; parts[n] = b; };
   for (const [n, [x, y, z]] of Object.entries(R.at)) { bone(n, x, y, z); if (n.endsWith('R')) bone(n.slice(0, -1) + 'L', -x, y, z); }
@@ -73,7 +75,7 @@ function make(name: string, src: T.Group): BossModel {
   geo.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new T.BufferAttribute(sw, 4));
   const root = new T.Group(), body = new T.SkinnedMesh(geo, mat); body.add(base); body.updateMatrixWorld(true); body.bind(new T.Skeleton(bones));
   body.castShadow = true; body.scale.setScalar(R.size); body.position.set(0, R.foot * R.size, 0); root.add(body);
-  root.traverse((o) => { o.frustumCulled = false; });
+  root.traverse((o) => { o.frustumCulled = false; }); root.userData.gone = gone;
   return { root, parts, mat: { flash }, h: R.size * R.foot * 2, rig: true };
 }
 

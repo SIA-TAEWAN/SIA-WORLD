@@ -7,7 +7,7 @@
 
 | 무엇 | 어디 | 몇 개 | 게임에서 |
 | --- | --- | --- | --- |
-| 대화 인물 그림 | `src/art/face/*.webp` | 102 | 대화 화면의 서 있는 그림 (`src/ui/art.ts` 의 `stand`). 기사 여섯 · 잿빛 기사 · 갈래별 조연 11 · 제 그림이 있는 조연 28 (`NAMED`: 이름 → `npc-<이름>-calm·smile·sad`. 6차의 14명은 calm 만 있다) · 심판관 |
+| 대화 인물 그림 | `src/art/face/*.webp` | 130 | 대화 화면의 서 있는 그림 (`src/ui/art.ts` 의 `stand`). 기사 여섯 · 잿빛 기사 · 갈래별 조연 11 · 제 그림이 있는 조연 28 (`NAMED`: 이름 → `npc-<이름>-calm·smile·sad`) · 심판관 |
 | 장면 · 엔딩 · 첫 화면 그림 | `src/art/scene/*.webp` | 44 | 대화 뒤에 까는 그림(`CG`) · 엔딩 화면 · 도감 · 첫 화면 · 보스 마무리 장면 `fin-<보스 id>` 9 (보스가 쓰러지는 순간 띠로 지나간다 — `app.ts` 의 `finisher`) · 보스 연속 도전 `rush` 입구 · `rush-done` 완주 |
 | 로비 카드 | `shared/images/card-ebell.png` · `.webp` | 1 | 첫 화면 그림에 제목을 얹었다 |
 | 보스 모델 | `src/art/boss/*.glb` · `.webp` | 7 | golem · hydra · griffon · giant · judge · mu · echo. 뼈는 게임이 심는다 (`src/gfx/boss.ts` 의 `RIGS`) |
@@ -42,7 +42,7 @@
 
 ## 든 크레딧
 
-1차 (인물 그림 · 보스 여섯 · 잿빛 기사 · 장면과 엔딩 · 첫 화면) 약 1,535. 2차 (그림 58장 194 · 적과 사람 모델 20개 1,600 · 건물 모델 24개 1,920 · 동작 8개 256) 3,970. 3차 (조연 그림 43장 559 · 서브 이야기 장면 13장 170 · 장신구 · 버튼 · 바닥과 벽 그림 46장 138 · 마을 사람 뼈대 10 과 동작 11 552) 1,419. 4차 (말하는 동작 10개 320 · 걷는 동작 10개 320 · 고양이 뼈대 20) 660. 5차 (리나의 몸: 정면 그림 4 · 모델 20 · 뼈대 20) 44. 6차 (곡 7개 140 · 조연 그림 14장 182 · 보스 마무리 장면 9장 117 · 연속 도전 그림 2장 26 · 발소리와 타격음 13개 13) 478. 모두 약 8,106.
+1차 (인물 그림 · 보스 여섯 · 잿빛 기사 · 장면과 엔딩 · 첫 화면) 약 1,535. 2차 (그림 58장 194 · 적과 사람 모델 20개 1,600 · 건물 모델 24개 1,920 · 동작 8개 256) 3,970. 3차 (조연 그림 43장 559 · 서브 이야기 장면 13장 170 · 장신구 · 버튼 · 바닥과 벽 그림 46장 138 · 마을 사람 뼈대 10 과 동작 11 552) 1,419. 4차 (말하는 동작 10개 320 · 걷는 동작 10개 320 · 고양이 뼈대 20) 660. 5차 (리나의 몸: 정면 그림 4 · 모델 20 · 뼈대 20) 44. 6차 (곡 7개 140 · 조연 그림 14장 182 · 보스 마무리 장면 9장 117 · 연속 도전 그림 2장 26 · 발소리와 타격음 13개 13) 478. 7차 (조연 14명의 표정 그림 28장 364 · 다시 그린 것 1장 13) 377. 모두 약 8,483.
 
 ## 자산 id — 1차
 
@@ -97,7 +97,7 @@ house1 asset_YtUkLz4wDc4fLKAD5wEwMTxm · house2 asset_m5Q4WDNzJf3qwsbkVGa7PxeR �
 ## 아직 안 한 것
 
 - 거니는 것은 제자리 둘레 좌우뿐이고 길을 따라 다니지는 않는다 (말을 거는 자리는 데이터의 제자리 그대로라, 멀리 가면 어긋난다). 고양이의 서 있기는 Meshy 동작이 아니라 스크립트가 만든 것이다
-- 조연 가운데 제 그림이 없는 사람은 갈래별 그림을 같이 쓴다 (이름 없는 경비병 · 상인 · 아이들). 6차에 그린 14명은 표정 그림(smile · sad)이 없다
+- 조연 가운데 제 그림이 없는 사람은 갈래별 그림을 같이 쓴다 (이름 없는 경비병 · 상인 · 아이들)
 - 발소리 · 타격음 · 곡은 귀로 들어 확인하지 못했다 (길이 · 크기 · 빈 소리만 쟀다). 들어 보고 어색한 것은 다시 만든다
 - 새 동작은 불 기사의 뼈대로 만들었다. 여섯 기사가 같이 쓰지만, 기사마다 다른 동작은 없다
 
@@ -107,6 +107,33 @@ house1 asset_YtUkLz4wDc4fLKAD5wEwMTxm · house2 asset_m5Q4WDNzJf3qwsbkVGa7PxeR �
 - 모델 (Sperid Labs Idol Max Turbo, 20 — Meshy T3 의 80 보다 싸고 머리카락이 잘 나왔다. 삼각형 29,996): asset_obVpXPQfi8X6DLnyS579jQeT
 - 뼈대 (Meshy Rigging biped · meshyrig · 1.7m, 20): asset_AFuHsuW7eg4dYJkd1WYtSxJn
 - 만드는 차례: 뼈대 붙은 GLB 의 삼각형을 9,000 으로 줄이고 (점을 옮기지 않는 meshoptimizer simplify — 뼈 무게가 그대로 남는다) → 던전 작업 폴더에서 `node scripts/knight-glb.mjs body <줄인 것.glb> src/art/knight/rina.glb`. 얼굴 그림은 뼈대 붙이기 전 모델을 비스듬히 찍어 256px 로.
+
+## 자산 id — 7차 (조연 14명의 웃음 · 슬픔 표정, 377)
+
+6차에 그린 조연 14명의 표정 그림 28장. 모두 Scenario 의 GPT Image 2.5 Sunburst high 1024×1536 투명, 13씩. 28 × 13 = 364, 다시 그린 것 1장 13 (늙은 석공의 웃음 — 처음 것은 콧수염에 가려 평소 얼굴과 구별되지 않았다). 합 377.
+본보기는 그 사람의 calm 그림 한 장이다. 3차의 표정 그림과 같은 틀로, 받은 그림을 587×880 투명 webp (품질 84) 로 줄여 `src/art/face/npc-<이름>-smile·sad.webp`. 파일이 있으면 대화가 알아서 쓴다 (`src/ui/art.ts` 의 `stand`). 원본은 저장소 밖 `C:\Claude\ebell-art\faces2\raw\`.
+
+- smile: "The exact same character as in the reference image: same person, same face, same hair, same outfit and props, same pose, same framing and crop, same art style, rendering and colours. Only the facial expression changes to a warm smile: mouth gently curved up, eyes softened and friendly, cheeks slightly lifted. Change nothing else. Transparent background exactly as in the reference image. No text, no logos, no watermark."
+- sad: 앞뒤는 같고 가운데만 "Only the facial expression changes to downcast and sorrowful: eyebrows drawn up and together, eyes lowered and a little glassy, mouth slightly turned down, a quiet sadness. No streaming tears."
+- bakery smile 만 (평소 얼굴이 이미 옅게 웃는다): "… changes to a bright, clearly warmer smile than in the reference: lips parted in a happy smile showing a little of the upper teeth, eyes softened and friendly, cheeks lifted."
+- mason smile 만 (다시 그린 것): "… changes to a clearly visible warm, hearty smile: below the moustache the lower lip curves up in a wide U-shaped grin with both corners raised, cheeks lifted and rounded, eyes narrowed into friendly crescents with crinkles at the corners, eyebrows relaxed and raised. No frown."
+
+- harmon (대장장이 하몬) 본보기 asset_EywQwvwa3VroishqJxgtgUJU · smile asset_FnQNCYED2DVAJkKzMtFuyq45 · sad asset_nCAuP6YseghxRkKNYRNp3Q6Q
+- toto (후배 토토) 본보기 asset_QkPWnieCsomy7csyBHSWDXT9 · smile asset_793GJW8RZcLyMYQ6QqvV8qYd · sad asset_n7YUn98zuYwr92wWRhgKdoY7
+- besa (여관 주인 베사) 본보기 asset_nSxSjxEpBJ1KkW63ETvKym3Y · smile asset_duqsiZsw1tc5pxtcexPYsGct · sad asset_1ngXUrVABqbsMhy4ZsaTDAoj
+- daren (경비병 다렌) 본보기 asset_YsoQVYfxYosnadNZtBGss7bc · smile asset_5cRjA5wyLmcuf6NTSxBz96x4 · sad asset_jN6LhDwVR7gvon6YqhFwRmxb
+- born (생선 장수 보른) 본보기 asset_DzZxXLdoxbCmcgFwphi6knxK · smile asset_xKdg9DwiNooRrYwS9neMNFHM · sad asset_PvPsFj66aKUMYMb3QRrMvkZn
+- nino (숨은 아이 니노) 본보기 asset_aSR6kHnJt8QMPQgsZByAFQL9 · smile asset_CF4yZvMYojWUcgrqByprxgtZ · sad asset_yedQTTBaY3nekYrAXDQZzgSE
+- fin (핀 (감방의 소년)) 본보기 asset_rnWYuGP3Yw4D1Akcf38dJXc6 · smile asset_vBeXwDtt7gfHYT8czUs4p3eD · sad asset_VBc8UaRiWS2UF7ZUV9qmzfsC
+- bakery (빵집 주인) 본보기 asset_SaB2y6UHJ9s2HjzVHsR7RvJ7 · smile asset_gF5wDu6ALYk38ubMDM96rWem · sad asset_eC82U3WuG1sQurXYp1Jedse4
+- wallkid (벽 마을 아이) 본보기 asset_qRYEEAAruw6FcXZzA4A8PHbc · smile asset_A2xz8fZCXoW6h8sd9MQm67N6 · sad asset_WZqx9GTd6RbeLTGPrUDQd2yR
+- tea (찻집 할머니) 본보기 asset_4E4VKm8GSshY4xFWHwAYLhfL · smile asset_RXWVR8dCPqcy88ALLbdn1DZt · sad asset_sVz65XQGf2H3w9vNbDwcnK1a
+- watch (망루 할아버지) 본보기 asset_Eoc697JDryFbBnuDVvAwkz3n · smile asset_PE8tmDNJc9ALkRWNizZs77BM · sad asset_hNQQQfY1MU1saRAtGyLi3t7H
+- gardener (루멘의 정원사) 본보기 asset_mAbBjQ1ifvwhUtpG93eRAUYa · smile asset_ExNpJGQjW2H1in4ARmzJLEUo · sad asset_VxoxogpTeAUosYCybfi49PPc
+- mason (늙은 석공) 본보기 asset_Mv5rwwh19Vtv9hunTLUxKdcq · smile asset_fT5o2rFKbAAPRTo3KFUz9L6P · sad asset_ANsKYUjDb63WxMdVGmxxSBgq
+- dock (부두 접수원) 본보기 asset_8sQ6RmFSNPrQ5SA3v5gQNJqH · smile asset_eBMBZsoQ76A4sRgtgzqsRtTv · sad asset_3fQzq1mp9b4BJfBn8JabdJuz
+
+지금 대사에 쓰이지 않는 그림: 베사 · 다렌 · 보른 · 니노는 스스로 말하는 대사가 없고, 부두 접수원은 웃음과 슬픔 대사가 없다. 하몬 · 토토 · 빵집 주인 · 벽 마을 아이 · 찻집 할머니 · 망루 할아버지 · 정원사 · 석공은 슬픔 대사가 없다. 이야기를 고칠 때 바로 쓸 수 있게 만들어 두었다.
 
 ## 자산 id — 6차 (곡 · 인물 도감 · 마무리 장면 · 발소리와 타격음 · 연속 도전 그림, 478)
 
@@ -157,7 +184,7 @@ PRD 의 "차후 개발 (돈이 드는 것)" 에 있던 것을 만들었다. 모�
 
 ### 조연 그림 14 (GPT Image 2.5 Sunburst high 1024×1536 투명, 13씩)
 
-3차의 조연 그림과 같은 틀이다. 본보기는 이미 있는 조연 그림 두 장씩 (같은 화풍 · 같은 구도). 받은 그림을 587×880 투명 webp 로 줄여 `src/art/face/npc-<이름>-calm.webp`. 표정 그림(smile · sad)은 만들지 않았다 — 대화에서 다른 표정은 작은 표시로 보인다.
+3차의 조연 그림과 같은 틀이다. 본보기는 이미 있는 조연 그림 두 장씩 (같은 화풍 · 같은 구도). 받은 그림을 587×880 투명 webp 로 줄여 `src/art/face/npc-<이름>-calm.webp`. 표정 그림(smile · sad)은 7차에 만들었다.
 
 틀: "Dialogue portrait of a single character for a fantasy RPG conversation screen. Same art style, same rendering, same line work, cel shading and colour finish, same proportions and framing as the reference characters; a different person. The character: a… <인물>. Transparent background exactly as in the reference images, nothing behind the character, no floor."
 
