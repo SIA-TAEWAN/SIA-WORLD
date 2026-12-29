@@ -7,8 +7,10 @@ import { JOURNEY, MIX_N, MYTH, MYTHIC, TIDES, WORDS, journeyReward, seasonEnd, t
 import { GAMBLE_FIND, abyssOpen, optSpan, canWord, forgeGold, journeyNow, mixOf, wordCost, canImprint, canWear, lackOf, meets, needOf, gambleGold, gradePct, deedNow, deedReward, imprintCost, rerollCost, uniqOf, bountyReward, buyGold, floorsOpen, gemOutGold, itemName, meltDust, nextNode, nodeRank, nodeWhy, pieceOf, nextDayAt, regionOpen, resetGold, sellGold, skillNow, skillPoints, statPoints, statsOf, type Item, type Reward } from '../../../../supabase/functions/_shared/edungeon/rules.ts';
 import { sfx } from '../sfx';
 import { gearArt } from './gearart';
+import { KEYMAP, keepKeys, keyOf, keysNow } from '../keys';
+import { editKeys, moveNames } from './keymap';
 import { saveSet, set } from '../settings';
-import { buzz, G, act, ask, banner, draw, face, gain, gemLines, gemPic, gemPlaceName, gemText, gemTitle, icon, itemCell, itemColor, itemInfo, josa, knightName, mastLines, mastName, mmss, num, on, optText, pct, pic, pop, setLines, sheet, skillImg, slotName, slotPic, toast, unpop, shut, versus, cost, find, wearSfx } from './core';
+import { $, buzz, G, act, ask, banner, draw, face, gain, gemLines, gemPic, gemPlaceName, gemText, gemTitle, icon, itemCell, itemColor, itemInfo, josa, knightName, mastLines, mastName, mmss, num, on, optText, pct, pic, pop, setLines, sheet, skillImg, slotName, slotPic, toast, unpop, shut, versus, cost, find, wearSfx } from './core';
 import { forge } from './forge';
 import { together } from './together';
 
@@ -296,14 +298,22 @@ export function gate(go: (mode: 'story' | 'abyss', a: number, b?: number, c?: nu
 }
 
 // ── 설정 ──
+const keyLine = (): string => `이동 ${moveNames(keysNow())} · 공격 마우스 왼쪽, ${keyOf('atk')} · 스킬 ${(['s1', 's2', 's3', 's4'] as const).map((a) => keyOf(a)).join(' ')} · 물약 ${keyOf('pot')} ${keyOf('mana')} · 말 걸기 ${keyOf('use')} · 메뉴 Esc`;
+/** 컴퓨터 키 설정: 칸을 누르고 새 키를 누른다. 다른 동작이 쓰던 키면 서로 바꾼다 (keymap.ts). 설정 창 위에 뜬다 */
+function keysWin(note = ''): void {
+  const p = pop('<h3>컴퓨터 키 설정</h3><p class="keynote t dim" role="status"></p><div class="keyset"></div><p class="t dim">마우스 왼쪽 공격과 Esc 메뉴는 늘 그대로예요. 거점에서는 마나 물약 키로도 말을 걸어요.</p><div class="row"><button class="btn" type="button" data-base>처음 값으로</button><button class="btn gold" type="button" data-x>닫기</button></div>'); $('.box', p).classList.add('keybox');
+  const stop = editKeys($('.keyset', p), $('.keynote', p), KEYMAP, keysNow, (k) => { keepKeys(k); const l = document.querySelector('#keyline'); if (l) l.textContent = keyLine(); }, note);
+  on(p, '[data-x]', stop); on(p, '[data-base]', () => { stop(); keepKeys(KEYMAP.base()); $('#keyline').textContent = keyLine(); keysWin('키를 처음 값으로 되돌렸어요'); });
+}
 export function settings(done: () => void, extra = ''): void {
   const seg = (k: string, l: [string, string][], v: string) => `<div class="tabs" data-seg="${k}">${l.map(([a, b]) => `<button type="button" data-v="${a}" class="${a === v ? 'on' : ''}">${b}</button>`).join('')}</div>`;
   const p = sheet('settings', '설정', `<div class="card"><div class="set">소리<button class="btn sm" type="button" data-snd>소리 설정</button></div><div class="set">진동${seg('vib', [['1', '켜기'], ['0', '끄기']], set.vib ? '1' : '0')}</div><div class="set">화면 흔들림${seg('shake', [['1', '켜기'], ['0', '끄기']], set.shake ? '1' : '0')}</div><div class="set">그래픽${seg('gfx', [['auto', '자동'], ['high', '높음'], ['low', '낮음']], set.gfx)}</div></div>
     <div class="card"><div class="set">같이 하기${seg('room', [['all', '모두'], ['friend', '친구만'], ['solo', '혼자']], set.room)}</div></div>
     <div class="card">${([['hpot', 'potion', '체력 물약 자동', set.hpot], ['mpot', 'mpotion', '마나 물약 자동', set.mpot]] as const).map(([k, i, n, v]) => `<div class="set wr"><span>${gearArt(i)}${n}</span>${seg(k, [['0', '끄기'], ['30', '30%'], ['50', '50%'], ['70', '70%']], String(v))}</div>`).join('')}</div>
     <div class="card"><div style="margin-bottom:8px">자동 줍기</div>${seg('pick', GRADES.slice(0, 5).map((g, i) => [String(i), i ? g.n + '↑' : '모두'] as [string, string]), String(set.pick))}<div class="t dim">이 등급부터는 멀리서도 끌려와요 · 나머지는 곁을 지나가거나 눌러 주워요</div></div>
-    <div class="card t"><b>터치 조작</b><br/>화면 왼쪽을 누른 채 끌면 이동 · 공격 단추를 누르고 있으면 연속 공격 · 바닥의 장비와 거점의 사람은 직접 눌러요<br/><br/><b>PC 조작</b><br/>이동 W A S D · 공격 마우스 왼쪽 · 스킬 1 2 3 4 · 물약 Q E · 메뉴 Esc<button class="btn sm" type="button" data-tips style="width:100%;margin-top:10px">처음 안내 다시 보기</button></div>${extra}${document.body.className === 'town' ? '<button class="btn" type="button" data-ro style="width:100%">캐릭터 바꾸기</button>' : ''}`, '', { shut: done });
+    <div class="card t"><b>터치 조작</b><br/>화면 왼쪽을 누른 채 끌면 이동 · 공격 단추를 누르고 있으면 연속 공격 · 바닥의 장비와 거점의 사람은 직접 눌러요<br/><br/><b>PC 조작</b><br/><span id="keyline"></span><button class="btn sm" type="button" data-keys style="width:100%;margin-top:10px">컴퓨터 키 설정</button><button class="btn sm" type="button" data-tips style="width:100%;margin-top:10px">처음 안내 다시 보기</button></div>${extra}${document.body.className === 'town' ? '<button class="btn" type="button" data-ro style="width:100%">캐릭터 바꾸기</button>' : ''}`, '', { shut: done });
   // 조작 안내와 한 번씩만 뜨는 안내를 처음부터 다시 (거점 사람들의 이야기 `t<칸>.` 은 그대로 둔다)
   on(p, '[data-tips]', () => { set.tut = 0; set.seen = set.seen.filter((x) => /^t\d+\./.test(x)); saveSet(); toast('안내를 처음부터 다시 보여 드려요'); });
+  $('#keyline', p).textContent = keyLine(); on(p, '[data-keys]', () => keysWin());
   on(p, '[data-snd]', () => G.openSound()); on(p, '[data-ro]', () => { shut(); G.roster(); }); on(p, '[data-seg] button', (e) => { const k = (e.parentElement as HTMLElement).dataset.seg, v = e.dataset.v!; if (k === 'shake') set.shake = v === '1'; else if (k === 'vib') { set.vib = v === '1'; buzz(40); } else if (k === 'gfx') { set.gfx = v as 'auto'; toast('다음 판부터 바뀌어요'); } else if (k === 'room') { set.room = v as 'all'; if (document.body.className.includes('fight')) toast('다음 층부터 바뀌어요'); } else if (k === 'hpot' || k === 'mpot') set[k] = Number(v); else set.pick = Number(v); saveSet(); sfx('tap'); settings(done, extra); });
 }

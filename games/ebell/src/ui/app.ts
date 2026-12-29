@@ -20,7 +20,8 @@ import { SWAP_CD, World, type Ev, type Mob } from '../sim/world.ts';
 import { CG, accPic, backPic, btnPic, elemIcon, esc, folkOf, icon, mug, portrait, scenePic, skillIcon, stand } from './art.ts';
 import { foley, initFoley, tone, warmFoley } from './foley.ts';
 import { BTN_ACT, Controls } from './input.ts';
-import { ACTS, ACT_NAME, SLOTS_PER_ACT, baseKeys, bindKey, canBind, dropKey, fixKeys, keyName, moveNames, type Act, type Keys } from './keys.ts';
+import { editKeys } from '../../../edungeon/src/ui/keymap';
+import { ACT_NAME, KEYMAP, baseKeys, fixKeys, keyName, moveNames, type Keys } from './keys.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(q: string): T => document.querySelector<T>(q)!;
 const show = (el: HTMLElement, on = true): void => { el.classList.toggle('hidden', !on); };
@@ -203,24 +204,9 @@ export function startApp(ctx: Ctx): void {
 
   // ── 컴퓨터 키 설정 ── 칸을 누르고 새 키를 누른다. 다른 동작이 쓰던 키면 서로 바꾼다 (keys.ts)
   function keysWin(then: () => void = () => undefined, note = ''): void {
-    let at: { act: Act; slot: number } | null = null;
-    const stop = (): void => { at = null; removeEventListener('keydown', grab, true); };
-    const grab = (e: KeyboardEvent): void => {
-      e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat || !at) return; const { act, slot } = at;
-      if (e.code === 'Escape') { note = ''; stop(); draw(); return; }
-      if (e.code === 'Backspace' || e.code === 'Delete') { const one = keys[act].length < 2 && slot < keys[act].length; note = one ? `${ACT_NAME[act]}에는 키가 하나는 있어야 해요` : ''; keepKeys(dropKey(keys, act, slot)); stop(); draw(); return; }
-      if (!canBind(e.code)) { note = '이 키는 컴퓨터나 브라우저가 쓰는 키라 넣을 수 없어요. 다른 키를 눌러 주세요'; draw(); return; }
-      const swap = slot < keys[act].length, r = bindKey(keys, act, slot, e.code), n = keyName(e.code);
-      if (!r.ok) { note = `${n} 키는 ${ACT_NAME[r.from!]}의 하나뿐인 키예요. 다른 키를 눌러 주세요`; draw(); return; }
-      note = r.from ? (swap ? `${n} 키를 쓰던 ${ACT_NAME[r.from]}에는 여기 있던 키를 넣었어요` : `${n} 키를 ${ACT_NAME[r.from]}에서 가져왔어요`) : ''; keepKeys(r.keys); stop(); draw();
-    };
-    const draw = (): void => {
-      const box = $('#pop .keyset'), line = $('#pop .keynote'); line.textContent = at ? note || `${ACT_NAME[at.act]}: 새 키를 누르세요 (지우기 Backspace · 그만두기 Esc)` : note || '바꿀 칸을 누른 뒤 새 키를 누르세요. 이 기기에 기억합니다.'; line.classList.toggle('gold', !!at || !!note);
-      box.innerHTML = ACTS.map((a) => `<div class="keyrow"><span>${ACT_NAME[a]}</span>${Array.from({ length: SLOTS_PER_ACT }, (_, i) => { const c = keys[a][i], on = at?.act === a && at.slot === i, n = c ? keyName(c) : '비어 있음'; return i > keys[a].length ? '<i></i>' : `<button class="btn${on ? ' on' : c ? '' : ' none'}" type="button" data-k="${a}:${i}" aria-label="${ACT_NAME[a]} 키 ${i + 1}: ${esc(n)}">${on ? '…' : c ? esc(n) : '+'}</button>`; }).join('')}</div>`).join('');
-      box.querySelectorAll<HTMLElement>('[data-k]').forEach((el) => el.addEventListener('click', () => { const [a, i] = el.dataset.k!.split(':'); note = ''; if (!at) addEventListener('keydown', grab, true); at = { act: a as Act, slot: Number(i) }; draw(); }));
-    };
+    let stop = (): void => undefined;
     popup('컴퓨터 키 설정', '<p class="keynote dim" role="status"></p><div class="keyset"></div><p class="dim">메뉴는 언제나 Esc 예요.</p>', [['처음 값으로', () => { stop(); keepKeys(baseKeys()); keysWin(then, '키를 처음 값으로 되돌렸어요'); }], ['닫기', () => { stop(); then(); }, 'gold']]);
-    $('#pop .win').classList.add('keywin'); draw();
+    $('#pop .win').classList.add('keywin'); stop = editKeys($('#pop .keyset'), $('#pop .keynote'), KEYMAP, () => keys, keepKeys, note);
   }
 
   // ── 구역 ──

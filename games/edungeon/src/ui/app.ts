@@ -12,6 +12,8 @@ import { TOWN } from '../gfx/stage';
 import { View, type TownSpot } from '../gfx/view';
 import { ApiError, friendly, pending, type Pending } from '../net/api';
 import { opt } from '../net/local';
+import { actOf, keyOf, keysNow, markKeys, type Act } from '../keys';
+import { moveNames } from './keymap';
 import { calm, saveSet, set } from '../settings';
 import { air, bgm, sfx } from '../sfx';
 import { Bot } from '../sim/bot.ts';
@@ -162,7 +164,7 @@ let tut = 0, tutAt = 0;
 const touchy = (): boolean => matchMedia('(pointer: coarse)').matches;
 function tutor(): void {
   const t = $('#tip'); if (!tut) { t.classList.add('hidden'); return; } const p = touchy();
-  const L = [p ? '왼쪽을 누른 채 움직여 보세요' : 'W A S D로 움직여 보세요', p ? '공격 버튼을 누르고 있으면 계속 공격해요' : '마우스 왼쪽을 누르고 있으면 계속 공격해요', p ? '스킬로 몬스터 무리를 쓸어 보세요' : '1 2 3 스킬로 무리를 쓸어 보세요'];
+  const L = [p ? '왼쪽을 누른 채 움직여 보세요' : `이동 키(${moveNames(keysNow())})로 움직여 보세요`, p ? '공격 버튼을 누르고 있으면 계속 공격해요' : '마우스 왼쪽을 누르고 있으면 계속 공격해요', p ? '스킬로 몬스터 무리를 쓸어 보세요' : `스킬 키(${keyOf('s1')} ${keyOf('s2')} ${keyOf('s3')})로 무리를 쓸어 보세요`];
   if (tut === 1 && w.hero.walk > 4) tut = 2; if (tut === 2 && w.kills.length > 2) { tut = 3; tutAt = w.time; } if (tut === 3 && (w.hero.cds.some((x) => x > 0) || w.time - tutAt > 20)) { tut = 0; set.tut = 3; saveSet(); return; }
   if (t.textContent !== L[tut - 1]) t.textContent = L[tut - 1]; t.classList.toggle('hidden', !!w.done);
 }
@@ -353,8 +355,9 @@ function noPot(mana: boolean): void {
 function clearInput(): void { inp.mx = inp.mz = 0; inp.attack = false; inp.skill = 0; inp.potion = inp.mana = false; inp.aim = null; keys.clear(); atkId = -1; stickId = -1; mouse = false; $('#stick').classList.add('hidden'); }
 let stickId = -1, atkId = -1, sx = 0, sy = 0, mouse = false, mpos = { x: 0, y: 0 };
 function readKeys(): void {
-  if (stickId < 0) { inp.mx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0); inp.mz = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0); }
-  inp.attack = scene === 'fight' && (atkId >= 0 || mouse || keys.has('Space')); inp.aim = mouse ? view.ground(mpos.x, mpos.y) : null;
+  const down = (a: Act): number => (keysNow()[a].some((c) => keys.has(c)) ? 1 : 0);
+  if (stickId < 0) { inp.mx = down('r') - down('l'); inp.mz = down('d') - down('u'); }
+  inp.attack = scene === 'fight' && (atkId >= 0 || mouse || !!down('atk')); inp.aim = mouse ? view.ground(mpos.x, mpos.y) : null;
 }
 function bindInput(): void {
   const t = $('#touch'), st = $('#stick'), nub = $('i', st);
@@ -381,9 +384,13 @@ function bindInput(): void {
   // 화면 읽기 · 키보드로 단추를 누른 때
   for (const i of [1, 2, 3, 4]) $(`#bS${i}`).addEventListener('click', (e) => { if (!e.detail) inp.skill = pressed = i; }); $('#bAtk').addEventListener('click', (e) => { if (!e.detail) w.hero.queued = true; }); $('#bPot').addEventListener('click', (e) => { if (!e.detail) inp.potion = true; }); $('#bMana').addEventListener('click', (e) => { if (!e.detail) inp.mana = true; });
   addEventListener('pointerdown', arm, true); addEventListener('popstate', () => { if (!backOut()) history.go(-depth() - 1); });
+  markKeys();
   addEventListener('keydown', (e) => {
     if (e.code === 'Escape') { backOut(); return; } if (sheetOpen() || e.ctrlKey || e.metaKey) return;
-    keys.add(e.code); if (e.repeat) return; if (/^(Digit|Numpad)[1234]$/.test(e.code)) inp.skill = pressed = Number(e.code.slice(-1)); if (e.code === 'KeyQ') { inp.potion = true; noPot(false); } if (e.code === 'KeyE' && scene === 'fight') { inp.mana = true; noPot(true); } if (scene === 'town' && (e.code === 'KeyE' || e.code === 'Enter') && near && document.activeElement === document.body) meet(near); if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+    const a = actOf(e.code), free = document.activeElement === document.body; if (a) $('#fight').dataset.keyed = '';
+    if (e.code.startsWith('Arrow') || e.code === 'Space' || (a && (scene === 'fight' || (scene === 'town' && free)))) e.preventDefault(); // 고른 키가 브라우저의 일(칸 옮기기 · 찾기 · 굴리기)을 하지 않게
+    keys.add(e.code); if (e.repeat || !a) return; if (a[0] === 's') inp.skill = pressed = Number(a[1]); if (a === 'pot') { inp.potion = true; noPot(false); } if (a === 'mana' && scene === 'fight') { inp.mana = true; noPot(true); }
+    if (scene === 'town' && (a === 'use' || a === 'mana') && near && free) meet(near); // 거점에서는 물약을 안 마시므로 마나 물약 키로도 말을 건다 (처음 값 E)
   });
   addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); mouse = false; }); addEventListener('contextmenu', (e) => e.preventDefault());
 }

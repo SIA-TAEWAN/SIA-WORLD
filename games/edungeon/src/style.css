@@ -298,3 +298,8 @@ body:has(.sheet.see:not(.hidden)) #town, body:has(.sheet.see:not(.hidden)) #guid
 @media (max-height: 560px) and (orientation: landscape) { body.town #guide { left: max(10px, env(safe-area-inset-left, 0px)); top: auto; bottom: calc(var(--sab) + 76px); transform: none; max-width: min(250px, 30vw); animation-name: guide2; } }
 /* 스킬 창: 오른쪽 비기의 이름표가 나무 밖으로 나가 창이 좌우로 밀리던 것 (왼쪽 비기와 맞보게 안쪽으로) */
 .nd.key.kr > small { left: calc(100% - 25px); top: calc(100% + 13px); } .tree { overflow-x: clip; } #sheet .sbody:has(.tree) { overflow-x: hidden; } @media (max-height: 560px) and (min-width: 640px) and (max-width: 664px) { #sheet .tree { zoom: .975; } }
+/* 컴퓨터 키 설정 창 · 전투 단추 귀퉁이의 키 이름 (키보드를 누른 뒤에만) */
+.box.keybox { width: min(100%, 460px); } .keyset { display: grid; gap: 6px; } .keyrow { display: grid; grid-template-columns: 84px repeat(3, 1fr); gap: 6px; align-items: center; } .keyrow span { font-size: 15px; } .keyrow .btn { min-width: 0; min-height: 38px; padding: 0 2px; font-size: 14px; white-space: nowrap; } .keyrow .btn.on { border-color: var(--gold); color: var(--gold); } .keyrow .btn.none { opacity: .55; }
+.box .keynote { position: sticky; top: 0; z-index: 1; margin: 0 0 6px; padding: 4px 0; min-height: 1.5em; background: var(--card); } .keynote.gold { color: var(--gold); background: var(--card); }
+#fight[data-keyed] .act:not(.lock)::before { content: attr(data-key); position: absolute; left: -3px; bottom: -4px; z-index: 2; min-width: 20px; padding: 0 4px; text-align: center; font-size: 13px; line-height: 18px; color: #ffe6b0; background: #2c2030; border: 1px solid #b98a4e; border-radius: 7px; pointer-events: none; }
+@media (min-width: 800px) { .box.keybox { width: 760px; } .keyset { grid-template-columns: 1fr 1fr; gap: 6px 22px; } }
