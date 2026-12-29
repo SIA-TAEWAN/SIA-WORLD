@@ -19,7 +19,7 @@ import { gachaSfx } from '../sfx';
 import { bindBattle, fight, fightBusy, inBattle, playStory } from './fight';
 import { allyPop, allyRow } from './ally';
 import { challengeDot, drawChallenge } from './daily';
-import { drawTeam, openChar, teamMode } from './team';
+import { drawTeam, openChar, showTeam, teamMode } from './team';
 import { startTut } from './tut';
 import { arenaEnter, arenaForfeit, drawArena } from './arena';
 import { drawMore, openAttend, openMail } from './more';
@@ -605,7 +605,7 @@ export function startUi(deps: Deps): void {
   G.redraw = draw;
   NAV.grow = (u) => { tab = 'team'; hideToast(); view().scrollTop = 0; openChar(u, 'grow'); draw(); };
   NAV.gear = (u) => { tab = 'team'; hideToast(); view().scrollTop = 0; openChar(u, 'gear'); draw(); };
-  NAV.team = () => { tab = 'team'; hideToast(); view().scrollTop = 0; teamMode(); draw(); };
+  NAV.team = () => { tab = 'team'; hideToast(); view().scrollTop = 0; showTeam(); draw(); };
   NAV.fill = fillTeam;
   NAV.welcome = welcome;
   for (const im of document.querySelectorAll<HTMLImageElement>('img[data-icon]')) im.src = icon(im.dataset.icon!);

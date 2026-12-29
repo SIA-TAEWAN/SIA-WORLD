@@ -26,7 +26,7 @@ export function drawChallenge(v: HTMLElement, tabs: string): void {
   const fit = d ? dcTeamOk(d.k, teamIds()) : false;
   const daily = !d || !info ? `<div class="plate chcard off"><div class="chhead">${ic('reco')}<span><b>오늘의 도전</b><small>날마다 새 조건</small></span></div><p class="locknote">${lockIc()}1-${DC.open} 클리어 뒤 열려요</p></div>`
     : `<div class="plate chcard${done ? ' done' : ''}"><div class="chhead">${ic(info.ic)}<span><b>오늘의 도전 · ${info.n}</b><small>새벽 5시에 바뀌어요</small></span>${done ? '<em class="chdone">완료</em>' : ''}</div>
-        <p class="chcond">${ic('dungeon')}<span><b>${stageName(d.stage)}</b> 을 ${info.d}</span></p>
+        <p class="chcond">${ic('dungeon')}<span><b>${stageName(d.stage)}</b>${/[013678]$/.test(stageName(d.stage)) ? '을' : '를'} ${info.d}</span></p>
         <div class="chrew"><small>보상</small>${rewardHtml(DC.reward)}</div>
         ${done ? '' : !fit ? `<p class="hint">지금 팀은 조건에 맞지 않아요</p><button class="btn big" type="button" id="chTeam">${ic('guild')}팀 바꾸기</button>` : '<button class="btn gold big" type="button" id="chGo">도전</button>'}</div>`;
   const wOpen = wbOpen(s.stars);
@@ -47,7 +47,7 @@ export function drawChallenge(v: HTMLElement, tabs: string): void {
   const go = v.querySelector<HTMLElement>('#chGo');
   if (go && d) go.onclick = () => { void fight('daily', d.stage, 0); };
   const tm = v.querySelector<HTMLElement>('#chTeam');
-  if (tm) tm.onclick = () => { G.d.sfx('button'); showToast(info?.d ?? '', 2400); NAV.team(); };
+  if (tm) tm.onclick = () => { G.d.sfx('button'); NAV.team(); showToast(info?.d ?? '', 2400); };
   const rk = v.querySelector<HTMLElement>('#wbRank');
   if (rk) rk.onclick = () => { G.d.sfx('button'); void wbRankPop(); };
   const wb = v.querySelector<HTMLElement>('#wbGo');
