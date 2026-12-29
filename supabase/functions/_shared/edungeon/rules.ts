@@ -309,7 +309,7 @@ export function skillNow(st: EdState, i: number, area = statsOf(st).area, rank =
   const sk = KNIGHTS[st.knight].skills[i], j = MOD_NODE[i].findIndex((n) => st.tree[st.knight][n] > 0);
   const br = j >= 0 ? sk.br[j] : null;
   return {
-    ...sk, i, open: rank > 0, /** 갈래를 고르기 전의 지속 시간 */ dur0: sk.dur || 1, m: sk.m * rankMul(rank) * (br?.m ?? 1), r: sk.r * (br?.r ?? 1) * (1 + area / 100), cd: sk.cd * (br?.cd ?? 1), mp: sk.mp * (br?.mp ?? 1),
+    ...sk, i, open: rank > 0, /** 갈래를 고르기 전의 지속 시간 */ dur0: sk.dur || 1, m: sk.m * rankMul(rank, i) * (br?.m ?? 1), r: sk.r * (br?.r ?? 1) * (1 + area / 100), cd: sk.cd * (br?.cd ?? 1), mp: sk.mp * (br?.mp ?? 1),
     dur: (sk.dur ?? 0) * (br?.dur ?? 1), hits: (sk.hits ?? 1) + (br?.hits ?? 0), stun: (sk.stun ?? 0) + (br?.stun ?? 0), heal: (sk.heal ?? 0) + (br?.heal ?? 0),
   };
 }
@@ -709,8 +709,8 @@ function hatch(st: EdState, i: number, diff: number, r: Rng, rw: Reward): NonNul
   rw.dust += dust; st.dust += dust;
   return { i, bits, star: eggs ? P.s[i] : 0, isNew: !had && eggs > 0, rare, dust };
 }
-/** 말이 되는 판의 기준. 봇이 여섯 직업으로 깬 576판에서 가장 빠른 것의 여러 배 (처치 초당 12, 목표 체력은 초당 공격력의 68배, 한 층 15초) */
-const FAIR = { kills: 20, party: 40, dps: 150, work: 12, step: 10_000, fresh: 30 } as const;
+/** 말이 되는 판의 기준. 봇이 여섯 직업으로 깬 576판에서 가장 빠른 것의 여러 배 (처치 초당 12, 목표 체력은 초당 공격력의 68배, 한 층 15초). dps 는 스킬 1점이 +15% 가 된 만큼(20등급 2.33배 → 3.85배) 올렸다 */
+const FAIR = { kills: 20, party: 40, dps: 250, work: 12, step: 10_000, fresh: 30 } as const;
 /** 몬스터 한 마리의 몫 (경험치 · 골드 · 드롭): 이야기 층은 K.thin. 몬스터가 줄어든 층은 그만큼 크다 */
 export const thinOf = (mode: Mode, region: number, floor: number, diff: number): number => (mode !== 'story' ? 1 : K.thin * shareOf(region, floor, diff, floor === K.floors));
 /** 몬스터 한 마리의 몫 (경험치 · 골드의 배수) */
