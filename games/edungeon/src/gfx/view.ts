@@ -19,7 +19,8 @@ import { onPicture } from './prop3d';
 import { Knight } from './knight';
 import { Hero3D, loadHero } from './hero3d';
 import { loadBoss, loadPal } from './boss3d';
-import { ALT, loadMob, mobName } from './mob3d';
+import { loadMob, mobName, ownLook, peekMob } from './mob3d';
+import './more3d';
 import { boss, chest, cursedChest, mobGeo, npc, orb, pet, portal, sealStone, shrine, townDecor, wardBall, type BossModel, type NpcId } from './models';
 import { TOWN, buildStage, type Stage } from './stage';
 import chestUrl from '../art/ic-chest.webp?url';
@@ -52,7 +53,7 @@ export interface TownSpot { id: NpcId; x: number; z: number; name: string }
 /** 떨어진 장비의 색: 세트는 세트 색, 나머지는 등급 색 */
 const lootC = (l: Loot): string => (l.set ? SET_C : GRADES[l.g].c);
 /** 정예의 색 (TRAITS 차례) */
-/** 보스의 색: 보통 · 악몽 · 지옥 (색을 돌린 정도) */
+/** 악몽 · 지옥의 제 모습을 못 받았을 때 보통 모습을 물들이는 정도 (보통 · 악몽 · 지옥) */
 const BOSS_HUE = [[0, 0.5, 2.6], [0, 1.1, -2.2], [0, -0.7, 1.5], [0, -0.6, 2.4], [0, 0.7, -1.4]];
 const TRAIT_C = ['', '#6fe0ff', '#ffd45e', '#ff7ae8', '#ff9a3a', '#ff4a68', '#7dff9a', '#b98aff', '#d8e05a', '#5a9cff'], UP = new T.Vector3(0, 1, 0);
 export class View {
@@ -126,14 +127,14 @@ export class View {
     this.scene.traverse((o) => { const q = (o as T.Mesh).material as (T.Material & { map?: T.Texture | null }) | T.Material[] | undefined; if (q && !Array.isArray(q) && q.map?.image) this.gl.initTexture(q.map); });
     this.scene.remove(warm); oldStage?.dispose(); for (const h of oldHerds) h.dispose();
   }
-  /** 몬스터: 3D 모델을 받는 동안은 코드로 만든 모양 */
+  /** 몬스터: 3D 모델을 받는 동안은 코드로 만든 모양 (변종은 보통 모델이 이미 있으면 그것을 물들인 모습) */
   private putHerd(w: World, region: number, role: Exclude<Role, 'boss'>, v?: number): Herd {
-    const key = mobName(region, role, v), m = loadMob(key, () => { const h = this.herds[key]; if (h && !h.map && this.world === w) this.putHerd(w, region, role, v); }), old = this.herds[key], g = m ? m.geo : mobGeo(region, role), h = new Herd(g, role === 'goblin' ? 4 : 160, m?.map);
-    if (!m) g.dispose(); if (old) { this.scene.remove(old.mesh); old.dispose(); } this.herds[key] = h; this.scene.add(h.mesh); h.begin(); return h;
+    const key = mobName(region, role, v), own = loadMob(key, () => { if (this.herds[key]?.wait && this.world === w && !(mobName(region, role, v) !== key && this.herds[mobName(region, role)])) this.putHerd(w, region, role, v); }), m = own ?? peekMob(mobName(region, role)), old = this.herds[key], g = m ? m.geo : mobGeo(region, role), h = new Herd(g, role === 'goblin' ? 4 : 160, m?.map);
+    h.wait = !own; if (!m) g.dispose(); if (old) { this.scene.remove(old.mesh); old.dispose(); } this.herds[key] = h; this.scene.add(h.mesh); h.begin(); return h;
   }
   /** 보스: 3D 모델을 받는 동안은 임시 모델. 보스가 없는 층에서도 미리 받아 둔다 */
   private putBoss(w: World, region: number): void {
-    const m = loadBoss(region, () => { if (this.bossM && !this.bossM.rig && this.bossDie < 0 && w.run?.region === region && this.world === w) this.putBoss(w, region); }, BOSS_HUE[region][w.run ? wildOf(w.run) : 0]); if (!w.boss) return;
+    const m = loadBoss(region, () => { if (this.bossM && !this.bossM.rig && this.bossDie < 0 && w.run?.region === region && this.world === w) this.putBoss(w, region); }, BOSS_HUE[region][w.run ? wildOf(w.run) : 0], w.run ? wildOf(w.run) : 0); if (!w.boss) return;
     if (this.bossM) { this.scene.remove(this.bossM.root); drop(this.bossM.root); } this.bossM = m ?? boss(region); this.scene.add(this.bossM.root);
   }
   /** 기사 모델을 다 받았는가 (못 받았으면 가방은 얼굴 그림을 보여 준다) */
@@ -366,7 +367,7 @@ export class View {
       const wind = m.st === 'wind' ? 1 - Math.min(1, m.t / 0.4) * 0.8 : 0, q0 = m.st === 'rest' ? (0.55 - m.t) / 0.4 : 1, jab = q0 >= 0 && q0 < 1 ? Math.sin(Math.pow(q0, 0.45) * Math.PI) : 0, sc = m.scale * (m.st === 'fuse' ? 1 + (1 - m.t) * 0.4 : 1), hop = m.role === 'rush' || m.role === 'bomb' ? Math.abs(Math.sin(m.walk * 2.4)) * 0.12 : Math.sin(this.t * 3 + m.id) * 0.03 + 0.03, hk = m.st === 'fuse' ? 0 : Math.min(1, m.flash * 11), sq = (1 + Math.sin(m.walk * 4.8 + m.id) * 0.05) * (1 - hk * 0.34), ax = hk ? m.x - w.hero.x : 0, az = hk ? m.z - w.hero.z : 0, al = hk ? (0.2 * hk) / (Math.hypot(ax, az) || 1) : 0;
       const lunge = m.role === 'shoot' ? jab * -0.2 : jab * 0.5 - wind * 0.2;
       M.compose(P.set(m.x + Math.sin(m.dir) * lunge + ax * al, hop, m.z + Math.cos(m.dir) * lunge + az * al), Q.setFromEuler(E.set(m.st === 'stun' ? 0.2 - hk * 0.2 : jab * (m.role === 'shoot' ? -0.25 : 0.42) - wind * 0.34 - hk * 0.3, m.dir, m.st === 'stun' ? Math.sin(this.t * 12) * 0.12 : 0, 'YXZ')), S.set(sc / Math.sqrt(sq), sc * sq * (1 - wind * 0.1), sc / Math.sqrt(sq)));
-      const tint = m.trait ? C.set(TRAIT_C[m.trait]).lerp(C2.set('#fff'), 0.42).multiplyScalar(1.3) : m.led && m.led > w.time ? C.setRGB(1.35, 1.0, 0.72) : m.v && !(herd.map && ALT[m.role as 'rush'] === m.v) ? C.set(HUES[m.kin][m.v - 1]).lerp(C2.set('#fff'), 0.3).multiplyScalar(1.35) : C.setRGB(1, 1, 1); if (m.stat > 0) tint.lerp(C2.set(TONE[w.elem][1]), 0.35 + Math.sin(this.t * 14 + m.id) * 0.12);
+      const tint = m.trait ? C.set(TRAIT_C[m.trait]).lerp(C2.set('#fff'), 0.42).multiplyScalar(1.3) : m.led && m.led > w.time ? C.setRGB(1.35, 1.0, 0.72) : m.v && (herd.wait || !ownLook(mobName(m.kin, m.role, m.v))) ? C.set(HUES[m.kin][m.v - 1]).lerp(C2.set('#fff'), 0.3).multiplyScalar(1.35) : C.setRGB(1, 1, 1); if (m.stat > 0) tint.lerp(C2.set(TONE[w.elem][1]), 0.35 + Math.sin(this.t * 14 + m.id) * 0.12);
       herd.add(M, tint, m.walk * 4.4, m.st === 'move' ? 0.75 : 0, Math.min(1, m.flash * 11), this.t * 3.4 + m.id); blob(m.x, m.z, m.r * 1.12);
       if (m.stat > 0 && Math.random() < 0.05 * this.fx.rate) this.fx.spark(m.x, 0.6, m.z, 1, TONE[w.elem][1], { v: 0.6, up: 2, g: 0, s: 0.12 });
       if (m.trait && an < 40) { this.auras.setMatrixAt(an, M.compose(P.set(m.x, 0.04, m.z), Q.setFromAxisAngle(UP, this.t * 1.4), S.setScalar(m.r * 2 + Math.sin(this.t * 4 + m.id) * 0.06))); this.auras.setColorAt(an++, C.set(TRAIT_C[m.trait])); }
