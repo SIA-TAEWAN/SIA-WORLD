@@ -245,6 +245,16 @@
 @media (max-height: 640px) { #prepNote { display: block; padding: 3px 10px; font-size: 12.5px; } #prepNote:empty { display: none; } #prepUi { gap: 5px; } .vmark { font-size: 36px; } }
 @media (prefers-reduced-motion: reduce) { .rbanner em, .hearts.last, .vsintro, .vfaces span, .vfaces span.q, .vsintro.found .vmark { animation: none !important; } }
 
+/* 가로로 눕힌 휴대폰: 위아래로 쌓으면 소환 · 준비 단추가 화면 밖으로 나간다. 왼쪽에 전장, 오른쪽에 나머지 (조건은 ui/coach.ts 의 SIDE 와 같다) */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 560px) {
+  #app:has(#match:not(.hidden)) { max-width: none; }
+  #match:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto auto auto minmax(0, 1fr); }
+  #match > * { grid-column: 2; min-width: 0; }
+  #match > #stage { grid-column: 1; grid-row: 1 / -1; min-height: 0; margin: 0; border-block: 0; border-right: 2px solid var(--line2); }
+  #prepUi, #battleUi { min-height: 0; overflow-y: auto; }
+  .roundbar { gap: 5px; } .side small { display: none; }
+}
+
 /* 연습 판의 가림막 (ui/coach.ts): 어두운 막에 누를 곳만 뚫고 손가락 · 말풍선으로 알려 준다. 창(50) 아래 · 다시 보기 줄(45) 위 */
 .tutor { position: fixed; inset: 0; z-index: 46; pointer-events: none; }
 .tutor .tdim { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -269,5 +279,8 @@
 .gcheer { display: block; width: 78px; height: auto; margin: -2px auto -4px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .3)); }
 .tutor .tnext { align-self: flex-end; min-height: 40px; padding: 6px 22px; }
 .tutor.bare .tbubble { background: color-mix(in srgb, var(--card) 92%, transparent); }
+/* 가로 화면: 전장을 뚫었으면 말풍선은 오른쪽 칸에, 오른쪽 칸을 뚫었으면 전장 위에 */
+.tutor.lie .tbubble { left: auto; right: 6px; width: 290px; margin: 0; }
+.tutor.lie.far .tbubble { left: 8px; right: auto; width: min(430px, calc(100% - 324px)); }
 .steps + .btn.quiet { align-self: center; }
 @media (prefers-reduced-motion: reduce) { .tutor .trings i, .tutor .tfinger.tap i { animation: none; } }
