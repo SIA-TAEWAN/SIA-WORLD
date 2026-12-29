@@ -16,7 +16,7 @@ import { calm, saveSet, set } from '../settings';
 import { air, bgm, sfx } from '../sfx';
 import { Bot } from '../sim/bot.ts';
 import { DT, World, type Ev, type Input, newPal } from '../sim/world.ts';
-import { $, G, act, ask, buzz, draw, el, esc, face, gain, gemPic, icon, itemCell, mmss, num, on, pic, sheet, sheetOpen, shut, skillImg, toast, unpop } from './core';
+import { $, G, act, ask, buzz, draw, el, esc, face, gain, gemPic, icon, itemCell, josa, mmss, num, on, pic, sheet, sheetOpen, shut, skillImg, toast, unpop } from './core';
 import { gearArt } from './gearart';
 import { areaName, fightTip, hideTip, rankOf, sayOf, tickTip, townTip } from './guide';
 import { BOSS_SAY, chat, forget, fresh, hush, talking } from './talk';
@@ -29,8 +29,6 @@ const inp: Input = { mx: 0, mz: 0, attack: false, skill: 0, potion: false, aim: 
 const pace = (): number => (G.admin ? Math.max(speed, Math.min(FAST, set.fast)) : speed); let rushed = false;
 let autoOn = false; const auto = opt('auto') === '1', speed = Math.max(1, Math.min(12, Number(opt('speed')) || 1)); let bot: Bot | null = null;
 
-/** 이름 + 이/가 */
-const josa = (n: string): string => n + ((n.charCodeAt(n.length - 1) - 0xac00) % 28 ? '이' : '가');
 
 // ── 거점 지도 ──
 const SPOTS: TownSpot[] = [{ id: 'gate', x: 9.5, z: 4, name: '심연 입구' }, { id: 'smith', x: 7.1, z: 8.6, name: '대장장이' }, { id: 'shop', x: 12.2, z: 8.6, name: '상인' }, { id: 'stash', x: 6.8, z: 13.4, name: '공용 창고' }, { id: 'bounty', x: 12.3, z: 13.4, name: '의뢰 게시판' }, { id: 'skill', x: 9.5, z: 16, name: '원소 제단' }];
@@ -285,7 +283,7 @@ function onEv(e: Ev): void {
     case 'cut': sfx('w_light', 1.25, ear(e.x, e.z)); break; case 'warp': sfx('warp', 0.85, ear(e.x, e.z)); break; case 'boom': sfx('b_' + e.elem, 1.1, { ...ear(e.x, e.z), v: 0.7 }); break; case 'zap': sfx('zap', 1, ear(e.x, e.z)); break;
     case 'burst': { const t = e.tell, at = ear(t.x, t.z); if (t.from <= -100) sfx('trap', 1, at); else sfx('b_' + w.foe, t.r > 2 ? 0.9 : 1.2, { ...at, v: t.r > 2 ? 0.8 : 0.5 }); break; } case 'blast': sfx('b_' + w.foe, 0.75, { ...ear(e.tell.x, e.tell.z), v: 1.2 }); sfx('hit_heavy', 0.8); break;
     case 'claw': sfx('claw', 1, ear(e.x, e.z)); break; case 'shoot': sfx('shoot', 1, ear(e.x, e.z)); break; case 'pop': sfx('pop', 1, ear(e.x, e.z)); break; case 'drain': sfx('orb', 0.6, ear(e.x, e.z)); break; case 'pal': sfx('h_' + e.elem, 1.3, { ...ear(e.x, e.z), v: 0.6 }); break; case 'step': sfx(stepSfx()); break; case 'block': sfx('shield'); break;
-    case 'seal': sfx('shrine', 1.25, ear(e.x, e.z)); sfx('crit', 0.8); buzz(20); toast(`봉인석 ${e.got}/${e.need}`); break;
+    case 'seal': sfx('shrine', 1.25, ear(e.x, e.z)); sfx('crit', 0.8); buzz(20); if (e.got < e.need) toast(`봉인석 ${e.got}/${e.need}`); break; // 마지막 하나는 "봉인 해제!" 가 알린다 (둘이 겹치지 않게)
     case 'unseal': call('봉인 해제!', w.floor.boss ? `${josa(REGIONS[w.run!.region].boss)} 깨어난다` : '수문장을 쓰러뜨려라'); sfx('promote'); sfx('boss_appear', 1.3); buzz([20, 40, 20]); break;
     case 'sealed': sfx('ui_deny'); toast(`봉인되어 있어요 · ${sealSay()}`); break;
     case 'curse': if (e.wave === 1) call('저주받은 상자!', '몰려오는 적을 물리쳐라'); sfx('goblin', 0.7); sfx('warp', 0.7); buzz(30); break;
