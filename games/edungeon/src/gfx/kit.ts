@@ -77,7 +77,7 @@ export const shared = skin();
 const WALK = `if (limb.x != 0.0) { float a = sin(anim.x + (limb.x > 0.0 ? 0.0 : 3.14159)) * anim.y * abs(limb.x); float y = transformed.y - limb.y; float cs = cos(a), sn = sin(a); transformed.y = limb.y + y * cs + max(0.0, cos(anim.x + (limb.x > 0.0 ? 0.0 : 3.14159))) * anim.y * 0.12; transformed.z += y * sn; }`;
 const SWAY = 'transformed.x += sin(anim.w + position.y * 3.0) * limb.z; transformed.z += cos(anim.w * 0.8 + position.y * 3.0) * limb.z * 0.5;';
 export class Herd {
-  readonly mesh: T.InstancedMesh; private anim: T.InstancedBufferAttribute; private n = 0;
+  readonly mesh: T.InstancedMesh; private anim: T.InstancedBufferAttribute; private n = 0; /** 제 모델이 올 때까지 대신 서 있다 */ wait = false;
   constructor(geo: T.BufferGeometry, max: number, readonly map: T.Texture | null = null) {
     const g = geo.clone(); this.anim = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.anim.setUsage(T.DynamicDrawUsage); g.setAttribute('anim', this.anim);
     const m = map ? toon({ map, color: '#c4bebe', emissive: '#3a3a40', emissiveMap: map, side: T.DoubleSide }) : toon({ vertexColors: true });

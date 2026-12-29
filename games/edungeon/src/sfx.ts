@@ -12,6 +12,8 @@ const VOL: Record<string, number> = { hit: 0.2, hit_heavy: 0.34, crit: 0.28, swi
 /** 이 게임만의 소리를 못 받았을 때 대신 내는 소리 */
 const ALT: Record<string, string> = { ed_levelup: 'levelup', ed_hero: 'gacha_hero', ed_legend: 'gacha_legend', ed_myth: 'gacha_legend', ed_boss: 'boss_appear', ed_bossdown: 'ult_cutin', ed_hatch: 'gacha_legend' };
 const dead = new Set<string>();
+/** 갈아 끼운 소리 (own.ts): 이름이 같으면 녹음된 것 · 코드로 만드는 것 대신 이것이 난다. 아직 못 받았으면 예전 소리. 이 파일을 빌려 쓰는 게임은 부르지 않으므로 그대로다 */
+export function ownSfx(urls: Record<string, string>, vol: Record<string, number>): void { for (const [n, u] of Object.entries(urls)) { URLS['own/' + n] = u; VOL['own/' + n] = vol[n] ?? 0.4; } }
 /** 한꺼번에 많이 나는 소리는 사이를 더 띄운다 (ms) */
 const GAP: Record<string, number> = { hit: 70, crit: 110, monster_die: 90, coin: 80, trap: 120, shoot: 110, pop: 120, zap: 110, low: 700, t_thud: 70, t_crit: 110, t_kill: 90, t_big: 220, t_hurt: 130, step_stone: 150, step_soft: 150, step_snow: 150, step_wet: 150 };
 
@@ -95,12 +97,12 @@ export function initSfx(s: SoundModule | null): void {
   sound = s; for (const e of ['pointerdown', 'pointerup', 'keydown']) addEventListener(e, wake, { capture: true }); // 전화 · 화면 끔 뒤에 멈춘 소리도 다음 손길에 깨어난다
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) void ctx.suspend().catch(() => undefined); else if (on) void ctx.resume().catch(() => undefined); }); window.setInterval(breathe, 400);
 }
-/** 지역 곡: shared/audio/bgm/edungeon/<지역>/main.mp3. 지역에 들어갈 때 받는다. 파일이 없는 지역 · 거점 · 보스전은 main · boss 곡 */
-const AREAS = ['fire', 'water', 'wind', 'earth', 'dark'];
+/** 지역 곡: shared/audio/bgm/edungeon/<지역>/main.mp3. 지역에 들어갈 때 받는다. 거점은 town. 파일이 없는 곳 · 첫 화면 · 결과 화면은 main 곡, 보스전은 boss 곡 */
+const AREAS = ['fire', 'water', 'wind', 'earth', 'dark', 'town'];
 /** 이 파일을 빌려 쓰는 게임(멈춘 종)의 빌드에는 __AREA_BGM__ 이 없다 → 빈 목록 */
 declare const __AREA_BGM__: string[] | undefined;
 const AREA_BGM: string[] = typeof __AREA_BGM__ !== 'undefined' ? __AREA_BGM__ : [];
-/** region: 지역 번호 (없으면 거점의 곡) */
+/** region: 지역 번호 (5 = 거점, 없으면 main 곡) */
 export function bgm(s: 'main' | 'boss', region = -1): void { scene = s; const a = s === 'main' ? AREAS[region] : undefined; sound?.playBgm(a && AREA_BGM.includes(a) ? 'edungeon/' + a : __OWN_BGM__ ? 'edungeon' : 'dungeon', scene); }
 const quiet = (): boolean => !on || document.hidden || !!sound?.isMuted() || !ctx || ctx.state !== 'running';
 /** dx: 기사에게서 오른쪽으로 얼마나 (칸) · far: 거리 · v: 크기 배율 */
@@ -108,9 +110,10 @@ export function sfx(name: string, rate = 1, o: { dx?: number; far?: number; v?: 
   if (dead.has(name)) name = ALT[name];
   const now = performance.now(); if ((!URLS[name] && !MAKE[name]) || quiet() || voices > 26 || now - (last.get(name) ?? -1e9) < (GAP[name] ?? 45)) return; last.set(name, now);
   const c = ctx!, v = (o.v ?? 1) * Math.max(0.15, 1 - (o.far ?? 0) / 16), g = c.createGain(), p = c.createStereoPanner?.() ?? null; g.gain.value = v; if (p) { p.pan.value = Math.max(-0.7, Math.min(0.7, (o.dx ?? 0) / 9)); g.connect(p); p.connect(bus!); } else g.connect(bus!);
-  const k = rate * (0.96 + Math.random() * 0.08), b = bufs.get(name); let len = MAKE[name] ? 2.4 : 0;
-  if (b && b !== 'wait') { const s = c.createBufferSource(), q = c.createGain(); s.buffer = b; s.playbackRate.value = k; q.gain.value = VOL[name] ?? 0.5; s.connect(q); q.connect(g); s.start(); len = Math.max(len, b.duration / k); } else if (URLS[name] && !b) load(name);
-  MAKE[name]?.({ c, out: g, t: c.currentTime + 0.002, k }); voices++; window.setTimeout(() => { voices--; g.disconnect(); p?.disconnect(); }, len * 1000 + 100);
+  const mine = bufs.get('own/' + name), own = !!mine && mine !== 'wait', make = own ? undefined : MAKE[name];
+  const k = rate * (0.96 + Math.random() * 0.08), b = own ? mine : bufs.get(name); let len = make ? 2.4 : 0;
+  if (b && b !== 'wait') { const s = c.createBufferSource(), q = c.createGain(); s.buffer = b; s.playbackRate.value = k; q.gain.value = VOL[own ? 'own/' + name : name] ?? 0.5; s.connect(q); q.connect(g); s.start(); len = Math.max(len, b.duration / k); } else if (URLS[name] && !b) load(name);
+  make?.({ c, out: g, t: c.currentTime + 0.002, k }); voices++; window.setTimeout(() => { voices--; g.disconnect(); p?.disconnect(); }, len * 1000 + 100);
 }
 
 // ── 그곳의 소리 ── 낮게 깔린다: 용암 · 물속 · 눈보라 · 땅굴 · 빈 하늘 · 거점의 화덕
