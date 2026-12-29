@@ -19,7 +19,8 @@ import { DIFF, GAUGE, MAX_PLUS, MAX_POTION, upCost, type Diff } from '../sim/rul
 import { SWAP_CD, World, type Ev, type Mob } from '../sim/world.ts';
 import { CG, accPic, backPic, btnPic, elemIcon, esc, folkOf, icon, mug, portrait, scenePic, skillIcon, stand } from './art.ts';
 import { foley, initFoley, tone, warmFoley } from './foley.ts';
-import { Controls, KEY_HINT } from './input.ts';
+import { BTN_ACT, Controls } from './input.ts';
+import { ACTS, ACT_NAME, SLOTS_PER_ACT, baseKeys, bindKey, canBind, dropKey, fixKeys, keyName, moveNames, type Act, type Keys } from './keys.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(q: string): T => document.querySelector<T>(q)!;
 const show = (el: HTMLElement, on = true): void => { el.classList.toggle('hidden', !on); };
@@ -48,7 +49,11 @@ type Hint = (typeof HINTS)[number];
 export function startApp(ctx: Ctx): void {
   const view = new View($<HTMLCanvasElement>('#game'), $<HTMLCanvasElement>('#hud'));
   const ctl = new Controls($('#touch'), $('#stick'), { bAtk: $('#bAtk'), bJump: $('#bJump'), bSwap: $('#bSwap'), bS1: $('#bS1'), bS2: $('#bS2'), bPot: $('#bPot') });
-  for (const [id, k] of Object.entries(KEY_HINT)) $('#' + id).dataset.key = k;
+  /** 컴퓨터 키 (기기에 기억: ebell:keys) */
+  let keys: Keys = baseKeys(); try { keys = fixKeys(JSON.parse(localStorage.getItem('ebell:keys') ?? 'null')); } catch { /* 처음 */ }
+  const useKeys = (): void => { ctl.setKeys(keys); for (const [id, a] of Object.entries(BTN_ACT)) $('#' + id).dataset.key = keyName(keys[a][0], true); };
+  const keepKeys = (k: Keys): void => { keys = k; try { localStorage.setItem('ebell:keys', JSON.stringify(k)); } catch { /* 무시 */ } useKeys(); };
+  useKeys();
   const set: Settings = { gfx: 'auto', cam: 2, calm: false, buzz: true, big: false, auto: false, blip: true, pad: 1, padX: 0, padY: 0 };
   try { const v = JSON.parse(localStorage.getItem('ebell:set') ?? 'null'); if (v && typeof v === 'object') { if (v.gfx === 'auto' || [0, 1, 2, 3].includes(v.gfx)) set.gfx = v.gfx; for (const k of ['calm', 'buzz', 'big', 'auto', 'blip'] as const) if (typeof v[k] === 'boolean') set[k] = v[k]; for (const k of ['pad', 'padX', 'padY', 'cam'] as const) if (v[k] === 0 || v[k] === 1 || v[k] === 2) set[k] = v[k]; } } catch { /* 처음 */ }
   /** 설정을 화면에 반영한다 (화질은 바뀌었을 때만: 다시 맞추느라 한 번 덜컥한다) */
@@ -88,9 +93,9 @@ export function startApp(ctx: Ctx): void {
   // ── 조작 안내 ── 설명 창 대신, 필요한 순간에 버튼이 빛나고 한 줄만 보인다. 한 번 해 보면 다시 나오지 않는다 (기기에 적어 둔다)
   const seen = new Set<string>(); try { for (const k of JSON.parse(localStorage.getItem('ebell:hint') ?? '[]') as unknown[]) seen.add(String(k)); } catch { /* 처음 */ }
   const keepHints = (): void => { try { localStorage.setItem('ebell:hint', JSON.stringify([...seen])); } catch { /* 무시 */ } };
-  const elHint = $('#hint'), keyOf = (id: string): string => (document.body.classList.contains('keys') ? ` (${KEY_HINT[id]} 키)` : '');
+  const elHint = $('#hint'), keyOf = (id: string): string => (document.body.classList.contains('keys') ? ` (${keyName(keys[BTN_ACT[id]][0])} 키)` : '');
   const HINT: Record<Hint, { btn?: string; text: () => string; when: (w: World) => boolean }> = {
-    move: { text: () => (document.body.classList.contains('keys') ? '방향키 · WASD 로 움직여요' : '화면 왼쪽을 누른 채 끌면 움직여요'), when: () => true },
+    move: { text: () => (document.body.classList.contains('keys') ? `움직이기: ${moveNames(keys)}` : '화면 왼쪽을 누른 채 끌면 움직여요'), when: () => true },
     use: { btn: 'bUse', text: () => `가까이 가면 뜨는 버튼으로 말을 걸고 살펴봐요${keyOf('bUse')}`, when: () => !!near },
     potion: { btn: 'bPot', text: () => `체력이 줄었어요. 물약으로 채워요${keyOf('bPot')}`, when: (w) => w.potions > 0 && !w.me.down && w.me.hp < w.me.max * 0.5 },
     atk: { btn: 'bAtk', text: () => `공격을 이어서 누르면 세 번 베요${keyOf('bAtk')}`, when: (w) => foesUp(w) },
@@ -99,7 +104,7 @@ export function startApp(ctx: Ctx): void {
     swap: { btn: 'bSwap', text: () => `교대하면 쉬는 기사가 체력을 회복해요${keyOf('bSwap')}`, when: (w) => foesUp(w) && w.swapCd <= 0 && w.party.some((m, i) => i !== w.cur && !m.down) },
     slide: { btn: 'bJump', text: () => '점프한 뒤 스틱을 밀며 공격 = 슬라이딩. 피하면서 베요', when: (w) => foesUp(w) && seen.has('dive') },
     skill: { btn: 'bS1', text: () => `스킬은 세지만, 쓰고 나면 다시 찰 때까지 기다려요${keyOf('bS1')}`, when: (w) => foesUp(w) && seen.has('atk') && w.me.cd[0] <= 0 },
-    lock: { text: () => (document.body.classList.contains('keys') ? 'T 키를 누르면 가까운 적에게 조준을 고정해요. 다시 누르면 풀려요' : '적을 누르면 그 적에게 조준을 고정해요. 다시 누르면 풀려요'), when: (w) => seen.has('skill') && !w.target && w.mobs.filter((m) => !m.dead && m.bornT <= 0).length >= 2 },
+    lock: { text: () => (document.body.classList.contains('keys') ? `${keyName(keys.lock[0])} 키를 누르면 가까운 적에게 조준을 고정해요. 다시 누르면 풀려요` : '적을 누르면 그 적에게 조준을 고정해요. 다시 누르면 풀려요'), when: (w) => seen.has('skill') && !w.target && w.mobs.filter((m) => !m.dead && m.bornT <= 0).length >= 2 },
   };
   const foesUp = (w: World): boolean => w.mobs.some((m) => !m.dead && m.bornT <= 0);
   /** 이름을 알린 보스 */
@@ -194,6 +199,28 @@ export function startApp(ctx: Ctx): void {
     const p = $('#pop'); busy++; ctl.clear();
     p.innerHTML = `<div class="win small"><header><h2>${esc(title)}</h2></header><div class="body">${html}</div><div class="row" style="padding:.6em">${btns.map(([t, , c], i) => `<button class="btn ${c ?? ''}" type="button" data-i="${i}">${esc(t)}</button>`).join('')}</div></div>`; show(p);
     p.querySelectorAll<HTMLButtonElement>('.row > button').forEach((el) => el.addEventListener('click', () => { show(p, false); busy--; btns[Number(el.dataset.i)][1](); }));
+  }
+
+  // ── 컴퓨터 키 설정 ── 칸을 누르고 새 키를 누른다. 다른 동작이 쓰던 키면 서로 바꾼다 (keys.ts)
+  function keysWin(then: () => void = () => undefined, note = ''): void {
+    let at: { act: Act; slot: number } | null = null;
+    const stop = (): void => { at = null; removeEventListener('keydown', grab, true); };
+    const grab = (e: KeyboardEvent): void => {
+      e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat || !at) return; const { act, slot } = at;
+      if (e.code === 'Escape') { note = ''; stop(); draw(); return; }
+      if (e.code === 'Backspace' || e.code === 'Delete') { const one = keys[act].length < 2 && slot < keys[act].length; note = one ? `${ACT_NAME[act]}에는 키가 하나는 있어야 해요` : ''; keepKeys(dropKey(keys, act, slot)); stop(); draw(); return; }
+      if (!canBind(e.code)) { note = '이 키는 컴퓨터나 브라우저가 쓰는 키라 넣을 수 없어요. 다른 키를 눌러 주세요'; draw(); return; }
+      const swap = slot < keys[act].length, r = bindKey(keys, act, slot, e.code), n = keyName(e.code);
+      if (!r.ok) { note = `${n} 키는 ${ACT_NAME[r.from!]}의 하나뿐인 키예요. 다른 키를 눌러 주세요`; draw(); return; }
+      note = r.from ? (swap ? `${n} 키를 쓰던 ${ACT_NAME[r.from]}에는 여기 있던 키를 넣었어요` : `${n} 키를 ${ACT_NAME[r.from]}에서 가져왔어요`) : ''; keepKeys(r.keys); stop(); draw();
+    };
+    const draw = (): void => {
+      const box = $('#pop .keyset'), line = $('#pop .keynote'); line.textContent = at ? note || `${ACT_NAME[at.act]}: 새 키를 누르세요 (지우기 Backspace · 그만두기 Esc)` : note || '바꿀 칸을 누른 뒤 새 키를 누르세요. 이 기기에 기억합니다.'; line.classList.toggle('gold', !!at || !!note);
+      box.innerHTML = ACTS.map((a) => `<div class="keyrow"><span>${ACT_NAME[a]}</span>${Array.from({ length: SLOTS_PER_ACT }, (_, i) => { const c = keys[a][i], on = at?.act === a && at.slot === i, n = c ? keyName(c) : '비어 있음'; return i > keys[a].length ? '<i></i>' : `<button class="btn${on ? ' on' : c ? '' : ' none'}" type="button" data-k="${a}:${i}" aria-label="${ACT_NAME[a]} 키 ${i + 1}: ${esc(n)}">${on ? '…' : c ? esc(n) : '+'}</button>`; }).join('')}</div>`).join('');
+      box.querySelectorAll<HTMLElement>('[data-k]').forEach((el) => el.addEventListener('click', () => { const [a, i] = el.dataset.k!.split(':'); note = ''; if (!at) addEventListener('keydown', grab, true); at = { act: a as Act, slot: Number(i) }; draw(); }));
+    };
+    popup('컴퓨터 키 설정', '<p class="keynote dim" role="status"></p><div class="keyset"></div><p class="dim">메뉴는 언제나 Esc 예요.</p>', [['처음 값으로', () => { stop(); keepKeys(baseKeys()); keysWin(then, '키를 처음 값으로 되돌렸어요'); }], ['닫기', () => { stop(); then(); }, 'gold']]);
+    $('#pop .win').classList.add('keywin'); draw();
   }
 
   // ── 구역 ──
@@ -410,8 +437,8 @@ export function startApp(ctx: Ctx): void {
       <h3>소리 · 진동</h3><div class="row" style="justify-content:flex-start"><button class="btn" type="button" data-sound>소리 설정</button>${tog('blip', '대사 소리')}${tog('buzz', '진동')}</div><p class="dim">대사 소리: 글자가 찍힐 때 인물마다 높낮이가 다른 짧은 소리가 나요.</p>${canBuzz ? '' : '<p class="dim">이 기기의 브라우저는 진동을 지원하지 않아요.</p>'}
       <h3>화면 · 대화</h3><div class="row" style="justify-content:flex-start">${tog('calm', '흔들림 · 번쩍임 줄이기')}${tog('big', '글자 크게 (대사 · 메뉴)')}${tog('auto', '대화 자동 넘김')}</div><p class="dim">대화 중에 화면을 길게 누르면 빨리 넘어가요.</p>
       <h3>조작 버튼</h3>${pick('pad', '크기', ['작게', '보통', '크게'])}${pick('padX', '좌우', ['가장자리', '조금 안쪽', '안쪽'])}${pick('padY', '높이', ['아래', '조금 위', '위'])}<p class="dim">메뉴를 닫으면 바뀐 자리가 바로 보여요. 이 기기에 기억합니다.</p>
-      <h3>조작</h3><p class="dim">이동: 화면 왼쪽을 누른 채 끌기 (방향키 · WASD) / 공격 J · 점프 K / 교대 L / 스킬 U · I / 물약 Q / 말 걸기 E / 조준 고정 T (적을 누르기) / 메뉴 Esc. 게임패드도 됩니다.<br/>점프 중 스틱을 놓고 공격 = 내려베기 (방패를 깬다. 떠 있는 적이 가까우면 공중 베기), 점프 중 스틱을 밀며 공격 = 슬라이딩 (피하면서 벤다).</p>
-      <div class="row" style="justify-content:flex-start"><button class="btn" type="button" data-hints>조작 안내 다시 보기</button></div>
+      <h3>조작</h3><p class="dim">이동: 화면 왼쪽을 누른 채 끌기 (${esc(moveNames(keys))}) / ${(['atk', 'jump', 'swap', 's1', 's2', 'pot', 'use'] as const).map((a) => `${ACT_NAME[a]} ${esc(keyName(keys[a][0]))}`).join(' / ')} / 조준 고정 ${esc(keyName(keys.lock[0]))} (적을 누르기) / 메뉴 Esc. 게임패드도 됩니다.<br/>점프 중 스틱을 놓고 공격 = 내려베기 (방패를 깬다. 떠 있는 적이 가까우면 공중 베기), 점프 중 스틱을 밀며 공격 = 슬라이딩 (피하면서 벤다).</p>
+      <div class="row" style="justify-content:flex-start"><button class="btn" type="button" data-keys>컴퓨터 키 설정</button><button class="btn" type="button" data-hints>조작 안내 다시 보기</button></div>
       <h3>그만하기</h3><div class="row" style="justify-content:flex-start"><button class="btn" type="button" data-title>저장하고 시작 화면으로</button><button class="btn" type="button" data-rank>랭킹</button></div>`;
   }
   function wire(p: HTMLElement): void {
@@ -427,6 +454,7 @@ export function startApp(ctx: Ctx): void {
     on('[data-pad]', (el) => { const [k, v] = el.dataset.pad!.split(':') as ['pad' | 'padX' | 'padY' | 'cam', string]; set[k] = Number(v) as 0 | 1 | 2; keepSet(); menu(); });
     on('[data-rush]', () => { if (inFight()) { toast('싸움이 끝난 뒤에 도전할 수 있어요'); return; } show($('#panel'), false); busy--; startRush(true); });
     on('[data-sound]', () => ctx.sound?.openSoundSettings());
+    on('[data-keys]', () => keysWin(() => menu()));
     on('[data-hints]', () => { seen.clear(); keepHints(); hintOff(); toast('조작 안내를 처음부터 다시 보여 드려요'); });
     on('[data-rank]', () => ctx.openRanking());
     on('[data-title]', () => { show($('#panel'), false); if (W && !challenge) s.potions = W.potions; toTitle(); });
@@ -471,7 +499,7 @@ export function startApp(ctx: Ctx): void {
       if (free >= 0) go(free); else popup('어느 칸에 이어 할까요', '<p>빈 칸이 없어요. 고른 칸의 저장은 이 저장으로 바뀝니다.</p>', [['그만둔다', () => undefined, 'gold'], ...[0, 1, 2].map((i) => [`칸 ${i + 1}에 덮어쓰기`, () => go(i)] as [string, () => void])]); });
   }
   function begin(): void { if (!S) return; enterLandscape(); fitParty(S); enterZone(S.zone, 'here'); }
-  $('#tRank').addEventListener('click', () => ctx.openRanking()); $('#tSet').addEventListener('click', () => ctx.sound?.openSoundSettings()); $<HTMLAnchorElement>('#lobby').href = worldHome();
+  $('#tRank').addEventListener('click', () => ctx.openRanking()); $('#tSet').addEventListener('click', () => ctx.sound?.openSoundSettings()); $('#tKeys').addEventListener('click', () => keysWin()); $<HTMLAnchorElement>('#lobby').href = worldHome();
 
   // ── 전투 화면의 글자 ──
   let hudKey = '', comboN = 0; const elCombo = $('#combo');
