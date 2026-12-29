@@ -87,12 +87,14 @@ button{font:inherit;color:inherit}
 .pop .col{display:flex;flex-direction:column;gap:8px}
 .pop .btns{display:flex;gap:8px}
 .pop .btns .btn{flex:1;white-space:nowrap;padding-left:10px;padding-right:10px}
-.how{display:flex;flex-direction:column;gap:4px;font-size:14px}
+/* 글이 긴 직업(도적 · 마법사)은 낮은 화면에서 창보다 길다 → 글만 스크롤하고 [알겠어요]는 늘 보이게 */
+.how{display:flex;flex-direction:column;gap:4px;font-size:14px;min-height:0;overflow-y:auto}
+.how > div{flex-shrink:0}
 /* 긴 줄은 아이콘 칸 오른쪽에 맞춰 넘어간다 */
 .how > div{padding-left:64px;text-indent:-64px}
 .how .key{display:inline-block;min-width:64px;font-weight:bold;text-indent:0}
 .ringpick{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
-.toast{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--ink);color:var(--white);border-radius:999px;padding:9px 18px;font-size:16px;opacity:0;pointer-events:none;transition:.2s;z-index:60;text-align:center;max-width:90vw}
+.toast{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--ink);color:var(--white);border-radius:999px;padding:9px 18px;font-size:16px;opacity:0;pointer-events:none!important;transition:.2s;z-index:60;text-align:center;width:max-content;max-width:90vw}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 
 /* ---------- 판 화면: 정보판 ---------- */
@@ -129,7 +131,7 @@ button{font:inherit;color:inherit}
 /* 약해지는 표시 (반 · 두 번 돌진) */
 .bossbar .bar em{position:absolute;top:0;bottom:0;width:2px;background:var(--outline)}
 .go-hint{position:absolute;right:max(16px,env(safe-area-inset-right));top:40%;font-size:44px;color:var(--accent);-webkit-text-stroke:5px var(--outline);paint-order:stroke fill;pointer-events:none!important}
-.tipbox{position:absolute;left:50%;top:calc(max(6px,env(safe-area-inset-top)) + 64px);transform:translateX(-50%);max-width:min(560px,70vw);background:var(--white);border:var(--line) solid var(--outline);border-radius:16px;padding:6px 14px;font-size:15px;box-shadow:0 3px 0 var(--outline);text-align:center;pointer-events:none!important;animation:tipIn .25s}
+.tipbox{position:absolute;left:50%;top:calc(max(6px,env(safe-area-inset-top)) + 64px);transform:translateX(-50%);width:max-content;max-width:min(560px,70vw);background:var(--white);border:var(--line) solid var(--outline);border-radius:16px;padding:6px 14px;font-size:15px;box-shadow:0 3px 0 var(--outline);text-align:center;pointer-events:none!important;animation:tipIn .25s}
 .tipbox::before{content:'💡 '}
 /* 장 사이 화면 · 쓰러짐 · 창이 열려 있을 때 */
 .tipbox.covered{display:none}
@@ -231,7 +233,7 @@ button{font:inherit;color:inherit}
 .lvrow{display:flex;align-items:center;gap:6px;font-size:16px}
 .lvrow img{width:34px;height:34px;border-radius:10px;border:2px solid var(--outline);object-fit:cover;background:#cfe7ff}
 .lvrow .up:empty{display:none}
-.lvrow .up{font-style:normal;color:#d98a00;animation:mash .4s infinite alternate}
+.lvrow .up{font-style:normal;color:#d98a00;animation:pothint .4s infinite alternate}
 .shop-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .shop-head h3{text-align:left}
 .shop-head .mygold{font-size:20px}
@@ -426,6 +428,8 @@ button{font:inherit;color:inherit}
 .icw.ok img{opacity:1}
 .icw.ok .emo{visibility:hidden}
 .slot b .icw{width:1.45em;height:1.45em}
+/* 낮은 화면은 링 칸이 40px → 그림을 줄여 아래 이름이 잘리지 않게 */
+@media (max-height:420px){.slot b .icw{width:1.15em;height:1.15em}.slot small{margin-top:1px}}
 .touch .ring b .icw{width:1.6em;height:1.6em}
 .shop-it .ic .icw{width:1.4em;height:1.4em}
 .rp .ico .icw{width:1.5em;height:1.5em}
@@ -483,6 +487,12 @@ button{font:inherit;color:inherit}
 .iconbtn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--outline)}
 .topbar .back:active,.mispill:active{filter:brightness(.88)}
 .slot:active:not(:disabled){filter:brightness(1.15)}
+/* 작은 휴대폰 (640×360): [1장 … ▶] 의 앞 글자가 잘리던 것 */
+@media (max-width:700px){
+  .select .btns{gap:6px}
+  .select .btns #how{flex:none;padding-left:8px;padding-right:8px;font-size:14px}
+  .select .btns .start{font-size:16px;padding-left:6px;padding-right:6px}
+}
 /* 좁은 가로 화면 (568×320): 직업 이름이 두 줄로 꺾이고 '1장 … ▶' 의 앞 글자가 잘리던 것 */
 @media (max-width:600px){
   .select{gap:10px}
@@ -493,3 +503,11 @@ button{font:inherit;color:inherit}
 }
 /* 살 수 없는 물건의 까닭 (screens.ts): 손가락을 통과시켜 상점 판이 누른 자리를 받게 한다 */
 .shop-it[data-why]{pointer-events:none}
+/* 둘이 하기 정보판: 칸(42px)보다 긴 주문 이름의 앞 글자가 잘리지 않게 (뒤를 …) · 대기실의 '친구' 표가 직업 이름을 가리지 않게 위로 */
+@media (max-height:420px){.hud.duo .slot small{max-width:38px}}
+.ch.sm .tk{bottom:auto;top:-6px}
+/* 작은 휴대폰 (640×360): 상점 · 결과가 화면보다 길면 아래 단추를 늘 보이게 붙여 둔다 */
+.shop-foot{position:sticky;bottom:-6px;z-index:1;background:inherit;padding-bottom:4px}
+.res-card .btns{position:sticky;bottom:-10px;z-index:1;background:inherit;padding-bottom:4px}
+/* 작은 휴대폰 둘이 하기: 금화 숫자가 링 칸 위로 넘치던 것 */
+@media (max-width:700px){.hud.duo .card .stats{width:120px}.hud.duo .card .r1{font-size:11px;gap:3px}}
