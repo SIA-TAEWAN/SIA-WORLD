@@ -1,13 +1,11 @@
 /** 입력: 키보드 · 터치(왼쪽 스틱 + 오른쪽 버튼) · 게임패드를 하나의 Input 으로 모은다 */
 import { noInput, type Input } from '../sim/world.ts';
+import { ACTS, baseKeys, type Act, type Keys } from './keys.ts';
 
-const KEYS: Record<string, keyof Input | 'l' | 'r' | 'u' | 'd' | 'use' | 'menu'> = {
-  ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd', KeyA: 'l', KeyD: 'r', KeyW: 'u', KeyS: 'd',
-  KeyJ: 'atk', KeyZ: 'atk', KeyK: 'jump', KeyX: 'jump', Space: 'jump', KeyL: 'swap', KeyC: 'swap', ShiftLeft: 'swap', KeyU: 's1', KeyI: 's2', Digit1: 's1', Digit2: 's2', KeyQ: 'pot', KeyR: 'pot', KeyT: 'lock', KeyG: 'lock', KeyE: 'use', KeyF: 'use', Enter: 'use', Escape: 'menu',
-};
 /** 짧게 누른 것으로 치는 시간(ms) · 움직임(px) */
 const TAP_MS = 350, TAP_PX = 14;
-export const KEY_HINT: Record<string, string> = { bAtk: 'J', bJump: 'K', bSwap: 'L', bS1: 'U', bS2: 'I', bPot: 'Q', bUse: 'E' };
+/** 조작 버튼 → 그 버튼의 동작 (버튼 귀퉁이에 키 이름을 적는다) */
+export const BTN_ACT: Record<string, Act> = { bAtk: 'atk', bJump: 'jump', bSwap: 'swap', bS1: 's1', bS2: 's2', bPot: 'pot', bUse: 'use' };
 export class Controls {
   private held = new Set<string>(); private taps = new Set<string>(); private stick = { id: -1, x0: 0, y0: 0, x: 0, y: 0 }; private pad: boolean[] = [];
   onUse: () => void = () => undefined; onMenu: () => void = () => undefined; onAny: () => void = () => undefined;
@@ -15,15 +13,19 @@ export class Controls {
   onTap: (x: number, y: number) => void = () => undefined; private downs = new Map<number, { x: number; y: number; t: number }>();
   /** 대화 · 메뉴가 떠 있으면 게임 입력을 받지 않는다 */
   live = false;
+  /** 키 → 동작 (설정에서 바꾼다 — keys.ts). Esc 는 늘 메뉴 */
+  private map = new Map<string, Act | 'menu'>();
+  setKeys(k: Keys): void { this.map = new Map<string, Act | 'menu'>(ACTS.flatMap((a) => k[a].map((c) => [c, a] as [string, Act]))); this.map.set('Escape', 'menu'); this.clear(); }
   constructor(touch: HTMLElement, private stickEl: HTMLElement, buttons: Record<string, HTMLElement>) {
+    this.setKeys(baseKeys());
     addEventListener('keydown', (e) => {
-      if (e.target instanceof HTMLInputElement) return; const k = KEYS[e.code]; if (!k) return; document.body.classList.add('keys');
+      if (e.target instanceof HTMLInputElement) return; const k = this.map.get(e.code); if (!k) return; document.body.classList.add('keys');
       if (k === 'menu') { if (!e.repeat) this.onMenu(); e.preventDefault(); return; }
       if (k === 'use') { if (!e.repeat) { if (this.live) this.onUse(); else this.onAny(); } e.preventDefault(); return; }
       if (!this.live) { if (!e.repeat && (k === 'atk' || k === 'jump')) this.onAny(); return; }
       e.preventDefault(); if (!e.repeat) this.taps.add(k); this.held.add(k);
     });
-    addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) this.held.delete(k); });
+    addEventListener('keyup', (e) => { const k = this.map.get(e.code); if (k) this.held.delete(k); });
     addEventListener('blur', () => this.clear()); document.addEventListener('visibilitychange', () => this.clear());
     const st = this.stick;
     touch.addEventListener('pointerdown', (e) => { if (this.live) this.downs.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp }); if (!this.live || st.id !== -1 || e.clientX > innerWidth * 0.55) return; st.id = e.pointerId; st.x0 = st.x = e.clientX; st.y0 = st.y = e.clientY; stickEl.classList.remove('hidden'); stickEl.style.left = e.clientX + 'px'; stickEl.style.top = e.clientY + 'px'; this.knob(); try { touch.setPointerCapture(e.pointerId); } catch { /* 이미 끝난 터치 */ } });
