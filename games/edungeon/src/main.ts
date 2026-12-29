@@ -3,7 +3,8 @@ import './style.css';
 import { ApiError, getApi, type Reply } from './net/api';
 import { LOCAL_MODE, opt } from './net/local';
 import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type WorldUser } from './net/world';
-import { initSfx, sfx } from './sfx';
+import { OWN, OWN_VOL } from './own';
+import { initSfx, ownSfx, sfx } from './sfx';
 import { startApp } from './ui/app';
 import { G, toast } from './ui/core';
 import { setUp } from './ui/together';
@@ -28,7 +29,7 @@ async function start(): Promise<void> {
   const sound = await soundP; if (!LOCAL_MODE) void enterLobby(user);
   G.api = api; G.st = first.state; G.admin = LOCAL_MODE ? opt('admin') === '1' : !!user.isAdmin; G.openSound = () => { sound?.openSoundSettings(); };
   G.openRanking = () => { if (LOCAL_MODE) toast('테스트 모드에는 랭킹이 없어요'); else void openWorldRanking(user.userId).then((ok) => { if (!ok) toast('랭킹을 불러오지 못했어요'); }); };
-  document.querySelector('#lobby')!.setAttribute('href', worldHome()); initSfx(sound);
+  document.querySelector('#lobby')!.setAttribute('href', worldHome()); ownSfx(OWN, OWN_VOL); initSfx(sound);
   document.addEventListener('click', (e) => { if (e.target instanceof Element && e.target.closest('button, a.btn') && !(e.target.closest('button') as HTMLButtonElement | null)?.disabled) sfx(e.target.closest('.tabs, .slots') ? 'ui_tab' : 'tap'); }, true);
   document.querySelector('#app')!.classList.remove('hidden');
   setUp(user); startApp(); boot.classList.add('hidden'); (window as Window & { __edUp?: boolean }).__edUp = true;
