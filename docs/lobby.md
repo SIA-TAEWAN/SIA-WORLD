@@ -24,7 +24,7 @@ The lobby first shows group cards (`GROUPS`); a card opens `#g=<group>` (back re
 | `puzzle` | 퍼즐·전략 | `pang` · `block` · `swipe` · `fruit` · `box` · `traffic` · `hive` · `bls` · `wall` · `defense` |
 | `grow` | 키우기 | `village` · `nyang` · `openvillage` |
 | `landscape` | 가로본능 (`turn: true`) | `tank` · `walk` · `bubble` · `war` · `dungeon` · `yokai` · `dodge` · `siege` · `ace3d` |
-| `escape` | 방탈출 | `castle` 캐슬이스케이프 (owner 2026-12-29: no ranking, no 해피코인; more to come) |
+| `escape` | 방탈출 | `castle` 방탈출 모음 (owner 2026-12-29: no ranking, no 해피코인; more to come) |
 | `love` | 미연시 | `christmas` 크리스마스의꿈 · `valentine` 발렌타인데이 (owner 2026-12-29: no ranking, no 해피코인) |
 
 - `top: true` pins a group above everything else (before NEW and most-played order). 엘리멘탈 is the only one (owner 2026-12-24; it replaced the one-game `knights` group of 2026-12-18).

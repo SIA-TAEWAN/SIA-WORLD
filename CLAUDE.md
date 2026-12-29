@@ -38,7 +38,7 @@ Server column: `*-finish` = the Edge Function re-plays the device's input log, `
 | `edungeon` | 5323 | 엘리멘탈 나이츠: 원소의 심연 | `edungeon-action` (state, floors and drops on the server; real-time combat only range-checked) | 3D hack-and-slash action RPG (Three.js, 1–4 players over WebRTC with a Realtime relay; not `dungeon`) |
 | `ebell` | 5324 | 엘리멘탈 나이츠: 멈춘 종 | SQL (time checks only) | single-player 3D action RPG with a story: 8 chapters, 3 eras, 4 endings (Three.js, landscape) |
 | **방탈출** (`escape`) | | | | no ranking, no 해피코인; more games will follow (`docs/new-game.md` '방탈출') |
-| `castle` | — | 캐슬이스케이프 | none (other repository `castle-escape`) | first-person escape room (Godot web export), landscape |
+| `castle` | — | 방탈출 모음 | none (other repository `castle-escape`) | three first-person escape rooms in one app: 캐슬이스케이프 · 타임 픽쳐 · 워크 오버타임 (Godot web export), landscape |
 | **미연시** (`love`) | | | | no ranking, no 해피코인 |
 | `christmas` | — | 크리스마스의꿈 | none (other repository `christmas-dream`) | dating adventure, 21 days, 10 heroines (Phaser), landscape |
 | `valentine` | — | 발렌타인데이 | none (other repository `valentine-day`) | first-person horror escape (Godot web export), landscape |

@@ -1,10 +1,10 @@
-# 캐슬이스케이프 (games/castle)
+# 방탈출 모음 (games/castle)
 
 This file holds what is specific to this game. The repository-wide rules are in the root `CLAUDE.md`; how escape-room games are added is in `docs/new-game.md` '방탈출'.
 
 ## What it is
 
-A single-player first-person escape room in a magic school (landscape). The game itself is **not in this repository**: it is the Godot 4.8 web export of the private `castle-escape` repository. This package only signs the player in, downloads the game files and starts the engine.
+Single-player first-person escape rooms in one Godot app (landscape): 캐슬이스케이프, 타임 픽쳐, 워크 오버타임. The app opens on its own list of games. The game itself is **not in this repository**: it is the Godot 4.8 web export of the private `castle-escape` repository. This package only signs the player in, downloads the game files and starts the engine.
 
 Lobby: game id `castle`, group 방탈출 (`escape`). No ranking, no 해피코인, no missions, no achievements (owner 2026-12-29): `tabs: []`, `plays: []`, no Edge Function, no tables — only the `game_open:castle` row.
 
