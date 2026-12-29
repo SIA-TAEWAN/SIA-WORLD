@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- viewport: 안드로이드는 viewport-fit=cover 없이 (games/tank/index.html 과 같은 이유) -->
+    <script>(function () { var c = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'; if (/Android/i.test(navigator.userAgent)) c = c.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, ''); document.write('<meta name="viewport" content="' + c + '" />'); })();</script>
+    <meta name="theme-color" content="#0d1330" />
+    <link rel="manifest" href="../../manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="../../shared/images/app/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="HAPPY WORLD" />
+    <script type="module" src="../../shared/pwa.js"></script>
+    <meta name="description" content="시간이 멈춘 마법학교에서 빠져나오는 1인칭 방탈출 · 가로 화면 · 1인용" />
+    <title>캐슬이스케이프</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗝️</text></svg>" />
+    <!-- 가로로 보기 안내(shared/orientation.js)의 글씨: 다른 게임과 같은 Jua -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="canvas" tabindex="0" aria-label="캐슬이스케이프 — W A S D 로 걷고 E 로 조사"></canvas>
+    <div id="cover">
+      <a id="worldLink" href="../../index.html#g=escape">← HAPPY WORLD</a>
+      <img src="./src/cover.webp" alt="캐슬이스케이프 — 멈춘 밤의 학교" width="1024" height="500" />
+      <button id="startBtn" type="button" disabled>불러오는 중…</button>
+      <p id="note" role="status"></p>
+    </div>
+    <!-- 처음 실행할 때만: 게임 파일을 이 기기에 받아 둔다 (src/download.js) -->
+    <div id="dl" hidden>
+      <div id="dlBox" role="dialog" aria-modal="true" aria-labelledby="dlTitle">
+        <h1 id="dlTitle">게임 파일 다운로드</h1>
+        <p id="dlText" role="status"></p>
+        <div id="dlBar" role="progressbar" aria-labelledby="dlTitle" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="dlFill"></i></div>
+        <p id="dlNum"></p>
+        <div id="dlBtns">
+          <a id="dlLater" href="../../index.html#g=escape">나중에</a>
+          <button id="dlBtn" type="button">다운로드</button>
+          <button id="dlGo" type="button" hidden>게임 시작</button>
+        </div>
+      </div>
+    </div>
+    <script type="application/json" id="game">__GAME__</script>
+    <link id="dlJs" rel="modulepreload" href="./src/download.js" />
+    <link id="fitJs" rel="modulepreload" href="./src/fit.js" />
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

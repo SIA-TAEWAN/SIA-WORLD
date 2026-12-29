@@ -25,7 +25,7 @@ Read this when a game uses, or you change, one of the shared modules: game names
 
 ## Landscape games — `shared/orientation.js`
 
-Used by the 가로본능 group (`GROUPS` `landscape`) and by the two landscape games of the 엘리멘탈 group (`knights` · `ebell`). Loaded at runtime because it imports `./pwa.js`.
+Used by the 가로본능 group (`GROUPS` `landscape`) and by the two landscape games of the 엘리멘탈 group (`knights` · `ebell`), and by the 방탈출 and 미연시 games (`shared/godot-page/`, `games/christmas`). Loaded at runtime because it imports `./pwa.js`.
 
 - `mountLandscape({ when, zIndex })` covers the page with a '📱 휴대폰을 가로로 돌려주세요' card while a touch device is held upright, with a '← 뒤로가기' button (back to where the player came from inside the site, else the lobby), and shows the iPhone Safari '홈 화면에 추가' hint once in landscape.
 - No CSS rotation — it would break Phaser touch coordinates.

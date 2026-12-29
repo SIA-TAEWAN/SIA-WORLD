@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- viewport: 이 게임은 viewport-fit=cover 없이 (노치 · 상태바 뒤까지 그리면 위가 잘린다 — christmas-dream docs/SPEC.md) -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="manifest" href="../../manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="../../shared/images/app/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="HAPPY WORLD" />
+    <script type="module" src="../../shared/pwa.js"></script>
+    <meta name="description" content="크리스마스 이브까지 21일, 눈 오는 바닷가 동네의 연애 어드벤처 · 가로 화면 · 1인용" />
+    <title>크리스마스의꿈</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>" />
+    <!-- 가로로 보기 안내(shared/orientation.js)의 글씨: 다른 게임과 같은 Jua -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+    <!--GAME_HEAD-->
+    <style>
+      #gate { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #0b1226; color: #fff9ef; font: 18px/1.6 'Malgun Gothic', system-ui, sans-serif; text-align: center; }
+      #gate[hidden], #gate [hidden] { display: none; }
+      #gate a { position: absolute; top: 12px; left: 14px; padding: 8px 4px; color: #dfe6fb; font-size: 15px; text-decoration: none; }
+      #gate button { min-width: 200px; min-height: 52px; font: inherit; font-weight: 700; color: #fff9ef; background: #34508f; border: 2px solid #ffd98a; border-radius: 14px; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <!--GAME_BODY-->
+    <!-- 로그인을 확인하는 동안. 게임이 켜지면 걷는다 -->
+    <div id="gate">
+      <a id="worldLink" href="../../index.html#g=love">← HAPPY WORLD</a>
+      <div id="note" role="status">불러오는 중…</div>
+      <button id="retry" type="button" hidden>다시 불러오기</button>
+    </div>
+    <script type="module" src="./src/main.js" data-game="__GAME__"></script>
+  </body>
+</html>

@@ -18,7 +18,7 @@ HAPPY WORLD: a set of browser games behind one login.
 - `games/<folder>/` — one Vite + TypeScript package per game, each with its own `package.json`, `node_modules` and tests. `games/<folder>/CLAUDE.md` (loaded automatically when files there are read) holds that game's structure, latest-migration map, commands and dev URL flags: read it before changing a game, and keep game details there, not here. Newer games also keep `PRD.md` (spec) and `ASSETS.md` (art notes).
 - `games/` itself is also one package: the card games (`games/matgo`, `games/casino`, shell in `games/lib/`), which are off the main lobby and reached from their own page `cards/index.html` (no build step). → `docs/card-games.md`
 - `supabase/migrations/` — SQL migrations (rules below).
-- `supabase/functions/` — one folder per Edge Function + `_shared/`: one `_shared/<game>/` folder of rules per game (none for dodge · ace3d · knights and the five Elemental games below), and the card-game engines at its top level.
+- `supabase/functions/` — one folder per Edge Function + `_shared/`: one `_shared/<game>/` folder of rules per game (none for dodge · ace3d · knights · castle · christmas · valentine and the five Elemental games below), and the card-game engines at its top level.
 - `scripts/` — site checks, deploy helpers, `pg-*.ts` PGlite checks of migrations.
 - `e2e/` — Playwright smoke test of every game, plus lobby and quick-match screen tests (`e2e/tests/*.spec.ts`).
 - `docs/` — topic files (index below). `art/` — sources and build scripts for generated art.
@@ -37,6 +37,11 @@ Server column: `*-finish` = the Edge Function re-plays the device's input log, `
 | `hsummon` | — | 엘리멘탈 소환사 | `hsummon-action` (state on the server, battles re-played from the input log; spends 해피코인 only) | gacha RPG: 53 characters, 4-member team, turn-based battles, 100 stages × 3 difficulties |
 | `edungeon` | — | 엘리멘탈 나이츠: 원소의 심연 | `edungeon-action` (state, floors and drops on the server; real-time combat only range-checked) | 3D hack-and-slash action RPG (Three.js, 1–4 players over WebRTC with a Realtime relay; not `dungeon`) |
 | `ebell` | — | 엘리멘탈 나이츠: 멈춘 종 | SQL (time checks only) | single-player 3D action RPG with a story: 8 chapters, 3 eras, 4 endings (Three.js, landscape) |
+| **방탈출** (`escape`) | | | | no ranking, no 해피코인; more games will follow (`docs/new-game.md` '방탈출') |
+| `castle` | — | 캐슬이스케이프 | none (other repository `castle-escape`) | first-person escape room (Godot web export), landscape |
+| **미연시** (`love`) | | | | no ranking, no 해피코인 |
+| `christmas` | — | 크리스마스의꿈 | none (other repository `christmas-dream`) | dating adventure, 21 days, 10 heroines (Phaser), landscape |
+| `valentine` | — | 발렌타인데이 | none (other repository `valentine-day`) | first-person horror escape (Godot web export), landscape |
 | **모험·RPG** (`rpg`) | | | | |
 | `twelve` | 5297 | 시아열두길 | `twelve-action` | action RPG |
 | `tower` | 5298 | 시아의탑 | `tower-finish` (per floor) | pixel action RPG, 100 floors |
@@ -93,7 +98,7 @@ npx vitest run <file>  # one test file;  add  -t "<name>"  for one test
 
 - `?local=1` on a dev server (localhost only) runs a game without login or Supabase. Every package under `games/<folder>/` supports it; the card games do not. The E2E smoke test opens each game this way.
 - In `games/`, vitest's root is `supabase/functions/_shared` (`games/vitest.config.ts`), e.g. `cd games && npx vitest run matgo.test.ts`.
-- `games/knights` and the five Elemental packages with private source have no dev server (`npm run build` downloads a release, `npm test` is `node --test`).
+- `games/knights`, `games/castle`, `games/christmas`, `games/valentine` and the five Elemental packages with private source have no dev server (`npm run build` downloads a release, `npm test` is `node --test`).
 - Game-specific scripts (balance sweeps, generators, PGlite checks) are listed in each `games/<folder>/CLAUDE.md`.
 - There is no Deno on the dev machine; rule code is tested through Node / vitest only.
 - Site checks from the repository root (need `cd e2e && npm ci` once): `bash scripts/check-shared.sh` (includes `node scripts/check-games.mjs` and `node scripts/check-migrations.mjs`).
