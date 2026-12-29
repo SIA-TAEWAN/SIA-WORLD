@@ -54,6 +54,7 @@ This file holds what is specific to this game. The repository-wide rules are in 
 | `src/gfx/prop3d.ts` | Generated props, buildings, townspeople, weapons and summons (`art/prop-<name>.glb`, picture shared per kit). Size, facing and grip in `PROPS`; `prop()` / `many()` show the code shape until the file arrives. Convert raw files with `scripts/knight-glb.mjs mob` or `kit` |
 | `src/gfx/{knight,models,stage,land,fx,kit}.ts` | Models built in code, floors, ground cover · rugs · wall decoration per region and room theme (`land.ts`), effects, toon material |
 | `src/ui/app.ts` | Title → town → floor choice → fight → result, input, game loop |
+| `src/keys.ts` · `src/ui/keymap.ts` | PC key bindings of this game (`localStorage` `sia:edungeon:keys`) · the shared part: rules of rebinding and the grid that edits them (also used by `games/ebell`). Never write a key name as fixed text: `keyOf(act)` |
 | `src/ui/panels.ts` · `core.ts` · `forge.ts` | Windows (bag, smith, shop, stash, skills, bounties, gate, settings) · shared pieces · the enhance and upgrade window |
 | `src/ui/talk.ts` · `guide.ts` | Town talk and boss lines · one-time tips by level |
 | `src/ui/gearart.ts` | Painted icons (`art/ic-<name>.webp`, 144 px) for gear, stats, quests, gems and shrines; set pieces are tinted by CSS filter (`--t`) |
