@@ -1,0 +1,10 @@
+{
+  "name": "sia-photo",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "node ../../shared/godot-page/build.mjs",
+    "test": "node --test tests/*.test.mjs"
+  }
+}
