@@ -73,7 +73,7 @@ export const GAMES: SmokeGame[] = [
   // Godot 브라우저판 (84MB): 처음이라 다운로드 창이 뜬다 → 받고 나서 시작하면 로그인 화면까지.
   // 84MB 를 조각 280여 개로 받아 브라우저 저장소에 넣는 데 GitHub 검사에서는 몇 초지만, 바쁜 윈도우 컴퓨터에서는 10초에 절반쯤 받는다 → 넉넉히
   { dir: 'knights', name: '엘리멘탈 나이츠', landscape: true, start: ['#dlBtn', '#dlGo'], play: 15000, wait: 120_000 },
-  // 방탈출 (Godot 브라우저판 40MB): 다운로드 창 → 시작 → 제목 화면까지
+  // 방탈출 (Godot 브라우저판 약 70MB): 다운로드 창 → 시작 → 제목 화면까지
   { dir: 'castle', name: '방탈출 모음', landscape: true, start: ['#dlBtn', '#dlGo'], play: 12000, wait: 120_000 },
   // 미연시: 발렌타인데이는 방탈출과 같은 페이지(Godot), 크리스마스의꿈은 Phaser 라 캔버스만 있다 → 그림을 받을 시간을 두고 아무 데나 한 번 누른다
   { dir: 'valentine', name: '발렌타인데이', landscape: true, start: ['#dlBtn', '#dlGo'], play: 12000, wait: 120_000, own: true },
