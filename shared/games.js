@@ -114,8 +114,18 @@ export const GAMES = [
   { id: 'knights', name: '엘리멘탈 나이츠', desc: '네 원소의 기사가 되어 함께 사냥하고 겨루는 온라인 RPG · 가로 화면 · 파티 · 결투 · 기사단',
     path: 'games/knights/', image: 'shared/images/card-knights.png', open: false, channels: ['knights-lobby'], tabs: [], plays: [] },
   // 방탈출: 다른 저장소의 Godot 게임을 여는 페이지 (shared/godot-page). 랭킹 · 해피코인 · 미션 · 업적 없음 (주인 2026-12-29) → tabs · plays 는 빈 목록
-  { id: 'castle', name: '방탈출 모음', desc: '마법학교, 사진관, 회사, 심야 열차, 인형의 집, 꿈속 편의점에서 빠져나가는 1인칭 방탈출 여섯 편 · 가로 화면 · 1인용',
+  { id: 'castle', name: '캐슬이스케이프', desc: '시간이 멈춘 마법학교를 마법과 단서로 빠져나가는 1인칭 방탈출 · 가로 화면 · 1인용',
     path: 'games/castle/', image: 'shared/images/card-castle.png', open: false, channels: ['castle-lobby'], tabs: [], plays: [] },
+  { id: 'photo', name: '타임 픽쳐', desc: '사진 속으로 들어가 과거를 바꾸면 지금의 방이 달라지는 사진관 방탈출 · 가로 화면 · 1인용',
+    path: 'games/photo/', image: 'shared/images/card-photo.png', open: false, channels: ['photo-lobby'], tabs: [], plays: [] },
+  { id: 'overtime', name: '워크 오버타임', desc: '퇴근만 하면 되는데 회사가 놓아 주지 않는 코믹 방탈출 · 가로 화면 · 1인용',
+    path: 'games/overtime/', image: 'shared/images/card-overtime.png', open: false, channels: ['overtime-lobby'], tabs: [], plays: [] },
+  { id: 'nighttrain', name: '심야 열차', desc: '역마다 문이 잠깐 열리는 동안 내려서 단서를 찾아 오는 막차 방탈출 · 가로 화면 · 1인용',
+    path: 'games/nighttrain/', image: 'shared/images/card-nighttrain.png', open: false, channels: ['nighttrain-lobby'], tabs: [], plays: [] },
+  { id: 'dollhouse', name: '인형의 집', desc: '작은 모형 집을 만지면 내가 있는 방이 똑같이 바뀌는 방탈출 · 가로 화면 · 1인용',
+    path: 'games/dollhouse/', image: 'shared/images/card-dollhouse.png', open: false, channels: ['dollhouse-lobby'], tabs: [], plays: [] },
+  { id: 'dreammart', name: '꿈속 편의점', desc: '새벽마다 오는 이상한 손님에게 원하는 물건을 골라 주는 방탈출 · 가로 화면 · 1인용',
+    path: 'games/dreammart/', image: 'shared/images/card-dreammart.png', open: false, channels: ['dreammart-lobby'], tabs: [], plays: [] },
   // 미연시: 다른 저장소의 게임을 여는 페이지. 방탈출과 같이 랭킹 · 해피코인 · 미션 · 업적 없음 (주인 2026-12-29)
   { id: 'christmas', name: '크리스마스의꿈', desc: '크리스마스 이브까지 21일, 눈 오는 바닷가 동네에서 열 명을 만나는 연애 어드벤처 · 가로 화면 · 1인용',
     path: 'games/christmas/', image: 'shared/images/card-christmas.png', open: false, channels: ['christmas-lobby'], tabs: [], plays: [] },
@@ -144,7 +154,7 @@ export const GROUPS = [
   { id: 'grow', icon: '🌱', name: '키우기', image: 'shared/images/group-grow.webp', games: ['village', 'nyang', 'openvillage'] },
   { id: 'landscape', icon: '📱', turn: true, name: '가로본능', image: 'shared/images/group-landscape.webp', games: ['tank', 'walk', 'bubble', 'war', 'dungeon', 'yokai', 'dodge', 'siege', 'ace3d'] },
   // 방탈출 (주인 2026-12-29): 랭킹 · 해피코인과 상관없는 게임. 계속 늘어난다 — 넣는 법은 docs/new-game.md '방탈출'. 하나뿐일 때는 묶음 카드를 누르면 바로 그 게임으로 간다
-  { id: 'escape', icon: '🗝️', name: '방탈출', games: ['castle'] },
+  { id: 'escape', icon: '🗝️', name: '방탈출', games: ['castle', 'photo', 'overtime', 'nighttrain', 'dollhouse', 'dreammart'] },
   // 미연시 (주인 2026-12-29): 랭킹 · 해피코인과 상관없는 게임
   { id: 'love', icon: '💝', name: '미연시', games: ['christmas', 'valentine'] },
 ];

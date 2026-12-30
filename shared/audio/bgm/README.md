@@ -42,7 +42,12 @@ Pixabay Music(https://pixabay.com/music/)에서 받은 MP3를 게임 폴더에 �
 | openvillage | 오픈빌리지 | cheerful town building city builder instrumental | (없음) |
 | wall | 시아벽바둑 | calm thinking board game instrumental | tense strategy countdown instrumental |
 | knights | 엘리멘탈 나이츠 | (게임 안에 음악이 들어 있음) | (없음) |
-| castle | 방탈출 모음 (방탈출) | (게임 안에 음악이 들어 있음) | (없음) |
+| castle | 캐슬이스케이프 (방탈출) | (게임 안에 음악이 들어 있음) | (없음) |
+| photo | 타임 픽쳐 (방탈출) | (게임 안에 음악이 들어 있음) | (없음) |
+| overtime | 워크 오버타임 (방탈출) | (게임 안에 음악이 들어 있음) | (없음) |
+| nighttrain | 심야 열차 (방탈출) | (게임 안에 음악이 들어 있음) | (없음) |
+| dollhouse | 인형의 집 (방탈출) | (게임 안에 음악이 들어 있음) | (없음) |
+| dreammart | 꿈속 편의점 (방탈출) | (게임 안에 음악이 들어 있음) | (없음) |
 | christmas | 크리스마스의꿈 (미연시) | (게임 안에 음악이 들어 있음) | (없음) |
 | valentine | 발렌타인데이 (미연시) | (음악 없음 · 소리는 게임이 만든다) | (없음) |
 | idle | 엘리멘탈 나이츠 키우기 | (원작 엘리멘탈 나이츠의 필드 곡) | (원작의 보스 곡) |

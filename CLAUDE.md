@@ -38,7 +38,12 @@ Server column: `*-finish` = the Edge Function re-plays the device's input log, `
 | `edungeon` | — | 엘리멘탈 나이츠: 원소의 심연 | `edungeon-action` (state, floors and drops on the server; real-time combat only range-checked) | 3D hack-and-slash action RPG (Three.js, 1–4 players over WebRTC with a Realtime relay; not `dungeon`) |
 | `ebell` | — | 엘리멘탈 나이츠: 멈춘 종 | SQL (time checks only) | single-player 3D action RPG with a story: 8 chapters, 3 eras, 4 endings (Three.js, landscape) |
 | **방탈출** (`escape`) | | | | no ranking, no 해피코인; more games will follow (`docs/new-game.md` '방탈출') |
-| `castle` | — | 방탈출 모음 | none (other repository `castle-escape`) | six first-person escape rooms in one app: 캐슬이스케이프 · 타임 픽쳐 · 워크 오버타임 · 심야 열차 · 인형의 집 · 꿈속 편의점 (Godot web export), landscape |
+| `castle` | — | 캐슬이스케이프 | none (other repositories `castle-escape` + `escape-castle`) | first-person escape room, magic-school escape room (Godot web export), landscape |
+| `photo` | — | 타임 픽쳐 | none (other repositories `castle-escape` + `escape-photo`) | first-person escape room, photo studio: change the past inside photographs (Godot web export), landscape |
+| `overtime` | — | 워크 오버타임 | none (other repositories `castle-escape` + `escape-overtime`) | first-person escape room, comic office you cannot leave (Godot web export), landscape |
+| `nighttrain` | — | 심야 열차 | none (other repositories `castle-escape` + `escape-nighttrain`) | first-person escape room, last train: search each station while the doors are open (Godot web export), landscape |
+| `dollhouse` | — | 인형의 집 | none (other repositories `castle-escape` + `escape-dollhouse`) | first-person escape room, a model house that changes the real rooms (Godot web export), landscape |
+| `dreammart` | — | 꿈속 편의점 | none (other repositories `castle-escape` + `escape-dreammart`) | first-person escape room, dream shop with strange customers (Godot web export), landscape |
 | **미연시** (`love`) | | | | no ranking, no 해피코인 |
 | `christmas` | — | 크리스마스의꿈 | none (other repository `christmas-dream`) | dating adventure, 21 days, 10 heroines (Phaser), landscape |
 | `valentine` | — | 발렌타인데이 | none (other repository `valentine-day`) | first-person horror escape (Godot web export), landscape |

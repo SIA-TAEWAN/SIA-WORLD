@@ -74,7 +74,7 @@ Owner 2026-12-29: these games have nothing to do with rankings or 해피코인, 
 2. Upload it as release `<file>-web-1` of this repository (public).
 3. Copy `games/castle` to `games/<folder>`: change `game.json` (`file`, its own `box`, `channel`), `release.json`, `package.json` + lock name, title · description · alt texts in `index.html`, `src/cover.webp`, the folder and group in `tests/page.test.mjs`, `CLAUDE.md`. The page code and the build stay in `shared/godot-page/`.
 4. `shared/games.js`: a `GAMES` row with `tabs: [], plays: []`, and the id in the `escape` group. With one open game the group card opens it directly; from two on it opens the list by itself.
-5. Each game needs its own `box`: a finished download deletes everything else in its box.
+5. One entrance per escape room (owner 2026-12-30): every game has its own page, card and release, built from the shared `castle-escape` code by `tools/web-build.sh <name>`. Each game needs its own `box`: a finished download deletes everything else in its box.
 6. `game_open:<id>` migration, `e2e/tests/games.ts` line, BGM README row + folder, lobby card picture.
 
 The 미연시 group (`love`) follows the same rule: no ranking, no 해피코인. 발렌타인데이 is added exactly as above (link `#g=love`). 크리스마스의꿈 is a finished web game (Vite + Phaser) of its own repository: `games/christmas` takes its build from a release and puts the login, the PWA head and the way back around it — model for the next web game made elsewhere.

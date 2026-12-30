@@ -1,10 +1,10 @@
-# 방탈출 모음 (games/castle)
+# 캐슬이스케이프 (games/castle) — also the shared notes of the 방탈출 games
 
 This file holds what is specific to this game. The repository-wide rules are in the root `CLAUDE.md`; how escape-room games are added is in `docs/new-game.md` '방탈출'.
 
 ## What it is
 
-Single-player first-person escape rooms in one Godot app (landscape): 캐슬이스케이프, 타임 픽쳐, 워크 오버타임, 심야 열차, 인형의 집, 꿈속 편의점. The app opens on its own list of games. The game itself is **not in this repository**: it is the Godot 4.8 web export of the private `castle-escape` repository. This package only signs the player in, downloads the game files and starts the engine.
+A single-player first-person escape room in a magic school (landscape). Since 2026-12-30 (owner) each escape room has its own entrance: `castle`, `photo`, `overtime`, `nighttrain`, `dollhouse`, `dreammart`. Until `castle-web-4` this page held all six in one app. The game itself is **not in this repository**: it is the Godot 4.8 web export of the private `castle-escape` repository. This package only signs the player in, downloads the game files and starts the engine.
 
 Lobby: game id `castle`, group 방탈출 (`escape`). No ranking, no 해피코인, no missions, no achievements (owner 2026-12-29): `tabs: []`, `plays: []`, no Edge Function, no tables — only the `game_open:castle` row.
 
@@ -25,12 +25,13 @@ Lobby: game id `castle`, group 방탈출 (`escape`). No ranking, no 해피코인
 
 ## Releasing a new game version
 
-1. In `castle-escape` run `GODOT=<godot 4.8> bash tools/web-build.sh`.
-2. Upload `build/castle-web.tar.gz` as a **new** release `castle-web-<n+1>` of this repository. Never replace the file of an existing release.
+1. In `castle-escape` run `GODOT=<godot 4.8> bash tools/web-build.sh <name>` (one archive per game).
+2. `bash tools/web-release.sh <name>` uploads `build/<name>-web.tar.gz` as a **new** release `<name>-web-<n+1>` of this repository. Never replace the file of an existing release.
 3. Change both fields of `release.json`. The release must exist before `release.json` reaches a PR.
 
 ## Good to know
 
+- All six games share one save area: Godot keeps `user://` under the app name, which is the same (`방탈출 모음`) in every build, with a folder per game id. That is why saves made in the old six-in-one page go on in the separate pages. Do not change `config/name` in `castle-escape`.
 - The save is only in the player's browser (Godot `user://` = IndexedDB): it does not follow the account to another device, and accounts used in the same browser share it.
 - The title screen's 나가기 button calls `window.siaLeave()` (`shared/godot-page/main.js`).
 - `?local=1` (localhost only) skips the login.
