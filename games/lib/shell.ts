@@ -214,10 +214,8 @@ export interface GameUI<P = any, Q = any> {
   liveWallet?: boolean | ((pub: any) => number);
   /** AI가 없는 게임 (룰렛): 빈자리는 자리 줄·방 목록에 보이지 않는다 */
   noAi?: boolean;
-  /** false면 조작부 높이를 고정하지 않는다 (룰렛: 조작부가 베팅판이라 화면마다 크기가 다르다). 기본은 고정 */
+  /** false면 조작부 높이를 고정하지 않는다 (룰렛: 조작부가 베팅판이라 화면마다 크기가 다르다 · 맞고: 담요 위에 뜨는 팝업). 기본은 고정 */
   stableControls?: boolean;
-  /** 조작부를 처음에 잡아 둘 높이(px, 화면 너비를 받는다). 없으면 기본값 (휴대폰 210 · PC 150, 화면 높이의 1/4까지) */
-  controlsMin?(w: number): number;
   /** 카드를 한 장씩 나눠 줄 때 간격(ms). 기본 110 */
   dealGap?: number;
   /**
@@ -1391,7 +1389,6 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
    */
   let ctlLockH = 0;
   let ctlLockW = 0;
-  let ctlLockH0 = 0; // 처음 잡은 높이 (게임이 정한 controlsMin 은 상한보다 커도 지킨다)
   const lockControls = () => {
     if (ui.stableControls === false) return;
     const el = root.querySelector<HTMLElement>('#controls');
@@ -1405,12 +1402,11 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     if (ctlLockW !== window.innerWidth) {
       ctlLockW = window.innerWidth;
       // 처음부터 넉넉히 잡아 둔다 (대기 → 베팅 → 진행으로 넘어가도 테이블 크기가 그대로이게). 화면 높이의 1/4까지만
-      ctlLockH = ui.controlsMin ? ui.controlsMin(window.innerWidth) : Math.min(window.innerWidth < 700 ? 210 : 150, Math.round(window.innerHeight * 0.25));
-      ctlLockH0 = ctlLockH;
+      ctlLockH = Math.min(window.innerWidth < 700 ? 210 : 150, Math.round(window.innerHeight * 0.25));
     }
     el.style.minHeight = '';
     // 가장 컸던 높이를 유지하되 화면의 1/3 까지만: 한 번 큰 조작부(베팅 판 등)가 떴다고 판 내내 테이블이 작아지지 않게
-    ctlLockH = Math.min(Math.max(ctlLockH, el.offsetHeight), Math.max(ctlLockH0, Math.round(window.innerHeight * 0.34)));
+    ctlLockH = Math.min(Math.max(ctlLockH, el.offsetHeight), Math.round(window.innerHeight * 0.34));
     el.style.minHeight = `${ctlLockH}px`;
   };
   const paintControls = () => {

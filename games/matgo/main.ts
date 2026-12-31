@@ -1,4 +1,4 @@
-/** 시아맞고 화면: 상대(위) · 바닥(가운데) · 나(아래). 손패를 눌러 내고, 고르기·고/스톱은 아래 버튼 */
+/** 시아맞고 화면: 상대(위) · 바닥(가운데) · 나(아래). 손패를 눌러 내고, 고르기·고/스톱은 담요 위 팝업 */
 import { bootGame, esc, sfx, type GameUI, type TableCtx, type TrackOpts } from '../lib/shell.ts';
 import { worldRoot } from '../lib/world.ts';
 import { cardBack, clamp, label, shortChips, sweepTable, tc, theme, viewSize } from '../lib/cards.ts';
@@ -431,26 +431,37 @@ const TRAYS = [
   ['pi', '피', 10, 0.37],
 ] as const;
 
+/** 먹은 패 네 칸을 한 줄로 나눈다 */
+function trayRow(R: Rect, w: number): Rect[] {
+  const gap = clamp(w * 0.16, 4, 8);
+  const usable = R.w - gap * 3;
+  let x = R.x;
+  return TRAYS.map(([, , , share]) => {
+    const box = { x, y: R.y, w: usable * share, h: R.h };
+    x += box.w + gap;
+    return box;
+  });
+}
+
 /**
  * 먹은 패: 광 · 열끗 · 띠 · 피 칸에 겹쳐서. 칸 위 꼬리표에 장수(점수가 나는 장수까지 '3/10'), 점수가 나면 노랗게.
  * 칸 너비는 고정 (패가 늘어도 다른 칸이 움직이지 않게), 넘치면 겹치는 간격만 줄인다.
  */
-function captured(t: Ctx, scene: PhaserNS.Scene, R: Rect, p: MatgoPublic['players'][number] | null, w: number, optsFor: (id: string) => TrackOpts) {
+function captured(t: Ctx, scene: PhaserNS.Scene, boxes: Rect[], p: MatgoPublic['players'][number] | null, w: number, optsFor: (id: string) => TrackOpts) {
   const T = theme();
   const C = T.COLOR;
-  const gap = clamp(w * 0.16, 4, 8);
-  const usable = R.w - gap * 3;
   const fs = clamp(w * 0.4, 11, 16);
   const g = scene.add.graphics();
-  let x = R.x;
-  for (const [kind, name, goal, share] of TRAYS) {
-    const tw = usable * share;
+  TRAYS.forEach(([kind, name, goal], k) => {
+    const R = boxes[k];
+    const x = R.x;
+    const tw = R.w;
     const ids = p?.captured[kind] ?? [];
     const count = kind === 'pi' ? (p?.piCount ?? 0) : ids.length;
     g.fillStyle(T.MATGO.matDark, 1).fillRoundedRect(x, R.y, tw, R.h, 9);
     g.lineStyle(T.SHAPE.lineThin, C.outline, 1).strokeRoundedRect(x, R.y, tw, R.h, 9);
     const inner = tw - 10;
-    const step = ids.length > 1 ? Math.min(w * 0.6, (inner - w) / (ids.length - 1)) : 0;
+    const step = ids.length > 1 ? Math.min(w * 0.9, (inner - w) / (ids.length - 1)) : 0;
     ids.forEach((id, i) => t.track(hwatu(scene, x + 5 + w / 2 + i * step, R.y + R.h / 2 - 1, id, w), id, optsFor(id)));
     // 꼬리표: 칸 위쪽 테두리에 걸친 알약
     const scoring = count >= goal;
@@ -461,8 +472,7 @@ function captured(t: Ctx, scene: PhaserNS.Scene, R: Rect, p: MatgoPublic['player
     g.fillStyle(scoring ? C.primary : C.panel, 1).fillRoundedRect(x + 5, ty - th / 2, twd, th, th / 2);
     g.lineStyle(T.SHAPE.lineThin, C.outline, 1).strokeRoundedRect(x + 5, ty - th / 2, twd, th, th / 2);
     tx.setPosition(x + 11, ty);
-    x += tw + gap;
-  }
+  });
 }
 
 /** 받은 뻑 보너스 몫(기본금의 몇 배) → 결과 줄 이름: 2 첫뻑 · 3 완전 첫뻑(축하금 포함) · 5 첫뻑+연뻑 · 6 완전 첫뻑+연뻑 */
@@ -489,7 +499,7 @@ export function miniCardDrawn(id: string) {
 
 /**
  * 화면 배치.
- * 세로(휴대폰)는 위에서부터: 상대 자리 판(손패 뒷면 포함) · 상대 먹은 패 (오른쪽에 더미) → 바닥 → 내 먹은 패 → 내 자리 판 → 손패 두 줄.
+ * 세로(휴대폰)는 위에서부터: 상대 자리 판(손패 뒷면 포함) · 상대 먹은 패 (오른쪽에 더미. 먹은 패는 상대·나 같은 크기, 긴 화면이면 두 줄: 광·열끗·띠 / 피) → 바닥 → 내 먹은 패 → 내 자리 판 → 손패 두 줄.
  * 가로(PC)는 왼쪽 기둥에 상대 자리 판 · 상대 손패 · 더미 · 내 자리 판, 오른쪽에 상대 먹은 패 → 바닥 → 내 먹은 패 → 손패 한 줄.
  * 남는 높이로 카드 크기를 정한다.
  */
@@ -497,11 +507,12 @@ function layout(W: number, H: number, portrait: boolean, floorCount: number) {
   if (!portrait) {
     const pad = 14;
     // 낮은 화면(가로로 든 휴대폰)에서도 겹치지 않게 높이에 맞춰 줄인다
-    const cw = clamp(Math.min(W / 11.5, (H - 104) / 6.15), 22, 96);
+    const cw = clamp(Math.min(W / 11.5, (H - 104) / 6.7), 22, 88);
     const k = clamp(cw / 75, 0.8, 1.2);
     const ch = cw * 1.55;
-    const fw = cw * 0.86;
-    const capW = cw * 0.5;
+    const fw = cw * 0.9;
+    // 먹은 패는 상대 것과 내 것이 같은 크기
+    const capW = cw * 0.63;
     const trayH = capW * 1.55 + 10;
     const tab = clamp(capW * 0.4, 11, 16) + 4;
     const colW = clamp(W * 0.24, 170, 270);
@@ -513,7 +524,7 @@ function layout(W: number, H: number, portrait: boolean, floorCount: number) {
     const trayW = Math.min(W - pad - x0, capW * 21);
     const myTray: Rect = { x: x0, y: handY - ch / 2 - cw * 0.14 - 8 - trayH, w: trayW, h: trayH };
     const oppTray: Rect = { x: x0, y: pad + tab - 4, w: trayW, h: trayH };
-    const floorTop = oppTray.y + trayH + 7;
+    const floorTop = oppTray.y + oppTray.h + 7;
     const floor: Rect = { x: x0, y: floorTop, w: W - pad - x0, h: myTray.y - tab - 5 - floorTop };
     const rowGap = Math.min(fw * 1.68, Math.max(fw * 0.9, floor.h - fw * 1.55 - 12));
     const y0 = floor.y + (floor.h - (rowGap + fw * 1.55)) / 2 + fw * 0.775;
@@ -540,8 +551,9 @@ function layout(W: number, H: number, portrait: boolean, floorCount: number) {
       oppReserve: 0,
       oppHand,
       pile,
-      oppTray,
-      myTray,
+      oppTrays: trayRow(oppTray, capW),
+      myTrays: trayRow(myTray, capW),
+      extraY: myTray.y - tab - 2,
       floor,
       slots: 12,
       turnCards: { x: x0 + (W - pad - x0) * 0.935, y: floor.y + floor.h / 2 },
@@ -556,35 +568,54 @@ function layout(W: number, H: number, portrait: boolean, floorCount: number) {
       },
     };
   }
-  // 휴대폰: 손패 5장이 한 줄을 꽉 채우게 (높이가 모자라면 그만큼 줄인다)
+  // 휴대폰: 손패는 한 줄 5장이 넉넉히 들어가는 크기까지만 키우고, 남는 높이는 두 사람이 먹은 패에 똑같이 준다 (높이가 모자라면 그만큼 줄인다)
   const pad = 12;
   // 바닥 패(두 줄 6칸)가 너비만큼 커질 높이를 먼저 남기고, 나머지 높이로 손패 크기를 정한다
   const fwW = (W - pad * 2 - 2) / 6 / 1.42;
-  const cw = clamp(Math.min((W - 28) / 5.32, (H - 124 - fwW * 3.24) / 5.88), 30, 110);
+  const cw = clamp(Math.min((W - 28) / 6.5, (H - 124 - fwW * 3.24) / 5.88), 30, 110);
   const k = clamp(cw / 75, 0.8, 1.2);
   const ch = cw * 1.55;
-  const capW = cw * 0.42;
-  const trayH = capW * 1.55 + 10;
+  // 먹은 패(상대·나 같은 크기, 같은 배치): 남는 높이가 넉넉하면 크게 두 줄(광·열끗·띠 / 피), 모자라면 한 줄
+  const capOne = cw * 0.42;
+  const slack = H - 124 - fwW * 3.24 - cw * 5.88;
+  const capTwo = Math.min(cw * 0.82, (slack + 2 * (capOne * 1.55 + 10) - 4 * 6 - 2 * 18) / (4 * 1.55));
+  const twoRows = capTwo >= capOne;
+  const capW = twoRows ? capTwo : capOne;
   const tab = clamp(capW * 0.4, 11, 16) + 4;
+  const rowH = capW * 1.55 + (twoRows ? 6 : 10);
+  const trayH = twoRows ? rowH * 2 + tab : rowH;
+  /** 먹은 패 네 칸. 첫 줄 너비 topW: 상대 쪽은 오른쪽에 더미가 있어 좁다 */
+  const trayBoxes = (y: number, topW: number): Rect[] => {
+    const top: Rect = { x: pad, y, w: topW, h: rowH };
+    if (!twoRows) return trayRow(top, capW);
+    const gap = clamp(capW * 0.16, 4, 8);
+    const u = topW - gap * 2;
+    return [
+      { ...top, w: u * 0.28 },
+      { ...top, x: pad + u * 0.28 + gap, w: u * 0.36 },
+      { ...top, x: pad + u * 0.64 + gap * 2, w: u * 0.36 },
+      { x: pad, y: y + rowH + tab, w: W - pad * 2, h: rowH },
+    ];
+  };
   const panelH = Math.round(50 * k);
   // 손패 두 줄 (아래)
   const handBottomY = H - 16 - ch / 2;
   const handTopY = handBottomY - ch - 9;
   const myPanel: Rect = { x: pad, y: handTopY - ch / 2 - cw * 0.14 - 9 - panelH, w: W - pad * 2, h: panelH };
-  const myTray: Rect = { x: pad, y: myPanel.y - 8 - trayH, w: W - pad * 2, h: trayH };
+  const myTrayY = myPanel.y - 8 - trayH;
   // 맨 위: 상대 자리 판 + 상대 먹은 패, 그 오른쪽에 더미 (두 줄 높이)
   const pw = cw * 0.62;
   const deckCol = pw + 18;
   const oppPanel: Rect = { x: pad, y: 11, w: W - pad * 2 - deckCol, h: panelH };
-  const oppTray: Rect = { x: pad, y: oppPanel.y + panelH + 4 + tab, w: oppPanel.w, h: trayH };
-  const pile = { x: W - pad - pw / 2 - 5, y: (oppPanel.y + oppTray.y + trayH) / 2 - 6 };
+  const oppTrayY = oppPanel.y + panelH + 4 + tab;
+  const pile = { x: W - pad - pw / 2 - 5, y: (oppPanel.y + oppTrayY + rowH) / 2 - 6 };
   // 상대 손패(뒷면): 상대 자리 판 안 오른쪽에 촘촘히
-  const bw = cw * 0.3;
-  const backStep = bw * 0.36;
+  const bw = cw * 0.38;
+  const backStep = bw * 0.27;
   const backsW = backStep * 9 + bw;
   const oppHand = { x: oppPanel.x + oppPanel.w - 9 - backsW / 2, y: oppPanel.y + panelH / 2 - 1 };
-  const floorTop = oppTray.y + trayH + 6;
-  const floor: Rect = { x: pad - 4, y: floorTop, w: W - pad * 2 + 8, h: myTray.y - tab - 3 - floorTop };
+  const floorTop = oppTrayY + trayH + 6;
+  const floor: Rect = { x: pad - 4, y: floorTop, w: W - pad * 2 + 8, h: myTrayY - tab - 3 - floorTop };
   // 바닥 카드 크기: 두 줄 / 세 줄 / 네 줄 중 큰 쪽
   // 같은 달 패를 오른쪽으로 0.4장씩 겹쳐 쌓는다 → 맨 오른쪽 칸에 3장이 쌓여도(0.8장 더) 바닥 밖으로 나가지 않게 그만큼 너비를 남긴다
   const STACK_ROOM = 0.8;
@@ -613,8 +644,10 @@ function layout(W: number, H: number, portrait: boolean, floorCount: number) {
     oppReserve: backsW + 10,
     oppHand,
     pile,
-    oppTray,
-    myTray,
+    oppTrays: trayBoxes(oppTrayY, oppPanel.w),
+    // 내 것도 같은 너비로 나눠 상대 것과 똑같이 보이게
+    myTrays: trayBoxes(myTrayY, twoRows ? oppPanel.w : W - pad * 2),
+    extraY: myTrayY - tab - 2,
     floor,
     slots: F.rows * F.cols,
     turnCards: null as { x: number; y: number } | null,
@@ -628,11 +661,21 @@ function layout(W: number, H: number, portrait: boolean, floorCount: number) {
       const inRow = Math.min(perRow, n - Math.floor(i / perRow) * perRow);
       // 빛나는 테두리끼리 닿지 않게 남는 너비만큼 벌린다
       const step = Math.min(cw * 1.16, (W - 30 - cw) / (perRow - 1));
-      // 다섯 장 이하면 한 줄: 두 줄 자리의 가운데에
-      const y = n <= perRow ? (handTopY + handBottomY) / 2 : Math.floor(i / perRow) === 0 ? handTopY : handBottomY;
+      // 다섯 장 이하면 윗줄만 쓴다: 비는 아랫줄 자리에 고르기 · 고/스톱 팝업이 떠서 손패를 가리지 않는다
+      const y = Math.floor(i / perRow) === 0 ? handTopY : handBottomY;
       return { x: W / 2 + ((i % perRow) - (inRow - 1) / 2) * step, y };
     },
   };
+}
+
+/** 담요 위에 뜨는 안내 글자(바닥 가운데) · 폭탄/흔들기 버튼(내 먹은 패 위) 자리를 화면 배치에 맞춘다 (style.css 의 --mg-floor · --mg-extra) */
+function placePops(scene: PhaserNS.Scene, floorY: number, extraY: number) {
+  const stage = scene.game.canvas.parentElement;
+  const page = stage?.closest<HTMLElement>('.table-page');
+  if (!stage || !page) return;
+  const top = stage.getBoundingClientRect().top - page.getBoundingClientRect().top;
+  page.style.setProperty('--mg-floor', `${Math.round(top + floorY)}px`);
+  page.style.setProperty('--mg-extra', `${Math.round(page.clientHeight - top - extraY)}px`);
 }
 
 /** 찰싹! 패가 바닥에 내려앉는 순간: 하얀 충격 링 + 별 조각 + 살짝 흔들림 (같은 달 패 위면 더 크게 + '찰싹!') */
@@ -670,8 +713,8 @@ function slap(scene: PhaserNS.Scene, x: number, y: number, w: number, onStack: b
 
 /**
  * 패 흐름 재생 계획 (서버는 내 차례와 AI 차례를 한 번에 보낼 수 있다 → 사건 기록으로 차례대로 보여 준다)
- * 한 차례: 낸 패가 바닥으로(0초) → 더미 패가 뒤집히며 바닥으로(0.76초) → 먹을 게 있으면 짝지어 가져가기(1.65초).
- * 다음 차례는 2.5초 뒤.
+ * 한 차례: 낸 패가 바닥으로(0초) → 다 내려앉은 뒤 더미 패가 뒤집히며 바닥으로(0.9초) → 먹을 게 있으면 짝지어 가져가기(1.65초).
+ * 다음 차례는 2.4초 뒤.
  */
 interface CardPlan {
   /** 출발 시각 (지금부터 ms) */
@@ -689,14 +732,15 @@ interface CardPlan {
   /** 원래 바닥에 있다가 먹힌 패 */
   floor: boolean;
 }
-const TURN_MS = 2150;
+const TURN_MS = 2400;
 /** 폭탄: 세 장을 이 간격으로 한 장씩 내려놓고(쾅쾅쾅), 다 놓인 뒤 '폭탄!'을 띄우고, 그만큼 뒤집기·먹기를 늦춘다 */
 const BOMB_GAP = 260;
 const BOMB_CUTIN_AT = 2 * BOMB_GAP + 640;
 const BOMB_EXTRA = 1500;
 const AT_PLAY = 0;
-const AT_FLIP = 650;
-const AT_TAKE = 1400;
+// 낸 패가 다 내려앉고(0.56초) 한 박자 쉰 뒤에 더미를 뒤집는다: 두 패가 같이 움직이는 것처럼 보이지 않게
+const AT_FLIP = 900;
+const AT_TAKE = 1650;
 /** 판쓸이: 먹은 패가 다 자리에 놓인 뒤(가져가기 0.56초)에 '판쓸이!'를 띄우고 상대 피 1장을 가져온다. 그만큼 다음 차례의 연출을 늦춘다 */
 const SSEUL_AT = AT_TAKE + 700;
 const SSEUL_EXTRA = 1000;
@@ -1010,6 +1054,9 @@ const DEAL_MS = 3200;
 /** 방금 누른 내 패 (서버 답을 기다리지 않고 바로 바닥에 내려놓는다) */
 let picked: string | null = null;
 /** 이 화면의 '내가 패를 낼 차례' (방·판·마지막 사건 id). 내 차례가 아니면 '' — 흔들기 체크를 되살릴 때 같은 차례인지 본다 */
+/** '낼 패를 누르세요' 를 띄운 차례와 그 시각 */
+let hintKey = '';
+let hintAt = 0;
 let playTurnKey = '';
 const turnKeyOf = (t: Ctx) => {
   const p = t.pub;
@@ -1055,8 +1102,8 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
   back: '',
   backLabel: '해피월드 카지노',
   felt: () => theme().COLOR.skyMid,
-  // 조작부는 말풍선 한 줄 + 버튼 한 줄이면 충분하다 (기본 210px이면 휴대폰에서 빈 띠가 크게 남는다)
-  controlsMin: (w) => (w < 700 ? 104 : 112),
+  // 조작부는 담요 위에 뜨는 팝업이라 높이를 잡지 않는다 (담요가 화면 끝까지 쓴다: style.css 시아맞고)
+  stableControls: false,
 
   // 판은 기기에서 먼저 진행한다 (lib/solo-play.ts): 혼자 하는 판(사람 1명 + AI)은 서버 응답을 기다리지 않고 바로 두고 AI 는 내 차례의 연출이 다 끝난 뒤에 두며,
   // 사람 둘인 판은 내 행동을 바로 적용해 방 채널로 알리고 서버(심판)에는 뒤에서 차례로 보낸다
@@ -1120,6 +1167,7 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
     const portrait = H > W * 1.15 || W < 520;
     const L = layout(W, H, portrait, p?.floor.length ?? 8);
     const { cw, fw, capW } = L;
+    placePops(scene, L.floor.y + L.floor.h / 2, L.extraY);
 
     // 바닥: 살짝 어두운 자리 + 패 놓는 칸마다 바느질 테두리
     const fg = scene.add.graphics();
@@ -1141,8 +1189,8 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
       if (mine) playerPanel(scene, L.myPanel, { name: mine.nickname, avatar: mine.avatar, score: null, tags: waitTag(mine), turn: false });
       if (other) sayAnchor(t, other.seat_no, L.oppPanel, true);
       if (mine) sayAnchor(t, mine.seat_no, L.myPanel, false);
-      captured(t, scene, L.oppTray, null, capW, () => ({}));
-      captured(t, scene, L.myTray, null, capW, () => ({}));
+      captured(t, scene, L.oppTrays, null, capW, () => ({}));
+      captured(t, scene, L.myTrays, null, capW, () => ({}));
       deck(scene, L.pile.x, L.pile.y, L.pw, null);
       for (let i = 0; i < 10; i++) {
         const { x, y } = L.handPos(i, 10);
@@ -1301,7 +1349,7 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
       // 바닥 패는 가져가기 전까지 바닥 크기 그대로 있다가, 날아가면서 먹은 패 크기로 줄어든다
       return { delay: pl.captureAt ?? AT_TAKE, sound: 'chip', fromScale: pl.floor ? fw / capW : undefined };
     };
-    captured(t, scene, L.oppTray, op, capW, capOpts);
+    captured(t, scene, L.oppTrays, op, capW, capOpts);
 
     // 바닥 (달별로 모아서)
     const floor = p.floor;
@@ -1404,6 +1452,8 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
       const first = !onFloorNow.has(r.id);
       t.track(card, r.id, {
         from: r.flipped ? pile : r.mine ? (t.lastPos(r.id) ?? myHand) : L.oppHand,
+        // 뒤집은 패로 고르기가 떴을 때도 차례대로: 낸 패가 내려앉은 뒤에 뒤집는다 (이 값이 없어 둘이 한꺼번에 날아갔다)
+        delay: plan.get(r.id)?.startAt ?? 0,
         dur: r.mine && !r.flipped ? 220 : undefined,
         over: r.flipped ? 0.6 : 0.5,
         flip: r.flipped && first,
@@ -1430,7 +1480,7 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
     }
 
     // 나: 먹은 패 · 손패
-    captured(t, scene, L.myTray, mp, capW, capOpts);
+    captured(t, scene, L.myTrays, mp, capW, capOpts);
     // 공개 상태가 내 비공개 손패보다 먼저 도착하면 방금 낸 패가 두 곳에 보인다 → 이미 바닥·먹은 패에 있는 패는 손패에서 뺀다
     // 내 패를 다 받은 뒤에는 달 순서로 정렬해 보여 준다 (받는 동안은 받은 순서대로 → 다 받으면 한 번 자리를 바꾼다)
     if (!handDealt && !sortTimer) {
@@ -1505,16 +1555,12 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
     // 같은 차례 안에서 다시 그릴 때는 그대로 둔다 (보내기 실패 뒤 되살린 체크 포함)
     if (turnKey && turnKey !== playTurnKey) shake = false;
     playTurnKey = turnKey;
-    /** 말풍선 알약: 얼굴 + 한마디 (+ 작은 설명) */
-    const say = (seat: number, text: string, small = '', mine = false) =>
-      `<div class="mg-say ${mine ? 'mine' : ''}"><img src="${t.avatarUrl(t.seatAvatar(seat))}" alt=""/><span>${text}${small ? `<small>${small}</small>` : ''}</span></div>`;
+    /** 팝업의 글자 (+ 작은 설명) */
+    const ask = (text: string, small = '') => `<p class="mg-ask">${text}${small ? `<small>${small}</small>` : ''}</p>`;
     const hold = holdLeft(t);
     if (!t.myTurn || !c || hold > 0) {
-      // 내 차례여도 앞선 연출(패가 움직이는 중)이 끝나기 전에는 버튼 대신 안내.
-      // 누구 차례인지는 화면에서 연출 중인 사람 기준: 내가 낸 패·뒤집은 패가 움직이는 동안은 아직 내 차례로 보여 준다
-      const who = hold > 0 ? shownTurn(p, hold) : p.turn;
-      const moving = who === t.mySeat && (hold > 0 || !!c);
-      el.innerHTML = who === null ? '' : `<div class="mg-ctl">${moving ? say(t.mySeat, '패가 움직이는 중…') : say(who, `${esc(t.seatName(who))} 차례…`)}</div>`;
+      // 상대 차례 · 앞선 연출 중에는 아무것도 띄우지 않는다: 자리 판의 '생각 중…' · '패 내는 중…' 꼬리표가 알려 준다
+      el.innerHTML = '';
       return;
     }
     // 버튼은 그린 뒤에도 누르는 순간에 한 번 더 확인한다 (그 사이 연출이 시작됐으면 아무 일도 하지 않는다)
@@ -1530,7 +1576,12 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
       const extra = `${shakeable.length ? `<label class="btn"><input type="checkbox" id="shake" ${shake ? 'checked' : ''}/> 흔들기 (${shakeable.map((m) => `${m}월`).join(', ')})</label>` : ''}
         ${bombs.map((m) => `<button class="btn primary" data-bomb="${m}" ${dis}>💣 ${m}월 폭탄</button>`).join('')}
         ${c.canFlip ? `<button class="btn" id="flip" ${dis}>더미 뒤집기 (폭탄 피)</button>` : ''}`;
-      el.innerHTML = `<div class="mg-ctl">${say(t.mySeat, '낼 패를 누르세요', '20초가 지나면 자동으로 내요', true)}${extra.trim() ? `<div class="mg-btns">${extra}</div>` : ''}</div>`;
+      // 안내는 차례가 올 때 글자로만 잠깐 (다시 그려도 처음부터 나오지 않게 지난 시간만큼 당겨 둔다)
+      if (hintKey !== turnKey) {
+        hintKey = turnKey;
+        hintAt = performance.now();
+      }
+      el.innerHTML = `<p class="mg-hint" style="animation-delay:-${Math.round(performance.now() - hintAt)}ms">낼 패를 누르세요</p>${extra.trim() ? `<div class="mg-btns mg-extra">${extra}</div>` : ''}`;
       el.querySelector<HTMLInputElement>('#shake')?.addEventListener('change', (e) => (shake = (e.target as HTMLInputElement).checked));
       // 폭탄·더미 뒤집기를 보내면 흔들기 체크는 지운다 (다음 차례에 남아 있지 않게)
       const sendNoShake = (payload: Record<string, unknown>) => {
@@ -1544,14 +1595,14 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
     }
     shake = false;
     if (c.kind === 'choose') {
-      el.innerHTML = `<div class="mg-ctl side ${c.options.length > 2 ? 'many' : ''}">${say(t.mySeat, `${c.stage === 'flip' ? '뒤집은 패로' : '낸 패로'} 가져올 패를 고르세요`, '빛나는 패를 눌러도 돼요', true)}<div class="mg-btns">${c.options
+      el.innerHTML = `<div class="mg-ctl mg-pop pick">${ask(`${c.stage === 'flip' ? '뒤집은 패로' : '낸 패로'} 가져올 패를 고르세요`)}<div class="mg-btns">${c.options
         .map((id) => `<button class="hw-pick" data-c="${id}" ${dis} title="${esc(cardById(id).name)}">${miniCard(id)}</button>`)
         .join('')}</div></div>`;
       el.querySelectorAll<HTMLButtonElement>('[data-c]').forEach((b) => b.addEventListener('click', () => send({ type: 'choose', card: b.dataset.c })));
       return;
     }
     if (c.kind === 'gukjin') {
-      el.innerHTML = `<div class="mg-ctl">${say(t.mySeat, '국진(9월 열끗)을 어떻게 쓸까요?', '', true)}<div class="mg-btns">
+      el.innerHTML = `<div class="mg-ctl mg-pop">${ask('국진(9월 열끗)을 어떻게 쓸까요?')}<div class="mg-btns">
         <button class="btn big" data-g="yeol" ${dis}>열끗으로</button><button class="btn big primary" data-g="ssangpi" ${dis}>쌍피로</button></div></div>`;
       el.querySelectorAll<HTMLButtonElement>('[data-g]').forEach((b) => b.addEventListener('click', () => send({ type: 'gukjin', as: b.dataset.g })));
       return;
@@ -1565,7 +1616,7 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
       // 상대 위험을 앞에: 아랫줄은 한 줄로 자르므로(말줄임) 배수가 많아도 위험 문구는 늘 보인다
       const risk = [oppNow ? matgoRiskText(oppNow) : '', mulText].filter(Boolean).join(' · ');
       const gain = pre ? `<small>${pre.total < 0 ? '-' : '+'}${t.fmt(Math.abs(pre.total))}냥</small>` : '';
-      el.innerHTML = `<div class="mg-ctl gs">${say(t.mySeat, `${c.score}점! 고 할까요, 스톱 할까요?${c.go ? ` (지금 ${c.go}고)` : ''}`, esc(risk), true)}<div class="mg-btns">
+      el.innerHTML = `<div class="mg-ctl mg-pop gs">${ask(`${c.score}점! 고 할까요, 스톱 할까요?${c.go ? ` (지금 ${c.go}고)` : ''}`, esc(risk))}<div class="mg-btns">
         <button class="btn big primary mg-go" id="go" ${dis}>고! ▶</button><button class="btn big mg-stop" id="stop" ${dis} ${pre ? `title="지금 스톱하면 ${t.fmt(pre.score)}점${mulText ? ` · ${esc(mulText)}` : ''}"` : ''}>스톱 ✋${gain}</button></div></div>`;
       el.querySelector('#go')!.addEventListener('click', () => send({ type: 'go' }));
       el.querySelector('#stop')!.addEventListener('click', () => send({ type: 'stop' }));
