@@ -158,7 +158,7 @@
   <!-- 해피월드 카지노 로그인 · 회원가입 · 새 캐릭터: 계정은 HAPPY WORLD 와 같다 (shared/auth.js 의 signIn · signUp · createCharacter 를 그대로 부른다) -->
   <div id="login-view" class="auth-wrap hidden">
     <form class="auth-card" id="login-form" novalidate>
-      <div class="brand"><img src="../shared/images/zodiac/full/tiger.webp" alt="" /><h1>해피월드 <b>카지노</b> 로그인</h1><p>맞고 · 카지노</p></div>
+      <div class="brand"><img src="../shared/images/zodiac/full/tiger.webp" alt="" /><h1>해피월드 <b>카지노</b> 로그인</h1><p>맞고 · 고스톱 · 카지노</p></div>
       <label class="field"><span>아이디</span>
         <input id="li-id" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="16" /></label>
       <label class="field"><span>비밀번호</span>
@@ -211,7 +211,7 @@
           <span class="amt"><small>카지노 칩</small><b id="w-chips">-</b><span class="left" id="l-chips"></span></span>
           <button class="btn small refill" data-c="chips" disabled>무료 충전</button></div>
         <div class="pill"><span class="ic">💰</span>
-          <span class="amt"><small>맞고 냥</small><b id="w-nyang">-</b><span class="left" id="l-nyang"></span></span>
+          <span class="amt"><small>맞고 · 고스톱 냥</small><b id="w-nyang">-</b><span class="left" id="l-nyang"></span></span>
           <button class="btn small refill" data-c="nyang" disabled>무료 충전</button></div>
         <div class="pill"><span class="ic">🌟</span>
           <span class="amt"><small>해피코인</small><b id="w-coins">-</b><span class="left">게임 한 판을 끝낼 때마다 1코인</span></span></div>
@@ -464,7 +464,7 @@
         txt.className = 'txt';
         txt.append(
           Object.assign(document.createElement('b'), { textContent: '아래 카드를 눌러 게임을 골라 보세요' }),
-          Object.assign(document.createElement('small'), { textContent: `🪙 칩은 카지노, 💰 냥은 맞고에서 걸어요. ${formatAmount(minEntry(BASE_UNIT))}보다 적어지면 '무료 충전'으로 하루 ${REFILLS_PER_DAY}번 채울 수 있어요` }),
+          Object.assign(document.createElement('small'), { textContent: `🪙 칩은 카지노, 💰 냥은 맞고 · 고스톱에서 걸어요. ${formatAmount(minEntry(BASE_UNIT))}보다 적어지면 '무료 충전'으로 하루 ${REFILLS_PER_DAY}번 채울 수 있어요` }),
         );
         const close = Object.assign(document.createElement('button'), { type: 'button', className: 'close', textContent: '✕' });
         close.setAttribute('aria-label', '안내 닫기');

@@ -24,7 +24,7 @@ export function supabaseStore(sb: SupabaseClient): Store {
       const r = await sb.from('wallets').select('user_id,chips,nyang').in('user_id', userIds);
       const out: Record<string, number> = {};
       for (const w of (must(r) ?? []) as { user_id: string; chips: number; nyang: number }[]) {
-        out[w.user_id] = Number(game === 'matgo' ? w.nyang : w.chips);
+        out[w.user_id] = Number(game === 'matgo' || game === 'gostop' ? w.nyang : w.chips);
       }
       return out;
     },

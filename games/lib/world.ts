@@ -10,7 +10,7 @@ export interface WorldUser {
   isAdmin?: boolean;
 }
 
-export type GameId = 'matgo' | 'poker' | 'blackjack' | 'holdem' | 'roulette';
+export type GameId = 'matgo' | 'gostop' | 'poker' | 'blackjack' | 'holdem' | 'roulette';
 export type Currency = 'chips' | 'nyang';
 
 export interface SeatRow {
@@ -249,6 +249,7 @@ export interface SupabaseModule {
 export const world = {
   supabase: () => load<SupabaseModule>('supabase'),
   presence: () => load<PresenceModule>('presence'),
+  orientation: () => load<{ mountLandscape(o?: { home?: string }): void; enterLandscape(): void }>('orientation'),
   auth: () => load<AuthModule>('auth'),
   room: () => load<RoomModule>('room'),
   wallet: () => load<WalletModule>('wallet'),

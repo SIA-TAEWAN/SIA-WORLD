@@ -54,7 +54,7 @@ for (const f of files) {
     const file = path.basename(f);
     const first = file.replace(/\.sql$/, '').split('_')[1] ?? '';
     const hit = pkgs.filter((p) => (p !== 'games' && p.split('/')[1] === first) || textOf(p).includes(file));
-    if (['matgo', 'casino', 'poker', 'holdem', 'blackjack', 'roulette'].includes(first)) hit.push('games');
+    if (['matgo', 'gostop', 'casino', 'poker', 'holdem', 'blackjack', 'roulette'].includes(first)) hit.push('games');
     if (hit.length) hit.forEach((p) => pick.add(p));
     else all = true;
   }

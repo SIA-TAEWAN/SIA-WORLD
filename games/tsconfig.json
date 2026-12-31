@@ -33,6 +33,7 @@
   "include": [
     "lib",
     "matgo",
+    "gostop",
     "casino",
     "../supabase/functions/_shared"
   ]

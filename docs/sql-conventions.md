@@ -35,13 +35,13 @@ Shared functions that many game migrations redefine (as of 2026-12-28 — verify
 | `my_coin_history` (redefined whenever a way to pay or spend 해피코인 is added — `docs/economy.md` 코인 내역) | `20261225090507_coin_history.sql` |
 | `_coin_play_ok` · `_war_pvp_record` | `20261226123930_war_late_coin.sql` |
 | `_mission_pay` · `_daily_top_games` · `_prize_min_players` | `20261217031117_coin_economy_limits.sql` |
-| `_ai_min` · `roulette_pay` · `_invite_settle` | `20261218035941_review_2026_12_18.sql` |
+| `roulette_pay` · `_invite_settle` | `20261218035941_review_2026_12_18.sql` |
 | `lobby_feed` · `_pleague_stage` · `puzzle_league_start` | `20261215051434_bls.sql` |
 | `_character_games` | `20261208030521_yokai.sql` |
 | `_daily_games` | `20261208034706_daily_missions_shared.sql` |
 | `claim_attendance` · `weekend_event` | `20261217065157_new_account_reward_lock.sql` |
-| `apply_round_result` · `begin_round` · `_room_seats_ai` | `20261213040548_ai_bankroll.sql` |
-| `refill` · `_wallet_json` | `20261223080043_refill_5_per_day.sql` |
+| `apply_round_result` · `begin_round` · `_room_seats_ai` · card `create_room` / `join_room` · `_balance` · `_seat_count` · `_ai_min` · `refill` | `20261231120850_gostop.sql` |
+| `_wallet_json` | `20261223080043_refill_5_per_day.sql` |
 | `survival_finish` / `defense_finish` | `20261217070733_survival_mission_time.sql` / `20261217070734_defense_mission_time.sql` |
 | `_delete_character` · `my_blocks` · `_support_cleanup` | `20261226152050_support_retention.sql` |
 | `support_send` · `support_mine` · `support_seen` · `block_user` · `unblock_user` · `admin_support_list` · `admin_support_reply` | `20261225090732_support_block.sql` |
@@ -82,7 +82,7 @@ Migrations are checked in a real Postgres (PGlite) by scripts, run from the repo
 node --experimental-strip-types scripts/pg-<topic>.ts <pglite folder>
 ```
 
-- Site-wide: `scripts/pg-*.ts` — admin-ops · ai-bankroll · auto-close · character-delete · coin-gift · coin-history · coin-limits · community-event · duel · feed · hive-ach · invite · knights-coin · league · lock-notice · missions · nickname-words · puzzle-league · ranking-no-admin · require-open · reward-lock · sec-accounts · signup-guard · support · survival-defense-coin · weekend-ach, and the game ones kept at the root: ace-replay · ace3d · ov-fun · wall-replay. The ones for the Elemental games are in their private repositories (`SIA-TAEWAN/elemental-<folder>`, `scripts/pg-*.ts`): run them there after a migration that touches those games.
+- Site-wide: `scripts/pg-*.ts` — admin-ops · ai-bankroll · auto-close · character-delete · coin-gift · coin-history · coin-limits · community-event · duel · feed · gostop · hive-ach · invite · knights-coin · league · lock-notice · missions · nickname-words · puzzle-league · ranking-no-admin · require-open · reward-lock · sec-accounts · signup-guard · support · survival-defense-coin · weekend-ach, and the game ones kept at the root: ace-replay · ace3d · ov-fun · wall-replay. The ones for the Elemental games are in their private repositories (`SIA-TAEWAN/elemental-<folder>`, `scripts/pg-*.ts`): run them there after a migration that touches those games.
 - Per game: `games/<folder>/scripts/pg-check.ts` (or `pg-action-check.ts` for the `*-action` games); how to run them is in that game's `CLAUDE.md`.
 - A check that signs users up should back-date `profiles.created_at`, or the new-account reward lock applies (`scripts/pg-weekend-ach.ts` shows how) — locked accounts get no attendance / event coins, no per-play coin of the games the server does not re-play, and no ranking prize.
 

@@ -110,7 +110,7 @@ const WANT: Record<string, [string, string, string][]> = {
 };
 
 /** 본 로비에 나오면 안 되는 이름 (games.js 의 hidden 게임과 그 안의 게임) */
-const HIDDEN_NAMES = /맞고|카지노|포커|홀덤|블랙잭|룰렛|matgo|casino|poker|holdem|blackjack|roulette/i;
+const HIDDEN_NAMES = /맞고|고스톱|카지노|포커|홀덤|블랙잭|룰렛|matgo|gostop|casino|poker|holdem|blackjack|roulette/i;
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const fmt = (n: number) => n.toLocaleString('ko-KR');

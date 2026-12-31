@@ -16,7 +16,7 @@
 import { getRanking, formatAmount, RANKINGS } from './wallet.js';
 import { withTiers, tierSvg, tierOfPlace } from './rank.js';
 import { supabase } from './supabase.js';
-import { CARD_SITE, GAMES, isHidden, loadGameOpen, RANK_TABS, TAB_GAME, PLAY_TAB } from './games.js';
+import { CARD_SITE, GAMES, isHidden, loadGameOpen, RANK_TABS, TAB_GAME, PLAY_TAB, tabOpen } from './games.js';
 import { ALL_CHARACTER_IDS } from './characters.js';
 import { DAILY_ON, loadDailyRanking, localDailyDay } from './daily.js';
 import { isXmas, CANDY_STRIPE } from './season.js';
@@ -1464,7 +1464,7 @@ export function openRanking({ meId = null, first = null } = {}) {
   if (opened) return () => opened.querySelector('[data-close]')?.click();
   // 닫힌 게임 안에서 연 창(관리자가 미리 해 보는 중)은 그 게임 탭만 보이게 둔다. 로비에서는 열린 게임만
   const here = GAMES.find((g) => location.pathname.includes('/' + g.path));
-  const inside = here && gameOfTab(first) === here.id ? first : null;
+  const inside = here && (here.tabs ?? [here.id]).includes(first) ? first : null;
   if (!document.getElementById(STYLE_ID)) {
     const st = document.createElement('style');
     st.id = STYLE_ID;
@@ -3012,7 +3012,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     $('.me-line').textContent = '불러오는 중…';
     $('table').innerHTML = '';
     const open = lastOpen ?? Object.fromEntries(GAMES.map((g) => [g.id, g.open]));
-    const tabs = TAB_ORDER.filter((g) => tabInfo(g) && open[gameOfTab(g)]);
+    const tabs = TAB_ORDER.filter((g) => tabInfo(g) && tabOpen(g, open));
     try {
       const { rows } = await getOverallRanking(tabs);
       if (shown !== 'all' || seq !== overallSeq) return;
@@ -3057,7 +3057,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     }
   }
   // 열린 게임만 탭으로 남긴다 (inside 는 예외)
-  const visible = (open) => order.filter((g) => tabInfo(g) && (g === 'all' || g === PLEAGUE_TAB || open[gameOfTab(g)] || g === inside));
+  const visible = (open) => order.filter((g) => tabInfo(g) && (g === 'all' || g === PLEAGUE_TAB || tabOpen(g, open) || g === inside));
   // 오픈 여부(loadGameOpen)와 내 판 수(my_play_counts)는 어느 쪽이 먼저 올지 모른다: 둘 중 늦게 온 쪽에서 맨 앞 탭을 다시 고른다
   let counted = false;
   let lastOpen = null;

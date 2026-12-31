@@ -27,6 +27,7 @@ export interface SmokeGame {
 export const GAMES: SmokeGame[] = [
   // 맞고·카지노는 로그인 없이는 로비로 돌려보낸다 → 열리면서 오류가 없는지만 본다
   { dir: 'matgo', name: '맞고', query: '' },
+  { dir: 'gostop', name: '고스톱', query: '', landscape: true },
   { dir: 'casino', name: '카지노', query: '' },
   { dir: 'tank', name: '탱크', landscape: true, start: ['#ai','#start'] },
   { dir: 'running', name: '레이스', start: ['#run','#go'] },

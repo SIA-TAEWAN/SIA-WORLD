@@ -8,7 +8,7 @@ import { HandCat, compareHands, draws, evaluate7, evaluateOpen } from '../../sup
 import { estimateEquity } from '../../supabase/functions/_shared/holdem.ts';
 import { computeSidePots } from '../../supabase/functions/_shared/pots.ts';
 import { MULT, seasonCells, type BetKind, type RBet } from '../../supabase/functions/_shared/roulette.ts';
-import { applyGo, cardById, scoreCards, type MatgoPlayerPublic, type MatgoPublic } from '../../supabase/functions/_shared/matgo.ts';
+import { applyGo, cardById, hwatuRules, scoreCards, type MatgoPlayerPublic, type MatgoPublic } from '../../supabase/functions/_shared/matgo.ts';
 import { basicStrategy, cardPoint, type BjPlayAction } from '../../supabase/functions/_shared/blackjack.ts';
 
 // ───────────────────────── 세븐포커: 한 줄 힌트 ─────────────────────────
@@ -265,11 +265,11 @@ export interface MatgoStopPreview {
  */
 export function matgoStopPreview(pub: MatgoPublic, seat: number, baseUnit: number): MatgoStopPreview | null {
   const me = pub.players[seat];
-  const oppSeat = pub.seats.find((x) => x !== seat);
-  const opp = oppSeat === undefined ? undefined : pub.players[oppSeat];
-  if (!me || !opp) return null;
+  const opps = pub.seats.filter((x) => x !== seat).map((x) => pub.players[x]);
+  if (!me || !opps.length || opps.some((x) => !x)) return null;
+  const three = opps.length > 1;
+  const { piBak } = hwatuRules(pub.seats.length);
   const ws = scoreCards(flatCap(me), pub.gukjinAs);
-  const ls = scoreCards(flatCap(opp), pub.gukjinAs);
   const score = applyGo(ws.total, me.go);
   const multipliers: string[] = [];
   let multiplier = 1;
@@ -277,15 +277,26 @@ export function matgoStopPreview(pub: MatgoPublic, seat: number, baseUnit: numbe
     multipliers.push(label);
     multiplier *= x;
   };
-  if (ws.piPoints > 0 && ls.counts.pi >= 1 && ls.counts.pi <= 7) mul('피박', 2);
-  if (ws.gwangPoints > 0 && ls.counts.gwang === 0) mul('광박', 2);
+  // 상대마다의 박 (피박 · 광박). 3명이면 그 사람 몫만 두 배라 공통 배수에 넣지 않고 이름만 알린다
+  const baks = opps.map((opp) => {
+    const ls = scoreCards(flatCap(opp), pub.gukjinAs);
+    return [
+      ...(ws.piPoints > 0 && ls.counts.pi >= 1 && ls.counts.pi <= piBak ? ['피박'] : []),
+      ...(ws.gwangPoints > 0 && ls.counts.gwang === 0 ? ['광박'] : []),
+    ];
+  });
+  if (!three) for (const label of baks[0]) mul(label, 2);
   if (ws.counts.yeol >= 7) mul('멍박', 2);
-  if (opp.go > 0) mul('고박', 2);
-  for (let i = 0; i < me.shakes + opp.shakes; i++) mul('흔들기', 2);
-  for (let i = 0; i < me.bombs + opp.bombs; i++) mul('폭탄', 2);
+  if (!three && opps[0].go > 0) mul('고박', 2);
+  const all = [me, ...opps];
+  for (let i = 0; i < all.reduce((a, x) => a + x.shakes, 0); i++) mul('흔들기', 2);
+  for (let i = 0; i < all.reduce((a, x) => a + x.bombs, 0); i++) mul('폭탄', 2);
   if (pub.nagariMul > 1) mul(`나가리 ×${pub.nagariMul}`, pub.nagariMul);
-  const amount = score * baseUnit * multiplier;
-  return { score, multipliers, multiplier, amount, total: amount + ((me.ppeokBonus ?? 0) - (opp.ppeokBonus ?? 0)) * baseUnit };
+  const each = score * baseUnit * multiplier;
+  const amount = three ? baks.reduce((a, b) => a + each * 2 ** b.length, 0) : each;
+  if (three) for (const label of new Set(baks.flat())) multipliers.push(label);
+  const bonus = opps.reduce((a, x) => a + (me.ppeokBonus ?? 0) - (x.ppeokBonus ?? 0), 0);
+  return { score, multipliers, multiplier, amount, total: amount + bonus * baseUnit };
 }
 
 /** 배수 이름을 짧게 모은다: ['피박','흔들기','흔들기'] → '피박 ×2 · 흔들기 ×4' */
@@ -295,10 +306,15 @@ export function matgoMulText(multipliers: readonly string[]): string {
   return [...m].map(([k, n]) => (k.includes('×') ? k : `${k} ×${2 ** n}`)).join(' · ');
 }
 
-/** 상대 위험 한 줄: '상대 5점 · 손패 3장' (+ '위험!' — 맞고는 7점부터 스톱할 수 있으므로 5점 이상이면 가깝다) */
-export function matgoRiskText(opp: Pick<MatgoPlayerPublic, 'score' | 'handCount' | 'bombFill' | 'go'>): string {
+type RiskPlayer = Pick<MatgoPlayerPublic, 'score' | 'handCount' | 'bombFill' | 'go'>;
+/** 상대 위험 한 줄: '상대 5점 · 손패 3장' (+ '위험!' — 날 수 있는 점수(맞고 7 · 고스톱 3)까지 2점 이하로 남으면). 상대가 둘이면 아직 낼 패가 있는 사람 중 점수가 높은 쪽 */
+export function matgoRiskText(opps: RiskPlayer | readonly RiskPlayer[]): string {
+  const list = Array.isArray(opps) ? (opps as readonly RiskPlayer[]) : [opps as RiskPlayer];
+  const { win } = hwatuRules(list.length + 1);
+  const live = list.filter((x) => x.handCount + (x.bombFill ?? 0) > 0);
+  const opp = (live.length ? live : list).reduce((a, x) => (x.score > a.score ? x : a));
   const left = opp.handCount + (opp.bombFill ?? 0);
-  const near = opp.score >= 5 && left > 0;
+  const near = opp.score >= win - 2 && left > 0;
   return `상대 ${opp.score}점${opp.go ? ` (${opp.go}고)` : ''} · 손패 ${left}장${left === 0 ? ' · 더 못 내요' : near ? ' · 위험!' : ''}`;
 }
 
@@ -313,14 +329,16 @@ export interface MatgoChip {
  * 세 장 족보는 두 장을 모았고 남은 한 장을 상대가 먹지 않았을 때만 (이미 못 이루는 족보는 말하지 않는다).
  * 다 이룬 족보는 점수 내역에 나오므로 여기서는 뺀다
  */
-export function matgoChips(me: MatgoPlayerPublic, opp: MatgoPlayerPublic): MatgoChip[] {
+export function matgoChips(me: MatgoPlayerPublic, opp: MatgoPlayerPublic | readonly MatgoPlayerPublic[]): MatgoChip[] {
+  const opps = Array.isArray(opp) ? (opp as readonly MatgoPlayerPublic[]) : [opp as MatgoPlayerPublic];
+  const { piBak } = hwatuRules(opps.length + 1);
   const out: MatgoChip[] = [];
   const mine = flatCap(me).map(cardById);
-  const theirs = flatCap(opp).map(cardById);
+  const theirs = opps.flatMap(flatCap).map(cardById);
   // 박 경고: 상대가 그 족보로 점수를 냈거나 곧 낼 때
-  if (me.piCount >= 1 && me.piCount <= 7 && opp.piCount >= 8) out.push({ text: `피 ${me.piCount}장 · 피박 위험`, warn: true });
-  if (me.captured.gwang.length === 0 && opp.captured.gwang.length >= 2) out.push({ text: '광박 위험', warn: true });
-  if (opp.captured.yeol.length >= 6) out.push({ text: '멍박 위험', warn: true });
+  if (me.piCount >= 1 && me.piCount <= piBak && opps.some((x) => x.piCount >= 8)) out.push({ text: `피 ${me.piCount}장 · 피박 위험`, warn: true });
+  if (me.captured.gwang.length === 0 && opps.some((x) => x.captured.gwang.length >= 2)) out.push({ text: '광박 위험', warn: true });
+  if (opps.some((x) => x.captured.yeol.length >= 6)) out.push({ text: '멍박 위험', warn: true });
   const set = (name: string, has: (c: (typeof mine)[number]) => boolean) => {
     const n = mine.filter(has).length;
     if (n === 2 && !theirs.some(has)) out.push({ text: `${name} 2/3` });

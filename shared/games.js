@@ -20,6 +20,8 @@ export const GAMES = [
     path: 'games/tank/', image: 'shared/images/card-tank.png', open: true, channels: ['lobby:main'] },
   { id: 'matgo', name: '시아맞고', desc: '십이지신 화투로 즐기는 맞고',
     path: 'games/matgo/', image: 'shared/images/card-matgo.png', open: true, hidden: true, channels: ['card-lobby:matgo'] },
+  { id: 'gostop', name: '시아고스톱', desc: '셋이서 치는 십이지신 화투 · 가로 화면 · 최대 3명',
+    path: 'games/gostop/', image: 'shared/images/card-gostop.png', open: true, hidden: true, channels: ['card-lobby:gostop'], tabs: ['matgo'] },
   { id: 'casino', name: '시아카지노', desc: '세븐포커 · 텍사스 홀덤 · 블랙잭 · 십이지신 룰렛',
     path: 'games/casino/', image: 'shared/images/card-casino.png', open: true, hidden: true, channels: ['card-lobby:poker', 'card-lobby:holdem', 'card-lobby:blackjack', 'card-lobby:roulette'], plays: ['poker', 'holdem', 'blackjack', 'roulette'],
     // 카드 페이지(cards/)에서는 카지노 카드 대신 이 네 게임 카드로 나온다 (오픈 여부·접속 인원은 casino 하나로 같이)
@@ -146,7 +148,7 @@ export const GAMES = [
  */
 export const GROUPS = [
   { id: 'elemental', icon: '🔮', name: '엘리멘탈', top: true, games: ['knights', 'idle', 'hduel', 'hsummon', 'edungeon', 'ebell'] },
-  { id: 'cards', icon: '🃏', name: '카드·카지노', image: 'shared/images/group-cards.webp', games: ['matgo', 'casino'] },
+  { id: 'cards', icon: '🃏', name: '카드·카지노', image: 'shared/images/group-cards.webp', games: ['matgo', 'gostop', 'casino'] },
   { id: 'rpg', icon: '⚔️', name: '모험·RPG', image: 'shared/images/group-rpg.webp', games: ['twelve', 'tower', 'finger', 'card'] },
   { id: 'action', icon: '🔥', name: '액션·슈팅', image: 'shared/images/group-action.webp', games: ['survival', 'ace', 'charge'] },
   { id: 'sports', icon: '🏃', name: '스포츠', image: 'shared/images/group-sports.webp', games: ['race', 'volleyball'] },
@@ -186,9 +188,11 @@ export const isHidden = (id) => { const g = GAMES.find((x) => x.id === id); retu
 export const lobbyPath = (game) => (game?.hidden ? CARDS_PATH : 'index.html');
 
 /** 랭킹 창 탭 id들 (게임 목록 순서. 모든 게임 — 랭킹 창이 isHidden 으로 이 페이지에 보일 것만 고른다) */
-export const RANK_TABS = GAMES.flatMap((g) => g.tabs ?? [g.id]);
-/** 랭킹 탭 → 게임 id */
-export const TAB_GAME = Object.fromEntries(GAMES.flatMap((g) => (g.tabs ?? [g.id]).map((t) => [t, g.id])));
+export const RANK_TABS = [...new Set(GAMES.flatMap((g) => g.tabs ?? [g.id]))];
+/** 랭킹 탭 → 게임 id (여러 게임이 같이 쓰는 탭은 목록에서 먼저 나온 게임: 냥 랭킹 'matgo' = 맞고 · 고스톱) */
+export const TAB_GAME = Object.fromEntries(GAMES.flatMap((g) => (g.tabs ?? [g.id]).map((t) => [t, g.id])).reverse());
+/** 그 탭을 쓰는 게임이 하나라도 열려 있나 (open: 게임 id → 열림) */
+export const tabOpen = (tab, open) => GAMES.some((g) => (g.tabs ?? [g.id]).includes(tab) && !!open[g.id]);
 /** 해피코인 기록의 게임 id → 랭킹 탭 (그 게임의 첫 탭). 목록에 없는 id(예전 백발백중 'target')는 그 이름의 탭 (탭이 없으면 세지 않는다) */
 export const PLAY_TAB = Object.fromEntries(GAMES.flatMap((g) => (g.plays ?? [g.id]).map((p) => [p, (g.tabs ?? [g.id])[0]])));
 

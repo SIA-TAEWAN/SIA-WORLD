@@ -109,6 +109,9 @@ export interface TableCtx<P = any, Q = any> {
 }
 
 interface MoveRec {
+  hide: boolean;
+  /** 경유점 다음에 들르는 자리와 떠나는 시각 (먹자마자 빼앗긴 패) */
+  stop: { x: number; y: number; leave: number } | null;
   x: number;
   y: number;
   fromX: number;
@@ -138,10 +141,14 @@ export interface TrackOpts {
   via?: { x: number; y: number };
   /** 경유점에서 떠나는 시각 (지금부터 ms, 기본: 가져가기 차례) */
   viaLeave?: number;
+  /** 경유점 다음에 한 번 더 들렀다 가는 자리와 거기서 떠나는 시각 (지금부터 ms): 먹자마자 빼앗긴 패는 먼저 먹은 사람 자리를 거친다 */
+  stop?: { x: number; y: number; leave: number };
   /** 경유점에서의 크기 배율 (바닥 패 크기 ÷ 목표 크기) */
   viaScale?: number;
   /** 뒤집으며 출발 (더미에서 뒤집은 패) */
   flip?: boolean;
+  /** 출발하기 전에는 보이지 않는다 (상대가 아직 내지 않은 패가 앞면으로 미리 보이지 않게) */
+  hideFirst?: boolean;
   /** 첫 구간(출발 → 목표 또는 경유점)에 걸리는 시간 (ms, 기본 560). 내가 낸 패처럼 빨리 내려앉아야 하는 카드에 쓴다 */
   dur?: number;
   /** 움직이는 동안 다른 움직이는 카드보다 얼마나 위에 그릴지 (0~1 사이 작은 값: 늦게 내려앉는 카드일수록 크게) */
@@ -205,6 +212,12 @@ export interface GameUI<P = any, Q = any> {
    * (블랙잭: '딜러 블랙잭' 이펙트가 끝난 뒤에 칩 지급·회수. 없으면 컷인은 새 상태를 다 그린 뒤 맨 끝에 뜬다)
    */
   cutinHold?(ev: GameEventLite, t: TableCtx<P, Q>): boolean;
+  /** 카드 연출이 끝난 뒤 차례로 띄우는 컷인을 마지막 몇 개까지 (기본 3) */
+  cutinMax?: number;
+  /** 컷인 글자 아래에 같이 보여 줄 그림 (HTML. 흔든 석 장 등). 없으면 빈 글자 */
+  cutinArt?(ev: GameEventLite, t: TableCtx<P, Q>): string;
+  /** 결과 창이 떴다 (게임만의 승리 이펙트) */
+  onResult?(t: TableCtx<P, Q>, won: boolean, lost: boolean): void;
   /**
    * 판 정리 연출 (결과 창을 닫은 뒤): 카드를 더미로 모으는 등 게임에 맞게 테이블을 치우고, 걸리는 시간(ms)을 돌려준다.
    * 연출이 끝나면 테이블을 비우고 그제서야 레디 버튼을 켠다. 없으면 예전처럼 결과 창을 닫자마자 레디.
@@ -214,10 +227,10 @@ export interface GameUI<P = any, Q = any> {
   liveWallet?: boolean | ((pub: any) => number);
   /** AI가 없는 게임 (룰렛): 빈자리는 자리 줄·방 목록에 보이지 않는다 */
   noAi?: boolean;
-  /** false면 조작부 높이를 고정하지 않는다 (룰렛: 조작부가 베팅판이라 화면마다 크기가 다르다). 기본은 고정 */
+  /** false면 조작부 높이를 고정하지 않는다 (룰렛: 조작부가 베팅판이라 화면마다 크기가 다르다 · 맞고: 담요 위에 뜨는 팝업). 기본은 고정 */
   stableControls?: boolean;
-  /** 조작부를 처음에 잡아 둘 높이(px, 화면 너비를 받는다). 없으면 기본값 (휴대폰 210 · PC 150, 화면 높이의 1/4까지) */
-  controlsMin?(w: number): number;
+  /** 가로 전용 (shared/orientation.js): 세로로 들면 안내를 덮고, 방 만들기 · 입장 · 레디를 누를 때 안드로이드는 전체 화면 + 가로로 잠근다 */
+  landscape?: boolean;
   /** 카드를 한 장씩 나눠 줄 때 간격(ms). 기본 110 */
   dealGap?: number;
   /**
@@ -297,6 +310,7 @@ const LEAVE_NOTE: Partial<Record<GameId, string>> = {
   holdem: `나가면 이번 판은 자동으로 체크하고, 콜해야 하면 폴드해요. 이미 낸 칩은 판 결과대로 정산되고, ${BUSY_NOTE}`,
   blackjack: `나가면 아직 걸지 않았으면 이번 판은 쉬고, 이미 걸었으면 스탠드해요. 결과는 내 지갑에 반영되고, ${BUSY_NOTE}`,
   matgo: `나가면 이번 판은 AI가 대신하고 결과는 내 지갑에 반영돼요. ${BUSY_NOTE}`,
+  gostop: `나가면 이번 판은 AI가 대신하고 결과는 내 지갑에 반영돼요. ${BUSY_NOTE}`,
   // 룰렛: 나가면 자리는 바로 비고, 확정한 베팅은 이미 빠져 결과대로 지급된다 (다른 방 입장도 막지 않는다)
   roulette: '나가도 이미 확정한 베팅은 결과대로 내 지갑에 반영돼요.',
 };
@@ -366,7 +380,7 @@ interface SoundModule {
   stopBgm(): void;
 }
 let snd: SoundModule | null = null;
-/** 배경음 폴더 (shared/audio/bgm/<폴더>): 맞고는 matgo, 카지노 네 게임은 casino */
+/** 배경음 폴더 (shared/audio/bgm/<폴더>): 맞고 · 고스톱은 matgo, 카지노 네 게임은 casino */
 let bgmGame = 'matgo';
 let bgmWant: 'main' | 'boss' | 'win' | 'lose' = 'main';
 /** 배경음 장면 (같은 곡이면 아무 일 없다. 모듈을 아직 못 불러왔으면 불러온 뒤에 튼다) */
@@ -424,12 +438,21 @@ function loadPhaser(): Promise<typeof PhaserNS> {
 /** 미리 받기 (실패해도 아무 일 없다) */
 const prefetchPhaser = () => void loadPhaser().catch(() => undefined);
 
+/** 가로 전용 게임: 안내를 붙이고, 판으로 들어가는 버튼을 누르는 순간(터치 안에서만 된다) 가로로 잠근다 */
+function useLandscape() {
+  void world.orientation().then((o) => {
+    o.mountLandscape({ home: worldHome() });
+    document.addEventListener('click', (e) => (e.target as Element | null)?.closest?.('#c-go, .room-row button[data-id], #ready') && o.enterLandscape(), true);
+  }).catch(() => undefined);
+}
+
 export async function bootGame(ui: GameUI) {
   document.title = ui.title;
   linkThemeCss();
-  bgmGame = ui.game === 'matgo' ? 'matgo' : 'casino';
+  bgmGame = ui.game === 'matgo' || ui.game === 'gostop' ? 'matgo' : 'casino';
   loadSound();
   loadSeason();
+  if (ui.landscape) useLandscape();
   // 공용 모듈은 아래에서 차례로 기다리지만 받기는 한꺼번에 시작한다 (모듈마다 왕복을 한 번씩 기다리지 않게. 실행 순서는 그대로)
   for (const load of [world.theme, world.auth, world.room, world.wallet, world.zodiac, world.presence]) void load().catch(() => undefined);
   {
@@ -847,7 +870,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
   /** 순서별 출발 시각: 낸 패 0 → 뒤집은 패 0.76초 → 가져가기 1.65초 */
   const ORDER_AT = [0, 650, 1400];
   const MOVE_MS = FX.MOVE_MS;
-  const moveEnd = (r: MoveRec) => (r.via ? r.s2 + MOVE_MS : r.s1 + r.dur);
+  const moveEnd = (r: MoveRec) => (r.stop ? r.stop.leave + MOVE_MS : r.via ? r.s2 + MOVE_MS : r.s1 + r.dur);
   /** 시각 t의 위치·기울기·크기 */
   const posAt = (r: MoveRec, t: number) => {
     const leg = (fx: number, fy: number, tx2: number, ty2: number, p: number) => {
@@ -873,7 +896,12 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     // 경유점(바닥)에서 잠깐 머문 뒤 목표(먹은 패 자리)로
     if (t <= r.s2) return { x: r.via.x, y: r.via.y, angle: 0, sx: r.viaScale, sy: r.viaScale };
     const p2 = Math.min(1, (t - r.s2) / MOVE_MS);
-    const b = leg(r.via.x, r.via.y, r.x, r.y, p2);
+    if (r.stop && p2 >= 1) {
+      // 한 번 더 들른 자리에서 머문 뒤 목표로
+      const c = leg(r.stop.x, r.stop.y, r.x, r.y, Math.max(0, Math.min(1, (t - r.stop.leave) / MOVE_MS)));
+      return { x: c.x, y: c.y, angle: Math.sin(Math.PI * c.e) * c.tilt, sx: 1, sy: 1 };
+    }
+    const b = leg(r.via.x, r.via.y, r.stop?.x ?? r.x, r.stop?.y ?? r.y, p2);
     const sc = r.viaScale + (1 - r.viaScale) * b.e;
     return { x: b.x, y: b.y, angle: Math.sin(Math.PI * b.e) * b.tilt, sx: sc, sy: sc };
   };
@@ -1216,10 +1244,13 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
             s1,
             // 경유점(바닥)에 내려앉은 뒤 '가져가기' 차례에 떠난다
             s2: via ? Math.max(s1 + dur + 120, now + (opts.viaLeave ?? ORDER_AT[2])) : s1,
+            stop: null,
+            hide: animate && !prev && !!opts.hideFirst,
             flip: animate && !!opts.flip,
             scale0: animate && opts.fromScale && Math.abs(opts.fromScale - 1) > 0.05 ? opts.fromScale : 1,
             viaScale: via ? (opts.viaScale ?? 1) : 1,
           };
+          if (via && opts.stop) rec.stop = { x: opts.stop.x, y: opts.stop.y, leave: Math.max(rec.s2 + MOVE_MS + 60, now + opts.stop.leave) };
           moves.set(key, rec);
           if (animate && opts.sound) sfx(opts.sound, { delay: Math.max(0, rec.s1 - now) });
           if (animate && opts.onLand && scene) {
@@ -1237,6 +1268,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
           const t = performance.now();
           const at = posAt(r, t);
           obj.setPosition(at.x, at.y).setAngle(at.angle).setScale(at.sx, at.sy);
+          if (r.hide) obj.setVisible(t >= r.s1);
           // 움직이는 동안은 위로. over: 같은 때 움직이는 카드끼리의 위아래 (늦게 내려앉는 카드가 위)
           obj.setDepth(opts.depth ?? (t >= r.s1 && t < end ? 11 + (opts.over ?? 0) : 10));
         };
@@ -1391,7 +1423,6 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
    */
   let ctlLockH = 0;
   let ctlLockW = 0;
-  let ctlLockH0 = 0; // 처음 잡은 높이 (게임이 정한 controlsMin 은 상한보다 커도 지킨다)
   const lockControls = () => {
     if (ui.stableControls === false) return;
     const el = root.querySelector<HTMLElement>('#controls');
@@ -1405,12 +1436,11 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     if (ctlLockW !== window.innerWidth) {
       ctlLockW = window.innerWidth;
       // 처음부터 넉넉히 잡아 둔다 (대기 → 베팅 → 진행으로 넘어가도 테이블 크기가 그대로이게). 화면 높이의 1/4까지만
-      ctlLockH = ui.controlsMin ? ui.controlsMin(window.innerWidth) : Math.min(window.innerWidth < 700 ? 210 : 150, Math.round(window.innerHeight * 0.25));
-      ctlLockH0 = ctlLockH;
+      ctlLockH = Math.min(window.innerWidth < 700 ? 210 : 150, Math.round(window.innerHeight * 0.25));
     }
     el.style.minHeight = '';
     // 가장 컸던 높이를 유지하되 화면의 1/3 까지만: 한 번 큰 조작부(베팅 판 등)가 떴다고 판 내내 테이블이 작아지지 않게
-    ctlLockH = Math.min(Math.max(ctlLockH, el.offsetHeight), Math.max(ctlLockH0, Math.round(window.innerHeight * 0.34)));
+    ctlLockH = Math.min(Math.max(ctlLockH, el.offsetHeight), Math.round(window.innerHeight * 0.34));
     el.style.minHeight = `${ctlLockH}px`;
   };
   const paintControls = () => {
@@ -1627,6 +1657,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     }
     // 진 판: 화면이 잠깐 살짝 어두워졌다 돌아온다 (가볍게)
     if (lost) sigh($(root, '#stage'));
+    ui.onResult?.(c, won, lost);
     // 결과 창이 상단 바의 💬 를 가린다 → 결과 창 안에서도 한마디를 보낼 수 있게
     const eo = d.querySelector<HTMLButtonElement>('[data-emote-open]');
     eo?.addEventListener('click', () => toggleEmotePop(eo));
@@ -1698,7 +1729,8 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     cutinUntil = Math.max(cutinUntil, performance.now() + CUTIN_MS);
     const av = typeof e.seat === 'number' ? c.seatAvatar(e.seat) : null;
     const el = $(root, '#cutin');
-    el.innerHTML = `<div>${av ? `<img src="${m.z.fullUrl(av)}" alt=""/>` : ''}<span style="--n:${Math.max(4, [...text].length)}">${esc(text)}</span></div>`;
+    const art = ui.cutinArt?.(e, c) ?? '';
+    el.innerHTML = `<div${art ? ' class="art"' : ''}>${av ? `<img src="${m.z.fullUrl(av)}" alt=""/>` : ''}<span style="--n:${Math.max(4, [...text].length)}">${esc(text)}</span>${art}</div>`;
     el.classList.remove('show');
     void el.offsetWidth;
     el.classList.add('show');
@@ -1739,6 +1771,8 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     const show = (e: GameEventLite, text: string) => showCutin(c, e, text);
     // 띄울 때가 정해진 컷인은 그 순간에 (각각), 나머지는 마지막 것 하나를 카드 연출이 모두 끝난 뒤에
     const untimed: typeof hits = [];
+    // 때가 정해진 컷인이 모두 끝나는 때 (나머지 컷인이 그것을 지우지 않게)
+    let timedEnd = 0;
     for (const h of hits) {
       let delay: number | null = null;
       try {
@@ -1749,14 +1783,21 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
       if (delay === null || reduceMotion) untimed.push(h);
       else {
         const d = Math.max(0, delay);
-        cutinUntil = Math.max(cutinUntil, performance.now() + d + CUTIN_MS);
+        timedEnd = Math.max(timedEnd, performance.now() + d + CUTIN_MS);
+        cutinUntil = Math.max(cutinUntil, timedEnd);
         setTimeout(() => show(h.e, h.text), d);
       }
     }
     // 나머지는 카드 연출이 끝난 뒤에 차례로 하나씩 (마지막 3개까지: '스톱!' → '광박!' …)
-    const tail = untimed.slice(-3);
-    if (tail.length && !reduceMotion) cutinUntil = Math.max(cutinUntil, Math.max(animEnd, performance.now()) + 150 + tail.length * CUTIN_MS);
-    tail.forEach((h, i) => afterAnim(() => (i ? setTimeout(() => show(h.e, h.text), i * CUTIN_MS) : show(h.e, h.text))));
+    const tail = untimed.slice(-(ui.cutinMax ?? 3));
+    if (tail.length && !reduceMotion) cutinUntil = Math.max(cutinUntil, Math.max(animEnd, timedEnd, performance.now()) + 150 + tail.length * CUTIN_MS);
+    tail.forEach((h, i) =>
+      afterAnim(() => {
+        const wait = Math.max(0, timedEnd - performance.now()) + i * CUTIN_MS;
+        if (wait > 0) setTimeout(() => show(h.e, h.text), wait);
+        else show(h.e, h.text);
+      }),
+    );
   };
 
   /** 대기 중인데 사람이 모두 레디면 판을 시작한다 (서버가 다시 확인하므로 여러 명이 불러도 안전) */

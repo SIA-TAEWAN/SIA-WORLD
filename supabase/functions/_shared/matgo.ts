@@ -1,5 +1,5 @@
 /**
- * 시아맞고 규칙 엔진 (2인 고스톱 · 맞고).
+ * 화투 규칙 엔진: 시아맞고(2명)와 시아고스톱(3명, gostop.ts)이 같이 쓴다. 인원에 따라 다른 숫자는 HWATU_RULES 한 곳에만 둔다.
  *
  * engine.ts 규격을 따른다: 순수 TS, 상태는 JSON, 입력 상태는 고치지 않고 새 상태를 돌려준다,
  * 난수는 인자로 받은 Rng만 쓴다, 규칙 위반은 EngineError.
@@ -83,6 +83,23 @@ const MONTH_SPECS: CardSpec[][] = [
   /* 11월 */ [['gwang', 'gwang'], ['ssangpi', 'pi', { ssangpi: true }], ['pi1', 'pi'], ['pi2', 'pi']],
   /* 12월 */ [['gwang', 'gwang', { bigwang: true }], ['yeol', 'yeol'], ['tti', 'tti'], ['ssangpi', 'pi', { ssangpi: true }]],
 ];
+
+/** 인원에 따라 다른 규칙 */
+export interface HwatuRules {
+  /** 처음 받는 손패 · 바닥 장수 */
+  hand: number;
+  floor: number;
+  /** 나는 점수 (총통 · 삼뻑도 이 점수로 이긴다) */
+  win: number;
+  /** 피박: 진 사람의 피가 1장 이상 이 장수 이하 */
+  piBak: number;
+  /** AI: 상대 점수가 이만큼이면, 또는 손패가 이만큼 남으면 스톱 */
+  aiStopScore: number;
+  aiStopHand: number;
+}
+const RULES_2: HwatuRules = { hand: 10, floor: 8, win: 7, piBak: 7, aiStopScore: 5, aiStopHand: 3 };
+const RULES_3: HwatuRules = { hand: 7, floor: 6, win: 3, piBak: 5, aiStopScore: 2, aiStopHand: 2 };
+export const hwatuRules = (players: number): HwatuRules => (players === 3 ? RULES_3 : RULES_2);
 
 const DAN_NAME: Record<DanKind, string> = { hong: '홍단', cheong: '청단', cho: '초단' };
 
@@ -271,6 +288,8 @@ export interface MatgoState {
   samPpeok?: number | null;
   gukjinAs: GukjinUse | null;
   go: number[];
+  /** (3명) 각자 마지막으로 고를 부른 때 (사건 번호, 없으면 0): 독박 쓸 사람을 가린다 */
+  goAt?: number[];
   /** 마지막 고 때 점수 (이보다 올라야 다시 고/스톱을 묻는다) */
   goScore: number[];
   shakes: number[];
@@ -340,6 +359,15 @@ export type MatgoChoice =
   | { kind: 'gukjin'; seat: number }
   | { kind: 'goStop'; seat: number; score: number; go: number };
 
+export interface HwatuPayer {
+  seat: number;
+  multipliers: string[];
+  multiplier: number;
+  amount: number;
+  covers: boolean;
+  covered: boolean;
+}
+
 export interface MatgoSummary {
   result: 'win' | 'nagari';
   winner: number | null;
@@ -366,6 +394,8 @@ export interface MatgoSummary {
    * units = 기본금의 몇 배인가 (0 · 2 · 3 · 5 · 6). 예전 판 결과에는 없을 수 있다
    */
   ppeoks: { seat: number; count: number; bonus: number; units?: number }[];
+  /** (3명) 진 사람마다 낼 금액: multipliers 는 그 사람만의 박, covers = 독박으로 다른 사람 몫까지 냄, covered = 독박 덕에 안 냄 */
+  payers?: HwatuPayer[];
   /** 자리별 최종 증감 (점수 금액 + 뻑 보너스, 내는 사람이 가진 만큼까지) */
   net: Record<number, number>;
 }
@@ -462,20 +492,23 @@ function bombableMonths(hand: string[], floor: string[]): number[] {
 // ───────────────────────────── 시작 ─────────────────────────────
 
 export interface Deal {
-  hands: [string[], string[]];
+  hands: string[][];
   floor: string[];
   pile: string[];
 }
 
 /**
- * 섞인 48장으로 패 나누기: 앞 10장 = 첫째 자리 손패, 다음 10장 = 둘째 자리, 다음 8장 = 바닥, 나머지 20장 = 더미.
+ * 섞인 48장으로 패 나누기. 맞고: 앞 10장 = 첫째 자리 손패, 다음 10장 = 둘째 자리, 다음 8장 = 바닥, 나머지 20장 = 더미.
+ * 고스톱: 7장씩 셋, 바닥 6장, 더미 21장.
  * 바닥에 같은 달 4장이 깔리면 무효(null) → 다시 섞는다.
  */
-export function dealOrder(order: readonly string[]): Deal | null {
+export function dealOrder(order: readonly string[], players = 2): Deal | null {
   if (order.length !== 48) throw new EngineError('카드는 48장이어야 합니다');
-  const floor = order.slice(20, 28);
+  const { hand, floor: onFloor } = hwatuRules(players);
+  const dealt = hand * players;
+  const floor = order.slice(dealt, dealt + onFloor);
   for (let m = 1; m <= 12; m++) if (sameMonth(floor, m).length === 4) return null;
-  return { hands: [order.slice(0, 10), order.slice(10, 20)], floor, pile: order.slice(28) };
+  return { hands: Array.from({ length: players }, (_, i) => order.slice(i * hand, (i + 1) * hand)), floor, pile: order.slice(dealt + onFloor) };
 }
 
 interface SetupOpts {
@@ -492,7 +525,9 @@ interface SetupOpts {
 }
 
 function setup(o: SetupOpts): MatgoState {
-  if (o.seats.length !== 2) throw new EngineError('맞고는 2명이 합니다');
+  const n = o.seats.length;
+  if (n !== 2 && n !== 3) throw new EngineError('화투는 2명 또는 3명이 합니다');
+  const zeros = () => Array.from({ length: n }, () => 0);
   const s: MatgoState = {
     v: 1,
     seats: o.seats.map((x) => x.seat),
@@ -510,16 +545,16 @@ function setup(o: SetupOpts): MatgoState {
     captured: o.captured.map((c) => c.slice()),
     ppeok: [],
     ppeokBy: {},
-    ppeokCount: [0, 0],
-    turns: [0, 0],
-    ppeokUnits: [0, 0],
+    ppeokCount: zeros(),
+    turns: zeros(),
+    ppeokUnits: zeros(),
     samPpeok: null,
     gukjinAs: null,
-    go: [0, 0],
-    goScore: [0, 0],
-    shakes: [0, 0],
-    bombs: [0, 0],
-    fill: [0, 0],
+    go: zeros(),
+    goScore: zeros(),
+    shakes: zeros(),
+    bombs: zeros(),
+    fill: zeros(),
     ctx: null,
     choice: null,
     chongtong: null,
@@ -528,8 +563,8 @@ function setup(o: SetupOpts): MatgoState {
     events: [],
     evSeq: 0,
   };
-  // 총통: 처음 받은 손패에 같은 달 4장 → 즉시 승리 (둘 다면 선 우선)
-  for (const i of [o.first, 1 - o.first]) {
+  // 총통: 처음 받은 손패에 같은 달 4장 → 즉시 승리 (여럿이면 선부터)
+  for (const i of zeros().map((_, k) => (o.first + k) % n)) {
     for (let m = 1; m <= 12; m++) {
       const four = sameMonth(s.hands[i], m);
       if (four.length === 4) {
@@ -546,32 +581,32 @@ function setup(o: SetupOpts): MatgoState {
 
 /** 테스트용: 손패·바닥·더미를 직접 정해 상태 만들기 (총통 판정은 실제와 같이 한다) */
 export interface MatgoTestSetup {
-  hands: [string[], string[]];
+  hands: string[][];
   floor: string[];
   pile: string[];
-  captured?: [string[], string[]];
-  /** 차례 (idx 0/1, 기본 0) */
+  captured?: string[][];
+  /** 차례 (idx, 기본 0) */
   turn?: number;
-  /** 선 (idx 0/1, 기본 turn) */
+  /** 선 (idx, 기본 turn) */
   first?: number;
   seats?: SeatInfo[];
   baseUnit?: number;
   nagariMul?: number;
-  go?: [number, number];
-  goScore?: [number, number];
+  go?: number[];
+  goScore?: number[];
   ppeok?: number[];
   /** 이번 판에 각자 이미 낸 뻑 횟수 */
-  ppeokCount?: [number, number];
+  ppeokCount?: number[];
   /** 이번 판에 각자 이미 둔 차례 수 (기본 0) */
-  turns?: [number, number];
+  turns?: number[];
   /** 각자 이미 받은 뻑 보너스 몫 (기본금의 몇 배, 기본 0) */
-  ppeokUnits?: [number, number];
+  ppeokUnits?: number[];
   gukjinAs?: GukjinUse | null;
-  fill?: [number, number];
+  fill?: number[];
 }
 
 export function makeTestState(o: MatgoTestSetup): MatgoState {
-  const all = [...o.hands[0], ...o.hands[1], ...o.floor, ...o.pile, ...(o.captured?.[0] ?? []), ...(o.captured?.[1] ?? [])];
+  const all = [...o.hands.flat(), ...o.floor, ...o.pile, ...(o.captured ?? []).flat()];
   all.forEach(cardById);
   if (new Set(all).size !== all.length) throw new EngineError('카드가 중복되었습니다');
   const turn = o.turn ?? 0;
@@ -579,6 +614,7 @@ export function makeTestState(o: MatgoTestSetup): MatgoState {
     seats: o.seats ?? [
       { seat: 0, kind: 'human', name: '나', stack: null },
       { seat: 1, kind: 'ai', name: 'AI 호랑이', stack: null },
+      ...(o.hands.length === 3 ? [{ seat: 2, kind: 'ai', name: 'AI 토끼', stack: null } as SeatInfo] : []),
     ],
     baseUnit: o.baseUnit ?? 100,
     nagariMul: o.nagariMul ?? 1,
@@ -587,7 +623,7 @@ export function makeTestState(o: MatgoTestSetup): MatgoState {
     hands: o.hands,
     floor: o.floor,
     pile: o.pile,
-    captured: o.captured ?? [[], []],
+    captured: o.captured ?? o.hands.map(() => []),
     redeals: 0,
   });
   if (o.go) s.go = o.go.slice();
@@ -609,9 +645,15 @@ function idxOf(s: MatgoState, seat: number): number {
   return i;
 }
 
-/** 상대 피 1장 빼앗기: 일반 피 → 없으면 쌍피(국진 쌍피 포함) → 없으면 없음 */
+/** 나 말고 다른 사람들 (idx, 내 다음 차례부터) */
+const othersOf = (s: MatgoState, me: number): number[] => s.seats.slice(1).map((_, k) => (me + k + 1) % s.seats.length);
+const rulesOf = (s: MatgoState) => hwatuRules(s.seats.length);
+
+/** 상대마다 피 1장 빼앗기: 일반 피 → 없으면 쌍피(국진 쌍피 포함) → 없으면 없음 */
 function stealPi(s: MatgoState, thief: number, reason: string): void {
-  const victim = 1 - thief;
+  for (const victim of othersOf(s, thief)) stealFrom(s, thief, victim, reason);
+}
+function stealFrom(s: MatgoState, thief: number, victim: number, reason: string): void {
   const cap = s.captured[victim];
   const normal = cap.find((id) => {
     const c = cardById(id);
@@ -732,11 +774,11 @@ function finalize(s: MatgoState, me: number): void {
         toFloor.push(P, F);
         s.ppeok.push(m);
         s.ppeokBy = { ...(s.ppeokBy ?? {}), [String(m)]: me };
-        const counts = s.ppeokCount ?? [0, 0];
+        const counts = s.ppeokCount ?? s.seats.map(() => 0);
         // 예전 저장 상태(새 칸 없음): 이미 난 뻑은 그때 규칙대로 셈해 두고, 차례를 모르므로 이번 뻑에는 보너스가 없다
         const units = s.ppeokUnits ?? counts.map(ppeokBonusUnits);
         // 완전 첫뻑: 내 첫 차례이고 상대는 아직 한 번도 두지 않았다 (그 판의 맨 첫 패)
-        const opening = !!s.turns && s.turns[me] === 1 && s.turns[1 - me] === 0;
+        const opening = !!s.turns && s.turns[me] === 1 && othersOf(s, me).every((i) => s.turns![i] === 0);
         const bonus = ppeokBonusFor(s.turns ? s.turns[me] : null, counts[me], units[me], opening);
         units[me] += bonus;
         counts[me] += 1;
@@ -803,7 +845,7 @@ function finalize(s: MatgoState, me: number): void {
 function afterTurn(s: MatgoState, me: number): void {
   s.phase = 'play';
   const sc = scoreCards(s.captured[me], s.gukjinAs).total;
-  if (sc >= 7 && sc > s.goScore[me]) {
+  if (sc >= rulesOf(s).win && sc > s.goScore[me]) {
     if (outOfCards(s, me)) return finish(s, me, true);
     s.phase = 'goStop';
     return;
@@ -812,15 +854,16 @@ function afterTurn(s: MatgoState, me: number): void {
 }
 
 function nextTurn(s: MatgoState, me: number): void {
-  const other = 1 - me;
-  if (outOfCards(s, me) && outOfCards(s, other)) {
+  // 다음 차례: 패가 남은 다음 사람 (아무도 없으면 나)
+  const next = [...othersOf(s, me), me].find((i) => !outOfCards(s, i));
+  if (next === undefined) {
     s.phase = 'done';
     s.winner = null;
     ev(s, 'nagari', null, { next: s.nagariMul * 2 });
     return;
   }
   s.phase = 'play';
-  s.turn = outOfCards(s, other) ? me : other;
+  s.turn = next;
 }
 
 function finish(s: MatgoState, w: number, auto: boolean): void {
@@ -829,26 +872,45 @@ function finish(s: MatgoState, w: number, auto: boolean): void {
   const sc = scoreCards(s.captured[w], s.gukjinAs).total;
   ev(s, 'stop', w, { score: sc, auto });
   const sum = summarize(s)!;
-  const loser = 1 - w;
-  const map: Record<string, string> = { 피박: 'pibak', 광박: 'gwangbak', 멍박: 'meongbak', 고박: 'gobak' };
-  for (const label of sum.multipliers) if (map[label]) ev(s, map[label], loser);
+  const map: Record<string, string> = { 피박: 'pibak', 광박: 'gwangbak', 멍박: 'meongbak', 고박: 'gobak', 독박: 'gobak' };
+  if (sum.payers) {
+    // 3명: 멍박은 이긴 사람 패로 정해지므로 한 번만, 나머지 박은 그 박을 쓴 사람 자리로
+    if (sum.multipliers.includes('멍박')) ev(s, 'meongbak', w);
+    for (const p of sum.payers) {
+      if (p.covers) ev(s, 'gobak', idxOf(s, p.seat));
+      for (const label of p.multipliers) if (map[label]) ev(s, map[label], idxOf(s, p.seat));
+    }
+    return;
+  }
+  for (const label of sum.multipliers) if (map[label]) ev(s, map[label], 1 - w);
 }
 
 // ───────────────────────────── 정산 ─────────────────────────────
 
-/** 뻑 보너스와 최종 증감: 점수 금액(amount, 이긴 사람 w)에 뻑 보너스를 더하고, 내는 사람이 가진 만큼까지만 */
-function ppeokSettle(s: MatgoState, w: number | null, amount: number) {
-  const counts = s.ppeokCount ?? [0, 0];
+/**
+ * 뻑 보너스와 최종 증감. owes = 자리마다 이긴 사람 w 에게 낼 점수 금액 (idx 순). 뻑 보너스는 상대마다 받는다.
+ * 내는 사람은 가진 만큼까지만 내고, 받는 사람이 여럿이면 (3명에서 진 사람의 뻑 보너스가 더 클 때) 받을 몫에 비례해 나눈다
+ */
+function ppeokSettle(s: MatgoState, w: number | null, owes: number[]) {
+  const n = s.seats.length;
+  const counts = s.ppeokCount ?? s.seats.map(() => 0);
   // 예전 저장 상태(새 칸 없음)는 그때 규칙(횟수 기준)으로
   const units = s.ppeokUnits ?? counts.map(ppeokBonusUnits);
-  const bonus = units.map((n) => n * s.baseUnit);
+  const bonus = units.map((x) => x * s.baseUnit);
   const ppeoks = s.seats.map((seat, i) => ({ seat, count: counts[i], bonus: bonus[i], units: units[i] })).filter((x) => x.count > 0);
-  // 첫째 자리(idx 0)가 받는 금액 (음수면 낸다)
-  let d0 = bonus[0] - bonus[1] + (w === 0 ? amount : w === 1 ? -amount : 0);
-  const cap = (stack: number | null, v: number) => (stack === null ? v : Math.min(v, Math.max(0, stack)));
-  d0 = d0 < 0 ? -cap(s.stacks[0], -d0) : cap(s.stacks[1], d0);
-  const net: Record<number, number> = { [s.seats[0]]: d0 === 0 ? 0 : d0, [s.seats[1]]: d0 === 0 ? 0 : -d0 };
-  return { ppeoks, net, paid: Math.abs(d0) };
+  const allBonus = bonus.reduce((a, x) => a + x, 0);
+  const allOwed = owes.reduce((a, x) => a + x, 0);
+  // 받을 몫 (음수면 낸다)
+  const raw = s.seats.map((_, i) => bonus[i] * n - allBonus + (i === w ? allOwed : -owes[i]));
+  const pays = raw.map((v, i) => (v >= 0 ? 0 : s.stacks[i] === null ? -v : Math.min(-v, Math.max(0, s.stacks[i]!))));
+  const paid = pays.reduce((a, x) => a + x, 0);
+  const wants = raw.reduce((a, v) => a + Math.max(0, v), 0);
+  const gets = raw.map((v) => (v > 0 && wants > 0 ? Math.floor((paid * v) / wants) : 0));
+  const rest = paid - gets.reduce((a, x) => a + x, 0);
+  if (rest > 0) gets[raw.indexOf(Math.max(...raw))] += rest;
+  const net: Record<number, number> = {};
+  s.seats.forEach((seat, i) => (net[seat] = pays[i] > 0 ? -pays[i] : gets[i]));
+  return { ppeoks, net, paid };
 }
 
 function summarize(s: MatgoState): MatgoSummary | null {
@@ -857,10 +919,12 @@ function summarize(s: MatgoState): MatgoSummary | null {
     return {
       result: 'nagari', winner: null, loser: null, chongtong: false, breakdown: [], baseScore: 0, goCount: 0,
       goBonus: 0, goMultiplier: 1, score: 0, multipliers: [], multiplier: 1, baseUnit: s.baseUnit, amount: 0,
-      nextNagari: s.nagariMul * 2, samPpeok: false, ...ppeokSettle(s, null, 0),
+      nextNagari: s.nagariMul * 2, samPpeok: false, ...ppeokSettle(s, null, s.seats.map(() => 0)),
     };
   }
-  const w = s.winner, l = 1 - w;
+  const w = s.winner, losers = othersOf(s, w);
+  const three = losers.length > 1;
+  const { win, piBak } = rulesOf(s);
   const multipliers: string[] = [];
   let multiplier = 1;
   const mul = (label: string, x: number) => {
@@ -871,15 +935,18 @@ function summarize(s: MatgoState): MatgoSummary | null {
   let baseScore: number, goCount = 0, goBonus = 0, goMultiplier = 1, score: number;
 
   const sam = s.samPpeok === w;
+  /** 그 사람만의 박 (피박 · 광박) */
+  const baks = losers.map(() => [] as string[]);
+  /** (3명) 독박: 고를 부르고 진 사람이 다른 사람 몫까지 낸다. 둘 다 불렀으면 나중에 부른 사람 */
+  let solo: number | null = null;
   if (sam) {
-    breakdown = [{ label: '삼뻑', points: SAM_PPEOK_SCORE }];
-    baseScore = score = SAM_PPEOK_SCORE;
+    breakdown = [{ label: '삼뻑', points: win }];
+    baseScore = score = win;
   } else if (s.chongtong) {
-    breakdown = [{ label: '총통', points: 7 }];
-    baseScore = score = 7;
+    breakdown = [{ label: '총통', points: win }];
+    baseScore = score = win;
   } else {
     const ws = scoreCards(s.captured[w], s.gukjinAs);
-    const ls = scoreCards(s.captured[l], s.gukjinAs);
     breakdown = ws.lines.slice();
     baseScore = ws.total;
     goCount = s.go[w];
@@ -887,24 +954,35 @@ function summarize(s: MatgoState): MatgoSummary | null {
     goMultiplier = 2 ** Math.max(0, goCount - 2);
     if (goBonus > 0) breakdown.push({ label: `${goCount}고`, points: goBonus });
     score = applyGo(baseScore, goCount);
-    if (ws.piPoints > 0 && ls.counts.pi >= 1 && ls.counts.pi <= 7) mul('피박', 2);
-    if (ws.gwangPoints > 0 && ls.counts.gwang === 0) mul('광박', 2);
+    losers.forEach((l, k) => {
+      const ls = scoreCards(s.captured[l], s.gukjinAs);
+      if (ws.piPoints > 0 && ls.counts.pi >= 1 && ls.counts.pi <= piBak) baks[k].push('피박');
+      if (ws.gwangPoints > 0 && ls.counts.gwang === 0) baks[k].push('광박');
+    });
+    if (!three) for (const label of baks[0]) mul(label, 2);
     if (ws.counts.yeol >= 7) mul('멍박', 2);
-    if (s.go[l] > 0) mul('고박', 2);
+    if (!three && s.go[losers[0]] > 0) mul('고박', 2);
+    if (three) for (const l of losers) if (s.go[l] > 0 && (solo === null || (s.goAt?.[l] ?? 0) > (s.goAt?.[solo] ?? 0))) solo = l;
     if (goMultiplier > 1) multipliers.push(`${goCount}고 ×${goMultiplier}`); // 점수에 이미 반영 (표시용)
   }
-  // 삼뻑 승리는 다른 배수 없이 7점
+  // 삼뻑 승리는 다른 배수 없이 기본 점수(맞고 7점 · 고스톱 3점)만
   if (!sam) {
-    for (let i = 0; i < s.shakes[0] + s.shakes[1]; i++) mul('흔들기', 2);
-    for (let i = 0; i < s.bombs[0] + s.bombs[1]; i++) mul('폭탄', 2);
+    for (let i = 0; i < s.shakes.reduce((a, x) => a + x, 0); i++) mul('흔들기', 2);
+    for (let i = 0; i < s.bombs.reduce((a, x) => a + x, 0); i++) mul('폭탄', 2);
     if (s.nagariMul > 1) mul(`나가리 ×${s.nagariMul}`, s.nagariMul);
   }
 
-  const amount = score * s.baseUnit * multiplier;
+  const each = score * s.baseUnit * multiplier;
+  const owes = s.seats.map(() => 0);
+  losers.forEach((l, k) => (owes[solo ?? l] += each * 2 ** (three ? baks[k].length : 0)));
+  const amount = owes.reduce((a, x) => a + x, 0);
+  const payers: HwatuPayer[] = losers.map((l, k) => ({
+    seat: s.seats[l], multipliers: baks[k], multiplier: 2 ** baks[k].length, amount: owes[l], covers: solo === l, covered: solo !== null && solo !== l,
+  }));
   return {
-    result: 'win', winner: s.seats[w], loser: s.seats[l], chongtong: !sam && s.chongtong !== null, breakdown, baseScore,
+    result: 'win', winner: s.seats[w], loser: three ? null : s.seats[losers[0]], chongtong: !sam && s.chongtong !== null, breakdown, baseScore,
     goCount, goBonus, goMultiplier, score, multipliers, multiplier, baseUnit: s.baseUnit, amount, nextNagari: 1,
-    samPpeok: sam, ...ppeokSettle(s, w, amount),
+    samPpeok: sam, ...(three ? { payers } : {}), ...ppeokSettle(s, w, owes),
   };
 }
 
@@ -924,7 +1002,7 @@ function publicView(s: MatgoState): MatgoPublic {
       seat, name: s.names[i], kind: s.kinds[i], captured: groupCaptured(s.captured[i], s.gukjinAs),
       score: sc.total, breakdown: sc.lines, piCount: sc.counts.pi, go: s.go[i], shakes: s.shakes[i],
       bombs: s.bombs[i], handCount: s.hands[i].length, bombFill: s.fill[i], ppeok: s.ppeokCount?.[i] ?? 0,
-      ppeokBonus: (s.ppeokUnits ?? (s.ppeokCount ?? [0, 0]).map(ppeokBonusUnits))[i] ?? 0, turns: s.turns?.[i] ?? null,
+      ppeokBonus: (s.ppeokUnits ?? (s.ppeokCount ?? s.seats.map(() => 0)).map(ppeokBonusUnits))[i] ?? 0, turns: s.turns?.[i] ?? null,
     };
   });
   const floor: FloorGroup[] = [];
@@ -962,19 +1040,21 @@ function publicView(s: MatgoState): MatgoPublic {
 const flatCaptured = (g: CapturedGroups) => [...g.gwang, ...g.yeol, ...g.tti, ...g.pi];
 
 /** 카드 가치: 광 > 고도리·단 완성 > 쌍피 > 피, 상대가 노리는 패는 가로채기 가산 */
-function cardValue(id: string, mine: string[], opp: string[]): number {
+function cardValue(id: string, mine: string[], opps: string[][]): number {
   const c = cardById(id);
   let v = 0;
   const count = (ids: string[], f: (x: MatgoCard) => boolean) => ids.filter((x) => f(cardById(x))).length;
+  // 상대가 여럿이면 가장 많이 모은 사람 기준
+  const countOpp = (f: (x: MatgoCard) => boolean) => Math.max(...opps.map((ids) => count(ids, f)));
   if (c.kind === 'gwang') {
     v = c.bigwang ? 6 : 9;
     if (count(mine, (x) => x.kind === 'gwang') >= 2) v += 3;
-    if (count(opp, (x) => x.kind === 'gwang') >= 2) v += 4;
+    if (countOpp((x) => x.kind === 'gwang') >= 2) v += 4;
   } else if (c.kind === 'yeol') {
     v = c.gukjin ? 2.5 : 1.5;
     if (c.godori) {
       v = 3;
-      const my = count(mine, (x) => x.godori), op = count(opp, (x) => x.godori);
+      const my = count(mine, (x) => x.godori), op = countOpp((x) => x.godori);
       if (my === 2) v += 5;
       else if (my === 1) v += 1;
       if (op === 2) v += 5;
@@ -982,7 +1062,7 @@ function cardValue(id: string, mine: string[], opp: string[]): number {
   } else if (c.kind === 'tti') {
     v = c.dan ? 2 : 1.2;
     if (c.dan) {
-      const my = count(mine, (x) => x.dan === c.dan), op = count(opp, (x) => x.dan === c.dan);
+      const my = count(mine, (x) => x.dan === c.dan), op = countOpp((x) => x.dan === c.dan);
       if (my === 2) v += 5;
       else if (my === 1) v += 1;
       if (op === 2) v += 5;
@@ -995,13 +1075,12 @@ function cardValue(id: string, mine: string[], opp: string[]): number {
 
 function aiPlay(pub: MatgoPublic, priv: MatgoPrivate, seat: number, rng: Rng): MatgoAction {
   const me = pub.players[seat];
-  const oppSeat = pub.seats.find((x) => x !== seat)!;
-  const op = pub.players[oppSeat];
-  const mine = flatCaptured(me.captured), opp = flatCaptured(op.captured);
+  const ops = pub.seats.filter((x) => x !== seat).map((x) => pub.players[x]);
+  const mine = flatCaptured(me.captured), opps = ops.map((op) => flatCaptured(op.captured));
   const hand = priv.hand;
   if (hand.length === 0) return { type: 'flip' };
   const floorOf = (m: number) => pub.floor.find((g) => g.month === m)?.cards ?? [];
-  const val = (id: string) => cardValue(id, mine, opp);
+  const val = (id: string) => cardValue(id, mine, opps);
 
   type Opt = { a: MatgoAction; score: number };
   const opts: Opt[] = [];
@@ -1010,7 +1089,7 @@ function aiPlay(pub: MatgoPublic, priv: MatgoPrivate, seat: number, rng: Rng): M
     opts.push({ a: { type: 'bomb', month: m }, score: 20 + ids.reduce((n, id) => n + val(id), 0) });
   }
   if (me.bombFill > 0) opts.push({ a: { type: 'flip' }, score: 0.2 });
-  const seen = new Set([...mine, ...opp, ...pub.floor.flatMap((g) => g.cards), ...hand]);
+  const seen = new Set([...mine, ...opps.flat(), ...pub.floor.flatMap((g) => g.cards), ...hand]);
   for (const id of hand) {
     const m = monthOf(id);
     const fl = floorOf(m);
@@ -1030,7 +1109,7 @@ function aiPlay(pub: MatgoPublic, priv: MatgoPrivate, seat: number, rng: Rng): M
       }
     } else if (fl.length === 2) score = val(id) + Math.max(...fl.map(val));
     else score = val(id) + fl.reduce((n, x) => n + val(x), 0) + 2;
-    const shake = priv.shakeable.includes(m) && me.score >= op.score;
+    const shake = priv.shakeable.includes(m) && ops.every((op) => me.score >= op.score);
     opts.push({ a: shake ? { type: 'play', card: id, shake: true } : { type: 'play', card: id }, score });
   }
   // 약 15%는 최선이 아닌 아무 패
@@ -1044,12 +1123,12 @@ function aiDecide(pub: MatgoPublic, priv: MatgoPrivate | undefined, seat: number
   const ch = pub.choice;
   if (!ch || ch.seat !== seat) throw new EngineError('지금 행동할 차례가 아닙니다');
   const me = pub.players[seat];
-  const oppSeat = pub.seats.find((x) => x !== seat)!;
-  const op = pub.players[oppSeat];
+  const ops = pub.seats.filter((x) => x !== seat).map((x) => pub.players[x]);
+  const rules = hwatuRules(pub.seats.length);
   switch (ch.kind) {
     case 'goStop': {
       const handLeft = priv?.hand.length ?? 0;
-      const stop = op.score >= 5 || handLeft <= 3 || me.go >= 2;
+      const stop = ops.some((op) => op.score >= rules.aiStopScore) || handLeft <= rules.aiStopHand || me.go >= 2;
       return stop ? { type: 'stop' } : { type: 'go' };
     }
     case 'gukjin': {
@@ -1058,9 +1137,9 @@ function aiDecide(pub: MatgoPublic, priv: MatgoPrivate | undefined, seat: number
       return { type: 'gukjin', as: y > p ? 'yeol' : 'ssangpi' };
     }
     case 'choose': {
-      const mine = flatCaptured(me.captured), opp = flatCaptured(op.captured);
+      const mine = flatCaptured(me.captured), opps = ops.map((op) => flatCaptured(op.captured));
       let best = ch.options[0];
-      for (const id of ch.options) if (cardValue(id, mine, opp) > cardValue(best, mine, opp)) best = id;
+      for (const id of ch.options) if (cardValue(id, mine, opps) > cardValue(best, mine, opps)) best = id;
       return { type: 'choose', card: best };
     }
     case 'play':
@@ -1071,124 +1150,133 @@ function aiDecide(pub: MatgoPublic, priv: MatgoPrivate | undefined, seat: number
 
 // ───────────────────────────── 엔진 ─────────────────────────────
 
-export const matgo: Engine<MatgoState, MatgoAction, MatgoCarry, MatgoPublic, MatgoPrivate> = {
-  game: 'matgo',
-  rulesVersion: MATGO_RULES,
+export type HwatuEngine = Engine<MatgoState, MatgoAction, MatgoCarry, MatgoPublic, MatgoPrivate>;
 
-  newRound(input: RoundInput<MatgoCarry>): MatgoState {
-    if (input.seats.length !== 2) throw new EngineError('맞고는 2명이 합니다');
-    const ids = CARDS.map((c) => c.id);
-    let deal: Deal | null = null;
-    let redeals = 0;
-    for (;;) {
-      deal = dealOrder(shuffle(ids, input.rng));
-      if (deal) break;
-      redeals += 1;
-    }
-    const carryFirst = input.carry ? input.seats.findIndex((x) => x.seat === input.carry!.first) : -1;
-    const first = carryFirst >= 0 ? carryFirst : input.rng.int(2);
-    // 선이 먼저 받는다
-    const hands = first === 0 ? deal.hands : [deal.hands[1], deal.hands[0]];
-    return setup({
-      seats: input.seats,
-      baseUnit: input.baseUnit,
-      nagariMul: Math.max(1, input.carry?.nagari ?? 1),
-      first,
-      turn: first,
-      hands,
-      floor: deal.floor,
-      pile: deal.pile,
-      captured: [[], []],
-      redeals,
-    });
-  },
+/** 인원(2 · 3명)에 맞는 화투 엔진을 만든다. 규칙은 상태의 자리 수로 정해진다 (HwatuRules) */
+export function hwatuEngine(game: 'matgo' | 'gostop', players: 2 | 3, rulesVersion: number): HwatuEngine {
+  const engine: HwatuEngine = {
+    game,
+    rulesVersion,
 
-  pending(s: MatgoState): number[] {
-    return s.phase === 'done' ? [] : [s.seats[s.turn]];
-  },
-
-  apply(s0: MatgoState, seat: number, action: MatgoAction, _rng: Rng): MatgoState {
-    if (s0.phase === 'done') throw new EngineError('판이 끝났습니다');
-    const me = idxOf(s0, seat);
-    if (me !== s0.turn) throw new EngineError('차례가 아닙니다');
-    const s = clone(s0);
-    switch (s.phase) {
-      case 'play':
-        // 한 차례를 둔다 (패 내기 · 폭탄 · 폭탄 피 뒤집기). 규칙 위반이면 아래에서 던져져 이 복사본은 버려진다
-        if (s.turns) s.turns[me] += 1;
-        doPlay(s, me, action);
-        break;
-      case 'choose': {
-        if (action.type !== 'choose') throw new EngineError('먹을 패를 골라야 합니다');
-        if (!s.choice!.options.includes(action.card)) throw new EngineError('고를 수 없는 패입니다');
-        const stage = s.choice!.stage;
-        s.choice = null;
-        s.phase = 'play';
-        if (stage === 'play') {
-          s.ctx!.playPick = action.card;
-          doFlip(s, me);
-        } else {
-          s.ctx!.flipPick = action.card;
-          finalize(s, me);
-        }
-        break;
+    newRound(input: RoundInput<MatgoCarry>): MatgoState {
+      if (input.seats.length !== players) throw new EngineError(`${players === 3 ? '고스톱은 3' : '맞고는 2'}명이 합니다`);
+      const ids = CARDS.map((c) => c.id);
+      let deal: Deal | null = null;
+      let redeals = 0;
+      for (;;) {
+        deal = dealOrder(shuffle(ids, input.rng), players);
+        if (deal) break;
+        redeals += 1;
       }
-      case 'gukjin':
-        if (action.type !== 'gukjin' || (action.as !== 'yeol' && action.as !== 'ssangpi')) {
-          throw new EngineError('국진을 열끗/쌍피 중에서 골라야 합니다');
+      const carryFirst = input.carry ? input.seats.findIndex((x) => x.seat === input.carry!.first) : -1;
+      const first = carryFirst >= 0 ? carryFirst : input.rng.int(players);
+      // 선이 먼저 받는다
+      const hands = deal.hands.map((_, i) => deal!.hands[(i - first + players) % players]);
+      return setup({
+        seats: input.seats,
+        baseUnit: input.baseUnit,
+        nagariMul: Math.max(1, input.carry?.nagari ?? 1),
+        first,
+        turn: first,
+        hands,
+        floor: deal.floor,
+        pile: deal.pile,
+        captured: hands.map(() => []),
+        redeals,
+      });
+    },
+
+    pending(s: MatgoState): number[] {
+      return s.phase === 'done' ? [] : [s.seats[s.turn]];
+    },
+
+    apply(s0: MatgoState, seat: number, action: MatgoAction, _rng: Rng): MatgoState {
+      if (s0.phase === 'done') throw new EngineError('판이 끝났습니다');
+      const me = idxOf(s0, seat);
+      if (me !== s0.turn) throw new EngineError('차례가 아닙니다');
+      const s = clone(s0);
+      switch (s.phase) {
+        case 'play':
+          // 한 차례를 둔다 (패 내기 · 폭탄 · 폭탄 피 뒤집기). 규칙 위반이면 아래에서 던져져 이 복사본은 버려진다
+          if (s.turns) s.turns[me] += 1;
+          doPlay(s, me, action);
+          break;
+        case 'choose': {
+          if (action.type !== 'choose') throw new EngineError('먹을 패를 골라야 합니다');
+          if (!s.choice!.options.includes(action.card)) throw new EngineError('고를 수 없는 패입니다');
+          const stage = s.choice!.stage;
+          s.choice = null;
+          s.phase = 'play';
+          if (stage === 'play') {
+            s.ctx!.playPick = action.card;
+            doFlip(s, me);
+          } else {
+            s.ctx!.flipPick = action.card;
+            finalize(s, me);
+          }
+          break;
         }
-        s.gukjinAs = action.as;
-        ev(s, 'gukjin', me, { as: action.as });
-        afterTurn(s, me);
-        break;
-      case 'goStop':
-        if (action.type === 'go') {
-          s.go[me] += 1;
-          s.goScore[me] = scoreCards(s.captured[me], s.gukjinAs).total;
-          ev(s, 'go', me, { count: s.go[me] });
-          nextTurn(s, me);
-        } else if (action.type === 'stop') {
-          finish(s, me, false);
-        } else throw new EngineError('고 또는 스톱을 골라야 합니다');
-        break;
-    }
-    return s;
-  },
+        case 'gukjin':
+          if (action.type !== 'gukjin' || (action.as !== 'yeol' && action.as !== 'ssangpi')) {
+            throw new EngineError('국진을 열끗/쌍피 중에서 골라야 합니다');
+          }
+          s.gukjinAs = action.as;
+          ev(s, 'gukjin', me, { as: action.as });
+          afterTurn(s, me);
+          break;
+        case 'goStop':
+          if (action.type === 'go') {
+            s.go[me] += 1;
+            s.goScore[me] = scoreCards(s.captured[me], s.gukjinAs).total;
+            ev(s, 'go', me, { count: s.go[me] });
+            if (players === 3) (s.goAt ??= s.seats.map(() => 0))[me] = s.evSeq;
+            nextTurn(s, me);
+          } else if (action.type === 'stop') {
+            finish(s, me, false);
+          } else throw new EngineError('고 또는 스톱을 골라야 합니다');
+          break;
+      }
+      return s;
+    },
 
-  ai(pub, priv, seat, rng) {
-    return aiDecide(pub, priv, seat, rng);
-  },
+    ai(pub, priv, seat, rng) {
+      return aiDecide(pub, priv, seat, rng);
+    },
 
-  timeout(s, seat, rng) {
-    if (!matgo.pending(s).includes(seat)) throw new EngineError('차례가 아닙니다');
-    const v = matgo.view(s);
-    // 시간이 다 된 사람은 자리를 비운 것: 고/스톱은 AI 처럼 '고'를 대신 부르지 않고 언제나 스톱 (판을 더 키우지 않는다)
-    if (v.public.choice?.kind === 'goStop') return { type: 'stop' };
-    return aiDecide(v.public, v.private[seat], seat, rng);
-  },
+    timeout(s, seat, rng) {
+      if (!engine.pending(s).includes(seat)) throw new EngineError('차례가 아닙니다');
+      const v = engine.view(s);
+      // 시간이 다 된 사람은 자리를 비운 것: 고/스톱은 AI 처럼 '고'를 대신 부르지 않고 언제나 스톱 (판을 더 키우지 않는다)
+      if (v.public.choice?.kind === 'goStop') return { type: 'stop' };
+      return aiDecide(v.public, v.private[seat], seat, rng);
+    },
 
-  done(s) {
-    return s.phase === 'done';
-  },
+    done(s) {
+      return s.phase === 'done';
+    },
 
-  settle(s) {
-    const sum = summarize(s);
-    if (!sum) throw new EngineError('판이 아직 끝나지 않았습니다');
-    const deltas: Record<number, number> = { [s.seats[0]]: sum.net[s.seats[0]] ?? 0, [s.seats[1]]: sum.net[s.seats[1]] ?? 0 };
-    const carry: MatgoCarry =
-      sum.winner === null ? { first: s.seats[s.first], nagari: s.nagariMul * 2 } : { first: sum.winner, nagari: 1 };
-    return { deltas, summary: sum, carry };
-  },
+    settle(s) {
+      const sum = summarize(s);
+      if (!sum) throw new EngineError('판이 아직 끝나지 않았습니다');
+      const deltas: Record<number, number> = Object.fromEntries(s.seats.map((seat) => [seat, sum.net[seat] ?? 0]));
+      const carry: MatgoCarry =
+        sum.winner === null ? { first: s.seats[s.first], nagari: s.nagariMul * 2 } : { first: sum.winner, nagari: 1 };
+      return { deltas, summary: sum, carry };
+    },
 
-  view(s) {
-    const priv: Record<number, MatgoPrivate> = {};
-    s.seats.forEach((seat, i) => {
-      priv[seat] = {
-        hand: s.hands[i].slice(),
-        shakeable: shakeableMonths(s.hands[i], s.floor),
-        bombable: bombableMonths(s.hands[i], s.floor),
-      };
-    });
-    return { public: publicView(s), private: priv };
-  },
-};
+    view(s) {
+      const priv: Record<number, MatgoPrivate> = {};
+      s.seats.forEach((seat, i) => {
+        priv[seat] = {
+          hand: s.hands[i].slice(),
+          shakeable: shakeableMonths(s.hands[i], s.floor),
+          bombable: bombableMonths(s.hands[i], s.floor),
+        };
+      });
+      return { public: publicView(s), private: priv };
+    },
+  };
+  return engine;
+}
+
+export const matgo: HwatuEngine = hwatuEngine('matgo', 2, MATGO_RULES);
