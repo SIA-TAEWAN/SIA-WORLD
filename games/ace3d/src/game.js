@@ -1471,7 +1471,10 @@ export function startGame(ctx) {
     saving = ctx.api.finish(g.run, r);
     const f = await saving;
     if (f?.info) ctx.info = f.info;
-    if (G !== g) return;
+    if (G !== g) {
+      if (f?.info && G?.mode === 'menu') ui(); // 답이 오기 전에 임무 선택으로 나갔다: 방금 열린 임무의 자물쇠를 푼다
+      return;
+    }
     $('stats').textContent =
       line +
       (f

@@ -8,18 +8,13 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { makePage } from './page.mjs';
+import { download } from '../../scripts/download.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const sha = (d) => crypto.createHash('sha256').update(d).digest('hex');
 const { url, sha256 } = JSON.parse(fs.readFileSync(path.join(ROOT, 'release.json'), 'utf8'));
 
-let tar;
-if (process.env.GAME_TAR) tar = fs.readFileSync(process.env.GAME_TAR);
-else {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`게임 파일을 받지 못했어요 (${res.status}) ${url}`);
-  tar = Buffer.from(await res.arrayBuffer());
-}
+const tar = process.env.GAME_TAR ? fs.readFileSync(process.env.GAME_TAR) : await download(url, '게임 파일');
 if (sha(tar) !== sha256) throw new Error(`게임 파일의 SHA-256 이 release.json 과 달라요\n  받은 것 ${sha(tar)}\n  적힌 것 ${sha256}`);
 
 const dist = path.join(ROOT, 'dist');

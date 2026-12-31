@@ -319,7 +319,9 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
       setHelper(!helperOn());
       t.redraw();
     });
-    el.querySelectorAll<HTMLButtonElement>('[data-a]').forEach((b) => b.addEventListener('click', () => void t.act({ type: b.dataset.a })));
+    // 누른 순간 본 차례: 늦게 닿아 다음 카드 차례가 됐으면 서버가 거절한다
+    const seen = { phase: p.phase, curBet: p.curBet };
+    el.querySelectorAll<HTMLButtonElement>('[data-a]').forEach((b) => b.addEventListener('click', () => void t.act({ type: b.dataset.a, ...seen })));
     const btn = el.querySelector<HTMLButtonElement>('#raise');
     const range = el.querySelector<HTMLInputElement>('#raise-range');
     const setTo = (v: number) => {
@@ -333,7 +335,7 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
     el.querySelectorAll<HTMLButtonElement>('[data-q]').forEach((b) =>
       b.addEventListener('click', () => setTo(b.dataset.q === 'all' ? o.maxTo : quick(Number(b.dataset.q)))),
     );
-    btn?.addEventListener('click', () => void t.act(raiseTo >= o.maxTo ? { type: 'allin' } : { type: 'raise', to: raiseTo }));
+    btn?.addEventListener('click', () => void t.act(raiseTo >= o.maxTo ? { type: 'allin', ...seen } : { type: 'raise', to: raiseTo, ...seen }));
   },
 
   resultHtml(t: Ctx) {

@@ -342,6 +342,14 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
   };
   const end = async (report: RunReport): Promise<FinishResult | null> => {
     writePending([...readPending().filter(x => x.run !== report.run), report]);
+    // 기기 저장이 꽉 차(막혀) 보관 목록에 못 적었으면 flush 가 이 판을 모른다 → 직접 한 번 보낸다 (실패하면 다시 보낼 수 없음)
+    if (!readPending().some(x => x.run === report.run)) {
+      const p = chain.then(async () => {
+        try { results.set(report.run, await send(report)); } catch (e) { if (e instanceof ApiError) results.set(report.run, rejected(e.message)); }
+      });
+      chain = p.catch(() => 0);
+      await p.catch(() => 0);
+    }
     await flush().catch(() => 0);
     const out = results.get(report.run);
     results.delete(report.run);

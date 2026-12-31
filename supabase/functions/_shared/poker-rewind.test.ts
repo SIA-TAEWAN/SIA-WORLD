@@ -19,6 +19,7 @@ const shown = (p: PokerPublic) => ({
     hiddenCount: s.hiddenCount,
     betRound: s.betRound,
     total: s.total,
+    stackLeft: s.stackLeft,
     folded: s.folded,
     allIn: s.allIn,
     last: s.last,

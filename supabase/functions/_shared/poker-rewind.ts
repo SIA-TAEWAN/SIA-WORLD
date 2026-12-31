@@ -79,6 +79,7 @@ function undo(p: PokerPublic, events: readonly GameEvent[], i: number, prev: Pok
       s.betRound -= amount;
       s.total -= amount;
       p.pot -= amount;
+      if (s.stackLeft !== null) s.stackLeft += amount;
       if (s.betRound < 0 || s.total < 0) fail();
     }
     s.last = lastBefore(s.seat);

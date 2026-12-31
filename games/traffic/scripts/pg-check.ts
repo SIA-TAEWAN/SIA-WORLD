@@ -48,6 +48,8 @@ for (const f of readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort()) {
   }
 }
 console.log(`마이그레이션 적용 끝 (${migDir})`);
+// 하루 미션은 날마다 다르게 뽑힌다 ('2판 깨기' 가 뽑힌 날엔 코인 10개가 더 들어온다) → 판 코인만 보려고 이 점검에서는 미션 코인을 0 으로
+await db.exec(`create or replace function public._mission_pay(p_game text) returns jsonb language sql stable set search_path = public as $$ select '{"reward":0,"bonus":0}'::jsonb $$`);
 // 189: 닫힌 게임(game_open:<id> = false)은 보통 사람의 시작이 막힌다 — 이 검사는 게임 규칙을 보므로 모두 연다 (닫힘 확인은 scripts/pg-require-open.ts).
 // 마이그레이션이 정한 값은 shipped_open (임시 표)에 남겨 둔다
 await db.exec(`create temp table shipped_open as select key, value from public.app_settings where key like 'game_open:%'`);

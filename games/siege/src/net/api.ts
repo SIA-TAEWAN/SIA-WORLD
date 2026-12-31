@@ -370,7 +370,7 @@ export function createSupabaseApi(sb: unknown, uid: string, store: Storage): Sie
         if (typeof j?.error === 'string' && j.error) { msg = j.error; ours = true; }
       } catch { /* 그대로 */ }
       // 401(로그인 만료) · 5xx 는 보관해 두고 다시 보낸다. 우리 함수가 알려 준 까닭(4xx)일 때만 버린다
-      const why = status && status < 500 && status !== 401 ? rejectOf(msg) ?? msg : null;
+      const why = status && status < 500 && status !== 401 ? rejectOf(msg) ?? (ours ? msg : null) : null;
       if (!why) throw new Error(msg);
       throw Object.assign(new ApiError(why), { ours });
     }

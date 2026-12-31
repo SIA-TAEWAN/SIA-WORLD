@@ -195,8 +195,7 @@ describe('ChunkSender', () => {
     const sender = new ChunkSender(api, st.run, noSleep);
     await sender.push(chunks[0].log, chunks[0].ticks, false); // 1 + 2번 다시 = 3번 실패 → 멈춤
     expect(sender.stalled).toBe(true);
-    await sender.push(chunks[1].log, chunks[1].ticks, true); // 멈춘 동안은 줄만 선다
-    await sender.retry();
+    await sender.push(chunks[1].log, chunks[1].ticks, true); // 인터넷이 돌아왔다: 새 조각이 오면 스스로 이어 보낸다
     expect(sender.finished).toBe(true);
     expect(sent).toEqual([0, 1]); // 처음 묶음(조각 0)을 그대로 다시 → 조각 1 은 다음 seq 로
     expect(sender.last!.players[0].score).toBe(run.s.players[0].score);

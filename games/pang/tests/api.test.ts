@@ -131,3 +131,46 @@ describe('테마 (테스트 모드)', () => {
     expect(calls).toEqual([['pang_buy_theme', { p_theme: 'neon' }], ['pang_set_theme', { p_theme: 'wood' }]]);
   });
 });
+
+describe('못 보낸 결과 보관', () => {
+  const store = () => { const m = new Map<string, string>(); return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
+  type Reply = { status: number; error: string } | 'throw' | null;
+  const client = (replies: Reply[]) => {
+    const sent: Record<string, unknown>[] = [];
+    return {
+      sent,
+      rpc: () => Promise.resolve({ data: {}, error: null }),
+      functions: { invoke: async (_n: string, o: { body: unknown }) => {
+        sent.push(o.body as Record<string, unknown>);
+        const r = replies.shift() ?? null;
+        if (r === 'throw') throw new Error('network');
+        return r ? { data: null, error: { message: 'x', context: { status: r.status, json: async () => ({ error: r.error }) } } } : { data: { stars: 2, best: 10 }, error: null };
+      } },
+    };
+  };
+  const rep = { log: [[0, 0, 0, 1]], won: true, score: 10 };
+  const kept = (s: ReturnType<typeof store>) => JSON.parse(s.m.get('siapang:pending:u1') ?? '[]').length;
+
+  it('통신 실패면 남아 있다가 페이지를 새로 열 때 같은 내용으로 다시 간다', async () => {
+    const s = store(), c = client(['throw', { status: 503, error: 'auth unavailable' }]);
+    await expect(createSupabaseApi(c, 'u1', s).finish('r1', 3, rep)).rejects.toThrow('network');
+    expect(kept(s)).toBe(1);
+    const again = createSupabaseApi(c, 'u1', s);
+    expect(await again.flush!()).toBe(0);
+    expect(kept(s)).toBe(1);
+    expect(await again.flush!()).toBe(1);
+    expect(kept(s)).toBe(0);
+    expect(c.sent[2]).toEqual(c.sent[0]);
+  });
+  it('받았거나 까닭 있는 거절이면 지우고, 다른 사람의 것은 보내지 않는다', async () => {
+    const s = store(), c = client([null, { status: 409, error: 'bad run' }, 'throw']);
+    const api = createSupabaseApi(c, 'u1', s);
+    await api.finish('r1', 3, rep);
+    expect(kept(s)).toBe(0);
+    await expect(api.finish('r2', 3, rep)).rejects.toThrow('bad run');
+    expect(kept(s)).toBe(0);
+    await expect(api.finish('r3', 3, rep)).rejects.toThrow('network');
+    expect(await createSupabaseApi(c, 'u2', s).flush!()).toBe(0);
+    expect(c.sent.length).toBe(3);
+  });
+});

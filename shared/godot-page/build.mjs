@@ -11,6 +11,7 @@ import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { split } from '../../games/knights/scripts/chunks.mjs';
+import { download } from '../../scripts/download.mjs';
 
 const PAGE = path.dirname(fileURLToPath(import.meta.url));
 const KNIGHTS = path.resolve(PAGE, '../../games/knights/src');
@@ -26,13 +27,7 @@ const SRC = {
   'cover.webp': path.join(ROOT, 'src/cover.webp'),
 };
 
-let tar;
-if (process.env.GAME_TAR) tar = fs.readFileSync(process.env.GAME_TAR);
-else {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`게임 파일을 받지 못했어요 (${res.status}) ${url}`);
-  tar = Buffer.from(await res.arrayBuffer());
-}
+const tar = process.env.GAME_TAR ? fs.readFileSync(process.env.GAME_TAR) : await download(url, '게임 파일');
 const got = crypto.createHash('sha256').update(tar).digest('hex');
 if (got !== sha256) throw new Error(`게임 파일의 SHA-256 이 release.json 과 달라요\n  받은 것 ${got}\n  적힌 것 ${sha256}`);
 

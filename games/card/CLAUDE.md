@@ -43,7 +43,7 @@ Local-mode handles while a battle is open: `window.__cardGame`, `window.__cardRu
 
 ## Server
 
-- Edge Function `supabase/functions/card-finish`: `{ rules, runId, log }` → reads `card_runs` (incl. `start_gold`) → `verifyRun` replays the whole log from the server's seed → `card_finish_verified(p_user, p_run, p_result, p_log, p_stats)`. 4xx = rejected (client drops the upload), 5xx = server trouble (client keeps it in `siacard:pending:<uid>` and retries).
+- Edge Function `supabase/functions/card-finish`: `{ rules, runId, log }` → reads `card_runs` (incl. `start_gold`) → `verifyRun` replays the whole log from the server's seed → `card_finish_verified(p_user, p_run, p_result, p_log, p_stats)`. 4xx with a known reason (`REJECTS` in `api.ts`) = rejected (client drops the upload); 401, a gateway 404 / 429, 5xx or a network error = kept in `siacard:pending:<uid>` and retried. A new 4xx reason must be added to `REJECTS`.
 - The client uploads at each act boundary and when the run ends. The server records up to the start of the last act (or the whole run when it is over), so another device resumes from the start of that act.
 - `RULES_VERSION` (`run.ts`, now **12**) must equal `_card_const('rules')`. Bump both when the same seed + inputs could give a different result (any card / enemy / hero / map number). SQL holds no card or enemy numbers, so a balance change = `RULES_VERSION` + a new migration redefining `_card_const`. A bump makes in-progress runs unresumable. Screen-only and mission-count changes need no bump.
 

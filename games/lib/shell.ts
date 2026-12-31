@@ -1037,6 +1037,8 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
   // 고해상도 화면(휴대폰 등): 캔버스는 기기 픽셀만큼 크게 만들고 CSS로 줄여 보여 준다.
   // 게임 코드는 그대로 CSS 픽셀 좌표로 그리고, 카메라 확대(DPR)로 맞춘다 (viewSize 참고)
   const DPR = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+  /** 화면 크기가 바뀌어 다시 그리는 중: 이미 제자리에 온 카드는 다시 날리지 않는다 */
+  let resizing = false;
   const stageW = () => Math.max(1, Math.round(stage.clientWidth || 800));
   const stageH = () => Math.max(1, Math.round(stage.clientHeight || 400));
   const game = new Phaser.Game({
@@ -1064,9 +1066,16 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
         // 크기가 바뀌면 테이블만 다시 그린다 (조작부까지 다시 만들면 크기가 또 바뀌어 반복될 수 있다)
         this.scale.on('resize', () => {
           this.cameras.main.setSize(this.scale.width, this.scale.height);
-          drawTableOnly();
+          resizing = true;
+          try {
+            drawTableOnly();
+          } finally {
+            resizing = false;
+          }
         });
         paint();
+        // 그림을 받는 사이 판이 끝났으면 결과 창은 장면이 없어 못 떴다 → 지금 띄운다 (안 그러면 레디 버튼도 나오지 않는다)
+        paintResult();
       },
     },
   });
@@ -1230,7 +1239,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
             fx = at.x;
             fy = at.y;
           }
-          const animate = !opts.still && dealReady && !reduceMotion && (prev ? true : !!opts.from);
+          const animate = !(resizing && prev && now >= moveEnd(prev)) && !opts.still && dealReady && !reduceMotion && (prev ? true : !!opts.from);
           const s1 = now + ORDER_AT[Math.min(2, opts.order ?? 0)] + (animate ? (opts.delay ?? 0) : 0);
           const via = animate && opts.via ? opts.via : null;
           const dur = Math.max(120, opts.dur ?? MOVE_MS);
@@ -1583,7 +1592,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
 
   const showManual = () => {
     const d = document.createElement('div');
-    d.className = 'modal';
+    d.className = 'modal in-room';
     d.innerHTML = `<div class="box manual"><h3>📖 ${esc(ui.title)} 게임 방법</h3><div class="manual-body">${ui.manual ?? ''}</div><div class="row"><button class="btn primary" data-x>닫기</button></div></div>`;
     document.body.append(d);
     $(d, '[data-x]').addEventListener('click', () => d.remove());
@@ -1628,10 +1637,12 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
   const showResultBox = (c: TableCtx) => {
     resultDue = -1;
     const d = document.createElement('div');
-    d.className = 'modal';
+    d.className = 'modal in-room';
     // 내가 이긴 판이면 별·색종이
     const deltas = (st?.public_state?.deltas ?? null) as Record<string, number> | null;
-    const won = c.resultSeat !== null && (deltas?.[String(c.resultSeat)] ?? 0) > 0;
+    // 이긴 사람이 한 명인 게임(맞고 · 고스톱)은 그 사람만: 3명 고스톱에서는 졌어도 뻑 보너스로 돈이 늘 수 있다
+    const res = st?.public_state?.result as { winner?: number | null } | null | undefined;
+    const won = c.resultSeat !== null && (deltas?.[String(c.resultSeat)] ?? 0) > 0 && (typeof res?.winner !== 'number' || res.winner === c.resultSeat);
     const sparkles = won
       ? Array.from({ length: 10 }, (_, i) => `<span class="sparkle" style="left:${4 + ((i * 37) % 90)}%;top:${-4 + ((i * 53) % 100)}%;animation-delay:${(i * 0.15).toFixed(2)}s">${i % 2 ? '★' : '✦'}</span>`).join('')
       : '';
@@ -1802,6 +1813,8 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
 
   /** 대기 중인데 사람이 모두 레디면 판을 시작한다 (서버가 다시 확인하므로 여러 명이 불러도 안전) */
   let autoStartKey = '';
+  /** 통신이 끊겨 시작을 못 불렀을 때 다시 해 본 횟수 (같은 판 · 같은 사람들) */
+  let autoStartTries = 0;
   const maybeStart = () => {
     if (closed || !room || room.status !== 'waiting') return;
     const humans = seats.filter((s) => s.user_id && !s.left_game);
@@ -1810,16 +1823,23 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     const key = `${room.round_no}:${humans.map((s) => s.user_id).join(',')}`;
     if (key === autoStartKey) return;
     autoStartKey = key;
+    autoStartTries = 0;
+    callStart(key);
+  };
+  const callStart = (key: string) => {
     // 레디 버튼이 이미 시작을 불렀을 수 있으니, 1.5초 뒤에도 아직 대기 중일 때만 (예: 마지막 사람이 레디 대신 나간 경우)
     setTimeout(() => {
-      if (closed || room?.status !== 'waiting') return;
+      if (closed || room?.status !== 'waiting' || key !== autoStartKey) return;
       // 그 사이 레디가 풀렸으면 (판이 막 끝나 자리 정보가 늦게 온 경우 등) 부르지 않는다
       const now = seats.filter((s) => s.user_id && !s.left_game);
       if (!mySeatRow()?.ready || !now.length || !now.every((s) => s.ready)) {
         autoStartKey = '';
         return;
       }
-      void m.room.startRound(roomId).then((res) => !closed && local?.onStart(res), () => undefined);
+      void m.room.startRound(roomId).then((res) => !closed && local?.onStart(res), () => {
+        // 모두 레디인데 시작 요청만 실패했다: 두 번까지 다시 (안 그러면 누가 레디를 다시 눌러야 시작된다)
+        if (++autoStartTries <= 2) callStart(key);
+      });
     }, 1500);
   };
 
@@ -2728,6 +2748,8 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     // 이미 정리했으면 다시 하지 않는다 (나가기를 두 번 눌러도 로비 채널·리스너가 겹치지 않게)
     if (closed) return;
     closed = true;
+    // 결과 창 · 게임 방법은 화면 전체에 붙어 있다: 방이 사라져 로비로 갈 때 위에 남지 않게
+    document.querySelectorAll('body > .modal.in-room').forEach((e) => e.remove());
     unwatch();
     clearInterval(touch);
     clearInterval(timer);

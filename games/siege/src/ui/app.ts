@@ -998,7 +998,7 @@ export function startApp(o: AppOpts) {
     renderSkills('roomSkills');
     $('roomStatus').textContent = '점수가 비슷한 상대를 찾고 있어요';
     $('roomEmos').innerHTML = '';
-    quick = new QuickSearch(o.local, { id: o.me.id, name: o.me.name, rating: st.rating }, (_opp, code) => {
+    const q = new QuickSearch(o.local, { id: o.me.id, name: o.me.name, rating: st.rating }, (_opp, code) => {
       clearInterval(quickTimer);
       quick = null;
       toast('상대를 찾았어요!', 1200);
@@ -1008,6 +1008,7 @@ export function startApp(o: AppOpts) {
       const el = document.getElementById('qCount');
       if (el) el.textContent = `기다리는 사람 ${Math.max(0, n - 1)}명`;
     });
+    quick = q;
     const t0 = Date.now();
     quickTimer = window.setInterval(() => {
       const s = Math.floor((Date.now() - t0) / 1000);
@@ -1015,8 +1016,9 @@ export function startApp(o: AppOpts) {
       if (s >= 60) $('roomAi').classList.remove('hidden');
     }, 1000);
     try {
-      await quick.start();
+      await q.start();
     } catch {
+      if (quick !== q) return; // 이미 그만둔(또는 새로 시작한) 찾기
       clearInterval(quickTimer);
       quick = null;
       toast('대기열에 들어가지 못했어요 — 인터넷을 확인해 주세요');
@@ -1058,8 +1060,11 @@ export function startApp(o: AppOpts) {
     return true;
   }
 
+  /** 들어가는 중에 나가면(leaveRoom) 바뀐다: 늦게 이어진 방에 말없이 앉아 있지 않게 */
+  let entering = 0;
   async function enterRoom(code: string, mode: 'friend' | 'quick') {
     await leaveRoom();
+    const turn = ++entering;
     roomMode = mode;
     roomDeck = deckIdx;
     showScreen('room');
@@ -1074,8 +1079,10 @@ export function startApp(o: AppOpts) {
     rulesTold = false;
     try {
       const r = await openRoom(o.local, code, meta, LOCAL_FLAGS.bot && mode === 'friend' ? botFactory() : undefined);
+      if (turn !== entering) { void r.leave(); return; }
       room = r;
     } catch {
+      if (turn !== entering) return;
       toast('방에 들어가지 못했어요 — 다시 해 주세요');
       openPvp();
       return;
@@ -1119,6 +1126,7 @@ export function startApp(o: AppOpts) {
   }
 
   async function leaveRoom() {
+    entering++;
     clearInterval(goTimer);
     clearInterval(bsTimer);
     roomOff.forEach((f) => f());

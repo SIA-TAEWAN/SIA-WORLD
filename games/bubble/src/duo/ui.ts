@@ -152,7 +152,7 @@ export function createDuoUi(ctx: DuoCtx) {
       <div class="btns"><button class="btn" id="no" type="button">취소</button><button class="btn primary" id="yes" type="button">들어가기</button></div>`, (el) => {
       const inp = el.querySelector('#pw') as HTMLInputElement;
       inp.focus();
-      el.querySelector('#no')!.addEventListener('click', () => { closePop(); if (room?.code === code) void leaveRoom(); });
+      el.querySelector('#no')!.addEventListener('click', () => { closePop(); if (room?.code === code) void leaveRoom().then(open); });
       el.querySelector('#yes')!.addEventListener('click', () => {
         const pw = inp.value.trim().slice(0, 8);
         closePop();

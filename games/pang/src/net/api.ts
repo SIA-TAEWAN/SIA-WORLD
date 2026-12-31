@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { LEVELS } from '../../../../supabase/functions/_shared/pang/levels.ts';
 import { PANG_RULES, VerifyError, verifyRun } from '../../../../supabase/functions/_shared/pang/verify.ts';
 import { THEME_IDS, THEME_PRICE } from '../ui/theme-data.js';
+import { pendingBox, type PendingRun } from './pending';
 import { worldSupabase } from './world';
 import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
 import { MISSIONS, runStats, type PlayStats } from '../../../../supabase/functions/_shared/pang/missions.ts';
@@ -76,6 +77,8 @@ export interface PangApi {
   start(stage: number): Promise<StartResult>;
   /** 판 끝. 멈춤에서 나간 판은 보내지 않는다 (해피코인도 없다) */
   finish(run: string, stage: number, report: RunReport): Promise<FinishResult>;
+  /** 지난번에 못 보내고 기기에 남은 결과를 다시 보낸다 → 서버가 받은 수 (시작할 때 상태를 읽기 전에) */
+  flush?(): Promise<number>;
   themes(): Promise<ThemeInfo>;
   buyTheme(id: string): Promise<BuyThemeResult>;
   /** 산 테마로 바꾸기 → 지금 테마 */
@@ -281,7 +284,8 @@ export function normalizeThemes(d: unknown): ThemeInfo {
   };
 }
 
-export function createSupabaseApi(sb: SupabaseClient | RpcClient): PangApi {
+export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid = '', store: Store = safeStore()): PangApi {
+  const box = pendingBox(store, uid);
   const call = async (fn: string, args?: Record<string, unknown>) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<RpcAnswer>((_, rej) => (timer = setTimeout(() => rej(new Error('timeout')), RPC_TIMEOUT_MS)));
@@ -294,6 +298,38 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient): PangApi {
       return (res.data ?? {}) as Record<string, unknown>;
     } finally {
       clearTimeout(timer);
+    }
+  };
+  /** pang-finish 호출 (거절은 ApiError, 통신 실패 · 서버 오류는 Error) */
+  const send = async (p: PendingRun): Promise<FinishResult> => {
+    const fns = (sb as RpcClient).functions;
+    if (!fns) throw new Error('no functions');
+    const res = await withTimeout(fns.invoke('pang-finish', { body: { rules: p.rules, runId: p.run, log: p.log, won: p.won, score: p.score } }), FN_TIMEOUT_MS);
+    if (res.error) {
+      const status = res.error.context?.status;
+      let msg = res.error.message;
+      try {
+        const j = (await res.error.context?.json?.()) as { error?: string } | undefined;
+        if (j?.error) msg = j.error;
+      } catch { /* 그대로 */ }
+      // 우리 함수가 알려 준 까닭(4xx)일 때만 거절. 401 · 게이트웨이 오류 · 5xx 는 '다시 보내기'
+      const why = status && status < 500 && status !== 401 ? rejectOf(msg) : null;
+      throw why ? new ApiError(why) : new Error(msg);
+    }
+    const d = (res.data ?? {}) as Record<string, unknown>;
+    return { stars: Number(d.stars) || 0, best: Number(d.best) || 0, gotCoin: !!d.gotCoin, siaCoins: Number(d.siaCoins) || 0, lives: num(d.lives, 0), nextLife: num(d.nextLife, 0), lifeBack: d.lifeBack === true, match: d.match !== false, missions: normalizeMissions(MISSIONS, d.missions),
+      league: d.league && typeof d.league === 'object' ? (d.league as Record<string, unknown>) : null,
+      duel: d.duel && typeof d.duel === 'object' ? (d.duel as Record<string, unknown>) : null };
+  };
+  /** 보내고, 서버가 답했으면(받음 · 거절) 보관함에서 뺀다 */
+  const sendKept = async (p: PendingRun): Promise<FinishResult> => {
+    try {
+      const r = await send(p);
+      box.drop(p.run);
+      return r;
+    } catch (e) {
+      if (isRejected(e)) box.drop(p.run);
+      throw e;
     }
   };
   const startTries = new Map<number, string>();
@@ -327,31 +363,28 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient): PangApi {
       if (typeof d.run !== 'string' || !Number.isInteger(Number(d.seed))) throw new Error('no run');
       return { run: d.run, seed: Number(d.seed), lives: num(d.lives, 0), nextLife: num(d.nextLife, 0) };
     },
-    async finish(run, _stage, report) {
-      const fns = (sb as RpcClient).functions;
-      if (!fns) throw new Error('no functions');
-      const res = await withTimeout(fns.invoke('pang-finish', { body: { rules: PANG_RULES, runId: run, log: report.log, won: report.won, score: report.score } }), FN_TIMEOUT_MS);
-      if (res.error) {
-        const status = res.error.context?.status;
-        let msg = res.error.message;
+    async finish(run, stage, report) {
+      const p: PendingRun = { run, stage, rules: PANG_RULES, log: report.log, won: report.won, score: report.score };
+      box.keep(p);
+      return sendKept(p);
+    },
+    async flush() {
+      let n = 0;
+      for (const p of box.read()) {
         try {
-          const j = (await res.error.context?.json?.()) as { error?: string } | undefined;
-          if (j?.error) msg = j.error;
-        } catch { /* 그대로 */ }
-        // 우리 함수가 알려 준 까닭(4xx)일 때만 거절. 401 · 게이트웨이 오류 · 5xx 는 '다시 보내기'
-        const why = status && status < 500 && status !== 401 ? rejectOf(msg) : null;
-        throw why ? new ApiError(why) : new Error(msg);
+          await sendKept(p);
+          n++;
+        } catch (e) {
+          if (!isRejected(e)) break; // 아직 연결이 안 된다: 다음에 다시
+        }
       }
-      const d = (res.data ?? {}) as Record<string, unknown>;
-      return { stars: Number(d.stars) || 0, best: Number(d.best) || 0, gotCoin: !!d.gotCoin, siaCoins: Number(d.siaCoins) || 0, lives: num(d.lives, 0), nextLife: num(d.nextLife, 0), lifeBack: d.lifeBack === true, match: d.match !== false, missions: normalizeMissions(MISSIONS, d.missions),
-        league: d.league && typeof d.league === 'object' ? (d.league as Record<string, unknown>) : null,
-        duel: d.duel && typeof d.duel === 'object' ? (d.duel as Record<string, unknown>) : null };
+      return n;
     },
   };
 }
 
-export async function getApi(local: boolean): Promise<PangApi> {
-  if (!local) return createSupabaseApi(await worldSupabase());
+export async function getApi(local: boolean, uid = ''): Promise<PangApi> {
+  if (!local) return createSupabaseApi(await worldSupabase(), uid);
   const coins = new URLSearchParams(location.search).get('coins');
   return createLocalApi(safeStore(), undefined, undefined, /[?&]admin=1\b/.test(location.search), coins ? Math.max(0, Number(coins) || 0) : null);
 }

@@ -412,6 +412,7 @@ export class DuoRoom {
       return soft && soft.v > mate.v ? { ...mate, ...soft } : mate;
     });
     for (const id of this.soft.keys()) if (!list.some((m) => m.key === id)) this.soft.delete(id);
+    for (const id of this.answered.keys()) if (!list.some((m) => m.key === id)) this.answered.delete(id);
     this.mergeMe();
     // 들어오는 사람: 앞사람들 뒤 순서로 (시계가 달라도 먼저 있던 사람보다 앞서지 않게)
     if (!this.synced && this.meta.at === JOINING_AT) {
@@ -450,7 +451,10 @@ export class DuoRoom {
   private gatekeep() {
     const seats = seated(this.mates);
     for (const m of this.mates) {
-      if (m.id === this.me.id || m.at >= JOINING_AT) continue;
+      if (m.id === this.me.id) continue;
+      // 확인이 끝난 사람의 답은 잊는다: 나갔다 다시 오면 새로 답해야 한다 (안 그러면 '방장이 답하지 않아요')
+      if (m.ok || m.at >= JOINING_AT) this.answered.delete(m.id);
+      if (m.at >= JOINING_AT) continue;
       const inSeat = seats.some((s) => s.id === m.id);
       let ans: 'ok' | DenyWhy;
       if (!inSeat) ans = 'full';

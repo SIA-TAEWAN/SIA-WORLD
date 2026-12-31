@@ -108,6 +108,12 @@ describe('서버 API (createSupabaseApi)', () => {
     expect(calls.find(x => x.fn === 'walk-finish')?.args).toEqual({ runId: 'r1', log: '2a', rules: WALK_RULES });
     expect((await api.rankings('endless', true))[0]).toEqual({ place: 1, userId: 'u', nickname: '가', value: 10, achievedAt: null });
   });
+  it('기기 저장이 막혀 보관하지 못해도 결과는 한 번 바로 보낸다', async () => {
+    const { c, calls } = fake(() => ({ data: { verified: true, result: 'clear', stage: 1, score: 100 }, error: null }));
+    const blocked: Store = { getItem: () => null, setItem: () => { throw new Error('quota'); }, removeItem: () => {} };
+    expect(await createSupabaseApi(c, 'u', blocked).finish({ run: 'r1', log: '2a', rules: WALK_RULES })).toMatchObject({ verified: true, score: 100 });
+    expect(calls.filter(x => x.fn === 'walk-finish')).toHaveLength(1);
+  });
   it('서버가 거절하면 보관하지 않고 { verified: false, reason }', async () => {
     const { c } = fake(() => ({ data: null, error: { message: 'x', context: { status: 400, json: async () => ({ error: 'too fast' }) } } }));
     const api = createSupabaseApi(c, 'u', mem());

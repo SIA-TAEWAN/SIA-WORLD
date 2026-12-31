@@ -628,3 +628,18 @@ describe('고르기 단계 마감', () => {
     expect(poker.deadlineAt!(poker.stamp!(s, 30_000))).toBeUndefined();
   });
 });
+
+describe('늦게 닿은 버튼', () => {
+  it('화면이 본 단계 · 최고 베팅액과 다르면 거절, 같거나 안 보내면 (옛 화면) 그대로', () => {
+    let s = start([seat(0, 'human'), seat(1, 'human')]);
+    s = chooseAll(s, Object.fromEntries(s.players.map((p) => [p.seat, [p.choices[0], p.choices[1]] as [string, string]])));
+    const seen = { phase: s.phase, curBet: s.curBet };
+    const go = (a: object) => poker.apply(s, poker.pending(s)[0], a as PokerAction, rng);
+    s = go({ type: 'check', ...seen });
+    s = go({ type: 'check', ...seen });
+    expect(s.phase).not.toBe(seen.phase);
+    for (const type of ['half', 'die', 'check']) expect(() => go({ type, ...seen })).toThrow('이미 지난 차례예요');
+    expect(() => go({ type: 'check', phase: s.phase, curBet: s.curBet })).not.toThrow();
+    expect(() => go({ type: 'check' })).not.toThrow();
+  });
+});

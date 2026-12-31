@@ -6,24 +6,13 @@ import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { download } from './download.mjs';
 
 const dir = process.cwd();
 const game = path.basename(dir);
 const { url, sha256 } = JSON.parse(fs.readFileSync(path.join(dir, 'release.json'), 'utf8'));
 
-async function download() {
-  for (let t = 1; ; t++) {
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return Buffer.from(await res.arrayBuffer());
-    } catch (e) {
-      if (t === 3) throw new Error(`${game} 완성본을 받지 못했어요 (${e.message}) ${url}`);
-      await new Promise((r) => setTimeout(r, 5000 * t));
-    }
-  }
-}
-const tar = process.env.BUILD_TAR ? fs.readFileSync(process.env.BUILD_TAR) : await download();
+const tar = process.env.BUILD_TAR ? fs.readFileSync(process.env.BUILD_TAR) : await download(url, `${game} 완성본`);
 const got = crypto.createHash('sha256').update(tar).digest('hex');
 if (got !== sha256) throw new Error(`${game} 완성본의 SHA-256 이 release.json 과 달라요\n  받은 것 ${got}\n  적힌 것 ${sha256}`);
 

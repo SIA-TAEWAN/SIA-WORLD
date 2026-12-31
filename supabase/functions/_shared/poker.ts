@@ -692,6 +692,11 @@ export const poker: Engine<PokerState, PokerAction, PokerCarry, PokerPublic, Pok
 
     if (action.type === 'choose') throw new EngineError('카드 고르기 단계가 아닙니다');
     if (s.turn !== seat) throw new EngineError('차례가 아닙니다');
+    // 화면이 본 차례(단계 · 최고 베팅액)와 다르면 시간이 지나 넘어간 뒤에 닿은 버튼이다: 다음 카드 차례에 돈을 내거나 죽지 않게 거절 (옛 화면은 보내지 않는다)
+    const seen = action as { phase?: unknown; curBet?: unknown };
+    if ((typeof seen.phase === 'string' && seen.phase !== s.phase) || (typeof seen.curBet === 'number' && seen.curBet !== s.curBet)) {
+      throw new EngineError('이미 지난 차례예요');
+    }
     const opt = options(s, p).find((o) => o.type === action.type);
     if (!opt) throw new EngineError(`지금은 ${LABEL[action.type as BetType] ?? action.type}을(를) 할 수 없습니다`);
 

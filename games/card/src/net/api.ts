@@ -4,7 +4,8 @@
  *  - start(): 판 시작 → 판 번호·씨앗 (보통·끝없는 판의 씨앗은 서버가 정한다)
  *  - missions(): mission_today('card') — 🎯 오늘의 미션 3개 + 내 진행 (20261207085547_puzzle_missions_cleanup.sql). 진행 · 보상은 card-finish 가 판을 받을 때 서버가 준다
  *  - upload(): 막이 끝날 때 · 판이 끝날 때 판 처음부터의 입력 기록을 보낸다. 보내기 전에 기기에 보관하고,
- *    통신 실패·서버 오류(5xx)면 보관한 채로 두었다가 flush() 때 다시 보낸다. 서버가 거절(4xx)하면 버린다 (친목용: 더 막지 않는다).
+ *    통신 실패·서버 오류(5xx)면 보관한 채로 두었다가 flush() 때 다시 보낸다. 서버가 까닭을 알려 준 거절(4xx)이면 버린다 (친목용: 더 막지 않는다).
+ *    로그인 만료(401)나 게이트웨이의 404 · 429 는 거절이 아니라 통신 실패로 본다.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { RULES_VERSION, type Input, type RunMode } from '../game/rules';
@@ -208,7 +209,8 @@ export function createApi(sb: SupabaseClient | ServerClient, uid: string, store:
       } catch {
         /* 그대로 */
       }
-      const why = status && status < 500 ? (rejectOf(msg) ?? 'rejected') : null;
+      // 우리 함수가 알려 준 까닭(4xx)일 때만 버린다. 401(로그인 만료) · 게이트웨이의 404 · 429 는 보관해 두고 다시 보낸다
+      const why = status && status < 500 && status !== 401 ? rejectOf(msg) : null;
       throw why ? new ApiError(why) : new Error(msg);
     }
     const r = (res.data as { result: FinishResult }).result;

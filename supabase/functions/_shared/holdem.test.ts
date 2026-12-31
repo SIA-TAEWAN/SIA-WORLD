@@ -319,3 +319,19 @@ describe('AI 는 카드 5장(플롭)까지 폴드하지 않는다', () => {
     expect(lateFolds).toBeGreaterThan(0);
   });
 });
+
+describe('늦게 닿은 버튼', () => {
+  it('화면이 본 단계 · 최고 베팅액과 다르면 거절, 같거나 안 보내면 (옛 화면) 그대로', () => {
+    const r = seededRng(3);
+    let s = holdem.newRound({ seats: [human(0, 100_000), human(1, 100_000)], baseUnit: 100, carry: null, rng: r });
+    const seen = { phase: s.phase, curBet: s.curBet };
+    const act = (a: object) => holdem.apply(s, holdem.pending(s)[0], a as HoldemAction, r);
+    expect(() => act({ type: 'call', ...seen })).not.toThrow();
+    s = act({ type: 'call', ...seen });
+    s = act({ type: 'check', ...seen });
+    expect(s.phase).toBe('flop');
+    for (const a of [{ type: 'raise', to: 400 }, { type: 'fold' }, { type: 'allin' }]) expect(() => act({ ...a, ...seen })).toThrow('이미 지난 차례예요');
+    expect(() => act({ type: 'check', phase: s.phase, curBet: s.curBet })).not.toThrow();
+    expect(() => act({ type: 'check' })).not.toThrow();
+  });
+});

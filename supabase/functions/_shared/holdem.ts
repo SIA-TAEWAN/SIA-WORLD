@@ -617,6 +617,11 @@ export const holdem: Engine<HoldemState, HoldemAction, HoldemCarry, HoldemPublic
     if (p.excluded) throw new EngineError('이번 판에 참가하지 않은 자리입니다');
     if (s.turn !== seat) throw new EngineError('차례가 아닙니다');
     if (!action || typeof action !== 'object') throw new EngineError('잘못된 행동입니다');
+    // 화면이 본 차례(단계 · 최고 베팅액)와 다르면 시간이 지나 넘어간 뒤에 닿은 버튼이다: 다음 카드 차례에 돈을 내거나 죽지 않게 거절 (옛 화면은 보내지 않는다)
+    const seen = action as { phase?: unknown; curBet?: unknown };
+    if ((typeof seen.phase === 'string' && seen.phase !== s.phase) || (typeof seen.curBet === 'number' && seen.curBet !== s.curBet)) {
+      throw new EngineError('이미 지난 차례예요');
+    }
     const o = holdemOptions(s, p);
     if (!o) throw new EngineError('차례가 아닙니다');
 
