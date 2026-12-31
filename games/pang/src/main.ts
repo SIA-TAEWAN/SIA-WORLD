@@ -19,7 +19,8 @@ applySavedTheme();
 /** 시작 화면에 필요한 것: API + 내 상태 · 테마 · 하루 미션 (테마 · 미션은 불러오지 못해도 계속 — 테마는 지난번 것, 미션 카드는 숨긴다) */
 async function loadData(uid?: string) {
   const api = await getApi(LOCAL_MODE, uid);
-  await api.flush?.().catch(() => 0); // 지난번에 못 보낸 결과를 먼저 (아래에서 읽는 별 · 목숨 · 미션에 들어가게)
+  // 지난번에 못 보낸 결과를 먼저 (아래에서 읽는 별 · 목숨 · 미션에 들어가게). 답이 늦으면 3초만 기다리고 시작한다 (보내기는 뒤에서 이어진다)
+  if (api.flush) await Promise.race([api.flush().catch(() => 0), new Promise((r) => setTimeout(r, 3000))]);
   const [state, themes, missions] = await Promise.all([api.state(), api.themes().catch(() => null), api.missions().catch(() => null)]);
   return { api, state, themes, missions };
 }

@@ -533,7 +533,8 @@
     // 그 사이 다른 탭에서 로그아웃했거나 다른 계정으로 들어왔으면 처음부터 다시 그린다
     window.addEventListener('pageshow', async (e) => {
       if (!e.persisted) return;
-      const uid = await supabase.auth.getSession().then(({ data }) => data.session?.user?.id ?? null, () => user.userId);
+      // 토큰을 새로 받지 못한 것(error — 인터넷이 잠깐 끊김)은 로그아웃이 아니다
+      const uid = await supabase.auth.getSession().then(({ data, error }) => data.session?.user?.id ?? (error ? user.userId : null), () => user.userId);
       if (uid !== user.userId) { stopWorld?.(); location.replace(HERE); return; }
       stopWorld?.();
       stopWorld = watchWorld((w) => { counts = w.counts ?? {}; renderGames(); }, { lobby: false });

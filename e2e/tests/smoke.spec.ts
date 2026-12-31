@@ -25,6 +25,9 @@ const built = (dir: string) => fs.existsSync(path.join(SITE, 'games', dir, 'inde
  */
 const OPTIONAL = [/^\/shared\/sounds\//, /^\/shared\/audio\/bgm\//];
 
+/** 화면 사진: 브라우저가 가끔 한 번 못 찍는다 ('Unable to capture screenshot') → 1초 뒤 한 번 더 (또 안 되면 실패) */
+const shot = (page: Page) => page.screenshot().catch(async () => { await page.waitForTimeout(1000); return page.screenshot(); });
+
 async function watch(page: Page) {
   const errors: string[] = [];
   const broken: string[] = [];
@@ -166,7 +169,7 @@ for (const g of GAMES) {
     await page.goto(`/games/${g.dir}/${g.query ?? '?local=1'}`);
     await page.waitForLoadState('load');
     await page.waitForTimeout(g.settle ?? 2500);
-    await info.attach('처음 화면', { body: await page.screenshot(), contentType: 'image/png' });
+    await info.attach('처음 화면', { body: await shot(page), contentType: 'image/png' });
     expect(await somethingDrawn(page), '화면이 비어 있어요').toBe(true);
     expect(seen.errors, '잡히지 않은 오류 (처음 화면)').toEqual([]);
 
@@ -178,12 +181,12 @@ for (const g of GAMES) {
     }
     if (g.start?.length) {
       await page.waitForTimeout(g.play ?? 3000);
-      await info.attach('시작한 뒤', { body: await page.screenshot(), contentType: 'image/png' });
+      await info.attach('시작한 뒤', { body: await shot(page), contentType: 'image/png' });
       expect(seen.errors, '잡히지 않은 오류 (시작한 뒤)').toEqual([]);
     }
     if (g.glLoss) {
       const r = await loseAndRestore(page);
-      await info.attach('그림을 잃었다 돌아온 뒤', { body: await page.screenshot(), contentType: 'image/png' });
+      await info.attach('그림을 잃었다 돌아온 뒤', { body: await shot(page), contentType: 'image/png' });
       expect(r.error, 'gl-guard').toBeUndefined();
       expect(r.wiped, '지키는 캔버스가 없어요').toBeGreaterThan(0);
       expect(r.back, `비웠던 캔버스 ${r.wiped}장 중 되살아난 것`).toBe(r.wiped);
