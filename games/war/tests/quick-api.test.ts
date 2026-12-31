@@ -324,3 +324,13 @@ describe('빠른 대전: 서버 답 정리 · 다시 들어오기 기록', () =>
     expect(loadMatch(A, 2000, st)!.quick).toBeUndefined();
   });
 });
+
+describe('판 결과 보내기', () => {
+  it('기기 저장이 막혀 보관하지 못해도 결과는 한 번 바로 보낸다', async () => {
+    const sent: unknown[] = [];
+    const blocked: Store = { getItem: () => null, setItem: () => { throw new Error('quota'); }, removeItem: () => {} };
+    const api = createSupabaseApi({ functions: { invoke: async (_n: string, o: { body: unknown }) => { sent.push(o.body); return { data: { verified: true, won: true }, error: null }; } } } as never, 'u', blocked);
+    expect(await api.finish('r1', [], 7)).not.toBeNull();
+    expect(sent).toEqual([{ runId: 'r1', log: [], rules: 7 }]);
+  });
+});

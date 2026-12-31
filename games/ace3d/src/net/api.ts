@@ -99,16 +99,19 @@ class ServerApi implements Api {
     return String(await this.rpc<string>('ace3d_start', { p_mission: mission, p_diff: diff }));
   }
   async finish(run: string, r: Result) {
+    // 보내기 전에 기기에 적어 둔다: 답을 기다리는 사이 탭을 닫아도 다음에 들어올 때 다시 보낸다
+    try { localStorage.setItem(this.key, JSON.stringify({ run, r })); } catch { /* 저장 못 함 */ }
+    const drop = () => { try { localStorage.removeItem(this.key); } catch { /* 없던 것 */ } };
     for (let i = 0; i < 2; i++) {
       try {
         const d = await this.send(run, r);
+        drop();
         return { ...d, info: normInfo(d.info) };
       } catch (e) {
-        if (rejected(e)) return null;
+        if (rejected(e)) { drop(); return null; }
       }
-      await new Promise((ok) => setTimeout(ok, 1000));
+      if (i === 0) await new Promise((ok) => setTimeout(ok, 1000));
     }
-    try { localStorage.setItem(this.key, JSON.stringify({ run, r })); } catch { /* 저장 못 함 */ }
     return null;
   }
 }

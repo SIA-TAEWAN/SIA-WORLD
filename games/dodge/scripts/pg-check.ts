@@ -419,8 +419,11 @@ sf = await sWin(c, st.next.run, ['rat', 'ox']);
 ok(sf?.recorded === true && sf.won === true && sf.ended === false && sf.wins === 1 && sf.best === 1 && sf.newBest === true
   && JSON.stringify(sf.out) === '["ox"]' && sf.next?.n === 2 && sf.next.level === 'easy' && sf.gotCoin === true && sf.siaCoins === coins0 + 1 && sf.streakRank === 1,
   `1승: 탈락 둘 중 앞 한 명이 돌아옴 ${JSON.stringify(sf)}`);
-const sf0 = await sWin(c, st.next.run, []);
-ok(sf0?.reason === 'done', '지난 판을 다시 보내면 그대로');
+const sf0 = (await sFinish(c, st.next.run, true, ['rat', 'ox'])).ok;
+ok(sf0?.recorded === true && sf0.reason === null && sf0.won === true && sf0.ended === false && sf0.wins === 1 && sf0.newBest === true && sf0.gotCoin === true
+  && JSON.stringify(sf0.next) === JSON.stringify(sf.next) && JSON.stringify(sf0.out) === '["ox"]' && sf0.siaCoins === coins0 + 1,
+  `답만 못 받아 다시 보내면 열어 둔 다음 경기를 그대로, 기록 · 코인은 한 번 ${JSON.stringify(sf0)}`);
+ok((await sFinish(c, st.next.run, false)).ok?.reason === 'done', '이긴 판을 진 것으로 다시 보내면 거절');
 let sfb = (await (async () => { await backdate(sf.next.run, 60); return sFinish(c, sf.next.run, true, ['rat']); })()).ok;
 ok(sfb?.recorded === false && sfb.reason === 'bad stats' && sfb.ended === true, `빠진 채 시작한 선수가 명단에 없음 → 거절 ${JSON.stringify(sfb)}`);
 st = (await sStart(c)).ok;
@@ -435,7 +438,9 @@ ok((await sFinish(c, st.next.run, true, ['rat', 'rat'])).ok?.reason === 'bad sta
 // 3연승 → 보통 단계 · 청록 유니폼, 그다음 지면 끝
 st = (await sStart(c)).ok;
 sf = await sWin(c, st.next.run, []);
+const old1 = st.next.run;
 sf = await sWin(c, sf.next.run, ['tiger']);
+ok((await sFinish(c, old1, true)).ok?.reason === 'done', '두 경기 전 판은 다시 받지 않는다');
 ok(sf?.wins === 2 && JSON.stringify(sf.out) === '[]' && sf.next?.n === 3 && sf.next.level === 'normal', `2승 뒤 3번째는 보통 ${JSON.stringify(sf)}`);
 sf = await sWin(c, sf.next.run, ['rat', 'ox', 'tiger']);
 ok(sf?.wins === 3 && sf.best === 3 && JSON.stringify(sf.out) === '["ox","tiger"]' && sf.uniforms.includes('teal'), `3연승 = 청록, 둘이 빠진 채 다음 경기 ${JSON.stringify(sf)}`);

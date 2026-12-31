@@ -217,6 +217,7 @@ export class QuickSearch {
   }
   async start() {
     const factory = await channelFactory(this.local);
+    if (this.done) return; // 준비하는 사이 그만뒀다
     const ch = factory<QuickMeta>('siege-quick', this.meta.id);
     this.ch = ch;
     ch.onPresence((list) => {

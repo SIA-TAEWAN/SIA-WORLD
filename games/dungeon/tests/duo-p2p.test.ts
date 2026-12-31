@@ -334,6 +334,23 @@ describe('DuoRoom 직접 연결', () => {
     await b.leave();
   });
 
+  it('나갔다 다시 들어와도 · 같은 틀린 비밀번호를 또 넣어도 방장이 다시 답한다', async () => {
+    const hub = memHub();
+    const a = new DuoRoom(hub.open, 'BACK', { id: 'local-a', name: '가' }, { ...init(true), pwHash: 'h1' }, null);
+    await a.join();
+    await settle();
+    const tryIn = async (pwHash: string) => {
+      const b = new DuoRoom(hub.open, 'BACK', { id: 'local-b', name: '나' }, { ...init(false), pwHash }, null);
+      await b.join();
+      const r = await b.waitWelcome(300);
+      await b.leave();
+      await settle();
+      return r;
+    };
+    expect([await tryIn('h1'), await tryIn('h1'), await tryIn('bad'), await tryIn('bad'), await tryIn('h1')]).toEqual(['ok', 'ok', 'pw', 'pw', 'ok']);
+    await a.leave();
+  });
+
   it('직접 연결을 쓰지 않으면(null) 언제나 방 채널', async () => {
     const hub = memHub();
     const a = new DuoRoom(hub.open, 'EFGH', { id: 'local-a', name: '가' }, init(true), null);

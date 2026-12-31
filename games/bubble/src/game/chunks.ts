@@ -83,6 +83,7 @@ export class ChunkSender {
     if (this.finished || this.dead) return Promise.resolve();
     // 한 지역에 30분 넘게 머문 조각은 서버 한계(chunkTicks · chunkChars)를 넘는다 → 한계 안의 조각 여럿으로 나눈다
     this.pending.push(...splitPiece(log, ticks, final));
+    this.stalled = false; // 끊겨서 멈췄어도 새 조각이 오면 다시 해 본다 (그 사이 인터넷이 돌아왔을 수 있다)
     return this.kick();
   }
 
