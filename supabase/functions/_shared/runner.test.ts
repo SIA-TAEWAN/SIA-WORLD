@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seededRng } from './engine.ts';
 import { ENGINES } from './engines.ts';
-import { BET_FAILED, GameError, Runner, SOLO_DEADLINE_MS, TURN_MS, type DeckRow, type GameId, type RoomRow, type SeatRow, type Store } from './runner.ts';
+import { BET_FAILED, GameError, Runner, SOLO_DEADLINE_MS, STEP_SHOW_MS, TURN_MS, type DeckRow, type GameId, type RoomRow, type SeatRow, type Store } from './runner.ts';
 import { gostop, GOSTOP_RULES } from './gostop.ts';
 import { matgo, MATGO_RULES, type MatgoAction, type MatgoState } from './matgo.ts';
 import { RULES_CHANGED, soloOf, soloStep } from './solo.ts';
@@ -408,7 +408,7 @@ describe('Runner: 혼자 하는 맞고 (기기에서 진행 → replay)', () => 
     for (const id of r.solo!.hands[1]) expect(sent).not.toContain(`"${id}"`);
   });
 
-  it('고스톱(3명): 사람 1명이면 기기 진행 → replay 결과가 같고, 사람이 둘 · 셋이면 서버가 끝까지 진행한다', async () => {
+  it('고스톱(3명): 사람 1명이면 기기 진행 → replay 결과가 같고, 사람이 둘 · 셋이면 duo 로 시작하고 행동을 하나씩 받아 끝낸다', async () => {
     let finished = 0;
     for (let seed = 1; seed <= 12; seed++) {
       const m = memStore('gostop', ['u1'], 3);
@@ -439,11 +439,34 @@ describe('Runner: 혼자 하는 맞고 (기기에서 진행 → replay)', () => 
       const m = memStore('gostop', users, 3);
       const runner = new Runner(m.store, ENGINES, seededRng(5));
       const r = (await runner.start('r1', 'u1')) as { solo?: unknown; duo?: unknown };
-      expect([r.solo, r.duo, soloOf(m.deck.state)]).toEqual([undefined, undefined, null]);
-      expect(m.published.at(-1)!.pub.soloN).toBeUndefined();
+      expect(r.solo).toBeUndefined();
+      expect(soloOf(r.duo)?.duo).toBe(true);
+      expect(m.published.at(-1)!.pub.soloN).toBe(soloOf(r.duo)!.n);
       await playOut(m, runner, 'gostop', users, 3);
       expect(Object.values(m.results.get(1)!).reduce((a, x) => a + x, 0)).toBe(0);
     }
+  });
+
+  it('고스톱 사람 둘 + AI: 사이에 낀 AI 차례의 연출만큼 마감이 늦다 (화면의 20초 막대가 남았는데 서버가 대신 두지 않게)', async () => {
+    let now = 1_000_000;
+    const m = memStore('gostop', ['u1', 'u2'], 3);
+    const runner = new Runner(m.store, ENGINES, seededRng(5), () => now);
+    await runner.start('r1', 'u1');
+    const rng = seededRng(6);
+    let withAi = 0;
+    for (let i = 0; i < 200 && !gostop.done(m.deck.state as MatgoState); i++) {
+      const s = m.deck.state as MatgoState;
+      const n = soloOf(s)!.n;
+      const seat = gostop.pending(s)[0];
+      const v = gostop.view(s);
+      now += 1_000;
+      await runner.act('r1', seat === 0 ? 'u1' : 'u2', { ...gostop.ai(v.public, v.private[seat], seat, rng), rules: GOSTOP_RULES } as unknown as MatgoAction, n);
+      if (gostop.done(m.deck.state as MatgoState)) break;
+      const steps = soloOf(m.deck.state)!.n - n;
+      if (steps > 1) withAi++;
+      expect(m.published.at(-1)!.deadline!.getTime()).toBe(now + TURN_MS + Math.min(20_000, steps * STEP_SHOW_MS));
+    }
+    expect(withAi).toBeGreaterThan(2);
   });
 
   it('다른 게임은 서버 진행 그대로 (solo 아님, 마감 20초)', async () => {
@@ -696,7 +719,7 @@ describe('Runner: 사람 둘이 하는 맞고 (기기에서 먼저 진행 → ac
     return matgo.ai(v.public, v.private[seat], seat, rng);
   };
 
-  it('판 시작: 상태에 씨앗·진행 수를 싣고 전체 상태를 duo 칸으로 준다 (solo 칸이 아니다). 마감은 차례 시간 20초 그대로', async () => {
+  it('판 시작: 상태에 씨앗·진행 수를 싣고 전체 상태를 duo 칸으로 준다 (solo 칸이 아니다). 마감은 차례 시간 20초 + 패를 나눠 주는 연출', async () => {
     const { m, r } = await begin(4);
     expect(r.solo).toBeUndefined(); // 예전 화면이 혼자 하는 판으로 잘못 알지 않게
     expect(soloOf(r.duo)).not.toBeNull();
@@ -704,7 +727,7 @@ describe('Runner: 사람 둘이 하는 맞고 (기기에서 먼저 진행 → ac
     const last = m.published[m.published.length - 1];
     expect(last.pub.soloN).toBe(soloOf(r.duo)!.n);
     expect(last.pub.solo).toBeUndefined();
-    expect(last.deadline?.getTime()).toBe(1_000_000 + 20_000);
+    expect(last.deadline?.getTime()).toBe(1_000_000 + TURN_MS + 4_000 + soloOf(r.duo)!.n * STEP_SHOW_MS);
     // 공개 상태에는 씨앗·더미·남의 패가 나가지 않는다
     const sent = JSON.stringify(last.pub);
     expect(sent).not.toContain(String(soloOf(r.duo)!.seed));
@@ -853,13 +876,13 @@ describe('Runner: 사람 둘이 하는 맞고 (기기에서 먼저 진행 → ac
     let now = 1_000_000;
     const { m, runner, r } = await begin(51, () => now);
     const s = await toSeat0(m, runner, r.duo!);
-    // 내 차례의 마감은 차례 시간 20초. 이때 상대(u2)가 나간다 (나간 자리 차례가 아니라서 서버는 아무것도 하지 않는다 → 마감도 그대로)
-    expect(deadlineOf(m)).toBe(now + 20_000);
+    // 내 차례의 마감은 차례 시간 20초 + 앞선 한 걸음의 연출. 이때 상대(u2)가 나간다 (나간 자리 차례가 아니라서 서버는 아무것도 하지 않는다 → 마감도 그대로)
+    expect(deadlineOf(m)).toBe(now + TURN_MS + STEP_SHOW_MS);
     m.seats[1].left_game = true;
     const n0 = soloOf(s)!.n;
     const hand0 = cardsLeft(s, 0);
     // 20초를 넘겼다 → 시간 초과 처리
-    now += 20_500;
+    now += TURN_MS + STEP_SHOW_MS + 500;
     expect((await runner.timeout('r1', m.deck.version)).acted).toBe(true);
     const after = m.deck.state as MatgoState;
     // 판은 끝나지 않았고 정산도 없다. 내 차례는 한 번만 넘어갔고 (낸 패는 많아야 한 장), 나간 자리는 AI 가 이어 둔 뒤 다시 내 차례에서 멈췄다
@@ -869,22 +892,22 @@ describe('Runner: 사람 둘이 하는 맞고 (기기에서 먼저 진행 → ac
     expect(soloOf(after)!.n).toBeGreaterThan(n0);
     expect(hand0 - cardsLeft(after, 0)).toBeLessThanOrEqual(1);
     expect(matgo.pending(after)).toEqual([0]);
-    // 남은 화면이 아직 sync 하지 않아(duo 표시 그대로) 다음 차례 마감도 20초 (30분이면 방이 몇 시간씩 'playing' 으로 남는다)
+    // 남은 화면이 아직 sync 하지 않아(duo 표시 그대로) 다음 차례 마감도 20초 + 그사이 걸음들의 연출 (30분이면 방이 몇 시간씩 'playing' 으로 남는다)
     expect(soloOf(after)!.duo).toBe(true);
-    expect(deadlineOf(m)).toBe(now + 20_000);
+    expect(deadlineOf(m)).toBe(now + TURN_MS + Math.min(20_000, (soloOf(after)!.n - n0) * STEP_SHOW_MS));
     expect(matgo.view(after).public.events.filter((e) => e.id > Math.max(0, ...matgo.view(s).public.events.map((x) => x.id)) && e.seat === 0 && (e.t === 'play' || e.t === 'bomb')).length).toBeLessThanOrEqual(1);
     // 남은 사람은 이어서 둘 수 있다
     await runner.act('r1', 'u1', { ...pick(after, 0), rules: MATGO_RULES }, soloOf(after)!.n);
     expect(soloOf(m.deck.state)!.n).toBeGreaterThan(soloOf(after)!.n);
-    // sync 전이면 남은 사람이 직접 둔 뒤의 마감도 20초 그대로
-    if (!matgo.done(m.deck.state as MatgoState)) expect(deadlineOf(m)).toBe(now + 20_000);
+    // sync 전이면 남은 사람이 직접 둔 뒤의 마감도 차례 시간 그대로 (30분이 아니다)
+    if (!matgo.done(m.deck.state as MatgoState)) expect(deadlineOf(m)).toBe(now + TURN_MS + Math.min(20_000, (soloOf(m.deck.state)!.n - soloOf(after)!.n) * STEP_SHOW_MS));
   });
 
   it('상대가 나간 뒤 남은 사람이 sync 하면 혼자 하는 판이 된다: 마감이 20초에서 30분으로 바뀌어 화면의 (기기) 차례 시간과 어긋나지 않는다', async () => {
     let now = 1_000_000;
     const { m, runner, r } = await begin(52, () => now);
     const s = await toSeat0(m, runner, r.duo!);
-    expect(deadlineOf(m)).toBe(now + 20_000);
+    expect(deadlineOf(m)).toBe(now + TURN_MS + STEP_SHOW_MS);
     m.seats[1].left_game = true;
     // 화면이 자리 변화를 보고 5초 뒤 sync 했다
     now += 5_000;

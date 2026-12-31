@@ -21,9 +21,9 @@ async function until(cond: () => boolean, ms = 8000) {
 }
 
 /** 메모리 DB + 판 진행기 (runner.test.ts 와 같은 규칙) */
-function server(humans: string[], seed: number, engines: typeof ENGINES = ENGINES) {
-  const room: RoomRow = { id: 'r1', game: 'matgo', base_unit: 100, status: 'waiting', round_no: 0 };
-  const seats: (SeatRow & { pending_user_id: string | null })[] = [0, 1].map((i) => ({
+function server(humans: string[], seed: number, engines: typeof ENGINES = ENGINES, game: 'matgo' | 'gostop' = 'matgo') {
+  const room: RoomRow = { id: 'r1', game, base_unit: 100, status: 'waiting', round_no: 0 };
+  const seats: (SeatRow & { pending_user_id: string | null })[] = (game === 'gostop' ? [0, 1, 2] : [0, 1]).map((i) => ({
     seat_no: i, user_id: humans[i] ?? null, nickname: humans[i] ?? `AI ${i}`, avatar: 'tiger', ready: true, left_game: false, pending_user_id: null,
   }));
   const wallets: Record<string, number> = Object.fromEntries(humans.map((h) => [h, 100000]));
@@ -204,7 +204,8 @@ function screen(
     toast: (m) => void calls.toast.push(m),
     outdated: () => void calls.outdated++,
   };
-  play = soloPlay(matgo, { thinkMs: 0, turnMs: o.turnMs ?? 60_000, storage: o.storage ?? null, ...(o.syncMs ? { syncMs: o.syncMs } : {}) })(host);
+  const engine = ENGINES[sv.room.game] as typeof matgo;
+  play = soloPlay(engine, { thinkMs: 0, turnMs: o.turnMs ?? 60_000, storage: o.storage ?? null, ...(o.syncMs ? { syncMs: o.syncMs } : {}) })(host);
   // 실시간: 서버가 공개한 상태 → 진행기가 거른 뒤 화면으로
   const dropped: StateRow[] = [];
   const onPub = (s: StateRow, privs: PrivateRow[]) => {
@@ -224,7 +225,7 @@ function screen(
   const pub = () => st?.public_state as unknown as MatgoPublic & { soloN?: number; result: unknown };
   const myTurn = () => !!st && mySeat() !== null && st.pending_seats.includes(mySeat()!) && !st.public_state?.result;
   /** 내 차례에 고를 행동 (화면에 보이는 정보만으로: 공개 상태 + 내 패) */
-  const pick = (rng = seededRng(5)): MatgoAction => matgo.ai(pub(), priv!.hand as never, mySeat()!, rng);
+  const pick = (rng = seededRng(5)): MatgoAction => engine.ai(pub(), priv!.hand as never, mySeat()!, rng);
   return { play, host, shown, pubsAt, jumps, dropped, calls, off, pub, myTurn, pick, state: () => st, priv: () => priv };
 }
 
@@ -764,9 +765,9 @@ describe('기기에서 먼저 진행하는 2인 맞고 (화면 쪽 진행기)', 
     const n0 = nOf(a);
     const shown0 = a.shown.length;
     const syncs = a.calls.sync;
-    // 서버 마감은 아직 차례 시간(20초)
+    // 서버 마감은 아직 차례 시간(20초 + 앞선 연출)
     const lastDeadline = () => Date.parse(sv.published[sv.published.length - 1].turn_deadline!);
-    expect(lastDeadline() - Date.now()).toBeLessThan(21_000);
+    expect(lastDeadline() - Date.now()).toBeLessThan(41_000);
     // u2 가 나갔다 (내 차례라 서버는 아무것도 두지 않는다) → 화면이 자리 변화를 본다
     await b.play.flush('leave');
     b.off();
@@ -831,6 +832,129 @@ describe('기기에서 먼저 진행하는 2인 맞고 (화면 쪽 진행기)', 
       if (sc.play.act(sc.pick(rng)) !== true) await sleep(5);
     }
     expect(sv.room.status).toBe('waiting');
+  }
+});
+
+describe('기기에서 먼저 진행하는 고스톱: 사람 둘 + AI · 사람 셋 (화면 쪽 진행기)', () => {
+  type Sc = ReturnType<typeof screen>;
+  async function begin(users: string[], seed: number, o: Parameters<typeof screen>[2] = {}) {
+    const sv = server(users, seed, ENGINES, 'gostop');
+    const bus = castBus();
+    const all = users.map((u) => screen(sv, u, { bus, ...o }));
+    const res = (await sv.runner.start('r1', 'u1')) as { duo?: unknown };
+    all[0].play.onStart(res);
+    if (res.duo) await until(() => all.every((x) => x.state()?.local), 4000);
+    return { sv, bus, all, res };
+  }
+  async function play(sv: ReturnType<typeof server>, screens: Sc[], moves = Infinity) {
+    const rng = seededRng(5);
+    for (let i = 0, k = 0; i < 4000 && k < moves && sv.room.status === 'playing'; i++) {
+      const sc = screens.find((x) => x.myTurn() && x.play.notice() === null);
+      if (sc) await sc.host.settled();
+      if (!sc?.myTurn() || sv.room.status !== 'playing') {
+        await sleep(2);
+        continue;
+      }
+      if (sc.play.act(sc.pick(rng)) === true) k++;
+      else await sleep(5);
+    }
+  }
+  const zero = (sv: ReturnType<typeof server>) => expect(Object.values(sv.results.get(1)!).reduce((x, y) => x + y, 0)).toBe(0);
+
+  for (const users of [['u1', 'u2'], ['u1', 'u2', 'u3']]) {
+    it(`사람 ${users.length}명: 누른 사람은 바로, 다른 화면은 알림으로. 다시 맞추는 일 없이 끝까지 가고 정산은 서버가 한 번`, async () => {
+      for (const seed of [21, 22, 23]) {
+        const { sv, all, res } = await begin(users, seed, { latMs: 15 });
+        expect(res.duo).toBeTruthy();
+        await play(sv, all);
+        expect(sv.room.status).toBe('waiting');
+        expect(sv.results.size).toBe(1);
+        zero(sv);
+        // sync 는 시작을 부르지 않은 화면의 처음 한 번뿐 (AI 가 낀 판도 서버가 앞섰다고 다시 맞추지 않는다)
+        expect(all.map((x) => x.calls.sync)).toEqual(users.map((_, i) => (i ? 1 : 0)));
+        for (const x of all) {
+          expect(x.jumps).toHaveLength(0);
+          expect(x.calls.replay).toHaveLength(0);
+          expect(x.state()?.public_state?.result).toBeTruthy();
+          // 한 걸음도 건너뛰지 않았다: 진행 수가 1씩 늘었다
+          const ns = [...new Set(x.shown.filter((r) => r.local).map((r) => (r.public_state as { soloN: number }).soloN))];
+          for (let i = 1; i < ns.length; i++) expect(ns[i]).toBe(ns[i - 1] + 1);
+          x.off();
+        }
+      }
+    });
+  }
+
+  it('알림이 하나도 안 와도 서버 공개 상태만으로 끝까지 간다', async () => {
+    const { sv, bus, all } = await begin(['u1', 'u2'], 24);
+    bus.lose = () => true;
+    await play(sv, all);
+    expect(sv.room.status).toBe('waiting');
+    zero(sv);
+    for (const x of all) x.off();
+  }, 20_000);
+
+  it('셋 중 하나가 나가면 그 자리는 AI 가 두고 남은 둘은 그대로 이어 간다. 하나만 남으면 혼자 하는 판이 된다', async () => {
+    for (const leavers of [1, 2]) {
+      const { sv, all } = await begin(['u1', 'u2', 'u3'], 26);
+      let left = all;
+      for (let i = 0; i < leavers; i++) {
+        await play(sv, left, 3);
+        const out = left[left.length - 1];
+        await out.play.flush('leave');
+        out.off();
+        left = left.slice(0, -1);
+        sv.seats[left.length].left_game = true;
+        await sv.runner.timeout('r1', undefined, true);
+        for (const x of left) x.play.onSeats?.();
+      }
+      await play(sv, left);
+      await until(() => sv.room.status === 'waiting', 8000);
+      expect(sv.results.size).toBe(1);
+      zero(sv);
+      for (const x of left) {
+        await until(() => !!x.state()?.public_state?.result, 3000);
+        x.off();
+      }
+    }
+  }, 30_000);
+});
+
+describe('고스톱: 나간 사람의 차례에서 멈추지 않는다', () => {
+  // 나간 자리를 기다리며 진행이 쉬고 있을 때, 자리 변화(먼저/나중)와 서버의 공개만으로 다시 움직여야 한다
+  for (const seatsFirst of [true, false]) {
+    it(`셋이 두다가 u3 가 자기 차례에 나간다 (자리 변화가 서버 공개보다 ${seatsFirst ? '먼저' : '나중에'} 온다)`, async () => {
+      const sv = server(['u1', 'u2', 'u3'], 27, ENGINES, 'gostop');
+      const bus = castBus();
+      const all = ['u1', 'u2', 'u3'].map((u) => screen(sv, u, { bus }));
+      all[0].play.onStart(await sv.runner.start('r1', 'u1'));
+      await until(() => all.every((x) => x.state()?.local), 4000);
+      const rng = seededRng(5);
+      const step = async (screens: typeof all) => {
+        const sc = screens.find((x) => x.myTurn() && x.play.notice() === null);
+        if (sc) await sc.host.settled();
+        if (!sc?.myTurn() || sv.room.status !== 'playing' || sc.play.act(sc.pick(rng)) !== true) await sleep(3);
+      };
+      for (let i = 0; i < 2000 && !(i > 6 && all[2].myTurn()); i++) await step(all.slice(0, all[2].myTurn() ? 3 : 2));
+      expect(all[2].myTurn()).toBe(true);
+      // 남은 두 화면이 u3 를 기다리며 쉬고 있다
+      await until(() => all.slice(0, 2).every((x) => x.state()?.pending_seats?.[0] === 2), 3000);
+      await sleep(60);
+      await all[2].play.flush('leave');
+      all[2].off();
+      const left = all.slice(0, 2);
+      sv.seats[2].left_game = true;
+      if (seatsFirst) for (const x of left) x.play.onSeats?.();
+      await sv.runner.timeout('r1', undefined, true);
+      await sleep(30);
+      if (!seatsFirst) for (const x of left) x.play.onSeats?.();
+      // 시간 초과 처리 없이 AI 의 한 수를 보여 주고 이어 간다
+      await until(() => left.some((x) => x.myTurn()) || sv.room.status === 'waiting', 3000);
+      for (let i = 0; i < 3000 && sv.room.status === 'playing'; i++) await step(left);
+      expect(sv.room.status).toBe('waiting');
+      expect(sv.results.size).toBe(1);
+      for (const x of left) x.off();
+    }, 20_000);
   }
 });
 

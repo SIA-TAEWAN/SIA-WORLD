@@ -3,6 +3,7 @@ import { bootGame, esc, sfx, type GameUI, type TableCtx, type TrackOpts } from '
 import { worldRoot } from './world.ts';
 import { cardBack, clamp, label, shortChips, sweepTable, tc, theme, viewSize } from './cards.ts';
 import { soloPlay } from './solo-play.ts';
+import { fxBurst, fxFlash, fxLater, fxPetals, fxRing, fxStop, fxWord, type FxTone } from './hwatu-fx.ts';
 import { matgoChips, matgoMulText, matgoRiskText, matgoStopPreview } from './extras.ts';
 import { CARDS, cardById, hwatuRules, type HwatuEngine, type MatgoPrivate, type MatgoPublic, type MatgoSummary } from '../../supabase/functions/_shared/matgo.ts';
 import type PhaserNS from 'phaser';
@@ -766,26 +767,24 @@ function slapCard(id: string, scene: PhaserNS.Scene, x: number, y: number, w: nu
   slap(scene, x, y, w, onStack, dpr);
 }
 function slap(scene: PhaserNS.Scene, x: number, y: number, w: number, onStack: boolean, dpr: number) {
+  void dpr;
   if (!scene.sys?.isActive()) return;
   sfx('slap', { volume: onStack ? 1 : 0.7, rate: onStack ? 1 : 1.15 });
-  const T = theme();
-  const ring = scene.add.circle(x, y, w * 0.45).setStrokeStyle(Math.max(3, w * 0.07), T.COLOR.white, 1).setDepth(30);
-  scene.tweens.add({ targets: ring, scale: onStack ? 2.1 : 1.6, alpha: 0, duration: 320, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
-  const n = onStack ? 8 : 5;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + 0.3;
-    const dot = scene.add.star(x, y, 4, w * 0.04, w * 0.11, i % 2 ? T.COLOR.primary : T.COLOR.white).setDepth(31);
-    scene.tweens.add({ targets: dot, x: x + Math.cos(a) * w * 0.9, y: y + Math.sin(a) * w * 0.9, alpha: 0, angle: 180, duration: 380, ease: 'Cubic.easeOut', onComplete: () => dot.destroy() });
-  }
-  if (onStack) {
-    const word = scene.add
-      .text(x, y - w * 0.9, '찰싹!', { fontFamily: T.FONT, fontSize: `${Math.round(clamp(w * 0.34, 14, 26))}px`, color: tc('white'), stroke: tc('outline'), strokeThickness: 4 })
-      .setOrigin(0.5)
-      .setResolution(dpr)
-      .setDepth(32);
-    scene.tweens.add({ targets: word, y: y - w * 1.3, alpha: { from: 1, to: 0 }, scale: { from: 0.6, to: 1.15 }, duration: 520, ease: 'Back.easeOut', onComplete: () => word.destroy() });
-  }
-  scene.cameras.main.shake(onStack ? 110 : 70, onStack ? 0.006 : 0.003);
+  const at = toScreen(scene, x, y);
+  const u = w * at.k;
+  fxRing(at.x, at.y, u * (onStack ? 1.9 : 1.3), 'white', Math.max(4, u * 0.13));
+  if (onStack) fxRing(at.x, at.y, u * 1.35, 'primary', Math.max(3, u * 0.09), 70);
+  fxBurst(at.x, at.y + u * 0.5, { n: onStack ? 8 : 5, reach: u * 0.9, size: u * 0.16, shape: 'dust', tones: ['white'], life: 420, g: 0 });
+  fxBurst(at.x, at.y, { n: onStack ? 12 : 6, reach: u * (onStack ? 1.7 : 1.1), size: clamp(u * 0.15, 6, 13), shape: 'star', tones: ['primary', 'white', 'accent'], life: onStack ? 640 : 460 });
+  if (onStack) fxWord(at.x, at.y - u * 0.95, '찰싹!', { size: clamp(u * 0.46, 18, 34), ms: 620 });
+  scene.cameras.main.shake(onStack ? 130 : 80, onStack ? 0.008 : 0.004);
+}
+
+/** 테이블 좌표 → 화면 좌표 (k: 배율) */
+function toScreen(scene: PhaserNS.Scene, x: number, y: number) {
+  const c = scene.game.canvas.getBoundingClientRect();
+  const k = c.width / viewSize(scene).W;
+  return { x: c.left + x * k, y: c.top + y * k, k };
 }
 
 /**
@@ -808,24 +807,43 @@ interface CardPlan {
   turn: number;
   /** 원래 바닥에 있다가 먹힌 패 */
   floor: boolean;
+  /** 같은 묶음 안에서 먹자마자 빼앗긴 패: 빼앗기기 전의 움직임 (내기 · 뒤집기 · 먹기도 다 보인 뒤에 옮겨 간다) */
+  prev?: CardPlan;
 }
 const TURN_MS = 2400;
 /** 폭탄: 세 장을 이 간격으로 한 장씩 내려놓고(쾅쾅쾅), 다 놓인 뒤 '폭탄!'을 띄우고, 그만큼 뒤집기·먹기를 늦춘다 */
 const BOMB_GAP = 260;
 const BOMB_CUTIN_AT = 2 * BOMB_GAP + 640;
-const BOMB_EXTRA = 1500;
+const BOMB_EXTRA = 1900;
+/** 컷인 하나가 보이는 시간 (style.css cutin 1.2초): 컷인끼리 서로 지우지 않고, 컷인이 패의 움직임을 가리지 않게 그만큼 뒤를 늦춘다 */
+const CUTIN_SHOW = 1250;
+/** 쪽 · 따닥 · 뻑 먹기: 두 패가 겹쳐 앉은 것을 보여 주고 나서 가져간다 */
+const WORD_EXTRA = 600;
+/** 상대마다 피를 빼앗아 올 때 한 장씩 보이게 하는 간격 */
+const STEAL_GAP = 320;
 const AT_PLAY = 0;
 // 낸 패가 다 내려앉고(0.56초) 한 박자 쉰 뒤에 더미를 뒤집는다: 두 패가 같이 움직이는 것처럼 보이지 않게
 const AT_FLIP = 900;
 const AT_TAKE = 1650;
 /** 판쓸이: 먹은 패가 다 자리에 놓인 뒤(가져가기 0.56초)에 '판쓸이!'를 띄우고 상대 피 1장을 가져온다. 그만큼 다음 차례의 연출을 늦춘다 */
 const SSEUL_AT = AT_TAKE + 700;
-const SSEUL_EXTRA = 1000;
 const plan = new Map<string, CardPlan>();
 let planRound = '';
 let planSeen = 0;
-/** 사건 번호 → 그 사건이 든 차례의 연출이 시작되는 때 (계획을 세운 순간부터 ms). 컷인을 그 차례에 맞춰 띄운다 */
-const eventBase = new Map<number, number>();
+/** 사건 번호 → 그 사건의 컷인을 띄울 때 (계획을 세운 순간부터 ms). 여기 없는 컷인(고 · 스톱 · 박)은 카드 연출이 끝난 뒤 차례로 */
+const cutinAt = new Map<number, number>();
+/** 컷인이 없는 사건의 이펙트 (쪽 · 따닥 · 남의 뻑 먹기 · 먹기 · 피 빼앗기 · 국진 · 폭탄의 충격): 언제 무엇을 */
+interface PlanFx {
+  at: number;
+  kind: 'jjok' | 'ttadak' | 'eat' | 'take' | 'steal' | 'lost' | 'gukjin' | 'boom' | 'sweep';
+  seat: number;
+  /** 이펙트가 터질 자리를 정하는 패 */
+  cards: string[];
+  text?: string;
+}
+let planFx: PlanFx[] = [];
+/** 이펙트를 예약해 둔 계획 (planSeq): 같은 계획을 다시 그릴 때 두 번 터뜨리지 않게 */
+let fxSeq = 0;
 let planBuiltAt = 0;
 /** 계획을 새로 세운 횟수 (나눠 주기 도중에 세운 계획마다 한 번씩 늦추려고) */
 let planSeq = 0;
@@ -838,8 +856,8 @@ let planSkip: { key: string; id: number } | null = null;
  * 연출을 건너뛴 차례의 패 (판이 끝난 상태에 여러 차례가 한꺼번에 들어왔을 때 앞 차례들): 이번 그림에서 날아다니지 않고 제자리에 바로 놓는다
  */
 const planQuiet = new Set<string>();
-/** 결과가 든 상태에 차례가 이만큼 넘게 한꺼번에 들어오면 마지막 이만큼만 연출한다 (나머지는 건너뛴다 → 결과 창이 20~30초씩 늦지 않게) */
-const END_TURNS = 2;
+/** 결과가 든 상태에 차례가 한 바퀴(사람 수)보다 많이 한꺼번에 들어오면 마지막 한 바퀴만 연출한다 (나머지는 건너뛴다 → 결과 창이 20~30초씩 늦지 않게) */
+const endTurns = (p: MatgoPublic) => p.seats.length;
 
 /**
  * 지금 그리는 차례 연출(상대가 낸 패·뒤집은 패·먹기)이 끝날 때까지 남은 시간 (ms).
@@ -904,7 +922,8 @@ function updatePlan(p: MatgoPublic, round: number, roomId: string) {
     planRound = key;
     planSeen = maxId;
     plan.clear();
-    eventBase.clear();
+    cutinAt.clear();
+    planFx = [];
     planActors = [];
     return;
   }
@@ -913,11 +932,13 @@ function updatePlan(p: MatgoPublic, round: number, roomId: string) {
     planRound = key;
     planSeen = 0;
     plan.clear();
-    eventBase.clear();
+    cutinAt.clear();
+    planFx = [];
     planActors = [];
     // 처음 보는 판인데 이미 두 수 넘게 지났다 (판 중간에 새로고침·입장): 지난 차례를 처음부터 다시 연출하지 않고 본 것으로 친다
     // (전부 연출하면 차례마다 2초씩 수십 초 동안 내 패를 누를 수 없다). 새 판 첫 상태에 상대의 첫 수가 같이 온 것(한 수)은 그대로 연출한다
-    if (firstSeen && (p.events ?? []).filter((e) => e.t === 'play' || e.t === 'bomb').length > 1) {
+    // (고스톱은 새 판 첫 상태에 상대 둘의 첫 수가 같이 올 수 있다 → 상대 수만큼은 그대로 연출한다)
+    if (firstSeen && (p.events ?? []).filter((e) => e.t === 'play' || e.t === 'bomb').length > p.seats.length - 1) {
       planSeen = maxId;
       planQuiet.clear();
       return;
@@ -926,7 +947,8 @@ function updatePlan(p: MatgoPublic, round: number, roomId: string) {
   let evs = (p.events ?? []).filter((e) => e.id > planSeen);
   if (!evs.length) return;
   planSeq++;
-  eventBase.clear();
+  cutinAt.clear();
+  planFx = [];
   planActors = [];
   planQuiet.clear();
   planBuiltAt = performance.now();
@@ -944,8 +966,10 @@ function updatePlan(p: MatgoPublic, round: number, roomId: string) {
       }
       if (e.t === 'flip') flipped = true;
     });
-    if (starts.length > END_TURNS) {
-      const cut = starts[starts.length - END_TURNS];
+    if (starts.length > endTurns(p)) {
+      let cut = starts[starts.length - endTurns(p)];
+      // 흔들고 낸 차례면 흔들기부터
+      if (cut > 0 && evs[cut - 1].t === 'shake') cut--;
       for (const e of evs.slice(0, cut)) {
         for (const id of (e.cards as string[] | undefined) ?? []) planQuiet.add(id);
         if (typeof e.card === 'string') planQuiet.add(e.card);
@@ -957,7 +981,7 @@ function updatePlan(p: MatgoPublic, round: number, roomId: string) {
   }
   // 이전 계획은 이미 지나간 것이므로 비운다 (새로 들어온 사건만 재생)
   // 단, 패 고르기로 한 차례가 두 번에 나뉘어 오면 (첫 사건이 낸 패가 아님) 앞서 낸·뒤집은 패는 이미 내려앉은 채로 이어 간다
-  const continuing = !skipped && (evs[0].t === 'flip' || evs[0].t === 'capture' || evs[0].t === 'steal');
+  const continuing = !skipped && (evs[0].t === 'flip' || evs[0].t === 'capture' || evs[0].t === 'steal' || evs[0].t === 'ppeok_eat');
   const lastTurn = Math.max(-1, ...[...plan.values()].map((x) => x.turn));
   const kept = continuing ? [...plan].filter(([, x]) => x.turn === lastTurn && !x.floor && x.captureAt === null) : [];
   plan.clear();
@@ -969,55 +993,132 @@ function updatePlan(p: MatgoPublic, round: number, roomId: string) {
     if (typeof e.card === 'string') planQuiet.delete(e.card);
   }
   planSeen = Math.max(planSeen, ...evs.map((e) => e.id));
-  let turn = kept.length ? 0 : continuing ? 0 : -1;
+  let turn = continuing ? 0 : -1;
   let hasFlip = kept.length ? kept.some(([, x]) => x.flip) : !continuing;
-  // 폭탄을 낸 차례는 세 장을 한 장씩 내려놓고 '폭탄!'을 띄운 뒤에 이어 간다 → 그만큼 뒤의 연출을 늦춘다
-  let shift = 0;
-  const base = () => Math.max(0, turn) * TURN_MS + shift;
-  for (const e of evs) {
+  // 이 차례가 시작되는 때 · 이 차례 안에서 뒤로 미룬 만큼 · 이 차례의 마지막 컷인이 끝나는 때 · 이 차례가 끝나는 때 (다음 차례는 그 뒤)
+  let start = 0;
+  let off = 0;
+  let cutEnd = 0;
+  let end = TURN_MS;
+  // 가져올 패를 고른 뒤에 이어지는 연출: 낸 패는 이미 바닥에 있으므로 기다리지 않고 바로 이어 간다
+  if (continuing) off = evs.some((e) => e.t === 'flip') ? -(AT_FLIP - 350) : -(AT_TAKE - 350);
+  const at = () => start + off;
+  const newTurn = () => {
+    if (turn >= 0) start = Math.max(end, start + TURN_MS);
+    else start = Math.max(start, cutEnd);
+    turn += 1;
+    hasFlip = false;
+    off = 0;
+    cutEnd = 0;
+    end = start + TURN_MS;
+  };
+  const cut = (id: number, when: number) => {
+    const a = Math.max(0, when, cutEnd);
+    cutinAt.set(id, a);
+    cutEnd = a + CUTIN_SHOW;
+    end = Math.max(end, cutEnd - 100);
+    return a;
+  };
+  const until = (t: number) => (end = Math.max(end, t));
+  // 흔들기는 패를 내기 전에 온다: 흔들기가 연 차례에 이어지는 '냄' 이 차례를 또 열지 않게
+  let opened = false;
+  // i 번째 사건 뒤로 쪽 · 뻑 먹기 등으로 받는 피가 이어지면 그것을 다 가져오는 때 (0 = 없다).
+  // 판쓸이 · 5광 컷인은 그 뒤에 (컷인이 그 움직임을 가리지 않게)
+  const takenAfter = (i: number) => {
+    let n = 0;
+    for (let k = i + 1; k < evs.length && (evs[k].t === 'steal' || evs[k].t === 'sseul'); k++) if (evs[k].t === 'steal' && evs[k].reason !== '쓸') n++;
+    return n ? AT_TAKE + 480 + (n - 1) * STEAL_GAP + 900 : 0;
+  };
+  let steals = 0;
+  let sseulAt = 0;
+  for (const [i, e] of evs.entries()) {
     const seat = typeof e.seat === 'number' ? e.seat : null;
-    if (e.t === 'play' || e.t === 'bomb' || (e.t === 'flip' && hasFlip)) {
-      turn += 1;
-      hasFlip = false;
+    if (e.t === 'shake' || ((e.t === 'play' || e.t === 'bomb') && !opened) || (e.t === 'flip' && hasFlip)) {
+      newTurn();
+      steals = 0;
+      sseulAt = 0;
     }
-    eventBase.set(e.id, base());
-    if (seat !== null && !NOT_ACTOR.has(e.t) && planActors[planActors.length - 1]?.seat !== seat) planActors.push({ at: base(), seat });
-    if (e.t === 'play' || e.t === 'bomb') {
-      const b0 = base();
-      ((e.cards as string[]) ?? []).forEach((id, i) =>
+    opened = e.t === 'shake';
+    if (seat !== null && !NOT_ACTOR.has(e.t) && planActors[planActors.length - 1]?.seat !== seat) planActors.push({ at: start, seat });
+    if (e.t === 'shake') {
+      // 흔들기: 석 장을 보여 주는 컷인이 끝난 뒤에 패를 낸다
+      cut(e.id, start + 100);
+      off += CUTIN_SHOW + 50;
+    } else if (e.t === 'play' || e.t === 'bomb') {
+      const b0 = at();
+      const cards = (e.cards as string[]) ?? [];
+      cards.forEach((id, i) =>
         plan.set(id, { startAt: b0 + AT_PLAY + (e.t === 'bomb' ? i * BOMB_GAP : 0), src: 'hand', seat, flip: false, captureAt: null, via: null, turn, floor: false }),
       );
-      if (e.t === 'bomb') shift += BOMB_EXTRA;
+      if (e.t === 'bomb') {
+        planFx.push({ at: b0 + 2 * BOMB_GAP + 560, kind: 'boom', seat: seat ?? 0, cards });
+        cut(e.id, b0 + BOMB_CUTIN_AT);
+        off += BOMB_EXTRA;
+      }
     } else if (e.t === 'flip' && typeof e.card === 'string') {
       hasFlip = true;
-      plan.set(e.card, { startAt: base() + AT_FLIP, src: 'pile', seat, flip: true, captureAt: null, via: null, turn: Math.max(0, turn), floor: false });
-    } else if (e.t === 'capture') {
-      for (const id of (e.cards as string[]) ?? []) {
-        const cur = plan.get(id);
-        if (cur) cur.captureAt = base() + AT_TAKE;
-        else plan.set(id, { startAt: base() + AT_TAKE, src: 'hand', seat, flip: false, captureAt: base() + AT_TAKE, via: null, turn: Math.max(0, turn), floor: true });
+      plan.set(e.card, { startAt: at() + AT_FLIP, src: 'pile', seat, flip: true, captureAt: null, via: null, turn: Math.max(0, turn), floor: false });
+    } else if (e.t === 'jjok' || e.t === 'ttadak') {
+      planFx.push({ at: at() + AT_FLIP + 580, kind: e.t, seat: seat ?? 0, cards: monthCards(e.month) });
+      off += WORD_EXTRA;
+    } else if (e.t === 'ppeok') {
+      cut(e.id, at() + AT_FLIP + 600);
+    } else if (e.t === 'ppeok_eat') {
+      if (e.own) {
+        // 자뻑: 컷인이 끝난 뒤에 더미를 가져간다 (가져가는 동작 · 빼앗는 피가 컷인에 가리지 않게)
+        const a = cut(e.id, at() + AT_FLIP + 600);
+        off = Math.max(off, a + CUTIN_SHOW - AT_TAKE - start);
+      } else {
+        planFx.push({ at: at() + AT_FLIP + 580, kind: 'eat', seat: seat ?? 0, cards: monthCards(e.month) });
+        off += WORD_EXTRA;
       }
-    } else if (e.t === 'steal' && typeof e.card === 'string') {
-      // 빼앗은 피는 먹은 패보다 조금 늦게. 판쓸이로 받는 피는 먹은 패가 다 놓이고 '판쓸이!'가 뜰 때 넘어온다 (다른 움직임에 묻히지 않게)
-      const at = base() + (e.reason === '쓸' ? SSEUL_AT : AT_TAKE + 300);
-      plan.set(e.card, { startAt: at, src: 'hand', seat, flip: false, captureAt: at, via: null, turn: Math.max(0, turn), floor: false });
+    } else if (e.t === 'capture') {
+      const t0 = at() + AT_TAKE;
+      const cards = (e.cards as string[]) ?? [];
+      for (const id of cards) {
+        const cur = plan.get(id);
+        if (cur) cur.captureAt = t0;
+        else plan.set(id, { startAt: t0, src: 'hand', seat, flip: false, captureAt: t0, via: null, turn: Math.max(0, turn), floor: true });
+      }
+      planFx.push({ at: t0 + 540, kind: 'take', seat: seat ?? 0, cards });
+      until(t0 + 640);
+      // 5광이 된 순간: 광이 자리에 놓인 뒤
+      if (seat !== null && p.players[seat]?.captured.gwang.length === 5 && cards.some((id) => cardById(id).kind === 'gwang') && !fiveGwang.has(`${key}:${seat}`)) cut(e.id, at() + (takenAfter(i) || AT_TAKE + 600));
     } else if (e.t === 'sseul') {
-      // (이 사건의 컷인 때는 eventBase 에 이미 적었다. 뒤 차례만 늦춘다)
-      shift += SSEUL_EXTRA;
+      sseulAt = cut(e.id, at() + (takenAfter(i) || SSEUL_AT));
+      planFx.push({ at: at() + AT_TAKE + 560, kind: 'sweep', seat: seat ?? 0, cards: [] });
+    } else if (e.t === 'steal' && typeof e.card === 'string') {
+      // 빼앗은 피는 먹은 패가 놓인 뒤에 한 장씩. 판쓸이로 받는 피는 '판쓸이!' 컷인이 끝난 뒤 (다른 움직임에 묻히지 않게)
+      const t0 = Math.max(e.reason === '쓸' ? sseulAt + CUTIN_SHOW : 0, at() + AT_TAKE + 480) + steals++ * STEAL_GAP;
+      const before = plan.get(e.card);
+      plan.set(e.card, { startAt: t0, src: 'hand', seat, flip: false, captureAt: t0, via: null, turn: Math.max(0, turn), floor: false, ...(before?.captureAt != null ? { prev: { ...before, prev: undefined } } : {}) });
+      const two = cardById(e.card).ssangpi || cardById(e.card).gukjin;
+      if (typeof e.from === 'number') planFx.push({ at: t0, kind: 'lost', seat: e.from, cards: [e.card] });
+      planFx.push({ at: t0 + 540, kind: 'steal', seat: seat ?? 0, cards: [e.card], text: two ? '쌍피 빼앗기!' : '피 빼앗기!' });
+      until(t0 + 900);
+    } else if (e.t === 'go' && evs.slice(i + 1).some((x) => x.t === 'play' || x.t === 'bomb' || x.t === 'flip')) {
+      // '고!' 뒤로 상대의 차례가 같이 들어왔다: 고부터 보이고 상대가 둔다 (없으면 다른 컷인처럼 연출이 끝난 뒤에)
+      cut(e.id, turn < 0 ? 0 : end - 100);
+    } else if (e.t === 'gukjin') {
+      planFx.push({ at: start, kind: 'gukjin', seat: seat ?? 0, cards: [], text: e.as === 'ssangpi' ? '국진은 쌍피!' : '국진은 열끗!' });
     }
   }
 }
+/** 그 패가 바닥을 거쳐 가는 움직임 (빼앗긴 패면 빼앗기기 전의 것) */
+const legOf = (id: string) => plan.get(id)?.prev ?? plan.get(id);
+const monthCards = (m: unknown) => CARDS.filter((c) => c.month === m).map((c) => c.id);
 
 /** 낸 패·뒤집은 패가 먹힐 때 내려앉을 바닥 자리: 같은 달 바닥 패가 있던 자리 위, 없으면 같은 차례에 먼저 내려앉은 같은 달 패 위, 그것도 없으면 빈 칸 */
 function landingSpot(t: Ctx, id: string, fw: number, fallback: { x: number; y: number }) {
-  const me = plan.get(id)!;
+  const me = legOf(id)!;
   const m = cardById(id).month;
   // 같은 차례·같은 달: 원래 바닥에 있던 패들 (가장 왼쪽 것이 묶음의 첫 자리)과, 나보다 먼저 내려앉는 패의 수
   let first: { x: number; y: number } | null = null;
   let onFloor = 0;
   let earlier = 0;
   let earlierSpot: { x: number; y: number } | null = null;
-  for (const [other, pl] of plan) {
+  for (const other of plan.keys()) {
+    const pl = legOf(other)!;
     if (other === id || pl.turn !== me.turn || cardById(other).month !== m) continue;
     if (pl.floor) {
       // 원래 바닥에 있던 패 (손·더미에서 온 패가 아닌 것)
@@ -1166,8 +1267,119 @@ function playCard(t: Ctx, id: string) {
     if (ok) setTimeout(() => picked === id && ((picked = null), t.redraw()), 4000);
   });
 }
+/** 이펙트가 터질 자리 (마지막으로 그린 배치) */
+let spotsNow: { fw: number; capW: number; panels: Map<number, Rect>; trays: Map<number, Rect[]>; floor: Rect } | null = null;
+/** 먹은 패 칸 번호 (TRAYS 순서) */
+const trayOf = (id: string) => TRAYS.findIndex(([k]) => k === cardById(id).kind);
+
+/** 컷인이 없는 사건의 이펙트 하나 */
+function runFx(t: Ctx, f: PlanFx, seq: number) {
+  const S = spotsNow;
+  const { scene } = t;
+  if (!S || !scene.sys?.isActive()) return;
+  const spot = (x: number, y: number) => toScreen(scene, x, y);
+  const mine = f.seat === t.mySeat;
+  if (f.kind === 'jjok' || f.kind === 'ttadak' || f.kind === 'eat') {
+    // 그 달 패가 내려앉은 자리
+    const here = (seq === planSeq ? f.cards.map((id) => legOf(id)?.via ?? (legOf(id)?.floor ? t.lastPos(id) : null)) : []).filter((q): q is { x: number; y: number } => !!q);
+    const q = here.length ? here.reduce((a, b) => (b.x > a.x ? b : a)) : { x: S.floor.x + S.floor.w / 2, y: S.floor.y + S.floor.h / 2 };
+    const at = spot(q.x, q.y);
+    const u = S.fw * at.k;
+    const big = f.kind === 'ttadak';
+    const text = f.kind === 'jjok' ? '쪽!' : big ? '따닥!' : '뻑 먹기!';
+    sfx('coin', { rate: big ? 1.25 : 1.1 });
+    fxFlash('primary', big ? 0.26 : 0.16);
+    fxRing(at.x, at.y, u * 2.6, 'primary', Math.max(6, u * 0.18));
+    fxRing(at.x, at.y, u * 1.8, 'pink', Math.max(4, u * 0.12), 90);
+    fxBurst(at.x, at.y, { n: big ? 26 : 18, reach: u * 2.4, size: clamp(u * 0.2, 9, 16), shape: 'petal', tones: ['pink', 'primary', 'white'], life: 950 });
+    fxBurst(at.x, at.y, { n: 12, reach: u * 2.1, size: clamp(u * 0.17, 8, 14), shape: 'star', tones: ['primary', 'white'], life: 800 });
+    fxWord(at.x, at.y - u * 0.4, text, { size: clamp(u * 1.15, 38, 72), tone: 'primary', ms: 1150 });
+    return;
+  }
+  if (f.kind === 'boom') {
+    const q = f.cards.map((id) => legOf(id)?.via ?? t.lastPos(id)).find((x) => !!x) ?? { x: S.floor.x + S.floor.w / 2, y: S.floor.y + S.floor.h / 2 };
+    const at = spot(q.x, q.y);
+    const u = S.fw * at.k;
+    sfx('bust', { rate: 0.8 });
+    fxFlash('white', 0.55, 380);
+    fxRing(at.x, at.y, u * 4, 'accent', Math.max(10, u * 0.3));
+    fxRing(at.x, at.y, u * 2.8, 'white', Math.max(7, u * 0.2), 80);
+    fxBurst(at.x, at.y, { n: 30, reach: u * 3.4, size: clamp(u * 0.2, 8, 15), shape: 'spark', tones: ['accent', 'primary', 'white'], life: 700, g: 80 });
+    fxBurst(at.x, at.y, { n: 14, reach: u * 1.8, size: u * 0.34, shape: 'dust', tones: ['white', 'accent'], life: 720, g: -40 });
+    scene.cameras.main.shake(320, 0.016);
+    return;
+  }
+  if (f.kind === 'sweep') {
+    // 판쓸이: 빈 바닥을 훑는 반짝임
+    const n = 7;
+    for (let i = 0; i < n; i++) {
+      const at = spot(S.floor.x + (S.floor.w * (i + 0.5)) / n, S.floor.y + S.floor.h / 2);
+      fxLater(i * 45, () => fxBurst(at.x, at.y, { n: 6, reach: S.fw * at.k * 1.1, size: 9, shape: 'star', tones: ['primary', 'white'], life: 620 }));
+    }
+    return;
+  }
+  const panel = S.panels.get(f.seat);
+  const trays = S.trays.get(f.seat);
+  if (!panel || !trays) return;
+  if (f.kind === 'gukjin') {
+    const at = spot(panel.x + panel.w / 2, panel.y + panel.h / 2);
+    sfx('coin');
+    fxRing(at.x, at.y, panel.h * at.k * 1.6, 'primary', 6);
+    fxBurst(at.x, at.y, { n: 12, reach: panel.h * at.k * 1.3, size: 10, shape: 'petal', tones: ['accent', 'primary', 'white'], life: 800 });
+    fxWord(at.x, at.y, f.text ?? '', { size: clamp(panel.h * at.k * 0.6, 24, 38), tone: 'primary', ms: 1100 });
+    return;
+  }
+  if (f.kind === 'take') {
+    // 먹은 패가 놓이는 칸마다 반짝
+    const kinds = new Set(f.cards.map(trayOf));
+    for (const k of kinds) {
+      const R = trays[k];
+      if (!R) continue;
+      const at = spot(R.x + R.w / 2, R.y + R.h / 2);
+      const good = k < 3;
+      fxRing(at.x, at.y, R.h * at.k * (good ? 0.95 : 0.7), good ? 'primary' : 'white', good ? 5 : 3);
+      fxBurst(at.x, at.y, { n: k === 0 ? 14 : good ? 8 : 5, reach: R.h * at.k * (k === 0 ? 1.1 : 0.8), size: clamp(R.h * at.k * 0.16, 6, 11), shape: 'star', tones: k === 0 ? ['accent', 'primary'] : ['primary', 'white'], life: k === 0 ? 760 : 520 });
+    }
+    return;
+  }
+  // 피 빼앗기: 빼앗긴 쪽 · 빼앗은 쪽
+  const R = trays[3];
+  const at = spot(R.x + R.w / 2, R.y + R.h / 2);
+  const size = clamp(R.h * at.k * 0.52, 20, 34);
+  if (f.kind === 'lost') {
+    fxBurst(at.x, at.y, { n: 7, reach: R.h * at.k * 0.7, size: R.h * at.k * 0.14, shape: 'dust', tones: ['white'], life: 480, g: 0 });
+    fxWord(at.x, at.y, f.seat === t.mySeat ? '앗!' : '휙!', { size: size * 0.9, tone: 'white', ms: 700 });
+  } else {
+    sfx('coin', { rate: 1.2, volume: mine ? 1 : 0.7 });
+    fxRing(at.x, at.y, R.h * at.k * 1.1, 'pink', 5);
+    fxBurst(at.x, at.y, { n: 10, reach: R.h * at.k, size: clamp(R.h * at.k * 0.18, 7, 12), shape: 'star', tones: ['pink', 'primary'], life: 640 });
+    fxWord(at.x, at.y, f.text ?? '', { size, tone: 'primary', ms: 950 });
+  }
+}
+
+/** 판 끝의 박: 한 사람이 쓴 박은 컷인 하나로 묶는다 ('독박 · 피박!'). 사람마다 따로따로 띄우면 앞의 '스톱!' 이 밀려난다 */
+const BAKS: Record<string, string> = { gobak: '고박', pibak: '피박', gwangbak: '광박', meongbak: '멍박' };
+
 /** 5광 컷인을 이미 보여 준 방:판:자리 (방마다 판 번호가 1부터 다시 시작하니 방 id 도 넣는다) */
 const fiveGwang = new Set<string>();
+
+/** 컷인이 뜨는 순간의 충격: 번쩍 · 고리 · 꽃잎 · 흔들림 (상대의 것도. 박 · 뻑은 붉게, 고 · 판쓸이 등은 노랗게) */
+function cutinImpact(ev: { t: string; count?: unknown }, t: Ctx) {
+  const bad = !!BAKS[ev.t] || ev.t === 'ppeok' || ev.t === 'nagari';
+  const go = ev.t === 'go' ? Number(ev.count) || 1 : 0;
+  const huge = ev.t === 'chongtong' || ev.t === 'capture' || ev.t === 'bomb' || ev.t === 'sseul' || go >= 3;
+  const tone: FxTone = bad ? 'pink' : ev.t === 'go' ? 'teamA' : 'primary';
+  const c = t.scene.game.canvas.getBoundingClientRect();
+  const x = c.left + c.width / 2;
+  const y = c.top + c.height / 2;
+  const u = Math.min(innerWidth, innerHeight);
+  fxFlash(tone, huge ? 0.42 : 0.28, 360);
+  fxRing(x, y, u * (huge ? 0.62 : 0.48), tone, huge ? 14 : 9);
+  if (huge) fxRing(x, y, u * 0.44, 'white', 8, 90);
+  if (ev.t === 'nagari') return;
+  fxBurst(x, y, { n: huge ? 44 : 24, reach: u * (huge ? 0.42 : 0.32), size: huge ? 14 : 11, shape: bad ? 'spark' : 'petal', tones: bad ? ['pink', 'white', 'accent'] : ['pink', 'primary', 'white'], life: huge ? 1250 : 950 });
+  t.scene.cameras.main.shake(huge ? 280 : 160, huge ? 0.012 : 0.006);
+}
 
 export interface HwatuGame {
   game: 'matgo' | 'gostop';
@@ -1224,6 +1436,8 @@ const makeUi = (o: HwatuGame): GameUI<MatgoPublic, MatgoPrivate> => ({
     playTurnKey = '';
     onFloorNow.clear();
     planQuiet.clear();
+    planFx = [];
+    fxStop();
   },
 
   // 화투 그림만 미리 받는다. 코드로 그리는 대신 그림(hwatu: 12달 식물 · 십이지 전신)은 화투 그림을 못 받은 패가 있을 때만
@@ -1297,6 +1511,7 @@ const makeUi = (o: HwatuGame): GameUI<MatgoPublic, MatgoPrivate> => ({
     const opps = seatOrder(p.seats, me);
     const oppHandOf = (seat: number | null) => L.opps[Math.max(0, opps.indexOf(seat ?? -1))].hand;
     const nSeats = p.seats.length;
+    spotsNow = { fw, capW, panels: new Map(p.seats.map((s) => [s, s === me ? L.myPanel : L.opps[Math.max(0, opps.indexOf(s))].panel])), trays: new Map(p.seats.map((s) => [s, s === me ? L.myTrays : L.opps[Math.max(0, opps.indexOf(s))].trays])), floor: L.floor };
     const mp = P[me];
     const allCaptured = (pl: (typeof P)[number]) => [...pl.captured.gwang, ...pl.captured.yeol, ...pl.captured.tti, ...pl.captured.pi];
     // 판 시작(아직 아무도 안 냄): 더미에서 한 장씩 착착 나눠 준다 (내 패 → 상대 패 번갈아, 그다음 바닥)
@@ -1309,7 +1524,7 @@ const makeUi = (o: HwatuGame): GameUI<MatgoPublic, MatgoPrivate> => ({
       dealKey = dealKeyNow;
       dealStartAt = performance.now();
       // 이미 여러 차례가 지난 판(중간에 들어옴·새로고침)이면 나눠 주기 없이
-      dealFresh = (p.events ?? []).filter((e) => e.t === 'play' || e.t === 'bomb').length <= 1;
+      dealFresh = (p.events ?? []).filter((e) => e.t === 'play' || e.t === 'bomb').length <= p.seats.length - 1;
     }
     const noMoveYet = !p.turnCards && Object.values(P).every((x) => allCaptured(x).length === 0) && !(p.events ?? []).some((e) => e.t === 'play' || e.t === 'flip');
     const dealing = noMoveYet || (dealFresh && performance.now() - dealStartAt < 1200);
@@ -1323,11 +1538,23 @@ const makeUi = (o: HwatuGame): GameUI<MatgoPublic, MatgoPrivate> => ({
       for (const pl of plan.values()) {
         pl.startAt += dealRest;
         if (pl.captureAt !== null) pl.captureAt += dealRest;
+        if (pl.prev) {
+          pl.prev.startAt += dealRest;
+          if (pl.prev.captureAt !== null) pl.prev.captureAt += dealRest;
+        }
       }
-      for (const [k, v] of eventBase) eventBase.set(k, v + dealRest);
+      for (const [k, v] of cutinAt) cutinAt.set(k, v + dealRest);
+      for (const f of planFx) f.at += dealRest;
       for (const a of planActors) a.at += dealRest;
     }
 
+    if (planSeq !== fxSeq) {
+      fxSeq = planSeq;
+      const seq = planSeq;
+      // 여러 차례가 한꺼번에 들어왔으면 차례가 넘어갈 때마다 다시 그린다 ('차례' 표시가 지금 두는 사람에게 가게)
+      for (const a of planActors.slice(1)) fxLater(planBuiltAt + a.at - performance.now() + 20, () => seq === planSeq && scene.sys?.isActive() && forceRedraw(t));
+      for (const f of planFx) fxLater(planBuiltAt + f.at - performance.now(), () => runFx(t, f, seq));
+    }
     const DEAL_GAP = 90;
     // 총통: 나눠 주기가 끝나면 그 4장을 펼쳐 보여 준다 (그때 한 번 다시 그린다). 이어 보는 판(새로고침 등)은 바로 펼친 채로
     const chongEv = (p.events ?? []).find((e) => e.t === 'chongtong');
@@ -1352,7 +1579,8 @@ const makeUi = (o: HwatuGame): GameUI<MatgoPublic, MatgoPrivate> => ({
     const hold = holdLeft(t);
     const turnNow = shownTurn(p, hold);
     const tagsOf = (pl: (typeof P)[number], seat: number): PanelTag[] => [
-      ...(turnNow === seat ? [{ text: seat === t.mySeat ? '내 차례!' : hold > 0 && p.turn !== seat ? '패 내는 중…' : '생각 중…', color: 'pink', bounce: true } as PanelTag] : []),
+      // (끝난 판: 스톱 · 박 컷인이 나오는 동안 '패 내는 중…' 이 남지 않게)
+      ...(turnNow === seat && p.phase !== 'done' ? [{ text: seat === t.mySeat ? '내 차례!' : hold > 0 && p.turn !== seat ? '패 내는 중…' : '생각 중…', color: 'pink', bounce: true } as PanelTag] : []),
       // 위쪽 자리 줄을 숨긴 대신 여기서 알려 준다: 나간 사람 자리(AI 대신) · 다음 판에 들어올 사람 · 레디/대기
       ...seatTags(seat),
       ...(pl.go ? [{ text: `${pl.go}고`, color: 'teamA' } as PanelTag] : []),
@@ -1372,7 +1600,11 @@ const makeUi = (o: HwatuGame): GameUI<MatgoPublic, MatgoPrivate> => ({
       if (bank !== null) out.push({ text: `💰 ${shortChips(bank)}냥`, color: 'track' } as PanelTag);
       if (row.user_id && row.left_game) out.push({ text: 'AI 대신', color: 'track' } as PanelTag);
       if (row.pending_user_id) out.push({ text: `다음 판: ${row.pending_nickname ?? '새 친구'}`, color: 'teamA' } as PanelTag);
-      if (t.room.status === 'waiting' && row.user_id && !row.left_game) out.push(row.ready ? ({ text: '레디!', color: 'win' } as PanelTag) : ({ text: '대기', color: 'track' } as PanelTag));
+      if (t.room.status === 'waiting' && row.user_id && !row.left_game) {
+        if (row.ready) out.push({ text: '레디!', color: 'win' });
+        // (방은 판이 끝나는 순간 '대기'가 된다: 컷인 · 결과를 보는 동안에는 붙이지 않는다)
+        else if (p?.phase !== 'done') out.push({ text: '대기', color: 'track' });
+      }
       return out;
     }
     const subOf = (pl: (typeof P)[number]) => pl.breakdown.map((l) => `${l.label} ${l.points}점`).join(' · ');
@@ -1402,6 +1634,7 @@ const makeUi = (o: HwatuGame): GameUI<MatgoPublic, MatgoPrivate> => ({
     const myPlayDur = (pl: CardPlan) => (pl.src === 'hand' && pl.seat === me && !pl.floor ? 220 : undefined);
     // 늦게 내려앉는 패(뒤집은 패)가 먼저 내려앉은 패·바닥 패 위에 덮이게: 출발이 늦을수록 위
     const overOf = (pl: CardPlan) => Math.min(0.9, pl.startAt / 20000 + (pl.flip ? 0.05 : 0));
+    const fromOpp = (pl: CardPlan) => pl.src === 'hand' && pl.seat !== me && !pl.floor;
     const srcSize = (pl: CardPlan) => (pl.src === 'pile' ? L.pw : pl.seat === me ? cw : L.bw);
     // 낸 패·뒤집은 패가 먹힐 때 먼저 내려앉을 바닥 자리 (시간 순서대로 한 번만 정한다)
     const FS = floorSlots(p.floor, `${t.room.id}:${roundNo}`);
@@ -1412,14 +1645,19 @@ const makeUi = (o: HwatuGame): GameUI<MatgoPublic, MatgoPrivate> => ({
       return FS.frees[Math.min(FS.frees.length - 1, freeFor.get(key)!)];
     };
     const emptySpot = (key: string) => L.floorPos(emptySlot(key), 12);
-    [...plan.entries()]
+    [...plan.keys()]
+      .map((id) => [id, legOf(id)!] as const)
       .filter(([, pl]) => pl.captureAt !== null && !pl.floor && pl.src !== 'hand' || (pl.captureAt !== null && !pl.floor && pl.startAt !== pl.captureAt))
       .filter(([, pl]) => !pl.via && pl.startAt !== pl.captureAt)
       .sort((a, b) => a[1].startAt - b[1].startAt)
       .forEach(([id, pl]) => (pl.via = onFloorNow.has(id) && t.lastPos(id) ? t.lastPos(id)! : landingSpot(t, id, fw, emptySpot(`${pl.turn}:${cardById(id).month}`))));
     /** 먹은 패 자리로 가는 카드의 움직임 */
     const capOpts = (id: string): TrackOpts => {
-      const pl = plan.get(id);
+      const whole = plan.get(id);
+      const pl = legOf(id);
+      // 먹자마자 빼앗긴 패: 먼저 먹은 사람의 피 칸에 놓였다가 빼앗은 사람에게 간다
+      const R0 = whole?.prev && pl ? spotsNow?.trays.get(pl.seat ?? -1)?.[3] : undefined;
+      const stop = R0 ? { x: R0.x + R0.w / 2, y: R0.y + R0.h / 2, leave: whole!.captureAt! } : undefined;
       // (연출을 건너뛴 차례에 먹은 패는 제자리에 바로)
       if (!pl) return planQuiet.has(id) ? { still: true } : { order: 2 };
       if (pl.via && pl.captureAt !== null) {
@@ -1431,18 +1669,20 @@ const makeUi = (o: HwatuGame): GameUI<MatgoPublic, MatgoPrivate> => ({
           dur: myPlayDur(pl),
           over: overOf(pl),
           flip: pl.flip,
+          hideFirst: fromOpp(pl),
           sound: onFloorNow.has(id) ? undefined : pl.flip ? 'flip' : 'deal',
           fromScale: (onFloorNow.has(id) ? fw : srcSize(pl)) / capW,
           via,
           viaScale: fw / capW,
           viaLeave: pl.captureAt,
+          stop,
           // 이미 바닥에 내려놓아 둔 패는 다시 찰싹하지 않는다
           onLand: onFloorNow.has(id) ? undefined : () => slapCard(id, scene, via.x, via.y, fw, true, t.dpr),
         };
       }
       // 바닥에 있던 패 (또는 뺏어 온 피): 가져가기 차례에 지금 자리에서 출발
       // 바닥 패는 가져가기 전까지 바닥 크기 그대로 있다가, 날아가면서 먹은 패 크기로 줄어든다
-      return { delay: pl.captureAt ?? AT_TAKE, sound: 'chip', fromScale: pl.floor ? fw / capW : undefined };
+      return { delay: pl.captureAt ?? AT_TAKE, sound: 'chip', fromScale: pl.floor ? fw / capW : undefined, ...(stop ? { via: stop, viaLeave: stop.leave } : {}) };
     };
     opps.forEach((opp, k) => captured(t, scene, L.opps[k].trays, P[opp], capW, capOpts));
 
@@ -1458,6 +1698,32 @@ const makeUi = (o: HwatuGame): GameUI<MatgoPublic, MatgoPrivate> => ({
         forceRedraw(t);
       }, Math.min(hold, 20000) + 40);
     }
+    // 바닥에 임시로 놓이는 패 (서버 상태의 바닥에는 아직 없다):
+    //   · 방금 누른 내 패: 서버 답을 기다리지 않고 바로 바닥에 내려놓는다
+    //   · 고르기 대기 중 (바닥에 같은 달이 2장): 이번 차례에 낸 패·뒤집은 패를 그 묶음 위에 놓아 3장으로 보이게 한 뒤 고른다
+    // (내 총통: 펼쳐 보이는 4장은 손패에서 뺀다 — 손에서 바닥 가운데로 날아간다)
+    const rawHand = (t.priv?.hand ?? []).filter((id) => !shownNow.has(id) && !(chongShow && chongSeat === me && chongCards.includes(id)));
+    if (picked && !rawHand.includes(picked)) picked = null;
+    const resting: { id: string; mine: boolean; flipped: boolean }[] = [];
+    if (p.turnCards && p.choice?.kind === 'choose') {
+      const mineTurn = p.choice.seat === me;
+      for (const id of p.turnCards.played) if (!shownNow.has(id)) resting.push({ id, mine: mineTurn, flipped: false });
+      if (p.turnCards.flipped && !shownNow.has(p.turnCards.flipped)) resting.push({ id: p.turnCards.flipped, mine: mineTurn, flipped: true });
+    }
+    if (picked && !resting.some((r) => r.id === picked)) resting.push({ id: picked, mine: true, flipped: false });
+    /**
+     * 같은 달을 겹쳐 놓을 때 한 장마다 벌리는 폭: 보통 패 너비의 0.4.
+     * 오른쪽 칸에 다른 달이 있고 장수(n)가 많아 그 패를 덮게 되면 그만큼만 좁힌다
+     */
+    const usedSlots = new Set(FS.slots.filter((_, i) => floor[i]?.cards.length));
+    const restIn = (m: number) => resting.filter((r) => cardById(r.id).month === m).length;
+    const stackGap = (slot: number, n: number) => {
+      const wide = fw * 0.4;
+      if (n < 2 || !usedSlots.has(slot + 1)) return wide;
+      const a = L.floorPos(slot, 12);
+      const b = L.floorPos(slot + 1, 12);
+      return b.y !== a.y ? wide : clamp((b.x - a.x - fw * 1.04) / (n - 1), fw * 0.16, wide);
+    };
     const pick = p.choice?.kind === 'choose' && myTurnNow && !t.busy;
     let floorSeq = 0;
     floor.forEach((f, i) => {
@@ -1465,9 +1731,10 @@ const makeUi = (o: HwatuGame): GameUI<MatgoPublic, MatgoPrivate> => ({
       // 한 묶음 안에서는 원래 있던 패가 아래, 이번에 온 패는 온 순서대로 위에 (낸 패 → 뒤집은 패)
       const arrive = (id: string) => plan.get(id)?.startAt ?? -1;
       const stack = f.cards.map((id, k) => ({ id, k })).sort((a, b) => arrive(a.id) - arrive(b.id) || a.k - b.k);
+      const gap = f.cards.length ? stackGap(FS.slots[i], f.cards.length + restIn(cardById(f.cards[0]).month)) : 0;
       stack.forEach(({ id }, j) => {
         const glow = p.choice?.kind === 'choose' && p.choice.options.includes(id);
-        const cx = x + j * fw * 0.4;
+        const cx = x + j * gap;
         const cy = y + j * fw * 0.06;
         const card = hwatu(scene, cx, cy, id, fw, {
           glow,
@@ -1484,6 +1751,7 @@ const makeUi = (o: HwatuGame): GameUI<MatgoPublic, MatgoPrivate> => ({
             dur: myPlayDur(pl),
             over: overOf(pl),
             flip: pl.flip,
+            hideFirst: fromOpp(pl),
             // 이미 바닥에 내려놓아 둔 패(누르자마자 놓은 내 패 등)는 자리만 맞춘다: 소리·찰싹을 한 번 더 내지 않는다
             sound: onFloorNow.has(id) ? undefined : pl.flip ? 'flip' : 'deal',
             // 손패(또는 뒷면·더미) 크기에서 바닥 크기로
@@ -1505,19 +1773,6 @@ const makeUi = (o: HwatuGame): GameUI<MatgoPublic, MatgoPrivate> => ({
         }
       }
     });
-    // 바닥에 임시로 놓이는 패 (서버 상태의 바닥에는 아직 없다):
-    //   · 방금 누른 내 패: 서버 답을 기다리지 않고 바로 바닥에 내려놓는다
-    //   · 고르기 대기 중 (바닥에 같은 달이 2장): 이번 차례에 낸 패·뒤집은 패를 그 묶음 위에 놓아 3장으로 보이게 한 뒤 고른다
-    // (내 총통: 펼쳐 보이는 4장은 손패에서 뺀다 — 손에서 바닥 가운데로 날아간다)
-    const rawHand = (t.priv?.hand ?? []).filter((id) => !shownNow.has(id) && !(chongShow && chongSeat === me && chongCards.includes(id)));
-    if (picked && !rawHand.includes(picked)) picked = null;
-    const resting: { id: string; mine: boolean; flipped: boolean }[] = [];
-    if (p.turnCards && p.choice?.kind === 'choose') {
-      const mineTurn = p.choice.seat === me;
-      for (const id of p.turnCards.played) if (!shownNow.has(id)) resting.push({ id, mine: mineTurn, flipped: false });
-      if (p.turnCards.flipped && !shownNow.has(p.turnCards.flipped)) resting.push({ id: p.turnCards.flipped, mine: mineTurn, flipped: true });
-    }
-    if (picked && !resting.some((r) => r.id === picked)) resting.push({ id: picked, mine: true, flipped: false });
     const seenNow = new Set<string>();
     const extra = new Map<number, number>(); // 묶음(칸) → 이번에 더 얹은 장수
     const restOnFree = new Map<number, number>(); // 달 → 빈 칸에 임시로 놓은 장수
@@ -1530,7 +1785,7 @@ const makeUi = (o: HwatuGame): GameUI<MatgoPublic, MatgoPrivate> => ({
         const base = L.floorPos(FS.slots[gi], 12);
         const k = floor[gi].cards.length + (extra.get(gi) ?? 0);
         extra.set(gi, (extra.get(gi) ?? 0) + 1);
-        pos = { x: base.x + k * fw * 0.4, y: base.y + k * fw * 0.06 };
+        pos = { x: base.x + k * stackGap(FS.slots[gi], floor[gi].cards.length + restIn(m)), y: base.y + k * fw * 0.06 };
         onStack = true;
       } else {
         // 같은 달이 없으면 빈 칸 (먼저 임시로 놓은 같은 달 패가 있으면 그 옆)
@@ -1782,9 +2037,10 @@ const makeUi = (o: HwatuGame): GameUI<MatgoPublic, MatgoPrivate> => ({
     return ms;
   },
 
-  // 컷인 이펙트 세기: 내가 부른 반가운 컷인만 (상대의 고 · 폭탄, 박, 뻑, 나가리는 컷인만. 스톱은 결과 창이 승리 이펙트를 낸다)
+  // 컷인 이펙트: 누구의 컷인이든 뜨는 순간의 충격(cutinImpact)이 있고, 내가 부른 반가운 컷인은 별 · 색종이가 더 터진다 (스톱은 결과 창이 승리 이펙트를 낸다)
   // 총통 · 5광 = 잭팟, 폭탄 · 판쓸이 · 3고부터 = 큰 승리, 고 · 흔들기 · 자뻑 = 승리
   cutinFx: (ev, t: Ctx) => {
+    cutinImpact(ev, t);
     if (t.mySeat === null || ev.seat !== t.mySeat) return null;
     switch (ev.t) {
       case 'chongtong':
@@ -1807,15 +2063,24 @@ const makeUi = (o: HwatuGame): GameUI<MatgoPublic, MatgoPrivate> => ({
   cutinDelay(ev) {
     // 총통: 패를 다 나눠 주고 그 4장을 펼친 뒤에 (이어 보는 판이면 평소처럼 연출이 끝난 뒤)
     if (ev.t === 'chongtong') return dealFresh ? Math.max(0, dealStartAt + DEAL_MS + CHONG_CUTIN_AT - performance.now()) : null;
-    // 패의 움직임과 함께 보여야 하는 것만 때를 맞춘다. 고·스톱·박 등은 카드 연출이 끝난 뒤 차례로 (그 뒤에 결과 창)
-    if (ev.t !== 'shake' && ev.t !== 'bomb' && ev.t !== 'ppeok' && ev.t !== 'capture' && ev.t !== 'sseul' && !(ev.t === 'ppeok_eat' && ev.own)) return null;
-    const base = eventBase.get(ev.id);
-    if (base === undefined) return null;
-    // 흔들기는 패를 낼 때, 폭탄은 세 장이 다 내려앉은 뒤, 뻑은 뒤집은 패가 내려앉을 때, 5광은 가져간 뒤
-    // 판쓸이는 먹은 패가 다 놓인 뒤 (그때 상대 피 1장이 넘어온다)
-    // 자뻑은 뻑 더미를 가져갈 때 (상대 피가 넘어오는 때와 같이)
-    const at = ev.t === 'shake' ? 200 : ev.t === 'bomb' ? BOMB_CUTIN_AT : ev.t === 'ppeok' ? AT_FLIP + 600 : ev.t === 'sseul' ? SSEUL_AT : ev.t === 'ppeok_eat' ? AT_TAKE + 300 : AT_TAKE + 600;
-    return Math.max(0, planBuiltAt + base + at - performance.now());
+    // 패의 움직임과 함께 보여야 하는 것만 때를 맞춘다 (updatePlan 이 정한다: 컷인끼리 · 컷인과 패의 움직임이 서로 가리지 않게).
+    // 고·스톱·박 등은 카드 연출이 끝난 뒤 차례로 (그 뒤에 결과 창)
+    const at = cutinAt.get(ev.id);
+    return at === undefined ? null : Math.max(0, planBuiltAt + at - performance.now());
+  },
+
+  // 판 끝에는 '스톱!' 뒤로 박이 사람마다 이어진다 (고스톱: 스톱 · 멍박 · 진 사람 둘)
+  cutinMax: 4,
+
+  // 흔들기 · 폭탄은 그 석 장을, 5광은 광 다섯 장을 컷인에 같이 보여 준다
+  cutinArt(ev, t: Ctx) {
+    const ids = ev.t === 'shake' || ev.t === 'bomb' ? (ev.cards as string[] | undefined) : ev.t === 'capture' && typeof ev.seat === 'number' ? t.pub?.players[ev.seat]?.captured.gwang : null;
+    return ids?.length ? `<p class="cards">${ids.map((id, i) => `<img src="${cardUrl(id)}" alt="" style="--i:${i - (ids.length - 1) / 2}"/>`).join('')}</p>` : '';
+  },
+
+  // 이긴 판의 결과 창: 꽃잎이 흩날린다
+  onResult(_t: Ctx, won: boolean) {
+    if (won) fxPetals(46, 2600, true);
   },
 
   cutin(ev, t: Ctx) {
@@ -1825,13 +2090,14 @@ const makeUi = (o: HwatuGame): GameUI<MatgoPublic, MatgoPrivate> => ({
       case 'stop':
         return '스톱!';
       case 'pibak':
-        return '피박!';
       case 'gwangbak':
-        return '광박!';
       case 'meongbak':
-        return '멍박!';
-      case 'gobak':
-        return o.players === 3 ? '독박!' : '고박!';
+      case 'gobak': {
+        const same = (t.pub?.events ?? []).filter((e) => BAKS[e.t] && e.seat === ev.seat);
+        if (same.length && same[0].id !== ev.id) return null;
+        const names = (same.length ? same : [ev]).map((e) => (e.t === 'gobak' && o.players === 3 ? '독박' : BAKS[e.t]));
+        return `${names.join(' · ')}!`;
+      }
       case 'chongtong':
         return '총통!';
       case 'bomb':

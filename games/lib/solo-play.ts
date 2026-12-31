@@ -1,10 +1,11 @@
 /**
- * 맞고 판을 기기에서 먼저 진행한다: 혼자 하는 판(사람 1명 + AI)과 사람 둘이 하는 판.
+ * 맞고 · 고스톱 판을 기기에서 먼저 진행한다: 혼자 하는 판(사람 1명 + AI)과 사람이 둘 이상인 판.
  *
- * ── 사람이 둘인 판 (duo): 서버는 계속 심판, 화면은 먼저 보여 준다 ──
+ * ── 사람이 둘 이상인 판 (duo. 고스톱은 셋까지, 빈자리는 AI): 서버는 계속 심판, 화면은 먼저 보여 준다 ──
  *   내 행동 → 기기에서 바로 적용·연출 + 상대에게 바로 알림(방 채널 broadcast) + 서버에는 뒤에서 하나씩 차례로 (act + 진행 수 n).
  *   상대 행동 → 알림이 오면 규칙 검사(엔진)를 통과한 것만, 내 연출이 끝난 뒤 순서대로 적용한다. 알림은 믿지 않는다:
  *   서버가 공개한 상태와 내 진행이 다르거나(지문 비교), 서버가 내 행동을 거절하거나, 알림을 놓쳐 서버가 앞서 있으면 sync 로 서버 상태에 맞춘다.
+ *   AI 자리(고스톱에 사람 둘)는 화면마다 같은 걸음 규칙(solo.ts)으로 직접 둔다: 서버도 똑같이 두므로 알림이 필요 없다.
  *   정산·결과는 서버가 공개한 상태로만 보여 준다. 상대가 나가 AI 가 대신 두거나 시간 초과로 서버가 대신 둔 것도 공개 상태를 보고 따라간다.
  *
  * ── 혼자 하는 판 ──
@@ -166,6 +167,8 @@ export function soloPlay<S, A>(engine: Engine<S, A, any, any, any>, opts: SoloPl
     const SYNC_MS = opts.syncMs ?? 5000;
     /** 서버가 이만큼(걸음)까지만 앞서 있으면 다시 맞출 때 그 걸음을 연출로 보여 준다 (한 차례가 내기 + 고르기 + 고/스톱으로 3걸음일 수 있다 → 한두 차례) */
     const AHEAD_MAX = 4;
+    /** 셋이 하는 판은 한 바퀴에 상대가 둘이라 두 배까지 */
+    const aheadMax = () => (host.get().seats.length > 2 ? AHEAD_MAX * 2 : AHEAD_MAX);
     const storage = opts.storage === undefined ? defaultStorage() : opts.storage;
     /** 이 화면에 실린 엔진의 규칙 판 (서버에 보내는 목록·행동에 싣는다) */
     const RULES = engine.rulesVersion;
@@ -445,7 +448,7 @@ export function soloPlay<S, A>(engine: Engine<S, A, any, any, any>, opts: SoloPl
       } else {
         // 이어 붙인 행동이 있으면(새로고침) 그 사이의 연출은 건너뛴다. 판 시작이면 평소처럼 (나눠 주기 · AI 의 첫 수).
         // 다시 맞출 때도 건너뛰지만, 서버가 내 화면에서 몇 걸음만 앞서 있으면 (시간 초과로 대신 뒀다 · 나간 자리를 AI 가 뒀다) 그 걸음은 연출로 보여 준다
-        const smooth = !!was && mode === 'resync' && !log.length && ahead > 0 && ahead <= AHEAD_MAX && continues(was.state, s);
+        const smooth = !!was && mode === 'resync' && !log.length && ahead > 0 && ahead <= aheadMax() && continues(was.state, s);
         show(cur, log.length > 0 || (mode === 'resync' && !smooth) ? 'jump' : 'push');
       }
       if (engine.done(s)) void send();
@@ -520,6 +523,7 @@ export function soloPlay<S, A>(engine: Engine<S, A, any, any, any>, opts: SoloPl
           if (pend.includes(c.seat)) {
             // (사람이 둘인 판은 서버가 차례 시간을 잰다: 넘기면 서버가 대신 두고, 공개 상태를 보고 따라간다)
             if (!c.duo) arm(c);
+            else lag(c);
             return;
           }
           const ai = pend[0];
@@ -527,6 +531,15 @@ export function soloPlay<S, A>(engine: Engine<S, A, any, any, any>, opts: SoloPl
           if (c.duo) {
             // 상대 차례: 상대가 알려 온 행동이 있으면 적용한다 (규칙 검사는 엔진이 한다). 없으면 기다린다 (알림이 오면 다시 돈다)
             const m = c.inbox.get(at);
+            if (!m && autoSeat(ai)) {
+              // AI 자리: 서버와 같은 걸음 규칙으로 여기서 바로 둔다
+              await sleep(THINK);
+              if (g !== gen || cur !== c || disposed) return;
+              if (nOf(c.state) !== at) continue;
+              c.state = soloStep(engine, c.state, ai, null);
+              show(c, 'push');
+              continue;
+            }
             if (!m) {
               lag(c);
               return;
@@ -561,13 +574,25 @@ export function soloPlay<S, A>(engine: Engine<S, A, any, any, any>, opts: SoloPl
       }
     };
 
+    /** (사람이 둘 이상인 판) 사람이 두지 않는 자리인가. 나간 자리는 사람이 둘 이상 남았을 때만 (혼자 남으면 goLone 이 혼자 하는 판으로 넘긴다) */
+    const autoSeat = (seat: number) => {
+      const s = host.get().seats.find((x) => x.seat_no === seat);
+      return !!s && (!s.user_id || (!!s.left_game && humansNow() > 1));
+    };
+    /** 다음 걸음을 이미 알고 있나 (상대의 알림이 와 있거나 AI 차례): 서버가 앞서 있어도 곧 스스로 따라간다 */
+    const known = (c: Cur) => {
+      if (c.inbox.has(nOf(c.state))) return true;
+      const next = engine.done(c.state) ? undefined : (engine.pending(c.state) as number[])[0];
+      return next !== undefined && next !== c.seat && autoSeat(next);
+    };
+
     /** (사람이 둘인 판) 서버가 내 진행보다 앞서 있는데 상대의 알림이 없다 (놓쳤거나, 서버가 대신 뒀다): 잠깐 기다려 보고 서버 상태로 맞춘다 */
     const lag = (c: Cur) => {
-      if (lagTimer || c.serverN <= nOf(c.state)) return;
+      if (lagTimer || c.serverN <= nOf(c.state) || known(c)) return;
       lagTimer = setTimeout(() => {
         lagTimer = null;
         if (cur !== c || disposed) return;
-        if (c.serverN > nOf(c.state) && !c.inbox.has(nOf(c.state))) void resync();
+        if (c.serverN > nOf(c.state) && !known(c)) void resync();
       }, 400);
     };
 
@@ -603,6 +628,11 @@ export function soloPlay<S, A>(engine: Engine<S, A, any, any, any>, opts: SoloPl
             // 진행 수가 다르다: 상대의 앞선 행동이 아직 서버에 닿지 않았을 수 있다 (알림이 서버보다 빨리 온다) → 잠깐씩 기다려 다시 보낸다.
             // 정말 어긋난 것이면 (서버가 대신 뒀다 등) 서버 공개 상태를 보고 먼저 맞추게 되고, 그래도 안 되면 여기서 맞춘다
             const outOfSync = String(err?.code ?? '').includes('out of sync');
+            // 서버가 이 행동의 자리를 이미 지나갔다 (시간 초과로 대신 뒀다): 다시 보내도 받을 수 없다 → 바로 맞춘다
+            if (outOfSync && c.serverN > m.n) {
+              void resync();
+              return;
+            }
             // 그 밖의 거절 (규칙 위반 · 내 차례 아님): 내 예측이 틀렸다 → 서버 상태로
             if (!outOfSync && typeof err?.status === 'number' && err.status >= 400 && err.status < 500) {
               void resync();
@@ -975,8 +1005,10 @@ export function soloPlay<S, A>(engine: Engine<S, A, any, any, any>, opts: SoloPl
 
       onSeats() {
         const c = cur;
-        if (!c || !c.duo || disposed || humansNow() > 1) return;
-        void goLone(c);
+        if (!c || !c.duo || disposed) return;
+        // 셋 중 하나가 나갔고 아직 둘이 남았다: 그 자리는 이제 화면이 직접 둔다 → 그 사람을 기다리며 쉬고 있었으면 다시 움직인다
+        if (humansNow() > 1) kick();
+        else void goLone(c);
       },
 
       notice() {

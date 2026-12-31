@@ -48,7 +48,7 @@ npm run build                     # tsc --noEmit && vite build  → games/dist (
   - applies actions, plays AI seats, saves with optimistic locking on `game_decks.version`;
   - publishes `game_states.public_state` + per-seat `game_private.hand`;
   - settles through SQL RPCs (`apply_round_result`, `finish_round`).
-- Clients receive state via Realtime `postgres_changes`. The deck and other players' hands never reach a browser (except solo 맞고 · 고스톱, below).
+- Clients receive state via Realtime `postgres_changes`. The deck and other players' hands never reach a browser (except 맞고 · 고스톱, below).
 - Edge Functions: `game-action` (every player action, user JWT) and `game-timeout` (no JWT; called by pg_cron `cron_tick()` for passed deadlines, left seats and stuck rooms). Turn limit `TURN_MS` = 20 s (a lone human: `SOLO_DEADLINE_MS` 30 min).
 - Seats a player left mid-hand (`left_game`): the Runner plays them with `engine.leftAction` (blackjack: sit out / stand) or `engine.timeout` when `leftUsesTimeout` (poker, hold'em: check else fold), otherwise AI. **Seats that sat out are left out of `settle().deltas`**, because `apply_round_result` grants 해피코인 to every seat present in `deltas`.
 
@@ -74,19 +74,20 @@ The engines and their tests are the source of truth; this is only orientation.
 - Each game supplies a `GameUI` object in its `main.ts`.
 - **Changes to the shell must be checked against every game**, not just the one being worked on.
 - Room list screen (`showLobby`): a failed room-list read shows the reason with a '다시 시도' button (`#rooms-retry`); choosing a 기본 단위 the wallet cannot enter (the one marked ⚠) writes the reason into `#c-hint` right away; the unit and avatar buttons have a pressed state.
-- Timing (deal gap, AI / human gaps, result hold, count-up) and the shared win effects (pooled star · confetti particles, ring, flash, small shake in three levels `win` · `big` · `jackpot`) live in `games/lib/fx.ts` (`FX`). A replay step asks for an effect with `ReplayStep.fx`, a cut-in with `GameUI.cutinFx`.
+- Timing (deal gap, AI / human gaps, result hold, count-up) and the shared win effects (pooled star · confetti particles, ring, flash, small shake in three levels `win` · `big` · `jackpot`) live in `games/lib/fx.ts` (`FX`). The hwatu tables add their own effects in `games/lib/hwatu-fx.ts` (one 2D canvas + DOM words over the page, because the Phaser table is redrawn on every state): `updatePlan` in `hwatu.ts` puts every event on one timeline (`cutinAt`, `planFx`) so that no cut-in replaces another or covers moving cards. A replay step asks for an effect with `ReplayStep.fx`, a cut-in with `GameUI.cutinFx`.
 - The shell loads `shared/sound.js` and `shared/season.js` at runtime (season off on the table page); `mountSoundButton()` is its ⚙️ button.
 - 게임 소식 popups show only on the room list (pages opened with `?room=` / `?league=` go straight into play).
 
-## 맞고 (and solo 고스톱) runs on the device first
+## 맞고 · 고스톱 run on the device first
 
 `_shared/solo.ts`, `games/lib/solo-play.ts`.
 
 - State carries `solo: { seed, n }` and `soloStep` makes every step deterministic on server and client.
 - One human + AI: the client plays the whole round and sends only the human actions (`replay`); the server re-plays them, playing the AI itself, and settles.
-- Two humans: each client applies its own action immediately, broadcasts it on the room channel, and sends `act` with `n` in the background; the server stays the referee.
-- 고스톱: only the one human + 2 AI case runs on the device. With two or three humans the server plays the round like the casino games (`runner.ts` `start`).
-- Both clients hold the full state (deck and opponent hand) — this trade-off was chosen deliberately by the owner.
+- Two or three humans (`solo.duo`; the name is from the 2-player days): each client applies its own action immediately, broadcasts it on the room channel, and sends `act` with `n` in the background; the server stays the referee.
+- 고스톱 with two humans + 1 AI: nobody broadcasts for the AI seat — every client and the server play it with the same `soloStep` (`autoSeat` in `solo-play.ts`). When one of three humans leaves, that seat is played the same way; when only one human is left, the client syncs and goes on as a solo round.
+- Turn time with two or three humans: 20 s plus `STEP_SHOW_MS` (4 s) per step since the last save (and the deal), at most 20 s more (`runner.ts` `advance`). The next player's screen first shows those steps, so without it the server would play for them while their bar still had time left.
+- All clients hold the full state (deck and opponents' hands) — this trade-off was chosen deliberately by the owner.
 - When a rules change makes the same action list produce a different result, bump `MATGO_RULES` in `supabase/functions/_shared/matgo.ts` (older tabs then get a reload prompt).
 
 ## Money: 칩 · 냥
