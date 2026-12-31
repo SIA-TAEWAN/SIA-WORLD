@@ -51,6 +51,17 @@ describe('업로드', () => {
     expect(api.pending('r1')).toBe(false);
   });
 
+  it('로그인 만료(401) · 게이트웨이의 404 · 429 는 거절이 아니다: 보관했다 다시 보낸다', async () => {
+    for (const [status, error] of [[401, 'need login'], [401, 'Invalid JWT'], [404, 'Requested function was not found'], [429, 'Too many requests']] as const) {
+      const { c } = fakeClient([{ status, error }]);
+      const api = createApi(c, 'u1', memStore());
+      expect(await api.upload('r1', log(3))).toBeNull();
+      expect(api.pending('r1')).toBe(true);
+      expect(await api.flush()).toBe(1);
+      expect(api.pending('r1')).toBe(false);
+    }
+  });
+
   it('거절(4xx)은 ApiError 로 알리고 버린다', async () => {
     const st = memStore();
     const { c } = fakeClient([{ status: 409, error: 'stale' }, { status: 400, error: 'bad log' }]);

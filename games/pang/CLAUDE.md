@@ -55,6 +55,7 @@ npm run pgcheck -- <pglite folder>   # scripts/pg-check.ts: all migrations in PG
 ## Server side
 
 Flow: `pang_start(p_stage, p_try)` picks and stores the seed → `{ run, seed, lives, nextLife }`. The device records each successful swap (`moveLog` in `app.js`) and posts `{ rules, runId, log, won, score }` to `pang-finish`. It re-plays from the seed (`verifyRun`) and calls `pang_finish_verified` (service_role only). Claimed ≠ re-played → the re-played result is recorded, `match: false`, the client reloads state.
+The result is stored on the device before it is sent (`src/net/pending.ts`, `siapang:pending:<uid>`, max 3), removed once the server accepts or rejects it, and re-sent on the next page load before `pang_state` (`api.flush()` in `main.ts`).
 
 Latest definitions (later files `create or replace`; find the latest before changing):
 

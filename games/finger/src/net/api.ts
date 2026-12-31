@@ -304,7 +304,8 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       } catch {
         /* 그대로 */
       }
-      const why = status && status < 500 ? rejectOf(msg) : null;
+      // 401(로그인 만료)은 보관해 두고 다시 보낸다
+      const why = status && status < 500 && status !== 401 ? rejectOf(msg) : null;
       throw why ? new ApiError(why) : new Error(msg);
     }
     const data = res.data as { profile: unknown; result: FinishResult; replay?: RunResult };
