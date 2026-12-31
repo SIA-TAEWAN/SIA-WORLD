@@ -6,7 +6,7 @@
 import { cryptoRng, EngineError, type Engine, type Rng, type SeatInfo } from './engine.ts';
 import { RULES_BASELINE, RULES_CHANGED, soloOf, soloStep } from './solo.ts';
 
-export type GameId = 'matgo' | 'poker' | 'blackjack' | 'holdem' | 'roulette';
+export type GameId = 'matgo' | 'gostop' | 'poker' | 'blackjack' | 'holdem' | 'roulette';
 
 export interface RoomRow {
   id: string;
@@ -215,7 +215,8 @@ export class Runner {
     //   · 사람 1명 + AI: 화면이 혼자 끝까지 두고 행동 목록만 보낸다 (replay)
     //   · 사람 2명: 각자 자기 행동을 기기에서 바로 적용해 보여 주고 서버에는 하나씩 보낸다 (act + n). 서버가 계속 심판이다
     const humans = this.humans(seats).length;
-    const solo = room.game === 'matgo' && humans >= 1 && !engine.done(state);
+    //   고스톱(3명)은 사람이 1명일 때만 기기에서 진행한다. 둘 이상이면 처음부터 서버가 진행한다 (duo 는 사람 둘뿐인 판만 다룬다)
+    const solo = (room.game === 'matgo' ? humans >= 1 : room.game === 'gostop' && humans === 1) && !engine.done(state);
     if (solo) {
       const seed = Math.floor(this.rng.next() * 4294967296) >>> 0;
       // rules: 이 판을 만든 서버 엔진의 규칙 판 (화면이 자기 것과 견주어 다르면 기기에서 진행하지 않는다)

@@ -47,6 +47,7 @@ export default defineConfig(({ command }) => ({
     rollupOptions: {
       input: {
         matgo: here('matgo/index.html'),
+        gostop: here('gostop/index.html'),
         casino: here('casino/index.html'),
         poker: here('casino/poker/index.html'),
         holdem: here('casino/holdem/index.html'),

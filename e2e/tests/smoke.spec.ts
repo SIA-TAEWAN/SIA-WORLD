@@ -152,7 +152,7 @@ test('로비 (로그인 화면)', async ({ page }) => {
 
 // PR 검사: 이번에 빌드한 패키지 목록 (["games/tank", "games", …]) — 그 게임은 건너뛰면 안 된다
 const REQUIRED: string[] = (() => { try { return JSON.parse(process.env.E2E_REQUIRE || '[]'); } catch { return []; } })();
-const required = (dir: string) => REQUIRED.includes(dir === 'matgo' || dir === 'casino' ? 'games' : `games/${dir}`);
+const required = (dir: string) => REQUIRED.includes(['matgo', 'gostop', 'casino'].includes(dir) ? 'games' : `games/${dir}`);
 
 for (const g of GAMES) {
   test(`${g.name} (${g.dir})`, async ({ page }, info) => {

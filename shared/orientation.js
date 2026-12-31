@@ -31,6 +31,8 @@ const HINT_KEY = 'sia-world-landscape-install-hint';
 
 let mounted = false;
 let when = () => true;
+/** 온 곳이 이 사이트가 아닐 때 '뒤로가기' 가 갈 곳 (기본: 본 로비) */
+let home = new URL('../', import.meta.url).href;
 let overlay = null;
 let hintEl = null;
 let hintTimer = 0;
@@ -153,10 +155,9 @@ function build(zIndex) {
   document.body.append(hintEl);
 }
 
-/** 안내 화면의 '뒤로가기': 로비에서 왔으면 그 화면(묶음 목록)으로, 주소로 바로 들어왔으면 로비로 */
+/** 안내 화면의 '뒤로가기': 로비에서 왔으면 그 화면(묶음 목록)으로, 주소로 바로 들어왔으면 로비로 (home 을 받았으면 그곳으로) */
 function goBack() {
   exitLandscape();
-  const lobby = new URL('../', import.meta.url).href;
   let fromSite = false;
   try {
     fromSite = !!document.referrer && new URL(document.referrer).origin === location.origin;
@@ -166,7 +167,7 @@ function goBack() {
   // 온 곳이 이 사이트면 한 칸 뒤로 (로비의 묶음 목록). 게임이 주소 기록을 넣어 둔 중이면(경기 중 등) 그 게임의 뒤로가기가 된다.
   // 예전엔 1.5초 뒤 로비로 다시 보냈는데, 느린 망 · 뒤로 캐시 복원 · 경기 중 멈춤 창에서 엉뚱하게 로비 첫 화면으로 밀어내 뺐다
   if (fromSite && history.length > 1) history.back();
-  else location.href = lobby;
+  else location.href = home;
 }
 
 function hintSeen() {
@@ -225,9 +226,12 @@ export function refreshLandscape() {
 
 /**
  * 가로 안내를 붙인다 (한 번만, 다시 부르면 when 만 바꾼다).
- * when: 안내를 보일 때만 true (기본: 언제나). zIndex: 안내 화면 층 (기본 9000)
+ * when: 안내를 보일 때만 true (기본: 언제나). zIndex: 안내 화면 층 (기본 9000).
+ * home: '뒤로가기' 가 갈 곳 (기본 본 로비. 고스톱은 카드 페이지)
+ * @param {{ when?: () => boolean, zIndex?: number, home?: string }} [o]
  */
-export function mountLandscape({ when: w, zIndex = 9000 } = {}) {
+export function mountLandscape({ when: w, zIndex = 9000, home: h = '' } = {}) {
+  if (h) home = h;
   if (w) when = w;
   if (mounted) return refreshLandscape();
   mounted = true;

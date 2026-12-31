@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { seededRng } from './engine.ts';
 import { ENGINES } from './engines.ts';
 import { BET_FAILED, GameError, Runner, SOLO_DEADLINE_MS, TURN_MS, type DeckRow, type GameId, type RoomRow, type SeatRow, type Store } from './runner.ts';
+import { gostop, GOSTOP_RULES } from './gostop.ts';
 import { matgo, MATGO_RULES, type MatgoAction, type MatgoState } from './matgo.ts';
 import { RULES_CHANGED, soloOf, soloStep } from './solo.ts';
 import { payoutOf, type RBet } from './roulette.ts';
@@ -79,7 +80,7 @@ async function playOut(m: ReturnType<typeof memStore>, runner: Runner, game: Gam
 }
 
 describe('Runner', () => {
-  for (const [game, seats] of [['matgo', 2], ['poker', 4], ['blackjack', 4]] as [GameId, number][]) {
+  for (const [game, seats] of [['matgo', 2], ['gostop', 3], ['poker', 4], ['blackjack', 4]] as [GameId, number][]) {
     it(`${game}: 사람 1명 + AI로 여러 판 (정산·이어받기)`, async () => {
       const m = memStore(game, ['u1'], seats);
       const runner = new Runner(m.store, ENGINES, seededRng(7));
@@ -103,8 +104,8 @@ describe('Runner', () => {
 
   it('AI 자리의 돈(ai_stack)을 엔진에 넘기고, 판 결과만큼만 잃거나 딴다 (방에 이어 가는 AI 돈)', async () => {
     const stackOf = (game: GameId, st: any, seat: number) =>
-      game === 'matgo' ? st.stacks[st.seats.indexOf(seat)] : (st.players ?? st.seats).find((x: any) => x.seat === seat).stack;
-    for (const [game, n] of [['holdem', 4], ['poker', 4], ['blackjack', 4], ['matgo', 2]] as [GameId, number][]) {
+      game === 'matgo' || game === 'gostop' ? st.stacks[st.seats.indexOf(seat)] : (st.players ?? st.seats).find((x: any) => x.seat === seat).stack;
+    for (const [game, n] of [['holdem', 4], ['poker', 4], ['blackjack', 4], ['matgo', 2], ['gostop', 3]] as [GameId, number][]) {
       const m = memStore(game, ['u1'], n);
       m.seats[1].ai_stack = '777';
       if (n > 2) m.seats[2].ai_stack = 5000;
@@ -115,7 +116,7 @@ describe('Runner', () => {
       if (n > 2) {
         expect(stackOf(game, st, 2)).toBe(5000);
         // ai_stack 이 없는 AI 자리는 예전처럼 (포커 · 블랙잭 무한 = null, 홀덤 가상 칩)
-        expect(stackOf(game, st, 3)).toBe(game === 'holdem' ? 100000 : null);
+        if (n > 3) expect(stackOf(game, st, 3)).toBe(game === 'holdem' ? 100000 : null);
       }
       if (m.room.status === 'playing') await playOut(m, runner, game, ['u1'], 5);
       const d = m.results.get(1)!;
@@ -124,7 +125,7 @@ describe('Runner', () => {
   });
 
   it('AI 돈이 적어도(올인 · 사이드 팟 · 베팅 한도) 판이 끝까지 돌고, AI 는 가진 것보다 많이 잃지 않는다', async () => {
-    for (const [game, n] of [['holdem', 4], ['poker', 4], ['blackjack', 4], ['matgo', 2]] as [GameId, number][]) {
+    for (const [game, n] of [['holdem', 4], ['poker', 4], ['blackjack', 4], ['matgo', 2], ['gostop', 3]] as [GameId, number][]) {
       for (let seed = 1; seed <= 12; seed++) {
         const m = memStore(game, ['u1'], n);
         const small = [0, 250, 130, 1000];
@@ -405,6 +406,44 @@ describe('Runner: 혼자 하는 맞고 (기기에서 진행 → replay)', () => 
     expect(sent).not.toContain(String(solo!.seed));
     for (const id of r.solo!.pile) expect(sent).not.toContain(`"${id}"`);
     for (const id of r.solo!.hands[1]) expect(sent).not.toContain(`"${id}"`);
+  });
+
+  it('고스톱(3명): 사람 1명이면 기기 진행 → replay 결과가 같고, 사람이 둘 · 셋이면 서버가 끝까지 진행한다', async () => {
+    let finished = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const m = memStore('gostop', ['u1'], 3);
+      const runner = new Runner(m.store, ENGINES, seededRng(seed * 31));
+      const r = (await runner.start('r1', 'u1')) as { solo?: MatgoState };
+      if (!r.solo) continue; // 총통
+      const rng = seededRng(seed);
+      const actions: MatgoAction[] = [];
+      let s = r.solo;
+      for (let i = 0; i < 500 && !gostop.done(s); i++) {
+        const seat = gostop.pending(s)[0];
+        if (seat !== ME) {
+          s = soloStep(gostop, s, seat, null);
+          continue;
+        }
+        const v = gostop.view(s);
+        const a = gostop.ai(v.public, v.private[ME], ME, rng);
+        actions.push(a);
+        s = soloStep(gostop, s, ME, a);
+      }
+      await runner.replay('r1', 'u1', { rules: GOSTOP_RULES, n: soloOf(r.solo)!.n, actions: JSON.parse(JSON.stringify(actions)) });
+      expect(m.deck.state).toEqual(JSON.parse(JSON.stringify(s)));
+      expect(m.results.get(1)).toEqual(gostop.settle(s).deltas);
+      finished++;
+    }
+    expect(finished).toBeGreaterThan(8);
+    for (const users of [['u1', 'u2'], ['u1', 'u2', 'u3']]) {
+      const m = memStore('gostop', users, 3);
+      const runner = new Runner(m.store, ENGINES, seededRng(5));
+      const r = (await runner.start('r1', 'u1')) as { solo?: unknown; duo?: unknown };
+      expect([r.solo, r.duo, soloOf(m.deck.state)]).toEqual([undefined, undefined, null]);
+      expect(m.published.at(-1)!.pub.soloN).toBeUndefined();
+      await playOut(m, runner, 'gostop', users, 3);
+      expect(Object.values(m.results.get(1)!).reduce((a, x) => a + x, 0)).toBe(0);
+    }
   });
 
   it('다른 게임은 서버 진행 그대로 (solo 아님, 마감 20초)', async () => {

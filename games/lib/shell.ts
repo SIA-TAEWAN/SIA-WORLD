@@ -216,6 +216,8 @@ export interface GameUI<P = any, Q = any> {
   noAi?: boolean;
   /** false면 조작부 높이를 고정하지 않는다 (룰렛: 조작부가 베팅판이라 화면마다 크기가 다르다 · 맞고: 담요 위에 뜨는 팝업). 기본은 고정 */
   stableControls?: boolean;
+  /** 가로 전용 (shared/orientation.js): 세로로 들면 안내를 덮고, 방 만들기 · 입장 · 레디를 누를 때 안드로이드는 전체 화면 + 가로로 잠근다 */
+  landscape?: boolean;
   /** 카드를 한 장씩 나눠 줄 때 간격(ms). 기본 110 */
   dealGap?: number;
   /**
@@ -295,6 +297,7 @@ const LEAVE_NOTE: Partial<Record<GameId, string>> = {
   holdem: `나가면 이번 판은 자동으로 체크하고, 콜해야 하면 폴드해요. 이미 낸 칩은 판 결과대로 정산되고, ${BUSY_NOTE}`,
   blackjack: `나가면 아직 걸지 않았으면 이번 판은 쉬고, 이미 걸었으면 스탠드해요. 결과는 내 지갑에 반영되고, ${BUSY_NOTE}`,
   matgo: `나가면 이번 판은 AI가 대신하고 결과는 내 지갑에 반영돼요. ${BUSY_NOTE}`,
+  gostop: `나가면 이번 판은 AI가 대신하고 결과는 내 지갑에 반영돼요. ${BUSY_NOTE}`,
   // 룰렛: 나가면 자리는 바로 비고, 확정한 베팅은 이미 빠져 결과대로 지급된다 (다른 방 입장도 막지 않는다)
   roulette: '나가도 이미 확정한 베팅은 결과대로 내 지갑에 반영돼요.',
 };
@@ -364,7 +367,7 @@ interface SoundModule {
   stopBgm(): void;
 }
 let snd: SoundModule | null = null;
-/** 배경음 폴더 (shared/audio/bgm/<폴더>): 맞고는 matgo, 카지노 네 게임은 casino */
+/** 배경음 폴더 (shared/audio/bgm/<폴더>): 맞고 · 고스톱은 matgo, 카지노 네 게임은 casino */
 let bgmGame = 'matgo';
 let bgmWant: 'main' | 'boss' | 'win' | 'lose' = 'main';
 /** 배경음 장면 (같은 곡이면 아무 일 없다. 모듈을 아직 못 불러왔으면 불러온 뒤에 튼다) */
@@ -422,12 +425,21 @@ function loadPhaser(): Promise<typeof PhaserNS> {
 /** 미리 받기 (실패해도 아무 일 없다) */
 const prefetchPhaser = () => void loadPhaser().catch(() => undefined);
 
+/** 가로 전용 게임: 안내를 붙이고, 판으로 들어가는 버튼을 누르는 순간(터치 안에서만 된다) 가로로 잠근다 */
+function useLandscape() {
+  void world.orientation().then((o) => {
+    o.mountLandscape({ home: worldHome() });
+    document.addEventListener('click', (e) => (e.target as Element | null)?.closest?.('#c-go, .room-row button[data-id], #ready') && o.enterLandscape(), true);
+  }).catch(() => undefined);
+}
+
 export async function bootGame(ui: GameUI) {
   document.title = ui.title;
   linkThemeCss();
-  bgmGame = ui.game === 'matgo' ? 'matgo' : 'casino';
+  bgmGame = ui.game === 'matgo' || ui.game === 'gostop' ? 'matgo' : 'casino';
   loadSound();
   loadSeason();
+  if (ui.landscape) useLandscape();
   // 공용 모듈은 아래에서 차례로 기다리지만 받기는 한꺼번에 시작한다 (모듈마다 왕복을 한 번씩 기다리지 않게. 실행 순서는 그대로)
   for (const load of [world.theme, world.auth, world.room, world.wallet, world.zodiac, world.presence]) void load().catch(() => undefined);
   {

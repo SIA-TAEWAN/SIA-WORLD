@@ -25,9 +25,9 @@ Read this when a game uses, or you change, one of the shared modules: game names
 
 ## Landscape games — `shared/orientation.js`
 
-Used by the 가로본능 group (`GROUPS` `landscape`) and by the two landscape games of the 엘리멘탈 group (`knights` · `ebell`), and by the 방탈출 and 미연시 games (`shared/godot-page/`, `games/christmas`). Loaded at runtime because it imports `./pwa.js`.
+Used by the 가로본능 group (`GROUPS` `landscape`) and by the two landscape games of the 엘리멘탈 group (`knights` · `ebell`), by 시아고스톱 (`landscape` in `games/lib/hwatu.ts` → `useLandscape` in `shell.ts`), and by the 방탈출 and 미연시 games (`shared/godot-page/`, `games/christmas`). Loaded at runtime because it imports `./pwa.js`.
 
-- `mountLandscape({ when, zIndex })` covers the page with a '📱 휴대폰을 가로로 돌려주세요' card while a touch device is held upright, with a '← 뒤로가기' button (back to where the player came from inside the site, else the lobby), and shows the iPhone Safari '홈 화면에 추가' hint once in landscape.
+- `mountLandscape({ when, zIndex, home })` covers the page with a '📱 휴대폰을 가로로 돌려주세요' card while a touch device is held upright, with a '← 뒤로가기' button (back to where the player came from inside the site, else the lobby, or `home` when given), and shows the iPhone Safari '홈 화면에 추가' hint once in landscape.
 - No CSS rotation — it would break Phaser touch coordinates.
 - `enterLandscape()` (call synchronously inside the start button's tap) does fullscreen + `screen.orientation.lock('landscape')` on Android, silently ignoring failures.
 - `exitLandscape()` (also on `pagehide`) unlocks and leaves fullscreen so the lobby is upright again.

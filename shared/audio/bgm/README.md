@@ -12,6 +12,7 @@ Pixabay Music(https://pixabay.com/music/)에서 받은 MP3를 게임 폴더에 �
 | common | 로비·승리·패배 공용 | lofi chill instrumental | victory fanfare instrumental / game over jingle instrumental |
 | tank | 시아탱크 | upbeat battle game instrumental | epic war drums instrumental |
 | matgo | 시아맞고 (로비에서 숨김 · 별도 페이지 `cards/`) | korean traditional instrumental | asian tension instrumental |
+| gostop | 시아고스톱 (맞고 곡을 같이 튼다: `matgo/` 폴더. 여기에 넣은 곡은 쓰지 않는다) | - | - |
 | casino | 시아카지노 (로비에서 숨김 · 별도 페이지 `cards/`) | casino jazz instrumental | suspense jazz instrumental |
 | running | 시아레이스 | running upbeat instrumental | race intense instrumental |
 | volleyball | 시아배구 | sports upbeat instrumental | final match intense instrumental |

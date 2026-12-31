@@ -634,18 +634,18 @@ input:focus { outline: var(--line) solid var(--primary); }
 
 /* ---------- 시아맞고: 팝업 조작부·결과 창 (방 화면 data-game='matgo'에만) ---------- */
 /* 자리 줄은 숨긴다: 담요 위 자리 판(아바타·이름·점수·차례·레디)이 같은 정보를 보여 준다 */
-.table-page[data-game='matgo'] { position: relative; }
-.table-page[data-game='matgo'] .seats { display: none; }
-.table-page[data-game='matgo'] .timer { flex: none; margin: 4px 12px calc(6px + env(safe-area-inset-bottom)); }
+.table-page:is([data-game='matgo'], [data-game='gostop']) { position: relative; }
+.table-page:is([data-game='matgo'], [data-game='gostop']) .seats { display: none; }
+.table-page:is([data-game='matgo'], [data-game='gostop']) .timer { flex: none; margin: 4px 12px calc(6px + env(safe-area-inset-bottom)); }
 /* 아래 조작부 띠를 없애 담요가 화면 끝까지 쓴다. 조작부는 담요 위에 뜨고, 빈 곳은 아래 패가 그대로 눌린다 */
-.table-page[data-game='matgo'] .controls { position: absolute; inset: 0; z-index: 20; min-height: 0; padding: 0; pointer-events: none; }
-.table-page[data-game='matgo'] .controls > :is(.row, .mg-pop, .mg-btns) { pointer-events: auto; }
+.table-page:is([data-game='matgo'], [data-game='gostop']) .controls { position: absolute; inset: 0; z-index: 20; min-height: 0; padding: 0; pointer-events: none; }
+.table-page:is([data-game='matgo'], [data-game='gostop']) .controls > :is(.row, .mg-pop, .mg-btns) { pointer-events: auto; }
 /* 소리 설정(⚙️)은 손패를 가리지 않게 상단 바 오른쪽 끝으로 */
-.table-page[data-game='matgo'] .bar { padding-right: calc(58px + env(safe-area-inset-right)); }
-body:has(.table-page[data-game='matgo']) #sia-sound-btn { top: calc(7px + env(safe-area-inset-top)); bottom: auto !important; width: 40px !important; height: 40px !important; }
+.table-page:is([data-game='matgo'], [data-game='gostop']) .bar { padding-right: calc(58px + env(safe-area-inset-right)); }
+body:has(.table-page:is([data-game='matgo'], [data-game='gostop'])) #sia-sound-btn { top: calc(7px + env(safe-area-inset-top)); bottom: auto !important; width: 40px !important; height: 40px !important; }
 /* 대기 중 버튼 줄과 안내 글자 */
-.table-page[data-game='matgo'] .controls > .row { position: absolute; left: 50%; bottom: calc(54px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); }
-.table-page[data-game='matgo'] .controls > .msg { position: absolute; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 2px 12px; background: var(--panel); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-pill); }
+.table-page:is([data-game='matgo'], [data-game='gostop']) .controls > .row { position: absolute; left: 50%; bottom: calc(54px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); }
+.table-page:is([data-game='matgo'], [data-game='gostop']) .controls > .msg { position: absolute; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 2px 12px; background: var(--panel); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-pill); }
 /* 내 차례 안내: 바닥 가운데에 글자로만 잠깐 (눌러도 아래 패가 눌린다) */
 .mg-hint {
   position: absolute; left: 0; right: 0; top: var(--mg-floor, 40%); margin: -0.6em 0 0; text-align: center; font-size: 26px; line-height: 1.2; color: var(--white);
@@ -670,16 +670,16 @@ body:has(.table-page[data-game='matgo']) #sia-sound-btn { top: calc(7px + env(sa
 .mg-btns .btn.big { min-width: 118px; font-size: 19px; padding: 6px 20px; box-shadow: 0 var(--depth-button) 0 var(--outline); }
 .mg-btns .mg-stop { background: var(--white); }
 .mg-pop.pick .mg-btns { flex-wrap: nowrap; }
-.table-page[data-game='matgo'] .hw { width: 84px; height: 130px; }
+.table-page:is([data-game='matgo'], [data-game='gostop']) .hw { width: 84px; height: 130px; }
 @media (max-width: 520px) {
   /* 상단 바를 한 줄로 (방 이름은 접는다): 그만큼 담요가 길어진다 */
-  .table-page[data-game='matgo'] .bar { flex-wrap: nowrap; gap: 5px; padding-left: 6px; }
-  .table-page[data-game='matgo'] .bar #leave { padding-left: 6px; padding-right: 6px; }
-  .table-page[data-game='matgo'] .bar h1 { display: none; } .table-page[data-game='matgo'] .bar .btn { flex: none; white-space: nowrap; }
-  .table-page[data-game='matgo'] .bar .money { font-size: 14px; padding: 2px 9px; }
-  .table-page[data-game='matgo'] .bar .emote-btn { padding: 5px 4px; }
-  .table-page[data-game='matgo'] .bar #invite { width: 40px; padding: 5px 0; overflow: hidden; white-space: nowrap; font-size: 0; }
-  .table-page[data-game='matgo'] .bar #invite::before { content: '🔗'; font-size: 16px; }
+  .table-page:is([data-game='matgo'], [data-game='gostop']) .bar { flex-wrap: nowrap; gap: 5px; padding-left: 6px; }
+  .table-page:is([data-game='matgo'], [data-game='gostop']) .bar #leave { padding-left: 6px; padding-right: 6px; }
+  .table-page:is([data-game='matgo'], [data-game='gostop']) .bar h1 { display: none; } .table-page:is([data-game='matgo'], [data-game='gostop']) .bar .btn { flex: none; white-space: nowrap; }
+  .table-page:is([data-game='matgo'], [data-game='gostop']) .bar .money { font-size: 14px; padding: 2px 9px; }
+  .table-page:is([data-game='matgo'], [data-game='gostop']) .bar .emote-btn { padding: 5px 4px; }
+  .table-page:is([data-game='matgo'], [data-game='gostop']) .bar #invite { width: 40px; padding: 5px 0; overflow: hidden; white-space: nowrap; font-size: 0; }
+  .table-page:is([data-game='matgo'], [data-game='gostop']) .bar #invite::before { content: '🔗'; font-size: 16px; }
 }
 /* 가로 화면: 손패가 왼쪽부터 놓이므로 팝업은 오른쪽 아래에 */
 @media (min-width: 700px) and (min-aspect-ratio: 1/1) { .mg-pop:not(.pick) { left: auto; right: 22px; transform: none; } }
@@ -729,9 +729,9 @@ body:has(.table-page[data-game='matgo']) #sia-sound-btn { top: calc(7px + env(sa
 @media (max-height: 520px) {
   .mg-ask { font-size: 15px; }
   .mg-hint { font-size: 21px; }
-  .table-page[data-game='matgo'] .hw { width: 62px; height: 96px; }
+  .table-page:is([data-game='matgo'], [data-game='gostop']) .hw { width: 62px; height: 96px; }
   .mg-pop { padding: 5px 12px 9px; }
-  body:has(.table-page[data-game='matgo']) #sia-sound-btn { top: calc(2px + env(safe-area-inset-top)) !important; width: 34px !important; height: 34px !important; }
+  body:has(.table-page:is([data-game='matgo'], [data-game='gostop'])) #sia-sound-btn { top: calc(2px + env(safe-area-inset-top)) !important; width: 34px !important; height: 34px !important; }
 }
 
 /* ---------- 한마디(이모티콘): 상단 바 버튼 · 고르는 판 · 자리 위 말풍선 ---------- */
@@ -965,3 +965,30 @@ body:has(.table-page[data-game='matgo']) #sia-sound-btn { top: calc(7px + env(sa
 .money.count-down { color: var(--lose); }
 /* 결과 창: 어디를 눌러도 닫힌다는 안내 */
 .modal .box.result .tap-note { margin: 8px 0 0; font-size: var(--fs-small); color: var(--ink-soft); text-align: center; }
+/* 시아고스톱(3명): 고/스톱 · 국진 팝업은 내 먹은 패 칸 자리에 (세 사람의 점수와 상대 먹은 패 · 바닥 · 내 손패는 그대로 보이게) */
+.table-page[data-game='gostop'] .mg-pop:not(.pick) { left: auto; right: calc(12px + env(safe-area-inset-right)); transform: none; }
+@media (max-height: 520px) {
+  .table-page[data-game='gostop'] .mg-pop:not(.pick) { bottom: calc(18px + env(safe-area-inset-bottom)); padding: 3px 10px 6px; gap: 3px; }
+  .table-page[data-game='gostop'] .mg-pop:not(.pick) .mg-ask { font-size: 14px; line-height: 1.2; }
+  .table-page[data-game='gostop'] .mg-pop:not(.pick) .mg-ask small { font-size: 12px; }
+  .table-page[data-game='gostop'] .mg-pop:not(.pick) .btn { font-size: 16px; padding: 3px 14px; min-height: 0; }
+}
+/* 고스톱 결과 창 (가로 휴대폰): 왼쪽 = 결과 · 금액 · 계산, 오른쪽 = 점수 내역 · 낸 사람. 확인 버튼까지 한 화면에 */
+@media (max-height: 520px) and (min-width: 600px) {
+  body:has(.table-page[data-game='gostop']) .box.result { width: min(760px, calc(100vw - 32px)); max-width: none; padding: 10px 14px; }
+  body:has(.table-page[data-game='gostop']) .mg-res { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: row dense; gap: 6px 12px; align-items: start; }
+  body:has(.table-page[data-game='gostop']) .mg-res > * { grid-column: 1; margin: 0; min-width: 0; }
+  body:has(.table-page[data-game='gostop']) .mg-res > ul { grid-column: 2; padding: 2px 10px; }
+  body:has(.table-page[data-game='gostop']) .mg-res-lines li { padding: 2px 0; gap: 8px; }
+  body:has(.table-page[data-game='gostop']) .mg-res-lines li b { flex: none; white-space: nowrap; }
+  body:has(.table-page[data-game='gostop']) .mg-res > ul:first-of-type { grid-row: span 2; }
+}
+/* 아주 낮은 가로 화면 (아이폰 사파리: 주소창 때문에 340px 쯤) */
+@media (max-height: 350px) {
+  .table-page[data-game='gostop'] .mg-pop:not(.pick) { bottom: calc(14px + env(safe-area-inset-bottom)); padding: 2px 10px 5px; }
+  .table-page[data-game='gostop'] .mg-pop:not(.pick) .mg-ask small { display: inline; margin-left: 6px; }
+  body:has(.table-page[data-game='gostop']) .mg-res-head { padding-top: 2px; padding-bottom: 2px; }
+  body:has(.table-page[data-game='gostop']) .mg-res-head img { width: 52px; height: 52px; margin: -8px 0 -4px; }
+  body:has(.table-page[data-game='gostop']) .mg-res-head b { font-size: 22px; }
+  body:has(.table-page[data-game='gostop']) .mg-res-money { font-size: 26px; }
+}

@@ -16,7 +16,7 @@ HAPPY WORLD: a set of browser games behind one login.
 - `index.html` — login + lobby, no build step. → `docs/lobby.md`
 - `shared/*.js` — plain ES modules (auth, Supabase client, games list, wallet, ranking dialog, sound, rewards …). **Loaded at runtime by every game, not bundled**, so all games share one login session. A change here affects every game. → `docs/client.md`
 - `games/<folder>/` — one Vite + TypeScript package per game, each with its own `package.json`, `node_modules` and tests. `games/<folder>/CLAUDE.md` (loaded automatically when files there are read) holds that game's structure, latest-migration map, commands and dev URL flags: read it before changing a game, and keep game details there, not here. Newer games also keep `PRD.md` (spec) and `ASSETS.md` (art notes).
-- `games/` itself is also one package: the card games (`games/matgo`, `games/casino`, shell in `games/lib/`), which are off the main lobby and reached from their own page `cards/index.html` (no build step). → `docs/card-games.md`
+- `games/` itself is also one package: the card games (`games/matgo`, `games/gostop`, `games/casino`, shell in `games/lib/`), which are off the main lobby and reached from their own page `cards/index.html` (no build step). → `docs/card-games.md`
 - `supabase/migrations/` — SQL migrations (rules below).
 - `supabase/functions/` — one folder per Edge Function + `_shared/`: one `_shared/<game>/` folder of rules per game (none for dodge · ace3d · knights · castle · christmas · valentine and the five Elemental games below), and the card-game engines at its top level.
 - `scripts/` — site checks, deploy helpers, `pg-*.ts` PGlite checks of migrations.
@@ -85,7 +85,7 @@ Server column: `*-finish` = the Edge Function re-plays the device's input log, `
 | `siege` | 5316 | 시아공성전 | `siege-finish` | siege battle, solo · 1:1 |
 | `ace3d` | 5321 | 해피에이스 3D | SQL | Three.js dogfight (not `ace`) |
 | **Separate page `cards/`** (`cards`, `hidden: true`) | | | | |
-| `matgo`, `casino` | 5173 (package `games/`) | 시아맞고 · 시아카지노 | `game-action` · `game-timeout` | 맞고, 세븐포커 · 홀덤 · 블랙잭 · 룰렛 |
+| `matgo`, `gostop`, `casino` | 5173 (package `games/`) | 시아맞고 · 시아고스톱 · 시아카지노 | `game-action` · `game-timeout` | 맞고, 고스톱 (3 players, landscape), 세븐포커 · 홀덤 · 블랙잭 · 룰렛 |
 
 - **The source of `idle` · `hduel` · `hsummon` · `edungeon` · `ebell` is private** (owner 2026-12-29): one private repository each, `SIA-TAEWAN/elemental-<folder>`, which also holds its Edge Function and `_shared/` rules. Here `games/<folder>/` has only `release.json` (address + SHA-256 of the finished build: a release of this repository, or a file of the `builds` branch pinned by commit — never rewrite or delete that branch) and `npm run build` downloads it (`scripts/fetch-build.mjs`). Never copy their source, PRD or scenario back into this public repository. Their SQL stays here; their functions are deployed from the private repositories, not by `deploy.yml`.
 - 맞고 and 카지노 are **hidden from the main lobby, not closed and not deleted** (owner 2026-12-24): nothing in the lobby shows them (cards, rankings, league banner, feed), and players reach them from the separate page `cards/` (`…/SIA-WORLD/cards/`, shown as 해피월드 카지노), which has its own login · sign-up screens on the same HAPPY WORLD accounts and session. `game_open` is unchanged and the 카지노 주간리그 keeps running. Everything about them is in `docs/card-games.md`.

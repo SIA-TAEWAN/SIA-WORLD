@@ -286,6 +286,7 @@ import {
 } from '../../../games/lib/extras.ts';
 import { seededRng } from './engine.ts';
 import { makeTestState, matgo, type MatgoPlayerPublic, type MatgoSummary } from './matgo.ts';
+import { gostop } from './gostop.ts';
 import { basicStrategy } from './blackjack.ts';
 import { poker, type PokerAction, type PokerState, type PokerSummary } from './poker.ts';
 import type { RBet } from './roulette.ts';
@@ -324,6 +325,29 @@ describe('맞고 고/스톱 도우미', () => {
     // 배수가 붙은 경우도 실제로 지나갔다
     expect(withMul.has('피박')).toBe(true);
     expect(withMul.has('고박')).toBe(true);
+  });
+  it('고스톱(3명): 미리 보기 합계 = 실제로 스톱해서 받는 금액', () => {
+    let checked = 0;
+    const three = [...seats, { seat: 2, kind: 'ai' as const, name: 'AI 말', stack: null }];
+    for (let seed = 1; seed <= 200; seed++) {
+      const rng = seededRng(seed);
+      let s = gostop.newRound({ seats: three, baseUnit: 100, carry: seed % 5 === 0 ? { first: 0, nagari: 2 } : null, rng });
+      for (let step = 0; step < 400 && !gostop.done(s); step++) {
+        const seat = gostop.pending(s)[0];
+        const v = gostop.view(s);
+        if (v.public.choice?.kind === 'goStop') {
+          const pre = matgoStopPreview(v.public, seat, 100)!;
+          const r = gostop.view(gostop.apply(s, seat, { type: 'stop' }, rng)).public.result as MatgoSummary;
+          expect([pre.score, pre.amount, pre.total]).toEqual([r.score, r.amount, r.net[seat]]);
+          checked++;
+        }
+        s = gostop.apply(s, seat, gostop.ai(v.public, v.private[seat], seat, rng), rng);
+      }
+    }
+    expect(checked).toBeGreaterThan(100);
+    expect(matgoRiskText([{ score: 0, handCount: 4, bombFill: 0, go: 0 }, { score: 2, handCount: 3, bombFill: 0, go: 0 }])).toBe('상대 2점 · 손패 3장 · 위험!');
+    // 점수가 더 높아도 패가 없는 사람이 아니라, 아직 낼 수 있는 사람을 알린다
+    expect(matgoRiskText([{ score: 2, handCount: 0, bombFill: 0, go: 0 }, { score: 1, handCount: 1, bombFill: 0, go: 0 }])).toBe('상대 1점 · 손패 1장 · 위험!');
   });
   it('뻑 보너스는 합계에만 들어간다', () => {
     const s = makeTestState({
