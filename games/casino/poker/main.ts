@@ -295,7 +295,9 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
         .map((a) => `<button class="btn big ${a.type === 'die' ? '' : a.type === 'call' || a.type === 'check' ? 'primary' : 'alt'}" data-a="${a.type}" ${t.busy ? 'disabled' : ''}>
           ${BET[a.type]}${a.amount ? ` ${t.fmt(a.amount)}` : ''}${a.allIn ? ' (올인)' : ''}</button>`)
         .join('')}</div><p class="msg">레이즈 ${p.raises}/${p.maxRaises} · 20초가 지나면 체크(안 되면 다이)</p>`;
-      el.querySelectorAll<HTMLButtonElement>('[data-a]').forEach((b) => b.addEventListener('click', () => void t.act({ type: b.dataset.a })));
+      // 누른 순간 본 차례: 늦게 닿아 다음 카드 차례가 됐으면 서버가 거절한다
+      const seen = { phase: p.phase, curBet: p.curBet };
+      el.querySelectorAll<HTMLButtonElement>('[data-a]').forEach((b) => b.addEventListener('click', () => void t.act({ type: b.dataset.a, ...seen })));
       return;
     }
     // 내 차례여도 앞선 연출(말풍선·카드 나누기)이 끝나기 전에는 버튼 대신 안내

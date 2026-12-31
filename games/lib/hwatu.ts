@@ -1994,9 +1994,10 @@ const makeUi = (o: HwatuGame): GameUI<MatgoPublic, MatgoPrivate> => ({
     }
     const meWin = r.winner === t.resultSeat;
     const payers = r.payers ?? [];
-    const meLose = payers.length ? payers.some((x) => x.seat === t.resultSeat) : r.loser === t.resultSeat;
     // 3명: 진 사람마다 낸 돈이 다르므로 내 증감을 크게 보여 준다 (구경은 이긴 사람이 받은 돈)
     const myNet = r.net?.[t.resultSeat ?? r.winner!] ?? 0;
+    // 졌어도 뻑 보너스로 번 판이면 '졌어요…' 대신 '판 끝!'
+    const meLose = payers.length ? payers.some((x) => x.seat === t.resultSeat) && myNet <= 0 : r.loser === t.resultSeat;
     const money = payers.length ? Math.abs(myNet) : r.paid;
     // 부호: 3명이면 실제 증감 (졌어도 뻑 보너스로 벌 수 있고, 다른 사람의 독박 덕에 0 일 수 있다)
     const sign = payers.length ? Math.sign(myNet) : meWin ? 1 : meLose ? -1 : 0;
