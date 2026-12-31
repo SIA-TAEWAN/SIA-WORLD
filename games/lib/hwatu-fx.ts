@@ -200,10 +200,17 @@ export function fxRing(x: number, y: number, r: number, tone: FxTone = 'white', 
   kick();
 }
 
+let frontTimer: ReturnType<typeof setTimeout> | undefined;
 /** 화면 위에서 꽃잎이 흩날린다 (이긴 판 · 큰 컷인) */
 export function fxPetals(n: number, life = 2400, front = false) {
   if (calm()) return;
-  layer().classList.toggle('front', front);
+  if (front) {
+    // 결과 창 앞으로는 이 꽃잎이 지는 동안만 (그대로 두면 다음 판의 이펙트가 컷인 · 창 위를 덮는다)
+    const el = layer();
+    el.classList.add('front');
+    clearTimeout(frontTimer);
+    frontTimer = setTimeout(() => el.classList.remove('front'), life * 1.2);
+  }
   const now = performance.now();
   const tones: FxTone[] = ['pink', 'white', 'primary', 'pink', 'accent'];
   for (let i = 0; i < Math.min(n, MAX_BITS - bits.length); i++) {

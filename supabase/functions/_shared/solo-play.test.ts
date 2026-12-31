@@ -767,7 +767,7 @@ describe('기기에서 먼저 진행하는 2인 맞고 (화면 쪽 진행기)', 
     const syncs = a.calls.sync;
     // 서버 마감은 아직 차례 시간(20초 + 앞선 연출)
     const lastDeadline = () => Date.parse(sv.published[sv.published.length - 1].turn_deadline!);
-    expect(lastDeadline() - Date.now()).toBeLessThan(41_000);
+    expect(lastDeadline() - Date.now()).toBeLessThan(51_000);
     // u2 가 나갔다 (내 차례라 서버는 아무것도 두지 않는다) → 화면이 자리 변화를 본다
     await b.play.flush('leave');
     b.off();

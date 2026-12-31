@@ -75,11 +75,15 @@ export interface Store {
 export const TURN_MS = 20_000;
 /**
  * 기기에서 먼저 진행하는 여러 사람 판(duo): 앞선 걸음(앞사람 · 사이에 낀 AI)의 연출이 화면에 다 보인 뒤에야 내 차례가 온다
- * → 이번에 새로 나온 걸음 수만큼 마감을 늦춘다 (판 시작은 패를 나눠 주는 시간). 화면의 시간 막대(연출 뒤 20초)가 남았는데 서버가 대신 두지 않게.
+ * → 이번에 새로 나온 걸음과 사건 수만큼 마감을 늦춘다 (판 시작은 패를 나눠 주는 시간). 화면의 시간 막대(연출 뒤 20초)가 남았는데 서버가 대신 두지 않게.
+ * 보통 차례(냄 · 뒤집기 · 먹기)는 5초쯤, 폭탄 + 판쓸이 + 피 빼앗기처럼 긴 차례는 사건이 많아 저절로 8초를 넘는다 (연출 시간: games/lib/hwatu.ts updatePlan)
  */
-export const STEP_SHOW_MS = 4_000;
-const DEAL_SHOW_MS = 4_000;
-const MAX_SHOW_MS = 20_000;
+export const STEP_SHOW_MS = 2_000;
+export const EVENT_SHOW_MS = 900;
+export const DEAL_SHOW_MS = 4_000;
+export const MAX_SHOW_MS = 30_000;
+/** 그 상태의 마지막 사건 번호 */
+const lastEventId = (engine: AnyEngine, state: unknown) => ((engine.view(state).public as { events?: { id: number }[] }).events ?? []).reduce((a, e) => Math.max(a, e.id), 0);
 /**
  * 혼자 하는 판(solo.ts)의 마감: 화면이 기기에서 진행하므로 서버의 차례 시간은 재지 않는다.
  * 버려진 판(화면이 멈췄는데 자리는 지키고 있는 경우)을 치우는 용도로만 길게 둔다 → 지나면 서버가 남은 판을 대신 두어 끝낸다.
@@ -388,6 +392,8 @@ export class Runner {
       }
       // 진행 수(n)를 붙여 보낸 행동 = 기기에서 먼저 진행한 화면의 것 → 규칙 판이 같아야 한다 (안 실었으면 기준 판으로 본다)
       if (n !== undefined || rules !== undefined) this.checkRules(engine, rules);
+      // 기기에서 진행하는 화면은 나간 자리의 차례를 바로 AI 로 두고 이어 간다. 서버의 자동 처리(game-timeout)가 아직이면 여기서 먼저 둔다 (안 그러면 내 행동이 물러진다)
+      if (n !== undefined && soloOf(deck.state)) deck.state = this.soloAutos(engine, seats, deck.state);
       if (n !== undefined && soloOf(deck.state)?.n !== n) throw new GameError('out of sync', 409);
       // 앞선 시도에서 확정 베팅을 이미 기록했는데 그 사이 마감 처리가 기록을 따라 확정·결과까지 저장했다: 받아들여진 것이다
       if (placed !== null && (!engine.pending(deck.state).includes(seat.seat_no) || engine.betSpin?.(deck.state) !== placed)) return { ok: true };
@@ -534,7 +540,15 @@ export class Runner {
     //   사람 둘이 시작한 판(duo)은 상대가 나가도 남은 화면이 sync 로 혼자 하는 판으로 넘어가 duo 가 떨어지기 전까지는 차례 시간 그대로 (timeout 과 같은 기준)
     const lone = !!solo && this.humans(seats).length <= 1 && !solo.duo;
     const before = deck.round_no === room.round_no ? soloOf(deck.state) : null;
-    const show = solo && !lone ? Math.min(MAX_SHOW_MS, (before ? 0 : DEAL_SHOW_MS) + Math.max(0, solo.n - (before?.n ?? 0)) * STEP_SHOW_MS) : 0;
+    const show =
+      solo && !lone
+        ? Math.min(
+            MAX_SHOW_MS,
+            (before ? 0 : DEAL_SHOW_MS) +
+              Math.max(0, solo.n - (before?.n ?? 0)) * STEP_SHOW_MS +
+              Math.max(0, lastEventId(engine, state) - (before ? lastEventId(engine, deck.state) : 0)) * EVENT_SHOW_MS,
+          )
+        : 0;
     const deadline = fixed !== undefined ? (fixed === null ? null : new Date(fixed)) : humanPending ? new Date(this.now() + (lone ? SOLO_DEADLINE_MS : TURN_MS + show)) : null;
     // soloN: 기기에서 진행하는 판이면 지금까지 적용한 행동 수 (화면이 자기 진행과 견줘 낡은 공개 상태를 가려낸다. 씨앗은 싣지 않는다)
     const pub = {

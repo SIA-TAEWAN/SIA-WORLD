@@ -86,7 +86,7 @@ The engines and their tests are the source of truth; this is only orientation.
 - One human + AI: the client plays the whole round and sends only the human actions (`replay`); the server re-plays them, playing the AI itself, and settles.
 - Two or three humans (`solo.duo`; the name is from the 2-player days): each client applies its own action immediately, broadcasts it on the room channel, and sends `act` with `n` in the background; the server stays the referee.
 - 고스톱 with two humans + 1 AI: nobody broadcasts for the AI seat — every client and the server play it with the same `soloStep` (`autoSeat` in `solo-play.ts`). When one of three humans leaves, that seat is played the same way; when only one human is left, the client syncs and goes on as a solo round.
-- Turn time with two or three humans: 20 s plus `STEP_SHOW_MS` (4 s) per step since the last save (and the deal), at most 20 s more (`runner.ts` `advance`). The next player's screen first shows those steps, so without it the server would play for them while their bar still had time left.
+- Turn time with two or three humans: 20 s plus `STEP_SHOW_MS` per step and `EVENT_SHOW_MS` per event since the last save (and the deal), at most `MAX_SHOW_MS` more (`runner.ts` `advance`). The next player's screen first shows those steps, so without it the server would play for them while their bar still had time left.
 - All clients hold the full state (deck and opponents' hands) — this trade-off was chosen deliberately by the owner.
 - When a rules change makes the same action list produce a different result, bump `MATGO_RULES` in `supabase/functions/_shared/matgo.ts` (older tabs then get a reload prompt).
 
