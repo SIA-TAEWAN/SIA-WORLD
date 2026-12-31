@@ -1362,11 +1362,11 @@ const CSS = `
   background: #fff; border: 2px solid #2a1a10; border-radius: 12px; padding: 4px 6px; }
 .sia-rank .dmodes button.sel { background: #ffd34d; box-shadow: 0 3px 0 #2a1a10; }
 .sia-rank .dmodes button[hidden] { display: none; }
-.sia-rank .amodes, .sia-rank .wmodes, .sia-rank .emodes { display: none; gap: 6px; margin-bottom: 6px; }
-.sia-rank .amodes.on, .sia-rank .wmodes.on, .sia-rank .emodes.on { display: flex; flex-wrap: wrap; }
-.sia-rank .amodes button, .sia-rank .wmodes button, .sia-rank .emodes button { flex: 1 0 auto; white-space: nowrap; font: inherit; font-size: 14px; color: #2a1a10; cursor: pointer;
+.sia-rank .amodes, .sia-rank .wmodes, .sia-rank .emodes, .sia-rank .siegemodes { display: none; gap: 6px; margin-bottom: 6px; }
+.sia-rank .amodes.on, .sia-rank .wmodes.on, .sia-rank .emodes.on, .sia-rank .siegemodes.on { display: flex; flex-wrap: wrap; }
+.sia-rank .amodes button, .sia-rank .wmodes button, .sia-rank .emodes button, .sia-rank .siegemodes button { flex: 1 0 auto; white-space: nowrap; font: inherit; font-size: 14px; color: #2a1a10; cursor: pointer;
   background: #ffffff; border: 2px solid #2a1a10; border-radius: 12px; padding: 3px 8px; }
-.sia-rank .amodes button.sel, .sia-rank .wmodes button.sel, .sia-rank .emodes button.sel { background: #ffd34d; box-shadow: 0 3px 0 #2a1a10; }
+.sia-rank .amodes button.sel, .sia-rank .wmodes button.sel, .sia-rank .emodes button.sel, .sia-rank .siegemodes button.sel { background: #ffd34d; box-shadow: 0 3px 0 #2a1a10; }
 .sia-rank .amodes, .sia-rank .bmodes { display: none; gap: 6px; margin-bottom: 6px; }
 .sia-rank .amodes.on, .sia-rank .bmodes.on { display: flex; flex-wrap: wrap; }
 .sia-rank .amodes button, .sia-rank .bmodes button { flex: 1 0 auto; white-space: nowrap; font: inherit; font-size: 14px; color: #2a1a10; cursor: pointer;
@@ -1495,6 +1495,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     <div class="ymodes">${YOKAI_MODES.map((m) => `<button type="button" data-ym="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="ymaps">${Array.from({ length: YOKAI_MAPS }, (_, i) => `<button type="button" data-yp="${i + 1}" aria-label="맵 ${i + 1}">${i + 1}</button>`).join('')}</div>
     <div class="dodgemodes">${DODGE_MODES.map((m) => `<button type="button" data-pm="${m.id}">${m.name}</button>`).join('')}</div>
+    <div class="siegemodes"><button type="button" data-sgm="stage">공략</button><button type="button" data-sgm="endless">무한 방어</button></div>
     <div class="cmodes">${CASINO_MODES.map((m) => `<button type="button" data-cm="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="dday"><button type="button" data-dd="-1" aria-label="하루 전" disabled>◀</button><span></span><button type="button" data-dd="1" aria-label="하루 뒤" disabled>▶</button></div>
     <p class="wk"></p>
@@ -1550,6 +1551,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     if (pm) void showDodge(pm.dataset.pm);
     const cm = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-cm]'));
     if (cm) void showCasino(cm.dataset.cm);
+    const sgm = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-sgm]'));
+    if (sgm) { siegeMode = sgm.dataset.sgm === 'endless' ? 'endless' : 'stage'; void showSiege('stage'); }
   });
 
   let shown = '';
@@ -1588,6 +1591,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     $('.ymaps').classList.remove('on');
     // 시아피구 고르기 줄 (리그 · 대전)
     $('.dodgemodes').classList.toggle('on', game === 'dodge');
+    // 시아공성전 고르기 줄 (공략 · 무한 방어)
+    $('.siegemodes').classList.toggle('on', game === 'siege');
     // 카지노 · 맞고 고르기 줄 (보유 칩 · 냥 · 주간리그)
     $('.cmodes').classList.toggle('on', game in LEAGUE_TABS);
     if (game in LEAGUE_TABS) /** @type {HTMLElement} */ (dim.querySelector('.cmodes [data-cm="chips"]')).textContent = LEAGUE_TABS[game];
@@ -2315,7 +2320,7 @@ export function openRanking({ meId = null, first = null } = {}) {
       if (shown === 'pang') $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
-  /** 공성 탭 안의 방식: 'stage' 공략 · 'endless' 무한 방어 (고르기 단추는 이 탭의 안내 줄 앞에 그린다) */
+  /** 공성 탭 안의 방식: 'stage' 공략 · 'endless' 무한 방어 (고르기 줄 .siegemodes) */
   let siegeMode = 'stage';
   /** 시아공성전: 공략(별 · 깬 판 수) · 무한 방어(버틴 시간) · 공성대전(점수 · 등급 · 승패 · 자주 쓴 영웅). 상위 100명 + 내 순위 */
   async function showSiege(kind0) {
@@ -2323,15 +2328,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     const kind = kind0 === 'pvp' ? 'pvp' : siegeMode;
     const endless = kind === 'endless';
     const noteText = `${endless ? '무한 방어 · 버틴 시간 순 (같으면 먼저 달성한 사람이 위)' : (kind === 'pvp' ? SIEGEPVP_INFO : SIEGE_INFO).note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
-    if (kind === 'pvp') $('.note').textContent = noteText;
-    else {
-      const sb = (id, name) => `<button type="button" data-sm="${id}" style="font:inherit;font-size:14px;color:#2a1a10;cursor:pointer;border:2px solid #2a1a10;border-radius:12px;padding:4px 12px;margin:0 3px 4px;background:${siegeMode === id ? '#ffd34d' : '#fff'};box-shadow:0 ${siegeMode === id ? 3 : 0}px 0 #2a1a10">${name}</button>`;
-      $('.note').innerHTML = `${sb('stage', '공략')}${sb('endless', '무한 방어')}<br>${esc(noteText)}`;
-      $('.note').querySelectorAll('button[data-sm]').forEach((b) => b.addEventListener('click', () => {
-        siegeMode = /** @type {HTMLElement} */ (b).dataset.sm === 'endless' ? 'endless' : 'stage';
-        if (shown === 'siege') showSiege('stage');
-      }));
-    }
+    $('.note').textContent = noteText;
+    dim.querySelectorAll('.siegemodes button').forEach((b) => b.classList.toggle('sel', /** @type {HTMLElement} */ (b).dataset.sgm === siegeMode));
     const mmss = (t) => `${Math.floor(t / 1200)}:${String(Math.floor((t % 1200) / 20)).padStart(2, '0')}`;
     $('.me-line').textContent = '불러오는 중…';
     $('table').innerHTML = '';
