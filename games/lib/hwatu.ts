@@ -441,6 +441,9 @@ const ROW_GAP = TAG_DROP + 3;
 /** 손패 크기: 자리에 꽉 차는 크기(full)의 87%. 먹은 패가 잘 보이게 그만큼 양보한다. 이미 작은 화면에서는 누르기 어려워지지 않게 36px 아래로는 줄이지 않는다 */
 const handSize = (full: number) => Math.max(full * 0.87, Math.min(full, 36));
 
+/** 한 줄(너비 w)로 놓을 때 먹은 패의 가장 큰 크기: 가장 좁은 광 칸에 3장이 겹쳐도 한 장의 5분의 1씩은 보이게 */
+const rowFit = (w: number) => ((w - 24) * TRAYS[0][3] - 10) / 1.4;
+
 /** 먹은 패 네 칸을 한 줄로 나눈다 */
 function trayRow(R: Rect, w: number): Rect[] {
   const gap = clamp(w * 0.16, 4, 8);
@@ -535,10 +538,10 @@ function layout(W: number, H: number, portrait: boolean, floorCount: number) {
     const ch = cw * 1.55;
     const fw = full * 0.9;
     // 먹은 패(상대 것과 내 것이 같은 크기): 바닥 두 줄을 남기고 남는 높이를 모두 준다
-    const capW = clamp(Math.min(cw * 0.92, (H - pad * 2 - 35 - cw * 1.69 - (fw * 3.12 + 12) - 20) / 3.1), 13, 84);
-    const trayH = capW * 1.55 + 10;
     const colW = clamp(W * 0.24, 170, 270);
     const x0 = pad + colW + 12;
+    const capW = clamp(Math.min(cw * 0.92, rowFit(W - pad - x0), (H - pad * 2 - 35 - cw * 1.69 - (fw * 3.12 + 12) - 20) / 3.1), 13, 84);
+    const trayH = capW * 1.55 + 10;
     const panelH = Math.round(Math.min(72 * k, H * 0.22));
     const oppPanel: Rect = { x: pad, y: pad, w: colW, h: panelH };
     const myPanel: Rect = { x: pad, y: H - pad - 8 - panelH, w: colW, h: panelH };
@@ -600,7 +603,7 @@ function layout(W: number, H: number, portrait: boolean, floorCount: number) {
   const spare = H - 85 - panelH * 2 - cw * 3.24 - fwW * 3.24;
   const capTwo = Math.min(cw * 0.92, (spare - 4 * 6 - 2 * ROW_GAP) / (4 * 1.55));
   const twoRows = capTwo >= full * 0.42;
-  const capW = twoRows ? capTwo : clamp((spare - 2 * 10) / (2 * 1.55), 13, full * 0.52); // 한 줄은 칸이 좁아 너무 키우면 많이 겹친다
+  const capW = twoRows ? capTwo : clamp((spare - 2 * 10) / (2 * 1.55), 13, Math.min(full * 0.52, rowFit(W - pad * 2 - cw * 0.62 - 18))); // 한 줄은 칸이 좁아 너무 키우면 많이 겹친다 (상대 쪽은 더미 자리를 뺀 너비)
   const rowH = capW * 1.55 + (twoRows ? 6 : 10);
   const trayH = twoRows ? rowH * 2 + ROW_GAP : rowH;
   /** 먹은 패 네 칸. 첫 줄 너비 topW: 상대 쪽은 오른쪽에 더미가 있어 좁다 */
@@ -695,7 +698,7 @@ function layout3(W: number, H: number, floorCount: number): ReturnType<typeof la
   // 낮은 화면(아이폰 사파리는 테이블이 260px 쯤)에서도 바닥에 화면의 5분의 1은 남긴다: 먹은 패를 거기에 맞춰 줄인다
   const spare = (H * 0.78 - pad * 2 - 23) / 2 - panelH - 7 - 8;
   // 먹은 패(세 사람 같은 크기)를 크게, 손패는 자리에 꽉 차는 크기보다 조금 작게 (요청: 먹은 패가 잘 보이게)
-  const capW = clamp(Math.min(half / 9.5, H * 0.115, spare / 1.55), 15, 92);
+  const capW = clamp(Math.min(rowFit(half), H * 0.115, spare / 1.55), 15, 92);
   const trayH = capW * 1.55 + 8;
   const block = panelH + 7 + trayH;
   const cw = handSize(clamp(Math.min((half - 8) / 7.5, (block - 6) / 1.55), 24, 104));
