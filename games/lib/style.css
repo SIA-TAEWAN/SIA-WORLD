@@ -661,7 +661,7 @@ body:has(.table-page:is([data-game='matgo'], [data-game='gostop'])) #sia-sound-b
   padding: 8px 14px 12px; background: var(--panel); border: var(--line) solid var(--outline); border-radius: var(--radius-panel); box-shadow: 0 var(--depth-button) 0 var(--outline);
   animation: mg-pop 0.18s ease-out;
 }
-.mg-pop.pick { top: var(--mg-floor, 40%); bottom: auto; transform: translate(-50%, -50%); }
+.mg-pop.pick, .table-page[data-pop-floor] .mg-pop { top: var(--mg-floor, 40%); bottom: auto; transform: translate(-50%, -50%); }
 @keyframes mg-pop { from { opacity: 0; scale: 0.9; } }
 .mg-ctl { display: flex; flex-direction: column; align-items: center; gap: 7px; }
 .mg-ask { margin: 0; max-width: 100%; text-align: center; font-size: 17px; line-height: 1.25; word-break: keep-all; }
