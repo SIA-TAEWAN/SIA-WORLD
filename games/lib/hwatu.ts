@@ -438,7 +438,7 @@ const TRAYS = [
 const TAG_DROP = 5;
 /** 먹은 패를 두 줄로 놓을 때 줄 사이 (윗줄 꼬리표가 나갈 자리) */
 const ROW_GAP = TAG_DROP + 3;
-/** 손패 크기: 자리에 꽉 차는 크기(full)의 87%. 먹은 패가 잘 보이게 그만큼 양보한다. 이미 작은 화면에서는 누르기 어려워지지 않게 36px 아래로는 줄이지 않는다 */
+/** 고스톱의 손패 크기: 자리에 꽉 차는 크기(full)의 87%. 먹은 패가 잘 보이게 그만큼 양보한다. 이미 작은 화면에서는 누르기 어려워지지 않게 36px 아래로는 줄이지 않는다 */
 const handSize = (full: number) => Math.max(full * 0.87, Math.min(full, 36));
 
 /** 한 줄(너비 w)로 놓을 때 먹은 패의 가장 큰 크기: 가장 좁은 광 칸에 3장이 겹쳐도 한 장의 5분의 1씩은 보이게 */
@@ -523,24 +523,23 @@ interface OppSpot {
 }
 
 /**
- * 화면 배치.
- * 세로(휴대폰)는 위에서부터: 상대 자리 판(손패 뒷면 포함) · 상대 먹은 패 (오른쪽에 더미. 먹은 패는 상대·나 같은 크기, 긴 화면이면 두 줄: 광·열끗·띠 / 피) → 바닥 → 내 먹은 패 → 내 자리 판 → 손패 두 줄.
+ * 맞고 화면 배치. 손패 · 먹은 패(상대 · 나) · 바닥 패는 어느 화면에서나 모두 같은 크기다 (cw = capW = fw).
+ * 세로(휴대폰)는 위에서부터: 상대 자리 판(손패 뒷면 포함) · 상대 먹은 패 (오른쪽에 더미. 두 줄: 광·열끗·띠 / 피) → 바닥 → 내 먹은 패 → 내 자리 판 → 손패 두 줄(짧은 화면은 한 줄).
  * 가로(PC)는 왼쪽 기둥에 상대 자리 판 · 상대 손패 · 더미 · 내 자리 판, 오른쪽에 상대 먹은 패 → 바닥 → 내 먹은 패 → 손패 한 줄.
- * 남는 높이로 카드 크기를 정한다.
+ * 다 들어가는 가장 큰 크기 하나를 정한다.
  */
-function layout(W: number, H: number, portrait: boolean, floorCount: number) {
+function layout(W: number, H: number, portrait: boolean) {
   if (!portrait) {
     const pad = 14;
     // 낮은 화면(가로로 든 휴대폰)에서도 겹치지 않게 높이에 맞춰 줄인다
-    const full = clamp(Math.min(W / 11.5, (H - 104) / 6.7), 22, 88);
-    const k = clamp(full / 75, 0.8, 1.2);
-    const cw = handSize(full);
-    const ch = cw * 1.55;
-    const fw = full * 0.9;
-    // 먹은 패(상대 것과 내 것이 같은 크기): 바닥 두 줄을 남기고 남는 높이를 모두 준다
     const colW = clamp(W * 0.24, 170, 270);
     const x0 = pad + colW + 12;
-    const capW = clamp(Math.min(cw * 0.92, rowFit(W - pad - x0), (H - pad * 2 - 35 - cw * 1.69 - (fw * 3.12 + 12) - 20) / 3.1), 13, 84);
+    // 손패 · 먹은 패 · 바닥 패가 모두 같은 크기: 손패 한 줄(1.69) + 먹은 패 두 줄(3.1) + 바닥 두 줄(3.12)이 들어가는 가장 큰 크기
+    const cw = clamp(Math.min((W - pad - 12 - x0) / 10.3, rowFit(W - pad - x0), (H - pad * 2 - 67) / 7.91), 18, 96);
+    const capW = cw;
+    const fw = cw;
+    const k = clamp(Math.min(W / 11.5, (H - 104) / 6.7) / 75, 0.8, 1.2);
+    const ch = cw * 1.55;
     const trayH = capW * 1.55 + 10;
     const panelH = Math.round(Math.min(72 * k, H * 0.22));
     const oppPanel: Rect = { x: pad, y: pad, w: colW, h: panelH };
@@ -560,7 +559,7 @@ function layout(W: number, H: number, portrait: boolean, floorCount: number) {
     const backStep = Math.min(bw * 0.55, (colW - bw - 12) / 9);
     const oppHand = { x: pad + colW / 2, y: oppPanel.y + panelH + 10 + bw * 0.78 };
     // 더미: 왼쪽 기둥 가운데 (상대 손패와 내 자리 판 사이)
-    const pw = Math.min(fw, (myPanel.y - (oppHand.y + bw * 0.78) - 34) / 1.75);
+    const pw = Math.min(fw, 80, (myPanel.y - (oppHand.y + bw * 0.78) - 34) / 1.75);
     const pile = { x: pad + colW / 2, y: clamp(floor.y + floor.h / 2, oppHand.y + bw * 0.78 + 12 + pw * 0.9, myPanel.y - 22 - pw * 0.9) };
     const hx0 = x0 + cw / 2 + 4;
     return {
@@ -576,6 +575,7 @@ function layout(W: number, H: number, portrait: boolean, floorCount: number) {
       pile,
       myTrays: trayRow(myTray, capW),
       extraY: myTray.y - 4,
+      popFloor: false,
       floor,
       slots: 12,
       turnCards: { x: x0 + (W - pad - x0) * 0.935, y: floor.y + floor.h / 2 },
@@ -590,26 +590,31 @@ function layout(W: number, H: number, portrait: boolean, floorCount: number) {
       },
     };
   }
-  // 휴대폰: 손패는 한 줄 5장이 들어가는 크기보다 조금 작게 하고, 남는 높이는 두 사람이 먹은 패에 똑같이 준다 (높이가 모자라면 그만큼 줄인다)
+  // 휴대폰: 손패 · 먹은 패(상대 · 나) · 바닥 패가 모두 같은 크기다. 다 들어가는 가장 큰 크기 하나를 정한다
   const pad = 12;
-  // 바닥 패(두 줄 6칸)가 너비만큼 커질 높이를 먼저 남기고, 나머지 높이로 손패 크기를 정한다
-  const fwW = (W - pad * 2 - 2) / 6 / 1.42;
-  const full = clamp(Math.min((W - 28) / 6.5, (H - 124 - fwW * 3.24) / 5.88), 30, 110);
-  const k = clamp(full / 75, 0.8, 1.2);
-  const cw = handSize(full);
-  const ch = cw * 1.55;
+  const k = clamp(Math.min((W - 28) / 6.5, (H - 210) / 7.4) / 75, 0.8, 1.2);
   const panelH = Math.round(50 * k);
-  // 먹은 패(상대·나 같은 크기, 같은 배치): 자리 판 · 바닥 두 줄 · 손패를 뺀 높이를 모두 준다. 넉넉하면 두 줄(광·열끗·띠 / 피), 모자라면 한 줄
-  const spare = H - 85 - panelH * 2 - cw * 3.24 - fwW * 3.24;
-  const capTwo = Math.min(cw * 0.92, (spare - 4 * 6 - 2 * ROW_GAP) / (4 * 1.55));
-  const twoRows = capTwo >= full * 0.42;
-  const capW = twoRows ? capTwo : clamp((spare - 2 * 10) / (2 * 1.55), 13, Math.min(full * 0.52, rowFit(W - pad * 2 - cw * 0.62 - 18))); // 한 줄은 칸이 좁아 너무 키우면 많이 겹친다 (상대 쪽은 더미 자리를 뺀 너비)
-  const rowH = capW * 1.55 + (twoRows ? 6 : 10);
-  const trayH = twoRows ? rowH * 2 + ROW_GAP : rowH;
+  // 바닥은 두 줄 6칸. 같은 달 패를 오른쪽으로 0.4장씩 겹쳐 쌓는다 → 맨 오른쪽 칸에 3장이 쌓여도(0.8장 더) 바닥 밖으로 나가지 않게 그만큼 너비를 남긴다
+  const COLS = 6;
+  const STACK_ROOM = 0.8;
+  const byW = (W - pad * 2 - 2) / (COLS * 1.35 + STACK_ROOM);
+  // 높이: 먹은 패 네 줄(6.2) + 바닥 두 줄(3.24) + 손패 두 줄(3.24). 짧은 화면은 손패 열 장을 한 줄로 놓는 편이 더 크다
+  const rest = H - 85 - panelH * 2 - 4 * 6 - 2 * ROW_GAP;
+  const sizeTwo = Math.min(byW, rest / 12.68);
+  const sizeOne = Math.min(byW, (rest + 9) / 11.13, (W - 30) / 10.2);
+  const oneHand = sizeOne > sizeTwo * 1.05;
+  const cw = clamp(oneHand ? sizeOne : sizeTwo, 20, 110);
+  const capW = cw;
+  const fw = cw;
+  const ch = cw * 1.55;
+  // 남는 높이가 있으면 손패를 그만큼 위로: 다섯 장 이하일 때 비는 아랫줄 자리에 고/스톱 팝업이 손패를 가리지 않고 들어간다. 모자라면 팝업을 바닥 가운데에 띄운다
+  const lift = oneHand ? 0 : clamp(rest - cw * 12.68, 0, 36);
+  const popFloor = lift < 30;
+  const rowH = capW * 1.55 + 6;
+  const trayH = rowH * 2 + ROW_GAP;
   /** 먹은 패 네 칸. 첫 줄 너비 topW: 상대 쪽은 오른쪽에 더미가 있어 좁다 */
   const trayBoxes = (y: number, topW: number): Rect[] => {
     const top: Rect = { x: pad, y, w: topW, h: rowH };
-    if (!twoRows) return trayRow(top, capW);
     const gap = clamp(capW * 0.16, 4, 8);
     const u = topW - gap * 2;
     return [
@@ -619,9 +624,9 @@ function layout(W: number, H: number, portrait: boolean, floorCount: number) {
       { x: pad, y: y + rowH + ROW_GAP, w: W - pad * 2, h: rowH },
     ];
   };
-  // 손패 두 줄 (아래)
-  const handBottomY = H - 16 - ch / 2;
-  const handTopY = handBottomY - ch - 9;
+  // 손패 (아래): 두 줄, 짧은 화면은 한 줄
+  const handBottomY = H - 16 - lift - ch / 2;
+  const handTopY = oneHand ? handBottomY : handBottomY - ch - 9;
   const myPanel: Rect = { x: pad, y: handTopY - ch / 2 - cw * 0.14 - 9 - panelH, w: W - pad * 2, h: panelH };
   const myTrayY = myPanel.y - 11 - trayH;
   // 맨 위: 상대 자리 판 + 상대 먹은 패, 그 오른쪽에 더미 (두 줄 높이)
@@ -637,21 +642,8 @@ function layout(W: number, H: number, portrait: boolean, floorCount: number) {
   const oppHand = { x: oppPanel.x + oppPanel.w - 9 - backsW / 2, y: oppPanel.y + panelH / 2 - 1 };
   const floorTop = oppTrayY + trayH + 9;
   const floor: Rect = { x: pad - 4, y: floorTop, w: W - pad * 2 + 8, h: myTrayY - 3 - floorTop };
-  // 바닥 카드 크기: 두 줄 / 세 줄 / 네 줄 중 큰 쪽
-  // 같은 달 패를 오른쪽으로 0.4장씩 겹쳐 쌓는다 → 맨 오른쪽 칸에 3장이 쌓여도(0.8장 더) 바닥 밖으로 나가지 않게 그만큼 너비를 남긴다
-  const STACK_ROOM = 0.8;
-  const fit = (rows: number) => {
-    const cols = Math.max(4, Math.ceil(Math.max(12, floorCount) / rows));
-    const byW = (floor.w - 10) / (cols * 1.42 + STACK_ROOM);
-    const byH = (floor.h - 10) / (1.62 * rows);
-    // 바닥 패도 손패와 거의 같은 크기로
-    return { rows, cols, fw: Math.min(byW, byH, cw) };
-  };
-  const F = [fit(2), fit(3), fit(4)].reduce((x, y) => (y.fw > x.fw ? y : x));
-  const fw = Math.max(26, F.fw);
-  const rowGap = Math.min(fw * 1.62 + (floor.h - 10 - fw * 1.62 * F.rows) / F.rows, fw * 1.8);
-  const used = rowGap * (F.rows - 1) + fw * 1.55;
-  const y0 = floor.y + (floor.h - used) / 2 + fw * 0.775;
+  const rowGap = Math.min(floor.h / 2, fw * 1.8);
+  const y0 = floor.y + (floor.h - rowGap - fw * 1.55) / 2 + fw * 0.775;
   return {
     cw,
     fw,
@@ -664,22 +656,23 @@ function layout(W: number, H: number, portrait: boolean, floorCount: number) {
     myPanel,
     pile,
     // 내 것도 같은 너비로 나눠 상대 것과 똑같이 보이게
-    myTrays: trayBoxes(myTrayY, twoRows ? oppPanel.w : W - pad * 2),
+    myTrays: trayBoxes(myTrayY, oppPanel.w),
     extraY: myTrayY - 4,
+    popFloor,
     floor,
-    slots: F.rows * F.cols,
+    slots: COLS * 2,
     turnCards: null as { x: number; y: number } | null,
     floorPos: (i: number, _n?: number) => {
       // 겹친 패가 오른쪽으로 나가도 바닥 안에 들어오게: 칸 너비에서 쌓일 몫(STACK_ROOM)을 빼고 조금 왼쪽에
-      const colW = (floor.w - 10 - fw * STACK_ROOM) / F.cols;
-      return { x: floor.x + 5 + ((i % F.cols) + 0.5) * colW - fw * 0.1, y: y0 + Math.floor(i / F.cols) * rowGap };
+      const colW = (floor.w - 10 - fw * STACK_ROOM) / COLS;
+      return { x: floor.x + 5 + ((i % COLS) + 0.5) * colW - fw * 0.1, y: y0 + Math.floor(i / COLS) * rowGap };
     },
     handPos: (i: number, n: number) => {
-      const perRow = 5;
+      const perRow = oneHand ? 10 : 5;
       const inRow = Math.min(perRow, n - Math.floor(i / perRow) * perRow);
       // 빛나는 테두리끼리 닿지 않게 남는 너비만큼 벌린다
       const step = Math.min(cw * 1.16, (W - 30 - cw) / (perRow - 1));
-      // 다섯 장 이하면 윗줄만 쓴다: 비는 아랫줄 자리에 고르기 · 고/스톱 팝업이 떠서 손패를 가리지 않는다
+      // (두 줄일 때) 다섯 장 이하면 윗줄만 쓴다: 비는 아랫줄 자리에 고르기 · 고/스톱 팝업이 떠서 손패를 가리지 않는다
       const y = Math.floor(i / perRow) === 0 ? handTopY : handBottomY;
       return { x: W / 2 + ((i % perRow) - (inRow - 1) / 2) * step, y };
     },
@@ -738,6 +731,7 @@ function layout3(W: number, H: number, floorCount: number): ReturnType<typeof la
     pile: { x: pad + deckW / 2 - 4, y: floor.y + floor.h / 2 },
     myTrays: trayRow(myTray, capW),
     extraY: myPanel.y - 6,
+    popFloor: false,
     floor,
     slots: F.rows * F.cols,
     turnCards: null,
@@ -760,11 +754,13 @@ function seatOrder(seats: readonly number[], me: number): number[] {
 }
 
 /** 담요 위에 뜨는 안내 글자(바닥 가운데) · 폭탄/흔들기 버튼(내 먹은 패 위) 자리를 화면 배치에 맞춘다 (style.css 의 --mg-floor · --mg-extra) */
-function placePops(scene: PhaserNS.Scene, floorY: number, extraY: number) {
+function placePops(scene: PhaserNS.Scene, floorY: number, extraY: number, popFloor: boolean) {
   const stage = scene.game.canvas.parentElement;
   const page = stage?.closest<HTMLElement>('.table-page');
   if (!stage || !page) return;
   const top = stage.getBoundingClientRect().top - page.getBoundingClientRect().top;
+  // 손패 아래에 팝업이 들어갈 자리가 없는 화면: 고/스톱 · 국진 팝업도 바닥 가운데에 띄운다
+  page.toggleAttribute('data-pop-floor', popFloor);
   page.style.setProperty('--mg-floor', `${Math.round(top + floorY)}px`);
   page.style.setProperty('--mg-extra', `${Math.round(page.clientHeight - top - extraY)}px`);
 }
@@ -1478,9 +1474,9 @@ const makeUi = (o: HwatuGame): GameUI<MatgoPublic, MatgoPrivate> => ({
     drawMat(scene, W, H);
     // 세로 화면(휴대폰): 손패는 다섯 장씩 두 줄
     const portrait = H > W * 1.15 || W < 520;
-    const L = o.players === 3 ? layout3(W, H, p?.floor.length ?? 6) : layout(W, H, portrait, p?.floor.length ?? 8);
+    const L = o.players === 3 ? layout3(W, H, p?.floor.length ?? 6) : layout(W, H, portrait);
     const { cw, fw, capW } = L;
-    placePops(scene, L.floor.y + L.floor.h / 2, L.extraY);
+    placePops(scene, L.floor.y + L.floor.h / 2, L.extraY, L.popFloor);
 
     // 바닥: 살짝 어두운 자리 + 패 놓는 칸마다 바느질 테두리
     const fg = scene.add.graphics();
